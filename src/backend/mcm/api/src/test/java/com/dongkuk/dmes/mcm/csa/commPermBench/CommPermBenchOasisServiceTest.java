@@ -140,7 +140,7 @@ class CommPermBenchOasisServiceTest {
         jdbc.update("INSERT INTO TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, USE_TP, BTN_PERM, POPUP_PERM)"
                 + " VALUES ('objA', '화면A', 'mcm', 'Y', 'search,save,excelDown', NULL)");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
-                + " VALUES ('M_A', '002', '화면A', 'S', 'objA', 'Y', 'Y', 'csa')");
+                + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'csa')");
         // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 11 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
         tx.executeWithoutResult(s -> new McmMenuSeeder(new SeedSupport(
                 SharedEntityManagerCreator.createSharedEntityManager(ctx.getBean(EntityManagerFactory.class))))
@@ -177,7 +177,7 @@ class CommPermBenchOasisServiceTest {
     }
 
     @Test
-    @DisplayName("searchMenuTree — grids.menus.rows: 사람 기준·역할 기준 CUR, 사용 안 함 사용자 NO_ROLE, 끝 칸 OBJ_USE_TP")
+    @DisplayName("searchMenuTree — grids.menus.rows: 사람 기준·역할 기준 CUR, 사용 안 함 사용자 NO_ROLE, OBJ_USE_TP·메뉴 셋 칸, menuTp 입력")
     void searchMenuTree() {
         List<Map<String, Object>> byUser = grid(ok(call("searchMenuTree", Map.of("userId", "u1", "source", "CUR"), Map.of())), "menus");
         assertThat(byUser).extracting(r -> r.get("MENU_ID")).contains("mcm", "csa", "commPermBench", "M_A");
@@ -185,7 +185,12 @@ class CommPermBenchOasisServiceTest {
                 .containsEntry("OBJ_USE_TP", "Y");
         assertThat(rowWith(byUser, "MENU_ID", "csa")).containsEntry("VISIBLE", "Y").containsEntry("OBJ_USE_TP", null);
         assertThat(new ArrayList<>(byUser.get(0).keySet())).containsExactly(
-                "MENU_ID", "PARENT_MENU_ID", "MENU_NM", "OBJECT_ID", "SORT_SEQ", "SHOW_TP", "USE_TP", "VISIBLE", "REASON", "OBJ_USE_TP");
+                "MENU_ID", "PARENT_MENU_ID", "MENU_NM", "OBJECT_ID", "SORT_SEQ", "SHOW_TP", "USE_TP", "VISIBLE", "REASON", "OBJ_USE_TP",
+                "MENU_TP", "MENU_CNT", "MENU_PLACES");
+        // 2026-11-29 m23 — params.menuTp 가 DTO 로 넘어간다: 화면 줄은 모두 WEB 이라 MOBIL 이면 빈 트리, WEB 이면 같은 줄
+        assertThat(grid(ok(call("searchMenuTree", Map.of("userId", "u1", "menuTp", "MOBIL"), Map.of())), "menus")).isEmpty();
+        assertThat(grid(ok(call("searchMenuTree", Map.of("userId", "u1", "menuTp", "WEB"), Map.of())), "menus")).hasSameSizeAs(byUser);
+        assertThat(rowWith(byUser, "MENU_ID", "commPermBench")).containsEntry("MENU_TP", "WEB").containsEntry("MENU_CNT", 1);
 
         List<Map<String, Object>> byRole = grid(ok(call("searchMenuTree", Map.of("roleId", "R_VIEW"), Map.of())), "menus");
         assertThat(rowWith(byRole, "MENU_ID", "M_A")).containsEntry("VISIBLE", "Y");

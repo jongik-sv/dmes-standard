@@ -170,7 +170,8 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
       };
     },
     async searchMenuTree(p: SearchMenuTreeParams): Promise<SearchMenuTreeResult> {
-      const r = await call("searchMenuTree", { userId: p.userId ?? "", roleId: p.roleId ?? "", source: p.source });
+      // menuTp 빈 값 = 모든 메뉴 셋(m23 D5)
+      const r = await call("searchMenuTree", { userId: p.userId ?? "", roleId: p.roleId ?? "", source: p.source, menuTp: p.menuTp ?? "" });
       return { menus: rowsOf(r.menus) };
     },
     async explain(p: ExplainParams): Promise<ExplainResult> {

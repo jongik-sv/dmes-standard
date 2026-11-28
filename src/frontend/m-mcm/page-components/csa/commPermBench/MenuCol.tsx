@@ -5,13 +5,28 @@
  * - 화면 1,004개 → 그리드가 가상 스크롤한다(시안의 260줄 상한은 두지 않는다).
  * - 체크 = 등록(퍼미션 줄 있음). 2단계부터 체크로 등록·해제(초안), 모듈·폴더 체크 = 아래 화면 전부. 상태 칸에 초안 차이(등록·해제·바뀜).
  * - 모듈·폴더 줄을 누르면 접고 편다. 화면 줄을 누르면 그 화면을 고른다.
+ * - 메뉴 셋(m23 D4·D6): 「WEB · MOBIL · 전체」 중 고른 셋의 트리를 본다(서버가 거른다). 줄은 메뉴 자리마다 하나 —
+ *   한 오브젝트가 여러 곳에 걸리면 「메뉴 N곳」 배지(툴팁 = 자리 목록), 「전체」에서는 셋 칩을 단다.
+ *   체크·초안 꼬리표는 오브젝트 단위라 같은 오브젝트의 줄이 함께 바뀌고, 고른 줄과 같은 오브젝트의 줄은 옅게 강조한다.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconBox, IconFold, IconMenu2, IconPlus, IconSelector } from "@tabler/icons-react";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input, SegmentedControl } from "@dk-oasis/shared/form";
-import { PERM_SYSADMIN_ROLE_ID } from "./types";
-import { flattenMenuRows, fmtNum, hasPerm, objUseOf, permCount, screenRowOf, type MenuFilter, type MenuGridRow, type MenuTree, type RolePermMap } from "./model";
+import { PERM_SYSADMIN_ROLE_ID, type MenuSetChoice } from "./types";
+import {
+  flattenMenuRows,
+  fmtNum,
+  hasPerm,
+  menuPlacesBadge,
+  objUseOf,
+  permCount,
+  screenRowOf,
+  type MenuFilter,
+  type MenuGridRow,
+  type MenuTree,
+  type RolePermMap,
+} from "./model";
 import { FolderPen, LegacyIconButton, Panel, RoleChip, StatusTag, useBench } from "./parts";
 import { permDiffKind } from "./draft";
 
@@ -21,6 +36,13 @@ const CHG_TIP = { add: "초안에서 새로 등록", del: "초안에서 등록 �
 const FILTER_OPTIONS = [
   { value: "granted", label: "등록된 것" },
   { value: "all", label: "모두" },
+];
+
+/** 메뉴 셋(m23 D4). 서버 MENU_TP 값 그대로, 전체 = ALL(빈 menuTp). */
+const MENU_SET_OPTIONS = [
+  { value: "WEB", label: "WEB" },
+  { value: "MOBIL", label: "MOBIL" },
+  { value: "ALL", label: "전체" },
 ];
 
 /** 모듈·폴더 칸 체크(모두·일부·없음). 공용 Checkbox 에 「일부」 모양이 없어 기본 입력을 쓴다. */
@@ -43,8 +65,8 @@ function TriCheck({ state, label, disabled, onChange }: { state: "Y" | "P" | "N"
 }
 
 export const MenuCol = memo(function MenuCol({
-  roleId, objectId, menuId, tree, rolePerm, basePerm, failed, open, mfilter, unusedObjs, canEdit, registerLoading = false,
-  onSelectObject, onToggleOpen, onExpandAll, onCollapseAll, onFilter, onToggleRegister, onRetry,
+  roleId, objectId, menuId, tree, rolePerm, basePerm, failed, open, mfilter, menuSet, unusedObjs, canEdit, registerLoading = false,
+  onSelectObject, onToggleOpen, onExpandAll, onCollapseAll, onFilter, onMenuSet, onToggleRegister, onRetry,
 }: {
   roleId: string | null;
   objectId: string | null;
@@ -60,6 +82,8 @@ export const MenuCol = memo(function MenuCol({
   failed: boolean;
   open: ReadonlySet<string>;
   mfilter: MenuFilter;
+  /** 메뉴 셋(WEB · MOBIL · 전체). 사람 기준·역할 기준이 같은 값이다. */
+  menuSet: MenuSetChoice;
   unusedObjs: ReadonlySet<string>;
   canEdit: boolean;
   /** 등록 체크 전에 폴더 퍼미션 줄을 읽는 중(z2 F5). 그동안 등록 체크를 끈다. */
@@ -69,6 +93,7 @@ export const MenuCol = memo(function MenuCol({
   onExpandAll: () => void;
   onCollapseAll: () => void;
   onFilter: (f: MenuFilter) => void;
+  onMenuSet: (set: MenuSetChoice) => void;
   /** 메뉴 등록·해제(ROLE_OBJ 초안). */
   onToggleRegister: (objectIds: readonly string[], on: boolean) => void;
   onRetry: () => void;
@@ -90,8 +115,10 @@ export const MenuCol = memo(function MenuCol({
       return c ? `${c.nb}/${c.total}` : "";
     };
     const changeOf = !locked && basePerm && rolePerm !== basePerm ? (oid: string) => permDiffKind(basePerm.get(oid), rolePerm?.get(oid)) : undefined;
-    return flattenMenuRows(tree, { open, filter: mfilter, query: q, isReg, btnText, objUnused: (oid) => unusedObjs.has(oid), changeOf });
-  }, [tree, roleId, locked, rolePerm, basePerm, open, mfilter, q, unusedObjs, roleUnused]);
+    return flattenMenuRows(tree, {
+      open, filter: mfilter, query: q, isReg, btnText, objUnused: (oid) => unusedObjs.has(oid), changeOf, showSet: menuSet === "ALL",
+    });
+  }, [tree, roleId, locked, rolePerm, basePerm, open, mfilter, q, unusedObjs, roleUnused, menuSet]);
 
   const regCount = useMemo(() => {
     if (!roleId) return null;
@@ -140,6 +167,12 @@ export const MenuCol = memo(function MenuCol({
               {!row.OBJECT_ID && <span className="pb-tw" aria-hidden>{row.OPEN ? "▾" : "▸"}</span>}
               <span className="pb-nmt">{row.NAME}</span>
               {row.OBJECT_ID && <span className="pb-mono pb-faint">{row.OBJECT_ID}</span>}
+              {row.SHOW_SET && row.MENU_TP && <span className={`pb-mset is-${row.MENU_TP.toLowerCase()}`}>{row.MENU_TP}</span>}
+              {row.OBJECT_ID && menuPlacesBadge(row.MENU_CNT) && (
+                <span className="pb-mcnt" title={row.MENU_PLACES ?? undefined}>
+                  {menuPlacesBadge(row.MENU_CNT)}
+                </span>
+              )}
               {!row.OBJECT_ID && row.LEVEL > 0 && <FolderPen folderId={row.MENU_ID} name={row.NAME} canLink={canLink} />}
             </span>
           );
@@ -205,10 +238,17 @@ export const MenuCol = memo(function MenuCol({
     [onToggleOpen],
   );
 
-  const getRowClass = useCallback((r: Record<string, unknown>) => ((r as MenuGridRow).LEVEL === 0 ? "pb-row-lvl0" : undefined), []);
-
   const selectedRow = objectId && tree ? screenRowOf(tree, objectId, menuId) : undefined;
   const selectedMenuId = selectedRow?.MENU_ID ?? null;
+  // 고른 줄과 같은 오브젝트의 다른 자리 줄은 옅게 강조한다(고른 줄은 커서 강조 그대로, m23 D6)
+  const getRowClass = useCallback(
+    (r: Record<string, unknown>) => {
+      const row = r as MenuGridRow;
+      if (row.LEVEL === 0) return "pb-row-lvl0";
+      return objectId && row.OBJECT_ID === objectId && row.MENU_ID !== selectedMenuId ? "pb-row-same" : undefined;
+    },
+    [objectId, selectedMenuId],
+  );
   const cursorKey = cur && cur.obj === objectId ? cur.key : selectedMenuId;
   const objName = selectedRow?.MENU_NM ?? objectId ?? "";
 
@@ -240,6 +280,7 @@ export const MenuCol = memo(function MenuCol({
           </span>
           <div className="pb-toolbar">
             <Input className="pb-grow" value={q} onChange={setQ} placeholder="메뉴·오브젝트 이름, OBJECT_ID 찾기" aria-label="메뉴·오브젝트 찾기" autoComplete="off" />
+            <SegmentedControl value={menuSet} onChange={(v) => onMenuSet(v as MenuSetChoice)} options={MENU_SET_OPTIONS} ariaLabel="메뉴 셋" testId="pb-menu-set" />
             <SegmentedControl value={mfilter} onChange={(v) => onFilter(v as MenuFilter)} options={FILTER_OPTIONS} ariaLabel="보기" />
             <Button size="mini" ariaLabel="모두 펼치기" title="모두 펼치기" onClick={onExpandAll}>
               <IconSelector size={16} />
@@ -256,7 +297,7 @@ export const MenuCol = memo(function MenuCol({
               </Button>
             </span>
           )}
-          {tree && (locked || rolePerm) && !rows.length && !q && mfilter === "granted" && <span className="pb-notice">이 역할에 등록된 메뉴가 없습니다. 「모두」로 바꿔 봅니다.</span>}
+          {tree && (locked || rolePerm) && !rows.length && !q && mfilter === "granted" && <span className="pb-notice">{menuSet === "ALL" ? "이 역할에 등록된 메뉴가 없습니다." : `이 역할에 등록된 ${menuSet} 메뉴가 없습니다.`} 「모두」로 바꿔 봅니다.</span>}
         </>
         )
       }
@@ -276,6 +317,7 @@ export const MenuCol = memo(function MenuCol({
         onRowClick={onRowClick}
         onRowExpandCollapse={onExpandCollapse}
         getRowClassExtra={getRowClass}
+        rowClassRefreshToken={`${objectId ?? ""}|${selectedMenuId ?? ""}`}
         publishScreenContext={false}
       />
     </Panel>

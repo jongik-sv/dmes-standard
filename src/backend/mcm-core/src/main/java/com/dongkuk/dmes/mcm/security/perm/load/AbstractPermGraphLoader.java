@@ -133,9 +133,9 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
                 + "TB_MCM_SEC_MENU_FLD ORDER BY LPAD(CAST(MENU_SEQ AS VARCHAR2(30)), 8, '0'), MENU_ID", null)) {
             out.add(new MenuNode(str(r[0]), str(r[1]), null, !"N".equals(str(r[2])), str(r[3])));
         }
-        for (Object[] r : rows("SELECT MENU_ID, PARENT_MENU_ID, OBJECT_ID, MENU_VIEW_YN, USE_TP FROM " + S
+        for (Object[] r : rows("SELECT MENU_ID, PARENT_MENU_ID, OBJECT_ID, MENU_VIEW_YN, USE_TP, MENU_TP FROM " + S
                 + "TB_MCM_SEC_MENU ORDER BY LPAD(CAST(MENU_SEQ AS VARCHAR2(30)), 8, '0'), MENU_ID", null)) {
-            out.add(new MenuNode(str(r[0]), str(r[1]), str(r[2]), !"N".equals(str(r[3])), str(r[4])));
+            out.add(new MenuNode(str(r[0]), str(r[1]), str(r[2]), !"N".equals(str(r[3])), str(r[4]), str(r[5])));
         }
         return out;
     }

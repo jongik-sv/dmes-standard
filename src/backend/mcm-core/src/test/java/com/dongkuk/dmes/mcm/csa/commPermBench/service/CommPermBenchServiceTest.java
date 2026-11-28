@@ -191,7 +191,7 @@ class CommPermBenchServiceTest {
     PermGraph withMenus(PermGraph g) {
         List<MenuNode> nodes = new ArrayList<>();
         for (MenuRow m : query.menus) {
-            nodes.add(new MenuNode(m.menuId(), m.parentMenuId(), m.objectId(), !"N".equals(m.showTp()), m.useTp()));
+            nodes.add(new MenuNode(m.menuId(), m.parentMenuId(), m.objectId(), !"N".equals(m.showTp()), m.useTp(), m.menuTp()));
         }
         return new PermGraph(g.userGroups(), g.groupRoles(), g.roles(), g.groups(), g.objects(), g.rolePerms(), nodes);
     }
@@ -304,7 +304,7 @@ class CommPermBenchServiceTest {
             assertThat(menus).extracting(m -> m.get("MENU_ID")).containsExactly("MOD", "FLD", "EMPTY", "M_A", "M_B", "M_H", "M_C");
             assertThat(menus.get(0).keySet()).containsExactly(
                     "MENU_ID", "PARENT_MENU_ID", "MENU_NM", "OBJECT_ID", "SORT_SEQ", "SHOW_TP", "USE_TP", "VISIBLE", "REASON",
-                    "OBJ_USE_TP");
+                    "OBJ_USE_TP", "MENU_TP", "MENU_CNT", "MENU_PLACES");
             assertThat(rowOf(menus, "MENU_ID", "M_A")).containsEntry("VISIBLE", "Y").containsEntry("REASON", null)
                     .containsEntry("MENU_NM", "화면A").containsEntry("SORT_SEQ", "1").containsEntry("SHOW_TP", "Y");
             assertThat(rowOf(menus, "MENU_ID", "M_H")).containsEntry("VISIBLE", "Y").containsEntry("REASON", "MENU_HIDDEN")
@@ -372,13 +372,14 @@ class CommPermBenchServiceTest {
         }
 
         @Test
-        @DisplayName("OBJ_USE_TP = 오브젝트 USE_TP(끝 칸), 폴더는 null")
+        @DisplayName("OBJ_USE_TP = 오브젝트 USE_TP(메뉴 셋 칸 앞), 폴더는 null")
         void objUseTp() {
             List<Map<String, Object>> menus = service().searchMenuTree(req(null, "R1", null));
             assertThat(rowOf(menus, "MENU_ID", "M_A")).containsEntry("OBJ_USE_TP", "Y");
             assertThat(rowOf(menus, "MENU_ID", "M_C")).containsEntry("OBJ_USE_TP", "N");
             assertThat(rowOf(menus, "MENU_ID", "FLD")).containsEntry("OBJ_USE_TP", null);
-            assertThat(new ArrayList<>(menus.get(0).keySet())).last().isEqualTo("OBJ_USE_TP");
+            // 2026-11-29 m23 — OBJ_USE_TP 뒤에 메뉴 셋 칸 셋(MENU_TP·MENU_CNT·MENU_PLACES)
+            assertThat(new ArrayList<>(menus.get(0).keySet())).endsWith("OBJ_USE_TP", "MENU_TP", "MENU_CNT", "MENU_PLACES");
         }
 
         @Test
@@ -609,7 +610,7 @@ class CommPermBenchServiceTest {
                     Map.entry("OBJECT_NM", "오브젝트A"), Map.entry("MENU_PATH", "모듈 › 폴더 › 화면A"),
                     Map.entry("OBJ_BTN_PERM", "search,save,excelDown"), Map.entry("OBJ_POPUP_PERM", "popUser"),
                     Map.entry("OBJ_READ_PERM", "search"), Map.entry("BTN_PERM", "search,save"),
-                    Map.entry("POPUP_PERM", "popUser"), Map.entry("DATA_PERM", "D1"));
+                    Map.entry("POPUP_PERM", "popUser"), Map.entry("DATA_PERM", "D1"), Map.entry("MENU_CNT", 2));
             assertThat(perms.get(1)).containsEntry("BTN_PERM", null).containsEntry("POPUP_PERM", null).containsEntry("DATA_PERM", null)
                     .containsEntry("OBJ_POPUP_PERM", null);
             assertThat(perms.get(2)).containsEntry("OBJ_READ_PERM", "list").containsEntry("MENU_PATH", "모듈 › 빈 폴더 › 화면C");
@@ -645,6 +646,96 @@ class CommPermBenchServiceTest {
             assertThat(loader.forRolesCalls).isEmpty();
             assertThat(rowOf(perms, "OBJECT_ID", "objB")).containsEntry("BTN_PERM", "search,save").containsEntry("POPUP_PERM", null);
             assertThat(rowOf(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", null);
+        }
+    }
+
+    /**
+     * 2026-11-29 m23 — 메뉴 셋. objA 는 WEB(FLD)·빈 값(FLD2)·MOBIL(MFLD) 세 자리, objZ 는 MOBIL(MONLY) 한 자리.
+     * 트리 순서에서 MOBIL 줄(M_AM)이 WEB 줄보다 앞이다(대표 경로 = WEB 먼저 확인).
+     */
+    @Nested
+    class MenuSetRows {
+
+        @BeforeEach
+        void menus() {
+            query.menus = List.of(
+                    folder("MOD", null, "모듈", "Y", "Y"),
+                    folder("MFLD", "MOD", "모바일", "Y", "Y"),
+                    folder("MONLY", "MOD", "모바일만", "Y", "Y"),
+                    folder("FLD", "MOD", "폴더", "Y", "Y"),
+                    folder("FLD2", "MOD", "폴더2", "Y", "Y"),
+                    leafTp("M_AM", "MFLD", "화면A 모바일", "objA", "MOBIL"),
+                    leafTp("M_Z", "MONLY", "화면Z", "objZ", "MOBIL"),
+                    leafTp("M_A", "FLD", "화면A", "objA", "WEB"),
+                    leafTp("M_A2", "FLD2", "화면A 둘째", "objA", null));
+        }
+
+        MenuRow leafTp(String id, String parent, String nm, String obj, String tp) {
+            return new MenuRow(id, parent, nm, obj, "1", "Y", "Y", false, tp);
+        }
+
+        CommPermBenchSearchMenuTreeRequest tree(String userId, String roleId, String menuTp) {
+            CommPermBenchSearchMenuTreeRequest r = new CommPermBenchSearchMenuTreeRequest();
+            r.setUserId(userId);
+            r.setRoleId(roleId);
+            r.setMenuTp(menuTp);
+            return r;
+        }
+
+        @Test
+        @DisplayName("WEB — WEB·빈 값 화면 줄과 그 폴더만, MOBIL 줄·MOBIL 만 든 폴더는 없다. 칸 MENU_TP·MENU_CNT(모든 셋 합)·MENU_PLACES")
+        void webSet() {
+            List<Map<String, Object>> rows = service().searchMenuTree(tree("u1", null, "WEB"));
+            assertThat(rows).extracting(m -> m.get("MENU_ID")).containsExactly("MOD", "FLD", "FLD2", "M_A", "M_A2");
+            assertThat(rowOf(rows, "MENU_ID", "M_A")).containsEntry("MENU_TP", "WEB").containsEntry("MENU_CNT", 3)
+                    .containsEntry("VISIBLE", "Y");
+            assertThat(rowOf(rows, "MENU_ID", "M_A2")).containsEntry("MENU_TP", "WEB");
+            assertThat((String) rowOf(rows, "MENU_ID", "M_A").get("MENU_PLACES"))
+                    .isEqualTo("모듈 › 모바일 › 화면A 모바일 (MOBIL) · 모듈 › 폴더 › 화면A (WEB) · 모듈 › 폴더2 › 화면A 둘째 (WEB)");
+            assertThat(rowOf(rows, "MENU_ID", "MOD")).containsEntry("MENU_TP", null).containsEntry("MENU_CNT", null)
+                    .containsEntry("VISIBLE", "Y");
+            assertNoVisibleNWithoutReason(rows);
+        }
+
+        @Test
+        @DisplayName("MOBIL — MOBIL 줄과 그 폴더만. 한 자리 오브젝트는 MENU_PLACES null")
+        void mobilSet() {
+            List<Map<String, Object>> rows = service().searchMenuTree(tree("u1", null, "MOBIL"));
+            assertThat(rows).extracting(m -> m.get("MENU_ID")).containsExactly("MOD", "MFLD", "MONLY", "M_AM", "M_Z");
+            assertThat(rowOf(rows, "MENU_ID", "M_Z")).containsEntry("MENU_TP", "MOBIL").containsEntry("MENU_CNT", 1)
+                    .containsEntry("MENU_PLACES", null);
+        }
+
+        @Test
+        @DisplayName("빈 값 = 모든 셋(지금과 같은 줄 수). 역할 기준도 같은 거르기")
+        void allAndRole() {
+            assertThat(service().searchMenuTree(tree("u1", null, ""))).hasSize(9);
+            assertThat(service().searchMenuTree(tree(null, "R1", "WEB"))).extracting(m -> m.get("MENU_ID"))
+                    .containsExactly("MOD", "FLD", "FLD2", "M_A", "M_A2");
+        }
+
+        @Test
+        @DisplayName("사용 안 함 사용자도 셋으로 거른다(모든 줄 N·NO_ROLE)")
+        void inactiveUser() {
+            query.statuses.put("u1", new UserStatus("N", null, null));
+            List<Map<String, Object>> rows = service().searchMenuTree(tree("u1", null, "MOBIL"));
+            assertThat(rows).extracting(m -> m.get("MENU_ID")).containsExactly("MOD", "MFLD", "MONLY", "M_AM", "M_Z");
+            assertThat(rows).allSatisfy(m -> assertThat(m).containsEntry("VISIBLE", "N"));
+            assertThat(rowOf(rows, "MENU_ID", "M_AM")).containsEntry("MENU_CNT", 3);
+        }
+
+        @Test
+        @DisplayName("searchRolePerm — 대표 경로는 WEB 줄 먼저(트리에서 MOBIL 이 앞이어도), MENU_CNT 는 모든 셋 합. MOBIL 만 있는 오브젝트는 그 줄")
+        void rolePermRepresentative() {
+            CommPermBenchSearchRolePermRequest r = new CommPermBenchSearchRolePermRequest();
+            r.setRoleId("R1");
+            List<Map<String, Object>> perms = service().searchRolePerm(r);
+            assertThat(rowOf(perms, "OBJECT_ID", "objA")).containsEntry("MENU_PATH", "모듈 › 폴더 › 화면A").containsEntry("MENU_CNT", 3);
+            assertThat(rowOf(perms, "OBJECT_ID", "objZ")).containsEntry("MENU_PATH", "모듈 › 모바일만 › 화면Z").containsEntry("MENU_CNT", 1);
+
+            r.setMenuFolderId("MFLD"); // 범위 안에는 MOBIL 줄뿐 — 그 줄이 대표
+            assertThat(rowOf(service().searchRolePerm(r), "OBJECT_ID", "objA"))
+                    .containsEntry("MENU_PATH", "모듈 › 모바일 › 화면A 모바일").containsEntry("MENU_CNT", 3);
         }
     }
 }

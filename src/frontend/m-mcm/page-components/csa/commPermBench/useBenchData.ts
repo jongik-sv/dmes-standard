@@ -4,7 +4,8 @@
  * commPermBench 자료 캐시 — 작업대 API 응답을 키별로 한 번만 받아 둔다.
  *
  * - bench: searchBench 한 번(사람·그룹·역할·연결). 서버 현재 값만 있다(초안 소속은 화면이 draft.ts overlayBench 로 얹는다)
- * - menuTrees: searchMenuTree. 키 `r:<ROLE_ID>`(역할 기준·메뉴 칸) · `u:<USER_ID>`(사람 기준 미리보기)
+ * - menuTrees: searchMenuTree. 키 `r:<ROLE_ID>#<셋>`(역할 기준·메뉴 칸) · `u:<USER_ID>#<셋>`(사람 기준 미리보기).
+ *   셋 = WEB · MOBIL · ALL(m23 D5) — 서버가 그 셋으로 거른 트리를 셋마다 따로 둔다(ALL 은 menuTp 빈 값)
  * - rolePerms: searchRolePerm(역할 하나의 퍼미션 줄 전부). 보는 사람이 받은 역할·고른 역할·초안에 든 역할만 읽는다
  *   menuFolderId 없이 부르면 서버는 퍼미션 있는 줄만 준다(bench-be #13). 퍼미션 없는 화면을 고르면 그 폴더로 한 번 더 불러
  *   (ensureFolderPerms, z2 F5) 오브젝트 허용 값이 든 빈 줄을 얹는다 — 역할 줄 전부에 없는 줄만 채운다.
@@ -19,7 +20,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildMenuTree, indexBench, toRolePermMap, type BenchIndex, type MenuTree, type RolePermMap } from "./model";
-import type { ExplainResult, PermBenchApi, PermSource, RolePermRow } from "./types";
+import type { ExplainResult, MenuSetChoice, PermBenchApi, PermSource, RolePermRow } from "./types";
 
 export type BenchKind = "t" | "p" | "e";
 
@@ -61,8 +62,21 @@ export interface BenchData {
 }
 
 export const explainKey = (userId: string, objectId: string): string => `${userId}|${objectId}`;
-export const roleTreeKey = (roleId: string): string => `r:${roleId}`;
-export const userTreeKey = (userId: string): string => `u:${userId}`;
+/** 메뉴 트리 키. 셋은 꼭 준다(m23 D5 — 셋마다 다른 트리다). */
+export const roleTreeKey = (roleId: string, set: MenuSetChoice): string => `r:${roleId}#${set}`;
+export const userTreeKey = (userId: string, set: MenuSetChoice): string => `u:${userId}#${set}`;
+
+const MENU_SETS: readonly MenuSetChoice[] = ["WEB", "MOBIL", "ALL"];
+
+/** 메뉴 트리 키 → 종류(r·u)·ID·셋. ID 에 #이 들어가도 되게 마지막 # 로 가른다. 모양이 틀리면 null. */
+export function parseTreeKey(key: string): { kind: "r" | "u"; id: string; set: MenuSetChoice } | null {
+  const kind = key.slice(0, 1);
+  const at = key.lastIndexOf("#");
+  if ((kind !== "r" && kind !== "u") || key.slice(1, 2) !== ":" || at < 2) return null;
+  const set = key.slice(at + 1) as MenuSetChoice;
+  const id = key.slice(2, at);
+  return id && MENU_SETS.includes(set) ? { kind, id, set } : null;
+}
 export const folderPermKey = (roleId: string, menuFolderId: string): string => `${roleId}@${menuFolderId}`;
 
 /**
@@ -213,9 +227,11 @@ export function useBenchData(api: PermBenchApi): BenchData {
 
   const ensureMenuTree = useCallback(
     (key: string, source: PermSource = "CUR") => {
-      const [kind, id] = [key.slice(0, 1), key.slice(2)];
-      if (!id) return;
-      once(source, "t", key, () => api.searchMenuTree(kind === "u" ? { userId: id, source } : { roleId: id, source }), (res) =>
+      const k = parseTreeKey(key);
+      if (!k) return;
+      // ALL = 모든 셋(서버에는 빈 menuTp)
+      const menuTp = k.set === "ALL" ? "" : k.set;
+      once(source, "t", key, () => api.searchMenuTree(k.kind === "u" ? { userId: k.id, source, menuTp } : { roleId: k.id, source, menuTp }), (res) =>
         put(source, "trees", key, buildMenuTree(res.menus)),
       );
     },

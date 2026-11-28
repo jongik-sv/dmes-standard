@@ -73,7 +73,7 @@
       <bpmn:incoming>flow_searchBench_end</bpmn:incoming>
     </bpmn:endEvent>
 
-    <!-- ─────────── action: searchMenuTree — 메뉴 트리(menus) — source=CUR|DRAFT ─────────── -->
+    <!-- ─────────── action: searchMenuTree — 메뉴 트리(menus) — source=CUR|DRAFT, menuTp=WEB|MOBIL(빈 값 = 모든 셋, 2026-11-29 m23) ─────────── -->
     <bpmn:sequenceFlow id="flow_searchMenuTree" name="searchMenuTree" sourceRef="actionGateway" targetRef="searchMenuTreeTask" />
     <bpmn:serviceTask id="searchMenuTreeTask" name="메뉴 트리 조회" camunda:class="commPermBenchService">
       <bpmn:extensionElements>

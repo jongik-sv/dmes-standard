@@ -28,6 +28,7 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.repository.CommPermBenchQueryRepos
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.CommPermBenchQueryRepository.ObjRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.CommPermBenchQueryRepository.UserFilter;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermBenchGraphSource.Source;
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.security.perm.ButtonVerdict;
 import com.dongkuk.dmes.mcm.security.perm.DenyReason;
 import com.dongkuk.dmes.mcm.security.perm.Explain;
@@ -199,6 +200,8 @@ public class CommPermBenchService {
      *   <li>source=DRAFT = 저장된 초안 변경 목록을 r4 에 넘긴다(빈 목록 = CUR)</li>
      *   <li>사람 기준에서 사용자가 사용 안 함(USE_TP≠Y·유효 기간 밖, {@link #userActive})이면 r4 를 부르지 않고
      *       모든 행(화면·폴더) = N·NO_ROLE(Q-022) — r4 는 사용자 상태를 보지 않는다</li>
+     *   <li>menuTp(2026-11-29 m23 D5) = 메뉴 셋. 주면 그 셋 화면 줄과 그 줄이 든 폴더만 내리고 폴더 보임도 그 셋으로 계산한다
+     *       (포털 myMenus 와 같다). 빈 값 = 모든 셋. 칸 MENU_TP·MENU_CNT·MENU_PLACES 는 {@link PermBenchMenusRow}</li>
      * </ul>
      */
     public List<Map<String, Object>> searchMenuTree(CommPermBenchSearchMenuTreeRequest request) {
@@ -212,17 +215,23 @@ public class CommPermBenchService {
             throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": userId 와 roleId 중 하나만 보냅니다");
         }
         Source source = PermBenchGraphSource.parseSource(r.getSource());
+        String menuSet = trimToNull(r.getMenuTp());
         PermExplainService explainer = graphs.explainer();
+        List<MenuRow> allMenus = query.searchMenus();
+        Map<String, MenuRow> byId = menusById(allMenus);
+        Map<String, List<MenuRow>> places = placesByObject(allMenus);
 
         if (userId != null && !userActive(userId)) {
             // Q-022: 사용 안 함 사용자 — 설명 서비스를 부르지 않고 모든 행 N·NO_ROLE
             Map<String, String> useTps = query.objectUseTps();
             List<Map<String, Object>> out = new ArrayList<>();
-            for (MenuRow m : query.searchMenus()) {
+            for (MenuRow m : inMenuSet(allMenus, menuSet)) {
                 String obj = m.folder() ? null : trimToNull(m.objectId());
+                List<MenuRow> at = obj == null ? null : places.get(obj);
                 out.add(new PermBenchMenusRow(m.menuId(), m.parentMenuId(), m.menuNm(), m.objectId(), m.sortSeq(),
                         m.showTp(), m.useTp(), "N", DenyReason.NO_ROLE.name(),
-                        obj == null ? null : useTps.get(obj)).toRow());
+                        obj == null ? null : useTps.get(obj),
+                        m.folder() ? null : MenuSet.of(m.menuTp()), at == null ? null : at.size(), placesText(at, byId)).toRow());
             }
             return out;
         }
@@ -230,12 +239,12 @@ public class CommPermBenchService {
         List<PermChange> changes = graphs.draftChanges(source);
         List<PermExplainService.MenuTreeRow> tree;
         if (userId != null) {
-            tree = explainer.userMenuTree(userId, changes);
+            tree = explainer.userMenuTree(userId, changes, menuSet);
         } else {
             if (!isSysadminRole(roleId) && !query.roleExists(roleId)) {
                 throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": 없는 역할입니다 (" + roleId + ")");
             }
-            tree = explainer.roleMenuTree(roleId, changes);
+            tree = explainer.roleMenuTree(roleId, changes, menuSet);
         }
 
         Map<String, String> useTps = query.objectUseTps();
@@ -243,9 +252,11 @@ public class CommPermBenchService {
         for (PermExplainService.MenuTreeRow t : tree) {
             String reason = t.reason() != null ? t.reason().name() : (t.visible() ? null : DenyReason.NO_PERM.name());
             String obj = t.folder() ? null : trimToNull(t.objectId());
+            List<MenuRow> at = obj == null ? null : places.get(obj);
             out.add(new PermBenchMenusRow(t.menuId(), t.parentMenuId(), t.menuNm(), t.objectId(), t.sortSeq(),
                     t.hidden() ? "N" : "Y", t.useTp(), yn(t.visible()), reason,
-                    obj == null ? null : useTps.get(obj)).toRow());
+                    obj == null ? null : useTps.get(obj),
+                    t.folder() ? null : MenuSet.of(t.menuTp()), at == null ? null : at.size(), placesText(at, byId)).toRow());
         }
         return out;
     }
@@ -337,7 +348,8 @@ public class CommPermBenchService {
      *   <li>menuFolderId 가 없으면 그 역할의 퍼미션이 있는 오브젝트만 준다(메뉴 순서, 메뉴에 없는 것은 끝에 OBJECT_ID 순)</li>
      *   <li>OBJ_* = 그래프의 오브젝트 허용 값, OBJ_READ_PERM = {@code PermTokens.readPreset(OBJ.BTN_PERM)}(D18)</li>
      *   <li>코드 목록 칸은 쉼표 구분, 값이 없으면 null</li>
-     *   <li>MENU_PATH = 그 오브젝트를 가리키는 첫 화면 행의 폴더 이름들 › 화면 이름</li>
+     *   <li>MENU_PATH = 그 오브젝트의 대표 화면 행(범위 안, WEB 셋 먼저 그다음 트리 순서 — {@link #representative})의 폴더 이름들 › 화면 이름.
+     *       MENU_CNT = 그 오브젝트를 가리키는 화면 행 수(모든 셋 합, 범위와 무관). 화면은 「외 N곳」을 붙인다(D10)</li>
      *   <li>source=DRAFT 면 초안의 ROLE_OBJ 변경이 겹친 값</li>
      * </ul>
      */
@@ -351,10 +363,8 @@ public class CommPermBenchService {
         Map<String, RolePerm> perms = g.rolePerms().getOrDefault(roleId, Map.of());
 
         List<MenuRow> menus = query.searchMenus();
-        Map<String, MenuRow> byId = new HashMap<>();
-        for (MenuRow m : menus) {
-            byId.putIfAbsent(m.menuId(), m);
-        }
+        Map<String, MenuRow> byId = menusById(menus);
+        Map<String, List<MenuRow>> places = placesByObject(menus);
         if (folderId != null && !byId.containsKey(folderId)) {
             throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": 없는 메뉴 폴더입니다 (" + folderId + ")");
         }
@@ -398,7 +408,8 @@ public class CommPermBenchService {
         for (String obj : objectIds) {
             ObjMeta om = g.objects().get(obj);
             RolePerm rp = perms.get(obj);
-            MenuRow leaf = firstLeaf.get(obj);
+            MenuRow leaf = representative(places.get(obj), scope);
+            List<MenuRow> at = places.get(obj);
             out.add(new PermBenchPermsRow(roleId, obj, names.get(obj),
                     leaf == null ? null : menuPath(leaf, byId),
                     om == null ? null : joinOrNull(om.btnPerm()),
@@ -406,7 +417,8 @@ public class CommPermBenchService {
                     om == null ? null : joinOrNull(PermTokens.readPreset(om.btnPerm())),
                     rp == null ? null : joinOrNull(rp.btnPerm()),
                     rp == null ? null : joinOrNull(rp.popupPerm()),
-                    rp == null ? null : blankToNull(rp.dataPerm())).toRow());
+                    rp == null ? null : blankToNull(rp.dataPerm()),
+                    at == null ? 0 : at.size()).toRow());
         }
         return out;
     }
@@ -442,6 +454,71 @@ public class CommPermBenchService {
             for (MenuRow c : children.getOrDefault(id, List.of())) {
                 stack.add(c.menuId());
             }
+        }
+        return out;
+    }
+
+    // ── 메뉴 자리(2026-11-29 m23) — 역할·사람과 상관없는 계산이라 역할 여러 개 응답에서도 그대로 쓴다 ──
+
+    private static Map<String, MenuRow> menusById(List<MenuRow> menus) {
+        Map<String, MenuRow> byId = new HashMap<>();
+        for (MenuRow m : menus) {
+            byId.putIfAbsent(m.menuId(), m);
+        }
+        return byId;
+    }
+
+    /** 오브젝트 → 그 오브젝트를 가리키는 화면 행(트리 순서, 모든 셋·사용 여부 무관). */
+    static Map<String, List<MenuRow>> placesByObject(List<MenuRow> menus) {
+        Map<String, List<MenuRow>> out = new LinkedHashMap<>();
+        for (MenuRow m : menus) {
+            String obj = m.folder() ? null : trimToNull(m.objectId());
+            if (obj != null) out.computeIfAbsent(obj, k -> new ArrayList<>()).add(m);
+        }
+        return out;
+    }
+
+    /** 대표 화면 행 — 범위(scope, null = 전체) 안에서 WEB 셋 행 먼저, 그다음 트리 순서(D10). 없으면 null. */
+    static MenuRow representative(List<MenuRow> rows, Set<String> scope) {
+        if (rows == null) return null;
+        MenuRow first = null;
+        for (MenuRow m : rows) {
+            if (scope != null && !scope.contains(m.menuId())) continue;
+            if (MenuSet.contains(MenuSet.WEB, m.menuTp())) return m;
+            if (first == null) first = m;
+        }
+        return first;
+    }
+
+    /** 두 곳 이상이면 「경로 (셋)」을 「 · 」로 잇는다. 한 곳 이하 = null. */
+    private static String placesText(List<MenuRow> rows, Map<String, MenuRow> byId) {
+        if (rows == null || rows.size() < 2) return null;
+        List<String> parts = new ArrayList<>(rows.size());
+        for (MenuRow m : rows) {
+            parts.add(menuPath(m, byId) + " (" + MenuSet.of(m.menuTp()) + ")");
+        }
+        return String.join(" · ", parts);
+    }
+
+    /** 메뉴 셋 {@code set}(null = 전부)의 화면 행과 그 행이 든 폴더만(원래 순서). 셋 비교 = {@link MenuSet#contains}. */
+    static List<MenuRow> inMenuSet(List<MenuRow> menus, String set) {
+        if (set == null) return menus;
+        Map<String, String> folderParent = new HashMap<>();
+        for (MenuRow m : menus) {
+            if (m.folder()) folderParent.putIfAbsent(m.menuId(), trimToNull(m.parentMenuId()));
+        }
+        Set<String> keep = new HashSet<>();
+        for (MenuRow m : menus) {
+            if (m.folder() || !MenuSet.contains(set, m.menuTp())) continue;
+            keep.add(m.menuId());
+            String p = trimToNull(m.parentMenuId());
+            while (p != null && keep.add(p)) {
+                p = folderParent.get(p);
+            }
+        }
+        List<MenuRow> out = new ArrayList<>();
+        for (MenuRow m : menus) {
+            if (keep.contains(m.menuId()) && (m.folder() || MenuSet.contains(set, m.menuTp()))) out.add(m);
         }
         return out;
     }

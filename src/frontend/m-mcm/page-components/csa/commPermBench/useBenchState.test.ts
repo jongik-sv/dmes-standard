@@ -50,7 +50,7 @@ describe("useBenchState — 원래 프로그램에서 열기", () => {
     expect(state.sel.objectId).toBe(screen.OBJECT_ID);
     expect(state.sel.reveal).toBeNull();
     expect(state.sel.open.has(screen.PARENT_MENU_ID!)).toBe(true);
-    expect(state.data.menuTrees.has(roleTreeKey(role))).toBe(true);
+    expect(state.data.menuTrees.has(roleTreeKey(role, "WEB"))).toBe(true);
     // 고른 역할과 처음 고른 사람이 받은 역할만 읽는다(역할 전체 11개를 읽지 않는다)
     const read = spy.mock.calls.map((c) => c[0].roleId);
     expect(read).toContain(role);

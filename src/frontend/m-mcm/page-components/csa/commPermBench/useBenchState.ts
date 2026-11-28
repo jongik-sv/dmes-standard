@@ -10,8 +10,10 @@
  *
  * 단계(phase): 1 = 보기만(f2) · 2 = 초안 편집(f3) · 3 = 원래 프로그램 링크(f4).
  * 편집 처리기(`edit`)는 화면 초안(useBenchDraft)을 바꾼다. 칸·칩은 「현재 값 + 화면 초안」(draft.ts overlay*)으로 그린다.
+ * 메뉴 셋(m23 D4·D5): 메뉴 칸·미리보기가 같은 셋(WEB · MOBIL · 전체)의 트리를 본다. 사람 기준·역할 기준이 같은 값을 쓰고, 마지막 고른 값을 브라우저에 둔다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { peekCurrentUser } from "@dk-oasis/shared/portal-shell";
 import {
   allowedFromPermRow,
   ancestorsOf,
@@ -32,7 +34,7 @@ import {
   type MenuTree,
   type RolePermMap,
 } from "./model";
-import { PERM_SYSADMIN_ROLE_ID, type PermBenchApi, type PermChangeRow, type PermSource } from "./types";
+import { PERM_SYSADMIN_ROLE_ID, type MenuSetChoice, type PermBenchApi, type PermChangeRow, type PermSource } from "./types";
 import { useOpenWith, type OpenWith } from "./nav";
 import { folderPermKey, roleTreeKey, useBenchData, userTreeKey, type BenchData } from "./useBenchData";
 import {
@@ -81,6 +83,8 @@ export interface BenchSelection {
   flash: string;
   /** 미리보기 「현재/초안」 보기(시안 look). 2단계부터 처음 값은 초안. */
   source: PermSource;
+  /** 메뉴 셋(m23 D4). 메뉴 칸·미리보기 트리가 이 셋으로 거른 트리를 본다. 기본 WEB, 마지막 고른 값을 기억한다. */
+  menuSet: MenuSetChoice;
 }
 
 const INITIAL: BenchSelection = {
@@ -97,7 +101,51 @@ const INITIAL: BenchSelection = {
   mfilter: "granted",
   flash: "",
   source: BENCH_PHASE >= 2 ? "DRAFT" : "CUR",
+  menuSet: "WEB",
 };
+
+// ── 메뉴 셋 기억(m23 D4) ────────────────────────────────────
+// 칸 폭 저장(shared split-sizing `dmes:split:v1:{userId}:{key}`)과 같이 localStorage 에 사용자별로 둔다.
+// 사용자를 아직 모르는 첫 그리기에서도 읽게 마지막 값(`…:last`)도 함께 적는다. 저장소가 막혀도 화면은 기본값(WEB)으로 돈다.
+
+export const MENU_SET_KEY_PREFIX = "dmes:perm-bench:menu-set:v1:";
+const MENU_SET_CHOICES: readonly MenuSetChoice[] = ["WEB", "MOBIL", "ALL"];
+
+function localStore(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const menuSetKeyOf = (userId: string) => `${MENU_SET_KEY_PREFIX}${userId || "last"}`;
+
+/** 기억한 메뉴 셋. 없거나 모르는 값·저장소 오류면 WEB. */
+export function loadMenuSet(): MenuSetChoice {
+  try {
+    const s = localStore();
+    if (!s) return "WEB";
+    const uid = peekCurrentUser()?.id ?? "";
+    const v = (uid ? s.getItem(menuSetKeyOf(uid)) : null) ?? s.getItem(menuSetKeyOf(""));
+    return MENU_SET_CHOICES.includes(v as MenuSetChoice) ? (v as MenuSetChoice) : "WEB";
+  } catch {
+    return "WEB";
+  }
+}
+
+/** 메뉴 셋을 기억한다(사용자 키 + 마지막 값). 실패는 무시한다. */
+export function saveMenuSet(set: MenuSetChoice): void {
+  try {
+    const s = localStore();
+    if (!s) return;
+    const uid = peekCurrentUser()?.id ?? "";
+    if (uid) s.setItem(menuSetKeyOf(uid), set);
+    s.setItem(menuSetKeyOf(""), set);
+  } catch {
+    // 저장 실패는 무시(고르기 자체는 동작)
+  }
+}
 
 /** 고른 것이 자료와 어긋나면 맞춘다(시안 fix). 바뀐 게 없으면 같은 객체를 돌려준다. */
 export function fixSelection(s: BenchSelection, idx: BenchIndex | null): BenchSelection {
@@ -147,6 +195,8 @@ export interface BenchActions {
   toggleNav: (menuId: string) => void;
   /** 미리보기 「현재/초안」. */
   setSource: (source: PermSource) => void;
+  /** 메뉴 셋(WEB · MOBIL · 전체). 사람 기준·역할 기준이 같은 값을 쓰고, 고른 값을 기억한다. */
+  setMenuSet: (set: MenuSetChoice) => void;
   /** 막대 안내를 띄운다. */
   setFlash: (text: string) => void;
 }
@@ -225,7 +275,8 @@ function ancestorIds(tree: MenuTree, menuId: string): string[] {
 }
 
 export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): BenchState {
-  const [raw, setRaw] = useState<BenchSelection>(INITIAL);
+  // 메뉴 셋은 기억한 값으로 시작한다. 이 화면은 작업대 자료를 받은 뒤에만 칸을 그려 서버 그리기와 어긋나지 않는다
+  const [raw, setRaw] = useState<BenchSelection>(() => ({ ...INITIAL, menuSet: loadMenuSet() }));
   const data = useBenchData(api);
   const { bench, benchLoading, menuTrees, rolePerms, epoch, ensureMenuTree, ensureRolePerms, ensureFolderPerms, fetchFolderPerms, ensureExplain, invalidateDraft } = data;
   // 접힌 폴더 체크 전에 폴더 퍼미션 줄을 읽는 중(z2 F5) — 그동안 등록 체크를 끈다
@@ -290,6 +341,12 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
 
   /** 화면 하나의 모듈·폴더를 메뉴 칸·미리보기 메뉴에서 펼친다. */
   const ancestorsFor = useCallback((objectId: string, menuId?: string | null): string[] => {
+    // 트리가 메뉴 셋마다 따로라(m23) 누른 줄이 든 트리를 먼저 본다 — 다른 셋 트리의 첫 줄 폴더를 펴지 않게
+    if (menuId) {
+      for (const t of treesRef.current.values()) {
+        if (t.byId.get(menuId)?.OBJECT_ID === objectId) return ancestorsOf(t, objectId, menuId);
+      }
+    }
     for (const t of treesRef.current.values()) {
       if (t.byObject.has(objectId)) return ancestorsOf(t, objectId, menuId);
     }
@@ -357,23 +414,32 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
       revealObject: (objectId) =>
         update((s) => {
           if (s.reveal !== objectId) return s;
-          const tree = s.roleId ? treesRef.current.get(roleTreeKey(s.roleId)) : undefined;
+          const tree = s.roleId ? treesRef.current.get(roleTreeKey(s.roleId, s.menuSet)) : undefined;
           if (!tree) return s;
-          // 그 역할 메뉴에 없는 화면은 고르지 않는다(첫 화면 고르기가 이어받는다)
-          if (!tree.byObject.has(objectId)) return { ...s, reveal: null, objectId: s.objectId === objectId ? null : s.objectId, menuId: null };
+          if (!tree.byObject.has(objectId)) {
+            // 고른 메뉴 셋에 없는 화면이면 「전체」로 바꿔 다시 찾는다(기억한 셋은 바꾸지 않는다, m23). 전체 트리가 오면 다시 부른다
+            if (s.menuSet !== "ALL") return { ...s, menuSet: "ALL" };
+            // 그 역할 메뉴에 없는 화면은 고르지 않는다(첫 화면 고르기가 이어받는다)
+            return { ...s, reveal: null, objectId: s.objectId === objectId ? null : s.objectId, menuId: null };
+          }
           const up = ancestorsOf(tree, objectId);
           return { ...s, reveal: null, open: withAdded(s.open, up), nav: withAdded(s.nav, up) };
         }),
       toggleOpen: (menuId) => update((s) => ({ ...s, open: toggled(s.open, menuId) })),
       expandAll: () =>
         update((s) => {
-          const t = s.roleId ? treesRef.current.get(roleTreeKey(s.roleId)) : undefined;
+          const t = s.roleId ? treesRef.current.get(roleTreeKey(s.roleId, s.menuSet)) : undefined;
           return t ? { ...s, open: withAdded(s.open, [...t.screensUnder.keys()]) } : s;
         }),
       collapseAll: () => update((s) => (s.open.size ? { ...s, open: new Set() } : s)),
       setFilter: (mfilter) => update((s) => (s.mfilter === mfilter ? s : { ...s, mfilter })),
       toggleNav: (menuId) => update((s) => ({ ...s, nav: toggled(s.nav, menuId) })),
       setSource: (source) => update((s) => (s.source === source ? s : { ...s, source })),
+      setMenuSet: (menuSet) => {
+        // 저장은 updater 밖에서(StrictMode 에서 updater 가 두 번 돈다)
+        saveMenuSet(menuSet);
+        update((s) => (s.menuSet === menuSet ? s : { ...s, menuSet }));
+      },
       setFlash: (flash) => update((s) => ({ ...s, flash })),
     }),
     [update, ancestorsFor],
@@ -437,7 +503,7 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
           applyRegister(rid, objectIds, on, cur0);
           return;
         }
-        const tree = treesRef.current.get(roleTreeKey(rid));
+        const tree = treesRef.current.get(roleTreeKey(rid, s.menuSet));
         const folders = [...new Set(missing.map((oid) => tree?.byObject.get(oid)?.PARENT_MENU_ID).filter((f): f is string => !!f))];
         if (!folders.length) {
           actions.setFlash("메뉴를 읽지 못해 등록하지 않았습니다. 다시 읽은 뒤 눌러 주세요");
@@ -494,7 +560,7 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
 
   // ── 필요한 자료 읽기 ──────────────────────────────────────
   // epoch: 다시 읽기(reload)·다시 시도(retry)·초안 저장 뒤 지금 보는 것의 자료를 다시 요청한다(받은 키는 건너뛴다).
-  const { by, userId, roleId, objectId, reveal } = sel;
+  const { by, userId, roleId, objectId, reveal, menuSet } = sel;
   const look: PermSource = phaseEdit && sel.source === "DRAFT" && draft.savedCount > 0 ? "DRAFT" : "CUR";
   // 보는 사람이 받은 역할(현재 + 초안) — 초안에서 더한 역할의 퍼미션도 읽는다
   const userRoles = useMemo(() => {
@@ -509,24 +575,24 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   useEffect(() => {
     if (!bench) return;
     if (roleId) {
-      ensureMenuTree(roleTreeKey(roleId));
+      ensureMenuTree(roleTreeKey(roleId, menuSet));
       ensureRolePerms([roleId]);
     }
     if (by === "person" && userId) {
-      ensureMenuTree(userTreeKey(userId));
+      ensureMenuTree(userTreeKey(userId, menuSet));
       ensureRolePerms(userRoles);
     }
     ensureRolePerms(changedRoles);
     if (look === "DRAFT") {
-      if (by === "person" && userId) ensureMenuTree(userTreeKey(userId), "DRAFT");
-      else if (by === "role" && roleId) ensureMenuTree(roleTreeKey(roleId), "DRAFT");
+      if (by === "person" && userId) ensureMenuTree(userTreeKey(userId, menuSet), "DRAFT");
+      else if (by === "role" && roleId) ensureMenuTree(roleTreeKey(roleId, menuSet), "DRAFT");
     }
-  }, [bench, epoch, by, userId, roleId, userRoles, changedRoles, look, ensureMenuTree, ensureRolePerms]);
+  }, [bench, epoch, by, userId, roleId, menuSet, userRoles, changedRoles, look, ensureMenuTree, ensureRolePerms]);
 
   // 버튼 판정: 사람 기준은 그 사람(초안 보기면 서버 DRAFT 도). 역할 기준은 허용 값을 searchRolePerm 줄로, 오브젝트 사용 여부를
   // 메뉴 줄 OBJ_USE_TP 로 알므로 그 칸이 있으면 explain 을 부르지 않는다. 칸이 없으면(옛 서버) 아무 사람(첫 사람)으로 묻는다.
   const probeUserId = bench?.users[0]?.USER_ID ?? null;
-  const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId)) : undefined;
+  const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId, menuSet)) : undefined;
   const roleRowKnowsUse = !!roleTree && !!objectId && objUseOf(roleTree.byObject.get(objectId)) !== undefined;
   useEffect(() => {
     if (!bench || !objectId) return;
@@ -542,12 +608,19 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
     if (reveal && roleTree) revealObject(reveal);
   }, [reveal, roleTree, revealObject]);
 
+  // 메뉴 셋을 바꿔 고른 화면이 그 셋 트리에 없으면 고르기를 푼다 — 아래 첫 화면 고르기가 이어받는다(m23 D5).
+  // 역할 트리는 그 셋의 화면을 모두 담으므로 역할을 바꿀 때는 걸리지 않는다. 안내(flash)는 지우지 않는다
+  useEffect(() => {
+    if (!objectId || reveal || !roleTree || roleTree.byObject.has(objectId)) return;
+    updateRaw((s) => (s.objectId === objectId ? { ...s, objectId: null, menuId: null } : s));
+  }, [objectId, reveal, roleTree, updateRaw]);
+
   // 첫 화면 고르기: 고른 역할의 등록 화면 중 잠긴 버튼이 있는 첫 화면, 없으면 첫 등록 화면, 없으면 첫 화면
   const rolePermMap = roleId ? rolePerms.get(roleId) : undefined;
 
   // 퍼미션 없는 화면을 고름(z2 F5): 역할 줄 전부(menuFolderId 없음)에는 그 오브젝트 줄이 없다(bench-be #13).
   // 그 화면의 폴더로 한 번 더 읽어 허용 값이 든 빈 줄을 얹는다 — 없으면 버튼을 읽는 중에서 멈추고 등록할 수 없다.
-  const folderTree = by === "role" ? roleTree : userId ? menuTrees.get(userTreeKey(userId)) : undefined;
+  const folderTree = by === "role" ? roleTree : userId ? menuTrees.get(userTreeKey(userId, menuSet)) : undefined;
   const missingFolderId =
     roleId && roleId !== PERM_SYSADMIN_ROLE_ID && objectId && rolePermMap && !rolePermMap.has(objectId) && folderTree
       ? screenRowOf(folderTree, objectId, sel.menuId)?.PARENT_MENU_ID ?? null

@@ -15,6 +15,8 @@
  *   - 오브젝트 사용 안 함: 냉연 폴더 마지막 화면
  *   - 오브젝트에서 빠진 값: ROLE_QC_MANAGER 의 품질 보고 퍼미션에 approve(오브젝트에 없음)
  *   - 여러 그룹으로 받은 같은 역할: ROLE_VIEWER, 품질팀 6명은 RG_LEGACY 도 속함
+ *   - 메뉴 여러 곳(m23): 설비 › 정비 첫 화면(MULTI_PLACE_OBJECT)이 WEB 두 곳(정비·예비품) + MOBIL 한 곳(모바일 점검 폴더).
+ *     「모바일 점검」 폴더는 MOBIL 화면만 든다(WEB 셋에서는 폴더째 빠진다)
  */
 import {
   PERM_SYSADMIN_ROLE_ID,
@@ -69,6 +71,19 @@ const READ_PRESET = [/^search/, /^find/, /^get/, /^list/, /^lov/, /Lov$/, /^view
 export function readPreset(allowed: readonly string[]): string[] {
   return allowed.filter((t) => READ_PRESET.some((re) => re.test(t)));
 }
+
+// ── 메뉴 셋(m23) ─────────────────────────────────────────────
+
+/** 메뉴 여러 곳 사례 오브젝트(설비 › 정비 첫 화면). WEB 두 줄 + MOBIL 한 줄. */
+export const MULTI_PLACE_OBJECT = "mas0959";
+/** MOBIL 화면만 든 폴더. */
+export const MOBIL_ONLY_FOLDER = "mas-m";
+/** 사례 오브젝트의 두 번째 WEB 줄(예비품 폴더)·MOBIL 줄. */
+export const MULTI_PLACE_WEB2 = `MN_${MULTI_PLACE_OBJECT}_2`;
+export const MULTI_PLACE_MOBIL = `MN_${MULTI_PLACE_OBJECT}_M`;
+
+/** 서버 MenuSet.of — 빈 값·null = WEB. */
+const menuSetOf = (tp: string | null | undefined): string => (tp && tp.trim() ? tp.trim() : "WEB");
 
 // ── 메뉴·화면 1,004개 ───────────────────────────────────────
 
@@ -196,6 +211,21 @@ export function buildMockGraph(): MockGraph {
       }
     });
   });
+
+  // 사례: 메뉴 여러 곳(m23) — 정비 첫 화면을 예비품 폴더(WEB)와 모바일 점검 폴더(MOBIL, 정비 다음)에도 건다.
+  // 줄은 트리 순서 자리에 끼운다(맨 끝 화면 줄은 그대로 WEB 예비품 마지막 화면)
+  const multi = menus.find((m) => m.OBJECT_ID === MULTI_PLACE_OBJECT);
+  const spareAt = menus.findIndex((m) => m.MENU_ID === "mas-3");
+  if (multi && spareAt > 0) {
+    menus.splice(spareAt + 1, 0, { ...multi, MENU_ID: MULTI_PLACE_WEB2, PARENT_MENU_ID: "mas-3", SORT_SEQ: "5" });
+    folderNames.set(MOBIL_ONLY_FOLDER, "모바일 점검");
+    menus.splice(
+      spareAt,
+      0,
+      { MENU_ID: MOBIL_ONLY_FOLDER, PARENT_MENU_ID: "mas", MENU_NM: "모바일 점검", OBJECT_ID: null, SORT_SEQ: "350", SHOW_TP: "Y", USE_TP: "Y" },
+      { ...multi, MENU_ID: MULTI_PLACE_MOBIL, PARENT_MENU_ID: MOBIL_ONLY_FOLDER, SORT_SEQ: "10", MENU_TP: "MOBIL" },
+    );
+  }
 
   const fid = (mid: string, name: string): string => folderKey.get(`${mid}|${name}`) ?? "";
   const scr = (mid: string, fname: string, i: number): string => {
@@ -384,12 +414,71 @@ function menuVerdict(g: MockGraph, m: MockGraph["menus"][number], paths: RolePat
   return { VISIBLE: "N", REASON: offHit?.off ?? "NO_PERM" };
 }
 
-function menuTree(g: MockGraph, paths: RolePath[]): BenchMenuRow[] {
-  const rows: BenchMenuRow[] = g.menus.map((m) => {
+type MockMenu = MockGraph["menus"][number];
+
+/** 오브젝트 → 그 오브젝트를 건 화면 줄(트리 순서, 모든 셋). 서버 placesByObject. */
+function placesByObject(g: MockGraph): Map<string, MockMenu[]> {
+  const out = new Map<string, MockMenu[]>();
+  for (const m of g.menus) {
+    if (!m.OBJECT_ID) continue;
+    const list = out.get(m.OBJECT_ID);
+    if (list) list.push(m);
+    else out.set(m.OBJECT_ID, [m]);
+  }
+  return out;
+}
+
+/** 메뉴 줄 하나의 위 폴더 이름들(바깥부터). */
+function folderNamesOf(g: MockGraph, m: MockMenu): string[] {
+  const byId = new Map(g.menus.map((x) => [x.MENU_ID, x]));
+  const out: string[] = [];
+  let p = m.PARENT_MENU_ID ? byId.get(m.PARENT_MENU_ID) : undefined;
+  for (let i = 0; p && i < 64; i++) {
+    out.unshift(p.MENU_NM);
+    p = p.PARENT_MENU_ID ? byId.get(p.PARENT_MENU_ID) : undefined;
+  }
+  return out;
+}
+
+/** 서버 placesText — 두 곳 이상이면 「모듈 › 폴더 › 화면 (셋)」을 「 · 」로 잇는다. */
+function placesText(g: MockGraph, rows: readonly MockMenu[] | undefined): string | null {
+  if (!rows || rows.length < 2) return null;
+  return rows.map((m) => `${[...folderNamesOf(g, m), m.MENU_NM].join(" › ")} (${menuSetOf(m.MENU_TP)})`).join(" · ");
+}
+
+/** 서버 inMenuSet — 그 셋의 화면 줄과 그 줄이 든 폴더만(원래 순서). set 이 비면 전부. */
+function inMenuSet(menus: readonly MockMenu[], set: string): MockMenu[] {
+  if (!set) return [...menus];
+  const byId = new Map(menus.map((m) => [m.MENU_ID, m]));
+  const keep = new Set<string>();
+  for (const m of menus) {
+    if (!m.OBJECT_ID || menuSetOf(m.MENU_TP) !== set) continue;
+    keep.add(m.MENU_ID);
+    let p = m.PARENT_MENU_ID;
+    while (p && !keep.has(p) && byId.has(p)) {
+      keep.add(p);
+      p = byId.get(p)?.PARENT_MENU_ID ?? null;
+    }
+  }
+  return menus.filter((m) => keep.has(m.MENU_ID));
+}
+
+function menuTree(g: MockGraph, paths: RolePath[], set = ""): BenchMenuRow[] {
+  const places = placesByObject(g);
+  const rows: BenchMenuRow[] = inMenuSet(g.menus, set).map((m) => {
     const o = m.OBJECT_ID ? g.objects.get(m.OBJECT_ID) : undefined;
     // 오브젝트 사용 여부(OBJ_USE_TP) — 사람 기준·역할 기준 트리 모두 준다(BE 결정 13b)
-    if (!m.OBJECT_ID) return { ...m, VISIBLE: "N" as YN, REASON: null };
-    return { ...m, ...menuVerdict(g, m, paths), ...(o ? { OBJ_USE_TP: o.use } : {}) };
+    if (!m.OBJECT_ID) return { ...m, MENU_TP: null, VISIBLE: "N" as YN, REASON: null, MENU_CNT: null, MENU_PLACES: null };
+    const at = places.get(m.OBJECT_ID);
+    return {
+      ...m,
+      ...menuVerdict(g, m, paths),
+      ...(o ? { OBJ_USE_TP: o.use } : {}),
+      // m23: 셋(null → WEB)·모든 셋의 자리 수·자리 목록
+      MENU_TP: menuSetOf(m.MENU_TP),
+      MENU_CNT: at?.length ?? 1,
+      MENU_PLACES: placesText(g, at),
+    };
   });
   // 폴더·모듈 = 아래 화면이 하나라도 보이면 보인다
   const byId = new Map(rows.map((r) => [r.MENU_ID, r]));
@@ -468,7 +557,10 @@ function explainOf(g: MockGraph, userId: string, objectId: string): ExplainResul
   return { buttons, paths: pathRows };
 }
 
-function menuPath(g: MockGraph, o: MockObject): string {
+/** 퍼미션 줄 MENU_PATH 「모듈 › 폴더」 — 대표 줄(WEB 줄 먼저, 그다음 트리 순서, 서버 representative)의 폴더로. */
+function menuPath(g: MockGraph, o: MockObject, places?: readonly MockMenu[]): string {
+  const rep = places?.find((m) => menuSetOf(m.MENU_TP) === "WEB") ?? places?.[0];
+  if (rep) return folderNamesOf(g, rep).join(" › ");
   return `${g.modNames.get(o.mod) ?? o.mod} › ${g.folderNames.get(o.folder) ?? o.folder}`;
 }
 
@@ -610,9 +702,10 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
         const r = g.roles.find((x) => x.id === params.roleId);
         if (r) paths = [{ groupId: "", roleId: r.id, active: r.use === "Y", off: r.use === "Y" ? null : "ROLE_UNUSED" }];
         // bench-be #11 d: 역할 기준 트리도 실제 이유를 준다(앞 회차 「NO_PERM 하나」 규칙은 없앴다)
-        return wait({ menus: menuTree(g, paths) });
+        return wait({ menus: menuTree(g, paths, params.menuTp ?? "") });
       }
-      return wait({ menus: menuTree(g, paths) });
+      // menuTp 빈 값·없음 = 모든 셋(m23 D5)
+      return wait({ menus: menuTree(g, paths, params.menuTp ?? "") });
     },
 
     async explain(params: ExplainParams) {
@@ -624,8 +717,20 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
       const f = params.menuFolderId ?? "";
       const perms: RolePermRow[] = [];
       const rp = g.perms.get(params.roleId);
+      const places = placesByObject(g);
+      const parentOf = new Map(g.menus.map((m) => [m.MENU_ID, m.PARENT_MENU_ID]));
+      /** 폴더 f 아래(모든 셋)에 이 오브젝트 줄이 있는가. */
+      const underF = (o: MockObject) =>
+        (places.get(o.id) ?? []).some((m) => {
+          let p = m.PARENT_MENU_ID;
+          for (let i = 0; p && i < 64; i++) {
+            if (p === f) return true;
+            p = parentOf.get(p) ?? null;
+          }
+          return false;
+        });
       for (const o of g.objects.values()) {
-        if (f && o.folder !== f && o.mod !== f) continue;
+        if (f && o.folder !== f && o.mod !== f && !underF(o)) continue;
         // 서버(bench-be 계약 ②·#13)는 menuFolderId 를 줄 때만 퍼미션 없는 오브젝트도 줄로 준다. 퍼미션 있음 = BTN_PERM 이 null 이 아님.
         const p = rp?.get(o.id);
         if (!f && !p) continue;
@@ -633,13 +738,15 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
           ROLE_ID: params.roleId,
           OBJECT_ID: o.id,
           OBJECT_NM: o.name,
-          MENU_PATH: menuPath(g, o),
+          MENU_PATH: menuPath(g, o, places.get(o.id)),
           OBJ_BTN_PERM: joinTokens([...o.btn].sort((a, b) => BTN_RANK(a) - BTN_RANK(b))),
           OBJ_POPUP_PERM: joinTokens(o.popup),
           OBJ_READ_PERM: joinTokens(readPreset(o.btn)),
           BTN_PERM: p ? joinTokens(p.btn) : null,
           POPUP_PERM: p ? joinTokens(p.popup) : null,
           DATA_PERM: null,
+          // m23: 모든 셋의 메뉴 줄 수(메뉴에 없으면 0)
+          MENU_CNT: places.get(o.id)?.length ?? 0,
         });
       }
       return wait({ perms });

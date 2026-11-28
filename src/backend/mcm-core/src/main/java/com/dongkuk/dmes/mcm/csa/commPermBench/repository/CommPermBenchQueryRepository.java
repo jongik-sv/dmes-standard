@@ -48,7 +48,13 @@ public class CommPermBenchQueryRepository {
 
     /** 메뉴 트리 한 줄. folder = TB_MCM_SEC_MENU_FLD 행, 아니면 TB_MCM_SEC_MENU 행. */
     public record MenuRow(String menuId, String parentMenuId, String menuNm, String objectId,
-                          String sortSeq, String showTp, String useTp, boolean folder) {
+                          String sortSeq, String showTp, String useTp, boolean folder, String menuTp) {
+
+        /** 셋을 모르는 줄(폴더·옛 호출) — menuTp = null(WEB 으로 본다). */
+        public MenuRow(String menuId, String parentMenuId, String menuNm, String objectId,
+                       String sortSeq, String showTp, String useTp, boolean folder) {
+            this(menuId, parentMenuId, menuNm, objectId, sortSeq, showTp, useTp, folder, null);
+        }
     }
 
     /**
@@ -210,13 +216,14 @@ public class CommPermBenchQueryRepository {
      * 메뉴 트리 전체 = 폴더(TB_MCM_SEC_MENU_FLD) 다음 화면(TB_MCM_SEC_MENU). 각각 MENU_SEQ(8자리 0 채움) → MENU_ID 순(Q-024).
      * 2026-11-27 FULL_SEQ 삭제 — 형제 순서는 같은 부모 안 MENU_SEQ 로 정한다(mcm.menu.MenuOrder). SORT_SEQ 는 그 8자리 값이다.
      * SHOW_TP = MENU_VIEW_YN 이 'N' 이면 N, 아니면 Y(런타임 hiddenYn 과 같은 뜻 — SecUserService.getMyMenus).
+     * 화면 줄은 메뉴 셋(MENU_TP)도 싣는다(2026-11-29 m23). 폴더는 셋을 함께 쓰므로 null.
      */
     @SuppressWarnings("unchecked")
     public List<MenuRow> searchMenus() {
         String fldSql = "SELECT F.MENU_ID, F.PARENT_MENU_ID, F.MENU_NM, LPAD(CAST(F.MENU_SEQ AS VARCHAR2(30)), 8, '0') AS SORT_SEQ, F.MENU_VIEW_YN, F.USE_TP "
                 + "  FROM " + S + "TB_MCM_SEC_MENU_FLD F "
                 + " ORDER BY CASE WHEN F.MENU_SEQ IS NULL THEN 1 ELSE 0 END, SORT_SEQ, F.MENU_ID";
-        String menuSql = "SELECT M.MENU_ID, M.PARENT_MENU_ID, M.MENU_NM, M.OBJECT_ID, LPAD(CAST(M.MENU_SEQ AS VARCHAR2(30)), 8, '0') AS SORT_SEQ, M.MENU_VIEW_YN, M.USE_TP "
+        String menuSql = "SELECT M.MENU_ID, M.PARENT_MENU_ID, M.MENU_NM, M.OBJECT_ID, LPAD(CAST(M.MENU_SEQ AS VARCHAR2(30)), 8, '0') AS SORT_SEQ, M.MENU_VIEW_YN, M.USE_TP, M.MENU_TP "
                 + "  FROM " + S + "TB_MCM_SEC_MENU M "
                 + " ORDER BY CASE WHEN M.MENU_SEQ IS NULL THEN 1 ELSE 0 END, SORT_SEQ, M.MENU_ID";
         List<MenuRow> out = new ArrayList<>();
@@ -224,7 +231,7 @@ public class CommPermBenchQueryRepository {
             out.add(new MenuRow(str(r[0]), str(r[1]), str(r[2]), null, str(r[3]), showTp(r[4]), str(r[5]), true));
         }
         for (Object[] r : (List<Object[]>) entityManager.createNativeQuery(menuSql).getResultList()) {
-            out.add(new MenuRow(str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4]), showTp(r[5]), str(r[6]), false));
+            out.add(new MenuRow(str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4]), showTp(r[5]), str(r[6]), false, str(r[7])));
         }
         return out;
     }

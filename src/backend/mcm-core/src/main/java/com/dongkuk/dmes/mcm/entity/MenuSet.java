@@ -32,6 +32,11 @@ public final class MenuSet {
         return menu != null && of(set).equals(of(menu.getMenuTp()));
     }
 
+    /** MENU_TP 값 {@code menuTp}(빈 값 = WEB)가 셋 {@code set}(빈 값 = WEB)에 속하는가. */
+    public static boolean contains(String set, String menuTp) {
+        return of(set).equals(of(menuTp));
+    }
+
     /**
      * SQL 조건 — 별칭 {@code alias} 의 메뉴 행이 웹 셋에 속한다. NULL 도 웹이다.
      * 칸에 함수를 씌우지 않는다(sargable): {@code (A.MENU_TP IS NULL OR A.MENU_TP = 'WEB')}.

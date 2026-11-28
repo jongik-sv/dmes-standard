@@ -93,11 +93,22 @@ export interface BenchMeRow {
 
 // ── searchMenuTree (1단계) ──────────────────────────────────
 
+/** 메뉴 셋(TB_MCM_SEC_MENU.MENU_TP). 빈 값·null 은 WEB 으로 본다. */
+export type MenuTp = "WEB" | "MOBIL";
+
+/** 메뉴 칸 「메뉴 셋」 고르기 값. ALL = 모든 셋(서버에는 빈 menuTp 로 보낸다). */
+export type MenuSetChoice = MenuTp | "ALL";
+
 /** userId(사람 기준) 또는 roleId(역할 기준) 중 하나. */
 export interface SearchMenuTreeParams {
   userId?: string;
   roleId?: string;
   source: PermSource;
+  /**
+   * 메뉴 셋(m23 D5). 주면 그 셋 화면 줄과 그 줄이 든 폴더만 오고, 폴더 VISIBLE 도 그 셋으로 다시 센다(포털과 같다).
+   * 빈 값·없음 = 모든 셋.
+   */
+  menuTp?: MenuTp | "";
 }
 
 export interface BenchMenuRow {
@@ -119,6 +130,12 @@ export interface BenchMenuRow {
    * 화면이 사람 기준 트리의 REASON·explain 으로 판정한다.
    */
   OBJ_USE_TP?: YN | null;
+  /** 화면 줄의 메뉴 셋(서버가 null 을 WEB 으로 맞춰 준다). 모듈·폴더는 null. 옛 서버는 칸이 없다(m23). */
+  MENU_TP?: string | null;
+  /** 화면 줄: 그 오브젝트를 건 메뉴 줄 수(모든 셋 합). 모듈·폴더는 null(m23). */
+  MENU_CNT?: number | null;
+  /** 화면 줄: MENU_CNT 2 이상일 때 자리 목록 「모듈 › 폴더 › 화면 (WEB) · … (MOBIL)」. 한 곳이면 null(m23). */
+  MENU_PLACES?: string | null;
 }
 
 export interface SearchMenuTreeResult {
@@ -172,7 +189,7 @@ export interface RolePermRow {
   ROLE_ID: string;
   OBJECT_ID: string;
   OBJECT_NM: string;
-  /** "모듈 › 폴더" */
+  /** 대표 메뉴 경로 「모듈 › 폴더 › 화면」(WEB 줄 먼저, 그다음 트리 순서 — m23 D10). 메뉴에 없으면 빈 값·null 일 수 있다. */
   MENU_PATH: string;
   OBJ_BTN_PERM: string | null;
   OBJ_POPUP_PERM: string | null;
@@ -181,6 +198,8 @@ export interface RolePermRow {
   BTN_PERM: string | null;
   POPUP_PERM: string | null;
   DATA_PERM: string | null;
+  /** 그 오브젝트를 건 메뉴 줄 수(모든 셋 합, 메뉴에 없으면 0). 2 이상이면 화면이 「외 N곳」을 붙인다(m23 D10). 옛 서버는 칸이 없다. */
+  MENU_CNT?: number | null;
 }
 
 export interface SearchRolePermResult {

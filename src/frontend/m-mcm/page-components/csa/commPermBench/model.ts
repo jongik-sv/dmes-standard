@@ -22,6 +22,7 @@ import {
   type RolePermRow,
   type SearchBenchResult,
 } from "./types";
+import { morePlacesSuffix } from "@/lib/utils/menu-places";
 
 export { parseTokens };
 
@@ -296,7 +297,10 @@ export interface MenuTree {
   byObject: Map<string, BenchMenuRow>;
   /** OBJECT_ID → 그 화면을 건 메뉴 줄 전부(순서대로). */
   menusOf: Map<string, BenchMenuRow[]>;
-  /** 모듈·폴더 MENU_ID → 그 아래 화면 OBJECT_ID 들(순서대로). */
+  /**
+   * 모듈·폴더 MENU_ID → 그 아래 화면 OBJECT_ID 들(순서대로, 오브젝트마다 한 번 — m23 D6).
+   * 한 오브젝트가 아래 폴더 두 곳에 걸려도 한 번만 든다(폴더 수 「x/y」·폴더 체크가 오브젝트 단위다).
+   */
   screensUnder: Map<string, string[]>;
   /** 모듈·폴더 MENU_ID → 그 아래 화면 메뉴 줄들(순서대로). 같은 화면이 두 폴더에 걸려도 폴더마다 자기 줄만 담는다. */
   menusUnder: Map<string, BenchMenuRow[]>;
@@ -329,7 +333,7 @@ export function buildMenuTree(menus: readonly BenchMenuRow[]): MenuTree {
     }
     if (id) {
       menusUnder.set(id, out);
-      screensUnder.set(id, out.map((m) => m.OBJECT_ID ?? ""));
+      screensUnder.set(id, [...new Set(out.map((m) => m.OBJECT_ID ?? ""))]);
     }
     return out;
   };
@@ -359,6 +363,43 @@ export function ancestorsOf(tree: MenuTree, objectId: string, menuId?: string | 
 /** 「모듈 › 폴더」 경로. */
 export const menuPathOf = (tree: MenuTree, objectId: string, menuId?: string | null): string =>
   ancestorsOf(tree, objectId, menuId).map((id) => tree.byId.get(id)?.MENU_NM ?? id).join(" › ");
+
+// ── 메뉴 셋·여러 곳(m23) ──────────────────────────────────────
+
+/** 화면 줄의 메뉴 셋. 빈 값·null = WEB(서버 MenuSet.of). 모듈·폴더는 null. */
+export const menuTpOf = (m: BenchMenuRow | undefined): string | null => (!m?.OBJECT_ID ? null : m.MENU_TP?.trim() || "WEB");
+
+/** 「메뉴 N곳」 배지 글. 두 곳 이상일 때만, 아니면 null. */
+export const menuPlacesBadge = (cnt: number | null | undefined): string | null => (cnt && cnt >= 2 ? `메뉴 ${fmtNum(cnt)}곳` : null);
+
+/**
+ * 퍼미션 칸 메뉴 경로 글(D10): MENU_PATH 뒤에 「 외 N곳」(N = MENU_CNT − 1, MENU_CNT 2 이상일 때).
+ * 줄 하나만 보고 만든다 — 한 응답에 역할 여러 개의 줄이 와도(줄마다 ROLE_ID) 줄마다 그대로 쓴다. 경로가 비면 null.
+ */
+export function menuPlaceText(row: Pick<RolePermRow, "MENU_PATH" | "MENU_CNT"> | undefined): string | null {
+  const path = row?.MENU_PATH?.trim();
+  if (!path) return null;
+  // 「외 N곳」 꼬리는 역할 관리·퍼미션 관리와 같은 공용 규칙(lib/utils/menu-places)을 쓴다
+  return path + morePlacesSuffix(row?.MENU_CNT);
+}
+
+/**
+ * 오브젝트의 메뉴 경로를 실은 퍼미션 줄을 고른다. 경로·자리 수는 역할과 상관없는 값이라
+ * 앞에 준 줄(고른 역할의 초안 얹은 줄 → 현재 줄)을 먼저 보고, 경로가 없으면(초안이 만든 빈 줄) 다른 역할의 같은 오브젝트 줄을 쓴다.
+ */
+export function placeRowOf(
+  objectId: string,
+  first: readonly (RolePermRow | undefined)[],
+  perms: Iterable<RolePermMap>,
+): RolePermRow | undefined {
+  const has = (r: RolePermRow | undefined): r is RolePermRow => !!r && r.OBJECT_ID === objectId && !!r.MENU_PATH?.trim();
+  for (const r of first) if (has(r)) return r;
+  for (const m of perms) {
+    const r = m.get(objectId);
+    if (has(r)) return r;
+  }
+  return undefined;
+}
 
 /**
  * 메뉴 줄이 말하는 「오브젝트 사용 안 함」. 줄에 OBJ_USE_TP 가 있으면 그 값(역할 기준 트리도 같다),
@@ -425,8 +466,16 @@ export interface MenuGridRow extends Record<string, unknown> {
   BTN_TXT: string;
   HIDDEN: boolean;
   OBJ_UNUSED: boolean;
-  /** 초안 차이(화면 줄만). add = 새로 등록 · del = 등록 해제 · mod = 값 바뀜. */
+  /** 초안 차이(화면 줄만). add = 새로 등록 · del = 등록 해제 · mod = 값 바뀜. 오브젝트 단위라 같은 오브젝트의 줄이 함께 바뀐다. */
   CHG: "add" | "del" | "mod" | null;
+  /** 화면: 메뉴 셋(WEB·MOBIL). 모듈·폴더는 null(m23). */
+  MENU_TP: string | null;
+  /** 화면: 그 오브젝트의 메뉴 줄 수(모든 셋). 모르면(옛 서버·폴더) null. */
+  MENU_CNT: number | null;
+  /** 화면: 자리 목록(MENU_CNT 2 이상, 배지 툴팁). */
+  MENU_PLACES: string | null;
+  /** 화면: 셋 칩을 보인다(「전체」 보기). */
+  SHOW_SET: boolean;
 }
 
 export interface FlattenMenuOptions {
@@ -444,6 +493,8 @@ export interface FlattenMenuOptions {
   objUnused?: (objectId: string) => boolean;
   /** 2단계: 화면의 초안 차이. 없으면 늘 null. */
   changeOf?: (objectId: string) => "add" | "del" | "mod" | null;
+  /** 화면 줄에 셋 칩(WEB·MOBIL)을 단다 — 「전체」 보기(m23 D6). */
+  showSet?: boolean;
 }
 
 /** 메뉴 칸에 보일 줄을 펼침 상태대로 편다(시안 colMenu). 찾는 말이 있으면 모두 펼친다. */
@@ -462,9 +513,11 @@ export function flattenMenuRows(tree: MenuTree, o: FlattenMenuOptions): MenuGrid
           REG: reg ? "Y" : "N", SCREEN_CNT: 1, REG_CNT: reg ? 1 : 0, BTN_TXT: reg ? o.btnText(m.OBJECT_ID) : "",
           HIDDEN: isHidden(m), OBJ_UNUSED: objUseOf(m) ?? (o.objUnused ? o.objUnused(m.OBJECT_ID) : isObjUnused(m)),
           CHG: o.changeOf ? o.changeOf(m.OBJECT_ID) : null,
+          MENU_TP: menuTpOf(m), MENU_CNT: m.MENU_CNT ?? null, MENU_PLACES: m.MENU_PLACES ?? null, SHOW_SET: !!o.showSet,
         });
         continue;
       }
+      // 폴더 수·등록 수는 오브젝트마다 한 번 센다(screensUnder 가 오브젝트 단위, m23 D6)
       const all = tree.screensUnder.get(m.MENU_ID) ?? [];
       // 폴더마다 자기 아래 줄로 거른다(같은 화면이 다른 폴더에도 걸려 있어도 그 줄의 이름을 쓰지 않는다)
       if (!(tree.menusUnder.get(m.MENU_ID) ?? []).some(keep)) continue;
@@ -473,7 +526,7 @@ export function flattenMenuRows(tree: MenuTree, o: FlattenMenuOptions): MenuGrid
       out.push({
         MENU_ID: m.MENU_ID, LEVEL: level, NAME: m.MENU_NM, OBJECT_ID: null, OPEN: open,
         REG: all.length && regCnt === all.length ? "Y" : regCnt > 0 ? "P" : "N", SCREEN_CNT: all.length, REG_CNT: regCnt, BTN_TXT: "",
-        HIDDEN: isHidden(m), OBJ_UNUSED: false, CHG: null,
+        HIDDEN: isHidden(m), OBJ_UNUSED: false, CHG: null, MENU_TP: null, MENU_CNT: null, MENU_PLACES: null, SHOW_SET: false,
       });
       if (open) visit(m.MENU_ID, level + 1);
     }

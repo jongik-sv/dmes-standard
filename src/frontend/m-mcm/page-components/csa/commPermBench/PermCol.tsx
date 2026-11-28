@@ -6,6 +6,7 @@
  *   - 마지막 버튼 칩을 끄면 퍼미션 줄을 뺀다(D14). 팝업 칩은 버튼이 하나라도 있어야 고른다.
  *   - 「모두 · 조회만 · 없음 · 현재 값으로」 일괄 단추(조회만 = 서버 OBJ_READ_PERM, D18).
  *   - 오브젝트 밖 값(D15): 고친 줄은 저장 때 빠진다 — 그 줄에 한 줄로 알린다.
+ *   - 메뉴 위치(m23 D10): 대표 경로 MENU_PATH 뒤에 「 외 N곳」(MENU_CNT 2 이상). 줄의 ROLE_ID 별 값만 보므로 한 응답에 역할 여러 개의 줄이 와도 같다.
  */
 import { memo, useMemo } from "react";
 import { ToggleChipGroup, type ToggleChipOption } from "@dk-oasis/shared/toggle-chip-group";
@@ -16,8 +17,10 @@ import {
   fmtNum,
   groupsGivingRole,
   hasPerm,
+  menuPlaceText,
   orphanTokens,
   parseTokens,
+  placeRowOf,
   popLabel,
   rolesOfUser,
   btnLabel,
@@ -81,6 +84,8 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
   const baseOrphan = orphanTokens(baseRow, allowed);
   const dropped = chg && chg !== "del" ? [...baseOrphan.btn, ...baseOrphan.popup] : [];
   const readBtn = parseTokens((row ?? baseRow)?.OBJ_READ_PERM).filter((x) => allowed?.btn.includes(x));
+  // 메뉴 위치는 역할과 상관없는 값 — 고른 역할 줄(초안이 만든 빈 줄이면 현재 줄), 그것도 없으면 다른 역할의 같은 오브젝트 줄
+  const place = menuPlaceText(placeRowOf(objectId, [row, baseRow], basePerms.values()));
 
   return (
     <div className="pb-stack">
@@ -101,6 +106,11 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
               </StatusTag>
             )}
           </div>
+          {place && (
+            <div className="pb-small pb-muted pb-mplace" title="메뉴 위치(대표 경로 · 다른 자리 수는 모든 메뉴 셋 합)">
+              메뉴 위치 <span className="pb-mplace__path">{place}</span>
+            </div>
+          )}
           {objUnused && (
             <div className="pb-small">
               <b className="pb-bad">오브젝트가 「사용 안 함」</b>이라 아래 버튼을 골라도 아무도 쓰지 못합니다.

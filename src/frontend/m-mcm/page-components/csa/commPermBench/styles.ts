@@ -86,6 +86,11 @@ export const PERM_BENCH_CSS = `
 .pb-mname .pb-pen { opacity: 0; }
 .pb-menu-grid .ag-row-hover .pb-pen, .pb-mname .pb-pen:focus-visible { opacity: 1; }
 .pb-mname.is-dim > .pb-nmt { color: var(--color-text-placeholder); }
+/* 메뉴 셋 칩(「전체」 보기)·메뉴 여러 곳 배지·같은 오브젝트 줄 옅은 강조(m23) */
+.pb-mset { padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 16px; background: var(--color-bg-light); color: var(--color-text-secondary); border: 1px solid var(--color-border-light); }
+.pb-mset.is-mobil { background: var(--color-primary-soft); color: var(--color-primary); border-color: transparent; }
+.pb-mcnt { padding: 0 6px; border-radius: 8px; font-size: 11px; line-height: 16px; white-space: nowrap; border: 1px solid var(--color-border-strong); color: var(--color-text-secondary); cursor: help; }
+.pb-menu-grid .ag-row.pb-row-same { background-color: color-mix(in srgb, var(--cm-grid-row-selected-color) 45%, transparent); }
 .pb-tri { margin: 0; vertical-align: middle; }
 .pb-notice { font-size: 12px; color: var(--color-warning); }
 .pb-hisq { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

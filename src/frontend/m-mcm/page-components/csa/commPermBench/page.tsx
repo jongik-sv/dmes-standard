@@ -81,12 +81,13 @@ export default function CommPermBenchPage() {
   const buttons = useMemo<PageButton[]>(() => [{ id: "reload", label: "다시 읽기", type: "primary", onClick: reload }], [reload]);
   const ctx = useMemo<BenchCtx | null>(() => (bench && base ? { bench, base, canLink, isSysadmin } : null), [bench, base, canLink, isSysadmin]);
 
-  const { by, userId, groupId, roleId, objectId, menuId } = sel;
+  const { by, userId, groupId, roleId, objectId, menuId, menuSet } = sel;
   const cmp = look === "DRAFT";
-  const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId)) : undefined;
-  const userTree = by === "person" && userId ? menuTrees.get(userTreeKey(userId)) : undefined;
+  // 메뉴 칸·미리보기는 같은 메뉴 셋의 트리를 본다(m23 D5)
+  const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId, menuSet)) : undefined;
+  const userTree = by === "person" && userId ? menuTrees.get(userTreeKey(userId, menuSet)) : undefined;
   const curPreviewTree = by === "person" ? userTree : roleTree;
-  const draftPreviewTree = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId) : roleTreeKey(roleId ?? "")) : undefined;
+  const draftPreviewTree = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId, menuSet) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
   const probeUserId = base?.users[0]?.USER_ID ?? "";
   const exKey = objectId ? explainKey(by === "person" && userId ? userId : probeUserId, objectId) : "";
   const curExplain = exKey ? explains.get(exKey) : undefined;
@@ -94,8 +95,8 @@ export default function CommPermBenchPage() {
   const lookExplain = cmp && by === "person" ? (exKey ? draftExplains.get(exKey) : undefined) : curExplain;
 
   // 읽기 실패: 메뉴 칸 = 이 역할의 메뉴 트리·퍼미션, 미리보기 = 미리보기 메뉴 트리·판정(explain). 「다시 읽기」는 실패한 키만 다시 요청한다
-  const menuFailed = !!roleId && (hasFailed("t", roleTreeKey(roleId)) || hasFailed("p", roleId));
-  const previewTreeKey = by === "person" && userId ? userTreeKey(userId) : roleId ? roleTreeKey(roleId) : "";
+  const menuFailed = !!roleId && (hasFailed("t", roleTreeKey(roleId, menuSet)) || hasFailed("p", roleId));
+  const previewTreeKey = by === "person" && userId ? userTreeKey(userId, menuSet) : roleId ? roleTreeKey(roleId, menuSet) : "";
   const previewFailed =
     (!!previewTreeKey && (hasFailed("t", previewTreeKey) || (cmp && hasFailed("t", previewTreeKey, "DRAFT")))) ||
     (!!exKey && (hasFailed("e", exKey) || (cmp && by === "person" && hasFailed("e", exKey, "DRAFT")))) ||
@@ -225,6 +226,7 @@ export default function CommPermBenchPage() {
       failed={menuFailed}
       open={sel.open}
       mfilter={sel.mfilter}
+      menuSet={menuSet}
       unusedObjs={unusedObjs}
       canEdit={canEdit}
       registerLoading={registerLoading}
@@ -233,6 +235,7 @@ export default function CommPermBenchPage() {
       onExpandAll={actions.expandAll}
       onCollapseAll={actions.collapseAll}
       onFilter={actions.setFilter}
+      onMenuSet={actions.setMenuSet}
       onToggleRegister={edit.toggleRegister}
       onRetry={retry}
     />

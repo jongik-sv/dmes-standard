@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.security.perm;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
@@ -33,7 +34,13 @@ public class PermExplainService {
 
     /** 메뉴 트리 한 줄. visible = 런타임이 내려주는 줄인가. reason = 안 보이면 이유, 보이면서 숨김이면 MENU_HIDDEN, 아니면 null. */
     public record MenuTreeRow(String menuId, String parentMenuId, String menuNm, String objectId, String sortSeq,
-                              boolean folder, boolean hidden, String useTp, boolean visible, DenyReason reason) {
+                              boolean folder, boolean hidden, String useTp, boolean visible, DenyReason reason, String menuTp) {
+
+        /** 셋 칸이 없는 옛 호출 — menuTp = null. */
+        public MenuTreeRow(String menuId, String parentMenuId, String menuNm, String objectId, String sortSeq,
+                           boolean folder, boolean hidden, String useTp, boolean visible, DenyReason reason) {
+            this(menuId, parentMenuId, menuNm, objectId, sortSeq, folder, hidden, useTp, visible, reason, null);
+        }
     }
 
     /** 메뉴 이름·정렬 값·폴더 여부(읽은 표 = SEC_MENU_FLD 면 폴더). */
@@ -63,9 +70,17 @@ public class PermExplainService {
 
     /** 사람 기준 메뉴 트리(폴더 + 화면). 줄 순서 = 그래프 메뉴 순서(폴더 MENU_SEQ, 그다음 화면 MENU_SEQ — 2026-11-27 FULL_SEQ 삭제). */
     public List<MenuTreeRow> userMenuTree(String userId, List<PermChange> draft) {
+        return userMenuTree(userId, draft, null);
+    }
+
+    /**
+     * 사람 기준 메뉴 트리를 메뉴 셋 {@code menuSet} 으로 거른다(2026-11-29 m23 D5). 비면 모든 셋.
+     * 셋을 주면 그 셋의 화면 줄과 그 줄이 든 폴더만 내리고, 폴더 보임도 그 셋의 화면으로만 계산한다(포털 myMenus 와 같다).
+     */
+    public List<MenuTreeRow> userMenuTree(String userId, List<PermChange> draft, String menuSet) {
         PermGraph g = userGraph(userId, draft);
         Set<String> visibleObjects = resolver.visibleObjects(g, userId);
-        return tree(g, visibleObjects, objectId -> resolver.explain(g, userId, objectId).objectReason());
+        return tree(g, visibleObjects, objectId -> resolver.explain(g, userId, objectId).objectReason(), menuSet);
     }
 
     /**
@@ -73,6 +88,11 @@ public class PermExplainService {
      * — 보이는 오브젝트 = {@code objectsOfRole}, 안 보이는 이유 = resolver 의 explain(ROLE_UNUSED·OBJ_UNUSED·NO_PERM 등).
      */
     public List<MenuTreeRow> roleMenuTree(String roleId, List<PermChange> draft) {
+        return roleMenuTree(roleId, draft, null);
+    }
+
+    /** 역할 기준 메뉴 트리를 메뉴 셋 {@code menuSet} 으로 거른다(비면 모든 셋) — 규칙은 {@link #userMenuTree(String, List, String)}. */
+    public List<MenuTreeRow> roleMenuTree(String roleId, List<PermChange> draft, String menuSet) {
         PermGraph g = isDraft(draft) ? loader.loadAll().applyChanges(draft) : roleGraph(roleId);
         // 모르는 역할(메타 없음·SYSADMIN 아님) = 연결 없음 → 안 보이는 이유 NO_ROLE
         boolean known = roleId != null && (g.roles().containsKey(roleId)
@@ -81,7 +101,7 @@ public class PermExplainService {
                 known ? Map.of(ROLE_PROBE_GROUP, Set.of(roleId)) : Map.of(),
                 g.roles(), Map.of(), g.objects(), g.rolePerms(), g.menus());
         Set<String> visibleObjects = resolver.visibleObjects(one, ROLE_PROBE_USER);
-        return tree(one, visibleObjects, objectId -> resolver.explain(one, ROLE_PROBE_USER, objectId).objectReason());
+        return tree(one, visibleObjects, objectId -> resolver.explain(one, ROLE_PROBE_USER, objectId).objectReason(), menuSet);
     }
 
     // ── 내부 ─────────────────────────────────────────────────────────
@@ -108,16 +128,32 @@ public class PermExplainService {
      *   <li>폴더 줄 = USE_TP≠'N' 이고 필요한 폴더면 보임</li>
      * </ol>
      * 폴더·화면 구분 = 읽은 표(라벨이 없으면 OBJECT_ID 가 비면 폴더). hidden = 그 줄 자신의 MENU_VIEW_YN='N'(SHOW_TP 와 같은 뜻).
+     *
+     * <p>{@code menuSet} 이 있으면(2026-11-29 m23) 다른 셋 화면 줄은 계산과 출력에서 빠지고, 그 셋 화면 줄이 하나도 없는 폴더도
+     * 출력에서 빠진다. 셋 비교는 {@link MenuSet#contains}(MENU_TP 빈 값 = WEB).
      */
     private List<MenuTreeRow> tree(PermGraph g, Set<String> visibleObjects,
-                                   java.util.function.Function<String, DenyReason> denyOf) {
+                                   java.util.function.Function<String, DenyReason> denyOf, String menuSet) {
         Map<String, MenuLabel> labels = menuLabels();
+        boolean bySet = menuSet != null && !menuSet.isBlank();
         Map<String, MenuNode> leafById = new HashMap<>();
         Map<String, String> folderParent = new HashMap<>();
         for (MenuNode m : g.menus()) {
             if (m.menuId() == null) continue;
             if (isFolder(m, labels)) folderParent.putIfAbsent(m.menuId(), m.parentMenuId());
-            else if ("Y".equals(m.useTp())) leafById.putIfAbsent(m.menuId(), m);
+        }
+        // 셋에 든 화면 줄(사용 여부 무관)과 그 조상 폴더 — 셋을 고르면 이것만 출력한다
+        Set<String> inSet = new HashSet<>();
+        Set<String> setFolders = new HashSet<>();
+        for (MenuNode m : g.menus()) {
+            if (m.menuId() == null || isFolder(m, labels)) continue;
+            if (bySet && !MenuSet.contains(menuSet, m.menuTp())) continue;
+            inSet.add(m.menuId());
+            if ("Y".equals(m.useTp())) leafById.putIfAbsent(m.menuId(), m);
+            String p = m.parentMenuId();
+            while (p != null && !p.isBlank() && setFolders.add(p)) {
+                p = folderParent.get(p);
+            }
         }
         // 1) 보이는 화면
         Set<String> visibleLeaves = new HashSet<>();
@@ -145,6 +181,7 @@ public class PermExplainService {
         List<MenuTreeRow> out = new ArrayList<>(g.menus().size());
         for (MenuNode m : g.menus()) {
             boolean folder = isFolder(m, labels);
+            if (bySet && (folder ? !setFolders.contains(m.menuId()) : !inSet.contains(m.menuId()))) continue;
             boolean hidden = !m.visible();
             boolean visible;
             DenyReason reason;
@@ -167,7 +204,7 @@ public class PermExplainService {
             }
             MenuLabel l = labels.getOrDefault(m.menuId(), new MenuLabel(null, null, folder));
             out.add(new MenuTreeRow(m.menuId(), m.parentMenuId(), l.menuNm(), m.objectId(), l.sortSeq(),
-                    folder, hidden, m.useTp(), visible, reason));
+                    folder, hidden, m.useTp(), visible, reason, folder ? null : MenuSet.of(m.menuTp())));
         }
         return out;
     }

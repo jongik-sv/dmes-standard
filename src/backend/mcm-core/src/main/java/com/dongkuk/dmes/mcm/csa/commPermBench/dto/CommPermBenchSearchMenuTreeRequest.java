@@ -1,7 +1,7 @@
 /*
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
- * 내용: commPermBench searchMenuTree 입력 DTO — 메뉴 트리 조건(userId 또는 roleId, source=CUR|DRAFT)
+ * 내용: commPermBench searchMenuTree 입력 DTO — 메뉴 트리 조건(userId 또는 roleId, source=CUR|DRAFT, menuTp=메뉴 셋)
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.dto;
 
@@ -14,6 +14,8 @@ public class CommPermBenchSearchMenuTreeRequest {
     private String userId;
     private String roleId;
     private String source;
+    /** 메뉴 셋(WEB·MOBIL). 빈 값 = 모든 셋(2026-11-29 m23 D5). */
+    private String menuTp;
 
     public CommPermBenchSearchMenuTreeRequest() {}
 
@@ -25,4 +27,7 @@ public class CommPermBenchSearchMenuTreeRequest {
 
     public String getSource() { return source; }
     public void setSource(String source) { this.source = source; }
+
+    public String getMenuTp() { return menuTp; }
+    public void setMenuTp(String menuTp) { this.menuTp = menuTp; }
 }
