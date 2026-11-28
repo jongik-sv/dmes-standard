@@ -43,7 +43,17 @@ public class CommUserMngSearchRequest {
     /** 2026-11-28 — 「퇴직자가 담당인 데이터만」(Y) — 퇴직자 중 MDM 담당 데이터가 남은 사람. D4. */
     private String chkORPHAN;
 
+    /**
+     * 2026-11-29 — 상세 한 건(사용자 ID 정확 일치). 값이 있으면 목록 대신 그 사용자의 모든 칸을 {@code ds_detail} 로 낸다.
+     * 목록은 그리드·행 동작이 쓰는 칸만 내므로(1000명 조회 가볍게) 상세 폼은 행을 고를 때 이것으로 나머지 칸을 채운다.
+     * 새 액션 대신 search 의 조건으로 둔 까닭: 액션 이름이 화면 버튼 권한 값이라 새 권한 값 없이 조회 권한 그대로 쓰려고.
+     */
+    private String detailUSERID;
+
     public CommUserMngSearchRequest() {}
+
+    public String getDetailUSERID() { return detailUSERID; }
+    public void setDetailUSERID(String detailUSERID) { this.detailUSERID = detailUSERID; }
 
     public String getCboUSERST() { return cboUSERST; }
     public void setCboUSERST(String cboUSERST) { this.cboUSERST = cboUSERST; }

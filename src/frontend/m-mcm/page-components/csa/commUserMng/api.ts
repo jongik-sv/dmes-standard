@@ -47,6 +47,10 @@ const api = createJsonApiClient();
 
 const OASIS_BASE = "/api/mcm/oasis/commUserMng";
 
+interface SearchCmUserDetailPayload {
+  ds_detail?: CommUserMngRow[];
+}
+
 interface SearchCmUserPayload {
   ds_main?: CommUserMngRow[];
   ds_mainAll?: CommUserMngAllRow[];
@@ -145,6 +149,16 @@ async function callAction<T>(
 }
 
 /** action=searchCmUser — 메인 사용자 + 전체 USER_ID/EMP_NO 동시. */
+/**
+ * 사용자 한 명의 모든 칸 (2026-11-29). 목록(search)은 그리드·행 동작이 쓰는 칸만 내므로
+ * 상세 폼은 행을 고를 때 이것으로 나머지 칸(SSO ID·사용자분류·전화·모바일·그룹·비밀번호 날짜)을 채운다.
+ * 같은 search 액션에 detailUSERID 를 넘긴다(새 버튼 권한 값이 필요 없다). 없는 사용자면 null.
+ */
+export async function searchCmUserDetail(userId: string): Promise<CommUserMngRow | null> {
+  const r = await callAction<SearchCmUserDetailPayload>("search", { detailUSERID: userId });
+  return r.ds_detail?.[0] ?? null;
+}
+
 export async function searchCmUser(filters: Partial<CommUserMngFilters>): Promise<SearchCmUserPayload> {
   return callAction<SearchCmUserPayload>("search", {
     edtUSERID: filters.edt_USER_ID ?? "",

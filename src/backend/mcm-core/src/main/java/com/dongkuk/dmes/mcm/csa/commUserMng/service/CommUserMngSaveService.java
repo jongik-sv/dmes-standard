@@ -285,19 +285,20 @@ public class CommUserMngSaveService {
             return false;
         }
         entity.setUserEmpNo(strOf(row.get("USER_EMP_NO")));
-        entity.setSsoId(strOf(row.get("SSO_ID")));
         entity.setUserNm(strOf(row.get("USER_NM")));
         entity.setStartActiveDate(parseLocalDateTime(row.get("START_ACTIVE_DATE"), entity.getStartActiveDate()));
         entity.setEndActiveDate(parseLocalDateTime(row.get("END_ACTIVE_DATE"), entity.getEndActiveDate()));
         entity.setDeptCd(strOf(row.get("DEPT_CD")));
-        entity.setUserCategoryCd(strOf(row.get("USER_CATEGORY_CD")));
         entity.setEmail(strOf(row.get("EMAIL")));
-        entity.setTelNo(strOf(row.get("TEL_NO")));
-        entity.setMobileTelNo(strOf(row.get("MOBILE_TEL_NO")));
         entity.setInOutEmpTp(strOf(row.get("IN_OUT_EMP_TP")));
-        entity.setGroupId1(strOf(row.get("GROUP_ID1")));
-        entity.setGroupId2(strOf(row.get("GROUP_ID2")));
-        entity.setGroupId3(strOf(row.get("GROUP_ID3")));
+        // 2026-11-29 — 목록은 이 칸들을 내지 않는다(상세에서 채운다). 실려 오지 않은 칸은 저장된 값을 지킨다(빈 값으로 지우지 않는다).
+        if (row.containsKey("SSO_ID")) entity.setSsoId(strOf(row.get("SSO_ID")));
+        if (row.containsKey("USER_CATEGORY_CD")) entity.setUserCategoryCd(strOf(row.get("USER_CATEGORY_CD")));
+        if (row.containsKey("TEL_NO")) entity.setTelNo(strOf(row.get("TEL_NO")));
+        if (row.containsKey("MOBILE_TEL_NO")) entity.setMobileTelNo(strOf(row.get("MOBILE_TEL_NO")));
+        if (row.containsKey("GROUP_ID1")) entity.setGroupId1(strOf(row.get("GROUP_ID1")));
+        if (row.containsKey("GROUP_ID2")) entity.setGroupId2(strOf(row.get("GROUP_ID2")));
+        if (row.containsKey("GROUP_ID3")) entity.setGroupId3(strOf(row.get("GROUP_ID3")));
         if (row.containsKey("PWD_EXPIRY_EXEMPT_YN")) {
             entity.setPwdExpiryExemptYn(yn(row.get("PWD_EXPIRY_EXEMPT_YN")));
         }

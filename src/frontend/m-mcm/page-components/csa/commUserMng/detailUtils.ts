@@ -63,3 +63,18 @@ export function todayYmd(now: Date = new Date()): string {
     .format(now)
     .replace(/-/g, "");
 }
+
+/**
+ * 고른 사용자의 상세 칸을 목록 행에 덮는다 (2026-11-29 — 목록은 그리드·행 동작이 쓰는 칸만 받는다).
+ * 같은 USER_ID 이고 고치지 않은 행(nativeeditor_status 빈 값)에만 덮는다 — 고친 행은 사용자가 고친 값을 지킨다.
+ * 행 키(__rowId)는 그대로 둔다. 바뀐 행이 없으면 같은 배열을 돌려준다.
+ */
+export function mergeDetail<T extends GridRow>(rows: T[], userId: string, detail: Record<string, unknown>): T[] {
+  let changed = false;
+  const next = rows.map((r) => {
+    if (String((r as { USER_ID?: unknown }).USER_ID ?? "") !== userId || r.nativeeditor_status) return r;
+    changed = true;
+    return { ...r, ...detail, __rowId: r.__rowId } as T;
+  });
+  return changed ? next : rows;
+}

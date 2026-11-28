@@ -82,6 +82,8 @@ public class CommUserMngQueryService {
      * </ol>
      */
     public Map<String, Object> searchCmUser(CommUserMngSearchRequest request) {
+        String detailId = request != null ? request.getDetailUSERID() : null;
+        if (detailId != null && !detailId.isBlank()) return searchCmUserDetail(detailId.trim());
         String pUserKey = request != null ? request.getEdtUSERID() : null;
         String pUseTp   = request != null ? request.getCboUSETP()  : null;
         String pInOut   = request != null ? request.getCboINOUTEMPTP() : null;
@@ -94,15 +96,15 @@ public class CommUserMngQueryService {
         String wantManage = request != null ? request.getCboMANAGETP() : null;
         boolean onlyTemp = request != null && "Y".equals(request.getChkPWDTEMP());
         boolean onlyOrphan = request != null && "Y".equals(request.getChkORPHAN());
-        Map<String, SecUserPwd> pwdOf = pwdRowsOf(rows);
+        // 2026-11-29 — 비밀번호 행 전체(암호문 포함)를 사람 수만큼 읽지 않고 「임시 비밀번호(마지막 변경일 빈칸)」 사람만 SQL 로 고른다.
+        Set<String> tempPwd = tempPwdUserIds();
         List<SecUser> kept = new ArrayList<>(rows.size());
         for (SecUser u : rows) {
             AccountState st = stateOf(u, today);
             if (wantSt != null && st != wantSt) continue;
             if ("HR".equals(wantManage) && "O".equals(u.getInOutEmpTp())) continue;
             if ("MANUAL".equals(wantManage) && !"O".equals(u.getInOutEmpTp())) continue;
-            SecUserPwd p = pwdOf.get(u.getUserId());
-            if (onlyTemp && !(p != null && p.getLastPwdChngDate() == null)) continue;
+            if (onlyTemp && !tempPwd.contains(u.getUserId())) continue;
             if (onlyOrphan && st != AccountState.RETIRED) continue;
             kept.add(u);
         }
@@ -117,8 +119,8 @@ public class CommUserMngQueryService {
         List<Map<String, Object>> outRows = new ArrayList<>(rows.size());
         for (SecUser u : rows) {
             if (onlyOrphan && ownedError == null && ownedOf.getOrDefault(u.getUserId(), 0L) <= 0) continue;
-            Map<String, Object> r = toMainRow(u, deptNmCache.get(u.getDeptCd()));
-            addStateColumns(r, u, today, pwdOf.get(u.getUserId()), lastLogin.get(u.getUserId()), reasonOf.get(u.getUserId()));
+            Map<String, Object> r = toListRow(u, deptNmCache.get(u.getDeptCd()));
+            addListStateColumns(r, u, today, tempPwd.contains(u.getUserId()), lastLogin.get(u.getUserId()), reasonOf.get(u.getUserId()));
             if (onlyOrphan) r.put("OWNED_CNT", ownedError == null ? ownedOf.getOrDefault(u.getUserId(), 0L) : null);
             outRows.add(r);
         }
@@ -137,6 +139,71 @@ public class CommUserMngQueryService {
         out.put("ds_mainAll", outAllRows);
         if (ownedError != null) out.put("OWNED_ERROR", ownedError);
         return out;
+    }
+
+    /**
+     * 상세 한 건 (2026-11-29) — 목록이 빼는 칸(SSO_ID·사용자분류·전화·모바일·그룹 1~3·임시 비밀번호 만료·마지막 변경일)까지 모든 칸.
+     * 응답 {@code ds_detail} = 0건(없는 사용자) 또는 1건. 칸은 목록 칸을 모두 포함한다.
+     */
+    Map<String, Object> searchCmUserDetail(String userId) {
+        List<Map<String, Object>> out = new ArrayList<>(1);
+        SecUser u = secUserRepository.findById(userId).orElse(null);
+        if (u != null) {
+            LocalDate today = LocalDate.now(KST);
+            List<SecUser> one = List.of(u);
+            Map<String, Object> r = toMainRow(u, deptNamesOf(one).get(u.getDeptCd()));
+            addStateColumns(r, u, today, secUserPwdRepository.findById(userId).orElse(null),
+                    lastLoginOf(one).get(userId), latestReasonOf(one, today).get(userId));
+            out.add(r);
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("ds_detail", out);
+        return res;
+    }
+
+    /** 임시 비밀번호 상태(마지막 변경일 빈칸)인 사용자 ID — 비밀번호 표에서 USER_ID 하나만 읽는다(암호문·전체 행 ✗). */
+    @SuppressWarnings("unchecked")
+    private Set<String> tempPwdUserIds() {
+        List<Object> ids = entityManager.createNativeQuery(
+                "SELECT P.USER_ID FROM MCMAPUSER.TB_MCM_SEC_USER_PWD P WHERE P.LAST_PWD_CHNG_DATE IS NULL")
+                .getResultList();
+        Set<String> out = new java.util.HashSet<>(ids.size() * 2);
+        for (Object id : ids) if (id != null) out.add(String.valueOf(id));
+        return out;
+    }
+
+    /**
+     * 목록 행 (2026-11-29, 1000명 조회 가볍게) — 그리드가 보이는 칸과 행 동작·거르기·저장 검사가 쓰는 칸만.
+     * 빠진 칸(SSO_ID·USER_CATEGORY_CD·TEL_NO·MOBILE_TEL_NO·GROUP_ID1~3)은 상세({@link #searchCmUserDetail})가 낸다.
+     */
+    private static Map<String, Object> toListRow(SecUser u, String deptNm) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("USER_ID", u.getUserId());
+        row.put("USER_EMP_NO", u.getUserEmpNo());
+        row.put("USER_NM", u.getUserNm());
+        row.put("START_ACTIVE_DATE", u.getStartActiveDate());
+        row.put("END_ACTIVE_DATE", u.getEndActiveDate());
+        row.put("DEPT_CD", u.getDeptCd());
+        row.put("USE_TP", u.getUseTp());
+        row.put("EMAIL", u.getEmail());
+        row.put("IN_OUT_EMP_TP", u.getInOutEmpTp());
+        row.put("DEPT_NM", deptNm);
+        return row;
+    }
+
+    /** 목록 상태 칸 — {@link #addStateColumns} 에서 상세 전용(TEMP_PWD_EXP·LAST_PWD_CHNG_DATE)을 뺀 것. */
+    private static void addListStateColumns(Map<String, Object> r, SecUser u, LocalDate today, boolean tempPwd,
+                                            LocalDateTime lastLogin, String hisReason) {
+        AccountState st = stateOf(u, today);
+        r.put("USER_ST", st.name());
+        r.put("USER_ST_NM", st.label());
+        r.put("ST_RSN", reasonText(st, u, hisReason));
+        r.put("LOCK_YN", "Y".equals(u.getLockYn()) ? "Y" : "N");
+        r.put("HR_ST", u.getHrSt());
+        r.put("MANAGE_TP", "O".equals(u.getInOutEmpTp()) ? "MANUAL" : "HR");
+        r.put("PWD_TEMP_YN", tempPwd ? "Y" : "N");
+        r.put("PWD_EXPIRY_EXEMPT_YN", "Y".equals(u.getPwdExpiryExemptYn()) ? "Y" : "N");
+        r.put("LAST_LOGIN_AT", lastLogin);
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -177,15 +244,6 @@ public class CommUserMngQueryService {
                     : (AccountState.HR_LEAVE.equals(u.getHrSt()) ? "휴직(ERP 인사)" : null);
             default -> null;
         };
-    }
-
-    /** 비밀번호 행 — 한 번에 읽는다. */
-    private Map<String, SecUserPwd> pwdRowsOf(List<SecUser> rows) {
-        Map<String, SecUserPwd> out = new HashMap<>();
-        if (rows.isEmpty()) return out;
-        List<String> ids = rows.stream().map(SecUser::getUserId).toList();
-        for (SecUserPwd p : secUserPwdRepository.findAllById(ids)) out.put(p.getUserId(), p);
-        return out;
     }
 
     /** 마지막 로그인 일시(로그인 이력 TB_SEC_LOGIN_LOG 의 LOGIN_SUCCESS) — D13 「오래 안 쓴 외부 계정」 찾기. */

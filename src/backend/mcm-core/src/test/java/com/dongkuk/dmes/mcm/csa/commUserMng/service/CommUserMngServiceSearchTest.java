@@ -106,7 +106,24 @@ class CommUserMngServiceSearchTest extends CommUserMngJpaTestBase {
             Map<String, Object> out = inTx(() -> service.searchCmUser(searchReq(null, null, null)));
 
             assertThat(out.keySet()).containsExactly("ds_main", "ds_mainAll");
-            Map<String, Object> r = grid(out, "ds_main").get(0);
+            // 2026-11-29 — 목록은 그리드·행 동작이 쓰는 칸만(1000명 조회 가볍게). 나머지는 상세(detailUSERID)가 낸다.
+            Map<String, Object> l = grid(out, "ds_main").get(0);
+            assertThat(l.keySet()).containsExactly(
+                    "USER_ID", "USER_EMP_NO", "USER_NM", "START_ACTIVE_DATE", "END_ACTIVE_DATE",
+                    "DEPT_CD", "USE_TP", "EMAIL", "IN_OUT_EMP_TP", "DEPT_NM",
+                    "USER_ST", "USER_ST_NM", "ST_RSN", "LOCK_YN", "HR_ST", "MANAGE_TP", "PWD_TEMP_YN",
+                    "PWD_EXPIRY_EXEMPT_YN", "LAST_LOGIN_AT");
+            assertThat(l.values()).containsExactly(
+                    "kim", "1001", "김철수", day(1, 2), LocalDateTime.of(9999, 12, 31, 0, 0),
+                    "D01", "Y", "kim@x.com", "I", "생산팀",
+                    "ACTIVE", "활성", null, "N", null, "HR", "N",
+                    "N", null);
+
+            CommUserMngSearchRequest detailReq = new CommUserMngSearchRequest();
+            detailReq.setDetailUSERID(" kim ");
+            Map<String, Object> det = inTx(() -> service.searchCmUser(detailReq));
+            assertThat(det.keySet()).containsExactly("ds_detail");
+            Map<String, Object> r = grid(det, "ds_detail").get(0);
             // 2026-11-28 — 뒤에 계정 상태 칸 11개(시안 「사용자 비활성화·퇴직 처리」)
             assertThat(r.keySet()).containsExactly(
                     "USER_ID", "USER_EMP_NO", "SSO_ID", "USER_NM", "START_ACTIVE_DATE", "END_ACTIVE_DATE",

@@ -59,6 +59,7 @@ import type { LookupRow } from "@dk-oasis/shared/lookup";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import {
   searchCmUser as apiSearchCmUser,
+  searchCmUserDetail as apiSearchCmUserDetail,
   saveCmUser as apiSaveCmUser,
   reRegCmUser as apiReRegCmUser,
   searchUserRoleGrp as apiSearchUserRoleGrp,
@@ -74,7 +75,7 @@ import {
   searchOwned as apiSearchOwned,
 } from "./api";
 import { CommUserDetailForm, type CommUserDetailHandle } from "./CommUserDetailForm";
-import { SELF_LOCKOUT_MSG, getRowKey, locksSelf, toDateInputValue, todayYmd } from "./detailUtils";
+import { SELF_LOCKOUT_MSG, getRowKey, locksSelf, mergeDetail, toDateInputValue, todayYmd } from "./detailUtils";
 import { HrEvtModal } from "./HrEvtModal";
 import {
   ConfirmImpactModal,
@@ -484,6 +485,24 @@ export default function CommUserMngPage() {
       });
   }, []);
 
+  /**
+   * 고른 사용자의 나머지 칸 (2026-11-29) — 목록은 그리드·행 동작이 쓰는 칸만 받는다. 상세 폼이 보이는 칸(SSO ID·전화 등)을
+   * 행에 채운다. 고치지 않은 행에만 덮는다(고친 행은 사용자가 고친 값을 지킨다 — 저장은 실려 온 칸만 바꾼다).
+   * 순번으로 늦게 온 응답을 버린다.
+   */
+  const detailSeq = useRef(0);
+  const loadDetail = useCallback((userId: string) => {
+    const my = ++detailSeq.current;
+    apiSearchCmUserDetail(userId)
+      .then((d) => {
+        if (my !== detailSeq.current || !d) return;
+        setRows((prev) => mergeDetail(prev, userId, d));
+      })
+      .catch((e: unknown) => {
+        if (my === detailSeq.current) setError(bizErrorText(e, "사용자 상세 조회 실패"));
+      });
+  }, [setRows]);
+
   // ── search ──
   /**
    * 목록 조회. keepUserId 가 있으면 조회 뒤 그 사용자를 다시 고른다(상태 처리·저장 뒤). 없거나 조건에서 빠졌으면 첫 행.
@@ -507,7 +526,10 @@ export default function CommUserMngPage() {
           if (next) {
             const key = getRowKey(next);
             if (key === selectedKeyRef.current) {
-              if (next.USER_ID) void loadRoleGrids(String(next.USER_ID));
+              if (next.USER_ID) {
+                loadDetail(String(next.USER_ID));
+                void loadRoleGrids(String(next.USER_ID));
+              }
               loadOwned(next);
             } else {
               setSelectedKey(key);
@@ -530,7 +552,7 @@ export default function CommUserMngPage() {
           setAvailRoleGrpRows([]);
         }
       }),
-    [showMessage, setRows, setSelectedKey, runBusy, loadRoleGrids, loadOwned],
+    [showMessage, setRows, setSelectedKey, runBusy, loadRoleGrids, loadOwned, loadDetail],
   );
 
   const handleFilterChange = <K extends keyof CommUserMngFilters>(k: K, v: CommUserMngFilters[K]) =>
@@ -571,6 +593,7 @@ export default function CommUserMngPage() {
     }
     const userId = String(selected.USER_ID ?? "");
     if (userId) {
+      loadDetail(userId);
       void loadRoleGrids(userId);
     }
     // 퇴직자면 담당 데이터를 함께 읽는다(역할 조회와 겹쳐 부른다).

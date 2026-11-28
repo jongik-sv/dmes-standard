@@ -175,12 +175,14 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
     class Update {
 
         @Test
-        @DisplayName("행에 없는 컬럼은 null 로 덮어쓰고(날짜는 기존값 유지), USE_TP 는 건드리지 않으며 이력은 남기지 않는다")
+        @DisplayName("목록 칸 중 행에 없는 것은 null 로 덮고(날짜는 기존값 유지), 상세 전용 칸(SSO·분류·전화·모바일·그룹)은 실려 올 때만 바꾸며, USE_TP 는 건드리지 않고 이력은 남기지 않는다")
         void updateOverwritesAbsentKeysWithNull() {
             SecUser u = fx.user("upd", "D01", LocalDateTime.of(2026, 1, 1, 0, 0));
             u.setEndActiveDate(LocalDateTime.of(2026, 12, 31, 0, 0));
             u.setEmail("old@x");
             u.setGroupId1("G1");
+            u.setTelNo("02-1");
+            u.setSsoId("upd.sso");
             fx.user(u);
 
             Map<String, Object> out = inTx(() -> service.saveCmUser(List.of(row(
@@ -194,7 +196,15 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
             assertThat(after.getDeptCd()).isNull();
             assertThat(after.getUserEmpNo()).isNull();
             assertThat(after.getInOutEmpTp()).isNull();
-            assertThat(after.getGroupId1()).isNull();
+            // 2026-11-29 — 목록은 상세 전용 칸을 내지 않으므로, 실려 오지 않은 상세 칸은 저장된 값을 지킨다.
+            assertThat(after.getGroupId1()).isEqualTo("G1");
+            assertThat(after.getTelNo()).isEqualTo("02-1");
+            assertThat(after.getSsoId()).isEqualTo("upd.sso");
+
+            inTx(() -> service.saveCmUser(List.of(row(
+                    "rowStatus", "updated", "USER_ID", "upd", "USER_NM", "새이름", "TEL_NO", "", "GROUP_ID1", "G9"))));
+            assertThat(userOf("upd").getTelNo()).as("실려 온 빈 값은 지운다").isNull();
+            assertThat(userOf("upd").getGroupId1()).isEqualTo("G9");
             // 날짜는 값이 없으면 기존값
             assertThat(after.getStartActiveDate()).isEqualTo(LocalDateTime.of(2026, 1, 1, 0, 0));
             assertThat(after.getEndActiveDate()).isEqualTo(LocalDateTime.of(2026, 12, 31, 0, 0));
