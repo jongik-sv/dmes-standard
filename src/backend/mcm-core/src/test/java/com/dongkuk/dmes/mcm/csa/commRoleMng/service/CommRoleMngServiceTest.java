@@ -247,6 +247,7 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         fx.rolePerm("R1", "csa::c", "search", null);
         fx.rolePerm("R1", "csa::b", "save", null);
         fx.rolePerm("R1", "csa::a", "search,save", "pop");
+        fx.menu("MA2", "F2", "csa::a"); // 2026-11-28 메뉴 셋 시안 D10 — 한 화면 두 자리, 대표는 트리 앞(F1) 그대로
 
         CommRoleMngSearchRoleMapRequest req = new CommRoleMngSearchRoleMapRequest();
         req.setRoleId("R1");
@@ -254,9 +255,10 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
 
         List<Map<String, Object>> perms = grid(out, "perms");
         assertThat(perms).extracting(p -> p.get("OBJECT_ID")).containsExactly("csa::a", "csa::b", "csa::c");
-        assertThat(perms.get(0)).containsOnlyKeys("ROLE_ID", "OBJECT_ID", "OBJECT_NM", "MENU_FOLDER_ID", "MENU_PATH", "MENU_NM",
+        assertThat(perms.get(0)).containsOnlyKeys("ROLE_ID", "OBJECT_ID", "OBJECT_NM", "MENU_FOLDER_ID", "MENU_PATH", "MENU_NM", "MENU_CNT",
                         "OBJ_BTN_PERM", "OBJ_POPUP_PERM", "OBJ_READ_PERM", "BTN_PERM", "POPUP_PERM", "DATA_PERM")
                 .containsEntry("ROLE_ID", "R1")
+                .containsEntry("MENU_CNT", 2)
                 .containsEntry("MENU_FOLDER_ID", "F1")
                 .containsEntry("MENU_PATH", "폴더 M1 › 폴더 F1")
                 .containsEntry("MENU_NM", "메뉴 MA")
@@ -264,7 +266,8 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
                 .containsEntry("OBJ_READ_PERM", "search,listLov")
                 .containsEntry("BTN_PERM", "search,save")
                 .containsEntry("POPUP_PERM", "pop");
-        assertThat(perms.get(2)).containsEntry("MENU_FOLDER_ID", null).containsEntry("MENU_PATH", null);
+        assertThat(perms.get(1)).containsEntry("MENU_CNT", 1);
+        assertThat(perms.get(2)).containsEntry("MENU_FOLDER_ID", null).containsEntry("MENU_PATH", null).containsEntry("MENU_CNT", 0);
         assertThat(out).doesNotContainKey("ds_roleMap");
     }
 
