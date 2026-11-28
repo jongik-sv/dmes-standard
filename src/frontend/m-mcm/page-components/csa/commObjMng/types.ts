@@ -73,6 +73,8 @@ export interface CommObjMngRow extends Record<string, unknown> {
   DATA_PERM?: string;
   /** 읽기 전용 집계 — 이 오브젝트를 가리키는 메뉴 수 (조회 응답에서만 온다). */
   MENU_CNT?: number | string;
+  /** 셋별 놓인 곳 수 표시 — 예 「WEB 2 · MOBIL 1」 (2026-11-28 메뉴 셋 시안, 읽기 전용). */
+  MENU_SETS?: string;
   /** 읽기 전용 집계 — 이 오브젝트의 퍼미션(역할×오브젝트) 수 (조회 응답에서만 온다). */
   PERM_CNT?: number | string;
   /**

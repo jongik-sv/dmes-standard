@@ -82,7 +82,7 @@ public class CommObjMngQuery {
     }
 
     /**
-     * 오브젝트를 가리키는 모든 메뉴(WEB·MOBIL). 정렬 = WEB 먼저, 그다음 MENU_ID.
+     * 오브젝트를 가리키는 모든 메뉴(WEB·MOBIL). 정렬 = 셋 WEB(빈 값 포함) 먼저, 그다음 셋 이름, MENU_ID.
      *
      * <p>칸: MENU_ID · MENU_NM · PARENT_MENU_ID · MENU_TP · MENU_VIEW_YN · USE_TP (MENU_PATH 는 서비스가 붙인다).
      */
@@ -93,7 +93,8 @@ public class CommObjMngQuery {
                 "SELECT M.MENU_ID, M.MENU_NM, M.PARENT_MENU_ID, M.MENU_TP, CAST(M.MENU_VIEW_YN AS VARCHAR2(10)), CAST(M.USE_TP AS VARCHAR2(10)) " +
                 "  FROM MCMAPUSER.TB_MCM_SEC_MENU M " +
                 " WHERE M.OBJECT_ID = :objectId " +
-                " ORDER BY CASE WHEN " + MenuSet.sqlIsWeb("M") + " THEN 0 ELSE 1 END, M.MENU_ID")
+                " ORDER BY CASE WHEN " + MenuSet.sqlIsWeb("M") + " THEN 0 ELSE 1 END, " +
+                "          NVL(M.MENU_TP, '" + MenuSet.DEFAULT + "'), M.MENU_ID")
                 .setParameter("objectId", objectId)
                 .getResultList();
         List<Map<String, Object>> out = new ArrayList<>(rows.size());

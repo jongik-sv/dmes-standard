@@ -128,6 +128,8 @@ export interface CommMenuMngUnplacedObjRow extends Record<string, unknown> {
   SYSTEM_CODE?: string;
   OBJECT_TYPE?: string;
   FORM_URL?: string;
+  /** 이 셋에서 놓인 곳 수 (2026-11-28 D7). 놓이지 않은 것만 볼 때는 0. */
+  PLACE_CNT?: number | string;
 }
 
 /** Nexacro row status (As-Is !nativeeditor_status) — To-Be rowStatus 표준화 (W1 / cma 정본 패턴). */

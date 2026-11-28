@@ -364,6 +364,8 @@ public class CommPermMngService {
         m.put("OBJECT_NM", obj != null ? obj.getObjectNm() : null);
         m.put("MENU_PATH", menu != null ? menu.folderPath() : null);
         m.put("MENU_NM", menu != null ? menu.menuNm() : null);
+        // 2026-11-28 메뉴 셋 시안 D10 — 대표 메뉴 경로 뒤 「외 N곳」용. 이 오브젝트를 가리키는 메뉴 행 수(모든 셋).
+        m.put("MENU_CNT", menu != null ? menu.menuCnt() : 0);
         m.put("OBJ_BTN_PERM", norm(objBtn));
         m.put("OBJ_POPUP_PERM", norm(obj != null ? obj.getPopupPerm() : null));
         m.put("OBJ_READ_PERM", PermTokens.join(PermTokens.readPreset(PermTokens.parse(objBtn))));

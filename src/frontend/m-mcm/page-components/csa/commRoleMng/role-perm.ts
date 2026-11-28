@@ -53,6 +53,8 @@ export interface PermEntry {
   MENU_FOLDER_ID: string;
   MENU_PATH: string;
   MENU_NM: string;
+  /** 이 오브젝트를 가리키는 메뉴 행 수(모든 셋, 2026-11-28 D10 「외 N곳」). 조회 줄에만 있다. */
+  MENU_CNT?: number;
   /** 오브젝트 허용 버튼·팝업·조회만 값. */
   objBtn: string[];
   objPop: string[];
@@ -81,6 +83,7 @@ function entryFromRow(r: RolePermRow): PermEntry {
     MENU_FOLDER_ID: String(r.MENU_FOLDER_ID ?? ""),
     MENU_PATH: String(r.MENU_PATH ?? ""),
     MENU_NM: String(r.MENU_NM ?? ""),
+    ...(r.MENU_CNT != null && r.MENU_CNT !== "" ? { MENU_CNT: Number(r.MENU_CNT) } : {}),
     objBtn: csv(r.OBJ_BTN_PERM),
     objPop: csv(r.OBJ_POPUP_PERM),
     objRead: csv(r.OBJ_READ_PERM),
@@ -310,6 +313,7 @@ export interface PermViewRow extends Record<string, unknown> {
   OBJECT_NM: string;
   MENU_PATH: string;
   MENU_NM: string;
+  MENU_CNT?: number;
   DATA_PERM: string;
   status: PermStatus;
   objBtn: string[];
@@ -337,6 +341,7 @@ function viewRow(e: PermEntry, base: PermEntry | undefined, status: PermStatus):
     OBJECT_NM: e.OBJECT_NM,
     MENU_PATH: e.MENU_PATH,
     MENU_NM: e.MENU_NM,
+    MENU_CNT: e.MENU_CNT,
     DATA_PERM: e.data,
     status,
     objBtn: e.objBtn,

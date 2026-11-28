@@ -150,6 +150,29 @@ public class CommPermQueryRepository {
      */
     public record ObjMenu(String menuId, String menuNm, String folderId, String folderPath, String sortKey, int menuCnt) {}
 
+    /**
+     * 오브젝트마다 메뉴 셋별 놓인 곳(메뉴 행) 수 (2026-11-28 메뉴 셋 시안 — commObjMng 목록 「메뉴」 칸 「WEB 2 · MOBIL 1」).
+     * MENU_TP 가 NULL 인 행은 WEB 으로 센다. 셋 순서 = WEB 먼저, 그다음 이름 순. 메뉴가 없는 오브젝트는 결과에 없다.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Map<String, Integer>> objMenuCntBySet() {
+        List<Object[]> rows = entityManager.createNativeQuery(
+                "SELECT M.OBJECT_ID, NVL(M.MENU_TP, '" + MenuSet.DEFAULT + "') AS MENU_SET, COUNT(*) " +
+                "  FROM MCMAPUSER.TB_MCM_SEC_MENU M " +
+                " WHERE M.OBJECT_ID IS NOT NULL " +
+                " GROUP BY M.OBJECT_ID, NVL(M.MENU_TP, '" + MenuSet.DEFAULT + "') ")
+                .getResultList();
+        // 셋 순서 = WEB 먼저, 그다음 이름 순(SQL 대신 여기서 — 셋 비교 리터럴을 MenuSet 에만 둔다).
+        rows.sort(java.util.Comparator.comparing((Object[] r) -> String.valueOf(r[0]))
+                .thenComparing(r -> MenuSet.WEB.equals(str(r[1])) ? 0 : 1)
+                .thenComparing(r -> String.valueOf(r[1])));
+        Map<String, Map<String, Integer>> out = new HashMap<>(rows.size() * 2);
+        for (Object[] r : rows) {
+            out.computeIfAbsent(String.valueOf(r[0]), k -> new LinkedHashMap<>()).put(str(r[1]), toInt(r[2]));
+        }
+        return out;
+    }
+
     // ────────────────────────────────────────────────────────────────
     // 집계
     // ────────────────────────────────────────────────────────────────

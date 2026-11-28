@@ -12,6 +12,7 @@ import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Select } from "@dk-oasis/shared/form";
 import { ToggleChipGroup, type ToggleChipOption } from "@dk-oasis/shared/toggle-chip-group";
 import { chipOptions, codeLabel, outValueNote, type FolderOption, type PermViewRow } from "./role-perm";
+import { morePlacesSuffix } from "@/lib/utils/menu-places";
 
 export interface RolePermHandlers {
   /** 칩 묶음이 준 새 버튼 값(옵션 순서). 허용 버튼이 비면 화면이 퍼미션 빼기로 본다(D14). */
@@ -105,6 +106,7 @@ function buildColumns(h: RolePermHandlers, locked: boolean): GridColumn[] {
           <span>
             {r.MENU_PATH ? <span style={MUTED}>{r.MENU_PATH} › </span> : null}
             {r.MENU_NM}
+            {morePlacesSuffix(r.MENU_CNT) ? <span style={MUTED}>{morePlacesSuffix(r.MENU_CNT)}</span> : null}
           </span>
         );
       },

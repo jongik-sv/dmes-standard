@@ -125,7 +125,7 @@ class CommMenuMngMenuSetOasisTest {
         Map<String, Object> web = result("searchUnplacedObj", Map.of("cboMENUTP", ""));
         List<Map<String, Object>> rows = (List<Map<String, Object>>) web.get("ds_unplacedObj");
         assertThat(rows).extracting(r -> r.get("OBJECT_ID")).containsExactly("commMenuMng", "commObjMng");
-        assertThat(rows.get(0)).containsOnlyKeys("OBJECT_ID", "OBJECT_NM", "SYSTEM_CODE", "OBJECT_TYPE", "FORM_URL")
+        assertThat(rows.get(0)).containsOnlyKeys("OBJECT_ID", "OBJECT_NM", "SYSTEM_CODE", "OBJECT_TYPE", "FORM_URL", "PLACE_CNT")
                 .containsEntry("OBJECT_NM", "메뉴 관리 화면").containsEntry("SYSTEM_CODE", "mcm");
 
         Map<String, Object> filtered = result("searchUnplacedObj", Map.of("cboMENUTP", "MOBIL", "edtOBJECTID", "objmng"));
@@ -134,11 +134,12 @@ class CommMenuMngMenuSetOasisTest {
     }
 
     @Test
-    @DisplayName("save — 빈 MENU_ID 는 OBJECT_ID, 쓰이면 OBJECT_ID_MENU_TP. FORM_URL 이 고정돼 폴더를 옮겨도 componentPath 가 그대로")
+    @DisplayName("save — 빈 MENU_ID 는 OBJECT_ID, 쓰이면 OBJECT_ID_MENU_TP. 한 OBJECT 를 다른 폴더에 또 놓을 수 있고, FORM_URL 이 고정돼 폴더를 옮겨도 componentPath 가 그대로")
     void saveAutoMenuIdAndStableCodePath() {
+        // commUserMng 는 이미 WEB 셋 csa 에 있다 — 같은 셋의 다른 폴더(cmq)에 한 곳 더 놓는다(2026-11-28 메뉴 셋 시안 D2).
         CactusResponse res = executor.execute("commMenuMng", "save", grid(List.of(
                 row("C", null, "commMenuMng", "WEB", "csa"),
-                row("C", "", "commUserMng", "WEB", "csa"))));
+                row("C", "", "commUserMng", "WEB", "cmq"))));
         assertThat(res.getMeta().success()).as("%s %s", res.getMeta().code(), res.getMeta().message()).isTrue();
 
         assertThat(jdbc.queryForList("SELECT MENU_ID FROM TB_MCM_SEC_MENU", String.class))
@@ -157,7 +158,7 @@ class CommMenuMngMenuSetOasisTest {
     }
 
     @Test
-    @DisplayName("save — 자동 MENU_ID 두 후보가 모두 쓰이면 직접 입력을 요구하는 오류로 끝나고 아무것도 저장하지 않는다")
+    @DisplayName("save — 같은 셋·같은 폴더에 같은 OBJECT 를 또 놓으면 「같은 폴더에 이 화면이 이미 있습니다」로 끝나고 아무것도 저장하지 않는다")
     void saveAutoMenuIdRejected() {
         menu("commObjMng", "commObjMng", null);
         menu("commObjMng_MOBIL", "commObjMng", "MOBIL");
@@ -167,6 +168,7 @@ class CommMenuMngMenuSetOasisTest {
                 row("C", null, "commObjMng", "MOBIL", "csa"))));
 
         assertThat(res.getMeta().success()).isFalse();
+        assertThat(res.getMeta().message()).contains("같은 폴더에 이 화면이 이미 있습니다");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM TB_MCM_SEC_MENU WHERE MENU_ID = 'commUserMng_WEB'",
                 Integer.class)).as("같은 묶음의 앞 행(자동 commUserMng_WEB)도 롤백").isZero();
     }

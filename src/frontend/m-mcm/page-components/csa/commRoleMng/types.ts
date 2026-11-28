@@ -46,6 +46,8 @@ export interface RolePermRow extends Record<string, unknown> {
   /** 메뉴 경로 표시. */
   MENU_PATH?: string;
   MENU_NM?: string;
+  /** 이 오브젝트를 가리키는 메뉴 행 수(모든 셋) — 대표 경로 뒤 「외 N곳」 (2026-11-28 D10). */
+  MENU_CNT?: number | string;
   OBJ_BTN_PERM?: string;
   OBJ_POPUP_PERM?: string;
   OBJ_READ_PERM?: string;

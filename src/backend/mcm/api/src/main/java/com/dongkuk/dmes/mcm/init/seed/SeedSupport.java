@@ -269,9 +269,9 @@ public class SeedSupport {
         log.info("[DataInitializer] SEED INSERT: {} composite PK={}", table, String.join("/", pkVals));
     }
 
-    /** TB_MCM_SEC_OBJ 멱등 INSERT — 메뉴 화면({@link SecObjType#WEB}). SecObj entity 컬럼 정합 + audit 9 컬럼 명시 (McmAuditEntity 정합). */
+    /** TB_MCM_SEC_OBJ 멱등 INSERT — 메뉴 화면({@link SecObjType#SCREEN}). SecObj entity 컬럼 정합 + audit 9 컬럼 명시 (McmAuditEntity 정합). */
     protected void insertMcmSecObjIfAbsent(String objectId, String objectNm, String systemCode) {
-        insertMcmSecObjIfAbsent(objectId, objectNm, systemCode, SecObjType.WEB);
+        insertMcmSecObjIfAbsent(objectId, objectNm, systemCode, SecObjType.SCREEN);
     }
 
     /**

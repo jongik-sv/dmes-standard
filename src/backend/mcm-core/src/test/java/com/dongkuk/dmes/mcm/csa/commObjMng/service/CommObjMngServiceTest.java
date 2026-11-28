@@ -4,9 +4,11 @@ import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.csa.commObjMng.dto.CommObjMngObjRequest;
 import com.dongkuk.dmes.mcm.csa.commObjMng.dto.CommObjMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commObjMng.support.CommSecMngJpaTestBase;
+import com.dongkuk.dmes.mcm.entity.SecMenu;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
+import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
@@ -29,6 +31,7 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
     @Autowired SecObjRepository secObjRepository;
     @Autowired SecRolePermRepository secRolePermRepository;
     @Autowired SecRoleMappingRepository secRoleMappingRepository;
+    @Autowired SecMenuRepository secMenuRepository;
 
     @Test
     void searchCmObj_returnsObjectRowWithId() {
@@ -64,8 +67,36 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(byId.get("csa::a")).containsEntry("BTN_PERM", "search,save")
                 .containsEntry("POPUP_PERM", "pop1")
                 .containsEntry("MENU_CNT", 2)
+                .containsEntry("MENU_SETS", "WEB 2")
                 .containsEntry("PERM_CNT", 2L);
-        assertThat(byId.get("csa::b")).containsEntry("MENU_CNT", 0).containsEntry("PERM_CNT", 0L);
+        assertThat(byId.get("csa::b")).containsEntry("MENU_CNT", 0).containsEntry("MENU_SETS", "").containsEntry("PERM_CNT", 0L);
+    }
+
+    /** 2026-11-28 메뉴 셋 시안 — 목록 「메뉴」 칸은 셋별 놓인 곳 수(WEB 먼저, NULL 은 WEB), 상세 메뉴 표는 셋 순·빈 셋은 WEB. */
+    @Test
+    void searchCmObj_menuCountPerSet_andObjMenuSetFirst() {
+        fx.obj("csa::a", "Y");
+        fx.folder("mcm", null, "1");
+        fx.folder("F1", "mcm", "1");
+        fx.folder("F2", "mcm", "2");
+        fx.menu("M1", "F1", "csa::a");
+        SecMenu nullSet = fx.menu("M2", "F2", "csa::a");
+        nullSet.setMenuTp(null);
+        secMenuRepository.save(nullSet);
+        SecMenu mobile = fx.menu("A_MOB", "F1", "csa::a");
+        mobile.setMenuTp("MOBIL");
+        secMenuRepository.save(mobile);
+
+        Map<String, Object> out = inTx(() -> service.searchCmObj(new CommObjMngSearchRequest()));
+        assertThat(byObjectId(grid(out, "ds_main")).get("csa::a"))
+                .containsEntry("MENU_CNT", 3).containsEntry("MENU_SETS", "WEB 2 · MOBIL 1");
+
+        CommObjMngObjRequest req = new CommObjMngObjRequest();
+        req.setObjectId("csa::a");
+        List<Map<String, Object>> menus = grid(inTx(() -> service.searchObjMenu(req)), "menus");
+        assertThat(menus).extracting(r -> r.get("MENU_ID")).containsExactly("M1", "M2", "A_MOB");
+        assertThat(menus).extracting(r -> r.get("MENU_TP")).containsExactly("WEB", "WEB", "MOBIL");
+        assertThat(menus).extracting(r -> r.get("MENU_PATH")).containsExactly("폴더 mcm › 폴더 F1", "폴더 mcm › 폴더 F2", "폴더 mcm › 폴더 F1");
     }
 
     @Test
@@ -384,10 +415,10 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         return out;
     }
 
-    // ── 2026-11-28 오브젝트 유형(WEB·POPUP·SUB·WIDGET) ──────────────────────────────
+    // ── 2026-11-28 오브젝트 유형(SCREEN·POPUP·SUB·WIDGET, V29 에서 WEB → SCREEN) ──────────────────────────────
 
     @Test
-    void saveCmObj_objectTypeNormalizedToCode_blankIsWeb() {
+    void saveCmObj_objectTypeNormalizedToCode_blankAndLegacyWebIsScreen() {
         Map<String, Object> popup = new java.util.HashMap<>(objRow("inserted", "csa::pop", "Y", null, null, null));
         popup.put("OBJECT_TYPE", " popup ");
         Map<String, Object> blank = new java.util.HashMap<>(objRow("inserted", "csa::blank", "Y", null, null, null));
@@ -400,8 +431,8 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         inTx(() -> service.saveCmObj(List.of(popup, blank, legacy, sub)));
 
         assertThat(secObjRepository.findById("csa::pop").orElseThrow().getObjectType()).isEqualTo("POPUP");
-        assertThat(secObjRepository.findById("csa::blank").orElseThrow().getObjectType()).isEqualTo("WEB");
-        assertThat(secObjRepository.findById("csa::legacy").orElseThrow().getObjectType()).isEqualTo("WEB");
+        assertThat(secObjRepository.findById("csa::blank").orElseThrow().getObjectType()).isEqualTo("SCREEN");
+        assertThat(secObjRepository.findById("csa::legacy").orElseThrow().getObjectType()).isEqualTo("SCREEN");
         assertThat(secObjRepository.findById("csa::sub").orElseThrow().getObjectType()).isEqualTo("SUB");
     }
 
@@ -413,7 +444,7 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         assertThatThrownBy(() -> service.saveCmObj(List.of(
                 objRow("inserted", "csa::first", "Y", null, null, null), bad)))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("WEB(메뉴 화면)·POPUP(팝업)·SUB(화면 안 기능)·WIDGET(도구 위젯)")
+                .hasMessageContaining("SCREEN(메뉴 화면)·POPUP(팝업)·SUB(화면 안 기능)·WIDGET(도구 위젯)")
                 .hasMessageContaining("csa::bad");
 
         assertThat(secObjRepository.existsById("csa::first")).isFalse();

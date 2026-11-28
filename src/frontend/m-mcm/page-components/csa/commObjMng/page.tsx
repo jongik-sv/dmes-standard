@@ -106,7 +106,16 @@ const MASTER_COLUMNS: GridColumn[] = [
     render: (v) => USE_TP_LABEL[String(v ?? "")] ?? String(v ?? ""),
   },
   { key: "BTN_PERM", header: "버튼 권한", meta: false, width: 220, editable: false, align: "left" },
-  { key: "MENU_CNT", header: "메뉴", meta: false, width: 70, editable: false, align: "right", type: "number" },
+  // 2026-11-28 메뉴 셋 시안 — 셋별 놓인 곳 수(예 「WEB 2 · MOBIL 1」). 서버가 MENU_SETS 로 낸다. 행삭제 차단은 MENU_CNT 를 쓴다.
+  {
+    key: "MENU_SETS",
+    header: "메뉴",
+    meta: false,
+    width: 120,
+    editable: false,
+    align: "left",
+    render: (v, r) => String(v ?? "") || (toCount(r.MENU_CNT) > 0 ? String(r.MENU_CNT) : ""),
+  },
   { key: "PERM_CNT", header: "퍼미션", meta: false, width: 80, editable: false, align: "right", type: "number" },
 ];
 
@@ -145,6 +154,8 @@ const PERM_COLUMNS: GridColumn[] = [
 
 /** 「이 오브젝트를 가리키는 메뉴」 열. */
 const MENU_COLUMNS: GridColumn[] = [
+  // 2026-11-28 메뉴 셋 시안 — 한 오브젝트가 여러 셋·여러 폴더에 놓인다. 셋을 맨 앞에, 줄마다 폴더 경로.
+  { key: "MENU_TP", header: "셋", meta: false, width: 70, align: "center", render: (v) => String(v ?? "") || "WEB" },
   { key: "MENU_PATH", header: "폴더", meta: false, width: 200, align: "left" },
   { key: "MENU_NM", header: "메뉴 명칭", meta: false, width: 160, align: "left" },
   { key: "MENU_ID", header: "MENU_ID", meta: false, width: 160, align: "left" },

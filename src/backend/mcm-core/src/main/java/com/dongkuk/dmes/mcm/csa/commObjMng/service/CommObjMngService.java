@@ -5,6 +5,7 @@
  */
 package com.dongkuk.dmes.mcm.csa.commObjMng.service;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.common.event.MenuChangedEvent;
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.csa.commObjMng.dto.CommObjMngObjRequest;
@@ -199,7 +200,7 @@ public class CommObjMngService {
         Set<String> eventRoles = new LinkedHashSet<>();
         // 1단계 — 쓰기 전에 모든 insert·update 행의 허용 값을 정규화·검증한다(PERM_TOO_LONG 이면 아무것도 쓰지 않는다)
         List<Map<String, String>> tokensByRow = validatePermTokens(master);
-        // 오브젝트 유형도 쓰기 전에 모두 검증한다(2026-11-28 — WEB·POPUP·SUB·WIDGET 만, 메뉴에 놓인 오브젝트는 팝업·화면 안 기능·위젯으로 못 바꾼다)
+        // 오브젝트 유형도 쓰기 전에 모두 검증한다(2026-11-28 — SCREEN·POPUP·SUB·WIDGET 만, 메뉴에 놓인 오브젝트는 팝업·화면 안 기능·위젯으로 못 바꾼다)
         List<SecObjType> typesByRow = validateObjectTypes(master);
         if (master != null) {
             for (int i = 0; i < master.size(); i++) {
@@ -242,9 +243,9 @@ public class CommObjMngService {
                     entity.setObjectNm(strOf(row.get("OBJECT_NM")));
                     entity.setProgramDesc(strOf(row.get("PROGRAM_DESC")));
                     entity.setSystemCode(strOf(row.get("SYSTEM_CODE")));
-                    // 칸이 실려 오지 않은 수정은 저장된 유형을 지킨다(새 행은 WEB).
+                    // 칸이 실려 오지 않은 수정은 저장된 유형을 지킨다(새 행은 SCREEN).
                     SecObjType objectType = typesByRow.get(i) != null ? typesByRow.get(i)
-                            : SecObjType.parse(entity.getObjectType()).orElse(SecObjType.WEB);
+                            : SecObjType.parse(entity.getObjectType()).orElse(SecObjType.SCREEN);
                     entity.setObjectType(objectType.name());
                     entity.setService(strOf(row.get("SERVICE")));
                     entity.setUseTp(strOf(row.get("USE_TP")));
@@ -345,9 +346,10 @@ public class CommObjMngService {
     // ────────────────────────────────────────────────────────────────
 
     /**
-     * action {@code searchObjMenu} 진입점. 오브젝트를 가리키는 모든 메뉴(WEB 먼저, 그다음 MENU_ID).
+     * action {@code searchObjMenu} 진입점. 오브젝트를 가리키는 모든 메뉴(셋 WEB 먼저, 그다음 셋 이름·MENU_ID).
      *
      * <p>grids {@code menus}: MENU_ID · MENU_NM · PARENT_MENU_ID · MENU_PATH(부모 폴더 경로) · MENU_TP · MENU_VIEW_YN · USE_TP.
+     * MENU_TP 가 빈 행은 WEB 으로 낸다(2026-11-28 메뉴 셋 시안 — 상세 표가 셋 칸을 맨 앞에 보인다).
      */
     public Map<String, Object> searchObjMenu(CommObjMngObjRequest request) {
         String objectId = request != null ? request.getObjectId() : null;
@@ -365,7 +367,7 @@ public class CommObjMngService {
             row.put("MENU_NM", m.get("MENU_NM"));
             row.put("PARENT_MENU_ID", m.get("PARENT_MENU_ID"));
             row.put("MENU_PATH", pathByFolder.get(strOf(m.get("PARENT_MENU_ID"))));
-            row.put("MENU_TP", m.get("MENU_TP"));
+            row.put("MENU_TP", MenuSet.of(strOf(m.get("MENU_TP"))));
             row.put("MENU_VIEW_YN", m.get("MENU_VIEW_YN"));
             row.put("USE_TP", m.get("USE_TP"));
             outRows.add(row);
@@ -440,7 +442,7 @@ public class CommObjMngService {
      * (그 밖의 행과 OBJECT_TYPE 칸이 없는 행은 null — 저장할 때 기존 값을 지킨다).
      *
      * <ul>
-     *   <li>값은 {@link SecObjType} 이름(WEB·POPUP·SUB·WIDGET)이어야 한다. 대소문자·앞뒤 공백은 맞춰 주고, 빈 값은 WEB 이다.
+     *   <li>값은 {@link SecObjType} 이름(SCREEN·POPUP·SUB·WIDGET)이어야 한다. 대소문자·앞뒤 공백은 맞춰 주고, 빈 값과 옛 값 WEB 은 SCREEN 이다.
      *       그 밖의 값은 {@code INVALID_VALUE} 로 거부한다(아무 행도 쓰지 않는다).</li>
      *   <li>이미 메뉴에 놓인 오브젝트를 팝업·도구 위젯·화면 안 기능으로 바꾸면 거부한다 — 메뉴 관리가 그런 오브젝트를 메뉴에 두지 않는다.
      *       메뉴를 먼저 빼야 한다.</li>
@@ -458,7 +460,7 @@ public class CommObjMngService {
             }
             String raw = strOf(row.get("OBJECT_TYPE"));
             SecObjType type = SecObjType.parse(raw).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE,
-                    "OBJECT TYPE 은 WEB(메뉴 화면)·POPUP(팝업)·SUB(화면 안 기능)·WIDGET(도구 위젯) 중 하나여야 합니다 (OBJECT_ID=" + objectId
+                    "OBJECT TYPE 은 SCREEN(메뉴 화면)·POPUP(팝업)·SUB(화면 안 기능)·WIDGET(도구 위젯) 중 하나여야 합니다 (OBJECT_ID=" + objectId
                             + ", 값=" + raw + ")."));
             if (!type.isMenuPlaceable() && secObjRepository.countMenuByObjectId(objectId) > 0) {
                 throw new BusinessException(ErrorCode.INVALID_VALUE,
@@ -567,10 +569,26 @@ public class CommObjMngService {
         impacts.add(m);
     }
 
-    /** 검색 결과 행 조립 — 새 칸(MENU_CNT·PERM_CNT)용 집계는 한 번만 읽는다. */
+    /**
+     * 메뉴 셋별 놓인 곳 수 표시 (2026-11-28 메뉴 셋 시안) — 예 「WEB 2 · MOBIL 1」. 메뉴가 없으면 빈 값.
+     *
+     * @param bySet 셋 → 메뉴 행 수(순서 그대로 쓴다 — WEB 먼저)
+     */
+    static String menuSetsLabel(Map<String, Integer> bySet) {
+        if (bySet == null || bySet.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> e : bySet.entrySet()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(e.getKey()).append(' ').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
+    /** 검색 결과 행 조립 — 새 칸(MENU_CNT·MENU_SETS·PERM_CNT)용 집계는 한 번만 읽는다. */
     private List<Map<String, Object>> toSearchRows(List<SecObj> rows) {
         if (rows.isEmpty()) return new ArrayList<>();
         Map<String, CommPermQueryRepository.ObjMenu> menus = commPermQueryRepository.objMenus();
+        Map<String, Map<String, Integer>> menuBySet = commPermQueryRepository.objMenuCntBySet();
         Map<String, Long> permCnt = commPermQueryRepository.permCntByObject();
         List<Map<String, Object>> outRows = new ArrayList<>(rows.size());
         for (SecObj o : rows) {
@@ -580,6 +598,7 @@ public class CommObjMngService {
             row.put("DATA_PERM", o.getDataPerm());
             CommPermQueryRepository.ObjMenu menu = menus.get(o.getObjectId());
             row.put("MENU_CNT", menu != null ? menu.menuCnt() : 0);
+            row.put("MENU_SETS", menuSetsLabel(menuBySet.get(o.getObjectId())));
             row.put("PERM_CNT", permCnt.getOrDefault(o.getObjectId(), 0L));
             outRows.add(row);
         }

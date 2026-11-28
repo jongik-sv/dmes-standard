@@ -95,20 +95,21 @@ describe("row-model", () => {
     const row = fillBlank({ USE_TP: "", OBJECT_NM: "n", ACCESS_TP: "" }, emptyRow("mcm"));
     expect(row.USE_TP).toBe("Y");
     expect(row.OBJECT_NM).toBe("n");
-    expect(row.OBJECT_TYPE).toBe("WEB");
+    expect(row.OBJECT_TYPE).toBe("SCREEN");
   });
 
-  it("오브젝트 유형은 WEB·POPUP·SUB·WIDGET 네 코드에 한글 이름을 붙이고, 옛 소문자·빈 값은 선택 값으로 맞춘다", () => {
+  it("오브젝트 유형은 SCREEN·POPUP·SUB·WIDGET 네 코드에 한글 이름을 붙이고, 옛 값(web·WEB)·빈 값은 SCREEN 으로 맞춘다", () => {
     expect(OBJECT_TYPE_OPTIONS).toEqual([
-      { value: "WEB", label: "메뉴 화면" },
+      { value: "SCREEN", label: "메뉴 화면" },
       { value: "POPUP", label: "팝업" },
       { value: "SUB", label: "화면 안 기능" },
       { value: "WIDGET", label: "도구 위젯" },
     ]);
-    expect(objectTypeValue("web")).toBe("WEB");
+    expect(objectTypeValue("web")).toBe("SCREEN");
+    expect(objectTypeValue("WEB")).toBe("SCREEN");
     expect(objectTypeValue(" popup ")).toBe("POPUP");
     expect(objectTypeValue("sub")).toBe("SUB");
-    expect(objectTypeValue("")).toBe("WEB");
-    expect(objectTypeValue(undefined)).toBe("WEB");
+    expect(objectTypeValue("")).toBe("SCREEN");
+    expect(objectTypeValue(undefined)).toBe("SCREEN");
   });
 });

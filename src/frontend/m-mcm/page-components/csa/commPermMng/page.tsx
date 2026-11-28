@@ -45,6 +45,7 @@ import { roleFilterOptions } from "./role-filter";
 import { RoleFilterCombo } from "./RoleFilterCombo";
 import type { PermMenuLov, PermRoleLov, PermRow, PermSaveRow, PermSearchParams } from "./types";
 import { stripBizCode } from "@/lib/utils/biz-error";
+import { morePlacesSuffix } from "@/lib/utils/menu-places";
 
 const SCREEN_ID = "commPermMng";
 /** 한 쪽 줄 수(서버 페이지). */
@@ -114,7 +115,12 @@ function buildColumns(actions: PermActions): GridColumn[] {
       width: 150,
       minWidth: 140,
       align: "left",
-      render: (_v, r) => <Cell2 main={String(r.MENU_PATH ?? "-")} sub={r.MENU_NM ? String(r.MENU_NM) : undefined} />,
+      render: (_v, r) => (
+        <Cell2
+          main={String(r.MENU_PATH ?? "-")}
+          sub={r.MENU_NM ? String(r.MENU_NM) + morePlacesSuffix(r.MENU_CNT) : undefined}
+        />
+      ),
     },
     {
       key: "OBJECT_ID",

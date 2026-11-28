@@ -6,6 +6,7 @@
  */
 package com.dongkuk.dmes.mcm.csa.commMenuMng.service;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.csa.commMenuMng.dto.CommMenuMngCommonListRequest;
 import com.dongkuk.dmes.mcm.csa.commMenuMng.dto.CommMenuMngSearchObjRequest;
 import com.dongkuk.dmes.mcm.csa.commMenuMng.dto.CommMenuMngSearchRequest;
@@ -180,7 +181,8 @@ public class CommMenuMngService {
      *
      * <p><b>MENU_ID 자동 부여 (2026-11-26 사용자 결정)</b> — "inserted" 행의 MENU_ID 가 비어 오면
      * {@link #assignMenuId} 가 정한다: OBJECT_ID 가 비어 있으면(쓰이지 않으면) 그것, 아니면 {@code OBJECT_ID + "_" + MENU_TP}
-     * (예: {@code commMenuMng_MOBIL}, MENU_TP 가 비면 WEB). 30자를 넘거나 그것도 쓰이고 있으면 직접 입력을 요구하며 거부한다.
+     * (예: {@code commMenuMng_MOBIL}, MENU_TP 가 비면 WEB), 그것도 쓰이면 {@code _2}, {@code _3} … 을 붙인다(2026-11-28 메뉴 셋 시안 D8).
+     * 30자를 넘을 때만 직접 입력을 요구하며 거부한다.
      * "쓰이고 있음" 은 DB 에 있는 것과 같은 묶음의 다른 행이 쓰는 것 둘 다다. 다른 상태의 빈 MENU_ID 행은 예전처럼 건너뛴다.
      *
      * <p><b>화면 코드 경로 고정 (2026-11-26)</b> — 화면 코드 경로는 OBJECT 의 FORM_URL 이다({@code mcm.menu.MenuCodePath}).
@@ -189,6 +191,11 @@ public class CommMenuMngService {
      *
      * <p><b>팝업·도구 위젯·화면 안 기능 거부 (2026-11-28)</b> — 새 행이거나 OBJECT_ID 를 바꾼 행의 OBJECT 유형이 POPUP·WIDGET·SUB 이면
      * {@link BusinessException}({@code BUSINESS_ERROR}, 「{@value SecObjType#NOT_PLACEABLE_MESSAGE}」)으로 저장 전체를 거부한다.
+     *
+     * <p><b>한 OBJECT 여러 곳 (2026-11-28 메뉴 셋 시안 D2)</b> — 한 OBJECT 를 한 셋의 여러 폴더, 여러 셋에 놓을 수 있다.
+     * 저장 뒤 상태에서 같은 셋·같은 폴더·같은 OBJECT_ID 를 가리키는 행이 둘 이상이 되면 쓰기 전에 저장 전체를
+     * {@link BusinessException}({@code DUPLICATE_DATA}, 「{@value #DUPLICATE_PLACE_MESSAGE}」)으로 거부한다({@link #rejectDuplicatePlaces}).
+     * DB 제약은 두지 않는다(앱 검사만).
      *
      * <p>반환: {@code cnt_merge} (성공 행 수) + {@code ds_menuList} (재조회 결과 — As-Is fn_callBack
      * saveCmMenu 의 fn_search 재호출 정합 / cma 정본 패턴).
@@ -205,6 +212,7 @@ public class CommMenuMngService {
                 if (id != null && !id.isBlank()) batchMenuIds.add(id);
             }
         }
+        rejectDuplicatePlaces(master);
         if (master != null) {
             for (Map<String, Object> row : master) {
                 if (row == null) continue;
@@ -358,15 +366,17 @@ public class CommMenuMngService {
 
     /**
      * action {@code searchUnplacedObj} 진입점 — 메뉴 셋({@code cboMENUTP}, 빈 값 = WEB)에 아직 놓이지 않은 사용 OBJECT 목록.
-     * {@code edtOBJECTID} 가 있으면 OBJECT_ID·OBJECT_NM 부분 일치로 좁힌다.
+     * {@code edtOBJECTID} 가 있으면 OBJECT_ID·OBJECT_NM 부분 일치로 좁힌다. {@code chkPLACED = Y}(「이미 놓인 것도 보기」, 2026-11-28 D7)면
+     * 그 셋에 이미 놓인 OBJECT 도 낸다.
      *
-     * <p>응답: {@code ds_unplacedObj} — {OBJECT_ID, OBJECT_NM, SYSTEM_CODE, OBJECT_TYPE, FORM_URL}, OBJECT_ID 순.
+     * <p>응답: {@code ds_unplacedObj} — {OBJECT_ID, OBJECT_NM, SYSTEM_CODE, OBJECT_TYPE, FORM_URL, PLACE_CNT(그 셋에서 놓인 곳 수)}, OBJECT_ID 순.
      */
     public Map<String, Object> searchUnplacedObj(CommMenuMngSearchUnplacedObjRequest request) {
         String menuTp = request != null ? request.getCboMENUTP() : null;
         String edtObjectId = request != null ? request.getEdtOBJECTID() : null;
+        boolean includePlaced = request != null && request.includePlaced();
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ds_unplacedObj", secMenuNativeRepository.searchUnplacedObj(menuTp, edtObjectId));
+        out.put("ds_unplacedObj", secMenuNativeRepository.searchUnplacedObj(menuTp, edtObjectId, includePlaced));
         return out;
     }
 
@@ -514,7 +524,8 @@ public class CommMenuMngService {
      * <ol>
      *   <li>{@code OBJECT_ID} 가 쓰이지 않으면(DB·같은 묶음 모두) 그것.</li>
      *   <li>아니면 {@code OBJECT_ID + "_" + MENU_TP}(MENU_TP 가 비면 WEB, 예: {@code commMenuMng_MOBIL}).</li>
-     *   <li>30자를 넘거나 그것도 쓰이고 있으면 {@link BusinessException} — 사용자가 MENU_ID 를 직접 입력해야 한다.</li>
+     *   <li>아니면 그 뒤에 {@code _2}, {@code _3} … (2026-11-28 메뉴 셋 시안 D8 — 한 셋의 여러 폴더에 놓을 때).</li>
+     *   <li>후보가 30자를 넘으면 {@link BusinessException} — 그때만 사용자가 MENU_ID 를 직접 입력해야 한다.</li>
      * </ol>
      */
     private String assignMenuId(String objectId, String menuTp, Set<String> batchMenuIds) {
@@ -526,10 +537,71 @@ public class CommMenuMngService {
         if (isFreeMenuId(obj, batchMenuIds)) return obj;
         String set = (menuTp == null || menuTp.isBlank()) ? SecMenuNativeRepository.DEFAULT_MENU_TP : menuTp.trim();
         String withSet = obj + "_" + set;
-        if (isFreeMenuId(withSet, batchMenuIds)) return withSet;
-        throw new BusinessException(ErrorCode.DUPLICATE_DATA,
-                "MENU_ID 를 자동으로 정하지 못했습니다 (OBJECT_ID=" + obj + "). " + obj + " 와 " + withSet
-                        + " 이(가) 이미 쓰이고 있거나 " + MENU_ID_MAX_LENGTH + "자를 넘습니다. MENU_ID 를 직접 입력하세요.");
+        for (int n = 1; ; n++) {
+            String candidate = n == 1 ? withSet : withSet + "_" + n;
+            if (candidate.length() > MENU_ID_MAX_LENGTH || n > MENU_ID_AUTO_MAX_SUFFIX) {
+                throw new BusinessException(ErrorCode.DUPLICATE_DATA,
+                        "MENU_ID 를 자동으로 정하지 못했습니다 (OBJECT_ID=" + obj + "). 자동 값 " + candidate + " 이(가) "
+                                + MENU_ID_MAX_LENGTH + "자를 넘거나 번호가 " + MENU_ID_AUTO_MAX_SUFFIX + " 을 넘습니다. MENU_ID 를 직접 입력하세요.");
+            }
+            if (isFreeMenuId(candidate, batchMenuIds)) return candidate;
+        }
+    }
+
+    /** 자동 MENU_ID 뒤 번호의 상한 — 그보다 많이 쓰이면(실제로는 없다) 직접 입력을 요구한다. */
+    static final int MENU_ID_AUTO_MAX_SUFFIX = 999;
+
+    /** 같은 셋·같은 폴더에 같은 OBJECT 를 두 번 놓는 저장의 거부 문구 (2026-11-28 메뉴 셋 시안 D2). */
+    public static final String DUPLICATE_PLACE_MESSAGE = "같은 폴더에 이 화면이 이미 있습니다";
+
+    /**
+     * 저장 뒤 상태에서 같은 셋·같은 폴더·같은 OBJECT_ID 를 가리키는 메뉴 행이 둘 이상이면 쓰기 전에 거부한다 (2026-11-28 D2).
+     *
+     * <p>자리마다 DB 에 있는 행({@link SecMenuNativeRepository#findMenuIdsAtPlace}) 가운데 이 묶음이 고치거나 지우는 MENU_ID 를 빼고,
+     * 이 묶음이 넣거나 고친 행을 더한다. 그래서 행을 옮기며 그 자리에 새 행을 넣는 저장, 지우고 다시 넣는 저장은 통과한다.
+     * OBJECT_ID 나 폴더가 빈 행은 보지 않는다(폴더 필수는 저장 루프가 따로 막는다).
+     */
+    private void rejectDuplicatePlaces(List<Map<String, Object>> master) {
+        if (master == null || master.isEmpty()) return;
+        Set<String> touched = new HashSet<>();
+        Map<List<String>, Integer> batchPlaces = new LinkedHashMap<>();
+        for (Map<String, Object> row : master) {
+            if (row == null) continue;
+            String status = strOf(row.get("rowStatus"));
+            if (status == null || status.isBlank()) status = strOf(row.get("!nativeeditor_status"));
+            String menuId = trimToNull(strOf(row.get("MENU_ID")));
+            boolean deleting = "deleted".equals(status) || "D".equals(status);
+            boolean writing = "inserted".equals(status) || "C".equals(status) || "updated".equals(status) || "U".equals(status);
+            if (menuId != null && (deleting || writing)) touched.add(menuId);
+            if (!writing) continue;
+            String objectId = trimToNull(strOf(row.get("OBJECT_ID")));
+            String parent = trimToNull(strOf(row.get("PARENT_MENU_ID")));
+            if (objectId == null || parent == null) continue;
+            String set = trimToNull(strOf(row.get("MENU_TP")));
+            List<String> place = List.of(MenuSet.of(set), parent, objectId);
+            batchPlaces.merge(place, 1, Integer::sum);
+        }
+        for (Map.Entry<List<String>, Integer> e : batchPlaces.entrySet()) {
+            List<String> place = e.getKey();
+            int count = e.getValue();
+            List<String> inDb = count > 1 ? List.of()
+                    : secMenuNativeRepository.findMenuIdsAtPlace(place.get(0), place.get(1), place.get(2));
+            if (inDb != null) {
+                for (String id : inDb) {
+                    if (id != null && !touched.contains(id)) count++;
+                }
+            }
+            if (count > 1) {
+                throw new BusinessException(ErrorCode.DUPLICATE_DATA, DUPLICATE_PLACE_MESSAGE
+                        + " (메뉴 셋=" + place.get(0) + ", 폴더=" + place.get(1) + ", OBJECT_ID=" + place.get(2) + ")");
+            }
+        }
+    }
+
+    private static String trimToNull(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
     }
 
     /** 30자 이내이고, 같은 묶음에서 쓰지 않고, DB 에도 없는 MENU_ID 인가. */

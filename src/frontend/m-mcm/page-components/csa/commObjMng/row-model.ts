@@ -49,7 +49,7 @@ export function fillBlank<T extends Record<string, unknown>>(base: Record<string
   return out as T;
 }
 
-const NOT_SENT = new Set(["__gridTempId", "__rowId", "__orig", "__snap", "nativeeditor_status", "MENU_CNT", "PERM_CNT"]);
+const NOT_SENT = new Set(["__gridTempId", "__rowId", "__orig", "__snap", "nativeeditor_status", "MENU_CNT", "MENU_SETS", "PERM_CNT"]);
 
 /** 저장 body 에 싣지 않을 FE 전용 칸과 읽기 전용 집계를 뗀다. */
 export function stripInternal(row: GridRow): Record<string, unknown> {
@@ -94,20 +94,21 @@ export function applyDraft(prev: ObjRow[], draft: ObjRow): ObjRow[] {
 }
 
 /**
- * 오브젝트 유형 (2026-11-28) — BE `SecObjType`(WEB·POPUP·SUB·WIDGET)과 같다. 값을 바꾸면 BE 도 함께 고친다.
+ * 오브젝트 유형 (2026-11-28) — BE `SecObjType`(SCREEN·POPUP·SUB·WIDGET)과 같다. 값을 바꾸면 BE 도 함께 고친다.
+ * 메뉴 화면 코드는 V29 에서 WEB → SCREEN(메뉴 셋 WEB 과 이름이 겹쳐서). 옛 값 WEB 은 SCREEN 으로 읽는다.
  * 팝업·화면 안 기능·도구 위젯은 메뉴 관리의 「놓이지 않은 오브젝트」에 안 나오고 메뉴에 넣을 수 없다.
  */
 export const OBJECT_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: "WEB", label: "메뉴 화면" },
+  { value: "SCREEN", label: "메뉴 화면" },
   { value: "POPUP", label: "팝업" },
   { value: "SUB", label: "화면 안 기능" },
   { value: "WIDGET", label: "도구 위젯" },
 ];
 
-/** 저장된 유형을 선택 값으로 — 빈 값은 WEB(BE 와 같다), 대소문자는 맞춘다. 목록에 없는 값은 그대로 둔다. */
+/** 저장된 유형을 선택 값으로 — 빈 값과 옛 값 WEB 은 SCREEN(BE 와 같다), 대소문자는 맞춘다. 목록에 없는 값은 그대로 둔다. */
 export function objectTypeValue(raw: unknown): string {
   const v = String(raw ?? "").trim().toUpperCase();
-  return v === "" ? "WEB" : v;
+  return v === "" || v === "WEB" ? "SCREEN" : v;
 }
 
 /**
@@ -121,7 +122,7 @@ export function emptyRow(defaultSystemCode: string = "mcm"): CommObjMngRow {
     OBJECT_NM: "",
     PROGRAM_DESC: "",
     SYSTEM_CODE: defaultSystemCode, // 2026-06-05 콤보 첫 값 (시드 'mcm')
-    OBJECT_TYPE: "WEB", // ST-004 — 2026-11-28 코드(WEB·POPUP·SUB·WIDGET)로 바뀜, 기본은 메뉴 화면
+    OBJECT_TYPE: "SCREEN", // ST-004 — 2026-11-28 코드(SCREEN·POPUP·SUB·WIDGET)로 바뀜, 기본은 메뉴 화면
     SERVICE: "",
     USE_TP: "Y", // ST-001
     ACCESS_TP: "",

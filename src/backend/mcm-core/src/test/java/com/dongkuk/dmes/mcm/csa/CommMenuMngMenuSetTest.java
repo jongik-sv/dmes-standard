@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -70,7 +71,7 @@ class CommMenuMngMenuSetTest {
     @DisplayName("searchUnplacedObj — 셋·검색어를 넘기고 ds_unplacedObj 로 돌려준다")
     void searchUnplacedObj() {
         List<Map<String, Object>> rows = List.of(Map.of("OBJECT_ID", "commMenuMng"));
-        when(nativeRepo.searchUnplacedObj("MOBIL", "comm")).thenReturn(rows);
+        when(nativeRepo.searchUnplacedObj("MOBIL", "comm", false)).thenReturn(rows);
         CommMenuMngSearchUnplacedObjRequest req = new CommMenuMngSearchUnplacedObjRequest();
         req.setCboMENUTP("MOBIL");
         req.setEdtOBJECTID("comm");
@@ -109,7 +110,7 @@ class CommMenuMngMenuSetTest {
     }
 
     @Test
-    @DisplayName("자동 MENU_ID — 둘 다 쓰이거나 30자를 넘으면 직접 입력을 요구하며 거부, OBJECT 도 없으면 거부")
+    @DisplayName("자동 MENU_ID — 후보가 30자를 넘거나 번호가 바닥나면 직접 입력을 요구하며 거부, OBJECT 도 없으면 거부")
     void autoMenuIdRejects() {
         when(menuRepo.existsById(anyString())).thenReturn(true);
         assertThatThrownBy(() -> service.saveCmMenu(List.of(insertRow(null, "commMenuMng", "MOBIL"))))
@@ -163,7 +164,7 @@ class CommMenuMngMenuSetTest {
         when(nativeRepo.findObjectType("termRegPop")).thenReturn("POPUP");
         when(nativeRepo.findObjectType("ruleCalc")).thenReturn("WIDGET");
         when(nativeRepo.findObjectType("codeEdit")).thenReturn("SUB");
-        when(nativeRepo.findObjectType("commUserMng")).thenReturn("WEB");
+        when(nativeRepo.findObjectType("commUserMng")).thenReturn("SCREEN");
 
         assertThatThrownBy(() -> service.saveCmMenu(List.of(insertRow(null, "termRegPop", "WEB"))))
                 .isInstanceOf(BusinessException.class)
@@ -190,10 +191,10 @@ class CommMenuMngMenuSetTest {
     }
 
     @Test
-    @DisplayName("메뉴 화면(WEB·빈 값) OBJECT 는 넣을 수 있고, 이미 팝업을 가리키던 옛 행은 OBJECT 를 그대로 두면 고칠 수 있다")
+    @DisplayName("메뉴 화면(SCREEN·빈 값) OBJECT 는 넣을 수 있고, 이미 팝업을 가리키던 옛 행은 OBJECT 를 그대로 두면 고칠 수 있다")
     void allowsWebObjectsAndUntouchedLegacyRows() {
         when(menuRepo.findById(anyString())).thenReturn(Optional.empty());
-        when(nativeRepo.findObjectType("commUserMng")).thenReturn("WEB");
+        when(nativeRepo.findObjectType("commUserMng")).thenReturn("SCREEN");
         when(nativeRepo.findObjectType("termRegPop")).thenReturn("POPUP");
 
         SecMenu legacy = new SecMenu();
@@ -206,5 +207,98 @@ class CommMenuMngMenuSetTest {
         service.saveCmMenu(List.of(insertRow(null, "commUserMng", "WEB"), insertRow(null, "noTypeObj", "WEB"), keep));
 
         assertThat(savedMenuIds(3)).containsExactly("commUserMng", "noTypeObj", "OLD");
+    }
+
+    // ── 2026-11-28 메뉴 셋 시안 D2·D7·D8 — 한 OBJECT 여러 곳 ──────────────────────────────
+
+    @Test
+    @DisplayName("D8 자동 MENU_ID — OBJECT_ID → OBJECT_ID_셋 → OBJECT_ID_셋_2, _3 (DB·같은 묶음 모두 피한다)")
+    void autoMenuIdNumbersAfterSet() {
+        when(menuRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(menuRepo.existsById("commMenuMng")).thenReturn(true);
+        when(menuRepo.existsById("commMenuMng_WEB")).thenReturn(true);
+        Map<String, Object> a = insertRow(null, "commMenuMng", "WEB");
+        a.put("PARENT_MENU_ID", "F_A");
+        Map<String, Object> b = insertRow(null, "commMenuMng", "WEB");
+        b.put("PARENT_MENU_ID", "F_B");
+
+        service.saveCmMenu(List.of(a, b));
+
+        assertThat(savedMenuIds(2)).containsExactly("commMenuMng_WEB_2", "commMenuMng_WEB_3");
+    }
+
+    @Test
+    @DisplayName("D8 자동 MENU_ID — 번호를 붙여 30자를 넘을 때만 직접 입력을 요구한다")
+    void autoMenuIdNumberOver30Rejects() {
+        String obj24 = "c".repeat(24);   // _WEB = 28자, _WEB_2 = 30자, _WEB_10 = 31자
+        when(menuRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(menuRepo.existsById(anyString())).thenAnswer(inv -> {
+            String id = inv.getArgument(0);
+            return !id.equals(obj24 + "_WEB_2");
+        });
+        service.saveCmMenu(List.of(insertRow(null, obj24, "WEB")));
+        assertThat(savedMenuIds(1)).containsExactly(obj24 + "_WEB_2");
+
+        when(menuRepo.existsById(anyString())).thenReturn(true);
+        assertThatThrownBy(() -> service.saveCmMenu(List.of(insertRow(null, obj24, "WEB"))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining(obj24 + "_WEB_10")
+                .hasMessageContaining("30자")
+                .hasMessageContaining("MENU_ID 를 직접 입력하세요");
+    }
+
+    @Test
+    @DisplayName("D2 — 같은 셋·같은 폴더에 같은 OBJECT 가 DB 에 이미 있으면 「같은 폴더에 이 화면이 이미 있습니다」로 거부, 아무 행도 쓰지 않는다")
+    void rejectsSameFolderDuplicateAgainstDb() {
+        when(menuRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(nativeRepo.findMenuIdsAtPlace("WEB", "csa", "commUserMng")).thenReturn(List.of("commUserMng"));
+
+        assertThatThrownBy(() -> service.saveCmMenu(List.of(insertRow(null, "commUserMng", null))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining(CommMenuMngService.DUPLICATE_PLACE_MESSAGE)
+                .hasMessageContaining("같은 폴더에 이 화면이 이미 있습니다")
+                .hasMessageContaining("OBJECT_ID=commUserMng");
+        verify(menuRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("D2 — 같은 묶음 안에서 같은 셋·폴더·OBJECT 두 행도 거부한다")
+    void rejectsSameFolderDuplicateWithinBatch() {
+        when(menuRepo.findById(anyString())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.saveCmMenu(List.of(
+                insertRow(null, "commUserMng", "MOBIL"), insertRow("X2", "commUserMng", "MOBIL"))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining(CommMenuMngService.DUPLICATE_PLACE_MESSAGE);
+        verify(menuRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("D2 — 다른 폴더·다른 셋은 놓을 수 있고, 같은 묶음에서 옮기거나 지운 행은 중복으로 세지 않는다")
+    void allowsOtherFoldersSetsAndMovedRows() {
+        when(menuRepo.findById(anyString())).thenReturn(Optional.empty());
+        // 다른 폴더(F_B)에 이미 있고, 같은 폴더(csa)의 옛 행 OLD 는 이 묶음에서 지운다.
+        when(nativeRepo.findMenuIdsAtPlace("WEB", "csa", "commUserMng")).thenReturn(List.of("OLD"));
+        when(menuRepo.existsById("OLD")).thenReturn(true);
+        Map<String, Object> del = insertRow("OLD", "commUserMng", "WEB");
+        del.put("rowStatus", "deleted");
+
+        service.saveCmMenu(List.of(del, insertRow("NEW1", "commUserMng", "WEB"), insertRow("NEW2", "commUserMng", "MOBIL")));
+
+        assertThat(savedMenuIds(2)).containsExactly("NEW1", "NEW2");
+        verify(menuRepo).deleteById("OLD");
+    }
+
+    @Test
+    @DisplayName("D7 — chkPLACED=Y 면 이미 놓인 것도 보기를 저장소에 넘기고, 빈 값은 놓이지 않은 것만")
+    void searchUnplacedObjIncludePlacedFlag() {
+        CommMenuMngSearchUnplacedObjRequest req = new CommMenuMngSearchUnplacedObjRequest();
+        req.setCboMENUTP("WEB");
+        service.searchUnplacedObj(req);
+        verify(nativeRepo).searchUnplacedObj("WEB", null, false);
+
+        req.setChkPLACED("y");
+        service.searchUnplacedObj(req);
+        verify(nativeRepo).searchUnplacedObj(eq("WEB"), eq(null), eq(true));
     }
 }

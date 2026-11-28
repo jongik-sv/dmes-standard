@@ -330,21 +330,30 @@ public class SecMenuNativeRepository {
      * {@code edtObjectId} 가 있으면 OBJECT_ID 또는 OBJECT_NM UPPER LIKE. ORDER BY OBJECT_ID.
      * 결과 타입은 {@code addScalar} 로 문자열에 고정한다({@link #searchMenuFldList()} 주석과 같은 이유).
      *
-     * @param menuTp      메뉴 셋 — 빈 값이면 {@link #DEFAULT_MENU_TP}
-     * @param edtObjectId OBJECT_ID·OBJECT_NM 검색어 (선택)
-     * @return {OBJECT_ID, OBJECT_NM, SYSTEM_CODE, OBJECT_TYPE, FORM_URL} 행 목록
+     * <p>2026-11-28 메뉴 셋 시안 D7 — {@code includePlaced} 가 참이면 그 셋에 이미 놓인 OBJECT 도 낸다(한 OBJECT 를 여러 폴더에 놓을 때).
+     * 행마다 {@code PLACE_CNT} = 그 셋에서 그 OBJECT 를 가리키는 메뉴 행 수(놓인 곳 수)를 붙인다. 놓이지 않은 것만 볼 때는 늘 0 이다.
+     *
+     * @param menuTp        메뉴 셋 — 빈 값이면 {@link #DEFAULT_MENU_TP}
+     * @param edtObjectId   OBJECT_ID·OBJECT_NM 검색어 (선택)
+     * @param includePlaced 참이면 이미 놓인 OBJECT 도 낸다
+     * @return {OBJECT_ID, OBJECT_NM, SYSTEM_CODE, OBJECT_TYPE, FORM_URL, PLACE_CNT} 행 목록
      */
     @SuppressWarnings("unchecked")
-    public List<Map<String, Object>> searchUnplacedObj(String menuTp, String edtObjectId) {
+    public List<Map<String, Object>> searchUnplacedObj(String menuTp, String edtObjectId, boolean includePlaced) {
         String set = notBlank(menuTp) ? menuTp.trim() : DEFAULT_MENU_TP;
+        String placeCnt = "(SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_MENU M "
+                + " WHERE M.OBJECT_ID = O.OBJECT_ID AND NVL(M.MENU_TP, '" + DEFAULT_MENU_TP + "') = :menuTp)";
         StringBuilder sql = new StringBuilder()
-                .append("SELECT O.OBJECT_ID, O.OBJECT_NM, O.SYSTEM_CODE, O.OBJECT_TYPE, O.FORM_URL ")
+                .append("SELECT O.OBJECT_ID, O.OBJECT_NM, O.SYSTEM_CODE, O.OBJECT_TYPE, O.FORM_URL, ")
+                .append(includePlaced ? placeCnt : "0").append(" AS PLACE_CNT ")
                 .append("  FROM MCMAPUSER.TB_MCM_SEC_OBJ O ")
                 .append(" WHERE O.USE_TP = 'Y' ")
-                .append("   AND ").append(MENU_PLACEABLE_OBJ)
-                .append("   AND NOT EXISTS (SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_MENU M ")
-                .append("                    WHERE M.OBJECT_ID = O.OBJECT_ID ")
-                .append("                      AND NVL(M.MENU_TP, '" + DEFAULT_MENU_TP + "') = :menuTp) ");
+                .append("   AND ").append(MENU_PLACEABLE_OBJ);
+        if (!includePlaced) {
+            sql.append("   AND NOT EXISTS (SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_MENU M ")
+               .append("                    WHERE M.OBJECT_ID = O.OBJECT_ID ")
+               .append("                      AND NVL(M.MENU_TP, '" + DEFAULT_MENU_TP + "') = :menuTp) ");
+        }
         if (notBlank(edtObjectId)) {
             sql.append("   AND (UPPER(O.OBJECT_ID) LIKE UPPER('%' || :edtObjectId || '%') OR UPPER(O.OBJECT_NM) LIKE UPPER('%' || :edtObjectId || '%')) ");
         }
@@ -355,7 +364,8 @@ public class SecMenuNativeRepository {
          .addScalar("OBJECT_NM", StandardBasicTypes.STRING)
          .addScalar("SYSTEM_CODE", StandardBasicTypes.STRING)
          .addScalar("OBJECT_TYPE", StandardBasicTypes.STRING)
-         .addScalar("FORM_URL", StandardBasicTypes.STRING);
+         .addScalar("FORM_URL", StandardBasicTypes.STRING)
+         .addScalar("PLACE_CNT", StandardBasicTypes.INTEGER);
         q.setParameter("menuTp", set);
         if (notBlank(edtObjectId)) q.setParameter("edtObjectId", edtObjectId);
 
@@ -368,9 +378,38 @@ public class SecMenuNativeRepository {
             map.put("SYSTEM_CODE", row[2]);
             map.put("OBJECT_TYPE", row[3]);
             map.put("FORM_URL", row[4]);
+            map.put("PLACE_CNT", row[5] == null ? 0 : ((Number) row[5]).intValue());
             out.add(map);
         }
         return out;
+    }
+
+    /** {@link #searchUnplacedObj(String, String, boolean)} 의 놓이지 않은 것만 보기. */
+    public List<Map<String, Object>> searchUnplacedObj(String menuTp, String edtObjectId) {
+        return searchUnplacedObj(menuTp, edtObjectId, false);
+    }
+
+    /**
+     * 2026-11-28 메뉴 셋 시안 D2 — 한 자리(같은 셋·같은 폴더·같은 OBJECT)를 가리키는 메뉴 행의 MENU_ID 목록.
+     * commMenuMng {@code saveCmMenu} 가 「같은 폴더에 이 화면이 이미 있습니다」 중복을 막을 때 쓴다. DB 제약은 두지 않는다(앱 검사만).
+     *
+     * @param menuTp       메뉴 셋 — 빈 값이면 {@link #DEFAULT_MENU_TP}(NULL 행도 그 셋에 든다)
+     * @param parentMenuId 폴더 MENU_ID
+     * @param objectId     OBJECT_ID
+     */
+    @SuppressWarnings("unchecked")
+    public List<String> findMenuIdsAtPlace(String menuTp, String parentMenuId, String objectId) {
+        String set = notBlank(menuTp) ? menuTp.trim() : DEFAULT_MENU_TP;
+        NativeQuery<String> q = entityManager.createNativeQuery(
+                "SELECT M.MENU_ID FROM MCMAPUSER.TB_MCM_SEC_MENU M "
+                        + " WHERE M.OBJECT_ID = :objectId AND M.PARENT_MENU_ID = :parentMenuId "
+                        + "   AND NVL(M.MENU_TP, '" + DEFAULT_MENU_TP + "') = :menuTp")
+                .unwrap(NativeQuery.class);
+        q.addScalar("MENU_ID", StandardBasicTypes.STRING);
+        q.setParameter("objectId", objectId);
+        q.setParameter("parentMenuId", parentMenuId);
+        q.setParameter("menuTp", set);
+        return q.getResultList();
     }
 
     /**

@@ -175,11 +175,18 @@ interface SearchUnplacedObjPayload {
 /**
  * 메뉴 셋에 없는 오브젝트 (2026-11-26) — 등록은 됐지만 이 셋의 어느 메뉴도 가리키지 않는 오브젝트(USE_TP='Y').
  * `keyword` 는 OBJECT_ID 또는 OBJECT_NM 부분 일치.
+ * `includePlaced` (2026-11-28 메뉴 셋 시안 D7 「이미 놓인 것도 보기」) 가 참이면 이 셋에 이미 놓인 오브젝트도 낸다.
+ * 행마다 PLACE_CNT = 이 셋에서 놓인 곳 수.
  */
-export async function searchUnplacedObj(menuTp: string, keyword = ""): Promise<SearchUnplacedObjPayload> {
+export async function searchUnplacedObj(
+  menuTp: string,
+  keyword = "",
+  includePlaced = false,
+): Promise<SearchUnplacedObjPayload> {
   return callAction<SearchUnplacedObjPayload>("searchUnplacedObj", {
     cboMENUTP: menuTp,
     edtOBJECTID: keyword,
+    chkPLACED: includePlaced ? "Y" : "",
   });
 }
 

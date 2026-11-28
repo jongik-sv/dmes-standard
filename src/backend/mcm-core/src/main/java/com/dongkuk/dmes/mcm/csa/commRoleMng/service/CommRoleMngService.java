@@ -317,7 +317,7 @@ public class CommRoleMngService {
     /**
      * action {@code searchCmRoleMap} 진입점. params {@code roleId}(옛 키 {@code ROLE_ID} 도 받는다).
      *
-     * <p>응답: grids {@code perms} — ROLE_ID · OBJECT_ID · OBJECT_NM · MENU_FOLDER_ID · MENU_PATH · MENU_NM ·
+     * <p>응답: grids {@code perms} — ROLE_ID · OBJECT_ID · OBJECT_NM · MENU_FOLDER_ID · MENU_PATH · MENU_NM · MENU_CNT(메뉴 수, 「외 N곳」) ·
      * OBJ_BTN_PERM · OBJ_POPUP_PERM · OBJ_READ_PERM · BTN_PERM · POPUP_PERM · DATA_PERM.
      * MENU_* = 오브젝트의 대표 메뉴({@link CommPermQueryRepository#objMenus()}). 정렬 = 메뉴 트리 순서(메뉴 없는 것 끝) → OBJECT_ID.
      * 옛 {@code ds_roleMap} 은 더 내지 않는다. SYSADMIN 은 퍼미션 행이 없어 빈 목록이다(D13).
@@ -627,6 +627,8 @@ public class CommRoleMngService {
             m.put("MENU_FOLDER_ID", menu != null ? menu.folderId() : null);
             m.put("MENU_PATH", menu != null ? menu.folderPath() : null);
             m.put("MENU_NM", menu != null ? menu.menuNm() : null);
+            // 2026-11-28 메뉴 셋 시안 D10 — 대표 메뉴 경로 뒤 「외 N곳」용. 이 오브젝트를 가리키는 메뉴 행 수(모든 셋).
+            m.put("MENU_CNT", menu != null ? menu.menuCnt() : 0);
             m.put("OBJ_BTN_PERM", norm(objBtn));
             m.put("OBJ_POPUP_PERM", norm(strOf(r.get("OBJ_POPUP_PERM"))));
             m.put("OBJ_READ_PERM", readPreset(objBtn));

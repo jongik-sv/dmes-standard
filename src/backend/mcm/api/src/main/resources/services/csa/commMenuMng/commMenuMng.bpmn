@@ -18,6 +18,7 @@
         - searchObj     — 선택 메뉴의 OBJECT 정보 조회 (selectMenuObj)
         - commonList    — OBJECT 팝업 LoV (selectMenuObjPop)
         - searchUnplacedObj — 2026-11-26 메뉴 셋(MENU_TP)에 아직 놓이지 않은 OBJECT 조회 (응답 ds_unplacedObj)
+                              2026-11-28 chkPLACED=Y 면 이미 놓인 OBJECT 도, 행마다 PLACE_CNT(그 셋에서 놓인 곳 수)
         ~~- lov         — BIZ SYSTEM CODE LoV (cross-cutting 정책 #1 — Task_1z04i9v + cross-namespace
                           CommObjMngMapper.selectAppHostId 호출 동시 폐기)~~
 

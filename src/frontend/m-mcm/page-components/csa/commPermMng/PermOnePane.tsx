@@ -16,6 +16,7 @@ import { PermChips } from "./PermChips";
 import { openBench } from "@/page-components/csa/commPermBench/nav";
 import { effective, permKey, presetMatch, shortSummary, type PermKind, type PermViewRow } from "./perm-chips";
 import type { PermOtherRow, PermRoleGroupRow } from "./types";
+import { morePlacesSuffix } from "@/lib/utils/menu-places";
 
 /** 화면 루트가 한 번 만들어 넘기는 동작 묶음(참조가 바뀌지 않는다). */
 export interface PermActions {
@@ -97,7 +98,7 @@ export const PermOnePane = memo(function PermOnePane({ row, one, loadedKeys, act
         <tr>
           <th style={DETAIL_LABEL_CELL}>메뉴</th>
           <td style={DETAIL_VALUE_CELL}>
-            {[row.MENU_PATH, row.MENU_NM].filter(Boolean).join(" › ") || "-"}
+            {([row.MENU_PATH, row.MENU_NM].filter(Boolean).join(" › ") || "-") + morePlacesSuffix(row.MENU_CNT)}
           </td>
         </tr>
         {!has && (

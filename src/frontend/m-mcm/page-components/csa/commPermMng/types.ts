@@ -41,6 +41,8 @@ export interface PermRow extends Record<string, unknown> {
   MENU_PATH?: string;
   /** 오브젝트를 가리키는 메뉴 이름(여럿이면 첫 번째). */
   MENU_NM?: string;
+  /** 이 오브젝트를 가리키는 메뉴 행 수(모든 셋) — 대표 경로 뒤 「외 N곳」 (2026-11-28 D10). */
+  MENU_CNT?: number | string;
   /** 오브젝트 허용 버튼(TB_MCM_SEC_OBJ.BTN_PERM, 콤마). */
   OBJ_BTN_PERM?: string;
   /** 오브젝트 허용 팝업(TB_MCM_SEC_OBJ.POPUP_PERM, 콤마). */

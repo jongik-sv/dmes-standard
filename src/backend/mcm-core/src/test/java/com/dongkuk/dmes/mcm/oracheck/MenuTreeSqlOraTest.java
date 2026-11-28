@@ -327,7 +327,8 @@ class MenuTreeSqlOraTest {
 
         List<Map<String, Object>> web = menuRepo.searchUnplacedObj("WEB", null);
         assertThat(web).extracting(r -> s(r, "OBJECT_ID")).containsExactly("OBJ_FREE", "OBJ_M");
-        assertThat(web.get(0)).containsOnlyKeys("OBJECT_ID", "OBJECT_NM", "SYSTEM_CODE", "OBJECT_TYPE", "FORM_URL")
+        assertThat(web.get(0)).containsOnlyKeys("OBJECT_ID", "OBJECT_NM", "SYSTEM_CODE", "OBJECT_TYPE", "FORM_URL", "PLACE_CNT")
+                .containsEntry("PLACE_CNT", 0)
                 .containsEntry("OBJECT_NM", "Free-Screen").containsEntry("FORM_URL", "/u");
         assertThat(menuRepo.searchUnplacedObj(null, null)).extracting(r -> s(r, "OBJECT_ID"))
                 .as("빈 셋 = WEB").containsExactly("OBJ_FREE", "OBJ_M");
@@ -337,6 +338,28 @@ class MenuTreeSqlOraTest {
                 .containsExactly("OBJ_FREE");
         assertThat(menuRepo.searchUnplacedObj("MOBIL", "obj_w")).extracting(r -> s(r, "OBJECT_ID"))
                 .containsExactly("OBJ_W");
+    }
+
+    /** 2026-11-28 메뉴 셋 시안 D7·D2 — 「이미 놓인 것도 보기」는 놓인 OBJECT 도 내고 그 셋에서 놓인 곳 수를 붙인다. 자리(셋·폴더·OBJECT)의 MENU_ID. */
+    @Test
+    @DisplayName("searchUnplacedObj(includePlaced) — 놓인 것도 PLACE_CNT 와 함께, findMenuIdsAtPlace — NULL 셋은 WEB")
+    void searchUnplacedObj_includePlaced_andFindMenuIdsAtPlace() {
+        obj("OBJ_W", "web-twice", "Y");
+        obj("OBJ_FREE", "free", "Y");
+        menu("M_W1", "1", "F_A", "OBJ_W", "Y", null);
+        menu("M_W2", "2", "F_B", "OBJ_W", "Y", "WEB");
+        menu("M_WM", "1", "F_A", "OBJ_W", "Y", "MOBIL");
+
+        List<Map<String, Object>> web = menuRepo.searchUnplacedObj("WEB", null, true);
+        assertThat(web).extracting(r -> s(r, "OBJECT_ID")).containsExactly("OBJ_FREE", "OBJ_W");
+        assertThat(web).extracting(r -> r.get("PLACE_CNT")).containsExactly(0, 2);
+        assertThat(menuRepo.searchUnplacedObj("MOBIL", null, true)).extracting(r -> r.get("PLACE_CNT")).containsExactly(0, 1);
+        assertThat(menuRepo.searchUnplacedObj("WEB", null, false)).extracting(r -> s(r, "OBJECT_ID")).containsExactly("OBJ_FREE");
+
+        assertThat(menuRepo.findMenuIdsAtPlace("WEB", "F_A", "OBJ_W")).containsExactly("M_W1");
+        assertThat(menuRepo.findMenuIdsAtPlace(null, "F_B", "OBJ_W")).containsExactly("M_W2");
+        assertThat(menuRepo.findMenuIdsAtPlace("MOBIL", "F_A", "OBJ_W")).containsExactly("M_WM");
+        assertThat(menuRepo.findMenuIdsAtPlace("MOBIL", "F_B", "OBJ_W")).isEmpty();
     }
 
     /** 2026-11-28 — 팝업·화면 안 기능·도구 위젯은 놓이지 않은 목록과 OBJECT 고르기 목록에서 빠진다. NULL·WEB 은 남는다. 유형 한 건 읽기. */

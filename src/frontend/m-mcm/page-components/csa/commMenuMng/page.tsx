@@ -45,6 +45,7 @@ import {
   DatePicker,
   Textarea,
   Button,
+  Checkbox,
 } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { Modal } from "@dk-oasis/shared/modal";
@@ -380,6 +381,8 @@ const UNPLACED_DRAG_FIELD = "OBJECT_ID";
 const UNPLACED_COLUMNS: GridColumn[] = [
   { key: "OBJECT_ID", header: "OBJECT ID", width: 160, editable: false, align: "left" },
   { key: "OBJECT_NM", header: "OBJECT 명", width: 180, editable: false, align: "left" },
+  // 2026-11-28 메뉴 셋 시안 D7 — 지금 셋에서 놓인 곳 수. 「이미 놓인 것도 보기」 를 켜야 0 이 아닌 값이 보인다.
+  { key: "PLACE_CNT", header: "놓인 곳", width: 72, editable: false, align: "right", type: "number" },
   { key: "SYSTEM_CODE", header: "SYSTEM", width: 80, editable: false, align: "center" },
   { key: "OBJECT_TYPE", header: "OBJECT TYPE", width: 92, editable: false, align: "center" },
   { key: "FORM_URL", header: "FORM URL", width: 180, editable: false, align: "left" },
@@ -485,6 +488,9 @@ export default function CommMenuMngPage() {
   const [unplacedRows, setUnplacedRows] = useState<CommMenuMngUnplacedObjRow[]>([]);
   const [unplacedLoading, setUnplacedLoading] = useState(false);
   const [checkedUnplacedKeys, setCheckedUnplacedKeys] = useState<(string | number)[]>([]);
+  // 2026-11-28 메뉴 셋 시안 D7 — 「이미 놓인 것도 보기」. 끄면 예전 뜻(이 셋에 아직 놓이지 않은 것만)이다.
+  const [showPlaced, setShowPlaced] = useState(false);
+  const showPlacedRef = useRef(false);
   // 끌어 놓기 대상 트리 노드(강조용)와 그 노드에 놓을 수 없는지.
   const [dropTarget, setDropTarget] = useState<{ id: string; blocked: boolean } | null>(null);
   const treeBoxRef = useRef<HTMLDivElement>(null);
@@ -524,7 +530,7 @@ export default function CommMenuMngPage() {
   const loadUnplaced = useCallback(async (set: string) => {
     setUnplacedLoading(true);
     try {
-      const res = await apiSearchUnplacedObj(set);
+      const res = await apiSearchUnplacedObj(set, "", showPlacedRef.current);
       setUnplacedRows(res.ds_unplacedObj ?? []);
       setCheckedUnplacedKeys([]);
     } catch (e) {
@@ -803,7 +809,7 @@ export default function CommMenuMngPage() {
         seq += SEQ_STEP;
         return {
           ...emptyRow(folderId, menuSet),
-          // MENU_ID 는 비워 둔다 — 저장 때 BE 가 OBJECT_ID(겹치면 OBJECT_ID_셋)로 정한다.
+          // MENU_ID 는 비워 둔다 — 저장 때 BE 가 OBJECT_ID(겹치면 OBJECT_ID_셋, 그다음 _2·_3 …)로 정한다.
           MENU_NM: String(o.OBJECT_NM || o.OBJECT_ID),
           OBJECT_ID: String(o.OBJECT_ID),
           OBJECT_NM: o.OBJECT_NM,
@@ -814,7 +820,15 @@ export default function CommMenuMngPage() {
       });
       const added = new Set(objects.map((o) => String(o.OBJECT_ID)));
       setRows((prev) => [...prev, ...created]);
-      setUnplacedRows((prev) => prev.filter((o) => !added.has(String(o.OBJECT_ID))));
+      // 「이미 놓인 것도 보기」 면 목록에 두고 놓인 곳 수만 올린다(저장 전 값). 끄면 예전처럼 목록에서 뺀다.
+      setUnplacedRows((prev) =>
+        showPlacedRef.current
+          ? prev.map((o) => {
+              const n = objects.filter((x) => String(x.OBJECT_ID) === String(o.OBJECT_ID)).length;
+              return n > 0 ? { ...o, PLACE_CNT: Number(o.PLACE_CNT ?? 0) + n } : o;
+            })
+          : prev.filter((o) => !added.has(String(o.OBJECT_ID))),
+      );
       setCheckedUnplacedKeys([]);
       setSelectedKey(created[0].__gridTempId as string);
       showMessage({
@@ -1509,8 +1523,20 @@ export default function CommMenuMngPage() {
                 },
               ]}
               titleExtra={
-                <span style={{ fontWeight: 400, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
-                  {MENU_SET_LABEL_MAP[menuSet] ?? menuSet} 셋 기준 · 끌어서 트리 폴더에 놓으면 추가
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ fontWeight: 400, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
+                    {MENU_SET_LABEL_MAP[menuSet] ?? menuSet} 셋 기준 · 끌어서 트리 폴더에 놓으면 추가
+                  </span>
+                  <Checkbox
+                    checked={showPlaced}
+                    label="이미 놓인 것도 보기"
+                    aria-label="이미 놓인 것도 보기"
+                    onChange={(c) => {
+                      showPlacedRef.current = c;
+                      setShowPlaced(c);
+                      void loadUnplaced(menuSet);
+                    }}
+                  />
                 </span>
               }
               data={unplacedRows}
@@ -1532,7 +1558,7 @@ export default function CommMenuMngPage() {
                 rowDragMultiRow
                 rowDropZones={unplacedDropZones}
                 loading={unplacedLoading}
-                emptyMessage="이 메뉴 셋에 넣지 않은 오브젝트가 없습니다."
+                emptyMessage={showPlaced ? "메뉴에 넣을 수 있는 오브젝트가 없습니다." : "이 메뉴 셋에 넣지 않은 오브젝트가 없습니다."}
               />
             </GridPanel>
           </ContentPanel>
