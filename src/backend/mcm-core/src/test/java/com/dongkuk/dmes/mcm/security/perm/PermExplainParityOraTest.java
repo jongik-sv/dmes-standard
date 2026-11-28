@@ -190,7 +190,7 @@ class PermExplainParityOraTest {
 
     private void menu(String id, String parent, String obj, String viewYn, String useTp, String seq) {
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID, OBJECT_ID, USE_TP, MENU_TP, MENU_VIEW_YN) "
-                + "VALUES (?, ?, ?, ?, ?, ?, 'S', ?)", id, seq, id, parent, obj, useTp, viewYn);
+                + "VALUES (?, ?, ?, ?, ?, ?, 'WEB', ?)", id, seq, id, parent, obj, useTp, viewYn);
     }
 
     private void oldPerm(String id, String common, String custom, String action, String popup) {

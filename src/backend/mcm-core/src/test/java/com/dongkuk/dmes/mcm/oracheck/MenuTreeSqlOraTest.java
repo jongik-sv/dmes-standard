@@ -173,12 +173,28 @@ class MenuTreeSqlOraTest {
      * TB_MCM_SEC_MENU.MENU_ID)} 라서, 역할이 가진 화면 메뉴와 같은 ID 의 폴더 행이 있어야 트리가 시작된다(SQL 이 쓰인 그대로의 모양).
      */
     private void roleGroupWithMenu(String menuId, String roleGrpUse) {
+        roleGroupWithMenu(menuId, roleGrpUse, "WEB");
+    }
+
+    private void roleGroupWithMenu(String menuId, String roleGrpUse, String menuTp) {
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP (ROLE_GROUP_ID, ROLE_GROUP_NM, USE_TP) VALUES ('RG1', 'rg1', ?)", roleGrpUse);
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP) VALUES ('R1', 'r1', 'Y')");
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES ('RG1', 'R1')");
         obj("OBJ1", "obj1", "Y"); // ROLE_PERM FK(오브젝트) 부모
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('R1', 'OBJ1', 'READ')");
-        menu(menuId, "1", null, "OBJ1", "Y", "WEB");
+        menu(menuId, "1", null, "OBJ1", "Y", menuTp);
+    }
+
+    /** m22: 메뉴 셋 — MENU_TP NULL 화면 메뉴는 WEB 으로 보아 트리를 시작하고, MOBIL 화면 메뉴는 시작하지 않는다. */
+    @Test
+    @DisplayName("searchCmRoleGrpMenu — MENU_TP NULL 은 WEB 으로 보고, MOBIL 은 뺀다")
+    void searchCmRoleGrpMenu_menuSetNullIsWeb() {
+        fld("F_A1", "1", null);
+        roleGroupWithMenu("F_A1", "Y", null);
+        assertThat(roleGrpRepo.searchCmRoleGrpMenu("RG1")).extracting(r -> s(r, "MENU_ID")).containsExactly("F_A1");
+
+        jdbc.update("UPDATE MCMAPUSER.TB_MCM_SEC_MENU SET MENU_TP = 'MOBIL' WHERE MENU_ID = 'F_A1'");
+        assertThat(roleGrpRepo.searchCmRoleGrpMenu("RG1")).isEmpty();
     }
 
     /** c2: searchCmRoleGrpMenu 의 MENU_TREE (…) 재귀가 부모 쪽으로 올라가며 LEV·LPAD 출력·ROW_NUMBER 를 낸다. */

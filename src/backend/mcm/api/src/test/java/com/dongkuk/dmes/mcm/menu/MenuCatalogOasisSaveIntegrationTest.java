@@ -243,7 +243,7 @@ class MenuCatalogOasisSaveIntegrationTest {
         row.put("MENU_ID", id);
         row.put("MENU_SEQ", seq);
         row.put("MENU_NM", nm);
-        row.put("MENU_TP", "S");
+        row.put("MENU_TP", "WEB");
         row.put("OBJECT_ID", objectId);
         row.put("USE_TP", "Y");
         row.put("MENU_VIEW_YN", "Y");
@@ -271,7 +271,7 @@ class MenuCatalogOasisSaveIntegrationTest {
         m.setMenuId(id);
         m.setMenuSeq("00000001");
         m.setMenuNm(nm);
-        m.setMenuTp("S");
+        m.setMenuTp("WEB");
         m.setObjectId(objectId);
         m.setUseTp("Y");
         m.setMenuViewYn("Y");

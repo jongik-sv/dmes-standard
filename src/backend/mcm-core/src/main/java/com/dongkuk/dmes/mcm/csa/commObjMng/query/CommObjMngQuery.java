@@ -5,6 +5,7 @@
  */
 package com.dongkuk.dmes.mcm.csa.commObjMng.query;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -92,7 +93,7 @@ public class CommObjMngQuery {
                 "SELECT M.MENU_ID, M.MENU_NM, M.PARENT_MENU_ID, M.MENU_TP, CAST(M.MENU_VIEW_YN AS VARCHAR2(10)), CAST(M.USE_TP AS VARCHAR2(10)) " +
                 "  FROM MCMAPUSER.TB_MCM_SEC_MENU M " +
                 " WHERE M.OBJECT_ID = :objectId " +
-                " ORDER BY CASE WHEN M.MENU_TP = 'WEB' THEN 0 ELSE 1 END, M.MENU_ID")
+                " ORDER BY CASE WHEN " + MenuSet.sqlIsWeb("M") + " THEN 0 ELSE 1 END, M.MENU_ID")
                 .setParameter("objectId", objectId)
                 .getResultList();
         List<Map<String, Object>> out = new ArrayList<>(rows.size());

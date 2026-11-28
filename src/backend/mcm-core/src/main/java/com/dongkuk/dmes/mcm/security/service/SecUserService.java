@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mcm.security.service;
 
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.entity.SecMenu;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecPerm;
@@ -143,12 +144,23 @@ public class SecUserService {
      * </ul>
      */
     public List<Map<String, Object>> getMyMenus(MyMenusRequest request /* userId 무시 */) {
+        return getMyMenus(request, MenuSet.WEB);
+    }
+
+    /**
+     * 메뉴 셋 {@code menuSet}({@link MenuSet}, 비면 WEB) 의 내 메뉴. 웹 포털은 {@link #getMyMenus(MyMenusRequest)}(WEB) 를 쓴다.
+     *
+     * <p>2026-11-28 — 그 셋의 메뉴 행만 내려 준다(MENU_TP NULL = WEB). 폴더는 그 셋의 보이는 leaf 의 조상만 남으므로
+     * 다른 셋 화면만 든 폴더는 나오지 않는다.
+     */
+    public List<Map<String, Object>> getMyMenus(MyMenusRequest request /* userId 무시 */, String menuSet) {
         String userId = securityIdentity.requireUserId();
         // 메뉴·OBJECT 전수 목록은 카탈로그 캐시(사용자 무관) — 같은 스냅샷 하나에서 둘 다 읽는다.
         MenuCatalog.Snapshot catalog = menuCatalog.snapshot();
-        // useTp='Y' 만 보존. 형제 순서는 트리를 만든 뒤 sortTree 가 MENU_SEQ 로 정한다(MenuOrder) — 여기 정렬은 결과를 늘 같게 하려는 것.
+        // useTp='Y' 이고 그 메뉴 셋인 행만 보존. 형제 순서는 트리를 만든 뒤 sortTree 가 MENU_SEQ 로 정한다(MenuOrder) — 여기 정렬은 결과를 늘 같게 하려는 것.
         List<SecMenu> allMenus = catalog.menus().stream()
                 .filter(m -> "Y".equals(m.getUseTp()))
+                .filter(m -> MenuSet.contains(menuSet, m))
                 .sorted(MenuOrder.MENUS)
                 .toList();
         List<SecMenu> menus = filterMenusByRole(allMenus, userId);
@@ -232,9 +244,14 @@ public class SecUserService {
     /**
      * BPMN action=myMenusTree — IDOR 차단 적용된 getMyMenus 결과를 부모-자식 트리로 조립.
      */
-    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> getMyMenusTree(MyMenusRequest request /* userId 무시 */) {
-        List<Map<String, Object>> flat = getMyMenus(request);
+        return getMyMenusTree(request, MenuSet.WEB);
+    }
+
+    /** 메뉴 셋 {@code menuSet}({@link MenuSet}, 비면 WEB) 의 내 메뉴 트리. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> getMyMenusTree(MyMenusRequest request /* userId 무시 */, String menuSet) {
+        List<Map<String, Object>> flat = getMyMenus(request, menuSet);
 
         Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
         for (Map<String, Object> row : flat) {

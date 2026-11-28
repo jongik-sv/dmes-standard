@@ -6,6 +6,7 @@
  */
 package com.dongkuk.dmes.mcm.csa.commRoleMng.query;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -80,7 +81,7 @@ public class CommRoleMngQuery {
                 "SELECT OBJECT_ID, OBJECT_NM, BTN_PERM, POPUP_PERM, USE_TP, MENU_NM, PARENT_MENU_ID, MENU_SORT FROM ( " +
                 "    SELECT O.OBJECT_ID, O.OBJECT_NM, O.BTN_PERM, O.POPUP_PERM, CAST(O.USE_TP AS VARCHAR2(10)) AS USE_TP, M.MENU_NM, M.PARENT_MENU_ID, " +
                 "           LPAD(COALESCE(M.MENU_SEQ, '0'), 30, '0') || M.MENU_ID AS MENU_SORT, " +
-                "           ROW_NUMBER() OVER (PARTITION BY O.OBJECT_ID ORDER BY CASE WHEN M.MENU_TP = 'WEB' THEN 0 ELSE 1 END, " +
+                "           ROW_NUMBER() OVER (PARTITION BY O.OBJECT_ID ORDER BY CASE WHEN " + MenuSet.sqlIsWeb("M") + " THEN 0 ELSE 1 END, " +
                 "               LPAD(COALESCE(M.MENU_SEQ, '0'), 30, '0'), M.MENU_ID) AS RN " +
                 "      FROM MCMAPUSER.TB_MCM_SEC_MENU M " +
                 "      JOIN MCMAPUSER.TB_MCM_SEC_OBJ O ON O.OBJECT_ID = M.OBJECT_ID " +

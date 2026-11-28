@@ -7,6 +7,7 @@
  */
 package com.dongkuk.dmes.mcm.repository;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -145,7 +146,7 @@ public class SecRoleGroupMappingNativeRepository {
      * <ol>
      *   <li>{@code MROLE AS} — 5 테이블 implicit JOIN (RGM/RG/R/RM/MNU)
      *       WHERE RGM.ROLE_GROUP_ID = #{ROLE_GROUP_ID}
-     *       AND RG.USE_TP='Y' AND R.USE_TP='Y' AND MNU.USE_TP='Y' AND MNU.MENU_TP='WEB'</li>
+     *       AND RG.USE_TP='Y' AND R.USE_TP='Y' AND MNU.USE_TP='Y' AND (MNU.MENU_TP IS NULL OR MNU.MENU_TP='WEB')</li>
      *   <li>{@code MENU AS} — MROLE UNION (TB_MCM_SEC_MENU_FLD 의 부모 메뉴 START WITH ... CONNECT BY PRIOR)</li>
      *   <li>{@code MENU1 AS} — 계층 LEVEL / SYS_CONNECT_BY_PATH / CONNECT_BY_ISLEAF 계산</li>
      * </ol>
@@ -181,7 +182,7 @@ public class SecRoleGroupMappingNativeRepository {
                 "       AND RG.USE_TP = 'Y' " +
                 "       AND R.USE_TP = 'Y' " +
                 "       AND MNU.USE_TP = 'Y' " +
-                "       AND MNU.MENU_TP = 'WEB' " +
+                "       AND " + MenuSet.sqlIsWeb("MNU") + " " +
                 "), MENU_TREE (MENU_ID, MENU_NM, PARENT_MENU_ID, MENU_SEQ, MENU_VIEW_YN, LEV) AS ( " +
                 "    SELECT F.MENU_ID, F.MENU_NM, F.PARENT_MENU_ID, F.MENU_SEQ, F.MENU_VIEW_YN, 0 AS LEV " +
                 "      FROM MCMAPUSER.TB_MCM_SEC_MENU_FLD F " +

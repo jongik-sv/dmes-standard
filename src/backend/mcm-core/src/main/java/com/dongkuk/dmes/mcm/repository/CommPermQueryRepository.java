@@ -5,6 +5,7 @@
  */
 package com.dongkuk.dmes.mcm.repository;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -122,7 +123,7 @@ public class CommPermQueryRepository {
                 ", MM AS ( " +
                 "    SELECT M.OBJECT_ID, M.MENU_ID, M.MENU_NM, M.PARENT_MENU_ID, FT.MENU_PATH, " +
                 "           COALESCE(FT.SORT_PATH, '~') || '/' || LPAD(COALESCE(M.MENU_SEQ, '0'), 30, '0') || M.MENU_ID AS SORT_KEY, " +
-                "           ROW_NUMBER() OVER (PARTITION BY M.OBJECT_ID ORDER BY CASE WHEN M.MENU_TP = 'WEB' THEN 0 ELSE 1 END, " +
+                "           ROW_NUMBER() OVER (PARTITION BY M.OBJECT_ID ORDER BY CASE WHEN " + MenuSet.sqlIsWeb("M") + " THEN 0 ELSE 1 END, " +
                 "               COALESCE(FT.SORT_PATH, '~'), LPAD(COALESCE(M.MENU_SEQ, '0'), 30, '0'), M.MENU_ID) AS RN, " +
                 "           COUNT(*) OVER (PARTITION BY M.OBJECT_ID) AS MENU_CNT " +
                 "      FROM MCMAPUSER.TB_MCM_SEC_MENU M " +
@@ -254,7 +255,7 @@ public class CommPermQueryRepository {
                 "       AND RG.USE_TP = 'Y' " +
                 "       AND R.USE_TP = 'Y' " +
                 "       AND MNU.USE_TP = 'Y' " +
-                "       AND MNU.MENU_TP = 'WEB' " +
+                "       AND " + MenuSet.sqlIsWeb("MNU") + " " +
                 "       AND ( R.ROLE_ID IN (" + SYSADMIN_IN_SQL + ") " +
                 "          OR EXISTS (SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM RP " +
                 "                      WHERE RP.ROLE_ID = R.ROLE_ID AND RP.OBJECT_ID = MNU.OBJECT_ID) ) " +

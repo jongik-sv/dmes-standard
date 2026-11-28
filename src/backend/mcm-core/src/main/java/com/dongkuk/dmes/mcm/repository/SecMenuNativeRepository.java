@@ -6,6 +6,7 @@
  */
 package com.dongkuk.dmes.mcm.repository;
 
+import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.entity.SecObjType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -48,7 +49,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.strOf;
 public class SecMenuNativeRepository {
 
     /** 메뉴 셋(MENU_TP) 이 NULL 인 행이 속하는 셋 — 2026-11-26 사용자 결정(NULL = WEB, 시드도 NULL → 'WEB'). */
-    public static final String DEFAULT_MENU_TP = "WEB";
+    public static final String DEFAULT_MENU_TP = MenuSet.DEFAULT;
 
     /**
      * 메뉴에 넣을 수 있는 OBJECT 조건 (2026-11-28) — 팝업·화면 안 기능·도구 위젯({@link SecObjType#POPUP}·{@link SecObjType#SUB}·
