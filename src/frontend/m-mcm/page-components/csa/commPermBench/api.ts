@@ -25,6 +25,7 @@ import {
   type SearchMenuTreeParams,
   type SearchMenuTreeResult,
   type SearchRolePermParams,
+  SearchRolePermsParams,
   type SearchRolePermResult,
   type YN,
 } from "./types";
@@ -180,6 +181,11 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
     },
     async searchRolePerm(p: SearchRolePermParams): Promise<SearchRolePermResult> {
       const r = await call("searchRolePerm", { roleId: p.roleId, menuFolderId: p.menuFolderId ?? "", source: p.source });
+      return { perms: rowsOf(r.perms) };
+    },
+    async searchRolePerms(p: SearchRolePermsParams): Promise<SearchRolePermResult> {
+      // params 에 배열을 넣지 않는다(BE 가이드 02 §6-E-2) — 쉼표로 잇는다
+      const r = await call("searchRolePerm", { roleIds: p.roleIds.join(","), menuFolderId: "", source: p.source });
       return { perms: rowsOf(r.perms) };
     },
     async loadDraft(): Promise<DraftResult> {

@@ -50,6 +50,7 @@ import {
   type SearchHistoryParams,
   type SearchMenuTreeParams,
   type SearchRolePermParams,
+  SearchRolePermsParams,
   type YN,
 } from "./types";
 import { HISTORY_DEFAULT_DAYS, HISTORY_MAX_ROWS, historyRangeError, localDate, minusDays } from "./draft";
@@ -653,6 +654,47 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
     draft: [{ CHANGES_JSON: JSON.stringify(changes.map(toDraftChange)), CHANGE_CNT: changes.length, U_AT: draftAt }],
   });
 
+  /** searchRolePerm 역할 하나의 줄(서버 규칙 흉내). */
+  const rolePermRows = (params: SearchRolePermParams): RolePermRow[] => {
+    const g = graphOf(params.source);
+    const f = params.menuFolderId ?? "";
+    const perms: RolePermRow[] = [];
+    const rp = g.perms.get(params.roleId);
+    const places = placesByObject(g);
+    const parentOf = new Map(g.menus.map((m) => [m.MENU_ID, m.PARENT_MENU_ID]));
+    /** 폴더 f 아래(모든 셋)에 이 오브젝트 줄이 있는가. */
+    const underF = (o: MockObject) =>
+      (places.get(o.id) ?? []).some((m) => {
+        let p = m.PARENT_MENU_ID;
+        for (let i = 0; p && i < 64; i++) {
+          if (p === f) return true;
+          p = parentOf.get(p) ?? null;
+        }
+        return false;
+      });
+    for (const o of g.objects.values()) {
+      if (f && o.folder !== f && o.mod !== f && !underF(o)) continue;
+      // 서버(bench-be 계약 ②·#13)는 menuFolderId 를 줄 때만 퍼미션 없는 오브젝트도 줄로 준다. 퍼미션 있음 = BTN_PERM 이 null 이 아님.
+      const p = rp?.get(o.id);
+      if (!f && !p) continue;
+      perms.push({
+        ROLE_ID: params.roleId,
+        OBJECT_ID: o.id,
+        OBJECT_NM: o.name,
+        MENU_PATH: menuPath(g, o, places.get(o.id)),
+        OBJ_BTN_PERM: joinTokens([...o.btn].sort((a, b) => BTN_RANK(a) - BTN_RANK(b))),
+        OBJ_POPUP_PERM: joinTokens(o.popup),
+        OBJ_READ_PERM: joinTokens(readPreset(o.btn)),
+        BTN_PERM: p ? joinTokens(p.btn) : null,
+        POPUP_PERM: p ? joinTokens(p.popup) : null,
+        DATA_PERM: null,
+        // m23: 모든 셋의 메뉴 줄 수(메뉴에 없으면 0)
+        MENU_CNT: places.get(o.id)?.length ?? 0,
+      });
+    }
+    return perms;
+  };
+
   return {
     graph: () => cur,
     forceConflictOnce() {
@@ -713,43 +755,12 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
     },
 
     async searchRolePerm(params: SearchRolePermParams) {
-      const g = graphOf(params.source);
-      const f = params.menuFolderId ?? "";
-      const perms: RolePermRow[] = [];
-      const rp = g.perms.get(params.roleId);
-      const places = placesByObject(g);
-      const parentOf = new Map(g.menus.map((m) => [m.MENU_ID, m.PARENT_MENU_ID]));
-      /** 폴더 f 아래(모든 셋)에 이 오브젝트 줄이 있는가. */
-      const underF = (o: MockObject) =>
-        (places.get(o.id) ?? []).some((m) => {
-          let p = m.PARENT_MENU_ID;
-          for (let i = 0; p && i < 64; i++) {
-            if (p === f) return true;
-            p = parentOf.get(p) ?? null;
-          }
-          return false;
-        });
-      for (const o of g.objects.values()) {
-        if (f && o.folder !== f && o.mod !== f && !underF(o)) continue;
-        // 서버(bench-be 계약 ②·#13)는 menuFolderId 를 줄 때만 퍼미션 없는 오브젝트도 줄로 준다. 퍼미션 있음 = BTN_PERM 이 null 이 아님.
-        const p = rp?.get(o.id);
-        if (!f && !p) continue;
-        perms.push({
-          ROLE_ID: params.roleId,
-          OBJECT_ID: o.id,
-          OBJECT_NM: o.name,
-          MENU_PATH: menuPath(g, o, places.get(o.id)),
-          OBJ_BTN_PERM: joinTokens([...o.btn].sort((a, b) => BTN_RANK(a) - BTN_RANK(b))),
-          OBJ_POPUP_PERM: joinTokens(o.popup),
-          OBJ_READ_PERM: joinTokens(readPreset(o.btn)),
-          BTN_PERM: p ? joinTokens(p.btn) : null,
-          POPUP_PERM: p ? joinTokens(p.popup) : null,
-          DATA_PERM: null,
-          // m23: 모든 셋의 메뉴 줄 수(메뉴에 없으면 0)
-          MENU_CNT: places.get(o.id)?.length ?? 0,
-        });
-      }
-      return wait({ perms });
+      return wait({ perms: rolePermRows(params) });
+    },
+
+    // m25 F1: 역할 여러 개를 한 번에 — 서버처럼 요청 역할 순서로 역할마다 줄을 잇는다
+    async searchRolePerms(params: SearchRolePermsParams) {
+      return wait({ perms: params.roleIds.flatMap((roleId) => rolePermRows({ roleId, source: params.source })) });
     },
 
     async loadDraft() {

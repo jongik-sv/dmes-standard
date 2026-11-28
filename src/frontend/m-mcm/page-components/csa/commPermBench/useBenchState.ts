@@ -574,14 +574,17 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
 
   useEffect(() => {
     if (!bench) return;
+    // 고른 역할과 사람이 받은 역할은 한 번에 읽는다(m25 F1). 초안에 든 역할은 따로 — 지운 역할이 들어 있어도 사람 쪽을 막지 않게
+    const want: string[] = [];
     if (roleId) {
       ensureMenuTree(roleTreeKey(roleId, menuSet));
-      ensureRolePerms([roleId]);
+      want.push(roleId);
     }
     if (by === "person" && userId) {
       ensureMenuTree(userTreeKey(userId, menuSet));
-      ensureRolePerms(userRoles);
+      want.push(...userRoles);
     }
+    ensureRolePerms(want);
     ensureRolePerms(changedRoles);
     if (look === "DRAFT") {
       if (by === "person" && userId) ensureMenuTree(userTreeKey(userId, menuSet), "DRAFT");

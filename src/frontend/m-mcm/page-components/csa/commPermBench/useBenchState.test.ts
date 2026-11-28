@@ -43,6 +43,7 @@ describe("useBenchState — 원래 프로그램에서 열기", () => {
     const tree = await api.searchMenuTree({ roleId: role, source: "CUR" });
     const screen = tree.menus.filter((m) => m.OBJECT_ID).at(-1)!;
     const spy = vi.spyOn(api, "searchRolePerm");
+    const batch = vi.spyOn(api, "searchRolePerms");
     openBench("commRoleMng", role, screen.OBJECT_ID!);
     await mount();
     expect(state.sel.by).toBe("role");
@@ -52,9 +53,11 @@ describe("useBenchState — 원래 프로그램에서 열기", () => {
     expect(state.sel.open.has(screen.PARENT_MENU_ID!)).toBe(true);
     expect(state.data.menuTrees.has(roleTreeKey(role, "WEB"))).toBe(true);
     // 고른 역할과 처음 고른 사람이 받은 역할만 읽는다(역할 전체 11개를 읽지 않는다)
-    const read = spy.mock.calls.map((c) => c[0].roleId);
+    // m25 F1: 역할 전부 읽기는 searchRolePerms 로 묶인다(폴더 읽기만 searchRolePerm)
+    const read = [...spy.mock.calls.map((c) => c[0].roleId), ...batch.mock.calls.flatMap((c) => c[0].roleIds)];
     expect(read).toContain(role);
     expect(read.length).toBeLessThan(bench.roles.length - 1);
+    expect(spy.mock.calls.every((c) => !!c[0].menuFolderId)).toBe(true);
     // 읽은 약속은 지워진다
     expect(window.sessionStorage.getItem("dmes:open-with:commPermBench")).toBeNull();
   });

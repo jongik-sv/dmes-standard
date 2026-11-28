@@ -647,6 +647,50 @@ class CommPermBenchServiceTest {
             assertThat(rowOf(perms, "OBJECT_ID", "objB")).containsEntry("BTN_PERM", "search,save").containsEntry("POPUP_PERM", null);
             assertThat(rowOf(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", null);
         }
+
+        CommPermBenchSearchRolePermRequest batch(String roleIds, String folder) {
+            CommPermBenchSearchRolePermRequest r = req(null, folder, null);
+            r.setRoleIds(roleIds);
+            return r;
+        }
+
+        @Test
+        @DisplayName("m25 F1 roleIds — 그래프는 한 번(loadForRoles 에 역할 전부), 줄 = 역할마다 따로 부른 줄을 요청 순서로 이은 것, 줄 없는 역할은 0줄")
+        void batchOneLoad() {
+            List<Map<String, Object>> r1 = service().searchRolePerm(req("R1", null, null));
+            List<Map<String, Object>> r2 = service().searchRolePerm(req("R2", null, null));
+            List<Map<String, Object>> rOff = service().searchRolePerm(req("R_OFF", null, null));
+            loader.forRolesCalls.clear();
+
+            List<Map<String, Object>> all = service().searchRolePerm(batch(" R_OFF, R2 ,R1,R1,", null));
+            assertThat(loader.forRolesCalls).containsExactly(Set.of("R_OFF", "R2", "R1"));
+            assertThat(r2).isEmpty();
+            List<Map<String, Object>> expected = new ArrayList<>(rOff);
+            expected.addAll(r1);
+            assertThat(all).isEqualTo(expected);
+            assertThat(all).extracting(m -> m.get("ROLE_ID")).containsExactly("R_OFF", "R1", "R1");
+        }
+
+        @Test
+        @DisplayName("m25 F1 roleIds — 폴더 범위도 역할마다 범위 안 오브젝트 전부, roleId 를 같이 보내면 합친다")
+        void batchFolderAndMerge() {
+            List<Map<String, Object>> rows = service().searchRolePerm(batch("R2", "FLD"));
+            assertThat(rows).extracting(m -> m.get("ROLE_ID") + "/" + m.get("OBJECT_ID")).containsExactly("R2/objA", "R2/objB");
+
+            CommPermBenchSearchRolePermRequest both = batch("R2", "FLD");
+            both.setRoleId("R1");
+            assertThat(service().searchRolePerm(both)).extracting(m -> m.get("ROLE_ID") + "/" + m.get("OBJECT_ID"))
+                    .containsExactly("R2/objA", "R2/objB", "R1/objA", "R1/objB");
+        }
+
+        @Test
+        @DisplayName("m25 F1 roleIds — 하나라도 없는 역할이면 전체 PERM_BAD_VALUE, 빈 글만이면 PERM_REQUIRED: roleId")
+        void batchBadInputs() {
+            CommPermBenchService svc = service();
+            assertThatThrownBy(() -> svc.searchRolePerm(batch("R1,R_NONE", null))).hasMessageStartingWith("PERM_BAD_VALUE:")
+                    .hasMessageContaining("R_NONE");
+            assertThatThrownBy(() -> svc.searchRolePerm(batch(" , ,", null))).hasMessageStartingWith("PERM_REQUIRED: roleId");
+        }
     }
 
     /**

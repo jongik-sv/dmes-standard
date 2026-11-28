@@ -95,6 +95,8 @@ public class CommPermBenchService {
     private final PermApplyService applier;
     private final PermHistoryService history;
     private final PermChangeLookup lookup;
+    /** 메뉴 줄·오브젝트 이름·사용 여부 전수 목록(m25 F2). 요청마다 다시 읽지 않는다. */
+    private final PermBenchMenuCache menuCache;
 
     /** 1단계만 쓰는 구성(시험용). 초안 action 은 {@code PERM_NOT_READY} 로 거절된다. */
     public CommPermBenchService(CommPermBenchQueryRepository query, PermBenchGraphSource graphs) {
@@ -124,10 +126,19 @@ public class CommPermBenchService {
         this(query, graphs, draft, impact, applier, history, null);
     }
 
-    @Autowired
+    /** 메뉴 캐시 없는 구성(시험용) — 메뉴·오브젝트 목록을 부를 때마다 저장소에서 읽는다(TTL 0). */
     public CommPermBenchService(CommPermBenchQueryRepository query, PermBenchGraphSource graphs, PermDraftService draft,
                                 PermImpactService impact, PermApplyService applier, PermHistoryService history,
                                 PermChangeLookup lookup) {
+        this(query, graphs, draft, impact, applier, history, lookup,
+                new PermBenchMenuCache(query, java.time.Clock.systemUTC(), java.time.Duration.ZERO));
+    }
+
+    @Autowired
+    public CommPermBenchService(CommPermBenchQueryRepository query, PermBenchGraphSource graphs, PermDraftService draft,
+                                PermImpactService impact, PermApplyService applier, PermHistoryService history,
+                                PermChangeLookup lookup, PermBenchMenuCache menuCache) {
+        this.menuCache = menuCache;
         this.query = query;
         this.graphs = graphs;
         this.draft = draft;
@@ -217,13 +228,13 @@ public class CommPermBenchService {
         Source source = PermBenchGraphSource.parseSource(r.getSource());
         String menuSet = trimToNull(r.getMenuTp());
         PermExplainService explainer = graphs.explainer();
-        List<MenuRow> allMenus = query.searchMenus();
+        List<MenuRow> allMenus = menuCache.menus();
         Map<String, MenuRow> byId = menusById(allMenus);
         Map<String, List<MenuRow>> places = placesByObject(allMenus);
 
         if (userId != null && !userActive(userId)) {
             // Q-022: 사용 안 함 사용자 — 설명 서비스를 부르지 않고 모든 행 N·NO_ROLE
-            Map<String, String> useTps = query.objectUseTps();
+            Map<String, String> useTps = menuCache.objectUseTps();
             List<Map<String, Object>> out = new ArrayList<>();
             for (MenuRow m : inMenuSet(allMenus, menuSet)) {
                 String obj = m.folder() ? null : trimToNull(m.objectId());
@@ -247,7 +258,7 @@ public class CommPermBenchService {
             tree = explainer.roleMenuTree(roleId, changes, menuSet);
         }
 
-        Map<String, String> useTps = query.objectUseTps();
+        Map<String, String> useTps = menuCache.objectUseTps();
         List<Map<String, Object>> out = new ArrayList<>(tree.size());
         for (PermExplainService.MenuTreeRow t : tree) {
             String reason = t.reason() != null ? t.reason().name() : (t.visible() ? null : DenyReason.NO_PERM.name());
@@ -342,7 +353,9 @@ public class CommPermBenchService {
      * 역할×오브젝트 퍼미션. 반환 = grid {@code perms} 행 목록.
      *
      * <ul>
-     *   <li>없는 roleId·menuFolderId = PERM_BAD_VALUE</li>
+     *   <li>roleIds(쉼표 구분, 2026-11-29 m25 F1) = 역할 여러 개를 한 번에. 그래프·메뉴는 한 번만 읽고 줄은 요청 역할 순서로
+     *       역할마다 묶어 내린다(각 줄 ROLE_ID). roleId 하나도 그대로 받는다(둘 다 오면 합친다). 둘 다 없으면 PERM_REQUIRED</li>
+     *   <li>없는 roleId·menuFolderId = PERM_BAD_VALUE — 역할 여럿 중 하나라도 없으면 전체가 오류</li>
      *   <li>menuFolderId 가 있으면 그 폴더 아래(후손 전부) 화면의 오브젝트를 메뉴 순서로 모두 준다 —
      *       퍼미션이 없는 오브젝트도 행이 있고 BTN_PERM·POPUP_PERM·DATA_PERM 이 null(퍼미션 편집에서 새로 켤 수 있게)</li>
      *   <li>menuFolderId 가 없으면 그 역할의 퍼미션이 있는 오브젝트만 준다(메뉴 순서, 메뉴에 없는 것은 끝에 OBJECT_ID 순)</li>
@@ -355,14 +368,16 @@ public class CommPermBenchService {
      */
     public List<Map<String, Object>> searchRolePerm(CommPermBenchSearchRolePermRequest request) {
         CommPermBenchSearchRolePermRequest r = request != null ? request : new CommPermBenchSearchRolePermRequest();
-        String roleId = require("roleId", r.getRoleId());
+        List<String> roleIds = roleIdsOf(r);
         String folderId = trimToNull(r.getMenuFolderId());
         Source source = PermBenchGraphSource.parseSource(r.getSource());
-        PermGraph g = graphs.forRole(roleId, source);
-        requireRole(g, roleId);
-        Map<String, RolePerm> perms = g.rolePerms().getOrDefault(roleId, Map.of());
+        PermGraph g = graphs.forRoles(new LinkedHashSet<>(roleIds), source);
+        for (String roleId : roleIds) {
+            requireRole(g, roleId);
+        }
 
-        List<MenuRow> menus = query.searchMenus();
+        // 메뉴 자리·이름 — 역할과 상관없는 계산이라 역할 여러 개여도 한 번만 한다
+        List<MenuRow> menus = menuCache.menus();
         Map<String, MenuRow> byId = menusById(menus);
         Map<String, List<MenuRow>> places = placesByObject(menus);
         if (folderId != null && !byId.containsKey(folderId)) {
@@ -383,44 +398,76 @@ public class CommPermBenchService {
             firstLeaf.putIfAbsent(obj, m);
         }
 
-        List<String> objectIds = new ArrayList<>();
-        if (scope != null) {
-            objectIds.addAll(firstLeaf.keySet());
-        } else {
-            for (String obj : firstLeaf.keySet()) {
-                if (perms.containsKey(obj)) {
-                    objectIds.add(obj);
-                }
+        Map<String, String> names = menuCache.objectNames();
+        Map<String, String> paths = new HashMap<>();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String roleId : roleIds) {
+            Map<String, RolePerm> perms = g.rolePerms().getOrDefault(roleId, Map.of());
+            List<String> objectIds = objectIdsOf(perms, firstLeaf, scope != null);
+            for (String obj : objectIds) {
+                ObjMeta om = g.objects().get(obj);
+                RolePerm rp = perms.get(obj);
+                List<MenuRow> at = places.get(obj);
+                String path = paths.computeIfAbsent(obj, o -> {
+                    MenuRow leaf = representative(at, scope);
+                    return leaf == null ? null : menuPath(leaf, byId);
+                });
+                out.add(new PermBenchPermsRow(roleId, obj, names.get(obj), path,
+                        om == null ? null : joinOrNull(om.btnPerm()),
+                        om == null ? null : joinOrNull(om.popupPerm()),
+                        om == null ? null : joinOrNull(PermTokens.readPreset(om.btnPerm())),
+                        rp == null ? null : joinOrNull(rp.btnPerm()),
+                        rp == null ? null : joinOrNull(rp.popupPerm()),
+                        rp == null ? null : blankToNull(rp.dataPerm()),
+                        at == null ? 0 : at.size()).toRow());
             }
-            // 메뉴에 없는 것은 끝에 OBJECT_ID 순 — 그래프 맵 순서에 기대지 않는다
-            List<String> rest = new ArrayList<>();
-            for (String obj : perms.keySet()) {
-                if (!firstLeaf.containsKey(obj)) {
-                    rest.add(obj);
-                }
-            }
-            rest.sort(null);
-            objectIds.addAll(rest);
-        }
-
-        Map<String, String> names = objectIds.isEmpty() ? Map.of() : query.objectNames();
-        List<Map<String, Object>> out = new ArrayList<>(objectIds.size());
-        for (String obj : objectIds) {
-            ObjMeta om = g.objects().get(obj);
-            RolePerm rp = perms.get(obj);
-            MenuRow leaf = representative(places.get(obj), scope);
-            List<MenuRow> at = places.get(obj);
-            out.add(new PermBenchPermsRow(roleId, obj, names.get(obj),
-                    leaf == null ? null : menuPath(leaf, byId),
-                    om == null ? null : joinOrNull(om.btnPerm()),
-                    om == null ? null : joinOrNull(om.popupPerm()),
-                    om == null ? null : joinOrNull(PermTokens.readPreset(om.btnPerm())),
-                    rp == null ? null : joinOrNull(rp.btnPerm()),
-                    rp == null ? null : joinOrNull(rp.popupPerm()),
-                    rp == null ? null : blankToNull(rp.dataPerm()),
-                    at == null ? 0 : at.size()).toRow());
         }
         return out;
+    }
+
+    /**
+     * 요청의 역할 목록 — roleIds(쉼표 구분) 다음 roleId, 빈 값·겹친 값은 뺀다(처음 나온 순서). 비면 PERM_REQUIRED.
+     */
+    static List<String> roleIdsOf(CommPermBenchSearchRolePermRequest r) {
+        Set<String> ids = new LinkedHashSet<>();
+        String many = r.getRoleIds();
+        if (many != null) {
+            for (String part : many.split(",")) {
+                String id = trimToNull(part);
+                if (id != null) ids.add(id);
+            }
+        }
+        String one = trimToNull(r.getRoleId());
+        if (one != null) ids.add(one);
+        if (ids.isEmpty()) {
+            require("roleId", null);
+        }
+        return List.copyOf(ids);
+    }
+
+    /**
+     * 한 역할의 줄 순서. 폴더 범위면 범위 안 화면의 오브젝트 전부(메뉴 순서). 아니면 그 역할의 퍼미션이 있는 오브젝트만 —
+     * 메뉴에 있는 것 먼저(메뉴 순서), 메뉴에 없는 것은 끝에 OBJECT_ID 순(그래프 맵 순서에 기대지 않는다).
+     */
+    private static List<String> objectIdsOf(Map<String, RolePerm> perms, Map<String, MenuRow> firstLeaf, boolean scoped) {
+        if (scoped) {
+            return new ArrayList<>(firstLeaf.keySet());
+        }
+        List<String> objectIds = new ArrayList<>();
+        for (String obj : firstLeaf.keySet()) {
+            if (perms.containsKey(obj)) {
+                objectIds.add(obj);
+            }
+        }
+        List<String> rest = new ArrayList<>();
+        for (String obj : perms.keySet()) {
+            if (!firstLeaf.containsKey(obj)) {
+                rest.add(obj);
+            }
+        }
+        rest.sort(null);
+        objectIds.addAll(rest);
+        return objectIds;
     }
 
     /**

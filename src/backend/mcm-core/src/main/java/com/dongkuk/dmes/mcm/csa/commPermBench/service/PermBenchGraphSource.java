@@ -25,7 +25,7 @@ import java.util.Set;
  *   <li>{@link #draftChanges(Source)} — CUR 이면 빈 목록, DRAFT 면 저장된 초안 변경 목록({@link PermBenchDraftReader}, b2).
  *       {@link PermExplainService} 는 빈 목록을 CUR 로 본다</li>
  *   <li>{@link #explainer()} — 설명·메뉴 트리(r4). 그래프 고르기(CUR = 사람/역할 범위, DRAFT = 전체 + 초안)는 그쪽이 맡는다</li>
- *   <li>{@link #forRole(String, Source)} — 역할×오브젝트 퍼미션 표(searchRolePerm)용 그래프.
+ *   <li>{@link #forRole(String, Source)}·{@link #forRoles(Set, Source)} — 역할×오브젝트 퍼미션 표(searchRolePerm)용 그래프.
  *       CUR = {@code loadForRoles}, DRAFT = {@code loadAll().applyChanges}(영향 계산은 이걸 쓰지 않는다 — 늘 loadAll)</li>
  * </ul>
  *
@@ -99,9 +99,17 @@ public class PermBenchGraphSource {
      * 있으면 {@code loadAll().applyChanges(초안)}. 어느 쪽이든 objects·menus 는 전부 담긴다(r2 계약).
      */
     public PermGraph forRole(String roleId, Source source) {
+        return forRoles(Set.of(roleId), source);
+    }
+
+    /**
+     * 역할 여러 개 기준 그래프 한 벌(2026-11-29 m25 F1 — 역할마다 따로 읽지 않는다). 규칙은 {@link #forRole} 과 같다:
+     * 저장된 변경이 없으면 {@code loadForRoles(roleIds)} 한 번, 있으면 {@code loadAll().applyChanges(초안)} 한 번.
+     */
+    public PermGraph forRoles(Set<String> roleIds, Source source) {
         List<PermChange> changes = draftChanges(source);
         if (changes.isEmpty()) {
-            return loader().loadForRoles(Set.of(roleId));
+            return loader().loadForRoles(roleIds);
         }
         return loader().loadAll().applyChanges(changes);
     }

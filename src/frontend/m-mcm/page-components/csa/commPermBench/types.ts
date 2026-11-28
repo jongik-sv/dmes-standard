@@ -185,6 +185,12 @@ export interface SearchRolePermParams {
   source: PermSource;
 }
 
+/** 역할 여러 개를 한 번에(2026-11-29 m25 F1). 서버에는 쉼표로 이어 roleIds 로 보낸다. 줄마다 ROLE_ID 가 있다. */
+export interface SearchRolePermsParams {
+  roleIds: readonly string[];
+  source: PermSource;
+}
+
 export interface RolePermRow {
   ROLE_ID: string;
   OBJECT_ID: string;
@@ -428,6 +434,8 @@ export interface PermBenchApi {
   searchMenuTree(params: SearchMenuTreeParams): Promise<SearchMenuTreeResult>;
   explain(params: ExplainParams): Promise<ExplainResult>;
   searchRolePerm(params: SearchRolePermParams): Promise<SearchRolePermResult>;
+  /** 역할 여러 개의 모든 퍼미션 줄을 한 번에(폴더 없음). 줄은 요청 역할 순서로 역할마다 묶여 온다. */
+  searchRolePerms(params: SearchRolePermsParams): Promise<SearchRolePermResult>;
   loadDraft(): Promise<DraftResult>;
   saveDraft(request: SaveDraftRequest): Promise<DraftResult>;
   discardDraft(): Promise<void>;

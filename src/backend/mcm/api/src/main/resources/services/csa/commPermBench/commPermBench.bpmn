@@ -110,6 +110,7 @@
     </bpmn:endEvent>
 
     <!-- ─────────── action: searchRolePerm — 역할×오브젝트 퍼미션(perms) ─────────── -->
+    <!-- params roleId 하나 또는 roleIds(쉼표로 이은 역할 ID, 2026-11-29 m25 F1 — 역할 여럿을 한 번에, 줄마다 ROLE_ID). params 에 배열 금지(§6-E-2) -->
     <bpmn:sequenceFlow id="flow_searchRolePerm" name="searchRolePerm" sourceRef="actionGateway" targetRef="searchRolePermTask" />
     <bpmn:serviceTask id="searchRolePermTask" name="역할 퍼미션 조회" camunda:class="commPermBenchService">
       <bpmn:extensionElements>

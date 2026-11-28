@@ -238,14 +238,55 @@ export function useBenchData(api: PermBenchApi): BenchData {
     [api, once, put],
   );
 
+  /**
+   * 역할 여러 개의 퍼미션 줄 전부(m25 F1). 아직 없고 읽는 중도 아닌 역할만 모아 searchRolePerms 한 번으로 읽고,
+   * 줄을 ROLE_ID 로 나눠 역할마다 캐시에 한꺼번에 넣는다. 줄이 없는 역할도 빈 맵을 넣는다(다시 요청하지 않게).
+   * 실패하면 모은 역할 키를 모두 풀고 역할마다 failed 에 남긴다(hasFailed("p", roleId) 는 역할 하나 기준 그대로).
+   */
   const ensureRolePerms = useCallback(
     (roleIds: readonly string[], source: PermSource = "CUR") => {
-      for (const roleId of roleIds) {
-        if (!roleId) continue;
-        once(source, "p", roleId, () => api.searchRolePerm({ roleId, source }), (res) => put(source, "perms", roleId, toRolePermMap(res.perms)));
-      }
+      const dg = draftGenRef.current;
+      const want = [...new Set(roleIds)].filter((id) => id && !pending.current.has(pendingKey(source, dg, "p", id)));
+      if (!want.length) return;
+      const keys = want.map((id) => pendingKey(source, dg, "p", id));
+      for (const k of keys) pending.current.add(k);
+      const g = gen.current;
+      const stale = () => g !== gen.current || (source === "DRAFT" && dg !== draftGenRef.current);
+      api.searchRolePerms({ roleIds: want, source }).then(
+        (res) => {
+          if (stale()) return;
+          const byRole = new Map<string, RolePermRow[]>();
+          for (const r of res.perms) {
+            const list = byRole.get(r.ROLE_ID);
+            if (list) list.push(r);
+            else byRole.set(r.ROLE_ID, [r]);
+          }
+          setCaches((prev) => {
+            const b = prev[source] ?? EMPTY;
+            const perms = new Map(b.perms);
+            for (const id of want) perms.set(id, toRolePermMap(byRole.get(id) ?? []));
+            return { ...prev, [source]: { ...b, perms } };
+          });
+          setFailed((p) => {
+            if (!keys.some((k) => p.has(k))) return p;
+            const n = new Map(p);
+            for (const k of keys) n.delete(k);
+            return n;
+          });
+        },
+        (e: unknown) => {
+          if (stale()) return;
+          const msg = errText(e);
+          for (const k of keys) pending.current.delete(k);
+          setFailed((p) => {
+            const n = new Map(p);
+            for (const k of keys) n.set(k, msg);
+            return n;
+          });
+        },
+      );
     },
-    [api, once, put],
+    [api],
   );
 
   /** 폴더로 읽은 줄을 역할의 folderPerms 에 합치고 그 폴더들을 다 읽음으로 둔다(CUR). */

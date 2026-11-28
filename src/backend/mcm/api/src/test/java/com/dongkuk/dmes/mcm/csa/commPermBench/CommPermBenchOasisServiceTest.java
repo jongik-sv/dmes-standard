@@ -18,6 +18,7 @@ import com.dongkuk.dmes.cactus.web.response.CactusResponse;
 import com.dongkuk.dmes.cactus.web.response.GridResult;
 import com.dongkuk.dmes.mcm.adapter.McmBusinessErrorTranslator;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermBenchMenuCache;
 import com.dongkuk.dmes.mcm.init.seed.McmMenuSeeder;
 import com.dongkuk.dmes.mcm.init.seed.SeedSupport;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
@@ -150,6 +151,8 @@ class CommPermBenchOasisServiceTest {
         jdbc.update("UPDATE TB_MCM_SEC_OBJ SET START_ACTIVE_DATE = TIMESTAMP '2026-01-01 00:00:00' WHERE OBJECT_ID = 'commPermBench'");
         jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('R_VIEW', 'commPermBench', 'searchBench,explain')");
         jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('R_VIEW', 'objA', 'search')");
+        // 메뉴·오브젝트를 JDBC 로 바로 넣어 이벤트가 없다 — 작업대 메뉴 캐시(m25 F2)를 비워 앞 시험의 목록이 남지 않게 한다
+        ctx.getBean(PermBenchMenuCache.class).invalidate();
     }
 
     // ── 1단계 ─────────────────────────────────────────────────────────
@@ -251,6 +254,21 @@ class CommPermBenchOasisServiceTest {
         assertThat(rowWith(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", "search").containsEntry("OBJ_READ_PERM", "search");
 
         assertError(call("searchRolePerm", Map.of("roleId", "R_NONE"), Map.of()), "PERM_BAD_VALUE:");
+    }
+
+    @Test
+    @DisplayName("searchRolePerm roleIds(2026-11-29 m25 F1) — params 쉼표 글로 역할 여럿, 줄 = 역할마다 따로 부른 줄을 요청 순서로 이은 것, 하나라도 없는 역할이면 PERM_BAD_VALUE")
+    void searchRolePermBatch() {
+        List<Map<String, Object>> view = grid(ok(call("searchRolePerm", Map.of("roleId", "R_VIEW"), Map.of())), "perms");
+        List<Map<String, Object>> admin = grid(ok(call("searchRolePerm", Map.of("roleId", "SYSADMIN"), Map.of())), "perms");
+        List<Map<String, Object>> both = grid(ok(call("searchRolePerm", Map.of("roleIds", "SYSADMIN, R_VIEW"), Map.of())), "perms");
+        List<Map<String, Object>> expected = new ArrayList<>(admin);
+        expected.addAll(view);
+        assertThat(both).isEqualTo(expected);
+        assertThat(view).isNotEmpty().allSatisfy(r -> assertThat(r).containsEntry("ROLE_ID", "R_VIEW"));
+
+        assertError(call("searchRolePerm", Map.of("roleIds", "R_VIEW,R_NONE"), Map.of()), "PERM_BAD_VALUE:");
+        assertError(call("searchRolePerm", Map.of("roleIds", " , "), Map.of()), "PERM_REQUIRED:");
     }
 
     // ── 2단계 ─────────────────────────────────────────────────────────
