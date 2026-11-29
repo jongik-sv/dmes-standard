@@ -106,6 +106,7 @@ A.1.1 모듈 외 기 구축·공유 모듈은 본 표로 분리 등재. 신규 �
 | 2026-06-10 | `lsf` | **PDA관리** | 사용자 카탈로그 확정 (화면 미등재) |
 | 2026-06-10 | `lsg` | **기준관리** | slInfoMgmt(창고정보 조회) 등재 (사용자 카탈로그 확정 동시). slLocMgmt(적재위치 관리) 추가 2026-06-11. itemMoveTypeMgmt(수불유형정보조회) 추가 2026-06-12 |
 | 2026-09-03 | `lsh` | **공지관리** | noticeMgmt(공지사항 관리) 등재 동시. **To-Be only 신규 영역** — As-Is 대응 화면 없음 (사용자 지시 2026-09-03) |
+| 2026-11-29 | `lsi` | **부재료관리** (현행 MES M30) | **샘플** — subMatDispatchInq·subMatInspTargetInq·subMatConsumeInq·subMatStockGrpInq 4종 등재 동시. mock data 화면이며 백엔드·설계 산출물 없음 |
 
 **(MUST NOT)**: 사용자 확정 전 임시 영역명을 정본 등재 (A.2.3) 에 추가 ✗. 반드시 `[임시]` 마커 유지 → 확정 PR 후 마커 제거.
 
@@ -123,6 +124,7 @@ A.1.1 모듈 외 기 구축·공유 모듈은 본 표로 분리 등재. 신규 �
 | `mls` | `lsf` | **신규 영역 코드** (★ 2026-06-10) | **PDA관리** | 2026-06-10 | (사용자 카탈로그 확정) | — |
 | `mls` | `lsg` | **신규 영역 코드** (★ 2026-06-10) | **기준관리** | 2026-06-10 | (slInfoMgmt 등재 동시) | `slInfoMgmt` · `slLocMgmt` · `itemMoveTypeMgmt` |
 | `mls` | `lsh` | **신규 영역 코드** (★ 2026-09-03) — `migrated_to: mcm(2026-10-07)` | **공지관리** — 전사 공지사항 등록·게시 | 2026-09-03 | (noticeMgmt 등재 동시 — 사용자 지시) | `noticeMgmt`, `noticeBoard`(서비스 전용, 2026-10-02) — 2026-10-07 mcm 으로 이전, 아래 `mcm` · `lsh` 행 참조 |
+| `mls` | `lsi` | **신규 영역 코드** (★ 2026-11-29) — **샘플** | **부재료관리** (현행 MES M30 — 배차·수입검사·소모실적·재고. mock data 샘플 화면, 백엔드 없음) | 2026-11-29 | (부재료관리 샘플 4종 등재 동시) | `subMatDispatchInq` · `subMatInspTargetInq` · `subMatConsumeInq` · `subMatStockGrpInq` |
 | `mpp` | `operation` | legacy 의미명 | 일상 운영 (작업실적·공정보고) | 2026-04-28 | (workReport 등재 동시) | `workReport` |
 | `mpp` | `master` | legacy 의미명 (예정) | mpp 모듈 마스터 (작업장·자원 등) | (예정) | — | — |
 | `mpp` | `setup` | legacy 의미명 (예정) | mpp 셋업 (BOP·라우팅 등) | (예정) | — | — |
@@ -232,6 +234,10 @@ A.1.1 모듈 외 기 구축·공유 모듈은 본 표로 분리 등재. 신규 �
 | `slLocMgmt` | `IBA007K` | `mls` | `lsg` | `slLocMgmt` | 2026-06-11 | 적재위치 관리 (As-Is LOCATION 등록 — **MES 정본 CRUD 소유 전환**: TB_MLS_SL_LOC(120) 직접 IUD, 창고(119)는 SELECT-only 참조. IF-MLS-IN-04 폐기. 사용자 확정 2026-06-11) |
 | `itemMoveTypeMgmt` | `IBA001K` | `mls` | `lsg` | `itemMoveTypeMgmt` | 2026-06-12 | 수불유형정보조회 (As-Is 수불유형등록 — **ERP CRUD 존치 / MES 조회전용 미러**, IF-MLS-IN-05 → TB_MLS_MOVE_TYPE(121). 사용자 확정 2026-06-12) |
 | `itemStockIssueMgmt` | `PCB020K` | `mls` | `lsb` | `itemStockIssueMgmt` | 2026-06-12 | 자재불출처리(창고) — **사용자 부여 + 설계 완료 2026-06-12 (6종 산출)**. 일반 자재 전용(박판 분기 미이식 — slitStockIssueMgmt 위임), 반납 ADMIN popup 1:1, IF-MLS-OUT-06/07, 공정보고 자동 연동(P-6) 미채택 |
+| `subMatDispatchInq` | `M301001010` | `mls` | `lsi` | `subMatDispatchInq` | 2026-11-29 | 배차정보 조회 — **샘플 화면**(mock data, 백엔드 없음). 현행 MES 부재료관리(M30) 화면 배치·컬럼을 옮긴 시안을 포털에 올렸다. 조회 외 업무 버튼은 안내 토스트만 띄운다. 화면 코드 `src/frontend/m-mls/pages/lsi/subMatDispatchInq/`. 분석리포트·설계 산출물 없음 |
+| `subMatInspTargetInq` | `M301004020` | `mls` | `lsi` | `subMatInspTargetInq` | 2026-11-29 | 수입검사대상 조회 — **샘플 화면**(mock data, 백엔드 없음). 현행 MES 부재료관리(M30) 시안 이관. 화면 코드 `src/frontend/m-mls/pages/lsi/subMatInspTargetInq/`. 분석리포트·설계 산출물 없음 |
+| `subMatConsumeInq` | `M302001010` | `mls` | `lsi` | `subMatConsumeInq` | 2026-11-29 | 소모실적 조회 — **샘플 화면**(mock data, 백엔드 없음). 현행 MES 부재료관리(M30) 시안 이관. 판정사유·A급잔량발생사유 편집은 화면 안에만 남고 저장하지 않는다. 화면 코드 `src/frontend/m-mls/pages/lsi/subMatConsumeInq/`. 분석리포트·설계 산출물 없음 |
+| `subMatStockGrpInq` | `M303001010` | `mls` | `lsi` | `subMatStockGrpInq` | 2026-11-29 | 재고현황(그룹별) 조회 — **샘플 화면**(mock data, 백엔드 없음). 현행 MES 부재료관리(M30) 시안 이관. 화면 코드 `src/frontend/m-mls/pages/lsi/subMatStockGrpInq/`. 분석리포트·설계 산출물 없음 |
 | `noticeMgmt` | — (To-Be only) | `mcm` | `lsh` | `noticeMgmt` | 2026-09-03 | 공지사항 관리 — **As-Is 없음(신규 화면)**. 사용자 지시 2026-09-03 로 mls 를 테스트 모듈 삼아 신설했고 **2026-10-07 mcm 으로 이전**(화면 ID·그룹 유지, 호출 경로 `/api/mcm/oasis/noticeMgmt/*`, DEC-001). 목록+상세 CRUD + 게시상태/게시기간. 분석리포트 미작성(기능설계서 1종 축소 — 사용자 결정) |
 | `noticeBoard` | — (To-Be only) | `mcm` | `lsh` | — (화면 없음) | 2026-10-02 | 포털 홈 공지 목록 — **화면이 아니라 OASIS 서비스 전용 식별자**(serviceId). 포털 홈이 `POST /api/mcm/oasis/noticeBoard/search` 로 부른다(2026-10-07 mls 에서 mcm 으로 이전). 로그인한 모든 사용자 AUTH_ONLY, 게시 대상은 서비스가 사용자 역할로 거른다. 메뉴 leaf·OBJECT 없음. 정본: `docs/mcm/design/noticeMgmt/noticeMgmt_기능설계서.md` §12 |
 | `domainMng` | — (To-Be only) | `mdm` | `dma` | `domainMng` | 2026-09-24 | 도메인 관리 — As-Is 없음, 원천 02 maru03020/03030 계승. 상속 트리·검증식 두 칸·테스트 케이스·영향도(TSK-04-03). 기능설계서 1종(`docs/mdm/screens/domainMng/`) |
