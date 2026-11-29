@@ -32,6 +32,8 @@ import {
   includesText,
   inDateRange,
   numberColumn,
+  SAMPLE_SAVE_MESSAGE,
+  SampleNotice,
 } from "../_shared/m30-common";
 
 /** 화면 구성: 조회조건 + 소모실적 목록 + 아래 합계 줄. 판정사유·A급잔량발생사유만 편집. */
@@ -230,11 +232,7 @@ export default function SubMatConsumeInqPage() {
   }, [filters, showMessage, setApplied, setSelectedDocNo]);
 
   const handleSave = useCallback(() => {
-    showMessage({
-      message: "저장되었습니다.",
-      alertType: "success",
-      toast: true,
-    });
+    showMessage({ message: SAMPLE_SAVE_MESSAGE, toast: true });
   }, [showMessage]);
 
   const handleCellChange = useCallback(
@@ -285,6 +283,7 @@ export default function SubMatConsumeInqPage() {
         },
       ]}
     >
+      <SampleNotice />
       <SearchArea onSearch={handleSearch}>
         <SearchField
           label="처리일"

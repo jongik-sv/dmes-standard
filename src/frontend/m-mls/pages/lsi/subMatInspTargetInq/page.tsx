@@ -29,6 +29,7 @@ import {
   includesText,
   inDateRange,
   numberColumn,
+  SampleNotice,
 } from "../_shared/m30-common";
 
 /** 화면 구성: 조회조건(검색조건·판정결과 라디오) + 판정 대상 목록 1개. */
@@ -222,6 +223,7 @@ export default function SubMatInspTargetInqPage() {
         },
       ]}
     >
+      <SampleNotice />
       <SearchArea onSearch={handleSearch}>
         <SearchField
           label="검색조건"

@@ -25,7 +25,11 @@ import {
   M30_STOCK_ID_ROWS,
   type M30Row,
 } from "../_data/m30-mock-data";
-import { includesText, numberColumn } from "../_shared/m30-common";
+import {
+  includesText,
+  numberColumn,
+  SampleNotice,
+} from "../_shared/m30-common";
 
 /** 화면 구성: 그룹별 현재고(위) + ID별 현재고(아래) 상하 분할. */
 const SCREEN_ID = "subMatStockGrpInq";
@@ -178,6 +182,7 @@ export default function SubMatStockGrpInqPage() {
         },
       ]}
     >
+      <SampleNotice />
       <SearchArea onSearch={handleSearch}>
         <SearchField
           label="위치"

@@ -1,3 +1,4 @@
+import { Badge } from "@dk-oasis/shared/form";
 import { GridBadge } from "@dk-oasis/shared/grid";
 import type { GridColumn } from "@dk-oasis/shared/grid";
 
@@ -8,6 +9,38 @@ import type { GridColumn } from "@dk-oasis/shared/grid";
 
 export const SAMPLE_ACTION_MESSAGE =
   "샘플 화면입니다. 이 버튼은 실제로 처리하지 않습니다.";
+
+/** [저장] 을 눌렀을 때 안내. 표본 데이터라 아무것도 저장하지 않는다. */
+export const SAMPLE_SAVE_MESSAGE = "샘플 화면이라 저장하지 않았습니다.";
+
+export const SAMPLE_NOTICE_TEXT =
+  "표본 데이터로 만든 샘플 화면입니다. 조회·저장은 실제 DB에 닿지 않습니다.";
+
+const sampleNoticeStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: "var(--spacing-sm)",
+  margin: "0 10px 6px",
+  padding: "4px 10px",
+  borderRadius: "4px",
+  background: "var(--color-warning-soft)",
+  color: "var(--color-text-secondary)",
+  fontSize: "var(--font-size-xs)",
+  flexShrink: 0,
+} as const;
+
+/**
+ * 샘플 표식 — PageLayout 머리줄(제목·버튼) 바로 아래, 조회조건 위에 둔다.
+ * PageLayout 의 title 은 문자열만 받아 제목 옆 칸이 없으므로, 화면이 PageLayout 첫 자식으로 이 줄을 넣는다.
+ */
+export function SampleNotice() {
+  return (
+    <div style={sampleNoticeStyle} role="note" data-testid="lsi-sample-notice">
+      <Badge label="샘플" tone="warning" />
+      <span>{SAMPLE_NOTICE_TEXT}</span>
+    </div>
+  );
+}
 
 /** 숫자 칸 표시: 빈 값은 비우고 천 단위 쉼표를 넣는다. */
 export const formatNumber = (value: unknown) =>

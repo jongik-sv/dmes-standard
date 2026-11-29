@@ -29,6 +29,7 @@ import {
   includesText,
   inDateRange,
   numberColumn,
+  SampleNotice,
 } from "../_shared/m30-common";
 
 /** 화면 구성: 조회조건 + 배차 공통(위) + 배차 상세(아래) 상하 분할. */
@@ -263,6 +264,7 @@ export default function SubMatDispatchInqPage() {
         },
       ]}
     >
+      <SampleNotice />
       <SearchArea onSearch={handleSearch}>
         <SearchField
           label="배차등록일자"
