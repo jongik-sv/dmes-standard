@@ -65,6 +65,7 @@ import {
   type CommMenuMngFldRow,
 } from "./api";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
+import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import type {
   CommMenuMngFilters,
   CommMenuMngObjLovRow,
@@ -625,7 +626,17 @@ export default function CommMenuMngPage() {
   const handleFilterChange = (k: keyof CommMenuMngFilters, v: string) =>
     setFilters((p) => ({ ...p, [k]: v }));
 
-  const handleSearch = () => void loadList(filters);
+  // 오브젝트 관리에서 오브젝트를 더하거나 끄면 「메뉴 셋에 없는 오브젝트」 가 바뀐다 — 이 탭으로 돌아올 때 그 목록만 다시 읽는다.
+  // 고르던 메뉴·편집 중인 행은 건드리지 않는다(체크만 풀린다 — 체크한 것이 있으면 미룬다).
+  const permChange = usePermChangeRefresh("commMenuMng", () => {
+    if (isSearching || isSaving || checkedUnplacedKeys.length > 0) return false;
+    void loadUnplaced(lastQuery?.filters.cbo_MENU_TP || menuSet);
+  });
+
+  const handleSearch = () => {
+    permChange.markFresh();
+    void loadList(filters);
+  };
 
   // 참고 — 포털 알림(STOMP push) 스택은 본 표준 템플릿에 포함하지 않는다.
   // 도입 시 shared 의 useNotifyListener 로 이 화면이 활성일 때의 콜백을 붙인다:
@@ -1089,6 +1100,8 @@ export default function CommMenuMngPage() {
       const res = await apiSaveCmMenu(payload);
       // M-008 + M-009 (As-Is "{cnt}건 조회 되었습니다." 문구 보존 → 본 UI 는 "저장" 단어 명시)
       showMessage({ message: `${res.cnt_merge ?? 0}건 저장되었습니다.` });
+      // 권한 작업대·역할 관리·오브젝트 관리가 다음에 보일 때 새 메뉴(경로)를 다시 읽게 알린다.
+      permChange.notify();
       // 2026-11-26 — 저장 응답의 목록은 조회 조건(메뉴 셋·트리 폴더)을 모르는 전체 목록이다.
       //   마지막 조회 조건으로 다시 읽는다(메뉴 셋에 없는 오브젝트도 함께 다시 읽는다). 새 행의 MENU_ID 가 여기서 보인다.
       setSelectedKey(null);
@@ -1099,7 +1112,7 @@ export default function CommMenuMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [rows, hasAnyChanges, showMessage, setSelectedKey, lastQuery, filters, menuSet, selectedTreeMenuId, loadList]);
+  }, [rows, hasAnyChanges, showMessage, setSelectedKey, lastQuery, filters, menuSet, selectedTreeMenuId, loadList, permChange]);
 
   /** Detail 필드 변경 — handleCellChange 위임. */
   const updateDetailField = (field: keyof CommMenuMngRow, value: string) => {
@@ -1288,6 +1301,8 @@ export default function CommMenuMngPage() {
         nativeeditor_status: r.nativeeditor_status ?? "",
       })) as CommMenuMngFldRow[];
       const res = await apiSaveCmMenuFld(payload);
+      // 폴더가 바뀌면 역할 관리·오브젝트 관리의 폴더 고르기, 작업대 메뉴 트리가 바뀐다.
+      permChange.notify();
       // 응답 ds_menuFldList 로 그리드 즉시 갱신
       const list = (res.ds_menuFldList ?? []).map((r, i) => ({
         ...r,
@@ -1310,7 +1325,7 @@ export default function CommMenuMngPage() {
     } finally {
       setFldSaving(false);
     }
-  }, [fldRows, showMessage]);
+  }, [fldRows, showMessage, permChange]);
 
   return (
     <PageLayout

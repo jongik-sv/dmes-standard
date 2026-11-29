@@ -59,6 +59,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { notifyPermChanged } from "@/lib/perm-change-signal";
 import {
   PageLayout,
   SearchArea,
@@ -374,6 +375,8 @@ export default function CommUserRoleCopyPage() {
       );
       // M-008 — As-Is xfdl:386 (저장 메시지 아닌 조회 메시지 As-Is 보존 / cnt_save 카운트 사용자 단위)
       showMessage({ message: `${res.cnt_save ?? 0}건 조회 되었습니다.`, toast: true });
+      // 사용자 관리·권한 작업대(사람 기준)가 다음에 보일 때 다시 읽게 알린다.
+      notifyPermChanged("commUserRoleCopy");
 
       // V-502 화면 초기화 1단계 — 4 dataset clearData
       setCopyUser([]);

@@ -39,6 +39,7 @@ import { Button, type DetailDraftHandle } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { openBench, useOpenWith } from "@/page-components/csa/commPermBench/nav";
+import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import { searchCommObjMng, saveCommObjMng, loadLov, searchSystemLov } from "./api";
 import { ObjDetailForm } from "./ObjDetailForm";
 import { impactLines } from "./perm-impact";
@@ -291,23 +292,22 @@ export default function CommObjMngPage() {
   }, [menuLov, systemOptions]);
 
   // ── load ──
-  /** Form onload 시 lov 사전 로딩 (As-Is fn_lov / BPMN action=lov). */
-  useEffect(() => {
+  /**
+   * 메뉴 폴더 LoV(As-Is fn_lov / BPMN action=lov) + SYSTEM LoV(2026-06-05, TB_MCM_SEC_MENU_FLD root 폴더).
+   * Form onload · 조회 · 다른 화면 저장 뒤에 읽는다 — 폴더는 메뉴 관리에서 바뀌므로 처음 한 번만 읽으면 새 폴더가 조건에 안 보인다.
+   * SYSTEM 응답 row → { value: MENU_ID, label: MENU_NM ?? MENU_ID }.
+   */
+  const lovSeq = useRef(0);
+  const loadLovs = useCallback(() => {
+    const seq = ++lovSeq.current;
     void (async () => {
       try {
         const lov = await loadLov();
-        setMenuLov(lov.ds_lovMenuId ?? []);
+        if (seq === lovSeq.current) setMenuLov(lov.ds_lovMenuId ?? []);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "LoV 조회 실패");
+        if (seq === lovSeq.current) setError(e instanceof Error ? e.message : "LoV 조회 실패");
       }
     })();
-  }, []);
-
-  /**
-   * 2026-06-05 — SYSTEM LoV 사전 로딩 (TB_MCM_SEC_MENU_FLD root 폴더).
-   * mount 시 1회 호출. 응답 row → { value: MENU_ID, label: MENU_NM ?? MENU_ID }.
-   */
-  useEffect(() => {
     void (async () => {
       try {
         const payload = await searchSystemLov();
@@ -315,12 +315,15 @@ export default function CommObjMngPage() {
           value: String(r.MENU_ID ?? ""),
           label: String(r.MENU_NM ?? r.MENU_ID ?? ""),
         }));
-        setSystemOptions(opts);
+        if (seq === lovSeq.current) setSystemOptions(opts);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "SYSTEM LoV 조회 실패");
+        if (seq === lovSeq.current) setError(e instanceof Error ? e.message : "SYSTEM LoV 조회 실패");
       }
     })();
   }, []);
+  useEffect(() => {
+    loadLovs();
+  }, [loadLovs]);
 
   /** action=search (fn_search → fn_run("searchCmObj"), xfdl:404). */
   const loadList = useCallback(
@@ -334,6 +337,8 @@ export default function CommObjMngPage() {
         const list = (payload.ds_main ?? []).map(toListRow);
         setRows(list);
         setSelectedKey(list.length > 0 ? getRowKey(list[0]) : null);
+        // 같은 오브젝트가 다시 골리면 아래 두 칸(퍼미션·가리키는 메뉴)이 OBJECT_ID 가 같아 다시 읽지 않는다 — 조회는 늘 새로 읽는다.
+        reloadPanels();
         // V-701 — As-Is "{N}건 조회 되었습니다." (xfdl:376)
         showMessage({ message: `${list.length}건 조회 되었습니다.`, toast: true });
       } catch (e) {
@@ -344,7 +349,7 @@ export default function CommObjMngPage() {
         if (seq === searchSeq.current) setIsSearching(false);
       }
     },
-    [showMessage, setRows, setSelectedKey],
+    [showMessage, setRows, setSelectedKey, reloadPanels],
   );
 
   useEffect(() => {
@@ -358,9 +363,20 @@ export default function CommObjMngPage() {
   const handleFilterChange = (k: keyof CommObjMngFilters, v: string) =>
     setFilters((p) => ({ ...p, [k]: v }));
 
+  // 다른 화면(메뉴 관리·권한 작업대·역할 관리 저장)이 바꾸면 이 탭으로 돌아올 때 폴더 LoV·아래 두 칸을 다시 읽는다(목록·선택은 둔다).
+  // 저장하지 않은 오브젝트 변경이 있으면 미룬다(false).
+  const permChange = usePermChangeRefresh("commObjMng", () => {
+    if (isSearching || isSaving) return false;
+    if (hasAnyChanges || detailRef.current?.isDirty()) return false;
+    loadLovs();
+    reloadPanels();
+  });
+
   const handleSearch: () => void = useCallback(() => {
+    permChange.markFresh();
+    loadLovs();
     void loadList(filters);
-  }, [loadList, filters]);
+  }, [loadList, filters, loadLovs, permChange]);
 
   /** B-002 초기화 (fn_reset / xfdl:409). */
   const handleReset = useCallback((): void => {
@@ -519,6 +535,8 @@ export default function CommObjMngPage() {
           rowStatus: r.nativeeditor_status,
         })) as unknown as CommObjMngRow[];
       const res = await saveCommObjMng(payload);
+      // 메뉴 관리(오브젝트 고르기)·권한 작업대·역할 관리가 다음에 보일 때 다시 읽게 알린다.
+      permChange.notify();
       // 저장 뒤: 서버의 ds_main 은 조회 조건을 무시한 전체 목록이라, 지금 조회 조건으로 다시 조회해 목록을 채운다
       // (재조회가 실패하면 ds_main 으로 대신한다). 고르던 오브젝트를 그대로 고르고 아래 두 칸을 다시 읽는다.
       const seq = ++searchSeq.current; // 저장 전에 시작한 조회의 늦은 응답이 이 목록을 덮지 않게 한다.
@@ -552,7 +570,7 @@ export default function CommObjMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [rows, selected, filters, showMessage, setRows, setSelectedKey, reloadPanels]);
+  }, [rows, selected, filters, showMessage, setRows, setSelectedKey, reloadPanels, permChange]);
 
   const isBusy = isSearching || isSaving;
 

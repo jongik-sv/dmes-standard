@@ -143,6 +143,7 @@ export function clearOpenWith(screenId: string): void {
  * 이 탭이 비활성이었다가 다시 활성이 되면 reload 를 부른다(처음 활성은 건너뛴다).
  * `portal-tab-activated` 의 detail.tabId 를 TabPageContext.tabId 와 견준다(useErdStream.useTabActive 와 같은 규칙).
  * 포털 밖(tabId 없음)에서는 아무 일도 하지 않는다. reload 는 ref 에 두어 구독을 다시 걸지 않는다.
+ * 작업대 화면은 이 규칙에 다른 창 저장 알림까지 받는 `usePermChangeRefresh(…, { refreshOnEveryReturn: true })`(lib/perm-change-signal)를 쓴다.
  */
 export function useReloadOnReturn(reload: () => void): void {
   const { tabId } = useTabPage();

@@ -16,7 +16,7 @@ import { Button } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle } from "@dk-oasis/shared/resizable-columns";
 import { createPermBenchApi } from "./api";
-import { useReloadOnReturn } from "./nav";
+import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
 import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
 import { benchErrorText, localDate, needConfirmText, putChange, scopeNames, type DraftMap } from "./draft";
@@ -203,17 +203,23 @@ export default function CommPermBenchPage() {
   );
   const today = useMemo(() => localDate(), []);
 
-  // 3단계(f4): 원래 프로그램에서 돌아오면 다시 읽는다
-  useReloadOnReturn(reload);
+  // 3단계(f4): 원래 프로그램에서 돌아오면 다시 읽는다(useReloadOnReturn 과 같은 규칙 — 처음 활성은 건너뛴다).
+  // 분리 창 등 다른 창에서 권한 자료를 저장했으면 이 창이 focus 될 때도 다시 읽는다(탭 활성화 이벤트가 오지 않는다).
+  const permChange = usePermChangeRefresh("commPermBench", reload, { refreshOnEveryReturn: true });
+  const { markFresh, notify: notifyChanged } = permChange;
+  const onReloadClick = useCallback(() => {
+    markFresh();
+    reload();
+  }, [markFresh, reload]);
 
   const [rulesOpen, setRulesOpen] = useState(false);
   const buttons = useMemo<PageButton[]>(
     () => [
       { id: "rules", label: "업무 규칙", onClick: () => setRulesOpen(true) },
       { id: "report", label: "정리 보고서", onClick: onReportOpen },
-      { id: "reload", label: "다시 읽기", type: "primary", onClick: reload },
+      { id: "reload", label: "다시 읽기", type: "primary", onClick: onReloadClick },
     ],
-    [reload, onReportOpen],
+    [onReloadClick, onReportOpen],
   );
   const ctx = useMemo<BenchCtx | null>(() => (bench && base ? { bench, base, canLink, isSysadmin } : null), [bench, base, canLink, isSysadmin]);
 
@@ -312,6 +318,8 @@ export default function CommPermBenchPage() {
         const row = r.result[0];
         setConflict(null);
         reload();
+        // 역할 관리(퍼미션·건수)·역할 그룹·사용자 관리가 다음에 보일 때 다시 읽게 알린다.
+        notifyChanged();
         showMessage({ message: `초안 ${fmtNum(row?.CHANGE_CNT ?? 0)}건을 적용했습니다.${row?.APPLY_ID ? ` (${row.APPLY_ID})` : ""}`, alertType: "success" });
         return { kind: "done" };
       } catch (e) {
@@ -327,7 +335,7 @@ export default function CommPermBenchPage() {
         return { kind: "error" };
       }
     },
-    [apply, reload, showMessage, base],
+    [apply, reload, showMessage, base, notifyChanged],
   );
   const onHistory = useCallback(() => setHistoryOpen(true), []);
   const onHistoryClose = useCallback(() => setHistoryOpen(false), []);

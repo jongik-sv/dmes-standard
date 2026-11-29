@@ -47,6 +47,7 @@ import { useMessage } from "@dk-oasis/shared/message-provider";
 import { bizErrorText } from "@/lib/utils/biz-error";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { openBench, useOpenWith } from "@/page-components/csa/commPermBench/nav";
+import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import {
   searchCmRole as apiSearchCmRole,
   saveCmRole as apiSaveCmRole,
@@ -672,17 +673,23 @@ export default function CommRoleMngPage() {
     permBusyRef.current = permBusy;
   }, [pendingCnt, selectedKey, permBusy]);
 
-  // ── LoV (Form onload) ──
-  useEffect(() => {
-    void (async () => {
-      try {
-        const lov = await apiLoadLov();
-        setMenus(lov.menus ?? []);
-      } catch (e) {
-        setError(bizErrorText(e, "LoV 조회 실패"));
-      }
-    })();
+  // ── LoV (Form onload · 조회 · 다른 화면 저장 뒤) ──
+  // 폴더 목록은 메뉴 관리에서 바뀐다 — 처음 한 번만 읽으면 새 폴더가 「메뉴에서 오브젝트 추가」 고르기에 안 보인다.
+  const lovSeq = useRef(0);
+  const loadMenus = useCallback(async () => {
+    const seq = ++lovSeq.current;
+    try {
+      const lov = await apiLoadLov();
+      if (seq === lovSeq.current) setMenus(lov.menus ?? []);
+    } catch (e) {
+      if (seq === lovSeq.current) setError(bizErrorText(e, "LoV 조회 실패"));
+    }
   }, []);
+  useEffect(() => {
+    // 조회 결과를 상태에 담는 비동기 호출이라 effect 안 setState 규칙에 걸린다(의도된 동작).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadMenus();
+  }, [loadMenus]);
 
   // ── 역할 고르기 — 저장하지 않은 퍼미션 변경이 있으면 확인 ──
   const requestSelect = useCallback(
@@ -780,18 +787,41 @@ export default function CommRoleMngPage() {
     [setFilters],
   );
 
-  const handleSearch = useCallback(() => {
-    const prevRoleId = selectedRoleId;
-    const run = () =>
+  /**
+   * 목록·고른 역할의 퍼미션·그룹·폴더 오브젝트·폴더 LoV 를 지금 조건으로 다시 읽는다(보던 역할 유지).
+   * silent = 다른 화면 저장 뒤 탭 복귀(건수 토스트 없음).
+   */
+  const reloadAll = useCallback(
+    (silent: boolean) =>
       void (async () => {
-        const kept = await loadList(filters, { preferRoleId: prevRoleId || undefined });
+        const prevRoleId = selectedRoleId;
+        void loadMenus();
+        const kept = await loadList(filters, { preferRoleId: prevRoleId || undefined, silent });
         // 같은 역할이 남으면 ROLE_ID 가 그대로라 퍼미션 조회 effect 가 돌지 않는다 → 퍼미션·그룹·폴더 오브젝트를 직접 다시 부른다.
         // 다른 역할로 바뀌면 effect 가 부른다(여기서 부르지 않아 두 호출이 겹치지 않는다).
         if (kept && kept === prevRoleId) {
           void loadRoleDetail(kept);
           setObjReload((n) => n + 1);
         }
-      })();
+      })(),
+    [filters, selectedRoleId, loadList, loadRoleDetail, loadMenus],
+  );
+
+  // 다른 화면(권한 작업대 적용·메뉴/오브젝트/역할 그룹/사용자 저장)이 권한 자료를 바꾸면, 이 탭으로 돌아올 때 한 번 다시 읽는다.
+  // 같은 역할 행을 다시 눌러도 선택이 같아 다시 읽지 않으므로 이것이 없으면 조회 단추를 눌러야만 새 값이 보인다.
+  // 저장하지 않은 변경이 있으면 덮지 않고 미룬다(false — 조회 단추는 확인을 거쳐 다시 읽는다).
+  const permChange = usePermChangeRefresh("commRoleMng", () => {
+    if (!searched && !restored) return;
+    if (isSearching || isSaving) return false;
+    if (pendingRef.current > 0 || rows.some((r) => r.nativeeditor_status) || detailRef.current?.isDirty()) return false;
+    reloadAll(true);
+  });
+
+  const handleSearch = useCallback(() => {
+    const run = () => {
+      permChange.markFresh();
+      reloadAll(false);
+    };
     const n = pendingRef.current;
     if (n > 0) {
       showMessage({
@@ -804,7 +834,7 @@ export default function CommRoleMngPage() {
       return;
     }
     run();
-  }, [filters, selectedRoleId, loadList, loadRoleDetail, showMessage]);
+  }, [reloadAll, permChange, showMessage]);
 
   /** B-002 초기화 (fn_reset, xfdl:634) — 조회 조건만 비운다. */
   const handleReset = useCallback(() => setFilters(DEFAULT_FILTERS), [setFilters]);
@@ -1128,6 +1158,8 @@ export default function CommRoleMngPage() {
         return;
       }
       showMessage({ message: saveDoneMessage(roleCnt, permRes) });
+      // 권한 작업대·역할 그룹·사용자 관리 등 다른 탭이 다음에 보일 때 다시 읽게 알린다.
+      permChange.notify();
       // 현재 조건으로 다시 조회하고 보던 역할을 유지한다(집계 칸이 바뀐다).
       const kept = await loadList(filters, { preferRoleId: keepRoleId || undefined, silent: true, saved: savedRoles });
       // loadList 가 오류를 지우므로 퍼미션 저장 실패는 재조회 뒤에 보인다.
@@ -1143,7 +1175,7 @@ export default function CommRoleMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [rows, selectedRoleId, sysAdmin, isDeletedRow, permLoadFailed, draft, selected, filters, loadList, loadRoleDetail, showMessage]);
+  }, [rows, selectedRoleId, sysAdmin, isDeletedRow, permLoadFailed, draft, selected, filters, loadList, loadRoleDetail, showMessage, permChange]);
 
   const pageButtons = useMemo<PageButton[]>(
     () => [

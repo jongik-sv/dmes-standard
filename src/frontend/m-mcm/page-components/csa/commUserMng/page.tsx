@@ -106,6 +106,7 @@ import {
   type StateAction,
 } from "./userState";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
+import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import type {
   CommUserMngFilters,
   CommUserMngGridRow,
@@ -559,7 +560,19 @@ export default function CommUserMngPage() {
   const handleFilterChange = <K extends keyof CommUserMngFilters>(k: K, v: CommUserMngFilters[K]) =>
     setFilters((p) => ({ ...p, [k]: v }));
 
-  const handleSearch = () => void loadList(filters);
+  // 다른 화면(권한 작업대 적용·역할 그룹 관리 등)이 권한 자료를 바꾸면 이 탭으로 돌아올 때 한 번 다시 읽는다(고른 사용자 유지).
+  // 저장하지 않은 사용자·역할그룹 변경이 있으면 덮지 않고 미룬다(false).
+  const permChange = usePermChangeRefresh("commUserMng", () => {
+    if (rows.length === 0) return;
+    if (isSearching || isSaving) return false;
+    if (rows.some((r) => r.nativeeditor_status) || userRoleGrpRows.some((r) => r.nativeeditor_status) || formRef.current?.isDirty()) return false;
+    void loadList(filters, { keepUserId: selected?.USER_ID ? String(selected.USER_ID) : undefined, quiet: true });
+  });
+
+  const handleSearch = () => {
+    permChange.markFresh();
+    void loadList(filters);
+  };
 
   const handleReset = () => setFilters(DEFAULT_FILTERS);
 
@@ -789,13 +802,14 @@ export default function CommUserMngPage() {
             `${res.cnt_save ?? 0}건 저장 되었습니다.` +
             (created ? "\n새 계정은 역할그룹 없이 임시 비밀번호로 만들었습니다. 본인에게 로그인해 비밀번호를 바꾸라고 알려 주세요." : ""),
         });
+        permChange.notify();
         const keep = selected ? withPending(selected, pending) : null;
         await loadList(filters, { keepUserId: keep?.USER_ID ? String(keep.USER_ID) : undefined, quiet: true });
       } catch (e) {
         setError(bizErrorText(e, "저장 실패 하였습니다."));
       }
     });
-  }, [rows, me, filters, selected, loadList, showMessage, runBusy, flushPending, withPending]);
+  }, [rows, me, filters, selected, loadList, showMessage, runBusy, flushPending, withPending, permChange]);
 
   // 2026-06-04 — As-Is regCmUser / deleteCmUser 핸들러 제거.
   //   master grid 의 +(추가) 버튼이 row 의 nativeeditor_status 를 inserted 로 마킹 후
@@ -852,12 +866,14 @@ export default function CommUserMngPage() {
           const notice = await work();
           setActionModal(null);
           notify(notice);
+          // 비활성·퇴직·재생성은 그 사람의 역할그룹·받는 권한을 바꾼다(권한 작업대 사람 기준)
+          permChange.notify();
           await loadList(filtersRef.current, { keepUserId: userId, quiet: true });
         } catch (e) {
           setError(bizErrorText(e));
         }
       }),
-    [runBusy, notify, loadList],
+    [runBusy, notify, loadList, permChange],
   );
 
   const modalUserId = actionModal ? String(actionModal.row.USER_ID ?? "") : "";
@@ -1056,12 +1072,13 @@ export default function CommUserMngPage() {
           sourceUserId.trim(),
         );
         showMessage({ message: `역할그룹이 ${res.cnt_save ?? 0}건 저장 되었습니다.` });
+        permChange.notify();
         if (live.USER_ID) await loadRoleGrids(String(live.USER_ID));
       } catch (e) {
         setError(bizErrorText(e, "역할 복사 실패"));
       }
     });
-  }, [selected, loadRoleGrids, showMessage, runBusy, flushPending, withPending]);
+  }, [selected, loadRoleGrids, showMessage, runBusy, flushPending, withPending, permChange]);
 
   // ── B-011 역할추가 (셔틀 → ds_userRolegrp 추가, "inserted" 마킹) ──
   const handleRoleAdd = useCallback(() => {
@@ -1132,12 +1149,13 @@ export default function CommUserMngPage() {
         } as unknown as CommUserMngRoleGrpRow));
         const res = await apiSaveUserRoleGrp(payload);
         showMessage({ message: roleSaveText(res) });
+        permChange.notify();
         if (live.USER_ID) await loadRoleGrids(String(live.USER_ID));
       } catch (e) {
         setError(bizErrorText(e, "저장 실패 하였습니다."));
       }
     });
-  }, [selected, userRoleGrpRows, loadRoleGrids, showMessage, runBusy, flushPending, withPending]);
+  }, [selected, userRoleGrpRows, loadRoleGrids, showMessage, runBusy, flushPending, withPending, permChange]);
 
   // ── B-012 역할조회 (선택 사용자의 추가 가능 역할 새로고침) ──
   const handleRoleSearch = useCallback(async () => {

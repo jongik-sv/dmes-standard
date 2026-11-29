@@ -48,7 +48,7 @@
  *   ContentBody root → 명시적 column stacker div → Row1 row + Row2 row.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   PageLayout,
   SearchArea,
@@ -80,6 +80,7 @@ import {
 } from "./api";
 import { keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt } from "./rolegrp-edit";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
+import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import type {
   CommRoleGrpMngFilters,
   CommRoleGrpMngRoleMapRow,
@@ -325,6 +326,11 @@ export default function CommRoleGrpMngPage() {
   const [rows, setRows] = useCarryState<(CommRoleGrpMngRow & GridRow)[]>("rows", [], { bulky: true });
   const [selectedKey, setSelectedKey] = useCarryState<string | null>("selectedKey", null);
   const restored = useCarryRestored();
+  /** 조회가 끝났을 때 고른 키가 그대로인지 본다(그대로면 하위 그리드를 직접 다시 읽는다). */
+  const selectedKeyRef = useRef<string | null>(selectedKey);
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+  }, [selectedKey]);
 
   const [roleMapRows, setRoleMapRows] = useState<(CommRoleGrpMngRoleMapRow & { __rmId: string })[]>([]);
   const [roleRows, setRoleRows] = useState<(CommRoleGrpMngRoleRow & { __rId: string })[]>([]);
@@ -355,67 +361,6 @@ export default function CommRoleGrpMngPage() {
     return roleRows.filter((r) => String(r.ROLE_ID ?? "").toUpperCase().includes(upper));
   }, [roleRows, roleFilter]);
 
-  // ── search ──
-  /** action=searchCmRoleGrp (EX-001 / fn_search → fn_run("searchCmRoleGrp"), xfdl:665). */
-  const loadList = useCallback(
-    async (
-      f: CommRoleGrpMngFilters,
-      opts?: { preferGroupId?: string; silent?: boolean },
-    ) => {
-      setIsSearching(true);
-      setError(null);
-      try {
-        const payload = await apiSearchCmRoleGrp(f);
-        const list = (payload.ds_main ?? []).map((r, i) => ({
-          ...withSyntheticId(r, i),
-          // c1 — 조회 시점 사용 여부·종료일(저장 전 「역할을 잃습니다」 확인의 기준)
-          __origUseTp: r.USE_TP,
-          __origStart: r.START_ACTIVE_DATE,
-          __origEnd: r.END_ACTIVE_DATE,
-          nativeeditor_status: "" as RowStatus,
-        }));
-        setRows(list);
-        if (list.length > 0) {
-          // 2026-09-04 fix — 재조회할 때마다 첫 행으로 튀지 않게, 보고 있던 그룹이 결과에
-          // 남아 있으면 그 행을 유지한다 (없을 때만 첫 행).
-          const prefer = opts?.preferGroupId
-            ? list.find((r) => String(r.ROLE_GROUP_ID ?? "") === opts.preferGroupId)
-            : undefined;
-          setSelectedKey(getRowKey(prefer ?? list[0]));
-        } else {
-          setSelectedKey(null);
-          setRoleMapRows([]);
-          setRoleRows([]);
-        }
-        if (!opts?.silent) {
-          showMessage({ message: `${list.length}건 조회 되었습니다.`, toast: true });
-        }
-      } catch (e) {
-        setError(bizErrorText(e, "조회 실패"));
-        setRows([]);
-        setRoleMapRows([]);
-        setRoleRows([]);
-      } finally {
-        setIsSearching(false);
-      }
-    },
-    [showMessage, setRows, setSelectedKey],
-  );
-
-  const handleFilterChange = (k: keyof CommRoleGrpMngFilters, v: string) =>
-    setFilters((p) => ({ ...p, [k]: v }));
-
-  const handleSearch = (trigger?: "auto") => {
-    // c2 — 자동 조회(조회 기본값 적용 등)가 저장 안 한 그룹 변경을 덮지 않게 한다. 버튼·F8 조회는 그대로 다시 읽는다.
-    if (trigger === "auto" && hasAnyChanges) return;
-    void loadList(filters, { preferGroupId: String(selected?.ROLE_GROUP_ID ?? "") || undefined });
-  };
-
-  /** EX-002 초기화 (fn_reset, xfdl:669). */
-  const handleReset = () => {
-    setFilters(DEFAULT_FILTERS);
-  };
-
   // ── row select — 자동 2 chain 갱신 (ds_main_onrowposchanged, xfdl:753~770 중 sub1/sub2 만 — 메뉴 트리 영역 제거) ──
   const loadSubGrids = useCallback(async (roleGroupId: string) => {
     try {
@@ -445,6 +390,81 @@ export default function CommRoleGrpMngPage() {
       setRoleRows([]);
     }
   }, [setRows]);
+
+  // ── search ──
+  /** action=searchCmRoleGrp (EX-001 / fn_search → fn_run("searchCmRoleGrp"), xfdl:665). */
+  const loadList = useCallback(
+    async (
+      f: CommRoleGrpMngFilters,
+      opts?: { preferGroupId?: string; silent?: boolean },
+    ) => {
+      setIsSearching(true);
+      setError(null);
+      try {
+        const payload = await apiSearchCmRoleGrp(f);
+        const list = (payload.ds_main ?? []).map((r, i) => ({
+          ...withSyntheticId(r, i),
+          // c1 — 조회 시점 사용 여부·종료일(저장 전 「역할을 잃습니다」 확인의 기준)
+          __origUseTp: r.USE_TP,
+          __origStart: r.START_ACTIVE_DATE,
+          __origEnd: r.END_ACTIVE_DATE,
+          nativeeditor_status: "" as RowStatus,
+        }));
+        setRows(list);
+        if (list.length > 0) {
+          // 2026-09-04 fix — 재조회할 때마다 첫 행으로 튀지 않게, 보고 있던 그룹이 결과에
+          // 남아 있으면 그 행을 유지한다 (없을 때만 첫 행).
+          const prefer = opts?.preferGroupId
+            ? list.find((r) => String(r.ROLE_GROUP_ID ?? "") === opts.preferGroupId)
+            : undefined;
+          const next = prefer ?? list[0];
+          const nextKey = getRowKey(next);
+          // 고른 행의 키가 그대로면 selectedKey effect 가 돌지 않는다 — 역할 매핑·역할 목록이 조회 전 값으로 남지 않게 여기서 다시 읽는다
+          // (권한 작업대 적용·역할 관리 저장으로 매핑이 바뀐 뒤 조회해도 옛 매핑이 보이던 문제).
+          if (nextKey === selectedKeyRef.current && next.ROLE_GROUP_ID) void loadSubGrids(String(next.ROLE_GROUP_ID));
+          setSelectedKey(nextKey);
+        } else {
+          setSelectedKey(null);
+          setRoleMapRows([]);
+          setRoleRows([]);
+        }
+        if (!opts?.silent) {
+          showMessage({ message: `${list.length}건 조회 되었습니다.`, toast: true });
+        }
+      } catch (e) {
+        setError(bizErrorText(e, "조회 실패"));
+        setRows([]);
+        setRoleMapRows([]);
+        setRoleRows([]);
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [showMessage, setRows, setSelectedKey, loadSubGrids],
+  );
+
+  const handleFilterChange = (k: keyof CommRoleGrpMngFilters, v: string) =>
+    setFilters((p) => ({ ...p, [k]: v }));
+
+  // 다른 화면(권한 작업대 적용·역할 관리·사용자 관리 저장)이 권한 자료를 바꾸면 이 탭으로 돌아올 때 한 번 다시 읽는다.
+  // 저장하지 않은 그룹 변경이 있으면 덮지 않고 미룬다(false).
+  const permChange = usePermChangeRefresh("commRoleGrpMng", () => {
+    if (rows.length === 0) return;
+    if (isSearching || isSaving || hasAnyChanges) return false;
+    void loadList(filters, { preferGroupId: String(selected?.ROLE_GROUP_ID ?? "") || undefined, silent: true });
+  });
+
+  const handleSearch = (trigger?: "auto") => {
+    // c2 — 자동 조회(조회 기본값 적용 등)가 저장 안 한 그룹 변경을 덮지 않게 한다. 버튼·F8 조회는 그대로 다시 읽는다.
+    if (trigger === "auto" && hasAnyChanges) return;
+    permChange.markFresh();
+    void loadList(filters, { preferGroupId: String(selected?.ROLE_GROUP_ID ?? "") || undefined });
+  };
+
+  /** EX-002 초기화 (fn_reset, xfdl:669). */
+  const handleReset = () => {
+    setFilters(DEFAULT_FILTERS);
+  };
 
   // W5 F — csa 그룹 화면 진입 시 자동조회 (AsIs gfn_formOnLoad(obj,true) 정합).
   useEffect(() => {
@@ -616,6 +636,7 @@ export default function CommRoleGrpMngPage() {
       const keepGroupId = String(selected?.ROLE_GROUP_ID ?? "");
       const res = await apiSaveCmRoleGrp(payload);
       showMessage({ message: `${res.cnt_merge ?? 0}건 저장되었습니다.` });
+      permChange.notify();
       // 2026-09-04 fix — 응답의 ds_main 은 BE 가 findAll() 로 만든 무조건 전체·무정렬 목록이라
       // 조건 조회 후 저장하면 갑자기 전체가 임의 순서로 뜬다. 현재 검색조건으로 다시 조회하고,
       // 방금 저장한 그룹의 선택을 유지한다 (이어서 역할을 붙이는 것이 실제 동선).
@@ -625,7 +646,7 @@ export default function CommRoleGrpMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [rows, selected, filters, loadList, showMessage]);
+  }, [rows, selected, filters, loadList, showMessage, permChange]);
 
   /**
    * EX-003 저장 (fn_save / xfdl:674~685).
@@ -688,6 +709,7 @@ export default function CommRoleGrpMngPage() {
       })) as unknown as CommRoleGrpMngRoleMapRow[];
       const res = await apiSaveCmRoleGrpMap(payload);
       showMessage({ message: saveResultMessage(res.cnt_merge ?? 0, res.cnt_skip ?? 0) });
+      if ((res.cnt_merge ?? 0) > 0) permChange.notify();
       // 후속 3 chain 재조회 (xfdl:572~578 fn_callBack saveCmRoleGrpMap)
       if (selected && selected.ROLE_GROUP_ID) {
         await loadSubGrids(String(selected.ROLE_GROUP_ID));
@@ -698,7 +720,7 @@ export default function CommRoleGrpMngPage() {
       setRows((prev) => keepDirtyRows(prev, dirty, groupKey, keepGridKeys));
       setIsSaving(false);
     }
-  }, [rows, roleMapRows, roleMapSelectedKeys, selected, loadSubGrids, showMessage, setRows]);
+  }, [rows, roleMapRows, roleMapSelectedKeys, selected, loadSubGrids, showMessage, setRows, permChange]);
 
   /** B-003 — 현재 역할 추가 (xfdl:625~645 / fn_appendRoleMapRow). V-401 + V-402 검증. btn_left ◀. */
   const handleShuttleAdd = useCallback(async () => {
@@ -729,6 +751,7 @@ export default function CommRoleGrpMngPage() {
       })) as unknown as CommRoleGrpMngRoleMapRow[];
       const res = await apiSaveCmRoleGrpMap(payload);
       showMessage({ message: saveResultMessage(res.cnt_merge ?? 0, res.cnt_skip ?? 0) });
+      if ((res.cnt_merge ?? 0) > 0) permChange.notify();
       if (selected.ROLE_GROUP_ID) {
         await loadSubGrids(String(selected.ROLE_GROUP_ID));
       }
@@ -738,7 +761,7 @@ export default function CommRoleGrpMngPage() {
       setRows((prev) => keepDirtyRows(prev, dirty, groupKey, keepGridKeys));
       setIsSaving(false);
     }
-  }, [rows, selected, roleRows, roleSelectedKeys, loadSubGrids, showMessage, setRows]);
+  }, [rows, selected, roleRows, roleSelectedKeys, loadSubGrids, showMessage, setRows, permChange]);
 
   // ── Detail (D-NNN) ──
   const updateDetailField = (field: keyof CommRoleGrpMngRow, value: string) => {

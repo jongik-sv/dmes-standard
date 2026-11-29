@@ -14,6 +14,7 @@
  * 값 글 칸 입력 중 상태는 PermOnePane 안에만 있다.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { notifyPermChanged } from "@/lib/perm-change-signal";
 import { ContentBody, ContentPanel, PageLayout, SearchArea, SearchField } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
 import { Badge, Button, Checkbox } from "@dk-oasis/shared/form";
@@ -424,6 +425,8 @@ export default function CommPermMngPage() {
       setIsSaving(true);
       try {
         await saveCmPerm(saveRows);
+        // 역할 관리·권한 작업대 등 다른 탭이 다음에 보일 때 다시 읽게 알린다.
+        notifyPermChanged("commPermMng");
         // 저장한 값을 조회 줄에 먼저 접어 넣고 바뀐 값을 비운다 — 다시 조회가 실패해도 저장 전 값으로 돌아가 보이지 않는다.
         setRows((prev) => foldSaved(prev, saved));
         commitPending(new Map());
