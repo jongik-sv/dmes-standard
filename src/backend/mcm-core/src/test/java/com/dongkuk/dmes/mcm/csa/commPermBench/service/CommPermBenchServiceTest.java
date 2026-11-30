@@ -267,7 +267,8 @@ class CommPermBenchServiceTest {
                     Map.entry("USER_ID", "u1"), Map.entry("USER_NM", "홍길동"), Map.entry("DEPT_NM", "생산"), Map.entry("USE_TP", "Y"));
             assertThat(grid(out, "groups").get(0).keySet()).containsExactly("ROLE_GROUP_ID", "ROLE_GROUP_NM", "USE_TP", "USER_CNT");
             assertThat(grid(out, "roles").get(0).keySet())
-                    .containsExactly("ROLE_ID", "ROLE_NM", "USE_TP", "GROUP_CNT", "USER_CNT", "PERM_CNT");
+                    .containsExactly("ROLE_ID", "ROLE_NM", "USE_TP", "GROUP_CNT", "USER_CNT", "PERM_CNT",
+                            "ROLE_KIND_TP", "ROLE_DESC", "EXCEPT_RSN", "FOLDER_CNT");
             assertThat(grid(out, "userGroups")).hasSize(1);
             assertThat(grid(out, "groupRoles").get(0)).containsExactly(Map.entry("ROLE_GROUP_ID", "G1"), Map.entry("ROLE_ID", "R1"));
         }

@@ -173,10 +173,19 @@ class CommPermBenchOasisServiceTest {
                 .satisfies(x -> assertNum(x, "GROUP_CNT", 1)).satisfies(x -> assertNum(x, "USER_CNT", 2)).satisfies(x -> assertNum(x, "PERM_CNT", 2));
         assertThat(rows(result, "groupRoles")).hasSize(2);
         assertThat(rows(result, "me")).containsExactly(Map.of("ME_SYSADMIN", "Y"));
+        // V31 — 역할 종류 기본값, 퍼미션 두 화면이 같은 폴더(csa)
+        assertThat(rowWith(rows(result, "roles"), "ROLE_ID", "R_VIEW"))
+                .containsEntry("ROLE_KIND_TP", "B").satisfies(x -> assertNum(x, "FOLDER_CNT", 1));
 
+        // V31 — 소속 종료일·사유는 DB 값 그대로(날짜 칸은 yyyy-MM-dd)
+        jdbc.update("UPDATE TB_MCM_SEC_USER_MAPPING SET END_ACTIVE_DATE = TIMESTAMP '2099-12-31 00:00:00', PERIOD_RSN = '팀 이동'"
+                + " WHERE USER_ID = 'u1' AND ROLE_GROUP_ID = 'G_VIEW'");
         Map<String, Object> narrowed = result(ok(call("searchBench", Map.of("roleGroupId", "G_VIEW", "userQ", "홍"), Map.of())));
         assertThat(rows(narrowed, "users")).extracting(r -> r.get("USER_ID")).containsExactly("u1");
-        assertThat(rows(narrowed, "userGroups")).containsExactly(Map.of("USER_ID", "u1", "ROLE_GROUP_ID", "G_VIEW"));
+        assertThat(rows(narrowed, "userGroups")).singleElement().satisfies(x -> assertThat(x)
+                .containsEntry("USER_ID", "u1").containsEntry("ROLE_GROUP_ID", "G_VIEW")
+                .containsEntry("START_ACTIVE_DATE", null).containsEntry("END_ACTIVE_DATE", "2099-12-31")
+                .containsEntry("PERIOD_RSN", "팀 이동"));
 
         TestIdentity.user = "u1";
         assertThat(rows(result(ok(call("searchBench", Map.of(), Map.of()))), "me")).containsExactly(Map.of("ME_SYSADMIN", "N"));

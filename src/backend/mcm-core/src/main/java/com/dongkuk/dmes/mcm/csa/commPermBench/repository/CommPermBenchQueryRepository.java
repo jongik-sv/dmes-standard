@@ -10,16 +10,21 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchGroupsRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchRolesRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchUserGroupsRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchUsersRow;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
+import com.dongkuk.dmes.mcm.security.perm.PermGraph;
+import com.dongkuk.dmes.mcm.security.perm.RolePerm;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +46,10 @@ public class CommPermBenchQueryRepository {
 
     @PersistenceContext(unitName = "default")
     private EntityManager entityManager;
+
+    /** 오브젝트 대표 메뉴(폴더 수 계산). */
+    @Autowired
+    private CommPermQueryRepository permQuery;
 
     /** 사람 목록 조건. 빈 값은 조건 없음. q 는 이미 대문자·LIKE 이스케이프·앞뒤 % 를 붙인 값. */
     public record UserFilter(String likeQ, String roleGroupId, String roleId) {
@@ -161,7 +170,10 @@ public class CommPermBenchQueryRepository {
         return out;
     }
 
-    /** 역할 전체 + 그룹 수·사람 수(그룹 경유, 중복 제거)·퍼미션 행 수(TB_MCM_SEC_ROLE_PERM, SYSADMIN = -1). */
+    /**
+     * 역할 전체 + 그룹 수·사람 수(그룹 경유, 중복 제거)·퍼미션 행 수(TB_MCM_SEC_ROLE_PERM, SYSADMIN = -1)
+     * + 종류·목적·예외 사유(V31)·퍼미션 화면이 걸친 폴더 수({@link #folderCnts()}).
+     */
     @SuppressWarnings("unchecked")
     public List<PermBenchRolesRow> searchRoles() {
         String sql = "SELECT R.ROLE_ID, R.ROLE_NM, R.USE_TP, "
@@ -169,32 +181,62 @@ public class CommPermBenchQueryRepository {
                 + "       (SELECT COUNT(DISTINCT UM.USER_ID) FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING GM "
                 + "          JOIN " + S + "TB_MCM_SEC_USER_MAPPING UM ON UM.ROLE_GROUP_ID = GM.ROLE_GROUP_ID "
                 + "         WHERE GM.ROLE_ID = R.ROLE_ID), "
-                + "       (SELECT COUNT(1) FROM " + S + "TB_MCM_SEC_ROLE_PERM P WHERE P.ROLE_ID = R.ROLE_ID) "
+                + "       (SELECT COUNT(1) FROM " + S + "TB_MCM_SEC_ROLE_PERM P WHERE P.ROLE_ID = R.ROLE_ID), "
+                + "       R.ROLE_KIND_TP, R.ROLE_DESC, R.EXCEPT_RSN "
                 + "  FROM " + S + "TB_MCM_SEC_ROLE R "
                 + " ORDER BY R.ROLE_ID";
         List<Object[]> rows = entityManager.createNativeQuery(sql).getResultList();
+        Map<String, Integer> folderCnts = folderCnts();
         List<PermBenchRolesRow> out = new ArrayList<>(rows.size());
         for (Object[] r : rows) {
             out.add(new PermBenchRolesRow(str(r[0]), str(r[1]), str(r[2]),
-                    toLong(r[3]), toLong(r[4]), rolePermCnt(str(r[0]), toLong(r[5]))));
+                    toLong(r[3]), toLong(r[4]), rolePermCnt(str(r[0]), toLong(r[5])),
+                    str(r[6]), str(r[7]), str(r[8]), folderCnts.getOrDefault(str(r[0]), 0)));
         }
         return out;
     }
 
-    /** 주어진 사람들의 사람↔그룹 연결. userIds 는 1,000개 이하(Oracle IN 한도) — 호출측 페이지 상한이 보장한다. */
+    /** 역할 → 퍼미션 화면이 걸친 최하위 폴더 수. 폴더 = 오브젝트 대표 메뉴({@code objMenus()})의 폴더. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Integer> folderCnts() {
+        String sql = "SELECT P.ROLE_ID, P.OBJECT_ID FROM " + S + "TB_MCM_SEC_ROLE_PERM P";
+        Map<String, String> folderOfObject = new HashMap<>();
+        permQuery.objMenus().forEach((obj, menu) -> folderOfObject.put(obj, menu.folderId()));
+        return folderCnts((List<Object[]>) entityManager.createNativeQuery(sql).getResultList(), folderOfObject);
+    }
+
+    /** (ROLE_ID, OBJECT_ID) 줄 → 역할별 폴더 수. 세는 규칙은 {@link RoleSimilarity#folderCnt} 그대로. */
+    static Map<String, Integer> folderCnts(List<Object[]> roleObjects, Map<String, String> folderOfObject) {
+        Map<String, Map<String, RolePerm>> perms = new HashMap<>();
+        for (Object[] r : roleObjects) {
+            String roleId = str(r[0]);
+            String objectId = str(r[1]);
+            perms.computeIfAbsent(roleId, k -> new HashMap<>())
+                    .put(objectId, new RolePerm(roleId, objectId, null, null, null));
+        }
+        PermGraph permsOnly = new PermGraph(null, null, null, null, null, perms, null);
+        return RoleSimilarity.folderCnt(permsOnly, folderOfObject);
+    }
+
+    /**
+     * 주어진 사람들의 사람↔그룹 연결 + 소속 기간·사유(V31). 기간 밖 줄도 모두 준다(화면 표시용 — 권한 계산은 로더가 거른다).
+     * userIds 는 1,000개 이하(Oracle IN 한도) — 호출측 페이지 상한이 보장한다.
+     */
     @SuppressWarnings("unchecked")
     public List<PermBenchUserGroupsRow> searchUserGroups(Collection<String> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return List.of();
         }
-        String sql = "SELECT UM.USER_ID, UM.ROLE_GROUP_ID FROM " + S + "TB_MCM_SEC_USER_MAPPING UM "
+        String sql = "SELECT UM.USER_ID, UM.ROLE_GROUP_ID, UM.START_ACTIVE_DATE, UM.END_ACTIVE_DATE, UM.PERIOD_RSN "
+                + "  FROM " + S + "TB_MCM_SEC_USER_MAPPING UM "
                 + " WHERE UM.USER_ID IN (:userIds) ORDER BY UM.USER_ID, UM.ROLE_GROUP_ID";
         List<Object[]> rows = entityManager.createNativeQuery(sql)
                 .setParameter("userIds", userIds)
                 .getResultList();
         List<PermBenchUserGroupsRow> out = new ArrayList<>(rows.size());
         for (Object[] r : rows) {
-            out.add(new PermBenchUserGroupsRow(str(r[0]), str(r[1])));
+            out.add(new PermBenchUserGroupsRow(str(r[0]), str(r[1]),
+                    toLocalDateTime(r[2]), toLocalDateTime(r[3]), str(r[4])));
         }
         return out;
     }

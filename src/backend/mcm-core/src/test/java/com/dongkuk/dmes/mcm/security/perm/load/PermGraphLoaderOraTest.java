@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import javax.sql.DataSource;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -204,6 +205,32 @@ class PermGraphLoaderOraTest {
         assertThat(none.rolePerms()).isEmpty();
         assertThat(none.objects()).hasSize(3);
         assertThat(none.menus()).hasSize(4);
+    }
+
+    private void membership(String userId, String groupId, LocalDateTime start, LocalDateTime end) {
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE) "
+                        + "VALUES (?, ?, ?, ?)", userId, groupId,
+                start == null ? null : Timestamp.valueOf(start), end == null ? null : Timestamp.valueOf(end));
+    }
+
+    @Test
+    @DisplayName("소속 기간(V31): 지난·아직 시작 전 소속은 세 범위 모두에서 빠지고, 종료일이 오늘(자정)이면 남는다")
+    void membershipPeriod() {
+        obj("objA", "mcm", "Y", "search", null);
+        role("R1", "Y");
+        group("G1", "Y", "R1");
+        perm("R1", "objA", "search", null);
+        LocalDateTime today = LocalDate.now().atStartOfDay();
+        membership("uOpen", "G1", null, null);
+        membership("uToday", "G1", null, today);
+        membership("uEnded", "G1", null, today.minusDays(1));
+        membership("uFuture", "G1", today.plusDays(1), null);
+
+        assertThat(v2.loadForUsers(Set.of("uOpen", "uToday", "uEnded", "uFuture")).userGroups())
+                .containsOnlyKeys("uOpen", "uToday");
+        assertThat(v2.loadForRoles(Set.of("R1")).userGroups()).containsOnlyKeys("uOpen", "uToday");
+        assertThat(v2.loadAll().userGroups()).containsOnlyKeys("uOpen", "uToday");
+        assertThat(legacy.loadAll().userGroups()).containsOnlyKeys("uOpen", "uToday");
     }
 
     @Test

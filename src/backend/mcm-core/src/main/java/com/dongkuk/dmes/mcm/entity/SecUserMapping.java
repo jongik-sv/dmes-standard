@@ -13,6 +13,7 @@ import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
@@ -57,6 +58,18 @@ public class SecUserMapping extends McmAuditEntity {
     @Column(name = "ROLE_GROUP_ID", length = 30, nullable = false)
     private String roleGroupId;
 
+    /** 소속 시작 시각(D26, V31). null = 제한 없음. */
+    @Column(name = "START_ACTIVE_DATE")
+    private LocalDateTime startActiveDate;
+
+    /** 소속 종료 시각(D26, V31). null = 상시. 자정이면 그날 끝까지({@code UserGroupPeriod.active}). */
+    @Column(name = "END_ACTIVE_DATE")
+    private LocalDateTime endActiveDate;
+
+    /** 소속 기간 사유(D26, V31). */
+    @Column(name = "PERIOD_RSN", length = 300)
+    private String periodRsn;
+
     public SecUserMapping() {}
 
     // ── getter / setter ──
@@ -66,6 +79,15 @@ public class SecUserMapping extends McmAuditEntity {
 
     public String getRoleGroupId() { return roleGroupId; }
     public void setRoleGroupId(String roleGroupId) { this.roleGroupId = roleGroupId; }
+
+    public LocalDateTime getStartActiveDate() { return startActiveDate; }
+    public void setStartActiveDate(LocalDateTime startActiveDate) { this.startActiveDate = startActiveDate; }
+
+    public LocalDateTime getEndActiveDate() { return endActiveDate; }
+    public void setEndActiveDate(LocalDateTime endActiveDate) { this.endActiveDate = endActiveDate; }
+
+    public String getPeriodRsn() { return periodRsn; }
+    public void setPeriodRsn(String periodRsn) { this.periodRsn = periodRsn; }
 
     /**
      * 복합 PK class — {@link SecUserMapping#userId} + {@link SecUserMapping#roleGroupId}.

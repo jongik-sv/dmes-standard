@@ -7,6 +7,7 @@ import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.RoleMeta;
 import com.dongkuk.dmes.mcm.security.perm.RolePerm;
+import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ import java.util.Set;
  *       <b>objects·menus 는 언제나 전체</b>(explain 의 「닿지 않는 오브젝트」 설명과 SYSADMIN 「모든 사용 오브젝트」 계산이 의존)</li>
  *   <li>{@code loadForRoles} = 그 역할이 든 그룹의 사람 전부를 {@code loadForUsers} 범위로 싣고, 사람이 없어도 그 역할의 메타·퍼미션 행은 싣는다</li>
  *   <li>{@code loadAll} = 전부</li>
+ *   <li>기간 밖 사람→그룹 소속(V31 START/END_ACTIVE_DATE)은 모든 범위에서 싣지 않는다(2026-11-30, 2단계 계약 Q5)</li>
  * </ul>
  * 메뉴 = 화면 메뉴(TB_MCM_SEC_MENU) + 폴더(TB_MCM_SEC_MENU_FLD). visible = MENU_VIEW_YN≠'N'. IN 목록은 {@value #CHUNK}개씩 나눈다.
  */
@@ -61,8 +63,9 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
     @Override
     public PermGraph loadForUsers(Set<String> userIds) {
         if (userIds == null) userIds = Set.of();
-        Map<String, Set<String>> userGroups = pairs(
-                "SELECT USER_ID, ROLE_GROUP_ID FROM " + S + "TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (:ids)", userIds);
+        Map<String, Set<String>> userGroups = memberships(
+                "SELECT USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S
+                        + "TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (:ids)", userIds, LocalDateTime.now());
         return build(userGroups, null);
     }
 
@@ -74,19 +77,23 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
                 "SELECT ROLE_ID, ROLE_GROUP_ID FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_ID IN (:ids)", roleIds);
         Set<String> groupIds = new LinkedHashSet<>();
         roleGroups.values().forEach(groupIds::addAll);
-        Map<String, Set<String>> groupUsers = pairs(
-                "SELECT ROLE_GROUP_ID, USER_ID FROM " + S + "TB_MCM_SEC_USER_MAPPING WHERE ROLE_GROUP_ID IN (:ids)", groupIds);
+        LocalDateTime now = LocalDateTime.now();
+        Map<String, Set<String>> groupUsers = memberships(
+                "SELECT ROLE_GROUP_ID, USER_ID, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S
+                        + "TB_MCM_SEC_USER_MAPPING WHERE ROLE_GROUP_ID IN (:ids)", groupIds, now);
         Set<String> userIds = new LinkedHashSet<>();
         groupUsers.values().forEach(userIds::addAll);
-        Map<String, Set<String>> userGroups = pairs(
-                "SELECT USER_ID, ROLE_GROUP_ID FROM " + S + "TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (:ids)", userIds);
+        Map<String, Set<String>> userGroups = memberships(
+                "SELECT USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S
+                        + "TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (:ids)", userIds, now);
         return build(userGroups, roleIds);
     }
 
     @Override
     public PermGraph loadAll() {
-        Map<String, Set<String>> userGroups = pairs(
-                "SELECT USER_ID, ROLE_GROUP_ID FROM " + S + "TB_MCM_SEC_USER_MAPPING", null);
+        Map<String, Set<String>> userGroups = memberships(
+                "SELECT USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S + "TB_MCM_SEC_USER_MAPPING",
+                null, LocalDateTime.now());
         Map<String, Set<String>> groupRoles = pairs(
                 "SELECT ROLE_GROUP_ID, ROLE_ID FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING", null);
         return new PermGraph(userGroups, groupRoles, roleMetas(null), groupMetas(null), loadObjects(),
@@ -149,6 +156,23 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
             String k = str(r[0]);
             String v = str(r[1]);
             if (k != null && v != null) out.computeIfAbsent(k, x -> new LinkedHashSet<>()).add(v);
+        }
+        return out;
+    }
+
+    /**
+     * 사람↔그룹 소속 쿼리(키, 값, 시작, 종료) → {@link #pairs} 와 같은 모양. now 가 소속 기간 밖인 줄은 버린다
+     * ({@link UserGroupPeriod#active}). {@link #keepUsage()} 와 상관없이 거른다 — 기간 칸은 옛 런타임에 없던 것이고,
+     * 끝난 소속을 되살리면 권한이 더 나간다.
+     */
+    private Map<String, Set<String>> memberships(String sql, Collection<String> ids, LocalDateTime now) {
+        Map<String, Set<String>> out = new LinkedHashMap<>();
+        for (Object[] r : rows(sql, ids)) {
+            String k = str(r[0]);
+            String v = str(r[1]);
+            if (k != null && v != null && UserGroupPeriod.active(ldt(r[2]), ldt(r[3]), now)) {
+                out.computeIfAbsent(k, x -> new LinkedHashSet<>()).add(v);
+            }
         }
         return out;
     }

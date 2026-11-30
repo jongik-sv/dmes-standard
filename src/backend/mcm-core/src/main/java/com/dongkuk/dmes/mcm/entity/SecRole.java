@@ -46,6 +46,11 @@ import java.time.LocalDateTime;
 @Table(name = "TB_MCM_SEC_ROLE", schema = "MCMAPUSER")
 public class SecRole extends McmAuditEntity {
 
+    /** 역할 종류 — 기본. */
+    public static final String KIND_BASE = "B";
+    /** 역할 종류 — 추가. */
+    public static final String KIND_ADDON = "A";
+
     /** PK — 역할 식별자 (xfdl G-002 / D-002 / 분석 §9.4.1 #1). VARCHAR(30). */
     @Id
     @Column(name = "ROLE_ID", length = 30, nullable = false)
@@ -73,6 +78,17 @@ public class SecRole extends McmAuditEntity {
      */
     @Column(name = "USE_TP", length = 1)
     private String useTp;
+
+    /**
+     * 역할 종류 — {@value #KIND_BASE} 기본 / {@value #KIND_ADDON} 추가(D17, V31). NOT NULL. Hibernate 는 모든 칸을 INSERT 하므로
+     * DB 기본값에 기대지 않고 여기서 기본값을 둔다.
+     */
+    @Column(name = "ROLE_KIND_TP", length = 1, nullable = false)
+    private String roleKindTp = KIND_BASE;
+
+    /** 예외 사유(D24, V31). */
+    @Column(name = "EXCEPT_RSN", length = 300)
+    private String exceptRsn;
 
     /**
      * 유효 개시일 (xfdl G-008 / D-008 / 분석 §9.4.1 #8 — As-Is 신규 행 default {@code gfn_today()} 8자, xfdl:694).
@@ -107,6 +123,12 @@ public class SecRole extends McmAuditEntity {
 
     public String getUseTp() { return useTp; }
     public void setUseTp(String useTp) { this.useTp = useTp; }
+
+    public String getRoleKindTp() { return roleKindTp; }
+    public void setRoleKindTp(String roleKindTp) { this.roleKindTp = roleKindTp; }
+
+    public String getExceptRsn() { return exceptRsn; }
+    public void setExceptRsn(String exceptRsn) { this.exceptRsn = exceptRsn; }
 
     public LocalDateTime getStartActiveDate() { return startActiveDate; }
     public void setStartActiveDate(LocalDateTime startActiveDate) { this.startActiveDate = startActiveDate; }
