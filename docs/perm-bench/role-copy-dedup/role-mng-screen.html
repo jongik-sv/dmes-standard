@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>역할 관리 화면 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 역할 관리(commRoleMng) 화면 시안 — 역할 중복 정리를 합친 모습(D37). 지금 화면 모양 그대로 + 「새로」 부분. 가짜 자료. */
+:root {
+  --bg: #eef1f5; --surface: #ffffff; --surface-2: #f6f8fb; --head: #f1f4f8; --fg: #1b2430; --muted: #5d6b7c; --faint: #9aa6b4;
+  --line: #dde3ea; --line-strong: #c3ccd6; --accent: #1f5fbf; --accent-strong: #154a99; --accent-soft: #e7effb; --select: #dbe7fa;
+  --ok: #1c7a46; --ok-soft: #e2f4ea; --warn: #9a5b00; --warn-soft: #fdf0d9; --bad: #b3261e; --bad-soft: #fbe4e2;
+  --new: #1c7a46; --scrim: rgba(20, 28, 40, 0.42); --shadow: 0 18px 48px rgba(20, 28, 40, 0.24);
+  --font: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace; --r: 4px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141a; --surface: #171d25; --surface-2: #1c242e; --head: #202a35; --fg: #e4e9ef; --muted: #9aa7b6; --faint: #6b7785;
+    --line: #2a3542; --line-strong: #3b4858; --accent: #6ea4f4; --accent-strong: #a9c8fa; --accent-soft: #1d2b40; --select: #22344f;
+    --ok: #6fd39a; --ok-soft: #173326; --warn: #f0b35a; --warn-soft: #3a2c14; --bad: #f2877f; --bad-soft: #3d1d1b; --new: #6fd39a;
+    --scrim: rgba(0, 0, 0, 0.6); --shadow: 0 18px 48px rgba(0, 0, 0, 0.6); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141a; --surface: #171d25; --surface-2: #1c242e; --head: #202a35; --fg: #e4e9ef; --muted: #9aa7b6; --faint: #6b7785;
+  --line: #2a3542; --line-strong: #3b4858; --accent: #6ea4f4; --accent-strong: #a9c8fa; --accent-soft: #1d2b40; --select: #22344f;
+  --ok: #6fd39a; --ok-soft: #173326; --warn: #f0b35a; --warn-soft: #3a2c14; --bad: #f2877f; --bad-soft: #3d1d1b; --new: #6fd39a;
+  --scrim: rgba(0, 0, 0, 0.6); --shadow: 0 18px 48px rgba(0, 0, 0, 0.6); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 13px; line-height: 1.5; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12px; }
+
+/* 포털 머리 */
+.portal { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px; background: var(--accent-strong); color: #fff; }
+.portal b { font-size: 15px; letter-spacing: .5px; }
+.ptabs { display: flex; gap: 2px; align-self: flex-end; overflow-x: auto; }
+.ptabs span { padding: 6px 14px; border-radius: 6px 6px 0 0; background: rgba(255,255,255,.14); font-size: 12px; white-space: nowrap; }
+.ptabs span.on { background: var(--bg); color: var(--fg); font-weight: 500; }
+.portal .sp { flex: 1; }
+.review { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+
+.page { padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 10px; max-width: 1600px; margin: 0 auto; }
+.phead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.phead h1 { margin: 0; font-size: 17px; font-weight: 700; }
+.crumb { color: var(--muted); font-size: 12px; }
+.phead .sp { flex: 1; }
+
+.btn { padding: 4px 12px; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn.pri:hover:not(:disabled) { background: var(--accent-strong); }
+.btn.sm { padding: 2px 8px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.card-h { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); min-height: 38px; flex-wrap: wrap; }
+.card-h h2 { margin: 0; font-size: 13px; font-weight: 700; }
+.card-h .sp { flex: 1; }
+.card-b { padding: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.search { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 8px 12px; }
+.search label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.search input, .search select, .fld input, .fld select, .fld textarea, select.inp { border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); padding: 3px 6px; min-height: 28px; }
+
+.strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 12px; border: 1px solid var(--warn); background: var(--warn-soft); border-radius: 6px; }
+.strip b { color: var(--warn); }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--ok); }
+
+.row1 { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 10px; align-items: stretch; }
+
+/* 그리드(AG Grid 모양) */
+.grid { overflow: auto; max-height: 420px; }
+table.g { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
+table.g th { position: sticky; top: 0; z-index: 1; background: var(--head); color: var(--muted); font-weight: 500; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+table.g td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+table.g td.n, table.g th.n { text-align: right; font-variant-numeric: tabular-nums; }
+table.g tbody tr { cursor: pointer; }
+table.g tbody tr:hover td { background: var(--surface-2); }
+table.g tbody tr.on td { background: var(--select); }
+table.g tbody tr.off td { color: var(--faint); }
+table.g.static tbody tr { cursor: default; }
+
+.chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: 10px; font-size: 11px; line-height: 18px; white-space: nowrap; border: 1px solid transparent; }
+.chip.line { border-color: var(--line-strong); color: var(--muted); }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.chip.acc { background: var(--accent-soft); color: var(--accent); }
+.chip.btnchip { cursor: pointer; border-color: var(--line-strong); background: var(--surface); color: var(--fg); }
+.chip.btnchip.offc { border-style: dashed; color: var(--faint); background: transparent; }
+.chip.btnchip.chg { outline: 2px solid var(--accent); outline-offset: 0; }
+
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); }
+.seg button { border: 0; background: transparent; padding: 3px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 0 0 1px var(--line-strong); font-weight: 500; }
+
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); padding: 0 6px; }
+.tabs button { border: 0; background: transparent; padding: 8px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: 13px; }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
+
+.fld { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.fld > label { color: var(--muted); font-size: 12px; }
+.fld > label b { color: var(--bad); font-weight: 500; }
+.fld input, .fld select, .fld textarea { width: 100%; }
+textarea { resize: vertical; min-height: 54px; }
+
+.note { color: var(--muted); font-size: 12px; }
+.box { padding: 7px 10px; border-radius: var(--r); font-size: 12.5px; }
+.box.ok { background: var(--ok-soft); color: var(--ok); }
+.box.warn { background: var(--warn-soft); color: var(--warn); }
+.box.bad { background: var(--bad-soft); color: var(--bad); }
+.box.acc { background: var(--accent-soft); color: var(--accent-strong); }
+ul.l { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.hb { display: flex; align-items: center; gap: 6px; }
+.hb .bar { width: 64px; }
+.pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 3px 12px; }
+.pick label { display: flex; gap: 6px; align-items: center; }
+.cell { text-align: center !important; cursor: pointer; font-variant-numeric: tabular-nums; }
+
+/* 새로 표시 */
+.nw { position: relative; }
+body.shownew .nw { outline: 2px dashed var(--new); outline-offset: 2px; }
+body.shownew .nw::after { content: "새로"; position: absolute; top: -9px; right: 6px; background: var(--new); color: var(--surface); font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 8px; z-index: 3; }
+body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); }
+
+/* 창 */
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; padding: 60px 16px; z-index: 20; overflow: auto; }
+.scrim[hidden] { display: none; }
+.modal { width: min(620px, 100%); background: var(--surface); border-radius: 8px; box-shadow: var(--shadow); }
+.modal .card-h { padding: 10px 14px; }
+.modal .card-b { padding: 14px; }
+.modal-f { display: flex; justify-content: flex-end; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); align-items: center; }
+.modal-f .why { flex: 1; color: var(--warn); font-size: 12px; }
+
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 13px; box-shadow: var(--shadow); z-index: 30; max-width: calc(100% - 32px); }
+.toast[hidden] { display: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 1100px) { .row1 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .page { padding: 10px 16px 20px; } .fld { grid-template-columns: minmax(0, 1fr); } .portal .ptabs { display: none; } }
+</style>
+</head>
+<body class="shownew">
+<header class="portal">
+  <b>DMES</b>
+  <div class="ptabs" aria-hidden="true"><span>권한 작업대</span><span>역할 그룹 관리</span><span class="on">역할 관리</span></div>
+  <span class="sp"></span>
+  <label class="review"><input type="checkbox" id="showNew" checked> 새로 바뀐 곳 표시</label>
+</header>
+
+<main class="page">
+  <div class="phead">
+    <div><div class="crumb">시스템관리 › 권한 › 역할 관리</div><h1>역할 관리</h1></div>
+    <span class="sp"></span>
+    <span class="note" id="pendNote"></span>
+    <button class="btn" type="button" data-a="search">조회</button>
+    <button class="btn" type="button" data-a="reset">초기화</button>
+    <button class="btn pri" type="button" data-a="save">저장</button>
+  </div>
+
+  <section class="card search" aria-label="조회 조건">
+    <label>역할 ID <input id="qId" style="width:130px"></label>
+    <label>역할명 <input id="qNm" style="width:130px"></label>
+    <label>사용 여부 <select id="qUse"><option value="">전체</option><option value="Y">사용</option><option value="N">미사용</option></select></label>
+    <label class="nw">점검 <select id="qChk"><option value="all">전체</option><option value="todo">정리할 것만</option><option value="sim">유사·동일</option><option value="plus">화면만 추가</option><option value="inc">대부분 포함</option><option value="nouse">사용자 없음</option><option value="fold">폴더 여러 곳</option></select></label>
+  </section>
+
+  <section class="strip nw" aria-label="정리할 것">
+    <b>정리할 것</b><span id="sumTxt"></span>
+    <div class="bar" style="width:160px"><i id="sumBar"></i></div>
+    <span class="note">기준: 권한 90% 이상 같음 · 사용자 0명 · 기존 역할 + 화면 3개 이하</span>
+    <span style="flex:1"></span>
+    <button class="btn sm" type="button" data-a="todo">정리할 것만 보기</button>
+  </section>
+
+  <div class="row1">
+    <section class="card" aria-label="역할 목록">
+      <div class="card-h"><h2>역할 목록</h2><span class="chip line" id="cnt"></span><span class="sp"></span>
+        <div class="seg nw" role="group" aria-label="보기"><button type="button" data-view="list" aria-pressed="true">목록</button><button type="button" data-view="map" aria-pressed="false">중복 지도</button></div>
+        <button class="btn sm" type="button" data-a="add">＋ 행추가</button><button class="btn sm" type="button" data-a="copy">행복사</button><button class="btn sm" type="button" data-a="del">행삭제</button><button class="btn sm" type="button" data-a="cancel">행취소</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section class="card" aria-label="상세">
+      <div class="tabs" role="tablist"><button type="button" role="tab" data-side="detail" aria-selected="false">상세 정보</button><button type="button" role="tab" data-side="check" aria-selected="true" class="nw">점검</button></div>
+      <div class="card-b" id="side"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="퍼미션과 비교">
+    <div class="tabs" role="tablist" style="align-items:center"><button type="button" role="tab" data-bot="perm" aria-selected="true">이 역할의 퍼미션</button><button type="button" role="tab" data-bot="cmp" aria-selected="false" class="nw">비교</button><span style="flex:1"></span><span class="note" id="botNote" style="padding-right:8px"></span></div>
+    <div class="card-b" id="bot"></div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" id="modal"></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+  // ── 가짜 자료 ──
+  const S = { ITM: "품목 관리", UNIT: "단위 관리", VND: "거래처 관리", CODE: "공통 코드", STD: "표준 사전", BOM: "BOM 관리", RTG: "라우팅 관리", PLN: "생산 계획", WO: "작업 지시", ECO: "설계 변경", QCS: "검사 기준 관리", QCR: "검사 결과 조회", LOG: "로그 보기", STAT: "화면 사용 통계" };
+  const FOLDER = { ITM: "기준정보 › 품목", UNIT: "기준정보 › 품목", VND: "기준정보 › 거래처", CODE: "기준정보 › 코드", STD: "기준정보 › 코드", BOM: "생산 › BOM·라우팅", RTG: "생산 › BOM·라우팅", PLN: "생산 › 계획·지시", WO: "생산 › 계획·지시", ECO: "생산 › 설계", QCS: "품질 › 검사", QCR: "품질 › 검사", LOG: "시스템 › 로그", STAT: "시스템 › 로그" };
+  const ALLOW = { ITM: ["search", "save", "del", "excel", "print"], UNIT: ["search", "save", "del"], VND: ["search", "save", "del", "excel"], CODE: ["search", "save", "del"], STD: ["search", "save", "del"], BOM: ["search", "save", "del"], RTG: ["search", "save", "del"], PLN: ["search", "save", "excel"], WO: ["search", "save", "approve"], ECO: ["search", "save", "approve"], QCS: ["search", "save"], QCR: ["search", "excel", "print"], LOG: ["search", "excel"], STAT: ["search", "excel"] };
+  const BTN = { search: "조회", save: "저장", del: "삭제", excel: "엑셀", print: "인쇄", approve: "승인" };
+  const R = (id, nm, o) => ({ id, nm, use: "Y", from: "2025-01-01", to: "", users: 0, groups: 0, grp: [], ...o });
+  const list = [
+    R("MDM_STEWARD", "MDM 담당자", { desc: "품목·거래처·코드 기준정보 관리", why: "기준정보와 BOM·라우팅 기준을 함께 관리", users: 34, groups: 3, grp: [["MDM 1팀", 12], ["MDM 2팀", 9], ["품질 MDM", 13]], perm: { ITM: ["search", "save", "excel"], VND: ["search", "save"], UNIT: ["search", "save"], CODE: ["search", "save", "del"], STD: ["search", "save"], BOM: ["search"], RTG: ["search"] } }),
+    R("MDM_STEWARD_QC", "MDM 담당자(품질)", { desc: "품질팀 MDM 담당", users: 6, groups: 1, grp: [["품질 기준정보", 6]], perm: { ITM: ["search", "save", "excel"], VND: ["search", "save"], UNIT: ["search", "save"], CODE: ["search", "save", "del"], STD: ["search", "save"], BOM: ["search"], RTG: ["search"], QCS: ["search"] } }),
+    R("MDM_STEWARD_2", "MDM 담당자(신)", { desc: "", from: "2026-09-02", perm: { ITM: ["search", "save", "excel"], VND: ["search", "save"], UNIT: ["search", "save"], CODE: ["search", "save", "del"], STD: ["search", "save"], BOM: ["search"], RTG: ["search"] } }),
+    R("MDM_VIEW", "MDM 조회", { desc: "기준정보 조회 전용", why: "현업 조회용 — 기준정보 화면 조회만", users: 120, groups: 5, grp: [["현업 조회", 88], ["MDM 2팀", 9], ["생산1팀", 11], ["구매팀", 7], ["영업팀", 5]], also: { MDM_STEWARD: 30 }, perm: { ITM: ["search", "excel", "print"], VND: ["search"], UNIT: ["search"], CODE: ["search"], STD: ["search"] } }),
+    R("MDM_VIEW_OLD", "MDM 조회(옛)", { desc: "옛 조회 역할", users: 2, groups: 1, grp: [["구매팀(옛)", 2]], also: { MDM_VIEW: 2 }, perm: { ITM: ["search", "excel", "print"], VND: ["search"], UNIT: ["search"], CODE: ["search"], STD: ["search"], BOM: ["search"] } }),
+    R("PRD_PLANNER", "생산 계획 담당", { desc: "생산 계획·작업 지시", why: "생산 계획·지시 업무", users: 22, groups: 2, grp: [["생산1팀", 11], ["생산2팀", 11]], perm: { PLN: ["search", "save", "excel"], WO: ["search", "save"] } }),
+    R("PRD_PLANNER_2", "생산 계획 담당(2공장)", { desc: "2공장 생산 계획 + 라우팅 조회", users: 4, groups: 1, grp: [["2공장 생산", 4]], perm: { PLN: ["search", "save", "excel"], WO: ["search", "save"], RTG: ["search"] } }),
+    R("QC_INSP", "품질 검사원", { desc: "검사 결과 등록·조회", why: "품질 검사 업무", users: 18, groups: 2, grp: [["품질팀", 14], ["품질 MDM", 4]], perm: { QCS: ["search"], QCR: ["search", "excel", "print"] } }),
+    R("PRD_VIEW", "생산 조회 추가", { desc: "생산 계획·지시 조회 추가", kind: "add", users: 15, groups: 2, grp: [["생산1팀 MDM", 8], ["현업 조회 추가", 7]], perm: { PLN: ["search"], WO: ["search"] } }),
+    R("LOG_ANALYST", "로그 분석", { desc: "로그·사용 통계 분석", from: "2025-06-10", perm: { LOG: ["search", "excel"], STAT: ["search"] } }),
+    R("SYSADMIN", "시스템관리자", { desc: "전체 권한", users: 2, groups: 1, grp: [["시스템관리자", 2]], perm: {}, sys: true }),
+  ];
+  const base = new Map(list.map((r) => [r.id, JSON.stringify(r.perm)]));
+  const st = {}; // 정리 상태: id → { st: keep|done, why }
+
+  // ── 계산 ──
+  const items = (r) => { const s = new Set(); for (const [o, ts] of Object.entries(r.perm)) { s.add(o + "|-"); for (const t of ts) s.add(o + "|" + t); } return s; };
+  const inter = (a, b) => { let c = 0; for (const x of a) if (b.has(x)) c++; return c; };
+  const sim = (a, b) => { const x = items(a), y = items(b), c = inter(x, y); return x.size + y.size - c ? c / (x.size + y.size - c) : 0; };
+  const pct = (v) => (Math.round(v * 1000) / 10).toFixed(1).replace(/\.0$/, "") + "%";
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const $ = (id) => document.getElementById(id);
+  const folders = (r) => [...new Set(Object.keys(r.perm).map((o) => FOLDER[o]))];
+  const live = () => list.filter((r) => !r.sys && r.use !== "N" && !r.isNew);
+  const others = (r) => live().filter((o) => o !== r);
+  const best = (r) => others(r).map((o) => [o, sim(r, o)]).sort((p, q) => q[1] - p[1])[0] ?? [null, 0];
+  const dirty = (r) => r.isNew || base.get(r.id) !== JSON.stringify(r.perm);
+  function check(r) {
+    if (r.sys || !Object.keys(r.perm).length) return { flags: [], best: [null, 0] };
+    const b = best(r), ri = items(r), flags = [];
+    if (b[1] >= 1) flags.push({ k: "sim", c: "bad", t: "동일", d: `「${b[0].nm}」와 권한이 같음` });
+    else if (b[1] >= 0.9) flags.push({ k: "sim", c: "warn", t: `유사 ${pct(b[1])}`, d: `「${b[0].nm}」와 권한 ${pct(b[1])} 같음` });
+    if (b[1] < 1) for (const o of others(r)) { const oi = items(o); const extra = Object.keys(r.perm).filter((k) => !o.perm[k]); if (oi.size && inter(oi, ri) === oi.size && extra.length && extra.length <= 3) { flags.push({ k: "plus", c: "warn", t: "화면만 추가", d: `「${o.nm}」 + 화면 ${extra.length}개(${extra.map((k) => S[k]).join(", ")})`, base: o }); break; } }
+    if (!flags.length && r.kind !== "add") for (const o of others(r)) { const inc = ri.size ? inter(ri, items(o)) / ri.size : 0; const extra = Object.keys(o.perm).filter((k) => !r.perm[k]).length; if (inc >= 0.9 && items(o).size > ri.size && !(inc >= 1 && extra <= 3) && o.users >= r.users) { flags.push({ k: "inc", c: "warn", t: "대부분 포함", d: `권한 ${pct(inc)}가 「${o.nm}」에 있음` }); break; } }
+    if (!r.isNew && r.users === 0) flags.push({ k: "nouse", c: "warn", t: "사용자 없음", d: "받은 사람 0명 · 그룹 0개" });
+    const fs = folders(r); if (fs.length >= 2 && !r.why && r.kind !== "add") flags.push({ k: "fold", c: "line", t: `폴더 ${fs.length}곳`, d: `메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 예외 사유 없음 — 참고(정리할 것에는 안 셈)` });
+    return { flags, best: b };
+  }
+  const todoFlags = (c) => c.flags.filter((f) => f.k !== "fold");
+  const state = (r) => r.sys ? "none" : st[r.id]?.st ?? (todoFlags(check(r)).length ? "todo" : "none");
+  const ST = { todo: ["할 일", "warn"], keep: ["그대로 둠", "line"], done: ["처리함", "ok"] };
+  function rec(r, c) {
+    const k = new Set(c.flags.map((f) => f.k));
+    if (k.has("sim") && r.users === 0) return "사용 안 함 — 받은 사람이 없고 같은 역할이 있음";
+    if (k.has("plus")) return "「기존 역할 + 추가 역할」로 바꾸기";
+    if (k.has("sim") || k.has("inc")) return "비교 후 합치기";
+    if (k.has("nouse")) return "사용 안 함";
+    return "";
+  }
+  function acts(r, c) {
+    const k = new Set(c.flags.map((f) => f.k)); const a = [];
+    if (c.best[0]) a.push(["cmp", "비교"]);
+    if (k.has("sim") || k.has("inc") || k.has("plus")) a.push(["merge", "합치기"]);
+    if (k.has("nouse") || (k.has("sim") && r.users === 0)) a.push(["off", "사용 안 함"]);
+    a.push(["keep", "그대로 둠"]);
+    const prim = k.has("sim") && r.users === 0 ? "off" : k.has("nouse") ? "off" : "merge";
+    return a.map(([id, t]) => [id, t, id === prim]);
+  }
+
+  // ── 상태 ──
+  let sel = "MDM_STEWARD_QC", side = "check", bot = "perm", view = "list", filt = "all", cmpB = null, diffOnly = false, newN = 0, modal = null, pickLv = "edit";
+  const cur = () => list.find((r) => r.id === sel) ?? list[0];
+
+  // ── 그리기 ──
+  function render() {
+    document.body.classList.toggle("shownew", $("showNew").checked);
+    const all = list.filter((r) => !r.sys && !r.isNew);
+    const todo = all.filter((r) => state(r) === "todo").length, fin = all.filter((r) => ["keep", "done"].includes(state(r))).length;
+    $("sumTxt").innerHTML = `할 일 <b class="num">${todo}</b>건 · 이번 분기 <b class="num" style="color:var(--ok)">${fin}</b>건 끝냄`;
+    $("sumBar").style.width = `${todo + fin ? Math.round((fin / (todo + fin)) * 100) : 100}%`;
+    $("qChk").value = filt;
+    const pend = list.filter((r) => !r.sys && dirty(r)).length;
+    $("pendNote").textContent = pend ? `저장하지 않은 변경 ${pend}건` : "";
+    document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+    document.querySelectorAll("[data-side]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.side === side)));
+    document.querySelectorAll("[data-bot]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.bot === bot)));
+    renderGrid(); renderSide(); renderBot(); renderModal();
+  }
+
+  function renderGrid() {
+    const qId = $("qId").value.trim().toUpperCase(), qNm = $("qNm").value.trim(), qUse = $("qUse").value;
+    const vis = list.filter((r) => (!qId || r.id.includes(qId)) && (!qNm || r.nm.includes(qNm)) && (!qUse || r.use === qUse))
+      .filter((r) => filt === "all" || (!r.sys && (filt === "todo" ? state(r) === "todo" : check(r).flags.some((f) => f.k === filt))));
+    $("cnt").textContent = `${vis.length}건`;
+    if (view === "map") {
+      const lv = live();
+      $("grid").innerHTML = `<div class="note" style="padding:8px 10px">역할끼리 권한 일치율(%) · 칸을 누르면 두 역할을 아래 「비교」로 · 90% 이상 주황 · 100% 빨강</div>
+        <table class="g static"><thead><tr><th></th>${lv.map((r) => `<th class="cell" title="${esc(r.nm)}">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>
+        ${lv.map((a) => `<tr><th style="position:static;text-align:left">${esc(a.nm)}</th>${lv.map((b) => { if (a === b) return '<td class="cell faint">—</td>'; const v = sim(a, b); return `<td class="cell" data-pair="${a.id}|${b.id}" style="background:${v >= 1 ? "var(--bad-soft)" : v >= 0.9 ? "var(--warn-soft)" : v >= 0.5 ? "var(--accent-soft)" : "transparent"}" title="${esc(a.nm)} ↔ ${esc(b.nm)} ${pct(v)}">${Math.round(v * 100)}</td>`; }).join("")}</tr>`).join("")}</tbody></table>`;
+      return;
+    }
+    $("grid").innerHTML = `<table class="g"><thead><tr><th>역할 ID</th><th>역할 이름</th><th>역할 설명</th><th>사용구분</th><th class="n">그룹 수</th><th class="n">받은 사람</th><th class="n">퍼미션</th><th class="nwc">종류</th><th class="nwc">가장 비슷한 역할</th><th class="nwc">점검</th><th class="nwc">정리</th></tr></thead><tbody>
+      ${vis.map((r) => {
+        const c = check(r), s = state(r);
+        const kind = r.sys ? '<span class="chip line">잠김</span>' : r.isNew ? '<span class="chip acc">새</span>' : r.kind === "add" ? '<span class="chip ok">추가</span>' : '<span class="chip line">기본</span>';
+        const bst = c.best[0] ? `${esc(c.best[0].nm)} <span class="num ${c.best[1] >= 0.9 ? "" : "faint"}" style="${c.best[1] >= 0.9 ? "color:var(--warn);font-weight:700" : ""}">${pct(c.best[1])}</span>` : '<span class="faint">-</span>';
+        return `<tr data-row="${r.id}" class="${r.id === sel ? "on" : ""} ${r.use === "N" ? "off" : ""}"><td class="mono">${r.isNew ? '<span class="faint">(새 행)</span>' : r.id}${dirty(r) && !r.isNew ? ' <span class="chip acc">수정</span>' : ""}</td><td>${esc(r.nm)}</td><td class="muted" style="max-width:150px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.desc)}">${esc(r.desc)}</td><td>${r.use === "N" ? "미사용" : "사용"}</td><td class="n">${r.groups}</td><td class="n">${r.users}</td><td class="n">${r.sys ? "모두" : Object.keys(r.perm).length}</td><td>${kind}</td><td>${bst}</td><td>${c.flags.map((f) => `<span class="chip ${f.c}">${f.t}</span>`).join(" ")}</td><td>${s === "none" ? '<span class="faint">—</span>' : `<span class="chip ${ST[s][1]}">${ST[s][0]}</span>`}</td></tr>`;
+      }).join("") || '<tr><td colspan="11" class="note" style="cursor:default">조건에 맞는 역할이 없습니다.</td></tr>'}</tbody></table>`;
+  }
+
+  function renderSide() {
+    const r = cur(), c = check(r);
+    if (side === "detail") {
+      $("side").innerHTML = `<div class="fld">
+        <label>역할 ID <b>*</b></label><input value="${r.isNew ? "" : esc(r.id)}" ${r.isNew ? 'placeholder="저장 때 입력한 ID 가 역할 ID"' : "disabled"}>
+        <label>역할명 <b>*</b></label><input value="${esc(r.nm)}" data-f="nm">
+        <label>역할 설명</label><input value="${esc(r.desc)}" data-f="desc">
+        <label>사용 여부</label><select disabled><option>${r.use === "N" ? "미사용" : "사용"}</option></select>
+        <label>유효 개시일</label><input type="date" value="${r.from}" disabled>
+        <label>유효 기한일</label><input type="date" value="${r.to}" disabled>
+        <label>들어 있는 그룹</label><div>${r.isNew ? '<span class="note">새 역할입니다. 저장한 뒤 역할 그룹 관리에서 그룹에 넣습니다.</span>' : r.grp.length ? r.grp.map(([g, n]) => `<span class="chip line" style="margin:0 4px 4px 0">${esc(g)} ${n}명</span>`).join("") + '<div class="note">넣고 빼기는 역할 그룹 관리에서 합니다.</div>' : '<span class="note">없음 — 아무도 받지 않습니다</span>'}</div>
+        <label>받은 사람</label><div class="num">${r.users}명</div>
+      </div><div><button class="btn" type="button" data-a="bench">권한 작업대에서 이 역할 보기</button></div>`;
+      return;
+    }
+    if (r.sys) { $("side").innerHTML = '<div class="note">시스템관리자 역할은 점검 대상에서 빠집니다.</div>'; return; }
+    if (r.isNew || dirty(r)) { $("side").innerHTML = renderPre(r, c); return; }
+    const s = state(r);
+    const rank = others(r).map((o) => ({ o, v: sim(r, o), inc: items(r).size ? inter(items(r), items(o)) / items(r).size : 0 })).sort((a, b) => b.v - a.v).slice(0, 5);
+    $("side").innerHTML = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">${esc(r.nm)}</b>${s === "none" ? '<span class="chip ok">문제 없음</span>' : `<span class="chip ${ST[s][1]}">${ST[s][0]}</span>`}<span class="sp" style="flex:1"></span><span class="note">초안 없이 바로 계산</span></div>
+      ${c.flags.length ? `<ul class="l">${c.flags.map((f) => `<li><span class="chip ${f.c}">${f.t}</span> ${esc(f.d)}</li>`).join("")}</ul>` : '<div class="note">비슷한 역할·사용자 없음 문제가 없습니다.</div>'}
+      ${rec(r, c) ? `<div class="box acc"><b>권장</b> · ${esc(rec(r, c))}</div>` : ""}
+      ${s === "todo" ? `<div class="acts">${acts(r, c).map(([a, t, p]) => `<button class="btn ${p ? "pri" : ""}" type="button" data-a="${a}">${t}</button>`).join("")}</div>`
+        : s === "keep" ? `<div class="note">그대로 둠 · 사유: ${esc(st[r.id].why)} · 권한이 바뀌면 다시 할 일로 나옵니다.</div><div><button class="btn sm" type="button" data-a="undo">되돌리기</button></div>`
+        : s === "done" ? '<div class="note">처리함</div>' : ""}
+      <div><div class="small muted" style="margin-bottom:4px">중복도 순위</div><table class="g static"><thead><tr><th>역할</th><th>권한 일치율</th><th class="n" title="이 역할 권한 중 그 역할에도 있는 비율">포함</th><th></th></tr></thead><tbody>
+      ${rank.map((x) => `<tr style="${x.v >= 1 ? "background:var(--bad-soft)" : x.v >= 0.9 ? "background:var(--warn-soft)" : ""}"><td>${esc(x.o.nm)}</td><td><div class="hb"><div class="bar"><i style="width:${Math.round(x.v * 100)}%;background:${x.v >= 0.9 ? "var(--warn)" : "var(--accent)"}"></i></div><span class="num">${pct(x.v)}</span></div></td><td class="n">${pct(x.inc)}</td><td><button class="btn sm" type="button" data-cmp="${x.o.id}">비교</button></td></tr>`).join("")}</tbody></table></div>`;
+  }
+
+  function renderPre(r, c) {
+    const n = Object.keys(r.perm).length;
+    const full = others(r).find((o) => inter(items(r), items(o)) === items(r).size);
+    const b = c.best; const fs = folders(r);
+    const v = !n ? '<div class="note">아래 「이 역할의 퍼미션」에서 화면을 넣으면 바로 확인합니다.</div>'
+      : b[1] >= 1 ? `<div class="box bad"><b>저장할 수 없음</b> — 「${esc(b[0].nm)}」와 권한이 같습니다. 그 역할을 쓰세요.</div>`
+      : full ? (r.isNew ? `<div class="box bad"><b>새 역할이 필요 없을 수 있음</b> — 「${esc(full.nm)}」가 이 권한을 모두 가집니다. 그 역할을 주면 됩니다. 그래도 저장하면 사유를 받습니다.</div>` : `<div class="box warn"><b>바꾸면 「${esc(full.nm)}」에 모두 들어감</b> — 이 역할 권한을 「${esc(full.nm)}」가 모두 가지게 됩니다. 합치기를 검토하세요. 그래도 저장하면 사유를 받습니다.</div>`)
+      : b[1] >= 0.9 ? `<div class="box warn"><b>비슷한 역할 있음</b> — 「${esc(b[0].nm)}」와 ${pct(b[1])} 같습니다. 저장하면 사유를 받습니다.</div>`
+      : c.flags.some((f) => f.k === "plus") ? `<div class="box warn"><b>화면만 추가한 역할</b> — ${esc(c.flags.find((f) => f.k === "plus").d)}. 「기존 역할 + 추가 역할」을 권장합니다.</div>`
+      : fs.length > 1 && r.kind !== "add" ? `<div class="box warn"><b>비슷한 역할 없음</b> — 다만 메뉴 폴더 ${fs.length}곳입니다. 폴더별로 나눠 만드는 것을 권장합니다(업무 규칙 4).</div>`
+      : '<div class="box ok"><b>비슷한 역할 없음</b> — 저장해도 됩니다.</div>';
+    return `<div style="display:flex;gap:6px;align-items:center"><b style="font-size:14px">${esc(r.nm)}</b><span class="chip acc">${r.isNew ? "새 역할" : "수정 중"}</span></div>
+      <div class="box acc"><b>저장 전 확인</b> — 퍼미션을 바꿀 때마다 바로 계산합니다. 초안을 만들지 않습니다.</div>${v}
+      ${b[0] ? `<div class="note">가장 비슷한 역할: 「${esc(b[0].nm)}」 ${pct(b[1])} <button class="btn sm" type="button" data-cmp="${b[0].id}">비교</button></div>` : ""}
+      <div class="note">저장 규칙: 100% 같음 → 막음 · 90% 이상 또는 기존 역할이 모두 가짐 → 사유 입력</div>`;
+  }
+
+  function renderBot() {
+    const r = cur();
+    if (bot === "perm") {
+      if (r.sys) { $("botNote").textContent = ""; $("bot").innerHTML = '<div class="note">시스템관리자 = 모든 화면</div>'; return; }
+      $("botNote").textContent = "버튼 칩을 눌러 켜고 끕니다 · 바꾸면 오른쪽 「점검」이 바로 바뀝니다";
+      const rows = Object.entries(r.perm);
+      const fold = {}; for (const [o, f] of Object.entries(FOLDER)) if (!r.perm[o]) (fold[f] ??= []).push(o);
+      $("bot").innerHTML = `<table class="g static"><thead><tr><th>화면</th><th>메뉴 폴더</th><th>버튼 (눌러서 켜고 끄기)</th><th></th></tr></thead><tbody>
+        ${rows.map(([o, ts]) => { const was = JSON.parse(base.get(r.id) ?? "{}")[o] ?? []; return `<tr><td>${S[o]} <span class="mono faint">${o}</span></td><td class="muted">${FOLDER[o]}</td><td>${ALLOW[o].map((t) => `<span class="chip btnchip ${ts.includes(t) ? "" : "offc"} ${ts.includes(t) !== was.includes(t) ? "chg" : ""}" data-tog="${o}|${t}" role="button" tabindex="0">${BTN[t]}</span>`).join(" ")}</td><td><button class="btn sm" type="button" data-rmo="${o}">빼기</button></td></tr>`; }).join("") || '<tr><td colspan="4" class="note">퍼미션이 없습니다. 아래에서 화면을 넣으세요.</td></tr>'}</tbody></table>
+        <details ${r.isNew ? "open" : ""}><summary style="cursor:pointer;font-weight:500">메뉴에서 오브젝트 추가</summary>
+          <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><span class="note">처음 버튼</span><div class="seg" role="group" aria-label="처음 버튼"><button type="button" data-lv="view" aria-pressed="${pickLv === "view"}">조회만</button><button type="button" data-lv="edit" aria-pressed="${pickLv === "edit"}">허용 버튼 모두</button></div></div>
+          ${Object.entries(fold).map(([f, os]) => `<div style="margin-bottom:6px"><div class="small muted">${f}</div><div class="pick">${os.map((o) => `<label><input type="checkbox" data-add="${o}">${S[o]}</label>`).join("")}</div></div>`).join("") || '<div class="note">더할 화면이 없습니다.</div>'}
+        </details>`;
+      return;
+    }
+    // 비교
+    const A = r;
+    if (A.sys) { $("bot").innerHTML = '<div class="note">시스템관리자 역할은 비교하지 않습니다.</div>'; $("botNote").textContent = ""; return; }
+    const B = list.find((x) => x.id === cmpB && x !== A && !x.sys && !x.isNew) ?? check(A).best[0] ?? others(A)[0];
+    cmpB = B.id;
+    $("botNote").textContent = "두 역할을 화면별로 나란히 · 초안 없이";
+    const keys = [...new Set([...Object.keys(A.perm), ...Object.keys(B.perm)])].sort((x, y) => FOLDER[x].localeCompare(FOLDER[y]) || S[x].localeCompare(S[y]));
+    const rows = keys.map((o) => { const a = A.perm[o] ?? null, b = B.perm[o] ?? null; const k = !a ? "B" : !b ? "A" : a.length === b.length && a.every((t) => b.includes(t)) ? "same" : "diff"; return { o, a, b, k }; });
+    const n = { same: 0, A: 0, B: 0, diff: 0 }; rows.forEach((x) => n[x.k]++);
+    const K = { same: ["같음", "line"], A: ["이쪽만", "warn"], B: ["저쪽만", "warn"], diff: ["버튼 다름", "warn"] };
+    const chips = (ts, other) => ts ? ts.map((t) => `<span class="chip ${other && other.includes(t) ? "line" : "warn"}">${BTN[t]}</span>`).join(" ") : '<span class="faint">화면 없음</span>';
+    const v = sim(A, B), both = A.also?.[B.id] ?? B.also?.[A.id] ?? 0;
+    const order = A.users <= B.users ? [[A, B], [B, A]] : [[B, A], [A, B]];
+    $("bot").innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(A.nm)}</b><span class="muted">↔</span><select class="inp" id="cmpSel">${others(A).map((o) => `<option value="${o.id}" ${o === B ? "selected" : ""}>${esc(o.nm)}</option>`).join("")}</select>
+        <span class="chip ${v >= 1 ? "bad" : v >= 0.9 ? "warn" : "line"}">권한 일치율 ${pct(v)}</span>
+        <span class="note">같음 ${n.same} · 이쪽만 ${n.A} · 저쪽만 ${n.B} · 버튼 다름 ${n.diff} · 받은 사람 ${A.users} / ${B.users}명${both ? ` · 둘 다 가진 사람 ${both}명` : ""}</span>
+        <span style="flex:1"></span><div class="seg" role="group" aria-label="보기"><button type="button" data-diff="0" aria-pressed="${!diffOnly}">모두</button><button type="button" data-diff="1" aria-pressed="${diffOnly}">다른 것만</button></div></div>
+      <div style="overflow:auto"><table class="g static"><thead><tr><th>화면</th><th>메뉴 폴더</th><th>${esc(A.nm)}</th><th>${esc(B.nm)}</th><th>차이</th></tr></thead><tbody>
+      ${rows.filter((x) => !diffOnly || x.k !== "same").map((x) => `<tr><td>${S[x.o]}</td><td class="muted">${FOLDER[x.o]}</td><td>${chips(x.a, x.b)}</td><td>${chips(x.b, x.a)}</td><td><span class="chip ${K[x.k][1]}">${K[x.k][0]}</span></td></tr>`).join("") || '<tr><td colspan="5" class="note">다른 화면이 없습니다 — 두 역할 권한이 같습니다.</td></tr>'}</tbody></table></div>
+      ${A.isNew || dirty(A) ? '<div class="note">저장한 뒤 합칠 수 있습니다.</div>' : `<div class="acts">${order.map(([g, k], i) => `<button class="btn ${i ? "" : "pri"}" type="button" data-merge="${g.id}|${k.id}">「${esc(g.nm)}」를 「${esc(k.nm)}」로 합치기${i ? "" : " · 받은 사람 적은 쪽을 없앰"}</button>`).join("")}</div>`}`;
+  }
+
+  // ── 창 ──
+  function renderModal() {
+    $("scrim").hidden = !modal;
+    if (!modal) return;
+    const m = $("modal");
+    if (modal.kind === "merge") {
+      const g = list.find((x) => x.id === modal.gone), k = list.find((x) => x.id === modal.keep);
+      const only = [...items(g)].filter((x) => !items(k).has(x) && !x.endsWith("|-")).map((x) => x.split("|"));
+      const ok = (!only.length || modal.only) && (modal.why ?? "").trim().length >= 5;
+      const lose = modal.only === "drop" ? g.users - (g.also?.[k.id] ?? 0) : 0, gain = modal.only === "add" ? k.users : 0;
+      m.innerHTML = `<div class="card-h"><h2 id="mTitle">역할 합치기</h2><span class="sp"></span><button class="btn sm" type="button" data-a="close">닫기</button></div><div class="card-b">
+        <div class="acts" style="align-items:center"><span>없앨 역할</span><span class="chip warn">${esc(g.nm)}</span><button class="btn sm" type="button" data-a="swap">⇄ 바꾸기</button><span>→ 남길 역할</span><span class="chip ok">${esc(k.nm)}</span></div>
+        <ul class="l"><li>「${esc(g.nm)}」이 든 그룹 ${g.groups}개${g.grp.length ? `(${g.grp.map(([x]) => esc(x)).join(", ")})` : ""} → 「${esc(k.nm)}」로 바꿈</li><li>「${esc(g.nm)}」 → 사용 안 함(삭제 아님, 이력에서 되돌릴 수 있음)</li><li>받은 사람 ${g.users}명은 그룹을 통해 「${esc(k.nm)}」를 받음</li></ul>
+        ${only.length ? `<div><div>「${esc(g.nm)}」에만 있던 권한 <b>${only.length}</b>개: ${only.map(([o, t]) => `<span class="chip warn">${S[o]} ${BTN[t]}</span>`).join(" ")}</div>
+          <div class="note" style="margin:4px 0">어떻게 할지 고르세요 — 기본값이 없습니다.</div>
+          <div class="seg" role="group" aria-label="처리"><button type="button" data-only="add" aria-pressed="${modal.only === "add"}">「${esc(k.nm)}」에 넣기</button><button type="button" data-only="drop" aria-pressed="${modal.only === "drop"}">버림</button></div>
+          ${modal.only === "add" ? `<div class="box warn" style="margin-top:6px">「${esc(k.nm)}」 받은 사람 ${gain}명의 권한이 늘어납니다.</div>` : modal.only === "drop" ? `<div class="box ${lose ? "bad" : "ok"}" style="margin-top:6px">${lose ? `${lose}명의 권한이 줄어듭니다(그 화면 버튼을 못 씀).` : "권한이 줄어드는 사람이 없습니다."}</div>` : ""}</div>`
+          : `<div class="box ok">「${esc(g.nm)}」에만 있던 권한이 없습니다 — 권한이 줄어드는 사람이 없습니다.</div>`}
+        <div class="fld"><label for="mWhy">사유 <b>*</b></label><textarea id="mWhy" placeholder="예: 분기 정리 — 같은 업무 역할 통합">${esc(modal.why ?? "")}</textarea></div>
+        <div class="note">저장하면 그룹 교체 · 권한 추가 · 사용 안 함을 한 번에 처리하고 이력에 사유를 남깁니다.</div></div>
+        <div class="modal-f"><span class="why">${only.length && !modal.only ? "「넣기 / 버림」을 고르세요" : (modal.why ?? "").trim().length < 5 ? "사유를 5자 이상 쓰세요" : ""}</span><button class="btn" type="button" data-a="close">취소</button><button class="btn pri" type="button" data-a="mergeSave" ${ok ? "" : "disabled"}>합치기 저장</button></div>`;
+    } else if (modal.kind === "off") {
+      const r = list.find((x) => x.id === modal.id); const ok = (modal.why ?? "").trim().length >= 5;
+      m.innerHTML = `<div class="card-h"><h2 id="mTitle">사용 안 함</h2><span class="sp"></span><button class="btn sm" type="button" data-a="close">닫기</button></div><div class="card-b">
+        <div>「<b>${esc(r.nm)}</b>」을 사용 안 함으로 둡니다. 받은 사람 ${r.users}명 · 멈추는 퍼미션 ${Object.keys(r.perm).length}건</div>
+        ${r.users ? '<div class="box bad">받은 사람이 있어 권한이 줄어듭니다. 먼저 합치기를 권장합니다.</div>' : '<div class="box ok">받은 사람이 없어 아무도 권한이 줄지 않습니다.</div>'}
+        <div class="fld"><label for="mWhy">사유 <b>*</b></label><textarea id="mWhy" placeholder="예: 같은 권한 역할이 있고 쓰는 사람 없음">${esc(modal.why ?? "")}</textarea></div></div>
+        <div class="modal-f"><span class="why">${ok ? "" : "사유를 5자 이상 쓰세요"}</span><button class="btn" type="button" data-a="close">취소</button><button class="btn pri" type="button" data-a="offSave" ${ok ? "" : "disabled"}>저장</button></div>`;
+    } else if (modal.kind === "keep") {
+      const r = cur(); const ok = (modal.why ?? "").trim().length >= 5;
+      m.innerHTML = `<div class="card-h"><h2 id="mTitle">그대로 둠</h2><span class="sp"></span><button class="btn sm" type="button" data-a="close">닫기</button></div><div class="card-b">
+        <div>「<b>${esc(r.nm)}</b>」을 정리하지 않고 둡니다. 정리할 것에서 빠지고, 권한이 바뀌면 다시 나옵니다.</div>
+        <div class="fld"><label for="mWhy">사유 <b>*</b></label><textarea id="mWhy" placeholder="예: 품질팀 전용 화면이 따로 있어 분리 유지">${esc(modal.why ?? "")}</textarea></div></div>
+        <div class="modal-f"><span class="why">${ok ? "" : "사유를 5자 이상 쓰세요"}</span><button class="btn" type="button" data-a="close">취소</button><button class="btn pri" type="button" data-a="keepSave" ${ok ? "" : "disabled"}>확인</button></div>`;
+    } else if (modal.kind === "saveWhy") {
+      const r = cur(); const ok = (modal.why ?? "").trim().length >= 5;
+      m.innerHTML = `<div class="card-h"><h2 id="mTitle">비슷한 역할이 있습니다</h2></div><div class="card-b">
+        <div class="box warn">${esc(modal.msg)}</div>
+        <div class="note">기존 역할을 쓰면 새 역할을 만들지 않아도 됩니다. 그래도 저장하려면 사유를 쓰세요. 사유는 이력에 남습니다.</div>
+        <div class="fld"><label for="mWhy">사유 <b>*</b></label><textarea id="mWhy" placeholder="예: 2공장 라우팅 조회가 따로 필요(생산기술팀 요청)">${esc(modal.why ?? "")}</textarea></div></div>
+        <div class="modal-f"><span class="why">${ok ? "" : "사유를 5자 이상 쓰세요"}</span><button class="btn" type="button" data-cmp="${modal.other}">비교 보기</button><button class="btn" type="button" data-a="close">취소</button><button class="btn pri" type="button" data-a="saveForce" ${ok ? "" : "disabled"}>그래도 저장</button></div>`;
+    }
+  }
+
+  // ── 동작 ──
+  let toastT;
+  const toast = (t) => { const e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (e.hidden = true), 2800); };
+  function doSave(force) {
+    const ch = list.filter((r) => !r.sys && dirty(r));
+    if (!ch.length) { toast("저장할 변경이 없습니다."); return; }
+    for (const r of ch) {
+      if (!Object.keys(r.perm).length) { sel = r.id; toast(`「${r.nm}」에 화면을 하나 이상 넣으세요.`); render(); return; }
+      const [b, v] = best(r); const full = others(r).find((o) => inter(items(r), items(o)) === items(r).size);
+      if (v >= 1) { sel = r.id; side = "check"; toast(`저장할 수 없습니다 — 「${b.nm}」와 권한이 같습니다. 그 역할을 쓰세요.`); render(); return; }
+      if (!force && (v >= 0.9 || full)) { sel = r.id; modal = { kind: "saveWhy", other: (v >= 0.9 ? b : full).id, msg: v >= 0.9 ? `「${r.nm}」이 「${b.nm}」와 권한 ${pct(v)} 같습니다.` : `「${full.nm}」가 「${r.nm}」의 권한을 모두 가집니다.` }; render(); return; }
+    }
+    for (const r of ch) { if (r.isNew) { r.isNew = false; r.id = `ROLE_NEW_${r.n}`; sel = r.id; } base.set(r.id, JSON.stringify(r.perm)); delete st[r.id]; }
+    modal = null; toast(`저장했습니다(${ch.length}건).`); render();
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-a],[data-view],[data-side],[data-bot],[data-row],[data-pair],[data-cmp],[data-merge],[data-diff],[data-only],[data-lv],[data-tog],[data-rmo]");
+    if (!t) { if (e.target === $("scrim")) { modal = null; render(); } return; }
+    const d = t.dataset, r = cur();
+    if (d.view) { view = d.view; return render(); }
+    if (d.side) { side = d.side; return render(); }
+    if (d.bot) { bot = d.bot; return render(); }
+    if (d.row) { sel = d.row; return render(); }
+    if (d.pair) { const [a, b] = d.pair.split("|"); sel = a; cmpB = b; bot = "cmp"; view = "list"; render(); return $("bot").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    if (d.cmp) { cmpB = d.cmp; bot = "cmp"; modal = null; render(); return $("bot").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    if (d.merge) { const [gone, keep] = d.merge.split("|"); modal = { kind: "merge", gone, keep, only: null, why: "" }; return render(); }
+    if (d.diff) { diffOnly = d.diff === "1"; return render(); }
+    if (d.only) { modal.only = d.only; return render(); }
+    if (d.lv) { pickLv = d.lv; return render(); }
+    if (d.tog) { const [o, b] = d.tog.split("|"); const ts = r.perm[o]; r.perm[o] = ts.includes(b) ? ts.filter((x) => x !== b) : [...ts, b].sort((x, y) => ALLOW[o].indexOf(x) - ALLOW[o].indexOf(y)); if (!r.perm[o].includes("search") && r.perm[o].length) r.perm[o].unshift("search"); side = "check"; return render(); }
+    if (d.rmo) { delete r.perm[d.rmo]; side = "check"; return render(); }
+    switch (d.a) {
+      case "search": case "reset": if (d.a === "reset") { $("qId").value = ""; $("qNm").value = ""; $("qUse").value = ""; filt = "all"; } return render();
+      case "save": return doSave(false);
+      case "saveForce": return doSave(true);
+      case "todo": filt = "todo"; view = "list"; return render();
+      case "add": case "copy": { newN++; const id = `NEW_${newN}`; list.push(R(id, d.a === "copy" ? r.nm : `새 역할 ${newN}`, { n: newN, desc: d.a === "copy" ? r.desc : "", isNew: true, perm: {}, from: "2026-12-01" })); sel = id; side = "check"; bot = "perm"; filt = "all"; view = "list"; render(); return toast(d.a === "copy" ? "역할 정보만 복사했습니다. 퍼미션은 복사하지 않습니다." : "새 역할 행입니다. 아래에서 화면을 넣으면 오른쪽에서 바로 중복을 확인합니다."); }
+      case "del": return toast(r.users ? "받은 사람이 있는 역할은 지울 수 없습니다. 「사용 안 함」을 쓰세요." : "행삭제(지금 화면과 같음).");
+      case "cancel": if (r.isNew) { list.splice(list.indexOf(r), 1); sel = list[0].id; } else { r.perm = JSON.parse(base.get(r.id)); } return render();
+      case "bench": return toast("권한 작업대에서 이 역할을 엽니다(지금 화면과 같음).");
+      case "cmp": bot = "cmp"; cmpB = null; render(); return $("bot").scrollIntoView({ block: "nearest", behavior: "smooth" });
+      case "merge": { const b = check(r).flags.find((f) => f.k === "plus")?.base ?? best(r)[0]; const g = r.users <= b.users ? r : b, k = g === r ? b : r; modal = { kind: "merge", gone: g.id, keep: k.id, only: null, why: "" }; return render(); }
+      case "swap": [modal.gone, modal.keep] = [modal.keep, modal.gone]; modal.only = null; return render();
+      case "off": modal = { kind: "off", id: r.id, why: "" }; return render();
+      case "keep": modal = { kind: "keep", why: "" }; return render();
+      case "undo": delete st[r.id]; return render();
+      case "close": modal = null; return render();
+      case "keepSave": st[r.id] = { st: "keep", why: modal.why.trim() }; modal = null; render(); return toast("그대로 둡니다. 권한이 바뀌면 다시 할 일로 나옵니다.");
+      case "offSave": { const x = list.find((y) => y.id === modal.id); x.use = "N"; st[x.id] = { st: "done" }; modal = null; render(); return toast(`「${x.nm}」을 사용 안 함으로 저장했습니다.`); }
+      case "mergeSave": {
+        const g = list.find((x) => x.id === modal.gone), k = list.find((x) => x.id === modal.keep);
+        if (modal.only === "add") for (const [o, ts] of Object.entries(g.perm)) { k.perm[o] = [...new Set([...(k.perm[o] ?? []), ...ts])].sort((x, y) => ALLOW[o].indexOf(x) - ALLOW[o].indexOf(y)); }
+        base.set(k.id, JSON.stringify(k.perm));
+        k.users += g.users - (g.also?.[k.id] ?? 0); k.groups += g.groups; k.grp = [...k.grp, ...g.grp];
+        g.use = "N"; g.users = 0; g.groups = 0; g.grp = []; st[g.id] = { st: "done" };
+        modal = null; sel = k.id; bot = "perm"; render(); return toast(`합쳤습니다. 「${g.nm}」은 사용 안 함, 그룹은 「${k.nm}」로 바뀌었습니다.`);
+      }
+    }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal) { modal = null; render(); } if ((e.key === "Enter" || e.key === " ") && e.target.dataset?.tog) { e.preventDefault(); e.target.click(); } });
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "mWhy" && modal) { modal.why = e.target.value; const f = $("modal").querySelector(".modal-f"); const btn = f.querySelector(".btn.pri"); const need = modal.kind === "merge" && $("modal").querySelector("[data-only]") && !modal.only; btn.disabled = need || modal.why.trim().length < 5; f.querySelector(".why").textContent = need ? "「넣기 / 버림」을 고르세요" : modal.why.trim().length < 5 ? "사유를 5자 이상 쓰세요" : ""; return; }
+    const f = e.target.dataset?.f; if (f) { cur()[f] = e.target.value; renderGrid(); }
+    if (["qId", "qNm"].includes(e.target.id)) renderGrid();
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "showNew") return render();
+    if (e.target.id === "qChk") { filt = e.target.value; view = "list"; return render(); }
+    if (e.target.id === "qUse") return renderGrid();
+    if (e.target.id === "cmpSel") { cmpB = e.target.value; return render(); }
+    const o = e.target.dataset?.add; if (o) { const r = cur(); r.perm[o] = pickLv === "view" ? ["search"] : [...ALLOW[o]]; side = "check"; return render(); }
+  });
+
+  // 조사 맞춤(「이름」을/를 …)
+  const hasB = (w) => { const ch = [...w.replace(/[\s)\]』」]+$/, "")].pop() ?? ""; const c = ch.charCodeAt(0); if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 !== 0; return /[013678lmnLMN]$/.test(ch); };
+  const PAIR = { 을: ["을", "를"], 를: ["을", "를"], 은: ["은", "는"], 는: ["은", "는"], 이: ["이", "가"], 가: ["이", "가"], 과: ["과", "와"], 와: ["과", "와"] };
+  const fixJ = (s) => s.replace(/「([^」]+)」(을|를|은|는|이|가|과|와)(?![가-힣])/g, (m, w, j) => `「${w}」${PAIR[j][hasB(w) ? 0 : 1]}`);
+  const fixN = (root) => { const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = it.nextNode())) { const v = fixJ(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } };
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) fixN(n.nodeType === 3 ? n.parentNode ?? n : n); }).observe(document.body, { childList: true, subtree: true });
+
+  render(); fixN(document.body);
+})();
+</script>
+</body>
+</html>
