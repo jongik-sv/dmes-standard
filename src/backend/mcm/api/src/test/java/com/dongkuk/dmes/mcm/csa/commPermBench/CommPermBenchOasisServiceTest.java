@@ -361,6 +361,35 @@ class CommPermBenchOasisServiceTest {
         assertError(call("searchObjRoles", Map.of("objectId", "objNone"), Map.of()), "PERM_BAD_VALUE:");
     }
 
+    @Test
+    @DisplayName("searchRoleSimilar·searchRoleCompare — data.result: 같은 역할 쌍·칩·사용자 없는 역할(생성 30일 미만 제외), roleB 없이 비교")
+    void searchRoleSimilarAndCompare() {
+        // R_SAME = R_VIEW 와 같은 퍼미션, 그룹 없음. R_NEW = 방금 만든 역할(C_AT = 지금), 퍼미션 없음
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP) VALUES ('R_SAME', '같은 역할', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP, C_AT) VALUES ('R_NEW', '새 역할', 'Y', SYSTIMESTAMP)");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM)"
+                + " SELECT 'R_SAME', OBJECT_ID, BTN_PERM FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_VIEW'");
+
+        Map<String, Object> report = result(ok(call("searchRoleSimilar", Map.of(), Map.of())));
+        assertThat(report.keySet()).containsExactly(
+                "roles", "pairs", "contains", "plus", "noUser", "multiFolder", "groupPlus");
+        assertThat(rowWith(rows(report, "roles"), "ROLE_ID", "R_VIEW")).containsEntry("SIM_ROLE_ID", "R_SAME")
+                .containsEntry("SAME_YN", "Y").satisfies(x -> assertNum(x, "FOLDER_CNT", 1));
+        assertThat(rows(report, "pairs")).singleElement().satisfies(x -> {
+            assertThat(x).containsEntry("ROLE_A", "R_SAME").containsEntry("ROLE_B", "R_VIEW");
+            assertNum(x, "USER_CNT_B", 2);
+        });
+        assertThat(rows(report, "noUser")).extracting(r -> r.get("ROLE_ID")).containsExactly("R_SAME");
+
+        Map<String, Object> cmp = result(ok(call("searchRoleCompare", Map.of("roleA", "R_VIEW"), Map.of())));
+        assertThat(rows(cmp, "summary")).singleElement()
+                .satisfies(x -> assertThat(x).containsEntry("ROLE_B", "R_SAME"));
+        assertThat(rows(cmp, "rows")).isNotEmpty().allSatisfy(x -> assertThat(x).containsEntry("SIDE", "BOTH"));
+        assertThat(rowWith(rows(cmp, "rows"), "OBJECT_ID", "objA")).containsEntry("OBJECT_NM", "화면A");
+
+        assertError(call("searchRoleCompare", Map.of("roleA", "SYSADMIN"), Map.of()), "PERM_BAD_VALUE:");
+    }
+
     // ── 도우미 ─────────────────────────────────────────────────────────
 
     private static CactusResponse call(String action, Map<String, Object> params, Map<String, List<Map<String, Object>>> grids) {
@@ -463,7 +492,8 @@ class CommPermBenchOasisServiceTest {
             basePackages = {"com.dongkuk.dmes.mcm.csa.commPermBench", "com.dongkuk.dmes.mcm.csa.commPerm",
                     "com.dongkuk.dmes.mcm.security.perm"},
             excludeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = Configuration.class))
-    @Import(CommObjMngQuery.class) // searchObjRoles(PermObjRolesService)가 rolePermsOfObject 를 쓴다
+    // searchObjRoles(PermObjRolesService)가 rolePermsOfObject 를, searchRoleSimilar(PermSimBenchService)가 폴더·대표 메뉴 조회를 쓴다
+    @Import({CommObjMngQuery.class, com.dongkuk.dmes.mcm.repository.CommPermQueryRepository.class})
     static class Config {
 
         @Bean(destroyMethod = "close")
