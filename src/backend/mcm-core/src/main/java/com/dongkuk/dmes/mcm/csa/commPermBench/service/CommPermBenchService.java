@@ -252,7 +252,7 @@ public class CommPermBenchService {
         if (userId != null) {
             tree = explainer.userMenuTree(userId, changes, menuSet);
         } else {
-            if (!isSysadminRole(roleId) && !query.roleExists(roleId)) {
+            if (!isSysadminRole(roleId) && !query.roleExists(roleId) && !(source == Source.DRAFT && isDraftNewRole(changes, roleId))) {
                 throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": 없는 역할입니다 (" + roleId + ")");
             }
             tree = explainer.roleMenuTree(roleId, changes, menuSet);
@@ -270,6 +270,16 @@ public class CommPermBenchService {
                     t.folder() ? null : MenuSet.of(t.menuTp()), at == null ? null : at.size(), placesText(at, byId)).toRow());
         }
         return out;
+    }
+
+    /** 내 초안에 ROLE ADD 로 들어 있는 새 역할인가(DB 에는 아직 없다). */
+    private static boolean isDraftNewRole(List<PermChange> changes, String roleId) {
+        for (PermChange c : changes) {
+            if (PermChange.ROLE.equals(c.tp()) && PermChange.ADD.equals(c.op()) && roleId.equals(c.key1())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isSysadminRole(String roleId) {

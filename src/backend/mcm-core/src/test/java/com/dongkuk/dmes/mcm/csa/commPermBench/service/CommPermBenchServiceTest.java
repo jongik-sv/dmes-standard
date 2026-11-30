@@ -394,6 +394,18 @@ class CommPermBenchServiceTest {
         }
 
         @Test
+        @DisplayName("역할 기준 DRAFT — 초안의 ROLE ADD 로만 있는 역할은 PERM_BAD_VALUE 가 아니다. CUR 에서 같은 역할은 여전히 PERM_BAD_VALUE")
+        void draftOnlyNewRole() {
+            draft = List.of(new PermChange(PermChange.ROLE, "R_NEW", "", PermChange.ADD, null, null));
+            CommPermBenchService svc = service();
+            List<Map<String, Object>> menus = svc.searchMenuTree(req(null, "R_NEW", "DRAFT"));
+            assertThat(menus).isNotEmpty();
+            assertThat(rowOf(menus, "MENU_ID", "M_A")).containsEntry("VISIBLE", "N");
+            assertThatThrownBy(() -> svc.searchMenuTree(req(null, "R_NEW", "CUR"))).hasMessageStartingWith("PERM_BAD_VALUE:");
+            assertThatThrownBy(() -> svc.searchMenuTree(req(null, "R_NONE", "DRAFT"))).hasMessageStartingWith("PERM_BAD_VALUE:");
+        }
+
+        @Test
         @DisplayName("DRAFT 인데 저장된 변경이 없으면 CUR 과 같은 사람 범위 그래프")
         void emptyDraftUsesCurPath() {
             draft = List.of();
