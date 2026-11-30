@@ -5,15 +5,16 @@
  * - DraftBar: 바꾼 것 수·영향 사람 수·저장 상태·충돌 안내 + 이력·초안 버리기·초안 적용
  * - ImpactBlock: 타일(바꾼 것·얻는 사람·잃는 사람·화면) + 바꾼 것 목록(× 되돌리기) + 영향받는 사람(그리드, 이름을 누르면 그 사람 기준)
  */
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { IconHistory, IconX } from "@tabler/icons-react";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button } from "@dk-oasis/shared/form";
-import type { ImpactResult, PermChangeOp } from "./types";
+import type { ImpactResult, PermChangeOp, SimCheckRow } from "./types";
 import { fmtNum, type RolePermMap } from "./model";
 import { changeText, conflictText, impactPeople, keyOf, permBaseOf, type ChangeNames, type DraftMap, type ImpactPerson } from "./draft";
 import type { DraftStatus } from "./useBenchDraft";
 import { useBench } from "./parts";
+import { isNearRow, isPlusRow, pctText, recommendOf, roleEditKeys, similarRows, splitIds, verdictText } from "./similar";
 
 /** 서버 시각(「yyyy-MM-dd HH:mm:ss」 또는 ISO 「…T…」) → 「11-27 14:05:09」. */
 export function fmtTime(iso: string | null): string {
@@ -153,7 +154,125 @@ export interface ImpactBlockProps {
   userId: string | null;
   onRevert: (key: string) => void;
   onSelectUser: (userId: string) => void;
+  /** ④ 「권장안으로 변경」. 없으면 단추를 보이지 않는다. */
+  onRecommend?: (row: SimCheckRow) => void;
 }
+
+const SIM_CARD = { border: "1px solid var(--color-border-light)", borderRadius: "var(--radius-sm)", padding: "6px 8px", gap: 4 } as const;
+
+const VerdictChip = ({ verdict }: { verdict: SimCheckRow["VERDICT"] }) =>
+  verdict === "BLOCK" ? <span className="pb-st del">적용 불가</span> : <span className="pb-st mod">사유 입력 필요</span>;
+
+/**
+ * 비슷한 역할(②)·기존 역할 + 화면 추가(④) — 시안 장면 ②④. 판정은 서버 impact 의 similar 를 그대로 보인다.
+ * similar 가 없는 서버·해당 줄이 없는 초안이면 아무것도 그리지 않는다.
+ */
+const SimilarBlock = memo(function SimilarBlock({ rows, changes, names, canEdit, counting, onRecommend }: {
+  rows: readonly SimCheckRow[];
+  changes: DraftMap;
+  names: ChangeNames;
+  canEdit: boolean;
+  /** 저장 대기·다시 세는 중 — 앞 초안의 판정이라 단추를 막는다. */
+  counting: boolean;
+  onRecommend?: (row: SimCheckRow) => void;
+}) {
+  const { base } = useBench();
+  /** 되돌릴 초안 퍼미션 줄이 있어 확인을 기다리는 역할. */
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const near = rows.filter(isNearRow);
+  const plus = rows.filter(isPlusRow);
+  if (!near.length && !plus.length) return null;
+  const quoted = (ids: readonly string[], name: (id: string) => string) => ids.map((id) => `「${name(id)}」`).join(", ");
+  return (
+    <>
+      {near.length > 0 && (
+        <>
+          <h4 className="pb-sub">
+            비슷한 역할 <span className="pb-small pb-muted">고친 역할과 가장 비슷한 사용 중 역할</span>
+          </h4>
+          {near.map((r) => (
+            <div key={r.ROLE_ID} className="pb-stack" style={SIM_CARD} data-testid="pb-sim-near">
+              <span>
+                <b>「{names.role(r.ROLE_ID)}」</b> <span className="pb-mono pb-faint">{r.ROLE_ID}</span> <VerdictChip verdict={r.VERDICT} />
+              </span>
+              <span className="pb-small">{verdictText(r, r.SIM_ROLE_ID ? names.role(r.SIM_ROLE_ID) : "-")}</span>
+            </div>
+          ))}
+        </>
+      )}
+      {plus.length > 0 && (
+        <>
+          <h4 className="pb-sub">
+            기존 역할 + 화면 추가 <span className="pb-small pb-muted">새 권한 묶음 대신 기존 역할과 추가 역할을 줄 수 있습니다</span>
+          </h4>
+          {plus.map((r) => {
+            const baseId = r.PLUS_BASE_ROLE_ID as string;
+            const screens = splitIds(r.PLUS_OBJECT_IDS);
+            const rec = recommendOf(r, base, changes);
+            const editCnt = roleEditKeys(changes, r.ROLE_ID).length;
+            const locked = !canEdit || counting;
+            return (
+              <div key={r.ROLE_ID} className="pb-stack" style={SIM_CARD} data-testid="pb-sim-plus">
+                <span>
+                  <b>「{names.role(r.ROLE_ID)}」</b> = 기존 역할 「{names.role(baseId)}」 + 화면 {fmtNum(screens.length)}개{" "}
+                  {r.REASON_CD === "PLUS" && <VerdictChip verdict={r.VERDICT} />}
+                </span>
+                <span className="pb-small pb-muted">
+                  {/* CONTAIN_PCT·SIM_ROLE_ID 는 가장 비슷한 역할 기준이라, 기존 역할과 같을 때만 포함률을 보인다 */}
+                  {r.SIM_ROLE_ID === baseId && r.CONTAIN_PCT != null ? `포함률 ${pctText(r.CONTAIN_PCT)} · ` : ""}추가한 화면: {screens.map(names.object).join(", ")}
+                </span>
+                {!splitIds(r.ALT_ROLE_IDS).length ? (
+                  <span className="pb-notice">추가 역할 없음 — 2단계. 줘도 권한이 늘지 않는 기존 추가 역할이 없습니다.</span>
+                ) : rec && rec.groupIds.length > 0 ? (
+                  <>
+                    <span className="pb-small">
+                      권장안: {quoted(rec.groupIds, names.group)} 그룹에서 「{names.role(r.ROLE_ID)}」을(를) 빼고 {quoted(rec.addRoleIds, names.role)} 역할을 넣습니다. 달라지는 권한은 아래
+                      「영향받는 사람」에서 확인합니다.
+                    </span>
+                    {onRecommend &&
+                      (confirmId === r.ROLE_ID && editCnt > 0 ? (
+                        <>
+                          <span className="pb-notice" role="alert">
+                            역할 「{names.role(r.ROLE_ID)}」의 초안 변경 {fmtNum(editCnt)}줄을 되돌립니다.
+                          </span>
+                          <span>
+                            <Button
+                              size="mini"
+                              variant="primary"
+                              disabled={locked}
+                              onClick={() => {
+                                setConfirmId(null);
+                                onRecommend(r);
+                              }}
+                            >
+                              되돌리고 변경
+                            </Button>{" "}
+                            <Button size="mini" onClick={() => setConfirmId(null)}>
+                              취소
+                            </Button>
+                          </span>
+                        </>
+                      ) : (
+                        <span>
+                          <Button size="mini" variant="primary" disabled={locked} onClick={() => (editCnt ? setConfirmId(r.ROLE_ID) : onRecommend(r))}>
+                            권장안으로 변경
+                          </Button>
+                        </span>
+                      ))}
+                  </>
+                ) : (
+                  <span className="pb-small pb-muted">
+                    이 역할을 받는 그룹이 없습니다.{editCnt ? " 이 역할의 퍼미션 변경은 남아 있습니다. 남아 있으면 적용할 때 이 판정이 그대로 걸립니다. 필요 없으면 「바꾼 것」에서 × 로 되돌립니다." : ""}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </>
+      )}
+    </>
+  );
+});
 
 interface ChangeItem {
   key: string;
@@ -208,6 +327,7 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
     [changes, basePerms, names],
   );
   const people = useMemo(() => impactPeople(impact?.impacts ?? []), [impact]);
+  const simRows = useMemo(() => similarRows(impact), [impact]);
   const onRow = useCallback((r: Record<string, unknown>) => onSelectUser(String(r.USER_ID)), [onSelectUser]);
   const sum = impact?.summary[0];
   const counting = p.pending || p.impactLoading;
@@ -247,6 +367,7 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
           <span>바뀌는 화면</span>
         </div>
       </div>
+      <SimilarBlock rows={simRows} changes={changes} names={names} canEdit={p.canEdit} counting={counting} onRecommend={p.onRecommend} />
       <h4 className="pb-sub">
         바꾼 것 <span className="pb-small pb-muted">× 로 하나씩 되돌립니다</span>
       </h4>

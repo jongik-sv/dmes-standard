@@ -18,7 +18,7 @@ import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle 
 import { createPermBenchApi } from "./api";
 import { useReloadOnReturn } from "./nav";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
-import { PermApplyError, type YN } from "./types";
+import { PermApplyError, type SimCheckRow, type YN } from "./types";
 import { benchErrorText, needConfirmText, scopeNames } from "./draft";
 import { BenchContext, type BenchCtx } from "./parts";
 import { PeopleCol } from "./PeopleCol";
@@ -189,9 +189,9 @@ export default function CommPermBenchPage() {
   }, [flush]);
   const onApplyClose = useCallback(() => setApplyOpen(false), []);
   const onApply = useCallback(
-    async (memo: string, confirmLoss: YN): Promise<ApplyOutcome> => {
+    async (memo: string, confirmLoss: YN, simReason?: string): Promise<ApplyOutcome> => {
       try {
-        const r = await apply(memo, confirmLoss);
+        const r = await apply(memo, confirmLoss, simReason);
         const row = r.result[0];
         setConflict(null);
         reload();
@@ -215,6 +215,10 @@ export default function CommPermBenchPage() {
   const onHistory = useCallback(() => setHistoryOpen(true), []);
   const onHistoryClose = useCallback(() => setHistoryOpen(false), []);
 
+  // ④ 「권장안으로 변경」 — base 는 현재 값 색인
+  const { recommend } = draft;
+  const onRecommend = useCallback((row: SimCheckRow) => base && recommend(row, base), [recommend, base]);
+
   const pending = draft.dirty || draft.saving;
   const footer = useMemo(
     () =>
@@ -229,9 +233,10 @@ export default function CommPermBenchPage() {
           userId={by === "person" ? userId : null}
           onRevert={edit.revert}
           onSelectUser={actions.selectUser}
+          onRecommend={onRecommend}
         />
       ) : null,
-    [sel.phase, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, by, userId, edit.revert, actions.selectUser],
+    [sel.phase, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, by, userId, edit.revert, actions.selectUser, onRecommend],
   );
 
   const menuCol = (

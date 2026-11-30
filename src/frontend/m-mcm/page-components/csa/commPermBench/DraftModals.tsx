@@ -8,7 +8,8 @@
  *   시안에 자리가 없어 초안 막대 「이력」 단추로 연다.
  * 창 안 입력(메모)은 창 안 상태 — 한 글자마다 화면 루트를 다시 그리지 않는다.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { BenchContext } from "./parts";
 import { Modal, ModalFill } from "@dk-oasis/shared/modal";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, DateRangePicker, Textarea } from "@dk-oasis/shared/form";
@@ -16,6 +17,7 @@ import type { HistoryDtlRow, HistoryRow, ImpactResult, PermBenchApi, YN } from "
 import { fmtNum, type BenchIndex } from "./model";
 import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, impactPeople, type ApplyOutcome } from "./draft";
 import { fmtTime } from "./DraftParts";
+import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, similarRows, simPrefixRoom, verdictText } from "./similar";
 
 /** onApply 결과 — draft.ts 정의. done·error 는 창을 닫고(error 는 화면이 메시지를 보였다, 초안은 남는다) confirm 만 창을 남긴다. */
 export type { ApplyOutcome };
@@ -28,17 +30,29 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
   /** 영향을 다시 세는 중(저장 뒤 impact 응답 전) — 앞 초안의 수·명단을 보이지 않는다(f3 리뷰 10). */
   impactLoading: boolean;
   onClose: () => void;
-  onApply: (memo: string, confirmLoss: YN) => Promise<ApplyOutcome>;
+  /** simReason = 비슷한 역할(WARN)이 있을 때만 온다. */
+  onApply: (memo: string, confirmLoss: YN, simReason?: string) => Promise<ApplyOutcome>;
 }) {
   const [memo, setMemo] = useState("");
+  const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sum = impact?.summary[0];
   const losers = useMemo(() => impactPeople(impact?.impacts ?? []).filter((x) => x.LOSE_CNT > 0), [impact]);
 
+  // 비슷한 역할 판정(role-dedup ②④): BLOCK = 적용 잠금, WARN = 사유 필수. similar 가 없는 서버면 둘 다 비어 그대로다
+  const gate = useMemo(() => applyGate(similarRows(impact)), [impact]);
+  const blocked = !impactLoading && gate.blocked.length > 0;
+  const needReason = !impactLoading && !blocked && gate.warned.length > 0;
+  const textMax = SIM_MEMO_MAX - simPrefixRoom(gate.warned);
+  const tooLong = needReason && memo.trim().length + reason.trim().length > textMax;
+  const locked = busy || impactLoading || blocked || (needReason && (reason.trim().length < SIM_REASON_MIN || tooLong));
+  const bench = useContext(BenchContext);
+  const roleText = (id: string | null) => (id ? bench?.base.roleById.get(id)?.ROLE_NM ?? id : "-");
+
   const run = async (confirmLoss: YN) => {
     setBusy(true);
-    const r = await onApply(memo.trim(), confirmLoss);
+    const r = await onApply(memo.trim(), confirmLoss, needReason ? reason.trim() : undefined);
     setBusy(false);
     const next = applyModalNext(r);
     if (next.close) onClose();
@@ -50,7 +64,7 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
       <Button onClick={onClose} disabled={busy}>
         취소
       </Button>
-      <Button variant="danger" onClick={() => void run("Y")} disabled={busy}>
+      <Button variant="danger" onClick={() => void run("Y")} disabled={locked}>
         잃는 사람이 있어도 적용
       </Button>
     </>
@@ -59,7 +73,7 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
       <Button onClick={onClose} disabled={busy}>
         취소
       </Button>
-      <Button variant="primary" onClick={() => void run("N")} disabled={busy}>
+      <Button variant="primary" onClick={() => void run("N")} disabled={locked}>
         적용
       </Button>
     </>
@@ -83,7 +97,39 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
                 {fmtNum(sum.SCREEN_CNT)}개
               </p>
             )}
+            {blocked && (
+              <div className="pb-err" role="alert">
+                권한이 같은 역할이 있어 적용할 수 없습니다. 기존 역할을 사용하거나 권한을 고칩니다.
+                {gate.blocked.map((r) => (
+                  <div key={r.ROLE_ID}>
+                    「{roleText(r.ROLE_ID)}」 — {verdictText(r, roleText(r.SIM_ROLE_ID))}
+                  </div>
+                ))}
+              </div>
+            )}
             <Textarea value={memo} onChange={setMemo} rows={3} maxLength={1000} placeholder="적용 메모(이력에 남습니다)" aria-label="적용 메모" />
+            {needReason && (
+              <>
+                <div className="pb-notice" role="status">
+                  비슷한 역할이 있습니다. 그래도 적용하는 사유를 {SIM_REASON_MIN}자 이상 넣습니다.
+                  {gate.warned.map((r) => (
+                    <div key={r.ROLE_ID}>
+                      「{roleText(r.ROLE_ID)}」 —{" "}
+                      {r.REASON_CD === "PLUS" ? `기존 역할 「${roleText(r.PLUS_BASE_ROLE_ID)}」에 화면만 추가` : verdictText(r, roleText(r.SIM_ROLE_ID))}
+                    </div>
+                  ))}
+                </div>
+                <Textarea value={reason} onChange={setReason} rows={2} maxLength={1000} placeholder="사유(이력에 남습니다)" aria-label="유사 역할 사유" />
+                <span className="pb-small pb-muted">
+                  {fmtNum(reason.trim().length)}자 / {SIM_REASON_MIN}자 이상
+                </span>
+                {tooLong && (
+                  <span className="pb-err" role="alert">
+                    메모와 사유를 합쳐 {fmtNum(textMax)}자까지 넣을 수 있습니다.
+                  </span>
+                )}
+              </>
+            )}
           </>
         ) : (
           <>

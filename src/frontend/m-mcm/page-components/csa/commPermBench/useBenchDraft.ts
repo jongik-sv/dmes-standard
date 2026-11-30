@@ -14,8 +14,10 @@
  * 실패 글은 onError 로 알린다(화면이 메시지로 보인다). 자동 저장이 앞과 같은 오류로 다시 실패하면 막대 글만 두고 다시 알리지 않는다(f3 리뷰 7).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PermApplyError, type ApplyResult, type DraftResult, type ImpactResult, type PermBenchApi, type YN } from "./types";
+import { PermApplyError, type ApplyParams, type ApplyResult, type DraftResult, type ImpactResult, type PermBenchApi, type SimCheckRow, type YN } from "./types";
 import { EMPTY_DRAFT, draftRows, draftSig, parseChangesJson, type DraftMap } from "./draft";
+import type { BenchIndex } from "./model";
+import { applyRecommend, similarRows, simErrorText } from "./similar";
 
 /** 마지막 편집 뒤 저장까지 기다리는 시간(ms). */
 export const SAVE_DELAY_MS = 600;
@@ -61,8 +63,13 @@ export interface BenchDraft {
   flush: () => Promise<boolean>;
   /** 남은 저장 뒤에 서버 초안을 버린다. 버렸으면 true(실패는 onError 로 알리고 false). */
   discard: () => Promise<boolean>;
-  /** 남은 저장을 끝낸 뒤 적용한다. 실패는 그대로 던진다(PermApplyError · 저장 실패는 DraftSaveError). */
-  apply: (memo: string, confirmLoss: YN) => Promise<ApplyResult>;
+  /**
+   * 남은 저장을 끝낸 뒤 적용한다. simReason = 비슷한 역할이 있어도 적용하는 사유(있을 때만 보낸다).
+   * 실패는 그대로 던진다(PermApplyError · 저장 실패는 DraftSaveError · 유사 역할 거절은 읽는 글로 바꾼 Error).
+   */
+  apply: (memo: string, confirmLoss: YN, simReason?: string) => Promise<ApplyResult>;
+  /** ④ 「권장안으로 변경」 — 그룹 ↔ 역할 줄만 바꾼다. cur = 현재 값 색인. */
+  recommend: (row: SimCheckRow, cur: BenchIndex) => void;
   /** 서버 초안을 다시 읽는다(읽기 실패 뒤). */
   reloadDraft: () => void;
 }
@@ -140,6 +147,8 @@ export function useBenchDraft(api: PermBenchApi, { enabled, onSaved, onError }: 
         (e: unknown) => {
           if (seq !== impactSeq.current) return;
           setImpactLoading(false);
+          // 앞 초안의 유사 판정으로 적용을 잠그거나 권장안을 바꾸지 않게 지운다(적용 때 서버가 다시 확인한다)
+          setImpact((prev) => (prev && similarRows(prev).length ? { ...prev, similar: [] } : prev));
           if (isCode(e, "PERM_DRAFT_CORRUPT")) markCorrupt();
           cb.current.onError?.(e);
         },
@@ -326,22 +335,31 @@ export function useBenchDraft(api: PermBenchApi, { enabled, onSaved, onError }: 
   }, [api, reset]);
 
   const apply = useCallback(
-    async (memo: string, confirmLoss: YN) => {
+    async (memo: string, confirmLoss: YN, simReason?: string) => {
       if (statusRef.current !== "ready") throw new Error("초안을 고칠 수 없는 상태라 적용하지 않았습니다.");
       const ok = await flush();
       // 저장 실패는 runSave 가 이미 알렸다 — 원래 오류를 담아 던져 화면이 다시 알리지 않게 한다(f3 리뷰 6)
       if (!ok) throw new DraftSaveError(lastSaveErr.current);
       try {
-        const res = await api.apply({ memo, confirmLoss });
+        const params: ApplyParams = simReason ? { memo, confirmLoss, simReason } : { memo, confirmLoss };
+        const res = await api.apply(params);
         reset();
         return res;
       } catch (e) {
         if (isCode(e, "PERM_DRAFT_CORRUPT")) markCorrupt();
+        const sim = simErrorText(e);
+        if (sim) {
+          // 서버가 보는 판정이 화면의 영향보다 새롭다 — 영향을 다시 세어 적용 창의 판정을 맞춘다
+          refreshImpact(draftRef.current.size);
+          throw new Error(sim, { cause: e });
+        }
         throw e;
       }
     },
-    [api, flush, reset, markCorrupt],
+    [api, flush, reset, markCorrupt, refreshImpact],
   );
+
+  const recommend = useCallback((row: SimCheckRow, cur: BenchIndex) => mutate((d) => applyRecommend(d, cur, row)), [mutate]);
 
   const reloadDraft = useCallback(() => {
     setStatus("loading");
@@ -352,8 +370,8 @@ export function useBenchDraft(api: PermBenchApi, { enabled, onSaved, onError }: 
   return useMemo(
     () => ({
       status, draft, savedCount: saved.count, savedAt: saved.at, dirty, saving, discarding, saveError, impact, impactLoading,
-      mutate, rebase, flush, discard, apply, reloadDraft,
+      mutate, rebase, flush, discard, apply, recommend, reloadDraft,
     }),
-    [status, draft, saved, dirty, saving, discarding, saveError, impact, impactLoading, mutate, rebase, flush, discard, apply, reloadDraft],
+    [status, draft, saved, dirty, saving, discarding, saveError, impact, impactLoading, mutate, rebase, flush, discard, apply, recommend, reloadDraft],
   );
 }

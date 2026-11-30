@@ -1,0 +1,107 @@
+/**
+ * 비슷한 역할 점검(role-dedup 1단계 ②④) 순수 계산 — 서버 impact 의 similar 줄 해석·판정 글·권장안 변경 목록·적용 창 판정.
+ * 계약 정본: docs/perm-bench/role-copy-dedup/phase1-contract.md §3. 판정(VERDICT)은 서버가 한다 — 화면은 다시 계산하지 않는다.
+ */
+import { keyOf, overlayBench, revertChange, setLink, type DraftMap } from "./draft";
+import { rolesOfGroup, type BenchIndex } from "./model";
+import { PERM_SYSADMIN_ROLE_ID, type ImpactResult, type SimCheckRow } from "./types";
+
+/** 서버 impact 의 similar. 옛 서버(칸 없음)·영향 없음 = 빈 목록. */
+export const similarRows = (impact: ImpactResult | null): readonly SimCheckRow[] => impact?.similar ?? [];
+
+export const splitIds = (csv: string | null | undefined): string[] => (csv ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
+export const pctText = (v: number | null): string => (v == null ? "-" : `${Number(v).toFixed(1)}%`);
+
+/** 사유 최소 글자 수(서버와 같다). */
+export const SIM_REASON_MIN = 5;
+/** 메모 + 사유 합계 최대 글자 수(서버 VALIDATION). */
+export const SIM_MEMO_MAX = 1000;
+
+/**
+ * 서버가 APPLY_MEMO 에 사유·메모 말고 더 붙이는 글자 수(합계 1000자에 들어간다). PermApplyService.simMemo 형식:
+ * 「[유사] R≈S 92.0%, R2≈S2 96.0% · 사유: …( · 메모: …)」. PLUS 줄의 S 는 기존 역할이다.
+ */
+export const simPrefixRoom = (warned: readonly SimCheckRow[]): number =>
+  warned.reduce(
+    (n, r) => n + r.ROLE_ID.length + ((r.REASON_CD === "PLUS" ? r.PLUS_BASE_ROLE_ID : r.SIM_ROLE_ID) ?? "?").length + " 100.0%≈, ".length,
+    "[유사]  · 사유:  · 메모: ".length,
+  );
+
+/** ② 에 보일 줄 — 비슷한 역할 판정(동일·유사·근소 차이). */
+export const isNearRow = (r: SimCheckRow): boolean => r.VERDICT !== "OK" && r.REASON_CD !== "PLUS" && r.REASON_CD !== "NONE";
+/** ④ 에 보일 줄 — 기존 역할 + 화면 추가. ② 판정이 앞서도 기존 역할이 오면 함께 보인다. */
+export const isPlusRow = (r: SimCheckRow): boolean => r.VERDICT !== "OK" && !!r.PLUS_BASE_ROLE_ID;
+
+/** ② 판정 글. other = 비슷한 역할 이름. */
+export function verdictText(r: SimCheckRow, other: string): string {
+  if (r.VERDICT === "BLOCK") return `「${other}」과(와) 권한이 같습니다. 새로 만들지 말고 기존 역할을 사용합니다.`;
+  const same = `「${other}」과(와) 권한 일치율 ${pctText(r.SAME_PCT)} · 화면 일치율 ${pctText(r.SCREEN_PCT)}`;
+  return r.REASON_CD === "DIFF_SMALL" ? `${same} · 차이 ${r.DIFF_CNT ?? "-"}개` : same;
+}
+
+export interface ApplyGate {
+  /** 권한이 같은 역할이 있어 적용할 수 없는 줄. */
+  blocked: readonly SimCheckRow[];
+  /** 사유가 필요한 줄. */
+  warned: readonly SimCheckRow[];
+}
+
+export const applyGate = (rows: readonly SimCheckRow[]): ApplyGate => ({
+  blocked: rows.filter((r) => r.VERDICT === "BLOCK"),
+  warned: rows.filter((r) => r.VERDICT === "WARN"),
+});
+
+// ── ④ 권장안(GRP_ROLE 변경만) ───────────────────────────────
+
+export interface Recommend {
+  /** 지금(초안 얹은 값) 그 역할을 주는 그룹. */
+  groupIds: string[];
+  /** 그 역할 대신 줄 역할(기존 역할 + 추가 역할). */
+  addRoleIds: string[];
+}
+
+/** 권장안. 추가 역할 후보가 없으면 null(새 추가 역할 만들기 = 2단계). cur = 현재 값 색인. */
+export function recommendOf(r: SimCheckRow, cur: BenchIndex, d: DraftMap): Recommend | null {
+  const alt = splitIds(r.ALT_ROLE_IDS);
+  if (!r.PLUS_BASE_ROLE_ID || !alt.length) return null;
+  const addRoleIds = [...new Set([r.PLUS_BASE_ROLE_ID, ...alt])].filter((x) => x !== r.ROLE_ID && x !== PERM_SYSADMIN_ROLE_ID);
+  return { groupIds: [...(overlayBench(cur, d).roleGroups.get(r.ROLE_ID) ?? [])], addRoleIds };
+}
+
+/** 그 역할의 이 초안 퍼미션 줄(ROLE_OBJ) 키. */
+export const roleEditKeys = (d: DraftMap, roleId: string): string[] =>
+  [...d.values()].filter((c) => c.TP === "ROLE_OBJ" && c.KEY1 === roleId).map(keyOf);
+
+/**
+ * 권장안을 초안에 반영한다: 그 역할을 주는 그룹마다 역할을 빼고 권장 역할을 넣고, 그 역할의 초안 퍼미션 줄은 되돌린다
+ * (남기면 서버가 같은 판정을 계속 낸다). 현재 값은 바꾸지 않는다.
+ */
+export function applyRecommend(d: DraftMap, cur: BenchIndex, r: SimCheckRow): DraftMap {
+  const rec = recommendOf(r, cur, d);
+  if (!rec || !rec.groupIds.length) return d;
+  let next = roleEditKeys(d, r.ROLE_ID).reduce(revertChange, d);
+  for (const g of rec.groupIds) {
+    const curRoles = rolesOfGroup(cur, g);
+    next = setLink(next, "GRP_ROLE", g, r.ROLE_ID, false, curRoles.includes(r.ROLE_ID));
+    for (const add of rec.addRoleIds) next = setLink(next, "GRP_ROLE", g, add, true, curRoles.includes(add));
+  }
+  return next;
+}
+
+// ── apply 실패 글 ────────────────────────────────────────────
+
+/** 서버의 PERM_SIM_SAME·PERM_SIM_REASON → 사람이 읽는 글. 그 밖의 실패는 null. */
+export function simErrorText(e: unknown): string | null {
+  if (!(e instanceof Error)) return null;
+  // api.ts 가 아는 코드면 code + 상세, 모르면 message 가 「CODE: 상세」 원문이다
+  const code = (e as { code?: unknown }).code;
+  const full = typeof code === "string" ? `${code}: ${e.message}` : e.message;
+  const m = /^(PERM_SIM_SAME|PERM_SIM_REASON)\s*(?::\s*([\s\S]*))?$/.exec(full.trim());
+  if (!m) return null;
+  const detail = (m[2] ?? "").replace(/^PERM_SIM_(SAME|REASON)\s*:\s*/, "").trim();
+  const tail = detail ? ` (${detail})` : "";
+  return m[1] === "PERM_SIM_SAME"
+    ? `권한이 같은 역할이 있어 적용하지 않았습니다. 초안은 그대로 있습니다. 기존 역할을 사용하거나 권한을 고칩니다.${tail}`
+    : `비슷한 역할이 있어 사유 ${SIM_REASON_MIN}자 이상이 필요합니다. 적용 창에서 사유를 넣고 다시 적용합니다.${tail}`;
+}

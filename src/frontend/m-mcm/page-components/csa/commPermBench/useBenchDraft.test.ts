@@ -179,4 +179,31 @@ describe("useBenchDraft — 저장 줄", () => {
     await tick(SAVE_DELAY_MS);
     expect(state.status).toBe("corrupt");
   });
+
+  it("영향 다시 세기에 실패하면 앞 초안의 유사 판정을 지운다", async () => {
+    f.setSave((req) => Promise.resolve(okDraft(req.grids.changes.rows.length)));
+    f.api.impact = vi.fn()
+      .mockResolvedValueOnce({ summary: [], impacts: [], similar: [{ ROLE_ID: "R1", VERDICT: "BLOCK" }] })
+      .mockRejectedValueOnce(new Error("실패"));
+    await edit("G1");
+    await tick(SAVE_DELAY_MS);
+    expect((state.impact as unknown as { similar: unknown[] }).similar).toHaveLength(1);
+    await edit("G2");
+    await tick(SAVE_DELAY_MS);
+    expect((state.impact as unknown as { similar: unknown[] }).similar).toHaveLength(0);
+  });
+
+  it("적용은 사유를 simReason 으로 보내고, 서버의 유사 역할 거절은 읽는 글로 던지며 초안을 남긴다", async () => {
+    const apply = vi.fn(() => Promise.reject(new Error("PERM_SIM_REASON: R1")));
+    f.api.apply = apply;
+    f.setSave(() => Promise.resolve(okDraft(1)));
+    await edit("G1");
+    let err: unknown;
+    await act(async () => {
+      err = await state.apply("메모", "N", "업무가 달라 따로 둡니다").catch((e: unknown) => e);
+    });
+    expect(apply).toHaveBeenCalledWith({ memo: "메모", confirmLoss: "N", simReason: "업무가 달라 따로 둡니다" });
+    expect((err as Error).message).toContain("사유 5자 이상");
+    expect(state.draft.size).toBe(1);
+  });
 });
