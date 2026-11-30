@@ -8,6 +8,7 @@ package com.dongkuk.dmes.mcm.csa.commPerm;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
+import com.dongkuk.dmes.mcm.security.service.ActiveMemberships;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -44,9 +45,8 @@ public final class MembershipGrants {
                 .filter(m -> !ended(m, now))
                 .map(SecUserMapping::getRoleGroupId)
                 .collect(Collectors.toSet());
-        return mappings.findByUserId(userIdCopy).stream()
+        return ActiveMemberships.of(mappings, userIdCopy, now).stream()
                 .filter(m -> !held.contains(m.getRoleGroupId()))
-                .filter(m -> UserGroupPeriod.active(m.getStartActiveDate(), m.getEndActiveDate(), now))
                 .toList();
     }
 

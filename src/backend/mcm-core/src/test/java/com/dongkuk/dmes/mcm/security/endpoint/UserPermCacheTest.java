@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.security.endpoint;
 
+import com.dongkuk.dmes.mcm.security.service.MembershipRows;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecPerm;
 import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
@@ -49,8 +50,8 @@ class UserPermCacheTest {
     @Test
     @DisplayName("toKeyStrings — 브레이크글라스(freepass=true) 시에만 SYSADMIN 와일드카드 [\"*\"]")
     void sysadmin_wildcard_breakglass_only() {
-        when(secUserMappingRepository.findRoleGroupIdsByUserId("admin"))
-                .thenReturn(List.of("ROLE_GROUP_SYSADMIN"));
+        when(secUserMappingRepository.findByUserId("admin"))
+                .thenReturn(MembershipRows.permanent("admin", "ROLE_GROUP_SYSADMIN"));
         when(secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(List.of("ROLE_GROUP_SYSADMIN")))
                 .thenReturn(List.of("SYSADMIN"));
 
@@ -60,8 +61,8 @@ class UserPermCacheTest {
     @Test
     @DisplayName("toKeyStrings — 순수 RBAC(기본) 은 SYSADMIN 도 실키 열거 (2026-07-30 프리패스 제거)")
     void sysadmin_real_keys_by_default() {
-        when(secUserMappingRepository.findRoleGroupIdsByUserId("admin"))
-                .thenReturn(List.of("ROLE_GROUP_SYSADMIN"));
+        when(secUserMappingRepository.findByUserId("admin"))
+                .thenReturn(MembershipRows.permanent("admin", "ROLE_GROUP_SYSADMIN"));
         when(secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(List.of("ROLE_GROUP_SYSADMIN")))
                 .thenReturn(List.of("SYSADMIN"));
 
@@ -87,8 +88,8 @@ class UserPermCacheTest {
     @Test
     @DisplayName("toKeyStrings — 일반 사용자: module/objId/action 소문자 정렬, serviceId 드롭")
     void normal_keys() {
-        when(secUserMappingRepository.findRoleGroupIdsByUserId("test3"))
-                .thenReturn(List.of("ROLE_GROUP_MCM_VIEWER"));
+        when(secUserMappingRepository.findByUserId("test3"))
+                .thenReturn(MembershipRows.permanent("test3", "ROLE_GROUP_MCM_VIEWER"));
         when(secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(List.of("ROLE_GROUP_MCM_VIEWER")))
                 .thenReturn(List.of("MCM_VIEWER"));
 
@@ -116,7 +117,7 @@ class UserPermCacheTest {
     @Test
     @DisplayName("toKeyStrings — roleGroup 미매핑 사용자는 빈 List")
     void empty_user() {
-        when(secUserMappingRepository.findRoleGroupIdsByUserId("ghost")).thenReturn(List.of());
+        when(secUserMappingRepository.findByUserId("ghost")).thenReturn(List.of());
 
         assertThat(cache().toKeyStrings("ghost")).isEmpty();
     }

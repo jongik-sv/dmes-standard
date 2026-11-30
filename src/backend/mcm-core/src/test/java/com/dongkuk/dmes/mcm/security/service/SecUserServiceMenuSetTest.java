@@ -96,7 +96,7 @@ class SecUserServiceMenuSetTest {
     void fixture() {
         when(identity.requireUserId()).thenReturn("u1");
         when(identity.currentUserId()).thenReturn("u1");
-        when(userMapping.findRoleGroupIdsByUserId("u1")).thenReturn(List.of("G1"));
+        when(userMapping.findByUserId("u1")).thenReturn(MembershipRows.permanent("u1", "G1"));
         when(groupMapping.findRoleIdsByRoleGroupIdIn(List.of("G1"))).thenReturn(List.of("R1"));
         when(menuCatalog.snapshot()).thenReturn(MenuCatalog.Snapshot.of(
                 List.of(menu("objA_WEB", "webGrp", "objA", "WEB", "001"),

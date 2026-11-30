@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.menu;
 
+import com.dongkuk.dmes.mcm.security.service.MembershipRows;
 import com.dongkuk.dmes.mcm.common.event.MenuChangedEvent;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.entity.SecMenu;
@@ -243,8 +244,8 @@ class MenuCatalogCallersSelectCountTest {
         // hasAuthority 는 mock 기본값 false — SYSADMIN 아님
 
         SecUserMappingRepository userMappingRepo = mock(SecUserMappingRepository.class);
-        when(userMappingRepo.findRoleGroupIdsByUserId("userA")).thenReturn(List.of("RG_A"));
-        when(userMappingRepo.findRoleGroupIdsByUserId("userB")).thenReturn(List.of("RG_B"));
+        when(userMappingRepo.findByUserId("userA")).thenReturn(MembershipRows.permanent("userA", "RG_A"));
+        when(userMappingRepo.findByUserId("userB")).thenReturn(MembershipRows.permanent("userB", "RG_B"));
         SecRoleGroupMappingRepository roleGroupRepo = mock(SecRoleGroupMappingRepository.class);
         when(roleGroupRepo.findRoleIdsByRoleGroupIdIn(List.of("RG_A"))).thenReturn(List.of("ROLE_A"));
         when(roleGroupRepo.findRoleIdsByRoleGroupIdIn(List.of("RG_B"))).thenReturn(List.of("ROLE_B"));

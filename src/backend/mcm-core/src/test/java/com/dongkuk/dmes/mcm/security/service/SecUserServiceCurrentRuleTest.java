@@ -110,7 +110,7 @@ class SecUserServiceCurrentRuleTest {
     private void login(String userId, String groupId, String... roleIds) {
         when(identity.requireUserId()).thenReturn(userId);
         when(identity.currentUserId()).thenReturn(userId);
-        when(userMapping.findRoleGroupIdsByUserId(userId)).thenReturn(List.of(groupId));
+        when(userMapping.findByUserId(userId)).thenReturn(MembershipRows.permanent(userId, groupId));
         when(groupMapping.findRoleIdsByRoleGroupIdIn(List.of(groupId))).thenReturn(List.of(roleIds));
     }
 

@@ -106,7 +106,7 @@ class RuntimeV2SwitchTest {
     @DisplayName("perm-model=legacy 면 로더를 부르지 않고 옛 계산(옛 저장소)")
     void legacyIgnoresLoader() {
         Loader loader = new Loader(g());
-        when(userMapping.findRoleGroupIdsByUserId("u1")).thenReturn(List.of());
+        when(userMapping.findByUserId("u1")).thenReturn(List.of());
         assertThat(cache(loader, "legacy").toKeyStrings("u1")).isEmpty();
         assertThat(loader.calls).isEmpty();
     }
@@ -142,7 +142,7 @@ class RuntimeV2SwitchTest {
     @DisplayName("메뉴: freepass 켜짐 + DB 역할 SYSADMIN(권한 문자열 없음) = legacy 와 같게 전체 메뉴, 로더 안 부름")
     void menusFreepassByDbRole() {
         when(identity.requireUserId()).thenReturn("adm");
-        when(userMapping.findRoleGroupIdsByUserId("adm")).thenReturn(List.of("GA"));
+        when(userMapping.findByUserId("adm")).thenReturn(com.dongkuk.dmes.mcm.security.service.MembershipRows.permanent("adm", "GA"));
         when(groupMapping.findRoleIdsByRoleGroupIdIn(List.of("GA"))).thenReturn(List.of("SYSADMIN"));
         when(menuCatalog.snapshot()).thenReturn(MenuCatalog.Snapshot.of(List.of(
                 menu("m1", "cic", "ObjA"), menu("m2", "cic", "objOff"), menu("m4", "cic", null)), List.<SecObj>of()));

@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.security.endpoint;
 
+import com.dongkuk.dmes.mcm.security.service.MembershipRows;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecPerm;
 import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
@@ -80,7 +81,7 @@ class UserPermCacheCurrentRuleTest {
     }
 
     private void chain(String userId, String groupId, String roleId) {
-        when(userMapping.findRoleGroupIdsByUserId(userId)).thenReturn(List.of(groupId));
+        when(userMapping.findByUserId(userId)).thenReturn(MembershipRows.permanent(userId, groupId));
         when(groupMapping.findRoleIdsByRoleGroupIdIn(List.of(groupId))).thenReturn(List.of(roleId));
     }
 
@@ -164,7 +165,7 @@ class UserPermCacheCurrentRuleTest {
     @Test
     @DisplayName("여러 그룹이 같은 역할을 주어도 키는 한 번씩")
     void sameRoleViaTwoGroups_dedup() {
-        when(userMapping.findRoleGroupIdsByUserId("u1")).thenReturn(List.of("G1", "G2"));
+        when(userMapping.findByUserId("u1")).thenReturn(MembershipRows.permanent("u1", "G1", "G2"));
         when(groupMapping.findRoleIdsByRoleGroupIdIn(List.of("G1", "G2"))).thenReturn(List.of("R1", "R1"));
         when(roleMapping.findByRoleIdIn(List.of("R1", "R1"))).thenReturn(List.of(rm("R1", "objA", "P1")));
         when(objRepo.findAllById(any())).thenReturn(List.of(obj("objA", "mcm", "Y", null)));
@@ -205,7 +206,7 @@ class UserPermCacheCurrentRuleTest {
     @Test
     @DisplayName("그룹은 있으나 역할 없음 → 빈 목록")
     void groupWithoutRole_empty() {
-        when(userMapping.findRoleGroupIdsByUserId("u1")).thenReturn(List.of("G_EMPTY"));
+        when(userMapping.findByUserId("u1")).thenReturn(MembershipRows.permanent("u1", "G_EMPTY"));
         when(groupMapping.findRoleIdsByRoleGroupIdIn(List.of("G_EMPTY"))).thenReturn(List.of());
 
         assertThat(cache(false).toKeyStrings("u1")).isEmpty();

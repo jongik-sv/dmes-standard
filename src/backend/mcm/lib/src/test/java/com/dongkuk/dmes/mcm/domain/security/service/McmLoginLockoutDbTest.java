@@ -15,6 +15,7 @@ import com.dongkuk.dmes.cactus.security.auth.AuthService;
 import com.dongkuk.dmes.cactus.security.auth.LoginRequest;
 import com.dongkuk.dmes.cactus.security.auth.PasswordEncoder;
 import com.dongkuk.dmes.cactus.security.jwt.JwtTokenProvider;
+import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.testdb.McmOraTestDb;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserPwd;
@@ -89,7 +90,7 @@ class McmLoginLockoutDbTest {
     @BeforeEach
     void roles() {
         reset(userMappingRepository, roleGroupMappingRepository);
-        when(userMappingRepository.findRoleGroupIdsByUserId(anyString())).thenReturn(List.of());
+        when(userMappingRepository.findByUserId(anyString())).thenReturn(List.of());
     }
 
     @Nested
@@ -168,7 +169,7 @@ class McmLoginLockoutDbTest {
         @DisplayName("업무 예외가 아닌 런타임 예외가 나면 쓰기도 롤백된다")
         void nonBusinessRuntimeExceptionStillRollsBack() {
             seed("u_boom", 3, "Y");
-            when(userMappingRepository.findRoleGroupIdsByUserId(eq("u_boom")))
+            when(userMappingRepository.findByUserId(eq("u_boom")))
                     .thenThrow(new IllegalStateException("roles down"));
 
             assertThatThrownBy(() -> authService.login(new LoginRequest("u_boom", RAW_PWD)))
@@ -196,7 +197,10 @@ class McmLoginLockoutDbTest {
 
         @BeforeEach
         void sysadminRole() {
-            when(userMappingRepository.findRoleGroupIdsByUserId(eq("u_sa"))).thenReturn(List.of("G_SA"));
+            SecUserMapping saGroup = new SecUserMapping();
+            saGroup.setUserId("u_sa");
+            saGroup.setRoleGroupId("G_SA");
+            when(userMappingRepository.findByUserId(eq("u_sa"))).thenReturn(List.of(saGroup));
             when(roleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(anyList())).thenReturn(List.of("SYSADMIN"));
         }
 

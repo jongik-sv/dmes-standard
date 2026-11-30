@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -377,11 +378,11 @@ public class SecUserService {
     // 내부 helper
     // ─────────────────────────────────────────────────────────────────────
 
-    /** SYSADMIN 또는 ROLE_GROUP 매핑이 있는 모든 ROLE_ID 도출 (RBAC chain step 1+2). */
+    /** SYSADMIN 또는 지금 유효한 ROLE_GROUP 소속이 주는 모든 ROLE_ID 도출 (RBAC chain step 1+2). */
     private Set<String> resolveRoleIds(String userId) {
         if (isBlank(userId)) return Set.of();
-        List<String> roleGroupIds = secUserMappingRepository.findRoleGroupIdsByUserId(userId);
-        if (roleGroupIds == null || roleGroupIds.isEmpty()) return Set.of();
+        List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now());
+        if (roleGroupIds.isEmpty()) return Set.of();
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(roleGroupIds);
         if (roleIds == null || roleIds.isEmpty()) return Set.of();
         return new LinkedHashSet<>(roleIds);

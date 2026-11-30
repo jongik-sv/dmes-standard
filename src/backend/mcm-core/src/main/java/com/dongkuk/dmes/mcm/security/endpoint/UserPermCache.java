@@ -13,6 +13,7 @@ import com.dongkuk.dmes.mcm.security.perm.ObjMeta;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermResolver;
+import com.dongkuk.dmes.mcm.security.service.ActiveMemberships;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -37,6 +40,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>Login 시점에 사용자의 RBAC chain 을 펼쳐서 {@code Set<PermKey>} 로 빌드.</li>
  *   <li>요청마다 {@code O(1)} lookup ({@code Set.contains}).</li>
  *   <li>TTL 10분. 만료 후 첫 요청 시 동기 재로드.</li>
+ *   <li>소속 기간(D26): 지금 유효한 소속만 본다. 그 사람 소속이 TTL 안에 시작하거나 끝나면 그 시각에 만료한다.</li>
  *   <li>{@link RoleChangedEvent} 시 전체 무효화 (단일 인스턴스 가정).</li>
  * </ul>
  *
@@ -139,13 +143,22 @@ public class UserPermCache {
         // 빌드 중 무효화가 지나가면 결과를 돌려주되 캐시에 넣지 않는다(옛 데이터가 TTL 동안 남지 않게).
         synchronized (buildLocks.computeIfAbsent(userId, k -> new Object())) {
             long gen = generation.get();
+            // 만료는 빌드 전 시각 기준 — 빌드 중에 소속이 시작·종료해도 다음 조회가 다시 만든다
+            long startedAt = System.currentTimeMillis();
+            long lifeMs = lifeMillis(userId, LocalDateTime.now());
             Set<PermKey> built = build(userId);
             if (generation.get() == gen) {
-                cache.put(userId, new Entry(built, System.currentTimeMillis() + TTL_MS));
+                cache.put(userId, new Entry(built, startedAt + lifeMs));
             }
             log.debug("[UserPermCache] user={} permKeys={}", userId, built.size());
             return built;
         }
+    }
+
+    /** 캐시 항목 수명(ms) = min(TTL, 그 사람 소속이 다음에 시작·종료하는 시각까지). */
+    private long lifeMillis(String userId, LocalDateTime now) {
+        LocalDateTime next = ActiveMemberships.nextChange(secUserMappingRepository.findByUserId(userId), now);
+        return next == null ? TTL_MS : Math.min(TTL_MS, Duration.between(now, next).toMillis());
     }
 
     /**
@@ -172,8 +185,8 @@ public class UserPermCache {
 
     /** RBAC chain(roleId)에 SYSADMIN 이 포함되는지 — 브레이크글라스 게이트 판별용 (SecurityContext 불요, 로그인 시점 호출 가능). */
     private boolean isSysadmin(String userId) {
-        List<String> roleGroupIds = secUserMappingRepository.findRoleGroupIdsByUserId(userId);
-        if (roleGroupIds == null || roleGroupIds.isEmpty()) return false;
+        List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now());
+        if (roleGroupIds.isEmpty()) return false;
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(roleGroupIds);
         return roleIds != null && (roleIds.contains("SYSADMIN") || roleIds.contains("ROLE_SYSADMIN"));
     }
@@ -201,7 +214,7 @@ public class UserPermCache {
      * 사용자 PermKey 집합을 DB 로부터 빌드 — W1~W9 신규 RBAC chain.
      *
      * <ol>
-     *   <li>{@code userId} → {@code List<String> roleGroupIds} (SecUserMapping)</li>
+     *   <li>{@code userId} → {@code List<String> roleGroupIds} (SecUserMapping, 지금 유효한 소속만)</li>
      *   <li>{@code roleGroupIds} → {@code List<String> roleIds} (SecRoleGroupMapping)</li>
      *   <li>{@code roleIds} → {@code List<SecRoleMapping> mappings} (SecRoleMapping)</li>
      *   <li>mappings 의 OBJECT_ID + PERMISSION_ID 한 번에 findAllById 로 enrich (N+1 방지)</li>
@@ -210,9 +223,9 @@ public class UserPermCache {
      */
     private Set<PermKey> build(String userId) {
         if (permGraphLoader != null && permResolver != null) return buildV2(userId);
-        // step 1: USER → ROLE_GROUP
-        List<String> roleGroupIds = secUserMappingRepository.findRoleGroupIdsByUserId(userId);
-        if (roleGroupIds == null || roleGroupIds.isEmpty()) return Set.of();
+        // step 1: USER → ROLE_GROUP (지금 유효한 소속만)
+        List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now());
+        if (roleGroupIds.isEmpty()) return Set.of();
 
         // step 2: ROLE_GROUP → ROLE
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(roleGroupIds);

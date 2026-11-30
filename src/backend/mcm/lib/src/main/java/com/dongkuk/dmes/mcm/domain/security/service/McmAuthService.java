@@ -15,6 +15,7 @@ import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.account.AccountState;
 import com.dongkuk.dmes.mcm.security.account.McmAccount;
 import com.dongkuk.dmes.mcm.security.password.PasswordPolicyEvaluator;
+import com.dongkuk.dmes.mcm.security.service.ActiveMemberships;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -123,8 +124,9 @@ public class McmAuthService extends AuthService {
 
     @Override
     protected List<String> loadUserRoles(String userId) {
-        List<String> roleGroupIds = secUserMappingRepository.findRoleGroupIdsByUserId(userId);
-        if (roleGroupIds == null || roleGroupIds.isEmpty()) return List.of();
+        // 지금 유효한 소속만(D26) — 로그인·토큰 갱신의 ROLE_ 클레임이 여기서 나온다
+        List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now(clock));
+        if (roleGroupIds.isEmpty()) return List.of();
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(roleGroupIds);
         if (roleIds == null || roleIds.isEmpty()) return List.of();
         return roleIds.stream()
