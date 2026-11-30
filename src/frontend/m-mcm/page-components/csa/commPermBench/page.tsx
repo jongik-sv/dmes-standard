@@ -267,6 +267,8 @@ export default function CommPermBenchPage() {
       onSetSource={actions.setSource}
       onSelectObject={actions.selectObject}
       onToggleNav={actions.toggleNav}
+      onExpandNav={actions.expandNav}
+      onCollapseNav={actions.collapseNav}
       onGoRole={actions.goRole}
       onRetry={retry}
       onSetPerm={edit.setPermValues}

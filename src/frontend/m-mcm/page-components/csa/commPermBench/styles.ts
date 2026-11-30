@@ -107,6 +107,9 @@ export const PERM_BENCH_CSS = `
 .pb-appnav .is-on { background: var(--color-selection); color: var(--color-primary); font-weight: 600; }
 .pb-appnav .pb-n { margin-left: auto; color: var(--color-text-placeholder); font-variant-numeric: tabular-nums; }
 .pb-appnav .pb-sl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-appnav .pb-navtools { position: sticky; top: -4px; z-index: 1; display: flex; gap: 4px; margin-top: -4px; padding: 4px 6px; border-bottom: 1px solid var(--color-border-light); background: var(--color-bg-light); }
+.pb-appnav .pb-navtools button { width: auto; flex: 1; justify-content: center; padding: 2px 6px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text-muted); font-size: 11px; }
+.pb-appnav .pb-navtools button:hover { background: var(--color-selection); color: var(--color-primary); }
 .pb-rones { display: inline-flex; flex-shrink: 0; gap: 2px; margin-left: auto; padding-left: 4px; }
 .pb-rone { width: 16px; padding: 0; border-radius: 4px; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
 .pb-rmore { color: var(--color-text-placeholder); font-size: 10px; line-height: 15px; }

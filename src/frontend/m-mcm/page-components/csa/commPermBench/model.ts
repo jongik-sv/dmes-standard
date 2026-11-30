@@ -616,7 +616,8 @@ export function flattenNav(
 export const REASON_SHORT: Readonly<Record<PermReason, string>> = {
   PERM: "",
   SYSADMIN: "",
-  NO_PERM: "켠 역할 없음",
+  // 기본 이유(켠 역할 없음)는 글로 달지 않는다 — 자물쇠와 마우스오버 글이 이미 알린다(2026-11-30)
+  NO_PERM: "",
   NOT_IN_OBJ: "오브젝트에 없음",
   ROLE_UNUSED: "역할 사용 안 함",
   GROUP_UNUSED: "그룹 사용 안 함",

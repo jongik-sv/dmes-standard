@@ -2,7 +2,7 @@
 
 /**
  * 미리보기 칸(시안 rightPreview) — 고른 사람(사람 기준) 또는 「그 역할만 받은 사람」(역할 기준)이 실제로 보는 메뉴와 화면.
- * - 버튼 줄: 켠 버튼 아래 색 칩 = 그 버튼을 켠 역할. 잠긴 버튼은 마우스오버·아래 글로 이유를 보인다.
+ * - 버튼 줄: 켠 버튼 아래 색 칩 = 그 버튼을 켠 역할. 잠긴 버튼은 마우스오버로 이유를 보이고, 기본 이유(켠 역할 없음)가 아닐 때만 아래 글을 단다.
  * - 메뉴 줄 끝 한 글자 칩 = 그 메뉴를 보이게 한 역할(사람 기준만).
  * - 2단계: 머리의 「현재 · 초안」 보기. 초안 보기는 현재와 비교해 버튼에 「새로·잃음」, 메뉴에 새로 보임(점)·사라짐(취소선)을 단다.
  *   사람 기준 초안 = 서버에 저장한 초안(DRAFT explain·메뉴 트리). 역할 기준 버튼 = 현재 값 + 화면 초안(바로 바뀜).
@@ -95,6 +95,10 @@ export interface PreviewProps {
   onSetSource: (source: PermSource) => void;
   onSelectObject: (objectId: string, menuId: string) => void;
   onToggleNav: (menuId: string) => void;
+  /** 메뉴 모듈·폴더를 모두 펼친다. */
+  onExpandNav: (menuIds: readonly string[]) => void;
+  /** 메뉴 모듈·폴더를 모두 접는다. */
+  onCollapseNav: () => void;
   onGoRole: (roleId: string, groupId: string) => void;
   onRetry: () => void;
   onSetPerm: (btn: readonly string[], popup: readonly string[]) => void;
@@ -192,7 +196,7 @@ export const Preview = memo(function Preview(p: PreviewProps) {
           rolesOff: offPath || chg === "lose",
           chg,
           why: buttonWhy(b, explain, userUnused, names),
-          short: userUnused && !on ? "사용자 사용 안 함" : REASON_SHORT[b.REASON] || "켠 역할 없음",
+          short: userUnused && !on ? "사용자 사용 안 함" : REASON_SHORT[b.REASON] ?? "",
         };
       };
       for (const b of explain.buttons) if (b.ALLOWED === "Y") (b.KIND === "BTN" ? t : ps).push(item(b));
@@ -265,7 +269,7 @@ export const Preview = memo(function Preview(p: PreviewProps) {
           +{x.roles.length - MAX_TAGS}
         </span>
       )}
-      {(!x.on || !x.roles.length) && x.chg !== "lose" && <span className="pb-small pb-faint">{x.short}</span>}
+      {(!x.on || !x.roles.length) && x.chg !== "lose" && x.short && <span className="pb-small pb-faint">{x.short}</span>}
     </div>
   );
 
@@ -296,9 +300,25 @@ export const Preview = memo(function Preview(p: PreviewProps) {
   const hidden = !!tree && hiddenInMenu(tree, screen);
 
   const selectedMenuId = screen?.MENU_ID ?? null;
+  // 메뉴 전체 열기 = 이 트리의 모듈·폴더 전부(메뉴 칸 「모두 펼치기」와 같은 범위)
+  const { onExpandNav } = p;
+  const expandNav = useCallback(() => {
+    if (tree) onExpandNav([...tree.screensUnder.keys()]);
+  }, [tree, onExpandNav]);
+  const hasFolder = items.some((it) => !it.OBJECT_ID);
 
   const navEl = (
     <nav className="pb-appnav" aria-label={`${who}의 메뉴`}>
+      {hasFolder && (
+        <div className="pb-navtools">
+          <button type="button" onClick={expandNav} data-testid="pb-nav-expand">
+            메뉴 전체 열기
+          </button>
+          <button type="button" onClick={p.onCollapseNav} data-testid="pb-nav-collapse">
+            메뉴 전체 닫기
+          </button>
+        </div>
+      )}
       {!tree && !failed && <span className="pb-empty-note">메뉴를 읽는 중입니다.</span>}
       {tree && !items.length && <span className="pb-empty-note">열 수 있는 화면이 없습니다.</span>}
       {items.map((it) => {

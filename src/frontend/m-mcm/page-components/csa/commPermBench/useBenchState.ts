@@ -193,6 +193,10 @@ export interface BenchActions {
   collapseAll: () => void;
   setFilter: (f: MenuFilter) => void;
   toggleNav: (menuId: string) => void;
+  /** 미리보기 메뉴: 모듈·폴더를 모두 펼친다(ids = 보이는 트리의 모듈·폴더 MENU_ID). */
+  expandNav: (ids: readonly string[]) => void;
+  /** 미리보기 메뉴: 모두 접는다. */
+  collapseNav: () => void;
   /** 미리보기 「현재/초안」. */
   setSource: (source: PermSource) => void;
   /** 메뉴 셋(WEB · MOBIL · 전체). 사람 기준·역할 기준이 같은 값을 쓰고, 고른 값을 기억한다. */
@@ -434,6 +438,8 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
       collapseAll: () => update((s) => (s.open.size ? { ...s, open: new Set() } : s)),
       setFilter: (mfilter) => update((s) => (s.mfilter === mfilter ? s : { ...s, mfilter })),
       toggleNav: (menuId) => update((s) => ({ ...s, nav: toggled(s.nav, menuId) })),
+      expandNav: (ids) => update((s) => ({ ...s, nav: withAdded(s.nav, ids) })),
+      collapseNav: () => update((s) => (s.nav.size ? { ...s, nav: new Set() } : s)),
       setSource: (source) => update((s) => (s.source === source ? s : { ...s, source })),
       setMenuSet: (menuSet) => {
         // 저장은 updater 밖에서(StrictMode 에서 updater 가 두 번 돈다)
