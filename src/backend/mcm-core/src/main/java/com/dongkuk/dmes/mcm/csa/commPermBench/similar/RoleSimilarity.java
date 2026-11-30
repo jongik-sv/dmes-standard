@@ -1,0 +1,500 @@
+/*
+ * 작성자: @jongik-sv
+ * 작성일: 2026-11-30
+ * 내용: 역할 비슷함 계산 core(순수 계산, PermGraph 입력, Spring·DB 안 씀) — 계약 phase1-contract.md §3
+ */
+package com.dongkuk.dmes.mcm.csa.commPermBench.similar;
+
+import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.security.perm.GroupMeta;
+import com.dongkuk.dmes.mcm.security.perm.PermChange;
+import com.dongkuk.dmes.mcm.security.perm.PermGraph;
+import com.dongkuk.dmes.mcm.security.perm.PermTokens;
+import com.dongkuk.dmes.mcm.security.perm.RoleMeta;
+import com.dongkuk.dmes.mcm.security.perm.RolePerm;
+
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/**
+ * 역할 비슷함 계산. 기준값은 모두 가정값(D8·D16·D29).
+ *
+ * <ul>
+ *   <li>낱개 = {@link #tokens}. samePct = 겹침 ÷ 합집합, screenPct = 화면 겹침 ÷ 화면 합집합,
+ *       aInBPct = 겹침 ÷ A 낱개, bInAPct = 겹침 ÷ B 낱개. 모두 소수 1자리 반올림.</li>
+ *   <li>후보 쌍은 낱개 역색인(낱개 → 역할)으로만 찾는다. 낱개를 하나도 같이 갖지 않은 쌍은 보지 않는다.</li>
+ *   <li>비교 대상 = {@link #comparable} 인 역할. 유효 판정 규칙 = PermEvaluator.active 와 같다.</li>
+ * </ul>
+ */
+public final class RoleSimilarity {
+    public static final double BLOCK_PCT = 100.0, WARN_PCT = 90.0, CONTAIN_PCT = 90.0, PLUS_CONTAIN_PCT = 95.0;
+    public static final int WARN_DIFF_MAX = 2, PLUS_SCREEN_MAX = 3;
+
+    private static final String SEP = "|";
+    /** 조회 이름 규칙(PermTokens.readPreset) 밖이지만 조회 쪽으로 보는 값(D20 「조회·엑셀·인쇄 = ①」). */
+    private static final Set<String> READ_EXTRA = Set.of("excel", "print", "export", "download");
+
+    private RoleSimilarity() {
+    }
+
+    // ------------------------------------------------------------------ 낱개
+
+    /** 낱개 "OBJ|B|tok" · "OBJ|P|tok" · "OBJ|-|"(값 없이 화면만 등록한 줄도 하나). DATA_PERM 제외. */
+    public static Set<String> tokens(Map<String, RolePerm> perms) {
+        Set<String> out = new TreeSet<>();
+        if (perms == null) {
+            return out;
+        }
+        perms.forEach((obj, p) -> {
+            if (obj == null) {
+                return;
+            }
+            out.add(obj + SEP + "-" + SEP);
+            if (p == null) {
+                return;
+            }
+            for (String t : p.btnPerm()) {
+                out.add(obj + SEP + "B" + SEP + t);
+            }
+            for (String t : p.popupPerm()) {
+                out.add(obj + SEP + "P" + SEP + t);
+            }
+        });
+        return out;
+    }
+
+    public static Set<String> screens(Map<String, RolePerm> perms) {
+        Set<String> out = new TreeSet<>();
+        if (perms != null) {
+            for (String obj : perms.keySet()) {
+                if (obj != null) {
+                    out.add(obj);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** USE_TP=Y, 유효 기간 안, !SysadminGuard.isSysadminRoleId. 역할 메타가 없으면 유효로 본다(PermEvaluator 와 같음). */
+    public static boolean comparable(PermGraph g, String roleId) {
+        if (roleId == null || SysadminGuard.isSysadminRoleId(roleId)) {
+            return false;
+        }
+        RoleMeta r = g.roles().get(roleId);
+        return r == null || active(r.useTp(), r.startActiveDate(), r.endActiveDate(), LocalDateTime.now());
+    }
+
+    // ------------------------------------------------------------------ 쌍
+
+    /** pct 는 소수 1자리 반올림. */
+    public record Pair(String roleA, String roleB, double samePct, double screenPct,
+            double aInBPct, double bInAPct, int common, int onlyA, int onlyB) {
+    }
+
+    public static Pair pair(PermGraph g, String a, String b) {
+        Set<String> ta = tokens(g.rolePerms().get(a));
+        Set<String> tb = tokens(g.rolePerms().get(b));
+        int common = intersectCount(ta, tb);
+        int sc = intersectCount(screens(g.rolePerms().get(a)), screens(g.rolePerms().get(b)));
+        return makePair(a, b, ta.size(), tb.size(), common,
+                screens(g.rolePerms().get(a)).size(), screens(g.rolePerms().get(b)).size(), sc);
+    }
+
+    /** 역색인 사용, 전체 쌍 계산 안 함. samePct 가 가장 큰 비교 대상 역할(같으면 screenPct, roleId 순). */
+    public static Optional<Pair> nearest(PermGraph g, String roleId) {
+        Index idx = new Index(g);
+        return candidates(g, idx, roleId).stream().max(BEST);
+    }
+
+    /** samePct 또는 max(aInBPct, bInAPct) >= minPct 인 쌍(비교 대상끼리). roleA &lt; roleB, roleA·roleB 순 정렬. */
+    public static List<Pair> pairsAtLeast(PermGraph g, double minPct) {
+        Index idx = new Index(g);
+        List<Pair> out = new ArrayList<>();
+        for (String a : idx.roles) {
+            for (Pair p : candidates(g, idx, a)) {
+                if (p.roleB().compareTo(a) <= 0) {
+                    continue;
+                }
+                if (raw(p.common(), p.common() + p.onlyA() + p.onlyB()) >= minPct
+                        || raw(p.common(), Math.min(p.common() + p.onlyA(), p.common() + p.onlyB())) >= minPct) {
+                    out.add(p);
+                }
+            }
+        }
+        out.sort(Comparator.comparing(Pair::roleA).thenComparing(Pair::roleB));
+        return out;
+    }
+
+    /**
+     * 표준 「조회 ⊂ 편집」 쌍인가(R5). 화면 100% 같고, 큰 역할에만 있는 낱개가 모두 편집용(조회 이름 규칙·엑셀·인쇄 밖 값)이면 true.
+     * 포함 목록에서 이 쌍을 뺄 때 쓴다.
+     */
+    public static boolean readEditSplit(PermGraph g, Pair p) {
+        if (!screens(g.rolePerms().get(p.roleA())).equals(screens(g.rolePerms().get(p.roleB())))
+                || (p.onlyA() > 0 && p.onlyB() > 0) || (p.onlyA() == 0 && p.onlyB() == 0)) {
+            return false;
+        }
+        String big = p.onlyA() > 0 ? p.roleA() : p.roleB();
+        String small = big.equals(p.roleA()) ? p.roleB() : p.roleA();
+        Set<String> extra = new TreeSet<>(tokens(g.rolePerms().get(big)));
+        extra.removeAll(tokens(g.rolePerms().get(small)));
+        for (String t : extra) {
+            String v = t.substring(t.lastIndexOf(SEP) + 1);
+            if (v.isEmpty() || READ_EXTRA.contains(v) || !PermTokens.readPreset(List.of(v)).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ 기존 + 조금
+
+    /** alt = 줘도 roleId 보다 권한이 늘지 않는 역할. */
+    public record Plus(String roleId, String baseRoleId, double baseInRolePct,
+            List<String> addedObjectIds, List<String> altRoleIds) {
+    }
+
+    /**
+     * roleId(B) = 기존 역할 A + 화면 N개 인가. A = 비교 대상, A 낱개의 95% 이상이 B 안, B 에만 있는 화면 1~3개.
+     * alt = 비교 대상 C 중 C ⊆ B 이고 (B − A) ⊆ C 인 역할(A + C 를 주면 B 와 같은 권한을 받고 B 보다 늘지 않음).
+     * alt 는 A 가 B 안에 100% 들어 있을 때만 찾는다.
+     * 정렬 = B 와 겹친 낱개 많은 순(진짜 기존 역할 먼저), baseInRolePct 큰 순, 추가 화면 적은 순, baseRoleId 순.
+     */
+    public static List<Plus> plusOf(PermGraph g, String roleId) {
+        return plusOf(g, new Index(g), roleId);
+    }
+
+    public static List<Plus> plusAll(PermGraph g) {
+        Index idx = new Index(g);
+        List<Plus> out = new ArrayList<>();
+        for (String r : idx.roles) {
+            out.addAll(plusOf(g, idx, r));
+        }
+        return out;
+    }
+
+    private static List<Plus> plusOf(PermGraph g, Index idx, String roleId) {
+        Set<String> tb = tokens(g.rolePerms().get(roleId));
+        Set<String> sb = screens(g.rolePerms().get(roleId));
+        List<Plus> out = new ArrayList<>();
+        if (tb.isEmpty()) {
+            return out;
+        }
+        Map<String, Integer> counts = idx.commonCounts(tb, roleId);
+        for (Map.Entry<String, Integer> e : counts.entrySet()) {
+            String a = e.getKey();
+            Set<String> ta = idx.tokensOf.get(a);
+            double inPct = pct(e.getValue(), ta.size());
+            if (raw(e.getValue(), ta.size()) < PLUS_CONTAIN_PCT) {
+                continue;
+            }
+            Set<String> added = new TreeSet<>(sb);
+            added.removeAll(idx.screensOf.get(a));
+            if (added.isEmpty() || added.size() > PLUS_SCREEN_MAX) {
+                continue;
+            }
+            Set<String> rest = new TreeSet<>(tb);
+            rest.removeAll(ta);
+            // A 가 B 밖 낱개를 가지면 A + C 는 언제나 B 보다 크다 → 대안 없음
+            List<String> alt = e.getValue() == ta.size() ? altRoles(idx, roleId, a, tb, rest) : List.of();
+            out.add(new Plus(roleId, a, inPct, List.copyOf(added), alt));
+        }
+        out.sort(Comparator.comparingInt((Plus p) -> counts.get(p.baseRoleId())).reversed()
+                .thenComparing(Comparator.comparingDouble(Plus::baseInRolePct).reversed())
+                .thenComparingInt(p -> p.addedObjectIds().size())
+                .thenComparing(Plus::baseRoleId));
+        return out;
+    }
+
+    private static List<String> altRoles(Index idx, String roleId, String base, Set<String> tb, Set<String> rest) {
+        if (rest.isEmpty()) {
+            return List.of();
+        }
+        String first = rest.iterator().next();
+        List<String> out = new ArrayList<>();
+        for (String c : idx.byToken.getOrDefault(first, Set.of())) {
+            if (c.equals(roleId) || c.equals(base)) {
+                continue;
+            }
+            Set<String> tc = idx.tokensOf.get(c);
+            if (tb.containsAll(tc) && tc.containsAll(rest)) {
+                out.add(c);
+            }
+        }
+        out.sort(Comparator.naturalOrder());
+        return out;
+    }
+
+    // ------------------------------------------------------------------ 초안 점검
+
+    public enum Verdict { OK, WARN, BLOCK }
+
+    /** reasonCd = SAME|NEAR|DIFF_SMALL|PLUS|NONE. */
+    public record Check(String roleId, Verdict verdict, String reasonCd, Pair best, Plus plus) {
+    }
+
+    /**
+     * 검사 대상 = changes 의 ROLE_OBJ KEY1 역할(처음 나온 순서). 비교 = before.applyChanges(changes) 기준.
+     * 판정: 차이 0(samePct=100) → BLOCK(SAME), ≥90 → WARN(NEAR), 차이(onlyA+onlyB) ≤2 → WARN(DIFF_SMALL),
+     * 기존 역할 + 화면 조금 → WARN(PLUS), 그 밖 OK(NONE). SYSADMIN 역할은 검사 안 함(OK NONE).
+     */
+    public static List<Check> checkDraft(PermGraph before, List<PermChange> changes) {
+        Set<String> targets = new LinkedHashSet<>();
+        if (changes != null) {
+            for (PermChange c : changes) {
+                if (c != null && PermChange.ROLE_OBJ.equals(c.tp()) && c.key1() != null) {
+                    targets.add(c.key1());
+                }
+            }
+        }
+        List<Check> out = new ArrayList<>();
+        if (targets.isEmpty()) {
+            return out;
+        }
+        PermGraph after = before.applyChanges(changes);
+        Index idx = new Index(after);
+        for (String r : targets) {
+            if (SysadminGuard.isSysadminRoleId(r)) {
+                out.add(new Check(r, Verdict.OK, "NONE", null, null));
+                continue;
+            }
+            List<Pair> cands = candidates(after, idx, r);
+            Pair best = cands.stream().max(BEST).orElse(null);
+            if (best != null && best.onlyA() + best.onlyB() == 0) {
+                out.add(new Check(r, Verdict.BLOCK, "SAME", best, null));
+                continue;
+            }
+            if (best != null && raw(best.common(), best.common() + best.onlyA() + best.onlyB()) >= WARN_PCT) {
+                out.add(new Check(r, Verdict.WARN, "NEAR", best, null));
+                continue;
+            }
+            Pair small = cands.stream()
+                    .filter(p -> p.onlyA() + p.onlyB() <= WARN_DIFF_MAX)
+                    .min(Comparator.comparingInt((Pair p) -> p.onlyA() + p.onlyB()).thenComparing(BEST.reversed()))
+                    .orElse(null);
+            if (small != null) {
+                out.add(new Check(r, Verdict.WARN, "DIFF_SMALL", small, null));
+                continue;
+            }
+            List<Plus> plus = plusOf(after, idx, r);
+            if (!plus.isEmpty()) {
+                Plus p = plus.get(0);
+                Pair bp = cands.stream().filter(c -> c.roleB().equals(p.baseRoleId())).findFirst().orElse(best);
+                out.add(new Check(r, Verdict.WARN, "PLUS", bp, p));
+                continue;
+            }
+            out.add(new Check(r, Verdict.OK, "NONE", best, null));
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ 폴더·사람·그룹
+
+    /** 역할 → 권한 화면이 걸친 폴더 수(폴더를 모르는 화면은 안 셈). rolePerms 가 있는 역할 전부, roleId 순. */
+    public static Map<String, Integer> folderCnt(PermGraph g, Map<String, String> folderOfObject) {
+        Map<String, Integer> out = new TreeMap<>();
+        Map<String, String> fo = folderOfObject == null ? Map.of() : folderOfObject;
+        g.rolePerms().forEach((role, perms) -> {
+            if (role == null) {
+                return;
+            }
+            Set<String> folders = new HashSet<>();
+            for (String obj : perms.keySet()) {
+                String f = obj == null ? null : fo.get(obj);
+                if (f != null) {
+                    folders.add(f);
+                }
+            }
+            out.put(role, folders.size());
+        });
+        return out;
+    }
+
+    /** 그룹 거쳐 받는 사람(유효한 그룹만, 그룹 메타가 없으면 유효). userId 순. */
+    public static Set<String> usersOf(PermGraph g, String roleId) {
+        Set<String> groups = new HashSet<>();
+        g.groupRoles().forEach((grp, roles) -> {
+            if (roles.contains(roleId) && groupActive(g, grp)) {
+                groups.add(grp);
+            }
+        });
+        Set<String> out = new TreeSet<>();
+        if (groups.isEmpty()) {
+            return out;
+        }
+        g.userGroups().forEach((user, gs) -> {
+            for (String x : gs) {
+                if (groups.contains(x)) {
+                    out.add(user);
+                    break;
+                }
+            }
+        });
+        return out;
+    }
+
+    /** D19. */
+    public record GroupPlus(String groupId, String baseGroupId, String addedRoleId) {
+    }
+
+    /** 그룹 G 의 역할 목록 = 기존 그룹 H 의 역할 목록 + 역할 하나. 유효한 그룹끼리, 빈 H 제외. groupId·baseGroupId 순. */
+    public static List<GroupPlus> groupPlus(PermGraph g) {
+        Map<Set<String>, List<String>> bySet = new HashMap<>();
+        Map<String, Set<String>> sets = new TreeMap<>();
+        g.groupRoles().forEach((grp, roles) -> {
+            if (grp != null && !roles.isEmpty() && groupActive(g, grp)) {
+                Set<String> s = new TreeSet<>();
+                for (String x : roles) {
+                    if (x != null) {
+                        s.add(x);
+                    }
+                }
+                sets.put(grp, s);
+                bySet.computeIfAbsent(s, k -> new ArrayList<>()).add(grp);
+            }
+        });
+        List<GroupPlus> out = new ArrayList<>();
+        sets.forEach((grp, s) -> {
+            if (s.size() < 2) {
+                return;
+            }
+            for (String r : s) {
+                Set<String> base = new TreeSet<>(s);
+                base.remove(r);
+                for (String h : bySet.getOrDefault(base, List.of())) {
+                    out.add(new GroupPlus(grp, h, r));
+                }
+            }
+        });
+        out.sort(Comparator.comparing(GroupPlus::groupId).thenComparing(GroupPlus::baseGroupId));
+        return out;
+    }
+
+    // ------------------------------------------------------------------ 내부
+
+    private static final Comparator<Pair> BEST = Comparator.comparingDouble(Pair::samePct)
+            .thenComparingDouble(Pair::screenPct)
+            .thenComparing(Pair::roleB, Comparator.reverseOrder());
+
+    /** 비교 대상 역할의 낱개·화면과 낱개 역색인. 한 계산 안에서 한 번 만든다. */
+    private static final class Index {
+        final List<String> roles = new ArrayList<>();
+        final Map<String, Set<String>> tokensOf = new HashMap<>();
+        final Map<String, Set<String>> screensOf = new HashMap<>();
+        final Map<String, Set<String>> byToken = new HashMap<>();
+
+        Index(PermGraph g) {
+            Map<String, Map<String, RolePerm>> sorted = new TreeMap<>();
+            g.rolePerms().forEach((k, v) -> {
+                if (k != null) {
+                    sorted.put(k, v);
+                }
+            });
+            sorted.forEach((role, perms) -> {
+                if (!comparable(g, role)) {
+                    return;
+                }
+                Set<String> t = tokens(perms);
+                if (t.isEmpty()) {
+                    return;
+                }
+                roles.add(role);
+                tokensOf.put(role, t);
+                screensOf.put(role, screens(perms));
+                for (String x : t) {
+                    byToken.computeIfAbsent(x, k -> new LinkedHashSet<>()).add(role);
+                }
+            });
+        }
+
+        /** 낱개를 하나라도 같이 가진 비교 대상 역할 → 겹친 낱개 수(self 제외). */
+        Map<String, Integer> commonCounts(Set<String> tokens, String self) {
+            Map<String, Integer> counts = new TreeMap<>();
+            for (String x : tokens) {
+                for (String r : byToken.getOrDefault(x, Set.of())) {
+                    if (!r.equals(self)) {
+                        counts.merge(r, 1, Integer::sum);
+                    }
+                }
+            }
+            return counts;
+        }
+    }
+
+    /** roleId 와 낱개를 같이 가진 비교 대상 역할과의 쌍(roleA = roleId). */
+    private static List<Pair> candidates(PermGraph g, Index idx, String roleId) {
+        Map<String, RolePerm> perms = g.rolePerms().get(roleId);
+        Set<String> ta = idx.tokensOf.containsKey(roleId) ? idx.tokensOf.get(roleId) : tokens(perms);
+        Set<String> sa = idx.screensOf.containsKey(roleId) ? idx.screensOf.get(roleId) : screens(perms);
+        List<Pair> out = new ArrayList<>();
+        if (ta.isEmpty()) {
+            return out;
+        }
+        idx.commonCounts(ta, roleId).forEach((b, common) -> {
+            Set<String> sb = idx.screensOf.get(b);
+            out.add(makePair(roleId, b, ta.size(), idx.tokensOf.get(b).size(), common,
+                    sa.size(), sb.size(), intersectCount(sa, sb)));
+        });
+        return out;
+    }
+
+    private static Pair makePair(String a, String b, int na, int nb, int common, int sna, int snb, int sc) {
+        return new Pair(a, b, pct(common, na + nb - common), pct(sc, sna + snb - sc),
+                pct(common, na), pct(common, nb), common, na - common, nb - common);
+    }
+
+    private static int intersectCount(Set<String> a, Set<String> b) {
+        Set<String> small = a.size() <= b.size() ? a : b;
+        Set<String> big = small == a ? b : a;
+        int n = 0;
+        for (String x : small) {
+            if (big.contains(x)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 반올림 안 한 %. 기준값 비교는 이것으로 한다(99.95 가 100 으로 올라가 막히지 않게). */
+    private static double raw(int num, int den) {
+        return den <= 0 ? 0.0 : num * 100.0 / den;
+    }
+
+    private static double pct(int num, int den) {
+        return den <= 0 ? 0.0 : Math.round(num * 1000.0 / den) / 10.0;
+    }
+
+    private static boolean groupActive(PermGraph g, String groupId) {
+        GroupMeta m = g.groups().get(groupId);
+        return m == null || active(m.useTp(), m.startActiveDate(), m.endActiveDate(), LocalDateTime.now());
+    }
+
+    /** PermEvaluator.active 와 같은 규칙(자정 끝 날짜 = 그날 끝까지). */
+    private static boolean active(String useTp, LocalDateTime start, LocalDateTime end, LocalDateTime now) {
+        if (!"Y".equals(useTp)) {
+            return false;
+        }
+        if (start != null && now.isBefore(start)) {
+            return false;
+        }
+        if (end == null) {
+            return true;
+        }
+        if (end.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+            return now.isBefore(end.plusDays(1));
+        }
+        return !now.isAfter(end);
+    }
+}
