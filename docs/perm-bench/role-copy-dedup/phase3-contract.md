@@ -44,14 +44,14 @@
 | K3 | 순수 계산: 합치기 계획·나누기 계획(4가지)·없앤 역할 검사·ID/이름 제안 | M | 새 `similar/RoleCleanPlan.java`(조회/편집 분류 `isReadToken` public static 포함, `RoleSimilarity` 는 안 고침) + 같은 경로 test. `standardRoleId` = 그래프에 이름이 없으면 null(이름 기준 표준 역할 후보는 P3 가 DB 이름으로 채움). `suggestAddonId` = 2단계 I2 가 RoleSimilarity 에 추가(`<BASE>_ADD`, `_ADD2`…), K3 는 그 호출을 씀| - (2단계 M2 위) | 해당 없음 | linux |
 | P3 | 새 action `searchMergePlan`·`searchSplitPlan`: bean·DTO·BPMN 2블록·카탈로그·generated json·rest-supplement·seeder·V32·OasisServiceTest | M | 새 `service/PermCleanBenchService.java`(bean `commPermBenchCleanService`), 새 `dto/CommPermBenchMergePlanRequest.java`·`CommPermBenchSplitPlanRequest.java`, `commPermBench.bpmn`, `ObjPermCatalog.java`, `McmMenuSeeder.java`, `obj-perm.generated.json`, `rest-supplement.json`, 새 `V32__perm_bench_clean_actions.sql`, `CommPermBenchOasisServiceTest`. K3 의 `IllegalArgumentException("role:R")` → `PERM_BAD_VALUE` 로 옮기고, `standardRoleId` 후보를 DB 이름(폴더명·조회/편집)으로 채움 | K3 | 해당 없음 | win144 |
 | V3 | 검사·영향·적용: `RETIRE_TP`·`INTO_ROLE_IDS` 받기, 없앤 역할 검사(impact `retire` 블록, apply `PERM_SPLIT_LOSS`), DATA_PERM 막기, 이력 값 `RETIRE=` | M | `PermChange.java`(javadoc·상수), `PermChangeValidator.java`, `PermImpactService.java`, `PermApplyService.java`(사유 블록 옆 + ROLE 이력 값), 그 test | K3, 2단계 V2·W2·I2 | 해당 없음 | win30 |
-| J3 | 만료 소속 정리 예약 작업 | S | 새 `commPermBench/service/PermMembershipPurger.java`, `repository/PermApplyRepository.java`(메서드 2개 추가), `job/server/JobServerConfig.java`(bean 1개) + `McmCodeJobsTest` 1건·Oracle 시험 1건 | 2단계 S31(기간 칸) | 해당 없음 | win144 |
+| J3 | 만료 소속 정리 예약 작업 | S | 새 `commPermBench/service/PermMembershipPurger.java`, `repository/PermApplyRepository.java`(메서드 2개 추가), 새 `commPermBench/service/PermMembershipPurgeJob.java` + `McmCodeJobsTest` 1건·Oracle 시험 1건 | 2단계 S31(기간 칸) | 해당 없음 | win144 |
 | F3a | FE 계약·모델: 타입·api·fixture, 새 `clean.ts`(합치기·나누기 초안 만들기, 부분 다시 쓰기, 수 합계) | M | `types.ts`, `api.ts`, `bench.fixture.ts`, 새 `clean.ts` + test | - (§3.6 계약 기준 바로) | 아니오 | linux |
 | F3b | 화면: 합치기 창·나누기 창, 보고서·비교 창 버튼, `page.tsx` 연결 | M | 새 `MergeModal.tsx`·`SplitModal.tsx`, `SimilarReportModal.tsx`, `CompareModal.tsx`, `page.tsx` + test | F3a, 2단계 F2b(`page.tsx`) | 아니오 | linux |
 | F3c | 초안 영향 `retire` 표시, `PERM_SPLIT_LOSS` 문구, 나눈 부분 SAME 줄의 「이 역할 다시 쓰기」, 이력 `RETIRE=` 표시 | S | `DraftParts.tsx`, `DraftModals.tsx`, `similar.ts`, `draft.ts`(`historyValText` 만) + test | F3a, V3, 2단계 F2c | **예(마지막 1회)** | win30 |
 
 - 머지 순서: **K3 → F3a → J3 → P3 → V3 → F3b → F3c**(F3c 뒤 FE 전체 빌드 1회, win30)
 - K3·F3a 는 BE 를 기다리지 않는다(§3.1·§3.6 계약 + fixture). P3·V3 머지 뒤 실제 응답으로 api.test 1개 확인
-- 공유 파일 소유(3단계 동안): `similar/**` = linux(K3) 머지까지, 그 뒤 win30. `security/perm/PermChange.java`·`PermChangeValidator`·`PermImpact*`·`PermApplyService` = win30. `PermApplyRepository`·`JobServerConfig` = win144(J3). BPMN·카탈로그·generated json·rest-supplement·seeder·OasisServiceTest·V32 = win144(P3). FE `types.ts`·`api.ts`·`bench.fixture.ts`·`clean.ts`·새 Modal·`SimilarReportModal`·`CompareModal`·`page.tsx` = linux. FE `DraftParts`·`DraftModals`·`similar.ts`·`draft.ts` = win30(F3c). `CommPermBenchService.java` = 누구도 고치지 않음(새 action = 새 bean)
+- 공유 파일 소유(3단계 동안): `similar/**` = linux(K3) 머지까지, 그 뒤 win30. `security/perm/PermChange.java`·`PermChangeValidator`·`PermImpact*`·`PermApplyService` = win30. `PermApplyRepository`·`PermMembershipPurgeJob` = win144(J3). BPMN·카탈로그·generated json·rest-supplement·seeder·OasisServiceTest·V32 = win144(P3). FE `types.ts`·`api.ts`·`bench.fixture.ts`·`clean.ts`·새 Modal·`SimilarReportModal`·`CompareModal`·`page.tsx` = linux. FE `DraftParts`·`DraftModals`·`similar.ts`·`draft.ts` = win30(F3c). `CommPermBenchService.java` = 누구도 고치지 않음(새 action = 새 bean)
 - 마감 못 하면 `topic/<id>` push(force 금지, 다시 올리면 `-2`) + 남은 일 한 줄 → 같은 PC 다음 레인 또는 조정자가 넘김 대상 지정
 
 ## 3. 계약
@@ -145,18 +145,16 @@ retire{ROLE_ID, RETIRE_TP, INTO_ROLE_IDS, GROUP_CNT, GAIN_USER_CNT, LOSE_USER_CN
 ### 3.5 만료 소속 정리 예약 작업 (J3)
 
 ```java
-// job/server/JobServerConfig.java
-@Bean public ScheduledJob mcmPermMembershipPurge(ObjectProvider<PermMembershipPurger> p) {
-  return new SimpleScheduledJob("mcm.permMembershipPurge", JobModule.MCM, "만료 소속 정리", "10 0 * * *",
-      Duration.ofMinutes(10), ctx -> p.getObject().purgeExpired());
-}
+// commPermBench/service/PermMembershipPurgeJob.java (@Component implements ScheduledJob — HrEventJob 선례)
+//   id "mcm.permMembershipPurge", JobModule.MCM, 이름 "만료 소속 정리", defaultCron "35 0 * * *", defaultTimeout 10분,
+//   run(ctx) = purger.purgeExpired(). JobServerConfig 에는 두지 않는다(csa → job 의존이 이미 있어 job → csa 는 패키지 사이클).
 // commPermBench/service/PermMembershipPurger.java (@Component)
 public static final int GRACE_DAYS = 7;   // 가정값. 종료일 + 7일이 지난 줄만 지움(그동안 화면에 「끝남」, UPD 로 되살리기 가능)
 @Transactional public int purgeExpired();  // 지운 줄 수
 ```
 
-- 대상 = `END_ACTIVE_DATE` 가 있고 `UserGroupPeriod.active(start, end, 오늘 0시 − GRACE_DAYS)` 가 거짓인 줄. 판정 규칙(자정 = 그날 끝)은 2단계와 같다
-- 한 트랜잭션: 대상 줄을 `FOR UPDATE SKIP LOCKED` 로 읽음 → 지움 → 이력(`PermApplyStore.insertHistory`) 머리 1줄(APPLY_ID `PJ`+시각+일련, APPLY_USER_ID `JOB:mcm.permMembershipPurge`, CHANGE_CNT = 지운 수, GAIN·LOSE = 0, APPLY_MEMO `[만료 정리] 종료일+7일 지난 소속`) + 줄마다 `USER_GRP DEL`, 전 값 `Y|END=…|RSN=…`, 후 값 `N`. 0줄이면 이력 없음
+- 대상 = `END_ACTIVE_DATE < 오늘 0시 − GRACE_DAYS` 인 줄(= `!UserGroupPeriod.active(null, end, D)`, D = 오늘 0시 − GRACE_DAYS). 시작일은 보지 않는다. 판정 규칙(자정 = 그날 끝)은 2단계와 같다
+- 한 트랜잭션: 대상 줄을 `FOR UPDATE SKIP LOCKED` 로 읽음 → 지움 → 이력(`PermApplyStore.insertHistory`) 머리 1줄(APPLY_ID `PJ`+시각+일련, APPLY_USER_ID `JOB:mcm.permMembershipPurge`, CHANGE_CNT = 지운 수, GAIN·LOSE = 0, APPLY_MEMO `[만료 정리] 종료일+7일 지난 소속`) + 줄마다 `USER_GRP DEL`, 전 값 `Y|START=…|END=…|RSN=…`(빈 날 = `START=`), 후 값 `N`. 0줄이면 이력 없음
 - 커밋 뒤 `RoleChangedEvent`(지운 줄 그룹이 가진 역할) 발행. 잠긴 줄(적용 중)은 다음 날
 - 효과: 권한은 종료일에 이미 로더가 뺐다(phase2 §3.4). 이 작업은 표 정리와 이력 남기기. 초안 지문(`user:KEY1` 에 소속 기간 포함, phase2 §1)이 바뀌어 그 사람을 다룬 초안은 `PERM_CONFLICT` 한 번
 - 시험: `McmCodeJobsTest` 에 id·cron·`run` 1건, Oracle 시험 1건(지움·이력·잠긴 줄 건너뜀)
@@ -222,7 +220,7 @@ export function touchesRoles(d: DraftMap, roleIds: readonly string[]): boolean; 
 | Q5 | 조회/편집별에서 팝업 | ①(조회) 쪽. 화면 등록은 둘 다 |
 | Q6 | 초안에 같은 역할 변경이 있을 때 | 합치기·나누기 창을 열지 않음(먼저 적용·버림). 계획은 CUR 기준 |
 | Q7 | 만료 줄을 언제 지우나 | 종료일 + `GRACE_DAYS=7`(가정) 지난 줄. 그동안 「끝남」 표시·되살리기 가능 |
-| Q8 | 정리 작업 시각·이력 | 매일 00:10, 이력 = 작업대 적용 이력 표(`PJ` 머리, 적용자 `JOB:…`). 0줄이면 이력 없음 |
+| Q8 | 정리 작업 시각·이력 | 매일 00:35, 이력 = 작업대 적용 이력 표(`PJ` 머리, 적용자 `JOB:…`). 0줄이면 이력 없음 |
 | Q9 | SYSADMIN 그룹 소속이 끝난 줄 | 다른 줄과 같이 지움(권한은 이미 종료일에 빠짐). 마지막 SYSADMIN 보호는 2단계 기간 검사(V2) 몫 |
 | Q10 | `retireTp` 없는 ROLE UPD `useTp=N` 인데 그룹이 아직 가짐 | 경고만(`GROUP_LEFT`). 잃는 사람은 기존 `PERM_NEED_CONFIRM` 으로 확인 |
 | Q11 | 새 오류 코드 | `PERM_SPLIT_LOSS` 1개만 새로. 나머지는 `PERM_BAD_VALUE`·`PERM_FORBIDDEN` 재사용 |
@@ -232,7 +230,7 @@ export function touchesRoles(d: DraftMap, roleIds: readonly string[]): boolean; 
 | PC | DB | 항목 | 소유 파일 요약 |
 |---|---|---|---|
 | linux | 없음 | K3 → F3a → F3b | `similar/RoleCleanPlan`·`RoleSimilarity`(K3 머지까지), FE `types.ts`·`api.ts`·`bench.fixture.ts`·`clean.ts`·`MergeModal`·`SplitModal`·`SimilarReportModal`·`CompareModal`·`page.tsx` |
-| win144 | Oracle | J3 → P3 | `PermCleanBenchService`·DTO 2개, BPMN·카탈로그·generated json·rest-supplement·seeder·OasisServiceTest, V32, `PermMembershipPurger`·`PermApplyRepository`·`JobServerConfig` |
+| win144 | Oracle | J3 → P3 | `PermCleanBenchService`·DTO 2개, BPMN·카탈로그·generated json·rest-supplement·seeder·OasisServiceTest, V32, `PermMembershipPurger`·`PermApplyRepository`·`PermMembershipPurgeJob` |
 | win30 | Oracle | V3 → F3c, 마지막 FE 전체 빌드 | `PermChange`, `PermChangeValidator`, `PermImpactService`, `PermApplyService`, `similar/**`(K3 머지 뒤), FE `DraftParts`·`DraftModals`·`similar.ts`·`draft.ts` |
 
 - mac 은 배정하지 않음

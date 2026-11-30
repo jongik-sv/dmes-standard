@@ -7,6 +7,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermMembershipPurgeJob;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermMembershipPurger;
 import com.dongkuk.dmes.mcm.job.JobModule;
 import com.dongkuk.dmes.mcm.job.JobProperties;
 import com.dongkuk.dmes.mcm.job.agent.JobContext;
@@ -40,6 +42,20 @@ class McmCodeJobsTest {
 
     private static JobContext ctx() {
         return new JobContext("j", "r", Map.of(), LocalDateTime.of(2026, 10, 9, 3, 30), false);
+    }
+
+    @Test
+    @DisplayName("mcm.permMembershipPurge — id·모듈·매일 00:35·10분, run 은 purger 의 지운 줄 수")
+    void permMembershipPurge() {
+        PermMembershipPurger purger = mock(PermMembershipPurger.class);
+        org.mockito.Mockito.when(purger.purgeExpired()).thenReturn(4);
+        ScheduledJob job = new PermMembershipPurgeJob(purger);
+        assertThat(job.id()).isEqualTo("mcm.permMembershipPurge");
+        assertThat(job.module()).isEqualTo(JobModule.MCM);
+        assertThat(job.defaultCron()).isEqualTo("35 0 * * *");
+        assertThat(CronSpec.validate(job.defaultCron())).isEmpty();
+        assertThat(job.defaultTimeout().toMinutes()).isEqualTo(10);
+        assertThat(job.run(ctx())).isEqualTo(4);
     }
 
     @Test

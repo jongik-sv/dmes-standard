@@ -230,6 +230,34 @@ public class PermApplyRepository implements PermApplyStore {
                 .executeUpdate()) > 0;
     }
 
+    // ── 만료 소속 정리(D26, 예약 작업 mcm.permMembershipPurge) ──
+
+    /**
+     * END_ACTIVE_DATE 가 cutoff 전인 소속 줄을 {@code FOR UPDATE SKIP LOCKED} 로 읽어 잠근다(커밋·롤백까지).
+     * 다른 트랜잭션이 잠근 줄은 빠진다. 시작일은 보지 않는다. 순서 = USER_ID, ROLE_GROUP_ID.
+     */
+    @SuppressWarnings("unchecked")
+    public List<UserGroupPeriod> lockEndedUserGroups(LocalDateTime cutoff) {
+        List<SecUserMapping> rows = run(() -> entityManager.createNativeQuery("SELECT * FROM " + S + "TB_MCM_SEC_USER_MAPPING "
+                        + "WHERE END_ACTIVE_DATE < :cutoff ORDER BY USER_ID, ROLE_GROUP_ID FOR UPDATE SKIP LOCKED",
+                        SecUserMapping.class)
+                .setParameter("cutoff", cutoff)
+                .getResultList());
+        return rows.stream()
+                .map(m -> new UserGroupPeriod(m.getUserId(), m.getRoleGroupId(), m.getStartActiveDate(), m.getEndActiveDate(),
+                        m.getPeriodRsn()))
+                .toList();
+    }
+
+    /** 그룹들이 가진 역할 ID(정리 뒤 {@code RoleChangedEvent} 용). */
+    public Set<String> findRoleIdsOfGroups(Collection<String> roleGroupIds) {
+        Set<String> out = new TreeSet<>();
+        for (List<String> chunk : PermScopeRowRepository.chunks(new ArrayList<>(roleGroupIds))) {
+            out.addAll(run(() -> groupRoles.findRoleIdsByRoleGroupIdIn(chunk)));
+        }
+        return out;
+    }
+
     // ── GRP_ROLE ──
 
     @Override
