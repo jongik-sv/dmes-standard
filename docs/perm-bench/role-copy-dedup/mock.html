@@ -171,6 +171,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
 .dup-cell { text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; cursor: pointer; }
 .dup-scr { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 12px; font-size: 13px; }
 .dup-scr label { display: flex; gap: 6px; align-items: center; }
+#rmGrid th, #rmGrid td { white-space: nowrap; }
 @media (max-width: 760px) {
   .hm-grid { grid-template-columns: minmax(0, 1fr); }
   .bench { grid-template-columns: minmax(0, 1fr); }
@@ -190,7 +191,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       <p class="muted">권한 작업대에 추가할 기능을 미리 그려 본 화면입니다. 가상 데이터로 동작하며 실제 서버와는 연결되지 않습니다.</p>
     </div>
     <nav class="tabs" aria-label="장면">
-      <a href="#home" data-v="home">⓪ 작업대 전체</a>
+      <a href="#home" data-v="home">⓪ 역할 관리 · 정리</a>
       <a href="#list" data-v="list">① 역할 목록 표시</a>
       <a href="#warn" data-v="warn">② 적용 전 점검</a>
       <a href="#report" data-v="report">③ 정리 대상 보고서</a>
@@ -223,98 +224,69 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
 <text x="490" y="190" text-anchor="middle" font-size="12.5" fill="currentColor">10 ÷ (1 + 10) = <tspan font-weight="700">90.9%</tspan></text></svg><figcaption>왼쪽: 두 역할 권한 전체 중 같은 권한 비율. 오른쪽: 작은 역할 권한 중 큰 역할에도 있는 비율.</figcaption></figure><figure class="fig"><svg viewBox="0 0 810 160" role="img" aria-label="사용자가 역할 그룹에 소속되고 그룹은 기본 역할 여러 개와 필요하면 추가 역할을 포함하며 기본 역할 하나는 최하위 메뉴 폴더 하나를 담당한다"><defs><marker id="f2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="f2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ok)"/></marker><marker id="f2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--bad)"/></marker></defs><rect x="10" y="62" width="92" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="56.0" y="88.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">사용자</text><rect x="150" y="62" width="110" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="205.0" y="81.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">역할 그룹</text><text x="205.0" y="97.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">팀·직무 단위</text><rect x="326" y="10" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.2"/><rect x="322" y="14" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.2"/><rect x="318" y="18" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="382.0" y="37.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">기본 역할 여러 개</text><text x="382.0" y="53.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">각각 폴더 1곳</text><rect x="318" y="106" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="382.0" y="125.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">추가 역할</text><text x="382.0" y="141.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">화면 5개 이하</text><rect x="506" y="18" width="150" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="581.0" y="37.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">최하위 메뉴 폴더</text><text x="581.0" y="53.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">역할 1개 = 폴더 1곳</text><rect x="506" y="106" width="150" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="581.0" y="132.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">화면 몇 개</text><rect x="706" y="62" width="96" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="754.0" y="81.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">화면·버튼</text><text x="754.0" y="97.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">권한</text><line x1="102" y1="84" x2="148" y2="84" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="125.0" y="78.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">소속</text><line x1="260" y1="76" x2="316" y2="44" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="282" y="52" text-anchor="middle" font-size="11" style="fill:var(--muted)">1개 이상</text><line x1="260" y1="92" x2="316" y2="124" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="280" y="124" text-anchor="middle" font-size="11" style="fill:var(--muted)">필요 시</text><line x1="446" y1="40" x2="504" y2="40" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="475.0" y="34.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">역할마다</text><line x1="446" y1="128" x2="504" y2="128" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="475.0" y="122.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">보탬</text><line x1="656" y1="44" x2="704" y2="76" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><line x1="656" y1="124" x2="704" y2="94" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/></svg><figcaption>사용자는 역할 그룹으로만 권한을 받음 · 그룹 = 기본 역할 여러 개(1개 이상) + 필요 시 추가 역할 · 기본 역할 하나는 최하위 메뉴 폴더 1곳 담당 → 여러 폴더가 필요하면 기본 역할을 여러 개 넣음</figcaption></figure></div>
   </details>
 
-  <!-- ⓪ 작업대 전체 (2026-12-01 사용자 지적: 쓰기 어렵고 감춰져 있음) -->
+  <!-- ⓪ 역할 관리 + 정리 (2026-12-01 사용자 결정: 역할 중복 정리는 역할 관리 화면에서) -->
   <section class="scene" id="v-home">
     <div class="intent">
-      <b>⓪ 작업대 전체 — 담당자가 매일 쓰는 첫 화면</b>
+      <b>⓪ 역할 관리 · 정리 — 역할 중복 정리를 역할 관리 화면에 합침</b>
       <ul>
-        <li>2026-12-01 사용자 지적: 「사용법을 모르겠다」 · 「초안을 만들어야만 보인다」 · 「정리 대상 역할을 찾아 작업하기 어렵다」 · 「기능이 감춰져 있다」</li>
-        <li>방향: 기능을 창·아이콘 속에 두지 않고 작업대 첫 화면에 둠</li>
-        <li>왼쪽 「정리할 것」: 늘 보임 · 항목마다 권장 작업 버튼 · 처리한 것은 목록에서 빠짐(D32)</li>
-        <li>오른쪽 「고른 역할 점검」: 역할을 고르면 바로 점검 결과, 초안 없이도(D33)</li>
-        <li>「역할 중복도 바로 보기」: 역할 하나의 중복도 순위 · 만들기 전 화면만 골라 확인 · 전체 지도, 모두 초안 없이(D36)</li>
-        <li>맨 위 「초안」 줄: 바꾼 것·경고 수 + 「확인하고 적용」, 경고는 바로 아래 펼침(D34)</li>
-        <li>모든 버튼에 글자 · 못 쓸 때는 사라지지 않고 흐리게 + 이유(D35)</li>
-        <li>①~⑦ = 기능별 상세 · 이 화면 버튼에서 바로 감</li>
+        <li>2026-12-01 사용자 결정: 작업대가 아니라 <b>역할 관리</b>에서 정리(D37)</li>
+        <li>지금 역할 관리 모양(조회 조건 · 역할 목록 · 상세 정보 · 이 역할의 퍼미션)은 그대로, <span class="chip ok">새로</span> 표시한 곳만 더함</li>
+        <li>역할 목록에 점검 칸: 종류 · 가장 비슷한 역할 · 점검 칩 · 정리 상태 → 「정리할 것만」으로 거르기</li>
+        <li>오른쪽 「점검」 탭: 고른 역할의 문제 · 권장 작업 · 중복도 순위, 초안 없이 바로(D33·D36)</li>
+        <li>아래 「비교」 탭: 두 역할을 화면별로 나란히(⑥ 역할 비교) → 거기서 합치기</li>
+        <li>새 역할(행추가): 화면을 넣는 즉시 「만들기 전 확인」, 저장 때 100% 막음 · 90% 사유(D8·D36)</li>
+        <li>합치기 · 사용 안 함은 확인 창 → 저장. 초안을 몰라도 됨(작업대와 같은 서버 적용·검사·이력)</li>
       </ul>
     </div>
 
-    <div class="panel" style="margin-top:12px">
-      <div class="panel-h"><h3>권한 작업대</h3><span class="chip line">시안</span><span class="sp"></span>
-        <button class="btn" type="button" id="hmHelpBtn" aria-expanded="false">사용법</button>
-        <button class="btn" type="button" data-go="rules">업무 규칙</button>
-        <button class="btn" type="button" data-go="report">정리 대상 보고서</button>
-        <button class="btn" type="button" id="hmReload">다시 읽기</button>
+    <div class="panel" style="margin-top:12px" id="rmApp">
+      <div class="panel-h"><h3>역할 관리</h3><span class="sp"></span>
+        <button class="btn" type="button" data-rm="search">조회</button><button class="btn" type="button" data-rm="reset">초기화</button><button class="btn pri" type="button" data-rm="save">저장</button>
       </div>
       <div class="panel-b">
-        <div id="hmHelp" class="loss ok" hidden>
-          <b>처음 쓰는 분</b>
-          <ol class="dlist" style="margin-top:4px">
-            <li>왼쪽 「정리할 것」에서 항목을 고릅니다. 오른쪽에 이유와 권장 작업이 나옵니다.</li>
-            <li>「합치기」·「사용 안 함」 같은 버튼을 누르면 바꾼 내용이 맨 위 「초안」에 모입니다. 초안은 따로 만들지 않습니다.</li>
-            <li>초안에 모인 것은 아직 실제 권한에 반영되지 않습니다. 맨 위 「확인하고 적용」을 눌러 경고를 보고 적용합니다.</li>
-            <li>바꿀 필요가 없으면 「그대로 둠」과 사유를 남깁니다. 그 항목은 목록에서 빠지고, 역할이 바뀌면 다시 나옵니다.</li>
-            <li>사람·그룹·역할을 직접 고칠 때는 아래 칸 머리 버튼(팀 이동·새 역할 등)을 씁니다.</li>
-          </ol>
+        <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 10px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);font-size:13px">
+          <label class="muted">역할 ID <input style="width:110px" disabled></label>
+          <label class="muted">역할명 <input style="width:110px" disabled></label>
+          <label class="muted">사용 여부 <select disabled><option>전체</option></select></label>
+          <span><span class="chip ok">새로</span> <span class="muted">점검</span> <select id="rmFilter"><option value="all">전체</option><option value="todo">정리할 것만</option><option value="sim">유사·동일</option><option value="plus">화면만 추가</option><option value="nouse">사용자 없음</option><option value="fold">폴더 여러 곳</option></select></span>
         </div>
-        <div class="draftbar" id="hmBar"></div>
-        <div class="panel" id="hmCheck" hidden style="border-color:var(--draft)">
-          <div class="panel-h"><h3>적용 전 확인</h3><span class="chip draft" id="hmCheckCnt"></span><span class="sp"></span><button class="icon" type="button" id="hmCheckClose">접기</button></div>
-          <div class="panel-b">
-            <ul class="dlist" id="hmCheckList"></ul>
-            <div class="field"><label for="hmWhy">적용 사유 <b>*</b></label><div><textarea id="hmWhy" placeholder="예: 분기 정리 — 미사용·중복 역할 정리"></textarea><div class="note"><span id="hmWhyCnt" class="num">0</span>자 / 5자 이상</div></div></div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn pri" type="button" id="hmApply">적용</button><span class="why-off" id="hmApplyWhy"></span></div>
-          </div>
-        </div>
-        <ol class="flow" id="hmFlow" aria-label="작업 순서"><li data-s="1">① 고르기 — 「정리할 것」이나 칸에서</li><li data-s="2">② 바꾸기 — 버튼을 누르면 초안에 모임</li><li data-s="3">③ 적용 — 맨 위 「확인하고 적용」</li></ol>
+        <div class="draftbar" style="border-color:var(--warn);background:var(--warn-soft)"><span class="chip ok">새로</span> <b style="color:var(--warn)">정리할 것</b> <span id="rmSum"></span><span style="flex:1"></span><div class="bar" style="width:140px"><i id="rmProg" style="background:var(--ok)"></i></div><button class="btn" type="button" data-rm="todo">정리할 것만 보기</button></div>
 
-        <div class="hm-grid">
+        <div class="hm-grid" style="grid-template-columns:minmax(0,1fr) 400px">
           <div class="panel">
-            <div class="panel-h"><h3>정리할 것</h3><span class="chip warn" id="hmTodo"></span><span class="sp"></span>
-              <div class="seg" role="group" aria-label="보기" id="hmShow"><button type="button" data-show="todo" aria-pressed="true">할 일</button><button type="button" data-show="all" aria-pressed="false">모두</button></div>
+            <div class="panel-h"><h3>역할 목록</h3><span class="chip line" id="rmCnt"></span><span class="sp"></span>
+              <div class="seg" role="group" aria-label="보기" id="rmView"><button type="button" data-view="list" aria-pressed="true">목록</button><button type="button" data-view="map" aria-pressed="false">중복 지도 <span class="chip ok" style="margin-left:2px">새로</span></button></div>
+              <button class="icon" type="button" data-rm="add">행추가</button><button class="icon" type="button" data-rm="copy">행복사</button><button class="icon" type="button" disabled>행삭제</button><button class="icon" type="button" disabled>행취소</button>
             </div>
-            <div class="panel-b" style="padding-bottom:4px">
-              <div><div class="note" id="hmProgTxt"></div><div class="bar" style="margin-top:4px"><i id="hmProg" style="background:var(--ok)"></i></div></div>
-              <div class="seg" role="group" aria-label="종류" id="hmKind" style="flex-wrap:wrap"></div>
-            </div>
-            <ul class="rlist hm-list" id="hmList"></ul>
+            <div class="scroll" id="rmGrid"></div>
           </div>
           <div class="panel">
-            <div class="panel-h"><h3>고른 역할 점검</h3><span class="note">초안 없이 바로 보임</span></div>
-            <div class="panel-b" id="hmCard"></div>
+            <div class="panel-h"><div class="seg" role="group" aria-label="오른쪽" id="rmSide"><button type="button" data-side="detail" aria-pressed="false">상세 정보</button><button type="button" data-side="check" aria-pressed="true">점검 <span class="chip ok" style="margin-left:2px">새로</span></button></div></div>
+            <div class="panel-b" id="rmSideBody"></div>
           </div>
         </div>
 
-        <div class="panel" id="dupPanel">
-          <div class="panel-h"><h3>역할 중복도 바로 보기</h3><span class="chip ok">초안 필요 없음</span><span class="sp"></span>
-            <div class="seg" role="group" aria-label="보기" id="dupMode"><button type="button" data-dm="one" aria-pressed="true">역할 하나</button><button type="button" data-dm="pre" aria-pressed="false">만들기 전 확인</button><button type="button" data-dm="map" aria-pressed="false">전체 지도</button></div>
-          </div>
-          <div class="panel-b" id="dupBody"></div>
-        </div>
+        <div class="panel" id="rmMerge" hidden style="border-color:var(--draft)"></div>
 
         <div class="panel">
-          <div class="panel-h"><h3>작업대 칸 머리 버튼</h3><span class="note">아이콘 대신 글자</span><span class="sp"></span><label class="note" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="hmBusy"> 초안을 읽는 중일 때 보기</label></div>
-          <div class="panel-b">
-            <div class="heads" id="hmHeads"></div>
-            <div class="why-off" id="hmBusyWhy" hidden>초안을 읽는 중입니다 — 끝나면 다시 쓸 수 있습니다 (버튼은 사라지지 않고 흐리게)</div>
-            <div class="legend"><span><b class="muted">칩 뜻</b></span>
-              <span><span class="chip line">기본</span>한 업무 권한 묶음</span>
-              <span><span class="chip ok">추가</span>기본 역할에 화면 몇 개를 더함</span>
-              <span><span class="chip draft">새</span>초안에만 있음</span>
-              <span><span class="chip bad">동일</span>권한이 같은 역할 있음</span>
-              <span><span class="chip warn">유사 92%</span>권한이 90% 이상 같은 역할 있음</span>
-              <span><span class="chip warn">폴더 2곳</span>메뉴 폴더 여러 곳·사유 없음</span>
-              <span><span class="chip line">예외</span>여러 폴더·사유 있음</span>
-            </div>
-          </div>
+          <div class="panel-h"><div class="seg" role="group" aria-label="아래" id="rmBottom"><button type="button" data-bot="perm" aria-pressed="true">이 역할의 퍼미션</button><button type="button" data-bot="cmp" aria-pressed="false">비교 <span class="chip ok" style="margin-left:2px">새로</span></button></div><span class="sp"></span><span class="note" id="rmBotNote"></span></div>
+          <div class="panel-b" id="rmBotBody"></div>
         </div>
       </div>
     </div>
 
-    <div class="panel" style="margin-top:12px">
-      <div class="panel-h"><h3>지금 프로그램 → 바꿀 점</h3><span class="chip line">dev 2026-12-01 기준</span><span class="sp"></span><span class="note">「바로 고침」 = 결정 없이 고칠 것 · 「결정」 = D 항목</span></div>
-      <div class="scroll"><table class="rtable dtable"><thead><tr><th>#</th><th>지금</th><th>바꿀 점</th><th>구분</th><th>개발 참고</th></tr></thead><tbody id="hmGap"></tbody></table></div>
-    </div>
+    <details class="terms" style="margin-top:12px">
+      <summary>권한 작업대 쪽 고칠 것 (D34 · D35) — 작업대는 사람에게 권한 주기용으로 남음</summary>
+      <div class="panel-b" style="padding:10px 0 0">
+        <ul class="dlist"><li>작업대 역할 칩(유사 n% 등)에 「역할 관리에서 정리」 바로 가기 — 지금 있는 화면 간 열기(dmes:open-with) 그대로 씀</li><li>작업대의 합치기·나누기·정리 보고서는 역할 관리로 옮김(작업대에서는 바로 가기만)</li></ul>
+        <div class="heads" id="hmHeads" style="margin-top:8px"></div>
+        <label class="note" style="display:flex;gap:4px;align-items:center;margin-top:6px"><input type="checkbox" id="hmBusy"> 초안을 읽는 중일 때 보기 (버튼은 사라지지 않고 흐리게)</label>
+        <div class="legend" style="margin-top:6px"><span><b class="muted">칩 뜻</b></span>
+          <span><span class="chip line">기본</span>한 업무 권한 묶음</span><span><span class="chip ok">추가</span>기본 역할에 화면 몇 개를 더함</span><span><span class="chip draft">새</span>저장 전</span><span><span class="chip bad">동일</span>권한이 같은 역할 있음</span><span><span class="chip warn">유사 92%</span>권한이 90% 이상 같은 역할 있음</span><span><span class="chip warn">폴더 2곳</span>메뉴 폴더 여러 곳·사유 없음</span>
+        </div>
+        <div class="scroll" style="margin-top:10px"><table class="rtable dtable"><thead><tr><th>#</th><th>지금 (작업대)</th><th>바꿀 점</th><th>구분</th><th>개발 참고</th></tr></thead><tbody id="hmGap"></tbody></table></div>
+      </div>
+    </details>
   </section>
 
   <!-- ① 역할 목록 표시 -->
@@ -483,7 +455,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   <section class="scene" id="v-compare" hidden>
     <div class="intent">
       <b>⑥ 역할 비교</b>
-      <ul><li>두 역할을 화면별로 나란히 비교</li><li>용도: 새로 만들기 전 기존 역할로 되는지 확인</li><li>여는 곳: 역할 목록 「비교」, ②·④ 점검, ③ 보고서</li><li>결과에서 합치기·나누기·추가 역할로 이동</li></ul>
+      <ul><li><b>역할 관리 화면 아래 「비교」 탭으로 들어감</b>(⓪, D37) — 목록·점검 탭·중복 지도에서 바로 열림</li><li>두 역할을 화면별로 나란히 비교</li><li>용도: 새로 만들기 전 기존 역할로 되는지 확인</li><li>여는 곳: 역할 목록 「비교」, ②·④ 점검, ③ 보고서</li><li>결과에서 합치기·나누기·추가 역할로 이동</li></ul>
     </div>
     <div class="panel" style="margin-top:12px">
       <div class="panel-h" style="flex-wrap:wrap"><h3>역할 비교</h3>
@@ -617,7 +589,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   <section class="scene" id="v-decide" hidden>
     <div class="intent">
       <b>결정 사항</b>
-      <ul><li><b>2026-11-30 「시안대로」 결정 — 모든 항목 권장안 채택</b></li><li><b>2026-12-01 쓰기 쉬움 검토: D32~D36 추가</b> — ⓪ 작업대 전체</li><li><b>같은 날 추가 결정: 역할 복사 기능은 만들지 않음</b> — 복사가 쉬우면 비슷한 역할이 더 늘어남</li><li>항목별 권장안 표시</li><li>「시안대로」 → 권장안대로 진행(D27~D30 포함)</li><li>바꿀 항목만 번호로 알려 주면 됨</li><li>「개발 참고」는 개발용(결정 시 생략 가능)</li></ul>
+      <ul><li><b>2026-11-30 「시안대로」 결정 — 모든 항목 권장안 채택</b></li><li><b>2026-12-01 쓰기 쉬움 검토: D32~D37 추가</b> — 역할 중복 정리는 역할 관리 화면에서(⓪)</li><li><b>같은 날 추가 결정: 역할 복사 기능은 만들지 않음</b> — 복사가 쉬우면 비슷한 역할이 더 늘어남</li><li>항목별 권장안 표시</li><li>「시안대로」 → 권장안대로 진행(D27~D30 포함)</li><li>바꿀 항목만 번호로 알려 주면 됨</li><li>「개발 참고」는 개발용(결정 시 생략 가능)</li></ul>
     </div>
     <div class="panel" style="margin-top:12px">
       <div class="scroll"><table class="rtable dtable"><thead><tr><th>번호</th><th>결정할 내용</th><th>권장안</th><th>개발 참고</th></tr></thead><tbody id="decideBody"></tbody></table></div>
@@ -720,150 +692,198 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   const permItemsOfRoles = (ids, extra) => { const s = new Set(); for (const id of ids) { const r = byId.get(id); if (r) for (const x of items(r)) s.add(x); } if (extra) for (const x of items(extra)) s.add(x); return s; };
   renderRoles();
 
-  // ── ⓪ 역할 중복도 바로 보기(D36) ──
-  const dupLive = roles.filter((r) => !r.sys);
-  let dupMode = "one", dupRole = "MDM_STEWARD_QC", dupPick = new Set(["ITM", "VND", "UNIT"]), dupLv = "edit";
-  const dupCnt = (a, b) => { let c = 0; for (const x of a) if (b.has(x)) c++; return c; };
-  const dupHeat = (v) => v >= 1 ? "var(--bad-soft)" : v >= 0.9 ? "var(--warn-soft)" : v >= 0.6 ? "var(--accent-soft)" : "transparent";
-  const dupBar = (v) => `<div style="display:flex;gap:6px;align-items:center"><div class="bar" style="width:90px"><i style="width:${Math.round(v * 100)}%;background:${v >= 0.9 ? "var(--warn)" : "var(--accent)"}"></i></div><span class="num">${pctTxt(v)}</span></div>`;
-  function renderDup() {
-    document.querySelectorAll("#dupMode [data-dm]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dm === dupMode)));
-    if (dupMode === "one") {
-      const me = byId.get(dupRole); const mi = items(me);
-      const rows = dupLive.filter((o) => o.id !== me.id).map((o) => { const oi = items(o); const same = dupCnt(mi, oi); return { o, sim: simVal(me, o), inc: mi.size ? same / mi.size : 0, same, mine: mi.size - same, theirs: oi.size - same }; }).sort((a, b) => b.sim - a.sim);
-      const hi = rows.filter((x) => x.sim >= 0.9).length;
-      $("dupBody").innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="note" for="dupSel">역할</label><select id="dupSel" style="width:auto;min-width:220px">${dupLive.map((r) => `<option value="${r.id}" ${r.id === dupRole ? "selected" : ""}>${esc(r.nm)}</option>`).join("")}</select>
-        <span class="note">가장 비슷한 역할: <b>${esc(rows[0].o.nm)}</b> ${pctTxt(rows[0].sim)} · 90% 넘는 역할 <b>${hi}</b>개 · 이 역할 권한 ${mi.size}개</span></div>
-        <div class="scroll"><table class="rtable"><thead><tr><th>비교 역할</th><th>권한 일치율</th><th>이 역할이 그 역할에 들어 있는 비율</th><th class="n">같음</th><th class="n">이 역할만</th><th class="n">그 역할만</th><th class="n">사용자</th><th></th></tr></thead><tbody>
-        ${rows.map((x) => `<tr style="cursor:default;background:${dupHeat(x.sim)}"><td>${esc(x.o.nm)}</td><td>${dupBar(x.sim)}</td><td class="num">${pctTxt(x.inc)}${x.inc >= 1 ? ' <span class="chip warn">모두 들어 있음</span>' : ""}</td><td class="n">${x.same}</td><td class="n">${x.mine}</td><td class="n">${x.theirs}</td><td class="n">${x.o.users}</td><td><button class="icon" type="button" data-go="compare">비교</button></td></tr>`).join("")}
-        </tbody></table></div>
-        <div class="note">역할을 고르는 즉시 계산 · 초안을 만들지 않음 · 90% 이상 주황, 100% 빨강</div>`;
-    } else if (dupMode === "pre") {
-      const perm = {}; for (const o of dupPick) perm[o] = dupLv === "view" ? ["search"] : ["search", "save"];
-      const me = { perm }; const mi = items(me);
-      const rows = dupLive.map((o) => { const oi = items(o); const same = dupCnt(mi, oi); return { o, cover: mi.size ? same / mi.size : 0, sim: simVal(me, o), miss: [...mi].filter((x) => !oi.has(x) && !x.endsWith("|-")) }; }).sort((a, b) => b.cover - a.cover || b.sim - a.sim);
-      const full = rows.filter((x) => x.cover >= 1);
-      const fold = {}; for (const [o, f] of Object.entries(FOLDER)) (fold[f] ??= []).push(o);
-      const verdict = !dupPick.size ? `<div class="note">화면을 고르면 바로 확인합니다.</div>`
-        : full.length ? `<div class="loss bad"><b>새 역할이 필요 없음</b> — 「${esc(full[0].o.nm)}」${full.length > 1 ? ` 외 ${full.length - 1}개` : ""}가 고른 권한을 모두 가짐 → 이 역할을 주면 됩니다</div>`
-        : rows[0].cover >= 0.7 ? `<div class="loss ok" style="background:var(--warn-soft);color:var(--warn)"><b>기존 역할 + 추가 역할 권장</b> — 「${esc(rows[0].o.nm)}」가 ${pctTxt(rows[0].cover)} 가짐 · 빠진 권한: ${rows[0].miss.map((x) => { const [o, t] = x.split("|"); return `${S[o]} ${BTN[t]}`; }).join(", ")}</div>`
-        : (() => { const fs = [...new Set([...dupPick].map((x) => FOLDER[x]))]; return fs.length > 1 ? `<div class="loss ok" style="background:var(--warn-soft);color:var(--warn)"><b>비슷한 역할 없음</b> — 다만 고른 화면이 메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) → 폴더별로 나눠 만들기 권장(업무 규칙 4)</div>` : `<div class="loss ok"><b>비슷한 역할 없음</b> — 새 역할을 만들어도 됩니다</div>`; })();
-      $("dupBody").innerHTML = `<div class="note">새 역할을 만들기 전에 넣을 화면만 골라 봅니다. 초안에 아무것도 담지 않습니다.</div>
-        <div style="display:flex;gap:8px;align-items:center"><span class="note">권한</span><div class="seg" role="group" aria-label="권한" id="dupLv"><button type="button" data-lv="view" aria-pressed="${dupLv === "view"}">조회만</button><button type="button" data-lv="edit" aria-pressed="${dupLv === "edit"}">조회·저장</button></div></div>
-        ${Object.entries(fold).map(([f, os]) => `<div><div class="small muted" style="margin-bottom:2px">${f}</div><div class="dup-scr">${os.map((o) => `<label><input type="checkbox" data-scr="${o}" ${dupPick.has(o) ? "checked" : ""}>${S[o]}</label>`).join("")}</div></div>`).join("")}
-        ${verdict}
-        ${dupPick.size ? `<div class="scroll"><table class="rtable"><thead><tr><th>기존 역할</th><th>고른 권한을 가진 비율</th><th>권한 일치율</th><th>빠진 권한</th><th class="n">사용자</th></tr></thead><tbody>${rows.slice(0, 5).map((x) => `<tr style="cursor:default;background:${x.cover >= 1 ? "var(--bad-soft)" : "transparent"}"><td>${esc(x.o.nm)}</td><td>${dupBar(x.cover)}</td><td class="num">${pctTxt(x.sim)}</td><td class="small">${x.miss.length ? x.miss.slice(0, 4).map((m) => { const [o, t] = m.split("|"); return `${S[o]} ${BTN[t]}`; }).join(", ") + (x.miss.length > 4 ? ` 외 ${x.miss.length - 4}` : "") : "없음"}</td><td class="n">${x.o.users}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  // ── ⓪ 역할 관리 · 정리(D32·D33·D36·D37) ──
+  const rmList = roles.slice();
+  const rmSt = {};
+  let rmSel = "MDM_STEWARD_QC", rmSide = "check", rmBot = "perm", rmView = "list", rmFilt = "all", rmB = null, rmDiff = false, rmKeep = false, rmNewN = 0, rmLv = "edit", rmPanel = null;
+  const rmLive = () => rmList.filter((r) => !r.sys && r.use !== "N");
+  const rmInter = (a, b) => { let c = 0; for (const x of a) if (b.has(x)) c++; return c; };
+  const rmOthers = (r) => rmLive().filter((o) => o !== r && !o.isNew);
+  const rmBest = (r) => rmOthers(r).map((o) => [o, simVal(r, o)]).sort((p, q) => q[1] - p[1])[0] ?? [null, 0];
+  const rmBar = (v) => `<div style="display:flex;gap:6px;align-items:center"><div class="bar" style="width:70px"><i style="width:${Math.round(v * 100)}%;background:${v >= 0.9 ? "var(--warn)" : "var(--accent)"}"></i></div><span class="num">${pctTxt(v)}</span></div>`;
+  const rmHeat = (v) => v >= 1 ? "var(--bad-soft)" : v >= 0.9 ? "var(--warn-soft)" : v >= 0.6 ? "var(--accent-soft)" : "transparent";
+  function rmCheck(r) {
+    if (r.sys || !Object.keys(r.perm).length) return { flags: [], best: [null, 0] };
+    const best = rmBest(r), ri = items(r), flags = [];
+    if (best[1] >= 1) flags.push(["sim", "bad", "동일", `「${best[0].nm}」와 권한이 같음`]);
+    else if (best[1] >= 0.9) flags.push(["sim", "warn", `유사 ${pctTxt(best[1])}`, `「${best[0].nm}」와 권한 ${pctTxt(best[1])} 같음`]);
+    if (best[1] < 1) for (const o of rmOthers(r)) { const oi = items(o); const extra = Object.keys(r.perm).filter((k) => !o.perm[k]); if (oi.size && rmInter(oi, ri) === oi.size && extra.length && extra.length <= 3) { flags.push(["plus", "warn", "화면만 추가", `「${o.nm}」 + 화면 ${extra.length}개(${extra.map((k) => S[k]).join(", ")})`]); break; } }
+    if (!flags.length) for (const o of rmOthers(r)) { const inc = ri.size ? rmInter(ri, items(o)) / ri.size : 0; if (inc >= 0.9 && items(o).size > ri.size) { flags.push(["inc", "warn", "대부분 포함", `권한 ${pctTxt(inc)}가 「${o.nm}」에 있음`]); break; } }
+    if (!r.isNew && r.users === 0) flags.push(["nouse", "warn", "사용자 없음", "받은 사람 0명 · 그룹 0개"]);
+    const fs = foldersOf(r); if (fs.length >= 2 && !r.why && r.kind !== "add") flags.push(["fold", "warn", `폴더 ${fs.length}곳`, `메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 예외 사유 없음`]);
+    return { flags, best };
+  }
+  const rmState = (r) => rmSt[r.id]?.st ?? (rmCheck(r).flags.length ? "todo" : "ok");
+  const RM_ST = { todo: ["할 일", "warn"], keep: ["그대로 둠", "line"], done: ["처리함", "ok"], ok: ["—", ""] };
+  function rmActs(r, c) {
+    const k = new Set(c.flags.map((f) => f[0])); const acts = [];
+    if (c.best[0]) acts.push(["cmp", "비교"]);
+    if (k.has("plus")) acts.push(["plus", "추가 역할로 바꾸기"]);
+    if (k.has("sim") || k.has("inc")) acts.push(["merge", "합치기"]);
+    if (k.has("nouse") || (k.has("sim") && r.users === 0)) acts.push(["off", "사용 안 함"]);
+    if (k.has("fold")) acts.push(["split", "폴더별로 나누기"]);
+    acts.push(["keep", "그대로 둠"]);
+    return acts;
+  }
+  function rmRec(r, c) {
+    const k = new Set(c.flags.map((f) => f[0]));
+    if (k.has("sim") && r.users === 0) return "사용 안 함 — 쓰는 사람이 없고 같은 역할이 있음";
+    if (k.has("plus")) return "「기존 역할 + 추가 역할」로 바꾸기";
+    if (k.has("sim") || k.has("inc")) return "비교 후 합치기";
+    if (k.has("nouse")) return "사용 안 함";
+    if (k.has("fold")) return "폴더별로 나누기 또는 예외 사유 입력";
+    return "할 일 없음";
+  }
+  function renderRm() {
+    const cur = rmList.find((r) => r.id === rmSel) ?? rmList[0];
+    const all = rmList.filter((r) => !r.sys);
+    const todo = all.filter((r) => rmState(r) === "todo").length, fin = all.filter((r) => ["keep", "done"].includes(rmState(r))).length;
+    $("rmSum").textContent = `할 일 ${todo}건 · 이번 분기 ${fin}건 끝냄`;
+    $("rmProg").style.width = `${todo + fin ? Math.round((fin / (todo + fin)) * 100) : 100}%`;
+    $("rmFilter").value = rmFilt;
+    document.querySelectorAll("#rmView [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === rmView)));
+    document.querySelectorAll("#rmSide [data-side]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.side === rmSide)));
+    document.querySelectorAll("#rmBottom [data-bot]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bot === rmBot)));
+    // 역할 목록
+    const vis = rmList.filter((r) => { if (rmFilt === "all") return true; if (r.sys) return false; if (rmFilt === "todo") return rmState(r) === "todo"; return rmCheck(r).flags.some((f) => f[0] === rmFilt); });
+    $("rmCnt").textContent = `${vis.length}건`;
+    const nw = (t) => `<th style="background:var(--ok-soft)">${t}</th>`;
+    if (rmView === "list") {
+      $("rmGrid").innerHTML = `<table class="rtable"><thead><tr><th>역할 ID</th><th>역할명</th><th>사용</th><th class="n">그룹 수</th><th class="n">받은 사람</th><th class="n">퍼미션</th>${nw("종류")}${nw("가장 비슷한 역할")}${nw("점검")}${nw("정리")}</tr></thead><tbody>${vis.map((r) => {
+        const c = rmCheck(r); const st = rmState(r);
+        const kind = r.sys ? '<span class="chip line">잠김</span>' : r.isNew ? '<span class="chip draft">새</span>' : r.kind === "add" ? '<span class="chip ok">추가</span>' : '<span class="chip line">기본</span>';
+        return `<tr data-row="${r.id}" class="${r.id === cur.id ? "on" : ""}" style="${r.use === "N" ? "opacity:.5" : ""}"><td class="mono">${r.isNew ? "(새 행)" : r.id}</td><td>${esc(r.nm)}</td><td>${r.use === "N" ? "미사용" : "사용"}</td><td class="n">${r.groups ?? 0}</td><td class="n">${r.users ?? 0}</td><td class="n">${Object.keys(r.perm).length}</td><td>${kind}</td><td class="small">${c.best[0] ? `${esc(c.best[0].nm)} <span class="num ${c.best[1] >= 0.9 ? "" : "muted"}">${pctTxt(c.best[1])}</span>` : "-"}</td><td>${c.flags.map((f) => `<span class="chip ${f[1]}">${f[2]}</span>`).join(" ")}</td><td>${st === "ok" ? '<span class="faint">—</span>' : `<span class="chip ${RM_ST[st][1]}">${RM_ST[st][0]}</span>`}</td></tr>`;
+      }).join("")}</tbody></table>`;
     } else {
-      $("dupBody").innerHTML = `<div class="note">역할끼리 권한 일치율 · 칸을 누르면 그 역할로 「역할 하나」 보기 · 90% 이상 주황, 100% 빨강</div>
-        <div class="scroll"><table class="rtable" style="min-width:0"><thead><tr><th></th>${dupLive.map((r) => `<th class="dup-cell" title="${esc(r.nm)}" style="cursor:default">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>
-        ${dupLive.map((a) => `<tr style="cursor:default"><th style="text-align:left;white-space:nowrap">${esc(a.nm)}</th>${dupLive.map((b) => a === b ? `<td class="dup-cell faint" style="cursor:default">—</td>` : (() => { const v = simVal(a, b); return `<td class="dup-cell" data-cell="${a.id}" style="background:${dupHeat(v)}" title="${esc(a.nm)} ↔ ${esc(b.nm)} ${pctTxt(v)}">${Math.round(v * 100)}</td>`; })()).join("")}</tr>`).join("")}
-        </tbody></table></div>`;
+      const lv = rmLive().filter((r) => !r.isNew);
+      $("rmGrid").innerHTML = `<div class="note" style="padding:8px 12px">역할끼리 권한 일치율 · 칸을 누르면 그 두 역할을 아래 「비교」로 · 90% 이상 주황, 100% 빨강</div><table class="rtable" style="min-width:0"><thead><tr><th></th>${lv.map((r) => `<th class="dup-cell" style="cursor:default">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>${lv.map((a) => `<tr style="cursor:default"><th style="text-align:left;white-space:nowrap">${esc(a.nm)}</th>${lv.map((b) => a === b ? '<td class="dup-cell faint" style="cursor:default">—</td>' : `<td class="dup-cell" data-pair="${a.id}|${b.id}" style="background:${rmHeat(simVal(a, b))}">${Math.round(simVal(a, b) * 100)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    }
+    // 오른쪽
+    const c = rmCheck(cur);
+    if (rmSide === "detail") {
+      $("rmSideBody").innerHTML = `<table class="rtable" style="min-width:0"><tbody>
+        <tr style="cursor:default"><th>역할 ID</th><td class="mono">${cur.isNew ? "(저장 때 입력)" : cur.id}</td></tr><tr style="cursor:default"><th>역할명</th><td>${esc(cur.nm)}</td></tr>
+        <tr style="cursor:default"><th>역할 설명</th><td class="small">${esc(cur.why ?? "-")}</td></tr><tr style="cursor:default"><th>사용 여부</th><td>${cur.use === "N" ? "미사용" : "사용"}</td></tr>
+        <tr style="cursor:default"><th>들어 있는 그룹</th><td class="small">${cur.grpNames ? cur.grpNames.join(", ") : `${cur.groups ?? 0}개`} <span class="faint">· 넣고 빼기는 역할 그룹 관리</span></td></tr>
+        <tr style="cursor:default"><th>받은 사람</th><td>${cur.users ?? 0}명</td></tr></tbody></table>
+        <button class="btn" type="button" data-go="list">권한 작업대에서 이 역할 보기</button>`;
+    } else if (cur.isNew) {
+      const v = c.best;
+      const verdict = !Object.keys(cur.perm).length ? '<div class="note">아래 「메뉴에서 오브젝트 추가」에서 화면을 넣으면 바로 확인합니다.</div>'
+        : (() => { const full = rmOthers(cur).find((o) => rmInter(items(cur), items(o)) === items(cur).size); const fs = foldersOf(cur);
+          if (v[1] >= 1) return `<div class="loss bad"><b>저장 불가</b> — 「${esc(v[0].nm)}」와 권한이 같음 → 그 역할을 쓰세요</div>`;
+          if (full) return `<div class="loss bad"><b>새 역할이 필요 없음</b> — 「${esc(full.nm)}」가 넣은 권한을 모두 가짐 → 그 역할을 주면 됩니다. 그래도 만들면 저장 사유</div>`;
+          if (v[1] >= 0.9) return `<div class="loss" style="background:var(--warn-soft);color:var(--warn)"><b>사유 필요</b> — 「${esc(v[0].nm)}」와 ${pctTxt(v[1])} 같음. 그래도 만들면 저장 때 사유</div>`;
+          if (fs.length > 1) return `<div class="loss" style="background:var(--warn-soft);color:var(--warn)"><b>비슷한 역할 없음</b> — 다만 메뉴 폴더 ${fs.length}곳 → 폴더별로 나눠 만들기 권장(업무 규칙 4)</div>`;
+          return '<div class="loss ok"><b>비슷한 역할 없음</b> — 저장해도 됩니다</div>'; })();
+      $("rmSideBody").innerHTML = `<div style="display:flex;gap:6px;align-items:center"><h3>${esc(cur.nm)}</h3><span class="chip draft">새</span></div><div class="intent" style="padding:6px 10px"><b>만들기 전 확인</b> — 화면을 넣을 때마다 바로 계산 · 초안 없음</div>${verdict}
+        ${v[0] ? `<div class="note">가장 비슷한 역할: 「${esc(v[0].nm)}」 ${pctTxt(v[1])}</div>` : ""}
+        <div class="field"><label for="rmWhy">저장 사유</label><div><textarea id="rmWhy" placeholder="90% 이상 비슷하거나 기존 역할이 모두 가질 때 필요"></textarea></div></div>`;
+    } else {
+      const st = rmState(cur);
+      const rank = rmOthers(cur).map((o) => ({ o, sim: simVal(cur, o), inc: items(cur).size ? rmInter(items(cur), items(o)) / items(cur).size : 0 })).sort((a, b) => b.sim - a.sim).slice(0, 5);
+      $("rmSideBody").innerHTML = cur.sys ? '<div class="note">시스템관리자 역할은 점검 대상에서 빠집니다.</div>' : `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><h3>${esc(cur.nm)}</h3>${st === "ok" ? '<span class="chip ok">문제 없음</span>' : `<span class="chip ${RM_ST[st][1]}">${RM_ST[st][0]}</span>`}</div>
+        ${c.flags.length ? `<ul class="dlist">${c.flags.map((f) => `<li><span class="chip ${f[1]}">${f[2]}</span> ${esc(f[3])}</li>`).join("")}</ul><div class="loss ok"><b>권장:</b> ${esc(rmRec(cur, c))}</div>` : '<div class="note">유사·사용자 없음·폴더 문제가 없습니다.</div>'}
+        ${st === "todo" ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${rmActs(cur, c).map(([a, t], i) => `<button class="btn ${i === 1 ? "pri" : ""}" type="button" data-act="${a}">${t}</button>`).join("")}</div>` : st === "keep" ? `<div class="note">그대로 둠 · 사유: ${esc(rmSt[cur.id].why)} · 권한이 바뀌면 다시 할 일</div><div><button class="btn" type="button" data-act="undo">되돌리기</button></div>` : st === "done" ? '<div class="note">처리함</div>' : ""}
+        ${rmKeep && st === "todo" ? `<div class="field"><label for="rmKeepWhy">그대로 두는 사유 <b>*</b></label><div><textarea id="rmKeepWhy" placeholder="예: 품질팀 전용 화면이 따로 있어 분리 유지"></textarea><div style="display:flex;gap:6px;margin-top:4px"><button class="btn pri" type="button" data-act="keepok">확인</button><button class="btn" type="button" data-act="keepno">취소</button></div></div></div>` : ""}
+        <div><div class="small muted" style="margin:4px 0">중복도 순위 <span class="chip ok">초안 필요 없음</span></div><table class="rtable" style="min-width:0"><thead><tr><th>역할</th><th>일치율</th><th class="n">포함</th><th></th></tr></thead><tbody>${rank.map((x) => `<tr style="cursor:default;background:${rmHeat(x.sim)}"><td class="small">${esc(x.o.nm)}</td><td>${rmBar(x.sim)}</td><td class="n num small">${pctTxt(x.inc)}</td><td><button class="icon" type="button" data-cmpwith="${x.o.id}">비교</button></td></tr>`).join("")}</tbody></table></div>`;
+    }
+    // 아래
+    if (rmBot === "perm") {
+      $("rmBotNote").textContent = cur.isNew ? "새 역할 — 화면을 넣으면 오른쪽 「점검」이 바로 바뀜" : "읽기 예시(지금 화면과 같음: 버튼 칩을 그 자리에서 켜고 끔)";
+      if (cur.isNew) {
+        const fold = {}; for (const [o, f] of Object.entries(FOLDER)) (fold[f] ??= []).push(o);
+        $("rmBotBody").innerHTML = `<div style="display:flex;gap:8px;align-items:center"><b class="small">메뉴에서 오브젝트 추가</b><div class="seg" role="group" aria-label="권한" id="rmLv"><button type="button" data-lv="view" aria-pressed="${rmLv === "view"}">조회만</button><button type="button" data-lv="edit" aria-pressed="${rmLv === "edit"}">조회·저장</button></div></div>${Object.entries(fold).map(([f, os]) => `<div><div class="small muted">${f}</div><div class="dup-scr">${os.map((o) => `<label><input type="checkbox" data-scr="${o}" ${cur.perm[o] ? "checked" : ""}>${S[o]}</label>`).join("")}</div></div>`).join("")}`;
+      } else {
+        $("rmBotBody").innerHTML = `<table class="rtable" style="min-width:0"><thead><tr><th>화면</th><th>메뉴 폴더</th><th>버튼</th></tr></thead><tbody>${Object.entries(cur.perm).map(([o, ts]) => `<tr style="cursor:default"><td>${S[o]}</td><td class="small muted">${FOLDER[o]}</td><td>${ts.map((t) => `<span class="chip line">${BTN[t]}</span>`).join(" ")}</td></tr>`).join("") || '<tr><td colspan="3" class="note">퍼미션 없음</td></tr>'}</tbody></table>`;
+      }
+    } else {
+      const A = cur; const B = rmList.find((r) => r.id === rmB && r !== A) ?? c.best[0] ?? rmOthers(A)[0];
+      rmB = B?.id;
+      const keys = [...new Set([...Object.keys(A.perm), ...Object.keys(B.perm)])].sort((x, y) => FOLDER[x].localeCompare(FOLDER[y]));
+      const rows = keys.map((o) => { const a = A.perm[o] ?? [], b = B.perm[o] ?? []; const st = !a.length ? "B" : !b.length ? "A" : a.length === b.length && a.every((t) => b.includes(t)) ? "same" : "diff"; return { o, a, b, st }; });
+      const n = { same: 0, A: 0, B: 0, diff: 0 }; rows.forEach((r) => n[r.st]++);
+      const stc = { same: ["같음", "line"], A: ["이 역할만", "warn"], B: ["비교 역할만", "warn"], diff: ["버튼 다름", "warn"] };
+      const chips = (ts, other) => ts.map((t) => `<span class="chip ${other.includes(t) ? "line" : "warn"}">${BTN[t]}</span>`).join(" ") || '<span class="faint">없음</span>';
+      $("rmBotNote").textContent = "⑥ 역할 비교 — 초안 없이";
+      $("rmBotBody").innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(A.nm)}</b><span class="muted">↔</span><select id="rmBSel" style="width:auto">${rmOthers(A).map((o) => `<option value="${o.id}" ${o === B ? "selected" : ""}>${esc(o.nm)}</option>`).join("")}</select>
+          <span class="chip ${simVal(A, B) >= 0.9 ? "warn" : "line"}">일치율 ${pctTxt(simVal(A, B))}</span><span class="note">같음 ${n.same} · 이 역할만 ${n.A} · 비교 역할만 ${n.B} · 버튼 다름 ${n.diff} · 받은 사람 ${A.users ?? 0} / ${B.users}명${A.also?.[B.id] ? ` · 둘 다 가진 사람 ${A.also[B.id]}명` : ""}</span><span style="flex:1"></span>
+          <div class="seg" role="group" aria-label="보기" id="rmDiff"><button type="button" data-diff="0" aria-pressed="${!rmDiff}">모두</button><button type="button" data-diff="1" aria-pressed="${rmDiff}">다른 것만</button></div></div>
+        <div class="scroll"><table class="rtable"><thead><tr><th>화면</th><th>메뉴 폴더</th><th>${esc(A.nm)}</th><th>${esc(B.nm)}</th><th>차이</th></tr></thead><tbody>${rows.filter((r) => !rmDiff || r.st !== "same").map((r) => `<tr style="cursor:default"><td>${S[r.o]}</td><td class="small muted">${FOLDER[r.o]}</td><td>${chips(r.a, r.b)}</td><td>${chips(r.b, r.a)}</td><td><span class="chip ${stc[r.st][1]}">${stc[r.st][0]}</span></td></tr>`).join("")}</tbody></table></div>
+        ${A.isNew ? "" : `<div style="display:flex;gap:6px;flex-wrap:wrap">${((A.users ?? 0) <= (B.users ?? 0) ? [[A, B], [B, A]] : [[B, A], [A, B]]).map(([g, k], i) => `<button class="btn ${i ? "" : "pri"}" type="button" data-merge="${g.id}|${k.id}">「${esc(g.nm)}」를 「${esc(k.nm)}」로 합치기${i ? "" : " (받은 사람 적은 쪽을 없앰)"}</button>`).join("")}<button class="btn" type="button" data-go="split">「${esc(A.nm)}」 나누기 (⑤)</button></div>`}`;
+    }
+    // 합치기·사용 안 함 확인 창
+    const mp = $("rmMerge"); mp.hidden = !rmPanel;
+    if (rmPanel?.kind === "merge") {
+      const gone = rmList.find((r) => r.id === rmPanel.gone), keep = rmList.find((r) => r.id === rmPanel.keep);
+      const only = [...items(gone)].filter((x) => !items(keep).has(x) && !x.endsWith("|-"));
+      const ch = rmPanel.only; const ok = (only.length === 0 || ch) && ($("rmMWhy")?.value.trim().length ?? 0) >= 5;
+      mp.innerHTML = `<div class="panel-h"><h3>합치기 확인</h3><span class="chip draft">저장 전</span><span class="sp"></span><button class="icon" type="button" data-act="close">닫기</button></div><div class="panel-b">
+        <div>「<b>${esc(gone.nm)}</b>」을 없애고 「<b>${esc(keep.nm)}</b>」로 합칩니다.</div>
+        <ul class="dlist"><li>「${esc(gone.nm)}」이 든 그룹 ${gone.groups}개 → 「${esc(keep.nm)}」로 바꿈</li><li>「${esc(gone.nm)}」 → 사용 안 함(삭제 아님, 되돌릴 수 있음)</li><li>받은 사람 ${gone.users}명</li></ul>
+        ${only.length ? `<div><div class="small">「${esc(gone.nm)}」에만 있던 권한 ${only.length}개: ${only.map((x) => { const [o, t] = x.split("|"); return `${S[o]} ${BTN[t]}`; }).join(", ")} — <b>고르기(기본값 없음, D28)</b></div><div class="seg" role="group" aria-label="처리" style="margin-top:4px"><button type="button" data-only="add" aria-pressed="${ch === "add"}">「${esc(keep.nm)}」에 넣기 — ${keep.users}명 권한 늘어남</button><button type="button" data-only="drop" aria-pressed="${ch === "drop"}">버림 — ${gone.users}명 권한 줄어듦</button></div></div>` : '<div class="note">「' + esc(gone.nm) + '」에만 있던 권한 없음 → 아무도 권한이 줄지 않음</div>'}
+        <div class="field"><label for="rmMWhy">사유 <b>*</b></label><div><textarea id="rmMWhy" placeholder="예: 분기 정리 — 같은 업무 역할 통합">${esc(rmPanel.why ?? "")}</textarea></div></div>
+        <div style="display:flex;gap:8px;align-items:center"><button class="btn pri" type="button" data-act="mergesave" ${ok ? "" : "disabled"}>합치기 저장</button><span class="why-off">${only.length && !ch ? "「넣기 / 버림」을 고르세요" : !ok ? "사유를 5자 이상 쓰세요" : ""}</span></div>
+        <div class="note">저장 = 작업대와 같은 서버 적용(검사·시스템관리자 보호·데이터 권한 검사·이력·사유)을 한 번에 · 초안 화면을 거치지 않음</div></div>`;
+    } else if (rmPanel?.kind === "off") {
+      const r = rmList.find((x) => x.id === rmPanel.id); const ok = ($("rmMWhy")?.value.trim().length ?? 0) >= 5;
+      mp.innerHTML = `<div class="panel-h"><h3>사용 안 함 확인</h3><span class="sp"></span><button class="icon" type="button" data-act="close">닫기</button></div><div class="panel-b"><div>「<b>${esc(r.nm)}</b>」을 사용 안 함으로 둡니다. 받은 사람 ${r.users}명 · 멈추는 퍼미션 ${Object.keys(r.perm).length}건</div>${r.users ? '<div class="loss bad">받은 사람이 있어 권한이 줄어듭니다 — 먼저 합치기를 권장</div>' : '<div class="loss ok">받은 사람 0명 — 아무도 권한이 줄지 않음</div>'}<div class="field"><label for="rmMWhy">사유 <b>*</b></label><div><textarea id="rmMWhy">${esc(rmPanel.why ?? "")}</textarea></div></div><div><button class="btn pri" type="button" data-act="offsave" ${ok ? "" : "disabled"}>저장</button></div></div>`;
     }
   }
-  $("dupPanel").addEventListener("click", (e) => {
-    const m = e.target.closest("[data-dm]"); if (m) { dupMode = m.dataset.dm; renderDup(); return; }
-    const lv = e.target.closest("[data-lv]"); if (lv) { dupLv = lv.dataset.lv; renderDup(); return; }
-    const c = e.target.closest("[data-cell]"); if (c) { dupRole = c.dataset.cell; dupMode = "one"; renderDup(); return; }
-    const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); location.hash = g.dataset.go; }
-  });
-  $("dupPanel").addEventListener("change", (e) => {
-    if (e.target.id === "dupSel") { dupRole = e.target.value; renderDup(); return; }
-    const o = e.target.dataset.scr; if (o) { e.target.checked ? dupPick.add(o) : dupPick.delete(o); renderDup(); }
-  });
-  renderDup();
-
-  // ── ⓪ 작업대 전체(D32~D35) ──
-  const hmPc = (a, b) => pctTxt(simVal(byId.get(a), byId.get(b)));
-  const KIND = { sim: "유사", inc: "대부분 포함", plus: "화면만 추가", nouse: "사용자 없음", fold: "폴더 여러 곳", end: "곧 끝나는 소속" };
-  const ACT = { cmp: "비교", merge: "합치기", off: "사용 안 함", plusfix: "추가 역할로 바꾸기", split: "나누기", ext: "연장", endok: "그대로 끝냄", keep: "그대로 둠" };
-  const foldRole = roles.find((r) => !r.sys && !r.why && foldersOf(r).length >= 2);
-  const HM = [
-    { id: "h1", kind: "sim", nm: "MDM 담당자(신)", role: "MDM_STEWARD_2", facts: [`「MDM 담당자」와 권한 ${hmPc("MDM_STEWARD_2", "MDM_STEWARD")} 같음`, "사용자 0명 · 그룹 0개"], rec: "사용 안 함", acts: ["cmp", "off", "keep"], users: 0 },
-    { id: "h2", kind: "sim", nm: "MDM 담당자(품질)", role: "MDM_STEWARD_QC", facts: [`「MDM 담당자」와 권한 ${hmPc("MDM_STEWARD_QC", "MDM_STEWARD")} 같음`, "사용자 6명 · 그룹 1개"], rec: "비교 후 합치기", acts: ["cmp", "merge", "keep"], users: 6, warn: "합치면 권한이 바뀌는 사용자 6명 — 「MDM 담당자(품질)」에만 있던 권한을 넣을지 합치기 창에서 고름(D28)" },
-    { id: "h3", kind: "inc", nm: "MDM 조회(옛)", role: "MDM_VIEW_OLD", facts: ["권한 대부분이 「MDM 조회」에 있음", "사용자 2명 — 두 사람 모두 「MDM 조회」도 가짐"], rec: "합치기", acts: ["cmp", "merge", "keep"], users: 2 },
-    { id: "h4", kind: "plus", nm: "MDM 담당자(2공장)", facts: ["「MDM 담당자」 + 화면 2개(라우팅)", "사용자 3명"], rec: "「MDM 담당자」 + 추가 역할로 바꾸기", acts: ["cmp", "plusfix", "keep"], users: 3 },
-    { id: "h5", kind: "nouse", nm: "로그 분석", role: "LOG_ANALYST", facts: ["사용자 0명 · 그룹 0개", "생성 30일 넘음"], rec: "사용 안 함", acts: ["off", "keep"], users: 0 },
-    ...(foldRole ? [{ id: "h6", kind: "fold", nm: foldRole.nm, role: foldRole.id, facts: [`메뉴 폴더 ${foldersOf(foldRole).length}곳(${foldersOf(foldRole).join(", ")}) · 예외 사유 없음`, `사용자 ${foldRole.users}명`], rec: "폴더별로 나누기 또는 예외 사유 입력", acts: ["split", "keep"], users: foldRole.users }] : []),
-    { id: "h7", kind: "end", nm: "김철수 — 현업 조회", facts: ["시한부 소속 종료 4일 전(2026-12-04)", "사유: 생산팀 이동, 조회 업무 인수인계"], rec: "인수인계가 끝났으면 그대로 끝냄", acts: ["endok", "ext"], users: 1 },
-  ].map((x) => ({ ...x, st: "todo", why: "" }));
-  const ST = { todo: ["할 일", "warn"], draft: ["초안에 담음", "draft"], keep: ["그대로 둠", "line"], done: ["처리함", "ok"] };
-  let hmSel = "h2", hmShowAll = false, hmKindF = "all", hmKeepOpen = false, hmCheckOpen = false;
-  const hmChanges = () => HM.filter((x) => x.st === "draft");
-  const hmCheckOf = (x) => x.act === "off" && x.users > 0 ? ["bad", `사용자 ${x.users}명이 쓰는 역할 — 먼저 합치거나 다른 역할로 옮겨야 함`] : x.warn && x.act === "merge" ? ["warn", x.warn] : ["ok", "영향 없음"];
-  function renderHome() {
-    const ch = hmChanges(); const warns = ch.filter((x) => hmCheckOf(x)[0] !== "ok").length;
-    $("hmBar").innerHTML = ch.length
-      ? `<b>초안</b> 바꾼 것 <b class="num">${ch.length}</b>건 · 경고 <b class="num" style="color:${warns ? "var(--warn)" : "inherit"}">${warns}</b>건 <span class="note">— 「적용」 전까지 실제 권한은 그대로입니다</span><span class="sp" style="flex:1"></span><button class="btn pri" type="button" id="hmOpenCheck">확인하고 적용</button><button class="btn" type="button" id="hmDiscard">초안 버리기</button><button class="btn" type="button" data-go="decide">이력</button>`
-      : `<b>초안</b> 바꾼 것 없음 <span class="note">— 지금 보이는 값이 현재 권한입니다. 「정리할 것」에서 버튼을 누르거나 칸에서 체크를 바꾸면 여기에 모입니다. 초안은 따로 만들지 않습니다.</span>`;
-    $("hmCheck").hidden = !(hmCheckOpen && ch.length);
-    $("hmCheckCnt").textContent = `${ch.length}건`;
-    $("hmCheckList").innerHTML = ch.map((x) => { const [k, t] = hmCheckOf(x); return `<li>${ACT[x.act]}: 「${esc(x.nm)}」 <span class="chip ${k}">${k === "ok" ? "확인" : k === "warn" ? "경고" : "막음"}</span> <span class="small ${k === "ok" ? "muted" : ""}">${esc(t)}</span></li>`; }).join("");
-    const bad = ch.some((x) => hmCheckOf(x)[0] === "bad"); const n = $("hmWhy").value.trim().length; $("hmWhyCnt").textContent = n;
-    $("hmApply").disabled = bad || n < 5;
-    $("hmApplyWhy").textContent = bad ? "「막음」 항목을 초안에서 빼야 적용할 수 있습니다" : n < 5 ? "적용 사유를 5자 이상 쓰면 적용할 수 있습니다" : "";
-    document.querySelectorAll("#hmFlow li").forEach((li) => li.classList.toggle("on", li.dataset.s === (ch.length ? (hmCheckOpen ? "3" : "2") : "1")));
-    const total = HM.length, fin = HM.filter((x) => x.st === "keep" || x.st === "done").length, todo = HM.filter((x) => x.st === "todo").length;
-    $("hmTodo").textContent = `할 일 ${todo}`;
-    $("hmProgTxt").textContent = `이번 분기 정리 ${total}건 중 ${fin}건 끝냄 · 초안에 담음 ${ch.length}건`;
-    $("hmProg").style.width = `${Math.round((fin / total) * 100)}%`;
-    const kinds = ["all", ...new Set(HM.map((x) => x.kind))];
-    $("hmKind").innerHTML = kinds.map((k) => [k, HM.filter((x) => (k === "all" || x.kind === k) && (hmShowAll || x.st === "todo")).length]).filter(([k, c]) => k === "all" || k === hmKindF || c > 0).map(([k, c]) => { return `<button type="button" data-k="${k}" aria-pressed="${hmKindF === k}">${k === "all" ? "전체" : KIND[k]} ${c}</button>`; }).join("");
-    document.querySelectorAll("#hmShow [data-show]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.show === "all") === hmShowAll)));
-    const vis = HM.filter((x) => (hmKindF === "all" || x.kind === hmKindF) && (hmShowAll || x.st === "todo"));
-    $("hmList").innerHTML = vis.length ? vis.map((x) => `<li class="${x.id === hmSel ? "on" : ""} ${x.st === "todo" ? "" : "dim"}" data-h="${x.id}"><span class="nm">${esc(x.nm)}<span class="rs">${esc(x.facts[0])}</span></span><span class="chip line">${KIND[x.kind]}</span>${x.st === "todo" ? "" : `<span class="chip ${ST[x.st][1]}">${ST[x.st][0]}</span>`}</li>`).join("")
-      : `<li style="cursor:default"><span class="note">이 종류의 할 일이 없습니다. 「모두」를 누르면 끝낸 항목도 보입니다.</span></li>`;
-    const x = HM.find((h) => h.id === hmSel);
-    const r = x.role ? byId.get(x.role) : null;
-    const kindChip = r ? (r.kind === "add" ? '<span class="chip ok">추가</span>' : '<span class="chip line">기본</span>') : "";
-    $("hmCard").innerHTML = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><h3 style="margin-right:4px">${esc(x.nm)}</h3>${kindChip}<span class="chip warn">${KIND[x.kind]}</span><span class="chip ${ST[x.st][1]}">${ST[x.st][0]}</span></div>
-      <ul class="dlist">${x.facts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-      <div class="loss ok"><b>권장:</b> ${esc(x.rec)}</div>
-      ${r && !r.sys ? `<div class="note">중복도: ${(() => { const b = dupLive.filter((o) => o !== r).map((o) => [o, simVal(r, o)]).sort((p, q) => q[1] - p[1])[0]; return `가장 비슷한 역할 「${esc(b[0].nm)}」 ${pctTxt(b[1])}`; })()} <button class="icon" type="button" data-dup="${r.id}">중복도 보기</button></div>` : ""}
-      ${x.st === "todo" ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${x.acts.map((a) => `<button class="btn ${a === x.acts.find((q) => q !== "cmp") ? "pri" : ""}" type="button" data-act="${a}">${ACT[a]}</button>`).join("")}</div>` : `<div class="note">${x.st === "keep" ? `그대로 둠 · 사유: ${esc(x.why)} · 역할이 바뀌면 다시 할 일로 나옴` : x.st === "draft" ? `「${ACT[x.act]}」이 초안에 담김 — 맨 위 「확인하고 적용」에서 적용` : "처리함"}</div><div><button class="btn" type="button" data-act="undo">되돌리기</button></div>`}
-      ${hmKeepOpen && x.st === "todo" ? `<div class="field"><label for="hmKeepWhy">그대로 두는 사유 <b>*</b></label><div><textarea id="hmKeepWhy" placeholder="예: 품질팀 전용 화면이 따로 있어 분리 유지"></textarea><div style="display:flex;gap:6px;margin-top:4px"><button class="btn pri" type="button" data-act="keepok">확인</button><button class="btn" type="button" data-act="keepno">취소</button></div></div></div>` : ""}
-      <div class="note">이 점검은 역할을 고르면 바로 나옵니다. 초안이 없어도 됩니다.</div>`;
-    const busy = $("hmBusy").checked;
-    const hb = (t) => `<button class="btn" type="button" ${busy ? "disabled" : ""} title="${busy ? "초안을 읽는 중" : t}">${t}</button>`;
-    $("hmHeads").innerHTML = `<span><b>사람 칸</b> ${hb("팀 이동")} ${hb("기간 소속")}</span><span><b>역할 그룹 칸</b> ${hb("그룹에 넣기")}</span><span><b>역할 칸</b> ${hb("새 역할")} ${hb("역할 수정")} ${hb("비교")}</span><span><b>메뉴 칸</b> ${hb("이 화면을 가진 역할")}</span>`;
-    $("hmBusyWhy").hidden = !busy;
-  }
-  $("v-home").addEventListener("click", (e) => {
-    const go = e.target.closest("[data-go]"); if (go) { location.hash = go.dataset.go; return; }
-    const li = e.target.closest("[data-h]"); if (li) { hmSel = li.dataset.h; hmKeepOpen = false; renderHome(); return; }
-    const k = e.target.closest("[data-k]"); if (k) { hmKindF = k.dataset.k; renderHome(); return; }
-    const sh = e.target.closest("[data-show]"); if (sh) { hmShowAll = sh.dataset.show === "all"; renderHome(); return; }
-    if (e.target.id === "hmOpenCheck") { hmCheckOpen = true; renderHome(); $("hmCheck").scrollIntoView({ block: "nearest" }); return; }
-    if (e.target.id === "hmCheckClose") { hmCheckOpen = false; renderHome(); return; }
-    if (e.target.id === "hmDiscard") { HM.forEach((x) => { if (x.st === "draft") { x.st = "todo"; x.act = null; } }); hmCheckOpen = false; toast("초안을 버렸습니다. 담았던 항목은 다시 할 일로 돌아갑니다."); renderHome(); return; }
-    if (e.target.id === "hmApply") { HM.forEach((x) => { if (x.st === "draft") x.st = "done"; }); hmCheckOpen = false; $("hmWhy").value = ""; toast("적용했습니다. 처리한 항목은 「정리할 것」에서 빠집니다."); renderHome(); return; }
-    if (e.target.id === "hmHelpBtn") { const h = $("hmHelp"); h.hidden = !h.hidden; e.target.setAttribute("aria-expanded", String(!h.hidden)); return; }
-    if (e.target.id === "hmReload") { toast("서버 값을 다시 읽었습니다(시안)."); return; }
-    const dp = e.target.closest("[data-dup]"); if (dp) { dupRole = dp.dataset.dup; dupMode = "one"; renderDup(); $("dupPanel").scrollIntoView({ block: "start" }); return; }
-    const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
-    const x = HM.find((h) => h.id === hmSel);
-    if (a === "cmp") { location.hash = "compare"; return; }
+  $("rmApp").addEventListener("click", (e) => {
+    const t = e.target.closest("button, tr, td"); if (!t) return;
+    const cur = rmList.find((r) => r.id === rmSel);
+    if (t.dataset.go) { location.hash = t.dataset.go; return; }
+    if (t.dataset.view) { rmView = t.dataset.view; renderRm(); return; }
+    if (t.dataset.side) { rmSide = t.dataset.side; renderRm(); return; }
+    if (t.dataset.bot) { rmBot = t.dataset.bot; renderRm(); return; }
+    if (t.dataset.diff) { rmDiff = t.dataset.diff === "1"; renderRm(); return; }
+    if (t.dataset.lv) { rmLv = t.dataset.lv; for (const o of Object.keys(cur.perm)) cur.perm[o] = rmLv === "view" ? ["search"] : ["search", "save"]; renderRm(); return; }
+    if (t.dataset.only) { rmPanel.only = t.dataset.only; rmPanel.why = $("rmMWhy").value; renderRm(); return; }
+    if (t.dataset.pair) { const [a, b] = t.dataset.pair.split("|"); rmSel = a; rmB = b; rmBot = "cmp"; rmView = "list"; renderRm(); $("rmBotBody").scrollIntoView({ block: "nearest" }); return; }
+    if (t.dataset.cmpwith) { rmB = t.dataset.cmpwith; rmBot = "cmp"; renderRm(); $("rmBotBody").scrollIntoView({ block: "nearest" }); return; }
+    if (t.dataset.merge) { const [gone, keep] = t.dataset.merge.split("|"); rmPanel = { kind: "merge", gone, keep, only: null }; renderRm(); $("rmMerge").scrollIntoView({ block: "nearest" }); return; }
+    if (t.dataset.row) { rmSel = t.dataset.row; rmKeep = false; rmPanel = null; renderRm(); return; }
+    const rm = t.dataset.rm;
+    if (rm === "todo") { rmFilt = "todo"; rmView = "list"; renderRm(); return; }
+    if (rm === "add" || rm === "copy") { rmNewN++; const id = `NEW_${rmNewN}`; rmList.push({ id, nm: rm === "copy" ? `${cur.nm} (새 행)` : `새 역할 ${rmNewN}`, why: rm === "copy" ? cur.why : undefined, isNew: true, perm: {}, users: 0, groups: 0 }); rmSel = id; rmSide = "check"; rmBot = "perm"; rmFilt = "all"; toast(rm === "copy" ? "역할 정보만 복사했습니다. 퍼미션은 복사하지 않습니다." : "새 역할 행 — 아래에서 화면을 넣으면 오른쪽에서 바로 중복을 확인합니다."); renderRm(); return; }
+    if (rm === "save") { if (!cur.isNew) { toast("바뀐 것이 없습니다(시안)."); return; } if (!Object.keys(cur.perm).length) { toast("화면을 하나 이상 넣으세요."); return; } const [b, v] = rmBest(cur); if (v >= 1) { toast(`저장할 수 없습니다 — 「${b.nm}」와 권한이 같습니다. 그 역할을 쓰세요.`); return; } const full = rmOthers(cur).find((o) => rmInter(items(cur), items(o)) === items(cur).size); if ((v >= 0.9 || full) && ($("rmWhy")?.value.trim().length ?? 0) < 5) { if (full && v < 0.9) { toast(`「${full.nm}」가 넣은 권한을 모두 가집니다 — 그래도 만들면 오른쪽 「저장 사유」를 쓰세요.`); return; } toast(`「${b.nm}」와 ${pctTxt(v)} 같습니다 — 오른쪽 「저장 사유」를 쓰세요.`); return; } cur.isNew = false; cur.id = `ROLE_${rmNewN}`; rmSel = cur.id; toast("저장했습니다."); renderRm(); return; }
+    if (rm === "search" || rm === "reset") { rmFilt = "all"; renderRm(); toast("조회했습니다(시안)."); return; }
+    const a = t.dataset.act; if (!a) return;
+    if (a === "cmp") { rmBot = "cmp"; rmB = null; renderRm(); $("rmBotBody").scrollIntoView({ block: "nearest" }); return; }
+    if (a === "merge") { const b = rmBest(cur)[0]; const keepFirst = (b.users ?? 0) >= (cur.users ?? 0); rmPanel = { kind: "merge", gone: keepFirst ? cur.id : b.id, keep: keepFirst ? b.id : cur.id, only: null }; renderRm(); $("rmMerge").scrollIntoView({ block: "nearest" }); return; }
+    if (a === "off") { rmPanel = { kind: "off", id: cur.id }; renderRm(); $("rmMerge").scrollIntoView({ block: "nearest" }); return; }
+    if (a === "plus") { location.hash = "plus"; return; }
     if (a === "split") { location.hash = "split"; return; }
-    if (a === "keep") { hmKeepOpen = true; renderHome(); $("hmKeepWhy")?.focus(); return; }
-    if (a === "keepno") { hmKeepOpen = false; renderHome(); return; }
-    if (a === "keepok") { const w = $("hmKeepWhy").value.trim(); if (w.length < 5) { toast("사유를 5자 이상 써 주세요."); return; } x.st = "keep"; x.why = w; hmKeepOpen = false; toast("그대로 둡니다. 목록에서 빠지고, 역할이 바뀌면 다시 나옵니다."); renderHome(); return; }
-    if (a === "endok") { x.st = "done"; toast("종료일에 소속이 자동으로 끝납니다. 목록에서 뺐습니다."); renderHome(); return; }
-    if (a === "undo") { x.st = "todo"; x.act = null; x.why = ""; renderHome(); return; }
-    x.st = "draft"; x.act = a; toast(`「${ACT[a]}」을 초안에 담았습니다. 맨 위 「확인하고 적용」에서 적용합니다.`); renderHome();
+    if (a === "keep") { rmKeep = true; renderRm(); $("rmKeepWhy")?.focus(); return; }
+    if (a === "keepno") { rmKeep = false; renderRm(); return; }
+    if (a === "keepok") { const w = $("rmKeepWhy").value.trim(); if (w.length < 5) { toast("사유를 5자 이상 써 주세요."); return; } rmSt[cur.id] = { st: "keep", why: w }; rmKeep = false; toast("그대로 둡니다. 권한이 바뀌면 다시 할 일로 나옵니다."); renderRm(); return; }
+    if (a === "undo") { delete rmSt[cur.id]; renderRm(); return; }
+    if (a === "close") { rmPanel = null; renderRm(); return; }
+    if (a === "mergesave") { const g = rmList.find((r) => r.id === rmPanel.gone), k = rmList.find((r) => r.id === rmPanel.keep); g.use = "N"; rmSt[g.id] = { st: "done" }; k.users = (k.users ?? 0) + (g.users ?? 0) - (g.also?.[k.id] ?? 0); rmPanel = null; rmSel = k.id; rmBot = "perm"; toast(`합쳤습니다. 「${g.nm}」은 사용 안 함, 그룹은 「${k.nm}」로 바뀌었습니다.`); renderRm(); return; }
+    if (a === "offsave") { const r = rmList.find((x) => x.id === rmPanel.id); r.use = "N"; rmSt[r.id] = { st: "done" }; rmPanel = null; toast(`「${r.nm}」을 사용 안 함으로 저장했습니다.`); renderRm(); return; }
   });
-  $("hmWhy").addEventListener("input", renderHome);
-  $("hmBusy").addEventListener("change", renderHome);
+  $("rmApp").addEventListener("change", (e) => {
+    if (e.target.id === "rmFilter") { rmFilt = e.target.value; rmView = "list"; renderRm(); return; }
+    if (e.target.id === "rmBSel") { rmB = e.target.value; renderRm(); return; }
+    const o = e.target.dataset?.scr; if (o) { const cur = rmList.find((r) => r.id === rmSel); if (e.target.checked) cur.perm[o] = rmLv === "view" ? ["search"] : ["search", "save"]; else delete cur.perm[o]; renderRm(); }
+  });
+  $("rmApp").addEventListener("input", (e) => { if (e.target.id === "rmMWhy" && rmPanel) { rmPanel.why = e.target.value; const btn = $("rmMerge").querySelector('[data-act="mergesave"],[data-act="offsave"]'); if (btn) { const okOnly = rmPanel.kind !== "merge" || rmPanel.only || !$("rmMerge").querySelector("[data-only]"); btn.disabled = !(okOnly && e.target.value.trim().length >= 5); } } });
+  renderRm();
+
   const GAP = [
     ["1", "초안을 시작하는 단계가 없음. 칸에서 무언가 고치면 저절로 생기고, 안내 문구는 오른쪽 칸 맨 아래에만 있음", "「초안」 줄을 맨 위에 늘 두고 빈 상태에서도 「따로 만들지 않음」을 안내 · 작업 순서 3단계 표시", "결정 D34", "DraftParts.tsx:94·468, useBenchState.ts:293"],
     ["2", "비슷한 역할 경고·「기존 역할 + 화면 추가」·적용 전 확인은 초안을 고친 뒤에만, 오른쪽 미리보기 칸 아래(가로·세로 스크롤)에 나옴", "역할을 고르면 초안 없이 점검 결과 표시(D33) · 초안 경고는 초안 줄 「확인하고 적용」 바로 아래로", "결정 D33·D34", "page.tsx:351-369, Preview.tsx:510, DraftParts.tsx:196-376"],
-    ["3", "합치기·나누기 버튼이 첫 화면에 없음. 정리 보고서 → 행 버튼, 또는 비교 아이콘 → 비교 창 아래 버튼으로 두 번 들어가야 함", "「정리할 것」 목록과 「고른 역할 점검」에 바로 둠", "결정 D32", "SimilarReportModal.tsx:98-126, CompareModal.tsx:81-91"],
-    ["4", "정리 보고서에 처리 상태가 없음. 보고 나서도 목록이 줄지 않고 진행률이 없음. 「사용자 없음」·그룹 항목은 작업 버튼이 없음", "할 일 / 초안에 담음 / 그대로 둠(사유) / 처리함 상태 + 분기 진행률 · 모든 항목에 작업 버튼", "결정 D32", "report.ts:65-70, SimilarReportModal.tsx:98-126"],
+    ["3", "합치기·나누기 버튼이 첫 화면에 없음. 정리 보고서 → 행 버튼, 또는 비교 아이콘 → 비교 창 아래 버튼으로 두 번 들어가야 함", "역할 관리로 옮김: 역할 목록 점검 칸·「점검」 탭·「비교」 탭에서 바로", "결정 D37", "SimilarReportModal.tsx:98-126, CompareModal.tsx:81-91"],
+    ["4", "정리 보고서에 처리 상태가 없음. 보고 나서도 목록이 줄지 않고 진행률이 없음. 「사용자 없음」·그룹 항목은 작업 버튼이 없음", "역할 관리 「정리할 것」 띠·정리 상태 칸(할 일 / 그대로 둠 / 처리함) + 진행률", "결정 D32·D37", "report.ts:65-70, SimilarReportModal.tsx:98-126"],
     ["5", "비교·새 역할·역할 수정·팀 이동·기간 소속 버튼이 글자 없는 아이콘. 도움말은 「비교」를 누르라는데 그런 글자 버튼이 없음", "버튼에 글자 표시 · 도움말 문구와 맞춤", "바로 고침 D35", "RoleCol.tsx:78-99, PeopleCol.tsx:53-57, GroupCol.tsx:51-55, rules.md:84"],
     ["6", "초안을 읽는 중·실패·다시 읽기 중에는 편집 버튼이 사라짐. 보고서의 합치기 버튼은 창을 연 순간 기준으로 정해짐", "사라지지 않고 흐리게 + 이유 표시 · 보고서 버튼은 누를 때 판단", "바로 고침 D35", "useBenchState.ts:293, page.tsx:510"],
     ["7", "칩 뜻은 마우스를 올려야 보임. 「기본」은 색이 없어 칩으로 안 보임. 칩은 「폴더 2」, 도움말은 「폴더 2곳」", "칩 뜻 줄(범례)을 늘 표시 · 글자 통일 「폴더 N곳」", "바로 고침 D35", "RoleCol.tsx:47-66·168·222"],
     ["8", "버튼 「정리 보고서」, 창 제목 「정리 대상 보고서」로 이름이 다름 · 메뉴 폴더 연필은 마우스를 올려야 보임", "이름 「정리 대상 보고서」로 통일 · 연필 늘 표시", "바로 고침 D35", "page.tsx:219, SimilarReportModal.tsx:133, MenuCol.tsx:176, styles.ts:88-89"],
   ];
   $("hmGap").innerHTML = GAP.map(([n, now, fix, kind, dev]) => `<tr><td class="mono">${n}</td><td>${esc(now)}</td><td><b>${esc(fix)}</b></td><td><span class="chip ${kind.startsWith("결정") ? "draft" : "ok"}">${kind}</span></td><td class="muted small mono" style="white-space:normal">${esc(dev)}</td></tr>`).join("");
-  renderHome();
+  const renderHeads = () => { const busy = $("hmBusy").checked; const hb = (t) => `<button class="btn" type="button" ${busy ? "disabled" : ""}>${t}</button>`; $("hmHeads").innerHTML = `<span><b>사람 칸</b> ${hb("팀 이동")} ${hb("기간 소속")}</span><span><b>역할 그룹 칸</b> ${hb("그룹에 넣기")}</span><span><b>역할 칸</b> ${hb("새 역할")} ${hb("역할 수정")} ${hb("비교")} ${hb("역할 관리에서 정리")}</span>${busy ? '<span class="why-off">초안을 읽는 중입니다 — 끝나면 다시 쓸 수 있습니다</span>' : ""}`; };
+  $("hmBusy").addEventListener("change", renderHeads); renderHeads();
 
   // ── ② 적용 전 비슷한 역할 ──
   const draftRole = { id: "MDM_STEWARD_PLANT2", nm: "MDM 담당자(2공장)", perm: { ...byId.get("MDM_STEWARD").perm, RTG: ["search", "save"] } };
@@ -1253,11 +1273,12 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     ["D29", "작은 역할의 근소 차이 (검토 C)", ["비율 기준에 더해 「차이 2개 이하면 경고」", "최하위 폴더 규칙으로 역할이 작아져 90% 기준이 거의 안 걸리기 때문"], "결정(2026-11-30 시안대로): 권장안 채택. 예: 7개 중 1개 차이 = 85.7% → 현재 기준으로는 통과. 2개는 임시."],
     ["D30", "규칙 4 적용 범위 (검토 D)", ["규칙 4(폴더 1곳)는 기본 역할에만 적용", "추가 역할은 화면 5개 이하면 폴더 수 제한 없음"], "결정(2026-11-30 시안대로): 권장안 채택. ④에서 시스템이 폴더 2곳짜리 추가 역할을 만드는 모순 해소."],
     ["D31", "팀 기본 그룹 연결표 (가상 사용자 대신)", ["팀 코드 → 기본 역할 그룹 목록을 연결표로 관리", "⑦ 팀 이동 때 새 팀 기본 그룹 추가 + 옛 팀 기본 그룹 종료일을 초안에 자동으로 채움, 적용은 담당자", "개인 추가 그룹은 그대로", "가상 사용자(팀 페르소나)는 만들지 않음"], "2026-12-01 사용자 제안(팀 권한용 가상 사용자) 검토 결과. 가상 계정은 로그인·감사 관리가 따로 필요하고 「사용자 없음」 점검을 틀어지게 함. 그룹 출처는 저장하지 않고 연결표로 계산. 연결표 수정은 기존 소속에 반영하지 않음(보고서에 「연결표와 다른 사람」 표시). 새 연결 테이블(부서 코드·그룹 ID) flyway 필요. 부서 기준 정보 정리(운영 담당·옛↔새 코드 대응표)가 먼저. 단계 미배정."],
-    ["D32", "「정리할 것」 목록 (작업대 왼쪽 고정, 시안 ⓪)", ["정리 대상 보고서 항목 + 곧 끝나는 소속을 한 목록으로 늘 표시", "항목마다 이유·권장 작업·작업 버튼(합치기·나누기·사용 안 함·추가 역할로 바꾸기·연장)", "상태: 할 일 / 초안에 담음 / 그대로 둠(사유) / 처리함", "「그대로 둠」은 사유 필수, 역할 권한이 바뀌면 다시 할 일로", "분기 진행률 표시"], "2026-12-01 사용자 지적(정리 대상을 찾아 작업하기 어려움) 반영. 처리 상태 저장 테이블 flyway(대상 종류·대상 ID·권한 지문·상태·사유·처리자·일시). 지문이 바뀌면 다시 할 일. 보고서 창(③)은 같은 데이터를 표로 보는 곳으로 남김. 단계 새로 배정 필요."],
-    ["D33", "고른 역할 점검 (초안 없이, 시안 ⓪)", ["역할을 고르면 유사·포함·사용자 수·폴더·종류를 글로 바로 표시", "권장 작업 버튼 함께", "칩 뜻은 마우스 없이도 보이게"], "지금은 비슷한 역할 경고가 초안을 고친 뒤 「초안 영향」에서만 나옴. 칩용 비슷함 데이터를 그대로 씀 — 새 API 없을 것으로 봄(설계 때 확인)."],
-    ["D34", "초안을 보이게 (시안 ⓪)", ["「초안」 줄을 작업대 맨 위에 늘 표시: 바꾼 것 n · 경고 n · 「확인하고 적용」", "「확인하고 적용」 → 바로 아래에 적용 전 확인(경고·막음·대신 이렇게·사유) 펼침", "빈 상태 안내: 「초안은 따로 만들지 않음 — 버튼을 누르면 모임」", "작업 순서 3단계(고르기 → 바꾸기 → 적용) 표시", "「초안」 용어는 그대로"], "지금 「초안 영향」은 오른쪽 미리보기 칸 아래(page.tsx:351-369, Preview.tsx:510) → 초안 줄 아래로 옮김. 도움말·Doc 용어는 바꾸지 않음."],
-    ["D35", "바로 고칠 것 (결정 없이, 시안 ⓪ 표 5~8)", ["아이콘 버튼에 글자: 비교·새 역할·역할 수정·팀 이동·기간 소속", "못 쓸 때 버튼을 없애지 않고 흐리게 + 이유", "보고서 버튼 사용 가능 여부는 누를 때 판단", "칩 뜻 줄(범례) 표시 · 「폴더 N곳」으로 통일", "「정리 대상 보고서」로 이름 통일 · 폴더 연필 늘 표시", "도움말 「비교」 문구와 버튼 글자 맞춤"], "useBenchState.ts:293(canEdit 시 사라짐), page.tsx:510(창 연 순간 canEdit), RoleCol.tsx:47-99·168·222, PeopleCol.tsx:53-57, GroupCol.tsx:51-55, MenuCol.tsx:176·styles.ts:88-89, rules.md:84."],
-    ["D36", "역할 중복도 바로 보기 (초안 없이, 시안 ⓪)", ["역할 하나: 고른 역할과 다른 모든 역할의 일치율·포함률·같음/다름 수 순위", "만들기 전 확인: 화면·권한만 골라 기존 역할이 이미 가졌는지 확인 → 「새 역할 필요 없음」·「기존 역할 + 추가 역할」·「비슷한 역할 없음」", "전체 지도: 역할끼리 일치율 표(90% 주황, 100% 빨강)", "모두 초안에 아무것도 담지 않음"], "2026-12-01 사용자 요청 「초안을 따로 만들지 않아도 바로 역할의 중복도」. 계산은 1단계 비슷함 계산(D7)과 같은 식. 역할 하나 = 한 역할 대 전체 계산 API, 만들기 전 확인 = 저장하지 않은 권한 묶음을 받는 점검 API(읽기 전용) 필요. 전체 지도는 역할 수가 많으면 상위 n개·폴더별로 나눠 보여 줌. 「역할 추가」 창에서도 만들기 전 확인을 그대로 씀."],
+    ["D32", "「정리할 것」 (역할 관리, 시안 ⓪)", ["정리 대상 보고서 항목 + 곧 끝나는 소속을 한 목록으로 늘 표시", "항목마다 이유·권장 작업·작업 버튼(합치기·나누기·사용 안 함·추가 역할로 바꾸기·연장)", "상태: 할 일 / 초안에 담음 / 그대로 둠(사유) / 처리함", "「그대로 둠」은 사유 필수, 역할 권한이 바뀌면 다시 할 일로", "분기 진행률 표시"], "2026-12-01 사용자 지적(정리 대상을 찾아 작업하기 어려움) 반영. 처리 상태 저장 테이블 flyway(대상 종류·대상 ID·권한 지문·상태·사유·처리자·일시). 지문이 바뀌면 다시 할 일. 보고서 창(③)은 같은 데이터를 표로 보는 곳으로 남김. 단계 새로 배정 필요."],
+    ["D33", "고른 역할 점검 (역할 관리 「점검」 탭, 초안 없이)", ["역할을 고르면 유사·포함·사용자 수·폴더·종류를 글로 바로 표시", "권장 작업 버튼 함께", "칩 뜻은 마우스 없이도 보이게"], "지금은 비슷한 역할 경고가 초안을 고친 뒤 「초안 영향」에서만 나옴. 칩용 비슷함 데이터를 그대로 씀 — 새 API 없을 것으로 봄(설계 때 확인)."],
+    ["D34", "작업대 초안을 보이게 (작업대 쪽)", ["「초안」 줄을 작업대 맨 위에 늘 표시: 바꾼 것 n · 경고 n · 「확인하고 적용」", "「확인하고 적용」 → 바로 아래에 적용 전 확인(경고·막음·대신 이렇게·사유) 펼침", "빈 상태 안내: 「초안은 따로 만들지 않음 — 버튼을 누르면 모임」", "작업 순서 3단계(고르기 → 바꾸기 → 적용) 표시", "「초안」 용어는 그대로"], "지금 「초안 영향」은 오른쪽 미리보기 칸 아래(page.tsx:351-369, Preview.tsx:510) → 초안 줄 아래로 옮김. 도움말·Doc 용어는 바꾸지 않음."],
+    ["D35", "작업대 바로 고칠 것 (결정 없이, ⓪ 아래 표 5~8)", ["아이콘 버튼에 글자: 비교·새 역할·역할 수정·팀 이동·기간 소속", "못 쓸 때 버튼을 없애지 않고 흐리게 + 이유", "보고서 버튼 사용 가능 여부는 누를 때 판단", "칩 뜻 줄(범례) 표시 · 「폴더 N곳」으로 통일", "「정리 대상 보고서」로 이름 통일 · 폴더 연필 늘 표시", "도움말 「비교」 문구와 버튼 글자 맞춤"], "useBenchState.ts:293(canEdit 시 사라짐), page.tsx:510(창 연 순간 canEdit), RoleCol.tsx:47-99·168·222, PeopleCol.tsx:53-57, GroupCol.tsx:51-55, MenuCol.tsx:176·styles.ts:88-89, rules.md:84."],
+    ["D36", "역할 중복도 바로 보기 (역할 관리, 초안 없이)", ["역할 하나: 고른 역할과 다른 모든 역할의 일치율·포함률·같음/다름 수 순위", "만들기 전 확인: 화면·권한만 골라 기존 역할이 이미 가졌는지 확인 → 「새 역할 필요 없음」·「기존 역할 + 추가 역할」·「비슷한 역할 없음」", "전체 지도: 역할끼리 일치율 표(90% 주황, 100% 빨강)", "모두 초안에 아무것도 담지 않음"], "2026-12-01 사용자 요청 「초안을 따로 만들지 않아도 바로 역할의 중복도」. 계산은 1단계 비슷함 계산(D7)과 같은 식. 역할 하나 = 한 역할 대 전체 계산 API, 만들기 전 확인 = 저장하지 않은 권한 묶음을 받는 점검 API(읽기 전용) 필요. 전체 지도는 역할 수가 많으면 상위 n개·폴더별로 나눠 보여 줌. 「역할 추가」 창에서도 만들기 전 확인을 그대로 씀."],
+    ["D37", "역할 중복 정리는 역할 관리 화면에서 (시안 ⓪)", ["역할 관리(commRoleMng) 모양은 그대로 두고 더함: 점검 조건 · 「정리할 것」 띠 · 목록 점검 칸(종류·가장 비슷한 역할·점검·정리) · 중복 지도 · 오른쪽 「점검」 탭 · 아래 「비교」 탭(⑥)", "합치기 · 사용 안 함 = 확인 창 → 저장(초안 화면 없음)", "새 역할(행추가): 화면을 넣는 즉시 만들기 전 확인, 저장 때 100% 막음 · 90% 이상이나 기존 역할이 모두 가지면 사유", "행복사 = 역할 정보만(퍼미션 복사 안 함)", "작업대: 사람에게 권한 주기 · 팀 이동 · 기간 소속, 역할 칩에 「역할 관리에서 정리」 바로 가기"], "2026-12-01 사용자 결정(「역할 관리에 합치는 게 좋지 않을까」). 합치기·사용 안 함은 그룹 소속까지 바꾸므로 역할 관리의 지금 저장(역할 마스터 + 퍼미션)과 다른 쓰기 → 작업대의 서버 적용을 한 번에 쓰는 변경 묶음으로 호출(같은 검사·SYSADMIN 보호·DATA_PERM 막음·이력·사유), 새 저장 로직 없음. 만들기 전 확인 = role-perm.ts 의 저장 전 퍼미션으로 읽기 전용 점검 API 호출. 작업대 → 역할 관리 열기는 지금 있는 dmes:open-with(page.tsx:1052). 새 메뉴·화면 없음."],
   ];
   $("decideBody").innerHTML = DEC.map(([n, q, a, m]) => `<tr><td class="mono">${n}</td><td><b>${q}</b></td><td><ul class="bl">${a.map((x) => `<li>${x}</li>`).join("")}</ul></td><td class="muted small">${m || "-"}</td></tr>`).join("");
 
