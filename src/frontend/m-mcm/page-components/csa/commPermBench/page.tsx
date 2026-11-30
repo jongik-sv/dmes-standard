@@ -28,6 +28,9 @@ import { MenuCol } from "./MenuCol";
 import { Preview } from "./Preview";
 import { DraftBar, ImpactBlock } from "./DraftParts";
 import { ApplyModal, HistoryModal, type ApplyOutcome } from "./DraftModals";
+import { SimilarReportModal } from "./SimilarReportModal";
+import { CompareModal } from "./CompareModal";
+import { SimApiContext } from "./ObjRolesPanel";
 import { PERM_BENCH_CSS, PERM_BENCH_STYLE_HREF } from "./styles";
 import { useBenchState } from "./useBenchState";
 import { DraftSaveError } from "./useBenchDraft";
@@ -74,11 +77,27 @@ export default function CommPermBenchPage() {
   const [applyOpen, setApplyOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [conflict, setConflict] = useState<string[] | null>(null);
+  // 정리 보고서(③)·역할 비교(⑥) 창. 비교 창은 보고서 창과 칸 「비교」 단추가 함께 연다
+  const [reportOpen, setReportOpen] = useState(false);
+  const [compare, setCompare] = useState<{ roleA: string; roleB?: string } | null>(null);
+  const onReportOpen = useCallback(() => setReportOpen(true), []);
+  const onReportClose = useCallback(() => setReportOpen(false), []);
+  /** 비교 창 열기 — F4 가 RoleCol 의 onCompare(roleId) 를 이 핸들러에 잇는다(roleB 없음 = 가장 비슷한 역할). */
+  const onCompare = useCallback((roleA: string, roleB?: string) => setCompare({ roleA, roleB }), []);
+  /** F4 의 RoleCol·RoleAllCol `onCompare(roleId)` 에 잇는 핸들러 — roleB 를 비워 서버가 가장 비슷한 역할을 고르게 한다. */
+  const openCompare = useCallback((roleId: string) => setCompare({ roleA: roleId }), []);
+  const onCompareClose = useCallback(() => setCompare(null), []);
 
   // 3단계(f4): 원래 프로그램에서 돌아오면 다시 읽는다
   useReloadOnReturn(reload);
 
-  const buttons = useMemo<PageButton[]>(() => [{ id: "reload", label: "다시 읽기", type: "primary", onClick: reload }], [reload]);
+  const buttons = useMemo<PageButton[]>(
+    () => [
+      { id: "report", label: "정리 보고서", onClick: onReportOpen },
+      { id: "reload", label: "다시 읽기", type: "primary", onClick: reload },
+    ],
+    [reload, onReportOpen],
+  );
   const ctx = useMemo<BenchCtx | null>(() => (bench && base ? { bench, base, canLink, isSysadmin } : null), [bench, base, canLink, isSysadmin]);
 
   const { by, userId, groupId, roleId, objectId, menuId, menuSet } = sel;
@@ -331,23 +350,27 @@ export default function CommPermBenchPage() {
             <div className="pb-cantopen">{benchLoading ? "작업대 자료를 읽는 중입니다." : error ?? "자료가 없습니다."}</div>
           ) : (
             <BenchContext.Provider value={ctx}>
-              {by === "person" ? (
-                <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
-                  <PeopleCol userId={userId} onSelect={actions.selectUser} />
-                  <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} />
-                  <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} />
-                  {menuCol}
-                  {preview}
-                </ResizableColumns>
-              ) : (
-                <ResizableColumns key="role" ref={rzRef} columns={ROLE_COLUMNS} storageKey={`${SCREEN_ID}:work-role`} style={WORK_STYLE} testId="pb-work">
-                  <RoleAllCol roleId={roleId} onSelect={actions.selectRoleAny} />
-                  {menuCol}
-                  {preview}
-                </ResizableColumns>
-              )}
-              {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
-              {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
+              <SimApiContext.Provider value={api}>
+                {by === "person" ? (
+                  <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
+                    <PeopleCol userId={userId} onSelect={actions.selectUser} />
+                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} />
+                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} />
+                    {menuCol}
+                    {preview}
+                  </ResizableColumns>
+                ) : (
+                  <ResizableColumns key="role" ref={rzRef} columns={ROLE_COLUMNS} storageKey={`${SCREEN_ID}:work-role`} style={WORK_STYLE} testId="pb-work">
+                    <RoleAllCol roleId={roleId} onSelect={actions.selectRoleAny} onCompare={openCompare} />
+                    {menuCol}
+                    {preview}
+                  </ResizableColumns>
+                )}
+                {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
+                {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
+                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} />}
+                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} />}
+              </SimApiContext.Provider>
             </BenchContext.Provider>
           )}
         </div>
