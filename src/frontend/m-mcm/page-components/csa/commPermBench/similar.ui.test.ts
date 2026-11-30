@@ -139,6 +139,18 @@ describe("초안 영향 ②④", () => {
     expect(button("초안에 담기")).toBeUndefined();
   });
 
+  it("retire 줄: 없애는 역할·실패 이유를 보이고, 종류가 있는 실패면 적용 창을 잠근다", async () => {
+    const retire = [{ ROLE_ID: "R_NEW", RETIRE_TP: "SPLIT" as const, INTO_ROLE_IDS: "R_BASE", GROUP_CNT: 2, GAIN_USER_CNT: 0, LOSE_USER_CNT: 1, FAIL_CD: "LOSS" as const }];
+    const impact = { ...impactOf([]), retire, impacts: [{ USER_ID: "u1", USER_NM: "홍길동", OBJECT_ID: "O1", OBJECT_NM: "품목", GAINED: "", LOST: "save" }] } as ImpactResult;
+    await render(block(impact));
+    expect(document.querySelector('[data-testid="pb-retire"]')!.textContent).toContain("새 담당 → 담당 로 나눔 · 그룹 2 · 얻는 사람 0 · 잃는 사람 1 적용 불가");
+    expect(document.body.textContent).toContain("나누면 잃는 사람이 있어 적용할 수 없습니다");
+    await act(async () => root!.render(createElement(MantineProvider, null, createElement(BenchContext.Provider, { value: ctx },
+      createElement(ApplyModal, { count: 1, impact, impactLoading: false, onClose: () => {}, onApply: vi.fn() })))));
+    expect(button("적용")!.disabled).toBe(true);
+    expect(document.body.textContent).toContain("잃는 권한: 홍길동 품목 −save");
+  });
+
   it("similar 가 없는 서버면 아무것도 보이지 않는다", async () => {
     await render(block(impactOf()));
     expect(document.body.textContent).not.toContain("비슷한 역할");

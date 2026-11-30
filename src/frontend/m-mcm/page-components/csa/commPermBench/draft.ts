@@ -718,21 +718,30 @@ export const HISTORY_TP_LABEL: Readonly<Record<string, string>> = {
 export const historyTpLabel = (tp: string): string => HISTORY_TP_LABEL[tp] ?? tp;
 
 /**
- * 이력 값(전·후) 글. USER_GRP UPD 의 `END=2027-02-28|RSN=…` → 「종료일 2027-02-28 · 사유 …」(`END=` = 상시).
- * ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 …」. 그 밖·null 은 그대로(null → "").
+ * 이력 값(전·후) 글. USER_GRP UPD 의 `START=2026-12-01|END=2027-02-28|RSN=…` → 「시작일 2026-12-01 · 종료일 2027-02-28 · 사유 …」
+ * (`END=` = 상시, 빈 시작일은 안 보임). ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 …」,
+ * `RETIRE=MERGE>A` → 「합침 → A」, `RETIRE=SPLIT>R_1,R_2` → 「나눔 → R_1, R_2」. 그 밖·null 은 그대로(null → "").
  */
 export function historyValText(tp: string, op: string, val: string | null | undefined): string {
   if (val == null) return "";
   const pairs = (): Array<[string, string]> => val.split("|").map((p) => { const i = p.indexOf("="); return i < 0 ? [p, ""] : [p.slice(0, i), p.slice(i + 1)]; });
   if (tp === "USER_GRP" && op === "UPD") {
     const m = new Map(pairs());
+    const start = m.get("START") ?? "";
     const end = m.get("END") ?? "";
     const rsn = m.get("RSN") ?? "";
-    return `${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
+    return `${start ? `시작일 ${start} · ` : ""}${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
   }
   if (tp === "ROLE" || tp === "ROLEGROUP") {
     const KEY: Record<string, string> = { NM: "이름", DESC: "목적", KIND: "종류", USE: "사용", EXC: "예외 사유" };
-    return pairs().filter(([, v]) => v !== "").map(([k, v]) => `${KEY[k] ?? k} ${k === "KIND" ? (v === "A" ? "추가" : "기본") : v}`).join(" · ");
+    const retire = (v: string) => {
+      const [how, ids = ""] = v.split(">");
+      return `${how === "MERGE" ? "합침" : "나눔"} → ${ids.split(",").join(", ")}`;
+    };
+    return pairs()
+      .filter(([, v]) => v !== "")
+      .map(([k, v]) => (k === "RETIRE" ? retire(v) : `${KEY[k] ?? k} ${k === "KIND" ? (v === "A" ? "추가" : "기본") : v}`))
+      .join(" · ");
   }
   return val;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_DRAFT, draftRoleIds, draftRows, roleAddRow, setPerm } from "./draft";
+import { EMPTY_DRAFT, draftRoleIds, draftRows, historyValText, putChange, roleAddRow, setLink, setPerm } from "./draft";
 import type { BenchIndex } from "./model";
-import { applyGate, applyNewAddon, applyRecommend,exceptionTexts, isNearRow, isPlusRow, recommendOf, simErrorText, simPrefixRoom, similarRows, verdictText } from "./similar";
+import { applyGate, applyNewAddon, applyRecommend, exceptionTexts, isNearRow, isPlusRow, recommendOf, retireBlocked, reuseSource, simErrorText, simPrefixRoom, similarRows, verdictText } from "./similar";
 import type { ImpactResult, SimCheckRow } from "./types";
 
 const row = (p: Partial<SimCheckRow>): SimCheckRow => ({
@@ -17,6 +17,32 @@ const cur = {
 } as unknown as BenchIndex;
 
 describe("similar", () => {
+  it("나눈 새 부분이 기존 역할과 같으면 다시 쓴다: 새 부분 줄을 빼고 그룹·intoRoleIds 를 기존 역할로(그룹이 이미 가지면 줄 없음)", () => {
+    const retire = { TP: "ROLE" as const, KEY1: "X", KEY2: "", OP: "UPD" as const, BTN_PERM: null, POPUP_PERM: null, USE_TP: "N", RETIRE_TP: "SPLIT", INTO_ROLE_IDS: "X_1,X_2" };
+    let d = putChange(EMPTY_DRAFT, roleAddRow("X_2", { roleNm: "나눈 부분", roleDesc: "X 에서 나눔 — 조회" }));
+    d = setLink(setLink(d, "GRP_ROLE", "G1", "X_2", true, false), "GRP_ROLE", "G2", "X_2", true, false);
+    d = putChange(d, retire);
+    const same = row({ ROLE_ID: "X_2", VERDICT: "BLOCK", REASON_CD: "SAME", SIM_ROLE_ID: "R_BASE", PLUS_BASE_ROLE_ID: null });
+    expect(reuseSource(d, same)).toBe("X");
+    // 새 부분이 아니거나(나눔 아님) 경고 줄이면 주지 않는다
+    expect([reuseSource(d, row({ ...same, VERDICT: "WARN" })), reuseSource(EMPTY_DRAFT, same)]).toEqual([null, null]);
+    const out = draftRows(applyRecommend(d, cur, same)).map((r) => `${r.TP}|${r.KEY1}|${r.KEY2}|${r.INTO_ROLE_IDS ?? ""}`);
+    // G2 는 R_BASE 를 이미 가진다
+    expect(out).toEqual(["GRP_ROLE|G1|R_BASE|", "ROLE|X||X_1,R_BASE"]);
+    // 사람이 G2 에서 R_BASE 를 빼 둔 줄은 그대로 남는다
+    const kept = applyRecommend(setLink(d, "GRP_ROLE", "G2", "R_BASE", false, true), cur, same).get("GRP_ROLE|G2|R_BASE");
+    expect(kept?.OP).toBe("DEL");
+  });
+
+  it("없앤 역할: 종류 있는 FAIL_CD 만 적용을 막는다. 이력 RETIRE=·START= 글", () => {
+    const r = { ROLE_ID: "X", RETIRE_TP: "SPLIT" as const, INTO_ROLE_IDS: "X_1", GROUP_CNT: 1, GAIN_USER_CNT: 0, LOSE_USER_CNT: 1, FAIL_CD: "LOSS" as const };
+    const warnOnly = { ...r, ROLE_ID: "Y", RETIRE_TP: null, FAIL_CD: "GROUP_LEFT" as const };
+    expect(retireBlocked({ summary: [], impacts: [], retire: [r, warnOnly, { ...r, FAIL_CD: null }] })).toEqual([r]);
+    expect(historyValText("ROLE", "UPD", "NM=가|USE=N|RETIRE=SPLIT>R_1,R_2")).toBe("이름 가 · 사용 N · 나눔 → R_1, R_2");
+    expect(historyValText("ROLE", "UPD", "RETIRE=MERGE>A")).toBe("합침 → A");
+    expect(historyValText("USER_GRP", "UPD", "START=2026-12-01|END=|RSN=지원")).toBe("시작일 2026-12-01 · 상시 · 사유 지원");
+  });
+
   it("새 추가 역할: 더한 화면은 판정 역할의 값(오브젝트 밖 값 제외), 대상 그룹에 새 역할·기존 역할. 화면 값이 없으면 null", () => {
     const addon = { ROLE_ID: "R_NEW", BASE_ROLE_ID: "R_BASE", ADDED_OBJECT_IDS: "O1", SUGGEST_ROLE_ID: "R_BASE_ADD", SUGGEST_ROLE_NM: "품목 추가", GROUP_IDS: "G1,G2" };
     const perm = { ROLE_ID: "R_NEW", OBJECT_ID: "O1", OBJECT_NM: "품목", MENU_PATH: "", OBJ_BTN_PERM: "search,save", OBJ_POPUP_PERM: "lot", OBJ_READ_PERM: "search", BTN_PERM: "search,old", POPUP_PERM: "lot", DATA_PERM: null };

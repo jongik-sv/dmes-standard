@@ -9,13 +9,14 @@ import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { IconHistory, IconX } from "@tabler/icons-react";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button } from "@dk-oasis/shared/form";
-import type { GroupSameRow, ImpactResult, NewAddonRow, PermChangeOp, PermChangeRow, RoleWarnRow, SimCheckRow } from "./types";
+import type { GroupSameRow, ImpactResult, NewAddonRow, PermChangeOp, PermChangeRow, RetireRow, RoleWarnRow, SimCheckRow } from "./types";
+import { retireText } from "./clean";
 import { RoleAddModal } from "./RoleAddModal";
 import { fmtNum, type RolePermMap } from "./model";
 import { changeText, conflictText, impactPeople, keyOf, permBaseOf, type ChangeNames, type DraftMap, type ImpactPerson } from "./draft";
 import type { DraftStatus } from "./useBenchDraft";
 import { useBench } from "./parts";
-import { isNearRow, isPlusRow, pctText, recommendOf, roleEditKeys, similarRows, splitIds, verdictText } from "./similar";
+import { isNearRow, isPlusRow, pctText, recommendOf, reuseSource, roleEditKeys, similarRows, splitIds, verdictText } from "./similar";
 
 /** 서버 시각(「yyyy-MM-dd HH:mm:ss」 또는 ISO 「…T…」) → 「11-27 14:05:09」. */
 export function fmtTime(iso: string | null): string {
@@ -203,6 +204,14 @@ const SimilarBlock = memo(function SimilarBlock({ rows, newAddon, changes, names
                 <b>「{names.role(r.ROLE_ID)}」</b> <span className="pb-mono pb-faint">{r.ROLE_ID}</span> <VerdictChip verdict={r.VERDICT} />
               </span>
               <span className="pb-small">{verdictText(r, r.SIM_ROLE_ID ? names.role(r.SIM_ROLE_ID) : "-")}</span>
+              {onRecommend && reuseSource(changes, r) && (
+                <span>
+                  <Button size="mini" variant="primary" disabled={!canEdit || counting} onClick={() => onRecommend(r)}>
+                    이 역할 다시 쓰기
+                  </Button>{" "}
+                  <span className="pb-small pb-muted">나눈 새 부분 대신 「{names.role(r.SIM_ROLE_ID as string)}」을(를) 씁니다.</span>
+                </span>
+              )}
             </div>
           ))}
         </>
@@ -337,6 +346,36 @@ const WarnBlock = memo(function WarnBlock({ groupSame, roleWarn, names }: {
   );
 });
 
+/** 합치기·나누기·사용 안 함으로 없애는 역할 — 서버 impact 의 retire. FAIL_CD 면 빨강과 이유. 비면 그리지 않는다. */
+const RetireBlock = memo(function RetireBlock({ rows, names, counting }: { rows: readonly RetireRow[]; names: ChangeNames; counting: boolean }) {
+  if (!rows.length) return null;
+  return (
+    <>
+      <h4 className="pb-sub">
+        없애는 역할 <span className="pb-small pb-muted">「사용 안 함」이 되는 역할(합치기·나누기 포함){counting ? " · 다시 세는 중" : ""}</span>
+      </h4>
+      {rows.map((r) => {
+        const t = retireText(r, names.role);
+        return (
+          <div key={r.ROLE_ID} className="pb-stack" style={SIM_CARD} data-testid="pb-retire">
+            <span className={t.fail ? "pb-m" : undefined}>
+              {t.text}
+              {t.fail && (
+                <>
+                  {" "}
+                  <span className={r.RETIRE_TP ? "pb-st del" : "pb-st mod"}>{r.RETIRE_TP ? "적용 불가" : "경고"}</span>
+                </>
+              )}
+            </span>
+            {t.fail && <span className="pb-small pb-m">{t.fail}</span>}
+          </div>
+        );
+      })}
+    </>
+  );
+});
+
+const NO_RETIRE: readonly RetireRow[] = [];
 const NO_ADDON: readonly NewAddonRow[] = [];
 const NO_SAME: readonly GroupSameRow[] = [];
 const NO_WARN: readonly RoleWarnRow[] = [];
@@ -454,6 +493,7 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
           <span>바뀌는 화면</span>
         </div>
       </div>
+      <RetireBlock rows={impact?.retire ?? NO_RETIRE} names={names} counting={counting} />
       <SimilarBlock rows={simRows} newAddon={impact?.newAddon ?? NO_ADDON} changes={changes} names={names} canEdit={p.canEdit} counting={counting} onRecommend={p.onRecommend} onMakeAddon={onNewAddon ? setAddonFor : undefined} />
       {addonFor && (
         <RoleAddModal

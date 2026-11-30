@@ -17,7 +17,8 @@ import type { HistoryDtlRow, HistoryRow, ImpactResult, PermBenchApi, YN } from "
 import { fmtNum, type BenchIndex } from "./model";
 import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, historyTpLabel, historyValText, impactPeople, type ApplyOutcome } from "./draft";
 import { fmtTime } from "./DraftParts";
-import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, exceptionTexts, folderWarns, similarRows, simPrefixRoom, verdictText } from "./similar";
+import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, exceptionTexts, folderWarns, retireBlocked, similarRows, simPrefixRoom, verdictText } from "./similar";
+import { retireText } from "./clean";
 
 /** onApply 결과 — draft.ts 정의. done·error 는 창을 닫고(error 는 화면이 메시지를 보였다, 초안은 남는다) confirm 만 창을 남긴다. */
 export type { ApplyOutcome };
@@ -42,7 +43,9 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
 
   // 비슷한 역할 판정(role-dedup ②④): BLOCK = 적용 잠금, WARN = 사유 필수. similar 가 없는 서버면 둘 다 비어 그대로다
   const gate = useMemo(() => applyGate(similarRows(impact)), [impact]);
-  const blocked = !impactLoading && gate.blocked.length > 0;
+  // 합치기·나누기(3단계): 없앤 역할 검사에 걸리면 서버가 거절하므로 먼저 잠근다(PERM_SPLIT_LOSS 는 확인으로도 못 넘긴다)
+  const retired = useMemo(() => retireBlocked(impact), [impact]);
+  const blocked = !impactLoading && (gate.blocked.length > 0 || retired.length > 0);
   // 예외(2단계 D22·D24): 폴더 2곳 이상·권한이 같은 새 그룹도 비슷함 경고와 같은 사유 칸을 쓴다
   const folders = useMemo(() => folderWarns(impact), [impact]);
   const exceptions = useMemo(() => exceptionTexts(impact), [impact]);
@@ -102,7 +105,27 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
                 {fmtNum(sum.SCREEN_CNT)}개
               </p>
             )}
-            {blocked && (
+            {!impactLoading && retired.length > 0 && (
+              <div className="pb-err" role="alert">
+                합치기·나누기를 이대로는 적용할 수 없습니다. 초안을 고치거나 되돌립니다.
+                {retired.map((r) => {
+                  const t = retireText(r, roleText);
+                  return (
+                    <div key={r.ROLE_ID}>
+                      {t.text} — {t.fail}
+                    </div>
+                  );
+                })}
+                {retired.some((r) => r.FAIL_CD === "LOSS") && losers.length > 0 && (
+                  // 권한 목록은 띄어쓰기 없이 긴 글이라 아무 데서나 줄을 바꾼다
+                  <div style={{ overflowWrap: "anywhere" }}>
+                    이 초안으로 잃는 권한: {losers.slice(0, LOSS_PREVIEW).map((x) => `${x.USER_NM} ${x.LOSE_TXT}`).join(" / ")}
+                    {losers.length > LOSS_PREVIEW ? ` 외 ${fmtNum(losers.length - LOSS_PREVIEW)}명` : ""}
+                  </div>
+                )}
+              </div>
+            )}
+            {!impactLoading && gate.blocked.length > 0 && (
               <div className="pb-err" role="alert">
                 권한이 같은 역할이 있어 적용할 수 없습니다. 기존 역할을 사용하거나 권한을 고칩니다.
                 {gate.blocked.map((r) => (

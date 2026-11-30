@@ -2,9 +2,10 @@
  * 비슷한 역할 점검(role-dedup 1단계 ②④) 순수 계산 — 서버 impact 의 similar 줄 해석·판정 글·권장안 변경 목록·적용 창 판정.
  * 계약 정본: docs/perm-bench/role-copy-dedup/phase1-contract.md §3. 판정(VERDICT)은 서버가 한다 — 화면은 다시 계산하지 않는다.
  */
-import { keyOf, overlayBench, permBaseOf, putChange, revertChange, setLink, setPerm, type DraftMap } from "./draft";
+import { reuseSplitPart } from "./clean";
+import { changeKey, keyOf, overlayBench, permBaseOf, putChange, revertChange, setLink, setPerm, type DraftMap } from "./draft";
 import { rolesOfGroup, type BenchIndex } from "./model";
-import { PERM_SYSADMIN_ROLE_ID, type ImpactResult, type NewAddonRow, type PermChangeRow, type RolePermRow, type RoleWarnRow, type SimCheckRow } from "./types";
+import { PERM_SYSADMIN_ROLE_ID, type ImpactResult, type NewAddonRow, type PermChangeRow, type RetireRow, type RolePermRow, type RoleWarnRow, type SimCheckRow } from "./types";
 
 /** 서버 impact 의 similar. 옛 서버(칸 없음)·영향 없음 = 빈 목록. */
 export const similarRows = (impact: ImpactResult | null): readonly SimCheckRow[] => impact?.similar ?? [];
@@ -50,7 +51,7 @@ export const exceptionTexts = (impact: ImpactResult | null): string[] => [
 
 /** 앞 초안의 판정을 지운다(영향을 다시 읽지 못했을 때). 지울 것이 없으면 같은 객체. */
 export function clearChecks(impact: ImpactResult): ImpactResult {
-  const keys = (["similar", "newAddon", "groupSame", "roleWarn"] as const).filter((k) => impact[k]?.length);
+  const keys = (["similar", "newAddon", "groupSame", "roleWarn", "retire"] as const).filter((k) => impact[k]?.length);
   return keys.length ? { ...impact, ...Object.fromEntries(keys.map((k) => [k, []])) } : impact;
 }
 
@@ -104,6 +105,17 @@ export const roleEditKeys = (d: DraftMap, roleId: string): string[] =>
  * (남기면 서버가 같은 판정을 계속 낸다). 현재 값은 바꾸지 않는다.
  */
 export function applyRecommend(d: DraftMap, cur: BenchIndex, r: SimCheckRow): DraftMap {
+  const retired = reuseSource(d, r);
+  if (retired) {
+    let out = reuseSplitPart(d, retired, r.ROLE_ID, r.SIM_ROLE_ID as string);
+    // 그룹이 이미 가진 기존 역할을 다시 넣는 줄은 지운다
+    for (const c of out.values()) {
+      if (c.TP === "GRP_ROLE" && c.KEY2 === r.SIM_ROLE_ID && c.OP === "ADD" && rolesOfGroup(cur, c.KEY1).includes(c.KEY2)) out = revertChange(out, keyOf(c));
+    }
+    // 사람이 그룹에서 그 역할을 빼 둔 줄은 덮지 않는다(서버가 「대신 들어갈 역할이 없음」으로 알린다)
+    for (const c of d.values()) if (c.TP === "GRP_ROLE" && c.KEY2 === r.SIM_ROLE_ID && c.OP === "DEL") out = putChange(out, c);
+    return out;
+  }
   const rec = recommendOf(r, cur, d);
   if (!rec || !rec.groupIds.length) return d;
   let next = roleEditKeys(d, r.ROLE_ID).reduce(revertChange, d);
@@ -114,6 +126,21 @@ export function applyRecommend(d: DraftMap, cur: BenchIndex, r: SimCheckRow): Dr
   }
   return next;
 }
+
+// ── 나눈 부분 다시 쓰기·없앤 역할(3단계) ──────────────────────
+
+/** 「이 역할 다시 쓰기」를 줄 수 있는 SAME 차단 줄이면 나누는(없애는) 역할 ID. 대상이 초안의 새 역할이고 나눈 부분일 때만. */
+export function reuseSource(d: DraftMap, r: SimCheckRow): string | null {
+  if (r.VERDICT !== "BLOCK" || !r.SIM_ROLE_ID) return null;
+  if (d.get(changeKey("ROLE", r.ROLE_ID, ""))?.OP !== "ADD") return null;
+  for (const c of d.values()) {
+    if (c.TP === "ROLE" && c.RETIRE_TP === "SPLIT" && c.KEY1 !== r.SIM_ROLE_ID && splitIds(c.INTO_ROLE_IDS).includes(r.ROLE_ID)) return c.KEY1;
+  }
+  return null;
+}
+
+/** 없앤 역할 검사에서 적용을 막는 줄. 종류(RETIRE_TP) 없는 「사용 안 함」의 FAIL_CD 는 경고일 뿐이다. */
+export const retireBlocked = (impact: ImpactResult | null): readonly RetireRow[] => (impact?.retire ?? []).filter((r) => r.RETIRE_TP && r.FAIL_CD);
 
 // ── ④ 새 추가 역할 만들기(2단계) ─────────────────────────────
 
