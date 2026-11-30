@@ -2,9 +2,9 @@
  * 비슷한 역할 점검(role-dedup 1단계 ②④) 순수 계산 — 서버 impact 의 similar 줄 해석·판정 글·권장안 변경 목록·적용 창 판정.
  * 계약 정본: docs/perm-bench/role-copy-dedup/phase1-contract.md §3. 판정(VERDICT)은 서버가 한다 — 화면은 다시 계산하지 않는다.
  */
-import { keyOf, overlayBench, revertChange, setLink, type DraftMap } from "./draft";
+import { keyOf, overlayBench, permBaseOf, putChange, revertChange, setLink, setPerm, type DraftMap } from "./draft";
 import { rolesOfGroup, type BenchIndex } from "./model";
-import { PERM_SYSADMIN_ROLE_ID, type ImpactResult, type SimCheckRow } from "./types";
+import { PERM_SYSADMIN_ROLE_ID, type ImpactResult, type NewAddonRow, type PermChangeRow, type RolePermRow, type RoleWarnRow, type SimCheckRow } from "./types";
 
 /** 서버 impact 의 similar. 옛 서버(칸 없음)·영향 없음 = 빈 목록. */
 export const similarRows = (impact: ImpactResult | null): readonly SimCheckRow[] => impact?.similar ?? [];
@@ -20,13 +20,39 @@ export const SIM_MEMO_MAX = 1000;
 
 /**
  * 서버가 APPLY_MEMO 에 사유·메모 말고 더 붙이는 글자 수(합계 1000자에 들어간다). PermApplyService.simMemo 형식:
- * 「[유사] R≈S 92.0%, R2≈S2 96.0% · 사유: …( · 메모: …)」. PLUS 줄의 S 는 기존 역할이다.
+ * 「[유사] R≈S 92.0%, R2≈S2 96.0% · [예외] R3, G=H · 사유: …( · 메모: …)」. PLUS 줄의 S 는 기존 역할이다.
+ * [유사]·[예외] 는 있는 것만 붙는다. exceptions = {@link exceptionTexts}.
  */
-export const simPrefixRoom = (warned: readonly SimCheckRow[]): number =>
-  warned.reduce(
-    (n, r) => n + r.ROLE_ID.length + ((r.REASON_CD === "PLUS" ? r.PLUS_BASE_ROLE_ID : r.SIM_ROLE_ID) ?? "?").length + " 100.0%≈, ".length,
-    "[유사]  · 사유:  · 메모: ".length,
-  );
+export function simPrefixRoom(warned: readonly SimCheckRow[], exceptions: readonly string[] = []): number {
+  const heads: number[] = [];
+  if (warned.length) {
+    heads.push(
+      warned.reduce(
+        (n, r) => n + r.ROLE_ID.length + ((r.REASON_CD === "PLUS" ? r.PLUS_BASE_ROLE_ID : r.SIM_ROLE_ID) ?? "?").length + " 100.0%≈, ".length,
+        "[유사] ".length,
+      ),
+    );
+  }
+  if (exceptions.length) heads.push("[예외] ".length + exceptions.join(", ").length);
+  return heads.reduce((n, h) => n + h, 0) + Math.max(heads.length - 1, 0) * " · ".length + " · 사유:  · 메모: ".length;
+}
+
+// ── 예외(2단계) — 비슷함 말고 사유가 필요한 것 ─────────────────
+
+/** 폴더 2곳 이상인데 예외 사유가 빈 역할 경고(D24). */
+export const folderWarns = (impact: ImpactResult | null): readonly RoleWarnRow[] => (impact?.roleWarn ?? []).filter((w) => w.WARN_CD === "FOLDER_MULTI");
+
+/** 서버 PermApplyService.exceptions 의 메모 표기: 폴더 역할 「R」 다음에 같은 권한 그룹 「G=H」. 비어 있지 않으면 사유가 필요하다. */
+export const exceptionTexts = (impact: ImpactResult | null): string[] => [
+  ...folderWarns(impact).map((w) => w.ROLE_ID),
+  ...(impact?.groupSame ?? []).map((g) => `${g.ROLE_GROUP_ID}=${g.SAME_GROUP_ID}`),
+];
+
+/** 앞 초안의 판정을 지운다(영향을 다시 읽지 못했을 때). 지울 것이 없으면 같은 객체. */
+export function clearChecks(impact: ImpactResult): ImpactResult {
+  const keys = (["similar", "newAddon", "groupSame", "roleWarn"] as const).filter((k) => impact[k]?.length);
+  return keys.length ? { ...impact, ...Object.fromEntries(keys.map((k) => [k, []])) } : impact;
+}
 
 /** ② 에 보일 줄 — 비슷한 역할 판정(동일·유사·근소 차이). */
 export const isNearRow = (r: SimCheckRow): boolean => r.VERDICT !== "OK" && r.REASON_CD !== "PLUS" && r.REASON_CD !== "NONE";
@@ -89,6 +115,33 @@ export function applyRecommend(d: DraftMap, cur: BenchIndex, r: SimCheckRow): Dr
   return next;
 }
 
+// ── ④ 새 추가 역할 만들기(2단계) ─────────────────────────────
+
+/**
+ * 「역할 추가」 창이 만든 줄(첫 줄 = ROLE ADD)에 더한 화면의 퍼미션과 그룹 연결을 얹는다(계약 §3.6).
+ * - 더한 화면: 판정 역할(addon.ROLE_ID)의 값을 새 역할에 ADD(오브젝트 밖 값은 뺀다)
+ * - 대상 그룹: 새 역할과 기존 역할(BASE_ROLE_ID)을 넣는다. 판정 역할은 그대로 둔다(쓸지는 사람이 정한다)
+ * 더한 화면 가운데 값이 없는 것이 있으면 null(덜 담긴 역할을 만들지 않는다).
+ * perms = 판정 역할의 초안 얹은 퍼미션 줄(source=DRAFT), cur = 현재 값 색인.
+ */
+export function applyNewAddon(d: DraftMap, cur: BenchIndex, addon: NewAddonRow, rows: readonly PermChangeRow[], perms: readonly RolePermRow[]): DraftMap | null {
+  const roleId = rows[0].KEY1;
+  let next = rows.reduce(putChange, d);
+  const byObject = new Map(perms.map((p) => [p.OBJECT_ID, p]));
+  for (const oid of splitIds(addon.ADDED_OBJECT_IDS)) {
+    const row = byObject.get(oid);
+    const from = permBaseOf(row);
+    const added = setPerm(next, roleId, oid, from.btn, from.popup, { ...from, has: false, btn: [], popup: [] });
+    if (added === next) return null;
+    next = added;
+  }
+  for (const g of splitIds(addon.GROUP_IDS)) {
+    const curRoles = rolesOfGroup(cur, g);
+    for (const r of [roleId, addon.BASE_ROLE_ID]) next = setLink(next, "GRP_ROLE", g, r, true, curRoles.includes(r));
+  }
+  return next;
+}
+
 // ── apply 실패 글 ────────────────────────────────────────────
 
 /** 서버의 PERM_SIM_SAME·PERM_SIM_REASON → 사람이 읽는 글. 그 밖의 실패는 null. */
@@ -103,5 +156,5 @@ export function simErrorText(e: unknown): string | null {
   const tail = detail ? ` (${detail})` : "";
   return m[1] === "PERM_SIM_SAME"
     ? `권한이 같은 역할이 있어 적용하지 않았습니다. 초안은 그대로 있습니다. 기존 역할을 사용하거나 권한을 고칩니다.${tail}`
-    : `비슷한 역할이 있어 사유 ${SIM_REASON_MIN}자 이상이 필요합니다. 적용 창에서 사유를 넣고 다시 적용합니다.${tail}`;
+    : `비슷한 역할·폴더 여러 곳·같은 권한 그룹이 있어 사유 ${SIM_REASON_MIN}자 이상이 필요합니다. 적용 창에서 사유를 넣고 다시 적용합니다.${tail}`;
 }

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * 권한 작업대 「업무 규칙」 도움말 번들 생성 — Next 설정에 .md 로더가 없어, 정본(rules.md)을 화면 번들용 TS 모듈로 옮긴다.
  *   page-components/csa/commPermBench/rules.md → rules-content.ts (파일 머리 HTML 주석은 사본에서 뺀다)

@@ -5,11 +5,12 @@
  * - DraftBar: 바꾼 것 수·영향 사람 수·저장 상태·충돌 안내 + 이력·초안 버리기·초안 적용
  * - ImpactBlock: 타일(바꾼 것·얻는 사람·잃는 사람·화면) + 바꾼 것 목록(× 되돌리기) + 영향받는 사람(그리드, 이름을 누르면 그 사람 기준)
  */
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { IconHistory, IconX } from "@tabler/icons-react";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button } from "@dk-oasis/shared/form";
-import type { ImpactResult, PermChangeOp, SimCheckRow } from "./types";
+import type { GroupSameRow, ImpactResult, NewAddonRow, PermChangeOp, PermChangeRow, RoleWarnRow, SimCheckRow } from "./types";
+import { RoleAddModal } from "./RoleAddModal";
 import { fmtNum, type RolePermMap } from "./model";
 import { changeText, conflictText, impactPeople, keyOf, permBaseOf, type ChangeNames, type DraftMap, type ImpactPerson } from "./draft";
 import type { DraftStatus } from "./useBenchDraft";
@@ -156,6 +157,8 @@ export interface ImpactBlockProps {
   onSelectUser: (userId: string) => void;
   /** ④ 「권장안으로 변경」. 없으면 단추를 보이지 않는다. */
   onRecommend?: (row: SimCheckRow) => void;
+  /** ④ 「새 추가 역할 만들기」 — 「역할 추가」 창의 줄을 넘긴다. 담았으면 true(창을 닫는다). 없으면 단추를 보이지 않는다. */
+  onNewAddon?: (rows: PermChangeRow[], addon: NewAddonRow) => Promise<boolean>;
 }
 
 const SIM_CARD = { border: "1px solid var(--color-border-light)", borderRadius: "var(--radius-sm)", padding: "6px 8px", gap: 4 } as const;
@@ -167,8 +170,12 @@ const VerdictChip = ({ verdict }: { verdict: SimCheckRow["VERDICT"] }) =>
  * 비슷한 역할(②)·기존 역할 + 화면 추가(④) — 시안 장면 ②④. 판정은 서버 impact 의 similar 를 그대로 보인다.
  * similar 가 없는 서버·해당 줄이 없는 초안이면 아무것도 그리지 않는다.
  */
-const SimilarBlock = memo(function SimilarBlock({ rows, changes, names, canEdit, counting, onRecommend }: {
+const SimilarBlock = memo(function SimilarBlock({ rows, newAddon, changes, names, canEdit, counting, onRecommend, onMakeAddon }: {
+  /** ④ 「새 추가 역할 만들기」 창 열기. */
+  onMakeAddon?: (addon: NewAddonRow) => void;
   rows: readonly SimCheckRow[];
+  /** 대신 줄 추가 역할이 없는 줄의 새 추가 역할 제안(2단계 ④). */
+  newAddon: readonly NewAddonRow[];
   changes: DraftMap;
   names: ChangeNames;
   canEdit: boolean;
@@ -211,6 +218,7 @@ const SimilarBlock = memo(function SimilarBlock({ rows, changes, names, canEdit,
             const rec = recommendOf(r, base, changes);
             const editCnt = roleEditKeys(changes, r.ROLE_ID).length;
             const locked = !canEdit || counting;
+            const addon = newAddon.find((a) => a.ROLE_ID === r.ROLE_ID);
             return (
               <div key={r.ROLE_ID} className="pb-stack" style={SIM_CARD} data-testid="pb-sim-plus">
                 <span>
@@ -222,7 +230,23 @@ const SimilarBlock = memo(function SimilarBlock({ rows, changes, names, canEdit,
                   {r.SIM_ROLE_ID === baseId && r.CONTAIN_PCT != null ? `포함률 ${pctText(r.CONTAIN_PCT)} · ` : ""}추가한 화면: {screens.map(names.object).join(", ")}
                 </span>
                 {!splitIds(r.ALT_ROLE_IDS).length ? (
-                  <span className="pb-notice">추가 역할 없음 — 2단계. 줘도 권한이 늘지 않는 기존 추가 역할이 없습니다.</span>
+                  <>
+                    <span className="pb-notice">추가 역할 없음. 줘도 권한이 늘지 않는 기존 추가 역할이 없습니다.</span>
+                    {addon && (
+                      <span className="pb-small" data-testid="pb-new-addon">
+                        새 추가 역할 제안: 「{addon.SUGGEST_ROLE_NM}」 <span className="pb-mono pb-faint">{addon.SUGGEST_ROLE_ID}</span> · 화면{" "}
+                        {splitIds(addon.ADDED_OBJECT_IDS).map(names.object).join(", ")} ·{" "}
+                        {addon.GROUP_IDS ? `넣을 그룹 ${quoted(splitIds(addon.GROUP_IDS), names.group)}` : "이 역할을 받는 그룹이 없습니다."}
+                      </span>
+                    )}
+                    {addon && onMakeAddon && (
+                      <span>
+                        <Button size="mini" variant="primary" disabled={locked} onClick={() => onMakeAddon(addon)}>
+                          새 추가 역할 만들기
+                        </Button>
+                      </span>
+                    )}
+                  </>
                 ) : rec && rec.groupIds.length > 0 ? (
                   <>
                     <span className="pb-small">
@@ -274,6 +298,49 @@ const SimilarBlock = memo(function SimilarBlock({ rows, changes, names, canEdit,
   );
 });
 
+/** 같은 권한 그룹(D22)·역할 이름·폴더 경고(D23·D24) — 서버 impact 의 groupSame·roleWarn. 막지 않는다. 둘 다 비면 그리지 않는다. */
+const WarnBlock = memo(function WarnBlock({ groupSame, roleWarn, names }: {
+  groupSame: readonly GroupSameRow[];
+  roleWarn: readonly RoleWarnRow[];
+  names: ChangeNames;
+}) {
+  if (!groupSame.length && !roleWarn.length) return null;
+  return (
+    <>
+      <h4 className="pb-sub">
+        적용 전 확인 <span className="pb-small pb-muted">저장은 막지 않습니다</span>
+      </h4>
+      {groupSame.map((g) => (
+        <div key={`${g.ROLE_GROUP_ID}:${g.SAME_GROUP_ID}`} className="pb-stack" style={SIM_CARD} data-testid="pb-group-same">
+          <span>
+            <b>그룹 「{names.group(g.ROLE_GROUP_ID)}」</b> <span className="pb-mono pb-faint">{g.ROLE_GROUP_ID}</span> <span className="pb-st mod">사유 입력 필요</span>
+          </span>
+          <span className="pb-small">
+            권한이 동일한 그룹이 이미 있습니다: 「{names.group(g.SAME_GROUP_ID)}」. 새 그룹 대신 그 그룹에 사람을 넣습니다.
+          </span>
+        </div>
+      ))}
+      {roleWarn.map((w) => (
+        <div key={`${w.ROLE_ID}:${w.WARN_CD}`} className="pb-stack" style={SIM_CARD} data-testid="pb-role-warn">
+          <span>
+            <b>「{names.role(w.ROLE_ID)}」</b> <span className="pb-mono pb-faint">{w.ROLE_ID}</span>{" "}
+            <span className="pb-st mod">{w.WARN_CD === "FOLDER_MULTI" ? "사유 입력 필요" : "경고"}</span>
+          </span>
+          <span className="pb-small">
+            {w.WARN_CD === "FOLDER_MULTI"
+              ? `메뉴 폴더 2곳 이상입니다${w.DETAIL ? `: ${w.DETAIL}` : ""}. 예외 사유가 없으면 적용할 때 사유가 필요합니다.`
+              : `이름에 쓰지 않는 말이 있습니다${w.DETAIL ? `: ${w.DETAIL}` : ""}. 업무가 드러나는 이름으로 바꿉니다.`}
+          </span>
+        </div>
+      ))}
+    </>
+  );
+});
+
+const NO_ADDON: readonly NewAddonRow[] = [];
+const NO_SAME: readonly GroupSameRow[] = [];
+const NO_WARN: readonly RoleWarnRow[] = [];
+
 interface ChangeItem {
   key: string;
   op: PermChangeOp;
@@ -301,13 +368,14 @@ const ChangeList = memo(function ChangeList({ list, canEdit, onRevert }: { list:
 });
 
 export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
-  const { base } = useBench();
+  const { base, bench } = useBench();
   const { basePerms, changes, impact, onSelectUser } = p;
   const names = useMemo<ChangeNames>(
     () => ({
       user: (id) => base.userById.get(id)?.USER_NM ?? id,
-      group: (id) => base.groupById.get(id)?.ROLE_GROUP_NM ?? id,
-      role: (id) => base.roleById.get(id)?.ROLE_NM ?? id,
+      // 초안에만 있는 새 그룹·역할 이름은 초안을 얹은 색인(bench)에 있다
+      group: (id) => (base.groupById.get(id) ?? bench.groupById.get(id))?.ROLE_GROUP_NM ?? id,
+      role: (id) => (base.roleById.get(id) ?? bench.roleById.get(id))?.ROLE_NM ?? id,
       object: (id) => {
         for (const m of basePerms.values()) {
           const row = m.get(id);
@@ -316,7 +384,7 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
         return id;
       },
     }),
-    [base, basePerms],
+    [base, bench, basePerms],
   );
   const list = useMemo<ChangeItem[]>(
     () =>
@@ -329,6 +397,25 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
   const people = useMemo(() => impactPeople(impact?.impacts ?? []), [impact]);
   const simRows = useMemo(() => similarRows(impact), [impact]);
   const onRow = useCallback((r: Record<string, unknown>) => onSelectUser(String(r.USER_ID)), [onSelectUser]);
+  // ④ 「새 추가 역할 만들기」 창 — 연 때의 제안값을 갖고 있는다. 담는 중에는 다시 받지 않는다
+  const [addonFor, setAddonFor] = useState<NewAddonRow | null>(null);
+  const adding = useRef(false);
+  const { onNewAddon } = p;
+  // 담는 중에는 닫지 않는다 — 취소로 보이는데 뒤늦게 초안에 담기는 일이 없게
+  const closeAddon = useCallback(() => {
+    if (!adding.current) setAddonFor(null);
+  }, []);
+  const confirmAddon = useCallback(
+    (rows: PermChangeRow[]) => {
+      if (!addonFor || !onNewAddon || adding.current) return;
+      adding.current = true;
+      void onNewAddon(rows, addonFor).then((ok) => {
+        adding.current = false;
+        if (ok) setAddonFor(null);
+      });
+    },
+    [addonFor, onNewAddon],
+  );
   const sum = impact?.summary[0];
   const counting = p.pending || p.impactLoading;
 
@@ -367,7 +454,18 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
           <span>바뀌는 화면</span>
         </div>
       </div>
-      <SimilarBlock rows={simRows} changes={changes} names={names} canEdit={p.canEdit} counting={counting} onRecommend={p.onRecommend} />
+      <SimilarBlock rows={simRows} newAddon={impact?.newAddon ?? NO_ADDON} changes={changes} names={names} canEdit={p.canEdit} counting={counting} onRecommend={p.onRecommend} onMakeAddon={onNewAddon ? setAddonFor : undefined} />
+      {addonFor && (
+        <RoleAddModal
+          roles={bench.roles}
+          groups={bench.groups}
+          initial={{ roleId: addonFor.SUGGEST_ROLE_ID, roleNm: addonFor.SUGGEST_ROLE_NM, roleKindTp: "A" }}
+          note="새 역할은 초안에만 담기고, 적용하면 만들어집니다. 더한 화면의 퍼미션은 함께 담깁니다. 넣을 그룹이 있으면 그 그룹에 새 역할과 기존 역할을 넣습니다."
+          onConfirm={confirmAddon}
+          onClose={closeAddon}
+        />
+      )}
+      <WarnBlock groupSame={impact?.groupSame ?? NO_SAME} roleWarn={impact?.roleWarn ?? NO_WARN} names={names} />
       <h4 className="pb-sub">
         바꾼 것 <span className="pb-small pb-muted">× 로 하나씩 되돌립니다</span>
       </h4>

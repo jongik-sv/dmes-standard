@@ -14,10 +14,10 @@
  * 실패 글은 onError 로 알린다(화면이 메시지로 보인다). 자동 저장이 앞과 같은 오류로 다시 실패하면 막대 글만 두고 다시 알리지 않는다(f3 리뷰 7).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PermApplyError, type ApplyParams, type ApplyResult, type DraftResult, type ImpactResult, type PermBenchApi, type SimCheckRow, type YN } from "./types";
+import { PermApplyError, type ApplyParams, type ApplyResult, type DraftResult, type ImpactResult, type NewAddonRow, type PermBenchApi, type PermChangeRow, type SimCheckRow, type YN } from "./types";
 import { EMPTY_DRAFT, draftRows, draftSig, parseChangesJson, type DraftMap } from "./draft";
 import type { BenchIndex } from "./model";
-import { applyRecommend, similarRows, simErrorText } from "./similar";
+import { applyNewAddon, applyRecommend, clearChecks, simErrorText } from "./similar";
 
 /** 마지막 편집 뒤 저장까지 기다리는 시간(ms). */
 export const SAVE_DELAY_MS = 600;
@@ -64,12 +64,17 @@ export interface BenchDraft {
   /** 남은 저장 뒤에 서버 초안을 버린다. 버렸으면 true(실패는 onError 로 알리고 false). */
   discard: () => Promise<boolean>;
   /**
-   * 남은 저장을 끝낸 뒤 적용한다. simReason = 비슷한 역할이 있어도 적용하는 사유(있을 때만 보낸다).
+   * 남은 저장을 끝낸 뒤 적용한다. simReason = 비슷한 역할·폴더 여러 곳·같은 권한 그룹이 있어도 적용하는 사유(있을 때만 보낸다).
    * 실패는 그대로 던진다(PermApplyError · 저장 실패는 DraftSaveError · 유사 역할 거절은 읽는 글로 바꾼 Error).
    */
   apply: (memo: string, confirmLoss: YN, simReason?: string) => Promise<ApplyResult>;
   /** ④ 「권장안으로 변경」 — 그룹 ↔ 역할 줄만 바꾼다. cur = 현재 값 색인. */
   recommend: (row: SimCheckRow, cur: BenchIndex) => void;
+  /**
+   * ④ 「새 추가 역할 만들기」 — rows(「역할 추가」 창의 줄)에 더한 화면 퍼미션·그룹 연결을 얹는다.
+   * 판정 역할의 퍼미션을 읽어야 해서 남은 저장을 끝낸 뒤 source=DRAFT 로 읽는다. 담지 못하면 false(실패는 onError).
+   */
+  addAddon: (rows: PermChangeRow[], addon: NewAddonRow, cur: BenchIndex) => Promise<boolean>;
   /** 서버 초안을 다시 읽는다(읽기 실패 뒤). */
   reloadDraft: () => void;
 }
@@ -147,8 +152,8 @@ export function useBenchDraft(api: PermBenchApi, { enabled, onSaved, onError }: 
         (e: unknown) => {
           if (seq !== impactSeq.current) return;
           setImpactLoading(false);
-          // 앞 초안의 유사 판정으로 적용을 잠그거나 권장안을 바꾸지 않게 지운다(적용 때 서버가 다시 확인한다)
-          setImpact((prev) => (prev && similarRows(prev).length ? { ...prev, similar: [] } : prev));
+          // 앞 초안의 유사·예외 판정으로 적용을 잠그거나 권장안을 바꾸지 않게 지운다(적용 때 서버가 다시 확인한다)
+          setImpact((prev) => prev && clearChecks(prev));
           if (isCode(e, "PERM_DRAFT_CORRUPT")) markCorrupt();
           cb.current.onError?.(e);
         },
@@ -361,6 +366,26 @@ export function useBenchDraft(api: PermBenchApi, { enabled, onSaved, onError }: 
 
   const recommend = useCallback((row: SimCheckRow, cur: BenchIndex) => mutate((d) => applyRecommend(d, cur, row)), [mutate]);
 
+  const addAddon = useCallback(
+    async (rows: PermChangeRow[], addon: NewAddonRow, cur: BenchIndex) => {
+      // 저장 실패는 runSave 가 이미 알렸다
+      if (!(await flush())) return false;
+      try {
+        const { perms } = await api.searchRolePerm({ roleId: addon.ROLE_ID, source: "DRAFT" });
+        if (!applyNewAddon(draftRef.current, cur, addon, rows, perms)) {
+          cb.current.onError?.(new Error("더한 화면 가운데 담을 버튼 값이 없는 화면이 있어 새 추가 역할을 만들지 않았습니다. 「역할 추가」로 만든 뒤 권한 칸에서 화면을 붙입니다."));
+          return false;
+        }
+        mutate((d) => applyNewAddon(d, cur, addon, rows, perms) ?? d);
+        return true;
+      } catch (e) {
+        cb.current.onError?.(e);
+        return false;
+      }
+    },
+    [api, flush, mutate],
+  );
+
   const reloadDraft = useCallback(() => {
     setStatus("loading");
     setSaveError(null);
@@ -370,8 +395,8 @@ export function useBenchDraft(api: PermBenchApi, { enabled, onSaved, onError }: 
   return useMemo(
     () => ({
       status, draft, savedCount: saved.count, savedAt: saved.at, dirty, saving, discarding, saveError, impact, impactLoading,
-      mutate, rebase, flush, discard, apply, recommend, reloadDraft,
+      mutate, rebase, flush, discard, apply, recommend, addAddon, reloadDraft,
     }),
-    [status, draft, saved, dirty, saving, discarding, saveError, impact, impactLoading, mutate, rebase, flush, discard, apply, recommend, reloadDraft],
+    [status, draft, saved, dirty, saving, discarding, saveError, impact, impactLoading, mutate, rebase, flush, discard, apply, recommend, addAddon, reloadDraft],
   );
 }

@@ -5,7 +5,7 @@
  * 퍼미션은 만든 뒤 권한 칸에서 붙인다. 사람은 붙이지 않는다. 입력은 창 안 상태 — 한 글자마다 화면 루트를 다시 그리지 않는다.
  * 검사·줄 만들기는 roleAddForm.ts. 서버 검사가 최종이다(PERM_DUP_ID·PERM_BAD_VALUE).
  */
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
 import { Button, Checkbox, FormGroup, Input, MultiSelectComboBox, Radio, Textarea } from "@dk-oasis/shared/form";
 import type { BenchGroupRow, BenchRoleRow, PermChangeRow, RoleKindTp } from "./types";
@@ -19,6 +19,8 @@ export interface RoleAddModalProps {
   initial?: Partial<RoleAddForm>;
   /** 이 역할이 갖게 될 최하위 폴더 수(안 주면 0 — 만든 직후엔 화면이 없다). 2 이상이고 종류 B 면 예외 사유 칸이 보인다. */
   folderCnt?: number;
+  /** 맨 위 안내 글. 안 주면 기본 글(④ 는 퍼미션이 함께 담겨 글이 다르다). */
+  note?: ReactNode;
   onConfirm: (rows: PermChangeRow[]) => void;
   onClose: () => void;
 }
@@ -28,7 +30,7 @@ const KINDS = [
   { value: "A", label: "추가 역할(더한 화면만)" },
 ];
 
-export const RoleAddModal = memo(function RoleAddModal({ roles, groups, initial, folderCnt = 0, onConfirm, onClose }: RoleAddModalProps) {
+export const RoleAddModal = memo(function RoleAddModal({ roles, groups, initial, folderCnt = 0, note, onConfirm, onClose }: RoleAddModalProps) {
   const [f, setF] = useState<RoleAddForm>(() => emptyRoleAddForm(initial));
   const [tried, setTried] = useState(false);
   const set = <K extends keyof RoleAddForm>(k: K, v: RoleAddForm[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -63,7 +65,7 @@ export const RoleAddModal = memo(function RoleAddModal({ roles, groups, initial,
     >
       <div className="pb-stack">
         <p className="pb-small" style={{ margin: 0 }}>
-          비슷한 역할이 이미 있는지 먼저 봅니다. 새 역할은 초안에만 담기고, 적용하면 만들어집니다. 퍼미션은 만든 뒤 권한 칸에서 붙입니다.
+          {note ?? "비슷한 역할이 이미 있는지 먼저 봅니다. 새 역할은 초안에만 담기고, 적용하면 만들어집니다. 퍼미션은 만든 뒤 권한 칸에서 붙입니다."}
         </p>
         <FormGroup label="역할 ID" required>
           <Input value={f.roleId} onChange={(v) => set("roleId", v)} maxLength={ROLE_ID_MAX} error={err("roleId")} aria-label="역할 ID" autoComplete="off" />

@@ -18,7 +18,7 @@ import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle 
 import { createPermBenchApi } from "./api";
 import { useReloadOnReturn } from "./nav";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
-import { PermApplyError, type PermChangeRow, type SimCheckRow, type YN } from "./types";
+import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type YN } from "./types";
 import { benchErrorText, localDate, needConfirmText, putChange, scopeNames } from "./draft";
 import { BenchContext, type BenchCtx } from "./parts";
 import { PeopleCol } from "./PeopleCol";
@@ -270,6 +270,9 @@ export default function CommPermBenchPage() {
   // ④ 「권장안으로 변경」 — base 는 현재 값 색인
   const { recommend } = draft;
   const onRecommend = useCallback((row: SimCheckRow) => base && recommend(row, base), [recommend, base]);
+  // ④ 「새 추가 역할 만들기」
+  const { addAddon } = draft;
+  const onNewAddon = useCallback((rows: PermChangeRow[], addon: NewAddonRow) => (base ? addAddon(rows, addon, base) : Promise.resolve(false)), [addAddon, base]);
 
   const pending = draft.dirty || draft.saving;
   const footer = useMemo(
@@ -286,9 +289,10 @@ export default function CommPermBenchPage() {
           onRevert={edit.revert}
           onSelectUser={actions.selectUser}
           onRecommend={onRecommend}
+          onNewAddon={onNewAddon}
         />
       ) : null,
-    [sel.phase, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, by, userId, edit.revert, actions.selectUser, onRecommend],
+    [sel.phase, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, by, userId, edit.revert, actions.selectUser, onRecommend, onNewAddon],
   );
 
   const menuCol = (

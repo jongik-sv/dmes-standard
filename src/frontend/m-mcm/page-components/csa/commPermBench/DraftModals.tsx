@@ -15,9 +15,9 @@ import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, DateRangePicker, Textarea } from "@dk-oasis/shared/form";
 import type { HistoryDtlRow, HistoryRow, ImpactResult, PermBenchApi, YN } from "./types";
 import { fmtNum, type BenchIndex } from "./model";
-import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, impactPeople, type ApplyOutcome } from "./draft";
+import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, historyTpLabel, historyValText, impactPeople, type ApplyOutcome } from "./draft";
 import { fmtTime } from "./DraftParts";
-import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, similarRows, simPrefixRoom, verdictText } from "./similar";
+import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, exceptionTexts, folderWarns, similarRows, simPrefixRoom, verdictText } from "./similar";
 
 /** onApply 결과 — draft.ts 정의. done·error 는 창을 닫고(error 는 화면이 메시지를 보였다, 초안은 남는다) confirm 만 창을 남긴다. */
 export type { ApplyOutcome };
@@ -30,7 +30,7 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
   /** 영향을 다시 세는 중(저장 뒤 impact 응답 전) — 앞 초안의 수·명단을 보이지 않는다(f3 리뷰 10). */
   impactLoading: boolean;
   onClose: () => void;
-  /** simReason = 비슷한 역할(WARN)이 있을 때만 온다. */
+  /** simReason = 비슷한 역할(WARN)·폴더 여러 곳·같은 권한 그룹이 있을 때만 온다. */
   onApply: (memo: string, confirmLoss: YN, simReason?: string) => Promise<ApplyOutcome>;
 }) {
   const [memo, setMemo] = useState("");
@@ -43,12 +43,17 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
   // 비슷한 역할 판정(role-dedup ②④): BLOCK = 적용 잠금, WARN = 사유 필수. similar 가 없는 서버면 둘 다 비어 그대로다
   const gate = useMemo(() => applyGate(similarRows(impact)), [impact]);
   const blocked = !impactLoading && gate.blocked.length > 0;
-  const needReason = !impactLoading && !blocked && gate.warned.length > 0;
-  const textMax = SIM_MEMO_MAX - simPrefixRoom(gate.warned);
+  // 예외(2단계 D22·D24): 폴더 2곳 이상·권한이 같은 새 그룹도 비슷함 경고와 같은 사유 칸을 쓴다
+  const folders = useMemo(() => folderWarns(impact), [impact]);
+  const exceptions = useMemo(() => exceptionTexts(impact), [impact]);
+  const needReason = !impactLoading && !blocked && (gate.warned.length > 0 || exceptions.length > 0);
+  const textMax = SIM_MEMO_MAX - simPrefixRoom(gate.warned, exceptions);
   const tooLong = needReason && memo.trim().length + reason.trim().length > textMax;
   const locked = busy || impactLoading || blocked || (needReason && (reason.trim().length < SIM_REASON_MIN || tooLong));
-  const bench = useContext(BenchContext);
-  const roleText = (id: string | null) => (id ? bench?.base.roleById.get(id)?.ROLE_NM ?? id : "-");
+  const ctx = useContext(BenchContext);
+  // 초안에만 있는 새 역할·그룹 이름은 초안을 얹은 색인(bench)에 있다
+  const roleText = (id: string | null) => (id ? (ctx?.base.roleById.get(id) ?? ctx?.bench.roleById.get(id))?.ROLE_NM ?? id : "-");
+  const groupText = (id: string) => (ctx?.base.groupById.get(id) ?? ctx?.bench.groupById.get(id))?.ROLE_GROUP_NM ?? id;
 
   const run = async (confirmLoss: YN) => {
     setBusy(true);
@@ -111,15 +116,25 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
             {needReason && (
               <>
                 <div className="pb-notice" role="status">
-                  비슷한 역할이 있습니다. 그래도 적용하는 사유를 {SIM_REASON_MIN}자 이상 넣습니다.
+                  아래 항목이 있습니다. 그래도 적용하는 사유를 {SIM_REASON_MIN}자 이상 넣습니다.
                   {gate.warned.map((r) => (
                     <div key={r.ROLE_ID}>
                       「{roleText(r.ROLE_ID)}」 —{" "}
                       {r.REASON_CD === "PLUS" ? `기존 역할 「${roleText(r.PLUS_BASE_ROLE_ID)}」에 화면만 추가` : verdictText(r, roleText(r.SIM_ROLE_ID))}
                     </div>
                   ))}
+                  {folders.map((w) => (
+                    <div key={`f:${w.ROLE_ID}`}>
+                      「{roleText(w.ROLE_ID)}」 — 메뉴 폴더 2곳 이상{w.DETAIL ? `: ${w.DETAIL}` : ""}
+                    </div>
+                  ))}
+                  {(impact?.groupSame ?? []).map((g) => (
+                    <div key={`g:${g.ROLE_GROUP_ID}:${g.SAME_GROUP_ID}`}>
+                      그룹 「{groupText(g.ROLE_GROUP_ID)}」 — 권한이 동일한 그룹 「{groupText(g.SAME_GROUP_ID)}」이(가) 이미 있습니다
+                    </div>
+                  ))}
                 </div>
-                <Textarea value={reason} onChange={setReason} rows={2} maxLength={1000} placeholder="사유(이력에 남습니다)" aria-label="유사 역할 사유" />
+                <Textarea value={reason} onChange={setReason} rows={2} maxLength={1000} placeholder="사유(이력에 남습니다)" aria-label="적용 사유" />
                 <span className="pb-small pb-muted">
                   {fmtNum(reason.trim().length)}자 / {SIM_REASON_MIN}자 이상
                 </span>
@@ -157,7 +172,13 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
   );
 });
 
-const TP_TEXT: Record<string, string> = { USER_GRP: "사람 ↔ 그룹", GRP_ROLE: "그룹 ↔ 역할", ROLE_OBJ: "퍼미션" };
+/** 이력 전·뒤 값. 기간이 있는 소속 더하기(`Y|END=…|RSN=…`)도 UPD 값처럼 읽는 글로 보인다. */
+const historyCell = (r: Record<string, unknown>, v: unknown): string => {
+  const val = v == null ? null : String(v);
+  const tp = String(r.TARGET_TP);
+  return historyValText(tp, tp === "USER_GRP" && val?.startsWith("Y|") ? "UPD" : String(r.OP_TP), val);
+};
+
 const OP_TEXT: Record<string, string> = { ADD: "더함", DEL: "뺌", UPD: "바꿈" };
 
 const HIS_COLUMNS: GridColumn[] = [
@@ -264,18 +285,22 @@ export const HistoryModal = memo(function HistoryModal({ api, base, onClose }: {
 
   const dtlColumns = useMemo<GridColumn[]>(() => {
     const nm = (tp: string, which: 1 | 2, id: string) => {
-      const kind = tp === "USER_GRP" ? (which === 1 ? "u" : "g") : tp === "GRP_ROLE" ? (which === 1 ? "g" : "r") : which === 1 ? "r" : "o";
+      // ROLE·ROLEGROUP 줄은 대상 2 가 비어 있다
+      if (!id) return "";
+      const kind =
+        tp === "ROLE" ? "r" : tp === "ROLEGROUP" ? "g" : tp === "USER_GRP" ? (which === 1 ? "u" : "g") : tp === "GRP_ROLE" ? (which === 1 ? "g" : "r") : which === 1 ? "r" : "o";
       const n = kind === "u" ? base.userById.get(id)?.USER_NM : kind === "g" ? base.groupById.get(id)?.ROLE_GROUP_NM : kind === "r" ? base.roleById.get(id)?.ROLE_NM : undefined;
       return n ? `${n} (${id})` : id;
     };
     return [
       { key: "SEQ_NO", header: "순번", width: 56, align: "right", meta: false },
-      { key: "TARGET_TP", header: "종류", width: 100, meta: false, render: (v) => TP_TEXT[String(v)] ?? String(v) },
+      { key: "TARGET_TP", header: "종류", width: 100, meta: false, render: (v) => historyTpLabel(String(v)) },
       { key: "OP_TP", header: "작업", width: 60, meta: false, render: (v) => OP_TEXT[String(v)] ?? String(v) },
-      { key: "KEY1", header: "대상 1", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 1, String(v)) },
-      { key: "KEY2", header: "대상 2", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 2, String(v)) },
-      { key: "BEFORE_VAL", header: "전 값", width: 160, meta: false },
-      { key: "AFTER_VAL", header: "뒤 값", width: 160, meta: false },
+      // Oracle 은 빈 글을 NULL 로 담아 ROLE·ROLEGROUP 줄의 KEY2 가 null 로 온다
+      { key: "KEY1", header: "대상 1", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 1, v == null ? "" : String(v)) },
+      { key: "KEY2", header: "대상 2", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 2, v == null ? "" : String(v)) },
+      { key: "BEFORE_VAL", header: "전 값", width: 220, meta: false, render: (v, r) => historyCell(r, v) },
+      { key: "AFTER_VAL", header: "뒤 값", width: 220, meta: false, render: (v, r) => historyCell(r, v) },
     ];
   }, [base]);
 

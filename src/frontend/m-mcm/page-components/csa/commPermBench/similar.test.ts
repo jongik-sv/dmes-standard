@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_DRAFT, draftRoleIds, draftRows, setPerm } from "./draft";
+import { EMPTY_DRAFT, draftRoleIds, draftRows, roleAddRow, setPerm } from "./draft";
 import type { BenchIndex } from "./model";
-import { applyGate, applyRecommend, isNearRow, isPlusRow, recommendOf, simErrorText, similarRows, verdictText } from "./similar";
+import { applyGate, applyNewAddon, applyRecommend,exceptionTexts, isNearRow, isPlusRow, recommendOf, simErrorText, simPrefixRoom, similarRows, verdictText } from "./similar";
 import type { ImpactResult, SimCheckRow } from "./types";
 
 const row = (p: Partial<SimCheckRow>): SimCheckRow => ({
@@ -17,6 +17,32 @@ const cur = {
 } as unknown as BenchIndex;
 
 describe("similar", () => {
+  it("새 추가 역할: 더한 화면은 판정 역할의 값(오브젝트 밖 값 제외), 대상 그룹에 새 역할·기존 역할. 화면 값이 없으면 null", () => {
+    const addon = { ROLE_ID: "R_NEW", BASE_ROLE_ID: "R_BASE", ADDED_OBJECT_IDS: "O1", SUGGEST_ROLE_ID: "R_BASE_ADD", SUGGEST_ROLE_NM: "품목 추가", GROUP_IDS: "G1,G2" };
+    const perm = { ROLE_ID: "R_NEW", OBJECT_ID: "O1", OBJECT_NM: "품목", MENU_PATH: "", OBJ_BTN_PERM: "search,save", OBJ_POPUP_PERM: "lot", OBJ_READ_PERM: "search", BTN_PERM: "search,old", POPUP_PERM: "lot", DATA_PERM: null };
+    const head = [roleAddRow("R_BASE_ADD", { roleNm: "품목 추가", roleDesc: "품목 화면 추가 역할", roleKindTp: "A" })];
+    const rows = draftRows(applyNewAddon(EMPTY_DRAFT, cur, addon, head, [perm])!).map((r) => `${r.TP}|${r.KEY1}|${r.KEY2}|${r.OP}|${r.BTN_PERM ?? ""}|${r.POPUP_PERM ?? ""}`);
+    expect(rows).toEqual([
+      "ROLE|R_BASE_ADD||ADD||",
+      "ROLE_OBJ|R_BASE_ADD|O1|ADD|search|lot",
+      "GRP_ROLE|G1|R_BASE_ADD|ADD||",
+      "GRP_ROLE|G1|R_BASE|ADD||",
+      // G2 는 기존 역할이 이미 있어 새 역할만
+      "GRP_ROLE|G2|R_BASE_ADD|ADD||",
+    ]);
+    expect(applyNewAddon(EMPTY_DRAFT, cur, addon, head, [])).toBeNull();
+  });
+
+  it("메모에 서버가 붙이는 길이: [유사]·[예외] 는 있는 것만 센다(PermApplyService.simMemo)", () => {
+    const tail = " · 사유:  · 메모: ".length;
+    expect(simPrefixRoom([], ["R1", "G9=G1"])).toBe("[예외] R1, G9=G1".length + tail);
+    // [유사] 는 줄마다 「 100.0%≈, 」까지 넉넉히 잡는다
+    const sim = "[유사] ".length + "R_NEW".length + "R_BASE".length + " 100.0%≈, ".length;
+    expect(simPrefixRoom([row({})])).toBe(sim + tail);
+    expect(simPrefixRoom([row({})], ["R1"])).toBe(sim + " · ".length + "[예외] R1".length + tail);
+    expect(exceptionTexts({ summary: [], impacts: [], roleWarn: [{ ROLE_ID: "R2", WARN_CD: "NAME_WORD", DETAIL: "복사" }, { ROLE_ID: "R1", WARN_CD: "FOLDER_MULTI", DETAIL: null }], groupSame: [{ ROLE_GROUP_ID: "G9", SAME_GROUP_ID: "G1" }] })).toEqual(["R1", "G9=G1"]);
+  });
+
   it("similar 칸이 없는 옛 서버 응답은 빈 목록이고, 줄을 ②④·적용 판정으로 가른다", () => {
     expect(similarRows({ summary: [], impacts: [] } as ImpactResult)).toEqual([]);
     const same = row({ VERDICT: "BLOCK", REASON_CD: "SAME", SAME_PCT: 100, PLUS_BASE_ROLE_ID: null });
