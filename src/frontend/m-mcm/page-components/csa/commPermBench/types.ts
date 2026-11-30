@@ -55,6 +55,8 @@ export interface BenchGroupRow {
   ROLE_GROUP_NM: string;
   USE_TP: YN;
   USER_CNT: number;
+  /** 초안에만 있는 새 그룹(ROLEGROUP ADD, 2단계). 서버 응답에는 없고 draft.overlayBench 가 붙인다. */
+  isNew?: boolean;
 }
 
 export interface BenchRoleRow {
@@ -65,11 +67,23 @@ export interface BenchRoleRow {
   USER_CNT: number;
   /** 퍼미션 행 수. SYSADMIN = -1(퍼미션 없이 모든 값, commRoleMng 와 같음). */
   PERM_CNT: number;
+  /** 역할 종류(2단계). B = 기본 · A = 추가. 옛 서버는 칸이 없다(= B). */
+  ROLE_KIND_TP?: RoleKindTp;
+  ROLE_DESC?: string | null;
+  EXCEPT_RSN?: string | null;
+  /** 최하위 폴더 수(1단계 RoleSimilarity.folderCnt). */
+  FOLDER_CNT?: number;
+  /** 초안에만 있는 새 역할(ROLE ADD, 2단계). 서버 응답에는 없고 draft.overlayBench 가 붙인다. */
+  isNew?: boolean;
 }
 
 export interface BenchUserGroupRow {
   USER_ID: string;
   ROLE_GROUP_ID: string;
+  /** 소속 기간(2단계 D26). 비면 상시. yyyy-MM-dd 또는 ISO. 기간 밖 줄도 내려와 화면이 「끝남」을 보인다. */
+  START_ACTIVE_DATE?: string | null;
+  END_ACTIVE_DATE?: string | null;
+  PERIOD_RSN?: string | null;
 }
 
 export interface BenchGroupRoleRow {
@@ -215,7 +229,25 @@ export interface SearchRolePermResult {
 // ── 초안 (2단계) ─────────────────────────────────────────────
 
 /** USER_GRP = 사람↔그룹(KEY1 USER_ID, KEY2 ROLE_GROUP_ID) · GRP_ROLE = 그룹↔역할(KEY1 ROLE_GROUP_ID, KEY2 ROLE_ID) · ROLE_OBJ = 퍼미션(KEY1 ROLE_ID, KEY2 OBJECT_ID). */
-export type PermChangeTp = "USER_GRP" | "GRP_ROLE" | "ROLE_OBJ";
+export type PermChangeTp = "USER_GRP" | "GRP_ROLE" | "ROLE_OBJ" | "ROLE" | "ROLEGROUP";
+
+/** 역할 종류(2단계 D17). B = 기본 역할 · A = 더한 화면만 가진 추가 역할. */
+export type RoleKindTp = "B" | "A";
+
+/** 서버 PermChange.attrs(camelCase). ROLE·ROLEGROUP·USER_GRP 의 부가 값. 값 있는 칸만 둔다. */
+export interface PermChangeAttrs {
+  roleNm?: string;
+  roleDesc?: string;
+  roleKindTp?: RoleKindTp;
+  exceptRsn?: string;
+  useTp?: YN;
+  roleGroupNm?: string;
+  roleGroupDesc?: string;
+  /** yyyy-MM-dd. endDate "" = 상시로 되돌림. */
+  startDate?: string;
+  endDate?: string;
+  periodRsn?: string;
+}
 
 export type PermChangeOp = "ADD" | "DEL" | "UPD";
 
@@ -228,6 +260,17 @@ export interface PermChangeRow {
   /** ROLE_OBJ 의 ADD·UPD 만 값. 그 밖은 null. */
   BTN_PERM: string | null;
   POPUP_PERM: string | null;
+  // 2단계 평평한 칸 — grid 행 안 객체 값은 OASIS 를 통과한다고 확인되지 않아 attrs 대신 칸으로 보낸다(서버 parse 가 값 있는 칸만 attrs 로 모음).
+  ROLE_NM?: string | null;
+  ROLE_DESC?: string | null;
+  ROLE_KIND_TP?: string | null;
+  EXCEPT_RSN?: string | null;
+  USE_TP?: string | null;
+  ROLE_GROUP_NM?: string | null;
+  ROLE_GROUP_DESC?: string | null;
+  START_DATE?: string | null;
+  END_DATE?: string | null;
+  PERIOD_RSN?: string | null;
 }
 
 export interface SaveDraftRequest {
@@ -245,7 +288,26 @@ export interface DraftChange {
   op: PermChangeOp;
   btnPerm: string | null;
   popupPerm: string | null;
+  /** 2단계. 비면 {}. 옛 초안(칸 없음)은 {} 로 읽는다. */
+  attrs: PermChangeAttrs;
 }
+
+/** 요청 행 평평한 칸 ↔ attrs 키 짝. */
+export const ATTR_FIELDS: ReadonlyArray<readonly [keyof PermChangeRow, keyof PermChangeAttrs]> = [
+  ["ROLE_NM", "roleNm"], ["ROLE_DESC", "roleDesc"], ["ROLE_KIND_TP", "roleKindTp"], ["EXCEPT_RSN", "exceptRsn"], ["USE_TP", "useTp"],
+  ["ROLE_GROUP_NM", "roleGroupNm"], ["ROLE_GROUP_DESC", "roleGroupDesc"],
+  ["START_DATE", "startDate"], ["END_DATE", "endDate"], ["PERIOD_RSN", "periodRsn"],
+];
+
+/** 요청 행 → attrs. 값이 있는 칸만(빈 글 ""도 값 — END_DATE "" = 상시), null·undefined 는 뺀다. */
+export const attrsOfRow = (r: PermChangeRow): PermChangeAttrs => {
+  const out: Record<string, string> = {};
+  for (const [f, a] of ATTR_FIELDS) {
+    const v = r[f];
+    if (typeof v === "string") out[a] = v;
+  }
+  return out as PermChangeAttrs;
+};
 
 export const toDraftChange = (r: PermChangeRow): DraftChange => ({
   tp: r.TP,
@@ -254,16 +316,26 @@ export const toDraftChange = (r: PermChangeRow): DraftChange => ({
   op: r.OP,
   btnPerm: r.BTN_PERM ?? null,
   popupPerm: r.POPUP_PERM ?? null,
+  attrs: attrsOfRow(r),
 });
 
-export const fromDraftChange = (c: DraftChange): PermChangeRow => ({
-  TP: c.tp,
-  KEY1: c.key1,
-  KEY2: c.key2,
-  OP: c.op,
-  BTN_PERM: c.btnPerm ?? null,
-  POPUP_PERM: c.popupPerm ?? null,
-});
+export const fromDraftChange = (c: DraftChange): PermChangeRow => {
+  const row: PermChangeRow = {
+    TP: c.tp,
+    KEY1: c.key1,
+    KEY2: c.key2 ?? "",
+    OP: c.op,
+    BTN_PERM: c.btnPerm ?? null,
+    POPUP_PERM: c.popupPerm ?? null,
+  };
+  const attrs = c.attrs ?? {};
+  const flat = row as unknown as Record<string, string>;
+  for (const [f, a] of ATTR_FIELDS) {
+    const v = attrs[a];
+    if (typeof v === "string") flat[f] = v;
+  }
+  return row;
+};
 
 /** 초안 한 줄. 초안이 없어도 한 줄이 온다(CHANGES_JSON "[]"·CHANGE_CNT 0·U_AT null). */
 export interface DraftRow {
@@ -303,6 +375,33 @@ export interface ImpactResult {
   impacts: ImpactRow[];
   /** 역할 중복 방지 점검(A23). 옛 서버에는 칸이 없다. */
   similar?: SimCheckRow[];
+  /** ④ 새 추가 역할 제안(2단계). 옛 서버에는 칸이 없다. */
+  newAddon?: NewAddonRow[];
+  /** 새 그룹과 권한이 같은 기존 그룹(D22). */
+  groupSame?: GroupSameRow[];
+  /** 역할 이름·폴더 경고(D23·D24). */
+  roleWarn?: RoleWarnRow[];
+}
+
+export interface NewAddonRow {
+  ROLE_ID: string;
+  BASE_ROLE_ID: string;
+  /** 쉼표 ID 목록. */
+  ADDED_OBJECT_IDS: string;
+  SUGGEST_ROLE_ID: string;
+  SUGGEST_ROLE_NM: string;
+  GROUP_IDS: string;
+}
+
+export interface GroupSameRow {
+  ROLE_GROUP_ID: string;
+  SAME_GROUP_ID: string;
+}
+
+export interface RoleWarnRow {
+  ROLE_ID: string;
+  WARN_CD: "NAME_WORD" | "FOLDER_MULTI";
+  DETAIL: string | null;
 }
 
 // ── 역할 중복 방지 (role-copy-dedup 1단계, phase1-contract.md §3 「FE」) ──────────
@@ -490,7 +589,9 @@ export type PermApplyErrorCode =
   | "PERM_NOT_READY"
   | "PERM_DRAFT_NOT_READY"
   | "PERM_LAST_SYSADMIN"
-  | "PERM_SELF_LOCKOUT";
+  | "PERM_SELF_LOCKOUT"
+  | "PERM_SIM_SAME"
+  | "PERM_SIM_REASON";
 
 /** 아는 실패 코드 전부(api.ts 가 문구 앞 코드를 이 목록으로 읽는다). */
 export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
@@ -512,6 +613,8 @@ export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
   "PERM_DRAFT_NOT_READY",
   "PERM_LAST_SYSADMIN",
   "PERM_SELF_LOCKOUT",
+  "PERM_SIM_SAME",
+  "PERM_SIM_REASON",
 ];
 
 /** apply 실패. PERM_CONFLICT 면 scopes 에 충돌 범위(사람·그룹·역할 ID)가 온다. */

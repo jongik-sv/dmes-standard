@@ -157,10 +157,10 @@ describe("draft — 폴더·모듈 한꺼번에 등록·해제", () => {
 describe("draft — CHANGES_JSON(camelCase) ↔ 변경 줄(SNAKE)", () => {
   it("toDraftChange·fromDraftChange 는 서로 되돌린다 · undefined 값은 null", () => {
     const r: PermChangeRow = { TP: "ROLE_OBJ", KEY1: "R1", KEY2: "o1", OP: "UPD", BTN_PERM: "search", POPUP_PERM: "" };
-    expect(toDraftChange(r)).toEqual({ tp: "ROLE_OBJ", key1: "R1", key2: "o1", op: "UPD", btnPerm: "search", popupPerm: "" });
+    expect(toDraftChange(r)).toEqual({ tp: "ROLE_OBJ", key1: "R1", key2: "o1", op: "UPD", btnPerm: "search", popupPerm: "", attrs: {} });
     expect(fromDraftChange(toDraftChange(r))).toEqual(r);
     expect(toDraftChange({ ...r, BTN_PERM: undefined as unknown as null }).btnPerm).toBeNull();
-    expect(fromDraftChange({ tp: "USER_GRP", key1: "u", key2: "g", op: "ADD", btnPerm: undefined as unknown as null, popupPerm: null }).BTN_PERM).toBeNull();
+    expect(fromDraftChange({ tp: "USER_GRP", key1: "u", key2: "g", op: "ADD", btnPerm: undefined as unknown as null, popupPerm: null, attrs: {} }).BTN_PERM).toBeNull();
   });
 
   it("초안 → JSON → parseChangesJson 로 같은 초안이 돌아온다", () => {

@@ -41,7 +41,7 @@ export const CompareModal = memo(function CompareModal({ api, roleA, roleB, open
       },
       (e: unknown) => {
         if (!live) return;
-        setError(benchErrorText(e).message);
+        setError(benchErrorText(e, "compareRoles").message);
         setLoading(false);
       },
     );

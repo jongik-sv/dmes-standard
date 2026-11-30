@@ -46,6 +46,7 @@ import {
   type PermChangeRow,
   type PermDenyReason,
   type PermSource,
+  type RoleKindTp,
   type RolePermRow,
   type RoleSimilarResult,
   type SimCheckRow,
@@ -140,7 +141,9 @@ export interface MockPerm {
 export interface MockGraph {
   users: BenchUserRow[];
   groups: Array<{ id: string; name: string; use: YN }>;
-  roles: Array<{ id: string; name: string; use: YN }>;
+  roles: Array<{ id: string; name: string; use: YN; kind?: RoleKindTp; desc?: string | null; exceptRsn?: string | null }>;
+  /** `USER_ID|ROLE_GROUP_ID` → 소속 종료일·사유(없으면 상시). */
+  periods?: Map<string, { end: string; rsn: string }>;
   /** USER_ID → ROLE_GROUP_ID[] */
   userGroups: Map<string, string[]>;
   /** ROLE_GROUP_ID → ROLE_ID[] */
@@ -336,9 +339,29 @@ export function applyMockChanges(g: MockGraph, changes: readonly PermChangeRow[]
   const delFrom = (m: Map<string, string[]>, k: string, v: string) => {
     m.set(k, (m.get(k) ?? []).filter((x) => x !== v));
   };
+  const roles = g.roles.map((r) => ({ ...r }));
+  const groups = g.groups.map((x) => ({ ...x }));
+  const periods = new Map(g.periods ?? []);
   for (const c of changes) {
-    if (c.TP === "USER_GRP") (c.OP === "DEL" ? delFrom : addTo)(userGroups, c.KEY1, c.KEY2);
-    else if (c.TP === "GRP_ROLE") (c.OP === "DEL" ? delFrom : addTo)(groupRoles, c.KEY1, c.KEY2);
+    if (c.TP === "ROLE") {
+      const hit = roles.find((r) => r.id === c.KEY1);
+      if (c.OP === "ADD" && !hit) roles.push({ id: c.KEY1, name: c.ROLE_NM?.trim() || c.KEY1, use: "Y", kind: c.ROLE_KIND_TP === "A" ? "A" : "B", desc: c.ROLE_DESC ?? null, exceptRsn: c.EXCEPT_RSN ?? null });
+      else if (c.OP === "UPD" && hit) {
+        if (c.ROLE_NM) hit.name = c.ROLE_NM;
+        if (c.ROLE_DESC != null) hit.desc = c.ROLE_DESC;
+        if (c.ROLE_KIND_TP) hit.kind = c.ROLE_KIND_TP === "A" ? "A" : "B";
+        if (c.EXCEPT_RSN != null) hit.exceptRsn = c.EXCEPT_RSN;
+        if (c.USE_TP) hit.use = c.USE_TP === "N" ? "N" : "Y";
+      }
+    } else if (c.TP === "ROLEGROUP") {
+      if (c.OP === "ADD" && !groups.some((x) => x.id === c.KEY1)) groups.push({ id: c.KEY1, name: c.ROLE_GROUP_NM?.trim() || c.KEY1, use: "Y" });
+    } else if (c.TP === "USER_GRP" && c.OP === "UPD") {
+      if (c.END_DATE) periods.set(`${c.KEY1}|${c.KEY2}`, { end: c.END_DATE, rsn: c.PERIOD_RSN ?? "" });
+      else periods.delete(`${c.KEY1}|${c.KEY2}`);
+    } else if (c.TP === "USER_GRP") {
+      (c.OP === "DEL" ? delFrom : addTo)(userGroups, c.KEY1, c.KEY2);
+      if (c.OP === "ADD" && c.END_DATE) periods.set(`${c.KEY1}|${c.KEY2}`, { end: c.END_DATE, rsn: c.PERIOD_RSN ?? "" });
+    } else if (c.TP === "GRP_ROLE") (c.OP === "DEL" ? delFrom : addTo)(groupRoles, c.KEY1, c.KEY2);
     else {
       if (!perms.has(c.KEY1)) perms.set(c.KEY1, new Map());
       const rp = perms.get(c.KEY1)!;
@@ -346,7 +369,7 @@ export function applyMockChanges(g: MockGraph, changes: readonly PermChangeRow[]
       else rp.set(c.KEY2, { btn: parseTokens(c.BTN_PERM), popup: parseTokens(c.POPUP_PERM) });
     }
   }
-  return { ...g, userGroups, groupRoles, perms };
+  return { ...g, roles, groups, periods, userGroups, groupRoles, perms };
 }
 
 // ── 계산(PermResolver 흉내) ──────────────────────────────────
@@ -875,12 +898,20 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
           GROUP_CNT: gids.length,
           USER_CNT: people.size,
           PERM_CNT: r.id === PERM_SYSADMIN_ROLE_ID ? -1 : g.perms.get(r.id)?.size ?? 0,
+          ROLE_KIND_TP: r.kind ?? "B",
+          ROLE_DESC: r.desc ?? null,
+          EXCEPT_RSN: r.exceptRsn ?? null,
         };
       });
       const ids = new Set(users.map((u) => u.USER_ID));
       const userGroups: BenchUserGroupRow[] = [...g.userGroups]
         .filter(([uid]) => ids.has(uid))
-        .flatMap(([uid, list]) => list.map((gid) => ({ USER_ID: uid, ROLE_GROUP_ID: gid })));
+        .flatMap(([uid, list]) =>
+          list.map((gid) => {
+            const p = g.periods?.get(`${uid}|${gid}`);
+            return { USER_ID: uid, ROLE_GROUP_ID: gid, ...(p ? { END_ACTIVE_DATE: p.end, PERIOD_RSN: p.rsn } : {}) };
+          }),
+        );
       const groupRoles: BenchGroupRoleRow[] = [...g.groupRoles].flatMap(([gid, list]) => list.map((rid) => ({ ROLE_GROUP_ID: gid, ROLE_ID: rid })));
       return wait({ users, groups, roles, userGroups, groupRoles, me: [{ ME_SYSADMIN: meSysadmin ? "Y" : "N" }] });
     },
@@ -960,7 +991,15 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
       const day = now.toISOString().slice(0, 10).replace(/-/g, "");
       const applyId = `PA${day}-${String(his.length + 1).padStart(4, "0")}`;
       const beforeVal = (c: PermChangeRow) =>
-        c.TP === "ROLE_OBJ" ? (cur.perms.get(c.KEY1)?.get(c.KEY2)?.btn.join(",") ?? null) : c.OP === "ADD" ? null : "Y";
+        c.TP === "ROLE_OBJ" ? (cur.perms.get(c.KEY1)?.get(c.KEY2)?.btn.join(",") ?? null) : c.OP === "ADD" || c.OP === "UPD" ? null : "Y";
+      /** 서버 값 형식(phase2-contract §3.3): ROLE `NM=|DESC=|KIND=|USE=|EXC=`, ROLEGROUP `NM=|DESC=`, USER_GRP UPD `END=|RSN=`. */
+      const afterVal = (c: PermChangeRow): string | null => {
+        if (c.OP === "DEL") return null;
+        if (c.TP === "ROLE") return `NM=${c.ROLE_NM ?? ""}|DESC=${c.ROLE_DESC ?? ""}|KIND=${c.ROLE_KIND_TP ?? "B"}|USE=${c.USE_TP ?? "Y"}|EXC=${c.EXCEPT_RSN ?? ""}`;
+        if (c.TP === "ROLEGROUP") return `NM=${c.ROLE_GROUP_NM ?? ""}|DESC=${c.ROLE_GROUP_DESC ?? ""}`;
+        if (c.TP === "USER_GRP" && c.OP === "UPD") return `END=${c.END_DATE ?? ""}|RSN=${c.PERIOD_RSN ?? ""}`;
+        return c.TP === "ROLE_OBJ" ? c.BTN_PERM : c.END_DATE ? `Y|END=${c.END_DATE}|RSN=${c.PERIOD_RSN ?? ""}` : "Y";
+      };
       dtl.set(applyId, changes.map((c, i) => ({
         SEQ_NO: i + 1,
         TARGET_TP: c.TP,
@@ -968,7 +1007,7 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
         KEY2: c.KEY2,
         OP_TP: c.OP,
         BEFORE_VAL: beforeVal(c),
-        AFTER_VAL: c.OP === "DEL" ? null : c.TP === "ROLE_OBJ" ? c.BTN_PERM : "Y",
+        AFTER_VAL: afterVal(c),
       })));
       his.push({
         APPLY_ID: applyId,

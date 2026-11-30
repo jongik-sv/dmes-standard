@@ -53,7 +53,6 @@ function RoleIcons({ roleId, sortBtn, onCompare }: { roleId: string | null; sort
       {onCompare && (
         <Button
           size="mini"
-          className="pb-go"
           ariaLabel={CMP_LABEL}
           title={sys ? "시스템 관리자 역할은 비교하지 않습니다" : CMP_LABEL}
           disabled={!roleId || sys}

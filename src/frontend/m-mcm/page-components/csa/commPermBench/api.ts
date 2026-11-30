@@ -15,10 +15,13 @@ import {
   type DraftResult,
   type ExplainParams,
   type ExplainResult,
+  type GroupSameRow,
   type ImpactResult,
+  type NewAddonRow,
   type ObjRoleRow,
   type PermBenchApi,
   type RoleSimilarResult,
+  type RoleWarnRow,
   type SaveDraftRequest,
   type SearchBenchParams,
   type SearchBenchResult,
@@ -209,6 +212,10 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
         summary: rowsOf(r.summary),
         impacts: rowsOf(r.impacts),
         ...(Array.isArray(r.similar) ? { similar: rowsOf<SimCheckRow>(r.similar) } : {}),
+        // 2단계 블록 — 옛 서버는 칸이 없다
+        ...(Array.isArray(r.newAddon) ? { newAddon: rowsOf<NewAddonRow>(r.newAddon) } : {}),
+        ...(Array.isArray(r.groupSame) ? { groupSame: rowsOf<GroupSameRow>(r.groupSame) } : {}),
+        ...(Array.isArray(r.roleWarn) ? { roleWarn: rowsOf<RoleWarnRow>(r.roleWarn) } : {}),
       };
     },
     async apply(p: ApplyParams): Promise<ApplyResult> {
