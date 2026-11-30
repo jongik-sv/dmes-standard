@@ -220,6 +220,27 @@ class RoleSimilarityTest {
     }
 
     @Test
+    void suggestAddonId_skips_taken_ids_and_gives_blank_over_30_chars() {
+        assertThat(RoleSimilarity.suggestAddonId(new G().obj("A", "O1", "a", null).build(), "A")).isEqualTo("A_ADD");
+        // 메타만 있는 역할(초안 ROLE ADD)·대소문자만 다른 ID 도 「있음」
+        PermGraph g = new G().obj("a_add", "O1", "a", null).meta("A_ADD2", "Y").build();
+        assertThat(RoleSimilarity.suggestAddonId(g, "A")).isEqualTo("A_ADD3");
+        String base = "B".repeat(26);
+        assertThat(RoleSimilarity.suggestAddonId(g, base)).isEqualTo(base + "_ADD");
+        assertThat(RoleSimilarity.suggestAddonId(g, base + "B")).isEmpty();
+    }
+
+    @Test
+    void checkDraft_includes_role_added_by_draft() {
+        PermGraph before = new G().obj("A", "O1", "x,y", null).build();
+        List<Check> checks = RoleSimilarity.checkDraft(before, List.of(
+                new PermChange(PermChange.ROLE, "NEW", "", PermChange.ADD, null, null, Map.of("roleNm", "새 역할")),
+                PermChange.roleObj("NEW", "O1", PermChange.ADD, "x,y", "")));
+        assertThat(checks).extracting(Check::roleId, Check::verdict).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("NEW", Verdict.BLOCK));
+    }
+
+    @Test
     void readEditSplit_true_only_when_extra_values_are_edit() {
         PermGraph g = new G()
                 .obj("VIEW", "O1", "search", null)

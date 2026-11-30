@@ -9,6 +9,7 @@ import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchImpactsRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchSummaryRow;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.GroupSimilarity;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.security.perm.ImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.PermChange;
@@ -24,11 +25,13 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
- * impact action. 응답 = {@code Map} 키 {@code summary}(한 줄)·{@code impacts}(앞 {@value #MAX_ROWS} 줄), BPMN output="result".
+ * impact action. 응답 = {@code Map} 키 {@code summary}(한 줄)·{@code impacts}(앞 {@value #MAX_ROWS} 줄)·{@code similar}·
+ * {@code newAddon}·{@code groupSame}·{@code roleWarn}(뒤 셋 = 계약 phase2-contract.md §3.5), BPMN output="result".
  *
  * <p>그래프는 {@code loadAll()} 한 번만 읽는다. 후보 사용자(변경된 그룹·역할을 가진 사람)를 알려면 먼저 사용자→그룹→역할 연결
  * 전체를 봐야 하는데, {@code loadForUsers} 는 후보를 알아야 부를 수 있어 결국 전체를 한 번 읽고 다시 좁혀 읽게 된다(두 번 조회).
@@ -52,6 +55,7 @@ public class PermImpactService {
     private final ObjectProvider<PermResolver> resolvers;
     private final ObjectProvider<ImpactCalculator> calculators;
     private final PermImpactNames names;
+    private final PermRoleWarnings warnings;
     /** 비슷함 판정. 기본 = core. 시험에서만 바꾼다. */
     BiFunction<PermGraph, List<PermChange>, List<RoleSimilarity.Check>> simCheck = RoleSimilarity::checkDraft;
 
@@ -61,25 +65,104 @@ public class PermImpactService {
 
     public PermImpactService(PermDraftService draft, ObjectProvider<PermGraphLoader> loaders,
                              ObjectProvider<PermResolver> resolvers, ObjectProvider<ImpactCalculator> calculators,
-                             PermImpactNames names) {
+                             PermImpactNames names, PermRoleWarnings warnings) {
         this.draft = draft;
         this.loaders = loaders;
         this.resolvers = resolvers;
         this.calculators = calculators;
         this.names = names;
+        this.warnings = warnings;
     }
 
-    /** 내 저장 초안의 영향. 초안이 없거나 비어 있으면 summary 0, impacts 빈 목록. */
+    /** 내 저장 초안의 영향. 초안이 없거나 비어 있으면 summary 0, 나머지는 빈 목록. */
     public Map<String, Object> impact() {
         List<PermChange> changes = draft.myChanges();
         if (changes.isEmpty()) {
-            return grids(PermImpactCalculator.Result.empty(), names, List.of());
+            Map<String, Object> empty = grids(PermImpactCalculator.Result.empty(), names, List.of());
+            empty.put("newAddon", List.of());
+            empty.put("groupSame", List.of());
+            empty.put("roleWarn", List.of());
+            return empty;
         }
         PermGraph before = require(loaders, "권한 그래프 로더(PermGraphLoader)").loadAll();
         PermImpactCalculator.Result r = new PermImpactCalculator(
                 require(resolvers, "권한 계산기(PermResolver)"), require(calculators, "영향 계산기(ImpactCalculator)"))
                 .compute(before, changes, MAX_ROWS);
-        return grids(r, names, simRows(simCheck.apply(before, changes)));
+        List<RoleSimilarity.Check> checks = simCheck.apply(before, changes);
+        PermGraph after = before.applyChanges(changes);
+        Map<String, Object> out = grids(r, names, simRows(checks));
+        out.put("newAddon", newAddonRows(checks, after));
+        out.put("groupSame", groupSame(after, changes).stream()
+                .map(s -> row("ROLE_GROUP_ID", s.groupId(), "SAME_GROUP_ID", s.sameGroupId()))
+                .toList());
+        out.put("roleWarn", warnings.check(before, after, changes).stream()
+                .map(w -> row("ROLE_ID", w.roleId(), "WARN_CD", w.warnCd(), "DETAIL", w.detail()))
+                .toList());
+        return out;
+    }
+
+    /** 초안이 만든 그룹(ROLEGROUP ADD) 가운데 적용 후 권한이 기존 그룹과 같은 것(D22). */
+    static List<GroupSimilarity.Same> groupSame(PermGraph after, List<PermChange> changes) {
+        Set<String> created = new LinkedHashSet<>();
+        for (PermChange c : changes) {
+            if (PermChange.ROLEGROUP.equals(c.tp()) && PermChange.ADD.equals(c.op())) {
+                created.add(c.key1());
+            }
+        }
+        return GroupSimilarity.sameGroups(after, created);
+    }
+
+    /**
+     * PLUS 판정인데 대신 줄 기존 역할이 없는 역할 → 「더한 화면만 가진 추가 역할」 제안(D16 ④).
+     * 「기준 역할 + 더한 화면」이 그 역할의 권한과 똑같을 때만 낸다({@link #splitsExactly}).
+     */
+    private List<Map<String, Object>> newAddonRows(List<RoleSimilarity.Check> checks, PermGraph after) {
+        List<RoleSimilarity.Check> targets = checks.stream()
+                .filter(c -> "PLUS".equals(c.reasonCd()) && c.plus() != null && c.plus().altRoleIds().isEmpty()
+                        && splitsExactly(after, c.roleId(), c.plus()))
+                .toList();
+        if (targets.isEmpty()) {
+            return List.of();
+        }
+        PermRoleWarnings.Folders folders = warnings.folders(after);
+        List<Map<String, Object>> out = new ArrayList<>(targets.size());
+        PermGraph taken = after; // 앞 줄에서 제안한 ID 도 「있음」으로 본다
+        for (RoleSimilarity.Check c : targets) {
+            String base = c.plus().baseRoleId();
+            List<String> added = c.plus().addedObjectIds();
+            String folder = added.stream().map(folders::nameOf).filter(Objects::nonNull).findFirst().orElse(base);
+            List<String> groups = after.groupRoles().entrySet().stream()
+                    .filter(e -> e.getValue().contains(c.roleId()))
+                    .map(Map.Entry::getKey).sorted().toList();
+            String suggested = RoleSimilarity.suggestAddonId(taken, base);
+            if (!suggested.isEmpty()) {
+                taken = taken.applyChanges(List.of(new PermChange(PermChange.ROLE, suggested, "", PermChange.ADD, null, null)));
+            }
+            out.add(row("ROLE_ID", c.roleId(), "BASE_ROLE_ID", base, "ADDED_OBJECT_IDS", joinOrNull(added),
+                    "SUGGEST_ROLE_ID", suggested, "SUGGEST_ROLE_NM", folder + " 추가",
+                    "GROUP_IDS", String.join(",", groups)));
+        }
+        return out;
+    }
+
+    /** 기준 역할의 낱개가 모두 역할 안에 있고, 남는 낱개가 모두 더한 화면의 것인가(낱개 첫 칸 = OBJECT_ID). */
+    private static boolean splitsExactly(PermGraph after, String roleId, RoleSimilarity.Plus plus) {
+        Set<String> rest = new LinkedHashSet<>(RoleSimilarity.tokens(after.rolePerms().get(roleId)));
+        Set<String> base = RoleSimilarity.tokens(after.rolePerms().get(plus.baseRoleId()));
+        if (!rest.containsAll(base)) {
+            return false;
+        }
+        rest.removeAll(base);
+        return rest.stream().allMatch(t -> plus.addedObjectIds().stream().anyMatch(o -> t.startsWith(o + "|")));
+    }
+
+    /** 칸 이름·값 짝을 넣은 순서대로 담은 응답 행. */
+    private static Map<String, Object> row(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            m.put((String) kv[i], kv[i + 1]);
+        }
+        return m;
     }
 
     /** 결과를 응답 grid 로. 이름은 보여줄 앞 줄의 사용자·오브젝트만 조회한다. */

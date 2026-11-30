@@ -201,6 +201,7 @@ public class PermChangeValidator {
         }
         checkSysadmin(changes);
         checkSysadminPeriod(changes);
+        checkSysadminGrantToDatedGroup(changes);
         checkNewIds(changes);
         checkMasterValues(changes);
         checkPeriods(changes);
@@ -234,6 +235,50 @@ public class PermChangeValidator {
             if (roles.stream().anyMatch(SysadminGuard::isSysadminRoleId)) {
                 throw new BusinessException(ErrorCode.ACCESS_DENIED, FORBIDDEN + ": user:" + c.key1() + ",group:" + c.key2()
                         + " 시스템관리자 소속은 기한을 둘 수 없습니다");
+            }
+        }
+    }
+
+    // 위와 반대 방향: 기한 있는 소속이 이미 있는 그룹에는 SYSADMIN 역할을 붙일 수 없다. 「있음」 = DB 소속에 이 요청의
+    // USER_GRP 를 반영한 뒤(DEL = 없어짐, ADD = 기간을 덮어씀, UPD = 종료일만 바꿈). 끝난 소속도 줄이 남아 있으면 센다.
+    private void checkSysadminGrantToDatedGroup(List<PermChange> changes) {
+        Set<String> groups = new LinkedHashSet<>();
+        for (PermChange c : changes) {
+            if (PermChange.GRP_ROLE.equals(c.tp()) && PermChange.ADD.equals(c.op())
+                    && SysadminGuard.isSysadminRoleId(c.key2())) {
+                groups.add(c.key1());
+            }
+        }
+        if (groups.isEmpty()) {
+            return;
+        }
+        List<PermChangeLookup.DatedMember> current = lookup.datedMembers(groups);
+        for (String group : groups) {
+            Map<String, PermChangeLookup.DatedMember> members = new LinkedHashMap<>();
+            for (PermChangeLookup.DatedMember m : current) {
+                if (group.equals(m.roleGroupId())) {
+                    members.put(m.userId(), m);
+                }
+            }
+            for (PermChange c : changes) {
+                if (!PermChange.USER_GRP.equals(c.tp()) || !group.equals(c.key2())) {
+                    continue;
+                }
+                PermChangeLookup.DatedMember old = members.remove(c.key1());
+                if (PermChange.DEL.equals(c.op())) {
+                    continue;
+                }
+                boolean start = PermChange.UPD.equals(c.op())
+                        ? old != null && old.hasStart()
+                        : filled(c.attr("startDate"), 1, Integer.MAX_VALUE);
+                boolean end = filled(c.attr("endDate"), 1, Integer.MAX_VALUE);
+                if (start || end) {
+                    members.put(c.key1(), new PermChangeLookup.DatedMember(c.key1(), group, start, end));
+                }
+            }
+            if (!members.isEmpty()) {
+                throw new BusinessException(ErrorCode.ACCESS_DENIED,
+                        FORBIDDEN + ": group:" + group + " 기한 있는 소속이 있는 그룹에는 시스템관리자 역할을 줄 수 없습니다");
             }
         }
     }

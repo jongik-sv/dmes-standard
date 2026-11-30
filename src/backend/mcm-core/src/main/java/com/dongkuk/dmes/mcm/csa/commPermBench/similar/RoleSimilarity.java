@@ -272,6 +272,29 @@ public final class RoleSimilarity {
         return out;
     }
 
+    /** 역할 ID 칸 길이(V1, char 단위). */
+    private static final int ROLE_ID_MAX = 30;
+
+    /**
+     * 「더한 화면만 가진 추가 역할」의 제안 ID = {@code <BASE>_ADD}, 이미 있으면 {@code _ADD2}·{@code _ADD3}…
+     * 「있음」 = 그래프의 역할 메타·퍼미션·그룹 연결에 대소문자 무시로 같은 ID. 30자를 넘으면 빈 글.
+     */
+    public static String suggestAddonId(PermGraph g, String baseRoleId) {
+        Set<String> taken = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        g.roles().keySet().stream().filter(java.util.Objects::nonNull).forEach(taken::add);
+        g.rolePerms().keySet().stream().filter(java.util.Objects::nonNull).forEach(taken::add);
+        g.groupRoles().values().forEach(rs -> rs.stream().filter(java.util.Objects::nonNull).forEach(taken::add));
+        for (int n = 1; ; n++) {
+            String id = baseRoleId + "_ADD" + (n == 1 ? "" : n);
+            if (id.codePointCount(0, id.length()) > ROLE_ID_MAX) {
+                return "";
+            }
+            if (!taken.contains(id)) {
+                return id;
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ 초안 점검
 
     public enum Verdict { OK, WARN, BLOCK }

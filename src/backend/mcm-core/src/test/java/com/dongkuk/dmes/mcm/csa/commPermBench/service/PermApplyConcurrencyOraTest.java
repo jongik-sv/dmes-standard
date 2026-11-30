@@ -9,6 +9,7 @@ import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchApplyRequest;
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.PermApplyRepository;
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.PermScopeRowRepository;
@@ -114,6 +115,7 @@ class PermApplyConcurrencyOraTest {
     @Autowired SecurityIdentity identity;
     @Autowired SysadminGuard sysadminGuard;
     @Autowired DefaultPermChangeLookup changeLookup;
+    @Autowired PermRoleWarnings warnings;
 
     private boolean insertedSysadmin;
     private ExecutorService pool;
@@ -547,7 +549,7 @@ class PermApplyConcurrencyOraTest {
     void datedLastSysadminRejectedEvenWithoutValidator() {
         PermApplyService unchecked = new PermApplyService(drafts, store, new PermChangeValidator(changeLookup) {
             @Override public void check(List<PermChange> changes, Mode mode) { }
-        }, fingerprint, loaders, resolvers, calculators, identity, EVENTS::add, sysadminGuard);
+        }, fingerprint, loaders, resolvers, calculators, identity, EVENTS::add, sysadminGuard, warnings);
         LocalDate end = LocalDate.now().plusDays(10);
 
         assertSysadminRejected(() -> {
@@ -656,10 +658,17 @@ class PermApplyConcurrencyOraTest {
                                           PermChangeValidator validator, PermDraftFingerprint fp,
                                           ObjectProvider<PermGraphLoader> loaders, ObjectProvider<PermResolver> resolvers,
                                           ObjectProvider<ImpactCalculator> calculators, SecurityIdentity identity,
-                                          SysadminGuard sysadminGuard) {
+                                          SysadminGuard sysadminGuard, PermRoleWarnings warnings) {
             ApplicationEventPublisher events = EVENTS::add;
             return new PermApplyService(drafts, store, validator, fp, loaders, resolvers, calculators, identity, events,
-                    sysadminGuard);
+                    sysadminGuard, warnings);
+        }
+
+        @Bean CommPermQueryRepository commPermQueryRepository() { return new CommPermQueryRepository(); }
+
+        @Bean
+        PermRoleWarnings permRoleWarnings(CommPermQueryRepository query, SecRoleRepository roles) {
+            return new PermRoleWarnings(query, roles);
         }
     }
 }

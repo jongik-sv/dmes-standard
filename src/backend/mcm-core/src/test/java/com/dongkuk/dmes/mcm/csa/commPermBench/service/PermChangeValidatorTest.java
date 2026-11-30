@@ -24,6 +24,7 @@ class PermChangeValidatorTest {
 
     private final Set<String> exists = new HashSet<>(Set.of("USER:u1", "GROUP:G1", "GROUP:G_ADM", "ROLE:R1"));
     private final Set<String> sensitive = new HashSet<>();
+    private final List<PermChangeLookup.DatedMember> dated = new java.util.ArrayList<>();
 
     private final PermChangeValidator validator = new PermChangeValidator(new PermChangeLookup() {
         @Override public Map<String, ObjAllowed> objectAllowed(Collection<String> ids) {
@@ -43,6 +44,9 @@ class PermChangeValidatorTest {
             Set<String> out = new HashSet<>();
             ids.stream().filter(id -> exists.stream().anyMatch((kind + ":" + id)::equalsIgnoreCase)).forEach(out::add);
             return out;
+        }
+        @Override public List<DatedMember> datedMembers(Collection<String> ids) {
+            return dated.stream().filter(m -> ids.contains(m.roleGroupId())).toList();
         }
         @Override public boolean currentUserIsSysadmin() {
             return true;
@@ -190,6 +194,21 @@ class PermChangeValidatorTest {
                 row("USER_GRP", "u1", "G1", "ADD", "END_DATE", end, "PERIOD_RSN", "x"))))
                 .hasMessageStartingWith("PERM_FORBIDDEN: user:u1,group:G1 ");
         validator.validate(List.of(row("USER_GRP", "u1", "G_ADM", "UPD", "END_DATE", "", "PERIOD_RSN", "x")));
+    }
+
+    @Test
+    @DisplayName("기한 있는 소속이 있는 그룹에는 SYSADMIN 을 붙일 수 없다 — 같은 초안에서 빼거나 상시로 되돌리면 통과")
+    void sysadminGrantToDatedGroup() {
+        exists.add("ROLE:SYSADMIN");
+        dated.add(new PermChangeLookup.DatedMember("u1", "G1", false, true));
+        Map<String, Object> grant = row("GRP_ROLE", "G1", "SYSADMIN", "ADD");
+        List<PermChange> changes = PermChangeValidator.parse(List.of(grant));
+        for (PermChangeValidator.Mode mode : PermChangeValidator.Mode.values()) {
+            assertThatThrownBy(() -> validator.check(changes, mode))
+                    .hasMessageStartingWith("PERM_FORBIDDEN: group:G1 기한 있는 소속이 있는 그룹에는 시스템관리자 역할을 줄 수 없습니다");
+        }
+        validator.validate(List.of(grant, row("USER_GRP", "u1", "G1", "DEL")));
+        validator.validate(List.of(grant, row("USER_GRP", "u1", "G1", "UPD", "END_DATE", "", "PERIOD_RSN", "상시")));
     }
 
     @Test

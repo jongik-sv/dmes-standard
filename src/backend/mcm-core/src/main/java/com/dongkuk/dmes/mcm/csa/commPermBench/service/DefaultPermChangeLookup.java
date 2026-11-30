@@ -32,12 +32,13 @@ public class DefaultPermChangeLookup implements PermChangeLookup {
 
     private final SecObjRepository objects;
     private final SecRoleGroupMappingRepository groupRoles;
+    private final SecUserMappingRepository userGroups;
     private final SecUserRepository users;
     private final SecRoleGroupRepository groups;
     private final SecRoleRepository roles;
     private final com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard guard;
 
-    /** {@code userGroups}·{@code identity} 는 SYSADMIN 판정이 {@code guard} 하나가 된 뒤로 쓰지 않는다(호출 모양 유지). */
+    /** {@code identity} 는 SYSADMIN 판정이 {@code guard} 하나가 된 뒤로 쓰지 않는다(호출 모양 유지). {@code userGroups} = 기한 있는 소속 조회. */
     public DefaultPermChangeLookup(SecObjRepository objects, SecRoleGroupMappingRepository groupRoles,
                                    SecUserMappingRepository userGroups, SecurityIdentity identity,
                                    SecUserRepository users, SecRoleGroupRepository groups, SecRoleRepository roles,
@@ -48,6 +49,7 @@ public class DefaultPermChangeLookup implements PermChangeLookup {
         this.roles = roles;
         this.objects = objects;
         this.groupRoles = groupRoles;
+        this.userGroups = userGroups;
     }
 
     @Override
@@ -102,6 +104,17 @@ public class DefaultPermChangeLookup implements PermChangeLookup {
             out.put(g, roles == null ? Set.of() : new HashSet<>(roles));
         }
         return out;
+    }
+
+    @Override
+    public List<DatedMember> datedMembers(Collection<String> groupIds) {
+        if (groupIds == null || groupIds.isEmpty()) {
+            return List.of();
+        }
+        return userGroups.findDatedByRoleGroupIdIn(groupIds).stream()
+                .map(m -> new DatedMember(m.getUserId(), m.getRoleGroupId(),
+                        m.getStartActiveDate() != null, m.getEndActiveDate() != null))
+                .toList();
     }
 
     @Override

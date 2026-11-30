@@ -37,6 +37,15 @@ public interface PermChangeLookup {
         return existing(kind, ids);
     }
 
+    /** 기한(시작일·종료일)이 있는 소속 한 줄(현재 DB). */
+    record DatedMember(String userId, String roleGroupId, boolean hasStart, boolean hasEnd) {
+    }
+
+    /** 그룹들의 기한 있는 소속(끝난 것 포함). 기본 = 없음(시험 가짜용). */
+    default List<DatedMember> datedMembers(Collection<String> groupIds) {
+        return List.of();
+    }
+
     /** 로그인 사용자가 SYSADMIN 역할을 가졌는가. */
     boolean currentUserIsSysadmin();
 

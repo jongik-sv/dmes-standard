@@ -65,4 +65,9 @@ public interface SecUserMappingRepository extends JpaRepository<SecUserMapping, 
      */
     @Query("SELECT DISTINCT m.userId FROM SecUserMapping m WHERE m.roleGroupId IN :roleGroupIds")
     List<String> findUserIdsByRoleGroupIdIn(@Param("roleGroupIds") Collection<String> roleGroupIds);
+
+    /** 그룹들의 소속 가운데 시작일이나 종료일이 있는 줄(끝난 것 포함) — 권한 작업대의 시스템관리자 부여 검사. */
+    @Query("SELECT m FROM SecUserMapping m WHERE m.roleGroupId IN :roleGroupIds "
+            + "AND (m.startActiveDate IS NOT NULL OR m.endActiveDate IS NOT NULL)")
+    List<SecUserMapping> findDatedByRoleGroupIdIn(@Param("roleGroupIds") Collection<String> roleGroupIds);
 }

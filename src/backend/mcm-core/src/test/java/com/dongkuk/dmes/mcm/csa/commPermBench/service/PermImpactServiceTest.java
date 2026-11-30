@@ -7,6 +7,8 @@ package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
+import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
+import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.dongkuk.dmes.mcm.security.perm.GroupMeta;
@@ -205,9 +207,88 @@ class PermImpactServiceTest {
         PermImpactService svc = new PermImpactService(draft,
                 provider(PermGraphLoader.class, withBeans ? loader : null),
                 provider(PermResolver.class, withBeans ? resolver : null),
-                provider(ImpactCalculator.class, withBeans ? impactCalc : null), NAMES);
+                provider(ImpactCalculator.class, withBeans ? impactCalc : null), NAMES, warnings());
         svc.simCheck = simStub;
         return svc;
+    }
+
+    /** 폴더 F1(화면 O1) · F2(화면 O2·O3), 역할 표에는 아무것도 없음. */
+    private static PermRoleWarnings warnings() {
+        CommPermQueryRepository query = org.mockito.Mockito.mock(CommPermQueryRepository.class);
+        org.mockito.Mockito.when(query.folderLov()).thenReturn(List.of(
+                Map.of("MENU_ID", "F1", "MENU_NM", "품목"), Map.of("MENU_ID", "F2", "MENU_NM", "설비")));
+        Map<String, CommPermQueryRepository.ObjMenu> menus = new LinkedHashMap<>();
+        menus.put("O1", new CommPermQueryRepository.ObjMenu("M1", "m", "F1", "p", "1", 1));
+        menus.put("O2", new CommPermQueryRepository.ObjMenu("M2", "m", "F2", "p", "2", 1));
+        menus.put("O3", new CommPermQueryRepository.ObjMenu("M3", "m", "F2", "p", "3", 1));
+        org.mockito.Mockito.when(query.objMenus()).thenReturn(menus);
+        return new PermRoleWarnings(query, org.mockito.Mockito.mock(SecRoleRepository.class));
+    }
+
+    private static PermChange role(String id, String op, Map<String, String> attrs) {
+        return new PermChange(PermChange.ROLE, id, "", op, null, null, attrs);
+    }
+
+    @Test
+    @DisplayName("newAddon — PLUS 인데 대신 줄 역할이 없으면 제안 ID·폴더 이름·B 를 든 그룹")
+    @SuppressWarnings("unchecked")
+    void newAddon() {
+        // R2(O2) 에 O1 을 더하면 「R1(O1) + 화면 1개」, 남는 낱개(O2)만 가진 역할이 R2 말고 없다
+        simStub = (g, c) -> List.of(new RoleSimilarity.Check("R2", RoleSimilarity.Verdict.WARN, "PLUS", null,
+                        new RoleSimilarity.Plus("R2", "R1", 100.0, List.of("O2"), List.of())),
+                new RoleSimilarity.Check("R9", RoleSimilarity.Verdict.WARN, "PLUS", null,
+                        new RoleSimilarity.Plus("R9", "R1", 100.0, List.of("O2"), List.of("R3"))));
+        Map<String, Object> res = service(List.of(PermChange.roleObj("R2", "O1", PermChange.ADD, "ADD,SAVE", "")), small(), true)
+                .impact();
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) res.get("newAddon");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0)).containsEntry("ROLE_ID", "R2").containsEntry("BASE_ROLE_ID", "R1")
+                .containsEntry("ADDED_OBJECT_IDS", "O2").containsEntry("SUGGEST_ROLE_ID", "R1_ADD")
+                .containsEntry("SUGGEST_ROLE_NM", "설비 추가").containsEntry("GROUP_IDS", "G2");
+        // 같은 화면의 값이 기준 역할과 다르면 「기준 + 더한 화면」이 원래 권한과 달라지므로 제안하지 않는다
+        res = service(List.of(PermChange.roleObj("R2", "O1", PermChange.ADD, "ADD,SAVE,DEL", "")), small(), true).impact();
+        assertThat((List<?>) res.get("newAddon")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("groupSame·roleWarn — 새 그룹이 기존 그룹과 같은 권한, 새 역할의 이름 금지어·폴더 2곳(추가 역할 화면 5개 이하는 제외)")
+    @SuppressWarnings("unchecked")
+    void groupSameAndRoleWarn() {
+        Map<String, Object> res = service(List.of(
+                new PermChange(PermChange.ROLEGROUP, "GN", "", PermChange.ADD, null, null, Map.of("roleGroupNm", "새 그룹")),
+                PermChange.link(PermChange.GRP_ROLE, "GN", "R1", PermChange.ADD),
+                role("NB", PermChange.ADD, Map.of("roleNm", "품목 복사", "roleDesc", "목적 목적 목적 목적")),
+                PermChange.roleObj("NB", "O1", PermChange.ADD, "ADD", ""),
+                PermChange.roleObj("NB", "O2", PermChange.ADD, "ADD", ""),
+                role("NA", PermChange.ADD, Map.of("roleNm", "설비 추가", "roleKindTp", "A")),
+                PermChange.roleObj("NA", "O1", PermChange.ADD, "SAVE", ""),
+                PermChange.roleObj("NA", "O2", PermChange.ADD, "SAVE", "")), small(), true).impact();
+        assertThat((List<Map<String, Object>>) res.get("groupSame"))
+                .containsExactly(Map.of("ROLE_GROUP_ID", "GN", "SAME_GROUP_ID", "G1"));
+        assertThat((List<Map<String, Object>>) res.get("roleWarn"))
+                .extracting(w -> w.get("ROLE_ID"), w -> w.get("WARN_CD"), w -> w.get("DETAIL"))
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("NB", "NAME_WORD", "복사"),
+                        org.assertj.core.groups.Tuple.tuple("NB", "FOLDER_MULTI", "설비 · 품목"));
+    }
+
+    @Test
+    @DisplayName("FOLDER_MULTI — 이미 폴더 2곳인 역할의 버튼만 바꾸면 경고 없음, 없던 폴더가 생기면 경고")
+    void folderMultiOnlyWhenFoldersGrow() {
+        PermGraph two = small().applyChanges(List.of(PermChange.roleObj("R1", "O2", PermChange.ADD, "ADD", "")));
+        List<PermChange> buttons = List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "SAVE", ""));
+        assertThat(warnings().check(two, two.applyChanges(buttons), buttons)).isEmpty();
+        List<PermChange> grow = List.of(PermChange.roleObj("R1", "O2", PermChange.ADD, "ADD", ""));
+        assertThat(warnings().check(small(), small().applyChanges(grow), grow))
+                .extracting(PermRoleWarnings.Warn::roleId, PermRoleWarnings.Warn::warnCd)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("R1", "FOLDER_MULTI"));
+    }
+
+    @Test
+    @DisplayName("ROLE UPD useTp=N — 그 역할을 가진 사람이 권한을 잃는다")
+    void roleDisabled() {
+        PermImpactCalculator.Result r = calc.compute(small(), List.of(role("R1", PermChange.UPD, Map.of("useTp", "N"))));
+        assertThat(r.candidates()).containsExactly("u1", "u2");
+        assertThat(r.loseUserCnt()).isEqualTo(2);
     }
 
     /** 비슷함 판정(기본 = 실제 core). 받은 그래프를 남긴다. */
@@ -223,7 +304,7 @@ class PermImpactServiceTest {
     void serviceGrids() {
         Map<String, Object> res = service(List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "SAVE,DEL", "")),
                 small(), true).impact();
-        assertThat(res).containsOnlyKeys("summary", "impacts", "similar");
+        assertThat(res).containsOnlyKeys("summary", "impacts", "similar", "newAddon", "groupSame", "roleWarn");
         List<Map<String, Object>> summary = (List<Map<String, Object>>) res.get("summary");
         assertThat(summary).hasSize(1);
         assertThat(summary.get(0)).containsEntry("GAIN_USER_CNT", 2).containsEntry("LOSE_USER_CNT", 2).containsEntry("SCREEN_CNT", 1);
