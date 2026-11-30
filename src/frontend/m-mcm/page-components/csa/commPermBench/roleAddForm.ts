@@ -3,7 +3,7 @@
  * 서버 검사(PermChangeValidator)가 최종이다. 여기는 보내기 전 먼저 알리는 용도다.
  */
 import { changeKey, putChange, revertChange, roleAddRow, roleGroupAddRow, userGrpEndRow, type DraftMap } from "./draft";
-import { NAME_MAX, SYSADMIN_LOCK_TEXT, TEXT_MAX, descError, endDateError, idError, idTaken, isSysadminId, lenError, nameWarn } from "./roleRules";
+import { NAME_MAX, SYSADMIN_GROUP_PERIOD_TEXT, SYSADMIN_LOCK_TEXT, TEXT_MAX, descError, endDateError, idError, idTaken, isSysadminId, lenError, nameWarn, periodOrderError, startDateError } from "./roleRules";
 import { periodOf, type BenchIndex } from "./model";
 import type { BenchRoleRow, PermChangeRow, RoleKindTp } from "./types";
 
@@ -104,6 +104,8 @@ export interface TeamMoveForm {
   userId: string;
   newGroupId: string;
   olds: readonly TeamMoveOld[];
+  /** 새 그룹 소속 시작일(선택, yyyy-MM-dd). 비면 바로 시작. */
+  newStartDate?: string;
 }
 
 /** 이동할 때 종료일을 줄 수 있는 옛 그룹 — 사람이 속하고 아직 끝나지 않은 소속, 새 그룹은 뺀다. */
@@ -120,6 +122,7 @@ export const initialOlds = (groupIds: readonly string[], defaultEnd: string): Te
   groupIds.map((groupId) => ({ groupId, on: true, endDate: defaultEnd, rsn: "" }));
 
 export interface TeamMoveCheck {
+  newStart?: string;
   /** 옛 그룹 ID → 오류 글(칸마다). */
   olds: Record<string, { endDate?: string; rsn?: string }>;
   newGroup?: string;
@@ -131,6 +134,8 @@ export function checkTeamMove(f: TeamMoveForm, today: string): TeamMoveCheck {
   const out: TeamMoveCheck = { olds: {}, ok: true };
   if (!f.userId) out.user = "사람을 고릅니다.";
   if (!f.newGroupId) out.newGroup = "옮겨 갈 그룹을 고릅니다.";
+  const se = startDateError(f.newStartDate);
+  if (se) out.newStart = se;
   for (const o of f.olds) {
     if (!o.on || o.groupId === f.newGroupId) continue;
     const e: { endDate?: string; rsn?: string } = {};
@@ -143,13 +148,15 @@ export function checkTeamMove(f: TeamMoveForm, today: string): TeamMoveCheck {
     }
     if (e.endDate || e.rsn) out.olds[o.groupId] = e;
   }
-  out.ok = !out.user && !out.newGroup && Object.keys(out.olds).length === 0;
+  out.ok = !out.user && !out.newGroup && !out.newStart && Object.keys(out.olds).length === 0;
   return out;
 }
 
 /** 확인 = USER_GRP ADD(새 그룹, 상시) + 고른 옛 그룹마다 USER_GRP UPD(종료일·사유). 새 그룹과 같은 옛 그룹은 건너뛴다. */
 export function teamMoveRows(f: TeamMoveForm): PermChangeRow[] {
-  const rows: PermChangeRow[] = [{ TP: "USER_GRP", KEY1: f.userId, KEY2: f.newGroupId, OP: "ADD", BTN_PERM: null, POPUP_PERM: null }];
+  const rows: PermChangeRow[] = [
+    { TP: "USER_GRP", KEY1: f.userId, KEY2: f.newGroupId, OP: "ADD", BTN_PERM: null, POPUP_PERM: null, ...(f.newStartDate ? { START_DATE: f.newStartDate } : {}) },
+  ];
   for (const o of f.olds) if (o.on && o.groupId !== f.newGroupId) rows.push(userGrpEndRow(f.userId, o.groupId, o.endDate, o.rsn.trim()));
   return rows;
 }
@@ -222,3 +229,53 @@ export function applyRoleEdit(d: DraftMap, role: BenchRoleRow, base: BenchRoleRo
   if (old?.USE_TP) row.USE_TP = old.USE_TP;
   return putChange(d, row);
 }
+
+// ── 기간 소속 추가(지원 근무, 시나리오 2·7) ───────────────────
+
+/** 사람을 그룹에 기간을 두고 넣는다 — 종료일·사유 필수, 최대 3개월, 시작일 선택. */
+export interface MemberAddForm {
+  userId: string;
+  groupId: string;
+  startDate: string;
+  endDate: string;
+  rsn: string;
+}
+
+export interface MemberAddCheck {
+  user?: string;
+  group?: string;
+  startDate?: string;
+  endDate?: string;
+  rsn?: string;
+  /** SYSADMIN 그룹이라 기간 칸을 잠그는 이유(있으면 확인 불가). */
+  locked?: string;
+  ok: boolean;
+}
+
+export function checkMemberAdd(f: MemberAddForm, today: string, sysadminGroup = false): MemberAddCheck {
+  const out: MemberAddCheck = { ok: true };
+  if (!f.userId) out.user = "사람을 고릅니다.";
+  if (!f.groupId) out.group = "그룹을 고릅니다.";
+  if (sysadminGroup) out.locked = SYSADMIN_GROUP_PERIOD_TEXT;
+  const se = startDateError(f.startDate);
+  if (se) out.startDate = se;
+  const ee = endDateError(f.endDate, today);
+  if (ee) out.endDate = ee;
+  else if (!se) {
+    const oe = periodOrderError(f.startDate, f.endDate);
+    if (oe) out.startDate = oe;
+  }
+  if (!f.rsn.trim()) out.rsn = "사유를 적습니다.";
+  else out.rsn = lenError("사유", f.rsn, TEXT_MAX) ?? undefined;
+  if (!out.rsn) delete out.rsn;
+  out.ok = !out.user && !out.group && !out.locked && !out.startDate && !out.endDate && !out.rsn;
+  return out;
+}
+
+/** 확인 = USER_GRP ADD 1줄(시작일은 값이 있을 때만, 종료일·사유는 늘 보냄). */
+export const memberAddRows = (f: MemberAddForm): PermChangeRow[] => [
+  {
+    TP: "USER_GRP", KEY1: f.userId, KEY2: f.groupId, OP: "ADD", BTN_PERM: null, POPUP_PERM: null,
+    ...(f.startDate ? { START_DATE: f.startDate } : {}), END_DATE: f.endDate, PERIOD_RSN: f.rsn.trim(),
+  },
+];

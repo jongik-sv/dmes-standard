@@ -54,8 +54,13 @@ const KindChips = memo(function KindChips({ row }: { row: BenchRoleRow }) {
       )}
       {row.ROLE_KIND_TP === "A" && (
         <StatusTag kind="mod" title={row.ROLE_DESC ? `추가 역할 — ${row.ROLE_DESC}` : "더한 화면만 가진 추가 역할"}>
-          추가 역할
+          추가
         </StatusTag>
+      )}
+      {row.ROLE_KIND_TP === "B" && (
+        <span className="pb-st" title={row.ROLE_DESC ? `기본 역할 — ${row.ROLE_DESC}` : "기본 역할"}>
+          기본
+        </span>
       )}
     </>
   );

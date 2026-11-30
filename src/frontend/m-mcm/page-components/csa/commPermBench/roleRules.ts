@@ -108,3 +108,28 @@ export const periodChipText = (end: string | null | undefined): string | null =>
   const e = ymdOf(end);
   return e ? `~${e}` : null;
 };
+
+/** 오늘 + n일(yyyy-MM-dd). */
+export function addDaysYmd(today: string, n: number): string {
+  const [y, m, d] = today.split("-").map(Number);
+  return ymd(new Date(y, m - 1, d + n));
+}
+
+/** 종료일이 오늘부터 days 일 안(오늘 포함)인가 — 곧 끝나는 소속 강조. 이미 끝났거나 종료일이 없으면 false. */
+export function periodSoon(end: string | null | undefined, today: string, days = 7): boolean {
+  const e = ymdOf(end);
+  return !!e && e >= today && e <= addDaysYmd(today, days);
+}
+
+/** 시작일 형식 오류 글(비어 있으면 null — 시작일은 선택). */
+export const startDateError = (start: string | null | undefined): string | null =>
+  !start ? null : /^\d{4}-\d{2}-\d{2}$/.test(start) ? null : "시작일을 yyyy-MM-dd 로 적습니다.";
+
+/** SYSADMIN 역할을 주는 그룹에는 기간 소속을 줄 수 없다(권한이 기간 동안만 풀리면 마지막 시스템 관리자 보호가 깨진다). */
+export const SYSADMIN_GROUP_PERIOD_TEXT = "시스템 관리자(SYSADMIN) 역할을 주는 그룹에는 기간을 줄 수 없습니다.";
+
+/** 시작일이 오늘보다 뒤인 소속의 칩 글 「2026-12-05 부터」. 이미 시작했거나 시작일이 없으면 null. */
+export function periodStartChipText(start: string | null | undefined, today: string): string | null {
+  const s = ymdOf(start);
+  return s && s > today ? `${s} 부터` : null;
+}

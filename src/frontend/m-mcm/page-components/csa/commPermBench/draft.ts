@@ -167,7 +167,7 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
   const roleRows = all.filter((c) => c.TP === "ROLE");
   const groupRows = all.filter((c) => c.TP === "ROLEGROUP" && c.OP === "ADD");
   // 소속 기간: 종료일이 있는 ADD·UPD 는 기간을 얹고, 종료일 없는 ADD(되살림)·UPD ""(상시)·DEL 은 기간을 지운다
-  const periodRows = all.filter((c) => c.TP === "USER_GRP" && (c.OP === "UPD" || c.END_DATE != null || (idx.periods?.has(periodKey(c.KEY1, c.KEY2)) ?? false)));
+  const periodRows = all.filter((c) => c.TP === "USER_GRP" && (c.OP === "UPD" || c.END_DATE != null || c.START_DATE != null || (idx.periods?.has(periodKey(c.KEY1, c.KEY2)) ?? false)));
   if (!rows.length && !roleRows.length && !groupRows.length && !periodRows.length) return idx;
   const userGroups = new Map([...idx.userGroups].map(([k, v]) => [k, [...v]]));
   const groupRoles = new Map([...idx.groupRoles].map(([k, v]) => [k, [...v]]));
@@ -195,6 +195,7 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
       if (c.OP === "DEL") periods.delete(k);
       else if (end) periods.set(k, { start: c.OP === "ADD" ? ymdOf(c.START_DATE) : periods.get(k)?.start ?? null, end, rsn: c.PERIOD_RSN ?? null });
       else if (c.OP === "UPD" && c.END_DATE === "") periods.delete(k);
+      else if (c.OP === "ADD" && ymdOf(c.START_DATE)) periods.set(k, { start: ymdOf(c.START_DATE), end: null, rsn: c.PERIOD_RSN ?? null });
       else if (c.OP === "ADD") periods.delete(k);
     }
   }
@@ -488,7 +489,10 @@ export function changeText(c: PermChangeRow, n: ChangeNames, base?: PermBase): s
     const end = c.END_DATE ?? "";
     return `「${n.user(c.KEY1)}」의 「${n.group(c.KEY2)}」 소속 ${end ? `${end} 까지` : "상시로 되돌림"}`;
   }
-  if (c.TP === "USER_GRP" && c.END_DATE) return `「${n.user(c.KEY1)}」을(를) 「${n.group(c.KEY2)}」에 ${c.END_DATE} 까지 넣음`;
+  if (c.TP === "USER_GRP" && c.OP === "ADD" && (c.END_DATE || c.START_DATE)) {
+    const span = [c.START_DATE ? `${c.START_DATE} 부터` : "", c.END_DATE ? `${c.END_DATE} 까지` : ""].filter(Boolean).join(" ");
+    return `「${n.user(c.KEY1)}」을(를) 「${n.group(c.KEY2)}」에 ${span} 넣음`;
+  }
   if (c.TP === "USER_GRP") return `「${n.user(c.KEY1)}」을(를) 「${n.group(c.KEY2)}」${c.OP === "DEL" ? "에서 뺌" : "에 넣음"}`;
   if (c.TP === "GRP_ROLE") return `「${n.group(c.KEY1)}」${c.OP === "DEL" ? "에서" : "에"} 「${n.role(c.KEY2)}」 ${c.OP === "DEL" ? "뺌" : "넣음"}`;
   const head = `「${n.role(c.KEY1)}」 × 「${n.object(c.KEY2)}」 ${c.KEY2}`;

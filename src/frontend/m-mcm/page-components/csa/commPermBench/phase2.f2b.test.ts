@@ -79,7 +79,7 @@ describe("소속 기간 얹기·표시", () => {
     expect(periodChipText(null)).toBeNull();
     expect(periodEnded("2026-11-29", "2026-11-30")).toBe(true);
     expect(periodEnded("2026-11-30", "2026-11-30")).toBe(false);
-    expect(memberPeriodSummary(idx, "u1", "2026-11-30")).toEqual({ chip: null, ended: false });
+    expect(memberPeriodSummary(idx, "u1", "2026-11-30")).toEqual({ chip: null, ended: false, soon: false, startChip: null });
     const o = overlayBench(idx, putChange(EMPTY_DRAFT, userGrpEndRow("u1", "G1", "2027-01-31", "이동")));
     expect(memberPeriodSummary(o, "u1", "2026-11-30").chip).toBe("~2027-01-31");
   });

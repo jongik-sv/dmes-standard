@@ -6,21 +6,25 @@ import { IconArrowsExchange, IconPencil, IconPlus } from "@tabler/icons-react";
 import { Button, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, groupsOfUser, peopleHint, peopleList, periodOf, type BenchIndex } from "./model";
 import { localDate } from "./draft";
-import { periodChipText, periodEnded } from "./roleRules";
+import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
 import { ColSort, LegacyIconButton, Panel, StatusTag, useBench } from "./parts";
 
 /** 사람의 소속 기간 요약(⑦): 끝나지 않은 기간 소속 중 가장 빠른 종료일 칩, 소속이 전부 끝났으면 dim. 기간 소속이 없으면 둘 다 비다. */
-export function memberPeriodSummary(idx: BenchIndex, userId: string, today: string): { chip: string | null; ended: boolean } {
+export function memberPeriodSummary(idx: BenchIndex, userId: string, today: string): { chip: string | null; ended: boolean; soon: boolean; startChip: string | null } {
   const gs = groupsOfUser(idx, userId);
   let soonest: string | null = null;
   let endedCnt = 0;
+  let nextStart: string | null = null;
   for (const g of gs) {
-    const end = periodOf(idx, userId, g)?.end ?? null;
+    const per = periodOf(idx, userId, g);
+    const st = per?.start ?? null;
+    if (st && st > today && (!nextStart || st < nextStart)) nextStart = st;
+    const end = per?.end ?? null;
     if (!end) continue;
     if (periodEnded(end, today)) endedCnt += 1;
     else if (!soonest || end < soonest) soonest = end;
   }
-  return { chip: periodChipText(soonest), ended: gs.length > 0 && endedCnt === gs.length };
+  return { chip: periodChipText(soonest), ended: gs.length > 0 && endedCnt === gs.length, soon: periodSoon(soonest, today), startChip: periodStartChipText(nextStart, today) };
 }
 
 const MOVE_LABEL = "고른 사람을 새 팀으로 옮기기(옛 소속에 종료일)";
@@ -71,7 +75,8 @@ export const PeopleCol = memo(function PeopleCol({ userId, canEdit, onSelect, on
               <span>
                 {p.USER_NM}
                 {p.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
-                {per.chip && <StatusTag kind="mod" title="기간이 있는 소속 중 가장 빠른 종료일">{per.chip}</StatusTag>}
+                {per.startChip && <StatusTag kind="add" title="미래에 시작하는 소속이 있습니다">{per.startChip}</StatusTag>}
+                {per.chip && <StatusTag kind={per.soon ? "del" : "mod"} title={per.soon ? "7일 안에 끝나는 소속이 있습니다" : "기간이 있는 소속 중 가장 빠른 종료일"}>{per.soon ? `곧 끝남 ${per.chip}` : per.chip}</StatusTag>}
                 {per.ended && <StatusTag kind="block" title="모든 소속이 끝났습니다">소속 끝남</StatusTag>}
               </span>
               <small>

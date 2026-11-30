@@ -7,22 +7,25 @@
  * 고른 그룹은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
  */
 import { memo, useMemo, useState } from "react";
-import { IconPencil, IconPlus } from "@tabler/icons-react";
-import { Checkbox, Input } from "@dk-oasis/shared/form";
+import { IconCalendarPlus, IconPencil, IconPlus } from "@tabler/icons-react";
+import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, periodOf, rolesOfGroup, sortRows } from "./model";
 import { groupGivesSysadmin, linkDiffKind, localDate } from "./draft";
-import { periodChipText, periodEnded } from "./roleRules";
+import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
 import { ColSort, LegacyIconButton, Panel, StatusTag, useBench } from "./parts";
 
+const PERIOD_LABEL = "고른 사람을 종료일을 두고 그룹에 넣기(지원 근무)";
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 주는 그룹의 소속은 SYSADMIN 사용자만 바꿉니다";
 
-export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember }: {
+export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod }: {
   userId: string | null;
   groupId: string | null;
   canEdit: boolean;
   onSelect: (groupId: string) => void;
   /** 사람 ↔ 그룹 체크(USER_GRP 초안). */
   onToggleMember: (groupId: string, on: boolean) => void;
+  /** 「기간 소속 추가」 — 지원 근무처럼 종료일을 두고 넣는 창을 연다(창은 page 몫). 없으면 버튼 없음. */
+  onAddPeriod?: () => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const user = userId ? bench.userById.get(userId) : undefined;
@@ -45,6 +48,11 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
       icons={
         <>
           <ColSort label="그룹 정렬" value={sort} onChange={setSort} testId="pb-sort-group" />
+          {onAddPeriod && canEdit && (
+            <Button size="mini" ariaLabel={PERIOD_LABEL} title={PERIOD_LABEL} disabled={!userId} onClick={onAddPeriod}>
+              <IconCalendarPlus size={16} />
+            </Button>
+          )}
           <LegacyIconButton target="group" mode="edit" id={groupId} label="고른 역할 그룹 편집" icon={<IconPencil size={16} />} disabled={!groupId} />
           <LegacyIconButton target="group" mode="new" label="역할 그룹 추가" icon={<IconPlus size={16} />} />
         </>
@@ -67,6 +75,8 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
         const per = userId && mem ? periodOf(bench, userId, gid) : undefined;
         const ended = periodEnded(per?.end, today);
         const chip = periodChipText(per?.end);
+        const startChip = periodStartChipText(per?.start, today);
+        const soon = !ended && periodSoon(per?.end, today);
         const sysLock = !isSysadmin && (groupGivesSysadmin(base, gid) || groupGivesSysadmin(bench, gid));
         return (
           <div key={gid} className={`pb-pick${on ? " is-on" : ""}`} style={ended ? { opacity: 0.55 } : undefined}>
@@ -90,9 +100,14 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
                 {g.ROLE_GROUP_NM}
                 {g.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
                 {g.isNew && <StatusTag kind="add" title="초안에서 새로 만든 그룹(적용하면 만들어집니다)">새</StatusTag>}
+                {startChip && (
+                  <StatusTag kind="add" title="소속이 이 날부터 시작합니다(그때까지는 권한이 없습니다)">
+                    {startChip}
+                  </StatusTag>
+                )}
                 {chip && (
-                  <StatusTag kind={ended ? "block" : "mod"} title={per?.rsn ? `사유: ${per.rsn}` : "소속 종료일"}>
-                    {ended ? `끝남 ${chip}` : chip}
+                  <StatusTag kind={ended ? "block" : soon ? "del" : "mod"} title={`${soon ? "7일 안에 끝납니다. " : ""}${per?.rsn ? `사유: ${per.rsn}` : "소속 종료일"}`}>
+                    {ended ? `끝남 ${chip}` : soon ? `곧 끝남 ${chip}` : chip}
                   </StatusTag>
                 )}
                 {chg && (

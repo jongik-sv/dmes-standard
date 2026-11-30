@@ -10,7 +10,8 @@ import { Modal } from "@dk-oasis/shared/modal";
 import { Button, Checkbox, DatePicker, FormGroup, Input, Select } from "@dk-oasis/shared/form";
 import type { PermChangeRow } from "./types";
 import type { BenchIndex } from "./model";
-import { PERIOD_MAX_MONTHS, TEXT_MAX, addMonthsYmd, defaultEndDate } from "./roleRules";
+import { groupGivesSysadmin } from "./draft";
+import { PERIOD_MAX_MONTHS, SYSADMIN_GROUP_PERIOD_TEXT, TEXT_MAX, addMonthsYmd, defaultEndDate } from "./roleRules";
 import { checkTeamMove, initialOlds, moveCandidates, teamMoveRows, type TeamMoveForm, type TeamMoveOld } from "./roleAddForm";
 
 export interface TeamMoveModalProps {
@@ -32,8 +33,14 @@ export const TeamMoveModal = memo(function TeamMoveModal({ bench, userId, today,
   const defEnd = useMemo(() => defaultEndDate(today), [today]);
   const maxEnd = useMemo(() => addMonthsYmd(today, PERIOD_MAX_MONTHS), [today]);
   const candidates = useMemo(() => (uid ? moveCandidates(bench, uid, newGroupId, today) : []), [bench, uid, newGroupId, today]);
-  const olds = useMemo(() => initialOlds(candidates, defEnd).map((o) => ({ ...o, ...(edits[o.groupId] ?? {}) })), [candidates, defEnd, edits]);
-  const form: TeamMoveForm = useMemo(() => ({ userId: uid, newGroupId, olds }), [uid, newGroupId, olds]);
+  // SYSADMIN 역할을 주는 옛 그룹은 종료일을 줄 수 없다(칸 잠금)
+  const locked = useMemo(() => new Set(candidates.filter((g) => groupGivesSysadmin(bench, g))), [candidates, bench]);
+  const olds = useMemo(
+    () => initialOlds(candidates, defEnd).map((o) => ({ ...o, ...(edits[o.groupId] ?? {}), ...(locked.has(o.groupId) ? { on: false } : {}) })),
+    [candidates, defEnd, edits, locked],
+  );
+  const [newStartDate, setNewStartDate] = useState("");
+  const form: TeamMoveForm = useMemo(() => ({ userId: uid, newGroupId, olds, newStartDate }), [uid, newGroupId, olds, newStartDate]);
   const [tried, setTried] = useState(false);
   const check = useMemo(() => checkTeamMove(form, today), [form, today]);
 
@@ -69,7 +76,7 @@ export const TeamMoveModal = memo(function TeamMoveModal({ bench, userId, today,
     >
       <div className="pb-stack">
         <p className="pb-small" style={{ margin: 0 }}>
-          새 그룹에는 기간 없이 넣고, 옛 그룹은 종료일까지만 둡니다. 종료일은 오늘부터 최대 {PERIOD_MAX_MONTHS}개월({maxEnd})까지입니다.
+          새 그룹에는 종료일 없이(시작일을 주면 그날부터) 넣고, 옛 그룹은 종료일까지만 둡니다. 종료일은 오늘부터 최대 {PERIOD_MAX_MONTHS}개월({maxEnd})까지입니다.
         </p>
         <FormGroup label="사람" required>
           <Select value={uid} onChange={(v) => { setUid(v); setNewGroupId(""); setEdits({}); }} options={userOptions} placeholder="사람 고르기" error={tried ? check.user : undefined} aria-label="이동할 사람" />
@@ -77,13 +84,19 @@ export const TeamMoveModal = memo(function TeamMoveModal({ bench, userId, today,
         <FormGroup label="새 그룹" required>
           <Select value={newGroupId} onChange={setNewGroupId} options={groupOptions} placeholder="새로 들어갈 그룹" error={tried ? check.newGroup : undefined} aria-label="새 그룹" />
         </FormGroup>
+        <FormGroup label="새 그룹 시작일(선택)">
+          <DatePicker value={newStartDate} min={today} onChange={setNewStartDate} error={tried ? check.newStart : undefined} aria-label="새 그룹 소속 시작일" />
+          <span className="pb-small pb-muted">비우면 바로 시작합니다.</span>
+        </FormGroup>
         {uid && olds.length === 0 && <span className="pb-small pb-muted">종료일을 줄 옛 소속이 없습니다.</span>}
         {olds.map((o) => (
           <div key={o.groupId} className="pb-notice" style={{ display: "grid", gap: 6 }}>
-            <Checkbox checked={o.on} onChange={(v) => patch(o.groupId, { on: v })} label={`옛 그룹 「${nameOf(o.groupId)}」에 종료일을 둡니다`} />
+            <Checkbox checked={o.on} disabled={locked.has(o.groupId)} onChange={(v) => patch(o.groupId, { on: v })} label={`옛 그룹 「${nameOf(o.groupId)}」에 종료일을 둡니다`} />
+            {locked.has(o.groupId) && <span className="pb-small pb-muted">{SYSADMIN_GROUP_PERIOD_TEXT}</span>}
             {o.on && (
               <>
                 <DatePicker value={o.endDate} min={today} max={maxEnd} onChange={(v) => patch(o.groupId, { endDate: v })} error={tried ? check.olds[o.groupId]?.endDate : undefined} aria-label={`${nameOf(o.groupId)} 종료일`} />
+                <span className="pb-small pb-muted">최대 {PERIOD_MAX_MONTHS}개월({maxEnd})까지입니다. 넘으면 고르지 못합니다.</span>
                 <Input value={o.rsn} onChange={(v) => patch(o.groupId, { rsn: v })} maxLength={TEXT_MAX} placeholder="사유(이력에 남습니다)" error={tried ? check.olds[o.groupId]?.rsn : undefined} aria-label={`${nameOf(o.groupId)} 종료 사유`} autoComplete="off" />
               </>
             )}

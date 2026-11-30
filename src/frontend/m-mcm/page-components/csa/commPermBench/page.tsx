@@ -34,6 +34,7 @@ import { RoleAddModal } from "./RoleAddModal";
 import { RoleEditModal } from "./RoleEditModal";
 import { applyRoleEdit, type RoleUpdPatch } from "./roleAddForm";
 import { TeamMoveModal } from "./TeamMoveModal";
+import { MemberAddModal } from "./MemberAddModal";
 import { SimApiContext } from "./ObjRolesPanel";
 import { PERM_BENCH_CSS, PERM_BENCH_STYLE_HREF } from "./styles";
 import { useBenchState } from "./useBenchState";
@@ -96,6 +97,9 @@ export default function CommPermBenchPage() {
   // 새 역할 추가(D6·D22)·팀 이동(⑦) 창. 확인 = 초안 줄을 한꺼번에 넣는다
   const [roleAddOpen, setRoleAddOpen] = useState(false);
   const [teamMoveOpen, setTeamMoveOpen] = useState(false);
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const onPeriodOpen = useCallback(() => setPeriodOpen(true), []);
+  const onPeriodClose = useCallback(() => setPeriodOpen(false), []);
   const onRoleAddOpen = useCallback(() => setRoleAddOpen(true), []);
   const [editRoleId, setEditRoleId] = useState<string | null>(null);
   const onEditRole = useCallback((id: string) => setEditRoleId(id), []);
@@ -135,6 +139,14 @@ export default function CommPermBenchPage() {
       actions.setFlash(`「${role.ROLE_NM}」 변경을 초안에 담았습니다`);
     },
     [editRoleId, bench, base, mutate, actions],
+  );
+  const onPeriodConfirm = useCallback(
+    (rows: PermChangeRow[]) => {
+      putRows(rows);
+      setPeriodOpen(false);
+      actions.setFlash("기간 소속을 초안에 담았습니다");
+    },
+    [putRows, actions],
   );
   const today = useMemo(() => localDate(), []);
 
@@ -420,7 +432,7 @@ export default function CommPermBenchPage() {
                 {by === "person" ? (
                   <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
                     <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
-                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} />
+                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} />
                     <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} />
                     {menuCol}
                     {preview}
@@ -437,6 +449,7 @@ export default function CommPermBenchPage() {
                 {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} />}
                 {roleAddOpen && <RoleAddModal roles={bench?.roles ?? []} groups={bench?.groups ?? []} onConfirm={onRoleAddConfirm} onClose={onRoleAddClose} />}
                 {editRoleId && bench?.roleById.get(editRoleId) && <RoleEditModal role={bench.roleById.get(editRoleId)!} base={base?.roleById.get(editRoleId)} onConfirm={onEditConfirm} onClose={onEditClose} />}
+                {periodOpen && bench && <MemberAddModal bench={bench} userId={userId} groupId={groupId} today={today} onConfirm={onPeriodConfirm} onClose={onPeriodClose} />}
                 {teamMoveOpen && bench && <TeamMoveModal bench={bench} userId={userId} today={today} onConfirm={onTeamMoveConfirm} onClose={onTeamMoveClose} />}
                 {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} />}
               </SimApiContext.Provider>
