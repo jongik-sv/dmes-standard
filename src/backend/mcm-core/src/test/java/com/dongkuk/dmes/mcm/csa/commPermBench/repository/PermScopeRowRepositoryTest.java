@@ -38,6 +38,16 @@ class PermScopeRowRepositoryTest {
     }
 
     @Test
+    @DisplayName("userLine: 상시는 그룹 ID 그대로, 기간·사유가 있으면 이어 붙인다. masterLine 은 US 로 시작한다")
+    void periodAndMasterLines() {
+        assertThat(PermScopeRowRepository.userLine("G1", "", "", "")).isEqualTo("G1");
+        assertThat(PermScopeRowRepository.userLine("G1", "", "2027-02-28 00:00:00.0", "팀 이동"))
+                .isEqualTo("G1\u001F\u001F2027-02-28 00:00:00.0\u001F팀 이동");
+        assertThat(PermScopeRowRepository.masterLine("ROLE", "이름", "", "B"))
+                .isEqualTo("\u001FROLE\u001F이름\u001F\u001FB");
+    }
+
+    @Test
     @DisplayName("roleLine: OBJECT_ID US BTN US POPUP US DATA — 골든")
     void roleLineShape() {
         assertThat(PermScopeRowRepository.roleLine("OBJ", "find,save", "", ""))

@@ -12,6 +12,8 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyStore;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermDraftFingerprint;
 import com.dongkuk.dmes.mcm.entity.SecPermHis;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
+import com.dongkuk.dmes.mcm.entity.SecRole;
+import com.dongkuk.dmes.mcm.entity.SecRoleGroup;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
@@ -20,6 +22,7 @@ import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
+import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -27,6 +30,8 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -57,6 +62,7 @@ public class PermApplyRepository implements PermApplyStore {
     private static final String S = "MCMAPUSER.";
     /** 잠금 대기 초. */
     static final int LOCK_WAIT_SEC = 5;
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     /** 잠금 키 접두 → (표, 키 칸). */
     private static final Map<String, String[]> LOCK_TABLES = new LinkedHashMap<>();
@@ -122,19 +128,98 @@ public class PermApplyRepository implements PermApplyStore {
         return locked;
     }
 
-    // ── USER_GRP ──
+    // ── ROLEGROUP ──
 
     @Override
-    public boolean userGroupExists(String userId, String roleGroupId) {
-        return run(() -> userGroups.existsById(new SecUserMapping.PK(userId, roleGroupId)));
+    public void insertRoleGroup(String roleGroupId, String roleGroupNm, String roleGroupDesc) {
+        SecRoleGroup g = new SecRoleGroup();
+        g.setRoleGroupId(roleGroupId);
+        g.setRoleGroupNm(roleGroupNm);
+        g.setRoleGroupDesc(roleGroupDesc);
+        g.setUseTp("Y");
+        g.setStartActiveDate(LocalDateTime.now(KST));
+        entityManager.persist(g);
+    }
+
+    // ── ROLE ──
+
+    @Override
+    public Optional<RoleRow> findRole(String roleId) {
+        return run(() -> Optional.ofNullable(entityManager.find(SecRole.class, roleId)).map(PermApplyRepository::roleRow));
     }
 
     @Override
-    public void insertUserGroup(String userId, String roleGroupId) {
+    public void insertRole(String roleId, String roleNm, String roleDesc, String roleKindTp, String exceptRsn) {
+        SecRole r = new SecRole();
+        r.setRoleId(roleId);
+        r.setRoleNm(roleNm);
+        r.setRoleDesc(roleDesc);
+        r.setRoleKindTp(roleKindTp);
+        r.setExceptRsn(exceptRsn);
+        r.setUseTp("Y");
+        r.setStartActiveDate(LocalDateTime.now(KST));
+        entityManager.persist(r);
+    }
+
+    @Override
+    public boolean updateRole(String roleId, Map<String, String> attrs) {
+        SecRole r = run(() -> entityManager.find(SecRole.class, roleId));
+        if (r == null) {
+            return false;
+        }
+        RoleRow next = roleRow(r).patched(attrs); // 관리 엔티티라 flush 때 UPDATE
+        r.setRoleNm(next.roleNm());
+        r.setRoleDesc(next.roleDesc());
+        r.setRoleKindTp(next.roleKindTp());
+        r.setUseTp(next.useTp());
+        r.setExceptRsn(next.exceptRsn());
+        return true;
+    }
+
+    private static RoleRow roleRow(SecRole r) {
+        return new RoleRow(r.getRoleNm(), r.getRoleDesc(), r.getRoleKindTp(), r.getUseTp(), r.getExceptRsn());
+    }
+
+    // ── USER_GRP ──
+
+    @Override
+    public Optional<UserGroupPeriod> findUserGroup(String userId, String roleGroupId) {
+        return run(() -> userGroups.findById(new SecUserMapping.PK(userId, roleGroupId))
+                .map(m -> new UserGroupPeriod(userId, roleGroupId, m.getStartActiveDate(), m.getEndActiveDate(),
+                        m.getPeriodRsn())));
+    }
+
+    @Override
+    public void insertUserGroup(String userId, String roleGroupId, LocalDateTime start, LocalDateTime end, String rsn) {
         SecUserMapping m = new SecUserMapping();
         m.setUserId(userId);
         m.setRoleGroupId(roleGroupId);
+        m.setStartActiveDate(start);
+        m.setEndActiveDate(end);
+        m.setPeriodRsn(rsn);
         entityManager.persist(m);
+    }
+
+    @Override
+    public boolean updateUserGroupPeriod(String userId, String roleGroupId, LocalDateTime end, String rsn) {
+        SecUserMapping m = run(() -> entityManager.find(SecUserMapping.class, new SecUserMapping.PK(userId, roleGroupId)));
+        if (m == null) {
+            return false;
+        }
+        m.setEndActiveDate(end);
+        m.setPeriodRsn(rsn);
+        return true;
+    }
+
+    @Override
+    public boolean overwriteUserGroupPeriod(String userId, String roleGroupId, LocalDateTime start, LocalDateTime end,
+                                            String rsn) {
+        if (!updateUserGroupPeriod(userId, roleGroupId, end, rsn)) {
+            return false;
+        }
+        run(() -> entityManager.find(SecUserMapping.class, new SecUserMapping.PK(userId, roleGroupId)))
+                .setStartActiveDate(start);
+        return true;
     }
 
     @Override

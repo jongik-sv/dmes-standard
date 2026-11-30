@@ -29,7 +29,8 @@ import java.util.TreeSet;
  * <ul>
  *   <li>USER_GRP(key1=사람, key2=그룹) → {@code user:사람} (그 사람의 그룹 목록)</li>
  *   <li>GRP_ROLE(key1=그룹, key2=역할) → {@code group:그룹} (그 그룹의 역할 목록)</li>
- *   <li>ROLE_OBJ(key1=역할, key2=오브젝트) → {@code role:역할} (그 역할의 퍼미션 행 전부)</li>
+ *   <li>ROLE_OBJ(key1=역할, key2=오브젝트) → {@code role:역할} (그 역할의 퍼미션 행 전부와 역할 행)</li>
+ *   <li>ROLE(key1=역할) → {@code role:역할}, ROLEGROUP(key1=그룹) → {@code group:그룹} (새 종류의 키는 없다)</li>
  * </ul>
  * 지문 = SHA-256(정렬한 줄들을 줄바꿈으로 이은 UTF-8, 16진 소문자). 줄 모양은 {@link PermScopeRowSource}.
  * 행이 하나도 없는 범위도 지문이 있다(빈 문자열의 해시) — 「없던 것이 생김」도 충돌로 잡힌다.
@@ -67,7 +68,8 @@ public class PermDraftFingerprint {
             switch (c.tp()) {
                 case PermChange.USER_GRP -> keys.add(USER + c.key1());
                 case PermChange.GRP_ROLE -> keys.add(GROUP + c.key1());
-                case PermChange.ROLE_OBJ -> keys.add(ROLE + c.key1());
+                case PermChange.ROLE_OBJ, PermChange.ROLE -> keys.add(ROLE + c.key1());
+                case PermChange.ROLEGROUP -> keys.add(GROUP + c.key1());
                 default -> { }
             }
         }

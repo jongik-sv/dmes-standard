@@ -24,6 +24,7 @@ import com.dongkuk.dmes.mcm.security.perm.PermResolver;
 import com.dongkuk.dmes.mcm.security.perm.PermTokens;
 import com.dongkuk.dmes.mcm.security.perm.RoleMeta;
 import com.dongkuk.dmes.mcm.security.perm.RolePerm;
+import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -39,6 +40,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -78,6 +80,10 @@ class PermApplyServiceTest {
     /** 호출 기록 — 순서 검사용(lockDraft·lockScopes·exists·write·flush). */
     private final List<String> calls = new ArrayList<>();
     private final List<Object> events = new ArrayList<>();
+    /** 키 = ROLE_ID. 행이 없는 {@link #roles} 원소는 처음 읽을 때 기본값. */
+    private final Map<String, PermApplyStore.RoleRow> roleRows = new TreeMap<>();
+    /** 키 = USER|GROUP. 없으면 상시. */
+    private final Map<String, UserGroupPeriod> periods = new TreeMap<>();
 
     private String user = "admin1";
     private boolean sysadminUser = false;
@@ -113,8 +119,42 @@ class PermApplyServiceTest {
             }
             return out;
         }
-        @Override public boolean userGroupExists(String u, String g) { return userGroups.getOrDefault(u, Set.of()).contains(g); }
-        @Override public void insertUserGroup(String u, String g) { calls.add("write"); userGroups.computeIfAbsent(u, k -> new TreeSet<>()).add(g); }
+        @Override public void insertRoleGroup(String g, String nm, String desc) { calls.add("write"); calls.add("newGroup:" + g); groups.add(g); }
+        @Override public Optional<RoleRow> findRole(String r) {
+            return roles.contains(r) ? Optional.of(roleRows.getOrDefault(r, new RoleRow(r, null, "B", "Y", null))) : Optional.empty();
+        }
+        @Override public void insertRole(String r, String nm, String desc, String kind, String except) {
+            calls.add("write");
+            calls.add("newRole:" + r);
+            roles.add(r);
+            roleRows.put(r, new RoleRow(nm, desc, kind, "Y", except));
+        }
+        @Override public boolean updateRole(String r, Map<String, String> attrs) {
+            if (!roles.contains(r)) return false;
+            calls.add("write");
+            roleRows.put(r, findRole(r).orElseThrow().patched(attrs));
+            return true;
+        }
+        @Override public Optional<UserGroupPeriod> findUserGroup(String u, String g) {
+            if (!userGroups.getOrDefault(u, Set.of()).contains(g)) return Optional.empty();
+            return Optional.of(periods.getOrDefault(u + "|" + g, new UserGroupPeriod(u, g, null, null, null)));
+        }
+        @Override public void insertUserGroup(String u, String g, LocalDateTime start, LocalDateTime end, String rsn) {
+            calls.add("write");
+            userGroups.computeIfAbsent(u, k -> new TreeSet<>()).add(g);
+            periods.put(u + "|" + g, new UserGroupPeriod(u, g, start, end, rsn));
+        }
+        @Override public boolean updateUserGroupPeriod(String u, String g, LocalDateTime end, String rsn) {
+            Optional<UserGroupPeriod> old = findUserGroup(u, g);
+            old.ifPresent(o -> overwriteUserGroupPeriod(u, g, o.start(), end, rsn));
+            return old.isPresent();
+        }
+        @Override public boolean overwriteUserGroupPeriod(String u, String g, LocalDateTime start, LocalDateTime end, String rsn) {
+            if (findUserGroup(u, g).isEmpty()) return false;
+            calls.add("write");
+            periods.put(u + "|" + g, new UserGroupPeriod(u, g, start, end, rsn));
+            return true;
+        }
         @Override public boolean deleteUserGroup(String u, String g) {
             boolean gone = userGroups.getOrDefault(u, new TreeSet<>()).remove(g);
             if (gone) calls.add("write");
@@ -167,7 +207,8 @@ class PermApplyServiceTest {
             List<String> lines = new ArrayList<>();
             String id = k.substring(k.indexOf(':') + 1);
             if (k.startsWith("user:")) {
-                lines.addAll(userGroups.getOrDefault(id, Set.of()));
+                userGroups.getOrDefault(id, Set.of()).forEach(g -> lines.add(g + periods.getOrDefault(id + "|" + g,
+                        new UserGroupPeriod(id, g, null, null, null))));
             } else if (k.startsWith("group:")) {
                 lines.addAll(groupRoles.getOrDefault(id, Set.of()));
             } else if (k.startsWith("role:")) {
@@ -254,6 +295,16 @@ class PermApplyServiceTest {
                     if (groupRoles.getOrDefault(g, Set.of()).contains("SYSADMIN")) out.add(u);
                 }
             });
+            return out;
+        }
+        @Override public Set<String> holdersOn(LocalDate day) {
+            Set<String> out = activeHolders();
+            out.removeIf(u -> userGroups.get(u).stream()
+                    .filter(g -> groupRoles.getOrDefault(g, Set.of()).contains("SYSADMIN"))
+                    .allMatch(g -> {
+                        UserGroupPeriod p = periods.get(u + "|" + g);
+                        return p != null && !UserGroupPeriod.active(p.start(), p.end(), day.atStartOfDay());
+                    }));
             return out;
         }
     };
@@ -422,8 +473,8 @@ class PermApplyServiceTest {
                 SecPermHisDtl::getKey2, SecPermHisDtl::getOpTp, SecPermHisDtl::getBeforeVal, SecPermHisDtl::getAfterVal)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(1, "USER_GRP", "u3", "G1", "ADD", "N", "Y"),
-                        org.assertj.core.groups.Tuple.tuple(2, "GRP_ROLE", "G2", "R2", "DEL", "Y", "N"),
-                        org.assertj.core.groups.Tuple.tuple(3, "USER_GRP", "u1", "G3", "ADD", "N", "Y"),
+                        org.assertj.core.groups.Tuple.tuple(2, "USER_GRP", "u1", "G3", "ADD", "N", "Y"), // 종류 순으로 쓴다
+                        org.assertj.core.groups.Tuple.tuple(3, "GRP_ROLE", "G2", "R2", "DEL", "Y", "N"),
                         org.assertj.core.groups.Tuple.tuple(4, "GRP_ROLE", "G3", "R2", "ADD", "N", "Y"));
         // G1 의 역할 R1(USER_GRP), G2 에서 뺀 R2(GRP_ROLE), G3 는 전에는 역할이 없고 후에 R2(USER_GRP after)
         assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactlyInAnyOrder("R1", "R2");
@@ -849,6 +900,74 @@ class PermApplyServiceTest {
         assertThat(v.codePointCount(0, v.length())).isEqualTo(2000);
         assertThat(v).endsWith("…");
         assertThat(Character.isHighSurrogate(v.charAt(v.length() - 2))).isFalse();
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // 새 역할·그룹, 소속 기간(2단계 §3.3)
+    // ────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("새 그룹·역할: 초안 순서와 관계없이 그룹 → 역할 → 연결 → 퍼미션 순으로 쓰고, 이력 값·이벤트 roleIds 에 새 역할")
+    void newRoleAndGroup() throws Exception {
+        draft(PermChange.roleObj("R9", "O1", PermChange.ADD, "find", ""),
+                link(PermChange.GRP_ROLE, "G9", "R9", PermChange.ADD),
+                link(PermChange.USER_GRP, "u3", "G9", PermChange.ADD),
+                new PermChange(PermChange.ROLE, "R9", "", PermChange.ADD, null, null,
+                        Map.of("roleNm", "새 역할", "roleDesc", "조회 전용으로 새로 만든 역할", "exceptRsn", "")),
+                new PermChange(PermChange.ROLEGROUP, "G9", "", PermChange.ADD, null, null, Map.of("roleGroupNm", "새 그룹")));
+        simResult = List.of(); // 비슷함 점검은 다른 시험이 본다
+        List<Map<String, Object>> out = svc.apply(req("Y", null));
+
+        assertThat(out.get(0)).containsEntry("CHANGE_CNT", 5);
+        assertThat(calls.indexOf("newGroup:G9")).isLessThan(calls.indexOf("newRole:R9"));
+        assertThat(roleRows.get("R9")).isEqualTo(new PermApplyStore.RoleRow("새 역할", "조회 전용으로 새로 만든 역할", "B", "Y", null));
+        assertThat(dtlRows).extracting(d -> d.getTargetTp() + "/" + d.getOpTp() + "/" + d.getBeforeVal() + "/" + d.getAfterVal())
+                .containsExactly("ROLEGROUP/ADD/null/NM=새 그룹|DESC=",
+                        "ROLE/ADD/null/NM=새 역할|DESC=조회 전용으로 새로 만든 역할|KIND=B|USE=Y|EXC=",
+                        "USER_GRP/ADD/N/Y", "GRP_ROLE/ADD/N/Y", "ROLE_OBJ/ADD/null/BTN=find|POPUP=");
+        assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("R9");
+    }
+
+    @Test
+    @DisplayName("소속 기간: 있는 행 ADD = 덮어쓰기(이력 UPD), UPD 빈 종료일 = 상시, 같은 값 = no-op")
+    void userGroupPeriods() throws Exception {
+        LocalDate end = LocalDate.now().plusDays(10);
+        draft(new PermChange(PermChange.USER_GRP, "u1", "G1", PermChange.ADD, null, null,
+                Map.of("endDate", end.toString(), "periodRsn", "팀 이동")));
+        svc.apply(req("Y", null));
+        assertThat(periods.get("u1|G1").end()).isEqualTo(end.atStartOfDay());
+
+        PermChange back = new PermChange(PermChange.USER_GRP, "u1", "G1", PermChange.UPD, null, null,
+                Map.of("endDate", "", "periodRsn", "이동 취소"));
+        draft(back);
+        svc.apply(req("Y", null));
+        assertThat(periods.get("u1|G1").end()).isNull();
+
+        draft(back);
+        assertThat(svc.apply(req("Y", null)).get(0)).containsEntry("CHANGE_CNT", 0);
+
+        assertThat(dtlRows).extracting(d -> d.getOpTp() + "/" + d.getBeforeVal() + "/" + d.getAfterVal())
+                .containsExactly("UPD/END=|RSN=/END=" + end + "|RSN=팀 이동",
+                        "UPD/END=" + end + "|RSN=팀 이동/END=|RSN=이동 취소");
+    }
+
+    @Test
+    @DisplayName("이중 방어: 검사를 지나쳐도 마지막 SYSADMIN 소속에 종료일 = 그 다음 날 0명이라 PERM_LAST_SYSADMIN")
+    void lastSysadminEndDateRejected() throws Exception {
+        groupRoles.put("G9", new TreeSet<>(Set.of("SYSADMIN")));
+        userGroups.get("u3").add("G9");
+        PermChangeValidator open = new PermChangeValidator(lookup) {
+            @Override public void check(List<PermChange> changes, Mode mode) { }
+        };
+        PermApplyService s = new PermApplyService(drafts, store, open, fp, provider(PermGraphLoader.class, loader),
+                provider(PermResolver.class, new DefaultPermResolver(CLOCK)),
+                provider(ImpactCalculator.class, new DefaultImpactCalculator(CLOCK)), identity, events::add, CLOCK, guard);
+        draft(new PermChange(PermChange.USER_GRP, "u3", "G9", PermChange.UPD, null, null,
+                Map.of("endDate", "2026-12-31", "periodRsn", "교대")));
+
+        assertThatThrownBy(() -> s.apply(req("Y", null))).hasMessageStartingWith("PERM_LAST_SYSADMIN: 2026-12-31 ");
+        assertThat(hisRows).isEmpty();
+        assertThat(events).isEmpty();
     }
 
     /** 커밋만 흉내 내는 트랜잭션 관리자(동기화는 Spring 이 실제로 돌린다). */

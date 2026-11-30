@@ -17,6 +17,7 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.entity.SecPermDraft;
 import com.dongkuk.dmes.mcm.entity.SecPermHis;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
+import com.dongkuk.dmes.mcm.entity.SecRole;
 import com.dongkuk.dmes.mcm.repository.SecPermDraftRepository;
 import com.dongkuk.dmes.mcm.security.perm.ImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.PermChange;
@@ -24,6 +25,7 @@ import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermResolver;
 import com.dongkuk.dmes.mcm.security.perm.PermTokens;
+import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,14 +38,17 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -60,7 +65,8 @@ import java.util.function.BiFunction;
  *   <li>메모 1,000자 이하(V-006, {@code VALIDATION_ERROR}). 변경의 범위가 기준 지문에 없으면 {@code PERM_DRAFT_CORRUPT}</li>
  *   <li>잠금({@link PermApplyStore#lockScopes}, WAIT 5) — 키 하나의 TreeSet(종류·키 오름차순: group → object → role → user).
  *       <ul>
- *         <li>지문 범위(기준 지문 키 = 변경 범위): USER_GRP → {@code user:KEY1}, GRP_ROLE → {@code group:KEY1}, ROLE_OBJ → {@code role:KEY1}</li>
+ *         <li>지문 범위(기준 지문 키 = 변경 범위): USER_GRP → {@code user:KEY1}, GRP_ROLE → {@code group:KEY1}, ROLE_OBJ → {@code role:KEY1},
+ *             ROLE → {@code role:KEY1}, ROLEGROUP → {@code group:KEY1}</li>
  *         <li>잠금 전용 키(지문 비교에는 쓰지 않는다): USER_GRP → {@code group:KEY2}, GRP_ROLE → {@code role:KEY2},
  *             ROLE_OBJ ADD·UPD → {@code object:KEY2}(TB_MCM_SEC_OBJ). 검사(SYSADMIN 을 가진 그룹인가 V-009, 오브젝트 허용 값 V-002)가
  *             읽는 행을 다른 적용이 같은 때 바꾸지 못하게 한다 — 예: 다른 관리자가 그룹 G 에 SYSADMIN 을 붙이는 중이면
@@ -75,8 +81,11 @@ import java.util.function.BiFunction;
  *       → 메모 앞 {@code [유사] R≈S 92.0% · 사유: …} 를 붙인 합계 1,000자 초과 = {@code VALIDATION_ERROR}.
  *       그 뒤 잃는 사람 ≥ 1 이고 confirmLoss ≠ Y 이면 {@code PERM_NEED_CONFIRM: {잃는 사람 수}}(XV-001, FE 가 수를 확인 창에 보인다)
  *       — 막힐 적용에 잃는 사람 확인을 먼저 묻지 않는다</li>
- *   <li>쓰기 — USER_GRP → TB_MCM_SEC_USER_MAPPING, GRP_ROLE → TB_MCM_SEC_ROLEGROUP_MAPPING, ROLE_OBJ → TB_MCM_SEC_ROLE_PERM → flush.
- *       옛 TB_MCM_SEC_PERM·TB_MCM_SEC_ROLE_MAPPING 은 쓰지 않는다(D10). 제약 위반 = {@code PERM_CONFLICT: {범위}}</li>
+ *   <li>쓰기 — 초안 순서와 관계없이 ROLEGROUP → TB_MCM_SEC_ROLEGROUP, ROLE → TB_MCM_SEC_ROLE, USER_GRP → TB_MCM_SEC_USER_MAPPING,
+ *       GRP_ROLE → TB_MCM_SEC_ROLEGROUP_MAPPING, ROLE_OBJ → TB_MCM_SEC_ROLE_PERM 순(같은 종류 안은 초안 순서) → flush.
+ *       새 그룹·역할은 넣자마자 flush 한다(연결 FK 보다 먼저. 같은 ID 가 이미 있으면 {@code PERM_CONFLICT: group:G}·{@code role:R}).
+ *       옛 TB_MCM_SEC_PERM·TB_MCM_SEC_ROLE_MAPPING 은 쓰지 않는다(D10). 제약 위반 = {@code PERM_CONFLICT: {범위}}.
+ *       SYSADMIN 보유자 확인은 지금(0명·본인 해제)과, SYSADMIN 그룹 소속에 종료일을 쓴 경우 그 다음 날(0명)을 본다</li>
  *   <li>이력 머리 TB_MCM_SEC_PERM_HIS + 줄 TB_MCM_SEC_PERM_HIS_DTL(실제로 쓴 변경만). 머리 PK 위반 = {@code PERM_BUSY}</li>
  *   <li>초안 행 삭제 → flush</li>
  *   <li>커밋 뒤(afterCommit) {@link RoleChangedEvent} 발행(Q-023). 실패·롤백이면 발행하지 않는다</li>
@@ -96,6 +105,9 @@ import java.util.function.BiFunction;
  * <p><b>쓰기 규칙</b>(Q-032 — 아무 일도 없는 변경은 이력 줄도 없다):
  * <ul>
  *   <li>USER_GRP·GRP_ROLE ADD = 연결이 없을 때만 넣는다. DEL = native DELETE 의 지운 행 수로 판정(0 = no-op)</li>
+ *   <li>USER_GRP ADD 인데 행이 이미 있으면(끝난 소속 포함, DB 행 기준) 시작·종료일이 같을 때 no-op, 다르면 시작·종료·사유를 덮어쓴다(이력 UPD).
+ *       USER_GRP UPD = 종료일(없음·빈 글 = 상시)·사유만. 행이 없으면 {@code NOT_FOUND}, 값이 같으면 no-op</li>
+ *   <li>ROLE ADD = 종류 기본 B, 예외 사유 빈 글 = null. ROLE UPD = 보낸 칸만, 바뀌는 것이 없으면 no-op. ROLEGROUP 은 ADD 만</li>
  *   <li>ROLE_OBJ ADD·UPD = 행이 없으면 넣고(이력 OP_TP=ADD), 있으면 BTN·POPUP 을 바꾸고 DATA_PERM 은 그대로(OP_TP=UPD).
  *       값이 같으면(토큰 집합 비교) 아무 일도 없다. 영향 계산의 {@code PermGraph.applyChanges} 가 ADD·UPD 를 같은 upsert 로
  *       다루므로 쓰기도 같게 둔다. 이력의 OP_TP 는 요청 OP 가 아니라 실제로 한 일이다. UPD 는 편집한 값만 쓴다 — 오브젝트 밖 옛 값은 버려진다(Q-033)</li>
@@ -108,14 +120,17 @@ import java.util.function.BiFunction;
  *       이미 있으면 다음 수. 남은 위험: 여러 노드가 같은 밀리초에 같은 일련을 고르면 머리 PK 위반 → {@code PERM_BUSY}(다시 시도하면 된다).
  *       DB 시퀀스는 마이그레이션이 필요해 perm-core 결정 대기</li>
  *   <li>USER_GRP·GRP_ROLE: ADD = {@code N} → {@code Y}, DEL = {@code Y} → {@code N}(연결 있음 여부)</li>
+ *   <li>USER_GRP 기간: ADD 에 시작·종료·사유 가운데 하나라도 있으면 후 값 {@code Y|END=…|RSN=…}. UPD(기간 덮어쓰기 포함)는 전·후
+ *       {@code END=2027-02-28|RSN=…}(상시 = {@code END=}). 시작일은 이력 값에 없다(계약 §3.3)</li>
+ *   <li>ROLE: {@code NM=…|DESC=…|KIND=B|USE=Y|EXC=…}(ADD 전 = null). ROLEGROUP: {@code NM=…|DESC=…}. 2,000자 규칙은 ROLE_OBJ 와 같다</li>
  *   <li>ROLE_OBJ: {@code BTN=find,save|POPUP=lotPop}(정리된 쉼표 목록, POPUP 이 비면 {@code BTN=find|POPUP=}). 행이 없으면 null.
  *       2,000자(코드 포인트)를 넘으면 앞 1,999자 + {@code …}</li>
- *   <li>KEY1·KEY2 = PermChange 의 key1·key2, SEQ_NO = 1부터 쓴 순서(초안 순서)</li>
+ *   <li>KEY1·KEY2 = PermChange 의 key1·key2, SEQ_NO = 1부터 쓴 순서(종류 순, 같은 종류 안은 초안 순서)</li>
  *   <li>CHANGE_CNT = 실제로 쓴 줄 수(이력 줄 수). GAIN_USER_CNT·LOSE_USER_CNT = 6번의 다시 계산한 값</li>
  * </ul>
  * 쓴 줄이 0건이어도(모두 no-op) 머리 한 줄은 남기고 초안을 지운다 — 적용했다는 사실은 남긴다. 그때 이벤트는 내지 않는다.
  *
- * <p><b>이벤트 roleIds</b> = 쓴 ROLE_OBJ 의 KEY1 ∪ 쓴 GRP_ROLE 의 KEY2 ∪ 쓴 USER_GRP 그룹이 가진 역할(적용 전 그래프 ∪ 적용 후 그래프).
+ * <p><b>이벤트 roleIds</b> = 쓴 ROLE·ROLE_OBJ 의 KEY1 ∪ 쓴 GRP_ROLE 의 KEY2 ∪ 쓴 USER_GRP 그룹이 가진 역할(적용 전 그래프 ∪ 적용 후 그래프).
  * USER_GRP 그룹에 역할이 하나도 없으면(전·후 모두) roleIds 가 빌 수 있다 — 그래도 발행한다: {@code UserPermCache} 는 roleIds 와
  * 무관하게 전체를 무효화한다(D30). BFF 리스너는 빈 roleIds 면 돌아가지만, 그때는 권한이 실제로 바뀌지 않았다.
  *
@@ -145,6 +160,10 @@ public class PermApplyService {
 
     static final String LINK_ON = "Y";
     static final String LINK_OFF = "N";
+
+    /** 쓰기 순서 — 연결·퍼미션이 가리키는 그룹·역할이 먼저. */
+    private static final List<String> WRITE_ORDER = List.of(PermChange.ROLEGROUP, PermChange.ROLE, PermChange.USER_GRP,
+            PermChange.GRP_ROLE, PermChange.ROLE_OBJ);
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
@@ -235,10 +254,10 @@ public class PermApplyService {
 
         // 2-1. SYSADMIN 잠금 + 적용 전 보유자(c5 c). 범위 잠금보다 먼저 — 옛 화면 저장도 SYSADMIN 잠금을 쓰기 전에 먼저 잡으므로
         //      「SYSADMIN → 범위 행」 한 순서가 되어 교착하지 않는다.
-        //      보유자를 줄일 수 있는 변경(USER_GRP·GRP_ROLE DEL)이 있거나, 범위 잠금이 SYSADMIN 역할 행을 잡을 때(GRP_ROLE … SYSADMIN)
+        //      보유자를 줄일 수 있는 변경(mayReduceSysadmin)이 있거나, 범위 잠금이 SYSADMIN 역할 행을 잡을 때(GRP_ROLE … SYSADMIN)
         //      먼저 잠근다 — 뒤 경우를 빼면 「그룹 행 → SYSADMIN 행」 순서가 생겨 화면 저장과 교착한다(리뷰).
         //      넣기·퍼미션 값만 바꾸는 적용끼리는 줄 세우지 않는다.
-        SysadminGuard.Check sysadminCheck = mayReduceSysadmin(changes) || locksSysadminRole(changes)
+        SysadminGuard.Check sysadminCheck = mayReduceSysadmin(changes, sysadminGuard.today()) || locksSysadminRole(changes)
                 ? sysadminGuard.begin(BUSY) : null;
 
         // 3. 잠금 — 지문 범위 ∪ 잠금 전용 키, 한 TreeSet(종류·키 순)
@@ -277,10 +296,14 @@ public class PermApplyService {
         } catch (DataIntegrityViolationException e) {
             throw conflictOnWrite(scopes, e);
         }
+        List<PermChange> done = applied.stream().map(Applied::change).toList();
+        PermGraph after = before.applyChanges(done);
         // 7-1. 적용 뒤 활성 SYSADMIN 보유자 0명·본인 해제 = 적용 전체 거절(롤백, 초안 남음)
         if (sysadminCheck != null) {
             sysadminCheck.verify(SysadminGuard.PERM_LAST_SYSADMIN, LAST_SYSADMIN_MSG,
                     SysadminGuard.PERM_SELF_LOCKOUT, SELF_LOCKOUT_MSG);
+            // 7-2. 이중 방어 — SYSADMIN 그룹 소속에 종료일을 쓴 경우(검사가 막지만) 그 다음 날 0명도 거절
+            sysadminGuard.verifyFutureEnd(sysadminEndDays(done, before, after), SysadminGuard.PERM_LAST_SYSADMIN);
         }
 
         // 8. 이력
@@ -325,8 +348,7 @@ public class PermApplyService {
 
         // 10. 커밋 뒤 이벤트
         if (!applied.isEmpty()) {
-            List<PermChange> done = applied.stream().map(Applied::change).toList();
-            publishAfterCommit(new RoleChangedEvent(roleIdsOf(done, before, before.applyChanges(done))));
+            publishAfterCommit(new RoleChangedEvent(roleIdsOf(done, before, after)));
         }
         return List.of(new PermBenchResultRow(applyId, applied.size()).toRow());
     }
@@ -371,24 +393,57 @@ public class PermApplyService {
         return out;
     }
 
-    /** SYSADMIN 보유자가 줄 수 있는 변경 — 사람↔그룹·그룹↔역할 연결 빼기(작업대는 USE_TP·기간을 바꾸지 않는다). */
-    static boolean mayReduceSysadmin(List<PermChange> changes) {
+    /**
+     * SYSADMIN 보유자가 줄 수 있는 변경 — 사람↔그룹·그룹↔역할 연결 빼기, 소속에 종료일이나 미래 시작일 두기, SYSADMIN 역할의 USE_TP 바꾸기.
+     * 검사 전(그룹이 SYSADMIN 그룹인지 알기 전)에 부르므로 넓게 잡는다. 날짜는 yyyy-MM-dd 글 비교(형식은 뒤의 검사가 거른다).
+     */
+    static boolean mayReduceSysadmin(List<PermChange> changes, LocalDate today) {
         for (PermChange c : changes) {
-            if (PermChange.DEL.equals(c.op())
-                && (PermChange.USER_GRP.equals(c.tp()) || PermChange.GRP_ROLE.equals(c.tp()))) {
+            boolean del = PermChange.DEL.equals(c.op());
+            if (del && (PermChange.USER_GRP.equals(c.tp()) || PermChange.GRP_ROLE.equals(c.tp()))) {
+                return true;
+            }
+            if (!del && PermChange.USER_GRP.equals(c.tp())) {
+                String end = c.attr("endDate");
+                String start = c.attr("startDate");
+                if ((end != null && !end.isBlank()) || (start != null && start.compareTo(today.toString()) > 0)) {
+                    return true;
+                }
+            }
+            if (PermChange.ROLE.equals(c.tp()) && c.attr("useTp") != null && SysadminGuard.isSysadminRoleId(c.key1())) {
                 return true;
             }
         }
         return false;
     }
 
-    /** 범위 잠금이 SYSADMIN 역할 행(role:SYSADMIN·role:ROLE_SYSADMIN)을 잡는가 — GRP_ROLE KEY2 · ROLE_OBJ KEY1. */
+    /** 범위 잠금이 SYSADMIN 역할 행(role:SYSADMIN·role:ROLE_SYSADMIN)을 잡는가 — GRP_ROLE KEY2 · ROLE_OBJ·ROLE KEY1. */
     static boolean locksSysadminRole(List<PermChange> changes) {
         for (PermChange c : changes) {
             if (PermChange.GRP_ROLE.equals(c.tp()) && CommPermQueryRepository.isSysadmin(c.key2())) return true;
-            if (PermChange.ROLE_OBJ.equals(c.tp()) && CommPermQueryRepository.isSysadmin(c.key1())) return true;
+            if ((PermChange.ROLE_OBJ.equals(c.tp()) || PermChange.ROLE.equals(c.tp()))
+                    && CommPermQueryRepository.isSysadmin(c.key1())) return true;
         }
         return false;
+    }
+
+    /** 이번에 SYSADMIN 그룹(적용 전 ∪ 적용 후에 SYSADMIN 역할이 든 그룹) 소속에 쓴 종료일들. */
+    private static List<LocalDate> sysadminEndDays(List<PermChange> done, PermGraph before, PermGraph after) {
+        List<LocalDate> out = new ArrayList<>();
+        for (PermChange c : done) {
+            if (!PermChange.USER_GRP.equals(c.tp()) || PermChange.DEL.equals(c.op())) {
+                continue;
+            }
+            LocalDateTime end = day(c.attr("endDate"));
+            if (end != null && (hasSysadmin(before, c.key2()) || hasSysadmin(after, c.key2()))) {
+                out.add(end.toLocalDate());
+            }
+        }
+        return out;
+    }
+
+    private static boolean hasSysadmin(PermGraph g, String groupId) {
+        return g.groupRoles().getOrDefault(groupId, Set.of()).stream().anyMatch(SysadminGuard::isSysadminRoleId);
     }
 
     /** 잠금 전용 키 — USER_GRP group:KEY2, GRP_ROLE role:KEY2, ROLE_OBJ ADD·UPD object:KEY2. */
@@ -419,54 +474,155 @@ public class PermApplyService {
     // ────────────────────────────────────────────────────────────────
 
     List<Applied> write(List<PermChange> changes) {
+        List<PermChange> ordered = new ArrayList<>(changes);
+        ordered.sort(Comparator.comparingInt(c -> WRITE_ORDER.indexOf(c.tp()))); // 안정 정렬 — 같은 종류는 초안 순서
         List<Applied> out = new ArrayList<>();
-        for (PermChange c : changes) {
-            boolean add = PermChange.ADD.equals(c.op());
-            boolean del = PermChange.DEL.equals(c.op());
+        for (PermChange c : ordered) {
             switch (c.tp()) {
-                case PermChange.USER_GRP -> {
-                    if (add && !store.userGroupExists(c.key1(), c.key2())) {
-                        store.insertUserGroup(c.key1(), c.key2());
-                        out.add(new Applied(c, PermChange.ADD, LINK_OFF, LINK_ON));
-                    } else if (del && store.deleteUserGroup(c.key1(), c.key2())) {
-                        out.add(new Applied(c, PermChange.DEL, LINK_ON, LINK_OFF));
-                    }
-                }
-                case PermChange.GRP_ROLE -> {
-                    if (add && !store.groupRoleExists(c.key1(), c.key2())) {
-                        store.insertGroupRole(c.key1(), c.key2());
-                        out.add(new Applied(c, PermChange.ADD, LINK_OFF, LINK_ON));
-                    } else if (del && store.deleteGroupRole(c.key1(), c.key2())) {
-                        out.add(new Applied(c, PermChange.DEL, LINK_ON, LINK_OFF));
-                    }
-                }
-                case PermChange.ROLE_OBJ -> {
-                    if (del) {
-                        store.deleteRolePerm(c.key1(), c.key2()).ifPresent(gone ->
-                                out.add(new Applied(c, PermChange.DEL, permVal(gone.btnPerm(), gone.popupPerm()), null)));
-                    } else {
-                        String btn = PermTokens.join(PermTokens.parse(c.btnPerm()));
-                        String popup = emptyToNull(PermTokens.join(PermTokens.parse(c.popupPerm())));
-                        Optional<PermApplyStore.PermRow> row = store.findRolePerm(c.key1(), c.key2());
-                        if (row.isEmpty()) {
-                            store.insertRolePerm(c.key1(), c.key2(), btn, popup);
-                            out.add(new Applied(c, PermChange.ADD, null, permVal(btn, popup)));
-                        } else if (!sameTokens(row.get().btnPerm(), btn) || !sameTokens(row.get().popupPerm(), popup)) {
-                            store.updateRolePerm(c.key1(), c.key2(), btn, popup);
-                            out.add(new Applied(c, PermChange.UPD,
-                                    permVal(row.get().btnPerm(), row.get().popupPerm()), permVal(btn, popup)));
-                        }
-                    }
-                }
+                case PermChange.ROLEGROUP -> writeRoleGroup(c, out);
+                case PermChange.ROLE -> writeRole(c, out);
+                case PermChange.USER_GRP -> writeUserGroup(c, out);
+                case PermChange.GRP_ROLE -> writeGroupRole(c, out);
+                case PermChange.ROLE_OBJ -> writeRoleObj(c, out);
                 default -> throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": 알 수 없는 TP 입니다 (" + c.tp() + ")");
             }
         }
         return out;
     }
 
+    private void writeRoleGroup(PermChange c, List<Applied> out) {
+        String name = c.attr("roleGroupNm");
+        String desc = emptyToNull(c.attr("roleGroupDesc"));
+        store.insertRoleGroup(c.key1(), name, desc);
+        flushNew(PermDraftFingerprint.GROUP + c.key1());
+        out.add(new Applied(c, PermChange.ADD, null, clip("NM=" + orEmpty(name) + "|DESC=" + orEmpty(desc))));
+    }
+
+    private void writeRole(PermChange c, List<Applied> out) {
+        String target = PermDraftFingerprint.ROLE + c.key1();
+        if (PermChange.ADD.equals(c.op())) {
+            String kind = c.attr("roleKindTp") == null ? SecRole.KIND_BASE : c.attr("roleKindTp");
+            PermApplyStore.RoleRow row = new PermApplyStore.RoleRow(c.attr("roleNm"), c.attr("roleDesc"), kind, "Y",
+                    emptyToNull(c.attr("exceptRsn")));
+            store.insertRole(c.key1(), row.roleNm(), row.roleDesc(), row.roleKindTp(), row.exceptRsn());
+            flushNew(target);
+            out.add(new Applied(c, PermChange.ADD, null, roleVal(row)));
+            return;
+        }
+        PermApplyStore.RoleRow before = store.findRole(c.key1()).orElseThrow(() -> notFound(target));
+        PermApplyStore.RoleRow after = before.patched(c.attrs());
+        if (after.equals(before)) {
+            return;
+        }
+        if (!store.updateRole(c.key1(), c.attrs())) {
+            throw notFound(target);
+        }
+        out.add(new Applied(c, PermChange.UPD, roleVal(before), roleVal(after)));
+    }
+
+    private void writeUserGroup(PermChange c, List<Applied> out) {
+        String user = c.key1();
+        String group = c.key2();
+        if (PermChange.DEL.equals(c.op())) {
+            if (store.deleteUserGroup(user, group)) {
+                out.add(new Applied(c, PermChange.DEL, LINK_ON, LINK_OFF));
+            }
+            return;
+        }
+        String target = PermDraftFingerprint.USER + user + "," + PermDraftFingerprint.GROUP + group;
+        Optional<UserGroupPeriod> row = store.findUserGroup(user, group);
+        LocalDateTime end = day(c.attr("endDate"));
+        String rsn = emptyToNull(c.attr("periodRsn"));
+        if (PermChange.ADD.equals(c.op())) {
+            LocalDateTime start = day(c.attr("startDate"));
+            if (row.isEmpty()) {
+                store.insertUserGroup(user, group, start, end, rsn);
+                boolean permanent = start == null && end == null && rsn == null;
+                out.add(new Applied(c, PermChange.ADD, LINK_OFF,
+                        permanent ? LINK_ON : clip(LINK_ON + "|" + periodVal(end, rsn))));
+                return;
+            }
+            UserGroupPeriod old = row.get();
+            if (Objects.equals(old.start(), start) && Objects.equals(old.end(), end)) {
+                return;
+            }
+            if (!store.overwriteUserGroupPeriod(user, group, start, end, rsn)) {
+                throw notFound(target);
+            }
+            out.add(new Applied(c, PermChange.UPD, clip(periodVal(old.end(), old.rsn())), clip(periodVal(end, rsn))));
+            return;
+        }
+        UserGroupPeriod old = row.orElseThrow(() -> notFound(target));
+        if (Objects.equals(old.end(), end) && Objects.equals(old.rsn(), rsn)) {
+            return;
+        }
+        if (!store.updateUserGroupPeriod(user, group, end, rsn)) {
+            throw notFound(target);
+        }
+        out.add(new Applied(c, PermChange.UPD, clip(periodVal(old.end(), old.rsn())), clip(periodVal(end, rsn))));
+    }
+
+    private void writeGroupRole(PermChange c, List<Applied> out) {
+        if (PermChange.ADD.equals(c.op()) && !store.groupRoleExists(c.key1(), c.key2())) {
+            store.insertGroupRole(c.key1(), c.key2());
+            out.add(new Applied(c, PermChange.ADD, LINK_OFF, LINK_ON));
+        } else if (PermChange.DEL.equals(c.op()) && store.deleteGroupRole(c.key1(), c.key2())) {
+            out.add(new Applied(c, PermChange.DEL, LINK_ON, LINK_OFF));
+        }
+    }
+
+    private void writeRoleObj(PermChange c, List<Applied> out) {
+        if (PermChange.DEL.equals(c.op())) {
+            store.deleteRolePerm(c.key1(), c.key2()).ifPresent(gone ->
+                    out.add(new Applied(c, PermChange.DEL, permVal(gone.btnPerm(), gone.popupPerm()), null)));
+            return;
+        }
+        String btn = PermTokens.join(PermTokens.parse(c.btnPerm()));
+        String popup = emptyToNull(PermTokens.join(PermTokens.parse(c.popupPerm())));
+        Optional<PermApplyStore.PermRow> row = store.findRolePerm(c.key1(), c.key2());
+        if (row.isEmpty()) {
+            store.insertRolePerm(c.key1(), c.key2(), btn, popup);
+            out.add(new Applied(c, PermChange.ADD, null, permVal(btn, popup)));
+        } else if (!sameTokens(row.get().btnPerm(), btn) || !sameTokens(row.get().popupPerm(), popup)) {
+            store.updateRolePerm(c.key1(), c.key2(), btn, popup);
+            out.add(new Applied(c, PermChange.UPD, permVal(row.get().btnPerm(), row.get().popupPerm()), permVal(btn, popup)));
+        }
+    }
+
+    /** 새 그룹·역할 행을 바로 DB 로 보낸다 — 연결 FK 보다 먼저 있어야 하고, 같은 ID 경쟁(PK 위반)을 그 키의 충돌로 알린다. */
+    private void flushNew(String scopeKey) {
+        try {
+            store.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw conflictOnWrite(Set.of(scopeKey), e);
+        }
+    }
+
+    private static BusinessException notFound(String target) {
+        return new BusinessException(ErrorCode.INVALID_VALUE,
+                PermChangeValidator.NOT_FOUND + ": 변경 대상이 없습니다: " + target);
+    }
+
+    /** yyyy-MM-dd → 그날 0시. 없음·빈 글 = null(제한 없음). 형식은 검사({@link PermChangeValidator})가 이미 거른다. */
+    private static LocalDateTime day(String value) {
+        return value == null || value.isEmpty() ? null : LocalDate.parse(value).atStartOfDay();
+    }
+
+    private static String periodVal(LocalDateTime end, String rsn) {
+        return "END=" + (end == null ? "" : end.toLocalDate().toString()) + "|RSN=" + orEmpty(rsn);
+    }
+
+    private static String roleVal(PermApplyStore.RoleRow r) {
+        return clip("NM=" + orEmpty(r.roleNm()) + "|DESC=" + orEmpty(r.roleDesc()) + "|KIND=" + orEmpty(r.roleKindTp())
+                + "|USE=" + orEmpty(r.useTp()) + "|EXC=" + orEmpty(r.exceptRsn()));
+    }
+
     /** ROLE_OBJ 이력 값 {@code BTN=a,b|POPUP=c}. 2,000자(코드 포인트)를 넘으면 자른다. */
     static String permVal(String btn, String popup) {
-        String v = "BTN=" + PermTokens.join(PermTokens.parse(btn)) + "|POPUP=" + PermTokens.join(PermTokens.parse(popup));
+        return clip("BTN=" + PermTokens.join(PermTokens.parse(btn)) + "|POPUP=" + PermTokens.join(PermTokens.parse(popup)));
+    }
+
+    private static String clip(String v) {
         if (v.codePointCount(0, v.length()) <= VAL_MAX) {
             return v;
         }
@@ -495,12 +651,12 @@ public class PermApplyService {
     // 이벤트
     // ────────────────────────────────────────────────────────────────
 
-    /** ROLE_OBJ KEY1 ∪ GRP_ROLE KEY2 ∪ USER_GRP 그룹의 역할(before ∪ after). */
+    /** ROLE·ROLE_OBJ KEY1 ∪ GRP_ROLE KEY2 ∪ USER_GRP 그룹의 역할(before ∪ after). */
     static Set<String> roleIdsOf(List<PermChange> done, PermGraph before, PermGraph after) {
         Set<String> out = new TreeSet<>();
         for (PermChange c : done) {
             switch (c.tp()) {
-                case PermChange.ROLE_OBJ -> out.add(c.key1());
+                case PermChange.ROLE, PermChange.ROLE_OBJ -> out.add(c.key1());
                 case PermChange.GRP_ROLE -> out.add(c.key2());
                 case PermChange.USER_GRP -> {
                     out.addAll(before.groupRoles().getOrDefault(c.key2(), Set.of()));
@@ -577,6 +733,10 @@ public class PermApplyService {
     private static String trimToNull(String s) {
         String t = trimToEmpty(s);
         return t.isEmpty() ? null : t;
+    }
+
+    private static String orEmpty(String s) {
+        return s == null ? "" : s;
     }
 
     private static String emptyToNull(String s) {

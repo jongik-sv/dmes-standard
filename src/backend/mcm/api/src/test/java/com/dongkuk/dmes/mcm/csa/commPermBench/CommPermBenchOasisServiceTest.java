@@ -60,6 +60,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -351,6 +352,38 @@ class CommPermBenchOasisServiceTest {
         assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_VIEW' AND OBJECT_ID = 'objA'",
                 String.class)).isEqualTo("search,excelDown");
         assertThat(count("TB_MCM_SEC_PERM_HIS")).isZero();
+    }
+
+    // ── 역할 중복 방지 2단계 — 새 역할·그룹·소속 기간 ───────────────────
+
+    @Test
+    @DisplayName("saveDraft·loadDraft·apply — 평평한 칸(ROLE_NM·END_DATE 등)이 attrs 로 저장되어 다시 읽히고, 새 그룹·역할·기간 소속이 적용된다")
+    void draftWithAttrsApplied() {
+        String end = LocalDate.now().plusDays(10).toString();
+        Map<String, Object> member = change("USER_GRP", "u1", "G_NEW1", "ADD", null);
+        member.put("END_DATE", end);
+        member.put("PERIOD_RSN", "교대");
+        Map<String, Object> role = change("ROLE", "R_NEW1", "", "ADD", null);
+        role.put("ROLE_NM", "새 역할");
+        role.put("ROLE_DESC", "조회 전용으로 새로 만든 역할");
+        Map<String, Object> group = change("ROLEGROUP", "G_NEW1", "", "ADD", null);
+        group.put("ROLE_GROUP_NM", "새 그룹");
+        ok(call("saveDraft", Map.of(), Map.of("changes", List.of(member, role, group,
+                change("GRP_ROLE", "G_NEW1", "R_NEW1", "ADD", null),
+                change("ROLE_OBJ", "R_NEW1", "objA", "ADD", "search,excelDown")))));
+
+        assertThat(String.valueOf(grid(ok(call("loadDraft", Map.of(), Map.of())), "draft").get(0).get("CHANGES_JSON")))
+                .contains("\"roleNm\":\"새 역할\"", "\"roleGroupNm\":\"새 그룹\"", "\"endDate\":\"" + end + "\"",
+                        "\"periodRsn\":\"교대\"");
+
+        List<Map<String, Object>> result = grid(ok(call("apply",
+                Map.of("confirmLoss", "Y", "simReason", "시험용 새 역할입니다"), Map.of())), "result");
+        assertThat(result).singleElement().satisfies(r -> assertThat(r).satisfies(x -> assertNum(x, "CHANGE_CNT", 5)));
+        assertThat(jdbc.queryForObject("SELECT ROLE_NM || '/' || ROLE_KIND_TP FROM TB_MCM_SEC_ROLE WHERE ROLE_ID = 'R_NEW1'",
+                String.class)).isEqualTo("새 역할/B");
+        assertThat(rows(result(ok(call("searchBench", Map.of("roleGroupId", "G_NEW1"), Map.of()))), "userGroups"))
+                .anySatisfy(x -> assertThat(x).containsEntry("ROLE_GROUP_ID", "G_NEW1")
+                        .containsEntry("END_ACTIVE_DATE", end).containsEntry("PERIOD_RSN", "교대"));
     }
 
     // ── 역할 중복 방지 1단계(2026-11-30) ───────────────────────────────

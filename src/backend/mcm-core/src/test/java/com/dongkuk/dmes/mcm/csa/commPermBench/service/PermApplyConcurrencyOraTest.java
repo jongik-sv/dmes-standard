@@ -54,8 +54,10 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -104,6 +106,14 @@ class PermApplyConcurrencyOraTest {
     @Autowired PermDraftFingerprint fingerprint;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate jdbc;
+    @Autowired SecPermDraftRepository drafts;
+    @Autowired PermApplyRepository store;
+    @Autowired ObjectProvider<PermGraphLoader> loaders;
+    @Autowired ObjectProvider<PermResolver> resolvers;
+    @Autowired ObjectProvider<ImpactCalculator> calculators;
+    @Autowired SecurityIdentity identity;
+    @Autowired SysadminGuard sysadminGuard;
+    @Autowired DefaultPermChangeLookup changeLookup;
 
     private boolean insertedSysadmin;
     private ExecutorService pool;
@@ -443,6 +453,116 @@ class PermApplyConcurrencyOraTest {
         // GRP_ROLE KEY2(R1·R2) ∪ ROLE_OBJ KEY1(R2·R1) ∪ USER_GRP 그룹 G1 의 역할(전 R1, 후 R2)
         assertThat(EVENTS).singleElement().isInstanceOfSatisfying(RoleChangedEvent.class,
                 e -> assertThat(e.getRoleIds()).containsExactly(R1, R2));
+    }
+
+    @Test
+    @DisplayName("Oracle 새 그룹·역할: 한 초안으로 만들고 연결·퍼미션까지, 이어 역할 정보·소속 기간 수정 — 칸 값과 이력(V31 CK)")
+    void newRoleGroupThenUpdate() throws Exception {
+        String r9 = "T_B4_R9";
+        String g9 = "T_B4_G9";
+        String end = LocalDate.now().plusDays(10).toString();
+        draft(ADMIN_A,
+                PermChange.roleObj(r9, O2, PermChange.ADD, "find,save", ""),
+                PermChange.link(PermChange.GRP_ROLE, g9, r9, PermChange.ADD),
+                new PermChange(PermChange.USER_GRP, U1, g9, PermChange.ADD, null, null,
+                        Map.of("endDate", end, "periodRsn", "교대")),
+                new PermChange(PermChange.ROLE, r9, "", PermChange.ADD, null, null,
+                        Map.of("roleNm", "새 역할", "roleDesc", "조회 전용으로 새로 만든 역할", "roleKindTp", "A")),
+                new PermChange(PermChange.ROLEGROUP, g9, "", PermChange.ADD, null, null,
+                        Map.of("roleGroupNm", "새 그룹", "roleGroupDesc", "설명")));
+        assertThat(applyAs(ADMIN_A, "Y").get(0)).containsEntry("CHANGE_CNT", 5);
+
+        assertThat(jdbc.queryForMap("SELECT ROLE_NM, ROLE_KIND_TP, USE_TP, EXCEPT_RSN, "
+                + "CASE WHEN START_ACTIVE_DATE IS NULL THEN 'N' ELSE 'Y' END AS STARTED "
+                + "FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID = ?", r9))
+                .containsEntry("ROLE_NM", "새 역할").containsEntry("ROLE_KIND_TP", "A").containsEntry("USE_TP", "Y")
+                .containsEntry("EXCEPT_RSN", null).containsEntry("STARTED", "Y");
+        assertThat(jdbc.queryForObject("SELECT ROLE_GROUP_NM || '/' || ROLE_GROUP_DESC || '/' || USE_TP "
+                + "FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID = ?", String.class, g9)).isEqualTo("새 그룹/설명/Y");
+        String period = "SELECT TO_CHAR(END_ACTIVE_DATE, 'YYYY-MM-DD HH24:MI') || '/' || PERIOD_RSN "
+                + "FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING WHERE USER_ID = ? AND ROLE_GROUP_ID = ?";
+        assertThat(jdbc.queryForObject(period, String.class, U1, g9)).isEqualTo(end + " 00:00/교대");
+
+        draft(ADMIN_A,
+                new PermChange(PermChange.ROLE, r9, "", PermChange.UPD, null, null, Map.of("exceptRsn", "예외")),
+                new PermChange(PermChange.USER_GRP, U1, g9, PermChange.UPD, null, null,
+                        Map.of("endDate", "", "periodRsn", "상시 전환")));
+        String applyId = (String) applyAs(ADMIN_A, "Y").get(0).get("APPLY_ID");
+
+        assertThat(jdbc.queryForObject("SELECT EXCEPT_RSN || '/' || ROLE_NM FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID = ?",
+                String.class, r9)).isEqualTo("예외/새 역할");
+        assertThat(jdbc.queryForObject(period, String.class, U1, g9)).isEqualTo("/상시 전환");
+        assertThat(jdbc.queryForList("SELECT TARGET_TP || '/' || OP_TP || '/' || AFTER_VAL "
+                + "FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS_DTL WHERE APPLY_ID = ? ORDER BY SEQ_NO", String.class, applyId))
+                .containsExactly("ROLE/UPD/NM=새 역할|DESC=조회 전용으로 새로 만든 역할|KIND=A|USE=Y|EXC=예외",
+                        "USER_GRP/UPD/END=|RSN=상시 전환");
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // SYSADMIN 과 소속 기간 — 지금은 0명이 아니어도 나중에 0명이 되는 적용
+    // ────────────────────────────────────────────────────────────────
+
+    /**
+     * 상시 관리자 ADMIN_A(그룹 GSYS) 하나인 상태를 만들고 {@code body} 를 돌린 뒤 모두 되돌린다. 한 트랜잭션이라 DB 에 남는 것이 없고,
+     * 다른 시험이 남긴 SYSADMIN 소속은 판정에 끼지 않게 먼저 지운다(이 삭제도 되돌린다).
+     */
+    private void assertSysadminRejected(Callable<?> body, String message) {
+        assertThatThrownBy(() -> tx.executeWithoutResult(s -> {
+            jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING WHERE ROLE_GROUP_ID IN (SELECT ROLE_GROUP_ID "
+                    + "FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_ID IN ('SYSADMIN', 'ROLE_SYSADMIN'))");
+            if (count("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID = ?", SYSADMIN) == 0) {
+                jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP) VALUES (?, ?, 'Y')", SYSADMIN, SYSADMIN);
+            }
+            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP (ROLE_GROUP_ID, ROLE_GROUP_NM, USE_TP) VALUES (?, ?, 'Y')", GSYS, GSYS);
+            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES (?, ?)", GSYS, SYSADMIN);
+            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_A);
+            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES (?, ?)", ADMIN_A, GSYS);
+            try {
+                body.call();
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            s.setRollbackOnly();
+        })).isInstanceOf(BusinessException.class).hasMessageStartingWith(message);
+        assertThat(EVENTS).isEmpty();
+    }
+
+    @Test
+    @DisplayName("기간 소속이 든 그룹에 나중에 SYSADMIN 이 붙은 상태에서 상시 관리자를 빼면, 그 종료일 뒤 0명이라 PERM_LAST_SYSADMIN")
+    void removingPermanentAdminLeavesOnlyDatedHolder() {
+        LocalDate end = LocalDate.now().plusDays(10);
+        assertSysadminRejected(() -> {
+            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID, END_ACTIVE_DATE, PERIOD_RSN) "
+                    + "VALUES (?, ?, ?, '대행')", U1, G2, java.sql.Timestamp.valueOf(end.atStartOfDay()));
+            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES (?, ?)", G2, SYSADMIN);
+            draft(U1, PermChange.link(PermChange.USER_GRP, ADMIN_A, GSYS, PermChange.DEL));
+            return applyAs(U1, "Y");
+        }, "PERM_LAST_SYSADMIN: " + end + " ");
+    }
+
+    @Test
+    @DisplayName("이중 방어: 검사를 건너뛰어도 마지막 SYSADMIN 소속에 종료일·미래 시작일을 쓰면 적용 전체를 거절한다")
+    void datedLastSysadminRejectedEvenWithoutValidator() {
+        PermApplyService unchecked = new PermApplyService(drafts, store, new PermChangeValidator(changeLookup) {
+            @Override public void check(List<PermChange> changes, Mode mode) { }
+        }, fingerprint, loaders, resolvers, calculators, identity, EVENTS::add, sysadminGuard);
+        LocalDate end = LocalDate.now().plusDays(10);
+
+        assertSysadminRejected(() -> {
+            draft(ADMIN_B, new PermChange(PermChange.USER_GRP, ADMIN_A, GSYS, PermChange.UPD, null, null,
+                    Map.of("endDate", end.toString(), "periodRsn", "교대")));
+            CURRENT.set(ADMIN_B);
+            return unchecked.apply(req("Y", null));
+        }, "PERM_LAST_SYSADMIN: " + end + " ");
+
+        assertSysadminRejected(() -> {
+            draft(ADMIN_B, new PermChange(PermChange.USER_GRP, ADMIN_A, GSYS, PermChange.ADD, null, null,
+                    Map.of("startDate", LocalDate.now().plusDays(5).toString())));
+            CURRENT.set(ADMIN_B);
+            return unchecked.apply(req("Y", null));
+        }, "PERM_LAST_SYSADMIN: ");
     }
 
     // ────────────────────────────────────────────────────────────────

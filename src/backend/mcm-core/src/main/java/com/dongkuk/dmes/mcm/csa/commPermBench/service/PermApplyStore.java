@@ -7,9 +7,12 @@ package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
 import com.dongkuk.dmes.mcm.entity.SecPermHis;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
+import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -39,10 +42,52 @@ public interface PermApplyStore {
      */
     Set<String> lockScopes(Collection<String> keys);
 
-    // ── USER_GRP (TB_MCM_SEC_USER_MAPPING) ──
-    boolean userGroupExists(String userId, String roleGroupId);
+    /**
+     * 역할 한 행 가운데 초안이 바꿀 수 있는 칸(TB_MCM_SEC_ROLE). null 칸은 null 그대로.
+     * {@link #patched} 가 「보낸 칸만 바꾼다」의 정본이다 — 서비스(바뀐 것이 있는지·이력 값)와 저장소(쓰기)가 같이 쓴다.
+     */
+    record RoleRow(String roleNm, String roleDesc, String roleKindTp, String useTp, String exceptRsn) {
+        /** attrs(roleNm·roleDesc·roleKindTp·useTp·exceptRsn) 가운데 있는 키만 바꾼 행. exceptRsn 빈 글 = null(지움). */
+        public RoleRow patched(Map<String, String> attrs) {
+            String except = attrs.getOrDefault("exceptRsn", exceptRsn);
+            return new RoleRow(attrs.getOrDefault("roleNm", roleNm), attrs.getOrDefault("roleDesc", roleDesc),
+                    attrs.getOrDefault("roleKindTp", roleKindTp), attrs.getOrDefault("useTp", useTp),
+                    except == null || except.isEmpty() ? null : except);
+        }
+    }
 
-    void insertUserGroup(String userId, String roleGroupId);
+    // ── ROLEGROUP (TB_MCM_SEC_ROLEGROUP) ──
+
+    /** 새 역할 그룹. USE_TP='Y', START_ACTIVE_DATE=지금. 이미 있는 ID 는 {@link #flush} 에서 제약 위반. */
+    void insertRoleGroup(String roleGroupId, String roleGroupNm, String roleGroupDesc);
+
+    // ── ROLE (TB_MCM_SEC_ROLE) ──
+
+    Optional<RoleRow> findRole(String roleId);
+
+    /** 새 역할. USE_TP='Y', START_ACTIVE_DATE=지금, PARENT_ROLE_ID·END_ACTIVE_DATE=null. */
+    void insertRole(String roleId, String roleNm, String roleDesc, String roleKindTp, String exceptRsn);
+
+    /** 보낸 칸만 바꾼다({@link RoleRow#patched}). 행이 없으면 false. */
+    boolean updateRole(String roleId, Map<String, String> attrs);
+
+    // ── USER_GRP (TB_MCM_SEC_USER_MAPPING) ──
+
+    /** 연결 행 그대로(기간 밖 행도). 없으면 empty — 로더가 거른 그래프가 아니라 DB 행으로 판정한다. */
+    Optional<UserGroupPeriod> findUserGroup(String userId, String roleGroupId);
+
+    /** 상시 연결 넣기. */
+    default void insertUserGroup(String userId, String roleGroupId) {
+        insertUserGroup(userId, roleGroupId, null, null, null);
+    }
+
+    void insertUserGroup(String userId, String roleGroupId, LocalDateTime start, LocalDateTime end, String rsn);
+
+    /** 종료일·사유만 바꾼다(시작일 유지). end null = 상시. 연결이 없으면 false. */
+    boolean updateUserGroupPeriod(String userId, String roleGroupId, LocalDateTime end, String rsn);
+
+    /** 시작·종료일·사유를 모두 덮어쓴다(끝난 소속을 다시 넣기). 연결이 없으면 false. */
+    boolean overwriteUserGroupPeriod(String userId, String roleGroupId, LocalDateTime start, LocalDateTime end, String rsn);
 
     /** native DELETE. 지운 행이 있으면 true. */
     boolean deleteUserGroup(String userId, String roleGroupId);

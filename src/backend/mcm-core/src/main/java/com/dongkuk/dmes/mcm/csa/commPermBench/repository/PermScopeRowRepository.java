@@ -45,9 +45,9 @@ public class PermScopeRowRepository implements PermScopeRowSource {
             }
         }
         for (List<String> ids : chunks(users)) {
-            for (Object[] r : query("SELECT USER_ID, ROLE_GROUP_ID FROM " + S
+            for (Object[] r : query("SELECT USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE, PERIOD_RSN FROM " + S
                     + "TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (:ids)", ids)) {
-                put(out, PermDraftFingerprint.USER + str(r[0]), str(r[1]));
+                put(out, PermDraftFingerprint.USER + str(r[0]), userLine(str(r[1]), str(r[2]), str(r[3]), str(r[4])));
             }
         }
         for (List<String> ids : chunks(groups)) {
@@ -55,11 +55,21 @@ public class PermScopeRowRepository implements PermScopeRowSource {
                     + "TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_GROUP_ID IN (:ids)", ids)) {
                 put(out, PermDraftFingerprint.GROUP + str(r[0]), str(r[1]));
             }
+            for (Object[] r : query("SELECT ROLE_GROUP_ID, ROLE_GROUP_NM, ROLE_GROUP_DESC, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE FROM "
+                    + S + "TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID IN (:ids)", ids)) {
+                put(out, PermDraftFingerprint.GROUP + str(r[0]),
+                        masterLine("GROUP", str(r[1]), str(r[2]), str(r[3]), str(r[4]), str(r[5])));
+            }
         }
         for (List<String> ids : chunks(roles)) {
             for (Object[] r : query("SELECT ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM FROM " + S
                     + "TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID IN (:ids)", ids)) {
                 put(out, PermDraftFingerprint.ROLE + str(r[0]), roleLine(str(r[1]), str(r[2]), str(r[3]), str(r[4])));
+            }
+            for (Object[] r : query("SELECT ROLE_ID, ROLE_NM, ROLE_DESC, ROLE_KIND_TP, USE_TP, EXCEPT_RSN FROM " + S
+                    + "TB_MCM_SEC_ROLE WHERE ROLE_ID IN (:ids)", ids)) {
+                put(out, PermDraftFingerprint.ROLE + str(r[0]),
+                        masterLine("ROLE", str(r[1]), str(r[2]), str(r[3]), str(r[4]), str(r[5])));
             }
         }
         return out;
@@ -78,6 +88,21 @@ public class PermScopeRowRepository implements PermScopeRowSource {
     static String roleLine(String objectId, String btn, String popup, String data) {
         char sep = PermScopeRowSource.FIELD_SEP;
         return objectId + sep + btn + sep + popup + sep + data;
+    }
+
+    /** 사람 범위 한 줄. 상시(시작·종료·사유가 모두 빔)는 그룹 ID 그대로 — 기간이 없던 때의 지문과 같게 둔다. */
+    static String userLine(String groupId, String start, String end, String rsn) {
+        if (start.isEmpty() && end.isEmpty() && rsn.isEmpty()) {
+            return groupId;
+        }
+        char sep = PermScopeRowSource.FIELD_SEP;
+        return groupId + sep + start + sep + end + sep + rsn;
+    }
+
+    /** 역할·그룹 행 한 줄 = US 종류 US 값… — 맨 앞 US 로 연결·퍼미션 줄과 겹치지 않는다. */
+    static String masterLine(String kind, String... values) {
+        char sep = PermScopeRowSource.FIELD_SEP;
+        return sep + kind + sep + String.join(String.valueOf(sep), values);
     }
 
     static <T> List<List<T>> chunks(List<T> all) {
