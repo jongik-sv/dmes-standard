@@ -315,6 +315,32 @@ class RoleCleanPlanTest {
     }
 
     @Test
+    void checkRetire_mergeIntoExistingRoleWithDataPermFails() {
+        // 남길 역할 A 의 DATA_PERM 줄은 초안이 건드리지 않아도 B 를 받던 사람에게 새로 간다
+        PermGraph before = mergeGraph().obj("A", "O9", "q", null, "DP").build();
+        List<PermChange> d = List.of(
+                PermChange.link(PermChange.GRP_ROLE, "G1", "B", PermChange.DEL),
+                PermChange.link(PermChange.GRP_ROLE, "G1", "A", PermChange.ADD),
+                PermChange.link(PermChange.GRP_ROLE, "G2", "B", PermChange.DEL),
+                roleUpd("B", "MERGE", "A"));
+        assertThat(RoleCleanPlan.checkRetire(before, before.applyChanges(d), d).get(0).failCd()).isEqualTo("DATA_PERM");
+    }
+
+    @Test
+    void checkRetire_splitReusingExistingRoleWithDataPermFails() {
+        // 나눈 부분 대신 다시 쓰는 기존 역할 E 에 DATA_PERM
+        PermGraph before = splitGraph().obj("E", "O3", "searchC", null, "DP").build();
+        List<PermChange> d = List.of(
+                PermChange.roleObj("R1", "O1", PermChange.ADD, "searchA,save", "pp"),
+                PermChange.roleObj("R1", "O2", PermChange.ADD, "searchB", null),
+                PermChange.link(PermChange.GRP_ROLE, "G1", "X", PermChange.DEL),
+                PermChange.link(PermChange.GRP_ROLE, "G1", "R1", PermChange.ADD),
+                PermChange.link(PermChange.GRP_ROLE, "G1", "E", PermChange.ADD),
+                roleUpd("X", "SPLIT", "R1,E"));
+        assertThat(RoleCleanPlan.checkRetire(before, before.applyChanges(d), d).get(0).failCd()).isEqualTo("DATA_PERM");
+    }
+
+    @Test
     void checkRetire_unrelatedGroupDelForSamePersonIsNotLoss() {
         PermGraph before = splitGraph().obj("Z", "OZ", "zoom", null).group("GU", "Z").user("u1", "G1", "GU").build();
         // X 를 R1,R2 로 나눠 O1~O3 를 모두 지킨다. 같은 초안이 u1 의 무관한 그룹 GU 도 뗀다.

@@ -340,16 +340,11 @@ public final class RoleCleanPlan {
                     lose++;
                 }
             }
-            boolean dataPerm = false;
-            if (retireTp != null) {
-                dataPerm = hasDataPerm(before.rolePerms().get(role));
-                for (PermChange c : changes) {
-                    if (c != null && PermChange.ROLE_OBJ.equals(c.tp()) && into.contains(c.key1())) {
-                        RolePerm p = before.rolePerms().getOrDefault(c.key1(), Map.of()).get(c.key2());
-                        dataPerm |= p != null && p.dataPerm() != null && !p.dataPerm().isBlank();
-                    }
-                }
-            }
+            // 없애는 역할뿐 아니라 대신 들어가는 기존 역할(다시 쓰기·합치기의 남길 역할)에 DATA_PERM 이 있어도 막는다
+            // — 그 역할을 새로 받는 사람이 데이터 권한까지 조용히 받지 않게. 초안의 새 역할은 before 에 줄이 없다.
+            boolean dataPerm = retireTp != null
+                    && (hasDataPerm(before.rolePerms().get(role))
+                            || into.stream().anyMatch(r -> hasDataPerm(before.rolePerms().get(r))));
             String fail = null;
             if (groupLeft) {
                 fail = "GROUP_LEFT";
