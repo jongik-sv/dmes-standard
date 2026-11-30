@@ -313,4 +313,21 @@ class RoleCleanPlanTest {
         assertThat(w.failCd()).isEqualTo("GROUP_LEFT");
         assertThat(w.retireTp()).isNull();
     }
+
+    @Test
+    void checkRetire_unrelatedGroupDelForSamePersonIsNotLoss() {
+        PermGraph before = splitGraph().obj("Z", "OZ", "zoom", null).group("GU", "Z").user("u1", "G1", "GU").build();
+        // X 를 R1,R2 로 나눠 O1~O3 를 모두 지킨다. 같은 초안이 u1 의 무관한 그룹 GU 도 뗀다.
+        List<PermChange> d = List.of(
+                PermChange.roleObj("R1", "O1", PermChange.ADD, "searchA,save", "pp"),
+                PermChange.roleObj("R1", "O2", PermChange.ADD, "searchB", null),
+                PermChange.roleObj("R2", "O3", PermChange.ADD, "searchC", null),
+                PermChange.link(PermChange.GRP_ROLE, "G1", "X", PermChange.DEL),
+                PermChange.link(PermChange.GRP_ROLE, "G1", "R1", PermChange.ADD),
+                PermChange.link(PermChange.GRP_ROLE, "G1", "R2", PermChange.ADD),
+                PermChange.link(PermChange.GRP_ROLE, "GU", "Z", PermChange.DEL),
+                roleUpd("X", "SPLIT", "R1,R2"));
+        Retire r = RoleCleanPlan.checkRetire(before, before.applyChanges(d), d).get(0);
+        assertThat(r.failCd()).isNull();
+    }
 }

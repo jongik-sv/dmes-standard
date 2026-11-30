@@ -282,7 +282,7 @@ public final class RoleCleanPlan {
     /**
      * 적용 전·후 그래프로 없앤 역할(ROLE UPD useTp=N) 검사. 순서 = 변경 목록에서 처음 나온 역할 순.
      * 잃는/얻는 사람 = (적용 전 이 역할을 받던 사람 + 적용 후 대신 들어간 역할을 받는 사람) 중 권한 합집합이 줄거나 는 사람.
-     * failCd 는 GROUP_LEFT → INTO_MISSING → LOSS(SPLIT 만) → DATA_PERM 순. INTO_MISSING·DATA_PERM 은 retireTp 가 있을 때만 본다.
+     * failCd 는 GROUP_LEFT → INTO_MISSING → LOSS(SPLIT 만, 이 역할이 주던 낱개가 그 사람에게서 사라질 때만) → DATA_PERM 순. INTO_MISSING·DATA_PERM 은 retireTp 가 있을 때만 본다.
      */
     public static List<Retire> checkRetire(PermGraph before, PermGraph after, List<PermChange> changes) {
         Map<String, PermChange> targets = new LinkedHashMap<>();
@@ -321,6 +321,15 @@ public final class RoleCleanPlan {
             }
             int gain = 0;
             int lose = 0;
+            Set<String> xTok = vb.roleTokens(role);
+            boolean xLoss = false;
+            for (String u : RoleSimilarity.usersOf(before, role)) {
+                Set<String> provided = new HashSet<>(xTok);
+                provided.retainAll(vb.userTokens(u));
+                if (!va.userTokens(u).containsAll(provided)) {
+                    xLoss = true;
+                }
+            }
             for (String u : affected) {
                 Set<String> b = vb.userTokens(u);
                 Set<String> a = va.userTokens(u);
@@ -346,7 +355,7 @@ public final class RoleCleanPlan {
                 fail = "GROUP_LEFT";
             } else if (intoMissing) {
                 fail = "INTO_MISSING";
-            } else if ("SPLIT".equals(retireTp) && lose > 0) {
+            } else if ("SPLIT".equals(retireTp) && xLoss) {
                 fail = "LOSS";
             } else if (dataPerm) {
                 fail = "DATA_PERM";
