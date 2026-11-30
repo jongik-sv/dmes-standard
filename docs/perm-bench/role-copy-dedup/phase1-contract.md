@@ -31,6 +31,7 @@
 ## 2. 결정 (메인 조정자, 2026-11-30)
 
 - **R1 action 권한 검사**: M2 첫 5분에 서버가 action 마다 `TB_MCM_SEC_OBJ.BTN_PERM` 을 검사하는지 확인. 검사하면 ① 새 action 을 기존 버튼 권한(조회 = `search`)에 묶는 길이 있으면 그것 ② 없으면 데이터 전용 flyway 다음 번호(`flyway-migration-add` 스킬) 허용 — 2단계 스키마는 그다음 번호로. 고른 안을 메인에 보고
+  - **확정(15:25)**: 서버가 action 마다 검사(EndpointPermissionFilter → UserPermCache, PermKey=module/oasis/objId/action) → ② 데이터 전용 **V30**(mcmapuser): commPermBench OBJ.BTN_PERM 에 3 action + searchBench 가진 역할 퍼미션에 3 조회 action. 소유 = mac p1-actions. **2단계 스키마 = V31 부터**
 - **R3 apply 잠금**: 승인. 무거운 계산 = impact(잠금 밖). apply 잠금 안 = 이미 읽은 그래프로 바뀐 역할 × 전체 역할만 메모리에서 다시 확인. 전체 쌍 계산 금지
 - **R4 SYSADMIN**: core 는 `SysadminGuard.isSysadminRoleId` 만 사용. 비교 대상에서 제외, item 7 목록에서는 맨 위 별도 줄
 - **R5**: 「표준 조회⊂편집 쌍 제외」 = 화면 100% 같고 큰 역할에만 있는 값이 편집용(save·delete·approve 등)뿐이면 포함 목록에서 제외. 30일 기준 생성일 = adapter 가 `C_AT` 따로 읽음. 폴더 = `CommPermQueryRepository.objMenus()` 의 `ObjMenu.folderId`(대표 행, WEB 우선)
