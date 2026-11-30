@@ -83,21 +83,21 @@ function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { role
           disabled={!roleId || sys}
           onClick={() => roleId && onCompare(roleId)}
         >
-          <IconArrowsDiff size={16} />
+          <IconArrowsDiff size={14} />
         </Button>
       )}
-      <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={16} />} disabled={!roleId} />
+      <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={14} />} disabled={!roleId} />
       {onEditRole && (
         <Button size="mini" ariaLabel={EDIT_LABEL} title={sys ? "시스템 관리자 역할은 고치지 않습니다" : EDIT_LABEL} disabled={!roleId || sys} onClick={() => roleId && onEditRole(roleId)}>
-          <IconEdit size={16} />
+          <IconEdit size={14} />
         </Button>
       )}
       {onAddRole && (
         <Button size="mini" ariaLabel={ADD_LABEL} title={ADD_LABEL} onClick={onAddRole}>
-          <IconUserPlus size={16} />
+          <IconUserPlus size={14} />
         </Button>
       )}
-      <LegacyIconButton target="role" mode="new" label="역할 추가" icon={<IconPlus size={16} />} />
+      <LegacyIconButton target="role" mode="new" label="역할 추가" icon={<IconPlus size={14} />} />
     </>
   );
 }

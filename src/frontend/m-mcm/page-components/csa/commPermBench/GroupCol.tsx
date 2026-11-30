@@ -50,11 +50,11 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
           <ColSort label="그룹 정렬" value={sort} onChange={setSort} testId="pb-sort-group" />
           {onAddPeriod && canEdit && (
             <Button size="mini" ariaLabel={PERIOD_LABEL} title={PERIOD_LABEL} disabled={!userId} onClick={onAddPeriod}>
-              <IconCalendarPlus size={16} />
+              <IconCalendarPlus size={14} />
             </Button>
           )}
-          <LegacyIconButton target="group" mode="edit" id={groupId} label="고른 역할 그룹 편집" icon={<IconPencil size={16} />} disabled={!groupId} />
-          <LegacyIconButton target="group" mode="new" label="역할 그룹 추가" icon={<IconPlus size={16} />} />
+          <LegacyIconButton target="group" mode="edit" id={groupId} label="고른 역할 그룹 편집" icon={<IconPencil size={14} />} disabled={!groupId} />
+          <LegacyIconButton target="group" mode="new" label="역할 그룹 추가" icon={<IconPlus size={14} />} />
         </>
       }
       hint={

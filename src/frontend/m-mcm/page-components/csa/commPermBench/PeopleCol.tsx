@@ -52,11 +52,11 @@ export const PeopleCol = memo(function PeopleCol({ userId, canEdit, onSelect, on
           <ColSort label="사람 정렬" value={sort} onChange={setSort} testId="pb-sort-user" />
           {onTeamMove && canEdit && (
             <Button size="mini" ariaLabel={MOVE_LABEL} title={MOVE_LABEL} disabled={!userId} onClick={onTeamMove}>
-              <IconArrowsExchange size={16} />
+              <IconArrowsExchange size={14} />
             </Button>
           )}
-          <LegacyIconButton target="user" mode="edit" id={userId} label="고른 사람 편집" icon={<IconPencil size={16} />} disabled={!userId} />
-          <LegacyIconButton target="user" mode="new" label="사용자 추가" icon={<IconPlus size={16} />} />
+          <LegacyIconButton target="user" mode="edit" id={userId} label="고른 사람 편집" icon={<IconPencil size={14} />} disabled={!userId} />
+          <LegacyIconButton target="user" mode="new" label="사용자 추가" icon={<IconPlus size={14} />} />
         </>
       }
       hint={

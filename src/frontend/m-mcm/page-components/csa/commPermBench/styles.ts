@@ -28,7 +28,9 @@ export const PERM_BENCH_CSS = `
 .pb-panel-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--color-border-light); flex-wrap: wrap; }
 .pb-panel-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
 .pb-count { font-size: 12px; padding: 0 7px; border-radius: 9px; background: var(--color-primary-soft); color: var(--color-primary); font-variant-numeric: tabular-nums; }
-.pb-icobtns { display: inline-flex; gap: 4px; margin-left: auto; }
+.pb-icobtns { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+/* 칸 머리 아이콘 버튼 = 정렬 토글(.cm-sort-btn 24px·아이콘 14)과 같은 크기 */
+.pb-icobtns .form-button { --button-height: 24px; height: 24px; min-height: 24px; min-width: 24px; padding: 0 var(--spacing-xs); }
 .pb-colhint { padding: 7px 10px; font-size: 12px; color: var(--color-text-muted); border-bottom: 1px solid var(--color-border-light); display: flex; flex-direction: column; gap: 6px; }
 .pb-scroll { flex: 1 1 0; min-height: 120px; overflow: auto; padding: 4px; }
 .pb-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

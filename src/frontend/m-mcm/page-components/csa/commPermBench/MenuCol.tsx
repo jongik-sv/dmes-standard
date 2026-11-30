@@ -254,9 +254,9 @@ export const MenuCol = memo(function MenuCol({
 
   const icons = (
     <>
-      <LegacyIconButton target="menu" mode="edit" id={selectedMenuId} label={`메뉴 수정 — 「${objName}」의 메뉴 이름·위치·순서·표시`} icon={<IconMenu2 size={16} />} disabled={!objectId} />
-      <LegacyIconButton target="obj" mode="edit" id={objectId} label={`오브젝트 수정 — ${objectId ?? ""}의 이름·사용 여부·사용 가능한 버튼`} icon={<IconBox size={16} />} disabled={!objectId} />
-      <LegacyIconButton target="obj" mode="new" label="오브젝트 추가" icon={<IconPlus size={16} />} />
+      <LegacyIconButton target="menu" mode="edit" id={selectedMenuId} label={`메뉴 수정 — 「${objName}」의 메뉴 이름·위치·순서·표시`} icon={<IconMenu2 size={14} />} disabled={!objectId} />
+      <LegacyIconButton target="obj" mode="edit" id={objectId} label={`오브젝트 수정 — ${objectId ?? ""}의 이름·사용 여부·사용 가능한 버튼`} icon={<IconBox size={14} />} disabled={!objectId} />
+      <LegacyIconButton target="obj" mode="new" label="오브젝트 추가" icon={<IconPlus size={14} />} />
     </>
   );
 
