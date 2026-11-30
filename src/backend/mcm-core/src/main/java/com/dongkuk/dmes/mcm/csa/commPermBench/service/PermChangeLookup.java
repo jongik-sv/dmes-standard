@@ -29,6 +29,14 @@ public interface PermChangeLookup {
     /** 주어진 ID 중 DB 에 있는 것. */
     Set<String> existing(Target kind, Collection<String> ids);
 
+    /**
+     * 주어진 ID 중 DB 에 대소문자만 다른 것까지 포함해 이미 있는 것(요청한 표기 그대로). 새 ID 중복 검사용.
+     * 기본 = {@link #existing}(시험 가짜용).
+     */
+    default Set<String> takenIds(Target kind, Collection<String> ids) {
+        return existing(kind, ids);
+    }
+
     /** 로그인 사용자가 SYSADMIN 역할을 가졌는가. */
     boolean currentUserIsSysadmin();
 

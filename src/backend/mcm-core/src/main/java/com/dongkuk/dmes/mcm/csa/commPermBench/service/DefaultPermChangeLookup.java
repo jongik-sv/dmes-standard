@@ -87,6 +87,25 @@ public class DefaultPermChangeLookup implements PermChangeLookup {
         return out;
     }
 
+    /** searchByFilter 는 대소문자 무시 부분 일치라서 같은 ID 만 다시 거른다. */
+    @Override
+    public Set<String> takenIds(Target kind, Collection<String> ids) {
+        Set<String> out = new HashSet<>();
+        for (String id : ids) {
+            boolean taken = switch (kind) {
+                case USER -> users.existsById(id);
+                case GROUP -> groups.searchByFilter(id, null, null).stream()
+                        .anyMatch(g -> id.equalsIgnoreCase(g.getRoleGroupId()));
+                case ROLE -> roles.searchByFilter(id, null, null).stream()
+                        .anyMatch(r -> id.equalsIgnoreCase(r.getRoleId()));
+            };
+            if (taken) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
     @Override
     public Map<String, Set<String>> rolesOfGroups(Collection<String> groupIds) {
         Map<String, Set<String>> out = new HashMap<>();
