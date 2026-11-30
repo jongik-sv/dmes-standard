@@ -14,6 +14,7 @@ import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchApplyRequest;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchResultRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.GroupSimilarity;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.entity.SecPermDraft;
 import com.dongkuk.dmes.mcm.entity.SecPermHis;
@@ -70,7 +71,7 @@ import java.util.function.BiFunction;
  *         <li>지문 범위(기준 지문 키 = 변경 범위): USER_GRP → {@code user:KEY1}, GRP_ROLE → {@code group:KEY1}, ROLE_OBJ → {@code role:KEY1},
  *             ROLE → {@code role:KEY1}, ROLEGROUP → {@code group:KEY1}</li>
  *         <li>잠금 전용 키(지문 비교에는 쓰지 않는다): USER_GRP → {@code group:KEY2}, GRP_ROLE → {@code role:KEY2},
- *             ROLE_OBJ ADD·UPD → {@code object:KEY2}(TB_MCM_SEC_OBJ). 검사(SYSADMIN 을 가진 그룹인가 V-009, 오브젝트 허용 값 V-002)가
+ *             ROLE UPD(retireTp) → {@code role:intoRoleIds}(없앤 역할 검사가 읽는 대신 역할), ROLE_OBJ ADD·UPD → {@code object:KEY2}(TB_MCM_SEC_OBJ). 검사(SYSADMIN 을 가진 그룹인가 V-009, 오브젝트 허용 값 V-002)가
  *             읽는 행을 다른 적용이 같은 때 바꾸지 못하게 한다 — 예: 다른 관리자가 그룹 G 에 SYSADMIN 을 붙이는 중이면
  *             G 에 사람을 넣는 적용은 기다렸다가 PERM_FORBIDDEN 을 받는다</li>
  *       </ul></li>
@@ -79,7 +80,8 @@ import java.util.function.BiFunction;
  *   <li>범위 지문 비교(기준 지문 키만) — 다르면 {@code PERM_CONFLICT: user:u1,role:R2}(XV-002)</li>
  *   <li>영향 다시 계산({@link PermImpactCalculator}, loadAll · 후보 = before ∪ after).
  *       이어서 같은 그래프로 비슷함 점검({@link RoleSimilarity#checkDraft} — 바뀐 역할 × 전체 역할만, 전체 쌍 계산 없음, 결정 R3):
- *       BLOCK ≥ 1 = {@code PERM_SIM_SAME: R1=S1,…} → WARN 인데 simReason 5자 미만 = {@code PERM_SIM_REASON: R1,…}
+ *       BLOCK ≥ 1 = {@code PERM_SIM_SAME: R1=S1,…} → 없앤 역할 검사({@link RoleCleanPlan#checkRetire}, retireTp 있는 ROLE UPD 만):
+ *       잃는 사람 = {@code PERM_SPLIT_LOSS: role:R}, 그 밖 = {@code PERM_BAD_VALUE: role:R group|into|dataPerm} → WARN 인데 simReason 5자 미만 = {@code PERM_SIM_REASON: R1,…}
  *       → 메모 앞 {@code [유사] R≈S 92.0% · 사유: …} 를 붙인 합계 1,000자 초과 = {@code VALIDATION_ERROR}.
  *       예외({@link PermRoleWarnings} FOLDER_MULTI 역할 · 권한이 기존 그룹과 같은 새 그룹)도 같은 사유 칸을 요구하고
  *       {@code [예외] R, G=H} 로 적는다(둘 다 있으면 {@code [유사] … · [예외] … · 사유: …}).
@@ -124,9 +126,9 @@ import java.util.function.BiFunction;
  *       이미 있으면 다음 수. 남은 위험: 여러 노드가 같은 밀리초에 같은 일련을 고르면 머리 PK 위반 → {@code PERM_BUSY}(다시 시도하면 된다).
  *       DB 시퀀스는 마이그레이션이 필요해 perm-core 결정 대기</li>
  *   <li>USER_GRP·GRP_ROLE: ADD = {@code N} → {@code Y}, DEL = {@code Y} → {@code N}(연결 있음 여부)</li>
- *   <li>USER_GRP 기간: ADD 에 시작·종료·사유 가운데 하나라도 있으면 후 값 {@code Y|END=…|RSN=…}. UPD(기간 덮어쓰기 포함)는 전·후
- *       {@code END=2027-02-28|RSN=…}(상시 = {@code END=}). 시작일은 이력 값에 없다(계약 §3.3)</li>
- *   <li>ROLE: {@code NM=…|DESC=…|KIND=B|USE=Y|EXC=…}(ADD 전 = null). ROLEGROUP: {@code NM=…|DESC=…}. 2,000자 규칙은 ROLE_OBJ 와 같다</li>
+ *   <li>USER_GRP 기간: ADD 에 시작·종료·사유 가운데 하나라도 있으면 후 값 {@code Y|START=…|END=…|RSN=…}. UPD(기간 덮어쓰기 포함)는 전·후
+ *       {@code START=2026-12-01|END=2027-02-28|RSN=…}(없는 날 = 빈 값, 상시 = {@code END=})</li>
+ *   <li>ROLE: {@code NM=…|DESC=…|KIND=B|USE=Y|EXC=…}(ADD 전 = null). retireTp 가 있는 UPD 후 값에는 {@code |RETIRE=SPLIT>R_1,R_2}. ROLEGROUP: {@code NM=…|DESC=…}. 2,000자 규칙은 ROLE_OBJ 와 같다</li>
  *   <li>ROLE_OBJ: {@code BTN=find,save|POPUP=lotPop}(정리된 쉼표 목록, POPUP 이 비면 {@code BTN=find|POPUP=}). 행이 없으면 null.
  *       2,000자(코드 포인트)를 넘으면 앞 1,999자 + {@code …}</li>
  *   <li>KEY1·KEY2 = PermChange 의 key1·key2, SEQ_NO = 1부터 쓴 순서(종류 순, 같은 종류 안은 초안 순서)</li>
@@ -151,6 +153,7 @@ public class PermApplyService {
     static final String BUSY = "PERM_BUSY";
     static final String SIM_SAME = "PERM_SIM_SAME";
     static final String SIM_REASON = "PERM_SIM_REASON";
+    static final String SPLIT_LOSS = "PERM_SPLIT_LOSS";
     /** simReason 최소 길이(코드 포인트). */
     static final int SIM_REASON_MIN = 5;
     static final String BAD_VALUE = PermChangeValidator.BAD_VALUE;
@@ -291,8 +294,11 @@ public class PermApplyService {
                 .compute(before, changes, 0);
         // 6-1. 비슷함 점검·예외(같은 그래프) → 메모 앞 [유사] … · [예외] …
         PermGraph planned = before.applyChanges(changes);
-        memo = simMemo(simCheck.apply(before, changes), exceptions(before, planned, changes),
-                trimToNull(r.getSimReason()), memo);
+        List<RoleSimilarity.Check> checks = simCheck.apply(before, changes);
+        rejectSame(checks);
+        // 6-2. 합치기·나누기로 없앤 역할(같은 그래프, 대상 역할만) — 같은 역할 BLOCK 다음, 사유 요구 앞
+        rejectRetire(RoleCleanPlan.checkRetire(before, planned, changes));
+        memo = simMemo(checks, exceptions(before, planned, changes), trimToNull(r.getSimReason()), memo);
         if (impact.loseUserCnt() > 0 && !confirmLoss) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, NEED_CONFIRM + ": " + impact.loseUserCnt());
         }
@@ -376,22 +382,53 @@ public class PermApplyService {
         return out;
     }
 
+    /** 비슷함 BLOCK 이 하나라도 있으면 PERM_SIM_SAME. */
+    private static void rejectSame(List<RoleSimilarity.Check> checks) {
+        TreeSet<String> blocks = new TreeSet<>();
+        for (RoleSimilarity.Check c : checks) {
+            if (c.verdict() == RoleSimilarity.Verdict.BLOCK) {
+                blocks.add(c.roleId() + "=" + orUnknown(PermImpactService.simRoleId(c)));
+            }
+        }
+        if (!blocks.isEmpty()) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, SIM_SAME + ": " + String.join(",", blocks));
+        }
+    }
+
+    /**
+     * 없앤 역할 검사 결과로 거절한다(첫 대상). retireTp 가 없는 「사용 안 함」은 막지 않는다 — 잃는 사람 확인이 맡는다.
+     * LOSS 는 confirmLoss=Y 로도 넘기지 못한다.
+     */
+    private static void rejectRetire(List<RoleCleanPlan.Retire> retired) {
+        for (RoleCleanPlan.Retire t : retired) {
+            if (t.retireTp() == null || t.failCd() == null) {
+                continue;
+            }
+            String target = PermDraftFingerprint.ROLE + t.roleId();
+            if ("LOSS".equals(t.failCd())) {
+                throw new BusinessException(ErrorCode.BUSINESS_ERROR, SPLIT_LOSS + ": " + target);
+            }
+            String field = switch (t.failCd()) {
+                case "GROUP_LEFT" -> "group";
+                case "INTO_MISSING" -> "into";
+                case "DATA_PERM" -> "dataPerm";
+                default -> t.failCd();
+            };
+            throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": " + target + " " + field);
+        }
+    }
+
     /**
      * 비슷함 점검·예외로 거절하거나 메모를 만든다. BLOCK = PERM_SIM_SAME, WARN·예외인데 사유 5자 미만 = PERM_SIM_REASON,
      * 합친 메모 1,000자 초과 = VALIDATION_ERROR. 둘 다 없으면 메모 그대로(사유는 버린다).
      */
     static String simMemo(List<RoleSimilarity.Check> checks, Map<String, String> exceptions, String reason, String memo) {
-        TreeSet<String> blocks = new TreeSet<>();
+        rejectSame(checks);
         Map<String, RoleSimilarity.Check> warns = new TreeMap<>();
         for (RoleSimilarity.Check c : checks) {
-            if (c.verdict() == RoleSimilarity.Verdict.BLOCK) {
-                blocks.add(c.roleId() + "=" + orUnknown(PermImpactService.simRoleId(c)));
-            } else if (c.verdict() == RoleSimilarity.Verdict.WARN) {
+            if (c.verdict() == RoleSimilarity.Verdict.WARN) {
                 warns.put(c.roleId(), c);
             }
-        }
-        if (!blocks.isEmpty()) {
-            throw new BusinessException(ErrorCode.BUSINESS_ERROR, SIM_SAME + ": " + String.join(",", blocks));
         }
         if (warns.isEmpty() && exceptions.isEmpty()) {
             return memo;
@@ -449,12 +486,14 @@ public class PermApplyService {
         return false;
     }
 
-    /** 범위 잠금이 SYSADMIN 역할 행(role:SYSADMIN·role:ROLE_SYSADMIN)을 잡는가 — GRP_ROLE KEY2 · ROLE_OBJ·ROLE KEY1. */
+    /** 범위 잠금이 SYSADMIN 역할 행(role:SYSADMIN·role:ROLE_SYSADMIN)을 잡는가 — GRP_ROLE KEY2 · ROLE_OBJ·ROLE KEY1 · retire 의 intoRoleIds. */
     static boolean locksSysadminRole(List<PermChange> changes) {
         for (PermChange c : changes) {
             if (PermChange.GRP_ROLE.equals(c.tp()) && CommPermQueryRepository.isSysadmin(c.key2())) return true;
             if ((PermChange.ROLE_OBJ.equals(c.tp()) || PermChange.ROLE.equals(c.tp()))
                     && CommPermQueryRepository.isSysadmin(c.key1())) return true;
+            if (PermChange.ROLE.equals(c.tp()) && c.attr("retireTp") != null
+                    && PermChangeValidator.intoRoleIds(c).stream().anyMatch(CommPermQueryRepository::isSysadmin)) return true;
         }
         return false;
     }
@@ -478,13 +517,19 @@ public class PermApplyService {
         return g.groupRoles().getOrDefault(groupId, Set.of()).stream().anyMatch(SysadminGuard::isSysadminRoleId);
     }
 
-    /** 잠금 전용 키 — USER_GRP group:KEY2, GRP_ROLE role:KEY2, ROLE_OBJ ADD·UPD object:KEY2. */
+    /** 잠금 전용 키 — USER_GRP group:KEY2, GRP_ROLE role:KEY2, ROLE UPD(retireTp) role:intoRoleIds, ROLE_OBJ ADD·UPD object:KEY2. */
     static Set<String> lockOnlyKeys(List<PermChange> changes) {
         Set<String> out = new TreeSet<>();
         for (PermChange c : changes) {
             switch (c.tp()) {
                 case PermChange.USER_GRP -> out.add(PermDraftFingerprint.GROUP + c.key2());
                 case PermChange.GRP_ROLE -> out.add(PermDraftFingerprint.ROLE + c.key2());
+                // 이미 대신 역할을 가진 그룹은 GRP_ROLE 줄이 없다 — 검사 중 그 역할 퍼미션이 바뀌지 않게 함께 잠근다
+                case PermChange.ROLE -> {
+                    if (c.attr("retireTp") != null) {
+                        PermChangeValidator.intoRoleIds(c).forEach(r -> out.add(PermDraftFingerprint.ROLE + r));
+                    }
+                }
                 case PermChange.ROLE_OBJ -> {
                     if (!PermChange.DEL.equals(c.op())) {
                         out.add(OBJECT + c.key2());
@@ -549,7 +594,10 @@ public class PermApplyService {
         if (!store.updateRole(c.key1(), c.attrs())) {
             throw notFound(target);
         }
-        out.add(new Applied(c, PermChange.UPD, roleVal(before), roleVal(after)));
+        String retireTp = c.attr("retireTp");
+        String afterVal = retireTp == null ? roleVal(after)
+                : clip(roleVal(after) + "|RETIRE=" + retireTp + ">" + String.join(",", PermChangeValidator.intoRoleIds(c)));
+        out.add(new Applied(c, PermChange.UPD, roleVal(before), afterVal));
     }
 
     private void writeUserGroup(PermChange c, List<Applied> out) {
@@ -571,7 +619,7 @@ public class PermApplyService {
                 store.insertUserGroup(user, group, start, end, rsn);
                 boolean permanent = start == null && end == null && rsn == null;
                 out.add(new Applied(c, PermChange.ADD, LINK_OFF,
-                        permanent ? LINK_ON : clip(LINK_ON + "|" + periodVal(end, rsn))));
+                        permanent ? LINK_ON : clip(LINK_ON + "|" + periodVal(start, end, rsn))));
                 return;
             }
             UserGroupPeriod old = row.get();
@@ -581,7 +629,8 @@ public class PermApplyService {
             if (!store.overwriteUserGroupPeriod(user, group, start, end, rsn)) {
                 throw notFound(target);
             }
-            out.add(new Applied(c, PermChange.UPD, clip(periodVal(old.end(), old.rsn())), clip(periodVal(end, rsn))));
+            out.add(new Applied(c, PermChange.UPD, clip(periodVal(old.start(), old.end(), old.rsn())),
+                    clip(periodVal(start, end, rsn))));
             return;
         }
         UserGroupPeriod old = row.orElseThrow(() -> notFound(target));
@@ -591,7 +640,8 @@ public class PermApplyService {
         if (!store.updateUserGroupPeriod(user, group, end, rsn)) {
             throw notFound(target);
         }
-        out.add(new Applied(c, PermChange.UPD, clip(periodVal(old.end(), old.rsn())), clip(periodVal(end, rsn))));
+        out.add(new Applied(c, PermChange.UPD, clip(periodVal(old.start(), old.end(), old.rsn())),
+                clip(periodVal(old.start(), end, rsn))));
     }
 
     private void writeGroupRole(PermChange c, List<Applied> out) {
@@ -640,8 +690,12 @@ public class PermApplyService {
         return value == null || value.isEmpty() ? null : LocalDate.parse(value).atStartOfDay();
     }
 
-    private static String periodVal(LocalDateTime end, String rsn) {
-        return "END=" + (end == null ? "" : end.toLocalDate().toString()) + "|RSN=" + orEmpty(rsn);
+    private static String periodVal(LocalDateTime start, LocalDateTime end, String rsn) {
+        return "START=" + dayText(start) + "|END=" + dayText(end) + "|RSN=" + orEmpty(rsn);
+    }
+
+    private static String dayText(LocalDateTime at) {
+        return at == null ? "" : at.toLocalDate().toString();
     }
 
     private static String roleVal(PermApplyStore.RoleRow r) {

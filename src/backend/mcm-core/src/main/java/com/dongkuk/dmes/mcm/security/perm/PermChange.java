@@ -18,6 +18,9 @@ import java.util.Map;
  *   <li>ROLEGROUP: key1=groupId, key2="", 값은 attrs(roleGroupNm·roleGroupDesc)</li>
  * </ul>
  * USER_GRP 의 기간은 attrs(startDate·endDate·periodRsn, yyyy-MM-dd)로 싣는다.
+ *
+ * <p>ROLE UPD 가 합치기·나누기로 역할을 없애면 attrs {@code retireTp}({@link #RETIRE_MERGE}·{@link #RETIRE_SPLIT})와
+ * {@code intoRoleIds}(대신 들어가는 역할 ID, 쉼표 목록)를 {@code useTp=N} 과 함께 싣는다(계약 phase3 §3.3).
  */
 public record PermChange(String tp, String key1, String key2, String op,
                          String btnPerm, String popupPerm, Map<String, String> attrs) {
@@ -29,6 +32,9 @@ public record PermChange(String tp, String key1, String key2, String op,
     public static final String UPD = "UPD";
     public static final String ROLE = "ROLE";
     public static final String ROLEGROUP = "ROLEGROUP";
+    /** ROLE UPD attrs retireTp — 합치기·나누기. */
+    public static final String RETIRE_MERGE = "MERGE";
+    public static final String RETIRE_SPLIT = "SPLIT";
     /** 소속 종료일을 둘 수 있는 가장 먼 개월 수(오늘 기준). */
     public static final int MAX_PERIOD_MONTHS = 3;
 

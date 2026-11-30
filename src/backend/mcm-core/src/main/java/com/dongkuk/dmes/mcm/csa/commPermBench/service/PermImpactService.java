@@ -10,6 +10,7 @@ import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchImpactsRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchSummaryRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.GroupSimilarity;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.security.perm.ImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.PermChange;
@@ -31,7 +32,7 @@ import java.util.function.BiFunction;
 
 /**
  * impact action. 응답 = {@code Map} 키 {@code summary}(한 줄)·{@code impacts}(앞 {@value #MAX_ROWS} 줄)·{@code similar}·
- * {@code newAddon}·{@code groupSame}·{@code roleWarn}(뒤 셋 = 계약 phase2-contract.md §3.5), BPMN output="result".
+ * {@code newAddon}·{@code groupSame}·{@code roleWarn}(뒤 셋 = 계약 phase2-contract.md §3.5)·{@code retire}(phase3 §3.4), BPMN output="result".
  *
  * <p>그래프는 {@code loadAll()} 한 번만 읽는다. 후보 사용자(변경된 그룹·역할을 가진 사람)를 알려면 먼저 사용자→그룹→역할 연결
  * 전체를 봐야 하는데, {@code loadForUsers} 는 후보를 알아야 부를 수 있어 결국 전체를 한 번 읽고 다시 좁혀 읽게 된다(두 번 조회).
@@ -82,6 +83,7 @@ public class PermImpactService {
             empty.put("newAddon", List.of());
             empty.put("groupSame", List.of());
             empty.put("roleWarn", List.of());
+            empty.put("retire", List.of());
             return empty;
         }
         PermGraph before = require(loaders, "권한 그래프 로더(PermGraphLoader)").loadAll();
@@ -98,7 +100,17 @@ public class PermImpactService {
         out.put("roleWarn", warnings.check(before, after, changes).stream()
                 .map(w -> row("ROLE_ID", w.roleId(), "WARN_CD", w.warnCd(), "DETAIL", w.detail()))
                 .toList());
+        out.put("retire", retireRows(RoleCleanPlan.checkRetire(before, after, changes)));
         return out;
+    }
+
+    /** 없앤 역할(ROLE UPD useTp=N) 검사 줄. RETIRE_TP 가 null 이면 FAIL_CD(GROUP_LEFT)는 경고일 뿐 apply 를 막지 않는다. */
+    private static List<Map<String, Object>> retireRows(List<RoleCleanPlan.Retire> retired) {
+        return retired.stream()
+                .map(t -> row("ROLE_ID", t.roleId(), "RETIRE_TP", t.retireTp(),
+                        "INTO_ROLE_IDS", joinOrNull(t.intoRoleIds()), "GROUP_CNT", t.groupCnt(),
+                        "GAIN_USER_CNT", t.gainUserCnt(), "LOSE_USER_CNT", t.loseUserCnt(), "FAIL_CD", t.failCd()))
+                .toList();
     }
 
     /** 초안이 만든 그룹(ROLEGROUP ADD) 가운데 적용 후 권한이 기존 그룹과 같은 것(D22). */

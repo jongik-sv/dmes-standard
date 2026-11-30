@@ -497,7 +497,7 @@ class PermApplyConcurrencyOraTest {
         assertThat(jdbc.queryForList("SELECT TARGET_TP || '/' || OP_TP || '/' || AFTER_VAL "
                 + "FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS_DTL WHERE APPLY_ID = ? ORDER BY SEQ_NO", String.class, applyId))
                 .containsExactly("ROLE/UPD/NM=새 역할|DESC=조회 전용으로 새로 만든 역할|KIND=A|USE=Y|EXC=예외",
-                        "USER_GRP/UPD/END=|RSN=상시 전환");
+                        "USER_GRP/UPD/START=|END=|RSN=상시 전환");
     }
 
     // ────────────────────────────────────────────────────────────────

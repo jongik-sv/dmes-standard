@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -159,6 +160,8 @@ public class PermChangeValidator {
                 put(out, r, "EXCEPT_RSN", "exceptRsn", upd);
                 if (upd) {
                     put(out, r, "USE_TP", "useTp", false);
+                    put(out, r, "RETIRE_TP", "retireTp", false);
+                    put(out, r, "INTO_ROLE_IDS", "intoRoleIds", false);
                 }
             }
             case PermChange.ROLEGROUP -> {
@@ -326,6 +329,7 @@ public class PermChangeValidator {
                 require(oneOf(c.attr("roleKindTp"), "B", "A"), target, "roleKindTp");
                 require(oneOf(c.attr("useTp"), "Y", "N"), target, "useTp");
                 require(fits(c.attr("exceptRsn"), DESC_MAX), target, "exceptRsn");
+                require(retireOk(c), target, "retireTp");
             } else if (PermChange.ROLEGROUP.equals(c.tp())) {
                 String target = "group:" + c.key1();
                 require(c.key1().codePointCount(0, c.key1().length()) <= ID_MAX, target, "roleGroupId");
@@ -333,6 +337,27 @@ public class PermChangeValidator {
                 require(fits(c.attr("roleGroupDesc"), DESC_MAX), target, "roleGroupDesc");
             }
         }
+    }
+
+    /** retireTp 가 있으면 ROLE UPD·MERGE|SPLIT·useTp=N·intoRoleIds 1개 이상(자기 자신 없음). 없으면 통과. */
+    private static boolean retireOk(PermChange c) {
+        String tp = c.attr("retireTp");
+        if (tp == null) {
+            return true;
+        }
+        List<String> into = intoRoleIds(c);
+        return PermChange.UPD.equals(c.op())
+                && (PermChange.RETIRE_MERGE.equals(tp) || PermChange.RETIRE_SPLIT.equals(tp))
+                && "N".equals(c.attr("useTp")) && !into.isEmpty() && !into.contains(c.key1());
+    }
+
+    /** attrs intoRoleIds 를 trim 한 목록(빈 마디 제외). apply 잠금 키·이력 값도 쓴다. */
+    static List<String> intoRoleIds(PermChange c) {
+        String csv = c.attr("intoRoleIds");
+        if (csv == null) {
+            return List.of();
+        }
+        return Arrays.stream(csv.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 
     private static void require(boolean ok, String target, String field) {

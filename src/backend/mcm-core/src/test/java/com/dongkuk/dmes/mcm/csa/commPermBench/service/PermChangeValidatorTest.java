@@ -92,6 +92,23 @@ class PermChangeValidatorTest {
     }
 
     @Test
+    @DisplayName("없앤 역할: RETIRE_TP·INTO_ROLE_IDS 를 attrs 로 모으고, useTp=N·대신 역할(자기 아님) 없으면 PERM_BAD_VALUE")
+    void retireAttrs() {
+        List<PermChange> out = validator.validate(List.of(
+                row("ROLE", "R1", "", "UPD", "USE_TP", "N", "RETIRE_TP", "SPLIT", "INTO_ROLE_IDS", "R2,R3")));
+        assertThat(out.get(0).attrs()).containsEntry("retireTp", "SPLIT").containsEntry("intoRoleIds", "R2,R3");
+        validator.validate(List.of(row("ROLE", "R1", "", "UPD", "USE_TP", "N")));
+
+        String error = "PERM_BAD_VALUE: role:R1 retireTp";
+        fails(row("ROLE", "R1", "", "UPD", "RETIRE_TP", "MERGE", "INTO_ROLE_IDS", "R2"), error);
+        fails(row("ROLE", "R1", "", "UPD", "USE_TP", "Y", "RETIRE_TP", "MERGE", "INTO_ROLE_IDS", "R2"), error);
+        fails(row("ROLE", "R1", "", "UPD", "USE_TP", "N", "RETIRE_TP", "MERGE"), error);
+        fails(row("ROLE", "R1", "", "UPD", "USE_TP", "N", "RETIRE_TP", "MERGE", "INTO_ROLE_IDS", " , "), error);
+        fails(row("ROLE", "R1", "", "UPD", "USE_TP", "N", "RETIRE_TP", "SPLIT", "INTO_ROLE_IDS", "R2,R1"), error);
+        fails(row("ROLE", "R1", "", "UPD", "USE_TP", "N", "RETIRE_TP", "DROP", "INTO_ROLE_IDS", "R2"), error);
+    }
+
+    @Test
     @DisplayName("parse: 허용하지 않는 OP·KEY2 조합은 PERM_BAD_VALUE")
     void parseRejects() {
         for (Map<String, Object> r : List.of(

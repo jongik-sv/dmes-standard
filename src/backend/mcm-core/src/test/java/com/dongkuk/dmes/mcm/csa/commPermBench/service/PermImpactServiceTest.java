@@ -230,6 +230,24 @@ class PermImpactServiceTest {
     }
 
     @Test
+    @DisplayName("retire — 없앤 역할 한 줄(계약 칸), retireTp 없이도 그룹이 남으면 GROUP_LEFT")
+    @SuppressWarnings("unchecked")
+    void retireRows() {
+        Map<String, Object> res = service(List.of(
+                PermChange.link(PermChange.GRP_ROLE, "G2", "R2", PermChange.DEL),
+                PermChange.link(PermChange.GRP_ROLE, "G2", "R1", PermChange.ADD),
+                role("R2", PermChange.UPD, Map.of("useTp", "N", "retireTp", "SPLIT", "intoRoleIds", "R1")),
+                role("R1", PermChange.UPD, Map.of("useTp", "N"))), small(), true).impact();
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) res.get("retire");
+        assertThat(rows).extracting(r -> r.get("ROLE_ID"), r -> r.get("RETIRE_TP"), r -> r.get("INTO_ROLE_IDS"),
+                        r -> r.get("GROUP_CNT"), r -> r.get("FAIL_CD"))
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("R2", "SPLIT", "R1", 1, "LOSS"),
+                        org.assertj.core.groups.Tuple.tuple("R1", null, null, 1, "GROUP_LEFT"));
+        assertThat(rows.get(0)).containsEntry("LOSE_USER_CNT", 3).containsOnlyKeys("ROLE_ID", "RETIRE_TP",
+                "INTO_ROLE_IDS", "GROUP_CNT", "GAIN_USER_CNT", "LOSE_USER_CNT", "FAIL_CD");
+    }
+
+    @Test
     @DisplayName("newAddon — PLUS 인데 대신 줄 역할이 없으면 제안 ID·폴더 이름·B 를 든 그룹")
     @SuppressWarnings("unchecked")
     void newAddon() {
@@ -304,7 +322,8 @@ class PermImpactServiceTest {
     void serviceGrids() {
         Map<String, Object> res = service(List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "SAVE,DEL", "")),
                 small(), true).impact();
-        assertThat(res).containsOnlyKeys("summary", "impacts", "similar", "newAddon", "groupSame", "roleWarn");
+        assertThat(res).containsOnlyKeys("summary", "impacts", "similar", "newAddon", "groupSame", "roleWarn", "retire");
+        assertThat((List<?>) res.get("retire")).isEmpty();
         List<Map<String, Object>> summary = (List<Map<String, Object>>) res.get("summary");
         assertThat(summary).hasSize(1);
         assertThat(summary.get(0)).containsEntry("GAIN_USER_CNT", 2).containsEntry("LOSE_USER_CNT", 2).containsEntry("SCREEN_CNT", 1);

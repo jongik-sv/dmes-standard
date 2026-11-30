@@ -995,8 +995,90 @@ class PermApplyServiceTest {
         assertThat(svc.apply(req("Y", null)).get(0)).containsEntry("CHANGE_CNT", 0);
 
         assertThat(dtlRows).extracting(d -> d.getOpTp() + "/" + d.getBeforeVal() + "/" + d.getAfterVal())
-                .containsExactly("UPD/END=|RSN=/END=" + end + "|RSN=팀 이동",
-                        "UPD/END=" + end + "|RSN=팀 이동/END=|RSN=이동 취소");
+                .containsExactly("UPD/START=|END=|RSN=/START=|END=" + end + "|RSN=팀 이동",
+                        "UPD/START=|END=" + end + "|RSN=팀 이동/START=|END=|RSN=이동 취소");
+    }
+
+    @Test
+    @DisplayName("소속 기간: 시작일만 바꾼 덮어쓰기도 이력 전·후가 다르고, 새 소속 이력에 시작일이 남는다")
+    void userGroupStartInHistory() throws Exception {
+        String today = LocalDate.now().toString();
+        draft(new PermChange(PermChange.USER_GRP, "u1", "G1", PermChange.ADD, null, null, Map.of("startDate", today)),
+                new PermChange(PermChange.USER_GRP, "u3", "G1", PermChange.ADD, null, null, Map.of("startDate", today)));
+        svc.apply(req("Y", null));
+
+        assertThat(dtlRows).extracting(d -> d.getOpTp() + "/" + d.getBeforeVal() + "/" + d.getAfterVal())
+                .containsExactly("UPD/START=|END=|RSN=/START=" + today + "|END=|RSN=",
+                        "ADD/N/Y|START=" + today + "|END=|RSN=");
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // 합치기·나누기로 없앤 역할
+    // ────────────────────────────────────────────────────────────────
+
+    private static PermChange retire(String role, String retireTp, String into) {
+        return new PermChange(PermChange.ROLE, role, "", PermChange.UPD, null, null,
+                Map.of("useTp", "N", "retireTp", retireTp, "intoRoleIds", into));
+    }
+
+    private static PermChange newRole(String id) {
+        return new PermChange(PermChange.ROLE, id, "", PermChange.ADD, null, null,
+                Map.of("roleNm", "나눈 역할", "roleDesc", "R2 를 나눠 새로 만든 역할"));
+    }
+
+    @Test
+    @DisplayName("나누기 적용: 권한이 그대로면 쓰고 ROLE 이력 후 값에 RETIRE=SPLIT>R3")
+    void splitApplied() throws Exception {
+        simResult = List.of();
+        draft(newRole("R3"), PermChange.roleObj("R3", "O2", PermChange.ADD, "find", ""),
+                link(PermChange.GRP_ROLE, "G2", "R2", PermChange.DEL), link(PermChange.GRP_ROLE, "G2", "R3", PermChange.ADD),
+                retire("R2", "SPLIT", "R3"));
+        svc.apply(req("N", null));
+
+        assertThat(dtlRows).filteredOn(d -> "ROLE".equals(d.getTargetTp()) && "UPD".equals(d.getOpTp()))
+                .extracting(SecPermHisDtl::getAfterVal)
+                .containsExactly("NM=R2|DESC=|KIND=B|USE=N|EXC=|RETIRE=SPLIT>R3");
+    }
+
+    @Test
+    @DisplayName("나누기에서 잃는 사람 = PERM_SPLIT_LOSS(confirmLoss=Y 로도 안 됨), 유사 BLOCK 이 먼저")
+    void splitLoss() throws Exception {
+        simResult = List.of();
+        draft(newRole("R3"), link(PermChange.GRP_ROLE, "G2", "R2", PermChange.DEL),
+                link(PermChange.GRP_ROLE, "G2", "R3", PermChange.ADD), retire("R2", "SPLIT", "R3"));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessage("PERM_SPLIT_LOSS: role:R2");
+        assertNothingWritten();
+
+        simResult = List.of(simCheck("R3", RoleSimilarity.Verdict.BLOCK, "SAME", "R1", 100));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessage("PERM_SIM_SAME: R3=R1");
+    }
+
+    @Test
+    @DisplayName("없앤 역할: 그룹이 남음·대신 역할 빠짐·DATA_PERM = PERM_BAD_VALUE, retireTp 없는 사용 안 함은 잃는 사람 확인만")
+    void retireRejected() throws Exception {
+        simResult = List.of();
+        draft(retire("R2", "MERGE", "R1"));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessage("PERM_BAD_VALUE: role:R2 group");
+
+        draft(link(PermChange.GRP_ROLE, "G2", "R2", PermChange.DEL), retire("R2", "MERGE", "R1"));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessage("PERM_BAD_VALUE: role:R2 into");
+
+        draft(link(PermChange.GRP_ROLE, "G1", "R1", PermChange.DEL), link(PermChange.GRP_ROLE, "G1", "R2", PermChange.ADD),
+                retire("R1", "MERGE", "R2"));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessage("PERM_BAD_VALUE: role:R1 dataPerm");
+        assertNothingWritten();
+
+        draft(new PermChange(PermChange.ROLE, "R2", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        assertThatThrownBy(() -> svc.apply(req("N", null))).hasMessage("PERM_NEED_CONFIRM: 1");
+        assertThat(svc.apply(req("Y", null)).get(0)).containsEntry("CHANGE_CNT", 1);
+    }
+
+    @Test
+    @DisplayName("없앤 역할의 대신 역할은 GRP_ROLE 줄이 없어도 잠근다")
+    void retireLocksIntoRoles() {
+        assertThat(PermApplyService.lockOnlyKeys(List.of(retire("R2", "SPLIT", "R3, R4"))))
+                .containsExactly("role:R3", "role:R4");
+        assertThat(PermApplyService.locksSysadminRole(List.of(retire("R2", "MERGE", "SYSADMIN")))).isTrue();
     }
 
     @Test
