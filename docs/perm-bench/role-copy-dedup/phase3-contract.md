@@ -41,8 +41,8 @@
 
 | id | 내용 | 크기 | 파일(소유) | 선행 | FE 전체 빌드 | 담당 |
 |---|---|---|---|---|---|---|
-| K3 | 순수 계산: 합치기 계획·나누기 계획(4가지)·없앤 역할 검사·ID/이름 제안 | M | 새 `similar/RoleCleanPlan.java`, `similar/RoleSimilarity.java`(조회/편집 분류 public 메서드 1개만) + 같은 경로 test | - (2단계 M2 위) | 해당 없음 | linux |
-| P3 | 새 action `searchMergePlan`·`searchSplitPlan`: bean·DTO·BPMN 2블록·카탈로그·generated json·rest-supplement·seeder·V32·OasisServiceTest | M | 새 `service/PermCleanBenchService.java`(bean `commPermBenchCleanService`), 새 `dto/CommPermBenchMergePlanRequest.java`·`CommPermBenchSplitPlanRequest.java`, `commPermBench.bpmn`, `ObjPermCatalog.java`, `McmMenuSeeder.java`, `obj-perm.generated.json`, `rest-supplement.json`, 새 `V32__perm_bench_clean_actions.sql`, `CommPermBenchOasisServiceTest` | K3 | 해당 없음 | win144 |
+| K3 | 순수 계산: 합치기 계획·나누기 계획(4가지)·없앤 역할 검사·ID/이름 제안 | M | 새 `similar/RoleCleanPlan.java`(조회/편집 분류 `isReadToken` public static 포함, `RoleSimilarity` 는 안 고침) + 같은 경로 test. `standardRoleId` = 그래프에 이름이 없으면 null(이름 기준 표준 역할 후보는 P3 가 DB 이름으로 채움). `suggestAddonId` = 2단계 I2 가 RoleSimilarity 에 추가(`<BASE>_ADD`, `_ADD2`…), K3 는 그 호출을 씀| - (2단계 M2 위) | 해당 없음 | linux |
+| P3 | 새 action `searchMergePlan`·`searchSplitPlan`: bean·DTO·BPMN 2블록·카탈로그·generated json·rest-supplement·seeder·V32·OasisServiceTest | M | 새 `service/PermCleanBenchService.java`(bean `commPermBenchCleanService`), 새 `dto/CommPermBenchMergePlanRequest.java`·`CommPermBenchSplitPlanRequest.java`, `commPermBench.bpmn`, `ObjPermCatalog.java`, `McmMenuSeeder.java`, `obj-perm.generated.json`, `rest-supplement.json`, 새 `V32__perm_bench_clean_actions.sql`, `CommPermBenchOasisServiceTest`. K3 의 `IllegalArgumentException("role:R")` → `PERM_BAD_VALUE` 로 옮기고, `standardRoleId` 후보를 DB 이름(폴더명·조회/편집)으로 채움 | K3 | 해당 없음 | win144 |
 | V3 | 검사·영향·적용: `RETIRE_TP`·`INTO_ROLE_IDS` 받기, 없앤 역할 검사(impact `retire` 블록, apply `PERM_SPLIT_LOSS`), DATA_PERM 막기, 이력 값 `RETIRE=` | M | `PermChange.java`(javadoc·상수), `PermChangeValidator.java`, `PermImpactService.java`, `PermApplyService.java`(사유 블록 옆 + ROLE 이력 값), 그 test | K3, 2단계 V2·W2·I2 | 해당 없음 | win30 |
 | J3 | 만료 소속 정리 예약 작업 | S | 새 `commPermBench/service/PermMembershipPurger.java`, `repository/PermApplyRepository.java`(메서드 2개 추가), `job/server/JobServerConfig.java`(bean 1개) + `McmCodeJobsTest` 1건·Oracle 시험 1건 | 2단계 S31(기간 칸) | 해당 없음 | win144 |
 | F3a | FE 계약·모델: 타입·api·fixture, 새 `clean.ts`(합치기·나누기 초안 만들기, 부분 다시 쓰기, 수 합계) | M | `types.ts`, `api.ts`, `bench.fixture.ts`, 새 `clean.ts` + test | - (§3.6 계약 기준 바로) | 아니오 | linux |
@@ -80,7 +80,7 @@ public final class RoleCleanPlan {
       Map<String, String> folderOf, Map<String, String> folderNm, Map<String, Integer> screenToPart);
   public record SplitPlan(String roleId, SplitTp tp, List<String> groupIds, int userCnt,
       List<Part> parts, List<String> lostTokens, boolean dataPerm, String blockCd) {} // blockCd = null | LOSS | DATA_PERM | SPLIT_TOO_MANY | ONE_PART
-  /** reuseRoleId = tokens 가 100% 같은 comparable 역할(SYSADMIN·X 제외), 없으면 같은 폴더 표준 역할 후보는 standardRoleId(이름에 폴더명·조회/편집, 참고만). */
+  /** reuseRoleId = tokens 가 100% 같은 comparable 역할(SYSADMIN·X 제외), `standardRoleId` 는 그래프에 이름이 없어 K3 는 null, 이름 기준 표준 역할 후보(폴더명·조회/편집, 참고만)는 P3 가 DB 이름으로 채움. */
   public record Part(String suggestId, String suggestNm, String roleKindTp, String folderId,
       Map<String, RolePerm> perms, String reuseRoleId, String standardRoleId) {}
 
@@ -89,7 +89,7 @@ public final class RoleCleanPlan {
   public record Retire(String roleId, String retireTp, List<String> intoRoleIds, int groupCnt,
       int gainUserCnt, int loseUserCnt, String failCd) {}                         // failCd = null | GROUP_LEFT | INTO_MISSING | LOSS | DATA_PERM
 }
-// RoleSimilarity 추가(기존 그대로): public static boolean isReadToken(String token) — readEditSplit 의 분류를 뽑은 것
+// RoleCleanPlan 안 public static boolean isReadToken(String token) — readEditSplit 의 분류와 같은 규칙(RoleSimilarity 는 안 고침, 같음은 RoleCleanPlanTest 가 확인)
 ```
 
 - 나누는 법:
@@ -109,7 +109,7 @@ public final class RoleCleanPlan {
 | `searchSplitPlan` | `roleId`, `splitTp`(FOLDER\|SCREEN\|READEDIT\|PLUS), `screenParts`(SCREEN 만, `OBJ:1,OBJ:2,…`) | `summary`(ROLE_ID·SPLIT_TP·GROUP_CNT·USER_CNT·BLOCK_CD·DATA_PERM_YN·LOST_TOKENS) · `parts`(PART_NO·SUGGEST_ID·SUGGEST_NM·ROLE_KIND_TP·FOLDER_ID·FOLDER_PATH·REUSE_ROLE_ID·STANDARD_ROLE_ID) · `partPerms`(PART_NO·OBJECT_ID·OBJECT_NM·BTN_PERM·POPUP_PERM) · `screens`(OBJECT_ID·OBJECT_NM·FOLDER_ID·FOLDER_PATH, SCREEN 창 고르기용) · `groups`(ROLE_GROUP_ID) |
 
 - 그래프 = `PermBenchGraphSource` 의 CUR(DB). 초안은 섞지 않는다(§3.6 「초안 겹침」)
-- 오류: 역할 없음·comparable 아님·keep=retire = `PERM_BAD_VALUE: role:R`. SYSADMIN·민감 역할(`rolesWithSysadminOnlyObjects`) = `PERM_FORBIDDEN: role:R`. 막힘(`BLOCK_CD`)은 오류가 아니라 summary 로 돌려준다
+- 오류: 역할 없음·comparable 아님·keep=retire = `PERM_BAD_VALUE: role:R`. SYSADMIN·민감 역할(`rolesWithSysadminOnlyObjects`) = `PERM_FORBIDDEN: role:R`. K3 의 `IllegalArgumentException("role:R")` 는 P3 가 `PERM_BAD_VALUE` 로 옮기고, `parts` 의 `standardRoleId` 는 P3 가 DB 이름으로 채움. 막힘(`BLOCK_CD`)은 오류가 아니라 summary 로 돌려준다
 - 등록 다섯 곳: `ObjPermCatalog.java:32` BTN 목록 끝, `McmMenuSeeder.java:345` 조회 action, `obj-perm.generated.json`, `rest-supplement.json:16`, `CommPermBenchOasisServiceTest` 각 action 1건
 - V32(`mcmapuser`, 데이터 전용): V30 과 같은 두 UPDATE 묶음 × 2 토큰(`searchMergePlan`·`searchSplitPlan`) — OBJ BTN_PERM 에 붙이기, `searchBench` 가진 직무 퍼미션 줄에 붙이기(SYSADMIN 제외). `flyway-migration-add` 스킬로 채번. **V31 = 2단계 S31 몫이 먼저 머지되어야 V32 가 맞다.** 그 전에 머지 허가가 오면 번호를 다시 확인
 
