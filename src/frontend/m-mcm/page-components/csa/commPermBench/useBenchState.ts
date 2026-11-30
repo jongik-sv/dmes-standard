@@ -36,12 +36,13 @@ import {
 } from "./model";
 import { PERM_SYSADMIN_ROLE_ID, type MenuSetChoice, type PermBenchApi, type PermChangeRow, type PermSource } from "./types";
 import { useOpenWith, type OpenWith } from "./nav";
-import { folderPermKey, roleTreeKey, useBenchData, userTreeKey, type BenchData } from "./useBenchData";
+import { folderPermKey, roleTreeKey, useBenchData, userTreeKey, type BenchData, type FreshRoles } from "./useBenchData";
 import {
   changeKey,
   draftRoleIds,
   groupGivesSysadmin,
   linkSig,
+  newRoleIds,
   overlayBench,
   overlayRolePerm,
   overlayRolePerms,
@@ -296,6 +297,18 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   const d = draft.draft;
   const linkKey = useMemo(() => linkSig(d), [d]);
   const permKey = useMemo(() => permSig(d), [d]);
+  // 초안에만 있는 새 역할(ROLE ADD) — 렌더 값. 조회 함수가 이 값으로 그 역할만 source=DRAFT 로 보낸다(효과 순서·ref 에 기대지 않는다).
+  // 남은 저장 끝내기는 보내는 때 읽으므로 ref(효과에서 갱신)를 쓴다
+  const flushRef = useRef<() => Promise<boolean>>(async () => true);
+  useEffect(() => {
+    flushRef.current = draft.flush;
+  }, [draft.flush]);
+  const freshKey = useMemo(() => newRoleIds(parseRows(linkKey)).join(","), [linkKey]);
+  const fresh = useMemo<FreshRoles | undefined>(() => {
+    if (!freshKey) return undefined;
+    const ids = new Set(freshKey.split(","));
+    return { has: (id) => ids.has(id), flush: () => flushRef.current() };
+  }, [freshKey]);
   const viewBench = useMemo(() => (bench ? overlayBench(bench, parseRows(linkKey)) : null), [bench, linkKey]);
   const viewRolePerms = useMemo(() => overlayRolePerms(rolePerms, parseRows(permKey)), [rolePerms, permKey]);
 
@@ -306,14 +319,16 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   const curPermsRef = useRef(rolePerms);
   const draftRef = useRef<DraftMap>(d);
   const canEditRef = useRef(canEdit);
+  const freshRef = useRef(fresh);
   useEffect(() => {
+    freshRef.current = fresh;
     benchRef.current = viewBench;
     baseRef.current = bench;
     treesRef.current = menuTrees;
     curPermsRef.current = rolePerms;
     draftRef.current = d;
     canEditRef.current = canEdit;
-  }, [viewBench, bench, menuTrees, rolePerms, d, canEdit]);
+  }, [viewBench, bench, menuTrees, rolePerms, d, canEdit, fresh]);
 
   const sel = useMemo(() => fixSelection(raw, viewBench), [raw, viewBench]);
   const selRef = useRef(sel);
@@ -517,7 +532,7 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
         }
         registerLoadingRef.current = true;
         setRegisterLoading(true);
-        void fetchFolderPerms(rid, folders).then((rows) => {
+        void fetchFolderPerms(rid, folders, freshRef.current).then((rows) => {
           registerLoadingRef.current = false;
           setRegisterLoading(false);
           // 그사이 역할을 바꿨거나 편집을 못 하게 됐으면 적용하지 않는다
@@ -583,20 +598,20 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
     // 고른 역할과 사람이 받은 역할은 한 번에 읽는다(m25 F1). 초안에 든 역할은 따로 — 지운 역할이 들어 있어도 사람 쪽을 막지 않게
     const want: string[] = [];
     if (roleId) {
-      ensureMenuTree(roleTreeKey(roleId, menuSet));
+      ensureMenuTree(roleTreeKey(roleId, menuSet), "CUR", fresh);
       want.push(roleId);
     }
     if (by === "person" && userId) {
-      ensureMenuTree(userTreeKey(userId, menuSet));
+      ensureMenuTree(userTreeKey(userId, menuSet), "CUR", fresh);
       want.push(...userRoles);
     }
-    ensureRolePerms(want);
-    ensureRolePerms(changedRoles);
+    ensureRolePerms(want, "CUR", fresh);
+    ensureRolePerms(changedRoles, "CUR", fresh);
     if (look === "DRAFT") {
-      if (by === "person" && userId) ensureMenuTree(userTreeKey(userId, menuSet), "DRAFT");
-      else if (by === "role" && roleId) ensureMenuTree(roleTreeKey(roleId, menuSet), "DRAFT");
+      if (by === "person" && userId) ensureMenuTree(userTreeKey(userId, menuSet), "DRAFT", fresh);
+      else if (by === "role" && roleId) ensureMenuTree(roleTreeKey(roleId, menuSet), "DRAFT", fresh);
     }
-  }, [bench, epoch, by, userId, roleId, menuSet, userRoles, changedRoles, look, ensureMenuTree, ensureRolePerms]);
+  }, [bench, epoch, by, userId, roleId, menuSet, userRoles, changedRoles, look, fresh, ensureMenuTree, ensureRolePerms]);
 
   // 버튼 판정: 사람 기준은 그 사람(초안 보기면 서버 DRAFT 도). 역할 기준은 허용 값을 searchRolePerm 줄로, 오브젝트 사용 여부를
   // 메뉴 줄 OBJ_USE_TP 로 알므로 그 칸이 있으면 explain 을 부르지 않는다. 칸이 없으면(옛 서버) 아무 사람(첫 사람)으로 묻는다.
@@ -646,9 +661,9 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
       : "";
   useEffect(() => {
     if (!roleId) return;
-    if (missingFolderId) ensureFolderPerms(roleId, missingFolderId);
-    for (const f of openFolderKey ? openFolderKey.split("\n") : []) ensureFolderPerms(roleId, f);
-  }, [epoch, roleId, missingFolderId, openFolderKey, ensureFolderPerms]);
+    if (missingFolderId) ensureFolderPerms(roleId, missingFolderId, fresh);
+    for (const f of openFolderKey ? openFolderKey.split("\n") : []) ensureFolderPerms(roleId, f, fresh);
+  }, [epoch, roleId, missingFolderId, openFolderKey, fresh, ensureFolderPerms]);
   // 고른 화면의 오브젝트 줄 상태(역할 줄 전부에 없을 때만): 읽는 중 · 다 읽었는데 없음 · 읽기 실패 — 화면이 「읽는 중」과 「값 없음」을 가른다
   const folderSelKey = roleId && missingFolderId ? folderPermKey(roleId, missingFolderId) : null;
   const { hasFailed, folderDone } = data;

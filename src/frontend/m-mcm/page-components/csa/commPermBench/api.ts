@@ -300,17 +300,3 @@ export function withNewRoleSource(api: PermBenchApi, isNewRole: (roleId: string)
     },
   };
 }
-
-/** api 를 만든 뒤에야 알 수 있는 값(새 역할 ID·남은 저장 끝내기)을 늦게 묶는 손잡이. 렌더 중에는 읽지 않고 조회 때만 읽는다. */
-export function createLateBinding() {
-  let roles: ReadonlySet<string> = new Set();
-  let flushFn: () => Promise<unknown> = async () => true;
-  return {
-    bind: (ids: readonly string[], flush: () => Promise<unknown>) => {
-      roles = new Set(ids);
-      flushFn = flush;
-    },
-    isNew: (id: string) => roles.has(id),
-    flush: () => flushFn(),
-  };
-}

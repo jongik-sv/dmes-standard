@@ -10,7 +10,7 @@
  *
  * 칸 폭: 칸 사이 경계를 끌거나 ← → 키. 사람 기준·역할 기준 칸 폭은 따로 저장한다.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PageLayout, type PageButton } from "@dk-oasis/shared/layout";
 import { Button } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -19,7 +19,7 @@ import { createPermBenchApi } from "./api";
 import { useReloadOnReturn } from "./nav";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
 import { PermApplyError, type PermChangeRow, type SimCheckRow, type YN } from "./types";
-import { benchErrorText, localDate, needConfirmText, permSourceOf, putChange, scopeNames } from "./draft";
+import { benchErrorText, localDate, needConfirmText, putChange, scopeNames } from "./draft";
 import { BenchContext, type BenchCtx } from "./parts";
 import { PeopleCol } from "./PeopleCol";
 import { GroupCol } from "./GroupCol";
@@ -79,12 +79,6 @@ export default function CommPermBenchPage() {
   const { bench: base, benchLoading, error, menuTrees, rolePerms, explains, draftTrees, draftExplains, reload, retry, hasFailed } = data;
   const bench = view.bench;
   const roleName = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM, [bench]);
-  // 초안에만 있는 새 역할(ROLE ADD)의 퍼미션·메뉴 트리는 source=DRAFT 로 읽는다(2단계) — 읽는 쪽(useBenchData)에 새 역할 ID·남은 저장 끝내기를 알린다
-  const newRoleKey = (bench?.roles ?? []).filter((r) => permSourceOf(bench!, r.ROLE_ID) === "DRAFT").map((r) => r.ROLE_ID).join(",");
-  const { bindNewRoles } = data;
-  useEffect(() => {
-    bindNewRoles(newRoleKey ? newRoleKey.split(",") : [], draft.flush);
-  }, [bindNewRoles, newRoleKey, draft.flush]);
   const rzRef = useRef<ResizableColumnsHandle>(null);
   const [applyOpen, setApplyOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
