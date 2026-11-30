@@ -6,6 +6,7 @@
  *   - 마지막 버튼 칩을 끄면 퍼미션 줄을 뺀다(D14). 팝업 칩은 버튼이 하나라도 있어야 고른다.
  *   - 「모두 · 조회만 · 없음 · 현재 값으로」 일괄 단추(조회만 = 서버 OBJ_READ_PERM, D18).
  *   - 오브젝트 밖 값(D15): 고친 줄은 저장 때 빠진다 — 그 줄에 한 줄로 알린다.
+ *   - 「이 화면을 가진 역할」(role-dedup F4, D13): 받지 않은 역할까지 — ObjRolesPanel(SimApiContext 있을 때만).
  *   - 메뉴 위치(m23 D10): 대표 경로 MENU_PATH 뒤에 「 외 N곳」(MENU_CNT 2 이상). 줄의 ROLE_ID 별 값만 보므로 한 응답에 역할 여러 개의 줄이 와도 같다.
  */
 import { memo, useMemo } from "react";
@@ -30,6 +31,7 @@ import {
 } from "./model";
 import { permDiffKind, type ChangeKind } from "./draft";
 import { RoleChip, StatusTag, useBench } from "./parts";
+import { ObjRolesPanel } from "./ObjRolesPanel";
 
 export interface PermColProps {
   by: BenchBy;
@@ -217,6 +219,7 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
         </>
       )}
       <OpenRoles {...p} />
+      <ObjRolesPanel objectId={objectId} objectName={p.objectName} />
     </div>
   );
 });
