@@ -332,3 +332,12 @@ export function retrySummary(results: readonly { PROC_ST?: string }[]): ResultNo
   if (left === 0) return { text: `${results.length}건을 처리했습니다.`, level: "success" };
   return { text: `${results.length}건 중 ${done}건을 처리했습니다. ${left}건은 아직 처리하지 못했습니다.`, level: "warning" };
 }
+
+/**
+ * 역할 저장 결과 문구. 서버가 건너뛴 줄(cnt_skip > 0)을 알리면 skip_msg 를 고치지 않고 뒤에 붙인다.
+ */
+export function roleSaveText(res: { cnt_save?: number; cnt_skip?: number; skip_msg?: string }): string {
+  const base = `역할 ${res.cnt_save ?? 0}건 저장 되었습니다.`;
+  const msg = res.skip_msg?.trim() ? res.skip_msg : "";
+  return (res.cnt_skip ?? 0) > 0 && msg ? `${base}\n${res.skip_msg}` : base;
+}

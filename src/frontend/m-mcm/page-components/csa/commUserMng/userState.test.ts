@@ -12,6 +12,7 @@ import {
   ownedTotal,
   retireText,
   retrySummary,
+  roleSaveText,
   splitOwned,
   stateActionsOf,
   stateNotes,
@@ -198,5 +199,17 @@ describe("퇴직 미리 보기·받을 사람 찾기", () => {
       name: "이영희 · D2 · 잠금",
     });
     expect(lovRowToLookup({ USER_ID: "x" })).toEqual({ code: "x", name: "" });
+  });
+});
+
+describe("roleSaveText", () => {
+  it("건너뛴 줄이 없으면 저장 건수만 알린다", () => {
+    expect(roleSaveText({ cnt_save: 2 })).toBe("역할 2건 저장 되었습니다.");
+    expect(roleSaveText({})).toBe("역할 0건 저장 되었습니다.");
+  });
+  it("cnt_skip > 0 이면 skip_msg 를 그대로 붙인다", () => {
+    const m = "시작 전(예정) 소속이 있어 바꾸지 않았습니다: G_FUTURE";
+    expect(roleSaveText({ cnt_save: 1, cnt_skip: 1, skip_msg: m })).toBe(`역할 1건 저장 되었습니다.\n${m}`);
+    expect(roleSaveText({ cnt_save: 1, cnt_skip: 0, skip_msg: m })).toBe("역할 1건 저장 되었습니다.");
   });
 });

@@ -62,6 +62,12 @@ interface SaveCountPayload {
   cnt_save?: number;
 }
 
+/** saveUserRoleGrp 응답 — 시작 전(예정) 소속이 있어 건너뛴 줄이 있으면 cnt_skip·skip_msg 가 온다. */
+export interface SaveRoleGrpPayload extends SaveCountPayload {
+  cnt_skip?: number;
+  skip_msg?: string;
+}
+
 /**
  * action=pwdinit 응답.
  *
@@ -208,8 +214,8 @@ export async function searchUserRoleGrp(userId: string): Promise<SearchUserRoleG
 }
 
 /** action=saveUserRoleGrp — 역할그룹 추가/삭제 + ROLL_HIS 이력. */
-export async function saveUserRoleGrp(rows: CommUserMngRoleGrpRow[]): Promise<SaveCountPayload> {
-  return callAction<SaveCountPayload>(
+export async function saveUserRoleGrp(rows: CommUserMngRoleGrpRow[]): Promise<SaveRoleGrpPayload> {
+  return callAction<SaveRoleGrpPayload>(
     "saveUserRoleGrp",
     {},
     { master: { rows: rows as unknown as Record<string, unknown>[] } },

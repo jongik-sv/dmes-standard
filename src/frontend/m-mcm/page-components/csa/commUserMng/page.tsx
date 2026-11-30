@@ -98,6 +98,7 @@ import {
   manageLabel,
   ownedTotal,
   retireText,
+  roleSaveText,
   stTone,
   tempPwdUntil,
   toneColors,
@@ -1130,7 +1131,7 @@ export default function CommUserMngPage() {
           rowStatus: r.nativeeditor_status,
         } as unknown as CommUserMngRoleGrpRow));
         const res = await apiSaveUserRoleGrp(payload);
-        showMessage({ message: `역할 ${res.cnt_save ?? 0}건 저장 되었습니다.` });
+        showMessage({ message: roleSaveText(res) });
         if (live.USER_ID) await loadRoleGrids(String(live.USER_ID));
       } catch (e) {
         setError(bizErrorText(e, "저장 실패 하였습니다."));
