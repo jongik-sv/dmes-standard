@@ -1,5 +1,8 @@
 package com.dongkuk.dmes.mcm.security.perm;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,6 +39,9 @@ public record PermGraph(
     /**
      * 변경 목록을 목록 순서대로 적용한 새 그래프를 돌려준다(순수 함수, 원본 불변).
      * USER_GRP·GRP_ROLE 은 ADD/DEL, ROLE_OBJ 는 ADD·UPD = 덮어쓰기(btn·popup 은 PermTokens.parse), DEL = 제거.
+     * USER_GRP ADD·UPD 는 기간(attrs startDate·endDate)이 지금 유효하면 링크를 두고 아니면 뺀다.
+     * UPD 는 종료일만 바꾸므로 시작일은 보지 않고, endDate 가 없거나 빈 글이면 상시다.
+     * ROLE ADD = 쓰는 역할 메타 추가, ROLE UPD = useTp 만 교체, ROLEGROUP ADD = 쓰는 그룹 메타 추가(이름·목적·종류는 그래프 밖).
      * 없는 것의 DEL 은 아무 일도 안 한다. 알 수 없는 tp·op 는 무시한다. dataPerm 은 기존 값을 유지한다.
      */
     public PermGraph applyChanges(List<PermChange> changes) {
@@ -43,6 +49,9 @@ public record PermGraph(
         Map<String, Set<String>> gr = mutableSets(groupRoles);
         Map<String, Map<String, RolePerm>> rp = new LinkedHashMap<>();
         rolePerms.forEach((k, v) -> rp.put(k, new LinkedHashMap<>(v)));
+        Map<String, RoleMeta> rm = new LinkedHashMap<>(roles);
+        Map<String, GroupMeta> gm = new LinkedHashMap<>(groups);
+        LocalDateTime now = LocalDateTime.now();
 
         if (changes != null) {
             for (PermChange c : changes) {
@@ -52,7 +61,7 @@ public record PermGraph(
                 boolean add = PermChange.ADD.equals(c.op());
                 boolean del = PermChange.DEL.equals(c.op());
                 switch (c.tp()) {
-                    case PermChange.USER_GRP -> linkChange(ug, c, add, del);
+                    case PermChange.USER_GRP -> userGroupChange(ug, c, now);
                     case PermChange.GRP_ROLE -> linkChange(gr, c, add, del);
                     case PermChange.ROLE_OBJ -> {
                         if (del) {
@@ -71,11 +80,51 @@ public record PermGraph(
                                     old == null ? null : old.dataPerm()));
                         }
                     }
+                    case PermChange.ROLE -> {
+                        if (add) {
+                            rm.put(c.key1(), new RoleMeta(c.key1(), "Y", null, null));
+                        } else if (PermChange.UPD.equals(c.op())) {
+                            RoleMeta old = rm.get(c.key1());
+                            String useTp = c.attr("useTp");
+                            if (old != null && useTp != null) {
+                                rm.put(c.key1(), new RoleMeta(old.roleId(), useTp,
+                                        old.startActiveDate(), old.endActiveDate()));
+                            }
+                        }
+                    }
+                    case PermChange.ROLEGROUP -> {
+                        if (add) {
+                            gm.put(c.key1(), new GroupMeta(c.key1(), "Y", null, null));
+                        }
+                    }
                     default -> { }
                 }
             }
         }
-        return new PermGraph(ug, gr, roles, groups, objects, rp, menus);
+        return new PermGraph(ug, gr, rm, gm, objects, rp, menus);
+    }
+
+    private static void userGroupChange(Map<String, Set<String>> map, PermChange c, LocalDateTime now) {
+        boolean add = PermChange.ADD.equals(c.op());
+        if (!add && !PermChange.UPD.equals(c.op())) {
+            linkChange(map, c, false, PermChange.DEL.equals(c.op()));
+            return;
+        }
+        LocalDateTime start = add ? dayStart(c.attr("startDate")) : null;
+        boolean active = UserGroupPeriod.active(start, dayStart(c.attr("endDate")), now);
+        linkChange(map, c, active, !active);
+    }
+
+    /** yyyy-MM-dd → 그날 0시. 없거나 형식이 틀리면 null(제한 없음) — 형식 검사는 저장 검사의 몫이다. */
+    private static LocalDateTime dayStart(String date) {
+        if (date == null || date.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(date.trim()).atStartOfDay();
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     private static void linkChange(Map<String, Set<String>> map, PermChange c, boolean add, boolean del) {

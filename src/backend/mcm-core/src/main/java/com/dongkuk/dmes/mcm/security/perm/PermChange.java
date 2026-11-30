@@ -1,5 +1,9 @@
 package com.dongkuk.dmes.mcm.security.perm;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * 권한 변경 한 줄.
  *
@@ -10,15 +14,45 @@ package com.dongkuk.dmes.mcm.security.perm;
  *   <li>USER_GRP: key1=userId, key2=groupId</li>
  *   <li>GRP_ROLE: key1=groupId, key2=roleId</li>
  *   <li>ROLE_OBJ: key1=roleId, key2=objectId, btnPerm·popupPerm = 쉼표 구분 코드</li>
+ *   <li>ROLE: key1=roleId, key2="", 값은 attrs(roleNm·roleDesc·roleKindTp·exceptRsn·useTp)</li>
+ *   <li>ROLEGROUP: key1=groupId, key2="", 값은 attrs(roleGroupNm·roleGroupDesc)</li>
  * </ul>
+ * USER_GRP 의 기간은 attrs(startDate·endDate·periodRsn, yyyy-MM-dd)로 싣는다.
  */
-public record PermChange(String tp, String key1, String key2, String op, String btnPerm, String popupPerm) {
+public record PermChange(String tp, String key1, String key2, String op,
+                         String btnPerm, String popupPerm, Map<String, String> attrs) {
     public static final String USER_GRP = "USER_GRP";
     public static final String GRP_ROLE = "GRP_ROLE";
     public static final String ROLE_OBJ = "ROLE_OBJ";
     public static final String ADD = "ADD";
     public static final String DEL = "DEL";
     public static final String UPD = "UPD";
+    public static final String ROLE = "ROLE";
+    public static final String ROLEGROUP = "ROLEGROUP";
+    /** 소속 종료일을 둘 수 있는 가장 먼 개월 수(오늘 기준). */
+    public static final int MAX_PERIOD_MONTHS = 3;
+
+    /** key2 null 은 "" 로, attrs null 은 빈 맵으로 바꾼다. attrs 는 넣은 순서를 지키는 불변 사본이며 null 값은 버린다. */
+    public PermChange {
+        key2 = key2 == null ? "" : key2;
+        if (attrs == null || attrs.isEmpty()) {
+            attrs = Map.of();
+        } else {
+            Map<String, String> copy = new LinkedHashMap<>(attrs);
+            copy.values().removeIf(v -> v == null);
+            attrs = Collections.unmodifiableMap(copy);
+        }
+    }
+
+    /** 기존 6칸 호출 그대로 — attrs 는 비어 있다. */
+    public PermChange(String tp, String key1, String key2, String op, String btnPerm, String popupPerm) {
+        this(tp, key1, key2, op, btnPerm, popupPerm, Map.of());
+    }
+
+    /** attrs 값 하나. 없으면 null. */
+    public String attr(String k) {
+        return attrs.get(k);
+    }
 
     /** USER_GRP / GRP_ROLE 추가·삭제용. */
     public static PermChange link(String tp, String key1, String key2, String op) {

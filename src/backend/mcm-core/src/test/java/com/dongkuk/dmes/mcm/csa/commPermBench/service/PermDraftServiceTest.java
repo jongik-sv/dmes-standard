@@ -373,4 +373,30 @@ class PermDraftServiceTest {
         assertThat(PermDraftFingerprint.fromJson(" ")).isEmpty();
         assertThatThrownBy(() -> PermDraftFingerprint.fromJson("[1]")).hasMessageStartingWith("PERM_DRAFT_CORRUPT: ");
     }
+
+    @Test
+    @DisplayName("DRAFT_JSON: attrs 없는 옛 초안은 빈 attrs 로 읽고, 새 초안은 attrs 를 담아 왕복한다")
+    void attrsJson() {
+        List<PermChange> old = PermDraftService.parseChanges(
+                "[{\"tp\":\"USER_GRP\",\"key1\":\"u1\",\"key2\":\"G1\",\"op\":\"ADD\","
+                        + "\"btnPerm\":null,\"popupPerm\":null}]");
+        assertThat(old).containsExactly(PermChange.link("USER_GRP", "u1", "G1", "ADD"));
+        assertThat(old.get(0).attrs()).isEmpty();
+
+        PermChange role = new PermChange(PermChange.ROLE, "R_NEW", "", PermChange.ADD, null, null,
+                Map.of("roleNm", "새 역할", "roleDesc", "새 화면만 가진 추가 역할"));
+        SecPermDraft d = new SecPermDraft();
+        d.setOwnerUserId(user);
+        d.setDraftJson("[{\"tp\":\"ROLE\",\"key1\":\"R_NEW\",\"key2\":\"\",\"op\":\"ADD\",\"btnPerm\":null,"
+                + "\"popupPerm\":null,\"attrs\":{\"roleNm\":\"새 역할\",\"roleDesc\":\"새 화면만 가진 추가 역할\"}}]");
+        store.put(user, d);
+        assertThat(svc.myChanges()).containsExactly(role);
+
+        // 저장 쪽 직렬화: 저장한 JSON 에 attrs 칸이 있고(비면 {}) 다시 읽으면 같다
+        store.clear();
+        String json = (String) only(svc.saveDraft(List.of(row("USER_GRP", "u1", "G1", "ADD", null, null))))
+                .get("CHANGES_JSON");
+        assertThat(json).contains("\"attrs\":{}");
+        assertThat(PermDraftService.parseChanges(json)).containsExactly(PermChange.link("USER_GRP", "u1", "G1", "ADD"));
+    }
 }

@@ -164,6 +164,20 @@ class PermExplainServiceTest {
     }
 
     @Test
+    @DisplayName("역할 트리: 초안 ROLE ADD 의 새 역할은 아는 역할이다(ROLE_OBJ 화면이 보이고 나머지는 NO_PERM)")
+    void roleTreeNewDraftRole() {
+        PermExplainService svc = service(new FakeLoader(base()));
+        List<PermChange> draft = List.of(
+                new PermChange(PermChange.ROLE, "R_NEW", "", PermChange.ADD, null, null, Map.of("roleNm", "새 역할")),
+                PermChange.roleObj("R_NEW", "objA", PermChange.ADD, "search", ""));
+
+        Map<String, MenuTreeRow> m = byId(svc.roleMenuTree("R_NEW", draft));
+
+        assertThat(m.get("M_A").visible()).isTrue();
+        assertThat(m.get("M_B").reason()).isEqualTo(DenyReason.NO_PERM);
+    }
+
+    @Test
     @DisplayName("로더가 loadForRoles 를 덮어쓰지 않으면 계약 기본(loadAll)으로 읽는다")
     void roleTreeFallback() {
         PermGraph g = base();
