@@ -18,7 +18,10 @@ import java.util.List;
  *
  * <p>PK 복합 (USER_ID, ROLE_GROUP_ID) — W4 stub 과 호환 (변경 ✗).
  *
- * <p>본 화면 INSERT (역할 추가) + DELETE (역할 삭제) — UPDATE 분기 ✗. saveAll / deleteById 만.
+ * <p>본 화면 INSERT (역할 추가) + DELETE (역할 삭제). UPDATE 는 끝난 소속 줄을 덮어쓸 때만 한다
+ * ({@code csa.commPerm.MembershipGrants}).
+ *
+ * <p>{@link #findRoleGroupIdsByUserId} 는 소속 기간을 보지 않는다. 권한을 주거나 옮기는 판단에는 기간을 보는 쪽을 쓴다.
  *
  * <p>인용 SQL:
  * <ul>
@@ -52,6 +55,9 @@ public interface SecUserMappingRepository extends JpaRepository<SecUserMapping, 
             """)
     List<String> findRoleGroupIdsToCopy(@Param("userId") String userId,
                                         @Param("userIdCopy") String userIdCopy);
+
+    /** 특정 USER_ID 의 소속 줄 전체(기간 포함, 끝난 소속·아직 시작 안 한 소속도 나온다). */
+    List<SecUserMapping> findByUserId(String userId);
 
     /**
      * 역방향 전개 — ROLE_GROUP_ID 보유 사용자 목록 (포털 알림 ROLE_GROUP 타겟 fan-out,

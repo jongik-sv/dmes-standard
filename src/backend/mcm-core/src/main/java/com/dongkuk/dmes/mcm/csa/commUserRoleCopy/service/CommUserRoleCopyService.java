@@ -7,6 +7,7 @@
 package com.dongkuk.dmes.mcm.csa.commUserRoleCopy.service;
 
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
+import com.dongkuk.dmes.mcm.csa.commPerm.MembershipGrants;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.dto.CommUserRoleCopySaveRequest;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.dto.CommUserRoleCopySearchRequest;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
@@ -22,6 +23,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,7 +53,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.blankToNull;
  *
  * <p>본 화면 자체 Entity / Repository 신설 ✗ — 모두 commUserMng (W5) 정본 재사용 (정책 #11):
  * <ul>
- *   <li>{@code SecUserMapping} (W5 owner) / {@code SecUserMappingRepository#findRoleGroupIdsToCopy} 재사용</li>
+ *   <li>{@code SecUserMapping}·{@code SecUserMappingRepository} (W5 owner) / {@code MembershipGrants} 재사용</li>
  *   <li>{@code SecUserRollHis} (W5 owner) / {@code SecUserRollHisRepository#save} 재사용</li>
  *   <li>SecUser / DeptInfo (W5 owner) — EntityManager native query 직접 (W6 패턴 정합)</li>
  * </ul>
@@ -59,7 +61,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.blankToNull;
  * <p>To-Be 정책 (분석 §11 + Q-001~Q-006 해소 2026-05-31):
  * <ul>
  *   <li>#1 / Q-001 — As-Is 외부 namespace {@code CommUserMngMapper.selectRoleMergeObject} 결함 정정 →
- *       본 화면 namespace 정본 → JPA {@code findRoleGroupIdsToCopy} 흡수</li>
+ *       본 화면 namespace 정본 → JPA ({@code MembershipGrants#activeMappingsToCopy}, 지금 유효한 소속만 D26)</li>
  *   <li>#2 / Q-004 — As-Is EAI scalar subquery (EAIUSER.IF_GW01MMFSHD01/02) 폐기 →
  *       DMES 자체 {@code TB_MCM_DEPT_INFO LEFT JOIN}</li>
  *   <li>#3 / Q-003 — BPMN save flow 후속 task 미연결 = As-Is 의도된 분리 (FE 콜백 재조회 패턴) 보존</li>
@@ -81,6 +83,9 @@ public class CommUserRoleCopyService {
 
     /** 권한부여 이력 RESP_GBN 하드코딩 (As-Is SaveRoleGroupCopy.java:60 / LV-002 Q-005 — A=Add 확정). */
     private static final String RESP_GBN_ADD = "A";
+
+    /** 권한부여 이력 RESP_GBN — 대상의 끝난 소속 줄을 덮어쓴 경우. */
+    private static final String RESP_GBN_UPD = "U";
 
     private static final DateTimeFormatter YYYYMMDD = DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -259,20 +264,18 @@ public class CommUserRoleCopyService {
      * <p>처리 흐름 (N=ds_userTo 권한생성 대상자 수 / M=user 별 Copy 대상의 미보유 RoleGroup 수):
      * <pre>{@code
      * for user in ds_userTo (N건):
-     *     roleGroupIds = secUserMappingRepository.findRoleGroupIdsToCopy(user.USER_ID, pUserIdCopy)
+     *     sources = MembershipGrants.activeMappingsToCopy(user.USER_ID, pUserIdCopy, now)
      *                    // To-Be (Q-001 정책 #1) — As-Is 외부 namespace CommUserMngMapper 결함 정정 →
-     *                    // 본 화면 정본 → JPA Repository findRoleGroupIdsToCopy 흡수
+     *                    // 본 화면 정본 → JPA Repository. 지금 유효한 소속만(D26)
      *
-     *     for roleGroupId in roleGroupIds (M건):
-     *         roleGroupNm = lookupRoleGroupNm(roleGroupId)
+     *     for source in sources (M건):
+     *         grant = MembershipGrants.grant(user.USER_ID, source.roleGroupId, 원본 기간·사유, now)
+     *             // As-Is xml:53~68 MERGE 의 To-Be. 시스템관리자 그룹은 상시. 끝난 줄은 덮어쓴다
      *         secUserRollHisRepository.save(new SecUserRollHis(
      *             OP_SUMUP_DT=today_yyyyMMdd, WORKS_CODE='P', user.USER_ID, roleGroupId,
-     *             RESP_GBN='A', roleGroupNm, pInfReqNo, pDescription))
+     *             RESP_GBN=덮어씀 ? 'U' : 'A', roleGroupNm, pInfReqNo, pDescription))
      *             // To-Be (Q-002/Q-006 정책 #6) — As-Is 외부 namespace TB_MCM_SEC_USER_ROLL_HIS_Mapper.mergePK
      *             //   폐기 → JPA Entity SecUserRollHis save() 흡수 (mergePK 5 복합 PK upsert 등가)
-     *
-     *     mergeCommonCopyRoleGrp(pUserIdCopy, user.USER_ID)
-     *         // As-Is xml:53~68 MERGE 의 To-Be — JPA existsById 가드 + save (WHEN NOT MATCHED INSERT 등가)
      *
      *     cnt++ (사용자 단위)
      * }</pre>
@@ -302,6 +305,7 @@ public class CommUserRoleCopyService {
         }
 
         String today = LocalDate.now().format(YYYYMMDD);
+        LocalDateTime now = LocalDateTime.now(); // 소속 기간 판정 — 점검(m19)과 쓰기가 같은 때를 본다
 
         log.info("[commUserRoleCopy.save] start — pUserIdCopy=[{}], targets={}건",
                 pUserIdCopy, master.size());
@@ -314,7 +318,8 @@ public class CommUserRoleCopyService {
             for (Map<String, Object> row : master) {
                 String uid = row == null ? null : strOf(row.get("USER_ID"));
                 if (uid == null || uid.isBlank() || uid.equals(pUserIdCopy)) continue;
-                toGive.addAll(secUserMappingRepository.findRoleGroupIdsToCopy(uid, pUserIdCopy));
+                MembershipGrants.activeMappingsToCopy(secUserMappingRepository, uid, pUserIdCopy, now)
+                        .forEach(m -> toGive.add(m.getRoleGroupId()));
             }
             if (!sysadminGuard.sensitiveGroups(toGive).isEmpty()) {
                 sysadminGuard.requireSysadmin();
@@ -336,18 +341,31 @@ public class CommUserRoleCopyService {
                 continue;
             }
 
-            // (a) selectRoleMergeObject — Copy 대상의 RoleGroup 중 user 가 미보유 한 것 만
-            //     To-Be (Q-001 정책 #1): 본 namespace 정본 → JPA findRoleGroupIdsToCopy 흡수.
-            //     W5 SecUserMappingRepository#findRoleGroupIdsToCopy(userId, userIdCopy) 시그니처와 정합.
-            List<String> roleGroupIds = secUserMappingRepository.findRoleGroupIdsToCopy(userId, pUserIdCopy);
-            log.info("[commUserRoleCopy.save] target=[{}] — 신규 부여 ROLE_GROUP {}건", userId, roleGroupIds.size());
+            // (a) selectRoleMergeObject — Copy 대상의 지금 유효한 RoleGroup 중 user 에 없거나 끝난 것 만
+            //     To-Be (Q-001 정책 #1): 본 namespace 정본 → JPA (MembershipGrants#activeMappingsToCopy).
+            List<SecUserMapping> sources =
+                    MembershipGrants.activeMappingsToCopy(secUserMappingRepository, userId, pUserIdCopy, now);
+            log.info("[commUserRoleCopy.save] target=[{}] — 신규 부여 ROLE_GROUP {}건", userId, sources.size());
 
             // (b) 내부 루프 — 새로 부여될 RoleGroup 별 권한부여 이력 적재 + 매핑 INSERT
             //     To-Be (Q-002/Q-006 정책 #6): 외부 Mapper TB_MCM_SEC_USER_ROLL_HIS_Mapper.mergePK 폐기 →
             //                                 SecUserRollHis save() (5 복합 PK upsert 등가)
-            for (String roleGroupId : roleGroupIds) {
+            for (SecUserMapping source : sources) {
+                String roleGroupId = source.getRoleGroupId();
                 if (roleGroupId == null || roleGroupId.isBlank()) continue;
                 String roleGroupNm = lookupRoleGroupNm(roleGroupId);
+
+                // mergeCommonCopyRoleGrp (xml:53~68 MERGE) 등가. 원본의 기간·사유를 그대로 넣는다 —
+                // 시스템관리자 그룹은 기간 없이(상시). 대상의 끝난 줄은 덮어쓴다.
+                //   2026-06-04 round-5 — 종전 entityManager.persist 분기는 OASIS transaction 컨텍스트에서
+                //   commit 안 됨 결함 발견 → JpaRepository.save() 를 쓴다(grant 안에서).
+                boolean permanent = sysadminGuard.isSysadminGroup(roleGroupId);
+                MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
+                        permanent ? null : source.getStartActiveDate(),
+                        permanent ? null : source.getEndActiveDate(),
+                        permanent ? null : source.getPeriodRsn(), now);
+                log.info("[commUserRoleCopy.save] TB_MCM_SEC_USER_MAPPING {} (userId={}, roleGroupId={})",
+                        grant, userId, roleGroupId);
 
                 // 권한부여 이력 (TB_MCM_SEC_USER_ROLL_HIS)
                 SecUserRollHis h = new SecUserRollHis();
@@ -355,28 +373,12 @@ public class CommUserRoleCopyService {
                 h.setWorksCode(WORKS_CODE_PERMISSION);
                 h.setUserId(userId);
                 h.setRoleGroupId(roleGroupId);
-                h.setRespGbn(RESP_GBN_ADD);
+                h.setRespGbn(grant == MembershipGrants.Grant.REPLACED ? RESP_GBN_UPD : RESP_GBN_ADD);
                 h.setRoleGroupNm(roleGroupNm);
                 h.setInfReqNo(pInfReqNo);
                 h.setDescription(pDescription);
                 secUserRollHisRepository.save(h);
 
-                // mergeCommonCopyRoleGrp (xml:53~68 MERGE WHEN NOT MATCHED THEN INSERT) 등가.
-                //   2026-06-04 round-5 — 종전 entityManager.persist 분기는 OASIS transaction 컨텍스트에서
-                //   commit 안 됨 결함 발견 → JpaRepository.save() 로 복원 (commRoleGrpMng 의 SecRoleGroupMapping
-                //   복합 PK + @IdClass 동일 패턴 정상 동작 확인 — 본 화면도 동일 패턴 정합).
-                SecUserMapping.PK pk = new SecUserMapping.PK(userId, roleGroupId);
-                if (!secUserMappingRepository.existsById(pk)) {
-                    SecUserMapping m = new SecUserMapping();
-                    m.setUserId(userId);
-                    m.setRoleGroupId(roleGroupId);
-                    secUserMappingRepository.save(m);
-                    log.info("[commUserRoleCopy.save] INSERT TB_MCM_SEC_USER_MAPPING (userId={}, roleGroupId={})",
-                            userId, roleGroupId);
-                } else {
-                    log.info("[commUserRoleCopy.save] SKIP (이미 보유) userId={}, roleGroupId={}",
-                            userId, roleGroupId);
-                }
                 touchedRoleGroupIds.add(roleGroupId);
             }
 

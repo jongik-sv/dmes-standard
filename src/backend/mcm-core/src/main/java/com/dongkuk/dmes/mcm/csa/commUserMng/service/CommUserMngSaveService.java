@@ -7,6 +7,7 @@ package com.dongkuk.dmes.mcm.csa.commUserMng.service;
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
+import com.dongkuk.dmes.mcm.csa.commPerm.MembershipGrants;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngRoleCopyRequest;
 import com.dongkuk.dmes.mcm.entity.SecUser;
@@ -406,7 +407,8 @@ public class CommUserMngSaveService {
      *
      * <p>status 분기 (As-Is SaveRoleGroupHis.java + CommonMultiSaveTask 통합):
      * <ul>
-     *   <li>"inserted" / "C" → INSERT (TB_MCM_SEC_USER_MAPPING) + TB_MCM_SEC_USER_ROLL_HIS (RESP_GBN='A')</li>
+     *   <li>"inserted" / "C" → 상시 소속 {@link MembershipGrants#grant} + TB_MCM_SEC_USER_ROLL_HIS
+     *       (RESP_GBN='A', 끝난 줄을 덮어쓰면 'U')</li>
      *   <li>"deleted"  / "D" → DELETE + TB_MCM_SEC_USER_ROLL_HIS (RESP_GBN='D')</li>
      * </ul>
      */
@@ -433,14 +435,11 @@ public class CommUserMngSaveService {
                 SecUserMapping.PK pk = new SecUserMapping.PK(userId, roleGroupId);
 
                 if ("inserted".equals(status) || "C".equals(status)) {
-                    if (!secUserMappingRepository.existsById(pk)) {
-                        SecUserMapping m = new SecUserMapping();
-                        m.setUserId(userId);
-                        m.setRoleGroupId(roleGroupId);
-                        secUserMappingRepository.save(m);
-                    }
+                    // 상시 소속을 준다. 끝난 줄이 남아 있으면 상시로 덮어쓴다(이력 U). 시작 전(예정) 줄은 그대로 둔다.
+                    MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
+                            null, null, null, LocalDateTime.now());
                     // 2026-06-04 — INF_REQ_NO / DESCRIPTION 정책 제거. null 적재.
-                    saveUserRollHis(today, "P", userId, roleGroupId, "A",
+                    saveUserRollHis(today, "P", userId, roleGroupId, respGbn(grant),
                             strOf(row.get("ROLE_GROUP_NM")), null, null);
                     touchedRoleGroupIds.add(roleGroupId);
                     cnt++;
@@ -473,9 +472,10 @@ public class CommUserMngSaveService {
      *
      * <p>처리:
      * <ol>
-     *   <li>selectRoleMergeObject — USER_ID_COPY 의 ROLE_GROUP 중 USER_ID 에 없는 것만 ({@link SecUserMappingRepository#findRoleGroupIdsToCopy})</li>
-     *   <li>각 row 별 TB_MCM_SEC_USER_ROLL_HIS save (WORKS_CODE='P', RESP_GBN='A')</li>
-     *   <li>mergeCommonCopyRoleGrp 등가 — TB_MCM_SEC_USER_MAPPING saveAll (USER_ID, ROLE_GROUP_ID)</li>
+     *   <li>selectRoleMergeObject — USER_ID_COPY 의 지금 유효한 ROLE_GROUP 중 USER_ID 에 없거나 끝난 것만
+     *       ({@link MembershipGrants#activeMappingsToCopy})</li>
+     *   <li>mergeCommonCopyRoleGrp 등가 — {@link MembershipGrants#grant} (원본의 소속 기간·사유, 시스템관리자 그룹은 상시)</li>
+     *   <li>각 row 별 TB_MCM_SEC_USER_ROLL_HIS save (WORKS_CODE='P', RESP_GBN='A', 끝난 줄을 덮어쓰면 'U')</li>
      * </ol>
      */
     public Map<String, Object> saveUserRoleGrpCopy(CommUserMngRoleCopyRequest request) {
@@ -486,23 +486,26 @@ public class CommUserMngSaveService {
             String userId = request.getUSER_ID();
             String userIdCopy = request.getUSER_ID_COPY();
             String today = currentYyyymmdd();
-            List<String> roleGroupIds = secUserMappingRepository.findRoleGroupIdsToCopy(userId, userIdCopy);
+            LocalDateTime now = LocalDateTime.now();
+            List<SecUserMapping> sources =
+                    MembershipGrants.activeMappingsToCopy(secUserMappingRepository, userId, userIdCopy, now);
+            List<String> roleGroupIds = sources.stream().map(SecUserMapping::getRoleGroupId).toList();
             // m19 — 복사할 그룹에 시스템관리자 권한이 들어 있으면 SYSADMIN 만
             requireSysadminForGroups(roleGroupIds);
-            for (String roleGroupId : roleGroupIds) {
+            for (SecUserMapping source : sources) {
+                String roleGroupId = source.getRoleGroupId();
                 // ROLE_GROUP_NM — scalar subquery 결과 (xml:271~273) — 단건 lookup
                 String roleGroupNm = lookupRoleGroupNm(roleGroupId);
+                // TB_MCM_SEC_USER_MAPPING upsert (mergeCommonCopyRoleGrp 등가). 원본의 기간·사유를 그대로 넣는다 —
+                // 시스템관리자 그룹은 기간 없이(상시). 대상의 끝난 줄은 덮어쓴다(이력 U).
+                boolean permanent = sysadminGuard.isSysadminGroup(roleGroupId);
+                MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
+                        permanent ? null : source.getStartActiveDate(),
+                        permanent ? null : source.getEndActiveDate(),
+                        permanent ? null : source.getPeriodRsn(), now);
                 // 2026-06-04 — INF_REQ_NO / DESCRIPTION 정책 제거. null 적재.
                 //   DTO 필드는 호환 유지 (FE 미전송 → null) — request.getINF_REQ_NO() / getDESCRIPTION() 무시.
-                saveUserRollHis(today, "P", userId, roleGroupId, "A", roleGroupNm, null, null);
-                // TB_MCM_SEC_USER_MAPPING upsert (mergeCommonCopyRoleGrp 등가 — NOT MATCHED INSERT)
-                SecUserMapping.PK pk = new SecUserMapping.PK(userId, roleGroupId);
-                if (!secUserMappingRepository.existsById(pk)) {
-                    SecUserMapping m = new SecUserMapping();
-                    m.setUserId(userId);
-                    m.setRoleGroupId(roleGroupId);
-                    secUserMappingRepository.save(m);
-                }
+                saveUserRollHis(today, "P", userId, roleGroupId, respGbn(grant), roleGroupNm, null, null);
                 cnt++;
             }
             publishRoleChanged(new LinkedHashSet<>(roleGroupIds));
@@ -520,6 +523,11 @@ public class CommUserMngSaveService {
     private void saveUserHis(String userId, String activeDt, String procType, String procCase,
                              String userNm, String infReqNo, String description) {
         hisWriter.userHisOn(userId, activeDt, procType, procCase, userNm, infReqNo, description);
+    }
+
+    /** 권한부여 이력 RESP_GBN — 끝난 줄을 덮어쓴 것만 'U', 그 밖은 지금처럼 'A'. */
+    private static String respGbn(MembershipGrants.Grant grant) {
+        return grant == MembershipGrants.Grant.REPLACED ? "U" : "A";
     }
 
     /** TB_MCM_SEC_USER_ROLL_HIS — {@link CommUserMngHisWriter#rollHis}. */

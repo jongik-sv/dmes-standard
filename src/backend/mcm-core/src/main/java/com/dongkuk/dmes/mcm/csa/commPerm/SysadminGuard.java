@@ -31,14 +31,17 @@ import java.util.TreeSet;
  * 「활성 SYSADMIN 보유자」 판정과 저장 전·후 비교.
  *
  * <p><b>활성 SYSADMIN 보유자</b> = 사람 → 그룹({@code TB_MCM_SEC_USER_MAPPING}) → 역할({@code TB_MCM_SEC_ROLEGROUP_MAPPING})
- * 사슬에 SYSADMIN 역할({@link CommPermQueryRepository#SYSADMIN_ROLE_IDS}, 같은 기준)이 있고, 사람·그룹·역할이 모두 활성인 사용자.
+ * 사슬에 SYSADMIN 역할({@link CommPermQueryRepository#SYSADMIN_ROLE_IDS}, 같은 기준)이 있고, 사람·그룹·역할이 모두 활성이며
+ * 사람↔그룹 소속이 기간 안인 사용자.
  * 활성 = {@code USE_TP='Y'} 이고 지금이 {@code START_ACTIVE_DATE ~ END_ACTIVE_DATE} 안.
  * <ul>
+ *   <li>소속(D26) = 사용 여부 칸 없이 기간만, 규칙은 그룹·역할과 같다. 끝난·시작 전 소속은 보유자가 아니다</li>
  *   <li>사람 = 날짜 단위(KST 오늘, 끝 날 포함) — 로그인 검사 {@code today.isAfter(end)} 와 같다</li>
  *   <li>그룹·역할 = 런타임 {@code PermEvaluator.active} 와 같다: 시작 ≤ 지금, 끝이 자정이면 그날 끝까지, 아니면 끝 시각까지.
  *       그룹·역할 행이 없으면 활성으로 본다</li>
  * </ul>
- * 알려진 한계: {@link Check#verify} 는 「지금」 하나만 본다. 2026-11-28 — 미래 종료일은 {@link #verifyFutureEnd} 로 따로 본다.
+ * 알려진 한계: {@link Check#verify} 의 보유자 비교는 「지금」을 본다. 2026-11-28 — 사람의 미래 종료일은 {@link #verifyFutureEnd} 로,
+ * 2026-11-30 — 소속의 종료일은 {@code verify} 안의 {@link #firstLapseDay} 로 따로 본다.
  *
  * <p><b>쓰는 법</b>(한 트랜잭션 안, 쓰기 전에 시작):
  * <pre>
@@ -106,11 +109,18 @@ public class SysadminGuard {
                 + " AND (" + x + ".END_ACTIVE_DATE IS NULL OR TRUNC(" + x + ".END_ACTIVE_DATE) >= :today)";
     }
 
-    /** 그룹·역할 활성 — {@code PermEvaluator.active} 와 같은 규칙(시작 ≤ 지금, 자정 끝 = 그날 끝까지, 그 밖 = 끝 시각까지). */
+    /** 그룹·역할 활성 — 사용 여부 + {@link #periodAtNow}. */
     private static String activeAtNow(String x) {
+        return x + ".USE_TP = 'Y' AND " + periodAtNow(x);
+    }
+
+    /**
+     * 기간 안 — {@code PermEvaluator.active}·{@code UserGroupPeriod.active} 와 같은 규칙(시작 ≤ 지금, 자정 끝 = 그날 끝까지,
+     * 그 밖 = 끝 시각까지). 그룹·역할·사람↔그룹 소속(D26)에 쓴다.
+     */
+    private static String periodAtNow(String x) {
         String end = x + ".END_ACTIVE_DATE";
-        return x + ".USE_TP = 'Y'"
-                + " AND (" + x + ".START_ACTIVE_DATE IS NULL OR " + x + ".START_ACTIVE_DATE <= :now)"
+        return "(" + x + ".START_ACTIVE_DATE IS NULL OR " + x + ".START_ACTIVE_DATE <= :now)"
                 + " AND (" + end + " IS NULL"
                 // 자정 끝 = 그날 끝까지(now < end+1일 ⇔ end ≥ TRUNC(now)) — end+1 은 9999-12-31 에서 넘친다(ORA-01841)
                 + " OR (" + end + " = TRUNC(" + end + ") AND " + end + " >= TRUNC(:now))"
@@ -125,8 +135,18 @@ public class SysadminGuard {
             + "LEFT JOIN MCMAPUSER.TB_MCM_SEC_ROLE R ON R.ROLE_ID = GM.ROLE_ID "
             + "WHERE GM.ROLE_ID IN (" + SYSADMIN_IN_SQL + ") "
             + "AND " + activeByDay("U") + " "
+            + "AND " + periodAtNow("UM") + " "
             + "AND (G.ROLE_GROUP_ID IS NULL OR (" + activeAtNow("G") + ")) "
             + "AND (R.ROLE_ID IS NULL OR (" + activeAtNow("R") + "))";
+
+    /** SYSADMIN 역할이 든 그룹 소속의 오늘 이후 종료일(날짜 글, 이른 순). */
+    static final String MEMBERSHIP_END_SQL =
+            "SELECT DISTINCT TO_CHAR(UM.END_ACTIVE_DATE, 'YYYY-MM-DD') AS END_DAY "
+            + "FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING UM "
+            + "JOIN MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING GM ON GM.ROLE_GROUP_ID = UM.ROLE_GROUP_ID "
+            + "WHERE GM.ROLE_ID IN (" + SYSADMIN_IN_SQL + ") "
+            + "AND UM.END_ACTIVE_DATE >= TRUNC(:now) "
+            + "ORDER BY END_DAY";
 
     static final String LOCK_SQL =
             "SELECT ROLE_ID FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID IN (" + SYSADMIN_IN_SQL + ") "
@@ -207,7 +227,25 @@ public class SysadminGuard {
             }
             throw e;
         }
-        return new Check(activeHolders(), currentUserId(), locked > 0);
+        Set<String> before = activeHolders();
+        return new Check(before, currentUserId(), locked > 0, before.isEmpty() ? null : firstLapseDay());
+    }
+
+    /**
+     * 남은 SYSADMIN 소속의 종료일(D26) 다음 날 가운데 활성 보유자가 0명이 되는 가장 이른 날. 없으면 null.
+     * 「지금」만 보면 곧 끝나는 소속의 보유자가 마지막 시스템관리자 검사를 통과시키므로 따로 본다. 시험 가짜가 바꿔 끼운다.
+     */
+    @SuppressWarnings("unchecked")
+    protected LocalDate firstLapseDay() {
+        List<Object> ends = entityManager.createNativeQuery(MEMBERSHIP_END_SQL)
+                .setParameter("now", now())
+                .getResultList();
+        for (Object end : ends) {
+            LocalDate day = LocalDate.parse(String.valueOf(end));
+            if (day.getYear() >= 9999) continue;
+            if (holdersOn(day.plusDays(1)).isEmpty()) return day.plusDays(1);
+        }
+        return null;
     }
 
     /** SYSADMIN 역할 행 잠금(커밋·롤백까지). 잠근 행 수를 돌려준다. 시험 가짜가 바꿔 끼운다. */
@@ -225,11 +263,13 @@ public class SysadminGuard {
         private final Set<String> before;
         private final String me;
         private final boolean locked;
+        private final LocalDate lapseBefore;
 
-        Check(Set<String> before, String me, boolean locked) {
+        Check(Set<String> before, String me, boolean locked, LocalDate lapseBefore) {
             this.before = before;
             this.me = me;
             this.locked = locked;
+            this.lapseBefore = lapseBefore;
         }
 
         /** 저장 전 활성 SYSADMIN 보유자. */
@@ -260,6 +300,12 @@ public class SysadminGuard {
                 // 잠글 SYSADMIN 역할 행이 없으면 동시 저장을 줄 세우지 못한다 — 보유자를 줄이는 저장만 막는다(fail closed)
                 throw new BusinessException(ErrorCode.BUSINESS_ERROR, lastCode
                         + ": 시스템관리자(SYSADMIN) 역할 행이 없어 시스템관리자를 줄이는 저장을 할 수 없습니다. 역할 관리에서 SYSADMIN 역할을 먼저 등록하세요");
+            }
+            // 이번 저장이 「소속 종료일 뒤 0명」을 새로 만들거나 앞당기면 거절. 저장 전부터 있던 틈은 무관한 저장을 막지 않는다
+            LocalDate lapse = firstLapseDay();
+            if (lapse != null && (lapseBefore == null || lapse.isBefore(lapseBefore))) {
+                throw new BusinessException(ErrorCode.BUSINESS_ERROR, lastCode + ": " + lapse.minusDays(1)
+                        + " 뒤에 남는 시스템관리자가 없습니다. 다른 시스템관리자를 먼저 지정하세요");
             }
         }
     }
@@ -343,7 +389,7 @@ public class SysadminGuard {
 
     /**
      * 주어진 사람 가운데 민감한 그룹(SYSADMIN 역할·SYSADMIN 전용 오브젝트 퍼미션을 가진 역할이 든 그룹)에 매핑된 사람(대소문자 무시, 입력 표기 그대로).
-     * 사람·그룹·역할의 사용 여부·기간은 보지 않는다 — 기간이 지났거나 정지된 SYSADMIN 계정도 비밀번호를 초기화해 다시 켜면
+     * 사람·그룹·역할의 사용 여부·기간과 소속 기간은 보지 않는다 — 기간이 지났거나 정지된 SYSADMIN 계정도 비밀번호를 초기화해 다시 켜면
      * 넘겨받을 수 있기 때문이다(계정 보호용, 마지막 시스템관리자 판정은 {@link #activeHolders}).
      */
     @SuppressWarnings("unchecked")
@@ -411,6 +457,23 @@ public class SysadminGuard {
             if (withObj.contains(r.trim())) out.add(r);
         }
         return out;
+    }
+
+    /**
+     * SYSADMIN 역할(별칭 포함)이 든 그룹인가 — 이 그룹의 소속은 기간 없이(상시)만 쓴다(작업대 검사와 같은 기준).
+     * SYSADMIN 전용 오브젝트만 가진 그룹은 아니다.
+     */
+    @SuppressWarnings("unchecked")
+    public boolean isSysadminGroup(String groupId) {
+        if (groupId == null) return false;
+        String g = groupId.trim();
+        for (Object[] row : (List<Object[]>) entityManager.createNativeQuery(GROUP_ROLES_SQL).getResultList()) {
+            if (row[0] != null && row[1] != null && g.equalsIgnoreCase(String.valueOf(row[0]))
+                    && isSysadminRoleId(String.valueOf(row[1]))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 민감한 그룹 = 민감한 역할이 든 그룹(TB_MCM_SEC_ROLEGROUP_MAPPING, 지금 DB). 입력 가운데 민감한 것. */

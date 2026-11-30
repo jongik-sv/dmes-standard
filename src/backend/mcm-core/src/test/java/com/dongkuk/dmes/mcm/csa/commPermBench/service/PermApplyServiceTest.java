@@ -245,6 +245,7 @@ class PermApplyServiceTest {
     private final SysadminGuard guard = new SysadminGuard(provider(SecurityIdentity.class, identity), CLOCK) {
         @Override protected int lockSysadminRows() { return 1; }
         @Override protected void flush() { }
+        @Override protected java.time.LocalDate firstLapseDay() { return null; }
         @Override public Set<String> activeHolders() {
             Set<String> out = new TreeSet<>();
             userGroups.forEach((u, gs) -> {

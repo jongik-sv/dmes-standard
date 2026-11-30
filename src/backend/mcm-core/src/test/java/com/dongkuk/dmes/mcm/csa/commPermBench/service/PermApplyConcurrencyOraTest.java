@@ -308,6 +308,8 @@ class PermApplyConcurrencyOraTest {
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP (ROLE_GROUP_ID, ROLE_GROUP_NM, USE_TP) VALUES (?, ?, 'Y')", GSYS, GSYS);
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES (?, ?)", GSYS, SYSADMIN);
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES (?, ?)", ADMIN_B, GSYS);
+        // SYSADMIN 판정(SysadminGuard)은 사람 행까지 본다
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_B);
 
         draft(ADMIN_B, PermChange.link(PermChange.GRP_ROLE, G1, SYSADMIN, PermChange.ADD));
         draft(ADMIN_A, PermChange.link(PermChange.USER_GRP, U1, G1, PermChange.ADD));
@@ -507,8 +509,9 @@ class PermApplyConcurrencyOraTest {
         @Bean
         DefaultPermChangeLookup permChangeLookup(SecObjRepository objects, SecRoleGroupMappingRepository groupRoles,
                                                  SecUserMappingRepository userGroups, SecurityIdentity identity,
-                                                 SecUserRepository users, SecRoleGroupRepository groups, SecRoleRepository roles) {
-            return new DefaultPermChangeLookup(objects, groupRoles, userGroups, identity, users, groups, roles);
+                                                 SecUserRepository users, SecRoleGroupRepository groups, SecRoleRepository roles,
+                                                 SysadminGuard guard) {
+            return new DefaultPermChangeLookup(objects, groupRoles, userGroups, identity, users, groups, roles, guard);
         }
 
         @Bean
