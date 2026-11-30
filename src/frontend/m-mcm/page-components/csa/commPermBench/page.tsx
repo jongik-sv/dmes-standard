@@ -10,7 +10,7 @@
  *
  * 칸 폭: 칸 사이 경계를 끌거나 ← → 키. 사람 기준·역할 기준 칸 폭은 따로 저장한다.
  */
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PageLayout, type PageButton } from "@dk-oasis/shared/layout";
 import { Button } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -37,6 +37,7 @@ import { DraftSaveError } from "./useBenchDraft";
 import { explainKey, roleTreeKey, userTreeKey } from "./useBenchData";
 
 const SCREEN_ID = "commPermBench";
+const RulesHelpModal = lazy(() => import("./RulesHelpModal"));
 
 /** 칸 폭(시안 WD0). 숫자 = px. */
 const PERSON_COLUMNS: ResizableColumnDef[] = [
@@ -92,8 +93,10 @@ export default function CommPermBenchPage() {
   // 3단계(f4): 원래 프로그램에서 돌아오면 다시 읽는다
   useReloadOnReturn(reload);
 
+  const [rulesOpen, setRulesOpen] = useState(false);
   const buttons = useMemo<PageButton[]>(
     () => [
+      { id: "rules", label: "업무 규칙", onClick: () => setRulesOpen(true) },
       { id: "report", label: "정리 보고서", onClick: onReportOpen },
       { id: "reload", label: "다시 읽기", type: "primary", onClick: reload },
     ],
@@ -311,6 +314,11 @@ export default function CommPermBenchPage() {
       <style href={PERM_BENCH_STYLE_HREF} precedence="default">
         {PERM_BENCH_CSS}
       </style>
+      {rulesOpen && (
+        <Suspense fallback={null}>
+          <RulesHelpModal onClose={() => setRulesOpen(false)} />
+        </Suspense>
+      )}
       <div className="pb-root">
         <div className="pb-bar">
           <span className="pb-bar__tag">작업대</span>
