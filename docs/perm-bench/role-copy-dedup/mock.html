@@ -168,6 +168,9 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
 .heads { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; }
 .heads b { color: var(--muted); font-weight: 500; }
 .why-off { font-size: 12px; color: var(--warn); }
+.dup-cell { text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; cursor: pointer; }
+.dup-scr { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 12px; font-size: 13px; }
+.dup-scr label { display: flex; gap: 6px; align-items: center; }
 @media (max-width: 760px) {
   .hm-grid { grid-template-columns: minmax(0, 1fr); }
   .bench { grid-template-columns: minmax(0, 1fr); }
@@ -229,6 +232,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
         <li>방향: 기능을 창·아이콘 속에 두지 않고 작업대 첫 화면에 둠</li>
         <li>왼쪽 「정리할 것」: 늘 보임 · 항목마다 권장 작업 버튼 · 처리한 것은 목록에서 빠짐(D32)</li>
         <li>오른쪽 「고른 역할 점검」: 역할을 고르면 바로 점검 결과, 초안 없이도(D33)</li>
+        <li>「역할 중복도 바로 보기」: 역할 하나의 중복도 순위 · 만들기 전 화면만 골라 확인 · 전체 지도, 모두 초안 없이(D36)</li>
         <li>맨 위 「초안」 줄: 바꾼 것·경고 수 + 「확인하고 적용」, 경고는 바로 아래 펼침(D34)</li>
         <li>모든 버튼에 글자 · 못 쓸 때는 사라지지 않고 흐리게 + 이유(D35)</li>
         <li>①~⑦ = 기능별 상세 · 이 화면 버튼에서 바로 감</li>
@@ -279,6 +283,13 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
             <div class="panel-h"><h3>고른 역할 점검</h3><span class="note">초안 없이 바로 보임</span></div>
             <div class="panel-b" id="hmCard"></div>
           </div>
+        </div>
+
+        <div class="panel" id="dupPanel">
+          <div class="panel-h"><h3>역할 중복도 바로 보기</h3><span class="chip ok">초안 필요 없음</span><span class="sp"></span>
+            <div class="seg" role="group" aria-label="보기" id="dupMode"><button type="button" data-dm="one" aria-pressed="true">역할 하나</button><button type="button" data-dm="pre" aria-pressed="false">만들기 전 확인</button><button type="button" data-dm="map" aria-pressed="false">전체 지도</button></div>
+          </div>
+          <div class="panel-b" id="dupBody"></div>
         </div>
 
         <div class="panel">
@@ -606,7 +617,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   <section class="scene" id="v-decide" hidden>
     <div class="intent">
       <b>결정 사항</b>
-      <ul><li><b>2026-11-30 「시안대로」 결정 — 모든 항목 권장안 채택</b></li><li><b>2026-12-01 쓰기 쉬움 검토: D32~D35 추가</b> — ⓪ 작업대 전체</li><li><b>같은 날 추가 결정: 역할 복사 기능은 만들지 않음</b> — 복사가 쉬우면 비슷한 역할이 더 늘어남</li><li>항목별 권장안 표시</li><li>「시안대로」 → 권장안대로 진행(D27~D30 포함)</li><li>바꿀 항목만 번호로 알려 주면 됨</li><li>「개발 참고」는 개발용(결정 시 생략 가능)</li></ul>
+      <ul><li><b>2026-11-30 「시안대로」 결정 — 모든 항목 권장안 채택</b></li><li><b>2026-12-01 쓰기 쉬움 검토: D32~D36 추가</b> — ⓪ 작업대 전체</li><li><b>같은 날 추가 결정: 역할 복사 기능은 만들지 않음</b> — 복사가 쉬우면 비슷한 역할이 더 늘어남</li><li>항목별 권장안 표시</li><li>「시안대로」 → 권장안대로 진행(D27~D30 포함)</li><li>바꿀 항목만 번호로 알려 주면 됨</li><li>「개발 참고」는 개발용(결정 시 생략 가능)</li></ul>
     </div>
     <div class="panel" style="margin-top:12px">
       <div class="scroll"><table class="rtable dtable"><thead><tr><th>번호</th><th>결정할 내용</th><th>권장안</th><th>개발 참고</th></tr></thead><tbody id="decideBody"></tbody></table></div>
@@ -709,6 +720,58 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   const permItemsOfRoles = (ids, extra) => { const s = new Set(); for (const id of ids) { const r = byId.get(id); if (r) for (const x of items(r)) s.add(x); } if (extra) for (const x of items(extra)) s.add(x); return s; };
   renderRoles();
 
+  // ── ⓪ 역할 중복도 바로 보기(D36) ──
+  const dupLive = roles.filter((r) => !r.sys);
+  let dupMode = "one", dupRole = "MDM_STEWARD_QC", dupPick = new Set(["ITM", "VND", "UNIT"]), dupLv = "edit";
+  const dupCnt = (a, b) => { let c = 0; for (const x of a) if (b.has(x)) c++; return c; };
+  const dupHeat = (v) => v >= 1 ? "var(--bad-soft)" : v >= 0.9 ? "var(--warn-soft)" : v >= 0.6 ? "var(--accent-soft)" : "transparent";
+  const dupBar = (v) => `<div style="display:flex;gap:6px;align-items:center"><div class="bar" style="width:90px"><i style="width:${Math.round(v * 100)}%;background:${v >= 0.9 ? "var(--warn)" : "var(--accent)"}"></i></div><span class="num">${pctTxt(v)}</span></div>`;
+  function renderDup() {
+    document.querySelectorAll("#dupMode [data-dm]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dm === dupMode)));
+    if (dupMode === "one") {
+      const me = byId.get(dupRole); const mi = items(me);
+      const rows = dupLive.filter((o) => o.id !== me.id).map((o) => { const oi = items(o); const same = dupCnt(mi, oi); return { o, sim: simVal(me, o), inc: mi.size ? same / mi.size : 0, same, mine: mi.size - same, theirs: oi.size - same }; }).sort((a, b) => b.sim - a.sim);
+      const hi = rows.filter((x) => x.sim >= 0.9).length;
+      $("dupBody").innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="note" for="dupSel">역할</label><select id="dupSel" style="width:auto;min-width:220px">${dupLive.map((r) => `<option value="${r.id}" ${r.id === dupRole ? "selected" : ""}>${esc(r.nm)}</option>`).join("")}</select>
+        <span class="note">가장 비슷한 역할: <b>${esc(rows[0].o.nm)}</b> ${pctTxt(rows[0].sim)} · 90% 넘는 역할 <b>${hi}</b>개 · 이 역할 권한 ${mi.size}개</span></div>
+        <div class="scroll"><table class="rtable"><thead><tr><th>비교 역할</th><th>권한 일치율</th><th>이 역할이 그 역할에 들어 있는 비율</th><th class="n">같음</th><th class="n">이 역할만</th><th class="n">그 역할만</th><th class="n">사용자</th><th></th></tr></thead><tbody>
+        ${rows.map((x) => `<tr style="cursor:default;background:${dupHeat(x.sim)}"><td>${esc(x.o.nm)}</td><td>${dupBar(x.sim)}</td><td class="num">${pctTxt(x.inc)}${x.inc >= 1 ? ' <span class="chip warn">모두 들어 있음</span>' : ""}</td><td class="n">${x.same}</td><td class="n">${x.mine}</td><td class="n">${x.theirs}</td><td class="n">${x.o.users}</td><td><button class="icon" type="button" data-go="compare">비교</button></td></tr>`).join("")}
+        </tbody></table></div>
+        <div class="note">역할을 고르는 즉시 계산 · 초안을 만들지 않음 · 90% 이상 주황, 100% 빨강</div>`;
+    } else if (dupMode === "pre") {
+      const perm = {}; for (const o of dupPick) perm[o] = dupLv === "view" ? ["search"] : ["search", "save"];
+      const me = { perm }; const mi = items(me);
+      const rows = dupLive.map((o) => { const oi = items(o); const same = dupCnt(mi, oi); return { o, cover: mi.size ? same / mi.size : 0, sim: simVal(me, o), miss: [...mi].filter((x) => !oi.has(x) && !x.endsWith("|-")) }; }).sort((a, b) => b.cover - a.cover || b.sim - a.sim);
+      const full = rows.filter((x) => x.cover >= 1);
+      const fold = {}; for (const [o, f] of Object.entries(FOLDER)) (fold[f] ??= []).push(o);
+      const verdict = !dupPick.size ? `<div class="note">화면을 고르면 바로 확인합니다.</div>`
+        : full.length ? `<div class="loss bad"><b>새 역할이 필요 없음</b> — 「${esc(full[0].o.nm)}」${full.length > 1 ? ` 외 ${full.length - 1}개` : ""}가 고른 권한을 모두 가짐 → 이 역할을 주면 됩니다</div>`
+        : rows[0].cover >= 0.7 ? `<div class="loss ok" style="background:var(--warn-soft);color:var(--warn)"><b>기존 역할 + 추가 역할 권장</b> — 「${esc(rows[0].o.nm)}」가 ${pctTxt(rows[0].cover)} 가짐 · 빠진 권한: ${rows[0].miss.map((x) => { const [o, t] = x.split("|"); return `${S[o]} ${BTN[t]}`; }).join(", ")}</div>`
+        : (() => { const fs = [...new Set([...dupPick].map((x) => FOLDER[x]))]; return fs.length > 1 ? `<div class="loss ok" style="background:var(--warn-soft);color:var(--warn)"><b>비슷한 역할 없음</b> — 다만 고른 화면이 메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) → 폴더별로 나눠 만들기 권장(업무 규칙 4)</div>` : `<div class="loss ok"><b>비슷한 역할 없음</b> — 새 역할을 만들어도 됩니다</div>`; })();
+      $("dupBody").innerHTML = `<div class="note">새 역할을 만들기 전에 넣을 화면만 골라 봅니다. 초안에 아무것도 담지 않습니다.</div>
+        <div style="display:flex;gap:8px;align-items:center"><span class="note">권한</span><div class="seg" role="group" aria-label="권한" id="dupLv"><button type="button" data-lv="view" aria-pressed="${dupLv === "view"}">조회만</button><button type="button" data-lv="edit" aria-pressed="${dupLv === "edit"}">조회·저장</button></div></div>
+        ${Object.entries(fold).map(([f, os]) => `<div><div class="small muted" style="margin-bottom:2px">${f}</div><div class="dup-scr">${os.map((o) => `<label><input type="checkbox" data-scr="${o}" ${dupPick.has(o) ? "checked" : ""}>${S[o]}</label>`).join("")}</div></div>`).join("")}
+        ${verdict}
+        ${dupPick.size ? `<div class="scroll"><table class="rtable"><thead><tr><th>기존 역할</th><th>고른 권한을 가진 비율</th><th>권한 일치율</th><th>빠진 권한</th><th class="n">사용자</th></tr></thead><tbody>${rows.slice(0, 5).map((x) => `<tr style="cursor:default;background:${x.cover >= 1 ? "var(--bad-soft)" : "transparent"}"><td>${esc(x.o.nm)}</td><td>${dupBar(x.cover)}</td><td class="num">${pctTxt(x.sim)}</td><td class="small">${x.miss.length ? x.miss.slice(0, 4).map((m) => { const [o, t] = m.split("|"); return `${S[o]} ${BTN[t]}`; }).join(", ") + (x.miss.length > 4 ? ` 외 ${x.miss.length - 4}` : "") : "없음"}</td><td class="n">${x.o.users}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+    } else {
+      $("dupBody").innerHTML = `<div class="note">역할끼리 권한 일치율 · 칸을 누르면 그 역할로 「역할 하나」 보기 · 90% 이상 주황, 100% 빨강</div>
+        <div class="scroll"><table class="rtable" style="min-width:0"><thead><tr><th></th>${dupLive.map((r) => `<th class="dup-cell" title="${esc(r.nm)}" style="cursor:default">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>
+        ${dupLive.map((a) => `<tr style="cursor:default"><th style="text-align:left;white-space:nowrap">${esc(a.nm)}</th>${dupLive.map((b) => a === b ? `<td class="dup-cell faint" style="cursor:default">—</td>` : (() => { const v = simVal(a, b); return `<td class="dup-cell" data-cell="${a.id}" style="background:${dupHeat(v)}" title="${esc(a.nm)} ↔ ${esc(b.nm)} ${pctTxt(v)}">${Math.round(v * 100)}</td>`; })()).join("")}</tr>`).join("")}
+        </tbody></table></div>`;
+    }
+  }
+  $("dupPanel").addEventListener("click", (e) => {
+    const m = e.target.closest("[data-dm]"); if (m) { dupMode = m.dataset.dm; renderDup(); return; }
+    const lv = e.target.closest("[data-lv]"); if (lv) { dupLv = lv.dataset.lv; renderDup(); return; }
+    const c = e.target.closest("[data-cell]"); if (c) { dupRole = c.dataset.cell; dupMode = "one"; renderDup(); return; }
+    const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); location.hash = g.dataset.go; }
+  });
+  $("dupPanel").addEventListener("change", (e) => {
+    if (e.target.id === "dupSel") { dupRole = e.target.value; renderDup(); return; }
+    const o = e.target.dataset.scr; if (o) { e.target.checked ? dupPick.add(o) : dupPick.delete(o); renderDup(); }
+  });
+  renderDup();
+
   // ── ⓪ 작업대 전체(D32~D35) ──
   const hmPc = (a, b) => pctTxt(simVal(byId.get(a), byId.get(b)));
   const KIND = { sim: "유사", inc: "대부분 포함", plus: "화면만 추가", nouse: "사용자 없음", fold: "폴더 여러 곳", end: "곧 끝나는 소속" };
@@ -755,6 +818,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     $("hmCard").innerHTML = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><h3 style="margin-right:4px">${esc(x.nm)}</h3>${kindChip}<span class="chip warn">${KIND[x.kind]}</span><span class="chip ${ST[x.st][1]}">${ST[x.st][0]}</span></div>
       <ul class="dlist">${x.facts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
       <div class="loss ok"><b>권장:</b> ${esc(x.rec)}</div>
+      ${r && !r.sys ? `<div class="note">중복도: ${(() => { const b = dupLive.filter((o) => o !== r).map((o) => [o, simVal(r, o)]).sort((p, q) => q[1] - p[1])[0]; return `가장 비슷한 역할 「${esc(b[0].nm)}」 ${pctTxt(b[1])}`; })()} <button class="icon" type="button" data-dup="${r.id}">중복도 보기</button></div>` : ""}
       ${x.st === "todo" ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${x.acts.map((a) => `<button class="btn ${a === x.acts.find((q) => q !== "cmp") ? "pri" : ""}" type="button" data-act="${a}">${ACT[a]}</button>`).join("")}</div>` : `<div class="note">${x.st === "keep" ? `그대로 둠 · 사유: ${esc(x.why)} · 역할이 바뀌면 다시 할 일로 나옴` : x.st === "draft" ? `「${ACT[x.act]}」이 초안에 담김 — 맨 위 「확인하고 적용」에서 적용` : "처리함"}</div><div><button class="btn" type="button" data-act="undo">되돌리기</button></div>`}
       ${hmKeepOpen && x.st === "todo" ? `<div class="field"><label for="hmKeepWhy">그대로 두는 사유 <b>*</b></label><div><textarea id="hmKeepWhy" placeholder="예: 품질팀 전용 화면이 따로 있어 분리 유지"></textarea><div style="display:flex;gap:6px;margin-top:4px"><button class="btn pri" type="button" data-act="keepok">확인</button><button class="btn" type="button" data-act="keepno">취소</button></div></div></div>` : ""}
       <div class="note">이 점검은 역할을 고르면 바로 나옵니다. 초안이 없어도 됩니다.</div>`;
@@ -774,6 +838,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     if (e.target.id === "hmApply") { HM.forEach((x) => { if (x.st === "draft") x.st = "done"; }); hmCheckOpen = false; $("hmWhy").value = ""; toast("적용했습니다. 처리한 항목은 「정리할 것」에서 빠집니다."); renderHome(); return; }
     if (e.target.id === "hmHelpBtn") { const h = $("hmHelp"); h.hidden = !h.hidden; e.target.setAttribute("aria-expanded", String(!h.hidden)); return; }
     if (e.target.id === "hmReload") { toast("서버 값을 다시 읽었습니다(시안)."); return; }
+    const dp = e.target.closest("[data-dup]"); if (dp) { dupRole = dp.dataset.dup; dupMode = "one"; renderDup(); $("dupPanel").scrollIntoView({ block: "start" }); return; }
     const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
     const x = HM.find((h) => h.id === hmSel);
     if (a === "cmp") { location.hash = "compare"; return; }
@@ -1192,6 +1257,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     ["D33", "고른 역할 점검 (초안 없이, 시안 ⓪)", ["역할을 고르면 유사·포함·사용자 수·폴더·종류를 글로 바로 표시", "권장 작업 버튼 함께", "칩 뜻은 마우스 없이도 보이게"], "지금은 비슷한 역할 경고가 초안을 고친 뒤 「초안 영향」에서만 나옴. 칩용 비슷함 데이터를 그대로 씀 — 새 API 없을 것으로 봄(설계 때 확인)."],
     ["D34", "초안을 보이게 (시안 ⓪)", ["「초안」 줄을 작업대 맨 위에 늘 표시: 바꾼 것 n · 경고 n · 「확인하고 적용」", "「확인하고 적용」 → 바로 아래에 적용 전 확인(경고·막음·대신 이렇게·사유) 펼침", "빈 상태 안내: 「초안은 따로 만들지 않음 — 버튼을 누르면 모임」", "작업 순서 3단계(고르기 → 바꾸기 → 적용) 표시", "「초안」 용어는 그대로"], "지금 「초안 영향」은 오른쪽 미리보기 칸 아래(page.tsx:351-369, Preview.tsx:510) → 초안 줄 아래로 옮김. 도움말·Doc 용어는 바꾸지 않음."],
     ["D35", "바로 고칠 것 (결정 없이, 시안 ⓪ 표 5~8)", ["아이콘 버튼에 글자: 비교·새 역할·역할 수정·팀 이동·기간 소속", "못 쓸 때 버튼을 없애지 않고 흐리게 + 이유", "보고서 버튼 사용 가능 여부는 누를 때 판단", "칩 뜻 줄(범례) 표시 · 「폴더 N곳」으로 통일", "「정리 대상 보고서」로 이름 통일 · 폴더 연필 늘 표시", "도움말 「비교」 문구와 버튼 글자 맞춤"], "useBenchState.ts:293(canEdit 시 사라짐), page.tsx:510(창 연 순간 canEdit), RoleCol.tsx:47-99·168·222, PeopleCol.tsx:53-57, GroupCol.tsx:51-55, MenuCol.tsx:176·styles.ts:88-89, rules.md:84."],
+    ["D36", "역할 중복도 바로 보기 (초안 없이, 시안 ⓪)", ["역할 하나: 고른 역할과 다른 모든 역할의 일치율·포함률·같음/다름 수 순위", "만들기 전 확인: 화면·권한만 골라 기존 역할이 이미 가졌는지 확인 → 「새 역할 필요 없음」·「기존 역할 + 추가 역할」·「비슷한 역할 없음」", "전체 지도: 역할끼리 일치율 표(90% 주황, 100% 빨강)", "모두 초안에 아무것도 담지 않음"], "2026-12-01 사용자 요청 「초안을 따로 만들지 않아도 바로 역할의 중복도」. 계산은 1단계 비슷함 계산(D7)과 같은 식. 역할 하나 = 한 역할 대 전체 계산 API, 만들기 전 확인 = 저장하지 않은 권한 묶음을 받는 점검 API(읽기 전용) 필요. 전체 지도는 역할 수가 많으면 상위 n개·폴더별로 나눠 보여 줌. 「역할 추가」 창에서도 만들기 전 확인을 그대로 씀."],
   ];
   $("decideBody").innerHTML = DEC.map(([n, q, a, m]) => `<tr><td class="mono">${n}</td><td><b>${q}</b></td><td><ul class="bl">${a.map((x) => `<li>${x}</li>`).join("")}</ul></td><td class="muted small">${m || "-"}</td></tr>`).join("");
 
