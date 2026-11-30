@@ -1,4 +1,4 @@
-<title>역할 복사·중복 방지 시안</title>
+<title>역할 중복 방지 시안</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -73,7 +73,7 @@ button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 button.icon { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); cursor: pointer; }
 button.icon:disabled { opacity: 0.45; cursor: not-allowed; }
 .note { font-size: 12px; color: var(--muted); }
-/* 창(복사) */
+/* 창 */
 .dlg { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); max-width: 640px; width: 100%; }
 .dlg-h { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .dlg-b { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -169,11 +169,11 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
 <div class="wrap">
   <header class="head">
     <div>
-      <h1>역할 복사·중복 방지 시안</h1>
+      <h1>역할 중복 방지 시안</h1>
       <p class="muted">권한 작업대에 추가할 기능을 미리 그려 본 화면입니다. 가상 데이터로 동작하며 실제 서버와는 연결되지 않습니다.</p>
     </div>
     <nav class="tabs" aria-label="장면">
-      <a href="#copy" data-v="copy">① 역할 복사 (제외)</a>
+      <a href="#list" data-v="list">① 역할 목록 표시</a>
       <a href="#warn" data-v="warn">② 적용 전 점검</a>
       <a href="#report" data-v="report">③ 정리 대상 보고서</a>
       <a href="#plus" data-v="plus">④ 화면만 추가한 역할</a>
@@ -205,68 +205,19 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
 <text x="490" y="190" text-anchor="middle" font-size="12.5" fill="currentColor">10 ÷ (1 + 10) = <tspan font-weight="700">90.9%</tspan></text></svg><figcaption>왼쪽: 두 역할 권한 전체 중 같은 권한 비율. 오른쪽: 작은 역할 권한 중 큰 역할에도 있는 비율.</figcaption></figure><figure class="fig"><svg viewBox="0 0 810 160" role="img" aria-label="사용자가 역할 그룹에 소속되고 그룹은 기본 역할 여러 개와 필요하면 추가 역할을 포함하며 기본 역할 하나는 최하위 메뉴 폴더 하나를 담당한다"><defs><marker id="f2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="f2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ok)"/></marker><marker id="f2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--bad)"/></marker></defs><rect x="10" y="62" width="92" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="56.0" y="88.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">사용자</text><rect x="150" y="62" width="110" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="205.0" y="81.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">역할 그룹</text><text x="205.0" y="97.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">팀·직무 단위</text><rect x="326" y="10" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.2"/><rect x="322" y="14" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.2"/><rect x="318" y="18" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="382.0" y="37.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">기본 역할 여러 개</text><text x="382.0" y="53.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">각각 폴더 1곳</text><rect x="318" y="106" width="128" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="382.0" y="125.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">추가 역할</text><text x="382.0" y="141.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">화면 5개 이하</text><rect x="506" y="18" width="150" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="581.0" y="37.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">최하위 메뉴 폴더</text><text x="581.0" y="53.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">역할 1개 = 폴더 1곳</text><rect x="506" y="106" width="150" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="581.0" y="132.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">화면 몇 개</text><rect x="706" y="62" width="96" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="754.0" y="81.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">화면·버튼</text><text x="754.0" y="97.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">권한</text><line x1="102" y1="84" x2="148" y2="84" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="125.0" y="78.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">소속</text><line x1="260" y1="76" x2="316" y2="44" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="282" y="52" text-anchor="middle" font-size="11" style="fill:var(--muted)">1개 이상</text><line x1="260" y1="92" x2="316" y2="124" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="280" y="124" text-anchor="middle" font-size="11" style="fill:var(--muted)">필요 시</text><line x1="446" y1="40" x2="504" y2="40" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="475.0" y="34.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">역할마다</text><line x1="446" y1="128" x2="504" y2="128" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><text x="475.0" y="122.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">보탬</text><line x1="656" y1="44" x2="704" y2="76" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/><line x1="656" y1="124" x2="704" y2="94" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f2a)"/></svg><figcaption>사용자는 역할 그룹으로만 권한을 받음 · 그룹 = 기본 역할 여러 개(1개 이상) + 필요 시 추가 역할 · 기본 역할 하나는 최하위 메뉴 폴더 1곳 담당 → 여러 폴더가 필요하면 기본 역할을 여러 개 넣음</figcaption></figure></div>
   </details>
 
-  <!-- ① 역할 복사 -->
-  <section class="scene" id="v-copy">
+  <!-- ① 역할 목록 표시 -->
+  <section class="scene" id="v-list">
     <div class="intent">
-      <b>① 역할 복사 — 제외(2026-11-30)</b>
-      <ul><li><b>만들지 않음</b>: 복사가 쉬우면 비슷한 역할이 더 늘어남. 아래는 참고용</li><li>기존 역할 권한 그대로 새 역할 생성</li><li>복사 O: 화면·버튼·데이터 권한</li><li>복사 X: 사용자, 소속 역할 그룹</li><li>역할 그룹 함께 생성 가능(선택)</li><li>원본과 권한 동일하면 적용 불가 → 수정 후 적용</li></ul>
+      <b>① 역할 목록 표시</b>
+      <ul><li>역할마다 종류 칩: 「기본」·「추가」</li><li>메뉴 폴더 여러 곳: 사유 있음 「예외」 / 사유 없음 「폴더 N곳」(업무 규칙 4)</li><li>「동일 역할 있음」·「유사 역할 n%」: 권한이 같거나 90% 이상 같은 역할이 있음</li><li>칩은 안내만, 막지 않음 → 막는 점검은 ② 적용 전 점검</li><li>「비교」: 고른 역할을 가장 비슷한 역할과 비교(⑥)</li></ul>
     </div>
-    <div class="bench" style="margin-top:12px">
+    <div class="bench" style="margin-top:12px;grid-template-columns:minmax(0,720px)">
       <div class="panel">
-        <div class="panel-h"><h3>역할</h3><span class="sp"></span><button class="icon" id="cmpBtn" type="button" title="선택한 역할을 가장 비슷한 역할과 비교합니다 (⑥)">비교</button><button class="icon" id="copyBtn" type="button" title="선택한 역할을 복사합니다">복사</button></div>
+        <div class="panel-h"><h3>역할</h3><span class="sp"></span><button class="icon" id="cmpBtn" type="button" title="선택한 역할을 가장 비슷한 역할과 비교합니다 (⑥)">비교</button></div>
         <ul class="rlist" id="roleList"></ul>
         <div class="panel-b" style="padding-top:0"><span class="note" id="roleNote"></span></div>
       </div>
-      <div class="stage" id="copyStage">
-        <div class="dlg" role="dialog" aria-labelledby="dlgT">
-          <div class="dlg-h"><h2 id="dlgT">역할 복사</h2><span class="chip draft">초안에 추가</span></div>
-          <div class="dlg-b">
-            <div class="field">
-              <label for="srcRole">원본 역할</label>
-              <div><select id="srcRole"></select><div class="note" id="srcInfo"></div></div>
-              <label for="newId">새 역할 ID <b>*</b></label>
-              <div><input type="text" id="newId" class="mono"><div class="err" id="idErr"></div></div>
-              <label for="newNm">새 역할 이름 <b>*</b></label>
-              <div><input type="text" id="newNm"><div class="err" id="nmErr"></div></div>
-              <label for="newDesc">용도 <b>*</b></label>
-              <div><textarea id="newDesc" placeholder="누구에게 어떤 용도로 주는 역할인지, 원본과 무엇이 다른지 적어 주세요."></textarea><div class="note"><span id="descCnt" class="num">0</span>자 / 10자 이상</div></div>
-            </div>
-            <div class="field" id="scopeRow" hidden>
-              <label for="scopeWhy">예외 사유 <b>*</b></label>
-              <div><textarea id="scopeWhy" placeholder="여러 메뉴 폴더가 필요한 이유(함께 맡는 업무 영역)"></textarea><div class="note" id="scopeNote"></div></div>
-            </div>
-            <div class="split">
-              <div class="box">
-                <h4>복사되는 항목</h4>
-                <ul id="willCopy"></ul>
-              </div>
-              <div class="box no">
-                <h4>복사되지 않는 항목</h4>
-                <ul id="wontCopy"></ul>
-              </div>
-            </div>
-            <div class="box">
-              <h4>역할 그룹</h4>
-              <div class="radio" role="radiogroup" aria-label="역할 그룹">
-                <label><input type="radio" name="grpMode" value="none" checked> 만들지 않음 (나중에 「역할 그룹」에서 추가)</label>
-                <label><input type="radio" name="grpMode" value="new"> 역할 그룹도 함께 만들기</label>
-              </div>
-              <div id="grpNew" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
-                <div class="field" style="grid-template-columns:90px minmax(0,1fr)">
-                  <label for="grpId">그룹 ID <b>*</b></label><div><input type="text" id="grpId" class="mono"><div class="err" id="grpErr"></div></div>
-                  <label for="grpNm">그룹 이름 <b>*</b></label><div><input type="text" id="grpNm"></div>
-                </div>
-                <div><span class="small muted">그룹에 같이 넣을 역할을 선택하세요. 새 역할은 자동으로 포함됩니다.</span><div id="grpRoles" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px"></div></div>
-                <div id="grpDup"></div>
-                <ul class="note bl"><li>사용자는 여기서 추가 X</li><li>「사용자」 목록에서 추가 → 「초안 영향」에서 권한 변화 확인</li></ul>
-              </div>
-            </div>
-          </div>
-          <div class="dlg-f"><button class="btn" type="button" id="cancelCopy">닫기</button><button class="btn pri" type="button" id="doCopy">초안에 추가</button></div>
-        </div>
-      </div>
     </div>
-    <div class="draftbar" id="copyBar" hidden></div>
   </section>
 
   <!-- ② 적용 전 점검 -->
@@ -358,7 +309,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       <b>④ 기존 역할 + 화면만 추가한 역할</b>
       <ul><li>전임자 우려 사례: 기존 역할에 메뉴 1~2개만 추가해 새 역할 생성</li><li>권한 일치율이 90% 미만이라 ② 점검에 안 걸림 → 별도 점검</li><li>조건: 기존 역할 포함률 95% 이상 + 추가 화면 3개 이하</li><li>권장안: 새 역할 대신 「기존 역할 + 추가 역할」</li><li>권장안도 사용자 권한은 동일</li></ul>
     </div>
-    <figure class="fig"><svg viewBox="0 0 760 190" role="img" aria-label="현재 초안은 기존 역할을 복사하고 화면 2개를 더한 새 역할을 만들고, 권장안은 그룹에 기존 역할과 화면 2개짜리 추가 역할을 함께 준다"><defs><marker id="f3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="f3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ok)"/></marker><marker id="f3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--bad)"/></marker></defs><text x="180" y="16" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">현재 초안: 새 역할</text><text x="575" y="16" text-anchor="middle" font-size="12.5" font-weight="700" style="fill:var(--ok)">권장안: 기존 역할 + 추가 역할</text><line x1="380" y1="6" x2="380" y2="186" style="stroke:var(--line)"/><rect x="20" y="76" width="100" height="40" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="70.0" y="100.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">그룹</text><rect x="170" y="44" width="190" height="104" rx="6" style="fill:var(--surface);stroke:var(--warn)" stroke-width="1.4"/><text x="265" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">새 역할</text><rect x="184" y="74" width="162" height="40" rx="4" style="fill:var(--surface-2);stroke:var(--line-strong)"/><text x="265" y="98" text-anchor="middle" font-size="11.5" fill="currentColor">기존 역할 복사 (화면 7)</text><rect x="184" y="118" width="162" height="22" rx="4" style="fill:var(--ok);fill-opacity:.18;stroke:var(--ok)"/><text x="265" y="133" text-anchor="middle" font-size="11.5" fill="currentColor">+ 화면 2</text><line x1="120" y1="96" x2="168" y2="96" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f3a)"/><rect x="410" y="76" width="100" height="40" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="460.0" y="100.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">그룹</text><rect x="570" y="44" width="180" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="660.0" y="63.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">기존 역할</text><text x="660.0" y="79.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">그대로 재사용</text><rect x="570" y="108" width="180" height="40" rx="6" style="fill:var(--surface);stroke:var(--ok)" stroke-width="1.4"/><text x="660.0" y="125.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">추가 역할</text><text x="660.0" y="141.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">화면 2</text><line x1="510" y1="90" x2="568" y2="66" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f3a)"/><line x1="510" y1="102" x2="568" y2="126" style="stroke:var(--ok)" stroke-width="1.5" marker-end="url(#f3g)"/><text x="575" y="178" text-anchor="middle" font-size="11.5" style="fill:var(--muted)">사용자 권한 = 왼쪽과 같음 · 원본이 바뀌면 같이 반영</text><text x="180" y="178" text-anchor="middle" font-size="11.5" style="fill:var(--muted)">원본이 바뀌어도 반영 안 됨 → 점점 달라짐</text></svg><figcaption>같은 권한을 주는 두 방법. 권장안은 역할을 새로 늘리지 않고 기존 역할을 계속 따라감.</figcaption></figure>
+    <figure class="fig"><svg viewBox="0 0 760 190" role="img" aria-label="현재 초안은 기존 역할에 화면 2개를 더한 새 역할을 만들고, 권장안은 그룹에 기존 역할과 화면 2개짜리 추가 역할을 함께 준다"><defs><marker id="f3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="f3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ok)"/></marker><marker id="f3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--bad)"/></marker></defs><text x="180" y="16" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">현재 초안: 새 역할</text><text x="575" y="16" text-anchor="middle" font-size="12.5" font-weight="700" style="fill:var(--ok)">권장안: 기존 역할 + 추가 역할</text><line x1="380" y1="6" x2="380" y2="186" style="stroke:var(--line)"/><rect x="20" y="76" width="100" height="40" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="70.0" y="100.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">그룹</text><rect x="170" y="44" width="190" height="104" rx="6" style="fill:var(--surface);stroke:var(--warn)" stroke-width="1.4"/><text x="265" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">새 역할</text><rect x="184" y="74" width="162" height="40" rx="4" style="fill:var(--surface-2);stroke:var(--line-strong)"/><text x="265" y="98" text-anchor="middle" font-size="11.5" fill="currentColor">기존 역할과 같은 화면 7</text><rect x="184" y="118" width="162" height="22" rx="4" style="fill:var(--ok);fill-opacity:.18;stroke:var(--ok)"/><text x="265" y="133" text-anchor="middle" font-size="11.5" fill="currentColor">+ 화면 2</text><line x1="120" y1="96" x2="168" y2="96" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f3a)"/><rect x="410" y="76" width="100" height="40" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="460.0" y="100.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">그룹</text><rect x="570" y="44" width="180" height="44" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="660.0" y="63.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">기존 역할</text><text x="660.0" y="79.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">그대로 재사용</text><rect x="570" y="108" width="180" height="40" rx="6" style="fill:var(--surface);stroke:var(--ok)" stroke-width="1.4"/><text x="660.0" y="125.0" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">추가 역할</text><text x="660.0" y="141.0" text-anchor="middle" font-size="11" style="fill:var(--muted)">화면 2</text><line x1="510" y1="90" x2="568" y2="66" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f3a)"/><line x1="510" y1="102" x2="568" y2="126" style="stroke:var(--ok)" stroke-width="1.5" marker-end="url(#f3g)"/><text x="575" y="178" text-anchor="middle" font-size="11.5" style="fill:var(--muted)">사용자 권한 = 왼쪽과 같음 · 원본이 바뀌면 같이 반영</text><text x="180" y="178" text-anchor="middle" font-size="11.5" style="fill:var(--muted)">원본이 바뀌어도 반영 안 됨 → 점점 달라짐</text></svg><figcaption>같은 권한을 주는 두 방법. 권장안은 역할을 새로 늘리지 않고 기존 역할을 계속 따라감.</figcaption></figure>
     <div class="panel" style="margin-top:12px">
       <div class="panel-h"><h3>초안 영향</h3><span class="chip draft" id="plusDraftChip"></span><span class="sp"></span>
         <div class="seg" role="group" aria-label="예시 선택"><button type="button" data-pcase="have" aria-pressed="true">맞는 추가 역할이 있을 때</button><button type="button" data-pcase="none" aria-pressed="false">없을 때</button></div>
@@ -547,7 +498,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   <section class="scene" id="v-decide" hidden>
     <div class="intent">
       <b>결정 사항</b>
-      <ul><li><b>2026-11-30 「시안대로」 결정 — 모든 항목 권장안 채택</b></li><li><b>같은 날 추가 결정: 역할 복사 기능은 만들지 않음</b> — 복사가 쉬우면 비슷한 역할이 더 늘어남. ① 장면과 D2~D5 는 참고용으로만 남김</li><li>항목별 권장안 표시</li><li>「시안대로」 → 권장안대로 진행(D27~D30 포함)</li><li>바꿀 항목만 번호로 알려 주면 됨</li><li>「개발 참고」는 개발용(결정 시 생략 가능)</li></ul>
+      <ul><li><b>2026-11-30 「시안대로」 결정 — 모든 항목 권장안 채택</b></li><li><b>같은 날 추가 결정: 역할 복사 기능은 만들지 않음</b> — 복사가 쉬우면 비슷한 역할이 더 늘어남</li><li>항목별 권장안 표시</li><li>「시안대로」 → 권장안대로 진행(D27~D30 포함)</li><li>바꿀 항목만 번호로 알려 주면 됨</li><li>「개발 참고」는 개발용(결정 시 생략 가능)</li></ul>
     </div>
     <div class="panel" style="margin-top:12px">
       <div class="scroll"><table class="rtable dtable"><thead><tr><th>번호</th><th>결정할 내용</th><th>권장안</th><th>개발 참고</th></tr></thead><tbody id="decideBody"></tbody></table></div>
@@ -559,7 +510,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     </div>
     <div class="panel" style="margin-top:12px">
       <div class="panel-h"><h3>현재 프로그램 확인 결과</h3></div>
-      <div class="panel-b"><ul class="dlist"><li>초안으로 역할·역할 그룹 생성 불가(현재: 사용자-그룹, 그룹-역할, 역할 권한만) → D1</li><li>화면 등록 + 버튼 권한 = 한 줄 저장 → 복사 시 따로 선택 안 함</li><li>현재 적용 기능은 데이터 권한 미변경 → 복사 시 별도 처리(D2)</li><li>역할 담당자 칸 없음(D6)</li><li>시험 DB 역할 6개 → 실제 중복 규모 모름, 기준값 임시</li></ul></div>
+      <div class="panel-b"><ul class="dlist"><li>초안으로 역할·역할 그룹 생성 불가(현재: 사용자-그룹, 그룹-역할, 역할 권한만) → D1</li><li>화면 등록 + 버튼 권한 = 한 줄 저장</li><li>현재 적용 기능은 데이터 권한 미변경 → 합치기·나누기는 데이터 권한이 있는 역할을 막음</li><li>역할 담당자 칸 없음(D6)</li><li>시험 DB 역할 6개 → 실제 중복 규모 모름, 기준값 임시</li></ul></div>
     </div>
   </section>
 </div>
@@ -579,7 +530,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   const roles = [
     { id: "MDM_STEWARD", nm: "MDM 담당자", why: "품목·거래처·코드 기준정보와 생산 BOM·라우팅 기준을 함께 관리하는 MDM 담당자용", users: 34, groups: 3, grpNames: ["MDM 1팀", "MDM 2팀", "품질 MDM"], data: 2, perm: { ITM: ["search", "save", "excel"], VND: ["search", "save"], UNIT: ["search", "save"], CODE: ["search", "save", "del"], STD: ["search", "save"], BOM: ["search"], RTG: ["search"] } },
     { id: "MDM_STEWARD_QC", nm: "MDM 담당자(품질)", users: 6, groups: 1, data: 2, also: {}, perm: { ITM: ["search", "save", "excel"], VND: ["search", "save"], UNIT: ["search", "save"], CODE: ["search", "save", "del"], STD: ["search", "save"], BOM: ["search"], RTG: ["search"], QCS: ["search"] } },
-    { id: "MDM_STEWARD_2", nm: "MDM 담당자 복사", users: 0, groups: 0, data: 2, perm: { ITM: ["search", "save", "excel"], VND: ["search", "save"], UNIT: ["search", "save"], CODE: ["search", "save", "del"], STD: ["search", "save"], BOM: ["search"], RTG: ["search"] } },
+    { id: "MDM_STEWARD_2", nm: "MDM 담당자(신)", users: 0, groups: 0, data: 2, perm: { ITM: ["search", "save", "excel"], VND: ["search", "save"], UNIT: ["search", "save"], CODE: ["search", "save", "del"], STD: ["search", "save"], BOM: ["search"], RTG: ["search"] } },
     { id: "MDM_VIEW", nm: "MDM 조회", users: 120, groups: 5, data: 0, also: { MDM_STEWARD: 30 }, perm: { ITM: ["search", "excel", "print"], VND: ["search"], UNIT: ["search"], CODE: ["search"], STD: ["search"] } },
     { id: "MDM_VIEW_OLD", nm: "MDM 조회(옛)", users: 2, groups: 1, data: 0, also: { MDM_STEWARD: 2, MDM_VIEW: 2 }, perm: { ITM: ["search", "excel", "print"], VND: ["search"], UNIT: ["search"], CODE: ["search"], STD: ["search"], BOM: [] } },
     { id: "QC_INSP", nm: "품질 검사원", users: 18, groups: 2, data: 1, perm: { QCS: ["search"], QCR: ["search", "excel", "print"] } },
@@ -618,20 +569,18 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   const fixNode = (root) => { const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = it.nextNode())) { const v = fixJosa(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } };
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) fixNode(n.nodeType === 3 ? n.parentNode ?? n : n); if (ms.some((m) => m.type === "characterData")) fixNode(document.body); }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
-  // ── 장면 고르기(#copy · #warn · #report) ──
-  const views = ["copy", "warn", "report", "plus", "split", "compare", "move", "rules", "decide"];
+  // ── 장면 고르기(#list · #warn · #report …) ──
+  const views = ["list", "warn", "report", "plus", "split", "compare", "move", "rules", "decide"];
   const show = () => {
-    const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "copy";
+    const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "list";
     for (const x of views) $("v-" + x).hidden = x !== v;
     document.querySelectorAll(".tabs a").forEach((a) => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
   };
   addEventListener("hashchange", show);
   show();
 
-  // ── ① 역할 복사 ──
+  // ── ① 역할 목록 표시 ──
   let cur = "MDM_STEWARD";
-  const nextId = (id) => { let n = 2; while (byId.has(`${id}_${n}`)) n++; return `${id}_${n}`; };
-  const counts = (r) => { const scr = Object.keys(r.perm).length; const btn = Object.values(r.perm).reduce((s, x) => s + x.length, 0); return { scr, btn }; };
   function renderRoles() {
     $("roleList").innerHTML = roles.map((r) => {
       let best = 0;
@@ -645,95 +594,18 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       return `<li class="${r.id === cur ? "on" : ""}" data-id="${r.id}" style="cursor:pointer"><span class="nm">${esc(r.nm)} <span class="faint mono">${r.id}</span></span>${kind}${fchip}${chip}</li>`;
     }).join("");
     const r = byId.get(cur);
-    $("copyBtn").disabled = !!r.sys;
     $("cmpBtn").disabled = !!r.sys;
-    $("roleNote").textContent = r.sys ? "시스템관리자 역할은 복사할 수 없습니다." : "「유사 역할」은 권한이 90% 이상 같은 역할이 있다는 표시입니다. 안내만 하고 막지는 않습니다.";
+    $("roleNote").textContent = r.sys ? "시스템관리자 역할은 비교·점검 대상에서 빠집니다." : "「유사 역할」은 권한이 90% 이상 같은 역할이 있다는 표시입니다. 안내만 하고 막지는 않습니다.";
   }
-  function fillCopy() {
-    const sel = $("srcRole");
-    sel.innerHTML = roles.map((r) => `<option value="${r.id}" ${r.sys ? "disabled" : ""} ${r.id === cur ? "selected" : ""}>${esc(r.nm)} (${r.id})${r.sys ? " · 복사 불가" : ""}</option>`).join("");
-    const r = byId.get(cur);
-    $("newId").value = ""; $("newId").placeholder = `예: ${r.id}_PLANT2`;
-    $("newNm").value = ""; $("newNm").placeholder = `예: ${r.nm.replace(/\(.*\)/, "").trim()}(2공장)`;
-    $("newDesc").value = "";
-    $("scopeWhy").value = r.why ?? "";
-    $("grpId").value = ""; $("grpNm").value = ""; grpPick.clear();
-    updCopy();
-  }
-  function updCopy() {
-    const r = byId.get($("srcRole").value);
-    const c = counts(r);
-    $("srcInfo").textContent = `사용자 ${r.users}명 · 소속 그룹 ${r.groups}개 · 화면 ${c.scr}개`;
-    $("willCopy").innerHTML = [
-      `화면 <b class="num">${c.scr}</b>개`,
-      `버튼 권한 <b class="num">${c.btn}</b>개 (조회·저장 등)`,
-      `데이터 권한 <b class="num">${r.data}</b>개 (조회할 수 있는 데이터 범위)`,
-    ].map((x) => `<li>${x}</li>`).join("");
-    $("wontCopy").innerHTML = [
-      `<s>소속 역할 그룹 ${r.groups}개</s>`,
-      `<s>사용자 ${r.users}명</s>`,
-      `<s>원래 프로그램 링크·메모</s>`,
-    ].map((x) => `<li>${x}</li>`).join("");
-    const id = $("newId").value.trim();
-    const dup = byId.has(id);
-    $("idErr").textContent = !id ? "ID를 입력하세요." : dup ? "이미 사용 중인 ID입니다." : !/^[A-Z0-9_]{2,30}$/.test(id) ? "영문 대문자, 숫자, _(밑줄)로 2~30자를 입력하세요." : "";
-    const nm = $("newNm").value.trim();
-    $("nmErr").textContent = !nm ? "역할 이름을 입력하세요." : NAME_BAN.test(nm) ? "이름에 「복사」, 「사본」, 「(신)」, 「(옛)」이나 끝 번호는 넣지 마세요. 어떤 업무용 역할인지 알 수 있게 지어 주세요 (업무 규칙 6)." : roles.some((x) => x.nm === nm) ? "같은 이름의 역할이 이미 있습니다." : "";
-    const n = $("newDesc").value.trim().length;
-    $("descCnt").textContent = n;
-    const fs = foldersOf(r);
-    $("scopeRow").hidden = fs.length < 2;
-    $("scopeNote").textContent = `최하위 메뉴 폴더 ${fs.length}곳: ${fs.join(", ")} · 업무 규칙 4 예외 → 사유 필수(원본 사유 미리 채움)`;
-    const scopeOk = fs.length < 2 || $("scopeWhy").value.trim().length >= 5;
-    const gOk = updGrp() && scopeOk;
-    $("doCopy").disabled = !!$("idErr").textContent || !!$("nmErr").textContent || n < 10 || !gOk;
-  }
-  $("roleList").addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; cur = li.dataset.id; renderRoles(); fillCopy(); });
-  $("copyBtn").addEventListener("click", () => { $("copyStage").hidden = false; fillCopy(); });
-  $("cancelCopy").addEventListener("click", () => { $("copyStage").hidden = true; });
-  $("srcRole").addEventListener("change", (e) => { cur = e.target.value; renderRoles(); fillCopy(); });
-  for (const id of ["newId", "newNm", "newDesc", "scopeWhy"]) $(id).addEventListener("input", updCopy);
-  const NAME_BAN = /복사|사본|\(신\)|\(옛\)|copy|\s\d+$|_\d+$/i;
-  const grpMode = () => document.querySelector('input[name="grpMode"]:checked')?.value ?? "none";
-  const grpPick = new Set();
+  $("roleList").addEventListener("click", (e) => { const li = e.target.closest("li"); if (!li) return; cur = li.dataset.id; renderRoles(); });
   const permItemsOfRoles = (ids, extra) => { const s = new Set(); for (const id of ids) { const r = byId.get(id); if (r) for (const x of items(r)) s.add(x); } if (extra) for (const x of items(extra)) s.add(x); return s; };
-  function updGrp() {
-    const on = grpMode() === "new";
-    $("grpNew").hidden = !on;
-    if (!on) return true;
-    const src = byId.get($("srcRole").value);
-    $("grpRoles").innerHTML = live.map((r) => `<label class="small" style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" data-gr="${r.id}" ${grpPick.has(r.id) ? "checked" : ""}> ${esc(r.nm)}${r.kind === "add" ? ' <span class="chip ok">추가</span>' : ""}</label>`).join("");
-    const gid = $("grpId").value.trim();
-    $("grpErr").textContent = !gid ? "그룹 ID를 입력하세요." : groups.some((g) => g.id === gid) ? "이미 사용 중인 그룹 ID입니다." : "";
-    // 새 그룹 권한 = 새 역할(원본 복사) + 고른 역할. 권한이 같은 기존 그룹을 찾는다
-    const mine = permItemsOfRoles([...grpPick], src);
-    const same = groups.filter((g) => sameSet(permItemsOfRoles(g.roles), mine));
-    $("grpDup").innerHTML = same.length
-      ? `<div class="sim"><div><b>권한이 동일한 그룹이 이미 ${same.length}개 있습니다</b>: ${same.map((g) => `「${esc(g.nm)}」(${g.roles.map((x) => esc(byId.get(x)?.nm ?? x)).join(" + ")})`).join(", ")}</div><div class="small">새 그룹을 만들지 않고 이 그룹에 사용자를 추가해도 권한은 같습니다. 그래도 새로 만들려면 적용할 때 사유를 입력해야 합니다.</div></div>`
-      : '<div class="loss ok">권한이 동일한 그룹은 없습니다.</div>';
-    return !$("grpErr").textContent && !!$("grpNm").value.trim();
-  }
-  $("grpRoles").addEventListener("change", (e) => { const id = e.target.dataset.gr; if (!id) return; e.target.checked ? grpPick.add(id) : grpPick.delete(id); updCopy(); });
-  document.querySelectorAll('input[name="grpMode"]').forEach((x) => x.addEventListener("change", () => { if (!$("grpId").value && $("newId").value.trim()) $("grpId").value = "G_" + $("newId").value.trim(); updCopy(); }));
-  for (const id of ["grpId", "grpNm"]) $(id).addEventListener("input", updCopy);
-  $("doCopy").addEventListener("click", () => {
-    const r = byId.get($("srcRole").value);
-    const c = counts(r);
-    const bar = $("copyBar");
-    bar.hidden = false;
-    const gTxt = grpMode() === "new" ? ` · 새 역할 그룹 「${esc($("grpNm").value.trim())}」(역할 ${grpPick.size + 1}개)` : "";
-    bar.innerHTML = `<b>초안에 추가됨</b> 새 역할 「${esc($("newNm").value.trim())}」 · 화면 ${c.scr}개 (「${esc(r.nm)}」에서 복사)${gTxt} <span class="chip warn">아직 원본과 권한이 같아서 이대로는 적용할 수 없습니다. 권한을 수정한 뒤 적용하세요.</span> <a href="#warn">② 보기</a>`;
-    $("copyStage").hidden = true;
-    toast(`초안에 추가했습니다. 새 역할 1개 · 화면 ${c.scr}개${grpMode() === "new" ? " · 새 역할 그룹 1개" : ""}`);
-  });
   renderRoles();
-  fillCopy();
 
   // ── ② 적용 전 비슷한 역할 ──
   const draftRole = { id: "MDM_STEWARD_PLANT2", nm: "MDM 담당자(2공장)", perm: { ...byId.get("MDM_STEWARD").perm, RTG: ["search", "save"] } };
   const cases = {
     warn: { role: draftRole, other: byId.get("MDM_STEWARD") },
-    block: { role: { id: "MDM_STEWARD_3", nm: "MDM 담당자 복사", perm: byId.get("MDM_STEWARD").perm }, other: byId.get("MDM_STEWARD") },
+    block: { role: { id: "MDM_STEWARD_3", nm: "MDM 담당자(2공장)", perm: byId.get("MDM_STEWARD").perm }, other: byId.get("MDM_STEWARD") },
     none: null,
   };
   let cs = "warn";
@@ -901,7 +773,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       <div>추가한 화면: ${scr.map((o) => `<span class="tok a">${S[o]} · ${c.extra[o].map((t) => BTN[t]).join(",")}</span>`).join("")}</div></div>`;
     $("plusNow").innerHTML = [
       `새 역할 「${esc(B.nm)}」 생성`,
-      `권한: 「${esc(A.nm)}」의 화면 ${Object.keys(A.perm).length}개 복사 + 화면 ${scr.length}개 추가`,
+      `권한: 「${esc(A.nm)}」의 화면 ${Object.keys(A.perm).length}개 + 화면 ${scr.length}개 추가`,
       `「${c.grp}」 그룹에 새 역할 추가`,
     ].map((x) => `<li>${x}</li>`).join("");
     $("plusAlt").innerHTML = [
@@ -1090,11 +962,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
 
   // ── 정할 것 ──
   const DEC = [
-    ["D1", "복사한 역할 생성 시점", ["「적용」 시 생성", "적용 전 초안 버리면 흔적 없음"], "복사는 제외(2026-11-30). ROLE(ADD·UPD) 종류는 ④ 추가 역할 생성·⑤ 나누기·③ 합치기의 「사용 안 함」에 그대로 필요. 대안(즉시 USE_TP=N 생성)은 버린 초안이 미사용 역할을 남김. 합치기·나누기의 「사용 안 함」도 ROLE UPD."],
-    ["D2", "(제외) 복사 항목", ["화면, 버튼 권한, 데이터 권한 모두 복사"], "ROLE_PERM 한 줄 = 화면 등록 + BTN·POPUP. 적용은 DATA_PERM 미변경(D21) → 복사 줄에만 DATA_PERM 포함."],
-    ["D3", "(제외) 복사 제외 항목", ["사용자, 소속 역할 그룹 제외(복사 즉시 권한 부여 방지)", "시스템관리자 역할은 복사 불가"], ""],
-    ["D4", "(제외) 상위 역할", ["원본과 같은 상위 역할"], "PARENT_ROLE_ID = 원본 값."],
-    ["D5", "(제외) 새 ID·이름", ["담당자 직접 입력(자동 채움 X)", "이름 금지어 포함 시 안내(업무 규칙 6)"], "ID 규칙·중복 검사 = 역할 관리 화면과 동일."],
+    ["D1", "새 역할·역할 그룹 생성 시점", ["초안에 담아 「적용」 시 생성", "적용 전 초안 버리면 흔적 없음"], "초안 종류 ROLE(ADD·UPD)·ROLEGROUP(ADD). ④ 추가 역할 생성·⑤ 나누기·③ 합치기의 「사용 안 함」에 사용. 대안(즉시 USE_TP=N 생성)은 버린 초안이 미사용 역할을 남김."],
     ["D6", "용도·담당자 기록", ["용도 10자 이상 필수", "담당자 = 우선 「생성자」 기록으로 대체"], "담당자 칸(ROLE_OWNER_ID)은 flyway 필요 → 다음에."],
     ["D7", "유사도 판단 방법", ["권한 일치율 = 같은 권한 수 ÷ 두 역할 권한 합계(중복 제외)", "화면 일치율 함께 표시", "비교 대상: 사용 중인 전체 역할(시스템관리자 제외)"], "권한 = (화면, 버튼/팝업, 값) 단위. 초안 적용 후 기준. BTN_PERM 문자열 통째 비교는 순서 차이로 과소 측정(시험 DB 5.8% vs 59.2%). similar-roles.sql."],
     ["D8", "차단 기준", ["100% → 적용 불가", "90% 이상 → 사유 입력 후 적용"], "임시 기준. 이전 시스템 데이터로 확정."],
@@ -1145,7 +1013,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     ]],
     ["경고·예외", [
       ["12", "경고 시 사유는 구체적으로", ["좋은 예: 「2공장 MDM 담당 라우팅 저장 필요 (생산기술팀 요청, 2026-11)」", "나쁜 예: 「필요해서」"], ["사유 이력 저장"]],
-      ["13", "시스템관리자 역할: 지정자만 부여, 복사 금지", ["전체 권한 역할"], ["복사 버튼 비활성"]],
+      ["13", "시스템관리자 역할: 지정자만 부여", ["전체 권한 역할", "비슷한 역할을 만들지 않음"], ["시스템관리자 역할 생성·수정 막음", "비교·보고서 대상에서 제외"]],
     ]],
     ["정기 정리", [
       ["14", "분기마다 정리 대상 보고서 확인", ["유사·미사용·화면만 추가한 역할은 조금씩 누적"], ["③ 보고서, 분기 알림"]],
