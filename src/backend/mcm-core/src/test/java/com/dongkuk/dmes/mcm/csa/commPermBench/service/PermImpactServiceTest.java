@@ -6,6 +6,7 @@
 package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.dongkuk.dmes.mcm.security.perm.GroupMeta;
@@ -201,11 +202,20 @@ class PermImpactServiceTest {
                 return g;
             }
         };
-        return new PermImpactService(draft,
+        PermImpactService svc = new PermImpactService(draft,
                 provider(PermGraphLoader.class, withBeans ? loader : null),
                 provider(PermResolver.class, withBeans ? resolver : null),
                 provider(ImpactCalculator.class, withBeans ? impactCalc : null), NAMES);
+        svc.simCheck = simStub;
+        return svc;
     }
+
+    /** 비슷함 판정(기본 = 실제 core). 받은 그래프를 남긴다. */
+    private final List<PermGraph> simGraphs = new ArrayList<>();
+    private java.util.function.BiFunction<PermGraph, List<PermChange>, List<RoleSimilarity.Check>> simStub = (g, c) -> {
+        simGraphs.add(g);
+        return RoleSimilarity.checkDraft(g, c);
+    };
 
     @Test
     @DisplayName("impact — summary 한 줄 + impacts 줄(이름·정렬된 코드)")
@@ -213,7 +223,7 @@ class PermImpactServiceTest {
     void serviceGrids() {
         Map<String, Object> res = service(List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "SAVE,DEL", "")),
                 small(), true).impact();
-        assertThat(res).containsOnlyKeys("summary", "impacts");
+        assertThat(res).containsOnlyKeys("summary", "impacts", "similar");
         List<Map<String, Object>> summary = (List<Map<String, Object>>) res.get("summary");
         assertThat(summary).hasSize(1);
         assertThat(summary.get(0)).containsEntry("GAIN_USER_CNT", 2).containsEntry("LOSE_USER_CNT", 2).containsEntry("SCREEN_CNT", 1);
@@ -232,6 +242,39 @@ class PermImpactServiceTest {
         assertThat(((List<Map<String, Object>>) res.get("summary")).get(0))
                 .containsEntry("GAIN_USER_CNT", 0).containsEntry("LOSE_USER_CNT", 0).containsEntry("SCREEN_CNT", 0);
         assertThat((List<?>) res.get("impacts")).isEmpty();
+        assertThat((List<?>) res.get("similar")).isEmpty();
+        assertThat(simGraphs).isEmpty();
+    }
+
+    @Test
+    @DisplayName("similar — 바뀐 역할마다 한 줄(BLOCK·WARN PLUS·OK), 칸 = 계약, 같은 적용 전 그래프로 판정")
+    @SuppressWarnings("unchecked")
+    void similarRows() {
+        PermGraph g = small();
+        simStub = (gr, c) -> {
+            simGraphs.add(gr);
+            return List.of(
+                    new RoleSimilarity.Check("R1", RoleSimilarity.Verdict.BLOCK, "SAME",
+                            new RoleSimilarity.Pair("R2", "R1", 100.0, 100.0, 100.0, 100.0, 3, 0, 0), null),
+                    new RoleSimilarity.Check("R3", RoleSimilarity.Verdict.WARN, "PLUS",
+                            new RoleSimilarity.Pair("R3", "R2", 60.0, 70.0, 60.0, 100.0, 6, 4, 0),
+                            new RoleSimilarity.Plus("R3", "R2", 97.5, List.of("O2", "O3"), List.of("R4", "R5"))),
+                    new RoleSimilarity.Check("R4", RoleSimilarity.Verdict.OK, "NONE", null, null));
+        };
+        Map<String, Object> res = service(List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "SAVE,DEL", "")), g, true)
+                .impact();
+        assertThat(simGraphs).containsExactly(g);
+        List<Map<String, Object>> sim = (List<Map<String, Object>>) res.get("similar");
+        assertThat(sim).hasSize(3);
+        assertThat(sim).allSatisfy(row -> assertThat(row.keySet()).containsExactlyElementsOf(PermImpactService.SIM_COLS));
+        assertThat(sim.get(0)).containsEntry("VERDICT", "BLOCK").containsEntry("REASON_CD", "SAME")
+                .containsEntry("SIM_ROLE_ID", "R2").containsEntry("SAME_PCT", 100.0).containsEntry("CONTAIN_PCT", 100.0)
+                .containsEntry("DIFF_CNT", 0).containsEntry("PLUS_BASE_ROLE_ID", null);
+        assertThat(sim.get(1)).containsEntry("VERDICT", "WARN").containsEntry("SIM_ROLE_ID", "R2")
+                .containsEntry("CONTAIN_PCT", 97.5).containsEntry("DIFF_CNT", 4).containsEntry("PLUS_BASE_ROLE_ID", "R2")
+                .containsEntry("PLUS_OBJECT_IDS", "O2,O3").containsEntry("ALT_ROLE_IDS", "R4,R5");
+        assertThat(sim.get(2)).containsEntry("ROLE_ID", "R4").containsEntry("VERDICT", "OK").containsEntry("REASON_CD", "NONE")
+                .containsEntry("SIM_ROLE_ID", null).containsEntry("SAME_PCT", null).containsEntry("CONTAIN_PCT", null);
     }
 
     @Test

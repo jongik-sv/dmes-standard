@@ -13,6 +13,7 @@ import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchApplyRequest;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchResultRow;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.entity.SecPermDraft;
 import com.dongkuk.dmes.mcm.entity.SecPermHis;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
@@ -41,11 +42,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
 
 /**
  * apply action. 응답 = grid {@code result} 한 줄(APPLY_ID·CHANGE_CNT), BPMN output="result".
@@ -65,8 +69,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>{@link PermChangeValidator#check}(APPLY) — 잠근 뒤라 XV-003(대상 없음)이 잠근 상태로 판정된다.
  *       PERM_BAD_VALUE·NOT_FOUND·PERM_FORBIDDEN·PERM_EMPTY_BTN·PERM_NOT_IN_OBJ. 이어서 BTN·POPUP 길이(1,000자) {@code PERM_BAD_VALUE}</li>
  *   <li>범위 지문 비교(기준 지문 키만) — 다르면 {@code PERM_CONFLICT: user:u1,role:R2}(XV-002)</li>
- *   <li>영향 다시 계산({@link PermImpactCalculator}, loadAll · 후보 = before ∪ after). 잃는 사람 ≥ 1 이고 confirmLoss ≠ Y 이면
- *       {@code PERM_NEED_CONFIRM: {잃는 사람 수}}(XV-001, FE 가 수를 확인 창에 보인다)</li>
+ *   <li>영향 다시 계산({@link PermImpactCalculator}, loadAll · 후보 = before ∪ after).
+ *       이어서 같은 그래프로 비슷함 점검({@link RoleSimilarity#checkDraft} — 바뀐 역할 × 전체 역할만, 전체 쌍 계산 없음, 결정 R3):
+ *       BLOCK ≥ 1 = {@code PERM_SIM_SAME: R1=S1,…} → WARN 인데 simReason 5자 미만 = {@code PERM_SIM_REASON: R1,…}
+ *       → 메모 앞 {@code [유사] R≈S 92.0% · 사유: …} 를 붙인 합계 1,000자 초과 = {@code VALIDATION_ERROR}.
+ *       그 뒤 잃는 사람 ≥ 1 이고 confirmLoss ≠ Y 이면 {@code PERM_NEED_CONFIRM: {잃는 사람 수}}(XV-001, FE 가 수를 확인 창에 보인다)
+ *       — 막힐 적용에 잃는 사람 확인을 먼저 묻지 않는다</li>
  *   <li>쓰기 — USER_GRP → TB_MCM_SEC_USER_MAPPING, GRP_ROLE → TB_MCM_SEC_ROLEGROUP_MAPPING, ROLE_OBJ → TB_MCM_SEC_ROLE_PERM → flush.
  *       옛 TB_MCM_SEC_PERM·TB_MCM_SEC_ROLE_MAPPING 은 쓰지 않는다(D10). 제약 위반 = {@code PERM_CONFLICT: {범위}}</li>
  *   <li>이력 머리 TB_MCM_SEC_PERM_HIS + 줄 TB_MCM_SEC_PERM_HIS_DTL(실제로 쓴 변경만). 머리 PK 위반 = {@code PERM_BUSY}</li>
@@ -122,6 +130,10 @@ public class PermApplyService {
     static final String CONFLICT = "PERM_CONFLICT";
     static final String NEED_CONFIRM = "PERM_NEED_CONFIRM";
     static final String BUSY = "PERM_BUSY";
+    static final String SIM_SAME = "PERM_SIM_SAME";
+    static final String SIM_REASON = "PERM_SIM_REASON";
+    /** simReason 최소 길이(코드 포인트). */
+    static final int SIM_REASON_MIN = 5;
     static final String BAD_VALUE = PermChangeValidator.BAD_VALUE;
 
     /** 잠금 키 — 오브젝트(잠금 전용). 다른 접두는 {@link PermDraftFingerprint}. */
@@ -150,6 +162,8 @@ public class PermApplyService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final SysadminGuard sysadminGuard;
+    /** 비슷함 판정. 기본 = core. 시험에서만 바꾼다. */
+    BiFunction<PermGraph, List<PermChange>, List<RoleSimilarity.Check>> simCheck = RoleSimilarity::checkDraft;
 
     /** 적용 결과로 활성 SYSADMIN 보유자가 0명(perm-crudfix c5 c). */
     static final String LAST_SYSADMIN_MSG = "적용하면 사용 중인 시스템관리자가 0명이 됩니다. 초안은 그대로 남습니다";
@@ -249,6 +263,8 @@ public class PermApplyService {
                 require(resolvers, "권한 계산기(PermResolver)"), require(calculators, "영향 계산기(ImpactCalculator)"))
                 // limit 0: apply 는 건수(gain·lose)만 쓴다. 2-인자판은 영향 줄을 모두 만든다(SYSADMIN 을 1,000명 그룹에 주면 약 100만 줄)
                 .compute(before, changes, 0);
+        // 6-1. 비슷함 점검(같은 그래프) → 메모 앞 [유사] …
+        memo = simMemo(simCheck.apply(before, changes), trimToNull(r.getSimReason()), memo);
         if (impact.loseUserCnt() > 0 && !confirmLoss) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, NEED_CONFIRM + ": " + impact.loseUserCnt());
         }
@@ -313,6 +329,46 @@ public class PermApplyService {
             publishAfterCommit(new RoleChangedEvent(roleIdsOf(done, before, before.applyChanges(done))));
         }
         return List.of(new PermBenchResultRow(applyId, applied.size()).toRow());
+    }
+
+    /**
+     * 비슷함 점검 결과로 거절하거나 메모를 만든다. BLOCK = PERM_SIM_SAME, WARN 인데 사유 5자 미만 = PERM_SIM_REASON,
+     * 합친 메모 1,000자 초과 = VALIDATION_ERROR. WARN 이 없으면 메모 그대로(사유는 버린다).
+     */
+    static String simMemo(List<RoleSimilarity.Check> checks, String reason, String memo) {
+        TreeSet<String> blocks = new TreeSet<>();
+        Map<String, RoleSimilarity.Check> warns = new TreeMap<>();
+        for (RoleSimilarity.Check c : checks) {
+            if (c.verdict() == RoleSimilarity.Verdict.BLOCK) {
+                blocks.add(c.roleId() + "=" + orUnknown(PermImpactService.simRoleId(c)));
+            } else if (c.verdict() == RoleSimilarity.Verdict.WARN) {
+                warns.put(c.roleId(), c);
+            }
+        }
+        if (!blocks.isEmpty()) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, SIM_SAME + ": " + String.join(",", blocks));
+        }
+        if (warns.isEmpty()) {
+            return memo;
+        }
+        if (reason == null || reason.codePointCount(0, reason.length()) < SIM_REASON_MIN) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, SIM_REASON + ": " + String.join(",", warns.keySet()));
+        }
+        List<String> parts = new ArrayList<>(warns.size());
+        for (RoleSimilarity.Check c : warns.values()) {
+            // PLUS = 판정을 낸 기준 역할·포함률, 그 밖 = best 쌍의 같음 비율
+            boolean plus = "PLUS".equals(c.reasonCd()) && c.plus() != null;
+            String sim = plus ? c.plus().baseRoleId() : PermImpactService.simRoleId(c);
+            Double pct = plus ? Double.valueOf(c.plus().baseInRolePct())
+                    : c.best() != null ? Double.valueOf(c.best().samePct()) : PermImpactService.containPct(c);
+            parts.add(c.roleId() + "≈" + orUnknown(sim)
+                    + (pct == null ? "" : " " + String.format(Locale.ROOT, "%.1f%%", pct)));
+        }
+        String out = "[유사] " + String.join(", ", parts) + " · 사유: " + reason + (memo == null ? "" : " · 메모: " + memo);
+        if (out.length() > MEMO_MAX) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, VALIDATION + ": 유사 사유와 메모를 합쳐 1,000자 이하로 입력하세요.");
+        }
+        return out;
     }
 
     /** SYSADMIN 보유자가 줄 수 있는 변경 — 사람↔그룹·그룹↔역할 연결 빼기(작업대는 USE_TP·기간을 바꾸지 않는다). */
@@ -508,6 +564,10 @@ public class PermApplyService {
                     PermBenchGraphSource.NOT_READY + ": " + what + "가 아직 등록되지 않았습니다");
         }
         return t;
+    }
+
+    private static String orUnknown(String s) {
+        return s == null ? "?" : s;
     }
 
     private static String trimToEmpty(String s) {

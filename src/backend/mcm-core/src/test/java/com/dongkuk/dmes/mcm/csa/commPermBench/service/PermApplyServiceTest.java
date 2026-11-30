@@ -27,6 +27,7 @@ import com.dongkuk.dmes.mcm.security.perm.RolePerm;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -226,9 +227,13 @@ class PermApplyServiceTest {
                 rp.computeIfAbsent(ro[0], k -> new LinkedHashMap<>()).put(ro[1],
                         new RolePerm(ro[0], ro[1], PermTokens.parse(v[0]), PermTokens.parse(v[1]), v[2]));
             });
-            return new PermGraph(ug, gr, rm, gm, new LinkedHashMap<>(objects), rp, List.of());
+            lastLoaded = new PermGraph(ug, gr, rm, gm, new LinkedHashMap<>(objects), rp, List.of());
+            return lastLoaded;
         }
     };
+
+    /** 마지막으로 loadAll 이 돌려준 그래프. */
+    private PermGraph lastLoaded;
 
     private PermDraftFingerprint fp;
     private PermApplyService svc;
@@ -263,9 +268,24 @@ class PermApplyServiceTest {
     }
 
     private PermApplyService service(PermGraphLoader l, org.springframework.context.ApplicationEventPublisher publisher) {
-        return new PermApplyService(drafts, store, new PermChangeValidator(lookup), fp,
+        PermApplyService s = new PermApplyService(drafts, store, new PermChangeValidator(lookup), fp,
                 provider(PermGraphLoader.class, l), provider(PermResolver.class, new DefaultPermResolver(CLOCK)),
                 provider(ImpactCalculator.class, new DefaultImpactCalculator(CLOCK)), identity, publisher, CLOCK, guard);
+        s.simCheck = (g, c) -> {
+            calls.add("simCheck");
+            simGraphs.add(g);
+            return simResult != null ? simResult : RoleSimilarity.checkDraft(g, c);
+        };
+        return s;
+    }
+
+    /** 비슷함 판정 대체. null(기본) = 실제 core. */
+    private List<RoleSimilarity.Check> simResult = null;
+    private final List<PermGraph> simGraphs = new ArrayList<>();
+
+    private static RoleSimilarity.Check simCheck(String role, RoleSimilarity.Verdict v, String reason, String sim, double same) {
+        return new RoleSimilarity.Check(role, v, reason,
+                new RoleSimilarity.Pair(role, sim, same, same, same, same, 10, 1, 0), null);
     }
 
     @BeforeEach
@@ -490,6 +510,77 @@ class PermApplyServiceTest {
         assertThatThrownBy(() -> svc.apply(req("Y", null))).isInstanceOf(BusinessException.class)
                 .hasMessage("PERM_CONFLICT: role:R1,user:u3");
         assertNothingWritten();
+    }
+
+    @Test
+    @DisplayName("유사 BLOCK = PERM_SIM_SAME: 역할=비슷한 역할(정렬), 잃는 사람 확인보다 먼저, 쓰기 없음, 그래프 한 번")
+    void simBlock() throws Exception {
+        draft(upd("R1", "O1", "find", ""));
+        simResult = List.of(simCheck("R1", RoleSimilarity.Verdict.BLOCK, "SAME", "R2", 100.0),
+                simCheck("R0", RoleSimilarity.Verdict.BLOCK, "SAME", "R9", 100.0));
+        assertThatThrownBy(() -> svc.apply(req("N", null))).isInstanceOf(BusinessException.class)
+                .hasMessage("PERM_SIM_SAME: R0=R9,R1=R2");
+        assertThat(calls.stream().filter("loadAll"::equals)).hasSize(1);
+        assertThat(calls.indexOf("simCheck")).isGreaterThan(calls.indexOf("loadAll"));
+        int lockAt = -1;
+        for (int i = 0; i < calls.size(); i++) if (calls.get(i).startsWith("lockScopes:")) lockAt = i;
+        assertThat(lockAt).isNotNegative();
+        assertThat(calls.indexOf("loadAll")).isGreaterThan(lockAt);
+        assertThat(simGraphs).singleElement().isSameAs(lastLoaded);
+        assertNothingWritten();
+
+        // BLOCK 과 WARN 이 같이 있으면 BLOCK
+        simResult = List.of(simCheck("R1", RoleSimilarity.Verdict.BLOCK, "SAME", "R2", 100.0),
+                simCheck("R3", RoleSimilarity.Verdict.WARN, "NEAR", "R2", 91.0));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessage("PERM_SIM_SAME: R1=R2");
+    }
+
+    @Test
+    @DisplayName("유사 WARN: 사유 5자 미만 = PERM_SIM_REASON, 5자 이상 = 메모 앞 [유사] …, 합계 1,000자 초과 = VALIDATION_ERROR")
+    void simWarnReason() throws Exception {
+        draft(upd("R2", "O2", "find,save", ""));
+        simResult = List.of(simCheck("R2", RoleSimilarity.Verdict.WARN, "NEAR", "R1", 92.0));
+        assertThatThrownBy(() -> svc.apply(req("Y", "메모"))).hasMessage("PERM_SIM_REASON: R2");
+        CommPermBenchApplyRequest shortReason = req("Y", "메모");
+        shortReason.setSimReason(" 짧은사 ");
+        assertThatThrownBy(() -> svc.apply(shortReason)).hasMessage("PERM_SIM_REASON: R2");
+        CommPermBenchApplyRequest tooLong = req("Y", "가".repeat(990));
+        tooLong.setSimReason("현장 요청 분리");
+        assertThatThrownBy(() -> svc.apply(tooLong)).hasMessageStartingWith("VALIDATION_ERROR: ");
+        assertNothingWritten();
+
+        CommPermBenchApplyRequest ok = req("Y", "분기 정리");
+        ok.setSimReason("현장 요청 분리");
+        svc.apply(ok);
+        assertThat(hisRows.get(0).getApplyMemo()).isEqualTo("[유사] R2≈R1 92.0% · 사유: 현장 요청 분리 · 메모: 분기 정리");
+    }
+
+    @Test
+    @DisplayName("유사 WARN 사유 부족이 잃는 사람 확인보다 먼저, PLUS·여러 WARN 메모 = 기준 역할·포함률, 역할 순")
+    void simWarnOrderAndPlus() throws Exception {
+        draft(upd("R1", "O1", "find", ""));   // u1·u2 가 save 를 잃는다
+        simResult = List.of(
+                new RoleSimilarity.Check("R1", RoleSimilarity.Verdict.WARN, "PLUS",
+                        new RoleSimilarity.Pair("R1", "R9", 60.0, 70.0, 60.0, 100.0, 6, 4, 0),
+                        new RoleSimilarity.Plus("R1", "R2", 97.5, List.of("O2"), List.of())),
+                simCheck("R0", RoleSimilarity.Verdict.WARN, "NEAR", "R2", 90.0));
+        assertThatThrownBy(() -> svc.apply(req("N", null))).hasMessage("PERM_SIM_REASON: R0,R1");
+        CommPermBenchApplyRequest r = req("Y", null);
+        r.setSimReason("현장 요청 분리");
+        svc.apply(r);
+        assertThat(hisRows.get(0).getApplyMemo()).isEqualTo("[유사] R0≈R2 90.0%, R1≈R2 97.5% · 사유: 현장 요청 분리");
+    }
+
+    @Test
+    @DisplayName("유사 OK = 사유 없이 적용, 메모 그대로(사유는 버린다)")
+    void simOk() throws Exception {
+        draft(upd("R2", "O2", "find,save", ""));
+        simResult = List.of(new RoleSimilarity.Check("R2", RoleSimilarity.Verdict.OK, "NONE", null, null));
+        CommPermBenchApplyRequest r = req("Y", "분기 정리");
+        r.setSimReason("쓰지 않는 사유");
+        svc.apply(r);
+        assertThat(hisRows.get(0).getApplyMemo()).isEqualTo("분기 정리");
+        assertThat(calls).contains("simCheck");
     }
 
     @Test
