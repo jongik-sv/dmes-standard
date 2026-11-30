@@ -595,6 +595,8 @@ export function benchErrorText(e: unknown, action?: string): { message: string; 
       return { message: "비슷한 역할·폴더 여러 곳·같은 권한 그룹 중 하나라도 있으면 사유를 5자 이상 적어 주세요", reload: false };
     case "PERM_PERIOD":
       return { message: `소속 기간이 맞지 않습니다. 종료일은 오늘부터 ${PERIOD_MAX_MONTHS}개월 안이고 시작일은 종료일보다 앞이며 사유가 필요합니다. 기간을 고친 뒤 다시 시도합니다. (${d})`, reload: false };
+    case "PERM_SPLIT_LOSS":
+      return { message: `나누면 받는 사람이 잃는 권한이 있어 적용하지 않았습니다. 초안은 그대로 있습니다. 나누는 법을 바꾸거나 나누기를 되돌립니다. (${d})`, reload: false };
     case "PERM_DUP_ID":
       return { message: `이미 있는 ID 입니다. 다른 ID 로 바꿉니다. (${d})`, reload: false };
     case "PERM_BAD_VALUE":

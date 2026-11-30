@@ -247,6 +247,10 @@ export interface PermChangeAttrs {
   startDate?: string;
   endDate?: string;
   periodRsn?: string;
+  /** 합치기·나누기로 역할을 없앨 때(ROLE UPD useTp=N). */
+  retireTp?: RetireTp;
+  /** 대신 들어가는 역할(쉼표 ID 목록). */
+  intoRoleIds?: string;
 }
 
 export type PermChangeOp = "ADD" | "DEL" | "UPD";
@@ -271,6 +275,9 @@ export interface PermChangeRow {
   START_DATE?: string | null;
   END_DATE?: string | null;
   PERIOD_RSN?: string | null;
+  /** 합치기·나누기 표시(ROLE UPD useTp=N 에만): MERGE | SPLIT 과 대신 들어가는 역할 ID(쉼표). */
+  RETIRE_TP?: string | null;
+  INTO_ROLE_IDS?: string | null;
 }
 
 export interface SaveDraftRequest {
@@ -297,6 +304,7 @@ export const ATTR_FIELDS: ReadonlyArray<readonly [keyof PermChangeRow, keyof Per
   ["ROLE_NM", "roleNm"], ["ROLE_DESC", "roleDesc"], ["ROLE_KIND_TP", "roleKindTp"], ["EXCEPT_RSN", "exceptRsn"], ["USE_TP", "useTp"],
   ["ROLE_GROUP_NM", "roleGroupNm"], ["ROLE_GROUP_DESC", "roleGroupDesc"],
   ["START_DATE", "startDate"], ["END_DATE", "endDate"], ["PERIOD_RSN", "periodRsn"],
+  ["RETIRE_TP", "retireTp"], ["INTO_ROLE_IDS", "intoRoleIds"],
 ];
 
 /** 요청 행 → attrs. 값이 있는 칸만(빈 글 ""도 값 — END_DATE "" = 상시), null·undefined 는 뺀다. */
@@ -381,6 +389,94 @@ export interface ImpactResult {
   groupSame?: GroupSameRow[];
   /** 역할 이름·폴더 경고(D23·D24). */
   roleWarn?: RoleWarnRow[];
+  /** 없앤 역할 검사(3단계). 옛 서버에는 칸이 없다. */
+  retire?: RetireRow[];
+}
+
+// ── 합치기·나누기 (role-copy-dedup 3단계, phase3-contract.md §3.6) ──────────
+
+export type SplitTp = "FOLDER" | "SCREEN" | "READEDIT" | "PLUS";
+export type RetireTp = "MERGE" | "SPLIT";
+
+export interface MergePlanSummaryRow {
+  KEEP_ROLE_ID: string;
+  RETIRE_ROLE_ID: string;
+  GROUP_CNT: number;
+  GROUP_HAVE_KEEP_CNT: number;
+  KEEP_ONLY_GAIN_USER_CNT: number;
+  DATA_PERM_YN: YN;
+}
+
+/** 없앨 역할(B)에만 있는 화면 하나. ADD = A 에 더함 때 새로 얻는 사람, DROP = 버림 때 잃는 사람. */
+export interface MergeOnlyRow {
+  OBJECT_ID: string;
+  OBJECT_NM: string | null;
+  FOLDER_PATH: string | null;
+  BTN_PERM: string | null;
+  POPUP_PERM: string | null;
+  REGISTER_YN: YN;
+  ADD_GAIN_USER_CNT: number;
+  DROP_LOSE_USER_CNT: number;
+}
+
+export interface MergePlanResult {
+  summary: MergePlanSummaryRow[];
+  groups: { ROLE_GROUP_ID: string; HAS_KEEP_YN: YN }[];
+  onlyRetire: MergeOnlyRow[];
+}
+
+export type SplitBlockCd = "LOSS" | "DATA_PERM" | "SPLIT_TOO_MANY" | "ONE_PART";
+
+export interface SplitPlanSummaryRow {
+  ROLE_ID: string;
+  SPLIT_TP: SplitTp;
+  GROUP_CNT: number;
+  USER_CNT: number;
+  BLOCK_CD: SplitBlockCd | null;
+  DATA_PERM_YN: YN;
+  LOST_TOKENS: string | null;
+}
+
+export interface SplitPartRow {
+  PART_NO: number;
+  SUGGEST_ID: string | null;
+  SUGGEST_NM: string;
+  ROLE_KIND_TP: RoleKindTp;
+  FOLDER_ID: string | null;
+  FOLDER_PATH: string | null;
+  /** 100% 같은 기존 역할(있으면 새로 만들지 않고 다시 쓴다). */
+  REUSE_ROLE_ID: string | null;
+  /** 같은 폴더 표준 역할 후보(참고만). */
+  STANDARD_ROLE_ID: string | null;
+}
+
+export interface SplitPartPermRow {
+  PART_NO: number;
+  OBJECT_ID: string;
+  OBJECT_NM: string | null;
+  BTN_PERM: string | null;
+  POPUP_PERM: string | null;
+}
+
+export interface SplitPlanResult {
+  summary: SplitPlanSummaryRow[];
+  parts: SplitPartRow[];
+  partPerms: SplitPartPermRow[];
+  screens: { OBJECT_ID: string; OBJECT_NM: string | null; FOLDER_ID: string | null; FOLDER_PATH: string | null }[];
+  groups: { ROLE_GROUP_ID: string }[];
+}
+
+export type RetireFailCd = "GROUP_LEFT" | "INTO_MISSING" | "LOSS" | "DATA_PERM";
+
+/** impact `retire` 줄 — 없앤 역할(ROLE UPD useTp=N)마다 하나. */
+export interface RetireRow {
+  ROLE_ID: string;
+  RETIRE_TP: RetireTp | null;
+  INTO_ROLE_IDS: string | null;
+  GROUP_CNT: number;
+  GAIN_USER_CNT: number;
+  LOSE_USER_CNT: number;
+  FAIL_CD: RetireFailCd | null;
 }
 
 export interface NewAddonRow {
@@ -593,7 +689,8 @@ export type PermApplyErrorCode =
   | "PERM_SIM_SAME"
   | "PERM_SIM_REASON"
   | "PERM_PERIOD"
-  | "PERM_DUP_ID";
+  | "PERM_DUP_ID"
+  | "PERM_SPLIT_LOSS";
 
 /** 아는 실패 코드 전부(api.ts 가 문구 앞 코드를 이 목록으로 읽는다). */
 export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
@@ -619,6 +716,7 @@ export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
   "PERM_SIM_REASON",
   "PERM_PERIOD",
   "PERM_DUP_ID",
+  "PERM_SPLIT_LOSS",
 ];
 
 /** apply 실패. PERM_CONFLICT 면 scopes 에 충돌 범위(사람·그룹·역할 ID)가 온다. */
@@ -696,4 +794,8 @@ export interface PermBenchApi {
   compareRoles(params: { roleA: string; roleB?: string }): Promise<CompareRolesResult>;
   /** 이 화면을 가진 역할. SYSADMIN 이 맨 위 줄. */
   searchObjRoles(params: { objectId: string }): Promise<{ roles: ObjRoleRow[] }>;
+  /** 합치기 계획(3단계, CUR 기준). 남길 역할 A·없앨 역할 B. */
+  searchMergePlan(params: { keepRoleId: string; retireRoleId: string }): Promise<MergePlanResult>;
+  /** 나누기 계획(3단계, CUR 기준). screenParts = SCREEN 만 「OBJ:1,OBJ:2,…」(1·2·둘 다 = 2). */
+  searchSplitPlan(params: { roleId: string; splitTp: SplitTp; screenParts?: string }): Promise<SplitPlanResult>;
 }

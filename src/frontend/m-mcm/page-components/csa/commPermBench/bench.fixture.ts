@@ -45,7 +45,12 @@ import {
   type PermBenchApi,
   type PermChangeRow,
   type PermDenyReason,
+  type MergeOnlyRow,
+  type MergePlanResult,
   type PermSource,
+  type SplitBlockCd,
+  type SplitPlanResult,
+  type SplitTp,
   type RoleKindTp,
   type RolePermRow,
   type RoleSimilarResult,
@@ -785,6 +790,120 @@ export interface MockPermBenchOptions {
   history?: HistoryRow[];
 }
 
+// ── 합치기·나누기 계획(phase3-contract.md §3.2, 서버 흉내 — CUR 기준) ──────────────
+
+const joinSorted = (xs: Iterable<string>) => [...new Set(xs)].sort().join(",");
+const holdersOf = (g: MockGraph, roleId: string): Set<string> => {
+  const gids = new Set([...g.groupRoles].filter(([, rs]) => rs.includes(roleId)).map(([gid]) => gid));
+  return new Set([...g.userGroups].filter(([, gs]) => gs.some((x) => gids.has(x))).map(([uid]) => uid));
+};
+/** 사람이 역할 집합(제외 역할 뺀)으로 그 오브젝트의 토큰을 모두 받는가. */
+const userHas = (g: MockGraph, userId: string, objectId: string, tokens: readonly string[], skip: readonly string[]): boolean => {
+  const have = new Set<string>();
+  for (const gid of g.userGroups.get(userId) ?? []) {
+    for (const rid of g.groupRoles.get(gid) ?? []) {
+      if (skip.includes(rid)) continue;
+      const p = g.perms.get(rid)?.get(objectId);
+      if (p) [...p.btn, ...p.popup].forEach((x) => have.add(x));
+    }
+  }
+  return tokens.every((x) => have.has(x));
+};
+const failIfBad = (g: MockGraph, ...ids: string[]) => {
+  for (const id of ids) {
+    if (!g.roles.some((r) => r.id === id)) throw new PermApplyError("PERM_BAD_VALUE", `role:${id}`);
+    if (id === PERM_SYSADMIN_ROLE_ID) throw new PermApplyError("PERM_FORBIDDEN", `role:${id}`);
+  }
+};
+const folderPathOf = (g: MockGraph, o: MockObject) => `${g.modNames.get(o.mod) ?? o.mod} › ${g.folderNames.get(o.folder) ?? o.folder}`;
+
+export function mockMergePlan(g: MockGraph, keep: string, retire: string): MergePlanResult {
+  failIfBad(g, keep, retire);
+  if (keep === retire) throw new PermApplyError("PERM_BAD_VALUE", `role:${keep}`);
+  const gids = [...g.groupRoles].filter(([, rs]) => rs.includes(retire)).map(([gid]) => gid);
+  const keepIn = (gid: string) => (g.groupRoles.get(gid) ?? []).includes(keep);
+  const bPeople = holdersOf(g, retire);
+  const aPeople = holdersOf(g, keep);
+  const onlyRetire: MergeOnlyRow[] = [];
+  for (const [oid, bp] of g.perms.get(retire) ?? []) {
+    const ap = g.perms.get(keep)?.get(oid);
+    const tokens = [...bp.btn, ...bp.popup].filter((x) => !(ap && [...ap.btn, ...ap.popup].includes(x)));
+    if (!tokens.length) continue;
+    const o = g.objects.get(oid);
+    onlyRetire.push({
+      OBJECT_ID: oid, OBJECT_NM: o?.name ?? oid, FOLDER_PATH: o ? folderPathOf(g, o) : null,
+      BTN_PERM: joinSorted(bp.btn), POPUP_PERM: joinSorted(bp.popup), REGISTER_YN: ap ? "N" : "Y",
+      ADD_GAIN_USER_CNT: [...aPeople].filter((u) => !userHas(g, u, oid, tokens, [])).length,
+      DROP_LOSE_USER_CNT: [...bPeople].filter((u) => !userHas(g, u, oid, tokens, [retire])).length,
+    });
+  }
+  return {
+    summary: [{ KEEP_ROLE_ID: keep, RETIRE_ROLE_ID: retire, GROUP_CNT: gids.length, GROUP_HAVE_KEEP_CNT: gids.filter(keepIn).length, KEEP_ONLY_GAIN_USER_CNT: 0, DATA_PERM_YN: "N" }],
+    groups: gids.map((gid) => ({ ROLE_GROUP_ID: gid, HAS_KEEP_YN: keepIn(gid) ? "Y" : "N" })),
+    onlyRetire,
+  };
+}
+
+export function mockSplitPlan(g: MockGraph, roleId: string, tp: SplitTp, screenParts = ""): SplitPlanResult {
+  failIfBad(g, roleId);
+  const perms = [...(g.perms.get(roleId) ?? [])];
+  const gids = [...g.groupRoles].filter(([, rs]) => rs.includes(roleId)).map(([gid]) => gid);
+  const screens = perms.map(([oid]) => {
+    const o = g.objects.get(oid);
+    return { OBJECT_ID: oid, OBJECT_NM: o?.name ?? oid, FOLDER_ID: o?.folder ?? null, FOLDER_PATH: o ? folderPathOf(g, o) : null };
+  });
+  const xnm = g.roles.find((r) => r.id === roleId)?.name ?? roleId;
+  type Bucket = { nm: string; id: string; folder: string | null; items: Array<[string, MockPerm]> };
+  const buckets: Bucket[] = [];
+  const bucket = (key: string, nm: string, id: string, folder: string | null) => {
+    let b = buckets.find((x) => x.id === key);
+    if (!b) buckets.push((b = { nm, id: key || id, folder, items: [] }));
+    return b;
+  };
+  let lost: string[] = [];
+  if (tp === "FOLDER") {
+    perms.forEach(([oid, p]) => {
+      const fid = g.objects.get(oid)?.folder ?? "";
+      bucket(fid, `${g.folderNames.get(fid) ?? fid} 담당`, fid, fid).items.push([oid, p]);
+    });
+    buckets.forEach((b, i) => (b.id = `${roleId}_${i + 1}`));
+  } else if (tp === "READEDIT") {
+    const view = bucket("V", `${xnm} 조회`, `${roleId}_VIEW`, null);
+    const edit = bucket("E", `${xnm} 편집`, `${roleId}_EDIT`, null);
+    for (const [oid, p] of perms) {
+      const v: string[] = p.btn.filter((x) => x === "search" || x === "find");
+      const e = p.btn.filter((x) => !v.includes(x));
+      if (v.length || p.popup.length) view.items.push([oid, { btn: v, popup: p.popup }]);
+      if (e.length) edit.items.push([oid, { btn: e, popup: [] }]);
+    }
+    view.id = `${roleId}_VIEW`;
+    edit.id = `${roleId}_EDIT`;
+  } else {
+    const map = new Map(screenParts.split(",").filter(Boolean).map((s) => [s.split(":")[0], Number(s.split(":")[1] ?? 0)] as const));
+    const one = bucket("1", `${xnm} 1`, `${roleId}_1`, null);
+    const two = bucket("2", `${xnm} 2`, `${roleId}_2`, null);
+    one.id = `${roleId}_1`;
+    two.id = `${roleId}_2`;
+    for (const [oid, p] of perms) {
+      const n = tp === "PLUS" ? (map.get(oid) ?? 1) : map.get(oid);
+      if (n === undefined) lost = lost.concat([...p.btn, ...p.popup].map((x) => `${oid}:${x}`));
+      else {
+        if (n === 1 || n === 2) (n === 1 ? one : two).items.push([oid, p]);
+        else { one.items.push([oid, p]); two.items.push([oid, p]); }
+      }
+    }
+  }
+  const used = buckets.filter((b) => b.items.length);
+  const blockCd: SplitBlockCd | null = used.length < 2 ? "ONE_PART" : used.length > 10 ? "SPLIT_TOO_MANY" : lost.length ? "LOSS" : null;
+  return {
+    summary: [{ ROLE_ID: roleId, SPLIT_TP: tp, GROUP_CNT: gids.length, USER_CNT: holdersOf(g, roleId).size, BLOCK_CD: blockCd, DATA_PERM_YN: "N", LOST_TOKENS: lost.length ? lost.join(",") : null }],
+    parts: used.map((b, i) => ({ PART_NO: i + 1, SUGGEST_ID: b.id, SUGGEST_NM: b.nm, ROLE_KIND_TP: "B", FOLDER_ID: b.folder, FOLDER_PATH: b.folder ? g.folderNames.get(b.folder) ?? b.folder : null, REUSE_ROLE_ID: null, STANDARD_ROLE_ID: null })),
+    partPerms: used.flatMap((b, i) => b.items.map(([oid, p]) => ({ PART_NO: i + 1, OBJECT_ID: oid, OBJECT_NM: g.objects.get(oid)?.name ?? oid, BTN_PERM: joinSorted(p.btn), POPUP_PERM: joinSorted(p.popup) }))),
+    screens,
+    groups: gids.map((gid) => ({ ROLE_GROUP_ID: gid })),
+  };
+}
+
 export interface MockPermBenchApi extends PermBenchApi {
   /** 현재 값 그래프(시험·확인용). */
   readonly graph: () => MockGraph;
@@ -1052,6 +1171,14 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
 
     async compareRoles(params: { roleA: string; roleB?: string }) {
       return wait(mockCompareRoles(cur, params.roleA, params.roleB));
+    },
+
+    async searchMergePlan(params: { keepRoleId: string; retireRoleId: string }) {
+      return wait(mockMergePlan(cur, params.keepRoleId, params.retireRoleId));
+    },
+
+    async searchSplitPlan(params: { roleId: string; splitTp: SplitTp; screenParts?: string }) {
+      return wait(mockSplitPlan(cur, params.roleId, params.splitTp, params.screenParts));
     },
 
     async searchObjRoles(params: { objectId: string }) {

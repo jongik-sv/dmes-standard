@@ -17,9 +17,11 @@ import {
   type ExplainResult,
   type GroupSameRow,
   type ImpactResult,
+  type MergePlanResult,
   type NewAddonRow,
   type ObjRoleRow,
   type PermBenchApi,
+  type RetireRow,
   type RoleSimilarResult,
   type RoleWarnRow,
   type SaveDraftRequest,
@@ -34,6 +36,8 @@ import {
   SearchRolePermsParams,
   type SearchRolePermResult,
   type SimCheckRow,
+  type SplitPlanResult,
+  type SplitTp,
   type YN,
 } from "./types";
 
@@ -216,6 +220,7 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
         ...(Array.isArray(r.newAddon) ? { newAddon: rowsOf<NewAddonRow>(r.newAddon) } : {}),
         ...(Array.isArray(r.groupSame) ? { groupSame: rowsOf<GroupSameRow>(r.groupSame) } : {}),
         ...(Array.isArray(r.roleWarn) ? { roleWarn: rowsOf<RoleWarnRow>(r.roleWarn) } : {}),
+        ...(Array.isArray(r.retire) ? { retire: rowsOf<RetireRow>(r.retire) } : {}),
       };
     },
     async apply(p: ApplyParams): Promise<ApplyResult> {
@@ -249,6 +254,15 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
     },
     async searchObjRoles(p: { objectId: string }): Promise<{ roles: ObjRoleRow[] }> {
       return { roles: rowsOf((await call("searchObjRoles", { objectId: p.objectId })).roles) };
+    },
+    // ── 합치기·나누기(phase3-contract.md §3.2) ──
+    async searchMergePlan(p: { keepRoleId: string; retireRoleId: string }): Promise<MergePlanResult> {
+      const r = await call("searchMergePlan", { keepRoleId: p.keepRoleId, retireRoleId: p.retireRoleId });
+      return { summary: rowsOf(r.summary), groups: rowsOf(r.groups), onlyRetire: rowsOf(r.onlyRetire) };
+    },
+    async searchSplitPlan(p: { roleId: string; splitTp: SplitTp; screenParts?: string }): Promise<SplitPlanResult> {
+      const r = await call("searchSplitPlan", { roleId: p.roleId, splitTp: p.splitTp, screenParts: p.screenParts ?? "" });
+      return { summary: rowsOf(r.summary), parts: rowsOf(r.parts), partPerms: rowsOf(r.partPerms), screens: rowsOf(r.screens), groups: rowsOf(r.groups) };
     },
   };
 }
