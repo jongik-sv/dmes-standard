@@ -45,15 +45,24 @@ public final class ActiveMemberships {
     public static LocalDateTime nextChange(List<SecUserMapping> rows, LocalDateTime now) {
         LocalDateTime next = null;
         for (SecUserMapping m : rows) {
-            LocalDateTime start = m.getStartActiveDate();
-            LocalDateTime end = m.getEndActiveDate();
-            next = earlierFuture(next, start, now);
-            if (end != null) {
-                // UserGroupPeriod.active 와 같게: 자정 종료 = 다음 날 0시부터 무효, 그 밖 = 종료 시각을 지나면 무효
-                LocalDateTime lapse = end.toLocalTime().equals(LocalTime.MIDNIGHT)
-                        ? end.plusDays(1) : end.plusNanos(1_000_000);
-                next = earlierFuture(next, lapse, now);
-            }
+            next = nextChange(next, m.getStartActiveDate(), m.getEndActiveDate(), now);
+        }
+        return next;
+    }
+
+    /**
+     * 기간 하나를 더 본 「다음에 바뀌는 시각」 — best 와 이 기간의 시작·종료 가운데 now 뒤 가장 이른 것.
+     * 역할·역할 그룹·오브젝트의 사용 기간도 같은 규칙이라 같이 쓴다.
+     *
+     * @param best 지금까지의 값(없으면 null)
+     */
+    public static LocalDateTime nextChange(LocalDateTime best, LocalDateTime start, LocalDateTime end, LocalDateTime now) {
+        LocalDateTime next = earlierFuture(best, start, now);
+        if (end != null) {
+            // UserGroupPeriod.active 와 같게: 자정 종료 = 다음 날 0시부터 무효, 그 밖 = 종료 시각을 지나면 무효
+            LocalDateTime lapse = end.toLocalTime().equals(LocalTime.MIDNIGHT)
+                    ? end.plusDays(1) : end.plusNanos(1_000_000);
+            next = earlierFuture(next, lapse, now);
         }
         return next;
     }

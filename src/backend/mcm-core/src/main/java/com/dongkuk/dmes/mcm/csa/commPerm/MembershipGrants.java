@@ -27,8 +27,10 @@ public final class MembershipGrants {
         ADDED,
         /** 끝난 줄의 기간·사유를 덮어썼다. */
         REPLACED,
-        /** 지금 유효하거나 아직 시작 전(예정)인 줄이 있어 그대로 두었다. */
-        KEPT
+        /** 지금 유효한 줄이 있어 그대로 두었다. */
+        KEPT,
+        /** 아직 시작 전(예정)인 줄이 있어 그대로 두었다 — 지금 권한은 생기지 않는다. */
+        PLANNED
     }
 
     private MembershipGrants() {
@@ -52,7 +54,7 @@ public final class MembershipGrants {
 
     /**
      * 소속을 준다: 줄이 없으면 넣고, 끝난 줄이면 기간·사유를 이 값으로 덮어쓰고, 지금 유효하거나 시작 전(예정)인 줄이면
-     * 아무것도 바꾸지 않는다. start·end 가 모두 null 이면 상시.
+     * 아무것도 바꾸지 않는다({@link Grant#KEPT}·{@link Grant#PLANNED}). start·end 가 모두 null 이면 상시.
      */
     public static Grant grant(SecUserMappingRepository mappings, String userId, String roleGroupId,
                               LocalDateTime start, LocalDateTime end, String rsn, LocalDateTime now) {
@@ -60,7 +62,7 @@ public final class MembershipGrants {
         // existsById 먼저 — 같은 트랜잭션에서 지운 줄이 있으면 이 조회가 DELETE 를 먼저 내보낸다
         SecUserMapping old = mappings.existsById(pk) ? mappings.findById(pk).orElse(null) : null;
         if (old != null && !ended(old, now)) {
-            return Grant.KEPT;
+            return UserGroupPeriod.active(old.getStartActiveDate(), null, now) ? Grant.KEPT : Grant.PLANNED;
         }
         SecUserMapping m = old;
         if (m == null) {

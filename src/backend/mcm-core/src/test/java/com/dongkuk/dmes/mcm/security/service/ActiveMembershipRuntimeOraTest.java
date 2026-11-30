@@ -5,6 +5,7 @@
  */
 package com.dongkuk.dmes.mcm.security.service;
 
+import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.menu.MenuCatalog;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
@@ -34,13 +36,17 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -65,9 +71,18 @@ class ActiveMembershipRuntimeOraTest {
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory emf) { return new JpaTransactionManager(emf); }
         @Bean JdbcTemplate jdbcTemplate(DataSource ds) { return new JdbcTemplate(ds); }
         @Bean V2PermGraphLoader v2PermGraphLoader() { return new V2PermGraphLoader(); }
+        /** 이벤트를 받는 빈 캐시(무효화 시점 시험용). */
+        @Bean UserPermCache sharedCache(SecUserMappingRepository um, SecRoleGroupMappingRepository gm,
+                                        SecRoleMappingRepository rm, SecObjRepository obj, SecPermRepository perm,
+                                        V2PermGraphLoader loader) {
+            return new UserPermCache(um, gm, rm, obj, perm, false, "v2", loader, new DefaultPermResolver());
+        }
     }
 
     @Autowired V2PermGraphLoader v2Loader;
+    @Autowired UserPermCache sharedCache;
+    @Autowired ApplicationEventPublisher events;
+    @Autowired PlatformTransactionManager transactionManager;
     @Autowired JdbcTemplate jdbc;
     @Autowired SecUserMappingRepository userMapping;
     @Autowired SecRoleGroupMappingRepository groupMapping;
@@ -154,6 +169,49 @@ class ActiveMembershipRuntimeOraTest {
 
         assertThat(cache.toKeyStrings("u1")).isEmpty();
         assertThat(cache.toKeyStrings("u2")).containsExactly("mcm/objfuture/search");
+    }
+
+    @Test
+    @DisplayName("캐시: TTL(10분) 안이어도 역할·역할 그룹·오브젝트의 사용 기간이 끝나거나 시작하면 다음 조회에서 반영한다")
+    void cacheExpiresAtRoleGroupObjectBoundary() throws InterruptedException {
+        // 소수 초를 일부러 둔다 — 판정기는 초 단위로 자른 지금을 쓴다(경계 = 다음 정초, 지금부터 4초 안)
+        LocalDateTime soon = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(3).plusNanos(500_000_000);
+        member("u1", "NOW", null, null);
+        member("u2", "FUTURE", null, null);
+        member("u3", "TODAY", null, null);
+        jdbc.update("UPDATE MCMAPUSER.TB_MCM_SEC_ROLE SET END_ACTIVE_DATE = ? WHERE ROLE_ID = 'R_NOW'",
+                Timestamp.valueOf(soon));
+        jdbc.update("UPDATE MCMAPUSER.TB_MCM_SEC_ROLEGROUP SET START_ACTIVE_DATE = ? WHERE ROLE_GROUP_ID = 'G_FUTURE'",
+                Timestamp.valueOf(soon));
+        jdbc.update("UPDATE MCMAPUSER.TB_MCM_SEC_OBJ SET END_ACTIVE_DATE = ? WHERE OBJECT_ID = 'objTODAY'",
+                Timestamp.valueOf(soon));
+        UserPermCache cache = v2Cache();
+        assertThat(cache.toKeyStrings("u1")).containsExactly("mcm/objnow/search");
+        assertThat(cache.toKeyStrings("u2")).isEmpty();
+        assertThat(cache.toKeyStrings("u3")).containsExactly("mcm/objtoday/search");
+
+        Thread.sleep(4_300);
+
+        assertThat(cache.toKeyStrings("u1")).isEmpty();
+        assertThat(cache.toKeyStrings("u2")).containsExactly("mcm/objfuture/search");
+        assertThat(cache.toKeyStrings("u3")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("캐시: 커밋 전에 발행한 무효화 뒤에 다른 요청이 옛 값을 넣어도, 커밋 뒤에 다시 비운다")
+    void invalidationRunsAgainAfterCommit() {
+        member("u1", "NOW", null, null);
+        assertThat(sharedCache.toKeyStrings("u1")).containsExactly("mcm/objnow/search");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_NOW'");
+            events.publishEvent(new RoleChangedEvent(Set.of("R_NOW")));
+            // 다른 스레드(다른 트랜잭션)는 커밋 전 값을 읽어 다시 넣는다
+            assertThat(CompletableFuture.supplyAsync(() -> sharedCache.toKeyStrings("u1")).join())
+                    .containsExactly("mcm/objnow/search");
+        });
+
+        assertThat(sharedCache.toKeyStrings("u1")).isEmpty();
     }
 
     @Test

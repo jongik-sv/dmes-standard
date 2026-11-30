@@ -4,15 +4,18 @@ import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecPerm;
 import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
+import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
+import com.dongkuk.dmes.mcm.security.perm.GroupMeta;
 import com.dongkuk.dmes.mcm.security.perm.ObjMeta;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermResolver;
+import com.dongkuk.dmes.mcm.security.perm.RoleMeta;
 import com.dongkuk.dmes.mcm.security.service.ActiveMemberships;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,9 +23,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -40,8 +47,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>Login 시점에 사용자의 RBAC chain 을 펼쳐서 {@code Set<PermKey>} 로 빌드.</li>
  *   <li>요청마다 {@code O(1)} lookup ({@code Set.contains}).</li>
  *   <li>TTL 10분. 만료 후 첫 요청 시 동기 재로드.</li>
- *   <li>소속 기간(D26): 지금 유효한 소속만 본다. 그 사람 소속이 TTL 안에 시작하거나 끝나면 그 시각에 만료한다.</li>
- *   <li>{@link RoleChangedEvent} 시 전체 무효화 (단일 인스턴스 가정).</li>
+ *   <li>소속 기간(D26): 지금 유효한 소속만 본다. 그 사람 소속이 TTL 안에 시작하거나 끝나면 그 시각에 만료한다.
+ *       v2 계산은 그 사람에게 걸린 역할 그룹·역할·오브젝트의 사용 기간도 같게 본다(옛 계산은 그 기간을 쓰지 않는다).</li>
+ *   <li>{@link RoleChangedEvent} 시 전체 무효화 (단일 인스턴스 가정). 발행 즉시 한 번, 트랜잭션이 끝난 뒤 한 번 더 —
+ *       커밋 전에 발행되면 그 사이 다른 요청이 옛 값을 다시 넣을 수 있다.</li>
  * </ul>
  *
  * <p>RBAC chain (W1~W9 신규 자산 기반 — Phase R2 재작성):
@@ -145,20 +154,29 @@ public class UserPermCache {
             long gen = generation.get();
             // 만료는 빌드 전 시각 기준 — 빌드 중에 소속이 시작·종료해도 다음 조회가 다시 만든다
             long startedAt = System.currentTimeMillis();
-            long lifeMs = lifeMillis(userId, LocalDateTime.now());
-            Set<PermKey> built = build(userId);
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime membershipChange =
+                    ActiveMemberships.nextChange(secUserMappingRepository.findByUserId(userId), now);
+            Built built = build(userId, now);
+            Entry entry = new Entry(built.perms(),
+                    startedAt + lifeMillis(now, membershipChange, built.nextChange()));
             if (generation.get() == gen) {
-                cache.put(userId, new Entry(built, startedAt + lifeMs));
+                cache.put(userId, entry);
+                // 확인과 넣기 사이에 무효화가 지나갔으면 도로 뺀다
+                if (generation.get() != gen) cache.remove(userId, entry);
             }
-            log.debug("[UserPermCache] user={} permKeys={}", userId, built.size());
-            return built;
+            log.debug("[UserPermCache] user={} permKeys={}", userId, built.perms().size());
+            return built.perms();
         }
     }
 
-    /** 캐시 항목 수명(ms) = min(TTL, 그 사람 소속이 다음에 시작·종료하는 시각까지). */
-    private long lifeMillis(String userId, LocalDateTime now) {
-        LocalDateTime next = ActiveMemberships.nextChange(secUserMappingRepository.findByUserId(userId), now);
-        return next == null ? TTL_MS : Math.min(TTL_MS, Duration.between(now, next).toMillis());
+    /** 캐시 항목 수명(ms) = min(TTL, 소속·역할 그룹·역할·오브젝트 기간이 다음에 시작·종료하는 시각까지). */
+    private static long lifeMillis(LocalDateTime now, LocalDateTime... nextChanges) {
+        long life = TTL_MS;
+        for (LocalDateTime next : nextChanges) {
+            if (next != null) life = Math.min(life, Duration.between(now, next).toMillis());
+        }
+        return life;
     }
 
     /**
@@ -204,9 +222,17 @@ public class UserPermCache {
         log.info("[UserPermCache] 전체 무효화 — {} 사용자 캐시 제거", n);
     }
 
+    /** 발행 즉시 — 커밋 뒤(afterCommit)에 발행하는 곳은 이것으로 끝난다. */
     @EventListener
     public void onRoleChanged(RoleChangedEvent event) {
         // 보수적으로 전체 무효화. 영향받는 user 만 필터링하려면 event 에 영향 user 목록 필드 필요.
+        invalidateAll();
+    }
+
+    /** 트랜잭션 안에서 발행한 곳 — 끝난 뒤(커밋·롤백 모두) 한 번 더 비운다. 트랜잭션이 없으면 바로 비운다. */
+    @TransactionalEventListener(classes = RoleChangedEvent.class,
+            phase = TransactionPhase.AFTER_COMPLETION, fallbackExecution = true)
+    public void onRoleChangedAfterCompletion(RoleChangedEvent event) {
         invalidateAll();
     }
 
@@ -221,8 +247,12 @@ public class UserPermCache {
      *   <li>각 mapping 별 PermKey 카르테시안 (SecObj × SecPerm action 토큰 N개)</li>
      * </ol>
      */
-    private Set<PermKey> build(String userId) {
-        if (permGraphLoader != null && permResolver != null) return buildV2(userId);
+    private Built build(String userId, LocalDateTime now) {
+        if (permGraphLoader != null && permResolver != null) return buildV2(userId, now);
+        return new Built(buildLegacy(userId), null);
+    }
+
+    private Set<PermKey> buildLegacy(String userId) {
         // step 1: USER → ROLE_GROUP (지금 유효한 소속만)
         List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now());
         if (roleGroupIds.isEmpty()) return Set.of();
@@ -287,7 +317,7 @@ public class UserPermCache {
      * {@code lower(trim(SYSTEM_CODE) ?: mcm)/lower(trim(OBJECT_ID))/action}.
      * action = resolver 효과({@code (perm.BTN ∩ obj.BTN) ∪ (perm.POPUP ∩ obj.POPUP)}, SYSADMIN = 허용 값 전부).
      */
-    private Set<PermKey> buildV2(String userId) {
+    private Built buildV2(String userId, LocalDateTime now) {
         PermGraph graph = permGraphLoader.loadForUsers(Set.of(userId));
         Set<PermKey> result = new HashSet<>();
         for (Map.Entry<String, Set<String>> e : permResolver.actionsOf(graph, userId).entrySet()) {
@@ -304,7 +334,45 @@ public class UserPermCache {
                 }
             }
         }
-        return Collections.unmodifiableSet(result);
+        return new Built(Collections.unmodifiableSet(result), nextPeriodChange(graph, now));
+    }
+
+    /**
+     * 그 사람 그래프의 역할 그룹·역할·오브젝트 사용 기간이 now 뒤 처음 바뀌는 시각(없으면 null). 아직 시작 전인 것도 그래프에 실려 있다.
+     * 오브젝트는 그 사람 역할의 퍼미션에 있는 것만 보고, SYSADMIN 역할이 있으면 전부 본다.
+     */
+    private static LocalDateTime nextPeriodChange(PermGraph graph, LocalDateTime now) {
+        LocalDateTime next = null;
+        for (GroupMeta g : graph.groups().values()) {
+            next = nextBySecond(next, g.startActiveDate(), g.endActiveDate(), now);
+        }
+        for (RoleMeta r : graph.roles().values()) {
+            next = nextBySecond(next, r.startActiveDate(), r.endActiveDate(), now);
+        }
+        Set<String> objectIds = new HashSet<>();
+        graph.rolePerms().values().forEach(m -> objectIds.addAll(m.keySet()));
+        // 판정기와 같게 그룹의 역할 ID 로 본다(역할 행이 없어도 SYSADMIN 이다)
+        if (graph.groupRoles().values().stream()
+                .anyMatch(ids -> ids.stream().anyMatch(CommPermQueryRepository.SYSADMIN_ROLE_IDS::contains))) {
+            objectIds.addAll(graph.objects().keySet());
+        }
+        for (String objectId : objectIds) {
+            ObjMeta o = graph.objects().get(objectId);
+            if (o != null) next = nextBySecond(next, o.startActiveDate(), o.endActiveDate(), now);
+        }
+        return next;
+    }
+
+    /**
+     * 판정기({@code DefaultPermResolver})는 초 단위로 자른 지금으로 기간을 본다 — 경계도 초에 맞춘다. 시각에 소수 초가 있으면
+     * 시작은 다음 정초부터 유효하고, 자정이 아닌 종료는 그 초가 다 지나야 무효다. 맞추지 않으면 경계 직후에 옛 값을 다시 담는다.
+     */
+    private static LocalDateTime nextBySecond(LocalDateTime best, LocalDateTime start, LocalDateTime end, LocalDateTime now) {
+        LocalDateTime from = start == null || start.getNano() == 0
+                ? start : start.truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
+        LocalDateTime to = end == null || end.toLocalTime().equals(LocalTime.MIDNIGHT)
+                ? end : end.truncatedTo(ChronoUnit.SECONDS).plusNanos(999_000_000); // 무효 = 이 값 + 1ms = 다음 정초
+        return ActiveMemberships.nextChange(best, from, to, now);
     }
 
     /**
@@ -330,4 +398,7 @@ public class UserPermCache {
     }
 
     private record Entry(Set<PermKey> perms, long expiresAt) {}
+
+    /** 계산 결과 — nextChange = 권한이 달라질 수 있는 다음 시각(소속 기간 제외, 없으면 null). */
+    private record Built(Set<PermKey> perms, LocalDateTime nextChange) {}
 }

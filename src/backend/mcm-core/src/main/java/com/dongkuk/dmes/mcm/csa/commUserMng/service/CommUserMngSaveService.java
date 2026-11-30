@@ -408,12 +408,16 @@ public class CommUserMngSaveService {
      * <p>status 분기 (As-Is SaveRoleGroupHis.java + CommonMultiSaveTask 통합):
      * <ul>
      *   <li>"inserted" / "C" → 상시 소속 {@link MembershipGrants#grant} + TB_MCM_SEC_USER_ROLL_HIS
-     *       (RESP_GBN='A', 끝난 줄을 덮어쓰면 'U')</li>
+     *       (RESP_GBN='A', 끝난 줄을 덮어쓰면 'U'). 시작 전(예정) 줄이 있어 그대로 둔 것
+     *       ({@link MembershipGrants.Grant#PLANNED})은 권한이 생기지 않았으므로 이력을 남기지 않고 건너뜀으로 센다</li>
      *   <li>"deleted"  / "D" → DELETE + TB_MCM_SEC_USER_ROLL_HIS (RESP_GBN='D')</li>
      * </ul>
+     *
+     * <p>반환: {@code cnt_save}(처리한 줄 수). 건너뛴 줄이 있으면 {@code cnt_skip}(건너뛴 줄 수)·{@code skip_msg} 도 싣는다.
      */
     public Map<String, Object> saveUserRoleGrp(List<Map<String, Object>> master) {
         int cnt = 0;
+        List<String> skipped = new ArrayList<>(); // 예정 소속이 있어 건너뛴 역할 그룹
         Set<String> touchedRoleGroupIds = new LinkedHashSet<>(); // 캐시 무효화 대상
         // m19 — 시스템관리자·SYSADMIN 전용 화면 권한이 든 그룹을 붙이고 떼는 일은 SYSADMIN 만(잠금 전에 거절)
         requireSysadminForGroups(groupsOf(master));
@@ -438,6 +442,10 @@ public class CommUserMngSaveService {
                     // 상시 소속을 준다. 끝난 줄이 남아 있으면 상시로 덮어쓴다(이력 U). 시작 전(예정) 줄은 그대로 둔다.
                     MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
                             null, null, null, LocalDateTime.now());
+                    if (grant == MembershipGrants.Grant.PLANNED) {
+                        skipped.add(roleGroupId); // 「추가」 이력을 남기면 지금 권한을 준 것처럼 보인다
+                        continue;
+                    }
                     // 2026-06-04 — INF_REQ_NO / DESCRIPTION 정책 제거. null 적재.
                     saveUserRollHis(today, "P", userId, roleGroupId, respGbn(grant),
                             strOf(row.get("ROLE_GROUP_NM")), null, null);
@@ -460,6 +468,10 @@ public class CommUserMngSaveService {
         publishRoleChanged(touchedRoleGroupIds);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("cnt_save", cnt);
+        if (!skipped.isEmpty()) {
+            out.put("cnt_skip", skipped.size());
+            out.put("skip_msg", "시작 전(예정) 소속이 있어 바꾸지 않았습니다: " + String.join(", ", skipped));
+        }
         return out;
     }
 

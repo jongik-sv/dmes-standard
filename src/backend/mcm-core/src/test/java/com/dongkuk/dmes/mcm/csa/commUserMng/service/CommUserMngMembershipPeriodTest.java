@@ -23,6 +23,7 @@ import javax.sql.DataSource;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -189,23 +190,26 @@ class CommUserMngMembershipPeriodTest extends CommUserMngJpaTestBase {
     }
 
     @Test
-    @DisplayName("사용자 관리 역할 그룹 넣기: 끝난 줄은 상시로 덮어쓰고(이력 U), 유효한 줄·예정 줄은 그대로")
+    @DisplayName("사용자 관리 역할 그룹 넣기: 끝난 줄은 상시로 덮어쓰고(이력 U), 유효한 줄·예정 줄은 그대로. 예정 줄은 이력 없이 건너뜀으로 알린다")
     void insertOverwritesOnlyEndedRow() {
         fx.user("u1", null, START);
         member("u1", "G_ENDED", PAST, YESTERDAY, "끝남");
         member("u1", "G_FUTURE", TOMORROW, null, "예정");
         member("u1", "G_TEMP", PAST, LATER, "파견");
 
-        inTx(() -> service.saveUserRoleGrp(List.of(
+        Map<String, Object> out = inTx(() -> service.saveUserRoleGrp(List.of(
                 row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "G_ENDED"),
                 row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "G_FUTURE"),
                 row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "G_TEMP"))));
+
+        assertThat(out).containsEntry("cnt_save", 2).containsEntry("cnt_skip", 1);
+        assertThat(String.valueOf(out.get("skip_msg"))).contains("G_FUTURE").doesNotContain("G_TEMP");
 
         assertThat(membersOf("u1")).containsExactly(
                 line("G_ENDED", null, null, null),
                 line("G_FUTURE", TOMORROW, null, "예정"),
                 line("G_TEMP", PAST, LATER, "파견"));
-        assertThat(rollHisOf("u1")).containsExactly("G_ENDED/U", "G_FUTURE/A", "G_TEMP/A");
+        assertThat(rollHisOf("u1")).containsExactly("G_ENDED/U", "G_TEMP/A");
     }
 
     @Test
