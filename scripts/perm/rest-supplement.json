@@ -13,7 +13,7 @@
     "note": "결정 7 — l3 가 BPMN 에 더할 action. 아직 머지 전이라 보충한다 · FE 버튼 게이트 키(m10, 2026-11-28): 행 취소 버튼 — FE 전용, BE 호출 없음"
   },
   "commPermBench": {
-    "btn": ["apply", "discardDraft", "explain", "impact", "loadDraft", "saveDraft", "searchBench", "searchHistory", "searchHistoryDtl", "searchMenuTree", "searchObjRoles", "searchRoleCompare", "searchRoleSimilar", "searchRolePerm"],
+    "btn": ["apply", "discardDraft", "explain", "impact", "loadDraft", "saveDraft", "searchBench", "searchHistory", "searchHistoryDtl", "searchMenuTree", "searchObjRoles", "searchRoleCompare", "searchRoleSimilar", "searchRolePerm", "searchMergePlan", "searchSplitPlan"],
     "note": "decompose §0.3 표. b1 이 BPMN 을 머지하면 생성기 분기와 겹친다(합집합이라 무해)"
   },
   "commPermMng": {

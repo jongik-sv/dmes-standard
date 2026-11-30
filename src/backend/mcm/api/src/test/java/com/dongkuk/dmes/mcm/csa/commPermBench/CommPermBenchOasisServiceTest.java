@@ -3,6 +3,7 @@
  * 작성일: 2026-11-27
  * 내용: commPermBench 11 action 끝에서 끝 시험 — OASIS 실제 경로(BPMN → commPermBenchService) + Oracle 시험 PDB(네이티브 SQL 실행 포함)
  * 수정: 2026-11-30 role-dedup-p1 R7 — searchObjRoles(commPermBenchObjRolesService) 시험 추가
+ * 수정: 2026-11-30 role-dedup-p3 P3 — searchMergePlan·searchSplitPlan(commPermBenchCleanService)·V32 시험 추가
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench;
 
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -60,12 +62,15 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -146,7 +151,7 @@ class CommPermBenchOasisServiceTest {
                 + " VALUES ('objA', '화면A', 'mcm', 'Y', 'search,save,excelDown', NULL)");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
                 + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'csa')");
-        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 14 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
+        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 16 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
         tx.executeWithoutResult(s -> new McmMenuSeeder(new SeedSupport(
                 SharedEntityManagerCreator.createSharedEntityManager(ctx.getBean(EntityManagerFactory.class))))
                 .seedPermBenchMenu());
@@ -261,10 +266,11 @@ class CommPermBenchOasisServiceTest {
         Map<String, Object> bench = rowWith(perms, "OBJECT_ID", "commPermBench");
         assertThat(bench).containsEntry("OBJECT_NM", "권한 작업대").containsEntry("MENU_PATH", "공통관리 › 시스템관리 › 권한 작업대")
                 .containsEntry("BTN_PERM", "searchBench,explain");
-        assertThat(String.valueOf(bench.get("OBJ_BTN_PERM")).split(",")).hasSize(14).contains("apply", "searchHistoryDtl", "searchObjRoles", "searchRoleSimilar", "searchRoleCompare");
+        assertThat(String.valueOf(bench.get("OBJ_BTN_PERM")).split(",")).hasSize(16).contains("apply", "searchHistoryDtl", "searchObjRoles", "searchRoleSimilar", "searchRoleCompare",
+                "searchMergePlan", "searchSplitPlan");
         assertThat(String.valueOf(bench.get("OBJ_READ_PERM")).split(","))
                 .containsExactlyInAnyOrder("explain", "searchBench", "searchHistory", "searchHistoryDtl", "searchMenuTree", "searchRolePerm",
-                        "searchObjRoles", "searchRoleSimilar", "searchRoleCompare");
+                        "searchObjRoles", "searchRoleSimilar", "searchRoleCompare", "searchMergePlan", "searchSplitPlan");
         assertThat(rowWith(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", "search").containsEntry("OBJ_READ_PERM", "search");
 
         assertError(call("searchRolePerm", Map.of("roleId", "R_NONE"), Map.of()), "PERM_BAD_VALUE:");
@@ -432,7 +438,87 @@ class CommPermBenchOasisServiceTest {
         assertError(call("searchRoleCompare", Map.of("roleA", "SYSADMIN"), Map.of()), "PERM_BAD_VALUE:");
     }
 
+    // ── 역할 중복 방지 3단계(2026-11-30) — 합치기·나누기 계획 ─────────────
+
+    @Test
+    @DisplayName("searchMergePlan·searchSplitPlan — data.result: B 에만 있는 화면과 늘고 주는 사람 수, 조회/편집·화면별(screenParts) 나누기, 오류 코드")
+    void searchMergeAndSplitPlan() {
+        // R_B = objA 조회·저장 + commPermBench 기본 조회. G_B → R_B, u2 만 소속
+        user("u2", "김철수", "Y");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP) VALUES ('R_B', 'B 역할', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLEGROUP (ROLE_GROUP_ID, ROLE_GROUP_NM, USE_TP) VALUES ('G_B', 'B 그룹', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES ('G_B', 'R_B')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES ('u2', 'G_B')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('R_B', 'objA', 'search,save')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('R_B', 'commPermBench', 'searchBench')");
+
+        Map<String, Object> merge = result(ok(call("searchMergePlan", Map.of("keepRoleId", "R_VIEW", "retireRoleId", "R_B"), Map.of())));
+        assertThat(merge.keySet()).containsExactly("summary", "groups", "onlyRetire");
+        assertThat(rows(merge, "summary")).singleElement().satisfies(x -> {
+            assertThat(x).containsEntry("KEEP_ROLE_ID", "R_VIEW").containsEntry("RETIRE_ROLE_ID", "R_B").containsEntry("DATA_PERM_YN", "N");
+            assertNum(x, "GROUP_CNT", 1);
+            assertNum(x, "KEEP_ONLY_GAIN_USER_CNT", 1);
+        });
+        assertThat(rows(merge, "groups")).containsExactly(Map.of("ROLE_GROUP_ID", "G_B", "HAS_KEEP_YN", "N"));
+        assertThat(rows(merge, "onlyRetire")).singleElement().satisfies(x -> {
+            assertThat(x).containsEntry("OBJECT_ID", "objA").containsEntry("OBJECT_NM", "화면A").containsEntry("BTN_PERM", "save")
+                    .containsEntry("REGISTER_YN", "N");
+            assertThat(String.valueOf(x.get("FOLDER_PATH"))).contains("시스템관리");
+            assertNum(x, "ADD_GAIN_USER_CNT", 2); // R_VIEW 를 받는 u1·u_off(사용 안 함 사람도 보고서 수처럼 센다)
+            assertNum(x, "DROP_LOSE_USER_CNT", 1);
+        });
+
+        Map<String, Object> split = result(ok(call("searchSplitPlan", Map.of("roleId", "R_B", "splitTp", "READEDIT"), Map.of())));
+        assertThat(split.keySet()).containsExactly("summary", "parts", "partPerms", "screens", "groups");
+        assertThat(rows(split, "summary")).singleElement()
+                .satisfies(x -> assertThat(x).containsEntry("SPLIT_TP", "READEDIT").containsEntry("BLOCK_CD", null));
+        assertThat(rows(split, "parts")).extracting(r -> r.get("SUGGEST_ID")).containsExactly("R_B_VIEW", "R_B_EDIT");
+        assertThat(rows(split, "parts")).extracting(r -> r.get("SUGGEST_NM")).containsExactly("B 역할 조회", "B 역할 편집");
+        assertThat(rows(split, "screens")).extracting(r -> r.get("OBJECT_ID")).containsExactly("commPermBench", "objA");
+
+        // 화면별 — screenParts 의 쉼표 글이 DTO 로 그대로 넘어간다
+        Map<String, Object> byScreen = result(ok(call("searchSplitPlan",
+                Map.of("roleId", "R_B", "splitTp", "SCREEN", "screenParts", "objA:0,commPermBench:1"), Map.of())));
+        assertThat(rows(byScreen, "summary").get(0)).containsEntry("BLOCK_CD", null);
+        assertThat(rows(byScreen, "partPerms")).extracting(r -> r.get("OBJECT_ID")).containsExactly("objA", "commPermBench");
+
+        assertError(call("searchMergePlan", Map.of("keepRoleId", "R_VIEW", "retireRoleId", "SYSADMIN"), Map.of()), "PERM_FORBIDDEN:");
+        assertError(call("searchSplitPlan", Map.of("roleId", "R_NONE", "splitTp", "FOLDER"), Map.of()), "PERM_BAD_VALUE:");
+    }
+
+    @Test
+    @DisplayName("V32 — 이미 채운 DB 의 오브젝트 허용 값과 searchBench 를 가진 직무 퍼미션 줄에 새 action 2개를 한 번만 붙인다")
+    void v32AddsActionTokens() throws IOException {
+        jdbc.update("UPDATE TB_MCM_SEC_OBJ SET BTN_PERM = 'apply,searchBench' WHERE OBJECT_ID = 'commPermBench'");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP) VALUES ('R_NOBENCH', '조회 없음', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('R_NOBENCH', 'commPermBench', 'apply')");
+
+        runScript("db/migration/oracle/mcmapuser/V32__perm_bench_clean_actions.sql");
+        runScript("db/migration/oracle/mcmapuser/V32__perm_bench_clean_actions.sql"); // 다시 돌려도 토큰이 겹치지 않는다
+
+        assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commPermBench'", String.class))
+                .isEqualTo("apply,searchBench,searchMergePlan,searchSplitPlan");
+        assertThat(rolePerm("R_VIEW")).isEqualTo("searchBench,explain,searchMergePlan,searchSplitPlan");
+        assertThat(rolePerm("R_NOBENCH")).isEqualTo("apply");
+    }
+
     // ── 도우미 ─────────────────────────────────────────────────────────
+
+    private static String rolePerm(String roleId) {
+        return jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = ? AND OBJECT_ID = 'commPermBench'",
+                String.class, roleId);
+    }
+
+    /** DML 만 있는 V 파일 한 개를 문장 단위로 돌린다(주석 줄·COMMIT 은 뺀다 — 접속은 자동 커밋). */
+    private static void runScript(String resource) throws IOException {
+        String sql = new ClassPathResource(resource).getContentAsString(StandardCharsets.UTF_8).lines()
+                .filter(l -> !l.strip().startsWith("--")).collect(Collectors.joining("\n"));
+        for (String statement : sql.split(";")) {
+            if (!statement.isBlank() && !statement.strip().equalsIgnoreCase("COMMIT")) {
+                jdbc.update(statement);
+            }
+        }
+    }
 
     private static CactusResponse call(String action, Map<String, Object> params, Map<String, List<Map<String, Object>>> grids) {
         Map<String, GridData> g = new LinkedHashMap<>();

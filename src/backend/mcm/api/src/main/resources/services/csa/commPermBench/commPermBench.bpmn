@@ -14,6 +14,7 @@
     2단계 = loadDraft·saveDraft·discardDraft·impact·apply·searchHistory·searchHistoryDtl.
     역할 중복 방지 1단계(2026-11-30) = searchObjRoles(bean commPermBenchObjRolesService) ·
     searchRoleSimilar·searchRoleCompare(bean commPermBenchSimService).
+    역할 중복 방지 3단계(2026-11-30) = searchMergePlan·searchSplitPlan(bean commPermBenchCleanService).
 
     OASIS executor 가 actionGateway 의 input='action' 으로 분기(sequenceFlow name = action 이름).
     serviceTask 는 Spring bean 'commPermBenchService' 의 method 호출. grid 하나인 action 은 List 반환 + output="<grid>"
@@ -58,6 +59,8 @@
       <bpmn:outgoing>flow_searchObjRoles</bpmn:outgoing>
       <bpmn:outgoing>flow_searchRoleSimilar</bpmn:outgoing>
       <bpmn:outgoing>flow_searchRoleCompare</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchMergePlan</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchSplitPlan</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
     <!-- ─────────── action: searchBench — 사람·그룹·역할 목록과 연결(users·groups·roles·userGroups·groupRoles) ─────────── -->
@@ -308,6 +311,42 @@
       <bpmn:incoming>flow_searchRoleCompare_end</bpmn:incoming>
     </bpmn:endEvent>
 
+    <!-- ─────────── action: searchMergePlan — 합치기 계획(summary·groups·onlyRetire). params keepRoleId·retireRoleId (role-dedup-p3 P3) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchMergePlan" name="searchMergePlan" sourceRef="actionGateway" targetRef="searchMergePlanTask" />
+    <bpmn:serviceTask id="searchMergePlanTask" name="역할 합치기 계획 조회" camunda:class="commPermBenchCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchMergePlan" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchMergePlanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchMergePlan</bpmn:incoming>
+      <bpmn:outgoing>flow_searchMergePlan_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchMergePlan_end" sourceRef="searchMergePlanTask" targetRef="endSearchMergePlan" />
+    <bpmn:endEvent id="endSearchMergePlan">
+      <bpmn:incoming>flow_searchMergePlan_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchSplitPlan — 나누기 계획(summary·parts·partPerms·screens·groups). params roleId·splitTp·screenParts (role-dedup-p3 P3) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchSplitPlan" name="searchSplitPlan" sourceRef="actionGateway" targetRef="searchSplitPlanTask" />
+    <bpmn:serviceTask id="searchSplitPlanTask" name="역할 나누기 계획 조회" camunda:class="commPermBenchCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchSplitPlan" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchSplitPlanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchSplitPlan</bpmn:incoming>
+      <bpmn:outgoing>flow_searchSplitPlan_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchSplitPlan_end" sourceRef="searchSplitPlanTask" targetRef="endSearchSplitPlan" />
+    <bpmn:endEvent id="endSearchSplitPlan">
+      <bpmn:incoming>flow_searchSplitPlan_end</bpmn:incoming>
+    </bpmn:endEvent>
+
   </bpmn:process>
 
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
@@ -401,6 +440,18 @@
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="endSearchRoleCompare_di" bpmnElement="endSearchRoleCompare">
         <dc:Bounds x="640" y="1092" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchMergePlanTask_di" bpmnElement="searchMergePlanTask">
+        <dc:Bounds x="370" y="1160" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchMergePlan_di" bpmnElement="endSearchMergePlan">
+        <dc:Bounds x="640" y="1172" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchSplitPlanTask_di" bpmnElement="searchSplitPlanTask">
+        <dc:Bounds x="370" y="1240" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchSplitPlan_di" bpmnElement="endSearchSplitPlan">
+        <dc:Bounds x="640" y="1252" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="flow_to_gw_di" bpmnElement="flow_to_gw">
         <di:waypoint x="188" y="500" />
@@ -531,6 +582,24 @@
       <bpmndi:BPMNEdge id="flow_searchRoleCompare_end_di" bpmnElement="flow_searchRoleCompare_end">
         <di:waypoint x="590" y="1110" />
         <di:waypoint x="640" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchMergePlan_di" bpmnElement="flow_searchMergePlan">
+        <di:waypoint x="270" y="475" />
+        <di:waypoint x="270" y="1190" />
+        <di:waypoint x="370" y="1190" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchMergePlan_end_di" bpmnElement="flow_searchMergePlan_end">
+        <di:waypoint x="590" y="1190" />
+        <di:waypoint x="640" y="1190" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchSplitPlan_di" bpmnElement="flow_searchSplitPlan">
+        <di:waypoint x="270" y="475" />
+        <di:waypoint x="270" y="1270" />
+        <di:waypoint x="370" y="1270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchSplitPlan_end_di" bpmnElement="flow_searchSplitPlan_end">
+        <di:waypoint x="590" y="1270" />
+        <di:waypoint x="640" y="1270" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
