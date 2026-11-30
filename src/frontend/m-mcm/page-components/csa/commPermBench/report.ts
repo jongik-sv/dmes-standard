@@ -76,6 +76,12 @@ export function splitCsv(s: string | null | undefined): string[] {
   return (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 }
 
+/** 역할 표시 — 「이름 (ID)」. 이름을 모르거나 ID 와 같으면 ID 만. */
+export function roleLabel(roleId: string, nameOf?: (roleId: string) => string | null | undefined): string {
+  const nm = nameOf?.(roleId)?.trim();
+  return nm && nm !== roleId ? `${nm} (${roleId})` : roleId;
+}
+
 /** 퍼센트 표시 — 소수 1자리, 값이 없으면 「-」. */
 export function pctText(v: number | null | undefined): string {
   return v == null || Number.isNaN(v) ? "-" : `${v.toFixed(1)}%`;

@@ -8,11 +8,11 @@ const keys = (r: RoleSimRow) => roleSimChips(r).map((c) => c.text);
 
 describe("roleSimChips", () => {
   it("동일 > 유사, 폴더는 따로 붙는다", () => {
-    expect(keys(row({ SAME_YN: "Y", SAME_PCT: 100, FOLDER_CNT: 3 }))).toEqual(["동일 역할 있음", "폴더 3곳"]);
+    expect(keys(row({ SAME_YN: "Y", SAME_PCT: 100, FOLDER_CNT: 3 }))).toEqual(["동일", "폴더 3"]);
     expect(keys(row({ SAME_PCT: 92.34 }))).toEqual(["유사 92.3%"]);
-    expect(keys(row({ SAME_PCT: 89.9, FOLDER_CNT: 2 }))).toEqual(["폴더 2곳"]);
+    expect(keys(row({ SAME_PCT: 89.9, FOLDER_CNT: 2 }))).toEqual(["폴더 2"]);
     expect(keys(row({ SAME_PCT: 95, FOLDER_CNT: 1 }))).toEqual(["유사 95%"]);
-    expect(keys(row({ SAME_PCT: 100, SAME_YN: "N" }))).toEqual(["동일 역할 있음"]);
+    expect(keys(row({ SAME_PCT: 100, SAME_YN: "N" }))).toEqual(["동일"]);
   });
   it("SYSADMIN·자료 없음 = 칩 없음, 비슷한 역할 이름을 title 에 적는다", () => {
     expect(roleSimChips(row({ ROLE_ID: PERM_SYSADMIN_ROLE_ID, SAME_YN: "Y" }))).toEqual([]);

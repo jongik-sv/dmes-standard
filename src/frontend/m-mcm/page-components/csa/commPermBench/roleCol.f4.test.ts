@@ -51,9 +51,9 @@ describe("RoleAllCol 칩·비교", () => {
     const onCompare = vi.fn();
     await show(bench, sim, createElement(RoleAllCol, { roleId: a.ROLE_ID, onSelect: () => undefined, onCompare }));
     const text = host.textContent ?? "";
-    expect(text).toContain("동일 역할 있음");
+    expect(text).toContain("동일");
     expect(text).toContain("유사 93.5%");
-    expect(text).toContain("폴더 3곳");
+    expect(text).toContain("폴더 3");
     const btn = host.querySelector<HTMLButtonElement>('button[aria-label="고른 역할을 비슷한 역할과 비교"]');
     expect(btn).not.toBeNull();
     await act(async () => btn!.click());

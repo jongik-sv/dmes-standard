@@ -9,7 +9,7 @@ import { Modal } from "@dk-oasis/shared/modal";
 import { Button, Checkbox } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { benchErrorText } from "./draft";
-import { buildCompareLines, buildCompareView, COMPARE_STATUS_TEXT, itemText, REPORT_CSS, type CompareItem, type CompareStatus, type CompareRolesResult, type SimApi } from "./report";
+import { buildCompareLines, buildCompareView, COMPARE_STATUS_TEXT, itemText, REPORT_CSS, roleLabel, type CompareItem, type CompareStatus, type CompareRolesResult, type SimApi } from "./report";
 
 export interface CompareModalProps {
   api: SimApi;
@@ -17,11 +17,13 @@ export interface CompareModalProps {
   roleB?: string;
   opened: boolean;
   onClose: () => void;
+  /** 역할 ID → 이름(bench 역할 목록). 없으면 ID 만 보인다. */
+  roleName?: (roleId: string) => string | undefined;
 }
 
 const tokClass = (i: CompareItem) => (i.side === "A" ? "pbr-tok a" : i.side === "B" ? "pbr-tok b" : "pbr-tok");
 
-export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose }: CompareModalProps) {
+export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose, roleName }: CompareModalProps) {
   const [data, setData] = useState<CompareRolesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -60,12 +62,12 @@ export const CompareModal = memo(function CompareModal({ api, roleA, roleB, open
       return mine.length ? mine.map((i) => <span key={i.kind + i.value} className={tokClass(i)}>{itemText(i)}</span>) : <span className="pbr-note">없음</span>;
     };
     return [
-      { key: "objectName", header: "화면", meta: false, render: (v, r) => <>{String(v)} <span className="pbr-note">{String(r.objectId)}</span></> },
-      { key: "sideA", header: `A ${s?.ROLE_A ?? ""}`, meta: false, render: side("A") },
-      { key: "sideB", header: `B ${s?.ROLE_B ?? ""}`, meta: false, render: side("B") },
+      { key: "objectName", header: "화면", meta: false, minWidth: 220, render: (v, r) => <>{String(v)} <span className="pbr-note">{String(r.objectId)}</span></> },
+      { key: "sideA", header: `A ${s ? roleLabel(s.ROLE_A, roleName) : ""}`, meta: false, minWidth: 260, render: side("A") },
+      { key: "sideB", header: `B ${s ? roleLabel(s.ROLE_B, roleName) : ""}`, meta: false, minWidth: 260, render: side("B") },
       { key: "status", header: "차이", meta: false, width: 120, render: (v) => COMPARE_STATUS_TEXT[v as CompareStatus] },
     ];
-  }, [s?.ROLE_A, s?.ROLE_B]);
+  }, [s, roleName]);
 
   return (
     <Modal open={opened} title="역할 비교" size="xl" onClose={onClose} closeOnClickOutside footer={<Button onClick={onClose}>닫기</Button>}>
@@ -74,7 +76,7 @@ export const CompareModal = memo(function CompareModal({ api, roleA, roleB, open
       </style>
       <div className="pbr-h">
         <h3>
-          {s ? `A ${s.ROLE_A} · B ${s.ROLE_B}` : roleB ? `A ${roleA} · B ${roleB}` : `A ${roleA}`}
+          {s ? `A ${roleLabel(s.ROLE_A, roleName)} · B ${roleLabel(s.ROLE_B, roleName)}` : roleB ? `A ${roleLabel(roleA, roleName)} · B ${roleLabel(roleB, roleName)}` : `A ${roleLabel(roleA, roleName)}`}
         </h3>
         <span style={{ flex: 1 }} />
         <Checkbox checked={diffOnly} onChange={setDiffOnly} label="다른 것만" />

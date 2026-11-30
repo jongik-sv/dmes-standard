@@ -43,12 +43,12 @@ export function roleSimChips(row: RoleSimRow | undefined, simName?: (roleId: str
   const out: SimChip[] = [];
   const sim = row.SIM_ROLE_ID ? (simName?.(row.SIM_ROLE_ID) ?? row.SIM_ROLE_ID) : "";
   if (row.SAME_YN === "Y" || (row.SAME_PCT != null && row.SAME_PCT >= 100)) {
-    out.push({ key: "same", kind: "del", text: "동일 역할 있음", title: `권한이 동일한 역할이 이미 있습니다${sim ? `: ${sim}` : ""}` });
+    out.push({ key: "same", kind: "del", text: "동일", title: `권한이 동일한 역할이 이미 있습니다${sim ? `: ${sim}` : ""}` });
   } else if (row.SAME_PCT != null && row.SAME_PCT >= SIM_WARN_PCT) {
     out.push({ key: "near", kind: "block", text: `유사 ${pctText(row.SAME_PCT)}`, title: `권한이 ${pctText(row.SAME_PCT)} 일치하는 역할이 있습니다${sim ? `: ${sim}` : ""}` });
   }
   if (row.FOLDER_CNT >= FOLDER_WARN_CNT) {
-    out.push({ key: "folder", kind: "block", text: `폴더 ${row.FOLDER_CNT}곳`, title: `메뉴 폴더 ${row.FOLDER_CNT}곳의 메뉴를 포함합니다 — 폴더별로 나누거나 사유를 적습니다` });
+    out.push({ key: "folder", kind: "block", text: `폴더 ${row.FOLDER_CNT}`, title: `메뉴 폴더 ${row.FOLDER_CNT}곳의 메뉴를 포함합니다 — 폴더별로 나누거나 사유를 적습니다` });
   }
   return out;
 }

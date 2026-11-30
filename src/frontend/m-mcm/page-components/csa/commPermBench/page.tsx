@@ -73,6 +73,7 @@ export default function CommPermBenchPage() {
   const { sel, data, view, draft, actions, edit, look, canEdit, canLink, isSysadmin, registerLoading, objRowState } = useBenchState(api, { onError });
   const { bench: base, benchLoading, error, menuTrees, rolePerms, explains, draftTrees, draftExplains, reload, retry, hasFailed } = data;
   const bench = view.bench;
+  const roleName = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM, [bench]);
   const rzRef = useRef<ResizableColumnsHandle>(null);
   const [applyOpen, setApplyOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -373,8 +374,8 @@ export default function CommPermBenchPage() {
                 )}
                 {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
                 {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
-                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} />}
-                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} />}
+                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} />}
+                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} />}
               </SimApiContext.Provider>
             </BenchContext.Provider>
           )}

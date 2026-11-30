@@ -49,7 +49,7 @@ export const PERM_BENCH_CSS = `
 .pb-pick:hover { background: var(--color-bg-hover); }
 .pb-pick.is-on { background: var(--color-selection); border-color: var(--color-selection-border); }
 .pb-pick__nm { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: 5px 0; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
-.pb-pick__nm > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-pick__nm > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; min-width: 0; }
 .pb-pick__nm small { font-size: 11px; color: var(--color-text-muted); line-height: 1.35; }
 .pb-pick__nm:disabled { cursor: not-allowed; } .pb-pick__nm:disabled > span { color: var(--color-text-placeholder); }
 .pb-pick__go { color: var(--color-primary); font-weight: 700; }

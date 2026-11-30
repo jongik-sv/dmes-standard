@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCompareLines, buildCompareView, buildReport, pctText, splitCsv } from "./report";
+import { buildCompareLines, buildCompareView, buildReport, pctText, roleLabel, splitCsv } from "./report";
 import { createMockPermBenchApi, MOCK_ROLE_SIMILAR } from "./bench.fixture";
 import type { CompareLineRow, CompareRolesResult, RoleSimilarResult } from "./types";
 
@@ -83,5 +83,16 @@ describe("역할 비교", () => {
     expect(buildCompareView(mk({}))!.read).toContain("같습니다");
     expect(buildCompareView(mk({ SAME_PCT: 92 }))!.read).toContain("거의 같은");
     expect(buildCompareView({ summary: [], rows: [] })).toBeNull();
+  });
+});
+
+describe("roleLabel", () => {
+  it("이름이 있으면 「이름 (ID)」, 없거나 ID 와 같으면 ID 만", () => {
+    const names: Record<string, string> = { R1: "생산 조회", R2: "R2" };
+    const f = (id: string) => names[id];
+    expect(roleLabel("R1", f)).toBe("생산 조회 (R1)");
+    expect(roleLabel("R2", f)).toBe("R2");
+    expect(roleLabel("R9", f)).toBe("R9");
+    expect(roleLabel("R9")).toBe("R9");
   });
 });

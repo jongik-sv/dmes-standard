@@ -9,16 +9,18 @@ import { Modal } from "@dk-oasis/shared/modal";
 import { Button } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { benchErrorText } from "./draft";
-import { buildReport, pctText, REPORT_CSS, splitCsv, type ReportSection, type RoleSimilarResult, type SimApi } from "./report";
+import { buildReport, pctText, REPORT_CSS, roleLabel, splitCsv, type ReportSection, type RoleSimilarResult, type SimApi } from "./report";
 
 export interface SimilarReportModalProps {
   api: SimApi;
   opened: boolean;
   onClose: () => void;
   onCompare: (roleA: string, roleB?: string) => void;
+  /** 역할 ID → 이름(bench 역할 목록). 없으면 ID 만 보인다. */
+  roleName?: (roleId: string) => string | undefined;
 }
 
-export const SimilarReportModal = memo(function SimilarReportModal({ api, opened, onClose, onCompare }: SimilarReportModalProps) {
+export const SimilarReportModal = memo(function SimilarReportModal({ api, opened, onClose, onCompare, roleName }: SimilarReportModalProps) {
   const [data, setData] = useState<RoleSimilarResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,7 +49,8 @@ export const SimilarReportModal = memo(function SimilarReportModal({ api, opened
   }, [api, opened]);
 
   const sections = useMemo(() => (data ? buildReport(data) : null), [data]);
-  const link = (a: string, b?: string, text = a) => (
+  const lbl = (id: string) => roleLabel(id, roleName);
+  const link = (a: string, b?: string, text = lbl(a)) => (
     <button type="button" className="pbr-link" onClick={() => onCompare(a, b)}>
       {text}
     </button>
@@ -62,6 +65,7 @@ export const SimilarReportModal = memo(function SimilarReportModal({ api, opened
       rowKey="_k"
       height="auto"
       columnSizing="fit"
+      header={false}
       personalize={false}
       publishScreenContext={false}
     />
@@ -71,6 +75,7 @@ export const SimilarReportModal = memo(function SimilarReportModal({ api, opened
     key,
     header,
     meta: false,
+    minWidth: 240,
     render: (v, r) => link(String(v), other ? String(r[other]) : undefined),
   });
   const num = (key: string, header: string, pct = false, width = 110): GridColumn => ({
@@ -97,14 +102,14 @@ export const SimilarReportModal = memo(function SimilarReportModal({ api, opened
             roleCol("ROLE_ID", "역할", "BASE_ROLE_ID"),
             { key: "BASE_ROLE_ID", header: "포함된 기존 역할", meta: false, render: (v, r) => <>{link(String(v), String(r.ROLE_ID))} <span className="pbr-note">(포함률 {pctText(r.CONTAIN_PCT as number)})</span></> },
             { key: "ADDED_OBJECT_IDS", header: "추가된 화면", meta: false, render: (v) => splitCsv(String(v ?? "")).map((o) => <span key={o} className="pbr-tok a">{o}</span>) },
-            { key: "ALT_ROLE_IDS", header: "대신 쓸 추가 역할", meta: false, render: (v) => (splitCsv(String(v ?? "")).join(", ") || "없음 (새로 생성)") },
+            { key: "ALT_ROLE_IDS", header: "대신 쓸 추가 역할", meta: false, render: (v) => (splitCsv(String(v ?? "")).map(lbl).join(", ") || "없음 (새로 생성)") },
             pair("USERS", "사용자 · 소속 그룹", "USER_CNT", "GROUP_CNT"),
           ],
           t[2].rows,
           (r) => r.ROLE_ID,
         );
       case "noUser":
-        return grid(t[3], [roleCol("ROLE_ID", "역할"), { key: "ROLE_NM", header: "역할 이름", meta: false }, num("GROUP_CNT", "소속 그룹 수")], t[3].rows, (r) => r.ROLE_ID);
+        return grid(t[3], [roleCol("ROLE_ID", "역할"), { key: "ROLE_NM", header: "역할 이름", meta: false, minWidth: 200 }, num("GROUP_CNT", "소속 그룹 수")], t[3].rows, (r) => r.ROLE_ID);
       case "multiFolder":
         return grid(t[4], [roleCol("ROLE_ID", "역할"), num("FOLDER_CNT", "폴더 수", false, 90), { key: "FOLDER_PATHS", header: "메뉴 폴더", meta: false, width: 420 }], t[4].rows, (r) => r.ROLE_ID);
       case "groupPlus":
