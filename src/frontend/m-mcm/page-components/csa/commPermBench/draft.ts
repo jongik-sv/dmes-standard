@@ -22,7 +22,8 @@ import {
   type PermChangeTp,
   type RolePermRow,
 } from "./types";
-import { fmtNum, hasPerm, type BenchIndex, type RolePermMap } from "./model";
+import { fmtNum, hasPerm, periodKey, type BenchIndex, type RolePermMap } from "./model";
+import { PERIOD_MAX_MONTHS, ymdOf } from "./roleRules";
 
 /** 초안 = 키 → 변경 한 줄(넣은 순서 유지). */
 export type DraftMap = ReadonlyMap<string, PermChangeRow>;
@@ -165,7 +166,9 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
   const rows = all.filter((c) => (c.TP === "USER_GRP" && c.OP !== "UPD") || c.TP === "GRP_ROLE");
   const roleRows = all.filter((c) => c.TP === "ROLE");
   const groupRows = all.filter((c) => c.TP === "ROLEGROUP" && c.OP === "ADD");
-  if (!rows.length && !roleRows.length && !groupRows.length) return idx;
+  // 소속 기간: 종료일이 있는 ADD·UPD 는 기간을 얹고, 종료일 없는 ADD(되살림)·UPD ""(상시)·DEL 은 기간을 지운다
+  const periodRows = all.filter((c) => c.TP === "USER_GRP" && (c.OP === "UPD" || c.END_DATE != null || (idx.periods?.has(periodKey(c.KEY1, c.KEY2)) ?? false)));
+  if (!rows.length && !roleRows.length && !groupRows.length && !periodRows.length) return idx;
   const userGroups = new Map([...idx.userGroups].map(([k, v]) => [k, [...v]]));
   const groupRoles = new Map([...idx.groupRoles].map(([k, v]) => [k, [...v]]));
   const edit = (m: Map<string, string[]>, k: string, v: string, add: boolean) => {
@@ -181,6 +184,18 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
       const list = roleGroups.get(r);
       if (!list) roleGroups.set(r, [g]);
       else if (!list.includes(g)) list.push(g);
+    }
+  }
+  let periods = idx.periods;
+  if (periodRows.length) {
+    periods = new Map(idx.periods ?? []);
+    for (const c of periodRows) {
+      const k = periodKey(c.KEY1, c.KEY2);
+      const end = ymdOf(c.END_DATE);
+      if (c.OP === "DEL") periods.delete(k);
+      else if (end) periods.set(k, { start: c.OP === "ADD" ? ymdOf(c.START_DATE) : periods.get(k)?.start ?? null, end, rsn: c.PERIOD_RSN ?? null });
+      else if (c.OP === "UPD" && c.END_DATE === "") periods.delete(k);
+      else if (c.OP === "ADD") periods.delete(k);
     }
   }
   let roles = idx.roles;
@@ -224,6 +239,7 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
     userGroups,
     groupRoles,
     roleGroups,
+    ...(periods !== idx.periods ? { periods } : {}),
     ...(groups !== idx.groups ? { groupById: new Map(groups.map((g) => [g.ROLE_GROUP_ID, g])) } : {}),
     ...(roles !== idx.roles ? { roleById: new Map(roles.map((r) => [r.ROLE_ID, r])), roleOrder: new Map(roles.map((r, i) => [r.ROLE_ID, i])) } : {}),
   };
@@ -558,6 +574,8 @@ export function benchErrorText(e: unknown, action?: string): { message: string; 
     case "PERM_EMPTY_BTN":
       return { message: `버튼이 하나도 없는 퍼미션은 둘 수 없습니다. 버튼을 하나 이상 켜거나 「없음」으로 등록을 해제합니다. (${d})`, reload: false };
     case "PERM_FORBIDDEN":
+      // 역할 만들기·고치기(role:ID) — SYSADMIN ID 나 민감 역할
+      if (/^role:/.test(d.trim())) return { message: `시스템 관리자(SYSADMIN) ID 로 역할을 만들 수 없고, 시스템 관리자·민감 역할은 고칠 수 없습니다. 그 변경을 되돌립니다. (${d})`, reload: false };
       return { message: `시스템 관리자(SYSADMIN) 역할이 걸린 변경은 할 수 없습니다. 그 변경을 되돌립니다. (${d})`, reload: false };
     case "PERM_LAST_SYSADMIN":
       // perm-crudfix c5 c — 적용 결과 활성 시스템관리자 0명 = 서버가 적용 전체를 거절(초안 남음)
@@ -574,9 +592,14 @@ export function benchErrorText(e: unknown, action?: string): { message: string; 
       // 서버 상세 = 「ROLE=SIM_ROLE」(방금 만든 역할 = 이미 있는 같은 역할)
       return { message: `같은 역할이 이미 있습니다: ${d}`, reload: false };
     case "PERM_SIM_REASON":
-      return { message: "비슷한 역할이 있어 사유가 필요합니다(5자 이상)", reload: false };
+      return { message: "비슷한 역할·폴더 여러 곳·같은 권한 그룹 중 하나라도 있으면 사유를 5자 이상 적어 주세요", reload: false };
+    case "PERM_PERIOD":
+      return { message: `소속 기간이 맞지 않습니다. 종료일은 오늘부터 ${PERIOD_MAX_MONTHS}개월 안이고 시작일은 종료일보다 앞이며 사유가 필요합니다. 기간을 고친 뒤 다시 시도합니다. (${d})`, reload: false };
+    case "PERM_DUP_ID":
+      return { message: `이미 있는 ID 입니다. 다른 ID 로 바꿉니다. (${d})`, reload: false };
     case "PERM_BAD_VALUE":
       if (action && COMPARE_ACTIONS.has(action)) return { message: `이 역할은 비교할 수 없습니다(시스템관리자 등). (${d})`, reload: false };
+      if (/^role:/.test(d.trim())) return { message: `역할 입력 값이 맞지 않습니다(목적 10자 이상·이름 100자·설명과 사유 300자·ID 30자 이하). 고친 뒤 다시 시도합니다. (${d})`, reload: false };
       return { message: `입력 값의 형식이 맞지 않습니다(기간 등). 값을 고친 뒤 다시 시도합니다. (${d})`, reload: false };
     case "PERM_BUSY":
       // 서버 문구가 두 가지다(잠금 대기·교착 「다른 적용이 진행 중입니다」 · APPLY_ID 충돌 「다른 적용과 겹쳤습니다. 다시 시도해 주세요」) — 코드로 가르고 문구는 그대로 보인다

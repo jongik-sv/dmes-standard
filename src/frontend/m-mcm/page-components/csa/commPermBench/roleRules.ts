@@ -16,6 +16,22 @@ export const PERIOD_MAX_MONTHS = 3;
 /** 역할 ID 최대 길이(서버 `PERM_BAD_VALUE` 규칙). */
 export const ROLE_ID_MAX = 30;
 
+/** 칸 길이 상한(서버 PERM_BAD_VALUE 규칙): 이름 100, 설명·사유 300. */
+export const NAME_MAX = 100;
+export const TEXT_MAX = 300;
+
+/** SYSADMIN ID(대소문자 무시) — 만들기·고치기를 서버가 PERM_FORBIDDEN 으로 막는다. 민감 역할(SYSADMIN 전용 화면을 가진 역할)은 서버만 알아 FE 는 서버 답에 맡긴다. */
+export const isSysadminId = (id: string | null | undefined): boolean => (id ?? "").trim().toUpperCase() === "SYSADMIN";
+export const SYSADMIN_LOCK_TEXT = "시스템 관리자(SYSADMIN) ID 로는 역할을 만들거나 고칠 수 없습니다.";
+
+/** 길이 초과 글(글자 수, 앞뒤 공백 뺌). 넘지 않으면 null. */
+export const lenError = (label: string, s: string | null | undefined, max: number): string | null =>
+  [...(s ?? "").trim()].length > max ? `${label}은(는) ${max}자까지 적습니다.` : null;
+
+/** 시작일 > 종료일이면 글(서버 PERM_PERIOD). 하나라도 비면 null. */
+export const periodOrderError = (start: string | null | undefined, end: string | null | undefined): string | null =>
+  start && end && start > end ? "시작일이 종료일보다 뒤입니다." : null;
+
 export const ROLE_KIND_DEFAULT: RoleKindTp = "B";
 
 /** D23 — 이름 경고 글. 문제 없으면 null. 막지 않는 경고다. */
@@ -72,3 +88,23 @@ export function endDateError(end: string, today: string): string | null {
   if (end > max) return `종료일은 ${max} 까지입니다. (최대 ${PERIOD_MAX_MONTHS}개월)`;
   return null;
 }
+
+// ── 소속 기간 표시(2단계 ⑦) ───────────────────────────────────
+
+/** 서버 날짜 글(yyyy-MM-dd 또는 ISO) → yyyy-MM-dd. 모르는 모양·빈 값은 null. */
+export function ymdOf(s: string | null | undefined): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s ?? "");
+  return m ? m[1] : null;
+}
+
+/** 소속이 끝났는가 — 종료일이 오늘보다 앞(종료일 당일은 그날 끝까지 유효). */
+export const periodEnded = (end: string | null | undefined, today: string): boolean => {
+  const e = ymdOf(end);
+  return !!e && e < today;
+};
+
+/** 칩 글 「~2027-02-28」. 종료일이 없으면 null(상시). */
+export const periodChipText = (end: string | null | undefined): string | null => {
+  const e = ymdOf(end);
+  return e ? `~${e}` : null;
+};

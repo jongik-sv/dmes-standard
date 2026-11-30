@@ -10,7 +10,7 @@
  *
  * 칸 폭: 칸 사이 경계를 끌거나 ← → 키. 사람 기준·역할 기준 칸 폭은 따로 저장한다.
  */
-import { lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PageLayout, type PageButton } from "@dk-oasis/shared/layout";
 import { Button } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -18,8 +18,8 @@ import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle 
 import { createPermBenchApi } from "./api";
 import { useReloadOnReturn } from "./nav";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
-import { PermApplyError, type SimCheckRow, type YN } from "./types";
-import { benchErrorText, needConfirmText, scopeNames } from "./draft";
+import { PermApplyError, type PermChangeRow, type SimCheckRow, type YN } from "./types";
+import { benchErrorText, localDate, needConfirmText, permSourceOf, putChange, scopeNames } from "./draft";
 import { BenchContext, type BenchCtx } from "./parts";
 import { PeopleCol } from "./PeopleCol";
 import { GroupCol } from "./GroupCol";
@@ -30,6 +30,8 @@ import { DraftBar, ImpactBlock } from "./DraftParts";
 import { ApplyModal, HistoryModal, type ApplyOutcome } from "./DraftModals";
 import { SimilarReportModal } from "./SimilarReportModal";
 import { CompareModal } from "./CompareModal";
+import { RoleAddModal } from "./RoleAddModal";
+import { TeamMoveModal } from "./TeamMoveModal";
 import { SimApiContext } from "./ObjRolesPanel";
 import { PERM_BENCH_CSS, PERM_BENCH_STYLE_HREF } from "./styles";
 import { useBenchState } from "./useBenchState";
@@ -75,6 +77,12 @@ export default function CommPermBenchPage() {
   const { bench: base, benchLoading, error, menuTrees, rolePerms, explains, draftTrees, draftExplains, reload, retry, hasFailed } = data;
   const bench = view.bench;
   const roleName = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM, [bench]);
+  // 초안에만 있는 새 역할(ROLE ADD)의 퍼미션·메뉴 트리는 source=DRAFT 로 읽는다(2단계) — 읽는 쪽(useBenchData)에 새 역할 ID·남은 저장 끝내기를 알린다
+  const newRoleKey = (bench?.roles ?? []).filter((r) => permSourceOf(bench!, r.ROLE_ID) === "DRAFT").map((r) => r.ROLE_ID).join(",");
+  const { bindNewRoles } = data;
+  useEffect(() => {
+    bindNewRoles(newRoleKey ? newRoleKey.split(",") : [], draft.flush);
+  }, [bindNewRoles, newRoleKey, draft.flush]);
   const rzRef = useRef<ResizableColumnsHandle>(null);
   const [applyOpen, setApplyOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -89,6 +97,36 @@ export default function CommPermBenchPage() {
   /** F4 의 RoleCol·RoleAllCol `onCompare(roleId)` 에 잇는 핸들러 — roleB 를 비워 서버가 가장 비슷한 역할을 고르게 한다. */
   const openCompare = useCallback((roleId: string) => setCompare({ roleA: roleId }), []);
   const onCompareClose = useCallback(() => setCompare(null), []);
+  // 새 역할 추가(D6·D22)·팀 이동(⑦) 창. 확인 = 초안 줄을 한꺼번에 넣는다
+  const [roleAddOpen, setRoleAddOpen] = useState(false);
+  const [teamMoveOpen, setTeamMoveOpen] = useState(false);
+  const onRoleAddOpen = useCallback(() => setRoleAddOpen(true), []);
+  const onRoleAddClose = useCallback(() => setRoleAddOpen(false), []);
+  const onTeamMoveOpen = useCallback(() => setTeamMoveOpen(true), []);
+  const onTeamMoveClose = useCallback(() => setTeamMoveOpen(false), []);
+  const { mutate } = draft;
+  const putRows = useCallback((rows: PermChangeRow[]) => mutate((d) => rows.reduce((acc, r) => putChange(acc, r), d)), [mutate]);
+  const onRoleAddConfirm = useCallback(
+    (rows: PermChangeRow[]) => {
+      putRows(rows);
+      setRoleAddOpen(false);
+      const role = rows[0];
+      if (role?.TP === "ROLE") {
+        actions.selectRoleAny(role.KEY1);
+        actions.setFlash(`새 역할 「${role.ROLE_NM ?? role.KEY1}」을(를) 초안에 담았습니다`);
+      }
+    },
+    [putRows, actions],
+  );
+  const onTeamMoveConfirm = useCallback(
+    (rows: PermChangeRow[]) => {
+      putRows(rows);
+      setTeamMoveOpen(false);
+      actions.setFlash("팀 이동을 초안에 담았습니다");
+    },
+    [putRows, actions],
+  );
+  const today = useMemo(() => localDate(), []);
 
   // 3단계(f4): 원래 프로그램에서 돌아오면 다시 읽는다
   useReloadOnReturn(reload);
@@ -367,15 +405,15 @@ export default function CommPermBenchPage() {
               <SimApiContext.Provider value={api}>
                 {by === "person" ? (
                   <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
-                    <PeopleCol userId={userId} onSelect={actions.selectUser} />
+                    <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
                     <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} />
-                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} />
+                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} />
                     {menuCol}
                     {preview}
                   </ResizableColumns>
                 ) : (
                   <ResizableColumns key="role" ref={rzRef} columns={ROLE_COLUMNS} storageKey={`${SCREEN_ID}:work-role`} style={WORK_STYLE} testId="pb-work">
-                    <RoleAllCol roleId={roleId} onSelect={actions.selectRoleAny} onCompare={openCompare} />
+                    <RoleAllCol roleId={roleId} canEdit={canEdit} onSelect={actions.selectRoleAny} onCompare={openCompare} onAddRole={onRoleAddOpen} />
                     {menuCol}
                     {preview}
                   </ResizableColumns>
@@ -383,6 +421,8 @@ export default function CommPermBenchPage() {
                 {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
                 {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
                 {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} />}
+                {roleAddOpen && <RoleAddModal roles={bench?.roles ?? []} groups={bench?.groups ?? []} onConfirm={onRoleAddConfirm} onClose={onRoleAddClose} />}
+                {teamMoveOpen && bench && <TeamMoveModal bench={bench} userId={userId} today={today} onConfirm={onTeamMoveConfirm} onClose={onTeamMoveClose} />}
                 {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} />}
               </SimApiContext.Provider>
             </BenchContext.Provider>

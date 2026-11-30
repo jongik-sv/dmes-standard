@@ -19,6 +19,7 @@
  * 읽기에 실패한 키는 failed 에 남아 화면이 「읽지 못했습니다 · 다시 읽기」를 보인다(retry).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createLateBinding, withNewRoleSource } from "./api";
 import { buildMenuTree, indexBench, toRolePermMap, type BenchIndex, type MenuTree, type RolePermMap } from "./model";
 import type { ExplainResult, MenuSetChoice, PermBenchApi, PermSource, RolePermRow } from "./types";
 
@@ -47,6 +48,8 @@ export interface BenchData {
   invalidateDraft: () => void;
   /** 이 키(종류 + 키)의 읽기가 실패했는가. kind: t = 메뉴 트리 · p = 역할 퍼미션 · e = explain. */
   hasFailed: (kind: BenchKind, key: string, source?: PermSource) => boolean;
+  /** 초안에만 있는 새 역할 ID 와 「남은 저장 끝내기」를 알린다(permSourceOf 가 DRAFT 인 역할). 기존 호출에는 영향 없다. */
+  bindNewRoles: (roleIds: readonly string[], flush: () => Promise<unknown>) => void;
   ensureMenuTree: (key: string, source?: PermSource) => void;
   ensureRolePerms: (roleIds: readonly string[], source?: PermSource) => void;
   /** 역할 하나 × 메뉴 폴더 하나의 퍼미션 줄(퍼미션 없는 오브젝트 줄 포함, CUR). 역할 줄 전부에 없는 줄만 rolePerms 에 얹는다. */
@@ -124,7 +127,10 @@ type Caches = Partial<Record<PermSource, Bundle>>;
 const pendingKey = (source: PermSource, draftGen: number, kind: BenchKind, key: string) =>
   `${source === "DRAFT" ? `DRAFT#${draftGen}` : "CUR"}:${kind}:${key}`;
 
-export function useBenchData(api: PermBenchApi): BenchData {
+export function useBenchData(rawApi: PermBenchApi): BenchData {
+  // 초안에만 있는 새 역할(isNew)은 퍼미션·메뉴 트리를 source=DRAFT 로 읽는다. 새 역할 ID·저장 끝내기는 bindNewRoles 로 늦게 받는다
+  const [late] = useState(createLateBinding);
+  const api = useMemo(() => withNewRoleSource(rawApi, late.isNew, late.flush), [rawApi, late]);
   const [bench, setBench] = useState<BenchIndex | null>(null);
   const [benchLoading, setBenchLoading] = useState(true);
   const [benchError, setBenchError] = useState<string | null>(null);
@@ -351,8 +357,8 @@ export function useBenchData(api: PermBenchApi): BenchData {
     () => ({
       bench, benchLoading, error, menuTrees: cur.trees, rolePerms: curPerms, folderDone: cur.folderDone, explains: cur.explains,
       draftTrees: dft.trees, draftExplains: dft.explains,
-      epoch, reload: load, retry, invalidateDraft, hasFailed, ensureMenuTree, ensureRolePerms, ensureFolderPerms, fetchFolderPerms, ensureExplain,
+      epoch, reload: load, retry, invalidateDraft, hasFailed, bindNewRoles: late.bind, ensureMenuTree, ensureRolePerms, ensureFolderPerms, fetchFolderPerms, ensureExplain,
     }),
-    [bench, benchLoading, error, cur, curPerms, dft, epoch, load, retry, invalidateDraft, hasFailed, ensureMenuTree, ensureRolePerms, ensureFolderPerms, fetchFolderPerms, ensureExplain],
+    [bench, benchLoading, error, cur, curPerms, dft, epoch, load, retry, invalidateDraft, hasFailed, late.bind, ensureMenuTree, ensureRolePerms, ensureFolderPerms, fetchFolderPerms, ensureExplain],
   );
 }

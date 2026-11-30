@@ -591,7 +591,9 @@ export type PermApplyErrorCode =
   | "PERM_LAST_SYSADMIN"
   | "PERM_SELF_LOCKOUT"
   | "PERM_SIM_SAME"
-  | "PERM_SIM_REASON";
+  | "PERM_SIM_REASON"
+  | "PERM_PERIOD"
+  | "PERM_DUP_ID";
 
 /** 아는 실패 코드 전부(api.ts 가 문구 앞 코드를 이 목록으로 읽는다). */
 export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
@@ -615,6 +617,8 @@ export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
   "PERM_SELF_LOCKOUT",
   "PERM_SIM_SAME",
   "PERM_SIM_REASON",
+  "PERM_PERIOD",
+  "PERM_DUP_ID",
 ];
 
 /** apply 실패. PERM_CONFLICT 면 scopes 에 충돌 범위(사람·그룹·역할 ID)가 온다. */

@@ -126,7 +126,7 @@ describe("fixture·api 2단계", () => {
 describe("오류 문구 보충", () => {
   it("PERM_SIM_SAME·PERM_SIM_REASON 문구, 비교 action 의 PERM_BAD_VALUE 는 비교 불가 문구", () => {
     expect(benchErrorText(new PermApplyError("PERM_SIM_SAME", "R1=R2")).message).toBe("같은 역할이 이미 있습니다: R1=R2");
-    expect(benchErrorText(new PermApplyError("PERM_SIM_REASON", "x")).message).toContain("사유가 필요합니다(5자 이상)");
+    expect(benchErrorText(new PermApplyError("PERM_SIM_REASON", "x")).message).toContain("사유를 5자 이상 적어 주세요");
     const bad = new PermApplyError("PERM_BAD_VALUE", "roleA");
     expect(benchErrorText(bad, "compareRoles").message).toContain("비교할 수 없습니다");
     expect(benchErrorText(bad).message).toContain("기간 등");

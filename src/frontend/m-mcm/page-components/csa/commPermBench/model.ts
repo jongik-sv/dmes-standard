@@ -22,6 +22,7 @@ import {
   type RolePermRow,
   type SearchBenchResult,
 } from "./types";
+import { ymdOf } from "./roleRules";
 import { morePlacesSuffix } from "@/lib/utils/menu-places";
 
 export { parseTokens };
@@ -86,7 +87,19 @@ export interface BenchIndex {
   roleGroups: Map<string, string[]>;
   /** 로그인한 관리자가 SYSADMIN 인가(searchBench me[0].ME_SYSADMIN === "Y"). 칸이 없으면 false 로 본다. */
   meSysadmin?: boolean;
+  /** `USER_ID|ROLE_GROUP_ID` → 소속 기간(2단계 D26). 상시 소속은 없다. 옛 서버·시험용 색인은 칸이 없을 수 있다. */
+  periods?: Map<string, MemberPeriod>;
 }
+
+/** 소속 기간. 날짜는 yyyy-MM-dd. */
+export interface MemberPeriod {
+  start: string | null;
+  end: string | null;
+  rsn: string | null;
+}
+
+export const periodKey = (userId: string, groupId: string): string => `${userId}|${groupId}`;
+export const periodOf = (idx: BenchIndex, userId: string, groupId: string): MemberPeriod | undefined => idx.periods?.get(periodKey(userId, groupId));
 
 const pushTo = (m: Map<string, string[]>, k: string, v: string) => {
   const list = m.get(k);
@@ -99,6 +112,12 @@ export function indexBench(res: SearchBenchResult): BenchIndex {
   for (const r of res.userGroups) pushTo(userGroups, r.USER_ID, r.ROLE_GROUP_ID);
   const groupRoles = new Map<string, string[]>();
   const roleGroups = new Map<string, string[]>();
+  const periods = new Map<string, MemberPeriod>();
+  for (const r of res.userGroups) {
+    const start = ymdOf(r.START_ACTIVE_DATE);
+    const end = ymdOf(r.END_ACTIVE_DATE);
+    if (start || end) periods.set(periodKey(r.USER_ID, r.ROLE_GROUP_ID), { start, end, rsn: r.PERIOD_RSN ?? null });
+  }
   for (const r of res.groupRoles) {
     pushTo(groupRoles, r.ROLE_GROUP_ID, r.ROLE_ID);
     pushTo(roleGroups, r.ROLE_ID, r.ROLE_GROUP_ID);
@@ -115,6 +134,7 @@ export function indexBench(res: SearchBenchResult): BenchIndex {
     groupRoles,
     roleGroups,
     meSysadmin: res.me?.[0]?.ME_SYSADMIN === "Y",
+    periods,
   };
 }
 

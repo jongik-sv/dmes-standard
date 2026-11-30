@@ -9,8 +9,9 @@
 import { memo, useMemo, useState } from "react";
 import { IconPencil, IconPlus } from "@tabler/icons-react";
 import { Checkbox, Input } from "@dk-oasis/shared/form";
-import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, rolesOfGroup, sortRows } from "./model";
-import { groupGivesSysadmin, linkDiffKind } from "./draft";
+import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, periodOf, rolesOfGroup, sortRows } from "./model";
+import { groupGivesSysadmin, linkDiffKind, localDate } from "./draft";
+import { periodChipText, periodEnded } from "./roleRules";
 import { ColSort, LegacyIconButton, Panel, StatusTag, useBench } from "./parts";
 
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 주는 그룹의 소속은 SYSADMIN 사용자만 바꿉니다";
@@ -28,6 +29,7 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
   const mine = userId ? groupsOfUser(bench, userId) : [];
   const was = userId ? groupsOfUser(base, userId) : [];
   const uname = user?.USER_NM ?? "";
+  const today = useMemo(() => localDate(), []);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState(COL_SORT_DEFAULT);
   const { list, found } = useMemo(() => {
@@ -62,9 +64,12 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
         const mem = mine.includes(gid);
         const on = gid === groupId;
         const chg = linkDiffKind(was.includes(gid), mem);
+        const per = userId && mem ? periodOf(bench, userId, gid) : undefined;
+        const ended = periodEnded(per?.end, today);
+        const chip = periodChipText(per?.end);
         const sysLock = !isSysadmin && (groupGivesSysadmin(base, gid) || groupGivesSysadmin(bench, gid));
         return (
-          <div key={gid} className={`pb-pick${on ? " is-on" : ""}`}>
+          <div key={gid} className={`pb-pick${on ? " is-on" : ""}`} style={ended ? { opacity: 0.55 } : undefined}>
             <span title={canEdit && sysLock ? SYS_LOCK : undefined}>
               <Checkbox
                 checked={mem}
@@ -84,6 +89,12 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
               <span>
                 {g.ROLE_GROUP_NM}
                 {g.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
+                {g.isNew && <StatusTag kind="add" title="초안에서 새로 만든 그룹(적용하면 만들어집니다)">새</StatusTag>}
+                {chip && (
+                  <StatusTag kind={ended ? "block" : "mod"} title={per?.rsn ? `사유: ${per.rsn}` : "소속 종료일"}>
+                    {ended ? `끝남 ${chip}` : chip}
+                  </StatusTag>
+                )}
                 {chg && (
                   <StatusTag kind={chg} title={chg === "add" ? "초안에서 이 그룹에 넣음" : "초안에서 이 그룹에서 뺌"}>
                     {chg === "add" ? "넣음" : "뺌"}

@@ -252,3 +252,51 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
     },
   };
 }
+
+/**
+ * 초안에만 있는 새 역할(ROLE ADD)은 DB 에 없어 CUR 로 조회하면 비어 온다(2단계 §3.6). 그 역할의 퍼미션·메뉴 트리 조회만 source=DRAFT 로 바꿔 보낸다.
+ * - 서버 DRAFT 는 저장한 초안만 안다 → 보내기 전에 `beforeNew`(남은 저장 끝내기)를 기다린다.
+ * - 새 역할은 현재 값에 퍼미션이 없으므로 돌려받은 줄의 BTN_PERM·POPUP_PERM 을 비운다(초안의 ROLE_OBJ 는 화면이 얹는다 — 그래야 「바뀐 것」이 현재 값 기준으로 남는다).
+ * 그 밖의 호출은 그대로 넘긴다.
+ */
+export function withNewRoleSource(api: PermBenchApi, isNewRole: (roleId: string) => boolean, beforeNew: () => Promise<unknown> = async () => undefined): PermBenchApi {
+  const blank = (r: SearchRolePermResult): SearchRolePermResult => ({ perms: r.perms.map((p) => ({ ...p, BTN_PERM: null, POPUP_PERM: null })) });
+  return {
+    ...api,
+    async searchRolePerm(p) {
+      if (!isNewRole(p.roleId)) return api.searchRolePerm(p);
+      await beforeNew();
+      return blank(await api.searchRolePerm({ ...p, source: "DRAFT" }));
+    },
+    async searchRolePerms(p) {
+      const fresh = p.roleIds.filter(isNewRole);
+      if (!fresh.length) return api.searchRolePerms(p);
+      const rest = p.roleIds.filter((id) => !isNewRole(id));
+      await beforeNew();
+      const [a, b] = await Promise.all([
+        rest.length ? api.searchRolePerms({ ...p, roleIds: rest }) : Promise.resolve<SearchRolePermResult>({ perms: [] }),
+        api.searchRolePerms({ ...p, roleIds: fresh, source: "DRAFT" }),
+      ]);
+      return { perms: [...a.perms, ...blank(b).perms] };
+    },
+    async searchMenuTree(p) {
+      if (!p.roleId || !isNewRole(p.roleId)) return api.searchMenuTree(p);
+      await beforeNew();
+      return api.searchMenuTree({ ...p, source: "DRAFT" });
+    },
+  };
+}
+
+/** api 를 만든 뒤에야 알 수 있는 값(새 역할 ID·남은 저장 끝내기)을 늦게 묶는 손잡이. 렌더 중에는 읽지 않고 조회 때만 읽는다. */
+export function createLateBinding() {
+  let roles: ReadonlySet<string> = new Set();
+  let flushFn: () => Promise<unknown> = async () => true;
+  return {
+    bind: (ids: readonly string[], flush: () => Promise<unknown>) => {
+      roles = new Set(ids);
+      flushFn = flush;
+    },
+    isNew: (id: string) => roles.has(id),
+    flush: () => flushFn(),
+  };
+}

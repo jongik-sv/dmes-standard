@@ -22,7 +22,7 @@ vi.mock("./nav", async (orig) => ({ ...(await orig<object>()), useReloadOnReturn
 vi.mock("./useBenchState", () => ({
   useBenchState: () => ({
     sel: { phase: 1, by: "person", open: new Set() },
-    data: { menuTrees: new Map(), explains: new Map(), draftTrees: new Map(), draftExplains: new Map(), rolePerms: new Map(), reload: () => {}, retry: () => {}, hasFailed: () => false, benchLoading: true },
+    data: { menuTrees: new Map(), explains: new Map(), draftTrees: new Map(), draftExplains: new Map(), rolePerms: new Map(), reload: () => {}, retry: () => {}, hasFailed: () => false, bindNewRoles: () => {}, benchLoading: true },
     view: {},
     draft: { draft: new Map(), flush: async () => true, discard: async () => true, apply: async () => ({}), recommend: () => {} },
     actions: {},

@@ -6,7 +6,7 @@
  * 고른 역할은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
  */
 import { memo, useMemo, useState, type ReactNode } from "react";
-import { IconArrowsDiff, IconPencil, IconPlus } from "@tabler/icons-react";
+import { IconArrowsDiff, IconPencil, IconPlus, IconUserPlus } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
 import { ColSort, LegacyIconButton, Panel, RoleChip, StatusTag, useBench } from "./parts";
@@ -43,9 +43,28 @@ function useRoleFind(roles: readonly BenchRoleRow[], roleId: string | null) {
   return { list, note: foundHint(found), input, sortBtn };
 }
 
+/** 역할 종류 칩(추가 역할 A)·새 역할 칩(초안에만 있음). 기본 역할(B)은 칩이 없다. */
+const KindChips = memo(function KindChips({ row }: { row: BenchRoleRow }) {
+  return (
+    <>
+      {row.isNew && (
+        <StatusTag kind="add" title="초안에서 새로 만든 역할(적용하면 만들어집니다)">
+          새
+        </StatusTag>
+      )}
+      {row.ROLE_KIND_TP === "A" && (
+        <StatusTag kind="mod" title={row.ROLE_DESC ? `추가 역할 — ${row.ROLE_DESC}` : "더한 화면만 가진 추가 역할"}>
+          추가 역할
+        </StatusTag>
+      )}
+    </>
+  );
+});
+
+const ADD_LABEL = "새 역할을 초안에 담기";
 const CMP_LABEL = "고른 역할을 비슷한 역할과 비교";
 
-function RoleIcons({ roleId, sortBtn, onCompare }: { roleId: string | null; sortBtn?: ReactNode; onCompare?: (roleId: string) => void }) {
+function RoleIcons({ roleId, sortBtn, onCompare, onAddRole }: { roleId: string | null; sortBtn?: ReactNode; onCompare?: (roleId: string) => void; onAddRole?: () => void }) {
   const sys = roleId === PERM_SYSADMIN_ROLE_ID;
   return (
     <>
@@ -62,12 +81,17 @@ function RoleIcons({ roleId, sortBtn, onCompare }: { roleId: string | null; sort
         </Button>
       )}
       <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={16} />} disabled={!roleId} />
+      {onAddRole && (
+        <Button size="mini" ariaLabel={ADD_LABEL} title={ADD_LABEL} onClick={onAddRole}>
+          <IconUserPlus size={16} />
+        </Button>
+      )}
       <LegacyIconButton target="role" mode="new" label="역할 추가" icon={<IconPlus size={16} />} />
     </>
   );
 }
 
-export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare }: {
+export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole }: {
   groupId: string | null;
   roleId: string | null;
   canEdit: boolean;
@@ -76,6 +100,8 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   onToggleGroupRole: (roleId: string, on: boolean) => void;
   /** 「비교」 — 고른 역할로 비교 창을 연다(창은 page 몫). 없으면 버튼 없음. */
   onCompare?: (roleId: string) => void;
+  /** 「새 역할」 — 역할 추가 창을 연다(창은 page 몫). 없으면 버튼 없음. */
+  onAddRole?: () => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const sim = useRoleSim(base);
@@ -88,7 +114,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
     <Panel
       title="역할"
       count={bench.roles.length}
-      icons={<RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} />}
+      icons={<RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} />}
       hint={
         groupId ? (
           <>
@@ -125,7 +151,8 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
                 <span>
                   <RoleChip roleId={r.ROLE_ID} />
                   {r.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
-                <SimChips row={sim?.get(r.ROLE_ID)} />
+                  <KindChips row={r} />
+                  <SimChips row={sim?.get(r.ROLE_ID)} />
                   {chg && (
                     <StatusTag kind={chg} title={chg === "add" ? "초안에서 이 그룹에 넣음" : "초안에서 이 그룹에서 뺌"}>
                       {chg === "add" ? "넣음" : "뺌"}
@@ -145,10 +172,12 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   );
 });
 
-export const RoleAllCol = memo(function RoleAllCol({ roleId, onSelect, onCompare }: {
+export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, onCompare, onAddRole }: {
   roleId: string | null;
+  canEdit?: boolean;
   onSelect: (roleId: string) => void;
   onCompare?: (roleId: string) => void;
+  onAddRole?: () => void;
 }) {
   const { bench, base } = useBench();
   const sim = useRoleSim(base);
@@ -158,7 +187,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, onSelect, onCompare
     <Panel
       title="역할"
       count={bench.roles.length}
-      icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} onCompare={onCompare} />}
+      icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} />}
       hint={
         <>
           {input}
@@ -175,6 +204,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, onSelect, onCompare
               <span>
                 <RoleChip roleId={r.ROLE_ID} />
                 {r.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
+                <KindChips row={r} />
                 <SimChips row={sim?.get(r.ROLE_ID)} />
               </span>
               <small>
