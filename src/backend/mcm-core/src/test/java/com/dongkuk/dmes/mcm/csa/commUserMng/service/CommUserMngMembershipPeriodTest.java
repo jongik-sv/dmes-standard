@@ -10,6 +10,7 @@ import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngRoleCopyRequest;
 import com.dongkuk.dmes.mcm.csa.commUserMng.support.CommUserMngJpaTestConfig;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.dto.CommUserRoleCopySaveRequest;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.service.CommUserRoleCopyService;
+import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -206,4 +207,34 @@ class CommUserMngMembershipPeriodTest extends CommUserMngJpaTestBase {
                 line("G_TEMP", PAST, LATER, "파견"));
         assertThat(rollHisOf("u1")).containsExactly("G_ENDED/U", "G_FUTURE/A", "G_TEMP/A");
     }
+
+    @Test
+    @DisplayName("계정 종료일 뒤 0명이 되게 하는 삭제 = LAST_SYSADMIN")
+    void removingLeavesOnlyHolderWithAccountEnd() {
+        fx.user("adm2", null, START);
+        SecUser leaving = fx.user("leaving", null, START);
+        leaving.setEndActiveDate(LATER);
+        fx.user(leaving);
+        member("adm2", "G_SYS", null, null, null);
+        member("leaving", "G_SYS", null, null, null);
+
+        assertThatThrownBy(() -> inTx(() -> service.saveUserRoleGrp(List.of(
+                row("rowStatus", "deleted", "USER_ID", "adm2", "ROLE_GROUP_ID", "G_SYS")))))
+                .hasMessageStartingWith("LAST_SYSADMIN: " + LATER.toLocalDate() + " ");
+        assertThat(fx.roleGroupIdsOf("adm2")).containsExactly("G_SYS");
+    }
+
+    @Test
+    @DisplayName("틈 뒤에 시작하는 예정 관리자를 지우는 저장 = LAST_SYSADMIN")
+    void removingPlannedHolderAfterGapRejected() {
+        for (String u : List.of("temp", "planned")) fx.user(u, null, START);
+        member("temp", "G_SYS", PAST, TOMORROW, "대행");
+        member("planned", "G_SYS", LATER, null, "예정");
+
+        assertThatThrownBy(() -> inTx(() -> service.saveUserRoleGrp(List.of(
+                row("rowStatus", "deleted", "USER_ID", "planned", "ROLE_GROUP_ID", "G_SYS")))))
+                .hasMessageStartingWith("LAST_SYSADMIN: " + LATER.toLocalDate().minusDays(1) + " ");
+        assertThat(fx.roleGroupIdsOf("planned")).containsExactly("G_SYS");
+    }
+
 }

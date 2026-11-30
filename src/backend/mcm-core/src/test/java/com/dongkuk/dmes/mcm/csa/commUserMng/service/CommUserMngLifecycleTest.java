@@ -341,6 +341,24 @@ class CommUserMngLifecycleTest extends CommUserMngJpaTestBase {
         }
 
         @Test
+        @DisplayName("다른 SYSADMIN 의 계정 종료일 뒤 혼자 남는 사람의 인사 퇴직 — 로그인만 막고 FAIL")
+        void laterSoleSysadminRetire() {
+            emp("hs", "5005", "I");
+            fx.mapping("hs", "G_SYS");
+            SecUser leaving = fx.user("leaving", null, START);
+            leaving.setEndActiveDate(LocalDate.now().plusDays(60).atStartOfDay());
+            fx.user(leaving);
+            fx.mapping("leaving", "G_SYS");
+            evt("S2", "5005", "RETIRE", today(), null);
+            inTx(() -> hrService.processPending());
+
+            assertThat(st("S2")).isEqualTo("FAIL");
+            assertThat(hrEvtRepository.findById("S2").orElseThrow().getProcMsg()).startsWith("LAST_SYSADMIN");
+            assertThat(userOf("hs").getHrSt()).isEqualTo("RETIRED");
+            assertThat(fx.roleGroupIdsOf("hs")).containsExactly("G_SYS");
+        }
+
+        @Test
         @DisplayName("입사 — 계정이 없으면 HOLD, 관리자가 아이디를 정해 만들면 임시 비밀번호(7일)·HR_ST=ACTIVE·DONE")
         void hireHoldAndCreate() {
             evt("H1", "7007", "HIRE", today(), "D01");

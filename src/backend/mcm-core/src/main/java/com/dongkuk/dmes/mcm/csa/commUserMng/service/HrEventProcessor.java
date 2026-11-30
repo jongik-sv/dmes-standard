@@ -148,8 +148,8 @@ public class HrEventProcessor {
             return new Result(SecHrEvt.ST_SKIP, "이미 퇴직한 계정입니다");
         }
         // 마지막 SYSADMIN — 로그인만 막고 역할 회수는 다른 SYSADMIN 지정 뒤(D15)
-        java.util.Set<String> holders = sysadminGuard.activeHolders();
-        boolean lastSysadmin = holders.size() == 1 && holders.iterator().next().equalsIgnoreCase(u.getUserId());
+        // 앞날의 유일 보유자도 포함 — 아니면 아래 core.retire 를 가드가 거절해 퇴직자가 계속 로그인한다
+        boolean lastSysadmin = sysadminGuard.isSoleHolderNowOrLater(u.getUserId());
         if (lastSysadmin) {
             if (!AccountState.HR_RETIRED.equals(u.getHrSt())) {
                 u.setHrSt(AccountState.HR_RETIRED);

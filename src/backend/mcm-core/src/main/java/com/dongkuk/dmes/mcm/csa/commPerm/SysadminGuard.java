@@ -24,7 +24,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.NavigableSet;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
@@ -40,8 +44,10 @@ import java.util.TreeSet;
  *   <li>그룹·역할 = 런타임 {@code PermEvaluator.active} 와 같다: 시작 ≤ 지금, 끝이 자정이면 그날 끝까지, 아니면 끝 시각까지.
  *       그룹·역할 행이 없으면 활성으로 본다</li>
  * </ul>
- * 알려진 한계: {@link Check#verify} 의 보유자 비교는 「지금」을 본다. 2026-11-28 — 사람의 미래 종료일은 {@link #verifyFutureEnd} 로,
- * 2026-11-30 — 소속의 종료일은 {@code verify} 안의 {@link #firstLapseDay} 로 따로 본다.
+ * <p><b>앞날</b>: {@link Check#verify} 는 「지금」 보유자를 비교한 뒤, 보유자가 바뀔 수 있는 앞날마다(SYSADMIN 사슬의 소속·계정·그룹·역할
+ * 시작일·종료일, {@link #changeDays}) 저장 전·후를 견주어 이번 저장 때문에 새로 0명이 되는 날이 있으면 거절한다({@link #emptyTimeline}).
+ * 계정 종료일 때문에 나중에 0명이 되는 삭제, 틈 뒤에 시작하는 예정 관리자를 지우는 저장도 여기서 잡는다. 저장 전부터 0명인 날은 막지 않는다.
+ * 사람의 미래 종료일을 직접 고치는 저장은 {@link #verifyFutureEnd} 도 본다(D15). 시각 칸은 날짜 단위(그날 0시 판정)로 본다.
  *
  * <p><b>쓰는 법</b>(한 트랜잭션 안, 쓰기 전에 시작):
  * <pre>
@@ -139,14 +145,25 @@ public class SysadminGuard {
             + "AND (G.ROLE_GROUP_ID IS NULL OR (" + activeAtNow("G") + ")) "
             + "AND (R.ROLE_ID IS NULL OR (" + activeAtNow("R") + "))";
 
-    /** SYSADMIN 역할이 든 그룹 소속의 오늘 이후 종료일(날짜 글, 이른 순). */
-    static final String MEMBERSHIP_END_SQL =
-            "SELECT DISTINCT TO_CHAR(UM.END_ACTIVE_DATE, 'YYYY-MM-DD') AS END_DAY "
-            + "FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING UM "
+    /**
+     * SYSADMIN 사슬(사람 → 그룹 → 역할)에 걸린 기간 칸(날짜 글). 짝수 칸 = 시작일, 홀수 칸 = 종료일.
+     * 사용 여부나 지금 유효한지로 거르지 않는다 — 시작 전(예정) 줄도 보유자를 바꾸는 날을 만든다.
+     */
+    static final String CHANGE_DATES_SQL =
+            "SELECT DISTINCT " + dayText("UM.START_ACTIVE_DATE") + " AS S1, " + dayText("UM.END_ACTIVE_DATE") + " AS E1, "
+            + dayText("U.START_ACTIVE_DATE") + " AS S2, " + dayText("U.END_ACTIVE_DATE") + " AS E2, "
+            + dayText("G.START_ACTIVE_DATE") + " AS S3, " + dayText("G.END_ACTIVE_DATE") + " AS E3, "
+            + dayText("R.START_ACTIVE_DATE") + " AS S4, " + dayText("R.END_ACTIVE_DATE") + " AS E4 "
+            + "FROM MCMAPUSER.TB_MCM_SEC_USER U "
+            + "JOIN MCMAPUSER.TB_MCM_SEC_USER_MAPPING UM ON UM.USER_ID = U.USER_ID "
             + "JOIN MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING GM ON GM.ROLE_GROUP_ID = UM.ROLE_GROUP_ID "
-            + "WHERE GM.ROLE_ID IN (" + SYSADMIN_IN_SQL + ") "
-            + "AND UM.END_ACTIVE_DATE >= TRUNC(:now) "
-            + "ORDER BY END_DAY";
+            + "LEFT JOIN MCMAPUSER.TB_MCM_SEC_ROLEGROUP G ON G.ROLE_GROUP_ID = UM.ROLE_GROUP_ID "
+            + "LEFT JOIN MCMAPUSER.TB_MCM_SEC_ROLE R ON R.ROLE_ID = GM.ROLE_ID "
+            + "WHERE GM.ROLE_ID IN (" + SYSADMIN_IN_SQL + ")";
+
+    private static String dayText(String column) {
+        return "TO_CHAR(" + column + ", 'YYYY-MM-DD')";
+    }
 
     static final String LOCK_SQL =
             "SELECT ROLE_ID FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID IN (" + SYSADMIN_IN_SQL + ") "
@@ -212,6 +229,23 @@ public class SysadminGuard {
     }
 
     /**
+     * 이 사람이 지금 또는 앞날 어느 날의 유일한 활성 SYSADMIN 보유자인가(대소문자 무시) — 이 사람을 빼면 그날 0명이 된다.
+     * 되돌릴 수 없는 사실(인사 퇴직)을 {@link Check#verify} 가 거절하기 전에 대체 처리로 돌리는 판정이다(D15).
+     */
+    public boolean isSoleHolderNowOrLater(String userId) {
+        if (userId == null) return false;
+        if (isSole(activeHolders(), userId)) return true;
+        for (LocalDate day : changeDays()) {
+            if (isSole(holdersOn(day), userId)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isSole(Set<String> holders, String userId) {
+        return holders.size() == 1 && containsIgnoreCase(holders, userId);
+    }
+
+    /**
      * SYSADMIN 역할 행을 잠그고 저장 전 보유자를 읽는다. 쓰기 전에 부른다.
      *
      * @param busyCode 잠금 대기 초과·교착 때 오류 코드
@@ -228,22 +262,50 @@ public class SysadminGuard {
             throw e;
         }
         Set<String> before = activeHolders();
-        return new Check(before, currentUserId(), locked > 0, before.isEmpty() ? null : firstLapseDay());
+        return new Check(before, currentUserId(), locked > 0, before.isEmpty() ? null : emptyTimeline());
     }
 
     /**
-     * 남은 SYSADMIN 소속의 종료일(D26) 다음 날 가운데 활성 보유자가 0명이 되는 가장 이른 날. 없으면 null.
-     * 「지금」만 보면 곧 끝나는 소속의 보유자가 마지막 시스템관리자 검사를 통과시키므로 따로 본다. 시험 가짜가 바꿔 끼운다.
+     * 앞날의 「활성 SYSADMIN 0명」 표 — 열쇠 = 보유자가 바뀔 수 있는 날, 값 = 그날 0시에 0명인가. 열쇠 사이의 날은 앞 열쇠와 같고,
+     * 첫 열쇠 앞은 지금과 같다. 「지금」만 보면 곧 끝나는 보유자가 마지막 시스템관리자 검사를 통과시키므로 따로 본다. 시험 가짜가 바꿔 끼운다.
      */
+    protected NavigableMap<LocalDate, Boolean> emptyTimeline() {
+        NavigableMap<LocalDate, Boolean> out = new TreeMap<>();
+        for (LocalDate day : changeDays()) {
+            out.put(day, holdersOn(day).isEmpty());
+        }
+        return out;
+    }
+
+    /** 오늘 뒤로 보유자가 바뀔 수 있는 날 — 시작일과 그 다음 날(시각이 있는 시작), 종료일 다음 날. 9999년(무기한)은 뺀다. */
     @SuppressWarnings("unchecked")
-    protected LocalDate firstLapseDay() {
-        List<Object> ends = entityManager.createNativeQuery(MEMBERSHIP_END_SQL)
-                .setParameter("now", now())
-                .getResultList();
-        for (Object end : ends) {
-            LocalDate day = LocalDate.parse(String.valueOf(end));
-            if (day.getYear() >= 9999) continue;
-            if (holdersOn(day.plusDays(1)).isEmpty()) return day.plusDays(1);
+    private NavigableSet<LocalDate> changeDays() {
+        LocalDate today = today();
+        NavigableSet<LocalDate> days = new TreeSet<>();
+        for (Object[] row : (List<Object[]>) entityManager.createNativeQuery(CHANGE_DATES_SQL).getResultList()) {
+            for (int i = 0; i < row.length; i++) {
+                if (row[i] == null) continue;
+                LocalDate day = LocalDate.parse(String.valueOf(row[i]));
+                if (day.getYear() >= 9999) continue;
+                if (i % 2 == 0 && day.isAfter(today)) days.add(day);
+                if (day.plusDays(1).isAfter(today)) days.add(day.plusDays(1));
+            }
+        }
+        return days;
+    }
+
+    private static boolean emptyOn(NavigableMap<LocalDate, Boolean> timeline, LocalDate day) {
+        Map.Entry<LocalDate, Boolean> at = timeline.floorEntry(day);
+        return at != null && at.getValue();
+    }
+
+    /** 저장 전에는 보유자가 있었는데 저장 뒤 0명이 되는 가장 이른 앞날. 없으면 null. */
+    private static LocalDate firstNewlyEmpty(NavigableMap<LocalDate, Boolean> before,
+                                             NavigableMap<LocalDate, Boolean> after) {
+        NavigableSet<LocalDate> days = new TreeSet<>(before.keySet());
+        days.addAll(after.keySet());
+        for (LocalDate day : days) {
+            if (emptyOn(after, day) && !emptyOn(before, day)) return day;
         }
         return null;
     }
@@ -263,13 +325,13 @@ public class SysadminGuard {
         private final Set<String> before;
         private final String me;
         private final boolean locked;
-        private final LocalDate lapseBefore;
+        private final NavigableMap<LocalDate, Boolean> timelineBefore;
 
-        Check(Set<String> before, String me, boolean locked, LocalDate lapseBefore) {
+        Check(Set<String> before, String me, boolean locked, NavigableMap<LocalDate, Boolean> timelineBefore) {
             this.before = before;
             this.me = me;
             this.locked = locked;
-            this.lapseBefore = lapseBefore;
+            this.timelineBefore = timelineBefore;
         }
 
         /** 저장 전 활성 SYSADMIN 보유자. */
@@ -301,9 +363,9 @@ public class SysadminGuard {
                 throw new BusinessException(ErrorCode.BUSINESS_ERROR, lastCode
                         + ": 시스템관리자(SYSADMIN) 역할 행이 없어 시스템관리자를 줄이는 저장을 할 수 없습니다. 역할 관리에서 SYSADMIN 역할을 먼저 등록하세요");
             }
-            // 이번 저장이 「소속 종료일 뒤 0명」을 새로 만들거나 앞당기면 거절. 저장 전부터 있던 틈은 무관한 저장을 막지 않는다
-            LocalDate lapse = firstLapseDay();
-            if (lapse != null && (lapseBefore == null || lapse.isBefore(lapseBefore))) {
+            // 이번 저장이 앞날에 0명인 날을 새로 만들면(틈을 새로 내거나 앞당기거나 늘리면) 거절. 저장 전부터 0명인 날은 막지 않는다
+            LocalDate lapse = firstNewlyEmpty(timelineBefore, emptyTimeline());
+            if (lapse != null) {
                 throw new BusinessException(ErrorCode.BUSINESS_ERROR, lastCode + ": " + lapse.minusDays(1)
                         + " 뒤에 남는 시스템관리자가 없습니다. 다른 시스템관리자를 먼저 지정하세요");
             }

@@ -752,16 +752,30 @@ public class CommRoleMngService {
     private void requireNewRoleIdsFree(List<Map<String, Object>> master) {
         if (master == null) return;
         Set<String> seen = new LinkedHashSet<>();
+        Set<String> newUpper = new LinkedHashSet<>();
         for (Map<String, Object> row : master) {
             if (row == null) continue;
             String status = statusOf(row);
-            if (!"inserted".equals(status) && !"C".equals(status)) continue;
+            boolean insert = "inserted".equals(status) || "C".equals(status);
+            // 「updated」 도 없는 ID 면 새로 넣는다
+            if (!insert && !"updated".equals(status) && !"U".equals(status)) continue;
             String roleId = strOf(row.get("ROLE_ID"));
             if (roleId == null || roleId.isBlank()) continue;
-            if (!seen.add(roleId) || secRoleRepository.existsById(roleId)) {
+            boolean exists = secRoleRepository.existsById(roleId);
+            if (insert && (!seen.add(roleId) || exists)) {
                 throw new BusinessException(ErrorCode.BUSINESS_ERROR, "ROLE_DUP: " + roleId + " 이미 있는 역할 ID 입니다");
             }
+            // 대소문자만 다른 ID(DB 또는 같은 요청) — V33 유니크 인덱스에 걸리기 전에 권한 작업대와 같은 코드로 거절한다
+            if (!exists && (!newUpper.add(roleId.toUpperCase(java.util.Locale.ROOT)) || hasCaseVariant(roleId))) {
+                throw new BusinessException(ErrorCode.INVALID_VALUE, "PERM_DUP_ID: role:" + roleId);
+            }
         }
+    }
+
+    /** searchByFilter 는 대소문자 무시 부분 일치라서 같은 ID 만 다시 거른다. */
+    private boolean hasCaseVariant(String roleId) {
+        return secRoleRepository.searchByFilter(roleId, null, null).stream()
+                .anyMatch(r -> roleId.equalsIgnoreCase(r.getRoleId()));
     }
 
     private static void requireRoleNames(List<Map<String, Object>> master) {

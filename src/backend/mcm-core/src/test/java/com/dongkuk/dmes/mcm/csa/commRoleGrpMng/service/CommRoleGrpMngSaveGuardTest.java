@@ -8,13 +8,20 @@ package com.dongkuk.dmes.mcm.csa.commRoleGrpMng.service;
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.csa.commObjMng.support.CommSecMngJpaTestBase;
 import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.dto.CommRoleGrpMngSearchRequest;
+import com.dongkuk.dmes.mcm.csa.commRoleMng.service.CommRoleMngService;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
+import com.dongkuk.dmes.mcm.entity.SecUserMapping;
+import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import javax.sql.DataSource;
 
 import java.util.List;
 import java.util.Map;
@@ -29,6 +36,9 @@ class CommRoleGrpMngSaveGuardTest extends CommSecMngJpaTestBase {
     @Autowired SecRoleGroupRepository groupRepo;
     @Autowired SecRoleGroupMappingRepository groupRoleRepo;
     @Autowired GuardUsers guardUsers;
+    @Autowired SecUserMappingRepository userGroupRepo;
+    @Autowired CommRoleMngService roleService;
+    @Autowired DataSource dataSource;
 
     @BeforeEach
     void setUp() {
@@ -116,5 +126,44 @@ class CommRoleGrpMngSaveGuardTest extends CommSecMngJpaTestBase {
         fx.userGroup("GUARD_ADM2", "G_SYS2");
         inTx(() -> service.saveCmRoleGrpMap(List.of(row("rowStatus", "deleted", "ROLE_GROUP_ID", "G_SYS", "ROLE_ID", "SYSADMIN"))));
         assertThat(groupRoleRepo.existsById(new SecRoleGroupMapping.PK("G_SYS", "SYSADMIN"))).isFalse();
+    }
+
+    @Test
+    void addSysadminToGroupWithDatedMember_forbidden() {
+        fx.group("G_DATED", "Y");
+        guardUsers.user("GUARD_TEMP");
+        SecUserMapping dated = new SecUserMapping();
+        dated.setUserId("GUARD_TEMP");
+        dated.setRoleGroupId("G_DATED");
+        dated.setEndActiveDate(java.time.LocalDate.now().plusDays(30).atStartOfDay());
+        userGroupRepo.save(dated);
+
+        assertThatThrownBy(() -> inTx(() -> service.saveCmRoleGrpMap(List.of(row("rowStatus", "inserted",
+                "ROLE_GROUP_ID", "G_DATED", "ROLE_ID", "SYSADMIN")))))
+                .hasMessageStartingWith("PERM_FORBIDDEN: group:G_DATED ");
+        assertThat(groupRoleRepo.existsById(new SecRoleGroupMapping.PK("G_DATED", "SYSADMIN"))).isFalse();
+    }
+
+    /** V33 — 대소문자만 다른 역할·역할 그룹 ID 는 DB 가 막는다. */
+    @Test
+    void caseOnlyDuplicateIds_rejectedByDb() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP) VALUES ('r1', 'x', 'Y')"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("UX_TB_MCM_SEC_ROLE_UP_ID");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP (ROLE_GROUP_ID, ROLE_GROUP_NM, USE_TP) VALUES ('g1', 'x', 'Y')"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("UX_TB_MCM_SEC_ROLEGROUP_UP_ID");
+    }
+
+    /** 화면 저장은 DB 오류(ORA-00001) 대신 작업대와 같은 PERM_DUP_ID 로 거절한다. */
+    @Test
+    void screenSave_caseOnlyDuplicateId_rejectedWithCode() {
+        assertThatThrownBy(() -> inTx(() -> service.saveCmRoleGrp(List.of(row("rowStatus", "inserted",
+                "ROLE_GROUP_ID", "g1", "ROLE_GROUP_NM", "x", "USE_TP", "Y")))))
+                .hasMessageStartingWith("PERM_DUP_ID: group:g1");
+        assertThatThrownBy(() -> inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "inserted",
+                "ROLE_ID", "r1", "ROLE_NM", "x", "USE_TP", "Y")))))
+                .hasMessageStartingWith("PERM_DUP_ID: role:r1");
     }
 }

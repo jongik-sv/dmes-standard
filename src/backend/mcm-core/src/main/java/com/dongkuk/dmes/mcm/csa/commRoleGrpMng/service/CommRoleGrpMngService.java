@@ -7,6 +7,8 @@
 package com.dongkuk.dmes.mcm.csa.commRoleGrpMng.service;
 
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
+import com.dongkuk.dmes.mcm.common.exception.BusinessException;
+import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.dto.CommRoleGrpMngSearchMapRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.dto.CommRoleGrpMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commPerm.GroupUsageQuery;
@@ -17,6 +19,7 @@ import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
+import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -87,6 +90,7 @@ public class CommRoleGrpMngService {
     private final CommPermQueryRepository commPermQueryRepository;
     private final GroupUsageQuery groupUsageQuery;
     private final SysadminGuard sysadminGuard;
+    private final SecUserMappingRepository secUserMappingRepository;
 
     private final ApplicationEventPublisher eventPublisher;
 
@@ -96,6 +100,7 @@ public class CommRoleGrpMngService {
                                  CommPermQueryRepository commPermQueryRepository,
                                  GroupUsageQuery groupUsageQuery,
                                  SysadminGuard sysadminGuard,
+                                 SecUserMappingRepository secUserMappingRepository,
                                  ApplicationEventPublisher eventPublisher) {
         this.secRoleGroupRepository = secRoleGroupRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
@@ -103,6 +108,7 @@ public class CommRoleGrpMngService {
         this.commPermQueryRepository = commPermQueryRepository;
         this.groupUsageQuery = groupUsageQuery;
         this.sysadminGuard = sysadminGuard;
+        this.secUserMappingRepository = secUserMappingRepository;
         this.eventPublisher = eventPublisher;
     }
 
@@ -115,6 +121,39 @@ public class CommRoleGrpMngService {
         if (check != null) {
             check.verify(SysadminGuard.LAST_SYSADMIN, SysadminGuard.LAST_MSG,
                     SysadminGuard.SELF_LOCKOUT, SysadminGuard.SELF_ROLE_MSG);
+        }
+    }
+
+    /** 이번 저장이 SYSADMIN(별칭 포함) 역할을 그룹에 붙이는가. */
+    private static boolean addsSysadminRole(List<Map<String, Object>> master) {
+        if (master == null) return false;
+        for (Map<String, Object> row : master) {
+            if (row == null) continue;
+            String s = statusOf(row);
+            if (("inserted".equals(s) || "C".equals(s)) && SysadminGuard.isSysadminRoleId(strOf(row.get("ROLE_ID")))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 기한(시작일·종료일) 있는 소속이 남아 있는 그룹에는 SYSADMIN 역할을 붙일 수 없다 — 권한 작업대 검사와 같은 규칙·같은 코드
+     * (끝난 소속도 줄이 남아 있으면 센다). 시스템관리자 소속은 상시여야 「마지막 시스템관리자」 판정이 어긋나지 않는다.
+     */
+    private void requireNoDatedMember(String roleGroupId, String roleId) {
+        if (!SysadminGuard.isSysadminRoleId(roleId)) return;
+        if (secUserMappingRepository.findDatedByRoleGroupIdIn(List.of(roleGroupId)).isEmpty()) return;
+        throw new BusinessException(ErrorCode.ACCESS_DENIED,
+                "PERM_FORBIDDEN: group:" + roleGroupId + " 기한 있는 소속이 있는 그룹에는 시스템관리자 역할을 줄 수 없습니다");
+    }
+
+    /** 대소문자만 다른 그룹 ID 가 이미 있으면 거절(V33 유니크 인덱스에 걸리기 전에 — 권한 작업대와 같은 코드). */
+    private void requireNoCaseVariant(String roleGroupId) {
+        // searchByFilter 는 대소문자 무시 부분 일치라서 같은 ID 만 다시 거른다. 조회가 같은 요청의 앞 삽입을 먼저 내보낸다
+        if (secRoleGroupRepository.searchByFilter(roleGroupId, null, null).stream()
+                .anyMatch(g -> roleGroupId.equalsIgnoreCase(g.getRoleGroupId()))) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, "PERM_DUP_ID: group:" + roleGroupId);
         }
     }
 
@@ -237,6 +276,7 @@ public class CommRoleGrpMngService {
                                  roleGroupId);
                         continue;
                     }
+                    requireNoCaseVariant(roleGroupId);
                     SecRoleGroup entity = new SecRoleGroup();
                     entity.setRoleGroupId(roleGroupId);
                     entity.setRoleGroupNm(strOf(row.get("ROLE_GROUP_NM")));
@@ -346,9 +386,12 @@ public class CommRoleGrpMngService {
         Set<String> touchedRoleIds = new LinkedHashSet<>(); // 캐시 무효화 대상
         String lastRoleGroupId = null; // 후속 재조회용 ROLE_GROUP_ID 추출
         // c5 d — 그룹에서 역할(SYSADMIN 포함)을 빼면 보유자가 줄 수 있다
+        // SYSADMIN 을 붙이는 저장도 잠근다 — 작업대의 보유자를 줄일 수 있는 기한 소속 적용과 줄 세운다(requireNoDatedMember).
+        // 알려진 틈: 잠금을 안 잡는 저장(오늘 이전 시작만 있는 소속 추가·역할 복사)이 같은 때 겹치면 기한 소속이 남을 수 있다
         // m19 — 그룹에 SYSADMIN(별칭 포함)·SYSADMIN 전용 화면 권한을 가진 역할을 넣고 빼거나, 그런 역할이 든 그룹의 구성을 바꾸는 일은 SYSADMIN 만
         requireSysadminFor(colOf(master, "ROLE_GROUP_ID"), colOf(master, "ROLE_ID"));
-        SysadminGuard.Check sysadminCheck = beginSysadminCheck(anyStatus(master, "deleted", "D"));
+        SysadminGuard.Check sysadminCheck =
+                beginSysadminCheck(anyStatus(master, "deleted", "D") || addsSysadminRole(master));
         if (master != null) {
             for (Map<String, Object> row : master) {
                 if (row == null) continue;
@@ -386,6 +429,7 @@ public class CommRoleGrpMngService {
                         skipped++;
                         continue;
                     }
+                    requireNoDatedMember(roleGroupId, roleId);
                     SecRoleGroupMapping entity = new SecRoleGroupMapping();
                     entity.setRoleGroupId(roleGroupId);
                     entity.setRoleId(roleId);
