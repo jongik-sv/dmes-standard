@@ -2,10 +2,10 @@
  * 「역할 추가」·「팀 이동」 창의 순수 계산 — 검사와 초안 줄 만들기(2단계 F2b). 창(.tsx)은 이 결과를 그리기만 한다.
  * 서버 검사(PermChangeValidator)가 최종이다. 여기는 보내기 전 먼저 알리는 용도다.
  */
-import { roleAddRow, roleGroupAddRow, userGrpEndRow } from "./draft";
+import { changeKey, putChange, revertChange, roleAddRow, roleGroupAddRow, userGrpEndRow, type DraftMap } from "./draft";
 import { NAME_MAX, SYSADMIN_LOCK_TEXT, TEXT_MAX, descError, endDateError, idError, idTaken, isSysadminId, lenError, nameWarn } from "./roleRules";
 import { periodOf, type BenchIndex } from "./model";
-import type { PermChangeRow, RoleKindTp } from "./types";
+import type { BenchRoleRow, PermChangeRow, RoleKindTp } from "./types";
 
 // ── 역할 추가(D6·D17·D22·D23·D24) ────────────────────────────
 
@@ -198,4 +198,27 @@ export function roleUpdRow(roleId: string, patch: RoleUpdPatch, cur: RoleUpdCur 
   if (c.roleKindTp !== undefined) row.ROLE_KIND_TP = c.roleKindTp;
   if (c.exceptRsn !== undefined) row.EXCEPT_RSN = c.exceptRsn;
   return row;
+}
+
+/**
+ * 「역할 편집」 확인 — 초안에 반영한 새 초안.
+ * - 초안에서 새로 만든 역할(isNew)은 UPD 가 아니라 ROLE ADD 줄을 다시 쓴다(같은 키의 ADD+UPD 는 서버가 거절).
+ * - 이미 있는 역할은 서버 값(base)과 비교해 바뀐 칸만 ROLE UPD 1줄로 둔다. 서버 값과 같아지면 그 줄을 지운다. 줄에 있던 useTp 는 이어 둔다.
+ */
+export function applyRoleEdit(d: DraftMap, role: BenchRoleRow, base: BenchRoleRow | undefined, patch: RoleUpdPatch): DraftMap {
+  const key = changeKey("ROLE", role.ROLE_ID, "");
+  const old = d.get(key);
+  if (role.isNew) {
+    if (!old || old.OP !== "ADD") return d;
+    const kind = patch.roleKindTp ?? (old.ROLE_KIND_TP === "A" ? "A" : "B");
+    const exceptRsn = patch.exceptRsn ?? old.EXCEPT_RSN ?? "";
+    return putChange(
+      d,
+      roleAddRow(role.ROLE_ID, { roleNm: old.ROLE_NM ?? role.ROLE_NM, roleDesc: patch.roleDesc ?? old.ROLE_DESC ?? "", roleKindTp: kind, ...(exceptRsn ? { exceptRsn } : {}) }),
+    );
+  }
+  const row = roleUpdRow(role.ROLE_ID, patch, base ?? {});
+  if (!row) return revertChange(d, key);
+  if (old?.USE_TP) row.USE_TP = old.USE_TP;
+  return putChange(d, row);
 }

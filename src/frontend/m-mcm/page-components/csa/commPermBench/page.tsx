@@ -31,6 +31,8 @@ import { ApplyModal, HistoryModal, type ApplyOutcome } from "./DraftModals";
 import { SimilarReportModal } from "./SimilarReportModal";
 import { CompareModal } from "./CompareModal";
 import { RoleAddModal } from "./RoleAddModal";
+import { RoleEditModal } from "./RoleEditModal";
+import { applyRoleEdit, type RoleUpdPatch } from "./roleAddForm";
 import { TeamMoveModal } from "./TeamMoveModal";
 import { SimApiContext } from "./ObjRolesPanel";
 import { PERM_BENCH_CSS, PERM_BENCH_STYLE_HREF } from "./styles";
@@ -101,6 +103,9 @@ export default function CommPermBenchPage() {
   const [roleAddOpen, setRoleAddOpen] = useState(false);
   const [teamMoveOpen, setTeamMoveOpen] = useState(false);
   const onRoleAddOpen = useCallback(() => setRoleAddOpen(true), []);
+  const [editRoleId, setEditRoleId] = useState<string | null>(null);
+  const onEditRole = useCallback((id: string) => setEditRoleId(id), []);
+  const onEditClose = useCallback(() => setEditRoleId(null), []);
   const onRoleAddClose = useCallback(() => setRoleAddOpen(false), []);
   const onTeamMoveOpen = useCallback(() => setTeamMoveOpen(true), []);
   const onTeamMoveClose = useCallback(() => setTeamMoveOpen(false), []);
@@ -125,6 +130,17 @@ export default function CommPermBenchPage() {
       actions.setFlash("팀 이동을 초안에 담았습니다");
     },
     [putRows, actions],
+  );
+  const onEditConfirm = useCallback(
+    (patch: RoleUpdPatch) => {
+      const id = editRoleId;
+      const role = id ? bench?.roleById.get(id) : undefined;
+      if (!id || !role) return;
+      mutate((d) => applyRoleEdit(d, role, base?.roleById.get(id), patch));
+      setEditRoleId(null);
+      actions.setFlash(`「${role.ROLE_NM}」 변경을 초안에 담았습니다`);
+    },
+    [editRoleId, bench, base, mutate, actions],
   );
   const today = useMemo(() => localDate(), []);
 
@@ -407,13 +423,13 @@ export default function CommPermBenchPage() {
                   <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
                     <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
                     <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} />
-                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} />
+                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} />
                     {menuCol}
                     {preview}
                   </ResizableColumns>
                 ) : (
                   <ResizableColumns key="role" ref={rzRef} columns={ROLE_COLUMNS} storageKey={`${SCREEN_ID}:work-role`} style={WORK_STYLE} testId="pb-work">
-                    <RoleAllCol roleId={roleId} canEdit={canEdit} onSelect={actions.selectRoleAny} onCompare={openCompare} onAddRole={onRoleAddOpen} />
+                    <RoleAllCol roleId={roleId} canEdit={canEdit} onSelect={actions.selectRoleAny} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} />
                     {menuCol}
                     {preview}
                   </ResizableColumns>
@@ -422,6 +438,7 @@ export default function CommPermBenchPage() {
                 {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
                 {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} />}
                 {roleAddOpen && <RoleAddModal roles={bench?.roles ?? []} groups={bench?.groups ?? []} onConfirm={onRoleAddConfirm} onClose={onRoleAddClose} />}
+                {editRoleId && bench?.roleById.get(editRoleId) && <RoleEditModal role={bench.roleById.get(editRoleId)!} base={base?.roleById.get(editRoleId)} onConfirm={onEditConfirm} onClose={onEditClose} />}
                 {teamMoveOpen && bench && <TeamMoveModal bench={bench} userId={userId} today={today} onConfirm={onTeamMoveConfirm} onClose={onTeamMoveClose} />}
                 {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} />}
               </SimApiContext.Provider>

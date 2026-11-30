@@ -6,7 +6,7 @@
  * 고른 역할은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
  */
 import { memo, useMemo, useState, type ReactNode } from "react";
-import { IconArrowsDiff, IconPencil, IconPlus, IconUserPlus } from "@tabler/icons-react";
+import { IconArrowsDiff, IconEdit, IconPencil, IconPlus, IconUserPlus } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
 import { ColSort, LegacyIconButton, Panel, RoleChip, StatusTag, useBench } from "./parts";
@@ -61,10 +61,11 @@ const KindChips = memo(function KindChips({ row }: { row: BenchRoleRow }) {
   );
 });
 
+const EDIT_LABEL = "고른 역할의 종류·예외 사유·목적을 초안에서 고치기";
 const ADD_LABEL = "새 역할을 초안에 담기";
 const CMP_LABEL = "고른 역할을 비슷한 역할과 비교";
 
-function RoleIcons({ roleId, sortBtn, onCompare, onAddRole }: { roleId: string | null; sortBtn?: ReactNode; onCompare?: (roleId: string) => void; onAddRole?: () => void }) {
+function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { roleId: string | null; sortBtn?: ReactNode; onCompare?: (roleId: string) => void; onAddRole?: () => void; onEditRole?: (roleId: string) => void }) {
   const sys = roleId === PERM_SYSADMIN_ROLE_ID;
   return (
     <>
@@ -81,6 +82,11 @@ function RoleIcons({ roleId, sortBtn, onCompare, onAddRole }: { roleId: string |
         </Button>
       )}
       <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={16} />} disabled={!roleId} />
+      {onEditRole && (
+        <Button size="mini" ariaLabel={EDIT_LABEL} title={sys ? "시스템 관리자 역할은 고치지 않습니다" : EDIT_LABEL} disabled={!roleId || sys} onClick={() => roleId && onEditRole(roleId)}>
+          <IconEdit size={16} />
+        </Button>
+      )}
       {onAddRole && (
         <Button size="mini" ariaLabel={ADD_LABEL} title={ADD_LABEL} onClick={onAddRole}>
           <IconUserPlus size={16} />
@@ -91,7 +97,7 @@ function RoleIcons({ roleId, sortBtn, onCompare, onAddRole }: { roleId: string |
   );
 }
 
-export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole }: {
+export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole, onEditRole }: {
   groupId: string | null;
   roleId: string | null;
   canEdit: boolean;
@@ -102,6 +108,8 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   onCompare?: (roleId: string) => void;
   /** 「새 역할」 — 역할 추가 창을 연다(창은 page 몫). 없으면 버튼 없음. */
   onAddRole?: () => void;
+  /** 「편집」 — 역할 편집 창을 연다(창은 page 몫). 없으면 버튼 없음. */
+  onEditRole?: (roleId: string) => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const sim = useRoleSim(base);
@@ -114,7 +122,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
     <Panel
       title="역할"
       count={bench.roles.length}
-      icons={<RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} />}
+      icons={<RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}
       hint={
         groupId ? (
           <>
@@ -172,12 +180,13 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   );
 });
 
-export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, onCompare, onAddRole }: {
+export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, onCompare, onAddRole, onEditRole }: {
   roleId: string | null;
   canEdit?: boolean;
   onSelect: (roleId: string) => void;
   onCompare?: (roleId: string) => void;
   onAddRole?: () => void;
+  onEditRole?: (roleId: string) => void;
 }) {
   const { bench, base } = useBench();
   const sim = useRoleSim(base);
@@ -187,7 +196,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
     <Panel
       title="역할"
       count={bench.roles.length}
-      icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} />}
+      icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}
       hint={
         <>
           {input}

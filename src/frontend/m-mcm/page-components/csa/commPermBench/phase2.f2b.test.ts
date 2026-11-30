@@ -7,7 +7,7 @@ import { indexBench, periodOf } from "./model";
 import { memberPeriodSummary } from "./PeopleCol";
 import { benchErrorText } from "./draft";
 import { PermApplyError } from "./types";
-import { checkRoleAdd, checkRoleUpd, roleUpdRow, checkTeamMove, emptyRoleAddForm, initialOlds, moveCandidates, needExceptRsn, roleAddRows, teamMoveRows } from "./roleAddForm";
+import { applyRoleEdit, checkRoleAdd, checkRoleUpd, roleUpdRow, checkTeamMove, emptyRoleAddForm, initialOlds, moveCandidates, needExceptRsn, roleAddRows, teamMoveRows } from "./roleAddForm";
 import { periodChipText, periodEnded, periodOrderError, lenError } from "./roleRules";
 
 const idx = indexBench({
@@ -127,5 +127,24 @@ describe("V2 검사 해석(길이·SYSADMIN·ROLE UPD)", () => {
     expect(benchErrorText(new PermApplyError("PERM_BAD_VALUE", "role:R roleDesc")).message).toContain("목적 10자 이상");
     expect(benchErrorText(new PermApplyError("PERM_PERIOD", "user:U,group:G")).message).toContain("소속 기간");
     expect(benchErrorText(new PermApplyError("PERM_DUP_ID", "role:R")).message).toContain("이미 있는 ID");
+  });
+});
+
+describe("역할 편집(F2d)", () => {
+  const role = { ROLE_ID: "R1", ROLE_NM: "가", USE_TP: "Y" as const, GROUP_CNT: 0, USER_CNT: 0, PERM_CNT: 0, ROLE_KIND_TP: "B" as const, ROLE_DESC: "열 글자 넘는 목적 설명", EXCEPT_RSN: "옛 사유" };
+  it("기존 역할 = 바뀐 칸만 ROLE UPD 1줄, 서버 값으로 되돌리면 줄이 지워지고 useTp 는 이어 둔다", () => {
+    const d1 = applyRoleEdit(EMPTY_DRAFT, role, role, { roleKindTp: "A", roleDesc: role.ROLE_DESC, exceptRsn: "" });
+    const row = d1.get("ROLE|R1|")!;
+    expect(row).toMatchObject({ OP: "UPD", ROLE_KIND_TP: "A", EXCEPT_RSN: "" });
+    expect(row.ROLE_DESC).toBeUndefined();
+    const withUse = new Map(d1).set("ROLE|R1|", { ...row, USE_TP: "N" });
+    expect(applyRoleEdit(withUse, role, role, { roleKindTp: "A" }).get("ROLE|R1|")?.USE_TP).toBe("N");
+    expect(applyRoleEdit(d1, role, role, { roleKindTp: "B", roleDesc: role.ROLE_DESC, exceptRsn: "옛 사유" }).has("ROLE|R1|")).toBe(false);
+  });
+  it("초안 새 역할 = ROLE ADD 줄을 다시 쓴다(UPD 를 만들지 않음)", () => {
+    const d = putChange(EMPTY_DRAFT, roleAddRow("R9", { roleNm: "새", roleDesc: "열 글자 넘는 목적 글" }));
+    const out = applyRoleEdit(d, { ...role, ROLE_ID: "R9", isNew: true }, undefined, { roleKindTp: "A", roleDesc: "다시 쓴 열 글자 넘는 목적" });
+    expect([...out.keys()]).toEqual(["ROLE|R9|"]);
+    expect(out.get("ROLE|R9|")).toMatchObject({ OP: "ADD", ROLE_NM: "새", ROLE_KIND_TP: "A", ROLE_DESC: "다시 쓴 열 글자 넘는 목적" });
   });
 });
