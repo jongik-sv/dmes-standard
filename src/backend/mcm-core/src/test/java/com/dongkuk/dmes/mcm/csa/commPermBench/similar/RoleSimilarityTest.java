@@ -230,4 +230,41 @@ class RoleSimilarityTest {
         assertThat(RoleSimilarity.readEditSplit(g, RoleSimilarity.pair(g, "VIEW", "EDIT2"))).isFalse();
         assertThat(RoleSimilarity.readEditSplit(g, RoleSimilarity.pair(g, "EDIT", "VIEW"))).isTrue();
     }
+
+    /** 색인 재사용 overload 는 색인을 안 넘기는 메서드와 같은 값을 낸다(여러 역할 · 색인 밖 역할 포함). */
+    @Test
+    void index_overloads_match_plain_methods() {
+        G g = new G()
+                .obj("BASE", "O1", seq("t", 1, 20), null)
+                .obj("ADDON", "X1", "view", null).obj("ADDON", "X2", "view", null)
+                .obj("WIDE", "X1", "view", null).obj("WIDE", "X2", "view", null).obj("WIDE", "X3", "view", null)
+                .obj("BIGGER", "O1", seq("t", 1, 20), null).obj("BIGGER", "X1", "view", null).obj("BIGGER", "X2", "view", null)
+                .obj("COPY", "O1", seq("t", 1, 20), null)
+                .obj("SYSADMIN", "O1", seq("t", 1, 20), null)
+                .obj("OFF", "O1", seq("t", 1, 20), null).meta("OFF", "N");
+        PermGraph graph = g.build();
+        RoleSimilarity.Index idx = RoleSimilarity.index(graph);
+        for (double min : new double[] {0, 50, 90, 100}) {
+            assertThat(RoleSimilarity.pairsAtLeast(graph, idx, min)).isEqualTo(RoleSimilarity.pairsAtLeast(graph, min));
+        }
+        assertThat(RoleSimilarity.pairsAtLeast(graph, 90)).isNotEmpty();
+        assertThat(RoleSimilarity.plusAll(graph, idx)).isEqualTo(RoleSimilarity.plusAll(graph));
+        assertThat(RoleSimilarity.plusAll(graph)).isNotEmpty();
+        for (String r : List.of("BASE", "ADDON", "WIDE", "BIGGER", "COPY", "SYSADMIN", "OFF", "NOPE")) {
+            assertThat(RoleSimilarity.nearest(graph, idx, r)).isEqualTo(RoleSimilarity.nearest(graph, r));
+            assertThat(RoleSimilarity.plusOf(graph, idx, r)).isEqualTo(RoleSimilarity.plusOf(graph, r));
+        }
+    }
+
+    /** 색인에 없는 역할(기준 밖·초안 역할)도 색인 한 개로 비교할 수 있다. */
+    @Test
+    void index_serves_role_outside_index() {
+        PermGraph graph = new G().obj("A", "O1", "x,y", null).obj("A", "O2", "x", null)
+                .obj("OUT", "O1", "x,y", null).obj("OUT", "O2", "x", null).meta("OUT", "N").build();
+        RoleSimilarity.Index idx = RoleSimilarity.index(graph);
+        Pair p = RoleSimilarity.nearest(graph, idx, "OUT").orElseThrow();
+        assertThat(p.roleB()).isEqualTo("A");
+        assertThat(p.samePct()).isEqualTo(100.0);
+        assertThat(p.common()).isEqualTo(5);
+    }
 }

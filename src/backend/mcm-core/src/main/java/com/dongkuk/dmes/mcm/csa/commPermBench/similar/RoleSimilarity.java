@@ -114,22 +114,44 @@ public final class RoleSimilarity {
 
     /** 역색인 사용, 전체 쌍 계산 안 함. samePct 가 가장 큰 비교 대상 역할(같으면 screenPct, roleId 순). */
     public static Optional<Pair> nearest(PermGraph g, String roleId) {
-        Index idx = new Index(g);
+        return nearest(g, new Index(g), roleId);
+    }
+
+    /** {@link #nearest(PermGraph, String)} — 만들어 둔 색인을 다시 쓴다(여러 번 부를 때). */
+    public static Optional<Pair> nearest(PermGraph g, Index idx, String roleId) {
         return candidates(g, idx, roleId).stream().max(BEST);
+    }
+
+    /** 재사용 색인. g 가 바뀌면 새로 만든다. */
+    public static Index index(PermGraph g) {
+        return new Index(g);
     }
 
     /** samePct 또는 max(aInBPct, bInAPct) >= minPct 인 쌍(비교 대상끼리). roleA &lt; roleB, roleA·roleB 순 정렬. */
     public static List<Pair> pairsAtLeast(PermGraph g, double minPct) {
-        Index idx = new Index(g);
+        return pairsAtLeast(g, new Index(g), minPct);
+    }
+
+    /** {@link #pairsAtLeast(PermGraph, double)} — 만들어 둔 색인을 다시 쓴다. 쌍 객체는 기준을 넘은 것만 만든다. */
+    public static List<Pair> pairsAtLeast(PermGraph g, Index idx, double minPct) {
         List<Pair> out = new ArrayList<>();
-        for (String a : idx.roles) {
-            for (Pair p : candidates(g, idx, a)) {
-                if (p.roleB().compareTo(a) <= 0) {
+        int n = idx.roles.size();
+        for (int a = 0; a < n; a++) {
+            int[] tc = idx.count(idx.tokPost, idx.roleTok[a]);
+            int[] sc = null;
+            int na = idx.roleTok[a].length;
+            for (int b = a + 1; b < n; b++) {
+                int common = tc[b];
+                if (common == 0) {
                     continue;
                 }
-                if (raw(p.common(), p.common() + p.onlyA() + p.onlyB()) >= minPct
-                        || raw(p.common(), Math.min(p.common() + p.onlyA(), p.common() + p.onlyB())) >= minPct) {
-                    out.add(p);
+                int nb = idx.roleTok[b].length;
+                if (raw(common, na + nb - common) >= minPct || raw(common, Math.min(na, nb)) >= minPct) {
+                    if (sc == null) {
+                        sc = idx.count(idx.scrPost, idx.roleScr[a]);
+                    }
+                    out.add(makePair(idx.roles.get(a), idx.roles.get(b), na, nb, common,
+                            idx.roleScr[a].length, idx.roleScr[b].length, sc[b]));
                 }
             }
         }
@@ -177,7 +199,11 @@ public final class RoleSimilarity {
     }
 
     public static List<Plus> plusAll(PermGraph g) {
-        Index idx = new Index(g);
+        return plusAll(g, new Index(g));
+    }
+
+    /** {@link #plusAll(PermGraph)} — 만들어 둔 색인을 다시 쓴다. */
+    public static List<Plus> plusAll(PermGraph g, Index idx) {
         List<Plus> out = new ArrayList<>();
         for (String r : idx.roles) {
             out.addAll(plusOf(g, idx, r));
@@ -185,21 +211,27 @@ public final class RoleSimilarity {
         return out;
     }
 
-    private static List<Plus> plusOf(PermGraph g, Index idx, String roleId) {
-        Set<String> tb = tokens(g.rolePerms().get(roleId));
-        Set<String> sb = screens(g.rolePerms().get(roleId));
+    /** {@link #plusOf(PermGraph, String)} — 만들어 둔 색인을 다시 쓴다. */
+    public static List<Plus> plusOf(PermGraph g, Index idx, String roleId) {
+        Set<String> tb = idx.tokensOf.containsKey(roleId) ? idx.tokensOf.get(roleId) : tokens(g.rolePerms().get(roleId));
+        Set<String> sb = idx.screensOf.containsKey(roleId) ? idx.screensOf.get(roleId) : screens(g.rolePerms().get(roleId));
         List<Plus> out = new ArrayList<>();
         if (tb.isEmpty()) {
             return out;
         }
-        Map<String, Integer> counts = idx.commonCounts(tb, roleId);
-        for (Map.Entry<String, Integer> e : counts.entrySet()) {
-            String a = e.getKey();
-            Set<String> ta = idx.tokensOf.get(a);
-            double inPct = pct(e.getValue(), ta.size());
-            if (raw(e.getValue(), ta.size()) < PLUS_CONTAIN_PCT) {
+        int self = idx.roleIdx.getOrDefault(roleId, -1);
+        int[] tc = idx.count(idx.tokPost, self >= 0 ? idx.roleTok[self] : idx.ids(tb, idx.tokId));
+        Map<String, Integer> counts = new HashMap<>();
+        for (int r = 0; r < tc.length; r++) {
+            if (r == self || tc[r] == 0) {
                 continue;
             }
+            String a = idx.roles.get(r);
+            Set<String> ta = idx.tokensOf.get(a);
+            if (raw(tc[r], ta.size()) < PLUS_CONTAIN_PCT) {
+                continue;
+            }
+            double inPct = pct(tc[r], ta.size());
             Set<String> added = new TreeSet<>(sb);
             added.removeAll(idx.screensOf.get(a));
             if (added.isEmpty() || added.size() > PLUS_SCREEN_MAX) {
@@ -208,7 +240,8 @@ public final class RoleSimilarity {
             Set<String> rest = new TreeSet<>(tb);
             rest.removeAll(ta);
             // A 가 B 밖 낱개를 가지면 A + C 는 언제나 B 보다 크다 → 대안 없음
-            List<String> alt = e.getValue() == ta.size() ? altRoles(idx, roleId, a, tb, rest) : List.of();
+            List<String> alt = tc[r] == ta.size() ? altRoles(idx, roleId, a, tb, rest) : List.of();
+            counts.put(a, tc[r]);
             out.add(new Plus(roleId, a, inPct, List.copyOf(added), alt));
         }
         out.sort(Comparator.comparingInt((Plus p) -> counts.get(p.baseRoleId())).reversed()
@@ -224,7 +257,9 @@ public final class RoleSimilarity {
         }
         String first = rest.iterator().next();
         List<String> out = new ArrayList<>();
-        for (String c : idx.byToken.getOrDefault(first, Set.of())) {
+        Integer fid = idx.tokId.get(first);
+        for (int ci : fid == null ? new int[0] : idx.tokPost[fid]) {
+            String c = idx.roles.get(ci);
             if (c.equals(roleId) || c.equals(base)) {
                 continue;
             }
@@ -388,12 +423,21 @@ public final class RoleSimilarity {
             .thenComparingDouble(Pair::screenPct)
             .thenComparing(Pair::roleB, Comparator.reverseOrder());
 
-    /** 비교 대상 역할의 낱개·화면과 낱개 역색인. 한 계산 안에서 한 번 만든다. */
-    private static final class Index {
+    /**
+     * 비교 대상 역할의 낱개·화면과 역색인(낱개 → 역할, 화면 → 역할). 한 번 만들어 여러 번 쓴다.
+     * 만든 뒤 바뀌지 않으므로 여러 스레드가 같이 읽어도 된다. 겹침 수는 정수 배열 누적으로 센다.
+     */
+    public static final class Index {
         final List<String> roles = new ArrayList<>();
+        final Map<String, Integer> roleIdx = new HashMap<>();
         final Map<String, Set<String>> tokensOf = new HashMap<>();
         final Map<String, Set<String>> screensOf = new HashMap<>();
-        final Map<String, Set<String>> byToken = new HashMap<>();
+        final Map<String, Integer> tokId = new HashMap<>();
+        final Map<String, Integer> scrId = new HashMap<>();
+        /** 역할 번호 → 낱개 번호·화면 번호. */
+        int[][] roleTok, roleScr;
+        /** 낱개 번호·화면 번호 → 가진 역할 번호(오름차순). */
+        int[][] tokPost, scrPost;
 
         Index(PermGraph g) {
             Map<String, Map<String, RolePerm>> sorted = new TreeMap<>();
@@ -410,30 +454,74 @@ public final class RoleSimilarity {
                 if (t.isEmpty()) {
                     return;
                 }
+                roleIdx.put(role, roles.size());
                 roles.add(role);
                 tokensOf.put(role, t);
                 screensOf.put(role, screens(perms));
-                for (String x : t) {
-                    byToken.computeIfAbsent(x, k -> new LinkedHashSet<>()).add(role);
-                }
             });
+            int n = roles.size();
+            roleTok = new int[n][];
+            roleScr = new int[n][];
+            List<List<Integer>> tp = new ArrayList<>();
+            List<List<Integer>> sp = new ArrayList<>();
+            for (int r = 0; r < n; r++) {
+                roleTok[r] = assign(tokensOf.get(roles.get(r)), tokId, tp, r);
+                roleScr[r] = assign(screensOf.get(roles.get(r)), scrId, sp, r);
+            }
+            tokPost = toArrays(tp);
+            scrPost = toArrays(sp);
         }
 
-        /** 낱개를 하나라도 같이 가진 비교 대상 역할 → 겹친 낱개 수(self 제외). */
-        Map<String, Integer> commonCounts(Set<String> tokens, String self) {
-            Map<String, Integer> counts = new TreeMap<>();
-            for (String x : tokens) {
-                for (String r : byToken.getOrDefault(x, Set.of())) {
-                    if (!r.equals(self)) {
-                        counts.merge(r, 1, Integer::sum);
-                    }
+        private static int[] assign(Set<String> keys, Map<String, Integer> ids, List<List<Integer>> post, int role) {
+            int[] out = new int[keys.size()];
+            int i = 0;
+            for (String k : keys) {
+                Integer id = ids.get(k);
+                if (id == null) {
+                    id = ids.size();
+                    ids.put(k, id);
+                    post.add(new ArrayList<>());
+                }
+                post.get(id).add(role);
+                out[i++] = id;
+            }
+            return out;
+        }
+
+        private static int[][] toArrays(List<List<Integer>> post) {
+            int[][] out = new int[post.size()][];
+            for (int i = 0; i < out.length; i++) {
+                out[i] = post.get(i).stream().mapToInt(Integer::intValue).toArray();
+            }
+            return out;
+        }
+
+        /** 색인에 없는 키는 버리고 번호만 모은다(색인 밖 역할의 낱개·화면용). */
+        int[] ids(Set<String> keys, Map<String, Integer> idMap) {
+            int[] tmp = new int[keys.size()];
+            int n = 0;
+            for (String k : keys) {
+                Integer id = idMap.get(k);
+                if (id != null) {
+                    tmp[n++] = id;
                 }
             }
-            return counts;
+            return java.util.Arrays.copyOf(tmp, n);
+        }
+
+        /** ids 를 가진 역할별 겹친 개수(역할 번호 순 배열). */
+        int[] count(int[][] post, int[] ids) {
+            int[] c = new int[roles.size()];
+            for (int id : ids) {
+                for (int r : post[id]) {
+                    c[r]++;
+                }
+            }
+            return c;
         }
     }
 
-    /** roleId 와 낱개를 같이 가진 비교 대상 역할과의 쌍(roleA = roleId). */
+    /** roleId 와 낱개를 같이 가진 비교 대상 역할과의 쌍(roleA = roleId). roleB 는 roleId 순. */
     private static List<Pair> candidates(PermGraph g, Index idx, String roleId) {
         Map<String, RolePerm> perms = g.rolePerms().get(roleId);
         Set<String> ta = idx.tokensOf.containsKey(roleId) ? idx.tokensOf.get(roleId) : tokens(perms);
@@ -442,11 +530,15 @@ public final class RoleSimilarity {
         if (ta.isEmpty()) {
             return out;
         }
-        idx.commonCounts(ta, roleId).forEach((b, common) -> {
-            Set<String> sb = idx.screensOf.get(b);
-            out.add(makePair(roleId, b, ta.size(), idx.tokensOf.get(b).size(), common,
-                    sa.size(), sb.size(), intersectCount(sa, sb)));
-        });
+        int self = idx.roleIdx.getOrDefault(roleId, -1);
+        int[] tc = idx.count(idx.tokPost, self >= 0 ? idx.roleTok[self] : idx.ids(ta, idx.tokId));
+        int[] sc = idx.count(idx.scrPost, self >= 0 ? idx.roleScr[self] : idx.ids(sa, idx.scrId));
+        for (int b = 0; b < tc.length; b++) {
+            if (b != self && tc[b] > 0) {
+                out.add(makePair(roleId, idx.roles.get(b), ta.size(), idx.roleTok[b].length, tc[b],
+                        sa.size(), idx.roleScr[b].length, sc[b]));
+            }
+        }
         return out;
     }
 
