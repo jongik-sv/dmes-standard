@@ -108,7 +108,10 @@
       "searchHistory",
       "searchHistoryDtl",
       "searchMenuTree",
-      "searchRolePerm"
+      "searchObjRoles",
+      "searchRoleCompare",
+      "searchRolePerm",
+      "searchRoleSimilar"
     ],
     "popup": []
   },

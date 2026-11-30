@@ -29,7 +29,7 @@ public final class ObjPermCatalog {
         BTN.put("columnMng", "compare,save,search,view");
         BTN.put("commMenuMng", "cancel,commonList,save,saveCmMenuFld,search,searchCmMenuFld,searchMenuGrp,searchObj,searchUnplacedObj");
         BTN.put("commObjMng", "cancel,lov,save,search,searchObjMenu,searchObjPerm,searchSystemLov");
-        BTN.put("commPermBench", "apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchRolePerm");
+        BTN.put("commPermBench", "apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar");
         BTN.put("commPermMng", "cancel,lov,save,search,searchPermOne");
         BTN.put("commRoleGrpMng", "cancel,save,saveCmRoleGrpMap,search,searchCmRole,searchCmRoleGrpMap,searchCmRoleGrpMenu");
         BTN.put("commRoleMng", "cancel,lov,save,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchObjectLov,searchRoleGroups");

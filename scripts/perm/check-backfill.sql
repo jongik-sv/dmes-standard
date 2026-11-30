@@ -33,7 +33,7 @@ WITH CAT AS (
     UNION ALL
     SELECT 'commObjMng', 'cancel,lov,save,search,searchObjMenu,searchObjPerm,searchSystemLov', NULL FROM DUAL
     UNION ALL
-    SELECT 'commPermBench', 'apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchRolePerm', NULL FROM DUAL
+    SELECT 'commPermBench', 'apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar', NULL FROM DUAL
     UNION ALL
     SELECT 'commPermMng', 'cancel,lov,save,search,searchPermOne', NULL FROM DUAL
     UNION ALL

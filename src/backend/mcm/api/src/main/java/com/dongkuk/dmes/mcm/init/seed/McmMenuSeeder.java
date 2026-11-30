@@ -341,7 +341,8 @@ public final class McmMenuSeeder extends SeedSupport {
     static final String PERM_BENCH_ACTIONS = String.join(",",
             "searchBench", "searchMenuTree", "explain", "searchRolePerm",
             "loadDraft", "saveDraft", "discardDraft", "impact", "apply",
-            "searchHistory", "searchHistoryDtl");
+            "searchHistory", "searchHistoryDtl",
+            "searchObjRoles", "searchRoleSimilar", "searchRoleCompare");
 
     /**
      * 권한 작업대(csa/commPermBench) 메뉴 시드 (2026-11-27, decompose.md D25) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.

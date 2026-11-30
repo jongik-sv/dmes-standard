@@ -11,11 +11,14 @@ import {
   PermApplyError,
   type ApplyParams,
   type ApplyResult,
+  type CompareRolesResult,
   type DraftResult,
   type ExplainParams,
   type ExplainResult,
   type ImpactResult,
+  type ObjRoleRow,
   type PermBenchApi,
+  type RoleSimilarResult,
   type SaveDraftRequest,
   type SearchBenchParams,
   type SearchBenchResult,
@@ -27,6 +30,7 @@ import {
   type SearchRolePermParams,
   SearchRolePermsParams,
   type SearchRolePermResult,
+  type SimCheckRow,
   type YN,
 } from "./types";
 
@@ -200,10 +204,17 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
     },
     async impact(): Promise<ImpactResult> {
       const r = await call("impact");
-      return { summary: rowsOf(r.summary), impacts: rowsOf(r.impacts) };
+      // similar(A23) — 옛 서버는 칸이 없어 넣지 않는다
+      return {
+        summary: rowsOf(r.summary),
+        impacts: rowsOf(r.impacts),
+        ...(Array.isArray(r.similar) ? { similar: rowsOf<SimCheckRow>(r.similar) } : {}),
+      };
     },
     async apply(p: ApplyParams): Promise<ApplyResult> {
-      return { result: rowsOf((await call("apply", { confirmLoss: p.confirmLoss, memo: p.memo })).result) };
+      const params: Record<string, string> = { confirmLoss: p.confirmLoss, memo: p.memo };
+      if (p.simReason !== undefined) params.simReason = p.simReason;
+      return { result: rowsOf((await call("apply", params)).result) };
     },
     async searchHistory(p: SearchHistoryParams): Promise<SearchHistoryResult> {
       const r = await call("searchHistory", { fromDt: p.fromDt ?? "", toDt: p.toDt ?? "", applyUserId: p.applyUserId ?? "" });
@@ -211,6 +222,26 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
     },
     async searchHistoryDtl(p: { applyId: string }): Promise<SearchHistoryDtlResult> {
       return { dtl: rowsOf((await call("searchHistoryDtl", { applyId: p.applyId })).dtl) };
+    },
+    // ── 역할 중복 방지(phase1-contract.md §3) ──
+    async searchRoleSimilar(): Promise<RoleSimilarResult> {
+      const r = await call("searchRoleSimilar");
+      return {
+        roles: rowsOf(r.roles),
+        pairs: rowsOf(r.pairs),
+        contains: rowsOf(r.contains),
+        plus: rowsOf(r.plus),
+        noUser: rowsOf(r.noUser),
+        multiFolder: rowsOf(r.multiFolder),
+        groupPlus: rowsOf(r.groupPlus),
+      };
+    },
+    async compareRoles(p: { roleA: string; roleB?: string }): Promise<CompareRolesResult> {
+      const r = await call("searchRoleCompare", { roleA: p.roleA, roleB: p.roleB ?? "" });
+      return { summary: rowsOf(r.summary), rows: rowsOf(r.rows) };
+    },
+    async searchObjRoles(p: { objectId: string }): Promise<{ roles: ObjRoleRow[] }> {
+      return { roles: rowsOf((await call("searchObjRoles", { objectId: p.objectId })).roles) };
     },
   };
 }

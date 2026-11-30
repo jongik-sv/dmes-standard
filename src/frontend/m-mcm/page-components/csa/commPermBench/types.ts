@@ -301,6 +301,143 @@ export interface ImpactResult {
   summary: ImpactSummaryRow[];
   /** 앞 500줄까지. */
   impacts: ImpactRow[];
+  /** 역할 중복 방지 점검(A23). 옛 서버에는 칸이 없다. */
+  similar?: SimCheckRow[];
+}
+
+// ── 역할 중복 방지 (role-copy-dedup 1단계, phase1-contract.md §3 「FE」) ──────────
+
+export type SimVerdict = "OK" | "WARN" | "BLOCK";
+export type SimReasonCd = "SAME" | "NEAR" | "DIFF_SMALL" | "PLUS" | "NONE";
+
+/** impact `similar` 줄 — 초안이 바꾼 역할마다 하나. pct 는 소수 1자리. 쉼표 칸 = ID 를 쉼표로 이은 글. */
+export interface SimCheckRow {
+  ROLE_ID: string;
+  VERDICT: SimVerdict;
+  REASON_CD: SimReasonCd;
+  SIM_ROLE_ID: string | null;
+  SAME_PCT: number | null;
+  SCREEN_PCT: number | null;
+  CONTAIN_PCT: number | null;
+  DIFF_CNT: number | null;
+  PLUS_BASE_ROLE_ID: string | null;
+  PLUS_OBJECT_IDS: string | null;
+  ALT_ROLE_IDS: string | null;
+}
+
+/** searchRoleSimilar `roles` — 역할 칸 칩(동일/유사 n%/폴더 N곳). */
+export interface RoleSimRow {
+  ROLE_ID: string;
+  SIM_ROLE_ID: string | null;
+  SAME_PCT: number | null;
+  SAME_YN: YN;
+  FOLDER_CNT: number;
+}
+
+/** searchRoleSimilar `pairs` — 비슷한 역할 쌍. */
+export interface SimPairRow {
+  ROLE_A: string;
+  ROLE_B: string;
+  SAME_PCT: number;
+  SCREEN_PCT: number;
+  USER_CNT_A: number;
+  USER_CNT_B: number;
+  GROUP_CNT_A: number;
+  GROUP_CNT_B: number;
+}
+
+/** searchRoleSimilar `contains` — 작은 역할이 큰 역할 안에 들어감. */
+export interface SimContainRow {
+  SMALL_ROLE_ID: string;
+  BIG_ROLE_ID: string;
+  CONTAIN_PCT: number;
+  SAME_PCT: number;
+  OUTSIDE_CNT: number;
+  SMALL_USER_CNT: number;
+  BOTH_USER_CNT: number;
+}
+
+/** searchRoleSimilar `plus` — 기존 역할 + 화면 조금. */
+export interface SimPlusRow {
+  ROLE_ID: string;
+  BASE_ROLE_ID: string;
+  CONTAIN_PCT: number;
+  ADDED_OBJECT_IDS: string | null;
+  ALT_ROLE_IDS: string | null;
+  USER_CNT: number;
+  GROUP_CNT: number;
+}
+
+/** searchRoleSimilar `noUser` — 받는 사람이 없는 역할(생성 30일 미만 제외). */
+export interface SimNoUserRow {
+  ROLE_ID: string;
+  ROLE_NM: string | null;
+  GROUP_CNT: number;
+}
+
+/** searchRoleSimilar `multiFolder` — 화면이 여러 폴더에 흩어진 역할. FOLDER_PATHS = 경로 목록 글. */
+export interface SimMultiFolderRow {
+  ROLE_ID: string;
+  FOLDER_CNT: number;
+  FOLDER_PATHS: string | null;
+}
+
+/** searchRoleSimilar `groupPlus` — 기존 그룹 + 역할 하나. */
+export interface SimGroupPlusRow {
+  ROLE_GROUP_ID: string;
+  BASE_GROUP_ID: string;
+  ADDED_ROLE_ID: string;
+}
+
+export interface RoleSimilarResult {
+  roles: RoleSimRow[];
+  pairs: SimPairRow[];
+  contains: SimContainRow[];
+  plus: SimPlusRow[];
+  noUser: SimNoUserRow[];
+  multiFolder: SimMultiFolderRow[];
+  groupPlus: SimGroupPlusRow[];
+}
+
+/** searchRoleCompare(api.compareRoles) `summary` — 한 줄. */
+export interface CompareSummaryRow {
+  ROLE_A: string;
+  ROLE_B: string;
+  SAME_PCT: number;
+  SCREEN_PCT: number;
+  A_IN_B_PCT: number;
+  B_IN_A_PCT: number;
+  USER_CNT_A: number;
+  USER_CNT_B: number;
+  GROUP_CNT_A: number;
+  GROUP_CNT_B: number;
+  BOTH_USER_CNT: number;
+}
+
+/** searchRoleCompare(api.compareRoles) `rows` — 낱개 값 하나. KIND B=버튼·P=팝업·-=값 없이 화면만. */
+export type CompareKind = "B" | "P" | "-";
+export type CompareSide = "BOTH" | "A" | "B";
+export interface CompareLineRow {
+  OBJECT_ID: string;
+  OBJECT_NM: string | null;
+  KIND: CompareKind;
+  VALUE: string | null;
+  SIDE: CompareSide;
+}
+
+export interface CompareRolesResult {
+  summary: CompareSummaryRow[];
+  rows: CompareLineRow[];
+}
+
+/** searchObjRoles `roles` — 이 화면을 가진 역할. SYSADMIN_YN=Y 줄이 맨 위(값 = 오브젝트 허용 값). */
+export interface ObjRoleRow {
+  ROLE_ID: string;
+  ROLE_NM: string | null;
+  ROLE_USE_TP: YN | null;
+  BTN_PERM: string | null;
+  POPUP_PERM: string | null;
+  SYSADMIN_YN: YN;
 }
 
 // ── apply (2단계) ────────────────────────────────────────────
@@ -309,6 +446,8 @@ export interface ApplyParams {
   /** 잃는 사람이 있어도 적용할지. N 이면 서버가 PERM_NEED_CONFIRM 으로 막는다. */
   confirmLoss: YN;
   memo: string;
+  /** 비슷한 역할(WARN) 사유. 5자 미만이면 서버가 PERM_SIM_REASON 으로 막는다(A23). */
+  simReason?: string;
 }
 
 export interface ApplyResultRow {
@@ -444,4 +583,10 @@ export interface PermBenchApi {
   apply(params: ApplyParams): Promise<ApplyResult>;
   searchHistory(params: SearchHistoryParams): Promise<SearchHistoryResult>;
   searchHistoryDtl(params: { applyId: string }): Promise<SearchHistoryDtlResult>;
+  /** 비슷한 역할 보고서·칩(params 없음). */
+  searchRoleSimilar(): Promise<RoleSimilarResult>;
+  /** 두 역할 비교(action searchRoleCompare). roleB 가 비면 서버가 roleA 와 가장 비슷한 역할을 고른다. */
+  compareRoles(params: { roleA: string; roleB?: string }): Promise<CompareRolesResult>;
+  /** 이 화면을 가진 역할. SYSADMIN 이 맨 위 줄. */
+  searchObjRoles(params: { objectId: string }): Promise<{ roles: ObjRoleRow[] }>;
 }

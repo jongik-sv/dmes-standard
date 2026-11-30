@@ -2,6 +2,7 @@
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
  * 내용: commPermBench 11 action 끝에서 끝 시험 — OASIS 실제 경로(BPMN → commPermBenchService) + Oracle 시험 PDB(네이티브 SQL 실행 포함)
+ * 수정: 2026-11-30 role-dedup-p1 R7 — searchObjRoles(commPermBenchObjRolesService) 시험 추가
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench;
 
@@ -18,6 +19,7 @@ import com.dongkuk.dmes.cactus.web.response.CactusResponse;
 import com.dongkuk.dmes.cactus.web.response.GridResult;
 import com.dongkuk.dmes.mcm.adapter.McmBusinessErrorTranslator;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
+import com.dongkuk.dmes.mcm.csa.commObjMng.query.CommObjMngQuery;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermBenchMenuCache;
 import com.dongkuk.dmes.mcm.init.seed.McmMenuSeeder;
 import com.dongkuk.dmes.mcm.init.seed.SeedSupport;
@@ -46,6 +48,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -142,7 +145,7 @@ class CommPermBenchOasisServiceTest {
                 + " VALUES ('objA', '화면A', 'mcm', 'Y', 'search,save,excelDown', NULL)");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
                 + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'csa')");
-        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 11 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
+        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 14 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
         tx.executeWithoutResult(s -> new McmMenuSeeder(new SeedSupport(
                 SharedEntityManagerCreator.createSharedEntityManager(ctx.getBean(EntityManagerFactory.class))))
                 .seedPermBenchMenu());
@@ -248,9 +251,10 @@ class CommPermBenchOasisServiceTest {
         Map<String, Object> bench = rowWith(perms, "OBJECT_ID", "commPermBench");
         assertThat(bench).containsEntry("OBJECT_NM", "권한 작업대").containsEntry("MENU_PATH", "공통관리 › 시스템관리 › 권한 작업대")
                 .containsEntry("BTN_PERM", "searchBench,explain");
-        assertThat(String.valueOf(bench.get("OBJ_BTN_PERM")).split(",")).hasSize(11).contains("apply", "searchHistoryDtl");
+        assertThat(String.valueOf(bench.get("OBJ_BTN_PERM")).split(",")).hasSize(14).contains("apply", "searchHistoryDtl", "searchObjRoles", "searchRoleSimilar", "searchRoleCompare");
         assertThat(String.valueOf(bench.get("OBJ_READ_PERM")).split(","))
-                .containsExactlyInAnyOrder("explain", "searchBench", "searchHistory", "searchHistoryDtl", "searchMenuTree", "searchRolePerm");
+                .containsExactlyInAnyOrder("explain", "searchBench", "searchHistory", "searchHistoryDtl", "searchMenuTree", "searchRolePerm",
+                        "searchObjRoles", "searchRoleSimilar", "searchRoleCompare");
         assertThat(rowWith(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", "search").containsEntry("OBJ_READ_PERM", "search");
 
         assertError(call("searchRolePerm", Map.of("roleId", "R_NONE"), Map.of()), "PERM_BAD_VALUE:");
@@ -338,6 +342,23 @@ class CommPermBenchOasisServiceTest {
         assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_VIEW' AND OBJECT_ID = 'objA'",
                 String.class)).isEqualTo("search,excelDown");
         assertThat(count("TB_MCM_SEC_PERM_HIS")).isZero();
+    }
+
+    // ── 역할 중복 방지 1단계(2026-11-30) ───────────────────────────────
+
+    @Test
+    @DisplayName("searchObjRoles — grids.roles.rows: SYSADMIN 맨 위(오브젝트 허용 값, SYSADMIN_YN=Y), 이어서 직무 퍼미션 줄, 빈·없는 objectId PERM_BAD_VALUE")
+    void searchObjRoles() {
+        List<Map<String, Object>> roles = grid(ok(call("searchObjRoles", Map.of("objectId", "objA"), Map.of())), "roles");
+        assertThat(roles).extracting(r -> r.get("ROLE_ID")).containsExactly("SYSADMIN", "R_VIEW");
+        assertThat(new ArrayList<>(roles.get(0).keySet())).containsExactly(
+                "ROLE_ID", "ROLE_NM", "ROLE_USE_TP", "BTN_PERM", "POPUP_PERM", "SYSADMIN_YN");
+        assertThat(roles.get(0)).containsEntry("BTN_PERM", "search,save,excelDown").containsEntry("SYSADMIN_YN", "Y");
+        assertThat(roles.get(1)).containsEntry("ROLE_NM", "조회 역할").containsEntry("ROLE_USE_TP", "Y")
+                .containsEntry("BTN_PERM", "search").containsEntry("SYSADMIN_YN", "N");
+
+        assertError(call("searchObjRoles", Map.of("objectId", " "), Map.of()), "PERM_BAD_VALUE:");
+        assertError(call("searchObjRoles", Map.of("objectId", "objNone"), Map.of()), "PERM_BAD_VALUE:");
     }
 
     // ── 도우미 ─────────────────────────────────────────────────────────
@@ -442,6 +463,7 @@ class CommPermBenchOasisServiceTest {
             basePackages = {"com.dongkuk.dmes.mcm.csa.commPermBench", "com.dongkuk.dmes.mcm.csa.commPerm",
                     "com.dongkuk.dmes.mcm.security.perm"},
             excludeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = Configuration.class))
+    @Import(CommObjMngQuery.class) // searchObjRoles(PermObjRolesService)가 rolePermsOfObject 를 쓴다
     static class Config {
 
         @Bean(destroyMethod = "close")

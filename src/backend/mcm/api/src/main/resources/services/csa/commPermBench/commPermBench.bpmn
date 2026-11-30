@@ -12,6 +12,8 @@
 
     정본: docs/perm-bench/decompose.md §0.3. 1단계 = searchBench·searchMenuTree·explain·searchRolePerm,
     2단계 = loadDraft·saveDraft·discardDraft·impact·apply·searchHistory·searchHistoryDtl.
+    역할 중복 방지 1단계(2026-11-30) = searchObjRoles(bean commPermBenchObjRolesService) ·
+    searchRoleSimilar·searchRoleCompare(bean commPermBenchSimService).
 
     OASIS executor 가 actionGateway 의 input='action' 으로 분기(sequenceFlow name = action 이름).
     serviceTask 는 Spring bean 'commPermBenchService' 의 method 호출. grid 하나인 action 은 List 반환 + output="<grid>"
@@ -53,6 +55,9 @@
       <bpmn:outgoing>flow_apply</bpmn:outgoing>
       <bpmn:outgoing>flow_searchHistory</bpmn:outgoing>
       <bpmn:outgoing>flow_searchHistoryDtl</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchObjRoles</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchRoleSimilar</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchRoleCompare</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
     <!-- ─────────── action: searchBench — 사람·그룹·역할 목록과 연결(users·groups·roles·userGroups·groupRoles) ─────────── -->
@@ -250,6 +255,59 @@
       <bpmn:incoming>flow_searchHistoryDtl_end</bpmn:incoming>
     </bpmn:endEvent>
 
+    <!-- ─────────── action: searchObjRoles — 이 화면을 가진 역할(roles), SYSADMIN 맨 위 (role-dedup item 7) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchObjRoles" name="searchObjRoles" sourceRef="actionGateway" targetRef="searchObjRolesTask" />
+    <bpmn:serviceTask id="searchObjRolesTask" name="이 화면을 가진 역할 조회" camunda:class="commPermBenchObjRolesService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchObjRoles" />
+          <camunda:property name="output" value="roles" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchSearchObjRolesRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchObjRoles</bpmn:incoming>
+      <bpmn:outgoing>flow_searchObjRoles_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchObjRoles_end" sourceRef="searchObjRolesTask" targetRef="endSearchObjRoles" />
+    <bpmn:endEvent id="endSearchObjRoles">
+      <bpmn:incoming>flow_searchObjRoles_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchRoleSimilar — 비슷한 역할 보고서·칩(roles·pairs·contains·plus·noUser·multiFolder·groupPlus). params 없음. bean 은 S456 몫 ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchRoleSimilar" name="searchRoleSimilar" sourceRef="actionGateway" targetRef="searchRoleSimilarTask" />
+    <bpmn:serviceTask id="searchRoleSimilarTask" name="비슷한 역할 조회" camunda:class="commPermBenchSimService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchRoleSimilar" />
+          <camunda:property name="output" value="result" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchRoleSimilar</bpmn:incoming>
+      <bpmn:outgoing>flow_searchRoleSimilar_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchRoleSimilar_end" sourceRef="searchRoleSimilarTask" targetRef="endSearchRoleSimilar" />
+    <bpmn:endEvent id="endSearchRoleSimilar">
+      <bpmn:incoming>flow_searchRoleSimilar_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchRoleCompare — 두 역할 비교(summary·rows). params roleA·roleB. bean·dto 는 S456 몫 ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchRoleCompare" name="searchRoleCompare" sourceRef="actionGateway" targetRef="searchRoleCompareTask" />
+    <bpmn:serviceTask id="searchRoleCompareTask" name="두 역할 비교" camunda:class="commPermBenchSimService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchRoleCompare" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchCompareRolesRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchRoleCompare</bpmn:incoming>
+      <bpmn:outgoing>flow_searchRoleCompare_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchRoleCompare_end" sourceRef="searchRoleCompareTask" targetRef="endSearchRoleCompare" />
+    <bpmn:endEvent id="endSearchRoleCompare">
+      <bpmn:incoming>flow_searchRoleCompare_end</bpmn:incoming>
+    </bpmn:endEvent>
+
   </bpmn:process>
 
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
@@ -325,6 +383,24 @@
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="endSearchHistoryDtl_di" bpmnElement="endSearchHistoryDtl">
         <dc:Bounds x="640" y="852" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchObjRolesTask_di" bpmnElement="searchObjRolesTask">
+        <dc:Bounds x="370" y="920" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchObjRoles_di" bpmnElement="endSearchObjRoles">
+        <dc:Bounds x="640" y="932" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchRoleSimilarTask_di" bpmnElement="searchRoleSimilarTask">
+        <dc:Bounds x="370" y="1000" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchRoleSimilar_di" bpmnElement="endSearchRoleSimilar">
+        <dc:Bounds x="640" y="1012" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchRoleCompareTask_di" bpmnElement="searchRoleCompareTask">
+        <dc:Bounds x="370" y="1080" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchRoleCompare_di" bpmnElement="endSearchRoleCompare">
+        <dc:Bounds x="640" y="1092" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="flow_to_gw_di" bpmnElement="flow_to_gw">
         <di:waypoint x="188" y="500" />
@@ -428,6 +504,33 @@
       <bpmndi:BPMNEdge id="flow_searchHistoryDtl_end_di" bpmnElement="flow_searchHistoryDtl_end">
         <di:waypoint x="590" y="870" />
         <di:waypoint x="640" y="870" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchObjRoles_di" bpmnElement="flow_searchObjRoles">
+        <di:waypoint x="270" y="475" />
+        <di:waypoint x="270" y="950" />
+        <di:waypoint x="370" y="950" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchObjRoles_end_di" bpmnElement="flow_searchObjRoles_end">
+        <di:waypoint x="590" y="950" />
+        <di:waypoint x="640" y="950" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleSimilar_di" bpmnElement="flow_searchRoleSimilar">
+        <di:waypoint x="270" y="475" />
+        <di:waypoint x="270" y="1030" />
+        <di:waypoint x="370" y="1030" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleSimilar_end_di" bpmnElement="flow_searchRoleSimilar_end">
+        <di:waypoint x="590" y="1030" />
+        <di:waypoint x="640" y="1030" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleCompare_di" bpmnElement="flow_searchRoleCompare">
+        <di:waypoint x="270" y="475" />
+        <di:waypoint x="270" y="1110" />
+        <di:waypoint x="370" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleCompare_end_di" bpmnElement="flow_searchRoleCompare_end">
+        <di:waypoint x="590" y="1110" />
+        <di:waypoint x="640" y="1110" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

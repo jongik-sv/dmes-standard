@@ -30,6 +30,8 @@ import {
   type BenchRoleRow,
   type BenchUserGroupRow,
   type BenchUserRow,
+  type CompareLineRow,
+  type CompareRolesResult,
   type DraftResult,
   type ExplainButtonRow,
   type ExplainParams,
@@ -39,11 +41,14 @@ import {
   type HistoryRow,
   type ImpactResult,
   type ImpactRow,
+  type ObjRoleRow,
   type PermBenchApi,
   type PermChangeRow,
   type PermDenyReason,
   type PermSource,
   type RolePermRow,
+  type RoleSimilarResult,
+  type SimCheckRow,
   type SaveDraftRequest,
   type SearchBenchParams,
   type SearchBenchResult,
@@ -598,6 +603,150 @@ function impactOf(before: MockGraph, after: MockGraph): ImpactResult {
   };
 }
 
+// ── 역할 중복 방지 가짜 자료 (role-copy-dedup 1단계, phase1-contract.md §3) ──────────
+
+/**
+ * searchRoleSimilar 가짜 결과 — 화면 확인용 예시(그래프에서 계산하지 않는다). 종류마다 한 줄 이상:
+ * 유사(pairs·roles 칩) · 동일(SAME_YN=Y) · 포함(contains) · 기존+조금(plus) · 사용자 없음(noUser) · 폴더 여러 곳(multiFolder) · 그룹(groupPlus).
+ */
+export const MOCK_ROLE_SIMILAR: RoleSimilarResult = {
+  roles: [
+    { ROLE_ID: "ROLE_GL_OPERATOR", SIM_ROLE_ID: "ROLE_CR_OPERATOR", SAME_PCT: 92.3, SAME_YN: "N", FOLDER_CNT: 4 },
+    { ROLE_ID: "ROLE_CR_OPERATOR", SIM_ROLE_ID: "ROLE_GL_OPERATOR", SAME_PCT: 92.3, SAME_YN: "N", FOLDER_CNT: 5 },
+    { ROLE_ID: "ROLE_OLD_REPORT", SIM_ROLE_ID: "ROLE_MDM_OWNER", SAME_PCT: 100.0, SAME_YN: "Y", FOLDER_CNT: 1 },
+    { ROLE_ID: "ROLE_MDM_OWNER", SIM_ROLE_ID: "ROLE_OLD_REPORT", SAME_PCT: 100.0, SAME_YN: "Y", FOLDER_CNT: 3 },
+    { ROLE_ID: "ROLE_VIEWER", SIM_ROLE_ID: null, SAME_PCT: null, SAME_YN: "N", FOLDER_CNT: 5 },
+    { ROLE_ID: "ROLE_QC_MANAGER", SIM_ROLE_ID: "ROLE_QC_INSPECTOR", SAME_PCT: 81.5, SAME_YN: "N", FOLDER_CNT: 4 },
+  ],
+  pairs: [
+    { ROLE_A: "ROLE_CR_OPERATOR", ROLE_B: "ROLE_GL_OPERATOR", SAME_PCT: 92.3, SCREEN_PCT: 94.1, USER_CNT_A: 186, USER_CNT_B: 142, GROUP_CNT_A: 1, GROUP_CNT_B: 1 },
+    { ROLE_A: "ROLE_MDM_OWNER", ROLE_B: "ROLE_OLD_REPORT", SAME_PCT: 100.0, SCREEN_PCT: 100.0, USER_CNT_A: 9, USER_CNT_B: 11, GROUP_CNT_A: 1, GROUP_CNT_B: 1 },
+  ],
+  contains: [
+    { SMALL_ROLE_ID: "ROLE_VIEWER", BIG_ROLE_ID: "ROLE_LOGI_STAFF", CONTAIN_PCT: 93.8, SAME_PCT: 41.2, OUTSIDE_CNT: 2, SMALL_USER_CNT: 532, BOTH_USER_CNT: 64 },
+  ],
+  plus: [
+    { ROLE_ID: "ROLE_QC_MANAGER", BASE_ROLE_ID: "ROLE_QC_INSPECTOR", CONTAIN_PCT: 97.4, ADDED_OBJECT_IDS: "mqc0501,mqc0502", ALT_ROLE_IDS: "ROLE_VIEWER", USER_CNT: 7, GROUP_CNT: 1 },
+  ],
+  noUser: [
+    { ROLE_ID: "ROLE_MDM_EDITOR", ROLE_NM: "기준정보 편집자", GROUP_CNT: 1 },
+  ],
+  multiFolder: [
+    { ROLE_ID: "ROLE_VIEWER", FOLDER_CNT: 5, FOLDER_PATHS: "공통 > 게시판, 계획 > 스케줄, 생산 > 실적, 물류 > 재고, 설비 > 설비 현황" },
+  ],
+  groupPlus: [
+    { ROLE_GROUP_ID: "RG_QC_TEAM", BASE_GROUP_ID: "RG_QC_LEAD", ADDED_ROLE_ID: "ROLE_VIEWER" },
+  ],
+};
+
+/**
+ * impact `similar` 가짜 — 초안이 바꾼 역할(ROLE_OBJ KEY1)마다 한 줄. 예시 역할 두 개만 걸린다(MOCK_ROLE_SIMILAR 와 맞춤):
+ * ROLE_GL_OPERATOR = WARN(NEAR, ROLE_CR_OPERATOR 92.3%) · ROLE_OLD_REPORT = BLOCK(SAME, ROLE_MDM_OWNER). 그 밖은 OK(NONE).
+ */
+export const MOCK_SIM_CHECKS: Readonly<Record<string, SimCheckRow>> = {
+  ROLE_GL_OPERATOR: {
+    ROLE_ID: "ROLE_GL_OPERATOR", VERDICT: "WARN", REASON_CD: "NEAR", SIM_ROLE_ID: "ROLE_CR_OPERATOR",
+    SAME_PCT: 92.3, SCREEN_PCT: 94.1, CONTAIN_PCT: 95.0, DIFF_CNT: 6,
+    PLUS_BASE_ROLE_ID: null, PLUS_OBJECT_IDS: null, ALT_ROLE_IDS: null,
+  },
+  ROLE_OLD_REPORT: {
+    ROLE_ID: "ROLE_OLD_REPORT", VERDICT: "BLOCK", REASON_CD: "SAME", SIM_ROLE_ID: "ROLE_MDM_OWNER",
+    SAME_PCT: 100.0, SCREEN_PCT: 100.0, CONTAIN_PCT: 100.0, DIFF_CNT: 0,
+    PLUS_BASE_ROLE_ID: null, PLUS_OBJECT_IDS: null, ALT_ROLE_IDS: null,
+  },
+};
+
+export function mockSimChecks(changes: readonly PermChangeRow[]): SimCheckRow[] {
+  const roles = [...new Set(changes.filter((c) => c.TP === "ROLE_OBJ").map((c) => c.KEY1))];
+  return roles.map((r) => MOCK_SIM_CHECKS[r] ?? {
+    ROLE_ID: r, VERDICT: "OK", REASON_CD: "NONE", SIM_ROLE_ID: null, SAME_PCT: null, SCREEN_PCT: null,
+    CONTAIN_PCT: null, DIFF_CNT: null, PLUS_BASE_ROLE_ID: null, PLUS_OBJECT_IDS: null, ALT_ROLE_IDS: null,
+  });
+}
+
+/** 역할 하나의 낱개 값 "OBJ|B|tok" · "OBJ|P|tok" · "OBJ|-|"(값 없이 화면만). core RoleSimilarity.tokens 흉내. */
+function mockTokens(g: MockGraph, roleId: string): Set<string> {
+  const out = new Set<string>();
+  for (const [oid, p] of g.perms.get(roleId) ?? []) {
+    if (!p.btn.length && !p.popup.length) out.add(`${oid}|-|`);
+    for (const b of p.btn) out.add(`${oid}|B|${b}`);
+    for (const b of p.popup) out.add(`${oid}|P|${b}`);
+  }
+  return out;
+}
+
+const pct1 = (n: number, d: number): number => (d ? Math.round((n * 1000) / d) / 10 : 0);
+
+/** 역할을 그룹 거쳐 받는 사람. */
+function mockUsersOf(g: MockGraph, roleId: string): Set<string> {
+  const groups = new Set([...g.groupRoles].filter(([, rs]) => rs.includes(roleId)).map(([gid]) => gid));
+  return new Set([...g.userGroups].filter(([, gs]) => gs.some((x) => groups.has(x))).map(([uid]) => uid));
+}
+
+const mockGroupCnt = (g: MockGraph, roleId: string): number => [...g.groupRoles.values()].filter((rs) => rs.includes(roleId)).length;
+
+/** compareRoles 가짜 계산 — roleB 가 비면 낱개 값이 가장 많이 겹치는 역할(SYSADMIN 제외). */
+export function mockCompareRoles(g: MockGraph, roleA: string, roleB?: string): CompareRolesResult {
+  const ta = mockTokens(g, roleA);
+  let b = roleB || "";
+  if (!b) {
+    let best = -1;
+    for (const r of g.roles) {
+      if (r.id === roleA || r.id === PERM_SYSADMIN_ROLE_ID) continue;
+      const tb = mockTokens(g, r.id);
+      const common = [...ta].filter((t) => tb.has(t)).length;
+      const pct = pct1(common, new Set([...ta, ...tb]).size);
+      if (pct > best) { best = pct; b = r.id; }
+    }
+  }
+  const tb = mockTokens(g, b);
+  const common = [...ta].filter((t) => tb.has(t)).length;
+  const screens = (t: Set<string>) => new Set([...t].map((x) => x.split("|")[0]));
+  const sa = screens(ta), sb = screens(tb);
+  const ua = mockUsersOf(g, roleA), ub = mockUsersOf(g, b);
+  const rows: CompareLineRow[] = [...new Set([...ta, ...tb])].sort().map((t) => {
+    const [oid, kind, value] = t.split("|");
+    return {
+      OBJECT_ID: oid,
+      OBJECT_NM: g.objects.get(oid)?.name ?? null,
+      KIND: kind as CompareLineRow["KIND"],
+      VALUE: value || null,
+      SIDE: ta.has(t) && tb.has(t) ? "BOTH" : ta.has(t) ? "A" : "B",
+    };
+  });
+  return {
+    summary: [{
+      ROLE_A: roleA, ROLE_B: b,
+      SAME_PCT: pct1(common, new Set([...ta, ...tb]).size),
+      SCREEN_PCT: pct1([...sa].filter((x) => sb.has(x)).length, new Set([...sa, ...sb]).size),
+      A_IN_B_PCT: pct1(common, ta.size), B_IN_A_PCT: pct1(common, tb.size),
+      USER_CNT_A: ua.size, USER_CNT_B: ub.size,
+      GROUP_CNT_A: mockGroupCnt(g, roleA), GROUP_CNT_B: mockGroupCnt(g, b),
+      BOTH_USER_CNT: [...ua].filter((u) => ub.has(u)).length,
+    }],
+    rows,
+  };
+}
+
+/** searchObjRoles 가짜 — SYSADMIN 맨 위(값 = 오브젝트 허용 값), 이어서 퍼미션 가진 역할(ROLE_ID 순). */
+export function mockObjRoles(g: MockGraph, objectId: string): ObjRoleRow[] {
+  const obj = g.objects.get(objectId);
+  const out: ObjRoleRow[] = [];
+  const sys = g.roles.find((r) => r.id === PERM_SYSADMIN_ROLE_ID);
+  if (sys) {
+    out.push({ ROLE_ID: sys.id, ROLE_NM: sys.name, ROLE_USE_TP: sys.use, BTN_PERM: obj ? joinTokens(obj.btn) : null,
+      POPUP_PERM: obj && obj.popup.length ? joinTokens(obj.popup) : null, SYSADMIN_YN: "Y" });
+  }
+  for (const r of [...g.roles].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (r.id === PERM_SYSADMIN_ROLE_ID) continue;
+    const p = g.perms.get(r.id)?.get(objectId);
+    if (!p) continue;
+    out.push({ ROLE_ID: r.id, ROLE_NM: r.name, ROLE_USE_TP: r.use, BTN_PERM: p.btn.length ? joinTokens(p.btn) : null,
+      POPUP_PERM: p.popup.length ? joinTokens(p.popup) : null, SYSADMIN_YN: "N" });
+  }
+  return out;
+}
+
 // ── 가짜 API ─────────────────────────────────────────────────
 
 export interface MockPermBenchOptions {
@@ -783,7 +932,7 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
     },
 
     async impact() {
-      return wait(impactOf(cur, applyMockChanges(cur, changes)));
+      return wait({ ...impactOf(cur, applyMockChanges(cur, changes)), similar: mockSimChecks(changes) });
     },
 
     async apply(params: ApplyParams): Promise<ApplyResult> {
@@ -856,6 +1005,20 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
       // dtl = SEQ_NO 오름차순. 모르는 applyId 는 빈 목록
       const rows = (dtl.get(params.applyId) ?? []).slice().sort((a, b) => a.SEQ_NO - b.SEQ_NO);
       return wait({ dtl: rows });
+    },
+
+    async searchRoleSimilar() {
+      return wait(structuredClone(MOCK_ROLE_SIMILAR));
+    },
+
+    async compareRoles(params: { roleA: string; roleB?: string }) {
+      return wait(mockCompareRoles(cur, params.roleA, params.roleB));
+    },
+
+    async searchObjRoles(params: { objectId: string }) {
+      if (!params.objectId?.trim()) throw new PermApplyError("PERM_BAD_VALUE", "objectId 가 비었습니다");
+      if (!cur.objects.has(params.objectId.trim())) throw new PermApplyError("PERM_BAD_VALUE", `없는 오브젝트입니다: ${params.objectId.trim()}`);
+      return wait({ roles: mockObjRoles(cur, params.objectId.trim()) });
     },
   };
 }
