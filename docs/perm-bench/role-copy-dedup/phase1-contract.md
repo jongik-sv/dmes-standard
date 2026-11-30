@@ -86,7 +86,7 @@ public final class RoleSimilarity {
   - `noUser{ROLE_ID,ROLE_NM,GROUP_CNT}`(생성 30일 미만 제외)
   - `multiFolder{ROLE_ID,FOLDER_CNT,FOLDER_PATHS}`
   - `groupPlus{ROLE_GROUP_ID,BASE_GROUP_ID,ADDED_ROLE_ID}`
-- `compareRoles` / bean `commPermBenchSimService` / params `roleA`, `roleB`(비면 roleA 와 가장 비슷한 역할) / output `result`:
+- `searchRoleCompare`(15:35 변경 — 조회 프리셋 이름 규칙. FE 메서드 이름은 compareRoles) / bean `commPermBenchSimService` / params `roleA`, `roleB`(비면 roleA 와 가장 비슷한 역할) / output `result`:
   - `summary{ROLE_A,ROLE_B,SAME_PCT,SCREEN_PCT,A_IN_B_PCT,B_IN_A_PCT,USER_CNT_A,USER_CNT_B,GROUP_CNT_A,GROUP_CNT_B,BOTH_USER_CNT}`
   - `rows{OBJECT_ID,OBJECT_NM,KIND(B|P|-),VALUE,SIDE(BOTH|A|B)}`
 - `searchObjRoles` / bean `commPermBenchObjRolesService` / params `objectId` / output `roles{ROLE_ID,ROLE_NM,ROLE_USE_TP,BTN_PERM,POPUP_PERM,SYSADMIN_YN}`(SYSADMIN 맨 위). `CommObjMngQuery.rolePermsOfObject` 재사용
