@@ -9,6 +9,8 @@ import { Modal } from "@dk-oasis/shared/modal";
 import { Button, Checkbox } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { benchErrorText } from "./draft";
+import { pickKeep } from "./clean";
+import type { SplitTp } from "./types";
 import { buildCompareLines, buildCompareView, COMPARE_STATUS_TEXT, itemText, REPORT_CSS, roleLabel, type CompareItem, type CompareStatus, type CompareRolesResult, type SimApi } from "./report";
 
 export interface CompareModalProps {
@@ -19,11 +21,15 @@ export interface CompareModalProps {
   onClose: () => void;
   /** 역할 ID → 이름(bench 역할 목록). 없으면 ID 만 보인다. */
   roleName?: (roleId: string) => string | undefined;
+  /** 「합치기」 — 남길 역할 A·없앨 역할 B(받는 사람이 많은 쪽을 남김). 없으면 버튼 없음. */
+  onMerge?: (keepRoleId: string, retireRoleId: string) => void;
+  /** 「나누기」 — 비교한 역할 A 를 나눈다. 없으면 버튼 없음. */
+  onSplit?: (roleId: string, tp: SplitTp) => void;
 }
 
 const tokClass = (i: CompareItem) => (i.side === "A" ? "pbr-tok a" : i.side === "B" ? "pbr-tok b" : "pbr-tok");
 
-export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose, roleName }: CompareModalProps) {
+export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose, roleName, onMerge, onSplit }: CompareModalProps) {
   const [data, setData] = useState<CompareRolesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -70,7 +76,23 @@ export const CompareModal = memo(function CompareModal({ api, roleA, roleB, open
   }, [s, roleName]);
 
   return (
-    <Modal open={opened} title="역할 비교" size="xl" onClose={onClose} closeOnClickOutside footer={<Button onClick={onClose}>닫기</Button>}>
+    <Modal open={opened} title="역할 비교" size="xl" onClose={onClose} closeOnClickOutside footer={
+        <>
+          {s && onMerge && (
+            <Button
+              onClick={() => {
+                const k = pickKeep(s.ROLE_A, s.ROLE_B, s.USER_CNT_A, s.USER_CNT_B);
+                onMerge(k.keep, k.retire);
+              }}
+            >
+              합치기
+            </Button>
+          )}
+          {s && onSplit && <Button onClick={() => onSplit(s.ROLE_A, "FOLDER")}>A 나누기</Button>}
+          <Button onClick={onClose}>닫기</Button>
+        </>
+      }
+    >
       <style href="mcm-perm-bench-report" precedence="default">
         {REPORT_CSS}
       </style>

@@ -18,8 +18,8 @@ import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle 
 import { createPermBenchApi } from "./api";
 import { useReloadOnReturn } from "./nav";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
-import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type YN } from "./types";
-import { benchErrorText, localDate, needConfirmText, putChange, scopeNames } from "./draft";
+import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
+import { benchErrorText, localDate, needConfirmText, putChange, scopeNames, type DraftMap } from "./draft";
 import { BenchContext, type BenchCtx } from "./parts";
 import { PeopleCol } from "./PeopleCol";
 import { GroupCol } from "./GroupCol";
@@ -32,6 +32,9 @@ import { SimilarReportModal } from "./SimilarReportModal";
 import { CompareModal } from "./CompareModal";
 import { RoleAddModal } from "./RoleAddModal";
 import { RoleEditModal } from "./RoleEditModal";
+import { MergeModal } from "./MergeModal";
+import { SplitModal } from "./SplitModal";
+import { overlapText } from "./clean";
 import { applyRoleEdit, type RoleUpdPatch } from "./roleAddForm";
 import { TeamMoveModal } from "./TeamMoveModal";
 import { MemberAddModal } from "./MemberAddModal";
@@ -101,6 +104,56 @@ export default function CommPermBenchPage() {
   const onPeriodOpen = useCallback(() => setPeriodOpen(true), []);
   const onPeriodClose = useCallback(() => setPeriodOpen(false), []);
   const onRoleAddOpen = useCallback(() => setRoleAddOpen(true), []);
+  // 합치기·나누기 창(3단계). 초안이 그 역할을 이미 고쳤으면 열지 않는다(계획은 CUR 기준)
+  const [mergeReq, setMergeReq] = useState<{ keep: string; retire: string } | null>(null);
+  const [splitReq, setSplitReq] = useState<{ roleId: string; tp: SplitTp } | null>(null);
+  const roleNameOf = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM ?? id, [bench]);
+  const existingRoleIds = useMemo(() => (bench?.roles ?? []).map((r) => r.ROLE_ID), [bench]);
+  const { draft: draftMap, mutate: draftMutate } = draft;
+  const guardOverlap = useCallback(
+    (ids: string[]): boolean => {
+      const msg = overlapText(draftMap, ids);
+      if (msg) showMessage({ message: msg, alertType: "warning" });
+      return !msg;
+    },
+    [draftMap, showMessage],
+  );
+  const onMerge = useCallback(
+    (keep: string, retire: string) => {
+      if (!guardOverlap([keep, retire])) return;
+      setReportOpen(false);
+      setCompare(null);
+      setMergeReq({ keep, retire });
+    },
+    [guardOverlap],
+  );
+  const onSplit = useCallback(
+    (roleId: string, tp: SplitTp) => {
+      if (!guardOverlap([roleId])) return;
+      setReportOpen(false);
+      setCompare(null);
+      setSplitReq({ roleId, tp });
+    },
+    [guardOverlap],
+  );
+  const onMergeClose = useCallback(() => setMergeReq(null), []);
+  const onSplitClose = useCallback(() => setSplitReq(null), []);
+  const onMergeConfirm = useCallback(
+    (apply: (d: DraftMap) => DraftMap, keep: string, retire: string) => {
+      draftMutate(apply);
+      setMergeReq(null);
+      actions.setFlash(`「${roleNameOf(retire)}」을(를) 「${roleNameOf(keep)}」에 합치는 초안을 담았습니다. 초안 영향에서 잃는 사람을 확인합니다`);
+    },
+    [draftMutate, actions, roleNameOf],
+  );
+  const onSplitConfirm = useCallback(
+    (apply: (d: DraftMap) => DraftMap, roleId: string) => {
+      draftMutate(apply);
+      setSplitReq(null);
+      actions.setFlash(`「${roleNameOf(roleId)}」을(를) 나누는 초안을 담았습니다. 초안 영향에서 잃는 사람이 0명인지 확인합니다`);
+    },
+    [draftMutate, actions, roleNameOf],
+  );
   const [editRoleId, setEditRoleId] = useState<string | null>(null);
   const onEditRole = useCallback((id: string) => setEditRoleId(id), []);
   const onEditClose = useCallback(() => setEditRoleId(null), []);
@@ -446,12 +499,14 @@ export default function CommPermBenchPage() {
                 )}
                 {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
                 {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
-                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} />}
+                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} onMerge={canEdit ? onMerge : undefined} onSplit={canEdit ? onSplit : undefined} />}
                 {roleAddOpen && <RoleAddModal roles={bench?.roles ?? []} groups={bench?.groups ?? []} onConfirm={onRoleAddConfirm} onClose={onRoleAddClose} />}
                 {editRoleId && bench?.roleById.get(editRoleId) && <RoleEditModal role={bench.roleById.get(editRoleId)!} base={base?.roleById.get(editRoleId)} onConfirm={onEditConfirm} onClose={onEditClose} />}
                 {periodOpen && bench && <MemberAddModal bench={bench} userId={userId} groupId={groupId} today={today} onConfirm={onPeriodConfirm} onClose={onPeriodClose} />}
+                {mergeReq && <MergeModal api={api} keepRoleId={mergeReq.keep} retireRoleId={mergeReq.retire} roleName={roleNameOf} onConfirm={onMergeConfirm} onClose={onMergeClose} />}
+                {splitReq && <SplitModal api={api} roleId={splitReq.roleId} initialTp={splitReq.tp} roleName={roleNameOf} existingRoleIds={existingRoleIds} groupRoles={base?.groupRoles} onConfirm={onSplitConfirm} onClose={onSplitClose} />}
                 {teamMoveOpen && bench && <TeamMoveModal bench={bench} userId={userId} today={today} onConfirm={onTeamMoveConfirm} onClose={onTeamMoveClose} />}
-                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} />}
+                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} onMerge={canEdit ? onMerge : undefined} onSplit={canEdit ? onSplit : undefined} />}
               </SimApiContext.Provider>
             </BenchContext.Provider>
           )}

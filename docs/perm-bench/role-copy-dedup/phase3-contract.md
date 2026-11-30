@@ -106,7 +106,7 @@ public final class RoleCleanPlan {
 | action | params | 결과 블록 |
 |---|---|---|
 | `searchMergePlan` | `keepRoleId`, `retireRoleId` | `summary`(1줄: KEEP·RETIRE·GROUP_CNT·GROUP_HAVE_KEEP_CNT·KEEP_ONLY_GAIN_USER_CNT·DATA_PERM_YN) · `groups`(ROLE_GROUP_ID·HAS_KEEP_YN) · `onlyRetire`(OBJECT_ID·OBJECT_NM·FOLDER_PATH·BTN_PERM·POPUP_PERM·REGISTER_YN·ADD_GAIN_USER_CNT·DROP_LOSE_USER_CNT) |
-| `searchSplitPlan` | `roleId`, `splitTp`(FOLDER\|SCREEN\|READEDIT\|PLUS), `screenParts`(SCREEN 만, `OBJ:1,OBJ:2,…`) | `summary`(ROLE_ID·SPLIT_TP·GROUP_CNT·USER_CNT·BLOCK_CD·DATA_PERM_YN·LOST_TOKENS) · `parts`(PART_NO·SUGGEST_ID·SUGGEST_NM·ROLE_KIND_TP·FOLDER_ID·FOLDER_PATH·REUSE_ROLE_ID·STANDARD_ROLE_ID) · `partPerms`(PART_NO·OBJECT_ID·OBJECT_NM·BTN_PERM·POPUP_PERM) · `screens`(OBJECT_ID·OBJECT_NM·FOLDER_ID·FOLDER_PATH, SCREEN 창 고르기용) · `groups`(ROLE_GROUP_ID) |
+| `searchSplitPlan` | `roleId`, `splitTp`(FOLDER\|SCREEN\|READEDIT\|PLUS), `screenParts`(SCREEN 만, `OBJ:0\|1\|2` 쉼표 목록, 2 = 둘 다) | `summary`(ROLE_ID·SPLIT_TP·GROUP_CNT·USER_CNT·BLOCK_CD·DATA_PERM_YN·LOST_TOKENS) · `parts`(PART_NO·SUGGEST_ID·SUGGEST_NM·ROLE_KIND_TP·FOLDER_ID·FOLDER_PATH·REUSE_ROLE_ID·STANDARD_ROLE_ID) · `partPerms`(PART_NO·OBJECT_ID·OBJECT_NM·BTN_PERM·POPUP_PERM) · `screens`(OBJECT_ID·OBJECT_NM·FOLDER_ID·FOLDER_PATH, SCREEN 창 고르기용) · `groups`(ROLE_GROUP_ID) |
 
 - 그래프 = `PermBenchGraphSource` 의 CUR(DB). 초안은 섞지 않는다(§3.6 「초안 겹침」)
 - 오류: 역할 없음·comparable 아님·keep=retire = `PERM_BAD_VALUE: role:R`. SYSADMIN·민감 역할(`rolesWithSysadminOnlyObjects`) = `PERM_FORBIDDEN: role:R`. K3 의 `IllegalArgumentException("role:R")` 는 P3 가 `PERM_BAD_VALUE` 로 옮기고, `parts` 의 `standardRoleId` 는 P3 가 DB 이름으로 채움. 막힘(`BLOCK_CD`)은 오류가 아니라 summary 로 돌려준다

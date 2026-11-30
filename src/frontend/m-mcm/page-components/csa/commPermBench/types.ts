@@ -796,6 +796,6 @@ export interface PermBenchApi {
   searchObjRoles(params: { objectId: string }): Promise<{ roles: ObjRoleRow[] }>;
   /** 합치기 계획(3단계, CUR 기준). 남길 역할 A·없앨 역할 B. */
   searchMergePlan(params: { keepRoleId: string; retireRoleId: string }): Promise<MergePlanResult>;
-  /** 나누기 계획(3단계, CUR 기준). screenParts = SCREEN 만 「OBJ:1,OBJ:2,…」(1·2·둘 다 = 2). */
+  /** 나누기 계획(3단계, CUR 기준). screenParts = SCREEN 만 「OBJ:0,OBJ:2,…」(0 = 부분 ①, 1 = 부분 ②, 2 = 둘 다. K3 screenToPart 와 같다). */
   searchSplitPlan(params: { roleId: string; splitTp: SplitTp; screenParts?: string }): Promise<SplitPlanResult>;
 }

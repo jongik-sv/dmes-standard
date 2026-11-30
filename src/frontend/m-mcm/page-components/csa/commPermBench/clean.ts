@@ -6,6 +6,7 @@
 import { parseTokens } from "@dk-oasis/shared/token-chip-input";
 import { changeKey, keyOf, permBaseOf, putChange, roleAddRow, setLink, setPerm, type DraftMap, type PermBase } from "./draft";
 import type { RolePermMap } from "./model";
+import { NAME_MAX, SYSADMIN_LOCK_TEXT, TEXT_MAX, descError, idError, idTaken, isSysadminId, lenError, nameWarn } from "./roleRules";
 import type {
   MergeOnlyRow,
   MergePlanResult,
@@ -193,8 +194,8 @@ export function splitView(plan: SplitPlanResult): SplitView | null {
   };
 }
 
-/** 화면별 나누기 — 화면마다 ①·②·둘 다(2) 고른 것 → searchSplitPlan 의 screenParts 「OBJ:1,OBJ:2」. 안 고른 화면은 뺀다(서버가 LOSS 로 본다). */
-export const screenPartsParam = (choice: ReadonlyMap<string, 1 | 2>): string => [...choice].map(([oid, n]) => `${oid}:${n}`).join(",");
+/** 화면별 나누기 — 화면마다 ①(0)·②(1)·둘 다(2) 고른 것(K3 RoleCleanPlan.screenToPart 와 같은 값) → searchSplitPlan 의 screenParts 「OBJ:1,OBJ:2」. 안 고른 화면은 뺀다(서버가 LOSS 로 본다). */
+export const screenPartsParam = (choice: ReadonlyMap<string, 0 | 1 | 2>): string => [...choice].map(([oid, n]) => `${oid}:${n}`).join(",");
 
 /**
  * 나누기 초안 — 새 부분마다 ROLE ADD + ROLE_OBJ ADD, 다시 쓰는 부분은 줄 없음,
@@ -275,3 +276,53 @@ export function retireText(r: RetireRow, nameOf: (id: string) => string): { text
     fail: r.FAIL_CD ? RETIRE_FAIL_TEXT[r.FAIL_CD] : null,
   };
 }
+
+// ── 창 보조(F3b) ─────────────────────────────────────────────
+
+/** 합치기 때 남길 역할 기본값 = 받는 사람이 많은 쪽(같으면 A). 사람이 창에서 바꿀 수 있다. */
+export function pickKeep(a: string, b: string, usersA: number, usersB: number): { keep: string; retire: string } {
+  return usersB > usersA ? { keep: b, retire: a } : { keep: a, retire: b };
+}
+
+/** 초안이 이 역할들을 이미 고쳤을 때 창을 열지 않는 이유 글(계획은 CUR 기준이라 섞으면 수가 틀린다). 겹치지 않으면 null. */
+export const overlapText = (d: DraftMap, roleIds: readonly string[]): string | null =>
+  touchesRoles(d, roleIds) ? "이 역할을 고친 초안이 있습니다. 적용하거나 버린 뒤 합치기·나누기를 합니다." : null;
+
+export interface SplitPartCheck {
+  roleId?: string;
+  roleNm?: string;
+  roleDesc?: string;
+  /** 막지 않는 경고(D23 이름 금지어). */
+  nameWarn?: string;
+}
+
+/**
+ * 나누기 부분 입력 검사 — 새로 만드는 부분만(다시 쓰는 부분은 검사 없음). 같은 계획 안 ID 중복·이미 있는 ID(대소문자 무시)·이름·목적 10자·길이.
+ * 반환 = 부분 순서대로 오류(없으면 빈 객체). 하나라도 오류(nameWarn 제외)면 확인을 막는다.
+ */
+export function checkSplitParts(parts: readonly SplitPartInput[], existingRoleIds: Iterable<string>): SplitPartCheck[] {
+  const taken = [...existingRoleIds];
+  const seen: string[] = [];
+  return parts.map((p) => {
+    if (p.reuse) {
+      seen.push(p.roleId);
+      return {};
+    }
+    const e: SplitPartCheck = {};
+    const id = p.roleId.trim();
+    const idErr = idError(id);
+    if (idErr) e.roleId = idErr;
+    else if (isSysadminId(id)) e.roleId = SYSADMIN_LOCK_TEXT;
+    else if (idTaken(id, taken) || idTaken(id, seen)) e.roleId = "이미 있는 역할 ID 입니다.";
+    seen.push(id);
+    if (!p.roleNm.trim()) e.roleNm = "이름을 적습니다.";
+    else e.roleNm = lenError("이름", p.roleNm, NAME_MAX) ?? undefined;
+    e.roleDesc = descError(p.roleDesc) ?? lenError("목적", p.roleDesc, TEXT_MAX) ?? undefined;
+    const w = nameWarn(p.roleNm);
+    if (w) e.nameWarn = w;
+    for (const k of Object.keys(e) as (keyof SplitPartCheck)[]) if (!e[k]) delete e[k];
+    return e;
+  });
+}
+
+export const splitPartsOk = (checks: readonly SplitPartCheck[]): boolean => checks.every((c) => !c.roleId && !c.roleNm && !c.roleDesc);

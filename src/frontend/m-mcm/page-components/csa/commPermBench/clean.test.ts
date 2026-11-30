@@ -83,7 +83,7 @@ describe("나누기", () => {
     const blocked = { ...splitPlan, summary: [{ ...splitPlan.summary[0], BLOCK_CD: "LOSS" as const, LOST_TOKENS: "o3:save" }] };
     expect(splitDraft(EMPTY_DRAFT, blocked, inputs)).toBe(EMPTY_DRAFT);
     expect(splitView(blocked)?.block).toContain("o3:save");
-    expect(screenPartsParam(new Map([["o1", 1], ["o2", 2]]))).toBe("o1:1,o2:2");
+    expect(screenPartsParam(new Map<string, 0 | 1 | 2>([["o1", 0], ["o2", 2]]))).toBe("o1:0,o2:2");
   });
   it("SAME 줄의 「다시 쓰기」 = 새 부분을 기존 역할로 바꾼다", () => {
     const d = splitDraft(EMPTY_DRAFT, splitPlan, splitPartInputs(splitPlan, "냉연").map((p) => ({ ...p, reuse: false, roleId: p.reuse ? "X_2" : p.roleId })));

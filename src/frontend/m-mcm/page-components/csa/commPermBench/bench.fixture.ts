@@ -888,8 +888,9 @@ export function mockSplitPlan(g: MockGraph, roleId: string, tp: SplitTp, screenP
       const n = tp === "PLUS" ? (map.get(oid) ?? 1) : map.get(oid);
       if (n === undefined) lost = lost.concat([...p.btn, ...p.popup].map((x) => `${oid}:${x}`));
       else {
-        if (n === 1 || n === 2) (n === 1 ? one : two).items.push([oid, p]);
-        else { one.items.push([oid, p]); two.items.push([oid, p]); }
+        // 0 = 부분 ①, 1 = 부분 ②, 2 = 둘 다(K3 screenToPart 와 같다)
+        if (n === 0 || n === 2) one.items.push([oid, p]);
+        if (n === 1 || n === 2) two.items.push([oid, p]);
       }
     }
   }
