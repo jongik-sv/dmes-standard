@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>팀 기본 권한 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 팀 기본 권한 화면 시안 — 팀 기본 그룹 연결표(D31) 관리 + 인사 발령 대기(D38). 역할 관리 시안과 같은 모양. 가짜 자료. */
+:root {
+  --bg: #eef1f5; --surface: #ffffff; --surface-2: #f6f8fb; --head: #f1f4f8; --fg: #1b2430; --muted: #5d6b7c; --faint: #9aa6b4;
+  --line: #dde3ea; --line-strong: #c3ccd6; --accent: #1f5fbf; --accent-strong: #154a99; --accent-soft: #e7effb; --select: #dbe7fa;
+  --ok: #1c7a46; --ok-soft: #e2f4ea; --warn: #9a5b00; --warn-soft: #fdf0d9; --bad: #b3261e; --bad-soft: #fbe4e2;
+  --new: #1c7a46; --scrim: rgba(20, 28, 40, 0.42); --shadow: 0 18px 48px rgba(20, 28, 40, 0.24);
+  --font: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace; --r: 4px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141a; --surface: #171d25; --surface-2: #1c242e; --head: #202a35; --fg: #e4e9ef; --muted: #9aa7b6; --faint: #6b7785;
+    --line: #2a3542; --line-strong: #3b4858; --accent: #6ea4f4; --accent-strong: #a9c8fa; --accent-soft: #1d2b40; --select: #22344f;
+    --ok: #6fd39a; --ok-soft: #173326; --warn: #f0b35a; --warn-soft: #3a2c14; --bad: #f2877f; --bad-soft: #3d1d1b; --new: #6fd39a;
+    --scrim: rgba(0, 0, 0, 0.6); --shadow: 0 18px 48px rgba(0, 0, 0, 0.6); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141a; --surface: #171d25; --surface-2: #1c242e; --head: #202a35; --fg: #e4e9ef; --muted: #9aa7b6; --faint: #6b7785;
+  --line: #2a3542; --line-strong: #3b4858; --accent: #6ea4f4; --accent-strong: #a9c8fa; --accent-soft: #1d2b40; --select: #22344f;
+  --ok: #6fd39a; --ok-soft: #173326; --warn: #f0b35a; --warn-soft: #3a2c14; --bad: #f2877f; --bad-soft: #3d1d1b; --new: #6fd39a;
+  --scrim: rgba(0, 0, 0, 0.6); --shadow: 0 18px 48px rgba(0, 0, 0, 0.6); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 13px; line-height: 1.5; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12px; }
+
+/* 포털 머리 */
+.portal { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px; background: var(--accent-strong); color: #fff; }
+.portal b { font-size: 15px; letter-spacing: .5px; }
+.ptabs { display: flex; gap: 2px; align-self: flex-end; overflow-x: auto; }
+.ptabs span { padding: 6px 14px; border-radius: 6px 6px 0 0; background: rgba(255,255,255,.14); font-size: 12px; white-space: nowrap; }
+.ptabs span.on { background: var(--bg); color: var(--fg); font-weight: 500; }
+.portal .sp { flex: 1; }
+.review { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+
+.page { padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 10px; max-width: 1600px; margin: 0 auto; }
+.phead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.phead h1 { margin: 0; font-size: 17px; font-weight: 700; }
+.crumb { color: var(--muted); font-size: 12px; }
+.phead .sp { flex: 1; }
+
+.btn { padding: 4px 12px; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn.pri:hover:not(:disabled) { background: var(--accent-strong); }
+.btn.sm { padding: 2px 8px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.card-h { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); min-height: 38px; flex-wrap: wrap; }
+.card-h h2 { margin: 0; font-size: 13px; font-weight: 700; }
+.card-h .sp { flex: 1; }
+.card-b { padding: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.search { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 8px 12px; }
+.search label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.search input, .search select, .fld input, .fld select, .fld textarea, select.inp { border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); padding: 3px 6px; min-height: 28px; }
+
+.strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 12px; border: 1px solid var(--warn); background: var(--warn-soft); border-radius: 6px; }
+.strip b { color: var(--warn); }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--ok); }
+
+.row1 { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 10px; align-items: stretch; }
+
+/* 그리드(AG Grid 모양) */
+.grid { overflow: auto; max-height: 420px; }
+table.g { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
+table.g th { position: sticky; top: 0; z-index: 1; background: var(--head); color: var(--muted); font-weight: 500; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+table.g td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+table.g td.n, table.g th.n { text-align: right; font-variant-numeric: tabular-nums; }
+table.g tbody tr { cursor: pointer; }
+table.g tbody tr:hover td { background: var(--surface-2); }
+table.g tbody tr.on td { background: var(--select); }
+table.g tbody tr.off td { color: var(--faint); }
+table.g.static tbody tr { cursor: default; }
+
+.chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: 10px; font-size: 11px; line-height: 18px; white-space: nowrap; border: 1px solid transparent; }
+.chip.line { border-color: var(--line-strong); color: var(--muted); }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.chip.acc { background: var(--accent-soft); color: var(--accent); }
+.chip.btnchip { cursor: pointer; border-color: var(--line-strong); background: var(--surface); color: var(--fg); }
+.chip.btnchip.offc { border-style: dashed; color: var(--faint); background: transparent; }
+.chip.btnchip.chg { outline: 2px solid var(--accent); outline-offset: 0; }
+
+.seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); }
+.seg button { border: 0; background: transparent; padding: 3px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 0 0 1px var(--line-strong); font-weight: 500; }
+
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); padding: 0 6px; }
+.tabs button { border: 0; background: transparent; padding: 8px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: 13px; }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
+
+.fld { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.fld > label { color: var(--muted); font-size: 12px; }
+.fld > label b { color: var(--bad); font-weight: 500; }
+.fld input, .fld select, .fld textarea { width: 100%; }
+textarea { resize: vertical; min-height: 54px; }
+
+.note { color: var(--muted); font-size: 12px; }
+.box { padding: 7px 10px; border-radius: var(--r); font-size: 12.5px; }
+.box.ok { background: var(--ok-soft); color: var(--ok); }
+.box.warn { background: var(--warn-soft); color: var(--warn); }
+.box.bad { background: var(--bad-soft); color: var(--bad); }
+.box.acc { background: var(--accent-soft); color: var(--accent-strong); }
+ul.l { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.hb { display: flex; align-items: center; gap: 6px; }
+.hb .bar { width: 64px; }
+.pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 3px 12px; }
+.pick label { display: flex; gap: 6px; align-items: center; }
+.cell { text-align: center !important; cursor: pointer; font-variant-numeric: tabular-nums; }
+
+/* 새로 표시 */
+.nw { position: relative; }
+body.shownew .nw { outline: 2px dashed var(--new); outline-offset: 2px; }
+body.shownew .nw::after { content: "새로"; position: absolute; top: -9px; right: 6px; background: var(--new); color: var(--surface); font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 8px; z-index: 3; }
+body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); }
+
+/* 창 */
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; padding: 60px 16px; z-index: 20; overflow: auto; }
+.scrim[hidden] { display: none; }
+.modal { width: min(620px, 100%); background: var(--surface); border-radius: 8px; box-shadow: var(--shadow); }
+.modal .card-h { padding: 10px 14px; }
+.modal .card-b { padding: 14px; }
+.modal-f { display: flex; justify-content: flex-end; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); align-items: center; }
+.modal-f .why { flex: 1; color: var(--warn); font-size: 12px; }
+
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 13px; box-shadow: var(--shadow); z-index: 30; max-width: calc(100% - 32px); }
+.toast[hidden] { display: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 1100px) { .row1 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .page { padding: 10px 16px 20px; } .fld { grid-template-columns: minmax(0, 1fr); } .portal .ptabs { display: none; } }
+/* 팀 기본 권한 화면 추가분 */
+.ln { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: var(--r); align-items: center; }
+.ln.add { border-color: var(--accent); background: var(--accent-soft); }
+.ln.rm { border-style: dashed; color: var(--faint); }
+.ln.rm .gnm { text-decoration: line-through; }
+.ln .sub { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.gnm { font-weight: 500; }
+.plan { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.plan th { text-align: left; color: var(--muted); font-weight: 500; padding: 5px 6px; border-bottom: 1px solid var(--line-strong); }
+.plan td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.flow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.tb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tb .sp { flex: 1; }
+.btn.ghost { border-style: dashed; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="portal">
+  <b>DMES</b>
+  <div class="ptabs" aria-hidden="true"><span>권한 작업대</span><span>역할 그룹 관리</span><span>역할 관리</span><span class="on">팀 기본 권한</span></div>
+  <span class="sp"></span>
+  <span class="review">시안 · 가짜 자료</span>
+</header>
+
+<main class="page">
+  <div class="phead">
+    <div><div class="crumb">시스템관리 › 권한 › 팀 기본 권한</div><h1>팀 기본 권한</h1></div>
+    <span class="chip acc">새 화면 (D38)</span>
+    <span class="sp"></span>
+    <span class="note" id="pendNote"></span>
+    <button class="btn" type="button" data-a="search">조회</button>
+    <button class="btn" type="button" data-a="reset">초기화</button>
+    <button class="btn pri" type="button" data-a="save">저장</button>
+  </div>
+
+  <section class="card search" aria-label="조회 조건">
+    <label>팀 코드 <input id="qCd" style="width:110px"></label>
+    <label>팀명 <input id="qNm" style="width:130px"></label>
+    <label>상태 <select id="qSt"><option value="all">전체</option><option value="todo">할 일 있음</option><option value="nobase">기본 그룹 없음</option><option value="miss">빠진 사람 있음</option><option value="hr">발령 대기 있음</option><option value="nomaster">부서 기준 정보에 없음</option></select></label>
+  </section>
+
+  <section class="strip" aria-label="할 일">
+    <b>할 일</b><span id="sumTxt"></span>
+    <span style="flex:1"></span>
+    <button class="btn sm" type="button" data-a="hrtab">인사 발령 대기 보기</button>
+    <button class="btn sm" type="button" data-a="todo">할 일 있는 팀만</button>
+  </section>
+
+  <div class="row1">
+    <section class="card" aria-label="팀 목록">
+      <div class="card-h"><h2>팀 목록</h2><span class="chip line" id="cnt"></span><span class="sp"></span><span class="note">부서 기준 정보 + 사용자 부서 코드</span></div>
+      <div class="grid" id="grid"></div>
+    </section>
+    <section class="card" aria-label="기본 역할 그룹">
+      <div class="card-h"><h2>기본 역할 그룹</h2><span class="chip line" id="sideTeam"></span><span class="sp"></span></div>
+      <div class="card-b" id="side"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="팀원과 인사 발령">
+    <div class="tabs" role="tablist"><button type="button" role="tab" data-bot="mem" aria-selected="true">팀원</button><button type="button" role="tab" data-bot="hr" aria-selected="false">인사 발령 대기</button><button type="button" role="tab" data-bot="hist" aria-selected="false">바뀐 이력</button></div>
+    <div class="card-b" id="bot"></div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" id="modal"></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  // ── 가짜 자료 (역할 중복 방지 시안 ⑦과 같은 팀·그룹) ──
+  const ROLES = {
+    MDM_STEWARD: { nm: "MDM 담당자", scr: ["ITM", "VND", "UNIT", "CODE", "STD", "BOM", "RTG"] },
+    MDM_VIEW: { nm: "MDM 조회", scr: ["ITM", "VND", "UNIT", "CODE", "STD"] },
+    QC_INSP: { nm: "품질 검사원", scr: ["QCS", "QCR"] },
+    PRD_VIEW: { nm: "생산 조회 추가", scr: ["PLN", "WO"] },
+  };
+  const GROUPS = [
+    { id: "G_MDM1", nm: "MDM 1팀", roles: ["MDM_STEWARD"] },
+    { id: "G_MDM2", nm: "MDM 2팀", roles: ["MDM_STEWARD", "MDM_VIEW"] },
+    { id: "G_QMDM", nm: "품질 MDM", roles: ["MDM_STEWARD", "QC_INSP"] },
+    { id: "G_PRD1", nm: "생산1팀 MDM", roles: ["MDM_STEWARD", "PRD_VIEW"] },
+    { id: "G_VIEW", nm: "현업 조회", roles: ["MDM_VIEW"] },
+    { id: "G_QCV", nm: "품질 조회", roles: ["QC_INSP"] },
+  ];
+  const gBy = new Map(GROUPS.map((g) => [g.id, g]));
+  const TEAMS = [
+    { cd: "QC", nm: "품질팀", up: "품질부문", base: ["G_QMDM"] },
+    { cd: "MDM1", nm: "MDM 1팀", up: "기준정보부문", base: ["G_MDM1"] },
+    { cd: "MDM2", nm: "MDM 2팀", up: "기준정보부문", base: ["G_MDM2"] },
+    { cd: "PRD1", nm: "생산1팀", up: "생산부문", base: ["G_PRD1", "G_VIEW"] },
+    { cd: "PRD2", nm: "생산2팀", up: "생산부문", base: [] },
+    { cd: "IT", nm: null, up: null, base: [] },
+  ];
+  // [사번, 이름, 팀, "그룹,그룹@종료일"]
+  const RAW = [
+    ["D2301", "김하늘", "QC", "G_QMDM"], ["D2302", "이수빈", "QC", "G_QMDM"], ["D2303", "박도윤", "QC", "G_QMDM,G_VIEW"],
+    ["D2304", "최지아", "QC", "G_QMDM"], ["D2305", "정우진", "QC", "G_QMDM"], ["D2306", "김민수", "QC", "G_PRD1,G_VIEW"],
+    ["D2201", "강서연", "MDM1", "G_MDM1"], ["D2202", "윤태호", "MDM1", "G_MDM1"], ["D2203", "임채원", "MDM1", "G_MDM1"],
+    ["D2204", "한지민", "MDM1", "G_MDM1,G_QMDM@12/14"], ["D2205", "송민재", "MDM1", "G_MDM1"], ["D2206", "조예린", "MDM1", "G_MDM1"],
+    ["D2208", "신동현", "MDM1", "G_MDM1"], ["D2207", "이영희", "MDM1", "G_QMDM,G_VIEW"], ["D2601", "최동욱", "MDM1", ""],
+    ["D2209", "오세훈", "MDM2", "G_MDM2"], ["D2401", "배수아", "MDM2", "G_MDM2"], ["D2402", "남궁현", "MDM2", "G_MDM2"],
+    ["D2403", "권나래", "MDM2", "G_VIEW"], ["D2405", "황보람", "MDM2", "G_MDM2,G_QCV"],
+    ...["문서준", "양하은", "구본석", "노유나", "류시우", "마준혁", "백다인", "서지호", "안예준", "엄소율", "연태윤", "장하린"].map((n, i) => ["D25" + String(i + 1).padStart(2, "0"), n, "PRD1", "G_PRD1,G_VIEW"]),
+    ["D2701", "전민호", "PRD2", "G_PRD1,G_VIEW"], ["D2702", "차은비", "PRD2", "G_PRD1,G_VIEW"], ["D2703", "탁현우", "PRD2", "G_PRD1,G_VIEW"],
+    ["D2704", "편지수", "PRD2", "G_PRD1,G_VIEW"], ["D2705", "하도경", "PRD2", "G_VIEW"], ["D2706", "홍세린", "PRD2", "G_VIEW"], ["D2602", "정수진", "PRD2", ""],
+    ["D2801", "고은찬", "IT", "G_VIEW"], ["D2802", "나윤서", "IT", "G_VIEW,G_QCV"], ["D2803", "도건우", "IT", ""], ["D2404", "박지훈", "IT", "G_MDM2"],
+  ];
+  const MEM = RAW.map(([emp, nm, team, gs]) => ({ emp, nm, team, g: gs ? gs.split(",").map((x) => { const [g, end] = x.split("@"); return { g, end: end || null }; }) : [] }));
+  const HR = [
+    { id: 1, dt: "12/01", kind: "move", emp: "D2207", from: "QC", to: "MDM1", st: "wait" },
+    { id: 2, dt: "11/28", kind: "move", emp: "D2306", from: "PRD1", to: "QC", st: "wait" },
+    { id: 3, dt: "11/27", kind: "move", emp: "D2404", from: "MDM2", to: "IT", st: "wait" },
+    { id: 4, dt: "11/30", kind: "hire", emp: "D2601", to: "MDM1", st: "wait" },
+    { id: 5, dt: "11/29", kind: "hire", emp: "D2602", to: "PRD2", st: "wait" },
+    { id: 6, dt: "11/20", kind: "move", emp: "D2209", from: "MDM1", to: "MDM2", st: "done" },
+  ];
+  const HIST = [
+    { dt: "11/20 14:02", cd: "PRD1", chg: "+ 현업 조회", why: "생산1팀 전원 MDM 조회 화면 필요 (11월 정기 점검)", by: "권한 담당" },
+    { dt: "11/03 09:41", cd: "QC", chg: "− 품질 조회, + 품질 MDM", why: "품질팀 MDM 담당 업무 이관 (품질부문 요청)", by: "권한 담당" },
+  ];
+  const PERIODS = [["0", "즉시 해제", null], ["2w", "2주", "12/15"], ["1m", "1개월", "12/31"], ["3m", "3개월(최장)", "02/28"]];
+
+  // ── 상태 ──
+  const st = { sel: "QC", bot: "mem", q: { cd: "", nm: "", st: "all" }, dirty: new Map(), addPick: "", hrScope: "all", fillSent: new Set() };
+
+  // ── 계산 ──
+  const teamBy = (cd) => TEAMS.find((t) => t.cd === cd);
+  const memBy = (emp) => MEM.find((m) => m.emp === emp);
+  const tName = (cd) => { const t = teamBy(cd); return t && t.nm ? t.nm : cd + " (기준 정보에 없음)"; };
+  const scrOf = (gids) => { const s = new Set(); for (const g of gids) for (const r of gBy.get(g).roles) for (const x of ROLES[r].scr) s.add(x); return s; };
+  const cur = (t) => (st.dirty.has(t.cd) ? st.dirty.get(t.cd) : t.base);
+  const has = (m, g) => m.g.some((x) => x.g === g);
+  const missing = (m, base) => base.filter((g) => !has(m, g));
+  const extra = (m, base) => m.g.filter((x) => !base.includes(x.g));
+  const pend = (m) => HR.find((h) => h.emp === m.emp && h.st !== "done");
+  const members = (cd) => MEM.filter((m) => m.team === cd);
+  const teamsUsing = (g, but) => TEAMS.filter((t) => t.cd !== but && t.base.includes(g)).map((t) => t.nm || t.cd);
+  function stat(t) {
+    const ms = members(t.cd);
+    const miss = t.base.length ? ms.filter((m) => !pend(m) && missing(m, t.base).length) : [];
+    const ext = ms.filter((m) => extra(m, t.base).length);
+    const hr = HR.filter((h) => h.st !== "done" && (h.to === t.cd || h.from === t.cd));
+    let chip;
+    if (!t.nm) chip = '<span class="chip bad">부서 기준 정보에 없음</span>';
+    else if (!t.base.length) chip = '<span class="chip warn">기본 그룹 없음</span>';
+    else if (miss.length) chip = `<span class="chip warn">빠진 사람 ${miss.length}</span>`;
+    else if (hr.length) chip = `<span class="chip acc">발령 대기 ${hr.length}</span>`;
+    else chip = '<span class="chip ok">맞음</span>';
+    return { ms, miss, ext, hr, chip, todo: !t.nm || !t.base.length || miss.length > 0 || hr.length > 0 };
+  }
+  // 팀원 절반 이상이 가진 그룹 = 기본 그룹 후보
+  function candidates(cd) {
+    const ms = members(cd).filter((m) => !pend(m) && m.g.length);
+    if (!ms.length) return [];
+    const cnt = new Map();
+    for (const m of ms) for (const x of m.g) if (!x.end) cnt.set(x.g, (cnt.get(x.g) || 0) + 1);
+    return [...cnt].filter(([, n]) => n * 2 >= ms.length).map(([g, n]) => ({ g, n, of: ms.length }));
+  }
+
+  // ── 그리기 ──
+  function renderSum() {
+    const hrN = HR.filter((h) => h.st === "wait").length;
+    const missN = TEAMS.reduce((a, t) => a + stat(t).miss.length, 0);
+    const noBase = TEAMS.filter((t) => t.nm && !t.base.length).length;
+    const noMaster = TEAMS.filter((t) => !t.nm).length;
+    $("sumTxt").innerHTML = `인사 발령 대기 <b class="num">${hrN}</b>건 · 기본 그룹 빠진 사람 <b class="num">${missN}</b>명 · 기본 그룹 없는 팀 <b class="num">${noBase}</b>곳 · 부서 기준 정보에 없는 코드 <b class="num">${noMaster}</b>곳`;
+    const d = st.dirty.size;
+    $("pendNote").textContent = d ? `저장 안 한 변경: 팀 ${d}곳` : "";
+  }
+  function renderGrid() {
+    const q = st.q;
+    const rows = TEAMS.filter((t) => {
+      const s = stat(t);
+      if (q.cd && !t.cd.toLowerCase().includes(q.cd.toLowerCase())) return false;
+      if (q.nm && !(t.nm || "").includes(q.nm)) return false;
+      if (q.st === "todo" && !s.todo) return false;
+      if (q.st === "nobase" && !(t.nm && !t.base.length)) return false;
+      if (q.st === "miss" && !s.miss.length) return false;
+      if (q.st === "hr" && !s.hr.length) return false;
+      if (q.st === "nomaster" && t.nm) return false;
+      return true;
+    });
+    $("cnt").textContent = `${rows.length}곳`;
+    $("grid").innerHTML = `<table class="g"><thead><tr><th>팀 코드</th><th>팀</th><th>상위 부서</th><th class="n">인원</th><th>기본 그룹</th><th class="n">받는 화면</th><th class="n">빠진 사람</th><th class="n">개인 추가 있는 사람</th><th class="n">발령 대기</th><th>상태</th></tr></thead><tbody>${rows.map((t) => {
+      const s = stat(t);
+      const dirty = st.dirty.has(t.cd) ? ' <span class="chip acc">고침</span>' : "";
+      return `<tr data-team="${t.cd}" class="${t.cd === st.sel ? "on" : ""}"><td class="mono">${t.cd}</td><td>${t.nm ? esc(t.nm) : '<span class="faint">-</span>'}${dirty}</td><td>${t.up ? esc(t.up) : '<span class="faint">-</span>'}</td><td class="n">${s.ms.length}</td><td>${t.base.length ? t.base.map((g) => esc(gBy.get(g).nm)).join(", ") : '<span class="faint">없음</span>'}</td><td class="n">${t.base.length ? scrOf(t.base).size : "-"}</td><td class="n">${s.miss.length || '<span class="faint">0</span>'}</td><td class="n">${s.ext.length || '<span class="faint">0</span>'}</td><td class="n">${s.hr.length || '<span class="faint">0</span>'}</td><td>${s.chip}</td></tr>`;
+    }).join("") || '<tr><td colspan="10" class="faint">조건에 맞는 팀이 없습니다</td></tr>'}</tbody></table>`;
+  }
+  function grpLine(g, t, kind) {
+    const G = gBy.get(g);
+    const others = teamsUsing(g, t.cd);
+    const btn = kind === "rm" ? `<button class="btn sm" type="button" data-undo="${g}">되살리기</button>` : `<button class="btn sm" type="button" data-rm="${g}">빼기</button>`;
+    return `<div class="ln ${kind}"><div><span class="gnm">${esc(G.nm)}</span> <span class="mono faint">${g}</span>${kind === "add" ? ' <span class="chip acc">넣음</span>' : kind === "rm" ? ' <span class="chip bad">뺌</span>' : ""}</div>${btn}
+      <div class="sub">${G.roles.map((r) => `<span class="chip line">${esc(ROLES[r].nm)}</span>`).join("")}<span class="note">화면 ${scrOf([g]).size}개</span>${others.length ? `<span class="note">· ${esc(others.join(", "))}도 씀</span>` : ""}</div></div>`;
+  }
+  function renderSide() {
+    const t = teamBy(st.sel);
+    $("sideTeam").textContent = t.nm ? `${t.nm} (${t.cd})` : t.cd;
+    const el = $("side");
+    if (!t.nm) {
+      const n = members(t.cd).length;
+      el.innerHTML = `<div class="box bad"><b>부서 기준 정보에 없는 팀 코드</b><ul class="l"><li>사용자 ${n}명의 부서 코드가 <span class="mono">${t.cd}</span></li><li>연결표에 등록할 수 없음 — 코드가 바뀌면 연결이 끊김</li><li>사용자 관리에서 부서 코드를 고치거나, 부서 기준 정보에 팀을 먼저 등록</li></ul></div><div class="acts"><button class="btn sm" type="button" data-a="gousers">사용자 관리에서 보기</button></div><div class="note">이 코드로 들어온 발령은 기본 그룹을 채울 수 없어 담당자가 직접 고름</div>`;
+      return;
+    }
+    const saved = t.base, now = cur(t);
+    const lines = [...now.map((g) => grpLine(g, t, saved.includes(g) ? "" : "add")), ...saved.filter((g) => !now.includes(g)).map((g) => grpLine(g, t, "rm"))];
+    const opts = GROUPS.filter((g) => !now.includes(g.id));
+    let hint = "";
+    if (st.addPick) {
+      const gain = [...scrOf([...now, st.addPick])].filter((x) => !scrOf(now).has(x)).length;
+      hint = gain ? `<span class="chip ok">화면 +${gain}</span>` : '<span class="chip warn">늘어나는 화면 없음 — 이미 다른 기본 그룹에 들어 있음</span>';
+    }
+    let cand = "";
+    if (!now.length) {
+      const cs = candidates(t.cd);
+      cand = `<div class="box warn"><b>기본 그룹 없음</b> — 이 팀으로 발령·입사한 사람은 담당자가 그룹을 직접 고름${cs.length ? `<div style="margin-top:6px">후보(팀원 절반 이상이 가짐): ${cs.map((c) => `<span class="chip line">${esc(gBy.get(c.g).nm)} ${c.n}/${c.of}명</span>`).join(" ")} <button class="btn sm" type="button" data-a="usecand">후보로 채우기</button></div>` : ""}</div>`;
+    }
+    let eff = "";
+    if (st.dirty.has(t.cd)) {
+      const ms = members(t.cd).filter((m) => !pend(m));
+      const added = now.filter((g) => !saved.includes(g)), removed = saved.filter((g) => !now.includes(g));
+      const newMiss = ms.filter((m) => added.some((g) => !has(m, g))).length;
+      const toPersonal = ms.filter((m) => removed.some((g) => has(m, g))).length;
+      eff = `<div class="box acc"><b>저장하면</b><ul class="l"><li>이 팀 기본 그룹으로 받는 화면 ${scrOf(saved).size} → ${scrOf(now).size}개</li>${added.length ? `<li>넣은 그룹이 없는 팀원 ${newMiss}명 → 「빠짐」으로 보임 · 아래 팀원 탭에서 주기</li>` : ""}${removed.length ? `<li>뺀 그룹을 가진 팀원 ${toPersonal}명 → 「개인 추가」로 보임 · 권한은 그대로</li>` : ""}<li>지금 팀원 권한은 저장만으로 바뀌지 않음</li></ul></div>`;
+    }
+    el.innerHTML = `${cand}${lines.join("") || ""}
+      <div class="tb"><select class="inp" id="addSel"><option value="">그룹 고르기</option>${opts.map((g) => `<option value="${g.id}" ${g.id === st.addPick ? "selected" : ""}>${esc(g.nm)} (${g.id})</option>`).join("")}</select><button class="btn sm" type="button" data-a="addgrp" ${st.addPick ? "" : "disabled"}>넣기</button>${hint}</div>
+      ${eff}
+      <div class="note">연결표는 팀 이동·입사·빠진 사람 채우기 초안을 만들 때만 씀 · 그룹 출처(팀 기본 / 개인 추가)는 저장하지 않고 이 표로 계산</div>`;
+  }
+  function memStatus(m, base) {
+    const p = pend(m);
+    if (p) return p.st === "sent" ? '<span class="chip acc">초안 보냄</span>' : `<span class="chip acc">${p.kind === "hire" ? "입사" : "이동"} 대기</span>`;
+    if (st.fillSent.has(m.emp)) return '<span class="chip acc">초안 보냄</span>';
+    if (!base.length) return '<span class="faint">-</span>';
+    if (missing(m, base).length) return '<span class="chip warn">빠짐</span>';
+    return '<span class="chip ok">맞음</span>';
+  }
+  function renderMem() {
+    const t = teamBy(st.sel), base = t.base, ms = members(t.cd);
+    const fill = base.length ? ms.filter((m) => !pend(m) && !st.fillSent.has(m.emp) && missing(m, base).length) : [];
+    const head = base.map((g) => `<th>${esc(gBy.get(g).nm)}</th>`).join("");
+    const rows = ms.map((m) => {
+      const ex = extra(m, base);
+      return `<tr><td class="mono">${m.emp}</td><td>${esc(m.nm)}</td>${base.map((g) => `<td>${has(m, g) ? '<span class="chip ok">있음</span>' : '<span class="chip warn">빠짐</span>'}</td>`).join("")}<td>${ex.length ? ex.map((x) => `<span class="chip line">${esc(gBy.get(x.g).nm)}${x.end ? ` · ~${x.end}` : ""}</span>`).join(" ") : '<span class="faint">-</span>'}</td><td>${memStatus(m, base)}</td></tr>`;
+    }).join("");
+    $("bot").innerHTML = `<div class="tb"><span class="note">${base.length ? `기준: ${base.map((g) => esc(gBy.get(g).nm)).join(", ")} (저장된 연결표)` : t.nm ? "기본 그룹이 없어 비교할 수 없음 — 위에서 먼저 등록" : "부서 기준 정보에 없는 코드"}</span><span class="sp"></span>${st.fillSent.size ? '<button class="btn sm ghost" type="button" data-a="fillapply">(시안) 작업대에서 적용한 것으로</button>' : ""}<button class="btn sm pri" type="button" data-a="fill" ${fill.length ? "" : "disabled"}>빠진 기본 그룹 주기 (${fill.length}명)</button></div>
+      <div class="grid"><table class="g static"><thead><tr><th>사번</th><th>이름</th>${head}<th>개인 추가 그룹</th><th>상태</th></tr></thead><tbody>${rows || '<tr><td colspan="9" class="faint">팀원 없음</td></tr>'}</tbody></table></div>
+      <div class="note">개인 추가 = 이 팀 기본 그룹에 없는 그룹 · 「~날짜」 = 시한부 소속 · 이동·입사 대기 사람은 「인사 발령 대기」 탭에서 처리</div>`;
+  }
+  function renderHr() {
+    const rows = HR.filter((h) => st.hrScope === "all" || h.to === st.sel || h.from === st.sel).sort((a, b) => (a.st === "done") - (b.st === "done") || b.dt.localeCompare(a.dt));
+    $("bot").innerHTML = `<div class="tb"><div class="seg" role="group" aria-label="범위"><button type="button" data-scope="all" aria-pressed="${st.hrScope === "all"}">전체</button><button type="button" data-scope="team" aria-pressed="${st.hrScope === "team"}">이 팀 관련</button></div><span class="sp"></span><span class="note">ERP 인사 연동이 부서 코드만 바꾸고 「역할 확인 필요」로 남긴 건 · 처리하면 권한 작업대 초안이 열림</span></div>
+      <div class="grid"><table class="g static"><thead><tr><th>발령일</th><th>종류</th><th>사번</th><th>이름</th><th>팀</th><th>지금 그룹</th><th>상태</th><th></th></tr></thead><tbody>${rows.map((h) => {
+        const m = memBy(h.emp);
+        const team = h.kind === "move" ? `${esc(tName(h.from))} → ${esc(tName(h.to))}` : esc(tName(h.to));
+        const now = m.g.length ? m.g.map((x) => esc(gBy.get(x.g).nm)).join(", ") : '<span class="faint">없음</span>';
+        const sc = h.st === "wait" ? '<span class="chip warn">대기</span>' : h.st === "sent" ? '<span class="chip acc">초안 보냄</span>' : '<span class="chip ok">처리함</span>';
+        const act = h.st === "wait" ? `<button class="btn sm pri" type="button" data-hr="${h.id}">처리</button>` : h.st === "sent" ? `<button class="btn sm ghost" type="button" data-hrapply="${h.id}">(시안) 작업대 적용</button>` : "";
+        return `<tr class="${h.st === "done" ? "off" : ""}"><td class="num">${h.dt}</td><td>${h.kind === "hire" ? '<span class="chip line">입사</span>' : '<span class="chip line">부서 이동</span>'}</td><td class="mono">${h.emp}</td><td>${esc(m.nm)}</td><td>${team}</td><td>${now}</td><td>${sc}</td><td>${act}</td></tr>`;
+      }).join("") || '<tr><td colspan="8" class="faint">없음</td></tr>'}</tbody></table></div>`;
+  }
+  function renderHist() {
+    $("bot").innerHTML = `<div class="grid"><table class="g static"><thead><tr><th>일시</th><th>팀</th><th>변경</th><th>사유</th><th>담당</th></tr></thead><tbody>${HIST.map((h) => `<tr><td class="num">${h.dt}</td><td>${esc(tName(h.cd))}</td><td>${esc(h.chg)}</td><td style="white-space:normal">${esc(h.why)}</td><td>${esc(h.by)}</td></tr>`).join("")}</tbody></table></div><div class="note">연결표 변경만 남김 · 사람 권한 변경 이력은 권한 작업대 초안 이력에 남음</div>`;
+  }
+  function renderBot() {
+    document.querySelectorAll("[data-bot]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.bot === st.bot)));
+    const n = HR.filter((h) => h.st === "wait").length;
+    document.querySelector('[data-bot="hr"]').textContent = `인사 발령 대기${n ? ` (${n})` : ""}`;
+    document.querySelector('[data-bot="mem"]').textContent = `팀원 (${members(st.sel).length})`;
+    if (st.bot === "mem") renderMem(); else if (st.bot === "hr") renderHr(); else renderHist();
+  }
+  function render() { renderSum(); renderGrid(); renderSide(); renderBot(); }
+
+  // ── 창 ──
+  let onKey = null;
+  function openModal(html, bind) { $("modal").innerHTML = html; $("scrim").hidden = false; bind && bind(); const f = $("modal").querySelector("textarea, select, button.pri"); f && f.focus(); }
+  function closeModal() { $("scrim").hidden = true; $("modal").innerHTML = ""; }
+  $("scrim").addEventListener("click", (e) => { if (e.target === $("scrim")) closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("scrim").hidden) closeModal(); });
+  let toastT;
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
+  const whyField = (id, val) => `<div class="fld"><label for="${id}">사유 <b>*</b></label><div><textarea id="${id}">${esc(val)}</textarea><div class="note"><span class="num" id="${id}Cnt">0</span>자 / 5자 이상</div></div></div>`;
+  function bindWhy(id, btnId, extra) {
+    const upd = () => { const n = $(id).value.trim().length; $(id + "Cnt").textContent = n; $(btnId).disabled = n < 5 || (extra ? !extra() : false); };
+    $(id).addEventListener("input", upd); upd(); return upd;
+  }
+
+  // 팀 이동·입사 처리 → 권한 작업대 초안
+  function hrModal(h) {
+    const m = memBy(h.emp), tNew = teamBy(h.to), tOld = h.from ? teamBy(h.from) : null;
+    const newBase = tNew.base;
+    const lines = [];
+    for (const g of newBase) lines.push({ g, kind: has(m, g) ? "keepnew" : "add", on: true });
+    for (const x of m.g) {
+      if (newBase.includes(x.g)) continue;
+      const oldBase = tOld && tOld.base.includes(x.g);
+      lines.push({ g: x.g, kind: oldBase ? "old" : "own", act: oldBase ? "end" : "keep" });
+    }
+    const plan = { lines, per: "2w", manual: "" };
+    const title = h.kind === "move" ? `팀 이동 처리 — ${m.nm} (${tName(h.from)} → ${tName(h.to)})` : `입사 처리 — ${m.nm} (${tName(h.to)})`;
+    const why0 = h.kind === "move" ? `${tName(h.from)} → ${tName(h.to)} 이동 (인사 발령 ${h.dt})` : `${tName(h.to)} 입사 (인사 발령 ${h.dt})`;
+    let warn = "";
+    if (!tNew.nm) warn = `<div class="box bad"><b>새 부서 코드 <span class="mono">${tNew.cd}</span>가 부서 기준 정보에 없음</b><ul class="l"><li>발령 부서 코드부터 확인</li><li>기본 그룹을 채울 수 없음 — 필요한 그룹을 직접 고름</li></ul></div>`;
+    else if (!newBase.length) warn = `<div class="box warn"><b>${esc(tNew.nm)} 기본 그룹 미등록</b> — 직접 고르거나 연결표에 먼저 등록 <button class="btn sm" type="button" id="goTeam">연결표로 가기</button></div>`;
+    const draw = () => {
+      const keepNow = new Set(), afterEnd = new Set();
+      for (const l of plan.lines) {
+        if (l.kind === "add" && l.on) { keepNow.add(l.g); afterEnd.add(l.g); }
+        if (l.kind === "keepnew") { keepNow.add(l.g); afterEnd.add(l.g); }
+        if (l.kind === "old" || l.kind === "own") { if (l.act === "keep") { keepNow.add(l.g); afterEnd.add(l.g); } else if (plan.per !== "0") keepNow.add(l.g); }
+      }
+      if (plan.manual) { keepNow.add(plan.manual); afterEnd.add(plan.manual); }
+      const per = PERIODS.find((p) => p[0] === plan.per);
+      const rows = plan.lines.map((l, i) => {
+        const G = gBy.get(l.g);
+        const src = l.kind === "add" || l.kind === "keepnew" ? '<span class="chip ok">새 팀 기본</span>' : l.kind === "old" ? '<span class="chip warn">옛 팀 기본</span>' : '<span class="chip line">개인 추가</span>';
+        let act;
+        if (l.kind === "add") act = `<label class="hb"><input type="checkbox" data-li="${i}" ${l.on ? "checked" : ""}> 추가 (상시)</label>`;
+        else if (l.kind === "keepnew") act = '<span class="muted">이미 있음</span>';
+        else act = `<select class="inp" data-la="${i}"><option value="end" ${l.act === "end" ? "selected" : ""}>종료일 지정</option><option value="keep" ${l.act === "keep" ? "selected" : ""}>그대로</option></select>`;
+        return `<tr><td>${esc(G.nm)} <span class="mono faint">${l.g}</span></td><td>${src}</td><td>${has(m, l.g) ? "있음" : '<span class="faint">없음</span>'}</td><td>${act}</td></tr>`;
+      }).join("");
+      const anyEnd = plan.lines.some((l) => (l.kind === "old" || l.kind === "own") && l.act === "end");
+      const manualOpts = GROUPS.filter((g) => !plan.lines.some((l) => l.g === g.id));
+      $("mBody").innerHTML = `${warn}
+        <table class="plan"><thead><tr><th>역할 그룹</th><th>구분</th><th>지금</th><th>처리</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="faint">지금 그룹 없음</td></tr>'}</tbody></table>
+        ${!newBase.length ? `<div class="tb"><span class="note">직접 고르기</span><select class="inp" id="manSel"><option value="">없음</option>${manualOpts.map((g) => `<option value="${g.id}" ${plan.manual === g.id ? "selected" : ""}>${esc(g.nm)}</option>`).join("")}</select></div>` : ""}
+        ${anyEnd ? `<div class="fld"><label>인수인계 기간</label><div><div class="seg" role="group" aria-label="인수인계 기간">${PERIODS.map((p) => `<button type="button" data-per="${p[0]}" aria-pressed="${plan.per === p[0]}">${p[1]}</button>`).join("")}</div><div class="note">${per[2] ? `종료일 ${per[2]} · 지나면 그 사람의 소속만 자동 해제` : "작업대 적용 때 바로 해제"}</div></div></div>` : ""}
+        <div class="box ok"><div class="flow">받는 화면: 지금 <b>${scrOf(m.g.map((x) => x.g)).size}</b> → 적용 뒤 <b>${scrOf([...keepNow]).size}</b>${anyEnd && per[2] ? ` → ${per[2]} 뒤 <b>${scrOf([...afterEnd]).size}</b>` : ""}</div></div>
+        ${whyField("hrWhy", $("hrWhy") ? $("hrWhy").value : why0)}
+        <div class="note">${h.kind === "move" ? "개인 추가 그룹은 기본값 「그대로」 · " : ""}저장하지 않고 권한 작업대에 「${h.kind === "move" ? "팀 이동" : "입사"}」 초안으로 열림 → 확인 후 작업대에서 적용</div>`;
+      $("mBody").querySelectorAll("[data-li]").forEach((c) => c.addEventListener("change", () => { plan.lines[+c.dataset.li].on = c.checked; draw(); }));
+      $("mBody").querySelectorAll("[data-la]").forEach((c) => c.addEventListener("change", () => { plan.lines[+c.dataset.la].act = c.value; draw(); }));
+      $("mBody").querySelectorAll("[data-per]").forEach((b) => b.addEventListener("click", () => { plan.per = b.dataset.per; draw(); }));
+      $("manSel") && $("manSel").addEventListener("change", (e) => { plan.manual = e.target.value; draw(); });
+      $("goTeam") && $("goTeam").addEventListener("click", () => { closeModal(); st.sel = tNew.cd; st.bot = "mem"; render(); toast(`${tNew.nm} 기본 그룹을 먼저 등록하세요`); });
+      bindWhy("hrWhy", "hrGo", () => plan.lines.some((l) => (l.kind === "add" && l.on) || ((l.kind === "old" || l.kind === "own") && l.act === "end")) || !!plan.manual);
+    };
+    openModal(`<div class="card-h"><h2 id="mTitle">${esc(title)}</h2></div><div class="card-b" id="mBody"></div><div class="modal-f"><span class="why" id="hrWarn"></span><button class="btn" type="button" id="hrX">취소</button><button class="btn pri" type="button" id="hrGo">작업대 초안으로 보내기</button></div>`, () => {
+      draw();
+      $("hrX").addEventListener("click", closeModal);
+      $("hrGo").addEventListener("click", () => { h.st = "sent"; h.plan = plan; closeModal(); render(); toast(`권한 작업대에 「${h.kind === "move" ? "팀 이동" : "입사"}」 초안을 열었습니다 — 확인 후 작업대에서 적용`); });
+    });
+  }
+  function hrApply(h) {
+    const m = memBy(h.emp), p = h.plan, per = PERIODS.find((x) => x[0] === p.per);
+    for (const l of p.lines) {
+      if (l.kind === "add" && l.on && !has(m, l.g)) m.g.push({ g: l.g, end: null });
+      if ((l.kind === "old" || l.kind === "own") && l.act === "end") {
+        if (per[2]) m.g.find((x) => x.g === l.g).end = per[2]; else m.g = m.g.filter((x) => x.g !== l.g);
+      }
+    }
+    if (p.manual && !has(m, p.manual)) m.g.push({ g: p.manual, end: null });
+    h.st = "done"; render(); toast(`${m.nm} — 작업대 적용 완료 (시안)`);
+  }
+
+  // 빠진 기본 그룹 주기 → 권한 작업대 초안
+  function fillModal() {
+    const t = teamBy(st.sel), base = t.base;
+    const ms = members(t.cd).filter((m) => !pend(m) && !st.fillSent.has(m.emp) && missing(m, base).length);
+    const pick = new Set(ms.map((m) => m.emp));
+    openModal(`<div class="card-h"><h2 id="mTitle">빠진 기본 그룹 주기 — ${esc(t.nm)}</h2></div><div class="card-b">
+      <table class="plan"><thead><tr><th></th><th>이름</th><th>줄 그룹</th><th>받는 화면</th></tr></thead><tbody>${ms.map((m) => { const mi = missing(m, base); const now = m.g.map((x) => x.g); return `<tr><td><input type="checkbox" data-fe="${m.emp}" checked aria-label="${esc(m.nm)}"></td><td>${esc(m.nm)} <span class="mono faint">${m.emp}</span></td><td>${mi.map((g) => `<span class="chip ok">+ ${esc(gBy.get(g).nm)}</span>`).join(" ")}</td><td class="num">${scrOf(now).size} → ${scrOf([...now, ...mi]).size}</td></tr>`; }).join("")}</tbody></table>
+      ${whyField("fWhy", `${t.nm} 기본 그룹 채우기 (연결표 기준)`)}
+      <div class="note">상시 소속으로 추가 · 개인 추가 그룹은 건드리지 않음 · 권한 작업대 초안으로 열림</div></div>
+      <div class="modal-f"><button class="btn" type="button" id="fX">취소</button><button class="btn pri" type="button" id="fGo">작업대 초안으로 보내기</button></div>`, () => {
+      const upd = bindWhy("fWhy", "fGo", () => pick.size > 0);
+      $("modal").querySelectorAll("[data-fe]").forEach((c) => c.addEventListener("change", () => { c.checked ? pick.add(c.dataset.fe) : pick.delete(c.dataset.fe); upd(); }));
+      $("fX").addEventListener("click", closeModal);
+      $("fGo").addEventListener("click", () => { pick.forEach((e) => st.fillSent.add(e)); closeModal(); render(); toast(`권한 작업대에 「기본 그룹 채우기」 초안(${pick.size}명)을 열었습니다`); });
+    });
+  }
+  function fillApply() {
+    for (const e of st.fillSent) { const m = memBy(e), t = teamBy(m.team); for (const g of missing(m, t.base)) m.g.push({ g, end: null }); }
+    const n = st.fillSent.size; st.fillSent.clear(); render(); toast(`${n}명 작업대 적용 완료 (시안)`);
+  }
+
+  // 연결표 저장 (바로 저장 + 사유)
+  function saveModal() {
+    if (!st.dirty.size) { toast("바뀐 것이 없습니다"); return; }
+    const items = [...st.dirty].map(([cd, now]) => {
+      const t = teamBy(cd), add = now.filter((g) => !t.base.includes(g)), rm = t.base.filter((g) => !now.includes(g));
+      const chg = [...rm.map((g) => "− " + gBy.get(g).nm), ...add.map((g) => "+ " + gBy.get(g).nm)].join(", ");
+      return { t, now, chg };
+    });
+    openModal(`<div class="card-h"><h2 id="mTitle">팀 기본 그룹 저장</h2></div><div class="card-b">
+      <table class="plan"><thead><tr><th>팀</th><th>변경</th><th>받는 화면</th></tr></thead><tbody>${items.map((x) => `<tr><td>${esc(x.t.nm)}</td><td>${esc(x.chg)}</td><td class="num">${scrOf(x.t.base).size} → ${scrOf(x.now).size}</td></tr>`).join("")}</tbody></table>
+      <div class="box acc">지금 팀원 권한은 바뀌지 않음 · 이후 이 팀 발령·입사·「빠진 기본 그룹 주기」에 씀</div>
+      ${whyField("sWhy", "")}</div>
+      <div class="modal-f"><button class="btn" type="button" id="sX">취소</button><button class="btn pri" type="button" id="sGo">저장</button></div>`, () => {
+      bindWhy("sWhy", "sGo");
+      $("sX").addEventListener("click", closeModal);
+      $("sGo").addEventListener("click", () => {
+        const why = $("sWhy").value.trim();
+        for (const x of items) { x.t.base = [...x.now]; HIST.unshift({ dt: "12/01 " + new Date().toTimeString().slice(0, 5), cd: x.t.cd, chg: x.chg, why, by: "권한 담당" }); }
+        st.dirty.clear(); closeModal(); render(); toast("저장했습니다 — 팀원 권한은 그대로");
+      });
+    });
+  }
+
+  // ── 이벤트 ──
+  const setCur = (t, arr) => { const same = arr.length === t.base.length && arr.every((g) => t.base.includes(g)); same ? st.dirty.delete(t.cd) : st.dirty.set(t.cd, arr); };
+  document.addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-team]");
+    if (tr) { st.sel = tr.dataset.team; st.addPick = ""; render(); return; }
+    const b = e.target.closest("button");
+    if (!b || b.closest("#modal")) return;
+    const t = teamBy(st.sel);
+    if (b.dataset.bot) { st.bot = b.dataset.bot; renderBot(); return; }
+    if (b.dataset.scope) { st.hrScope = b.dataset.scope; renderHr(); return; }
+    if (b.dataset.rm) { setCur(t, cur(t).filter((g) => g !== b.dataset.rm)); render(); return; }
+    if (b.dataset.undo) { setCur(t, [...cur(t), b.dataset.undo]); render(); return; }
+    if (b.dataset.hr) { hrModal(HR.find((h) => h.id === +b.dataset.hr)); return; }
+    if (b.dataset.hrapply) { hrApply(HR.find((h) => h.id === +b.dataset.hrapply)); return; }
+    switch (b.dataset.a) {
+      case "addgrp": if (st.addPick) { setCur(t, [...cur(t), st.addPick]); st.addPick = ""; render(); } break;
+      case "usecand": setCur(t, candidates(t.cd).map((c) => c.g)); render(); break;
+      case "fill": fillModal(); break;
+      case "fillapply": fillApply(); break;
+      case "save": saveModal(); break;
+      case "search": st.q = { cd: $("qCd").value.trim(), nm: $("qNm").value.trim(), st: $("qSt").value }; renderGrid(); break;
+      case "reset": $("qCd").value = ""; $("qNm").value = ""; $("qSt").value = "all"; st.q = { cd: "", nm: "", st: "all" }; renderGrid(); break;
+      case "todo": $("qSt").value = "todo"; st.q.st = "todo"; renderGrid(); break;
+      case "hrtab": st.bot = "hr"; st.hrScope = "all"; renderBot(); break;
+      case "gousers": toast("사용자 관리 화면이 부서 코드 조건으로 열립니다 (시안)"); break;
+    }
+  });
+  document.addEventListener("change", (e) => { if (e.target.id === "addSel") { st.addPick = e.target.value; renderSide(); } });
+  ["qCd", "qNm"].forEach((id) => $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") document.querySelector('[data-a="search"]').click(); }));
+
+  render();
+})();
+</script>
+</body>
+</html>
