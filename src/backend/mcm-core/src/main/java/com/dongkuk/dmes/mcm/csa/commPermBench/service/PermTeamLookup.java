@@ -27,6 +27,11 @@ public interface PermTeamLookup {
     /** 주어진 그룹 가운데 팀 표준(TB_MCM_SEC_DEPT_ROLEGROUP)에 한 곳이라도 쓰인 것. */
     Set<String> groupsInTeamStd(Collection<String> groupIds);
 
+    /** 주어진 역할이 든 그룹 가운데 팀 표준에 쓰인 것. 기본 = 없음(시험 가짜용). */
+    default Set<String> teamStdGroupsOfRoles(Collection<String> roleIds) {
+        return Set.of();
+    }
+
     /** USER_TEAM_ID → 줄. 없는 ID 는 키가 없다. */
     Map<String, TeamRow> userTeams(Collection<String> userTeamIds);
 

@@ -397,6 +397,7 @@ public class CommRoleMngService {
                 if ("DEL".equals(op)) {
                     ops.put(pk, null);
                 } else if ("MERGE".equals(op)) {
+                    requireNotTeamStdRole(roleId, objectId);
                     SecObj obj = objCache.computeIfAbsent(objectId, id -> secObjRepository.findById(id).orElse(null));
                     if (obj == null) {
                         throw new BusinessException(ErrorCode.BUSINESS_ERROR, "PERM_NO_OBJ: " + key + " 오브젝트가 없습니다");
@@ -654,6 +655,16 @@ public class CommRoleMngService {
     /** 토큰 정규화(trim·빈 값·중복 제거). null·빈 값 = "". */
     private static String norm(String csv) {
         return PermTokens.join(PermTokens.parse(csv));
+    }
+
+    /** 팀 표준에 쓰는 그룹의 역할에는 SYSADMIN 전용 화면 권한을 줄 수 없다(4단계). 빼기(DEL)는 막지 않는다. */
+    private void requireNotTeamStdRole(String roleId, String objectId) {
+        if (!SysadminGuard.isSysadminOnlyObject(objectId)) return;
+        List<String> groups = commPermQueryRepository.teamStdGroupsOfRole(roleId);
+        if (groups.isEmpty()) return;
+        throw new BusinessException(ErrorCode.BUSINESS_ERROR, SysadminGuard.PERM_TEAM_STD_SENSITIVE
+                + ": 팀 표준에 쓰는 그룹의 역할에는 시스템관리자 전용 화면 권한을 줄 수 없습니다 (" + roleId + "/" + objectId
+                + ", 그룹 " + String.join(", ", groups) + ")");
     }
 
     private static String trimToNull(String v) {

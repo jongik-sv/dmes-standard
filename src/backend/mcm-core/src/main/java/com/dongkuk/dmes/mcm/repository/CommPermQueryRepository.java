@@ -96,6 +96,15 @@ public class CommPermQueryRepository {
             + " AND NOT EXISTS (" + HR_EXCLUDED_USER + "UM.USER_ID)"
             + " UNION ALL SELECT T.ROLE_GROUP_ID, T.USER_ID FROM " + TEAM_RECIPIENTS_SQL + " T)";
 
+    /**
+     * 역할({@code :ids}) 이 든 그룹 가운데 팀 표준(TB_MCM_SEC_DEPT_ROLEGROUP)에 쓰인 것. 칸 ROLE_GROUP_ID.
+     * 권한 화면({@link #teamStdGroupsOfRole})과 작업대 검사({@code PermTeamLookupRepository})가 같이 쓴다.
+     */
+    public static final String TEAM_STD_GROUPS_OF_ROLES_SQL =
+            "SELECT DISTINCT RGM.ROLE_GROUP_ID FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING RGM"
+            + " JOIN MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP DR ON DR.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID"
+            + " WHERE RGM.ROLE_ID IN (:ids)";
+
     /** SQL IN 목록용 SYSADMIN 역할 ID(상수 집합에서 만든다 — 사용자 입력 아님). */
     private static final String SYSADMIN_IN_SQL = "'" + String.join("','", new TreeSet<>(SYSADMIN_ROLE_IDS)) + "'";
 
@@ -251,6 +260,21 @@ public class CommPermQueryRepository {
                 "  JOIN MCMAPUSER.TB_MCM_SEC_ROLE R ON R.ROLE_ID = RGM.ROLE_ID AND R.USE_TP = 'Y' " +
                 "  JOIN " + RECIPIENTS_SQL + " RC ON RC.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID " +
                 " GROUP BY RGM.ROLE_ID");
+    }
+
+    /**
+     * 역할이 든 그룹 가운데 팀 표준(TB_MCM_SEC_DEPT_ROLEGROUP)에 쓰인 것. 정렬 = ROLE_GROUP_ID.
+     * 이런 역할에는 SYSADMIN 전용 화면 권한을 더할 수 없다(4단계 — 팀 표준으로 민감 권한이 퍼지지 않게).
+     */
+    @SuppressWarnings("unchecked")
+    public List<String> teamStdGroupsOfRole(String roleId) {
+        if (roleId == null || roleId.isBlank()) return new ArrayList<>();
+        List<Object> rows = entityManager.createNativeQuery(TEAM_STD_GROUPS_OF_ROLES_SQL + " ORDER BY RGM.ROLE_GROUP_ID")
+                .setParameter("ids", List.of(roleId))
+                .getResultList();
+        List<String> out = new ArrayList<>(rows.size());
+        for (Object r : rows) out.add(String.valueOf(r));
+        return out;
     }
 
     /** 역할 여러 개를 받는 서로 다른 사람 수(사용 중 그룹·사용 중 역할 기준 — 사용 안 함 역할은 아무것도 주지 않는다). 빈 목록 = 0. */

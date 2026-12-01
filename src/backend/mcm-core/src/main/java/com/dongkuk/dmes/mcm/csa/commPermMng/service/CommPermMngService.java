@@ -293,6 +293,7 @@ public class CommPermMngService {
                 if (!OP_MERGE.equalsIgnoreCase(opTp)) {
                     throw new BusinessException(ErrorCode.BUSINESS_ERROR, "PERM_BAD_ROW: OP_TP 는 MERGE·DEL 만 됩니다 (" + key + " op=" + opTp + ")");
                 }
+                requireNotTeamStdRole(roleId, objectId);
                 if (!roleExists.computeIfAbsent(roleId, secRoleRepository::existsById)) {
                     throw new BusinessException(ErrorCode.BUSINESS_ERROR, "PERM_NO_ROLE: 없는 역할입니다 (" + key + ")");
                 }
@@ -352,6 +353,16 @@ public class CommPermMngService {
     // ────────────────────────────────────────────────────────────────
     // helpers
     // ────────────────────────────────────────────────────────────────
+
+    /** 팀 표준에 쓰는 그룹의 역할에는 SYSADMIN 전용 화면 권한을 줄 수 없다(4단계). 빼기(DEL)는 막지 않는다. */
+    private void requireNotTeamStdRole(String roleId, String objectId) {
+        if (!com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard.isSysadminOnlyObject(objectId)) return;
+        List<String> groups = commPermQueryRepository.teamStdGroupsOfRole(roleId);
+        if (groups.isEmpty()) return;
+        throw new BusinessException(ErrorCode.BUSINESS_ERROR, com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard.PERM_TEAM_STD_SENSITIVE
+                + ": 팀 표준에 쓰는 그룹의 역할에는 시스템관리자 전용 화면 권한을 줄 수 없습니다 (" + roleId + "/" + objectId
+                + ", 그룹 " + String.join(", ", groups) + ")");
+    }
 
     /** 목록 한 줄. p 가 null 이면 HAS_PERM=N(퍼미션 없음) 줄. */
     private static Map<String, Object> permRow(String roleId, SecRole role, String objectId, SecObj obj,

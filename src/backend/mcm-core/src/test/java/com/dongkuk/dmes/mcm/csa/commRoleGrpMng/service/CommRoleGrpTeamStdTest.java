@@ -1,7 +1,8 @@
 /*
  * 작성자: @jongik-sv
  * 작성일: 2026-12-01
- * 내용: 팀 표준(4단계 Q4) — 받은 사람 수(개인 ∪ 팀 표준, 인사 제외), 그룹 삭제 · 민감 역할 더하기 검사, 작업대 팀 표준 금지 칸(Oracle)
+ * 내용: 팀 표준(4단계 Q4) — 받은 사람 수(개인 ∪ 팀 표준, 인사 제외), 그룹 삭제 · 민감 역할 · 민감 퍼미션 더하기 검사,
+ *       작업대 팀 표준 금지 칸(Oracle)
  */
 package com.dongkuk.dmes.mcm.csa.commRoleGrpMng.service;
 
@@ -11,11 +12,16 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchGroupsRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchRolesRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchUsersRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.CommPermBenchQueryRepository;
+import com.dongkuk.dmes.mcm.csa.commPermBench.repository.PermTeamLookupRepository;
+import com.dongkuk.dmes.mcm.csa.commPermMng.service.CommPermMngService;
+import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngRoleRequest;
+import com.dongkuk.dmes.mcm.csa.commRoleMng.service.CommRoleMngService;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
+import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,13 +44,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class CommRoleGrpTeamStdTest extends CommSecMngJpaTestBase {
 
     @Configuration
-    @Import(CommPermBenchQueryRepository.class)
+    @Import({CommPermBenchQueryRepository.class, PermTeamLookupRepository.class})
     static class BenchQueryConfig {
     }
 
     private static final String DEPT = "TSTD01";
 
     @Autowired CommRoleGrpMngService service;
+    @Autowired CommRoleMngService roleService;
+    @Autowired CommPermMngService permService;
+    @Autowired PermTeamLookupRepository teamLookup;
+    @Autowired SecRolePermRepository rolePermRepo;
     @Autowired CommPermQueryRepository permQuery;
     @Autowired CommPermBenchQueryRepository benchQuery;
     @Autowired GroupUsageQuery groupUsage;
@@ -136,6 +146,27 @@ class CommRoleGrpTeamStdTest extends CommSecMngJpaTestBase {
         }
         inTx(() -> service.saveCmRoleGrpMap(List.of(row("rowStatus", "inserted", "ROLE_GROUP_ID", "G1", "ROLE_ID", "R2"))));
         assertThat(groupRoleRepo.existsById(new SecRoleGroupMapping.PK("G1", "R2"))).isTrue();
+    }
+
+    @Test
+    void dbViewerPerm_cannotBeGivenToRoleOfTeamStdGroup() {
+        fx.obj("dbViewer", "Y", "search", null);
+        fx.role("R_FREE", "Y");
+        Map<String, Object> toStdRole = row("ROLE_ID", "R1", "OBJECT_ID", "dbViewer", "BTN_PERM", "search", "OP_TP", "MERGE");
+        CommRoleMngRoleRequest request = new CommRoleMngRoleRequest();
+        request.setRoleId("R1");
+
+        assertThatThrownBy(() -> inTx(() -> roleService.saveCmRoleMap(request, List.of(toStdRole))))
+                .hasMessageStartingWith("PERM_TEAM_STD_SENSITIVE: ");
+        assertThatThrownBy(() -> inTx(() -> permService.saveCmPerm(List.of(toStdRole))))
+                .hasMessageStartingWith("PERM_TEAM_STD_SENSITIVE: ");
+        assertThat(rolePermRepo.countByObjectId("dbViewer")).isZero();
+        assertThat(teamLookup.teamStdGroupsOfRoles(List.of("R1", "R_FREE"))).containsExactly("G1");
+
+        // 팀 표준 밖 역할은 줄 수 있다
+        inTx(() -> permService.saveCmPerm(List.of(
+                row("ROLE_ID", "R_FREE", "OBJECT_ID", "dbViewer", "BTN_PERM", "search", "OP_TP", "MERGE"))));
+        assertThat(rolePermRepo.countByObjectId("dbViewer")).isEqualTo(1L);
     }
 
     @Test

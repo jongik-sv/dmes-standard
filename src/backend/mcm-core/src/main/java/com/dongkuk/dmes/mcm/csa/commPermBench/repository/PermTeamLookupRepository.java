@@ -47,6 +47,11 @@ public class PermTeamLookupRepository implements PermTeamLookup {
     }
 
     @Override
+    public Set<String> teamStdGroupsOfRoles(Collection<String> roleIds) {
+        return ids(com.dongkuk.dmes.mcm.repository.CommPermQueryRepository.TEAM_STD_GROUPS_OF_ROLES_SQL, roleIds);
+    }
+
+    @Override
     @SuppressWarnings("unchecked")
     public Map<String, TeamRow> userTeams(Collection<String> userTeamIds) {
         Map<String, TeamRow> out = new LinkedHashMap<>();

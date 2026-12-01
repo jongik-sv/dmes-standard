@@ -242,13 +242,19 @@ public class PermChangeValidator {
     /**
      * 팀 표준 검사. ① DEPT_GRP ADD 그룹은 사용 중이어야 한다(PERM_BAD_VALUE). ② 민감한 그룹(SYSADMIN 역할 · SYSADMIN 전용 오브젝트
      * 역할이 든 그룹, DB ∪ 이 요청의 GRP_ROLE ADD)은 팀 표준에 넣을 수 없다. ③ 거꾸로 팀 표준에 쓰인 그룹(DB ∪ 이 요청의 DEPT_GRP ADD)에
-     * 민감한 역할을 GRP_ROLE ADD 할 수 없다. ②·③ = {@code PERM_TEAM_STD_SENSITIVE}(SysadminGuard.requireTeamStdAllowed 와 같은 문구).
-     * 같은 요청의 DEL 은 빼지 않는다(보수적).
+     * 민감한 역할을 GRP_ROLE ADD 할 수 없다. ④ 팀 표준에 쓰인 그룹의 역할에는 SYSADMIN 전용 오브젝트 퍼미션을 ROLE_OBJ ADD·UPD 할 수 없다.
+     * ②·③ 의 「민감한 역할」 에는 이 요청이 그런 퍼미션을 주는 역할도 넣는다. ②·③·④ = {@code PERM_TEAM_STD_SENSITIVE}
+     * (SysadminGuard.requireTeamStdAllowed 와 같은 문구). 같은 요청의 DEL 은 빼지 않는다(보수적).
      */
     private void checkTeamStd(List<PermChange> changes) {
         Set<String> stdAdds = new LinkedHashSet<>();
         Set<String> grantGroups = new LinkedHashSet<>();
+        Set<String> objGrantRoles = new LinkedHashSet<>(); // 이 요청이 SYSADMIN 전용 오브젝트 퍼미션을 주는 역할
         for (PermChange c : changes) {
+            if (PermChange.ROLE_OBJ.equals(c.tp()) && !PermChange.DEL.equals(c.op())
+                    && SysadminGuard.isSysadminOnlyObject(c.key2())) {
+                objGrantRoles.add(c.key1());
+            }
             if (PermChange.DEPT_GRP.equals(c.tp()) && PermChange.ADD.equals(c.op())) {
                 stdAdds.add(c.key2());
             }
@@ -256,10 +262,12 @@ public class PermChangeValidator {
                 grantGroups.add(c.key1());
             }
         }
-        if (stdAdds.isEmpty() && grantGroups.isEmpty()) {
+        if (stdAdds.isEmpty() && grantGroups.isEmpty() && objGrantRoles.isEmpty()) {
             return;
         }
-        Set<String> objRoles = lookup.rolesWithSysadminOnlyObjects();
+        Set<String> objRoles = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        objRoles.addAll(lookup.rolesWithSysadminOnlyObjects());
+        objRoles.addAll(objGrantRoles);
         if (!stdAdds.isEmpty()) {
             Set<String> used = teams.usedGroups(stdAdds);
             for (String g : stdAdds) {
@@ -289,14 +297,17 @@ public class PermChangeValidator {
                 sensitiveGrants.add(c.key1());
             }
         }
-        if (sensitiveGrants.isEmpty()) {
-            return;
-        }
-        Set<String> inStd = new java.util.TreeSet<>(teams.groupsInTeamStd(sensitiveGrants));
-        for (String g : sensitiveGrants) {
-            if (stdAdds.contains(g)) {
-                inStd.add(g);
+        Set<String> inStd = new java.util.TreeSet<>();
+        if (!sensitiveGrants.isEmpty()) {
+            inStd.addAll(teams.groupsInTeamStd(sensitiveGrants));
+            for (String g : sensitiveGrants) {
+                if (stdAdds.contains(g)) {
+                    inStd.add(g);
+                }
             }
+        }
+        if (!objGrantRoles.isEmpty()) {
+            inStd.addAll(teams.teamStdGroupsOfRoles(objGrantRoles));
         }
         if (!inStd.isEmpty()) {
             throw teamStdSensitive(inStd);
