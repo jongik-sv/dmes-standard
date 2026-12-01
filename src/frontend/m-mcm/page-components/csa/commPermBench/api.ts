@@ -150,6 +150,16 @@ type Grids = Record<string, { rows: Record<string, unknown>[] }>;
 /** 응답 칸이 비어 오면 빈 배열로 채운다. */
 const rowsOf = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
+/** 눈 아이콘 인자(끈·켠 그룹·역할) — 값이 있는 것만 보낸다. */
+function simArgs(p: { offGroupIds?: string; offRoleIds?: string; onGroupIds?: string; onRoleIds?: string }): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (p.offGroupIds) out.offGroupIds = p.offGroupIds;
+  if (p.offRoleIds) out.offRoleIds = p.offRoleIds;
+  if (p.onGroupIds) out.onGroupIds = p.onGroupIds;
+  if (p.onRoleIds) out.onRoleIds = p.onRoleIds;
+  return out;
+}
+
 export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...a)): PermBenchApi {
   async function call(action: string, params: Record<string, string> = {}, grids?: Grids): Promise<Record<string, unknown>> {
     let res: Response;
@@ -185,14 +195,14 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
       // menuTp 빈 값 = 모든 메뉴 셋(m23 D5)
       const r = await call("searchMenuTree", {
         userId: p.userId ?? "", roleId: p.roleId ?? "", source: p.source, menuTp: p.menuTp ?? "",
-        ...(p.offGroupIds ? { offGroupIds: p.offGroupIds } : {}), ...(p.offRoleIds ? { offRoleIds: p.offRoleIds } : {}),
+        ...simArgs(p),
       });
       return { menus: rowsOf(r.menus) };
     },
     async explain(p: ExplainParams): Promise<ExplainResult> {
       const r = await call("explain", {
         userId: p.userId, objectId: p.objectId, source: p.source,
-        ...(p.offGroupIds ? { offGroupIds: p.offGroupIds } : {}), ...(p.offRoleIds ? { offRoleIds: p.offRoleIds } : {}),
+        ...simArgs(p),
       });
       return { buttons: rowsOf(r.buttons), paths: rowsOf(r.paths) };
     },

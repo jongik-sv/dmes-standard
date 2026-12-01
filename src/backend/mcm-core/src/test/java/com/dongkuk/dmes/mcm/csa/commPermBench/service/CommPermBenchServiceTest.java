@@ -385,14 +385,32 @@ class CommPermBenchServiceTest {
         }
 
         @Test
-        @DisplayName("withOff — 끈 그룹·역할을 ROLEGROUP·ROLE UPD useTp=N 으로 뒤에 붙인다. 둘 다 비면 그대로")
-        void withOffChanges() {
+        @DisplayName("사람 기준 켠 역할(onRoleIds) = 시뮬레이션 그룹으로 직접 받음 — 안 가진 역할(NO_PERM)이 받은 역할(여기선 사용 안 함 ROLE_UNUSED)이 된다")
+        void onRole() {
+            CommPermBenchSearchMenuTreeRequest r = req("u1", null, null);
+            assertThat(rowOf(service().searchMenuTree(r), "MENU_ID", "M_B")).containsEntry("REASON", "NO_PERM");
+            r.setOnRoleIds("R_OFF");
+            assertThat(rowOf(service().searchMenuTree(r), "MENU_ID", "M_B")).containsEntry("VISIBLE", "N").containsEntry("REASON", "ROLE_UNUSED");
+            assertThat(rowOf(service().searchMenuTree(r), "MENU_ID", "M_A")).containsEntry("VISIBLE", "Y");
+        }
+
+        @Test
+        @DisplayName("withSim — 끈 그룹·역할 = UPD useTp=N, 켠 그룹 = 소속 추가, 켠 역할 = 시뮬레이션 그룹으로 직접. 모두 비면 그대로")
+        void withSimChanges() {
             List<PermChange> base = List.of(PermChange.link(PermChange.USER_GRP, "u1", "G1", PermChange.ADD));
-            assertThat(CommPermBenchService.withOff(base, "", null)).isSameAs(base);
-            List<PermChange> out = CommPermBenchService.withOff(base, "G1,G2", "R1");
-            assertThat(out).hasSize(4);
-            assertThat(out.get(1)).isEqualTo(new PermChange(PermChange.ROLEGROUP, "G1", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
-            assertThat(out.get(3)).isEqualTo(new PermChange(PermChange.ROLE, "R1", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+            assertThat(CommPermBenchService.withSim(base, "u1", new CommPermBenchService.Sim("", null, null, " "))).isSameAs(base);
+            List<PermChange> out = CommPermBenchService.withSim(base, "u1", new CommPermBenchService.Sim("G1,G2", "R1", "G3", "R7,R8"));
+            String sim = CommPermBenchService.SIM_GROUP_ID;
+            assertThat(out).containsExactly(
+                    base.get(0),
+                    PermChange.link(PermChange.USER_GRP, "u1", "G3", PermChange.ADD),
+                    new PermChange(PermChange.ROLEGROUP, sim, "", PermChange.ADD, null, null, Map.of()),
+                    PermChange.link(PermChange.USER_GRP, "u1", sim, PermChange.ADD),
+                    PermChange.link(PermChange.GRP_ROLE, sim, "R7", PermChange.ADD),
+                    PermChange.link(PermChange.GRP_ROLE, sim, "R8", PermChange.ADD),
+                    new PermChange(PermChange.ROLEGROUP, "G1", "", PermChange.UPD, null, null, Map.of("useTp", "N")),
+                    new PermChange(PermChange.ROLEGROUP, "G2", "", PermChange.UPD, null, null, Map.of("useTp", "N")),
+                    new PermChange(PermChange.ROLE, "R1", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
         }
 
         @Test

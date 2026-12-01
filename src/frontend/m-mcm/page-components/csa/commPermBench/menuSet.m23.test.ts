@@ -217,6 +217,11 @@ describe("상태 — 트리 키·셋 실어 부르기·기억·오브젝트 단�
     expect(offParams(spec)).toEqual({ offGroupIds: "G1,G2", offRoleIds: "R1" });
     expect(offParams(offSpec({ groups: new Set(), roles: new Set(["R1"]) }))).toEqual({ offRoleIds: "R1" });
     expect(offSpec({ groups: new Set(), roles: new Set() })).toBe("");
+    // 켠 그룹·역할(받았다고 보고 더함)은 꼬리 뒤에 ag·ar 로 붙는다
+    const on = offSpec({ groups: new Set(), roles: new Set(["R1"]), onGroups: new Set(["G9"]), onRoles: new Set(["R8", "R7"]) });
+    expect(on).toBe("!g=;r=R1;ag=G9;ar=R7,R8");
+    expect(offParams(on)).toEqual({ offRoleIds: "R1", onGroupIds: "G9", onRoleIds: "R7,R8" });
+    expect(parseTreeKey(userTreeKey("u1", "WEB", on))).toEqual({ kind: "u", id: "u1", set: "WEB", spec: on });
     expect(explainObjectOf(explainKey("u1", "objA", spec))).toBe("objA");
     expect(parseTreeKey("r:R1")).toBeNull();
     expect(parseTreeKey("r:#WEB")).toBeNull();

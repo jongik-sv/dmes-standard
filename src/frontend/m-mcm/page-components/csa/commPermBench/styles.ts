@@ -143,6 +143,10 @@ button.pb-rtag:hover .pb-rchip, button.pb-rtag:focus-visible .pb-rchip { border-
 .pb-eye { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--color-text-muted); cursor: pointer; }
 .pb-eye:hover { background: var(--color-bg-hover, rgba(0,0,0,.06)); color: var(--color-text); }
 .pb-eye.is-off { color: var(--color-warning); }
+.pb-eye.is-idle { opacity: .4; }
+.pb-eye.is-idle:hover { opacity: 1; }
+.pb-eye.is-add { color: var(--color-success); }
+.pb-gones { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: middle; }
 .pb-panel.is-folded { overflow: hidden; }
 .pb-hicon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--color-primary); }
 button.pb-hicon { cursor: pointer; }

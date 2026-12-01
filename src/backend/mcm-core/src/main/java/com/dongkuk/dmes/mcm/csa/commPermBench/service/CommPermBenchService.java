@@ -250,7 +250,7 @@ public class CommPermBenchService {
         List<PermChange> changes = graphs.draftChanges(source);
         List<PermExplainService.MenuTreeRow> tree;
         if (userId != null) {
-            tree = explainer.userMenuTree(userId, withOff(changes, r.getOffGroupIds(), r.getOffRoleIds()), menuSet);
+            tree = explainer.userMenuTree(userId, withSim(changes, userId, new Sim(r.getOffGroupIds(), r.getOffRoleIds(), r.getOnGroupIds(), r.getOnRoleIds())), menuSet);
         } else {
             if (!isSysadminRole(roleId) && !query.roleExists(roleId) && !(source == Source.DRAFT && isDraftNewRole(changes, roleId))) {
                 throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": 없는 역할입니다 (" + roleId + ")");
@@ -272,21 +272,44 @@ public class CommPermBenchService {
         return out;
     }
 
+    /** 켠 역할을 그 사람에게 직접 주는 계산용 그룹 ID — 그래프 사본에만 있다(설명 경로에 이 이름으로 나온다). */
+    static final String SIM_GROUP_ID = "(시뮬레이션)";
+
+    /** 사람 기준 미리보기의 눈 아이콘 값(쉼표 목록). 끈 = off, 켠 = on. */
+    record Sim(String offGroupIds, String offRoleIds, String onGroupIds, String onRoleIds) { }
+
     /**
-     * 사람 기준 미리보기의 「끈」 그룹·역할(눈 아이콘, 2026-12-01)을 계산용 변경으로 얹는다 — ROLEGROUP·ROLE UPD useTp=N.
-     * 그래프 사본에만 쓰이고 초안·DB 는 바꾸지 않는다. 둘 다 비면 base 그대로.
+     * 사람 기준 미리보기의 눈 아이콘(2026-12-01)을 계산용 변경으로 초안 뒤에 얹는다. 그래프 사본에만 쓰이고 초안·DB 는 바꾸지 않는다.
+     * <ul>
+     *   <li>끈 그룹·역할 = ROLEGROUP·ROLE UPD useTp=N.</li>
+     *   <li>켠 그룹 = USER_GRP ADD(그 사람, 그룹, 상시).</li>
+     *   <li>켠 역할 = ROLEGROUP ADD {@link #SIM_GROUP_ID} + USER_GRP ADD(그 사람) + GRP_ROLE ADD(역할마다).</li>
+     * </ul>
+     * 모두 비면 base 그대로.
      */
-    static List<PermChange> withOff(List<PermChange> base, String offGroupIds, String offRoleIds) {
-        List<String> groups = PermTokens.parse(offGroupIds);
-        List<String> roles = PermTokens.parse(offRoleIds);
-        if (groups.isEmpty() && roles.isEmpty()) {
+    static List<PermChange> withSim(List<PermChange> base, String userId, Sim sim) {
+        List<String> offGroups = PermTokens.parse(sim.offGroupIds());
+        List<String> offRoles = PermTokens.parse(sim.offRoleIds());
+        List<String> onGroups = PermTokens.parse(sim.onGroupIds());
+        List<String> onRoles = PermTokens.parse(sim.onRoleIds());
+        if (offGroups.isEmpty() && offRoles.isEmpty() && onGroups.isEmpty() && onRoles.isEmpty()) {
             return base;
         }
         List<PermChange> out = new ArrayList<>(base);
-        for (String g : groups) {
+        for (String g : onGroups) {
+            out.add(PermChange.link(PermChange.USER_GRP, userId, g, PermChange.ADD));
+        }
+        if (!onRoles.isEmpty()) {
+            out.add(new PermChange(PermChange.ROLEGROUP, SIM_GROUP_ID, "", PermChange.ADD, null, null, Map.of()));
+            out.add(PermChange.link(PermChange.USER_GRP, userId, SIM_GROUP_ID, PermChange.ADD));
+            for (String role : onRoles) {
+                out.add(PermChange.link(PermChange.GRP_ROLE, SIM_GROUP_ID, role, PermChange.ADD));
+            }
+        }
+        for (String g : offGroups) {
             out.add(new PermChange(PermChange.ROLEGROUP, g, "", PermChange.UPD, null, null, Map.of("useTp", "N")));
         }
-        for (String role : roles) {
+        for (String role : offRoles) {
             out.add(new PermChange(PermChange.ROLE, role, "", PermChange.UPD, null, null, Map.of("useTp", "N")));
         }
         return out;
@@ -359,7 +382,8 @@ public class CommPermBenchService {
             return out;
         }
 
-        Explain e = explainer.explain(userId, objectId, withOff(graphs.draftChanges(source), r.getOffGroupIds(), r.getOffRoleIds()));
+        Explain e = explainer.explain(userId, objectId, withSim(graphs.draftChanges(source), userId,
+                new Sim(r.getOffGroupIds(), r.getOffRoleIds(), r.getOnGroupIds(), r.getOnRoleIds())));
         if (e != null) {
             for (ButtonVerdict v : e.buttons()) {
                 List<String> allowedList = v.kind() == ButtonVerdict.Kind.POPUP ? objPopup : objBtn;
