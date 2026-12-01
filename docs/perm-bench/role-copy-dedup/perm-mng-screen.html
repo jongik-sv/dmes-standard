@@ -314,12 +314,12 @@ main[hidden] { display: none !important; }
 <main class="page" id="scrReview" hidden>
   <div class="phead">
     <div><div class="crumb">검토 메모 (화면 아님)</div><h1>검토 중 — 팀 표준 권한 · 발령 반영</h1></div>
-    <span class="chip warn">미결정 D41 · D42 · D43</span><span class="chip ok">12-01 사용자 결정: 주 팀 = 인사 정보 즉시 반영 · 조직개편 = ERP 선행</span>
+    <span class="chip warn">미결정 D41 · D42 · D44</span><span class="chip ok">12-01 사용자 결정: 주 팀 = 인사 정보 즉시 반영 · 조직개편 = ERP 선행</span>
     <span class="sp"></span>
     <span class="note">결정 전 검토 내용 · 정하면 화면 시안에 반영</span>
   </div>
     <section class="card" id="rv43">
-    <div class="card-h"><h2>D43 발령 반영 방식 설정 (자동 / 수동)</h2><span class="chip warn">미결정</span><span class="sp"></span><span class="note">2026-12-01 사용자 제안 · 화면 = 「팀 기본 권한」 「발령 반영 설정」</span></div>
+    <div class="card-h"><h2>D44 발령 반영 방식 설정 (자동 / 수동)</h2><span class="chip warn">미결정</span><span class="sp"></span><span class="note">2026-12-01 사용자 제안 · 화면 = 「팀 기본 권한」 「발령 반영 설정」</span></div>
     <div class="card-b">
       <ul class="l">
         <li><b>까닭</b>: 발령 즉시 자동 반영은 책임 소재가 걱정 → 설정으로 자동 / 수동을 고름</li>
@@ -358,7 +358,7 @@ main[hidden] { display: none !important; }
       <div style="overflow-x:auto"><table class="g static wrap" style="min-width:760px"><thead><tr><th>보조 팀 종류</th><th>어디서 관리</th><th>사람 넣는 곳</th><th>끝날 때</th></tr></thead><tbody><tr><td><b>업무 팀(TFT · 프로젝트)</b></td><td>MES 「팀 기본 권한」에서 담당자가 만듦 — 이름 · 책임자 · 시작·종료일(필수) · 기본 그룹(TFT 업무 화면만)</td><td>업무 팀 「팀원」 탭에서 여러 명 · 또는 작업대 사람 칸 「보조 팀 넣기」</td><td>업무 팀 종료일에 전원 자동 해제(인수인계 유예 없음) · 연장은 업무 팀 종료일만 바꾸면 팀원도 같이 · 조기 해산 = 종료일 당김</td></tr><tr><td><b>겸직(다른 조직 팀)</b></td><td>지금 ERP 연동에 겸직 없음(종류 = 입사·휴직·복직·퇴직·부서 이동·정보, 부서 코드 1개) → 당장은 MES 담당자가 지정</td><td>작업대 사람 칸 「보조 팀 넣기」(종료일 필수)</td><td>종료일에 자동 해제 · ERP에 겸직 발령이 생기면 연동에 겸직 시작·끝을 더해 주 팀처럼 자동</td></tr></tbody></table></div>
       <ul class="l"><li>종료일 필수 · 업무 팀 종료일을 넘을 수 없음 · 최장 1년(임시)</li><li>주 팀과 같은 팀은 보조로 못 넣음 · 한 사람 보조 팀 3개까지(임시)</li><li>주 팀이 바뀌어도 보조 팀은 그대로 · 퇴직 = 모두 해제 · 휴직 = 계산 제외</li><li>보조 팀 표준은 작게 · SYSADMIN·데이터 권한 그룹 불가 · 넣을 때 늘어나는 권한과 겸하면 안 되는 권한(요청 + 승인) 점검</li><li>끝나기 7일 전 「곧 끝남」 표시 · 책임자·담당자에게 알림 → 연장할지 결정</li><li>표시: 「주 팀 품질팀 · 보조 MES 고도화 TFT(~6/30)」 — 사용자 화면 · 작업대 · 감사 출력</li></ul>
       <div class="note" style="margin-top:4px">처음 추천 규칙</div>
-      <ul class="l"><li>주 팀 = 정확히 1개, ERP 인사 정보에서 옴(발령 즉시 반영, 12-01 사용자 결정)</li><li>보조 팀 = 0~n개, <b>종료일 필수</b>(TFT 종료일이 기본값, 최장 1년 임시) · 연장은 사유 재입력</li><li>받는 권한 = 주 팀 표준 ∪ 살아 있는 보조 팀 표준 ∪ 추가(개인 그룹)</li><li>업무 팀(TFT) 표준은 작게 = TFT 업무 화면만(추가 역할 중심) · 넣어도 늘어나는 권한이 없으면 알림</li><li>TFT 해산 = 업무 팀 종료일 → 전원의 보조 소속이 그날 자동 해제(D26 예약 작업과 같은 방식)</li><li>주 팀 이동은 보조 팀에 영향 없음 · 보조 팀은 이동 처리 화면에 「계속 / 종료일」로 같이 보여 줌</li><li>보조 팀 넣기 때 「보조 팀으로 늘어나는 권한」과 겸하면 안 되는 권한(요청 + 승인) 점검</li><li>권한 출처 표시: 「팀 표준(품질팀)」 · 「팀 표준(MES 고도화 TFT, ~6/30)」 · 「추가」</li><li>사용자 수 = 직접 소속 + 주 팀·보조 팀 표준으로 받는 사람(D41 10번과 같은 계산)</li><li>휴직·퇴직 = 주·보조 팀 모두 계산 제외 · 인사에서 겸직 발령이 오면 발령 대기에 「겸직」으로 쌓음</li></ul>
+      <ul class="l"><li>주 팀 = 정확히 1개, ERP 인사 정보에서 옴(발령 즉시 반영, 12-01 사용자 결정)</li><li>보조 팀 = 0~n개, <b>종료일 필수</b>(TFT 종료일이 기본값, 최장 1년 임시) · 연장은 사유 재입력</li><li>받는 권한 = 주 팀 표준 ∪ 살아 있는 보조 팀 표준 ∪ 추가(개인 그룹)</li><li>업무 팀(TFT) 표준은 작게 = TFT 업무 화면만(작은 역할 중심) · 넣어도 늘어나는 권한이 없으면 알림</li><li>TFT 해산 = 업무 팀 종료일 → 전원의 보조 소속이 그날 자동 해제(D26 예약 작업과 같은 방식)</li><li>주 팀 이동은 보조 팀에 영향 없음 · 보조 팀은 이동 처리 화면에 「계속 / 종료일」로 같이 보여 줌</li><li>보조 팀 넣기 때 「보조 팀으로 늘어나는 권한」과 겸하면 안 되는 권한(요청 + 승인) 점검</li><li>권한 출처 표시: 「팀 표준(품질팀)」 · 「팀 표준(MES 고도화 TFT, ~6/30)」 · 「추가」</li><li>사용자 수 = 직접 소속 + 주 팀·보조 팀 표준으로 받는 사람(D41 10번과 같은 계산)</li><li>휴직·퇴직 = 주·보조 팀 모두 계산 제외 · 인사에서 겸직 발령이 오면 발령 대기에 「겸직」으로 쌓음</li></ul>
       <div class="note">복사 방식(D31)으로 가도 같은 표를 씀: 보조 팀에 넣을 때 그 팀 기본 그룹을 TFT 종료일을 붙인 시한부 소속으로 복사 · TFT 해산 때 종료일로 정리 · 다만 TFT 표준을 나중에 바꾸면 이미 넣은 사람은 따라가지 않음</div>
     </div>
   </section>
@@ -388,7 +388,7 @@ main[hidden] { display: none !important; }
     R("PRD_PLANNER", "생산 계획 담당", { desc: "생산 계획·작업 지시", why: "생산 계획·지시 업무", users: 22, groups: 2, grp: [["생산1팀", 11], ["생산2팀", 11]], perm: { PLN: ["search", "save", "excel"], WO: ["search", "save"] } }),
     R("PRD_PLANNER_2", "생산 계획 담당(2공장)", { desc: "2공장 생산 계획 + 라우팅 조회", users: 4, groups: 1, grp: [["2공장 생산", 4]], perm: { PLN: ["search", "save", "excel"], WO: ["search", "save"], RTG: ["search"] } }),
     R("QC_INSP", "품질 검사원", { desc: "검사 결과 등록·조회", why: "품질 검사 업무", users: 18, groups: 2, grp: [["품질팀", 14], ["품질 MDM", 4]], perm: { QCS: ["search"], QCR: ["search", "excel", "print"] } }),
-    R("PRD_VIEW", "생산 조회 추가", { desc: "생산 계획·지시 조회 추가", kind: "add", users: 15, groups: 2, grp: [["생산1팀 MDM", 8], ["현업 조회 추가", 7]], perm: { PLN: ["search"], WO: ["search"] } }),
+    R("PRD_VIEW", "생산 조회 추가", { desc: "생산 계획·지시 조회 추가", users: 15, groups: 2, grp: [["생산1팀 MDM", 8], ["현업 조회 추가", 7]], perm: { PLN: ["search"], WO: ["search"] } }),
     R("LOG_ANALYST", "로그 분석", { desc: "로그·사용 통계 분석", from: "2025-06-10", perm: { LOG: ["search", "excel"], STAT: ["search"] } }),
     R("SYSADMIN", "시스템관리자", { desc: "전체 권한", users: 2, groups: 1, grp: [["시스템관리자", 2]], perm: {}, sys: true }),
   ];
@@ -413,9 +413,9 @@ main[hidden] { display: none !important; }
     if (b[1] >= 1) flags.push({ k: "sim", c: "bad", t: "동일", d: `「${b[0].nm}」와 권한이 같음` });
     else if (b[1] >= 0.9) flags.push({ k: "sim", c: "warn", t: `유사 ${pct(b[1])}`, d: `「${b[0].nm}」와 권한 ${pct(b[1])} 같음` });
     if (b[1] < 1) for (const o of others(r)) { const oi = items(o); const extra = Object.keys(r.perm).filter((k) => !o.perm[k]); if (oi.size && inter(oi, ri) === oi.size && extra.length && extra.length <= 3) { flags.push({ k: "plus", c: "warn", t: "화면만 추가", d: `「${o.nm}」 + 화면 ${extra.length}개(${extra.map((k) => S[k]).join(", ")})`, base: o }); break; } }
-    if (!flags.length && r.kind !== "add") for (const o of others(r)) { const inc = ri.size ? inter(ri, items(o)) / ri.size : 0; const extra = Object.keys(o.perm).filter((k) => !r.perm[k]).length; if (inc >= 0.9 && items(o).size > ri.size && !(inc >= 1 && extra <= 3) && o.users >= r.users) { flags.push({ k: "inc", c: "warn", t: "대부분 포함", d: `권한 ${pct(inc)}가 「${o.nm}」에 있음` }); break; } }
+    if (!flags.length) for (const o of others(r)) { const inc = ri.size ? inter(ri, items(o)) / ri.size : 0; const extra = Object.keys(o.perm).filter((k) => !r.perm[k]).length; if (inc >= 0.9 && items(o).size > ri.size && !(inc >= 1 && extra <= 3) && o.users >= r.users) { flags.push({ k: "inc", c: "warn", t: "대부분 포함", d: `권한 ${pct(inc)}가 「${o.nm}」에 있음` }); break; } }
     if (!r.isNew && r.users === 0) flags.push({ k: "nouse", c: "warn", t: "사용자 없음", d: "받은 사람 0명 · 그룹 0개" });
-    const fs = folders(r); if (fs.length >= 2 && !r.why && r.kind !== "add") flags.push({ k: "fold", c: "line", t: `폴더 ${fs.length}곳`, d: `메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 예외 사유 없음 — 참고(정리할 것에는 안 셈)` });
+    const fs = folders(r); if (fs.length >= 2) flags.push({ k: "fold", c: "line", t: `폴더 ${fs.length}곳`, d: `메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 참고(운영 기준, 사유 묻지 않음 · 정리할 것에는 안 셈)` });
     return { flags, best: b };
   }
   const todoFlags = (c) => c.flags.filter((f) => f.k !== "fold");
@@ -424,7 +424,7 @@ main[hidden] { display: none !important; }
   function rec(r, c) {
     const k = new Set(c.flags.map((f) => f.k));
     if (k.has("sim") && r.users === 0) return "사용 안 함 — 받은 사람이 없고 같은 역할이 있음";
-    if (k.has("plus")) return "나누기 — 「기존 역할 + 추가 역할」로";
+    if (k.has("plus")) return "나누기 — 「기존 역할 + 작은 역할」로";
     if (k.has("sim") || k.has("inc")) return "비교 후 합치기";
     if (k.has("nouse")) return "사용 안 함";
     return "";
@@ -473,13 +473,12 @@ main[hidden] { display: none !important; }
         ${lv.slice(1).map((a, i) => `<tr><th style="position:static;text-align:left">${esc(a.nm)}</th>${lv.slice(0, -1).map((b, j) => { if (j > i) return '<td class="cell"></td>'; const v = sim(a, b); return `<td class="cell" data-pair="${a.id}|${b.id}" style="background:${v >= 1 ? "var(--bad-soft)" : v >= 0.9 ? "var(--warn-soft)" : v >= 0.5 ? "var(--accent-soft)" : "transparent"}" title="${esc(a.nm)} ↔ ${esc(b.nm)} ${pct(v)}">${Math.round(v * 100)}</td>`; }).join("")}</tr>`).join("")}</tbody></table>`;
       return;
     }
-    $("grid").innerHTML = `<table class="g"><thead><tr><th>역할 ID</th><th>역할 이름</th><th>역할 설명</th><th>사용구분</th><th class="n">그룹 수</th><th class="n">받은 사람</th><th class="n">퍼미션</th><th class="nwc">종류</th><th class="nwc">가장 비슷한 역할</th><th class="nwc">점검</th><th class="nwc">정리</th></tr></thead><tbody>
+    $("grid").innerHTML = `<table class="g"><thead><tr><th>역할 ID</th><th>역할 이름</th><th>역할 설명</th><th>사용구분</th><th class="n">그룹 수</th><th class="n">받은 사람</th><th class="n">퍼미션</th><th class="nwc">가장 비슷한 역할</th><th class="nwc">점검</th><th class="nwc">정리</th></tr></thead><tbody>
       ${vis.map((r) => {
         const c = check(r), s = state(r);
-        const kind = r.sys ? '<span class="chip line">잠김</span>' : r.isNew ? '<span class="chip acc">새</span>' : r.kind === "add" ? '<span class="chip ok">추가</span>' : '<span class="chip line">기본</span>';
         const bst = c.best[0] ? `${esc(c.best[0].nm)} <span class="num ${c.best[1] >= 0.9 ? "" : "faint"}" style="${c.best[1] >= 0.9 ? "color:var(--warn);font-weight:700" : ""}">${pct(c.best[1])}</span>` : '<span class="faint">-</span>';
-        return `<tr data-row="${r.id}" class="${r.id === sel ? "on" : ""} ${r.use === "N" ? "off" : ""}"><td class="mono">${r.isNew ? '<span class="faint">(새 행)</span>' : r.id}${dirty(r) && !r.isNew ? ' <span class="chip acc">수정</span>' : ""}</td><td>${esc(r.nm)}</td><td class="muted" style="max-width:150px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.desc)}">${esc(r.desc)}</td><td>${r.use === "N" ? "미사용" : "사용"}</td><td class="n">${r.groups}</td><td class="n">${r.users}</td><td class="n">${r.sys ? "모두" : Object.keys(r.perm).length}</td><td>${kind}</td><td>${bst}</td><td>${c.flags.map((f) => `<span class="chip ${f.c}">${f.t}</span>`).join(" ")}</td><td>${s === "none" ? '<span class="faint">—</span>' : `<span class="chip ${ST[s][1]}">${ST[s][0]}</span>`}</td></tr>`;
-      }).join("") || '<tr><td colspan="11" class="note" style="cursor:default">조건에 맞는 역할이 없습니다.</td></tr>'}</tbody></table>`;
+        return `<tr data-row="${r.id}" class="${r.id === sel ? "on" : ""} ${r.use === "N" ? "off" : ""}"><td class="mono">${r.isNew ? '<span class="faint">(새 행)</span>' : r.id}${dirty(r) && !r.isNew ? ' <span class="chip acc">수정</span>' : ""}</td><td>${esc(r.nm)}${r.sys ? ' <span class="chip line">잠김</span>' : ""}</td><td class="muted" style="max-width:150px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.desc)}">${esc(r.desc)}</td><td>${r.use === "N" ? "미사용" : "사용"}</td><td class="n">${r.groups}</td><td class="n">${r.users}</td><td class="n">${r.sys ? "모두" : Object.keys(r.perm).length}</td><td>${bst}</td><td>${c.flags.map((f) => `<span class="chip ${f.c}">${f.t}</span>`).join(" ")}</td><td>${s === "none" ? '<span class="faint">—</span>' : `<span class="chip ${ST[s][1]}">${ST[s][0]}</span>`}</td></tr>`;
+      }).join("") || '<tr><td colspan="10" class="note" style="cursor:default">조건에 맞는 역할이 없습니다.</td></tr>'}</tbody></table>`;
   }
 
   function renderSide() {
@@ -519,8 +518,8 @@ main[hidden] { display: none !important; }
       : b[1] >= 1 ? `<div class="box bad"><b>저장할 수 없음</b> — 「${esc(b[0].nm)}」와 권한이 같습니다. 그 역할을 쓰세요.</div>`
       : full ? (r.isNew ? `<div class="box bad"><b>새 역할이 필요 없을 수 있음</b> — 「${esc(full.nm)}」가 이 권한을 모두 가집니다. 그 역할을 주면 됩니다. 그래도 저장하면 사유를 받습니다.</div>` : `<div class="box warn"><b>바꾸면 「${esc(full.nm)}」에 모두 들어감</b> — 이 역할 권한을 「${esc(full.nm)}」가 모두 가지게 됩니다. 합치기를 검토하세요. 그래도 저장하면 사유를 받습니다.</div>`)
       : b[1] >= 0.9 ? `<div class="box warn"><b>비슷한 역할 있음</b> — 「${esc(b[0].nm)}」와 ${pct(b[1])} 같습니다. 저장하면 사유를 받습니다.</div>`
-      : c.flags.some((f) => f.k === "plus") ? `<div class="box warn"><b>화면만 추가한 역할</b> — ${esc(c.flags.find((f) => f.k === "plus").d)}. 「기존 역할 + 추가 역할」을 권장합니다.</div>`
-      : fs.length > 1 && r.kind !== "add" ? `<div class="box warn"><b>비슷한 역할 없음</b> — 다만 메뉴 폴더 ${fs.length}곳입니다. 폴더별로 나눠 만드는 것을 권장합니다(업무 규칙 4).</div>`
+      : c.flags.some((f) => f.k === "plus") ? `<div class="box warn"><b>화면만 추가한 역할</b> — ${esc(c.flags.find((f) => f.k === "plus").d)}. 「기존 역할 + 더한 화면만 담은 작은 역할」을 권장합니다.</div>`
+      : fs.length > 1 ? `<div class="box"><b>비슷한 역할 없음</b> · 참고: 메뉴 폴더 ${fs.length}곳 — 나누는 편이 관리하기 쉬우면 폴더별 나누기(운영 기준, 업무 규칙 4)</div>`
       : '<div class="box ok"><b>비슷한 역할 없음</b> — 저장해도 됩니다.</div>';
     return `<div style="display:flex;gap:6px;align-items:center"><b style="font-size:14px">${esc(r.nm)}</b><span class="chip acc">${r.isNew ? "새 역할" : "수정 중"}</span></div>
       <div class="box acc"><b>저장 전 확인</b> — 퍼미션을 바꿀 때마다 바로 계산합니다. 초안을 만들지 않습니다.</div>${v}
@@ -575,7 +574,7 @@ main[hidden] { display: none !important; }
     if (mode === "folder") { const by = {}; for (const k of keys) (by[FOLDER[k]] ??= []).push(k); parts = Object.entries(by).map(([f, ks]) => ({ nm: `${f.split(" › ").pop()} 담당`, perm: sub(ks) })); }
     else if (mode === "pick") { const a = keys.filter((k) => pick.has(k)), b = keys.filter((k) => !pick.has(k)); parts = [[a, `${r.nm} 일부`], [b, `${r.nm} 나머지`]].filter(([ks]) => ks.length).map(([ks, nm]) => ({ nm, perm: sub(ks) })); }
     else { const bf = check(r).flags.find((f) => f.k === "plus")?.base; if (!bf) return []; const rest = {}; for (const k of keys) { if (!bf.perm[k]) rest[k] = [...r.perm[k]]; else { const ex = r.perm[k].filter((t) => !bf.perm[k].includes(t)); if (ex.length) rest[k] = ["search", ...ex.filter((t) => t !== "search")]; } }
-      parts = [{ nm: bf.nm, perm: { ...bf.perm } }, { nm: `${S[Object.keys(rest)[0]] ?? "화면"} 추가`, perm: rest, kind: "add" }].filter((p) => Object.keys(p.perm).length); }
+      parts = [{ nm: bf.nm, perm: { ...bf.perm } }, { nm: `${S[Object.keys(rest)[0]] ?? "화면"} 추가`, perm: rest }].filter((p) => Object.keys(p.perm).length); }
     return parts.map((p, i) => { const os = live().filter((o) => o !== r); const match = os.find((o) => sim(o, p) >= 1); const b = os.filter((o) => o !== match).map((o) => [o, sim(o, p)]).sort((x, y) => y[1] - x[1])[0] ?? [null, 0]; return { ...p, i, match, best: b, nm: modal?.names?.[i] ?? p.nm }; });
   }
 
@@ -688,7 +687,7 @@ main[hidden] { display: none !important; }
         const parts = splitParts(r.id === modal.id ? r : list.find((x) => x.id === modal.id), modal.mode); const src = list.find((x) => x.id === modal.id); let first = null;
         for (const p of parts) {
           if (p.match) { p.match.users += src.users; p.match.groups += src.groups; p.match.grp = [...p.match.grp, ...src.grp]; first ??= p.match; continue; }
-          newN++; const nr = R(`ROLE_SPLIT_${newN}`, p.nm, { desc: `「${src.nm}」에서 나눔`, perm: p.perm, kind: p.kind, users: src.users, groups: src.groups, grp: [...src.grp], from: "2026-12-01" }); list.splice(list.indexOf(src) + 1, 0, nr); base.set(nr.id, JSON.stringify(nr.perm)); first ??= nr;
+          newN++; const nr = R(`ROLE_SPLIT_${newN}`, p.nm, { desc: `「${src.nm}」에서 나눔`, perm: p.perm, users: src.users, groups: src.groups, grp: [...src.grp], from: "2026-12-01" }); list.splice(list.indexOf(src) + 1, 0, nr); base.set(nr.id, JSON.stringify(nr.perm)); first ??= nr;
         }
         src.use = "N"; src.users = 0; src.groups = 0; src.grp = []; st[src.id] = { st: "done" };
         const made = parts.filter((p) => !p.match).length, reuse = parts.length - made;
@@ -1017,7 +1016,7 @@ main[hidden] { display: none !important; }
       $("hrGo").addEventListener("click", () => { h.st = "sent"; h.plan = plan; closeModal(); render(); toast(`권한 작업대에 「${h.kind === "move" ? "팀 이동" : "입사"}」 초안을 열었습니다 — 확인 후 작업대에서 적용`); });
     });
   }
-  // ── 발령 반영 방식(D43): 종류별 수동 / 자동(사후 확인) / 기한 자동 ──
+  // ── 발령 반영 방식(D44): 종류별 수동 / 자동(사후 확인) / 기한 자동 ──
   const SET = { hire: "manual", move: "manual", days: 3, bulk: 20, by: "시스템관리자", at: "11/15" };
   const SETHIST = [{ at: "11/15 10:00", chg: "입사 수동 · 부서 이동 수동 · 기한 3일", why: "처음 운영 — 수동으로 시작", by: "시스템관리자" }];
   const MODE_NM = { manual: "수동", auto: "자동(사후 확인)", due: "기한 자동" };

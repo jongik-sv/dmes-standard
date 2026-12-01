@@ -236,7 +236,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       <ul>
         <li>2026-12-01 사용자 결정: 작업대가 아니라 <b>역할 관리</b>에서 정리(D37)</li><li>실제 화면 모양 시안 = 같은 폴더 <code>perm-mng-screen.html</code>(「역할 관리」 탭)(아래는 설명용 축소판)</li>
         <li>지금 역할 관리 모양(조회 조건 · 역할 목록 · 상세 정보 · 이 역할의 퍼미션)은 그대로, <span class="chip ok">새로</span> 표시한 곳만 더함</li>
-        <li>역할 목록에 점검 칸: 종류 · 가장 비슷한 역할 · 점검 칩 · 정리 상태 → 「정리할 것만」으로 거르기</li>
+        <li>역할 목록에 점검 칸: 가장 비슷한 역할 · 점검 칩 · 정리 상태 → 「정리할 것만」으로 거르기</li>
         <li>오른쪽 「점검」 탭: 고른 역할의 문제 · 권장 작업 · 중복도 순위, 초안 없이 바로(D33·D36)</li>
         <li>아래 「비교」 탭: 두 역할을 화면별로 나란히(⑥ 역할 비교) → 거기서 합치기</li>
         <li>새 역할(행추가): 화면을 넣는 즉시 「만들기 전 확인」, 저장 때 100% 막음 · 90% 사유(D8·D36)</li>
@@ -298,7 +298,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
   <section class="scene" id="v-list" hidden>
     <div class="intent">
       <b>① 역할 목록 표시</b>
-      <ul><li>역할마다 종류 칩: 「기본」·「추가」</li><li>메뉴 폴더 여러 곳: 사유 있음 「예외」 / 사유 없음 「폴더 N곳」(업무 규칙 4)</li><li>「동일 역할 있음」·「유사 역할 n%」: 권한이 같거나 90% 이상 같은 역할이 있음</li><li>칩은 안내만, 막지 않음 → 막는 점검은 ② 적용 전 점검</li><li>「비교」: 고른 역할을 가장 비슷한 역할과 비교(⑥)</li></ul>
+      <ul><li>역할 종류 칩(「기본」·「추가」)은 없앰(D43)</li><li>메뉴 폴더 여러 곳: 「폴더 N곳」 참고 칩(운영 기준, 사유 묻지 않음, 업무 규칙 4)</li><li>「동일 역할 있음」·「유사 역할 n%」: 권한이 같거나 90% 이상 같은 역할이 있음</li><li>칩은 안내만, 막지 않음 → 막는 점검은 ② 적용 전 점검</li><li>「비교」: 고른 역할을 가장 비슷한 역할과 비교(⑥)</li></ul>
     </div>
     <div class="moved"><b>역할 관리 화면 목록은 ⓪으로 옮김(D37)</b> · 여기는 작업대 역할 칸 표시만 남김(칩 + 「역할 관리에서 정리」 바로 가기)</div>
     <div class="bench" style="margin-top:12px;grid-template-columns:minmax(0,720px)">
@@ -658,7 +658,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     { id: "MDM_VIEW", nm: "MDM 조회", users: 120, groups: 5, data: 0, also: { MDM_STEWARD: 30 }, perm: { ITM: ["search", "excel", "print"], VND: ["search"], UNIT: ["search"], CODE: ["search"], STD: ["search"] } },
     { id: "MDM_VIEW_OLD", nm: "MDM 조회(옛)", users: 2, groups: 1, data: 0, also: { MDM_STEWARD: 2, MDM_VIEW: 2 }, perm: { ITM: ["search", "excel", "print"], VND: ["search"], UNIT: ["search"], CODE: ["search"], STD: ["search"], BOM: [] } },
     { id: "QC_INSP", nm: "품질 검사원", users: 18, groups: 2, data: 1, perm: { QCS: ["search"], QCR: ["search", "excel", "print"] } },
-    { id: "PRD_VIEW", nm: "생산 조회 추가", kind: "add", users: 15, groups: 2, data: 0, perm: { PLN: ["search"], WO: ["search"] } },
+    { id: "PRD_VIEW", nm: "생산 조회 추가", users: 15, groups: 2, data: 0, perm: { PLN: ["search"], WO: ["search"] } },
     { id: "LOG_ANALYST", nm: "로그 분석", users: 0, groups: 0, data: 0, perm: { LOG: ["search", "excel"], STAT: ["search"] } },
     { id: "SYSADMIN", nm: "시스템관리자", users: 2, groups: 1, data: 0, perm: {}, sys: true },
   ];
@@ -710,12 +710,9 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       let best = 0;
       for (const o of roles) if (o !== r && !o.sys && !r.sys) best = Math.max(best, simVal(r, o));
       const chip = r.sys ? '<span class="chip line">잠김</span>' : best >= 1 ? '<span class="chip bad" title="권한이 동일한 역할이 이미 있습니다">동일 역할 있음</span>' : best >= 0.9 ? `<span class="chip warn" title="권한이 ${pctTxt(best)} 일치하는 역할이 있습니다">유사 역할 ${pctTxt(best)}</span>` : "";
-      const kind = r.sys ? "" : r.kind === "add" ? '<span class="chip ok" title="기본 역할에 화면 몇 개를 보태는 작은 역할">추가</span>' : '<span class="chip line" title="한 가지 업무에 필요한 권한을 묶은 역할">기본</span>';
       const fs = r.sys ? [] : foldersOf(r);
-      const fchip = fs.length < 2 ? "" : r.why
-        ? `<span class="chip line" title="예외: 메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 사유: ${esc(r.why)} (업무 규칙 4)">예외</span>`
-        : `<span class="chip warn" title="메뉴 폴더 ${fs.length}곳(${fs.join(", ")})의 메뉴 포함 · 예외 사유 없음 → 폴더별로 나누거나 사유 입력 (업무 규칙 4)">폴더 ${fs.length}곳</span>`;
-      return `<li class="${r.id === cur ? "on" : ""}" data-id="${r.id}" style="cursor:pointer"><span class="nm">${esc(r.nm)} <span class="faint mono">${r.id}</span></span>${kind}${fchip}${chip}</li>`;
+      const fchip = fs.length < 2 ? "" : `<span class="chip line" title="메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 참고(운영 기준, 업무 규칙 4) · 사유 묻지 않음">폴더 ${fs.length}곳</span>`;
+      return `<li class="${r.id === cur ? "on" : ""}" data-id="${r.id}" style="cursor:pointer"><span class="nm">${esc(r.nm)} <span class="faint mono">${r.id}</span></span>${fchip}${chip}</li>`;
     }).join("");
     const r = byId.get(cur);
     $("cmpBtn").disabled = !!r.sys;
@@ -743,7 +740,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     if (best[1] < 1) for (const o of rmOthers(r)) { const oi = items(o); const extra = Object.keys(r.perm).filter((k) => !o.perm[k]); if (oi.size && rmInter(oi, ri) === oi.size && extra.length && extra.length <= 3) { flags.push(["plus", "warn", "화면만 추가", `「${o.nm}」 + 화면 ${extra.length}개(${extra.map((k) => S[k]).join(", ")})`]); break; } }
     if (!flags.length) for (const o of rmOthers(r)) { const inc = ri.size ? rmInter(ri, items(o)) / ri.size : 0; if (inc >= 0.9 && items(o).size > ri.size) { flags.push(["inc", "warn", "대부분 포함", `권한 ${pctTxt(inc)}가 「${o.nm}」에 있음`]); break; } }
     if (!r.isNew && r.users === 0) flags.push(["nouse", "warn", "사용자 없음", "받은 사람 0명 · 그룹 0개"]);
-    const fs = foldersOf(r); if (fs.length >= 2 && !r.why && r.kind !== "add") flags.push(["fold", "warn", `폴더 ${fs.length}곳`, `메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 예외 사유 없음`]);
+    const fs = foldersOf(r); if (fs.length >= 2) flags.push(["fold", "line", `폴더 ${fs.length}곳`, `메뉴 폴더 ${fs.length}곳(${fs.join(", ")}) · 참고(운영 기준)`]);
     return { flags, best };
   }
   const rmState = (r) => rmSt[r.id]?.st ?? (rmCheck(r).flags.length ? "todo" : "ok");
@@ -782,10 +779,9 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     $("rmCnt").textContent = `${vis.length}건`;
     const nw = (t) => `<th style="background:var(--ok-soft)">${t}</th>`;
     if (rmView === "list") {
-      $("rmGrid").innerHTML = `<table class="rtable"><thead><tr><th>역할 ID</th><th>역할명</th><th>사용</th><th class="n">그룹 수</th><th class="n">받은 사람</th><th class="n">퍼미션</th>${nw("종류")}${nw("가장 비슷한 역할")}${nw("점검")}${nw("정리")}</tr></thead><tbody>${vis.map((r) => {
+      $("rmGrid").innerHTML = `<table class="rtable"><thead><tr><th>역할 ID</th><th>역할명</th><th>사용</th><th class="n">그룹 수</th><th class="n">받은 사람</th><th class="n">퍼미션</th>${nw("가장 비슷한 역할")}${nw("점검")}${nw("정리")}</tr></thead><tbody>${vis.map((r) => {
         const c = rmCheck(r); const st = rmState(r);
-        const kind = r.sys ? '<span class="chip line">잠김</span>' : r.isNew ? '<span class="chip draft">새</span>' : r.kind === "add" ? '<span class="chip ok">추가</span>' : '<span class="chip line">기본</span>';
-        return `<tr data-row="${r.id}" class="${r.id === cur.id ? "on" : ""}" style="${r.use === "N" ? "opacity:.5" : ""}"><td class="mono">${r.isNew ? "(새 행)" : r.id}</td><td>${esc(r.nm)}</td><td>${r.use === "N" ? "미사용" : "사용"}</td><td class="n">${r.groups ?? 0}</td><td class="n">${r.users ?? 0}</td><td class="n">${Object.keys(r.perm).length}</td><td>${kind}</td><td class="small">${c.best[0] ? `${esc(c.best[0].nm)} <span class="num ${c.best[1] >= 0.9 ? "" : "muted"}">${pctTxt(c.best[1])}</span>` : "-"}</td><td>${c.flags.map((f) => `<span class="chip ${f[1]}">${f[2]}</span>`).join(" ")}</td><td>${st === "ok" ? '<span class="faint">—</span>' : `<span class="chip ${RM_ST[st][1]}">${RM_ST[st][0]}</span>`}</td></tr>`;
+        return `<tr data-row="${r.id}" class="${r.id === cur.id ? "on" : ""}" style="${r.use === "N" ? "opacity:.5" : ""}"><td class="mono">${r.isNew ? "(새 행)" : r.id}</td><td>${esc(r.nm)}${r.sys ? ' <span class="chip line">잠김</span>' : ""}</td><td>${r.use === "N" ? "미사용" : "사용"}</td><td class="n">${r.groups ?? 0}</td><td class="n">${r.users ?? 0}</td><td class="n">${Object.keys(r.perm).length}</td><td class="small">${c.best[0] ? `${esc(c.best[0].nm)} <span class="num ${c.best[1] >= 0.9 ? "" : "muted"}">${pctTxt(c.best[1])}</span>` : "-"}</td><td>${c.flags.map((f) => `<span class="chip ${f[1]}">${f[2]}</span>`).join(" ")}</td><td>${st === "ok" ? '<span class="faint">—</span>' : `<span class="chip ${RM_ST[st][1]}">${RM_ST[st][0]}</span>`}</td></tr>`;
       }).join("")}</tbody></table>`;
     } else {
       const lv = rmLive().filter((r) => !r.isNew);
@@ -1317,7 +1313,8 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
     ["D40", "작업대에서 팀에 그룹 주기 (사람 대신 팀, 권한 관리 화면 시안 「권한 작업대」)", ["사람 칸 위 「사람 | 팀」 전환 · 팀 목록 칩 = 기본 그룹 없음 · 빠진 사람 n · 부서 기준 정보에 없음", "팀을 고르면 오른쪽 = 역할 그룹 체크 목록(체크 = 팀 기본 그룹) · 넣어도 늘어나는 권한이 없으면 알림", "넣기 = 초안 두 줄: 연결표 넣기 + 「지금 팀원에게도 주기」(기본 켬, 없는 사람만 상시 추가)", "빼기 = 연결표 빼기 + 지금 가진 팀원 소속 「그대로(개인 추가로 보임)」 기본 · 「종료일」은 골라야 함", "초안 영향 = 늘어나는 사람·권한, 종료일 뒤 줄어드는 사람·권한", "부서 기준 정보에 없는 팀은 막고 「사람」으로 한 명씩", "SYSADMIN 을 주는 그룹은 팀 기본 그룹이 될 수 없음(규칙 13)"], "2026-12-01 사용자 요청 「권한 작업대에서 사용자 대신 팀 권한도 부여」. 팀 = 사람처럼 그룹을 받는 대상으로 보이게 하되, 담는 곳은 D31 연결표(가상 사용자 없음). 작업대는 초안 → 적용이라 연결표 변경과 팀원 소속 변경을 한 번에 적용(팀 기본 권한 화면 D38 의 「바로 저장」과 다름 — 같은 연결표를 두 곳에서 고침). 결정 남음: 두 곳 다 둘지, 연결표 고치기를 작업대 하나로 모을지."],
     ["D41", "검토 중: 팀 표준 권한(계산) + 추가 권한 (권한 관리 화면 시안 「검토 중」)", ["사용자 권한 = 팀 표준(권한 팀 → 팀 기본 그룹, 저장 안 하고 계산) + 추가(개인 그룹)", "인수인계 = 이동 날 옛 팀 표준을 고정해 시한부 개인 그룹(D26), 기본 1개월 · 최장 3개월", "「권한 팀」을 인사 부서와 따로 두고 발령 대기 → 담당자 처리 때 변경", "팀 표준 변경 = 작업대 초안 + 영향 + 사유, SYSADMIN·데이터 권한 그룹 불가", "조직 개편 대응표 · 유효 기간 · 표준 없는 팀 알림", "추가 권한에 근거 팀(선택), 이동 때 유지/종료일 확인", "권한 설명·감사·사용자 수 계산에 팀 표준 경로 포함, 휴직·퇴직이면 제외"], "2026-12-01 사용자 아이디어 「팀 표준 권한(사용자 정보의 팀 권한) + 추가 권한」. 문제 11개와 해결은 권한 관리 화면 시안 「검토 중」 탭. 12-01 사용자 결정: 팀 관리는 ERP, MES는 결과만 → 주 팀 = 인사 정보 즉시 반영(담당자 확인 없음), 조직개편은 ERP 선행이라 MES 영향 적음(옛 팀 권한 인수인계 기간 유지로 충분). D31 복사 방식 대비 장점 = 팀원 전원 바로 반영·빠진 사람 없음, 단점 = 권한 계산 엔진(PermGraph·Explain)·사용자 수 계산 변경. 채택하면 D38·D39 「빠진 기본 그룹 주기」·D40 「지금 팀원에게도 주기」는 필요 없어짐. 미결정."],
     ["D42", "검토 중: 여러 팀 소속 TFT · 겸직 (권한 관리 화면 시안 「검토 중」)", ["권한 팀 기준 정보 = 조직 팀(부서 기준 정보) + 업무 팀(TFT · 프로젝트, 시작·종료일·책임자)", "사람 = 주 팀 1(인사 부서, 상시) + 보조 팀 0~n(종료일 필수, TFT 종료일 기본, 최장 1년 임시)", "받는 권한 = 주 팀 표준 ∪ 살아 있는 보조 팀 표준 ∪ 추가", "TFT 표준은 TFT 업무 화면만 · TFT 해산 = 업무 팀 종료일 → 전원 보조 소속 자동 해제", "주 팀 이동은 보조 팀에 영향 없음, 이동 처리 화면에 「계속 / 종료일」로 표시", "보조 팀 넣기 때 늘어나는 권한 · 겸하면 안 되는 권한 점검", "권한 출처에 팀 이름·종료일 표시, 사용자 수 = 주·보조 팀 모두 포함"], "2026-12-01 사용자 질문 「TFT 활동 등으로 2개 이상의 팀을 할당」. 방안 A(시한부 개인 그룹만) · B(조직 팀 보조 행) · C(업무 팀 + 보조 행) 중 C 추천: TFT는 부서 기준 정보에 없어 B로는 연결할 팀이 없고, A는 TFT 권한 정의가 사람마다 흩어짐. 계산(D41) · 복사(D31) 어느 쪽이든 같은 표를 씀(복사면 보조 팀 가입 때 시한부 소속으로 복사). 12-01 보조 팀 운영 추천: 주 팀은 ERP, 보조 팀은 ERP에 없어 MES가 관리 — 업무 팀(TFT)은 담당자가 만들고 종료일에 전원 해제, 겸직은 ERP 연동에 없어(EVT_TP 6종·부서 코드 1개) 당장 담당자 지정, 생기면 연동에 추가. 미결정."],
-    ["D43", "발령 반영 방식 설정 자동 / 수동 (권한 관리 화면 시안 「팀 기본 권한」 「발령 반영 설정」)", ["발령 종류별: 입사 · 부서 이동 = 수동 / 자동(사후 확인) / 기한 자동(N일), 퇴직 · 휴직 = 자동 고정", "자동이어도 수동으로: 새 부서 코드가 기준 정보에 없음 · 새 팀 기본 그룹 미등록 · 같은 날 대량 발령(20건)", "자동이 하는 일 = 수동 「처리」 기본값과 같음(새 팀 기본 추가 · 옛 팀 기본 종료일 1개월 · 개인 추가 그대로)", "책임 소재: 설정 변경은 시스템관리자만 · 사유 · 이력, 자동 반영마다 설정 근거 · 발령 번호 기록, 담당자 「확인함」 사후 확인", "처음 값 = 모두 수동"], "2026-12-01 사용자 제안 「책임 소재 때문에 자동은 조심스러움 → 옵션으로 자동 / 수동」. 앞 결정(발령 즉시 반영)을 설정 하나로 감쌈. 참고 의견의 단계적 자동화(알림 → 반자동 → 부분 자동 → 완전 자동)를 설정값으로 옮길 수 있음. 미결정."],
+    ["D43", "역할 종류(기본·추가)와 폴더 규칙 강제 없앰", ["역할 종류 칩·종류 고르기·예외 사유 칸 없앰", "메뉴 폴더 1곳 = 권장(운영 기준), 2곳 이상도 경고·사유 없이 저장·적용", "「폴더 N곳」 칩·정리 보고서 「폴더 여러 곳」·폴더별 나누기는 참고로 남김", "규칙 3 없앰 · 규칙 4 권장 · D24·D30 바뀜"], "2026-12-01 사용자 결정. 코드 반영 091447f81(작업대·서버 PermRoleWarnings = NAME_WORD 만). DB 칸 ROLE_KIND_TP·EXCEPT_RSN 은 기본값으로 둠. 근거 = perm-admin-guide.md §2.6 D43. 시안 ⓪·권한 관리 화면 시안 「역할 관리」에서 종류 칸을 뺌."],
+    ["D44", "발령 반영 방식 설정 자동 / 수동 (권한 관리 화면 시안 「팀 기본 권한」 「발령 반영 설정」)", ["발령 종류별: 입사 · 부서 이동 = 수동 / 자동(사후 확인) / 기한 자동(N일), 퇴직 · 휴직 = 자동 고정", "자동이어도 수동으로: 새 부서 코드가 기준 정보에 없음 · 새 팀 기본 그룹 미등록 · 같은 날 대량 발령(20건)", "자동이 하는 일 = 수동 「처리」 기본값과 같음(새 팀 기본 추가 · 옛 팀 기본 종료일 1개월 · 개인 추가 그대로)", "책임 소재: 설정 변경은 시스템관리자만 · 사유 · 이력, 자동 반영마다 설정 근거 · 발령 번호 기록, 담당자 「확인함」 사후 확인", "처음 값 = 모두 수동"], "2026-12-01 사용자 제안 「책임 소재 때문에 자동은 조심스러움 → 옵션으로 자동 / 수동」. 앞 결정(발령 즉시 반영)을 설정 하나로 감쌈. 참고 의견의 단계적 자동화(알림 → 반자동 → 부분 자동 → 완전 자동)를 설정값으로 옮길 수 있음. 미결정."],
   ];
   $("decideBody").innerHTML = DEC.map(([n, q, a, m]) => `<tr><td class="mono">${n}</td><td><b>${q}</b></td><td><ul class="bl">${a.map((x) => `<li>${x}</li>`).join("")}</ul></td><td class="muted small">${m || "-"}</td></tr>`).join("");
 
@@ -1328,19 +1325,19 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       ["2", "사용자 1명용 역할·역할 그룹 금지", ["사람마다 만들면 역할 수 = 사용자 수"], ["③ 보고서: 사용자 없는·적은 역할"]],
     ]],
     ["역할", [
-      ["3", "역할은 기본·추가 두 종류만", ["부여 방식 통일: 그룹에 기본 역할 여러 개 + (필요 시) 추가 역할", "추가 역할 = 화면 5개 이하"], ["역할 목록 「기본」·「추가」 표시"]],
-      ["4", "역할 1개 = 최하위 메뉴 폴더 1개의 메뉴만 선택", ["최하위 메뉴 폴더 = 화면이 바로 들어 있는 폴더(예: 기준정보 › 품목)", "예외: 여러 업무 영역을 맡는 역할 → 여러 폴더 허용 + 「예외 사유」 필수", "이유: 큰 역할은 조금만 다른 요청에도 비슷한 큰 역할을 또 낳음 → 폴더 단위로 작게 만들고 그룹에서 조합"], ["여러 폴더 선택 시 저장 전 예외 사유 입력 요청", "역할 목록: 사유 있음 「예외」 / 사유 없음 「폴더 N곳」", "③ 「메뉴 폴더 여러 곳에 걸친 역할」", "⑤ 「메뉴 폴더별」 나누기"]],
-      ["5", "기존 역할 + 화면 몇 개만 추가한 역할 금지 → 추가 역할 함께 부여", ["전임자 우려 사례", "원본이 바뀌어도 따라 바뀌지 않아 점점 달라짐"], ["④ 점검, 「권장안으로 변경」"]],
+      ["3", "없앰(D43, 2026-12-01) — 역할 종류(기본·추가)를 두지 않음", ["종류는 권한 계산에 쓰이지 않고 폴더 경고 면제에만 쓰였음", "화면 몇 개가 더 필요하면 그 화면만 담은 작은 역할을 함께 줌"], ["역할 종류 칩·종류 고르기 없음"]],
+      ["4", "역할 1개 = 최하위 메뉴 폴더 1곳 권장(운영 기준, D43)", ["최하위 메뉴 폴더 = 화면이 바로 들어 있는 폴더(예: 기준정보 › 품목)", "절대 규칙 아님: 2곳 이상도 사유 없이 저장·적용", "이유: 큰 역할은 조금만 다른 요청에도 비슷한 큰 역할을 또 낳음 → 폴더 단위로 작게 만들고 그룹에서 조합"], ["역할 목록: 「폴더 N곳」 참고 칩", "③ 「메뉴 폴더 여러 곳에 걸친 역할」", "⑤ 「메뉴 폴더별」 나누기"]],
+      ["5", "기존 역할 + 화면 몇 개만 더한 역할 금지 → 더한 화면만 담은 작은 역할을 함께 부여", ["전임자 우려 사례", "원본이 바뀌어도 따라 바뀌지 않아 점점 달라짐"], ["④ 점검, 「권장안으로 변경」"]],
       ["6", "이름 = 어떤 업무용인지 드러나게", ["좋은 예: 「품목 조회」, 「품목 편집」, 「생산 계획 조회 추가」", "금지: 사람 이름, 「복사」, 「사본」, 「(신)」, 「(옛)」, 끝 번호"], ["금지어 포함 시 안내"]],
       ["7", "용도 필수", ["누구에게 · 어떤 업무 · 유사 역할과 차이", "정리 시 폐기 판단 근거"], ["10자 미만 저장 불가"]],
       ["8", "수정 전 사용자 수 확인", ["역할 수정 = 해당 역할 사용자 전원 권한 변경"], ["「초안 영향」 권한 변경 사용자 수"]],
     ]],
     ["역할 그룹", [
       ["9", "팀·직무 단위로 생성, 이름도 팀·직무명", ["팀 이동 시 그룹만 변경"], []],
-      ["10", "기본 역할 1개 이상 + 필요 시 추가 역할", ["그룹만 봐도 담당 업무 파악"], []],
+      ["10", "그룹에는 필요한 역할을 담음(표준 역할 우선)", ["그룹만 봐도 담당 업무 파악"], []],
       ["11", "권한 동일 그룹 있으면 신규 생성 금지 → 기존 그룹에 사용자 추가", ["그룹 증가 = 역할 증가와 같은 관리 부담"], ["① 「권한이 동일한 그룹이 이미 있습니다」 안내"]],
       ["16", "인수인계·지원 근무 등 한시적 권한은 그룹 소속에 종료일 지정", ["종료일·사유 필수, 최장 3개월(임시)", "종료일이 지나면 그 사람의 소속만 자동 해제", "연장 시 사유 재입력", "임시 그룹을 새로 만들지 않음(규칙 2)"], ["⑦ 팀 이동", "시한부 소속 현황(7일 이내 강조)", "예약 작업이 매일 만료 소속 정리"]],
-      ["17", "팀 공통 권한은 팀 기본 그룹 연결표로", ["팀마다 기본 역할 그룹을 연결표에 등록", "팀 권한을 담으려고 가상 사용자를 만들지 않음", "팀원마다 다른 업무는 개인 추가 그룹으로(규칙 10 예외, D27)"], ["⑧ 팀 기본 권한 화면(연결표 · 빠진 사람 · 인사 발령 대기)", "작업대 사람 칸 「팀 기본 그룹 주기」(여러 명) · 「팀」으로 바꿔 팀에 그룹 주기", "⑦ 팀 이동 초안 자동 채움"]],
+      ["17", "팀 공통 권한은 팀 기본 그룹 연결표로", ["팀마다 기본 역할 그룹을 연결표에 등록", "팀 권한을 담으려고 가상 사용자를 만들지 않음", "팀원마다 다른 업무는 개인 추가 그룹으로(D27)"], ["⑧ 팀 기본 권한 화면(연결표 · 빠진 사람 · 인사 발령 대기)", "작업대 사람 칸 「팀 기본 그룹 주기」(여러 명) · 「팀」으로 바꿔 팀에 그룹 주기", "⑦ 팀 이동 초안 자동 채움"]],
     ]],
     ["경고·예외", [
       ["12", "경고 시 사유는 구체적으로", ["좋은 예: 「2공장 MDM 담당 라우팅 저장 필요 (생산기술팀 요청, 2026-11)」", "나쁜 예: 「필요해서」"], ["사유 이력 저장"]],
