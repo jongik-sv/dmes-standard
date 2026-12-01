@@ -179,6 +179,27 @@ public class SeedSupport {
     }
 
     /**
+     * 이미 존재하는 메뉴 leaf 행의 {@code USE_TP}(사용 여부)를 목표값으로 정정한다 (2026-12-02).
+     *
+     * <p>{@link #ensureMenuViewYn(String, String)} 과 같은 계열의 백필이다. 첫 사용처 = commUserRoleCopy 메뉴 내림(행을 새로 넣은 기동에서만 부른다 — 관리자가 다시 켠 값을 되돌리지 않으려고).
+     * 값이 이미 목표와 같으면 UPDATE 영향 0 (멱등). 없는 행이면 0 행 (무해). 대상 menuId 를 명시한 것만 정정한다.
+     *
+     * @param useTp 목표 USE_TP — 'Y' / 'N'
+     * @return UPDATE 영향 행 수 (0 또는 1)
+     */
+    protected int ensureMenuUseTp(String menuId, String useTp) {
+        int n = nq("UPDATE MCMAPUSER.TB_MCM_SEC_MENU SET USE_TP = :u " +
+                   "WHERE MENU_ID = :m AND (USE_TP IS NULL OR USE_TP <> :u)")
+                .setParameter("u", useTp)
+                .setParameter("m", menuId)
+                .executeUpdate();
+        if (n > 0) {
+            log.info("[DataInitializer] USE_TP 보정 — TB_MCM_SEC_MENU.{} = {} ({}행)", menuId, useTp, n);
+        }
+        return n;
+    }
+
+    /**
      * 이미 존재하는 <b>폴더</b>({@code TB_MCM_SEC_MENU_FLD}) 행의 {@code MENU_VIEW_YN} 을 정정한다 (2026-08-12).
      *
      * <p>leaf 판은 {@link #ensureMenuViewYn(String, String)}. 팝업 전용 그룹 폴더(예: mpp {@code ppz})를

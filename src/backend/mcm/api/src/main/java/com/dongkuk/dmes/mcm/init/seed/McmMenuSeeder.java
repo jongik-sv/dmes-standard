@@ -54,7 +54,15 @@ public final class McmMenuSeeder extends SeedSupport {
         insertMcmSecMenuIfAbsent("commRoleGrpMng",    "001", "역할 그룹 관리",         "csa", "commRoleGrpMng");
         insertMcmSecMenuIfAbsent("commUserMng",       "001", "사용자 관리",            "csa", "commUserMng");
         insertMcmSecMenuIfAbsent("commPermMng",       "001", "PERMISSION 관리",        "csa", "commPermMng");
+        // 2026-12-02 — 팀 기본 권한(4단계)이 대신하므로 메뉴를 내린다. 화면·오브젝트·퍼미션은 그대로.
+        //   이번 기동에서 행을 새로 넣을 때만 USE_TP='N' 으로 한다(새 DB). 기존 DB 는 V36 이 한 번 내렸고,
+        //   관리자가 메뉴 관리에서 다시 켠 값은 부팅마다 되돌리지 않는다.
+        boolean roleCopyMenuExists = ((Number) nq("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_MENU WHERE MENU_ID = :m")
+                .setParameter("m", "commUserRoleCopy").getSingleResult()).intValue() > 0;
         insertMcmSecMenuIfAbsent("commUserRoleCopy",  "001", "사용자 권한 일괄 등록",  "csa", "commUserRoleCopy");
+        if (!roleCopyMenuExists) {
+            ensureMenuUseTp("commUserRoleCopy", "N");
+        }
 
         // 잔존 DB 에서 csa leaf 의 부모가 틀어진 행을 바로잡는다(멱등).
         int updatedParent = applyR3ParentMenuIds();
