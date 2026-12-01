@@ -8,6 +8,7 @@
  * - 메뉴 셋(m23 D4·D6): 「WEB · MOBIL · 전체」 중 고른 셋의 트리를 본다(서버가 거른다). 줄은 메뉴 자리마다 하나 —
  *   한 오브젝트가 여러 곳에 걸리면 「메뉴 N곳」 배지(툴팁 = 자리 목록), 「전체」에서는 셋 칩을 단다.
  *   체크·초안 꼬리표는 오브젝트 단위라 같은 오브젝트의 줄이 함께 바뀌고, 고른 줄과 같은 오브젝트의 줄은 옅게 강조한다.
+ * - 팀 모드(4단계)에서 역할을 고르지 않으면 팀 표준 역할 전부의 퍼미션을 합쳐 보인다(union, 보기만).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconBox, IconFold, IconListTree, IconMenu2, IconPlus, IconSelector } from "@tabler/icons-react";
@@ -65,7 +66,7 @@ function TriCheck({ state, label, disabled, onChange }: { state: "Y" | "P" | "N"
 }
 
 export const MenuCol = memo(function MenuCol({
-  roleId, objectId, menuId, tree, rolePerm, basePerm, failed, open, mfilter, menuSet, unusedObjs, canEdit, registerLoading = false,
+  roleId, objectId, menuId, tree, rolePerm, basePerm, failed, open, mfilter, menuSet, unusedObjs, canEdit, registerLoading = false, union, emptyText,
   onSelectObject, onToggleOpen, onExpandAll, onCollapseAll, onFilter, onMenuSet, onToggleRegister, onRetry,
 }: {
   roleId: string | null;
@@ -88,6 +89,13 @@ export const MenuCol = memo(function MenuCol({
   canEdit: boolean;
   /** 등록 체크 전에 폴더 퍼미션 줄을 읽는 중(z2 F5). 그동안 등록 체크를 끈다. */
   registerLoading?: boolean;
+  /**
+   * 팀 모드 「팀 전체」: 역할 없이 rolePerm · basePerm = 팀 표준 역할 퍼미션의 합, tree = 뼈대 역할 트리. 보기만(canEdit 을 끄고 넘긴다).
+   * all = 시스템 관리자 역할이 들어 모든 메뉴를 받는다 · count = 합친 역할 수.
+   */
+  union?: { all: boolean; count: number };
+  /** 역할도 union 도 없을 때 안내 글. 없으면 「역할을 고르면 …」. */
+  emptyText?: string;
   onSelectObject: (objectId: string, menuId: string) => void;
   onToggleOpen: (menuId: string) => void;
   onExpandAll: () => void;
@@ -100,28 +108,31 @@ export const MenuCol = memo(function MenuCol({
 }) {
   const { bench, canLink } = useBench();
   const [q, setQ] = useState("");
-  const locked = roleId === PERM_SYSADMIN_ROLE_ID;
+  // 볼 것이 있다 = 고른 역할 또는 팀 전체(union)
+  const scoped = !!roleId || !!union;
+  const locked = roleId === PERM_SYSADMIN_ROLE_ID || !!union?.all;
   /** 현재 값 퍼미션을 읽었는가(boolean 만 열 정의 deps 에 둔다 — 편집마다 열을 새로 만들지 않게). */
   const permReady = !!basePerm && !registerLoading;
   const role = roleId ? bench.roleById.get(roleId) : undefined;
   const roleUnused = role?.USE_TP === "N";
 
   const rows = useMemo<MenuGridRow[]>(() => {
-    if (!tree || !roleId) return [];
+    if (!tree || !scoped) return [];
     const isReg = locked ? () => true : (oid: string) => hasPerm(rolePerm?.get(oid));
     const btnText = (oid: string) => {
       if (locked) return "모두";
-      const c = permCount(roleId, rolePerm?.get(oid), objUseOf(tree.byObject.get(oid)) ?? unusedObjs.has(oid), roleUnused);
+      // 팀 전체는 역할 없이 합친 줄로 센다(사용 안 함 역할은 합치기 전에 뺐다)
+      const c = permCount(roleId ?? "", rolePerm?.get(oid), objUseOf(tree.byObject.get(oid)) ?? unusedObjs.has(oid), roleUnused);
       return c ? `${c.nb}/${c.total}` : "";
     };
     const changeOf = !locked && basePerm && rolePerm !== basePerm ? (oid: string) => permDiffKind(basePerm.get(oid), rolePerm?.get(oid)) : undefined;
     return flattenMenuRows(tree, {
       open, filter: mfilter, query: q, isReg, btnText, objUnused: (oid) => unusedObjs.has(oid), changeOf, showSet: menuSet === "ALL",
     });
-  }, [tree, roleId, locked, rolePerm, basePerm, open, mfilter, q, unusedObjs, roleUnused, menuSet]);
+  }, [tree, scoped, roleId, locked, rolePerm, basePerm, open, mfilter, q, unusedObjs, roleUnused, menuSet]);
 
   const regCount = useMemo(() => {
-    if (!roleId) return null;
+    if (!scoped) return null;
     // PERM_CNT -1 = SYSADMIN(z2 F3) — 수로 쓰지 않는다
     const permCnt = Math.max(0, role?.PERM_CNT ?? 0);
     if (locked) return tree ? tree.byObject.size : permCnt;
@@ -129,7 +140,7 @@ export const MenuCol = memo(function MenuCol({
     let n = 0;
     for (const r of rolePerm.values()) if (hasPerm(r)) n += 1;
     return n;
-  }, [roleId, locked, tree, rolePerm, role]);
+  }, [scoped, locked, tree, rolePerm, role]);
 
   // 셀 render 가 최신 처리기를 읽게 ref 로 둔다 — 열 정의는 canEdit·canLink·locked 가 바뀔 때만 새로 만든다
   const handlers = useRef({ onToggleRegister, tree });
@@ -266,15 +277,16 @@ export const MenuCol = memo(function MenuCol({
       title="메뉴(오브젝트)"
       icon={<IconListTree size={16} stroke={2} />}
       fold="menu"
-      count={roleId ? `등록 ${fmtNum(regCount ?? 0)}` : "-"}
+      count={scoped ? `등록 ${fmtNum(regCount ?? 0)}` : "-"}
       icons={icons}
       bodyClassName="pb-menu-grid"
       hint={
-        !roleId ? (
-          <span>역할을 고르면 그 역할의 메뉴가 나옵니다.</span>
+        !scoped ? (
+          <span data-testid="pb-menu-empty">{emptyText ?? "역할을 고르면 그 역할의 메뉴가 나옵니다."}</span>
         ) : (
         <>
-          {(locked || roleUnused) && (
+          {union && <span>팀 표준 역할 {fmtNum(union.count)}개를 합친 메뉴입니다(보기만). 역할을 고르면 그 역할만 보고 고칩니다.</span>}
+          {!union && (locked || roleUnused) && (
             <span>
               {locked && "시스템 관리자는 모든 메뉴를 받아 등록을 바꿀 수 없습니다."}
               {roleUnused && "이 역할은 「사용 안 함」이라 등록돼 있어도 아무 버튼도 주지 않습니다."}
@@ -299,7 +311,7 @@ export const MenuCol = memo(function MenuCol({
               </Button>
             </span>
           )}
-          {tree && (locked || rolePerm) && !rows.length && !q && mfilter === "granted" && <span className="pb-notice">{menuSet === "ALL" ? "이 역할에 등록된 메뉴가 없습니다." : `이 역할에 등록된 ${menuSet} 메뉴가 없습니다.`} 「모두」로 바꿔 봅니다.</span>}
+          {tree && (locked || rolePerm) && !rows.length && !q && mfilter === "granted" && <span className="pb-notice">{`${union ? "팀 표준 역할" : "이 역할"}에 등록된 ${menuSet === "ALL" ? "" : `${menuSet} `}메뉴가 없습니다.`} 「모두」로 바꿔 봅니다.</span>}
         </>
         )
       }
@@ -314,7 +326,7 @@ export const MenuCol = memo(function MenuCol({
         personalize={false}
         sortable={false}
         columnSizing="fit"
-        loading={!!roleId && !failed && (!tree || (!locked && !rolePerm))}
+        loading={scoped && !failed && (!tree || (!locked && !rolePerm))}
         highlightedRowKey={cursorKey}
         onRowClick={onRowClick}
         onRowExpandCollapse={onExpandCollapse}

@@ -34,7 +34,7 @@ import {
   type MenuTree,
   type RolePermMap,
 } from "./model";
-import { PERM_SYSADMIN_ROLE_ID, type MenuSetChoice, type PermBenchApi, type PermChangeRow, type PermSource } from "./types";
+import { PERM_SYSADMIN_ROLE_ID, type MenuSetChoice, type PermBenchApi, type PermChangeRow, type PermSource, type TeamListRow } from "./types";
 import { useOpenWith, type OpenWith } from "./nav";
 import { folderPermKey, offSpec, roleTreeKey, useBenchData, userTreeKey, type BenchData, type FreshRoles } from "./useBenchData";
 import {
@@ -58,6 +58,8 @@ import {
   type DraftMap,
 } from "./draft";
 import { personalGroupsOf } from "./team";
+import { useTeamList, withTeamStd, type TeamStd } from "./teamList";
+import { activeTeamRoleIds, isTeamGroupOf, teamHeldRolesOf, teamRolesOf, teamStdGroupsOf } from "./teamView";
 import { useBenchDraft, type BenchDraft } from "./useBenchDraft";
 
 /**
@@ -87,6 +89,17 @@ export interface BenchSelection {
   source: PermSource;
   /** 메뉴 셋(m23 D4). 메뉴 칸·미리보기 트리가 이 셋으로 거른 트리를 본다. 기본 WEB, 마지막 고른 값을 기억한다. */
   menuSet: MenuSetChoice;
+  /**
+   * 4단계 「팀」 모드(사람 기준 첫 두 칸 = 팀 · 팀 표준). 역할 · 메뉴 · 미리보기는 「이 팀 표준만 받은 사람」으로 본다.
+   * 그룹 · 역할은 팀 표준 그룹 · 그 역할로만 고르고, 고르지 않으면(null) 팀 표준 역할 전부를 합쳐 본다.
+   */
+  team: boolean;
+  /** 팀 모드에서 고른 팀(DEPT_CD). null = 목록 첫 팀. */
+  teamSel: string | null;
+  /** 팀 모드에 들어가기 전 사람 기준 그룹 · 역할 — 나오면 되돌린다. */
+  personPick: { groupId: string | null; roleId: string | null } | null;
+  /** 팀 모드: 팀 표준 칸에서 그룹을 열었다 — 역할 칸이 팀 표준 역할 목록 대신 그 그룹의 역할을 고친다. 역할만 고르면(그 역할을 주는 그룹이 따라 정해져도) false. */
+  teamGroupOpen: boolean;
 }
 
 const INITIAL: BenchSelection = {
@@ -104,6 +117,10 @@ const INITIAL: BenchSelection = {
   flash: "",
   source: BENCH_PHASE >= 2 ? "DRAFT" : "CUR",
   menuSet: "WEB",
+  team: false,
+  teamSel: null,
+  personPick: null,
+  teamGroupOpen: false,
 };
 
 // ── 메뉴 셋 기억(m23 D4) ────────────────────────────────────
@@ -149,8 +166,12 @@ export function saveMenuSet(set: MenuSetChoice): void {
   }
 }
 
-/** 고른 것이 자료와 어긋나면 맞춘다(시안 fix). 바뀐 게 없으면 같은 객체를 돌려준다. */
-export function fixSelection(s: BenchSelection, idx: BenchIndex | null): BenchSelection {
+/**
+ * 고른 것이 자료와 어긋나면 맞춘다(시안 fix). 바뀐 게 없으면 같은 객체를 돌려준다.
+ * teamGroups = 팀 모드에서 고른 팀의 팀 표준 그룹(초안 얹은 값). 팀 모드면 그룹 · 역할을 이 그룹 · 그 역할로만 맞추고,
+ * 어긋나면 첫 것이 아니라 비운다(비면 팀 표준 역할 전부를 합쳐 본다). 사람은 그대로 맞춰 둔다(팀 모드를 나오면 이어 본다).
+ */
+export function fixSelection(s: BenchSelection, idx: BenchIndex | null, teamGroups: readonly string[] = []): BenchSelection {
   if (!idx) return s;
   if (s.by === "role") {
     if (s.roleId && idx.roleById.has(s.roleId)) return s;
@@ -158,6 +179,12 @@ export function fixSelection(s: BenchSelection, idx: BenchIndex | null): BenchSe
     return roleId === s.roleId ? s : { ...s, roleId };
   }
   const userId = s.userId && idx.userById.has(s.userId) ? s.userId : defaultUserId(idx);
+  if (s.team) {
+    const groupId = s.groupId && teamGroups.includes(s.groupId) ? s.groupId : null;
+    const roleId = groupId && s.roleId && rolesOfGroup(idx, groupId).includes(s.roleId) ? s.roleId : null;
+    const teamGroupOpen = s.teamGroupOpen && !!groupId;
+    return userId === s.userId && groupId === s.groupId && roleId === s.roleId && teamGroupOpen === s.teamGroupOpen ? s : { ...s, userId, groupId, roleId, teamGroupOpen };
+  }
   const gs = userId ? groupsOfUser(idx, userId) : [];
   const groupId = s.groupId && gs.includes(s.groupId) ? s.groupId : gs[0] ?? null;
   const rs = rolesOfGroup(idx, groupId);
@@ -205,6 +232,14 @@ export interface BenchActions {
   setMenuSet: (set: MenuSetChoice) => void;
   /** 막대 안내를 띄운다. */
   setFlash: (text: string) => void;
+  /** 「사람 | 팀」 모드(4단계). 팀 모드로 들어가면 팀 표준 역할 전부를 보고, 나오면 앞 사람 기준 그룹 · 역할로 돌아간다. */
+  setTeamMode: (on: boolean) => void;
+  /** 팀 모드: 팀을 고른다(역할은 비워 그 팀 표준 전부를 본다). */
+  selectTeam: (deptCd: string) => void;
+  /** 팀 모드: 팀 표준 역할 하나를 고른다(그 역할을 주는 팀 표준 그룹도 함께). null = 팀 표준 역할 전부. */
+  selectTeamRole: (roleId: string | null) => void;
+  /** 팀 모드: 팀 표준 그룹 하나를 고른다(역할 칸이 그 그룹의 역할을 고친다). null = 팀 전체. */
+  selectTeamGroup: (groupId: string | null) => void;
 }
 
 /** 2단계(f3) 편집 처리기. canEdit 이 아니면 아무 일도 하지 않는다. */
@@ -278,6 +313,30 @@ export interface BenchState {
   clearOff: () => void;
   /** 고른 화면의 오브젝트 줄이 역할 줄 전부에 없을 때 그 폴더 읽기 상태(z2 F5). 줄이 있거나 해당 없음 = null. */
   objRowState: ObjRowState | null;
+  /** 「팀」 모드 자료(4단계). 팀 모드가 아니어도 색인(base · bench)은 있다. */
+  team: BenchTeam;
+}
+
+/** 「팀」 모드 자료(4단계). 칸 · 미리보기가 쓰는 색인과 고른 팀. */
+export interface BenchTeam {
+  /** 고른 팀(고른 적이 없거나 목록에 없으면 첫 팀). */
+  teamCd: string | null;
+  /** 팀 목록(searchTeams). */
+  list: readonly TeamListRow[];
+  /** 팀 목록을 읽지 못했다. */
+  listFailed: boolean;
+  /** 읽은 팀 표준(searchTeamStd). */
+  stds: ReadonlyMap<string, TeamStd>;
+  /** 읽은 팀 이름 · 팀 표준을 얹은 현재 값 색인. */
+  base: BenchIndex | null;
+  /** 같은 것 + 초안(DEPT_GRP 등 소속 초안). */
+  bench: BenchIndex | null;
+  /** 고른 팀의 현재 팀 표준을 안다(읽었거나 작업대 색인에 있다). 모르면 「없음」으로 보지 않는다. */
+  ready: boolean;
+  /** 메뉴 칸 · 미리보기 뼈대로 쓰는 역할 트리의 역할(팀 표준 역할 중 첫 역할, 현재 ∪ 초안). 없으면 null. */
+  treeRoleId: string | null;
+  /** 퍼미션을 읽는 팀 표준 역할(계산에 드는 것, 현재 ∪ 초안). */
+  roleIds: readonly string[];
 }
 
 /** 폴더로 읽는 오브젝트 줄 상태: 읽는 중 · 다 읽었는데 줄 없음 · 읽기 실패. */
@@ -335,8 +394,28 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   const viewBench = useMemo(() => (bench ? overlayBench(bench, parseRows(linkKey)) : null), [bench, linkKey]);
   const viewRolePerms = useMemo(() => overlayRolePerms(rolePerms, parseRows(permKey)), [rolePerms, permKey]);
 
+  // 「팀」 모드(4단계): 팀 목록 · 팀 표준을 읽어 색인에 얹는다. 퍼미션 칩만 바꾼 초안에는 다시 만들지 않게 소속 서명(linkKey)을 키로 쓴다
+  const teamData = useTeamList(api, raw.team, bench, raw.teamSel, d);
+  const { teamCd } = teamData;
+  const teamBase = useMemo(() => (bench ? withTeamStd(bench, teamData.list, teamData.stds) : bench), [bench, teamData]);
+  const teamBench = useMemo(() => (viewBench ? withTeamStd(viewBench, teamData.list, teamData.stds, parseRows(linkKey)) : viewBench), [viewBench, teamData, linkKey]);
+  // 고르기를 맞추는 팀 표준 그룹(초안 얹은 값). 내용이 같으면 같은 배열을 쓴다(고르기 memo 를 깨지 않게)
+  const teamGroupKey = raw.team && teamBench ? teamStdGroupsOf(teamBench, teamCd).join(",") : "";
+  const teamGroups = useMemo(() => (teamGroupKey ? teamGroupKey.split(",") : []), [teamGroupKey]);
+  // 퍼미션 · 트리를 읽을 팀 표준 역할(현재 ∪ 초안). 팀 모드가 아니면 비운다
+  const teamRoleKey = useMemo(() => {
+    if (!raw.team || !teamBase || !teamBench) return "";
+    const all = [...teamRolesOf(teamBench, teamCd), ...teamRolesOf(teamBase, teamCd)].map((r) => r.roleId);
+    const active = [...activeTeamRoleIds(teamBench, teamCd), ...activeTeamRoleIds(teamBase, teamCd)];
+    return `${[...new Set(active)].join(",")}|${all[0] ?? ""}`;
+  }, [raw.team, teamBase, teamBench, teamCd]);
+
   // 처리기(이벤트)가 최신 자료를 읽도록 커밋 뒤 맞춘다
   const benchRef = useRef(viewBench);
+  const teamGroupsRef = useRef(teamGroups);
+  // 팀 모드 뼈대 역할(팀 표준 역할 중 첫 역할) — 「팀 전체」 메뉴 칸 「모두 펼치기」가 그 트리를 본다
+  const teamTreeRole = teamRoleKey.slice(teamRoleKey.indexOf("|") + 1) || null;
+  const teamTreeRoleRef = useRef(teamTreeRole);
   const baseRef = useRef(bench);
   const treesRef = useRef(menuTrees);
   const curPermsRef = useRef(rolePerms);
@@ -346,14 +425,16 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   useEffect(() => {
     freshRef.current = fresh;
     benchRef.current = viewBench;
+    teamGroupsRef.current = teamGroups;
+    teamTreeRoleRef.current = teamTreeRole;
     baseRef.current = bench;
     treesRef.current = menuTrees;
     curPermsRef.current = rolePerms;
     draftRef.current = d;
     canEditRef.current = canEdit;
-  }, [viewBench, bench, menuTrees, rolePerms, d, canEdit, fresh]);
+  }, [viewBench, teamGroups, teamTreeRole, bench, menuTrees, rolePerms, d, canEdit, fresh]);
 
-  const sel = useMemo(() => fixSelection(raw, viewBench), [raw, viewBench]);
+  const sel = useMemo(() => fixSelection(raw, viewBench, teamGroups), [raw, viewBench, teamGroups]);
   const selRef = useRef(sel);
   useEffect(() => {
     selRef.current = sel;
@@ -369,16 +450,16 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   /** 바꾼 뒤 자료에 맞춘다. 안내(flash)는 동작마다 지운다. */
   const update = useCallback((fn: (s: BenchSelection) => BenchSelection) => {
     setRaw((prev) => {
-      const base = fixSelection(prev, benchRef.current);
+      const base = fixSelection(prev, benchRef.current, teamGroupsRef.current);
       const cleared = base.flash ? { ...base, flash: "" } : base;
-      const next = fixSelection(fn(cleared), benchRef.current);
+      const next = fixSelection(fn(cleared), benchRef.current, teamGroupsRef.current);
       return next === base ? prev : next;
     });
   }, []);
 
   /** 편집 뒤 고르기: 초안을 얹은 색인은 다음 그리기에서야 바뀌므로 여기서는 맞추지 않는다(sel memo 가 맞춘다). */
   const updateRaw = useCallback((fn: (s: BenchSelection) => BenchSelection) => {
-    setRaw((prev) => fn(fixSelection(prev, benchRef.current)));
+    setRaw((prev) => fn(fixSelection(prev, benchRef.current, teamGroupsRef.current)));
   }, []);
 
   /** 화면 하나의 모듈·폴더를 메뉴 칸·미리보기 메뉴에서 펼친다. */
@@ -416,7 +497,7 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
           return idx && rolesOfGroup(idx, s.groupId).includes(roleId) ? { ...s, roleId } : s;
         }),
       selectRoleAny: (roleId) => update((s) => (s.roleId === roleId ? s : { ...s, roleId })),
-      goRole: (roleId, groupId) => update((s) => ({ ...s, groupId, roleId })),
+      goRole: (roleId, groupId) => update((s) => ({ ...s, groupId, roleId, teamGroupOpen: false })),
       setBy: (by) =>
         update((s) => {
           if (s.by === by) return s;
@@ -470,7 +551,9 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
       toggleOpen: (menuId) => update((s) => ({ ...s, open: toggled(s.open, menuId) })),
       expandAll: () =>
         update((s) => {
-          const t = s.roleId ? treesRef.current.get(roleTreeKey(s.roleId, s.menuSet)) : undefined;
+          // 팀 모드 「팀 전체」(역할 없음)는 뼈대 역할 트리를 본다
+          const rid = s.roleId ?? (s.team && s.by === "person" ? teamTreeRoleRef.current : null);
+          const t = rid ? treesRef.current.get(roleTreeKey(rid, s.menuSet)) : undefined;
           return t ? { ...s, open: withAdded(s.open, [...t.screensUnder.keys()]) } : s;
         }),
       collapseAll: () => update((s) => (s.open.size ? { ...s, open: new Set() } : s)),
@@ -485,6 +568,35 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
         update((s) => (s.menuSet === menuSet ? s : { ...s, menuSet }));
       },
       setFlash: (flash) => update((s) => ({ ...s, flash })),
+      setTeamMode: (on) =>
+        update((s) => {
+          if (s.team === on) return s;
+          // 들어가면 팀 표준 역할 전부를 본다. 나오면 앞 사람 기준 그룹 · 역할로(어긋나면 fixSelection 이 맞춘다)
+          if (on) return { ...s, team: true, personPick: { groupId: s.groupId, roleId: s.roleId }, groupId: null, roleId: null, teamGroupOpen: false };
+          return { ...s, team: false, groupId: s.personPick?.groupId ?? null, roleId: s.personPick?.roleId ?? null, personPick: null, teamGroupOpen: false };
+        }),
+      selectTeam: (deptCd) =>
+        update((s) => (s.teamSel === deptCd && !s.roleId && !s.groupId ? s : { ...s, teamSel: deptCd, groupId: null, roleId: null, teamGroupOpen: false })),
+      selectTeamRole: (roleId) =>
+        update((s) => {
+          if (!s.team) return s;
+          if (!roleId) return s.roleId || s.groupId ? { ...s, groupId: null, roleId: null, teamGroupOpen: false } : s;
+          const idx = benchRef.current;
+          if (!idx) return s;
+          // 그 역할을 주는 팀 표준 그룹 — 사용 중인 그룹을 먼저
+          const givers = teamGroupsRef.current.filter((g) => rolesOfGroup(idx, g).includes(roleId));
+          const groupId = givers.find((g) => idx.groupById.get(g)?.USE_TP !== "N") ?? givers[0];
+          return groupId ? { ...s, groupId, roleId, teamGroupOpen: false } : s;
+        }),
+      selectTeamGroup: (groupId) =>
+        update((s) => {
+          if (!s.team) return s;
+          if (!groupId) return s.groupId || s.roleId ? { ...s, groupId: null, roleId: null, teamGroupOpen: false } : s;
+          const idx = benchRef.current;
+          if (!idx || !teamGroupsRef.current.includes(groupId)) return s;
+          const keep = !!s.roleId && rolesOfGroup(idx, groupId).includes(s.roleId);
+          return { ...s, groupId, roleId: keep ? s.roleId : null, teamGroupOpen: true };
+        }),
     }),
     [update, ancestorsFor],
   );
@@ -530,6 +642,9 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
         const base = baseRef.current;
         if (!canEditRef.current || !s.groupId || !base) return;
         if (!isSysadmin && roleId === PERM_SYSADMIN_ROLE_ID) return;
+        // 사람 화면: 팀 표준으로 받는 역할 · 팀 표준으로 받는 그룹의 역할은 고치지 않는다(팀 모드에서 고친다 — 역할 칸이 잠근 것과 같다)
+        const view = benchRef.current;
+        if (!s.team && s.by === "person" && view && (isTeamGroupOf(view, s.userId, s.groupId) || teamHeldRolesOf(view, s.userId).has(roleId))) return;
         const gid = s.groupId;
         const curOn = rolesOfGroup(base, gid).includes(roleId);
         mutate((x) => setLink(x, "GRP_ROLE", gid, roleId, on, curOn));
@@ -604,10 +719,17 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
 
   // ── 필요한 자료 읽기 ──────────────────────────────────────
   // epoch: 다시 읽기(reload)·다시 시도(retry)·초안 저장 뒤 지금 보는 것의 자료를 다시 요청한다(받은 키는 건너뛴다).
-  const { by, userId, roleId, objectId, reveal, menuSet } = sel;
-  // 사람 기준 미리보기에서 끈 것(눈 아이콘). 주인(사람)이 바뀌거나 역할 기준이면 비어 있는 것으로 본다
+  const { by, userId, roleId, objectId, reveal, menuSet, team } = sel;
+  // 사람 기준이면서 팀 모드가 아님 = 고른 사람으로 본다(팀 모드는 「팀 표준만 받은 사람」으로 화면에서 계산한다 — 사람 트리 · explain 을 읽지 않는다)
+  const personView = by === "person" && !team;
+  const teamRoleIds = useMemo(() => {
+    const ids = teamRoleKey.slice(0, teamRoleKey.indexOf("|"));
+    return ids ? ids.split(",") : [];
+  }, [teamRoleKey]);
+  const treeRoleId = teamTreeRole;
+  // 사람 기준 미리보기에서 끈 것(눈 아이콘). 주인(사람)이 바뀌거나 역할 기준 · 팀 모드면 비어 있는 것으로 본다(나오면 되살아난다)
   const [offRaw, setOffRaw] = useState<{ owner: string | null; off: BenchOff }>({ owner: null, off: NO_OFF });
-  const offOwner = by === "person" ? userId : null;
+  const offOwner = personView ? userId : null;
   const off = offOwner && offRaw.owner === offOwner ? offRaw.off : NO_OFF;
   const offKey = offSpec(off);
   const toggleOff = useCallback(
@@ -644,32 +766,41 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
       ensureMenuTree(roleTreeKey(roleId, menuSet), "CUR", fresh);
       want.push(roleId);
     }
-    if (by === "person" && userId) {
+    if (personView && userId) {
       ensureMenuTree(userTreeKey(userId, menuSet), "CUR", fresh);
       // 끈 그룹·역할이 있으면 미리보기 트리를 따로 읽는다(서버가 계산에만 사용 안 함으로 얹는다)
       if (offKey) ensureMenuTree(userTreeKey(userId, menuSet, offKey), "CUR", fresh);
       want.push(...userRoles);
     }
+    // 팀 모드: 팀 표준 역할 퍼미션(현재 ∪ 초안)과 뼈대 역할 트리 하나 — 메뉴 · 미리보기를 화면에서 계산한다
+    if (by === "person" && team) {
+      if (treeRoleId) ensureMenuTree(roleTreeKey(treeRoleId, menuSet), "CUR", fresh);
+      want.push(...teamRoleIds);
+    }
     ensureRolePerms(want, "CUR", fresh);
     ensureRolePerms(changedRoles, "CUR", fresh);
     if (look === "DRAFT") {
-      if (by === "person" && userId) ensureMenuTree(userTreeKey(userId, menuSet, offKey), "DRAFT", fresh);
+      if (personView && userId) ensureMenuTree(userTreeKey(userId, menuSet, offKey), "DRAFT", fresh);
       else if (by === "role" && roleId) ensureMenuTree(roleTreeKey(roleId, menuSet), "DRAFT", fresh);
     }
-  }, [bench, epoch, by, userId, roleId, menuSet, userRoles, changedRoles, look, fresh, offKey, ensureMenuTree, ensureRolePerms]);
+  }, [bench, epoch, by, personView, team, userId, roleId, menuSet, userRoles, teamRoleIds, treeRoleId, changedRoles, look, fresh, offKey, ensureMenuTree, ensureRolePerms]);
 
   // 버튼 판정: 사람 기준은 그 사람(초안 보기면 서버 DRAFT 도). 역할 기준은 허용 값을 searchRolePerm 줄로, 오브젝트 사용 여부를
   // 메뉴 줄 OBJ_USE_TP 로 알므로 그 칸이 있으면 explain 을 부르지 않는다. 칸이 없으면(옛 서버) 아무 사람(첫 사람)으로 묻는다.
   const probeUserId = bench?.users[0]?.USER_ID ?? null;
   const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId, menuSet)) : undefined;
   const roleRowKnowsUse = !!roleTree && !!objectId && objUseOf(roleTree.byObject.get(objectId)) !== undefined;
+  // 팀 모드는 역할 기준과 같이 뼈대 역할 트리 줄의 OBJ_USE_TP 로 오브젝트 사용 여부를 안다(없으면 아무 사람으로 묻는다)
+  const teamTree = by === "person" && team && treeRoleId ? menuTrees.get(roleTreeKey(treeRoleId, menuSet)) : undefined;
+  const teamRowKnowsUse = !!teamTree && !!objectId && objUseOf(teamTree.byObject.get(objectId)) !== undefined;
   useEffect(() => {
     if (!bench || !objectId) return;
-    if (by === "person" && userId) {
+    if (personView && userId) {
       ensureExplain(userId, objectId, "CUR", offKey);
       if (look === "DRAFT") ensureExplain(userId, objectId, "DRAFT", offKey);
     } else if (by === "role" && roleTree && !roleRowKnowsUse && probeUserId) ensureExplain(probeUserId, objectId);
-  }, [bench, epoch, by, userId, objectId, probeUserId, roleTree, roleRowKnowsUse, look, offKey, ensureExplain]);
+    else if (teamTree && !teamRowKnowsUse && probeUserId) ensureExplain(probeUserId, objectId);
+  }, [bench, epoch, by, personView, userId, objectId, probeUserId, roleTree, roleRowKnowsUse, teamTree, teamRowKnowsUse, look, offKey, ensureExplain]);
 
   // 원래 프로그램에서 넘어온 화면: 역할 트리가 오면 그 화면의 모듈·폴더를 펼친다(메뉴 칸 그리드가 그 줄로 스크롤한다)
   const { revealObject } = actions;
@@ -689,7 +820,8 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
 
   // 퍼미션 없는 화면을 고름(z2 F5): 역할 줄 전부(menuFolderId 없음)에는 그 오브젝트 줄이 없다(bench-be #13).
   // 그 화면의 폴더로 한 번 더 읽어 허용 값이 든 빈 줄을 얹는다 — 없으면 버튼을 읽는 중에서 멈추고 등록할 수 없다.
-  const folderTree = by === "role" ? roleTree : userId ? menuTrees.get(userTreeKey(userId, menuSet)) : undefined;
+  // 팀 모드도 역할 트리를 본다(사람 트리를 읽지 않는다). 역할 트리는 그 셋의 화면을 모두 담는다
+  const folderTree = by === "role" || team ? roleTree : userId ? menuTrees.get(userTreeKey(userId, menuSet)) : undefined;
   const missingFolderId =
     roleId && roleId !== PERM_SYSADMIN_ROLE_ID && objectId && rolePermMap && !rolePermMap.has(objectId) && folderTree
       ? screenRowOf(folderTree, objectId, sel.menuId)?.PARENT_MENU_ID ?? null
@@ -748,8 +880,18 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
 
   const view = useMemo<BenchView>(() => ({ bench: viewBench, rolePerms: viewRolePerms, menuRolePerm }), [viewBench, viewRolePerms, menuRolePerm]);
 
+  const teamStd = teamCd ? teamData.stds.get(teamCd) : undefined;
+  const teamReady = !!teamStd || !!(teamCd && bench?.teams?.deptGroups.has(teamCd));
+  const teamView = useMemo<BenchTeam>(
+    () => ({
+      teamCd, list: teamData.list, listFailed: teamData.listFailed, stds: teamData.stds, base: teamBase, bench: teamBench,
+      ready: teamReady, treeRoleId, roleIds: teamRoleIds,
+    }),
+    [teamCd, teamData, teamBase, teamBench, teamReady, treeRoleId, teamRoleIds],
+  );
+
   return useMemo(
-    () => ({ sel, data, view, draft, actions, edit, look, canEdit, canLink: sel.phase >= 3, isSysadmin, registerLoading, objRowState, off, offSpec: offKey, toggleOff, clearOff }),
-    [sel, data, view, draft, actions, edit, look, canEdit, isSysadmin, registerLoading, objRowState, off, offKey, toggleOff, clearOff],
+    () => ({ sel, data, view, draft, actions, edit, look, canEdit, canLink: sel.phase >= 3, isSysadmin, registerLoading, objRowState, off, offSpec: offKey, toggleOff, clearOff, team: teamView }),
+    [sel, data, view, draft, actions, edit, look, canEdit, isSysadmin, registerLoading, objRowState, off, offKey, toggleOff, clearOff, teamView],
   );
 }

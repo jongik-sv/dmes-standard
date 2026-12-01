@@ -32,6 +32,7 @@ vi.mock("./useBenchState", () => ({
     offSpec: "",
     toggleOff: () => {},
     clearOff: () => {},
+    team: { teamCd: null, list: [], listFailed: false, stds: new Map(), base: null, bench: null, ready: false, treeRoleId: null, roleIds: [] },
   }),
 }));
 

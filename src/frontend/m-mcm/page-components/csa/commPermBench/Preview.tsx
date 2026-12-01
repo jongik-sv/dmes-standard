@@ -7,6 +7,8 @@
  * - 2단계: 머리의 「현재 · 초안」 보기. 초안 보기는 현재와 비교해 버튼에 「새로·잃음」, 메뉴에 새로 보임(점)·사라짐(취소선)을 단다.
  *   사람 기준 초안 = 서버에 저장한 초안(DRAFT explain·메뉴 트리). 역할 기준 버튼 = 현재 값 + 화면 초안(바로 바뀜).
  *   아래에는 「초안 영향」 묶음(footer)을 붙인다.
+ * - 팀 모드(4단계, team): 「이 팀 표준만 받은 사람」. 메뉴 = 뼈대 역할 트리(tree)를 팀 표준 역할 퍼미션으로 다시 정한 트리,
+ *   버튼 = 역할마다 effectivePerm 합(teamView.ts). 서버 explain · 사람 트리는 쓰지 않는다 — 화면 초안이 바로 든다.
  */
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { IconAppWindow, IconLock } from "@tabler/icons-react";
@@ -42,6 +44,7 @@ import {
 import { Panel, RoleChip, useBench } from "./parts";
 import type { ObjRowState } from "./useBenchState";
 import { PermCol } from "./PermCol";
+import { teamEmptyText, teamMenuTree, teamPermOf, teamRolesOf, teamStdGroupsOf } from "./teamView";
 
 const BY_OPTIONS = [
   { value: "person", label: "사람 기준" },
@@ -105,6 +108,11 @@ export interface PreviewProps {
   onResetPerm: () => void;
   /** 사람 기준에서 눈 아이콘으로 뺀 것 안내(그룹·역할·메뉴 수와 「모두 다시 넣기」). 없으면 그리지 않는다. */
   offNote?: ReactNode;
+  /**
+   * 팀 모드: 「이 팀 표준만 받은 사람」으로 본다. tree = 팀 표준 역할 하나의 역할 트리(뼈대). ready = 그 팀의 현재 팀 표준을 안다.
+   * 화면이 memo 해서 넘긴다.
+   */
+  team?: { cd: string | null; name: string; ready: boolean };
 }
 
 interface ToolItem {
@@ -121,27 +129,43 @@ interface ToolItem {
 
 export const Preview = memo(function Preview(p: PreviewProps) {
   const { bench, base } = useBench();
-  const { by, userId, roleId, objectId, menuId, tree, baseTree, explain, baseExplain, failed, rolePerms, basePerms, unusedObjs, look } = p;
+  const { by, userId, roleId, objectId, menuId, explain, baseExplain, failed, rolePerms, basePerms, unusedObjs, look, team } = p;
   const byRole = by === "role";
-  const cmp = look === "DRAFT";
+  const byTeam = !byRole && !!team;
+  // 팀 모드는 서버 초안(DRAFT) 트리 · explain 을 쓰지 않는다 — 화면 초안으로 바로 계산한다
+  const cmp = look === "DRAFT" && !byTeam;
   // 보는 쪽 값: 초안 보기 = 초안을 얹은 소속·퍼미션(화면 초안 — 저장 전에도 바로), 현재 보기 = 현재 값.
   // cmp(서버 DRAFT) 는 사람 기준 explain·메뉴 트리에만 쓴다
   const draftView = p.showLook && p.source === "DRAFT";
   const idx = draftView ? bench : base;
   const shownPerms = draftView ? rolePerms : basePerms;
-  const user = !byRole && userId ? bench.userById.get(userId) : undefined;
+  const user = !byRole && !byTeam && userId ? bench.userById.get(userId) : undefined;
   const role = roleId ? bench.roleById.get(roleId) : undefined;
   const rname = useCallback((r: string) => bench.roleById.get(r)?.ROLE_NM ?? r, [bench]);
-  const who = byRole ? `${role?.ROLE_NM ?? "역할 없음"}만 받은 사람` : user?.USER_NM ?? "";
-  const dept = byRole ? "가상 사용자" : user?.DEPT_NM ?? "";
+  const who = byRole ? `${role?.ROLE_NM ?? "역할 없음"}만 받은 사람` : byTeam ? `${team?.name ?? ""} 팀 표준만 받은 사람` : user?.USER_NM ?? "";
+  const dept = byRole ? "가상 사용자" : byTeam ? team?.name ?? "" : user?.DEPT_NM ?? "";
+
+  // 팀 모드: 볼 쪽(초안 보기면 초안) 팀 표준 역할과, 비교할 현재 값
+  const teamCd = team?.cd ?? null;
+  const teamRoles = useMemo(() => (byTeam ? teamRolesOf(idx, teamCd) : []), [byTeam, idx, teamCd]);
+  const teamActive = useMemo(() => teamRoles.filter((r) => r.active).map((r) => r.roleId), [teamRoles]);
+  const teamBaseActive = useMemo(() => (byTeam && draftView ? teamRolesOf(base, teamCd).filter((r) => r.active).map((r) => r.roleId) : teamActive), [byTeam, draftView, base, teamCd, teamActive]);
+  const teamEmpty = byTeam ? teamEmptyText(teamCd, !!team?.ready, teamStdGroupsOf(idx, teamCd).length, teamRoles.length) : null;
+  const tree = useMemo(() => (byTeam ? (p.tree ? teamMenuTree(p.tree, teamActive, shownPerms) : undefined) : p.tree), [byTeam, p.tree, teamActive, shownPerms]);
+  const teamBaseTree = useMemo(
+    () => (byTeam && draftView && p.tree ? teamMenuTree(p.tree, teamBaseActive, basePerms) : undefined),
+    [byTeam, draftView, p.tree, teamBaseActive, basePerms],
+  );
+  // 비교 기준 트리: 팀 = 화면 초안 보기면 현재 값으로 계산한 트리, 그 밖에는 서버 초안 보기일 때 현재 트리
+  const cmpTree = byTeam ? teamBaseTree : cmp ? p.baseTree : undefined;
 
   const { items, visibleCnt, newCnt, goneCnt } = useMemo(
-    () => (tree ? flattenNav(tree, p.nav, cmp ? baseTree : undefined) : { items: [], visibleCnt: 0, newCnt: 0, goneCnt: 0 }),
-    [tree, p.nav, cmp, baseTree],
+    () => (tree ? flattenNav(tree, p.nav, cmpTree) : { items: [], visibleCnt: 0, newCnt: 0, goneCnt: 0 }),
+    [tree, p.nav, cmpTree],
   );
 
   // 사람 기준: 메뉴마다 보이게 한 역할(사용 중인 역할 중 그 화면 퍼미션 행이 있는 역할 — 서버 메뉴 판정과 같다, 토큰 내용은 보지 않는다)
-  const activeRoles = useMemo(() => (!byRole && userId ? activeRolesOfUser(idx, userId) : []), [idx, byRole, userId]);
+  const activeRoles = useMemo(() => (byTeam ? teamActive : !byRole && userId ? activeRolesOfUser(idx, userId) : []), [idx, byRole, byTeam, teamActive, userId]);
   const navRoles = useMemo(() => {
     const out = new Map<string, string[]>();
     if (byRole || !tree) return out;
@@ -178,6 +202,27 @@ export const Preview = memo(function Preview(p: PreviewProps) {
     const t: ToolItem[] = [];
     const ps: ToolItem[] = [];
     if (!objectId) return { tools: t, pops: ps };
+    if (byTeam) {
+      if (!allowed) return { tools: t, pops: ps };
+      const now = teamPermOf(idx, teamActive, shownPerms, objectId, allowed, objUnused);
+      const was = draftView ? teamPermOf(base, teamBaseActive, basePerms, objectId, allowed, objUnused) : now;
+      const giver = new Map(teamRoles.map((r) => [r.roleId, r.groups[0]]));
+      const gname = (g: string | undefined) => (g ? bench.groupById.get(g)?.ROLE_GROUP_NM ?? g : "");
+      const short = objUnused ? REASON_SHORT.OBJ_UNUSED : teamActive.length ? REASON_SHORT.NO_PERM : REASON_SHORT.NO_ROLE;
+      const one = (c: string, rs: string[], wasRs: string[]): ToolItem => {
+        const on = rs.length > 0;
+        const chg = on && !wasRs.length ? "gain" : !on && wasRs.length ? "lose" : null;
+        const why = objUnused
+          ? `${c} — 오브젝트가 「사용 안 함」이라 못 씁니다`
+          : on
+            ? `${c} — 쓰는 길: ${rs.map((r) => `${gname(giver.get(r))} → ${rname(r)}`).join(", ")}`
+            : `${c} — 잠김: 팀 표준 역할의 퍼미션에 없습니다`;
+        return { code: c, on, roles: on ? rs : chg === "lose" ? wasRs : [], rolesOff: chg === "lose", chg, why, short };
+      };
+      for (const c of allowed.btn) t.push(one(c, now.btn.get(c) ?? [], was.btn.get(c) ?? []));
+      for (const c of allowed.popup) ps.push(one(c, now.popup.get(c) ?? [], was.popup.get(c) ?? []));
+      return { tools: t, pops: ps };
+    }
     if (!byRole) {
       if (!explain) return { tools: t, pops: ps };
       const userUnused = user?.USE_TP === "N";
@@ -217,12 +262,13 @@ export const Preview = memo(function Preview(p: PreviewProps) {
     for (const c of allowed.btn) t.push(one(c, eff.btn.includes(c), eff0.btn.includes(c)));
     for (const c of allowed.popup) ps.push(one(c, eff.popup.includes(c), eff0.popup.includes(c)));
     return { tools: t, pops: ps };
-  }, [objectId, byRole, explain, baseExplain, cmp, draftView, user, bench, roleId, allowed, shownPerms, basePerms, role, objUnused, rname]);
+  }, [objectId, byRole, byTeam, explain, baseExplain, cmp, draftView, user, bench, base, idx, roleId, allowed, shownPerms, basePerms, role, objUnused, rname, teamActive, teamBaseActive, teamRoles]);
 
   // 역할 기준: 허용 값(퍼미션 줄)에 더해 오브젝트 사용 여부를 알아야 한다 — 메뉴 줄 OBJ_USE_TP 또는 explain
   // 역할 기준: 폴더까지 읽었는데 오브젝트 줄이 없으면(none) 더 기다리지 않는다 — 아래에 「값 없음」을 보인다
   const noObjRow = byRole && !allowed && p.objRowState === "none";
-  const loadingMain = !!objectId && !failed && (byRole ? (!allowed && !noObjRow) || (rowUnused === undefined && !explain) : !explain);
+  // 팀: 계산한 트리가 있으면 다 읽었다(퍼미션을 다 읽어야 트리가 나온다). 보이는 화면은 퍼미션 줄이 있어 허용 값을 안다
+  const loadingMain = !!objectId && !failed && (byTeam ? !tree : byRole ? (!allowed && !noObjRow) || (rowUnused === undefined && !explain) : !explain);
   // 화면 열림 = 서버 메뉴 트리 줄 VISIBLE(z2 F1). 빈 효과 퍼미션 = 열림 · 쓸 버튼 없음
   const anyOn = tools.some((x) => x.on) || pops.some((x) => x.on);
   // 역할 기준 초안 보기에서 서버 초안 트리가 화면 초안을 아직 담지 않았으면(저장 전·처음 초안) 화면 초안으로 같은 규칙을 따른다:
@@ -234,7 +280,7 @@ export const Preview = memo(function Preview(p: PreviewProps) {
   const openState = previewOpenOf(openRow, anyOn);
   const canOpen = openState !== "closed";
   // 초안 보기에서 현재는 열리던 화면이 닫히는가(서버 트리 비교, 화면 초안 규칙이면 현재 퍼미션 줄)
-  const baseScreen = cmp && objectId && baseTree ? screenRowOf(baseTree, objectId, menuId) : undefined;
+  const baseScreen = objectId && cmpTree ? screenRowOf(cmpTree, objectId, menuId) : undefined;
   const closesInDraft = !canOpen && (localRule ? localOpen(basePerms) : baseScreen?.VISIBLE === "Y");
   const screenReason = !localRule && screen?.VISIBLE === "N" && screen.REASON ? REASON_SHORT[screen.REASON] : "";
   // 열 수 없는 화면: 버튼 줄 대신 잠긴 이유(서버 이유 먼저, 겹치지 않게)와 꺼진 길의 역할을 보인다
@@ -247,7 +293,7 @@ export const Preview = memo(function Preview(p: PreviewProps) {
   }, [tools, pops, screenReason]);
 
   const tag = (r: string, off: boolean) => {
-    const g = !byRole && userId ? groupsGivingRole(idx, userId, r)[0] : undefined;
+    const g = byTeam ? teamRoles.find((x) => x.roleId === r)?.groups[0] : !byRole && userId ? groupsGivingRole(idx, userId, r)[0] : undefined;
     const tip = `${rname(r)} — ${off ? "이 역할에 값은 있지만 꺼진 길(또는 초안에서 잃음)입니다" : "이 역할로 켜졌습니다"}`;
     if (g && !off) {
       return (
@@ -368,6 +414,7 @@ export const Preview = memo(function Preview(p: PreviewProps) {
     </nav>
   );
 
+  const teamPerm = useMemo(() => (byTeam && team ? { name: team.name, roles: teamRoles } : undefined), [byTeam, team, teamRoles]);
   const permSec = objectId ? (
     <div className="pb-appperm">
       <h4 className="pb-sub">
@@ -393,11 +440,12 @@ export const Preview = memo(function Preview(p: PreviewProps) {
         onGoRole={p.onGoRole}
         onSetPerm={p.onSetPerm}
         onResetPerm={p.onResetPerm}
+        team={teamPerm}
       />
     </div>
   ) : null;
 
-  const lookWord = (byRole ? draftView : cmp) ? "초안에서" : "현재";
+  const lookWord = (byRole || byTeam ? draftView : cmp) ? "초안에서" : "현재";
   const main = !objectId ? (
     <div className="pb-cantopen">메뉴 칸이나 왼쪽 메뉴에서 화면을 고릅니다.</div>
   ) : (
@@ -488,7 +536,9 @@ export const Preview = memo(function Preview(p: PreviewProps) {
   // 역할 기준 버튼은 화면 초안을 바로 쓰고, 사람 기준(서버 판정)·메뉴는 저장한 초안을 쓴다
   const lookText = !draftView
     ? "현재 권한으로 보는 중"
-    : cmp
+    : byTeam
+      ? "초안 권한으로 보는 중 · 화면 초안이 바로 듭니다"
+      : cmp
       ? `초안 권한으로 보는 중${p.pending ? " · 메뉴·사람 기준 버튼은 저장한 뒤 바뀝니다" : ""}`
       : p.pending
         ? "초안 권한으로 보는 중 · 저장한 뒤 바뀝니다"
@@ -507,10 +557,16 @@ export const Preview = memo(function Preview(p: PreviewProps) {
             <span className="pb-sp" />
             <span>{lookText}</span>
           </div>
-          <div className="pb-appbody">
-            {navEl}
-            <div className="pb-appmain">{main}</div>
-          </div>
+          {teamEmpty ? (
+            <div className="pb-cantopen" data-testid="pb-team-preview-empty">
+              {teamEmpty}
+            </div>
+          ) : (
+            <div className="pb-appbody">
+              {navEl}
+              <div className="pb-appmain">{main}</div>
+            </div>
+          )}
         </div>
       </div>
       {p.footer}

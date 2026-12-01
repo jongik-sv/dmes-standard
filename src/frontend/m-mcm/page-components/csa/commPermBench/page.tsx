@@ -20,11 +20,13 @@ import { createPermBenchApi } from "./api";
 import { reloadDraftKeepingEdits } from "./draftReload";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
-import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
-import { benchErrorText, groupGivesSysadmin, linkSig, localDate, needConfirmText, putChange, rowsOfSig, scopeNames, setDeptGroup, type DraftMap } from "./draft";
+import { activeTeamRoleIds, teamEmptyText, teamRolesOf, teamStdGroupsOf, unionRolePerm } from "./teamView";
+import { deptName } from "./team";
+import { TeamRoleCol } from "./TeamRoleCol";
+import { PERM_SYSADMIN_ROLE_ID, PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
+import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, setDeptGroup, type DraftMap } from "./draft";
 import { TeamListCol } from "./TeamListCol";
 import { TeamStdCol } from "./TeamStdCol";
-import { useTeamList, withTeamStd } from "./teamList";
 import { BenchContext, FoldContext, type BenchCtx } from "./parts";
 import { foldColumns, foldStorageKey, useFold } from "./fold";
 import { openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
@@ -99,7 +101,7 @@ export default function CommPermBenchPage() {
     },
     [showMessage],
   );
-  const { sel, data, view, draft, actions, edit, look, canEdit, canLink, isSysadmin, registerLoading, objRowState, off, offSpec, toggleOff, clearOff } = useBenchState(api, { onError });
+  const { sel, data, view, draft, actions, edit, look, canEdit, canLink, isSysadmin, registerLoading, objRowState, off, offSpec, toggleOff, clearOff, team } = useBenchState(api, { onError });
   const { bench: base, benchLoading, error, menuTrees, rolePerms, explains, draftTrees, draftExplains, reload, retry, hasFailed } = data;
   const bench = view.bench;
   const roleName = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM, [bench]);
@@ -251,20 +253,16 @@ export default function CommPermBenchPage() {
   );
   const today = useMemo(() => localDate(), []);
 
-  // 4단계 「팀」 모드(사람 기준 첫 두 칸) — 팀 표준 고르기 = DEPT_GRP 초안
-  const [teamMode, setTeamMode] = useState(false);
-  const [teamSel, setTeamSel] = useState<string | null>(null);
-  const onTeamMode = useCallback(() => setTeamMode(true), []);
-  const onPeopleMode = useCallback(() => setTeamMode(false), []);
-  const teamData = useTeamList(api, teamMode, base, teamSel, draftMap);
-  const { teamCd } = teamData;
-  // 읽은 팀 이름·팀 표준을 얹은 색인(칸·초안 글이 본다)
-  const teamBase = useMemo(() => (base ? withTeamStd(base, teamData.list, teamData.stds) : base), [base, teamData]);
-  // 퍼미션 칩만 바꾼 초안에는 다시 만들지 않게 소속 서명을 키로 쓴다
-  const teamKey = linkSig(draftMap);
-  const teamBench = useMemo(() => (bench ? withTeamStd(bench, teamData.list, teamData.stds, rowsOfSig(teamKey)) : bench), [bench, teamData, teamKey]);
-  const teamStd = teamCd ? teamData.stds.get(teamCd) : undefined;
-  const teamRow = teamCd ? teamData.list.find((r) => r.DEPT_CD === teamCd) : undefined;
+  // 4단계 「팀」 모드(사람 기준 첫 두 칸) — 팀 표준 고르기 = DEPT_GRP 초안. 역할 · 메뉴 · 미리보기 = 「이 팀 표준만 받은 사람」.
+  // 팀 모드 상태 · 팀 표준 색인은 useBenchState 가 고르기와 함께 둔다(역할 고르기를 팀 표준 그룹으로 맞추려고)
+  const teamMode = sel.team;
+  const { teamCd, base: teamBase, bench: teamBench } = team;
+  const { setTeamMode, selectTeamRole } = actions;
+  const onTeamMode = useCallback(() => setTeamMode(true), [setTeamMode]);
+  const onPeopleMode = useCallback(() => setTeamMode(false), [setTeamMode]);
+  const onTeamAll = useCallback(() => selectTeamRole(null), [selectTeamRole]);
+  const teamStd = teamCd ? team.stds.get(teamCd) : undefined;
+  const teamRow = teamCd ? team.list.find((r) => r.DEPT_CD === teamCd) : undefined;
   const onToggleDeptGroup = useCallback(
     (deptCd: string, groupId: string, on: boolean) => {
       if (!canEdit || !teamBase) return;
@@ -348,30 +346,57 @@ export default function CommPermBenchPage() {
 
   const { by, userId, groupId, roleId, objectId, menuId, menuSet } = sel;
   const cmp = look === "DRAFT";
+  // 팀 모드(사람 기준 칸에서) = 「팀 표준만 받은 사람」. 사람 기준 미리보기 · 눈 아이콘 · 영향의 「이 사람」은 쓰지 않는다
+  const inTeam = by === "person" && teamMode;
+  const personView = by === "person" && !teamMode;
+  // 팀 모드 뼈대 트리(팀 표준 역할 하나의 역할 트리 — 메뉴 칸 「팀 전체」 · 미리보기가 퍼미션으로 다시 정한다)
+  const teamTree = inTeam && team.treeRoleId ? menuTrees.get(roleTreeKey(team.treeRoleId, menuSet)) : undefined;
+  const teamName = teamCd && teamBase ? deptName(teamBase, teamCd) : "";
   // 메뉴 칸·미리보기는 같은 메뉴 셋의 트리를 본다(m23 D5)
   const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId, menuSet)) : undefined;
   // 사람 기준 미리보기는 끈 그룹·역할(눈 아이콘)을 뺀 트리·explain 을 본다(offSpec 꼬리, 비면 예전 키)
-  const userTree = by === "person" && userId ? menuTrees.get(userTreeKey(userId, menuSet, offSpec)) : undefined;
-  const curPreviewTree = by === "person" ? userTree : roleTree;
-  const draftPreviewTree = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId, menuSet, offSpec) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
+  const userTree = personView && userId ? menuTrees.get(userTreeKey(userId, menuSet, offSpec)) : undefined;
+  const curPreviewTree = inTeam ? teamTree : by === "person" ? userTree : roleTree;
+  const draftPreviewTree = cmp && !inTeam ? draftTrees.get(personView && userId ? userTreeKey(userId, menuSet, offSpec) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
   const offCount = off.groups.size + off.roles.size + off.onGroups.size + off.onRoles.size;
   const onOffGroup = useCallback((id: string, held: boolean) => toggleOff("group", id, held), [toggleOff]);
   const onOffRole = useCallback((id: string, held: boolean) => toggleOff("role", id, held), [toggleOff]);
   const groupSim = useMemo(() => ({ off: off.groups, on: off.onGroups }), [off.groups, off.onGroups]);
   const roleSim = useMemo(() => ({ off: off.roles, on: off.onRoles }), [off.roles, off.onRoles]);
   const probeUserId = base?.users[0]?.USER_ID ?? "";
-  const exKey = objectId ? (by === "person" && userId ? explainKey(userId, objectId, offSpec) : explainKey(probeUserId, objectId)) : "";
+  const exKey = objectId ? (personView && userId ? explainKey(userId, objectId, offSpec) : explainKey(probeUserId, objectId)) : "";
   const curExplain = exKey ? explains.get(exKey) : undefined;
-  // 역할 기준 explain 은 허용 값·사용 여부만 쓰므로 현재 값으로 충분하다
-  const lookExplain = cmp && by === "person" ? (exKey ? draftExplains.get(exKey) : undefined) : curExplain;
+  // 역할 기준 · 팀 explain 은 허용 값·사용 여부만 쓰므로 현재 값으로 충분하다
+  const lookExplain = cmp && personView ? (exKey ? draftExplains.get(exKey) : undefined) : curExplain;
 
   // 읽기 실패: 메뉴 칸 = 이 역할의 메뉴 트리·퍼미션, 미리보기 = 미리보기 메뉴 트리·판정(explain). 「다시 읽기」는 실패한 키만 다시 요청한다
-  const menuFailed = !!roleId && (hasFailed("t", roleTreeKey(roleId, menuSet)) || hasFailed("p", roleId));
-  const previewTreeKey = by === "person" && userId ? userTreeKey(userId, menuSet, offSpec) : roleId ? roleTreeKey(roleId, menuSet) : "";
+  // 팀 모드 「팀 전체」 = 뼈대 트리 · 팀 표준 역할 퍼미션
+  const teamFailed = inTeam && ((!!team.treeRoleId && hasFailed("t", roleTreeKey(team.treeRoleId, menuSet))) || team.roleIds.some((r) => hasFailed("p", r)));
+  const menuFailed = roleId ? hasFailed("t", roleTreeKey(roleId, menuSet)) || hasFailed("p", roleId) : teamFailed;
+  const previewTreeKey = personView && userId ? userTreeKey(userId, menuSet, offSpec) : !inTeam && roleId ? roleTreeKey(roleId, menuSet) : "";
   const previewFailed =
+    teamFailed ||
     (!!previewTreeKey && (hasFailed("t", previewTreeKey) || (cmp && hasFailed("t", previewTreeKey, "DRAFT")))) ||
-    (!!exKey && (hasFailed("e", exKey) || (cmp && by === "person" && hasFailed("e", exKey, "DRAFT")))) ||
+    (!!exKey && (hasFailed("e", exKey) || (cmp && personView && hasFailed("e", exKey, "DRAFT")))) ||
     objRowState === "failed";
+
+  // 팀 모드 메뉴 칸 「팀 전체」(역할을 고르지 않음): 계산에 드는 팀 표준 역할 퍼미션의 합 — 초안 쪽 · 현재 쪽. 고른 역할이 있으면 null
+  const teamUnion = useMemo(() => {
+    if (!inTeam || roleId || !teamBench || !teamBase) return null;
+    const now = activeTeamRoleIds(teamBench, teamCd);
+    if (!now.length) return null;
+    const was = activeTeamRoleIds(teamBase, teamCd);
+    return { perm: unionRolePerm(now, view.rolePerms), base: unionRolePerm(was, rolePerms), all: now.includes(PERM_SYSADMIN_ROLE_ID), count: now.length };
+  }, [inTeam, roleId, teamBench, teamBase, teamCd, view.rolePerms, rolePerms]);
+  const unionInfo = useMemo(() => (teamUnion ? { all: teamUnion.all, count: teamUnion.count } : undefined), [teamUnion]);
+  // 팀 모드 빈 안내(팀 표준 없음 등) — 앞 사람 자료를 보이지 않는다
+  // 역할은 있는데 모두 사용 안 함(그룹 · 역할)이면 합칠 역할이 없다(teamUnion null)
+  const teamEmpty =
+    inTeam && !roleId && teamBench
+      ? teamEmptyText(teamCd, team.ready, teamStdGroupsOf(teamBench, teamCd).length, teamRolesOf(teamBench, teamCd).length) ??
+        (teamUnion ? null : "팀 표준 역할이 모두 「사용 안 함」이라 받는 메뉴가 없습니다.")
+      : null;
+  const teamPreview = useMemo(() => (inTeam ? { cd: teamCd, name: teamName, ready: team.ready } : undefined), [inTeam, teamCd, teamName, team.ready]);
 
   // 「오브젝트 사용 안 함」 모음 — 내용이 같으면 같은 Set 을 넘겨 메뉴 칸을 다시 펴지 않는다
   const unusedKey = useMemo(() => {
@@ -385,9 +410,20 @@ export default function CommPermBenchPage() {
 
   const crumb = useMemo(() => {
     if (!bench) return null;
-    const t = roleTree ?? userTree;
+    const t = roleTree ?? (inTeam ? teamTree : userTree);
     const objName = (objectId && t && screenRowOf(t, objectId, menuId)?.MENU_NM) || objectId || "화면 없음";
-    const roleNm = roleId ? bench.roleById.get(roleId)?.ROLE_NM ?? roleId : "역할 없음";
+    const roleNm = roleId ? bench.roleById.get(roleId)?.ROLE_NM ?? roleId : inTeam ? "팀 표준 역할 전부" : "역할 없음";
+    if (inTeam) {
+      return (
+        <>
+          <b>{teamName || "팀 없음"} 팀 표준</b>
+          <i>›</i>
+          {roleNm}
+          <i>›</i>
+          {objName}
+        </>
+      );
+    }
     if (by === "role") {
       return (
         <>
@@ -410,7 +446,7 @@ export default function CommPermBenchPage() {
         {objName}
       </>
     );
-  }, [bench, by, userId, groupId, roleId, objectId, menuId, roleTree, userTree]);
+  }, [bench, by, inTeam, teamName, teamTree, userId, groupId, roleId, objectId, menuId, roleTree, userTree]);
 
   // ── 초안 막대·적용 ────────────────────────────────────────
   const { flush, discard, apply } = draft;
@@ -487,14 +523,14 @@ export default function CommPermBenchPage() {
           pending={pending}
           canEdit={canEdit}
           basePerms={rolePerms}
-          userId={by === "person" ? userId : null}
+          userId={personView ? userId : null}
           onRevert={edit.revert}
           onSelectUser={actions.selectUser}
           onRecommend={onRecommend}
           onNewAddon={onNewAddon}
         />
       ) : null,
-    [sel.phase, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, by, userId, edit.revert, actions.selectUser, onRecommend, onNewAddon],
+    [sel.phase, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, personView, userId, edit.revert, actions.selectUser, onRecommend, onNewAddon],
   );
 
   const menuCol = (
@@ -502,15 +538,17 @@ export default function CommPermBenchPage() {
       roleId={roleId}
       objectId={objectId}
       menuId={menuId}
-      tree={roleTree}
-      rolePerm={view.menuRolePerm}
-      basePerm={roleId ? rolePerms.get(roleId) : undefined}
+      tree={teamUnion ? teamTree : roleTree}
+      rolePerm={teamUnion ? teamUnion.perm : view.menuRolePerm}
+      basePerm={teamUnion ? teamUnion.base : roleId ? rolePerms.get(roleId) : undefined}
+      union={unionInfo}
+      emptyText={teamEmpty ?? undefined}
       failed={menuFailed}
       open={sel.open}
       mfilter={sel.mfilter}
       menuSet={menuSet}
       unusedObjs={unusedObjs}
-      canEdit={canEdit}
+      canEdit={canEdit && !teamUnion}
       registerLoading={registerLoading}
       onSelectObject={actions.selectObject}
       onToggleOpen={actions.toggleOpen}
@@ -523,7 +561,7 @@ export default function CommPermBenchPage() {
     />
   );
   const offNote =
-    by === "person" && offCount > 0 ? (
+    personView && offCount > 0 ? (
       <div className="pb-offnote" role="status">
         <span>
           {simNoteText(off)} 초안·DB 는 그대로입니다.
@@ -537,7 +575,7 @@ export default function CommPermBenchPage() {
     <Preview
       offNote={offNote}
       by={by}
-      userId={userId}
+      userId={inTeam ? null : userId}
       roleId={roleId}
       objectId={objectId}
       menuId={menuId}
@@ -567,6 +605,7 @@ export default function CommPermBenchPage() {
       onRetry={retry}
       onSetPerm={edit.setPermValues}
       onResetPerm={edit.resetPerm}
+      team={teamPreview}
     />
   );
 
@@ -635,7 +674,7 @@ export default function CommPermBenchPage() {
                 {by === "person" ? (
                   <ResizableColumns key="person" ref={rzRef} columns={personCols} storageKey={foldStorageKey(`${SCREEN_ID}:work-person`, PERSON_COLUMNS, fold.folded)} style={WORK_STYLE} testId="pb-work">
                     {teamMode ? (
-                      <TeamListCol teamCd={teamCd} rows={teamData.list} failed={teamData.listFailed} onSelect={setTeamSel} onPeopleMode={onPeopleMode} />
+                      <TeamListCol teamCd={teamCd} rows={team.list} failed={team.listFailed} onSelect={actions.selectTeam} onPeopleMode={onPeopleMode} />
                     ) : (
                       <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} onTeamMode={onTeamMode} />
                     )}
@@ -643,15 +682,24 @@ export default function CommPermBenchPage() {
                       <TeamStdCol
                         teamCd={teamCd}
                         canEdit={canEdit}
-                        ready={!!teamStd || !!(teamCd && base?.teams?.deptGroups.has(teamCd))}
+                        ready={team.ready}
                         blockedIds={teamStd?.blocked}
                         memberTotal={teamRow ? teamRow.MAIN_CNT + teamRow.SUB_CNT + teamRow.PREV_CNT : undefined}
                         onToggle={onToggleDeptGroup}
+                        groupId={sel.teamGroupOpen ? groupId : null}
+                        onSelectGroup={actions.selectTeamGroup}
                       />
                     ) : (
                       <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} sim={groupSim} onToggleOff={onOffGroup} onPutRows={putRows} onRevert={edit.revert} />
                     )}
-                    <RoleCol userId={userId} groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} sim={roleSim} onToggleOff={onOffRole} />
+                    {!teamMode ? (
+                      <RoleCol userId={userId} groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} sim={roleSim} onToggleOff={onOffRole} />
+                    ) : sel.teamGroupOpen && groupId ? (
+                      // 팀 표준 그룹을 고름 = 그 그룹의 역할을 고친다(GRP_ROLE 초안 — 사람 기준 역할 칸과 같다)
+                      <RoleCol userId={null} groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} onTeamAll={onTeamAll} />
+                    ) : (
+                      <TeamRoleCol teamCd={teamCd} ready={team.ready} roleId={roleId} blockedIds={teamStd?.blocked} onSelect={actions.selectTeamRole} />
+                    )}
                     {menuCol}
                     {preview}
                   </ResizableColumns>

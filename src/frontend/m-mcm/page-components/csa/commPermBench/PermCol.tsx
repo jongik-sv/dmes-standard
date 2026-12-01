@@ -8,6 +8,7 @@
  *   - 오브젝트 밖 값(D15): 고친 줄은 저장 때 빠진다 — 그 줄에 한 줄로 알린다.
  *   - 「이 화면을 가진 역할」(role-dedup F4, D13): 받지 않은 역할까지 — ObjRolesPanel(SimApiContext 있을 때만).
  *   - 메뉴 위치(m23 D10): 대표 경로 MENU_PATH 뒤에 「 외 N곳」(MENU_CNT 2 이상). 줄의 ROLE_ID 별 값만 보므로 한 응답에 역할 여러 개의 줄이 와도 같다.
+ *   - 팀 모드(4단계): 받은 역할 = 팀 표준 역할(team). 주는 그룹 = 팀 표준 그룹.
  */
 import { memo, useMemo } from "react";
 import { ToggleChipGroup, type ToggleChipOption } from "@dk-oasis/shared/toggle-chip-group";
@@ -26,12 +27,14 @@ import {
   rolesOfUser,
   btnLabel,
   type BenchBy,
+  type BenchIndex,
   type ObjAllowed,
   type RolePermMap,
 } from "./model";
 import { permDiffKind, type ChangeKind } from "./draft";
 import { RoleChip, StatusTag, useBench } from "./parts";
 import { ObjRolesPanel } from "./ObjRolesPanel";
+import type { TeamRole } from "./teamView";
 
 export interface PermColProps {
   by: BenchBy;
@@ -54,6 +57,22 @@ export interface PermColProps {
   onSetPerm: (btn: readonly string[], popup: readonly string[]) => void;
   /** 현재 값으로. */
   onResetPerm: () => void;
+  /** 팀 모드: 「이 팀 표준만 받은 사람」 — 받은 역할 = 팀 표준 역할(볼 쪽 값). 사람 대신 이것을 본다. */
+  team?: { name: string; roles: readonly TeamRole[] };
+}
+
+/** 사람(또는 팀 표준)이 받은 역할과 그 역할을 주는 그룹. */
+function heldRoles(p: Pick<PermColProps, "userId" | "team">, bench: BenchIndex): { roles: string[]; giversOf: (roleId: string) => string[]; name: string } {
+  if (p.team) {
+    const by = new Map(p.team.roles.map((r) => [r.roleId, r.groups]));
+    return { roles: p.team.roles.map((r) => r.roleId), giversOf: (r) => by.get(r) ?? [], name: `${p.team.name} 팀 표준만 받은 사람` };
+  }
+  const uid = p.userId;
+  return {
+    roles: uid ? rolesOfUser(bench, uid) : [],
+    giversOf: (r) => (uid ? groupsGivingRole(bench, uid, r) : []),
+    name: (uid && bench.userById.get(uid)?.USER_NM) || "",
+  };
 }
 
 const noop = () => undefined;
@@ -225,7 +244,8 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
 });
 
 /** 퍼미션을 고칠 역할 고르기(시안 rolePick). 사람 기준 = 그 사람이 받은 역할, 역할 기준 = 고른 역할 한 줄. */
-function RolePick({ by, userId, roleId, objectName, objectId, allowed, rolePerms, basePerms, canEdit, onGoRole }: PermColProps) {
+function RolePick(p: PermColProps) {
+  const { by, userId, roleId, objectName, objectId, allowed, rolePerms, basePerms, canEdit, onGoRole } = p;
   const { bench } = useBench();
   if (by === "role") {
     const role = roleId ? bench.roleById.get(roleId) : undefined;
@@ -236,9 +256,10 @@ function RolePick({ by, userId, roleId, objectName, objectId, allowed, rolePerms
       </div>
     );
   }
-  if (!userId) return null;
-  const rs = rolesOfUser(bench, userId);
-  if (!rs.length) return <div className="pb-small pb-muted">「{bench.userById.get(userId)?.USER_NM ?? userId}」은(는) 받은 역할이 없습니다.</div>;
+  if (!userId && !p.team) return null;
+  const held = heldRoles(p, bench);
+  const rs = held.roles;
+  if (!rs.length) return <div className="pb-small pb-muted">「{held.name || userId}」은(는) 받은 역할이 없습니다.</div>;
   return (
     <div className="pb-rpick" role="group" aria-label="퍼미션을 고칠 역할">
       <span className="pb-small pb-muted">{canEdit ? "고칠 역할" : "볼 역할"}</span>
@@ -248,7 +269,7 @@ function RolePick({ by, userId, roleId, objectName, objectId, allowed, rolePerms
         const eff = effectivePerm(r, row, allowed, { roleUnused: unused });
         const total = allowed?.btn.length ?? 0;
         const cnt = r === PERM_SYSADMIN_ROLE_ID ? "모두" : hasPerm(row) ? `${eff.btn.length}/${total}` : rolePerms.has(r) ? "미등록" : "…";
-        const g = groupsGivingRole(bench, userId, r)[0];
+        const g = held.giversOf(r)[0];
         const changed = r !== PERM_SYSADMIN_ROLE_ID && !!permDiffKind(basePerms.get(r)?.get(objectId), row);
         return (
           <button
@@ -272,12 +293,14 @@ function RolePick({ by, userId, roleId, objectName, objectId, allowed, rolePerms
  * 고른 화면(오브젝트)에 퍼미션 줄이 있는 역할(시안 openRoles). 사람 기준 = 그 사람이 받은 역할만, 역할 기준 = 고른 역할 하나.
  * 받지 않은 다른 역할은 보이지 않는다 — 그러려면 역할마다 퍼미션 줄 1,000여 개를 읽어야 해서(BE 결정 13a) 읽지 않는다.
  */
-function OpenRoles({ by, userId, roleId, objectId, allowed, objUnused, rolePerms, basePerms, onGoRole }: PermColProps) {
+function OpenRoles(p: PermColProps) {
+  const { by, roleId, objectId, allowed, objUnused, rolePerms, basePerms, onGoRole } = p;
   const { bench } = useBench();
   const byRole = by === "role";
   const rname = (r: string) => bench.roleById.get(r)?.ROLE_NM ?? r;
-  const uname = byRole ? `${roleId ? rname(roleId) : ""}만 받은 사람` : (userId && bench.userById.get(userId)?.USER_NM) || "";
-  const mine = byRole ? (roleId ? [roleId] : []) : userId ? rolesOfUser(bench, userId) : [];
+  const held = heldRoles(p, bench);
+  const uname = byRole ? `${roleId ? rname(roleId) : ""}만 받은 사람` : held.name;
+  const mine = byRole ? (roleId ? [roleId] : []) : held.roles;
   // SYSADMIN 은 퍼미션 줄 없이 모두 받는다 — 이미 읽은 역할 정보(받은 역할 목록)만으로 한 줄을 만든다
   const hasAdmin = mine.includes(PERM_SYSADMIN_ROLE_ID);
   const rows = mine.filter((r) => r !== PERM_SYSADMIN_ROLE_ID);
@@ -290,7 +313,7 @@ function OpenRoles({ by, userId, roleId, objectId, allowed, objUnused, rolePerms
     const row = rolePerms.get(r)?.get(objectId);
     const eff = effectivePerm(r, row, allowed, { roleUnused: unused, objUnused });
     const k = permDiffKind(basePerms.get(r)?.get(objectId), row);
-    const gs = !byRole && userId ? groupsGivingRole(bench, userId, r) : [];
+    const gs = byRole ? [] : held.giversOf(r);
     // 이 역할을 주는 그룹이 모두 사용 안 함이면 받지 못한다(서버 PermEvaluator groupActive 와 같다)
     const grpOff = gs.length > 0 && gs.every((g) => bench.groupById.get(g)?.USE_TP === "N");
     const go = !byRole && r !== roleId && gs[0] && (

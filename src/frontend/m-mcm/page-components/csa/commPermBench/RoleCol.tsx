@@ -4,6 +4,8 @@
  * 역할 칸 — 사람 기준(시안 colRoles: 고른 그룹에 든 역할)과 역할 기준(시안 colRoleAll: 모든 역할에서 고름).
  * 찾는 말(ROLE_ID·ROLE_NM)과 정렬(ID·이름, 오름·내림)은 칸 안에만 둔다 — 다른 칸을 다시 그리지 않는다.
  * 고른 역할은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
+ * 4단계: 사람이 팀 표준으로 받는 역할 · 팀 표준으로 받는 그룹의 역할은 잠긴 체크 + 「팀」 칩(역할 그룹 칸과 같다). 고치는 일은 팀 모드에서 한다.
+ *   팀 모드에서 팀 표준 그룹을 고르면 같은 칸이 그 그룹의 역할을 고친다(team — GRP_ROLE 초안, 시스템 관리자 역할은 넣지 못한다).
  */
 import { memo, useMemo, useState, type ReactNode } from "react";
 import { IconArrowsDiff, IconPencil, IconPlus, IconShieldCheck } from "@tabler/icons-react";
@@ -13,9 +15,13 @@ import { ColSort, GroupInitials, LegacyIconButton, Panel, RoleChip, SimEye, Stat
 import { linkDiffKind } from "./draft";
 import { PERM_SYSADMIN_ROLE_ID, type BenchRoleRow } from "./types";
 import { roleSimChips, useRoleSim, type RoleSimRow } from "./ObjRolesPanel";
+import { isTeamGroupOf, teamHeldRolesOf } from "./teamView";
 
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 그룹에 넣고 빼는 일은 SYSADMIN 사용자만 합니다";
 const FIND_LABEL = "역할 이름·ROLE_ID 찾기";
+const TEAM_ROLE_LOCK = "팀 표준으로 받는 역할 — 팀 모드에서 고칩니다";
+const TEAM_GROUP_LOCK = "팀 표준으로 받는 그룹의 역할 — 팀 모드에서 고칩니다";
+const TEAM_SYS_LOCK = "시스템 관리자 역할은 팀 표준 그룹에 넣을 수 없습니다";
 
 /** 역할 칸 칩(동일 역할 / 유사 n%). 자료 = searchRoleSimilar(지연). 폴더 수 칩은 역할 칸에 두지 않는다(2026-12-01 사용자 결정 — 고르면 보인다). */
 function SimChips({ row }: { row: RoleSimRow | undefined }) {
@@ -91,7 +97,7 @@ function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { role
   );
 }
 
-export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole, onEditRole, sim: eye, onToggleOff }: {
+export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole, onEditRole, sim: eye, onToggleOff, onTeamAll }: {
   /** 보는 사람 — 다른 소속 그룹에서 받은 역할을 체크(잠김)로 보이고, 역할 뒤에 주는 그룹 칩을 붙인다. */
   userId?: string | null;
   groupId: string | null;
@@ -110,6 +116,8 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
   sim?: { off: ReadonlySet<string>; on: ReadonlySet<string> };
   /** held = 그 사람이 지금 받은 역할인가. */
   onToggleOff?: (roleId: string, held: boolean) => void;
+  /** 팀 모드에서 팀 표준 그룹을 고쳐 볼 때 — 「팀 전체」(팀 표준 역할 전부 보기)로 돌아간다. 있으면 팀 모드로 그린다. */
+  onTeamAll?: () => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const sim = useRoleSim(base);
@@ -123,6 +131,11 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
   }, [bench, userId]);
   const wasIn = rolesOfGroup(base, groupId);
   const { list, note, input, sortBtn } = useRoleFind(bench.roles, roleId);
+  const teamMode = !!onTeamAll;
+  // 사람이 팀 표준으로 받는 역할 · 고른 그룹이 팀 표준 그룹인가 — 사람 화면에서는 잠근다
+  const teamHeld = useMemo(() => teamHeldRolesOf(bench, teamMode ? null : userId ?? null), [bench, teamMode, userId]);
+  const groupTeam = !teamMode && isTeamGroupOf(bench, userId ?? null, groupId);
+  const gname = (g: string) => bench.groupById.get(g)?.ROLE_GROUP_NM ?? g;
 
   return (
     <Panel
@@ -130,12 +143,23 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
       icon={<IconShieldCheck size={16} stroke={2} />}
       fold="roles"
       count={bench.roles.length}
-      icons={<RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}
+      icons={
+        <>
+          {onTeamAll && (
+            <Button size="mini" title="팀 표준 역할 전부를 합쳐 봅니다" onClick={onTeamAll}>
+              팀 전체
+            </Button>
+          )}
+          <RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />
+        </>
+      }
       hint={
         groupId ? (
           <>
             {input}
             {note && <span>{note}</span>}
+            {teamMode && <span>팀 표준 그룹 「{gname(groupId)}」의 역할 — 체크를 바꾸면 이 그룹을 받는 사람 모두(팀 표준 포함)에게 적용됩니다.</span>}
+            {groupTeam && <span>{TEAM_GROUP_LOCK}</span>}
           </>
         ) : undefined
       }
@@ -149,18 +173,23 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
           const on = inGroup.includes(r.ROLE_ID);
           const cur = r.ROLE_ID === roleId;
           const chg = linkDiffKind(wasIn.includes(r.ROLE_ID), on);
-          const sysLock = !isSysadmin && r.ROLE_ID === PERM_SYSADMIN_ROLE_ID;
+          // 팀 표준 그룹에는 시스템 관리자 역할을 넣지 못한다(서버 PERM_TEAM_STD_SENSITIVE) — 이미 든 것은 뺄 수 있게 둔다
+          const sysLock = r.ROLE_ID === PERM_SYSADMIN_ROLE_ID && (!isSysadmin || (teamMode && !on));
           const gs = givers.get(r.ROLE_ID) ?? [];
           const held = gs.length > 0;
           // 고른 그룹에는 없지만 다른 소속 그룹에서 이미 받은 역할 — 체크(잠김)로 보여 중복 부여를 막는다
           const viaOther = !on && held;
-          const otherTip = viaOther ? `다른 역할 그룹(${gs.map((g) => bench.groupById.get(g)?.ROLE_GROUP_NM ?? g).join(", ")})에서 이미 받은 역할입니다` : undefined;
+          const otherTip = viaOther ? `다른 역할 그룹(${gs.map(gname).join(", ")})에서 이미 받은 역할입니다` : undefined;
+          // 팀 표준으로 받는 역할(또는 팀 표준 그룹의 역할)은 사람 화면에서 고치지 않는다
+          const th = teamHeld.get(r.ROLE_ID);
+          const teamLock = !!th || groupTeam;
+          const lockTip = teamLock ? (th ? `${TEAM_ROLE_LOCK} (${th.teamGroups.map(gname).join(", ")})` : TEAM_GROUP_LOCK) : canEdit && sysLock ? (teamMode && !on ? TEAM_SYS_LOCK : SYS_LOCK) : otherTip;
           return (
             <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}${held && eye?.off.has(r.ROLE_ID) ? " is-offv" : ""}`} title={r.ROLE_DESC?.trim() || undefined}>
-              <span title={canEdit && sysLock ? SYS_LOCK : otherTip}>
+              <span title={lockTip}>
                 <Checkbox
                   checked={on || viaOther}
-                  disabled={!canEdit || sysLock || viaOther}
+                  disabled={!canEdit || sysLock || viaOther || teamLock}
                   aria-label={`${r.ROLE_NM}을(를) 그룹에 넣기`}
                   onChange={(v) => onToggleGroupRole(r.ROLE_ID, v)}
                 />
@@ -169,6 +198,16 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
                 <span>
                   <RoleChip roleId={r.ROLE_ID} />
                   <GroupInitials groupIds={gs} title={(names) => `이 사람이 받는 역할 그룹: ${names}`} />
+                  {th && (
+                    <span className="pb-teamchip" title={`팀 표준으로 받음: ${th.teamGroups.map(gname).join(", ")}`}>
+                      팀
+                    </span>
+                  )}
+                  {th?.overlap && (
+                    <StatusTag kind="mod" title="개인 소속 그룹으로도 받습니다. 팀 표준만으로도 권한은 같습니다">
+                      개인 소속 겹침
+                    </StatusTag>
+                  )}
                   {r.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
                   <KindChips row={r} />
                   <SimChips row={sim?.get(r.ROLE_ID)} />

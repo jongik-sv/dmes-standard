@@ -3,6 +3,7 @@
 /**
  * 작업대 「팀」 모드의 팀 표준 칸(4단계, 시안 renderBenchTeam). 체크 = 이 팀 표준, 바꾸면 DEPT_GRP 초안.
  * 시스템 관리자·민감 그룹(TEAM_STD_BLOCK_YN)은 팀 표준에 넣을 수 없다.
+ * 팀 표준에 든 그룹 이름을 누르면 그 그룹을 고른다 — 역할 칸이 그 그룹의 역할을 고친다(다시 누르면 팀 전체).
  */
 import { memo } from "react";
 import { IconUsersGroup } from "@tabler/icons-react";
@@ -13,7 +14,7 @@ import { TEAM_TP_LABEL, deptName, effectiveGroupsOf, hrExcluded, teamMembersOf }
 
 const BLOCK_TEXT = "시스템 관리자·데이터 권한 그룹은 팀 표준에 넣을 수 없습니다";
 
-export const TeamStdCol = memo(function TeamStdCol({ teamCd, canEdit, ready = true, blockedIds, memberTotal, onToggle }: {
+export const TeamStdCol = memo(function TeamStdCol({ teamCd, canEdit, ready = true, blockedIds, memberTotal, onToggle, groupId = null, onSelectGroup }: {
   teamCd: string | null;
   /** 이 팀의 현재 팀 표준을 안다. 모르면 체크를 잠근다(빈 체크를 현재 값으로 보고 고치지 않게). */
   ready?: boolean;
@@ -23,6 +24,10 @@ export const TeamStdCol = memo(function TeamStdCol({ teamCd, canEdit, ready = tr
   memberTotal?: number;
   canEdit: boolean;
   onToggle: (deptCd: string, groupId: string, on: boolean) => void;
+  /** 고른 팀 표준 그룹(역할 칸이 그 그룹의 역할을 고친다). null = 팀 전체. */
+  groupId?: string | null;
+  /** 그룹 고르기. null = 팀 전체. 없으면 이름을 누를 수 없다. */
+  onSelectGroup?: (groupId: string | null) => void;
 }) {
   const { bench, base } = useBench();
   const std = (teamCd && bench.teams?.deptGroups.get(teamCd)) || [];
@@ -47,19 +52,30 @@ export const TeamStdCol = memo(function TeamStdCol({ teamCd, canEdit, ready = tr
           const chg = linkDiffKind(cur.includes(gid), on);
           // 이미 들어 있는 줄은 뺄 수 있게 둔다
           const locked = !on && (blocked || g.USE_TP === "N");
+          const label = (
+            <span>
+              {g.ROLE_GROUP_NM}
+              {g.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
+              {blocked && <StatusTag kind="block" title={BLOCK_TEXT}>팀 표준 불가</StatusTag>}
+              {chg && <StatusTag kind={chg}>{chg === "add" ? "초안 넣음" : "초안 뺌"}</StatusTag>}
+            </span>
+          );
+          const picked = on && gid === groupId;
           return (
-            <div key={gid} className="pb-pick">
+            <div key={gid} className={`pb-pick${picked ? " is-on" : ""}`}>
               <span title={blocked ? BLOCK_TEXT : undefined}>
                 <Checkbox checked={on} disabled={!canEdit || !ready || locked} aria-label={`${name} 팀 표준에 ${g.ROLE_GROUP_NM} 넣기`} onChange={(v) => onToggle(teamCd, gid, v)} />
               </span>
-              <span className="pb-pick__nm" style={{ cursor: "default" }}>
-                <span>
-                  {g.ROLE_GROUP_NM}
-                  {g.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
-                  {blocked && <StatusTag kind="block" title={BLOCK_TEXT}>팀 표준 불가</StatusTag>}
-                  {chg && <StatusTag kind={chg}>{chg === "add" ? "초안 넣음" : "초안 뺌"}</StatusTag>}
+              {on && onSelectGroup ? (
+                <button type="button" className="pb-pick__nm" aria-pressed={picked} title={picked ? "다시 누르면 팀 전체를 봅니다" : "이 그룹의 역할을 봅니다 · 고칩니다"} onClick={() => onSelectGroup(picked ? null : gid)}>
+                  {label}
+                </button>
+              ) : (
+                <span className="pb-pick__nm" style={{ cursor: "default" }}>
+                  {label}
                 </span>
-              </span>
+              )}
+              {picked && <span className="pb-pick__go">›</span>}
             </div>
           );
         })}
