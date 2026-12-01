@@ -426,12 +426,15 @@
 
 | 테이블 | 키 | 칸 | 뜻 |
 |---|---|---|---|
-| TB_MCM_SEC_USER_TEAM | USER_ID, DEPT_CD | TEAM_TP(MAIN · SUB · PREV), START_ACTIVE_DATE, END_ACTIVE_DATE, RSN | 사용자-팀 소속. 주 팀 1 · 보조 팀 3개까지(종료일 필수) · 이전 팀(옛 주 팀, 종료일 1개월) |
+| TB_MCM_SEC_USER_TEAM | USER_TEAM_ID(인공키) | FK USER_ID · DEPT_CD, START_ACTIVE_DATE, END_ACTIVE_DATE, TEAM_TP(MAIN · SUB · PREV), RSN | 사용자-팀 소속. 주 팀 1 · 보조 팀 3개까지(종료일 필수) · 이전 팀(옛 주 팀, 종료일 1개월) |
 | TB_MCM_SEC_DEPT_ROLEGROUP | DEPT_CD, ROLE_GROUP_ID | 등록자 · 일시 | 팀 표준(팀 기본 그룹 연결표, D31). 이력 · 사유는 권한 이력(PERM_HIS) |
 
 - 받는 권한 = 오늘 기간 안 사용자-팀 행의 팀 표준 그룹 ∪ 개인 추가 소속(USER_MAPPING) → 역할 → 메뉴 · 버튼.
 - 팀 표준 그룹은 USER_MAPPING 에 넣지 않는다. USER_MAPPING = 개인 추가만. 같은 그룹을 팀 표준 · 개인으로 받아도 행이 겹치지 않는다.
-- 팀 이동: 옛 MAIN 행 → PREV + 종료일 1개월(D45), 새 MAIN 행 추가(D44). 1개월 안에 돌아오면 그 행을 다시 MAIN 으로, 종료일을 지운다.
+- 팀 이동: 옛 MAIN 행 → PREV + 종료일 1개월(D45), 새 MAIN 행 추가(D44).
+- PK 는 인공키 USER_TEAM_ID(문자 40자, EVT_ID · APPLY_ID 와 같은 방식), USER_ID · DEPT_CD 는 FK(논리 참조)로 둔다(12-01 사용자 결정. 처음 키 (사용자, 팀)은 A → B → A 면 다시 못 넣음). 유일 인덱스 (USER_ID, DEPT_CD, START_ACTIVE_DATE). 소속 기간마다 한 행, 지난 행은 이력으로 남긴다.
+  - 예: 홍길동 1/1 A 입사 → 3/1 B 이동(A 행 PREV · 종료일 3/31) → 3/15 A 복귀(살아 있는 A PREV 행은 3/14 로 닫고, B 행은 PREV · 종료일 4/14, A MAIN 새 행).
+  - 저장 때 검사: 같은 사람 · 같은 팀 기간 겹침 금지, 기간 안 MAIN 1개 · SUB 3개까지, 같은 팀을 주 · 보조로 함께 못 넣음.
 - `TB_MCM_SEC_USER.DEPT_CD` 는 ERP 원본으로 둔다. 발령 처리 때 MAIN 행을 같게 맞춘다. 부서 코드 검사를 더한다.
 - 상위 부서(`UPPER_DEPT_CD`)는 쓰지 않는다. 팀 표준은 팀마다 따로 등록한다.
 - 남은 것
