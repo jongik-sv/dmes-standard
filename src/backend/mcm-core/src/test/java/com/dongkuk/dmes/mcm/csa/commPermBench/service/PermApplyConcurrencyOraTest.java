@@ -498,6 +498,21 @@ class PermApplyConcurrencyOraTest {
                 + "FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS_DTL WHERE APPLY_ID = ? ORDER BY SEQ_NO", String.class, applyId))
                 .containsExactly("ROLE/UPD/NM=새 역할|DESC=조회 전용으로 새로 만든 역할|KIND=A|USE=Y|EXC=예외",
                         "USER_GRP/UPD/START=|END=|RSN=상시 전환");
+
+        // ROLEGROUP UPD — 보낸 칸만(이름·사용 여부), 설명·시작일은 그대로. 사용 안 함이라 U1 이 R9 권한을 잃는다(confirmLoss=Y)
+        String startBefore = jdbc.queryForObject("SELECT TO_CHAR(START_ACTIVE_DATE, 'YYYY-MM-DD HH24:MI:SS') "
+                + "FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID = ?", String.class, g9);
+        draft(ADMIN_A, new PermChange(PermChange.ROLEGROUP, g9, "", PermChange.UPD, null, null,
+                Map.of("roleGroupNm", "바뀐 그룹", "useTp", "N")));
+        String groupApplyId = (String) applyAs(ADMIN_A, "Y").get(0).get("APPLY_ID");
+        assertThat(jdbc.queryForObject("SELECT ROLE_GROUP_NM || '/' || ROLE_GROUP_DESC || '/' || USE_TP || '/' "
+                + "|| TO_CHAR(START_ACTIVE_DATE, 'YYYY-MM-DD HH24:MI:SS') FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID = ?",
+                String.class, g9)).isEqualTo("바뀐 그룹/설명/N/" + startBefore);
+        assertThat(jdbc.queryForList("SELECT TARGET_TP || '/' || OP_TP || '/' || BEFORE_VAL || '/' || AFTER_VAL "
+                + "FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS_DTL WHERE APPLY_ID = ? ORDER BY SEQ_NO", String.class, groupApplyId))
+                .containsExactly("ROLEGROUP/UPD/NM=새 그룹|DESC=설명|USE=Y/NM=바뀐 그룹|DESC=설명|USE=N");
+        assertThat(jdbc.queryForObject("SELECT LOSE_USER_CNT FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS WHERE APPLY_ID = ?",
+                Integer.class, groupApplyId)).isEqualTo(1);
     }
 
     // ────────────────────────────────────────────────────────────────

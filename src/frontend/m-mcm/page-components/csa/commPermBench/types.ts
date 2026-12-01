@@ -53,6 +53,8 @@ export interface BenchUserRow {
 export interface BenchGroupRow {
   ROLE_GROUP_ID: string;
   ROLE_GROUP_NM: string;
+  /** 역할 그룹 설명(편집 창 처음 값). 옛 서버는 칸이 없다. */
+  ROLE_GROUP_DESC?: string | null;
   USE_TP: YN;
   USER_CNT: number;
   /** 초안에만 있는 새 그룹(ROLEGROUP ADD, 2단계). 서버 응답에는 없고 draft.overlayBench 가 붙인다. */

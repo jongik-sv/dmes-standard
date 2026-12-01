@@ -20,6 +20,11 @@ export interface BenchCtx {
   canLink: boolean;
   /** 로그인한 관리자가 SYSADMIN 인가 — 아니면 SYSADMIN 이 걸린 소속 체크를 잠근다. */
   isSysadmin: boolean;
+  /**
+   * 원래 프로그램 대신 작업대 창으로 여는 대상(사용자·폴더 — 바로 저장). 그 화면 저장 권한이 있을 때만 page 가 넣는다.
+   * 없거나 대상이 빠져 있으면 링크 아이콘은 원래 프로그램을 연다.
+   */
+  popup?: { targets: ReadonlySet<LegacyTarget>; open: (target: LegacyTarget, mode: LegacyMode, id?: string) => void };
 }
 
 export const BenchContext = createContext<BenchCtx | null>(null);
@@ -87,8 +92,9 @@ export const LegacyIconButton = memo(function LegacyIconButton({ target, mode, i
   icon: ReactNode;
   disabled?: boolean;
 }) {
-  const { canLink } = useBench();
-  const tip = legacyTip(target, label);
+  const { canLink, popup } = useBench();
+  const viaPopup = !!popup?.targets.has(target);
+  const tip = viaPopup ? `${label} — 창에서 고치고 바로 저장합니다` : legacyTip(target, label);
   return (
     <Button
       size="mini"
@@ -96,16 +102,18 @@ export const LegacyIconButton = memo(function LegacyIconButton({ target, mode, i
       ariaLabel={tip}
       title={canLink ? tip : `${tip} (3단계에서 엽니다)`}
       disabled={!canLink || disabled}
-      onClick={() => openLegacy(target, mode, id ?? undefined)}
+      onClick={() => (viaPopup ? popup!.open(target, mode, id ?? undefined) : openLegacy(target, mode, id ?? undefined))}
     >
       {icon}
     </Button>
   );
 });
 
-/** 메뉴 칸 폴더 줄의 연필 = 메뉴 관리 링크. */
+/** 메뉴 칸 폴더 줄의 연필 = 「폴더 편집」 창(메뉴 관리 폴더 저장 권한이 있을 때) 또는 메뉴 관리 링크. */
 export function FolderPen({ folderId, name, canLink }: { folderId: string; name: string; canLink: boolean }) {
-  const tip = legacyTip("folder", `${name} 폴더 이름`);
+  const { popup } = useBench();
+  const viaPopup = !!popup?.targets.has("folder");
+  const tip = viaPopup ? `${name} 폴더 이름·표시 — 창에서 고치고 바로 저장합니다` : legacyTip("folder", `${name} 폴더 이름`);
   return (
     <button
       type="button"
@@ -116,7 +124,8 @@ export function FolderPen({ folderId, name, canLink }: { folderId: string; name:
       data-pb-stop="1"
       onClick={(e) => {
         e.stopPropagation();
-        openLegacy("folder", "edit", folderId);
+        if (viaPopup) popup!.open("folder", "edit", folderId);
+        else openLegacy("folder", "edit", folderId);
       }}
     >
       <IconPencil size={13} stroke={2} aria-hidden />

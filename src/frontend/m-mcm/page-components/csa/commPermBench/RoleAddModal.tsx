@@ -7,10 +7,11 @@
  */
 import { memo, useMemo, useState, type ReactNode } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
-import { Button, Checkbox, FormGroup, Input, MultiSelectComboBox, Radio, Textarea } from "@dk-oasis/shared/form";
-import type { BenchGroupRow, BenchRoleRow, PermChangeRow, RoleKindTp } from "./types";
-import { DESC_MIN, NAME_MAX, ROLE_ID_MAX, TEXT_MAX } from "./roleRules";
-import { checkRoleAdd, emptyRoleAddForm, roleAddRows, type RoleAddForm } from "./roleAddForm";
+import { Button, Checkbox, FormGroup, Input, MultiSelectComboBox } from "@dk-oasis/shared/form";
+import { RoleDetailFields, type RoleFieldKey } from "@/page-components/csa/commRoleMng/RoleDetailFields";
+import type { BenchGroupRow, BenchRoleRow, PermChangeRow } from "./types";
+import { NAME_MAX, ROLE_ID_MAX } from "./roleRules";
+import { checkRoleAdd, emptyRoleAddForm, roleAddRows, roleFieldErrors, type RoleAddForm } from "./roleAddForm";
 
 export interface RoleAddModalProps {
   roles: readonly BenchRoleRow[];
@@ -25,11 +26,6 @@ export interface RoleAddModalProps {
   onClose: () => void;
 }
 
-const KINDS = [
-  { value: "B", label: "기본 역할" },
-  { value: "A", label: "추가 역할(더한 화면만)" },
-];
-
 export const RoleAddModal = memo(function RoleAddModal({ roles, groups, initial, folderCnt = 0, note, onConfirm, onClose }: RoleAddModalProps) {
   const [f, setF] = useState<RoleAddForm>(() => emptyRoleAddForm(initial));
   const [tried, setTried] = useState(false);
@@ -41,6 +37,14 @@ export const RoleAddModal = memo(function RoleAddModal({ roles, groups, initial,
   // 확인을 한 번 누르기 전에는 빈 칸 오류를 보이지 않는다(적는 중에 빨갛지 않게). ID 중복은 바로 알린다
   const err = (k: keyof typeof check.errors) => (tried || (k === "roleId" && f.roleId.trim()) || (k === "groupId" && f.groupId.trim()) ? check.errors[k] : undefined);
   const usable = useMemo(() => roles.filter((r) => r.USE_TP === "Y" && !r.isNew), [roles]);
+
+  const onField = (k: RoleFieldKey, v: string) => {
+    if (k === "ROLE_ID") set("roleId", v);
+    else if (k === "ROLE_NM") set("roleNm", v);
+    else if (k === "ROLE_DESC") set("roleDesc", v);
+    else if (k === "ROLE_KIND_TP") set("roleKindTp", v === "A" ? "A" : "B");
+    else if (k === "EXCEPT_RSN") set("exceptRsn", v);
+  };
 
   const submit = () => {
     setTried(true);
@@ -67,35 +71,18 @@ export const RoleAddModal = memo(function RoleAddModal({ roles, groups, initial,
         <p className="pb-small" style={{ margin: 0 }}>
           {note ?? "비슷한 역할이 이미 있는지 먼저 봅니다. 새 역할은 초안에만 담기고, 적용하면 만들어집니다. 퍼미션은 만든 뒤 권한 칸에서 붙입니다."}
         </p>
-        <FormGroup label="역할 ID" required>
-          <Input value={f.roleId} onChange={(v) => set("roleId", v)} maxLength={ROLE_ID_MAX} error={err("roleId")} aria-label="역할 ID" autoComplete="off" />
-        </FormGroup>
-        <FormGroup label="역할 이름" required>
-          <Input value={f.roleNm} onChange={(v) => set("roleNm", v)} maxLength={NAME_MAX} error={err("roleNm")} aria-label="역할 이름" autoComplete="off" />
-        </FormGroup>
+        <RoleDetailFields
+          variant="bench"
+          isNew
+          value={{ ROLE_ID: f.roleId, ROLE_NM: f.roleNm, ROLE_DESC: f.roleDesc, ROLE_KIND_TP: f.roleKindTp, EXCEPT_RSN: f.exceptRsn, USE_TP: "Y" }}
+          onField={onField}
+          showExcept={check.showExcept}
+          errors={roleFieldErrors({ roleId: err("roleId"), roleNm: err("roleNm"), roleDesc: err("roleDesc"), exceptRsn: err("exceptRsn") })}
+        />
         {check.nameWarn && (
           <div className="pb-notice" role="status">
             {check.nameWarn} (막지는 않습니다)
           </div>
-        )}
-        <FormGroup label="목적" required>
-          <Textarea value={f.roleDesc} onChange={(v) => set("roleDesc", v)} rows={2} maxLength={TEXT_MAX} error={err("roleDesc")} placeholder={`누가 무엇을 하려고 쓰는 역할인지 ${DESC_MIN}자 이상`} aria-label="역할 목적" />
-        </FormGroup>
-        <FormGroup label="종류">
-          <Radio value={f.roleKindTp} onChange={(v) => set("roleKindTp", v as RoleKindTp)} options={KINDS} aria-label="역할 종류" />
-        </FormGroup>
-        {check.showExcept && (
-          <FormGroup label="예외 사유">
-            <Textarea
-              value={f.exceptRsn}
-              onChange={(v) => set("exceptRsn", v)}
-              rows={2}
-              maxLength={TEXT_MAX}
-              error={err("exceptRsn")}
-              placeholder="기본 역할이 폴더 여러 곳에 걸치는 이유(적용 때 사유를 다시 물을 수 있습니다)"
-              aria-label="예외 사유"
-            />
-          </FormGroup>
         )}
         <Checkbox checked={f.makeGroup} onChange={(v) => set("makeGroup", v)} label="새 역할 그룹도 만듭니다" />
         {f.makeGroup && (

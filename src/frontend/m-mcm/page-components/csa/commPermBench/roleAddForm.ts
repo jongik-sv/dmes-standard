@@ -195,6 +195,16 @@ export function checkRoleUpd(roleId: string, changed: RoleUpdPatch): Partial<Rec
   return e;
 }
 
+/** 검사 오류(roleNm·roleDesc…) → 상세 칸 키(ROLE_NM·ROLE_DESC…). RoleDetailFields 의 errors 로 넘긴다. */
+export function roleFieldErrors(e: Partial<Record<string, string | undefined>>): Partial<Record<"ROLE_ID" | "ROLE_NM" | "ROLE_DESC" | "EXCEPT_RSN", string>> {
+  const out: Partial<Record<"ROLE_ID" | "ROLE_NM" | "ROLE_DESC" | "EXCEPT_RSN", string>> = {};
+  if (e.roleId) out.ROLE_ID = e.roleId;
+  if (e.roleNm) out.ROLE_NM = e.roleNm;
+  if (e.roleDesc) out.ROLE_DESC = e.roleDesc;
+  if (e.exceptRsn) out.EXCEPT_RSN = e.exceptRsn;
+  return out;
+}
+
 /** ROLE UPD 줄 — 바꾼 칸만 보낸다(null·undefined 는 안 보냄, exceptRsn "" 는 지움). 바뀐 게 없으면 null. */
 export function roleUpdRow(roleId: string, patch: RoleUpdPatch, cur: RoleUpdCur = {}): PermChangeRow | null {
   const c = changedRoleFields(patch, cur);
@@ -221,7 +231,7 @@ export function applyRoleEdit(d: DraftMap, role: BenchRoleRow, base: BenchRoleRo
     const exceptRsn = patch.exceptRsn ?? old.EXCEPT_RSN ?? "";
     return putChange(
       d,
-      roleAddRow(role.ROLE_ID, { roleNm: old.ROLE_NM ?? role.ROLE_NM, roleDesc: patch.roleDesc ?? old.ROLE_DESC ?? "", roleKindTp: kind, ...(exceptRsn ? { exceptRsn } : {}) }),
+      roleAddRow(role.ROLE_ID, { roleNm: patch.roleNm ?? old.ROLE_NM ?? role.ROLE_NM, roleDesc: patch.roleDesc ?? old.ROLE_DESC ?? "", roleKindTp: kind, ...(exceptRsn ? { exceptRsn } : {}) }),
     );
   }
   const row = roleUpdRow(role.ROLE_ID, patch, base ?? {});

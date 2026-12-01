@@ -75,8 +75,9 @@ import {
   searchOwned as apiSearchOwned,
 } from "./api";
 import { CommUserDetailForm, type CommUserDetailHandle } from "./CommUserDetailForm";
-import { SELF_LOCKOUT_MSG, getRowKey, locksSelf, mergeDetail, toDateInputValue, todayYmd } from "./detailUtils";
+import { SELF_LOCKOUT_MSG, getRowKey, mergeDetail, toDateInputValue, todayYmd } from "./detailUtils";
 import { HrEvtModal } from "./HrEvtModal";
+import { emptyUserRow, userSaveError, userSaveMessage, userSavePayload } from "./userSave";
 import {
   ConfirmImpactModal,
   HandoverModal,
@@ -292,36 +293,6 @@ const AVAIL_ROLEGRP_COLUMNS: GridColumn[] = [
   { key: "ROLE_GROUP_ID", header: "역할 그룹 ID", width: 140, editable: false, align: "left" },
   { key: "ROLE_GROUP_NM", header: "역할 그룹명", width: 200, editable: false, align: "left" },
 ];
-
-/**
- * 행추가 default — 분석 §4.1 B-008 / xfdl:857~869 fn_rowAdd:
- *   - USE_TP = 'Y'
- *   - START_ACTIVE_DATE = today (8자) → BE 가 LocalDateTime 변환
- *   - END_ACTIVE_DATE = "99991231" → BE 가 9999-12-31 정정
- */
-function emptyUserRow(): CommUserMngRow {
-  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  return {
-    USER_ID: "",
-    USER_EMP_NO: "",
-    SSO_ID: "",
-    USER_NM: "",
-    START_ACTIVE_DATE: today,
-    END_ACTIVE_DATE: "99991231",
-    DEPT_CD: "",
-    DEPT_NM: "",
-    USER_CATEGORY_CD: "",
-    USE_TP: "Y",
-    EMAIL: "",
-    TEL_NO: "",
-    MOBILE_TEL_NO: "",
-    IN_OUT_EMP_TP: "I",
-    GROUP_ID1: "",
-    GROUP_ID2: "",
-    GROUP_ID3: "",
-    PWD_EXPIRY_EXEMPT_YN: "N",
-  };
-}
 
 /** 행추가·행복사로 받은 행에서 새 행에 옮길 칸 — 조회 전용 상태 칸과 빈 값은 떼어 기본값을 지킨다. */
 function copyableFields(base: Record<string, unknown>): Record<string, unknown> {
@@ -742,20 +713,6 @@ export default function CommUserMngPage() {
     [applyDraft],
   );
 
-  // 공통 필수 검증 — fn_modify / fn_register / fn_delete 의 gfn_dsRequired (V-002 / V-102 / V-202)
-  const validateRequired = (
-    row: CommUserMngRow,
-    fields: ReadonlyArray<keyof CommUserMngRow>,
-  ): string | null => {
-    for (const f of fields) {
-      const v = row[f];
-      if (v === undefined || v === null || String(v).trim().length === 0) {
-        return `${String(f)} 는 필수 입력 항목 입니다.`;
-      }
-    }
-    return null;
-  };
-
   // ── 통합 저장 (2026-06-04 사용자 결정 / 2026-11-28 — deleted 는 더 만들지 않는다: 계정 삭제 = 퇴직 처리 팝업) ──
   // 기존 3 버튼 (계정생성=regCmUser / 수정=saveCmUser / 계정삭제=deleteCmUser) → 단일 "저장" 버튼.
   //   - rows 중 nativeeditor_status 가 "inserted" / "updated" 인 모든 row 를
@@ -769,39 +726,20 @@ export default function CommUserMngPage() {
       setError("변경된 데이터가 없습니다.");
       return;
     }
-    // V-002 필수 검증 — inserted / updated 사용자 입력값
-    const requiredForUpsert: ReadonlyArray<keyof CommUserMngRow> = [
-      "USER_ID", "USER_EMP_NO", "USER_NM", "IN_OUT_EMP_TP", "EMAIL",
-    ];
-    // c5 a — 본인 계정을 기간 밖으로 고치기 막기(서버도 SELF_LOCKOUT 으로 거절)
-    const today = todayYmd();
-    if (changed.some((r) => locksSelf(r, me, today))) {
-      setError(SELF_LOCKOUT_MSG);
+    // 본인 계정 잠금 막기(c5 a) + V-002 필수 검증 — 작업대 「사용자 편집」 창과 같은 규칙(userSave.ts)
+    const invalid = userSaveError(changed, me, todayYmd());
+    if (invalid) {
+      setError(invalid);
       return;
-    }
-    for (const r of changed) {
-      const msg = validateRequired(r, requiredForUpsert);
-      if (msg) {
-        setError(msg);
-        return;
-      }
     }
     if (typeof window !== "undefined" && !window.confirm("저장하시겠습니까?")) return;
 
     await runBusy("save", async () => {
       setError(null);
       try {
-        const payload = changed.map((r) => ({
-          ...stripInternal(r),
-          rowStatus: r.nativeeditor_status,
-        })) as unknown as CommUserMngRow[];
-        const res = await apiSaveCmUser(payload);
+        const res = await apiSaveCmUser(userSavePayload(changed));
         const created = changed.some((r) => r.nativeeditor_status === "inserted");
-        showMessage({
-          message:
-            `${res.cnt_save ?? 0}건 저장 되었습니다.` +
-            (created ? "\n새 계정은 역할그룹 없이 임시 비밀번호로 만들었습니다. 본인에게 로그인해 비밀번호를 바꾸라고 알려 주세요." : ""),
-        });
+        showMessage({ message: userSaveMessage(res.cnt_save, created) });
         permChange.notify();
         const keep = selected ? withPending(selected, pending) : null;
         await loadList(filters, { keepUserId: keep?.USER_ID ? String(keep.USER_ID) : undefined, quiet: true });

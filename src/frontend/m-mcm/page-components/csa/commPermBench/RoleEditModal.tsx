@@ -1,17 +1,19 @@
 "use client";
 
 /**
- * 「역할 편집」 창(2단계 F2d, 계약 Q11) — 종류·예외 사유·목적을 고친다. 확인 = 초안 ROLE UPD 1줄(바뀐 칸만).
- * 초안에서 새로 만든 역할은 ROLE ADD 줄을 다시 쓴다(applyRoleEdit). 사용 여부(useTp)는 3단계가 쓴다.
+ * 「역할 편집」 창(2단계 F2d, 계약 Q11) — 이름·설명(목적)·종류·예외 사유를 고친다. 확인 = 초안 ROLE UPD 1줄(바뀐 칸만).
+ * 초안에서 새로 만든 역할은 ROLE ADD 줄을 다시 쓴다(applyRoleEdit). 사용 여부·기간은 읽기만(역할 관리에서 고친다).
  * SYSADMIN ID 는 잠그고 이유를 보인다. 민감 역할은 서버가 PERM_FORBIDDEN 으로 알려 준다.
- * 입력은 창 안 상태. 검사는 roleAddForm.ts(checkRoleUpd·changedRoleFields).
+ * 칸 모양은 역할 관리 상세와 같은 RoleDetailFields(commRoleMng)를 쓴다. 검사는 roleAddForm.ts(checkRoleUpd·changedRoleFields).
  */
 import { memo, useMemo, useState } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
-import { Button, FormGroup, Radio, Textarea } from "@dk-oasis/shared/form";
+import { Button } from "@dk-oasis/shared/form";
+import { RoleDetailFields, type RoleFieldKey } from "@/page-components/csa/commRoleMng/RoleDetailFields";
 import type { BenchRoleRow, RoleKindTp } from "./types";
-import { DESC_MIN, SYSADMIN_LOCK_TEXT, TEXT_MAX, isSysadminId } from "./roleRules";
-import { changedRoleFields, checkRoleUpd, needExceptRsn, type RoleUpdPatch } from "./roleAddForm";
+import { SYSADMIN_LOCK_TEXT, isSysadminId } from "./roleRules";
+import { changedRoleFields, checkRoleUpd, needExceptRsn, roleFieldErrors, type RoleUpdPatch } from "./roleAddForm";
+import { openLegacy } from "./nav";
 
 export interface RoleEditModalProps {
   /** 초안을 얹은 역할 행(창 처음 값). */
@@ -22,12 +24,8 @@ export interface RoleEditModalProps {
   onClose: () => void;
 }
 
-const KINDS = [
-  { value: "B", label: "기본 역할" },
-  { value: "A", label: "추가 역할(더한 화면만)" },
-];
-
 export const RoleEditModal = memo(function RoleEditModal({ role, base, onConfirm, onClose }: RoleEditModalProps) {
+  const [nm, setNm] = useState(role.ROLE_NM ?? "");
   const [kind, setKind] = useState<RoleKindTp>(role.ROLE_KIND_TP === "A" ? "A" : "B");
   const [desc, setDesc] = useState(role.ROLE_DESC ?? "");
   const [rsn, setRsn] = useState(role.EXCEPT_RSN ?? "");
@@ -37,12 +35,19 @@ export const RoleEditModal = memo(function RoleEditModal({ role, base, onConfirm
   // 비교 기준 = 서버 값(없으면 초안 새 역할의 지금 값). 예외 사유 칸이 안 보이면 건드리지 않은 것으로 본다
   const ref = base ?? role;
   const changed = useMemo(
-    () => changedRoleFields({ roleKindTp: kind, roleDesc: desc, ...(showExcept ? { exceptRsn: rsn } : {}) }, ref),
-    [kind, desc, rsn, showExcept, ref],
+    () => changedRoleFields({ roleNm: nm, roleKindTp: kind, roleDesc: desc, ...(showExcept ? { exceptRsn: rsn } : {}) }, ref),
+    [nm, kind, desc, rsn, showExcept, ref],
   );
   const errors = useMemo(() => checkRoleUpd(role.ROLE_ID, changed), [role.ROLE_ID, changed]);
   const hasChange = Object.keys(changed).length > 0;
   const bad = Object.keys(errors).length > 0;
+
+  const onField = (f: RoleFieldKey, v: string) => {
+    if (f === "ROLE_NM") setNm(v);
+    else if (f === "ROLE_DESC") setDesc(v);
+    else if (f === "ROLE_KIND_TP") setKind(v === "A" ? "A" : "B");
+    else if (f === "EXCEPT_RSN") setRsn(v);
+  };
 
   const submit = () => {
     setTried(true);
@@ -58,6 +63,17 @@ export const RoleEditModal = memo(function RoleEditModal({ role, base, onConfirm
       onClose={onClose}
       footer={
         <>
+          {!role.isNew && (
+            <Button
+              title="사용 여부·유효 기간은 역할 관리에서 고칩니다"
+              onClick={() => {
+                openLegacy("role", "edit", role.ROLE_ID);
+                onClose();
+              }}
+            >
+              역할 관리에서 열기 ↗
+            </Button>
+          )}
           <Button onClick={onClose}>취소</Button>
           <Button variant="primary" onClick={submit} disabled={locked || (tried && !hasChange)}>
             초안에 담기
@@ -72,37 +88,17 @@ export const RoleEditModal = memo(function RoleEditModal({ role, base, onConfirm
           </div>
         )}
         <p className="pb-small" style={{ margin: 0 }}>
-          역할 ID <b>{role.ROLE_ID}</b> — 바꾼 칸만 초안에 담깁니다.
+          바꾼 칸만 초안에 담깁니다. 적용하기 전까지 역할 관리에는 보이지 않습니다.
         </p>
-        <FormGroup label="종류">
-          <Radio value={kind} onChange={(v) => setKind(v as RoleKindTp)} options={KINDS} disabled={locked} aria-label="역할 종류" />
-        </FormGroup>
-        <FormGroup label="목적">
-          <Textarea
-            value={desc}
-            onChange={setDesc}
-            rows={2}
-            maxLength={TEXT_MAX}
-            disabled={locked}
-            error={errors.roleDesc}
-            placeholder={`누가 무엇을 하려고 쓰는 역할인지 ${DESC_MIN}자 이상`}
-            aria-label="역할 목적"
-          />
-        </FormGroup>
-        {showExcept && (
-          <FormGroup label="예외 사유">
-            <Textarea
-              value={rsn}
-              onChange={setRsn}
-              rows={2}
-              maxLength={TEXT_MAX}
-              disabled={locked}
-              error={errors.exceptRsn}
-              placeholder="기본 역할이 폴더 여러 곳에 걸치는 이유(비우면 지웁니다)"
-              aria-label="예외 사유"
-            />
-          </FormGroup>
-        )}
+        <RoleDetailFields
+          variant="bench"
+          isNew={false}
+          value={{ ROLE_ID: role.ROLE_ID, ROLE_NM: nm, ROLE_DESC: desc, ROLE_KIND_TP: kind, EXCEPT_RSN: rsn, USE_TP: role.USE_TP }}
+          onField={onField}
+          showExcept={showExcept}
+          errors={roleFieldErrors(errors)}
+          disabled={locked}
+        />
         {tried && !hasChange && !locked && (
           <span className="pb-small pb-muted" role="status">
             바뀐 칸이 없습니다.

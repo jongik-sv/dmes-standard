@@ -34,13 +34,12 @@ import {
   ContentBody,
   ContentPanel,
   ErrorModal,
-  DETAIL_TABLE_STYLE,
   DETAIL_LABEL_CELL,
   DETAIL_VALUE_CELL,
   type PageButton,
 } from "@dk-oasis/shared/layout";
 import { GridPanel, AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, Button, Input, DatePicker, Radio, useDetailDraft, type DetailDraftHandle } from "@dk-oasis/shared/form";
+import { Badge, Button, useDetailDraft, type DetailDraftHandle } from "@dk-oasis/shared/form";
 import { CardFrame, MutedText } from "@dk-oasis/shared/card";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -58,6 +57,7 @@ import {
   loadLov as apiLoadLov,
 } from "./api";
 import { RolePermPanel } from "./RolePermPanel";
+import { RoleDetailFields } from "./RoleDetailFields";
 import { RoleAddControls, RoleAddPickGrid } from "./RoleAddObjPanel";
 import {
   EMPTY_DRAFT,
@@ -393,9 +393,9 @@ const RoleDetailPanel = memo(function RoleDetailPanel({
 
   /** 한 칸 바꾸기 — 늘 최신 초안 위에서 계산한다(연속 입력에도 낡은 값을 쓰지 않는다). */
   const onField = useCallback(
-    (field: keyof CommRoleMngRow, value: string) => {
+    (field: string, value: string) => {
       const cur = handle.getDraft();
-      if (cur) setDraft(withRoleField(cur, String(field), value));
+      if (cur) setDraft(withRoleField(cur, field, value));
     },
     [handle, setDraft],
   );
@@ -431,101 +431,28 @@ const RoleDetailPanel = memo(function RoleDetailPanel({
   return (
     <CardFrame title="상세 정보" testId="role-detail">
       <div {...containerProps}>
-      <table style={DETAIL_TABLE_STYLE}>
-        <tbody>
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_ID" label="역할 ID" required /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              {/* 읽기만 — 새 역할은 아래 ID 를 그대로 ROLE_ID 로 쓰고(앞뒤 공백 제거), 기존 역할은 ROLE_ID 가 바뀌지 않는다. */}
-              <Input
-                value={roleId}
-                maxLength={100}
-                readOnly
-                placeholder="ID 를 입력하면 같은 값으로 채워진다"
-              />
-            </td>
-          </tr>
-
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ID" meta={false} label="ID" required /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              {/* 기존 역할 = ROLE_ID 전체(읽기만). 새 역할 = 입력한 ID — 그대로 ROLE_ID 가 된다. */}
-              <Input
-                value={isNewRow ? String(draft.ID ?? "") : roleId}
-                maxLength={100}
-                readOnly={!isNewRow}
-                onChange={(v) => onField("ID", v)}
-              />
-            </td>
-          </tr>
-
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_NM" label="역할명" required /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              <Input
-                value={String(draft.ROLE_NM ?? "")}
-                maxLength={100}
-                onChange={(v) => onField("ROLE_NM", v)}
-              />
-            </td>
-          </tr>
-
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_DESC" label="역할 설명" /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              <Input
-                value={String(draft.ROLE_DESC ?? "")}
-                maxLength={100}
-                onChange={(v) => onField("ROLE_DESC", v)}
-              />
-            </td>
-          </tr>
-
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label="사용 여부" /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              <Radio
-                name="USE_TP"
-                value={String(draft.USE_TP ?? "Y")}
-                options={USE_TP_OPTIONS}
-                onChange={onUseChange}
-              />
-              {askUseOff !== null && askUseOff.row === selected && askUseOff.key === getRowKey(draft) ? (
-                <div role="alert" style={ASK_BOX} data-testid="role-use-off-ask">
-                  <div>{roleOffMessage(String(draft.ROLE_NM || roleId), people, permCnt)}</div>
-                  <div style={ASK_ROW}>
-                    <Button size="sm" variant="danger" onClick={onUseConfirm}>
-                      사용 안 함으로 두기
-                    </Button>
-                    <Button size="sm" onClick={onUseCancel}>
-                      그만두기
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-            </td>
-          </tr>
-
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="START_ACTIVE_DATE" label="유효 개시일" /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              <DatePicker
-                value={toDateInputValue(draft.START_ACTIVE_DATE)}
-                onChange={(iso) => onField("START_ACTIVE_DATE", iso ?? "")}
-              />
-            </td>
-          </tr>
-
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="END_ACTIVE_DATE" label="유효 기한일" /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              <DatePicker
-                value={toDateInputValue(draft.END_ACTIVE_DATE)}
-                onChange={(iso) => onField("END_ACTIVE_DATE", iso ?? "")}
-              />
-            </td>
-          </tr>
-
+      <RoleDetailFields
+        variant="screen"
+        value={draft}
+        isNew={isNewRow}
+        onField={onField}
+        onUseChange={onUseChange}
+        useExtra={
+          askUseOff !== null && askUseOff.row === selected && askUseOff.key === getRowKey(draft) ? (
+            <div role="alert" style={ASK_BOX} data-testid="role-use-off-ask">
+              <div>{roleOffMessage(String(draft.ROLE_NM || roleId), people, permCnt)}</div>
+              <div style={ASK_ROW}>
+                <Button size="sm" variant="danger" onClick={onUseConfirm}>
+                  사용 안 함으로 두기
+                </Button>
+                <Button size="sm" onClick={onUseCancel}>
+                  그만두기
+                </Button>
+              </div>
+            </div>
+          ) : null
+        }
+      >
           <tr>
             <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_GROUPS" meta={false} label="들어 있는 그룹" /></th>
             <td style={DETAIL_VALUE_CELL}>
@@ -571,8 +498,7 @@ const RoleDetailPanel = memo(function RoleDetailPanel({
               </div>
             </td>
           </tr>
-        </tbody>
-      </table>
+      </RoleDetailFields>
       </div>
     </CardFrame>
   );

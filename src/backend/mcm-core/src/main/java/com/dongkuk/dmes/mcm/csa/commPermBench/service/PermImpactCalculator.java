@@ -33,6 +33,7 @@ import java.util.TreeSet;
  *   <li>USER_GRP: KEY1(사용자)</li>
  *   <li>GRP_ROLE: 그룹 KEY1 에 속한 사용자</li>
  *   <li>ROLE_OBJ·ROLE: 역할 KEY1 을 어떤 그룹으로든 가진 사용자</li>
+ *   <li>ROLEGROUP: 그룹 KEY1 에 속한 사용자(UPD useTp 가 그 그룹 사람의 권한을 바꾼다)</li>
  * </ul>
  *
  * <p><b>비교</b>: 후보 사용자만 남긴 그래프 두 개를 {@link ImpactCalculator#diff} 에 넣는다(후보 밖 사용자는 계산하지 않는다).
@@ -181,7 +182,7 @@ public class PermImpactCalculator {
             }
             switch (c.tp()) {
                 case PermChange.USER_GRP -> out.add(c.key1());
-                case PermChange.GRP_ROLE -> {
+                case PermChange.GRP_ROLE, PermChange.ROLEGROUP -> {
                     if (usersOfGroup == null) {
                         usersOfGroup = invert(g.userGroups());
                     }

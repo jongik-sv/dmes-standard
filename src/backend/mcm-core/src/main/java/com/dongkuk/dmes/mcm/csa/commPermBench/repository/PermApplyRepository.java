@@ -141,6 +141,29 @@ public class PermApplyRepository implements PermApplyStore {
         entityManager.persist(g);
     }
 
+    @Override
+    public Optional<GroupRow> findRoleGroup(String roleGroupId) {
+        return run(() -> Optional.ofNullable(entityManager.find(SecRoleGroup.class, roleGroupId))
+                .map(PermApplyRepository::groupRow));
+    }
+
+    @Override
+    public boolean updateRoleGroup(String roleGroupId, Map<String, String> attrs) {
+        SecRoleGroup g = run(() -> entityManager.find(SecRoleGroup.class, roleGroupId));
+        if (g == null) {
+            return false;
+        }
+        GroupRow next = groupRow(g).patched(attrs); // 관리 엔티티라 flush 때 UPDATE
+        g.setRoleGroupNm(next.roleGroupNm());
+        g.setRoleGroupDesc(next.roleGroupDesc());
+        g.setUseTp(next.useTp());
+        return true;
+    }
+
+    private static GroupRow groupRow(SecRoleGroup g) {
+        return new GroupRow(g.getRoleGroupNm(), g.getRoleGroupDesc(), g.getUseTp());
+    }
+
     // ── ROLE ──
 
     @Override

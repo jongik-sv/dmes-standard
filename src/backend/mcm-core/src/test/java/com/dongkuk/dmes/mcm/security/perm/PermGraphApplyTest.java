@@ -55,6 +55,25 @@ class PermGraphApplyTest {
     }
 
     @Test
+    @DisplayName("ROLEGROUP UPD 는 그룹 useTp 만 바꾸고(기간 유지) 없는 그룹·useTp 없는 UPD 는 그대로(원본 불변)")
+    void groupUseTp() {
+        LocalDateTime start = TODAY.minusDays(3).atStartOfDay();
+        PermGraph before = new PermGraph(Map.of("u1", Set.of("G1")), Map.of("G1", Set.of("R1")),
+                Map.of("R1", new RoleMeta("R1", "Y", null, null)),
+                Map.of("G1", new GroupMeta("G1", "Y", start, null), "G2", new GroupMeta("G2", "Y", null, null)),
+                Map.of(), Map.of(), List.of());
+        PermGraph after = before.applyChanges(List.of(
+                change(PermChange.ROLEGROUP, "G1", "", PermChange.UPD, "useTp", "N"),
+                change(PermChange.ROLEGROUP, "G2", "", PermChange.UPD, "roleGroupNm", "이름만"),
+                change(PermChange.ROLEGROUP, "G_NONE", "", PermChange.UPD, "useTp", "N")));
+
+        assertThat(after.groups().get("G1")).isEqualTo(new GroupMeta("G1", "N", start, null));
+        assertThat(after.groups().get("G2").useTp()).isEqualTo("Y");
+        assertThat(after.groups()).doesNotContainKey("G_NONE");
+        assertThat(before.groups().get("G1").useTp()).isEqualTo("Y");
+    }
+
+    @Test
     @DisplayName("USER_GRP ADD 는 기간이 지금 유효할 때만 링크를 둔다(종료일 당일 포함, 미래 시작 제외)")
     void addWithPeriod() {
         PermGraph after = base().applyChanges(List.of(

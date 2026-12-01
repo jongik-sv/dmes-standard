@@ -15,7 +15,7 @@ import java.util.Map;
  *   <li>GRP_ROLE: key1=groupId, key2=roleId</li>
  *   <li>ROLE_OBJ: key1=roleId, key2=objectId, btnPerm·popupPerm = 쉼표 구분 코드</li>
  *   <li>ROLE: key1=roleId, key2="", 값은 attrs(roleNm·roleDesc·roleKindTp·exceptRsn·useTp)</li>
- *   <li>ROLEGROUP: key1=groupId, key2="", 값은 attrs(roleGroupNm·roleGroupDesc)</li>
+ *   <li>ROLEGROUP: key1=groupId, key2="", 값은 attrs(roleGroupNm·roleGroupDesc, UPD 는 useTp 도). UPD 는 보낸 칸만 바꾼다</li>
  * </ul>
  * USER_GRP 의 기간은 attrs(startDate·endDate·periodRsn, yyyy-MM-dd)로 싣는다.
  *
