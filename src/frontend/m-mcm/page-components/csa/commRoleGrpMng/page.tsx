@@ -56,18 +56,9 @@ import {
   ContentBody,
   ContentPanel,
   ErrorModal,
-  DETAIL_TABLE_STYLE,
-  DETAIL_LABEL_CELL,
-  DETAIL_VALUE_CELL,
 } from "@dk-oasis/shared/layout";
 import { GridPanel, AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import {
-  Button,
-  Input,
-  DatePicker,
-  Radio,
-} from "@dk-oasis/shared/form";
-import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
+import { Button, Input } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { bizErrorText } from "@/lib/utils/biz-error";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
@@ -78,6 +69,7 @@ import {
   saveCmRoleGrpMap as apiSaveCmRoleGrpMap,
   searchCmRole as apiSearchCmRole,
 } from "./api";
+import { RoleGrpDetailFields } from "./RoleGrpDetailFields";
 import { keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt } from "./rolegrp-edit";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
@@ -139,12 +131,6 @@ const DEFAULT_FILTERS: CommRoleGrpMngFilters = {
   cbo_USE_TP: "",
 };
 
-/** S-004 / G-006 / D-005 — LV-002 정적 Y/N (xfdl ds_useTp / LV-003 라디오 Y=Yes / N=No 디자인 §3.3 §4.1). */
-const USE_TP_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "Yes" },
-  { value: "N", label: "No" },
-];
-
 /** S-004 검색 Combo — As-Is xfdl displaynulltext="전체" + 정적 Y/Y, N/N (xfdl:24~42). */
 const USE_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "전체" },
@@ -166,10 +152,6 @@ function formatDateCell(raw: unknown): string {
   if (s.length >= 10 && s.charAt(4) === "-" && s.charAt(7) === "-") return s.slice(0, 10);
   if (s.length === 8 && /^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
   return s;
-}
-
-function toIsoDate(raw: unknown): string {
-  return formatDateCell(raw);
 }
 
 function fromIsoDate(iso: string): string {
@@ -914,77 +896,14 @@ export default function CommRoleGrpMngPage() {
                     상세 정보
                   </div>
                   <div style={{ padding: 0, background: "#fff" }}>
-                    <table style={DETAIL_TABLE_STYLE}>
-                      <tbody>
-                        {/* D-001 역할 그룹 ID — 신규 행만 편집 (PK / V-004 필수 / xfdl:238 maxlength=90) */}
-                        <tr>
-                          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_GROUP_ID" label="역할 그룹 ID" required /></th>
-                          <td style={DETAIL_VALUE_CELL}>
-                            <Input
-                              value={String(selected.ROLE_GROUP_ID ?? "")}
-                              maxLength={100}
-                              readOnly={selected.nativeeditor_status !== "inserted"}
-                              onChange={(v: string) => updateDetailField("ROLE_GROUP_ID", v)}
-                            />
-                          </td>
-                        </tr>
-                        {/* D-002 BIZ SYSTEM 콤보 폐기 (정책 #1) */}
-                        {/* D-003 역할 그룹명 (xfdl:240 maxlength=100) */}
-                        <tr>
-                          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_GROUP_NM" label="역할 그룹명" /></th>
-                          <td style={DETAIL_VALUE_CELL}>
-                            <Input
-                              value={String(selected.ROLE_GROUP_NM ?? "")}
-                              maxLength={100}
-                              onChange={(v) => updateDetailField("ROLE_GROUP_NM", v)}
-                            />
-                          </td>
-                        </tr>
-                        {/* D-004 역할 그룹 설명 (xfdl:260 maxlength=100) */}
-                        <tr>
-                          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_GROUP_DESC" label="역할 그룹 설명" /></th>
-                          <td style={DETAIL_VALUE_CELL}>
-                            <Input
-                              value={String(selected.ROLE_GROUP_DESC ?? "")}
-                              maxLength={100}
-                              onChange={(v) => updateDetailField("ROLE_GROUP_DESC", v)}
-                            />
-                          </td>
-                        </tr>
-                        {/* D-005 사용 여부 — Radio (xfdl:241~258 Y=Yes / N=No / direction=vertical) */}
-                        <tr>
-                          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label="사용 여부" /></th>
-                          <td style={DETAIL_VALUE_CELL}>
-                            <Radio
-                              name="USE_TP"
-                              value={String(selected.USE_TP ?? "Y")}
-                              options={USE_TP_OPTIONS}
-                              onChange={(v) => updateDetailField("USE_TP", v)}
-                            />
-                          </td>
-                        </tr>
-                        {/* D-006 유효 개시일 — DatePicker (xfdl:259 cal_start_active_date) */}
-                        <tr>
-                          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="START_ACTIVE_DATE" label="유효 개시일" /></th>
-                          <td style={DETAIL_VALUE_CELL}>
-                            <DatePicker
-                              value={toIsoDate(selected.START_ACTIVE_DATE)}
-                              onChange={(iso) => updateDetailField("START_ACTIVE_DATE", fromIsoDate(iso))}
-                            />
-                          </td>
-                        </tr>
-                        {/* D-007 유효 기한일 — DatePicker (xfdl:239 cal_end_active_date) */}
-                        <tr>
-                          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="END_ACTIVE_DATE" label="유효 기한일" /></th>
-                          <td style={DETAIL_VALUE_CELL}>
-                            <DatePicker
-                              value={toIsoDate(selected.END_ACTIVE_DATE)}
-                              onChange={(iso) => updateDetailField("END_ACTIVE_DATE", fromIsoDate(iso))}
-                            />
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                    <RoleGrpDetailFields
+                      variant="screen"
+                      value={selected}
+                      isNew={isNewRow}
+                      onField={(field, v) =>
+                        updateDetailField(field, field === "START_ACTIVE_DATE" || field === "END_ACTIVE_DATE" ? fromIsoDate(v) : v)
+                      }
+                    />
                   </div>
                 </div>
               ) : (

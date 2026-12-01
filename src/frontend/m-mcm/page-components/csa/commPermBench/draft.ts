@@ -160,12 +160,13 @@ export function setLink(d: DraftMap, tp: "USER_GRP" | "GRP_ROLE", key1: string, 
  * 초안을 얹은 작업대 색인. 소속·새 역할·새 그룹 변경이 없으면 같은 객체.
  * - USER_GRP·GRP_ROLE ADD/DEL = 소속 편집. USER_GRP UPD(기간만 바꿈)는 소속을 바꾸지 않는다.
  * - ROLE ADD·ROLEGROUP ADD = 목록 끝에 `isNew` 줄로 합친다(이미 있는 ID 면 합치지 않음). ROLE UPD = 이름·종류·목적·사유·사용 칸만 덮는다.
+ *   ROLEGROUP UPD = 이름·설명·사용 칸만 덮는다.
  */
 export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeRow[]): BenchIndex {
   const all = Array.isArray(d) ? (d as readonly PermChangeRow[]) : draftRows(d as DraftMap);
   const rows = all.filter((c) => (c.TP === "USER_GRP" && c.OP !== "UPD") || c.TP === "GRP_ROLE");
   const roleRows = all.filter((c) => c.TP === "ROLE");
-  const groupRows = all.filter((c) => c.TP === "ROLEGROUP" && c.OP === "ADD");
+  const groupRows = all.filter((c) => c.TP === "ROLEGROUP");
   // 소속 기간: 종료일이 있는 ADD·UPD 는 기간을 얹고, 종료일 없는 ADD(되살림)·UPD ""(상시)·DEL 은 기간을 지운다
   const periodRows = all.filter((c) => c.TP === "USER_GRP" && (c.OP === "UPD" || c.END_DATE != null || c.START_DATE != null || (idx.periods?.has(periodKey(c.KEY1, c.KEY2)) ?? false)));
   if (!rows.length && !roleRows.length && !groupRows.length && !periodRows.length) return idx;
@@ -224,11 +225,20 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
     roles = list;
   }
   if (groupRows.length) {
-    const list = [...idx.groups];
+    const list = idx.groups.map((g) => ({ ...g }));
+    const byId = new Map(list.map((g) => [g.ROLE_GROUP_ID, g]));
     for (const c of groupRows) {
-      if (!list.some((g) => g.ROLE_GROUP_ID === c.KEY1)) {
-        const g: BenchGroupRow = { ROLE_GROUP_ID: c.KEY1, ROLE_GROUP_NM: c.ROLE_GROUP_NM?.trim() || c.KEY1, USE_TP: "Y", USER_CNT: 0, isNew: true };
+      const hit = byId.get(c.KEY1);
+      if (c.OP === "ADD" && !hit) {
+        const g: BenchGroupRow = {
+          ROLE_GROUP_ID: c.KEY1, ROLE_GROUP_NM: c.ROLE_GROUP_NM?.trim() || c.KEY1, ROLE_GROUP_DESC: c.ROLE_GROUP_DESC ?? null, USE_TP: "Y", USER_CNT: 0, isNew: true,
+        };
         list.push(g);
+        byId.set(g.ROLE_GROUP_ID, g);
+      } else if (c.OP === "UPD" && hit) {
+        if (c.ROLE_GROUP_NM) hit.ROLE_GROUP_NM = c.ROLE_GROUP_NM;
+        if (c.ROLE_GROUP_DESC != null) hit.ROLE_GROUP_DESC = c.ROLE_GROUP_DESC;
+        if (c.USE_TP) hit.USE_TP = c.USE_TP === "N" ? "N" : "Y";
       }
     }
     groups = list;
@@ -484,7 +494,10 @@ export function changeText(c: PermChangeRow, n: ChangeNames, base?: PermBase): s
     if (c.OP === "ADD") return `새 역할 「${nm}」(${c.KEY1}) ${c.ROLE_KIND_TP === "A" ? "추가 역할" : "기본 역할"} 만듦`;
     return `역할 「${n.role(c.KEY1)}」 정보 고침`;
   }
-  if (c.TP === "ROLEGROUP") return `새 역할 그룹 「${c.ROLE_GROUP_NM?.trim() || n.group(c.KEY1)}」(${c.KEY1}) 만듦`;
+  if (c.TP === "ROLEGROUP") {
+    if (c.OP === "UPD") return `역할 그룹 「${n.group(c.KEY1)}」 정보 고침${c.USE_TP === "N" ? "(사용 안 함)" : ""}`;
+    return `새 역할 그룹 「${c.ROLE_GROUP_NM?.trim() || n.group(c.KEY1)}」(${c.KEY1}) 만듦`;
+  }
   if (c.TP === "USER_GRP" && c.OP === "UPD") {
     const end = c.END_DATE ?? "";
     return `「${n.user(c.KEY1)}」의 「${n.group(c.KEY2)}」 소속 ${end ? `${end} 까지` : "상시로 되돌림"}`;
@@ -733,7 +746,7 @@ export function historyValText(tp: string, op: string, val: string | null | unde
     return `${start ? `시작일 ${start} · ` : ""}${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
   }
   if (tp === "ROLE" || tp === "ROLEGROUP") {
-    const KEY: Record<string, string> = { NM: "이름", DESC: "목적", KIND: "종류", USE: "사용", EXC: "예외 사유" };
+    const KEY: Record<string, string> = { NM: "이름", DESC: tp === "ROLEGROUP" ? "설명" : "목적", KIND: "종류", USE: "사용", EXC: "예외 사유" };
     const retire = (v: string) => {
       const [how, ids = ""] = v.split(">");
       return `${how === "MERGE" ? "합침" : "나눔"} → ${ids.split(",").join(", ")}`;

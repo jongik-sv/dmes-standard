@@ -248,7 +248,7 @@ class CommPermBenchServiceTest {
         @DisplayName("조건을 대문자·LIKE 이스케이프로 넘기고, 상한 200명, 돌려준 사람의 연결만 주며, grid 6개를 §0.3 칸 이름으로 준다")
         void gridsAndFilter() {
             query.users = List.of(new PermBenchUsersRow("u1", "홍길동", "생산", "Y"), new PermBenchUsersRow("u2", "김", null, "N"));
-            query.groups = List.of(new PermBenchGroupsRow("G1", "그룹1", "Y", 2));
+            query.groups = List.of(new PermBenchGroupsRow("G1", "그룹1", "Y", 2, "출하 담당 그룹"));
             query.roles = List.of(new PermBenchRolesRow("R1", "역할1", "Y", 1, 2, 3));
             query.userGroups = List.of(new PermBenchUserGroupsRow("u1", "G1"), new PermBenchUserGroupsRow("u9", "G1"));
             query.groupRoles = List.of(new PermBenchGroupRolesRow("G1", "R1"));
@@ -265,7 +265,9 @@ class CommPermBenchServiceTest {
             assertThat(query.lastUserIds).containsExactly("u1", "u2");
             assertThat(grid(out, "users").get(0)).containsExactly(
                     Map.entry("USER_ID", "u1"), Map.entry("USER_NM", "홍길동"), Map.entry("DEPT_NM", "생산"), Map.entry("USE_TP", "Y"));
-            assertThat(grid(out, "groups").get(0).keySet()).containsExactly("ROLE_GROUP_ID", "ROLE_GROUP_NM", "USE_TP", "USER_CNT");
+            assertThat(grid(out, "groups").get(0).keySet()).containsExactly("ROLE_GROUP_ID", "ROLE_GROUP_NM", "USE_TP", "USER_CNT",
+                    "ROLE_GROUP_DESC");
+            assertThat(grid(out, "groups").get(0)).containsEntry("ROLE_GROUP_DESC", "출하 담당 그룹");
             assertThat(grid(out, "roles").get(0).keySet())
                     .containsExactly("ROLE_ID", "ROLE_NM", "USE_TP", "GROUP_CNT", "USER_CNT", "PERM_CNT",
                             "ROLE_KIND_TP", "ROLE_DESC", "EXCEPT_RSN", "FOLDER_CNT");

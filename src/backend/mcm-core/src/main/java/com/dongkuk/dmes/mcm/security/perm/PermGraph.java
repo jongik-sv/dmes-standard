@@ -41,7 +41,9 @@ public record PermGraph(
      * USER_GRP·GRP_ROLE 은 ADD/DEL, ROLE_OBJ 는 ADD·UPD = 덮어쓰기(btn·popup 은 PermTokens.parse), DEL = 제거.
      * USER_GRP ADD·UPD 는 기간(attrs startDate·endDate)이 지금 유효하면 링크를 두고 아니면 뺀다.
      * UPD 는 종료일만 바꾸므로 시작일은 보지 않고, endDate 가 없거나 빈 글이면 상시다.
-     * ROLE ADD = 쓰는 역할 메타 추가, ROLE UPD = useTp 만 교체, ROLEGROUP ADD = 쓰는 그룹 메타 추가(이름·목적·종류는 그래프 밖).
+     * ROLE ADD = 쓰는 역할 메타 추가, ROLE UPD = useTp 만 교체, ROLEGROUP ADD = 쓰는 그룹 메타 추가,
+     * ROLEGROUP UPD = useTp 만 교체(이름·목적·종류는 그래프 밖).
+     * 사용 안 함 그룹은 역할을 주지 않으므로 ROLEGROUP UPD useTp=N 은 그 그룹 사람의 권한을 줄인다.
      * 없는 것의 DEL 은 아무 일도 안 한다. 알 수 없는 tp·op 는 무시한다. dataPerm 은 기존 값을 유지한다.
      */
     public PermGraph applyChanges(List<PermChange> changes) {
@@ -95,6 +97,13 @@ public record PermGraph(
                     case PermChange.ROLEGROUP -> {
                         if (add) {
                             gm.put(c.key1(), new GroupMeta(c.key1(), "Y", null, null));
+                        } else if (PermChange.UPD.equals(c.op())) {
+                            GroupMeta old = gm.get(c.key1());
+                            String useTp = c.attr("useTp");
+                            if (old != null && useTp != null) {
+                                gm.put(c.key1(), new GroupMeta(old.roleGroupId(), useTp,
+                                        old.startActiveDate(), old.endActiveDate()));
+                            }
                         }
                     }
                     default -> { }

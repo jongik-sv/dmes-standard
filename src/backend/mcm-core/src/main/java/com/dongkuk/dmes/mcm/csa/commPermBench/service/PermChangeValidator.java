@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  *   <li>{@link #check(List, Mode)}: 변경 목록 검사. 순서 = V-008 중복(PERM_BAD_VALUE) → (APPLY 만) XV-003 대상 없음(NOT_FOUND)
  *       → V-003·V-009 SYSADMIN(PERM_FORBIDDEN) → 새 역할·그룹 ID 중복(PERM_DUP_ID) → 역할·그룹 값(PERM_BAD_VALUE)
  *       → 소속 기간(PERM_PERIOD) → V-001 빈 BTN(PERM_EMPTY_BTN) → V-002 허용 값 밖(PERM_NOT_IN_OBJ).
- *       APPLY 의 XV-003 은 같은 요청의 ROLE ADD·ROLEGROUP ADD 키를 「있음」으로 본다.</li>
+ *       APPLY 의 XV-003 은 같은 요청의 ROLE ADD·ROLEGROUP ADD 키를 「있음」으로 본다(ROLE UPD·ROLEGROUP UPD 대상은 DB 에 있어야 한다).</li>
  *   <li>{@link #validate} = parse + check(SAVE) — saveDraft 용.</li>
  * </ul>
  *
@@ -90,7 +90,7 @@ public class PermChangeValidator {
     /**
      * 요청 행 → PermChange. TP·OP 는 trim·대문자, 요청 행 키는 대소문자 무시. ROLE_OBJ ADD·UPD 의 BTN·POPUP 은 쉼표 목록을
      * {@link PermTokens} 로 정리하고, 링크 변경과 ROLE_OBJ DEL 의 BTN·POPUP 은 버린다.
-     * 허용 OP = USER_GRP ADD·DEL·UPD, GRP_ROLE ADD·DEL, ROLE_OBJ 전부, ROLE ADD·UPD, ROLEGROUP ADD.
+     * 허용 OP = USER_GRP ADD·DEL·UPD, GRP_ROLE ADD·DEL, ROLE_OBJ 전부, ROLE ADD·UPD, ROLEGROUP ADD·UPD.
      * ROLE·ROLEGROUP 은 KEY2 가 비어야 하고 나머지는 채워야 한다. 평평한 칸은 {@link #attrs} 가 모은다.
      */
     public static List<PermChange> parse(List<Map<String, Object>> rows) {
@@ -128,8 +128,8 @@ public class PermChangeValidator {
             if (PermChange.ROLE.equals(tp) && PermChange.DEL.equals(op)) {
                 throw bad(line, tp + " 는 ADD, UPD 만 쓸 수 있습니다");
             }
-            if (PermChange.ROLEGROUP.equals(tp) && !PermChange.ADD.equals(op)) {
-                throw bad(line, tp + " 는 ADD 만 쓸 수 있습니다");
+            if (PermChange.ROLEGROUP.equals(tp) && PermChange.DEL.equals(op)) {
+                throw bad(line, tp + " 는 ADD, UPD 만 쓸 수 있습니다");
             }
             if (!PermChange.ROLE_OBJ.equals(tp)) {
                 out.add(new PermChange(tp, key1, key2, op, null, null, attrs(tp, op, r)));
@@ -147,7 +147,7 @@ public class PermChangeValidator {
     /**
      * 요청 행의 평평한 칸 → attrs(camelCase). 그 TP·OP 가 쓰는 칸만 읽는다. 없는 칸·null = 보내지 않음.
      * 빈 글은 버리되, 빈 글에 뜻이 있는 칸은 남긴다 — USER_GRP UPD endDate(상시로 되돌림),
-     * ROLE UPD exceptRsn(지움)·roleNm·roleDesc(값 검사에서 거절).
+     * ROLE UPD exceptRsn(지움)·roleNm·roleDesc(값 검사에서 거절), ROLEGROUP UPD roleGroupNm·roleGroupDesc(값 검사에서 거절).
      */
     private static Map<String, String> attrs(String tp, String op, Map<String, Object> r) {
         boolean upd = PermChange.UPD.equals(op);
@@ -165,8 +165,11 @@ public class PermChangeValidator {
                 }
             }
             case PermChange.ROLEGROUP -> {
-                put(out, r, "ROLE_GROUP_NM", "roleGroupNm", false);
-                put(out, r, "ROLE_GROUP_DESC", "roleGroupDesc", false);
+                put(out, r, "ROLE_GROUP_NM", "roleGroupNm", upd);
+                put(out, r, "ROLE_GROUP_DESC", "roleGroupDesc", upd);
+                if (upd) {
+                    put(out, r, "USE_TP", "useTp", false);
+                }
             }
             case PermChange.USER_GRP -> {
                 if (!PermChange.DEL.equals(op)) {
@@ -331,10 +334,22 @@ public class PermChangeValidator {
                 require(fits(c.attr("exceptRsn"), DESC_MAX), target, "exceptRsn");
                 require(retireOk(c), target, "retireTp");
             } else if (PermChange.ROLEGROUP.equals(c.tp())) {
+                // ADD = 이름 필수·설명 선택. UPD = 보낸 칸만(ROLE UPD 와 같다) — 이름·설명 빈 글은 거절, useTp 는 Y·N
                 String target = "group:" + c.key1();
-                require(c.key1().codePointCount(0, c.key1().length()) <= ID_MAX, target, "roleGroupId");
-                require(filled(c.attr("roleGroupNm"), 1, NM_MAX), target, "roleGroupNm");
-                require(fits(c.attr("roleGroupDesc"), DESC_MAX), target, "roleGroupDesc");
+                if (add) {
+                    require(c.key1().codePointCount(0, c.key1().length()) <= ID_MAX, target, "roleGroupId");
+                    require(filled(c.attr("roleGroupNm"), 1, NM_MAX), target, "roleGroupNm");
+                    require(fits(c.attr("roleGroupDesc"), DESC_MAX), target, "roleGroupDesc");
+                } else {
+                    require(!c.attrs().isEmpty(), target, "attrs");
+                    if (c.attr("roleGroupNm") != null) {
+                        require(filled(c.attr("roleGroupNm"), 1, NM_MAX), target, "roleGroupNm");
+                    }
+                    if (c.attr("roleGroupDesc") != null) {
+                        require(filled(c.attr("roleGroupDesc"), 1, DESC_MAX), target, "roleGroupDesc");
+                    }
+                    require(oneOf(c.attr("useTp"), "Y", "N"), target, "useTp");
+                }
             }
         }
     }
@@ -449,7 +464,13 @@ public class PermChangeValidator {
                         roles.add(c.key1());
                     }
                 }
-                case PermChange.ROLEGROUP -> newGroups.add(c.key1());
+                case PermChange.ROLEGROUP -> {
+                    if (PermChange.ADD.equals(c.op())) {
+                        newGroups.add(c.key1());
+                    } else {
+                        groups.add(c.key1());
+                    }
+                }
                 case PermChange.USER_GRP -> {
                     if (!del) {
                         users.add(c.key1());
@@ -499,7 +520,8 @@ public class PermChangeValidator {
         boolean anyLink = false;
         for (PermChange c : changes) {
             if (PermChange.GRP_ROLE.equals(c.tp()) || PermChange.USER_GRP.equals(c.tp())
-                    || (PermChange.ROLE.equals(c.tp()) && PermChange.UPD.equals(c.op()))) anyLink = true;
+                    || ((PermChange.ROLE.equals(c.tp()) || PermChange.ROLEGROUP.equals(c.tp()))
+                    && PermChange.UPD.equals(c.op()))) anyLink = true;
         }
         Set<String> objRoles = anyLink ? lookup.rolesWithSysadminOnlyObjects() : Set.of();
         java.util.function.Predicate<String> sensitiveRole = r -> isSysadmin(r) || (r != null && objRoles.contains(r));
@@ -512,21 +534,32 @@ public class PermChangeValidator {
             }
         }
         Set<String> groupsWithSysadmin = new HashSet<>();
+        // ROLEGROUP UPD 의 「사용 안 함」 거절용 — SYSADMIN 역할(별칭 포함) 자체가 든 그룹(DB ∪ 이 요청의 GRP_ROLE ADD, DEL 은 빼지 않는다)
+        Set<String> groupsWithSysadminRole = new HashSet<>();
         List<String> userGrpGroups = new ArrayList<>();
         for (PermChange c : changes) {
             if (PermChange.GRP_ROLE.equals(c.tp()) && sensitiveRole.test(c.key2()) && PermChange.ADD.equals(c.op())) {
                 groupsWithSysadmin.add(c.key1());
+                if (SysadminGuard.isSysadminRoleId(c.key2())) {
+                    groupsWithSysadminRole.add(c.key1());
+                }
             }
             if (PermChange.USER_GRP.equals(c.tp())) {
                 userGrpGroups.add(c.key2());
             }
+            if (PermChange.ROLEGROUP.equals(c.tp()) && PermChange.UPD.equals(c.op())) {
+                userGrpGroups.add(c.key1());
+            }
         }
         Set<String> toLookup = new LinkedHashSet<>(userGrpGroups);
-        toLookup.removeAll(groupsWithSysadmin);
+        toLookup.removeAll(groupsWithSysadminRole);
         if (!toLookup.isEmpty()) {
             lookup.rolesOfGroups(toLookup).forEach((g, roles) -> {
                 if (roles != null && roles.stream().anyMatch(sensitiveRole)) {
                     groupsWithSysadmin.add(g);
+                }
+                if (roles != null && roles.stream().anyMatch(SysadminGuard::isSysadminRoleId)) {
+                    groupsWithSysadminRole.add(g);
                 }
             });
         }
@@ -563,6 +596,17 @@ public class PermChangeValidator {
                     }
                     involves = false;
                     who = null;
+                }
+                case PermChange.ROLEGROUP -> {
+                    // SYSADMIN 역할이 든 그룹을 「사용 안 함」으로 바꾸기는 누구도 못 한다(ROLE UPD 의 SYSADMIN 과 같다 —
+                    // 사용 안 함 그룹은 역할을 주지 않는다, PermEvaluator.groupActive). 민감한 그룹의 다른 정보 변경은 SYSADMIN 만
+                    boolean upd = PermChange.UPD.equals(c.op());
+                    if (upd && "N".equals(c.attr("useTp")) && groupsWithSysadminRole.contains(c.key1())) {
+                        throw new BusinessException(ErrorCode.ACCESS_DENIED, FORBIDDEN + ": group:" + c.key1()
+                                + " 시스템관리자 역할이 든 그룹은 사용 안 함으로 바꿀 수 없습니다");
+                    }
+                    involves = upd && groupsWithSysadmin.contains(c.key1());
+                    who = c.key1();
                 }
                 default -> {
                     involves = false;

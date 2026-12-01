@@ -113,7 +113,9 @@ import java.util.function.BiFunction;
  *   <li>USER_GRP·GRP_ROLE ADD = 연결이 없을 때만 넣는다. DEL = native DELETE 의 지운 행 수로 판정(0 = no-op)</li>
  *   <li>USER_GRP ADD 인데 행이 이미 있으면(끝난 소속 포함, DB 행 기준) 시작·종료일이 같을 때 no-op, 다르면 시작·종료·사유를 덮어쓴다(이력 UPD).
  *       USER_GRP UPD = 종료일(없음·빈 글 = 상시)·사유만. 행이 없으면 {@code NOT_FOUND}, 값이 같으면 no-op</li>
- *   <li>ROLE ADD = 종류 기본 B, 예외 사유 빈 글 = null. ROLE UPD = 보낸 칸만, 바뀌는 것이 없으면 no-op. ROLEGROUP 은 ADD 만</li>
+ *   <li>ROLE ADD = 종류 기본 B, 예외 사유 빈 글 = null. ROLE UPD = 보낸 칸만, 바뀌는 것이 없으면 no-op.
+ *       ROLEGROUP ADD = USE_TP Y. ROLEGROUP UPD = 보낸 칸(이름·설명·사용 여부)만, 기간은 그대로, 바뀌는 것이 없으면 no-op.
+ *       행이 없으면 {@code NOT_FOUND}. 사용 안 함 그룹은 역할을 주지 않으므로 useTp=N 은 잃는 사람 확인·SYSADMIN 보유자 확인을 거친다</li>
  *   <li>ROLE_OBJ ADD·UPD = 행이 없으면 넣고(이력 OP_TP=ADD), 있으면 BTN·POPUP 을 바꾸고 DATA_PERM 은 그대로(OP_TP=UPD).
  *       값이 같으면(토큰 집합 비교) 아무 일도 없다. 영향 계산의 {@code PermGraph.applyChanges} 가 ADD·UPD 를 같은 upsert 로
  *       다루므로 쓰기도 같게 둔다. 이력의 OP_TP 는 요청 OP 가 아니라 실제로 한 일이다. UPD 는 편집한 값만 쓴다 — 오브젝트 밖 옛 값은 버려진다(Q-033)</li>
@@ -128,7 +130,8 @@ import java.util.function.BiFunction;
  *   <li>USER_GRP·GRP_ROLE: ADD = {@code N} → {@code Y}, DEL = {@code Y} → {@code N}(연결 있음 여부)</li>
  *   <li>USER_GRP 기간: ADD 에 시작·종료·사유 가운데 하나라도 있으면 후 값 {@code Y|START=…|END=…|RSN=…}. UPD(기간 덮어쓰기 포함)는 전·후
  *       {@code START=2026-12-01|END=2027-02-28|RSN=…}(없는 날 = 빈 값, 상시 = {@code END=})</li>
- *   <li>ROLE: {@code NM=…|DESC=…|KIND=B|USE=Y|EXC=…}(ADD 전 = null). retireTp 가 있는 UPD 후 값에는 {@code |RETIRE=SPLIT>R_1,R_2}. ROLEGROUP: {@code NM=…|DESC=…}. 2,000자 규칙은 ROLE_OBJ 와 같다</li>
+ *   <li>ROLE: {@code NM=…|DESC=…|KIND=B|USE=Y|EXC=…}(ADD 전 = null). retireTp 가 있는 UPD 후 값에는 {@code |RETIRE=SPLIT>R_1,R_2}. ROLEGROUP ADD 후 값 = {@code NM=…|DESC=…}(전 = null),
+ *       ROLEGROUP UPD 전·후 = {@code NM=…|DESC=…|USE=Y}(없는 설명 = 빈 값). 2,000자 규칙은 ROLE_OBJ 와 같다</li>
  *   <li>ROLE_OBJ: {@code BTN=find,save|POPUP=lotPop}(정리된 쉼표 목록, POPUP 이 비면 {@code BTN=find|POPUP=}). 행이 없으면 null.
  *       2,000자(코드 포인트)를 넘으면 앞 1,999자 + {@code …}</li>
  *   <li>KEY1·KEY2 = PermChange 의 key1·key2, SEQ_NO = 1부터 쓴 순서(종류 순, 같은 종류 안은 초안 순서)</li>
@@ -136,7 +139,8 @@ import java.util.function.BiFunction;
  * </ul>
  * 쓴 줄이 0건이어도(모두 no-op) 머리 한 줄은 남기고 초안을 지운다 — 적용했다는 사실은 남긴다. 그때 이벤트는 내지 않는다.
  *
- * <p><b>이벤트 roleIds</b> = 쓴 ROLE·ROLE_OBJ 의 KEY1 ∪ 쓴 GRP_ROLE 의 KEY2 ∪ 쓴 USER_GRP 그룹이 가진 역할(적용 전 그래프 ∪ 적용 후 그래프).
+ * <p><b>이벤트 roleIds</b> = 쓴 ROLE·ROLE_OBJ 의 KEY1 ∪ 쓴 GRP_ROLE 의 KEY2 ∪ 쓴 USER_GRP 그룹·사용 여부를 바꾼 ROLEGROUP 그룹이 가진 역할
+ * (적용 전 그래프 ∪ 적용 후 그래프).
  * USER_GRP 그룹에 역할이 하나도 없으면(전·후 모두) roleIds 가 빌 수 있다 — 그래도 발행한다: {@code UserPermCache} 는 roleIds 와
  * 무관하게 전체를 무효화한다(D30). BFF 리스너는 빈 roleIds 면 돌아가지만, 그때는 권한이 실제로 바뀌지 않았다.
  *
@@ -463,7 +467,8 @@ public class PermApplyService {
     }
 
     /**
-     * SYSADMIN 보유자가 줄 수 있는 변경 — 사람↔그룹·그룹↔역할 연결 빼기, 소속에 종료일이나 미래 시작일 두기, SYSADMIN 역할의 USE_TP 바꾸기.
+     * SYSADMIN 보유자가 줄 수 있는 변경 — 사람↔그룹·그룹↔역할 연결 빼기, 소속에 종료일이나 미래 시작일 두기, SYSADMIN 역할의 USE_TP 바꾸기,
+     * 그룹의 USE_TP 바꾸기(어느 그룹이 SYSADMIN 그룹인지 아직 모르므로 모든 그룹).
      * 검사 전(그룹이 SYSADMIN 그룹인지 알기 전)에 부르므로 넓게 잡는다. 날짜는 yyyy-MM-dd 글 비교(형식은 뒤의 검사가 거른다).
      */
     static boolean mayReduceSysadmin(List<PermChange> changes, LocalDate today) {
@@ -480,6 +485,9 @@ public class PermApplyService {
                 }
             }
             if (PermChange.ROLE.equals(c.tp()) && c.attr("useTp") != null && SysadminGuard.isSysadminRoleId(c.key1())) {
+                return true;
+            }
+            if (PermChange.ROLEGROUP.equals(c.tp()) && c.attr("useTp") != null) {
                 return true;
             }
         }
@@ -568,10 +576,23 @@ public class PermApplyService {
     }
 
     private void writeRoleGroup(PermChange c, List<Applied> out) {
+        String target = PermDraftFingerprint.GROUP + c.key1();
+        if (PermChange.UPD.equals(c.op())) {
+            PermApplyStore.GroupRow before = store.findRoleGroup(c.key1()).orElseThrow(() -> notFound(target));
+            PermApplyStore.GroupRow after = before.patched(c.attrs());
+            if (after.equals(before)) {
+                return;
+            }
+            if (!store.updateRoleGroup(c.key1(), c.attrs())) {
+                throw notFound(target);
+            }
+            out.add(new Applied(c, PermChange.UPD, groupVal(before), groupVal(after)));
+            return;
+        }
         String name = c.attr("roleGroupNm");
         String desc = emptyToNull(c.attr("roleGroupDesc"));
         store.insertRoleGroup(c.key1(), name, desc);
-        flushNew(PermDraftFingerprint.GROUP + c.key1());
+        flushNew(target);
         out.add(new Applied(c, PermChange.ADD, null, clip("NM=" + orEmpty(name) + "|DESC=" + orEmpty(desc))));
     }
 
@@ -703,6 +724,11 @@ public class PermApplyService {
                 + "|USE=" + orEmpty(r.useTp()) + "|EXC=" + orEmpty(r.exceptRsn()));
     }
 
+    /** ROLEGROUP UPD 이력 값 {@code NM=…|DESC=…|USE=Y}. ADD 는 {@code NM=…|DESC=…} 그대로 둔다(FE 가 읽는 모양). */
+    private static String groupVal(PermApplyStore.GroupRow g) {
+        return clip("NM=" + orEmpty(g.roleGroupNm()) + "|DESC=" + orEmpty(g.roleGroupDesc()) + "|USE=" + orEmpty(g.useTp()));
+    }
+
     /** ROLE_OBJ 이력 값 {@code BTN=a,b|POPUP=c}. 2,000자(코드 포인트)를 넘으면 자른다. */
     static String permVal(String btn, String popup) {
         return clip("BTN=" + PermTokens.join(PermTokens.parse(btn)) + "|POPUP=" + PermTokens.join(PermTokens.parse(popup)));
@@ -737,7 +763,7 @@ public class PermApplyService {
     // 이벤트
     // ────────────────────────────────────────────────────────────────
 
-    /** ROLE·ROLE_OBJ KEY1 ∪ GRP_ROLE KEY2 ∪ USER_GRP 그룹의 역할(before ∪ after). */
+    /** ROLE·ROLE_OBJ KEY1 ∪ GRP_ROLE KEY2 ∪ USER_GRP 그룹·useTp 를 바꾼 ROLEGROUP 그룹의 역할(before ∪ after). */
     static Set<String> roleIdsOf(List<PermChange> done, PermGraph before, PermGraph after) {
         Set<String> out = new TreeSet<>();
         for (PermChange c : done) {
@@ -747,6 +773,13 @@ public class PermApplyService {
                 case PermChange.USER_GRP -> {
                     out.addAll(before.groupRoles().getOrDefault(c.key2(), Set.of()));
                     out.addAll(after.groupRoles().getOrDefault(c.key2(), Set.of()));
+                }
+                // 그룹 사용 여부가 바뀌면 그 그룹 역할을 받는 사람의 권한이 바뀐다(이름·설명만 바꾸면 권한 변화 없음)
+                case PermChange.ROLEGROUP -> {
+                    if (PermChange.UPD.equals(c.op()) && c.attr("useTp") != null) {
+                        out.addAll(before.groupRoles().getOrDefault(c.key1(), Set.of()));
+                        out.addAll(after.groupRoles().getOrDefault(c.key1(), Set.of()));
+                    }
                 }
                 default -> { }
             }

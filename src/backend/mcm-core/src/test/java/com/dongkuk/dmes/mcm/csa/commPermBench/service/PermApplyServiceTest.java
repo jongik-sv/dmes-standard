@@ -83,6 +83,8 @@ class PermApplyServiceTest {
     private final List<Object> events = new ArrayList<>();
     /** 키 = ROLE_ID. 행이 없는 {@link #roles} 원소는 처음 읽을 때 기본값. */
     private final Map<String, PermApplyStore.RoleRow> roleRows = new TreeMap<>();
+    /** 키 = ROLE_GROUP_ID. 행이 없는 {@link #groups} 원소는 처음 읽을 때 기본값(이름 = ID, 사용). */
+    private final Map<String, PermApplyStore.GroupRow> groupRows = new TreeMap<>();
     /** 키 = USER|GROUP. 없으면 상시. */
     private final Map<String, UserGroupPeriod> periods = new TreeMap<>();
 
@@ -121,6 +123,15 @@ class PermApplyServiceTest {
             return out;
         }
         @Override public void insertRoleGroup(String g, String nm, String desc) { calls.add("write"); calls.add("newGroup:" + g); groups.add(g); }
+        @Override public Optional<GroupRow> findRoleGroup(String g) {
+            return groups.contains(g) ? Optional.of(groupRows.getOrDefault(g, new GroupRow(g, null, "Y"))) : Optional.empty();
+        }
+        @Override public boolean updateRoleGroup(String g, Map<String, String> attrs) {
+            if (!groups.contains(g)) return false;
+            calls.add("write");
+            groupRows.put(g, findRoleGroup(g).orElseThrow().patched(attrs));
+            return true;
+        }
         @Override public Optional<RoleRow> findRole(String r) {
             return roles.contains(r) ? Optional.of(roleRows.getOrDefault(r, new RoleRow(r, null, "B", "Y", null))) : Optional.empty();
         }
@@ -262,7 +273,7 @@ class PermApplyServiceTest {
             Map<String, RoleMeta> rm = new LinkedHashMap<>();
             roles.forEach(r -> rm.put(r, new RoleMeta(r, "Y", null, null)));
             Map<String, GroupMeta> gm = new LinkedHashMap<>();
-            groups.forEach(g -> gm.put(g, new GroupMeta(g, "Y", null, null)));
+            groups.forEach(g -> gm.put(g, new GroupMeta(g, groupRows.containsKey(g) ? groupRows.get(g).useTp() : "Y", null, null)));
             Map<String, Map<String, RolePerm>> rp = new LinkedHashMap<>();
             rolePerms.forEach((pk, v) -> {
                 String[] ro = pk.split("\\|");
@@ -293,6 +304,7 @@ class PermApplyServiceTest {
             userGroups.forEach((u, gs) -> {
                 if (inactiveUsers.contains(u)) return;
                 for (String g : gs) {
+                    if (groupRows.containsKey(g) && !"Y".equals(groupRows.get(g).useTp())) continue; // 사용 안 함 그룹
                     if (groupRoles.getOrDefault(g, Set.of()).contains("SYSADMIN")) out.add(u);
                 }
             });
@@ -974,6 +986,69 @@ class PermApplyServiceTest {
                         "ROLE/ADD/null/NM=새 역할|DESC=조회 전용으로 새로 만든 역할|KIND=B|USE=Y|EXC=",
                         "USER_GRP/ADD/N/Y", "GRP_ROLE/ADD/N/Y", "ROLE_OBJ/ADD/null/BTN=find|POPUP=");
         assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("R9");
+    }
+
+    @Test
+    @DisplayName("ROLEGROUP UPD: 사용 안 함 = 잃는 사람 확인, 보낸 칸만 쓰고 이력 NM|DESC|USE 전·후, roleIds = 그 그룹 역할, 같은 값 = no-op")
+    void roleGroupUpd() throws Exception {
+        PermChange off = new PermChange(PermChange.ROLEGROUP, "G1", "", PermChange.UPD, null, null,
+                Map.of("roleGroupNm", "생산 그룹", "useTp", "N"));
+        draft(off);
+        assertThatThrownBy(() -> svc.apply(req("N", null))).hasMessage("PERM_NEED_CONFIRM: 2");
+        assertNothingWritten();
+
+        List<Map<String, Object>> out = svc.apply(req("Y", null));
+        assertThat(out.get(0)).containsEntry("CHANGE_CNT", 1);
+        assertThat(groupRows.get("G1")).isEqualTo(new PermApplyStore.GroupRow("생산 그룹", null, "N"));
+        assertThat(hisRows.get(0).getLoseUserCnt()).isEqualTo(2);
+        assertThat(dtlRows).extracting(d -> d.getTargetTp() + "/" + d.getKey1() + "/" + d.getOpTp() + "/" + d.getBeforeVal() + "/" + d.getAfterVal())
+                .containsExactly("ROLEGROUP/G1/UPD/NM=G1|DESC=|USE=Y/NM=생산 그룹|DESC=|USE=N");
+        assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("R1");
+
+        // 같은 값 = no-op(이력 줄 없음, 이벤트 없음)
+        draft(off);
+        assertThat(svc.apply(req("Y", null)).get(0)).containsEntry("CHANGE_CNT", 0);
+        assertThat(dtlRows).hasSize(1);
+        assertThat(events).hasSize(1);
+
+        // 이름·설명만 = 잃는 사람 없음, 이력 USE 그대로
+        draft(new PermChange(PermChange.ROLEGROUP, "G2", "", PermChange.UPD, null, null, Map.of("roleGroupDesc", "출하 담당")));
+        svc.apply(req(null, null));
+        assertThat(dtlRows.get(1).getBeforeVal()).isEqualTo("NM=G2|DESC=|USE=Y");
+        assertThat(dtlRows.get(1).getAfterVal()).isEqualTo("NM=G2|DESC=출하 담당|USE=Y");
+    }
+
+    @Test
+    @DisplayName("ROLEGROUP UPD: 없는 그룹 = NOT_FOUND, SYSADMIN 그룹 사용 안 함 = PERM_FORBIDDEN(SYSADMIN 도), 민감 그룹 이름 변경은 SYSADMIN 만")
+    void roleGroupUpdGuards() throws Exception {
+        draft(new PermChange(PermChange.ROLEGROUP, "G9", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessage("NOT_FOUND: 변경 대상이 없습니다: group:G9");
+        assertNothingWritten();
+
+        groupRoles.get("G2").add("SYSADMIN");
+        userGroups.put("admin1", new TreeSet<>(Set.of("G2")));
+        sysadminUser = true;
+        draft(new PermChange(PermChange.ROLEGROUP, "G2", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessageStartingWith("PERM_FORBIDDEN: group:G2 ");
+        assertNothingWritten();
+
+        sysadminUser = false;
+        draft(new PermChange(PermChange.ROLEGROUP, "G2", "", PermChange.UPD, null, null, Map.of("roleGroupNm", "관리자")));
+        assertThatThrownBy(() -> svc.apply(req("Y", null))).hasMessageStartingWith("PERM_FORBIDDEN: G2 ");
+        assertNothingWritten();
+        sysadminUser = true;
+        svc.apply(req("Y", null));
+        assertThat(groupRows.get("G2").roleGroupNm()).isEqualTo("관리자");
+    }
+
+    @Test
+    @DisplayName("ROLEGROUP 의 useTp 변경은 SYSADMIN 보유자를 줄일 수 있는 변경으로 본다(이름·설명만은 아니다)")
+    void roleGroupUseTpMayReduceSysadmin() {
+        LocalDate today = LocalDate.now();
+        assertThat(PermApplyService.mayReduceSysadmin(List.of(new PermChange(PermChange.ROLEGROUP, "G1", "", PermChange.UPD,
+                null, null, Map.of("useTp", "N"))), today)).isTrue();
+        assertThat(PermApplyService.mayReduceSysadmin(List.of(new PermChange(PermChange.ROLEGROUP, "G1", "", PermChange.UPD,
+                null, null, Map.of("roleGroupNm", "x"))), today)).isFalse();
     }
 
     @Test

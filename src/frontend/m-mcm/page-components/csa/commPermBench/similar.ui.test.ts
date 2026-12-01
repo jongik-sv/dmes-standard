@@ -105,9 +105,9 @@ describe("초안 영향 ②④", () => {
     }));
     await act(async () => button("새 추가 역할 만들기")!.click());
     const field = (label: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
-    expect([field("역할 ID").value, field("역할 이름").value]).toEqual(["R_BASE_ADD", "품목 추가"]);
+    expect([field("역할 ID").value, field("역할명").value]).toEqual(["R_BASE_ADD", "품목 추가"]);
     await act(async () => {
-      const el = field("역할 목적");
+      const el = field("역할 설명");
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, "품목 화면만 더하는 추가 역할");
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -127,7 +127,7 @@ describe("초안 영향 ②④", () => {
     }));
     await act(async () => button("새 추가 역할 만들기")!.click());
     await act(async () => {
-      const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="역할 목적"]')!;
+      const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="역할 설명"]')!;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, "품목 화면만 더하는 추가 역할");
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });

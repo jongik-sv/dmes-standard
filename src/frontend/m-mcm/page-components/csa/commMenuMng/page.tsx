@@ -64,6 +64,7 @@ import {
   searchUnplacedObj as apiSearchUnplacedObj,
   type CommMenuMngFldRow,
 } from "./api";
+import { folderRowError, folderSaveRow, normalizeViewYn } from "./menu-folder";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import type {
@@ -178,19 +179,6 @@ const MENU_SET_LABEL_MAP: Record<string, string> = Object.fromEntries(MENU_SET_O
 // 2026-06-02 W5 패턴 D — LABEL_MAP 통일 (Object.fromEntries 대신 명시 Record).
 const USE_TP_LABEL_MAP: Record<string, string> = { Y: "사용", N: "미사용" };
 const MENU_VIEW_YN_LABEL_MAP: Record<string, string> = { Y: "표시", N: "미표시" };
-
-/**
- * MENU_VIEW_YN 값 정규화 — 'N'(대소문자 무관) 만 미표시, 그 외(NULL / 빈 문자열 / 이상값)는 모두 'Y'(표시).
- *
- * 2026-08-13 — "메뉴 필드 관리" 팝업(폴더 = TB_MCM_SEC_MENU_FLD) 에 표시/미표시 컬럼을 추가하며 신설.
- * NULL 을 'Y' 로 읽는 것은 현 동작 정합 — BE SecUserService 사이드바 필터는 값이 'N' 일 때만 숨긴다
- * (mcm 계열 폴더 5개가 NULL 인 상태에서 정상 노출 중). 그리드에 빈칸으로 보여 운영자가
- * "미설정 = 숨김?" 으로 오해하지 않도록 표시·저장 양쪽에서 'Y' 로 승격한다. DB 직접 UPDATE 는 ✗ (시드 담당).
- * 빈 문자열 차단 목적도 겸한다 — VARCHAR(1) 코드 컬럼의 '' 는 Hibernate CoercionException 유발 전례.
- */
-function normalizeViewYn(v: unknown): "Y" | "N" {
-  return String(v ?? "").trim().toUpperCase() === "N" ? "N" : "Y";
-}
 
 /**
  * 메뉴 리스트 그리드 컬럼 — 분석 §3.3 G-001~G-012 / 디자인 §4.1 (12 컬럼).
@@ -1282,24 +1270,12 @@ export default function CommMenuMngPage() {
     if (!fldRows.some((r) => r.nativeeditor_status)) { setError("저장할 변경이 없습니다."); return; }
     // FE 필수 검증
     for (const r of fldRows) {
-      const st = r.nativeeditor_status;
-      if (st === "deleted") continue;
-      if (!st) continue;
-      if (!String(r.MENU_ID ?? "").trim()) { setError("MENU_ID 는 필수입니다."); return; }
-      if (!String(r.MENU_SEQ ?? "").trim()) { setError(`MENU_SEQ 는 필수입니다 (MENU_ID=${r.MENU_ID}).`); return; }
-      if (!String(r.MENU_NM ?? "").trim()) { setError(`MENU_NM 은 필수입니다 (MENU_ID=${r.MENU_ID}).`); return; }
+      const msg = folderRowError(r);
+      if (msg) { setError(msg); return; }
     }
     setFldSaving(true);
     try {
-      const payload = fldRows.map((r) => ({
-        MENU_ID: String(r.MENU_ID ?? ""),
-        MENU_SEQ: String(r.MENU_SEQ ?? ""),
-        MENU_NM: String(r.MENU_NM ?? ""),
-        PARENT_MENU_ID: r.PARENT_MENU_ID == null ? "" : String(r.PARENT_MENU_ID),
-        // 표시 여부 — 'Y'/'N' 로 정규화해서 송신 (빈 문자열이 VARCHAR(1) 에 들어가는 것을 차단).
-        MENU_VIEW_YN: normalizeViewYn(r.MENU_VIEW_YN),
-        nativeeditor_status: r.nativeeditor_status ?? "",
-      })) as CommMenuMngFldRow[];
+      const payload = fldRows.map(folderSaveRow);
       const res = await apiSaveCmMenuFld(payload);
       // 폴더가 바뀌면 역할 관리·오브젝트 관리의 폴더 고르기, 작업대 메뉴 트리가 바뀐다.
       permChange.notify();

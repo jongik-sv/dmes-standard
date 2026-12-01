@@ -17,7 +17,10 @@ import { ColSort, LegacyIconButton, Panel, StatusTag, useBench } from "./parts";
 const PERIOD_LABEL = "고른 사람을 종료일을 두고 그룹에 넣기(지원 근무)";
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 주는 그룹의 소속은 SYSADMIN 사용자만 바꿉니다";
 
-export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod }: {
+const EDIT_LABEL = "고른 역할 그룹 편집(이름·설명·사용 여부, 초안에 담김)";
+const ADD_LABEL = "역할 그룹 추가(초안에 담김)";
+
+export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod, onEditGroup, onAddGroup }: {
   userId: string | null;
   groupId: string | null;
   canEdit: boolean;
@@ -26,6 +29,10 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
   onToggleMember: (groupId: string, on: boolean) => void;
   /** 「기간 소속 추가」 — 지원 근무처럼 종료일을 두고 넣는 창을 연다(창은 page 몫). 없으면 버튼 없음. */
   onAddPeriod?: () => void;
+  /** 「역할 그룹 편집」 창(초안). 없거나 편집 권한이 없으면 원래 프로그램(역할 그룹 관리) 링크를 둔다. */
+  onEditGroup?: (groupId: string) => void;
+  /** 「역할 그룹 추가」 창(초안). 없거나 편집 권한이 없으면 원래 프로그램 링크. */
+  onAddGroup?: () => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const user = userId ? bench.userById.get(userId) : undefined;
@@ -53,8 +60,20 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
               <IconCalendarPlus size={14} />
             </Button>
           )}
-          <LegacyIconButton target="group" mode="edit" id={groupId} label="고른 역할 그룹 편집" icon={<IconPencil size={14} />} disabled={!groupId} />
-          <LegacyIconButton target="group" mode="new" label="역할 그룹 추가" icon={<IconPlus size={14} />} />
+          {onEditGroup && canEdit ? (
+            <Button size="mini" ariaLabel={EDIT_LABEL} title={EDIT_LABEL} disabled={!groupId} onClick={() => groupId && onEditGroup(groupId)}>
+              <IconPencil size={14} />
+            </Button>
+          ) : (
+            <LegacyIconButton target="group" mode="edit" id={groupId} label="고른 역할 그룹 편집" icon={<IconPencil size={14} />} disabled={!groupId} />
+          )}
+          {onAddGroup && canEdit ? (
+            <Button size="mini" ariaLabel={ADD_LABEL} title={ADD_LABEL} onClick={onAddGroup}>
+              <IconPlus size={14} />
+            </Button>
+          ) : (
+            <LegacyIconButton target="group" mode="new" label="역할 그룹 추가" icon={<IconPlus size={14} />} />
+          )}
         </>
       }
       hint={

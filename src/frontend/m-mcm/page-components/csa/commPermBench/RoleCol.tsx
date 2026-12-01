@@ -6,7 +6,7 @@
  * 고른 역할은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
  */
 import { memo, useMemo, useState, type ReactNode } from "react";
-import { IconArrowsDiff, IconEdit, IconPencil, IconPlus, IconUserPlus } from "@tabler/icons-react";
+import { IconArrowsDiff, IconPencil, IconPlus } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
 import { ColSort, LegacyIconButton, Panel, RoleChip, StatusTag, useBench } from "./parts";
@@ -66,8 +66,8 @@ const KindChips = memo(function KindChips({ row }: { row: BenchRoleRow }) {
   );
 });
 
-const EDIT_LABEL = "고른 역할의 종류·예외 사유·목적을 초안에서 고치기";
-const ADD_LABEL = "새 역할을 초안에 담기";
+const EDIT_LABEL = "고른 역할 편집(이름·설명·종류·예외 사유, 초안에 담김)";
+const ADD_LABEL = "역할 추가(초안에 담김)";
 const CMP_LABEL = "고른 역할을 비슷한 역할과 비교";
 
 function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { roleId: string | null; sortBtn?: ReactNode; onCompare?: (roleId: string) => void; onAddRole?: () => void; onEditRole?: (roleId: string) => void }) {
@@ -86,18 +86,21 @@ function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { role
           <IconArrowsDiff size={14} />
         </Button>
       )}
-      <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={14} />} disabled={!roleId} />
-      {onEditRole && (
+      {/* 편집·추가 = 작업대 창(초안). 편집 권한이 없으면 원래 프로그램(역할 관리) 링크를 둔다 */}
+      {onEditRole ? (
         <Button size="mini" ariaLabel={EDIT_LABEL} title={sys ? "시스템 관리자 역할은 고치지 않습니다" : EDIT_LABEL} disabled={!roleId || sys} onClick={() => roleId && onEditRole(roleId)}>
-          <IconEdit size={14} />
+          <IconPencil size={14} />
         </Button>
+      ) : (
+        <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={14} />} disabled={!roleId} />
       )}
-      {onAddRole && (
+      {onAddRole ? (
         <Button size="mini" ariaLabel={ADD_LABEL} title={ADD_LABEL} onClick={onAddRole}>
-          <IconUserPlus size={14} />
+          <IconPlus size={14} />
         </Button>
+      ) : (
+        <LegacyIconButton target="role" mode="new" label="역할 추가" icon={<IconPlus size={14} />} />
       )}
-      <LegacyIconButton target="role" mode="new" label="역할 추가" icon={<IconPlus size={14} />} />
     </>
   );
 }

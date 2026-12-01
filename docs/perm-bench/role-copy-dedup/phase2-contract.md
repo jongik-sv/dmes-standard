@@ -75,6 +75,7 @@ public record PermChange(String tp, String key1, String key2, String op,
 | ROLE | ADD | ROLE_ID / "" | `roleNm`, `roleDesc`, `roleKindTp`(B\|A, 기본 B), `exceptRsn` | roleNm, roleDesc(10자 이상) |
 | ROLE | UPD | ROLE_ID / "" | `roleNm`, `roleDesc`, `roleKindTp`, `exceptRsn`, `useTp` 중 보낸 것만 바꿈 | 하나 이상 |
 | ROLEGROUP | ADD | ROLE_GROUP_ID / "" | `roleGroupNm`, `roleGroupDesc` | roleGroupNm |
+| ROLEGROUP | UPD | ROLE_GROUP_ID / "" | `roleGroupNm`, `roleGroupDesc`, `useTp` 중 보낸 것만 바꿈(2026-12-01 추가, 작업대 「역할 그룹 편집」 창). 이름·설명 빈 글 거절(이름 100·설명 300자), 서버 값과 같으면 no-op | 하나 이상 |
 | USER_GRP | ADD | USER_ID / ROLE_GROUP_ID | `startDate`, `endDate`(yyyy-MM-dd), `periodRsn` — 기간 없으면 상시(기존 동작) | endDate 있으면 periodRsn |
 | USER_GRP | UPD | USER_ID / ROLE_GROUP_ID | `endDate`(빈 글 = 상시로 되돌림), `periodRsn` | periodRsn |
 
@@ -113,7 +114,7 @@ boolean updateUserGroupPeriod(String userId, String roleGroupId, LocalDateTime e
 - USER_GRP ADD 인데 행이 이미 있음(지금 `PermApplyService:372` = 조용히 건너뜀): 끝난 소속(정리 전 남은 행)·기간이 다른 행 = **기간·사유를 덮어씀, 이력 OP_TP=UPD**. 기간까지 같으면 지금처럼 no-op. 판정은 걸러진 그래프가 아니라 DB 행(`PermApplyStore` 읽기)으로
 - 이력 `TARGET_TP` = `ROLE`·`ROLEGROUP`. 값 형식(전·후):
   - ROLE: `NM=…|DESC=…|KIND=B|USE=Y|EXC=…`(ADD 전 = null). 2,000자 규칙 기존 그대로
-  - ROLEGROUP: `NM=…|DESC=…`
+  - ROLEGROUP: ADD `NM=…|DESC=…`(전 = null). UPD 전·후 `NM=…|DESC=…|USE=Y`
   - USER_GRP UPD: `END=2027-02-28|RSN=…`(상시 = `END=`). ADD 에 기간 있으면 후 값 `Y|END=…|RSN=…`
 - 이벤트 roleIds 에 ROLE ADD·UPD 의 KEY1 포함. USER_GRP UPD 도 기존 USER_GRP 규칙(그룹이 가진 역할)
 - 1단계 `simReason`·`[유사]` 메모 규칙 그대로. 새 역할 BLOCK·WARN 도 같은 길
@@ -143,7 +144,7 @@ alter table TB_MCM_SEC_PERM_HIS_DTL add constraint CK_TB_MCM_SEC_PERM_HIS_DTL_TP
 
 ### 3.5 검사·영향 (V2·I2)
 
-- `parse` 변경(V2): TP 목록 오류 문구에 5종, `KEY2=""` 허용은 ROLE·ROLEGROUP 만(지금 :97-101 은 빈 KEY2 거절), UPD 허용 = ROLE_OBJ·ROLE·USER_GRP(ROLEGROUP UPD·ROLE DEL·ROLEGROUP DEL = `PERM_BAD_VALUE`). 요청 행 평평한 칸(§3.6) → `attrs` 로 모음
+- `parse` 변경(V2): TP 목록 오류 문구에 5종, `KEY2=""` 허용은 ROLE·ROLEGROUP 만(지금 :97-101 은 빈 KEY2 거절), UPD 허용 = ROLE_OBJ·ROLE·USER_GRP·ROLEGROUP(2026-12-01 ROLEGROUP UPD 추가. ROLE DEL·ROLEGROUP DEL = `PERM_BAD_VALUE`). ROLEGROUP UPD `useTp=N` 은 그 그룹 사람이 권한을 잃는 변경으로 영향(PERM_NEED_CONFIRM)에 들어가고, SYSADMIN 역할이 든 그룹의 사용 안 함은 누구도 못 하며(PERM_FORBIDDEN) 그 밖 고침은 SYSADMIN 사용자만 한다. 요청 행 평평한 칸(§3.6) → `attrs` 로 모음
 - 검사 시점: `PERM_DUP_ID`·목적·이름·기간 = SAVE·APPLY 둘 다. 같은 초안 참조(`checkTargetsExist`) = 지금처럼 APPLY(SAVE 는 오브젝트만). `checkSysadmin` 의 `rolesWithSysadminOnlyObjects()` 조회 조건(`anyLink`)에 ROLE UPD 도 넣음
 - 오류 코드(기존 `PERM_*` 형식, 메시지 `코드: 대상`):
   - `PERM_DUP_ID: role:R` / `group:G` — ADD 키가 DB 에 있음(대소문자 무시 비교, 역할 관리 화면과 같은 규칙)

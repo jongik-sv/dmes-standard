@@ -145,7 +145,7 @@ export interface MockPerm {
 /** 가짜 자료 전체(현재 값 하나). 초안은 이 위에 변경 목록을 얹어 새 그래프를 만든다. */
 export interface MockGraph {
   users: BenchUserRow[];
-  groups: Array<{ id: string; name: string; use: YN }>;
+  groups: Array<{ id: string; name: string; use: YN; desc?: string | null }>;
   roles: Array<{ id: string; name: string; use: YN; kind?: RoleKindTp; desc?: string | null; exceptRsn?: string | null }>;
   /** `USER_ID|ROLE_GROUP_ID` → 소속 종료일·사유(없으면 상시). */
   periods?: Map<string, { end: string; rsn: string }>;
@@ -359,7 +359,13 @@ export function applyMockChanges(g: MockGraph, changes: readonly PermChangeRow[]
         if (c.USE_TP) hit.use = c.USE_TP === "N" ? "N" : "Y";
       }
     } else if (c.TP === "ROLEGROUP") {
-      if (c.OP === "ADD" && !groups.some((x) => x.id === c.KEY1)) groups.push({ id: c.KEY1, name: c.ROLE_GROUP_NM?.trim() || c.KEY1, use: "Y" });
+      const hit = groups.find((x) => x.id === c.KEY1);
+      if (c.OP === "ADD" && !hit) groups.push({ id: c.KEY1, name: c.ROLE_GROUP_NM?.trim() || c.KEY1, use: "Y", desc: c.ROLE_GROUP_DESC ?? null });
+      else if (c.OP === "UPD" && hit) {
+        if (c.ROLE_GROUP_NM) hit.name = c.ROLE_GROUP_NM;
+        if (c.ROLE_GROUP_DESC) hit.desc = c.ROLE_GROUP_DESC;
+        if (c.USE_TP) hit.use = c.USE_TP === "N" ? "N" : "Y";
+      }
     } else if (c.TP === "USER_GRP" && c.OP === "UPD") {
       if (c.END_DATE) periods.set(`${c.KEY1}|${c.KEY2}`, { end: c.END_DATE, rsn: c.PERIOD_RSN ?? "" });
       else periods.delete(`${c.KEY1}|${c.KEY2}`);
@@ -1007,7 +1013,7 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
       users = [...users].sort((a, b) => (a.USER_ID < b.USER_ID ? -1 : a.USER_ID > b.USER_ID ? 1 : 0)).slice(0, BENCH_USER_LIMIT);
       const userCnt = new Map<string, number>();
       for (const list of g.userGroups.values()) list.forEach((gid) => userCnt.set(gid, (userCnt.get(gid) ?? 0) + 1));
-      const groups: BenchGroupRow[] = g.groups.map((x) => ({ ROLE_GROUP_ID: x.id, ROLE_GROUP_NM: x.name, USE_TP: x.use, USER_CNT: userCnt.get(x.id) ?? 0 }));
+      const groups: BenchGroupRow[] = g.groups.map((x) => ({ ROLE_GROUP_ID: x.id, ROLE_GROUP_NM: x.name, ROLE_GROUP_DESC: x.desc ?? null, USE_TP: x.use, USER_CNT: userCnt.get(x.id) ?? 0 }));
       const roles: BenchRoleRow[] = g.roles.map((r) => {
         const gids = [...g.groupRoles].filter(([, list]) => list.includes(r.id)).map(([gid]) => gid);
         const people = new Set([...g.userGroups].filter(([, list]) => list.some((x) => gids.includes(x))).map(([uid]) => uid));
@@ -1112,11 +1118,11 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
       const applyId = `PA${day}-${String(his.length + 1).padStart(4, "0")}`;
       const beforeVal = (c: PermChangeRow) =>
         c.TP === "ROLE_OBJ" ? (cur.perms.get(c.KEY1)?.get(c.KEY2)?.btn.join(",") ?? null) : c.OP === "ADD" || c.OP === "UPD" ? null : "Y";
-      /** 서버 값 형식(phase2-contract §3.3): ROLE `NM=|DESC=|KIND=|USE=|EXC=`, ROLEGROUP `NM=|DESC=`, USER_GRP UPD `END=|RSN=`. */
+      /** 서버 값 형식(phase2-contract §3.3): ROLE `NM=|DESC=|KIND=|USE=|EXC=`, ROLEGROUP ADD `NM=|DESC=`·UPD `NM=|DESC=|USE=`, USER_GRP UPD `END=|RSN=`. */
       const afterVal = (c: PermChangeRow): string | null => {
         if (c.OP === "DEL") return null;
         if (c.TP === "ROLE") return `NM=${c.ROLE_NM ?? ""}|DESC=${c.ROLE_DESC ?? ""}|KIND=${c.ROLE_KIND_TP ?? "B"}|USE=${c.USE_TP ?? "Y"}|EXC=${c.EXCEPT_RSN ?? ""}`;
-        if (c.TP === "ROLEGROUP") return `NM=${c.ROLE_GROUP_NM ?? ""}|DESC=${c.ROLE_GROUP_DESC ?? ""}`;
+        if (c.TP === "ROLEGROUP") return `NM=${c.ROLE_GROUP_NM ?? ""}|DESC=${c.ROLE_GROUP_DESC ?? ""}${c.OP === "UPD" ? `|USE=${c.USE_TP ?? "Y"}` : ""}`;
         if (c.TP === "USER_GRP" && c.OP === "UPD") return `END=${c.END_DATE ?? ""}|RSN=${c.PERIOD_RSN ?? ""}`;
         return c.TP === "ROLE_OBJ" ? c.BTN_PERM : c.END_DATE ? `Y|END=${c.END_DATE}|RSN=${c.PERIOD_RSN ?? ""}` : "Y";
       };

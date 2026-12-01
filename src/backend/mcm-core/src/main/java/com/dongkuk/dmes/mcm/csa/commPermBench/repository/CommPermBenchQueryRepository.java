@@ -155,17 +155,18 @@ public class CommPermBenchQueryRepository {
         }
     }
 
-    /** 역할 그룹 전체 + 그룹을 받은 사람 수. */
+    /** 역할 그룹 전체 + 그룹을 받은 사람 수 + 설명. */
     @SuppressWarnings("unchecked")
     public List<PermBenchGroupsRow> searchGroups() {
         String sql = "SELECT G.ROLE_GROUP_ID, G.ROLE_GROUP_NM, G.USE_TP, "
-                + "       (SELECT COUNT(1) FROM " + S + "TB_MCM_SEC_USER_MAPPING UM WHERE UM.ROLE_GROUP_ID = G.ROLE_GROUP_ID) "
+                + "       (SELECT COUNT(1) FROM " + S + "TB_MCM_SEC_USER_MAPPING UM WHERE UM.ROLE_GROUP_ID = G.ROLE_GROUP_ID), "
+                + "       G.ROLE_GROUP_DESC "
                 + "  FROM " + S + "TB_MCM_SEC_ROLEGROUP G "
                 + " ORDER BY G.ROLE_GROUP_ID";
         List<Object[]> rows = entityManager.createNativeQuery(sql).getResultList();
         List<PermBenchGroupsRow> out = new ArrayList<>(rows.size());
         for (Object[] r : rows) {
-            out.add(new PermBenchGroupsRow(str(r[0]), str(r[1]), str(r[2]), toLong(r[3])));
+            out.add(new PermBenchGroupsRow(str(r[0]), str(r[1]), str(r[2]), toLong(r[3]), str(r[4])));
         }
         return out;
     }

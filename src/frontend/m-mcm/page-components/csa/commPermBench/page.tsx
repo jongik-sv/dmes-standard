@@ -12,6 +12,7 @@
  */
 import { lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PageLayout, type PageButton } from "@dk-oasis/shared/layout";
+import { canDoButton, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
 import { Button } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle } from "@dk-oasis/shared/resizable-columns";
@@ -19,8 +20,9 @@ import { createPermBenchApi } from "./api";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
 import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
-import { benchErrorText, localDate, needConfirmText, putChange, scopeNames, type DraftMap } from "./draft";
+import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, type DraftMap } from "./draft";
 import { BenchContext, type BenchCtx } from "./parts";
+import { openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
 import { PeopleCol } from "./PeopleCol";
 import { GroupCol } from "./GroupCol";
 import { RoleAllCol, RoleCol } from "./RoleCol";
@@ -32,6 +34,8 @@ import { SimilarReportModal } from "./SimilarReportModal";
 import { CompareModal } from "./CompareModal";
 import { RoleAddModal } from "./RoleAddModal";
 import { RoleEditModal } from "./RoleEditModal";
+import { GroupEditModal } from "./GroupEditModal";
+import { applyGroupEdit, type GroupForm } from "./groupForm";
 import { MergeModal } from "./MergeModal";
 import { SplitModal } from "./SplitModal";
 import { overlapText } from "./clean";
@@ -46,6 +50,9 @@ import { explainKey, roleTreeKey, userTreeKey } from "./useBenchData";
 
 const SCREEN_ID = "commPermBench";
 const RulesHelpModal = lazy(() => import("./RulesHelpModal"));
+// 사용자·폴더 창은 원래 화면(사용자 관리·메뉴 관리)의 폼·저장 규칙을 그대로 쓴다. 바로 저장 — 초안에 담기지 않는다
+const UserEditModal = lazy(() => import("@/page-components/csa/commUserMng/UserEditModal").then((m) => ({ default: m.UserEditModal })));
+const FolderEditModal = lazy(() => import("@/page-components/csa/commMenuMng/FolderEditModal").then((m) => ({ default: m.FolderEditModal })));
 
 /** 칸 폭(시안 WD0). 숫자 = px. */
 const PERSON_COLUMNS: ResizableColumnDef[] = [
@@ -193,6 +200,31 @@ export default function CommPermBenchPage() {
     },
     [editRoleId, bench, base, mutate, actions],
   );
+  // 역할 그룹 추가·편집 창(초안 ROLEGROUP ADD·UPD). 칸은 역할 그룹 관리 상세와 같은 RoleGrpDetailFields
+  const [groupEdit, setGroupEdit] = useState<{ id?: string } | null>(null);
+  const onEditGroup = useCallback((id: string) => setGroupEdit({ id }), []);
+  const onAddGroup = useCallback(() => setGroupEdit({}), []);
+  const onGroupEditClose = useCallback(() => setGroupEdit(null), []);
+  const onGroupAddConfirm = useCallback(
+    (rows: PermChangeRow[]) => {
+      putRows(rows);
+      setGroupEdit(null);
+      const g = rows[0];
+      if (g) actions.setFlash(`새 역할 그룹 「${g.ROLE_GROUP_NM ?? g.KEY1}」을(를) 초안에 담았습니다`);
+    },
+    [putRows, actions],
+  );
+  const onGroupEditConfirm = useCallback(
+    (form: GroupForm) => {
+      const id = groupEdit?.id;
+      const g = id ? bench?.groupById.get(id) : undefined;
+      if (!id || !g) return;
+      mutate((d) => applyGroupEdit(d, g, base?.groupById.get(id), form));
+      setGroupEdit(null);
+      actions.setFlash(`「${g.ROLE_GROUP_NM}」 변경을 초안에 담았습니다`);
+    },
+    [groupEdit, bench, base, mutate, actions],
+  );
   const onPeriodConfirm = useCallback(
     (rows: PermChangeRow[]) => {
       putRows(rows);
@@ -212,6 +244,45 @@ export default function CommPermBenchPage() {
     reload();
   }, [markFresh, reload]);
 
+  // 사용자·폴더 창(바로 저장). 그 화면 저장 권한이 있을 때만 링크 대신 창을 연다 — 서버도 commUserMng·commMenuMng 버튼 권한을 검사한다
+  const rbac = useUserButtonRbac();
+  const canUserSave = canDoButton(rbac, "commUserMng", "save");
+  const canFolderSave = canDoButton(rbac, "commMenuMng", "saveCmMenuFld");
+  const [userEdit, setUserEdit] = useState<{ id?: string } | null>(null);
+  const [folderEdit, setFolderEdit] = useState<string | null>(null);
+  const popup = useMemo<BenchCtx["popup"]>(() => {
+    const targets = new Set<LegacyTarget>();
+    if (canUserSave) targets.add("user");
+    if (canFolderSave) targets.add("folder");
+    if (!targets.size) return undefined;
+    return {
+      targets,
+      open: (target: LegacyTarget, mode: LegacyMode, id?: string) => {
+        if (target === "user") setUserEdit(mode === "new" ? {} : { id });
+        else if (target === "folder" && id) setFolderEdit(id);
+      },
+    };
+  }, [canUserSave, canFolderSave]);
+  const onUserEditClose = useCallback(() => setUserEdit(null), []);
+  const onFolderEditClose = useCallback(() => setFolderEdit(null), []);
+  /** 바로 저장한 창 — 닫고 알린 뒤 다시 읽는다. 다른 화면(사용자 관리·메뉴 관리·역할 관리)도 다음에 보일 때 다시 읽게 알린다. */
+  const onDirectSaved = useCallback(
+    (message: string) => {
+      setUserEdit(null);
+      setFolderEdit(null);
+      showMessage({ message, alertType: "success", toast: true });
+      notifyChanged();
+      markFresh();
+      reload();
+    },
+    [showMessage, notifyChanged, markFresh, reload],
+  );
+  const onUserOpenFull = useCallback((id?: string) => openLegacy("user", id ? "edit" : "new", id), []);
+  const onFolderOpenFull = useCallback(() => {
+    if (folderEdit) openLegacy("folder", "edit", folderEdit);
+    setFolderEdit(null);
+  }, [folderEdit]);
+
   const [rulesOpen, setRulesOpen] = useState(false);
   const buttons = useMemo<PageButton[]>(
     () => [
@@ -221,7 +292,7 @@ export default function CommPermBenchPage() {
     ],
     [onReloadClick, onReportOpen],
   );
-  const ctx = useMemo<BenchCtx | null>(() => (bench && base ? { bench, base, canLink, isSysadmin } : null), [bench, base, canLink, isSysadmin]);
+  const ctx = useMemo<BenchCtx | null>(() => (bench && base ? { bench, base, canLink, isSysadmin, popup } : null), [bench, base, canLink, isSysadmin, popup]);
 
   const { by, userId, groupId, roleId, objectId, menuId, menuSet } = sel;
   const cmp = look === "DRAFT";
@@ -493,7 +564,7 @@ export default function CommPermBenchPage() {
                 {by === "person" ? (
                   <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
                     <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
-                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} />
+                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} />
                     <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} />
                     {menuCol}
                     {preview}
@@ -510,6 +581,33 @@ export default function CommPermBenchPage() {
                 {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} onMerge={canEdit ? onMerge : undefined} onSplit={canEdit ? onSplit : undefined} />}
                 {roleAddOpen && <RoleAddModal roles={bench?.roles ?? []} groups={bench?.groups ?? []} onConfirm={onRoleAddConfirm} onClose={onRoleAddClose} />}
                 {editRoleId && bench?.roleById.get(editRoleId) && <RoleEditModal role={bench.roleById.get(editRoleId)!} base={base?.roleById.get(editRoleId)} onConfirm={onEditConfirm} onClose={onEditClose} />}
+                {groupEdit && bench && (!groupEdit.id || bench.groupById.get(groupEdit.id)) && (
+                  <GroupEditModal
+                    group={groupEdit.id ? bench.groupById.get(groupEdit.id) : undefined}
+                    base={groupEdit.id ? base?.groupById.get(groupEdit.id) : undefined}
+                    groupIds={bench.groups.map((g) => g.ROLE_GROUP_ID)}
+                    sysadminGroup={groupEdit.id ? groupGivesSysadmin(bench, groupEdit.id) : false}
+                    isSysadmin={isSysadmin}
+                    onConfirmAdd={onGroupAddConfirm}
+                    onConfirmEdit={onGroupEditConfirm}
+                    onClose={onGroupEditClose}
+                  />
+                )}
+                {userEdit && (
+                  <Suspense fallback={null}>
+                    <UserEditModal userId={userEdit.id} onSaved={onDirectSaved} onClose={onUserEditClose} onOpenFull={onUserOpenFull} />
+                  </Suspense>
+                )}
+                {folderEdit && (
+                  <Suspense fallback={null}>
+                    <FolderEditModal
+                      folderId={folderEdit}
+                      onSaved={(nm) => onDirectSaved(`폴더 「${nm}」을(를) 저장했습니다.`)}
+                      onClose={onFolderEditClose}
+                      onOpenFull={onFolderOpenFull}
+                    />
+                  </Suspense>
+                )}
                 {periodOpen && bench && <MemberAddModal bench={bench} userId={userId} groupId={groupId} today={today} onConfirm={onPeriodConfirm} onClose={onPeriodClose} />}
                 {mergeReq && <MergeModal api={api} keepRoleId={mergeReq.keep} retireRoleId={mergeReq.retire} roleName={roleNameOf} onConfirm={onMergeConfirm} onClose={onMergeClose} />}
                 {splitReq && <SplitModal api={api} roleId={splitReq.roleId} initialTp={splitReq.tp} roleName={roleNameOf} existingRoleIds={existingRoleIds} groupRoles={base?.groupRoles} onConfirm={onSplitConfirm} onClose={onSplitClose} />}

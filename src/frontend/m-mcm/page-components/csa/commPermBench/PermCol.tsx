@@ -291,6 +291,8 @@ function OpenRoles({ by, userId, roleId, objectId, allowed, objUnused, rolePerms
     const eff = effectivePerm(r, row, allowed, { roleUnused: unused, objUnused });
     const k = permDiffKind(basePerms.get(r)?.get(objectId), row);
     const gs = !byRole && userId ? groupsGivingRole(bench, userId, r) : [];
+    // 이 역할을 주는 그룹이 모두 사용 안 함이면 받지 못한다(서버 PermEvaluator groupActive 와 같다)
+    const grpOff = gs.length > 0 && gs.every((g) => bench.groupById.get(g)?.USE_TP === "N");
     const go = !byRole && r !== roleId && gs[0] && (
       <button type="button" className="pb-who" title="역할 칸에서 이 역할을 고릅니다" onClick={() => onGoRole(r, gs[0])}>
         고르기
@@ -298,9 +300,10 @@ function OpenRoles({ by, userId, roleId, objectId, allowed, objUnused, rolePerms
     );
     return (
       <li key={r} className={r === roleId ? "is-on" : ""}>
-        <RoleChip roleId={r} off={unused} />
+        <RoleChip roleId={r} off={unused || grpOff} />
         <span className="pb-btnlist">{eff.btn.length ? eff.btn.join(", ") : "(쓸 버튼 없음)"}</span>
         {unused && <span className="pb-st block">사용 안 함</span>}
+        {!unused && grpOff && <span className="pb-st block">그룹 사용 안 함</span>}
         {k && <StatusTag kind={k}>{OPEN_TAG[k]}</StatusTag>}
         {byRole ? (
           <small>받은 사람 {fmtNum(bench.roleById.get(r)?.USER_CNT ?? 0)}명</small>

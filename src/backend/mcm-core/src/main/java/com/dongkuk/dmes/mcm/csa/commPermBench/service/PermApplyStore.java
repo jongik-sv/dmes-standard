@@ -56,10 +56,27 @@ public interface PermApplyStore {
         }
     }
 
+    /**
+     * 역할 그룹 한 행 가운데 초안이 바꿀 수 있는 칸(TB_MCM_SEC_ROLEGROUP). null 칸은 null 그대로.
+     * {@link #patched} 가 「보낸 칸만 바꾼다」의 정본이다 — 서비스(바뀐 것이 있는지·이력 값)와 저장소(쓰기)가 같이 쓴다.
+     */
+    record GroupRow(String roleGroupNm, String roleGroupDesc, String useTp) {
+        /** attrs(roleGroupNm·roleGroupDesc·useTp) 가운데 있는 키만 바꾼 행. */
+        public GroupRow patched(Map<String, String> attrs) {
+            return new GroupRow(attrs.getOrDefault("roleGroupNm", roleGroupNm),
+                    attrs.getOrDefault("roleGroupDesc", roleGroupDesc), attrs.getOrDefault("useTp", useTp));
+        }
+    }
+
     // ── ROLEGROUP (TB_MCM_SEC_ROLEGROUP) ──
 
     /** 새 역할 그룹. USE_TP='Y', START_ACTIVE_DATE=지금. 이미 있는 ID 는 {@link #flush} 에서 제약 위반. */
     void insertRoleGroup(String roleGroupId, String roleGroupNm, String roleGroupDesc);
+
+    Optional<GroupRow> findRoleGroup(String roleGroupId);
+
+    /** 보낸 칸만 바꾼다({@link GroupRow#patched}). 기간 칸은 건드리지 않는다. 행이 없으면 false. */
+    boolean updateRoleGroup(String roleGroupId, Map<String, String> attrs);
 
     // ── ROLE (TB_MCM_SEC_ROLE) ──
 

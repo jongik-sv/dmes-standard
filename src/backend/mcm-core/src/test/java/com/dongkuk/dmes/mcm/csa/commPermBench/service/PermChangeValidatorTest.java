@@ -113,7 +113,7 @@ class PermChangeValidatorTest {
     void parseRejects() {
         for (Map<String, Object> r : List.of(
                 row("ROLE", "R1", "", "DEL"),
-                row("ROLEGROUP", "G2", "", "UPD"),
+                row("ROLEGROUP", "G2", "", "DEL"),
                 row("GRP_ROLE", "G1", "R1", "UPD"),
                 row("ROLE", "R2", "x", "ADD"),
                 row("USER_GRP", "u1", "", "ADD"))) {
@@ -173,6 +173,53 @@ class PermChangeValidatorTest {
         fails(row("ROLEGROUP", "G2", "", "ADD"), "PERM_BAD_VALUE: group:G2 roleGroupNm");
         validator.validate(List.of(newRole("R2", "ROLE_DESC", "열 글자인 목적 글")));
         validator.validate(List.of(row("ROLE", "R1", "", "UPD", "EXCEPT_RSN", "")));
+    }
+
+    @Test
+    @DisplayName("ROLEGROUP UPD: 보낸 칸만 attrs 로, 바꿀 칸 없음·빈 이름·빈 설명·길이·useTp 값은 PERM_BAD_VALUE")
+    void roleGroupUpd() {
+        List<PermChange> out = validator.validate(List.of(
+                row("ROLEGROUP", "G1", "", "UPD", "ROLE_GROUP_NM", "생산 그룹", "ROLE_GROUP_DESC", "생산 담당", "USE_TP", "N")));
+        assertThat(out.get(0).attrs()).containsExactly(Map.entry("roleGroupNm", "생산 그룹"),
+                Map.entry("roleGroupDesc", "생산 담당"), Map.entry("useTp", "N"));
+        validator.validate(List.of(row("ROLEGROUP", "G1", "", "UPD", "USE_TP", "Y")));
+        // ADD 는 USE_TP 를 읽지 않는다(넣을 때 늘 Y)
+        assertThat(PermChangeValidator.parse(List.of(row("ROLEGROUP", "G2", "", "ADD", "ROLE_GROUP_NM", "x", "USE_TP", "N")))
+                .get(0).attrs()).containsOnlyKeys("roleGroupNm");
+
+        fails(row("ROLEGROUP", "G1", "", "UPD"), "PERM_BAD_VALUE: group:G1 attrs");
+        fails(row("ROLEGROUP", "G1", "", "UPD", "ROLE_GROUP_NM", ""), "PERM_BAD_VALUE: group:G1 roleGroupNm");
+        fails(row("ROLEGROUP", "G1", "", "UPD", "ROLE_GROUP_NM", "가".repeat(101)), "PERM_BAD_VALUE: group:G1 roleGroupNm");
+        fails(row("ROLEGROUP", "G1", "", "UPD", "ROLE_GROUP_DESC", ""), "PERM_BAD_VALUE: group:G1 roleGroupDesc");
+        fails(row("ROLEGROUP", "G1", "", "UPD", "ROLE_GROUP_DESC", "가".repeat(301)), "PERM_BAD_VALUE: group:G1 roleGroupDesc");
+        fails(row("ROLEGROUP", "G1", "", "UPD", "USE_TP", "X"), "PERM_BAD_VALUE: group:G1 useTp");
+        validator.validate(List.of(row("ROLEGROUP", "G1", "", "UPD", "ROLE_GROUP_DESC", "가".repeat(300))));
+    }
+
+    @Test
+    @DisplayName("ROLEGROUP UPD: APPLY 는 DB 에 있는 그룹만(같은 요청의 ADD 와 함께 쓰면 V-008 중복)")
+    void roleGroupUpdTarget() {
+        List<PermChange> missing = PermChangeValidator.parse(List.of(row("ROLEGROUP", "G9", "", "UPD", "USE_TP", "N")));
+        assertThatThrownBy(() -> validator.check(missing, PermChangeValidator.Mode.APPLY))
+                .hasMessage("NOT_FOUND: 변경 대상이 없습니다: group:G9");
+        validator.check(PermChangeValidator.parse(List.of(row("ROLEGROUP", "G1", "", "UPD", "USE_TP", "N"))),
+                PermChangeValidator.Mode.APPLY);
+        assertThatThrownBy(() -> validator.validate(List.of(
+                row("ROLEGROUP", "G9", "", "ADD", "ROLE_GROUP_NM", "새 그룹"),
+                row("ROLEGROUP", "G9", "", "UPD", "USE_TP", "N")))).hasMessageStartingWith("PERM_BAD_VALUE: 같은 변경이 두 번");
+    }
+
+    @Test
+    @DisplayName("ROLEGROUP UPD: SYSADMIN 역할이 든 그룹(같은 초안의 GRP_ROLE ADD 포함)을 사용 안 함 = PERM_FORBIDDEN, 이름 변경·다시 사용은 통과")
+    void roleGroupUpdSysadmin() {
+        fails(row("ROLEGROUP", "G_ADM", "", "UPD", "USE_TP", "N"),
+                "PERM_FORBIDDEN: group:G_ADM 시스템관리자 역할이 든 그룹은 사용 안 함으로 바꿀 수 없습니다");
+        assertThatThrownBy(() -> validator.validate(List.of(
+                row("GRP_ROLE", "G1", "SYSADMIN", "ADD"),
+                row("ROLEGROUP", "G1", "", "UPD", "USE_TP", "N")))).hasMessageStartingWith("PERM_FORBIDDEN: group:G1 ");
+        validator.validate(List.of(row("ROLEGROUP", "G_ADM", "", "UPD", "ROLE_GROUP_NM", "관리자")));
+        validator.validate(List.of(row("ROLEGROUP", "G_ADM", "", "UPD", "USE_TP", "Y")));
+        validator.validate(List.of(row("ROLEGROUP", "G1", "", "UPD", "USE_TP", "N")));
     }
 
     @Test
