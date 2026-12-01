@@ -789,7 +789,7 @@ ul.bl { margin: 0; padding-left: 16px; display: flex; flex-direction: column; ga
       }).join("")}</tbody></table>`;
     } else {
       const lv = rmLive().filter((r) => !r.isNew);
-      $("rmGrid").innerHTML = `<div class="note" style="padding:8px 12px">역할끼리 권한 일치율 · 칸을 누르면 그 두 역할을 아래 「비교」로 · 90% 이상 주황, 100% 빨강</div><table class="rtable" style="min-width:0"><thead><tr><th></th>${lv.map((r) => `<th class="dup-cell" style="cursor:default">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>${lv.map((a) => `<tr style="cursor:default"><th style="text-align:left;white-space:nowrap">${esc(a.nm)}</th>${lv.map((b) => a === b ? '<td class="dup-cell faint" style="cursor:default">—</td>' : `<td class="dup-cell" data-pair="${a.id}|${b.id}" style="background:${rmHeat(simVal(a, b))}">${Math.round(simVal(a, b) * 100)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+      $("rmGrid").innerHTML = `<div class="note" style="padding:8px 12px">역할끼리 권한 일치율 · 일치율은 양쪽이 같아 아래 삼각형만 · 칸을 누르면 그 두 역할을 아래 「비교」로 · 90% 이상 주황, 100% 빨강</div><table class="rtable" style="min-width:0"><thead><tr><th></th>${lv.slice(0, -1).map((r) => `<th class="dup-cell" style="cursor:default">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>${lv.slice(1).map((a, i) => `<tr style="cursor:default"><th style="text-align:left;white-space:nowrap">${esc(a.nm)}</th>${lv.slice(0, -1).map((b, j) => j > i ? '<td class="dup-cell" style="cursor:default"></td>' : `<td class="dup-cell" data-pair="${a.id}|${b.id}" style="background:${rmHeat(simVal(a, b))}">${Math.round(simVal(a, b) * 100)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
     }
     // 오른쪽
     const c = rmCheck(cur);

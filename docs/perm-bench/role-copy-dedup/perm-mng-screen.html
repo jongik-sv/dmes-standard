@@ -466,9 +466,9 @@ main[hidden] { display: none !important; }
     $("cnt").textContent = `${vis.length}건`;
     if (view === "map") {
       const lv = live();
-      $("grid").innerHTML = `<div class="note" style="padding:8px 10px">역할끼리 권한 일치율(%) · 칸을 누르면 두 역할을 아래 「비교」로 · 90% 이상 주황 · 100% 빨강</div>
-        <table class="g static"><thead><tr><th></th>${lv.map((r) => `<th class="cell" title="${esc(r.nm)}">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>
-        ${lv.map((a) => `<tr><th style="position:static;text-align:left">${esc(a.nm)}</th>${lv.map((b) => { if (a === b) return '<td class="cell faint">—</td>'; const v = sim(a, b); return `<td class="cell" data-pair="${a.id}|${b.id}" style="background:${v >= 1 ? "var(--bad-soft)" : v >= 0.9 ? "var(--warn-soft)" : v >= 0.5 ? "var(--accent-soft)" : "transparent"}" title="${esc(a.nm)} ↔ ${esc(b.nm)} ${pct(v)}">${Math.round(v * 100)}</td>`; }).join("")}</tr>`).join("")}</tbody></table>`;
+      $("grid").innerHTML = `<div class="note" style="padding:8px 10px">역할끼리 권한 일치율(%) · 일치율은 양쪽이 같아 아래 삼각형만 · 칸을 누르면 두 역할을 아래 「비교」로 · 90% 이상 주황 · 100% 빨강</div>
+        <table class="g static"><thead><tr><th></th>${lv.slice(0, -1).map((r) => `<th class="cell" title="${esc(r.nm)}">${esc(r.nm)}</th>`).join("")}</tr></thead><tbody>
+        ${lv.slice(1).map((a, i) => `<tr><th style="position:static;text-align:left">${esc(a.nm)}</th>${lv.slice(0, -1).map((b, j) => { if (j > i) return '<td class="cell"></td>'; const v = sim(a, b); return `<td class="cell" data-pair="${a.id}|${b.id}" style="background:${v >= 1 ? "var(--bad-soft)" : v >= 0.9 ? "var(--warn-soft)" : v >= 0.5 ? "var(--accent-soft)" : "transparent"}" title="${esc(a.nm)} ↔ ${esc(b.nm)} ${pct(v)}">${Math.round(v * 100)}</td>`; }).join("")}</tr>`).join("")}</tbody></table>`;
       return;
     }
     $("grid").innerHTML = `<table class="g"><thead><tr><th>역할 ID</th><th>역할 이름</th><th>역할 설명</th><th>사용구분</th><th class="n">그룹 수</th><th class="n">받은 사람</th><th class="n">퍼미션</th><th class="nwc">종류</th><th class="nwc">가장 비슷한 역할</th><th class="nwc">점검</th><th class="nwc">정리</th></tr></thead><tbody>
