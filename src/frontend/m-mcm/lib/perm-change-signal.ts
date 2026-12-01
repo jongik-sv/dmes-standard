@@ -33,7 +33,8 @@ export type PermChangeScreen =
   | "commUserMng"
   | "commUserRoleCopy"
   | "commPermMng"
-  | "commPermBench";
+  | "commPermBench"
+  | "commTeamStdMng";
 
 export const PERM_CHANGE_EVENT = "dmes:perm-changed";
 export const PERM_CHANGE_STORAGE_KEY = "dmes:perm-changed";

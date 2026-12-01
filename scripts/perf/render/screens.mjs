@@ -251,6 +251,20 @@ export const SCREENS = [
     autoSearchAtEntry: true,
   },
   {
+    // p4-fe-team — 팀 기본 권한(csa/commTeamStdMng, 메뉴 = 4단계 백엔드 시드 「팀 기본 권한」). 진입하면 searchTeams 1 + 첫 팀의
+    // searchTeamStd·searchTeamMembers 를 부른다. 팀 코드·팀명은 화면에서 거르는 조회 칸이다. 인사 탭은 열 때만 조회한다.
+    id: "commTeamStdMng",
+    label: "팀 기본 권한",
+    trail: [/^공통관리$/, /^시스템관리$/, /^팀 기본 권한$/],
+    breadcrumb: "공통관리 > 시스템관리 > 팀 기본 권한",
+    listPanelTitle: "팀 목록",
+    /** count-renders ⑤ 입력 — 팀 코드 조회 칸(R12: 입력이 그리드를 다시 그리지 않아야 한다). 저장하지 않는다. */
+    formInput: '.search-field:has-text("팀 코드") input',
+    searchUrlPattern: /\/api\/mcm\/oasis\/commTeamStdMng\/searchTeams$/,
+    needsSearch: true,
+    autoSearchAtEntry: true,
+  },
+  {
     // perm-fe-b 새 설계(d02b2254f): 화면 제목 「퍼미션 관리」, 메뉴 이름은 시더 그대로 「PERMISSION 관리」.
     // 진입 호출 = lov 등 2건(조회 제외). 상세 = PermOnePane(퍼미션 한 줄), 버튼 권한 값은 shared TokenChipInput.
     // `/search$` 라 상세 조회 searchPermOne 은 조회 지표에 섞이지 않는다.

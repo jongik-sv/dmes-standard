@@ -23,6 +23,7 @@ export const PAGE_REGISTRY: Record<string, () => Promise<{ default: unknown }>> 
   "csa/commPermMng": () => import("@/page-components/csa/commPermMng/page"),
   "csa/commRoleGrpMng": () => import("@/page-components/csa/commRoleGrpMng/page"),
   "csa/commRoleMng": () => import("@/page-components/csa/commRoleMng/page"),
+  "csa/commTeamStdMng": () => import("@/page-components/csa/commTeamStdMng/page"),
   "csa/commUserMng": () => import("@/page-components/csa/commUserMng/page"),
   "csa/commUserRoleCopy": () => import("@/page-components/csa/commUserRoleCopy/page"),
   "csa/commWidgetMng": () => import("@/page-components/csa/commWidgetMng/page"),
