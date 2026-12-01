@@ -69,6 +69,12 @@ class CommUserMngUserTeamTest extends CommUserMngJpaTestBase {
         return hrEvtRepository.findById(evtId).orElseThrow().getProcSt();
     }
 
+    /** 사용자 화면에서 부서를 골라 저장. */
+    void saveDept(String userId, String empNo, String dept) {
+        inTx(() -> service.saveCmUser(List.of(row("rowStatus", "updated", "USER_ID", userId,
+                "USER_EMP_NO", empNo, "USER_NM", "이름" + userId, "DEPT_CD", dept))));
+    }
+
     List<SecUserTeam> rowsOf(String userId) {
         return teams.findByUserId(userId).stream()
                 .sorted(Comparator.comparing(SecUserTeam::getStartActiveDate).thenComparing(SecUserTeam::getDeptCd))
@@ -109,13 +115,64 @@ class CommUserMngUserTeamTest extends CommUserMngJpaTestBase {
         mainRow("m2", "A", today().minusMonths(1));
 
         for (String dept : List.of("B", "A", "B")) {
-            inTx(() -> service.saveCmUser(List.of(row("rowStatus", "updated", "USER_ID", "m2",
-                    "USER_EMP_NO", "200", "USER_NM", "이름m2", "DEPT_CD", dept))));
+            saveDept("m2", "200", dept);
         }
 
         assertThat(rowsOf("m2")).filteredOn(t -> UserTeamPeriod.live(t, UserTeamPeriod.now()))
                 .extracting(SecUserTeam::getDeptCd, SecUserTeam::getTeamTp)
                 .containsExactlyInAnyOrder(tuple("A", "PREV"), tuple("B", "MAIN"));
+    }
+
+    @Test
+    @DisplayName("같은 날 잘못 고른 팀 B 를 C 로 정정 — B 는 유예 없이 전날로 닫고, 원래 팀 A 만 이전 팀")
+    void sameDayCorrectionGivesNoGrace() {
+        emp("m4", "500", "A");
+        mainRow("m4", "A", today().minusMonths(1));
+
+        for (String dept : List.of("B", "C")) {
+            saveDept("m4", "500", dept);
+        }
+
+        assertThat(rowsOf("m4"))
+                .extracting(SecUserTeam::getDeptCd, SecUserTeam::getTeamTp, SecUserTeam::getEndActiveDate)
+                .containsExactlyInAnyOrder(
+                        tuple("A", "PREV", day(today().plusMonths(1).minusDays(1))),
+                        tuple("B", "MAIN", day(today().minusDays(1))),
+                        tuple("C", "MAIN", null));
+    }
+
+    @Test
+    @DisplayName("V34 · 시드의 처음 반영 줄은 시작이 오늘이어도 있던 팀 — 적용 당일에 옮겨도 이전 팀 유예를 받는다")
+    void initialRowKeepsGraceOnApplyDay() {
+        emp("m7", "800", "A");
+        mainRow("m7", "A", today());
+        SecUserTeam initial = rowsOf("m7").get(0);
+        initial.setRsn("처음 반영(V34)");
+        teams.save(initial);
+
+        saveDept("m7", "800", "B");
+
+        assertThat(rowsOf("m7"))
+                .extracting(SecUserTeam::getDeptCd, SecUserTeam::getTeamTp, SecUserTeam::getEndActiveDate)
+                .containsExactlyInAnyOrder(
+                        tuple("A", "PREV", day(today().plusMonths(1).minusDays(1))),
+                        tuple("B", "MAIN", null));
+    }
+
+    @Test
+    @DisplayName("계정 재생성은 주 팀을 넣고, 부서가 그대로인 저장도 빠진 주 팀을 채운다")
+    void reRegisterAndSelfHeal() {
+        emp("m5", "600", "A");
+        saveDept("m5", "600", "A");
+        assertThat(rowsOf("m5"))
+                .extracting(SecUserTeam::getDeptCd, SecUserTeam::getTeamTp, SecUserTeam::getStartActiveDate)
+                .containsExactly(tuple("A", "MAIN", day(today())));
+
+        emp("m6", "700", "A");
+        inTx(() -> service.reRegCmUser(List.of(row("USER_ID", "m6", "USER_EMP_NO", "700", "USER_NM", "이름m6"))));
+        assertThat(rowsOf("m6"))
+                .extracting(SecUserTeam::getDeptCd, SecUserTeam::getTeamTp, SecUserTeam::getEndActiveDate)
+                .containsExactly(tuple("A", "MAIN", null));
     }
 
     @Test

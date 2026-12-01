@@ -312,13 +312,23 @@ public class CommUserMngSaveService {
             entity.setPwdExpiryExemptYn(yn(row.get("PWD_EXPIRY_EXEMPT_YN")));
         }
         secUserRepository.save(entity);
-        // 부서를 바꿔 저장하면 발령(MOVE)과 같은 규칙, 발령일 = 오늘. 부서를 비우면 옛 주 팀만 이전 팀이 된다
-        if (row.containsKey("DEPT_CD") && !Objects.equals(blankToNull(deptBefore), blankToNull(entity.getDeptCd()))
-                && lifecycle.stateOf(entity) != AccountState.RETIRED) {
-            teamSync.move(entity.getUserId(), entity.getDeptCd(), LocalDate.now(UserTeamPeriod.KST), null,
-                    "사용자 화면 부서 변경");
+        // 부서를 바꿔 저장하면 발령(MOVE)과 같은 규칙, 발령일 = 오늘. 부서를 비우면 옛 주 팀만 이전 팀이 된다.
+        // 부서가 그대로여도 이어지는 주 팀 줄이 없으면 채운다
+        if (row.containsKey("DEPT_CD") && lifecycle.stateOf(entity) != AccountState.RETIRED) {
+            if (!Objects.equals(blankToNull(deptBefore), blankToNull(entity.getDeptCd()))) {
+                teamSync.move(entity.getUserId(), entity.getDeptCd(), LocalDate.now(UserTeamPeriod.KST), null,
+                        "사용자 화면 부서 변경");
+            } else {
+                ensureMainTeam(entity, "사용자 저장");
+            }
         }
         return true;
+    }
+
+    /** 인사 휴직 · 퇴직이 아니면(HR_ST 비었거나 ACTIVE) 부서의 주 팀 소속(오늘부터)을 채운다. 이미 있으면 그대로. */
+    private void ensureMainTeam(SecUser u, String rsn) {
+        if (u.getHrSt() != null && !AccountState.HR_ACTIVE.equals(u.getHrSt())) return;
+        teamSync.ensureMain(u.getUserId(), u.getDeptCd(), LocalDate.now(UserTeamPeriod.KST), null, rsn);
     }
 
     private static String blankToNull(String s) {
@@ -372,6 +382,7 @@ public class CommUserMngSaveService {
      *   <li>updateReRegUser — START_ACTIVE_DATE=today / END_ACTIVE_DATE=9999-12-31 / USE_TP=Y</li>
      *   <li>updateReRegUserCnt < 1 → UserException ("사용자 정보 업데이트에 실패했습니다.")</li>
      *   <li>역할그룹 회수·잠금 해제(D7 — 역할 없이 새로 시작, 2026-11-28)</li>
+     *   <li>부서가 있고 HR_ST 가 비었거나 ACTIVE 면 주 팀 소속(오늘부터)</li>
      *   <li>mergeCommonPwdInit (bcrypt 임시 비밀번호 + bcrypt(USER_ID+USER_EMP_NO)) — 마지막 변경일 빈칸, 7일 기한</li>
      *   <li>TB_MCM_SEC_USER_HIS insert — PROC_TYPE='C', PROC_CASE='M'</li>
      * </ol>
@@ -402,6 +413,8 @@ public class CommUserMngSaveService {
                     lifecycle.revokeRoleGroups(userId, "계정 재생성 — 역할 없이 시작");
                     secUserRepository.clearLock(userId);
                     pwdWriter.resetToInitial(userId, userEmpNo, true);
+                    // 팀 표준은 부서에서 계산한다(D46) — 「역할 없이 시작」(D7)은 개인 역할그룹에만 해당한다
+                    if (existing != null) ensureMainTeam(existing, "계정 재생성");
                     // 2026-06-04 — INF_REQ_NO / DESCRIPTION 정책 제거. null 적재.
                     saveUserHis(userId, currentYyyymmdd(), "C", "M",
                             strOf(row.get("USER_NM")), null, null);

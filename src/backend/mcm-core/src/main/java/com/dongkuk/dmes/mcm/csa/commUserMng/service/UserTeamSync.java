@@ -33,6 +33,7 @@ import java.util.UUID;
  *   <li>기준 날짜는 부르는 쪽이 준다(인사 = 발령일, 화면 = 오늘 KST). 처리 시각을 쓰지 않아 재시도가 늦어도 결과가 같다</li>
  *   <li>시작 · 종료는 날짜 0시로 넣는다. 종료가 0시면 그날 끝까지다({@link UserTeamPeriod})</li>
  *   <li>종료일은 당기기만 한다 — 두 번 처리해도 결과가 같다</li>
+ *   <li>이전 팀 유예는 하루 이상 있던 팀에만 준다 — 옛 주 팀이 발령일에 시작한 줄(같은 날 정정 · 되돌림)이면 전날로 닫는다</li>
  *   <li>(사람, 팀, 시작일)이 같은 줄이 있으면 새로 넣지 않고 그 줄을 다시 MAIN 으로 쓴다(유일 인덱스, 같은 날 A → B → A)</li>
  *   <li>바뀐 팀(옛 팀 ∪ 새 팀)의 팀 표준 그룹이 가진 역할로 커밋 뒤 {@link RoleChangedEvent} 를 낸다. 역할이 없으면 내지 않는다</li>
  * </ul>
@@ -43,6 +44,8 @@ public class UserTeamSync {
     /** 발령 뒤 이전 팀 표준을 더 받는 기간(D45). */
     private static final int PREV_MONTHS = 1;
     private static final int RSN_MAX = 300;
+    /** V34 · 시드가 처음 만든 줄의 사유 앞말 — 시작일이 적용일일 뿐, 그 전부터 있던 팀이다. */
+    private static final String INITIAL_RSN = "처음 반영";
 
     private final SecUserTeamRepository teams;
     private final SecDeptRoleGroupRepository deptGroups;
@@ -65,7 +68,8 @@ public class UserTeamSync {
     }
 
     /**
-     * 부서 이동. 살아 있는 MAIN → PREV(종료 = day + 1개월 - 1일), 새 팀의 살아 있는 줄은 day - 1일로 닫고 새 MAIN(시작 = day).
+     * 부서 이동. 살아 있는 MAIN → PREV(종료 = day + 1개월 - 1일, 발령일에 처음 들어간 팀이면 유예 없이 day - 1일로 닫음),
+     * 새 팀의 살아 있는 줄은 day - 1일로 닫고 새 MAIN(시작 = day).
      * 살아 있는 MAIN 이 이미 새 팀이면 아무것도 하지 않는다. 새 팀이 비면 MAIN → PREV 만 한다.
      */
     void move(String userId, String newDeptCd, LocalDate day, String evtId, String rsn) {
@@ -79,8 +83,12 @@ public class UserTeamSync {
 
         Set<String> touched = new LinkedHashSet<>();
         for (SecUserTeam t : mains) {
-            t.setTeamTp(SecUserTeam.TP_PREV);
-            shorten(t, day.plusMonths(PREV_MONTHS).minusDays(1));
+            if (heldBefore(t, rows, day)) {
+                t.setTeamTp(SecUserTeam.TP_PREV);
+                shorten(t, day.plusMonths(PREV_MONTHS).minusDays(1));
+            } else {
+                shorten(t, day.minusDays(1));
+            }
             t.setRsn(clip(rsn));
             teams.save(t);
             touched.add(t.getDeptCd());
@@ -92,7 +100,7 @@ public class UserTeamSync {
         publishFor(touched);
     }
 
-    /** 입사 · 계정 생성. 부서가 있고 day 뒤에도 이어지는 MAIN 이 없으면 MAIN(시작 = day)을 넣는다. */
+    /** 입사 · 계정 생성 · 계정 재생성 · 사용자 저장의 빠진 줄 채우기. 부서가 있고 day 뒤에도 이어지는 MAIN 이 없으면 MAIN(시작 = day)을 넣는다. */
     void ensureMain(String userId, String deptCd, LocalDate day, String evtId, String rsn) {
         String dept = blankToNull(deptCd);
         if (dept == null || applied(userId, evtId)) return;
@@ -148,8 +156,20 @@ public class UserTeamSync {
         main.setTeamTp(SecUserTeam.TP_MAIN);
         main.setEndActiveDate(null);
         main.setRsn(clip(rsn));
-        main.setEvtId(evtId);
+        // 다시 쓰는 줄의 인사 정보 아이디는 지우지 않는다 — 지우면 그 발령을 다시 처리할 때 또 반영된다
+        if (evtId != null) main.setEvtId(evtId);
         teams.save(main);
+    }
+
+    /**
+     * 이 주 팀에 day 전부터 있었는가. day 에 시작한 줄이라도 같은 팀의 앞 줄이 전날까지 이어졌으면
+     * (같은 날 다른 팀으로 갔다가 돌아온 경우) 있던 팀이다. 처음 반영 줄도 있던 팀이다.
+     */
+    private static boolean heldBefore(SecUserTeam main, List<SecUserTeam> rows, LocalDate day) {
+        if (!main.getStartActiveDate().toLocalDate().equals(day)) return true;
+        if (main.getRsn() != null && main.getRsn().startsWith(INITIAL_RSN)) return true;
+        return rows.stream().anyMatch(t -> t != main && main.getDeptCd().equals(t.getDeptCd())
+                && t.getStartActiveDate().toLocalDate().isBefore(day) && openOn(t, day.minusDays(1)));
     }
 
     /** 종료가 day 이후(그날 포함)이거나 없다. */
