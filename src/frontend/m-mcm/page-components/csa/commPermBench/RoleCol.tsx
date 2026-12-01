@@ -8,8 +8,8 @@
 import { memo, useMemo, useState, type ReactNode } from "react";
 import { IconArrowsDiff, IconPencil, IconPlus, IconShieldCheck } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
-import { COL_SORT_DEFAULT, fmtNum, foundHint, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
-import { ColSort, LegacyIconButton, OffEye, Panel, RoleChip, StatusTag, useBench } from "./parts";
+import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
+import { ColSort, GroupInitials, LegacyIconButton, Panel, RoleChip, SimEye, StatusTag, useBench } from "./parts";
 import { linkDiffKind } from "./draft";
 import { PERM_SYSADMIN_ROLE_ID, type BenchRoleRow } from "./types";
 import { roleSimChips, useRoleSim, type RoleSimRow } from "./ObjRolesPanel";
@@ -17,12 +17,12 @@ import { roleSimChips, useRoleSim, type RoleSimRow } from "./ObjRolesPanel";
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 그룹에 넣고 빼는 일은 SYSADMIN 사용자만 합니다";
 const FIND_LABEL = "역할 이름·ROLE_ID 찾기";
 
-/** 역할 칸 칩(동일 역할 / 유사 n% / 폴더 N곳). 자료 = searchRoleSimilar(지연). */
+/** 역할 칸 칩(동일 역할 / 유사 n%). 자료 = searchRoleSimilar(지연). 폴더 수 칩은 역할 칸에 두지 않는다(2026-12-01 사용자 결정 — 고르면 보인다). */
 function SimChips({ row }: { row: RoleSimRow | undefined }) {
   const { bench } = useBench();
   return (
     <>
-      {roleSimChips(row, (id) => bench.roleById.get(id)?.ROLE_NM ?? id).map((c) => (
+      {roleSimChips(row, (id) => bench.roleById.get(id)?.ROLE_NM ?? id).filter((c) => c.key !== "folder").map((c) => (
         <StatusTag key={c.key} kind={c.kind} title={c.title}>
           {c.text}
         </StatusTag>
@@ -105,7 +105,9 @@ function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { role
   );
 }
 
-export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole, onEditRole, off, onToggleOff }: {
+export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole, onEditRole, sim: eye, onToggleOff }: {
+  /** 보는 사람 — 다른 소속 그룹에서 받은 역할을 체크(잠김)로 보이고, 역할 뒤에 주는 그룹 칩을 붙인다. */
+  userId?: string | null;
   groupId: string | null;
   roleId: string | null;
   canEdit: boolean;
@@ -118,13 +120,21 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   onAddRole?: () => void;
   /** 「편집」 — 역할 편집 창을 연다(창은 page 몫). 없으면 버튼 없음. */
   onEditRole?: (roleId: string) => void;
-  /** 사람 기준 미리보기에서 끈 역할(눈 아이콘). 없으면 눈 아이콘을 그리지 않는다. */
-  off?: ReadonlySet<string>;
-  onToggleOff?: (roleId: string) => void;
+  /** 사람 기준 미리보기 눈 아이콘 — off = 끈 받은 역할, on = 켠(안 받았는데 더한) 역할. 없으면 눈 아이콘을 그리지 않는다. */
+  sim?: { off: ReadonlySet<string>; on: ReadonlySet<string> };
+  /** held = 그 사람이 지금 받은 역할인가. */
+  onToggleOff?: (roleId: string, held: boolean) => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const sim = useRoleSim(base);
   const inGroup = rolesOfGroup(bench, groupId);
+  // 역할 → 그 사람에게 그 역할을 주는 소속 그룹
+  const givers = useMemo(() => {
+    const m = new Map<string, string[]>();
+    if (!userId) return m;
+    for (const g of groupsOfUser(bench, userId)) for (const r of rolesOfGroup(bench, g)) m.set(r, [...(m.get(r) ?? []), g]);
+    return m;
+  }, [bench, userId]);
   const wasIn = rolesOfGroup(base, groupId);
   const { list, note, input, sortBtn } = useRoleFind(bench.roles, roleId);
 
@@ -154,12 +164,17 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
           const cur = r.ROLE_ID === roleId;
           const chg = linkDiffKind(wasIn.includes(r.ROLE_ID), on);
           const sysLock = !isSysadmin && r.ROLE_ID === PERM_SYSADMIN_ROLE_ID;
+          const gs = givers.get(r.ROLE_ID) ?? [];
+          const held = gs.length > 0;
+          // 고른 그룹에는 없지만 다른 소속 그룹에서 이미 받은 역할 — 체크(잠김)로 보여 중복 부여를 막는다
+          const viaOther = !on && held;
+          const otherTip = viaOther ? `다른 역할 그룹(${gs.map((g) => bench.groupById.get(g)?.ROLE_GROUP_NM ?? g).join(", ")})에서 이미 받은 역할입니다` : undefined;
           return (
-            <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}${on && off?.has(r.ROLE_ID) ? " is-offv" : ""}`} title={r.ROLE_DESC?.trim() || undefined}>
-              <span title={canEdit && sysLock ? SYS_LOCK : undefined}>
+            <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}${held && eye?.off.has(r.ROLE_ID) ? " is-offv" : ""}`} title={r.ROLE_DESC?.trim() || undefined}>
+              <span title={canEdit && sysLock ? SYS_LOCK : otherTip}>
                 <Checkbox
-                  checked={on}
-                  disabled={!canEdit || sysLock}
+                  checked={on || viaOther}
+                  disabled={!canEdit || sysLock || viaOther}
                   aria-label={`${r.ROLE_NM}을(를) 그룹에 넣기`}
                   onChange={(v) => onToggleGroupRole(r.ROLE_ID, v)}
                 />
@@ -167,6 +182,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
               <button type="button" className="pb-pick__nm" disabled={!on} onClick={() => onSelect(r.ROLE_ID)} aria-pressed={cur}>
                 <span>
                   <RoleChip roleId={r.ROLE_ID} />
+                  <GroupInitials groupIds={gs} title={(names) => `이 사람이 받는 역할 그룹: ${names}`} />
                   {r.USE_TP === "N" && <StatusTag kind="block">사용 안 함</StatusTag>}
                   <KindChips row={r} />
                   <SimChips row={sim?.get(r.ROLE_ID)} />
@@ -180,7 +196,9 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
                   {permCntText(r.PERM_CNT)} · 사람 {fmtNum(r.USER_CNT)}명
                 </small>
               </button>
-              {on && onToggleOff && <OffEye off={!!off?.has(r.ROLE_ID)} name={r.ROLE_NM} onToggle={() => onToggleOff(r.ROLE_ID)} />}
+              {eye && onToggleOff && (
+                <SimEye held={held} active={held ? eye.off.has(r.ROLE_ID) : eye.on.has(r.ROLE_ID)} name={r.ROLE_NM} onToggle={() => onToggleOff(r.ROLE_ID, held)} />
+              )}
               {cur && <span className="pb-pick__go">›</span>}
             </div>
           );

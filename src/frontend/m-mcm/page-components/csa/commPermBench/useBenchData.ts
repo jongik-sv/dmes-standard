@@ -64,23 +64,44 @@ export interface BenchData {
 }
 
 /**
- * 사람 기준 미리보기에서 끈(눈 아이콘) 그룹·역할의 키 꼬리 — `!g=G1,G2;r=R1`(정렬). 둘 다 비면 "" 라 키가 예전과 같다.
- * 끈 것이 있으면 트리·explain 을 따로 읽는다(서버가 계산에만 사용 안 함으로 얹는다, 초안·DB 는 그대로).
+ * 사람 기준 미리보기 눈 아이콘의 키 꼬리 — 끈 것 `!g=G1,G2;r=R1`, 켠 것이 있으면 `;ag=G3;ar=R7` 를 붙인다(정렬).
+ * 모두 비면 "" 라 키가 예전과 같다. 꼬리가 있으면 트리·explain 을 따로 읽는다(서버가 계산에만 얹는다, 초안·DB 는 그대로).
+ * - 끈 그룹·역할(groups·roles) = 사용 안 함으로 계산. 켠 그룹·역할(onGroups·onRoles) = 그 사람이 받았다고 보고 계산.
  */
 export interface OffSet {
   groups: ReadonlySet<string>;
   roles: ReadonlySet<string>;
+  onGroups?: ReadonlySet<string>;
+  onRoles?: ReadonlySet<string>;
 }
+const sortedOf = (s?: ReadonlySet<string>): string => (s ? [...s].sort().join(",") : "");
 export const offSpec = (off?: OffSet): string => {
-  const g = off ? [...off.groups].sort() : [];
-  const r = off ? [...off.roles].sort() : [];
-  return g.length || r.length ? `!g=${g.join(",")};r=${r.join(",")}` : "";
+  if (!off) return "";
+  const g = sortedOf(off.groups);
+  const r = sortedOf(off.roles);
+  const ag = sortedOf(off.onGroups);
+  const ar = sortedOf(off.onRoles);
+  if (!g && !r && !ag && !ar) return "";
+  return `!g=${g};r=${r}${ag || ar ? `;ag=${ag};ar=${ar}` : ""}`;
 };
+export interface SimParams {
+  offGroupIds?: string;
+  offRoleIds?: string;
+  onGroupIds?: string;
+  onRoleIds?: string;
+}
+const SPEC_PARAM: Record<string, keyof SimParams> = { g: "offGroupIds", r: "offRoleIds", ag: "onGroupIds", ar: "onRoleIds" };
 /** 키 꼬리 → 서버 인자. 꼬리가 없으면 빈 객체. */
-export function offParams(spec: string): { offGroupIds?: string; offRoleIds?: string } {
-  const m = /^!g=([^;]*);r=(.*)$/.exec(spec);
-  if (!m) return {};
-  return { ...(m[1] ? { offGroupIds: m[1] } : {}), ...(m[2] ? { offRoleIds: m[2] } : {}) };
+export function offParams(spec: string): SimParams {
+  if (!spec.startsWith("!")) return {};
+  const out: SimParams = {};
+  for (const part of spec.slice(1).split(";")) {
+    const at = part.indexOf("=");
+    const name = SPEC_PARAM[part.slice(0, at)];
+    const v = part.slice(at + 1);
+    if (at > 0 && name && v) out[name] = v;
+  }
+  return out;
 }
 /** 키에서 꼬리(`!…`)를 뗀다. */
 const splitSpec = (key: string, from: number): [string, string] => {

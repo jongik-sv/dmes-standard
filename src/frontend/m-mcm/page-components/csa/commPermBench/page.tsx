@@ -71,6 +71,14 @@ const ROLE_COLUMNS: ResizableColumnDef[] = [
   { key: "preview", width: 860 },
 ];
 
+/** 미리보기 위 눈 아이콘 안내 — 뺀 것·더한 것 수. */
+function simNoteText(off: { groups: ReadonlySet<string>; roles: ReadonlySet<string>; onGroups: ReadonlySet<string>; onRoles: ReadonlySet<string> }): string {
+  const parts: string[] = [];
+  if (off.groups.size || off.roles.size) parts.push(`미리보기에서 뺀 것 — 그룹 ${off.groups.size} · 역할 ${off.roles.size}.`);
+  if (off.onGroups.size || off.onRoles.size) parts.push(`받았다고 보고 더한 것 — 그룹 ${off.onGroups.size} · 역할 ${off.onRoles.size}.`);
+  return parts.join(" ");
+}
+
 const PHASE_TEXT = { 1: "1단계 · 보기만", 2: "2단계 · 편집과 시뮬레이션", 3: "3단계 · 편집 · 원래 프로그램 링크" } as const;
 
 export default function CommPermBenchPage() {
@@ -307,9 +315,11 @@ export default function CommPermBenchPage() {
   const userTree = by === "person" && userId ? menuTrees.get(userTreeKey(userId, menuSet, offSpec)) : undefined;
   const curPreviewTree = by === "person" ? userTree : roleTree;
   const draftPreviewTree = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId, menuSet, offSpec) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
-  const offCount = off.groups.size + off.roles.size;
-  const onOffGroup = useCallback((id: string) => toggleOff("group", id), [toggleOff]);
-  const onOffRole = useCallback((id: string) => toggleOff("role", id), [toggleOff]);
+  const offCount = off.groups.size + off.roles.size + off.onGroups.size + off.onRoles.size;
+  const onOffGroup = useCallback((id: string, held: boolean) => toggleOff("group", id, held), [toggleOff]);
+  const onOffRole = useCallback((id: string, held: boolean) => toggleOff("role", id, held), [toggleOff]);
+  const groupSim = useMemo(() => ({ off: off.groups, on: off.onGroups }), [off.groups, off.onGroups]);
+  const roleSim = useMemo(() => ({ off: off.roles, on: off.onRoles }), [off.roles, off.onRoles]);
   const probeUserId = base?.users[0]?.USER_ID ?? "";
   const exKey = objectId ? (by === "person" && userId ? explainKey(userId, objectId, offSpec) : explainKey(probeUserId, objectId)) : "";
   const curExplain = exKey ? explains.get(exKey) : undefined;
@@ -477,7 +487,7 @@ export default function CommPermBenchPage() {
     by === "person" && offCount > 0 ? (
       <div className="pb-offnote" role="status">
         <span>
-          미리보기에서 뺀 것 — 그룹 {off.groups.size} · 역할 {off.roles.size}. 이 사람이 그것 없이 받는 권한입니다(초안·DB 는 그대로).
+          {simNoteText(off)} 초안·DB 는 그대로입니다.
         </span>
         <Button size="mini" onClick={clearOff}>
           모두 다시 넣기
@@ -586,8 +596,8 @@ export default function CommPermBenchPage() {
                 {by === "person" ? (
                   <ResizableColumns key="person" ref={rzRef} columns={personCols} storageKey={foldStorageKey(`${SCREEN_ID}:work-person`, PERSON_COLUMNS, fold.folded)} style={WORK_STYLE} testId="pb-work">
                     <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
-                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} off={off.groups} onToggleOff={onOffGroup} />
-                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} off={off.roles} onToggleOff={onOffRole} />
+                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} sim={groupSim} onToggleOff={onOffGroup} />
+                    <RoleCol userId={userId} groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} sim={roleSim} onToggleOff={onOffRole} />
                     {menuCol}
                     {preview}
                   </ResizableColumns>

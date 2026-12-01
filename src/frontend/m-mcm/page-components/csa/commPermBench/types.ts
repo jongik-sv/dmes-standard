@@ -128,6 +128,9 @@ export interface SearchMenuTreeParams {
   /** 사람 기준 미리보기에서 끈(눈 아이콘) 역할 그룹·역할 ID(쉼표). 계산에만 사용 안 함으로 얹는다 — 초안·DB 는 그대로. */
   offGroupIds?: string;
   offRoleIds?: string;
+  /** 사람 기준 미리보기에서 켠(눈 아이콘) 역할 그룹·역할 ID(쉼표). 그 사람이 받았다고 보고 계산한다 — 초안·DB 는 그대로. */
+  onGroupIds?: string;
+  onRoleIds?: string;
 }
 
 export interface BenchMenuRow {
@@ -172,6 +175,9 @@ export interface ExplainParams {
   /** 사람 기준 미리보기에서 끈(눈 아이콘) 역할 그룹·역할 ID(쉼표). 계산에만 사용 안 함으로 얹는다 — 초안·DB 는 그대로. */
   offGroupIds?: string;
   offRoleIds?: string;
+  /** 사람 기준 미리보기에서 켠(눈 아이콘) 역할 그룹·역할 ID(쉼표). 그 사람이 받았다고 보고 계산한다 — 초안·DB 는 그대로. */
+  onGroupIds?: string;
+  onRoleIds?: string;
 }
 
 export interface ExplainButtonRow {

@@ -9,7 +9,7 @@ import { IconChevronsLeft, IconEye, IconEyeOff, IconPencil } from "@tabler/icons
 import { Button } from "@dk-oasis/shared/form";
 import { SortToggle, type SortState } from "@dk-oasis/shared/sort-toggle";
 import { legacyTip, openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
-import { COL_SORT_OPTIONS, roleColorIndex, type BenchIndex, type ColSortKey } from "./model";
+import { COL_SORT_OPTIONS, roleColorIndex, roleInitial, type BenchIndex, type ColSortKey } from "./model";
 
 /** 작업대 자료 색인 + 3단계 링크 사용 여부. 자료를 다 읽은 뒤에만 그린다. */
 export interface BenchCtx {
@@ -180,19 +180,27 @@ export function FolderPen({ folderId, name, canLink }: { folderId: string; name:
 }
 
 /**
- * 사람 기준 항목의 눈 아이콘(2026-12-01) — 켜짐 = 미리보기에 넣음, 꺼짐 = 미리보기에서 빼고 본다(초안·DB 는 그대로).
- * 줄 고르기·체크로 번지지 않게 이벤트를 멈춘다(메뉴 칸 그리드 줄 클릭 포함).
+ * 사람 기준 항목의 눈 아이콘(2026-12-01) — 미리보기 계산만 바꾼다(초안·DB 는 그대로).
+ * - 받은 것(held): 켜짐 = 넣음(기본), 누르면 뺌(주황).
+ * - 안 받은 것: 꺼짐(흐림, 기본), 누르면 받았다고 보고 더함(초록).
+ * 줄 고르기·체크로 번지지 않게 이벤트를 멈춘다.
  */
-export function OffEye({ off, name, onToggle }: { off: boolean; name: string; onToggle: () => void }) {
-  const tip = off
-    ? `「${name}」 미리보기 계산에서 뺐습니다(초안·DB 는 그대로) — 누르면 다시 넣습니다`
-    : `「${name}」 미리보기 계산에서 빼고 보기(초안·DB 는 그대로)`;
+export function SimEye({ held, active, name, onToggle }: { held: boolean; active: boolean; name: string; onToggle: () => void }) {
+  const tip = held
+    ? active
+      ? `「${name}」 미리보기 계산에서 뺐습니다(초안·DB 는 그대로) — 누르면 다시 넣습니다`
+      : `「${name}」 미리보기 계산에서 빼고 보기(초안·DB 는 그대로)`
+    : active
+      ? `「${name}」 받았다고 보고 미리보기를 계산하는 중(초안·DB 는 그대로) — 누르면 뺍니다`
+      : `「${name}」 받았다고 보고 미리보기 계산(초안·DB 는 그대로)`;
+  const shown = held !== active;
+  const cls = held ? (active ? " is-off" : "") : active ? " is-add" : " is-idle";
   return (
     <button
       type="button"
-      className={`pb-eye${off ? " is-off" : ""}`}
+      className={`pb-eye${cls}`}
       aria-label={tip}
-      aria-pressed={!off}
+      aria-pressed={shown}
       title={tip}
       data-pb-stop="1"
       onClick={(e) => {
@@ -200,8 +208,24 @@ export function OffEye({ off, name, onToggle }: { off: boolean; name: string; on
         onToggle();
       }}
     >
-      {off ? <IconEyeOff size={14} stroke={2} aria-hidden /> : <IconEye size={14} stroke={2} aria-hidden />}
+      {shown ? <IconEye size={14} stroke={2} aria-hidden /> : <IconEyeOff size={14} stroke={2} aria-hidden />}
     </button>
+  );
+}
+
+/** 역할 그룹 한 글자 칩(미리보기 메뉴 줄 끝 역할 칩과 같은 모양). 색 = 그룹 목록 순서. */
+export function GroupInitials({ groupIds, title }: { groupIds: readonly string[]; title?: (names: string) => string }) {
+  const { bench } = useBench();
+  if (!groupIds.length) return null;
+  const nm = (g: string) => bench.groupById.get(g)?.ROLE_GROUP_NM ?? g;
+  return (
+    <span className="pb-gones" title={title?.(groupIds.map(nm).join(", "))}>
+      {groupIds.map((g) => (
+        <span key={g} className={`pb-rchip pb-rone pb-rc${Math.max(0, bench.groups.findIndex((x) => x.ROLE_GROUP_ID === g)) % 12}`}>
+          {roleInitial(nm(g))}
+        </span>
+      ))}
+    </span>
   );
 }
 
