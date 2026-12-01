@@ -16,9 +16,9 @@ const names = { user: (i: string) => `U${i}`, group: (i: string) => `G${i}`, rol
 
 describe("PermChange attrs 왕복", () => {
   it("평평한 칸 ↔ attrs, 옛 초안(attrs 없음)은 {} 로 읽고 ROLE 의 빈 KEY2 를 받는다", () => {
-    const row = roleAddRow("R_NEW", { roleNm: "새 역할", roleDesc: "목적을 열 자 넘게 적음", roleKindTp: "A" });
+    const row = roleAddRow("R_NEW", { roleNm: "새 역할", roleDesc: "목적을 열 자 넘게 적음" });
     const dc = toDraftChange(row);
-    expect(dc.attrs).toEqual({ roleNm: "새 역할", roleDesc: "목적을 열 자 넘게 적음", roleKindTp: "A" });
+    expect(dc.attrs).toEqual({ roleNm: "새 역할", roleDesc: "목적을 열 자 넘게 적음" });
     expect(fromDraftChange(dc)).toEqual(row);
     // 빈 글 endDate(상시로 되돌림)도 값으로 남는다
     expect(toDraftChange(userGrpEndRow("u", "g", "", "복귀")).attrs).toEqual({ endDate: "", periodRsn: "복귀" });
@@ -42,7 +42,7 @@ describe("새 역할·그룹 합치기", () => {
     d = putChange(d, userGrpEndRow("u1", "G1", "2027-02-28", "팀 이동")); // 소속 기간 줄은 목록을 안 바꾼다
     const idx = overlayBench(base, d);
     expect(idx.roles.map((r) => [r.ROLE_ID, r.isNew])).toEqual([["R1", undefined], ["R2", true]]);
-    expect(idx.roleById.get("R2")?.ROLE_KIND_TP).toBe("B");
+    expect(idx.roleById.get("R2")?.ROLE_KIND_TP).toBeUndefined();
     expect(idx.groups.at(-1)).toMatchObject({ ROLE_GROUP_ID: "G2", ROLE_GROUP_NM: "새 그룹", isNew: true });
     expect(idx.userGroups.get("u1")).toBeUndefined();
     expect(permSourceOf(idx, "R2")).toBe("DRAFT");
@@ -66,12 +66,13 @@ describe("이름표·글", () => {
     expect(historyTpLabel("XX")).toBe("XX");
     expect(historyValText("USER_GRP", "UPD", "END=2027-02-28|RSN=팀 이동")).toBe("종료일 2027-02-28 · 사유 팀 이동");
     expect(historyValText("USER_GRP", "UPD", "END=|RSN=복귀")).toBe("상시 · 사유 복귀");
-    expect(historyValText("ROLE", "ADD", "NM=가|DESC=목적|KIND=A|USE=Y|EXC=")).toBe("이름 가 · 목적 목적 · 종류 추가 · 사용 Y");
+    // 역할 종류(KIND)는 2026-12-01 없앤 칸이라 옛 이력에 있어도 보이지 않는다
+    expect(historyValText("ROLE", "ADD", "NM=가|DESC=목적|KIND=A|USE=Y|EXC=")).toBe("이름 가 · 목적 목적 · 사용 Y");
     expect(historyValText("GRP_ROLE", "DEL", "Y")).toBe("Y");
     expect(historyValText("ROLE", "ADD", null)).toBe("");
   });
   it("changeText 가 새 역할·그룹·기간을 말한다", () => {
-    expect(changeText(roleAddRow("R2", { roleNm: "추가", roleDesc: "d", roleKindTp: "A" }), names)).toContain("추가 역할");
+    expect(changeText(roleAddRow("R2", { roleNm: "추가", roleDesc: "d" }), names)).toBe("새 역할 「추가」(R2) 만듦");
     expect(changeText(roleGroupAddRow("G2", { roleGroupNm: "새" }), names)).toContain("새 역할 그룹 「새」");
     expect(changeText(userGrpEndRow("u", "g", "2027-02-28", "r"), names)).toContain("2027-02-28 까지");
   });
@@ -99,7 +100,7 @@ describe("fixture·api 2단계", () => {
   it("가짜 API: ROLE ADD 초안이 DRAFT 조회·목록에 보이고 적용 이력에 값 형식이 남는다", async () => {
     const api = createMockPermBenchApi();
     await api.saveDraft({ grids: { changes: { rows: [
-      roleAddRow("R_NEW", { roleNm: "추가 역할", roleDesc: "열 자 이상의 목적 글", roleKindTp: "A" }),
+      roleAddRow("R_NEW", { roleNm: "추가 역할", roleDesc: "열 자 이상의 목적 글" }),
       roleGroupAddRow("G_NEW", { roleGroupNm: "새 그룹" }),
       userGrpEndRow("u", "G_NEW", "2027-02-28", "팀 이동"),
     ] } } });
@@ -108,10 +109,10 @@ describe("fixture·api 2단계", () => {
     const res = await api.apply({ confirmLoss: "Y", memo: "m" });
     const ids = res.result[0] as unknown as { APPLY_ID: string };
     const dtl = (await api.searchHistoryDtl({ applyId: ids.APPLY_ID })).dtl;
-    expect(dtl.find((r) => r.TARGET_TP === "ROLE")?.AFTER_VAL).toBe("NM=추가 역할|DESC=열 자 이상의 목적 글|KIND=A|USE=Y|EXC=");
+    expect(dtl.find((r) => r.TARGET_TP === "ROLE")?.AFTER_VAL).toBe("NM=추가 역할|DESC=열 자 이상의 목적 글|KIND=B|USE=Y|EXC=");
     expect(dtl.find((r) => r.OP_TP === "UPD")?.AFTER_VAL).toBe("END=2027-02-28|RSN=팀 이동");
     const b = await api.searchBench({});
-    expect(b.roles.find((r) => r.ROLE_ID === "R_NEW")?.ROLE_KIND_TP).toBe("A");
+    expect(b.roles.some((r) => r.ROLE_ID === "R_NEW")).toBe(true);
     expect(b.groups.some((g) => g.ROLE_GROUP_ID === "G_NEW")).toBe(true);
   });
   it("api.impact 가 2단계 블록을 넘기고 옛 서버(칸 없음)는 넣지 않는다", async () => {

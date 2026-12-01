@@ -4,6 +4,8 @@
 
 ## 0. 범위
 
+> **2026-12-01 D43**: D17(역할 종류)·D24(예외 사유·폴더 2곳 경고)·D30 을 없앴다. 화면은 종류·예외 사유를 보내지 않고, 서버 `PermRoleWarnings` 는 NAME_WORD 만 낸다(FOLDER_MULTI 없음), 적용 사유 예외는 같은 권한 그룹만. DB 칸은 그대로. 근거 = [perm-admin-guide.md](./perm-admin-guide.md) §2.6 D43.
+
 | 결정 | 2단계에서 하는 일 |
 |---|---|
 | D1 | 초안 종류 `ROLE`(ADD·UPD) · `ROLEGROUP`(ADD) 추가. `USER_GRP` 에 UPD(기간) 추가. 적용 = 한 트랜잭션 |

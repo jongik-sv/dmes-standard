@@ -12,7 +12,6 @@ import type {
   MergePlanResult,
   PermChangeRow,
   RetireRow,
-  RoleKindTp,
   RolePermRow,
   SplitBlockCd,
   SplitPartPermRow,
@@ -127,7 +126,6 @@ export interface SplitPartInput {
   reuse: boolean;
   roleNm: string;
   roleDesc: string;
-  roleKindTp: RoleKindTp;
   perms: SplitPartPermRow[];
 }
 
@@ -141,7 +139,6 @@ export function splitPartInputs(plan: SplitPlanResult, roleNm: string): SplitPar
       reuse: !!p.REUSE_ROLE_ID,
       roleNm: p.SUGGEST_NM,
       roleDesc: `${roleNm} 에서 나눔 — ${label}`,
-      roleKindTp: p.ROLE_KIND_TP,
       perms: plan.partPerms.filter((x) => x.PART_NO === p.PART_NO),
     };
   });
@@ -209,7 +206,7 @@ export function splitDraft(d: DraftMap, plan: SplitPlanResult, parts: readonly S
   let out = d;
   for (const p of parts) {
     if (p.reuse) continue;
-    out = putChange(out, roleAddRow(p.roleId, { roleNm: p.roleNm, roleDesc: p.roleDesc, roleKindTp: p.roleKindTp }));
+    out = putChange(out, roleAddRow(p.roleId, { roleNm: p.roleNm, roleDesc: p.roleDesc }));
     for (const q of p.perms) {
       if (!parseTokens(q.BTN_PERM).length) continue;
       out = putChange(out, { TP: "ROLE_OBJ", KEY1: p.roleId, KEY2: q.OBJECT_ID, OP: "ADD", BTN_PERM: q.BTN_PERM ?? "", POPUP_PERM: q.POPUP_PERM ?? "" });

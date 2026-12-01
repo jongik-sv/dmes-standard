@@ -46,7 +46,7 @@ describe("similar", () => {
   it("새 추가 역할: 더한 화면은 판정 역할의 값(오브젝트 밖 값 제외), 대상 그룹에 새 역할·기존 역할. 화면 값이 없으면 null", () => {
     const addon = { ROLE_ID: "R_NEW", BASE_ROLE_ID: "R_BASE", ADDED_OBJECT_IDS: "O1", SUGGEST_ROLE_ID: "R_BASE_ADD", SUGGEST_ROLE_NM: "품목 추가", GROUP_IDS: "G1,G2" };
     const perm = { ROLE_ID: "R_NEW", OBJECT_ID: "O1", OBJECT_NM: "품목", MENU_PATH: "", OBJ_BTN_PERM: "search,save", OBJ_POPUP_PERM: "lot", OBJ_READ_PERM: "search", BTN_PERM: "search,old", POPUP_PERM: "lot", DATA_PERM: null };
-    const head = [roleAddRow("R_BASE_ADD", { roleNm: "품목 추가", roleDesc: "품목 화면 추가 역할", roleKindTp: "A" })];
+    const head = [roleAddRow("R_BASE_ADD", { roleNm: "품목 추가", roleDesc: "품목 화면 추가 역할" })];
     const rows = draftRows(applyNewAddon(EMPTY_DRAFT, cur, addon, head, [perm])!).map((r) => `${r.TP}|${r.KEY1}|${r.KEY2}|${r.OP}|${r.BTN_PERM ?? ""}|${r.POPUP_PERM ?? ""}`);
     expect(rows).toEqual([
       "ROLE|R_BASE_ADD||ADD||",
@@ -66,7 +66,7 @@ describe("similar", () => {
     const sim = "[유사] ".length + "R_NEW".length + "R_BASE".length + " 100.0%≈, ".length;
     expect(simPrefixRoom([row({})])).toBe(sim + tail);
     expect(simPrefixRoom([row({})], ["R1"])).toBe(sim + " · ".length + "[예외] R1".length + tail);
-    expect(exceptionTexts({ summary: [], impacts: [], roleWarn: [{ ROLE_ID: "R2", WARN_CD: "NAME_WORD", DETAIL: "복사" }, { ROLE_ID: "R1", WARN_CD: "FOLDER_MULTI", DETAIL: null }], groupSame: [{ ROLE_GROUP_ID: "G9", SAME_GROUP_ID: "G1" }] })).toEqual(["R1", "G9=G1"]);
+    expect(exceptionTexts({ summary: [], impacts: [], roleWarn: [{ ROLE_ID: "R2", WARN_CD: "NAME_WORD", DETAIL: "복사" }], groupSame: [{ ROLE_GROUP_ID: "G9", SAME_GROUP_ID: "G1" }] })).toEqual(["G9=G1"]);
   });
 
   it("similar 칸이 없는 옛 서버 응답은 빈 목록이고, 줄을 ②④·적용 판정으로 가른다", () => {

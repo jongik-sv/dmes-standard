@@ -5,7 +5,7 @@
  * 칸 모양·라벨(MDM)·글자 수는 이 파일 한 곳에서 고친다. 저장(역할 관리 = 바로 저장, 작업대 = 초안)과 확인 상자는 감싸는 쪽 몫이다.
  *
  * - `variant="screen"`: 역할 관리. ROLE_ID(읽기만) + ID(새 역할만 입력) 두 줄, 사용 여부 Radio, 유효 개시일·기한일.
- * - `variant="bench"`: 작업대 창. 역할 ID 한 줄(새 역할만 입력), 종류·예외 사유, 사용 여부는 읽기만(사용 안 함은 합치기·나누기나 역할 관리에서),
+ * - `variant="bench"`: 작업대 창. 역할 ID 한 줄(새 역할만 입력), 사용 여부는 읽기만(사용 안 함은 합치기·나누기나 역할 관리에서),
  *   기간 칸 없음(작업대 초안 ROLE 줄에 날짜가 없다).
  * - `children` = 표 끝에 붙일 줄(역할 관리의 「들어 있는 그룹」·「받은 사람」 등).
  *
@@ -21,8 +21,6 @@ export type RoleFieldKey =
   | "ID"
   | "ROLE_NM"
   | "ROLE_DESC"
-  | "ROLE_KIND_TP"
-  | "EXCEPT_RSN"
   | "USE_TP"
   | "START_ACTIVE_DATE"
   | "END_ACTIVE_DATE";
@@ -34,16 +32,11 @@ export const ROLE_USE_TP_OPTIONS: { value: string; label: string }[] = [
   { value: "N", label: "미사용" },
 ];
 
-export const ROLE_KIND_OPTIONS: { value: string; label: string }[] = [
-  { value: "B", label: "기본 역할" },
-  { value: "A", label: "추가 역할(더한 화면만)" },
-];
-
 /** 역할 이름 최대 길이(역할 관리·작업대 공통). */
 export const ROLE_NM_MAX = 100;
 /** 역할 관리 화면 ROLE_DESC 입력 상한(AsIs xfdl maxlength). 작업대는 목적 규칙(300자)을 쓴다. */
 export const ROLE_DESC_SCREEN_MAX = 100;
-/** 작업대 목적·예외 사유 상한(서버 V2). */
+/** 작업대 목적 상한(서버 V2). */
 export const ROLE_TEXT_MAX = 300;
 /** 작업대 역할 ID 상한(서버 V2). 역할 관리는 100. */
 export const ROLE_ID_BENCH_MAX = 30;
@@ -68,8 +61,6 @@ export interface RoleDetailFieldsProps {
   /** 새 역할(아직 DB 에 없음) — ID 를 입력한다. */
   isNew: boolean;
   variant: "screen" | "bench";
-  /** 작업대: 예외 사유 칸을 보인다(종류 B · 폴더 2곳 이상). */
-  showExcept?: boolean;
   /** 칸별 오류 글. */
   errors?: Partial<Record<RoleFieldKey, string>>;
   /** 모두 잠근다(SYSADMIN 등). */
@@ -87,7 +78,6 @@ export const RoleDetailFields = memo(function RoleDetailFields({
   onField,
   isNew,
   variant,
-  showExcept = false,
   errors = {},
   disabled = false,
   onUseChange,
@@ -181,40 +171,6 @@ export const RoleDetailFields = memo(function RoleDetailFields({
             )}
           </td>
         </tr>
-
-        {bench && (
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_KIND_TP" meta={false} label="종류" /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              <Radio
-                name="ROLE_KIND_TP"
-                value={str(value.ROLE_KIND_TP) === "A" ? "A" : "B"}
-                options={ROLE_KIND_OPTIONS}
-                disabled={disabled}
-                onChange={(v) => onField("ROLE_KIND_TP", v)}
-                aria-label="역할 종류"
-              />
-            </td>
-          </tr>
-        )}
-
-        {bench && showExcept && (
-          <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="EXCEPT_RSN" meta={false} label="예외 사유" /></th>
-            <td style={DETAIL_VALUE_CELL}>
-              <Textarea
-                value={str(value.EXCEPT_RSN)}
-                onChange={(v) => onField("EXCEPT_RSN", v)}
-                rows={2}
-                maxLength={ROLE_TEXT_MAX}
-                disabled={disabled}
-                error={errors.EXCEPT_RSN}
-                placeholder="기본 역할이 폴더 여러 곳에 걸치는 이유(비우면 지웁니다)"
-                aria-label="예외 사유"
-              />
-            </td>
-          </tr>
-        )}
 
         <tr>
           <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label="사용 여부" /></th>

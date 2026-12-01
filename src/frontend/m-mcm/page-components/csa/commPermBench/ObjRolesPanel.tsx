@@ -48,7 +48,7 @@ export function roleSimChips(row: RoleSimRow | undefined, simName?: (roleId: str
     out.push({ key: "near", kind: "block", text: `유사 ${pctText(row.SAME_PCT)}`, title: `권한이 ${pctText(row.SAME_PCT)} 일치하는 역할이 있습니다${sim ? `: ${sim}` : ""}` });
   }
   if (row.FOLDER_CNT >= FOLDER_WARN_CNT) {
-    out.push({ key: "folder", kind: "block", text: `폴더 ${row.FOLDER_CNT}`, title: `메뉴 폴더 ${row.FOLDER_CNT}곳의 메뉴를 포함합니다 — 폴더별로 나누거나 사유를 적습니다` });
+    out.push({ key: "folder", kind: "block", text: `폴더 ${row.FOLDER_CNT}`, title: `메뉴 폴더 ${row.FOLDER_CNT}곳의 메뉴를 포함합니다(참고 — 필요하면 폴더별로 나눕니다)` });
   }
   return out;
 }

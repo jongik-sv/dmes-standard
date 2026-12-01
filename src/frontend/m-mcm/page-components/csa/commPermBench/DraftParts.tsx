@@ -219,7 +219,7 @@ const SimilarBlock = memo(function SimilarBlock({ rows, newAddon, changes, names
       {plus.length > 0 && (
         <>
           <h4 className="pb-sub">
-            기존 역할 + 화면 추가 <span className="pb-small pb-muted">새 권한 묶음 대신 기존 역할과 추가 역할을 줄 수 있습니다</span>
+            기존 역할 + 화면 추가 <span className="pb-small pb-muted">새 권한 묶음 대신 기존 역할과 더한 화면만 가진 역할을 함께 줄 수 있습니다</span>
           </h4>
           {plus.map((r) => {
             const baseId = r.PLUS_BASE_ROLE_ID as string;
@@ -240,10 +240,10 @@ const SimilarBlock = memo(function SimilarBlock({ rows, newAddon, changes, names
                 </span>
                 {!splitIds(r.ALT_ROLE_IDS).length ? (
                   <>
-                    <span className="pb-notice">추가 역할 없음. 줘도 권한이 늘지 않는 기존 추가 역할이 없습니다.</span>
+                    <span className="pb-notice">대신 줄 역할 없음. 더한 화면만 가진 기존 역할이 없습니다.</span>
                     {addon && (
                       <span className="pb-small" data-testid="pb-new-addon">
-                        새 추가 역할 제안: 「{addon.SUGGEST_ROLE_NM}」 <span className="pb-mono pb-faint">{addon.SUGGEST_ROLE_ID}</span> · 화면{" "}
+                        더한 화면으로 새 역할 제안: 「{addon.SUGGEST_ROLE_NM}」 <span className="pb-mono pb-faint">{addon.SUGGEST_ROLE_ID}</span> · 화면{" "}
                         {splitIds(addon.ADDED_OBJECT_IDS).map(names.object).join(", ")} ·{" "}
                         {addon.GROUP_IDS ? `넣을 그룹 ${quoted(splitIds(addon.GROUP_IDS), names.group)}` : "이 역할을 받는 그룹이 없습니다."}
                       </span>
@@ -251,7 +251,7 @@ const SimilarBlock = memo(function SimilarBlock({ rows, newAddon, changes, names
                     {addon && onMakeAddon && (
                       <span>
                         <Button size="mini" variant="primary" disabled={locked} onClick={() => onMakeAddon(addon)}>
-                          새 추가 역할 만들기
+                          더한 화면으로 새 역할 만들기
                         </Button>
                       </span>
                     )}
@@ -333,12 +333,10 @@ const WarnBlock = memo(function WarnBlock({ groupSame, roleWarn, names }: {
         <div key={`${w.ROLE_ID}:${w.WARN_CD}`} className="pb-stack" style={SIM_CARD} data-testid="pb-role-warn">
           <span>
             <b>「{names.role(w.ROLE_ID)}」</b> <span className="pb-mono pb-faint">{w.ROLE_ID}</span>{" "}
-            <span className="pb-st mod">{w.WARN_CD === "FOLDER_MULTI" ? "사유 입력 필요" : "경고"}</span>
+            <span className="pb-st mod">경고</span>
           </span>
           <span className="pb-small">
-            {w.WARN_CD === "FOLDER_MULTI"
-              ? `메뉴 폴더 2곳 이상입니다${w.DETAIL ? `: ${w.DETAIL}` : ""}. 예외 사유가 없으면 적용할 때 사유가 필요합니다.`
-              : `이름에 쓰지 않는 말이 있습니다${w.DETAIL ? `: ${w.DETAIL}` : ""}. 업무가 드러나는 이름으로 바꿉니다.`}
+            이름에 쓰지 않는 말이 있습니다{w.DETAIL ? `: ${w.DETAIL}` : ""}. 업무가 드러나는 이름으로 바꿉니다.
           </span>
         </div>
       ))}
@@ -499,7 +497,7 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
         <RoleAddModal
           roles={bench.roles}
           groups={bench.groups}
-          initial={{ roleId: addonFor.SUGGEST_ROLE_ID, roleNm: addonFor.SUGGEST_ROLE_NM, roleKindTp: "A" }}
+          initial={{ roleId: addonFor.SUGGEST_ROLE_ID, roleNm: addonFor.SUGGEST_ROLE_NM }}
           note="새 역할은 초안에만 담기고, 적용하면 만들어집니다. 더한 화면의 퍼미션은 함께 담깁니다. 넣을 그룹이 있으면 그 그룹에 새 역할과 기존 역할을 넣습니다."
           onConfirm={confirmAddon}
           onClose={closeAddon}

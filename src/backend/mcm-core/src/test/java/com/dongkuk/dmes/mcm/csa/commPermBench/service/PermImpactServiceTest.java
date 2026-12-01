@@ -8,7 +8,6 @@ package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.dongkuk.dmes.mcm.security.perm.GroupMeta;
@@ -222,7 +221,7 @@ class PermImpactServiceTest {
         menus.put("O2", new CommPermQueryRepository.ObjMenu("M2", "m", "F2", "p", "2", 1));
         menus.put("O3", new CommPermQueryRepository.ObjMenu("M3", "m", "F2", "p", "3", 1));
         org.mockito.Mockito.when(query.objMenus()).thenReturn(menus);
-        return new PermRoleWarnings(query, org.mockito.Mockito.mock(SecRoleRepository.class));
+        return new PermRoleWarnings(query);
     }
 
     private static PermChange role(String id, String op, Map<String, String> attrs) {
@@ -269,7 +268,7 @@ class PermImpactServiceTest {
     }
 
     @Test
-    @DisplayName("groupSame·roleWarn — 새 그룹이 기존 그룹과 같은 권한, 새 역할의 이름 금지어·폴더 2곳(추가 역할 화면 5개 이하는 제외)")
+    @DisplayName("groupSame·roleWarn — 새 그룹이 기존 그룹과 같은 권한, 새 역할의 이름 금지어(폴더 2곳 경고는 없앴다)")
     @SuppressWarnings("unchecked")
     void groupSameAndRoleWarn() {
         Map<String, Object> res = service(List.of(
@@ -285,20 +284,7 @@ class PermImpactServiceTest {
                 .containsExactly(Map.of("ROLE_GROUP_ID", "GN", "SAME_GROUP_ID", "G1"));
         assertThat((List<Map<String, Object>>) res.get("roleWarn"))
                 .extracting(w -> w.get("ROLE_ID"), w -> w.get("WARN_CD"), w -> w.get("DETAIL"))
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("NB", "NAME_WORD", "복사"),
-                        org.assertj.core.groups.Tuple.tuple("NB", "FOLDER_MULTI", "설비 · 품목"));
-    }
-
-    @Test
-    @DisplayName("FOLDER_MULTI — 이미 폴더 2곳인 역할의 버튼만 바꾸면 경고 없음, 없던 폴더가 생기면 경고")
-    void folderMultiOnlyWhenFoldersGrow() {
-        PermGraph two = small().applyChanges(List.of(PermChange.roleObj("R1", "O2", PermChange.ADD, "ADD", "")));
-        List<PermChange> buttons = List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "SAVE", ""));
-        assertThat(warnings().check(two, two.applyChanges(buttons), buttons)).isEmpty();
-        List<PermChange> grow = List.of(PermChange.roleObj("R1", "O2", PermChange.ADD, "ADD", ""));
-        assertThat(warnings().check(small(), small().applyChanges(grow), grow))
-                .extracting(PermRoleWarnings.Warn::roleId, PermRoleWarnings.Warn::warnCd)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("R1", "FOLDER_MULTI"));
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("NB", "NAME_WORD", "복사"));
     }
 
     @Test

@@ -29,7 +29,6 @@ import com.dongkuk.dmes.mcm.security.perm.impl.DefaultImpactCalculator;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
-import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -328,9 +327,6 @@ class PermApplyServiceTest {
         return bf.getBeanProvider(type);
     }
 
-    /** 폴더 조회. 기본 = 폴더 없음(경고 없음). */
-    private final CommPermQueryRepository folderQuery = org.mockito.Mockito.mock(CommPermQueryRepository.class);
-
     private PermApplyService service(PermGraphLoader l) {
         return service(l, events::add);
     }
@@ -338,9 +334,7 @@ class PermApplyServiceTest {
     private PermApplyService service(PermGraphLoader l, org.springframework.context.ApplicationEventPublisher publisher) {
         PermApplyService s = new PermApplyService(drafts, store, new PermChangeValidator(lookup), fp,
                 provider(PermGraphLoader.class, l), provider(PermResolver.class, new DefaultPermResolver(CLOCK)),
-                provider(ImpactCalculator.class, new DefaultImpactCalculator(CLOCK)), identity, publisher, CLOCK, guard,
-                new PermRoleWarnings(folderQuery,
-                        org.mockito.Mockito.mock(com.dongkuk.dmes.mcm.repository.SecRoleRepository.class)));
+                provider(ImpactCalculator.class, new DefaultImpactCalculator(CLOCK)), identity, publisher, CLOCK, guard);
         s.simCheck = (g, c) -> {
             calls.add("simCheck");
             simGraphs.add(g);
@@ -654,21 +648,12 @@ class PermApplyServiceTest {
     }
 
     @Test
-    @DisplayName("예외(폴더 2곳): 사유 없으면 PERM_SIM_REASON, 사유를 넣으면 메모 앞 [예외] …")
-    void folderException() throws Exception {
-        org.mockito.Mockito.when(folderQuery.folderLov()).thenReturn(List.of(
-                Map.of("MENU_ID", "F1", "MENU_NM", "품목"), Map.of("MENU_ID", "F2", "MENU_NM", "설비")));
-        org.mockito.Mockito.when(folderQuery.objMenus()).thenReturn(Map.of(
-                "O1", new CommPermQueryRepository.ObjMenu("M1", "m", "F1", "p", "1", 1),
-                "O2", new CommPermQueryRepository.ObjMenu("M2", "m", "F2", "p", "2", 1)));
+    @DisplayName("역할이 여러 폴더 화면을 가져도 사유를 묻지 않는다(폴더 규칙은 운영 참고 — 2026-12-01 사용자 결정)")
+    void multiFolderNoReason() throws Exception {
         draft(PermChange.roleObj("R1", "O2", PermChange.ADD, "find", ""));
         simResult = List.of();
-        assertThatThrownBy(() -> svc.apply(req("Y", "메모"))).hasMessage("PERM_SIM_REASON: R1");
-        assertNothingWritten();
-        CommPermBenchApplyRequest r = req("Y", "메모");
-        r.setSimReason("두 업무를 함께 맡음");
-        svc.apply(r);
-        assertThat(hisRows.get(0).getApplyMemo()).isEqualTo("[예외] R1 · 사유: 두 업무를 함께 맡음 · 메모: 메모");
+        svc.apply(req("Y", "메모"));
+        assertThat(hisRows.get(0).getApplyMemo()).isEqualTo("메모");
     }
 
     @Test
@@ -1166,9 +1151,7 @@ class PermApplyServiceTest {
         };
         PermApplyService s = new PermApplyService(drafts, store, open, fp, provider(PermGraphLoader.class, loader),
                 provider(PermResolver.class, new DefaultPermResolver(CLOCK)),
-                provider(ImpactCalculator.class, new DefaultImpactCalculator(CLOCK)), identity, events::add, CLOCK, guard,
-                new PermRoleWarnings(folderQuery,
-                        org.mockito.Mockito.mock(com.dongkuk.dmes.mcm.repository.SecRoleRepository.class)));
+                provider(ImpactCalculator.class, new DefaultImpactCalculator(CLOCK)), identity, events::add, CLOCK, guard);
         draft(new PermChange(PermChange.USER_GRP, "u3", "G9", PermChange.UPD, null, null,
                 Map.of("endDate", "2026-12-31", "periodRsn", "교대")));
 

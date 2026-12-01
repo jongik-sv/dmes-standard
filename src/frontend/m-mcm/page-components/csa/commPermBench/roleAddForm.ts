@@ -5,16 +5,14 @@
 import { changeKey, putChange, revertChange, roleAddRow, roleGroupAddRow, userGrpEndRow, type DraftMap } from "./draft";
 import { NAME_MAX, SYSADMIN_GROUP_PERIOD_TEXT, SYSADMIN_LOCK_TEXT, TEXT_MAX, descError, endDateError, idError, idTaken, isSysadminId, lenError, nameWarn, periodOrderError, startDateError } from "./roleRules";
 import { periodOf, type BenchIndex } from "./model";
-import type { BenchRoleRow, PermChangeRow, RoleKindTp } from "./types";
+import type { BenchRoleRow, PermChangeRow } from "./types";
 
-// ── 역할 추가(D6·D17·D22·D23·D24) ────────────────────────────
+// ── 역할 추가(D6·D22·D23) — 역할 종류(D17)·예외 사유(D24)는 2026-12-01 사용자 결정으로 없앴다 ──
 
 export interface RoleAddForm {
   roleId: string;
   roleNm: string;
   roleDesc: string;
-  roleKindTp: RoleKindTp;
-  exceptRsn: string;
   /** 「새 역할 그룹도 만듭니다」. 기본 꺼짐. */
   makeGroup: boolean;
   groupId: string;
@@ -24,22 +22,17 @@ export interface RoleAddForm {
 }
 
 export const emptyRoleAddForm = (init: Partial<RoleAddForm> = {}): RoleAddForm => ({
-  roleId: "", roleNm: "", roleDesc: "", roleKindTp: "B", exceptRsn: "", makeGroup: false, groupId: "", groupNm: "", groupRoleIds: [], ...init,
+  roleId: "", roleNm: "", roleDesc: "", makeGroup: false, groupId: "", groupNm: "", groupRoleIds: [], ...init,
 });
 
 export interface RoleAddCheck {
   /** 막는 오류(칸 이름 → 글). 비면 확인할 수 있다. */
-  errors: Partial<Record<"roleId" | "roleNm" | "roleDesc" | "groupId" | "groupNm" | "exceptRsn", string>>;
+  errors: Partial<Record<"roleId" | "roleNm" | "roleDesc" | "groupId" | "groupNm", string>>;
   /** 막지 않는 경고(D23 이름). */
   nameWarn: string | null;
-  /** 예외 사유 칸을 보이는가(D24 — 최하위 폴더 2곳 이상, 종류 B). */
-  showExcept: boolean;
 }
 
-/** 예외 사유 칸 표시 — 종류 B 이고 폴더 2곳 이상일 때만. */
-export const needExceptRsn = (kind: RoleKindTp, folderCnt: number): boolean => kind === "B" && folderCnt >= 2;
-
-export function checkRoleAdd(f: RoleAddForm, ids: { roleIds: Iterable<string>; groupIds: Iterable<string> }, folderCnt = 0): RoleAddCheck {
+export function checkRoleAdd(f: RoleAddForm, ids: { roleIds: Iterable<string>; groupIds: Iterable<string> }): RoleAddCheck {
   const errors: RoleAddCheck["errors"] = {};
   const rid = f.roleId.trim();
   const idErr = idError(rid);
@@ -53,8 +46,6 @@ export function checkRoleAdd(f: RoleAddForm, ids: { roleIds: Iterable<string>; g
   }
   const dErr = descError(f.roleDesc) ?? lenError("목적", f.roleDesc, TEXT_MAX);
   if (dErr) errors.roleDesc = dErr;
-  const xErr = needExceptRsn(f.roleKindTp, folderCnt) ? lenError("예외 사유", f.exceptRsn, TEXT_MAX) : null;
-  if (xErr) errors.exceptRsn = xErr;
   if (f.makeGroup) {
     const gid = f.groupId.trim();
     const gErr = idError(gid);
@@ -66,20 +57,13 @@ export function checkRoleAdd(f: RoleAddForm, ids: { roleIds: Iterable<string>; g
       if (e) errors.groupNm = e;
     }
   }
-  return { errors, nameWarn: nameWarn(f.roleNm), showExcept: needExceptRsn(f.roleKindTp, folderCnt) };
+  return { errors, nameWarn: nameWarn(f.roleNm) };
 }
 
 /** 확인 = 초안 줄: ROLE ADD (+ ROLEGROUP ADD + GRP_ROLE ADD: 새 역할 먼저, 고른 기존 역할). 사람은 붙이지 않는다. */
-export function roleAddRows(f: RoleAddForm, folderCnt = 0): PermChangeRow[] {
+export function roleAddRows(f: RoleAddForm): PermChangeRow[] {
   const rid = f.roleId.trim();
-  const rows: PermChangeRow[] = [
-    roleAddRow(rid, {
-      roleNm: f.roleNm.trim(),
-      roleDesc: f.roleDesc.trim(),
-      roleKindTp: f.roleKindTp,
-      ...(needExceptRsn(f.roleKindTp, folderCnt) && f.exceptRsn.trim() ? { exceptRsn: f.exceptRsn.trim() } : {}),
-    }),
-  ];
+  const rows: PermChangeRow[] = [roleAddRow(rid, { roleNm: f.roleNm.trim(), roleDesc: f.roleDesc.trim() })];
   if (f.makeGroup) {
     const gid = f.groupId.trim();
     rows.push(roleGroupAddRow(gid, { roleGroupNm: f.groupNm.trim() }));
@@ -163,24 +147,20 @@ export function teamMoveRows(f: TeamMoveForm): PermChangeRow[] {
 
 // ── 역할 고치기(ROLE UPD) ────────────────────────────────────
 
-/** 고칠 수 있는 칸. 안 건드린 칸은 넣지 않는다(undefined = 안 보냄). exceptRsn "" = 지움. */
+/** 고칠 수 있는 칸. 안 건드린 칸은 넣지 않는다(undefined = 안 보냄). */
 export interface RoleUpdPatch {
   roleNm?: string;
   roleDesc?: string;
-  roleKindTp?: RoleKindTp;
-  exceptRsn?: string;
 }
 
 /** 지금 값(역할 행). */
-export type RoleUpdCur = { ROLE_NM?: string | null; ROLE_DESC?: string | null; ROLE_KIND_TP?: RoleKindTp; EXCEPT_RSN?: string | null };
+export type RoleUpdCur = { ROLE_NM?: string | null; ROLE_DESC?: string | null };
 
 /** 바꾼 칸만 남긴다(지금 값과 같으면 뺀다). 아무것도 안 바뀌면 빈 객체. */
 export function changedRoleFields(patch: RoleUpdPatch, cur: RoleUpdCur = {}): RoleUpdPatch {
   const out: RoleUpdPatch = {};
   if (patch.roleNm !== undefined && patch.roleNm.trim() !== (cur.ROLE_NM ?? "")) out.roleNm = patch.roleNm.trim();
   if (patch.roleDesc !== undefined && patch.roleDesc.trim() !== (cur.ROLE_DESC ?? "")) out.roleDesc = patch.roleDesc.trim();
-  if (patch.roleKindTp !== undefined && patch.roleKindTp !== (cur.ROLE_KIND_TP ?? "B")) out.roleKindTp = patch.roleKindTp;
-  if (patch.exceptRsn !== undefined && patch.exceptRsn.trim() !== (cur.EXCEPT_RSN ?? "")) out.exceptRsn = patch.exceptRsn.trim();
   return out;
 }
 
@@ -190,30 +170,26 @@ export function checkRoleUpd(roleId: string, changed: RoleUpdPatch): Partial<Rec
   if (isSysadminId(roleId)) e.roleId = SYSADMIN_LOCK_TEXT;
   if (changed.roleNm !== undefined) e.roleNm = !changed.roleNm.trim() ? "이름을 비울 수 없습니다." : lenError("이름", changed.roleNm, NAME_MAX) ?? undefined;
   if (changed.roleDesc !== undefined) e.roleDesc = descError(changed.roleDesc) ?? lenError("목적", changed.roleDesc, TEXT_MAX) ?? undefined;
-  if (changed.exceptRsn !== undefined) e.exceptRsn = lenError("예외 사유", changed.exceptRsn, TEXT_MAX) ?? undefined;
   for (const k of Object.keys(e) as (keyof typeof e)[]) if (!e[k]) delete e[k];
   return e;
 }
 
 /** 검사 오류(roleNm·roleDesc…) → 상세 칸 키(ROLE_NM·ROLE_DESC…). RoleDetailFields 의 errors 로 넘긴다. */
-export function roleFieldErrors(e: Partial<Record<string, string | undefined>>): Partial<Record<"ROLE_ID" | "ROLE_NM" | "ROLE_DESC" | "EXCEPT_RSN", string>> {
-  const out: Partial<Record<"ROLE_ID" | "ROLE_NM" | "ROLE_DESC" | "EXCEPT_RSN", string>> = {};
+export function roleFieldErrors(e: Partial<Record<string, string | undefined>>): Partial<Record<"ROLE_ID" | "ROLE_NM" | "ROLE_DESC", string>> {
+  const out: Partial<Record<"ROLE_ID" | "ROLE_NM" | "ROLE_DESC", string>> = {};
   if (e.roleId) out.ROLE_ID = e.roleId;
   if (e.roleNm) out.ROLE_NM = e.roleNm;
   if (e.roleDesc) out.ROLE_DESC = e.roleDesc;
-  if (e.exceptRsn) out.EXCEPT_RSN = e.exceptRsn;
   return out;
 }
 
-/** ROLE UPD 줄 — 바꾼 칸만 보낸다(null·undefined 는 안 보냄, exceptRsn "" 는 지움). 바뀐 게 없으면 null. */
+/** ROLE UPD 줄 — 바꾼 칸만 보낸다(null·undefined 는 안 보냄). 바뀐 게 없으면 null. */
 export function roleUpdRow(roleId: string, patch: RoleUpdPatch, cur: RoleUpdCur = {}): PermChangeRow | null {
   const c = changedRoleFields(patch, cur);
   if (!Object.keys(c).length) return null;
   const row: PermChangeRow = { TP: "ROLE", KEY1: roleId, KEY2: "", OP: "UPD", BTN_PERM: null, POPUP_PERM: null };
   if (c.roleNm !== undefined) row.ROLE_NM = c.roleNm;
   if (c.roleDesc !== undefined) row.ROLE_DESC = c.roleDesc;
-  if (c.roleKindTp !== undefined) row.ROLE_KIND_TP = c.roleKindTp;
-  if (c.exceptRsn !== undefined) row.EXCEPT_RSN = c.exceptRsn;
   return row;
 }
 
@@ -227,12 +203,7 @@ export function applyRoleEdit(d: DraftMap, role: BenchRoleRow, base: BenchRoleRo
   const old = d.get(key);
   if (role.isNew) {
     if (!old || old.OP !== "ADD") return d;
-    const kind = patch.roleKindTp ?? (old.ROLE_KIND_TP === "A" ? "A" : "B");
-    const exceptRsn = patch.exceptRsn ?? old.EXCEPT_RSN ?? "";
-    return putChange(
-      d,
-      roleAddRow(role.ROLE_ID, { roleNm: patch.roleNm ?? old.ROLE_NM ?? role.ROLE_NM, roleDesc: patch.roleDesc ?? old.ROLE_DESC ?? "", roleKindTp: kind, ...(exceptRsn ? { exceptRsn } : {}) }),
-    );
+    return putChange(d, roleAddRow(role.ROLE_ID, { roleNm: patch.roleNm ?? old.ROLE_NM ?? role.ROLE_NM, roleDesc: patch.roleDesc ?? old.ROLE_DESC ?? "" }));
   }
   const row = roleUpdRow(role.ROLE_ID, patch, base ?? {});
   if (!row) return revertChange(d, key);

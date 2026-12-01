@@ -42,8 +42,6 @@ const SCREEN_PART = [
   { value: "1", label: "② 부분" },
   { value: "2", label: "둘 다" },
 ];
-const KIND_TEXT = { A: "추가 역할", B: "기본 역할" } as const;
-
 export const SplitModal = memo(function SplitModal({ api, roleId, initialTp, roleName, existingRoleIds, groupRoles, onConfirm, onClose }: SplitModalProps) {
   const [tp, setTp] = useState<SplitTp>(initialTp);
   const [screens, setScreens] = useState<ReadonlyMap<string, 0 | 1 | 2>>(new Map());
@@ -111,7 +109,7 @@ export const SplitModal = memo(function SplitModal({ api, roleId, initialTp, rol
           </h3>
         </div>
         {initialTp === "PLUS" ? (
-          <div className="pbr-note">기존 역할 + 추가 역할로 나눕니다. 추가 역할이 이미 있으면 그 역할을 다시 씁니다.</div>
+          <div className="pbr-note">기존 역할 + 더한 화면만 가진 역할로 나눕니다. 그런 역할이 이미 있으면 그 역할을 다시 씁니다.</div>
         ) : (
           <FormGroup label="나누는 법">
             <Radio value={tp} onChange={(v) => setTp(v as SplitTp)} options={TPS} aria-label="나누는 법" />
@@ -164,8 +162,7 @@ export const SplitModal = memo(function SplitModal({ api, roleId, initialTp, rol
                   <div className="pbr-h">
                     <h3>부분 {row.PART_NO}</h3>
                     <span className="pbr-note">
-                      {KIND_TEXT[p.roleKindTp]}
-                      {row.FOLDER_PATH ? ` · ${row.FOLDER_PATH}` : ""} · 화면 {view.parts[i].perms.length}개
+                      {row.FOLDER_PATH ? `${row.FOLDER_PATH} · ` : ""}화면 {view.parts[i].perms.length}개
                     </span>
                   </div>
                   {p.reuse ? (

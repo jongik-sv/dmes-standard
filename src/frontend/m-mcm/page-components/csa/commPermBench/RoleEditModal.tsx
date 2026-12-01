@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 「역할 편집」 창(2단계 F2d, 계약 Q11) — 이름·설명(목적)·종류·예외 사유를 고친다. 확인 = 초안 ROLE UPD 1줄(바뀐 칸만).
+ * 「역할 편집」 창(2단계 F2d, 계약 Q11) — 이름·설명(목적)을 고친다. 확인 = 초안 ROLE UPD 1줄(바뀐 칸만).
  * 초안에서 새로 만든 역할은 ROLE ADD 줄을 다시 쓴다(applyRoleEdit). 사용 여부·기간은 읽기만(역할 관리에서 고친다).
  * SYSADMIN ID 는 잠그고 이유를 보인다. 민감 역할은 서버가 PERM_FORBIDDEN 으로 알려 준다.
  * 칸 모양은 역할 관리 상세와 같은 RoleDetailFields(commRoleMng)를 쓴다. 검사는 roleAddForm.ts(checkRoleUpd·changedRoleFields).
@@ -10,9 +10,9 @@ import { memo, useMemo, useState } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
 import { Button } from "@dk-oasis/shared/form";
 import { RoleDetailFields, type RoleFieldKey } from "@/page-components/csa/commRoleMng/RoleDetailFields";
-import type { BenchRoleRow, RoleKindTp } from "./types";
+import type { BenchRoleRow } from "./types";
 import { SYSADMIN_LOCK_TEXT, isSysadminId } from "./roleRules";
-import { changedRoleFields, checkRoleUpd, needExceptRsn, roleFieldErrors, type RoleUpdPatch } from "./roleAddForm";
+import { changedRoleFields, checkRoleUpd, roleFieldErrors, type RoleUpdPatch } from "./roleAddForm";
 import { openLegacy } from "./nav";
 
 export interface RoleEditModalProps {
@@ -26,18 +26,12 @@ export interface RoleEditModalProps {
 
 export const RoleEditModal = memo(function RoleEditModal({ role, base, onConfirm, onClose }: RoleEditModalProps) {
   const [nm, setNm] = useState(role.ROLE_NM ?? "");
-  const [kind, setKind] = useState<RoleKindTp>(role.ROLE_KIND_TP === "A" ? "A" : "B");
   const [desc, setDesc] = useState(role.ROLE_DESC ?? "");
-  const [rsn, setRsn] = useState(role.EXCEPT_RSN ?? "");
   const [tried, setTried] = useState(false);
   const locked = isSysadminId(role.ROLE_ID);
-  const showExcept = needExceptRsn(kind, role.FOLDER_CNT ?? 0);
-  // 비교 기준 = 서버 값(없으면 초안 새 역할의 지금 값). 예외 사유 칸이 안 보이면 건드리지 않은 것으로 본다
+  // 비교 기준 = 서버 값(없으면 초안 새 역할의 지금 값)
   const ref = base ?? role;
-  const changed = useMemo(
-    () => changedRoleFields({ roleNm: nm, roleKindTp: kind, roleDesc: desc, ...(showExcept ? { exceptRsn: rsn } : {}) }, ref),
-    [nm, kind, desc, rsn, showExcept, ref],
-  );
+  const changed = useMemo(() => changedRoleFields({ roleNm: nm, roleDesc: desc }, ref), [nm, desc, ref]);
   const errors = useMemo(() => checkRoleUpd(role.ROLE_ID, changed), [role.ROLE_ID, changed]);
   const hasChange = Object.keys(changed).length > 0;
   const bad = Object.keys(errors).length > 0;
@@ -45,8 +39,6 @@ export const RoleEditModal = memo(function RoleEditModal({ role, base, onConfirm
   const onField = (f: RoleFieldKey, v: string) => {
     if (f === "ROLE_NM") setNm(v);
     else if (f === "ROLE_DESC") setDesc(v);
-    else if (f === "ROLE_KIND_TP") setKind(v === "A" ? "A" : "B");
-    else if (f === "EXCEPT_RSN") setRsn(v);
   };
 
   const submit = () => {
@@ -93,9 +85,8 @@ export const RoleEditModal = memo(function RoleEditModal({ role, base, onConfirm
         <RoleDetailFields
           variant="bench"
           isNew={false}
-          value={{ ROLE_ID: role.ROLE_ID, ROLE_NM: nm, ROLE_DESC: desc, ROLE_KIND_TP: kind, EXCEPT_RSN: rsn, USE_TP: role.USE_TP }}
+          value={{ ROLE_ID: role.ROLE_ID, ROLE_NM: nm, ROLE_DESC: desc, USE_TP: role.USE_TP }}
           onField={onField}
-          showExcept={showExcept}
           errors={roleFieldErrors(errors)}
           disabled={locked}
         />
