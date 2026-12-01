@@ -12,13 +12,16 @@ import com.dongkuk.dmes.mcm.repository.SecHrEvtRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.security.account.AccountState;
 import com.dongkuk.dmes.mcm.security.account.AccountStatusCache;
+import com.dongkuk.dmes.mcm.security.service.UserTeamPeriod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 
@@ -33,6 +36,7 @@ import java.util.Objects;
  *       FAIL 로 남긴다. 다른 SYSADMIN 이 지정된 뒤 다시 처리하면 역할 회수까지 한다(D15)</li>
  *   <li>같은 정보를 두 번 받아도 결과가 같다 — 이미 같은 상태면 SKIP</li>
  *   <li>입사는 계정을 자동으로 만들지 않는다 — 계정이 없으면 HOLD(계정 생성 대기, D12). 있으면 HR_ST='ACTIVE' 로 잇는다</li>
+ *   <li>팀 소속(D44~D47)은 {@link UserTeamSync} 가 발령일(EVT_DT) 기준으로 반영한다. 같은 EVT_ID 의 발령은 한 번만 반영한다</li>
  * </ul>
  */
 @Component("hrEventProcessor")
@@ -47,19 +51,22 @@ public class HrEventProcessor {
     private final CommUserMngHisWriter hisWriter;
     private final SysadminGuard sysadminGuard;
     private final AccountStatusCache accountStatusCache;
+    private final UserTeamSync teamSync;
 
     HrEventProcessor(SecHrEvtRepository hrEvtRepository,
                      SecUserRepository secUserRepository,
                      UserLifecycleCore core,
                      CommUserMngHisWriter hisWriter,
                      SysadminGuard sysadminGuard,
-                     AccountStatusCache accountStatusCache) {
+                     AccountStatusCache accountStatusCache,
+                     UserTeamSync teamSync) {
         this.hrEvtRepository = hrEvtRepository;
         this.secUserRepository = secUserRepository;
         this.core = core;
         this.hisWriter = hisWriter;
         this.sysadminGuard = sysadminGuard;
         this.accountStatusCache = accountStatusCache;
+        this.teamSync = teamSync;
     }
 
     /**
@@ -116,33 +123,45 @@ public class HrEventProcessor {
         }
         String desc = e.getOrderNo() == null ? null : "발령 " + e.getOrderNo();
         return switch (e.getEvtTp()) {
-            case SecHrEvt.TP_HIRE -> hire(u);
+            case SecHrEvt.TP_HIRE -> hire(u, e);
             case SecHrEvt.TP_LEAVE -> core.hrLeave(u, desc)
                     ? new Result(SecHrEvt.ST_DONE, "휴직 — 비활성")
                     : new Result(SecHrEvt.ST_SKIP, "이미 휴직·퇴직 상태입니다");
             case SecHrEvt.TP_RETURN -> core.hrReturn(u, desc)
                     ? new Result(SecHrEvt.ST_DONE, "N".equals(u.getUseTp()) ? "복직 — 관리자 비활성은 남음" : "복직 — 활성")
                     : new Result(SecHrEvt.ST_SKIP, "인사 휴직 상태가 아닙니다");
-            case SecHrEvt.TP_RETIRE -> retire(u, desc);
+            case SecHrEvt.TP_RETIRE -> retire(u, desc, evtDay(e));
             case SecHrEvt.TP_MOVE -> move(u, e);
             case SecHrEvt.TP_INFO -> info(u, e);
             default -> new Result(SecHrEvt.ST_FAIL, "모르는 인사 구분: " + e.getEvtTp());
         };
     }
 
-    private Result hire(SecUser u) {
+    /** 팀 소속의 기준 날짜 = 발령일. */
+    static LocalDate evtDay(SecHrEvt e) {
+        return e.getEvtDt() == null ? LocalDate.now(UserTeamPeriod.KST)
+                : LocalDate.parse(e.getEvtDt(), DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    /** 팀 소속 줄에 남기는 사유. */
+    static String teamRsn(SecHrEvt e) {
+        return "발령 " + (e.getOrderNo() == null ? e.getEvtId() : e.getOrderNo());
+    }
+
+    private Result hire(SecUser u, SecHrEvt e) {
         if (AccountState.HR_ACTIVE.equals(u.getHrSt())) {
             return new Result(SecHrEvt.ST_SKIP, "이미 인사 재직으로 이어진 계정입니다");
         }
         u.setHrSt(AccountState.HR_ACTIVE);
         secUserRepository.save(u);
+        teamSync.ensureMain(u.getUserId(), u.getDeptCd(), evtDay(e), e.getEvtId(), teamRsn(e));
         hisWriter.userHis(u.getUserId(), CommUserMngHisWriter.TP_UPDATE, CommUserMngHisWriter.CASE_HR, u.getUserNm(),
                 UserLifecycleCore.HR_PREFIX + " 입사 — 있는 계정과 이음");
         accountStatusCache.invalidate(u.getUserId());
         return new Result(SecHrEvt.ST_DONE, "있는 계정을 인사 재직으로 이었습니다");
     }
 
-    private Result retire(SecUser u, String desc) {
+    private Result retire(SecUser u, String desc, LocalDate day) {
         if (AccountState.HR_RETIRED.equals(u.getHrSt()) && core.stateOf(u) == AccountState.RETIRED
                 && !"Y".equals(u.getUseTp())) {
             return new Result(SecHrEvt.ST_SKIP, "이미 퇴직한 계정입니다");
@@ -157,17 +176,22 @@ public class HrEventProcessor {
                 hisWriter.userHis(u.getUserId(), CommUserMngHisWriter.TP_RETIRE, CommUserMngHisWriter.CASE_HR,
                         u.getUserNm(), UserLifecycleCore.HR_PREFIX + " 퇴직 — 마지막 시스템관리자라 로그인만 막음");
                 accountStatusCache.invalidate(u.getUserId());
+                teamSync.publishLive(u.getUserId()); // HR_ST=RETIRED 면 팀 표준이 계산에서 빠진다
             }
             return new Result(SecHrEvt.ST_FAIL,
                     "LAST_SYSADMIN: 마지막 시스템관리자라 로그인만 막았습니다. 다른 시스템관리자를 지정한 뒤 다시 처리하세요");
         }
-        core.retire(u, desc, true, null);
+        core.retire(u, desc, true, null, day);
         return new Result(SecHrEvt.ST_DONE, "퇴직 — 역할 회수, 담당 데이터는 인계 대기");
     }
 
     private Result move(SecUser u, SecHrEvt e) {
         if (e.getDeptCd() == null || e.getDeptCd().isBlank()) {
             return new Result(SecHrEvt.ST_FAIL, "부서 코드가 비어 있습니다");
+        }
+        // 부서 비교보다 먼저 — 뒤 발령이 반영된 다음 앞 발령을 다시 처리해도 부서를 되돌리지 않는다
+        if (teamSync.applied(u.getUserId(), e.getEvtId())) {
+            return new Result(SecHrEvt.ST_SKIP, "이미 반영한 발령입니다");
         }
         if (Objects.equals(e.getDeptCd(), u.getDeptCd())) {
             return new Result(SecHrEvt.ST_SKIP, "이미 같은 부서입니다");
@@ -177,6 +201,9 @@ public class HrEventProcessor {
         secUserRepository.save(u);
         hisWriter.userHis(u.getUserId(), CommUserMngHisWriter.TP_UPDATE, CommUserMngHisWriter.CASE_HR, u.getUserNm(),
                 UserLifecycleCore.HR_PREFIX + " 부서 이동: " + before + " → " + e.getDeptCd());
+        if (core.stateOf(u) != AccountState.RETIRED) {
+            teamSync.move(u.getUserId(), e.getDeptCd(), evtDay(e), e.getEvtId(), teamRsn(e));
+        }
         // 역할그룹은 건드리지 않는다. 「부서가 바뀐 사람의 역할 확인」은 인사 연동 목록의 부서 이동 건으로 본다
         return new Result(SecHrEvt.ST_DONE, "부서 이동 " + before + " → " + e.getDeptCd() + " — 역할 확인 필요");
     }

@@ -17,6 +17,7 @@ import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.security.account.AccountState;
 import com.dongkuk.dmes.mcm.security.account.AccountStatusCache;
 import com.dongkuk.dmes.mcm.security.account.UserOwnershipClient;
+import com.dongkuk.dmes.mcm.security.service.UserTeamPeriod;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,6 +65,7 @@ public class UserLifecycleCore {
     private final AccountStatusCache accountStatusCache;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectProvider<UserOwnershipClient> ownershipClient;
+    private final UserTeamSync teamSync;
 
     UserLifecycleCore(SecUserRepository secUserRepository,
                       SecUserMappingRepository secUserMappingRepository,
@@ -73,7 +75,8 @@ public class UserLifecycleCore {
                       SysadminGuard sysadminGuard,
                       AccountStatusCache accountStatusCache,
                       ApplicationEventPublisher eventPublisher,
-                      ObjectProvider<UserOwnershipClient> ownershipClient) {
+                      ObjectProvider<UserOwnershipClient> ownershipClient,
+                      UserTeamSync teamSync) {
         this.secUserRepository = secUserRepository;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
@@ -83,6 +86,7 @@ public class UserLifecycleCore {
         this.accountStatusCache = accountStatusCache;
         this.eventPublisher = eventPublisher;
         this.ownershipClient = ownershipClient;
+        this.teamSync = teamSync;
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -183,6 +187,7 @@ public class UserLifecycleCore {
         hisWriter.userHis(u.getUserId(), CommUserMngHisWriter.TP_SUSPEND, CommUserMngHisWriter.CASE_HR,
                 u.getUserNm(), HR_PREFIX + " 휴직" + suffix(desc));
         accountStatusCache.invalidate(u.getUserId());
+        teamSync.publishLive(u.getUserId());
         return true;
     }
 
@@ -195,6 +200,7 @@ public class UserLifecycleCore {
                 u.getUserNm(), HR_PREFIX + " 복직" + suffix(desc)
                         + ("N".equals(u.getUseTp()) ? " · 관리자 비활성은 남음" : ""));
         accountStatusCache.invalidate(u.getUserId());
+        teamSync.publishLive(u.getUserId());
         return true;
     }
 
@@ -204,13 +210,18 @@ public class UserLifecycleCore {
 
     /**
      * 퇴직 처리 — 한 트랜잭션: 상태(유효 기한일 오늘 + USE_TP='N', 인사면 HR_ST='RETIRED') · 역할그룹 회수(ROLL_HIS 'D') ·
-     * 사용자 쿼리 배정 해제 · 이력(사유·처리자) · 세션 끊기. 그 뒤 MDM 인계(받을 사람이 있으면) 또는 ERD 점유 해제.
+     * 팀 소속 줄 종료(인사 퇴직 = 발령일 끝, 관리자 처리 = 오늘 끝) · 사용자 쿼리 배정 해제 · 이력(사유·처리자) · 세션 끊기. 그 뒤 MDM 인계(받을 사람이 있으면) 또는 ERD 점유 해제.
      *
      * @param hr        ERP 인사 퇴직이면 true(이력 PROC_CASE='H', 본인 잠금 검사 없음)
      * @param toUserId  담당 데이터를 받을 사람. 비우면 「인계 대기」
      * @return 결과 — {@code ROLE_GROUP_CNT}·{@code ASSIGN_CNT}·{@code HANDOVER_ST}(DONE·PENDING·FAILED)·{@code HANDOVER_MSG}·{@code HANDOVER_ITEMS}
      */
     Map<String, Object> retire(SecUser u, String reason, boolean hr, String toUserId) {
+        return retire(u, reason, hr, toUserId, LocalDate.now(UserTeamPeriod.KST));
+    }
+
+    /** {@link #retire(SecUser, String, boolean, String)} 와 같고, 팀 소속 줄을 teamEndDay 끝으로 닫는다. */
+    Map<String, Object> retire(SecUser u, String reason, boolean hr, String toUserId, LocalDate teamEndDay) {
         if (!hr) requireNotSelf(u.getUserId());
         if (stateOf(u) == AccountState.RETIRED && !(hr && !AccountState.HR_RETIRED.equals(u.getHrSt()))) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, "ALREADY_RETIRED: 이미 퇴직한 계정입니다");
@@ -235,6 +246,7 @@ public class UserLifecycleCore {
 
         int roleGroups = revokeRoleGroups(u.getUserId(), hr ? HR_PREFIX + " 퇴직" : "퇴직 처리");
         int assigns = userQueryAssignRepository.deleteByUserId(u.getUserId());
+        teamSync.retire(u.getUserId(), teamEndDay);
         verifySysadmin(check);
 
         accountStatusCache.invalidate(u.getUserId());

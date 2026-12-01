@@ -215,6 +215,12 @@ class CommUserMngServiceSearchRoleGrpOraTest {
         @Bean SecUserRollHisRepository secUserRollHisRepository() { return mock(SecUserRollHisRepository.class); }
         @Bean DeptInfoRepository deptInfoRepository() { return mock(DeptInfoRepository.class); }
         @Bean SecRoleGroupMappingRepository secRoleGroupMappingRepository() { return mock(SecRoleGroupMappingRepository.class); }
+        @Bean com.dongkuk.dmes.mcm.repository.SecUserTeamRepository secUserTeamRepository() {
+            return mock(com.dongkuk.dmes.mcm.repository.SecUserTeamRepository.class);
+        }
+        @Bean com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository secDeptRoleGroupRepository() {
+            return mock(com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository.class);
+        }
         // 2026-11-28 — 계정 상태 처리 빈의 생성자 주입용 대역
         @Bean com.dongkuk.dmes.mcm.repository.SecHrEvtRepository secHrEvtRepository() {
             return mock(com.dongkuk.dmes.mcm.repository.SecHrEvtRepository.class);

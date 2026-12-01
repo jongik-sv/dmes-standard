@@ -61,7 +61,10 @@ import java.util.Map;
                 // 2026-11-28 — 계정 상태(시안 「사용자 비활성화·퇴직 처리」)
                 com.dongkuk.dmes.mcm.repository.SecUserPwdHisRepository.class,
                 com.dongkuk.dmes.mcm.repository.SecHrEvtRepository.class,
-                com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository.class
+                com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository.class,
+                // 2026-12-01 — 사람-팀 소속 · 팀 표준(UserTeamSync)
+                com.dongkuk.dmes.mcm.repository.SecUserTeamRepository.class,
+                com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository.class
         }))
 @ComponentScan(
         basePackages = {"com.dongkuk.dmes.mcm.csa.commUserMng", "com.dongkuk.dmes.mcm.csa.commPerm"},

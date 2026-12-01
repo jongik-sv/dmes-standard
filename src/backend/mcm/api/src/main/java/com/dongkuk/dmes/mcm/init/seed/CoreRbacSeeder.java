@@ -60,6 +60,7 @@ public final class CoreRbacSeeder extends SeedSupport {
         }
         unlockLocalAdmin();
         fillLocalAdminEmail();
+        seedAdminMainTeam();
 
         // TB_MCM_SEC_ROLEGROUP — ROLE_GROUP_SYSADMIN
         insertIfAbsent(
@@ -297,6 +298,20 @@ public final class CoreRbacSeeder extends SeedSupport {
                 .executeUpdate();
         log.info("[DataInitializer] legacy ROLE_SYSADMIN UPDATE swap — RGM={} RM={} ROLE={}",
                 uRgm, uRm, uRole);
+    }
+
+    /**
+     * admin 의 주 팀 소속(TB_MCM_SEC_USER_TEAM) — 새 DB 는 V34 가 돈 뒤에 admin 이 들어가 V34 의 처음 MAIN 행이 만들어지지 않는다.
+     * admin 에게 부서가 있고 소속 줄이 하나도 없을 때만 넣는다(V34 가 이미 넣었거나 그 뒤 바뀐 DB 는 건드리지 않는다).
+     * USER_TEAM_ID 는 고정값(시드 지문이 흔들리지 않게), 시작 = KST 오늘 0시(V34 와 같다).
+     */
+    private void seedAdminMainTeam() {
+        nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_TEAM (USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, START_ACTIVE_DATE, RSN" + AUDIT_COLS + ") " +
+           "SELECT 'UTSEEDADMIN', USER_ID, DEPT_CD, 'MAIN', CAST(TRUNC(SYSTIMESTAMP AT TIME ZONE 'Asia/Seoul') AS TIMESTAMP), N'처음 반영(시드)'" + AUDIT_VALS + " " +
+           "  FROM MCMAPUSER.TB_MCM_SEC_USER " +
+           " WHERE USER_ID = 'admin' AND DEPT_CD IS NOT NULL AND USE_TP = 'Y' AND (HR_ST IS NULL OR HR_ST = 'ACTIVE') " +
+           "   AND NOT EXISTS (SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_USER_TEAM T WHERE T.USER_ID = 'admin')")
+                .executeUpdate();
     }
 
     /**

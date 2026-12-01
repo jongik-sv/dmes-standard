@@ -53,17 +53,20 @@ public class CommUserMngHrService {
     private final HrEventProcessor processor;
     private final CommUserMngPwdWriter pwdWriter;
     private final CommUserMngHisWriter hisWriter;
+    private final UserTeamSync teamSync;
 
     CommUserMngHrService(SecHrEvtRepository hrEvtRepository,
                          SecUserRepository secUserRepository,
                          HrEventProcessor processor,
                          CommUserMngPwdWriter pwdWriter,
-                         CommUserMngHisWriter hisWriter) {
+                         CommUserMngHisWriter hisWriter,
+                         UserTeamSync teamSync) {
         this.hrEvtRepository = hrEvtRepository;
         this.secUserRepository = secUserRepository;
         this.processor = processor;
         this.pwdWriter = pwdWriter;
         this.hisWriter = hisWriter;
+        this.teamSync = teamSync;
     }
 
     /**
@@ -171,7 +174,8 @@ public class CommUserMngHrService {
 
     /**
      * 입사 「계정 생성 대기」 건으로 계정을 만든다(D12). 사용자 ID 는 관리자가 정한다.
-     * 이름·부서·연락처는 인사 값, 내부 구분 'I', HR_ST='ACTIVE', 비밀번호 = 임시(7일), 역할그룹 없음.
+     * 이름·부서·연락처는 인사 값, 내부 구분 'I', HR_ST='ACTIVE', 비밀번호 = 임시(7일), 개인 역할그룹 없음.
+     * 부서가 있으면 주 팀 소속(시작 = 발령일)을 넣는다.
      */
     public Map<String, Object> createAccount(String evtId, String newUserId) {
         SecHrEvt e = hrEvtRepository.findById(evtId == null ? "" : evtId.trim())
@@ -209,6 +213,7 @@ public class CommUserMngHrService {
         u.setEndActiveDate(LocalDateTime.of(9999, 12, 31, 0, 0));
         secUserRepository.save(u);
         pwdWriter.resetToInitial(userId, e.getEmpNo(), true);
+        teamSync.ensureMain(userId, e.getDeptCd(), HrEventProcessor.evtDay(e), e.getEvtId(), HrEventProcessor.teamRsn(e));
         hisWriter.userHis(userId, CommUserMngHisWriter.TP_CREATE, CommUserMngHisWriter.CASE_HR, e.getUserNm(),
                 UserLifecycleCore.HR_PREFIX + " 입사로 계정 생성" + (e.getOrderNo() == null ? "" : ": 발령 " + e.getOrderNo()));
         e.setUserId(userId);

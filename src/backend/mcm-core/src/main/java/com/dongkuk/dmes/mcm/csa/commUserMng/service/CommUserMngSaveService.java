@@ -20,6 +20,7 @@ import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
 import com.dongkuk.dmes.mcm.security.account.AccountState;
+import com.dongkuk.dmes.mcm.security.service.UserTeamPeriod;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
@@ -35,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static com.dongkuk.dmes.mcm.common.util.McmValues.parseLocalDateTime;
@@ -77,6 +79,7 @@ public class CommUserMngSaveService {
     private final SysadminGuard sysadminGuard;
     private final CommUserMngHisWriter hisWriter;
     private final UserLifecycleCore lifecycle;
+    private final UserTeamSync teamSync;
 
     /** 본인 계정 삭제·끄기·기한 지난 날짜 막기(perm-crudfix c5 a). */
     static final String SELF_ACCOUNT_MSG = "본인 계정은 삭제하거나 끌 수 없습니다";
@@ -93,7 +96,8 @@ public class CommUserMngSaveService {
                            CommUserMngPwdWriter pwdWriter,
                            SysadminGuard sysadminGuard,
                            CommUserMngHisWriter hisWriter,
-                           UserLifecycleCore lifecycle) {
+                           UserLifecycleCore lifecycle,
+                           UserTeamSync teamSync) {
         this.secUserRepository = secUserRepository;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secUserHisRepository = secUserHisRepository;
@@ -104,6 +108,7 @@ public class CommUserMngSaveService {
         this.sysadminGuard = sysadminGuard;
         this.hisWriter = hisWriter;
         this.lifecycle = lifecycle;
+        this.teamSync = teamSync;
     }
 
     /** 마지막 시스템관리자·본인 SYSADMIN 해제 거절(c5 b) — {@link SysadminGuard.Check#verify}. */
@@ -270,6 +275,8 @@ public class CommUserMngSaveService {
 
         // 임시 비밀번호(D9) — 마지막 변경일 빈칸, 신규 계정은 7일 뒤 23:59:59 까지(D10)
         pwdWriter.resetToInitial(userId, userEmpNo, true);
+        // 부서가 있으면 주 팀 소속(오늘부터)을 넣는다(D46)
+        teamSync.ensureMain(userId, u.getDeptCd(), LocalDate.now(UserTeamPeriod.KST), null, "사용자 등록");
 
         // TB_MCM_SEC_USER_HIS — INF_REQ_NO / DESCRIPTION null
         saveUserHis(userId, currentYyyymmdd(), "C", "M",
@@ -289,6 +296,7 @@ public class CommUserMngSaveService {
         entity.setUserNm(strOf(row.get("USER_NM")));
         entity.setStartActiveDate(parseLocalDateTime(row.get("START_ACTIVE_DATE"), entity.getStartActiveDate()));
         entity.setEndActiveDate(parseLocalDateTime(row.get("END_ACTIVE_DATE"), entity.getEndActiveDate()));
+        String deptBefore = entity.getDeptCd();
         entity.setDeptCd(strOf(row.get("DEPT_CD")));
         entity.setEmail(strOf(row.get("EMAIL")));
         entity.setInOutEmpTp(strOf(row.get("IN_OUT_EMP_TP")));
@@ -304,7 +312,17 @@ public class CommUserMngSaveService {
             entity.setPwdExpiryExemptYn(yn(row.get("PWD_EXPIRY_EXEMPT_YN")));
         }
         secUserRepository.save(entity);
+        // 부서를 바꿔 저장하면 발령(MOVE)과 같은 규칙, 발령일 = 오늘. 부서를 비우면 옛 주 팀만 이전 팀이 된다
+        if (row.containsKey("DEPT_CD") && !Objects.equals(blankToNull(deptBefore), blankToNull(entity.getDeptCd()))
+                && lifecycle.stateOf(entity) != AccountState.RETIRED) {
+            teamSync.move(entity.getUserId(), entity.getDeptCd(), LocalDate.now(UserTeamPeriod.KST), null,
+                    "사용자 화면 부서 변경");
+        }
         return true;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     /** Y/N 칸 — 'Y' 만 Y, 나머지(빈칸 포함)는 N. */
