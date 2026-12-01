@@ -33,13 +33,15 @@ WITH CAT AS (
     UNION ALL
     SELECT 'commObjMng', 'cancel,lov,save,search,searchObjMenu,searchObjPerm,searchSystemLov', NULL FROM DUAL
     UNION ALL
-    SELECT 'commPermBench', 'apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchMergePlan,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar,searchSplitPlan', NULL FROM DUAL
+    SELECT 'commPermBench', 'apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchMergePlan,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar,searchSplitPlan,searchUserTeams', NULL FROM DUAL
     UNION ALL
     SELECT 'commPermMng', 'cancel,lov,save,search,searchPermOne', NULL FROM DUAL
     UNION ALL
     SELECT 'commRoleGrpMng', 'cancel,save,saveCmRoleGrpMap,search,searchCmRole,searchCmRoleGrpMap,searchCmRoleGrpMenu', NULL FROM DUAL
     UNION ALL
     SELECT 'commRoleMng', 'cancel,lov,save,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchObjectLov,searchRoleGroups', NULL FROM DUAL
+    UNION ALL
+    SELECT 'commTeamStdMng', 'saveTeamStd,searchHrApplyHist,searchTeamMembers,searchTeamStd,searchTeams', NULL FROM DUAL
     UNION ALL
     SELECT 'commUserMng', 'commonUserDept,deleteCmUser,handover,pwdinit,reRegCmUser,regCmUser,regHrEvtUser,resume,retire,retryHrEvt,save,saveUserRoleGrp,saveUserRoleGrpCopy,search,searchActiveUserLov,searchDeptLov,searchHrEvt,searchOwned,searchRetirePreview,searchRoleGrp,searchUserRoleGrp,suspend,unlock', NULL FROM DUAL
     UNION ALL

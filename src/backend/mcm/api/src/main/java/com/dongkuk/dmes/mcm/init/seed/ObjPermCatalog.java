@@ -29,10 +29,11 @@ public final class ObjPermCatalog {
         BTN.put("columnMng", "compare,save,search,view");
         BTN.put("commMenuMng", "cancel,commonList,save,saveCmMenuFld,search,searchCmMenuFld,searchMenuGrp,searchObj,searchUnplacedObj");
         BTN.put("commObjMng", "cancel,lov,save,search,searchObjMenu,searchObjPerm,searchSystemLov");
-        BTN.put("commPermBench", "apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchMergePlan,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar,searchSplitPlan");
+        BTN.put("commPermBench", "apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchMergePlan,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar,searchSplitPlan,searchUserTeams");
         BTN.put("commPermMng", "cancel,lov,save,search,searchPermOne");
         BTN.put("commRoleGrpMng", "cancel,save,saveCmRoleGrpMap,search,searchCmRole,searchCmRoleGrpMap,searchCmRoleGrpMenu");
         BTN.put("commRoleMng", "cancel,lov,save,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchObjectLov,searchRoleGroups");
+        BTN.put("commTeamStdMng", "saveTeamStd,searchHrApplyHist,searchTeamMembers,searchTeamStd,searchTeams");
         BTN.put("commUserMng", "commonUserDept,deleteCmUser,handover,pwdinit,reRegCmUser,regCmUser,regHrEvtUser,resume,retire,retryHrEvt,save,saveUserRoleGrp,saveUserRoleGrpCopy,search,searchActiveUserLov,searchDeptLov,searchHrEvt,searchOwned,searchRetirePreview,searchRoleGrp,searchUserRoleGrp,suspend,unlock");
         BTN.put("commUserRoleCopy", "save,search,searchUserList");
         BTN.put("commWidgetMng", "delete,deleteDefaultTab,deleteLayout,loadDefaultTabs,loadLayout,previewQuery,reorderDefaultTabs,save,saveDefaultTab,saveLayout,search,searchDepts,searchLayouts,upload");

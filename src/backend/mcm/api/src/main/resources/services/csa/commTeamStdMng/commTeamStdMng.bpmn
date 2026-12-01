@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_commTeamStdMng"
+                  targetNamespace="http://bpmn.io/schema/bpmn">
+
+  <!--
+    팀 기본 권한 — commTeamStdMng BPMN (csa 그룹 / mcm 모듈) — 5 action
+
+    정본: docs/perm-bench/role-copy-dedup/phase4-contract.md §3.6, docs/mcm/design/commTeamStdMng/commTeamStdMng_BPMN설계서.md §1.3·§1.4.
+    OASIS executor 가 actionGateway 의 input='action' 으로 분기한다(sequenceFlow name = action 이름).
+    serviceTask 는 모두 Spring bean 'commTeamStdMngService' 의 method 를 부른다.
+    그리드가 하나인 action 은 List 를 돌려주고 output="<그리드 키>", 그리드가 여럿인 searchTeams·saveTeamStd 는 Map 을 돌려주고
+    output="result" 다(가이드 6-D-1·6-D-2). serviceTask 에 grid 속성을 쓰지 않는다(6-C-1).
+    saveTeamStd 의 변경 목록은 grids.add.rows·grids.del.rows 가 메서드 파라미터 add·del 에 자동으로 묶인다(6-E-3, params 에 배열 금지).
+    트랜잭션: process 에 tx=txBiz 를 명시한다. Service 에 @Transactional 을 쓰지 않는다(6-B-1).
+    serviceTask 에는 tx 를 둘 수 없다(OASIS 가 받지 않는 속성).
+  -->
+
+  <bpmn:process id="commTeamStdMng" name="팀 기본 권한" isExecutable="true">
+    <bpmn:extensionElements>
+      <camunda:properties>
+        <camunda:property name="tx" value="txBiz" />
+      </camunda:properties>
+    </bpmn:extensionElements>
+
+    <bpmn:startEvent id="start">
+      <bpmn:outgoing>flow_to_gw</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sequenceFlow id="flow_to_gw" sourceRef="start" targetRef="actionGateway" />
+
+    <bpmn:exclusiveGateway id="actionGateway">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="input" value="action" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_to_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_searchTeams</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchTeamStd</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchTeamMembers</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchHrApplyHist</bpmn:outgoing>
+      <bpmn:outgoing>flow_saveTeamStd</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- ─────────── action: searchTeams — 팀 목록과 「할 일」 요약(teams·summary). params KEYWORD·ST ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchTeams" name="searchTeams" sourceRef="actionGateway" targetRef="searchTeamsTask" />
+    <bpmn:serviceTask id="searchTeamsTask" name="팀 목록 조회" camunda:class="commTeamStdMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchTeams" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commTeamStdMng.dto.CommTeamStdMngSearchTeamsRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchTeams</bpmn:incoming>
+      <bpmn:outgoing>flow_searchTeams_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchTeams_end" sourceRef="searchTeamsTask" targetRef="endSearchTeams" />
+    <bpmn:endEvent id="endSearchTeams">
+      <bpmn:incoming>flow_searchTeams_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchTeamStd — 고른 팀의 팀 표준 그룹과 고를 수 있는 그룹(stdGroups). params DEPT_CD ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchTeamStd" name="searchTeamStd" sourceRef="actionGateway" targetRef="searchTeamStdTask" />
+    <bpmn:serviceTask id="searchTeamStdTask" name="팀 표준 그룹 조회" camunda:class="commTeamStdMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchTeamStd" />
+          <camunda:property name="output" value="stdGroups" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commTeamStdMng.dto.CommTeamStdMngDeptRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchTeamStd</bpmn:incoming>
+      <bpmn:outgoing>flow_searchTeamStd_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchTeamStd_end" sourceRef="searchTeamStdTask" targetRef="endSearchTeamStd" />
+    <bpmn:endEvent id="endSearchTeamStd">
+      <bpmn:incoming>flow_searchTeamStd_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchTeamMembers — 고른 팀의 소속(members). params DEPT_CD ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchTeamMembers" name="searchTeamMembers" sourceRef="actionGateway" targetRef="searchTeamMembersTask" />
+    <bpmn:serviceTask id="searchTeamMembersTask" name="팀 소속 조회" camunda:class="commTeamStdMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchTeamMembers" />
+          <camunda:property name="output" value="members" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commTeamStdMng.dto.CommTeamStdMngDeptRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchTeamMembers</bpmn:incoming>
+      <bpmn:outgoing>flow_searchTeamMembers_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchTeamMembers_end" sourceRef="searchTeamMembersTask" targetRef="endSearchTeamMembers" />
+    <bpmn:endEvent id="endSearchTeamMembers">
+      <bpmn:incoming>flow_searchTeamMembers_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchHrApplyHist — 인사 발령 반영 내역(hrHist, 읽기 전용). params DEPT_CD·FROM_DT·TO_DT ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchHrApplyHist" name="searchHrApplyHist" sourceRef="actionGateway" targetRef="searchHrApplyHistTask" />
+    <bpmn:serviceTask id="searchHrApplyHistTask" name="인사 발령 반영 내역 조회" camunda:class="commTeamStdMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchHrApplyHist" />
+          <camunda:property name="output" value="hrHist" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commTeamStdMng.dto.CommTeamStdMngSearchHrApplyHistRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchHrApplyHist</bpmn:incoming>
+      <bpmn:outgoing>flow_searchHrApplyHist_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchHrApplyHist_end" sourceRef="searchHrApplyHistTask" targetRef="endSearchHrApplyHist" />
+    <bpmn:endEvent id="endSearchHrApplyHist">
+      <bpmn:incoming>flow_searchHrApplyHist_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: saveTeamStd — 팀 표준 저장(바로 적용, result·impact). params DEPT_CD·APPLY_MEMO·CONFIRM_LOSS·PREVIEW_YN, grids.add·del → method param add·del 자동 binding ─────────── -->
+    <bpmn:sequenceFlow id="flow_saveTeamStd" name="saveTeamStd" sourceRef="actionGateway" targetRef="saveTeamStdTask" />
+    <bpmn:serviceTask id="saveTeamStdTask" name="팀 표준 저장" camunda:class="commTeamStdMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="saveTeamStd" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commTeamStdMng.dto.CommTeamStdMngSaveTeamStdRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_saveTeamStd</bpmn:incoming>
+      <bpmn:outgoing>flow_saveTeamStd_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_saveTeamStd_end" sourceRef="saveTeamStdTask" targetRef="endSaveTeamStd" />
+    <bpmn:endEvent id="endSaveTeamStd">
+      <bpmn:incoming>flow_saveTeamStd_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="commTeamStdMng">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="152" y="222" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="actionGateway_di" bpmnElement="actionGateway" isMarkerVisible="true">
+        <dc:Bounds x="245" y="215" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchTeamsTask_di" bpmnElement="searchTeamsTask">
+        <dc:Bounds x="370" y="40" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchTeams_di" bpmnElement="endSearchTeams">
+        <dc:Bounds x="640" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchTeamStdTask_di" bpmnElement="searchTeamStdTask">
+        <dc:Bounds x="370" y="160" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchTeamStd_di" bpmnElement="endSearchTeamStd">
+        <dc:Bounds x="640" y="172" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchTeamMembersTask_di" bpmnElement="searchTeamMembersTask">
+        <dc:Bounds x="370" y="280" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchTeamMembers_di" bpmnElement="endSearchTeamMembers">
+        <dc:Bounds x="640" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchHrApplyHistTask_di" bpmnElement="searchHrApplyHistTask">
+        <dc:Bounds x="370" y="400" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchHrApplyHist_di" bpmnElement="endSearchHrApplyHist">
+        <dc:Bounds x="640" y="412" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="saveTeamStdTask_di" bpmnElement="saveTeamStdTask">
+        <dc:Bounds x="370" y="520" width="220" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSaveTeamStd_di" bpmnElement="endSaveTeamStd">
+        <dc:Bounds x="640" y="532" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_to_gw_di" bpmnElement="flow_to_gw">
+        <di:waypoint x="188" y="240" />
+        <di:waypoint x="245" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchTeams_di" bpmnElement="flow_searchTeams">
+        <di:waypoint x="270" y="215" />
+        <di:waypoint x="270" y="70" />
+        <di:waypoint x="370" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchTeams_end_di" bpmnElement="flow_searchTeams_end">
+        <di:waypoint x="590" y="70" />
+        <di:waypoint x="640" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchTeamStd_di" bpmnElement="flow_searchTeamStd">
+        <di:waypoint x="270" y="215" />
+        <di:waypoint x="270" y="190" />
+        <di:waypoint x="370" y="190" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchTeamStd_end_di" bpmnElement="flow_searchTeamStd_end">
+        <di:waypoint x="590" y="190" />
+        <di:waypoint x="640" y="190" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchTeamMembers_di" bpmnElement="flow_searchTeamMembers">
+        <di:waypoint x="270" y="215" />
+        <di:waypoint x="270" y="310" />
+        <di:waypoint x="370" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchTeamMembers_end_di" bpmnElement="flow_searchTeamMembers_end">
+        <di:waypoint x="590" y="310" />
+        <di:waypoint x="640" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchHrApplyHist_di" bpmnElement="flow_searchHrApplyHist">
+        <di:waypoint x="270" y="215" />
+        <di:waypoint x="270" y="430" />
+        <di:waypoint x="370" y="430" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchHrApplyHist_end_di" bpmnElement="flow_searchHrApplyHist_end">
+        <di:waypoint x="590" y="430" />
+        <di:waypoint x="640" y="430" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_saveTeamStd_di" bpmnElement="flow_saveTeamStd">
+        <di:waypoint x="270" y="215" />
+        <di:waypoint x="270" y="550" />
+        <di:waypoint x="370" y="550" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_saveTeamStd_end_di" bpmnElement="flow_saveTeamStd_end">
+        <di:waypoint x="590" y="550" />
+        <di:waypoint x="640" y="550" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

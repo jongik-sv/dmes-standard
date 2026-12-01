@@ -152,7 +152,7 @@ class CommPermBenchOasisServiceTest {
                 + " VALUES ('objA', '화면A', 'mcm', 'Y', 'search,save,excelDown', NULL)");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
                 + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'csa')");
-        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 16 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
+        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 17 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
         tx.executeWithoutResult(s -> new McmMenuSeeder(new SeedSupport(
                 SharedEntityManagerCreator.createSharedEntityManager(ctx.getBean(EntityManagerFactory.class))))
                 .seedPermBenchMenu());
@@ -267,11 +267,11 @@ class CommPermBenchOasisServiceTest {
         Map<String, Object> bench = rowWith(perms, "OBJECT_ID", "commPermBench");
         assertThat(bench).containsEntry("OBJECT_NM", "권한 작업대").containsEntry("MENU_PATH", "공통관리 › 시스템관리 › 권한 작업대")
                 .containsEntry("BTN_PERM", "searchBench,explain");
-        assertThat(String.valueOf(bench.get("OBJ_BTN_PERM")).split(",")).hasSize(16).contains("apply", "searchHistoryDtl", "searchObjRoles", "searchRoleSimilar", "searchRoleCompare",
+        assertThat(String.valueOf(bench.get("OBJ_BTN_PERM")).split(",")).hasSize(17).contains("apply", "searchUserTeams", "searchHistoryDtl", "searchObjRoles", "searchRoleSimilar", "searchRoleCompare",
                 "searchMergePlan", "searchSplitPlan");
         assertThat(String.valueOf(bench.get("OBJ_READ_PERM")).split(","))
                 .containsExactlyInAnyOrder("explain", "searchBench", "searchHistory", "searchHistoryDtl", "searchMenuTree", "searchRolePerm",
-                        "searchObjRoles", "searchRoleSimilar", "searchRoleCompare", "searchMergePlan", "searchSplitPlan");
+                        "searchObjRoles", "searchRoleSimilar", "searchRoleCompare", "searchMergePlan", "searchSplitPlan", "searchUserTeams");
         assertThat(rowWith(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", "search").containsEntry("OBJ_READ_PERM", "search");
 
         assertError(call("searchRolePerm", Map.of("roleId", "R_NONE"), Map.of()), "PERM_BAD_VALUE:");
@@ -521,6 +521,34 @@ class CommPermBenchOasisServiceTest {
         }
     }
 
+    // ── 4단계 팀(T4) ──────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("searchUserTeams — data.result 에 teams · deptGroups · users, 날짜 yyyy-MM-dd HH:mm:ss, LIVE_YN, 끝난 줄도 준다")
+    void searchUserTeams() {
+        jdbc.update("INSERT INTO TB_MCM_DEPT_INFO (DEPT_CD, DEPT_NM, USE_TP) VALUES ('D0', '옛팀', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_USER_TEAM (USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, START_ACTIVE_DATE, END_ACTIVE_DATE, RSN)"
+                + " VALUES ('UT_P', 'u1', 'D0', 'PREV', TIMESTAMP '2026-01-01 00:00:00', TIMESTAMP '2099-01-31 00:00:00', '발령')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_USER_TEAM (USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, START_ACTIVE_DATE, END_ACTIVE_DATE)"
+                + " VALUES ('UT_OLD', 'u1', 'D0', 'PREV', TIMESTAMP '2025-01-01 00:00:00', TIMESTAMP '2025-02-01 00:00:00')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_USER_TEAM (USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, START_ACTIVE_DATE)"
+                + " VALUES ('UT_M', 'u1', 'D1', 'MAIN', TIMESTAMP '2026-01-01 00:00:00')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_DEPT_ROLEGROUP (DEPT_CD, ROLE_GROUP_ID) VALUES ('D0', 'G_VIEW')");
+        jdbc.update("UPDATE TB_MCM_SEC_USER SET HR_ST = 'ACTIVE' WHERE USER_ID = 'u1'");
+
+        Map<String, Object> result = result(ok(call("searchUserTeams", Map.of("userIds", "u1, admin,"), Map.of())));
+        assertThat(result.keySet()).containsExactly("teams", "deptGroups", "users");
+        assertThat(rows(result, "teams")).extracting(r -> r.get("USER_TEAM_ID")).containsExactly("UT_OLD", "UT_M", "UT_P");
+        assertThat(rowWith(rows(result, "teams"), "USER_TEAM_ID", "UT_P")).containsEntry("DEPT_NM", "옛팀")
+                .containsEntry("TEAM_TP", "PREV").containsEntry("START_ACTIVE_DATE", "2026-01-01 00:00:00")
+                .containsEntry("END_ACTIVE_DATE", "2099-01-31 00:00:00").containsEntry("RSN", "발령").containsEntry("LIVE_YN", "Y");
+        assertThat(rowWith(rows(result, "teams"), "USER_TEAM_ID", "UT_OLD")).containsEntry("LIVE_YN", "N");
+        assertThat(rowWith(rows(result, "teams"), "USER_TEAM_ID", "UT_M")).containsEntry("END_ACTIVE_DATE", null);
+        assertThat(rows(result, "deptGroups")).containsExactly(Map.of("DEPT_CD", "D0", "ROLE_GROUP_ID", "G_VIEW"));
+        assertThat(rowWith(rows(result, "users"), "USER_ID", "u1")).containsEntry("HR_ST", "ACTIVE");
+        assertThat(rows(result, "users")).extracting(r -> r.get("USER_ID")).containsExactlyInAnyOrder("u1", "admin");
+    }
+
     private static CactusResponse call(String action, Map<String, Object> params, Map<String, List<Map<String, Object>>> grids) {
         Map<String, GridData> g = new LinkedHashMap<>();
         grids.forEach((k, v) -> g.put(k, new GridData(new ArrayList<>(v))));
@@ -622,7 +650,8 @@ class CommPermBenchOasisServiceTest {
                     "com.dongkuk.dmes.mcm.security.perm"},
             excludeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = Configuration.class))
     // searchObjRoles(PermObjRolesService)가 rolePermsOfObject 를, searchRoleSimilar(PermSimBenchService)가 폴더·대표 메뉴 조회를 쓴다
-    @Import({CommObjMngQuery.class, com.dongkuk.dmes.mcm.repository.CommPermQueryRepository.class})
+    @Import({CommObjMngQuery.class, com.dongkuk.dmes.mcm.repository.CommPermQueryRepository.class,
+            com.dongkuk.dmes.mcm.csa.commTeamStdMng.repository.CommTeamStdMngQueryRepository.class})
     static class Config {
 
         @Bean(destroyMethod = "close")

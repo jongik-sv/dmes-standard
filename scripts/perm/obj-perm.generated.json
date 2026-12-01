@@ -113,7 +113,8 @@
       "searchRoleCompare",
       "searchRolePerm",
       "searchRoleSimilar",
-      "searchSplitPlan"
+      "searchSplitPlan",
+      "searchUserTeams"
     ],
     "popup": []
   },
@@ -151,6 +152,16 @@
       "searchFolderObj",
       "searchObjectLov",
       "searchRoleGroups"
+    ],
+    "popup": []
+  },
+  "commTeamStdMng": {
+    "btn": [
+      "saveTeamStd",
+      "searchHrApplyHist",
+      "searchTeamMembers",
+      "searchTeamStd",
+      "searchTeams"
     ],
     "popup": []
   },

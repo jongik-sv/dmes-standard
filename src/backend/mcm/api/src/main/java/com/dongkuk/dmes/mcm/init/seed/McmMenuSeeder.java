@@ -343,7 +343,14 @@ public final class McmMenuSeeder extends SeedSupport {
             "loadDraft", "saveDraft", "discardDraft", "impact", "apply",
             "searchHistory", "searchHistoryDtl",
             "searchObjRoles", "searchRoleSimilar", "searchRoleCompare",
-            "searchMergePlan", "searchSplitPlan");
+            "searchMergePlan", "searchSplitPlan", "searchUserTeams");
+
+    /**
+     * 팀 기본 권한(commTeamStdMng) 의 OASIS action — 오브젝트 허용 값 폴백. {@link ObjPermCatalog} 에 commTeamStdMng 가
+     * 없을 때(생성기가 BPMN 을 아직 못 본 때)만 쓴다. 팝업 action 은 없다.
+     */
+    static final String TEAM_STD_ACTIONS = String.join(",",
+            "searchTeams", "searchTeamStd", "searchTeamMembers", "searchHrApplyHist", "saveTeamStd");
 
     /**
      * 권한 작업대(csa/commPermBench) 메뉴 시드 (2026-11-27, decompose.md D25) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
@@ -368,5 +375,27 @@ public final class McmMenuSeeder extends SeedSupport {
         String btn = ObjPermCatalog.btnPerm(objId);
         fillObjPermIfNull(objId, btn != null ? btn : PERM_BENCH_ACTIONS, ObjPermCatalog.popupPerm(objId));
         log.info("[DataInitializer] 권한 작업대 메뉴 시드 — OBJECT 1(commPermBench) + 메뉴 leaf 1(csa/commPermBench) + RBAC(SYSADMIN 옛 매핑 1)");
+    }
+
+    /**
+     * 팀 기본 권한(csa/commTeamStdMng) 메뉴 시드 (2026-12-01, phase4-contract §3.6) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
+     *
+     * <p>메뉴 = 공통관리(mcm) › 시스템관리(csa) › 팀 기본 권한. componentPath={@code csa/commTeamStdMng} 는 m-mcm 페이지 레지스트리 키와 같다.
+     * 권한 작업대({@link #seedPermBenchMenu()})와 같은 방식이고 MENU_SEQ 도 같다(같으면 MENU_ID 순이라 작업대 다음에 놓인다).
+     * 모두 insert-if-absent·칸이 빌 때만 채움이라 재기동해도 중복 행이 생기지 않는다. 기존 DB 는 Flyway {@code V35__team_std_screen} 이 같은 행을 넣는다.
+     */
+    public void seedTeamStdMenu() {
+        final String objId = "commTeamStdMng";
+        insertMcmSecObjIfAbsent(objId, "팀 기본 권한", "mcm");
+        insertMcmSecMenuIfAbsent(objId, "001", "팀 기본 권한", "csa", objId);
+        insertIfAbsentComposite(
+                "TB_MCM_SEC_ROLE_MAPPING",
+                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
+                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
+                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
+                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
+        String btn = ObjPermCatalog.btnPerm(objId);
+        fillObjPermIfNull(objId, btn != null ? btn : TEAM_STD_ACTIONS, ObjPermCatalog.popupPerm(objId));
+        log.info("[DataInitializer] 팀 기본 권한 메뉴 시드 — OBJECT 1(commTeamStdMng) + 메뉴 leaf 1(csa/commTeamStdMng) + RBAC(SYSADMIN 옛 매핑 1)");
     }
 }
