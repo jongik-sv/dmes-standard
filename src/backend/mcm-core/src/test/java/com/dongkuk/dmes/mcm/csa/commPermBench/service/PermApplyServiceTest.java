@@ -87,6 +87,34 @@ class PermApplyServiceTest {
     /** 키 = USER|GROUP. 없으면 상시. */
     private final Map<String, UserGroupPeriod> periods = new TreeMap<>();
 
+    /** 팀 표준(팀 → 그룹). */
+    private final Map<String, Set<String>> deptGroups = new TreeMap<>();
+    /** 사람-팀 소속 줄(키 = USER_TEAM_ID). */
+    private final Map<String, PermTeamLookup.TeamRow> teamRows = new TreeMap<>();
+
+    private final PermTeamLookup teamLookup = new PermTeamLookup() {
+        @Override public Set<String> existingDepts(Collection<String> ids) {
+            Set<String> out = new LinkedHashSet<>(ids);
+            out.retainAll(Set.of("D1", "D2"));
+            return out;
+        }
+        @Override public Set<String> usedGroups(Collection<String> ids) {
+            Set<String> out = new LinkedHashSet<>(ids);
+            out.retainAll(groups);
+            return out;
+        }
+        @Override public Set<String> groupsInTeamStd(Collection<String> ids) {
+            Set<String> out = new LinkedHashSet<>();
+            deptGroups.values().forEach(gs -> gs.stream().filter(ids::contains).forEach(out::add));
+            return out;
+        }
+        @Override public Map<String, TeamRow> userTeams(Collection<String> ids) {
+            Map<String, TeamRow> out = new LinkedHashMap<>();
+            ids.forEach(id -> { if (teamRows.containsKey(id)) out.put(id, teamRows.get(id)); });
+            return out;
+        }
+    };
+
     private String user = "admin1";
     private boolean sysadminUser = false;
 
@@ -198,6 +226,21 @@ class PermApplyServiceTest {
             calls.add("write");
             return Optional.of(new PermRow(v[0], v[1], v[2]));
         }
+        @Override public boolean deptGroupExists(String d, String g) { return deptGroups.getOrDefault(d, Set.of()).contains(g); }
+        @Override public void insertDeptGroup(String d, String g) { calls.add("write"); deptGroups.computeIfAbsent(d, k -> new TreeSet<>()).add(g); }
+        @Override public boolean deleteDeptGroup(String d, String g) {
+            boolean gone = deptGroups.getOrDefault(d, new TreeSet<>()).remove(g);
+            if (gone) calls.add("write");
+            return gone;
+        }
+        @Override public Optional<PermTeamLookup.TeamRow> findUserTeam(String id) { return Optional.ofNullable(teamRows.get(id)); }
+        @Override public boolean updateUserTeamEnd(String id, LocalDateTime end, String rsn) {
+            PermTeamLookup.TeamRow t = teamRows.get(id);
+            if (t == null) return false;
+            calls.add("write");
+            teamRows.put(id, new PermTeamLookup.TeamRow(t.userTeamId(), t.userId(), t.deptCd(), t.teamTp(), t.start(), end, rsn));
+            return true;
+        }
         @Override public boolean applyIdExists(String id) { return hisRows.stream().anyMatch(h -> h.getApplyId().equals(id)); }
         @Override public void insertHistory(SecPermHis header, List<SecPermHisDtl> rows) {
             calls.add("history");
@@ -279,7 +322,18 @@ class PermApplyServiceTest {
                 rp.computeIfAbsent(ro[0], k -> new LinkedHashMap<>()).put(ro[1],
                         new RolePerm(ro[0], ro[1], PermTokens.parse(v[0]), PermTokens.parse(v[1]), v[2]));
             });
-            lastLoaded = new PermGraph(ug, gr, rm, gm, new LinkedHashMap<>(objects), rp, List.of());
+            // 팀 소속 = 종료가 없거나 오늘 이후인 줄(로더의 살아 있음 판정 흉내)
+            Map<String, List<PermGraph.TeamLink>> ut = new LinkedHashMap<>();
+            LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+            teamRows.values().forEach(t -> {
+                if (t.end() == null || !t.end().toLocalDate().isBefore(today)) {
+                    ut.computeIfAbsent(t.userId(), k -> new ArrayList<>())
+                            .add(new PermGraph.TeamLink(t.userTeamId(), t.deptCd(), t.teamTp(), t.start(), t.end()));
+                }
+            });
+            Map<String, Set<String>> dg = new LinkedHashMap<>();
+            deptGroups.forEach((k, v) -> dg.put(k, new LinkedHashSet<>(v)));
+            lastLoaded = PermGraph.of(ug, ut, dg, gr, rm, gm, new LinkedHashMap<>(objects), rp, List.of());
             return lastLoaded;
         }
     };
@@ -332,7 +386,7 @@ class PermApplyServiceTest {
     }
 
     private PermApplyService service(PermGraphLoader l, org.springframework.context.ApplicationEventPublisher publisher) {
-        PermApplyService s = new PermApplyService(drafts, store, new PermChangeValidator(lookup), fp,
+        PermApplyService s = new PermApplyService(drafts, store, new PermChangeValidator(lookup, teamLookup), fp,
                 provider(PermGraphLoader.class, l), provider(PermResolver.class, new DefaultPermResolver(CLOCK)),
                 provider(ImpactCalculator.class, new DefaultImpactCalculator(CLOCK)), identity, publisher, CLOCK, guard);
         s.simCheck = (g, c) -> {
@@ -1187,5 +1241,79 @@ class PermApplyServiceTest {
 
         @org.springframework.context.annotation.Bean
         TxEventListeners txEventListeners() { return new TxEventListeners(); }
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // 팀(4단계 계약 §3.5)
+    // ────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("팀: DEPT_GRP ADD 초안 적용 — dept 잠금 · 팀 표준 쓰기(USER_GRP 앞) · 이력 N→Y · 팀 사람만 GAIN · roleIds = 그룹 역할")
+    void applyDeptGroupAdd() throws Exception {
+        teamRows.put("UT1", new PermTeamLookup.TeamRow("UT1", "u3", "D1", "MAIN", LocalDateTime.of(2026, 1, 1, 0, 0), null, null));
+        draft(link(PermChange.DEPT_GRP, "D1", "G1", PermChange.ADD), link(PermChange.USER_GRP, "u2", "G2", PermChange.ADD));
+        svc.apply(req("Y", null));
+
+        assertThat(deptGroups.get("D1")).containsExactly("G1");
+        assertThat(calls.stream().filter(c -> c.startsWith("lockScopes:")).findFirst().orElseThrow())
+                .startsWith("lockScopes:dept:D1,group:G1");
+        assertThat(dtlRows).extracting(SecPermHisDtl::getTargetTp).containsExactly("DEPT_GRP", "USER_GRP");
+        assertThat(dtlRows.get(0).getBeforeVal()).isEqualTo("N");
+        assertThat(dtlRows.get(0).getAfterVal()).isEqualTo("Y");
+        assertThat(hisRows.get(0).getGainUserCnt()).isEqualTo(2); // u3(팀) · u2(개인)
+        assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactlyInAnyOrder("R1", "R2");
+    }
+
+    @Test
+    @DisplayName("팀: 초안 없이 applyChanges — DEPT_GRP DEL 로 잃는 사람 = PERM_NEED_CONFIRM, 확인 뒤 적용 · 초안 그대로")
+    void applyChangesDirect() {
+        deptGroups.put("D1", new TreeSet<>(Set.of("G2")));
+        teamRows.put("UT1", new PermTeamLookup.TeamRow("UT1", "u1", "D1", "MAIN", LocalDateTime.of(2026, 1, 1, 0, 0), null, null));
+        List<PermChange> del = List.of(link(PermChange.DEPT_GRP, "D1", "G2", PermChange.DEL));
+
+        PermImpactCalculator.Result preview = svc.previewChanges(del, 100);
+        assertThat(preview.loseUserCnt()).isEqualTo(1);
+        assertThat(preview.candidates()).containsExactly("u1");
+        assertThat(calls).doesNotContain("write");
+
+        assertThatThrownBy(() -> svc.applyChanges(del, "팀 정리", false)).hasMessage("PERM_NEED_CONFIRM: 1");
+        List<Map<String, Object>> out = svc.applyChanges(del, "팀 정리", true);
+        assertThat(out).hasSize(1);
+        assertThat(deptGroups.get("D1")).isEmpty();
+        assertThat(hisRows.get(0).getApplyMemo()).isEqualTo("팀 정리");
+        assertThat(calls).doesNotContain("deleteDraft");
+        assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("R2");
+    }
+
+    @Test
+    @DisplayName("팀: 빈 그룹 DEPT_GRP ADD = 쓰고 이력은 남기되 역할이 없어 이벤트를 내지 않는다")
+    void deptGroupEmptyGroupNoEvent() {
+        groups.add("G_EMPTY");
+        svc.applyChanges(List.of(link(PermChange.DEPT_GRP, "D2", "G_EMPTY", PermChange.ADD)), "빈 그룹", false);
+        assertThat(deptGroups.get("D2")).containsExactly("G_EMPTY");
+        assertThat(dtlRows).hasSize(1);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    @DisplayName("팀: USER_TEAM UPD(바로 끝내기) — user 잠금 · 종료일 · 사유 쓰기 · 이력 END · RSN · roleIds = 팀 표준 역할")
+    void applyUserTeamEnd() {
+        deptGroups.put("D2", new TreeSet<>(Set.of("G2")));
+        LocalDateTime end = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(20).atStartOfDay();
+        teamRows.put("UT9", new PermTeamLookup.TeamRow("UT9", "u1", "D2", "PREV", LocalDateTime.of(2026, 1, 1, 0, 0), end, "발령"));
+        String yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).toString();
+        PermChange c = new PermChange(PermChange.USER_TEAM, "UT9", "", PermChange.UPD, null, null,
+                Map.of("endDate", yesterday, "periodRsn", "새 팀 적응 끝"));
+
+        svc.applyChanges(List.of(c), "바로 끝내기", true);
+
+        assertThat(teamRows.get("UT9").end()).isEqualTo(LocalDate.parse(yesterday).atStartOfDay());
+        assertThat(teamRows.get("UT9").rsn()).isEqualTo("바로 끝내기: 새 팀 적응 끝");
+        assertThat(calls.stream().filter(x -> x.startsWith("lockScopes:")).findFirst().orElseThrow()).contains("user:u1");
+        assertThat(dtlRows.get(0).getTargetTp()).isEqualTo("USER_TEAM");
+        assertThat(dtlRows.get(0).getBeforeVal()).isEqualTo("END=" + end.toLocalDate() + "|RSN=발령");
+        assertThat(dtlRows.get(0).getAfterVal()).isEqualTo("END=" + yesterday + "|RSN=바로 끝내기: 새 팀 적응 끝");
+        assertThat(hisRows.get(0).getLoseUserCnt()).isEqualTo(1);
+        assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("R2");
     }
 }

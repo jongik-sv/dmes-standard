@@ -69,8 +69,9 @@ import java.util.function.BiFunction;
  *   <li>잠금({@link PermApplyStore#lockScopes}, WAIT 5) — 키 하나의 TreeSet(종류·키 오름차순: group → object → role → user).
  *       <ul>
  *         <li>지문 범위(기준 지문 키 = 변경 범위): USER_GRP → {@code user:KEY1}, GRP_ROLE → {@code group:KEY1}, ROLE_OBJ → {@code role:KEY1},
- *             ROLE → {@code role:KEY1}, ROLEGROUP → {@code group:KEY1}</li>
- *         <li>잠금 전용 키(지문 비교에는 쓰지 않는다): USER_GRP → {@code group:KEY2}, GRP_ROLE → {@code role:KEY2},
+ *             ROLE → {@code role:KEY1}, ROLEGROUP → {@code group:KEY1}, DEPT_GRP → {@code dept:KEY1}(TB_MCM_DEPT_INFO)</li>
+ *         <li>잠금 전용 키(지문 비교에는 쓰지 않는다): USER_GRP · DEPT_GRP → {@code group:KEY2}, GRP_ROLE → {@code role:KEY2},
+ *             USER_TEAM → {@code user:소속 줄의 USER_ID},
  *             ROLE UPD(retireTp) → {@code role:intoRoleIds}(없앤 역할 검사가 읽는 대신 역할), ROLE_OBJ ADD·UPD → {@code object:KEY2}(TB_MCM_SEC_OBJ). 검사(SYSADMIN 을 가진 그룹인가 V-009, 오브젝트 허용 값 V-002)가
  *             읽는 행을 다른 적용이 같은 때 바꾸지 못하게 한다 — 예: 다른 관리자가 그룹 G 에 SYSADMIN 을 붙이는 중이면
  *             G 에 사람을 넣는 적용은 기다렸다가 PERM_FORBIDDEN 을 받는다</li>
@@ -87,7 +88,8 @@ import java.util.function.BiFunction;
  *       {@code [예외] R, G=H} 로 적는다(둘 다 있으면 {@code [유사] … · [예외] … · 사유: …}).
  *       그 뒤 잃는 사람 ≥ 1 이고 confirmLoss ≠ Y 이면 {@code PERM_NEED_CONFIRM: {잃는 사람 수}}(XV-001, FE 가 수를 확인 창에 보인다)
  *       — 막힐 적용에 잃는 사람 확인을 먼저 묻지 않는다</li>
- *   <li>쓰기 — 초안 순서와 관계없이 ROLEGROUP → TB_MCM_SEC_ROLEGROUP, ROLE → TB_MCM_SEC_ROLE, USER_GRP → TB_MCM_SEC_USER_MAPPING,
+ *   <li>쓰기 — 초안 순서와 관계없이 ROLEGROUP → TB_MCM_SEC_ROLEGROUP, ROLE → TB_MCM_SEC_ROLE,
+ *       DEPT_GRP → TB_MCM_SEC_DEPT_ROLEGROUP, USER_TEAM → TB_MCM_SEC_USER_TEAM(종료일 · 사유), USER_GRP → TB_MCM_SEC_USER_MAPPING,
  *       GRP_ROLE → TB_MCM_SEC_ROLEGROUP_MAPPING, ROLE_OBJ → TB_MCM_SEC_ROLE_PERM 순(같은 종류 안은 초안 순서) → flush.
  *       새 그룹·역할은 넣자마자 flush 한다(연결 FK 보다 먼저. 같은 ID 가 이미 있으면 {@code PERM_CONFLICT: group:G}·{@code role:R}).
  *       옛 TB_MCM_SEC_PERM·TB_MCM_SEC_ROLE_MAPPING 은 쓰지 않는다(D10). 제약 위반 = {@code PERM_CONFLICT: {범위}}.
@@ -168,13 +170,17 @@ public class PermApplyService {
     static final int MEMO_MAX = 1000;
     static final int PERM_MAX = 1000;
     static final int VAL_MAX = 2000;
+    /** TB_MCM_SEC_USER_TEAM.RSN 칸 길이. */
+    static final int TEAM_RSN_MAX = 300;
 
     static final String LINK_ON = "Y";
     static final String LINK_OFF = "N";
 
     /** 쓰기 순서 — 연결·퍼미션이 가리키는 그룹·역할이 먼저. */
-    private static final List<String> WRITE_ORDER = List.of(PermChange.ROLEGROUP, PermChange.ROLE, PermChange.USER_GRP,
-            PermChange.GRP_ROLE, PermChange.ROLE_OBJ);
+    private static final List<String> WRITE_ORDER = List.of(PermChange.ROLEGROUP, PermChange.ROLE, PermChange.DEPT_GRP,
+            PermChange.USER_TEAM, PermChange.USER_GRP, PermChange.GRP_ROLE, PermChange.ROLE_OBJ);
+    /** 팀 변경 종류(4단계 계약 §3.5). */
+    private static final Set<String> TEAM_TPS = Set.of(PermChange.DEPT_GRP, PermChange.USER_TEAM);
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
@@ -247,9 +253,7 @@ public class PermApplyService {
             throw new BusinessException(ErrorCode.REQUIRED_VALUE, VALIDATION + ": 적용할 초안이 없습니다.");
         }
         // 2. V-006 · 기준 지문 범위
-        if (memo != null && memo.length() > MEMO_MAX) {
-            throw new BusinessException(ErrorCode.INVALID_VALUE, VALIDATION + ": 메모는 1,000자 이하로 입력하세요.");
-        }
+        checkMemo(memo);
         Map<String, String> base = PermDraftFingerprint.fromJson(draft.getBaseFpJson());
         TreeSet<String> scopes = PermDraftFingerprint.scopeKeys(changes);
         List<String> unbased = new ArrayList<>();
@@ -262,7 +266,49 @@ public class PermApplyService {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, PermDraftService.DRAFT_CORRUPT
                     + ": 기준 지문에 없는 범위가 있습니다 (" + String.join(",", unbased) + "). 초안을 다시 저장하세요");
         }
+        return run(owner, changes, base, memo, trimToNull(r.getSimReason()), confirmLoss, draft);
+    }
 
+    /**
+     * 초안 없이 변경 목록을 바로 적용한다(팀 기본 권한 화면 saveTeamStd, 4단계 계약 §3.6 · 설계 Q-002).
+     * 순서는 {@link #apply} 의 2-1 번부터 같다 — 다만 기준 지문이 없으므로 지문 비교(XV-002)를 하지 않는다(잠근 뒤 읽은 지금 상태가 기준).
+     * 응답 = apply 와 같은 result 한 줄. 사유(memo) 필수 여부는 부르는 쪽이 정한다.
+     */
+    public List<Map<String, Object>> applyChanges(List<PermChange> changes, String memo, boolean confirmLoss) {
+        String owner = owner();
+        if (changes == null || changes.isEmpty()) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, VALIDATION + ": 적용할 변경이 없습니다.");
+        }
+        String m = trimToNull(memo);
+        checkMemo(m);
+        return run(owner, List.copyOf(changes), Map.of(), m, null, confirmLoss, null);
+    }
+
+    /**
+     * 초안 없이 변경 목록의 영향만 계산한다(저장 없음, saveTeamStd PREVIEW_YN=Y, 설계 Q-003). 검사 = APPLY 모드(잠금 없음).
+     * limit = 영향 줄 최대 수(건수는 전체 기준).
+     */
+    public PermImpactCalculator.Result previewChanges(List<PermChange> changes, int limit) {
+        if (changes == null || changes.isEmpty()) {
+            return PermImpactCalculator.Result.empty();
+        }
+        validator.check(changes, PermChangeValidator.Mode.APPLY);
+        checkLengths(changes);
+        PermGraph before = require(loaders, "권한 그래프 로더(PermGraphLoader)").loadAll();
+        return new PermImpactCalculator(require(resolvers, "권한 계산기(PermResolver)"),
+                require(calculators, "영향 계산기(ImpactCalculator)")).compute(before, changes, limit);
+    }
+
+    private static void checkMemo(String memo) {
+        if (memo != null && memo.length() > MEMO_MAX) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, VALIDATION + ": 메모는 1,000자 이하로 입력하세요.");
+        }
+    }
+
+    /** 2-1 번부터 끝까지(초안 · 직접 적용 공용). base 가 비면 지문 비교를 건너뛴다. draft 가 null 이면 초안 삭제를 건너뛴다. */
+    private List<Map<String, Object>> run(String owner, List<PermChange> changes, Map<String, String> base, String memo,
+                                          String simReason, boolean confirmLoss, SecPermDraft draft) {
+        TreeSet<String> scopes = PermDraftFingerprint.scopeKeys(changes);
         // 2-1. SYSADMIN 잠금 + 적용 전 보유자(c5 c). 범위 잠금보다 먼저 — 옛 화면 저장도 SYSADMIN 잠금을 쓰기 전에 먼저 잡으므로
         //      「SYSADMIN → 범위 행」 한 순서가 되어 교착하지 않는다.
         //      보유자를 줄일 수 있는 변경(mayReduceSysadmin)이 있거나, 범위 잠금이 SYSADMIN 역할 행을 잡을 때(GRP_ROLE … SYSADMIN)
@@ -275,6 +321,7 @@ public class PermApplyService {
         TreeSet<String> lockKeys = new TreeSet<>(base.keySet());
         lockKeys.addAll(scopes);
         lockKeys.addAll(lockOnlyKeys(changes));
+        lockKeys.addAll(teamUserLockKeys(changes));
         store.lockScopes(lockKeys);
 
         // 4. 검사(잠근 상태 기준)
@@ -282,7 +329,8 @@ public class PermApplyService {
         checkLengths(changes);
 
         // 5. 지문 (XV-002) — 기준 지문 키만 비교
-        List<String> conflicts = PermDraftFingerprint.differing(base, fingerprint.compute(base.keySet()));
+        List<String> conflicts = base.isEmpty() ? List.of()
+                : PermDraftFingerprint.differing(base, fingerprint.compute(base.keySet()));
         if (!conflicts.isEmpty()) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, CONFLICT + ": " + String.join(",", conflicts));
         }
@@ -299,7 +347,7 @@ public class PermApplyService {
         rejectSame(checks);
         // 6-2. 합치기·나누기로 없앤 역할(같은 그래프, 대상 역할만) — 같은 역할 BLOCK 다음, 사유 요구 앞
         rejectRetire(RoleCleanPlan.checkRetire(before, planned, changes));
-        memo = simMemo(checks, exceptions(planned, changes), trimToNull(r.getSimReason()), memo);
+        memo = simMemo(checks, exceptions(planned, changes), simReason, memo);
         if (impact.loseUserCnt() > 0 && !confirmLoss) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, NEED_CONFIRM + ": " + impact.loseUserCnt());
         }
@@ -354,17 +402,23 @@ public class PermApplyService {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, BUSY + ": 다른 적용과 겹쳤습니다. 다시 시도해 주세요");
         }
 
-        // 9. 초안 삭제
-        try {
-            drafts.delete(draft);
-            store.flush();
-        } catch (DataIntegrityViolationException e) {
-            throw conflictOnWrite(scopes, e);
+        // 9. 초안 삭제(초안 경로만)
+        if (draft != null) {
+            try {
+                drafts.delete(draft);
+                store.flush();
+            } catch (DataIntegrityViolationException e) {
+                throw conflictOnWrite(scopes, e);
+            }
         }
 
-        // 10. 커밋 뒤 이벤트
+        // 10. 커밋 뒤 이벤트 — 팀 변경(DEPT_GRP · USER_TEAM)만 있고 관련 역할이 없으면(빈 그룹) 권한이 바뀌지 않으므로 내지 않는다
         if (!applied.isEmpty()) {
-            publishAfterCommit(new RoleChangedEvent(roleIdsOf(done, before, after)));
+            Set<String> roleIds = roleIdsOf(done, before, after);
+            boolean teamOnly = done.stream().allMatch(c -> TEAM_TPS.contains(c.tp()));
+            if (!roleIds.isEmpty() || !teamOnly) {
+                publishAfterCommit(new RoleChangedEvent(roleIds));
+            }
         }
         return List.of(new PermBenchResultRow(applyId, applied.size()).toRow());
     }
@@ -523,6 +577,8 @@ public class PermApplyService {
         for (PermChange c : changes) {
             switch (c.tp()) {
                 case PermChange.USER_GRP -> out.add(PermDraftFingerprint.GROUP + c.key2());
+                // 팀 표준에 넣을 그룹의 역할 · 사용 여부를 검사가 읽는다
+                case PermChange.DEPT_GRP -> out.add(PermDraftFingerprint.GROUP + c.key2());
                 case PermChange.GRP_ROLE -> out.add(PermDraftFingerprint.ROLE + c.key2());
                 // 이미 대신 역할을 가진 그룹은 GRP_ROLE 줄이 없다 — 검사 중 그 역할 퍼미션이 바뀌지 않게 함께 잠근다
                 case PermChange.ROLE -> {
@@ -536,6 +592,17 @@ public class PermApplyService {
                     }
                 }
                 default -> { }
+            }
+        }
+        return out;
+    }
+
+    /** USER_TEAM UPD 의 잠금 전용 키 {@code user:사람}(소속 줄의 USER_ID, 잠그기 전에 읽는다 — 줄의 사람은 바뀌지 않는다). 없는 줄은 건너뛴다(검사가 NOT_FOUND). */
+    private Set<String> teamUserLockKeys(List<PermChange> changes) {
+        Set<String> out = new TreeSet<>();
+        for (PermChange c : changes) {
+            if (PermChange.USER_TEAM.equals(c.tp())) {
+                store.findUserTeam(c.key1()).ifPresent(t -> out.add(PermDraftFingerprint.USER + t.userId()));
             }
         }
         return out;
@@ -558,6 +625,8 @@ public class PermApplyService {
             switch (c.tp()) {
                 case PermChange.ROLEGROUP -> writeRoleGroup(c, out);
                 case PermChange.ROLE -> writeRole(c, out);
+                case PermChange.DEPT_GRP -> writeDeptGroup(c, out);
+                case PermChange.USER_TEAM -> writeUserTeam(c, out);
                 case PermChange.USER_GRP -> writeUserGroup(c, out);
                 case PermChange.GRP_ROLE -> writeGroupRole(c, out);
                 case PermChange.ROLE_OBJ -> writeRoleObj(c, out);
@@ -655,6 +724,40 @@ public class PermApplyService {
         }
         out.add(new Applied(c, PermChange.UPD, clip(periodVal(old.start(), old.end(), old.rsn())),
                 clip(periodVal(old.start(), end, rsn))));
+    }
+
+    /** DEPT_GRP ADD = 줄이 없을 때만 넣는다, DEL = 지운 행 수로 판정. 이력 값 N → Y · Y → N. */
+    private void writeDeptGroup(PermChange c, List<Applied> out) {
+        if (PermChange.ADD.equals(c.op()) && !store.deptGroupExists(c.key1(), c.key2())) {
+            store.insertDeptGroup(c.key1(), c.key2());
+            out.add(new Applied(c, PermChange.ADD, LINK_OFF, LINK_ON));
+        } else if (PermChange.DEL.equals(c.op()) && store.deleteDeptGroup(c.key1(), c.key2())) {
+            out.add(new Applied(c, PermChange.DEL, LINK_ON, LINK_OFF));
+        }
+    }
+
+    /**
+     * USER_TEAM UPD(「바로 끝내기」) = 종료일 · 사유({@code 바로 끝내기: } + periodRsn)만 바꾼다. 줄이 없으면 NOT_FOUND, 값이 같으면 no-op.
+     * 이력 값 = {@code END=yyyy-MM-dd|RSN=…}(상시 = {@code END=}).
+     */
+    private void writeUserTeam(PermChange c, List<Applied> out) {
+        String target = "team:" + c.key1();
+        PermTeamLookup.TeamRow old = store.findUserTeam(c.key1()).orElseThrow(() -> notFound(target));
+        LocalDateTime end = day(c.attr("endDate"));
+        String rsn = clipTo(PermChangeValidator.TEAM_END_RSN_PREFIX + orEmpty(c.attr("periodRsn")), TEAM_RSN_MAX);
+        if (Objects.equals(old.end(), end) && Objects.equals(old.rsn(), rsn)) {
+            return;
+        }
+        if (!store.updateUserTeamEnd(c.key1(), end, rsn)) {
+            throw notFound(target);
+        }
+        out.add(new Applied(c, PermChange.UPD, clip("END=" + dayText(old.end()) + "|RSN=" + orEmpty(old.rsn())),
+                clip("END=" + dayText(end) + "|RSN=" + rsn)));
+    }
+
+    /** RSN 칸(300자) 안으로 자른다. */
+    private static String clipTo(String v, int max) {
+        return v.codePointCount(0, v.length()) <= max ? v : v.substring(0, v.offsetByCodePoints(0, max));
     }
 
     private void writeGroupRole(PermChange c, List<Applied> out) {
@@ -755,17 +858,25 @@ public class PermApplyService {
     // 이벤트
     // ────────────────────────────────────────────────────────────────
 
-    /** ROLE·ROLE_OBJ KEY1 ∪ GRP_ROLE KEY2 ∪ USER_GRP 그룹·useTp 를 바꾼 ROLEGROUP 그룹의 역할(before ∪ after). */
+    /** ROLE·ROLE_OBJ KEY1 ∪ GRP_ROLE KEY2 ∪ USER_GRP · DEPT_GRP 그룹·useTp 를 바꾼 ROLEGROUP 그룹의 역할(before ∪ after) ∪ USER_TEAM 줄 팀의 팀 표준 그룹 역할. */
     static Set<String> roleIdsOf(List<PermChange> done, PermGraph before, PermGraph after) {
         Set<String> out = new TreeSet<>();
         for (PermChange c : done) {
             switch (c.tp()) {
                 case PermChange.ROLE, PermChange.ROLE_OBJ -> out.add(c.key1());
                 case PermChange.GRP_ROLE -> out.add(c.key2());
-                case PermChange.USER_GRP -> {
+                case PermChange.USER_GRP, PermChange.DEPT_GRP -> {
                     out.addAll(before.groupRoles().getOrDefault(c.key2(), Set.of()));
                     out.addAll(after.groupRoles().getOrDefault(c.key2(), Set.of()));
                 }
+                // 소속 줄의 팀 → 팀 표준 그룹 → 역할(적용 전 그래프의 살아 있는 줄 기준)
+                case PermChange.USER_TEAM -> before.userTeams().values().forEach(links -> links.forEach(t -> {
+                    if (c.key1().equals(t.userTeamId())) {
+                        for (String g : before.deptGroups(t.deptCd())) {
+                            out.addAll(before.groupRoles().getOrDefault(g, Set.of()));
+                        }
+                    }
+                }));
                 // 그룹 사용 여부가 바뀌면 그 그룹 역할을 받는 사람의 권한이 바뀐다(이름·설명만 바꾸면 권한 변화 없음)
                 case PermChange.ROLEGROUP -> {
                     if (PermChange.UPD.equals(c.op()) && c.attr("useTp") != null) {

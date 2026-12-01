@@ -70,15 +70,28 @@ public class PermChangeValidator {
     private static final int DESC_MAX = 300;
 
     private static final Set<String> TPS = Set.of(PermChange.USER_GRP, PermChange.GRP_ROLE, PermChange.ROLE_OBJ,
-            PermChange.ROLE, PermChange.ROLEGROUP);
+            PermChange.ROLE, PermChange.ROLEGROUP, PermChange.DEPT_GRP, PermChange.USER_TEAM);
     private static final Set<String> OPS = Set.of(PermChange.ADD, PermChange.DEL, PermChange.UPD);
 
     private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
-    private final PermChangeLookup lookup;
+    /** 「바로 끝내기」 종료일 사유를 소속 줄 RSN 에 넣을 때 붙이는 머리. RSN 칸 300자 안에 들게 사유 길이를 줄인다. */
+    public static final String TEAM_END_RSN_PREFIX = "바로 끝내기: ";
+    /** 팀 소속 시각 판정 시계(4단계 A7). */
+    private static final java.time.ZoneId KST = java.time.ZoneId.of("Asia/Seoul");
 
+    private final PermChangeLookup lookup;
+    private final PermTeamLookup teams;
+
+    /** 팀 자료 없는 구성(기존 시험용) — 팀 검사는 {@link PermTeamLookup#NONE} 으로 한다. */
     public PermChangeValidator(PermChangeLookup lookup) {
+        this(lookup, PermTeamLookup.NONE);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PermChangeValidator(PermChangeLookup lookup, PermTeamLookup teams) {
         this.lookup = lookup;
+        this.teams = teams;
     }
 
     public List<PermChange> validate(List<Map<String, Object>> rows) {
@@ -110,19 +123,20 @@ public class PermChangeValidator {
             String key1 = text(r.get("KEY1"));
             String key2 = text(r.get("KEY2"));
             if (!TPS.contains(tp)) {
-                throw bad(line, "TP 는 USER_GRP, GRP_ROLE, ROLE_OBJ, ROLE, ROLEGROUP 중 하나여야 합니다 (" + tp + ")");
+                throw bad(line, "TP 는 USER_GRP, GRP_ROLE, ROLE_OBJ, ROLE, ROLEGROUP, DEPT_GRP, USER_TEAM 중 하나여야 합니다 (" + tp + ")");
             }
             if (!OPS.contains(op)) {
                 throw bad(line, "OP 는 ADD, DEL, UPD 중 하나여야 합니다 (" + op + ")");
             }
-            boolean master = PermChange.ROLE.equals(tp) || PermChange.ROLEGROUP.equals(tp);
+            // KEY2 가 비는 종류 — 역할 · 그룹 정보, 팀 소속 줄(KEY1 = USER_TEAM_ID)
+            boolean master = PermChange.ROLE.equals(tp) || PermChange.ROLEGROUP.equals(tp) || PermChange.USER_TEAM.equals(tp);
             if (key1.isEmpty() || (!master && key2.isEmpty())) {
                 throw bad(line, "KEY1, KEY2 는 비어 있을 수 없습니다");
             }
             if (master && !key2.isEmpty()) {
                 throw bad(line, tp + " 의 KEY2 는 비어 있어야 합니다");
             }
-            if (PermChange.GRP_ROLE.equals(tp) && PermChange.UPD.equals(op)) {
+            if ((PermChange.GRP_ROLE.equals(tp) || PermChange.DEPT_GRP.equals(tp)) && PermChange.UPD.equals(op)) {
                 throw bad(line, tp + " 는 ADD, DEL 만 쓸 수 있습니다");
             }
             if (PermChange.ROLE.equals(tp) && PermChange.DEL.equals(op)) {
@@ -130,6 +144,9 @@ public class PermChangeValidator {
             }
             if (PermChange.ROLEGROUP.equals(tp) && PermChange.DEL.equals(op)) {
                 throw bad(line, tp + " 는 ADD, UPD 만 쓸 수 있습니다");
+            }
+            if (PermChange.USER_TEAM.equals(tp) && !PermChange.UPD.equals(op)) {
+                throw bad(line, tp + " 는 UPD 만 쓸 수 있습니다");
             }
             if (!PermChange.ROLE_OBJ.equals(tp)) {
                 out.add(new PermChange(tp, key1, key2, op, null, null, attrs(tp, op, r)));
@@ -171,6 +188,10 @@ public class PermChangeValidator {
                     put(out, r, "USE_TP", "useTp", false);
                 }
             }
+            case PermChange.USER_TEAM -> {
+                put(out, r, "END_DATE", "endDate", false);
+                put(out, r, "PERIOD_RSN", "periodRsn", false);
+            }
             case PermChange.USER_GRP -> {
                 if (!PermChange.DEL.equals(op)) {
                     if (!upd) {
@@ -208,10 +229,120 @@ public class PermChangeValidator {
         checkSysadmin(changes);
         checkSysadminPeriod(changes);
         checkSysadminGrantToDatedGroup(changes);
+        checkTeamStd(changes);
         checkNewIds(changes);
         checkMasterValues(changes);
         checkPeriods(changes);
+        checkUserTeams(changes, mode);
         checkRoleObjValues(changes);
+    }
+
+    // ── 팀(4단계 계약 §3.5) ──
+
+    /**
+     * 팀 표준 검사. ① DEPT_GRP ADD 그룹은 사용 중이어야 한다(PERM_BAD_VALUE). ② 민감한 그룹(SYSADMIN 역할 · SYSADMIN 전용 오브젝트
+     * 역할이 든 그룹, DB ∪ 이 요청의 GRP_ROLE ADD)은 팀 표준에 넣을 수 없다. ③ 거꾸로 팀 표준에 쓰인 그룹(DB ∪ 이 요청의 DEPT_GRP ADD)에
+     * 민감한 역할을 GRP_ROLE ADD 할 수 없다. ②·③ = {@code PERM_TEAM_STD_SENSITIVE}(SysadminGuard.requireTeamStdAllowed 와 같은 문구).
+     * 같은 요청의 DEL 은 빼지 않는다(보수적).
+     */
+    private void checkTeamStd(List<PermChange> changes) {
+        Set<String> stdAdds = new LinkedHashSet<>();
+        Set<String> grantGroups = new LinkedHashSet<>();
+        for (PermChange c : changes) {
+            if (PermChange.DEPT_GRP.equals(c.tp()) && PermChange.ADD.equals(c.op())) {
+                stdAdds.add(c.key2());
+            }
+            if (PermChange.GRP_ROLE.equals(c.tp()) && PermChange.ADD.equals(c.op())) {
+                grantGroups.add(c.key1());
+            }
+        }
+        if (stdAdds.isEmpty() && grantGroups.isEmpty()) {
+            return;
+        }
+        Set<String> objRoles = lookup.rolesWithSysadminOnlyObjects();
+        if (!stdAdds.isEmpty()) {
+            Set<String> used = teams.usedGroups(stdAdds);
+            for (String g : stdAdds) {
+                require(used.contains(g), "group:" + g, "useTp");
+            }
+            Map<String, Set<String>> roles = lookup.rolesOfGroups(stdAdds);
+            Set<String> bad = new java.util.TreeSet<>();
+            for (String g : stdAdds) {
+                Set<String> rs = new HashSet<>(roles.getOrDefault(g, Set.of()));
+                for (PermChange c : changes) {
+                    if (PermChange.GRP_ROLE.equals(c.tp()) && PermChange.ADD.equals(c.op()) && g.equals(c.key1())) {
+                        rs.add(c.key2());
+                    }
+                }
+                if (SysadminGuard.isSensitiveGroup(rs, objRoles)) {
+                    bad.add(g);
+                }
+            }
+            if (!bad.isEmpty()) {
+                throw teamStdSensitive(bad);
+            }
+        }
+        Set<String> sensitiveGrants = new LinkedHashSet<>();
+        for (PermChange c : changes) {
+            if (PermChange.GRP_ROLE.equals(c.tp()) && PermChange.ADD.equals(c.op())
+                    && SysadminGuard.isSensitiveRole(c.key2(), objRoles)) {
+                sensitiveGrants.add(c.key1());
+            }
+        }
+        if (sensitiveGrants.isEmpty()) {
+            return;
+        }
+        Set<String> inStd = new java.util.TreeSet<>(teams.groupsInTeamStd(sensitiveGrants));
+        for (String g : sensitiveGrants) {
+            if (stdAdds.contains(g)) {
+                inStd.add(g);
+            }
+        }
+        if (!inStd.isEmpty()) {
+            throw teamStdSensitive(inStd);
+        }
+    }
+
+    private static BusinessException teamStdSensitive(Set<String> groups) {
+        return new BusinessException(ErrorCode.BUSINESS_ERROR, SysadminGuard.PERM_TEAM_STD_SENSITIVE + ": "
+                + SysadminGuard.TEAM_STD_SENSITIVE_MSG + " (" + String.join(", ", new java.util.TreeSet<>(groups)) + ")");
+    }
+
+    /**
+     * USER_TEAM UPD(「바로 끝내기」): 줄이 있어야 하고(APPLY = NOT_FOUND, SAVE = PERM_BAD_VALUE) TEAM_TP = PREV(PERM_BAD_VALUE),
+     * endDate 필수 · 형식 · 오늘(KST) - 1일 ≤ 새 종료일 ≤ 지금 종료일, periodRsn 필수(PERM_PERIOD).
+     */
+    private void checkUserTeams(List<PermChange> changes, Mode mode) {
+        List<PermChange> ups = changes.stream().filter(c -> PermChange.USER_TEAM.equals(c.tp())).toList();
+        if (ups.isEmpty()) {
+            return;
+        }
+        LocalDate today = LocalDate.now(KST);
+        int rsnMax = DESC_MAX - TEAM_END_RSN_PREFIX.length();
+        for (PermChange c : ups) {
+            String target = "team:" + c.key1();
+            LocalDate end = date(c.attr("endDate"), target);
+            String reason = c.attr("periodRsn");
+            period(end != null, target);
+            period(reason != null && !reason.isEmpty() && fits(reason, rsnMax), target);
+            period(!end.isBefore(today.minusDays(1)), target);
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        ups.forEach(c -> ids.add(c.key1()));
+        Map<String, PermTeamLookup.TeamRow> rows = teams.userTeams(ids);
+        for (PermChange c : ups) {
+            String target = "team:" + c.key1();
+            PermTeamLookup.TeamRow row = rows.get(c.key1());
+            if (row == null) {
+                if (mode == Mode.APPLY) {
+                    throw new BusinessException(ErrorCode.INVALID_VALUE, NOT_FOUND + ": 변경 대상이 없습니다: " + target);
+                }
+                throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": " + target + " 없는 소속 줄입니다");
+            }
+            require("PREV".equals(row.teamTp()), target, "teamTp");
+            LocalDate end = LocalDate.parse(c.attr("endDate"));
+            period(row.end() == null || !end.isAfter(row.end().toLocalDate()), target);
+        }
     }
 
     // 시스템관리자 역할을 가진 그룹(이 요청의 GRP_ROLE 을 반영한 뒤)의 소속에는 기간(시작일·종료일)을 둘 수 없다 — 시스템관리자 본인도.
@@ -452,6 +583,7 @@ public class PermChangeValidator {
         Set<String> groups = new LinkedHashSet<>();
         Set<String> roles = new LinkedHashSet<>();
         Set<String> objects = new LinkedHashSet<>();
+        Set<String> depts = new LinkedHashSet<>();
         Set<String> newRoles = new HashSet<>();
         Set<String> newGroups = new HashSet<>();
         for (PermChange c : changes) {
@@ -489,6 +621,12 @@ public class PermChangeValidator {
                         objects.add(c.key2());
                     }
                 }
+                case PermChange.DEPT_GRP -> {
+                    depts.add(c.key1());
+                    if (!del) {
+                        groups.add(c.key2());
+                    }
+                }
                 default -> { }
             }
         }
@@ -500,6 +638,7 @@ public class PermChangeValidator {
         missing(missing, "group:", groups, lookup.existing(Target.GROUP, groups));
         missing(missing, "role:", roles, lookup.existing(Target.ROLE, roles));
         missing(missing, "object:", objects, objects.isEmpty() ? Set.of() : lookup.objectAllowed(objects).keySet());
+        missing(missing, "dept:", depts, depts.isEmpty() ? Set.of() : teams.existingDepts(depts));
         if (!missing.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_VALUE, NOT_FOUND + ": 변경 대상이 없습니다: " + missing.get(0));
         }

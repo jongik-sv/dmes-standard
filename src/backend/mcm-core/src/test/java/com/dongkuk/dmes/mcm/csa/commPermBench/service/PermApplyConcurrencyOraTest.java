@@ -13,6 +13,7 @@ import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchApplyRequest;
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.PermApplyRepository;
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.PermScopeRowRepository;
+import com.dongkuk.dmes.mcm.csa.commPermBench.repository.PermTeamLookupRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermDraftRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
@@ -157,6 +158,9 @@ class PermApplyConcurrencyOraTest {
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_PERM_DRAFT WHERE OWNER_USER_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING WHERE USER_ID" + like);
+        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_USER_TEAM WHERE USER_ID" + like);
+        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD" + like);
+        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_DEPT_INFO WHERE DEPT_CD" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_GROUP_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID" + like);
@@ -581,6 +585,54 @@ class PermApplyConcurrencyOraTest {
         }, "PERM_LAST_SYSADMIN: ");
     }
 
+    @Test
+    @DisplayName("팀(4단계 §3.5): applyChanges 로 DEPT_GRP ADD · USER_TEAM UPD(PREV) — 실제 잠금 · 쓰기 · 이력 · 잃는 사람, previewChanges 는 쓰지 않는다")
+    void teamChangesDirect() {
+        String d0 = "T_B4_D0";
+        String d1 = "T_B4_D1";
+        String prev = "T_B4_UTP";
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        for (String d : List.of(d0, d1)) {
+            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO (DEPT_CD) VALUES (?)", d);
+        }
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_A);
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_TEAM (USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, START_ACTIVE_DATE, END_ACTIVE_DATE, RSN) "
+                + "VALUES (?, ?, ?, 'PREV', ?, ?, '발령')", prev, U1, d0,
+                java.sql.Timestamp.valueOf(today.minusMonths(1).atStartOfDay()), java.sql.Timestamp.valueOf(today.plusDays(20).atStartOfDay()));
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_TEAM (USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, START_ACTIVE_DATE) "
+                + "VALUES ('T_B4_UTM', ?, ?, 'MAIN', ?)", U1, d1, java.sql.Timestamp.valueOf(today.minusDays(1).atStartOfDay()));
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP (DEPT_CD, ROLE_GROUP_ID) VALUES (?, ?)", d0, G1);
+        List<PermChange> changes = List.of(
+                PermChange.link(PermChange.DEPT_GRP, d1, G2, PermChange.ADD),
+                new PermChange(PermChange.USER_TEAM, prev, "", PermChange.UPD, null, null,
+                        Map.of("endDate", today.minusDays(1).toString(), "periodRsn", "적응 끝")));
+
+        CURRENT.set(ADMIN_A);
+        try {
+            PermImpactCalculator.Result preview = tx.execute(st -> service.previewChanges(changes, 100));
+            assertThat(preview.loseUserCnt()).isEqualTo(1); // U1 이 이전 팀 표준 G1(R1 · O1 find)을 잃는다
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD = ?",
+                    Integer.class, d1)).isZero();
+
+            assertThatThrownBy(() -> tx.execute(st -> service.applyChanges(changes, "팀 정리", false)))
+                    .hasMessage("PERM_NEED_CONFIRM: 1");
+            tx.execute(st -> service.applyChanges(changes, "팀 정리", true));
+        } finally {
+            CURRENT.remove();
+        }
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD = ? AND ROLE_GROUP_ID = ?",
+                Integer.class, d1, G2)).isEqualTo(1);
+        Map<String, Object> team = jdbc.queryForMap("SELECT END_ACTIVE_DATE, RSN FROM MCMAPUSER.TB_MCM_SEC_USER_TEAM WHERE USER_TEAM_ID = ?", prev);
+        assertThat(((java.sql.Timestamp) team.get("END_ACTIVE_DATE")).toLocalDateTime()).isEqualTo(today.minusDays(1).atStartOfDay());
+        assertThat(team.get("RSN")).isEqualTo("바로 끝내기: 적응 끝");
+        List<Map<String, Object>> dtl = jdbc.queryForList("SELECT d.TARGET_TP, d.KEY1, d.OP_TP FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS_DTL d "
+                + "JOIN MCMAPUSER.TB_MCM_SEC_PERM_HIS h ON h.APPLY_ID = d.APPLY_ID WHERE h.APPLY_USER_ID = ? ORDER BY d.SEQ_NO", ADMIN_A);
+        assertThat(dtl).extracting(m -> m.get("TARGET_TP") + "|" + m.get("KEY1") + "|" + m.get("OP_TP"))
+                .containsExactly("DEPT_GRP|" + d1 + "|ADD", "USER_TEAM|" + prev + "|UPD");
+        assertThat(EVENTS).hasSize(1);
+    }
+
     // ────────────────────────────────────────────────────────────────
 
     @Configuration
@@ -650,9 +702,11 @@ class PermApplyConcurrencyOraTest {
             return new DefaultPermChangeLookup(objects, groupRoles, userGroups, identity, users, groups, roles, guard);
         }
 
+        @Bean PermTeamLookupRepository permTeamLookupRepository() { return new PermTeamLookupRepository(); }
+
         @Bean
-        PermChangeValidator permChangeValidator(DefaultPermChangeLookup lookup) {
-            return new PermChangeValidator(lookup);
+        PermChangeValidator permChangeValidator(DefaultPermChangeLookup lookup, PermTeamLookupRepository teams) {
+            return new PermChangeValidator(lookup, teams);
         }
 
         /** 운영 v2 로더(TB_MCM_SEC_ROLE_PERM·TB_MCM_SEC_OBJ). */

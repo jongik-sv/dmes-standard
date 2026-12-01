@@ -128,6 +128,34 @@ public interface PermApplyStore {
     /** native DELETE. 지웠으면 지우기 직전의 값, 지운 행이 없으면 empty. */
     Optional<PermRow> deleteRolePerm(String roleId, String objectId);
 
+    // ── DEPT_GRP (TB_MCM_SEC_DEPT_ROLEGROUP, 4단계 계약 §3.5) ──
+
+    /** 팀 표준 줄이 있는가. */
+    default boolean deptGroupExists(String deptCd, String roleGroupId) {
+        throw new UnsupportedOperationException("deptGroupExists");
+    }
+
+    default void insertDeptGroup(String deptCd, String roleGroupId) {
+        throw new UnsupportedOperationException("insertDeptGroup");
+    }
+
+    /** native DELETE. 지운 행이 있으면 true. */
+    default boolean deleteDeptGroup(String deptCd, String roleGroupId) {
+        throw new UnsupportedOperationException("deleteDeptGroup");
+    }
+
+    // ── USER_TEAM (TB_MCM_SEC_USER_TEAM) ──
+
+    /** 소속 줄 그대로(기간 밖 줄도). 없으면 empty. */
+    default Optional<PermTeamLookup.TeamRow> findUserTeam(String userTeamId) {
+        throw new UnsupportedOperationException("findUserTeam");
+    }
+
+    /** 종료일 · 사유만 바꾼다. 줄이 없으면 false. */
+    default boolean updateUserTeamEnd(String userTeamId, LocalDateTime end, String rsn) {
+        throw new UnsupportedOperationException("updateUserTeamEnd");
+    }
+
     // ── 이력 ──
     boolean applyIdExists(String applyId);
 

@@ -10,6 +10,8 @@ import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyStore;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermDraftFingerprint;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermTeamLookup;
+import com.dongkuk.dmes.mcm.entity.SecDeptRoleGroup;
 import com.dongkuk.dmes.mcm.entity.SecPermHis;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecRole;
@@ -18,6 +20,7 @@ import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
+import com.dongkuk.dmes.mcm.entity.SecUserTeam;
 import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
@@ -68,6 +71,7 @@ public class PermApplyRepository implements PermApplyStore {
     private static final Map<String, String[]> LOCK_TABLES = new LinkedHashMap<>();
 
     static {
+        LOCK_TABLES.put(PermDraftFingerprint.DEPT, new String[]{"TB_MCM_DEPT_INFO", "DEPT_CD"});
         LOCK_TABLES.put(PermDraftFingerprint.GROUP, new String[]{"TB_MCM_SEC_ROLEGROUP", "ROLE_GROUP_ID"});
         LOCK_TABLES.put(PermApplyService.OBJECT, new String[]{"TB_MCM_SEC_OBJ", "OBJECT_ID"});
         LOCK_TABLES.put(PermDraftFingerprint.ROLE, new String[]{"TB_MCM_SEC_ROLE", "ROLE_ID"});
@@ -342,6 +346,58 @@ public class PermApplyRepository implements PermApplyStore {
         }
         Object[] v = before.isEmpty() ? new Object[3] : before.get(0);
         return Optional.of(new PermRow(str(v[0]), str(v[1]), str(v[2])));
+    }
+
+    // ── DEPT_GRP ──
+
+    @Override
+    public boolean deptGroupExists(String deptCd, String roleGroupId) {
+        return run(() -> entityManager.find(SecDeptRoleGroup.class, new SecDeptRoleGroup.PK(deptCd, roleGroupId)) != null);
+    }
+
+    @Override
+    public void insertDeptGroup(String deptCd, String roleGroupId) {
+        entityManager.persist(new SecDeptRoleGroup(deptCd, roleGroupId));
+    }
+
+    @Override
+    public boolean deleteDeptGroup(String deptCd, String roleGroupId) {
+        return run(() -> entityManager.createNativeQuery("DELETE FROM " + S + "TB_MCM_SEC_DEPT_ROLEGROUP "
+                        + "WHERE DEPT_CD = :d AND ROLE_GROUP_ID = :g")
+                .setParameter("d", deptCd).setParameter("g", roleGroupId)
+                .executeUpdate()) > 0;
+    }
+
+    // ── USER_TEAM ──
+
+    /**
+     * native SELECT — 잠그기 전(잠금 키 user: 를 정할 때)에도 부르므로 엔티티를 영속 문맥에 올리지 않는다.
+     * 관리 엔티티는 잠근 뒤 {@link #updateUserTeamEnd} 에서 처음 읽는다.
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public Optional<PermTeamLookup.TeamRow> findUserTeam(String userTeamId) {
+        List<Object[]> rows = run(() -> entityManager.createNativeQuery("SELECT USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, "
+                        + "START_ACTIVE_DATE, END_ACTIVE_DATE, RSN FROM " + S + "TB_MCM_SEC_USER_TEAM WHERE USER_TEAM_ID = :id")
+                .setParameter("id", userTeamId)
+                .getResultList());
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        Object[] r = rows.get(0);
+        return Optional.of(new PermTeamLookup.TeamRow(str(r[0]), str(r[1]), str(r[2]), str(r[3]),
+                PermTeamLookupRepository.time(r[4]), PermTeamLookupRepository.time(r[5]), str(r[6])));
+    }
+
+    @Override
+    public boolean updateUserTeamEnd(String userTeamId, LocalDateTime end, String rsn) {
+        SecUserTeam t = run(() -> entityManager.find(SecUserTeam.class, userTeamId));
+        if (t == null) {
+            return false;
+        }
+        t.setEndActiveDate(end); // 관리 엔티티라 flush 때 UPDATE
+        t.setRsn(rsn);
+        return true;
     }
 
     // ── 이력 ──

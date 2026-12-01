@@ -34,6 +34,7 @@ public class PermScopeRowRepository implements PermScopeRowSource {
         List<String> users = new ArrayList<>();
         List<String> groups = new ArrayList<>();
         List<String> roles = new ArrayList<>();
+        List<String> depts = new ArrayList<>();
         for (String k : scopeKeys) {
             out.put(k, new ArrayList<>());
             if (k.startsWith(PermDraftFingerprint.USER)) {
@@ -42,6 +43,15 @@ public class PermScopeRowRepository implements PermScopeRowSource {
                 groups.add(k.substring(PermDraftFingerprint.GROUP.length()));
             } else if (k.startsWith(PermDraftFingerprint.ROLE)) {
                 roles.add(k.substring(PermDraftFingerprint.ROLE.length()));
+            } else if (k.startsWith(PermDraftFingerprint.DEPT)) {
+                depts.add(k.substring(PermDraftFingerprint.DEPT.length()));
+            }
+        }
+        // 팀 범위 한 줄 = 팀 표준 그룹 ID(4단계 계약 §3.5)
+        for (List<String> ids : chunks(depts)) {
+            for (Object[] r : query("SELECT DEPT_CD, ROLE_GROUP_ID FROM " + S
+                    + "TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD IN (:ids)", ids)) {
+                put(out, PermDraftFingerprint.DEPT + str(r[0]), str(r[1]));
             }
         }
         for (List<String> ids : chunks(users)) {

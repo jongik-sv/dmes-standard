@@ -31,6 +31,8 @@ import java.util.TreeSet;
  *   <li>GRP_ROLE(key1=그룹, key2=역할) → {@code group:그룹} (그 그룹의 역할 목록)</li>
  *   <li>ROLE_OBJ(key1=역할, key2=오브젝트) → {@code role:역할} (그 역할의 퍼미션 행 전부와 역할 행)</li>
  *   <li>ROLE(key1=역할) → {@code role:역할}, ROLEGROUP(key1=그룹) → {@code group:그룹} (새 종류의 키는 없다)</li>
+ *   <li>DEPT_GRP(key1=팀, key2=그룹) → {@code dept:팀} (그 팀의 팀 표준 그룹 목록, 4단계 계약 §3.5)</li>
+ *   <li>USER_TEAM(key1=소속 줄) → 범위 없음. 잠금 전용 {@code user:사람} 아래에서 지금 종료일과 비교해 검사한다</li>
  * </ul>
  * 지문 = SHA-256(정렬한 줄들을 줄바꿈으로 이은 UTF-8, 16진 소문자). 줄 모양은 {@link PermScopeRowSource}.
  * 행이 하나도 없는 범위도 지문이 있다(빈 문자열의 해시) — 「없던 것이 생김」도 충돌로 잡힌다.
@@ -46,6 +48,8 @@ public class PermDraftFingerprint {
     public static final String USER = "user:";
     public static final String GROUP = "group:";
     public static final String ROLE = "role:";
+    /** 팀 범위(TB_MCM_DEPT_INFO 행 잠금 · DEPT_ROLEGROUP 행 지문). */
+    public static final String DEPT = "dept:";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -70,6 +74,7 @@ public class PermDraftFingerprint {
                 case PermChange.GRP_ROLE -> keys.add(GROUP + c.key1());
                 case PermChange.ROLE_OBJ, PermChange.ROLE -> keys.add(ROLE + c.key1());
                 case PermChange.ROLEGROUP -> keys.add(GROUP + c.key1());
+                case PermChange.DEPT_GRP -> keys.add(DEPT + c.key1());
                 default -> { }
             }
         }
