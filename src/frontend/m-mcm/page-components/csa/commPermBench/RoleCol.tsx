@@ -6,7 +6,7 @@
  * 고른 역할은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
  */
 import { memo, useMemo, useState, type ReactNode } from "react";
-import { IconArrowsDiff, IconPencil, IconPlus } from "@tabler/icons-react";
+import { IconArrowsDiff, IconPencil, IconPlus, IconShieldCheck } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
 import { ColSort, LegacyIconButton, OffEye, Panel, RoleChip, StatusTag, useBench } from "./parts";
@@ -131,6 +131,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   return (
     <Panel
       title="역할"
+      icon={<IconShieldCheck size={16} stroke={2} />}
       fold="roles"
       count={bench.roles.length}
       icons={<RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}
@@ -204,6 +205,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
   return (
     <Panel
       title="역할"
+      icon={<IconShieldCheck size={16} stroke={2} />}
       fold="roles"
       count={bench.roles.length}
       icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}

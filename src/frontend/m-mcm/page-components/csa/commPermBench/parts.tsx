@@ -5,7 +5,7 @@
  * 업무(역할·그룹) 이름을 읽으므로 화면 폴더에 둔다.
  */
 import { createContext, memo, useContext, type ReactNode } from "react";
-import { IconEye, IconEyeOff, IconPencil } from "@tabler/icons-react";
+import { IconChevronsLeft, IconEye, IconEyeOff, IconPencil } from "@tabler/icons-react";
 import { Button } from "@dk-oasis/shared/form";
 import { SortToggle, type SortState } from "@dk-oasis/shared/sort-toggle";
 import { legacyTip, openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
@@ -43,8 +43,10 @@ export interface FoldCtx {
 
 export const FoldContext = createContext<FoldCtx | null>(null);
 
-export function Panel({ title, count, icons, hint, children, bodyClassName = "pb-scroll", head, fold }: {
+export function Panel({ title, icon, count, icons, hint, children, bodyClassName = "pb-scroll", head, fold }: {
   title?: ReactNode;
+  /** 제목 앞 칸 아이콘. 접을 수 있는 칸이면 이 아이콘이 접기 단추이고, 접은 띠에도 이 아이콘만 남는다. */
+  icon?: ReactNode;
   count?: ReactNode;
   icons?: ReactNode;
   hint?: ReactNode;
@@ -52,7 +54,7 @@ export function Panel({ title, count, icons, hint, children, bodyClassName = "pb
   bodyClassName?: string;
   /** 머리 줄을 통째로 바꾼다(미리보기). */
   head?: ReactNode;
-  /** 칸 접기 키. 주고 FoldContext 가 있으면 머리 줄 제목 앞에 눈 단추를 둔다 — 끄면 칸을 좁은 띠로 접는다. */
+  /** 칸 접기 키. 주고 FoldContext 가 있으면 제목 앞 아이콘을 누르면 칸을 좁은 띠로 접는다. */
   fold?: string;
 }) {
   const foldCtx = useContext(FoldContext);
@@ -63,8 +65,9 @@ export function Panel({ title, count, icons, hint, children, bodyClassName = "pb
     return (
       <section className="pb-panel is-folded" data-testid={`pb-fold-${foldKey}`}>
         <button type="button" className="pb-foldbar" title={tip} aria-label={tip} aria-expanded={false} onClick={() => foldCtx.toggle(foldKey)}>
-          <IconEyeOff size={14} stroke={2} aria-hidden />
-          <span className="pb-foldtitle">{title}</span>
+          <span className="pb-hicon" aria-hidden>
+            {icon}
+          </span>
         </button>
       </section>
     );
@@ -73,18 +76,24 @@ export function Panel({ title, count, icons, hint, children, bodyClassName = "pb
     <section className="pb-panel">
       {head ?? (
         <div className="pb-panel-head">
-          {foldKey && foldCtx && (
+          {foldKey && foldCtx ? (
             <button
               type="button"
-              className="pb-eye"
-              title={`「${name}」 칸 접기 — 다시 누르면 폅니다`}
+              className="pb-hicon"
+              title={`「${name}」 칸 접기`}
               aria-label={`「${name}」 칸 접기`}
               aria-expanded
               data-testid={`pb-foldbtn-${foldKey}`}
               onClick={() => foldCtx.toggle(foldKey)}
             >
-              <IconEye size={14} stroke={2} aria-hidden />
+              {icon ?? <IconChevronsLeft size={16} stroke={2} aria-hidden />}
             </button>
+          ) : (
+            icon && (
+              <span className="pb-hicon" aria-hidden>
+                {icon}
+              </span>
+            )
           )}
           <h3>{title}</h3>
           {count !== undefined && <span className="pb-count">{count}</span>}

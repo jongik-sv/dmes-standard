@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-/** 칸 머리 눈 단추로 칸을 접고 편다(2026-12-01). 접으면 칸 내용 대신 좁은 띠(제목·눈 꺼짐)만 그린다. */
+/** 칸 머리 아이콘 단추로 칸을 접고 편다(2026-12-01). 접으면 칸 내용 대신 칸 아이콘만 있는 좁은 띠를 그린다. */
 import { act, createElement, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,6 +51,7 @@ describe("칸 접기", () => {
     expect(host.querySelector("#body")).toBeNull();
     const strip = host.querySelector('[data-testid="pb-fold-groups"] button');
     expect(strip?.getAttribute("aria-label")).toBe("「역할 그룹」 칸 펴기");
+    expect(host.querySelector(".pb-foldtitle")).toBeNull();
     expect(host.querySelector("#people")).not.toBeNull();
 
     await click(strip);
