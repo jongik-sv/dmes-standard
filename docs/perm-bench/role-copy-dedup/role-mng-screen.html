@@ -245,7 +245,7 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
   const best = (r) => others(r).map((o) => [o, sim(r, o)]).sort((p, q) => q[1] - p[1])[0] ?? [null, 0];
   const dirty = (r) => r.isNew || base.get(r.id) !== JSON.stringify(r.perm);
   function check(r) {
-    if (r.sys || !Object.keys(r.perm).length) return { flags: [], best: [null, 0] };
+    if (r.sys || r.use === "N" || !Object.keys(r.perm).length) return { flags: [], best: [null, 0] };
     const b = best(r), ri = items(r), flags = [];
     if (b[1] >= 1) flags.push({ k: "sim", c: "bad", t: "동일", d: `「${b[0].nm}」와 권한이 같음` });
     else if (b[1] >= 0.9) flags.push({ k: "sim", c: "warn", t: `유사 ${pct(b[1])}`, d: `「${b[0].nm}」와 권한 ${pct(b[1])} 같음` });
@@ -261,7 +261,7 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
   function rec(r, c) {
     const k = new Set(c.flags.map((f) => f.k));
     if (k.has("sim") && r.users === 0) return "사용 안 함 — 받은 사람이 없고 같은 역할이 있음";
-    if (k.has("plus")) return "「기존 역할 + 추가 역할」로 바꾸기";
+    if (k.has("plus")) return "나누기 — 「기존 역할 + 추가 역할」로";
     if (k.has("sim") || k.has("inc")) return "비교 후 합치기";
     if (k.has("nouse")) return "사용 안 함";
     return "";
@@ -271,12 +271,14 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
     if (c.best[0]) a.push(["cmp", "비교"]);
     if (k.has("sim") || k.has("inc") || k.has("plus")) a.push(["merge", "합치기"]);
     if (k.has("nouse") || (k.has("sim") && r.users === 0)) a.push(["off", "사용 안 함"]);
+    if (k.has("plus") || k.has("fold")) a.push(["split", "나누기"]);
     a.push(["keep", "그대로 둠"]);
-    const prim = k.has("sim") && r.users === 0 ? "off" : k.has("nouse") ? "off" : "merge";
+    const prim = k.has("sim") && r.users === 0 ? "off" : k.has("nouse") ? "off" : k.has("plus") ? "split" : "merge";
     return a.map(([id, t]) => [id, t, id === prim]);
   }
 
   // ── 상태 ──
+  let pick = new Set();
   let sel = "MDM_STEWARD_QC", side = "check", bot = "perm", view = "list", filt = "all", cmpB = null, diffOnly = false, newN = 0, modal = null, pickLv = "edit";
   const cur = () => list.find((r) => r.id === sel) ?? list[0];
 
@@ -370,8 +372,11 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
       $("botNote").textContent = "버튼 칩을 눌러 켜고 끕니다 · 바꾸면 오른쪽 「점검」이 바로 바뀝니다";
       const rows = Object.entries(r.perm);
       const fold = {}; for (const [o, f] of Object.entries(FOLDER)) if (!r.perm[o]) (fold[f] ??= []).push(o);
-      $("bot").innerHTML = `<table class="g static"><thead><tr><th>화면</th><th>메뉴 폴더</th><th>버튼 (눌러서 켜고 끄기)</th><th></th></tr></thead><tbody>
-        ${rows.map(([o, ts]) => { const was = JSON.parse(base.get(r.id) ?? "{}")[o] ?? []; return `<tr><td>${S[o]} <span class="mono faint">${o}</span></td><td class="muted">${FOLDER[o]}</td><td>${ALLOW[o].map((t) => `<span class="chip btnchip ${ts.includes(t) ? "" : "offc"} ${ts.includes(t) !== was.includes(t) ? "chg" : ""}" data-tog="${o}|${t}" role="button" tabindex="0">${BTN[t]}</span>`).join(" ")}</td><td><button class="btn sm" type="button" data-rmo="${o}">빼기</button></td></tr>`; }).join("") || '<tr><td colspan="4" class="note">퍼미션이 없습니다. 아래에서 화면을 넣으세요.</td></tr>'}</tbody></table>
+      const canSplit = !r.isNew && !dirty(r) && rows.length >= 2;
+      const pk = [...pick].filter((o) => r.perm[o]).length;
+      $("bot").innerHTML = `${canSplit ? `<div class="acts nw" style="align-items:center"><span class="note">화면을 체크해 떼어 내거나 폴더별로 나눕니다</span><span style="flex:1"></span><button class="btn sm" type="button" data-a="splitPick" ${pk && pk < rows.length ? "" : "disabled"}>고른 화면으로 나누기${pk ? ` (${pk})` : ""}</button><button class="btn sm" type="button" data-a="splitFolder" ${folders(r).length >= 2 ? "" : "disabled"} title="${folders(r).length >= 2 ? "" : "메뉴 폴더가 하나라 나눌 것이 없습니다"}">폴더별로 나누기 (${folders(r).length})</button></div>` : ""}
+        <table class="g static"><thead><tr>${canSplit ? '<th class="nwc" style="width:28px"></th>' : ""}<th>화면</th><th>메뉴 폴더</th><th>버튼 (눌러서 켜고 끄기)</th><th></th></tr></thead><tbody>
+        ${rows.map(([o, ts]) => { const was = JSON.parse(base.get(r.id) ?? "{}")[o] ?? []; return `<tr>${canSplit ? `<td><input type="checkbox" data-pk="${o}" ${pick.has(o) ? "checked" : ""} aria-label="${S[o]} 고르기"></td>` : ""}<td>${S[o]} <span class="mono faint">${o}</span></td><td class="muted">${FOLDER[o]}</td><td>${ALLOW[o].map((t) => `<span class="chip btnchip ${ts.includes(t) ? "" : "offc"} ${ts.includes(t) !== was.includes(t) ? "chg" : ""}" data-tog="${o}|${t}" role="button" tabindex="0">${BTN[t]}</span>`).join(" ")}</td><td><button class="btn sm" type="button" data-rmo="${o}">빼기</button></td></tr>`; }).join("") || '<tr><td colspan="4" class="note">퍼미션이 없습니다. 아래에서 화면을 넣으세요.</td></tr>'}</tbody></table>
         <details ${r.isNew ? "open" : ""}><summary style="cursor:pointer;font-weight:500">메뉴에서 오브젝트 추가</summary>
           <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><span class="note">처음 버튼</span><div class="seg" role="group" aria-label="처음 버튼"><button type="button" data-lv="view" aria-pressed="${pickLv === "view"}">조회만</button><button type="button" data-lv="edit" aria-pressed="${pickLv === "edit"}">허용 버튼 모두</button></div></div>
           ${Object.entries(fold).map(([f, os]) => `<div style="margin-bottom:6px"><div class="small muted">${f}</div><div class="pick">${os.map((o) => `<label><input type="checkbox" data-add="${o}">${S[o]}</label>`).join("")}</div></div>`).join("") || '<div class="note">더할 화면이 없습니다.</div>'}
@@ -397,7 +402,18 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
         <span style="flex:1"></span><div class="seg" role="group" aria-label="보기"><button type="button" data-diff="0" aria-pressed="${!diffOnly}">모두</button><button type="button" data-diff="1" aria-pressed="${diffOnly}">다른 것만</button></div></div>
       <div style="overflow:auto"><table class="g static"><thead><tr><th>화면</th><th>메뉴 폴더</th><th>${esc(A.nm)}</th><th>${esc(B.nm)}</th><th>차이</th></tr></thead><tbody>
       ${rows.filter((x) => !diffOnly || x.k !== "same").map((x) => `<tr><td>${S[x.o]}</td><td class="muted">${FOLDER[x.o]}</td><td>${chips(x.a, x.b)}</td><td>${chips(x.b, x.a)}</td><td><span class="chip ${K[x.k][1]}">${K[x.k][0]}</span></td></tr>`).join("") || '<tr><td colspan="5" class="note">다른 화면이 없습니다 — 두 역할 권한이 같습니다.</td></tr>'}</tbody></table></div>
-      ${A.isNew || dirty(A) ? '<div class="note">저장한 뒤 합칠 수 있습니다.</div>' : `<div class="acts">${order.map(([g, k], i) => `<button class="btn ${i ? "" : "pri"}" type="button" data-merge="${g.id}|${k.id}">「${esc(g.nm)}」를 「${esc(k.nm)}」로 합치기${i ? "" : " · 받은 사람 적은 쪽을 없앰"}</button>`).join("")}</div>`}`;
+      ${A.isNew || dirty(A) ? '<div class="note">저장한 뒤 합칠 수 있습니다.</div>' : `<div class="acts">${order.map(([g, k], i) => `<button class="btn ${i ? "" : "pri"}" type="button" data-merge="${g.id}|${k.id}">「${esc(g.nm)}」를 「${esc(k.nm)}」로 합치기${i ? "" : " · 받은 사람 적은 쪽을 없앰"}</button>`).join("")}<button class="btn" type="button" data-a="split">「${esc(A.nm)}」 나누기</button></div>`}`;
+  }
+
+  // ── 나누기 계산 ──
+  function splitParts(r, mode) {
+    const keys = Object.keys(r.perm), sub = (ks) => Object.fromEntries(ks.map((k) => [k, [...r.perm[k]]]));
+    let parts = [];
+    if (mode === "folder") { const by = {}; for (const k of keys) (by[FOLDER[k]] ??= []).push(k); parts = Object.entries(by).map(([f, ks]) => ({ nm: `${f.split(" › ").pop()} 담당`, perm: sub(ks) })); }
+    else if (mode === "pick") { const a = keys.filter((k) => pick.has(k)), b = keys.filter((k) => !pick.has(k)); parts = [[a, `${r.nm} 일부`], [b, `${r.nm} 나머지`]].filter(([ks]) => ks.length).map(([ks, nm]) => ({ nm, perm: sub(ks) })); }
+    else { const bf = check(r).flags.find((f) => f.k === "plus")?.base; if (!bf) return []; const rest = {}; for (const k of keys) { if (!bf.perm[k]) rest[k] = [...r.perm[k]]; else { const ex = r.perm[k].filter((t) => !bf.perm[k].includes(t)); if (ex.length) rest[k] = ["search", ...ex.filter((t) => t !== "search")]; } }
+      parts = [{ nm: bf.nm, perm: { ...bf.perm } }, { nm: `${S[Object.keys(rest)[0]] ?? "화면"} 추가`, perm: rest, kind: "add" }].filter((p) => Object.keys(p.perm).length); }
+    return parts.map((p, i) => { const os = live().filter((o) => o !== r); const match = os.find((o) => sim(o, p) >= 1); const b = os.filter((o) => o !== match).map((o) => [o, sim(o, p)]).sort((x, y) => y[1] - x[1])[0] ?? [null, 0]; return { ...p, i, match, best: b, nm: modal?.names?.[i] ?? p.nm }; });
   }
 
   // ── 창 ──
@@ -421,6 +437,20 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
         <div class="fld"><label for="mWhy">사유 <b>*</b></label><textarea id="mWhy" placeholder="예: 분기 정리 — 같은 업무 역할 통합">${esc(modal.why ?? "")}</textarea></div>
         <div class="note">저장하면 그룹 교체 · 권한 추가 · 사용 안 함을 한 번에 처리하고 이력에 사유를 남깁니다.</div></div>
         <div class="modal-f"><span class="why">${only.length && !modal.only ? "「넣기 / 버림」을 고르세요" : (modal.why ?? "").trim().length < 5 ? "사유를 5자 이상 쓰세요" : ""}</span><button class="btn" type="button" data-a="close">취소</button><button class="btn pri" type="button" data-a="mergeSave" ${ok ? "" : "disabled"}>합치기 저장</button></div>`;
+    } else if (modal.kind === "split") {
+      const r = list.find((x) => x.id === modal.id), parts = splitParts(r, modal.mode);
+      const hasPlus = check(r).flags.some((f) => f.k === "plus"), pk = [...pick].filter((o) => r.perm[o]).length, nk = Object.keys(r.perm).length;
+      const can = parts.length >= 2, ok = can && (modal.why ?? "").trim().length >= 5 && parts.every((p) => p.match || (modal.names?.[p.i] ?? p.nm).trim());
+      const circ = "①②③④⑤⑥⑦⑧";
+      const M = [["folder", `폴더별 (${folders(r).length}곳)`, folders(r).length >= 2], ["pick", `고른 화면 (${pk}개)`, pk > 0 && pk < nk], ["base", "기존 역할 + 나머지", hasPlus]];
+      m.innerHTML = `<div class="card-h"><h2 id="mTitle">역할 나누기 — ${esc(r.nm)}</h2><span class="sp"></span><button class="btn sm" type="button" data-a="close">닫기</button></div><div class="card-b">
+        <div class="acts" style="align-items:center"><span class="note">나누는 방법</span><div class="seg" role="group" aria-label="나누는 방법">${M.map(([k, t, en]) => `<button type="button" data-smode="${k}" aria-pressed="${modal.mode === k}" ${en ? "" : "disabled"}>${t}</button>`).join("")}</div></div>
+        ${modal.mode === "pick" && !(pk > 0 && pk < nk) ? '<div class="box warn">아래 「이 역할의 퍼미션」에서 떼어 낼 화면을 체크하세요(전부는 안 됨).</div>' : ""}
+        ${can ? `<table class="g static"><thead><tr><th></th><th>나눈 역할</th><th>화면</th><th>중복 확인</th></tr></thead><tbody>${parts.map((p) => `<tr><td>${circ[p.i]}</td><td>${p.match ? `<b>${esc(p.match.nm)}</b>` : `<input data-pn="${p.i}" value="${esc(modal.names?.[p.i] ?? p.nm)}" style="width:160px;border:1px solid var(--line-strong);border-radius:4px;padding:2px 6px">${p.kind === "add" ? ' <span class="chip ok">추가</span>' : ""}`}</td><td class="small" style="white-space:normal">${Object.keys(p.perm).map((k) => S[k]).join(", ")} <span class="faint">(${Object.keys(p.perm).length})</span></td><td>${p.match ? `<span class="chip ok">기존 역할과 같음 → 그 역할 씀</span>` : p.best[1] >= 0.9 ? `<span class="chip warn">「${esc(p.best[0].nm)}」와 ${pct(p.best[1])}</span>` : '<span class="chip acc">새 역할</span>'}</td></tr>`).join("")}</tbody></table>` : (modal.mode !== "pick" ? '<div class="box warn">이 방법으로는 나눌 것이 없습니다.</div>' : "")}
+        ${can ? `<ul class="l">${r.grp.length ? r.grp.map(([g]) => `<li>「${esc(g)}」 그룹: 「${esc(r.nm)}」 → ${parts.map((p) => circ[p.i]).join(" + ")}</li>`).join("") : "<li>들어 있는 그룹 없음</li>"}<li>받은 사람 ${r.users}명 권한: <b>그대로</b> (늘지도 줄지도 않음)</li><li>「${esc(r.nm)}」 → 사용 안 함</li>${parts.some((p) => p.match) ? `<li>새로 만드는 역할 ${parts.filter((p) => !p.match).length}개 · 기존 역할 재사용 ${parts.filter((p) => p.match).length}개</li>` : ""}</ul>` : ""}
+        <div class="fld"><label for="mWhy">사유 <b>*</b></label><textarea id="mWhy" placeholder="예: 업무 규칙 4 — 폴더별 역할로 정리">${esc(modal.why ?? "")}</textarea></div>
+        <div class="note">저장하면 새 역할 만들기 · 그룹 교체 · 사용 안 함을 한 번에 처리합니다. 받은 사람 권한이 달라지면 저장하지 않습니다.</div></div>
+        <div class="modal-f"><span class="why">${!can ? "나눌 조각이 2개 이상이어야 합니다" : (modal.why ?? "").trim().length < 5 ? "사유를 5자 이상 쓰세요" : ""}</span><button class="btn" type="button" data-a="close">취소</button><button class="btn pri" type="button" data-a="splitSave" ${ok ? "" : "disabled"}>나누기 저장</button></div>`;
     } else if (modal.kind === "off") {
       const r = list.find((x) => x.id === modal.id); const ok = (modal.why ?? "").trim().length >= 5;
       m.innerHTML = `<div class="card-h"><h2 id="mTitle">사용 안 함</h2><span class="sp"></span><button class="btn sm" type="button" data-a="close">닫기</button></div><div class="card-b">
@@ -460,14 +490,15 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
     modal = null; toast(`저장했습니다(${ch.length}건).`); render();
   }
   document.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-a],[data-view],[data-side],[data-bot],[data-row],[data-pair],[data-cmp],[data-merge],[data-diff],[data-only],[data-lv],[data-tog],[data-rmo]");
+    const t = e.target.closest("[data-a],[data-view],[data-side],[data-bot],[data-row],[data-pair],[data-cmp],[data-merge],[data-diff],[data-only],[data-lv],[data-tog],[data-rmo],[data-smode]");
     if (!t) { if (e.target === $("scrim")) { modal = null; render(); } return; }
     const d = t.dataset, r = cur();
     if (d.view) { view = d.view; return render(); }
     if (d.side) { side = d.side; return render(); }
     if (d.bot) { bot = d.bot; return render(); }
-    if (d.row) { sel = d.row; return render(); }
-    if (d.pair) { const [a, b] = d.pair.split("|"); sel = a; cmpB = b; bot = "cmp"; view = "list"; render(); return $("bot").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    if (d.row) { if (sel !== d.row) pick = new Set(); sel = d.row; return render(); }
+    if (d.smode) { modal.mode = d.smode; modal.names = {}; return render(); }
+    if (d.pair) { const [a, b] = d.pair.split("|"); if (sel !== a) pick = new Set(); sel = a; cmpB = b; bot = "cmp"; view = "list"; render(); return $("bot").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
     if (d.cmp) { cmpB = d.cmp; bot = "cmp"; modal = null; render(); return $("bot").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
     if (d.merge) { const [gone, keep] = d.merge.split("|"); modal = { kind: "merge", gone, keep, only: null, why: "" }; return render(); }
     if (d.diff) { diffOnly = d.diff === "1"; return render(); }
@@ -488,6 +519,17 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
       case "merge": { const b = check(r).flags.find((f) => f.k === "plus")?.base ?? best(r)[0]; const g = r.users <= b.users ? r : b, k = g === r ? b : r; modal = { kind: "merge", gone: g.id, keep: k.id, only: null, why: "" }; return render(); }
       case "swap": [modal.gone, modal.keep] = [modal.keep, modal.gone]; modal.only = null; return render();
       case "off": modal = { kind: "off", id: r.id, why: "" }; return render();
+      case "split": case "splitPick": case "splitFolder": { const c = check(r); const mode = d.a === "splitPick" ? "pick" : d.a === "splitFolder" ? "folder" : c.flags.some((f) => f.k === "plus") ? "base" : folders(r).length >= 2 ? "folder" : "pick"; modal = { kind: "split", id: r.id, mode, why: "", names: {} }; if (mode === "pick" && !pick.size) bot = "perm"; return render(); }
+      case "splitSave": {
+        const parts = splitParts(r.id === modal.id ? r : list.find((x) => x.id === modal.id), modal.mode); const src = list.find((x) => x.id === modal.id); let first = null;
+        for (const p of parts) {
+          if (p.match) { p.match.users += src.users; p.match.groups += src.groups; p.match.grp = [...p.match.grp, ...src.grp]; first ??= p.match; continue; }
+          newN++; const nr = R(`ROLE_SPLIT_${newN}`, p.nm, { desc: `「${src.nm}」에서 나눔`, perm: p.perm, kind: p.kind, users: src.users, groups: src.groups, grp: [...src.grp], from: "2026-12-01" }); list.splice(list.indexOf(src) + 1, 0, nr); base.set(nr.id, JSON.stringify(nr.perm)); first ??= nr;
+        }
+        src.use = "N"; src.users = 0; src.groups = 0; src.grp = []; st[src.id] = { st: "done" };
+        const made = parts.filter((p) => !p.match).length, reuse = parts.length - made;
+        modal = null; pick = new Set(); sel = first.id; bot = "perm"; render(); return toast(`나눴습니다. 새 역할 ${made}개${reuse ? ` · 기존 역할 ${reuse}개 재사용` : ""} · 「${src.nm}」은 사용 안 함. 받은 사람 권한은 그대로입니다.`);
+      }
       case "keep": modal = { kind: "keep", why: "" }; return render();
       case "undo": delete st[r.id]; return render();
       case "close": modal = null; return render();
@@ -505,7 +547,8 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal) { modal = null; render(); } if ((e.key === "Enter" || e.key === " ") && e.target.dataset?.tog) { e.preventDefault(); e.target.click(); } });
   document.addEventListener("input", (e) => {
-    if (e.target.id === "mWhy" && modal) { modal.why = e.target.value; const f = $("modal").querySelector(".modal-f"); const btn = f.querySelector(".btn.pri"); const need = modal.kind === "merge" && $("modal").querySelector("[data-only]") && !modal.only; btn.disabled = need || modal.why.trim().length < 5; f.querySelector(".why").textContent = need ? "「넣기 / 버림」을 고르세요" : modal.why.trim().length < 5 ? "사유를 5자 이상 쓰세요" : ""; return; }
+    if (e.target.id === "mWhy" && modal) { modal.why = e.target.value; const f = $("modal").querySelector(".modal-f"); const btn = f.querySelector(".btn.pri"); const need = (modal.kind === "merge" && $("modal").querySelector("[data-only]") && !modal.only) || (modal.kind === "split" && !$("modal").querySelector("tbody tr")); btn.disabled = need || modal.why.trim().length < 5; f.querySelector(".why").textContent = need ? "「넣기 / 버림」을 고르세요" : modal.why.trim().length < 5 ? "사유를 5자 이상 쓰세요" : ""; return; }
+    const pn = e.target.dataset?.pn; if (pn !== undefined && modal) { modal.names[pn] = e.target.value; const btn = $("modal").querySelector('[data-a="splitSave"]'); if (btn) btn.disabled = !((modal.why ?? "").trim().length >= 5 && e.target.value.trim()); return; }
     const f = e.target.dataset?.f; if (f) { cur()[f] = e.target.value; renderGrid(); }
     if (["qId", "qNm"].includes(e.target.id)) renderGrid();
   });
@@ -514,6 +557,7 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
     if (e.target.id === "qChk") { filt = e.target.value; view = "list"; return render(); }
     if (e.target.id === "qUse") return renderGrid();
     if (e.target.id === "cmpSel") { cmpB = e.target.value; return render(); }
+    const pk = e.target.dataset?.pk; if (pk) { e.target.checked ? pick.add(pk) : pick.delete(pk); return render(); }
     const o = e.target.dataset?.add; if (o) { const r = cur(); r.perm[o] = pickLv === "view" ? ["search"] : [...ALLOW[o]]; side = "check"; return render(); }
   });
 
