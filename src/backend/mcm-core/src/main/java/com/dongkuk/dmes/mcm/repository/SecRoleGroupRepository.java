@@ -72,9 +72,21 @@ public interface SecRoleGroupRepository extends JpaRepository<SecRoleGroup, Stri
     @Query("SELECT m.userId FROM SecUserMapping m WHERE m.roleGroupId = :roleGroupId")
     List<String> findUserIdsByRoleGroupId(@Param("roleGroupId") String roleGroupId, Limit limit);
 
-    /** As-Is scalar subquery 의 String 단일 반환 시그니처 유지(호출처 무변경) — 첫 행 또는 없으면 null. */
+    /** 팀 표준으로 지금 그룹을 받는 사람 한 명({@link CommPermQueryRepository#TEAM_RECIPIENTS_SQL}). */
+    @Query(value = "SELECT T.USER_ID FROM " + CommPermQueryRepository.TEAM_RECIPIENTS_SQL
+                 + " T WHERE T.ROLE_GROUP_ID = :roleGroupId AND ROWNUM = 1",
+           nativeQuery = true)
+    List<String> findTeamRecipientIds(@Param("roleGroupId") String roleGroupId);
+
+    /**
+     * As-Is scalar subquery 의 String 단일 반환 시그니처 유지(호출처 무변경) — 행 삭제 막기(V-101)용 사용자 한 명.
+     * 개인 소속 줄(기간 무관) 먼저, 없으면 팀 표준으로 받는 사람. 둘 다 없으면 null.
+     */
     default String findOneUserIdByRoleGroupId(String roleGroupId) {
         List<String> ids = findUserIdsByRoleGroupId(roleGroupId, Limit.of(1));
+        if (ids.isEmpty()) {
+            ids = findTeamRecipientIds(roleGroupId);
+        }
         return ids.isEmpty() ? null : ids.get(0);
     }
 
@@ -93,4 +105,9 @@ public interface SecRoleGroupRepository extends JpaRepository<SecRoleGroup, Stri
     @Query(value = "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_GROUP_ID = :roleGroupId",
            nativeQuery = true)
     long countRoleGroupMappingByRoleGroupId(@Param("roleGroupId") String roleGroupId);
+
+    /** 이 그룹을 팀 표준에 넣은 팀 수(4단계 — 삭제 검사 · 민감 역할 더하기 검사). */
+    @Query(value = "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP WHERE ROLE_GROUP_ID = :roleGroupId",
+           nativeQuery = true)
+    long countDeptRoleGroupByRoleGroupId(@Param("roleGroupId") String roleGroupId);
 }

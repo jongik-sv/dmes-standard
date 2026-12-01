@@ -31,6 +31,7 @@ import java.util.TreeSet;
  * ({@code PARENT_MENU_ID} → 폴더, {@code OBJECT_ID} → 오브젝트). 경로 표시 = 폴더 이름을 {@code " › "} 로 잇는다.
  *
  * <p>사람 수 = 사용 중({@code USE_TP='Y'}) 역할 그룹을 거쳐 그 역할을 받는 서로 다른 사용자 수(그룹 겹침 제외).
+ * 「그룹을 받는 사람」 의 정의는 {@link #RECIPIENTS_SQL} 한 곳이다(4단계 계약 §3.4).
  */
 @Repository
 public class CommPermQueryRepository {
@@ -45,6 +46,55 @@ public class CommPermQueryRepository {
     public static boolean isSysadmin(String roleId) {
         return roleId != null && SYSADMIN_ROLE_IDS.contains(roleId.trim());
     }
+
+    // ── 그룹을 받는 사람(4단계 계약 §3.4, 가정 A5 · A6 · A7) ─────────
+
+    /** 지금(KST, A7). SQL 안에서 구해 파라미터 없는 쿼리에도 그대로 붙는다. */
+    private static final String NOW_KST = "CAST(SYSTIMESTAMP AT TIME ZONE 'Asia/Seoul' AS TIMESTAMP)";
+
+    /**
+     * 소속 줄 X 가 지금 살아 있는가 — {@code UserGroupPeriod.active} 와 같은 규칙(시작 ≤ 지금, 자정 끝 = 그날 끝까지,
+     * 그 밖 = 끝 시각까지). 개인 · 팀 두 길이 같이 쓴다. end+1 은 9999-12-31 에서 넘치므로 TRUNC 비교를 쓴다.
+     */
+    private static final String PERSONAL_LIVE =
+            "(UM.START_ACTIVE_DATE IS NULL OR UM.START_ACTIVE_DATE <= " + NOW_KST + ")"
+            + " AND (UM.END_ACTIVE_DATE IS NULL"
+            + " OR (UM.END_ACTIVE_DATE = TRUNC(UM.END_ACTIVE_DATE) AND UM.END_ACTIVE_DATE >= TRUNC(" + NOW_KST + "))"
+            + " OR (UM.END_ACTIVE_DATE <> TRUNC(UM.END_ACTIVE_DATE) AND " + NOW_KST + " <= UM.END_ACTIVE_DATE))";
+
+    private static final String TEAM_LIVE =
+            "(UT.START_ACTIVE_DATE IS NULL OR UT.START_ACTIVE_DATE <= " + NOW_KST + ")"
+            + " AND (UT.END_ACTIVE_DATE IS NULL"
+            + " OR (UT.END_ACTIVE_DATE = TRUNC(UT.END_ACTIVE_DATE) AND UT.END_ACTIVE_DATE >= TRUNC(" + NOW_KST + "))"
+            + " OR (UT.END_ACTIVE_DATE <> TRUNC(UT.END_ACTIVE_DATE) AND " + NOW_KST + " <= UT.END_ACTIVE_DATE))";
+
+    /**
+     * 인사 휴직 · 퇴직({@code UserTeamPeriod.hrExcluded}). 사용자 행이 없거나 HR_ST 가 NULL 이면 제외하지 않는다(A6)
+     * — 그래서 사용자 표와 조인하지 않고 NOT EXISTS 로 뺀다.
+     */
+    private static final String HR_EXCLUDED_USER =
+            "SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_USER HU WHERE TRIM(HU.HR_ST) IN ('LEAVE', 'RETIRED') AND HU.USER_ID = ";
+
+    /**
+     * 팀 길로 그룹을 받는 사람 — 살아 있는 팀 소속 × 팀 표준, 인사 제외. 칸 ROLE_GROUP_ID · USER_ID(겹칠 수 있다).
+     * FROM 절에 별칭을 붙여 쓴다.
+     */
+    public static final String TEAM_RECIPIENTS_SQL =
+            "(SELECT DR.ROLE_GROUP_ID, UT.USER_ID FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP DR"
+            + " JOIN MCMAPUSER.TB_MCM_SEC_USER_TEAM UT ON UT.DEPT_CD = DR.DEPT_CD"
+            + " WHERE " + TEAM_LIVE
+            + " AND NOT EXISTS (" + HR_EXCLUDED_USER + "UT.USER_ID))";
+
+    /**
+     * 그룹을 받는 사람 = 개인 소속(기간 안) ∪ 팀 길({@link #TEAM_RECIPIENTS_SQL}), 인사 제외.
+     * 칸 ROLE_GROUP_ID · USER_ID — 같은 사람이 두 길로 오면 두 줄이므로 세는 쪽은 {@code COUNT(DISTINCT USER_ID)} 를 쓴다.
+     * 그룹 · 역할의 USE_TP 는 여기서 보지 않는다(쓰는 쿼리가 거른다). FROM 절에 별칭을 붙여 쓴다.
+     */
+    public static final String RECIPIENTS_SQL =
+            "(SELECT UM.ROLE_GROUP_ID, UM.USER_ID FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING UM"
+            + " WHERE " + PERSONAL_LIVE
+            + " AND NOT EXISTS (" + HR_EXCLUDED_USER + "UM.USER_ID)"
+            + " UNION ALL SELECT T.ROLE_GROUP_ID, T.USER_ID FROM " + TEAM_RECIPIENTS_SQL + " T)";
 
     /** SQL IN 목록용 SYSADMIN 역할 ID(상수 집합에서 만든다 — 사용자 입력 아님). */
     private static final String SYSADMIN_IN_SQL = "'" + String.join("','", new TreeSet<>(SYSADMIN_ROLE_IDS)) + "'";
@@ -195,11 +245,11 @@ public class CommPermQueryRepository {
     /** 역할마다 받는 사람 수(사용 중 그룹·사용 중 역할 기준, 그룹 겹침 제외). 사용 안 함 역할은 결과에 없다(0 으로 읽힌다). */
     public Map<String, Long> userCntByRole() {
         return countBy(
-                "SELECT RGM.ROLE_ID, COUNT(DISTINCT UM.USER_ID) " +
+                "SELECT RGM.ROLE_ID, COUNT(DISTINCT RC.USER_ID) " +
                 "  FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING RGM " +
                 "  JOIN MCMAPUSER.TB_MCM_SEC_ROLEGROUP RG ON RG.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID AND RG.USE_TP = 'Y' " +
                 "  JOIN MCMAPUSER.TB_MCM_SEC_ROLE R ON R.ROLE_ID = RGM.ROLE_ID AND R.USE_TP = 'Y' " +
-                "  JOIN MCMAPUSER.TB_MCM_SEC_USER_MAPPING UM ON UM.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID " +
+                "  JOIN " + RECIPIENTS_SQL + " RC ON RC.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID " +
                 " GROUP BY RGM.ROLE_ID");
     }
 
@@ -207,11 +257,11 @@ public class CommPermQueryRepository {
     public long distinctUserCnt(Collection<String> roleIds) {
         if (roleIds == null || roleIds.isEmpty()) return 0L;
         Object v = entityManager.createNativeQuery(
-                "SELECT COUNT(DISTINCT UM.USER_ID) " +
+                "SELECT COUNT(DISTINCT RC.USER_ID) " +
                 "  FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING RGM " +
                 "  JOIN MCMAPUSER.TB_MCM_SEC_ROLEGROUP RG ON RG.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID AND RG.USE_TP = 'Y' " +
                 "  JOIN MCMAPUSER.TB_MCM_SEC_ROLE R ON R.ROLE_ID = RGM.ROLE_ID AND R.USE_TP = 'Y' " +
-                "  JOIN MCMAPUSER.TB_MCM_SEC_USER_MAPPING UM ON UM.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID " +
+                "  JOIN " + RECIPIENTS_SQL + " RC ON RC.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID " +
                 " WHERE RGM.ROLE_ID IN (:roleIds)")
                 .setParameter("roleIds", roleIds)
                 .getSingleResult();
@@ -230,8 +280,8 @@ public class CommPermQueryRepository {
         if (roleId == null || roleId.isBlank()) return new ArrayList<>();
         String sql =
                 "SELECT RG.ROLE_GROUP_ID, RG.ROLE_GROUP_NM, CAST(RG.USE_TP AS VARCHAR2(10)), " +
-                "       (SELECT COUNT(DISTINCT UM.USER_ID) FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING UM " +
-                "         WHERE UM.ROLE_GROUP_ID = RG.ROLE_GROUP_ID AND RG.USE_TP = 'Y') AS USER_CNT " +
+                "       (SELECT COUNT(DISTINCT RC.USER_ID) FROM " + RECIPIENTS_SQL + " RC " +
+                "         WHERE RC.ROLE_GROUP_ID = RG.ROLE_GROUP_ID AND RG.USE_TP = 'Y') AS USER_CNT " +
                 "  FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING RGM " +
                 "  JOIN MCMAPUSER.TB_MCM_SEC_ROLEGROUP RG ON RG.ROLE_GROUP_ID = RGM.ROLE_GROUP_ID " +
                 " WHERE RGM.ROLE_ID = :roleId " +

@@ -148,6 +148,17 @@ public class CommRoleGrpMngService {
                 "PERM_FORBIDDEN: group:" + roleGroupId + " 기한 있는 소속이 있는 그룹에는 시스템관리자 역할을 줄 수 없습니다");
     }
 
+    /**
+     * 팀 표준에 쓰인 그룹에는 민감한 역할(SYSADMIN · SYSADMIN 전용 화면 권한)을 더할 수 없다(4단계 계약 §3.4).
+     * 새 연결이 아직 DB 에 없으므로 그룹이 아니라 더하려는 역할로 판정한다.
+     */
+    private void requireNotSensitiveForTeamStd(String roleGroupId, String roleId) {
+        if (sysadminGuard.sensitiveRoles(List.of(roleId)).isEmpty()) return;
+        if (secRoleGroupRepository.countDeptRoleGroupByRoleGroupId(roleGroupId) == 0) return;
+        throw new BusinessException(ErrorCode.BUSINESS_ERROR, SysadminGuard.PERM_TEAM_STD_SENSITIVE
+                + ": 팀 표준에 쓰는 그룹에는 시스템관리자 · 민감 권한 역할을 더할 수 없습니다 (" + roleGroupId + ")");
+    }
+
     /** 대소문자만 다른 그룹 ID 가 이미 있으면 거절(V33 유니크 인덱스에 걸리기 전에 — 권한 작업대와 같은 코드). */
     private void requireNoCaseVariant(String roleGroupId) {
         // searchByFilter 는 대소문자 무시 부분 일치라서 같은 ID 만 다시 거른다. 조회가 같은 요청의 앞 삽입을 먼저 내보낸다
@@ -231,6 +242,7 @@ public class CommRoleGrpMngService {
      * {@link SecRoleGroupRepository#countUserMappingByRoleGroupId(String)} == 0 AND
      * {@link SecRoleGroupRepository#countRoleGroupMappingByRoleGroupId(String)} == 0 일 때만 실제 삭제.
      * 위반 시 silent skip (As-Is 동작 보존 — W1·W2·W3 정본 패턴).
+     * 단 팀 표준에 쓰는 그룹은 {@link BusinessException} 으로 거절한다(저장 전체 되돌림).
      *
      * <p>반환: {@code cnt_merge} (성공 행 수) + {@code ds_main} (재조회 결과 — As-Is fn_callBack saveCmRoleGrp 의 fn_search 자동 재호출 정합, xfdl:552).
      */
@@ -257,6 +269,12 @@ public class CommRoleGrpMngService {
                 }
 
                 if ("deleted".equals(status) || "D".equals(status)) {
+                    // 팀 표준에 쓰는 그룹은 조용히 넘기지 않고 사유를 알린다(4단계 계약 §3.4)
+                    long teamStdCnt = secRoleGroupRepository.countDeptRoleGroupByRoleGroupId(roleGroupId);
+                    if (teamStdCnt > 0) {
+                        throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                                "팀 표준 " + teamStdCnt + "곳에서 쓰는 그룹이라 삭제할 수 없습니다 (" + roleGroupId + ")");
+                    }
                     // NOT EXISTS 이중 검증 (xml:77~82 — V-101 / V-003 서버 재검증)
                     long userMapCnt = secRoleGroupRepository.countUserMappingByRoleGroupId(roleGroupId);
                     long grpMapCnt = secRoleGroupRepository.countRoleGroupMappingByRoleGroupId(roleGroupId);
@@ -430,6 +448,7 @@ public class CommRoleGrpMngService {
                         continue;
                     }
                     requireNoDatedMember(roleGroupId, roleId);
+                    requireNotSensitiveForTeamStd(roleGroupId, roleId);
                     SecRoleGroupMapping entity = new SecRoleGroupMapping();
                     entity.setRoleGroupId(roleGroupId);
                     entity.setRoleId(roleId);

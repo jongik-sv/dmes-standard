@@ -5,6 +5,7 @@
  */
 package com.dongkuk.dmes.mcm.csa.commPerm;
 
+import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -25,10 +26,14 @@ public class GroupUsageQuery {
     @PersistenceContext(unitName = "default")
     private EntityManager entityManager;
 
-    /** 그룹 ID → 받은 사람 수(USER_MAPPING 행 수)·연결된 역할 수(ROLEGROUP_MAPPING 행 수). 없는 그룹 = 결과에 없음. */
+    /**
+     * 그룹 ID → 받은 사람 수({@link CommPermQueryRepository#RECIPIENTS_SQL} — 개인 ∪ 팀 표준, 서로 다른 사람)·
+     * 연결된 역할 수(ROLEGROUP_MAPPING 행 수). 없는 그룹 = 결과에 없음.
+     */
     public Map<String, Usage> byGroup() {
         Map<String, Long> users = counts(
-                "SELECT ROLE_GROUP_ID, COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING GROUP BY ROLE_GROUP_ID");
+                "SELECT RC.ROLE_GROUP_ID, COUNT(DISTINCT RC.USER_ID) FROM " + CommPermQueryRepository.RECIPIENTS_SQL
+                        + " RC GROUP BY RC.ROLE_GROUP_ID");
         Map<String, Long> roles = counts(
                 "SELECT ROLE_GROUP_ID, COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING GROUP BY ROLE_GROUP_ID");
         Map<String, Usage> out = new HashMap<>();

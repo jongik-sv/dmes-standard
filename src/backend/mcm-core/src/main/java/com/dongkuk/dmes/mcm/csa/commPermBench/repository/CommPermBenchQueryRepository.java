@@ -5,6 +5,7 @@
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.repository;
 
+import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchGroupRolesRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchGroupsRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchRolesRow;
@@ -29,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * commPermBench 1단계 조회 SQL(읽기 전용). 공용 {@code repository/**} 는 perm-core 소유라 화면 패키지 안에 둔다.
@@ -50,6 +52,10 @@ public class CommPermBenchQueryRepository {
     /** 오브젝트 대표 메뉴(폴더 수 계산). */
     @Autowired
     private CommPermQueryRepository permQuery;
+
+    /** 팀 표준에 넣을 수 없는 민감 그룹 판정(4단계). */
+    @Autowired
+    private SysadminGuard sysadminGuard;
 
     /** 사람 목록 조건. 빈 값은 조건 없음. q 는 이미 대문자·LIKE 이스케이프·앞뒤 % 를 붙인 값. */
     public record UserFilter(String likeQ, String roleGroupId, String roleId) {
@@ -116,7 +122,7 @@ public class CommPermBenchQueryRepository {
     /** 조건에 맞는 사람 앞 limit 명(USER_ID 순). */
     @SuppressWarnings("unchecked")
     public List<PermBenchUsersRow> searchUsers(UserFilter f, int limit) {
-        StringBuilder sql = new StringBuilder("SELECT U.USER_ID, U.USER_NM, D.DEPT_NM, U.USE_TP ");
+        StringBuilder sql = new StringBuilder("SELECT U.USER_ID, U.USER_NM, D.DEPT_NM, U.USE_TP, U.HR_ST ");
         appendUserFrom(sql, f);
         sql.append(" ORDER BY U.USER_ID FETCH FIRST :maxRows ROWS ONLY");
         Query q = entityManager.createNativeQuery(sql.toString());
@@ -125,7 +131,7 @@ public class CommPermBenchQueryRepository {
         List<Object[]> rows = q.getResultList();
         List<PermBenchUsersRow> out = new ArrayList<>(rows.size());
         for (Object[] r : rows) {
-            out.add(new PermBenchUsersRow(str(r[0]), str(r[1]), str(r[2]), str(r[3])));
+            out.add(new PermBenchUsersRow(str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4])));
         }
         return out;
     }
@@ -138,14 +144,20 @@ public class CommPermBenchQueryRepository {
             sql.append("AND (UPPER(U.USER_ID) LIKE :q ESCAPE '\\' OR UPPER(U.USER_NM) LIKE :q ESCAPE '\\' ")
                .append("OR UPPER(D.DEPT_NM) LIKE :q ESCAPE '\\') ");
         }
+        // 개인 소속 줄(기간 밖도 — 화면에서 고치려면 보여야 한다) 또는 팀 표준으로 지금 받는 사람(4단계)
         if (f.roleGroupId() != null) {
-            sql.append("AND EXISTS (SELECT 1 FROM ").append(S).append("TB_MCM_SEC_USER_MAPPING UM ")
-               .append("WHERE UM.USER_ID = U.USER_ID AND UM.ROLE_GROUP_ID = :roleGroupId) ");
+            sql.append("AND (EXISTS (SELECT 1 FROM ").append(S).append("TB_MCM_SEC_USER_MAPPING UM ")
+               .append("WHERE UM.USER_ID = U.USER_ID AND UM.ROLE_GROUP_ID = :roleGroupId) ")
+               .append("OR EXISTS (SELECT 1 FROM ").append(CommPermQueryRepository.TEAM_RECIPIENTS_SQL).append(" TR ")
+               .append("WHERE TR.USER_ID = U.USER_ID AND TR.ROLE_GROUP_ID = :roleGroupId)) ");
         }
         if (f.roleId() != null) {
-            sql.append("AND EXISTS (SELECT 1 FROM ").append(S).append("TB_MCM_SEC_USER_MAPPING UM ")
+            sql.append("AND (EXISTS (SELECT 1 FROM ").append(S).append("TB_MCM_SEC_USER_MAPPING UM ")
                .append("JOIN ").append(S).append("TB_MCM_SEC_ROLEGROUP_MAPPING GM ON GM.ROLE_GROUP_ID = UM.ROLE_GROUP_ID ")
-               .append("WHERE UM.USER_ID = U.USER_ID AND GM.ROLE_ID = :roleId) ");
+               .append("WHERE UM.USER_ID = U.USER_ID AND GM.ROLE_ID = :roleId) ")
+               .append("OR EXISTS (SELECT 1 FROM ").append(CommPermQueryRepository.TEAM_RECIPIENTS_SQL).append(" TR ")
+               .append("JOIN ").append(S).append("TB_MCM_SEC_ROLEGROUP_MAPPING TM ON TM.ROLE_GROUP_ID = TR.ROLE_GROUP_ID ")
+               .append("WHERE TR.USER_ID = U.USER_ID AND TM.ROLE_ID = :roleId)) ");
         }
     }
 
@@ -161,18 +173,24 @@ public class CommPermBenchQueryRepository {
         }
     }
 
-    /** 역할 그룹 전체 + 그룹을 받은 사람 수 + 설명. */
+    /** 역할 그룹 전체 + 그룹을 받은 사람 수(개인 ∪ 팀 표준) + 설명 + 팀 표준 금지 여부. */
     @SuppressWarnings("unchecked")
     public List<PermBenchGroupsRow> searchGroups() {
         String sql = "SELECT G.ROLE_GROUP_ID, G.ROLE_GROUP_NM, G.USE_TP, "
-                + "       (SELECT COUNT(1) FROM " + S + "TB_MCM_SEC_USER_MAPPING UM WHERE UM.ROLE_GROUP_ID = G.ROLE_GROUP_ID), "
+                + "       C.USER_CNT, "
                 + "       G.ROLE_GROUP_DESC "
                 + "  FROM " + S + "TB_MCM_SEC_ROLEGROUP G "
+                + "  LEFT JOIN (SELECT RC.ROLE_GROUP_ID, COUNT(DISTINCT RC.USER_ID) AS USER_CNT "
+                + "               FROM " + CommPermQueryRepository.RECIPIENTS_SQL + " RC GROUP BY RC.ROLE_GROUP_ID) C "
+                + "    ON C.ROLE_GROUP_ID = G.ROLE_GROUP_ID "
                 + " ORDER BY G.ROLE_GROUP_ID";
         List<Object[]> rows = entityManager.createNativeQuery(sql).getResultList();
+        // 그룹마다 묻지 않고 한 번에 판정한다(SysadminGuard.isTeamStdForbidden 과 같은 기준)
+        Set<String> blocked = sysadminGuard.sensitiveGroups(rows.stream().map(r -> str(r[0])).toList());
         List<PermBenchGroupsRow> out = new ArrayList<>(rows.size());
         for (Object[] r : rows) {
-            out.add(new PermBenchGroupsRow(str(r[0]), str(r[1]), str(r[2]), toLong(r[3]), str(r[4])));
+            out.add(new PermBenchGroupsRow(str(r[0]), str(r[1]), str(r[2]), toLong(r[3]), str(r[4]),
+                    blocked.contains(str(r[0])) ? "Y" : "N"));
         }
         return out;
     }
@@ -185,12 +203,14 @@ public class CommPermBenchQueryRepository {
     public List<PermBenchRolesRow> searchRoles() {
         String sql = "SELECT R.ROLE_ID, R.ROLE_NM, R.USE_TP, "
                 + "       (SELECT COUNT(1) FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING GM WHERE GM.ROLE_ID = R.ROLE_ID), "
-                + "       (SELECT COUNT(DISTINCT UM.USER_ID) FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING GM "
-                + "          JOIN " + S + "TB_MCM_SEC_USER_MAPPING UM ON UM.ROLE_GROUP_ID = GM.ROLE_GROUP_ID "
-                + "         WHERE GM.ROLE_ID = R.ROLE_ID), "
+                + "       C.USER_CNT, "
                 + "       (SELECT COUNT(1) FROM " + S + "TB_MCM_SEC_ROLE_PERM P WHERE P.ROLE_ID = R.ROLE_ID), "
                 + "       R.ROLE_KIND_TP, R.ROLE_DESC, R.EXCEPT_RSN "
                 + "  FROM " + S + "TB_MCM_SEC_ROLE R "
+                + "  LEFT JOIN (SELECT CM.ROLE_ID, COUNT(DISTINCT RC.USER_ID) AS USER_CNT "
+                + "               FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING CM "
+                + "               JOIN " + CommPermQueryRepository.RECIPIENTS_SQL + " RC ON RC.ROLE_GROUP_ID = CM.ROLE_GROUP_ID "
+                + "              GROUP BY CM.ROLE_ID) C ON C.ROLE_ID = R.ROLE_ID "
                 + " ORDER BY R.ROLE_ID";
         List<Object[]> rows = entityManager.createNativeQuery(sql).getResultList();
         Map<String, Integer> folderCnts = folderCnts();
