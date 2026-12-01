@@ -10,7 +10,7 @@
  *   체크·초안 꼬리표는 오브젝트 단위라 같은 오브젝트의 줄이 함께 바뀌고, 고른 줄과 같은 오브젝트의 줄은 옅게 강조한다.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IconBox, IconFold, IconMenu2, IconPlus, IconSelector } from "@tabler/icons-react";
+import { IconBox, IconFold, IconListTree, IconMenu2, IconPlus, IconSelector } from "@tabler/icons-react";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input, SegmentedControl } from "@dk-oasis/shared/form";
 import { PERM_SYSADMIN_ROLE_ID, type MenuSetChoice } from "./types";
@@ -264,6 +264,7 @@ export const MenuCol = memo(function MenuCol({
   return (
     <Panel
       title="메뉴(오브젝트)"
+      icon={<IconListTree size={16} stroke={2} />}
       fold="menu"
       count={roleId ? `등록 ${fmtNum(regCount ?? 0)}` : "-"}
       icons={icons}

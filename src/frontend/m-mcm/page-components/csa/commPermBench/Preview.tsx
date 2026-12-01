@@ -9,7 +9,7 @@
  *   아래에는 「초안 영향」 묶음(footer)을 붙인다.
  */
 import { memo, useCallback, useMemo, type ReactNode } from "react";
-import { IconLock } from "@tabler/icons-react";
+import { IconAppWindow, IconLock } from "@tabler/icons-react";
 import { Button, SegmentedControl } from "@dk-oasis/shared/form";
 import { PERM_SYSADMIN_ROLE_ID, type ExplainButtonRow, type ExplainResult, type PermSource } from "./types";
 import {
@@ -280,6 +280,9 @@ export const Preview = memo(function Preview(p: PreviewProps) {
 
   const head = (
     <div className="pb-panel-head">
+      <span className="pb-hicon" aria-hidden>
+        <IconAppWindow size={16} stroke={2} />
+      </span>
       <SegmentedControl value={by} onChange={(v) => p.onSetBy(v as BenchBy)} options={BY_OPTIONS} ariaLabel="보는 기준" />
       <h3>{byRole ? `「${role?.ROLE_NM ?? "역할 없음"}」만 받은 사람으로 보기` : `「${who}」으로 보기`}</h3>
       {p.showLook && <SegmentedControl value={p.source} onChange={(v) => p.onSetSource(v as PermSource)} options={LOOK_OPTIONS} ariaLabel="현재와 초안" />}

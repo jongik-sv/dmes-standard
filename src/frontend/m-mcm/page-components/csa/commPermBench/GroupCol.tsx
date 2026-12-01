@@ -7,7 +7,7 @@
  * 고른 그룹은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
  */
 import { memo, useMemo, useState } from "react";
-import { IconCalendarPlus, IconPencil, IconPlus } from "@tabler/icons-react";
+import { IconCalendarPlus, IconPencil, IconPlus, IconUsersGroup } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, periodOf, rolesOfGroup, sortRows } from "./model";
 import { groupGivesSysadmin, linkDiffKind, localDate } from "./draft";
@@ -54,6 +54,7 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
   return (
     <Panel
       title="역할 그룹"
+      icon={<IconUsersGroup size={16} stroke={2} />}
       fold="groups"
       count={bench.groups.length}
       icons={

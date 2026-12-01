@@ -144,9 +144,11 @@ button.pb-rtag:hover .pb-rchip, button.pb-rtag:focus-visible .pb-rchip { border-
 .pb-eye:hover { background: var(--color-bg-hover, rgba(0,0,0,.06)); color: var(--color-text); }
 .pb-eye.is-off { color: var(--color-warning); }
 .pb-panel.is-folded { overflow: hidden; }
-.pb-foldbar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text-muted); cursor: pointer; }
-.pb-foldbar:hover { background: var(--color-bg-hover, rgba(0,0,0,.06)); color: var(--color-text); }
-.pb-foldtitle { writing-mode: vertical-rl; font-size: 13px; font-weight: 700; letter-spacing: 1px; white-space: nowrap; }
+.pb-hicon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--color-primary); }
+button.pb-hicon { cursor: pointer; }
+button.pb-hicon:hover { background: var(--color-primary-soft); }
+.pb-foldbar { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 8px 0; border: 0; border-radius: var(--radius-md); background: transparent; cursor: pointer; }
+.pb-foldbar:hover { background: var(--color-primary-soft); }
 .pb-pick.is-offv > :not(.pb-eye) { opacity: .45; }
 .pb-offnote { display: flex; align-items: center; gap: 8px; margin: 6px 10px 0; padding: 4px 8px; border-radius: var(--radius-md); background: var(--color-warning-soft, #fff7e6); color: var(--color-text); font-size: 12px; }
 .pb-offnote > span { flex: 1; }

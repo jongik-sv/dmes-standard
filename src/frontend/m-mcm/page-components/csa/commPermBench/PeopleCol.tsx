@@ -2,7 +2,7 @@
 
 /** 사람 칸(시안 colPeople). 찾는 말은 이 칸 안에만 둔다 — 한 글자마다 다른 칸을 다시 그리지 않는다. */
 import { memo, useMemo, useState } from "react";
-import { IconArrowsExchange, IconPencil } from "@tabler/icons-react";
+import { IconArrowsExchange, IconPencil, IconUser } from "@tabler/icons-react";
 import { Button, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, groupsOfUser, peopleHint, peopleList, periodOf, type BenchIndex } from "./model";
 import { localDate } from "./draft";
@@ -46,6 +46,7 @@ export const PeopleCol = memo(function PeopleCol({ userId, canEdit, onSelect, on
   return (
     <Panel
       title="사람"
+      icon={<IconUser size={16} stroke={2} />}
       count={fmtNum(bench.users.length)}
       icons={
         <>
