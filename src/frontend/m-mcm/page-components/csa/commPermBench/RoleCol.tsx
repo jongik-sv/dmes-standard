@@ -131,6 +131,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   return (
     <Panel
       title="역할"
+      fold="roles"
       count={bench.roles.length}
       icons={<RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}
       hint={
@@ -203,6 +204,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
   return (
     <Panel
       title="역할"
+      fold="roles"
       count={bench.roles.length}
       icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}
       hint={

@@ -54,6 +54,7 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
   return (
     <Panel
       title="역할 그룹"
+      fold="groups"
       count={bench.groups.length}
       icons={
         <>
