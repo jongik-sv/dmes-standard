@@ -224,6 +224,8 @@ Optional<LocalDateTime> nextChange(String userId);        // 개인 · 팀 소�
 
 - 설계 5종(D4, `docs/mcm/design/commTeamStdMng/`)에서 더함: `saveTeamStd` 의 `PREVIEW_YN=Y` = 저장 없이 영향(`impact` 그리드: 늘어나는 · 줄어드는 사람)만 돌려줌. E4 는 초안 없이 변경 목록을 받는 적용 · 영향 입구를 연다. 출력 칸 `STD_GRP_NMS` · `SCREEN_CNT` · `summary` 그리드, `searchHrApplyHist` 입력 `FROM_DT` · `TO_DT`. 정본 = 설계서 기능설계서 · Q-002 · Q-003.
 - 작업대 action 하나 더: `searchUserTeams`(`USER_IDS[]` → 소속 행 + 팀 이름 + 팀 표준 그룹).
+- `searchUserTeams` 출력(작업대 FE 가 이 모양으로 먼저 만든다, T4 가 맞춘다): `grids.teams.rows[]` = `USER_TEAM_ID` · `USER_ID` · `DEPT_CD` · `DEPT_NM` · `TEAM_TP` · `START_ACTIVE_DATE` · `END_ACTIVE_DATE`(문자 `YYYY-MM-DD HH:mm:ss` 또는 null, USER_GRP 기간과 같은 형식) · `RSN` · `LIVE_YN`, `grids.deptGroups.rows[]` = `DEPT_CD` · `ROLE_GROUP_ID`. 사용자 HR_ST 는 기존 사용자 줄에 `HR_ST` 칸을 더한다.
+- 초안 줄(작업대 FE): `DEPT_GRP` = `{TP:"DEPT_GRP", OP:"ADD"|"DEL", KEY1:DEPT_CD, KEY2:ROLE_GROUP_ID}`, `USER_TEAM` = `{TP:"USER_TEAM", OP:"UPD", KEY1:USER_TEAM_ID, KEY2:"", ATTRS:{endDate}}`(기존 USER_GRP UPD 기간 칸과 같은 이름 규칙).
 - 메뉴 = 「팀 기본 권한」 `csa/commTeamStdMng`, SYSADMIN 매핑(작업대와 같은 방식).
 
 ### 3.7 FE (F4a · F4b)
