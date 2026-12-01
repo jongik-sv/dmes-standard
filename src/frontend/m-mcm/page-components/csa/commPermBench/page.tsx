@@ -253,8 +253,10 @@ export default function CommPermBenchPage() {
   const { markFresh, notify: notifyChanged } = permChange;
   const onReloadClick = useCallback(() => {
     markFresh();
+    // 「다시 읽기」 = 눈 아이콘(미리보기에서 빼고·더한 그룹·역할)도 처음으로(2026-12-01 사용자 지시)
+    clearOff();
     reload();
-  }, [markFresh, reload]);
+  }, [markFresh, reload, clearOff]);
 
   // 사용자·폴더 창(바로 저장). 그 화면 저장 권한이 있을 때만 링크 대신 창을 연다 — 서버도 commUserMng·commMenuMng 버튼 권한을 검사한다
   const rbac = useUserButtonRbac();
