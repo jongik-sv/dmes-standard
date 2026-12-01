@@ -226,6 +226,7 @@ Optional<LocalDateTime> nextChange(String userId);        // 개인 · 팀 소�
 - 작업대 action 하나 더: `searchUserTeams`(`USER_IDS[]` → 소속 행 + 팀 이름 + 팀 표준 그룹).
 - `searchUserTeams` 출력(작업대 FE 가 이 모양으로 먼저 만든다, T4 가 맞춘다): `grids.teams.rows[]` = `USER_TEAM_ID` · `USER_ID` · `DEPT_CD` · `DEPT_NM` · `TEAM_TP` · `START_ACTIVE_DATE` · `END_ACTIVE_DATE`(문자 `YYYY-MM-DD HH:mm:ss` 또는 null, USER_GRP 기간과 같은 형식) · `RSN` · `LIVE_YN`, `grids.deptGroups.rows[]` = `DEPT_CD` · `ROLE_GROUP_ID`. 사용자 HR_ST 는 기존 사용자 줄에 `HR_ST` 칸을 더한다.
 - 초안 줄(작업대 FE): `DEPT_GRP` = `{TP:"DEPT_GRP", OP:"ADD"|"DEL", KEY1:DEPT_CD, KEY2:ROLE_GROUP_ID}`, `USER_TEAM` = `{TP:"USER_TEAM", OP:"UPD", KEY1:USER_TEAM_ID, KEY2:"", ATTRS:{endDate}}`(기존 USER_GRP UPD 기간 칸과 같은 이름 규칙).
+- 정함(12-01 p4-fe-bench 질문): `USER_TEAM` UPD ATTRS = `{endDate, periodRsn}`(사유 = periodRsn 필수, E4 가 받음). 「바로 끝내기」 endDate = 어제(오늘 - 1일, 자정 종료는 그날 끝까지라 오늘이면 오늘 밤까지 남음). `searchUserTeams` 입력 = `params.userIds` 쉼표 목록(`searchRolePerm` roleIds 와 같음, T4 가 맞춤). 작업대 「팀」 모드(팀 표준 고르기 → `DEPT_GRP` 초안, 시안 renderBenchTeam) = F4a 마지막 항목(A4).
 - 메뉴 = 「팀 기본 권한」 `csa/commTeamStdMng`, SYSADMIN 매핑(작업대와 같은 방식).
 
 ### 3.7 FE (F4a · F4b)
