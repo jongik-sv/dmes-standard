@@ -26,6 +26,8 @@ vi.mock("@dk-oasis/shared/auth-proxy", () => ({
   createPortalAuthProxy: () => vi.fn(),
 }));
 vi.mock("@/lib/auth/api-permission-cache", () => ({
+  getUserRoles: vi.fn(async (): Promise<string[] | null> => null),
+  resolveRoles: (fresh: string[] | null, cookie: string[]) => fresh ?? cookie,
   getUserPerms,
   invalidateRole: vi.fn(),
   invalidateAll: vi.fn(),

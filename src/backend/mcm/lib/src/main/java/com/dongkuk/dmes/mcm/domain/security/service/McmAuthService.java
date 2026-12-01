@@ -161,6 +161,15 @@ public class McmAuthService extends AuthService {
         this.clock = clock;
     }
 
+    /**
+     * 지금 받는 역할의 {@code ROLE_} 클레임 — 로그인·토큰 갱신의 JWT roles 클레임과 같은 규칙·같은 표기.
+     * BFF 권한 캐시(perm-keys)가 세션 쿠키의 옛 roles 대신 이 값을 쓴다(S34, 2026-12-01).
+     */
+    public List<String> currentRoleClaims(String userId) {
+        if (userId == null || userId.isBlank()) return List.of();
+        return loadUserRoles(userId);
+    }
+
     @Override
     protected List<String> loadUserRoles(String userId) {
         // 지금 받는 그룹(개인 소속 D26 ∪ 팀 표준 D46) — 로그인·토큰 갱신의 ROLE_ 클레임이 여기서 나온다

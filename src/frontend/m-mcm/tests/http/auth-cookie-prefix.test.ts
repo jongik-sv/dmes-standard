@@ -15,6 +15,8 @@ const AUTH_SECRET = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/auth/api-permission-cache", () => ({
+  getUserRoles: vi.fn(async (): Promise<string[] | null> => null),
+  resolveRoles: (fresh: string[] | null, cookie: string[]) => fresh ?? cookie,
   getUserPerms: vi.fn(async (): Promise<string[]> => []),
   invalidateRole: vi.fn(),
   invalidateAll: vi.fn(),

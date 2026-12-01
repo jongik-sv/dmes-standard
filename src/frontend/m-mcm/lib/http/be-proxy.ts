@@ -19,6 +19,7 @@ import { getToken } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
 import { hasAnyRole } from "@dk-oasis/shared/auth-rbac-policy";
 import { sessionCookieName } from "@/lib/auth/session-cookie";
+import { getUserRoles, resolveRoles } from "@/lib/auth/api-permission-cache";
 import { forwardedForHeader } from "./forwarded-for";
 import { isBlockedBackendPath, isUnsafeApiPath } from "./path-guard";
 
@@ -257,7 +258,13 @@ export async function forwardToBackend(
     );
   }
 
-  const tokenRoles = Array.isArray(token.roles) ? token.roles : [];
+  // 역할 = BFF 권한 캐시의 지금 받는 역할(perm-keys roles, 60초). 모르면(캐시 없음 + BE 실패 · 옛 BE) 쿠키 roles(S34).
+  // 쿠키 roles 는 로그인 때 값이라 역할 그룹 소속이 끝나도 다시 로그인할 때까지 남는다.
+  const cookieRoles = Array.isArray(token.roles)
+    ? (token.roles as unknown[]).filter((r): r is string => typeof r === "string")
+    : [];
+  const freshRoles = typeof token.sub === "string" ? await getUserRoles(token.sub, { roles: cookieRoles }) : null;
+  const tokenRoles = resolveRoles(freshRoles, cookieRoles);
   const isScenarioFinalize =
     req.method === "POST" &&
     moduleId.toLowerCase() === "mpn" &&
@@ -280,8 +287,9 @@ export async function forwardToBackend(
     .filter((role): role is string => typeof role === "string")
     .map((role) => role.trim().replace(/^ROLE_/i, "").toUpperCase())
     .filter(Boolean);
+  // 캐시 역할을 알면 쿠키의 대표 역할(token.role)로 채우지 않는다 — 역할이 다 끝난 사람에게 옛 역할을 주지 않게.
   const fallbackRole =
-    typeof token.role === "string"
+    freshRoles === null && typeof token.role === "string"
       ? token.role.trim().replace(/^ROLE_/i, "").toUpperCase()
       : "";
   const roleHeader = roles.length > 0 ? roles.join(",") : fallbackRole;

@@ -8,6 +8,7 @@
 import { getToken } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
 import { sessionCookieName } from "@/lib/auth/session-cookie";
+import { getUserRoles } from "@/lib/auth/api-permission-cache";
 
 const AUTH_SECRET = process.env.AUTH_SECRET;
 
@@ -36,10 +37,13 @@ export async function getBffAuthContext(req: NextRequest): Promise<BffAuthContex
     const tokenRoles = Array.isArray(token.roles)
       ? (token.roles as unknown[]).filter((r): r is string => typeof r === "string")
       : undefined;
+    // 역할 = BFF 권한 캐시의 지금 받는 역할(perm-keys roles, 60초). 모르면(캐시 없음 + BE 실패 · 옛 BE) 쿠키 roles(S34).
+    // 캐시 역할을 알면 쿠키의 대표 역할(token.role)을 넘기지 않는다 — oasis-proxy 가 roles 가 비면 role 로 채우므로.
+    const freshRoles = await getUserRoles(token.sub, { roles: tokenRoles ?? [] });
     return {
       userId: token.sub,
-      role: typeof token.role === "string" ? token.role : undefined,
-      roles: tokenRoles,
+      role: freshRoles === null && typeof token.role === "string" ? token.role : undefined,
+      roles: freshRoles ?? tokenRoles,
       userName: typeof token.name === "string" && token.name.trim() ? token.name.trim() : undefined,
     };
   }

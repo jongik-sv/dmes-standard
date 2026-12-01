@@ -12,8 +12,17 @@ vi.hoisted(() => {
   process.env.MCM_WAS_URL = "http://be.test";
 });
 
+const token = vi.hoisted(() => ({
+  value: { sub: "user1", roles: ["USER"] } as Record<string, unknown>,
+}));
 vi.mock("next-auth/jwt", () => ({
-  getToken: vi.fn(async () => ({ sub: "user1", roles: ["USER"] })),
+  getToken: vi.fn(async () => token.value),
+}));
+// 권한 캐시의 지금 받는 역할(perm-keys roles) — 기본 = 모름(null, 쿠키 roles 를 쓴다). S34 시험이 값을 바꾼다.
+const getUserRoles = vi.hoisted(() => vi.fn(async (): Promise<string[] | null> => null));
+vi.mock("@/lib/auth/api-permission-cache", () => ({
+  getUserRoles,
+  resolveRoles: (fresh: string[] | null, cookie: string[]) => fresh ?? cookie,
 }));
 vi.mock("@dk-oasis/shared/auth-rbac-policy", () => ({
   hasAnyRole: () => false,
@@ -32,6 +41,9 @@ vi.stubGlobal("fetch", fetchMock);
 
 afterEach(() => {
   fetchMock.mockReset();
+  getUserRoles.mockReset();
+  getUserRoles.mockResolvedValue(null);
+  token.value = { sub: "user1", roles: ["USER"] };
 });
 
 function bytes(n: number, start = 0): Uint8Array<ArrayBuffer> {
@@ -234,5 +246,40 @@ describe("forwardToBackend", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/**
+ * S34(2026-12-01) — X-Authenticated-Role 은 세션 쿠키 roles(로그인 때 값)가 아니라 권한 캐시의 지금 받는 역할.
+ * 쿠키 roles 는 역할 그룹 소속이 끝나도 다시 로그인할 때까지 남아, BE 의 SYSADMIN 우회·공지 대상 판정에 옛 역할이 갔다.
+ */
+describe("forwardToBackend — X-Authenticated-Role (S34)", () => {
+  async function sentRoleHeader(): Promise<string | undefined> {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    await forwardToBackend(new NextRequest("http://bff.test/api/mcm/rest/x/search/api/mcm/x"), "mcm", "/api/mcm/x");
+    const headers = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+    return headers["X-Authenticated-Role"];
+  }
+
+  it("캐시 역할이 있으면 쿠키 roles 대신 그것을 보낸다(끝난 역할은 빠진다)", async () => {
+    token.value = { sub: "user1", roles: ["SYSADMIN", "USER"], role: "sysadmin" };
+    getUserRoles.mockResolvedValue(["USER"]);
+
+    expect(await sentRoleHeader()).toBe("USER");
+    expect(getUserRoles).toHaveBeenCalledWith("user1", { roles: ["SYSADMIN", "USER"] });
+  });
+
+  it("캐시 역할이 빈 목록이면 쿠키 대표 역할(token.role)로 채우지 않는다", async () => {
+    token.value = { sub: "user1", roles: ["SYSADMIN"], role: "sysadmin" };
+    getUserRoles.mockResolvedValue([]);
+
+    expect(await sentRoleHeader()).toBe("");
+  });
+
+  it("캐시 역할을 모르면(캐시 없음 + BE 실패) 지금처럼 쿠키 roles", async () => {
+    token.value = { sub: "user1", roles: ["ROLE_PLANNER", "user"], role: "viewer" };
+    getUserRoles.mockResolvedValue(null);
+
+    expect(await sentRoleHeader()).toBe("PLANNER,USER");
   });
 });

@@ -15,6 +15,11 @@ vi.hoisted(() => {
 vi.mock("next-auth/jwt", () => ({
   getToken: vi.fn(async () => ({ sub: "user1", roles: ["USER"] })),
 }));
+// 권한 캐시(perm-keys roles)는 이 시험의 대상이 아니다 — BE fetch 를 부르지 않게 막는다(쿠키 roles 를 쓴다).
+vi.mock("@/lib/auth/api-permission-cache", () => ({
+  getUserRoles: vi.fn(async (): Promise<string[] | null> => null),
+  resolveRoles: (fresh: string[] | null, cookie: string[]) => fresh ?? cookie,
+}));
 
 import { NextRequest } from "next/server";
 import { forwardedForHeader, trustedProxyHops } from "@/lib/http/forwarded-for";

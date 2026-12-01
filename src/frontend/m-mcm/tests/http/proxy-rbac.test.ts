@@ -16,7 +16,11 @@ vi.mock("next-auth/jwt", () => ({
 vi.mock("@dk-oasis/shared/auth-proxy", () => ({
   createPortalAuthProxy: () => vi.fn(),
 }));
-vi.mock("@/lib/auth/api-permission-cache", () => ({ getUserPerms }));
+vi.mock("@/lib/auth/api-permission-cache", () => ({
+  getUserPerms,
+  getUserRoles: vi.fn(async (): Promise<string[] | null> => null),
+  resolveRoles: (fresh: string[] | null, cookie: string[]) => fresh ?? cookie,
+}));
 
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
