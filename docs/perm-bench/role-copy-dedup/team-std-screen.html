@@ -403,7 +403,7 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
     }).join("");
     $("bot").innerHTML = `<div class="tb"><span class="note">${base.length ? `기준: ${base.map((g) => esc(gBy.get(g).nm)).join(", ")} (저장된 연결표)` : t.nm ? "기본 그룹이 없어 비교할 수 없음 — 위에서 먼저 등록" : "부서 기준 정보에 없는 코드"}</span><span class="sp"></span>${st.fillSent.size ? '<button class="btn sm ghost" type="button" data-a="fillapply">(시안) 작업대에서 적용한 것으로</button>' : ""}<button class="btn sm pri" type="button" data-a="fill" ${fill.length ? "" : "disabled"}>빠진 기본 그룹 주기 (${fill.length}명)</button></div>
       <div class="grid"><table class="g static"><thead><tr><th>사번</th><th>이름</th>${head}<th>개인 추가 그룹</th><th>상태</th></tr></thead><tbody>${rows || '<tr><td colspan="9" class="faint">팀원 없음</td></tr>'}</tbody></table></div>
-      <div class="note">개인 추가 = 이 팀 기본 그룹에 없는 그룹 · 「~날짜」 = 시한부 소속 · 이동·입사 대기 사람은 「인사 발령 대기」 탭에서 처리</div>`;
+      <div class="note">개인 추가 = 이 팀 기본 그룹에 없는 그룹 · 「~날짜」 = 시한부 소속 · 이동·입사 대기 사람은 「인사 발령 대기」 탭에서 처리 · 권한 작업대 사람 칸에서도 「팀 기본 그룹 주기」로 줄 수 있음(D39)</div>`;
   }
   function renderHr() {
     const rows = HR.filter((h) => st.hrScope === "all" || h.to === st.sel || h.from === st.sel).sort((a, b) => (a.st === "done") - (b.st === "done") || b.dt.localeCompare(a.dt));
