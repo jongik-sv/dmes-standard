@@ -35,7 +35,15 @@ export function useBench(): BenchCtx {
   return v;
 }
 
-export function Panel({ title, count, icons, hint, children, bodyClassName = "pb-scroll", head }: {
+/** 칸 접기 상태 — page 가 넣는다. 키 = 칸 키(groups·roles·menu, ResizableColumns 칸 키와 같다). */
+export interface FoldCtx {
+  folded: ReadonlySet<string>;
+  toggle: (key: string) => void;
+}
+
+export const FoldContext = createContext<FoldCtx | null>(null);
+
+export function Panel({ title, count, icons, hint, children, bodyClassName = "pb-scroll", head, fold }: {
   title?: ReactNode;
   count?: ReactNode;
   icons?: ReactNode;
@@ -44,11 +52,40 @@ export function Panel({ title, count, icons, hint, children, bodyClassName = "pb
   bodyClassName?: string;
   /** 머리 줄을 통째로 바꾼다(미리보기). */
   head?: ReactNode;
+  /** 칸 접기 키. 주고 FoldContext 가 있으면 머리 줄 제목 앞에 눈 단추를 둔다 — 끄면 칸을 좁은 띠로 접는다. */
+  fold?: string;
 }) {
+  const foldCtx = useContext(FoldContext);
+  const foldKey = !head && fold && foldCtx ? fold : null;
+  const name = typeof title === "string" ? title : "이 칸";
+  if (foldKey && foldCtx?.folded.has(foldKey)) {
+    const tip = `「${name}」 칸 펴기`;
+    return (
+      <section className="pb-panel is-folded" data-testid={`pb-fold-${foldKey}`}>
+        <button type="button" className="pb-foldbar" title={tip} aria-label={tip} aria-expanded={false} onClick={() => foldCtx.toggle(foldKey)}>
+          <IconEyeOff size={14} stroke={2} aria-hidden />
+          <span className="pb-foldtitle">{title}</span>
+        </button>
+      </section>
+    );
+  }
   return (
     <section className="pb-panel">
       {head ?? (
         <div className="pb-panel-head">
+          {foldKey && foldCtx && (
+            <button
+              type="button"
+              className="pb-eye"
+              title={`「${name}」 칸 접기 — 다시 누르면 폅니다`}
+              aria-label={`「${name}」 칸 접기`}
+              aria-expanded
+              data-testid={`pb-foldbtn-${foldKey}`}
+              onClick={() => foldCtx.toggle(foldKey)}
+            >
+              <IconEye size={14} stroke={2} aria-hidden />
+            </button>
+          )}
           <h3>{title}</h3>
           {count !== undefined && <span className="pb-count">{count}</span>}
           {icons && <span className="pb-icobtns">{icons}</span>}
@@ -138,7 +175,9 @@ export function FolderPen({ folderId, name, canLink }: { folderId: string; name:
  * 줄 고르기·체크로 번지지 않게 이벤트를 멈춘다(메뉴 칸 그리드 줄 클릭 포함).
  */
 export function OffEye({ off, name, onToggle }: { off: boolean; name: string; onToggle: () => void }) {
-  const tip = off ? `「${name}」 미리보기에서 뺌 — 누르면 다시 넣습니다` : `「${name}」 미리보기에서 빼고 보기`;
+  const tip = off
+    ? `「${name}」 미리보기 계산에서 뺐습니다(초안·DB 는 그대로) — 누르면 다시 넣습니다`
+    : `「${name}」 미리보기 계산에서 빼고 보기(초안·DB 는 그대로)`;
   return (
     <button
       type="button"

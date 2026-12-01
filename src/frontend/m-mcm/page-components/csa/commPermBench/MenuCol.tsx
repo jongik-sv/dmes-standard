@@ -27,7 +27,7 @@ import {
   type MenuTree,
   type RolePermMap,
 } from "./model";
-import { FolderPen, LegacyIconButton, OffEye, Panel, StatusTag, useBench } from "./parts";
+import { FolderPen, LegacyIconButton, Panel, StatusTag, useBench } from "./parts";
 import { permDiffKind } from "./draft";
 
 const CHG_TEXT = { add: "등록", del: "해제", mod: "바뀜" } as const;
@@ -66,7 +66,7 @@ function TriCheck({ state, label, disabled, onChange }: { state: "Y" | "P" | "N"
 
 export const MenuCol = memo(function MenuCol({
   roleId, objectId, menuId, tree, rolePerm, basePerm, failed, open, mfilter, menuSet, unusedObjs, canEdit, registerLoading = false,
-  onSelectObject, onToggleOpen, onExpandAll, onCollapseAll, onFilter, onMenuSet, onToggleRegister, onRetry, off, onToggleOff,
+  onSelectObject, onToggleOpen, onExpandAll, onCollapseAll, onFilter, onMenuSet, onToggleRegister, onRetry,
 }: {
   roleId: string | null;
   objectId: string | null;
@@ -97,9 +97,6 @@ export const MenuCol = memo(function MenuCol({
   /** 메뉴 등록·해제(ROLE_OBJ 초안). */
   onToggleRegister: (objectIds: readonly string[], on: boolean) => void;
   onRetry: () => void;
-  /** 사람 기준 미리보기에서 끈 화면(눈 아이콘, OBJECT_ID). 없으면 눈 아이콘을 그리지 않는다. */
-  off?: ReadonlySet<string>;
-  onToggleOff?: (objectId: string) => void;
 }) {
   const { bench, canLink } = useBench();
   const [q, setQ] = useState("");
@@ -118,12 +115,10 @@ export const MenuCol = memo(function MenuCol({
       return c ? `${c.nb}/${c.total}` : "";
     };
     const changeOf = !locked && basePerm && rolePerm !== basePerm ? (oid: string) => permDiffKind(basePerm.get(oid), rolePerm?.get(oid)) : undefined;
-    const flat = flattenMenuRows(tree, {
+    return flattenMenuRows(tree, {
       open, filter: mfilter, query: q, isReg, btnText, objUnused: (oid) => unusedObjs.has(oid), changeOf, showSet: menuSet === "ALL",
     });
-    // 사람 기준 눈 아이콘 — 끈 화면 줄에 표시(셀이 읽는다)
-    return off && off.size ? flat.map((r) => (r.OBJECT_ID && off.has(r.OBJECT_ID) ? { ...r, OFF: true } : r)) : flat;
-  }, [tree, roleId, locked, rolePerm, basePerm, open, mfilter, q, unusedObjs, roleUnused, menuSet, off]);
+  }, [tree, roleId, locked, rolePerm, basePerm, open, mfilter, q, unusedObjs, roleUnused, menuSet]);
 
   const regCount = useMemo(() => {
     if (!roleId) return null;
@@ -137,11 +132,10 @@ export const MenuCol = memo(function MenuCol({
   }, [roleId, locked, tree, rolePerm, role]);
 
   // 셀 render 가 최신 처리기를 읽게 ref 로 둔다 — 열 정의는 canEdit·canLink·locked 가 바뀔 때만 새로 만든다
-  const handlers = useRef({ onToggleRegister, tree, onToggleOff });
+  const handlers = useRef({ onToggleRegister, tree });
   useEffect(() => {
-    handlers.current = { onToggleRegister, tree, onToggleOff };
-  }, [onToggleRegister, tree, onToggleOff]);
-  const showEye = !!onToggleOff;
+    handlers.current = { onToggleRegister, tree };
+  }, [onToggleRegister, tree]);
 
   const columns = useMemo<GridColumn[]>(
     () => [
@@ -169,10 +163,7 @@ export const MenuCol = memo(function MenuCol({
           const row = r as MenuGridRow;
           const dim = row.HIDDEN || row.OBJ_UNUSED;
           return (
-            <span className={`pb-mname${dim || row.OFF ? " is-dim" : ""}`} style={{ paddingLeft: row.LEVEL * 18 }}>
-              {showEye && row.OBJECT_ID && (
-                <OffEye off={!!row.OFF} name={row.NAME} onToggle={() => handlers.current.onToggleOff?.(row.OBJECT_ID!)} />
-              )}
+            <span className={`pb-mname${dim ? " is-dim" : ""}`} style={{ paddingLeft: row.LEVEL * 18 }}>
               {!row.OBJECT_ID && <span className="pb-tw" aria-hidden>{row.OPEN ? "▾" : "▸"}</span>}
               <span className="pb-nmt" title={row.DESC ?? undefined}>{row.NAME}</span>
               {row.OBJECT_ID && <span className="pb-mono pb-faint">{row.OBJECT_ID}</span>}
@@ -213,7 +204,7 @@ export const MenuCol = memo(function MenuCol({
         },
       },
     ],
-    [canEdit, canLink, locked, permReady, showEye],
+    [canEdit, canLink, locked, permReady],
   );
 
   const rowsRef = useRef(rows);
@@ -273,6 +264,7 @@ export const MenuCol = memo(function MenuCol({
   return (
     <Panel
       title="메뉴(오브젝트)"
+      fold="menu"
       count={roleId ? `등록 ${fmtNum(regCount ?? 0)}` : "-"}
       icons={icons}
       bodyClassName="pb-menu-grid"

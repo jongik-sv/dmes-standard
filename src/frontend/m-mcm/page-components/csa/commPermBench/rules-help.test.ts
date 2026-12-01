@@ -28,7 +28,7 @@ vi.mock("./useBenchState", () => ({
     actions: {},
     edit: {},
     look: "CUR",
-    off: { groups: new Set(), roles: new Set(), objects: new Set() },
+    off: { groups: new Set(), roles: new Set() },
     offSpec: "",
     toggleOff: () => {},
     clearOff: () => {},

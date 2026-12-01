@@ -18,10 +18,11 @@ import { useMessage } from "@dk-oasis/shared/message-provider";
 import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle } from "@dk-oasis/shared/resizable-columns";
 import { createPermBenchApi } from "./api";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
-import { buildMenuTree, fmtNum, screenRowOf, unusedObjectsOf, type MenuTree } from "./model";
+import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
 import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
 import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, type DraftMap } from "./draft";
-import { BenchContext, type BenchCtx } from "./parts";
+import { BenchContext, FoldContext, type BenchCtx } from "./parts";
+import { foldColumns, foldStorageKey, useFold } from "./fold";
 import { openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
 import { PeopleCol } from "./PeopleCol";
 import { GroupCol } from "./GroupCol";
@@ -91,6 +92,9 @@ export default function CommPermBenchPage() {
   const bench = view.bench;
   const roleName = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM, [bench]);
   const rzRef = useRef<ResizableColumnsHandle>(null);
+  const fold = useFold();
+  const personCols = useMemo(() => foldColumns(PERSON_COLUMNS, fold.folded), [fold.folded]);
+  const roleCols = useMemo(() => foldColumns(ROLE_COLUMNS, fold.folded), [fold.folded]);
   const [applyOpen, setApplyOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [conflict, setConflict] = useState<string[] | null>(null);
@@ -299,20 +303,13 @@ export default function CommPermBenchPage() {
   const cmp = look === "DRAFT";
   // 메뉴 칸·미리보기는 같은 메뉴 셋의 트리를 본다(m23 D5)
   const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId, menuSet)) : undefined;
-  // 사람 기준 미리보기는 끈 그룹·역할(눈 아이콘)을 뺀 트리·explain 을 본다(offSpec 꼬리, 비면 예전 키). 끈 메뉴는 트리에서 뺀다
+  // 사람 기준 미리보기는 끈 그룹·역할(눈 아이콘)을 뺀 트리·explain 을 본다(offSpec 꼬리, 비면 예전 키)
   const userTree = by === "person" && userId ? menuTrees.get(userTreeKey(userId, menuSet, offSpec)) : undefined;
-  const offObjects = off.objects;
-  const dropOff = useCallback(
-    (t: MenuTree | undefined) => (t && offObjects.size ? buildMenuTree(t.rows.filter((m) => !m.OBJECT_ID || !offObjects.has(m.OBJECT_ID))) : t),
-    [offObjects],
-  );
-  const curPreviewTree = useMemo(() => (by === "person" ? dropOff(userTree) : roleTree), [by, userTree, roleTree, dropOff]);
-  const draftTreeRaw = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId, menuSet, offSpec) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
-  const draftPreviewTree = useMemo(() => (by === "person" ? dropOff(draftTreeRaw) : draftTreeRaw), [by, draftTreeRaw, dropOff]);
-  const offCount = off.groups.size + off.roles.size + off.objects.size;
+  const curPreviewTree = by === "person" ? userTree : roleTree;
+  const draftPreviewTree = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId, menuSet, offSpec) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
+  const offCount = off.groups.size + off.roles.size;
   const onOffGroup = useCallback((id: string) => toggleOff("group", id), [toggleOff]);
   const onOffRole = useCallback((id: string) => toggleOff("role", id), [toggleOff]);
-  const onOffObject = useCallback((id: string) => toggleOff("object", id), [toggleOff]);
   const probeUserId = base?.users[0]?.USER_ID ?? "";
   const exKey = objectId ? (by === "person" && userId ? explainKey(userId, objectId, offSpec) : explainKey(probeUserId, objectId)) : "";
   const curExplain = exKey ? explains.get(exKey) : undefined;
@@ -474,15 +471,13 @@ export default function CommPermBenchPage() {
       onMenuSet={actions.setMenuSet}
       onToggleRegister={edit.toggleRegister}
       onRetry={retry}
-      off={by === "person" ? off.objects : undefined}
-      onToggleOff={by === "person" ? onOffObject : undefined}
     />
   );
   const offNote =
     by === "person" && offCount > 0 ? (
       <div className="pb-offnote" role="status">
         <span>
-          미리보기에서 뺀 것 — 그룹 {off.groups.size} · 역할 {off.roles.size} · 메뉴 {off.objects.size}. 이 사람이 그것 없이 받는 권한입니다(초안·DB 는 그대로).
+          미리보기에서 뺀 것 — 그룹 {off.groups.size} · 역할 {off.roles.size}. 이 사람이 그것 없이 받는 권한입니다(초안·DB 는 그대로).
         </span>
         <Button size="mini" onClick={clearOff}>
           모두 다시 넣기
@@ -587,8 +582,9 @@ export default function CommPermBenchPage() {
           ) : (
             <BenchContext.Provider value={ctx}>
               <SimApiContext.Provider value={api}>
+                <FoldContext.Provider value={fold}>
                 {by === "person" ? (
-                  <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
+                  <ResizableColumns key="person" ref={rzRef} columns={personCols} storageKey={foldStorageKey(`${SCREEN_ID}:work-person`, PERSON_COLUMNS, fold.folded)} style={WORK_STYLE} testId="pb-work">
                     <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
                     <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} off={off.groups} onToggleOff={onOffGroup} />
                     <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} off={off.roles} onToggleOff={onOffRole} />
@@ -596,12 +592,13 @@ export default function CommPermBenchPage() {
                     {preview}
                   </ResizableColumns>
                 ) : (
-                  <ResizableColumns key="role" ref={rzRef} columns={ROLE_COLUMNS} storageKey={`${SCREEN_ID}:work-role`} style={WORK_STYLE} testId="pb-work">
+                  <ResizableColumns key="role" ref={rzRef} columns={roleCols} storageKey={foldStorageKey(`${SCREEN_ID}:work-role`, ROLE_COLUMNS, fold.folded)} style={WORK_STYLE} testId="pb-work">
                     <RoleAllCol roleId={roleId} canEdit={canEdit} onSelect={actions.selectRoleAny} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} />
                     {menuCol}
                     {preview}
                   </ResizableColumns>
                 )}
+                </FoldContext.Provider>
                 {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
                 {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
                 {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} onMerge={canEdit ? onMerge : undefined} onSplit={canEdit ? onSplit : undefined} />}

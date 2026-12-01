@@ -235,10 +235,9 @@ export interface BenchView {
 export interface BenchOff {
   groups: ReadonlySet<string>;
   roles: ReadonlySet<string>;
-  objects: ReadonlySet<string>;
 }
 
-const NO_OFF: BenchOff = { groups: new Set(), roles: new Set(), objects: new Set() };
+const NO_OFF: BenchOff = { groups: new Set(), roles: new Set() };
 
 export interface BenchState {
   sel: BenchSelection;
@@ -262,13 +261,13 @@ export interface BenchState {
   /** 등록 체크 전에 폴더 퍼미션 줄을 읽는 중(z2 F5) — 메뉴 칸 등록 체크를 끈다. */
   registerLoading: boolean;
   /**
-   * 사람 기준 미리보기에서 끈 것(눈 아이콘, 2026-12-01). 그룹·역할은 서버가 계산에만 사용 안 함으로 얹고(초안·DB 그대로),
-   * 메뉴(오브젝트)는 미리보기 트리에서 뺀다. 사람·기준을 바꾸면 비운다. 역할 기준에서는 늘 비어 있다.
+   * 사람 기준 미리보기에서 끈 그룹·역할(눈 아이콘, 2026-12-01). 서버가 계산에만 사용 안 함으로 얹는다(초안·DB 그대로).
+   * 메뉴 줄 눈 아이콘은 뺐다(2026-12-01 사용자 결정). 사람·기준을 바꾸면 비운다. 역할 기준에서는 늘 비어 있다.
    */
   off: BenchOff;
   /** off 의 그룹·역할 키 꼬리(offSpec). 비면 "". 미리보기 트리·explain 키에 붙인다. */
   offSpec: string;
-  toggleOff: (kind: "group" | "role" | "object", id: string) => void;
+  toggleOff: (kind: "group" | "role", id: string) => void;
   clearOff: () => void;
   /** 고른 화면의 오브젝트 줄이 역할 줄 전부에 없을 때 그 폴더 읽기 상태(z2 F5). 줄이 있거나 해당 없음 = null. */
   objRowState: ObjRowState | null;
@@ -605,11 +604,11 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   const off = offOwner && offRaw.owner === offOwner ? offRaw.off : NO_OFF;
   const offKey = offSpec(off);
   const toggleOff = useCallback(
-    (kind: "group" | "role" | "object", id: string) => {
+    (kind: "group" | "role", id: string) => {
       if (!offOwner) return;
       setOffRaw((p) => {
         const cur = p.owner === offOwner ? p.off : NO_OFF;
-        const field = kind === "group" ? "groups" : kind === "role" ? "roles" : "objects";
+        const field = kind === "group" ? "groups" : "roles";
         const next = new Set(cur[field]);
         if (next.has(id)) next.delete(id);
         else next.add(id);
