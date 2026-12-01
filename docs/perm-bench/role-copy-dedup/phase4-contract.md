@@ -222,6 +222,7 @@ Optional<LocalDateTime> nextChange(String userId);        // 개인 · 팀 소�
 | `searchHrApplyHist` | `DEPT_CD`, 기간 | 인사 이벤트(MOVE · HIRE · RETIRE …) 중 이 팀이 옛 팀 · 새 팀인 것 + 만든 소속 행 + 알림(부서 코드 없음 · 팀 표준 없음). 읽기 전용 |
 | `saveTeamStd` | `DEPT_CD`, `ADD[]`, `DEL[]`, `APPLY_MEMO`(필수), `CONFIRM_LOSS` | `DEPT_GRP` 변경으로 적용 엔진(E4) 호출, 결과 = 적용 결과 그대로 |
 
+- 설계 5종(D4, `docs/mcm/design/commTeamStdMng/`)에서 더함: `saveTeamStd` 의 `PREVIEW_YN=Y` = 저장 없이 영향(`impact` 그리드: 늘어나는 · 줄어드는 사람)만 돌려줌. E4 는 초안 없이 변경 목록을 받는 적용 · 영향 입구를 연다. 출력 칸 `STD_GRP_NMS` · `SCREEN_CNT` · `summary` 그리드, `searchHrApplyHist` 입력 `FROM_DT` · `TO_DT`. 정본 = 설계서 기능설계서 · Q-002 · Q-003.
 - 작업대 action 하나 더: `searchUserTeams`(`USER_IDS[]` → 소속 행 + 팀 이름 + 팀 표준 그룹).
 - 메뉴 = 「팀 기본 권한」 `csa/commTeamStdMng`, SYSADMIN 매핑(작업대와 같은 방식).
 
