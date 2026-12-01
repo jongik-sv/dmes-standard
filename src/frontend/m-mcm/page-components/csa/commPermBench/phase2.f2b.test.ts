@@ -7,7 +7,7 @@ import { indexBench, periodOf } from "./model";
 import { memberPeriodSummary } from "./PeopleCol";
 import { benchErrorText } from "./draft";
 import { PermApplyError } from "./types";
-import { applyRoleEdit, checkRoleAdd, checkRoleUpd, roleUpdRow, checkTeamMove, emptyRoleAddForm, initialOlds, moveCandidates, needExceptRsn, roleAddRows, teamMoveRows } from "./roleAddForm";
+import { applyRoleEdit, checkRoleAdd, checkRoleUpd, roleUpdRow, checkTeamMove, emptyRoleAddForm, initialOlds, moveCandidates, roleAddRows, teamMoveRows } from "./roleAddForm";
 import { periodChipText, periodEnded, periodOrderError, lenError } from "./roleRules";
 
 const idx = indexBench({
@@ -27,22 +27,20 @@ const idx = indexBench({
 
 describe("역할 추가 계산", () => {
   const ids = { roleIds: ["R1"], groupIds: ["G1"] };
-  it("목적 10자·ID 중복(대소문자)·금지어 경고·예외 사유 칸", () => {
+  it("목적 10자·ID 중복(대소문자)·금지어 경고", () => {
     const f = emptyRoleAddForm({ roleId: "r1", roleNm: "냉연 복사", roleDesc: "짧음" });
-    const c = checkRoleAdd(f, ids, 2);
+    const c = checkRoleAdd(f, ids);
     expect(Object.keys(c.errors).sort()).toEqual(["roleDesc", "roleId"]);
     expect(c.nameWarn).toContain("복사");
-    expect(c.showExcept).toBe(true);
-    expect(checkRoleAdd({ ...f, roleKindTp: "A" }, ids, 2).showExcept).toBe(false);
-    expect(needExceptRsn("B", 1)).toBe(false);
     expect(checkRoleAdd({ ...f, makeGroup: true }, ids).errors.groupId).toBeTruthy();
   });
   it("확인 줄 = ROLE ADD, 그룹도 만들면 ROLEGROUP ADD + GRP_ROLE ADD(새 역할 먼저, 중복 없음)", () => {
-    const f = emptyRoleAddForm({ roleId: " R_NEW ", roleNm: "새 역할", roleDesc: "열 글자 넘는 목적 설명", makeGroup: true, groupId: "G_NEW", groupNm: "새 그룹", groupRoleIds: ["R1", "R_NEW"], exceptRsn: "무시됨" });
-    const rows = roleAddRows(f, 1);
+    const f = emptyRoleAddForm({ roleId: " R_NEW ", roleNm: "새 역할", roleDesc: "열 글자 넘는 목적 설명", makeGroup: true, groupId: "G_NEW", groupNm: "새 그룹", groupRoleIds: ["R1", "R_NEW"] });
+    const rows = roleAddRows(f);
     expect(rows.map((r) => `${r.TP}|${r.KEY1}|${r.KEY2}|${r.OP}`)).toEqual(["ROLE|R_NEW||ADD", "ROLEGROUP|G_NEW||ADD", "GRP_ROLE|G_NEW|R_NEW|ADD", "GRP_ROLE|G_NEW|R1|ADD"]);
+    // 역할 종류·예외 사유는 보내지 않는다(2026-12-01)
     expect(rows[0].EXCEPT_RSN).toBeUndefined();
-    expect(roleAddRows({ ...f, makeGroup: false }, 2)[0].EXCEPT_RSN).toBe("무시됨");
+    expect(rows[0].ROLE_KIND_TP).toBeUndefined();
   });
 });
 
@@ -112,15 +110,14 @@ describe("V2 검사 해석(길이·SYSADMIN·ROLE UPD)", () => {
     expect(periodOrderError("2026-12-02", "2026-12-01")).not.toBeNull();
     expect(periodOrderError("2026-12-01", "2026-12-01")).toBeNull();
   });
-  it("ROLE UPD 는 바꾼 칸만 보내고(안 바뀌면 줄 없음, 사유 빈 글 = 지움), 이름·목적 빈 글은 막는다", () => {
-    const cur = { ROLE_NM: "가", ROLE_DESC: "열 글자 넘는 목적 설명", ROLE_KIND_TP: "B" as const, EXCEPT_RSN: "옛 사유" };
+  it("ROLE UPD 는 바꾼 칸만 보내고(안 바뀌면 줄 없음), 이름·목적 빈 글은 막는다", () => {
+    const cur = { ROLE_NM: "가", ROLE_DESC: "열 글자 넘는 목적 설명" };
     expect(roleUpdRow("R1", { roleNm: "가", roleDesc: "열 글자 넘는 목적 설명" }, cur)).toBeNull();
-    const row = roleUpdRow("R1", { roleNm: "가", exceptRsn: "" }, cur)!;
-    expect(row.EXCEPT_RSN).toBe("");
-    expect(row.ROLE_NM).toBeUndefined();
+    const row = roleUpdRow("R1", { roleNm: "나", roleDesc: "열 글자 넘는 목적 설명" }, cur)!;
+    expect(row.ROLE_NM).toBe("나");
     expect(row.ROLE_DESC).toBeUndefined();
     expect(checkRoleUpd("R1", { roleNm: "", roleDesc: "짧음" })).toMatchObject({ roleNm: expect.any(String), roleDesc: expect.any(String) });
-    expect(checkRoleUpd("SYSADMIN", { exceptRsn: "" }).roleId).toBeTruthy();
+    expect(checkRoleUpd("SYSADMIN", {}).roleId).toBeTruthy();
   });
   it("오류 문구: 역할 PERM_FORBIDDEN·PERM_BAD_VALUE, PERM_PERIOD, PERM_DUP_ID", () => {
     expect(benchErrorText(new PermApplyError("PERM_FORBIDDEN", "role:SYSADMIN")).message).toContain("역할을 만들 수 없고");
@@ -131,20 +128,20 @@ describe("V2 검사 해석(길이·SYSADMIN·ROLE UPD)", () => {
 });
 
 describe("역할 편집(F2d)", () => {
-  const role = { ROLE_ID: "R1", ROLE_NM: "가", USE_TP: "Y" as const, GROUP_CNT: 0, USER_CNT: 0, PERM_CNT: 0, ROLE_KIND_TP: "B" as const, ROLE_DESC: "열 글자 넘는 목적 설명", EXCEPT_RSN: "옛 사유" };
+  const role = { ROLE_ID: "R1", ROLE_NM: "가", USE_TP: "Y" as const, GROUP_CNT: 0, USER_CNT: 0, PERM_CNT: 0, ROLE_DESC: "열 글자 넘는 목적 설명" };
   it("기존 역할 = 바뀐 칸만 ROLE UPD 1줄, 서버 값으로 되돌리면 줄이 지워지고 useTp 는 이어 둔다", () => {
-    const d1 = applyRoleEdit(EMPTY_DRAFT, role, role, { roleKindTp: "A", roleDesc: role.ROLE_DESC, exceptRsn: "" });
+    const d1 = applyRoleEdit(EMPTY_DRAFT, role, role, { roleNm: "나", roleDesc: role.ROLE_DESC });
     const row = d1.get("ROLE|R1|")!;
-    expect(row).toMatchObject({ OP: "UPD", ROLE_KIND_TP: "A", EXCEPT_RSN: "" });
+    expect(row).toMatchObject({ OP: "UPD", ROLE_NM: "나" });
     expect(row.ROLE_DESC).toBeUndefined();
     const withUse = new Map(d1).set("ROLE|R1|", { ...row, USE_TP: "N" });
-    expect(applyRoleEdit(withUse, role, role, { roleKindTp: "A" }).get("ROLE|R1|")?.USE_TP).toBe("N");
-    expect(applyRoleEdit(d1, role, role, { roleKindTp: "B", roleDesc: role.ROLE_DESC, exceptRsn: "옛 사유" }).has("ROLE|R1|")).toBe(false);
+    expect(applyRoleEdit(withUse, role, role, { roleNm: "나" }).get("ROLE|R1|")?.USE_TP).toBe("N");
+    expect(applyRoleEdit(d1, role, role, { roleNm: "가", roleDesc: role.ROLE_DESC }).has("ROLE|R1|")).toBe(false);
   });
   it("초안 새 역할 = ROLE ADD 줄을 다시 쓴다(UPD 를 만들지 않음)", () => {
     const d = putChange(EMPTY_DRAFT, roleAddRow("R9", { roleNm: "새", roleDesc: "열 글자 넘는 목적 글" }));
-    const out = applyRoleEdit(d, { ...role, ROLE_ID: "R9", isNew: true }, undefined, { roleKindTp: "A", roleDesc: "다시 쓴 열 글자 넘는 목적" });
+    const out = applyRoleEdit(d, { ...role, ROLE_ID: "R9", isNew: true }, undefined, { roleDesc: "다시 쓴 열 글자 넘는 목적" });
     expect([...out.keys()]).toEqual(["ROLE|R9|"]);
-    expect(out.get("ROLE|R9|")).toMatchObject({ OP: "ADD", ROLE_NM: "새", ROLE_KIND_TP: "A", ROLE_DESC: "다시 쓴 열 글자 넘는 목적" });
+    expect(out.get("ROLE|R9|")).toMatchObject({ OP: "ADD", ROLE_NM: "새", ROLE_DESC: "다시 쓴 열 글자 넘는 목적" });
   });
 });

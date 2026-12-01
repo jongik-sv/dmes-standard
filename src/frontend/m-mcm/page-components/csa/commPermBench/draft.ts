@@ -126,11 +126,10 @@ export const revertChange = (d: DraftMap, key: string): DraftMap => withDelete(d
 /** 줄 하나 넣기(같은 키는 바꿈, 같은 줄이면 같은 객체). 새 역할·그룹·소속 기간 줄을 넣는 길(2단계). */
 export const putChange = (d: DraftMap, row: PermChangeRow): DraftMap => withSet(d, keyOf(row), row);
 
-/** 새 역할 줄(ROLE ADD). 종류 기본 B, 예외 사유는 값이 있을 때만. */
-export const roleAddRow = (id: string, a: { roleNm: string; roleDesc: string; roleKindTp?: "B" | "A"; exceptRsn?: string }): PermChangeRow => ({
+/** 새 역할 줄(ROLE ADD). 역할 종류·예외 사유는 보내지 않는다(2026-12-01 없앰 — 서버가 DB 칸을 기본값으로 둔다). */
+export const roleAddRow = (id: string, a: { roleNm: string; roleDesc: string }): PermChangeRow => ({
   TP: "ROLE", KEY1: id, KEY2: "", OP: "ADD", BTN_PERM: null, POPUP_PERM: null,
-  ROLE_NM: a.roleNm, ROLE_DESC: a.roleDesc, ROLE_KIND_TP: a.roleKindTp ?? "B",
-  ...(a.exceptRsn ? { EXCEPT_RSN: a.exceptRsn } : {}),
+  ROLE_NM: a.roleNm, ROLE_DESC: a.roleDesc,
 });
 
 /** 새 역할 그룹 줄(ROLEGROUP ADD). */
@@ -210,15 +209,13 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
       if (c.OP === "ADD" && !hit) {
         const r: BenchRoleRow = {
           ROLE_ID: c.KEY1, ROLE_NM: c.ROLE_NM?.trim() || c.KEY1, USE_TP: "Y", GROUP_CNT: 0, USER_CNT: 0, PERM_CNT: 0,
-          ROLE_KIND_TP: c.ROLE_KIND_TP === "A" ? "A" : "B", ROLE_DESC: c.ROLE_DESC ?? null, EXCEPT_RSN: c.EXCEPT_RSN ?? null, isNew: true,
+          ROLE_DESC: c.ROLE_DESC ?? null, isNew: true,
         };
         list.push(r);
         byId.set(r.ROLE_ID, r);
       } else if (c.OP === "UPD" && hit) {
         if (c.ROLE_NM) hit.ROLE_NM = c.ROLE_NM;
         if (c.ROLE_DESC != null) hit.ROLE_DESC = c.ROLE_DESC;
-        if (c.ROLE_KIND_TP) hit.ROLE_KIND_TP = c.ROLE_KIND_TP === "A" ? "A" : "B";
-        if (c.EXCEPT_RSN != null) hit.EXCEPT_RSN = c.EXCEPT_RSN;
         if (c.USE_TP) hit.USE_TP = c.USE_TP === "N" ? "N" : "Y";
       }
     }
@@ -491,7 +488,7 @@ export interface ChangeNames {
 export function changeText(c: PermChangeRow, n: ChangeNames, base?: PermBase): string {
   if (c.TP === "ROLE") {
     const nm = c.ROLE_NM?.trim() || n.role(c.KEY1);
-    if (c.OP === "ADD") return `새 역할 「${nm}」(${c.KEY1}) ${c.ROLE_KIND_TP === "A" ? "추가 역할" : "기본 역할"} 만듦`;
+    if (c.OP === "ADD") return `새 역할 「${nm}」(${c.KEY1}) 만듦`;
     return `역할 「${n.role(c.KEY1)}」 정보 고침`;
   }
   if (c.TP === "ROLEGROUP") {
@@ -732,7 +729,8 @@ export const historyTpLabel = (tp: string): string => HISTORY_TP_LABEL[tp] ?? tp
 
 /**
  * 이력 값(전·후) 글. USER_GRP UPD 의 `START=2026-12-01|END=2027-02-28|RSN=…` → 「시작일 2026-12-01 · 종료일 2027-02-28 · 사유 …」
- * (`END=` = 상시, 빈 시작일은 안 보임). ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 …」,
+ * (`END=` = 상시, 빈 시작일은 안 보임). ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 …」
+ * (KIND = 역할 종류는 2026-12-01 없앤 칸이라 보이지 않는다),
  * `RETIRE=MERGE>A` → 「합침 → A」, `RETIRE=SPLIT>R_1,R_2` → 「나눔 → R_1, R_2」. 그 밖·null 은 그대로(null → "").
  */
 export function historyValText(tp: string, op: string, val: string | null | undefined): string {
@@ -746,14 +744,14 @@ export function historyValText(tp: string, op: string, val: string | null | unde
     return `${start ? `시작일 ${start} · ` : ""}${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
   }
   if (tp === "ROLE" || tp === "ROLEGROUP") {
-    const KEY: Record<string, string> = { NM: "이름", DESC: tp === "ROLEGROUP" ? "설명" : "목적", KIND: "종류", USE: "사용", EXC: "예외 사유" };
+    const KEY: Record<string, string> = { NM: "이름", DESC: tp === "ROLEGROUP" ? "설명" : "목적", USE: "사용", EXC: "예외 사유" };
     const retire = (v: string) => {
       const [how, ids = ""] = v.split(">");
       return `${how === "MERGE" ? "합침" : "나눔"} → ${ids.split(",").join(", ")}`;
     };
     return pairs()
-      .filter(([, v]) => v !== "")
-      .map(([k, v]) => (k === "RETIRE" ? retire(v) : `${KEY[k] ?? k} ${k === "KIND" ? (v === "A" ? "추가" : "기본") : v}`))
+      .filter(([k, v]) => v !== "" && k !== "KIND")
+      .map(([k, v]) => (k === "RETIRE" ? retire(v) : `${KEY[k] ?? k} ${v}`))
       .join(" · ");
   }
   return val;

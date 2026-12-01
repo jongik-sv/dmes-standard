@@ -83,7 +83,7 @@ import java.util.function.BiFunction;
  *       BLOCK ≥ 1 = {@code PERM_SIM_SAME: R1=S1,…} → 없앤 역할 검사({@link RoleCleanPlan#checkRetire}, retireTp 있는 ROLE UPD 만):
  *       잃는 사람 = {@code PERM_SPLIT_LOSS: role:R}, 그 밖 = {@code PERM_BAD_VALUE: role:R group|into|dataPerm} → WARN 인데 simReason 5자 미만 = {@code PERM_SIM_REASON: R1,…}
  *       → 메모 앞 {@code [유사] R≈S 92.0% · 사유: …} 를 붙인 합계 1,000자 초과 = {@code VALIDATION_ERROR}.
- *       예외({@link PermRoleWarnings} FOLDER_MULTI 역할 · 권한이 기존 그룹과 같은 새 그룹)도 같은 사유 칸을 요구하고
+ *       예외(권한이 기존 그룹과 같은 새 그룹)도 같은 사유 칸을 요구하고
  *       {@code [예외] R, G=H} 로 적는다(둘 다 있으면 {@code [유사] … · [예외] … · 사유: …}).
  *       그 뒤 잃는 사람 ≥ 1 이고 confirmLoss ≠ Y 이면 {@code PERM_NEED_CONFIRM: {잃는 사람 수}}(XV-001, FE 가 수를 확인 창에 보인다)
  *       — 막힐 적용에 잃는 사람 확인을 먼저 묻지 않는다</li>
@@ -192,7 +192,6 @@ public class PermApplyService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final SysadminGuard sysadminGuard;
-    private final PermRoleWarnings warnings;
     /** 비슷함 판정. 기본 = core. 시험에서만 바꾼다. */
     BiFunction<PermGraph, List<PermChange>, List<RoleSimilarity.Check>> simCheck = RoleSimilarity::checkDraft;
 
@@ -206,9 +205,9 @@ public class PermApplyService {
                             PermChangeValidator validator, PermDraftFingerprint fingerprint,
                             ObjectProvider<PermGraphLoader> loaders, ObjectProvider<PermResolver> resolvers,
                             ObjectProvider<ImpactCalculator> calculators, SecurityIdentity identity,
-                            ApplicationEventPublisher events, SysadminGuard sysadminGuard, PermRoleWarnings warnings) {
+                            ApplicationEventPublisher events, SysadminGuard sysadminGuard) {
         this(drafts, store, validator, fingerprint, loaders, resolvers, calculators, identity, events, Clock.system(KST),
-                sysadminGuard, warnings);
+                sysadminGuard);
     }
 
     /** 시각을 고정하는 구성(시험용). */
@@ -216,10 +215,8 @@ public class PermApplyService {
                      PermChangeValidator validator, PermDraftFingerprint fingerprint,
                      ObjectProvider<PermGraphLoader> loaders, ObjectProvider<PermResolver> resolvers,
                      ObjectProvider<ImpactCalculator> calculators, SecurityIdentity identity,
-                     ApplicationEventPublisher events, Clock clock, SysadminGuard sysadminGuard,
-                     PermRoleWarnings warnings) {
+                     ApplicationEventPublisher events, Clock clock, SysadminGuard sysadminGuard) {
         this.sysadminGuard = sysadminGuard;
-        this.warnings = warnings;
         this.drafts = drafts;
         this.store = store;
         this.validator = validator;
@@ -302,7 +299,7 @@ public class PermApplyService {
         rejectSame(checks);
         // 6-2. 합치기·나누기로 없앤 역할(같은 그래프, 대상 역할만) — 같은 역할 BLOCK 다음, 사유 요구 앞
         rejectRetire(RoleCleanPlan.checkRetire(before, planned, changes));
-        memo = simMemo(checks, exceptions(before, planned, changes), trimToNull(r.getSimReason()), memo);
+        memo = simMemo(checks, exceptions(planned, changes), trimToNull(r.getSimReason()), memo);
         if (impact.loseUserCnt() > 0 && !confirmLoss) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, NEED_CONFIRM + ": " + impact.loseUserCnt());
         }
@@ -372,14 +369,9 @@ public class PermApplyService {
         return List.of(new PermBenchResultRow(applyId, applied.size()).toRow());
     }
 
-    /** 사유가 있어야 하는 예외 — 키 = 대상 ID(오류 문구), 값 = 메모 표기. FOLDER_MULTI 역할 다음에 같은 권한 그룹. */
-    private Map<String, String> exceptions(PermGraph before, PermGraph after, List<PermChange> changes) {
+    /** 사유가 있어야 하는 예외 — 키 = 대상 ID(오류 문구), 값 = 메모 표기. 권한이 기존 그룹과 같은 새 그룹(폴더 2곳 역할 예외는 2026-12-01 없앰). */
+    private Map<String, String> exceptions(PermGraph after, List<PermChange> changes) {
         Map<String, String> out = new LinkedHashMap<>();
-        for (PermRoleWarnings.Warn w : warnings.check(before, after, changes)) {
-            if (PermRoleWarnings.FOLDER_MULTI.equals(w.warnCd())) {
-                out.put(w.roleId(), w.roleId());
-            }
-        }
         for (GroupSimilarity.Same s : PermImpactService.groupSame(after, changes)) {
             out.merge(s.groupId(), s.groupId() + "=" + s.sameGroupId(), (a, b) -> a + ", " + b);
         }

@@ -12,7 +12,7 @@ import type { MergePlanResult, SplitPlanResult } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const part = (p: Partial<SplitPartInput>): SplitPartInput => ({ roleId: "X_1", reuse: false, roleNm: "조업 담당", roleDesc: "열 글자 넘는 목적 설명", roleKindTp: "B", perms: [], ...p });
+const part = (p: Partial<SplitPartInput>): SplitPartInput => ({ roleId: "X_1", reuse: false, roleNm: "조업 담당", roleDesc: "열 글자 넘는 목적 설명", perms: [], ...p });
 
 describe("창 보조 계산", () => {
   it("남길 쪽 = 받는 사람이 많은 쪽(같으면 A), 초안이 그 역할을 고쳤으면 창을 열지 않는다", () => {

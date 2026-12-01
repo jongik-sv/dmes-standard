@@ -5,7 +5,7 @@
 import { reuseSplitPart } from "./clean";
 import { changeKey, keyOf, overlayBench, permBaseOf, putChange, revertChange, setLink, setPerm, type DraftMap } from "./draft";
 import { rolesOfGroup, type BenchIndex } from "./model";
-import { PERM_SYSADMIN_ROLE_ID, type ImpactResult, type NewAddonRow, type PermChangeRow, type RetireRow, type RolePermRow, type RoleWarnRow, type SimCheckRow } from "./types";
+import { PERM_SYSADMIN_ROLE_ID, type ImpactResult, type NewAddonRow, type PermChangeRow, type RetireRow, type RolePermRow, type SimCheckRow } from "./types";
 
 /** 서버 impact 의 similar. 옛 서버(칸 없음)·영향 없음 = 빈 목록. */
 export const similarRows = (impact: ImpactResult | null): readonly SimCheckRow[] => impact?.similar ?? [];
@@ -40,14 +40,11 @@ export function simPrefixRoom(warned: readonly SimCheckRow[], exceptions: readon
 
 // ── 예외(2단계) — 비슷함 말고 사유가 필요한 것 ─────────────────
 
-/** 폴더 2곳 이상인데 예외 사유가 빈 역할 경고(D24). */
-export const folderWarns = (impact: ImpactResult | null): readonly RoleWarnRow[] => (impact?.roleWarn ?? []).filter((w) => w.WARN_CD === "FOLDER_MULTI");
-
-/** 서버 PermApplyService.exceptions 의 메모 표기: 폴더 역할 「R」 다음에 같은 권한 그룹 「G=H」. 비어 있지 않으면 사유가 필요하다. */
-export const exceptionTexts = (impact: ImpactResult | null): string[] => [
-  ...folderWarns(impact).map((w) => w.ROLE_ID),
-  ...(impact?.groupSame ?? []).map((g) => `${g.ROLE_GROUP_ID}=${g.SAME_GROUP_ID}`),
-];
+/**
+ * 서버 PermApplyService.exceptions 의 메모 표기: 같은 권한 그룹 「G=H」. 비어 있지 않으면 사유가 필요하다.
+ * 폴더 2곳 이상 역할 예외(D24)는 2026-12-01 사용자 결정으로 없앴다 — 폴더는 운영 참고일 뿐이다.
+ */
+export const exceptionTexts = (impact: ImpactResult | null): string[] => (impact?.groupSame ?? []).map((g) => `${g.ROLE_GROUP_ID}=${g.SAME_GROUP_ID}`);
 
 /** 앞 초안의 판정을 지운다(영향을 다시 읽지 못했을 때). 지울 것이 없으면 같은 객체. */
 export function clearChecks(impact: ImpactResult): ImpactResult {

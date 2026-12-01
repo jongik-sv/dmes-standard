@@ -17,7 +17,7 @@ import type { HistoryDtlRow, HistoryRow, ImpactResult, PermBenchApi, YN } from "
 import { fmtNum, type BenchIndex } from "./model";
 import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, historyTpLabel, historyValText, impactPeople, type ApplyOutcome } from "./draft";
 import { fmtTime } from "./DraftParts";
-import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, exceptionTexts, folderWarns, retireBlocked, similarRows, simPrefixRoom, verdictText } from "./similar";
+import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, exceptionTexts, retireBlocked, similarRows, simPrefixRoom, verdictText } from "./similar";
 import { retireText } from "./clean";
 
 /** onApply 결과 — draft.ts 정의. done·error 는 창을 닫고(error 는 화면이 메시지를 보였다, 초안은 남는다) confirm 만 창을 남긴다. */
@@ -46,8 +46,7 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
   // 합치기·나누기(3단계): 없앤 역할 검사에 걸리면 서버가 거절하므로 먼저 잠근다(PERM_SPLIT_LOSS 는 확인으로도 못 넘긴다)
   const retired = useMemo(() => retireBlocked(impact), [impact]);
   const blocked = !impactLoading && (gate.blocked.length > 0 || retired.length > 0);
-  // 예외(2단계 D22·D24): 폴더 2곳 이상·권한이 같은 새 그룹도 비슷함 경고와 같은 사유 칸을 쓴다
-  const folders = useMemo(() => folderWarns(impact), [impact]);
+  // 예외(2단계 D22): 권한이 같은 새 그룹도 비슷함 경고와 같은 사유 칸을 쓴다(폴더 2곳 예외는 2026-12-01 없앰)
   const exceptions = useMemo(() => exceptionTexts(impact), [impact]);
   const needReason = !impactLoading && !blocked && (gate.warned.length > 0 || exceptions.length > 0);
   const textMax = SIM_MEMO_MAX - simPrefixRoom(gate.warned, exceptions);
@@ -144,11 +143,6 @@ export const ApplyModal = memo(function ApplyModal({ count, impact, impactLoadin
                     <div key={r.ROLE_ID}>
                       「{roleText(r.ROLE_ID)}」 —{" "}
                       {r.REASON_CD === "PLUS" ? `기존 역할 「${roleText(r.PLUS_BASE_ROLE_ID)}」에 화면만 추가` : verdictText(r, roleText(r.SIM_ROLE_ID))}
-                    </div>
-                  ))}
-                  {folders.map((w) => (
-                    <div key={`f:${w.ROLE_ID}`}>
-                      「{roleText(w.ROLE_ID)}」 — 메뉴 폴더 2곳 이상{w.DETAIL ? `: ${w.DETAIL}` : ""}
                     </div>
                   ))}
                   {(impact?.groupSame ?? []).map((g) => (

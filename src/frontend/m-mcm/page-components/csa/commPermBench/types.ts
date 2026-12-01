@@ -512,7 +512,7 @@ export interface GroupSameRow {
 
 export interface RoleWarnRow {
   ROLE_ID: string;
-  WARN_CD: "NAME_WORD" | "FOLDER_MULTI";
+  WARN_CD: "NAME_WORD";
   DETAIL: string | null;
 }
 

@@ -43,30 +43,16 @@ function useRoleFind(roles: readonly BenchRoleRow[], roleId: string | null) {
   return { list, note: foundHint(found), input, sortBtn };
 }
 
-/** 역할 종류 칩(추가 역할 A)·새 역할 칩(초안에만 있음). 기본 역할(B)은 칩이 없다. */
+/** 새 역할 칩(초안에만 있음). 역할 종류(기본·추가) 칩은 2026-12-01 사용자 결정으로 없앴다. */
 const KindChips = memo(function KindChips({ row }: { row: BenchRoleRow }) {
-  return (
-    <>
-      {row.isNew && (
-        <StatusTag kind="add" title="초안에서 새로 만든 역할(적용하면 만들어집니다)">
-          새
-        </StatusTag>
-      )}
-      {row.ROLE_KIND_TP === "A" && (
-        <StatusTag kind="mod" title={row.ROLE_DESC ? `추가 역할 — ${row.ROLE_DESC}` : "더한 화면만 가진 추가 역할"}>
-          추가
-        </StatusTag>
-      )}
-      {row.ROLE_KIND_TP === "B" && (
-        <span className="pb-st" title={row.ROLE_DESC ? `기본 역할 — ${row.ROLE_DESC}` : "기본 역할"}>
-          기본
-        </span>
-      )}
-    </>
-  );
+  return row.isNew ? (
+    <StatusTag kind="add" title="초안에서 새로 만든 역할(적용하면 만들어집니다)">
+      새
+    </StatusTag>
+  ) : null;
 });
 
-const EDIT_LABEL = "고른 역할 편집(이름·설명·종류·예외 사유, 초안에 담김)";
+const EDIT_LABEL = "고른 역할 편집(이름·설명, 초안에 담김)";
 const ADD_LABEL = "역할 추가(초안에 담김)";
 const CMP_LABEL = "고른 역할을 비슷한 역할과 비교";
 

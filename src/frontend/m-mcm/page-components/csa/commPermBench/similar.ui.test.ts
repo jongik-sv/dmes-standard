@@ -56,14 +56,14 @@ describe("초안 영향 ②④", () => {
       basePerms: new Map(), userId: null, onRevert: () => {}, onSelectUser: () => {}, onRecommend,
     });
 
-  it("similar 의 ②④ 줄을 보이고 「권장안으로 변경」은 그 줄을 넘긴다. 추가 역할이 없으면 안내만", async () => {
+  it("similar 의 ②④ 줄을 보이고 「권장안으로 변경」은 그 줄을 넘긴다. 대신 줄 역할이 없으면 안내만", async () => {
     const onRecommend = vi.fn();
     const near = row({ ROLE_ID: "R_X", REASON_CD: "NEAR", SAME_PCT: 92, PLUS_BASE_ROLE_ID: null });
     const noAlt = row({ ROLE_ID: "R_Y", ALT_ROLE_IDS: "" });
     await render(block(impactOf([near, row({}), noAlt]), onRecommend));
     expect(document.body.textContent).toContain("권한 일치율 92.0%");
     expect(document.body.textContent).toContain("「새 담당」 = 기존 역할 「담당」 + 화면 2개");
-    expect(document.body.textContent).toContain("추가 역할 없음. 줘도 권한이 늘지 않는 기존 추가 역할이 없습니다.");
+    expect(document.body.textContent).toContain("대신 줄 역할 없음. 더한 화면만 가진 기존 역할이 없습니다.");
     await act(async () => button("권장안으로 변경")!.click());
     expect(onRecommend).toHaveBeenCalledWith(row({}));
   });
@@ -87,23 +87,23 @@ describe("초안 영향 ②④", () => {
       ...impactOf([row({ ALT_ROLE_IDS: "" })]),
       newAddon: [{ ROLE_ID: "R_NEW", BASE_ROLE_ID: "R_BASE", ADDED_OBJECT_IDS: "O1", SUGGEST_ROLE_ID: "R_BASE_ADD", SUGGEST_ROLE_NM: "품목 추가", GROUP_IDS: "" }],
       groupSame: [{ ROLE_GROUP_ID: "G9", SAME_GROUP_ID: "G1" }],
-      roleWarn: [{ ROLE_ID: "R_NEW", WARN_CD: "NAME_WORD", DETAIL: "복사" }, { ROLE_ID: "R_NEW", WARN_CD: "FOLDER_MULTI", DETAIL: "기준 › 품목 · 생산 › 계획" }],
+      roleWarn: [{ ROLE_ID: "R_NEW", WARN_CD: "NAME_WORD", DETAIL: "복사" }],
     }));
     const text = document.body.textContent ?? "";
-    expect(text).toContain("새 추가 역할 제안: 「품목 추가」 R_BASE_ADD · 화면 O1 · 이 역할을 받는 그룹이 없습니다.");
+    expect(text).toContain("더한 화면으로 새 역할 제안: 「품목 추가」 R_BASE_ADD · 화면 O1 · 이 역할을 받는 그룹이 없습니다.");
     expect(text).toContain("권한이 동일한 그룹이 이미 있습니다: 「생산」");
     expect(text).toContain("이름에 쓰지 않는 말이 있습니다: 복사");
-    expect(text).toContain("메뉴 폴더 2곳 이상입니다: 기준 › 품목 · 생산 › 계획");
+    expect(text).not.toContain("메뉴 폴더 2곳 이상");
   });
 
-  it("「새 추가 역할 만들기」는 제안값을 채운 「역할 추가」 창을 열고, 확인하면 줄과 제안을 넘긴 뒤 닫는다", async () => {
+  it("「더한 화면으로 새 역할 만들기」는 제안값을 채운 「역할 추가」 창을 열고, 확인하면 줄과 제안을 넘긴 뒤 닫는다", async () => {
     const onNewAddon = vi.fn(async () => true);
     const addon = { ROLE_ID: "R_NEW", BASE_ROLE_ID: "R_BASE", ADDED_OBJECT_IDS: "O1", SUGGEST_ROLE_ID: "R_BASE_ADD", SUGGEST_ROLE_NM: "품목 추가", GROUP_IDS: "G1" };
     await render(createElement(ImpactBlock, {
       changes: setLink(EMPTY_DRAFT, "USER_GRP", "u1", "G1", true, false), impact: { ...impactOf([row({ ALT_ROLE_IDS: "" })]), newAddon: [addon] },
       impactLoading: false, pending: false, canEdit: true, basePerms: new Map(), userId: null, onRevert: () => {}, onSelectUser: () => {}, onNewAddon,
     }));
-    await act(async () => button("새 추가 역할 만들기")!.click());
+    await act(async () => button("더한 화면으로 새 역할 만들기")!.click());
     const field = (label: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
     expect([field("역할 ID").value, field("역할명").value]).toEqual(["R_BASE_ADD", "품목 추가"]);
     await act(async () => {
@@ -113,11 +113,11 @@ describe("초안 영향 ②④", () => {
     });
     expect(document.body.textContent).toContain("더한 화면의 퍼미션은 함께 담깁니다");
     await act(async () => button("초안에 담기")!.click());
-    expect(onNewAddon).toHaveBeenCalledWith([expect.objectContaining({ TP: "ROLE", KEY1: "R_BASE_ADD", OP: "ADD", ROLE_KIND_TP: "A" })], addon);
+    expect(onNewAddon).toHaveBeenCalledWith([expect.objectContaining({ TP: "ROLE", KEY1: "R_BASE_ADD", OP: "ADD" })], addon);
     expect(button("초안에 담기")).toBeUndefined();
   });
 
-  it("새 추가 역할을 담는 중에는 「취소」해도 창이 닫히지 않는다", async () => {
+  it("더한 화면 새 역할을 담는 중에는 「취소」해도 창이 닫히지 않는다", async () => {
     let done: (ok: boolean) => void = () => {};
     const onNewAddon = vi.fn(() => new Promise<boolean>((r) => (done = r)));
     const addon = { ROLE_ID: "R_NEW", BASE_ROLE_ID: "R_BASE", ADDED_OBJECT_IDS: "O1", SUGGEST_ROLE_ID: "R_BASE_ADD", SUGGEST_ROLE_NM: "품목 추가", GROUP_IDS: "" };
@@ -125,7 +125,7 @@ describe("초안 영향 ②④", () => {
       changes: setLink(EMPTY_DRAFT, "USER_GRP", "u1", "G1", true, false), impact: { ...impactOf([row({ ALT_ROLE_IDS: "" })]), newAddon: [addon] },
       impactLoading: false, pending: false, canEdit: true, basePerms: new Map(), userId: null, onRevert: () => {}, onSelectUser: () => {}, onNewAddon,
     }));
-    await act(async () => button("새 추가 역할 만들기")!.click());
+    await act(async () => button("더한 화면으로 새 역할 만들기")!.click());
     await act(async () => {
       const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="역할 설명"]')!;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, "품목 화면만 더하는 추가 역할");
@@ -186,12 +186,11 @@ describe("적용 창 유사 역할 점검", () => {
     expect(onApply).toHaveBeenCalledWith("", "N", "업무가 다름");
   });
 
-  it("폴더 여러 곳·같은 권한 그룹만 있어도 사유 5자를 요구한다. 이름 경고만이면 요구하지 않는다", async () => {
+  it("같은 권한 그룹만 있어도 사유 5자를 요구한다. 이름 경고만이면 요구하지 않는다(폴더 2곳 예외는 2026-12-01 없앰)", async () => {
     const onApply = vi.fn(async () => ({ kind: "done" as const }));
     const el = (extra: Partial<ImpactResult>) =>
       createElement(ApplyModal, { count: 1, impact: { ...impactOf([]), ...extra }, impactLoading: false, onClose: () => {}, onApply });
-    await render(el({ roleWarn: [{ ROLE_ID: "R_NEW", WARN_CD: "FOLDER_MULTI", DETAIL: "A · B" }], groupSame: [{ ROLE_GROUP_ID: "G9", SAME_GROUP_ID: "G1" }] }));
-    expect(document.body.textContent).toContain("「새 담당」 — 메뉴 폴더 2곳 이상: A · B");
+    await render(el({ groupSame: [{ ROLE_GROUP_ID: "G9", SAME_GROUP_ID: "G1" }] }));
     expect(document.body.textContent).toContain("권한이 동일한 그룹 「생산」");
     expect(button("적용")!.disabled).toBe(true);
     await type("적용 사유", "업무가 다름");
