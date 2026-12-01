@@ -4,8 +4,8 @@
  * commTeamStdMng — 팀 기본 권한. 팀마다 팀 표준 역할 그룹을 골라 바로 저장하고, 소속과 인사 발령 반영 내역은 읽기만 한다.
  * 설계: docs/mcm/design/commTeamStdMng/, 시안: docs/perm-bench/role-copy-dedup/perm-mng-screen.html 「팀 기본 권한」 탭.
  */
-import { useCallback, useMemo, useState } from "react";
-import { ContentBody, ContentPanel, PageLayout, SearchArea, SearchField } from "@dk-oasis/shared/layout";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { ContentBody, ContentPanel, PageLayout } from "@dk-oasis/shared/layout";
 import { Button } from "@dk-oasis/shared/form";
 import { Tabs } from "@dk-oasis/shared/tabs";
 import { canDoButton, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
@@ -17,17 +17,10 @@ import { SaveModal } from "./SaveModal";
 import { StdPanel } from "./StdPanel";
 import { TEAM_STD_CSS, TEAM_STD_STYLE_HREF } from "./styles";
 import { TeamList } from "./TeamList";
-import type { TeamStFilter, TeamSummaryRow } from "./types";
+import { TeamSearchBar, type TeamSearchBarHandle } from "./TeamSearchBar";
+import type { TeamSummaryRow } from "./types";
 import { EMPTY_FILTERS, openUserScreen, useTeamStd, type BottomTab, type TeamFilters } from "./useTeamStd";
 import { localDate } from "../commPermBench/draft";
-
-const ST_OPTIONS = [
-  { value: "all", label: "전체" },
-  { value: "todo", label: "할 일 있음" },
-  { value: "nobase", label: "팀 표준 없음" },
-  { value: "dup", label: "겹치는 개인 소속 있음" },
-  { value: "nomaster", label: "부서 기준 정보에 없음" },
-];
 
 function SummaryText({ s }: { s: TeamSummaryRow }) {
   return (
@@ -44,9 +37,9 @@ export default function CommTeamStdMngPage() {
   const rbac = useUserButtonRbac();
   const canSave = canDoButton(rbac, SCREEN_ID, "saveTeamStd");
   const canClean = canSave && canDoButton(rbac, "commPermBench", "loadDraft") && canDoButton(rbac, "commPermBench", "saveDraft");
-  const [filters, setFilters] = useState<TeamFilters>(EMPTY_FILTERS);
+  const searchBar = useRef<TeamSearchBarHandle>(null);
+  const currentFilters = () => searchBar.current?.get() ?? EMPTY_FILTERS;
   const [today] = useState(() => localDate());
-  const setFilter = (key: keyof TeamFilters, value: string) => setFilters((p) => ({ ...p, [key]: value }) as TeamFilters);
 
   const { search, groups, members, change, add, tab } = st;
   const candidates = useMemo(
@@ -56,12 +49,12 @@ export default function CommTeamStdMngPage() {
   const fillCandidates = useCallback(() => candidates.forEach((c) => add(c.groupId)), [candidates, add]);
 
   const reset = () => {
-    setFilters(EMPTY_FILTERS);
+    searchBar.current?.set(EMPTY_FILTERS);
     void search(EMPTY_FILTERS);
   };
   const onlyTodo = () => {
-    const next: TeamFilters = { ...filters, st: "todo" };
-    setFilters(next);
+    const next: TeamFilters = { ...currentFilters(), st: "todo" };
+    searchBar.current?.set(next);
     void search(next);
   };
 
@@ -82,7 +75,7 @@ export default function CommTeamStdMngPage() {
       screenId={SCREEN_ID}
       objId={SCREEN_ID}
       buttons={[
-        { id: "btn_search", label: "조회", onClick: () => void search(filters), type: "primary", action: "searchTeams", emitSearch: true, disabled: busy },
+        { id: "btn_search", label: "조회", onClick: () => void search(currentFilters()), type: "primary", action: "searchTeams", emitSearch: true, disabled: busy },
         { id: "btn_reset", label: "초기화", onClick: reset, action: "searchTeams", disabled: busy },
         { id: "btn_save", label: "저장", onClick: () => void st.openSave(), type: "save", action: "saveTeamStd", disabled: busy },
       ]}
@@ -90,11 +83,7 @@ export default function CommTeamStdMngPage() {
       <style href={TEAM_STD_STYLE_HREF} precedence="default">
         {TEAM_STD_CSS}
       </style>
-      <SearchArea onSearch={() => void search(filters)} autoSearch>
-        <SearchField label="팀 코드" defaultKey="deptCd" value={filters.code} onChange={(v) => setFilter("code", v)} />
-        <SearchField label="팀명" defaultKey="deptNm" value={filters.name} onChange={(v) => setFilter("name", v)} />
-        <SearchField label="상태" defaultKey="st" type="select" options={ST_OPTIONS} value={filters.st} onChange={(v) => setFilter("st", v as TeamStFilter)} />
-      </SearchArea>
+      <TeamSearchBar ref={searchBar} onSearch={(f) => void search(f)} />
 
       <div className="tsm-strip" aria-label="할 일">
         <strong>할 일</strong>
