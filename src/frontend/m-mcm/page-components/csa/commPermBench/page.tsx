@@ -248,7 +248,7 @@ export default function CommPermBenchPage() {
   const rbac = useUserButtonRbac();
   const canUserSave = canDoButton(rbac, "commUserMng", "save");
   const canFolderSave = canDoButton(rbac, "commMenuMng", "saveCmMenuFld");
-  const [userEdit, setUserEdit] = useState<{ id?: string } | null>(null);
+  const [userEdit, setUserEdit] = useState<string | null>(null);
   const [folderEdit, setFolderEdit] = useState<string | null>(null);
   const popup = useMemo<BenchCtx["popup"]>(() => {
     const targets = new Set<LegacyTarget>();
@@ -258,7 +258,8 @@ export default function CommPermBenchPage() {
     return {
       targets,
       open: (target: LegacyTarget, mode: LegacyMode, id?: string) => {
-        if (target === "user") setUserEdit(mode === "new" ? {} : { id });
+        // 사용자 생성은 작업대에서 하지 않는다(사람 칸에 ＋ 없음) — 편집만
+        if (target === "user" && mode === "edit" && id) setUserEdit(id);
         else if (target === "folder" && id) setFolderEdit(id);
       },
     };
@@ -277,7 +278,7 @@ export default function CommPermBenchPage() {
     },
     [showMessage, notifyChanged, markFresh, reload],
   );
-  const onUserOpenFull = useCallback((id?: string) => openLegacy("user", id ? "edit" : "new", id), []);
+  const onUserOpenFull = useCallback((id: string) => openLegacy("user", "edit", id), []);
   const onFolderOpenFull = useCallback(() => {
     if (folderEdit) openLegacy("folder", "edit", folderEdit);
     setFolderEdit(null);
@@ -595,7 +596,7 @@ export default function CommPermBenchPage() {
                 )}
                 {userEdit && (
                   <Suspense fallback={null}>
-                    <UserEditModal userId={userEdit.id} onSaved={onDirectSaved} onClose={onUserEditClose} onOpenFull={onUserOpenFull} />
+                    <UserEditModal userId={userEdit} onSaved={onDirectSaved} onClose={onUserEditClose} onOpenFull={onUserOpenFull} />
                   </Suspense>
                 )}
                 {folderEdit && (
