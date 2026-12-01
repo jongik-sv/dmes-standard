@@ -18,7 +18,7 @@ import { useMessage } from "@dk-oasis/shared/message-provider";
 import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle } from "@dk-oasis/shared/resizable-columns";
 import { createPermBenchApi } from "./api";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
-import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
+import { buildMenuTree, fmtNum, screenRowOf, unusedObjectsOf, type MenuTree } from "./model";
 import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
 import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, type DraftMap } from "./draft";
 import { BenchContext, type BenchCtx } from "./parts";
@@ -46,7 +46,7 @@ import { SimApiContext } from "./ObjRolesPanel";
 import { PERM_BENCH_CSS, PERM_BENCH_STYLE_HREF } from "./styles";
 import { useBenchState } from "./useBenchState";
 import { DraftSaveError } from "./useBenchDraft";
-import { explainKey, roleTreeKey, userTreeKey } from "./useBenchData";
+import { explainKey, explainObjectOf, roleTreeKey, userTreeKey } from "./useBenchData";
 
 const SCREEN_ID = "commPermBench";
 const RulesHelpModal = lazy(() => import("./RulesHelpModal"));
@@ -86,7 +86,7 @@ export default function CommPermBenchPage() {
     },
     [showMessage],
   );
-  const { sel, data, view, draft, actions, edit, look, canEdit, canLink, isSysadmin, registerLoading, objRowState } = useBenchState(api, { onError });
+  const { sel, data, view, draft, actions, edit, look, canEdit, canLink, isSysadmin, registerLoading, objRowState, off, offSpec, toggleOff, clearOff } = useBenchState(api, { onError });
   const { bench: base, benchLoading, error, menuTrees, rolePerms, explains, draftTrees, draftExplains, reload, retry, hasFailed } = data;
   const bench = view.bench;
   const roleName = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM, [bench]);
@@ -299,18 +299,29 @@ export default function CommPermBenchPage() {
   const cmp = look === "DRAFT";
   // 메뉴 칸·미리보기는 같은 메뉴 셋의 트리를 본다(m23 D5)
   const roleTree = roleId ? menuTrees.get(roleTreeKey(roleId, menuSet)) : undefined;
-  const userTree = by === "person" && userId ? menuTrees.get(userTreeKey(userId, menuSet)) : undefined;
-  const curPreviewTree = by === "person" ? userTree : roleTree;
-  const draftPreviewTree = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId, menuSet) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
+  // 사람 기준 미리보기는 끈 그룹·역할(눈 아이콘)을 뺀 트리·explain 을 본다(offSpec 꼬리, 비면 예전 키). 끈 메뉴는 트리에서 뺀다
+  const userTree = by === "person" && userId ? menuTrees.get(userTreeKey(userId, menuSet, offSpec)) : undefined;
+  const offObjects = off.objects;
+  const dropOff = useCallback(
+    (t: MenuTree | undefined) => (t && offObjects.size ? buildMenuTree(t.rows.filter((m) => !m.OBJECT_ID || !offObjects.has(m.OBJECT_ID))) : t),
+    [offObjects],
+  );
+  const curPreviewTree = useMemo(() => (by === "person" ? dropOff(userTree) : roleTree), [by, userTree, roleTree, dropOff]);
+  const draftTreeRaw = cmp ? draftTrees.get(by === "person" && userId ? userTreeKey(userId, menuSet, offSpec) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
+  const draftPreviewTree = useMemo(() => (by === "person" ? dropOff(draftTreeRaw) : draftTreeRaw), [by, draftTreeRaw, dropOff]);
+  const offCount = off.groups.size + off.roles.size + off.objects.size;
+  const onOffGroup = useCallback((id: string) => toggleOff("group", id), [toggleOff]);
+  const onOffRole = useCallback((id: string) => toggleOff("role", id), [toggleOff]);
+  const onOffObject = useCallback((id: string) => toggleOff("object", id), [toggleOff]);
   const probeUserId = base?.users[0]?.USER_ID ?? "";
-  const exKey = objectId ? explainKey(by === "person" && userId ? userId : probeUserId, objectId) : "";
+  const exKey = objectId ? (by === "person" && userId ? explainKey(userId, objectId, offSpec) : explainKey(probeUserId, objectId)) : "";
   const curExplain = exKey ? explains.get(exKey) : undefined;
   // 역할 기준 explain 은 허용 값·사용 여부만 쓰므로 현재 값으로 충분하다
   const lookExplain = cmp && by === "person" ? (exKey ? draftExplains.get(exKey) : undefined) : curExplain;
 
   // 읽기 실패: 메뉴 칸 = 이 역할의 메뉴 트리·퍼미션, 미리보기 = 미리보기 메뉴 트리·판정(explain). 「다시 읽기」는 실패한 키만 다시 요청한다
   const menuFailed = !!roleId && (hasFailed("t", roleTreeKey(roleId, menuSet)) || hasFailed("p", roleId));
-  const previewTreeKey = by === "person" && userId ? userTreeKey(userId, menuSet) : roleId ? roleTreeKey(roleId, menuSet) : "";
+  const previewTreeKey = by === "person" && userId ? userTreeKey(userId, menuSet, offSpec) : roleId ? roleTreeKey(roleId, menuSet) : "";
   const previewFailed =
     (!!previewTreeKey && (hasFailed("t", previewTreeKey) || (cmp && hasFailed("t", previewTreeKey, "DRAFT")))) ||
     (!!exKey && (hasFailed("e", exKey) || (cmp && by === "person" && hasFailed("e", exKey, "DRAFT")))) ||
@@ -320,7 +331,7 @@ export default function CommPermBenchPage() {
   const unusedKey = useMemo(() => {
     const s = unusedObjectsOf(menuTrees.values());
     for (const [k, ex] of explains) {
-      if (ex.buttons.some((b) => b.ALLOWED === "Y" && b.REASON === "OBJ_UNUSED")) s.add(k.slice(k.indexOf("|") + 1));
+      if (ex.buttons.some((b) => b.ALLOWED === "Y" && b.REASON === "OBJ_UNUSED")) s.add(explainObjectOf(k));
     }
     return [...s].sort().join(",");
   }, [menuTrees, explains]);
@@ -463,10 +474,24 @@ export default function CommPermBenchPage() {
       onMenuSet={actions.setMenuSet}
       onToggleRegister={edit.toggleRegister}
       onRetry={retry}
+      off={by === "person" ? off.objects : undefined}
+      onToggleOff={by === "person" ? onOffObject : undefined}
     />
   );
+  const offNote =
+    by === "person" && offCount > 0 ? (
+      <div className="pb-offnote" role="status">
+        <span>
+          미리보기에서 뺀 것 — 그룹 {off.groups.size} · 역할 {off.roles.size} · 메뉴 {off.objects.size}. 이 사람이 그것 없이 받는 권한입니다(초안·DB 는 그대로).
+        </span>
+        <Button size="mini" onClick={clearOff}>
+          모두 다시 넣기
+        </Button>
+      </div>
+    ) : undefined;
   const preview = (
     <Preview
+      offNote={offNote}
       by={by}
       userId={userId}
       roleId={roleId}
@@ -565,8 +590,8 @@ export default function CommPermBenchPage() {
                 {by === "person" ? (
                   <ResizableColumns key="person" ref={rzRef} columns={PERSON_COLUMNS} storageKey={`${SCREEN_ID}:work-person`} style={WORK_STYLE} testId="pb-work">
                     <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
-                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} />
-                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} />
+                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} off={off.groups} onToggleOff={onOffGroup} />
+                    <RoleCol groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} off={off.roles} onToggleOff={onOffRole} />
                     {menuCol}
                     {preview}
                   </ResizableColumns>

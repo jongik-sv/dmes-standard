@@ -9,7 +9,7 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { IconArrowsDiff, IconPencil, IconPlus } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
-import { ColSort, LegacyIconButton, Panel, RoleChip, StatusTag, useBench } from "./parts";
+import { ColSort, LegacyIconButton, OffEye, Panel, RoleChip, StatusTag, useBench } from "./parts";
 import { linkDiffKind } from "./draft";
 import { PERM_SYSADMIN_ROLE_ID, type BenchRoleRow } from "./types";
 import { roleSimChips, useRoleSim, type RoleSimRow } from "./ObjRolesPanel";
@@ -105,7 +105,7 @@ function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { role
   );
 }
 
-export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole, onEditRole }: {
+export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelect, onToggleGroupRole, onCompare, onAddRole, onEditRole, off, onToggleOff }: {
   groupId: string | null;
   roleId: string | null;
   canEdit: boolean;
@@ -118,6 +118,9 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   onAddRole?: () => void;
   /** 「편집」 — 역할 편집 창을 연다(창은 page 몫). 없으면 버튼 없음. */
   onEditRole?: (roleId: string) => void;
+  /** 사람 기준 미리보기에서 끈 역할(눈 아이콘). 없으면 눈 아이콘을 그리지 않는다. */
+  off?: ReadonlySet<string>;
+  onToggleOff?: (roleId: string) => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const sim = useRoleSim(base);
@@ -154,7 +157,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
           const chg = linkDiffKind(wasIn.includes(r.ROLE_ID), on);
           const sysLock = !isSysadmin && r.ROLE_ID === PERM_SYSADMIN_ROLE_ID;
           return (
-            <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}`}>
+            <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}${on && off?.has(r.ROLE_ID) ? " is-offv" : ""}`} title={r.ROLE_DESC?.trim() || undefined}>
               <span title={canEdit && sysLock ? SYS_LOCK : undefined}>
                 <Checkbox
                   checked={on}
@@ -179,6 +182,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
                   {permCntText(r.PERM_CNT)} · 사람 {fmtNum(r.USER_CNT)}명
                 </small>
               </button>
+              {on && onToggleOff && <OffEye off={!!off?.has(r.ROLE_ID)} name={r.ROLE_NM} onToggle={() => onToggleOff(r.ROLE_ID)} />}
               {cur && <span className="pb-pick__go">›</span>}
             </div>
           );
@@ -216,7 +220,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
       {list.map((r) => {
         const cur = r.ROLE_ID === roleId;
         return (
-          <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}`}>
+          <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}`} title={r.ROLE_DESC?.trim() || undefined}>
             <button type="button" className="pb-pick__nm" onClick={() => onSelect(r.ROLE_ID)} aria-pressed={cur}>
               <span>
                 <RoleChip roleId={r.ROLE_ID} />

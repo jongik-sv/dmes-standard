@@ -125,6 +125,9 @@ export interface SearchMenuTreeParams {
    * 빈 값·없음 = 모든 셋.
    */
   menuTp?: MenuTp | "";
+  /** 사람 기준 미리보기에서 끈(눈 아이콘) 역할 그룹·역할 ID(쉼표). 계산에만 사용 안 함으로 얹는다 — 초안·DB 는 그대로. */
+  offGroupIds?: string;
+  offRoleIds?: string;
 }
 
 export interface BenchMenuRow {
@@ -148,6 +151,8 @@ export interface BenchMenuRow {
   OBJ_USE_TP?: YN | null;
   /** 화면 줄의 메뉴 셋(서버가 null 을 WEB 으로 맞춰 준다). 모듈·폴더는 null. 옛 서버는 칸이 없다(m23). */
   MENU_TP?: string | null;
+  /** 화면 줄 설명 = 메뉴 설명, 비면 오브젝트 프로그램 설명(툴팁). 모듈·폴더·옛 서버는 null·없음. */
+  MENU_DESC?: string | null;
   /** 화면 줄: 그 오브젝트를 건 메뉴 줄 수(모든 셋 합). 모듈·폴더는 null(m23). */
   MENU_CNT?: number | null;
   /** 화면 줄: MENU_CNT 2 이상일 때 자리 목록 「모듈 › 폴더 › 화면 (WEB) · … (MOBIL)」. 한 곳이면 null(m23). */
@@ -164,6 +169,9 @@ export interface ExplainParams {
   userId: string;
   objectId: string;
   source: PermSource;
+  /** 사람 기준 미리보기에서 끈(눈 아이콘) 역할 그룹·역할 ID(쉼표). 계산에만 사용 안 함으로 얹는다 — 초안·DB 는 그대로. */
+  offGroupIds?: string;
+  offRoleIds?: string;
 }
 
 export interface ExplainButtonRow {

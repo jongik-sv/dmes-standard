@@ -307,7 +307,7 @@ class CommPermBenchServiceTest {
             assertThat(menus).extracting(m -> m.get("MENU_ID")).containsExactly("MOD", "FLD", "EMPTY", "M_A", "M_B", "M_H", "M_C");
             assertThat(menus.get(0).keySet()).containsExactly(
                     "MENU_ID", "PARENT_MENU_ID", "MENU_NM", "OBJECT_ID", "SORT_SEQ", "SHOW_TP", "USE_TP", "VISIBLE", "REASON",
-                    "OBJ_USE_TP", "MENU_TP", "MENU_CNT", "MENU_PLACES");
+                    "OBJ_USE_TP", "MENU_TP", "MENU_CNT", "MENU_PLACES", "MENU_DESC");
             assertThat(rowOf(menus, "MENU_ID", "M_A")).containsEntry("VISIBLE", "Y").containsEntry("REASON", null)
                     .containsEntry("MENU_NM", "화면A").containsEntry("SORT_SEQ", "1").containsEntry("SHOW_TP", "Y");
             assertThat(rowOf(menus, "MENU_ID", "M_H")).containsEntry("VISIBLE", "Y").containsEntry("REASON", "MENU_HIDDEN")
@@ -375,6 +375,27 @@ class CommPermBenchServiceTest {
         }
 
         @Test
+        @DisplayName("사람 기준 끈 역할(offRoleIds) = 계산에만 사용 안 함 — 그 역할로 받던 화면이 안 보이고, 초안은 읽지 않는다")
+        void offRole() {
+            CommPermBenchSearchMenuTreeRequest r = req("u1", null, null);
+            r.setOffRoleIds("R1");
+            List<Map<String, Object>> menus = service().searchMenuTree(r);
+            assertThat(rowOf(menus, "MENU_ID", "M_A")).containsEntry("VISIBLE", "N");
+            assertThat(rowOf(service().searchMenuTree(req("u1", null, null)), "MENU_ID", "M_A")).containsEntry("VISIBLE", "Y");
+        }
+
+        @Test
+        @DisplayName("withOff — 끈 그룹·역할을 ROLEGROUP·ROLE UPD useTp=N 으로 뒤에 붙인다. 둘 다 비면 그대로")
+        void withOffChanges() {
+            List<PermChange> base = List.of(PermChange.link(PermChange.USER_GRP, "u1", "G1", PermChange.ADD));
+            assertThat(CommPermBenchService.withOff(base, "", null)).isSameAs(base);
+            List<PermChange> out = CommPermBenchService.withOff(base, "G1,G2", "R1");
+            assertThat(out).hasSize(4);
+            assertThat(out.get(1)).isEqualTo(new PermChange(PermChange.ROLEGROUP, "G1", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+            assertThat(out.get(3)).isEqualTo(new PermChange(PermChange.ROLE, "R1", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        }
+
+        @Test
         @DisplayName("OBJ_USE_TP = 오브젝트 USE_TP(메뉴 셋 칸 앞), 폴더는 null")
         void objUseTp() {
             List<Map<String, Object>> menus = service().searchMenuTree(req(null, "R1", null));
@@ -382,7 +403,7 @@ class CommPermBenchServiceTest {
             assertThat(rowOf(menus, "MENU_ID", "M_C")).containsEntry("OBJ_USE_TP", "N");
             assertThat(rowOf(menus, "MENU_ID", "FLD")).containsEntry("OBJ_USE_TP", null);
             // 2026-11-29 m23 — OBJ_USE_TP 뒤에 메뉴 셋 칸 셋(MENU_TP·MENU_CNT·MENU_PLACES)
-            assertThat(new ArrayList<>(menus.get(0).keySet())).endsWith("OBJ_USE_TP", "MENU_TP", "MENU_CNT", "MENU_PLACES");
+            assertThat(new ArrayList<>(menus.get(0).keySet())).endsWith("OBJ_USE_TP", "MENU_TP", "MENU_CNT", "MENU_PLACES", "MENU_DESC");
         }
 
         @Test
@@ -754,6 +775,22 @@ class CommPermBenchServiceTest {
             assertThat(rowOf(rows, "MENU_ID", "MOD")).containsEntry("MENU_TP", null).containsEntry("MENU_CNT", null)
                     .containsEntry("VISIBLE", "Y");
             assertNoVisibleNWithoutReason(rows);
+        }
+
+        @Test
+        @DisplayName("MENU_DESC = 화면 줄의 설명(공백만이면 null), 폴더는 null — 사람·역할 기준 모두(2026-12-01 툴팁)")
+        void menuDesc() {
+            query.menus = List.of(
+                    folder("MOD", null, "모듈", "Y", "Y"),
+                    folder("FLD", "MOD", "폴더", "Y", "Y"),
+                    new MenuRow("M_A", "FLD", "화면A", "objA", "1", "Y", "Y", false, "WEB", "A 화면 설명"),
+                    new MenuRow("M_A2", "FLD", "화면A 둘째", "objA", "2", "Y", "Y", false, "WEB", "  "));
+            for (List<Map<String, Object>> rows : List.of(
+                    service().searchMenuTree(tree("u1", null, "")), service().searchMenuTree(tree(null, "R1", "")))) {
+                assertThat(rowOf(rows, "MENU_ID", "M_A")).containsEntry("MENU_DESC", "A 화면 설명");
+                assertThat(rowOf(rows, "MENU_ID", "M_A2")).containsEntry("MENU_DESC", null);
+                assertThat(rowOf(rows, "MENU_ID", "FLD")).containsEntry("MENU_DESC", null);
+            }
         }
 
         @Test

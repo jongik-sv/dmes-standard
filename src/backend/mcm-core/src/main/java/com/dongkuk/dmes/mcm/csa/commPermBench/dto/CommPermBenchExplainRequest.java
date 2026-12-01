@@ -15,6 +15,13 @@ public class CommPermBenchExplainRequest {
     private String objectId;
     private String source;
 
+    /**
+     * 사람 기준 미리보기에서 「끈」(눈 아이콘) 역할 그룹·역할 ID(쉼표 목록, 2026-12-01). 계산에만 사용 안 함(useTp=N)으로 얹고
+     * 초안·DB 는 바꾸지 않는다. userId 일 때만 쓴다.
+     */
+    private String offGroupIds;
+    private String offRoleIds;
+
     public CommPermBenchExplainRequest() {}
 
     public String getUserId() { return userId; }
@@ -25,4 +32,10 @@ public class CommPermBenchExplainRequest {
 
     public String getSource() { return source; }
     public void setSource(String source) { this.source = source; }
+
+    public String getOffGroupIds() { return offGroupIds; }
+    public void setOffGroupIds(String offGroupIds) { this.offGroupIds = offGroupIds; }
+
+    public String getOffRoleIds() { return offRoleIds; }
+    public void setOffRoleIds(String offRoleIds) { this.offRoleIds = offRoleIds; }
 }

@@ -242,7 +242,7 @@ public class CommPermBenchService {
                 out.add(new PermBenchMenusRow(m.menuId(), m.parentMenuId(), m.menuNm(), m.objectId(), m.sortSeq(),
                         m.showTp(), m.useTp(), "N", DenyReason.NO_ROLE.name(),
                         obj == null ? null : useTps.get(obj),
-                        m.folder() ? null : MenuSet.of(m.menuTp()), at == null ? null : at.size(), placesText(at, byId)).toRow());
+                        m.folder() ? null : MenuSet.of(m.menuTp()), at == null ? null : at.size(), placesText(at, byId), m.folder() ? null : trimToNull(m.desc())).toRow());
             }
             return out;
         }
@@ -250,7 +250,7 @@ public class CommPermBenchService {
         List<PermChange> changes = graphs.draftChanges(source);
         List<PermExplainService.MenuTreeRow> tree;
         if (userId != null) {
-            tree = explainer.userMenuTree(userId, changes, menuSet);
+            tree = explainer.userMenuTree(userId, withOff(changes, r.getOffGroupIds(), r.getOffRoleIds()), menuSet);
         } else {
             if (!isSysadminRole(roleId) && !query.roleExists(roleId) && !(source == Source.DRAFT && isDraftNewRole(changes, roleId))) {
                 throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": 없는 역할입니다 (" + roleId + ")");
@@ -267,9 +267,35 @@ public class CommPermBenchService {
             out.add(new PermBenchMenusRow(t.menuId(), t.parentMenuId(), t.menuNm(), t.objectId(), t.sortSeq(),
                     t.hidden() ? "N" : "Y", t.useTp(), yn(t.visible()), reason,
                     obj == null ? null : useTps.get(obj),
-                    t.folder() ? null : MenuSet.of(t.menuTp()), at == null ? null : at.size(), placesText(at, byId)).toRow());
+                    t.folder() ? null : MenuSet.of(t.menuTp()), at == null ? null : at.size(), placesText(at, byId), descOf(byId, t.menuId())).toRow());
         }
         return out;
+    }
+
+    /**
+     * 사람 기준 미리보기의 「끈」 그룹·역할(눈 아이콘, 2026-12-01)을 계산용 변경으로 얹는다 — ROLEGROUP·ROLE UPD useTp=N.
+     * 그래프 사본에만 쓰이고 초안·DB 는 바꾸지 않는다. 둘 다 비면 base 그대로.
+     */
+    static List<PermChange> withOff(List<PermChange> base, String offGroupIds, String offRoleIds) {
+        List<String> groups = PermTokens.parse(offGroupIds);
+        List<String> roles = PermTokens.parse(offRoleIds);
+        if (groups.isEmpty() && roles.isEmpty()) {
+            return base;
+        }
+        List<PermChange> out = new ArrayList<>(base);
+        for (String g : groups) {
+            out.add(new PermChange(PermChange.ROLEGROUP, g, "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        }
+        for (String role : roles) {
+            out.add(new PermChange(PermChange.ROLE, role, "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        }
+        return out;
+    }
+
+    /** 메뉴 줄 설명(메뉴 설명, 비면 오브젝트 프로그램 설명). 폴더·모르는 줄 = null. */
+    private static String descOf(Map<String, MenuRow> byId, String menuId) {
+        MenuRow m = menuId == null ? null : byId.get(menuId);
+        return m == null || m.folder() ? null : trimToNull(m.desc());
     }
 
     /** 내 초안에 ROLE ADD 로 들어 있는 새 역할인가(DB 에는 아직 없다). */
@@ -333,7 +359,7 @@ public class CommPermBenchService {
             return out;
         }
 
-        Explain e = explainer.explain(userId, objectId, graphs.draftChanges(source));
+        Explain e = explainer.explain(userId, objectId, withOff(graphs.draftChanges(source), r.getOffGroupIds(), r.getOffRoleIds()));
         if (e != null) {
             for (ButtonVerdict v : e.buttons()) {
                 List<String> allowedList = v.kind() == ButtonVerdict.Kind.POPUP ? objPopup : objBtn;

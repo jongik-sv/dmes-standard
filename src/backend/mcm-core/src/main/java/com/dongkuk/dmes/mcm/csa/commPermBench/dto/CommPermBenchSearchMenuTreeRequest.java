@@ -17,6 +17,13 @@ public class CommPermBenchSearchMenuTreeRequest {
     /** 메뉴 셋(WEB·MOBIL). 빈 값 = 모든 셋(2026-11-29 m23 D5). */
     private String menuTp;
 
+    /**
+     * 사람 기준 미리보기에서 「끈」(눈 아이콘) 역할 그룹·역할 ID(쉼표 목록, 2026-12-01). 계산에만 사용 안 함(useTp=N)으로 얹고
+     * 초안·DB 는 바꾸지 않는다. userId 일 때만 쓴다.
+     */
+    private String offGroupIds;
+    private String offRoleIds;
+
     public CommPermBenchSearchMenuTreeRequest() {}
 
     public String getUserId() { return userId; }
@@ -30,4 +37,10 @@ public class CommPermBenchSearchMenuTreeRequest {
 
     public String getMenuTp() { return menuTp; }
     public void setMenuTp(String menuTp) { this.menuTp = menuTp; }
+
+    public String getOffGroupIds() { return offGroupIds; }
+    public void setOffGroupIds(String offGroupIds) { this.offGroupIds = offGroupIds; }
+
+    public String getOffRoleIds() { return offRoleIds; }
+    public void setOffRoleIds(String offRoleIds) { this.offRoleIds = offRoleIds; }
 }
