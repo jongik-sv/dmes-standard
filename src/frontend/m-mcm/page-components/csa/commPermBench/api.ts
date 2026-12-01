@@ -27,6 +27,9 @@ import {
   type SaveDraftRequest,
   type SearchBenchParams,
   type SearchBenchResult,
+  type SearchUserTeamsResult,
+  type TeamListRow,
+  type TeamStdRow,
   type SearchHistoryDtlResult,
   type SearchHistoryParams,
   type SearchHistoryResult,
@@ -43,6 +46,8 @@ import {
 
 const OASIS_BASE = "/api/mcm/oasis/commPermBench";
 const SCREEN_ID = "commPermBench";
+/** 팀 기본 권한 화면의 조회 action(그 화면 파일은 import 하지 않고 여기서 얇게 부른다). */
+const TEAM_SCREEN_ID = "commTeamStdMng";
 
 export interface CactusEnvelope {
   meta?: { success?: boolean; message?: string };
@@ -65,7 +70,7 @@ export function failureOf(env: CactusEnvelope): Error {
   return failureFromMessage(message, scopes);
 }
 
-const SCOPE_RE = /^(?:user|group|role):\S.*$/;
+const SCOPE_RE = /^(?:user|group|role|dept):\S.*$/;
 
 /** PERM_CONFLICT 상세 「group:G,role:R,user:U」 → ["group:G","role:R","user:U"](접두 유지, 같은 ID 가 종류만 달라도 가른다). 모든 항목이 그 모양일 때만, 아니면 []. */
 export function scopesOfDetail(detail: string): string[] {
@@ -161,14 +166,14 @@ function simArgs(p: { offGroupIds?: string; offRoleIds?: string; onGroupIds?: st
 }
 
 export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...a)): PermBenchApi {
-  async function call(action: string, params: Record<string, string> = {}, grids?: Grids): Promise<Record<string, unknown>> {
+  async function call(action: string, params: Record<string, string> = {}, grids?: Grids, screen: string = SCREEN_ID): Promise<Record<string, unknown>> {
     let res: Response;
     try {
-      res = await fetchImpl(`${OASIS_BASE}/${action}`, {
+      res = await fetchImpl(`${screen === SCREEN_ID ? OASIS_BASE : `/api/mcm/oasis/${screen}`}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ meta: { menuId: SCREEN_ID }, params, ...(grids ? { grids } : {}) }),
+        body: JSON.stringify({ meta: { menuId: screen }, params, ...(grids ? { grids } : {}) }),
       });
     } catch (e) {
       // 네트워크 오류(fetch 의 TypeError)는 영어 원문 대신 한국어 안내. 다른 곳에서 "CODE: 설명" 으로 던진 오류도 같은 규칙으로 읽는다
@@ -178,11 +183,44 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
     return unwrapPayload<Record<string, unknown>>(await readResponse(res));
   }
 
+  async function searchUserTeams(p: { userIds: readonly string[] }): Promise<SearchUserTeamsResult> {
+    // params 에 배열을 넣지 않는다 — 쉼표로 잇는다(searchRolePerms 와 같다)
+    const r = await call("searchUserTeams", { userIds: p.userIds.join(",") });
+    return { teams: rowsOf(r.teams), deptGroups: rowsOf(r.deptGroups), ...(Array.isArray(r.users) ? { users: rowsOf<NonNullable<SearchUserTeamsResult["users"]>[number]>(r.users) } : {}) };
+  }
+
+  /** 작업대 사람들의 팀 소속. 읽지 못해도 작업대는 연다(teamsFailed — 화면이 알린다). */
+  async function teamsOf(userIds: string[]): Promise<Pick<SearchBenchResult, "teams" | "deptGroups" | "teamsFailed"> & Pick<SearchUserTeamsResult, "users">> {
+    if (!userIds.length) return {};
+    try {
+      return await searchUserTeams({ userIds });
+    } catch {
+      return { teamsFailed: true };
+    }
+  }
+
+  /** 사용자 줄에 HR_ST 칸이 없으면 searchUserTeams 의 값을 붙인다(searchBench 쪽이 먼저). */
+  function withHrSt(users: SearchBenchResult["users"], hr: SearchUserTeamsResult["users"]): SearchBenchResult["users"] {
+    if (!hr?.length) return users;
+    const byId = new Map(hr.map((u) => [u.USER_ID, u.HR_ST]));
+    return users.map((u) => (u.HR_ST !== undefined || !byId.has(u.USER_ID) ? u : { ...u, HR_ST: byId.get(u.USER_ID) }));
+  }
+
   return {
+    searchUserTeams,
+    async searchTeams(): Promise<{ teams: TeamListRow[] }> {
+      return { teams: rowsOf((await call("searchTeams", { ST: "all" }, undefined, TEAM_SCREEN_ID)).teams) };
+    },
+    async searchTeamStd(p: { deptCd: string }): Promise<{ stdGroups: TeamStdRow[] }> {
+      return { stdGroups: rowsOf((await call("searchTeamStd", { DEPT_CD: p.deptCd }, undefined, TEAM_SCREEN_ID)).stdGroups) };
+    },
     async searchBench(p: SearchBenchParams): Promise<SearchBenchResult> {
       const r = await call("searchBench", { userQ: p.userQ ?? "", roleGroupId: p.roleGroupId ?? "", roleId: p.roleId ?? "" });
+      const benchUsers = rowsOf<SearchBenchResult["users"][number]>(r.users);
+      const { users: hr, ...teams } = await teamsOf(benchUsers.map((u) => u.USER_ID));
       return {
-        users: rowsOf(r.users),
+        ...teams,
+        users: withHrSt(benchUsers, hr),
         groups: rowsOf(r.groups),
         roles: rowsOf(r.roles),
         userGroups: rowsOf(r.userGroups),

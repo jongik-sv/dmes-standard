@@ -207,4 +207,18 @@ button.pb-hicon:hover { background: var(--color-primary-soft); }
 .pb-x { border: 0; background: none; cursor: pointer; color: var(--color-text-muted); padding: 0 4px; line-height: 1; display: inline-flex; }
 .pb-x:hover:not(:disabled) { color: var(--color-danger); }
 .pb-x:disabled { cursor: default; opacity: 0.4; }
+.pb-teams { border: 1px solid var(--color-border-light); border-radius: var(--radius-sm); background: var(--color-bg-light); padding: 6px 8px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+.pb-teams__h { font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
+.pb-teams__warn { font-size: 11px; color: var(--color-warning); }
+.pb-teams ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pb-teams li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; }
+.pb-teams li small { flex-basis: 100%; font-size: 11px; color: var(--color-text-muted); line-height: 1.35; }
+.pb-teams li.is-off > b, .pb-teams li.is-off > small { text-decoration: line-through; opacity: 0.6; }
+.pb-teams__act { display: inline-flex; align-items: center; gap: 4px; }
+.pb-teamtp, .pb-teamchip { display: inline-block; padding: 0 6px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.pb-teamtp.is-main { border-color: var(--color-primary); color: var(--color-primary); }
+.pb-teamtp.is-prev { border-color: var(--color-warning); color: var(--color-warning); }
+.pb-modes { display: inline-flex; gap: 4px; }
+.pb-pick.is-team { flex-wrap: wrap; }
+.pb-teamline { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 5px 26px; }
 `;

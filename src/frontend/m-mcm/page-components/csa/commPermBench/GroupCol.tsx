@@ -5,6 +5,7 @@
  * SYSADMIN 을 주는 그룹의 소속은 SYSADMIN 사용자만 바꾼다 — 그렇지 않으면 체크를 잠그고 이유를 보인다.
  * 찾는 말(ROLE_GROUP_ID·ROLE_GROUP_NM)과 정렬(ID·이름, 오름·내림)은 이 칸 안에만 둔다 — 다른 칸을 다시 그리지 않는다.
  * 고른 그룹은 맨 위로 올리지 않고 정렬된 자리에 둔다(찾기로 걸러져도 목록에 남는다).
+ * 4단계: 팀 표준으로 받는 그룹은 회색(잠긴) 체크 + 「팀」 칩 + 팀 이름. 같은 그룹의 개인 소속이 겹치면 「개인 소속 빼기」(USER_GRP DEL 초안).
  */
 import { memo, useMemo, useState } from "react";
 import { IconCalendarPlus, IconPencil, IconPlus, IconUsersGroup } from "@tabler/icons-react";
@@ -13,14 +14,18 @@ import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, periodOf, 
 import { groupGivesSysadmin, linkDiffKind, localDate } from "./draft";
 import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
 import { ColSort, LegacyIconButton, Panel, SimEye, StatusTag, useBench } from "./parts";
+import { personalGroupsOf, teamSourceText, teamSourcesOf } from "./team";
+import { TeamTable } from "./TeamTable";
+import type { PermChangeRow } from "./types";
 
 const PERIOD_LABEL = "고른 사람을 종료일을 두고 그룹에 넣기(지원 근무)";
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 주는 그룹의 소속은 SYSADMIN 사용자만 바꿉니다";
 
 const EDIT_LABEL = "고른 역할 그룹 편집(이름·설명·사용 여부, 초안에 담김)";
 const ADD_LABEL = "역할 그룹 추가(초안에 담김)";
+const TEAM_LOCK = "팀 표준으로 받습니다. 빼려면 「팀 기본 권한」에서 팀 표준을 고칩니다";
 
-export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod, onEditGroup, onAddGroup, sim, onToggleOff }: {
+export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod, onEditGroup, onAddGroup, sim, onToggleOff, onPutRows, onRevert }: {
   userId: string | null;
   groupId: string | null;
   canEdit: boolean;
@@ -37,11 +42,17 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
   sim?: { off: ReadonlySet<string>; on: ReadonlySet<string> };
   /** held = 그 사람이 지금 속한 그룹인가. */
   onToggleOff?: (groupId: string, held: boolean) => void;
+  /** 이전 팀 「바로 끝내기」 초안 넣기·되돌리기. */
+  onPutRows?: (rows: PermChangeRow[]) => void;
+  onRevert?: (key: string) => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const user = userId ? bench.userById.get(userId) : undefined;
   const mine = userId ? groupsOfUser(bench, userId) : [];
-  const was = userId ? groupsOfUser(base, userId) : [];
+  // 넣음·뺌 표시와 기간은 개인 소속만 본다
+  const own = userId ? personalGroupsOf(bench, userId) : [];
+  const was = userId ? personalGroupsOf(base, userId) : [];
+  const fromTeam = useMemo(() => (userId ? teamSourcesOf(bench, userId) : new Map<string, never[]>()), [bench, userId]);
   const uname = user?.USER_NM ?? "";
   const today = useMemo(() => localDate(), []);
   const [q, setQ] = useState("");
@@ -89,23 +100,27 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
         </>
       }
     >
+      {userId && <TeamTable key={userId} userId={userId} canEdit={canEdit} onPutRows={onPutRows} onRevert={onRevert} />}
       {list.map((g) => {
         const gid = g.ROLE_GROUP_ID;
         const mem = mine.includes(gid);
         const on = gid === groupId;
-        const chg = linkDiffKind(was.includes(gid), mem);
-        const per = userId && mem ? periodOf(bench, userId, gid) : undefined;
+        const teamSrc = fromTeam.get(gid);
+        const personal = own.includes(gid);
+        const wasPersonal = was.includes(gid);
+        const chg = linkDiffKind(wasPersonal, personal);
+        const per = userId && personal ? periodOf(bench, userId, gid) : undefined;
         const ended = periodEnded(per?.end, today);
         const chip = periodChipText(per?.end);
         const startChip = periodStartChipText(per?.start, today);
         const soon = !ended && periodSoon(per?.end, today);
         const sysLock = !isSysadmin && (groupGivesSysadmin(base, gid) || groupGivesSysadmin(bench, gid));
         return (
-          <div key={gid} className={`pb-pick${on ? " is-on" : ""}${mem && sim?.off.has(gid) ? " is-offv" : ""}`} style={ended ? { opacity: 0.55 } : undefined} title={g.ROLE_GROUP_DESC?.trim() || undefined}>
-            <span title={canEdit && sysLock ? SYS_LOCK : undefined}>
+          <div key={gid} className={`pb-pick${on ? " is-on" : ""}${mem && sim?.off.has(gid) ? " is-offv" : ""}${teamSrc ? " is-team" : ""}`} style={ended ? { opacity: 0.55 } : undefined} title={g.ROLE_GROUP_DESC?.trim() || undefined}>
+            <span title={teamSrc ? TEAM_LOCK : canEdit && sysLock ? SYS_LOCK : undefined}>
               <Checkbox
                 checked={mem}
-                disabled={!canEdit || sysLock}
+                disabled={!canEdit || sysLock || !!teamSrc}
                 aria-label={`${uname}을(를) ${g.ROLE_GROUP_NM}에 넣기`}
                 onChange={(v) => onToggleMember(gid, v)}
               />
@@ -146,6 +161,27 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
               <SimEye held={mem} active={mem ? sim.off.has(gid) : sim.on.has(gid)} name={g.ROLE_GROUP_NM} onToggle={() => onToggleOff(gid, mem)} />
             )}
             {on && <span className="pb-pick__go">›</span>}
+            {teamSrc && (
+              <div className="pb-teamline">
+                <span className="pb-teamchip" title="팀 표준으로 받음">팀</span>
+                <span className="pb-small pb-muted">{teamSrc.map(teamSourceText).join(" · ")}</span>
+                {wasPersonal && personal && (
+                  <>
+                    <StatusTag kind="mod" title="팀 표준과 같은 개인 소속이 있습니다. 빼도 권한은 같습니다">개인 소속 겹침</StatusTag>
+                    {canEdit && !sysLock && (
+                      <Button size="mini" ariaLabel={`${g.ROLE_GROUP_NM} 개인 소속 빼기`} onClick={() => onToggleMember(gid, false)}>
+                        개인 소속 빼기
+                      </Button>
+                    )}
+                  </>
+                )}
+                {wasPersonal && !personal && canEdit && !sysLock && (
+                  <Button size="mini" ariaLabel={`${g.ROLE_GROUP_NM} 개인 소속 빼기 되돌리기`} onClick={() => onToggleMember(gid, true)}>
+                    되돌리기
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         );
       })}

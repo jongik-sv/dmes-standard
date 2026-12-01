@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt, ymd } from "./rolegrp-edit";
+import { deleteBlockReason, keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt, ymd } from "./rolegrp-edit";
 
 type Row = Record<string, unknown> & { nativeeditor_status?: string };
 
@@ -86,5 +86,12 @@ describe("날짜 도우미", () => {
     expect(ymd(null)).toBe("");
     expect(todayYmd(new Date("2026-01-05T03:00:00Z"))).toBe("20260105");
     expect(todayYmd(new Date("2026-01-04T15:30:00Z"))).toBe("20260105"); // KST 00:30
+  });
+});
+
+describe("행삭제 막기", () => {
+  it("받은 사용자가 있으면 팀 표준도 함께 알리고, 사용자·역할이 없으면 서버 판단(팀 표준 n곳)에 맡긴다", () => {
+    expect(deleteBlockReason(grp({ USER_ID: "u1" }))).toContain("팀 표준");
+    expect(deleteBlockReason(grp({ ROLE_CNT: 0 }))).toBeNull();
   });
 });

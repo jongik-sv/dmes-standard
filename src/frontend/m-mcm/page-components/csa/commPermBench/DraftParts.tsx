@@ -413,6 +413,11 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
       // 초안에만 있는 새 그룹·역할 이름은 초안을 얹은 색인(bench)에 있다
       group: (id) => (base.groupById.get(id) ?? bench.groupById.get(id))?.ROLE_GROUP_NM ?? id,
       role: (id) => (base.roleById.get(id) ?? bench.roleById.get(id))?.ROLE_NM ?? id,
+      dept: (id) => base.teams?.deptNames.get(id) ?? id,
+      userTeam: (id) => {
+        const t = base.teams?.rowById.get(id);
+        return t ? { user: base.userById.get(t.USER_ID)?.USER_NM ?? t.USER_ID, dept: t.DEPT_NM ?? t.DEPT_CD } : undefined;
+      },
       object: (id) => {
         for (const m of basePerms.values()) {
           const row = m.get(id);

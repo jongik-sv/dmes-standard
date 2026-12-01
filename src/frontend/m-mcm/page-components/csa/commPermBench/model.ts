@@ -24,6 +24,7 @@ import {
 } from "./types";
 import { ymdOf } from "./roleRules";
 import { morePlacesSuffix } from "@/lib/utils/menu-places";
+import { effectiveGroupsOf, indexTeams, type TeamData } from "./team";
 
 export { parseTokens };
 
@@ -89,6 +90,10 @@ export interface BenchIndex {
   meSysadmin?: boolean;
   /** `USER_ID|ROLE_GROUP_ID` → 소속 기간(2단계 D26). 상시 소속은 없다. 옛 서버·시험용 색인은 칸이 없을 수 있다. */
   periods?: Map<string, MemberPeriod>;
+  /** 팀 소속·팀 표준(4단계). 옛 서버는 없다. */
+  teams?: TeamData;
+  /** 팀 소속을 읽지 못했다. */
+  teamsFailed?: boolean;
 }
 
 /** 소속 기간. 날짜는 yyyy-MM-dd. */
@@ -135,10 +140,13 @@ export function indexBench(res: SearchBenchResult): BenchIndex {
     roleGroups,
     meSysadmin: res.me?.[0]?.ME_SYSADMIN === "Y",
     periods,
+    ...(res.teams ? { teams: indexTeams(res.teams, res.deptGroups ?? []) } : {}),
+    ...(res.teamsFailed ? { teamsFailed: true } : {}),
   };
 }
 
-export const groupsOfUser = (idx: BenchIndex, userId: string): string[] => idx.userGroups.get(userId) ?? [];
+/** 사람이 받는 그룹 = 개인 ∪ 팀 표준. 개인 소속만 필요한 곳(체크·초안·기간)은 team.ts personalGroupsOf. */
+export const groupsOfUser = (idx: BenchIndex, userId: string): string[] => effectiveGroupsOf(idx, userId);
 export const rolesOfGroup = (idx: BenchIndex, groupId: string | null): string[] => (groupId ? idx.groupRoles.get(groupId) ?? [] : []);
 
 /** 사람이 받은 역할 전부(사용 여부와 상관없이, 그룹 순서). 시안 rolesOf. */

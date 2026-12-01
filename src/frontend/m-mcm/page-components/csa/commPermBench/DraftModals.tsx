@@ -304,6 +304,14 @@ export const HistoryModal = memo(function HistoryModal({ api, base, onClose }: {
     const nm = (tp: string, which: 1 | 2, id: string) => {
       // ROLE·ROLEGROUP 줄은 대상 2 가 비어 있다
       if (!id) return "";
+      if (tp === "USER_TEAM") {
+        const t = base.teams?.rowById.get(id);
+        return t ? `${base.userById.get(t.USER_ID)?.USER_NM ?? t.USER_ID} · ${t.DEPT_NM ?? t.DEPT_CD}` : id;
+      }
+      if (tp === "DEPT_GRP") {
+        const n = which === 1 ? base.teams?.deptNames.get(id) : base.groupById.get(id)?.ROLE_GROUP_NM;
+        return n ? `${n} (${id})` : id;
+      }
       const kind =
         tp === "ROLE" ? "r" : tp === "ROLEGROUP" ? "g" : tp === "USER_GRP" ? (which === 1 ? "u" : "g") : tp === "GRP_ROLE" ? (which === 1 ? "g" : "r") : which === 1 ? "r" : "o";
       const n = kind === "u" ? base.userById.get(id)?.USER_NM : kind === "g" ? base.groupById.get(id)?.ROLE_GROUP_NM : kind === "r" ? base.roleById.get(id)?.ROLE_NM : undefined;

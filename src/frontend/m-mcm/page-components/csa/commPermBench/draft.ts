@@ -24,6 +24,7 @@ import {
 } from "./types";
 import { fmtNum, hasPerm, periodKey, type BenchIndex, type RolePermMap } from "./model";
 import { PERIOD_MAX_MONTHS, ymdOf } from "./roleRules";
+import { endTeamRow, indexTeams, type TeamData } from "./team";
 
 /** 초안 = 키 → 변경 한 줄(넣은 순서 유지). */
 export type DraftMap = ReadonlyMap<string, PermChangeRow>;
@@ -94,8 +95,8 @@ export function parseChangesJson(json: string | null | undefined): Map<string, P
   if (!Array.isArray(raw)) throw new PermApplyError("PERM_DRAFT_CORRUPT", "초안 JSON 이 목록이 아닙니다.");
   const rows: PermChangeRow[] = [];
   for (const x of raw as DraftChange[]) {
-    // ROLE·ROLEGROUP 의 KEY2 는 "" 다(2단계). 그 밖은 KEY2 가 있어야 한다
-    const key2Free = x?.tp === "ROLE" || x?.tp === "ROLEGROUP";
+    // ROLE·ROLEGROUP·USER_TEAM 의 KEY2 는 "" 다(2·4단계). 그 밖은 KEY2 가 있어야 한다
+    const key2Free = x?.tp === "ROLE" || x?.tp === "ROLEGROUP" || x?.tp === "USER_TEAM";
     if (!x || typeof x !== "object" || !x.tp || !x.key1 || (!key2Free && !x.key2) || !x.op) throw new PermApplyError("PERM_DRAFT_CORRUPT", "초안 줄 모양이 맞지 않습니다.");
     rows.push(fromDraftChange(x));
   }
@@ -143,13 +144,40 @@ export const userGrpEndRow = (userId: string, groupId: string, endDate: string, 
   TP: "USER_GRP", KEY1: userId, KEY2: groupId, OP: "UPD", BTN_PERM: null, POPUP_PERM: null, END_DATE: endDate, PERIOD_RSN: periodRsn,
 });
 
+// ── 팀(4단계) ────────────────────────────────────────────────
+
+/** 이전 팀 「바로 끝내기」(USER_TEAM UPD). 종료일 = 어제 — 자정 종료는 그날 끝까지라 오늘이면 오늘 밤까지 남는다. */
+export const endPrevTeamRow = (userTeamId: string, rsn: string, today: string = localDate()): PermChangeRow => ({
+  TP: "USER_TEAM", KEY1: userTeamId, KEY2: "", OP: "UPD", BTN_PERM: null, POPUP_PERM: null, END_DATE: minusDays(today, 1), PERIOD_RSN: rsn,
+});
+
+/** 팀 표준 고르기(DEPT_GRP: KEY1 DEPT_CD · KEY2 ROLE_GROUP_ID). 현재 값과 같으면 줄을 지운다. */
+export const setDeptGroup = (d: DraftMap, deptCd: string, groupId: string, on: boolean, curOn: boolean): DraftMap => setLink(d, "DEPT_GRP", deptCd, groupId, on, curOn);
+
+/** 초안의 DEPT_GRP·USER_TEAM 을 팀 자료에 얹는다. 해당 줄이 없으면 같은 객체. */
+function overlayTeams(teams: TeamData | undefined, rows: readonly PermChangeRow[]): TeamData | undefined {
+  const changes = rows.filter((c) => c.TP === "DEPT_GRP" || c.TP === "USER_TEAM");
+  if (!changes.length) return teams;
+  let out: TeamData = teams ?? indexTeams([], []);
+  const today = localDate();
+  let deptGroups: Map<string, string[]> | null = null;
+  for (const c of changes) {
+    if (c.TP === "DEPT_GRP") {
+      deptGroups ??= new Map(out.deptGroups);
+      const list = (deptGroups.get(c.KEY1) ?? []).filter((g) => g !== c.KEY2);
+      deptGroups.set(c.KEY1, c.OP === "DEL" ? list : [...list, c.KEY2]);
+    } else if (c.END_DATE) out = endTeamRow(out, c.KEY1, c.END_DATE, today);
+  }
+  return deptGroups ? { ...out, deptGroups } : out;
+}
+
 // ── 소속(사람 ↔ 그룹 · 그룹 ↔ 역할) ─────────────────────────
 
 /**
  * 사람 ↔ 그룹(USER_GRP: KEY1 USER_ID · KEY2 ROLE_GROUP_ID) 또는 그룹 ↔ 역할(GRP_ROLE: KEY1 ROLE_GROUP_ID · KEY2 ROLE_ID) 체크.
  * curOn = 현재 값. on 이 현재 값과 같으면 줄을 지운다.
  */
-export function setLink(d: DraftMap, tp: "USER_GRP" | "GRP_ROLE", key1: string, key2: string, on: boolean, curOn: boolean): DraftMap {
+export function setLink(d: DraftMap, tp: "USER_GRP" | "GRP_ROLE" | "DEPT_GRP", key1: string, key2: string, on: boolean, curOn: boolean): DraftMap {
   const k = changeKey(tp, key1, key2);
   if (on === curOn) return withDelete(d, k);
   return withSet(d, k, { TP: tp, KEY1: key1, KEY2: key2, OP: on ? "ADD" : "DEL", BTN_PERM: null, POPUP_PERM: null });
@@ -168,7 +196,8 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
   const groupRows = all.filter((c) => c.TP === "ROLEGROUP");
   // 소속 기간: 종료일이 있는 ADD·UPD 는 기간을 얹고, 종료일 없는 ADD(되살림)·UPD ""(상시)·DEL 은 기간을 지운다
   const periodRows = all.filter((c) => c.TP === "USER_GRP" && (c.OP === "UPD" || c.END_DATE != null || c.START_DATE != null || (idx.periods?.has(periodKey(c.KEY1, c.KEY2)) ?? false)));
-  if (!rows.length && !roleRows.length && !groupRows.length && !periodRows.length) return idx;
+  const teams = overlayTeams(idx.teams, all);
+  if (!rows.length && !roleRows.length && !groupRows.length && !periodRows.length && teams === idx.teams) return idx;
   const userGroups = new Map([...idx.userGroups].map(([k, v]) => [k, [...v]]));
   const groupRoles = new Map([...idx.groupRoles].map(([k, v]) => [k, [...v]]));
   const edit = (m: Map<string, string[]>, k: string, v: string, add: boolean) => {
@@ -248,6 +277,7 @@ export function overlayBench(idx: BenchIndex, d: DraftMap | readonly PermChangeR
     groupRoles,
     roleGroups,
     ...(periods !== idx.periods ? { periods } : {}),
+    ...(teams !== idx.teams ? { teams } : {}),
     ...(groups !== idx.groups ? { groupById: new Map(groups.map((g) => [g.ROLE_GROUP_ID, g])) } : {}),
     ...(roles !== idx.roles ? { roleById: new Map(roles.map((r) => [r.ROLE_ID, r])), roleOrder: new Map(roles.map((r, i) => [r.ROLE_ID, i])) } : {}),
   };
@@ -410,6 +440,20 @@ export function rebaseDraft(d: DraftMap, idx: BenchIndex, perms: ReadonlyMap<str
       continue;
     }
     if (c.TP === "USER_GRP" && c.OP === "UPD") continue;
+    // 읽지 않은 사람(앞 200명 밖 — 팀 화면이 만든 초안)의 소속은 현재 값을 몰라 그대로 둔다
+    if (c.TP === "USER_GRP" && !idx.userById.has(c.KEY1)) continue;
+    // 팀 표준 줄은 소속 줄처럼 현재 값과 같아지면 지운다. 팀 자료를 모르면(읽기 실패·옛 서버) 그대로 둔다
+    if (c.TP === "DEPT_GRP") {
+      const list = idx.teams?.deptGroups.get(c.KEY1);
+      if (list && list.includes(c.KEY2) === (c.OP !== "DEL")) own().delete(k);
+      continue;
+    }
+    // 이전 팀 끝내기: 현재 종료일이 이미 그날 이하면 지운다
+    if (c.TP === "USER_TEAM") {
+      const end = idx.teams?.rowById.get(c.KEY1)?.END_ACTIVE_DATE?.slice(0, 10);
+      if (end && c.END_DATE && end <= c.END_DATE) own().delete(k);
+      continue;
+    }
     if (c.TP === "USER_GRP" || c.TP === "GRP_ROLE") {
       const list = (c.TP === "USER_GRP" ? idx.userGroups : idx.groupRoles).get(c.KEY1) ?? [];
       if (list.includes(c.KEY2) === (c.OP !== "DEL")) own().delete(k);
@@ -482,10 +526,23 @@ export interface ChangeNames {
   group: (id: string) => string;
   role: (id: string) => string;
   object: (id: string) => string;
+  /** 팀 이름(DEPT_CD). */
+  dept?: (id: string) => string;
+  /** 팀 소속 행(USER_TEAM_ID) → 「이름」의 이전 팀 글. */
+  userTeam?: (id: string) => { user: string; dept: string } | undefined;
 }
 
 /** 바꾼 것 한 줄의 글. base = 그 퍼미션의 현재 값(모르면 undefined — 값만 보인다). */
 export function changeText(c: PermChangeRow, n: ChangeNames, base?: PermBase): string {
+  if (c.TP === "DEPT_GRP") {
+    const dept = n.dept?.(c.KEY1) ?? c.KEY1;
+    return `${dept} 팀 표준${c.OP === "DEL" ? "에서" : "에"} 「${n.group(c.KEY2)}」 ${c.OP === "DEL" ? "뺌" : "넣음"}`;
+  }
+  if (c.TP === "USER_TEAM") {
+    const t = n.userTeam?.(c.KEY1);
+    const head = t ? `「${t.user}」의 이전 팀 ${t.dept}` : `이전 팀 소속 ${c.KEY1}`;
+    return `${head} 바로 끝냄${c.PERIOD_RSN ? ` · 사유 ${c.PERIOD_RSN}` : ""}`;
+  }
   if (c.TP === "ROLE") {
     const nm = c.ROLE_NM?.trim() || n.role(c.KEY1);
     if (c.OP === "ADD") return `새 역할 「${nm}」(${c.KEY1}) 만듦`;
@@ -591,6 +648,8 @@ export function benchErrorText(e: unknown, action?: string): { message: string; 
       // 역할 만들기·고치기(role:ID) — SYSADMIN ID 나 민감 역할
       if (/^role:/.test(d.trim())) return { message: `시스템 관리자(SYSADMIN) ID 로 역할을 만들 수 없고, 시스템 관리자·민감 역할은 고칠 수 없습니다. 그 변경을 되돌립니다. (${d})`, reload: false };
       return { message: `시스템 관리자(SYSADMIN) 역할이 걸린 변경은 할 수 없습니다. 그 변경을 되돌립니다. (${d})`, reload: false };
+    case "PERM_TEAM_STD_SENSITIVE":
+      return { message: `시스템 관리자·데이터 권한 그룹은 팀 표준에 넣을 수 없습니다. 그 변경을 되돌립니다. (${d})`, reload: false };
     case "PERM_LAST_SYSADMIN":
       // perm-crudfix c5 c — 적용 결과 활성 시스템관리자 0명 = 서버가 적용 전체를 거절(초안 남음)
       return { message: `적용하면 사용 중인 시스템관리자가 한 명도 남지 않아 적용하지 않았습니다. 초안은 그대로 있습니다. 시스템관리자를 빼는 변경을 되돌립니다. (${d})`, reload: false };
@@ -654,11 +713,12 @@ export function conflictText(names: readonly string[]): string {
  */
 export function scopeNames(scopes: readonly string[], idx: BenchIndex): string[] {
   const names = scopes.map((scope) => {
-    const m = /^(user|group|role):(.+)$/.exec(scope);
+    const m = /^(user|group|role|dept):(.+)$/.exec(scope);
     if (m) {
       const id = m[2].trim();
       if (m[1] === "user") return `사람 ${idx.userById.get(id)?.USER_NM ?? id}`;
       if (m[1] === "group") return `그룹 ${idx.groupById.get(id)?.ROLE_GROUP_NM ?? id}`;
+      if (m[1] === "dept") return `팀 ${idx.teams?.deptNames.get(id) ?? id}`;
       return `역할 ${idx.roleById.get(id)?.ROLE_NM ?? id}`;
     }
     const id = scope;
@@ -724,6 +784,7 @@ export function historyRangeError(fromDt: string, toDt: string): string | null {
 /** 이력 줄 「종류」 이름표. DraftModals 가 이 함수를 쓴다(F2c 연결). 모르는 종류는 그대로. */
 export const HISTORY_TP_LABEL: Readonly<Record<string, string>> = {
   USER_GRP: "사람 ↔ 그룹", GRP_ROLE: "그룹 ↔ 역할", ROLE_OBJ: "퍼미션", ROLE: "역할", ROLEGROUP: "역할 그룹",
+  DEPT_GRP: "팀 표준", USER_TEAM: "팀 소속",
 };
 export const historyTpLabel = (tp: string): string => HISTORY_TP_LABEL[tp] ?? tp;
 
@@ -736,6 +797,12 @@ export const historyTpLabel = (tp: string): string => HISTORY_TP_LABEL[tp] ?? tp
 export function historyValText(tp: string, op: string, val: string | null | undefined): string {
   if (val == null) return "";
   const pairs = (): Array<[string, string]> => val.split("|").map((p) => { const i = p.indexOf("="); return i < 0 ? [p, ""] : [p.slice(0, i), p.slice(i + 1)]; });
+  if (tp === "USER_TEAM" && val.includes("END=")) {
+    const m = new Map(pairs());
+    const end = m.get("END") ?? "";
+    const rsn = m.get("RSN") ?? "";
+    return `${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
+  }
   if (tp === "USER_GRP" && op === "UPD") {
     const m = new Map(pairs());
     const start = m.get("START") ?? "";

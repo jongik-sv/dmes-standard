@@ -66,6 +66,22 @@ export function lossMessage(targets: LossTarget[]): string {
 }
 
 /**
+ * 그룹 행삭제를 화면에서 먼저 막는 문구. 지울 수 있으면 null.
+ * 받은 사람(USER_ID)에는 팀 표준으로 받는 사람도 들어온다 — 개인 소속만 빼서는 지울 수 없을 수 있어 팀 표준을 함께 알린다.
+ */
+export function deleteBlockReason(row: RoleGrpEditRow): string | null {
+  // V-101 — 서버는 NOT EXISTS 로 다시 검사한다
+  if (String(row.USER_ID ?? "").trim()) {
+    return "받은 사용자가 있어 삭제할 수 없습니다. 개인 소속은 제외하고, 팀 표준에서 쓰는 그룹이면 「팀 기본 권한」에서 먼저 뺀 뒤 삭제하세요.";
+  }
+  // V-003 — 역할이 연결된 그룹은 지우지 않는다(수정 막기는 c1 에서 없앴고 삭제 막기만 남긴다. 서버도 건너뛴다)
+  if (row.nativeeditor_status !== "inserted" && Number(row.ROLE_CNT ?? 0) > 0) {
+    return "현재 연결된 역할이 존재 합니다. 역할을 뺀 뒤 삭제하세요.";
+  }
+  return null;
+}
+
+/**
  * 저장 전 변경 행(dirty)을 지금 행 목록에 다시 얹는다 — 같은 키(keyOf)의 행이 변경 표시를 잃었으면 저장 전 행으로 바꾼다.
  * 이미 변경 표시가 있는 행·목록에 없는 행은 그대로(지운 행은 되살리지 않는다). 바뀐 것이 없으면 같은 배열을 돌려준다.
  */

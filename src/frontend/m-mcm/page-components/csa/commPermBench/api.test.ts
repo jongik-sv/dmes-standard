@@ -7,10 +7,13 @@ import type { PermChangeRow } from "./types";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
+import { indexBench } from "./model";
+import { liveTeamsOf, teamSourcesOf } from "./team";
+
 describe("api — 실패 문구 → 오류", () => {
   it("아는 코드 목록 = 계약 전부(bench-be f3 추가 PERM_BAD_VALUE·PERM_BUSY, f10 실응답 대조 추가 5개, perm-crudfix c5 추가 2개 포함)", () => {
     expect([...PERM_ERROR_CODES].sort()).toEqual(
-      ["NOT_FOUND", "PERM_BAD_VALUE", "PERM_BUSY", "PERM_CONFLICT", "PERM_DRAFT_BUSY", "PERM_DRAFT_CORRUPT", "PERM_EMPTY_BTN", "PERM_FORBIDDEN", "PERM_NEED_CONFIRM", "PERM_NOT_IN_OBJ", "PERM_NO_USER", "VALIDATION_ERROR", "PERM_REQUIRED", "PERM_BAD_SOURCE", "PERM_NOT_READY", "PERM_DRAFT_NOT_READY", "PERM_LAST_SYSADMIN", "PERM_SELF_LOCKOUT", "PERM_SIM_SAME", "PERM_SIM_REASON", "PERM_PERIOD", "PERM_DUP_ID", "PERM_SPLIT_LOSS"].sort(),
+      ["NOT_FOUND", "PERM_BAD_VALUE", "PERM_BUSY", "PERM_CONFLICT", "PERM_DRAFT_BUSY", "PERM_DRAFT_CORRUPT", "PERM_EMPTY_BTN", "PERM_FORBIDDEN", "PERM_NEED_CONFIRM", "PERM_NOT_IN_OBJ", "PERM_NO_USER", "VALIDATION_ERROR", "PERM_REQUIRED", "PERM_BAD_SOURCE", "PERM_NOT_READY", "PERM_DRAFT_NOT_READY", "PERM_LAST_SYSADMIN", "PERM_SELF_LOCKOUT", "PERM_SIM_SAME", "PERM_SIM_REASON", "PERM_PERIOD", "PERM_DUP_ID", "PERM_SPLIT_LOSS", "PERM_TEAM_STD_SENSITIVE"].sort(),
     );
   });
 
@@ -146,7 +149,7 @@ describe("api — 실응답 모양(f10, BE 5c9075d4b)", () => {
     expect(b.users).toEqual([{ USER_ID: "U1" }]);
     expect(b.me?.[0].ME_SYSADMIN).toBe("Y");
     expect((await api.loadDraft()).draft[0].U_AT).toBe("2026-11-27 14:05:09");
-    expect(calls).toEqual(["/api/mcm/oasis/commPermBench/searchBench", "/api/mcm/oasis/commPermBench/loadDraft"]);
+    expect(calls).toEqual(["/api/mcm/oasis/commPermBench/searchBench", "/api/mcm/oasis/commPermBench/searchUserTeams", "/api/mcm/oasis/commPermBench/loadDraft"]);
   });
 });
 
@@ -258,5 +261,43 @@ describe("가짜 API — impact similar(bench.fixture)", () => {
       ["ROLE_GL_OPERATOR", "WARN", "NEAR"], ["ROLE_OLD_REPORT", "BLOCK", "SAME"], ["ROLE_VIEWER", "OK", "NONE"],
     ]);
     expect(Array.isArray((await createMockPermBenchApi().impact()).similar)).toBe(true);
+  });
+});
+
+describe("api — 팀 소속(4단계)", () => {
+  it("searchUserTeams 가 실패해도 searchBench 는 teamsFailed 로 답한다", async () => {
+    const fetchImpl = (async (url: string) => {
+      if (url.endsWith("/searchBench"))
+        return json({ meta: { success: true }, data: { result: { users: [{ USER_ID: "U1" }], groups: [], roles: [], userGroups: [], groupRoles: [] } } });
+      return json({ meta: { success: false, message: "NOT_FOUND: action" } });
+    }) as unknown as typeof fetch;
+    const b = await createPermBenchApi(fetchImpl).searchBench({});
+    expect(b.users).toEqual([{ USER_ID: "U1" }]);
+    expect(b.teamsFailed).toBe(true);
+    expect(b.teams).toBeUndefined();
+  });
+});
+
+describe("api — 팀 소속 서버 응답 모양(T4)", () => {
+  it("data.result 의 teams·deptGroups·users 를 읽고, HR_ST 는 searchBench 줄이 먼저다", async () => {
+    const fetchImpl = (async (url: string) => {
+      if (url.endsWith("/searchBench"))
+        return json({ meta: { success: true }, data: { result: { users: [{ USER_ID: "U1", HR_ST: null }, { USER_ID: "U2" }], groups: [], roles: [], userGroups: [], groupRoles: [] } } });
+      return json({
+        meta: { success: true },
+        data: {
+          result: {
+            teams: [{ USER_TEAM_ID: "UT1", USER_ID: "U1", DEPT_CD: "D1", DEPT_NM: "팀", TEAM_TP: "PREV", START_ACTIVE_DATE: "2026-12-01 00:00:00", END_ACTIVE_DATE: "2026-11-30 00:00:00", RSN: null, LIVE_YN: "N" }],
+            deptGroups: [{ DEPT_CD: "D1", ROLE_GROUP_ID: "G1" }],
+            users: [{ USER_ID: "U1", HR_ST: "LEAVE" }, { USER_ID: "U2", HR_ST: "LEAVE" }],
+          },
+        },
+      });
+    }) as unknown as typeof fetch;
+    const idx = indexBench(await createPermBenchApi(fetchImpl).searchBench({}));
+    expect(idx.users.map((u) => u.HR_ST)).toEqual([null, "LEAVE"]);
+    // 닫힌 줄(LIVE_YN=N)은 보이지 않고 팀 표준도 주지 않는다
+    expect(liveTeamsOf(idx, "U1")).toEqual([]);
+    expect(teamSourcesOf(idx, "U1").size).toBe(0);
   });
 });

@@ -17,10 +17,14 @@ import { Button } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { ResizableColumns, type ResizableColumnDef, type ResizableColumnsHandle } from "@dk-oasis/shared/resizable-columns";
 import { createPermBenchApi } from "./api";
+import { reloadDraftKeepingEdits } from "./draftReload";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
 import { PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
-import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, type DraftMap } from "./draft";
+import { benchErrorText, groupGivesSysadmin, linkSig, localDate, needConfirmText, putChange, rowsOfSig, scopeNames, setDeptGroup, type DraftMap } from "./draft";
+import { TeamListCol } from "./TeamListCol";
+import { TeamStdCol } from "./TeamStdCol";
+import { useTeamList, withTeamStd } from "./teamList";
 import { BenchContext, FoldContext, type BenchCtx } from "./parts";
 import { foldColumns, foldStorageKey, useFold } from "./fold";
 import { openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
@@ -247,16 +251,45 @@ export default function CommPermBenchPage() {
   );
   const today = useMemo(() => localDate(), []);
 
+  // 4단계 「팀」 모드(사람 기준 첫 두 칸) — 팀 표준 고르기 = DEPT_GRP 초안
+  const [teamMode, setTeamMode] = useState(false);
+  const [teamSel, setTeamSel] = useState<string | null>(null);
+  const onTeamMode = useCallback(() => setTeamMode(true), []);
+  const onPeopleMode = useCallback(() => setTeamMode(false), []);
+  const teamData = useTeamList(api, teamMode, base, teamSel, draftMap);
+  const { teamCd } = teamData;
+  // 읽은 팀 이름·팀 표준을 얹은 색인(칸·초안 글이 본다)
+  const teamBase = useMemo(() => (base ? withTeamStd(base, teamData.list, teamData.stds) : base), [base, teamData]);
+  // 퍼미션 칩만 바꾼 초안에는 다시 만들지 않게 소속 서명을 키로 쓴다
+  const teamKey = linkSig(draftMap);
+  const teamBench = useMemo(() => (bench ? withTeamStd(bench, teamData.list, teamData.stds, rowsOfSig(teamKey)) : bench), [bench, teamData, teamKey]);
+  const teamStd = teamCd ? teamData.stds.get(teamCd) : undefined;
+  const teamRow = teamCd ? teamData.list.find((r) => r.DEPT_CD === teamCd) : undefined;
+  const onToggleDeptGroup = useCallback(
+    (deptCd: string, groupId: string, on: boolean) => {
+      if (!canEdit || !teamBase) return;
+      const curOn = teamBase.teams?.deptGroups.get(deptCd)?.includes(groupId) ?? false;
+      mutate((d) => setDeptGroup(d, deptCd, groupId, on, curOn));
+    },
+    [canEdit, teamBase, mutate],
+  );
+
   // 3단계(f4): 원래 프로그램에서 돌아오면 다시 읽는다(useReloadOnReturn 과 같은 규칙 — 처음 활성은 건너뛴다).
   // 분리 창 등 다른 창에서 권한 자료를 저장했으면 이 창이 focus 될 때도 다시 읽는다(탭 활성화 이벤트가 오지 않는다).
-  const permChange = usePermChangeRefresh("commPermBench", reload, { refreshOnEveryReturn: true });
+  // 현재 값과 함께 서버 초안도 다시 읽는다 — 팀 기본 권한 화면이 더한 초안 줄이 보이고, 다음 저장이 그 줄을 덮지 않게
+  const { status: draftStatus, flush: flushDraft, reloadDraft } = draft;
+  const reloadAll = useCallback(() => {
+    reload();
+    void reloadDraftKeepingEdits({ status: draftStatus, flush: flushDraft, reloadDraft });
+  }, [reload, draftStatus, flushDraft, reloadDraft]);
+  const permChange = usePermChangeRefresh("commPermBench", reloadAll, { refreshOnEveryReturn: true });
   const { markFresh, notify: notifyChanged } = permChange;
   const onReloadClick = useCallback(() => {
     markFresh();
     // 「다시 읽기」 = 눈 아이콘(미리보기에서 빼고·더한 그룹·역할)도 처음으로(2026-12-01 사용자 지시)
     clearOff();
-    reload();
-  }, [markFresh, reload, clearOff]);
+    reloadAll();
+  }, [markFresh, clearOff, reloadAll]);
 
   // 사용자·폴더 창(바로 저장). 그 화면 저장 권한이 있을 때만 링크 대신 창을 연다 — 서버도 commUserMng·commMenuMng 버튼 권한을 검사한다
   const rbac = useUserButtonRbac();
@@ -307,7 +340,11 @@ export default function CommPermBenchPage() {
     ],
     [onReloadClick, onReportOpen],
   );
-  const ctx = useMemo<BenchCtx | null>(() => (bench && base ? { bench, base, canLink, isSysadmin, popup } : null), [bench, base, canLink, isSysadmin, popup]);
+  
+  const ctx = useMemo<BenchCtx | null>(
+    () => (teamBench && teamBase ? { bench: teamBench, base: teamBase, canLink, isSysadmin, popup } : null),
+    [teamBench, teamBase, canLink, isSysadmin, popup],
+  );
 
   const { by, userId, groupId, roleId, objectId, menuId, menuSet } = sel;
   const cmp = look === "DRAFT";
@@ -597,8 +634,23 @@ export default function CommPermBenchPage() {
                 <FoldContext.Provider value={fold}>
                 {by === "person" ? (
                   <ResizableColumns key="person" ref={rzRef} columns={personCols} storageKey={foldStorageKey(`${SCREEN_ID}:work-person`, PERSON_COLUMNS, fold.folded)} style={WORK_STYLE} testId="pb-work">
-                    <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} />
-                    <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} sim={groupSim} onToggleOff={onOffGroup} />
+                    {teamMode ? (
+                      <TeamListCol teamCd={teamCd} rows={teamData.list} failed={teamData.listFailed} onSelect={setTeamSel} onPeopleMode={onPeopleMode} />
+                    ) : (
+                      <PeopleCol userId={userId} canEdit={canEdit} onSelect={actions.selectUser} onTeamMove={onTeamMoveOpen} onTeamMode={onTeamMode} />
+                    )}
+                    {teamMode ? (
+                      <TeamStdCol
+                        teamCd={teamCd}
+                        canEdit={canEdit}
+                        ready={!!teamStd || !!(teamCd && base?.teams?.deptGroups.has(teamCd))}
+                        blockedIds={teamStd?.blocked}
+                        memberTotal={teamRow ? teamRow.MAIN_CNT + teamRow.SUB_CNT + teamRow.PREV_CNT : undefined}
+                        onToggle={onToggleDeptGroup}
+                      />
+                    ) : (
+                      <GroupCol userId={userId} groupId={groupId} canEdit={canEdit} onSelect={actions.selectGroup} onToggleMember={edit.toggleMember} onAddPeriod={onPeriodOpen} onEditGroup={onEditGroup} onAddGroup={onAddGroup} sim={groupSim} onToggleOff={onOffGroup} onPutRows={putRows} onRevert={edit.revert} />
+                    )}
                     <RoleCol userId={userId} groupId={groupId} roleId={roleId} canEdit={canEdit} onSelect={actions.selectRole} onToggleGroupRole={edit.toggleGroupRole} onCompare={openCompare} onAddRole={onRoleAddOpen} onEditRole={onEditRole} sim={roleSim} onToggleOff={onOffRole} />
                     {menuCol}
                     {preview}

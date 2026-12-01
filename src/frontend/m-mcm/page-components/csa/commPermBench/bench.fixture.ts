@@ -58,6 +58,12 @@ import {
   type SaveDraftRequest,
   type SearchBenchParams,
   type SearchBenchResult,
+  type SearchUserTeamsResult,
+  type TeamListRow,
+  type TeamStdRow,
+  type BenchTeamRow,
+  type BenchDeptGroupRow,
+  type TeamTp,
   type SearchHistoryParams,
   type SearchMenuTreeParams,
   type SearchRolePermParams,
@@ -151,6 +157,9 @@ export interface MockGraph {
   periods?: Map<string, { end: string; rsn: string }>;
   /** USER_ID → ROLE_GROUP_ID[] */
   userGroups: Map<string, string[]>;
+  /** 팀 소속·팀 표준(4단계). 메뉴·explain 가짜 계산에는 넣지 않는다(작업대 표시·초안 시험용). */
+  teams: BenchTeamRow[];
+  deptGroups: BenchDeptGroupRow[];
   /** ROLE_GROUP_ID → ROLE_ID[] */
   groupRoles: Map<string, string[]>;
   /** ROLE_ID → OBJECT_ID → 퍼미션 */
@@ -189,6 +198,35 @@ const LV_BTNS: Record<Level, string[] | null> = {
 
 const SUR = "김이박최정강조윤장임한오서신권황안송류홍".split("");
 const GIV = ["민준", "서연", "도윤", "하은", "지호", "수아", "예준", "지유", "현우", "채원", "건우", "다은", "준서", "서윤", "우진", "하린", "태경", "세린", "재원", "유나", "시우", "예린", "도현", "지안"];
+
+// ── 팀 소속·팀 표준(4단계) ───────────────────────────────────
+
+/** LOG1 = 읽은 사람 가운데 소속이 없는 팀(searchTeams 로만 보인다). */
+export const MOCK_DEPT_NAMES: Readonly<Record<string, string>> = { LOG1: "물류팀", MDM1: "기준정보팀", PRD1: "냉연생산팀", QC1: "품질보증팀" };
+
+export const MOCK_DEPT_GROUPS: readonly BenchDeptGroupRow[] = [
+  { DEPT_CD: "MDM1", ROLE_GROUP_ID: "RG_MDM_TEAM" },
+  { DEPT_CD: "MDM1", ROLE_GROUP_ID: "RG_PLAN_TEAM" },
+  { DEPT_CD: "PRD1", ROLE_GROUP_ID: "RG_MAINT" },
+  { DEPT_CD: "QC1", ROLE_GROUP_ID: "RG_QC_TEAM" },
+  { DEPT_CD: "LOG1", ROLE_GROUP_ID: "RG_LOGI_TEAM" },
+];
+
+/** 날짜는 오늘 기준(이전 팀은 20일 뒤에 끝난다). */
+export function mockTeamRows(today: string = localDate()): BenchTeamRow[] {
+  const at = (days: number) => `${minusDays(today, -days)} 00:00:00`;
+  const row = (id: string, userId: string, dept: string, tp: TeamTp, start: number, end: number | null): BenchTeamRow => ({
+    USER_TEAM_ID: id, USER_ID: userId, DEPT_CD: dept, DEPT_NM: MOCK_DEPT_NAMES[dept] ?? null, TEAM_TP: tp,
+    START_ACTIVE_DATE: at(start), END_ACTIVE_DATE: end === null ? null : at(end), RSN: null, LIVE_YN: "Y",
+  });
+  return [
+    row("UT_u0007_M", "u0007", "MDM1", "MAIN", -10, null),
+    row("UT_u0007_P", "u0007", "PRD1", "PREV", -400, 20),
+    row("UT_u0008_M", "u0008", "MDM1", "MAIN", -300, null),
+    row("UT_u0008_S", "u0008", "QC1", "SUB", -30, 60),
+    row("UT_u0009_M", "u0009", "MDM1", "MAIN", -300, null),
+  ];
+}
 
 /** 시안과 같은 표본을 만든다(결정적 — 매번 같은 값). */
 export function buildMockGraph(): MockGraph {
@@ -316,8 +354,14 @@ export function buildMockGraph(): MockGraph {
   users.filter((u) => userGroups.get(u.USER_ID)?.[0] === "RG_QC_TEAM").slice(0, 6)
     .forEach((u) => userGroups.get(u.USER_ID)!.push("RG_LEGACY"));
 
+  // 팀 소속 사례: u0007 = 주(기준정보팀 표준 — RG_MDM_TEAM 은 개인과 겹침) + 이전(냉연 — 표준은 설비팀 그룹), u0008 = 주 + 보조(품질), u0009 = 휴직
+  const leave = users.find((u) => u.USER_ID === "u0009");
+  if (leave) leave.HR_ST = "LEAVE";
+
   return {
     users,
+    teams: mockTeamRows(),
+    deptGroups: MOCK_DEPT_GROUPS.map((x) => ({ ...x })),
     groups: GROUP_DEF.map(([id, name]) => ({ id, name, use: id === UNUSED_GROUP ? "N" : "Y" })),
     roles: ROLE_DEF.map(([id, name]) => ({ id, name, use: id === UNUSED_ROLE ? "N" : "Y" })),
     userGroups,
@@ -347,6 +391,8 @@ export function applyMockChanges(g: MockGraph, changes: readonly PermChangeRow[]
   const roles = g.roles.map((r) => ({ ...r }));
   const groups = g.groups.map((x) => ({ ...x }));
   const periods = new Map(g.periods ?? []);
+  let teams = g.teams;
+  let deptGroups = g.deptGroups;
   for (const c of changes) {
     if (c.TP === "ROLE") {
       const hit = roles.find((r) => r.id === c.KEY1);
@@ -358,6 +404,12 @@ export function applyMockChanges(g: MockGraph, changes: readonly PermChangeRow[]
         if (c.EXCEPT_RSN != null) hit.exceptRsn = c.EXCEPT_RSN;
         if (c.USE_TP) hit.use = c.USE_TP === "N" ? "N" : "Y";
       }
+    } else if (c.TP === "DEPT_GRP") {
+      deptGroups = deptGroups.filter((x) => !(x.DEPT_CD === c.KEY1 && x.ROLE_GROUP_ID === c.KEY2));
+      if (c.OP === "ADD") deptGroups = [...deptGroups, { DEPT_CD: c.KEY1, ROLE_GROUP_ID: c.KEY2 }];
+    } else if (c.TP === "USER_TEAM") {
+      const end = c.END_DATE;
+      if (end) teams = teams.map((t) => (t.USER_TEAM_ID === c.KEY1 ? { ...t, END_ACTIVE_DATE: `${end} 00:00:00`, LIVE_YN: end >= localDate() ? "Y" : "N" } : t));
     } else if (c.TP === "ROLEGROUP") {
       const hit = groups.find((x) => x.id === c.KEY1);
       if (c.OP === "ADD" && !hit) groups.push({ id: c.KEY1, name: c.ROLE_GROUP_NM?.trim() || c.KEY1, use: "Y", desc: c.ROLE_GROUP_DESC ?? null });
@@ -380,7 +432,7 @@ export function applyMockChanges(g: MockGraph, changes: readonly PermChangeRow[]
       else rp.set(c.KEY2, { btn: parseTokens(c.BTN_PERM), popup: parseTokens(c.POPUP_PERM) });
     }
   }
-  return { ...g, roles, groups, periods, userGroups, groupRoles, perms };
+  return { ...g, roles, groups, periods, userGroups, groupRoles, perms, teams, deptGroups };
 }
 
 // ── 계산(PermResolver 흉내) ──────────────────────────────────
@@ -993,10 +1045,40 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
     return perms;
   };
 
+  const teamsOf = (userIds: readonly string[]): SearchUserTeamsResult => {
+    const ids = new Set(userIds);
+    const teams = cur.teams.filter((t) => ids.has(t.USER_ID)).map((t) => ({ ...t }));
+    const depts = new Set(teams.map((t) => t.DEPT_CD));
+    return { teams, deptGroups: cur.deptGroups.filter((x) => depts.has(x.DEPT_CD)).map((x) => ({ ...x })) };
+  };
+
   return {
     graph: () => cur,
     forceConflictOnce() {
       conflictOnce = true;
+    },
+
+    async searchTeams(): Promise<{ teams: TeamListRow[] }> {
+      const cnt = (cd: string, tp: TeamTp) => cur.teams.filter((t) => t.DEPT_CD === cd && t.TEAM_TP === tp && t.LIVE_YN === "Y").length;
+      return wait({
+        teams: Object.keys(MOCK_DEPT_NAMES).sort().map((cd) => ({
+          DEPT_CD: cd, DEPT_NM: MOCK_DEPT_NAMES[cd], MAIN_CNT: cnt(cd, "MAIN"), SUB_CNT: cnt(cd, "SUB"), PREV_CNT: cnt(cd, "PREV"),
+          STD_GRP_CNT: cur.deptGroups.filter((x) => x.DEPT_CD === cd).length,
+        })),
+      });
+    },
+    async searchTeamStd(params: { deptCd: string }): Promise<{ stdGroups: TeamStdRow[] }> {
+      return wait({
+        stdGroups: cur.groups.map((g) => ({
+          ROLE_GROUP_ID: g.id,
+          SELECTED_YN: (cur.deptGroups.some((x) => x.DEPT_CD === params.deptCd && x.ROLE_GROUP_ID === g.id) ? "Y" : "N") as YN,
+          DISABLED_RSN: g.id === "RG_ADMIN" ? "SYSADMIN" : null,
+        })),
+      });
+    },
+
+    async searchUserTeams(params: { userIds: readonly string[] }): Promise<SearchUserTeamsResult> {
+      return wait(teamsOf(params.userIds));
     },
 
     async searchBench(params: SearchBenchParams): Promise<SearchBenchResult> {
@@ -1013,7 +1095,7 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
       users = [...users].sort((a, b) => (a.USER_ID < b.USER_ID ? -1 : a.USER_ID > b.USER_ID ? 1 : 0)).slice(0, BENCH_USER_LIMIT);
       const userCnt = new Map<string, number>();
       for (const list of g.userGroups.values()) list.forEach((gid) => userCnt.set(gid, (userCnt.get(gid) ?? 0) + 1));
-      const groups: BenchGroupRow[] = g.groups.map((x) => ({ ROLE_GROUP_ID: x.id, ROLE_GROUP_NM: x.name, ROLE_GROUP_DESC: x.desc ?? null, USE_TP: x.use, USER_CNT: userCnt.get(x.id) ?? 0 }));
+      const groups: BenchGroupRow[] = g.groups.map((x) => ({ ROLE_GROUP_ID: x.id, ROLE_GROUP_NM: x.name, ROLE_GROUP_DESC: x.desc ?? null, USE_TP: x.use, USER_CNT: userCnt.get(x.id) ?? 0, TEAM_STD_BLOCK_YN: x.id === "RG_ADMIN" ? "Y" : "N" }));
       const roles: BenchRoleRow[] = g.roles.map((r) => {
         const gids = [...g.groupRoles].filter(([, list]) => list.includes(r.id)).map(([gid]) => gid);
         const people = new Set([...g.userGroups].filter(([, list]) => list.some((x) => gids.includes(x))).map(([uid]) => uid));
@@ -1039,7 +1121,9 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
           }),
         );
       const groupRoles: BenchGroupRoleRow[] = [...g.groupRoles].flatMap(([gid, list]) => list.map((rid) => ({ ROLE_GROUP_ID: gid, ROLE_ID: rid })));
-      return wait({ users, groups, roles, userGroups, groupRoles, me: [{ ME_SYSADMIN: meSysadmin ? "Y" : "N" }] });
+      // 실제 api.searchBench 처럼 팀 소속·팀 표준을 붙인다
+      const { teams, deptGroups } = teamsOf(users.map((u) => u.USER_ID));
+      return wait({ users, groups, roles, userGroups, groupRoles, teams, deptGroups, me: [{ ME_SYSADMIN: meSysadmin ? "Y" : "N" }] });
     },
 
     async searchMenuTree(params: SearchMenuTreeParams) {
@@ -1123,7 +1207,7 @@ export function createMockPermBenchApi(options: MockPermBenchOptions = {}): Mock
         if (c.OP === "DEL") return null;
         if (c.TP === "ROLE") return `NM=${c.ROLE_NM ?? ""}|DESC=${c.ROLE_DESC ?? ""}|KIND=${c.ROLE_KIND_TP ?? "B"}|USE=${c.USE_TP ?? "Y"}|EXC=${c.EXCEPT_RSN ?? ""}`;
         if (c.TP === "ROLEGROUP") return `NM=${c.ROLE_GROUP_NM ?? ""}|DESC=${c.ROLE_GROUP_DESC ?? ""}${c.OP === "UPD" ? `|USE=${c.USE_TP ?? "Y"}` : ""}`;
-        if (c.TP === "USER_GRP" && c.OP === "UPD") return `END=${c.END_DATE ?? ""}|RSN=${c.PERIOD_RSN ?? ""}`;
+        if (c.TP === "USER_TEAM" || (c.TP === "USER_GRP" && c.OP === "UPD")) return `END=${c.END_DATE ?? ""}|RSN=${c.PERIOD_RSN ?? ""}`;
         return c.TP === "ROLE_OBJ" ? c.BTN_PERM : c.END_DATE ? `Y|END=${c.END_DATE}|RSN=${c.PERIOD_RSN ?? ""}` : "Y";
       };
       dtl.set(applyId, changes.map((c, i) => ({

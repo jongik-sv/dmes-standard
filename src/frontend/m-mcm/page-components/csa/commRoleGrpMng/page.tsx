@@ -70,7 +70,7 @@ import {
   searchCmRole as apiSearchCmRole,
 } from "./api";
 import { RoleGrpDetailFields } from "./RoleGrpDetailFields";
-import { keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt } from "./rolegrp-edit";
+import { deleteBlockReason, keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt } from "./rolegrp-edit";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import type {
@@ -541,16 +541,12 @@ export default function CommRoleGrpMngPage() {
         });
         setSelectedKey(addedRowKey);
       } else {
-        // 행삭제 — V-101 USER_ID 클라 검증 (선 검증 — 서버는 NOT EXISTS 재검증)
+        // 행삭제 — 화면 선 검증(받은 사용자·연결 역할)
         for (const oldRow of rows) {
           if (!newData.some((r) => getRowKey(r as GridRow) === getRowKey(oldRow))) {
-            if (oldRow.USER_ID && String(oldRow.USER_ID).trim().length > 0) {
-              setError("연결된 사용자가 존재합니다. 제외 후 삭제 하세요.");
-              return;
-            }
-            // V-003 — 역할이 연결된 그룹은 지우지 않는다(수정 막기는 c1 에서 없앴고 삭제 막기만 남긴다. 서버도 건너뛴다)
-            if (oldRow.nativeeditor_status !== "inserted" && Number(oldRow.ROLE_CNT ?? 0) > 0) {
-              setError("현재 연결된 역할이 존재 합니다. 역할을 뺀 뒤 삭제하세요.");
+            const reason = deleteBlockReason(oldRow);
+            if (reason) {
+              setError(reason);
               return;
             }
           }

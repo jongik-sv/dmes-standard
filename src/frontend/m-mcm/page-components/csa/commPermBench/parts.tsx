@@ -229,6 +229,20 @@ export function GroupInitials({ groupIds, title }: { groupIds: readonly string[]
   );
 }
 
+/** 첫 칸의 「사람 | 팀」 고르기(4단계). */
+export function PeopleModeToggle({ team, onChange }: { team: boolean; onChange: (team: boolean) => void }) {
+  return (
+    <span className="pb-modes" role="group" aria-label="사람·팀 모드">
+      <Button size="mini" variant={team ? undefined : "primary"} aria-pressed={!team} onClick={() => onChange(false)}>
+        사람
+      </Button>
+      <Button size="mini" variant={team ? "primary" : undefined} aria-pressed={team} onClick={() => onChange(true)}>
+        팀
+      </Button>
+    </span>
+  );
+}
+
 /** 칸 머리 정렬 단추(ID·이름, 오름·내림). 상태는 칸이 쥔다. */
 export const ColSort = memo(function ColSort({ label, value, onChange, testId }: {
   label: string;

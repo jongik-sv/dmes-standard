@@ -48,6 +48,39 @@ export interface BenchUserRow {
   USER_NM: string;
   DEPT_NM: string | null;
   USE_TP: YN;
+  /** 인사 상태. null = 활성(관리자·협력사). LEAVE·RETIRED 는 팀 표준 계산에서 빠진다. 옛 서버는 칸이 없다. */
+  HR_ST?: string | null;
+}
+
+/** 사용자-팀 소속 구분. MAIN 주 팀 · SUB 보조 팀 · PREV 이전 팀(발령 뒤 1개월). */
+export type TeamTp = "MAIN" | "SUB" | "PREV";
+
+// ── searchUserTeams (4단계, phase4-contract.md §3.6) ─────────
+
+export interface BenchTeamRow {
+  USER_TEAM_ID: string;
+  USER_ID: string;
+  DEPT_CD: string;
+  DEPT_NM: string | null;
+  TEAM_TP: TeamTp;
+  /** 「YYYY-MM-DD HH:mm:ss」 또는 null. */
+  START_ACTIVE_DATE: string | null;
+  END_ACTIVE_DATE: string | null;
+  RSN: string | null;
+  LIVE_YN: YN;
+}
+
+/** 팀 표준(팀 → 역할 그룹). */
+export interface BenchDeptGroupRow {
+  DEPT_CD: string;
+  ROLE_GROUP_ID: string;
+}
+
+export interface SearchUserTeamsResult {
+  teams: BenchTeamRow[];
+  deptGroups: BenchDeptGroupRow[];
+  /** 인사 상태. searchBench 사용자 줄에 HR_ST 칸이 없을 때만 쓴다. */
+  users?: { USER_ID: string; HR_ST: string | null }[];
 }
 
 export interface BenchGroupRow {
@@ -57,6 +90,8 @@ export interface BenchGroupRow {
   ROLE_GROUP_DESC?: string | null;
   USE_TP: YN;
   USER_CNT: number;
+  /** "Y" = 팀 표준에 넣을 수 없는 그룹(시스템 관리자·데이터 권한, 4단계). 옛 서버는 칸이 없다. */
+  TEAM_STD_BLOCK_YN?: YN;
   /** 초안에만 있는 새 그룹(ROLEGROUP ADD, 2단계). 서버 응답에는 없고 draft.overlayBench 가 붙인다. */
   isNew?: boolean;
 }
@@ -101,10 +136,33 @@ export interface SearchBenchResult {
   groupRoles: BenchGroupRoleRow[];
   /** 로그인한 관리자(bench-be f3 추가). ME_SYSADMIN = SYSADMIN 인가(로그인 없음 = "N"). 옛 서버는 칸이 없다. */
   me?: BenchMeRow[];
+  /** 팀 소속·팀 표준(api.searchBench 가 searchUserTeams 로 붙인다). */
+  teams?: BenchTeamRow[];
+  deptGroups?: BenchDeptGroupRow[];
+  /** 팀 소속 읽기에 실패했다 — 화면이 팀 표준으로 받는 권한을 모른다고 알린다. */
+  teamsFailed?: boolean;
 }
 
 export interface BenchMeRow {
   ME_SYSADMIN: YN;
+}
+
+// ── 팀 목록·팀 표준 읽기(commTeamStdMng, 설계서 G1·G3) — 작업대 「팀」 모드가 쓰는 칸만 ──
+
+export interface TeamListRow {
+  DEPT_CD: string;
+  DEPT_NM: string | null;
+  MAIN_CNT: number;
+  SUB_CNT: number;
+  PREV_CNT: number;
+  STD_GRP_CNT: number;
+}
+
+export interface TeamStdRow {
+  ROLE_GROUP_ID: string;
+  SELECTED_YN: YN;
+  /** 값이 있으면 팀 표준에 넣을 수 없다. */
+  DISABLED_RSN: string | null;
 }
 
 // ── searchMenuTree (1단계) ──────────────────────────────────
@@ -244,8 +302,11 @@ export interface SearchRolePermResult {
 
 // ── 초안 (2단계) ─────────────────────────────────────────────
 
-/** USER_GRP = 사람↔그룹(KEY1 USER_ID, KEY2 ROLE_GROUP_ID) · GRP_ROLE = 그룹↔역할(KEY1 ROLE_GROUP_ID, KEY2 ROLE_ID) · ROLE_OBJ = 퍼미션(KEY1 ROLE_ID, KEY2 OBJECT_ID). */
-export type PermChangeTp = "USER_GRP" | "GRP_ROLE" | "ROLE_OBJ" | "ROLE" | "ROLEGROUP";
+/**
+ * USER_GRP = 사람↔그룹(KEY1 USER_ID, KEY2 ROLE_GROUP_ID) · GRP_ROLE = 그룹↔역할(KEY1 ROLE_GROUP_ID, KEY2 ROLE_ID) · ROLE_OBJ = 퍼미션(KEY1 ROLE_ID, KEY2 OBJECT_ID).
+ * 4단계: DEPT_GRP = 팀 표준(KEY1 DEPT_CD, KEY2 ROLE_GROUP_ID, ADD·DEL) · USER_TEAM = 이전 팀 끝내기(KEY1 USER_TEAM_ID, KEY2 "", UPD).
+ */
+export type PermChangeTp = "USER_GRP" | "GRP_ROLE" | "ROLE_OBJ" | "ROLE" | "ROLEGROUP" | "DEPT_GRP" | "USER_TEAM";
 
 /** 역할 종류(2단계 D17). B = 기본 역할 · A = 더한 화면만 가진 추가 역할. */
 export type RoleKindTp = "B" | "A";
@@ -706,7 +767,8 @@ export type PermApplyErrorCode =
   | "PERM_SIM_REASON"
   | "PERM_PERIOD"
   | "PERM_DUP_ID"
-  | "PERM_SPLIT_LOSS";
+  | "PERM_SPLIT_LOSS"
+  | "PERM_TEAM_STD_SENSITIVE";
 
 /** 아는 실패 코드 전부(api.ts 가 문구 앞 코드를 이 목록으로 읽는다). */
 export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
@@ -733,6 +795,7 @@ export const PERM_ERROR_CODES: readonly PermApplyErrorCode[] = [
   "PERM_PERIOD",
   "PERM_DUP_ID",
   "PERM_SPLIT_LOSS",
+  "PERM_TEAM_STD_SENSITIVE",
 ];
 
 /** apply 실패. PERM_CONFLICT 면 scopes 에 충돌 범위(사람·그룹·역할 ID)가 온다. */
@@ -791,6 +854,12 @@ export interface SearchHistoryDtlResult {
 /** api.ts(실연결)와 bench.fixture.ts(시험 가짜 API)가 함께 따르는 모양. 화면은 이 인터페이스만 안다. */
 export interface PermBenchApi {
   searchBench(params: SearchBenchParams): Promise<SearchBenchResult>;
+  /** 사람들의 팀 소속 행과 그 팀의 팀 표준(4단계). */
+  searchUserTeams(params: { userIds: readonly string[] }): Promise<SearchUserTeamsResult>;
+  /** 모든 팀(commTeamStdMng searchTeams). */
+  searchTeams(): Promise<{ teams: TeamListRow[] }>;
+  /** 팀 하나의 팀 표준과 고를 수 있는 그룹(commTeamStdMng searchTeamStd). */
+  searchTeamStd(params: { deptCd: string }): Promise<{ stdGroups: TeamStdRow[] }>;
   searchMenuTree(params: SearchMenuTreeParams): Promise<SearchMenuTreeResult>;
   explain(params: ExplainParams): Promise<ExplainResult>;
   searchRolePerm(params: SearchRolePermParams): Promise<SearchRolePermResult>;

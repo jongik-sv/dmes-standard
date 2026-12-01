@@ -57,6 +57,7 @@ import {
   setRegister,
   type DraftMap,
 } from "./draft";
+import { personalGroupsOf } from "./team";
 import { useBenchDraft, type BenchDraft } from "./useBenchDraft";
 
 /**
@@ -520,7 +521,7 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
         // SYSADMIN 을 주는 그룹의 소속은 SYSADMIN 사용자만 바꾼다(BE PERM_FORBIDDEN)
         if (!isSysadmin && (groupGivesSysadmin(base, groupId) || groupGivesSysadmin(view, groupId))) return;
         const uid = s.userId;
-        const curOn = groupsOfUser(base, uid).includes(groupId);
+        const curOn = personalGroupsOf(base, uid).includes(groupId);
         mutate((x) => setLink(x, "USER_GRP", uid, groupId, on, curOn));
         if (on) updateRaw((x) => ({ ...x, groupId, flash: "" }));
       },
