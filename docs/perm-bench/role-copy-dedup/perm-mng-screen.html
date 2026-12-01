@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* 권한 관리 화면 시안 — 역할 관리(commRoleMng, D37) + 팀 기본 권한(D38)을 포털 탭으로 바꿔 봄. 역할 관리: 역할 중복 정리를 합친 모습(D37). 지금 화면 모양 그대로 + 「새로」 부분. 가짜 자료. */
+/* 권한 관리 화면 시안 — 권한 작업대 사람 칸(D39 · D40) + 역할 관리(commRoleMng, D37) + 팀 기본 권한(D38) + 검토 중(D41 · D42)을 포털 탭으로 바꿔 봄. 역할 관리: 역할 중복 정리를 합친 모습(D37). 지금 화면 모양 그대로 + 「새로」 부분. 가짜 자료. */
 :root {
   --bg: #eef1f5; --surface: #ffffff; --surface-2: #f6f8fb; --head: #f1f4f8; --fg: #1b2430; --muted: #5d6b7c; --faint: #9aa6b4;
   --line: #dde3ea; --line-strong: #c3ccd6; --accent: #1f5fbf; --accent-strong: #154a99; --accent-soft: #e7effb; --select: #dbe7fa;
@@ -165,6 +165,19 @@ body.shownew th.nwc { box-shadow: inset 0 -3px 0 var(--new); color: var(--new); 
 .tb .sp { flex: 1; }
 .btn.ghost { border-style: dashed; color: var(--muted); }
 
+
+/* 권한 작업대 · 검토 중 화면 */
+.row3 { display: grid; grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.plist { list-style: none; margin: 0; padding: 4px; max-height: 470px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.plist li { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: var(--r); cursor: pointer; }
+.plist li:hover { background: var(--surface-2); }
+.plist li.on { background: var(--select); }
+.plist small { color: var(--faint); }
+.gl { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.sub { display: flex; gap: 6px; align-items: center; margin: 2px 0 0 22px; }
+table.g.wrap td { white-space: normal; vertical-align: top; }
+.fig { margin: 0; } .fig svg { width: 100%; max-width: 820px; height: auto; display: block; } .fig figcaption { color: var(--muted); font-size: 12px; margin-top: 4px; }
+@media (max-width: 1100px) { .row3 { grid-template-columns: minmax(0, 1fr); } }
 /* 포털 탭(누르는 탭) */
 .ptabs button { padding: 6px 14px; border: 0; border-radius: 6px 6px 0 0; background: rgba(255,255,255,.14); color: #fff; font-size: 12px; white-space: nowrap; cursor: pointer; }
 .ptabs button:hover { background: rgba(255,255,255,.24); }
@@ -175,7 +188,7 @@ main[hidden] { display: none !important; }
 <body class="shownew">
 <header class="portal">
   <b>DMES</b>
-  <div class="ptabs" role="tablist" aria-label="화면"><button type="button" data-scr="bench" title="이 시안에는 없음 — 역할 중복 방지 시안 ⓪·⑦·⑧ 참고">권한 작업대</button><button type="button" data-scr="grp" title="이 시안에는 없음">역할 그룹 관리</button><button type="button" data-scr="role" class="on" aria-selected="true">역할 관리</button><button type="button" data-scr="team" aria-selected="false">팀 기본 권한</button></div>
+  <div class="ptabs" role="tablist" aria-label="화면"><button type="button" data-scr="bench" aria-selected="false">권한 작업대</button><button type="button" data-scr="grp" title="이 시안에는 없음">역할 그룹 관리</button><button type="button" data-scr="role" class="on" aria-selected="true">역할 관리</button><button type="button" data-scr="team" aria-selected="false">팀 기본 권한</button><button type="button" data-scr="review" aria-selected="false" style="border:1px dashed rgba(255,255,255,.5)">검토 중</button></div>
   <span class="sp"></span>
   <label class="review"><input type="checkbox" id="showNew" checked> 새로 바뀐 곳 표시</label>
 </header>
@@ -266,6 +279,71 @@ main[hidden] { display: none !important; }
     <div class="card-b" id="tBot"></div>
   </section>
 </main>
+
+<main class="page" id="scrBench" hidden>
+  <div class="phead">
+    <div><div class="crumb">시스템관리 › 권한 › 권한 작업대</div><h1>권한 작업대</h1></div>
+    <span class="chip acc">사람 칸 새로 (D39 · D40)</span>
+    <span class="sp"></span>
+    <span class="note">그룹 · 역할 · 메뉴 칸은 지금 화면 그대로 — 이 시안은 사람 칸과 초안만 · 자료는 「팀 기본 권한」과 같음</span>
+  </div>
+  <div class="row3">
+    <section class="card" aria-label="사람 칸">
+      <div class="card-h"><div class="seg" role="group" aria-label="주는 대상" id="bMode"></div><span class="chip line" id="bCnt"></span><span class="sp"></span><div class="seg" role="group" aria-label="거르기" id="bFilter"></div></div>
+      <div class="card-b" id="bTools" style="gap:6px;padding-bottom:4px">
+        <label class="note" style="display:flex;gap:6px;align-items:center">팀 <select class="inp" id="bTeam" style="flex:1"></select></label>
+        <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bAll"> 보이는 사람 모두 고르기</label>
+      </div>
+      <ul class="plist" id="bList"></ul>
+      <div class="card-b" id="bGiveRow" style="gap:4px"><button class="btn pri" type="button" id="bGive">팀 기본 그룹 주기</button><span class="note" id="bGiveNote"></span></div>
+    </section>
+    <section class="card" aria-label="고른 대상">
+      <div class="card-h"><h2 id="bSelH">고른 사람의 그룹</h2><span class="chip line" id="bSel"></span></div>
+      <div class="card-b" id="bDetail" style="gap:6px"></div>
+    </section>
+    <section class="card" aria-label="초안">
+      <div class="card-h"><h2>초안 변경 내용</h2><span class="chip acc" id="bDraftCnt"></span><span class="sp"></span><button class="btn sm" type="button" id="bDrop">초안 버리기</button><button class="btn sm pri" type="button" id="bApply">적용</button></div>
+      <div class="card-b"><ul class="l" id="bDraft"></ul><div class="box ok" id="bImpact"></div><ul class="l note" id="bSkip"></ul></div>
+    </section>
+  </div>
+</main>
+
+<main class="page" id="scrReview" hidden>
+  <div class="phead">
+    <div><div class="crumb">검토 메모 (화면 아님)</div><h1>검토 중 — 팀 표준 권한</h1></div>
+    <span class="chip warn">미결정 D41 · D42</span>
+    <span class="sp"></span>
+    <span class="note">결정 전 검토 내용 · 정하면 화면 시안에 반영</span>
+  </div>
+  <section class="card" id="rv41">
+    <div class="card-h"><h2>D41 팀 표준 권한(계산) + 추가 권한</h2><span class="chip warn">미결정</span><span class="sp"></span><span class="note">2026-12-01 사용자 아이디어</span></div>
+    <div class="card-b">
+      <ul class="l">
+        <li><b>아이디어</b>: 사용자 권한 = <b>팀 표준</b>(사용자 정보의 팀 → 그 팀 기본 그룹, 사람에게 저장 안 하고 계산) + <b>추가</b>(지금처럼 개인 그룹 소속)</li>
+        <li><b>지금 시안(D31)과 차이</b>: D31 = 팀 이동 때 팀 기본 그룹을 사람 소속으로 <b>복사</b> · 새 아이디어 = 팀 값만 바꾸면 권한이 <b>따라옴</b></li>
+        <li><b>장점</b>: 팀 표준을 고치면 팀원 전원 바로 반영 · 「빠진 사람」이 생기지 않음 · 그룹 소속 행이 크게 줄어듦</li>
+      </ul>
+      <div style="overflow-x:auto"><table class="g static wrap" style="min-width:760px"><thead><tr><th class="n">#</th><th>문제</th><th>내용</th><th>해결</th></tr></thead><tbody><tr><td class="n">1</td><td><b>팀 이동 인수인계(3개월)</b></td><td>발령을 받으면 부서 코드가 바로 바뀜(HrEventProcessor.move) → 옛 팀 권한 즉시 0 · 3개월간 옛 팀 표준을 계속 계산하면 그 사이 옛 팀 표준 변경도 따라 받고, 두 팀 권한이 겹쳐 요청·승인 같은 겸하면 안 되는 권한이 생길 수 있음</td><td>이동 날 옛 팀 표준을 그대로 고정해 시한부 개인 그룹으로 넣음(D26) · 기본 1개월, 최장 3개월, 필요한 그룹만 고르기 · 이동 처리 때 겸하면 안 되는 권한 점검</td></tr><tr><td class="n">2</td><td><b>인사 발령 = 곧바로 권한 부여</b></td><td>잘못된 발령·미리 들어온 발령이 바로 새 팀 권한이 됨 → 「완전 자동 권장 안 함」(참고 의견)과 부딪힘</td><td>사용자에 「권한 팀」을 인사 부서와 따로 둠 · 발령은 「인사 발령 대기」(D38)에 쌓이고 담당자 처리 때 권한 팀·시작일 변경 · 안정되면 「N일 안에 처리 안 하면 자동」</td></tr><tr><td class="n">3</td><td><b>팀 표준 변경 = 팀원 전원 즉시 변경</b></td><td>잘못 넣으면 수십~수백 명이 바로 권한을 받고, 잘못 빼면 업무가 멈춤</td><td>작업대 초안 + 영향(늘어나는·줄어드는 사람·권한 수) + 사유 + 이력 → 적용 · 줄어드는 변경은 미래 시작일 · SYSADMIN·데이터 권한 그룹은 팀 표준 불가</td></tr><tr><td class="n">4</td><td><b>조직 개편(신설·폐지·분할·통합)</b></td><td>새 코드에 표준이 없으면 개편일에 팀 권한 0 · 폐지 코드 재사용 시 옛 팀 권한이 다른 팀에 · 1 → N 분할은 어느 표준인지 모름</td><td>팀 표준 연결에 유효 기간 · 개편 전 「옛 코드 → 새 코드」 대응표로 표준 미리 복사(미리보기) · 표준 없는 팀으로 바뀐 사람은 옛 팀 권한 시한부 유지 · 「표준 없는 팀」 매일 알림</td></tr><tr><td class="n">5</td><td><b>부서 코드 ≠ 기준 정보</b></td><td>시험 DB 사용자 4명의 부서 코드 IT가 부서 마스터에 없음 · 발령 처리는 코드를 검사하지 않음 → 팀 권한이 경고 없이 0</td><td>발령 처리·사용자 저장 때 부서 코드 검사 · 「팀 표준 없는 사용자」를 팀 기본 권한 화면 할 일에</td></tr><tr><td class="n">6</td><td><b>팀 ≠ 직무</b></td><td>표준을 크게 잡으면 과한 권한, 작게 잡으면 추가 권한이 다시 늘어남</td><td>팀 표준 = 팀원 모두가 쓰는 최소 공통분모 · 분기 점검: 팀원 절반 이상이 가진 추가 그룹 → 표준 후보, 거의 안 쓰는 표준 그룹 → 빼기 후보 · 필요하면 「팀 + 직무」</td></tr><tr><td class="n">7</td><td><b>추가 권한이 이동 뒤에도 남음</b></td><td>추가 권한 상당수가 옛 팀 업무용인데 이동 뒤에도 계속 쌓임</td><td>이동 처리 때 추가 그룹마다 「유지 / 종료일」 확인(기본 유지, 눈에 띄게 표시) · 추가 권한에 「근거 팀」 칸(선택) → 그 팀을 떠나면 종료일 기본값</td></tr><tr><td class="n">8</td><td><b>겸직·지원 근무</b></td><td>팀 값이 하나면 두 팀 표준을 받을 수 없음</td><td>권한 팀을 여러 행(주 팀 1 + 보조 팀 n, 각 종료일) · TFT는 「업무 팀」으로 등록 · 짧은 지원 근무는 지금처럼 시한부 개인 그룹 → 아래 D42</td></tr><tr><td class="n">9</td><td><b>「왜 이 권한이 있나」 설명·감사</b></td><td>권한 계산은 지금 사용자 → 그룹(기간) → 역할 경로뿐(PermGraph·Explain) → 팀 경로가 안 보임</td><td>권한 계산·설명에 「팀 표준」 경로 추가 · 사용자 화면·작업대 미리보기·감사 출력에 「팀 표준 / 추가 / 인수인계(~날짜)」 구분</td></tr><tr><td class="n">10</td><td><b>사용자 수·정리 점검</b></td><td>역할 관리 「사용자 없음」·받은 사람 수가 소속 행만 세면 팀 표준으로 쓰는 역할을 정리 대상으로 잘못 잡음</td><td>사용자 수 = 직접 소속 + 팀 표준으로 받는 사람 · 유사도 계산·정리 점검 모두 같은 계산</td></tr><tr><td class="n">11</td><td><b>휴직·퇴직</b></td><td>퇴직 처리는 그룹 소속을 회수 → 팀 표준은 소속이 아니라 회수 대상에서 빠짐</td><td>계정 상태가 휴직·퇴직이면 팀 표준 계산 제외 · SYSADMIN은 팀 표준 불가라 마지막 SYSADMIN 보호(D15) 영향 없음</td></tr></tbody></table></div>
+      <div class="box ok"><b>추천 구조</b> · 지금 팀 = 권한 팀 기준으로 계산 · 인수인계 = 이동 날 고정한 시한부 개인 그룹(D26) · 추가 = 개인 그룹(근거 팀 선택) · 권한 팀 변경 = 인사 발령 대기 → 담당자 처리</div>
+      <ul class="l note">
+        <li>이 구조로 가면 D31 연결표 = 팀 표준 정의로 그대로 씀 · 「빠진 기본 그룹 주기」(D38 · D39) · 「지금 팀원에게도 주기」(D40)는 필요 없어짐(계산이라 빠질 일 없음)</li>
+        <li>대신 개발 범위가 커짐: 권한 계산 엔진 · 권한 설명 · 사용자 수 계산 변경(특히 1 · 2 · 9 · 10번)</li>
+      </ul>
+    </div>
+  </section>
+  <section class="card" id="rv42">
+    <div class="card-h"><h2>D42 여러 팀 소속 (TFT · 겸직)</h2><span class="chip warn">미결정</span><span class="sp"></span><span class="note">2026-12-01 사용자 질문</span></div>
+    <div class="card-b">
+      <div class="note">TFT 활동 등으로 한 사람이 팀 2개 이상에 속하는 경우</div>
+      <figure class="fig"><svg viewBox="0 0 760 200" role="img" aria-label="사용자는 주 팀 하나를 상시로, TFT 같은 보조 팀을 종료일까지 가지며, 받는 권한은 주 팀 표준과 보조 팀 표준과 추가 권한의 합이다"><defs><marker id="f9multi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs><rect x="10" y="77" width="110" height="46" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="65.0" y="96" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">사용자</text><text x="65.0" y="112" text-anchor="middle" font-size="11" style="fill:var(--muted)">이영희</text><rect x="190" y="10" width="190" height="46" rx="6" style="fill:var(--surface);stroke:var(--ok)" stroke-width="1.4"/><text x="285.0" y="29" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">주 팀: 품질팀</text><text x="285.0" y="45" text-anchor="middle" font-size="11" style="fill:var(--muted)">인사 부서 · 상시</text><rect x="190" y="77" width="190" height="46" rx="6" style="fill:var(--surface);stroke:var(--warn)" stroke-width="1.4"/><text x="285.0" y="96" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">보조 팀: MES 고도화 TFT</text><text x="285.0" y="112" text-anchor="middle" font-size="11" style="fill:var(--muted)">업무 팀 · ~2027-06-30</text><rect x="190" y="144" width="190" height="46" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="285.0" y="163" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">추가 권한</text><text x="285.0" y="179" text-anchor="middle" font-size="11" style="fill:var(--muted)">개인 그룹(지금처럼)</text><line x1="120" y1="92" x2="188" y2="33" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><text x="150" y="52" text-anchor="middle" font-size="11" style="fill:var(--muted)">1개</text><line x1="120" y1="100" x2="188" y2="100" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><text x="154" y="94" text-anchor="middle" font-size="11" style="fill:var(--muted)">0~n개</text><line x1="120" y1="108" x2="188" y2="167" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><rect x="450" y="10" width="150" height="46" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="525.0" y="29" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">품질팀 표준</text><text x="525.0" y="45" text-anchor="middle" font-size="11" style="fill:var(--muted)">팀 기본 그룹</text><rect x="450" y="77" width="150" height="46" rx="6" style="fill:var(--surface);stroke:var(--line-strong)" stroke-width="1.4"/><text x="525.0" y="96" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">TFT 표준</text><text x="525.0" y="112" text-anchor="middle" font-size="11" style="fill:var(--muted)">TFT 업무 화면만</text><line x1="380" y1="33" x2="448" y2="33" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><line x1="380" y1="100" x2="448" y2="100" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><rect x="650" y="77" width="100" height="46" rx="6" style="fill:var(--surface);stroke:var(--accent)" stroke-width="1.4"/><text x="700.0" y="96" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">받는 권한</text><text x="700.0" y="112" text-anchor="middle" font-size="11" style="fill:var(--muted)">합집합</text><line x1="600" y1="33" x2="648" y2="92" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><line x1="600" y1="100" x2="648" y2="100" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><line x1="380" y1="167" x2="648" y2="110" style="stroke:currentColor" stroke-width="1.5" marker-end="url(#f9multi)"/><text x="525" y="71" text-anchor="middle" font-size="11" style="fill:var(--warn)">TFT 종료일 → 보조 소속 자동 해제</text></svg><figcaption>주 팀 1개(상시) + 보조 팀 n개(종료일 필수) + 추가 권한 → 받는 권한은 셋의 합</figcaption></figure>
+      <div style="overflow-x:auto"><table class="g static wrap" style="min-width:760px"><thead><tr><th>방안</th><th>방법</th><th>좋은 점</th><th>문제</th><th>판단</th></tr></thead><tbody><tr><td><b>A. 시한부 개인 그룹만</b></td><td>TFT 그룹을 사람마다 종료일 붙여 넣음(지금 D26)</td><td>새 기능 없음</td><td>TFT 권한 정의가 사람마다 흩어짐 · TFT 권한을 바꾸면 사람마다 고쳐야 함 · 「누가 TFT인지」 안 보임</td><td>짧은 지원 근무용으로만</td></tr><tr><td><b>B. 보조 팀(겸직) 행</b></td><td>사용자 ↔ 팀을 여러 행: 주 팀 1 + 보조 팀 n(종료일)</td><td>기존 조직 팀을 그대로 씀</td><td>TFT는 인사 부서가 아니라 부서 기준 정보에 없음 → 연결할 팀 코드가 없음</td><td>겸직(다른 조직 팀 겸무)용</td></tr><tr><td><b>C. 업무 팀(TFT) + 보조 팀 행</b></td><td>권한 팀 기준 정보에 「업무 팀」 종류를 더함(TFT·프로젝트, 시작·종료일·책임자) · 사람은 주 팀 1 + 보조 팀 n</td><td>TFT 권한을 한 곳에서 정의 · TFT 해산 = 팀 종료일 하나로 전원 정리 · 누가 TFT인지 보임</td><td>권한 팀 기준 정보 · 사용자-팀 표 추가</td><td><b>추천</b></td></tr></tbody></table></div>
+      <div class="box ok"><b>추천: C</b> · 권한 팀 기준 정보 = 조직 팀(부서 기준 정보에서 옴) + 업무 팀(TFT · 프로젝트, 담당자가 만듦) · 사람 = 주 팀 1 + 보조 팀 n</div>
+      <ul class="l"><li>주 팀 = 정확히 1개, 인사 부서에서 옴(발령 대기 → 담당자 처리, D41 2번)</li><li>보조 팀 = 0~n개, <b>종료일 필수</b>(TFT 종료일이 기본값, 최장 1년 임시) · 연장은 사유 재입력</li><li>받는 권한 = 주 팀 표준 ∪ 살아 있는 보조 팀 표준 ∪ 추가(개인 그룹)</li><li>업무 팀(TFT) 표준은 작게 = TFT 업무 화면만(추가 역할 중심) · 넣어도 늘어나는 권한이 없으면 알림</li><li>TFT 해산 = 업무 팀 종료일 → 전원의 보조 소속이 그날 자동 해제(D26 예약 작업과 같은 방식)</li><li>주 팀 이동은 보조 팀에 영향 없음 · 보조 팀은 이동 처리 화면에 「계속 / 종료일」로 같이 보여 줌</li><li>보조 팀 넣기 때 「보조 팀으로 늘어나는 권한」과 겸하면 안 되는 권한(요청 + 승인) 점검</li><li>권한 출처 표시: 「팀 표준(품질팀)」 · 「팀 표준(MES 고도화 TFT, ~6/30)」 · 「추가」</li><li>사용자 수 = 직접 소속 + 주 팀·보조 팀 표준으로 받는 사람(D41 10번과 같은 계산)</li><li>휴직·퇴직 = 주·보조 팀 모두 계산 제외 · 인사에서 겸직 발령이 오면 발령 대기에 「겸직」으로 쌓음</li></ul>
+      <div class="note">복사 방식(D31)으로 가도 같은 표를 씀: 보조 팀에 넣을 때 그 팀 기본 그룹을 TFT 종료일을 붙인 시한부 소속으로 복사 · TFT 해산 때 종료일로 정리 · 다만 TFT 표준을 나중에 바꾸면 이미 넣은 사람은 따라가지 않음</div>
+    </div>
+  </section>
+</main>
+
 
 <div class="scrim" id="scrim" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" id="modal"></div></div>
 <div class="toast" id="toast" hidden role="status"></div>
@@ -555,7 +633,7 @@ main[hidden] { display: none !important; }
     modal = null; toast(`저장했습니다(${ch.length}건).`); render();
   }
   document.addEventListener("click", (e) => {
-    if (e.target.closest("#scrTeam, #tScrim, .ptabs")) return;
+    if (e.target.closest("#scrTeam, #tScrim, #scrBench, #scrReview, .ptabs")) return;
     const t = e.target.closest("[data-a],[data-view],[data-side],[data-bot],[data-row],[data-pair],[data-cmp],[data-merge],[data-diff],[data-only],[data-lv],[data-tog],[data-rmo],[data-smode]");
     if (!t) { if (e.target === $("scrim")) { modal = null; render(); } return; }
     const d = t.dataset, r = cur();
@@ -1007,25 +1085,229 @@ main[hidden] { display: none !important; }
   document.addEventListener("change", (e) => { if (e.target.id === "addSel") { st.addPick = e.target.value; renderSide(); } });
   ["tQCd", "tQNm"].forEach((id) => $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") document.querySelector('#scrTeam [data-a="search"]').click(); }));
 
+
+  // ── 권한 작업대 · 사람 칸 (D39 사람에게 팀 기본 그룹 · D40 팀에 그룹) — 팀 기본 권한과 같은 자료 ──
+  const B = { mode: "user", sel: "D2306", selTeam: "PRD2", pick: new Set(), filter: "all", team: "", draft: [], skip: [] };
+  const B_END = "12/15";
+  const gNm = (g) => esc(gBy.get(g).nm);
+  const bHas = (m, g) => has(m, g) || B.draft.some((d) => d.k === "user" && d.emp === m.emp && d.g === g);
+  const bMiss = (m) => { const t = teamBy(m.team); return t && t.nm ? t.base.filter((g) => !bHas(m, g)) : []; };
+  const bOld = (m) => { const t = teamBy(m.team); return m.g.map((x) => x.g).filter((g) => !(t?.base ?? []).includes(g) && TEAMS.some((o) => o.cd !== m.team && o.base.includes(g))); };
+  const bState = (m) => {
+    const t = teamBy(m.team);
+    if (!t || !t.nm) return { k: "nomaster", chip: '<span class="chip bad">부서 코드 확인</span>' };
+    if (pend(m)) return { k: "pend", chip: '<span class="chip acc">발령 대기</span>' };
+    if (!t.base.length) return { k: "nobase", chip: '<span class="chip line">팀 기본 미등록</span>' };
+    const n = bMiss(m).length;
+    if (n) return { k: "miss", chip: `<span class="chip warn">기본 그룹 빠짐 ${n}</span>` };
+    if (B.draft.some((d) => d.k === "user" && d.emp === m.emp)) return { k: "draft", chip: '<span class="chip acc">초안</span>' };
+    return { k: "ok", chip: "" };
+  };
+  const bTd = (cd, g) => B.draft.find((d) => d.k !== "user" && d.cd === cd && d.g === g);
+  const bBase = (t) => { const s = new Set(t.base); for (const d of B.draft) if (d.cd === t.cd) { if (d.k === "teamAdd") s.add(d.g); if (d.k === "teamDel") s.delete(d.g); } return [...s]; };
+  // 초안 적용 뒤 그 사람 그룹(종료일 지정 = 종료일 뒤 기준) · 발령 대기 사람은 팀 단위 줄에서 뺌(발령 처리 몫)
+  const bAfter = (m) => {
+    const s = new Set(m.g.map((x) => x.g));
+    for (const d of B.draft) {
+      if (d.k === "user" && d.emp === m.emp) s.add(d.g);
+      if (d.k === "user" || d.cd !== m.team || pend(m)) continue;
+      if (d.k === "teamAdd" && d.give) s.add(d.g);
+      if (d.k === "teamDel" && d.end === "end") s.delete(d.g);
+    }
+    return [...s];
+  };
+  const bTeamMiss = (cd) => members(cd).filter((m) => bState(m).k === "miss").length;
+  const bTeamTodo = (t) => !t.nm || !t.base.length || bTeamMiss(t.cd) > 0;
+  const bVisUsers = () => MEM.filter((m) => (!B.team || m.team === B.team) && (B.filter === "all" || bState(m).k === "miss"));
+  const bVisTeams = () => TEAMS.filter((t) => B.filter === "all" || bTeamTodo(t));
+
+  function renderBench() {
+    const um = B.mode === "user";
+    $("bMode").innerHTML = `<button type="button" data-bm="user" aria-pressed="${um}">사람</button><button type="button" data-bm="team" aria-pressed="${!um}">팀</button>`;
+    $("bTools").style.display = $("bGiveRow").style.display = um ? "" : "none";
+    if (um) {
+      const missN = MEM.filter((m) => bState(m).k === "miss").length;
+      $("bFilter").innerHTML = `<button type="button" data-bf="all" aria-pressed="${B.filter === "all"}">전체</button><button type="button" data-bf="miss" aria-pressed="${B.filter === "miss"}">기본 그룹 빠진 사람 ${missN}</button>`;
+      const vis = bVisUsers();
+      $("bCnt").textContent = `${vis.length}명`;
+      $("bAll").checked = vis.length > 0 && vis.every((m) => B.pick.has(m.emp));
+      $("bList").innerHTML = vis.map((m) => `<li class="${m.emp === B.sel ? "on" : ""}" data-bu="${m.emp}"><input type="checkbox" data-bp="${m.emp}" ${B.pick.has(m.emp) ? "checked" : ""} aria-label="${esc(m.nm)} 고르기"><span>${esc(m.nm)} ${bState(m).chip}<br><small>${esc(tName(m.team))} · 그룹 ${m.g.length}개</small></span></li>`).join("") || '<li class="faint">해당하는 사람이 없습니다</li>';
+      const targets = (B.pick.size ? [...B.pick] : [B.sel]).map(memBy);
+      const giv = targets.filter((m) => bState(m).k === "miss");
+      $("bGive").textContent = `팀 기본 그룹 주기 (${giv.length}명)`;
+      $("bGive").disabled = !giv.length;
+      $("bGiveNote").textContent = B.pick.size ? `고른 ${B.pick.size}명 중 줄 사람 ${giv.length}명` : "체크 없으면 고른 한 사람";
+      renderBenchUser();
+    } else {
+      const todo = TEAMS.filter(bTeamTodo).length;
+      $("bFilter").innerHTML = `<button type="button" data-bf="all" aria-pressed="${B.filter === "all"}">전체</button><button type="button" data-bf="miss" aria-pressed="${B.filter === "miss"}">할 일 있는 팀 ${todo}</button>`;
+      const vis = bVisTeams();
+      $("bCnt").textContent = `${vis.length}팀`;
+      $("bList").innerHTML = vis.map((t) => {
+        const miss = bTeamMiss(t.cd);
+        const chip = !t.nm ? '<span class="chip bad">부서 기준 정보에 없음</span>' : !t.base.length ? '<span class="chip warn">기본 그룹 없음</span>' : miss ? `<span class="chip warn">빠진 사람 ${miss}</span>` : "";
+        const dr = B.draft.some((d) => d.cd === t.cd) ? ' <span class="chip acc">초안</span>' : "";
+        return `<li class="${t.cd === B.selTeam ? "on" : ""}" data-bt="${t.cd}"><span>${esc(tName(t.cd))} ${chip}${dr}<br><small>기본 그룹 ${bBase(t).length}개 · 팀원 ${members(t.cd).length}명</small></span></li>`;
+      }).join("") || '<li class="faint">해당하는 팀이 없습니다</li>';
+      renderBenchTeam();
+    }
+    renderBenchDraft();
+  }
+  function renderBenchUser() {
+    const m = memBy(B.sel), t = teamBy(m.team), base = t?.base ?? [];
+    $("bSelH").textContent = "고른 사람의 그룹";
+    $("bSel").textContent = `${m.nm} · ${tName(m.team)}`;
+    const rows = [
+      ...m.g.map((x) => `<div>${base.includes(x.g) ? '<span class="chip line">팀 기본</span>' : '<span class="chip acc">개인 추가</span>'} ${gNm(x.g)}${x.end ? ` <span class="chip line">~${x.end}</span>` : ""}${bOld(m).includes(x.g) ? ` <span class="note">· ${esc(TEAMS.filter((o) => o.base.includes(x.g)).map((o) => o.nm).join(", "))} 기본 그룹</span>` : ""}</div>`),
+      ...B.draft.filter((d) => d.k === "user" && d.emp === m.emp).map((d) => `<div><span class="chip acc">초안 추가</span> ${gNm(d.g)}</div>`),
+      ...(pend(m) ? [] : bMiss(m).map((g) => `<div><span class="chip warn">빠짐</span> ${gNm(g)} <span class="faint">(팀 기본)</span></div>`)),
+    ];
+    let warn = "";
+    if (!t || !t.nm) warn = `<div class="box bad">부서 코드 <span class="mono">${esc(m.team)}</span>가 부서 기준 정보에 없음 → 팀 기본 그룹을 줄 수 없음 · 사용자 편집에서 부서 코드 확인</div>`;
+    else if (pend(m)) warn = `<div class="box acc">인사 발령 대기 중 → 「팀 기본 권한」 화면 「인사 발령 대기」에서 처리(팀 이동·입사 초안) <button class="btn sm" type="button" data-bgo="hr">발령 대기 보기</button></div>`;
+    else if (!base.length) warn = `<div class="box warn">${esc(t.nm)} 기본 그룹 미등록 → 위 「팀」으로 바꿔 이 팀에 그룹을 주거나 그룹 칸에서 직접 넣기 <button class="btn sm" type="button" data-bgo="team" data-cd="${t.cd}">이 팀 열기</button></div>`;
+    else if (bOld(m).length && bMiss(m).length) warn = `<div class="box warn">다른 팀 기본 그룹(${bOld(m).map(gNm).join(", ")})이 남아 있음 → 팀을 옮긴 사람이면 팀 이동으로 옛 그룹에 종료일 지정 권장 · 「팀 기본 그룹 주기」는 더하기만 함</div>`;
+    $("bDetail").innerHTML = warn + (rows.join("") || '<div class="faint">그룹 없음</div>');
+  }
+  function renderBenchTeam() {
+    const t = teamBy(B.selTeam), ms = members(t.cd);
+    $("bSelH").textContent = "고른 팀의 기본 그룹";
+    $("bSel").textContent = `${tName(t.cd)} · 팀원 ${ms.length}명`;
+    if (!t.nm) { $("bDetail").innerHTML = `<div class="box bad">부서 기준 정보에 없는 팀 코드 <span class="mono">${esc(t.cd)}</span> → 팀에 그룹을 줄 수 없음 · 사용자 관리에서 팀원 부서 코드를 먼저 확인</div><div class="note">팀원 ${ms.length}명은 「사람」으로 바꿔 한 명씩 줌</div>`; return; }
+    const after = bBase(t), nowN = scrOf(after).size;
+    const rows = GROUPS.map((g) => {
+      const on = after.includes(g.id), d = bTd(t.cd, g.id);
+      const live = ms.filter((m) => !pend(m));
+      const miss = live.filter((m) => !has(m, g.id)).length, held = live.filter((m) => has(m, g.id)).length;
+      const gain = on ? 0 : scrOf([...after, g.id]).size - nowN;
+      let sub = "";
+      if (d && d.k === "teamAdd") sub = `<label class="note sub"><input type="checkbox" data-bgive="${g.id}" ${d.give ? "checked" : ""}> 지금 팀원에게도 주기 — 없는 사람 ${miss}명 상시 추가</label>`;
+      if (d && d.k === "teamDel") sub = `<label class="note sub">지금 가진 팀원 ${held}명 <select class="inp" data-bend="${g.id}"><option value="keep" ${d.end === "keep" ? "selected" : ""}>소속 그대로(개인 추가로 보임)</option><option value="end" ${d.end === "end" ? "selected" : ""}>소속 종료일 ${B_END}</option></select></label>`;
+      const tag = d ? (d.k === "teamAdd" ? ' <span class="chip acc">초안 넣음</span>' : ' <span class="chip acc">초안 뺌</span>') : "";
+      const hint = d && d.k === "teamDel" ? "" : !on && gain === 0 ? ' <span class="chip warn">늘어나는 화면 없음</span>' : !on ? ` <span class="faint">화면 +${gain}</span>` : "";
+      return `<div><label class="gl"><input type="checkbox" data-bg="${g.id}" ${on ? "checked" : ""}> ${esc(g.nm)} <span class="faint">(${g.roles.map((r) => esc(ROLES[r].nm)).join(" + ")})</span>${tag}${hint}</label>${sub}</div>`;
+    }).join("");
+    const memRows = ms.map((m) => {
+      if (pend(m)) return `<li>${esc(m.nm)} <span class="chip acc">발령 대기</span></li>`;
+      const a = bAfter(m), miss = after.filter((g) => !a.includes(g));
+      return `<li>${esc(m.nm)} ${!after.length ? '<span class="faint">기본 그룹 없음</span>' : miss.length ? `<span class="chip warn">빠짐 ${miss.map(gNm).join(", ")}</span>` : '<span class="chip ok">맞음</span>'}</li>`;
+    }).join("");
+    $("bDetail").innerHTML = `${!t.base.length ? '<div class="box warn">기본 그룹 미등록 — 아래에서 고르면 연결표 등록 초안이 됨</div>' : ""}<div class="note">체크 = 이 팀 기본 그룹 · 바꾸면 초안에 담김(연결표 + 팀원 소속)</div>${rows}<div class="note" style="margin-top:4px">초안 적용 뒤 팀원</div><ul class="l">${memRows}</ul>`;
+  }
+  function renderBenchDraft() {
+    const ln = B.draft.map((d) => {
+      if (d.k === "user") { const m = memBy(d.emp); return `「${gNm(d.g)}」 그룹에 ${esc(m.nm)} 추가 (상시) <span class="faint">· ${esc(tName(m.team))} 기본</span>`; }
+      const t = teamBy(d.cd), live = members(d.cd).filter((m) => !pend(m));
+      if (d.k === "teamAdd") return `<b>팀</b> ${esc(t.nm)} 기본 그룹에 「${gNm(d.g)}」 넣음 (연결표)${d.give ? ` · 팀원 ${live.filter((m) => !has(m, d.g)).length}명 「${gNm(d.g)}」 추가 (상시)` : " · 팀원 소속은 그대로"}`;
+      return `<b>팀</b> ${esc(t.nm)} 기본 그룹에서 「${gNm(d.g)}」 뺌 (연결표)${d.end === "end" ? ` · 팀원 ${live.filter((m) => has(m, d.g)).length}명 소속 종료일 ${B_END}` : " · 팀원 소속 그대로"}`;
+    });
+    $("bDraftCnt").textContent = `${B.draft.length}줄`;
+    $("bDraft").innerHTML = ln.map((x) => `<li>${x}</li>`).join("") || '<li class="faint">초안 없음</li>';
+    let up = 0, down = 0, gain = 0, lose = 0;
+    for (const m of MEM) {
+      const b = scrOf(m.g.map((x) => x.g)), a = scrOf(bAfter(m));
+      const gp = [...a].filter((x) => !b.has(x)).length, lp = [...b].filter((x) => !a.has(x)).length;
+      if (gp) { up++; gain += gp; }
+      if (lp) { down++; lose += lp; }
+    }
+    $("bImpact").hidden = !B.draft.length;
+    $("bImpact").className = "box " + (down ? "bad" : "ok");
+    $("bImpact").textContent = `받는 화면이 늘어나는 사람 ${up}명(+${gain}) · ${down ? `${B_END} 뒤 줄어드는 사람 ${down}명(−${lose})` : "줄어드는 화면 없음"} · 개인 추가 그룹은 그대로`;
+    $("bSkip").innerHTML = B.skip.map((x) => `<li>${x}</li>`).join("");
+    $("bApply").disabled = $("bDrop").disabled = !B.draft.length;
+  }
+  function benchGive() {
+    const ids = B.pick.size ? [...B.pick] : [B.sel];
+    B.skip = [];
+    let n = 0;
+    for (const emp of ids) {
+      const m = memBy(emp), s = bState(m), t = teamBy(m.team);
+      if (s.k === "miss") {
+        for (const g of bMiss(m)) B.draft.push({ k: "user", emp, g });
+        n++;
+        if (bOld(m).length) B.skip.push(`참고 — ${esc(m.nm)}: 다른 팀 기본 그룹도 가짐 · 팀을 옮긴 사람이면 팀 이동으로 옛 그룹에 종료일 지정`);
+      } else if (s.k === "pend") B.skip.push(`${esc(m.nm)}: 인사 발령 대기 — 「팀 기본 권한」 인사 발령 대기에서 처리, 건너뜀`);
+      else if (s.k === "nobase") B.skip.push(`${esc(m.nm)}: ${esc(t.nm)} 기본 그룹 미등록 — 건너뜀`);
+      else if (s.k === "nomaster") B.skip.push(`${esc(m.nm)}: 부서 코드 ${esc(m.team)} 기준 정보에 없음 — 건너뜀`);
+      else B.skip.push(`${esc(m.nm)}: 이미 팀 기본 그룹이 다 있음 — 건너뜀`);
+    }
+    B.pick.clear();
+    renderBench();
+    toast(`초안에 ${n}명을 담았습니다. 「적용」을 눌러야 반영됩니다.`);
+  }
+  function benchApply() {
+    const at = "12/01 " + new Date().toTimeString().slice(0, 5);
+    // 팀원 소속부터(옛 연결표 기준 계산), 그다음 연결표
+    for (const m of MEM) {
+      for (const d of B.draft) {
+        if (d.k === "user" && d.emp === m.emp && !has(m, d.g)) m.g.push({ g: d.g, end: null });
+        if (d.k === "user" || d.cd !== m.team || pend(m)) continue;
+        if (d.k === "teamAdd" && d.give && !has(m, d.g)) m.g.push({ g: d.g, end: null });
+        if (d.k === "teamDel" && d.end === "end") { const x = m.g.find((y) => y.g === d.g); if (x) x.end = B_END; }
+      }
+    }
+    for (const t of TEAMS) {
+      const nb = bBase(t), add = nb.filter((g) => !t.base.includes(g)), rm = t.base.filter((g) => !nb.includes(g));
+      if (!add.length && !rm.length) continue;
+      HIST.unshift({ dt: at, cd: t.cd, chg: [...rm.map((g) => "− " + gBy.get(g).nm), ...add.map((g) => "+ " + gBy.get(g).nm)].join(", "), why: "권한 작업대 초안 적용(팀원 소속 함께)", by: "권한 담당(작업대)" });
+      t.base = nb;
+      st.dirty.delete(t.cd);
+    }
+    const n = B.draft.length;
+    B.draft = []; B.skip = [];
+    render(); renderBench();
+    toast(`적용했습니다 — 초안 ${n}줄 · 「팀 기본 권한」 화면에도 반영 (시안)`);
+  }
+  $("scrBench").addEventListener("click", (e) => {
+    const c = e.target.closest("[data-bp]");
+    if (c) { c.checked ? B.pick.add(c.dataset.bp) : B.pick.delete(c.dataset.bp); renderBench(); return; }
+    const u = e.target.closest("[data-bu]"); if (u) { B.sel = u.dataset.bu; renderBench(); return; }
+    const tt = e.target.closest("[data-bt]"); if (tt) { B.selTeam = tt.dataset.bt; renderBench(); return; }
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.bm) { B.mode = b.dataset.bm; B.filter = "all"; renderBench(); return; }
+    if (b.dataset.bf) { B.filter = b.dataset.bf; renderBench(); return; }
+    if (b.dataset.bgo === "hr") { st.bot = "hr"; st.hrScope = "all"; location.hash = "team"; renderBot(); return; }
+    if (b.dataset.bgo === "team") { B.mode = "team"; B.selTeam = b.dataset.cd; renderBench(); return; }
+    if (b.id === "bGive") return benchGive();
+    if (b.id === "bDrop") { B.draft = []; B.skip = []; renderBench(); return; }
+    if (b.id === "bApply") return benchApply();
+  });
+  $("scrBench").addEventListener("change", (e) => {
+    const el = e.target, cd = B.selTeam;
+    if (el.id === "bTeam") { B.team = el.value; renderBench(); return; }
+    if (el.id === "bAll") { for (const m of bVisUsers()) el.checked ? B.pick.add(m.emp) : B.pick.delete(m.emp); renderBench(); return; }
+    if (el.dataset.bg) {
+      const g = el.dataset.bg, d = bTd(cd, g), saved = teamBy(cd).base.includes(g);
+      if (d) B.draft = B.draft.filter((x) => x !== d); // 되돌림
+      else B.draft.push(saved ? { k: "teamDel", cd, g, end: "keep" } : { k: "teamAdd", cd, g, give: true });
+    }
+    if (el.dataset.bgive) bTd(cd, el.dataset.bgive).give = el.checked;
+    if (el.dataset.bend) bTd(cd, el.dataset.bend).end = el.value;
+    renderBench();
+  });
+  $("bTeam").innerHTML = '<option value="">전체</option>' + TEAMS.map((t) => `<option value="${t.cd}">${esc(tName(t.cd))}</option>`).join("");
+  addEventListener("hashchange", () => { if (location.hash === "#bench") renderBench(); });
+  renderBench();
   render();
 })();
 </script>
 
 <script>
-// 화면 바꾸기(포털 탭) — #role · #team
+// 화면 바꾸기(포털 탭) — #bench · #role · #team · #review
 (() => {
-  const scr = { role: document.getElementById("scrRole"), team: document.getElementById("scrTeam") };
+  const scr = { bench: document.getElementById("scrBench"), role: document.getElementById("scrRole"), team: document.getElementById("scrTeam"), review: document.getElementById("scrReview") };
+  const NAME = { bench: "권한 작업대", role: "역할 관리", team: "팀 기본 권한", review: "검토 중" };
   const tabs = [...document.querySelectorAll(".ptabs [data-scr]")];
   const show = () => {
-    const v = location.hash === "#team" ? "team" : "role";
+    const h = location.hash.slice(1), v = scr[h] ? h : "role";
     for (const k in scr) scr[k].hidden = k !== v;
     for (const b of tabs) { const on = b.dataset.scr === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); }
-    document.title = (v === "team" ? "팀 기본 권한" : "역할 관리") + " — 권한 관리 화면 시안";
+    document.title = NAME[v] + " — 권한 관리 화면 시안";
   };
   document.querySelector(".ptabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-scr]"); if (!b) return;
-    if (b.dataset.scr === "role" || b.dataset.scr === "team") { location.hash = b.dataset.scr; return; }
-    const t = document.getElementById("toast"); t.textContent = b.title; t.hidden = false; setTimeout(() => (t.hidden = true), 2600);
+    if (scr[b.dataset.scr]) { location.hash = b.dataset.scr; return; }
+    const t = document.getElementById("toast"); t.textContent = "역할 그룹 관리는 이 시안에 없음 — 지금 화면 그대로"; t.hidden = false; setTimeout(() => (t.hidden = true), 2600);
   });
   addEventListener("hashchange", show); show();
 })();
