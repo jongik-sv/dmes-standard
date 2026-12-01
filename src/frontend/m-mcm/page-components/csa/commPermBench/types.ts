@@ -125,6 +125,9 @@ export interface SearchMenuTreeParams {
    * 빈 값·없음 = 모든 셋.
    */
   menuTp?: MenuTp | "";
+  /** 사람 기준 미리보기에서 끈(눈 아이콘) 역할 그룹·역할 ID(쉼표). 계산에만 사용 안 함으로 얹는다 — 초안·DB 는 그대로. */
+  offGroupIds?: string;
+  offRoleIds?: string;
 }
 
 export interface BenchMenuRow {
@@ -166,6 +169,9 @@ export interface ExplainParams {
   userId: string;
   objectId: string;
   source: PermSource;
+  /** 사람 기준 미리보기에서 끈(눈 아이콘) 역할 그룹·역할 ID(쉼표). 계산에만 사용 안 함으로 얹는다 — 초안·DB 는 그대로. */
+  offGroupIds?: string;
+  offRoleIds?: string;
 }
 
 export interface ExplainButtonRow {

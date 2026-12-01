@@ -250,7 +250,7 @@ public class CommPermBenchService {
         List<PermChange> changes = graphs.draftChanges(source);
         List<PermExplainService.MenuTreeRow> tree;
         if (userId != null) {
-            tree = explainer.userMenuTree(userId, changes, menuSet);
+            tree = explainer.userMenuTree(userId, withOff(changes, r.getOffGroupIds(), r.getOffRoleIds()), menuSet);
         } else {
             if (!isSysadminRole(roleId) && !query.roleExists(roleId) && !(source == Source.DRAFT && isDraftNewRole(changes, roleId))) {
                 throw new BusinessException(ErrorCode.INVALID_VALUE, BAD_VALUE + ": 없는 역할입니다 (" + roleId + ")");
@@ -268,6 +268,26 @@ public class CommPermBenchService {
                     t.hidden() ? "N" : "Y", t.useTp(), yn(t.visible()), reason,
                     obj == null ? null : useTps.get(obj),
                     t.folder() ? null : MenuSet.of(t.menuTp()), at == null ? null : at.size(), placesText(at, byId), descOf(byId, t.menuId())).toRow());
+        }
+        return out;
+    }
+
+    /**
+     * 사람 기준 미리보기의 「끈」 그룹·역할(눈 아이콘, 2026-12-01)을 계산용 변경으로 얹는다 — ROLEGROUP·ROLE UPD useTp=N.
+     * 그래프 사본에만 쓰이고 초안·DB 는 바꾸지 않는다. 둘 다 비면 base 그대로.
+     */
+    static List<PermChange> withOff(List<PermChange> base, String offGroupIds, String offRoleIds) {
+        List<String> groups = PermTokens.parse(offGroupIds);
+        List<String> roles = PermTokens.parse(offRoleIds);
+        if (groups.isEmpty() && roles.isEmpty()) {
+            return base;
+        }
+        List<PermChange> out = new ArrayList<>(base);
+        for (String g : groups) {
+            out.add(new PermChange(PermChange.ROLEGROUP, g, "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        }
+        for (String role : roles) {
+            out.add(new PermChange(PermChange.ROLE, role, "", PermChange.UPD, null, null, Map.of("useTp", "N")));
         }
         return out;
     }
@@ -339,7 +359,7 @@ public class CommPermBenchService {
             return out;
         }
 
-        Explain e = explainer.explain(userId, objectId, graphs.draftChanges(source));
+        Explain e = explainer.explain(userId, objectId, withOff(graphs.draftChanges(source), r.getOffGroupIds(), r.getOffRoleIds()));
         if (e != null) {
             for (ButtonVerdict v : e.buttons()) {
                 List<String> allowedList = v.kind() == ButtonVerdict.Kind.POPUP ? objPopup : objBtn;

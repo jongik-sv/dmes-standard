@@ -140,6 +140,12 @@ button.pb-rtag:hover .pb-rchip, button.pb-rtag:focus-visible .pb-rchip { border-
 .pb-sub { margin: 0; font-size: 13px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .pb-sub .pb-small { font-weight: 400; }
 .pb-stack { display: flex; flex-direction: column; gap: 10px; }
+.pb-eye { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--color-text-muted); cursor: pointer; }
+.pb-eye:hover { background: var(--color-bg-hover, rgba(0,0,0,.06)); color: var(--color-text); }
+.pb-eye.is-off { color: var(--color-danger); }
+.pb-pick.is-offv > :not(.pb-eye) { opacity: .45; }
+.pb-offnote { display: flex; align-items: center; gap: 8px; margin: 6px 10px 0; padding: 4px 8px; border-radius: var(--radius-md); background: var(--color-warning-soft, #fff7e6); color: var(--color-text); font-size: 12px; }
+.pb-offnote > span { flex: 1; }
 .pb-rpick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pb-rpick button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border: 1px solid var(--color-border-light); border-radius: 13px; background: var(--color-bg); color: var(--color-text-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .pb-rpick button:hover { border-color: var(--color-border-strong); color: var(--color-text); }

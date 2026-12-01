@@ -375,6 +375,27 @@ class CommPermBenchServiceTest {
         }
 
         @Test
+        @DisplayName("사람 기준 끈 역할(offRoleIds) = 계산에만 사용 안 함 — 그 역할로 받던 화면이 안 보이고, 초안은 읽지 않는다")
+        void offRole() {
+            CommPermBenchSearchMenuTreeRequest r = req("u1", null, null);
+            r.setOffRoleIds("R1");
+            List<Map<String, Object>> menus = service().searchMenuTree(r);
+            assertThat(rowOf(menus, "MENU_ID", "M_A")).containsEntry("VISIBLE", "N");
+            assertThat(rowOf(service().searchMenuTree(req("u1", null, null)), "MENU_ID", "M_A")).containsEntry("VISIBLE", "Y");
+        }
+
+        @Test
+        @DisplayName("withOff — 끈 그룹·역할을 ROLEGROUP·ROLE UPD useTp=N 으로 뒤에 붙인다. 둘 다 비면 그대로")
+        void withOffChanges() {
+            List<PermChange> base = List.of(PermChange.link(PermChange.USER_GRP, "u1", "G1", PermChange.ADD));
+            assertThat(CommPermBenchService.withOff(base, "", null)).isSameAs(base);
+            List<PermChange> out = CommPermBenchService.withOff(base, "G1,G2", "R1");
+            assertThat(out).hasSize(4);
+            assertThat(out.get(1)).isEqualTo(new PermChange(PermChange.ROLEGROUP, "G1", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+            assertThat(out.get(3)).isEqualTo(new PermChange(PermChange.ROLE, "R1", "", PermChange.UPD, null, null, Map.of("useTp", "N")));
+        }
+
+        @Test
         @DisplayName("OBJ_USE_TP = 오브젝트 USE_TP(메뉴 셋 칸 앞), 폴더는 null")
         void objUseTp() {
             List<Map<String, Object>> menus = service().searchMenuTree(req(null, "R1", null));

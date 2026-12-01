@@ -183,11 +183,17 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
     },
     async searchMenuTree(p: SearchMenuTreeParams): Promise<SearchMenuTreeResult> {
       // menuTp 빈 값 = 모든 메뉴 셋(m23 D5)
-      const r = await call("searchMenuTree", { userId: p.userId ?? "", roleId: p.roleId ?? "", source: p.source, menuTp: p.menuTp ?? "" });
+      const r = await call("searchMenuTree", {
+        userId: p.userId ?? "", roleId: p.roleId ?? "", source: p.source, menuTp: p.menuTp ?? "",
+        ...(p.offGroupIds ? { offGroupIds: p.offGroupIds } : {}), ...(p.offRoleIds ? { offRoleIds: p.offRoleIds } : {}),
+      });
       return { menus: rowsOf(r.menus) };
     },
     async explain(p: ExplainParams): Promise<ExplainResult> {
-      const r = await call("explain", { userId: p.userId, objectId: p.objectId, source: p.source });
+      const r = await call("explain", {
+        userId: p.userId, objectId: p.objectId, source: p.source,
+        ...(p.offGroupIds ? { offGroupIds: p.offGroupIds } : {}), ...(p.offRoleIds ? { offRoleIds: p.offRoleIds } : {}),
+      });
       return { buttons: rowsOf(r.buttons), paths: rowsOf(r.paths) };
     },
     async searchRolePerm(p: SearchRolePermParams): Promise<SearchRolePermResult> {

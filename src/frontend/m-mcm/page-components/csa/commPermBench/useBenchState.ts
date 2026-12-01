@@ -36,7 +36,7 @@ import {
 } from "./model";
 import { PERM_SYSADMIN_ROLE_ID, type MenuSetChoice, type PermBenchApi, type PermChangeRow, type PermSource } from "./types";
 import { useOpenWith, type OpenWith } from "./nav";
-import { folderPermKey, roleTreeKey, useBenchData, userTreeKey, type BenchData, type FreshRoles } from "./useBenchData";
+import { folderPermKey, offSpec, roleTreeKey, useBenchData, userTreeKey, type BenchData, type FreshRoles } from "./useBenchData";
 import {
   changeKey,
   draftRoleIds,
@@ -232,6 +232,14 @@ export interface BenchView {
   menuRolePerm: RolePermMap | undefined;
 }
 
+export interface BenchOff {
+  groups: ReadonlySet<string>;
+  roles: ReadonlySet<string>;
+  objects: ReadonlySet<string>;
+}
+
+const NO_OFF: BenchOff = { groups: new Set(), roles: new Set(), objects: new Set() };
+
 export interface BenchState {
   sel: BenchSelection;
   data: BenchData;
@@ -253,6 +261,15 @@ export interface BenchState {
   isSysadmin: boolean;
   /** 등록 체크 전에 폴더 퍼미션 줄을 읽는 중(z2 F5) — 메뉴 칸 등록 체크를 끈다. */
   registerLoading: boolean;
+  /**
+   * 사람 기준 미리보기에서 끈 것(눈 아이콘, 2026-12-01). 그룹·역할은 서버가 계산에만 사용 안 함으로 얹고(초안·DB 그대로),
+   * 메뉴(오브젝트)는 미리보기 트리에서 뺀다. 사람·기준을 바꾸면 비운다. 역할 기준에서는 늘 비어 있다.
+   */
+  off: BenchOff;
+  /** off 의 그룹·역할 키 꼬리(offSpec). 비면 "". 미리보기 트리·explain 키에 붙인다. */
+  offSpec: string;
+  toggleOff: (kind: "group" | "role" | "object", id: string) => void;
+  clearOff: () => void;
   /** 고른 화면의 오브젝트 줄이 역할 줄 전부에 없을 때 그 폴더 읽기 상태(z2 F5). 줄이 있거나 해당 없음 = null. */
   objRowState: ObjRowState | null;
 }
@@ -582,6 +599,26 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   // ── 필요한 자료 읽기 ──────────────────────────────────────
   // epoch: 다시 읽기(reload)·다시 시도(retry)·초안 저장 뒤 지금 보는 것의 자료를 다시 요청한다(받은 키는 건너뛴다).
   const { by, userId, roleId, objectId, reveal, menuSet } = sel;
+  // 사람 기준 미리보기에서 끈 것(눈 아이콘). 주인(사람)이 바뀌거나 역할 기준이면 비어 있는 것으로 본다
+  const [offRaw, setOffRaw] = useState<{ owner: string | null; off: BenchOff }>({ owner: null, off: NO_OFF });
+  const offOwner = by === "person" ? userId : null;
+  const off = offOwner && offRaw.owner === offOwner ? offRaw.off : NO_OFF;
+  const offKey = offSpec(off);
+  const toggleOff = useCallback(
+    (kind: "group" | "role" | "object", id: string) => {
+      if (!offOwner) return;
+      setOffRaw((p) => {
+        const cur = p.owner === offOwner ? p.off : NO_OFF;
+        const field = kind === "group" ? "groups" : kind === "role" ? "roles" : "objects";
+        const next = new Set(cur[field]);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return { owner: offOwner, off: { ...cur, [field]: next } };
+      });
+    },
+    [offOwner],
+  );
+  const clearOff = useCallback(() => setOffRaw({ owner: null, off: NO_OFF }), []);
   const look: PermSource = phaseEdit && sel.source === "DRAFT" && draft.savedCount > 0 ? "DRAFT" : "CUR";
   // 보는 사람이 받은 역할(현재 + 초안) — 초안에서 더한 역할의 퍼미션도 읽는다
   const userRoles = useMemo(() => {
@@ -603,15 +640,17 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
     }
     if (by === "person" && userId) {
       ensureMenuTree(userTreeKey(userId, menuSet), "CUR", fresh);
+      // 끈 그룹·역할이 있으면 미리보기 트리를 따로 읽는다(서버가 계산에만 사용 안 함으로 얹는다)
+      if (offKey) ensureMenuTree(userTreeKey(userId, menuSet, offKey), "CUR", fresh);
       want.push(...userRoles);
     }
     ensureRolePerms(want, "CUR", fresh);
     ensureRolePerms(changedRoles, "CUR", fresh);
     if (look === "DRAFT") {
-      if (by === "person" && userId) ensureMenuTree(userTreeKey(userId, menuSet), "DRAFT", fresh);
+      if (by === "person" && userId) ensureMenuTree(userTreeKey(userId, menuSet, offKey), "DRAFT", fresh);
       else if (by === "role" && roleId) ensureMenuTree(roleTreeKey(roleId, menuSet), "DRAFT", fresh);
     }
-  }, [bench, epoch, by, userId, roleId, menuSet, userRoles, changedRoles, look, fresh, ensureMenuTree, ensureRolePerms]);
+  }, [bench, epoch, by, userId, roleId, menuSet, userRoles, changedRoles, look, fresh, offKey, ensureMenuTree, ensureRolePerms]);
 
   // 버튼 판정: 사람 기준은 그 사람(초안 보기면 서버 DRAFT 도). 역할 기준은 허용 값을 searchRolePerm 줄로, 오브젝트 사용 여부를
   // 메뉴 줄 OBJ_USE_TP 로 알므로 그 칸이 있으면 explain 을 부르지 않는다. 칸이 없으면(옛 서버) 아무 사람(첫 사람)으로 묻는다.
@@ -621,10 +660,10 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   useEffect(() => {
     if (!bench || !objectId) return;
     if (by === "person" && userId) {
-      ensureExplain(userId, objectId);
-      if (look === "DRAFT") ensureExplain(userId, objectId, "DRAFT");
+      ensureExplain(userId, objectId, "CUR", offKey);
+      if (look === "DRAFT") ensureExplain(userId, objectId, "DRAFT", offKey);
     } else if (by === "role" && roleTree && !roleRowKnowsUse && probeUserId) ensureExplain(probeUserId, objectId);
-  }, [bench, epoch, by, userId, objectId, probeUserId, roleTree, roleRowKnowsUse, look, ensureExplain]);
+  }, [bench, epoch, by, userId, objectId, probeUserId, roleTree, roleRowKnowsUse, look, offKey, ensureExplain]);
 
   // 원래 프로그램에서 넘어온 화면: 역할 트리가 오면 그 화면의 모듈·폴더를 펼친다(메뉴 칸 그리드가 그 줄로 스크롤한다)
   const { revealObject } = actions;
@@ -704,7 +743,7 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
   const view = useMemo<BenchView>(() => ({ bench: viewBench, rolePerms: viewRolePerms, menuRolePerm }), [viewBench, viewRolePerms, menuRolePerm]);
 
   return useMemo(
-    () => ({ sel, data, view, draft, actions, edit, look, canEdit, canLink: sel.phase >= 3, isSysadmin, registerLoading, objRowState }),
-    [sel, data, view, draft, actions, edit, look, canEdit, isSysadmin, registerLoading, objRowState],
+    () => ({ sel, data, view, draft, actions, edit, look, canEdit, canLink: sel.phase >= 3, isSysadmin, registerLoading, objRowState, off, offSpec: offKey, toggleOff, clearOff }),
+    [sel, data, view, draft, actions, edit, look, canEdit, isSysadmin, registerLoading, objRowState, off, offKey, toggleOff, clearOff],
   );
 }

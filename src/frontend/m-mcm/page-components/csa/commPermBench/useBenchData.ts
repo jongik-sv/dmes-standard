@@ -60,24 +60,52 @@ export interface BenchData {
   fetchFolderPerms: (roleId: string, menuFolderIds: readonly string[], fresh?: FreshRoles) => Promise<ReadonlyMap<string, RolePermRow> | "failed" | "stale">;
   /** 다 읽은 폴더 키(folderPermKey, CUR). */
   folderDone: ReadonlySet<string>;
-  ensureExplain: (userId: string, objectId: string, source?: PermSource) => void;
+  ensureExplain: (userId: string, objectId: string, source?: PermSource, spec?: string) => void;
 }
 
-export const explainKey = (userId: string, objectId: string): string => `${userId}|${objectId}`;
-/** 메뉴 트리 키. 셋은 꼭 준다(m23 D5 — 셋마다 다른 트리다). */
+/**
+ * 사람 기준 미리보기에서 끈(눈 아이콘) 그룹·역할의 키 꼬리 — `!g=G1,G2;r=R1`(정렬). 둘 다 비면 "" 라 키가 예전과 같다.
+ * 끈 것이 있으면 트리·explain 을 따로 읽는다(서버가 계산에만 사용 안 함으로 얹는다, 초안·DB 는 그대로).
+ */
+export interface OffSet {
+  groups: ReadonlySet<string>;
+  roles: ReadonlySet<string>;
+}
+export const offSpec = (off?: OffSet): string => {
+  const g = off ? [...off.groups].sort() : [];
+  const r = off ? [...off.roles].sort() : [];
+  return g.length || r.length ? `!g=${g.join(",")};r=${r.join(",")}` : "";
+};
+/** 키 꼬리 → 서버 인자. 꼬리가 없으면 빈 객체. */
+export function offParams(spec: string): { offGroupIds?: string; offRoleIds?: string } {
+  const m = /^!g=([^;]*);r=(.*)$/.exec(spec);
+  if (!m) return {};
+  return { ...(m[1] ? { offGroupIds: m[1] } : {}), ...(m[2] ? { offRoleIds: m[2] } : {}) };
+}
+/** 키에서 꼬리(`!…`)를 뗀다. */
+const splitSpec = (key: string, from: number): [string, string] => {
+  const at = key.indexOf("!", from);
+  return at < 0 ? [key, ""] : [key.slice(0, at), key.slice(at)];
+};
+
+export const explainKey = (userId: string, objectId: string, spec = ""): string => `${userId}|${objectId}${spec}`;
+/** explain 키 → OBJECT_ID(꼬리 없이). */
+export const explainObjectOf = (key: string): string => splitSpec(key.slice(key.indexOf("|") + 1), 0)[0];
+/** 메뉴 트리 키. 셋은 꼭 준다(m23 D5 — 셋마다 다른 트리다). 사람 트리는 끈 그룹·역할 꼬리(offSpec)를 붙일 수 있다. */
 export const roleTreeKey = (roleId: string, set: MenuSetChoice): string => `r:${roleId}#${set}`;
-export const userTreeKey = (userId: string, set: MenuSetChoice): string => `u:${userId}#${set}`;
+export const userTreeKey = (userId: string, set: MenuSetChoice, spec = ""): string => `u:${userId}#${set}${spec}`;
 
 const MENU_SETS: readonly MenuSetChoice[] = ["WEB", "MOBIL", "ALL"];
 
 /** 메뉴 트리 키 → 종류(r·u)·ID·셋. ID 에 #이 들어가도 되게 마지막 # 로 가른다. 모양이 틀리면 null. */
-export function parseTreeKey(key: string): { kind: "r" | "u"; id: string; set: MenuSetChoice } | null {
+export function parseTreeKey(key: string): { kind: "r" | "u"; id: string; set: MenuSetChoice; spec: string } | null {
   const kind = key.slice(0, 1);
   const at = key.lastIndexOf("#");
   if ((kind !== "r" && kind !== "u") || key.slice(1, 2) !== ":" || at < 2) return null;
-  const set = key.slice(at + 1) as MenuSetChoice;
+  const [setPart, spec] = splitSpec(key, at + 1);
+  const set = setPart.slice(at + 1) as MenuSetChoice;
   const id = key.slice(2, at);
-  return id && MENU_SETS.includes(set) ? { kind, id, set } : null;
+  return id && MENU_SETS.includes(set) ? { kind, id, set, spec } : null;
 }
 export const folderPermKey = (roleId: string, menuFolderId: string): string => `${roleId}@${menuFolderId}`;
 
@@ -242,7 +270,7 @@ export function useBenchData(api: PermBenchApi): BenchData {
       if (!k) return;
       // ALL = 모든 셋(서버에는 빈 menuTp)
       const menuTp = k.set === "ALL" ? "" : k.set;
-      once(source, "t", key, () => apiFor(fresh).searchMenuTree(k.kind === "u" ? { userId: k.id, source, menuTp } : { roleId: k.id, source, menuTp }), (res) =>
+      once(source, "t", key, () => apiFor(fresh).searchMenuTree(k.kind === "u" ? { userId: k.id, source, menuTp, ...offParams(k.spec) } : { roleId: k.id, source, menuTp }), (res) =>
         put(source, "trees", key, buildMenuTree(res.menus)),
       );
     },
@@ -341,10 +369,10 @@ export function useBenchData(api: PermBenchApi): BenchData {
   );
 
   const ensureExplain = useCallback(
-    (userId: string, objectId: string, source: PermSource = "CUR") => {
+    (userId: string, objectId: string, source: PermSource = "CUR", spec = "") => {
       if (!userId || !objectId) return;
-      const key = explainKey(userId, objectId);
-      once(source, "e", key, () => api.explain({ userId, objectId, source }), (res) => put(source, "explains", key, res));
+      const key = explainKey(userId, objectId, spec);
+      once(source, "e", key, () => api.explain({ userId, objectId, source, ...offParams(spec) }), (res) => put(source, "explains", key, res));
     },
     [api, once, put],
   );

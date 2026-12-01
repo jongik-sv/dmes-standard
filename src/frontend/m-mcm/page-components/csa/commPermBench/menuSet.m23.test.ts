@@ -33,7 +33,7 @@ import {
 import { BenchContext } from "./parts";
 import { PermCol } from "./PermCol";
 import type { MenuSetChoice, PermBenchApi, RolePermRow } from "./types";
-import { parseTreeKey, roleTreeKey, userTreeKey } from "./useBenchData";
+import { explainKey, explainObjectOf, offParams, offSpec, parseTreeKey, roleTreeKey, userTreeKey } from "./useBenchData";
 import { loadMenuSet, MENU_SET_KEY_PREFIX, useBenchState, type BenchState } from "./useBenchState";
 import { openBench } from "./nav";
 
@@ -208,8 +208,16 @@ describe("상태 — 트리 키·셋 실어 부르기·기억·오브젝트 단�
 
   it("트리 키에 셋이 든다 — 셋을 빼면 키를 읽지 않는다", () => {
     expect(roleTreeKey("R#1", "MOBIL")).toBe("r:R#1#MOBIL");
-    expect(parseTreeKey(roleTreeKey("R#1", "MOBIL"))).toEqual({ kind: "r", id: "R#1", set: "MOBIL" });
-    expect(parseTreeKey(userTreeKey("u1", "ALL"))).toEqual({ kind: "u", id: "u1", set: "ALL" });
+    expect(parseTreeKey(roleTreeKey("R#1", "MOBIL"))).toEqual({ kind: "r", id: "R#1", set: "MOBIL", spec: "" });
+    expect(parseTreeKey(userTreeKey("u1", "ALL"))).toEqual({ kind: "u", id: "u1", set: "ALL", spec: "" });
+    // 끈 그룹·역할 꼬리(눈 아이콘, 2026-12-01)
+    const spec = offSpec({ groups: new Set(["G2", "G1"]), roles: new Set(["R1"]) });
+    expect(spec).toBe("!g=G1,G2;r=R1");
+    expect(parseTreeKey(userTreeKey("u1", "WEB", spec))).toEqual({ kind: "u", id: "u1", set: "WEB", spec });
+    expect(offParams(spec)).toEqual({ offGroupIds: "G1,G2", offRoleIds: "R1" });
+    expect(offParams(offSpec({ groups: new Set(), roles: new Set(["R1"]) }))).toEqual({ offRoleIds: "R1" });
+    expect(offSpec({ groups: new Set(), roles: new Set() })).toBe("");
+    expect(explainObjectOf(explainKey("u1", "objA", spec))).toBe("objA");
     expect(parseTreeKey("r:R1")).toBeNull();
     expect(parseTreeKey("r:#WEB")).toBeNull();
   });

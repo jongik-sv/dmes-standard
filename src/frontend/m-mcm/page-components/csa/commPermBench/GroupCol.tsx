@@ -12,7 +12,7 @@ import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, periodOf, rolesOfGroup, sortRows } from "./model";
 import { groupGivesSysadmin, linkDiffKind, localDate } from "./draft";
 import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
-import { ColSort, LegacyIconButton, Panel, StatusTag, useBench } from "./parts";
+import { ColSort, LegacyIconButton, OffEye, Panel, StatusTag, useBench } from "./parts";
 
 const PERIOD_LABEL = "고른 사람을 종료일을 두고 그룹에 넣기(지원 근무)";
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 주는 그룹의 소속은 SYSADMIN 사용자만 바꿉니다";
@@ -20,7 +20,7 @@ const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 주는 그룹의 소�
 const EDIT_LABEL = "고른 역할 그룹 편집(이름·설명·사용 여부, 초안에 담김)";
 const ADD_LABEL = "역할 그룹 추가(초안에 담김)";
 
-export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod, onEditGroup, onAddGroup }: {
+export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod, onEditGroup, onAddGroup, off, onToggleOff }: {
   userId: string | null;
   groupId: string | null;
   canEdit: boolean;
@@ -33,6 +33,9 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
   onEditGroup?: (groupId: string) => void;
   /** 「역할 그룹 추가」 창(초안). 없거나 편집 권한이 없으면 원래 프로그램 링크. */
   onAddGroup?: () => void;
+  /** 사람 기준 미리보기에서 끈 그룹(눈 아이콘). 없으면 눈 아이콘을 그리지 않는다. */
+  off?: ReadonlySet<string>;
+  onToggleOff?: (groupId: string) => void;
 }) {
   const { bench, base, isSysadmin } = useBench();
   const user = userId ? bench.userById.get(userId) : undefined;
@@ -98,7 +101,7 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
         const soon = !ended && periodSoon(per?.end, today);
         const sysLock = !isSysadmin && (groupGivesSysadmin(base, gid) || groupGivesSysadmin(bench, gid));
         return (
-          <div key={gid} className={`pb-pick${on ? " is-on" : ""}`} style={ended ? { opacity: 0.55 } : undefined} title={g.ROLE_GROUP_DESC?.trim() || undefined}>
+          <div key={gid} className={`pb-pick${on ? " is-on" : ""}${mem && off?.has(gid) ? " is-offv" : ""}`} style={ended ? { opacity: 0.55 } : undefined} title={g.ROLE_GROUP_DESC?.trim() || undefined}>
             <span title={canEdit && sysLock ? SYS_LOCK : undefined}>
               <Checkbox
                 checked={mem}
@@ -139,6 +142,7 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
                 역할 {rolesOfGroup(bench, gid).length}개 · 사람 {fmtNum(g.USER_CNT)}명
               </small>
             </button>
+            {mem && onToggleOff && <OffEye off={!!off?.has(gid)} name={g.ROLE_GROUP_NM} onToggle={() => onToggleOff(gid)} />}
             {on && <span className="pb-pick__go">›</span>}
           </div>
         );

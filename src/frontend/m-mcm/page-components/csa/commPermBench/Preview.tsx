@@ -103,6 +103,8 @@ export interface PreviewProps {
   onRetry: () => void;
   onSetPerm: (btn: readonly string[], popup: readonly string[]) => void;
   onResetPerm: () => void;
+  /** 사람 기준에서 눈 아이콘으로 뺀 것 안내(그룹·역할·메뉴 수와 「모두 다시 넣기」). 없으면 그리지 않는다. */
+  offNote?: ReactNode;
 }
 
 interface ToolItem {
@@ -491,6 +493,7 @@ export const Preview = memo(function Preview(p: PreviewProps) {
 
   return (
     <Panel head={head}>
+      {p.offNote}
       <div className="pb-pad">
         <div className="pb-appwin">
           <div className="pb-appbar">

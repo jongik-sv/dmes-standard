@@ -5,7 +5,7 @@
  * 업무(역할·그룹) 이름을 읽으므로 화면 폴더에 둔다.
  */
 import { createContext, memo, useContext, type ReactNode } from "react";
-import { IconPencil } from "@tabler/icons-react";
+import { IconEye, IconEyeOff, IconPencil } from "@tabler/icons-react";
 import { Button } from "@dk-oasis/shared/form";
 import { SortToggle, type SortState } from "@dk-oasis/shared/sort-toggle";
 import { legacyTip, openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
@@ -129,6 +129,30 @@ export function FolderPen({ folderId, name, canLink }: { folderId: string; name:
       }}
     >
       <IconPencil size={13} stroke={2} aria-hidden />
+    </button>
+  );
+}
+
+/**
+ * 사람 기준 항목의 눈 아이콘(2026-12-01) — 켜짐 = 미리보기에 넣음, 꺼짐 = 미리보기에서 빼고 본다(초안·DB 는 그대로).
+ * 줄 고르기·체크로 번지지 않게 이벤트를 멈춘다(메뉴 칸 그리드 줄 클릭 포함).
+ */
+export function OffEye({ off, name, onToggle }: { off: boolean; name: string; onToggle: () => void }) {
+  const tip = off ? `「${name}」 미리보기에서 뺌 — 누르면 다시 넣습니다` : `「${name}」 미리보기에서 빼고 보기`;
+  return (
+    <button
+      type="button"
+      className={`pb-eye${off ? " is-off" : ""}`}
+      aria-label={tip}
+      aria-pressed={!off}
+      title={tip}
+      data-pb-stop="1"
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+    >
+      {off ? <IconEyeOff size={14} stroke={2} aria-hidden /> : <IconEye size={14} stroke={2} aria-hidden />}
     </button>
   );
 }
