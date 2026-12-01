@@ -314,20 +314,21 @@ main[hidden] { display: none !important; }
 <main class="page" id="scrReview" hidden>
   <div class="phead">
     <div><div class="crumb">검토 메모 (화면 아님)</div><h1>검토 중 — 팀 표준 권한 · 발령 반영</h1></div>
-    <span class="chip warn">미결정 D41 · D42 · D44</span><span class="chip ok">12-01 사용자 결정: 주 팀 = 인사 정보 즉시 반영 · 조직개편 = ERP 선행</span>
+    <span class="chip warn">미결정 D41 · D42</span><span class="chip ok">D44 결정: 팀이 바뀌면 팀 표준 자동 지정</span><span class="chip ok">12-01 사용자 결정: 주 팀 = 인사 정보 즉시 반영 · 조직개편 = ERP 선행</span>
     <span class="sp"></span>
     <span class="note">결정 전 검토 내용 · 정하면 화면 시안에 반영</span>
   </div>
     <section class="card" id="rv43">
-    <div class="card-h"><h2>D44 발령 반영 방식 설정 (자동 / 수동)</h2><span class="chip warn">미결정</span><span class="sp"></span><span class="note">2026-12-01 사용자 제안 · 화면 = 「팀 기본 권한」 「발령 반영 설정」</span></div>
+    <div class="card-h"><h2>D44 발령 반영 — 팀이 바뀌면 자동</h2><span class="chip ok">결정 12-01</span><span class="sp"></span><span class="note">2026-12-01 사용자 제안 · 화면 = 「팀 기본 권한」 「발령 반영 설정」</span></div>
     <div class="card-b">
       <ul class="l">
-        <li><b>까닭</b>: 발령 즉시 자동 반영은 책임 소재가 걱정 → 설정으로 자동 / 수동을 고름</li>
+        <li><b>12-01 사용자 결정: 팀이 바뀌면(부서 이동·입사) 팀 표준 권한을 자동 지정</b> → 입사 · 부서 이동 = 자동(사후 확인). 아래 설정은 남겨 두고, 수동 / 기한 자동은 조직개편 같은 때 시스템관리자가 잠시 바꾸는 비상용</li>
+        <li><b>처음 제안 까닭</b>: 발령 즉시 자동 반영은 책임 소재가 걱정 → 설정으로 자동 / 수동을 고름</li>
         <li><b>단위</b>: 발령 종류별 — 입사 · 부서 이동 = 「수동 / 자동(사후 확인) / 기한 자동(N일)」 · 퇴직 · 휴직 = 자동 고정(권한을 줄이는 쪽, 지금도 자동) · 겸직 = ERP 연동에 생기면 추가</li>
         <li><b>자동이어도 수동으로</b>: 새 부서 코드가 기준 정보에 없음 · 새 팀 기본 그룹 미등록 · 같은 날 대량 발령(기본 20건, 조직개편 의심)</li>
         <li><b>자동이 하는 일</b>: 새 팀 기본 그룹 추가(상시) · 옛 팀 기본 그룹 종료일 1개월 · 개인 추가 그대로 — 수동 「처리」 기본값과 같음</li>
         <li><b>책임 소재</b>: 설정 변경 = 시스템관리자만, 사유 · 이력 · 자동 반영마다 「자동 · 설정(변경자 · 일시) · 발령 번호」 기록 · 담당자가 「확인함」으로 사후 확인(확인자 기록) · 팀 표준 내용 = 팀 기본 권한 담당 · 발령 정확성 = ERP 인사</li>
-        <li><b>처음 값</b>: 입사 · 부서 이동 모두 수동 → 운영해 보고 자동 또는 기한 자동으로(참고 의견의 단계적 자동화와 같음)</li>
+        <li><b>처음 값</b>: 입사 · 부서 이동 모두 자동(사후 확인) — 12-01 결정. 책임 소재는 위 기록 · 「확인함」으로 남김</li>
       </ul>
     </div>
   </section>
@@ -1017,8 +1018,8 @@ main[hidden] { display: none !important; }
     });
   }
   // ── 발령 반영 방식(D44): 종류별 수동 / 자동(사후 확인) / 기한 자동 ──
-  const SET = { hire: "manual", move: "manual", days: 3, bulk: 20, by: "시스템관리자", at: "11/15" };
-  const SETHIST = [{ at: "11/15 10:00", chg: "입사 수동 · 부서 이동 수동 · 기한 3일", why: "처음 운영 — 수동으로 시작", by: "시스템관리자" }];
+  const SET = { hire: "auto", move: "auto", days: 3, bulk: 20, by: "시스템관리자", at: "12/01" };
+  const SETHIST = [{ at: "12/01 09:00", chg: "입사 자동(사후 확인) · 부서 이동 자동(사후 확인) · 기한 3일", why: "12-01 사용자 결정: 팀이 바뀌면(부서 이동·입사) 팀 표준 권한을 자동 지정(D44)", by: "시스템관리자" }, { at: "11/15 10:00", chg: "입사 수동 · 부서 이동 수동 · 기한 3일", why: "처음 운영 — 수동으로 시작", by: "시스템관리자" }];
   const MODE_NM = { manual: "수동", auto: "자동(사후 확인)", due: "기한 자동" };
   const TODAY = "12/01";
   const dueOf = (dt, n) => { const [mm, dd] = dt.split("/").map(Number); const d = new Date(2026, mm - 1, dd + n); return String(d.getMonth() + 1).padStart(2, "0") + "/" + String(d.getDate()).padStart(2, "0"); };
@@ -1395,6 +1396,7 @@ main[hidden] { display: none !important; }
   });
   $("bTeam").innerHTML = '<option value="">전체</option>' + TEAMS.map((t) => `<option value="${t.cd}">${esc(tName(t.cd))}</option>`).join("");
   addEventListener("hashchange", () => { if (location.hash === "#bench") renderBench(); });
+  autoRun(); // D44 결정: 팀이 바뀌면 자동 — 대기 중 발령을 열 때 반영(예외는 수동으로 남음)
   renderBench();
   render();
 })();
