@@ -165,7 +165,7 @@ export const MenuCol = memo(function MenuCol({
           return (
             <span className={`pb-mname${dim ? " is-dim" : ""}`} style={{ paddingLeft: row.LEVEL * 18 }}>
               {!row.OBJECT_ID && <span className="pb-tw" aria-hidden>{row.OPEN ? "▾" : "▸"}</span>}
-              <span className="pb-nmt">{row.NAME}</span>
+              <span className="pb-nmt" title={row.DESC ?? undefined}>{row.NAME}</span>
               {row.OBJECT_ID && <span className="pb-mono pb-faint">{row.OBJECT_ID}</span>}
               {row.SHOW_SET && row.MENU_TP && <span className={`pb-mset is-${row.MENU_TP.toLowerCase()}`}>{row.MENU_TP}</span>}
               {row.OBJECT_ID && menuPlacesBadge(row.MENU_CNT) && (

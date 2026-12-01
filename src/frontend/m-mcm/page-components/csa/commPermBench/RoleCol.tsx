@@ -154,7 +154,7 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
           const chg = linkDiffKind(wasIn.includes(r.ROLE_ID), on);
           const sysLock = !isSysadmin && r.ROLE_ID === PERM_SYSADMIN_ROLE_ID;
           return (
-            <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}`}>
+            <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}`} title={r.ROLE_DESC?.trim() || undefined}>
               <span title={canEdit && sysLock ? SYS_LOCK : undefined}>
                 <Checkbox
                   checked={on}
@@ -216,7 +216,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
       {list.map((r) => {
         const cur = r.ROLE_ID === roleId;
         return (
-          <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}`}>
+          <div key={r.ROLE_ID} className={`pb-pick${cur ? " is-on" : ""}`} title={r.ROLE_DESC?.trim() || undefined}>
             <button type="button" className="pb-pick__nm" onClick={() => onSelect(r.ROLE_ID)} aria-pressed={cur}>
               <span>
                 <RoleChip roleId={r.ROLE_ID} />

@@ -496,6 +496,8 @@ export interface MenuGridRow extends Record<string, unknown> {
   MENU_PLACES: string | null;
   /** 화면: 셋 칩을 보인다(「전체」 보기). */
   SHOW_SET: boolean;
+  /** 화면: 설명(메뉴 설명, 비면 오브젝트 프로그램 설명) — 이름 툴팁. 모듈·폴더는 null. */
+  DESC: string | null;
 }
 
 export interface FlattenMenuOptions {
@@ -534,6 +536,7 @@ export function flattenMenuRows(tree: MenuTree, o: FlattenMenuOptions): MenuGrid
           HIDDEN: isHidden(m), OBJ_UNUSED: objUseOf(m) ?? (o.objUnused ? o.objUnused(m.OBJECT_ID) : isObjUnused(m)),
           CHG: o.changeOf ? o.changeOf(m.OBJECT_ID) : null,
           MENU_TP: menuTpOf(m), MENU_CNT: m.MENU_CNT ?? null, MENU_PLACES: m.MENU_PLACES ?? null, SHOW_SET: !!o.showSet,
+          DESC: m.MENU_DESC?.trim() || null,
         });
         continue;
       }
@@ -546,7 +549,7 @@ export function flattenMenuRows(tree: MenuTree, o: FlattenMenuOptions): MenuGrid
       out.push({
         MENU_ID: m.MENU_ID, LEVEL: level, NAME: m.MENU_NM, OBJECT_ID: null, OPEN: open,
         REG: all.length && regCnt === all.length ? "Y" : regCnt > 0 ? "P" : "N", SCREEN_CNT: all.length, REG_CNT: regCnt, BTN_TXT: "",
-        HIDDEN: isHidden(m), OBJ_UNUSED: false, CHG: null, MENU_TP: null, MENU_CNT: null, MENU_PLACES: null, SHOW_SET: false,
+        HIDDEN: isHidden(m), OBJ_UNUSED: false, CHG: null, MENU_TP: null, MENU_CNT: null, MENU_PLACES: null, SHOW_SET: false, DESC: null,
       });
       if (open) visit(m.MENU_ID, level + 1);
     }

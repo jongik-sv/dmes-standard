@@ -242,7 +242,7 @@ public class CommPermBenchService {
                 out.add(new PermBenchMenusRow(m.menuId(), m.parentMenuId(), m.menuNm(), m.objectId(), m.sortSeq(),
                         m.showTp(), m.useTp(), "N", DenyReason.NO_ROLE.name(),
                         obj == null ? null : useTps.get(obj),
-                        m.folder() ? null : MenuSet.of(m.menuTp()), at == null ? null : at.size(), placesText(at, byId)).toRow());
+                        m.folder() ? null : MenuSet.of(m.menuTp()), at == null ? null : at.size(), placesText(at, byId), m.folder() ? null : trimToNull(m.desc())).toRow());
             }
             return out;
         }
@@ -267,9 +267,15 @@ public class CommPermBenchService {
             out.add(new PermBenchMenusRow(t.menuId(), t.parentMenuId(), t.menuNm(), t.objectId(), t.sortSeq(),
                     t.hidden() ? "N" : "Y", t.useTp(), yn(t.visible()), reason,
                     obj == null ? null : useTps.get(obj),
-                    t.folder() ? null : MenuSet.of(t.menuTp()), at == null ? null : at.size(), placesText(at, byId)).toRow());
+                    t.folder() ? null : MenuSet.of(t.menuTp()), at == null ? null : at.size(), placesText(at, byId), descOf(byId, t.menuId())).toRow());
         }
         return out;
+    }
+
+    /** 메뉴 줄 설명(메뉴 설명, 비면 오브젝트 프로그램 설명). 폴더·모르는 줄 = null. */
+    private static String descOf(Map<String, MenuRow> byId, String menuId) {
+        MenuRow m = menuId == null ? null : byId.get(menuId);
+        return m == null || m.folder() ? null : trimToNull(m.desc());
     }
 
     /** 내 초안에 ROLE ADD 로 들어 있는 새 역할인가(DB 에는 아직 없다). */

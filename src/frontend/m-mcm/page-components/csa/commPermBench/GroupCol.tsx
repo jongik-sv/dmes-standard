@@ -98,7 +98,7 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
         const soon = !ended && periodSoon(per?.end, today);
         const sysLock = !isSysadmin && (groupGivesSysadmin(base, gid) || groupGivesSysadmin(bench, gid));
         return (
-          <div key={gid} className={`pb-pick${on ? " is-on" : ""}`} style={ended ? { opacity: 0.55 } : undefined}>
+          <div key={gid} className={`pb-pick${on ? " is-on" : ""}`} style={ended ? { opacity: 0.55 } : undefined} title={g.ROLE_GROUP_DESC?.trim() || undefined}>
             <span title={canEdit && sysLock ? SYS_LOCK : undefined}>
               <Checkbox
                 checked={mem}
@@ -111,7 +111,7 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
               type="button"
               className="pb-pick__nm"
               disabled={!mem}
-              title={mem ? undefined : `${uname}이(가) 속하지 않은 그룹이라 고를 수 없습니다.`}
+              title={mem ? g.ROLE_GROUP_DESC?.trim() || undefined : `${uname}이(가) 속하지 않은 그룹이라 고를 수 없습니다.`}
               onClick={() => onSelect(gid)}
               aria-pressed={on}
             >
