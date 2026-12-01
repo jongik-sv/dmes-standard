@@ -8,7 +8,7 @@ import { memo, useState } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
 import { Button, Input } from "@dk-oasis/shared/form";
 import { changeKey, endPrevTeamRow } from "./draft";
-import { TEAM_TP_LABEL, deptName, hrExcluded, liveTeamsOf } from "./team";
+import { TEAM_TP_LABEL, deptName, hrExcluded, liveTeamsOf, mainNoStdNotice } from "./team";
 import { StatusTag, useBench } from "./parts";
 import type { BenchTeamRow, PermChangeRow } from "./types";
 
@@ -68,7 +68,7 @@ export const TeamTable = memo(function TeamTable({ userId, canEdit, onPutRows, o
   const rows = liveTeamsOf(base, userId);
   const excluded = hrExcluded(base.userById.get(userId)?.HR_ST);
   const groupNm = (g: string) => bench.groupById.get(g)?.ROLE_GROUP_NM ?? g;
-  const main = rows.find((r) => r.TEAM_TP === "MAIN");
+  const notice = excluded ? null : mainNoStdNotice(rows, bench.teams?.deptGroups);
   return (
     <div className="pb-teams" data-testid="pb-teams">
       <div className="pb-teams__h" title="인사 결과라 여기서 바꿀 수 없습니다. 이전 팀만 「바로 끝내기」를 할 수 있습니다">
@@ -76,9 +76,8 @@ export const TeamTable = memo(function TeamTable({ userId, canEdit, onPutRows, o
       </div>
       {!rows.length && <span className="pb-empty-note">팀 소속이 없습니다.</span>}
       {excluded && <div className="pb-teams__warn">휴직·퇴사 — 팀 표준 계산에서 빠집니다.</div>}
-      {!excluded && main && !(bench.teams?.deptGroups.get(main.DEPT_CD)?.length) && (
-        <div className="pb-teams__warn">주 팀의 팀 표준이 없어 팀 표준으로 받는 권한이 없습니다.</div>
-      )}
+      {notice === "none" && <div className="pb-teams__warn">주 팀의 팀 표준이 없어 팀 표준으로 받는 권한이 없습니다.</div>}
+      {notice === "others" && <div className="pb-teams__warn">주 팀의 팀 표준이 없습니다. 보조 · 이전 팀 표준으로 받는 권한만 있습니다.</div>}
       <ul>
         {rows.map((r) => {
           const now = bench.teams?.rowById.get(r.USER_TEAM_ID) ?? r;

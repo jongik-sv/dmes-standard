@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMockPermBenchApi } from "./bench.fixture";
 import { changeText, draftFromRows, endPrevTeamRow, historyTpLabel, historyValText, overlayBench, parseChangesJson, rebaseDraft, setDeptGroup, setLink, type ChangeNames } from "./draft";
 import { groupsOfUser, indexBench } from "./model";
-import { duplicateGroupsOf, effectiveGroupsOf, personalGroupsOf, teamSourceText, teamSourcesOf } from "./team";
+import { mainNoStdNotice, duplicateGroupsOf, effectiveGroupsOf, personalGroupsOf, teamSourceText, teamSourcesOf } from "./team";
 import { toTeamStd, withTeamStd } from "./teamList";
 import { toDraftChange } from "./types";
 
@@ -86,5 +86,16 @@ describe("팀 화면이 만든 초안", () => {
     const idx = await load();
     const d = setLink(new Map(), "USER_GRP", "zz-not-loaded", "RG_MDM_TEAM", false, true);
     expect(rebaseDraft(d, idx, new Map())).toBe(d);
+  });
+});
+
+describe("주 팀 표준 없음 안내", () => {
+  const row = (id: string, tp: "MAIN" | "SUB" | "PREV", dept: string, live = "Y") => ({ USER_TEAM_ID: id, TEAM_TP: tp, DEPT_CD: dept, LIVE_YN: live }) as never;
+  const dg = new Map([["D2", ["G1"]]]);
+  it("다른 살아 있는 팀이 그룹을 주면 others, 없으면 none, 주 팀에 표준이 있으면 null", () => {
+    expect(mainNoStdNotice([row("a", "MAIN", "D1"), row("b", "PREV", "D2")], dg)).toBe("others");
+    expect(mainNoStdNotice([row("a", "MAIN", "D1"), row("b", "PREV", "D2", "N")], dg)).toBe("none");
+    expect(mainNoStdNotice([row("a", "MAIN", "D1")], dg)).toBe("none");
+    expect(mainNoStdNotice([row("a", "MAIN", "D2")], dg)).toBeNull();
   });
 });

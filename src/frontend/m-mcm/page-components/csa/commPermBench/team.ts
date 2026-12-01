@@ -54,6 +54,14 @@ export const hrExcluded = (hrSt: string | null | undefined): boolean => hrSt ===
 /** 팀 소속 행(주 · 보조 · 이전 순). 살아 있지 않은 행은 뺀다. */
 export const liveTeamsOf = (idx: TeamIndex, userId: string): BenchTeamRow[] => (idx.teams?.byUser.get(userId) ?? []).filter((r) => r.LIVE_YN === "Y");
 
+/** 주 팀의 팀 표준이 없을 때 안내 종류. none = 어느 살아 있는 팀으로도 받는 그룹이 없음, others = 보조·이전 팀 표준으로만 받음, null = 안내 없음. */
+export function mainNoStdNotice(rows: readonly BenchTeamRow[], deptGroups: ReadonlyMap<string, readonly string[]> | undefined): "none" | "others" | null {
+  const live = rows.filter((r) => r.LIVE_YN === "Y");
+  const main = live.find((r) => r.TEAM_TP === "MAIN");
+  if (!main || deptGroups?.get(main.DEPT_CD)?.length) return null;
+  return live.some((r) => r !== main && deptGroups?.get(r.DEPT_CD)?.length) ? "others" : "none";
+}
+
 export interface TeamSource {
   deptCd: string;
   deptNm: string;
