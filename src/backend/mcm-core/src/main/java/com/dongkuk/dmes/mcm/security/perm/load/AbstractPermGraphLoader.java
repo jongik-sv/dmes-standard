@@ -8,6 +8,7 @@ import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.RoleMeta;
 import com.dongkuk.dmes.mcm.security.perm.RolePerm;
 import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
+import com.dongkuk.dmes.mcm.security.service.UserTeamPeriod;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,9 @@ import java.util.Set;
  *   <li>{@code loadForRoles} = 그 역할이 든 그룹의 사람 전부를 {@code loadForUsers} 범위로 싣고, 사람이 없어도 그 역할의 메타·퍼미션 행은 싣는다</li>
  *   <li>{@code loadAll} = 전부</li>
  *   <li>기간 밖 사람→그룹 소속(V31 START/END_ACTIVE_DATE)은 모든 범위에서 싣지 않는다(2026-11-30, 2단계 계약 Q5)</li>
+ *   <li>팀 경로(2026-12-01, 4단계 계약 §3.2): 사람→팀 소속(USER_TEAM, 살아 있는 줄 · 인사 제외 빼고, KST) · 팀→팀 표준
+ *       (DEPT_ROLEGROUP)을 같이 싣는다. 그래프의 userGroups = 개인 ∪ 팀 표준. {@code loadForRoles} 는 그룹 → 팀 → 소속 사람
+ *       (거꾸로 길)도 사람 범위에 넣는다</li>
  * </ul>
  * 메뉴 = 화면 메뉴(TB_MCM_SEC_MENU) + 폴더(TB_MCM_SEC_MENU_FLD). visible = MENU_VIEW_YN≠'N'. IN 목록은 {@value #CHUNK}개씩 나눈다.
  */
@@ -63,13 +67,17 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
     @Override
     public PermGraph loadForUsers(Set<String> userIds) {
         if (userIds == null) userIds = Set.of();
-        Map<String, Set<String>> userGroups = memberships(
+        Map<String, Set<String>> personal = memberships(
                 "SELECT USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S
                         + "TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (:ids)", userIds, LocalDateTime.now());
-        return build(userGroups, null);
+        Map<String, List<PermGraph.TeamLink>> teams = teamLinks(TEAM_SQL + " AND t.USER_ID IN (:ids)", userIds);
+        return build(personal, teams, deptGroups(deptsOf(teams)), null);
     }
 
-    /** 역할이 든 그룹의 사람 전부 범위. 사람이 없어도 그 역할 자체(메타·퍼미션 행)는 싣는다. */
+    /**
+     * 역할이 든 그룹의 사람 전부 범위. 사람이 없어도 그 역할 자체(메타·퍼미션 행)는 싣는다.
+     * 사람 = 그 그룹의 개인 소속 사람 + 그 그룹을 팀 표준으로 둔 팀에 살아 있는 소속이 있는 사람(인사 제외 빼고, 거꾸로 길).
+     */
     @Override
     public PermGraph loadForRoles(Set<String> roleIds) {
         if (roleIds == null) roleIds = Set.of();
@@ -83,34 +91,97 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
                         + "TB_MCM_SEC_USER_MAPPING WHERE ROLE_GROUP_ID IN (:ids)", groupIds, now);
         Set<String> userIds = new LinkedHashSet<>();
         groupUsers.values().forEach(userIds::addAll);
-        Map<String, Set<String>> userGroups = memberships(
+        // 거꾸로 길: 그룹 → 팀 표준 팀 → 그 팀에 살아 있는 소속 사람
+        Set<String> depts = new LinkedHashSet<>();
+        pairs("SELECT ROLE_GROUP_ID, DEPT_CD FROM " + S + "TB_MCM_SEC_DEPT_ROLEGROUP WHERE ROLE_GROUP_ID IN (:ids)", groupIds)
+                .values().forEach(depts::addAll);
+        userIds.addAll(teamLinks(TEAM_SQL + " AND t.DEPT_CD IN (:ids)", depts).keySet());
+
+        Map<String, Set<String>> personal = memberships(
                 "SELECT USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S
                         + "TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (:ids)", userIds, now);
-        return build(userGroups, roleIds);
+        Map<String, List<PermGraph.TeamLink>> teams = teamLinks(TEAM_SQL + " AND t.USER_ID IN (:ids)", userIds);
+        return build(personal, teams, deptGroups(deptsOf(teams)), roleIds);
     }
 
     @Override
     public PermGraph loadAll() {
-        Map<String, Set<String>> userGroups = memberships(
+        Map<String, Set<String>> personal = memberships(
                 "SELECT USER_ID, ROLE_GROUP_ID, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S + "TB_MCM_SEC_USER_MAPPING",
                 null, LocalDateTime.now());
+        Map<String, List<PermGraph.TeamLink>> teams = teamLinks(TEAM_SQL, null);
+        Map<String, Set<String>> deptGroups = pairs(
+                "SELECT DEPT_CD, ROLE_GROUP_ID FROM " + S + "TB_MCM_SEC_DEPT_ROLEGROUP", null);
         Map<String, Set<String>> groupRoles = pairs(
                 "SELECT ROLE_GROUP_ID, ROLE_ID FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING", null);
-        return new PermGraph(userGroups, groupRoles, roleMetas(null), groupMetas(null), loadObjects(),
+        return PermGraph.of(personal, teams, deptGroups, groupRoles, roleMetas(null), groupMetas(null), loadObjects(),
                 loadRolePerms(null), loadMenus());
     }
 
-    /** 사람→그룹에서 시작해 그룹→역할·메타·퍼미션을 좁혀 싣는다. extraRoles = 사람이 없어도 실을 역할. */
-    private PermGraph build(Map<String, Set<String>> userGroups, Set<String> extraRoles) {
+    /**
+     * 사람→그룹(개인 + 팀 표준)에서 시작해 그룹→역할·메타·퍼미션을 좁혀 싣는다. extraRoles = 사람이 없어도 실을 역할.
+     * 좁히는 그룹 = 합친 결과(그래프가 계산한 userGroups)의 그룹.
+     */
+    private PermGraph build(Map<String, Set<String>> personal, Map<String, List<PermGraph.TeamLink>> teams,
+                            Map<String, Set<String>> deptGroups, Set<String> extraRoles) {
+        PermGraph people = PermGraph.of(personal, teams, deptGroups, null, null, null, null, null, null);
         Set<String> groupIds = new LinkedHashSet<>();
-        userGroups.values().forEach(groupIds::addAll);
+        people.userGroups().values().forEach(groupIds::addAll);
         Map<String, Set<String>> groupRoles = pairs(
                 "SELECT ROLE_GROUP_ID, ROLE_ID FROM " + S + "TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_GROUP_ID IN (:ids)", groupIds);
         Set<String> roleIds = new LinkedHashSet<>();
         groupRoles.values().forEach(roleIds::addAll);
         if (extraRoles != null) roleIds.addAll(extraRoles);
-        return new PermGraph(userGroups, groupRoles, roleMetas(roleIds), groupMetas(groupIds), loadObjects(),
+        return PermGraph.of(people.personalGroups(), people.userTeams(), people.deptGroups(), groupRoles,
+                roleMetas(roleIds), groupMetas(groupIds), loadObjects(),
                 roleIds.isEmpty() ? Map.of() : loadRolePerms(roleIds), loadMenus());
+    }
+
+    // ── 팀 소속 · 팀 표준 ─────────────────────────────────────────────
+
+    /**
+     * 팀 소속 줄 + 그 사람의 인사 상태(사용자 줄이 없으면 NULL = 활성으로 본다). 조건은 호출측이 {@code AND …} 로 붙인다.
+     * 쉼표 조인 + {@code (+)}(SQL 작성 규칙).
+     */
+    static final String TEAM_SQL = "SELECT t.USER_ID, t.USER_TEAM_ID, t.DEPT_CD, t.TEAM_TP, t.START_ACTIVE_DATE, t.END_ACTIVE_DATE, u.HR_ST"
+            + " FROM " + S + "TB_MCM_SEC_USER_TEAM t, " + S + "TB_MCM_SEC_USER u"
+            + " WHERE u.USER_ID(+) = t.USER_ID";
+
+    /**
+     * 사람 → 살아 있는 팀 소속 줄(시작일 · ID 순). 살아 있음 = {@link UserTeamPeriod#live}(KST 지금, A7),
+     * 인사 제외(LEAVE · RETIRED, {@link UserTeamPeriod#hrExcluded})인 사람의 줄은 싣지 않는다(A6).
+     * {@link #keepUsage()} 와 상관없이 거른다 — 팀 경로는 옛 런타임에 없던 것이다.
+     */
+    private Map<String, List<PermGraph.TeamLink>> teamLinks(String sql, Collection<String> ids) {
+        LocalDateTime now = UserTeamPeriod.now();
+        List<Object[]> rows = new ArrayList<>(rows(sql, ids));
+        rows.sort(java.util.Comparator
+                .comparing((Object[] r) -> ldt(r[4]), java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+                .thenComparing(r -> str(r[1]), java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())));
+        Map<String, List<PermGraph.TeamLink>> out = new LinkedHashMap<>();
+        for (Object[] r : rows) {
+            String userId = str(r[0]);
+            LocalDateTime start = ldt(r[4]);
+            LocalDateTime end = ldt(r[5]);
+            if (userId == null || str(r[2]) == null || UserTeamPeriod.hrExcluded(str(r[6]))
+                    || !UserTeamPeriod.live(start, end, now)) {
+                continue;
+            }
+            out.computeIfAbsent(userId, k -> new ArrayList<>())
+                    .add(new PermGraph.TeamLink(str(r[1]), str(r[2]), str(r[3]), start, end));
+        }
+        return out;
+    }
+
+    private static Set<String> deptsOf(Map<String, List<PermGraph.TeamLink>> teams) {
+        Set<String> out = new LinkedHashSet<>();
+        teams.values().forEach(ls -> ls.forEach(t -> out.add(t.deptCd())));
+        return out;
+    }
+
+    /** 팀 → 팀 표준 그룹(그 팀들만). */
+    private Map<String, Set<String>> deptGroups(Set<String> depts) {
+        return pairs("SELECT DEPT_CD, ROLE_GROUP_ID FROM " + S + "TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD IN (:ids)", depts);
     }
 
     // ── 공통 읽기 ─────────────────────────────────────────────────────

@@ -15,7 +15,7 @@ import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.account.AccountState;
 import com.dongkuk.dmes.mcm.security.account.McmAccount;
 import com.dongkuk.dmes.mcm.security.password.PasswordPolicyEvaluator;
-import com.dongkuk.dmes.mcm.security.service.ActiveMemberships;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -80,7 +80,10 @@ public class McmAuthService extends AuthService {
     private final int maxLoginFailures;
     private final List<Long> sysadminLockMinutes;
     private final Clock clock;
+    /** 받는 그룹(개인 소속 ∪ 팀 표준, D46). 팀 저장소 없이 만든 시험 경로 = 개인 소속만. */
+    private final EffectiveMemberships memberships;
 
+    /** 받는 그룹 = 개인 ∪ 팀 표준(4단계, {@link EffectiveMemberships}). */
     @Autowired
     public McmAuthService(JwtTokenProvider tokenProvider,
                           PasswordEncoder passwordEncoder,
@@ -91,10 +94,44 @@ public class McmAuthService extends AuthService {
                           McmSecUserRepository accounts,
                           PasswordPolicyEvaluator passwordPolicy,
                           SysadminLockAlert sysadminLockAlert,
-                          @Value("${mcm.security.sysadmin-lock-minutes:15,30,60}") List<Long> sysadminLockMinutes) {
+                          @Value("${mcm.security.sysadmin-lock-minutes:15,30,60}") List<Long> sysadminLockMinutes,
+                          EffectiveMemberships memberships) {
         this(tokenProvider, passwordEncoder, secUserRepository, properties, secUserMappingRepository,
                 secRoleGroupMappingRepository, accounts, passwordPolicy, sysadminLockAlert, sysadminLockMinutes,
-                Clock.system(KST));
+                Clock.system(KST), memberships);
+    }
+
+    /** 개인 소속만(팀 경로 없음) — 시험 경로. */
+    public McmAuthService(JwtTokenProvider tokenProvider,
+                          PasswordEncoder passwordEncoder,
+                          SecUserRepository secUserRepository,
+                          CactusProperties properties,
+                          SecUserMappingRepository secUserMappingRepository,
+                          SecRoleGroupMappingRepository secRoleGroupMappingRepository,
+                          McmSecUserRepository accounts,
+                          PasswordPolicyEvaluator passwordPolicy,
+                          SysadminLockAlert sysadminLockAlert,
+                          List<Long> sysadminLockMinutes) {
+        this(tokenProvider, passwordEncoder, secUserRepository, properties, secUserMappingRepository,
+                secRoleGroupMappingRepository, accounts, passwordPolicy, sysadminLockAlert, sysadminLockMinutes,
+                Clock.system(KST), null);
+    }
+
+    /** 개인 소속만(팀 경로 없음) · 시계 고정 — 시험 경로. */
+    McmAuthService(JwtTokenProvider tokenProvider,
+                   PasswordEncoder passwordEncoder,
+                   SecUserRepository secUserRepository,
+                   CactusProperties properties,
+                   SecUserMappingRepository secUserMappingRepository,
+                   SecRoleGroupMappingRepository secRoleGroupMappingRepository,
+                   McmSecUserRepository accounts,
+                   PasswordPolicyEvaluator passwordPolicy,
+                   SysadminLockAlert sysadminLockAlert,
+                   List<Long> sysadminLockMinutes,
+                   Clock clock) {
+        this(tokenProvider, passwordEncoder, secUserRepository, properties, secUserMappingRepository,
+                secRoleGroupMappingRepository, accounts, passwordPolicy, sysadminLockAlert, sysadminLockMinutes,
+                clock, null);
     }
 
     McmAuthService(JwtTokenProvider tokenProvider,
@@ -107,8 +144,10 @@ public class McmAuthService extends AuthService {
                    PasswordPolicyEvaluator passwordPolicy,
                    SysadminLockAlert sysadminLockAlert,
                    List<Long> sysadminLockMinutes,
-                   Clock clock) {
+                   Clock clock,
+                   EffectiveMemberships memberships) {
         super(tokenProvider, passwordEncoder, secUserRepository, properties);
+        this.memberships = memberships != null ? memberships : EffectiveMemberships.personalOnly(secUserMappingRepository);
         this.secUserMappingRepository = secUserMappingRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
         this.tokenProvider = tokenProvider;
@@ -124,8 +163,8 @@ public class McmAuthService extends AuthService {
 
     @Override
     protected List<String> loadUserRoles(String userId) {
-        // 지금 유효한 소속만(D26) — 로그인·토큰 갱신의 ROLE_ 클레임이 여기서 나온다
-        List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now(clock));
+        // 지금 받는 그룹(개인 소속 D26 ∪ 팀 표준 D46) — 로그인·토큰 갱신의 ROLE_ 클레임이 여기서 나온다
+        List<String> roleGroupIds = List.copyOf(memberships.roleGroupIds(userId, LocalDateTime.now(clock)));
         if (roleGroupIds.isEmpty()) return List.of();
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(roleGroupIds);
         if (roleIds == null || roleIds.isEmpty()) return List.of();

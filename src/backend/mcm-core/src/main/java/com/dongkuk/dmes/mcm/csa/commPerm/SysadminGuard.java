@@ -96,6 +96,10 @@ public class SysadminGuard {
     /** SYSADMIN 전용 오브젝트 — 이 오브젝트의 퍼미션을 역할에 주고 빼는 일은 SYSADMIN 만 한다(m19). */
     public static final Set<String> SYSADMIN_ONLY_OBJECTS = Set.of("dbViewer");
 
+    /** 민감한 그룹(SYSADMIN 역할 · SYSADMIN 전용 오브젝트 퍼미션 역할이 든 그룹)을 팀 표준에 넣으려 했다(4단계 계약 §3.4 · §3.5). */
+    public static final String PERM_TEAM_STD_SENSITIVE = "PERM_TEAM_STD_SENSITIVE";
+    public static final String TEAM_STD_SENSITIVE_MSG = "시스템관리자 · 민감 권한이 든 역할 그룹은 팀 표준에 넣을 수 없습니다";
+
     static final int LOCK_WAIT_SEC = 10;
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
@@ -551,10 +555,48 @@ public class SysadminGuard {
             String g = row[0] == null ? null : String.valueOf(row[0]);
             String r = row[1] == null ? null : String.valueOf(row[1]);
             if (g == null || r == null || !wanted.contains(g)) continue;
-            if (isSysadminRoleId(r) || withObj.contains(r.trim())) hit.add(g);
+            if (isSensitiveRole(r, withObj)) hit.add(g);
         }
         for (String g : groupIds) if (g != null && hit.contains(g.trim())) out.add(g);
         return out;
+    }
+
+    // ── 팀 표준 금지(4단계 D46 보완) ─────────────────────────────────
+
+    /**
+     * 역할 하나가 민감한가 — SYSADMIN 역할(별칭 포함) 또는 withSysadminOnlyObjects(= {@link #rolesWithSysadminOnlyObjects}) 에 든 역할.
+     * withSysadminOnlyObjects 는 대소문자 무시 집합을 준다.
+     */
+    public static boolean isSensitiveRole(String roleId, Set<String> withSysadminOnlyObjects) {
+        if (roleId == null) return false;
+        return isSysadminRoleId(roleId)
+                || (withSysadminOnlyObjects != null && withSysadminOnlyObjects.contains(roleId.trim()));
+    }
+
+    /** 그룹의 역할 목록으로 본 민감한 그룹 — 역할 하나라도 {@link #isSensitiveRole} 이면 true. 그룹 → 역할 자료를 이미 가진 쪽(그래프 등)이 쓴다. */
+    public static boolean isSensitiveGroup(java.util.Collection<String> roleIdsOfGroup, Set<String> withSysadminOnlyObjects) {
+        if (roleIdsOfGroup == null) return false;
+        for (String r : roleIdsOfGroup) {
+            if (isSensitiveRole(r, withSysadminOnlyObjects)) return true;
+        }
+        return false;
+    }
+
+    /** 이 그룹을 팀 표준에 넣으면 안 되는가(지금 DB 기준) — 민감한 그룹이면 true. */
+    public boolean isTeamStdForbidden(String groupId) {
+        return groupId != null && !sensitiveGroups(Set.of(groupId)).isEmpty();
+    }
+
+    /**
+     * 팀 표준에 넣을 그룹 검사 — 민감한 그룹이 하나라도 있으면 「PERM_TEAM_STD_SENSITIVE: 문구 (그룹, …)」로 거절한다.
+     * 팀 기본 권한 화면 저장 · 작업대 DEPT_GRP ADD · 역할 그룹 화면(팀 표준에 쓰인 그룹에 민감 역할 더하기)이 같이 쓴다.
+     */
+    public void requireTeamStdAllowed(java.util.Collection<String> groupIds) {
+        if (groupIds == null || groupIds.isEmpty()) return;
+        Set<String> bad = sensitiveGroups(groupIds);
+        if (bad.isEmpty()) return;
+        throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                PERM_TEAM_STD_SENSITIVE + ": " + TEAM_STD_SENSITIVE_MSG + " (" + String.join(", ", new TreeSet<>(bad)) + ")");
     }
 
     private static boolean containsIgnoreCase(Set<String> ids, String id) {

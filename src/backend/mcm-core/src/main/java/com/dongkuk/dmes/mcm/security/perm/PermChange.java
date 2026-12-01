@@ -16,6 +16,8 @@ import java.util.Map;
  *   <li>ROLE_OBJ: key1=roleId, key2=objectId, btnPerm·popupPerm = 쉼표 구분 코드</li>
  *   <li>ROLE: key1=roleId, key2="", 값은 attrs(roleNm·roleDesc·roleKindTp·exceptRsn·useTp)</li>
  *   <li>ROLEGROUP: key1=groupId, key2="", 값은 attrs(roleGroupNm·roleGroupDesc, UPD 는 useTp 도). UPD 는 보낸 칸만 바꾼다</li>
+ *   <li>DEPT_GRP: key1=deptCd, key2=groupId(팀 표준, ADD · DEL)</li>
+ *   <li>USER_TEAM: key1=userTeamId, key2="", UPD 만 — attrs endDate(yyyy-MM-dd)</li>
  * </ul>
  * USER_GRP 의 기간은 attrs(startDate·endDate·periodRsn, yyyy-MM-dd)로 싣는다.
  *
@@ -32,6 +34,10 @@ public record PermChange(String tp, String key1, String key2, String op,
     public static final String UPD = "UPD";
     public static final String ROLE = "ROLE";
     public static final String ROLEGROUP = "ROLEGROUP";
+    /** 팀 표준 줄: key1=DEPT_CD, key2=ROLE_GROUP_ID, ADD · DEL(4단계 계약 §3.5 — 적용은 E4). */
+    public static final String DEPT_GRP = "DEPT_GRP";
+    /** 팀 소속 줄: key1=USER_TEAM_ID, UPD 만(attrs endDate, PREV 종료일 당기기 — 적용은 E4). */
+    public static final String USER_TEAM = "USER_TEAM";
     /** ROLE UPD attrs retireTp — 합치기·나누기. */
     public static final String RETIRE_MERGE = "MERGE";
     public static final String RETIRE_SPLIT = "SPLIT";

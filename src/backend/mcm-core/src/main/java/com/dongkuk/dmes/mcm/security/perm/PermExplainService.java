@@ -24,6 +24,8 @@ import java.util.Set;
  *       초안 저장·읽기는 작업대(b-레인)가 맡고 여기에는 변경 목록만 넘긴다</li>
  *   <li>CUR 범위 = 사람 기준 {@code loadForUsers}, 역할 기준 {@code loadForRoles}. DRAFT = {@code loadAll}
  *       (초안이 새로 붙인 그룹·역할의 연결이 좁힌 범위 밖일 수 있어서)</li>
+ *   <li>허용 경로의 받은 길(via) = 개인 소속 · 팀 표준(2026-12-01 4단계). 팀이면 「팀 {팀 이름} 표준(주 · 보조 · 이전 ~MM/DD)」.
+ *       팀 이름 = TB_MCM_DEPT_INFO.DEPT_NM(없으면 DEPT_CD)</li>
  *   <li>메뉴 트리 = 지금 런타임 {@code SecUserService.getMyMenus} 규칙과 같다(순서는 {@code tree} 주석).
  *       숨김(hidden) = 그 줄 자신의 MENU_VIEW_YN='N'(보이는 줄도 숨김 표시로 내려간다, SHOW_TP)</li>
  * </ul>
@@ -65,7 +67,52 @@ public class PermExplainService {
     /** 사람×오브젝트 설명. */
     public Explain explain(String userId, String objectId, List<PermChange> draft) {
         if (userId == null || objectId == null) throw new IllegalArgumentException("userId·objectId 는 비울 수 없다");
-        return resolver.explain(userGraph(userId, draft), userId, objectId);
+        PermGraph g = userGraph(userId, draft);
+        return withVia(g, userId, resolver.explain(g, userId, objectId));
+    }
+
+    /** 허용 경로마다 그 그룹을 받은 길(개인 · 팀 표준)을 붙인다. 팀 이름은 필요한 팀만 한 번 읽는다. */
+    Explain withVia(PermGraph g, String userId, Explain e) {
+        if (e == null || e.paths().isEmpty()) return e;
+        Set<String> depts = new java.util.LinkedHashSet<>();
+        for (ExplainPath p : e.paths()) {
+            for (PermGraph.Via v : g.via(userId, p.roleGroupId())) {
+                if (v.team() != null) depts.add(v.team().deptCd());
+            }
+        }
+        Map<String, String> names = depts.isEmpty() ? Map.of() : deptNames(depts);
+        List<ExplainPath> paths = new ArrayList<>(e.paths().size());
+        for (ExplainPath p : e.paths()) {
+            List<ExplainPath.Via> via = new ArrayList<>();
+            for (PermGraph.Via v : g.via(userId, p.roleGroupId())) {
+                PermGraph.TeamLink t = v.team();
+                if (t == null) {
+                    via.add(new ExplainPath.Via(v.kind(), null, null, null, null, PERSONAL_LABEL));
+                } else {
+                    String nm = names.get(t.deptCd());
+                    via.add(new ExplainPath.Via(v.kind(), t.deptCd(), nm, t.teamTp(), t.end(),
+                            teamLabel(nm, t.deptCd(), t.teamTp(), t.end())));
+                }
+            }
+            paths.add(p.withVia(via));
+        }
+        return new Explain(e.userId(), e.objectId(), e.visible(), e.objectReason(), e.buttons(), paths);
+    }
+
+    static final String PERSONAL_LABEL = "개인 소속";
+    private static final java.time.format.DateTimeFormatter MM_DD = java.time.format.DateTimeFormatter.ofPattern("MM/dd");
+
+    /** 「팀 {팀 이름 또는 코드} 표준({주 · 보조 · 이전}[ ~MM/DD])」. 종료일이 있으면 붙인다(SUB · PREV 는 늘 있다). */
+    public static String teamLabel(String deptNm, String deptCd, String teamTp, java.time.LocalDateTime end) {
+        String name = deptNm == null || deptNm.isBlank() ? deptCd : deptNm;
+        String tp = switch (teamTp == null ? "" : teamTp) {
+            case "MAIN" -> "주";
+            case "SUB" -> "보조";
+            case "PREV" -> "이전";
+            default -> teamTp == null ? "" : teamTp;
+        };
+        String until = end == null ? "" : " ~" + end.format(MM_DD);
+        return "팀 " + name + " 표준(" + tp + until + ")";
     }
 
     /** 사람 기준 메뉴 트리(폴더 + 화면). 줄 순서 = 그래프 메뉴 순서(폴더 MENU_SEQ, 그다음 화면 MENU_SEQ — 2026-11-27 FULL_SEQ 삭제). */
@@ -223,6 +270,22 @@ public class PermExplainService {
             List<Object[]> rows = em.createNativeQuery("SELECT MENU_ID, MENU_NM, LPAD(CAST(MENU_SEQ AS VARCHAR2(30)), 8, '0') FROM MCMAPUSER." + t).getResultList();
             for (Object[] r : rows) {
                 if (r[0] != null) out.putIfAbsent(r[0].toString(), new MenuLabel(str(r[1]), str(r[2]), folder));
+            }
+        }
+        return out;
+    }
+
+    /** 팀 코드 → 팀 이름(TB_MCM_DEPT_INFO.DEPT_NM). 이름이 없는 팀은 빠진다. 시험에서 바꿔 끼울 수 있게 열어 둔다. */
+    @SuppressWarnings("unchecked")
+    protected Map<String, String> deptNames(Set<String> deptCds) {
+        Map<String, String> out = new HashMap<>();
+        List<String> ids = new ArrayList<>(deptCds);
+        for (int i = 0; i < ids.size(); i += 900) {
+            List<Object[]> rows = em.createNativeQuery("SELECT DEPT_CD, DEPT_NM FROM MCMAPUSER.TB_MCM_DEPT_INFO WHERE DEPT_CD IN (:ids)")
+                    .setParameter("ids", ids.subList(i, Math.min(i + 900, ids.size())))
+                    .getResultList();
+            for (Object[] r : rows) {
+                if (r[0] != null && r[1] != null) out.put(r[0].toString(), r[1].toString());
             }
         }
         return out;

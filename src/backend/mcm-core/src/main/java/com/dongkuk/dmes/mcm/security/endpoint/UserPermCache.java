@@ -17,6 +17,8 @@ import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermResolver;
 import com.dongkuk.dmes.mcm.security.perm.RoleMeta;
 import com.dongkuk.dmes.mcm.security.service.ActiveMemberships;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
+import com.dongkuk.dmes.mcm.security.service.UserTeamPeriod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +50,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>요청마다 {@code O(1)} lookup ({@code Set.contains}).</li>
  *   <li>TTL 10분. 만료 후 첫 요청 시 동기 재로드.</li>
  *   <li>소속 기간(D26): 지금 유효한 소속만 본다. 그 사람 소속이 TTL 안에 시작하거나 끝나면 그 시각에 만료한다.
+ *       받는 그룹 = 개인 소속 ∪ 팀 표준({@link EffectiveMemberships}, D46) — 팀 소속 줄의 시작 · 종료도 만료 시각에 넣는다.
  *       v2 계산은 그 사람에게 걸린 역할 그룹·역할·오브젝트의 사용 기간도 같게 본다(옛 계산은 그 기간을 쓰지 않는다).</li>
  *   <li>{@link RoleChangedEvent} 시 전체 무효화 (단일 인스턴스 가정). 발행 즉시 한 번, 트랜잭션이 끝난 뒤 한 번 더 —
  *       커밋 전에 발행되면 그 사이 다른 요청이 옛 값을 다시 넣을 수 있다.</li>
@@ -100,6 +103,8 @@ public class UserPermCache {
     /** perm-bench r3 — v2 계산(그래프 + resolver). null 이면 옛 계산(legacy). */
     private final PermGraphLoader permGraphLoader;
     private final PermResolver permResolver;
+    /** 받는 그룹(개인 ∪ 팀 표준). 옛 생성자 = 개인 소속만. */
+    private final EffectiveMemberships memberships;
 
     /** 옛 계산(legacy) 전용 — 시험과 되돌림 경로. */
     public UserPermCache(SecUserMappingRepository secUserMappingRepository,
@@ -112,7 +117,25 @@ public class UserPermCache {
                 secPermRepository, sysadminFreepass, "legacy", null, null);
     }
 
-    /** perm-bench r3 — {@code mcm.security.perm-model=v2}(기본)이면 PermGraphLoader + PermResolver 로 키를 만든다(D24). */
+    /** perm-bench r3 — 팀 경로 없이(개인 소속만) v2 · legacy 를 고른다. 시험 경로. */
+    public UserPermCache(SecUserMappingRepository secUserMappingRepository,
+                         SecRoleGroupMappingRepository secRoleGroupMappingRepository,
+                         SecRoleMappingRepository secRoleMappingRepository,
+                         SecObjRepository secObjRepository,
+                         SecPermRepository secPermRepository,
+                         boolean sysadminFreepass,
+                         String permModel,
+                         PermGraphLoader permGraphLoader,
+                         PermResolver permResolver) {
+        this(secUserMappingRepository, secRoleGroupMappingRepository, secRoleMappingRepository, secObjRepository,
+                secPermRepository, sysadminFreepass, permModel, permGraphLoader, permResolver,
+                EffectiveMemberships.personalOnly(secUserMappingRepository));
+    }
+
+    /**
+     * perm-bench r3 — {@code mcm.security.perm-model=v2}(기본)이면 PermGraphLoader + PermResolver 로 키를 만든다(D24).
+     * 4단계 — 받는 그룹 = {@link EffectiveMemberships}(개인 ∪ 팀 표준).
+     */
     @Autowired
     public UserPermCache(SecUserMappingRepository secUserMappingRepository,
                          SecRoleGroupMappingRepository secRoleGroupMappingRepository,
@@ -122,7 +145,9 @@ public class UserPermCache {
                          @Value("${mcm.security.sysadmin-freepass:false}") boolean sysadminFreepass,
                          @Value("${mcm.security.perm-model:v2}") String permModel,
                          PermGraphLoader permGraphLoader,
-                         PermResolver permResolver) {
+                         PermResolver permResolver,
+                         EffectiveMemberships memberships) {
+        this.memberships = memberships != null ? memberships : EffectiveMemberships.personalOnly(secUserMappingRepository);
         boolean v2 = "v2".equalsIgnoreCase(permModel == null ? "" : permModel.trim());
         this.permGraphLoader = v2 ? permGraphLoader : null;
         this.permResolver = v2 ? permResolver : null;
@@ -155,11 +180,12 @@ public class UserPermCache {
             // 만료는 빌드 전 시각 기준 — 빌드 중에 소속이 시작·종료해도 다음 조회가 다시 만든다
             long startedAt = System.currentTimeMillis();
             LocalDateTime now = LocalDateTime.now();
-            LocalDateTime membershipChange =
-                    ActiveMemberships.nextChange(secUserMappingRepository.findByUserId(userId), now);
+            // 소속(개인 · 팀) 바뀜은 KST 시계로 판정한다(A7) — 같은 시계의 지금과 빼야 수명이 맞다
+            LocalDateTime kstNow = UserTeamPeriod.now();
+            LocalDateTime membershipChange = memberships.nextChange(userId, kstNow).orElse(null);
             Built built = build(userId, now);
             Entry entry = new Entry(built.perms(),
-                    startedAt + lifeMillis(now, membershipChange, built.nextChange()));
+                    startedAt + Math.min(lifeMillis(kstNow, membershipChange), lifeMillis(now, built.nextChange())));
             if (generation.get() == gen) {
                 cache.put(userId, entry);
                 // 확인과 넣기 사이에 무효화가 지나갔으면 도로 뺀다
@@ -253,8 +279,8 @@ public class UserPermCache {
     }
 
     private Set<PermKey> buildLegacy(String userId) {
-        // step 1: USER → ROLE_GROUP (지금 유효한 소속만)
-        List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now());
+        // step 1: USER → ROLE_GROUP (지금 유효한 개인 소속 ∪ 팀 표준)
+        List<String> roleGroupIds = List.copyOf(memberships.roleGroupIds(userId));
         if (roleGroupIds.isEmpty()) return Set.of();
 
         // step 2: ROLE_GROUP → ROLE

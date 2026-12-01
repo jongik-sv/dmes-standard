@@ -21,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -88,6 +87,8 @@ public class SecUserService {
     /** perm-bench r3 — v2 계산(그래프 + resolver). null 이면 옛 계산(legacy). */
     private final PermGraphLoader permGraphLoader;
     private final PermResolver permResolver;
+    /** 받는 그룹(개인 ∪ 팀 표준, D46). 옛 생성자 = 개인 소속만. */
+    private final EffectiveMemberships memberships;
 
     /** 옛 계산(legacy) 전용 — 시험과 되돌림 경로. */
     public SecUserService(SecUserMappingRepository secUserMappingRepository,
@@ -102,7 +103,27 @@ public class SecUserService {
                 menuCatalog, secMenuFldLovRepository, securityIdentity, sysadminFreepass, "legacy", null, null);
     }
 
-    /** perm-bench r3 — {@code mcm.security.perm-model=v2}(기본)이면 버튼·메뉴 거르기를 PermGraphLoader + PermResolver 로 한다(D24). */
+    /** perm-bench r3 — 팀 경로 없이(개인 소속만) v2 · legacy 를 고른다. 시험 경로. */
+    public SecUserService(SecUserMappingRepository secUserMappingRepository,
+                          SecRoleGroupMappingRepository secRoleGroupMappingRepository,
+                          SecRoleMappingRepository secRoleMappingRepository,
+                          SecPermRepository secPermRepository,
+                          MenuCatalog menuCatalog,
+                          SecMenuFldLovRepository secMenuFldLovRepository,
+                          SecurityIdentity securityIdentity,
+                          boolean sysadminFreepass,
+                          String permModel,
+                          PermGraphLoader permGraphLoader,
+                          PermResolver permResolver) {
+        this(secUserMappingRepository, secRoleGroupMappingRepository, secRoleMappingRepository, secPermRepository,
+                menuCatalog, secMenuFldLovRepository, securityIdentity, sysadminFreepass, permModel, permGraphLoader,
+                permResolver, EffectiveMemberships.personalOnly(secUserMappingRepository));
+    }
+
+    /**
+     * perm-bench r3 — {@code mcm.security.perm-model=v2}(기본)이면 버튼·메뉴 거르기를 PermGraphLoader + PermResolver 로 한다(D24).
+     * 4단계 — 받는 그룹 = {@link EffectiveMemberships}(개인 ∪ 팀 표준).
+     */
     @Autowired
     public SecUserService(SecUserMappingRepository secUserMappingRepository,
                           SecRoleGroupMappingRepository secRoleGroupMappingRepository,
@@ -114,7 +135,9 @@ public class SecUserService {
                           @Value("${mcm.security.sysadmin-freepass:false}") boolean sysadminFreepass,
                           @Value("${mcm.security.perm-model:v2}") String permModel,
                           PermGraphLoader permGraphLoader,
-                          PermResolver permResolver) {
+                          PermResolver permResolver,
+                          EffectiveMemberships memberships) {
+        this.memberships = memberships != null ? memberships : EffectiveMemberships.personalOnly(secUserMappingRepository);
         boolean v2 = "v2".equalsIgnoreCase(permModel == null ? "" : permModel.trim());
         this.permGraphLoader = v2 ? permGraphLoader : null;
         this.permResolver = v2 ? permResolver : null;
@@ -378,10 +401,10 @@ public class SecUserService {
     // 내부 helper
     // ─────────────────────────────────────────────────────────────────────
 
-    /** SYSADMIN 또는 지금 유효한 ROLE_GROUP 소속이 주는 모든 ROLE_ID 도출 (RBAC chain step 1+2). */
+    /** SYSADMIN 또는 지금 받는 ROLE_GROUP(개인 소속 ∪ 팀 표준)이 주는 모든 ROLE_ID 도출 (RBAC chain step 1+2). */
     private Set<String> resolveRoleIds(String userId) {
         if (isBlank(userId)) return Set.of();
-        List<String> roleGroupIds = ActiveMemberships.roleGroupIds(secUserMappingRepository, userId, LocalDateTime.now());
+        List<String> roleGroupIds = List.copyOf(memberships.roleGroupIds(userId));
         if (roleGroupIds.isEmpty()) return Set.of();
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(roleGroupIds);
         if (roleIds == null || roleIds.isEmpty()) return Set.of();
