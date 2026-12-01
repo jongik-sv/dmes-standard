@@ -27,7 +27,7 @@ import {
   type MenuTree,
   type RolePermMap,
 } from "./model";
-import { FolderPen, LegacyIconButton, OffEye, Panel, RoleChip, StatusTag, useBench } from "./parts";
+import { FolderPen, LegacyIconButton, OffEye, Panel, StatusTag, useBench } from "./parts";
 import { permDiffKind } from "./draft";
 
 const CHG_TEXT = { add: "등록", del: "해제", mod: "바뀜" } as const;
@@ -281,12 +281,12 @@ export const MenuCol = memo(function MenuCol({
           <span>역할을 고르면 그 역할의 메뉴가 나옵니다.</span>
         ) : (
         <>
-          <span>
-            <RoleChip roleId={roleId} />의 메뉴. 체크 = 등록(퍼미션 행 있음).{canEdit && !locked && " 모듈·폴더를 체크하면 그 아래 메뉴를 모두 등록하고, 풀면 모두 해제합니다(초안)."} 메뉴 · 오브젝트의 수정과 추가는 원래 프로그램에서 합니다. 칸 머리
-            아이콘(↗)이 그 화면을 엽니다. 폴더 이름·표시는 폴더 줄의 연필로 고칩니다(메뉴 관리 폴더 저장 권한이 없으면 메뉴 관리를 엽니다).
-            {locked && " 시스템 관리자는 모든 메뉴를 받아 등록을 바꿀 수 없습니다."}
-            {roleUnused && " 이 역할은 「사용 안 함」이라 등록돼 있어도 아무 버튼도 주지 않습니다."}
-          </span>
+          {(locked || roleUnused) && (
+            <span>
+              {locked && "시스템 관리자는 모든 메뉴를 받아 등록을 바꿀 수 없습니다."}
+              {roleUnused && "이 역할은 「사용 안 함」이라 등록돼 있어도 아무 버튼도 주지 않습니다."}
+            </span>
+          )}
           <div className="pb-toolbar">
             <Input className="pb-grow" value={q} onChange={setQ} placeholder="메뉴·오브젝트 이름, OBJECT_ID 찾기" aria-label="메뉴·오브젝트 찾기" autoComplete="off" />
             <SegmentedControl value={menuSet} onChange={(v) => onMenuSet(v as MenuSetChoice)} options={MENU_SET_OPTIONS} ariaLabel="메뉴 셋" testId="pb-menu-set" />

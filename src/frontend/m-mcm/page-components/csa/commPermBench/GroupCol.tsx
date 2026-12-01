@@ -83,9 +83,6 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
         <>
           <Input value={q} onChange={setQ} placeholder="그룹 이름·ROLE_GROUP_ID 찾기" aria-label="그룹 이름·ROLE_GROUP_ID 찾기" autoComplete="off" />
           {note && <span>{note}</span>}
-          <span>
-            체크 = <b>「{uname}」</b>이(가) 속한 그룹. 체크된 그룹만 눌러 고릅니다.{canEdit && " 체크를 바꾸면 초안에 담깁니다."}
-          </span>
         </>
       }
     >

@@ -126,7 +126,6 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
   const sim = useRoleSim(base);
   const inGroup = rolesOfGroup(bench, groupId);
   const wasIn = rolesOfGroup(base, groupId);
-  const gname = groupId ? bench.groupById.get(groupId)?.ROLE_GROUP_NM ?? groupId : "";
   const { list, note, input, sortBtn } = useRoleFind(bench.roles, roleId);
 
   return (
@@ -139,9 +138,6 @@ export const RoleCol = memo(function RoleCol({ groupId, roleId, canEdit, onSelec
           <>
             {input}
             {note && <span>{note}</span>}
-            <span>
-              체크 = <b>「{gname}」</b>에 든 역할. 체크된 역할만 눌러 고릅니다.
-            </span>
           </>
         ) : undefined
       }
