@@ -19,7 +19,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 
 import { CardFrame, MutedText } from "@dk-oasis/shared/card";
-import { AgDataGrid, GRID_HEADER_HEIGHT } from "@dk-oasis/shared/grid";
+import { AgDataGrid, GRID_HEADER_HEIGHT, pasteCutMessage, type GridRangePasteResult } from "@dk-oasis/shared/grid";
+import { useMessage } from "@dk-oasis/shared/message-provider";
 import { Button, Select } from "@dk-oasis/shared/form";
 import { badgeStyle, fmtVer, sameVer } from "@/shell";
 import { isRowVersionConflict } from "@/dme/oasis-call";
@@ -57,6 +58,7 @@ import {
   tableReducer,
   tableStoredRows,
   type TableAction,
+  type TableCellEdit,
 } from "./table-state";
 import { analyzeNow, useRuleAnalysis } from "./use-rule-analysis";
 
@@ -315,6 +317,35 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
     [edit, displayCache],
   );
 
+  // 범위 붙여넣기·여러 칸 지우기(AgDataGrid cellRangeClipboard) — 바뀐 칸을 한 번에 받아 표를 한 번만 고친다(editCells).
+  const handleCellsChange = useCallback(
+    (changes: { rowKey: string | number; field: string; newValue: unknown }[]) => {
+      const edits: TableCellEdit[] = [];
+      for (const c of changes) {
+        const rowId = Number(c.rowKey);
+        forgetDisplayRow(displayCache, rowId);
+        const value = String(c.newValue ?? "");
+        if (c.field === "note") {
+          edits.push({ rowId, note: value });
+          continue;
+        }
+        const f = parseField(c.field);
+        if (f) edits.push({ rowId, varId: f.varId, key: f.key, value });
+      }
+      if (edits.length > 0) edit({ type: "editCells", edits });
+    },
+    [edit, displayCache],
+  );
+  // 표 끝을 넘어 버린 행·열은 알린다 — 붙여넣기는 행을 새로 만들지 않는다.
+  const { showMessage } = useMessage();
+  const handleRangePaste = useCallback(
+    (result: GridRangePasteResult) => {
+      const message = pasteCutMessage(result);
+      if (message) showMessage({ message, alertType: "warning", toast: true });
+    },
+    [showMessage],
+  );
+
   const handleSave = useCallback(async () => {
     if (!selected) return;
     // 저장 전 화면 검사 — 검사 중이면 지금 표로 바로 검사한다(서버 검사와 견줄 기준이라 옛 결과를 쓰면 안 된다).
@@ -459,6 +490,10 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
           isRowDraggable={isDraggableDisplayRow}
           onRowOrderChange={(keys) => edit({ type: "reorder", keys })}
           onCellValueChanged={handleCellChange}
+          // 엑셀처럼 칸 범위를 골라 복사·붙여넣기(2026-12-02). 끌기·Shift+클릭·Shift+화살표로 고르고 Ctrl+C·V, 여러 칸 Delete 는 비운다.
+          cellRangeClipboard
+          onCellValuesChanged={handleCellsChange}
+          onRangePaste={handleRangePaste}
           highlightedRowKey={state.selectedRowId == null ? null : String(state.selectedRowId)}
           onRowClick={handleRowClick}
           onFocusedRowChange={handleRowClick}

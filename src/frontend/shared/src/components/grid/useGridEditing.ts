@@ -9,6 +9,7 @@ import type { GridColumn, AgDataGridProps } from "./grid-types";
 import { indexFieldErrors } from "./field-errors";
 import { pickCellIssue, type MdmCellCheck, type useGridMdm } from "./grid-mdm";
 import { isCursorRow, selectEditedRow } from "./row-cursor";
+import { GRID_RANGE_EDIT_SOURCE } from "./grid-range-clipboard";
 
 /** `useGridEditing` 매개변수 — AgDataGrid 의 prop·ref 를 그대로 받는다. */
 export interface UseGridEditingOptions {
@@ -24,6 +25,8 @@ export interface UseGridEditingOptions {
   checkRowOnEdit: boolean;
   selectable: boolean;
   onCellValueChanged: AgDataGridProps["onCellValueChanged"];
+  /** 있으면 범위 붙여넣기·지우기(source = GRID_RANGE_EDIT_SOURCE)로 바뀐 칸은 이쪽이 한 번에 받으므로 onCellValueChanged 로 따로 보내지 않는다. */
+  onCellValuesChanged?: AgDataGridProps["onCellValuesChanged"];
 }
 
 /**
@@ -43,6 +46,7 @@ export function useGridEditing(opts: UseGridEditingOptions) {
     checkRowOnEdit,
     selectable,
     onCellValueChanged,
+    onCellValuesChanged,
   } = opts;
   // 칸 검증 표시(mdmValidate·fieldErrors) — 상태는 ref 에 두고 열 정의에는 고정 함수만 넘긴다. 상태가 바뀔 때 열 정의를 다시 만들면
   // ag-grid 가 머리 그룹 셀을 다시 붙인다(AgDataGrid.tsx 의 isRowDraggable 주석). 바뀐 칸만 refreshCells 로 다시 그린다.
@@ -103,6 +107,8 @@ export function useGridEditing(opts: UseGridEditingOptions) {
         }
         if (refresh) event.api.refreshCells({ rowNodes: [event.node], columns: [event.column], force: true });
       }
+      // 범위 붙여넣기·지우기는 useGridRangeClipboard 가 바뀐 칸 목록을 onCellValuesChanged 로 한 번에 넘겼다.
+      if (onCellValuesChanged && event.source === GRID_RANGE_EDIT_SOURCE) return;
       onCellValueChanged?.({
         rowKey: rk,
         field,
@@ -111,7 +117,7 @@ export function useGridEditing(opts: UseGridEditingOptions) {
         row: data,
       });
     },
-    [checkRowOnEdit, onCellValueChanged, rowKey, selectable, issuesEnabled, leafByKey, mdmValidate, mdm]
+    [checkRowOnEdit, onCellValueChanged, onCellValuesChanged, rowKey, selectable, issuesEnabled, leafByKey, mdmValidate, mdm]
   );
 
   // 서버 오류 칸 — fieldErrors·data 가 바뀌면 다시 찾아 두고, 표시가 달라졌으면 칸을 다시 그린다. 새 fieldErrors 면 "고친 칸" 기록을 지운다.

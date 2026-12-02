@@ -1,9 +1,10 @@
-import type { ColDef, ColGroupDef, EditableCallbackParams, RowDragEndEvent } from "ag-grid-community";
+import type { CellClassParams, ColDef, ColGroupDef, EditableCallbackParams, RowDragEndEvent } from "ag-grid-community";
 import { mdmCardHasHtml, type MdmCaptionPriority, type MdmColumnInfo } from "../../mdm-meta";
 import { MdmHeaderLabel, type MdmHeaderLabelParams } from "./MdmHeaderLabel";
 import { ComboCellEditor, comboSuppressesKey, DateTimeCellEditor, SelectCellEditor } from "./cell-editors";
 import { columnCaption, MdmGridTooltip, MDM_INVALID_CELL_CLASS, type MdmGridTooltipParams } from "./grid-mdm";
 import type { GridColumn } from "./grid-types";
+import { GRID_RANGE_CELL_CLASS } from "./grid-range-clipboard";
 
 const DEFAULT_FIXED_COLUMN_WIDTH = 120;
 
@@ -58,6 +59,11 @@ export interface BuildColumnDefsOptions {
    * 입력 줄을 펴고 접는 것은 그리드가 `floatingFiltersHeight` 로 한다. 없으면 열 정의는 걸러 보기가 없던 때와 같다.
    */
   filter?: boolean;
+  /**
+   * 칸 범위 칠하기 규칙(AgDataGrid `cellRangeClipboard`). 있으면 잎 열마다 `cm-grid-range-cell` 규칙으로 단다 — 고정 함수 하나가 범위 ref 를 읽어
+   * 범위가 바뀌어도 열 정의를 다시 만들지 않는다. 없으면 열 정의는 예전과 같다.
+   */
+  rangeCellRule?: (params: CellClassParams) => boolean;
 }
 
 /** 셀에 보이는 글자 — 글자 필터·빠른 검색이 화면에 보이는 값(라벨·Y/N)으로 찾게 한다. 숫자는 천 단위 쉼표 없이 둔다. */
@@ -258,6 +264,10 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
   const issueClassRules: ColDef["cellClassRules"] | undefined = issueOf
     ? { ...(cellClassRulesProp ?? {}), [MDM_INVALID_CELL_CLASS]: (params) => !!issueOf(params) }
     : cellClassRulesProp;
+  const rangeRule = opts.rangeCellRule;
+  const cellClassRulesAll: ColDef["cellClassRules"] | undefined = rangeRule
+    ? { ...(issueClassRules ?? {}), [GRID_RANGE_CELL_CLASS]: rangeRule }
+    : issueClassRules;
   const issueTooltip = issueOf
     ? {
         tooltipValueGetter: (params: { node?: { id?: string | null } | null; value?: unknown; data?: unknown }) =>
@@ -329,7 +339,7 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
     refData: col.cellEditorValueLabels,
     cellStyle: { textAlign: col.align || "left" },
     cellClass: cellClassProp,
-    cellClassRules: issueClassRules,
+    cellClassRules: cellClassRulesAll,
     headerClass: col.headerAlign ? `header-${col.headerAlign}` : "header-center",
     headerTooltip,
     headerStyle: col.headerStyle,
