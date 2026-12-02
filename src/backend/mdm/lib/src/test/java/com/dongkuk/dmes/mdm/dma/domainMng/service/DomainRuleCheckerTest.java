@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainChainAssembler;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainFixtures;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeSnapshot;
-import com.dongkuk.dmes.mdm.common.engine.MdmCodeLookupAvailability;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,8 +24,7 @@ class DomainRuleCheckerTest {
 
     private final MdmEvaluator ev = DomainFixtures.evaluator();
     private final DomainRuleChecker checker = new DomainRuleChecker(
-            new DomainExpressionCompiler(new ExpressionChecker(ev), ev), new DomainChainAssembler(ev),
-            new CodeCategoryValidator(MdmCodeLookupAvailability.of(null)));
+            new DomainExpressionCompiler(new ExpressionChecker(ev), ev), new DomainChainAssembler(ev));
     private final DomainRuleChecker.DictionaryFacts facts =
             DomainRuleChecker.DictionaryFacts.of(Set.of("mm", "ton"), Set.of("COIL_NET_WGT"));
 
@@ -35,7 +33,7 @@ class DomainRuleCheckerTest {
                 node(1).name("두께").std("THK").kind("QTY").type("NUMBER").unit("mm").length(20).scale(3)
                         .stdRule("value > 0").build(ev),
                 node(2).name("코일 두께").std("COIL_THK").kind("QTY").type("NUMBER").parent(1L).length(10).build(ev),
-                node(3).name("공정 코드").std("PROC_CD").kind("CODE").type("STRING").code("PROC_CD", "BASE").build(ev),
+                node(3).name("공정 코드").std("PROC_CD").kind("TEXT").type("STRING").build(ev),
                 node(4).name("허용값").std("YN").kind("FLAG").type("STRING").stdRule("value == \"Y\" || value == \"N\"")
                         .build(ev),
                 node(5).name("중량").std("WGT").kind("QTY").type("NUMBER").unit("ton").length(30).build(ev),
@@ -123,24 +121,8 @@ class DomainRuleCheckerTest {
     }
 
     @Test
-    void R09_CODE_는_체인에_참조가_있어야_한다() {
-        assertTrue(codes(draft(r -> r.setDomainKind("CODE"))).contains("R09"));
-        Set<String> child = codes(draft(r -> {
-            r.setDomainKind("CODE");
-            r.setParentDomainId(3L);
-        }));
-        assertFalse(child.contains("R09"), child.toString());
-    }
-
-    @Test
-    void R10_코드_원장이_없으면_거부하지_않고_W02() {
-        Set<String> c = codes(draft(r -> {
-            r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("COATING");
-        }));
-        assertFalse(c.contains("R10"));
-        assertTrue(c.contains("W02"));
+    void CODE_종류는_더_허용하지_않는다() {
+        assertTrue(codes(draft(r -> r.setDomainKind("CODE"))).contains("S06"));
     }
 
     @ParameterizedTest
@@ -278,24 +260,6 @@ class DomainRuleCheckerTest {
     }
 
     @Test
-    void S03_코드_참조_모양() {
-        assertTrue(codes(draft(r -> {
-            r.setDomainKind("CODE");
-            r.setMaruCodeId("P");
-            r.setCateId("BASE");
-            r.setStdRule("value == \"A\"");
-        })).contains("S03"));
-        assertTrue(codes(draft(r -> {
-            r.setMaruCodeId("P");
-            r.setCateId("BASE");
-        })).contains("S03"));
-        assertTrue(codes(draft(r -> {
-            r.setDomainKind("CODE");
-            r.setMaruCodeId("P");
-        })).contains("S03"));
-    }
-
-    @Test
     void S04_FLAG_최상위는_표준식이_있어야_한다() {
         assertTrue(codes(draft(r -> r.setDomainKind("FLAG"))).contains("S04"));
         assertFalse(codes(draft(r -> {
@@ -352,9 +316,8 @@ class DomainRuleCheckerTest {
             r.setStdName("bad name");
             r.setStdRule("value > OTHER");
             r.setBizRule("value >= NO_SUCH_COL");
-            r.setMaruCodeId("P");
         }));
-        assertTrue(c.containsAll(Set.of("S06", "R04", "R05", "S03")), c.toString());
+        assertTrue(c.containsAll(Set.of("S06", "R04", "R05")), c.toString());
     }
 
     private List<String> fieldsOf(DomainDraft d, DomainIssueCode code) {
@@ -376,19 +339,5 @@ class DomainRuleCheckerTest {
                 DomainIssueCode.S06).contains("EXAMPLES"));
         assertTrue(fieldsOf(DomainDraft.from(DomainDrafts.request(r -> { }), List.of(), DomainDrafts.examples("a".repeat(3997))),
                 DomainIssueCode.S06).contains("EXAMPLES"));
-    }
-
-    @Test
-    void S06_코드_참조_ID_는_50자까지() {
-        assertTrue(fieldsOf(draft(r -> {
-            r.setDomainKind("CODE");
-            r.setMaruCodeId("C".repeat(51));
-            r.setCateId("K".repeat(51));
-        }), DomainIssueCode.S06).containsAll(List.of("MARU_CODE_ID", "CATE_ID")));
-        assertFalse(fieldsOf(draft(r -> {
-            r.setDomainKind("CODE");
-            r.setMaruCodeId("C".repeat(50));
-            r.setCateId("K".repeat(50));
-        }), DomainIssueCode.S06).contains("MARU_CODE_ID"));
     }
 }

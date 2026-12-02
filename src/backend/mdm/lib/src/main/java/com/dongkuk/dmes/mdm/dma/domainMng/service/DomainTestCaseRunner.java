@@ -84,12 +84,12 @@ public class DomainTestCaseRunner {
         }
     }
 
-    /** 서버 코드 원장이 없고 CODE 이거나 유효 AST 에 MASTER·MASTER_AT 이 있으면 판정 불가(D2). */
+    /** 서버 코드 원장이 없고 유효 AST 에 MASTER·MASTER_AT 이 있으면 판정 불가(D2). */
     public boolean undecided(EffectiveDomainView view) {
         if (availability.available()) {
             return false;
         }
-        return "CODE".equals(view.domainKind()) || hasMaster(view.stdAst()) || hasMaster(view.bizAst());
+        return hasMaster(view.stdAst()) || hasMaster(view.bizAst());
     }
 
     /**
@@ -141,10 +141,10 @@ public class DomainTestCaseRunner {
         Map<String, Object> out = new LinkedHashMap<>();
         Map<String, Object> record = new HashMap<>(vars);
         record.put(column, value);
-        boolean hasStd = view.chainStdExpr() != null || ("CODE".equals(view.domainKind()) && view.codeRef() != null);
+        boolean hasStd = view.chainStdExpr() != null;
         Judged std = null;
         if (hasStd) {
-            std = hasMaster(view.stdAst()) && !availability.available() || "CODE".equals(view.domainKind()) && !availability.available()
+            std = hasMaster(view.stdAst()) && !availability.available()
                     ? Judged.undecided()
                     : judge(definition(view, column, view.chainStdExpr(), null, List.of(), view.codeRef(), kind(view.domainKind())), column, record);
         }

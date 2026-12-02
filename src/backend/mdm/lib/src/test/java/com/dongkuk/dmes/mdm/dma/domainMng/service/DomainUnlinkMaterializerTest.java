@@ -26,8 +26,8 @@ class DomainUnlinkMaterializerTest {
             node(2).name("코일 두께").std("COIL_THK").kind("QTY").type("NUMBER").parent(1L).length(10)
                     .stdRule("value < 9").build(ev),
             node(3).name("GROSS 두께").std("GROSS_THK").kind("QTY").type("NUMBER").parent(2L).build(ev),
-            node(4).name("공정 코드").std("PROC_CD").kind("CODE").type("STRING").code("PROC_CD", "BASE").build(ev),
-            node(5).name("냉연 공정").std("CR_PROC").kind("CODE").type("STRING").parent(4L).build(ev),
+            node(4).name("공정 코드").std("PROC_CD").kind("TEXT").type("STRING").build(ev),
+            node(5).name("냉연 공정").std("CR_PROC").kind("TEXT").type("STRING").parent(4L).build(ev),
             node(6).name("허용값").std("YN").kind("FLAG").type("STRING").stdRule("value == \"Y\" || value == \"N\"").build(ev),
             node(7).name("사용 여부").std("USE_YN").kind("FLAG").type("STRING").parent(6L).build(ev)));
 
@@ -45,8 +45,6 @@ class DomainUnlinkMaterializerTest {
             r.setLength(n.length());
             r.setScale(n.scale());
             r.setUnitCode(n.unitCode());
-            r.setMaruCodeId(n.maruCodeId());
-            r.setCateId(n.cateId());
             r.setStdRule(n.stdRule());
             r.setBizRule(n.bizRule());
             edit.accept(r);
@@ -76,15 +74,6 @@ class DomainUnlinkMaterializerTest {
         assertEquals(10, d.length());
         assertEquals("(value > 0) && (value < 9)", d.stdRule());
         assertEquals("mm", d.unitCode());
-    }
-
-    @Test
-    void CODE_는_코드_참조_쌍을_복사하고_표준식은_두지_않는다() {
-        DomainUnlinkMaterializer.Result r = unlink(5);
-        assertEquals("PROC_CD", r.draft().maruCodeId());
-        assertEquals("BASE", r.draft().cateId());
-        assertNull(r.draft().stdRule(), "MASTER 식을 표준식으로 복사하지 않는다(S03)");
-        assertEquals(List.of("MARU_CODE_ID", "CATE_ID"), r.fields());
     }
 
     @Test

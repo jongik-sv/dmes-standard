@@ -41,8 +41,6 @@ public class DomainChangeClassifier {
             new Column("SCALE", "소수 자리", Category.VALUE, DomainNode::scale, DomainDraft::scale),
             new Column("STD_RULE", "표준 검증식", Category.VALUE, DomainNode::stdRule, DomainDraft::stdRule),
             new Column("BIZ_RULE", "비즈니스 검증식", Category.VALUE, DomainNode::bizRule, DomainDraft::bizRule),
-            new Column("MARU_CODE_ID", "코드 참조 — 마루 코드", Category.VALUE, DomainNode::maruCodeId, DomainDraft::maruCodeId),
-            new Column("CATE_ID", "코드 참조 — 카테고리", Category.VALUE, DomainNode::cateId, DomainDraft::cateId),
             new Column("DOMAIN_NAME", "도메인명", Category.COMPATIBLE, DomainNode::domainName, DomainDraft::domainName),
             new Column("STD_NAME", "표준명", Category.COMPATIBLE, DomainNode::stdName, DomainDraft::stdName),
             new Column("DESCRIPTION", "정의", Category.COMPATIBLE, DomainNode::description, DomainDraft::description),

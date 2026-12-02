@@ -20,8 +20,6 @@ public record DomainDraft(
         Integer length,
         Integer scale,
         String unitCode,
-        String maruCodeId,
-        String cateId,
         String stdRule,
         String bizRule,
         String description,
@@ -32,7 +30,7 @@ public record DomainDraft(
                                    List<Map<String, Object>> exampleRows) {
         return new DomainDraft(r.getDomainId(), r.getVer(), norm(r.getDomainName()), norm(r.getStdName()),
                 r.getParentDomainId(), norm(r.getDomainKind()), norm(r.getDataType()), r.getLength(), r.getScale(),
-                norm(r.getUnitCode()), norm(r.getMaruCodeId()), norm(r.getCateId()), norm(r.getStdRule()),
+                norm(r.getUnitCode()), norm(r.getStdRule()),
                 norm(r.getBizRule()), norm(r.getDescription()), DomainTestCases.fromRows(testCaseRows),
                 DomainTestCases.examplesFromRows(exampleRows));
     }
@@ -45,7 +43,7 @@ public record DomainDraft(
     /** 스냅샷에 얹을 행. AST 는 호출자가 컴파일해 준다(파싱되지 않으면 null). */
     public DomainNode toNode(Map<String, Object> stdAst, Map<String, Object> bizAst, Long storedVer) {
         return new DomainNode(nodeId(), parentDomainId, domainName, stdName, domainKind, dataType, length, scale,
-                unitCode, maruCodeId, cateId, stdRule, stdAst, bizRule, bizAst, description,
+                unitCode, null, null, stdRule, stdAst, bizRule, bizAst, description,
                 DomainTestCases.examplesToJson(examples), DomainTestCases.toJson(testCases), storedVer);
     }
 

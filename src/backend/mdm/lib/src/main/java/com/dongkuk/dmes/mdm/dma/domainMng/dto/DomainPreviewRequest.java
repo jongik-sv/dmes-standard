@@ -14,8 +14,6 @@ public class DomainPreviewRequest {
     private Integer length;
     private Integer scale;
     private String stdName;
-    private String maruCodeId;
-    private String cateId;
     private String stdRule;
     private String bizRule;
     /** 미리보기 입력값(문자열 그대로, 유효 타입으로 변환은 서버가 한다). */
@@ -28,8 +26,6 @@ public class DomainPreviewRequest {
     public Integer getLength() { return length; }
     public Integer getScale() { return scale; }
     public String getStdName() { return stdName; }
-    public String getMaruCodeId() { return maruCodeId; }
-    public String getCateId() { return cateId; }
     public String getStdRule() { return stdRule; }
     public String getBizRule() { return bizRule; }
     public String getValue() { return value; }
@@ -41,8 +37,6 @@ public class DomainPreviewRequest {
     public void setLength(Integer v) { this.length = v; }
     public void setScale(Integer v) { this.scale = v; }
     public void setStdName(String v) { this.stdName = v; }
-    public void setMaruCodeId(String v) { this.maruCodeId = v; }
-    public void setCateId(String v) { this.cateId = v; }
     public void setStdRule(String v) { this.stdRule = v; }
     public void setBizRule(String v) { this.bizRule = v; }
     public void setValue(String v) { this.value = v; }

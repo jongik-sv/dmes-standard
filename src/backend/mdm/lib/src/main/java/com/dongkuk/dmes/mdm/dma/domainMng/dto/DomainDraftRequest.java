@@ -18,8 +18,6 @@ public class DomainDraftRequest {
     private Integer length;
     private Integer scale;
     private String unitCode;
-    private String maruCodeId;
-    private String cateId;
     private String stdRule;
     private String bizRule;
     private String description;
@@ -34,8 +32,6 @@ public class DomainDraftRequest {
     public Integer getLength() { return length; }
     public Integer getScale() { return scale; }
     public String getUnitCode() { return unitCode; }
-    public String getMaruCodeId() { return maruCodeId; }
-    public String getCateId() { return cateId; }
     public String getStdRule() { return stdRule; }
     public String getBizRule() { return bizRule; }
     public String getDescription() { return description; }
@@ -50,8 +46,6 @@ public class DomainDraftRequest {
     public void setLength(Integer v) { this.length = v; }
     public void setScale(Integer v) { this.scale = v; }
     public void setUnitCode(String v) { this.unitCode = v; }
-    public void setMaruCodeId(String v) { this.maruCodeId = v; }
-    public void setCateId(String v) { this.cateId = v; }
     public void setStdRule(String v) { this.stdRule = v; }
     public void setBizRule(String v) { this.bizRule = v; }
     public void setDescription(String v) { this.description = v; }

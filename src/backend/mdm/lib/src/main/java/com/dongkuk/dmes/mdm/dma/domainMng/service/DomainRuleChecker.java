@@ -30,18 +30,16 @@ import org.springframework.stereotype.Component;
 public class DomainRuleChecker {
 
     private static final Pattern STD_NAME = Pattern.compile("^[A-Z][A-Z0-9_]*$");
-    private static final Set<String> KINDS = Arrays.stream(MdmDomainKind.values()).map(Enum::name).collect(Collectors.toSet());
+    private static final Set<String> KINDS = Arrays.stream(MdmDomainKind.values()).map(Enum::name)
+            .filter(n -> !"CODE".equals(n)).collect(Collectors.toSet()); // D-162 — CODE 종류는 더 두지 않는다
     private static final Set<String> TYPES = Arrays.stream(MdmDataType.values()).map(Enum::name).collect(Collectors.toSet());
 
     private final DomainExpressionCompiler compiler;
     private final DomainChainAssembler assembler;
-    private final CodeCategoryValidator codeCategories;
 
-    public DomainRuleChecker(DomainExpressionCompiler compiler, DomainChainAssembler assembler,
-                             CodeCategoryValidator codeCategories) {
+    public DomainRuleChecker(DomainExpressionCompiler compiler, DomainChainAssembler assembler) {
         this.compiler = compiler;
         this.assembler = assembler;
-        this.codeCategories = codeCategories;
     }
 
     /** 요청 스레드에서 미리 읽은 사전 사실(단위 원장·컬럼 사전). */
@@ -97,7 +95,6 @@ public class DomainRuleChecker {
         if (d.bizRule() != null && biz.stream().noneMatch(i -> i.code() == DomainIssueCode.R01)) {
             columnDictionary(d.bizRule(), facts, out);
         }
-        codeShape(d, out);
         if ("FLAG".equals(d.domainKind()) && d.parentDomainId() == null && d.stdRule() == null) {
             out.add(DomainIssue.of(DomainIssueCode.S04, "STD_RULE", null));
         }
@@ -113,13 +110,6 @@ public class DomainRuleChecker {
         }
         if (!cycle && parentExists) {
             inheritance(d, snapshot, out);
-        }
-        if ("CODE".equals(d.domainKind()) && d.maruCodeId() != null) {
-            switch (codeCategories.check(d.maruCodeId(), d.cateId())) {
-                case INVALID -> out.add(DomainIssue.of(DomainIssueCode.R10, "CATE_ID", d.maruCodeId() + "/" + d.cateId()));
-                case UNAVAILABLE -> out.add(DomainIssue.of(DomainIssueCode.W02, "CATE_ID", "마스터코드 원장이 없어 카테고리를 확인하지 못했다"));
-                default -> { }
-            }
         }
         return out;
     }
@@ -161,8 +151,6 @@ public class DomainRuleChecker {
         overBytes(out, "STD_RULE", "표준식", d.stdRule());
         overBytes(out, "BIZ_RULE", "비즈니스식", d.bizRule());
         overBytes(out, "EXAMPLES", "예시", DomainTestCases.examplesToJson(d.examples()));
-        overChars(out, "MARU_CODE_ID", "마루 코드 ID", d.maruCodeId());
-        overChars(out, "CATE_ID", "카테고리 ID", d.cateId());
         if (d.stdName() == null) {
             out.add(DomainIssue.of(DomainIssueCode.S06, "STD_NAME", "표준명 필수"));
         } else if (!STD_NAME.matcher(d.stdName()).matches() || d.stdName().length() > 50) {
@@ -210,13 +198,6 @@ public class DomainRuleChecker {
         }
     }
 
-    private static void overChars(List<DomainIssue> out, String field, String label, String value) {
-        if (MdmTextLimits.overChars(value, MdmTextLimits.KEY_CHARS_MAX)) {
-            out.add(DomainIssue.of(DomainIssueCode.S06, field, label + "은(는) " + MdmTextLimits.KEY_CHARS_MAX
-                    + "자 이내여야 한다"));
-        }
-    }
-
     /** R05 — 비즈니스식 변수(value 제외)가 컬럼 사전 물리명에 있어야 한다(대소문자 무시). */
     private void columnDictionary(String bizRule, DictionaryFacts facts, List<DomainIssue> out) {
         List<String> vars = compiler.usedVariables(bizRule).stream()
@@ -231,19 +212,6 @@ public class DomainRuleChecker {
             if (!registered.contains(v.toUpperCase(Locale.ROOT))) {
                 out.add(DomainIssue.of(DomainIssueCode.R05, "BIZ_RULE", v));
             }
-        }
-    }
-
-    private static void codeShape(DomainDraft d, List<DomainIssue> out) {
-        boolean code = "CODE".equals(d.domainKind());
-        if (code && d.stdRule() != null) {
-            out.add(DomainIssue.of(DomainIssueCode.S03, "STD_RULE", "CODE 는 표준식을 두지 않는다(코드 참조만)"));
-        }
-        if (!code && (d.maruCodeId() != null || d.cateId() != null)) {
-            out.add(DomainIssue.of(DomainIssueCode.S03, "MARU_CODE_ID", "CODE 가 아니면 코드 참조를 두지 않는다"));
-        }
-        if ((d.maruCodeId() == null) != (d.cateId() == null)) {
-            out.add(DomainIssue.of(DomainIssueCode.S03, "CATE_ID", "마루 코드와 카테고리는 함께 채우거나 함께 비운다"));
         }
     }
 
@@ -350,13 +318,9 @@ public class DomainRuleChecker {
             }
             boolean sameLength = d.length() == null || d.length().equals(parent.length());
             boolean sameScale = d.scale() == null || d.scale().equals(parent.scale());
-            boolean noOwnCode = !"CODE".equals(d.domainKind()) || d.maruCodeId() == null;
-            if (d.stdRule() == null && d.bizRule() == null && sameLength && sameScale && noOwnCode) {
+            if (d.stdRule() == null && d.bizRule() == null && sameLength && sameScale) {
                 out.add(DomainIssue.of(DomainIssueCode.W01, null, null));
             }
-        }
-        if ("CODE".equals(d.domainKind()) && assembler.assemble(chain).codeRef() == null) {
-            out.add(DomainIssue.of(DomainIssueCode.R09, "MARU_CODE_ID", null));
         }
     }
 }

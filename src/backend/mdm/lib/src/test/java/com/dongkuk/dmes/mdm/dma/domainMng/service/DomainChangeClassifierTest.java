@@ -64,7 +64,7 @@ class DomainChangeClassifierTest {
             "DOMAIN_KIND,STRUCTURAL,STRUCTURAL", "DATA_TYPE,STRUCTURAL,STRUCTURAL", "UNIT_CODE,STRUCTURAL,STRUCTURAL",
             "PARENT_DOMAIN_ID,PARENT_CHANGE,RELINK",
             "LENGTH,NARROW_OR_WIDEN,NARROW", "SCALE,NARROW_OR_WIDEN,WIDEN", "STD_RULE,NARROW_OR_WIDEN,CHANGE",
-            "BIZ_RULE,NARROW_OR_WIDEN,CHANGE", "MARU_CODE_ID,NARROW_OR_WIDEN,CHANGE", "CATE_ID,NARROW_OR_WIDEN,CHANGE",
+            "BIZ_RULE,NARROW_OR_WIDEN,CHANGE",
             "DOMAIN_NAME,COMPATIBLE,COMPATIBLE", "STD_NAME,COMPATIBLE,COMPATIBLE", "DESCRIPTION,COMPATIBLE,COMPATIBLE",
     })
     void 칼럼별_분류와_방향(String column, String kind, String direction) {
@@ -78,8 +78,6 @@ class DomainChangeClassifierTest {
                 case "SCALE" -> r.setScale(3);
                 case "STD_RULE" -> r.setStdRule("value > 1");
                 case "BIZ_RULE" -> r.setBizRule(null);
-                case "MARU_CODE_ID" -> r.setMaruCodeId("X");
-                case "CATE_ID" -> r.setCateId("Y");
                 case "DOMAIN_NAME" -> r.setDomainName("다른 이름");
                 case "STD_NAME" -> r.setStdName("OTHER");
                 default -> r.setDescription("설명");
