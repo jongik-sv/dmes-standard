@@ -12,6 +12,7 @@ import {
   pasteCellText,
   pasteCutMessage,
   planPaste,
+  resolveChoice,
 } from "../../src/components/grid/grid-range-clipboard";
 
 describe("parseTsv", () => {
@@ -112,6 +113,21 @@ describe("칸 글자", () => {
     expect(pasteCellText("EQ", ops)).toBe("EQ");
     expect(pasteCellText("??", ops)).toBe("??");
     expect(pasteCellText("x", null)).toBe("x");
+  });
+});
+
+describe("resolveChoice", () => {
+  const opts = [
+    { value: "", label: "" },
+    { value: "EQ", label: "=" },
+    { value: "GE", label: ">=" },
+  ];
+  it("목록 값이나 라벨이면 목록 값, 목록에 없으면 undefined(건너뛴다)", () => {
+    expect(resolveChoice("EQ", opts)).toBe("EQ");
+    expect(resolveChoice(">=", opts)).toBe("GE");
+    expect(resolveChoice("", opts)).toBe("");
+    expect(resolveChoice("XYZ", opts)).toBeUndefined();
+    expect(resolveChoice("", opts.slice(1))).toBeUndefined();
   });
 });
 

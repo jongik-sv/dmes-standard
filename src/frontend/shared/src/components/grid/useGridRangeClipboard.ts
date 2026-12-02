@@ -38,11 +38,13 @@ import {
   moveRangeEnd,
   parseTsv,
   pasteCellText,
+  resolveChoice,
   planPaste,
   type GridRangePasteResult,
   type RangeBox,
 } from "./grid-range-clipboard";
 import type { AgDataGridProps } from "./grid-types";
+import { SelectCellEditor } from "./cell-editors";
 
 /** 숨은 textarea 의 data-testid. */
 export const GRID_CLIPBOARD_SINK_TESTID = "grid-clipboard-sink";
@@ -262,6 +264,18 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     };
 
     // ── 값 쓰기 ──
+    /** 고르기 목록 편집기(SelectCellEditor·agSelectCellEditor) 칸의 목록 — 편집을 열 때와 같은 cellEditorParams 로 그 행의 목록을 얻는다. 그 밖의 칸은 null. */
+    const selectOptions = (colDef: ReturnType<Column["getColDef"]>, node: IRowNode, column: Column): { value: string; label?: string }[] | null => {
+      const editor = colDef.cellEditor;
+      if (editor !== SelectCellEditor && editor !== "agSelectCellEditor") return null;
+      const raw = colDef.cellEditorParams;
+      const params = (typeof raw === "function" ? raw({ data: node.data, node, colDef, column, api, context: api.getGridOption("context") }) : raw) as
+        | { options?: { value: string; label?: string }[]; values?: unknown[] }
+        | undefined;
+      if (params?.options) return params.options;
+      if (params?.values) return params.values.map((v) => ({ value: String(v), label: colDef.refData?.[String(v)] }));
+      return null;
+    };
     /** 칸 하나에 글자를 쓴다(text=null 이면 지우기). 쓴 칸이면 바뀐 내용, 건너뛰면 "skip". */
     const writeCell = (node: IRowNode, column: Column, text: string | null) => {
       if (!node.data || node.rowPinned || !column.isCellEditable(node)) return "skip" as const;
@@ -273,7 +287,17 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         typeof parser === "function"
           ? parser({ node, data: node.data, oldValue, newValue, colDef, column, api, context: api.getGridOption("context") } as Parameters<typeof parser>[0])
           : newValue;
-      const value: unknown = text == null ? (typeof parser === "function" ? (parse("") ?? null) : null) : parse(pasteCellText(text, colDef.refData));
+      let pasteText = text == null ? null : pasteCellText(text, colDef.refData);
+      if (pasteText != null) {
+        // 고르기 목록 칸은 목록 값(또는 라벨)만 받는다 — 편집기로 넣을 수 없는 값을 붙여넣기로 넣지 않는다.
+        const options = selectOptions(colDef, node, column);
+        if (options) {
+          const picked = resolveChoice(pasteText, options);
+          if (picked === undefined) return "skip" as const;
+          pasteText = picked;
+        }
+      }
+      const value: unknown = pasteText == null ? (typeof parser === "function" ? (parse("") ?? null) : null) : parse(pasteText);
       if (typeof value === "number" && Number.isNaN(value)) return "skip" as const;
       const changed = node.setDataValue(column, value, GRID_RANGE_EDIT_SOURCE);
       if (!changed) return null;
@@ -347,7 +371,10 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         // 붙인 영역을 범위로 남긴다 — 기준 칸은 왼쪽 위.
         const tl = { row: plan.box.r0, colId: target.cols[plan.box.c0].getColId() };
         setRange(tl, { row: plan.box.r1, colId: target.cols[plan.box.c1].getColId() });
-        if (cellFocusOn()) api.setFocusedCell(tl.row, tl.colId);
+        // 포커스가 이미 왼쪽 위 칸이면 다시 두지 않는다(setFocusedCell 은 그 칸으로 화면을 굴린다 — 큰 범위를 채운 뒤 맨 위로 튀지 않게).
+        const f = api.getFocusedCell();
+        const focusedTl = !!f && f.rowPinned == null && f.rowIndex === tl.row && f.column.getColId() === tl.colId;
+        if (cellFocusOn() && !focusedTl) api.setFocusedCell(tl.row, tl.colId);
       }
       const result: GridRangePasteResult = { pasted, skipped, cutRows: plan.cutRows, cutCols: plan.cutCols };
       optsRef.current.onRangePaste?.(result);

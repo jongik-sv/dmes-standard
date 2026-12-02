@@ -102,6 +102,16 @@ export function pasteCellText(text: string, refData?: Record<string, string> | n
   return text;
 }
 
+/**
+ * 고르기 목록 칸(select 편집기)에 붙일 글자 → 목록 값. 값과 같으면 그 값, 라벨과 같으면 그 값, 목록에 없으면 undefined(건너뛴다).
+ * 목록 밖 값은 편집기로는 넣을 수 없으므로 붙여넣기로도 넣지 않는다. 글자 입력 콤보 칸은 이 검사를 하지 않는다(목록 밖 값을 받는다).
+ */
+export function resolveChoice(text: string, options: readonly { value: string; label?: string }[]): string | undefined {
+  for (const o of options) if (o.value === text) return o.value;
+  for (const o of options) if (o.label != null && o.label === text) return o.value;
+  return undefined;
+}
+
 function quoteTsvCell(s: string): string {
   return /[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

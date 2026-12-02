@@ -192,7 +192,7 @@ describe("AgDataGrid cellRangeClipboard — 복사·붙여넣기·지우기", ()
     ]);
   });
 
-  it("1칸 글은 범위를 채우고, 라벨은 코드로 되돌리며, 편집 불가 칸·숫자가 아닌 글자는 건너뛴다", async () => {
+  it("1칸 글은 범위를 채우고, 라벨은 코드로 되돌리며, 편집 불가 칸·목록 밖 글자·숫자가 아닌 글자는 건너뛴다", async () => {
     const onRangePaste = vi.fn();
     await render({ cellRangeClipboard: true, onRangePaste });
     await drag([0, "op"], [2, "memo"]);
@@ -200,6 +200,11 @@ describe("AgDataGrid cellRangeClipboard — 복사·붙여넣기·지우기", ()
     expect([cellText(0, "op"), cellText(1, "op"), cellText(2, "op")]).toEqual([">=", ">=", ">="]);
     expect(cellText(0, "memo")).toBe("m1");
     expect(onRangePaste).toHaveBeenLastCalledWith({ pasted: 3, skipped: 3, cutRows: 0, cutCols: 0 });
+    // 고르기 목록 칸은 목록 밖 글자를 넣지 않는다(편집기로도 넣을 수 없는 값).
+    await clickCell(1, "op");
+    await paste(cell(1, "op"), "XYZ");
+    expect(cellText(1, "op")).toBe(">=");
+    expect(onRangePaste).toHaveBeenLastCalledWith({ pasted: 0, skipped: 1, cutRows: 0, cutCols: 0 });
     await clickCell(0, "qty");
     await paste(cell(0, "qty"), "abc");
     expect(cellText(0, "qty")).toBe("1");
