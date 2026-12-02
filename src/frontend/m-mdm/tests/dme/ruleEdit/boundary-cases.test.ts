@@ -62,7 +62,7 @@ describe("막기", () => {
     expect(plan({ vars: [ev, RESULT], rows: [row(1, 1, { 1: { op: "GT", left: "1" } })] }).blocked).toBe("조건 열이 없어 경계값을 만들 수 없습니다.");
   });
 
-  it("계산식 조건 열(D-159)은 입력 키가 아니다 — 값을 채우지 않고 그 칸이 든 행은 건너뛴다", () => {
+  it("계산식 조건 열(D-161)은 입력 키가 아니다 — 값을 채우지 않고 그 칸이 든 행은 건너뛴다", () => {
     const x = cond(1, "X", "NUMBER");
     const calc = cond(2, "X_GRP", "STRING", { dispType: "Equal", typeSource: "DECLARED" });
     const p = plan({

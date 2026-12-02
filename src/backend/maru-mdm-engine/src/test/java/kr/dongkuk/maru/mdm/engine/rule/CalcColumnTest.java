@@ -39,7 +39,7 @@ import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.SetStatus;
 import org.junit.jupiter.api.Test;
 
 /**
- * 계산식 조건 열(D-159, 2026-12-02) — 조건 열의 열 조건(grp_cond)이 그 열 값을 계산하는 식이다. 열 seq 순으로 행 고르기 전에 한 번
+ * 계산식 조건 열(D-161, 2026-12-02) — 조건 열의 열 조건(grp_cond)이 그 열 값을 계산하는 식이다. 열 seq 순으로 행 고르기 전에 한 번
  * 계산해 변수 이름(var_name)으로 값 맵에 넣고, 행 칸은 그 이름을 일반 입력처럼 읽는다. 읽는 입력이 NULL 이면 값은 NULL(오류 없음).
  * 값은 결과·세트 ctx 에 새지 않는다.
  */

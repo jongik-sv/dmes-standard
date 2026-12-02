@@ -206,7 +206,7 @@ export function newColumn(kind: "COND" | "RESULT", key: string): ColumnDraftRow 
   };
 }
 
-/** 칸 편집을 반영한 줄 — Expression 조건 열이 되면 변수 칸·열 조건(계산식)을 비운다(식은 행 칸마다 적는다, 2026-09-28·D-159). */
+/** 칸 편집을 반영한 줄 — Expression 조건 열이 되면 변수 칸·열 조건(계산식)을 비운다(식은 행 칸마다 적는다, 2026-09-28·D-161). */
 export function patchColumn(row: ColumnDraftRow, change: Partial<ColumnDraftRow>): ColumnDraftRow {
   const next = { ...row, ...change };
   return isExprCondColumn(next) && (next.varName !== "" || next.grpCond !== "") ? { ...next, varName: "", grpCond: "" } : next;
@@ -312,7 +312,7 @@ export function isExprCondColumn(row: Pick<ColumnDraftRow, "varKind" | "dispType
   return row.varKind === "COND" && row.dispType === "Expression";
 }
 
-/** 계산식 조건 열(D-159) — Expression 이 아닌 조건 열에 열 조건이 있다. 열 조건이 그 열 값을 계산하는 식이다. */
+/** 계산식 조건 열(D-161) — Expression 이 아닌 조건 열에 열 조건이 있다. 열 조건이 그 열 값을 계산하는 식이다. */
 export function isCalcDraftColumn(row: Pick<ColumnDraftRow, "varKind" | "dispType" | "grpCond">): boolean {
   return row.varKind === "COND" && row.dispType !== "Expression" && nonEmpty(row.grpCond) != null;
 }
@@ -467,7 +467,7 @@ function checkAllowList(row: ColumnDraftRow, ctx: ColumnDraftContext, push: Push
   if (out > 0) push(row.key, "ALLOW_OUT", `허용 값 밖의 칸이 ${out}개 행에 있습니다 — 표에서 고쳐야 표를 저장할 수 있습니다: ${name}`, "WARN");
 }
 
-/** 행이 가진 식 칸(slot, 텍스트) — 서버 파싱 호출 대상. 조건 열 변수 칸은 이름만(2026-09-28), 식은 계산식 열의 열 조건(D-159). */
+/** 행이 가진 식 칸(slot, 텍스트) — 서버 파싱 호출 대상. 조건 열 변수 칸은 이름만(2026-09-28), 식은 계산식 열의 열 조건(D-161). */
 export function exprsOf(row: ColumnDraftRow): Array<[ExprSlot, string]> {
   const out: Array<[ExprSlot, string]> = [];
   if ((row.varKind === "RESULT" || isCalcDraftColumn(row)) && nonEmpty(row.grpCond)) out.push(["RULE_GRP_COND", row.grpCond.trim()]);
@@ -526,7 +526,7 @@ function checkGroups(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push
 }
 
 /**
- * 계산식 조건 열(D-159) — 서버 `checkCalcColumns` 와 같은 판정. 이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다(대소문자 무시).
+ * 계산식 조건 열(D-161) — 서버 `checkCalcColumns` 와 같은 판정. 이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다(대소문자 무시).
  * 참조는 서버 파싱 결과(refVars)로 본다 — 위쪽 계산식 열·이 룰의 이름 조건 열·사전·앞 룰 결과만 허용하고, 파싱 전이면 판정을 미룬다.
  */
 function checkCalcColumns(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push): void {

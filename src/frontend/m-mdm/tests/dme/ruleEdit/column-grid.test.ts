@@ -58,7 +58,7 @@ describe("buildColumnGridColumns", () => {
     expect(editable(at("RESULT", "Expression"))).toBe(true);
   });
 
-  it("열 조건은 그룹에 든 결과 열과 Expression 이 아닌 조건 열(계산식, D-159)에서 편집한다", () => {
+  it("열 조건은 그룹에 든 결과 열과 Expression 이 아닌 조건 열(계산식, D-161)에서 편집한다", () => {
     const col = buildColumnGridColumns({ derive: false, hitPolicy: "FIRST", handlers }).find((c) => c.key === "grpCond")!;
     const editable = col.editable as (row: Record<string, unknown>) => boolean;
     const at = (varKind: string, dispType: string, resGrp = "") => ({ varKind, dispType, resGrp, __editable: true });

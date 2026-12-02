@@ -118,7 +118,7 @@ export function previewRule(rule: RuleDef, record: Record<string, EvalValue | nu
       colValue.set(c.v.varId, v);
       scope[c.v.varName.toUpperCase()] = v;
     }
-    // 식 변수·계산식 조건 열(D-159)을 열 seq 순으로 — 읽는 변수가 NULL(또는 없음)이면 평가하지 않고 NULL.
+    // 식 변수·계산식 조건 열(D-161)을 열 seq 순으로 — 읽는 변수가 NULL(또는 없음)이면 평가하지 않고 NULL.
     for (const c of p.conds) {
       if (!c.exprVar && !c.calc) continue;
       if (c.refs.some((n) => (scope[n] ?? null) === null)) {

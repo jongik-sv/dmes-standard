@@ -2780,7 +2780,7 @@
     },
     {
       "id": "calc-cond-column",
-      "note": "D-159 계산식 조건 열 — 열 이름은 입력이 아니고(always·행 모두 제외, 대소문자 무시) 계산식이 읽는 입력이 그 열 자리에 always 로 들어간다 · IN 인자는 NULL 을 받아 선택 입력",
+      "note": "D-161 계산식 조건 열 — 열 이름은 입력이 아니고(always·행 모두 제외, 대소문자 무시) 계산식이 읽는 입력이 그 열 자리에 always 로 들어간다 · IN 인자는 NULL 을 받아 선택 입력",
       "rule": {
         "ruleId": "CALC-COND-COLUMN",
         "ruleKind": "DECISION",

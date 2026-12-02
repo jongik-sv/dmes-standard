@@ -57,7 +57,7 @@ public final class RuleFixtures {
     }
 
     /**
-     * 계산식 조건 열(D-159) — 열 조건(grp_cond) 식으로 값을 계산해 {@code name} 에 둔다. AST 는 엔진이 읽지 않으므로 표지만 싣는다.
+     * 계산식 조건 열(D-161) — 열 조건(grp_cond) 식으로 값을 계산해 {@code name} 에 둔다. AST 는 엔진이 읽지 않으므로 표지만 싣는다.
      */
     public static RuleVar calcVar(int varId, DispType disp, String name, String calcExpr, DataType type, int seq) {
         return new RuleVar(varId, VarKind.COND, disp, name, null, null, null, type, null, null, null, null, null,

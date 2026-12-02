@@ -156,7 +156,7 @@ describe("적중 정책 미리보기", () => {
     expect(ok(previewRule(r, { MAT_CD: "XAB" })).hits).toEqual([{ rowId: 1, seq: 1 }]);
   });
 
-  it("계산식 조건 열은 열 seq 순으로 계산해 이름으로 읽고 읽는 입력이 NULL 이면 NULL 이다(D-159)", () => {
+  it("계산식 조건 열은 열 seq 순으로 계산해 이름으로 읽고 읽는 입력이 NULL 이면 NULL 이다(D-161)", () => {
     const r: RuleDef = {
       ruleId: "CALC",
       ruleKind: "DECISION",

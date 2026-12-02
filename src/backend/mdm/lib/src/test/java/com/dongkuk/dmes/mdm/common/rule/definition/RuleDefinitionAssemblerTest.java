@@ -217,7 +217,7 @@ class RuleDefinitionAssemblerTest {
 
     @Test
     void 계산식_조건_열은_열_조건을_엔진_정의로_옮기고_엔진이_이름으로_읽는다() {
-        // D-159 — Expression 이 아닌 조건 열의 열 조건(GRP_COND)은 그 열 값을 계산하는 식이다. 열 이름은 입력이 아니다.
+        // D-161 — Expression 이 아닌 조건 열의 열 조건(GRP_COND)은 그 열 값을 계산하는 식이다. 열 이름은 입력이 아니다.
         MdmRuleVar calc = raw(6, "COND", "Equal", "THK_GRP", 4);
         calc.setGrpCond("IF(COIL_THK >= 2, \"THICK\", \"THIN\")");
         calc.setGrpCondAst("{\"type\":\"FUNCTION\",\"value\":\"IF\"}");

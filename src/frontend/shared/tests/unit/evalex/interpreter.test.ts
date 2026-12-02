@@ -97,7 +97,7 @@ describe("evalex 인터프리터", () => {
     expect(evaluate(ast('1 < "2"'), {}).kind).toBe("fallback");
   });
 
-  it("IN 은 v 가 뒤 값 가운데 하나와 == 로 같으면 참이다(D-159)", () => {
+  it("IN 은 v 가 뒤 값 가운데 하나와 == 로 같으면 참이다(D-161)", () => {
     expect(value('IN("B", "A", "B")')).toEqual({ type: "BOOLEAN", value: "true" });
     expect(value('IN("a", "A")')).toEqual({ type: "BOOLEAN", value: "false" });
     expect(value('IN("1", 1)')).toEqual({ type: "BOOLEAN", value: "false" });

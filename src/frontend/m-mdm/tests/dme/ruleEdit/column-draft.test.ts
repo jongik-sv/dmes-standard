@@ -470,7 +470,7 @@ describe("적중 정책 변경과 저장된 열 설정의 어긋남(D-133)", () 
   });
 });
 
-describe("계산식 조건 열(D-159)", () => {
+describe("계산식 조건 열(D-161)", () => {
   // 조건 열의 열 조건 = 그 열 값을 계산하는 식. 위쪽 계산식 열·이 룰의 조건 변수·컬럼 사전·앞 룰 결과만 읽는다.
   const calc = (key: string, name: string, grpCond: string, over: Partial<ColumnDraftRow> = {}): ColumnDraftRow => ({
     ...newColumn("COND", key),

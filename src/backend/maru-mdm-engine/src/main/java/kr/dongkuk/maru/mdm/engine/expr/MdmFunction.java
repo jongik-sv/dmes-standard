@@ -16,7 +16,7 @@ public enum MdmFunction {
     MASTER(3, 4, List.of("id", "cate", "key", "attr")),
     /** MASTER_AT(id, cate, key, base_dt) → BOOLEAN(base_dt 에 유효), + attr → STRING|NULL. base_dt 는 YYYYMMDD·YYYYMMDDHHMMSS(KST). */
     MASTER_AT(4, 5, List.of("id", "cate", "key", "base_dt", "attr")),
-    /** IN(v, value, values...) → BOOLEAN. v 가 뒤 값 가운데 하나와 EvalEx {@code ==} 로 같으면 참. 값 수 제한 없음(D-159). */
+    /** IN(v, value, values...) → BOOLEAN. v 가 뒤 값 가운데 하나와 EvalEx {@code ==} 로 같으면 참. 값 수 제한 없음(D-161). */
     IN(2, MdmFunction.UNBOUNDED, List.of("v", "value", "values"));
 
     /** 최대 인자 수 제한 없음. 인자 이름의 마지막이 가변 인자다. */

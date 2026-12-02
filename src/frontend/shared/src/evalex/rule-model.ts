@@ -29,7 +29,7 @@ export interface RuleVarDef {
   /** 화면 전용: 코드 도메인의 마루 코드(CODE_IN). */
   maruCodeId?: string | null;
   resGrp?: string | null;
-  /** 열 조건 AST — 결과 열 그룹이면 열 고르기 조건, 계산식 조건 열이면 그 열 값을 계산하는 식(D-159). */
+  /** 열 조건 AST — 결과 열 그룹이면 열 고르기 조건, 계산식 조건 열이면 그 열 값을 계산하는 식(D-161). */
   grpCondAst?: AstNode | null;
 }
 
@@ -78,7 +78,7 @@ export function isExprVar(v: RuleVarDef): boolean {
 }
 
 /**
- * 계산식 조건 열인가(D-159) — Expression 이 아닌 조건 열에 변수 이름과 열 조건 AST 가 함께 있으면 열 조건은 그 열 값을 계산하는 식이다.
+ * 계산식 조건 열인가(D-161) — Expression 이 아닌 조건 열에 변수 이름과 열 조건 AST 가 함께 있으면 열 조건은 그 열 값을 계산하는 식이다.
  * Java `InputContracts.isCalcColumn` 과 같은 판정. 열 이름은 룰 안에서 만드는 값이라 입력이 아니다.
  */
 export function isCalcColumn(v: RuleVarDef): boolean {

@@ -172,7 +172,7 @@ export function toGridRow(
     // 도메인·자유식이면 값 타입 칸은 잠기므로(편집기가 값을 읽지 않는다) 표시 서명을 싣는다.
     dataType: exprCond ? "@expr" : r.domainId != null ? `@domain:${r.domainId}:${r.domainType ?? ""}` : v.dataType,
     resGrp: v.resGrp,
-    // 열 조건 = 결과 열 그룹의 조건, 또는 Expression 이 아닌 조건 열의 계산식(D-159)
+    // 열 조건 = 결과 열 그룹의 조건, 또는 Expression 이 아닌 조건 열의 계산식(D-161)
     grpCond: (r.varKind === "RESULT" && r.resGrp.trim() !== "") || (r.varKind === "COND" && !exprCond) ? v.grpCond : null,
     collectAgg: v.collectAgg,
     prio: v.prio,

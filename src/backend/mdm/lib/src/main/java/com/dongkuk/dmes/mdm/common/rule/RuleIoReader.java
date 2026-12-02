@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  *       여부(hasDefault)는 {@link RuleQueries#releasedHeads} 한 문장으로 읽는다. 세트 확정 검사는 {@link #readAt} 으로 적용 시각의 RELEASED 를
  *       고른다.</li>
  *   <li>results — 결과 열마다 {@code RES_GRP} 가 있으면 그 이름, 없으면 {@code VAR_NAME}(엔진 {@code RuleEvaluator.resultNames} 와 같다).</li>
- *   <li>conds — (Expression 이 아닌 조건 열: 식 변수면 {@code VAR_AST} 참조, 계산식 조건 열(D-159)이면 {@code GRP_COND_AST} 참조, 아니면
+ *   <li>conds — (Expression 이 아닌 조건 열: 식 변수면 {@code VAR_AST} 참조, 계산식 조건 열(D-161)이면 {@code GRP_COND_AST} 참조, 아니면
  *       {@code VAR_NAME}) → (결과 열 {@code GRP_COND_AST} 참조) →
  *       (행 순서대로 DISP {@code Expression} 열의 셀 {@code ast} 참조). EvalEx 상수·자기 결과 이름·계산식 조건 열 이름·이미 나온 이름은 대소문자 무시로 버리고,
  *       처음 나온 표기를 그대로 둔다.</li>
@@ -253,7 +253,7 @@ public class RuleIoReader {
         return out;
     }
 
-    /** 계산식 조건 열인가(D-159) — Expression 이 아닌 이름 조건 열에 열 조건이 있다(엔진 {@code InputContracts.isCalcColumn} 과 같은 판정). */
+    /** 계산식 조건 열인가(D-161) — Expression 이 아닌 이름 조건 열에 열 조건이 있다(엔진 {@code InputContracts.isCalcColumn} 과 같은 판정). */
     private static boolean calcColumn(MdmRuleVar v) {
         return "COND".equals(v.getVarKind()) && !EXPRESSION.equals(v.getDispType()) && notBlank(v.getVarName()) && !notBlank(v.getVarAst())
                 && notBlank(v.getGrpCond());
@@ -288,7 +288,7 @@ public class RuleIoReader {
                 results.putIfAbsent(name, v);
             }
         }
-        // 계산식 조건 열(D-159) 이름은 룰 안에서 만드는 값이라 읽는 이름이 아니다 — 결과 이름처럼 뺀다.
+        // 계산식 조건 열(D-161) 이름은 룰 안에서 만드는 값이라 읽는 이름이 아니다 — 결과 이름처럼 뺀다.
         Set<String> notInputs = new LinkedHashSet<>(results.keySet());
         for (MdmRuleVar v : vars) {
             if (calcColumn(v)) {

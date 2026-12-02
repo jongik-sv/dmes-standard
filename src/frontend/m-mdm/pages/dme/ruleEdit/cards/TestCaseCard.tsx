@@ -425,7 +425,7 @@ export function TestCaseCard({ view, editable, canDo, busy, runWrite }: RuleEdit
         baseInput,
         existingInputs: cases.map((c) => c.inputJson),
         groupConds,
-        // 계산식 조건 열(D-159) — 열 조건이 있는 Expression 아닌 조건 열은 입력 키가 아니다
+        // 계산식 조건 열(D-161) — 열 조건이 있는 Expression 아닌 조건 열은 입력 키가 아니다
         calcVarIds: vars
           .filter((v) => v.varKind === "COND" && v.dispType !== "Expression" && !v.exprVar && !!metaOf.get(v.varId)?.grpCond?.trim())
           .map((v) => v.varId),

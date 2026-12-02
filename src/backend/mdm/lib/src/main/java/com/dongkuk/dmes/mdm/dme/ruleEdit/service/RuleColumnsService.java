@@ -70,7 +70,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>변수 칸에는 이름만 적는다(2026-09-28 결정 — 열 설정에서 식을 적는 칸은 열 조건 하나). 조건 열 변수 칸의 식(옛 식 변수, 06 2026-09-22)은
  * 새로 저장하지 않는다. 계산한 값으로 행을 나누려면 조건 열에 변수 이름과 값 타입을 적고 열 조건에 그 값을 계산하는 식을 둔다(계산식 조건 열,
- * D-159 — 2026-09-28 「식 변수 금지」를 바꾼 결정. 앞 산출 룰 없이 룰 안에서 임시 입력을 만든다). 계산식은 위쪽 계산식 열·이 룰의 조건 변수·
+ * D-161 — 2026-09-28 「식 변수 금지」를 바꾼 결정. 앞 산출 룰 없이 룰 안에서 임시 입력을 만든다). 계산식은 위쪽 계산식 열·이 룰의 조건 변수·
  * 컬럼 사전·앞 룰 결과만 읽고, 열 이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다. 조건 열에는 그룹(res_grp)을 두지 않는다.
  * Expression 조건 열은 행 칸마다 식을 적는 열이라 변수 칸·열 조건을 비우고 표시명만 둔다(06:1011 "Expression 조건 열은 NULL").
  * 엔진의 옛 식 변수 평가는 이미 저장된 정의를 위해 그대로 둔다.
@@ -459,13 +459,13 @@ public class RuleColumnsService implements RuleEditSavePart {
         }
     }
 
-    /** 계산식 조건 열인가(D-159) — Expression 이 아닌 조건 열에 열 조건이 있다. */
+    /** 계산식 조건 열인가(D-161) — Expression 이 아닌 조건 열에 열 조건이 있다. */
     private static boolean calcColumn(RuleColumnsSaveRequest req) {
         return "COND".equals(req.varKind()) && !"Expression".equals(req.dispType()) && req.grpCond() != null;
     }
 
     /**
-     * 계산식 조건 열(D-159) — 열 이름은 컬럼 사전·앞 룰 결과·이 룰의 다른 열 이름과 겹칠 수 없다(대소문자 무시, 입력과 섞이지 않게).
+     * 계산식 조건 열(D-161) — 열 이름은 컬럼 사전·앞 룰 결과·이 룰의 다른 열 이름과 겹칠 수 없다(대소문자 무시, 입력과 섞이지 않게).
      * 식은 파싱해 AST 를 만들고(결과 타입은 묻지 않는다 — 값 타입 선언이 정한다), 참조는 위쪽 계산식 열·이 룰의 이름 조건 열·컬럼 사전·
      * 앞 룰 결과만 허용한다. 자기 자신·뒤 순서 계산식 열(엔진은 열 seq 순으로 계산한다)과 이 룰의 결과 변수(행을 고른 뒤에 나온다)는 거부한다.
      */
@@ -626,7 +626,7 @@ public class RuleColumnsService implements RuleEditSavePart {
             v.setPrioList(req.prioList() == null || req.prioList().isEmpty() ? null : DomainJson.write(req.prioList()));
             v.setAllowList(req.allowList() == null || req.allowList().isEmpty() ? null : DomainJson.write(req.allowList()));
             v.setResGrp(result ? req.resGrp() : null);
-            // 결과 열 그룹의 열 조건, 또는 계산식 조건 열의 식(D-159)
+            // 결과 열 그룹의 열 조건, 또는 계산식 조건 열의 식(D-161)
             boolean withCond = result || calcColumn(req);
             v.setGrpCond(withCond ? req.grpCond() : null);
             v.setGrpCondAst(withCond && req.grpCond() != null ? line.grpCondAst : null);

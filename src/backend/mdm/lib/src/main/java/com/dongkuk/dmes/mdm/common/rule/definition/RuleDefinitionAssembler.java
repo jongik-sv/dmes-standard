@@ -51,7 +51,7 @@ import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarType;
  *       {@code exprAst} = VAR_AST, {@code refVars} = {@code InputContracts.usedVariables(exprAst)} — 엔진의 참조 변수 NULL 가드가 돌고
  *       계약은 화면(AST 를 걷는다)과 같다(B1 인계). AST 가 없으면 null.</li>
  *   <li>결과 열 {@code resGrp} 는 공백뿐이면 null·아니면 저장값 그대로, {@code grpCond} 는 공백뿐이면 null, 그 AST 는 GRP_COND_AST.
- *       Expression 이 아닌 이름 조건 열의 {@code grpCond} 는 계산식(D-159)이라 같은 방법으로 싣는다.</li>
+ *       Expression 이 아닌 이름 조건 열의 {@code grpCond} 는 계산식(D-161)이라 같은 방법으로 싣는다.</li>
  *   <li>셀 텍스트는 셀마다 {@code CellTextGenerator} 로 만든다({@code withTexts} 는 첫 실패에서 멈춘다). 실패한 셀이 든 행은 정의에서 빼고
  *       {@link CellFailure} 로 돌려준다(D5 — 셀 하나를 지우면 NA 가 되어 행 뜻이 바뀐다).</li>
  *   <li>입력 계약은 {@code InputContracts.compute} 에 {@code ResolvedVar.label} 을 넘겨 계산한다. 타입은 이 룰의 이름 변수 → {@code externalType}
@@ -162,7 +162,7 @@ public final class RuleDefinitionAssembler {
             agg = raw.getCollectAgg() == null || raw.getCollectAgg().isBlank() ? null : CollectAgg.valueOf(raw.getCollectAgg().trim());
             prio = list(raw.getPrioList());
         } else if (kind == VarKind.COND && !nameless && raw != null) {
-            // 계산식 조건 열(D-159) — 조건 열의 열 조건은 그 열 값을 계산하는 식이다. 엔진이 행 고르기 전에 계산해 varName 으로 둔다.
+            // 계산식 조건 열(D-161) — 조건 열의 열 조건은 그 열 값을 계산하는 식이다. 엔진이 행 고르기 전에 계산해 varName 으로 둔다.
             grpCond = raw.getGrpCond() == null || raw.getGrpCond().isBlank() ? null : raw.getGrpCond();
             grpCondAst = grpCond == null ? null : map(raw.getGrpCondAst());
         }

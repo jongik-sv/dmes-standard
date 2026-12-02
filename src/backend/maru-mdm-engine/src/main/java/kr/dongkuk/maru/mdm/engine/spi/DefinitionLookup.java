@@ -100,7 +100,7 @@ public interface DefinitionLookup {
      * @param exprAst   식 변수 AST(Map). 엔진은 읽지 않는다
      * @param refVars   식 변수가 참조하는 변수
      * @param grpCond   열 조건 텍스트. 결과 열 그룹이면 열 고르기 조건(비면 기본 열). Expression 이 아닌 조건 열이면 그 열 값을 계산하는 식이고
-     *                  엔진이 행 고르기 전에 열 seq 순으로 계산해 {@code varName} 으로 값 맵에 둔다(계산식 조건 열, D-159). 결과 타입은 {@code dataType}
+     *                  엔진이 행 고르기 전에 열 seq 순으로 계산해 {@code varName} 으로 값 맵에 둔다(계산식 조건 열, D-161). 결과 타입은 {@code dataType}
      * @param grpCondAst 열 조건 AST(Map). 입력 계약 계산이 읽고, 판정은 읽지 않는다
      */
     record RuleVar(

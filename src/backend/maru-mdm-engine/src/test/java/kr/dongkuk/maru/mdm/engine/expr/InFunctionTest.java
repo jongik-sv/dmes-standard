@@ -15,7 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * {@code IN(v, a, b, ...)} — v 가 뒤 값 가운데 하나와 같으면 참(D-159, 2026-12-02). 같음은 EvalEx {@code ==} 와 같다:
+ * {@code IN(v, a, b, ...)} — v 가 뒤 값 가운데 하나와 같으면 참(D-161, 2026-12-02). 같음은 EvalEx {@code ==} 와 같다:
  * NULL 끼리 참, 타입이 다르면 거짓, 숫자는 값으로(1 = 1.0), 문자열은 대소문자를 가린다.
  */
 class InFunctionTest {

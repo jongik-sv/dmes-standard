@@ -83,7 +83,7 @@ export interface BoundaryPlanInput {
   limit?: number;
   /** 결과 열 그룹의 열 조건 — 서버가 파싱한 AST(빈 열 조건은 ast null = 기본 열). 없으면 열 조건을 반영하지 않는다. */
   groupConds?: ReadonlyArray<{ group: string; columns: ReadonlyArray<GroupCondColumn> }>;
-  /** 계산식 조건 열(D-159)의 varId — 엔진이 열 조건으로 값을 계산하므로 입력 키가 아니다. 그 칸이 NA 가 아닌 행은 건너뛴다. */
+  /** 계산식 조건 열(D-161)의 varId — 엔진이 열 조건으로 값을 계산하므로 입력 키가 아니다. 그 칸이 NA 가 아닌 행은 건너뛴다. */
   calcVarIds?: readonly number[];
 }
 

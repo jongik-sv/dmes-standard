@@ -106,7 +106,7 @@ class RuleIoReaderTest extends AbstractMdmSharedDbTest {
 
     @Test
     void 계산식_조건_열_이름은_읽는_이름이_아니고_그_식이_읽는_이름이_그_자리에_든다() {
-        // D-159 — 조건 열 열 조건(GRP_COND)은 그 열 값을 계산하는 식이다. 열 이름은 룰 안에서 만드는 값이라 입력이 아니다.
+        // D-161 — 조건 열 열 조건(GRP_COND)은 그 열 값을 계산하는 식이다. 열 이름은 룰 안에서 만드는 값이라 입력이 아니다.
         DmeTestSupport.rule(jdbc, "R_CALC", "계산식 룰", "DECISION", "INUSE");
         DmeTestSupport.released(jdbc, "R_CALC", 1, "FIRST", "2026-01-01 00:00:00", null);
         DmeTestSupport.var(jdbc, "R_CALC", 1, 1, "COND", "Equal", "thk_grp", 1, "STRING");

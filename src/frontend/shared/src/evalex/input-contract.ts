@@ -17,7 +17,7 @@ import {
 /**
  * 입력 계약(TSK-03-04 design §6.7, 06:202-230). 스키마 `InputContract` 모양이다.
  * always = 조건 열 변수(seq 순) + 식 변수 참조 + 계산식 조건 열 식 참조 + Expression 조건 셀 참조 + 열 조건 참조, 룰 결과 변수·
- * 계산식 조건 열 이름 제외(D-159 — 계산식 열 이름은 룰 안에서 만드는 값이라 입력이 아니다. 행 계약에서도 뺀다).
+ * 계산식 조건 열 이름 제외(D-161 — 계산식 열 이름은 룰 안에서 만드는 값이라 입력이 아니다. 행 계약에서도 뺀다).
  * rows = NORMAL 행(seq 순) 뒤 DEFAULT 행. 행마다 결과 셀의 필수·선택 변수와 사람이 읽는 조건 요약(cond).
  */
 
@@ -34,7 +34,7 @@ function resultNames(rule: RuleDef): Set<string> {
   return out;
 }
 
-/** 입력이 아닌 이름 — 룰 결과 변수 + 계산식 조건 열 이름(D-159) — 대문자. */
+/** 입력이 아닌 이름 — 룰 결과 변수 + 계산식 조건 열 이름(D-161) — 대문자. */
 function excludedNames(rule: RuleDef): Set<string> {
   const out = resultNames(rule);
   for (const v of condVars(rule)) if (isCalcColumn(v)) out.add(v.varName!.toUpperCase());

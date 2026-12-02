@@ -586,7 +586,7 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
         assertEquals(5, count(jdbc, "SELECT COUNT(*) FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2"), "거부로 아무것도 반영되지 않는다");
     }
 
-    // ── 계산식 조건 열(D-159) — 조건 열의 열 조건은 그 열 값을 계산하는 식 ──
+    // ── 계산식 조건 열(D-161) — 조건 열의 열 조건은 그 열 값을 계산하는 식 ──
 
     static String reason(org.junit.jupiter.api.function.Executable call) {
         return assertThrows(BusinessException.class, call).getMessage();

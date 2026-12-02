@@ -104,7 +104,7 @@ docs/mdm/engine-contract.md                                                   �
 | 집합 | 내용 | 근거 |
 |---|---|---|
 | `BASE` | EG §8.5 목록 24종: `IF SWITCH COALESCE NOT ABS CEILING FLOOR SQRT ROUND MIN MAX SUM AVERAGE` + `STR_*` 11종(3.7.0 표준 사전에서 `STR_FORMAT`·`STR_SPLIT` 을 뺀 것) | EG:222, design D1 |
-| `MDM` | 엔진이 구현하는 커스텀 함수 `INSTR`, `MASTER`, `MASTER_AT`, `IN` | 06:443-444, `IN` 은 D-159(2026-12-02) |
+| `MDM` | 엔진이 구현하는 커스텀 함수 `INSTR`, `MASTER`, `MASTER_AT`, `IN` | 06:443-444, `IN` 은 D-161(2026-12-02) |
 | `STANDARD` | `BASE` ∪ `MDM`. 표준 칸용이다 | 06:443 |
 | `GENERATED` | `STR_MATCHES, STR_STARTS_WITH, STR_ENDS_WITH, INSTR, MASTER`. op-code 생성기가 만드는 텍스트에 나올 수 있는 함수이며, 생성기 회귀 테스트가 이 밖을 막는다 | 06:135-145·257 |
 
@@ -117,7 +117,7 @@ docs/mdm/engine-contract.md                                                   �
 | `RULE_COND_EXPR` (룰 Expression 조건 셀) | STANDARD | 없음 |
 | `RULE_RESULT_EXPR` (룰 결과 Expression 셀, DERIVE 결과식 포함) | STANDARD | 없음 |
 | `RULE_EXPR_VAR` (식 변수) | STANDARD | 없음 |
-| `RULE_GRP_COND` (열 조건 — 결과 열 그룹의 열 고르기 조건, 조건 열이면 그 열 값을 계산하는 식(D-159)) | STANDARD | 없음 |
+| `RULE_GRP_COND` (열 조건 — 결과 열 그룹의 열 고르기 조건, 조건 열이면 그 열 값을 계산하는 식(D-161)) | STANDARD | 없음 |
 
 원천 02:175 는 표준식을 "8.5 + `MASTER`" 로 적고, 06:443 은 "+ `MASTER`·`MASTER_AT` + `INSTR`" 로 적는다. 엔진을 정의하는 문장이 더 구체적이라 06:443 을 따른다. 다만 표준식은 변수가 `value` 하나라서 `MASTER_AT` 을 써도 기준일을 줄 변수가 없다.
 
@@ -139,7 +139,7 @@ docs/mdm/engine-contract.md                                                   �
 | `STR_STARTS_WITH` `STR_ENDS_WITH` | BASE | 표준(대소문자 구분) | 있음 | NPE | 필수 |
 | `STR_MATCHES` | BASE | 표준(전체 일치, 타임아웃 100 ms) | 있음(`^(?:…)$`) | NPE | 필수 |
 | `INSTR(s, sub)` | MDM | 커스텀. 대소문자를 구분하고 위치는 1부터 세며, 없으면 0, 인자가 NULL 이면 NULL 을 돌려준다(06:443, EG:215) | **없음 — TSK-03-04 가 추가한다** | NULL 반환 | NULL 을 전파하므로 바깥 연산으로 판정한다. 비교(`> 0`)에 쓰이면 NULL 비교가 NPE 라서 사실상 필수다 |
-| `IN(v, a[, b, …])` | MDM | 커스텀(D-159). v 가 뒤 값 가운데 하나와 EvalEx `==` 로 같으면 true, 아니면 false. NULL 끼리는 같고 타입이 다르면 다르다(`IN("1", 1)` = false). 값은 하나 이상(최대 제한 없음, `MdmFunction.UNBOUNDED`) | 있음(`switchEq`) | NULL 을 값으로 견준다(오류 없음) | 선택 |
+| `IN(v, a[, b, …])` | MDM | 커스텀(D-161). v 가 뒤 값 가운데 하나와 EvalEx `==` 로 같으면 true, 아니면 false. NULL 끼리는 같고 타입이 다르면 다르다(`IN("1", 1)` = false). 값은 하나 이상(최대 제한 없음, `MdmFunction.UNBOUNDED`) | 있음(`switchEq`) | NULL 을 값으로 견준다(오류 없음) | 선택 |
 | `MASTER(id, cate, key[, attr])` | MDM | 커스텀. `EVAL_TS` 로 판정한다 | 주입(마루 코드 대상이고 받아 둔 집합이 있을 때만) | key 가 NULL 이면 false/NULL | key 는 선택 |
 | `MASTER_AT(id, cate, key, base_dt[, attr])` | MDM | 커스텀. base_dt 로 판정한다 | 1차는 폴백(`isSupported=false`) | key·base_dt 가 NULL 이면 false/NULL(design D5) | key·base_dt 는 선택 |
 

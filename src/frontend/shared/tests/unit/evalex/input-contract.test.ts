@@ -132,7 +132,7 @@ describe("입력 계약", () => {
     ]);
   });
 
-  it("계산식 조건 열 이름은 입력이 아니고 그 식이 읽는 입력이 그 자리에 always 로 들어간다(D-159)", () => {
+  it("계산식 조건 열 이름은 입력이 아니고 그 식이 읽는 입력이 그 자리에 always 로 들어간다(D-161)", () => {
     const rule: RuleDef = {
       ruleId: "CALC",
       ruleKind: "DECISION",

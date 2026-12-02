@@ -31,7 +31,7 @@ export const BASE_FUNCTIONS = [
   "STR_MATCHES",
 ] as const;
 
-/** `MdmFunction` 최소·최대 인자 수. 최대 제한이 없으면(`MdmFunction.UNBOUNDED`) Infinity(IN, D-159). */
+/** `MdmFunction` 최소·최대 인자 수. 최대 제한이 없으면(`MdmFunction.UNBOUNDED`) Infinity(IN, D-161). */
 export const MDM_ARITY = { INSTR: [2, 2], MASTER: [3, 4], MASTER_AT: [4, 5], IN: [2, Infinity] } as const;
 
 /** `ReservedNames.CONSTANTS` — EvalEx 3.7.0 표준 상수 여덟(대소문자 무시). */
