@@ -2,12 +2,17 @@ package com.dongkuk.dmes.mdm.common.rule;
 
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
 import com.dongkuk.dmes.mdm.common.mastercode.MdmCodeLookup;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import kr.dongkuk.maru.mdm.engine.code.CodeResolver;
 import kr.dongkuk.maru.mdm.engine.code.DefaultCodeResolver;
 import kr.dongkuk.maru.mdm.engine.spi.CodeEffLookup;
+import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +27,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class RuleCodeDomains {
 
+    private static final String RELEASED = "RELEASED";
+
     private final MasterCodeLedgerQueries ledger;
 
     public RuleCodeDomains(MasterCodeLedgerQueries ledger) {
@@ -30,7 +37,42 @@ public class RuleCodeDomains {
 
     /** 마루 코드 해석기 — 원장 직접 조회, 적용 시각 보정 없음. */
     public CodeResolver resolver() {
-        return new DefaultCodeResolver(new MdmCodeLookup(ledger), CodeEffLookup.NONE);
+        return new DefaultCodeResolver(lookup(), CodeEffLookup.NONE);
+    }
+
+    /** 원장 행 조회(해석 없음). 해석기와 {@link #members} 가 함께 쓴다. */
+    protected CodeLookup lookup() {
+        return new MdmCodeLookup(ledger);
+    }
+
+    /**
+     * 코드 변수가 받는 코드 두 집합(D-164).
+     *
+     * @param now      {@code at} 에 고른 버전의 그 카테고리 코드 — {@code CodeResolver.isMember(id, cate, code, at)} 와 같은 판정
+     * @param released RELEASED 버전 어느 하나에서라도 그 카테고리에 든 코드(적용 시각 무관). {@code now} 를 담는다. DRAFT·CANCELLED 버전은 보지 않는다
+     */
+    public record Members(Set<String> now, Set<String> released) {
+    }
+
+    /**
+     * 마루 코드 {@code maruCodeId}·카테고리 {@code cateId}(비면 BASE)의 {@link Members}. 원장은 한 번만 읽는다. 마루 코드가 없으면 둘 다 빈 집합이다.
+     */
+    public Members members(String maruCodeId, String cateId, LocalDateTime at) {
+        Optional<CodeLookup.CodeRows> rows = lookup().code(maruCodeId);
+        if (rows.isEmpty()) {
+            return new Members(Set.of(), Set.of());
+        }
+        // 해석기가 버전마다 원장을 다시 읽지 않게, 한 번 읽은 행을 돌려주는 조회로 감싼다
+        CodeLookup once = id -> maruCodeId.equals(id) ? rows : Optional.empty();
+        CodeResolver codes = new DefaultCodeResolver(once, CodeEffLookup.NONE);
+        Set<String> now = codes.selectVersion(maruCodeId, at).map(v -> codes.effectiveCodes(maruCodeId, v, cateId)).orElse(Set.of());
+        Set<String> released = new LinkedHashSet<>(now);
+        for (CodeLookup.CodeVersionRow v : rows.get().versions()) {
+            if (RELEASED.equals(v.status())) {
+                released.addAll(codes.effectiveCodes(maruCodeId, v.ver(), cateId));
+            }
+        }
+        return new Members(Set.copyOf(now), Set.copyOf(released));
     }
 
     /** 카테고리 한 줄 — ID 와 이름(가장 나중 선분의 이름). */

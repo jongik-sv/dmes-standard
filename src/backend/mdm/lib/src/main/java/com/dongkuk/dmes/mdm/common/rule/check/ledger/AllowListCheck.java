@@ -1,7 +1,5 @@
 package com.dongkuk.dmes.mdm.common.rule.check.ledger;
 
-import static com.dongkuk.dmes.mdm.common.support.MdmStrings.str;
-
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
 import com.dongkuk.dmes.mdm.common.rule.RuleAllowLists;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckReport;
@@ -44,7 +42,7 @@ public class AllowListCheck implements RuleSaveCheck {
             if (list == null) {
                 continue;
             }
-            List<String> values = "RESULT".equals(var.varKind()) ? resultValues(c.cell()) : LedgerCells.conditionValues(c.cell());
+            List<String> values = "RESULT".equals(var.varKind()) ? LedgerCells.resultValues(c.cell()) : LedgerCells.conditionValues(c.cell());
             for (String value : values) {
                 if (!RuleAllowLists.contains(list, value, var.dataType())) {
                     out.add(RuleCheckReport.cellIssue(RuleSaveIssueCode.ALLOW_LIST_VALUE, RuleCheckReport.ERROR, c.row().rowId(), var,
@@ -53,10 +51,5 @@ public class AllowListCheck implements RuleSaveCheck {
             }
         }
         return out;
-    }
-
-    private static List<String> resultValues(Map<String, Object> cell) {
-        String val = str(cell.get("val"));
-        return val == null || val.isBlank() ? List.of() : List.of(val);
     }
 }

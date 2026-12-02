@@ -67,6 +67,12 @@ final class LedgerCells {
         return out;
     }
 
+    /** 결과 Value 셀의 상수 {@code val}(비면 없음). 식 칸({@code expr})은 값이 아니라 넣지 않는다. */
+    static List<String> resultValues(Map<String, Object> cell) {
+        String val = str(cell.get("val"));
+        return val == null || val.isBlank() ? List.of() : List.of(val);
+    }
+
     private static void addIfPresent(List<String> out, Object value) {
         String s = str(value);
         if (s != null && !s.isBlank()) {
