@@ -18,7 +18,7 @@
  *   포커스를 되돌린다. 이벤트가 오지 않은 브라우저는 `navigator.clipboard.writeText`·`readText` 로 대신한다.
  * - 편집기가 열린 칸(singleClickEdit 로 누르자마자 열린 칸 포함)에 여러 칸 글(탭·줄바꿈, `isMultiCellText`)을 붙이면 paste 이벤트를 capture 단계에서
  *   막고 편집을 취소(값 반영 없음)한 뒤 그 칸부터 범위 붙여넣기 한다 — 엑셀처럼 「칸 누르고 Ctrl+V」. 한 칸 글은 편집기에 그대로 둔다.
- *   칸 위에 띄운 편집기(칩 popup)도 그리드 안(popupParent 기본값)이라 같은 경로다.
+ *   칸 위에 띄운 편집기(칩 popup)도 그리드 안(popupParent 기본값)이라 같은 경로다. 편집기(.ag-cell-inline-editing·.ag-popup-editor) 밖 입력 칸의 붙여넣기는 건드리지 않는다.
  * - 붙여넣기·여러 칸 Delete 는 칸마다 `rowNode.setDataValue(열, 값, GRID_RANGE_EDIT_SOURCE)` 로 쓴다 — ag-grid 셀 값 변경 처리(행 수정 표시·
  *   검증·`onCellValueChanged`)를 그대로 탄다. setDataValue 는 valueParser 를 부르지 않으므로 열의 valueParser(데이터형 파서 포함)를 먼저 부른다.
  *   편집할 수 없는 칸(`column.isCellEditable(rowNode)`)·값으로 읽히지 않는 칸(숫자 칸의 글자)은 건너뛴다.
@@ -477,6 +477,8 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     const onPasteCapture = (e: ClipboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       if (!target || target === sink || !container.contains(target)) return;
+      // 편집기 안의 붙여넣기만 — 머리 거르기 칸 같은 그리드 안 다른 입력 칸은 건드리지 않는다.
+      if (!target.closest(".ag-cell-inline-editing, .ag-popup-editor")) return;
       const editingCell = (api.getEditingCells?.() ?? [])[0];
       if (!editingCell || editingCell.rowPinned != null) return;
       const colId = editingCell.column.getColId();
