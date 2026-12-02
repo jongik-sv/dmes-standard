@@ -175,7 +175,25 @@ describe("적중 정책 미리보기", () => {
     expect(ok(previewRule(r, { MAT_CD: "XAB" })).hits).toEqual([{ rowId: 1, seq: 1 }]);
     expect(ok(previewRule(r, { MAT_CD: "YYY" })).hits).toEqual([{ rowId: 3, seq: 3 }]);
     expect(ok(previewRule(r, { MAT_CD: null })).hits).toEqual([{ rowId: 2, seq: 2 }]);
-    const missing = previewRule(r, {});
+    // 계산식만 읽는 입력은 키가 없어도 NULL 로 계산한다(MISSING_KEY 아님).
+    expect(ok(previewRule(r, {})).hits).toEqual([{ rowId: 2, seq: 2 }]);
+  });
+
+  it("조건 열도 직접 읽는 이름은 계산식이 읽어도 키가 있어야 한다(D-161)", () => {
+    const r: RuleDef = {
+      ruleId: "CALC2",
+      ruleKind: "DECISION",
+      hitPolicy: "FIRST",
+      vars: [
+        cond(1, "ONE", "QTY", 1, { dataType: "NUMBER" }),
+        cond(7, "ONE", "DBL", 2, { grpCondAst: ast("QTY * 2 + EXTRA"), dataType: "NUMBER" }),
+        result(8, "VALUE", "R", 1),
+      ],
+      rows: [row(1, 1, { 1: { op: "NA" }, 7: { op: "GT", left: "5" }, 8: { val: "big" } })],
+    };
+    const missing = previewRule(r, { EXTRA: 1 });
     expect(missing.kind === "error" && missing.code).toBe("MISSING_KEY");
+    expect(ok(previewRule(r, { QTY: 3 })).hits).toEqual([]);
+    expect(ok(previewRule(r, { QTY: 3, EXTRA: 1 })).hits).toEqual([{ rowId: 1, seq: 1 }]);
   });
 });

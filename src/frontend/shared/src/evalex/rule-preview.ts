@@ -1,7 +1,7 @@
 import type { CellJson, CodeSets, EngineWarning, ErrorCode } from "./engine-contract.generated";
 import { evaluateCell, type CellVariable } from "./cell-compare";
 import { EvalexError } from "./errors";
-import { alwaysNames } from "./input-contract";
+import { alwaysNames, calcOnlyNames } from "./input-contract";
 import { checkRecordKeys, evaluate, prepare, usedVariables, type Scope } from "./interpreter";
 import {
   condVars,
@@ -104,7 +104,10 @@ export function previewRule(rule: RuleDef, record: Record<string, EvalValue | nu
   // 1. 조건 검사 — 예약 키, 입력 계약 키(대소문자 구분 정확 일치), 조건 변수 선언 타입 변환.
   const bad = checkRecordKeys(keys);
   if (bad) return { kind: "error", code: bad.code, rowIds: [], message: `예약된 레코드 키: ${bad.key}` };
-  const missing = p.always.filter((n) => !Object.prototype.hasOwnProperty.call(record, n));
+  // 계산식 조건 열 식만 읽는 이름은 없어도 된다 — NULL 로 계산한다(D-161).
+  const absent = p.always.filter((n) => !Object.prototype.hasOwnProperty.call(record, n));
+  const calcOnly = absent.length ? calcOnlyNames(rule) : new Set<string>();
+  const missing = absent.filter((n) => !calcOnly.has(n.toUpperCase()));
   if (missing.length) return { kind: "error", code: "MISSING_KEY", rowIds: [], message: `레코드에 없는 키: ${missing.join(", ")}` };
 
   let scope: Scope;

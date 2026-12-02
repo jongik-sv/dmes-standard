@@ -2956,6 +2956,7 @@
         }
       },
       "expect": {
+        "calcOnly": ["SPEC_NM", "GRADE"],
         "always": [
           "SPEC_NM",
           "GRADE",

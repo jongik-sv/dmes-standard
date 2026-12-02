@@ -8,7 +8,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException;
 import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Code;
 import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Stage;
@@ -45,6 +47,11 @@ final class RuleEvaluator {
     private static final int ERROR = -1;
 
     private final ExpressionRunner runner;
+
+    /** 계산식 조건 열 식만 읽는 입력 이름(대문자) — 참조는 엔진이 평가하는 열 조건 텍스트에서 읽는다(D-161). */
+    static Set<String> calcOnlyNames(RuleDefinition def, ExpressionRunner runner) {
+        return InputContracts.calcOnlyNames(def.vars(), def.rows(), v -> runner.usedVariables(v.grpCond()));
+    }
 
     RuleEvaluator(ExpressionRunner runner) {
         this.runner = runner;
@@ -126,8 +133,16 @@ final class RuleEvaluator {
         // -------------------------------------------------------------- 1단계
 
         void inputCheck() {
+            Set<String> calcOnly = null;
             for (VarType t : nonNull(contract.always())) {
                 if (!ctx.containsKey(t.name())) {
+                    // 계산식 조건 열 식만 읽는 이름은 없어도 된다 — NULL 로 보고 계산식 값이 NULL(D-161). 키가 없을 때만 계산한다.
+                    if (calcOnly == null) {
+                        calcOnly = calcOnlyNames(def, runner);
+                    }
+                    if (calcOnly.contains(t.name().toUpperCase(Locale.ROOT))) {
+                        continue;
+                    }
                     violations.add(violation(Stage.INPUT_CHECK, Code.MISSING_KEY, null, t.name(),
                             "조건 변수 키가 레코드에 없다: " + t.name()));
                 } else {

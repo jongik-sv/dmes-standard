@@ -117,7 +117,7 @@ docs/mdm/engine-contract.md                                                   �
 | `RULE_COND_EXPR` (룰 Expression 조건 셀) | STANDARD | 없음 |
 | `RULE_RESULT_EXPR` (룰 결과 Expression 셀, DERIVE 결과식 포함) | STANDARD | 없음 |
 | `RULE_EXPR_VAR` (식 변수) | STANDARD | 없음 |
-| `RULE_GRP_COND` (열 조건 — 결과 열 그룹의 열 고르기 조건, 조건 열이면 그 열 값을 계산하는 식(D-161)) | STANDARD | 없음 |
+| `RULE_GRP_COND` (열 조건 — 결과 열 그룹의 열 고르기 조건, 조건 열이면 그 열 값을 계산하는 식(D-161). 계산식만 읽는 입력은 키가 없어도 `MISSING_KEY` 가 아니고 NULL 이다) | STANDARD | 없음 |
 
 원천 02:175 는 표준식을 "8.5 + `MASTER`" 로 적고, 06:443 은 "+ `MASTER`·`MASTER_AT` + `INSTR`" 로 적는다. 엔진을 정의하는 문장이 더 구체적이라 06:443 을 따른다. 다만 표준식은 변수가 `value` 하나라서 `MASTER_AT` 을 써도 기준일을 줄 변수가 없다.
 

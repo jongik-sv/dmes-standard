@@ -85,6 +85,34 @@ class CalcColumnTest {
     }
 
     @Test
+    void 계산식만_읽는_입력은_키가_없어도_NULL_로_계산하고_행을_고른다() {
+        category("C10", "STR_LEFT(COUNT_CALL(SPEC_NM), 3)");
+        RuleResult r = engine.evaluate("C10", rec(), TS);
+        assertEquals("null", r.results().get("R"), "키 없음 = NULL → IS_NULL 행");
+        assertEquals(List.of(2), hitRows(r));
+        assertEquals(0, counter.calls());
+        lookup.addSet(new RuleSetDefinition("CS10", null, null, null, List.of("C10"), SetStatus.INUSE, null));
+        assertEquals("null", engine.evaluateSet("CS10", rec(), TS).finalValues().get("R"), "세트 사전 검사도 MISSING_KEY 를 내지 않는다");
+    }
+
+    @Test
+    void 조건_열도_직접_읽는_이름은_계산식이_읽어도_키가_있어야_한다() {
+        add(decision("C11", 1, HitPolicy.FIRST, FROM,
+                List.of(condVar(1, DispType.ONE, "QTY", NUMBER, 1),
+                        calcVar(7, DispType.ONE, "DBL", "QTY * 2 + COALESCE(EXTRA, 0)", NUMBER, 2),
+                        resultVar(2, DispType.VALUE, "R", STRING, 1)),
+                contract(vts("QTY", NUMBER, "EXTRA", NUMBER)),
+                row(1, 1, 1, op("NA"), 7, op("GT", "5"), 2, val("big"))));
+        EngineEvaluationException e = assertThrows(EngineEvaluationException.class, () -> engine.evaluate("C11", rec("EXTRA", 1), TS));
+        assertEquals(List.of("INPUT_CHECK/MISSING_KEY/C11/null/QTY"), violations(e));
+        lookup.addSet(new RuleSetDefinition("CS11", null, null, null, List.of("C11"), SetStatus.INUSE, null));
+        EngineEvaluationException s = assertThrows(EngineEvaluationException.class, () -> engine.evaluateSet("CS11", rec("EXTRA", 1), TS));
+        assertEquals(List.of("SET_CHECK/MISSING_KEY/C11/null/QTY"), violations(s), "EXTRA 는 계산식만 읽어 빠진다");
+        assertEquals(null, engine.evaluate("C11", rec("QTY", new BigDecimal("3")), TS).results().get("R"), "EXTRA 없음 = NULL → 계산식 NULL(오류 없음)");
+        assertEquals("big", engine.evaluate("C11", rec("QTY", new BigDecimal("3"), "EXTRA", 1), TS).results().get("R"));
+    }
+
+    @Test
     void 숫자_계산_열은_선언_타입으로_바꿔_구간을_가린다() {
         add(decision("C3", 1, HitPolicy.FIRST, FROM,
                 List.of(calcVar(7, DispType.TWO, "THK_UM", "THK * 1000", NUMBER, 1),

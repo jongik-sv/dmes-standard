@@ -75,6 +75,13 @@ class InputContractCorpusTest {
                     types,
                     labels(rule));
             assertEquals(expected(c.get("expect"), types), actual, c.get("note").asText());
+            // 계산식 조건 열 식만 읽는 이름(D-161) — 없어도 MISSING_KEY 가 아니다. 사례에 calcOnly 가 있을 때만 본다(TS 짝과 같다).
+            JsonNode calcOnly = c.get("expect").get("calcOnly");
+            if (calcOnly != null) {
+                java.util.Set<String> expectedCalcOnly = new java.util.LinkedHashSet<>();
+                calcOnly.forEach(n -> expectedCalcOnly.add(n.asText()));
+                assertEquals(expectedCalcOnly, InputContracts.calcOnlyNames(vars(rule, c.get("asts")), rows(rule)), c.get("note").asText());
+            }
         }));
     }
 

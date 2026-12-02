@@ -1,6 +1,7 @@
 package kr.dongkuk.maru.mdm.engine.rule;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -30,6 +31,7 @@ import kr.dongkuk.maru.mdm.engine.spi.Nullable;
  *
  * <p>always = 조건 열 변수(seq 순) + 식 변수 참조 + 계산식 조건 열 식 참조 + Expression 조건 셀 참조 + 열 조건 참조, 룰 결과 변수·
  * 계산식 조건 열 이름 제외(D-161 — 계산식 열 이름은 룰 안에서 만드는 값이라 입력이 아니다. 행 계약에서도 뺀다).
+ * 계산식 식만 읽는 always 이름({@link #calcOnlyNames})은 키가 없어도 된다(없으면 NULL).
  * rows = NORMAL 행(seq 순) 뒤 DEFAULT 행. 행마다 결과 셀 AST 의 필수·선택 변수와 사람이 읽는 조건 요약(cond).
  * 셀·식 AST 는 {@code Map}(AstExporter 모양) 그대로 읽는다.
  */
@@ -76,6 +78,37 @@ public final class InputContracts {
 
     /** 입력 계약 always 의 변수 이름(첫 등장 순, 대문자로 견주고 처음 나온 표기를 싣는다). */
     public static List<String> alwaysNames(List<RuleVar> vars, List<RuleRow> rows) {
+        return alwaysNames(vars, rows, true);
+    }
+
+    /**
+     * 계산식 조건 열 식만 읽는 always 이름(대문자, D-161). 이 이름은 타입 변환을 위해 always 에 두지만, 키가 없어도 {@code MISSING_KEY} 가
+     * 아니다 — 없으면 NULL 로 보고 계산식 값이 NULL 이 된다. 조건 열·식 변수·Expression 조건 셀·결과 열 조건이 직접 읽는 이름은 빠진다.
+     * 계산식 참조는 열 조건 AST 에서 읽는다.
+     */
+    public static Set<String> calcOnlyNames(List<RuleVar> vars, List<RuleRow> rows) {
+        return calcOnlyNames(vars, rows, v -> usedVariables(v.grpCondAst()));
+    }
+
+    /** {@link #calcOnlyNames(List, List)} — 계산식 참조를 {@code calcRefs} 로 읽는다(엔진 판정은 열 조건 텍스트에서 읽는다). */
+    public static Set<String> calcOnlyNames(List<RuleVar> vars, List<RuleRow> rows, Function<RuleVar, Collection<String>> calcRefs) {
+        Set<String> calcRead = new LinkedHashSet<>();
+        for (RuleVar v : condVars(vars)) {
+            if (isCalcColumn(v) && v.grpCondAst() != null) {
+                calcRefs.apply(v).forEach(n -> calcRead.add(upper(n)));
+            }
+        }
+        if (calcRead.isEmpty()) {
+            return Set.of();
+        }
+        calcRead.removeAll(excludedNames(vars));
+        for (String n : alwaysNames(vars, rows, false)) {
+            calcRead.remove(upper(n));
+        }
+        return calcRead;
+    }
+
+    private static List<String> alwaysNames(List<RuleVar> vars, List<RuleRow> rows, boolean withCalc) {
         Set<String> excluded = excludedNames(vars);
         List<String> names = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -95,7 +128,7 @@ public final class InputContracts {
                     pushUnique(names, seen, n, excluded);
                 }
             } else if (isCalcColumn(v)) {
-                if (v.grpCondAst() != null) {
+                if (withCalc && v.grpCondAst() != null) {
                     for (String n : usedVariables(v.grpCondAst())) {
                         pushUnique(names, seen, n, excluded);
                     }

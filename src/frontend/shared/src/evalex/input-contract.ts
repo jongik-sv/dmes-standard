@@ -50,6 +50,23 @@ function pushUnique(list: string[], seen: Set<string>, name: string, excluded: S
 
 /** 입력 계약 always 의 변수 이름(첫 등장 순). 미리보기의 키 검사도 이 목록을 쓴다. */
 export function alwaysNames(rule: RuleDef): string[] {
+  return alwaysNamesOf(rule, true);
+}
+
+/**
+ * 계산식 조건 열 식만 읽는 always 이름(대문자, D-161) — 엔진 `InputContracts.calcOnlyNames` 와 같다. 타입 변환을 위해 always 에 두지만
+ * 키가 없어도 MISSING_KEY 가 아니다(없으면 NULL 로 계산). 조건 열·식 변수·Expression 조건 셀·결과 열 조건이 직접 읽는 이름은 빠진다.
+ */
+export function calcOnlyNames(rule: RuleDef): Set<string> {
+  const read = new Set<string>();
+  for (const v of condVars(rule)) if (isCalcColumn(v)) for (const n of usedVariables(v.grpCondAst!)) read.add(n.toUpperCase());
+  if (read.size === 0) return read;
+  for (const n of excludedNames(rule)) read.delete(n);
+  for (const n of alwaysNamesOf(rule, false)) read.delete(n.toUpperCase());
+  return read;
+}
+
+function alwaysNamesOf(rule: RuleDef, withCalc: boolean): string[] {
   const excluded = excludedNames(rule);
   const names: string[] = [];
   const seen = new Set<string>();
@@ -63,7 +80,7 @@ export function alwaysNames(rule: RuleDef): string[] {
     } else if (isExprVar(v)) {
       for (const n of v.refVars ?? usedVariables(v.exprAst!)) pushUnique(names, seen, n, excluded);
     } else if (isCalcColumn(v)) {
-      for (const n of usedVariables(v.grpCondAst!)) pushUnique(names, seen, n, excluded);
+      if (withCalc) for (const n of usedVariables(v.grpCondAst!)) pushUnique(names, seen, n, excluded);
     } else if (v.varName) {
       pushUnique(names, seen, v.varName, excluded);
     }
