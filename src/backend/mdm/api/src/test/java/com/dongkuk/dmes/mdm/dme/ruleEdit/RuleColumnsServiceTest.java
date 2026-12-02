@@ -586,6 +586,80 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
         assertEquals(5, count(jdbc, "SELECT COUNT(*) FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2"), "거부로 아무것도 반영되지 않는다");
     }
 
+    // ── 계산식 조건 열(D-161) — 조건 열의 열 조건은 그 열 값을 계산하는 식 ──
+
+    static String reason(org.junit.jupiter.api.function.Executable call) {
+        return assertThrows(BusinessException.class, call).getMessage();
+    }
+
+    @Test
+    void 계산식_조건_열은_열_조건을_AST_와_함께_저장하고_위쪽_계산식_열과_조건_변수를_읽는다() {
+        List<Map<String, Object>> cols = qCols();
+        cols.add(3, with(col(-1, "COND", "Equal", "THK_GRP"), "dataType", "STRING", "grpCond", "IF(COIL_THK >= 1, \"THICK\", \"THIN\")"));
+        cols.add(4, with(col(-2, "COND", "1", "thkLen"), "dataType", "NUMBER", "grpCond", "STR_LENGTH(thk_grp) + COIL_WID"));
+        cols.add(5, with(col(-3, "COND", "Equal", "VIP"), "dataType", "BOOLEAN", "grpCond", "IN(SURF_GRD, \"A\", \"B\")"));
+        RuleEditSaveResult r = service.save(columns(0, cols));
+        for (String key : List.of("-1", "-2", "-3")) {
+            Map<String, Object> v = jdbc.queryForMap("SELECT GRP_COND, GRP_COND_AST, RES_GRP FROM TB_MDM_RULE_VAR "
+                    + "WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = " + r.getRowIdMap().get(key));
+            assertEquals(astOf((String) v.get("GRP_COND")), v.get("GRP_COND_AST"), "AST 는 파싱 결과와 같고 텍스트와 같은 줄에 들어간다");
+            assertNull(v.get("RES_GRP"), "조건 열에는 그룹이 없다");
+        }
+    }
+
+    @Test
+    void 계산식_조건_열은_값_타입을_선언하고_그룹과_Expression_열에는_둘_수_없다() {
+        List<Map<String, Object>> untyped = qCols();
+        untyped.add(with(col(-1, "COND", "Equal", "THK_GRP"), "grpCond", "STR_LEFT(SURF_GRD, 1)"));
+        assertTrue(reason(() -> service.save(columns(0, untyped))).contains("계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다"));
+
+        List<Map<String, Object>> grouped = qCols();
+        grouped.add(with(col(-1, "COND", "Equal", "THK_GRP"), "dataType", "STRING", "resGrp", "G"));
+        assertTrue(reason(() -> service.save(columns(0, grouped))).contains("그룹은 결과 열에만 둡니다"));
+
+        List<Map<String, Object>> exprCol = qCols();
+        exprCol.add(with(col(-1, "COND", "Expression", null), "label", "두께 확인", "grpCond", "COIL_THK > 1"));
+        assertTrue(reason(() -> service.save(columns(0, exprCol))).contains("Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다"));
+
+        List<Map<String, Object>> parseErr = qCols();
+        parseErr.add(with(col(-1, "COND", "Equal", "THK_GRP"), "dataType", "STRING", "grpCond", "STR_LEFT(SURF_GRD, 1"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, parseErr))), "파싱 실패");
+        assertEquals(5, count(jdbc, "SELECT COUNT(*) FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2"), "거부로 아무것도 반영되지 않는다");
+    }
+
+    @Test
+    void 계산식은_자기_자신과_뒤_계산식_열과_모르는_이름을_참조할_수_없다() {
+        List<Map<String, Object>> self = qCols();
+        self.add(with(col(-1, "COND", "1", "THK_N"), "dataType", "NUMBER", "grpCond", "thk_n + 1"));
+        assertTrue(reason(() -> service.save(columns(0, self))).contains("계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: thk_n in THK_N"));
+
+        List<Map<String, Object>> later = qCols();
+        later.add(with(col(-1, "COND", "1", "A_N"), "dataType", "NUMBER", "grpCond", "B_N * 2"));
+        later.add(with(col(-2, "COND", "1", "B_N"), "dataType", "NUMBER", "grpCond", "COIL_THK * 2"));
+        assertTrue(reason(() -> service.save(columns(0, later))).contains("계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: B_N in A_N"));
+
+        List<Map<String, Object>> unknown = qCols();
+        unknown.add(with(col(-1, "COND", "1", "A_N"), "dataType", "NUMBER", "grpCond", "UNKNOWN_VAR * 2"));
+        assertTrue(reason(() -> service.save(columns(0, unknown))).contains("계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다: UNKNOWN_VAR"));
+
+        List<Map<String, Object>> result = qCols();
+        result.add(with(col(-1, "COND", "1", "A_N"), "dataType", "NUMBER", "grpCond", "PRC_FCT * 2"));
+        assertTrue(reason(() -> service.save(columns(0, result))).contains("계산식은 이 룰의 결과 변수를 참조할 수 없습니다: PRC_FCT"),
+                "이 룰의 결과 변수는 행을 고른 뒤에 나온다");
+    }
+
+    @Test
+    void 계산식_조건_열_이름은_컬럼_사전_이름과_다른_열_이름과_겹칠_수_없다() {
+        DmeTestSupport.column(jdbc, "COIL_LEN", DmeTestSupport.domain(jdbc, "COIL_LEN_D", "QTY", "NUMBER", 2));
+        List<Map<String, Object>> dict = qCols();
+        dict.add(with(col(-1, "COND", "1", "coil_len"), "dataType", "NUMBER", "grpCond", "COIL_THK * 2"));
+        assertTrue(reason(() -> service.save(columns(0, dict))).contains("계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다: coil_len"));
+
+        List<Map<String, Object>> other = qCols();
+        other.add(with(col(-1, "COND", "1", "Prc_Fct"), "dataType", "NUMBER", "grpCond", "COIL_THK * 2"));
+        assertTrue(reason(() -> service.save(columns(0, other))).contains("계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다: Prc_Fct"));
+    }
+
     @Test
     void EXTERNAL_룰_비소유자_row_version_불일치는_거부한다() {
         DmeTestSupport.externalRule(jdbc, "EXT_JDG", "외부");

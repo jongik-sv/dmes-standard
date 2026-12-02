@@ -162,7 +162,7 @@ describe("줄별 검사표 — 거부(서버와 같은 목록)", () => {
     expect(codes(edit(rows, keyOf(rows, "QLTY_GRD"), { dispType: "2" }), ctxOf(view()))).toContain("DISP_TYPE");
   });
 
-  it("그룹·열 조건은 결과 열에만, 집계·순위는 적중 정책에 맞을 때만", () => {
+  it("그룹은 결과 열에만, 집계·순위는 적중 정책에 맞을 때만", () => {
     const rows = load();
     const ctx = ctxOf(view());
     expect(codes(edit(rows, keyOf(rows, "COIL_THK"), { resGrp: "G" }), ctx)).toContain("GRP_RESULT_ONLY");
@@ -467,6 +467,75 @@ describe("적중 정책 변경과 저장된 열 설정의 어긋남(D-133)", () 
     for (const code of ["AGG_COLLECT", "PRIO_PRIORITY", "GRP_POLICY"]) {
       expect(java, code).toContain(COLUMN_RULES.find((r) => r.code === code)!.serverMessage);
     }
+  });
+});
+
+describe("계산식 조건 열(D-161)", () => {
+  // 조건 열의 열 조건 = 그 열 값을 계산하는 식. 위쪽 계산식 열·이 룰의 조건 변수·컬럼 사전·앞 룰 결과만 읽는다.
+  const calc = (key: string, name: string, grpCond: string, over: Partial<ColumnDraftRow> = {}): ColumnDraftRow => ({
+    ...newColumn("COND", key),
+    dispType: "Equal",
+    varName: name,
+    dataType: "STRING",
+    grpCond,
+    ...over,
+  });
+  const withCalc = (...cols: ColumnDraftRow[]) => {
+    const rows = load();
+    const lastCond = rows.map((r) => r.varKind).lastIndexOf("COND");
+    return [...rows.slice(0, lastCond + 1), ...cols, ...rows.slice(lastCond + 1)];
+  };
+  const refs = (text: string, refVars: string[]) => ({ [parsedKey("RULE_GRP_COND", text)]: { refVars } });
+
+  it("값 타입을 선언한 계산식 열은 열 조건을 요청에 싣고 서버 파싱 대상이다", () => {
+    const text = 'IF(COIL_THK >= 1, "T", "N")';
+    const rows = withCalc(calc("c1", "THK_GRP", text));
+    const applied = applyColumnDraft(rows, ctxOf(view(), { parsed: refs(text, ["COIL_THK"]) }));
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const req = applied.request.find((r) => r.varName === "THK_GRP")!;
+    expect(req.grpCond).toBe(text);
+    expect(req.resGrp).toBeUndefined();
+    expect(exprsOf(rows.find((r) => r.key === "c1")!)).toEqual([["RULE_GRP_COND", text]]);
+  });
+
+  it("타입 없음·그룹·Expression 열의 계산식은 거부한다(타입 없음은 프로그램 변수 사유보다 앞선다)", () => {
+    const untyped = codes(withCalc(calc("c1", "THK_GRP", "STR_LEFT(SURF_GRD, 1)", { dataType: null })), ctxOf(view()));
+    expect(untyped).toContain("CALC_TYPE");
+    expect(untyped).not.toContain("PROG_TYPE");
+    expect(codes(withCalc(calc("c1", "THK_GRP", "X", { resGrp: "G" })), ctxOf(view()))).toContain("GRP_RESULT_ONLY");
+    const exprCol = calc("c1", "", "COIL_THK > 1", { dispType: "Expression", label: "두께 확인", dataType: null });
+    expect(codes(withCalc(exprCol), ctxOf(view()))).toContain("CALC_EXPR_COLUMN");
+  });
+
+  it("표시 타입을 Expression 으로 바꾸면 변수 칸과 열 조건을 비운다", () => {
+    const row = patchColumn(calc("c1", "THK_GRP", "X"), { dispType: "Expression" });
+    expect(row.varName).toBe("");
+    expect(row.grpCond).toBe("");
+  });
+
+  it("이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다(대소문자 무시)", () => {
+    expect(codes(withCalc(calc("c1", "coil_thk", "COIL_WID * 2")), ctxOf(view()))).toContain("CALC_NAME_DICT");
+    expect(codes(withCalc(calc("c1", "prev_grade", "COIL_WID * 2")), ctxOf(view()))).toContain("CALC_NAME_DICT");
+    expect(codes(withCalc(calc("c1", "Prc_Fct", "COIL_WID * 2")), ctxOf(view()))).toContain("CALC_NAME_DUP");
+  });
+
+  it("참조는 위쪽 계산식 열·조건 변수·사전·앞 룰 결과만 — 자기 자신·뒤 계산식 열·이 룰 결과·모르는 이름은 거부한다", () => {
+    const a = calc("a", "A_N", "B_N * 2", { dataType: "NUMBER" });
+    const b = calc("b", "B_N", "a_n + COIL_WID + PREV_GRADE", { dataType: "NUMBER" });
+    const parsed = { ...refs("B_N * 2", ["B_N"]), ...refs("a_n + COIL_WID + PREV_GRADE", ["a_n", "COIL_WID", "PREV_GRADE"]) };
+    const checked = checkColumnDraft(withCalc(a, b), ctxOf(view(), { parsed }));
+    expect(checked.byKey.a?.map((c) => c.code)).toContain("CALC_ORDER");
+    expect(checked.byKey.b ?? []).toEqual([]);
+
+    const self = calc("s", "S_N", "s_n + 1", { dataType: "NUMBER" });
+    expect(codes(withCalc(self), ctxOf(view(), { parsed: refs("s_n + 1", ["s_n"]) }))).toContain("CALC_ORDER");
+    const result = calc("r", "R_N", "PRC_FCT * 2", { dataType: "NUMBER" });
+    expect(codes(withCalc(result), ctxOf(view(), { parsed: refs("PRC_FCT * 2", ["PRC_FCT"]) }))).toContain("CALC_RESULT_REF");
+    const unknown = calc("u", "U_N", "NOPE * 2", { dataType: "NUMBER" });
+    expect(codes(withCalc(unknown), ctxOf(view(), { parsed: refs("NOPE * 2", ["NOPE"]) }))).toContain("CALC_REF");
+    // 서버 파싱 전이면 참조 판정을 미룬다.
+    expect(codes(withCalc(unknown), ctxOf(view()))).not.toContain("CALC_REF");
   });
 });
 

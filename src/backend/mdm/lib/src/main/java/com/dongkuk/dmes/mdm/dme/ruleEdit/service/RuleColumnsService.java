@@ -42,7 +42,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -66,9 +68,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 그룹 열 조건(grp_cond)·산출 결과 식(expr) 전부 {@link ExpressionChecker} 로 검사하고 {@link AstExporter}
  * 로 AST 를 만들어 텍스트와 같은 줄에 저장한다.
  *
- * <p>변수 칸에는 이름만 적는다(2026-09-28 결정 — 열 설정에서 식을 적는 칸은 열 조건 하나). 조건 열 변수 칸의 식(식 변수, 06 2026-09-22)은
- * 새로 저장하지 않는다 — 계산한 값으로 행을 나누려면 룰 세트 앞 산출 룰의 결과 변수를 쓴다. Expression 조건 열은 행 칸마다 식을 적는 열이라
- * 변수 칸을 비우고 표시명만 둔다(06:1011 "Expression 조건 열은 NULL"). 엔진의 식 변수 평가는 이미 저장된 정의를 위해 그대로 둔다.
+ * <p>변수 칸에는 이름만 적는다(2026-09-28 결정 — 열 설정에서 식을 적는 칸은 열 조건 하나). 조건 열 변수 칸의 식(옛 식 변수, 06 2026-09-22)은
+ * 새로 저장하지 않는다. 계산한 값으로 행을 나누려면 조건 열에 변수 이름과 값 타입을 적고 열 조건에 그 값을 계산하는 식을 둔다(계산식 조건 열,
+ * D-161 — 2026-09-28 「식 변수 금지」를 바꾼 결정. 앞 산출 룰 없이 룰 안에서 임시 입력을 만든다). 계산식은 위쪽 계산식 열·이 룰의 조건 변수·
+ * 컬럼 사전·앞 룰 결과만 읽고, 열 이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다. 조건 열에는 그룹(res_grp)을 두지 않는다.
+ * Expression 조건 열은 행 칸마다 식을 적는 열이라 변수 칸·열 조건을 비우고 표시명만 둔다(06:1011 "Expression 조건 열은 NULL").
+ * 엔진의 옛 식 변수 평가는 이미 저장된 정의를 위해 그대로 둔다.
  */
 @Service
 public class RuleColumnsService implements RuleEditSavePart {
@@ -230,8 +235,14 @@ public class RuleColumnsService implements RuleEditSavePart {
             if (derive && !"Expression".equals(req.dispType())) {
                 throw reject("산출 룰의 결과 열은 식(Expression)이어야 합니다: " + name);
             }
-            if (cond && (req.resGrp() != null || req.grpCond() != null)) {
-                throw reject("그룹과 열 조건은 결과 열에만 둡니다: " + name);
+            if (cond && req.resGrp() != null) {
+                throw reject("그룹은 결과 열에만 둡니다: " + name);
+            }
+            if (exprColumn && req.grpCond() != null) {
+                throw reject("Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다: " + name);
+            }
+            if (cond && !exprColumn && req.grpCond() != null && req.domainId() == null && req.dataType() == null) {
+                throw reject("계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: " + name);
             }
             if (req.expr() != null && !derive) {
                 throw reject("결과 식은 산출 룰의 결과 열에만 둡니다: " + name);
@@ -265,6 +276,7 @@ public class RuleColumnsService implements RuleEditSavePart {
         checkAllowLists(kept);
         checkResultNames(kept);
         checkGroups(id, ver, hit, kept);
+        checkCalcColumns(id, ver, kept);
         checkDeriveExprs(id, ver, derive, kept);
     }
 
@@ -435,7 +447,7 @@ public class RuleColumnsService implements RuleEditSavePart {
             }
         }
         for (Line line : kept) {
-            if (line.req.grpCond() == null) {
+            if (!"RESULT".equals(line.req.varKind()) || line.req.grpCond() == null) {
                 continue;
             }
             for (String name : evaluator.usedVariables(line.req.grpCond())) {
@@ -445,6 +457,84 @@ public class RuleColumnsService implements RuleEditSavePart {
                 }
             }
         }
+    }
+
+    /** 계산식 조건 열인가(D-161) — Expression 이 아닌 조건 열에 열 조건이 있다. */
+    private static boolean calcColumn(RuleColumnsSaveRequest req) {
+        return "COND".equals(req.varKind()) && !"Expression".equals(req.dispType()) && req.grpCond() != null;
+    }
+
+    /**
+     * 계산식 조건 열(D-161) — 열 이름은 컬럼 사전·앞 룰 결과·이 룰의 다른 열 이름과 겹칠 수 없다(대소문자 무시, 입력과 섞이지 않게).
+     * 식은 파싱해 AST 를 만들고(결과 타입은 묻지 않는다 — 값 타입 선언이 정한다), 참조는 위쪽 계산식 열·이 룰의 이름 조건 열·컬럼 사전·
+     * 앞 룰 결과만 허용한다. 자기 자신·뒤 순서 계산식 열(엔진은 열 seq 순으로 계산한다)과 이 룰의 결과 변수(행을 고른 뒤에 나온다)는 거부한다.
+     */
+    private void checkCalcColumns(String id, BigDecimal ver, List<Line> kept) {
+        List<Line> conds = kept.stream().filter(l -> "COND".equals(l.req.varKind())).toList();
+        Set<String> inputs = new HashSet<>();
+        for (Line l : conds) {
+            if (!calcColumn(l.req) && l.req.varName() != null) {
+                inputs.add(l.req.varName().toUpperCase(Locale.ROOT));
+            }
+        }
+        Set<String> results = new HashSet<>();
+        for (Line l : kept) {
+            if ("RESULT".equals(l.req.varKind())) {
+                results.add(l.req.varName().toUpperCase(Locale.ROOT));
+                if (l.req.resGrp() != null) {
+                    results.add(l.req.resGrp().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        for (int i = 0; i < conds.size(); i++) {
+            Line line = conds.get(i);
+            if (!calcColumn(line.req)) {
+                continue;
+            }
+            String name = line.req.varName();
+            if (isDictionaryOrRuleResult(id, ver, name)) {
+                throw reject("계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다: " + name);
+            }
+            for (Line other : kept) {
+                if (other != line && other.req.varName() != null && other.req.varName().equalsIgnoreCase(name)) {
+                    throw reject("계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다: " + name);
+                }
+            }
+            line.grpCondAst = DomainJson.write(parseOrReject(line.req.grpCond(), Slot.RULE_GRP_COND, "계산식"));
+            for (String ref : evaluator.usedVariables(line.req.grpCond())) {
+                String upper = ref.toUpperCase(Locale.ROOT);
+                boolean earlierCalc = false;
+                for (int j = 0; j < conds.size(); j++) {
+                    Line c = conds.get(j);
+                    if (calcColumn(c.req) && c.req.varName().equalsIgnoreCase(ref)) {
+                        if (j >= i) {
+                            throw reject("계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: " + ref + " in " + name);
+                        }
+                        earlierCalc = true;
+                    }
+                }
+                if (earlierCalc || inputs.contains(upper)) {
+                    continue;
+                }
+                if (results.contains(upper)) {
+                    throw reject("계산식은 이 룰의 결과 변수를 참조할 수 없습니다: " + ref + " in " + name);
+                }
+                if (!isDictionaryOrRuleResult(id, ver, ref)) {
+                    throw reject("계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다: " + ref);
+                }
+            }
+        }
+    }
+
+    /** 컬럼 사전 물리명·앞 룰 결과 이름인가 — 적은 대로와 대문자 둘 다 본다(사전 물리명은 대문자). */
+    private boolean isDictionaryOrRuleResult(String id, BigDecimal ver, String name) {
+        for (String n : new LinkedHashSet<>(List.of(name, name.toUpperCase(Locale.ROOT)))) {
+            String source = typeSourceOf(id, ver, n);
+            if ("COLUMN".equals(source) || "RULE_RESULT".equals(source)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 산출 룰 결과 식(불변 4) — 앞 seq 결과 참조만 허용. */
@@ -536,8 +626,10 @@ public class RuleColumnsService implements RuleEditSavePart {
             v.setPrioList(req.prioList() == null || req.prioList().isEmpty() ? null : DomainJson.write(req.prioList()));
             v.setAllowList(req.allowList() == null || req.allowList().isEmpty() ? null : DomainJson.write(req.allowList()));
             v.setResGrp(result ? req.resGrp() : null);
-            v.setGrpCond(result ? req.grpCond() : null);
-            v.setGrpCondAst(result && req.grpCond() != null ? line.grpCondAst : null);
+            // 결과 열 그룹의 열 조건, 또는 계산식 조건 열의 식(D-161)
+            boolean withCond = result || calcColumn(req);
+            v.setGrpCond(withCond ? req.grpCond() : null);
+            v.setGrpCondAst(withCond && req.grpCond() != null ? line.grpCondAst : null);
             v.setLabel(req.label());
             v.setDescription(req.description());
             insert.add(v);

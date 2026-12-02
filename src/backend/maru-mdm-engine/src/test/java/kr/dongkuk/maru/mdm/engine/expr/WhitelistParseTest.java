@@ -107,6 +107,7 @@ class WhitelistParseTest {
         m.put("STR_ENDS_WITH", "STR_ENDS_WITH(value, \"a\")");
         m.put("STR_MATCHES", "STR_MATCHES(value, \"^[A-Z]{2}$\")");
         m.put("INSTR", "INSTR(value, \"a\")");
+        m.put("IN", "IN(value, \"a\", \"b\")");
         m.put("MASTER", "MASTER(\"A\", \"BASE\", value)");
         m.put("MASTER_AT", "MASTER_AT(\"A\", \"BASE\", value, \"20260101\")");
         return m;

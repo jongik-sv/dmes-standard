@@ -425,6 +425,10 @@ export function TestCaseCard({ view, editable, canDo, busy, runWrite }: RuleEdit
         baseInput,
         existingInputs: cases.map((c) => c.inputJson),
         groupConds,
+        // 계산식 조건 열(D-161) — 열 조건이 있는 Expression 아닌 조건 열은 입력 키가 아니다
+        calcVarIds: vars
+          .filter((v) => v.varKind === "COND" && v.dispType !== "Expression" && !v.exprVar && !!metaOf.get(v.varId)?.grpCond?.trim())
+          .map((v) => v.varId),
       });
       // 입력 계약 이름은 카드 ④ 가 같은 대상으로 계산해 올린 입력 줄을 쓴다(④ 가 없으면 경고하지 않는다).
       const emptyInputs = emptyResultInputs((input?.fields ?? []).map((f) => f.name), vars, baseInput);

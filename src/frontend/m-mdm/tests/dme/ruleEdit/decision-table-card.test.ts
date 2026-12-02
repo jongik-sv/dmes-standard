@@ -35,7 +35,7 @@ import {
 import { mapRowIds, runAnalysis, sameIssues, splitIssues } from "../../../pages/dme/ruleEdit/decision-table/analysis";
 import { buildTableColumns, cellChoices, cellEditable, codeCellCandidates, codeComboOptions, isCodeComboCell, numericCompare, opCompare, typeBadge } from "../../../pages/dme/ruleEdit/decision-table/columns";
 import type { RuleEditCardProps } from "../../../pages/dme/ruleEdit/cards";
-import type { RuleEditView, RuleIssueView } from "../../../pages/dme/ruleEdit/types";
+import type { RuleEditView, RuleIssueView, VarMeta } from "../../../pages/dme/ruleEdit/types";
 import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, selectValue, settleGrid, visibleText } from "../helpers/render";
 import { SAMPLE_ROWS, SAMPLE_VARS, draftView } from "./fixtures";
 
@@ -332,6 +332,15 @@ it("칸이 하나뿐인 변수 열은 「값」 줄 없이 변수 머리글 하�
   const multi = cond.children!.find((c) => c.key === "v1")!;
   expect(multi.children!.map((c) => c.key)).toEqual(["c1_op", "c1_left", "c1_right"]);
   expect(multi.headerTooltip).toMatch(/^두께 \(COIL_THK\) · Number\(2\) · 2 타입/);
+});
+
+it("계산식 조건 열(D-161)은 머리글 툴팁에 계산식을 보인다", () => {
+  const noop = () => {};
+  const calc = { ...SAMPLE_VARS[1], varId: 22, dispType: "Equal" as const, varName: "THK_GRP", label: null, description: null, domainName: null };
+  const meta = [{ varId: 22, resGrp: null, grpCond: 'IF(COIL_THK >= 1, "T", "N")' }] as unknown as VarMeta[];
+  const cols = buildTableColumns({ vars: [calc, SAMPLE_VARS[3]], varMeta: meta, editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const col = cols.find((c) => c.key === "grp_cond")!.children!.find((c) => c.key === "c22_left")!;
+  expect(col.headerTooltip).toContain('계산식 IF(COIL_THK >= 1, "T", "N")');
 });
 
 it("칸 잠금: 기본 행의 조건 칸, 구간이 아닌 상한, 값 없는 op 의 값, 편집 불가 버전", () => {

@@ -389,12 +389,15 @@ function cellRules(v: ResolvedVar, isSelectedRow?: (rowId: number) => boolean): 
 }
 
 /**
- * 변수 열 머리글 툴팁 — 표시명(물리명) · 값 타입 · 표시 타입 · 설명 · 도메인 · 열 조건. 좁은 열은 머리글 글자가 잘리므로 늘 띄운다(2026-12-02).
+ * 변수 열 머리글 툴팁 — 표시명(물리명) · 값 타입 · 표시 타입 · 설명 · 도메인 · 열 조건(계산식 조건 열은 계산식). 좁은 열은 머리글 글자가 잘리므로 늘 띄운다(2026-12-02).
  */
 function varTooltip(v: ResolvedVar, meta?: VarMeta): string {
   const label = v.label || v.varName || `열 ${v.varId}`;
   const phys = v.exprVar || v.dispType === "Expression" ? "" : (v.varName ?? "");
-  const grpNote = meta?.resGrp?.trim() ? (meta.grpCond?.trim() ? `열 조건 ${meta.grpCond.trim()}` : "기본 열(열 조건 없음)") : null;
+  const cond = meta?.grpCond?.trim();
+  // 계산식 조건 열(D-161) — Expression 이 아닌 조건 열의 열 조건은 그 열 값을 계산하는 식이다.
+  const calc = v.varKind === "COND" && v.dispType !== "Expression" && !v.exprVar && cond ? `계산식 ${cond}` : null;
+  const grpNote = calc ?? (meta?.resGrp?.trim() ? (cond ? `열 조건 ${cond}` : "기본 열(열 조건 없음)") : null);
   const name = phys && phys !== label ? `${label} (${phys})` : label;
   return [name, typeBadge(v), dispBadge(v), v.description, v.domainName, grpNote].filter((s): s is string => !!s).join(" · ");
 }

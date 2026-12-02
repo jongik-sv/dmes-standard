@@ -75,6 +75,13 @@ class InputContractCorpusTest {
                     types,
                     labels(rule));
             assertEquals(expected(c.get("expect"), types), actual, c.get("note").asText());
+            // 계산식 조건 열 식만 읽는 이름(D-161) — 없어도 MISSING_KEY 가 아니다. 사례에 calcOnly 가 있을 때만 본다(TS 짝과 같다).
+            JsonNode calcOnly = c.get("expect").get("calcOnly");
+            if (calcOnly != null) {
+                java.util.Set<String> expectedCalcOnly = new java.util.LinkedHashSet<>();
+                calcOnly.forEach(n -> expectedCalcOnly.add(n.asText()));
+                assertEquals(expectedCalcOnly, InputContracts.calcOnlyNames(vars(rule, c.get("asts")), rows(rule)), c.get("note").asText());
+            }
         }));
     }
 
@@ -133,6 +140,9 @@ class InputContractCorpusTest {
             String grpCond = null;
             if (kind == VarKind.RESULT && m != null) {
                 resGrp = blankToNull(text(m, "resGrp"));
+                grpCond = blankToNull(text(m, "grpCond"));
+            } else if (kind == VarKind.COND && !nameless && m != null) {
+                // 계산식 조건 열(D-161) — 조건 열의 열 조건은 그 열 값을 계산하는 식이다.
                 grpCond = blankToNull(text(m, "grpCond"));
             }
             out.add(new RuleVar(

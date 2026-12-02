@@ -215,6 +215,38 @@ class RuleDefinitionAssemblerTest {
 
     // ------------------------------------------------------------------ 한 벌 입력 계약 코퍼스
 
+    @Test
+    void 계산식_조건_열은_열_조건을_엔진_정의로_옮기고_엔진이_이름으로_읽는다() {
+        // D-161 — Expression 이 아닌 조건 열의 열 조건(GRP_COND)은 그 열 값을 계산하는 식이다. 열 이름은 입력이 아니다.
+        MdmRuleVar calc = raw(6, "COND", "Equal", "THK_GRP", 4);
+        calc.setGrpCond("IF(COIL_THK >= 2, \"THICK\", \"THIN\")");
+        calc.setGrpCondAst("{\"type\":\"FUNCTION\",\"value\":\"IF\"}");
+        List<MdmRuleVar> raws = new ArrayList<>(sampleRaw());
+        raws.add(calc);
+        List<ResolvedVar> vars = new ArrayList<>(sampleVars());
+        vars.add(var(6, "COND", "Equal", 4, "THK_GRP", "STRING", null, null));
+        String row1 = Q_ROW1.replace("\"4\":", "\"6\":{\"op\":\"EQ\",\"left\":\"THIN\"},\"4\":");
+        String row3 = Q_ROW3.replace("\"4\":", "\"6\":{\"op\":\"EQ\",\"left\":\"THICK\"},\"4\":");
+        RuleDefinition def = RuleDefinitionAssembler.assemble("QLTY_GRD_JDG", BigDecimal.ONE, "DECISION", "FIRST", null, null, raws, vars,
+                List.of(row(1, 1, "NORMAL", row1), row(3, 3, "NORMAL", row3), row(4, 0, "DEFAULT", Q_DEFAULT)), name -> null).definition();
+
+        RuleVar v = def.vars().get(5);
+        assertEquals("THK_GRP", v.varName());
+        assertEquals("IF(COIL_THK >= 2, \"THICK\", \"THIN\")", v.grpCond());
+        assertEquals("IF", v.grpCondAst().get("value"));
+        assertNull(v.resGrp());
+        assertEquals(List.of("COIL_THK", "COIL_WID", "SURF_GRD"), def.contract().always().stream().map(VarType::name).toList(),
+                "계산식 열 이름은 입력 계약에 없다");
+
+        MdmRuleEngine engine = new MdmRuleEngine(EVALUATOR, new SingleRuleDefinitionLookup(def));
+        Map<String, Object> record = new LinkedHashMap<>();
+        record.put("COIL_THK", new BigDecimal("2.6"));
+        record.put("COIL_WID", 1200);
+        record.put("SURF_GRD", "A");
+        RuleResult r = engine.evaluate("QLTY_GRD_JDG", record, Instant.parse("2026-06-15T00:00:00Z"));
+        assertEquals(List.of(3), r.hits().stream().map(RuleResult.Hit::rowId).toList(), "THK_GRP = THICK 인 3행");
+    }
+
     @TestFactory
     Stream<DynamicTest> 조립한_계약이_입력_계약_코퍼스와_같다() throws Exception {
         assertTrue(Files.isRegularFile(CORPUS), "입력 계약 코퍼스가 없다: " + CORPUS.toAbsolutePath());

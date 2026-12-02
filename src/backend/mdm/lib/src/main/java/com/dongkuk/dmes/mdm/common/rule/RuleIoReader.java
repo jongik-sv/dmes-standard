@@ -40,8 +40,9 @@ import org.springframework.stereotype.Component;
  *       여부(hasDefault)는 {@link RuleQueries#releasedHeads} 한 문장으로 읽는다. 세트 확정 검사는 {@link #readAt} 으로 적용 시각의 RELEASED 를
  *       고른다.</li>
  *   <li>results — 결과 열마다 {@code RES_GRP} 가 있으면 그 이름, 없으면 {@code VAR_NAME}(엔진 {@code RuleEvaluator.resultNames} 와 같다).</li>
- *   <li>conds — (Expression 이 아닌 조건 열: 식 변수면 {@code VAR_AST} 참조, 아니면 {@code VAR_NAME}) → (결과 열 {@code GRP_COND_AST} 참조) →
- *       (행 순서대로 DISP {@code Expression} 열의 셀 {@code ast} 참조). EvalEx 상수·자기 결과 이름·이미 나온 이름은 대소문자 무시로 버리고,
+ *   <li>conds — (Expression 이 아닌 조건 열: 식 변수면 {@code VAR_AST} 참조, 계산식 조건 열(D-161)이면 {@code GRP_COND_AST} 참조, 아니면
+ *       {@code VAR_NAME}) → (결과 열 {@code GRP_COND_AST} 참조) →
+ *       (행 순서대로 DISP {@code Expression} 열의 셀 {@code ast} 참조). EvalEx 상수·자기 결과 이름·계산식 조건 열 이름·이미 나온 이름은 대소문자 무시로 버리고,
  *       처음 나온 표기를 그대로 둔다.</li>
  *   <li>출처 — 컬럼 사전에 있으면 DICT, 아니면 같은 이름의 이름 조건 열에 도메인·데이터 타입을 선언했으면 PROG, 아니면 NONE.
  *       {@link RuleVarTypeResolver} 의 typeSource 로 가르지 않는다(DECLARED 가 COLUMN 보다 먼저라서).</li>
@@ -252,6 +253,12 @@ public class RuleIoReader {
         return out;
     }
 
+    /** 계산식 조건 열인가(D-161) — Expression 이 아닌 이름 조건 열에 열 조건이 있다(엔진 {@code InputContracts.isCalcColumn} 과 같은 판정). */
+    private static boolean calcColumn(MdmRuleVar v) {
+        return "COND".equals(v.getVarKind()) && !EXPRESSION.equals(v.getDispType()) && notBlank(v.getVarName()) && !notBlank(v.getVarAst())
+                && notBlank(v.getGrpCond());
+    }
+
     /** 한 룰 버전에서 모은 결과 이름(→ 대표 열)·읽는 이름 — 원장만 보고 정한다. */
     private record Collected(Map<String, MdmRuleVar> results, List<String> condNames) {
     }
@@ -281,11 +288,22 @@ public class RuleIoReader {
                 results.putIfAbsent(name, v);
             }
         }
-        Names conds = new Names(results.keySet());
+        // 계산식 조건 열(D-161) 이름은 룰 안에서 만드는 값이라 읽는 이름이 아니다 — 결과 이름처럼 뺀다.
+        Set<String> notInputs = new LinkedHashSet<>(results.keySet());
+        for (MdmRuleVar v : vars) {
+            if (calcColumn(v)) {
+                notInputs.add(v.getVarName());
+            }
+        }
+        Names conds = new Names(notInputs);
         for (MdmRuleVar v : vars) {
             if ("COND".equals(v.getVarKind()) && !EXPRESSION.equals(v.getDispType())) {
                 if (notBlank(v.getVarAst())) {
                     collect(DomainJson.readMap(v.getVarAst()), conds);
+                } else if (calcColumn(v)) {
+                    if (notBlank(v.getGrpCondAst())) {
+                        collect(DomainJson.readMap(v.getGrpCondAst()), conds);
+                    }
                 } else {
                     conds.add(v.getVarName());
                 }

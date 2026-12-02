@@ -80,7 +80,9 @@ export const COLUMN_RULES: readonly ColumnRule[] = [
   { code: "DISP_TYPE", serverMessage: "표시 타입은 " },
   { code: "DERIVE_NO_COND", serverMessage: "산출 룰에는 조건 열을 둘 수 없습니다" },
   { code: "DERIVE_EXPR_ONLY", serverMessage: "산출 룰의 결과 열은 식(Expression)이어야 합니다" },
-  { code: "GRP_RESULT_ONLY", serverMessage: "그룹과 열 조건은 결과 열에만 둡니다" },
+  { code: "GRP_RESULT_ONLY", serverMessage: "그룹은 결과 열에만 둡니다" },
+  { code: "CALC_EXPR_COLUMN", serverMessage: "Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다" },
+  { code: "CALC_TYPE", serverMessage: "계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다" },
   { code: "EXPR_DERIVE_ONLY", serverMessage: "결과 식은 산출 룰의 결과 열에만 둡니다" },
   { code: "RESULT_TYPE_REQUIRED", serverMessage: "결과 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다" },
   { code: "EXPR_LABEL", serverMessage: "Expression 조건 열은 표시명이 필수입니다" },
@@ -99,6 +101,11 @@ export const COLUMN_RULES: readonly ColumnRule[] = [
   { code: "GRP_DEFAULT_LAST", serverMessage: "의 기본 열은 그룹의 마지막 순서여야 합니다" },
   { code: "GRP_NAME_CLASH", serverMessage: "과(와) 같은 그룹 밖 결과 변수명이 있습니다" },
   { code: "GRP_COND_REF", serverMessage: "열 조건의 참조 변수가 컬럼 사전·앞 룰 결과에 없습니다" },
+  { code: "CALC_NAME_DICT", serverMessage: "계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다" },
+  { code: "CALC_NAME_DUP", serverMessage: "계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다" },
+  { code: "CALC_ORDER", serverMessage: "계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다" },
+  { code: "CALC_RESULT_REF", serverMessage: "계산식은 이 룰의 결과 변수를 참조할 수 없습니다" },
+  { code: "CALC_REF", serverMessage: "계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다" },
   { code: "DERIVE_NO_ROWS", serverMessage: "산출 룰에는 결과 식을 둘 NORMAL 행이 없습니다" },
   { code: "DERIVE_SELF_REF", serverMessage: "결과 식은 자기 자신·뒤 순서의 결과 변수를 참조할 수 없습니다" },
   { code: "EXPR_PARSE", serverMessage: "식을 파싱할 수 없습니다" },
@@ -199,10 +206,10 @@ export function newColumn(kind: "COND" | "RESULT", key: string): ColumnDraftRow 
   };
 }
 
-/** 칸 편집을 반영한 줄 — Expression 조건 열이 되면 변수 칸을 비운다(식은 행 칸마다 적는다, 2026-09-28). */
+/** 칸 편집을 반영한 줄 — Expression 조건 열이 되면 변수 칸·열 조건(계산식)을 비운다(식은 행 칸마다 적는다, 2026-09-28·D-161). */
 export function patchColumn(row: ColumnDraftRow, change: Partial<ColumnDraftRow>): ColumnDraftRow {
   const next = { ...row, ...change };
-  return isExprCondColumn(next) && next.varName !== "" ? { ...next, varName: "" } : next;
+  return isExprCondColumn(next) && (next.varName !== "" || next.grpCond !== "") ? { ...next, varName: "", grpCond: "" } : next;
 }
 
 /** 새 열을 자기 묶음의 끝에 넣는다(조건 열은 마지막 조건 열 뒤, 결과 열은 맨 끝). */
@@ -305,6 +312,11 @@ export function isExprCondColumn(row: Pick<ColumnDraftRow, "varKind" | "dispType
   return row.varKind === "COND" && row.dispType === "Expression";
 }
 
+/** 계산식 조건 열(D-161) — Expression 이 아닌 조건 열에 열 조건이 있다. 열 조건이 그 열 값을 계산하는 식이다. */
+export function isCalcDraftColumn(row: Pick<ColumnDraftRow, "varKind" | "dispType" | "grpCond">): boolean {
+  return row.varKind === "COND" && row.dispType !== "Expression" && nonEmpty(row.grpCond) != null;
+}
+
 /** 검사 문구·알림에 쓰는 열 이름 — 서버 `nameOf` 와 같다(변수 칸 → 표시명 → "Expression 열"). */
 export function columnTitle(row: ColumnDraftRow): string {
   return nonEmpty(row.varName) ?? nonEmpty(row.label) ?? "Expression 열";
@@ -335,8 +347,10 @@ function checkRow(row: ColumnDraftRow, ctx: ColumnDraftContext, out: (code: stri
   if (!disps.includes(row.dispType)) out("DISP_TYPE", `표시 타입은 ${disps.join("·")} 중 하나여야 합니다: ${row.dispType}`);
   if (derive && cond) out("DERIVE_NO_COND", `산출 룰에는 조건 열을 둘 수 없습니다: ${name}`);
   if (derive && row.dispType !== "Expression") out("DERIVE_EXPR_ONLY", `산출 룰의 결과 열은 식(Expression)이어야 합니다: ${name}`);
-  if (cond && (nonEmpty(row.resGrp) != null || nonEmpty(row.grpCond) != null)) {
-    out("GRP_RESULT_ONLY", `그룹과 열 조건은 결과 열에만 둡니다: ${name}`);
+  if (cond && nonEmpty(row.resGrp) != null) out("GRP_RESULT_ONLY", `그룹은 결과 열에만 둡니다: ${name}`);
+  if (exprColumn && nonEmpty(row.grpCond) != null) out("CALC_EXPR_COLUMN", `Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다: ${name}`);
+  if (isCalcDraftColumn(row) && row.domainId == null && row.dataType == null) {
+    out("CALC_TYPE", `계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: ${name}`);
   }
   if (nonEmpty(row.expr) != null && !derive) out("EXPR_DERIVE_ONLY", `결과 식은 산출 룰의 결과 열에만 둡니다: ${name}`);
   if (!cond && row.domainId == null && row.dataType == null) {
@@ -373,7 +387,8 @@ export function checkColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
   // 타입 해석 — 프로그램 변수(사전·앞 룰 결과 아님)는 값 타입 선언이 필수(서버 resolveTypes 와 같은 판정).
   for (const row of kept) {
     const name = nonEmpty(row.varName);
-    if (row.varKind === "COND" && row.dispType !== "Expression" && name != null && !known(ctx, name) && row.domainId == null && row.dataType == null) {
+    const plainCond = row.varKind === "COND" && row.dispType !== "Expression" && !isCalcDraftColumn(row);
+    if (plainCond && name != null && !known(ctx, name) && row.domainId == null && row.dataType == null) {
       push(row.key, "PROG_TYPE", `프로그램 변수는 값 타입을 선언해야 합니다(사전 물리명이 아니면 도메인·기본 타입 필수): ${name}`);
     }
     // 식 파싱 오류는 서버 응답 문구 그대로 거부 사유가 된다(화면은 식을 파싱하지 않는다).
@@ -395,6 +410,7 @@ export function checkColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
   }
 
   checkGroups(kept, ctx, push);
+  checkCalcColumns(kept, ctx, push);
   if (derive) checkDerive(kept, ctx, push);
   return { byKey, rejects };
 }
@@ -451,10 +467,10 @@ function checkAllowList(row: ColumnDraftRow, ctx: ColumnDraftContext, push: Push
   if (out > 0) push(row.key, "ALLOW_OUT", `허용 값 밖의 칸이 ${out}개 행에 있습니다 — 표에서 고쳐야 표를 저장할 수 있습니다: ${name}`, "WARN");
 }
 
-/** 행이 가진 식 칸(slot, 텍스트) — 서버 파싱 호출 대상. 조건 열에는 식 칸이 없다(변수 칸은 이름만, 2026-09-28). */
+/** 행이 가진 식 칸(slot, 텍스트) — 서버 파싱 호출 대상. 조건 열 변수 칸은 이름만(2026-09-28), 식은 계산식 열의 열 조건(D-161). */
 export function exprsOf(row: ColumnDraftRow): Array<[ExprSlot, string]> {
   const out: Array<[ExprSlot, string]> = [];
-  if (row.varKind === "RESULT" && nonEmpty(row.grpCond)) out.push(["RULE_GRP_COND", row.grpCond.trim()]);
+  if ((row.varKind === "RESULT" || isCalcDraftColumn(row)) && nonEmpty(row.grpCond)) out.push(["RULE_GRP_COND", row.grpCond.trim()]);
   if (row.varKind === "RESULT" && nonEmpty(row.expr)) out.push(["RULE_RESULT_EXPR", row.expr.trim()]);
   return out;
 }
@@ -507,6 +523,42 @@ function checkGroups(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push
       if (!known(ctx, ref)) push(r.key, "GRP_COND_REF", `열 조건의 참조 변수가 컬럼 사전·앞 룰 결과에 없습니다: ${ref}`);
     }
   }
+}
+
+/**
+ * 계산식 조건 열(D-161) — 서버 `checkCalcColumns` 와 같은 판정. 이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다(대소문자 무시).
+ * 참조는 서버 파싱 결과(refVars)로 본다 — 위쪽 계산식 열·이 룰의 이름 조건 열·사전·앞 룰 결과만 허용하고, 파싱 전이면 판정을 미룬다.
+ */
+function checkCalcColumns(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push): void {
+  const upper = (s: string) => s.toUpperCase();
+  const knownUpper = new Set(ctx.candidates.map((c) => upper(c.name)));
+  const conds = kept.filter((r) => r.varKind === "COND");
+  const inputs = new Set(conds.filter((r) => !isCalcDraftColumn(r) && nonEmpty(r.varName) != null).map((r) => upper(r.varName.trim())));
+  const results = new Set<string>();
+  for (const r of kept) {
+    if (r.varKind !== "RESULT") continue;
+    if (nonEmpty(r.varName) != null) results.add(upper(r.varName.trim()));
+    if (nonEmpty(r.resGrp) != null) results.add(upper(r.resGrp.trim()));
+  }
+  conds.forEach((row, i) => {
+    const name = nonEmpty(row.varName);
+    if (!isCalcDraftColumn(row) || name == null) return;
+    if (knownUpper.has(upper(name))) push(row.key, "CALC_NAME_DICT", `계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다: ${name}`);
+    if (kept.some((o) => o !== row && nonEmpty(o.varName) != null && upper(o.varName.trim()) === upper(name))) {
+      push(row.key, "CALC_NAME_DUP", `계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다: ${name}`);
+    }
+    const refVars = ctx.parsed[parsedKey("RULE_GRP_COND", row.grpCond.trim())]?.refVars;
+    if (!refVars) return;
+    for (const ref of refVars) {
+      const at = conds.findIndex((c) => isCalcDraftColumn(c) && upper(c.varName.trim()) === upper(ref));
+      if (at >= i) {
+        push(row.key, "CALC_ORDER", `계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: ${ref} in ${name}`);
+      } else if (at < 0 && !inputs.has(upper(ref))) {
+        if (results.has(upper(ref))) push(row.key, "CALC_RESULT_REF", `계산식은 이 룰의 결과 변수를 참조할 수 없습니다: ${ref} in ${name}`);
+        else if (!knownUpper.has(upper(ref))) push(row.key, "CALC_REF", `계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다: ${ref}`);
+      }
+    }
+  });
 }
 
 function checkDerive(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push): void {
@@ -578,7 +630,7 @@ function lineOf(row: ColumnDraftRow, tempId: number): Record<string, unknown> {
     domainId: row.domainId,
     dataType: row.dataType,
     resGrp: cond ? null : nonEmpty(row.resGrp),
-    grpCond: cond ? null : nonEmpty(row.grpCond),
+    grpCond: cond && !isCalcDraftColumn(row) ? null : nonEmpty(row.grpCond),
     collectAgg: nonEmpty(row.collectAgg),
     prioList: row.prioList.length > 0 ? row.prioList : null,
     allowList: row.allowList.length > 0 ? row.allowList : null,
