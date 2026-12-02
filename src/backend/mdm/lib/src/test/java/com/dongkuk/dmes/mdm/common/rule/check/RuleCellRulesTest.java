@@ -375,4 +375,19 @@ class RuleCellRulesTest {
         RuleCellRules.condition(STR1, in2);
         assertEquals(List.of("B", "A"), in2.get("list"));
     }
+
+    @Test
+    void 빈_조건_칸_판정_D163() {
+        assertTrue(RuleCellRules.emptyCondition("1", null), "셀 없음");
+        assertTrue(RuleCellRules.emptyCondition("1", cell()));
+        assertTrue(RuleCellRules.emptyCondition("2", cell("op", "", "left", "", "right", "")));
+        assertTrue(RuleCellRules.emptyCondition("1", cell("op", " ", "list", List.of("", " "))));
+        assertTrue(RuleCellRules.emptyCondition("Equal", cell("op", "EQ", "left", "")), "Equal 은 = 가 숨은 op 라 값이 비면 빈 칸");
+        assertTrue(RuleCellRules.emptyCondition("Expression", cell("expr", " ")));
+        assertFalse(RuleCellRules.emptyCondition("1", cell("op", "EQ", "left", "")), "op 만 고른 칸은 미완성(거부)");
+        assertFalse(RuleCellRules.emptyCondition("1", cell("left", "3")), "값만 있는 칸은 op 없음(거부)");
+        assertFalse(RuleCellRules.emptyCondition("1", cell("op", "IN", "list", List.of("A"))));
+        assertFalse(RuleCellRules.emptyCondition("1", na()), "이미 무관");
+        assertFalse(RuleCellRules.emptyCondition("Expression", cell("expr", "A > 1")));
+    }
 }

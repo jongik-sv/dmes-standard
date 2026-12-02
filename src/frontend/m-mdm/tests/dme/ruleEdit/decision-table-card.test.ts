@@ -230,14 +230,14 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
       expect(isDirty(s2)).toBe(true);
     });
 
-    it("나중에 더한 조건 식 열: 셀이 없는 행에 식을 넣거나 무관을 켜면 셀이 생긴다", () => {
+    it("나중에 더한 조건 식 열: 셀이 없는 행은 불러올 때 무관으로 채우고(D-163) 식을 넣으면 풀린다", () => {
       const s = initTableState(exprView());
-      expect(s.rows[2].cells[6]).toBeUndefined();
+      expect(s.rows[2].cells[6]).toEqual({ op: "NA" });
+      expect(isDirty(s), "채움은 저장 안 한 변경이 아니다").toBe(false);
+      expect(saveRowsOf(s)[2].cells).toBe('{"1":{"op":"LT","left":"1.6"},"2":{"op":"NA"},"3":{"op":"NA"},"4":{"val":"C"},"6":{"op":"NA"}}');
       const typed = run(s, { type: "editCell", rowId: 3, varId: 6, key: "expr", value: "COIL_WID > 900" });
       expect(typed.rows[2].cells[6]).toEqual({ expr: "COIL_WID > 900" });
-      const na = run(s, { type: "editCell", rowId: 3, varId: 6, key: "na", value: true });
-      expect(na.rows[2].cells[6]).toEqual({ op: "NA" });
-      expect(saveRowsOf(na)[2].cells).toBe('{"1":{"op":"LT","left":"1.6"},"2":{"op":"NA"},"3":{"op":"NA"},"4":{"val":"C"},"6":{"op":"NA"}}');
+      expect(run(s, { type: "editCell", rowId: 3, varId: 6, key: "na", value: true })).toBe(s);
     });
 
     it("같은 식을 다시 넣으면 상태가 그대로다(서버 AST 도 남는다)", () => {
@@ -379,11 +379,13 @@ it("칸 잠금: 기본 행의 조건 칸, 구간이 아닌 상한, 값 없는 op
     expect(cellEditable(SAMPLE_VARS[3], "val", rows[3], true)).toBe(true);
   });
 
-  it("나중에 더한 Equal 조건 열은 셀이 없는 기존 행에서도 값을 넣을 수 있다", () => {
+  it("나중에 더한 Equal 조건 열은 셀이 없는 기존 행을 무관으로 채우고(D-163) 값을 넣을 수 있다", () => {
     const coil = { ...SAMPLE_VARS[0], varId: 10, dispType: "Equal" as const, seq: 9, varName: "COIL", dataType: "STRING" as const };
     const view = draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars: [...SAMPLE_VARS, coil] });
     const s = initTableState(view);
-    expect(s.rows[0].cells[10]).toBeUndefined();
+    expect(s.rows[0].cells[10]).toEqual({ op: "NA" });
+    expect(s.rows[3].cells[10], "기본 행에는 조건 칸을 두지 않는다").toBeUndefined();
+    expect(isDirty(s)).toBe(false);
     expect(cellEditable(coil, "left", s.rows[0], true)).toBe(true);
     // 무관 칸에도 값을 넣는다(2026-12-02 — 무관 체크 칸 없음, 빈 칸이 무관).
     expect(cellEditable(coil, "left", { ...s.rows[0], cells: { ...s.rows[0].cells, 10: { op: "NA" } } }, true)).toBe(true);
@@ -829,6 +831,143 @@ describe("DecisionTableCard 렌더", () => {
     });
     await settleGrid(container);
     expect([cellOf(1, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual(["A", "1.00"]);
+  });
+
+  // 2026-12-02 — OP 가 무관(-)인 행에 「OP·값」 3행 묶음을 붙이면 같은 붙여넣기에서 먼저 쓴 OP 로 값 칸 편집 가능 여부를 본다(값 칸이 건너뛰어지던 일).
+  // 2행은 폭 칸이 아예 없다(나중에 더한 열, D-163) — 불러올 때 무관으로 채워 `-` 로 보이고 같은 붙여넣기를 받는다.
+  it("OP 가 - 인 행들에 OP·값 2열 3행을 붙이면 6칸이 모두 들어가고, - 를 복사해 붙이면 무관으로 돌아간다", async () => {
+    const rows = SAMPLE_ROWS.map((r) =>
+      r.rowId === 1
+        ? { ...r, cells: r.cells.replace('"2":{"op":"GT","left":"1000"}', '"2":{"op":"NA"}') }
+        : r.rowId === 2
+          ? { ...r, cells: r.cells.replace('"2":{"op":"GT","left":"1000"},', "") }
+          : r,
+    );
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { rows }));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    const ops = () => [1, 2, 3].map((id) => cellOf(id, "c2_op").textContent);
+    const values = () => [1, 2, 3].map((id) => cellOf(id, "c2_left").textContent);
+    expect(ops(), "없는 칸도 - 로 보인다").toEqual(["-", "-", "-"]);
+    expect(container.querySelector('[data-testid="dt-dirty"]'), "채움은 저장 안 한 변경이 아니다").toBeNull();
+    const press = async (el: HTMLElement) => {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+        el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+      });
+      await settleGrid(container);
+    };
+    const sink = () => container.querySelector<HTMLTextAreaElement>('[data-testid="grid-clipboard-sink"]')!;
+    const paste = async (on: HTMLElement, text: string) => {
+      await act(async () => {
+        on.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", ctrlKey: true, bubbles: true, cancelable: true }));
+        const ev = new Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "clipboardData", { value: { getData: () => text } });
+        sink().dispatchEvent(ev);
+      });
+      await settleGrid(container);
+    };
+
+    await press(cellOf(1, "c2_op"));
+    await paste(cellOf(1, "c2_op"), ">\t900\r\n<\t500\r\nGE\t800\r\n");
+    expect(ops()).toEqual([">", "<", ">="]);
+    expect(values()).toEqual(["900", "500", "800"]);
+    expect(container.querySelector('[data-testid="dt-dirty"]')).not.toBeNull();
+
+    // 3행 OP 를 - 로 되돌리려고 무관 칸을 복사한다 — 복사 글은 보이는 기호 「-」 이고 다시 붙이면 무관이다.
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+    expect(ops()).toEqual(["-", "-", "-"]);
+    await paste(cellOf(1, "c2_op"), "GT\t900\r\n");
+    let copied = "";
+    await press(cellOf(2, "c2_op"));
+    await act(async () => {
+      cellOf(2, "c2_op").dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", ctrlKey: true, bubbles: true, cancelable: true }));
+      const ev = new Event("copy", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { setData: (_t: string, v: string) => (copied = v), getData: () => "" } });
+      sink().dispatchEvent(ev);
+    });
+    await settleGrid(container);
+    expect(copied).toBe("-");
+    await press(cellOf(1, "c2_op"));
+    await paste(cellOf(1, "c2_op"), copied);
+    expect(ops()[0]).toBe("-");
+    expect(values()[0], "무관이 되면 값도 비운다").toBe("");
+
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+  });
+
+  // 2026-12-02 — 칸을 누르면 편집이 열리지만(singleClickEdit) 아직 손대지 않았으면 엑셀처럼 Shift+화살표·Cmd+C 가 칸 키다.
+  it("칸을 누르고 바로 Shift+↓·Shift+→ 로 범위를 고르고 Cmd+C 로 복사해 다른 행에 붙인다", async () => {
+    await renderCard(draftView("e2e_mdm_steward"));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    const keyOn = async (el: Element, key: string, init: KeyboardEventInit = {}) => {
+      await act(async () => {
+        el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+      });
+      await settleGrid(container);
+    };
+    const start = cellOf(1, "c4_val");
+    await act(async () => {
+      start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      start.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+      start.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    await settleGrid(container);
+    const editor = cellOf(1, "c4_val").querySelector("input");
+    expect(editor, "누르면 편집이 열린다").not.toBeNull();
+    await keyOn(editor!, "ArrowDown", { shiftKey: true });
+    expect(container.querySelector(".ag-cell-inline-editing"), "편집을 취소한다").toBeNull();
+    await keyOn(cellOf(1, "c4_val"), "ArrowRight", { shiftKey: true });
+    const ranged = Array.from(container.querySelectorAll(".ag-center-cols-container .cm-grid-range-cell")).map(
+      (el) => `${el.closest(".ag-row")!.getAttribute("row-id")}:${el.getAttribute("col-id")}`,
+    );
+    expect(ranged.sort()).toEqual(["1:c4_val", "1:c5_val", "2:c4_val", "2:c5_val"]);
+    let copied = "";
+    await act(async () => {
+      cellOf(1, "c4_val").dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true, bubbles: true, cancelable: true }));
+      const ev = new Event("copy", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { setData: (_t: string, v: string) => (copied = v), getData: () => "" } });
+      container.querySelector('[data-testid="grid-clipboard-sink"]')!.dispatchEvent(ev);
+    });
+    await settleGrid(container);
+    expect(copied).toBe("A\t1.05\nB\t1.00");
+    expect(container.querySelector('[data-testid="dt-dirty"]'), "복사만으로는 바뀌지 않는다").toBeNull();
+  });
+
+  it("여러 칸 Delete 로 OP·값을 함께 지우면 그 칸은 무관이 된다(D-163)", async () => {
+    await renderCard(draftView("e2e_mdm_steward"));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    await act(async () => {
+      cellOf(1, "c2_op").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      cellOf(1, "c2_left").dispatchEvent(new MouseEvent("mousemove", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      cellOf(1, "c2_left").dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    await settleGrid(container);
+    if (container.querySelector(".ag-cell-inline-editing")) {
+      await act(async () => {
+        container.querySelector(".ag-cell-inline-editing")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      await settleGrid(container);
+    }
+    await act(async () => {
+      cellOf(1, "c2_op").dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c2_op").textContent, cellOf(1, "c2_left").textContent]).toEqual(["-", ""]);
+    await act(async () => {
+      findButton(container, "표 저장").click();
+    });
+    await flush();
+    const body = saveBodies[0] as { grids: { rows: { rows: Array<{ rowId: number; cells: string }> } } };
+    expect(JSON.parse(body.grids.rows.rows.find((r) => r.rowId === 1)!.cells)["2"]).toEqual({ op: "NA" });
   });
 
   // 2026-12-02 — 칸을 누르면 편집이 열린다(singleClickEdit). 그 편집기에 엑셀 여러 칸 글을 붙이면 편집을 취소하고 그 칸부터 범위 붙여넣기 한다.

@@ -331,3 +331,139 @@ describe("AgDataGrid cellRangeClipboard — 편집 중 여러 칸 붙여넣기(s
   });
 });
 
+
+describe("AgDataGrid cellRangeClipboard — 같은 붙여넣기의 앞 칸이 뒤 칸의 편집 가능 여부를 바꾼다(2026-12-02)", () => {
+  // 값 칸은 그 행의 OP 가 - 가 아닐 때만 편집한다(의사결정표 1 타입 칸과 같은 모양). OP 를 붙인 뒤 같은 행 값 칸은 새 OP 로 판정해야 한다.
+  const opColumns = [
+    { key: "op", header: "OP", editable: true, cellEditor: "select", cellEditorValues: ["NA", "EQ", "GE"], cellEditorValueLabels: { NA: "-", EQ: "=", GE: ">=" } },
+    { key: "val", header: "값", editable: (row: Record<string, unknown>) => row.op !== "NA" },
+  ];
+  const naRows = () => [
+    { id: 1, op: "NA", val: "" },
+    { id: 2, op: "NA", val: "" },
+    { id: 3, op: "NA", val: "" },
+  ];
+
+  it("OP 가 - 인 행들에 「OP·값」 3행 2열을 붙이면 6칸이 모두 들어간다 — 칸은 행마다 왼쪽부터 쓰고, 쓸 때마다 그 행으로 편집 가능 여부를 본다", async () => {
+    const onCellValuesChanged = vi.fn();
+    const onRangePaste = vi.fn();
+    await render({ columns: opColumns, data: naRows(), cellRangeClipboard: true, onCellValuesChanged, onRangePaste });
+    await clickCell(0, "op");
+    await paste(cell(0, "op"), "=\t1\r\n>=\t2\r\n=\t3\r\n");
+    expect([0, 1, 2].map((r) => [cellText(r, "op"), cellText(r, "val")])).toEqual([
+      ["=", "1"],
+      [">=", "2"],
+      ["=", "3"],
+    ]);
+    expect(onRangePaste).toHaveBeenLastCalledWith({ pasted: 6, skipped: 0, cutRows: 0, cutCols: 0 });
+    expect((onCellValuesChanged.mock.calls[0][0] as { field: string }[]).map((c) => c.field)).toEqual(["op", "val", "op", "val", "op", "val"]);
+  });
+
+  it("OP 를 - 로 붙이면 같은 행 값 칸은 건너뛴다 — - 칸을 복사하면 「-」 이고 다시 붙이면 - 다", async () => {
+    const onRangePaste = vi.fn();
+    const data = [{ id: 1, op: "EQ", val: "5" }, ...naRows().slice(1)];
+    await render({ columns: opColumns, data, cellRangeClipboard: true, onRangePaste });
+    await clickCell(1, "op");
+    const set = vi.fn();
+    await act(async () => {
+      cell(1, "op").dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", ctrlKey: true, bubbles: true, cancelable: true }));
+      sink()!.dispatchEvent(clipboardEvent("copy", { set }));
+    });
+    expect(set).toHaveBeenCalledWith("text/plain", "-");
+    await clickCell(0, "op");
+    await paste(cell(0, "op"), "-\t9");
+    expect([cellText(0, "op"), cellText(0, "val")]).toEqual(["-", "5"]);
+    expect(onRangePaste).toHaveBeenLastCalledWith({ pasted: 1, skipped: 1, cutRows: 0, cutCols: 0 });
+  });
+});
+
+describe("AgDataGrid cellRangeClipboard — 누르자마자 열린 편집기(singleClickEdit)에서 엑셀처럼 Shift+화살표·Ctrl+C", () => {
+  const editorOf = () => container.querySelector(".ag-cell-inline-editing input") as HTMLInputElement | null;
+  const active = () => document.activeElement as HTMLElement;
+  async function copyOn(el: HTMLElement) {
+    const set = vi.fn();
+    await act(async () => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true, bubbles: true, cancelable: true }));
+      sink()?.dispatchEvent(clipboardEvent("copy", { set }));
+    });
+    await settle();
+    return set;
+  }
+
+  it("누른 뒤 손대지 않고 Shift+↓ 하면 편집을 취소하고 그 칸부터 범위를 넓힌다 — 이어서 Shift+→·Ctrl+C 도 칸 키다", async () => {
+    const onCellValueChanged = vi.fn();
+    await render({ cellRangeClipboard: true, singleClickEdit: true, onCellValueChanged });
+    await clickCell(0, "name");
+    expect(editorOf()).not.toBeNull();
+    await key(editorOf()!, "ArrowDown", { shiftKey: true });
+    await settle(); // 행 커서가 편집 뒤로 미룬 행 다시 그리기까지
+    await settle();
+    expect(container.querySelector(".ag-cell-inline-editing"), "편집을 닫는다").toBeNull();
+    expect(rangeCells().sort()).toEqual(["0:name", "1:name"]);
+    expect(onCellValueChanged, "취소라 값을 반영하지 않는다").not.toHaveBeenCalled();
+    // 포커스는 칸으로 돌아왔다 — 다음 키는 보통 칸 키 경로다.
+    expect(active().closest(".ag-cell")?.getAttribute("col-id")).toBe("name");
+    await key(active(), "ArrowRight", { shiftKey: true });
+    expect(rangeCells().sort()).toEqual(["0:name", "0:qty", "1:name", "1:qty"]);
+    const set = await copyOn(active());
+    expect(set).toHaveBeenCalledWith("text/plain", "가\t1\n나\t2");
+  });
+
+  it("누른 뒤 손대지 않고 Ctrl+C 하면 편집을 취소하고 그 칸을 복사한다", async () => {
+    await render({ cellRangeClipboard: true, singleClickEdit: true });
+    await clickCell(1, "op");
+    const editor = container.querySelector(".ag-cell-inline-editing") as HTMLElement;
+    expect(editor).not.toBeNull();
+    const set = await copyOn((editor.querySelector("select, input") as HTMLElement | null) ?? editor);
+    expect(container.querySelector(".ag-cell-inline-editing")).toBeNull();
+    expect(set).toHaveBeenCalledWith("text/plain", ">=");
+  });
+
+  it("글자를 친 뒤에는 Shift+화살표·Ctrl+C 가 입력 칸 몫이다(편집이 이어진다)", async () => {
+    await render({ cellRangeClipboard: true, singleClickEdit: true });
+    await clickCell(0, "name");
+    const input = editorOf()!;
+    await act(async () => {
+      input.value = "가나";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await key(input, "ArrowLeft", { shiftKey: true });
+    expect(editorOf(), "편집이 이어진다").not.toBeNull();
+    expect(rangeCells()).toEqual([]);
+    const set = await copyOn(input);
+    expect(editorOf()).not.toBeNull();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("편집기 안에서 다른 키(커서 옮기기)를 먼저 누르면 손댄 것이다", async () => {
+    await render({ cellRangeClipboard: true, singleClickEdit: true });
+    await clickCell(0, "name");
+    await key(editorOf()!, "Home");
+    await key(editorOf()!, "ArrowDown", { shiftKey: true });
+    expect(editorOf()).not.toBeNull();
+    expect(rangeCells()).toEqual([]);
+  });
+
+  it("키(Enter)로 연 편집은 대상이 아니다 — Shift+화살표는 입력 칸 몫", async () => {
+    await render({ cellRangeClipboard: true });
+    await clickCell(0, "name");
+    expect(editorOf()).toBeNull();
+    await key(cell(0, "name"), "Enter");
+    expect(editorOf(), "Enter 로 편집을 연다").not.toBeNull();
+    await key(editorOf()!, "ArrowDown", { shiftKey: true });
+    expect(editorOf()).not.toBeNull();
+    expect(rangeCells()).toEqual([]);
+  });
+
+  it("singleClickEdit 가 아닌 그리드의 두 번 누르기 편집도 대상이 아니다", async () => {
+    await render({ cellRangeClipboard: true });
+    await act(async () => {
+      cell(0, "name").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, buttons: 1 }));
+      cell(0, "name").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    await settle();
+    expect(editorOf()).not.toBeNull();
+    await key(editorOf()!, "ArrowDown", { shiftKey: true });
+    expect(editorOf()).not.toBeNull();
+  });
+});

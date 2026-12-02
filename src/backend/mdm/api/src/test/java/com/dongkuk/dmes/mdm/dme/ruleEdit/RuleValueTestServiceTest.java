@@ -249,16 +249,15 @@ class RuleValueTestServiceTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 빠진_셀은_NA_로_판정하고_경고한다() {
+    void 본문의_빠진_조건_셀은_무관으로_채워_판정한다_D163() {
         List<Map<String, Object>> rows = sampleRows();
-        rows.add(0, row(-1, "NORMAL", "{\"1\":{\"op\":\"EQ\",\"left\":\"1.8\"},\"4\":{\"val\":\"Z\"},\"5\":{\"val\":\"2\"}}"));
+        rows.add(0, row(-1, "NORMAL", "{\"1\":{\"op\":\"EQ\",\"left\":\"1.8\"},\"3\":{\"op\":\"\"},\"4\":{\"val\":\"Z\"},\"5\":{\"val\":\"2\"}}"));
 
         RuleTestResult r = service.runTest(body("FIRST", A_INPUT, rows));
 
-        assertEquals(List.of(-1), ids(r.getHits(), "rowId"), "빠진 조건 셀 2·3 은 무관으로 본다");
-        List<String> warned = r.getWarnings().stream().filter(w -> "MISSING_CELL_AS_NA".equals(w.get("code")))
-                .map(w -> w.get("rowId") + ":" + w.get("varId")).toList();
-        assertEquals(List.of("-1:2", "-1:3"), warned);
+        assertEquals(List.of(-1), ids(r.getHits(), "rowId"), "빠진 조건 셀 2·빈 칸 3 은 무관이다");
+        assertEquals(List.of(), r.getCellErrors(), "빈 칸은 셀 오류가 아니다");
+        assertTrue(r.getWarnings().stream().noneMatch(w -> "MISSING_CELL_AS_NA".equals(w.get("code"))), "표 저장처럼 무관으로 채워 경고할 빈 칸이 없다");
     }
 
     // ------------------------------------------------------------------ ⑦ UNIQUE 다중 적중

@@ -3,6 +3,7 @@ package com.dongkuk.dmes.mdm.common.rule.check;
 import static com.dongkuk.dmes.mdm.common.rule.check.CheckFixtures.CHECKER;
 import static com.dongkuk.dmes.mdm.common.rule.check.CheckFixtures.EVALUATOR;
 import static com.dongkuk.dmes.mdm.common.rule.check.CheckFixtures.at;
+import static com.dongkuk.dmes.mdm.common.rule.check.CheckFixtures.cell;
 import static com.dongkuk.dmes.mdm.common.rule.check.CheckFixtures.cond;
 import static com.dongkuk.dmes.mdm.common.rule.check.CheckFixtures.expr;
 import static com.dongkuk.dmes.mdm.common.rule.check.CheckFixtures.exprColumn;
@@ -141,10 +142,57 @@ class RuleSaveValidatorTest {
     }
 
     @Test
-    void 미완성은_분석보다_먼저_거부하고_분석을_돌리지_않는다() {
+    void 없는_조건_칸은_무관으로_채워_저장한다_D163() {
+        // 열을 나중에 더해 2번 칸이 없는 행 — 예전에는 INCOMPLETE_COND 로 거부했다.
         RuleCheckReport report = validator().validate(input("FIRST", RuleSaveTarget.TABLE,
-                row(1, 1, "NORMAL", at(1, na()), at(3, val("A")))));
-        assertEquals(List.of("INCOMPLETE_COND"), issueCodes(report.issues()));
+                row(1, 1, "NORMAL", at(1, range("<= 변수 <", "1", "2")), at(3, val("A")))));
+        assertEquals(List.of(), report.errors());
+        Map<Integer, Map<String, Object>> cells = report.normalizedRows().get(0).cells();
+        assertEquals(Map.of("op", "NA"), cells.get(2));
+        assertEquals(List.of(1, 2, 3), List.copyOf(cells.keySet()), "var_id 순서로 다시 세운다");
+    }
+
+    @Test
+    void OP_와_값이_모두_빈_조건_칸은_무관이다_D163() {
+        RuleCheckReport report = validator().validate(input("FIRST", RuleSaveTarget.TABLE,
+                row(1, 1, "NORMAL", at(1, range("<= 변수 <", "1", "2")), at(2, cell()), at(3, val("A"))),
+                row(2, 2, "NORMAL", at(1, cell("op", "", "left", "", "right", " ")), at(2, expr("COIL_THK > 3")), at(3, val("B")))));
+        assertEquals(List.of(), report.errors());
+        assertEquals(Map.of("op", "NA"), report.normalizedRows().get(0).cells().get(2));
+        assertEquals(Map.of("op", "NA"), report.normalizedRows().get(1).cells().get(1));
+    }
+
+    @Test
+    void OP_만_있거나_값만_있는_칸은_지금처럼_거부한다() {
+        RuleCheckReport opOnly = validator().validate(input("FIRST", RuleSaveTarget.TABLE,
+                row(1, 1, "NORMAL", at(1, cell("op", "GE", "left", "")), at(2, na()), at(3, val("A")))));
+        assertEquals(List.of("TYPE_LITERAL"), issueCodes(opOnly.errors()));
+        RuleCheckReport valueOnly = validator().validate(input("FIRST", RuleSaveTarget.TABLE,
+                row(1, 1, "NORMAL", at(1, cell("left", "3")), at(2, na()), at(3, val("A")))));
+        assertEquals(List.of("OP_NOT_ALLOWED"), issueCodes(valueOnly.errors()));
+    }
+
+    @Test
+    void 조건_칸이_모두_비면_전부_무관인_행으로_거부한다() {
+        RuleCheckReport report = validator().validate(input("FIRST", RuleSaveTarget.TABLE,
+                good(1, 1, "1", "2"), row(2, 2, "NORMAL", at(3, val("A")))));
+        assertTrue(issueCodes(report.errors()).contains("ALL_NA_ROW"));
+        assertFalse(issueCodes(report.issues()).contains("INCOMPLETE_COND"));
+    }
+
+    @Test
+    void 기본_행에는_조건_칸을_채우지_않는다() {
+        RuleCheckReport report = validator().validate(input("FIRST", RuleSaveTarget.TABLE,
+                good(1, 1, "1", "2"), row(2, 0, "DEFAULT", at(3, val("B")))));
+        assertEquals(List.of(), report.errors());
+        assertEquals(Set.of(3), report.normalizedRows().get(1).cells().keySet());
+    }
+
+    @Test
+    void 결과_칸이_없으면_지금처럼_미완성으로_거부한다() {
+        RuleCheckReport report = validator().validate(input("FIRST", RuleSaveTarget.TABLE,
+                row(1, 1, "NORMAL", at(1, range("<= 변수 <", "1", "2")), at(2, na()))));
+        assertEquals(List.of("INCOMPLETE_RESULT"), issueCodes(report.issues()));
     }
 
     @Test

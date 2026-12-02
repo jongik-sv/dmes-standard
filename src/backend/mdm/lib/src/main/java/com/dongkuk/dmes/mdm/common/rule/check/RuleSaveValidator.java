@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import kr.dongkuk.maru.mdm.engine.expr.ExpressionChecker;
@@ -81,7 +82,8 @@ public class RuleSaveValidator {
         in.vars().forEach(v -> byId.put(v.varId(), v));
         Scope scope = RuleExpressionChecks.scope(in.vars(), in.ruleKind(), externalNames(in));
         List<DraftRow> out = new ArrayList<>(in.rows().size());
-        for (DraftRow row : in.rows()) {
+        for (DraftRow source : in.rows()) {
+            DraftRow row = emptyToNa(source, in.vars());
             Map<Integer, Map<String, Object>> cells = new LinkedHashMap<>();
             for (Map.Entry<Integer, Map<String, Object>> e : row.cells().entrySet()) {
                 ResolvedVar var = byId.get(e.getKey());
@@ -99,6 +101,39 @@ public class RuleSaveValidator {
             out.add(new DraftRow(row.rowId(), row.seq(), row.rowKind(), cells));
         }
         return out;
+    }
+
+    /**
+     * 빈 조건 칸 → 무관(D-163). NORMAL 행에서 셀이 없는 조건 열과 {@link RuleCellRules#emptyCondition 빈 칸}을 {@code {"op":"NA"}} 으로 둔다
+     * — 표 저장은 이 행을 그대로 쓰므로 원장에도 무관으로 남는다. 바꿀 것이 없으면 받은 행을 그대로 돌려준다. 칸을 더하면 var_id 순서로 다시 세운다.
+     */
+    static DraftRow emptyToNa(DraftRow row, List<ResolvedVar> vars) {
+        if (!"NORMAL".equals(row.rowKind())) {
+            return row;
+        }
+        Map<Integer, Map<String, Object>> cells = null;
+        boolean added = false;
+        for (ResolvedVar v : vars) {
+            if (!"COND".equals(v.varKind())) {
+                continue;
+            }
+            Map<String, Object> cell = row.cells().get(v.varId());
+            if (cell != null && !RuleCellRules.emptyCondition(v.dispType(), cell)) {
+                continue;
+            }
+            if (cells == null) {
+                cells = new LinkedHashMap<>(row.cells());
+            }
+            added |= cell == null;
+            cells.put(v.varId(), RuleCellRules.naCell());
+        }
+        if (cells == null) {
+            return row;
+        }
+        if (added) {
+            cells = new LinkedHashMap<>(new TreeMap<>(cells));
+        }
+        return new DraftRow(row.rowId(), row.seq(), row.rowKind(), cells);
     }
 
     private RuleCellRules.Result cell(Scope scope, ResolvedVar var, Map<String, Object> cell) {

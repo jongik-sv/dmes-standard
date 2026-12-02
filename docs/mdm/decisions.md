@@ -1505,3 +1505,15 @@
   - 컬럼의 코드 참조는 `REF_KIND='CODE'`, `REF_TARGET`=마루 코드 ID, `REF_CATE_ID`=카테고리(비우면 BASE)다. `DOMAIN_ID`와 함께 쓸 수 없다.
   - 코드 컬럼의 물리 타입은 문자와 `TB_MDM_CODE.CODE_LEN`이다. `CODE_LEN`은 버전 밖 머리 값이다.
   - 레이아웃에서 코드 참조 컬럼 항목은 STRING과 `CODE_LEN`으로 만든다. 도메인 컬럼 항목의 고정 타입은 최상위 도메인의 `DATA_TYPE`이다.
+
+## D-163 (2026-12-02T13:30:00Z)
+- **Phase**: feat(ruleEdit 의사결정표)
+- **Decision needed**: 열 설정으로 조건 열을 더하면(Equal·1·2 타입) 기존 NORMAL 행에 그 열 칸이 없다. 표 저장이 `INCOMPLETE_COND`(「조건 셀이 없다(무관이면 - 로 둔다)」)로 거부해 사용자가 행마다 `-` 를 넣어야 했다(룰 C10B1040, 「등급」 열). 1·2 타입 칸의 OP·값을 지운 칸(`{op:""}`)도 「모르는 op」로 거부했다
+- **Decision made**: 조건 칸이 비었으면 무관(`{"op":"NA"}`)으로 본다. 빈 칸 = 셀이 없거나, op 가 비고(Equal 열은 `=` 도) 값 칸(`left`·`right`·`list`·`expr`)이 모두 빈 칸이다(`RuleCellRules.emptyCondition` · 화면 `isEmptyCondCell`). 경계에서 채운다.
+  - 서버: `RuleSaveValidator` 가 셀 검사 전에 NORMAL 행의 빈·없는 조건 칸을 무관으로 채운다(TABLE·STORED·TEST_BODY). 표 저장은 채운 행을 원장에 쓴다. 열 설정 적용(`RuleColumnsService.updateCells`)은 새로 생기거나 셀을 비운 조건 열을 표시 타입과 상관없이 무관으로 채우고(전에는 Expression 만), 표시 타입 변경으로 새 타입에 맞지 않게 된 칸도 지우지 않고 무관으로 둔다
+  - 화면: 표를 불러올 때(`gridRowsFromStored`) 빈 조건 칸을 무관으로 채워 OP 칸에 `-` 를 보인다(Equal 열은 지금처럼 빈 칸). 1·2 타입 칸의 OP·값을 모두 지우면(범위 Delete 포함) 무관이 된다. base 대비 강조는 없는 칸과 무관 칸을 같게 본다
+  - 엔진·분석기(`RuleAnalysisInputMapper`·`ruleDefFromStored`·코퍼스)는 바꾸지 않는다 — 원장에 무관이 저장되어 들어온다. 판정 엔진은 원래 없는 조건 칸을 무관으로 판정한다
+  - 그대로 거부하는 것: op 만 고르고 값이 빈 칸(`TYPE_LITERAL`·`BOUND_EMPTY` 등), op 없이 값만 있는 칸(`OP_NOT_ALLOWED`). 조건 칸이 모두 빈 행은 이제 `INCOMPLETE_COND` 대신 `ALL_NA_ROW`(전부 무관 행) 오류다. `INCOMPLETE_COND` 검사(`RuleCompleteness`)는 채움을 거치지 않은 입력을 위한 방어로 남는다. 결과 칸 없음(`INCOMPLETE_RESULT`)은 그대로다
+- **Rationale**: 사용자 결정(2026-12-02, 「OP와 값에 아무것도 없으면 무관으로 인식하게 해줘」). Equal·Expression 열은 이미 빈 칸 = 무관이었고(2026-12-02 무관 체크 칸 없앰), 화면이 `-` 로 보이는 칸과 저장 형태가 어긋나지 않게 한다
+- **Reversible**: yes(채움을 지우면 된다. 이미 채워 저장한 `{"op":"NA"}` 칸은 뜻이 같다. DDL 없음)
+- **Source**: RuleCellRules·RuleSaveValidator·RuleColumnsService·RuleCompleteness, m-mdm decision-table grid-model.ts·diff.ts, RuleSaveValidatorTest·RuleCellRulesTest·RuleTableSaveCheckTest·RuleColumnsServiceTest·RuleValueTestServiceTest, grid-model.test.ts·decision-table-card.test.ts. 화면 기능설계서 `screens/ruleEdit` §5.3·§6.1·N-9

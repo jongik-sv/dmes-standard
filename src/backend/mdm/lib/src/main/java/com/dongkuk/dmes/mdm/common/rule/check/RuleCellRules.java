@@ -69,6 +69,39 @@ public final class RuleCellRules {
         };
     }
 
+    /** 무관 셀 {@code {"op":"NA"}} — 새 맵이다. */
+    public static Map<String, Object> naCell() {
+        return new LinkedHashMap<>(Map.of("op", "NA"));
+    }
+
+    /**
+     * 빈 조건 칸인가(D-163, 2026-12-02 사용자 「OP와 값에 아무것도 없으면 무관으로 인식」) — 저장 경계에서 무관 {@code {"op":"NA"}} 으로 바꾼다.
+     * 셀이 없거나, op 가 비고(Equal 열은 {@code EQ} 도) 값 칸(left·right·list·expr)이 모두 비었으면 참이다. op 가 있는데 값이 빈 칸(1·2 타입)이나
+     * op 없이 값만 있는 칸은 빈 칸이 아니다 — 지금처럼 검사가 거부한다.
+     */
+    public static boolean emptyCondition(String dispType, Map<String, Object> cell) {
+        if (cell == null) {
+            return true;
+        }
+        String op = blankToNull(str(cell.get("op")));
+        boolean noOp = op == null || ("Equal".equals(dispType) && op.equals("EQ"));
+        if (!noOp) {
+            return false;
+        }
+        if (blankToNull(str(cell.get("left"))) != null || blankToNull(str(cell.get("right"))) != null
+                || blankToNull(str(cell.get("expr"))) != null) {
+            return false;
+        }
+        if (cell.get("list") instanceof List<?> l) {
+            for (Object x : l) {
+                if (x != null && !x.toString().isBlank()) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** 조건 셀. Expression 조건 열은 op 가 NA 이거나 식이 있는지만 본다(식 검사는 {@link RuleExpressionChecks}). */
     public static Result condition(ResolvedVar var, Map<String, Object> cell) {
         Map<String, Object> out = new LinkedHashMap<>(cell);

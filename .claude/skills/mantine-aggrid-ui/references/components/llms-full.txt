@@ -2618,7 +2618,9 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - 복사(Ctrl/Cmd+C, 편집 중이 아닐 때): 범위(없으면 포커스 칸)를 TSV(칸 사이 탭, 행 사이 `\n`)로 넣는다. 값은 칸의 원래 값이다. 코드→라벨(`cellEditorValueLabels`) 칸은 보이는 라벨, 숫자 천 단위 쉼표 같은 표시 서식은 넣지 않는다(다시 붙여도 값이 되게). 탭·줄바꿈·큰따옴표가 든 칸은 엑셀처럼 큰따옴표로 감싼다.
 - 붙여넣기(Ctrl/Cmd+V, 편집 중이 아닐 때): 엑셀 TSV(`\r\n`·끝 줄바꿈·큰따옴표 칸)를 읽어 범위 왼쪽 위 칸부터 붙인다. 붙일 글이 1칸이고 범위가 여러 칸이면 범위 전체를 채운다. 표 끝을 넘는 행·열은 버리고(행을 만들지 않는다) `onRangePaste({ pasted, skipped, cutRows, cutCols })` 로 알린다 — 안내 문구는 `pasteCutMessage(result)`. 편집할 수 없는 칸(`column.isCellEditable`)·고르기 목록(`cellEditor: "select"`) 칸의 목록 밖 글자·숫자 칸의 글자는 건너뛴다. 라벨 글자는 코드로 되돌린다. 코드 콤보 칸은 글자를 그대로 넣는다(틀린 코드는 화면 검사가 잡는다). 붙인 영역이 범위로 남는다.
 - 편집기가 열린 칸에 붙여넣기: 여러 칸 글(탭·줄바꿈으로 칸이 2개 이상, `isMultiCellText`)이면 paste 이벤트를 편집기 전에 막고 편집을 취소한 뒤(편집기 글은 반영하지 않는다) 그 칸부터 범위 붙여넣기 한다. `singleClickEdit` 그리드에서도 「칸 누르고 Ctrl+V」가 엑셀처럼 된다. 한 칸 글(끝 줄바꿈 하나·쉼표 여러 값 포함)은 편집기에 그대로 둔다. 칸 위에 띄운 칩 편집기도 같다 — 쉼표 글은 칩으로 나뉘고 여러 칸 TSV 는 범위 붙여넣기다.
+- 누르자마자 열린 편집기(`singleClickEdit`): 칸을 누른 뒤 아직 손대지 않았으면(글자 입력·값 바꾸기·편집기 안 누르기·다른 키 없음) 엑셀처럼 칸이 골라진 것으로 본다 — Shift+화살표는 편집을 취소(값 반영 없음)하고 그 칸부터 범위를 넓히고, Ctrl/Cmd+C 는 편집을 취소하고 그 칸을 복사한다(편집기 글자 일부를 골랐으면 브라우저 복사 그대로). 한 번이라도 손댔으면 입력 칸 동작(Shift+화살표 = 글자 고르기)이다. 키(Enter·F2·글자)나 두 번 누르기로 연 편집은 대상이 아니다. 콤보·칩 편집기의 ↑·↓·Enter·Tab(`comboSuppressesKey`)은 손댄 것으로 본다. 취소 뒤 키 포커스는 그 칸으로 돌아온다(행 커서가 행을 다시 그려 포커스가 body 로 빠져도 다시 둔다).
 - 여러 칸 범위의 Delete·Backspace 는 편집 가능한 칸을 비운다. 한 칸이면 예전처럼 편집을 연다.
+- 칸은 행마다 왼쪽부터 쓰고, 칸을 쓸 때마다 그 행(`rowNode.data`, 앞 칸을 이미 쓴 행)으로 `column.isCellEditable` 을 본다 — 같은 붙여넣기에서 앞 칸이 뒤 칸의 편집 가능 여부를 바꿀 수 있다(OP 를 고르면 값 칸이 열리는 열). 열의 `editable(row)` 함수는 표시 행 칸 값(`row[field]`)으로 판정해야 한다 — 화면 상태에 따로 든 원본 행만 읽으면 붙여넣기 도중의 값을 보지 못한다(의사결정표 `liveSourceRow`).
 - 값 경로: 열의 `valueParser`(데이터형 파서 포함)로 읽은 뒤 `rowNode.setDataValue` 로 쓴다 — 사용자가 칸을 고친 것과 같이 행 수정 표시·검증(`mdmValidate`)·`onCellValueChanged` 를 탄다. 큰 표를 상태로 들고 있는 화면은 `onCellValuesChanged(changes[])` 를 주어 한 번에 받는다(주면 그 칸들은 `onCellValueChanged` 로 따로 오지 않는다).
 - 키 처리 순서: 그리드 컨테이너 capture 단계에서 위 키만 먼저 받고 나머지(화살표·Enter·한 칸 Delete·편집 중 키·콤보 편집기 키)는 그대로 ag-grid·행 커서로 흘린다. 복사·붙여넣기는 그리드 안 숨은 textarea(`data-testid="grid-clipboard-sink"`)로 잠깐 포커스를 옮겨 브라우저 copy·paste 이벤트로 한다(권한 창 없음).
 - 순수 함수 `parseTsv(text)`(엑셀 TSV → 칸 글자 2차원 배열)·`formatTsv(rows)`(반대)도 `@dk-oasis/shared/grid` 에서 쓸 수 있다 — 그리드 밖에서 엑셀 붙여넣기 글을 다룰 때 직접 나누지 않는다.
@@ -2972,6 +2974,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | 밖에 놓을 자리 요소를 `document.querySelector` 로 찾는다 | 화면에 같은 그리드가 둘이면 엉뚱한 요소가 잡힌다. `useRef` 로 잡은 요소를 `getContainer` 에서 돌려준다 |
 | 추가한 행이 맨 앞에 있을 줄 안다 | `nativeeditor_status: "inserted"` 행은 항상 맨 뒤로 정렬되고, `onRowClick` 에는 그 행의 rowKey 칸이 임시 ID(`__new_N`)로 바뀌어 온다 |
 | `cellRangeClipboard` 그리드에서 붙여넣기를 `onCellValueChanged` 만으로 받아 칸마다 큰 상태를 다시 만든다 | `onCellValuesChanged` 로 한 번에 받는다(의사결정표 `editCells`) |
+| `cellRangeClipboard` 그리드의 `editable(row)` 가 행 객체에 든 원본(화면 상태)만 읽는다 | 붙여넣기는 칸마다 표시 행 칸 값(`row[field]`)을 먼저 고친다. 다른 칸 값으로 편집 가능 여부를 정하면 `row[field]` 를 읽는다 — 원본만 읽으면 「OP·값」 묶음을 붙일 때 값 칸이 건너뛰어진다 |
 | `onRowSelect` 의 두 번째 인자를 항상 배열로 쓴다 | 1건이면 객체, 그 밖에는 배열이다 |
 | `rowClickCheck` 를 편집 열이 있는 그리드에 쓴다 | `checkRowOnEdit` 을 쓴다 |
 | MDM 캡션을 쓰려고 `header: ""` 를 준다 | `header` 를 생략한다. `""` 는 빈 머리글로 그대로 남는다 |

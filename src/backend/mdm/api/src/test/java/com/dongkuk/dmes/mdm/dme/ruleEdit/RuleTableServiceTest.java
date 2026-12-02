@@ -443,7 +443,7 @@ class RuleTableServiceTest extends AbstractMdmSharedDbTest {
     /** 1행 Q_ROW1 에 6번 식 칸(ast 없음)을 붙인다. */
     private static final String ROW1_WITH_EXPR = Q_ROW1.replace("}}", "},\"6\":{\"expr\":\"COIL_THK < 2\"}}");
 
-    /** NORMAL 행은 조건 열이 다 차야 한다(INCOMPLETE_COND) — 6번을 쓰지 않는 행은 무관({@code op:NA})으로 채운다. */
+    /** 6번을 쓰지 않는 행은 무관({@code op:NA})으로 둔다(빈 칸도 저장 때 무관으로 채워진다, D-163 — 여기서는 명시한다). */
     private static String withNaExprCol(String cells) {
         return cells.replace("}}", "},\"6\":{\"op\":\"NA\"}}");
     }

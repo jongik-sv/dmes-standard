@@ -170,11 +170,33 @@ class RuleTableSaveCheckTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 미완성_행은_거부한다() {
-        List<Map<String, Object>> missingCond = sample();
-        missingCond.add(3, row(-1, "NORMAL", "{\"1\":{\"op\":\"GE\",\"left\":\"3\"},\"2\":{\"op\":\"NA\"},\"4\":{\"val\":\"D\"},\"5\":{\"val\":\"1\"}}", null));
-        assertEquals(List.of("INCOMPLETE_COND"), rejected(0, missingCond));
+    void 빈_조건_칸은_무관으로_저장한다_D163() {
+        // 2번(Equal 이 아닌 1 타입) 칸 없음, 3번은 OP·값 모두 빈 칸 — 둘 다 무관 {"op":"NA"} 으로 원장에 남는다.
+        List<Map<String, Object>> rows = sample();
+        rows.add(3, row(-1, "NORMAL", "{\"1\":{\"op\":\"LT\",\"left\":\"1\"},\"3\":{\"op\":\"\",\"list\":[]},\"4\":{\"val\":\"D\"},"
+                + "\"5\":{\"val\":\"1\"}}", null));
 
+        RuleEditSaveResult r = service.save(table(0, rows));
+
+        int rowId = r.getRowIdMap().get("-1");
+        String saved = jdbc.queryForObject("SELECT CELLS FROM TB_MDM_RULE_ROW WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND ROW_ID = " + rowId,
+                String.class);
+        Map<Integer, Map<String, Object>> cells = RuleCellsCodec.parse(saved);
+        assertEquals(Map.of("op", "NA"), cells.get(2));
+        assertEquals(Map.of("op", "NA"), cells.get(3));
+        assertEquals(List.of(1, 2, 3, 4, 5), List.copyOf(cells.keySet()));
+    }
+
+    @Test
+    void OP_만_고르고_값이_빈_칸은_거부한다() {
+        List<Map<String, Object>> rows = sample();
+        rows.add(3, row(-1, "NORMAL", "{\"1\":{\"op\":\"LT\",\"left\":\"\"},\"2\":{\"op\":\"NA\"},\"3\":{\"op\":\"NA\"},\"4\":{\"val\":\"D\"},"
+                + "\"5\":{\"val\":\"1\"}}", null));
+        assertEquals(List.of("TYPE_LITERAL"), rejected(0, rows));
+    }
+
+    @Test
+    void 결과_칸이_빠진_행은_거부한다() {
         List<Map<String, Object>> missingResult = sample();
         missingResult.set(3, row(4, "DEFAULT", "{\"4\":{\"val\":\"C\"}}", null));
         assertEquals(List.of("INCOMPLETE_RESULT"), rejected(0, missingResult));

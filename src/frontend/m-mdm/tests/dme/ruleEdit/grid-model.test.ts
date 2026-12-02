@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyCellEdit,
+  fillEmptyCond,
   gridRowsFromStored,
+  isEmptyCondCell,
   newDefaultRow,
   newNormalRow,
   resequence,
@@ -260,5 +262,48 @@ describe("ruleDefFromStored — 서버 RuleAnalysisInputMapper 와 같은 규칙
     expect(def.hitPolicy).toBe("UNIQUE");
     expect(def.rows[0]).toEqual({ rowId: 1, seq: 1, rowKind: "NORMAL", cells: JSON.parse(SAMPLE_ROWS[0].cells) });
     expect(def.vars[0]).toMatchObject({ varId: 1, varKind: "COND", dataType: "NUMBER", scale: 2, dateString: false });
+  });
+});
+
+describe("빈 조건 칸 = 무관(D-163, 2026-12-02)", () => {
+  it("isEmptyCondCell — 셀 없음·OP 와 값이 모두 빈 칸(Equal 은 = 도)은 빈 칸, OP 만·값만 있는 칸은 아니다(서버 RuleCellRules.emptyCondition 과 같다)", () => {
+    expect(isEmptyCondCell("1", undefined)).toBe(true);
+    expect(isEmptyCondCell("1", {})).toBe(true);
+    expect(isEmptyCondCell("2", { op: "", left: "", right: " " })).toBe(true);
+    expect(isEmptyCondCell("1", { op: "", list: ["", " "] })).toBe(true);
+    expect(isEmptyCondCell("Equal", { op: "EQ", left: "" })).toBe(true);
+    expect(isEmptyCondCell("Expression", { expr: " " })).toBe(true);
+    expect(isEmptyCondCell("1", { op: "EQ", left: "" })).toBe(false);
+    expect(isEmptyCondCell("1", { op: "", left: "3" })).toBe(false);
+    expect(isEmptyCondCell("1", { op: "NA" })).toBe(false);
+  });
+
+  it("fillEmptyCond — NORMAL 행의 빈·없는 조건 칸만 {op:NA} 로 채우고, 바꿀 것이 없으면 같은 객체", () => {
+    const vars = [cv("2", "NUMBER", { varId: 1 }), cv("1", "NUMBER", { varId: 2 }), cv("Equal", "STRING", { varId: 3 }), { ...RESULT, varId: 4 }];
+    const full = { 1: { op: "NA" }, 2: { op: "GT", left: "1" }, 3: { op: "EQ", left: "A" }, 4: { val: "B" } };
+    expect(fillEmptyCond(vars, "NORMAL", full)).toBe(full);
+    const out = fillEmptyCond(vars, "NORMAL", { 2: { op: "", left: "" }, 3: { op: "EQ", left: "" }, 4: { val: "B" } });
+    expect(out).toEqual({ 1: { op: "NA" }, 2: { op: "NA" }, 3: { op: "NA" }, 4: { val: "B" } });
+    const def = { 4: { val: "B" } };
+    expect(fillEmptyCond(vars, "DEFAULT", def)).toBe(def);
+  });
+
+  it("gridRowsFromStored 는 불러올 때 빈 조건 칸을 무관으로 채운다(나중에 더한 열)", () => {
+    const rows = gridRowsFromStored(SAMPLE_VARS, [
+      { rowId: 1, seq: 1, rowKind: "NORMAL", cells: '{"1":{"op":"GE","left":"1"},"4":{"val":"A"},"5":{"val":"1"}}', note: null },
+      { rowId: 2, seq: 0, rowKind: "DEFAULT", cells: '{"4":{"val":"C"},"5":{"val":"0.9"}}', note: null },
+    ]);
+    expect(rows[0].cells).toEqual({ 1: { op: "GE", left: "1" }, 2: { op: "NA" }, 3: { op: "NA" }, 4: { val: "A" }, 5: { val: "1" } });
+    expect(Object.keys(rows[1].cells)).toEqual(["4", "5"]);
+  });
+
+  it("1·2 타입: OP 와 값을 모두 지우면 무관이고, OP 만 지우고 값이 남으면 그대로(저장이 거부한다)", () => {
+    const cleared = applyCellEdit(ONE, { op: "", left: "5" }, "left", "");
+    expect(cleared).toEqual({ op: "NA" });
+    expect(applyCellEdit(ONE, { op: "GT", left: "" }, "op", "")).toEqual({ op: "NA" });
+    expect(applyCellEdit(ONE, { op: "GT", left: "5" }, "op", "")).toEqual({ op: "", left: "5" });
+    expect(applyCellEdit(TWO, { op: "<= 변수 <", left: "1", right: "" }, "left", "")).toEqual({ op: "<= 변수 <", left: "", right: "" });
+    const na = { op: "NA" };
+    expect(applyCellEdit(ONE, na, "op", ""), "무관 칸의 OP 를 지우면 그대로").toBe(na);
   });
 });
