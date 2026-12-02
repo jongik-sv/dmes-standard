@@ -165,6 +165,48 @@ class DomainRuleCheckerTest {
                 issues.toString());
     }
 
+    /** 최상위 도메인의 구조 칼럼 하나를 바꾼 수정 초안. */
+    private static DomainDraft structureEdit(long id, String name, String std, String unit, String column) {
+        return draft(r -> {
+            r.setDomainId(id);
+            r.setVer(0L);
+            r.setDomainName(name);
+            r.setStdName(std);
+            r.setDomainKind("QTY");
+            r.setDataType("NUMBER");
+            r.setUnitCode(unit);
+            r.setLength(id == 1L ? 20 : 30);
+            if (id == 1L) {
+                r.setScale(3);
+            }
+            switch (column) {
+                case "DOMAIN_KIND" -> r.setDomainKind("TEXT");
+                case "DATA_TYPE" -> r.setDataType("STRING");
+                default -> r.setUnitCode("mm".equals(unit) ? "ton" : "mm");
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DOMAIN_KIND", "DATA_TYPE", "UNIT_CODE"})
+    void D159_개발_환경은_하위가_없으면_구조_변경을_막지_않는다(String column) {
+        List<DomainIssue> issues = checker.check(structureEdit(5L, "중량", "WGT", "ton", column), tree(), facts, true);
+        assertTrue(issues.stream().noneMatch(i -> i.code() == DomainIssueCode.S01 || i.code() == DomainIssueCode.S07),
+                issues.toString());
+        List<DomainIssue> strict = checker.check(structureEdit(5L, "중량", "WGT", "ton", column), tree(), facts);
+        assertTrue(strict.stream().anyMatch(i -> i.code() == DomainIssueCode.S01 && column.equals(i.field())),
+                "운영 규칙은 그대로 S01: " + strict);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DOMAIN_KIND", "DATA_TYPE", "UNIT_CODE"})
+    void D159_개발_환경도_하위가_있으면_S07_로_거부한다(String column) {
+        List<DomainIssue> issues = checker.check(structureEdit(1L, "두께", "THK", "mm", column), tree(), facts, true);
+        assertTrue(issues.stream().anyMatch(i -> i.code() == DomainIssueCode.S07 && column.equals(i.field())
+                && i.message().contains("하위 도메인 1건")), issues.toString());
+        assertTrue(issues.stream().noneMatch(i -> i.code() == DomainIssueCode.S01), issues.toString());
+    }
+
     @Test
     void S02_자식의_종류_타입_단위는_부모_유효값과_같다() {
         Set<String> kind = codes(draft(r -> {

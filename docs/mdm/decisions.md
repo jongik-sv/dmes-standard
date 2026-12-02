@@ -1464,6 +1464,22 @@
 - **Reversible**: yes(칸을 비우면 제한이 없어진다. 컬럼은 NULL 허용)
 - **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-6, `RuleColumnsService.checkAllowLists`·`AllowListCheck`, 화면 `column-draft.ts checkAllowList`·`decision-table/columns.ts cellChoices`. 후속: 조건 열 열 조건(값 계산식)은 별도 작업
 
+## D-159 (2026-12-02T00:00:00Z)
+- **Phase**: build(도메인 관리 — 구조 변경)
+- **Decision needed**: 수정 중 종류·타입·단위 변경을 S01 로 늘 거부한다(D-057). 개발 서버에서 도메인을 만들고 고치다 보면 아직 아무도 쓰지 않는 도메인도 고칠 수 없다
+- **Decision made**: (1) 서버 설정 `mdm.domain.structure-change-allowed`(환경 변수 `MDM_DOMAIN_STRUCTURE_CHANGE_ALLOWED`)를 둔다. 기본 false, `application-local.yml`(맥·u12 원본 서버)·`application-dev.yml` 만 true. `application-wildfly.yml` 에는 두지 않는다(dev·prod 가 함께 읽는다) (2) 켜지면 S01 을 내지 않는다. 하위 도메인이 있으면 S07 로 거부한다(하위는 종류·타입·단위를 부모와 같게 두고, 단위가 빈 하위는 바뀐 단위를 말없이 상속받는다) (3) 구조 변경이면 경고 W07 에 참조 컬럼 수를 보인다 (4) `view` 응답에 `structureChangeAllowed` 를 실어 화면이 최상위 도메인 수정에서만 종류·타입·단위 칸을 연다. 하위 도메인은 S02 때문에 그대로 고정 (5) 운영(prod)은 지금처럼 S01 거부
+- **Rationale**: 사용자 결정(2026-12-02). 개발 서버는 도메인 정의를 다듬는 곳이라 구조 변경이 필요하고, 운영은 컬럼·전문의 뜻이 바뀌는 사고를 막아야 한다. D-057 의 거부 근거(참조 컬럼·하위 도메인 영향, 이관 단계 없음)는 운영에 그대로 둔다
+- **Reversible**: yes(설정을 false 로 두면 D-057 과 같다)
+- **Source**: 기능설계서 `screens/domainMng/domainMng_기능설계서.md` §6.2 S01·S07·W07, §7.3. `DomainRuleChecker.structural`, `DomainMngService.check`·`view`, 화면 `structure-lock.ts`. 관련 D-057·D-132
+
+## D-160 (2026-12-02T00:00:00Z)
+- **Phase**: build(룰 편집 — 의사결정표 코드 칸)
+- **Decision needed**: 코드 도메인 변수(마루 코드에 연결된 도메인)의 표 칸에 코드 목록이 나오지 않아, 사용자가 코드를 외워 적어야 했다
+- **Decision made**: (1) 코드 도메인 변수의 조건 Equal 값 칸·결과 Value 칸·1 타입 조건 값 칸을 콤보로 바꾼다. 글자를 그대로 적거나(자유 입력) 「코드 · 이름」 목록에서 고르고, 칸에는 코드를 적는다. 1 타입 칸은 칸을 열 때 행의 OP 로 후보를 정한다: `=`·`<>` 코드 하나, IN·NOT IN 코드 쉼표 목록(마지막 조각으로 거르고 고르면 마지막 조각을 바꾼다, 이미 적은 코드는 뺀다), IN 카테고리는 카테고리, 그 밖의 OP 는 후보 없음. 2 타입 구간 칸은 글자 입력이다(12-02 조정자 — 실제 열이 1 타입) (2) 조건 Equal 칸을 비우면 무관이다. 「무관」 글자나 빈 줄은 두지 않는다(12-02 사용자) (3) 허용 값·BOOLEAN 열은 지금처럼 드롭다운으로 고른다(D-158) (4) 서버 view 응답에 `codeOptions`(var_id → `{code, name}` 목록)와 `codeCates`(var_id → 카테고리 `{code = ID, name}` 목록)를 더한다. 선택 버전의 `maruCodeId` 가 있는 변수만 싣는다. `ResolvedVar` 에는 칸을 더하지 않는다(08-01 불변) (5) 목록은 저장 검사 `CodeReferenceCheck` 와 같은 방법으로 푼다: 해석기 `DefaultCodeResolver(MdmCodeLookup, CodeEffLookup.NONE)`, 카테고리 = 도메인의 유효 코드 참조 카테고리(없으면 BASE), `CODE_LIST` 를 view 시각에. 카테고리 목록은 `CODE_IN` 값 검사가 받는 집합(원장의 그 마루 코드 카테고리 전부, 이름은 마지막 선분)과 같다. 해석기·카테고리 찾기·카테고리 목록은 `common.rule.RuleCodeDomains` 한 곳에 두고 두 쪽이 함께 쓴다 (6) 콤보는 shared 그리드 새 편집기(`GridColumn.cellEditor: "combo"`, `ComboCellEditor`, 쉼표 목록 칸은 `cellEditorComboTokens`)다. 기존 `select` 편집기는 바꾸지 않는다
+- **Rationale**: 사용자 요청(2026-12-02). 코드 칸은 목록 밖 값도 받는다 — 조건 칸은 저장 때 경고만 하고(미래 적용 코드, `CODE_VALUE_MISSING`), 결과 칸은 코드 참조 검사 대상이 아니다. 그래서 고르기만 허용하는 드롭다운보다 자유 입력 콤보가 맞다. 목록과 저장 검사가 같은 해석 경로를 써야 「목록에서 골랐는데 경고」가 나지 않는다
+- **Reversible**: yes(열 정의에서 콤보를 빼면 글자 입력으로 돌아간다. `codeOptions` 는 읽기 전용 응답 칸)
+- **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-7, `RuleViewService.codeOptions`·`RuleCodeDomains`·`CodeReferenceCheck`, 시험 `RuleEditViewTest`, 화면 `decision-table/columns.ts isCodeComboCell`·`codeCellCandidates`, shared `grid/cell-editors.tsx ComboCellEditor`·`grid-combo-cell-editor.unit.test.ts`
+
 ## D-161 (2026-12-02T00:00:00Z)
 - **Phase**: build(룰 편집 — 열 설정 조건 열 계산식)
 - **Decision needed**: D-098(2026-09-28 「식 변수 금지」)은 계산한 값으로 행을 나누려면 룰 세트 앞 산출 룰이 그 값을 결과 변수로 내게 했다. 룰 하나에서만 쓰는 임시 값마다 산출 룰과 세트를 만들거나, 호출하는 쪽이 밖에서 임시 입력을 계산해 넘겨야 한다

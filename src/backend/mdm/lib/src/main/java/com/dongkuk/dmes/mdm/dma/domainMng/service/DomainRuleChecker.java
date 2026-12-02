@@ -67,7 +67,17 @@ public class DomainRuleChecker {
         }
     }
 
+    /** 운영 규칙 — 구조 변경은 S01 로 거부한다. */
     public List<DomainIssue> check(DomainDraft d, DomainTreeSnapshot snapshot, DictionaryFacts facts) {
+        return check(d, snapshot, facts, false);
+    }
+
+    /**
+     * @param structureChangeAllowed 개발 환경 설정({@code mdm.domain.structure-change-allowed}, D-159). 참이면 구조 변경을 S01 로
+     *                               거부하지 않고 하위 도메인이 있을 때만 S07 로 거부한다(참조 컬럼 경고 W07 은 서비스가 붙인다)
+     */
+    public List<DomainIssue> check(DomainDraft d, DomainTreeSnapshot snapshot, DictionaryFacts facts,
+                                   boolean structureChangeAllowed) {
         List<DomainIssue> out = new ArrayList<>();
         DomainNode stored = null;
         if (d.domainId() != null) {
@@ -96,7 +106,7 @@ public class DomainRuleChecker {
             out.add(DomainIssue.of(DomainIssueCode.R07, "PARENT_DOMAIN_ID", "부모 " + d.parentDomainId()));
         }
         if (stored != null) {
-            structural(stored, d, out);
+            structural(stored, d, structureChangeAllowed ? snapshot.descendants(stored.domainId()).size() : -1, out);
             if (!cycle && parentExists && !Objects.equals(stored.parentDomainId(), d.parentDomainId())) {
                 parentUnit(stored, d, snapshot, out);
             }
@@ -258,12 +268,25 @@ public class DomainRuleChecker {
      * S01 — 구조 칼럼(종류·타입·단위)은 수정에서 바꿀 수 없다. 부모는 구조 칼럼이 아니다(부모 연결·교체·제거 허용, D-132).
      * 부모가 바뀌면 자기 단위 칸은 여기서 보지 않는다 — 연결 제거는 상속받던 단위를 자기 행에 복사하므로 칸 값이 바뀐다.
      * 유효 단위가 그대로인지는 {@link #parentUnit} 이 본다.
+     *
+     * <p>개발 환경(D-159, {@code descendantCount >= 0})은 구조 변경을 허용한다. 다만 하위 도메인이 있으면 S07 로 거부한다 — 하위는
+     * 종류·타입·단위를 부모와 같게 두고(S02), 단위가 빈 하위는 바뀐 단위를 말없이 상속받기 때문이다.
+     *
+     * @param descendantCount 하위 도메인 수. 음수면 운영 규칙(S01 거부)
      */
-    private static void structural(DomainNode stored, DomainDraft d, List<DomainIssue> out) {
-        compare("DOMAIN_KIND", stored.domainKind(), d.domainKind(), out);
-        compare("DATA_TYPE", stored.dataType(), d.dataType(), out);
+    private static void structural(DomainNode stored, DomainDraft d, int descendantCount, List<DomainIssue> out) {
+        List<Change> changed = new ArrayList<>();
+        compare("DOMAIN_KIND", stored.domainKind(), d.domainKind(), changed);
+        compare("DATA_TYPE", stored.dataType(), d.dataType(), changed);
         if (Objects.equals(stored.parentDomainId(), d.parentDomainId())) {
-            compare("UNIT_CODE", stored.unitCode(), d.unitCode(), out);
+            compare("UNIT_CODE", stored.unitCode(), d.unitCode(), changed);
+        }
+        for (Change c : changed) {
+            if (descendantCount < 0) {
+                out.add(DomainIssue.of(DomainIssueCode.S01, c.field(), c.detail()));
+            } else if (descendantCount > 0) {
+                out.add(DomainIssue.of(DomainIssueCode.S07, c.field(), c.detail() + " — 하위 도메인 " + descendantCount + "건"));
+            }
         }
     }
 
@@ -286,9 +309,11 @@ public class DomainRuleChecker {
         }
     }
 
-    private static void compare(String field, Object before, Object after, List<DomainIssue> out) {
+    private record Change(String field, String detail) {}
+
+    private static void compare(String field, Object before, Object after, List<Change> changed) {
         if (!Objects.equals(before, after)) {
-            out.add(DomainIssue.of(DomainIssueCode.S01, field, before + " → " + after));
+            changed.add(new Change(field, before + " → " + after));
         }
     }
 

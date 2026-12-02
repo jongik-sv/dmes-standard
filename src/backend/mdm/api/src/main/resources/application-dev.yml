@@ -1,0 +1,5 @@
+# dev 프로필 전용(spring.profiles.group dev = [wildfly] 위에 얹힌다). 운영(prod)은 이 파일을 읽지 않는다.
+mdm:
+  # 도메인 구조 변경 허용(D-159) — 개발 서버에서는 도메인을 만들고 고치며 종류·타입·단위를 바꿀 수 있어야 한다.
+  domain:
+    structure-change-allowed: ${MDM_DOMAIN_STRUCTURE_CHANGE_ALLOWED:true}
