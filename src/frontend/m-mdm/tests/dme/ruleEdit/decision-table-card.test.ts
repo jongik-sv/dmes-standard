@@ -755,7 +755,7 @@ describe("DecisionTableCard 렌더", () => {
   });
 
   // D-160 — 1 타입 코드 조건 칸: IN·NOT IN 은 쉼표 목록(조각 단위 거르기·고르기), IN 카테고리는 카테고리 목록.
-  it("1 타입 코드 칸 — IN 행은 쉼표 목록으로 이어 고르고, IN 카테고리 행은 카테고리를 고른다", async () => {
+  it("1 타입 코드 칸 — IN 행은 칩으로 이어 고르고 × 로 하나씩 빼며, IN 카테고리 행은 카테고리를 고른다", async () => {
     const vars = SAMPLE_VARS.map((v) => (v.varId === 3 ? { ...v, maruCodeId: "SURF_CD" } : v));
     const rows = SAMPLE_ROWS.map((r) => (r.rowId === 3 ? { ...r, cells: r.cells.replace('"3":{"op":"NOT_IN","list":["C"]}', '"3":{"op":"CODE_IN","left":"BASE"}') } : r));
     const codeOptions = { 3: [{ code: "A", name: "가" }, { code: "B", name: "나" }, { code: "CC", name: "다" }, { code: "CD", name: "라" }] };
@@ -775,24 +775,32 @@ describe("DecisionTableCard 렌더", () => {
 
     expect(cellOf(1).textContent).toBe("A");
     await open(cellOf(1));
-    const input = cellOf(1).querySelector("input")!;
-    expect(input.value).toBe("A, ");
-    expect(listed()).toEqual(["B · 나", "CC · 다", "CD · 라"]); // 이미 적은 A 는 뺀다
+    // 여러 값 칸은 칸 위에 띄운 상자(popup) 안에서 편집한다.
+    const box = () => document.querySelector<HTMLElement>('[data-testid="grid-combo-chips"]');
+    const input = box()!.querySelector("input")!;
+    const chips = () => [...(box()?.querySelectorAll("[data-chip]") ?? [])].map((c) => (c as HTMLElement).dataset.chip);
+    expect(chips()).toEqual(["A"]); // 지금 값은 칩으로
+    expect(input.value).toBe("");
+    expect(listed()).toEqual(["B · 나", "CC · 다", "CD · 라"]); // 이미 고른 A 는 뺀다
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "A, c");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "c");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(listed()).toEqual(["CC · 다", "CD · 라"]);
     await act(async () => {
       document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="CC"]')!.click();
     });
-    expect(input.value).toBe("A, CC, "); // 편집은 이어 간다
+    expect(chips()).toEqual(["A", "CC"]); // 편집은 이어 간다
+    await act(async () => {
+      box()!.querySelector<HTMLButtonElement>('[data-chip="A"] button')!.click(); // × 로 하나만 뺀다
+    });
+    expect(chips()).toEqual(["CC"]);
     await act(async () => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     await settleGrid(container);
-    expect(cellOf(1).querySelector("input")).toBeNull();
-    expect(cellOf(1).textContent).toBe("A, CC");
+    expect(box(), "편집이 끝나 띄운 상자가 닫힌다").toBeNull();
+    expect(cellOf(1).textContent).toBe("CC");
 
     expect(cellOf(3).textContent).toBe("BASE");
     await open(cellOf(3));
