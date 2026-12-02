@@ -71,6 +71,7 @@ public class MdmColumn extends CactusAuditEntity {
     @Column(name = "DEFAULT_VALUE", length = 50)
     private String defaultValue;
 
+    /** 참조 종류 — {@code MASTER} 또는 {@code CODE}(V14, D-162). CODE 면 REF_TARGET = 마루 코드 ID, REF_CATE_ID = 카테고리(비우면 BASE). DOMAIN_ID 와 배타. */
     @Column(name = "REF_KIND", length = 20)
     private String refKind;
 

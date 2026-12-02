@@ -46,8 +46,6 @@ class DomainMngParentLinkTest extends DomainMngApiSupport {
         r.setLength(row.get("LENGTH") == null ? null : ((Number) row.get("LENGTH")).intValue());
         r.setScale(row.get("SCALE") == null ? null : ((Number) row.get("SCALE")).intValue());
         r.setUnitCode((String) row.get("UNIT_CODE"));
-        r.setMaruCodeId((String) row.get("MARU_CODE_ID"));
-        r.setCateId((String) row.get("CATE_ID"));
         r.setStdRule((String) row.get("STD_RULE"));
         r.setBizRule((String) row.get("BIZ_RULE"));
         r.setDescription((String) row.get("DESCRIPTION"));
@@ -218,8 +216,6 @@ class DomainMngParentLinkTest extends DomainMngApiSupport {
     void 연결_제거는_CODE_참조를_복사하고_표준식은_두지_않는다() {
         Long code = saveOk(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("BASE");
         }));
         Long child = saveOk(req(r -> {
             r.setDomainKind("CODE");

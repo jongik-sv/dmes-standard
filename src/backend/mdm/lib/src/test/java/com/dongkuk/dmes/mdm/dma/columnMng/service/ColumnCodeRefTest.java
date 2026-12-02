@@ -64,7 +64,7 @@ class ColumnCodeRefTest {
     }
 
     @Test
-    void CODE_LEN_은_엔티티가_오기_전까지_비어_있다() {
-        assertEquals(Optional.empty(), validator.codeLen("PROC_CD")); // TODO(D-162 CODE_LEN)
+    void 코드_저장소가_없으면_CODE_LEN_은_비어_있다() {
+        assertEquals(Optional.empty(), validator.codeLen("PROC_CD"));
     }
 }

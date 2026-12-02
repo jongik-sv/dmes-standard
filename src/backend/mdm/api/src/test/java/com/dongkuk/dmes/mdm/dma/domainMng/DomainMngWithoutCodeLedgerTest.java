@@ -41,8 +41,6 @@ class DomainMngWithoutCodeLedgerTest extends DomainMngApiSupport {
     void W02_코드_판정_불가는_경고이고_CODE_자식은_부모_참조로_저장된다() {
         Map<String, Object> parentCheck = service.validate(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("DRAFT_ONLY");
         }), List.of(), List.of());
         assertEquals(Boolean.TRUE, parentCheck.get("ok"));
         assertTrue(issueCodes(parentCheck).contains("W02"));
@@ -50,8 +48,6 @@ class DomainMngWithoutCodeLedgerTest extends DomainMngApiSupport {
 
         Long parent = saveOk(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("BASE");
         }));
         Map<String, Object> saved = service.save(req(r -> {
             r.setDomainKind("CODE");

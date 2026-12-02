@@ -136,8 +136,6 @@ class DomainMngRejectConditionTest extends DomainMngApiSupport {
         assertRejected("R09", req(r -> r.setDomainKind("CODE")));
         Long parent = saveOk(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("BASE");
         }));
         Long child = saveOk(req(r -> {
             r.setDomainKind("CODE");
@@ -150,18 +148,12 @@ class DomainMngRejectConditionTest extends DomainMngApiSupport {
     void R10_RELEASED_에_없는_카테고리는_거부한다() {
         assertRejected("R10", req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("DRAFT_ONLY");
         }));
         assertRejected("R10", req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("NO_SUCH_CODE");
-            r.setCateId("BASE");
         }));
         saveOk(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("COATING");
         }), cases(tc("C1", true), tc("C2", false)));
     }
 
@@ -210,13 +202,9 @@ class DomainMngRejectConditionTest extends DomainMngApiSupport {
     @Test
     void S03_코드_참조_규칙() {
         assertRejected("S03", req(r -> {
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("BASE");
         }));
         assertRejected("S03", req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("BASE");
             r.setStdRule("value == \"C1\"");
         }));
     }

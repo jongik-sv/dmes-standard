@@ -1,11 +1,14 @@
 package com.dongkuk.dmes.mdm.dma.columnMng.service;
 
 import com.dongkuk.dmes.mdm.common.engine.MdmCodeLookupAvailability;
+import com.dongkuk.dmes.mdm.entity.MdmCode;
+import com.dongkuk.dmes.mdm.repository.MdmCodeRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
 import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,8 +27,17 @@ public class ColumnCodeRef {
 
     private final MdmCodeLookupAvailability availability;
 
-    public ColumnCodeRef(MdmCodeLookupAvailability availability) {
+    private final MdmCodeRepository codeRepository;
+
+    @Autowired
+    public ColumnCodeRef(MdmCodeLookupAvailability availability, MdmCodeRepository codeRepository) {
         this.availability = availability;
+        this.codeRepository = codeRepository;
+    }
+
+    /** 코드 저장소 없이 만든다(검사만 쓰는 단위 시험용). {@link #codeLen} 은 늘 비어 있다. */
+    public ColumnCodeRef(MdmCodeLookupAvailability availability) {
+        this(availability, null);
     }
 
     public Verdict check(String maruCodeId, String cateId) {
@@ -53,9 +65,11 @@ public class ColumnCodeRef {
 
     /**
      * 코드 컬럼의 물리 길이 = {@code TB_MDM_CODE.CODE_LEN}. 없으면 비어 있다(호출자가 요청 길이를 쓴다).
-     * TODO(D-162 CODE_LEN) — win144 엔티티·마이그레이션 커밋이 오면 여기서 마루 코드의 CODE_LEN 을 읽는다.
      */
     public Optional<Integer> codeLen(String maruCodeId) {
-        return Optional.empty();
+        if (codeRepository == null || maruCodeId == null) {
+            return Optional.empty();
+        }
+        return codeRepository.findById(maruCodeId).map(MdmCode::getCodeLen);
     }
 }

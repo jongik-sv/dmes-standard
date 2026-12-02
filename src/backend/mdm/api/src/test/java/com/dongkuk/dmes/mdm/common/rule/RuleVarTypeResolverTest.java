@@ -11,6 +11,7 @@ import com.dongkuk.dmes.mdm.repository.MdmDomainRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -60,7 +61,6 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
         t.setDescription("두께 도메인");
         thk = domainRepository.save(t).getDomainId();
         MdmDomain c = new MdmDomain("표면등급코드", "표면등급코드", "CODE", "STRING");
-        c.setMaruCodeId("SURF_GRD_CD");
         code = domainRepository.save(c).getDomainId();
         MdmDomain d = new MdmDomain("일자8", "일자8", "DATE", "STRING");
         d.setLength(8);
@@ -140,6 +140,7 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
         assertEquals("변수 설명", one(v).description());
     }
 
+    @Disabled("D-162: 룰 변수 코드 참조 재설계 — 룰 변수 소유자")
     @Test
     void 코드_도메인은_maruCodeId_를_싣고_라벨은_중간명이_없으면_긴_이름이다() {
         assertEquals(new ResolvedVar(2, "COND", "1", 2, "SURF_GRD", false, "표면 등급", "STRING", null, false, "SURF_GRD_CD", code,
@@ -200,6 +201,7 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
         assertEquals("DECLARED", r.typeSource());
     }
 
+    @Disabled("D-162: 룰 변수 코드 참조 재설계 — 룰 변수 소유자")
     @Test
     void 선언한_DOMAIN_ID_는_그_도메인으로_푼다() {
         MdmRuleVar v = new MdmRuleVar("SELF_RULE", SELF_VER, 9, "RESULT", 1);

@@ -34,8 +34,8 @@ public record DomainNode(
 
     public static DomainNode from(MdmDomain e) {
         return new DomainNode(e.getDomainId(), e.getParentDomainId(), e.getDomainName(), e.getStdName(),
-                e.getDomainKind(), e.getDataType(), e.getLength(), e.getScale(), e.getUnitCode(), e.getMaruCodeId(),
-                e.getCateId(), e.getStdRule(), DomainJson.readMap(e.getStdAst()), e.getBizRule(),
+                e.getDomainKind(), e.getDataType(), e.getLength(), e.getScale(), e.getUnitCode(), null,
+                null, e.getStdRule(), DomainJson.readMap(e.getStdAst()), e.getBizRule(),
                 DomainJson.readMap(e.getBizAst()), e.getDescription(), e.getExamples(), e.getTestCases(), e.getVersion());
     }
 }
