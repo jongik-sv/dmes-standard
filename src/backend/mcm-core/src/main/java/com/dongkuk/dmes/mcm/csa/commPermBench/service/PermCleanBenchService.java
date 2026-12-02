@@ -2,6 +2,7 @@
  * 작성자: @jongik-sv
  * 작성일: 2026-11-30
  * 내용: commPermBench 역할 합치기·나누기 계획 조회(searchMergePlan·searchSplitPlan) — 계약 phase3-contract.md §3.2
+ * 수정: 2026-12-02 @jongik-sv — groups 줄에 ROLE_GROUP_NM 칸 더함(역할 관리 나누기 창, 5단계)
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
@@ -14,7 +15,9 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan.SplitTp;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.entity.SecRole;
+import com.dongkuk.dmes.mcm.entity.SecRoleGroup;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
+import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.security.perm.MenuNode;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
@@ -24,6 +27,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -61,6 +65,26 @@ public class PermCleanBenchService {
         this.sysadminGuard = sysadminGuard;
     }
 
+    /** 그룹 이름(groups 줄 ROLE_GROUP_NM, 5단계 역할 관리 나누기 창). 없으면 이름 칸 = null. */
+    private SecRoleGroupRepository groupRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setGroupRepository(SecRoleGroupRepository groupRepository) {
+        this.groupRepository = groupRepository;
+    }
+
+    /** 그룹 ID → 이름. 저장소가 없거나 ID 가 없으면 빈 Map. */
+    private Map<String, String> groupNames(Collection<String> groupIds) {
+        Map<String, String> out = new HashMap<>();
+        if (groupRepository == null || groupIds == null || groupIds.isEmpty()) {
+            return out;
+        }
+        for (SecRoleGroup g : groupRepository.findAllById(groupIds)) {
+            out.put(g.getRoleGroupId(), g.getRoleGroupNm());
+        }
+        return out;
+    }
+
     // ────────────────────────────────────────────────────────────────
     // searchMergePlan — BPMN output="result"
     // ────────────────────────────────────────────────────────────────
@@ -88,8 +112,9 @@ public class PermCleanBenchService {
         out.put("summary", List.of(row("KEEP_ROLE_ID", plan.keep(), "RETIRE_ROLE_ID", plan.retire(),
                 "GROUP_CNT", plan.groupIds().size(), "GROUP_HAVE_KEEP_CNT", plan.groupsHaveKeep().size(),
                 "KEEP_ONLY_GAIN_USER_CNT", plan.keepOnlyGainUserCnt(), "DATA_PERM_YN", yn(plan.dataPerm()))));
+        Map<String, String> groupNms = groupNames(plan.groupIds());
         out.put("groups", plan.groupIds().stream()
-                .map(id -> row("ROLE_GROUP_ID", id, "HAS_KEEP_YN", yn(haveKeep.contains(id))))
+                .map(id -> row("ROLE_GROUP_ID", id, "HAS_KEEP_YN", yn(haveKeep.contains(id)), "ROLE_GROUP_NM", groupNms.get(id)))
                 .toList());
         out.put("onlyRetire", plan.onlyRetire().stream()
                 .map(i -> row("OBJECT_ID", i.objectId(), "OBJECT_NM", objectNames.get(i.objectId()),
@@ -156,7 +181,9 @@ public class PermCleanBenchService {
                 .map(id -> row("OBJECT_ID", id, "OBJECT_NM", objectNames.get(id),
                         "FOLDER_ID", folders.ofObject().get(id), "FOLDER_PATH", folders.pathOfObject(id)))
                 .toList());
-        out.put("groups", plan.groupIds().stream().map(id -> row("ROLE_GROUP_ID", id)).toList());
+        Map<String, String> groupNms = groupNames(plan.groupIds());
+        out.put("groups", plan.groupIds().stream()
+                .map(id -> row("ROLE_GROUP_ID", id, "ROLE_GROUP_NM", groupNms.get(id))).toList());
         return out;
     }
 

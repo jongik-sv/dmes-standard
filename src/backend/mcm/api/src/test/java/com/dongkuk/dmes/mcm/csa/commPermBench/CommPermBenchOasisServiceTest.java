@@ -460,7 +460,7 @@ class CommPermBenchOasisServiceTest {
             assertNum(x, "GROUP_CNT", 1);
             assertNum(x, "KEEP_ONLY_GAIN_USER_CNT", 1);
         });
-        assertThat(rows(merge, "groups")).containsExactly(Map.of("ROLE_GROUP_ID", "G_B", "HAS_KEEP_YN", "N"));
+        assertThat(rows(merge, "groups")).containsExactly(Map.of("ROLE_GROUP_ID", "G_B", "HAS_KEEP_YN", "N", "ROLE_GROUP_NM", "B 그룹"));
         assertThat(rows(merge, "onlyRetire")).singleElement().satisfies(x -> {
             assertThat(x).containsEntry("OBJECT_ID", "objA").containsEntry("OBJECT_NM", "화면A").containsEntry("BTN_PERM", "save")
                     .containsEntry("REGISTER_YN", "N");

@@ -30,6 +30,11 @@
       - searchFolderObj  — params roleId·menuFolderId → grids objs (새)
         ~~- pntRoleIdPop      — 부모 역할 POPUP (As-Is xfdl 주석 / 분석 §11 #11)~~
 
+    역할 관리 중복 정리 (5단계, 2026-12-02, docs/perm-bench/role-copy-dedup/phase5-contract.md §3.3):
+      - searchRoleCheck · searchRoleRank · searchRoleMap · checkRolePerms(grids perms) — bean commRoleMngCleanService
+      - searchRoleCompare · searchMergePlan · searchSplitPlan · searchRolePerm — 작업대(commPermBench) 같은 이름 분기 별칭.
+        권한 검사가 URL /oasis/commRoleMng/{action} 기준이라 작업대 권한 없는 운영자도 역할 관리에서 쓴다
+
     As-Is 결함 To-Be 정정 (BPMN §6.1):
       - process id:   As-Is "CommRoleMng" → To-Be "commRoleMng" (camelCase / Q-012 closed)
       - process name: As-Is "부모역할 부여 조회" (오기재 — 다른 화면명 복붙) → To-Be "역할 관리" (Q-012 closed)
@@ -67,6 +72,14 @@
       <bpmn:outgoing>flow_searchObjectLov</bpmn:outgoing>
       <bpmn:outgoing>flow_searchRoleGroups</bpmn:outgoing>
       <bpmn:outgoing>flow_searchFolderObj</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchRoleCheck</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchRoleRank</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchRoleMap</bpmn:outgoing>
+      <bpmn:outgoing>flow_checkRolePerms</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchRoleCompare</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchMergePlan</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchSplitPlan</bpmn:outgoing>
+      <bpmn:outgoing>flow_searchRolePerm</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
     <!-- ─────────── action: searchCmRole — 역할 마스터 그리드 조회 ─────────── -->
@@ -229,6 +242,150 @@
       <bpmn:incoming>flow_searchFolderObj_end</bpmn:incoming>
     </bpmn:endEvent>
 
+
+    <!-- ─────────── action: searchRoleCheck — 목록 칸 · 정리할 것 띠 (5단계 §3.3) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchRoleCheck" name="searchRoleCheck" sourceRef="actionGateway" targetRef="searchRoleCheckTask" />
+    <bpmn:serviceTask id="searchRoleCheckTask" name="역할 점검 목록 (칩 · 정리 상태 · 띠)" camunda:class="commRoleMngCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchRoleCheck" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngCleanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchRoleCheck</bpmn:incoming>
+      <bpmn:outgoing>flow_searchRoleCheck_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchRoleCheck_end" sourceRef="searchRoleCheckTask" targetRef="endSearchRoleCheck" />
+    <bpmn:endEvent id="endSearchRoleCheck">
+      <bpmn:incoming>flow_searchRoleCheck_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchRoleRank — 한 역할 대 전체 순위 (5단계 §3.3) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchRoleRank" name="searchRoleRank" sourceRef="actionGateway" targetRef="searchRoleRankTask" />
+    <bpmn:serviceTask id="searchRoleRankTask" name="한 역할 중복도 순위" camunda:class="commRoleMngCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchRoleRank" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngCleanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchRoleRank</bpmn:incoming>
+      <bpmn:outgoing>flow_searchRoleRank_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchRoleRank_end" sourceRef="searchRoleRankTask" targetRef="endSearchRoleRank" />
+    <bpmn:endEvent id="endSearchRoleRank">
+      <bpmn:incoming>flow_searchRoleRank_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchRoleMap — 역할 쌍 일치율 아래 삼각형 (5단계 §3.3) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchRoleMap" name="searchRoleMap" sourceRef="actionGateway" targetRef="searchRoleMapTask" />
+    <bpmn:serviceTask id="searchRoleMapTask" name="중복 지도" camunda:class="commRoleMngCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchRoleMap" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngCleanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchRoleMap</bpmn:incoming>
+      <bpmn:outgoing>flow_searchRoleMap_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchRoleMap_end" sourceRef="searchRoleMapTask" targetRef="endSearchRoleMap" />
+    <bpmn:endEvent id="endSearchRoleMap">
+      <bpmn:incoming>flow_searchRoleMap_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: checkRolePerms — params roleId + grids.perms.rows → method param perms, 읽기 전용 (5단계 §3.3) ─────────── -->
+    <bpmn:sequenceFlow id="flow_checkRolePerms" name="checkRolePerms" sourceRef="actionGateway" targetRef="checkRolePermsTask" />
+    <bpmn:serviceTask id="checkRolePermsTask" name="저장 전 비슷함 확인" camunda:class="commRoleMngCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="checkRolePerms" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngCleanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_checkRolePerms</bpmn:incoming>
+      <bpmn:outgoing>flow_checkRolePerms_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_checkRolePerms_end" sourceRef="checkRolePermsTask" targetRef="endCheckRolePerms" />
+    <bpmn:endEvent id="endCheckRolePerms">
+      <bpmn:incoming>flow_checkRolePerms_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchRoleCompare — 작업대 같은 이름 분기 별칭, 입력 · 출력 같음 (5단계 §0.1) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchRoleCompare" name="searchRoleCompare" sourceRef="actionGateway" targetRef="searchRoleCompareTask" />
+    <bpmn:serviceTask id="searchRoleCompareTask" name="두 역할 비교 (작업대 별칭)" camunda:class="commPermBenchSimService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchRoleCompare" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchCompareRolesRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchRoleCompare</bpmn:incoming>
+      <bpmn:outgoing>flow_searchRoleCompare_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchRoleCompare_end" sourceRef="searchRoleCompareTask" targetRef="endSearchRoleCompare" />
+    <bpmn:endEvent id="endSearchRoleCompare">
+      <bpmn:incoming>flow_searchRoleCompare_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchMergePlan — 작업대 같은 이름 분기 별칭, 입력 · 출력 같음 (5단계 §0.1) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchMergePlan" name="searchMergePlan" sourceRef="actionGateway" targetRef="searchMergePlanTask" />
+    <bpmn:serviceTask id="searchMergePlanTask" name="역할 합치기 계획 (작업대 별칭)" camunda:class="commPermBenchCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchMergePlan" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchMergePlanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchMergePlan</bpmn:incoming>
+      <bpmn:outgoing>flow_searchMergePlan_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchMergePlan_end" sourceRef="searchMergePlanTask" targetRef="endSearchMergePlan" />
+    <bpmn:endEvent id="endSearchMergePlan">
+      <bpmn:incoming>flow_searchMergePlan_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchSplitPlan — 작업대 같은 이름 분기 별칭, 입력 · 출력 같음 (5단계 §0.1) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchSplitPlan" name="searchSplitPlan" sourceRef="actionGateway" targetRef="searchSplitPlanTask" />
+    <bpmn:serviceTask id="searchSplitPlanTask" name="역할 나누기 계획 (작업대 별칭)" camunda:class="commPermBenchCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchSplitPlan" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchSplitPlanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchSplitPlan</bpmn:incoming>
+      <bpmn:outgoing>flow_searchSplitPlan_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchSplitPlan_end" sourceRef="searchSplitPlanTask" targetRef="endSearchSplitPlan" />
+    <bpmn:endEvent id="endSearchSplitPlan">
+      <bpmn:incoming>flow_searchSplitPlan_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: searchRolePerm — 작업대 같은 이름 분기 별칭, 입력 · 출력 같음 (5단계 §0.1) ─────────── -->
+    <bpmn:sequenceFlow id="flow_searchRolePerm" name="searchRolePerm" sourceRef="actionGateway" targetRef="searchRolePermTask" />
+    <bpmn:serviceTask id="searchRolePermTask" name="역할 퍼미션 조회 (작업대 별칭)" camunda:class="commPermBenchService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="searchRolePerm" />
+          <camunda:property name="output" value="perms" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchSearchRolePermRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_searchRolePerm</bpmn:incoming>
+      <bpmn:outgoing>flow_searchRolePerm_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_searchRolePerm_end" sourceRef="searchRolePermTask" targetRef="endSearchRolePerm" />
+    <bpmn:endEvent id="endSearchRolePerm">
+      <bpmn:incoming>flow_searchRolePerm_end</bpmn:incoming>
+    </bpmn:endEvent>
   </bpmn:process>
 
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
@@ -376,6 +533,126 @@
       <bpmndi:BPMNEdge id="flow_searchFolderObj_end_di" bpmnElement="flow_searchFolderObj_end">
         <di:waypoint x="590" y="1300" />
         <di:waypoint x="640" y="1300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="searchRoleCheckTask_di" bpmnElement="searchRoleCheckTask">
+        <dc:Bounds x="370" y="1420" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchRoleCheck_di" bpmnElement="endSearchRoleCheck">
+        <dc:Bounds x="640" y="1442" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchRoleRankTask_di" bpmnElement="searchRoleRankTask">
+        <dc:Bounds x="370" y="1580" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchRoleRank_di" bpmnElement="endSearchRoleRank">
+        <dc:Bounds x="640" y="1602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchRoleMapTask_di" bpmnElement="searchRoleMapTask">
+        <dc:Bounds x="370" y="1740" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchRoleMap_di" bpmnElement="endSearchRoleMap">
+        <dc:Bounds x="640" y="1762" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="checkRolePermsTask_di" bpmnElement="checkRolePermsTask">
+        <dc:Bounds x="370" y="1900" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endCheckRolePerms_di" bpmnElement="endCheckRolePerms">
+        <dc:Bounds x="640" y="1922" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchRoleCompareTask_di" bpmnElement="searchRoleCompareTask">
+        <dc:Bounds x="370" y="2060" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchRoleCompare_di" bpmnElement="endSearchRoleCompare">
+        <dc:Bounds x="640" y="2082" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchMergePlanTask_di" bpmnElement="searchMergePlanTask">
+        <dc:Bounds x="370" y="2220" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchMergePlan_di" bpmnElement="endSearchMergePlan">
+        <dc:Bounds x="640" y="2242" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchSplitPlanTask_di" bpmnElement="searchSplitPlanTask">
+        <dc:Bounds x="370" y="2380" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchSplitPlan_di" bpmnElement="endSearchSplitPlan">
+        <dc:Bounds x="640" y="2402" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="searchRolePermTask_di" bpmnElement="searchRolePermTask">
+        <dc:Bounds x="370" y="2540" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSearchRolePerm_di" bpmnElement="endSearchRolePerm">
+        <dc:Bounds x="640" y="2562" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_searchRoleCheck_di" bpmnElement="flow_searchRoleCheck">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="1460" />
+        <di:waypoint x="370" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleCheck_end_di" bpmnElement="flow_searchRoleCheck_end">
+        <di:waypoint x="590" y="1460" />
+        <di:waypoint x="640" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleRank_di" bpmnElement="flow_searchRoleRank">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="1620" />
+        <di:waypoint x="370" y="1620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleRank_end_di" bpmnElement="flow_searchRoleRank_end">
+        <di:waypoint x="590" y="1620" />
+        <di:waypoint x="640" y="1620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleMap_di" bpmnElement="flow_searchRoleMap">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="1780" />
+        <di:waypoint x="370" y="1780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleMap_end_di" bpmnElement="flow_searchRoleMap_end">
+        <di:waypoint x="590" y="1780" />
+        <di:waypoint x="640" y="1780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_checkRolePerms_di" bpmnElement="flow_checkRolePerms">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="1940" />
+        <di:waypoint x="370" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_checkRolePerms_end_di" bpmnElement="flow_checkRolePerms_end">
+        <di:waypoint x="590" y="1940" />
+        <di:waypoint x="640" y="1940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleCompare_di" bpmnElement="flow_searchRoleCompare">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="2100" />
+        <di:waypoint x="370" y="2100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRoleCompare_end_di" bpmnElement="flow_searchRoleCompare_end">
+        <di:waypoint x="590" y="2100" />
+        <di:waypoint x="640" y="2100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchMergePlan_di" bpmnElement="flow_searchMergePlan">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="2260" />
+        <di:waypoint x="370" y="2260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchMergePlan_end_di" bpmnElement="flow_searchMergePlan_end">
+        <di:waypoint x="590" y="2260" />
+        <di:waypoint x="640" y="2260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchSplitPlan_di" bpmnElement="flow_searchSplitPlan">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="2420" />
+        <di:waypoint x="370" y="2420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchSplitPlan_end_di" bpmnElement="flow_searchSplitPlan_end">
+        <di:waypoint x="590" y="2420" />
+        <di:waypoint x="640" y="2420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRolePerm_di" bpmnElement="flow_searchRolePerm">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="2580" />
+        <di:waypoint x="370" y="2580" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_searchRolePerm_end_di" bpmnElement="flow_searchRolePerm_end">
+        <di:waypoint x="590" y="2580" />
+        <di:waypoint x="640" y="2580" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

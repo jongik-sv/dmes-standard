@@ -116,7 +116,10 @@ class PermCleanBenchServiceTest {
                 .containsEntry("KEEP_ROLE_ID", "R_A").containsEntry("RETIRE_ROLE_ID", "R_B")
                 .containsEntry("GROUP_CNT", 1).containsEntry("GROUP_HAVE_KEEP_CNT", 0)
                 .containsEntry("KEEP_ONLY_GAIN_USER_CNT", 0).containsEntry("DATA_PERM_YN", "N"));
-        assertThat(rows(out, "groups")).containsExactly(Map.of("ROLE_GROUP_ID", "G1", "HAS_KEEP_YN", "N"));
+        // 그룹 이름 칸(5단계) — 그룹 저장소를 주지 않은 조립이라 null
+        assertThat(rows(out, "groups")).singleElement().satisfies(g -> assertThat(g)
+                .containsOnlyKeys("ROLE_GROUP_ID", "HAS_KEEP_YN", "ROLE_GROUP_NM")
+                .containsEntry("ROLE_GROUP_ID", "G1").containsEntry("HAS_KEEP_YN", "N").containsEntry("ROLE_GROUP_NM", null));
         List<Map<String, Object>> only = rows(out, "onlyRetire");
         assertThat(only).extracting(r -> r.get("OBJECT_ID")).containsExactly("O1", "O3");
         assertThat(only.get(0)).containsEntry("OBJECT_NM", "화면1").containsEntry("FOLDER_PATH", "공통 › 하나")
@@ -148,7 +151,8 @@ class PermCleanBenchServiceTest {
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(1, "O1", "search,save"),
                         org.assertj.core.groups.Tuple.tuple(2, "O3", "search"));
         assertThat(rows(out, "screens")).extracting(r -> r.get("OBJECT_ID")).containsExactly("O1", "O3");
-        assertThat(rows(out, "groups")).containsExactly(Map.of("ROLE_GROUP_ID", "G1"));
+        assertThat(rows(out, "groups")).singleElement().satisfies(g -> assertThat(g)
+                .containsOnlyKeys("ROLE_GROUP_ID", "ROLE_GROUP_NM").containsEntry("ROLE_GROUP_ID", "G1").containsEntry("ROLE_GROUP_NM", null));
     }
 
     @Test
