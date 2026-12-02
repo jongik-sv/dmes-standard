@@ -90,20 +90,6 @@ class EffectiveExpressionsTest {
                 () -> assertEquals(AstExporter.export(text, CONFIG), EffectiveExpressions.codeRefAst(ref)));
     }
 
-    static Stream<Arguments> 참조_체인() {
-        CodeRef a = new CodeRef("PROC_CD", "A");
-        CodeRef b = new CodeRef("PROC_CD", "B");
-        return Stream.of(
-                Arguments.of(Arrays.asList(a, null), a),
-                Arguments.of(List.of(a, b), b));
-    }
-
-    @ParameterizedTest(name = "{0} → {1}")
-    @MethodSource("참조_체인")
-    void 유효_코드_참조는_가장_가까운_지정값이다(List<CodeRef> rootFirst, CodeRef expected) {
-        assertEquals(expected, EffectiveExpressions.effectiveCodeRef(rootFirst));
-    }
-
     @Test
     void 비즈니스_요구_변수는_value_와_상수를_뺀다() {
         assertEquals(List.of("COIL_NET_WGT", "GRADE"),

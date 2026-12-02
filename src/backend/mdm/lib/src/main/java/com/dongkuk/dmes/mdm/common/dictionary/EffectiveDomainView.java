@@ -1,10 +1,8 @@
 package com.dongkuk.dmes.mdm.common.dictionary;
 
-import com.dongkuk.dmes.mdm.contract.dictionary.MdmCodeRef;
 import com.dongkuk.dmes.mdm.contract.dictionary.MdmEffectiveDomain;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.CodeRef;
 
 /**
  * 상속 체인 조립 결과(TSK-04-03 design.md §3.3) — 저장하지 않는 파생값이다(불변 I1). 계약 {@link MdmEffectiveDomain} 보다
@@ -20,7 +18,6 @@ public record EffectiveDomainView(
         Integer length,
         Integer scale,
         String unitCode,
-        CodeRef codeRef,
         String chainStdExpr,
         String stdExpr,
         Map<String, Object> stdAst,
@@ -37,7 +34,7 @@ public record EffectiveDomainView(
     }
 
     public MdmEffectiveDomain toContract() {
-        return new MdmEffectiveDomain(domainId, stdExpr, stdAstJson(), bizExpr, bizAstJson(), bizRequiredVars,
-                codeRef == null ? null : new MdmCodeRef(codeRef.maruCodeId(), codeRef.cateId()));
+        // D-162: 도메인에는 코드 참조가 없다. 계약의 effectiveCodeRef 칸은 늘 null.
+        return new MdmEffectiveDomain(domainId, stdExpr, stdAstJson(), bizExpr, bizAstJson(), bizRequiredVars, null);
     }
 }

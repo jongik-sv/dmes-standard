@@ -10,6 +10,7 @@ import com.dongkuk.dmes.mdm.dma.domainMng.dto.DomainDeleteRequest;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -146,6 +147,7 @@ class DomainMngDeleteTest extends DomainMngApiSupport {
         return jdbc.queryForObject("SELECT DOMAIN_ID FROM TB_MDM_DOMAIN WHERE STD_NAME = ?", Long.class, std);
     }
 
+    @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     void 삭제_전에도_있던_오류는_막지_않고_알린다_코드_참조_없는_CODE_트리() {
         Long root = rawCode(null, 20);

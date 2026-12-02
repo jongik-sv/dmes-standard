@@ -37,6 +37,7 @@ import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
 import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
 import kr.dongkuk.maru.mdm.engine.spi.MasterLookup;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -90,6 +91,7 @@ class CodeDataRuleLedgerChainTest extends AbstractMdmSharedDbTest {
         DmeTestSupport.column(jdbc, "ITEM_KEY", DmeTestSupport.domain(jdbc, "ITEM_KEY_D", "TEXT", "STRING", null));
     }
 
+    @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     void CODE_참조_코드확정_데이터등록_룰_MASTER_확정_판정이_한_흐름으로_이어진다() throws Exception {
         // ── 1) dmc/codeMng.reg — 마루 코드 헤더(CREATED) + VER 1.000 DRAFT + BASE 카테고리 ──

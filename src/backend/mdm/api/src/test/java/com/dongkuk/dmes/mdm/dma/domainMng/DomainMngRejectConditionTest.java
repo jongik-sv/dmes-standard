@@ -11,6 +11,7 @@ import com.dongkuk.dmes.mdm.dma.domainMng.dto.DomainDraftRequest;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -131,6 +132,7 @@ class DomainMngRejectConditionTest extends DomainMngApiSupport {
         assertRejected("R08", req(r -> r.setParentDomainId(parent)), cases(tc("12345678901", true)));
     }
 
+    @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     void R09_CODE_종류는_체인에_코드_참조가_있어야_한다() {
         assertRejected("R09", req(r -> r.setDomainKind("CODE")));
@@ -144,6 +146,7 @@ class DomainMngRejectConditionTest extends DomainMngApiSupport {
         assertEquals(parent, ((Number) row(child).get("PARENT_DOMAIN_ID")).longValue());
     }
 
+    @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     void R10_RELEASED_에_없는_카테고리는_거부한다() {
         assertRejected("R10", req(r -> {
@@ -199,6 +202,7 @@ class DomainMngRejectConditionTest extends DomainMngApiSupport {
         }));
     }
 
+    @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     void S03_코드_참조_규칙() {
         assertRejected("S03", req(r -> {

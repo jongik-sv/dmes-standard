@@ -37,7 +37,7 @@ class MetaFeedDictionaryBaseTypeTest {
     void 타입_있는_도메인은_컬럼_기본_타입보다_먼저_이긴다() {
         DomainNode node = new DomainNode(7L, null, "두께", "THK", "NUMBER", "NUMBER", 8, 1, null,
                 null, null, null, null, null, null, null, null);
-        EffectiveDomainView view = new EffectiveDomainView(7L, "NUMBER", "NUMBER", 8, 1, null, null, null, null, null,
+        EffectiveDomainView view = new EffectiveDomainView(7L, "NUMBER", "NUMBER", 8, 1, null, null, null, null,
                 null, null, null);
         MetaFeedDictionary.Chain chain = new MetaFeedDictionary.Chain(List.of(node), view);
         MdmColumn c = new MdmColumn("코일 두께", "COIL_THK", 7L);

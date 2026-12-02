@@ -73,7 +73,7 @@ public class DomainTestCaseRunner {
         }
         record.put(column, c.value());
         ColumnDefinition def = definition(view, column, view.chainStdExpr(), view.bizExpr(), view.bizRequiredVars(),
-                view.codeRef(), kind(view.domainKind()));
+                null, kind(view.domainKind()));
         try {
             ValidationResult r = new DefaultDomainValidator(single(def), evaluator)
                     .validate(TEST_TABLE, column, record, Instant.now(clock));
@@ -146,7 +146,7 @@ public class DomainTestCaseRunner {
         if (hasStd) {
             std = hasMaster(view.stdAst()) && !availability.available()
                     ? Judged.undecided()
-                    : judge(definition(view, column, view.chainStdExpr(), null, List.of(), view.codeRef(), kind(view.domainKind())), column, record);
+                    : judge(definition(view, column, view.chainStdExpr(), null, List.of(), null, kind(view.domainKind())), column, record);
         }
         // 길이·자리수 초과는 표준 판정 실패로 보인다(식이 없어도)
         String over = DomainLengthCheck.violation(view.dataType(), view.length(), view.scale(), value);

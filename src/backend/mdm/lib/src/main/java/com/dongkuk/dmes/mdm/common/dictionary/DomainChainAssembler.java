@@ -46,7 +46,7 @@ public class DomainChainAssembler {
         String chainStd = EffectiveExpressions.text(stdTexts);
         String biz = EffectiveExpressions.text(bizTexts);
         return new EffectiveDomainView(self.domainId(), root.domainKind(), type.dataType(), type.length(), type.scale(),
-                unit, null, chainStd, chainStd, EffectiveExpressions.ast(stdAsts),
+                unit, chainStd, chainStd, EffectiveExpressions.ast(stdAsts),
                 biz, EffectiveExpressions.ast(bizAsts), requiredVars(biz));
     }
 
