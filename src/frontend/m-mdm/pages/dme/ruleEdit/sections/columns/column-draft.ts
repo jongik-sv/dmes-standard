@@ -9,6 +9,7 @@ import { EVAL_TS, RESERVED_CONSTANTS, RESERVED_PREFIX } from "@/evalex";
 import { normVer } from "@/shell/version-format";
 
 import type { ExprSlot } from "../../api";
+import { isRangeOp } from "../../decision-table/ops";
 import type { HitPolicyCode, ResolvedVar, RuleEditView, StoredDispType, StoredRow, VarCandidate } from "../../types";
 
 type DataTypeCode = "BOOLEAN" | "NUMBER" | "STRING" | "DATE";
@@ -467,7 +468,8 @@ function checkDerive(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push
 export type ColumnNotice =
   // naFill — Expression 조건 열은 서버가 NORMAL 행을 무관({op:"NA"})으로 채운다(식을 적은 행만 조건이 걸린다, 2026-09-28).
   | { kind: "NEW_COL"; varName: string; count: number; naFill?: true }
-  | { kind: "CELLS_CLEARED"; varName: string; count: number; naFill?: true }
+  // partial — op 칸 표시 타입끼리(Equal · 1 · 2) 바꿔 새 타입에 맞지 않는 칸만 비운다(나머지는 그대로, 2026-12-02).
+  | { kind: "CELLS_CLEARED"; varName: string; count: number; naFill?: true; partial?: true }
   | { kind: "COL_DELETED"; varName: string; count: number };
 
 export type ApplyResult =
@@ -476,6 +478,27 @@ export type ApplyResult =
 
 function cellCount(rows: StoredRow[], varId: number): number {
   return rows.filter((r) => r.rowKind === "NORMAL" && cellsOf(r)[String(varId)] !== undefined).length;
+}
+
+/** op 로 칸을 적는 조건 표시 타입 — 서로 바꿀 때 새 타입에 맞는 칸은 서버가 그대로 둔다(RuleCellRules.fitsDispType 와 같다). */
+const OP_DISPS = new Set<string>(["Equal", "1", "2"]);
+
+/** 조건 칸이 표시 타입의 op 자리에 맞는가 — Equal 은 = · 무관, 1 은 구간 op 밖, 2 는 모두. */
+export function fitsDispType(disp: string, cell: Record<string, unknown> | undefined): boolean {
+  const op = typeof cell?.op === "string" ? cell.op : undefined;
+  if (op === undefined || !OP_DISPS.has(disp)) return false;
+  if (disp === "Equal") return op === "EQ" || op === "NA";
+  if (disp === "1") return !isRangeOp(op);
+  return true;
+}
+
+/** 표시 타입을 바꾸면 비워지는 칸 수 — 새 타입에 맞지 않는 칸만 센다. */
+function unfitCount(rows: StoredRow[], varId: number, disp: string): number {
+  return rows.filter((r) => {
+    if (r.rowKind !== "NORMAL") return false;
+    const cell = cellsOf(r)[String(varId)];
+    return cell !== undefined && !fitsDispType(disp, cell);
+  }).length;
 }
 
 function lineOf(row: ColumnDraftRow, tempId: number): Record<string, unknown> {
@@ -523,8 +546,17 @@ export function applyColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
     if (row.deleted) {
       notices.push({ kind: "COL_DELETED", varName: columnTitle(row), count: cellCount(ctx.storedRows, row.varId) });
     } else if (old && (old.dispType !== row.dispType || (row.varKind === "COND" && old.varName !== row.varName))) {
-      const count = cellCount(ctx.storedRows, row.varId);
-      if (count > 0) notices.push({ kind: "CELLS_CLEARED", varName: columnTitle(row), count, ...(isExprCondColumn(row) ? { naFill: true as const } : {}) });
+      const renamed = row.varKind === "COND" && old.varName !== row.varName;
+      const partial = !renamed && row.varKind === "COND" && OP_DISPS.has(old.dispType) && OP_DISPS.has(row.dispType);
+      const count = partial ? unfitCount(ctx.storedRows, row.varId, row.dispType) : cellCount(ctx.storedRows, row.varId);
+      if (count > 0)
+        notices.push({
+          kind: "CELLS_CLEARED",
+          varName: columnTitle(row),
+          count,
+          ...(isExprCondColumn(row) ? { naFill: true as const } : {}),
+          ...(partial ? { partial: true as const } : {}),
+        });
     }
   }
   return { ok: true, request, notices };

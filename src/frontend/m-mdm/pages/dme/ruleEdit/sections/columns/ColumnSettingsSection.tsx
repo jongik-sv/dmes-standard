@@ -83,6 +83,7 @@ function noticeText(n: ColumnNotice): string {
         ? `새 열 ${n.varName}: 적용하면 var_id 가 발급되고 표의 모든 행이 무관으로 채워집니다. 식을 적은 행만 조건이 걸립니다.`
         : `새 열 ${n.varName}: 적용하면 var_id 가 발급되고 표에 빈 칸이 생깁니다.`;
     case "CELLS_CLEARED":
+      if (n.partial) return `${n.varName}: 표시 타입이 바뀌어 새 타입에 맞지 않는 ${n.count}개 행 셀을 비웁니다. 맞는 칸은 그대로 둡니다.`;
       return n.naFill
         ? `${n.varName}: 표시 타입이 바뀌어 표의 ${n.count}개 행 셀을 무관으로 바꿉니다(자동 변환 없음).`
         : `${n.varName}: 표시 타입·변수가 바뀌어 표의 ${n.count}개 행 셀을 비웁니다(자동 변환 없음).`;

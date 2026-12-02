@@ -156,20 +156,54 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 표시_타입이나_변수가_바뀐_열의_셀은_비우고_삭제_열은_변수와_셀을_함께_지운다() {
+    void 표시_타입이_바뀐_열은_새_타입에_맞지_않는_셀만_비우고_삭제_열은_변수와_셀을_함께_지운다() {
         List<Map<String, Object>> cols = qCols();
-        with(cols.get(0), "dispType", "1"); // COIL_THK 2 → 1
+        with(cols.get(0), "dispType", "1"); // COIL_THK 2 → 1 — 1·2 행은 구간 op, 3 행은 GE
         with(cols.get(2), "deleted", true); // SURF_GRD 삭제
 
         service.save(columns(0, cols));
 
         assertTrue(storedVars().stream().noneMatch(v -> ((Number) v.get("VAR_ID")).intValue() == 3), "삭제 열은 행이 없다");
-        for (Map<String, Object> r : storedCells()) {
-            String cells = (String) r.get("CELLS");
-            assertFalse(cells.contains("\"1\":"), "표시 타입이 바뀐 열의 셀 키가 사라진다: " + cells);
+        List<Map<String, Object>> rows = storedCells();
+        for (int i = 0; i < rows.size(); i++) {
+            String cells = (String) rows.get(i).get("CELLS");
             assertFalse(cells.contains("\"3\":"), "삭제 열의 셀 키가 사라진다: " + cells);
             assertTrue(cells.contains("\"2\":"), "안 바뀐 열의 셀은 남는다: " + cells);
+            if (i < 2) {
+                assertFalse(cells.contains("\"1\":"), "1 타입에 둘 수 없는 구간 칸은 비운다: " + cells);
+            } else {
+                assertTrue(cells.contains("\"1\":{\"op\":\"GE\",\"left\":\"2.5\"}"), "1 타입에도 맞는 GE 칸은 남는다: " + cells);
+            }
         }
+    }
+
+    @Test
+    void 조건_열을_1에서_Equal_로_바꾸면_같음과_무관_칸은_그대로_두고_다른_op_칸만_비운다() {
+        // COIL_WID — 1 행을 = 1000 으로 바꿔 둔다(2 행 GT 1000, 3 행 NA).
+        jdbc.update("UPDATE TB_MDM_RULE_ROW SET CELLS = REPLACE(CELLS, '\"2\":{\"op\":\"GT\",\"left\":\"1000\"}', "
+                + "'\"2\":{\"op\":\"EQ\",\"left\":\"1000\"}') WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND ROW_ID = 1");
+        List<Map<String, Object>> cols = qCols();
+        with(cols.get(1), "dispType", "Equal");
+
+        service.save(columns(0, cols));
+
+        List<String> cells = storedCells().stream().map(r -> r.get("CELLS").toString()).toList();
+        assertTrue(cells.get(0).contains("\"2\":{\"op\":\"EQ\",\"left\":\"1000\"}"), "= 칸은 남는다: " + cells.get(0));
+        assertFalse(cells.get(1).contains("\"2\":"), "Equal 에 둘 수 없는 GT 칸은 비운다: " + cells.get(1));
+        assertTrue(cells.get(2).contains("\"2\":{\"op\":\"NA\"}"), "무관 칸은 남는다: " + cells.get(2));
+        assertTrue(cells.stream().allMatch(c -> c.contains("\"1\":") && c.contains("\"3\":")), "다른 열은 그대로다: " + cells);
+    }
+
+    @Test
+    void 조건_열을_넓은_표시_타입으로_바꾸면_셀이_모두_남는다() {
+        List<Map<String, Object>> before = storedCells();
+        List<Map<String, Object>> cols = qCols();
+        with(cols.get(1), "dispType", "2"); // COIL_WID 1 → 2
+        with(cols.get(2), "dispType", "2"); // SURF_GRD 1 → 2
+
+        service.save(columns(0, cols));
+
+        assertEquals(before, storedCells(), "1 → 2 는 칸을 바꾸지 않는다");
     }
 
     @Test
