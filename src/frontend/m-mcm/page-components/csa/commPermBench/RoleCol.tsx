@@ -8,10 +8,11 @@
  *   팀 모드에서 팀 표준 그룹을 고르면 같은 칸이 그 그룹의 역할을 고친다(team — GRP_ROLE 초안, 시스템 관리자 역할은 넣지 못한다).
  */
 import { memo, useMemo, useState, type ReactNode } from "react";
-import { IconArrowsDiff, IconPencil, IconPlus, IconShieldCheck } from "@tabler/icons-react";
-import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
+import { IconArrowsDiff, IconListCheck, IconPencil, IconPlus, IconShieldCheck, IconUsers } from "@tabler/icons-react";
+import { Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
 import { ColSort, EDIT_BLOCKED_DEFAULT, GroupInitials, LegacyIconButton, Panel, RoleChip, SimEye, StatusTag, Why, useBench } from "./parts";
+import { ToolBtn } from "./ToolBtn";
 import { linkDiffKind } from "./draft";
 import { openRoleClean, ROLE_CLEAN_LABEL } from "./nav";
 import { PERM_SYSADMIN_ROLE_ID, type BenchRoleRow } from "./types";
@@ -81,31 +82,23 @@ function RoleIcons({ roleId, sortBtn, blocked, onCompare, onAddRole, onEditRole 
       {sortBtn}
       {onCompare && (
         <Why tip={cmpWhy}>
-          <Button size="mini" ariaLabel={CMP_LABEL} title={cmpWhy ? undefined : CMP_LABEL} disabled={!!cmpWhy} onClick={() => roleId && onCompare(roleId)}>
-            <IconArrowsDiff size={14} aria-hidden /> 비교
-          </Button>
+          <ToolBtn icon={<IconArrowsDiff size={14} aria-hidden />} label="비교" tip={CMP_LABEL} disabled={!!cmpWhy} onClick={() => roleId && onCompare(roleId)} />
         </Why>
       )}
       <Why tip={cleanWhy}>
-        <Button size="mini" className="pb-go" title={cleanWhy ? undefined : CLEAN_TIP} disabled={!!cleanWhy} onClick={() => roleId && openRoleClean(roleId)}>
-          {ROLE_CLEAN_LABEL}
-        </Button>
+        <ToolBtn icon={<IconListCheck size={14} aria-hidden />} label={ROLE_CLEAN_LABEL} tip={CLEAN_TIP} className="pb-go" disabled={!!cleanWhy} onClick={() => roleId && openRoleClean(roleId)} />
       </Why>
       {/* 편집·추가 = 작업대 창(초안) */}
       {onEditRole ? (
         <Why tip={editWhy}>
-          <Button size="mini" title={editWhy ? undefined : EDIT_LABEL} disabled={!!editWhy} onClick={() => roleId && onEditRole(roleId)}>
-            <IconPencil size={14} aria-hidden /> 역할 수정
-          </Button>
+          <ToolBtn icon={<IconPencil size={14} aria-hidden />} label="역할 수정" tip={EDIT_LABEL} disabled={!!editWhy} onClick={() => roleId && onEditRole(roleId)} />
         </Why>
       ) : (
         <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={14} />} disabled={!roleId} />
       )}
       {onAddRole ? (
         <Why tip={blocked}>
-          <Button size="mini" title={blocked ? undefined : ADD_LABEL} disabled={!!blocked} onClick={onAddRole}>
-            <IconPlus size={14} aria-hidden /> 새 역할
-          </Button>
+          <ToolBtn icon={<IconPlus size={14} aria-hidden />} label="새 역할" tip={ADD_LABEL} disabled={!!blocked} onClick={onAddRole} />
         </Why>
       ) : (
         <LegacyIconButton target="role" mode="new" label="역할 추가" icon={<IconPlus size={14} />} />
@@ -162,14 +155,10 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
       fold="roles"
       count={bench.roles.length}
       icons={
-        <>
-          {onTeamAll && (
-            <Button size="mini" title="팀 표준 역할 전부를 합쳐 봅니다" onClick={onTeamAll}>
-              팀 전체
-            </Button>
-          )}
+        <span className={`pb-tb pb-tb--role${onTeamAll ? " pb-tb--team" : ""}`}>
+          {onTeamAll && <ToolBtn icon={<IconUsers size={14} aria-hidden />} label="팀 전체" tip="팀 표준 역할 전부를 합쳐 봅니다" onClick={onTeamAll} />}
           <RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} blocked={blocked} onCompare={onCompare} onAddRole={onAddRole} onEditRole={onEditRole} />
-        </>
+        </span>
       }
       hint={
         groupId ? (
@@ -270,7 +259,11 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
       icon={<IconShieldCheck size={16} stroke={2} />}
       fold="roles"
       count={bench.roles.length}
-      icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} blocked={blocked} onCompare={onCompare} onAddRole={onAddRole} onEditRole={onEditRole} />}
+      icons={
+        <span className="pb-tb pb-tb--role">
+          <RoleIcons roleId={roleId} sortBtn={sortBtn} blocked={blocked} onCompare={onCompare} onAddRole={onAddRole} onEditRole={onEditRole} />
+        </span>
+      }
       hint={
         <>
           {input}

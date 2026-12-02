@@ -3,11 +3,12 @@
 /** 사람 칸(시안 colPeople). 찾는 말은 이 칸 안에만 둔다 — 한 글자마다 다른 칸을 다시 그리지 않는다. */
 import { memo, useMemo, useState } from "react";
 import { IconArrowsExchange, IconPencil, IconUser } from "@tabler/icons-react";
-import { Button, Input } from "@dk-oasis/shared/form";
+import { Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, groupsOfUser, peopleHint, peopleList, periodOf, type BenchIndex } from "./model";
 import { localDate } from "./draft";
 import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
 import { ColSort, EDIT_BLOCKED_DEFAULT, LegacyIconButton, Panel, PeopleModeToggle, StatusTag, Why, useBench } from "./parts";
+import { ToolBtn } from "./ToolBtn";
 import { personalGroupsOf, teamSourcesOf } from "./team";
 
 /** 사람의 소속 기간 요약(⑦): 끝나지 않은 기간 소속 중 가장 빠른 종료일 칩, 소속이 전부 끝났으면 dim. 기간 소속이 없으면 둘 다 비다. */
@@ -55,17 +56,15 @@ export const PeopleCol = memo(function PeopleCol({ userId, canEdit, onSelect, on
       icon={<IconUser size={16} stroke={2} />}
       count={fmtNum(bench.users.length)}
       icons={
-        <>
+        <span className="pb-tb pb-tb--people">
           <ColSort label="사람 정렬" value={sort} onChange={setSort} testId="pb-sort-user" />
           {onTeamMove && (
             <Why tip={moveWhy}>
-              <Button size="mini" title={moveWhy ? undefined : MOVE_LABEL} disabled={!!moveWhy} onClick={onTeamMove}>
-                <IconArrowsExchange size={14} aria-hidden /> 팀 이동
-              </Button>
+              <ToolBtn icon={<IconArrowsExchange size={14} aria-hidden />} label="팀 이동" tip={MOVE_LABEL} disabled={!!moveWhy} onClick={onTeamMove} />
             </Why>
           )}
           <LegacyIconButton target="user" mode="edit" id={userId} label="고른 사람 편집" icon={<IconPencil size={14} />} disabled={!userId} />
-        </>
+        </span>
       }
       hint={
         <>
