@@ -2,6 +2,7 @@
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
  * 내용: commPermBench impact action — 저장된 초안을 적용했을 때의 영향(summary·impacts 앞 500줄·similar)
+ * 수정: 2026-12-02 @jongik-sv — 변경 목록 미리보기 묶음 preview 공용(역할 관리 applyRoleClean, 5단계 S2)
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
@@ -86,13 +87,35 @@ public class PermImpactService {
             empty.put("retire", List.of());
             return empty;
         }
+        return bundle(changes, MAX_ROWS);
+    }
+
+    /**
+     * 초안 없는 변경 목록의 미리보기 묶음(역할 관리 applyRoleClean previewYn=Y, 5단계 S2). 저장 · 잠금 없음.
+     * 칸 = {@link #impact()} 와 같음(summary · impacts 앞 limit 줄 · similar · newAddon · groupSame · roleWarn · retire).
+     * 변경 검사(APPLY 모드)는 부르는 쪽이 먼저 한다({@link PermApplyService#checkChanges}). 빈 목록 = summary 0, 나머지 빈 목록.
+     */
+    public Map<String, Object> preview(List<PermChange> changes, int limit) {
+        if (changes == null || changes.isEmpty()) {
+            Map<String, Object> empty = grids(PermImpactCalculator.Result.empty(), names, List.of(), limit);
+            empty.put("newAddon", List.of());
+            empty.put("groupSame", List.of());
+            empty.put("roleWarn", List.of());
+            empty.put("retire", List.of());
+            return empty;
+        }
+        return bundle(changes, Math.max(0, limit));
+    }
+
+    /** 영향 · 비슷함 · 예외 · 없앤 역할 묶음(loadAll 한 번). */
+    private Map<String, Object> bundle(List<PermChange> changes, int limit) {
         PermGraph before = require(loaders, "권한 그래프 로더(PermGraphLoader)").loadAll();
         PermImpactCalculator.Result r = new PermImpactCalculator(
                 require(resolvers, "권한 계산기(PermResolver)"), require(calculators, "영향 계산기(ImpactCalculator)"))
-                .compute(before, changes, MAX_ROWS);
+                .compute(before, changes, limit);
         List<RoleSimilarity.Check> checks = simCheck.apply(before, changes);
         PermGraph after = before.applyChanges(changes);
-        Map<String, Object> out = grids(r, names, simRows(checks));
+        Map<String, Object> out = grids(r, names, simRows(checks), limit);
         out.put("newAddon", newAddonRows(checks, after));
         out.put("groupSame", groupSame(after, changes).stream()
                 .map(s -> row("ROLE_GROUP_ID", s.groupId(), "SAME_GROUP_ID", s.sameGroupId()))
@@ -185,7 +208,13 @@ public class PermImpactService {
     /** summary·impacts·similar. */
     static Map<String, Object> grids(PermImpactCalculator.Result r, PermImpactNames names,
                                      List<Map<String, Object>> similar) {
-        List<UserImpact> shown = r.impacts().size() > MAX_ROWS ? r.impacts().subList(0, MAX_ROWS) : r.impacts();
+        return grids(r, names, similar, MAX_ROWS);
+    }
+
+    /** summary·impacts(앞 limit 줄)·similar. */
+    static Map<String, Object> grids(PermImpactCalculator.Result r, PermImpactNames names,
+                                     List<Map<String, Object>> similar, int limit) {
+        List<UserImpact> shown = r.impacts().size() > limit ? r.impacts().subList(0, limit) : r.impacts();
         Set<String> userIds = new LinkedHashSet<>();
         Set<String> objectIds = new LinkedHashSet<>();
         for (UserImpact u : shown) {

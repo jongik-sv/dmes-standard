@@ -2,6 +2,7 @@
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
  * 내용: commPermBench apply action — 저장된 초안을 한 트랜잭션으로 적용(잠금·검사·지문·잃는 사람 확인·쓰기·이력·초안 삭제·커밋 뒤 RoleChangedEvent)
+ * 수정: 2026-12-02 @jongik-sv — applyChanges simReason 인자 · checkChanges 공용(역할 관리 applyRoleClean, 5단계 S2)
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
@@ -276,13 +277,34 @@ public class PermApplyService {
      * 응답 = apply 와 같은 result 한 줄. 사유(memo) 필수 여부는 부르는 쪽이 정한다.
      */
     public List<Map<String, Object>> applyChanges(List<PermChange> changes, String memo, boolean confirmLoss) {
+        return applyChanges(changes, memo, null, confirmLoss);
+    }
+
+    /**
+     * {@link #applyChanges(List, String, boolean)} + 비슷함 사유(역할 관리 applyRoleClean, 5단계 S2 · A12).
+     * simReason 은 작업대 apply 의 simReason 과 같다 — 비슷함 WARN · 예외가 있으면 5자 이상이어야 하고 메모 앞에 {@code [유사] …} 로 붙는다.
+     * memo 와 simReason 이 같은 글이면 메모에 한 번만 쓴다.
+     */
+    public List<Map<String, Object>> applyChanges(List<PermChange> changes, String memo, String simReason, boolean confirmLoss) {
         String owner = owner();
         if (changes == null || changes.isEmpty()) {
             throw new BusinessException(ErrorCode.REQUIRED_VALUE, VALIDATION + ": 적용할 변경이 없습니다.");
         }
         String m = trimToNull(memo);
         checkMemo(m);
-        return run(owner, List.copyOf(changes), Map.of(), m, null, confirmLoss, null);
+        return run(owner, List.copyOf(changes), Map.of(), m, trimToNull(simReason), confirmLoss, null);
+    }
+
+    /**
+     * 변경 목록 검사만(APPLY 모드, 잠금 없음) — 미리보기 전에 부른다(5단계 S2). 오류 = PERM_BAD_VALUE · NOT_FOUND · PERM_FORBIDDEN ·
+     * PERM_EMPTY_BTN · PERM_NOT_IN_OBJ, BTN·POPUP 1,000자 초과 = PERM_BAD_VALUE.
+     */
+    public void checkChanges(List<PermChange> changes) {
+        if (changes == null || changes.isEmpty()) {
+            return;
+        }
+        validator.check(changes, PermChangeValidator.Mode.APPLY);
+        checkLengths(changes);
     }
 
     /**
@@ -293,8 +315,7 @@ public class PermApplyService {
         if (changes == null || changes.isEmpty()) {
             return PermImpactCalculator.Result.empty();
         }
-        validator.check(changes, PermChangeValidator.Mode.APPLY);
-        checkLengths(changes);
+        checkChanges(changes);
         PermGraph before = require(loaders, "권한 그래프 로더(PermGraphLoader)").loadAll();
         return new PermImpactCalculator(require(resolvers, "권한 계산기(PermResolver)"),
                 require(calculators, "영향 계산기(ImpactCalculator)")).compute(before, changes, limit);
@@ -506,7 +527,9 @@ public class PermApplyService {
         if (!exceptions.isEmpty()) {
             heads.add("[예외] " + String.join(", ", exceptions.values()));
         }
-        String out = String.join(" · ", heads) + " · 사유: " + reason + (memo == null ? "" : " · 메모: " + memo);
+        // 메모가 사유와 같은 글이면(역할 관리 창 사유 하나, A12) 두 번 쓰지 않는다
+        String out = String.join(" · ", heads) + " · 사유: " + reason
+                + (memo == null || memo.equals(reason) ? "" : " · 메모: " + memo);
         if (out.length() > MEMO_MAX) {
             throw new BusinessException(ErrorCode.INVALID_VALUE, VALIDATION + ": 유사 사유와 메모를 합쳐 1,000자 이하로 입력하세요.");
         }

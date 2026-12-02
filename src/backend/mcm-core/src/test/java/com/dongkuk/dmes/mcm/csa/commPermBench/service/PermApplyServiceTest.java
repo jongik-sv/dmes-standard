@@ -1286,6 +1286,28 @@ class PermApplyServiceTest {
     }
 
     @Test
+    @DisplayName("역할 관리: applyChanges(simReason) — WARN 사유 없음 = PERM_SIM_REASON, 사유 = 메모 앞 [유사], 메모와 같은 글은 한 번만")
+    void applyChangesSimReason() {
+        List<PermChange> upd = List.of(upd("R2", "O2", "find,save", ""));
+        simResult = List.of(simCheck("R2", RoleSimilarity.Verdict.WARN, "NEAR", "R1", 92.0));
+        assertThatThrownBy(() -> svc.applyChanges(upd, "현장 요청 분리", null, true)).hasMessage("PERM_SIM_REASON: R2");
+        assertThat(calls).doesNotContain("write");
+        assertThat(hisRows).isEmpty();
+
+        svc.applyChanges(upd, "현장 요청 분리", " 현장 요청 분리 ", true);
+        assertThat(hisRows.get(0).getApplyMemo()).isEqualTo("[유사] R2≈R1 92.0% · 사유: 현장 요청 분리");
+    }
+
+    @Test
+    @DisplayName("checkChanges — APPLY 검사만(쓰기 없음), 빈 목록 = 통과")
+    void checkChangesOnly() {
+        svc.checkChanges(List.of());
+        assertThatThrownBy(() -> svc.checkChanges(List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "x".repeat(1001), ""))))
+                .hasMessageStartingWith("PERM_");
+        assertThat(calls).doesNotContain("write");
+    }
+
+    @Test
     @DisplayName("팀: 빈 그룹 DEPT_GRP ADD = 쓰고 이력은 남기되 역할이 없어 이벤트를 내지 않는다")
     void deptGroupEmptyGroupNoEvent() {
         groups.add("G_EMPTY");

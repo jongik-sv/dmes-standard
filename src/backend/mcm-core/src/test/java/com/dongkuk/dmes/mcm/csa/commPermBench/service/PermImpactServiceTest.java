@@ -321,6 +321,22 @@ class PermImpactServiceTest {
     }
 
     @Test
+    @DisplayName("preview — 초안 없이 변경 목록 묶음, impact 와 같은 칸, impacts 는 앞 limit 줄")
+    @SuppressWarnings("unchecked")
+    void previewBundle() {
+        List<PermChange> ch = List.of(PermChange.roleObj("R1", "O1", PermChange.UPD, "SAVE,DEL", ""));
+        Map<String, Object> res = service(List.of(), small(), true).preview(ch, 1);
+        assertThat(res).containsOnlyKeys("summary", "impacts", "similar", "newAddon", "groupSame", "roleWarn", "retire");
+        assertThat(((List<Map<String, Object>>) res.get("summary")).get(0)).containsEntry("GAIN_USER_CNT", 2);
+        assertThat((List<?>) res.get("impacts")).hasSize(1);
+        assertThat((List<?>) res.get("similar")).hasSize(1);
+
+        Map<String, Object> empty = service(List.of(), small(), false).preview(List.of(), 200);
+        assertThat((List<?>) empty.get("impacts")).isEmpty();
+        assertThat(simGraphs).hasSize(1);
+    }
+
+    @Test
     @DisplayName("초안 없음·빈 초안 — summary 0, impacts 빈 목록, 그래프를 읽지 않는다")
     @SuppressWarnings("unchecked")
     void noDraft() {
