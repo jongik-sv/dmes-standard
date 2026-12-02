@@ -298,7 +298,16 @@ class DataInitializerSeedFingerprintTest {
                 .as("권한 작업대 OBJECT(SYSTEM_CODE=mcm, 허용 값 채움)").isEqualTo("mcm|Y");
         assertThat(jdbc.queryForObject(
                 "SELECT PARENT_MENU_ID || '|' || MENU_NM FROM MCMAPUSER.TB_MCM_SEC_MENU WHERE MENU_ID = 'commPermBench'", String.class))
-                .as("메뉴 공통관리 › 시스템관리 › 권한 작업대(D25)").isEqualTo("csa|권한 작업대");
+                .as("메뉴 공통관리 › 권한관리 › 권한 작업대(D25, 2026-12-03 시스템관리에서 이동)").isEqualTo("cmc|권한 작업대");
+        // 2026-12-03 — 메뉴·권한 화면 9개는 권한관리(cmc) 폴더에 놓이고, 화면 코드 경로(FORM_URL)는 csa/<화면> 그대로다.
+        assertThat(jdbc.queryForList("SELECT M.MENU_ID || '|' || M.PARENT_MENU_ID || '|' || O.FORM_URL FROM MCMAPUSER.TB_MCM_SEC_MENU M"
+                + " JOIN MCMAPUSER.TB_MCM_SEC_OBJ O ON O.OBJECT_ID = M.OBJECT_ID WHERE M.PARENT_MENU_ID = 'cmc' ORDER BY M.MENU_ID", String.class))
+                .as("권한관리 폴더 화면").containsExactly(
+                        "commMenuMng|cmc|csa/commMenuMng", "commObjMng|cmc|csa/commObjMng", "commPermBench|cmc|csa/commPermBench",
+                        "commPermMng|cmc|csa/commPermMng", "commRoleGrpMng|cmc|csa/commRoleGrpMng", "commRoleMng|cmc|csa/commRoleMng",
+                        "commTeamStdMng|cmc|csa/commTeamStdMng", "commUserMng|cmc|csa/commUserMng", "commUserRoleCopy|cmc|csa/commUserRoleCopy");
+        assertThat(jdbc.queryForObject("SELECT MENU_NM || '|' || PARENT_MENU_ID FROM MCMAPUSER.TB_MCM_SEC_MENU_FLD WHERE MENU_ID = 'cmc'", String.class))
+                .isEqualTo("권한관리|mcm");
 
         // 2026-11-28 — 오브젝트 유형: 모달 팝업은 POPUP, 다른 화면 안 기능의 서비스 키는 SUB, 조업 계산기 위젯은 WIDGET, 나머지는 WEB(옛 소문자 'web' 없음).
         Map<String, String> types = new TreeMap<>();

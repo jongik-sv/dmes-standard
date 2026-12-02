@@ -10,6 +10,18 @@ public final class McmMenuSeeder extends SeedSupport {
     }
 
     /**
+     * 권한관리 그룹 폴더(2026-12-03 사용자 요청 — 시스템관리의 메뉴·권한 화면을 따로 뺀다). 공통관리(mcm) 아래 시스템관리(csa) 다음.
+     * 기존 DB 는 Flyway mcmapuser {@code V38__perm_menu_folder} 가 같은 폴더를 만들고 화면을 옮긴다.
+     */
+    static final String PERM_FOLDER = "cmc";
+
+    /**
+     * 화면 코드 경로의 그룹(FE 페이지 등록부 키 {@code csa/<화면>}, 즐겨찾기 FULL_ID). 메뉴 폴더와 따로 간다 —
+     * 메뉴는 권한관리로 옮겨도 경로는 csa 로 둔다. OBJECT FORM_URL 이 이 값을 고정한다({@link #pinFormUrl(String)}).
+     */
+    static final String CODE_GROUP = "csa";
+
+    /**
      * TB_MCM_SEC_MENU 시드 — 메뉴 트리 csa 화면 leaf (화면 leaf 만). 멱등 (복합 PK MENU_ID + MENU_SEQ).
      *
      * <p>SecUserService.getMyMenus / getMyMenusTree 가 본 시드를 읽어 myMenus / myMenusTree 응답을 만든다.
@@ -19,8 +31,8 @@ public final class McmMenuSeeder extends SeedSupport {
      * <ul>
      *   <li><b>TB_MCM_SEC_MENU 에는 화면 (leaf) 만 보관.</b> 모듈/그룹 폴더 (mcm / csa)
      *       2 row 는 {@code TB_MCM_SEC_MENU_FLD} 가 owner — 본 테이블에 INSERT ✗.</li>
-     *   <li>csa group leaf 7 (PARENT_MENU_ID="csa"): commObjMng / commMenuMng / commRoleMng / commRoleGrpMng /
-     *       commUserMng / commPermMng / commUserRoleCopy</li>
+     *   <li>권한관리 leaf 7 (PARENT_MENU_ID="cmc", 2026-12-03 시스템관리 csa 에서 이동): commObjMng / commMenuMng / commRoleMng /
+     *       commRoleGrpMng / commUserMng / commPermMng / commUserRoleCopy. 화면 코드 경로는 csa/&lt;화면&gt; 그대로다.</li>
      *   <li>2026-10-16 — 옛 마스터코드·업무기준 프로그램(cma 2·cme 1·cmb 4 화면, cmz 팝업 5, csa commSyncMng)과
      *       그 폴더(cma·cme·cmb·cmz)는 걷어냈다(후속은 mdm). 이미 적재된 DB 의 행은 Flyway mcmapuser V17 이 지운다.</li>
      * </ul>
@@ -47,24 +59,30 @@ public final class McmMenuSeeder extends SeedSupport {
         swapLegacyGrpMenuIds();
         cleanupLegacyFolderRowsInSecMenu();
 
-        // csa group leaf 7 — PARENT_MENU_ID = csa (round 3 매핑). 순서는 MENU_SEQ, 같으면 MENU_ID 다.
-        insertMcmSecMenuIfAbsent("commObjMng",        "001", "OBJECT 관리",            "csa", "commObjMng");
-        insertMcmSecMenuIfAbsent("commMenuMng",       "001", "메뉴 관리",              "csa", "commMenuMng");
-        insertMcmSecMenuIfAbsent("commRoleMng",       "001", "역할 관리",              "csa", "commRoleMng");
-        insertMcmSecMenuIfAbsent("commRoleGrpMng",    "001", "역할 그룹 관리",         "csa", "commRoleGrpMng");
-        insertMcmSecMenuIfAbsent("commUserMng",       "001", "사용자 관리",            "csa", "commUserMng");
-        insertMcmSecMenuIfAbsent("commPermMng",       "001", "PERMISSION 관리",        "csa", "commPermMng");
+        // 메뉴·권한 화면 leaf 7 — PARENT_MENU_ID = 권한관리(cmc, 2026-12-03 시스템관리에서 이동). 순서는 MENU_SEQ, 같으면 MENU_ID 다.
+        insertMcmSecMenuIfAbsent("commObjMng",        "001", "OBJECT 관리",            PERM_FOLDER, "commObjMng");
+        insertMcmSecMenuIfAbsent("commMenuMng",       "001", "메뉴 관리",              PERM_FOLDER, "commMenuMng");
+        insertMcmSecMenuIfAbsent("commRoleMng",       "001", "역할 관리",              PERM_FOLDER, "commRoleMng");
+        insertMcmSecMenuIfAbsent("commRoleGrpMng",    "001", "역할 그룹 관리",         PERM_FOLDER, "commRoleGrpMng");
+        insertMcmSecMenuIfAbsent("commUserMng",       "001", "사용자 관리",            PERM_FOLDER, "commUserMng");
+        insertMcmSecMenuIfAbsent("commPermMng",       "001", "PERMISSION 관리",        PERM_FOLDER, "commPermMng");
         // 2026-12-02 — 팀 기본 권한(4단계)이 대신하므로 메뉴를 내린다. 화면·오브젝트·퍼미션은 그대로.
         //   이번 기동에서 행을 새로 넣을 때만 USE_TP='N' 으로 한다(새 DB). 기존 DB 는 V36 이 한 번 내렸고,
         //   관리자가 메뉴 관리에서 다시 켠 값은 부팅마다 되돌리지 않는다.
         boolean roleCopyMenuExists = ((Number) nq("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_MENU WHERE MENU_ID = :m")
                 .setParameter("m", "commUserRoleCopy").getSingleResult()).intValue() > 0;
-        insertMcmSecMenuIfAbsent("commUserRoleCopy",  "001", "사용자 권한 일괄 등록",  "csa", "commUserRoleCopy");
+        insertMcmSecMenuIfAbsent("commUserRoleCopy",  "001", "사용자 권한 일괄 등록",  PERM_FOLDER, "commUserRoleCopy");
         if (!roleCopyMenuExists) {
             ensureMenuUseTp("commUserRoleCopy", "N");
         }
 
-        // 잔존 DB 에서 csa leaf 의 부모가 틀어진 행을 바로잡는다(멱등).
+        // 화면 코드 경로를 csa/<화면> 으로 고정한다 — 메뉴 위치(cmc)로 경로가 만들어지지 않게(MenuFinalizer 보다 먼저).
+        for (String objId : new String[]{"commObjMng", "commMenuMng", "commRoleMng", "commRoleGrpMng",
+                "commUserMng", "commPermMng", "commUserRoleCopy"}) {
+            pinFormUrl(objId);
+        }
+
+        // 잔존 DB 에서 leaf 의 부모가 틀어진 행을 바로잡는다(멱등).
         int updatedParent = applyR3ParentMenuIds();
         log.info("[DataInitializer] SEC_MENU UPDATE — leaf PARENT_MENU_ID rows={}", updatedParent);
     }
@@ -157,9 +175,9 @@ public final class McmMenuSeeder extends SeedSupport {
     }
 
     /**
-     * R3 P1 round 3 (2026-06-02) — TB_MCM_SEC_MENU 의 csa leaf PARENT_MENU_ID 를 멱등 정정한다.
+     * R3 P1 round 3 (2026-06-02) — TB_MCM_SEC_MENU 의 그룹 leaf PARENT_MENU_ID 를 멱등 정정한다.
      *
-     * <p>잔존 DB 에서 부모가 자기 자신이나 다른 값으로 잘못 시드된 행을 csa 로 되돌린다. 폴더 행은
+     * <p>잔존 DB 에서 부모가 자기 자신이나 다른 값으로 잘못 시드된 행을 목표 폴더(csa, 메뉴·권한 화면은 2026-12-03 부터 cmc)로 되돌린다. 폴더 행은
      * SEC_MENU_FLD 가 owner 라 대상이 아니다. 2026-11-27 — 같은 UPDATE 가 함께 쓰던 FULL_SEQ 는 컬럼과 함께 뺐다.
      *
      * <p>{@code SeedSupport.ensureMenuParent} 와 같이 이 배열도 부모를 덮어쓴다. 두 곳의 목표 부모가 어긋나면
@@ -170,13 +188,13 @@ public final class McmMenuSeeder extends SeedSupport {
     private int applyR3ParentMenuIds() {
         // {menuId, parentMenuId}
         String[][] rows = {
-            {"commObjMng",                "csa"},
-            {"commMenuMng",               "csa"},
-            {"commRoleMng",               "csa"},
-            {"commRoleGrpMng",            "csa"},
-            {"commUserMng",               "csa"},
-            {"commPermMng",               "csa"},
-            {"commUserRoleCopy",          "csa"},
+            {"commObjMng",            PERM_FOLDER},
+            {"commMenuMng",           PERM_FOLDER},
+            {"commRoleMng",           PERM_FOLDER},
+            {"commRoleGrpMng",        PERM_FOLDER},
+            {"commUserMng",           PERM_FOLDER},
+            {"commPermMng",           PERM_FOLDER},
+            {"commUserRoleCopy",      PERM_FOLDER},
             {"mdmCacheMng",               "csa"},   // 2026-10-02 MDM 캐시 관리
             {"searchDefaultsSample",      "csa"},   // 2026-10-07 조회 기본값 샘플(local 전용 시드) — 행이 있는 DB 에서만 적용된다
             {"jobSchedMng",               "csa"},   // 2026-10-09 예약 작업 관리
@@ -232,6 +250,27 @@ public final class McmMenuSeeder extends SeedSupport {
                 "INSERT INTO MCMAPUSER.TB_MCM_SEC_MENU_FLD " +
                 "(MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID) " +
                 "VALUES ('csa', '00000200', N'시스템관리', 'mcm')");
+
+        // Group — 권한관리(cmc, 2026-12-03) — 시스템관리 다음 순서. 기존 DB 는 Flyway mcmapuser V38 이 같은 행을 넣는다.
+        insertIfAbsent(
+                "TB_MCM_SEC_MENU_FLD", "MENU_ID", PERM_FOLDER,
+                "INSERT INTO MCMAPUSER.TB_MCM_SEC_MENU_FLD " +
+                "(MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID, USE_TP, MENU_VIEW_YN) " +
+                "VALUES ('" + PERM_FOLDER + "', '00000300', N'권한관리', 'mcm', 'Y', 'Y')");
+    }
+
+    /**
+     * OBJECT 의 화면 코드 경로(FORM_URL)를 {@code csa/<화면>} 으로 고정한다 — 비었거나 {@code /} 가 없을 때만(멱등, 화면에서 바꾼 값은 둔다).
+     * 시드는 OBJECT 를 FORM_URL 없이 넣고 {@code MenuFinalizer.backfillObjectFormUrl} 이 메뉴 위치로 채우는데, 권한관리(cmc)로 옮긴
+     * 화면은 그러면 {@code cmc/<화면>} 이 되어 FE 페이지 등록부 키와 어긋난다. Flyway V38 1) 과 같은 조건이다.
+     */
+    private void pinFormUrl(String objectId) {
+        nq("UPDATE MCMAPUSER.TB_MCM_SEC_OBJ SET FORM_URL = :u " +
+           "WHERE OBJECT_ID = :o AND (TRIM(FORM_URL) IS NULL OR INSTR(FORM_URL, '/') = 0) " +
+           "AND NVL(ACCESS_TP, '-') <> N'외부'")
+                .setParameter("u", CODE_GROUP + "/" + objectId)
+                .setParameter("o", objectId)
+                .executeUpdate();
     }
 
     /**
@@ -363,8 +402,8 @@ public final class McmMenuSeeder extends SeedSupport {
     /**
      * 권한 작업대(csa/commPermBench) 메뉴 시드 (2026-11-27, decompose.md D25) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
      *
-     * <p>메뉴 = 공통관리(mcm) › 시스템관리(csa) › 권한 작업대. componentPath={@code csa/commPermBench} 는 m-mcm 페이지 레지스트리 키와 같다.
-     * csa 안 순서는 MENU_SEQ, 같으면 MENU_ID 다(2026-11-27 FULL_SEQ 삭제).
+     * <p>메뉴 = 공통관리(mcm) › 권한관리(cmc) › 권한 작업대(2026-12-03 시스템관리에서 이동). componentPath={@code csa/commPermBench} 는 m-mcm 페이지 레지스트리 키와 같다.
+     * 폴더 안 순서는 MENU_SEQ, 같으면 MENU_ID 다(2026-11-27 FULL_SEQ 삭제).
      *
      * <p>SYSADMIN 은 퍼미션 모델 v2 에서 퍼미션 행 없이 오브젝트 허용 값으로 계산한다(D13) — 그래서 새 TB_MCM_SEC_ROLE_PERM 행은 넣지 않고
      * 오브젝트 BTN_PERM 을 채운다. 옛 SYSADMIN × PERM_ALL 매핑은 legacy 되돌림과 런타임 전환(r3) 전 코드용으로 형제 화면과 같이 둔다(D10).
@@ -373,7 +412,8 @@ public final class McmMenuSeeder extends SeedSupport {
     public void seedPermBenchMenu() {
         final String objId = "commPermBench";
         insertMcmSecObjIfAbsent(objId, "권한 작업대", "mcm");
-        insertMcmSecMenuIfAbsent(objId, "001", "권한 작업대", "csa", objId);
+        insertMcmSecMenuIfAbsent(objId, "001", "권한 작업대", PERM_FOLDER, objId);
+        pinFormUrl(objId);
         insertIfAbsentComposite(
                 "TB_MCM_SEC_ROLE_MAPPING",
                 new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
@@ -382,20 +422,21 @@ public final class McmMenuSeeder extends SeedSupport {
                 "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
         String btn = ObjPermCatalog.btnPerm(objId);
         fillObjPermIfNull(objId, btn != null ? btn : PERM_BENCH_ACTIONS, ObjPermCatalog.popupPerm(objId));
-        log.info("[DataInitializer] 권한 작업대 메뉴 시드 — OBJECT 1(commPermBench) + 메뉴 leaf 1(csa/commPermBench) + RBAC(SYSADMIN 옛 매핑 1)");
+        log.info("[DataInitializer] 권한 작업대 메뉴 시드 — OBJECT 1(commPermBench) + 메뉴 leaf 1(cmc/commPermBench) + RBAC(SYSADMIN 옛 매핑 1)");
     }
 
     /**
      * 팀 기본 권한(csa/commTeamStdMng) 메뉴 시드 (2026-12-01, phase4-contract §3.6) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
      *
-     * <p>메뉴 = 공통관리(mcm) › 시스템관리(csa) › 팀 기본 권한. componentPath={@code csa/commTeamStdMng} 는 m-mcm 페이지 레지스트리 키와 같다.
+     * <p>메뉴 = 공통관리(mcm) › 권한관리(cmc) › 팀 기본 권한(2026-12-03 시스템관리에서 이동). componentPath={@code csa/commTeamStdMng} 는 m-mcm 페이지 레지스트리 키와 같다.
      * 권한 작업대({@link #seedPermBenchMenu()})와 같은 방식이고 MENU_SEQ 도 같다(같으면 MENU_ID 순이라 작업대 다음에 놓인다).
      * 모두 insert-if-absent·칸이 빌 때만 채움이라 재기동해도 중복 행이 생기지 않는다. 기존 DB 는 Flyway {@code V35__team_std_screen} 이 같은 행을 넣는다.
      */
     public void seedTeamStdMenu() {
         final String objId = "commTeamStdMng";
         insertMcmSecObjIfAbsent(objId, "팀 기본 권한", "mcm");
-        insertMcmSecMenuIfAbsent(objId, "001", "팀 기본 권한", "csa", objId);
+        insertMcmSecMenuIfAbsent(objId, "001", "팀 기본 권한", PERM_FOLDER, objId);
+        pinFormUrl(objId);
         insertIfAbsentComposite(
                 "TB_MCM_SEC_ROLE_MAPPING",
                 new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
@@ -404,6 +445,6 @@ public final class McmMenuSeeder extends SeedSupport {
                 "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
         String btn = ObjPermCatalog.btnPerm(objId);
         fillObjPermIfNull(objId, btn != null ? btn : TEAM_STD_ACTIONS, ObjPermCatalog.popupPerm(objId));
-        log.info("[DataInitializer] 팀 기본 권한 메뉴 시드 — OBJECT 1(commTeamStdMng) + 메뉴 leaf 1(csa/commTeamStdMng) + RBAC(SYSADMIN 옛 매핑 1)");
+        log.info("[DataInitializer] 팀 기본 권한 메뉴 시드 — OBJECT 1(commTeamStdMng) + 메뉴 leaf 1(cmc/commTeamStdMng) + RBAC(SYSADMIN 옛 매핑 1)");
     }
 }
