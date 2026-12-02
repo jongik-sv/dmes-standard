@@ -149,6 +149,7 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
       : col.editable;
   let cellEditor: ColDef["cellEditor"];
   let cellEditorParams: ColDef["cellEditorParams"];
+  let cellEditorSelector: ColDef["cellEditorSelector"];
   if (col.editable) {
     if (col.cellEditor === "number") cellEditor = "agNumberCellEditor";
     else if (col.cellEditor === "select") {
@@ -191,13 +192,21 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
       const valuesGetter = col.cellEditorValuesGetter;
       const labels = col.cellEditorValueLabels;
       const tokensOf = col.cellEditorComboTokens;
-      cellEditorParams = (params: { data?: unknown }) => {
+      const comboParams = (params: { data?: unknown }) => {
         const row = (params.data ?? {}) as Record<string, unknown>;
         const tokens = typeof tokensOf === "function" ? tokensOf(row) : !!tokensOf;
         if (optionsGetter) return { options: optionsGetter(row), tokens };
         const values = valuesGetter ? valuesGetter(row) : (col.cellEditorValues ?? []);
         return { options: values.map((v) => ({ value: v, label: labels?.[v] ?? v })), tokens };
       };
+      cellEditorParams = comboParams;
+      // 여러 값 칸(칩)은 칸 위에 띄워(popup) 칸보다 넓게·여러 줄로 보인다 — 좁은 칸에서 앞 칩이 밀려 안 보이던 문제(2026-12-02).
+      if (tokensOf) {
+        cellEditorSelector = (params: { data?: unknown }) => {
+          const p = comboParams(params);
+          return p.tokens ? { component: ComboCellEditor, params: p, popup: true, popupPosition: "over" as const } : undefined;
+        };
+      }
     } else if (col.cellEditor === "datetime") cellEditor = DateTimeCellEditor;
     else cellEditor = "agTextCellEditor";
   }
@@ -310,6 +319,7 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
     editable: editableProp,
     cellEditor,
     cellEditorParams,
+    ...(cellEditorSelector ? { cellEditorSelector } : {}),
     // 콤보 편집기는 ↑·↓·Enter 를 스스로 다룬다(후보 옮기기·저장) — 그리드의 칸 이동·편집 끝내기보다 먼저 받게 그리드에서 뺀다.
     ...(cellEditor === ComboCellEditor ? { suppressKeyboardEvent: comboSuppressesKey } : {}),
     // 숫자 편집기 칸은 숫자형으로 못박는다 — 추론에 맡기면 첫 행 값이 ""(새 행)일 때 문자열형이 되어
