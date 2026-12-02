@@ -358,6 +358,111 @@ public final class RoleSimilarity {
         return out;
     }
 
+    // ------------------------------------------------------------------ 퍼미션 묶음 점검(역할 관리, 5단계 §3.2)
+
+    /** 새 역할 자리 키. 색인·비교에만 쓴다(실제 역할 ID 와 겹치지 않음). */
+    private static final String NEW_ROLE_KEY = "\u0000NEW_ROLE";
+
+    /**
+     * 퍼미션 묶음 점검 결과. reasonCd = EMPTY|SAME|SUBSET|NEAR|DIFF_SMALL|PLUS|NONE.
+     * <ul>
+     *   <li>best = 판정을 낸 쌍. SAME·NEAR·SUBSET·NONE = 가장 비슷한 쌍, DIFF_SMALL = 차이가 가장 적은 쌍, PLUS = 기존 역할과의 쌍</li>
+     *   <li>subset = 이 낱개를 모두 가진 역할(같음 제외) 중 낱개가 가장 적은 쌍. 없으면 null</li>
+     *   <li>plus = 「기존 역할 + 화면 조금」 첫 후보(PLUS 판정일 때만, 아니면 null)</li>
+     *   <li>rank = 낱개를 같이 가진 비교 대상 역할 전부, samePct → screenPct 큰 순 → roleB 순</li>
+     * </ul>
+     * 쌍·plus 의 roleA·roleId = 점검한 역할 ID(새 역할이면 null).
+     */
+    public record PermsCheck(Verdict verdict, String reasonCd, boolean needReason, Pair best, Pair subset, Plus plus,
+            List<Pair> rank) {
+        /** best 와의 차이 낱개 수(onlyA + onlyB). best 가 없으면 0. */
+        public int diffCnt() {
+            return best == null ? 0 : best.onlyA() + best.onlyB();
+        }
+    }
+
+    /**
+     * 저장 전 퍼미션 묶음을 다른 비교 대상 역할과 견준다(역할 관리 checkRolePerms · saveCmRoleMap, 계약 §3.2 A1 · A2).
+     * roleIdOrNull = 고치는 기존 역할(자기 자신과는 견주지 않음), 새 역할이면 null. perms = 저장 뒤 퍼미션 전부.
+     * <ol>
+     *   <li>낱개 0 → OK EMPTY</li>
+     *   <li>차이 0 인 역할 있음 → BLOCK SAME</li>
+     *   <li>다른 역할이 이 낱개를 모두 가짐(같음 아님) → WARN SUBSET(사유)</li>
+     *   <li>가장 비슷한 역할 samePct ≥ 90 → WARN NEAR(사유)</li>
+     *   <li>차이(onlyA + onlyB) ≤ 2 → WARN DIFF_SMALL(사유)</li>
+     *   <li>기존 역할 + 화면 ≤ 3 → WARN PLUS(사유 없음)</li>
+     *   <li>그 밖 → OK NONE</li>
+     * </ol>
+     * SYSADMIN 역할 = OK NONE(퍼미션 없이 계산). {@link #checkDraft} 와 같은 기준값·같은 비교 대상 규칙. 기준값 비교는 반올림 전 값.
+     */
+    public static PermsCheck checkPerms(PermGraph g, String roleIdOrNull, Map<String, RolePerm> perms) {
+        if (tokens(perms).isEmpty()) {
+            return new PermsCheck(Verdict.OK, "EMPTY", false, null, null, null, List.of());
+        }
+        if (roleIdOrNull != null && SysadminGuard.isSysadminRoleId(roleIdOrNull)) {
+            return new PermsCheck(Verdict.OK, "NONE", false, null, null, null, List.of());
+        }
+        String self = roleIdOrNull == null ? NEW_ROLE_KEY : roleIdOrNull;
+        Map<String, Map<String, RolePerm>> rp = new HashMap<>();
+        g.rolePerms().forEach((k, v) -> {
+            if (k != null) {
+                rp.put(k, v);
+            }
+        });
+        rp.put(self, perms);
+        // 비슷함은 역할 메타(비교 대상 판정)와 퍼미션만 본다 — 사람·그룹·오브젝트는 싣지 않는다
+        PermGraph after = new PermGraph(Map.of(), Map.of(), g.roles(), Map.of(), Map.of(), rp, List.of());
+        Index idx = new Index(after);
+        List<Pair> cands = candidates(after, idx, self);
+        List<Pair> rank = cands.stream().sorted(BEST.reversed()).map(p -> relabel(p, roleIdOrNull)).toList();
+        Pair best = rank.isEmpty() ? null : rank.get(0);
+
+        Pair same = rank.stream().filter(p -> p.onlyA() + p.onlyB() == 0).findFirst().orElse(null);
+        if (same != null) {
+            return new PermsCheck(Verdict.BLOCK, "SAME", false, same, null, null, rank);
+        }
+        Pair subset = rank.stream().filter(p -> p.onlyA() == 0 && p.onlyB() > 0)
+                .min(Comparator.comparingInt((Pair p) -> p.common() + p.onlyB()).thenComparing(Pair::roleB))
+                .orElse(null);
+        if (subset != null) {
+            return new PermsCheck(Verdict.WARN, "SUBSET", true, best, subset, null, rank);
+        }
+        if (best != null && raw(best.common(), best.common() + best.onlyA() + best.onlyB()) >= WARN_PCT) {
+            return new PermsCheck(Verdict.WARN, "NEAR", true, best, null, null, rank);
+        }
+        Pair small = rank.stream()
+                .filter(p -> p.onlyA() + p.onlyB() <= WARN_DIFF_MAX)
+                .min(Comparator.comparingInt((Pair p) -> p.onlyA() + p.onlyB()).thenComparing(BEST.reversed()))
+                .orElse(null);
+        if (small != null) {
+            return new PermsCheck(Verdict.WARN, "DIFF_SMALL", true, small, null, null, rank);
+        }
+        List<Plus> plus = plusOf(after, idx, self);
+        if (!plus.isEmpty()) {
+            Plus p = plus.get(0);
+            Pair bp = rank.stream().filter(c -> c.roleB().equals(p.baseRoleId())).findFirst().orElse(best);
+            return new PermsCheck(Verdict.WARN, "PLUS", false, bp,
+                    null, new Plus(roleIdOrNull, p.baseRoleId(), p.baseInRolePct(), p.addedObjectIds(), p.altRoleIds()), rank);
+        }
+        return new PermsCheck(Verdict.OK, "NONE", false, best, null, null, rank);
+    }
+
+    /**
+     * 한 역할 대 전체 순위(역할 관리 searchRoleRank, 계약 §3.3). 역색인만 쓴다(전체 쌍 계산 없음).
+     * 낱개를 같이 가진 비교 대상 역할(자기 제외)만, samePct → screenPct 큰 순 → roleB 순.
+     */
+    public static List<Pair> rank(PermGraph g, Index idx, String roleId) {
+        if (roleId == null) {
+            return List.of();
+        }
+        return candidates(g, idx, roleId).stream().sorted(BEST.reversed()).toList();
+    }
+
+    private static Pair relabel(Pair p, String roleA) {
+        return new Pair(roleA, p.roleB(), p.samePct(), p.screenPct(), p.aInBPct(), p.bInAPct(),
+                p.common(), p.onlyA(), p.onlyB());
+    }
+
     // ------------------------------------------------------------------ 폴더·사람·그룹
 
     /** 역할 → 권한 화면이 걸친 폴더 수(폴더를 모르는 화면은 안 셈). rolePerms 가 있는 역할 전부, roleId 순. */

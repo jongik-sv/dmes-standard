@@ -5,6 +5,7 @@
  *       searchCmRole / saveCmRole / searchCmRoleMap / saveCmRoleMap / searchCmPerm / lov
  * 수정: 2026-11-27 @jongik-sv — 퍼미션 모델 v2(TB_MCM_SEC_ROLE_PERM). 집계 칸·searchRoleGroups·searchFolderObj 추가,
  *       searchCmRoleMap·saveCmRoleMap 을 새 퍼미션 표로 바꿈(옛 매핑 표 쓰기 중단), lov 에 폴더 목록 추가
+ * 수정: 2026-12-02 @jongik-sv — saveCmRoleMap 비슷함 검사(SAME 막음 · 사유 · 이력, 5단계 S1)
  */
 package com.dongkuk.dmes.mcm.csa.commRoleMng.service;
 
@@ -16,24 +17,37 @@ import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRoleMapRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.query.CommRoleMngQuery;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
+import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
+import com.dongkuk.dmes.mcm.entity.SecPermHis;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecRole;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
+import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
+import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
+import com.dongkuk.dmes.mcm.security.perm.PermChange;
+import com.dongkuk.dmes.mcm.security.perm.PermGraph;
+import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermTokens;
+import com.dongkuk.dmes.mcm.security.perm.RolePerm;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -45,6 +59,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import static com.dongkuk.dmes.mcm.common.util.McmValues.strOf;
 import static com.dongkuk.dmes.mcm.common.util.McmValues.parseLocalDateTime;
 
@@ -118,6 +133,12 @@ public class CommRoleMngService {
     private final CommRoleMngQuery commRoleMngQuery;
     private final ApplicationEventPublisher eventPublisher;
     private final SysadminGuard sysadminGuard;
+    private final ObjectProvider<PermGraphLoader> graphLoaders;
+    private final SecPermHisRepository secPermHisRepository;
+    private final SecPermHisDtlRepository secPermHisDtlRepository;
+    private final SecurityIdentity identity;
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     /** SYSADMIN 전용 오브젝트 퍼미션(m19). */
     static final String SYSADMIN_ONLY_OBJ_MSG = "시스템관리자 전용 화면(DB 직접 조회 등)의 권한은 시스템관리자만 주고 뺄 수 있습니다";
@@ -129,8 +150,16 @@ public class CommRoleMngService {
                               CommPermQueryRepository commPermQueryRepository,
                               CommRoleMngQuery commRoleMngQuery,
                               ApplicationEventPublisher eventPublisher,
-                              SysadminGuard sysadminGuard) {
+                              SysadminGuard sysadminGuard,
+                              ObjectProvider<PermGraphLoader> graphLoaders,
+                              SecPermHisRepository secPermHisRepository,
+                              SecPermHisDtlRepository secPermHisDtlRepository,
+                              SecurityIdentity identity) {
         this.sysadminGuard = sysadminGuard;
+        this.graphLoaders = graphLoaders;
+        this.secPermHisRepository = secPermHisRepository;
+        this.secPermHisDtlRepository = secPermHisDtlRepository;
+        this.identity = identity;
         this.secRoleRepository = secRoleRepository;
         this.secRoleMappingNativeRepository = secRoleMappingNativeRepository;
         this.secRolePermRepository = secRolePermRepository;
@@ -350,7 +379,19 @@ public class CommRoleMngService {
      * </ul>
      * ROLE_ID·OBJECT_ID 는 앞뒤 공백을 지운다. MERGE = PK(ROLE_ID, OBJECT_ID) upsert, DEL = 있으면 지움. 옛 {@code TB_MCM_SEC_ROLE_MAPPING} 에는 쓰지 않는다(D10).
      *
-     * <p>반환: data {@code cnt_merge} · {@code cnt_delete}. 바뀐 것이 있으면 {@link RoleChangedEvent}({roleId}) 발행(D30).
+     * <p>비슷함 검사(5단계 S1, 계약 §3.3): 줄 검사 뒤 쓰기 전에 저장 뒤 퍼미션(DB + 이번 MERGE · DEL)을
+     * {@link RoleSimilarity#checkPerms} 로 본다. 낱개(BTN · POPUP · 화면)가 저장 전과 같으면 검사하지 않는다(DATA_PERM 만 고침 포함).
+     * <ul>
+     *   <li>BLOCK(SAME) → {@code PERM_SIM_SAME: {roleId}={같은 역할}}, 아무것도 안 씀</li>
+     *   <li>사유가 필요한 WARN(SUBSET · NEAR · DIFF_SMALL)인데 params {@code simReason} 5자 미만 → {@code PERM_SIM_REASON: {roleId}}</li>
+     *   <li>WARN + 사유 5자 이상 → 쓰기 + 이력 머리(TB_MCM_SEC_PERM_HIS, 메모 {@code [유사] R≈S 92.0% · 사유: …} ·
+     *       SUBSET 은 {@code [포함] R⊂S · 사유: …}) + 실제로 쓴 ROLE_OBJ 줄(TB_MCM_SEC_PERM_HIS_DTL). 메모 1,000자 초과 →
+     *       {@code PERM_SIM_REASON: 사유가 깁니다}. PLUS 는 사유를 받지 않는다(보냈으면 이력만 남긴다)</li>
+     * </ul>
+     *
+     * <p>반환: data {@code cnt_merge} · {@code cnt_delete} · {@code SIM_VERDICT} · {@code SIM_REASON_CD} · {@code SIM_ROLE_ID} ·
+     * {@code SIM_PCT} · {@code APPLY_ID}(이력을 쓴 때만). 검사하지 않았으면 SIM_* = null.
+     * 바뀐 것이 있으면 {@link RoleChangedEvent}({roleId}) 발행(D30).
      */
     public Map<String, Object> saveCmRoleMap(CommRoleMngRoleRequest request, List<Map<String, Object>> perms) {
         String roleId = trimToNull(request != null ? request.getRoleId() : null);
@@ -424,17 +465,39 @@ public class CommRoleMngService {
             }
         }
 
-        // 2) 쓰기 — 검사를 모두 통과한 뒤에만(전부 또는 없음)
+        // 1-1) 비슷함 검사(5단계 S1) — 쓰기 전에. 막히면 아무것도 쓰지 않는다
+        RoleSimilarity.PermsCheck sim = simCheck(roleId, ops);
+        String simReason = trimToNull(request.getSimReason());
+        String memo = null;
+        if (sim != null && sim.verdict() == RoleSimilarity.Verdict.BLOCK) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                    SIM_SAME + ": " + roleId + "=" + (sim.best() != null ? sim.best().roleB() : "?"));
+        }
+        if (sim != null && sim.verdict() == RoleSimilarity.Verdict.WARN) {
+            boolean reasonOk = simReason != null && simReason.codePointCount(0, simReason.length()) >= PermApplyService.SIM_REASON_MIN;
+            if (sim.needReason() && !reasonOk) {
+                throw new BusinessException(ErrorCode.BUSINESS_ERROR, SIM_REASON + ": " + roleId);
+            }
+            if (reasonOk) {
+                memo = simMemo(roleId, sim, simReason);
+            }
+        }
+
+        // 2) 쓰기 — 검사를 모두 통과한 뒤에만(전부 또는 없음). his = 실제로 쓴 줄(이력용)
         int cntMerge = 0;
         int cntDelete = 0;
         boolean changed = false;
+        List<SecPermHisDtl> his = new ArrayList<>();
         for (Map.Entry<SecRolePermId, SecRolePerm> e : ops.entrySet()) {
             SecRolePerm m = e.getValue();
             if (m == null) {
-                if (secRolePermRepository.existsById(e.getKey())) {
+                SecRolePerm gone = secRolePermRepository.findById(e.getKey()).orElse(null);
+                if (gone != null) {
                     secRolePermRepository.deleteById(e.getKey());
                     cntDelete++;
                     changed = true;
+                    his.add(hisRow(roleId, e.getKey().getObjectId(), PermChange.DEL,
+                            PermApplyService.permVal(gone.getBtnPerm(), gone.getPopupPerm()), null));
                 }
                 continue;
             }
@@ -442,11 +505,16 @@ public class CommRoleMngService {
             if (entity == null) {
                 secRolePermRepository.save(m);
                 changed = true;
+                his.add(hisRow(roleId, m.getObjectId(), PermChange.ADD, null,
+                        PermApplyService.permVal(m.getBtnPerm(), m.getPopupPerm())));
             } else {
                 if (!Objects.equals(entity.getBtnPerm(), m.getBtnPerm())
                     || !Objects.equals(entity.getPopupPerm(), m.getPopupPerm())
                     || !Objects.equals(entity.getDataPerm(), m.getDataPerm())) {
                     changed = true;
+                    his.add(hisRow(roleId, m.getObjectId(), PermChange.UPD,
+                            PermApplyService.permVal(entity.getBtnPerm(), entity.getPopupPerm()),
+                            PermApplyService.permVal(m.getBtnPerm(), m.getPopupPerm())));
                 }
                 entity.setBtnPerm(m.getBtnPerm());
                 entity.setPopupPerm(m.getPopupPerm());
@@ -455,13 +523,134 @@ public class CommRoleMngService {
             }
             cntMerge++;
         }
+        // 3) 이력 — 사유를 받은 저장만(A5)
+        String applyId = memo != null ? writeHistory(memo, his) : null;
         if (changed) {
             eventPublisher.publishEvent(new RoleChangedEvent(Set.of(roleId)));
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("cnt_merge", cntMerge);
         out.put("cnt_delete", cntDelete);
+        out.put("SIM_VERDICT", sim != null ? sim.verdict().name() : null);
+        out.put("SIM_REASON_CD", sim != null ? sim.reasonCd() : null);
+        out.put("SIM_ROLE_ID", sim != null ? simRoleId(sim) : null);
+        out.put("SIM_PCT", sim != null ? simPct(sim) : null);
+        out.put("APPLY_ID", applyId);
         return out;
+    }
+
+    static final String SIM_SAME = "PERM_SIM_SAME";
+    static final String SIM_REASON = "PERM_SIM_REASON";
+
+    /**
+     * 저장 뒤 퍼미션(DB + ops)으로 비슷함을 본다. 낱개가 저장 전과 같으면 null(검사 안 함).
+     * ops 값 null = DEL.
+     */
+    private RoleSimilarity.PermsCheck simCheck(String roleId, Map<SecRolePermId, SecRolePerm> ops) {
+        Map<String, RolePerm> before = new TreeMap<>();
+        for (SecRolePerm p : secRolePermRepository.findByRoleId(roleId)) {
+            before.put(p.getObjectId(), rolePerm(p));
+        }
+        Map<String, RolePerm> after = new TreeMap<>(before);
+        ops.forEach((pk, m) -> {
+            if (m == null) {
+                after.remove(pk.getObjectId());
+            } else {
+                after.put(pk.getObjectId(), rolePerm(m));
+            }
+        });
+        if (RoleSimilarity.tokens(before).equals(RoleSimilarity.tokens(after))) {
+            return null;
+        }
+        PermGraphLoader loader = graphLoaders.getIfAvailable();
+        if (loader == null) {
+            throw new BusinessException(ErrorCode.SERVICE_EXECUTION_ERROR,
+                    "PERM_NOT_READY: 권한 그래프 로더(PermGraphLoader)가 아직 등록되지 않았습니다");
+        }
+        PermGraph g = loader.loadAll();
+        return RoleSimilarity.checkPerms(g, roleId, after);
+    }
+
+    private static RolePerm rolePerm(SecRolePerm p) {
+        return new RolePerm(p.getRoleId(), p.getObjectId(), PermTokens.parse(p.getBtnPerm()),
+                PermTokens.parse(p.getPopupPerm()), p.getDataPerm());
+    }
+
+    /** 판정 상대 역할 — SUBSET = 이 권한을 모두 가진 역할, PLUS = 기존 역할, 그 밖 = best. */
+    static String simRoleId(RoleSimilarity.PermsCheck c) {
+        if ("SUBSET".equals(c.reasonCd()) && c.subset() != null) {
+            return c.subset().roleB();
+        }
+        if ("PLUS".equals(c.reasonCd()) && c.plus() != null) {
+            return c.plus().baseRoleId();
+        }
+        return c.best() != null ? c.best().roleB() : null;
+    }
+
+    /** 판정 상대와의 % — PLUS = 기존 역할이 이 역할 안에 든 비율, SUBSET = subset 쌍 일치율, 그 밖 = best 일치율. */
+    static Double simPct(RoleSimilarity.PermsCheck c) {
+        if ("SUBSET".equals(c.reasonCd()) && c.subset() != null) {
+            return c.subset().samePct();
+        }
+        if ("PLUS".equals(c.reasonCd()) && c.plus() != null) {
+            return c.plus().baseInRolePct();
+        }
+        return c.best() != null ? c.best().samePct() : null;
+    }
+
+    /** 이력 메모 — {@code [유사] R≈S 92.0% · 사유: …}, SUBSET 은 {@code [포함] R⊂S · 사유: …}. 1,000자 초과 = PERM_SIM_REASON. */
+    static String simMemo(String roleId, RoleSimilarity.PermsCheck c, String reason) {
+        String sim = simRoleId(c);
+        String head;
+        if ("SUBSET".equals(c.reasonCd())) {
+            head = "[포함] " + roleId + "⊂" + (sim == null ? "?" : sim);
+        } else {
+            Double pct = simPct(c);
+            head = "[유사] " + roleId + "≈" + (sim == null ? "?" : sim)
+                    + (pct == null ? "" : " " + String.format(Locale.ROOT, "%.1f%%", pct));
+        }
+        String memo = head + " · 사유: " + reason;
+        if (memo.length() > PermApplyService.MEMO_MAX) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, SIM_REASON + ": 사유가 깁니다");
+        }
+        return memo;
+    }
+
+    private static SecPermHisDtl hisRow(String roleId, String objectId, String opTp, String beforeVal, String afterVal) {
+        SecPermHisDtl d = new SecPermHisDtl();
+        d.setTargetTp(PermChange.ROLE_OBJ);
+        d.setKey1(roleId);
+        d.setKey2(objectId);
+        d.setOpTp(opTp);
+        d.setBeforeVal(beforeVal);
+        d.setAfterVal(afterVal);
+        return d;
+    }
+
+    /** 이력 머리 + 줄(APPLY_ID 규칙 = 작업대 적용과 같음). GAIN·LOSE 사람 수는 세지 않는다(0). */
+    private String writeHistory(String memo, List<SecPermHisDtl> rows) {
+        String user = identity.currentUserId();
+        if (user == null || user.isBlank()) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, "PERM_NO_USER: 로그인한 사용자를 알 수 없습니다");
+        }
+        LocalDateTime now = LocalDateTime.now(KST);
+        String applyId = PermApplyService.nextApplyId(now, secPermHisRepository::existsById);
+        SecPermHis h = new SecPermHis();
+        h.setApplyId(applyId);
+        h.setApplyUserId(user);
+        h.setApplyAt(now);
+        h.setChangeCnt(rows.size());
+        h.setGainUserCnt(0);
+        h.setLoseUserCnt(0);
+        h.setApplyMemo(memo);
+        secPermHisRepository.saveAndFlush(h); // 머리 먼저(HIS_DTL → HIS FK)
+        int seq = 0;
+        for (SecPermHisDtl d : rows) {
+            d.setApplyId(applyId);
+            d.setSeqNo(++seq);
+        }
+        secPermHisDtlRepository.saveAll(rows);
+        return applyId;
     }
 
     // ────────────────────────────────────────────────────────────────

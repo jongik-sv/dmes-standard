@@ -11,8 +11,13 @@ import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.service.GuardUsers;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngRoleRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRoleMapRequest;
+import com.dongkuk.dmes.mcm.csa.commObjMng.support.CommSecMngJpaTestConfig;
+import com.dongkuk.dmes.mcm.entity.SecPermHis;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
+import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
+import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
@@ -48,6 +53,8 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
     @Autowired SecRolePermRepository rolePermRepo;
     @Autowired SecRoleMappingRepository legacyMappingRepo;
     @Autowired SecRoleRepository roleRepo;
+    @Autowired SecPermHisRepository hisRepo;
+    @Autowired SecPermHisDtlRepository hisDtlRepo;
 
     // ── search ──
 
@@ -407,6 +414,84 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
                 permRow("SYSADMIN", "csa::a", "search", null, null, "MERGE")))))
                 .isInstanceOf(BusinessException.class).hasMessageStartingWith("PERM_SYSADMIN");
         assertThat(rolePermRepo.count()).isZero();
+    }
+
+    // ── saveCmRoleMap 비슷함 검사(5단계 S1) ──
+
+    @Test
+    void saveCmRoleMap_sameAsOtherRole_blocked_nothingWritten() {
+        fx.role("R1", "Y");
+        fx.role("R2", "Y");
+        fx.obj("csa::a", "Y", "search,save", null);
+        fx.rolePerm("R1", "csa::a", "search,save", null);
+
+        assertThatThrownBy(() -> service.saveCmRoleMap(roleReq("R2", null), List.of(
+                permRow("R2", "csa::a", "save,search", null, null, "MERGE"))))
+                .isInstanceOf(BusinessException.class).hasMessage("PERM_SIM_SAME: R2=R1");
+        assertThat(rolePermRepo.findByRoleId("R2")).isEmpty();
+        assertThat(hisRepo.count()).isZero();
+    }
+
+    @Test
+    void saveCmRoleMap_subsetWithoutReason_blocked_withReason_writesHistory() {
+        fx.role("BIG", "Y");
+        fx.role("R2", "Y");
+        fx.obj("csa::a", "Y", "search,save,delete", null);
+        fx.obj("csa::b", "Y", "search", null);
+        fx.rolePerm("BIG", "csa::a", "search,save,delete", null);
+        fx.rolePerm("BIG", "csa::b", "search", null);
+        fx.rolePerm("R2", "csa::b", "search", null);
+
+        // R2 = {a: search} ∪ {b: search} ⊂ BIG → SUBSET, 사유 없음 = 막음
+        assertThatThrownBy(() -> service.saveCmRoleMap(roleReq("R2", null), List.of(
+                permRow("R2", "csa::a", "search", null, null, "MERGE"))))
+                .isInstanceOf(BusinessException.class).hasMessage("PERM_SIM_REASON: R2");
+        assertThat(rolePermRepo.findByRoleId("R2")).hasSize(1);
+
+        CommRoleMngRoleRequest req = roleReq("R2", null);
+        req.setSimReason("  조회 전용 역할로 따로 둠  ");
+        CommSecMngJpaTestConfig.CURRENT_USER.set("admin1");
+        Map<String, Object> out;
+        try {
+            out = inTx(() -> service.saveCmRoleMap(req, List.of(
+                    permRow("R2", "csa::a", "search", null, null, "MERGE"),
+                    permRow("R2", "csa::b", "search", null, null, "MERGE")))); // 값 같음 = 이력 줄 없음
+        } finally {
+            CommSecMngJpaTestConfig.CURRENT_USER.set(null);
+        }
+
+        assertThat(out).containsEntry("SIM_VERDICT", "WARN").containsEntry("SIM_REASON_CD", "SUBSET")
+                .containsEntry("SIM_ROLE_ID", "BIG").containsKey("SIM_PCT");
+        String applyId = (String) out.get("APPLY_ID");
+        assertThat(applyId).startsWith("PA").hasSize(22);
+        SecPermHis h = hisRepo.findById(applyId).orElseThrow();
+        assertThat(h.getApplyUserId()).isEqualTo("admin1");
+        assertThat(h.getApplyMemo()).isEqualTo("[포함] R2⊂BIG · 사유: 조회 전용 역할로 따로 둠");
+        assertThat(h.getChangeCnt()).isEqualTo(1);
+        List<SecPermHisDtl> rows = hisDtlRepo.findAll();
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).getTargetTp()).isEqualTo("ROLE_OBJ");
+        assertThat(rows.get(0).getKey1()).isEqualTo("R2");
+        assertThat(rows.get(0).getKey2()).isEqualTo("csa::a");
+        assertThat(rows.get(0).getOpTp()).isEqualTo("ADD");
+        assertThat(rows.get(0).getAfterVal()).isEqualTo("BTN=search|POPUP=");
+        assertThat(rolePermRepo.findByRoleId("R2")).hasSize(2);
+    }
+
+    @Test
+    void saveCmRoleMap_tokensUnchanged_notChecked_noHistory() {
+        fx.role("R1", "Y");
+        fx.role("R2", "Y");
+        fx.obj("csa::a", "Y", "search", null);
+        fx.rolePerm("R1", "csa::a", "search", null);
+        fx.rolePerm("R2", "csa::a", "search", null); // 이미 같은 두 역할(5단계 전 자료)
+
+        Map<String, Object> out = inTx(() -> service.saveCmRoleMap(roleReq("R2", null), List.of(
+                permRow("R2", "csa::a", "search", null, "D1", "MERGE")))); // DATA_PERM 만 고침
+
+        assertThat(out).containsEntry("cnt_merge", 1).containsEntry("SIM_VERDICT", null).containsEntry("APPLY_ID", null);
+        assertThat(rolePermRepo.findById(new SecRolePermId("R2", "csa::a")).orElseThrow().getDataPerm()).isEqualTo("D1");
+        assertThat(hisRepo.count()).isZero();
     }
 
     // ── searchFolderObj ──

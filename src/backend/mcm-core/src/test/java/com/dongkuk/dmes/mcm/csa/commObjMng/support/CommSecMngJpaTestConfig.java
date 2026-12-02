@@ -4,6 +4,8 @@ import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
+import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
+import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
@@ -13,6 +15,8 @@ import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
+import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.perm.load.V2PermGraphLoader;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
 import org.springframework.context.annotation.Bean;
@@ -59,7 +63,10 @@ import java.util.Map;
                 SecRoleGroupMappingRepository.class,
                 SecMenuRepository.class,
                 SecRolePermRepository.class,
-                SecUserMappingRepository.class
+                SecUserMappingRepository.class,
+                // 역할 관리 저장 비슷함 사유 이력(5단계 S1)
+                SecPermHisRepository.class,
+                SecPermHisDtlRepository.class
         }))
 @Import({
         SecMenuFldLovRepository.class,
@@ -95,6 +102,12 @@ public class CommSecMngJpaTestConfig {
             @Override public String currentUserId() { return CURRENT_USER.get(); }
             @Override public boolean hasAuthority(String authority) { return false; }
         };
+    }
+
+    /** 역할 관리 저장 비슷함 검사(5단계 S1)가 읽는 권한 그래프. */
+    @Bean
+    public PermGraphLoader permGraphLoader() {
+        return new V2PermGraphLoader();
     }
 
     @Bean

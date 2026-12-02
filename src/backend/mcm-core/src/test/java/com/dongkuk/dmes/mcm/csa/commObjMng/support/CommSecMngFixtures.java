@@ -68,6 +68,9 @@ public class CommSecMngFixtures {
 
     /** 시험이 건드리는 표를 모두 비운다. 자식 표부터 지운다. 컨텍스트가 클래스 사이에 공유되므로 매 시험 앞에서 부른다. */
     public void clearAll() {
+        // 역할 관리 저장 사유 이력(5단계 S1) — 줄 → 머리
+        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS_DTL");
+        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS");
         secRolePermRepository.deleteAllInBatch();
         secUserMappingRepository.deleteAllInBatch();
         secRoleMappingRepository.deleteAllInBatch();

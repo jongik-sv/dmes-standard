@@ -160,14 +160,15 @@ public class PermApplyService {
     static final String SIM_SAME = "PERM_SIM_SAME";
     static final String SIM_REASON = "PERM_SIM_REASON";
     static final String SPLIT_LOSS = "PERM_SPLIT_LOSS";
-    /** simReason 최소 길이(코드 포인트). */
-    static final int SIM_REASON_MIN = 5;
+    /** simReason 최소 길이(코드 포인트). 역할 관리 saveCmRoleMap 도 쓴다(5단계 S1). */
+    public static final int SIM_REASON_MIN = 5;
     static final String BAD_VALUE = PermChangeValidator.BAD_VALUE;
 
     /** 잠금 키 — 오브젝트(잠금 전용). 다른 접두는 {@link PermDraftFingerprint}. */
     public static final String OBJECT = "object:";
 
-    static final int MEMO_MAX = 1000;
+    /** 이력 머리 APPLY_MEMO 칸 길이. 역할 관리 saveCmRoleMap 도 쓴다(5단계 S1). */
+    public static final int MEMO_MAX = 1000;
     static final int PERM_MAX = 1000;
     static final int VAL_MAX = 2000;
     /** TB_MCM_SEC_USER_TEAM.RSN 칸 길이. */
@@ -824,8 +825,8 @@ public class PermApplyService {
         return clip("NM=" + orEmpty(g.roleGroupNm()) + "|DESC=" + orEmpty(g.roleGroupDesc()) + "|USE=" + orEmpty(g.useTp()));
     }
 
-    /** ROLE_OBJ 이력 값 {@code BTN=a,b|POPUP=c}. 2,000자(코드 포인트)를 넘으면 자른다. */
-    static String permVal(String btn, String popup) {
+    /** ROLE_OBJ 이력 값 {@code BTN=a,b|POPUP=c}. 2,000자(코드 포인트)를 넘으면 자른다. 역할 관리 saveCmRoleMap 이력도 같은 형식(5단계 S1). */
+    public static String permVal(String btn, String popup) {
         return clip("BTN=" + PermTokens.join(PermTokens.parse(btn)) + "|POPUP=" + PermTokens.join(PermTokens.parse(popup)));
     }
 
@@ -917,10 +918,18 @@ public class PermApplyService {
 
     /** {@code PA} + yyyyMMddHHmmssSSS + 일련 3자리. 이미 있으면 다음 일련. */
     String newApplyId(LocalDateTime at) {
+        return nextApplyId(at, store::applyIdExists);
+    }
+
+    /**
+     * 이력 머리 APPLY_ID 를 만든다 — {@code PA} + KST yyyyMMddHHmmssSSS + 일련 3자리. exists 가 참이면 다음 일련.
+     * 일련은 JVM 하나에 하나(작업대 적용 · 역할 관리 저장 이력이 같이 쓴다, 5단계 S1). 1,000번 모두 겹치면 {@code PERM_BUSY}.
+     */
+    public static String nextApplyId(LocalDateTime at, java.util.function.Predicate<String> exists) {
         String prefix = "PA" + ID_TIME.format(at);
         for (int i = 0; i < 1000; i++) {
             String id = prefix + String.format("%03d", Math.floorMod(SEQ.getAndIncrement(), 1000));
-            if (!store.applyIdExists(id)) {
+            if (!exists.test(id)) {
                 return id;
             }
         }
