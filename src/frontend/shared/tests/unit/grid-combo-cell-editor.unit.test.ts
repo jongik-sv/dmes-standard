@@ -12,6 +12,7 @@ import {
   ComboCellEditor,
   comboSuppressesKey,
   filterComboOptions,
+  splitComboTokens,
   type ComboCellOption,
 } from "../../src/components/grid/cell-editors";
 import { buildColumnDefs } from "../../src/components/grid/column-defs";
@@ -39,7 +40,7 @@ afterEach(() => {
   host.remove();
 });
 
-function mount(props: { value?: unknown; eventKey?: string | null; options?: ComboCellOption[] } = {}) {
+function mount(props: { value?: unknown; eventKey?: string | null; options?: ComboCellOption[]; tokens?: boolean } = {}) {
   const onValueChange = vi.fn();
   const stopEditing = vi.fn();
   act(() => {
@@ -146,6 +147,56 @@ describe("ComboCellEditor", () => {
   });
 });
 
+describe("ComboCellEditor — 쉼표 목록 칸(tokens)", () => {
+  const CODES: ComboCellOption[] = [
+    { value: "A", label: "A · 가" },
+    { value: "B", label: "B · 나" },
+    { value: "CC", label: "CC · 다" },
+    { value: "CD", label: "CD · 라" },
+  ];
+
+  it("열면 지금 값 뒤에 「, 」 를 붙이고 이미 적은 값은 목록에서 뺀다 — 넘기는 값은 끝 쉼표를 뗀 것", () => {
+    const { input, onValueChange } = mount({ value: "A, B", options: CODES, tokens: true });
+    expect(input.value).toBe("A, B, ");
+    expect(onValueChange).toHaveBeenCalledWith("A, B");
+    expect(listValues()).toEqual(["CC", "CD"]);
+  });
+
+  it("마지막 쉼표 뒤 글자로 거르고, 고르면 마지막 조각만 바꾸고 편집은 이어 간다", () => {
+    const { input, onValueChange, stopEditing } = mount({ value: "", options: CODES, tokens: true });
+    type(input, "A, B, c");
+    expect(onValueChange).toHaveBeenLastCalledWith("A, B, c");
+    expect(listValues()).toEqual(["CC", "CD"]);
+    act(() => {
+      (document.querySelector('[data-testid="grid-combo-list"] [data-value="CC"]') as HTMLElement).click();
+    });
+    expect(input.value).toBe("A, B, CC, ");
+    expect(onValueChange).toHaveBeenLastCalledWith("A, B, CC");
+    expect(stopEditing).not.toHaveBeenCalled();
+    expect(listValues()).toEqual(["CD"]);
+    // Enter — 고른 후보가 없으면 글자 전체(끝 쉼표를 뗀 것)를 저장한다.
+    key(input, "Enter");
+    expect(onValueChange).toHaveBeenLastCalledWith("A, B, CC");
+    expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+
+  it("↓ 로 고른 후보를 Enter 하면 마지막 조각을 바꿔 저장한다", () => {
+    const { input, onValueChange, stopEditing } = mount({ value: "A", options: CODES, tokens: true });
+    type(input, "A, c");
+    key(input, "ArrowDown");
+    key(input, "ArrowDown");
+    key(input, "Enter");
+    expect(onValueChange).toHaveBeenLastCalledWith("A, CD");
+    expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+
+  it("splitComboTokens — 앞 조각(빈 조각 뺌)과 마지막 조각", () => {
+    expect(splitComboTokens("A, B, c")).toEqual({ done: ["A", "B"], last: "c" });
+    expect(splitComboTokens("A,,B, ")).toEqual({ done: ["A", "B"], last: "" });
+    expect(splitComboTokens("")).toEqual({ done: [], last: "" });
+  });
+});
+
 describe("combo 열 정의", () => {
   const base = { sortable: true, columnSizing: "fixed" as const, shouldAutoSizeColumns: false };
   const params = (data: Record<string, unknown>) => ({ data });
@@ -161,6 +212,17 @@ describe("combo 열 정의", () => {
     expect(getParams(params({ k: 1 })).options).toEqual(OPTIONS);
     expect(getParams(params({ k: 2 })).options).toEqual([]);
     expect(def.suppressKeyboardEvent).toBe(comboSuppressesKey);
+    expect(getParams(params({ k: 1 }))).toMatchObject({ tokens: false });
+  });
+
+  it("cellEditorComboTokens 함수는 편집을 열 때 그 행으로 쉼표 목록 여부를 정한다", () => {
+    const cols: GridColumn[] = [
+      { key: "code", header: "코드", editable: true, cellEditor: "combo", cellEditorOptionsGetter: () => OPTIONS, cellEditorComboTokens: (row) => row.op === "IN" },
+    ];
+    const def = buildColumnDefs(cols, base)[0] as ColDef;
+    const getParams = def.cellEditorParams as (p: unknown) => { tokens: boolean };
+    expect(getParams(params({ op: "IN" })).tokens).toBe(true);
+    expect(getParams(params({ op: "EQ" })).tokens).toBe(false);
   });
 
   it("행별 후보가 없으면 cellEditorValues + cellEditorValueLabels 로 만든다", () => {

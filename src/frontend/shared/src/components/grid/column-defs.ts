@@ -190,11 +190,13 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
       const optionsGetter = col.cellEditorOptionsGetter;
       const valuesGetter = col.cellEditorValuesGetter;
       const labels = col.cellEditorValueLabels;
+      const tokensOf = col.cellEditorComboTokens;
       cellEditorParams = (params: { data?: unknown }) => {
         const row = (params.data ?? {}) as Record<string, unknown>;
-        if (optionsGetter) return { options: optionsGetter(row) };
+        const tokens = typeof tokensOf === "function" ? tokensOf(row) : !!tokensOf;
+        if (optionsGetter) return { options: optionsGetter(row), tokens };
         const values = valuesGetter ? valuesGetter(row) : (col.cellEditorValues ?? []);
-        return { options: values.map((v) => ({ value: v, label: labels?.[v] ?? v })) };
+        return { options: values.map((v) => ({ value: v, label: labels?.[v] ?? v })), tokens };
       };
     } else if (col.cellEditor === "datetime") cellEditor = DateTimeCellEditor;
     else cellEditor = "agTextCellEditor";

@@ -125,11 +125,28 @@ export function filterComboOptions(options: readonly ComboCellOption[], text: st
   return options.filter((o) => o.value.toLowerCase().includes(q) || o.label.toLowerCase().includes(q));
 }
 
-/** 편집을 연 키로 시작 글자를 정한다 — 글자 키는 그 글자로 바꿔 쓰고, Backspace·Delete 는 비운다. 그 밖(Enter·F2·더블클릭)은 지금 값. */
-function comboStart(eventKey: string | null | undefined, value: unknown): { text: string; typed: boolean } {
+/**
+ * 편집을 연 키로 시작 글자를 정한다 — 글자 키는 그 글자로 바꿔 쓰고, Backspace·Delete 는 비운다. 그 밖(Enter·F2·더블클릭)은 지금 값.
+ * 쉼표 목록 칸은 지금 값 뒤에 `", "` 를 붙여 새 조각부터 적게 한다(후보를 고르면 앞 값 뒤에 붙는다).
+ */
+function comboStart(eventKey: string | null | undefined, value: unknown, tokens: boolean): { text: string; typed: boolean } {
   if (eventKey && eventKey.length === 1) return { text: eventKey, typed: true };
   if (eventKey === "Backspace" || eventKey === "Delete") return { text: "", typed: true };
-  return { text: value == null ? "" : String(value), typed: false };
+  const text = value == null ? "" : String(value);
+  if (tokens) return { text: text.trim() ? `${trimListEnd(text)}, ` : "", typed: true };
+  return { text, typed: false };
+}
+
+/** 쉼표 목록 끝의 빈 조각(`", "`)을 뗀다 — 저장할 값. */
+function trimListEnd(text: string): string {
+  return text.replace(/[\s,]+$/, "");
+}
+
+/** 쉼표 목록을 앞 조각(다 적은 값)과 마지막 조각(지금 적는 글자)으로 나눈다. */
+export function splitComboTokens(text: string): { done: string[]; last: string } {
+  const parts = text.split(",");
+  const last = (parts.pop() ?? "").trim();
+  return { done: parts.map((p) => p.trim()).filter((p) => p !== ""), last };
 }
 
 /** 콤보 편집기가 그리드 대신 다루는 키(열 정의 `suppressKeyboardEvent`) — 편집 중 ↑·↓·Enter. Escape(취소)·Tab 은 그리드가 다룬다. */
@@ -161,20 +178,30 @@ const COMBO_LIST_STYLE: CSSProperties = {
  * - ↑·↓ 로 후보를 옮기고 Enter 로 저장한다(고른 후보가 없으면 친 글자). Escape 는 그리드가 편집을 취소한다.
  * - 칸을 떠나면(포커스 이동) 그리드가 친 글자를 저장한다 — 글자를 칠 때마다 `onValueChange` 로 넘기기 때문이다(v33 계약).
  * - 목록은 셀에 잘리지 않게 body 에 띄운다. 목록을 눌러도 입력 칸의 포커스를 잃지 않는다(mousedown 기본 동작을 막는다).
+ * - `tokens`(쉼표 목록 칸): 마지막 쉼표 뒤 글자로만 거르고, 이미 적은 값은 목록에서 뺀다. 후보를 고르면 마지막 조각을 그 값으로 바꾸고
+ *   `", "` 를 붙여 다음 값을 이어 고르게 둔다(편집은 끝내지 않는다). Enter·칸 떠남은 글자 전체(끝 쉼표를 뗀 것)를 저장한다.
  */
 export const ComboCellEditor = function ComboCellEditor(props: {
   value?: unknown;
   eventKey?: string | null;
   options?: ComboCellOption[];
+  /** 쉼표 목록 칸(IN 처럼 값 여러 개) — 조각 단위로 거르고 고른다. */
+  tokens?: boolean;
   onValueChange?: (value: unknown) => void;
   stopEditing?: (suppressNavigateAfterEdit?: boolean) => void;
   api?: { stopEditing?: (cancel?: boolean) => void };
 }) {
-  const [start] = useState(() => comboStart(props.eventKey, props.value));
+  const tokens = !!props.tokens;
+  const [start] = useState(() => comboStart(props.eventKey, props.value, tokens));
   const [text, setText] = useState(start.text);
   const [typed, setTyped] = useState(start.typed);
   const options = props.options ?? [];
-  const shown = typed ? filterComboOptions(options, text) : options;
+  const split = tokens ? splitComboTokens(text) : null;
+  const shown = split
+    ? filterComboOptions(options, split.last).filter((o) => !split.done.includes(o.value))
+    : typed
+      ? filterComboOptions(options, text)
+      : options;
   const [active, setActive] = useState(() => (start.typed ? -1 : options.findIndex((o) => o.value === start.text)));
   const [anchor, setAnchor] = useState<{ top: number; left: number; width: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -188,7 +215,7 @@ export const ComboCellEditor = function ComboCellEditor(props: {
     if (start.typed) el.setSelectionRange(el.value.length, el.value.length);
     else el.select();
     // 초기값도 v33 계약으로 밀어 둔다(바꾸지 않고 끝내도 undefined 가 저장되지 않게).
-    props.onValueChange?.(start.text);
+    props.onValueChange?.(tokens ? trimListEnd(start.text) : start.text);
     const r = el.getBoundingClientRect();
     setAnchor({ top: r.bottom, left: r.left, width: r.width });
     return () => {
@@ -210,6 +237,19 @@ export const ComboCellEditor = function ComboCellEditor(props: {
     (props.stopEditing ?? props.api?.stopEditing)?.();
   };
 
+  /** 쉼표 목록 칸 — 마지막 조각을 고른 값으로 바꾼 목록(저장 값). */
+  const withPicked = (value: string) => [...(split?.done ?? []), value].join(", ");
+
+  /** 쉼표 목록 칸에서 후보를 고른다 — 글자를 바꾸고 편집은 이어 간다. */
+  const pickToken = (value: string) => {
+    const joined = withPicked(value);
+    setText(`${joined}, `);
+    setTyped(true);
+    setActive(-1);
+    props.onValueChange?.(joined);
+    inputRef.current?.focus();
+  };
+
   const list =
     anchor && shown.length > 0 && typeof document !== "undefined"
       ? createPortal(
@@ -227,7 +267,7 @@ export const ComboCellEditor = function ComboCellEditor(props: {
                 aria-selected={i === active}
                 data-value={o.value}
                 onMouseEnter={() => setActive(i)}
-                onClick={() => commit(o.value)}
+                onClick={() => (tokens ? pickToken(o.value) : commit(o.value))}
                 style={{
                   padding: "3px 8px",
                   cursor: "pointer",
@@ -257,7 +297,8 @@ export const ComboCellEditor = function ComboCellEditor(props: {
           setText(e.target.value);
           setTyped(true);
           setActive(-1);
-          props.onValueChange?.(e.target.value); // ★v33: 친 글자를 바로 넘긴다(칸을 떠나면 그리드가 이 값을 저장)
+          // ★v33: 친 글자를 바로 넘긴다(칸을 떠나면 그리드가 이 값을 저장). 쉼표 목록은 끝의 빈 조각을 뗀다.
+          props.onValueChange?.(tokens ? trimListEnd(e.target.value) : e.target.value);
         }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
@@ -268,7 +309,9 @@ export const ComboCellEditor = function ComboCellEditor(props: {
             setActive((a) => Math.max(a - 1, -1));
           } else if (e.key === "Enter") {
             e.preventDefault();
-            commit(active >= 0 && active < shown.length ? shown[active].value : text);
+            const picked = active >= 0 && active < shown.length ? shown[active].value : null;
+            if (tokens) commit(picked != null ? withPicked(picked) : trimListEnd(text));
+            else commit(picked ?? text);
           }
         }}
         style={{

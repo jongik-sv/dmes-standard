@@ -145,6 +145,8 @@ export interface RuleEditView {
   testCases?: TestCaseView[];
   /** 코드 도메인 변수의 코드 목록(var_id → 코드·이름, D-160) — 표 값 칸 콤보의 후보. 옛 서버 응답이면 없다. */
   codeOptions?: Record<number, CodeOption[]>;
+  /** 코드 도메인 변수의 카테고리(var_id → `code` = 카테고리 ID, `name` = 이름) — 1 타입 `IN 카테고리` 칸 콤보의 후보. */
+  codeCates?: Record<number, CodeOption[]>;
 }
 
 /** 코드 칸 후보 한 줄(서버 `RuleEditViewResult.CodeOption`). */

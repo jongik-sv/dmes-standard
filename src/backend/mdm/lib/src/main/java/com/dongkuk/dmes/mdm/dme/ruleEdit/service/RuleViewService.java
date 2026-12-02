@@ -112,6 +112,7 @@ public class RuleViewService {
             out.setBaseVarMeta(List.of());
             out.setIssues(List.of());
             out.setCodeOptions(Map.of());
+            out.setCodeCates(Map.of());
             out.setEditable(false);
         } else {
             BigDecimal ver = selected.getVer();
@@ -130,6 +131,7 @@ public class RuleViewService {
             out.setBaseVars(baseVer == null ? List.of() : scope.resolve(id, baseVer, baseRawVars));
             out.setVarCandidates(varCandidates(scope.resultVarsExcept(id)));
             out.setCodeOptions(codeOptions(vars, now));
+            out.setCodeCates(codeCates(vars));
             out.setVarMeta(rawVars.stream().map(RuleViewService::varMeta).toList());
             // base 버전의 저장 원값 — 입력 계약 diff 가 base 의 열 조건(grp_cond) 참조를 지금 값과 섞지 않게 한다.
             out.setBaseVarMeta(baseVer == null ? List.of() : baseRawVars.stream().map(RuleViewService::varMeta).toList());
@@ -176,6 +178,23 @@ public class RuleViewService {
             CodeResolver r = codes;
             out.put(v.varId(), byCode.computeIfAbsent(Arrays.asList(codeId, cate), k -> r.codeList(codeId, cate, now).stream()
                     .map(e -> new CodeOption(e.code(), e.name())).toList()));
+        }
+        return out;
+    }
+
+    /**
+     * 코드 칸 카테고리 목록(D-160) — 코드 도메인 변수(var_id → 카테고리 ID·이름), {@code IN 카테고리} 칸의 후보. 저장 검사
+     * ({@code CODE_IN} 값 검사)와 같은 {@link RuleCodeDomains#cates} 를 쓴다. 같은 마루 코드는 한 번만 읽는다.
+     */
+    private Map<Integer, List<CodeOption>> codeCates(List<ResolvedVar> vars) {
+        Map<Integer, List<CodeOption>> out = new LinkedHashMap<>();
+        Map<String, List<CodeOption>> byCode = new HashMap<>();
+        for (ResolvedVar v : vars) {
+            String codeId = v.maruCodeId();
+            if (codeId != null) {
+                out.put(v.varId(), byCode.computeIfAbsent(codeId, id -> codeDomains.cates(id).stream()
+                        .map(c -> new CodeOption(c.cateId(), c.cateName())).toList()));
+            }
         }
         return out;
     }

@@ -472,6 +472,9 @@ class RuleEditViewTest extends AbstractMdmSharedDbTest {
         assertEquals(List.of(3), List.copyOf(v.getCodeOptions().keySet()), "코드 도메인 변수(표면등급)만");
         // 2026-06-15 은 1.000 적용 — 2P 는 1.001(07-01)부터, 83 은 1.000 의 이름(3CGl). seq 순.
         assertEquals(List.of("1P·PLTCM", "82·2CGL", "83·3CGl"), codes(v.getCodeOptions().get(3)));
+        // IN 카테고리 칸 후보 — 그 마루 코드의 카테고리(ID 순), CODE_IN 저장 검사와 같은 집합.
+        assertEquals(List.of(3), List.copyOf(v.getCodeCates().keySet()));
+        assertEquals(List.of("BASE·전체", "COATING·도금 공정", "COLD_MILL·냉연 공정", "MAJOR·주요 공정"), codes(v.getCodeCates().get(3)));
     }
 
     @Test
@@ -484,7 +487,9 @@ class RuleEditViewTest extends AbstractMdmSharedDbTest {
     @Test
     void 코드_도메인_변수가_없거나_버전이_없으면_빈_목록() {
         assertEquals(Map.of(), view("QLTY_GRD_JDG", null).getCodeOptions());
+        assertEquals(Map.of(), view("QLTY_GRD_JDG", null).getCodeCates());
         DmeTestSupport.rule(jdbc, "EMPTY_CODE", "빈", "DECISION", "CREATED");
         assertEquals(Map.of(), view("EMPTY_CODE", null).getCodeOptions());
+        assertEquals(Map.of(), view("EMPTY_CODE", null).getCodeCates());
     }
 }

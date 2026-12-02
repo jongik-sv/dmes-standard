@@ -46,6 +46,11 @@ export interface GridColumn {
    *                 없으면 `cellEditorValues`(·`cellEditorValuesGetter`) + `cellEditorValueLabels`. 셀에 값 그대로 보이려면
    *                 `cellEditorOptionsGetter` 를 쓴다(`cellEditorValueLabels` 는 셀 표시도 라벨로 바꾼다). */
   cellEditor?: "text" | "number" | "select" | "datetime" | "combo";
+  /**
+   * combo 편집기를 쉼표 목록 칸(값 여러 개, 예 `A, B, C`)으로 쓴다 — 마지막 쉼표 뒤 글자로 거르고, 고르면 마지막 조각을 바꾸고 이어 고른다.
+   * 이미 적은 값은 목록에서 뺀다. 함수면 편집을 열 때 그 행으로 정한다(예: 연산자가 IN 인 행만).
+   */
+  cellEditorComboTokens?: boolean | ((row: Record<string, unknown>) => boolean);
   /** select 편집기일 때 옵션. */
   cellEditorValues?: string[];
   /**

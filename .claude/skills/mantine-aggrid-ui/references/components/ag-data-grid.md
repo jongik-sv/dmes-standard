@@ -89,6 +89,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - 쓰지 않는다: 후보 안에서만 고르는 칸 → `cellEditor: "select"`. 그리드 밖 입력 칸 → [ComboBox](combo-box.md).
 - 동작: 열면 후보 전부와 지금 값을 보인다. 글자를 치면 값·라벨에 그 글자가 든 후보만 남는다(대소문자 무시). ↑·↓ 로 후보를 옮기고 Enter 로 저장한다(고른 후보가 없으면 친 글자). 후보를 누르면 바로 저장하고 끝낸다. Escape 는 그리드가 취소한다. 칸을 떠나면 친 글자가 저장된다(`stopEditingWhenCellsLoseFocus`, 기본 켬). 글자 키로 열면 그 글자로 시작한다.
 - 후보: `cellEditorOptionsGetter`(행별 `{ value, label }`)가 먼저, 없으면 `cellEditorValues`(·`cellEditorValuesGetter`) + `cellEditorValueLabels`. **셀에 값 그대로 보이려면 `cellEditorOptionsGetter` 를 쓴다** — `cellEditorValueLabels` 는 셀 표시·걸러 보기 글자도 라벨로 바꾼다(`refData`). 후보 함수는 편집을 열 때 불리므로 바뀌는 목록은 ref 에서 읽으면 열 정의를 다시 만들지 않아도 된다.
+- 쉼표 목록 칸(IN 처럼 값 여러 개): `cellEditorComboTokens: true`(또는 행별 함수 `(row) => boolean`, 편집을 열 때 판정). 마지막 쉼표 뒤 글자로 거르고, 이미 적은 값은 목록에서 뺀다. 후보를 고르면 마지막 조각을 그 값으로 바꾸고 `", "` 를 붙여 이어 고른다(편집은 끝내지 않는다). Enter·칸 떠남은 글자 전체(끝 쉼표를 뗀 것)를 저장한다. 열 때 지금 값 뒤에 `", "` 가 붙는다.
 - 목록은 셀에 잘리지 않게 body 에 띄운다(`data-testid="grid-combo-list"`). 열 정의에 `suppressKeyboardEvent` 가 붙어 편집 중 ↑·↓·Enter 는 편집기가 받는다.
 
 ```tsx
@@ -401,6 +402,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | cellEditor | `"text" \| "number" \| "select" \| "datetime" \| "combo"` | `"text"` | 편집기 종류. datetime 은 `YYYY-MM-DDTHH:mm:00` 문자열을 돌려준다. combo 는 글자 입력 + 후보 목록(§셀 편집 「콤보 편집기」) |
 | cellEditorValues · cellEditorValuesGetter | `string[]` · `(row) => string[]` | - | select·combo 정적 옵션 · 행별 옵션 |
 | cellEditorOptionsGetter · cellEditorValueLabels | `(row) => { value, label }[]` · `Record<string, string>` | - | select·combo 행별 값·라벨 옵션 · 값 → 표시 라벨 맵 |
+| cellEditorComboTokens | `boolean \| (row) => boolean` | - | combo 를 쉼표 목록 칸으로(조각 단위로 거르고 고른다) |
 | selectNativeEditor | `boolean` | - | ag-grid 내장 select 편집기를 쓴다 |
 | hide | `boolean` | - | 열 숨김. 화면이 숨긴 내부 열은 컬럼 설정 창에 나오지 않고 엑셀에서도 빠진다 |
 | hideable | `boolean` | 편집 열은 `false`, 나머지 `true` | 컬럼 개인화에서 사용자가 이 열을 숨길 수 있는가. 편집 가능한 열(`editable` 이 참 또는 함수)은 기본 잠금이고 `true` 로 풀며, `false` 면 편집 불가 열도 잠근다. 선택 체크박스·행번호·`rowKey`·행 드래그 열은 늘 잠금. 잠긴 열도 순서 이동은 된다 |

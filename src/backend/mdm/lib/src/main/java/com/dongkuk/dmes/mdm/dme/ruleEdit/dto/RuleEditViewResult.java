@@ -32,6 +32,7 @@ public class RuleEditViewResult {
     private UsageInfo usage;
     private List<TestCaseInfo> testCases;
     private Map<Integer, List<CodeOption>> codeOptions;
+    private Map<Integer, List<CodeOption>> codeCates;
 
     public String getMe() { return me; }
     public boolean isEditable() { return editable; }
@@ -51,6 +52,7 @@ public class RuleEditViewResult {
     public UsageInfo getUsage() { return usage; }
     public List<TestCaseInfo> getTestCases() { return testCases; }
     public Map<Integer, List<CodeOption>> getCodeOptions() { return codeOptions; }
+    public Map<Integer, List<CodeOption>> getCodeCates() { return codeCates; }
 
     public void setMe(String v) { this.me = v; }
     public void setEditable(boolean v) { this.editable = v; }
@@ -70,11 +72,13 @@ public class RuleEditViewResult {
     public void setUsage(UsageInfo v) { this.usage = v; }
     public void setTestCases(List<TestCaseInfo> v) { this.testCases = v; }
     public void setCodeOptions(Map<Integer, List<CodeOption>> v) { this.codeOptions = v; }
+    public void setCodeCates(Map<Integer, List<CodeOption>> v) { this.codeCates = v; }
 
     /**
      * 코드 칸 고르기 목록 한 줄(2026-12-02, D-160) — 선택 버전의 코드 도메인 변수({@code maruCodeId} 있음)마다 {@code codeOptions} 에
      * var_id 로 싣는다. 목록은 저장 검사(코드 참조)와 같은 해석기·카테고리로 지금 시각에 푼 {@code CODE_LIST} 다. {@code ResolvedVar} 에
-     * 싣지 않는다(08-01 불변).
+     * 싣지 않는다(08-01 불변). {@code codeCates}(같은 변수의 카테고리 — {@code IN 카테고리} 칸 목록)도 이 모양이다: {@code code} =
+     * 카테고리 ID, {@code name} = 카테고리 이름.
      */
     public static class CodeOption {
         private String code;

@@ -2,7 +2,6 @@ package com.dongkuk.dmes.mdm.common.rule.check.ledger;
 
 import static com.dongkuk.dmes.mdm.common.support.MdmStrings.str;
 
-import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
 import com.dongkuk.dmes.mdm.common.rule.RuleCodeDomains;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckReport;
@@ -25,7 +24,7 @@ import org.springframework.stereotype.Component;
  * 코드 참조(06:338) — 코드 도메인 변수의 {@code EQ}·{@code NE}·{@code IN}·{@code NOT_IN} 값이 그 마루 코드에 있는지 {@code MASTER(id, cate, key)} 와
  * 같은 판정(마루 코드 해석기, 카테고리 = 도메인의 유효 코드 참조, 없으면 BASE)으로 등록 시각에 본다. 없으면 경고만 한다(미래 적용 코드).
  * {@code CODE_IN} 값이 그 마루 코드의 카테고리가 아니면 거부한다(I16). 해석기는 검사 안에서만 만들고 빈으로 등록하지 않는다(D7, D-077).
- * 해석기와 카테고리는 {@link RuleCodeDomains} 에서 받는다 — 의사결정표 코드 칸 목록(view {@code codeOptions})과 같은 값을 본다(D-160).
+ * 해석기·카테고리·카테고리 목록은 {@link RuleCodeDomains} 에서 받는다 — 의사결정표 코드 칸 목록(view {@code codeOptions})과 같은 값을 본다(D-160).
  */
 @Component
 @Order(4)
@@ -33,12 +32,10 @@ public class CodeReferenceCheck implements RuleSaveCheck {
 
     private static final Set<String> VALUE_OPS = Set.of("EQ", "NE", "IN", "NOT_IN");
 
-    private final MasterCodeLedgerQueries ledger;
     private final RuleCodeDomains codeDomains;
     private final Clock clock;
 
-    public CodeReferenceCheck(MasterCodeLedgerQueries ledger, RuleCodeDomains codeDomains, Clock clock) {
-        this.ledger = ledger;
+    public CodeReferenceCheck(RuleCodeDomains codeDomains, Clock clock) {
         this.codeDomains = codeDomains;
         this.clock = clock;
     }
@@ -59,7 +56,7 @@ public class CodeReferenceCheck implements RuleSaveCheck {
             String op = c.op();
             if ("CODE_IN".equals(op)) {
                 String cate = str(c.cell().get("left"));
-                List<String> cates = catesByCode.computeIfAbsent(codeId, id -> ledger.cates(id).stream().map(r -> r.cateId()).toList());
+                List<String> cates = catesByCode.computeIfAbsent(codeId, id -> codeDomains.cates(id).stream().map(RuleCodeDomains.Cate::cateId).toList());
                 if (cate != null && !cates.contains(cate)) {
                     out.add(RuleCheckReport.cellIssue(RuleSaveIssueCode.CODE_CATE_MISSING, RuleCheckReport.ERROR, c.row().rowId(), var,
                             "카테고리 " + cate + " 이(가) 마루 코드 " + codeId + " 에 없다"));
