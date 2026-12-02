@@ -32,6 +32,7 @@
 
     역할 관리 중복 정리 (5단계, 2026-12-02, docs/perm-bench/role-copy-dedup/phase5-contract.md §3.3):
       - searchRoleCheck · searchRoleRank · searchRoleMap · checkRolePerms(grids perms) — bean commRoleMngCleanService
+      - saveCleanState · applyRoleClean(grids changes, previewYn Y = 미리보기) — 쓰기, bean commRoleMngCleanService
       - searchRoleCompare · searchMergePlan · searchSplitPlan · searchRolePerm — 작업대(commPermBench) 같은 이름 분기 별칭.
         권한 검사가 URL /oasis/commRoleMng/{action} 기준이라 작업대 권한 없는 운영자도 역할 관리에서 쓴다
 
@@ -80,6 +81,8 @@
       <bpmn:outgoing>flow_searchMergePlan</bpmn:outgoing>
       <bpmn:outgoing>flow_searchSplitPlan</bpmn:outgoing>
       <bpmn:outgoing>flow_searchRolePerm</bpmn:outgoing>
+      <bpmn:outgoing>flow_saveCleanState</bpmn:outgoing>
+      <bpmn:outgoing>flow_applyRoleClean</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
     <!-- ─────────── action: searchCmRole — 역할 마스터 그리드 조회 ─────────── -->
@@ -386,6 +389,42 @@
     <bpmn:endEvent id="endSearchRolePerm">
       <bpmn:incoming>flow_searchRolePerm_end</bpmn:incoming>
     </bpmn:endEvent>
+
+    <!-- ─────────── action: saveCleanState — TB_MCM_SEC_ROLE_CLEAN KEEP 넣기 · 지우기 (5단계 §3.3) ─────────── -->
+    <bpmn:sequenceFlow id="flow_saveCleanState" name="saveCleanState" sourceRef="actionGateway" targetRef="saveCleanStateTask" />
+    <bpmn:serviceTask id="saveCleanStateTask" name="정리 상태 저장 (그대로 둠 · 되돌리기)" camunda:class="commRoleMngCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="saveCleanState" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngCleanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_saveCleanState</bpmn:incoming>
+      <bpmn:outgoing>flow_saveCleanState_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_saveCleanState_end" sourceRef="saveCleanStateTask" targetRef="endSaveCleanState" />
+    <bpmn:endEvent id="endSaveCleanState">
+      <bpmn:incoming>flow_saveCleanState_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ─────────── action: applyRoleClean — params kind · targetRoleId · reason · previewYn · confirmLoss + grids.changes.rows → method param changes, 적용 엔진 + DONE 행 (5단계 §3.4) ─────────── -->
+    <bpmn:sequenceFlow id="flow_applyRoleClean" name="applyRoleClean" sourceRef="actionGateway" targetRef="applyRoleCleanTask" />
+    <bpmn:serviceTask id="applyRoleCleanTask" name="합치기 · 나누기 · 사용 안 함 적용" camunda:class="commRoleMngCleanService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="applyRoleClean" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngCleanRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_applyRoleClean</bpmn:incoming>
+      <bpmn:outgoing>flow_applyRoleClean_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="flow_applyRoleClean_end" sourceRef="applyRoleCleanTask" targetRef="endApplyRoleClean" />
+    <bpmn:endEvent id="endApplyRoleClean">
+      <bpmn:incoming>flow_applyRoleClean_end</bpmn:incoming>
+    </bpmn:endEvent>
   </bpmn:process>
 
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
@@ -653,6 +692,36 @@
       <bpmndi:BPMNEdge id="flow_searchRolePerm_end_di" bpmnElement="flow_searchRolePerm_end">
         <di:waypoint x="590" y="2580" />
         <di:waypoint x="640" y="2580" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="saveCleanStateTask_di" bpmnElement="saveCleanStateTask">
+        <dc:Bounds x="370" y="2700" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endSaveCleanState_di" bpmnElement="endSaveCleanState">
+        <dc:Bounds x="640" y="2722" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="applyRoleCleanTask_di" bpmnElement="applyRoleCleanTask">
+        <dc:Bounds x="370" y="2860" width="220" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endApplyRoleClean_di" bpmnElement="endApplyRoleClean">
+        <dc:Bounds x="640" y="2882" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_saveCleanState_di" bpmnElement="flow_saveCleanState">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="2740" />
+        <di:waypoint x="370" y="2740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_saveCleanState_end_di" bpmnElement="flow_saveCleanState_end">
+        <di:waypoint x="590" y="2740" />
+        <di:waypoint x="640" y="2740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_applyRoleClean_di" bpmnElement="flow_applyRoleClean">
+        <di:waypoint x="270" y="525" />
+        <di:waypoint x="270" y="2900" />
+        <di:waypoint x="370" y="2900" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_applyRoleClean_end_di" bpmnElement="flow_applyRoleClean_end">
+        <di:waypoint x="590" y="2900" />
+        <di:waypoint x="640" y="2900" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

@@ -13,6 +13,7 @@ import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
+import com.dongkuk.dmes.mcm.repository.SecRoleCleanRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
@@ -66,7 +67,9 @@ import java.util.Map;
                 SecUserMappingRepository.class,
                 // 역할 관리 저장 비슷함 사유 이력(5단계 S1)
                 SecPermHisRepository.class,
-                SecPermHisDtlRepository.class
+                SecPermHisDtlRepository.class,
+                // 역할 정리 상태(5단계 S4 commRoleMngCleanService — commRoleMng.service 스캔에 들어간다)
+                SecRoleCleanRepository.class
         }))
 @Import({
         SecMenuFldLovRepository.class,

@@ -32,7 +32,7 @@ public final class ObjPermCatalog {
         BTN.put("commPermBench", "apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchMergePlan,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar,searchSplitPlan,searchUserTeams");
         BTN.put("commPermMng", "cancel,lov,save,search,searchPermOne");
         BTN.put("commRoleGrpMng", "cancel,save,saveCmRoleGrpMap,search,searchCmRole,searchCmRoleGrpMap,searchCmRoleGrpMenu");
-        BTN.put("commRoleMng", "cancel,lov,save,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchObjectLov,searchRoleGroups");
+        BTN.put("commRoleMng", "applyRoleClean,cancel,checkRolePerms,lov,save,saveCleanState,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchMergePlan,searchObjectLov,searchRoleCheck,searchRoleCompare,searchRoleGroups,searchRoleMap,searchRolePerm,searchRoleRank,searchSplitPlan");
         BTN.put("commTeamStdMng", "saveTeamStd,searchHrApplyHist,searchTeamMembers,searchTeamStd,searchTeams");
         BTN.put("commUserMng", "commonUserDept,deleteCmUser,handover,pwdinit,reRegCmUser,regCmUser,regHrEvtUser,resume,retire,retryHrEvt,save,saveUserRoleGrp,saveUserRoleGrpCopy,search,searchActiveUserLov,searchDeptLov,searchHrEvt,searchOwned,searchRetirePreview,searchRoleGrp,searchUserRoleGrp,suspend,unlock");
         BTN.put("commUserRoleCopy", "save,search,searchUserList");

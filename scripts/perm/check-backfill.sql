@@ -39,7 +39,7 @@ WITH CAT AS (
     UNION ALL
     SELECT 'commRoleGrpMng', 'cancel,save,saveCmRoleGrpMap,search,searchCmRole,searchCmRoleGrpMap,searchCmRoleGrpMenu', NULL FROM DUAL
     UNION ALL
-    SELECT 'commRoleMng', 'cancel,lov,save,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchObjectLov,searchRoleGroups', NULL FROM DUAL
+    SELECT 'commRoleMng', 'applyRoleClean,cancel,checkRolePerms,lov,save,saveCleanState,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchMergePlan,searchObjectLov,searchRoleCheck,searchRoleCompare,searchRoleGroups,searchRoleMap,searchRolePerm,searchRoleRank,searchSplitPlan', NULL FROM DUAL
     UNION ALL
     SELECT 'commTeamStdMng', 'saveTeamStd,searchHrApplyHist,searchTeamMembers,searchTeamStd,searchTeams', NULL FROM DUAL
     UNION ALL
