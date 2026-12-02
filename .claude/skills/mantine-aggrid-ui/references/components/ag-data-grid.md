@@ -140,6 +140,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - MDM 메타가 없는 잎 열도 머리글 툴팁에 표시 머리글 이름이 기본으로 뜬다. 빈 이름(공백만 포함) 열·화면이 `headerTooltip`·`headerComponent` 를 준 열·메타 카드 열(글자·HTML 카드)은 제외한다. 끄려면 열에 `headerTooltip: ""`. 열 그룹 머리·No 열은 기본 툴팁이 없다.
 - 설명이 HTML(`descriptionHtml`)인 열은 머리글 칸 전체(`.ag-header-cell` — 글자 밖 빈 곳·정렬·필터·메뉴 아이콘 둘레 포함, 글자 머리글 툴팁과 같은 범위)에 마우스를 올리면 HTML 카드(최대 폭 640px, 마우스가 들어갈 수 있음, 150ms 유예·Escape 로 닫힘)가 ag-grid 머리글 툴팁과 같은 지연(`tooltipShowDelay`, 기본 500ms) 뒤 body 포털로 뜨고(위치는 캡션 글자 기준), 칸 안을 누르면 닫힌다(칸 안에서 옮겨 다니는 동안은 유지). 그리드 `tooltipInteraction` 은 쓰지 않아 셀 툴팁과 HTML 설명 열이 없는 그리드는 예전과 같다 — [mdm-meta](mdm-meta.md) §HTML 설명·상호작용 툴팁.
 - 포털 밖(단독 실행·시험)에서는 예전과 똑같다. 단 `header` 를 비우면 `key` 가 머리글이다.
+- 메타가 도착하면 캡션·툴팁은 열 정의에 한 렌더 늦게(`useDeferredValue`) 따로 커밋해 넣는다. 메타 응답과 ag-grid 의 첫 머리 그룹 칸 마운트가 한 커밋에 겹치면 StrictMode 재실행이 파기된 머리 그룹 ctrl 을 다시 붙여 `getProvidedColumnGroup` of null 로 죽기 때문이다(2026-12-02, `grid-mdm-group-strict.unit.test.ts`). 화면이 할 일은 없다.
 - 엑셀 내보내기처럼 화면이 `header` 를 직접 읽으면 `useResolvedGridColumns(columns)` 로 그리드와 같은 캡션을 받는다.
 
 ```tsx

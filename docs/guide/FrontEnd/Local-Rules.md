@@ -363,6 +363,7 @@ happy-dom 20.11 의 `NodeIterator` 는 지금 노드를 지우면 그 뒤 노드
 ag-grid 33 은 열 정의를 다시 받으면 머리 그룹 칸 ctrl 을 새로 만들고 옛 ctrl 을 파기한다(`column = null`). 머리 그룹 칸이 처음 붙는 커밋과 열 정의 교체가 겹치면, React 개발 모드(StrictMode)가 그 칸의 ref 를 다시 붙일 때 파기된 ctrl 을 불러 `Cannot read properties of null (reading 'getProvidedColumnGroup')` 로 탭 화면 전체가 오류 화면이 된다. 운영 빌드에서는 나지 않지만 dev 서버(로컬·e2e)는 막힌다. ruleEdit 에서 열 없는 룰에 첫 열을 적용할 때 실측했다.
 
 - `AgDataGrid` 의 열 정의는 **그리는 값이 바뀔 때만** 새로 만든다. 그리드 안 MDM 옵션(`useGridMdm`)은 칸 메타의 `loading` 만 바뀐 경우(404·꺼진 모듈·사전에 없는 칸)에는 앞 값을 그대로 둔다. 화면 쪽 규칙은 §20(`columns` 를 `useMemo` 로 만들고 deps 를 좁힌다)과 같다.
+- 메타가 실제로 도착해 캡션이 바뀌는 경우는 `AgDataGrid` 가 그 메타를 열 정의에 `useDeferredValue` 로 한 렌더 늦춰 넣는다(2026-12-02). 메타 응답 setState 가 ag-grid 의 머리 행 setState(첫 머리 그룹 칸 마운트)와 한 렌더로 묶여도 열 정의 교체는 다음 커밋으로 밀려, 앞 커밋의 StrictMode 재실행이 먼저 끝난다. 느린 PC(win30)에서 반쯤 나던 실패이고, 시험은 동기 `act` 로 마운트해 두 setState 를 같은 act 대기열에 쌓아 늘 재현한다.
 - 그룹 구조(묶음·변수 수)가 바뀌면 화면이 그리드를 `key` 로 새로 마운트한다(`DecisionTableCard` 의 `gridKey`). 마운트된 그룹 그리드에 다른 그룹 구조를 그대로 넘기지 않는다.
 - 시험은 StrictMode·`MdmMetaProvider`(fetch 404) 아래에서 그룹 머리까지 그린다. 공급자가 없으면 이 경로가 돌지 않아 시험이 통과해 버린다. 예: `shared/tests/unit/grid-mdm-group-strict.unit.test.ts`, `m-mdm/tests/dme/ruleEdit/decision-table-card.test.ts` 의 「포털 탭」 묶음.
 

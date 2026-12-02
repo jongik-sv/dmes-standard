@@ -7,6 +7,9 @@
  * `Cannot read properties of null (reading 'getProvidedColumnGroup')` 로 화면이 깨진다(2026-10-03 ruleEdit 첫 열 적용).
  * 메타가 없는 열(404·모듈 꺼짐·사전에 없음)도 처음엔 `loading` 이었다가 응답 뒤 없음으로 바뀐다 — 그리드는 `loading` 을 쓰지 않으므로
  * 그것만 바뀐 때는 열 정의를 다시 넣지 않아야 한다.
+ * 메타가 실제로 와서 캡션이 바뀌는 때는 열 정의를 다시 넣어야 한다. 그 메타 응답이 ag-grid 의 머리 행 setState(첫 머리 그룹 칸 마운트)와
+ * 한 렌더로 묶이면 같은 예외가 난다(느린 PC win30 에서 반쯤). AgDataGrid 는 열 정의에 메타를 useDeferredValue 로 한 렌더 늦춰 넣어
+ * 열 정의 교체를 다음 커밋으로 민다. 시험은 동기 act 로 마운트해 그 겹침을 늘 만든다(showMountThenMeta).
  */
 import { StrictMode, act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -56,11 +59,11 @@ describe("열 그룹 그리드 × MDM 메타 × StrictMode", () => {
     vi.unstubAllGlobals();
   });
 
-  const grid = (columns: GridColumn[], key: string, strict = true): ReactNode => {
+  const grid = (columns: GridColumn[], key: string, strict = true, extra: { mdmValidate?: boolean } = {}): ReactNode => {
     const g = createElement(
       MdmMetaProvider,
       { module: "mdm" },
-      createElement(AgDataGrid, { key, columns, rowKey: "id", data: [{ id: 1 }], columnSizing: "fixed" })
+      createElement(AgDataGrid, { key, columns, rowKey: "id", data: [{ id: 1 }], columnSizing: "fixed", ...extra })
     );
     return strict ? createElement(StrictMode, null, g) : g;
   };
@@ -75,6 +78,31 @@ describe("열 그룹 그리드 × MDM 메타 × StrictMode", () => {
       const all = e instanceof AggregateError ? e.errors : [e];
       for (const x of all) errors.push(String((x as Error)?.message ?? x));
     }
+  }
+  /**
+   * 머리 그룹 칸이 처음 붙는 커밋에 메타 도착을 겹친다(win30 처럼 느린 PC 에서 반쯤 나던 경우를 늘 낸다).
+   * 동기 act 는 렌더·효과만 비우고 매크로태스크를 돌리지 않는다. ag-grid 는 준비(ctrlsSvc ready)를 setTimeout 으로 알리고 그 뒤에야
+   * 머리 행·머리 그룹 칸을 만든다. 그래서 첫 act 뒤에는 머리 그룹 칸이 아직 없다. 다음 async act 가 기다리는 동안
+   * ag-grid 준비(→ 머리 행 setState)와 메타 응답(16ms 묶음 → fetch → useMdmColumns setState)이 함께 act 대기열에 쌓이고,
+   * act 가 끝날 때 한 렌더·한 커밋으로 처리된다. async act 로 마운트하면 빠른 PC 에서는 첫 act 안에서 머리 그룹 칸이 붙고 StrictMode 재실행까지 끝나
+   * 메타가 늦게 와 통과해 버린다.
+   */
+  async function showMountThenMeta(el: ReactNode): Promise<number> {
+    let groupsBeforeMeta = -1;
+    try {
+      act(() => root!.render(el));
+      groupsBeforeMeta = container.querySelectorAll(".ag-header-group-cell").length;
+      await act(async () => {
+        await settle(80);
+      });
+      await act(async () => {
+        await settle(40);
+      });
+    } catch (e) {
+      const all = e instanceof AggregateError ? e.errors : [e];
+      for (const x of all) errors.push(String((x as Error)?.message ?? x));
+    }
+    return groupsBeforeMeta;
   }
   const groupTexts = () => [...container.querySelectorAll(".ag-header-group-cell")].map((el) => el.textContent?.trim() ?? "");
   const headerTexts = () => [...container.querySelectorAll(".ag-header-cell-text")].map((el) => el.textContent);
@@ -102,6 +130,21 @@ describe("열 그룹 그리드 × MDM 메타 × StrictMode", () => {
   it("메타가 실제로 오면 그룹 안 잎 열 머리글이 MDM 캡션으로 바뀌고 예외가 없다", async () => {
     vi.stubGlobal("fetch", fakeMetaFetch({ columns: { TITLE } }).fn);
     await show(grid(groupColumns(true), "a"));
+    expect(errors).toEqual([]);
+    expect(headerTexts()).toContain("제목");
+  });
+
+  it("머리 그룹 칸이 처음 붙는 커밋에 메타가 같이 와도 예외가 없고 캡션이 바뀐다", async () => {
+    vi.stubGlobal("fetch", fakeMetaFetch({ columns: { TITLE } }).fn);
+    expect(await showMountThenMeta(grid(groupColumns(true), "a"))).toBe(0);
+    expect(errors).toEqual([]);
+    expect(groupTexts()).toEqual(expect.arrayContaining(["조건", "결과", "두께", "등급"]));
+    expect(headerTexts()).toContain("제목");
+  });
+
+  it("칸 검증(mdmValidate)을 켠 그리드도 머리 그룹 칸이 붙는 커밋에 메타가 와도 예외가 없다", async () => {
+    vi.stubGlobal("fetch", fakeMetaFetch({ columns: { TITLE } }).fn);
+    expect(await showMountThenMeta(grid(groupColumns(true), "a", true, { mdmValidate: true }))).toBe(0);
     expect(errors).toEqual([]);
     expect(headerTexts()).toContain("제목");
   });
