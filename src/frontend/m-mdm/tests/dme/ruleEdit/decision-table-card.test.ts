@@ -722,8 +722,17 @@ describe("DecisionTableCard 렌더", () => {
     expect(list, "후보 목록").toBeTruthy();
     expect([...list!.querySelectorAll("[role='option']")].map((li) => li.textContent)).toEqual(["A · A급", "S · 특급", "X"]);
     expect(list!.textContent).not.toContain("무관");
+    // ↑·↓ 는 후보를 옮긴다 — 표의 엑셀식 행 이동(editArrowNavigation)이 편집을 다른 행으로 옮기지 않는다(2026-12-02 사용자 지적).
+    const editor = cell().querySelector("input")!;
     await act(async () => {
-      list!.querySelector<HTMLElement>("[data-value='S']")!.click();
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    });
+    await settleGrid(container);
+    expect(cell().querySelector("input"), "1행 편집이 이어진다").not.toBeNull();
+    expect(cellOf(2).querySelector("input"), "2행으로 옮겨 가지 않는다").toBeNull();
+    expect(document.querySelector('[data-testid="grid-combo-list"] [aria-selected="true"]')?.getAttribute("data-value")).toBe("S");
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="S"]')!.click();
     });
     await settleGrid(container);
     expect(document.querySelector('[data-testid="grid-combo-list"]')).toBeNull();
