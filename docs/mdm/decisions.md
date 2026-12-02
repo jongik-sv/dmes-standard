@@ -1463,3 +1463,11 @@
 - **Rationale**: 사용자 결정(2026-12-02). 임시 열마다 컬럼·도메인을 만들지 않고 열 설정 한 칸으로 입력을 제한한다. 검사는 기존 저장 시 검사(`RuleSaveCheck`) 체계에 하나를 더하는 것이라 엔진·실행 경로를 바꾸지 않는다
 - **Reversible**: yes(칸을 비우면 제한이 없어진다. 컬럼은 NULL 허용)
 - **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-6, `RuleColumnsService.checkAllowLists`·`AllowListCheck`, 화면 `column-draft.ts checkAllowList`·`decision-table/columns.ts cellChoices`. 후속: 조건 열 열 조건(값 계산식)은 별도 작업
+
+## D-159 (2026-12-02T00:00:00Z)
+- **Phase**: build(도메인 관리 — 구조 변경)
+- **Decision needed**: 수정 중 종류·타입·단위 변경을 S01 로 늘 거부한다(D-057). 개발 서버에서 도메인을 만들고 고치다 보면 아직 아무도 쓰지 않는 도메인도 고칠 수 없다
+- **Decision made**: (1) 서버 설정 `mdm.domain.structure-change-allowed`(환경 변수 `MDM_DOMAIN_STRUCTURE_CHANGE_ALLOWED`)를 둔다. 기본 false, `application-local.yml`(맥·u12 원본 서버)·`application-dev.yml` 만 true. `application-wildfly.yml` 에는 두지 않는다(dev·prod 가 함께 읽는다) (2) 켜지면 S01 을 내지 않는다. 하위 도메인이 있으면 S07 로 거부한다(하위는 종류·타입·단위를 부모와 같게 두고, 단위가 빈 하위는 바뀐 단위를 말없이 상속받는다) (3) 구조 변경이면 경고 W07 에 참조 컬럼 수를 보인다 (4) `view` 응답에 `structureChangeAllowed` 를 실어 화면이 최상위 도메인 수정에서만 종류·타입·단위 칸을 연다. 하위 도메인은 S02 때문에 그대로 고정 (5) 운영(prod)은 지금처럼 S01 거부
+- **Rationale**: 사용자 결정(2026-12-02). 개발 서버는 도메인 정의를 다듬는 곳이라 구조 변경이 필요하고, 운영은 컬럼·전문의 뜻이 바뀌는 사고를 막아야 한다. D-057 의 거부 근거(참조 컬럼·하위 도메인 영향, 이관 단계 없음)는 운영에 그대로 둔다
+- **Reversible**: yes(설정을 false 로 두면 D-057 과 같다)
+- **Source**: 기능설계서 `screens/domainMng/domainMng_기능설계서.md` §6.2 S01·S07·W07, §7.3. `DomainRuleChecker.structural`, `DomainMngService.check`·`view`, 화면 `structure-lock.ts`. 관련 D-057·D-132

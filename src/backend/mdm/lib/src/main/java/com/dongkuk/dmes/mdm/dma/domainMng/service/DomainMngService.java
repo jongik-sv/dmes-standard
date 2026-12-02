@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import kr.dongkuk.maru.mdm.engine.expr.FunctionSets.Slot;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -87,6 +88,8 @@ public class DomainMngService {
     private final MetaRevisionRecorder recorder;
     private final EntityManager entityManager;
     private final TransactionTemplate tx;
+    /** 개발 환경에서 구조(종류·타입·단위) 변경 허용(D-159). 기본 거짓 — 운영은 S01 로 거부한다. */
+    private final boolean structureChangeAllowed;
 
     public DomainMngService(DomainTreeReader reader, DomainChainAssembler assembler, DomainRuleChecker checker,
                             DomainTestCaseRunner runner, DomainChangeClassifier classifier,
@@ -94,7 +97,8 @@ public class DomainMngService {
                             DomainImpactQueries queries,
                             MdmDomainImpactLookup impactLookup, MdmDomainRepository domainRepository,
                             MdmUnitRepository unitRepository, MetaRevisionRecorder recorder,
-                            EntityManager entityManager, PlatformTransactionManager transactionManager) {
+                            EntityManager entityManager, PlatformTransactionManager transactionManager,
+                            @Value("${mdm.domain.structure-change-allowed:false}") boolean structureChangeAllowed) {
         this.reader = reader;
         this.assembler = assembler;
         this.checker = checker;
@@ -109,6 +113,7 @@ public class DomainMngService {
         this.recorder = recorder;
         this.entityManager = entityManager;
         this.tx = new TransactionTemplate(transactionManager);
+        this.structureChangeAllowed = structureChangeAllowed;
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -168,6 +173,7 @@ public class DomainMngService {
         out.put("domain", domain);
         out.put("requiredVars", requiredVarRows(view == null ? List.of() : view.bizRequiredVars()));
         out.put("impact", impactTable(node.domainId(), snapshot));
+        out.put("structureChangeAllowed", structureChangeAllowed);
         return out;
     }
 
@@ -500,9 +506,13 @@ public class DomainMngService {
         DomainNode stored = requested.domainId() == null ? null : snapshot.find(requested.domainId()).orElse(null);
         DomainUnlinkMaterializer.Result materialized = materializer.materialize(stored, requested, snapshot);
         DomainDraft draft = materialized.draft();
-        List<DomainIssue> issues = new ArrayList<>(checker.check(draft, snapshot, facts()));
+        List<DomainIssue> issues = new ArrayList<>(checker.check(draft, snapshot, facts(), structureChangeAllowed));
         issues.addAll(runner.checkResultTypes(draft));
         DomainChangeClassifier.Classification classification = classifier.classify(stored, draft);
+        if (structureChangeAllowed && DomainChangeClassifier.STRUCTURAL.equals(classification.kind())) {
+            int columns = impactLookup.impact(stored.domainId()).referencingColumnIds().size();
+            issues.add(DomainIssue.of(DomainIssueCode.W07, "DOMAIN_KIND", "참조 컬럼 " + columns + "건"));
+        }
         if (DomainChangeClassifier.PARENT_CHANGE.equals(classification.kind())) {
             issues.add(parentImpact(stored, draft, snapshot));
             if (!materialized.fields().isEmpty()) {

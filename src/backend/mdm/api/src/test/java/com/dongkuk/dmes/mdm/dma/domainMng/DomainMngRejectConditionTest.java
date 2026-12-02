@@ -23,7 +23,9 @@ import org.springframework.test.context.ActiveProfiles;
  * 서비스 빈 직접 호출. 이 컨텍스트에는 메모리 {@code CodeLookup}(R10)과 비즈니스 함수 {@code THK_OK} 가 있다.
  * 코드 원장이 없는 컨텍스트(W02·수용 기준 2 양성 대조)는 {@link DomainMngWithoutCodeLedgerTest}.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
+        // 운영 규칙(S01) 시험 — local 프로필은 구조 변경을 허용하므로(D-159) 여기서 끈다. 허용 쪽은 DomainMngStructureChangeTest
+        properties = "mdm.domain.structure-change-allowed=false")
 @ActiveProfiles("local")
 @Import({DomainMngTestConfig.Functions.class, DomainMngTestConfig.Codes.class})
 class DomainMngRejectConditionTest extends DomainMngApiSupport {

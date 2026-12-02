@@ -60,6 +60,11 @@ mdm:
   recommend:
     stage1-top-n: ${MDM_RECOMMEND_STAGE1_TOP_N:5}
     stage2-top-n: ${MDM_RECOMMEND_STAGE2_TOP_N:5}
+  # ── 도메인 구조 변경(D-159, 2026-12-02) ──
+  # 참이면 수정 중 종류·타입·단위 변경을 S01 로 거부하지 않는다(하위 도메인이 있으면 S07 거부, 참조 컬럼은 W07 경고).
+  # 운영 기본은 반드시 false. local(맥·u12 원본 서버)·dev 프로필 파일만 켠다. wildfly 파일에는 두지 않는다(dev·prod 가 함께 읽는다).
+  domain:
+    structure-change-allowed: ${MDM_DOMAIN_STRUCTURE_CHANGE_ALLOWED:false}
   # ── 메타 변경 신호(ADR-0007 D2 개정, 2026-10-12) ──
   # 변경 기록(TB_MDM_META_REV)을 커밋한 뒤 업무 모듈에 POST {target}/internal/mdm/metaSignal 을 보내 곧바로 확인하게 한다(최선 노력).
   # targets 는 모듈 인스턴스 기준 주소 목록(쉼표). 비면 보내지 않고 모듈은 정기 확인(cactus.mdm.poll-interval, 기본 5분)으로만 따라온다.

@@ -97,6 +97,8 @@ export interface ViewResult {
   domain?: DomainDetail;
   requiredVars?: RequiredVarRow[];
   impact?: ImpactTable;
+  /** 개발 환경에서 구조(종류·타입·단위) 변경 허용(D-159). 운영은 false. */
+  structureChangeAllowed?: boolean;
 }
 
 export interface ValidateResult {
