@@ -7,6 +7,7 @@ import {
   condVars,
   defaultRow,
   effectivePolicy,
+  isCalcColumn,
   isExpressionColumn,
   isExprVar,
   normalRows,
@@ -43,7 +44,7 @@ export interface PreviewOptions {
 
 /** 룰 객체마다 한 번 만드는 준비물(design §6.13 성능). */
 interface Prepared {
-  conds: { v: RuleVarDef; cellVar: CellVariable; key: string; exprVar: boolean; expression: boolean; refs: string[] }[];
+  conds: { v: RuleVarDef; cellVar: CellVariable; key: string; exprVar: boolean; calc: boolean; expression: boolean; refs: string[] }[];
   always: string[];
   rows: RuleRowDef[];
   hasDefault: boolean;
@@ -62,8 +63,13 @@ function prepareRule(rule: RuleDef): Prepared {
         v,
         key,
         exprVar: isExprVar(v),
+        calc: isCalcColumn(v),
         expression: isExpressionColumn(v),
-        refs: isExprVar(v) ? (v.refVars ?? usedVariables(v.exprAst!)).map((n) => n.toUpperCase()) : [],
+        refs: isExprVar(v)
+          ? (v.refVars ?? usedVariables(v.exprAst!)).map((n) => n.toUpperCase())
+          : isCalcColumn(v)
+            ? usedVariables(v.grpCondAst!)
+            : [],
         cellVar: {
           name: key,
           dataType,
@@ -107,17 +113,18 @@ export function previewRule(rule: RuleDef, record: Record<string, EvalValue | nu
   try {
     scope = prepare(record);
     for (const c of p.conds) {
-      if (c.expression || c.exprVar || !c.v.varName) continue;
+      if (c.expression || c.exprVar || c.calc || !c.v.varName) continue;
       const v = convertForType(record[c.v.varName] ?? null, c.v.dataType);
       colValue.set(c.v.varId, v);
       scope[c.v.varName.toUpperCase()] = v;
     }
+    // 식 변수·계산식 조건 열(D-159)을 열 seq 순으로 — 읽는 변수가 NULL(또는 없음)이면 평가하지 않고 NULL.
     for (const c of p.conds) {
-      if (!c.exprVar) continue;
-      if (c.refs.some((n) => scope[n] === null)) {
+      if (!c.exprVar && !c.calc) continue;
+      if (c.refs.some((n) => (scope[n] ?? null) === null)) {
         colValue.set(c.v.varId, null);
       } else {
-        const out = evaluate(c.v.exprAst!, scope, { codeSets: opts.codeSets });
+        const out = evaluate(c.calc ? c.v.grpCondAst! : c.v.exprAst!, scope, { codeSets: opts.codeSets });
         if (out.kind === "fallback") fallbackCols.add(c.v.varId);
         else if (out.kind === "error") throw new PreviewError(out.code === "MISSING_KEY" ? "MISSING_KEY" : "EVALUATION_ERROR", out.message);
         else colValue.set(c.v.varId, convertForType(out.value, c.v.dataType));

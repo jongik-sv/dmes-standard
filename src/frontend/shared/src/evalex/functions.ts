@@ -246,6 +246,8 @@ export const FUNCTIONS: readonly FunctionDef[] = [
     "MDM",
     MDM_ARITY.INSTR,
   ),
+  // IN(v, a, b, ...) — v 가 뒤 값 가운데 하나와 EvalEx `==` 로 같으면 참(NULL 끼리 참, 타입이 다르면 거짓). NULL 인자를 받는다(D-159).
+  eager("IN", "safe", ([v, ...rest]) => rest.some((x) => switchEq(v, x)), "MDM", MDM_ARITY.IN),
   eager(
     "MASTER",
     { args: ["safe", "safe", "safe", "safe"] },

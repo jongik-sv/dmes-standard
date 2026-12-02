@@ -2777,6 +2777,211 @@
           }
         ]
       }
+    },
+    {
+      "id": "calc-cond-column",
+      "note": "D-159 계산식 조건 열 — 열 이름은 입력이 아니고(always·행 모두 제외, 대소문자 무시) 계산식이 읽는 입력이 그 열 자리에 always 로 들어간다 · IN 인자는 NULL 을 받아 선택 입력",
+      "rule": {
+        "ruleId": "CALC-COND-COLUMN",
+        "ruleKind": "DECISION",
+        "hitPolicy": "FIRST",
+        "vars": [
+          {
+            "varId": 1,
+            "varKind": "COND",
+            "dispType": "Equal",
+            "seq": 1,
+            "varName": "SPEC_CAT",
+            "exprVar": false,
+            "label": null,
+            "dataType": "STRING",
+            "scale": null
+          },
+          {
+            "varId": 2,
+            "varKind": "COND",
+            "dispType": "Equal",
+            "seq": 2,
+            "varName": "VIP",
+            "exprVar": false,
+            "label": null,
+            "dataType": "BOOLEAN",
+            "scale": null
+          },
+          {
+            "varId": 3,
+            "varKind": "COND",
+            "dispType": "1",
+            "seq": 3,
+            "varName": "CAT_LEN",
+            "exprVar": false,
+            "label": null,
+            "dataType": "NUMBER",
+            "scale": 0
+          },
+          {
+            "varId": 5,
+            "varKind": "COND",
+            "dispType": "1",
+            "seq": 4,
+            "varName": "QTY",
+            "exprVar": false,
+            "label": null,
+            "dataType": "NUMBER",
+            "scale": 0
+          },
+          {
+            "varId": 4,
+            "varKind": "RESULT",
+            "dispType": "Expression",
+            "seq": 1,
+            "varName": "R",
+            "exprVar": false,
+            "label": null,
+            "dataType": "NUMBER",
+            "scale": 2
+          }
+        ],
+        "meta": [
+          {
+            "varId": 1,
+            "resGrp": null,
+            "grpCond": "STR_LEFT(SPEC_NM, 3)"
+          },
+          {
+            "varId": 2,
+            "resGrp": null,
+            "grpCond": "IN(GRADE, \"A\", \"B\")"
+          },
+          {
+            "varId": 3,
+            "resGrp": null,
+            "grpCond": "STR_LENGTH(Spec_Cat) + QTY"
+          }
+        ],
+        "rows": [
+          {
+            "rowId": 1,
+            "seq": 1,
+            "rowKind": "NORMAL",
+            "cells": "{\"1\":{\"op\":\"EQ\",\"left\":\"ABC\"},\"2\":{\"op\":\"EQ\",\"left\":\"TRUE\"},\"3\":{\"op\":\"NA\"},\"5\":{\"op\":\"GT\",\"left\":\"0\"},\"4\":{\"expr\":\"CAT_LEN * 2 + PRICE\",\"ast\":{\"type\":\"INFIX_OPERATOR\",\"value\":\"+\",\"params\":[{\"type\":\"INFIX_OPERATOR\",\"value\":\"*\",\"params\":[{\"type\":\"VARIABLE_OR_CONSTANT\",\"value\":\"CAT_LEN\"},{\"type\":\"NUMBER_LITERAL\",\"value\":\"2\"}]},{\"type\":\"VARIABLE_OR_CONSTANT\",\"value\":\"PRICE\"}]}}}"
+          },
+          {
+            "rowId": 2,
+            "seq": 2,
+            "rowKind": "NORMAL",
+            "cells": "{\"1\":{\"op\":\"NA\"},\"2\":{\"op\":\"NA\"},\"3\":{\"op\":\"EQ\",\"left\":\"3\"},\"5\":{\"op\":\"NA\"},\"4\":{\"expr\":\"IF(IN(OPT_CD, \\\"A\\\"), QTY, 0)\",\"ast\":{\"type\":\"FUNCTION\",\"value\":\"IF\",\"params\":[{\"type\":\"FUNCTION\",\"value\":\"IN\",\"params\":[{\"type\":\"VARIABLE_OR_CONSTANT\",\"value\":\"OPT_CD\"},{\"type\":\"STRING_LITERAL\",\"value\":\"A\"}]},{\"type\":\"VARIABLE_OR_CONSTANT\",\"value\":\"QTY\"},{\"type\":\"NUMBER_LITERAL\",\"value\":\"0\"}]}}}"
+          }
+        ]
+      },
+      "asts": {
+        "STR_LEFT(SPEC_NM, 3)": {
+          "type": "FUNCTION",
+          "value": "STR_LEFT",
+          "params": [
+            {
+              "type": "VARIABLE_OR_CONSTANT",
+              "value": "SPEC_NM"
+            },
+            {
+              "type": "NUMBER_LITERAL",
+              "value": "3"
+            }
+          ]
+        },
+        "IN(GRADE, \"A\", \"B\")": {
+          "type": "FUNCTION",
+          "value": "IN",
+          "params": [
+            {
+              "type": "VARIABLE_OR_CONSTANT",
+              "value": "GRADE"
+            },
+            {
+              "type": "STRING_LITERAL",
+              "value": "A"
+            },
+            {
+              "type": "STRING_LITERAL",
+              "value": "B"
+            }
+          ]
+        },
+        "STR_LENGTH(Spec_Cat) + QTY": {
+          "type": "INFIX_OPERATOR",
+          "value": "+",
+          "params": [
+            {
+              "type": "FUNCTION",
+              "value": "STR_LENGTH",
+              "params": [
+                {
+                  "type": "VARIABLE_OR_CONSTANT",
+                  "value": "Spec_Cat"
+                }
+              ]
+            },
+            {
+              "type": "VARIABLE_OR_CONSTANT",
+              "value": "QTY"
+            }
+          ]
+        }
+      },
+      "types": {
+        "SPEC_NM": {
+          "dataType": "STRING",
+          "scale": null,
+          "domainId": "NAME20"
+        },
+        "GRADE": {
+          "dataType": "STRING",
+          "scale": null,
+          "domainId": "GRD_CD"
+        },
+        "QTY": {
+          "dataType": "NUMBER",
+          "scale": 0,
+          "domainId": "QTY"
+        },
+        "PRICE": {
+          "dataType": "NUMBER",
+          "scale": 2,
+          "domainId": "AMT"
+        },
+        "OPT_CD": {
+          "dataType": "STRING",
+          "scale": null,
+          "domainId": "NAME20"
+        }
+      },
+      "expect": {
+        "always": [
+          "SPEC_NM",
+          "GRADE",
+          "QTY"
+        ],
+        "rows": [
+          {
+            "rowId": 1,
+            "cond": "SPEC_CAT = ABC · VIP = TRUE · QTY > 0",
+            "required": [
+              "PRICE"
+            ],
+            "optional": []
+          },
+          {
+            "rowId": 2,
+            "cond": "CAT_LEN = 3",
+            "required": [
+              "QTY"
+            ],
+            "optional": [
+              "OPT_CD"
+            ]
+          }
+        ]
+      }
     }
   ]
 }

@@ -15,8 +15,8 @@ public final class FunctionSets {
             "STR_LENGTH", "STR_UPPER", "STR_LOWER", "STR_TRIM", "STR_LEFT", "STR_RIGHT", "STR_SUBSTRING",
             "STR_CONTAINS", "STR_STARTS_WITH", "STR_ENDS_WITH", "STR_MATCHES");
 
-    /** 엔진 모듈이 구현하는 커스텀 함수(06:443-444). */
-    public static final Set<String> MDM = Set.of("INSTR", "MASTER", "MASTER_AT");
+    /** 엔진 모듈이 구현하는 커스텀 함수(06:443-444). IN 은 D-159(2026-12-02)에 더했다. */
+    public static final Set<String> MDM = Set.of("INSTR", "MASTER", "MASTER_AT", "IN");
 
     /** 표준 칸용 = BASE ∪ MDM(06:443). */
     public static final Set<String> STANDARD = Set.of(
@@ -24,7 +24,7 @@ public final class FunctionSets {
             "ABS", "CEILING", "FLOOR", "SQRT", "ROUND", "MIN", "MAX", "SUM", "AVERAGE",
             "STR_LENGTH", "STR_UPPER", "STR_LOWER", "STR_TRIM", "STR_LEFT", "STR_RIGHT", "STR_SUBSTRING",
             "STR_CONTAINS", "STR_STARTS_WITH", "STR_ENDS_WITH", "STR_MATCHES",
-            "INSTR", "MASTER", "MASTER_AT");
+            "INSTR", "MASTER", "MASTER_AT", "IN");
 
     /** op-code 생성기가 만드는 텍스트에 나올 수 있는 함수(06:135-145·257). 생성기 회귀 테스트가 이 밖을 막는다. */
     public static final Set<String> GENERATED = Set.of("STR_MATCHES", "STR_STARTS_WITH", "STR_ENDS_WITH", "INSTR", "MASTER");
@@ -41,7 +41,7 @@ public final class FunctionSets {
         RULE_RESULT_EXPR(false, false),
         /** 식 변수(var_ast, 06:119). */
         RULE_EXPR_VAR(false, false),
-        /** 결과 열 그룹의 열 조건(grp_cond). */
+        /** 열 조건(grp_cond) — 결과 열 그룹의 열 고르기 조건, 조건 열이면 그 열 값을 계산하는 식(D-159). */
         RULE_GRP_COND(false, false);
 
         private final boolean businessFunctions;

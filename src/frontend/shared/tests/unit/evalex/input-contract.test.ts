@@ -131,4 +131,22 @@ describe("입력 계약", () => {
       [9, "기본 행"],
     ]);
   });
+
+  it("계산식 조건 열 이름은 입력이 아니고 그 식이 읽는 입력이 그 자리에 always 로 들어간다(D-159)", () => {
+    const rule: RuleDef = {
+      ruleId: "CALC",
+      ruleKind: "DECISION",
+      hitPolicy: "FIRST",
+      vars: [
+        cond(1, "EQUAL", "Cat", 1, { grpCondAst: ast("STR_LEFT(COIL_THK, 1)"), dataType: "STRING" }),
+        cond(2, "ONE", "CAT_N", 2, { grpCondAst: ast("STR_LENGTH(CAT) + COIL_WID"), dataType: "NUMBER" }),
+        result(3, "EXPRESSION", "PROD_WGT", 1),
+      ],
+      rows: [row(1, 1, { 1: { op: "EQ", left: "A" }, 2: { op: "NA" }, 3: E("CAT_N * SPEC_GRAV") })],
+    };
+    const c = computeInputContract(rule, resolveType);
+    expect(names(c.always)).toEqual(["COIL_THK", "COIL_WID"]);
+    expect(names(c.rows[0].required)).toEqual(["SPEC_GRAV"]);
+  });
 });
+

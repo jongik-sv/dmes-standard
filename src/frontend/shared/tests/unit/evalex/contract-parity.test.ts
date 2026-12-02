@@ -44,10 +44,15 @@ describe("evalex 계약 상수 = Java 계약", () => {
   it("MDM 함수 인자 수 = MdmFunction", () => {
     const src = java("MdmFunction.java");
     const arity: Record<string, [number, number]> = {};
-    for (const m of src.matchAll(/^\s*(INSTR|MASTER|MASTER_AT)\((\d+),\s*(\d+),/gm)) {
-      arity[m[1]] = [Number(m[2]), Number(m[3])];
+    for (const m of src.matchAll(/^\s*(INSTR|MASTER|MASTER_AT|IN)\((\d+),\s*(\d+|MdmFunction\.UNBOUNDED),/gm)) {
+      arity[m[1]] = [Number(m[2]), m[3] === "MdmFunction.UNBOUNDED" ? Infinity : Number(m[3])];
     }
-    expect(arity).toEqual({ INSTR: [...MDM_ARITY.INSTR], MASTER: [...MDM_ARITY.MASTER], MASTER_AT: [...MDM_ARITY.MASTER_AT] });
+    expect(arity).toEqual({
+      INSTR: [...MDM_ARITY.INSTR],
+      MASTER: [...MDM_ARITY.MASTER],
+      MASTER_AT: [...MDM_ARITY.MASTER_AT],
+      IN: [...MDM_ARITY.IN],
+    });
   });
 
   it("예약 이름 = ReservedNames", () => {
@@ -75,7 +80,7 @@ describe("evalex 계약 상수 = Java 계약", () => {
 
   it("NULL 인자 정책 표가 지원 함수를 모두 덮는다", () => {
     const names = FUNCTIONS.map((f) => f.name);
-    expect([...names].sort()).toEqual([...BASE_FUNCTIONS, "INSTR", "MASTER", "MASTER_AT"].sort());
+    expect([...names].sort()).toEqual([...BASE_FUNCTIONS, "INSTR", "MASTER", "MASTER_AT", "IN"].sort());
     for (const f of FUNCTIONS) {
       expect(f.nullPolicy, f.name).toBeDefined();
     }

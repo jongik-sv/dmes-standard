@@ -155,4 +155,27 @@ describe("적중 정책 미리보기", () => {
     expect(ok(previewRule(r, { MAT_CD: null })).hits).toEqual([{ rowId: 2, seq: 2 }]);
     expect(ok(previewRule(r, { MAT_CD: "XAB" })).hits).toEqual([{ rowId: 1, seq: 1 }]);
   });
+
+  it("계산식 조건 열은 열 seq 순으로 계산해 이름으로 읽고 읽는 입력이 NULL 이면 NULL 이다(D-159)", () => {
+    const r: RuleDef = {
+      ruleId: "CALC",
+      ruleKind: "DECISION",
+      hitPolicy: "FIRST",
+      vars: [
+        cond(7, "EQUAL", "spCat", 1, { grpCondAst: ast("STR_LEFT(MAT_CD, 2)"), dataType: "STRING" }),
+        cond(9, "EQUAL", "VIP", 2, { grpCondAst: ast('IN(SPCAT, "XA", "XB")'), dataType: "BOOLEAN" }),
+        result(8, "VALUE", "QLTY_GRD", 1),
+      ],
+      rows: [
+        row(1, 1, { 7: { op: "NA" }, 9: { op: "EQ", left: "TRUE" }, 8: { val: "A" } }),
+        row(2, 2, { 7: { op: "IS_NULL" }, 9: { op: "NA" }, 8: { val: "B" } }),
+        row(3, 3, { 7: { op: "NA" }, 9: { op: "NA" }, 8: { val: "C" } }),
+      ],
+    };
+    expect(ok(previewRule(r, { MAT_CD: "XAB" })).hits).toEqual([{ rowId: 1, seq: 1 }]);
+    expect(ok(previewRule(r, { MAT_CD: "YYY" })).hits).toEqual([{ rowId: 3, seq: 3 }]);
+    expect(ok(previewRule(r, { MAT_CD: null })).hits).toEqual([{ rowId: 2, seq: 2 }]);
+    const missing = previewRule(r, {});
+    expect(missing.kind === "error" && missing.code).toBe("MISSING_KEY");
+  });
 });

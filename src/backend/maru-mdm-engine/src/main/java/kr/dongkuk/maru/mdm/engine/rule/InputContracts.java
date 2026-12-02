@@ -28,7 +28,8 @@ import kr.dongkuk.maru.mdm.engine.spi.Nullable;
  * {@code computeInputContract}·{@code alwaysNames}, {@code null-safety.ts} 의 {@code nullSafety} 를 함수 경계·순회 순서 그대로
  * 옮겼다. 두 구현이 같은지는 한 벌 코퍼스({@code contract/input-contract-corpus.json})를 JUnit·Vitest 가 함께 읽어 확인한다(I28).
  *
- * <p>always = 조건 열 변수(seq 순) + 식 변수 참조 + Expression 조건 셀 참조 + 열 조건 참조, 룰 결과 변수 제외.
+ * <p>always = 조건 열 변수(seq 순) + 식 변수 참조 + 계산식 조건 열 식 참조 + Expression 조건 셀 참조 + 열 조건 참조, 룰 결과 변수·
+ * 계산식 조건 열 이름 제외(D-159 — 계산식 열 이름은 룰 안에서 만드는 값이라 입력이 아니다. 행 계약에서도 뺀다).
  * rows = NORMAL 행(seq 순) 뒤 DEFAULT 행. 행마다 결과 셀 AST 의 필수·선택 변수와 사람이 읽는 조건 요약(cond).
  * 셀·식 AST 는 {@code Map}(AstExporter 모양) 그대로 읽는다.
  */
@@ -60,7 +61,7 @@ public final class InputContracts {
             }
             return t;
         };
-        Set<String> excluded = resultNames(vars);
+        Set<String> excluded = excludedNames(vars);
         List<RuleVar> results = resultVars(vars);
         List<RowContract> out = new ArrayList<>();
         for (RuleRow r : normalRows(rows)) {
@@ -75,7 +76,7 @@ public final class InputContracts {
 
     /** 입력 계약 always 의 변수 이름(첫 등장 순, 대문자로 견주고 처음 나온 표기를 싣는다). */
     public static List<String> alwaysNames(List<RuleVar> vars, List<RuleRow> rows) {
-        Set<String> excluded = resultNames(vars);
+        Set<String> excluded = excludedNames(vars);
         List<String> names = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         List<RuleRow> normal = normalRows(rows);
@@ -92,6 +93,12 @@ public final class InputContracts {
             } else if (isExprVar(v)) {
                 for (String n : v.refVars() != null ? v.refVars() : usedVariables(v.exprAst())) {
                     pushUnique(names, seen, n, excluded);
+                }
+            } else if (isCalcColumn(v)) {
+                if (v.grpCondAst() != null) {
+                    for (String n : usedVariables(v.grpCondAst())) {
+                        pushUnique(names, seen, n, excluded);
+                    }
                 }
             } else if (truthy(v.varName())) {
                 pushUnique(names, seen, v.varName(), excluded);
@@ -152,6 +159,17 @@ public final class InputContracts {
         return out;
     }
 
+    /** 입력이 아닌 이름 — 룰 결과 변수 + 계산식 조건 열 이름(D-159) — 대문자. */
+    private static Set<String> excludedNames(List<RuleVar> vars) {
+        Set<String> out = resultNames(vars);
+        for (RuleVar v : condVars(vars)) {
+            if (isCalcColumn(v)) {
+                out.add(upper(v.varName()));
+            }
+        }
+        return out;
+    }
+
     private static void pushUnique(List<String> list, Set<String> seen, String name, Set<String> excluded) {
         String u = upper(name);
         if (seen.contains(u) || excluded.contains(u)) {
@@ -188,6 +206,15 @@ public final class InputContracts {
     /** 입력 순서에서 첫 DEFAULT 행. */
     private static Optional<RuleRow> defaultRow(List<RuleRow> rows) {
         return rows.stream().filter(r -> r.rowKind() == RowKind.DEFAULT).findFirst();
+    }
+
+    /**
+     * 계산식 조건 열인가(D-159) — Expression 이 아닌 조건 열에 변수 이름과 열 조건(grp_cond)이 함께 있으면 열 조건은 그 열 값을 계산하는 식이다.
+     * 엔진 판정({@code RuleEvaluator})·입력 계약·화면({@code rule-model.ts isCalcColumn})이 같은 판정을 쓴다.
+     */
+    public static boolean isCalcColumn(RuleVar v) {
+        return v.varKind() == VarKind.COND && v.dispType() != DispType.EXPRESSION && truthy(v.varName())
+                && (truthy(v.grpCond()) || v.grpCondAst() != null);
     }
 
     private static boolean isExprVar(RuleVar v) {
@@ -305,6 +332,7 @@ public final class InputContracts {
             "COALESCE", (i, count) -> i < count - 1 ? ARG_SAFE : ARG_INHERIT,
             "STR_CONTAINS", (i, count) -> ARG_SAFE,
             "INSTR", (i, count) -> ARG_INHERIT,
+            "IN", (i, count) -> ARG_SAFE,
             "MASTER", args(ARG_SAFE, ARG_SAFE, ARG_SAFE, ARG_SAFE),
             "MASTER_AT", args(ARG_SAFE, ARG_SAFE, ARG_SAFE, ARG_SAFE, ARG_SAFE));
 

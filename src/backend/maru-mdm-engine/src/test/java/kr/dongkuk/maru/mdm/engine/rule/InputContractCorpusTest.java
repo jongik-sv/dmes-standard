@@ -134,6 +134,9 @@ class InputContractCorpusTest {
             if (kind == VarKind.RESULT && m != null) {
                 resGrp = blankToNull(text(m, "resGrp"));
                 grpCond = blankToNull(text(m, "grpCond"));
+            } else if (kind == VarKind.COND && !nameless && m != null) {
+                // 계산식 조건 열(D-159) — 조건 열의 열 조건은 그 열 값을 계산하는 식이다.
+                grpCond = blankToNull(text(m, "grpCond"));
             }
             out.add(new RuleVar(
                     varId, kind, disp,

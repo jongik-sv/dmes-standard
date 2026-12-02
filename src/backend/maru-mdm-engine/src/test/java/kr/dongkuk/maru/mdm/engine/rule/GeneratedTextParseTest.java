@@ -156,9 +156,15 @@ class GeneratedTextParseTest {
 
         // 최소 인자는 파싱·평가된다.
         assertDoesNotThrow(() -> run(call(f.name(), f.minArgs())), f + " 최소");
-        assertDoesNotThrow(() -> run(call(f.name(), f.maxArgs())), f + " 최대");
-        // 최소 - 1 은 파싱 거부, 최대 + 1 은 파싱 또는 평가에서 거부.
+        // 최소 - 1 은 파싱 거부.
         assertThrows(ParseException.class, () -> run(call(f.name(), f.minArgs() - 1)), f + " 최소-1");
+        if (f.unbounded()) {
+            // 최대 인자 수 제한이 없으면 넉넉한 개수만 본다(IN, D-159).
+            assertDoesNotThrow(() -> run(call(f.name(), f.minArgs() + 8)), f + " 가변");
+            return;
+        }
+        assertDoesNotThrow(() -> run(call(f.name(), f.maxArgs())), f + " 최대");
+        // 최대 + 1 은 파싱 또는 평가에서 거부.
         Exception e = assertThrows(Exception.class, () -> run(call(f.name(), f.maxArgs() + 1)), f + " 최대+1");
         assertTrue(e instanceof ParseException || e instanceof EvaluationException, e.toString());
     }

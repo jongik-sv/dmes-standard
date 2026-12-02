@@ -87,7 +87,7 @@ final class RuleEvaluator {
         final List<Slot> slots;
         final List<Violation> violations = new ArrayList<>();
         final List<EngineWarning> warnings = new ArrayList<>();
-        /** EvalEx 값 맵 = ctx + EVAL_TS + _V<id> (+ DERIVE 결과). 영속 ctx 에는 EVAL_TS·_V 를 넣지 않는다. */
+        /** EvalEx 값 맵 = ctx + EVAL_TS + _V<id> + 계산식 열 값 (+ DERIVE 결과). 영속 ctx 에는 EVAL_TS·_V·계산식 값을 넣지 않는다. */
         Map<String, Object> values;
         Map<String, Integer> groupChoices = Map.of();
         /** 조건 셀 식 텍스트 → 참·거짓. 레코드 한 건 판정 동안만 산다(값 맵이 레코드마다 다르다). */
@@ -150,8 +150,16 @@ final class RuleEvaluator {
 
         // -------------------------------------------------------------- 2단계
 
+        /**
+         * 식 변수({@code _V<id>})와 계산식 조건 열(D-159)을 열 seq 순으로 한 번 계산한다. 계산식 열은 열 조건(grp_cond) 식을 평가해
+         * 변수 이름으로 값 맵에만 넣는다(영속 ctx·결과에는 넣지 않는다). 읽는 변수 가운데 NULL(또는 값 맵에 없음)이 있으면 평가하지 않고 NULL.
+         */
         void expressionVariables() {
             for (RuleVar v : condColumns) {
+                if (InputContracts.isCalcColumn(v)) {
+                    calcColumn(v);
+                    continue;
+                }
                 if (v.varName() != null || v.exprText() == null || !isExpressionVariableDisp(v.dispType())) {
                     continue;
                 }
@@ -166,6 +174,30 @@ final class RuleEvaluator {
                 }
                 values.put(name, value);
             }
+        }
+
+        private void calcColumn(RuleVar v) {
+            boolean nullRef = false;
+            for (String ref : runner.usedVariables(v.grpCond())) {
+                nullRef |= valueIgnoreCase(ref) == null;
+            }
+            Object value = nullRef ? null
+                    : evaluateValue(v.grpCond(), v.dataType(), Stage.ROW_SELECT, null, v.varName(), "계산식 조건 열 " + v.varName());
+            values.put(v.varName(), value);
+        }
+
+        /** 값 맵에서 이름을 대소문자 무시로 찾는다 — EvalEx 변수 조회와 같은 규칙(계산식 이름은 소문자를 쓸 수 있다). */
+        private Object valueIgnoreCase(String name) {
+            Object v = values.get(name);
+            if (v != null || values.containsKey(name)) {
+                return v;
+            }
+            for (Map.Entry<String, Object> e : values.entrySet()) {
+                if (e.getKey().equalsIgnoreCase(name)) {
+                    return e.getValue();
+                }
+            }
+            return null;
         }
 
         private boolean isExpressionVariableDisp(DispType d) {

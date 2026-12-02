@@ -121,8 +121,10 @@ function toRuleDef(src: ContractSource, asts: AstByText, pending: string[]): Rul
         if (text && !pending.includes(text)) pending.push(text);
       }
     }
-    if (v.varKind === "RESULT") {
-      out.resGrp = m?.resGrp?.trim() ? m.resGrp : null;
+    // 결과 열 그룹의 열 조건, 또는 계산식 조건 열(D-159 — Expression 이 아닌 조건 열의 열 조건은 그 열 값을 계산하는 식)
+    const calc = v.varKind === "COND" && v.dispType !== "Expression" && !v.exprVar;
+    if (v.varKind === "RESULT") out.resGrp = m?.resGrp?.trim() ? m.resGrp : null;
+    if (v.varKind === "RESULT" || calc) {
       const text = m?.grpCond?.trim() ?? "";
       if (text) {
         const a = asts[text];
