@@ -56,15 +56,13 @@ export function cellEditable(v: ResolvedVar, key: CellKey, row: GridRow, editabl
   if (row.rowKind === "DEFAULT") return false; // 기본 행의 조건 칸은 비운 채 잠근다
   const cell: CellObj | undefined = row.cells[v.varId];
   if (v.dispType === "Expression") {
-    // 식 칸은 늘 — 무관이어도 식을 적으면 풀리고, 비우면 무관이 된다. 무관은 켜기만 한다(끌 때 채울 식이 없다).
-    // 나중에 더한 열은 기존 행에 셀이 없다 — 식을 넣거나 무관을 켜면 applyCellEdit 가 셀을 만든다(저장은 모든 조건 칸을 요구한다).
-    if (key === "na") return cell?.op !== "NA";
+    // 식 칸은 늘 — 무관이어도 식을 적으면 풀리고, 비우면 무관이 된다(무관 체크 칸은 두지 않는다, 2026-12-02).
+    // 나중에 더한 열은 기존 행에 셀이 없다 — 식을 넣으면 applyCellEdit 가 셀을 만든다(저장은 모든 조건 칸을 요구한다).
     return key === "expr";
   }
   if (v.dispType === "Equal") {
-    if (key === "na") return true;
-    // 나중에 더한 열은 기존 행에 셀이 없다 — 값을 넣으면 applyCellEdit 가 EQ 셀을 만든다.
-    return key === "left" && cell?.op !== "NA";
+    // 값 칸 하나 — 값을 넣으면 =, 비우면 무관(2026-12-02, 무관 체크 칸 없앰). 셀이 없는 행도 값을 넣으면 applyCellEdit 가 만든다.
+    return key === "left";
   }
   if (key === "op") return true;
   if (!cell || isNoValueOp(cell.op)) return false;
@@ -123,7 +121,7 @@ function cellText(cell: CellObj | undefined, key: CellKey): unknown {
   }
 }
 
-/** 변수 열의 칸 목록 — 2 타입 OP·하한·상한, 1 타입 OP·값, Equal 무관·값, Expression 조건 무관·식, 결과 값 또는 식. */
+/** 변수 열의 칸 목록 — 2 타입 OP·하한·상한, 1 타입 OP·값, Equal 값(빈 칸 = 무관), Expression 조건 식(빈 칸 = 무관), 결과 값 또는 식. */
 export function leafKeys(v: ResolvedVar): Array<{ key: CellKey; header: string }> {
   if (v.varKind === "RESULT") return v.dispType === "Expression" ? [{ key: "expr", header: "식" }] : [{ key: "val", header: "값" }];
   switch (v.dispType) {
@@ -134,15 +132,9 @@ export function leafKeys(v: ResolvedVar): Array<{ key: CellKey; header: string }
         { key: "right", header: "상한" },
       ];
     case "Equal":
-      return [
-        { key: "na", header: "무관" },
-        { key: "left", header: "값" },
-      ];
+      return [{ key: "left", header: "값" }];
     case "Expression":
-      return [
-        { key: "na", header: "무관" },
-        { key: "expr", header: "식" },
-      ];
+      return [{ key: "expr", header: "식" }];
     default:
       return [
         { key: "op", header: "OP" },
@@ -389,22 +381,6 @@ function cellRules(v: ResolvedVar, isSelectedRow?: (rowId: number) => boolean): 
   return rules;
 }
 
-function naCheckbox(ctx: TableColumnContext, v: ResolvedVar) {
-  return (value: unknown, row: Record<string, unknown>): ReactNode => {
-    const src = sourceRow(row);
-    if (src.rowKind === "DEFAULT") return null;
-    const enabled = cellEditable(v, "na", src, ctx.editable);
-    return createElement("input", {
-      type: "checkbox",
-      "aria-label": `무관 ${v.label || v.varName || v.varId}`,
-      "data-testid": `dt-na-${src.rowId}-${v.varId}`,
-      checked: value === true,
-      disabled: !enabled,
-      onChange: (e: { target: { checked: boolean } }) => ctx.onEdit(src.rowId, v.varId, "na", e.target.checked),
-    });
-  };
-}
-
 function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): GridColumn {
   const grpNote = meta?.resGrp?.trim() ? (meta.grpCond?.trim() ? `열 조건 ${meta.grpCond.trim()}` : "기본 열(열 조건 없음)") : null;
   const tooltip = [v.description, v.domainName, grpNote].filter((s): s is string => !!s).join(" · ");
@@ -429,12 +405,10 @@ function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): Grid
         key: fieldOf(v.varId, key),
         meta: false,
         header,
-        width: key === "op" ? 110 : key === "na" ? 56 : key === "expr" ? 260 : 96,
+        width: key === "op" ? 110 : key === "expr" ? 260 : 96,
         // Number 변수의 값 칸(값·하한·상한·결과값)은 오른쪽 정렬 — OP·식 칸은 글이라 왼쪽.
-        align: key === "na" ? "center" : v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
-        editable: key === "na" ? false : (row) => cellEditable(v, key, sourceRow(row), ctx.editable),
-        // 무관 칸은 체크 상자라 글자 필터가 맞지 않는다 — 정렬(체크 먼저·나중)만 둔다.
-        ...(key === "na" ? { filter: false as const } : {}),
+        align: v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
+        editable: (row) => cellEditable(v, key, sourceRow(row), ctx.editable),
         ...(v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? { comparator: numericCompare } : {}),
         cellClassRules: cellRules(v, ctx.isSelectedRow),
         headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
@@ -445,7 +419,6 @@ function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): Grid
         col.cellEditorValueLabels = labels;
         col.comparator = opCompare(ops);
       }
-      if (key === "na") col.render = naCheckbox(ctx, v);
       return col;
     }),
   };
