@@ -149,9 +149,23 @@ export function splitComboTokens(text: string): { done: string[]; last: string }
   return { done: parts.map((p) => p.trim()).filter((p) => p !== ""), last };
 }
 
-/** 콤보 편집기가 그리드 대신 다루는 키(열 정의 `suppressKeyboardEvent`) — 편집 중 ↑·↓·Enter. Escape(취소)·Tab 은 그리드가 다룬다. */
+/**
+ * 글자를 친 뒤 Enter 가 고를 후보(2026-12-02 사용자: 「Enter 를 치면 가장 위에 있는 것」) — 친 글자와 값이 똑같은 후보가 있으면 그것,
+ * 없으면 걸러진 목록의 맨 위. 친 글자가 비었거나 걸러진 후보가 없으면 -1(Enter = 친 글자 그대로).
+ */
+export function comboDefaultActive(shown: readonly ComboCellOption[], query: string): number {
+  const q = query.trim().toLowerCase();
+  if (!q || shown.length === 0) return -1;
+  const exact = shown.findIndex((o) => o.value.toLowerCase() === q);
+  return exact >= 0 ? exact : 0;
+}
+
+/**
+ * 콤보 편집기가 그리드 대신 다루는 키(열 정의 `suppressKeyboardEvent`) — 편집 중 ↑·↓·Enter·Tab. Escape(취소)는 그리드가 다룬다.
+ * Tab 은 Enter 와 같다(2026-12-02 사용자) — 고른 후보를 저장하고 그 칸에서 편집을 끝낸다(다음 칸으로 넘어가지 않는다).
+ */
 export function comboSuppressesKey(params: { editing: boolean; event: KeyboardEvent }): boolean {
-  return params.editing && (params.event.key === "ArrowUp" || params.event.key === "ArrowDown" || params.event.key === "Enter");
+  return params.editing && (params.event.key === "ArrowUp" || params.event.key === "ArrowDown" || params.event.key === "Enter" || params.event.key === "Tab");
 }
 
 const COMBO_LIST_STYLE: CSSProperties = {
@@ -176,6 +190,8 @@ const COMBO_LIST_STYLE: CSSProperties = {
  * - 목록에 없는 값도 그대로 적을 수 있다(자유 입력). 후보를 누르면 그 값을 바로 저장하고 편집을 끝낸다.
  * - 처음에는 후보 전부를 보이고 지금 값을 표시한다. 글자를 치면 값·라벨에 그 글자가 든 후보만 남긴다.
  * - ↑·↓ 로 후보를 옮기고 Enter 로 저장한다(고른 후보가 없으면 친 글자). Escape 는 그리드가 편집을 취소한다.
+ * - 글자를 치면 걸러진 목록의 맨 위(친 글자와 값이 똑같은 후보가 있으면 그것)를 미리 고른다 — Enter 가 그 후보를 저장한다(2026-12-02).
+ *   걸러진 후보가 없으면 Enter 는 친 글자를 그대로 저장한다.
  * - 칸을 떠나면(포커스 이동) 그리드가 친 글자를 저장한다 — 글자를 칠 때마다 `onValueChange` 로 넘기기 때문이다(v33 계약).
  * - 목록은 셀에 잘리지 않게 body 에 띄운다. 목록을 눌러도 입력 칸의 포커스를 잃지 않는다(mousedown 기본 동작을 막는다).
  * - `tokens`(쉼표 목록 칸): 마지막 쉼표 뒤 글자로만 거르고, 이미 적은 값은 목록에서 뺀다. 후보를 고르면 마지막 조각을 그 값으로 바꾸고
@@ -196,13 +212,18 @@ export const ComboCellEditor = function ComboCellEditor(props: {
   const [text, setText] = useState(start.text);
   const [typed, setTyped] = useState(start.typed);
   const options = props.options ?? [];
-  const split = tokens ? splitComboTokens(text) : null;
-  const shown = split
-    ? filterComboOptions(options, split.last).filter((o) => !split.done.includes(o.value))
-    : typed
-      ? filterComboOptions(options, text)
-      : options;
-  const [active, setActive] = useState(() => (start.typed ? -1 : options.findIndex((o) => o.value === start.text)));
+  /** 글자 t 일 때 보일 후보와 거르는 글자(쉼표 목록은 마지막 조각). */
+  const view = (t: string, wasTyped: boolean) => {
+    const sp = tokens ? splitComboTokens(t) : null;
+    if (sp) return { sp, query: sp.last, shown: filterComboOptions(options, sp.last).filter((o) => !sp.done.includes(o.value)) };
+    return { sp, query: wasTyped ? t : "", shown: wasTyped ? filterComboOptions(options, t) : options };
+  };
+  const { sp: split, shown } = view(text, typed);
+  const [active, setActive] = useState(() => {
+    if (!start.typed) return options.findIndex((o) => o.value === start.text);
+    const v = view(start.text, true);
+    return comboDefaultActive(v.shown, v.query);
+  });
   // 마우스를 올린 후보는 색만 칠한다 — Enter 가 고르는 후보(active)는 ↑·↓ 로만 옮긴다.
   // (후보를 누른 뒤 포인터가 목록 위에 남아 있으면 그 자리 후보가 Enter 에 덧붙던 문제, 2026-12-02 브라우저 확인)
   const [hover, setHover] = useState(-1);
@@ -300,7 +321,8 @@ export const ComboCellEditor = function ComboCellEditor(props: {
         onChange={(e) => {
           setText(e.target.value);
           setTyped(true);
-          setActive(-1);
+          const v = view(e.target.value, true);
+          setActive(comboDefaultActive(v.shown, v.query));
           // ★v33: 친 글자를 바로 넘긴다(칸을 떠나면 그리드가 이 값을 저장). 쉼표 목록은 끝의 빈 조각을 뗀다.
           props.onValueChange?.(tokens ? trimListEnd(e.target.value) : e.target.value);
         }}
@@ -311,7 +333,7 @@ export const ComboCellEditor = function ComboCellEditor(props: {
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
             setActive((a) => Math.max(a - 1, -1));
-          } else if (e.key === "Enter") {
+          } else if (e.key === "Enter" || e.key === "Tab") {
             e.preventDefault();
             const picked = active >= 0 && active < shown.length ? shown[active].value : null;
             if (tokens) commit(picked != null ? withPicked(picked) : trimListEnd(text));

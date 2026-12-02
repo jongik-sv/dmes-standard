@@ -89,7 +89,7 @@ describe("ComboCellEditor", () => {
     const { input, onValueChange, stopEditing } = mount();
     type(input, "cgl");
     expect(listValues()).toEqual(["82", "83"]);
-    expect(activeValue()).toBeNull();
+    expect(activeValue()).toBe("82"); // 걸러진 맨 위를 미리 고른다
     type(input, "ZZ");
     expect(onValueChange).toHaveBeenLastCalledWith("ZZ");
     expect(listValues()).toEqual([]);
@@ -101,9 +101,9 @@ describe("ComboCellEditor", () => {
   it("↑·↓ 로 후보를 옮기고 Enter 로 그 후보의 값을 저장한다", () => {
     const { input, onValueChange, stopEditing } = mount({ value: "" });
     type(input, "8");
+    expect(activeValue()).toBe("82"); // 맨 위를 미리 고른다
     key(input, "ArrowDown");
-    expect(activeValue()).toBe("82");
-    key(input, "ArrowDown");
+    expect(activeValue()).toBe("83");
     key(input, "ArrowDown"); // 끝에서 멈춘다
     expect(activeValue()).toBe("83");
     key(input, "ArrowUp");
@@ -111,6 +111,35 @@ describe("ComboCellEditor", () => {
     key(input, "Enter");
     expect(onValueChange).toHaveBeenLastCalledWith("82");
     expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+
+  it("글자를 쳐 거른 뒤 Enter 는 맨 위 후보를 저장한다 — 친 글자와 값이 똑같은 후보가 있으면 그것(2026-12-02 사용자)", () => {
+    const first = mount({ value: "" });
+    type(first.input, "cgl");
+    key(first.input, "Enter");
+    expect(first.onValueChange).toHaveBeenLastCalledWith("82");
+    act(() => root?.unmount());
+    root = createRoot(host);
+    const exact = mount({ value: "", options: [{ value: "KS-3-CGCH-Z12", label: "KS-3-CGCH-Z12 · Z12" }, { value: "KS-3-CGCH", label: "KS-3-CGCH · 기본" }] });
+    type(exact.input, "ks-3-cgch");
+    expect(activeValue()).toBe("KS-3-CGCH");
+    key(exact.input, "Enter");
+    expect(exact.onValueChange).toHaveBeenLastCalledWith("KS-3-CGCH");
+  });
+
+  it("Tab 은 Enter 와 같다 — 맨 위 후보를 저장하고 편집을 끝낸다(2026-12-02 사용자)", () => {
+    const { input, onValueChange, stopEditing } = mount({ value: "" });
+    type(input, "cgl");
+    key(input, "Tab");
+    expect(onValueChange).toHaveBeenLastCalledWith("82");
+    expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+
+  it("쉼표 목록 칸도 마지막 조각을 쳐 거른 뒤 Enter 는 맨 위 후보로 그 조각을 바꿔 저장한다", () => {
+    const { input, onValueChange } = mount({ value: "", options: [{ value: "CC", label: "CC" }, { value: "CD", label: "CD" }], tokens: true });
+    type(input, "CC, c");
+    key(input, "Enter");
+    expect(onValueChange).toHaveBeenLastCalledWith("CC, CD");
   });
 
   it("후보를 누르면 바로 저장하고 편집을 끝낸다 — 누를 때 입력 칸 포커스를 뺏지 않는다", () => {
@@ -262,13 +291,13 @@ describe("combo 열 정의", () => {
     expect(defs.map((d) => d.suppressKeyboardEvent)).toEqual([undefined, undefined]);
   });
 
-  it("편집 중 ↑·↓·Enter 만 그리드에서 뺀다", () => {
+  it("편집 중 ↑·↓·Enter·Tab 만 그리드에서 뺀다", () => {
     const ev = (k: string) => new KeyboardEvent("keydown", { key: k });
     expect(comboSuppressesKey({ editing: true, event: ev("ArrowDown") })).toBe(true);
     expect(comboSuppressesKey({ editing: true, event: ev("ArrowUp") })).toBe(true);
     expect(comboSuppressesKey({ editing: true, event: ev("Enter") })).toBe(true);
     expect(comboSuppressesKey({ editing: true, event: ev("Escape") })).toBe(false);
-    expect(comboSuppressesKey({ editing: true, event: ev("Tab") })).toBe(false);
+    expect(comboSuppressesKey({ editing: true, event: ev("Tab") })).toBe(true); // Tab = Enter(2026-12-02)
     expect(comboSuppressesKey({ editing: false, event: ev("Enter") })).toBe(false);
   });
 });
