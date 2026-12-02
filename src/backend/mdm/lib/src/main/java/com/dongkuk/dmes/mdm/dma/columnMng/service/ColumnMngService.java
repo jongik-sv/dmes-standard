@@ -95,13 +95,15 @@ public class ColumnMngService {
     private final ColumnDomainDetailReader domainDetailReader;
     private final MetaRevisionRecorder recorder;
     private final ColumnEffectiveTypes effectiveTypes;
+    private final ColumnCodeRef codeRef;
 
     public ColumnMngService(MdmColumnRepository columnRepository, MdmColumnSystemRepository columnSystemRepository,
                             MdmDomainRepository domainRepository, MdmTermRepository termRepository, JdbcTemplate jdbc,
                             MdmStdAdminGuard guard, ObjectProvider<MaruIdNamespace> maruIdNamespaces,
                             ColumnDomainDetailReader domainDetailReader, MetaRevisionRecorder recorder,
-                            ColumnEffectiveTypes effectiveTypes) {
+                            ColumnEffectiveTypes effectiveTypes, ColumnCodeRef codeRef) {
         this.effectiveTypes = effectiveTypes;
+        this.codeRef = codeRef;
         this.columnRepository = columnRepository;
         this.columnSystemRepository = columnSystemRepository;
         this.domainRepository = domainRepository;
@@ -428,9 +430,12 @@ public class ColumnMngService {
         // 7. 컬럼 저장
         // 기본 타입 — 도메인을 고른 컬럼은 도메인 값만 쓴다(기본 칸은 저장하지 않는다, NULL). 검사는 4 에서 끝났다
         boolean hasDomain = req.getDomainId() != null;
-        String baseType = hasDomain ? null : trimToNull(req.getDataType());
-        Integer baseLength = hasDomain ? null : req.getLength();
-        Integer baseScale = hasDomain ? null : req.getScale();
+        boolean codeColumn = ColumnCodeRef.KIND.equals(trimToNull(req.getRefKind()));
+        // 코드 컬럼(D-162) — 도메인 대신 마루 코드를 가리킨다. 물리 타입은 문자, 길이는 마루 코드의 CODE_LEN
+        String baseType = hasDomain ? null : codeColumn ? MdmDataType.STRING.name() : trimToNull(req.getDataType());
+        Integer baseLength = hasDomain ? null : codeColumn
+                ? codeRef.codeLen(trimToNull(req.getRefTarget())).orElse(req.getLength()) : req.getLength();
+        Integer baseScale = hasDomain || codeColumn ? null : req.getScale();
         MdmColumn column;
         String oldPhysName = null;
         Long oldDomainId = null;
@@ -556,13 +561,28 @@ public class ColumnMngService {
         if (req.getDomainId() != null && !domainRepository.existsById(req.getDomainId())) {
             throw invalid("도메인을 찾을 수 없습니다");
         }
-        if (req.getDomainId() == null) {
+        boolean codeColumn = ColumnCodeRef.KIND.equals(trimToNull(req.getRefKind()));
+        if (codeColumn && req.getDomainId() != null) {
+            throw invalid("마루 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다");
+        }
+        if (req.getDomainId() == null && !codeColumn) {
             validateBaseType(trimToNull(req.getDataType()), req.getLength(), req.getScale());
         }
         String refKind = trimToNull(req.getRefKind());
         String refTarget = trimToNull(req.getRefTarget());
-        if (refKind != null && !REF_KIND_MASTER.equals(refKind)) {
-            throw invalid("참조 종류는 비우거나 MASTER 여야 합니다");
+        if (refKind != null && !REF_KIND_MASTER.equals(refKind) && !ColumnCodeRef.KIND.equals(refKind)) {
+            throw invalid("참조 종류는 비우거나 MASTER·CODE 여야 합니다");
+        }
+        if (ColumnCodeRef.KIND.equals(refKind)) {
+            if (refTarget == null) {
+                throw invalid("참조 대상(마루 코드)은 참조 종류가 CODE 일 때 필수입니다");
+            }
+            switch (codeRef.check(refTarget, trimToNull(req.getRefCateId()))) {
+                case INVALID_CODE -> throw invalid("마루 코드 '" + refTarget + "' 가 없거나 RELEASED 버전이 없습니다");
+                case INVALID_CATEGORY -> throw invalid("카테고리 '" + trimToNull(req.getRefCateId())
+                        + "' 는 마루 코드 '" + refTarget + "' 의 RELEASED 버전에서 유효하지 않습니다");
+                default -> { }
+            }
         }
         if (refKind == null && (refTarget != null || trimToNull(req.getRefCateId()) != null)) {
             throw invalid("참조 종류가 비면 참조 대상·참조 카테고리도 비워야 합니다");
