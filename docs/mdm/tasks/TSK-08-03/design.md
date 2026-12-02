@@ -143,7 +143,7 @@ diff 는 서버가 view 응답에 `baseVars` 를 추가해 화면이 같은 함�
 
 - 원자 적용: 거부 줄 1개 포함 요청 → 예외, native query 로 var·row cells 가 **한 건도 안 바뀜**.
 - 신규 열 var_id 발급: `LAST_VAR_ID`+1 갱신·재사용 금지(같은 번호 재발급 시도 거부는 발급기 기존 테스트에 맡김).
-- 표시 타입·조건 변수 변경 열 → 그 열의 셀 키가 cells JSON 에서 사라진다(자동 변환 없음). 삭제 열 → 열+셀 함께 삭제.
+- 표시 타입·조건 변수 변경 열 → 그 열의 셀 키가 cells JSON 에서 사라진다(자동 변환 없음). 단, 변수는 그대로 두고 op 칸 표시 타입끼리(Equal · 1 · 2) 바꾸면 새 타입에 맞는 칸(Equal 은 = · 무관, 1 은 구간 op 밖, 2 는 모두)은 남기고 맞지 않는 칸만 지운다(2026-12-02 — 1 → Equal 로 = 칸까지 모두 지워지던 일). 삭제 열 → 열+셀 함께 삭제.
 - seq 재배열: 조건끼리·결과끼리 1..n, UX_TB_MDM_RULE_VAR_SEQ 위반 없음.
 - 그룹 검사 전부: FIRST·UNIQUE 외 거부(PRIORITY·COLLECT·ANY·DERIVE), 그룹 열 2개 미만 거부, 그룹 내 데이터 타입 불일치 거부,
   res_grp 값이 그룹 밖 결과 변수 var_name 과 같으면 거부, 기본 열(grp_cond NULL)이 그룹 내 마지막 seq 가 아니면 거부·둘 이상 거부,
@@ -228,7 +228,7 @@ BPMN 을 고쳤으면 `.claude/skills/bpmn-skill/SKILL.md` 검증을, Flyway 는
 | 5 | 결과 열 그룹: FIRST·UNIQUE 에서만. 그룹 열 ≥2·그룹 내 데이터 타입 일치·`res_grp` 값은 그룹 밖 결과 var_name 과 불가. 기본 열(grp_cond NULL)은 그룹마다 마지막 seq 하나까지만. 그룹 아닌 열의 grp_cond 거부 | `RuleColumnsServiceTest`(그룹 케이스 전부), `column-draft.test.ts` |
 | 6 | 입력 계약은 저장하지 않는 계산값(엔티티·칼럼·마이그레이션 추가 금지). 필수/선택은 AST NULL 가드 분석으로, 사전 `required` 불사용 | `contract-view.test.ts` + "이 작업에서 Flyway 파일·엔티티 필드가 늘지 않았다" 는 Verify 감사 항목 |
 | 7 | var_id·row_id·case_id 는 TB_MDM_RULE 카운터로 발급, 한 번 쓴 번호 재사용 금지(버전 복사 시 유지) | `DefaultMdmRuleIdIssuer` 기존 테스트 + `RuleColumnsServiceTest`(신규 열 발급) |
-| 8 | 표시 타입·조건 열 변수를 바꾸면 그 열의 셀을 비운다(자동 변환 없음) | `RuleColumnsServiceTest`, `column-draft.test.ts`(알림) |
+| 8 | 표시 타입·조건 열 변수를 바꾸면 그 열의 셀을 비운다(자동 변환 없음). Equal · 1 · 2 끼리는 새 타입에 맞지 않는 칸만 비운다(2026-12-02) | `RuleColumnsServiceTest`, `column-draft.test.ts`(알림) |
 | 9 | 파싱은 서버 EvalEx 단일 진원: 저장 시 1회 파싱→AST 생성, 텍스트와 AST 는 같은 UPDATE, 화면 JS 파서·재파싱 금지 | `RuleColumnsServiceTest`(grp_cond AST 일치), `expr-field.test.ts`(파싱은 서버 호출만) |
 | 10 | JPA 가 DB 기본값을 덮으므로 `collectAgg` 등 기본값은 저장 로직이 명시(COLLECT 결과열 'LIST') | `RuleColumnsServiceTest`(저장 후 COLLECT_AGG='LIST' 실측) |
 | 11 | `ResolvedVar` 칼럼 고정·파사드 `@Transactional` 금지·BPMN 서비스 구조·`grids.rows` 전송(B4) 유지 | 기존 `RuleEditService` 계열 테스트, oasis-contract-check, bpmn-skill 검증 |

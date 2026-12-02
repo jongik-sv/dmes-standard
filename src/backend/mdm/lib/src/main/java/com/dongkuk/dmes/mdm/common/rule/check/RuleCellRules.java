@@ -45,6 +45,30 @@ public final class RuleCellRules {
     private RuleCellRules() {
     }
 
+    /** op 로 칸을 적는 조건 표시 타입 — 서로 바꿀 때 새 타입에 맞는 칸은 그대로 둔다(2026-12-02). */
+    private static final Set<String> OP_DISPS = Set.of("Equal", "1", "2");
+
+    /** 두 조건 표시 타입이 모두 op 칸이면 참 — 열 표시 타입을 바꿀 때 칸을 옮길 수 있다. */
+    public static boolean opDispTypes(String from, String to) {
+        return OP_DISPS.contains(from) && OP_DISPS.contains(to);
+    }
+
+    /**
+     * 조건 칸이 그 표시 타입의 op 자리에 맞으면 참({@link #opAllowed} 의 표시 타입 단계와 같다) — Equal 은 = · 무관, 1 은 구간 op 밖, 2 는 모두.
+     * 데이터 타입은 보지 않는다(열 변수가 같으면 바뀌지 않는다).
+     */
+    public static boolean fitsDispType(String disp, Map<String, Object> cell) {
+        String op = cell == null ? null : str(cell.get("op"));
+        if (op == null || !OP_DISPS.contains(disp)) {
+            return false;
+        }
+        return switch (disp) {
+            case "Equal" -> op.equals("EQ") || op.equals("NA");
+            case "1" -> !RANGE_OPS.contains(op);
+            default -> true;
+        };
+    }
+
     /** 조건 셀. Expression 조건 열은 op 가 NA 이거나 식이 있는지만 본다(식 검사는 {@link RuleExpressionChecks}). */
     public static Result condition(ResolvedVar var, Map<String, Object> cell) {
         Map<String, Object> out = new LinkedHashMap<>(cell);

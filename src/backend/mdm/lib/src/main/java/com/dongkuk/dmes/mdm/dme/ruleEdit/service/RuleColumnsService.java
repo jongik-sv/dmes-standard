@@ -13,6 +13,7 @@ import com.dongkuk.dmes.mdm.common.rule.RuleCellsCodec;
 import com.dongkuk.dmes.mdm.common.rule.RuleQueries;
 import com.dongkuk.dmes.mdm.common.rule.RuleScreenSupport;
 import com.dongkuk.dmes.mdm.common.rule.RuleVarTypeResolver;
+import com.dongkuk.dmes.mdm.common.rule.check.RuleCellRules;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckInput;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckInput.DraftRow;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckReport;
@@ -509,10 +510,13 @@ public class RuleColumnsService implements RuleEditSavePart {
     /**
      * 표시 타입·조건 변수 변경 열의 셀 비움(불변 8)·삭제 열 제거·산출 식 셀 반영. 새로 생기거나 셀을 비운 Expression 조건 열은 NORMAL 행을
      * 무관({@code {"op":"NA"}})으로 채운다(2026-09-28) — 표 저장은 모든 조건 칸을 요구하므로, 식을 적은 행만 조건이 걸리게 한다.
+     * 변수는 그대로 두고 op 칸 표시 타입끼리(Equal · 1 · 2) 바꾸면 새 타입에 맞는 칸은 남기고 맞지 않는 칸만 비운다(2026-12-02 — 1 → Equal
+     * 로 바꿔 = 칸까지 모두 지워지던 일).
      */
     private void updateCells(String id, BigDecimal ver, List<Line> lines, List<Line> kept, Map<Line, Integer> finalIds,
                              Map<Integer, MdmRuleVar> current, boolean derive) {
         Set<Integer> clear = new HashSet<>();
+        Map<Integer, String> convert = new LinkedHashMap<>();
         for (Line line : lines) {
             RuleColumnsSaveRequest req = line.req;
             if (req.isNew()) {
@@ -524,8 +528,18 @@ public class RuleColumnsService implements RuleEditSavePart {
             }
             MdmRuleVar old = current.get(req.varId());
             boolean cond = "COND".equals(req.varKind());
-            if (old != null && (!old.getDispType().equals(req.dispType()) || (cond && !Objects.equals(old.getVarName(), req.varName())))) {
+            if (old == null) {
+                continue;
+            }
+            boolean renamed = cond && !Objects.equals(old.getVarName(), req.varName());
+            if (renamed) {
                 clear.add(req.varId());
+            } else if (!old.getDispType().equals(req.dispType())) {
+                if (cond && RuleCellRules.opDispTypes(old.getDispType(), req.dispType())) {
+                    convert.put(req.varId(), req.dispType());
+                } else {
+                    clear.add(req.varId());
+                }
             }
         }
         Set<Integer> naFill = new HashSet<>();
@@ -543,7 +557,7 @@ public class RuleColumnsService implements RuleEditSavePart {
                 }
             }
         }
-        if (clear.isEmpty() && exprs.isEmpty() && naFill.isEmpty()) {
+        if (clear.isEmpty() && convert.isEmpty() && exprs.isEmpty() && naFill.isEmpty()) {
             return;
         }
         List<MdmRuleRow> changed = new ArrayList<>();
@@ -555,6 +569,13 @@ public class RuleColumnsService implements RuleEditSavePart {
             boolean dirty = false;
             for (Integer varId : clear) {
                 if (cells.remove(varId) != null) {
+                    dirty = true;
+                }
+            }
+            for (Map.Entry<Integer, String> e : convert.entrySet()) {
+                Map<String, Object> cell = cells.get(e.getKey());
+                if (cell != null && !RuleCellRules.fitsDispType(e.getValue(), cell)) {
+                    cells.remove(e.getKey());
                     dirty = true;
                 }
             }

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   COLUMN_RULES,
   applyColumnDraft,
+  fitsDispType,
   checkColumnDraft,
   columnDragBlocked,
   columnDraftStorageKey,
@@ -329,12 +330,29 @@ describe("원자 적용(불변 2)과 알림 3종(불변 8)", () => {
     expect(res.notices).toEqual([{ kind: "NEW_COL", varName: "NEW_RES", count: 0 }]);
   });
 
-  it("표시 타입을 바꾼 열은 셀을 비운다는 알림(칸 수)을 낸다", () => {
+  it("1 → Equal 은 새 타입에 맞지 않는 칸 수만 알린다(GT 2칸, 무관 1칸은 남는다)", () => {
     const rows = load();
     const changed = edit(rows, keyOf(rows, "COIL_WID"), { dispType: "Equal" });
     const res = applyColumnDraft(changed, ctxOf(view()));
     expect(res.ok).toBe(true);
-    if (res.ok) expect(res.notices).toEqual([{ kind: "CELLS_CLEARED", varName: "COIL_WID", count: 3 }]);
+    if (res.ok) expect(res.notices).toEqual([{ kind: "CELLS_CLEARED", varName: "COIL_WID", count: 2, partial: true }]);
+  });
+
+  it("1 → 2 처럼 모든 칸이 새 타입에 맞으면 알림이 없다", () => {
+    const rows = load();
+    const res = applyColumnDraft(edit(rows, keyOf(rows, "COIL_WID"), { dispType: "2" }), ctxOf(view()));
+    expect(res.ok && res.notices).toEqual([]);
+  });
+
+  it("fitsDispType — Equal 은 = · 무관, 1 은 구간 op 밖, 2 는 모두, Expression·op 없는 칸은 아니다", () => {
+    expect(fitsDispType("Equal", { op: "EQ", left: "4" })).toBe(true);
+    expect(fitsDispType("Equal", { op: "NA" })).toBe(true);
+    expect(fitsDispType("Equal", { op: "IS_NULL" })).toBe(false);
+    expect(fitsDispType("1", { op: "IN", list: ["A"] })).toBe(true);
+    expect(fitsDispType("1", { op: "<= 변수 <", left: "1", right: "2" })).toBe(false);
+    expect(fitsDispType("2", { op: "<= 변수 <", left: "1", right: "2" })).toBe(true);
+    expect(fitsDispType("Expression", { op: "NA" })).toBe(false);
+    expect(fitsDispType("1", { expr: "A > 1" })).toBe(false);
   });
 
   it("조건 변수를 바꾼 열도 셀을 비우지만 변수명이 같으면 알림이 없다", () => {
