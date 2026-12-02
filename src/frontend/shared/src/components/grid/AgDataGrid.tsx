@@ -16,6 +16,7 @@ import type {
   GetRowIdParams,
   RowDragEndEvent,
   ColumnState,
+  ITooltipParams,
 } from "ag-grid-community";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import { shallowEqualObject, useStableArray } from "./grid-stable-input";
@@ -32,7 +33,7 @@ import { MessageModal } from "../modal";
 import { GridHeaderContextMenu } from "./GridHeaderContextMenu";
 import { gridRowIdOf } from "./field-errors";
 import { useGridMdm, mdmHeaderLabelSignature } from "./grid-mdm";
-import { buildColumnDefs, hasEditableColumn, resolveRowDrag } from "./column-defs";
+import { buildColumnDefs, hasEditableColumn, resolveRowDrag, rowTooltipText } from "./column-defs";
 import { displayedRowKeys, useRowCursor } from "./row-cursor";
 import { useGridSelection } from "./useGridSelection";
 import { useGridRowDropZones } from "./useGridRowDropZones";
@@ -280,21 +281,24 @@ function AgDataGridInner({
         (params.node?.rowIndex ?? -1) + 1,
       // 표시 순서라 빠른 검색에서 뺀다 — 넣으면 "1" 이 모든 행의 번호에 걸린다.
       getQuickFilterText: () => "",
-      tooltipValueGetter: () => "",
     };
     return [noCol, ...defs];
   }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, sortWithRowDrag, stableIsRowDraggable, rowNumber, mdm, issuesEnabled, cellIssue, gridFilter.filterColumns]);
 
-  // 셀 툴팁 — 말줄임된 긴 값을 확인하도록 셀 값을 ag-grid 툴팁으로 띄운다. 잘림 여부는 보지 않아 짧은 값도 뜬다(값 검증 오류 칸은 열 정의의 getter 가 오류 문구를 먼저 띄운다).
-  // 지연은 그리드 tooltipShowDelay(기본 GRID_TOOLTIP_SHOW_DELAY_MS), 열에서 끄려면 GridColumn.tooltip=false.
+  // 셀 값 툴팁은 기본으로 없다(2026-12-02) — 칸에 보이는 값을 다시 띄우지 않는다. 머리글 툴팁·값 검증 오류 문구는 열 정의가 단다.
+  // 행에 `{열 key}_TOOLTIP` 필드가 있으면(쿼리가 툴팁 문구까지 실어 보냄) 그 칸의 툴팁으로 띄운다 — 화면이 열에 아무것도 주지 않아도 된다.
+  // 긴 글이 잘리는 칸은 GridColumn.tooltip=true(값), 코드값 풀이 같은 문구는 tooltip=(value, row) => 문구. 지연은 그리드 tooltipShowDelay(기본 GRID_TOOLTIP_SHOW_DELAY_MS).
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: effectiveSortable,
       resizable: true,
       wrapHeaderText,
       autoHeaderHeight,
-      tooltipValueGetter: (params: { value?: unknown }) =>
-        params.value == null ? "" : String(params.value),
+      tooltipValueGetter: (params: ITooltipParams) =>
+        rowTooltipText(
+          params.data as Record<string, unknown> | undefined,
+          params.colDef && "field" in params.colDef ? params.colDef.field : undefined
+        ),
     }),
     [effectiveSortable, wrapHeaderText, autoHeaderHeight]
   );

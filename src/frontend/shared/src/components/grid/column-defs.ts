@@ -102,6 +102,32 @@ function filterColDef(col: GridColumn): Partial<ColDef> {
   };
 }
 
+/** 행에 실어 보내는 셀 툴팁 필드의 꼬리 — 열 key 가 `USER_ID` 면 행의 `USER_ID_TOOLTIP` 이 그 칸의 툴팁이다. */
+export const ROW_TOOLTIP_SUFFIX = "_TOOLTIP";
+
+/** 행이 실어 온 칸 툴팁(`{열 key}_TOOLTIP`). 없거나 빈 값이면 빈 문구. */
+export function rowTooltipText(row: Record<string, unknown> | null | undefined, key: string | undefined): string {
+  if (!row || !key) return "";
+  const v = row[key + ROW_TOOLTIP_SUFFIX];
+  return v == null ? "" : String(v);
+}
+
+/**
+ * 셀 툴팁 문구. 앞에서부터 처음 나온 빈 문구가 아닌 것:
+ * 화면 함수(`tooltip: (value, row) => 문구`) → 행의 `{key}_TOOLTIP` → `tooltip: true` 면 셀 값. 모두 없으면 빈 문구(툴팁 없음).
+ */
+export function cellTooltipText(col: GridColumn, value: unknown, row: Record<string, unknown> | undefined): string {
+  const tip = col.tooltip;
+  if (typeof tip === "function") {
+    const text = tip(value, row ?? {});
+    if (text) return text;
+  }
+  const fromRow = rowTooltipText(row, col.key);
+  if (fromRow) return fromRow;
+  if (tip === true) return value == null ? "" : String(value);
+  return "";
+}
+
 /** 잎 열 하나 → ag-grid ColDef. */
 function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
   const sortableOn = opts.sortable && (!opts.rowDragField || !!opts.sortWithRowDrag);
@@ -210,8 +236,8 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
     : cellClassRulesProp;
   const issueTooltip = issueOf
     ? {
-        tooltipValueGetter: (params: { node?: { id?: string | null } | null; value?: unknown }) =>
-          issueOf(params) ?? (col.tooltip === false || params.value == null ? "" : String(params.value)),
+        tooltipValueGetter: (params: { node?: { id?: string | null } | null; value?: unknown; data?: unknown }) =>
+          issueOf(params) ?? cellTooltipText(col, params.value, params.data as Record<string, unknown> | undefined),
       }
     : null;
   const headerName = columnCaption(col, opts.mdm);
@@ -283,7 +309,14 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
     rowDrag,
     ...(mdmTooltip ?? {}),
     ...(htmlLabel ?? {}),
-    ...(col.tooltip === false ? { tooltipValueGetter: () => "" } : {}),
+    // 셀 툴팁은 기본으로 없다 — 칸에 보이는 값을 그대로 다시 띄울 필요가 없다(2026-12-02). 긴 글이 잘리는 칸은 `tooltip: true`,
+    // 화면이 정한 문구(코드값 풀이 등)는 `tooltip: (value, row) => 문구`. 행의 `{key}_TOOLTIP` 은 열 정의 없이 그리드 기본 열 정의(AgDataGrid)가 띄운다.
+    ...(col.tooltip
+      ? {
+          tooltipValueGetter: (params: { value?: unknown; data?: unknown }) =>
+            cellTooltipText(col, params.value, params.data as Record<string, unknown> | undefined),
+        }
+      : {}),
     ...(issueTooltip ?? {}),
     ...(opts.filter ? filterColDef(col) : {}),
     cellRenderer: col.render

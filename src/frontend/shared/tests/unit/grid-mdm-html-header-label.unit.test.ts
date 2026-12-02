@@ -192,10 +192,11 @@ describe("AgDataGrid — HTML 설명 머리글 라벨 포털 카드(실제 그�
     vi.restoreAllMocks();
   });
 
+  // 셀 툴팁은 기본으로 없다(2026-12-02) — 「기타」 열은 셀 툴팁 모양(비상호작용) 시험용으로 켠다.
   const COLUMNS: GridColumn[] = [
     { key: "title" },
     { key: "noticeBody" },
-    { key: "etc", header: "기타", meta: false },
+    { key: "etc", header: "기타", meta: false, tooltip: true },
   ];
   const DATA = [
     { title: "T1", noticeBody: "B1", etc: "E1" },

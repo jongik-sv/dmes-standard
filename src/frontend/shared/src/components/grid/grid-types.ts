@@ -25,8 +25,14 @@ export interface GridColumn {
   headerAlign?: "left" | "center" | "right";
   type?: "string" | "number" | "boolean";
   sortable?: boolean;
-  /** false 면 이 칸의 마우스오버 툴팁(셀 값)을 끈다 — 값이 화면 표시용이 아닌 render 전용 칸에 쓴다. */
-  tooltip?: boolean;
+  /**
+   * 셀 툴팁. 기본은 없음 — 칸에 보이는 값을 다시 띄우지 않는다(2026-12-02).
+   * - 행에 `{key}_TOOLTIP` 필드가 있으면(예: 쿼리가 `USER_ID_TOOLTIP` 을 실어 보냄) 이 prop 없이도 그 문구를 띄운다.
+   * - `true`: 셀 값을 그대로 띄운다. 긴 글이 잘리는 칸(사유·설명)에 쓴다. 행의 `{key}_TOOLTIP` 이 있으면 그것이 먼저다.
+   * - 함수 `(value, row) => 문구`: 화면이 정한 문구를 띄운다(코드값의 뜻·풀이 등). 빈 문구·null 이면 행의 `{key}_TOOLTIP` 으로, 그것도 없으면 툴팁이 없다.
+   * 값 검증 오류 문구 툴팁은 이 값과 상관없이 먼저 뜬다. 머리글 툴팁은 `headerTooltip` 이 정한다.
+   */
+  tooltip?: boolean | ((value: unknown, row: Record<string, unknown>) => string | null | undefined);
   render?: (value: unknown, row: Record<string, unknown>) => React.ReactNode;
   /** 인라인 편집 허용 여부.
    * true → 모든 행 편집 가능, false → 모든 행 편집 불가, 함수 → 행별 동적 판단. */

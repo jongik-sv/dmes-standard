@@ -2603,6 +2603,14 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - 행번호: `rowNumber` 는 맨 앞에 "No" 열(폭 56)을 둔다. 정렬하면 다시 매겨지는 표시 순서다.
 - 열 그룹: `GridColumn.children` 이 있으면 그 항목은 열 그룹이고 잎만 데이터 열이다. 모든 열 그룹에는 `marryChildren: true` 가 늘 붙는다 — 머리글 끌기로 잎이 그룹 밖으로 나가거나 남의 열이 그룹 사이에 끼면 ag-grid 가 거절한다. 그룹 아래 잎에는 `lockPinned: true` 가 붙어 머리글 끌기로 고정 구역에 넣을 수 없다(정의에 적은 `pinned` 는 적용된다). 둘 다 개인화 여부와 무관하고 화면이 줄 것은 없다.
 - 행 드래그: `rowDragField`(손잡이 열 key)와 `onRowOrderChange(orderedKeys)` 를 항상 함께 준다. 켜면 정렬이 꺼진다. 순서는 호출자가 `data` 를 다시 만들어 넘겨 확정한다.
+- 셀 툴팁(2026-12-02): 기본으로 없다. **쿼리가 툴팁 문구까지 실어 보내면 화면 코드가 필요 없다** — 행에 `{열 key}_TOOLTIP` 필드(예: `USER_ID` 열이면 `USER_ID_TOOLTIP`, 대소문자는 열 key 그대로)가 있으면 그 칸 툴팁으로 띄운다. 빈 값·null 이면 그 칸은 툴팁이 없다. `_TOOLTIP` 필드는 열로 만들지 않는다(행에만 있으면 된다). 화면이 문구를 만들면 `GridColumn.tooltip` 함수, 긴 글 칸은 `tooltip: true`.
+  ```sql
+  SELECT U.USER_ID,
+         U.USER_NM || ' · ' || D.DEPT_NM AS USER_ID_TOOLTIP,   -- USER_ID 칸 툴팁
+         U.MANAGE_TP,
+         C.CODE_NM                       AS MANAGE_TP_TOOLTIP  -- 코드값 풀이
+    FROM ...
+  ```
 - 행 드래그 + 정렬(2026-12-02): `sortWithRowDrag` 를 주면 행 드래그를 켜도 머리글 정렬이 남는다. 정렬·칸별 필터가 걸린 동안은 ag-grid 가 손잡이를 숨기고(managed drag 는 정렬·필터 중 동작하지 않는다), 정렬을 풀면 다시 보인다. 정렬은 보이는 순서만 바꾸고 `data` 순서는 그대로다. 다시 열 때 정렬이 남아 손잡이가 숨지 않게 `personalize={{ sort: false }}`(모듈 상수)와 함께 쓴다 — 예: 의사결정표(`m-mdm/pages/dme/ruleEdit/decision-table/DecisionTableCard.tsx`).
 - 여러 행 끌기(2026-11-26): `multiSelect` 와 `rowDragMultiRow` 를 주면 체크한 행을 함께 끈다. 체크하지 않은 행의 손잡이를 끌면 그 행만 끈다. 끄는 글은 여러 행이면 「N건」 이다.
 - 그리드 밖에 놓기(2026-11-26): `rowDropZones` 에 놓을 자리(`getContainer`·`onDragging`·`onDragLeave`·`onDrop`)를 준다. 손잡이는 `rowDragField`. `onRowOrderChange` 와 함께 쓰면 그리드 안에서는 순서를 바꾸고, 자리 위에 놓으면 `onDrop(rows, event)` 만 부른다 — 이때 끄는 동안 행을 미리 옮기지 않고 놓을 위치만 표시한다(밖에 놓았는데 순서가 바뀌는 일을 막는다). `onRowOrderChange` 없이 주면 밖에 놓기만 한다. 트리에 놓을 때는 `onDragging`·`onDrop` 의 `event` 로 [Tree](tree.md) 의 `treeNodeIdAt(event, 트리 상자)` 를 불러 노드를 찾고 `dropTargetId` 로 강조한다. 자리 개수가 바뀔 때만 다시 등록하므로 콜백은 인라인 함수여도 된다.
@@ -2860,7 +2868,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | autoSizeColumns · autoSizeOnDataUpdate | `boolean` | `undefined` · `true` | auto 방식에서 내용 기반 폭을 끔 · 데이터가 바뀔 때 폭을 다시 잼 |
 | onRowExpandCollapse | `(rowKey, expand) => void` | - | 트리형 목록에서 ←→ 로 펼침·접힘 |
 | ariaLabel · emptyTestId · className | `string` | `"데이터 목록"`(문자열 `title` 이 있으면 그 title) · - · `""` | 접근성 라벨 · 빈 상태 문구의 `data-testid` · 루트 클래스. 머리줄 빠른 검색 칸의 aria-label 은 `<title> 그리드에서 찾기`(title 이 문자열일 때)라 한 화면의 검색 칸이 구별된다 |
-| tooltipShowDelay | `number` | `GRID_TOOLTIP_SHOW_DELAY_MS`(500) | 머리글 툴팁·MDM 글자 카드·셀 값 툴팁·HTML 설명 머리글 카드가 뜨기까지의 지연(ms). 예전 ag-grid 기본은 2000. ag-grid 하한 200. 상수는 `@dk-oasis/shared/grid` 에서 export. 셀 값 툴팁은 잘림과 상관없이 모든 셀 값을 띄우므로 0.5초 머물면 뜬다 — 열에서 끄려면 `GridColumn.tooltip: false`, 그리드 전체를 늦추려면 이 prop |
+| tooltipShowDelay | `number` | `GRID_TOOLTIP_SHOW_DELAY_MS`(500) | 머리글 툴팁·MDM 글자 카드·셀 값 툴팁·HTML 설명 머리글 카드가 뜨기까지의 지연(ms). 예전 ag-grid 기본은 2000. ag-grid 하한 200. 상수는 `@dk-oasis/shared/grid` 에서 export. 셀 툴팁은 기본으로 없고 `GridColumn.tooltip` 을 준 열에만 뜬다. 그리드 전체를 늦추려면 이 prop |
 | sizeToFit | `boolean` | 효과 없음 | 폐기됨. 선언만 있고 구현이 읽지 않는다 |
 
 ### GridColumn
@@ -2877,7 +2885,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | type | `"string" \| "number" \| "boolean"` | - | number 는 천 단위 구분, boolean 은 Y/N 으로 표시(`render` 가 없을 때) |
 | render | `(value, row) => ReactNode` | - | 셀 내용을 직접 그린다. 상태 값은 `GridBadge` |
 | sortable | `boolean` | 그리드 값 | `false` 면 이 열만 정렬을 끈다 |
-| tooltip | `boolean` | 셀 값 | `false` 면 마우스오버 툴팁을 끈다 |
+| tooltip | `boolean \| (value, row) => string \| null` | 없음 | 셀 툴팁. 기본은 없다(보이는 값을 다시 띄우지 않는다, 2026-12-02). `true` 는 셀 값(긴 글이 잘리는 사유·설명 칸), 함수는 화면이 정한 문구(코드값 풀이 등 — `row` 로 `hide: true` 내부 열 값도 쓸 수 있다). 행에 `{key}_TOOLTIP` 필드가 있으면 이 prop 없이도 그 문구가 뜬다(아래 §셀 툴팁). 우선순위: 값 검증 오류 → 함수 결과 → 행의 `{key}_TOOLTIP` → `true` 의 셀 값. 모두 비면 툴팁 없음 |
 | editable | `boolean \| (row) => boolean` | - | 인라인 편집 허용 |
 | cellEditor | `"text" \| "number" \| "select" \| "datetime"` | `"text"` | 편집기 종류. datetime 은 `YYYY-MM-DDTHH:mm:00` 문자열을 돌려준다 |
 | cellEditorValues · cellEditorValuesGetter | `string[]` · `(row) => string[]` | - | select 정적 옵션 · 행별 옵션 |
