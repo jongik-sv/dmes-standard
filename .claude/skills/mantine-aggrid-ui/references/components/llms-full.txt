@@ -2607,6 +2607,29 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 }
 ```
 
+#### 칸 범위 복사·붙여넣기: cellRangeClipboard(2026-12-02)
+
+엑셀처럼 칸 범위를 골라 복사·붙여넣기 한다. ag-grid community 에는 칸 범위·클립보드가 없어(Enterprise) shared 가 만든다(`grid/useGridRangeClipboard.ts`, 계산은 `grid/grid-range-clipboard.ts`). 기본 꺼짐이다. 처음 켠 화면은 룰 편집의 의사결정표다.
+
+- 쓴다: 여러 칸을 엑셀과 오가며 고치는 편집 표. 읽기 전용 표에서 범위를 TSV 로 복사할 때도 켤 수 있다.
+- 쓰지 않는다: 셀 글자 일부를 마우스로 골라 복사해야 하는 목록. 켜면 셀 글자 끌어 고르기(`enableCellTextSelection`)를 끈다.
+- 범위: 칸을 누르고 끌기, Shift+클릭(기준 칸부터), Shift+화살표(편집 중이 아닐 때). 그냥 누르면 한 칸, Esc 는 범위를 지운다. 행은 지금 보이는 순서(정렬·필터 뒤), 열은 보이는 데이터 열 순서(열 그룹은 잎 열)다. 행 선택 체크박스·행번호·`rowDragField` 열은 범위에 넣지 않는다. 정렬·필터가 바뀌면 범위를 접는다. 끄는 동안 그리드 끝에서 저절로 굴러가지 않는다(큰 범위는 Shift+클릭).
+- 칠하기: `cm-grid-range-cell`(옅은 동작색 겹침, `!important` 상태색 칸 위에도 보인다). 1칸 범위는 칠하지 않는다. 열 정의에 고정 규칙 하나를 달고 바뀐 열만 `refreshCells`(force 없이) 하므로 큰 표에서도 칸을 다시 그리지 않는다.
+- 복사(Ctrl/Cmd+C, 편집 중이 아닐 때): 범위(없으면 포커스 칸)를 TSV(칸 사이 탭, 행 사이 `\n`)로 넣는다. 값은 칸의 원래 값이다. 코드→라벨(`cellEditorValueLabels`) 칸은 보이는 라벨, 숫자 천 단위 쉼표 같은 표시 서식은 넣지 않는다(다시 붙여도 값이 되게). 탭·줄바꿈·큰따옴표가 든 칸은 엑셀처럼 큰따옴표로 감싼다.
+- 붙여넣기(Ctrl/Cmd+V, 편집 중이 아닐 때): 엑셀 TSV(`\r\n`·끝 줄바꿈·큰따옴표 칸)를 읽어 범위 왼쪽 위 칸부터 붙인다. 붙일 글이 1칸이고 범위가 여러 칸이면 범위 전체를 채운다. 표 끝을 넘는 행·열은 버리고(행을 만들지 않는다) `onRangePaste({ pasted, skipped, cutRows, cutCols })` 로 알린다 — 안내 문구는 `pasteCutMessage(result)`. 편집할 수 없는 칸(`column.isCellEditable`)·숫자 칸의 글자는 건너뛴다. 라벨 글자는 코드로 되돌린다. 코드 콤보 칸은 글자를 그대로 넣는다(틀린 코드는 화면 검사가 잡는다). 붙인 영역이 범위로 남는다.
+- 여러 칸 범위의 Delete·Backspace 는 편집 가능한 칸을 비운다. 한 칸이면 예전처럼 편집을 연다.
+- 값 경로: 열의 `valueParser`(데이터형 파서 포함)로 읽은 뒤 `rowNode.setDataValue` 로 쓴다 — 사용자가 칸을 고친 것과 같이 행 수정 표시·검증(`mdmValidate`)·`onCellValueChanged` 를 탄다. 큰 표를 상태로 들고 있는 화면은 `onCellValuesChanged(changes[])` 를 주어 한 번에 받는다(주면 그 칸들은 `onCellValueChanged` 로 따로 오지 않는다).
+- 키 처리 순서: 그리드 컨테이너 capture 단계에서 위 키만 먼저 받고 나머지(화살표·Enter·한 칸 Delete·편집 중 키·콤보 편집기 키)는 그대로 ag-grid·행 커서로 흘린다. 복사·붙여넣기는 그리드 안 숨은 textarea(`data-testid="grid-clipboard-sink"`)로 잠깐 포커스를 옮겨 브라우저 copy·paste 이벤트로 한다(권한 창 없음).
+- 순수 함수 `parseTsv(text)`(엑셀 TSV → 칸 글자 2차원 배열)·`formatTsv(rows)`(반대)도 `@dk-oasis/shared/grid` 에서 쓸 수 있다 — 그리드 밖에서 엑셀 붙여넣기 글을 다룰 때 직접 나누지 않는다.
+
+```tsx
+// 의사결정표 — 범위 붙여넣기를 한 번에 받아 표 상태를 한 번만 고친다. 잘린 행·열은 토스트.
+<AgDataGrid … singleClickEdit cellRangeClipboard
+  onCellValueChanged={handleCellChange}
+  onCellValuesChanged={(changes) => edit({ type: "editCells", edits: toEdits(changes) })}
+  onRangePaste={(r) => { const m = pasteCutMessage(r); if (m) showMessage({ message: m, alertType: "warning", toast: true }); }} />
+```
+
 ### 셀·행 상태 색
 
 셀은 `cellClassRules` 에 shared grid.css 의 클래스 `cell-light-pink`(오류) · `cell-warning` · `cell-edited` · `cell-emphasis` 를 건다. 행은 `getRowClassExtra` 로 `ag-row-error`(NG·오류 행)를 준다. 두 곳 모두 화면 CSS 에 색을 두지 않는다. 편집으로 행 클래스가 바뀔 수 있으면 `rowClassRefreshToken` 에 판정 집합(예: NG 행 키를 이은 문자열)을 넘긴다. 값이 바뀔 때 행을 다시 그린다.
@@ -2849,6 +2872,9 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | rowClassRefreshToken | `unknown` | - | 값이 바뀌면 행을 다시 그려 남은 클래스를 지운다 |
 | onCellValueChanged | `(p: { rowKey, field, newValue, oldValue, row }) => void` | - | 편집 확정 시 호출. 열의 `editable` 이 참일 때만 발화 |
 | singleClickEdit | `boolean` | `false` | 한 번 클릭으로 편집 시작 |
+| cellRangeClipboard | `boolean` | `false` | 엑셀식 칸 범위 고르기·Ctrl+C/V(TSV)·여러 칸 Delete. 켜면 셀 글자 끌어 고르기를 끈다(§칸 범위 복사·붙여넣기) |
+| onCellValuesChanged | `(changes: { rowKey, field, newValue, oldValue, row }[]) => void` | - | 범위 붙여넣기·지우기로 바뀐 칸을 한 번에 받는다. 주면 그 칸들은 `onCellValueChanged` 로 오지 않는다 |
+| onRangePaste | `(r: GridRangePasteResult) => void` | - | 붙여넣기 결과 `{ pasted, skipped, cutRows, cutCols }`. 문구는 `pasteCutMessage(r)` |
 | rowNumber | `boolean \| { header?: string; width?: number }` | `false` | 맨 앞 행번호 열 |
 | selectable | `boolean` | `false` | 행 체크박스 |
 | multiSelect | `boolean` | `false` | 여러 행 선택. `selectable` 과 함께 쓴다 |
@@ -2944,6 +2970,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | `rowDragMultiRow` 만 주고 `multiSelect` 를 안 준다 | 체크할 수 없어 늘 한 행만 끌린다. 둘을 함께 준다 |
 | 밖에 놓을 자리 요소를 `document.querySelector` 로 찾는다 | 화면에 같은 그리드가 둘이면 엉뚱한 요소가 잡힌다. `useRef` 로 잡은 요소를 `getContainer` 에서 돌려준다 |
 | 추가한 행이 맨 앞에 있을 줄 안다 | `nativeeditor_status: "inserted"` 행은 항상 맨 뒤로 정렬되고, `onRowClick` 에는 그 행의 rowKey 칸이 임시 ID(`__new_N`)로 바뀌어 온다 |
+| `cellRangeClipboard` 그리드에서 붙여넣기를 `onCellValueChanged` 만으로 받아 칸마다 큰 상태를 다시 만든다 | `onCellValuesChanged` 로 한 번에 받는다(의사결정표 `editCells`) |
 | `onRowSelect` 의 두 번째 인자를 항상 배열로 쓴다 | 1건이면 객체, 그 밖에는 배열이다 |
 | `rowClickCheck` 를 편집 열이 있는 그리드에 쓴다 | `checkRowOnEdit` 을 쓴다 |
 | MDM 캡션을 쓰려고 `header: ""` 를 준다 | `header` 를 생략한다. `""` 는 빈 머리글로 그대로 남는다 |
