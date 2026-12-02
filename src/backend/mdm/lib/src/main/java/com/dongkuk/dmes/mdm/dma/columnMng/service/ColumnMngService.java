@@ -565,6 +565,10 @@ public class ColumnMngService {
         if (codeColumn && req.getDomainId() != null) {
             throw invalid("마루 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다");
         }
+        if (codeColumn) {
+            // 길이는 마루 코드의 CODE_LEN 이 정한다 — 그 값이 없을 때만 쓰는 요청 길이도 음수는 안 된다
+            validateBaseType(MdmDataType.STRING.name(), req.getLength(), null);
+        }
         if (req.getDomainId() == null && !codeColumn) {
             validateBaseType(trimToNull(req.getDataType()), req.getLength(), req.getScale());
         }
