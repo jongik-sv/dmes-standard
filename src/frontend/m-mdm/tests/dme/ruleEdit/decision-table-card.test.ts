@@ -33,7 +33,7 @@ import {
   type TableState,
 } from "../../../pages/dme/ruleEdit/decision-table/table-state";
 import { mapRowIds, runAnalysis, sameIssues, splitIssues } from "../../../pages/dme/ruleEdit/decision-table/analysis";
-import { buildTableColumns, cellEditable, numericCompare, opCompare, typeBadge } from "../../../pages/dme/ruleEdit/decision-table/columns";
+import { buildTableColumns, cellChoices, cellEditable, numericCompare, opCompare, typeBadge } from "../../../pages/dme/ruleEdit/decision-table/columns";
 import type { RuleEditCardProps } from "../../../pages/dme/ruleEdit/cards";
 import type { RuleEditView, RuleIssueView } from "../../../pages/dme/ruleEdit/types";
 import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, selectValue, settleGrid, visibleText } from "../helpers/render";
@@ -937,3 +937,24 @@ describe("DecisionTableCard — 포털 탭(StrictMode·MDM 메타 공급자)에�
     expect(errors).toEqual([]);
   });
 });
+
+it("허용 값·BOOLEAN 열의 값 칸은 목록에서 고른다 — 조건 Equal 은 맨 앞 (무관), 결과 Value 는 무관 없음, 1·2 타입은 글자 입력", () => {
+  const noop = () => {};
+  const eq = { ...SAMPLE_VARS[1], varId: 21, dispType: "Equal" as const, varName: "ITEM_GRP", label: "품목군", dataType: "STRING" as const, domainId: null, maruCodeId: null };
+  const bool = { ...eq, varId: 22, varName: "IS_CR", label: "냉연여부", dataType: "BOOLEAN" as const };
+  const res = { ...SAMPLE_VARS[3], varId: 23, varKind: "RESULT" as const, dispType: "Value" as const, varName: "GRADE", dataType: "STRING" as const };
+  const meta = [
+    { varId: 21, allowList: ["냉연", "도금", "칼라"] },
+    { varId: 23, allowList: ["A", "B"] },
+  ];
+  expect(cellChoices(eq, meta[0], "left")).toEqual({ values: ["", "냉연", "도금", "칼라"], labels: { "": "(무관)" } });
+  expect(cellChoices(bool, undefined, "left")).toEqual({ values: ["", "TRUE", "FALSE"], labels: { "": "(무관)" } });
+  expect(cellChoices(res, meta[1], "val")).toEqual({ values: ["A", "B"], labels: {} });
+  expect(cellChoices({ ...eq, dispType: "1" }, meta[0], "left")).toBeNull();
+  expect(cellChoices(eq, undefined, "left")).toBeNull();
+
+  const cols = buildTableColumns({ vars: [eq, res], varMeta: meta, editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const leaf = cols.flatMap((c) => c.children ?? [c]).find((c) => c.key === "c21_left")!;
+  expect([leaf.cellEditor, leaf.cellEditorValues]).toEqual(["select", ["", "냉연", "도금", "칼라"]]);
+});
+

@@ -4,6 +4,7 @@ import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainJson;
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
+import com.dongkuk.dmes.mdm.common.rule.RuleAllowLists;
 import com.dongkuk.dmes.mdm.common.rule.RuleAnalysisInputMapper;
 import com.dongkuk.dmes.mdm.common.rule.RuleAnalysisInputMapper.StoredRow;
 import com.dongkuk.dmes.mdm.common.rule.RuleCellsCodec;
@@ -137,8 +138,9 @@ public class RuleViewService {
     private static RuleEditViewResult.VarMeta varMeta(MdmRuleVar v) {
         List<String> prio = v.getPrioList() == null || v.getPrioList().isBlank() ? null
                 : DomainJson.readList(v.getPrioList()).stream().map(String::valueOf).toList();
+        List<String> allow = RuleAllowLists.parse(v.getAllowList());
         return new RuleEditViewResult.VarMeta(v.getVarId(), v.getResGrp(), v.getGrpCond(), v.getCollectAgg(), prio,
-                v.getDomainId(), v.getDataType());
+                allow.isEmpty() ? null : allow, v.getDomainId(), v.getDataType());
     }
 
     /** 식 입력 칸 datalist 소스 — 컬럼 사전 물리명·앞 룰 결과 변수(resolver 가 쓰는 것과 같은 목록 {@code resultVars}, TSK-08-03). */

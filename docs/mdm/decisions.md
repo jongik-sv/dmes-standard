@@ -1455,3 +1455,11 @@
 - **Rationale**: 두 원장을 함께 두면 값이 어긋날 수 있고, 쓰지 않는 화면·표를 계속 유지해야 한다. 사용자 결정(2026-10-16)
 - **Reversible**: no(데이터를 버린다. 표는 PURGE 없이 지우므로 실수면 Oracle 휴지통·DB 백업과 git 이력으로 되살린다)
 - **Source**: [ADR-0008](adr/0008-retire-mcm-master-rule-programs.md)(ACCEPTED), [ADR-0003](adr/0003-module-boundary-screens-roles.md) D4 대체 주석, D-016, mcm-core 마이그레이션 `mcmapuser/V17__retire_legacy_master_programs.sql`·`mcm_source/V4`·`mcm_backup/V4`·`mcaapuser/V4`
+
+## D-158 (2026-12-02T00:00:00Z)
+- **Phase**: build(룰 편집 — 열 설정 허용 값)
+- **Decision needed**: 조건 열에 「냉연·도금·칼라」 중 하나처럼 정해진 값만 넣게 하려면 도메인을 만들어야 했다. 룰 안에서만 쓰는 임시 열마다 컬럼과 도메인을 만드는 것은 번거롭다
+- **Decision made**: (1) 열 설정에 「허용 값」을 둔다. `TB_MDM_RULE_VAR.ALLOW_LIST`(JSON 문자열 배열, mdm V13, `PRIO_LIST` 뒤로 재배치)에 저장하고 버전 복제 때 함께 복사한다 (2) 조건 열(Equal·1·2)과 결과 Value 열에 둔다. 1·2 타입의 대소·구간 경계·IN·NOT IN 목록 값도 허용 값 안이어야 한다 (3) 허용 값 밖의 값은 표 저장을 오류로 거부한다(`ALLOW_LIST_VALUE`). 룰 실행 입력은 검사하지 않는다 (4) 도메인과 둘 중 하나만 둔다. 도메인·Expression·BOOLEAN 열에는 둘 수 없다. NUMBER 는 숫자만이고 값으로 견준다. 그 밖은 `%`·`_` 를 쓸 수 없다(`=` 칸 패턴 글자와 겹친다). 겹치는 값은 거부한다 (5) 표 칸은 드롭다운으로 고른다. 조건 Equal 칸은 「(무관)」 + 허용 값, 결과 Value 칸은 허용 값만이다. BOOLEAN 열 칸은 TRUE·FALSE 만 고른다 (6) 목록을 바꿔 기존 칸이 밖으로 나가도 열 설정은 저장하고 행 수를 경고한다. 표 저장이 그 칸을 막는다 (7) 열 설정 값 타입 고르기에서 DATE 를 뺀다
+- **Rationale**: 사용자 결정(2026-12-02). 임시 열마다 컬럼·도메인을 만들지 않고 열 설정 한 칸으로 입력을 제한한다. 검사는 기존 저장 시 검사(`RuleSaveCheck`) 체계에 하나를 더하는 것이라 엔진·실행 경로를 바꾸지 않는다
+- **Reversible**: yes(칸을 비우면 제한이 없어진다. 컬럼은 NULL 허용)
+- **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-6, `RuleColumnsService.checkAllowLists`·`AllowListCheck`, 화면 `column-draft.ts checkAllowList`·`decision-table/columns.ts cellChoices`. 후속: 조건 열 열 조건(값 계산식)은 별도 작업

@@ -9,6 +9,7 @@ import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainJson;
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
+import com.dongkuk.dmes.mdm.common.rule.RuleAllowLists;
 import com.dongkuk.dmes.mdm.common.rule.RuleCellsCodec;
 import com.dongkuk.dmes.mdm.common.rule.RuleQueries;
 import com.dongkuk.dmes.mdm.common.rule.RuleScreenSupport;
@@ -73,6 +74,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class RuleColumnsService implements RuleEditSavePart {
 
     static final String PART = "COLUMNS";
+    private static final Pattern ALLOW_NUMBER = Pattern.compile("^[+-]?\\d+(\\.\\d+)?$");
     private static final Set<String> VAR_KINDS = Set.of("COND", "RESULT");
     /** 변수 칸에 쓸 수 있는 이름 — 영문자로 시작하는 영문·숫자·_ (식은 받지 않는다). */
     private static final Pattern VAR_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]*");
@@ -260,12 +262,13 @@ public class RuleColumnsService implements RuleEditSavePart {
 
         List<Line> kept = lines.stream().filter(Line::kept).toList();
         resolveTypes(id, ver, kept);
+        checkAllowLists(kept);
         checkResultNames(kept);
         checkGroups(id, ver, hit, kept);
         checkDeriveExprs(id, ver, derive, kept);
     }
 
-    /** ORA-12899 예방 — VAR_NAME·LABEL·DESCRIPTION·GRP_COND·PRIO_LIST 는 4000 BYTE, RES_GRP 50·COLLECT_AGG·DATA_TYPE 20 CHAR 칸이다. */
+    /** ORA-12899 예방 — VAR_NAME·LABEL·DESCRIPTION·GRP_COND·PRIO_LIST·ALLOW_LIST 는 4000 BYTE, RES_GRP 50·COLLECT_AGG·DATA_TYPE 20 CHAR 칸이다. */
     private static void checkLengths(RuleColumnsSaveRequest req, String fullName) {
         // 표시명이 열 이름을 대신하는 Expression 열은 이 값이 길 수 있어 문구에는 앞부분만 싣는다
         String name = fullName.length() > MdmTextLimits.KEY_CHARS_MAX ? fullName.substring(0, MdmTextLimits.KEY_CHARS_MAX) + "…" : fullName;
@@ -275,6 +278,9 @@ public class RuleColumnsService implements RuleEditSavePart {
         maxBytes(req.grpCond(), "열 조건", name);
         if (req.prioList() != null && !req.prioList().isEmpty()) {
             maxBytes(DomainJson.write(req.prioList()), "순위", name);
+        }
+        if (req.allowList() != null && !req.allowList().isEmpty()) {
+            maxBytes(DomainJson.write(req.allowList()), "허용 값", name);
         }
         maxChars(req.resGrp(), MdmTextLimits.KEY_CHARS_MAX, "그룹 이름", name);
         maxChars(req.collectAgg(), COLLECT_AGG_CHARS_MAX, "집계", name);
@@ -321,6 +327,45 @@ public class RuleColumnsService implements RuleEditSavePart {
             }
             if (!cond && "UNRESOLVED".equals(line.resolved.typeSource())) {
                 throw reject("결과 열의 값 타입을 확인할 수 없습니다: " + req.varName());
+            }
+        }
+    }
+
+    /**
+     * 허용 값(2026-12-02) — 도메인 없이 열마다 고를 값 목록. 값 칸이 하나인 열(조건 Equal·1·2, 결과 Value)에만 두고, 도메인이 있는 열은
+     * 도메인 목록을 쓰므로 둘 수 없다. BOOLEAN 은 이미 TRUE·FALSE 뿐이라 두지 않는다. 값은 값 타입에 맞아야 하고 겹치면 안 된다.
+     * {@code %}·{@code _} 는 = 칸에서 패턴 글자라 허용 값에 쓰지 않는다.
+     */
+    private static void checkAllowLists(List<Line> kept) {
+        for (Line line : kept) {
+            RuleColumnsSaveRequest req = line.req;
+            List<String> allow = req.allowList();
+            if (allow == null || allow.isEmpty()) {
+                continue;
+            }
+            String name = nameOf(req);
+            if ("Expression".equals(req.dispType())) {
+                throw reject("Expression 열에는 허용 값을 둘 수 없습니다: " + name);
+            }
+            if (line.resolved.domainId() != null) {
+                throw reject("도메인이 있는 열에는 허용 값을 둘 수 없습니다(도메인 값을 씁니다): " + name);
+            }
+            String dataType = line.resolved.dataType() == null ? "STRING" : line.resolved.dataType();
+            if ("BOOLEAN".equals(dataType)) {
+                throw reject("BOOLEAN 열은 TRUE·FALSE 만 고르므로 허용 값을 두지 않습니다: " + name);
+            }
+            List<String> seen = new ArrayList<>();
+            for (String value : allow) {
+                if ("NUMBER".equals(dataType) && !ALLOW_NUMBER.matcher(value).matches()) {
+                    throw reject("허용 값이 숫자가 아닙니다: " + name + " — " + value);
+                }
+                if (!"NUMBER".equals(dataType) && (value.contains("%") || value.contains("_"))) {
+                    throw reject("허용 값에는 % · _ 를 쓸 수 없습니다(= 칸의 패턴 글자): " + name + " — " + value);
+                }
+                if (RuleAllowLists.contains(seen, value, dataType)) {
+                    throw reject("허용 값이 겹칩니다: " + name + " — " + value);
+                }
+                seen.add(value);
             }
         }
     }
@@ -489,6 +534,7 @@ public class RuleColumnsService implements RuleEditSavePart {
             // JPA 가 DB 기본값을 덮으므로(불변 10) COLLECT 결과 열의 기본 집계를 여기서 정한다(06: collect_agg 는 COLLECT 결과열만, 기본 'LIST').
             v.setCollectAgg(req.collectAgg() != null ? req.collectAgg() : ("COLLECT".equals(hit) && result ? "LIST" : null));
             v.setPrioList(req.prioList() == null || req.prioList().isEmpty() ? null : DomainJson.write(req.prioList()));
+            v.setAllowList(req.allowList() == null || req.allowList().isEmpty() ? null : DomainJson.write(req.allowList()));
             v.setResGrp(result ? req.resGrp() : null);
             v.setGrpCond(result ? req.grpCond() : null);
             v.setGrpCondAst(result && req.grpCond() != null ? line.grpCondAst : null);

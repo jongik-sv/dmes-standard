@@ -2,6 +2,7 @@ package com.dongkuk.dmes.mdm.dme.ruleEdit;
 
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_ROW1;
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_ROW2;
+import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_DEFAULT;
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_ROW3;
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.STEWARD;
 import static com.dongkuk.dmes.mdm.dme.ruleEdit.RuleColumnsServiceTest.col;
@@ -213,6 +214,33 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
         assertEquals(List.of(1), range.get(0).get("rowIds"));
         assertEquals(1, range.get(0).get("varId"));
         assertTrue(String.valueOf(range.get(0).get("message")).contains("-1"), range.toString());
+    }
+
+    // ── 허용 값(2026-12-02) ──
+
+    @Test
+    void 허용_값_밖의_칸_값은_거부하고_숫자는_값으로_비교한다() {
+        // 조건 SURF_GRD(IN A · IN B · NOT_IN C)·결과 QLTY_GRD(A·B·B·기본 C)·결과 PRC_FCT(1.05·1.00·0.98·0.90)
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET ALLOW_LIST = '[\"A\",\"B\"]' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID IN (3, 4)");
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET ALLOW_LIST = '[\"1.05\",\"1\",\"0.98\",\"0.9\"]' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 5");
+
+        BusinessException e = rejected(() -> save(sample()));
+        assertEquals(List.of("ALLOW_LIST_VALUE", "ALLOW_LIST_VALUE"), codes(e).stream().filter("ALLOW_LIST_VALUE"::equals).toList(),
+                "NOT_IN C(조건)·기본 행 C(결과) 둘만 — 1.00·0.90 은 값으로 같다: " + codes(e));
+
+        RuleEditSaveResult ok = save(new ArrayList<>(List.of(
+                sample().get(0), sample().get(1),
+                row(3, "NORMAL", withCell(Q_ROW3, 3, Map.of("op", "NOT_IN", "list", List.of("B"))), null),
+                row(4, "DEFAULT", withCell(Q_DEFAULT, 4, Map.of("val", "A")), null))));
+        assertTrue(issues(ok, "ALLOW_LIST_VALUE").isEmpty(), ok.getIssues().toString());
+    }
+
+    @Test
+    void 무관_칸과_허용_값이_없는_열은_검사하지_않는다() {
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET ALLOW_LIST = '[\"9999\"]' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 2");
+        // COIL_WID — 1·2 행 GT 1000(밖), 3 행 NA. NA 는 값이 아니라 넘기고 GT 1000 만 걸린다.
+        BusinessException e = rejected(() -> save(sample()));
+        assertEquals(2, codes(e).stream().filter("ALLOW_LIST_VALUE"::equals).count(), codes(e).toString());
     }
 
     // ── 코드 참조(I16) ──

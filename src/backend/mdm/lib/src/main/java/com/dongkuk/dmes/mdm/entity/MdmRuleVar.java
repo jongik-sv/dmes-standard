@@ -14,7 +14,7 @@ import java.math.BigDecimal;
 /**
  * 룰 변수(열) — {@code TB_MDM_RULE_VAR}(TSK-08-01 design.md §6.0 ④·§6.2). 복합 PK 는 {@link MdmRuleVarId}.
  *
- * <p>감사 카운터는 {@code AUD_VER}(D-034, 불변 규칙 2). JSON 칼럼({@code VAR_AST}·{@code PRIO_LIST}·{@code GRP_COND_AST})은
+ * <p>감사 카운터는 {@code AUD_VER}(D-034, 불변 규칙 2). JSON 칼럼({@code VAR_AST}·{@code PRIO_LIST}·{@code ALLOW_LIST}·{@code GRP_COND_AST})은
  * {@code String} 으로 매핑한다(V3 {@code MdmTerm.synonyms} 관례). CLOB 칼럼인 {@code VAR_AST}·{@code GRP_COND_AST} 는 {@code @Lob} 이다. {@code DISP_TYPE} 은 06 표기
  * ({@code Equal}·{@code 1}·{@code 2}·{@code Expression}·{@code Value})로 저장한다(D4). {@code DOMAIN_ID} 는 원시 필드다.
  *
@@ -66,6 +66,10 @@ public class MdmRuleVar extends CactusAuditEntity {
     @Column(name = "PRIO_LIST")
     private String prioList;
 
+    /** 허용 값 목록(문자열 JSON 배열, V13·2026-12-02). 비면 제한 없음. 도메인과 함께 두지 않는다. */
+    @Column(name = "ALLOW_LIST")
+    private String allowList;
+
     @Column(name = "RES_GRP", length = 50)
     private String resGrp;
 
@@ -108,6 +112,7 @@ public class MdmRuleVar extends CactusAuditEntity {
     public String getDataType() { return dataType; }
     public String getCollectAgg() { return collectAgg; }
     public String getPrioList() { return prioList; }
+    public String getAllowList() { return allowList; }
     public String getResGrp() { return resGrp; }
     public String getGrpCond() { return grpCond; }
     public String getGrpCondAst() { return grpCondAst; }
@@ -123,6 +128,7 @@ public class MdmRuleVar extends CactusAuditEntity {
     public void setDataType(String v) { this.dataType = v; }
     public void setCollectAgg(String v) { this.collectAgg = v; }
     public void setPrioList(String v) { this.prioList = v; }
+    public void setAllowList(String v) { this.allowList = v; }
     public void setResGrp(String v) { this.resGrp = v; }
     public void setGrpCond(String v) { this.grpCond = v; }
     public void setGrpCondAst(String v) { this.grpCondAst = v; }

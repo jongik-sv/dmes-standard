@@ -19,6 +19,7 @@ describe("cellPatch", () => {
 
   it("순위는 쉼표로 나눠 공백·빈 값을 버린다", () => {
     expect(cellPatch("prio", " A, B ,, C ")).toEqual({ prioList: ["A", "B", "C"] });
+    expect(cellPatch("allow", " 냉연, 도금 ,, 칼라 ")).toEqual({ allowList: ["냉연", "도금", "칼라"] });
   });
 
   it("편집 칸이 아닌 field 는 무시한다", () => {
