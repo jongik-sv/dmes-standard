@@ -368,9 +368,6 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         if (e.rowIndex === rightPressInside.row && colId === rightPressInside.colId) return;
         rightPressInside = null;
       }
-      // 포커스가 그리드 밖으로 나가면(칸 우클릭 메뉴·다른 입력 칸) ag-grid 가 빈 포커스를 알린다 — 범위는 엑셀처럼 그대로 둔다.
-      // 지우면 메뉴의 [복사] 가 범위 대신 한 칸만 넣는다(2026-12-03 실측).
-      if (e.rowIndex == null && colId == null) return;
       if (e.rowPinned || e.rowIndex == null || !colId || !isRangeCol(colId)) {
         if (anchorRef.current) setRange(null, null);
         return;
