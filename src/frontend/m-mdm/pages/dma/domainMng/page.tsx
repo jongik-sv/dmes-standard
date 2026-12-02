@@ -24,6 +24,7 @@ import { parentCandidates } from "./domain-tree";
 import { makeParentSearch } from "./parent-search";
 import { storedForm, type ParentLinkMode } from "./parent-link";
 import { previewStandard } from "./preview";
+import { structureLockedFor } from "./structure-lock";
 import { DomainBasicForm, KIND_OPTIONS } from "./components/DomainBasicForm";
 import { DomainCheckList } from "./components/DomainCheckList";
 import { DomainImpactPanel } from "./components/DomainImpactPanel";
@@ -89,6 +90,8 @@ export default function DomainMngPage() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [parentLink, setParentLink] = useState<ParentLinkMode | null>(null);
+  /** 서버 설정 mdm.domain.structure-change-allowed(D-159) — 개발 환경이면 최상위 도메인 수정에서 종류·타입·단위를 연다. */
+  const [structureChangeAllowed, setStructureChangeAllowed] = useState(false);
   const [storedKey, setStoredKey] = useState<string | null>(null);
 
   const readOnly = mode === "none" || !canEdit || busy;
@@ -146,6 +149,7 @@ export default function DomainMngPage() {
       setStoredKey(JSON.stringify([next, stored.cases, examples]));
       setRequiredVars(out.requiredVars ?? []);
       setImpact(out.impact ?? null);
+      setStructureChangeAllowed(out.structureChangeAllowed === true);
       setMode("edit");
       setPickedParent(null);
       setPreviewValue("");
@@ -385,7 +389,7 @@ export default function DomainMngPage() {
                 <div style={sectionBody}>
                   <DomainBasicForm
                     draft={draft}
-                    structureLocked={mode === "child" || mode === "edit"}
+                    structureLocked={structureLockedFor(mode, structureChangeAllowed, draft.parentDomainId)}
                     parentLocked={mode === "child" || mode === "edit"}
                     readOnly={readOnly}
                     parentSearch={parentSearch}
