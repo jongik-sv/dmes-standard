@@ -21,6 +21,7 @@ export {
   type SegmentedControlOption,
 } from "./SegmentedControl";
 export { Badge, type BadgeProps, type BadgeTone, type BadgeVariant } from "./Badge";
+export { NoticeBox, type NoticeBoxProps, type NoticeBoxTone } from "./NoticeBox";
 export { CopyTextButton, copyText, type CopyTextButtonProps } from "../copy-text-button";
 export {
   useDetailDraft,

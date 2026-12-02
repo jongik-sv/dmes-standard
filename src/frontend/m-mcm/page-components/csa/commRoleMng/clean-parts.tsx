@@ -4,8 +4,8 @@
  * 합치기 · 사용 안 함 창이 같이 쓰는 화면 부품 — 저장 흐름 훅(useCleanFlow) · 사유 칸 · 미리보기 글 · 모양(CLEAN_CSS).
  * 서버 호출 순서는 clean-flow.ts(runCleanSave) 가 정한다. 여기서는 그 결과를 상태로 들고 그린다.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { FormGroup, Textarea } from "@dk-oasis/shared/form";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FormGroup, NoticeBox, Textarea } from "@dk-oasis/shared/form";
 import { RETIRE_FAIL_TEXT } from "../commPermBench/clean";
 import { fmtNum } from "../commPermBench/model";
 import { verdictText } from "../commPermBench/similar";
@@ -27,22 +27,10 @@ export const CLEAN_CSS = `
 .rc-chip.warn{background:var(--color-warning-soft);color:var(--color-warning)}.rc-chip.ok{background:var(--color-success-soft);color:var(--color-success)}
 .rc-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px;font-size:13px}
 .rc-note{font-size:12px;color:var(--color-text-muted)}
-.rc-box{padding:6px 10px;border-radius:var(--radius-md);font-size:13px}
-.rc-box.ok{background:var(--color-success-soft);color:var(--color-success)}
-.rc-box.warn{background:var(--color-warning-soft);color:var(--color-warning)}
-.rc-box.bad{background:var(--color-danger-soft);color:var(--color-danger)}
 .rc-only{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;max-height:200px;overflow:auto}
 .rc-only li{display:flex;align-items:baseline;gap:6px;font-size:12px;padding:3px 6px;border-radius:var(--radius-sm);background:var(--color-bg-light)}
 .rc-why{margin-right:auto;font-size:12px;color:var(--color-text-muted)}
 `;
-
-export function CleanBox({ tone, children, alert }: { tone: "ok" | "warn" | "bad"; children: ReactNode; alert?: boolean }) {
-  return (
-    <div className={`rc-box ${tone}`} role={alert ? "alert" : undefined}>
-      {children}
-    </div>
-  );
-}
 
 // ── 사유 ────────────────────────────────────────────────────
 
@@ -71,9 +59,9 @@ export function CleanPreviewNotes({ preview, roleName }: { preview: ImpactResult
         저장 전 확인 — 권한이 늘어나는 사람 <b>{fmtNum(gain)}</b>명 · 줄어드는 사람 <b>{fmtNum(lose)}</b>명
       </div>
       {failed.map((r) => (
-        <CleanBox key={r.ROLE_ID} tone="bad" alert>
+        <NoticeBox key={r.ROLE_ID} tone="danger" alert>
           「{roleName(r.ROLE_ID)}」 — {r.FAIL_CD ? RETIRE_FAIL_TEXT[r.FAIL_CD] : ""}
-        </CleanBox>
+        </NoticeBox>
       ))}
       {warned.map((r) => (
         <div key={`${r.ROLE_ID}-${r.SIM_ROLE_ID ?? ""}`} className="rc-note">

@@ -7,14 +7,14 @@
  */
 import { memo, useEffect, useMemo, useState } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
-import { Button, Radio } from "@dk-oasis/shared/form";
+import { Button, NoticeBox, Radio } from "@dk-oasis/shared/form";
 import { valueText, type MergeChoice } from "../commPermBench/clean";
 import { benchErrorText } from "../commPermBench/draft";
 import { fmtNum, toRolePermMap, type RolePermMap } from "../commPermBench/model";
 import type { MergePlanResult } from "../commPermBench/types";
 import type { RoleCleanApi } from "./clean-api";
 import { reasonRoom } from "./clean-change";
-import { CLEAN_CSS, CleanBox, CleanPreviewNotes, CleanReasonField, defaultCleanApi, useCleanFlow } from "./clean-parts";
+import { CLEAN_CSS, CleanPreviewNotes, CleanReasonField, defaultCleanApi, useCleanFlow } from "./clean-parts";
 import { groupListText, mergeEffect, mergeSaveState } from "./merge-flow";
 
 export interface RoleMergeModalProps {
@@ -128,9 +128,9 @@ export const RoleMergeModal = memo(function RoleMergeModal({ retireRoleId, keepR
           <span className="rc-chip ok">{keepNm}</span>
         </div>
         {loadError && (
-          <CleanBox tone="bad" alert>
+          <NoticeBox tone="danger" alert>
             {loadError}
-          </CleanBox>
+          </NoticeBox>
         )}
         {!cur && !loadError && (
           <div className="rc-note" role="status">
@@ -147,9 +147,9 @@ export const RoleMergeModal = memo(function RoleMergeModal({ retireRoleId, keepR
               <li>「{retireNm}」을 받던 사람은 그룹을 통해 「{keepNm}」를 받음</li>
             </ul>
             {state.dataPerm && (
-              <CleanBox tone="bad" alert>
+              <NoticeBox tone="danger" alert>
                 데이터 권한(DATA_PERM)이 있는 역할은 합칠 수 없습니다.
-              </CleanBox>
+              </NoticeBox>
             )}
             {plan.onlyRetire.length > 0 ? (
               <div className="rc-stack">
@@ -169,18 +169,18 @@ export const RoleMergeModal = memo(function RoleMergeModal({ retireRoleId, keepR
                 <div className="rc-note">어떻게 할지 고르세요 — 기본값이 없습니다. 목록 전체에 한 번에 적용됩니다.</div>
                 <Radio value={choice ?? ""} onChange={pick} options={CHOICES} aria-label="한쪽에만 있던 권한 처리" />
                 {choice === "ADD" && effect && (
-                  <CleanBox tone="warn">
+                  <NoticeBox tone="warning">
                     「{keepNm}」을 받은 사람 중 권한이 늘어나는 사람 약 {fmtNum(effect.gain)}명. 정확한 수는 저장 전 확인에 나옵니다.
-                  </CleanBox>
+                  </NoticeBox>
                 )}
                 {choice === "DROP" && effect && (
-                  <CleanBox tone={effect.lose > 0 ? "bad" : "ok"}>
+                  <NoticeBox tone={effect.lose > 0 ? "danger" : "success"}>
                     {effect.lose > 0 ? `권한이 줄어드는 사람 약 ${fmtNum(effect.lose)}명(그 화면 버튼을 못 씀). 정확한 수는 저장 전 확인에 나옵니다.` : "권한이 줄어드는 사람이 없습니다."}
-                  </CleanBox>
+                  </NoticeBox>
                 )}
               </div>
             ) : (
-              <CleanBox tone="ok">「{retireNm}」에만 있던 권한이 없습니다 — 권한이 줄어드는 사람이 없습니다.</CleanBox>
+              <NoticeBox tone="success">「{retireNm}」에만 있던 권한이 없습니다 — 권한이 줄어드는 사람이 없습니다.</NoticeBox>
             )}
             <CleanReasonField value={reason} onChange={setReason} preview={flow.preview} disabled={flow.busy} placeholder="예: 분기 정리 — 같은 업무 역할 통합" />
             <div className="rc-note">저장하면 그룹 교체 · 권한 추가 · 사용 안 함을 한 번에 처리하고 이력에 사유를 남깁니다.</div>
@@ -188,14 +188,14 @@ export const RoleMergeModal = memo(function RoleMergeModal({ retireRoleId, keepR
         )}
         <CleanPreviewNotes preview={flow.preview} roleName={roleName} />
         {flow.confirmMsg && (
-          <CleanBox tone="bad" alert>
+          <NoticeBox tone="danger" alert>
             {flow.confirmMsg} 그래도 저장하려면 「줄어들어도 저장」을 누르세요.
-          </CleanBox>
+          </NoticeBox>
         )}
         {flow.error && (
-          <CleanBox tone="bad" alert>
+          <NoticeBox tone="danger" alert>
             {flow.error}
-          </CleanBox>
+          </NoticeBox>
         )}
       </div>
     </Modal>

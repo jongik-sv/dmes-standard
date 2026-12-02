@@ -6,11 +6,11 @@
  */
 import { memo, useMemo, useState } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
-import { Button } from "@dk-oasis/shared/form";
+import { Button, NoticeBox } from "@dk-oasis/shared/form";
 import { fmtNum } from "../commPermBench/model";
 import type { RoleCleanApi } from "./clean-api";
 import { offChanges, reasonError, reasonRoom } from "./clean-change";
-import { CLEAN_CSS, CleanBox, CleanPreviewNotes, CleanReasonField, defaultCleanApi, useCleanFlow } from "./clean-parts";
+import { CLEAN_CSS, CleanPreviewNotes, CleanReasonField, defaultCleanApi, useCleanFlow } from "./clean-parts";
 
 export interface RoleOffModalProps {
   roleId: string;
@@ -64,18 +64,18 @@ export const RoleOffModal = memo(function RoleOffModal({ roleId, roleName, userC
         <div>
           「<b>{nm}</b>」을 사용 안 함으로 둡니다. 받은 사람 {fmtNum(userCnt)}명 · 멈추는 퍼미션 {fmtNum(permCnt)}건
         </div>
-        {userCnt > 0 ? <CleanBox tone="bad">받은 사람이 있어 권한이 줄어듭니다. 먼저 합치기를 권장합니다.</CleanBox> : <CleanBox tone="ok">받은 사람이 없어 아무도 권한이 줄지 않습니다.</CleanBox>}
+        {userCnt > 0 ? <NoticeBox tone="danger">받은 사람이 있어 권한이 줄어듭니다. 먼저 합치기를 권장합니다.</NoticeBox> : <NoticeBox tone="success">받은 사람이 없어 아무도 권한이 줄지 않습니다.</NoticeBox>}
         <CleanReasonField value={reason} onChange={setReason} preview={flow.preview} disabled={flow.busy} placeholder="예: 같은 권한 역할이 있고 쓰는 사람 없음" />
         <CleanPreviewNotes preview={flow.preview} roleName={roleName} />
         {flow.confirmMsg && (
-          <CleanBox tone="bad" alert>
+          <NoticeBox tone="danger" alert>
             {flow.confirmMsg} 그래도 저장하려면 「줄어들어도 저장」을 누르세요.
-          </CleanBox>
+          </NoticeBox>
         )}
         {flow.error && (
-          <CleanBox tone="bad" alert>
+          <NoticeBox tone="danger" alert>
             {flow.error}
-          </CleanBox>
+          </NoticeBox>
         )}
       </div>
     </Modal>
