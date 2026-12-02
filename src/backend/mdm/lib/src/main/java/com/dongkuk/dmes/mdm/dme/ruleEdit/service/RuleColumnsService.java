@@ -8,6 +8,7 @@ import static com.dongkuk.dmes.mdm.common.rule.RuleScreenSupport.requireVer;
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainJson;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck;
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
 import com.dongkuk.dmes.mdm.common.rule.RuleAllowLists;
 import com.dongkuk.dmes.mdm.common.rule.RuleCellsCodec;
@@ -100,12 +101,13 @@ public class RuleColumnsService implements RuleEditSavePart {
     private final MdmRuleRowRepository rowRepository;
     private final EntityManager entityManager;
     private final RuleSaveValidator validator;
+    private final MasterCodeRefCheck codeRefCheck;
     private final TransactionTemplate tx;
 
     public RuleColumnsService(RuleScreenSupport support, RuleQueries queries, VersionWriteGuard writeGuard, MdmRuleIdIssuer issuer,
                               RuleVarTypeResolver resolver, ExpressionChecker checker, MdmEvaluator evaluator,
                               MdmRuleVarRepository varRepository, MdmRuleRowRepository rowRepository, EntityManager entityManager,
-                              RuleSaveValidator validator, PlatformTransactionManager transactionManager) {
+                              RuleSaveValidator validator, MasterCodeRefCheck codeRefCheck, PlatformTransactionManager transactionManager) {
         this.support = support;
         this.queries = queries;
         this.writeGuard = writeGuard;
@@ -117,6 +119,7 @@ public class RuleColumnsService implements RuleEditSavePart {
         this.rowRepository = rowRepository;
         this.entityManager = entityManager;
         this.validator = validator;
+        this.codeRefCheck = codeRefCheck;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
@@ -241,13 +244,13 @@ public class RuleColumnsService implements RuleEditSavePart {
             if (exprColumn && req.grpCond() != null) {
                 throw reject("Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다: " + name);
             }
-            if (cond && !exprColumn && req.grpCond() != null && req.domainId() == null && req.dataType() == null) {
+            if (cond && !exprColumn && req.grpCond() != null && req.domainId() == null && req.dataType() == null && req.refCodeId() == null) {
                 throw reject("계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: " + name);
             }
             if (req.expr() != null && !derive) {
                 throw reject("결과 식은 산출 룰의 결과 열에만 둡니다: " + name);
             }
-            if (!cond && req.domainId() == null && req.dataType() == null) {
+            if (!cond && req.domainId() == null && req.dataType() == null && req.refCodeId() == null) {
                 throw reject("결과 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: " + name);
             }
             if (exprColumn && req.label() == null) {
@@ -268,11 +271,13 @@ public class RuleColumnsService implements RuleEditSavePart {
             if (cond && !exprColumn && !ExpressionChecker.checkVariableName(req.varName()).isEmpty()) {
                 throw reject("쓸 수 없는 변수명입니다(EvalEx 상수·예약어): " + name);
             }
+            checkCodeRefShape(req, exprColumn, name);
             checkLengths(req, name);
         }
 
         List<Line> kept = lines.stream().filter(Line::kept).toList();
         resolveTypes(id, ver, kept);
+        checkCodeRefs(kept);
         checkAllowLists(kept);
         checkResultNames(kept);
         checkGroups(id, ver, hit, kept);
@@ -297,6 +302,49 @@ public class RuleColumnsService implements RuleEditSavePart {
         maxChars(req.resGrp(), MdmTextLimits.KEY_CHARS_MAX, "그룹 이름", name);
         maxChars(req.collectAgg(), COLLECT_AGG_CHARS_MAX, "집계", name);
         maxChars(req.dataType(), DATA_TYPE_CHARS_MAX, "값 타입", name);
+        maxChars(req.refCodeId(), MdmTextLimits.KEY_CHARS_MAX, "마루 코드", name);
+        maxChars(req.refCateId(), MdmTextLimits.KEY_CHARS_MAX, "카테고리", name);
+    }
+
+    /**
+     * 코드 참조 모양(D-162) — 마루 코드는 도메인과 함께 둘 수 없고(허용 값과의 배타는 {@link #checkAllowLists}), 값 타입은 비우거나 STRING 이다. 카테고리만 두지 않는다.
+     * Expression 조건 열은 값을 칸마다 식으로 적으므로 코드 참조를 두지 않는다.
+     */
+    private static void checkCodeRefShape(RuleColumnsSaveRequest req, boolean exprColumn, String name) {
+        if (req.refCodeId() == null) {
+            if (req.refCateId() != null) {
+                throw reject("카테고리는 마루 코드와 함께 둡니다: " + name);
+            }
+            return;
+        }
+        if (exprColumn) {
+            throw reject("Expression 조건 열에는 마루 코드를 둘 수 없습니다: " + name);
+        }
+        if (req.domainId() != null) {
+            throw reject("마루 코드와 도메인은 함께 둘 수 없습니다: " + name);
+        }
+        if (req.dataType() != null && !"STRING".equals(req.dataType())) {
+            throw reject("마루 코드가 있는 열의 값 타입은 STRING 입니다: " + name);
+        }
+    }
+
+    /**
+     * 코드 참조 원장 검사(D-162) — 컬럼 관리와 같은 판정({@link MasterCodeRefCheck}): 마루 코드가 있고 RELEASED 버전이 있어야 하며,
+     * 카테고리를 적었으면 RELEASED 버전에서 유효해야 한다(BASE·빈 값은 RELEASED 버전만 있으면 된다). 원장을 직접 읽는다.
+     */
+    private void checkCodeRefs(List<Line> kept) {
+        for (Line line : kept) {
+            RuleColumnsSaveRequest req = line.req;
+            if (req.refCodeId() == null) {
+                continue;
+            }
+            switch (codeRefCheck.check(req.refCodeId(), req.refCateId())) {
+                case INVALID_CODE -> throw reject("RELEASED 버전이 없거나 없는 마루 코드입니다: " + nameOf(req) + " — " + req.refCodeId());
+                case INVALID_CATEGORY -> throw reject("마루 코드 " + req.refCodeId() + " 의 RELEASED 버전에 없는 카테고리입니다: " + nameOf(req)
+                        + " — " + req.refCateId());
+                default -> { }
+            }
+        }
     }
 
     private static void maxBytes(String value, String label, String name) {
@@ -322,6 +370,8 @@ public class RuleColumnsService implements RuleEditSavePart {
             v.setVarName(req.varName());
             v.setDomainId(req.domainId());
             v.setDataType(req.dataType());
+            v.setRefCodeId(req.refCodeId());
+            v.setRefCateId(req.refCateId());
             v.setLabel(req.label());
             tmp.add(v);
         }
@@ -345,7 +395,7 @@ public class RuleColumnsService implements RuleEditSavePart {
 
     /**
      * 허용 값(2026-12-02) — 도메인 없이 열마다 고를 값 목록. 값 칸이 하나인 열(조건 Equal·1·2, 결과 Value)에만 두고, 도메인이 있는 열은
-     * 도메인 목록을 쓰므로 둘 수 없다. BOOLEAN 은 이미 TRUE·FALSE 뿐이라 두지 않는다. 값은 값 타입에 맞아야 하고 겹치면 안 된다.
+     * 도메인 목록을, 마루 코드가 있는 열은 코드 목록을 쓰므로 둘 수 없다(D-162). BOOLEAN 은 이미 TRUE·FALSE 뿐이라 두지 않는다. 값은 값 타입에 맞아야 하고 겹치면 안 된다.
      * {@code %}·{@code _} 는 = 칸에서 패턴 글자라 허용 값에 쓰지 않는다.
      */
     private static void checkAllowLists(List<Line> kept) {
@@ -361,6 +411,10 @@ public class RuleColumnsService implements RuleEditSavePart {
             }
             if (line.resolved.domainId() != null) {
                 throw reject("도메인이 있는 열에는 허용 값을 둘 수 없습니다(도메인 값을 씁니다): " + name);
+            }
+            if (line.resolved.maruCodeId() != null) {
+                // 변수 자신의 코드 참조와, 컬럼 사전의 코드 참조(REF_KIND='CODE')로 풀린 변수 모두(D-162)
+                throw reject("마루 코드가 있는 열에는 허용 값을 둘 수 없습니다(코드 목록을 씁니다): " + name);
             }
             String dataType = line.resolved.dataType() == null ? "STRING" : line.resolved.dataType();
             if ("BOOLEAN".equals(dataType)) {
@@ -621,6 +675,8 @@ public class RuleColumnsService implements RuleEditSavePart {
             v.setVarName(req.varName());
             v.setDomainId(req.domainId());
             v.setDataType(req.dataType());
+            v.setRefCodeId(req.refCodeId());
+            v.setRefCateId(req.refCateId());
             // JPA 가 DB 기본값을 덮으므로(불변 10) COLLECT 결과 열의 기본 집계를 여기서 정한다(06: collect_agg 는 COLLECT 결과열만, 기본 'LIST').
             v.setCollectAgg(req.collectAgg() != null ? req.collectAgg() : ("COLLECT".equals(hit) && result ? "LIST" : null));
             v.setPrioList(req.prioList() == null || req.prioList().isEmpty() ? null : DomainJson.write(req.prioList()));

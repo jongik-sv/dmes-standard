@@ -8,6 +8,7 @@ import com.dongkuk.dmes.mdm.common.engine.MdmCodeLookupAvailability;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,13 +37,12 @@ class DomainMngWithoutCodeLedgerTest extends DomainMngApiSupport {
         assertFalse(availability.available(), "테스트 CodeLookup 이 이 컨텍스트로 샜다");
     }
 
+    @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     @SuppressWarnings("unchecked")
     void W02_코드_판정_불가는_경고이고_CODE_자식은_부모_참조로_저장된다() {
         Map<String, Object> parentCheck = service.validate(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("DRAFT_ONLY");
         }), List.of(), List.of());
         assertEquals(Boolean.TRUE, parentCheck.get("ok"));
         assertTrue(issueCodes(parentCheck).contains("W02"));
@@ -50,8 +50,6 @@ class DomainMngWithoutCodeLedgerTest extends DomainMngApiSupport {
 
         Long parent = saveOk(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("BASE");
         }));
         Map<String, Object> saved = service.save(req(r -> {
             r.setDomainKind("CODE");

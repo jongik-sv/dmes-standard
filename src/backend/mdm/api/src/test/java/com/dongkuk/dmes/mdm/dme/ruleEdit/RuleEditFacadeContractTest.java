@@ -33,6 +33,6 @@ class RuleEditFacadeContractTest {
     void ResolvedVar_칼럼_이름과_순서는_고정이다() {
         List<String> names = Arrays.stream(ResolvedVar.class.getRecordComponents()).map(RecordComponent::getName).toList();
         assertEquals(List.of("varId", "varKind", "dispType", "seq", "varName", "exprVar", "label", "dataType", "scale",
-                "dateString", "maruCodeId", "domainId", "domainName", "typeSource", "description"), names);
+                "dateString", "maruCodeId", "codeCateId", "domainId", "domainName", "typeSource", "description"), names);
     }
 }

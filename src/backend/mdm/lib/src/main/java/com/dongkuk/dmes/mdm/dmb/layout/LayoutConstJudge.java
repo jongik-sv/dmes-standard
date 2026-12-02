@@ -63,7 +63,7 @@ public class LayoutConstJudge {
         return (phys, value) -> {
             EffectiveDomainView v = views.get(phys);
             EffectiveDomainView as = v == null ? null : new EffectiveDomainView(v.domainId(), v.domainKind(), attrs.dataType(), v.length(),
-                    attrs.scale(), attrs.unitCode(), v.codeRef(), v.chainStdExpr(), v.stdExpr(), v.stdAst(), v.bizExpr(), v.bizAst(),
+                    attrs.scale(), attrs.unitCode(), v.chainStdExpr(), v.stdExpr(), v.stdAst(), v.bizExpr(), v.bizAst(),
                     v.bizRequiredVars());
             return judge(as, phys, value);
         };

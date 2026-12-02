@@ -34,7 +34,7 @@ describe("domainMng api", () => {
   it("배열은 grids 로 보내고 빈 grid 도 빠뜨리지 않으며 null 파라미터는 뺀다", async () => {
     await validateDomain(
       { domainId: null, ver: null, domainName: "두께", stdName: "THK", parentDomainId: null, domainKind: "QTY",
-        dataType: "NUMBER", length: null, scale: 3, unitCode: "mm", maruCodeId: "", cateId: "", stdRule: "value > 0",
+        dataType: "NUMBER", length: null, scale: 3, unitCode: "mm", stdRule: "value > 0",
         bizRule: "", description: "" },
       [{ VALUE: "1.6", EXPECT: true, VARS: "", MEMO: "" }],
       [],
@@ -64,7 +64,7 @@ describe("domainMng api", () => {
     stub({ meta: { success: false, code: "S001", message: "도메인 저장 거부: R06 길이" } });
     await expect(
       saveDomain({ domainId: 1, ver: 0, domainName: "a", stdName: "A", parentDomainId: null, domainKind: "TEXT",
-        dataType: "STRING", length: null, scale: null, unitCode: null, maruCodeId: null, cateId: null, stdRule: null,
+        dataType: "STRING", length: null, scale: null, unitCode: null, stdRule: null,
         bizRule: null, description: null }, [], []),
     ).rejects.toThrow("도메인 저장 거부: R06 길이");
   });

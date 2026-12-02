@@ -180,10 +180,10 @@ public class LayoutDictionary {
                     : ColumnEffectiveType.ofBase((String) b[1], intOrNull(b[2]), intOrNull(b[3]));
             if (!typed && base.source() == ColumnEffectiveType.Source.BASE) {
                 view = view == null
-                        ? new EffectiveDomainView(null, null, base.dataType(), base.length(), base.scale(), null, null, null, null, null,
+                        ? new EffectiveDomainView(null, null, base.dataType(), base.length(), base.scale(), null, null, null, null,
                                 null, null, List.of())
                         : new EffectiveDomainView(view.domainId(), view.domainKind(), base.dataType(), base.length(), base.scale(),
-                                view.unitCode(), view.codeRef(), view.chainStdExpr(), view.stdExpr(), view.stdAst(), view.bizExpr(),
+                                view.unitCode(), view.chainStdExpr(), view.stdExpr(), view.stdAst(), view.bizExpr(),
                                 view.bizAst(), view.bizRequiredVars());
             }
             if (view != null) {

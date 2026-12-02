@@ -16,16 +16,27 @@ import { uiCols } from "@/ui-meta";
 
 import type { PreviewOutcome, ParseStatus } from "../../expr/parse-expr";
 import type { HitPolicyCode, ResolvedVar } from "../../types";
-import type { ColumnCheck, ColumnDraftRow } from "./column-draft";
+import { hasCodeRef, type ColumnCheck, type ColumnDraftRow } from "./column-draft";
 
 export const COND_DISPS = ["Equal", "1", "2", "Expression"];
 export const RESULT_DISPS = ["Value", "Expression"];
 /** 값 타입 고르기 — DATE 는 고르지 않는다(2026-12-02 사용자 결정). 이미 DATE 로 저장된 열은 칸에 그대로 보인다. */
 export const DATA_TYPES = ["", "BOOLEAN", "NUMBER", "STRING"];
 
-/** 허용 값을 둘 수 없는 열 — Expression(자유식·결과 식)·도메인·BOOLEAN(TRUE·FALSE 뿐). 이미 적힌 목록은 칸 검사가 거부한다. */
+/** 허용 값을 둘 수 없는 열 — Expression(자유식·결과 식)·도메인·마루 코드·BOOLEAN(TRUE·FALSE 뿐). 이미 적힌 목록은 칸 검사가 거부한다. */
 function noAllow(r: ColumnDraftRow): boolean {
-  return r.dispType === "Expression" || (r.domainId != null && r.allowList.length === 0) || (r.dataType === "BOOLEAN" && r.allowList.length === 0);
+  if (r.allowList.length > 0) return r.dispType === "Expression";
+  return r.dispType === "Expression" || r.domainId != null || hasCodeRef(r) || r.dataType === "BOOLEAN";
+}
+
+/**
+ * 마루 코드 칸을 쓸 수 없는 열(D-162) — Expression 조건 열·도메인·허용 값·STRING 이 아닌 기본 타입. 이미 적힌 코드는 칸 검사가 거부하고
+ * 칸은 지울 수 있게 열어 둔다.
+ */
+function noCodeRef(r: ColumnDraftRow): boolean {
+  if (hasCodeRef(r)) return false;
+  const exprCond = r.varKind === "COND" && r.dispType === "Expression";
+  return exprCond || r.domainId != null || r.allowList.length > 0 || (r.dataType != null && r.dataType !== "STRING");
 }
 export const AGGS = ["LIST", "SUM", "MIN", "MAX", "COUNT"];
 
@@ -58,6 +69,10 @@ export interface ColumnGridRow extends Record<string, unknown> {
   description: string;
   /** 도메인 이름 칸(직접 입력) — 편집기는 이 값을 처음 글자로 쓴다. 도메인이 없으면 빈 글자. */
   domain: string;
+  /** 코드 참조 마루 코드 ID(D-162) — 비면 빈 글자. */
+  refCode: string;
+  /** 코드 참조 카테고리 — 비면 빈 글자(BASE). */
+  refCate: string;
   /*
    * 버튼·표시 전용 칸의 값 = 그 칸이 그리는 내용의 서명. ag-grid 는 행 데이터가 바뀌어도 값이 달라진 칸만 다시 그리므로,
    * 칸이 `__row`·`__checks` 같은 다른 필드를 읽어 그리면 값에 그 내용을 담아야 갱신된다.
@@ -100,6 +115,8 @@ function fieldValues(r: ColumnDraftRow) {
     allow: r.allowList.join(", "),
     description: r.description,
     domain: r.domainId == null ? "" : String(r.domainId),
+    refCode: r.refCodeId,
+    refCate: r.refCateId,
   };
 }
 
@@ -141,6 +158,10 @@ export function cellPatch(field: string, value: unknown): Partial<ColumnDraftRow
       return { prioList: commaList(text) };
     case "allow":
       return { allowList: commaList(text) };
+    case "refCode":
+      return { refCodeId: text.trim() };
+    case "refCate":
+      return { refCateId: text.trim() };
     default:
       return null;
   }
@@ -170,7 +191,13 @@ export function toGridRow(
     expr: v.expr,
     label: v.label,
     // 도메인·자유식이면 값 타입 칸은 잠기므로(편집기가 값을 읽지 않는다) 표시 서명을 싣는다.
-    dataType: exprCond ? "@expr" : r.domainId != null ? `@domain:${r.domainId}:${r.domainType ?? ""}` : v.dataType,
+    dataType: exprCond
+      ? "@expr"
+      : r.domainId != null
+        ? `@domain:${r.domainId}:${r.domainType ?? ""}`
+        : hasCodeRef(r)
+          ? `@code:${r.refCodeId}:${v.dataType}`
+          : v.dataType,
     resGrp: v.resGrp,
     // 열 조건 = 결과 열 그룹의 조건, 또는 Expression 이 아닌 조건 열의 계산식(D-161)
     grpCond: (r.varKind === "RESULT" && r.resGrp.trim() !== "") || (r.varKind === "COND" && !exprCond) ? v.grpCond : null,
@@ -179,6 +206,8 @@ export function toGridRow(
     allow: v.allow,
     description: v.description,
     domain: exprCond || r.domainId == null ? "" : (r.domainName ?? ""),
+    refCode: v.refCode,
+    refCate: v.refCate,
     order: String(opts.seq),
     exprInfo: JSON.stringify(opts.exprs),
     check: JSON.stringify(opts.checks),
@@ -188,7 +217,7 @@ export function toGridRow(
     __canEdit: opts.editable,
     __checks: opts.checks,
     __exprs: opts.exprs,
-    __typeHint: r.domainId == null && r.dataType == null ? typeLabel(opts.resolved) : "",
+    __typeHint: r.domainId == null && r.dataType == null && !hasCodeRef(r) ? typeLabel(opts.resolved) : "",
     __changed: changedFields(r, opts.base),
   };
 }
@@ -400,7 +429,7 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
       key: "dataType",
       header: "값 타입",
       width: 110,
-      editable: (row) => can(row) && !exprCond(row) && g(row).__row.domainId == null,
+      editable: (row) => can(row) && !exprCond(row) && g(row).__row.domainId == null && !hasCodeRef(g(row).__row),
       cellEditor: "select",
       cellEditorValues: DATA_TYPES,
       cellEditorValueLabels: { "": "타입 없음" },
@@ -413,6 +442,8 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
           <span data-testid={`col-type-${r.rowKey}`}>
             {d.domainId != null ? (
               `도메인 ${d.domainType ?? ""}`
+            ) : hasCodeRef(d) ? (
+              "코드 STRING"
             ) : d.dataType != null ? (
               d.dataType
             ) : (
@@ -430,7 +461,7 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
       meta: false,
       header: "도메인",
       width: 176,
-      editable: (row) => can(row) && !exprCond(row),
+      editable: (row) => can(row) && !exprCond(row) && !hasCodeRef(g(row).__row),
       cellClassRules: edited("domain"),
       render: (v, row) => {
         const r = g(row);
@@ -460,7 +491,7 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
               <IconBtn
                 label="도메인 찾기"
                 testId={`col-domain-open-${r.rowKey}`}
-                disabled={!r.__editable}
+                disabled={!r.__editable || hasCodeRef(r.__row)}
                 swallow
                 onClick={() => h().openDomain(r.rowKey)}
               >
@@ -480,6 +511,28 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
           </span>
         );
       },
+    },
+    {
+      // 마루 코드(D-162) — 코드 변수의 마루 코드 ID 를 적는다(컬럼 관리 화면과 같은 글자 입력). 도메인·허용 값과 배타, 값 타입은 STRING.
+      // 사전 컬럼의 코드 참조로 코드 변수가 된 열은 서버 해석값(`maruCodeId`)이라 여기 적지 않는다.
+      key: "refCode",
+      meta: false,
+      header: "마루 코드",
+      width: 130,
+      editable: (row) => can(row) && !noCodeRef(g(row).__row),
+      cellClassRules: edited("refCode"),
+      render: (v, row) => (noCodeRef(g(row).__row) ? <span style={MUTED}>-</span> : textCell("col-refcode", "마루 코드 ID")(v, row)),
+    },
+    {
+      // 카테고리 — 마루 코드가 있을 때만 적는다. 비우면 BASE.
+      key: "refCate",
+      meta: false,
+      header: "카테고리",
+      width: 110,
+      editable: (row) => can(row) && (hasCodeRef(g(row).__row) || g(row).__row.refCateId !== ""),
+      cellClassRules: edited("refCate"),
+      render: (v, row) =>
+        hasCodeRef(g(row).__row) || g(row).__row.refCateId !== "" ? textCell("col-refcate", "비우면 BASE")(v, row) : <span style={MUTED}>-</span>,
     },
     {
       // 허용 값(2026-12-02) — 도메인 없이 칸에서 고를 값 목록, 쉼표로 적는다. 도메인·Expression·BOOLEAN 열은 쓰지 않는다(서버 checkAllowLists).

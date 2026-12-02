@@ -572,6 +572,8 @@ const SERVER_ONLY_MESSAGES = [
   "결과 열의 값 타입을 확인할 수 없습니다",
   "식을 파싱할 수 없습니다",
   "검사 실패(",
+  "없는 마루 코드입니다",
+  "에 없는 카테고리입니다",
 ];
 
 describe("허용 값(2026-12-02)", () => {
@@ -611,3 +613,35 @@ describe("허용 값(2026-12-02)", () => {
   });
 });
 
+
+describe("코드 참조(D-162)", () => {
+  it("마루 코드·카테고리를 요청에 싣고 varMeta 에서 초안을 되살린다", () => {
+    const v = view();
+    const q4 = v.vars.find((x) => x.varName === "QLTY_GRD")!.varId;
+    v.varMeta = [{ varId: q4, dataType: "STRING", refCodeId: "PROC_CD", refCateId: "COATING" }];
+    const rows = draftFromView(v);
+    const q = rows.find((r) => r.varId === q4)!;
+    expect([q.refCodeId, q.refCateId]).toEqual(["PROC_CD", "COATING"]);
+    const applied = applyColumnDraft(rows, ctxOf(v));
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const req = applied.request.find((r) => r.varId === q4)!;
+    expect([req.refCodeId, req.refCateId]).toEqual(["PROC_CD", "COATING"]);
+    expect(applied.request.find((r) => r.varName === "PRC_FCT")!.refCodeId).toBeUndefined();
+  });
+
+  it("도메인·허용 값·STRING 아닌 타입·Expression 조건 열과 함께 두거나 카테고리만 두면 거부한다", () => {
+    const rows = load();
+    const ctx = ctxOf(view());
+    const q = keyOf(rows, "QLTY_GRD");
+    const p = keyOf(rows, "PRC_FCT");
+    expect(codes(edit(rows, q, { refCodeId: "PROC_CD", domainId: 7 }), ctx)).toContain("CODE_DOMAIN");
+    expect(codes(edit(rows, q, { refCodeId: "PROC_CD", allowList: ["A"] }), ctx)).toContain("ALLOW_CODE");
+    expect(codes(edit(rows, p, { refCodeId: "PROC_CD" }), ctx)).toContain("CODE_TYPE");
+    expect(codes(edit(rows, q, { refCateId: "COATING" }), ctx)).toContain("CODE_CATE_ONLY");
+    const exprCol = [...rows, { ...rows.find((r) => r.key === q)!, key: "n9", varId: null, varKind: "COND" as const, dispType: "Expression" as const, varName: "", label: "식", refCodeId: "PROC_CD", dataType: null }];
+    expect(codes(exprCol, ctx)).toContain("CODE_EXPR");
+    // 결과 열은 마루 코드만으로 값 타입을 선언한 것으로 본다
+    expect(codes(edit(rows, q, { refCodeId: "PROC_CD", dataType: null }), ctx)).toEqual([]);
+  });
+});

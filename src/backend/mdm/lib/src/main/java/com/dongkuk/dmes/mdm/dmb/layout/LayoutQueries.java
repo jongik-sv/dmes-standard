@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -262,6 +263,15 @@ public class LayoutQueries {
             out.addAll(em.createQuery("SELECT c.physName, c.dataType, c.length, c.scale FROM MdmColumn c "
                     + "WHERE c.physName IN :names AND c.dataType IS NOT NULL", Object[].class)
                     .setParameter("names", chunk).getResultList());
+            // 코드 참조 컬럼(REF_KIND='CODE', D-162) = 문자 + 마루 코드 CODE_LEN. 컬럼 자신의 기본 타입보다 앞선다.
+            List<Object[]> codeRefs = em.createQuery("SELECT c.physName, 'STRING', k.codeLen, 0 FROM MdmColumn c, MdmCode k "
+                    + "WHERE c.physName IN :names AND c.refKind = 'CODE' AND k.maruCodeId = c.refTarget", Object[].class)
+                    .setParameter("names", chunk).getResultList();
+            if (!codeRefs.isEmpty()) {
+                Set<Object> codePhys = codeRefs.stream().map(r -> r[0]).collect(Collectors.toSet());
+                out.removeIf(r -> codePhys.contains(r[0]));
+                out.addAll(codeRefs);
+            }
         }
         return out;
     }

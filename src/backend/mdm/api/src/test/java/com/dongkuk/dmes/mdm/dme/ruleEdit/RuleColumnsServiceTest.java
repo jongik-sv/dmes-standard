@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainJson;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeFixtures;
 import com.dongkuk.dmes.mdm.common.testdb.AbstractMdmSharedDbTest;
 import com.dongkuk.dmes.mdm.dme.DmeTestSupport;
 import com.dongkuk.dmes.mdm.dme.DmeTestSupport.MutableCurrentUser;
@@ -312,6 +313,75 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
         expr.add(with(col(-1, "COND", "Expression", null), "label", "식", "allowList", List.of("A")));
         assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, expr))), "Expression 열");
         assertEquals(0L, rowVersion(jdbc, "QLTY_GRD_JDG", 2), "거부는 바꾸지 않는다");
+    }
+
+    // ── 코드 참조(D-162) — 변수의 REF_CODE_ID·REF_CATE_ID ──
+
+    @Test
+    void 코드_참조는_도메인_허용_값_STRING_아닌_타입과_함께_둘_수_없고_카테고리만_둘_수도_없다() {
+        new MasterCodeFixtures(jdbc).clear();
+        new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
+        long someDomain = jdbc.queryForObject("SELECT MIN(DOMAIN_ID) FROM TB_MDM_DOMAIN", Long.class);
+        List<Map<String, Object>> domain = qCols();
+        with(domain.get(2), "refCodeId", "PROC_CD", "domainId", someDomain);
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, domain))), "도메인과 함께");
+
+        List<Map<String, Object>> allow = qCols();
+        with(allow.get(3), "refCodeId", "PROC_CD", "allowList", List.of("1P"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, allow))), "허용 값과 함께");
+
+        List<Map<String, Object>> number = qCols();
+        with(number.get(4), "refCodeId", "PROC_CD");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, number))), "NUMBER 값 타입과 함께");
+
+        List<Map<String, Object>> cateOnly = qCols();
+        with(cateOnly.get(2), "refCateId", "COATING");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, cateOnly))), "카테고리만");
+        assertEquals(0L, rowVersion(jdbc, "QLTY_GRD_JDG", 2), "거부는 바꾸지 않는다");
+    }
+
+    @Test
+    void 없거나_RELEASED_가_아닌_마루_코드_카테고리는_거부하고_맞으면_변수에_저장한다() {
+        new MasterCodeFixtures(jdbc).clear();
+        new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
+        List<Map<String, Object>> noCode = qCols();
+        with(noCode.get(2), "refCodeId", "NO_SUCH_CD");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, noCode))), "없는 마루 코드");
+
+        List<Map<String, Object>> noCate = qCols();
+        with(noCate.get(2), "refCodeId", "PROC_CD", "refCateId", "NOPE");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, noCate))), "없는 카테고리");
+
+        // 컬럼 관리와 같은 판정(MasterCodeRefCheck) — DRAFT 에만 있는 카테고리, RELEASED 버전이 없는 마루 코드는 거부한다
+        MasterCodeFixtures codes = new MasterCodeFixtures(jdbc);
+        codes.seedCate("PROC_CD", "DRAFT_ONLY", "2.000", MasterCodeFixtures.OPEN, "초안 전용", "REGEX", ".*", "CODE");
+        List<Map<String, Object>> draftCate = qCols();
+        with(draftCate.get(2), "refCodeId", "PROC_CD", "refCateId", "DRAFT_ONLY");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, draftCate))), "DRAFT 에만 있는 카테고리");
+        codes.seedCode("UNRELEASED_CD", "미확정", "MDM", 0);
+        List<Map<String, Object>> unreleased = qCols();
+        with(unreleased.get(2), "refCodeId", "UNRELEASED_CD");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, unreleased))), "RELEASED 버전이 없는 마루 코드");
+
+        List<Map<String, Object>> ok = qCols();
+        with(ok.get(2), "refCodeId", "PROC_CD", "refCateId", "COATING");
+        with(ok.get(3), "refCodeId", "PROC_CD"); // 결과 열 — 값 타입 STRING 과 함께, 카테고리 없음 = BASE
+        service.save(columns(0, ok));
+        assertEquals(List.of(Map.of("VAR_ID", 3, "REF_CODE_ID", "PROC_CD", "REF_CATE_ID", "COATING"),
+                        Map.of("VAR_ID", 4, "REF_CODE_ID", "PROC_CD")),
+                jdbc.queryForList("SELECT VAR_ID, REF_CODE_ID, REF_CATE_ID FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 "
+                        + "AND REF_CODE_ID IS NOT NULL ORDER BY VAR_ID").stream().map(RuleColumnsServiceTest::nonNull).toList());
+    }
+
+    /** Oracle NUMBER 는 BigDecimal 로 온다 — 비교용으로 정수로 바꾸고 null 칸은 뺀다. */
+    private static Map<String, Object> nonNull(Map<String, Object> row) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        row.forEach((k, v) -> {
+            if (v != null) {
+                out.put(k, v instanceof Number n ? n.intValue() : v);
+            }
+        });
+        return out;
     }
 
     // ── 결과 열 그룹(BASE_SPD_LKP 모양) ──

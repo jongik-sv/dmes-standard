@@ -8,7 +8,7 @@ function row(id: number, parent: number | null, depth: number, name: string, ext
     DOMAIN_ID: id, PARENT_DOMAIN_ID: parent, DEPTH: depth, DOMAIN_NAME: name, STD_NAME: `D${id}`,
     DOMAIN_KIND: "QTY", DATA_TYPE: "NUMBER", LENGTH: null, SCALE: null, UNIT_CODE: null, MARU_CODE_ID: null,
     CATE_ID: null, STD_RULE: null, BIZ_RULE: null, VER: 0, EFF_LENGTH: null, EFF_SCALE: null, EFF_UNIT_CODE: null,
-    EFF_MARU_CODE_ID: null, EFF_CATE_ID: null, EFF_STD_EXPR: null, EFF_STD_AST: null, EFF_BIZ_EXPR: null,
+    EFF_STD_EXPR: null, EFF_STD_AST: null, EFF_BIZ_EXPR: null,
     BIZ_REQUIRED_VARS: [], HAS_BIZ: false, CHILD_COUNT: 0, MATCHED: true, ...extra,
   };
 }
@@ -48,8 +48,7 @@ describe("domain-tree", () => {
     const dim = toGridRows([row(2, 1, 1, "코일 중량", { MATCHED: false })])[0];
     expect(dim._NAME).not.toBe(linked._NAME);
     expect(dim._NAME.replace(/\u200B/g, "")).toBe(linked._NAME);
-    // 종류에 따라 바뀌는 표준식 칸, 비즈니스식 요약 칸
-    expect(toGridRows([row(3, null, 0, "코드", { DOMAIN_KIND: "CODE", STD_RULE: "x" })])[0]._STD).toBe("비움(코드 참조만)");
+    // 비즈니스식 요약 칸
     expect(toGridRows([row(4, null, 0, "길이", { HAS_BIZ: true, BIZ_REQUIRED_VARS: ["A", "B"] })])[0]._BIZ).toBe("있음 (A, B)");
     expect(toGridRows([row(4, null, 0, "길이")])[0]._BIZ).toBe("-");
   });

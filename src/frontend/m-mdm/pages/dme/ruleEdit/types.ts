@@ -25,6 +25,8 @@ export interface ResolvedVar {
   scale?: number | null;
   dateString: boolean;
   maruCodeId?: string | null;
+  /** 코드 변수의 카테고리(D-162) — 변수·컬럼의 코드 참조 카테고리. 비면 BASE. */
+  codeCateId?: string | null;
   domainId?: number | null;
   domainName?: string | null;
   typeSource: "COLUMN" | "RULE_RESULT" | "DECLARED" | "EXPRESSION_COLUMN" | "UNRESOLVED";
@@ -108,6 +110,9 @@ export interface VarMeta {
   allowList?: string[] | null;
   domainId?: number | null;
   dataType?: "BOOLEAN" | "NUMBER" | "STRING" | "DATE" | null;
+  /** 코드 참조(D-162) — 마루 코드 ID·카테고리(비면 BASE). 도메인·허용 값과 배타. */
+  refCodeId?: string | null;
+  refCateId?: string | null;
 }
 
 /** `parseExpr` 응답 — 서버 EvalEx 파싱 결과. `supported=false` 면 화면이 평가하지 못 한다(서버 평가로 넘긴다). */

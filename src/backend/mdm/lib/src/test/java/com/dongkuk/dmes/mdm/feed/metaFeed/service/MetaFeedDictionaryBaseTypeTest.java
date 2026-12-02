@@ -35,9 +35,9 @@ class MetaFeedDictionaryBaseTypeTest {
 
     @Test
     void 타입_있는_도메인은_컬럼_기본_타입보다_먼저_이긴다() {
-        DomainNode node = new DomainNode(7L, null, "두께", "THK", "NUMBER", "NUMBER", 8, 1, null, null, null,
+        DomainNode node = new DomainNode(7L, null, "두께", "THK", "NUMBER", "NUMBER", 8, 1, null,
                 null, null, null, null, null, null, null, null);
-        EffectiveDomainView view = new EffectiveDomainView(7L, "NUMBER", "NUMBER", 8, 1, null, null, null, null, null,
+        EffectiveDomainView view = new EffectiveDomainView(7L, "NUMBER", "NUMBER", 8, 1, null, null, null, null,
                 null, null, null);
         MetaFeedDictionary.Chain chain = new MetaFeedDictionary.Chain(List.of(node), view);
         MdmColumn c = new MdmColumn("코일 두께", "COIL_THK", 7L);
@@ -59,5 +59,29 @@ class MetaFeedDictionaryBaseTypeTest {
         assertNull(m.dataType());
         assertNull(m.length());
         assertNull(m.scale());
+    }
+    @Test
+    void 코드_컬럼은_참조_칸에서_codeRef_와_CODE_LEN_길이를_싣는다() {
+        MdmColumn c = new MdmColumn("공정 코드", "PROC_CD", null);
+        c.setDataType("STRING");
+        c.setLength(5);
+        c.setRefKind("CODE");
+        c.setRefTarget("PROC");
+
+        ColumnMeta m = MetaFeedDictionary.columnMeta(c, null, null, null, java.util.Map.of("PROC", 8));
+
+        assertEquals("PROC", m.codeRef().maruCodeId());
+        assertEquals("BASE", m.codeRef().cateId());
+        assertEquals(8, m.length());
+        assertNull(m.domain());
+    }
+
+    @Test
+    void 코드_컬럼이_아니면_codeRef_는_null() {
+        MdmColumn c = new MdmColumn("코일 두께", "COIL_THK", null);
+        c.setRefKind("COLUMN");
+        c.setRefTarget("X");
+
+        assertNull(MetaFeedDictionary.columnMeta(c, null, null, null).codeRef());
     }
 }

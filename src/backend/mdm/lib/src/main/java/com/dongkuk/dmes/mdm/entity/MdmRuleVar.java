@@ -70,6 +70,14 @@ public class MdmRuleVar extends CactusAuditEntity {
     @Column(name = "ALLOW_LIST")
     private String allowList;
 
+    /** 코드 참조 — 마루 코드 ID(V14, D-162). DOMAIN_ID·ALLOW_LIST 와 배타(서비스 규칙). */
+    @Column(name = "REF_CODE_ID", length = 50)
+    private String refCodeId;
+
+    /** 코드 참조 카테고리(V14). 비우면 BASE. */
+    @Column(name = "REF_CATE_ID", length = 50)
+    private String refCateId;
+
     @Column(name = "RES_GRP", length = 50)
     private String resGrp;
 
@@ -113,6 +121,8 @@ public class MdmRuleVar extends CactusAuditEntity {
     public String getCollectAgg() { return collectAgg; }
     public String getPrioList() { return prioList; }
     public String getAllowList() { return allowList; }
+    public String getRefCodeId() { return refCodeId; }
+    public String getRefCateId() { return refCateId; }
     public String getResGrp() { return resGrp; }
     public String getGrpCond() { return grpCond; }
     public String getGrpCondAst() { return grpCondAst; }
@@ -129,6 +139,8 @@ public class MdmRuleVar extends CactusAuditEntity {
     public void setCollectAgg(String v) { this.collectAgg = v; }
     public void setPrioList(String v) { this.prioList = v; }
     public void setAllowList(String v) { this.allowList = v; }
+    public void setRefCodeId(String v) { this.refCodeId = v; }
+    public void setRefCateId(String v) { this.refCateId = v; }
     public void setResGrp(String v) { this.resGrp = v; }
     public void setGrpCond(String v) { this.grpCond = v; }
     public void setGrpCondAst(String v) { this.grpCondAst = v; }

@@ -14,15 +14,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import kr.dongkuk.maru.mdm.engine.code.CodeResolver;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * 코드 참조(06:338) — 코드 도메인 변수의 {@code EQ}·{@code NE}·{@code IN}·{@code NOT_IN} 값이 그 마루 코드에 있는지 {@code MASTER(id, cate, key)} 와
- * 같은 판정(마루 코드 해석기, 카테고리 = 도메인의 유효 코드 참조, 없으면 BASE)으로 등록 시각에 본다. 없으면 경고만 한다(미래 적용 코드).
+ * 코드 참조(06:338) — 코드 변수(D-162)의 {@code EQ}·{@code NE}·{@code IN}·{@code NOT_IN} 값이 그 마루 코드에 있는지 {@code MASTER(id, cate, key)} 와
+ * 같은 판정(마루 코드 해석기, 카테고리 = 변수·컬럼의 코드 참조 카테고리, 없으면 BASE)으로 등록 시각에 본다. 없으면 경고만 한다(미래 적용 코드).
  * {@code CODE_IN} 값이 그 마루 코드의 카테고리가 아니면 거부한다(I16). 해석기는 검사 안에서만 만들고 빈으로 등록하지 않는다(D7, D-077).
  * 해석기·카테고리·카테고리 목록은 {@link RuleCodeDomains} 에서 받는다 — 의사결정표 코드 칸 목록(view {@code codeOptions})과 같은 값을 본다(D-160).
  */
@@ -45,7 +44,6 @@ public class CodeReferenceCheck implements RuleSaveCheck {
         List<Map<String, Object>> out = new ArrayList<>();
         CodeResolver codes = codeDomains.resolver();
         LocalDateTime at = LocalDateTime.now(clock);
-        Map<Long, Optional<String>> cateByDomain = new HashMap<>();
         Map<String, List<String>> catesByCode = new HashMap<>();
         for (LedgerCells.Cell c : LedgerCells.cells(ctx)) {
             ResolvedVar var = c.var();
@@ -66,7 +64,7 @@ public class CodeReferenceCheck implements RuleSaveCheck {
             if (!VALUE_OPS.contains(op)) {
                 continue;
             }
-            String cate = var.domainId() == null ? null : cateByDomain.computeIfAbsent(var.domainId(), codeDomains::cateOf).orElse(null);
+            String cate = var.codeCateId();
             for (String value : LedgerCells.conditionValues(c.cell())) {
                 if (!codes.isMember(codeId, cate, value, at)) {
                     out.add(RuleCheckReport.cellIssue(RuleSaveIssueCode.CODE_VALUE_MISSING, RuleCheckReport.WARNING, c.row().rowId(), var,

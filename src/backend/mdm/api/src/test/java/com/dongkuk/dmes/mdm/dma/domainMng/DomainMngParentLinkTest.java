@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -46,8 +47,6 @@ class DomainMngParentLinkTest extends DomainMngApiSupport {
         r.setLength(row.get("LENGTH") == null ? null : ((Number) row.get("LENGTH")).intValue());
         r.setScale(row.get("SCALE") == null ? null : ((Number) row.get("SCALE")).intValue());
         r.setUnitCode((String) row.get("UNIT_CODE"));
-        r.setMaruCodeId((String) row.get("MARU_CODE_ID"));
-        r.setCateId((String) row.get("CATE_ID"));
         r.setStdRule((String) row.get("STD_RULE"));
         r.setBizRule((String) row.get("BIZ_RULE"));
         r.setDescription((String) row.get("DESCRIPTION"));
@@ -214,12 +213,11 @@ class DomainMngParentLinkTest extends DomainMngApiSupport {
         assertEquals("value == \"Y\" || value == \"N\"", row(child).get("STD_RULE"), "CK_TB_MDM_DOMAIN_FLAG");
     }
 
+    @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     void 연결_제거는_CODE_참조를_복사하고_표준식은_두지_않는다() {
         Long code = saveOk(req(r -> {
             r.setDomainKind("CODE");
-            r.setMaruCodeId("PROC_CD");
-            r.setCateId("BASE");
         }));
         Long child = saveOk(req(r -> {
             r.setDomainKind("CODE");

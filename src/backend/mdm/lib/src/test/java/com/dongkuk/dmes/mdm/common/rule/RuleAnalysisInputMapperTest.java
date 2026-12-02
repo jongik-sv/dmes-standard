@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class RuleAnalysisInputMapperTest {
 
     static ResolvedVar var(int varId, String varKind, String disp, String varName, boolean exprVar, String dataType) {
-        return new ResolvedVar(varId, varKind, disp, varId, varName, exprVar, "표시" + varId, dataType, 2, false, "CD", 7L, "도메인",
+        return new ResolvedVar(varId, varKind, disp, varId, varName, exprVar, "표시" + varId, dataType, 2, false, "CD", null, 7L, "도메인",
                 "COLUMN", "설명");
     }
 
@@ -39,7 +39,7 @@ class RuleAnalysisInputMapperTest {
 
     @Test
     void 룰_칸과_변수_칸을_옮긴다() {
-        ResolvedVar r = new ResolvedVar(3, "RESULT", "Value", 2, "OUT", false, "결과", "NUMBER", 1, true, "GRD", null, null, "DECLARED", null);
+        ResolvedVar r = new ResolvedVar(3, "RESULT", "Value", 2, "OUT", false, "결과", "NUMBER", 1, true, "GRD", null, null, null, "DECLARED", null);
         AnalysisRule rule = RuleAnalysisInputMapper.toAnalysisRule("QLTY", "DERIVE", null, List.of(r), List.of());
         assertEquals("QLTY", rule.ruleId());
         assertEquals(RuleKind.DERIVE, rule.ruleKind());

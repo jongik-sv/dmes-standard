@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 도메인 범위(06:337) — 셀 리터럴 값(조건 op-code 셀의 비교·경계·목록 값, 결과 Value 셀)마다 변수 도메인의 유효 표준 식을 {@code value} 하나로
- * 평가해(G12, {@code DefaultDomainValidator} 와 같은 방식) 참이 아니면 경고한다. CODE 종류는 건너뛰고 비즈니스 식은 평가하지 않는다(I16).
+ * 평가해(G12, {@code DefaultDomainValidator} 와 같은 방식) 참이 아니면 경고한다. 코드 변수(마루 코드, D-162)는 건너뛰고 비즈니스 식은 평가하지 않는다(I16).
  * String 의 {@code =} 패턴 값(막지 않은 {@code %}·{@code _})은 값 하나가 아니라 보지 않는다.
  */
 @Component
@@ -88,7 +88,7 @@ public class DomainRangeCheck implements RuleSaveCheck {
         return LedgerCells.conditionValues(c.cell());
     }
 
-    /** CODE 종류(유효 코드 참조가 있는 도메인)·표준 식 없음·도메인 없음은 빈 값. */
+    /** 표준 식 없음·도메인 없음은 빈 값. */
     private Optional<String> standardExpr(Long domainId) {
         MdmEffectiveDomain d;
         try {
@@ -96,7 +96,7 @@ public class DomainRangeCheck implements RuleSaveCheck {
         } catch (RuntimeException e) {
             return Optional.empty();
         }
-        if (d == null || d.effectiveCodeRef() != null || d.effectiveStdExpr() == null || d.effectiveStdExpr().isBlank()) {
+        if (d == null || d.effectiveStdExpr() == null || d.effectiveStdExpr().isBlank()) {
             return Optional.empty();
         }
         return Optional.of(d.effectiveStdExpr());

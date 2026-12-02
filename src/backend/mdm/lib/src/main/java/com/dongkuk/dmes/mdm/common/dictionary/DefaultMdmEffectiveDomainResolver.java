@@ -64,8 +64,6 @@ public class DefaultMdmEffectiveDomainResolver implements MdmEffectiveDomainReso
                 stored == null ? null : stored.domainName(), stored == null ? null : stored.stdName(), kind,
                 stored == null ? null : stored.dataType(), stored == null ? null : stored.length(),
                 stored == null ? null : stored.scale(), stored == null ? null : stored.unitCode(),
-                draft.codeRef() == null ? null : draft.codeRef().maruCodeId(),
-                draft.codeRef() == null ? null : draft.codeRef().cateId(),
                 blankToNull(draft.stdRule()), ast(draft.stdRule()), blankToNull(draft.bizRule()), ast(draft.bizRule()),
                 null, null, null, null);
         return assembler.assemble(snapshot.withDraft(node).chainRootFirst(id)).toContract();

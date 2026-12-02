@@ -54,8 +54,6 @@ public final class DomainFixtures {
         private Integer length;
         private Integer scale;
         private String unit;
-        private String maruCodeId;
-        private String cateId;
         private String stdRule;
         private String bizRule;
         private String testCases;
@@ -76,7 +74,6 @@ public final class DomainFixtures {
         public Builder length(Integer v) { this.length = v; return this; }
         public Builder scale(Integer v) { this.scale = v; return this; }
         public Builder unit(String v) { this.unit = v; return this; }
-        public Builder code(String maru, String cate) { this.maruCodeId = maru; this.cateId = cate; return this; }
         public Builder stdRule(String v) { this.stdRule = v; return this; }
         public Builder bizRule(String v) { this.bizRule = v; return this; }
         public Builder testCases(String json) { this.testCases = json; return this; }
@@ -84,7 +81,7 @@ public final class DomainFixtures {
         public Builder ver(Long v) { this.ver = v; return this; }
 
         public DomainNode build(MdmEvaluator evaluator) {
-            return new DomainNode(id, parent, name, std, kind, type, length, scale, unit, maruCodeId, cateId,
+            return new DomainNode(id, parent, name, std, kind, type, length, scale, unit,
                     stdRule, ast(evaluator, stdRule), bizRule, ast(evaluator, bizRule), null, examples, testCases, ver);
         }
     }

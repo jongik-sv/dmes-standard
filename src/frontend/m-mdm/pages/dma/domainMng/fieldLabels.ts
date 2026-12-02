@@ -13,8 +13,6 @@ export const DOMAIN_MNG_FIELD_LABELS: Readonly<Record<string, string>> = Object.
   LENGTH: "길이",
   SCALE: "소수 자리",
   UNIT_CODE: "단위",
-  MARU_CODE_ID: "마루 코드",
-  CATE_ID: "카테고리",
   STD_RULE: "표준 검증식",
   BIZ_RULE: "비즈니스 검증식",
   TEST_CASES: "테스트 케이스",

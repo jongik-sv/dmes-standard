@@ -79,16 +79,6 @@ public final class EffectiveExpressions {
         return node;
     }
 
-    /** 유효 코드 참조 — 부모 체인에서 가장 가까운(자신 쪽) 지정값(02:115, 대체 상속). 없으면 null. */
-    public static CodeRef effectiveCodeRef(List<CodeRef> rootFirst) {
-        for (int i = rootFirst.size() - 1; i >= 0; i--) {
-            if (rootFirst.get(i) != null) {
-                return rootFirst.get(i);
-            }
-        }
-        return null;
-    }
-
     /** 비즈니스 요구 변수 — 유효 비즈니스식이 쓰는 변수에서 {@code value} 를 뺀 이름(상수는 이미 빠져 있다, 02:80). */
     public static List<String> bizRequiredVars(String effectiveBizText, MdmEvaluator evaluator) {
         Objects.requireNonNull(evaluator, "evaluator");

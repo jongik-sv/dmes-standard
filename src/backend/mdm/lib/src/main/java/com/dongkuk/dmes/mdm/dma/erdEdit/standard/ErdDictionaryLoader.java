@@ -93,7 +93,7 @@ public class ErdDictionaryLoader {
      */
     static DomainNode typeNode(MdmDomain d) {
         return new DomainNode(d.getDomainId(), d.getParentDomainId(), d.getDomainName(), d.getStdName(),
-                d.getDomainKind(), d.getDataType(), d.getLength(), d.getScale(), null, null, null,
+                d.getDomainKind(), d.getDataType(), d.getLength(), d.getScale(), null,
                 null, null, null, null, null, null, null, null);
     }
 }
