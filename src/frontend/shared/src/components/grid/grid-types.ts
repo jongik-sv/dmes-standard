@@ -41,8 +41,11 @@ export interface GridColumn {
    *  - "text"     → 기본 input
    *  - "number"   → 숫자만
    *  - "select"   → cellEditorParams.values 로 옵션 지정
-   *  - "datetime" → datetime-local 위젯(날짜+시간). 값은 ISO 초단위 문자열로 반환 */
-  cellEditor?: "text" | "number" | "select" | "datetime";
+   *  - "datetime" → datetime-local 위젯(날짜+시간). 값은 ISO 초단위 문자열로 반환
+   *  - "combo"    → 글자 입력 + 후보 목록. 목록에 없는 값도 적는다. 후보는 `cellEditorOptionsGetter`(행별 {value,label}),
+   *                 없으면 `cellEditorValues`(·`cellEditorValuesGetter`) + `cellEditorValueLabels`. 셀에 값 그대로 보이려면
+   *                 `cellEditorOptionsGetter` 를 쓴다(`cellEditorValueLabels` 는 셀 표시도 라벨로 바꾼다). */
+  cellEditor?: "text" | "number" | "select" | "datetime" | "combo";
   /** select 편집기일 때 옵션. */
   cellEditorValues?: string[];
   /**

@@ -256,6 +256,9 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
   // 그리드의 effect 가 이전·새 행을 다시 그리는데, 부모 effect 는 그보다 늦게 돌아 옛 값을 읽힌다.
   const selectedRowRef = useRef(state.selectedRowId);
   selectedRowRef.current = state.selectedRowId;
+  // 코드 칸 후보(view.codeOptions, D-160)도 ref 로 읽는다 — view 를 다시 불러와도 열을 다시 만들지 않는다(편집을 열 때 최신 목록).
+  const codeOptionsRef = useRef(view.codeOptions);
+  codeOptionsRef.current = view.codeOptions;
   // ag-grid 는 열 그룹 정의가 바뀌면 머리 그룹 컴포넌트를 다시 붙이다 죽는다(실측: getProvidedColumnGroup of null). 그래서 열은
   // 변수 구조가 같으면 다시 만들지 않고(저장 뒤 새로 불러와도 같은 정의), 구조·편집 여부·버전이 바뀌면 그리드를 새로 마운트한다(gridKey).
   // 결과 열 그룹 머리는 varMeta(그룹·열 조건)로 만든다 — 그룹 구조가 바뀌어도 그리드를 새로 마운트한다.
@@ -272,6 +275,7 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
         onDeleteRow: (rowId) => ctxRef.current.edit({ type: "deleteRow", rowId }),
         onSelectVar: setHighlightVarId,
         isSelectedRow: (rowId) => selectedRowRef.current === rowId,
+        codeOptionsOf: (varId) => codeOptionsRef.current?.[varId],
       }),
     [varsSig, editable],
   );

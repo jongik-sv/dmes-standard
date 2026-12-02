@@ -10,7 +10,7 @@ import { createElement, type CSSProperties, type ReactNode } from "react";
 import { IconTrash } from "@tabler/icons-react";
 import type { GridColumn } from "@dk-oasis/shared/grid";
 
-import type { ResolvedVar, VarCandidate, VarMeta } from "../types";
+import type { CodeOption, ResolvedVar, VarCandidate, VarMeta } from "../types";
 import type { TableTestMarks } from "../value-test/test-marks";
 import type { SplitIssues } from "./analysis";
 import type { TableDiff } from "./diff";
@@ -201,6 +201,11 @@ export interface TableColumnContext {
    * 다시 그리고, 그때 규칙이 새 값으로 다시 판정한다.
    */
   isSelectedRow?: (rowId: number) => boolean;
+  /**
+   * 코드 도메인 변수의 코드 목록(view `codeOptions`, D-160) — 값 칸 콤보의 후보. 편집을 열 때 읽는다(열 정의에 싣지 않는다 — view 를
+   * 다시 불러올 때마다 열을 다시 만들거나 그리드를 새로 마운트하지 않게). 없으면 코드 칸도 글자 입력이다.
+   */
+  codeOptionsOf?: (varId: number) => readonly CodeOption[] | undefined;
 }
 
 export interface TableMarks {
@@ -400,12 +405,29 @@ export const NA_CHOICE = "";
  * 조건 칸은 맨 앞에 빈 줄(무관)을 둔다(결과 칸은 무관이 없다). 고를 목록이 없으면 null(글자 입력).
  */
 export function cellChoices(v: ResolvedVar, meta: VarMeta | undefined, key: CellKey): { values: string[]; labels: Record<string, string> } | null {
-  const cond = v.varKind === "COND" && v.dispType === "Equal" && key === "left";
-  const result = v.varKind === "RESULT" && v.dispType === "Value" && key === "val";
-  if (!cond && !result) return null;
+  if (!isValueCell(v, key)) return null;
+  const cond = v.varKind === "COND";
   const base = v.dataType === "BOOLEAN" ? ["TRUE", "FALSE"] : (meta?.allowList ?? []);
   if (base.length === 0) return null;
   return { values: cond ? [NA_CHOICE, ...base] : [...base], labels: {} };
+}
+
+/** 값 하나를 적는 칸인가 — 조건 Equal 값 칸(`left`)·결과 Value 칸(`val`). */
+function isValueCell(v: ResolvedVar, key: CellKey): boolean {
+  return (v.varKind === "COND" && v.dispType === "Equal" && key === "left") || (v.varKind === "RESULT" && v.dispType === "Value" && key === "val");
+}
+
+/**
+ * 코드 콤보 칸인가(D-160) — 코드 도메인 변수(`maruCodeId`)의 값 칸 중 목록 고르기(허용 값·BOOLEAN, {@link cellChoices})가 아닌 칸.
+ * 글자를 그대로 적거나 코드 목록에서 고른다. 조건 칸을 비우면 무관이다(빈 줄·「무관」 글자는 두지 않는다).
+ */
+export function isCodeComboCell(v: ResolvedVar, meta: VarMeta | undefined, key: CellKey): boolean {
+  return !!v.maruCodeId && isValueCell(v, key) && cellChoices(v, meta, key) === null;
+}
+
+/** 코드 콤보 후보 — 목록은 「코드 · 이름」, 칸에는 코드를 적는다. 이름이 없으면 코드만. */
+export function codeComboOptions(options: readonly CodeOption[] | undefined): { value: string; label: string }[] {
+  return (options ?? []).map((o) => ({ value: o.code, label: o.name ? `${o.code} · ${o.name}` : o.code }));
 }
 
 function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): GridColumn {
@@ -445,6 +467,11 @@ function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): Grid
       col.cellEditor = "select";
       col.cellEditorValues = choices.values;
       col.cellEditorValueLabels = choices.labels;
+    } else if (ctx.codeOptionsOf && isCodeComboCell(v, meta, key)) {
+      // 코드 칸(D-160) — 글자 입력 + 「코드 · 이름」 목록. 후보는 편집을 열 때 읽고, 칸에는 코드가 그대로 보인다(라벨 맵을 두지 않는다).
+      const codeOptionsOf = ctx.codeOptionsOf;
+      col.cellEditor = "combo";
+      col.cellEditorOptionsGetter = () => codeComboOptions(codeOptionsOf(v.varId));
     }
     return col;
   };

@@ -1463,3 +1463,11 @@
 - **Rationale**: 사용자 결정(2026-12-02). 임시 열마다 컬럼·도메인을 만들지 않고 열 설정 한 칸으로 입력을 제한한다. 검사는 기존 저장 시 검사(`RuleSaveCheck`) 체계에 하나를 더하는 것이라 엔진·실행 경로를 바꾸지 않는다
 - **Reversible**: yes(칸을 비우면 제한이 없어진다. 컬럼은 NULL 허용)
 - **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-6, `RuleColumnsService.checkAllowLists`·`AllowListCheck`, 화면 `column-draft.ts checkAllowList`·`decision-table/columns.ts cellChoices`. 후속: 조건 열 열 조건(값 계산식)은 별도 작업
+
+## D-160 (2026-12-02T00:00:00Z)
+- **Phase**: build(룰 편집 — 의사결정표 코드 칸)
+- **Decision needed**: 코드 도메인 변수(마루 코드에 연결된 도메인)의 표 칸에 코드 목록이 나오지 않아, 사용자가 코드를 외워 적어야 했다
+- **Decision made**: (1) 코드 도메인 변수의 조건 Equal 값 칸·결과 Value 칸을 콤보로 바꾼다. 글자를 그대로 적거나(자유 입력) 「코드 · 이름」 목록에서 고르고, 칸에는 코드를 적는다 (2) 조건 Equal 칸을 비우면 무관이다. 「무관」 글자나 빈 줄은 두지 않는다(12-02 사용자) (3) 허용 값·BOOLEAN 열은 지금처럼 드롭다운으로 고르고(D-158), 1·2 타입 조건 칸은 글자 입력 그대로다 (4) 서버 view 응답에 `codeOptions`(var_id → `{code, name}` 목록)를 더한다. 선택 버전의 `maruCodeId` 가 있는 변수만 싣는다. `ResolvedVar` 에는 칸을 더하지 않는다(08-01 불변) (5) 목록은 저장 검사 `CodeReferenceCheck` 와 같은 방법으로 푼다: 해석기 `DefaultCodeResolver(MdmCodeLookup, CodeEffLookup.NONE)`, 카테고리 = 도메인의 유효 코드 참조 카테고리(없으면 BASE), `CODE_LIST` 를 view 시각에. 해석기·카테고리 찾기는 `common.rule.RuleCodeDomains` 한 곳에 두고 두 쪽이 함께 쓴다 (6) 콤보는 shared 그리드 새 편집기(`GridColumn.cellEditor: "combo"`, `ComboCellEditor`)다. 기존 `select` 편집기는 바꾸지 않는다
+- **Rationale**: 사용자 요청(2026-12-02). 코드 칸은 목록 밖 값도 받는다 — 조건 칸은 저장 때 경고만 하고(미래 적용 코드, `CODE_VALUE_MISSING`), 결과 칸은 코드 참조 검사 대상이 아니다. 그래서 고르기만 허용하는 드롭다운보다 자유 입력 콤보가 맞다. 목록과 저장 검사가 같은 해석 경로를 써야 「목록에서 골랐는데 경고」가 나지 않는다
+- **Reversible**: yes(열 정의에서 콤보를 빼면 글자 입력으로 돌아간다. `codeOptions` 는 읽기 전용 응답 칸)
+- **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-7, `RuleViewService.codeOptions`·`RuleCodeDomains`·`CodeReferenceCheck`, 시험 `RuleEditViewTest`, 화면 `decision-table/columns.ts isCodeComboCell`, shared `grid/cell-editors.tsx ComboCellEditor`·`grid-combo-cell-editor.unit.test.ts`

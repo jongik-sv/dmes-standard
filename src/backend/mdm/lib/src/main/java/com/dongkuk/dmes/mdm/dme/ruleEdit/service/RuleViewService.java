@@ -8,6 +8,7 @@ import com.dongkuk.dmes.mdm.common.rule.RuleAllowLists;
 import com.dongkuk.dmes.mdm.common.rule.RuleAnalysisInputMapper;
 import com.dongkuk.dmes.mdm.common.rule.RuleAnalysisInputMapper.StoredRow;
 import com.dongkuk.dmes.mdm.common.rule.RuleCellsCodec;
+import com.dongkuk.dmes.mdm.common.rule.RuleCodeDomains;
 import com.dongkuk.dmes.mdm.common.rule.RuleIssueMaps;
 import com.dongkuk.dmes.mdm.common.rule.RuleQueries;
 import com.dongkuk.dmes.mdm.common.rule.RuleScreenSupport;
@@ -19,6 +20,7 @@ import com.dongkuk.dmes.mdm.common.support.MdmTemporalBinder;
 import com.dongkuk.dmes.mdm.common.version.VersionNumbers;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewRequest;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult;
+import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.CodeOption;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.RowInfo;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.RuleInfo;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.VarCandidate;
@@ -31,12 +33,17 @@ import com.dongkuk.dmes.mdm.repository.MdmColumnRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import kr.dongkuk.maru.mdm.engine.code.CodeResolver;
 import kr.dongkuk.maru.mdm.engine.rule.RuleAnalyzer;
 import org.springframework.stereotype.Service;
 
@@ -61,10 +68,11 @@ public class RuleViewService {
     private final MdmTemporalBinder temporal;
     private final MdmColumnRepository columnRepository;
     private final RuleTestCaseQueries testCaseQueries;
+    private final RuleCodeDomains codeDomains;
 
     public RuleViewService(RuleScreenSupport support, RuleQueries queries, RuleVarTypeResolver resolver,
                            RuleUsageService usageService, MdmTemporalBinder temporal, MdmColumnRepository columnRepository,
-                           RuleTestCaseQueries testCaseQueries) {
+                           RuleTestCaseQueries testCaseQueries, RuleCodeDomains codeDomains) {
         this.support = support;
         this.queries = queries;
         this.resolver = resolver;
@@ -72,6 +80,7 @@ public class RuleViewService {
         this.temporal = temporal;
         this.columnRepository = columnRepository;
         this.testCaseQueries = testCaseQueries;
+        this.codeDomains = codeDomains;
     }
 
     public RuleEditViewResult view(RuleEditViewRequest request) {
@@ -102,6 +111,7 @@ public class RuleViewService {
             out.setVarMeta(List.of());
             out.setBaseVarMeta(List.of());
             out.setIssues(List.of());
+            out.setCodeOptions(Map.of());
             out.setEditable(false);
         } else {
             BigDecimal ver = selected.getVer();
@@ -119,6 +129,7 @@ public class RuleViewService {
             out.setBaseRows(baseVer == null ? List.of() : queries.rows(id, baseVer).stream().map(RuleViewService::rowInfo).toList());
             out.setBaseVars(baseVer == null ? List.of() : scope.resolve(id, baseVer, baseRawVars));
             out.setVarCandidates(varCandidates(scope.resultVarsExcept(id)));
+            out.setCodeOptions(codeOptions(vars, now));
             out.setVarMeta(rawVars.stream().map(RuleViewService::varMeta).toList());
             // base 버전의 저장 원값 — 입력 계약 diff 가 base 의 열 조건(grp_cond) 참조를 지금 값과 섞지 않게 한다.
             out.setBaseVarMeta(baseVer == null ? List.of() : baseRawVars.stream().map(RuleViewService::varMeta).toList());
@@ -141,6 +152,32 @@ public class RuleViewService {
         List<String> allow = RuleAllowLists.parse(v.getAllowList());
         return new RuleEditViewResult.VarMeta(v.getVarId(), v.getResGrp(), v.getGrpCond(), v.getCollectAgg(), prio,
                 allow.isEmpty() ? null : allow, v.getDomainId(), v.getDataType());
+    }
+
+    /**
+     * 코드 칸 고르기 목록(D-160) — 코드 도메인 변수(var_id → 코드·이름). 저장 검사 {@code CodeReferenceCheck} 와 같은 해석기·카테고리
+     * ({@link RuleCodeDomains})로 지금 시각의 {@code CODE_LIST} 를 푼다. 같은 (마루 코드, 카테고리)는 한 번만 푼다. 코드 변수가 없으면
+     * 원장을 읽지 않는다.
+     */
+    private Map<Integer, List<CodeOption>> codeOptions(List<ResolvedVar> vars, LocalDateTime now) {
+        Map<Integer, List<CodeOption>> out = new LinkedHashMap<>();
+        CodeResolver codes = null;
+        Map<Long, Optional<String>> cateByDomain = new HashMap<>();
+        Map<List<String>, List<CodeOption>> byCode = new HashMap<>();
+        for (ResolvedVar v : vars) {
+            String codeId = v.maruCodeId();
+            if (codeId == null) {
+                continue;
+            }
+            if (codes == null) {
+                codes = codeDomains.resolver();
+            }
+            String cate = v.domainId() == null ? null : cateByDomain.computeIfAbsent(v.domainId(), codeDomains::cateOf).orElse(null);
+            CodeResolver r = codes;
+            out.put(v.varId(), byCode.computeIfAbsent(Arrays.asList(codeId, cate), k -> r.codeList(codeId, cate, now).stream()
+                    .map(e -> new CodeOption(e.code(), e.name())).toList()));
+        }
+        return out;
     }
 
     /** 식 입력 칸 datalist 소스 — 컬럼 사전 물리명·앞 룰 결과 변수(resolver 가 쓰는 것과 같은 목록 {@code resultVars}, TSK-08-03). */
