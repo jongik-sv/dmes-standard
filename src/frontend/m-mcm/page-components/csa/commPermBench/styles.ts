@@ -85,8 +85,7 @@ export const PERM_BENCH_CSS = `
 .pb-menu-grid .pb-row-lvl0 .ag-cell { font-weight: 600; background: var(--color-bg-header); }
 .pb-mname { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 .pb-mname .pb-tw { display: inline-block; width: 12px; color: var(--color-text-muted); }
-.pb-mname .pb-pen { opacity: 0; }
-.pb-menu-grid .ag-row-hover .pb-pen, .pb-mname .pb-pen:focus-visible { opacity: 1; }
+/* 폴더 연필은 늘 보인다(D35, 예전에는 마우스를 올릴 때만). 색은 .pb-pen 그대로 */
 .pb-mname.is-dim > .pb-nmt { color: var(--color-text-placeholder); }
 /* 메뉴 셋 칩(「전체」 보기)·메뉴 여러 곳 배지·같은 오브젝트 줄 옅은 강조(m23) */
 .pb-mset { padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 16px; background: var(--color-bg-light); color: var(--color-text-secondary); border: 1px solid var(--color-border-light); }
@@ -179,6 +178,15 @@ button.pb-hicon:hover { background: var(--color-primary-soft); }
 
 /* 2단계(f3): 초안 막대·비교·초안 영향 */
 .pb-draftbar { border-style: dashed; }
+/* D34 · D35: 초안 줄 작업 순서 · 적용 전 확인 펼침 · 칩 범례 · 흐린 버튼 이유 */
+.pb-steps { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--color-text-muted); }
+.pb-steps .is-on { color: var(--color-primary); font-weight: 700; }
+.pb-steps i { font-style: normal; color: var(--color-text-placeholder); }
+.pb-draftcheck { flex: 0 1 auto; max-height: 50vh; overflow: auto; border: 1px dashed var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
+.pb-draftcheck__foot { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--color-border-light); position: sticky; bottom: 0; background: var(--color-bg); }
+.pb-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 0 10px; }
+.pb-legend .pb-st { margin-left: 0; }
+.pb-why { display: inline-flex; }
 .pb-dtag { font-weight: 700; color: var(--color-warning); }
 .pb-pm { white-space: nowrap; } .pb-pm b { font-weight: 600; }
 .pb-p { color: var(--color-success); } .pb-m { color: var(--color-danger); }

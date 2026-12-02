@@ -25,9 +25,28 @@ export interface BenchCtx {
    * 없거나 대상이 빠져 있으면 링크 아이콘은 원래 프로그램을 연다.
    */
   popup?: { targets: ReadonlySet<LegacyTarget>; open: (target: LegacyTarget, mode: LegacyMode, id?: string) => void };
+  /** 편집 버튼을 흐리게 할 때 보일 이유(D35). 편집할 수 있으면 null 또는 없음. */
+  editBlocked?: string | null;
 }
 
 export const BenchContext = createContext<BenchCtx | null>(null);
+
+/** 편집 버튼을 못 쓸 때 기본 이유(page 가 이유를 넣지 않은 시험 · 옛 호출). */
+export const EDIT_BLOCKED_DEFAULT = "지금은 고칠 수 없습니다";
+
+/**
+ * 버튼 이유 말풍선(D35). 흐린(disabled) 버튼은 마우스 이벤트를 받지 않아 title 이 뜨지 않는 브라우저가 있다 →
+ * 감싼 span 에 title 을 둔다. tip 이 없으면 감싸지 않는다.
+ */
+export function Why({ tip, children }: { tip?: string | null; children: ReactNode }) {
+  return tip ? (
+    <span className="pb-why" title={tip}>
+      {children}
+    </span>
+  ) : (
+    <>{children}</>
+  );
+}
 
 export function useBench(): BenchCtx {
   const v = useContext(BenchContext);
@@ -116,6 +135,31 @@ export function GroupChip({ groupId }: { groupId: string }) {
   const { bench } = useBench();
   return <span className="pb-gchip">{bench.groupById.get(groupId)?.ROLE_GROUP_NM ?? groupId}</span>;
 }
+
+/** 칩 범례 줄(D35) — 칸 안 칩의 뜻. 칩 모양은 칸과 같은 StatusTag · 팀 칩. */
+const LEGEND: readonly { kind: "add" | "del" | "mod" | "block" | "team"; chip: string; text: string }[] = [
+  { kind: "del", chip: "동일", text: "권한이 같은 역할이 있음" },
+  { kind: "block", chip: "유사 n%", text: "권한이 90% 이상 같은 역할이 있음" },
+  { kind: "block", chip: "폴더 N곳", text: "메뉴 폴더 여러 곳(참고)" },
+  { kind: "team", chip: "팀", text: "팀 표준으로 받음" },
+  { kind: "add", chip: "새", text: "초안에서 만듦" },
+  { kind: "add", chip: "넣음", text: "초안에서 넣음" },
+  { kind: "del", chip: "뺌", text: "초안에서 뺌" },
+  { kind: "block", chip: "사용 안 함", text: "쓰지 않는 역할 · 그룹" },
+];
+
+export const ChipLegend = memo(function ChipLegend() {
+  return (
+    <div className="pb-legend pb-small pb-muted" role="note" aria-label="칩 뜻">
+      <span>칩 뜻</span>
+      {LEGEND.map((l) => (
+        <span key={l.chip}>
+          {l.kind === "team" ? <span className="pb-teamchip">{l.chip}</span> : <StatusTag kind={l.kind}>{l.chip}</StatusTag>} {l.text}
+        </span>
+      ))}
+    </div>
+  );
+});
 
 /** 상태 꼬리표. kind: add·del·mod·block. */
 export function StatusTag({ kind, children, title }: { kind: "add" | "del" | "mod" | "block"; children: ReactNode; title?: string }) {

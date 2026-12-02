@@ -2,8 +2,8 @@
 
 /**
  * 초안 막대·초안 영향(2단계 f3) — 시안 render() 의 막대와 simBlock(imp).
- * - DraftBar: 바꾼 것 수·영향 사람 수·저장 상태·충돌 안내 + 이력·초안 버리기·초안 적용
- * - ImpactBlock: 타일(바꾼 것·얻는 사람·잃는 사람·화면) + 바꾼 것 목록(× 되돌리기) + 영향받는 사람(그리드, 이름을 누르면 그 사람 기준)
+ * - DraftBar: 작업 순서 3단계·바꾼 것 수·경고 수·영향 사람 수·저장 상태·충돌 안내 + 이력·초안 버리기·「확인하고 적용」(D34)
+ * - ImpactBlock: 「확인하고 적용」을 누르면 초안 줄 바로 아래에 펼치는 적용 전 확인(D34). 타일(바꾼 것·얻는 사람·잃는 사람·화면) + 바꾼 것 목록(× 되돌리기) + 영향받는 사람(그리드, 이름을 누르면 그 사람 기준)
  */
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { IconHistory, IconX } from "@tabler/icons-react";
@@ -15,7 +15,8 @@ import { RoleAddModal } from "./RoleAddModal";
 import { fmtNum, type RolePermMap } from "./model";
 import { changeText, conflictText, impactPeople, keyOf, permBaseOf, type ChangeNames, type DraftMap, type ImpactPerson } from "./draft";
 import type { DraftStatus } from "./useBenchDraft";
-import { useBench } from "./parts";
+import { useBench, Why } from "./parts";
+import { DRAFT_EMPTY_TEXT, DRAFT_STEPS, type DraftStep } from "./draftBar";
 import { isNearRow, isPlusRow, pctText, recommendOf, reuseSource, roleEditKeys, similarRows, splitIds, verdictText } from "./similar";
 
 /** 서버 시각(「yyyy-MM-dd HH:mm:ss」 또는 ISO 「…T…」) → 「11-27 14:05:09」. */
@@ -47,7 +48,14 @@ export interface DraftBarProps {
   /** 충돌 범위 이름(PERM_CONFLICT 뒤). 없으면 null. */
   conflict: string[] | null;
   onDiscard: () => void;
-  onApply: () => void;
+  /** 경고 수(D34) — 적용 전 확인에 나오는 줄 수(draftWarnCount). */
+  warnCount: number;
+  /** 작업 순서 지금 단계(고르기 → 바꾸기 → 적용). */
+  step: DraftStep;
+  /** 「확인하고 적용」 펼침이 열렸나. */
+  checkOpen: boolean;
+  /** 「확인하고 적용」 — 바로 아래 적용 전 확인을 펴고 접는다. */
+  onToggleCheck: () => void;
   onHistory: () => void;
   onRetrySave: () => void;
   onReloadDraft: () => void;
@@ -58,6 +66,8 @@ export const DraftBar = memo(function DraftBar(p: DraftBarProps) {
   const sum = p.impact?.summary[0];
   const ready = p.status === "ready";
   const busy = p.saving || p.dirty;
+  // 못 쓰면 없애지 않고 흐리게 + 이유(D35). 펼친 뒤에는 접기만 하므로 막지 않는다
+  const applyWhy = p.checkOpen ? null : !ready ? "초안을 쓸 수 없습니다" : !p.count ? "바꾼 것이 없습니다" : p.saveError ? "초안을 저장하지 못했습니다. 다시 저장한 뒤 적용합니다" : null;
   return (
     <div className="pb-bar pb-draftbar" role="region" aria-label="초안">
       <span className="pb-dtag">초안</span>
@@ -78,20 +88,22 @@ export const DraftBar = memo(function DraftBar(p: DraftBarProps) {
           </Button>
         </span>
       )}
+      <DraftSteps step={p.step} />
       {ready &&
         (p.count ? (
           <span>
             바꾼 것 <b>{fmtNum(p.count)}</b>건
-            {sum && !busy && (
+            {sum && !busy && !p.impactLoading && (
               <>
                 {" "}
-                · 영향 <span className="pb-pm"><b className="pb-p">얻는 사람 {fmtNum(sum.GAIN_USER_CNT)}</b> <b className="pb-m">잃는 사람 {fmtNum(sum.LOSE_USER_CNT)}</b></span> · 화면 {fmtNum(sum.SCREEN_CNT)}개
+                · 경고 <b className={p.warnCount ? "pb-warn" : undefined}>{fmtNum(p.warnCount)}</b>건 · 영향{" "}
+                <span className="pb-pm"><b className="pb-p">얻는 사람 {fmtNum(sum.GAIN_USER_CNT)}</b> <b className="pb-m">잃는 사람 {fmtNum(sum.LOSE_USER_CNT)}</b></span> · 화면 {fmtNum(sum.SCREEN_CNT)}개
               </>
             )}
             {(p.impactLoading || busy) && <span className="pb-muted"> · 영향 계산 중</span>}
           </span>
         ) : (
-          <span className="pb-muted">바꾼 것 없음 — 지금 보이는 값이 현재 값입니다</span>
+          <span className="pb-muted">{DRAFT_EMPTY_TEXT}</span>
         ))}
       {ready && (
         <span className="pb-small pb-muted" role="status">
@@ -121,12 +133,30 @@ export const DraftBar = memo(function DraftBar(p: DraftBarProps) {
       <Button size="mini" disabled={!ready || !p.count} onClick={p.onDiscard}>
         초안 버리기
       </Button>
-      <Button size="mini" variant="primary" disabled={!ready || !p.count || !!p.saveError} onClick={p.onApply}>
-        초안 적용
-      </Button>
+      <Why tip={applyWhy}>
+        <Button size="mini" variant="primary" disabled={!!applyWhy} aria-expanded={p.checkOpen} aria-controls="pb-draftcheck" onClick={p.onToggleCheck}>
+          {p.checkOpen ? "확인 접기" : "확인하고 적용"}
+        </Button>
+      </Why>
     </div>
   );
 });
+
+/** 작업 순서 3단계(D34) — 지금 단계를 진하게. */
+function DraftSteps({ step }: { step: DraftStep }) {
+  return (
+    <span className="pb-steps" aria-label={`작업 순서 — 지금 ${step}단계`}>
+      {DRAFT_STEPS.map((s, i) => (
+        <span key={s.step}>
+          {i > 0 && <i aria-hidden>→ </i>}
+          <span className={s.step === step ? "is-on" : undefined} aria-current={s.step === step ? "step" : undefined}>
+            {s.step} {s.text}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 const PEOPLE_COLUMNS: GridColumn[] = [
   {

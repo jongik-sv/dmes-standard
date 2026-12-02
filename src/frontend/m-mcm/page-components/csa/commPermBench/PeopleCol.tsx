@@ -7,7 +7,7 @@ import { Button, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, groupsOfUser, peopleHint, peopleList, periodOf, type BenchIndex } from "./model";
 import { localDate } from "./draft";
 import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
-import { ColSort, LegacyIconButton, Panel, PeopleModeToggle, StatusTag, useBench } from "./parts";
+import { ColSort, EDIT_BLOCKED_DEFAULT, LegacyIconButton, Panel, PeopleModeToggle, StatusTag, Why, useBench } from "./parts";
 import { personalGroupsOf, teamSourcesOf } from "./team";
 
 /** 사람의 소속 기간 요약(⑦): 끝나지 않은 기간 소속 중 가장 빠른 종료일 칩, 소속이 전부 끝났으면 dim. 기간 소속이 없으면 둘 다 비다. */
@@ -40,8 +40,10 @@ export const PeopleCol = memo(function PeopleCol({ userId, canEdit, onSelect, on
   /** 「팀」 모드로 바꾼다. 팀 자료가 없으면(옛 서버·읽기 실패) 단추를 그리지 않는다. */
   onTeamMode?: () => void;
 }) {
-  const { bench } = useBench();
+  const { bench, editBlocked } = useBench();
   const today = useMemo(() => localDate(), []);
+  // 「팀 이동」은 못 쓸 때도 없애지 않고 흐리게 + 이유(D35)
+  const moveWhy = !canEdit ? editBlocked ?? EDIT_BLOCKED_DEFAULT : !userId ? "사람을 먼저 고릅니다" : null;
   const [q, setQ] = useState("");
   const [sort, setSort] = useState(COL_SORT_DEFAULT);
   const { list, found } = useMemo(() => peopleList(bench, userId, q, sort), [bench, userId, q, sort]);
@@ -55,10 +57,12 @@ export const PeopleCol = memo(function PeopleCol({ userId, canEdit, onSelect, on
       icons={
         <>
           <ColSort label="사람 정렬" value={sort} onChange={setSort} testId="pb-sort-user" />
-          {onTeamMove && canEdit && (
-            <Button size="mini" ariaLabel={MOVE_LABEL} title={MOVE_LABEL} disabled={!userId} onClick={onTeamMove}>
-              <IconArrowsExchange size={14} />
-            </Button>
+          {onTeamMove && (
+            <Why tip={moveWhy}>
+              <Button size="mini" title={moveWhy ? undefined : MOVE_LABEL} disabled={!!moveWhy} onClick={onTeamMove}>
+                <IconArrowsExchange size={14} aria-hidden /> 팀 이동
+              </Button>
+            </Why>
           )}
           <LegacyIconButton target="user" mode="edit" id={userId} label="고른 사람 편집" icon={<IconPencil size={14} />} disabled={!userId} />
         </>

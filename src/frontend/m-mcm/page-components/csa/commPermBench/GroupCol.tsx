@@ -13,7 +13,7 @@ import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, periodOf, rolesOfGroup, sortRows } from "./model";
 import { groupGivesSysadmin, linkDiffKind, localDate } from "./draft";
 import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
-import { ColSort, LegacyIconButton, Panel, SimEye, StatusTag, useBench } from "./parts";
+import { ColSort, EDIT_BLOCKED_DEFAULT, LegacyIconButton, Panel, SimEye, StatusTag, Why, useBench } from "./parts";
 import { personalGroupsOf, teamSourceText, teamSourcesOf } from "./team";
 import { TeamTable } from "./TeamTable";
 import type { PermChangeRow } from "./types";
@@ -21,8 +21,8 @@ import type { PermChangeRow } from "./types";
 const PERIOD_LABEL = "고른 사람을 종료일을 두고 그룹에 넣기(지원 근무)";
 const SYS_LOCK = "시스템 관리자(SYSADMIN) 역할을 주는 그룹의 소속은 SYSADMIN 사용자만 바꿉니다";
 
-const EDIT_LABEL = "고른 역할 그룹 편집(이름·설명·사용 여부, 초안에 담김)";
-const ADD_LABEL = "역할 그룹 추가(초안에 담김)";
+const EDIT_LABEL = "고른 역할 그룹의 이름·설명·사용 여부를 고칩니다(초안에 담김)";
+const ADD_LABEL = "새 역할 그룹을 만듭니다(초안에 담김)";
 const TEAM_LOCK = "팀 표준으로 받습니다. 빼려면 「팀 기본 권한」에서 팀 표준을 고칩니다";
 
 export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSelect, onToggleMember, onAddPeriod, onEditGroup, onAddGroup, sim, onToggleOff, onPutRows, onRevert }: {
@@ -46,7 +46,10 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
   onPutRows?: (rows: PermChangeRow[]) => void;
   onRevert?: (key: string) => void;
 }) {
-  const { bench, base, isSysadmin } = useBench();
+  const { bench, base, isSysadmin, editBlocked } = useBench();
+  const blocked = canEdit ? null : editBlocked ?? EDIT_BLOCKED_DEFAULT;
+  const periodWhy = blocked ?? (!userId ? "사람을 먼저 고릅니다" : null);
+  const editWhy = blocked ?? (!groupId ? "역할 그룹을 먼저 고릅니다" : null);
   const user = userId ? bench.userById.get(userId) : undefined;
   const mine = userId ? groupsOfUser(bench, userId) : [];
   // 넣음·뺌 표시와 기간은 개인 소속만 본다
@@ -72,22 +75,29 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
       icons={
         <>
           <ColSort label="그룹 정렬" value={sort} onChange={setSort} testId="pb-sort-group" />
-          {onAddPeriod && canEdit && (
-            <Button size="mini" ariaLabel={PERIOD_LABEL} title={PERIOD_LABEL} disabled={!userId} onClick={onAddPeriod}>
-              <IconCalendarPlus size={14} />
-            </Button>
+          {/* 못 쓸 때도 없애지 않고 흐리게 + 이유(D35). 처리기가 없으면(옛 호출) 원래 프로그램 링크 */}
+          {onAddPeriod && (
+            <Why tip={periodWhy}>
+              <Button size="mini" title={periodWhy ? undefined : PERIOD_LABEL} disabled={!!periodWhy} onClick={onAddPeriod}>
+                <IconCalendarPlus size={14} aria-hidden /> 기간 소속
+              </Button>
+            </Why>
           )}
-          {onEditGroup && canEdit ? (
-            <Button size="mini" ariaLabel={EDIT_LABEL} title={EDIT_LABEL} disabled={!groupId} onClick={() => groupId && onEditGroup(groupId)}>
-              <IconPencil size={14} />
-            </Button>
+          {onEditGroup ? (
+            <Why tip={editWhy}>
+              <Button size="mini" title={editWhy ? undefined : EDIT_LABEL} disabled={!!editWhy} onClick={() => groupId && onEditGroup(groupId)}>
+                <IconPencil size={14} aria-hidden /> 그룹 수정
+              </Button>
+            </Why>
           ) : (
             <LegacyIconButton target="group" mode="edit" id={groupId} label="고른 역할 그룹 편집" icon={<IconPencil size={14} />} disabled={!groupId} />
           )}
-          {onAddGroup && canEdit ? (
-            <Button size="mini" ariaLabel={ADD_LABEL} title={ADD_LABEL} onClick={onAddGroup}>
-              <IconPlus size={14} />
-            </Button>
+          {onAddGroup ? (
+            <Why tip={blocked}>
+              <Button size="mini" title={blocked ? undefined : ADD_LABEL} disabled={!!blocked} onClick={onAddGroup}>
+                <IconPlus size={14} aria-hidden /> 새 그룹
+              </Button>
+            </Why>
           ) : (
             <LegacyIconButton target="group" mode="new" label="역할 그룹 추가" icon={<IconPlus size={14} />} />
           )}

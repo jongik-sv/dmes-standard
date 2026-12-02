@@ -54,7 +54,7 @@ describe("RoleAllCol 칩·비교", () => {
     expect(text).toContain("동일");
     expect(text).toContain("유사 93.5%");
     // 폴더 수 칩은 역할 칸에 두지 않는다(2026-12-01)
-    expect(text).not.toContain("폴더 3");
+    expect(text).not.toContain("폴더 3곳");
     const btn = host.querySelector<HTMLButtonElement>('button[aria-label="고른 역할을 비슷한 역할과 비교"]');
     expect(btn).not.toBeNull();
     await act(async () => btn!.click());

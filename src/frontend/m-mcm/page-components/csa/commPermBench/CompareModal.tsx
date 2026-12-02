@@ -10,6 +10,7 @@ import { Button, Checkbox } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { benchErrorText } from "./draft";
 import { pickKeep } from "./clean";
+import { Why } from "./parts";
 import type { SplitTp } from "./types";
 import { buildCompareLines, buildCompareView, COMPARE_STATUS_TEXT, itemText, REPORT_CSS, roleLabel, type CompareItem, type CompareStatus, type CompareRolesResult, type SimApi } from "./report";
 
@@ -25,11 +26,13 @@ export interface CompareModalProps {
   onMerge?: (keepRoleId: string, retireRoleId: string) => void;
   /** 「나누기」 — 비교한 역할 A 를 나눈다. 없으면 버튼 없음. */
   onSplit?: (roleId: string, tp: SplitTp) => void;
+  /** 합치기·나누기를 못 쓰는 이유(편집할 수 없음). 있으면 두 버튼을 흐리게 + 이유(D35). */
+  editBlocked?: string | null;
 }
 
 const tokClass = (i: CompareItem) => (i.side === "A" ? "pbr-tok a" : i.side === "B" ? "pbr-tok b" : "pbr-tok");
 
-export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose, roleName, onMerge, onSplit }: CompareModalProps) {
+export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose, roleName, onMerge, onSplit, editBlocked = null }: CompareModalProps) {
   const [data, setData] = useState<CompareRolesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -79,16 +82,25 @@ export const CompareModal = memo(function CompareModal({ api, roleA, roleB, open
     <Modal open={opened} title="역할 비교" size="xl" onClose={onClose} closeOnClickOutside footer={
         <>
           {s && onMerge && (
-            <Button
-              onClick={() => {
-                const k = pickKeep(s.ROLE_A, s.ROLE_B, s.USER_CNT_A, s.USER_CNT_B);
-                onMerge(k.keep, k.retire);
-              }}
-            >
-              합치기
-            </Button>
+            <Why tip={editBlocked}>
+              <Button
+                disabled={!!editBlocked}
+                onClick={() => {
+                  const k = pickKeep(s.ROLE_A, s.ROLE_B, s.USER_CNT_A, s.USER_CNT_B);
+                  onMerge(k.keep, k.retire);
+                }}
+              >
+                합치기
+              </Button>
+            </Why>
           )}
-          {s && onSplit && <Button onClick={() => onSplit(s.ROLE_A, "FOLDER")}>A 나누기</Button>}
+          {s && onSplit && (
+            <Why tip={editBlocked}>
+              <Button disabled={!!editBlocked} onClick={() => onSplit(s.ROLE_A, "FOLDER")}>
+                A 나누기
+              </Button>
+            </Why>
+          )}
           <Button onClick={onClose}>닫기</Button>
         </>
       }

@@ -27,7 +27,8 @@ import { PERM_SYSADMIN_ROLE_ID, PermApplyError, type NewAddonRow, type PermChang
 import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, setDeptGroup, type DraftMap } from "./draft";
 import { TeamListCol } from "./TeamListCol";
 import { TeamStdCol } from "./TeamStdCol";
-import { BenchContext, FoldContext, type BenchCtx } from "./parts";
+import { BenchContext, ChipLegend, FoldContext, Why, type BenchCtx } from "./parts";
+import { draftStep, draftWarnCount, editBlockedText } from "./draftBar";
 import { foldColumns, foldStorageKey, useFold } from "./fold";
 import { openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
 import { PeopleCol } from "./PeopleCol";
@@ -161,6 +162,17 @@ export default function CommPermBenchPage() {
     },
     [guardOverlap],
   );
+  // 못 쓰는 이유(D35). 편집 버튼은 흐리게 + 이유, 보고서 줄 버튼은 누를 때 이유를 알린다
+  const editBlocked = canEdit ? null : editBlockedText({ phase: sel.phase, draftStatus: draft.status, discarding: draft.discarding, benchLoading });
+  const guardEdit = useCallback(
+    (what: string): boolean => {
+      if (editBlocked) showMessage({ message: `${what}은(는) 초안에 담습니다. ${editBlocked}.`, alertType: "warning" });
+      return !editBlocked;
+    },
+    [editBlocked, showMessage],
+  );
+  const onReportMerge = useCallback((keep: string, retire: string) => guardEdit("합치기") && onMerge(keep, retire), [guardEdit, onMerge]);
+  const onReportSplit = useCallback((roleId: string, tp: SplitTp) => guardEdit("나누기") && onSplit(roleId, tp), [guardEdit, onSplit]);
   const onMergeClose = useCallback(() => setMergeReq(null), []);
   const onSplitClose = useCallback(() => setSplitReq(null), []);
   const onMergeConfirm = useCallback(
@@ -333,15 +345,15 @@ export default function CommPermBenchPage() {
   const buttons = useMemo<PageButton[]>(
     () => [
       { id: "rules", label: "업무 규칙", onClick: () => setRulesOpen(true) },
-      { id: "report", label: "정리 보고서", onClick: onReportOpen },
+      { id: "report", label: "정리 대상 보고서", onClick: onReportOpen },
       { id: "reload", label: "다시 읽기", type: "primary", onClick: onReloadClick },
     ],
     [onReloadClick, onReportOpen],
   );
   
   const ctx = useMemo<BenchCtx | null>(
-    () => (teamBench && teamBase ? { bench: teamBench, base: teamBase, canLink, isSysadmin, popup } : null),
-    [teamBench, teamBase, canLink, isSysadmin, popup],
+    () => (teamBench && teamBase ? { bench: teamBench, base: teamBase, canLink, isSysadmin, popup, editBlocked } : null),
+    [teamBench, teamBase, canLink, isSysadmin, popup, editBlocked],
   );
 
   const { by, userId, groupId, roleId, objectId, menuId, menuSet } = sel;
@@ -513,9 +525,16 @@ export default function CommPermBenchPage() {
   const onNewAddon = useCallback((rows: PermChangeRow[], addon: NewAddonRow) => (base ? addAddon(rows, addon, base) : Promise.resolve(false)), [addAddon, base]);
 
   const pending = draft.dirty || draft.saving;
-  const footer = useMemo(
+  // D34: 「확인하고 적용」 = 초안 줄 바로 아래에 적용 전 확인(예전 미리보기 칸 아래 「초안 영향」)을 편다. 바꾼 것이 없으면 접힌다
+  const [checkOpen, setCheckOpen] = useState(false);
+  const checkShown = checkOpen && sel.phase >= 2 && draft.draft.size > 0 && !!ctx;
+  const onToggleCheck = useCallback(() => setCheckOpen((v) => !v), []);
+  const warnCount = useMemo(() => draftWarnCount(draft.impact), [draft.impact]);
+  const step = draftStep(draft.draft.size, !!(by === "person" ? (teamMode ? teamCd : userId) : roleId));
+  const applyWhy = draft.status !== "ready" ? "초안을 쓸 수 없습니다" : draft.saveError ? "초안을 저장하지 못했습니다. 다시 저장한 뒤 적용합니다" : null;
+  const checkBody = useMemo(
     () =>
-      sel.phase >= 2 ? (
+      checkShown ? (
         <ImpactBlock
           changes={draft.draft}
           impact={draft.impact}
@@ -530,7 +549,7 @@ export default function CommPermBenchPage() {
           onNewAddon={onNewAddon}
         />
       ) : null,
-    [sel.phase, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, personView, userId, edit.revert, actions.selectUser, onRecommend, onNewAddon],
+    [checkShown, draft.draft, draft.impact, draft.impactLoading, pending, canEdit, rolePerms, personView, userId, edit.revert, actions.selectUser, onRecommend, onNewAddon],
   );
 
   const menuCol = (
@@ -594,7 +613,6 @@ export default function CommPermBenchPage() {
       basePerms={rolePerms}
       unusedObjs={unusedObjs}
       canEdit={canEdit}
-      footer={footer}
       onSetBy={actions.setBy}
       onSetSource={actions.setSource}
       onSelectObject={actions.selectObject}
@@ -657,13 +675,34 @@ export default function CommPermBenchPage() {
             impactLoading={draft.impactLoading}
             conflict={conflict}
             onDiscard={onDiscard}
-            onApply={onApplyOpen}
+            warnCount={warnCount}
+            step={step}
+            checkOpen={checkShown}
+            onToggleCheck={onToggleCheck}
             onHistory={onHistory}
             onRetrySave={onRetrySave}
             onReloadDraft={draft.reloadDraft}
             onReloadCur={onReloadCur}
           />
         )}
+        {checkShown && ctx && (
+          <section id="pb-draftcheck" className="pb-draftcheck" aria-label="적용 전 확인">
+            <BenchContext.Provider value={ctx}>{checkBody}</BenchContext.Provider>
+            <div className="pb-draftcheck__foot">
+              <span className="pb-small pb-muted">경고 · 막음 · 대신 이렇게를 확인했으면 적용합니다. 메모 · 사유는 다음 창에서 넣습니다.</span>
+              <span className="pb-sp" />
+              <Button size="mini" onClick={onToggleCheck}>
+                접기
+              </Button>
+              <Why tip={applyWhy}>
+                <Button size="mini" variant="primary" disabled={!!applyWhy} onClick={onApplyOpen}>
+                  초안 적용
+                </Button>
+              </Why>
+            </div>
+          </section>
+        )}
+        <ChipLegend />
         <div className="pb-work">
           {!ctx ? (
             <div className="pb-cantopen">{benchLoading ? "작업대 자료를 읽는 중입니다." : error ?? "자료가 없습니다."}</div>
@@ -713,7 +752,7 @@ export default function CommPermBenchPage() {
                 </FoldContext.Provider>
                 {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
                 {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
-                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} onMerge={canEdit ? onMerge : undefined} onSplit={canEdit ? onSplit : undefined} />}
+                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} onMerge={onReportMerge} onSplit={onReportSplit} />}
                 {roleAddOpen && <RoleAddModal roles={bench?.roles ?? []} groups={bench?.groups ?? []} onConfirm={onRoleAddConfirm} onClose={onRoleAddClose} />}
                 {editRoleId && bench?.roleById.get(editRoleId) && <RoleEditModal role={bench.roleById.get(editRoleId)!} base={base?.roleById.get(editRoleId)} onConfirm={onEditConfirm} onClose={onEditClose} />}
                 {groupEdit && bench && (!groupEdit.id || bench.groupById.get(groupEdit.id)) && (
@@ -747,7 +786,7 @@ export default function CommPermBenchPage() {
                 {mergeReq && <MergeModal api={api} keepRoleId={mergeReq.keep} retireRoleId={mergeReq.retire} roleName={roleNameOf} onConfirm={onMergeConfirm} onClose={onMergeClose} />}
                 {splitReq && <SplitModal api={api} roleId={splitReq.roleId} initialTp={splitReq.tp} roleName={roleNameOf} existingRoleIds={existingRoleIds} groupRoles={base?.groupRoles} onConfirm={onSplitConfirm} onClose={onSplitClose} />}
                 {teamMoveOpen && bench && <TeamMoveModal bench={bench} userId={userId} today={today} onConfirm={onTeamMoveConfirm} onClose={onTeamMoveClose} />}
-                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} onMerge={canEdit ? onMerge : undefined} onSplit={canEdit ? onSplit : undefined} />}
+                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} onMerge={onMerge} onSplit={onSplit} editBlocked={editBlocked} />}
               </SimApiContext.Provider>
             </BenchContext.Provider>
           )}

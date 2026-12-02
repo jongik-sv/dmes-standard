@@ -11,7 +11,7 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { IconArrowsDiff, IconPencil, IconPlus, IconShieldCheck } from "@tabler/icons-react";
 import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
-import { ColSort, GroupInitials, LegacyIconButton, Panel, RoleChip, SimEye, StatusTag, useBench } from "./parts";
+import { ColSort, EDIT_BLOCKED_DEFAULT, GroupInitials, LegacyIconButton, Panel, RoleChip, SimEye, StatusTag, Why, useBench } from "./parts";
 import { linkDiffKind } from "./draft";
 import { PERM_SYSADMIN_ROLE_ID, type BenchRoleRow } from "./types";
 import { roleSimChips, useRoleSim, type RoleSimRow } from "./ObjRolesPanel";
@@ -58,38 +58,45 @@ const KindChips = memo(function KindChips({ row }: { row: BenchRoleRow }) {
   ) : null;
 });
 
-const EDIT_LABEL = "고른 역할 편집(이름·설명, 초안에 담김)";
-const ADD_LABEL = "역할 추가(초안에 담김)";
+const EDIT_LABEL = "고른 역할의 이름·설명을 고칩니다(초안에 담김)";
+const ADD_LABEL = "새 역할을 만듭니다(초안에 담김)";
 const CMP_LABEL = "고른 역할을 비슷한 역할과 비교";
+const NO_ROLE = "역할을 먼저 고릅니다";
 
-function RoleIcons({ roleId, sortBtn, onCompare, onAddRole, onEditRole }: { roleId: string | null; sortBtn?: ReactNode; onCompare?: (roleId: string) => void; onAddRole?: () => void; onEditRole?: (roleId: string) => void }) {
+/**
+ * 역할 칸 머리 버튼(D35): 글자 「비교」 · 「역할 수정」 · 「새 역할」. 못 쓰면 없애지 않고 흐리게 + 이유.
+ * blocked = 편집할 수 없는 이유(null = 편집 가능). 처리기가 없으면(옛 호출) 원래 프로그램 링크를 둔다.
+ */
+function RoleIcons({ roleId, sortBtn, blocked, onCompare, onAddRole, onEditRole }: { roleId: string | null; sortBtn?: ReactNode; blocked: string | null; onCompare?: (roleId: string) => void; onAddRole?: () => void; onEditRole?: (roleId: string) => void }) {
   const sys = roleId === PERM_SYSADMIN_ROLE_ID;
+  const cmpWhy = !roleId ? NO_ROLE : sys ? "시스템 관리자 역할은 비교하지 않습니다" : null;
+  const editWhy = blocked ?? (!roleId ? NO_ROLE : sys ? "시스템 관리자 역할은 고치지 않습니다" : null);
   return (
     <>
       {sortBtn}
       {onCompare && (
-        <Button
-          size="mini"
-          ariaLabel={CMP_LABEL}
-          title={sys ? "시스템 관리자 역할은 비교하지 않습니다" : CMP_LABEL}
-          disabled={!roleId || sys}
-          onClick={() => roleId && onCompare(roleId)}
-        >
-          <IconArrowsDiff size={14} />
-        </Button>
+        <Why tip={cmpWhy}>
+          <Button size="mini" ariaLabel={CMP_LABEL} title={cmpWhy ? undefined : CMP_LABEL} disabled={!!cmpWhy} onClick={() => roleId && onCompare(roleId)}>
+            <IconArrowsDiff size={14} aria-hidden /> 비교
+          </Button>
+        </Why>
       )}
-      {/* 편집·추가 = 작업대 창(초안). 편집 권한이 없으면 원래 프로그램(역할 관리) 링크를 둔다 */}
+      {/* 편집·추가 = 작업대 창(초안) */}
       {onEditRole ? (
-        <Button size="mini" ariaLabel={EDIT_LABEL} title={sys ? "시스템 관리자 역할은 고치지 않습니다" : EDIT_LABEL} disabled={!roleId || sys} onClick={() => roleId && onEditRole(roleId)}>
-          <IconPencil size={14} />
-        </Button>
+        <Why tip={editWhy}>
+          <Button size="mini" title={editWhy ? undefined : EDIT_LABEL} disabled={!!editWhy} onClick={() => roleId && onEditRole(roleId)}>
+            <IconPencil size={14} aria-hidden /> 역할 수정
+          </Button>
+        </Why>
       ) : (
         <LegacyIconButton target="role" mode="edit" id={roleId} label="고른 역할 편집" icon={<IconPencil size={14} />} disabled={!roleId} />
       )}
       {onAddRole ? (
-        <Button size="mini" ariaLabel={ADD_LABEL} title={ADD_LABEL} onClick={onAddRole}>
-          <IconPlus size={14} />
-        </Button>
+        <Why tip={blocked}>
+          <Button size="mini" title={blocked ? undefined : ADD_LABEL} disabled={!!blocked} onClick={onAddRole}>
+            <IconPlus size={14} aria-hidden /> 새 역할
+          </Button>
+        </Why>
       ) : (
         <LegacyIconButton target="role" mode="new" label="역할 추가" icon={<IconPlus size={14} />} />
       )}
@@ -119,8 +126,9 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
   /** 팀 모드에서 팀 표준 그룹을 고쳐 볼 때 — 「팀 전체」(팀 표준 역할 전부 보기)로 돌아간다. 있으면 팀 모드로 그린다. */
   onTeamAll?: () => void;
 }) {
-  const { bench, base, isSysadmin } = useBench();
+  const { bench, base, isSysadmin, editBlocked } = useBench();
   const sim = useRoleSim(base);
+  const blocked = canEdit ? null : editBlocked ?? EDIT_BLOCKED_DEFAULT;
   const inGroup = rolesOfGroup(bench, groupId);
   // 역할 → 그 사람에게 그 역할을 주는 소속 그룹
   const givers = useMemo(() => {
@@ -150,7 +158,7 @@ export const RoleCol = memo(function RoleCol({ userId, groupId, roleId, canEdit,
               팀 전체
             </Button>
           )}
-          <RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />
+          <RoleIcons roleId={roleId} sortBtn={groupId ? sortBtn : undefined} blocked={blocked} onCompare={onCompare} onAddRole={onAddRole} onEditRole={onEditRole} />
         </>
       }
       hint={
@@ -241,9 +249,10 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
   onAddRole?: () => void;
   onEditRole?: (roleId: string) => void;
 }) {
-  const { bench, base } = useBench();
+  const { bench, base, editBlocked } = useBench();
   const sim = useRoleSim(base);
   const { list, note, input, sortBtn } = useRoleFind(bench.roles, roleId);
+  const blocked = canEdit ? null : editBlocked ?? EDIT_BLOCKED_DEFAULT;
 
   return (
     <Panel
@@ -251,7 +260,7 @@ export const RoleAllCol = memo(function RoleAllCol({ roleId, canEdit, onSelect, 
       icon={<IconShieldCheck size={16} stroke={2} />}
       fold="roles"
       count={bench.roles.length}
-      icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} onCompare={onCompare} onAddRole={canEdit ? onAddRole : undefined} onEditRole={canEdit ? onEditRole : undefined} />}
+      icons={<RoleIcons roleId={roleId} sortBtn={sortBtn} blocked={blocked} onCompare={onCompare} onAddRole={onAddRole} onEditRole={onEditRole} />}
       hint={
         <>
           {input}
