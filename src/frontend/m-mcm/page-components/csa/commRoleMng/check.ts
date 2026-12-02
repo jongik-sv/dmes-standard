@@ -405,3 +405,10 @@ export function saveGate(
   }
   return { kind: "go" };
 }
+
+/** 합치기 · 사용 안 함 · 나누기를 못 여는 이유 — 권한 없음이 먼저, 저장 안 한 변경(새 역할 · 퍼미션 · 고친 행)이 다음. 열 수 있으면 null. */
+export function cleanBlockReason(p: { canClean: boolean; isNew: boolean; pendingCnt: number; rowsDirty: boolean }): string | null {
+  if (!p.canClean) return "이 작업 권한이 없습니다.";
+  if (p.isNew || p.pendingCnt > 0 || p.rowsDirty) return "저장한 뒤 할 수 있습니다.";
+  return null;
+}

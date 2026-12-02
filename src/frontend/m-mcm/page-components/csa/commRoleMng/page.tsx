@@ -56,10 +56,15 @@ import {
   searchFolderObj as apiSearchFolderObj,
   loadLov as apiLoadLov,
 } from "./api";
-import { RolePermPanel } from "./RolePermPanel";
+import { RolePermPanel, type RolePermSplitProps } from "./RolePermPanel";
 import { RoleCheckPanel, type PreCheckState } from "./RoleCheckPanel";
 import { RoleMapView } from "./RoleMapView";
 import { RoleKeepModal } from "./RoleKeepModal";
+import { RoleComparePanel } from "./RoleComparePanel";
+import { RoleMergeModal } from "./RoleMergeModal";
+import { RoleOffModal } from "./RoleOffModal";
+import { RoleSplitModal } from "./RoleSplitModal";
+import { pickKeep } from "../commPermBench/clean";
 import { SimReasonModal } from "./SimReasonModal";
 import {
   searchRoleCheck as apiSearchRoleCheck,
@@ -77,9 +82,12 @@ import {
   checkErrorText,
   checkPermRows,
   chipViews,
+  cleanBlockReason,
   errorCodeOf,
   matchesFilter,
+  mergeCounterpart,
   pctText,
+  splitInitialTp,
   saveGate,
   verdictView,
   type CheckActionId,
@@ -652,6 +660,7 @@ interface RankState {
   loading: boolean;
   error: boolean;
 }
+const EMPTY_SET: ReadonlySet<string> = new Set();
 const NO_RANK: RankState = { roleId: "", rows: [], loading: false, error: false };
 
 interface MapState {
@@ -672,8 +681,8 @@ interface SimAsk {
 
 /** 정리 상태 · 칩 · 순위 버튼을 못 쓰는 이유(권한 없음). */
 const NO_RIGHT_MSG = "이 작업 권한이 없습니다.";
-/** 합치기 · 사용 안 함 · 나누기 창은 C 부품(L5)을 붙인 뒤 열린다. */
-const NOT_YET_MSG = "합치기 · 사용 안 함 · 나누기 창은 곧 열립니다.";
+/** 합치기 · 비교 창 대상이 저장 안 한 새 역할일 때. */
+const NEW_COMPARE_MSG = "저장한 뒤 비교할 수 있습니다."
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
 
@@ -720,6 +729,19 @@ export default function CommRoleMngPage() {
   const [mapFolder, setMapFolder] = useState("");
   const [mapState, setMapState] = useState<MapState>(NO_MAP);
   const [keepAsk, setKeepAsk] = useState<string | null>(null);
+  /** 아래 탭 — 「이 역할의 퍼미션」 | 「비교」(L5). */
+  const [botTab, setBotTab] = useState<"perm" | "cmp">("perm");
+  /** 비교 대상: a = 기준 역할, b = 상대. a 가 지금 고른 역할과 다르면 쓰지 않는다(기본 상대 = 가장 비슷한 역할). */
+  const [cmp, setCmp] = useState<{ a: string; b: string | null }>({ a: "", b: null });
+  /** 합치기 · 사용 안 함 · 나누기 창. */
+  const [cleanAsk, setCleanAsk] = useState<
+    | { kind: "merge"; retire: string; keep: string }
+    | { kind: "off"; roleId: string }
+    | { kind: "split"; roleId: string; tp: "FOLDER" | "SCREEN" | "PLUS"; picked: readonly string[]; plusBase: string | null }
+    | null
+  >(null);
+  /** 「이 역할의 퍼미션」 화면 체크(나누기용) — 역할이 바뀌면 비운다. */
+  const [splitPick, setSplitPick] = useState<{ roleId: string; ids: ReadonlySet<string> }>({ roleId: "", ids: new Set() });
   const [simAsk, setSimAsk] = useState<SimAsk | null>(null);
 
   const selected = useMemo<RoleGridRow | null>(() => {
@@ -1491,28 +1513,131 @@ export default function CommRoleMngPage() {
     [menus],
   );
 
-  /** 비교 · 합치기 · 사용 안 함 · 나누기 창은 C 부품(L5)을 붙일 때 열린다. 지금은 알림만. */
-  const handleCompare = useCallback(
-    () => showMessage({ message: NOT_YET_MSG, toast: true }),
-    [showMessage],
+  // ── L5: 비교 탭 · 합치기 · 사용 안 함 · 나누기 ──
+  const canClean = canDoButton(rbac, "commRoleMng", "applyRoleClean");
+  /** 저장 안 한 변경(역할 행 · 퍼미션)이 있으면 합치기 · 나누기 · 사용 안 함을 못 연다 — 서버 계획은 저장된 값 기준이다. */
+  const rowsDirty = rows.some((r) => r.nativeeditor_status);
+  const cleanBlock = cleanBlockReason({ canClean, isNew: isNewRow, pendingCnt, rowsDirty });
+
+  const openCompare = useCallback(
+    (roleB: string | null) => {
+      if (!selectedRoleId) {
+        showMessage({ message: NEW_COMPARE_MSG, toast: true });
+        return;
+      }
+      setCmp({ a: selectedRoleId, b: roleB });
+      setBotTab("cmp");
+    },
+    [selectedRoleId, showMessage],
   );
+  /** 순위 줄 · 사유 창의 「비교」 — 지금 고른 역할과 상대 역할. */
+  const handleCompare = useCallback((roleId?: string) => openCompare(roleId ?? null), [openCompare]);
+  /** 지도 칸 — 두 역할을 아래 「비교」로(앞 역할을 고르고 뒤 역할을 상대로). */
   const handlePair = useCallback(
-    () => showMessage({ message: NOT_YET_MSG, toast: true }),
-    [showMessage],
+    (a: string, b: string) => {
+      const target = rows.find((r) => r.nativeeditor_status !== "inserted" && String(r.ROLE_ID ?? "") === a);
+      if (!target) {
+        showMessage({ message: "목록에 없는 역할입니다. 조회 조건을 풀고 다시 조회하세요.", toast: true });
+        return;
+      }
+      if (getRowKey(target) !== selectedKeyRef.current) requestSelect(getRowKey(target));
+      setCmp({ a, b });
+      setBotTab("cmp");
+    },
+    [rows, requestSelect, showMessage],
   );
+  const userCntOf = useCallback(
+    (id: string) => checkMap.get(id)?.USER_CNT ?? Number(rows.find((r) => String(r.ROLE_ID ?? "") === id)?.USER_CNT ?? 0),
+    [checkMap, rows],
+  );
+  const cmpRoleOptions = useMemo(() => {
+    const off = new Set(rows.filter((r) => r.USE_TP === "N").map((r) => String(r.ROLE_ID ?? "")));
+    return check.rows
+      .filter((c) => !off.has(c.ROLE_ID) && c.ROLE_ID !== selectedRoleId)
+      .map((c) => ({ value: c.ROLE_ID, label: `${nameOf(c.ROLE_ID)} (${c.ROLE_ID})` }));
+  }, [check.rows, rows, nameOf, selectedRoleId]);
+  const existingRoleIds = useMemo<ReadonlySet<string>>(
+    () => new Set([...check.rows.map((c) => c.ROLE_ID), ...rows.map((r) => String(r.ROLE_ID ?? ""))]),
+    [check.rows, rows],
+  );
+  const cmpB = cmp.a === selectedRoleId ? cmp.b : (selectedCheck?.SIM_ROLE_ID ?? null);
+  const handleCmpB = useCallback((id: string) => setCmp({ a: selectedRoleId, b: id }), [selectedRoleId]);
+  const handleCmpMerge = useCallback((retire: string, keep: string) => setCleanAsk({ kind: "merge", retire, keep }), []);
+
+  const splitFolderCnt = selectedCheck?.FOLDER_CNT ?? new Set(Object.values(draft.cur).map((e) => e.MENU_FOLDER_ID)).size;
+  const splitPicked = splitPick.roleId === selectedRoleId ? splitPick.ids : EMPTY_SET;
+  const openSplit = useCallback(
+    (tp: "FOLDER" | "SCREEN" | "PLUS", picked: readonly string[], plusBase: string | null) =>
+      selectedRoleId && setCleanAsk({ kind: "split", roleId: selectedRoleId, tp, picked, plusBase }),
+    [selectedRoleId],
+  );
+  const handleCmpSplit = useCallback(
+    () => openSplit(selectedCheck ? splitInitialTp(selectedCheck) : "SCREEN", [], selectedCheck?.PLUS_BASE_ROLE_ID ?? null),
+    [openSplit, selectedCheck],
+  );
+  const handlePick = useCallback(
+    (objectId: string, on: boolean) =>
+      setSplitPick((p) => {
+        const cur = p.roleId === selectedRoleId ? p.ids : EMPTY_SET;
+        if (cur.has(objectId) === on) return p;
+        const next = new Set(cur);
+        if (on) next.add(objectId);
+        else next.delete(objectId);
+        return { roleId: selectedRoleId, ids: next };
+      }),
+    [selectedRoleId],
+  );
+  const splitProps = useMemo<RolePermSplitProps>(
+    () => ({
+      picked: splitPicked,
+      onPick: handlePick,
+      folderCnt: splitFolderCnt,
+      disabledReason: cleanBlock,
+      onSplitPicked: () => openSplit("SCREEN", [...splitPicked], selectedCheck?.PLUS_BASE_ROLE_ID ?? null),
+      onSplitFolder: () => openSplit("FOLDER", [], selectedCheck?.PLUS_BASE_ROLE_ID ?? null),
+    }),
+    [splitPicked, handlePick, splitFolderCnt, cleanBlock, openSplit, selectedCheck],
+  );
+
   const actionBlock = useCallback(
     (id: CheckActionId): string | null => {
       if (id === "keep") return canKeep ? null : NO_RIGHT_MSG;
-      return NOT_YET_MSG;
+      if (id === "cmp") return null;
+      return cleanBlock;
     },
-    [canKeep],
+    [canKeep, cleanBlock],
   );
   const handleAction = useCallback(
     (id: CheckActionId) => {
-      if (id === "keep") setKeepAsk(selectedRoleId || null);
-      else showMessage({ message: NOT_YET_MSG, toast: true });
+      const c = selectedCheck;
+      if (id === "keep") return void setKeepAsk(selectedRoleId || null);
+      if (!c || !selectedRoleId) return;
+      if (id === "cmp") return openCompare(c.SIM_ROLE_ID);
+      if (id === "merge") {
+        const other = mergeCounterpart(c);
+        if (!other) return;
+        const { keep, retire } = pickKeep(selectedRoleId, other, userCntOf(selectedRoleId), userCntOf(other));
+        return setCleanAsk({ kind: "merge", retire, keep });
+      }
+      if (id === "off") return setCleanAsk({ kind: "off", roleId: selectedRoleId });
+      if (id === "split") openSplit(splitInitialTp(c), [], c.PLUS_BASE_ROLE_ID);
     },
-    [selectedRoleId, showMessage],
+    [selectedCheck, selectedRoleId, openCompare, userCntOf, openSplit],
+  );
+  /** 창 저장이 끝난 뒤 — 목록 · 점검을 다시 읽고 남은 역할을 고른다. 같은 역할이면 퍼미션 · 그룹도 다시 부른다. */
+  const handleCleanDone = useCallback(
+    (preferRoleId: string) => {
+      setCleanAsk(null);
+      permChange.notify();
+      void (async () => {
+        const kept = await loadList(filters, { preferRoleId, silent: true });
+        if (kept && kept === selectedRoleId) {
+          void loadRoleDetail(kept);
+          setObjReload((n) => n + 1);
+        }
+      })();
+    },
+    [filters, loadList, loadRoleDetail, permChange, selectedRoleId],
   );
   const handleKeepSubmit = useCallback(
     async (reason: string) => {
@@ -1714,52 +1839,117 @@ export default function CommRoleMngPage() {
 
         <ContentBody height="55%" resizable storageKey="mcm.csa.commRoleMng.bottom">
           <ContentPanel>
-            <RolePermPanel
-              rows={permRows}
-              count={permCount}
-              pendingCnt={pendingCnt}
-              loading={permLoading}
-              readOnly={permBusy}
-              blockedMessage={permBlocked}
-              folderOptions={permFolderOpt.options}
-              folder={permFolder}
-              onFolderChange={handlePermFolderChange}
-              onBtnChange={handleBtnChange}
-              onPopChange={handlePopChange}
-              onRemove={handleRemovePerm}
-              onUndo={handleUndoPerm}
-            />
+            <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+              <div style={{ padding: "4px 0", flex: "0 0 auto" }}>
+                <SegmentedControl
+                  value={botTab}
+                  onChange={(v) => setBotTab(v === "cmp" ? "cmp" : "perm")}
+                  options={[
+                    { value: "perm", label: "이 역할의 퍼미션" },
+                    { value: "cmp", label: "비교" },
+                  ]}
+                  ariaLabel="아래 탭"
+                />
+              </div>
+              <div style={{ flex: 1, minHeight: 0, overflow: botTab === "cmp" ? "auto" : undefined }}>
+                {botTab === "perm" ? (
+                  <RolePermPanel
+                    rows={permRows}
+                    count={permCount}
+                    pendingCnt={pendingCnt}
+                    loading={permLoading}
+                    readOnly={permBusy}
+                    blockedMessage={permBlocked}
+                    folderOptions={permFolderOpt.options}
+                    folder={permFolder}
+                    onFolderChange={handlePermFolderChange}
+                    onBtnChange={handleBtnChange}
+                    onPopChange={handlePopChange}
+                    onRemove={handleRemovePerm}
+                    onUndo={handleUndoPerm}
+                    split={splitProps}
+                  />
+                ) : selectedRoleId && !sysAdmin ? (
+                  <RoleComparePanel
+                    roleA={selectedRoleId}
+                    roleB={cmpB}
+                    roleOptions={cmpRoleOptions}
+                    roleName={nameOf}
+                    userCnt={userCntOf}
+                    mergeDisabledReason={cleanBlock}
+                    onRoleBChange={handleCmpB}
+                    onMerge={handleCmpMerge}
+                    onSplit={handleCmpSplit}
+                  />
+                ) : (
+                  <MutedText>{sysAdmin ? "시스템관리자 역할은 비교하지 않습니다." : isNewRow ? NEW_COMPARE_MSG : NO_ROLE_MSG}</MutedText>
+                )}
+              </div>
+            </div>
           </ContentPanel>
-          <ContentBody direction="column" width={460}>
-            <ContentPanel flex="0 0 auto">
-              <RoleAddControls
-                blockedMessage={addBlocked}
-                busy={permBusy}
-                folderOptions={addFolderOptions}
-                folder={addFolder}
-                onFolderChange={handleAddFolderChange}
-                level={addLevel}
-                onLevelChange={setAddLevel}
-                pickedCnt={addBlocked ? 0 : pickedIds.length}
-                pickableCnt={addBlocked ? 0 : pickable.length}
-                onAddPicked={handleAddPicked}
-                onAddAll={handleAddAll}
-              />
-            </ContentPanel>
-            <ContentPanel>
-              <RoleAddPickGrid
-                blockedMessage={addBlocked}
-                objs={pickable}
-                loading={folderObjs.scope === objKey && folderObjs.loading}
-                emptyMessage={pickEmpty}
-                picked={pickedIds}
-                onPickedChange={handlePickedChange}
-              />
-            </ContentPanel>
-          </ContentBody>
+          {botTab === "perm" ? (
+            <ContentBody direction="column" width={460}>
+              <ContentPanel flex="0 0 auto">
+                <RoleAddControls
+                  blockedMessage={addBlocked}
+                  busy={permBusy}
+                  folderOptions={addFolderOptions}
+                  folder={addFolder}
+                  onFolderChange={handleAddFolderChange}
+                  level={addLevel}
+                  onLevelChange={setAddLevel}
+                  pickedCnt={addBlocked ? 0 : pickedIds.length}
+                  pickableCnt={addBlocked ? 0 : pickable.length}
+                  onAddPicked={handleAddPicked}
+                  onAddAll={handleAddAll}
+                />
+              </ContentPanel>
+              <ContentPanel>
+                <RoleAddPickGrid
+                  blockedMessage={addBlocked}
+                  objs={pickable}
+                  loading={folderObjs.scope === objKey && folderObjs.loading}
+                  emptyMessage={pickEmpty}
+                  picked={pickedIds}
+                  onPickedChange={handlePickedChange}
+                />
+              </ContentPanel>
+            </ContentBody>
+          ) : null}
         </ContentBody>
       </ContentBody>
 
+      {cleanAsk?.kind === "merge" ? (
+        <RoleMergeModal
+          retireRoleId={cleanAsk.retire}
+          keepRoleId={cleanAsk.keep}
+          roleName={nameOf}
+          onDone={() => handleCleanDone(cleanAsk.keep)}
+          onClose={() => setCleanAsk(null)}
+        />
+      ) : null}
+      {cleanAsk?.kind === "off" ? (
+        <RoleOffModal
+          roleId={cleanAsk.roleId}
+          roleName={nameOf}
+          userCnt={userCntOf(cleanAsk.roleId)}
+          permCnt={Number(rows.find((r) => String(r.ROLE_ID ?? "") === cleanAsk.roleId)?.PERM_CNT ?? 0) || 0}
+          onDone={() => handleCleanDone(cleanAsk.roleId)}
+          onClose={() => setCleanAsk(null)}
+        />
+      ) : null}
+      {cleanAsk?.kind === "split" ? (
+        <RoleSplitModal
+          roleId={cleanAsk.roleId}
+          initialTp={cleanAsk.tp}
+          pickedObjectIds={cleanAsk.picked}
+          plusBaseRoleId={cleanAsk.plusBase}
+          roleName={nameOf}
+          existingRoleIds={existingRoleIds}
+          onDone={() => handleCleanDone(cleanAsk.roleId)}
+          onClose={() => setCleanAsk(null)}
+        />
+      ) : null}
       {keepAsk ? (
         <RoleKeepModal roleName={nameOf(keepAsk)} onSubmit={handleKeepSubmit} onClose={() => setKeepAsk(null)} />
       ) : null}
@@ -1768,9 +1958,9 @@ export default function CommRoleMngPage() {
           message={simAsk.message}
           maxLen={simAsk.maxLen}
           compareRoleId={simAsk.compareRoleId}
-          onCompare={() => {
+          onCompare={(id) => {
             setSimAsk(null);
-            handleCompare();
+            handleCompare(id);
           }}
           onSubmit={simAsk.run}
           onClose={() => setSimAsk(null)}

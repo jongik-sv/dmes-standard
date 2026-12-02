@@ -4,6 +4,7 @@ import {
   bandNote,
   checkErrorText,
   checkPermRows,
+  cleanBlockReason,
   chipCodes,
   chipViews,
   errorCodeOf,
@@ -261,5 +262,16 @@ describe("저장 관문(saveGate)", () => {
   it("확인 결과가 없으면(호출 실패 · 퍼미션 안 바뀜) 막지 않고 이어 간다", () => {
     expect(saveGate(null, nameOf, true, "R").kind).toBe("go");
     expect(saveGate(undefined, nameOf, false, "R").kind).toBe("go");
+  });
+});
+
+describe("합치기 · 나누기 진입 잠금", () => {
+  const base = { canClean: true, isNew: false, pendingCnt: 0, rowsDirty: false };
+  it("권한 없음이 먼저, 저장 안 한 변경이 다음, 아니면 열림", () => {
+    expect(cleanBlockReason({ ...base, canClean: false, isNew: true })).toBe("이 작업 권한이 없습니다.");
+    expect(cleanBlockReason({ ...base, isNew: true })).toBe("저장한 뒤 할 수 있습니다.");
+    expect(cleanBlockReason({ ...base, pendingCnt: 2 })).toBe("저장한 뒤 할 수 있습니다.");
+    expect(cleanBlockReason({ ...base, rowsDirty: true })).toBe("저장한 뒤 할 수 있습니다.");
+    expect(cleanBlockReason(base)).toBeNull();
   });
 });
