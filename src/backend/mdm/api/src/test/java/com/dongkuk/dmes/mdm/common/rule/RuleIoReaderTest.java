@@ -105,6 +105,24 @@ class RuleIoReaderTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void 계산식_조건_열_이름은_읽는_이름이_아니고_그_식이_읽는_이름이_그_자리에_든다() {
+        // D-159 — 조건 열 열 조건(GRP_COND)은 그 열 값을 계산하는 식이다. 열 이름은 룰 안에서 만드는 값이라 입력이 아니다.
+        DmeTestSupport.rule(jdbc, "R_CALC", "계산식 룰", "DECISION", "INUSE");
+        DmeTestSupport.released(jdbc, "R_CALC", 1, "FIRST", "2026-01-01 00:00:00", null);
+        DmeTestSupport.var(jdbc, "R_CALC", 1, 1, "COND", "Equal", "thk_grp", 1, "STRING");
+        set("R_CALC", 1, 1, "GRP_COND", "STR_LEFT(SPEC_NM, 1)");
+        set("R_CALC", 1, 1, "GRP_COND_AST", fn("STR_LEFT", ref("SPEC_NM"), "{\"type\":\"NUMBER_LITERAL\",\"value\":\"1\"}"));
+        DmeTestSupport.var(jdbc, "R_CALC", 1, 2, "COND", "1", "THK_N", 2, "NUMBER");
+        set("R_CALC", 1, 2, "GRP_COND", "STR_LENGTH(THK_GRP) + COIL_THK");
+        set("R_CALC", 1, 2, "GRP_COND_AST", infix("+", fn("STR_LENGTH", ref("THK_GRP")), ref("COIL_THK")));
+        DmeTestSupport.var(jdbc, "R_CALC", 1, 3, "RESULT", "Value", "CALC_OUT", 1, "STRING");
+
+        RuleIo io = reader.read(List.of("R_CALC")).get("R_CALC");
+        assertEquals(List.of("SPEC_NM", "COIL_THK"), names(io.conds()));
+        assertEquals(List.of("CALC_OUT"), names(io.results()));
+    }
+
+    @Test
     void 저장하려는_정의의_입출력은_같은_정의를_원장에서_읽은_것과_같다() {
         // 하위 세트 spec §6.3 — 룰 저장 검사가 쓰는 draft 는 원장 읽기(read)와 같은 규칙이다. R_MAIN 은 Expression 셀·그룹·기본 행을 모두 가진다.
         BigDecimal ver = new BigDecimal("1.000");
