@@ -82,3 +82,8 @@ export const warnedSimilar = (r: ImpactResult | null): SimCheckRow[] => (r?.simi
 
 /** 없앤 역할 검사에서 막힌 줄(FAIL_CD 있음). */
 export const failedRetire = (r: ImpactResult | null): RetireRow[] => (r?.retire ?? []).filter((x) => !!x.FAIL_CD);
+
+// ── 그룹 이름 ───────────────────────────────────────────────
+
+/** 합치기 · 나누기 계획의 그룹 줄. 서버가 ROLE_GROUP_NM 을 주면(S4) 이름을, 없으면 ID 를 보인다. */
+export const groupLabel = (g: { ROLE_GROUP_ID: string; ROLE_GROUP_NM?: string | null }): string => g.ROLE_GROUP_NM?.trim() || g.ROLE_GROUP_ID;

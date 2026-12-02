@@ -142,6 +142,7 @@ export const RoleComparePanel = memo(function RoleComparePanel({
       {data && !s && <div className="pbr-empty">비교할 수 없는 역할입니다.</div>}
       <AgDataGrid
         gridId="roleCompare"
+        title="화면별 비교"
         ariaLabel="역할 비교"
         columns={columns}
         data={rows}

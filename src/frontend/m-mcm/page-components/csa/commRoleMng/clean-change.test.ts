@@ -3,7 +3,7 @@ import { toRolePermMap } from "../commPermBench/model";
 import { splitPartInputs } from "../commPermBench/clean";
 import { PermApplyError } from "../commPermBench/types";
 import { cleanErrorText, createRoleCleanApi, roleMngFetch } from "./clean-api";
-import { mergeChanges, offChanges, reasonError, reasonRoom, reusePart, reuseSplitRows, screenPartsOf, splitChanges } from "./clean-change";
+import { groupLabel, mergeChanges, offChanges, reasonError, reasonRoom, reusePart, reuseSplitRows, screenPartsOf, splitChanges } from "./clean-change";
 import { KEEP_PERMS, MERGE_PLAN, MERGE_PLAN_NO_ONLY, PREVIEW, ROLE_A, ROLE_B, SPLIT_FOLDER, SPLIT_PLUS, needConfirmError } from "./clean.fixture";
 
 const keepPerms = toRolePermMap(KEEP_PERMS);
@@ -133,5 +133,13 @@ describe("createRoleCleanApi", () => {
     const ap = await api.applyRoleClean({ ...base, previewYn: "N" });
     expect(ap).toEqual({ APPLY_ID: "AP1", CHANGE_CNT: 4 });
     expect(bodies[0]).toMatchObject({ meta: { menuId: "commRoleMng" }, params: { kind: "OFF", targetRoleId: "R" }, grids: { changes: { rows: [{ TP: "ROLE", KEY1: "R" }] } } });
+  });
+});
+
+describe("groupLabel", () => {
+  it("이름이 있으면 이름, 없거나 빈 값이면 ID", () => {
+    expect(groupLabel({ ROLE_GROUP_ID: "RG_QC", ROLE_GROUP_NM: "품질 그룹" })).toBe("품질 그룹");
+    expect(groupLabel({ ROLE_GROUP_ID: "RG_QC", ROLE_GROUP_NM: " " })).toBe("RG_QC");
+    expect(groupLabel({ ROLE_GROUP_ID: "RG_QC" })).toBe("RG_QC");
   });
 });

@@ -16,7 +16,7 @@ import { DESC_MIN, NAME_MAX, ROLE_ID_MAX, TEXT_MAX } from "../commPermBench/role
 import { pctText } from "../commPermBench/similar";
 import type { ImpactResult, PermChangeRow } from "../commPermBench/types";
 import { cleanErrorText, createRoleCleanApi, type RoleCleanApi } from "./clean-api";
-import { failedRetire, impactCounts, reasonError, reasonRoom, splitChanges } from "./clean-change";
+import { failedRetire, groupLabel, impactCounts, reasonError, reasonRoom, splitChanges } from "./clean-change";
 import {
   dupPartIds,
   folderCountOf,
@@ -407,7 +407,7 @@ export const RoleSplitModal = memo(function RoleSplitModal({
               {plan.groups.length ? (
                 plan.groups.slice(0, GROUP_LINES).map((g) => (
                   <li key={g.ROLE_GROUP_ID}>
-                    「{g.ROLE_GROUP_ID}」 그룹: 「{roleNm}」 → {marks}
+                    「{groupLabel(g)}」 그룹: 「{roleNm}」 → {marks}
                   </li>
                 ))
               ) : (

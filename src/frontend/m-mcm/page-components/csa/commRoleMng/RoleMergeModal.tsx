@@ -13,7 +13,7 @@ import { benchErrorText } from "../commPermBench/draft";
 import { fmtNum, toRolePermMap, type RolePermMap } from "../commPermBench/model";
 import type { MergePlanResult } from "../commPermBench/types";
 import type { RoleCleanApi } from "./clean-api";
-import { reasonRoom } from "./clean-change";
+import { groupLabel, reasonRoom } from "./clean-change";
 import { CLEAN_CSS, CleanPreviewNotes, CleanReasonField, defaultCleanApi, useCleanFlow } from "./clean-parts";
 import { groupListText, mergeEffect, mergeSaveState } from "./merge-flow";
 
@@ -141,7 +141,7 @@ export const RoleMergeModal = memo(function RoleMergeModal({ retireRoleId, keepR
           <>
             <ul className="rc-list">
               <li>
-                「{retireNm}」이 든 그룹 {fmtNum(summary.GROUP_CNT)}개{plan.groups.length > 0 ? `(${groupListText(plan.groups.map((g) => g.ROLE_GROUP_ID))})` : ""} → 「{keepNm}」로 바꿈
+                「{retireNm}」이 든 그룹 {fmtNum(summary.GROUP_CNT)}개{plan.groups.length > 0 ? `(${groupListText(plan.groups.map(groupLabel))})` : ""} → 「{keepNm}」로 바꿈
               </li>
               <li>「{retireNm}」 → 사용 안 함(삭제 아님, 이력에서 되돌릴 수 있음)</li>
               <li>「{retireNm}」을 받던 사람은 그룹을 통해 「{keepNm}」를 받음</li>
