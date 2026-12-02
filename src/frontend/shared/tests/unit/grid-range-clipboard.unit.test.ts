@@ -6,6 +6,7 @@ import {
   clampBox,
   copyCellText,
   formatTsv,
+  isMultiCellText,
   isRangeColumnId,
   moveRangeEnd,
   parseTsv,
@@ -183,5 +184,21 @@ describe("planPaste", () => {
   it("빈 글·빈 표는 붙일 칸이 없다", () => {
     expect(planPaste([], { r0: 0, r1: 0, c0: 0, c1: 0 }, 3, 3).cells).toEqual([]);
     expect(planPaste([["a"]], { r0: 0, r1: 0, c0: 0, c1: 0 }, 0, 3).box).toBeNull();
+  });
+});
+
+describe("isMultiCellText — 편집 중 붙여넣기를 범위 붙여넣기로 돌릴지", () => {
+  it("탭이나 줄바꿈으로 칸이 둘 이상이면 참 — 끝 줄바꿈 하나는 칸으로 치지 않는다", () => {
+    expect(isMultiCellText("a\tb")).toBe(true);
+    expect(isMultiCellText("a\nb")).toBe(true);
+    expect(isMultiCellText("a\tb\r\nc\td\r\n")).toBe(true);
+    expect(isMultiCellText("a\r\nb\r\n")).toBe(true);
+  });
+  it("한 칸 글은 거짓 — 엑셀 한 칸 복사(끝 줄바꿈)·쉼표 여러 값·큰따옴표 안 줄바꿈 한 칸", () => {
+    expect(isMultiCellText("")).toBe(false);
+    expect(isMultiCellText("abc")).toBe(false);
+    expect(isMultiCellText("abc\r\n")).toBe(false);
+    expect(isMultiCellText("a,b,c")).toBe(false);
+    expect(isMultiCellText('"a\nb"\r\n')).toBe(false);
   });
 });

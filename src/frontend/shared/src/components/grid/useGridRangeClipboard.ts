@@ -16,6 +16,9 @@
  * - keydown 에서 그리드 안 숨은 textarea 로 포커스를 옮겨 브라우저 기본 복사·붙여넣기가 그 칸에서 일어나게 한다(포커스가 칸이든 컨테이너든
  *   같은 경로). copy 이벤트에서 `clipboardData.setData("text/plain", TSV)`, paste 이벤트에서 `clipboardData.getData("text/plain")` 를 쓰고
  *   포커스를 되돌린다. 이벤트가 오지 않은 브라우저는 `navigator.clipboard.writeText`·`readText` 로 대신한다.
+ * - 편집기가 열린 칸(singleClickEdit 로 누르자마자 열린 칸 포함)에 여러 칸 글(탭·줄바꿈, `isMultiCellText`)을 붙이면 paste 이벤트를 capture 단계에서
+ *   막고 편집을 취소(값 반영 없음)한 뒤 그 칸부터 범위 붙여넣기 한다 — 엑셀처럼 「칸 누르고 Ctrl+V」. 한 칸 글은 편집기에 그대로 둔다.
+ *   칸 위에 띄운 편집기(칩 popup)도 그리드 안(popupParent 기본값)이라 같은 경로다.
  * - 붙여넣기·여러 칸 Delete 는 칸마다 `rowNode.setDataValue(열, 값, GRID_RANGE_EDIT_SOURCE)` 로 쓴다 — ag-grid 셀 값 변경 처리(행 수정 표시·
  *   검증·`onCellValueChanged`)를 그대로 탄다. setDataValue 는 valueParser 를 부르지 않으므로 열의 valueParser(데이터형 파서 포함)를 먼저 부른다.
  *   편집할 수 없는 칸(`column.isCellEditable(rowNode)`)·값으로 읽히지 않는 칸(숫자 칸의 글자)은 건너뛴다.
@@ -34,6 +37,7 @@ import {
   boxOf,
   copyCellText,
   formatTsv,
+  isMultiCellText,
   isRangeColumnId,
   moveRangeEnd,
   parseTsv,
@@ -469,6 +473,27 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       });
     };
 
+    // ── 편집기에 여러 칸 글 붙여넣기 → 편집 취소 후 그 칸부터 범위 붙여넣기 ──
+    const onPasteCapture = (e: ClipboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || target === sink || !container.contains(target)) return;
+      const editingCell = (api.getEditingCells?.() ?? [])[0];
+      if (!editingCell || editingCell.rowPinned != null) return;
+      const colId = editingCell.column.getColId();
+      if (!isRangeCol(colId)) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (!isMultiCellText(text)) return;
+      // 편집기(입력 칸·칩 쪼개기)에 닿지 않게 막는다.
+      e.preventDefault();
+      e.stopPropagation();
+      api.stopEditing(true);
+      const pos = { row: editingCell.rowIndex, colId };
+      anchorRef.current = pos;
+      endRef.current = pos;
+      const box = resolveBox();
+      if (box) applyPaste(text, box);
+    };
+
     // ── 키: capture 단계에서 ag-grid·행 커서보다 먼저 본다. 범위 키가 아니면 그대로 흘려보낸다. ──
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -521,6 +546,7 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     container.addEventListener("mousedown", onMouseDown, true);
     container.addEventListener("click", onClickCapture, true);
     container.addEventListener("keydown", onKeyDown, true);
+    container.addEventListener("paste", onPasteCapture, true);
     api.addEventListener("cellFocused", onCellFocused);
     api.addEventListener("sortChanged", onLayoutChanged);
     api.addEventListener("filterChanged", onLayoutChanged);
@@ -534,6 +560,7 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       container.removeEventListener("mousedown", onMouseDown, true);
       container.removeEventListener("click", onClickCapture, true);
       container.removeEventListener("keydown", onKeyDown, true);
+      container.removeEventListener("paste", onPasteCapture, true);
       if (!api.isDestroyed()) {
         api.removeEventListener("cellFocused", onCellFocused);
         api.removeEventListener("sortChanged", onLayoutChanged);

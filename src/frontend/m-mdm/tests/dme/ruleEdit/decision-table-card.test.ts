@@ -831,6 +831,56 @@ describe("DecisionTableCard 렌더", () => {
     expect([cellOf(1, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual(["A", "1.00"]);
   });
 
+  // 2026-12-02 — 칸을 누르면 편집이 열린다(singleClickEdit). 그 편집기에 엑셀 여러 칸 글을 붙이면 편집을 취소하고 그 칸부터 범위 붙여넣기 한다.
+  it("편집기가 열린 칸(코드 콤보)에 엑셀 2x2 를 붙여도 편집기에 들어가지 않고 그 칸부터 칸이 바뀐다 — 한 칸 글은 편집기 몫", async () => {
+    const vars = SAMPLE_VARS.map((v) => (v.varId === 4 ? { ...v, maruCodeId: "GRD_CD", domainId: 9 } : v));
+    const codeOptions = { 4: [{ code: "A", name: "A급" }, { code: "S", name: "특급" }, { code: "T", name: null }] };
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars, codeOptions }));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    const start = cellOf(1, "c4_val");
+    await act(async () => {
+      start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      start.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      start.focus();
+      start.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await flush();
+    await settleGrid(container);
+    const input = cellOf(1, "c4_val").querySelector("input")!;
+    expect(input, "편집기").not.toBeNull();
+    const pasteInto = async (text: string) => {
+      const ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { getData: () => text } });
+      await act(async () => {
+        input.dispatchEvent(ev);
+      });
+      await settleGrid(container);
+      return ev.defaultPrevented;
+    };
+    expect(await pasteInto("Q\r\n"), "한 칸 글은 막지 않는다").toBe(false);
+    expect(cellOf(1, "c4_val").querySelector("input"), "편집이 이어진다").not.toBeNull();
+    expect(visibleText(container)).not.toContain("저장 안 한 변경");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Z9");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(await pasteInto("S\t2.5\r\nT\t3.5\r\n")).toBe(true);
+    expect(container.querySelector(".ag-cell-inline-editing"), "편집을 닫는다").toBeNull();
+    expect([cellOf(1, "c4_val").textContent, cellOf(1, "c5_val").textContent, cellOf(2, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual([
+      "S",
+      "2.5",
+      "T",
+      "3.5",
+    ]);
+    expect(container.querySelector('[data-testid="dt-dirty"]')).not.toBeNull();
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual(["A", "1.00"]);
+  });
+
   // D-160 — 1 타입 코드 조건 칸: IN·NOT IN 은 쉼표 목록(조각 단위 거르기·고르기), IN 카테고리는 카테고리 목록.
   it("1 타입 코드 칸 — IN 행은 칩으로 이어 고르고 × 로 하나씩 빼며, IN 카테고리 행은 카테고리를 고른다", async () => {
     const vars = SAMPLE_VARS.map((v) => (v.varId === 3 ? { ...v, maruCodeId: "SURF_CD" } : v));

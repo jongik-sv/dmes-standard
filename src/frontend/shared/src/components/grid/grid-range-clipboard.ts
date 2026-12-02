@@ -122,6 +122,16 @@ export function formatTsv(rows: readonly (readonly string[])[]): string {
 }
 
 /**
+ * 클립보드 글이 여러 칸(행 2개 이상이거나 열 2개 이상)인가 — 편집기가 열린 칸에 붙일 때 편집기 대신 범위 붙여넣기로 돌릴지 본다.
+ * 끝 줄바꿈 하나(엑셀 한 칸 복사)·쉼표 여러 값·큰따옴표 안 줄바꿈 한 칸은 한 칸이다(parseTsv 기준).
+ */
+export function isMultiCellText(text: string): boolean {
+  if (!/[\t\r\n]/.test(text)) return false;
+  const block = parseTsv(text);
+  return block.length > 1 || (block[0]?.length ?? 0) > 1;
+}
+
+/**
  * TSV → 칸 글자 2차원 배열. 엑셀·구글 시트가 클립보드에 넣는 모양을 읽는다.
  * - 줄바꿈은 \r\n·\n·\r 모두 받는다. 끝의 줄바꿈 하나(엑셀이 붙인다)는 빈 행으로 치지 않는다.
  * - 큰따옴표로 시작하는 칸은 다음 홀로 선 큰따옴표까지가 칸이고(그 안의 탭·줄바꿈 포함), `""` 는 큰따옴표 하나다.

@@ -246,3 +246,88 @@ describe("AgDataGrid cellRangeClipboard — 복사·붙여넣기·지우기", ()
     expect(sink()).toBeNull();
   });
 });
+
+/** 편집기 입력 칸에 브라우저 paste 이벤트를 낸다 — 막혔으면(범위 붙여넣기로 돌렸으면) true. */
+async function pasteInto(el: HTMLElement, text: string) {
+  const ev = clipboardEvent("paste", { text });
+  await act(async () => {
+    el.dispatchEvent(ev);
+  });
+  await settle();
+  return ev.defaultPrevented;
+}
+
+describe("AgDataGrid cellRangeClipboard — 편집 중 여러 칸 붙여넣기(singleClickEdit: 누르고 바로 Ctrl+V)", () => {
+  it("편집기에 여러 칸 글을 붙이면 편집을 취소하고 그 칸부터 범위 붙여넣기 한다", async () => {
+    const onCellValuesChanged = vi.fn();
+    const onRangePaste = vi.fn();
+    const onCellValueChanged = vi.fn();
+    await render({ cellRangeClipboard: true, singleClickEdit: true, onCellValuesChanged, onCellValueChanged, onRangePaste });
+    await clickCell(1, "name");
+    const input = container.querySelector(".ag-cell-inline-editing input") as HTMLInputElement;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      input.value = "편집기글"; // 친 글자는 취소로 버린다
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(await pasteInto(input, "X\t5\r\nY\t6\r\n")).toBe(true);
+    expect(container.querySelector(".ag-cell-inline-editing")).toBeNull();
+    expect([cellText(1, "name"), cellText(1, "qty"), cellText(2, "name"), cellText(2, "qty")]).toEqual(["X", "5", "Y", "6"]);
+    expect(onCellValuesChanged).toHaveBeenCalledTimes(1);
+    expect((onCellValuesChanged.mock.calls[0][0] as { field: string; newValue: unknown }[]).map((c) => [c.field, c.newValue])).toEqual([
+      ["name", "X"],
+      ["qty", 5],
+      ["name", "Y"],
+      ["qty", 6],
+    ]);
+    // 편집기 글은 반영하지 않는다(취소) — 칸별 onCellValueChanged 가 오지 않는다.
+    expect(onCellValueChanged).not.toHaveBeenCalled();
+    expect(onRangePaste).toHaveBeenCalledWith({ pasted: 4, skipped: 0, cutRows: 0, cutCols: 0 });
+    expect(rangeCells().sort()).toEqual(["1:name", "1:qty", "2:name", "2:qty"]);
+  });
+
+  it("한 칸 글은 편집기에 그대로 둔다(막지 않는다)", async () => {
+    const onCellValuesChanged = vi.fn();
+    await render({ cellRangeClipboard: true, singleClickEdit: true, onCellValuesChanged });
+    await clickCell(0, "name");
+    const input = container.querySelector(".ag-cell-inline-editing input") as HTMLInputElement;
+    expect(await pasteInto(input, "Q\r\n")).toBe(false);
+    expect(container.querySelector(".ag-cell-inline-editing")).not.toBeNull();
+    expect(onCellValuesChanged).not.toHaveBeenCalled();
+  });
+
+  it("끈 그리드는 편집기 붙여넣기를 건드리지 않는다", async () => {
+    await render({ singleClickEdit: true });
+    await clickCell(0, "name");
+    const input = container.querySelector(".ag-cell-inline-editing input") as HTMLInputElement;
+    expect(await pasteInto(input, "X\tY")).toBe(false);
+    expect(container.querySelector(".ag-cell-inline-editing")).not.toBeNull();
+  });
+
+  it("칩 편집기(칸 위 popup)도 여러 칸 글은 범위 붙여넣기 — 쉼표 여러 값 한 칸 글은 편집기 몫", async () => {
+    const chipColumns = [
+      { key: "name", header: "이름", editable: true },
+      { key: "tags", header: "태그", editable: true, cellEditor: "combo", cellEditorValues: ["a", "b", "c"], cellEditorComboTokens: true },
+      { key: "memo", header: "메모", editable: true },
+    ];
+    const onCellValuesChanged = vi.fn();
+    await render({ columns: chipColumns, cellRangeClipboard: true, singleClickEdit: true, onCellValuesChanged });
+    await clickCell(0, "tags");
+    let input = container.querySelector('[data-testid="grid-combo-chips"] input') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    expect(await pasteInto(input, "a,b")).toBe(false);
+    expect(container.querySelector('[data-testid="grid-combo-chips"]')).not.toBeNull();
+    expect(onCellValuesChanged).not.toHaveBeenCalled();
+    input = container.querySelector('[data-testid="grid-combo-chips"] input') as HTMLInputElement;
+    expect(await pasteInto(input, "a,b\tx\nc\ty\n")).toBe(true);
+    expect(container.querySelector('[data-testid="grid-combo-chips"]')).toBeNull();
+    const changes = onCellValuesChanged.mock.calls[0][0] as { rowKey: unknown; field: string; newValue: unknown }[];
+    expect(changes.map((c) => [c.rowKey, c.field, c.newValue])).toEqual([
+      [1, "tags", "a,b"],
+      [1, "memo", "x"],
+      [2, "tags", "c"],
+      [2, "memo", "y"],
+    ]);
+  });
+});
+
