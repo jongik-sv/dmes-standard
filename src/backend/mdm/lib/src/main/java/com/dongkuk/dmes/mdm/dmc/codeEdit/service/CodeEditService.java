@@ -293,10 +293,12 @@ public class CodeEditService {
             }
         }
         MaruHeaderRules.requireAuditVer(code.getVersion(), request.getAuditVer());
-        List<String> domains = removal.referencingDomainIds(id);
-        if (!domains.isEmpty()) {
+        List<String> refs = new ArrayList<>();
+        removal.referencingColumns(id).forEach(r -> refs.add("컬럼 " + r[1]));
+        removal.referencingRuleVars(id).forEach(v -> refs.add("룰 변수 " + v));
+        if (!refs.isEmpty()) {
             throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED,
-                    "이 마루 코드를 참조하는 도메인이 있어 삭제할 수 없습니다(도메인 ID " + String.join(", ", domains) + ")",
+                    "이 마루 코드를 참조하는 컬럼·룰 변수가 있어 삭제할 수 없습니다(" + String.join(", ", refs) + ")",
                     List.of());
         }
         if (removal.receiptCount(id) > 0) {

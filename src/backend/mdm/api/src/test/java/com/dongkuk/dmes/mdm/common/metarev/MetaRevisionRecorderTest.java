@@ -61,10 +61,10 @@ class MetaRevisionRecorderTest extends AbstractMdmSharedDbTest {
 
     @Test
     void 도메인은_하위_도메인과_그_도메인들을_참조하는_컬럼까지_펼친다() {
-        long p = MetaRevTestSupport.domain(jdbc, "MR_P", "QTY", null, null);
-        long c = MetaRevTestSupport.domain(jdbc, "MR_C", "QTY", p, null);
-        long g = MetaRevTestSupport.domain(jdbc, "MR_G", "QTY", c, null);
-        long u = MetaRevTestSupport.domain(jdbc, "MR_U", "QTY", null, null);
+        long p = MetaRevTestSupport.domain(jdbc, "MR_P", "QTY", null);
+        long c = MetaRevTestSupport.domain(jdbc, "MR_C", "QTY", p);
+        long g = MetaRevTestSupport.domain(jdbc, "MR_G", "QTY", c);
+        long u = MetaRevTestSupport.domain(jdbc, "MR_U", "QTY", null);
         MetaRevTestSupport.column(jdbc, "MR_COL_P", p);
         MetaRevTestSupport.column(jdbc, "MR_COL_G", g);
         MetaRevTestSupport.column(jdbc, "MR_COL_U", u);
@@ -76,19 +76,17 @@ class MetaRevisionRecorderTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 코드는_직접_참조하는_도메인을_도메인처럼_하위와_컬럼까지_펼친다() {
+    void 코드는_직접_참조하는_컬럼으로_펼친다() {
         new MasterCodeSeeds(jdbc).seedCode("MR_CD", "INUSE", "MDM");
-        long k = MetaRevTestSupport.domain(jdbc, "MR_K", "CODE", null, "MR_CD");
-        long k2 = MetaRevTestSupport.domain(jdbc, "MR_K2", "CODE", k, null);
-        long other = MetaRevTestSupport.domain(jdbc, "MR_O", "QTY", null, null);
-        MetaRevTestSupport.column(jdbc, "MR_COL_K2", k2);
+        long other = MetaRevTestSupport.domain(jdbc, "MR_O", "QTY", null);
+        MetaRevTestSupport.codeColumn(jdbc, "MR_COL_K", "MR_CD");
         MetaRevTestSupport.column(jdbc, "MR_COL_O", other);
 
         recorder.code("MR_CD");
 
         assertEquals(Set.of("MR_CD"), MetaRevTestSupport.keys(jdbc, "CODE"));
-        assertEquals(Set.of(String.valueOf(k), String.valueOf(k2)), MetaRevTestSupport.keys(jdbc, "DOMAIN"));
-        assertEquals(Set.of("MR_COL_K2"), MetaRevTestSupport.keys(jdbc, "COLUMN"));
+        assertEquals(Set.of(), MetaRevTestSupport.keys(jdbc, "DOMAIN"));
+        assertEquals(Set.of("MR_COL_K"), MetaRevTestSupport.keys(jdbc, "COLUMN"));
     }
 
     /** spec 2026-10-03-mdm-column-system-alias-design L6 — 별칭 키로 캐시된 항목·"없음" 항목이 바뀐 정의를 놓치지 않게. */
@@ -100,9 +98,9 @@ class MetaRevisionRecorderTest extends AbstractMdmSharedDbTest {
 
     @Test
     void 도메인_펼침은_참조_컬럼의_모든_시스템_별칭도_COLUMN_키로_더한다() {
-        long p = MetaRevTestSupport.domain(jdbc, "MR_AP", "QTY", null, null);
-        long c = MetaRevTestSupport.domain(jdbc, "MR_AC", "QTY", p, null);
-        long u = MetaRevTestSupport.domain(jdbc, "MR_AU", "QTY", null, null);
+        long p = MetaRevTestSupport.domain(jdbc, "MR_AP", "QTY", null);
+        long c = MetaRevTestSupport.domain(jdbc, "MR_AC", "QTY", p);
+        long u = MetaRevTestSupport.domain(jdbc, "MR_AU", "QTY", null);
         MetaRevTestSupport.column(jdbc, "MR_ACOL_P", p);
         MetaRevTestSupport.column(jdbc, "MR_ACOL_C", c);
         MetaRevTestSupport.column(jdbc, "MR_ACOL_U", u);
@@ -119,8 +117,7 @@ class MetaRevisionRecorderTest extends AbstractMdmSharedDbTest {
     @Test
     void 코드_펼침도_참조_컬럼의_시스템_별칭을_더한다() {
         new MasterCodeSeeds(jdbc).seedCode("MR_ACD", "INUSE", "MDM");
-        long k = MetaRevTestSupport.domain(jdbc, "MR_AK", "CODE", null, "MR_ACD");
-        MetaRevTestSupport.column(jdbc, "MR_ACOL_K", k);
+        MetaRevTestSupport.codeColumn(jdbc, "MR_ACOL_K", "MR_ACD");
         alias("MR_ACOL_K", "MES", "mes_k");
 
         recorder.code("MR_ACD");
@@ -138,8 +135,8 @@ class MetaRevisionRecorderTest extends AbstractMdmSharedDbTest {
 
     @Test
     void 강제_기록은_펼치지_않고_순번_범위를_돌려준다() {
-        long p = MetaRevTestSupport.domain(jdbc, "MR_FP", "QTY", null, null);
-        MetaRevTestSupport.domain(jdbc, "MR_FC", "QTY", p, null);
+        long p = MetaRevTestSupport.domain(jdbc, "MR_FP", "QTY", null);
+        MetaRevTestSupport.domain(jdbc, "MR_FC", "QTY", p);
         recorder.rule("R0");
 
         MetaRevisionRange range = recorder.force(MetaTargetType.DOMAIN, List.of(String.valueOf(p), "77"), MetaChangeKind.EVICT);

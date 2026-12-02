@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 2026-09-28 사용자 결정 — "릴리즈된 적이 없다면 폐기 버튼이 삭제가 되도록". 한 번도 RELEASED 되지 않은 마루 코드는
  * {@code delete}(target=CODE)로 행째 지운다. 판정은 TB_MDM_CODE_VER 의 RELEASED·CANCELLED 행 유무이고, 실행 때 서버가
- * 담당자·원천·다른 사용자 DRAFT·auditVer·도메인·수신 로그·MASTER 식 참조를 다시 본다. target 이 없으면 기존 DRAFT 삭제다.
+ * 담당자·원천·다른 사용자 DRAFT·auditVer·컬럼·룰 변수·수신 로그·MASTER 식 참조를 다시 본다. target 이 없으면 기존 DRAFT 삭제다.
  *
  * <p>TB_MDM_DOMAIN·TB_MDM_CODE_SYSTEM·TB_MDM_CODE_RECV 는 {@link MasterCodeSeeds#clear()} 가 비우지 않고 TB_MDM_CODE 를
  * FK 로 가리키므로, 이 시험이 넣은 행을 먼저 지운다(공유 시험 DB 는 클래스마다 초기화되지만 메서드 사이에는 남는다).
@@ -73,6 +73,7 @@ class CodeEditDeleteCodeSqliteTest extends AbstractMdmSharedDbTest {
         tx = new TransactionTemplate(transactionManager);
         seeds = new MasterCodeSeeds(jdbc);
         jdbc.update("DELETE FROM TB_MDM_DOMAIN WHERE STD_NAME LIKE ?", TEST_DOMAIN);
+        jdbc.update("DELETE FROM TB_MDM_COLUMN WHERE PHYS_NAME = 'DELT_CODE_COL'");
         jdbc.update("DELETE FROM TB_MDM_CODE_RECV");
         jdbc.update("DELETE FROM TB_MDM_CODE_SYSTEM");
         seeds.clear();
@@ -190,13 +191,13 @@ class CodeEditDeleteCodeSqliteTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void R2_도메인이_가리키면_도메인_ID_를_싣고_거부한다() {
+    void R2_컬럼이_가리키면_컬럼_물리명을_싣고_거부한다() {
         registeredWithRows();
-        long domainId = insertDomain("DELT_CODE", "CODE", ID, null);
+        jdbc.update("INSERT INTO TB_MDM_COLUMN (COLUMN_NAME, PHYS_NAME, REF_KIND, REF_TARGET) VALUES ('삭제 코드 컬럼', 'DELT_CODE_COL', 'CODE', ?)", ID);
 
         BusinessException e = assertCode(MdmErrorCode.TRANSITION_NOT_ALLOWED, () -> deleteCode(0L));
 
-        assertTrue(e.getMessage().contains("도메인 ID " + domainId), e.getMessage());
+        assertTrue(e.getMessage().contains("컬럼 DELT_CODE_COL"), e.getMessage());
         assertEquals(1, seeds.count("TB_MDM_CODE", ID));
         assertEquals(1, seeds.count("TB_MDM_CODE_ITEM", ID));
     }
@@ -204,8 +205,8 @@ class CodeEditDeleteCodeSqliteTest extends AbstractMdmSharedDbTest {
     @Test
     void R3_MASTER_식이_가리키면_거부하고_다른_코드_ID_는_막지_않는다() {
         registeredWithRows();
-        insertDomain("DELT_OTHER", "VALUE", null, "MASTER(\"DEL_CD_X\", \"BASE\", value) != null");
-        insertDomain("DELT_EXPR", "VALUE", null, "MASTER( \"" + ID + "\", \"BASE\", value) != null");
+        insertDomain("DELT_OTHER", "VALUE", "MASTER(\"DEL_CD_X\", \"BASE\", value) != null");
+        insertDomain("DELT_EXPR", "VALUE", "MASTER( \"" + ID + "\", \"BASE\", value) != null");
 
         BusinessException e = assertCode(MdmErrorCode.TRANSITION_NOT_ALLOWED, () -> deleteCode(0L));
         assertTrue(e.getMessage().contains("BIZ_RULE"), e.getMessage());
@@ -307,10 +308,10 @@ class CodeEditDeleteCodeSqliteTest extends AbstractMdmSharedDbTest {
                 + " VALUES (?, ?, 'VALUE', 'STRING', ?)", stdName + " 도메인", stdName, bizAst);
     }
 
-    /** CODE 종류는 STD_RULE 이 비어야 한다(CK_TB_MDM_DOMAIN_CODE). 식은 BIZ_RULE 에 둔다. */
-    private long insertDomain(String stdName, String kind, String maruCodeId, String bizRule) {
-        jdbc.update("INSERT INTO TB_MDM_DOMAIN (DOMAIN_NAME, STD_NAME, DOMAIN_KIND, DATA_TYPE, MARU_CODE_ID, BIZ_RULE)"
-                + " VALUES (?, ?, ?, 'STRING', ?, ?)", stdName + " 도메인", stdName, kind, maruCodeId, bizRule);
+    /** 식은 BIZ_RULE 에 둔다. */
+    private long insertDomain(String stdName, String kind, String bizRule) {
+        jdbc.update("INSERT INTO TB_MDM_DOMAIN (DOMAIN_NAME, STD_NAME, DOMAIN_KIND, DATA_TYPE, BIZ_RULE)"
+                + " VALUES (?, ?, ?, 'STRING', ?)", stdName + " 도메인", stdName, kind, bizRule);
         return jdbc.queryForObject("SELECT DOMAIN_ID FROM TB_MDM_DOMAIN WHERE STD_NAME = ?", Long.class, stdName);
     }
 }

@@ -52,12 +52,24 @@ public class MasterCodeRemoval {
         this.entityManager = entityManager;
     }
 
-    /** TB_MDM_DOMAIN.MARU_CODE_ID 가 이 코드를 가리키는 도메인 ID(오름차순). */
-    public List<String> referencingDomainIds(String maruCodeId) {
-        List<?> rows = entityManager.createNativeQuery(
-                        "SELECT DOMAIN_ID FROM TB_MDM_DOMAIN WHERE MARU_CODE_ID = :id ORDER BY DOMAIN_ID")
+    /** 컬럼이 이 코드를 가리키는 곳 — {@code REF_KIND='CODE'}·{@code REF_TARGET}(D-162). {@code [COLUMN_ID, PHYS_NAME]}, 컬럼 ID 오름차순. */
+    @SuppressWarnings("unchecked")
+    public List<Object[]> referencingColumns(String maruCodeId) {
+        return entityManager.createNativeQuery(
+                        "SELECT COLUMN_ID, PHYS_NAME FROM TB_MDM_COLUMN WHERE REF_KIND = 'CODE' AND REF_TARGET = :id ORDER BY COLUMN_ID")
                 .setParameter("id", maruCodeId).getResultList();
-        return rows.stream().map(String::valueOf).toList();
+    }
+
+    /** 룰 변수가 이 코드를 가리키는 곳 — {@code REF_CODE_ID}(D-162). "룰ID/VER/VAR_ID" 모양, 오름차순. */
+    public List<String> referencingRuleVars(String maruCodeId) {
+        List<?> rows = entityManager.createNativeQuery(
+                        "SELECT MARU_RULE_ID, VER, VAR_ID FROM TB_MDM_RULE_VAR WHERE REF_CODE_ID = :id ORDER BY MARU_RULE_ID, VER, VAR_ID")
+                .setParameter("id", maruCodeId).getResultList();
+        return rows.stream().map(r -> {
+            Object[] x = (Object[]) r;
+            String ver = x[1] instanceof java.math.BigDecimal b ? b.stripTrailingZeros().toPlainString() : String.valueOf(x[1]);
+            return x[0] + "/" + ver + "/" + x[2];
+        }).toList();
     }
 
     /** TB_MDM_CODE_RECV(수신 로그) 행 수. */
