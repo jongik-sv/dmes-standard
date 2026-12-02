@@ -172,7 +172,7 @@ describe("머리줄 — GridPanel 안은 하나뿐, 밖은 스스로", () => {
     expect(gridBox().parentElement).toBe(r!.host);
   });
 
-  it("대화 상자 안 그리드는 머리줄은 있고 검색 칸은 없으며 메뉴는 엑셀 출력만 있다", async () => {
+  it("대화 상자 안 그리드는 머리줄은 있고 검색 칸은 없으며 메뉴는 엑셀식 복사·붙여넣기와 엑셀 출력만 있다", async () => {
     await show(dialog(gridEl({ title: "대화 상자 목록" })));
     expect(tid("grid-with-header")).not.toBeNull();
     expect(tid("grid-panel-title")!.textContent).toBe("대화 상자 목록");
@@ -181,7 +181,7 @@ describe("머리줄 — GridPanel 안은 하나뿐, 밖은 스스로", () => {
     expect(tid("grid-panel-settings-slot")!.contains(tid("grid-settings-menu"))).toBe(true);
     expect(tid("grid-settings-overlay")).toBeNull();
     await openMenu();
-    expect(menuItems()).toEqual(["엑셀 출력"]);
+    expect(menuItems()).toEqual(["엑셀식 복사·붙여넣기", "엑셀 출력"]);
   });
 
   it("대화 상자 안 filter={true} 그리드도 검색 칸이 없다", async () => {

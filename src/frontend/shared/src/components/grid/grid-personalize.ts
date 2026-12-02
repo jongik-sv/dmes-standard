@@ -4,7 +4,7 @@
  * - 저장: localStorage `dmes:grid:v1:{userId}:{screenKey}:{gridId}` = GridPrefs.
  *   `cols` 배열 순서가 컬럼 순서다. 컬럼 구성 해시는 키에 넣지 않고, 적용할 때 병합한다
  *   (아는 colId 는 저장값, 새 컬럼은 기본 위치, 없어진 컬럼은 버림).
- * - 자동 저장 스위치 값: 옆 키 `dmes:grid-opts:v1:{userId}:{screenKey}:{gridId}` = `{"autoSave": boolean}`. 없으면 개발자 기본값.
+ * - 자동 저장 스위치·엑셀식 칸 선택 값: 옆 키 `dmes:grid-opts:v1:{userId}:{screenKey}:{gridId}` = `{"autoSave": boolean, "rangeMode": boolean}`. 없으면 개발자 기본값.
  * - userId 가 "" 이면 읽지도 쓰지도 않는다(사용자 확인 전).
  * - 모든 저장소 접근은 try/catch. 용량 초과면 같은 사용자의 오래된 그리드 키부터 지우고 다시 시도하고,
  *   그래도 안 되면 조용히 포기한다(개인화가 안 될 뿐 그리드는 동작).
@@ -194,6 +194,31 @@ export function saveGridAutoSave(
   if (!userId || !screenKey || !store) return false;
   const key = gridOptsKey(userId, screenKey, gridId);
   return trySet(store, key, JSON.stringify({ ...readOpts(store, key), autoSave })) === null;
+}
+
+/** 사용자가 정한 「엑셀식 칸 선택」(칸 범위 복사·붙여넣기) 값. 없거나 깨졌으면 null — 호출자가 개발자 기본값(`cellRangeClipboard`)을 쓴다. */
+export function loadGridRangeMode(
+  userId: string,
+  screenKey: string,
+  gridId: string = DEFAULT_GRID_ID,
+  store: Storage | null = defaultStorage(),
+): boolean | null {
+  if (!userId || !screenKey || !store) return null;
+  const v = readOpts(store, gridOptsKey(userId, screenKey, gridId)).rangeMode;
+  return typeof v === "boolean" ? v : null;
+}
+
+/** 「엑셀식 칸 선택」 값을 저장한다(같은 객체의 다른 옵션은 그대로 둔다). 성공하면 true. */
+export function saveGridRangeMode(
+  userId: string,
+  screenKey: string,
+  gridId: string,
+  rangeMode: boolean,
+  store: Storage | null = defaultStorage(),
+): boolean {
+  if (!userId || !screenKey || !store) return false;
+  const key = gridOptsKey(userId, screenKey, gridId);
+  return trySet(store, key, JSON.stringify({ ...readOpts(store, key), rangeMode })) === null;
 }
 
 /**

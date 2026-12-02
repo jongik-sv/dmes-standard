@@ -886,7 +886,7 @@ describe("DecisionTableCard 렌더", () => {
     await act(async () => {
       cellOf(2, "c2_op").dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", ctrlKey: true, bubbles: true, cancelable: true }));
       const ev = new Event("copy", { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, "clipboardData", { value: { setData: (_t: string, v: string) => (copied = v), getData: () => "" } });
+      Object.defineProperty(ev, "clipboardData", { value: { setData: (t: string, v: string) => { if (t === "text/plain") copied = v; }, getData: () => "" } });
       sink().dispatchEvent(ev);
     });
     await settleGrid(container);
@@ -933,7 +933,7 @@ describe("DecisionTableCard 렌더", () => {
     await act(async () => {
       cellOf(1, "c4_val").dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true, bubbles: true, cancelable: true }));
       const ev = new Event("copy", { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, "clipboardData", { value: { setData: (_t: string, v: string) => (copied = v), getData: () => "" } });
+      Object.defineProperty(ev, "clipboardData", { value: { setData: (t: string, v: string) => { if (t === "text/plain") copied = v; }, getData: () => "" } });
       container.querySelector('[data-testid="grid-clipboard-sink"]')!.dispatchEvent(ev);
     });
     await settleGrid(container);

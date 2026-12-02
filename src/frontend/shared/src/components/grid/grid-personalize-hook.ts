@@ -24,11 +24,13 @@ import {
   clearGridPrefs,
   hideLockedColIds,
   loadGridAutoSave,
+  loadGridRangeMode,
   loadGridPrefs,
   mergeColumnState,
   resolveGridScreenKey,
   resolvePersonalize,
   saveGridAutoSave,
+  saveGridRangeMode,
   saveGridPrefs,
   toGridPrefs,
   type GridDefaultColumn,
@@ -491,6 +493,12 @@ export interface GridPersonalizeHandle {
   setAutoSave(next: boolean): void;
   /** 지금 그리드 상태를 바로 저장한다(자동 저장이 꺼진 그리드의 수동 저장). 개인화가 동작 중이 아니면 아무것도 하지 않는다. */
   saveNow(): void;
+  /**
+   * 사용자가 저장해 둔 「엑셀식 칸 선택」 값(옆 키 `rangeMode`). 정한 적이 없거나 개인화가 동작 중이 아니면 null — AgDataGrid 가 `cellRangeClipboard` 를 쓴다.
+   */
+  rangeMode: boolean | null;
+  /** 「엑셀식 칸 선택」 값을 옆 키에 저장한다. 개인화가 동작 중이 아니면 아무것도 하지 않는다(그리드는 이번 화면에서만 기억한다). */
+  setRangeMode(next: boolean): void;
 }
 
 export interface UseGridPersonalizeOptions {
@@ -574,6 +582,11 @@ export function useGridPersonalize(opts: UseGridPersonalizeOptions): GridPersona
   // `waiting` 이 deps 에 있는 것은 등록부를 이어받을 때(대기 → 차지) 먼저 있던 그리드가 바꾼 값을 다시 읽기 위해서다(그 전환이 이미 렌더를 일으킨다).
   const savedAutoSave = useMemo(
     () => (enabled ? loadGridAutoSave(userId, screenKey, gid) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enabled, userId, screenKey, gid, waiting],
+  );
+  const savedRangeMode = useMemo(
+    () => (enabled ? loadGridRangeMode(userId, screenKey, gid) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [enabled, userId, screenKey, gid, waiting],
   );
@@ -733,7 +746,13 @@ export function useGridPersonalize(opts: UseGridPersonalizeOptions): GridPersona
         if (!ctxRef.current.enabled || !claimedRef.current) return;
         controller.saveNow();
       },
+      rangeMode: handleEnabled ? savedRangeMode : null,
+      setRangeMode(next) {
+        const c = ctxRef.current;
+        if (!c.enabled || !claimedRef.current || !c.userId || !c.screenKey) return;
+        saveGridRangeMode(c.userId, c.screenKey, c.gridId, next);
+      },
     }),
-    [handleEnabled, locked, controller, autoSave],
+    [handleEnabled, locked, controller, autoSave, savedRangeMode],
   );
 }
