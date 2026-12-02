@@ -83,6 +83,8 @@ export interface BoundaryPlanInput {
   limit?: number;
   /** 결과 열 그룹의 열 조건 — 서버가 파싱한 AST(빈 열 조건은 ast null = 기본 열). 없으면 열 조건을 반영하지 않는다. */
   groupConds?: ReadonlyArray<{ group: string; columns: ReadonlyArray<GroupCondColumn> }>;
+  /** 계산식 조건 열(D-159)의 varId — 엔진이 열 조건으로 값을 계산하므로 입력 키가 아니다. 그 칸이 NA 가 아닌 행은 건너뛴다. */
+  calcVarIds?: readonly number[];
 }
 
 /** 결과 열 그룹의 열 하나 — 이름은 결과 변수 이름, seq 는 그 결과 변수의 seq(엔진이 열을 보는 순서). */
@@ -269,12 +271,13 @@ function labelOf(v: ResolvedVar): string {
   return v.varName || v.label || `조건 열 ${v.seq}`;
 }
 
-/** 입력 키가 없는 조건 열(Expression 열·식 변수·이름 없는 열)의 이름 — varName 은 식 텍스트일 수 있어 쓰지 않는다. */
-function keylessLabel(v: ResolvedVar): string {
-  return v.label || `조건 열 ${v.seq}`;
+/** 입력 키가 없는 조건 열(Expression 열·식 변수·이름 없는 열·계산식 열)의 이름 — 식 변수의 varName 은 식 텍스트일 수 있어 쓰지 않는다. */
+function keylessLabel(v: ResolvedVar, calc: ReadonlySet<number>): string {
+  return (calc.has(v.varId) ? v.varName : null) || v.label || `조건 열 ${v.seq}`;
 }
 
-function keylessWhy(v: ResolvedVar): string {
+function keylessWhy(v: ResolvedVar, calc: ReadonlySet<number>): string {
+  if (calc.has(v.varId)) return "계산식 열이라";
   if (v.dispType === "Expression") return "Expression 이라";
   if (v.exprVar) return "식 변수 조건이라";
   return "이름 없는 조건 열이라";
@@ -396,10 +399,16 @@ function planCell(v: ResolvedVar, axis: Axis, cell: CellObj | undefined): { rep:
 }
 
 /** 행 하나 → 대표 입력(조건 열 varId → 값) + 점들. 처리 불가 셀이 있으면 Unresolvable. */
-function planRow(conds: readonly ResolvedVar[], keyless: readonly ResolvedVar[], axes: ReadonlyMap<number, Axis>, cells: Record<number, CellObj>): Plan {
+function planRow(
+  conds: readonly ResolvedVar[],
+  keyless: readonly ResolvedVar[],
+  calc: ReadonlySet<number>,
+  axes: ReadonlyMap<number, Axis>,
+  cells: Record<number, CellObj>,
+): Plan {
   for (const v of keyless) {
     const c = cells[v.varId];
-    if (c && c.op !== "NA" && Object.keys(c).length > 0) throw new Unresolvable(`${keylessLabel(v)} 칸이 ${keylessWhy(v)} 대표값을 정하지 못합니다`);
+    if (c && c.op !== "NA" && Object.keys(c).length > 0) throw new Unresolvable(`${keylessLabel(v, calc)} 칸이 ${keylessWhy(v, calc)} 대표값을 정하지 못합니다`);
   }
   const rep: Record<number, string | null> = {};
   const points: Point[] = [];
@@ -732,7 +741,10 @@ const blocked = (reason: string): BoundaryPlan => ({ candidates: [], skipped: []
 export function planBoundaryCases(input: BoundaryPlanInput): BoundaryPlan {
   const bySeq = (a: { seq: number }, b: { seq: number }) => a.seq - b.seq;
   const condAll = input.vars.filter((v) => v.varKind === "COND");
-  const conds = condAll.filter((v) => v.dispType !== "Expression" && !!v.varName && !v.exprVar).sort((a, b) => bySeq(a, b) || a.varId - b.varId);
+  const calc = new Set(input.calcVarIds ?? []);
+  const conds = condAll
+    .filter((v) => v.dispType !== "Expression" && !!v.varName && !v.exprVar && !calc.has(v.varId))
+    .sort((a, b) => bySeq(a, b) || a.varId - b.varId);
   if (conds.length === 0) return blocked(NO_COND);
   if (input.rows.some((r) => r.rowId < 0)) return blocked(UNSAVED);
   // 입력 키로 채울 수 없는 조건 열 — NA 아닌 셀이 든 행은 대표값을 정하지 못한다.
@@ -819,7 +831,7 @@ export function planBoundaryCases(input: BoundaryPlanInput): BoundaryPlan {
   for (const { row, cells } of rows) {
     let plan: Plan;
     try {
-      plan = planRow(conds, keyless, axes, cells);
+      plan = planRow(conds, keyless, calc, axes, cells);
     } catch (e) {
       if (!(e instanceof Unresolvable)) throw e;
       skipped.push({ rowId: row.rowId, seq: row.seq, reason: e.message });

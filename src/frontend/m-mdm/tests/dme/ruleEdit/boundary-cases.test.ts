@@ -62,6 +62,23 @@ describe("막기", () => {
     expect(plan({ vars: [ev, RESULT], rows: [row(1, 1, { 1: { op: "GT", left: "1" } })] }).blocked).toBe("조건 열이 없어 경계값을 만들 수 없습니다.");
   });
 
+  it("계산식 조건 열(D-159)은 입력 키가 아니다 — 값을 채우지 않고 그 칸이 든 행은 건너뛴다", () => {
+    const x = cond(1, "X", "NUMBER");
+    const calc = cond(2, "X_GRP", "STRING", { dispType: "Equal", typeSource: "DECLARED" });
+    const p = plan({
+      vars: [x, calc, RESULT],
+      rows: [row(1, 1, { 1: { op: "GT", left: "1" }, 2: { op: "NA" } }), row(2, 2, { 1: { op: "NA" }, 2: { op: "EQ", left: "T" } })],
+      calcVarIds: [2],
+    });
+    expect(p.blocked).toBeNull();
+    expect(p.candidates.every((c) => !("X_GRP" in JSON.parse(c.inputJson)))).toBe(true);
+    expect(p.candidates.some((c) => c.rowId === 1)).toBe(true);
+    expect(p.skipped.map((s) => [s.rowId, s.reason])).toEqual([[2, "X_GRP 칸이 계산식 열이라 대표값을 정하지 못합니다"]]);
+    expect(plan({ vars: [calc, RESULT], rows: [row(1, 1, { 2: { op: "NA" } })], calcVarIds: [2] }).blocked).toBe(
+      "조건 열이 없어 경계값을 만들 수 없습니다.",
+    );
+  });
+
   it("저장 전 임시 행(rowId < 0)이 있으면 막는다 — 기본 행이어도", () => {
     const v = cond(1, "X", "NUMBER");
     const msg = "저장하지 않은 행이 있습니다. 표를 먼저 저장한 뒤 경계값을 만드세요.";

@@ -172,7 +172,8 @@ export function toGridRow(
     // 도메인·자유식이면 값 타입 칸은 잠기므로(편집기가 값을 읽지 않는다) 표시 서명을 싣는다.
     dataType: exprCond ? "@expr" : r.domainId != null ? `@domain:${r.domainId}:${r.domainType ?? ""}` : v.dataType,
     resGrp: v.resGrp,
-    grpCond: r.varKind === "RESULT" && r.resGrp.trim() !== "" ? v.grpCond : null,
+    // 열 조건 = 결과 열 그룹의 조건, 또는 Expression 이 아닌 조건 열의 계산식(D-159)
+    grpCond: (r.varKind === "RESULT" && r.resGrp.trim() !== "") || (r.varKind === "COND" && !exprCond) ? v.grpCond : null,
     collectAgg: v.collectAgg,
     prio: v.prio,
     allow: v.allow,
@@ -501,9 +502,10 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
       key: "grpCond",
       header: "열 조건",
       width: 170,
-      editable: (row) => can(row) && !isCond(row) && g(row).resGrp.trim() !== "",
+      editable: (row) => can(row) && (isCond(row) ? !exprCond(row) : g(row).resGrp.trim() !== ""),
       cellClassRules: edited("grpCond"),
-      render: (v, row) => (v != null ? textCell("col-grpcond", "비우면 기본 열")(v, row) : <span style={MUTED}>-</span>),
+      render: (v, row) =>
+        v != null ? textCell("col-grpcond", isCond(row) ? "계산식(비우면 입력)" : "비우면 기본 열")(v, row) : <span style={MUTED}>-</span>,
     },
   );
   if (opts.hitPolicy === "COLLECT") {
