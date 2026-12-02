@@ -338,7 +338,7 @@ public class RuleColumnsService implements RuleEditSavePart {
             if (req.refCodeId() == null) {
                 continue;
             }
-            switch (codeRefCheck.checkLedger(req.refCodeId(), req.refCateId())) {
+            switch (codeRefCheck.check(req.refCodeId(), req.refCateId())) {
                 case INVALID_CODE -> throw reject("RELEASED 버전이 없거나 없는 마루 코드입니다: " + nameOf(req) + " — " + req.refCodeId());
                 case INVALID_CATEGORY -> throw reject("마루 코드 " + req.refCodeId() + " 의 RELEASED 버전에 없는 카테고리입니다: " + nameOf(req)
                         + " — " + req.refCateId());
