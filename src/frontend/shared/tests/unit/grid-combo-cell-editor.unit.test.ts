@@ -221,9 +221,14 @@ describe("ComboCellEditor — 여러 값 칸(tokens) = 칩(2026-12-02 사용자)
     expect(onValueChange).toHaveBeenLastCalledWith("A");
   });
 
-  it("글자를 친 채 Enter·Tab 은 맨 위 후보를 칩으로 넣고 저장해 끝낸다", () => {
+  it("글자를 친 채 Enter·Tab 은 맨 위 후보를 칩으로 넣고 편집을 이어 간다 — 빈 입력 칸에서 한 번 더 누르면 저장해 끝낸다", () => {
     const enter = mount({ value: "A", options: CODES, tokens: true });
     type(enter.input, "c");
+    key(enter.input, "Enter");
+    expect(chips()).toEqual(["A", "CC"]);
+    expect(enter.input.value).toBe("");
+    expect(enter.onValueChange).toHaveBeenLastCalledWith("A, CC");
+    expect(enter.stopEditing).not.toHaveBeenCalled();
     key(enter.input, "Enter");
     expect(enter.onValueChange).toHaveBeenLastCalledWith("A, CC");
     expect(enter.stopEditing).toHaveBeenCalledTimes(1);
@@ -232,11 +237,14 @@ describe("ComboCellEditor — 여러 값 칸(tokens) = 칩(2026-12-02 사용자)
     const tab = mount({ value: "", options: CODES, tokens: true });
     type(tab.input, "cd");
     key(tab.input, "Tab");
+    expect(chips()).toEqual(["CD"]);
+    expect(tab.stopEditing).not.toHaveBeenCalled();
+    key(tab.input, "Tab");
     expect(tab.onValueChange).toHaveBeenLastCalledWith("CD");
     expect(tab.stopEditing).toHaveBeenCalledTimes(1);
   });
 
-  it("입력 칸이 비면 Enter 는 칩 그대로 저장한다 — ↓ 로 고른 후보가 있으면 그것을 넣고 저장한다", () => {
+  it("입력 칸이 비면 Enter 는 칩 그대로 저장한다 — ↓ 로 고른 후보가 있으면 그것을 칩으로 넣고 이어 간다", () => {
     const plain = mount({ value: "A, B", options: CODES, tokens: true });
     key(plain.input, "Enter");
     expect(plain.onValueChange).toHaveBeenLastCalledWith("A, B");
@@ -247,7 +255,9 @@ describe("ComboCellEditor — 여러 값 칸(tokens) = 칩(2026-12-02 사용자)
     key(arrowed.input, "ArrowDown");
     key(arrowed.input, "ArrowDown");
     key(arrowed.input, "Enter");
+    expect(chips()).toEqual(["A", "CC"]);
     expect(arrowed.onValueChange).toHaveBeenLastCalledWith("A, CC");
+    expect(arrowed.stopEditing).not.toHaveBeenCalled();
   });
 
   it("쉼표를 치면 맨 위 후보(없으면 친 글자)를 칩으로 넣고 이어 간다 — 목록 밖 값도 칩이 된다", () => {
@@ -294,6 +304,11 @@ describe("ComboCellEditor — 여러 값 칸(tokens) = 칩(2026-12-02 사용자)
     key(input, "Enter");
     expect(onValueChange).toHaveBeenLastCalledWith("CC");
     expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+
+  it("목록은 ag-custom-component-popup 표시를 단다 — 칸 위에 띄운 편집기가 목록 누름을 「밖 누름」으로 보고 닫히지 않게", () => {
+    mount({ value: "", options: CODES, tokens: true });
+    expect(document.querySelector('[data-testid="grid-combo-list"]')!.classList.contains("ag-custom-component-popup")).toBe(true);
   });
 
   it("splitComboTokens — 앞 조각(빈 조각 뺌)과 마지막 조각", () => {
