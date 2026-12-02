@@ -5,7 +5,7 @@ import { newColumn } from "../../../pages/dme/ruleEdit/sections/columns/column-d
 import { buildColumnGridColumns, cellPatch, changedFields } from "../../../pages/dme/ruleEdit/sections/columns/column-grid";
 import { matchDomain } from "@/domain";
 
-const handlers = { current: { move: () => {}, remove: () => {}, openDomain: () => {}, clearDomain: () => {} } };
+const handlers = { current: { remove: () => {}, openDomain: () => {}, clearDomain: () => {} } };
 const keys = (opts: Parameters<typeof buildColumnGridColumns>[0]) => buildColumnGridColumns(opts).map((c) => c.key);
 
 describe("cellPatch", () => {

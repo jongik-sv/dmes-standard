@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
-import { IconArrowBackUp, IconArrowDown, IconArrowUp, IconSearch, IconTrash, IconX } from "@tabler/icons-react";
+import { IconArrowBackUp, IconSearch, IconTrash, IconX } from "@tabler/icons-react";
 
 import type { GridColumn } from "@dk-oasis/shared/grid";
 import { badgeStyle } from "@/shell";
@@ -64,6 +64,7 @@ export interface ColumnGridRow extends Record<string, unknown> {
    * (도메인 칸은 예외 — 도메인이 붙거나 떨어질 때 `rowClassRefreshToken` 이 domainId 를 담아 `redrawRows` 를 걸어
    *  칸이 통째로 다시 그려진다. 그래서 `domain` 값은 편집기가 쓸 도메인명 그대로 둔다.)
    */
+  /** 정렬 순서(1부터, 지금 표 순서 = 저장 seq). 행 끌기 손잡이가 이 칸에 붙는다. */
   order: string;
   exprInfo: string;
   check: string;
@@ -79,7 +80,6 @@ export interface ColumnGridRow extends Record<string, unknown> {
 }
 
 export interface ColumnGridHandlers {
-  move: (key: string, dir: -1 | 1) => void;
   remove: (row: ColumnDraftRow) => void;
   openDomain: (key: string) => void;
   clearDomain: (key: string) => void;
@@ -156,7 +156,7 @@ function typeLabel(v: ResolvedVar | undefined): string {
 
 export function toGridRow(
   r: ColumnDraftRow,
-  opts: { editable: boolean; checks: ColumnCheck[]; exprs: ExprInfo[]; resolved: ResolvedVar | undefined; base: ColumnDraftRow | undefined },
+  opts: { seq: number; editable: boolean; checks: ColumnCheck[]; exprs: ExprInfo[]; resolved: ResolvedVar | undefined; base: ColumnDraftRow | undefined },
 ): ColumnGridRow {
   const v = fieldValues(r);
   const editable = opts.editable && !r.deleted;
@@ -178,7 +178,7 @@ export function toGridRow(
     allow: v.allow,
     description: v.description,
     domain: exprCond || r.domainId == null ? "" : (r.domainName ?? ""),
-    order: `${r.varName}|${opts.editable}`,
+    order: String(opts.seq),
     exprInfo: JSON.stringify(opts.exprs),
     check: JSON.stringify(opts.checks),
     del: `${r.varName}|${r.deleted}|${opts.editable}`,
@@ -346,6 +346,8 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
   const exprCond = (row: Record<string, unknown>) => isCond(row) && g(row).dispType === "Expression";
   const can = (row: Record<string, unknown>) => g(row).__editable;
   const cols: GridColumn[] = [
+    // 순서 = 지금 표의 줄 순서(저장 seq). 편집할 수 있으면 이 칸의 손잡이로 줄을 끌어 순서를 바꾼다(2026-12-02).
+    { key: "order", meta: false, header: "순서", width: 64, align: "center" },
     {
       key: "varId",
       header: "var_id",
@@ -359,26 +361,6 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
       width: 56,
       align: "center",
       render: (_v, row) => <span style={badgeStyle(isCond(row) ? "neutral" : "info")}>{isCond(row) ? "조건" : "결과"}</span>,
-    },
-    {
-      key: "order",
-      meta: false,
-      header: "순서",
-      width: 56,
-      align: "center",
-      render: (_v, row) => {
-        const r = g(row);
-        return (
-          <span style={{ display: "inline-flex", gap: 2 }}>
-            <IconBtn label={`${name(r)} 위로`} disabled={!r.__canEdit} onClick={() => h().move(r.rowKey, -1)}>
-              <IconArrowUp size={ICON} />
-            </IconBtn>
-            <IconBtn label={`${name(r)} 아래로`} disabled={!r.__canEdit} onClick={() => h().move(r.rowKey, 1)}>
-              <IconArrowDown size={ICON} />
-            </IconBtn>
-          </span>
-        );
-      },
     },
     {
       key: "dispType",
@@ -505,7 +487,7 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
       width: 150,
       editable: (row) => can(row) && !noAllow(g(row).__row),
       cellClassRules: edited("allow"),
-      render: (v, row) => (noAllow(g(row).__row) ? <span style={MUTED}>-</span> : textCell("col-allow", "허용 값(쉼표)")(v, row)),
+      render: (v, row) => (noAllow(g(row).__row) ? <span style={MUTED}>-</span> : textCell("col-allow")(v, row)),
     },
     {
       key: "resGrp",

@@ -938,7 +938,7 @@ describe("DecisionTableCard — 포털 탭(StrictMode·MDM 메타 공급자)에�
   });
 });
 
-it("허용 값·BOOLEAN 열의 값 칸은 목록에서 고른다 — 조건 Equal 은 맨 앞 (무관), 결과 Value 는 무관 없음, 1·2 타입은 글자 입력", () => {
+it("허용 값·BOOLEAN 열의 값 칸은 목록에서 고른다 — 조건 Equal 은 맨 앞 빈 줄(무관), 결과 Value 는 무관 없음, 1·2 타입은 글자 입력", () => {
   const noop = () => {};
   const eq = { ...SAMPLE_VARS[1], varId: 21, dispType: "Equal" as const, varName: "ITEM_GRP", label: "품목군", dataType: "STRING" as const, domainId: null, maruCodeId: null };
   const bool = { ...eq, varId: 22, varName: "IS_CR", label: "냉연여부", dataType: "BOOLEAN" as const };
@@ -947,8 +947,8 @@ it("허용 값·BOOLEAN 열의 값 칸은 목록에서 고른다 — 조건 Equa
     { varId: 21, allowList: ["냉연", "도금", "칼라"] },
     { varId: 23, allowList: ["A", "B"] },
   ];
-  expect(cellChoices(eq, meta[0], "left")).toEqual({ values: ["", "냉연", "도금", "칼라"], labels: { "": "(무관)" } });
-  expect(cellChoices(bool, undefined, "left")).toEqual({ values: ["", "TRUE", "FALSE"], labels: { "": "(무관)" } });
+  expect(cellChoices(eq, meta[0], "left")).toEqual({ values: ["", "냉연", "도금", "칼라"], labels: {} });
+  expect(cellChoices(bool, undefined, "left")).toEqual({ values: ["", "TRUE", "FALSE"], labels: {} });
   expect(cellChoices(res, meta[1], "val")).toEqual({ values: ["A", "B"], labels: {} });
   expect(cellChoices({ ...eq, dispType: "1" }, meta[0], "left")).toBeNull();
   expect(cellChoices(eq, undefined, "left")).toBeNull();
