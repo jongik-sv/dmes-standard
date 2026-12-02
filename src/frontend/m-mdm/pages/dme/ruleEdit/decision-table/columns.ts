@@ -14,7 +14,7 @@ import type { CodeOption, ResolvedVar, VarCandidate, VarMeta } from "../types";
 import type { TableTestMarks } from "../value-test/test-marks";
 import type { SplitIssues } from "./analysis";
 import type { TableDiff } from "./diff";
-import type { CellKey, CellObj, GridRow } from "./grid-model";
+import { applyCellEdit, type CellKey, type CellObj, type GridRow } from "./grid-model";
 import { OP_LABELS, isListOp, isNoValueOp, isRangeOp, opsFor } from "./ops";
 import { BlockHeader } from "./BlockHeader";
 import { VarHeader } from "./VarHeader";
@@ -57,7 +57,7 @@ export function cellEditable(v: ResolvedVar, key: CellKey, row: GridRow, editabl
   const cell: CellObj | undefined = row.cells[v.varId];
   if (v.dispType === "Expression") {
     // 식 칸은 늘 — 무관이어도 식을 적으면 풀리고, 비우면 무관이 된다(무관 체크 칸은 두지 않는다, 2026-12-02).
-    // 나중에 더한 열은 기존 행에 셀이 없다 — 식을 넣으면 applyCellEdit 가 셀을 만든다(저장은 모든 조건 칸을 요구한다).
+    // 나중에 더한 열의 빈 칸은 불러올 때 무관으로 채운다(D-163) — 식을 넣으면 풀린다.
     return key === "expr";
   }
   if (v.dispType === "Equal") {
@@ -233,6 +233,22 @@ function markOf(row: Record<string, unknown>, varId: number): CellMark {
 
 function sourceRow(row: Record<string, unknown>): GridRow {
   return row.__row as GridRow;
+}
+
+/**
+ * 값 칸 편집 가능 여부를 볼 행 — 범위 붙여넣기가 같은 행의 OP 칸을 먼저 썼으면 그 OP 를 반영한 행이다. 그리드는 붙이는 칸마다 표시 행(`c{varId}_op`)에
+ * 바로 쓰지만 표 상태(`__row`)는 붙여넣기가 끝나고 다시 그릴 때 바뀐다 — 그래서 OP 가 `-` 인 행에 「OP·값」 묶음을 붙이면 값 칸이 건너뛰어졌다
+ * (2026-12-02). OP 가 같으면 원래 행을 그대로 돌려준다(새 객체를 만들지 않는다).
+ */
+export function liveSourceRow(v: ResolvedVar, row: Record<string, unknown>): GridRow {
+  const src = sourceRow(row);
+  if (v.varKind !== "COND" || (v.dispType != null && v.dispType !== "1" && v.dispType !== "2")) return src;
+  const flat = row[fieldOf(v.varId, "op")];
+  const op = flat == null ? "" : String(flat);
+  const cell = src.cells[v.varId];
+  if (op === (cell?.op ?? "")) return src;
+  const next = applyCellEdit(v, cell, "op", op);
+  return { ...src, cells: { ...src.cells, [v.varId]: next ?? {} } };
 }
 
 /** 표시 행 한 줄의 강조 부분 — 오류·경고 개수 문구와 칸별 표시. */
@@ -481,7 +497,7 @@ function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): Grid
       width: key === "op" ? 110 : key === "expr" ? 260 : 96,
       // Number 변수의 값 칸(값·하한·상한·결과값)은 오른쪽 정렬 — OP·식 칸은 글이라 왼쪽.
       align: v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
-      editable: (row) => cellEditable(v, key, sourceRow(row), ctx.editable),
+      editable: (row) => cellEditable(v, key, key === "op" ? sourceRow(row) : liveSourceRow(v, row), ctx.editable),
       ...(v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? { comparator: numericCompare } : {}),
       cellClassRules: cellRules(v, ctx.isSelectedRow),
       headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
