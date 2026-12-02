@@ -121,6 +121,37 @@ export function formatTsv(rows: readonly (readonly string[])[]): string {
   return rows.map((r) => r.map(quoteTsvCell).join("\t")).join("\n");
 }
 
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** 엑셀이 숫자로 읽어도 글자가 바뀌지 않는 칸 — 앞자리 0·끝자리 0(`1.00`)이 없는 정수·소수(음수 포함). 그 밖의 칸은 엑셀에 글자 서식으로 넣는다. */
+function isPlainNumber(s: string): boolean {
+  return /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(s) && String(Number(s)) === s;
+}
+
+/**
+ * 칸 글자 2차원 배열 → 엑셀·구글 시트에 붙일 HTML 표(클립보드 `text/html`). 엑셀은 글(`text/plain`)보다 HTML 을 먼저 읽는다.
+ * 글(TSV)만 주면 엑셀이 칸 글자를 다시 해석한다 — `=`·`=A1` 은 수식, `001` 은 1, `1-2` 는 날짜가 된다. 그래서 숫자 칸이 아닌 칸은 모두
+ * 글자 서식(`mso-number-format:"\@"`)으로 넣어 그리드에 보이는 글자 그대로 붙게 한다. 숫자 칸은 숫자로 두어 엑셀에서 합계를 낼 수 있다.
+ * 칸 안 줄바꿈은 `<br style="mso-data-placement:same-cell">` 로 한 칸에 둔다.
+ */
+export function formatHtmlTable(rows: readonly (readonly string[])[]): string {
+  const body = rows
+    .map(
+      (r) =>
+        "<tr>" +
+        r
+          .map((cell) =>
+            isPlainNumber(cell)
+              ? `<td>${cell}</td>`
+              : `<td style="mso-number-format:'\\@'">${escapeHtml(cell).replace(/\r\n|\r|\n/g, '<br style="mso-data-placement:same-cell">')}</td>`,
+          )
+          .join("") +
+        "</tr>",
+    )
+    .join("");
+  return `<html><head><meta charset="utf-8"></head><body><table>${body}</table></body></html>`;
+}
+
 /**
  * 클립보드 글이 여러 칸(행 2개 이상이거나 열 2개 이상)인가 — 편집기가 열린 칸에 붙일 때 편집기 대신 범위 붙여넣기로 돌릴지 본다.
  * 끝 줄바꿈 하나(엑셀 한 칸 복사)·쉼표 여러 값·큰따옴표 안 줄바꿈 한 칸은 한 칸이다(parseTsv 기준).

@@ -100,15 +100,23 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 }
 ```
 
-#### 칸 범위 복사·붙여넣기: cellRangeClipboard(2026-12-02)
+#### 칸 범위 복사·붙여넣기: 「엑셀식 복사·붙여넣기」·cellRangeClipboard(2026-12-02, 메뉴 스위치 2026-12-03)
 
-엑셀처럼 칸 범위를 골라 복사·붙여넣기 한다. ag-grid community 에는 칸 범위·클립보드가 없어(Enterprise) shared 가 만든다(`grid/useGridRangeClipboard.ts`, 계산은 `grid/grid-range-clipboard.ts`). 기본 꺼짐이다. 처음 켠 화면은 룰 편집의 의사결정표다.
+엑셀처럼 칸 범위를 골라 복사·붙여넣기 한다. ag-grid community 에는 칸 범위·클립보드가 없어(Enterprise) shared 가 만든다(`grid/useGridRangeClipboard.ts`, 계산은 `grid/grid-range-clipboard.ts`).
 
-- 쓴다: 여러 칸을 엑셀과 오가며 고치는 편집 표. 읽기 전용 표에서 범위를 TSV 로 복사할 때도 켤 수 있다.
-- 쓰지 않는다: 셀 글자 일부를 마우스로 골라 복사해야 하는 목록. 켜면 셀 글자 끌어 고르기(`enableCellTextSelection`)를 끈다.
+- 켜고 끄기: 모든 그리드의 「그리드 설정」 메뉴(설정 메뉴가 있는 그리드 — `settingsMenu={false}` 만 없다)에 「엑셀식 복사·붙여넣기」 스위치가 있다. 기본은 꺼짐이다. 화면은 따로 할 일이 없다.
+  - `cellRangeClipboard` 는 개발자 기본값이다(생략 = 끔). 켠 화면은 룰 편집의 의사결정표다. 사용자가 스위치로 바꾸면 그 값이 이긴다.
+  - 개인화가 동작 중인 그리드(`gridId`·사용자 확인)는 값을 옆 키 `dmes:grid-opts:v1:{userId}:{screenKey}:{gridId}` 의 `rangeMode` 에 저장해 다시 열어도 그대로다. 개인화가 꺼진 그리드는 이번 화면에서만 기억한다.
+  - 켜고 꺼도 열 정의는 그대로다(칠하기 규칙은 늘 같은 함수) — 사용자가 옮긴 컬럼 순서·너비가 지켜진다. 끄면 칠한 범위를 지운다.
+  - 켜진 동안 셀 글자 끌어 고르기(`enableCellTextSelection`)는 꺼진다. 꺼진 동안은 예전처럼 셀 글자를 끌어 복사한다.
+- 칸 우클릭 메뉴(켜진 그리드의 본문 칸, `GridCellContextMenu`): [복사]·[붙여넣기]·[지우기]·「엑셀식 복사·붙여넣기」(누르면 끔)·[엑셀 출력]. [붙여넣기]·[지우기] 는 편집 칸이 있는 그리드만, [엑셀 출력] 은 엑셀 출력이 켜진 그리드만이다.
+  - 범위 안을 우클릭하면 범위를 두고, 밖이면 그 칸 하나를 고른다(엑셀과 같다). 메뉴가 열려 포커스가 그리드 밖으로 나가도 범위는 남는다.
+  - [붙여넣기] 는 `navigator.clipboard.readText` 를 쓴다 — 브라우저가 처음 한 번 클립보드 읽기 허락을 묻는다. Ctrl/Cmd+V 는 묻지 않는다.
+  - 꺼진 그리드는 브라우저 기본 메뉴(셀 글자 복사)가 뜬다. 머리글 우클릭 메뉴(개인화)는 따로다.
+- 편집 칸이 없는 그리드: ag-grid 가 누른 행(`div.ag-row`)에 포커스를 둔다. 키는 칸·행·컨테이너 어디에 포커스가 있어도 받는다.
 - 범위: 칸을 누르고 끌기, Shift+클릭(기준 칸부터), Shift+화살표(편집 중이 아닐 때). 그냥 누르면 한 칸, Esc 는 범위를 지운다. 행은 지금 보이는 순서(정렬·필터 뒤), 열은 보이는 데이터 열 순서(열 그룹은 잎 열)다. 행 선택 체크박스·행번호·`rowDragField` 열은 범위에 넣지 않는다. 정렬·필터가 바뀌면 범위를 접는다. 끄는 동안 그리드 끝에서 저절로 굴러가지 않는다(큰 범위는 Shift+클릭).
 - 칠하기: `cm-grid-range-cell`(옅은 동작색 겹침, `!important` 상태색 칸 위에도 보인다). 1칸 범위는 칠하지 않는다. 열 정의에 고정 규칙 하나를 달고 바뀐 열만 `refreshCells`(force 없이) 하므로 큰 표에서도 칸을 다시 그리지 않는다.
-- 복사(Ctrl/Cmd+C, 편집 중이 아닐 때): 범위(없으면 포커스 칸)를 TSV(칸 사이 탭, 행 사이 `\n`)로 넣는다. 값은 칸의 원래 값이다. 코드→라벨(`cellEditorValueLabels`) 칸은 보이는 라벨, 숫자 천 단위 쉼표 같은 표시 서식은 넣지 않는다(다시 붙여도 값이 되게). 탭·줄바꿈·큰따옴표가 든 칸은 엑셀처럼 큰따옴표로 감싼다.
+- 복사(Ctrl/Cmd+C, 편집 중이 아닐 때): 범위(없으면 포커스 칸)를 TSV(칸 사이 탭, 행 사이 `\n`, `text/plain`)와 HTML 표(`text/html`, `formatHtmlTable`)로 넣는다. 엑셀은 HTML 을 먼저 읽는다 — 숫자 칸이 아닌 칸은 글자 서식(`mso-number-format:"\@"`)이라 `=`·`001`·`1-2` 같은 값이 수식·숫자·날짜로 바뀌지 않는다. 앞자리 0 없는 정수·소수만 숫자로 간다. 그리드에 다시 붙일 때는 TSV 만 읽는다. 값은 칸의 원래 값이다. 코드→라벨(`cellEditorValueLabels`) 칸은 보이는 라벨, 숫자 천 단위 쉼표 같은 표시 서식은 넣지 않는다(다시 붙여도 값이 되게). 탭·줄바꿈·큰따옴표가 든 칸은 엑셀처럼 큰따옴표로 감싼다.
 - 붙여넣기(Ctrl/Cmd+V, 편집 중이 아닐 때): 엑셀 TSV(`\r\n`·끝 줄바꿈·큰따옴표 칸)를 읽어 범위 왼쪽 위 칸부터 붙인다. 붙일 글이 1칸이고 범위가 여러 칸이면 범위 전체를 채운다. 표 끝을 넘는 행·열은 버리고(행을 만들지 않는다) `onRangePaste({ pasted, skipped, cutRows, cutCols })` 로 알린다 — 안내 문구는 `pasteCutMessage(result)`. 편집할 수 없는 칸(`column.isCellEditable`)·고르기 목록(`cellEditor: "select"`) 칸의 목록 밖 글자·숫자 칸의 글자는 건너뛴다. 라벨 글자는 코드로 되돌린다. 코드 콤보 칸은 글자를 그대로 넣는다(틀린 코드는 화면 검사가 잡는다). 붙인 영역이 범위로 남는다.
 - 편집기가 열린 칸에 붙여넣기: 여러 칸 글(탭·줄바꿈으로 칸이 2개 이상, `isMultiCellText`)이면 paste 이벤트를 편집기 전에 막고 편집을 취소한 뒤(편집기 글은 반영하지 않는다) 그 칸부터 범위 붙여넣기 한다. `singleClickEdit` 그리드에서도 「칸 누르고 Ctrl+V」가 엑셀처럼 된다. 한 칸 글(끝 줄바꿈 하나·쉼표 여러 값 포함)은 편집기에 그대로 둔다. 칸 위에 띄운 칩 편집기도 같다 — 쉼표 글은 칩으로 나뉘고 여러 칸 TSV 는 범위 붙여넣기다.
 - 누르자마자 열린 편집기(`singleClickEdit`): 칸을 누른 뒤 아직 손대지 않았으면(글자 입력·값 바꾸기·편집기 안 누르기·다른 키 없음) 엑셀처럼 칸이 골라진 것으로 본다 — Shift+화살표는 편집을 취소(값 반영 없음)하고 그 칸부터 범위를 넓히고, Ctrl/Cmd+C 는 편집을 취소하고 그 칸을 복사한다(편집기 글자 일부를 골랐으면 브라우저 복사 그대로). 한 번이라도 손댔으면 입력 칸 동작(Shift+화살표 = 글자 고르기)이다. 키(Enter·F2·글자)나 두 번 누르기로 연 편집은 대상이 아니다. 콤보·칩 편집기의 ↑·↓·Enter·Tab(`comboSuppressesKey`)은 손댄 것으로 본다. 취소 뒤 키 포커스는 그 칸으로 돌아온다(행 커서가 행을 다시 그려 포커스가 body 로 빠져도 다시 둔다).
@@ -116,7 +124,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - 칸은 행마다 왼쪽부터 쓰고, 칸을 쓸 때마다 그 행(`rowNode.data`, 앞 칸을 이미 쓴 행)으로 `column.isCellEditable` 을 본다 — 같은 붙여넣기에서 앞 칸이 뒤 칸의 편집 가능 여부를 바꿀 수 있다(OP 를 고르면 값 칸이 열리는 열). 열의 `editable(row)` 함수는 표시 행 칸 값(`row[field]`)으로 판정해야 한다 — 화면 상태에 따로 든 원본 행만 읽으면 붙여넣기 도중의 값을 보지 못한다(의사결정표 `liveSourceRow`).
 - 값 경로: 열의 `valueParser`(데이터형 파서 포함)로 읽은 뒤 `rowNode.setDataValue` 로 쓴다 — 사용자가 칸을 고친 것과 같이 행 수정 표시·검증(`mdmValidate`)·`onCellValueChanged` 를 탄다. 큰 표를 상태로 들고 있는 화면은 `onCellValuesChanged(changes[])` 를 주어 한 번에 받는다(주면 그 칸들은 `onCellValueChanged` 로 따로 오지 않는다).
 - 키 처리 순서: 그리드 컨테이너 capture 단계에서 위 키만 먼저 받고 나머지(화살표·Enter·한 칸 Delete·편집 중 키·콤보 편집기 키)는 그대로 ag-grid·행 커서로 흘린다. 복사·붙여넣기는 그리드 안 숨은 textarea(`data-testid="grid-clipboard-sink"`)로 잠깐 포커스를 옮겨 브라우저 copy·paste 이벤트로 한다(권한 창 없음).
-- 순수 함수 `parseTsv(text)`(엑셀 TSV → 칸 글자 2차원 배열)·`formatTsv(rows)`(반대)도 `@dk-oasis/shared/grid` 에서 쓸 수 있다 — 그리드 밖에서 엑셀 붙여넣기 글을 다룰 때 직접 나누지 않는다.
+- 순수 함수 `parseTsv(text)`(엑셀 TSV → 칸 글자 2차원 배열)·`formatTsv(rows)`(반대)·`formatHtmlTable(rows)`(엑셀용 HTML 표)도 `@dk-oasis/shared/grid` 에서 쓸 수 있다 — 그리드 밖에서 엑셀 붙여넣기 글을 다룰 때 직접 나누지 않는다.
 
 ```tsx
 // 의사결정표 — 범위 붙여넣기를 한 번에 받아 표 상태를 한 번만 고친다. 잘린 행·열은 토스트.
@@ -368,7 +376,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | rowClassRefreshToken | `unknown` | - | 값이 바뀌면 행을 다시 그려 남은 클래스를 지운다 |
 | onCellValueChanged | `(p: { rowKey, field, newValue, oldValue, row }) => void` | - | 편집 확정 시 호출. 열의 `editable` 이 참일 때만 발화 |
 | singleClickEdit | `boolean` | `false` | 한 번 클릭으로 편집 시작 |
-| cellRangeClipboard | `boolean` | `false` | 엑셀식 칸 범위 고르기·Ctrl+C/V(TSV)·여러 칸 Delete. 켜면 셀 글자 끌어 고르기를 끈다(§칸 범위 복사·붙여넣기) |
+| cellRangeClipboard | `boolean` | `false` | 「엑셀식 복사·붙여넣기」 의 개발자 기본값 — 칸 범위 고르기·Ctrl+C/V(TSV·HTML)·여러 칸 Delete·칸 우클릭 메뉴. 사용자가 「그리드 설정」 스위치로 바꾼 값이 이긴다(§칸 범위 복사·붙여넣기) |
 | onCellValuesChanged | `(changes: { rowKey, field, newValue, oldValue, row }[]) => void` | - | 범위 붙여넣기·지우기로 바뀐 칸을 한 번에 받는다. 주면 그 칸들은 `onCellValueChanged` 로 오지 않는다 |
 | onRangePaste | `(r: GridRangePasteResult) => void` | - | 붙여넣기 결과 `{ pasted, skipped, cutRows, cutCols }`. 문구는 `pasteCutMessage(r)` |
 | rowNumber | `boolean \| { header?: string; width?: number }` | `false` | 맨 앞 행번호 열 |

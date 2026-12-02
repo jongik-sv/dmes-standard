@@ -32,7 +32,7 @@ export interface GridHeaderContextMenuProps {
 }
 
 /** 마우스 위치의 크기 0 고정 요소. Menu.Target 이 ref 를 달아 위치 기준으로 쓴다. */
-function CursorAnchor({
+export function CursorAnchor({
   x,
   y,
   ref,

@@ -5,6 +5,7 @@ import {
   boxOf,
   clampBox,
   copyCellText,
+  formatHtmlTable,
   formatTsv,
   isMultiCellText,
   isRangeColumnId,
@@ -67,6 +68,16 @@ describe("parseTsv", () => {
     const tsv = formatTsv(rows);
     expect(tsv).toBe('a\t"b\tc"\t"q""q"\n\t"x\ny"\tz');
     expect(parseTsv(tsv)).toEqual(rows);
+  });
+});
+
+describe("formatHtmlTable — 엑셀에 붙일 HTML 표", () => {
+  it("숫자 칸은 숫자로, 그 밖(수식처럼 보이는 글·앞자리 0·날짜처럼 보이는 글)은 글자 서식으로 넣고 HTML 을 이스케이프한다", () => {
+    const html = formatHtmlTable([["12", "-3.5", "=", "001", "1-2", "<a&b>"], ["두\n줄", "", "0", "1e3", "12345678901234567", "1.00"]]);
+    const T = `<td style="mso-number-format:'\\@'">`;
+    expect(html).toContain("<tr><td>12</td><td>-3.5</td>" + T + "=</td>" + T + "001</td>" + T + "1-2</td>" + T + "&lt;a&amp;b&gt;</td></tr>");
+    expect(html).toContain(T + '두<br style="mso-data-placement:same-cell">줄</td>' + T + "</td><td>0</td>" + T + "1e3</td>" + T + "12345678901234567</td>" + T + "1.00</td>");
+    expect(html.startsWith("<html>")).toBe(true);
   });
 });
 

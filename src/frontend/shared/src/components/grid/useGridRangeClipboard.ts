@@ -29,6 +29,7 @@
  * - 화면이 `onCellValuesChanged` 를 주면 바뀐 칸 목록을 한 번에 넘기고 그 칸들은 `onCellValueChanged` 로 따로 보내지 않는다(useGridEditing).
  *   주지 않으면 칸마다 `onCellValueChanged` 가 온다 — ag-grid 가 그리드 옵션 콜백을 한 틱에 모아 부르므로 React 는 한 번에 다시 그린다.
  *
+ * 켜짐은 AgDataGrid 가 정한다 — 개발자 기본값 `cellRangeClipboard`(생략 = 끔)를 사용자가 「그리드 설정」 메뉴의 「엑셀식 칸 선택」 으로 바꾼다.
  * 효과는 준비(gridReady)·켜짐이 바뀔 때만 다시 건다. 정리 함수가 건 것을 모두 떼므로 StrictMode 이중 실행에도 남는 상태가 없다.
  */
 import { useCallback, useEffect, useRef, type RefObject } from "react";
@@ -40,6 +41,7 @@ import {
   boxCellCount,
   boxOf,
   copyCellText,
+  formatHtmlTable,
   formatTsv,
   isMultiCellText,
   isRangeColumnId,
@@ -61,6 +63,18 @@ export const GRID_CLIPBOARD_SINK_TESTID = "grid-clipboard-sink";
 interface CellPos {
   row: number;
   colId: string;
+}
+
+/** 칸 우클릭 메뉴(GridCellContextMenu)가 부르는 동작 — 엑셀식 칸 선택이 켜져 준비된 동안만 있다. */
+export interface GridRangeActions {
+  /** 우클릭한 요소의 칸을 고른다 — 지금 범위 밖이면 그 칸 하나로 바꾸고, 안이면 범위를 둔다(엑셀과 같다). 본문 칸이 아니면 false. */
+  pick(target: EventTarget | null): boolean;
+  /** 범위(없으면 포커스 칸)를 클립보드에 넣는다 — Ctrl+C 와 같은 글(TSV)·HTML 표. 메뉴 누르기 안에서 불러야 한다. */
+  copy(): void;
+  /** 클립보드 글을 범위 왼쪽 위 칸부터 붙인다 — 브라우저가 처음 한 번 클립보드 읽기 허락을 물을 수 있다. */
+  paste(): void;
+  /** 범위의 편집할 수 있는 칸을 비운다(Delete 와 같다). */
+  clear(): void;
 }
 
 /** 칠하기용 범위(여러 칸일 때만). */
@@ -120,6 +134,7 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
   const anchorRef = useRef<CellPos | null>(null);
   const endRef = useRef<CellPos | null>(null);
   const paintRef = useRef<PaintBox | null>(null);
+  const actionsRef = useRef<GridRangeActions | null>(null);
 
   // 열 정의의 칠하기 규칙 — 고정 함수 하나가 ref 를 읽는다(범위가 바뀌어도 열 정의를 다시 만들지 않는다).
   const rangeCellRule = useCallback((params: CellClassParams): boolean => {
@@ -195,6 +210,13 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       return { row: rowIndex, colId };
     };
     const samePos = (a: CellPos | null, b: CellPos | null) => !!a && !!b && a.row === b.row && a.colId === b.colId;
+    /** 칸이 지금 범위 안인가(여러 칸 범위일 때만 — 한 칸 범위는 그 칸으로 옮겨도 같다). */
+    const inBox = (pos: CellPos): boolean => {
+      const box = paintRef.current;
+      return !!box && pos.row >= box.r0 && pos.row <= box.r1 && box.cols.has(pos.colId);
+    };
+    /** 범위 안을 우클릭한 칸 — 그 칸으로 오는 포커스 알림은 범위를 접지 않는다. 다음 누르기·키 입력·다른 칸 포커스에서 푼다. */
+    let rightPressInside: CellPos | null = null;
 
     // ── 누르자마자 열린 편집기(singleClickEdit) — 아직 손대지 않았으면 Shift+화살표·Ctrl+C 를 칸에 준다 ──
     /** 마지막으로 누른 칸 — 그 칸 편집이 열리면 「누르자마자 열린 편집」이다. 키를 누르면 지운다(Enter·F2·글자로 연 편집과 나눈다). */
@@ -282,6 +304,13 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     };
     const onMouseDown = (e: MouseEvent) => {
       suppressClick = false;
+      if (e.button === 2) {
+        // 범위 안 우클릭 — ag-grid 가 누른 칸으로 포커스를 옮겨도(cellFocused) 범위를 접지 않는다(엑셀과 같다. 칸 메뉴의 [복사]·[붙여넣기] 대상).
+        const pos = cellAt(e.target);
+        rightPressInside = pos && inBox(pos) ? pos : null;
+        return;
+      }
+      rightPressInside = null;
       if (e.button !== 0) return;
       const target = e.target instanceof Element ? e.target : null;
       if (pristine && target?.closest(".ag-cell-inline-editing, .ag-popup-editor")) pristine = false; // 편집기 안을 누름(글자 고르기·커서 옮기기)
@@ -326,6 +355,14 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     const onCellFocused = (e: CellFocusedEvent) => {
       if (dragging) return;
       const colId = e.column == null ? null : typeof e.column === "string" ? e.column : e.column.getColId();
+      // 범위 안 우클릭 뒤 그 칸으로 오는 포커스 알림은 범위를 둔다 — ag-grid 는 포커스를 늦게(다음 틱 이후) 알릴 수 있어 다음 누르기·키까지 기억한다.
+      if (rightPressInside) {
+        if (e.rowIndex === rightPressInside.row && colId === rightPressInside.colId) return;
+        rightPressInside = null;
+      }
+      // 포커스가 그리드 밖으로 나가면(칸 우클릭 메뉴·다른 입력 칸) ag-grid 가 빈 포커스를 알린다 — 범위는 엑셀처럼 그대로 둔다.
+      // 지우면 메뉴의 [복사] 가 범위 대신 한 칸만 넣는다(2026-12-03 실측).
+      if (e.rowIndex == null && colId == null) return;
       if (e.rowPinned || e.rowIndex == null || !colId || !isRangeCol(colId)) {
         if (anchorRef.current) setRange(null, null);
         return;
@@ -430,7 +467,7 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       return resolveBox();
     };
 
-    const copyText = (): string | null => {
+    const copyText = (): { tsv: string; html: string } | null => {
       const r = targetBox();
       if (!r) return null;
       const out: string[][] = [];
@@ -443,7 +480,7 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         }
         out.push(line);
       }
-      return formatTsv(out);
+      return { tsv: formatTsv(out), html: formatHtmlTable(out) };
     };
 
     const applyPaste = (text: string, target: { box: RangeBox; cols: Column[] }) => {
@@ -506,8 +543,9 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     };
 
     const startCopy = () => {
-      const tsv = copyText();
-      if (tsv == null) return;
+      const copied = copyText();
+      if (copied == null) return;
+      const { tsv, html } = copied;
       const prev = document.activeElement;
       const box = getSink();
       box.value = tsv;
@@ -518,6 +556,8 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         done = true;
         if (ev.clipboardData) {
           ev.clipboardData.setData("text/plain", tsv);
+          // 엑셀은 HTML 을 먼저 읽는다 — 글자 칸을 글자 서식으로 넣어 `=`·`001` 같은 값이 수식·숫자로 바뀌지 않게 한다(formatHtmlTable).
+          ev.clipboardData.setData("text/html", html);
           ev.preventDefault();
         }
         restoreFocus(box, prev);
@@ -634,12 +674,14 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     // ── 키: capture 단계에서 ag-grid·행 커서보다 먼저 본다. 범위 키가 아니면 그대로 흘려보낸다. ──
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
+      rightPressInside = null;
       if (!MODIFIER_KEYS.has(e.key)) pressPos = null;
       if (!target || e.isComposing) return;
       if (pristine && container.contains(target) && pristineKey(e, target)) return;
-      // 칸(편집 칸이 있는 그리드) 또는 컨테이너(편집 칸이 없는 그리드)에 포커스가 있을 때만.
-      const onCell = !!target.closest(".ag-body .ag-cell") && container.contains(target);
-      if (!(onCell || target === container) || isEditableTarget(target)) return;
+      // 본문(칸 — 편집 칸이 있는 그리드, 행 — 편집 칸이 없는 그리드는 ag-grid 가 누른 행에 포커스를 둔다) 또는 컨테이너에 포커스가 있을 때만.
+      // 행을 빼면 조회 전용 그리드에서 범위는 칠해져도 Ctrl+C 가 아무것도 넣지 않는다(2026-12-03 실측: 포커스 = div.ag-row).
+      const onBody = !!target.closest(".ag-body .ag-cell, .ag-body .ag-row") && container.contains(target);
+      if (!(onBody || target === container) || isEditableTarget(target)) return;
       if (editing()) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -668,6 +710,37 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         e.stopPropagation();
         clearRange();
       }
+    };
+
+    actionsRef.current = {
+      pick(target) {
+        const pos = cellAt(target);
+        if (!pos || !isRangeCol(pos.colId)) return false;
+        if (editing()) api.stopEditing();
+        if (!inBox(pos) && !samePos(pos, anchorRef.current)) setRange(pos, pos);
+        return true;
+      },
+      copy() {
+        startCopy();
+        // 메뉴 누르기는 키 입력이 아니라 브라우저 복사가 저절로 일어나지 않는다 — 숨은 칸을 고른 채 copy 명령을 내어 같은 copy 이벤트 경로를 탄다.
+        // 명령이 막힌 브라우저는 startCopy 의 대비 경로(navigator.clipboard.writeText)가 글만 넣는다.
+        try {
+          document.execCommand("copy");
+        } catch {
+          // 대비 경로가 맡는다
+        }
+      },
+      paste() {
+        const target = targetBox();
+        if (!target) return;
+        void navigator.clipboard
+          ?.readText?.()
+          .then((t) => applyPaste(t, target))
+          .catch(() => undefined);
+      },
+      clear() {
+        clearRange();
+      },
     };
 
     container.addEventListener("mousedown", onMouseDown, true);
@@ -707,8 +780,16 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       }
       sink?.remove();
       sink = null;
+      actionsRef.current = null;
+      // 꺼지면(설정 메뉴 「엑셀식 칸 선택」) 칠한 범위를 지운다 — 칠하기 규칙은 열 정의에 그대로 남아 범위가 없으면 false 다.
+      const painted = paintRef.current;
+      paintRef.current = null;
+      anchorRef.current = null;
+      endRef.current = null;
+      if (painted && !api.isDestroyed()) api.refreshCells({ columns: [...painted.cols] });
     };
   }, [enabled, gridReady, gridRef, containerRef, rowNumberColId, rowDragField]);
 
-  return { rangeCellRule: enabled ? rangeCellRule : undefined };
+  // 칠하기 규칙은 켜짐과 무관하게 늘 같은 함수다 — 설정 메뉴에서 켜고 끌 때 열 정의가 바뀌면 ag-grid 가 컬럼 상태(순서·너비)를 정의값으로 되돌린다.
+  return { rangeCellRule, actionsRef };
 }

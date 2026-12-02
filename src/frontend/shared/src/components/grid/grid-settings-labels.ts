@@ -17,6 +17,14 @@ export const GRID_SETTINGS_LABELS = {
   filterRow: "칸별 필터 보기",
   /** 서버 페이징 GridPanel 의 항목 — 빠른 검색 칸이 기본으로 없어서 켜면 검색 칸과 칸별 입력 줄이 함께 나타난다. */
   filterRowPaged: "필터 창 보기",
+  /** 엑셀식 칸 선택 스위치 — 켜면 칸을 끌어 범위를 고르고 Ctrl+C·V 로 엑셀과 주고받는다(셀 글자 끌어 고르기는 꺼진다). 기본은 꺼짐. */
+  rangeMode: "엑셀식 복사·붙여넣기",
+  /** 칸 우클릭 메뉴(엑셀식 복사·붙여넣기가 켜진 그리드) 항목. */
+  copy: "복사",
+  paste: "붙여넣기",
+  clear: "지우기",
+  /** 엑셀식 칸 선택 항목의 툴팁. */
+  rangeModeHint: "켜면 칸을 끌어 범위를 고르고 Ctrl+C·Ctrl+V 로 엑셀과 주고받습니다. 켜 있는 동안 셀 글자 일부를 끌어 고르는 기능은 꺼집니다.",
   /** GridPanel 머리줄 빠른 검색 칸의 안내 글·aria-label. */
   quickFilter: "그리드에서 찾기",
 } as const;

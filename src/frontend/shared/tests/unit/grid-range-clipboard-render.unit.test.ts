@@ -146,6 +146,23 @@ describe("AgDataGrid cellRangeClipboard — 복사·붙여넣기·지우기", ()
       sink()!.dispatchEvent(clipboardEvent("copy", { set }));
     });
     expect(set).toHaveBeenCalledWith("text/plain", "가\t1\t=\tm1\n나\t2\t>=\tm2");
+    // 엑셀용 HTML 표 — 숫자 칸은 숫자로, 글자 칸(= 포함)은 글자 서식으로
+    const html = set.mock.calls.find(([t]) => t === "text/html")?.[1] as string;
+    expect(html).toContain("<td>1</td>");
+    expect(html).toContain(`<td style="mso-number-format:'\\@'">=</td>`);
+    expect(html).toContain(`<td style="mso-number-format:'\\@'">&gt;=</td>`);
+  });
+
+  it("편집 칸이 없는 그리드는 포커스가 행(div.ag-row)에 있어도 Ctrl+C 가 범위를 넣는다", async () => {
+    await render({ cellRangeClipboard: true, columns: columns.map((c) => ({ ...c, editable: false })) });
+    await drag([0, "name"], [1, "qty"]);
+    const row = container.querySelector('.ag-center-cols-container [row-index="0"]') as HTMLElement;
+    const set = vi.fn();
+    await act(async () => {
+      row.dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true, bubbles: true, cancelable: true }));
+      sink()!.dispatchEvent(clipboardEvent("copy", { set }));
+    });
+    expect(set).toHaveBeenCalledWith("text/plain", "가\t1\n나\t2");
   });
 
   it("범위가 없으면 포커스 칸 하나를 복사한다(한글 자판 Ctrl+ㅊ 도 KeyC)", async () => {

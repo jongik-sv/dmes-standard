@@ -34,6 +34,12 @@ export interface GridPanelGridControls {
    * 지금 화면의 칸 순서·너비·숨김·고정을 열 정의대로 되돌린다. 정렬은 그대로 둔다(서버 페이징 그리드는 정렬이 조회 조건이다). 저장하는 것은 없다.
    */
   resetColumns?(): void;
+  /** 「엑셀식 칸 선택」(칸 범위 고르기·복사·붙여넣기) 스위치의 지금 값. 설정 메뉴가 있는 그리드(`settingsMenu` 생략·true)는 모두 채운다. */
+  getRangeMode?(): boolean;
+  /** 「엑셀식 칸 선택」 을 켜고 끈다. 개인화가 동작 중인 그리드는 값을 옆 키에 저장한다. */
+  setRangeMode?(next: boolean): void;
+  /** 스위치 값이 바뀔 때 알린다. 돌려주는 함수로 해제한다. */
+  subscribeRangeMode?(listener: () => void): () => void;
   /**
    * 필터 명령. 그리드 `filter={true}` 인 그리드와, `filter` 를 생략한 GridPanel 안 그리드(설정 메뉴가 있는 것)가 올린다. 빠른 검색어·거른 건수는 GridPanel 머리줄이 쓰고,
    * 입력 줄 켜기(「칸별 필터 보기」)는 설정 메뉴가 쓴다. 입력 줄 명령(getFilterRowOpen·setFilterRowOpen)은 설정 메뉴를 켠 그리드만 채운다(`settingsMenu={false}` 면 비운다).
