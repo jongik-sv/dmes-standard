@@ -1,19 +1,19 @@
-# D-162 구현 인계 — 마스터코드를 열거형 도메인처럼 쓰기 (win144)
+# D-162 구현 인계 — 마스터코드를 열거형 도메인처럼 쓰기
 
-- 작성: 2026-12-02 맥 세션. 구현은 win144(`ssh win144`, 셸 PowerShell 7) 에서 한다.
+- 작성: 2026-12-02 맥 세션. 구현은 win30 또는 win144 에서 한다(사용자가 고른다). 두 PC 모두 `dev` 와 설계 폴더를 갖춰 두었다.
 - 결정 정본: `docs/mdm/decisions.md` D-162. 검토 문서: https://claude.ai/artifact/BbqTjkinc3GaUZVwnBHDQw
 - 설계 정본: `docs/mdm/design/basic/02-term-domain-column.md` 「마스터코드를 열거형 도메인처럼 쓰기 (D-162)」, 같은 파일 제약 관리·TB_MDM_COLUMN·TB_MDM_DOMAIN 끝 절, `04-master-code-deploy-full.md` 참조 방향·`code_len`.
 
 ## 1. 시작 조건
 
 - 맥의 `jongik-sv/rule-calc-cond`(D-161, 룰 열 조건 계산식) 작업이 `origin/dev` 에 머지된 뒤 시작한다. 룰 화면·`RuleColumnsService` 를 같이 건드리므로 먼저 시작하면 충돌한다.
-- 확인: `git fetch origin` 뒤 `git show origin/dev:docs/mdm/decisions.md | Select-String '## D-161'` 이 한 줄 나오면 머지된 것이다. 안 나오면 기다린다.
+- 확인: `git fetch origin` 뒤 `git show origin/dev:docs/mdm/decisions.md` 에서 `## D-161` 이 한 줄 나오면 머지된 것이다(PowerShell `| Select-String '## D-161'`, cmd `| findstr "## D-161"`). 안 나오면 기다린다.
 - `jongik-sv/grid-text-select-perf` 는 shared 그리드 성능 작업이다. D-162 와 겹치는 파일이 적다. 머지 여부와 상관없이 시작해도 된다.
 
 ## 2. 준비 상태
 
-- `docs/mdm/design` 은 `.gitignore` 대상이다. 맥에서는 git 밖 폴더(`/Users/jji/project/mdm/docs/design`) 링크다. win144 에는 2026-12-02 맥 사본을 그대로 복사해 두었다. 설계 문서를 고치면 끝날 때 맥으로 되돌려 보낸다(`scp` 로 `mac:/Users/jji/project/mdm/docs/design/...`). 맥 사본을 덮기 전에 맥 `design/basic/bak/` 에 날짜 붙은 사본을 둔다.
-- win144 에는 Oracle 컨테이너 `oracle-26ai-free`(1521, PDB L_MAIN)가 있다. Flyway 마이그레이션·Oracle 시험을 win144 에서 돌린다. gradle 은 JDK 21(`JAVA_HOME`, GraalVM 21).
+- `docs/mdm/design` 은 `.gitignore` 대상이다. 맥에서는 git 밖 폴더(`/Users/jji/project/mdm/docs/design`) 링크다. win30·win144 에는 2026-12-02 맥 사본을 그대로 복사해 두었다. 설계 문서를 고치면 끝날 때 맥으로 되돌려 보낸다(`scp` 로 `mac:/Users/jji/project/mdm/docs/design/...`). 맥 사본을 덮기 전에 맥 `design/basic/bak/` 에 날짜 붙은 사본을 둔다.
+- 두 PC 모두 Oracle 컨테이너 `oracle-26ai-free`(1521, PDB L_MAIN)가 있고 `MDMAPUSER/dmes_password_123@localhost:1521/L_MAIN` 접속을 확인했다(win30 2026-12-02). 접속값은 코드 기본값이라 `DMES_ORA_*` 환경 변수 없이 된다. Flyway 마이그레이션·Oracle 시험을 그 PC 에서 돌린다. gradle 은 JDK 21.
 
 ## 3. 결정 요약 (D-162)
 
