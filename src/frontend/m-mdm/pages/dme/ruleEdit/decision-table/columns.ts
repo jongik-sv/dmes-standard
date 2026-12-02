@@ -381,46 +381,71 @@ function cellRules(v: ResolvedVar, isSelectedRow?: (rowId: number) => boolean): 
   return rules;
 }
 
-function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): GridColumn {
+/**
+ * 변수 열 머리글 툴팁 — 표시명(물리명) · 값 타입 · 표시 타입 · 설명 · 도메인 · 열 조건. 좁은 열은 머리글 글자가 잘리므로 늘 띄운다(2026-12-02).
+ */
+function varTooltip(v: ResolvedVar, meta?: VarMeta): string {
+  const label = v.label || v.varName || `열 ${v.varId}`;
+  const phys = v.exprVar || v.dispType === "Expression" ? "" : (v.varName ?? "");
   const grpNote = meta?.resGrp?.trim() ? (meta.grpCond?.trim() ? `열 조건 ${meta.grpCond.trim()}` : "기본 열(열 조건 없음)") : null;
-  const tooltip = [v.description, v.domainName, grpNote].filter((s): s is string => !!s).join(" · ");
+  const name = phys && phys !== label ? `${label} (${phys})` : label;
+  return [name, typeBadge(v), dispBadge(v), v.description, v.domainName, grpNote].filter((s): s is string => !!s).join(" · ");
+}
+
+function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): GridColumn {
+  const tooltip = varTooltip(v, meta);
   const ops = opsFor(v);
   const labels = Object.fromEntries(ops.map((o) => [o, OP_LABELS[o] ?? o]));
+  const label = v.label || v.varName || `열 ${v.varId}`;
+  const headerParams = {
+    label,
+    physName: v.exprVar || v.dispType === "Expression" ? "" : (v.varName ?? ""),
+    typeBadge: typeBadge(v),
+    dispBadge: dispBadge(v),
+    varId: v.varId,
+    onSelect: ctx.onSelectVar ? () => ctx.onSelectVar?.(v.varId) : undefined,
+  };
+  const leaf = (key: CellKey, header: string): GridColumn => {
+    const col: GridColumn = {
+      key: fieldOf(v.varId, key),
+      meta: false,
+      header,
+      width: key === "op" ? 110 : key === "expr" ? 260 : 96,
+      // Number 변수의 값 칸(값·하한·상한·결과값)은 오른쪽 정렬 — OP·식 칸은 글이라 왼쪽.
+      align: v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
+      editable: (row) => cellEditable(v, key, sourceRow(row), ctx.editable),
+      ...(v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? { comparator: numericCompare } : {}),
+      cellClassRules: cellRules(v, ctx.isSelectedRow),
+      headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
+    };
+    if (key === "op") {
+      col.cellEditor = "select";
+      col.cellEditorValues = ops;
+      col.cellEditorValueLabels = labels;
+      col.comparator = opCompare(ops);
+    }
+    return col;
+  };
+  const keys = leafKeys(v);
+  if (keys.length === 1) {
+    // 칸이 하나뿐인 열(Equal 값·Expression 식·결과 값/식)은 「값」 줄 없이 변수 머리글 하나가 두 줄 높이를 차지한다(2026-12-02).
+    // 기본 머리글 안쪽 라벨로 VarHeader 를 그려 정렬 표시·필터 메뉴는 그대로 둔다.
+    const col = leaf(keys[0].key, label);
+    return {
+      ...col,
+      width: Math.max(typeof col.width === "number" ? col.width : 0, 140),
+      headerTooltip: tooltip,
+      headerComponentParams: { innerHeaderComponent: VarHeader, innerHeaderComponentParams: headerParams },
+    };
+  }
   return {
     key: `v${v.varId}`,
-    header: v.label || v.varName || `열 ${v.varId}`,
-    headerTooltip: tooltip || undefined,
+    header: label,
+    headerTooltip: tooltip,
     headerComponent: VarHeader,
     headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
-    headerComponentParams: {
-      label: v.label || v.varName || `열 ${v.varId}`,
-      physName: v.exprVar || v.dispType === "Expression" ? "" : (v.varName ?? ""),
-      typeBadge: typeBadge(v),
-      dispBadge: dispBadge(v),
-      varId: v.varId,
-      onSelect: ctx.onSelectVar ? () => ctx.onSelectVar?.(v.varId) : undefined,
-    },
-    children: leafKeys(v).map(({ key, header }) => {
-      const col: GridColumn = {
-        key: fieldOf(v.varId, key),
-        meta: false,
-        header,
-        width: key === "op" ? 110 : key === "expr" ? 260 : 96,
-        // Number 변수의 값 칸(값·하한·상한·결과값)은 오른쪽 정렬 — OP·식 칸은 글이라 왼쪽.
-        align: v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
-        editable: (row) => cellEditable(v, key, sourceRow(row), ctx.editable),
-        ...(v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? { comparator: numericCompare } : {}),
-        cellClassRules: cellRules(v, ctx.isSelectedRow),
-        headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
-      };
-      if (key === "op") {
-        col.cellEditor = "select";
-        col.cellEditorValues = ops;
-        col.cellEditorValueLabels = labels;
-        col.comparator = opCompare(ops);
-      }
-      return col;
-    }),
+    headerComponentParams: headerParams,
+    children: keys.map(({ key, header }) => leaf(key, header)),
   };
 }
 
