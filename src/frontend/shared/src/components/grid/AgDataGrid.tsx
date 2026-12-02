@@ -3,6 +3,7 @@
 import "./grid.css";
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useContext, useDeferredValue, memo } from "react";
 import { MantineContext } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import type {
@@ -33,6 +34,7 @@ import { ColumnSettingsModal } from "./ColumnSettingsModal";
 import { MessageModal } from "../modal";
 import { GridHeaderContextMenu } from "./GridHeaderContextMenu";
 import { GridCellContextMenu } from "./GridCellContextMenu";
+import { GRID_SETTINGS_LABELS } from "./grid-settings-labels";
 import { gridRowIdOf } from "./field-errors";
 import { useGridMdm, mdmHeaderLabelSignature } from "./grid-mdm";
 import { buildColumnDefs, hasEditableColumn, resolveRowDrag, rowTooltipText } from "./column-defs";
@@ -43,7 +45,7 @@ import { useGridScreenContext } from "./useGridScreenContext";
 import { useGridEditing, useGridRowClass } from "./useGridEditing";
 import { useGridAutoSize } from "./useGridAutoSize";
 import { useGridCarry } from "./useGridCarry";
-import { useGridRangeClipboard } from "./useGridRangeClipboard";
+import { canReadClipboard, useGridRangeClipboard } from "./useGridRangeClipboard";
 import { GRID_FILTER_LOCALE_TEXT, GRID_FILTER_ROW_CLOSED_CLASS, GRID_FILTER_ROW_HEIGHT, useGridFilter } from "./useGridFilter";
 
 export type { GridColumn, AgDataGridProps, AgDataGridFieldError, GridRowDropZone } from "./grid-types";
@@ -1013,7 +1015,12 @@ function AgDataGridInner({
           nonce={cellMenu.nonce}
           editable={hasEditableColumns}
           onCopy={() => rangeActionsRef.current?.copy()}
-          onPaste={() => rangeActionsRef.current?.paste()}
+          onPaste={() => {
+            void rangeActionsRef.current?.paste().then((ok) => {
+              if (!ok) notifications.show({ message: GRID_SETTINGS_LABELS.pasteByKey, color: "yellow" });
+            });
+          }}
+          pasteAvailable={canReadClipboard()}
           onClear={() => rangeActionsRef.current?.clear()}
           onTurnOffRangeMode={settingsMenu ? () => setRangeMode(false) : undefined}
           onExportExcel={gridControls.exportExcel}

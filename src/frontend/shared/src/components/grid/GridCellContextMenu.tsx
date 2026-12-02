@@ -26,6 +26,8 @@ export interface GridCellContextMenuProps {
   editable: boolean;
   onCopy: () => void;
   onPaste: () => void;
+  /** 메뉴로 붙여넣을 수 있는가(보안 연결에서만 클립보드를 읽는다). false 면 [붙여넣기] 를 비활성으로 두고 Ctrl+V 를 안내한다. */
+  pasteAvailable?: boolean;
   onClear: () => void;
   /** 「엑셀식 복사·붙여넣기」 를 끈다. 없으면 항목을 뺀다(설정 메뉴가 없는 그리드). */
   onTurnOffRangeMode?: () => void;
@@ -53,6 +55,7 @@ export function GridCellContextMenu({
   editable,
   onCopy,
   onPaste,
+  pasteAvailable = true,
   onClear,
   onTurnOffRangeMode,
   onExportExcel,
@@ -95,6 +98,8 @@ export function GridCellContextMenu({
           <>
             <Menu.Item
               data-testid="grid-cell-menu-paste"
+              disabled={!pasteAvailable}
+              title={pasteAvailable ? undefined : GRID_SETTINGS_LABELS.pasteByKey}
               leftSection={<IconClipboard size={14} aria-hidden="true" />}
               rightSection={<Shortcut>{mod}V</Shortcut>}
               onClick={run(onPaste)}

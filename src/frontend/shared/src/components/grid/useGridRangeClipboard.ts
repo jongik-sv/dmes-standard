@@ -71,10 +71,18 @@ export interface GridRangeActions {
   pick(target: EventTarget | null): boolean;
   /** 범위(없으면 포커스 칸)를 클립보드에 넣는다 — Ctrl+C 와 같은 글(TSV)·HTML 표. 메뉴 누르기 안에서 불러야 한다. */
   copy(): void;
-  /** 클립보드 글을 범위 왼쪽 위 칸부터 붙인다 — 브라우저가 처음 한 번 클립보드 읽기 허락을 물을 수 있다. */
-  paste(): void;
+  /**
+   * 클립보드 글을 범위 왼쪽 위 칸부터 붙인다 — 브라우저가 처음 한 번 클립보드 읽기 허락을 물을 수 있다.
+   * 읽지 못하면(보안 연결이 아닌 주소·허락 거절) false 로 끝난다 — 부른 쪽이 「Ctrl+V 를 누르세요」 를 알린다.
+   */
+  paste(): Promise<boolean>;
   /** 범위의 편집할 수 있는 칸을 비운다(Delete 와 같다). */
   clear(): void;
+}
+
+/** 메뉴로 클립보드를 읽을 수 있는가 — 보안 연결(https·localhost)에서만 `navigator.clipboard` 가 있다. Ctrl+V 는 이와 무관하게 된다. */
+export function canReadClipboard(): boolean {
+  return typeof window !== "undefined" && window.isSecureContext !== false && typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 }
 
 /** 칠하기용 범위(여러 칸일 때만). */
@@ -730,13 +738,16 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
           // 대비 경로가 맡는다
         }
       },
-      paste() {
+      async paste() {
         const target = targetBox();
-        if (!target) return;
-        void navigator.clipboard
-          ?.readText?.()
-          .then((t) => applyPaste(t, target))
-          .catch(() => undefined);
+        if (!target) return true;
+        if (!canReadClipboard()) return false;
+        try {
+          applyPaste(await navigator.clipboard.readText(), target);
+          return true;
+        } catch {
+          return false;
+        }
       },
       clear() {
         clearRange();

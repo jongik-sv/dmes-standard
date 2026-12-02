@@ -23,6 +23,8 @@ export const GRID_SETTINGS_LABELS = {
   copy: "복사",
   paste: "붙여넣기",
   clear: "지우기",
+  /** 메뉴로 클립보드를 읽지 못할 때(보안 연결이 아닌 주소·허락 거절)의 안내. */
+  pasteByKey: "이 주소에서는 메뉴로 붙여넣을 수 없습니다. 칸을 고르고 Ctrl+V(⌘V)를 누르세요.",
   /** 엑셀식 칸 선택 항목의 툴팁. */
   rangeModeHint: "켜면 칸을 끌어 범위를 고르고 Ctrl+C·Ctrl+V 로 엑셀과 주고받습니다. 켜 있는 동안 셀 글자 일부를 끌어 고르는 기능은 꺼집니다.",
   /** GridPanel 머리줄 빠른 검색 칸의 안내 글·aria-label. */

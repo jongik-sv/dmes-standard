@@ -284,6 +284,16 @@ describe("칸 우클릭 메뉴 — 엑셀식 복사·붙여넣기가 켜진 그�
     expect(changed.sort()).toEqual(["3:name=갑", "3:qty=7"]);
   });
 
+  it("클립보드를 읽을 수 없는 주소(보안 연결 아님)면 [붙여넣기] 를 비활성으로 두고 Ctrl+V 를 안내한다", async () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: undefined });
+    await show(panel(gridEl({ cellRangeClipboard: true })));
+    await rightClick(cell(0, "name"));
+    await wait(60);
+    const item = tid("grid-cell-menu-paste")!;
+    expect(item.hasAttribute("disabled") || item.getAttribute("data-disabled") === "true").toBe(true);
+    expect(item.getAttribute("title")).toContain("Ctrl+V");
+  });
+
   it("[엑셀식 복사·붙여넣기] 를 누르면 끄고 메뉴를 닫는다", async () => {
     await show(panel(gridEl({ cellRangeClipboard: true })));
     await rightClick(cell(0, "name"));
