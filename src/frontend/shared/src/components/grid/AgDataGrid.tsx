@@ -140,6 +140,7 @@ function AgDataGridInner({
   isRowDraggable,
   onRowOrderChange,
   rowDragMultiRow = false,
+  sortWithRowDrag = false,
   rowDropZones,
   mdmValidate = false,
   fieldErrors,
@@ -200,7 +201,7 @@ function AgDataGridInner({
 
   // 행 드래그(TSK-05-02 D6) — onRowOrderChange 가 없으면 핸들러를 만들지 않고 AgGridReact 에 더 넘기는 prop 이 없어 기존 그리드와
   // 렌더가 같다. managed row drag 가 끝나면 화면에 보이는 행 순서대로 행 키를 모아 알린다. 드래그를 켠 그리드와
-  // rowDragField 를 준 그리드는 정렬을 끈다.
+  // rowDragField 를 준 그리드는 정렬을 끈다(sortWithRowDrag 면 정렬을 두고, 정렬·필터 중에는 ag-grid 가 손잡이를 숨긴다).
   // 끝 콜백은 ref 로 읽어 참조를 고정한다 — 호출자가 인라인 함수를 넘겨도 AgGridReact 의 onRowDragEnd prop 이 렌더마다 바뀌지 않는다.
   const onRowOrderChangeRef = useRef(onRowOrderChange);
   onRowOrderChangeRef.current = onRowOrderChange;
@@ -210,8 +211,8 @@ function AgDataGridInner({
     },
     [rowKey]
   );
-  const rowDrag = resolveRowDrag(onRowOrderChange, sortable, handleRowDragEnd);
-  const effectiveSortable = rowDrag.sortable && !rowDragField;
+  const rowDrag = resolveRowDrag(onRowOrderChange, sortable, handleRowDragEnd, sortWithRowDrag);
+  const effectiveSortable = rowDrag.sortable && (!rowDragField || sortWithRowDrag);
   // isRowDraggable 은 ref 로 읽는다 — 호출자가 인라인 함수를 넘겨도 열 정의를 다시 만들지 않게 한다(열 그룹 정의가 렌더마다
   // 바뀌면 ag-grid 가 머리 그룹 셀을 다시 붙이고, React 개발 모드 효과 재실행에서 null 그룹을 읽어 죽는다 — mdm TSK-08-02 실측).
   const isRowDraggableRef = useRef(isRowDraggable);
@@ -248,6 +249,7 @@ function AgDataGridInner({
       columnSizing: resolvedColumnSizing,
       shouldAutoSizeColumns,
       rowDragField,
+      sortWithRowDrag,
       isRowDraggable: stableIsRowDraggable,
       ...(mdm ? { mdm } : {}),
       ...(issuesEnabled ? { cellIssue } : {}),
@@ -281,7 +283,7 @@ function AgDataGridInner({
       tooltipValueGetter: () => "",
     };
     return [noCol, ...defs];
-  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, stableIsRowDraggable, rowNumber, mdm, issuesEnabled, cellIssue, gridFilter.filterColumns]);
+  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, sortWithRowDrag, stableIsRowDraggable, rowNumber, mdm, issuesEnabled, cellIssue, gridFilter.filterColumns]);
 
   // 셀 툴팁 — 말줄임된 긴 값을 확인하도록 셀 값을 ag-grid 툴팁으로 띄운다. 잘림 여부는 보지 않아 짧은 값도 뜬다(값 검증 오류 칸은 열 정의의 getter 가 오류 문구를 먼저 띄운다).
   // 지연은 그리드 tooltipShowDelay(기본 GRID_TOOLTIP_SHOW_DELAY_MS), 열에서 끄려면 GridColumn.tooltip=false.

@@ -15,4 +15,9 @@ describe("AgDataGrid 행 드래그 설정", () => {
     expect(out.sortable).toBe(false);
     expect(out.gridProps).toEqual({ rowDragManaged: true, onRowDragEnd: end });
   });
+
+  it("sortWithRowDrag 면 managed row drag 를 켜도 정렬을 그대로 둔다", () => {
+    expect(resolveRowDrag(() => {}, true, end, true)).toEqual({ sortable: true, gridProps: { rowDragManaged: true, onRowDragEnd: end } });
+    expect(resolveRowDrag(() => {}, false, end, true).sortable).toBe(false);
+  });
 });

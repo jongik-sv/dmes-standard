@@ -100,6 +100,11 @@ export interface GridColumn {
    * `false` 면 이 칸은 필터 입력 줄에 칸이 비고 빠른 검색에서도 빠진다(값이 화면 표시용이 아닌 render 전용 칸·단추 칸).
    */
   filter?: false | "text" | "number";
+  /**
+   * 정렬 비교 함수(ag-grid `ColDef.comparator`) — 칸 값 둘을 받아 음수·0·양수를 돌려준다. 비우면 ag-grid 기본 비교(값 그대로)다.
+   * 숫자를 글자로 들고 있는 칸("10"·"9")을 숫자 순서로 정렬할 때 쓴다.
+   */
+  comparator?: (a: unknown, b: unknown) => number;
 }
 
 /** 그리드 행을 끌어 놓을 그리드 밖 자리(`AgDataGridProps.rowDropZones`). */
@@ -300,6 +305,12 @@ export interface AgDataGridProps {
    * 끄는 동안 따라다니는 글은 여러 행이면 「N건」 이다.
    */
   rowDragMultiRow?: boolean;
+  /**
+   * 행 끌기(`rowDragField`·`onRowOrderChange`)를 켠 그리드에서도 머리글 정렬을 둔다. 기본 false(행 끌기가 있으면 정렬을 끈다).
+   * 켜면 정렬·칸별 필터가 걸린 동안 ag-grid 가 끌기 손잡이를 스스로 숨긴다(managed drag 는 정렬·필터 중 동작하지 않는다).
+   * 정렬은 보이는 순서만 바꾸고 `data` 순서는 그대로다. 정렬을 풀면 손잡이가 다시 나온다.
+   */
+  sortWithRowDrag?: boolean;
   /**
    * 행을 그리드 밖(트리·다른 목록 등)에 끌어 놓을 자리. 손잡이는 `rowDragField` 로 둔다.
    * `onRowOrderChange` 와 함께 쓰면 그리드 안에서는 순서를 바꾸고, 자리 위에 놓으면 그 자리의 `onDrop` 만 부른다.

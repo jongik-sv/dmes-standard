@@ -15,15 +15,16 @@ function toColumnWidth(width: number | string | undefined): number | undefined {
 
 /**
  * 행 드래그 설정(TSK-05-02 D6). `onRowOrderChange` 가 없으면 정렬 값을 그대로 두고 AgGridReact 에 더 넘기는 prop 이 없다
- * — 기존 그리드와 같은 prop 을 넘긴다. 있으면 정렬을 끄고 managed row drag 와 끝 콜백을 켠다.
+ * — 기존 그리드와 같은 prop 을 넘긴다. 있으면 정렬을 끄고(`sortWithRowDrag` 면 그대로 둔다) managed row drag 와 끝 콜백을 켠다.
  */
 export function resolveRowDrag(
   onRowOrderChange: ((orderedKeys: (string | number)[]) => void) | undefined,
   sortable: boolean,
-  onRowDragEnd: (event: RowDragEndEvent) => void
+  onRowDragEnd: (event: RowDragEndEvent) => void,
+  sortWithRowDrag = false
 ): { sortable: boolean; gridProps: { rowDragManaged?: boolean; onRowDragEnd?: (event: RowDragEndEvent) => void } } {
   if (!onRowOrderChange) return { sortable, gridProps: {} };
-  return { sortable: false, gridProps: { rowDragManaged: true, onRowDragEnd } };
+  return { sortable: sortWithRowDrag && sortable, gridProps: { rowDragManaged: true, onRowDragEnd } };
 }
 
 /** buildColumnDefs 옵션 — AgDataGrid props 에서 열 정의에 필요한 값만 받는다. */
@@ -31,8 +32,10 @@ export interface BuildColumnDefsOptions {
   sortable: boolean;
   columnSizing: "auto" | "fixed" | "fit";
   shouldAutoSizeColumns: boolean;
-  /** 이 key 의 열에 드래그 손잡이(rowDrag)를 둔다. 있으면 정렬을 끈다(managed drag 는 정렬 중 동작하지 않는다). */
+  /** 이 key 의 열에 드래그 손잡이(rowDrag)를 둔다. 있으면 정렬을 끈다(managed drag 는 정렬 중 동작하지 않는다). `sortWithRowDrag` 면 끄지 않는다. */
   rowDragField?: string;
+  /** rowDragField 가 있어도 정렬을 둔다(AgDataGrid `sortWithRowDrag`). 정렬 중에는 ag-grid 가 손잡이를 숨긴다. */
+  sortWithRowDrag?: boolean;
   /** 행마다 드래그 가능 여부. rowDragField 와 함께 쓴다. */
   isRowDraggable?: (row: Record<string, unknown>) => boolean;
   /**
@@ -101,7 +104,7 @@ function filterColDef(col: GridColumn): Partial<ColDef> {
 
 /** 잎 열 하나 → ag-grid ColDef. */
 function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
-  const sortableOn = opts.sortable && !opts.rowDragField;
+  const sortableOn = opts.sortable && (!opts.rowDragField || !!opts.sortWithRowDrag);
   const isRowDraggable = opts.isRowDraggable;
   const rowDrag: ColDef["rowDrag"] =
     opts.rowDragField && col.key === opts.rowDragField
@@ -261,6 +264,7 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
         ? (col.minWidth ?? explicitWidth ?? 50)
         : col.minWidth || 50,
     sortable: sortableOn && col.sortable !== false,
+    ...(col.comparator ? { comparator: (a: unknown, b: unknown) => col.comparator!(a, b) } : {}),
     resizable: true,
     editable: editableProp,
     cellEditor,

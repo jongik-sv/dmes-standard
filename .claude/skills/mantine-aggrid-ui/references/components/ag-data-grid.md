@@ -96,6 +96,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - 행번호: `rowNumber` 는 맨 앞에 "No" 열(폭 56)을 둔다. 정렬하면 다시 매겨지는 표시 순서다.
 - 열 그룹: `GridColumn.children` 이 있으면 그 항목은 열 그룹이고 잎만 데이터 열이다. 모든 열 그룹에는 `marryChildren: true` 가 늘 붙는다 — 머리글 끌기로 잎이 그룹 밖으로 나가거나 남의 열이 그룹 사이에 끼면 ag-grid 가 거절한다. 그룹 아래 잎에는 `lockPinned: true` 가 붙어 머리글 끌기로 고정 구역에 넣을 수 없다(정의에 적은 `pinned` 는 적용된다). 둘 다 개인화 여부와 무관하고 화면이 줄 것은 없다.
 - 행 드래그: `rowDragField`(손잡이 열 key)와 `onRowOrderChange(orderedKeys)` 를 항상 함께 준다. 켜면 정렬이 꺼진다. 순서는 호출자가 `data` 를 다시 만들어 넘겨 확정한다.
+- 행 드래그 + 정렬(2026-12-02): `sortWithRowDrag` 를 주면 행 드래그를 켜도 머리글 정렬이 남는다. 정렬·칸별 필터가 걸린 동안은 ag-grid 가 손잡이를 숨기고(managed drag 는 정렬·필터 중 동작하지 않는다), 정렬을 풀면 다시 보인다. 정렬은 보이는 순서만 바꾸고 `data` 순서는 그대로다. 다시 열 때 정렬이 남아 손잡이가 숨지 않게 `personalize={{ sort: false }}`(모듈 상수)와 함께 쓴다 — 예: 의사결정표(`m-mdm/pages/dme/ruleEdit/decision-table/DecisionTableCard.tsx`).
 - 여러 행 끌기(2026-11-26): `multiSelect` 와 `rowDragMultiRow` 를 주면 체크한 행을 함께 끈다. 체크하지 않은 행의 손잡이를 끌면 그 행만 끈다. 끄는 글은 여러 행이면 「N건」 이다.
 - 그리드 밖에 놓기(2026-11-26): `rowDropZones` 에 놓을 자리(`getContainer`·`onDragging`·`onDragLeave`·`onDrop`)를 준다. 손잡이는 `rowDragField`. `onRowOrderChange` 와 함께 쓰면 그리드 안에서는 순서를 바꾸고, 자리 위에 놓으면 `onDrop(rows, event)` 만 부른다 — 이때 끄는 동안 행을 미리 옮기지 않고 놓을 위치만 표시한다(밖에 놓았는데 순서가 바뀌는 일을 막는다). `onRowOrderChange` 없이 주면 밖에 놓기만 한다. 트리에 놓을 때는 `onDragging`·`onDrop` 의 `event` 로 [Tree](tree.md) 의 `treeNodeIdAt(event, 트리 상자)` 를 불러 노드를 찾고 `dropTargetId` 로 강조한다. 자리 개수가 바뀔 때만 다시 등록하므로 콜백은 인라인 함수여도 된다.
 
@@ -320,7 +321,8 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | onRowSelect | `(ids, data) => void` | - | 선택 변경. 1건이면 data 가 객체, 아니면 배열이다 |
 | checkRowOnEdit | `boolean` | `false` | 편집한 행을 자동 체크. `selectable` 이 있어야 한다 |
 | emptyMessage · loadingMessage | `string` | `"데이터가 없습니다."` · `"조회 중..."` | 표준 화면은 주지 않는다. 0건 안내가 떠 있는 동안 `emptyMessage` 가 바뀌거나 `data` 가 `undefined`→`[]` 로 바뀌어도 안내가 새 문구로 다시 뜬다(빈 문구를 상수로 고정하는 우회 불필요) |
-| rowDragField | `string` | - | 행 드래그 손잡이를 둘 열 key. 정렬이 꺼진다 |
+| rowDragField | `string` | - | 행 드래그 손잡이를 둘 열 key. 정렬이 꺼진다(`sortWithRowDrag` 면 남는다) |
+| sortWithRowDrag | `boolean` | `false` | 행 드래그를 켜도 정렬을 둔다. 정렬·필터 중에는 손잡이가 숨는다 |
 | isRowDraggable | `(row) => boolean` | - | 행별 드래그 허용 |
 | onRowOrderChange | `(orderedKeys) => void` | - | 드래그 후 새 순서의 행 키 목록. 이 prop 이 있어야 그리드 안 순서 바꾸기가 동작한다 |
 | rowDragMultiRow | `boolean` | `false` | 체크한 여러 행을 함께 끈다. `multiSelect` 와 함께 쓴다 |
@@ -382,6 +384,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | rowDrag · headerTooltip | `boolean` · `string` | - | 이 열에 행 드래그 손잡이(`onRowOrderChange` 필요) · 머리 툴팁(주면 MDM 툴팁 대신 이것. 생략하면 표시 머리글 이름이 기본, `""` 면 끔) |
 | headerStyle · headerComponent · headerComponentParams | ag-grid 패스스루 | - | 머리 인라인 스타일(색은 의미 토큰만) · 커스텀 머리 컴포넌트 |
 | filter | `"text" \| "number" \| false` | `type` 따라 | 걸러 보기(그리드 `filter` 가 `true` 이거나 설정 메뉴에서 입력 줄을 켠 뒤)의 칸별 필터 종류. 생략하면 `type: "number"` 는 숫자, 그 밖은 글자. `false` 면 필터·빠른 검색에서 뺀다(render 전용·단추 칸) |
+| comparator | `(a: unknown, b: unknown) => number` | - | 정렬 비교 함수(ag-grid `ColDef.comparator`). 숫자를 글자로 든 칸("10"·"9")을 수 순서로 정렬할 때 준다. 생략하면 기본 비교 |
 | children | `GridColumn[]` | - | 있으면 열 그룹. `groupId` 는 `key`, 열 정의에 `marryChildren: true`, 그룹 아래 잎에 `lockPinned: true` 가 붙는다 |
 
 ## 표준값: 모든 화면 동일
