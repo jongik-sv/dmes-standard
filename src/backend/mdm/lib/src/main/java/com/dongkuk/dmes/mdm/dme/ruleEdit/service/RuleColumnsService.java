@@ -8,6 +8,7 @@ import static com.dongkuk.dmes.mdm.common.rule.RuleScreenSupport.requireVer;
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainJson;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck;
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
 import com.dongkuk.dmes.mdm.common.rule.RuleAllowLists;
 import com.dongkuk.dmes.mdm.common.rule.RuleCellsCodec;
@@ -21,7 +22,6 @@ import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckReport;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleSaveRejections;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleSaveTarget;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleSaveValidator;
-import com.dongkuk.dmes.mdm.common.rule.check.ledger.RuleLedgerReads;
 import com.dongkuk.dmes.mdm.common.support.MdmTextLimits;
 import com.dongkuk.dmes.mdm.common.version.VersionNumbers;
 import com.dongkuk.dmes.mdm.contract.rule.MdmRuleIdIssuer;
@@ -101,13 +101,13 @@ public class RuleColumnsService implements RuleEditSavePart {
     private final MdmRuleRowRepository rowRepository;
     private final EntityManager entityManager;
     private final RuleSaveValidator validator;
-    private final RuleLedgerReads ledgerReads;
+    private final MasterCodeRefCheck codeRefCheck;
     private final TransactionTemplate tx;
 
     public RuleColumnsService(RuleScreenSupport support, RuleQueries queries, VersionWriteGuard writeGuard, MdmRuleIdIssuer issuer,
                               RuleVarTypeResolver resolver, ExpressionChecker checker, MdmEvaluator evaluator,
                               MdmRuleVarRepository varRepository, MdmRuleRowRepository rowRepository, EntityManager entityManager,
-                              RuleSaveValidator validator, RuleLedgerReads ledgerReads, PlatformTransactionManager transactionManager) {
+                              RuleSaveValidator validator, MasterCodeRefCheck codeRefCheck, PlatformTransactionManager transactionManager) {
         this.support = support;
         this.queries = queries;
         this.writeGuard = writeGuard;
@@ -119,7 +119,7 @@ public class RuleColumnsService implements RuleEditSavePart {
         this.rowRepository = rowRepository;
         this.entityManager = entityManager;
         this.validator = validator;
-        this.ledgerReads = ledgerReads;
+        this.codeRefCheck = codeRefCheck;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
@@ -328,19 +328,21 @@ public class RuleColumnsService implements RuleEditSavePart {
         }
     }
 
-    /** 코드 참조 원장 검사(D-162) — 마루 코드가 있어야 하고, 카테고리를 적었으면 그 마루 코드의 카테고리여야 한다(BASE 는 늘 있다). */
+    /**
+     * 코드 참조 원장 검사(D-162) — 컬럼 관리와 같은 판정({@link MasterCodeRefCheck}): 마루 코드가 있고 RELEASED 버전이 있어야 하며,
+     * 카테고리를 적었으면 RELEASED 버전에서 유효해야 한다(BASE·빈 값은 RELEASED 버전만 있으면 된다). 원장을 직접 읽는다.
+     */
     private void checkCodeRefs(List<Line> kept) {
         for (Line line : kept) {
             RuleColumnsSaveRequest req = line.req;
             if (req.refCodeId() == null) {
                 continue;
             }
-            if (!ledgerReads.codeExists(req.refCodeId())) {
-                throw reject("없는 마루 코드입니다: " + nameOf(req) + " — " + req.refCodeId());
-            }
-            String cate = req.refCateId();
-            if (cate != null && !"BASE".equals(cate) && !ledgerReads.codeCateExists(req.refCodeId(), cate)) {
-                throw reject("마루 코드 " + req.refCodeId() + " 에 없는 카테고리입니다: " + nameOf(req) + " — " + cate);
+            switch (codeRefCheck.checkLedger(req.refCodeId(), req.refCateId())) {
+                case INVALID_CODE -> throw reject("RELEASED 버전이 없거나 없는 마루 코드입니다: " + nameOf(req) + " — " + req.refCodeId());
+                case INVALID_CATEGORY -> throw reject("마루 코드 " + req.refCodeId() + " 의 RELEASED 버전에 없는 카테고리입니다: " + nameOf(req)
+                        + " — " + req.refCateId());
+                default -> { }
             }
         }
     }

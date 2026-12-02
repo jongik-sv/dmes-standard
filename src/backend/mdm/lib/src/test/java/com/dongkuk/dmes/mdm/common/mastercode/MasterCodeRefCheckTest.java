@@ -1,9 +1,9 @@
-package com.dongkuk.dmes.mdm.dma.columnMng.service;
+package com.dongkuk.dmes.mdm.common.mastercode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.dongkuk.dmes.mdm.common.engine.MdmCodeLookupAvailability;
-import com.dongkuk.dmes.mdm.dma.columnMng.service.ColumnCodeRef.Verdict;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck.Verdict;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,7 +16,7 @@ import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
 import org.junit.jupiter.api.Test;
 
 /** D-162 컬럼의 마루 코드 참조 — 카테고리 유효성(RELEASED 버전 V 에서 from_ver <= V < to_ver). */
-class ColumnCodeRefTest {
+class MasterCodeRefCheckTest {
 
     private static BigDecimal v(String s) {
         return new BigDecimal(s).setScale(3);
@@ -38,7 +38,7 @@ class ColumnCodeRefTest {
                     new CodeCateRow("CLOSED", v("0.5"), v("1"), "REGEX", ".*", "CODE")),
             List.of()));
 
-    private final ColumnCodeRef validator = new ColumnCodeRef(MdmCodeLookupAvailability.of(LOOKUP));
+    private final MasterCodeRefCheck validator = new MasterCodeRefCheck(MdmCodeLookupAvailability.of(LOOKUP));
 
     @Test
     void RELEASED_버전에서_유효한_카테고리만_통과한다() {
@@ -60,7 +60,7 @@ class ColumnCodeRefTest {
     @Test
     void 코드_원장이_없으면_판정_불가다() {
         assertEquals(Verdict.UNAVAILABLE,
-                new ColumnCodeRef(MdmCodeLookupAvailability.of(null)).check("PROC_CD", "ACTIVE"));
+                new MasterCodeRefCheck(MdmCodeLookupAvailability.of(null)).check("PROC_CD", "ACTIVE"));
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.dongkuk.dmes.mdm.common.dictionary.ColumnDescriptionSanitizer;
 import com.dongkuk.dmes.mdm.common.dictionary.ColumnEffectiveType;
 import com.dongkuk.dmes.mdm.common.dictionary.ColumnEffectiveTypes;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeSnapshot;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck;
 import com.dongkuk.dmes.mdm.common.metarev.MetaRevisionRecorder;
 import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
@@ -95,13 +96,13 @@ public class ColumnMngService {
     private final ColumnDomainDetailReader domainDetailReader;
     private final MetaRevisionRecorder recorder;
     private final ColumnEffectiveTypes effectiveTypes;
-    private final ColumnCodeRef codeRef;
+    private final MasterCodeRefCheck codeRef;
 
     public ColumnMngService(MdmColumnRepository columnRepository, MdmColumnSystemRepository columnSystemRepository,
                             MdmDomainRepository domainRepository, MdmTermRepository termRepository, JdbcTemplate jdbc,
                             MdmStdAdminGuard guard, ObjectProvider<MaruIdNamespace> maruIdNamespaces,
                             ColumnDomainDetailReader domainDetailReader, MetaRevisionRecorder recorder,
-                            ColumnEffectiveTypes effectiveTypes, ColumnCodeRef codeRef) {
+                            ColumnEffectiveTypes effectiveTypes, MasterCodeRefCheck codeRef) {
         this.effectiveTypes = effectiveTypes;
         this.codeRef = codeRef;
         this.columnRepository = columnRepository;
@@ -430,7 +431,7 @@ public class ColumnMngService {
         // 7. 컬럼 저장
         // 기본 타입 — 도메인을 고른 컬럼은 도메인 값만 쓴다(기본 칸은 저장하지 않는다, NULL). 검사는 4 에서 끝났다
         boolean hasDomain = req.getDomainId() != null;
-        boolean codeColumn = ColumnCodeRef.KIND.equals(trimToNull(req.getRefKind()));
+        boolean codeColumn = MasterCodeRefCheck.KIND.equals(trimToNull(req.getRefKind()));
         // 코드 컬럼(D-162) — 도메인 대신 마루 코드를 가리킨다. 물리 타입은 문자, 길이는 마루 코드의 CODE_LEN
         String baseType = hasDomain ? null : codeColumn ? MdmDataType.STRING.name() : trimToNull(req.getDataType());
         Integer baseLength = hasDomain ? null : codeColumn
@@ -561,7 +562,7 @@ public class ColumnMngService {
         if (req.getDomainId() != null && !domainRepository.existsById(req.getDomainId())) {
             throw invalid("도메인을 찾을 수 없습니다");
         }
-        boolean codeColumn = ColumnCodeRef.KIND.equals(trimToNull(req.getRefKind()));
+        boolean codeColumn = MasterCodeRefCheck.KIND.equals(trimToNull(req.getRefKind()));
         if (codeColumn && req.getDomainId() != null) {
             throw invalid("마루 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다");
         }
@@ -574,10 +575,10 @@ public class ColumnMngService {
         }
         String refKind = trimToNull(req.getRefKind());
         String refTarget = trimToNull(req.getRefTarget());
-        if (refKind != null && !REF_KIND_MASTER.equals(refKind) && !ColumnCodeRef.KIND.equals(refKind)) {
+        if (refKind != null && !REF_KIND_MASTER.equals(refKind) && !MasterCodeRefCheck.KIND.equals(refKind)) {
             throw invalid("참조 종류는 비우거나 MASTER·CODE 여야 합니다");
         }
-        if (ColumnCodeRef.KIND.equals(refKind)) {
+        if (MasterCodeRefCheck.KIND.equals(refKind)) {
             if (refTarget == null) {
                 throw invalid("참조 대상(마루 코드)은 참조 종류가 CODE 일 때 필수입니다");
             }

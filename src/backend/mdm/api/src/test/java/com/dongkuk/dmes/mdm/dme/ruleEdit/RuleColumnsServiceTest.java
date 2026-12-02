@@ -341,7 +341,7 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 없는_마루_코드나_카테고리는_거부하고_있으면_변수에_저장한다() {
+    void 없거나_RELEASED_가_아닌_마루_코드_카테고리는_거부하고_맞으면_변수에_저장한다() {
         new MasterCodeFixtures(jdbc).clear();
         new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
         List<Map<String, Object>> noCode = qCols();
@@ -351,6 +351,17 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
         List<Map<String, Object>> noCate = qCols();
         with(noCate.get(2), "refCodeId", "PROC_CD", "refCateId", "NOPE");
         assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, noCate))), "없는 카테고리");
+
+        // 컬럼 관리와 같은 판정(MasterCodeRefCheck) — DRAFT 에만 있는 카테고리, RELEASED 버전이 없는 마루 코드는 거부한다
+        MasterCodeFixtures codes = new MasterCodeFixtures(jdbc);
+        codes.seedCate("PROC_CD", "DRAFT_ONLY", "2.000", MasterCodeFixtures.OPEN, "초안 전용", "REGEX", ".*", "CODE");
+        List<Map<String, Object>> draftCate = qCols();
+        with(draftCate.get(2), "refCodeId", "PROC_CD", "refCateId", "DRAFT_ONLY");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, draftCate))), "DRAFT 에만 있는 카테고리");
+        codes.seedCode("UNRELEASED_CD", "미확정", "MDM", 0);
+        List<Map<String, Object>> unreleased = qCols();
+        with(unreleased.get(2), "refCodeId", "UNRELEASED_CD");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, unreleased))), "RELEASED 버전이 없는 마루 코드");
 
         List<Map<String, Object>> ok = qCols();
         with(ok.get(2), "refCodeId", "PROC_CD", "refCateId", "COATING");
