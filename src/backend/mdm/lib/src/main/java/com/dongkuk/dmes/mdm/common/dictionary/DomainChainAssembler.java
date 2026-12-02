@@ -7,7 +7,6 @@ import java.util.Objects;
 import kr.dongkuk.maru.mdm.engine.domain.EffectiveExpressions;
 import kr.dongkuk.maru.mdm.engine.expr.ExpressionFailure;
 import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.CodeRef;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,8 +16,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class DomainChainAssembler {
-
-    private static final String CODE = "CODE";
 
     private final MdmEvaluator evaluator;
 
@@ -35,31 +32,21 @@ public class DomainChainAssembler {
         DomainNode self = chainRootFirst.get(chainRootFirst.size() - 1);
         TypeSpec type = typeOf(chainRootFirst);
         String unit = null;
-        List<CodeRef> refs = new ArrayList<>();
         List<String> stdTexts = new ArrayList<>();
         List<Map<String, Object>> stdAsts = new ArrayList<>();
         List<String> bizTexts = new ArrayList<>();
         List<Map<String, Object>> bizAsts = new ArrayList<>();
         for (DomainNode n : chainRootFirst) {
             unit = n.unitCode() != null ? n.unitCode() : unit;
-            // 쌍 단위 대체 — 마루 코드가 없는 행은 참조를 지정하지 않은 것이다(I4)
-            refs.add(n.maruCodeId() == null ? null : new CodeRef(n.maruCodeId(), n.cateId()));
             stdTexts.add(n.stdRule());
             stdAsts.add(n.stdRule() == null ? null : n.stdAst());
             bizTexts.add(n.bizRule());
             bizAsts.add(n.bizRule() == null ? null : n.bizAst());
         }
-        CodeRef codeRef = CODE.equals(root.domainKind()) ? EffectiveExpressions.effectiveCodeRef(refs) : null;
         String chainStd = EffectiveExpressions.text(stdTexts);
-        List<String> stdWithCode = new ArrayList<>(stdTexts);
-        List<Map<String, Object>> stdAstWithCode = new ArrayList<>(stdAsts);
-        if (codeRef != null) {
-            stdWithCode.add(EffectiveExpressions.codeRefText(codeRef));
-            stdAstWithCode.add(EffectiveExpressions.codeRefAst(codeRef));
-        }
         String biz = EffectiveExpressions.text(bizTexts);
         return new EffectiveDomainView(self.domainId(), root.domainKind(), type.dataType(), type.length(), type.scale(),
-                unit, codeRef, chainStd, EffectiveExpressions.text(stdWithCode), EffectiveExpressions.ast(stdAstWithCode),
+                unit, null, chainStd, chainStd, EffectiveExpressions.ast(stdAsts),
                 biz, EffectiveExpressions.ast(bizAsts), requiredVars(biz));
     }
 

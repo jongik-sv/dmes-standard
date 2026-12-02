@@ -22,7 +22,7 @@ class DomainChangeClassifierTest {
     private final DomainChangeClassifier classifier = new DomainChangeClassifier();
 
     private final DomainNode before = node(5).name("코일 두께").std("COIL_THK").kind("QTY").type("NUMBER").parent(1L)
-            .unit("mm").length(10).scale(2).code(null, null).stdRule("value > 0").bizRule("value < MAX_THK")
+            .unit("mm").length(10).scale(2).stdRule("value > 0").bizRule("value < MAX_THK")
             .examples("[\"1.0\"]").testCases("[{\"value\":\"1.0\",\"expect\":true}]").build(ev);
 
     /** before 와 같은 값의 초안에 edit 만 더한다. */

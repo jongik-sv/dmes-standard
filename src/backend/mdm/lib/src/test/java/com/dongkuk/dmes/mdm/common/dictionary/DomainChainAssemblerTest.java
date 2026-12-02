@@ -5,15 +5,14 @@ import static com.dongkuk.dmes.mdm.common.dictionary.DomainFixtures.node;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.dongkuk.dmes.mdm.contract.dictionary.MdmCodeRef;
 import com.dongkuk.dmes.mdm.contract.dictionary.MdmEffectiveDomain;
 import java.util.List;
 import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.api.Test;
 
 /**
- * design.md §4.1 U1 — 02 예시 트리로 유효 식·AST·길이·단위·코드 참조 조립(불변 I1·I3·I4·I5).
- * 중량(WGT) → 코일 중량 → GROSS 중량·포장 중량, 두께 → 원재료 코일 두께, 공정 코드(CODE) → 도금 공정 코드.
+ * design.md §4.1 U1 — 02 예시 트리로 유효 식·AST·길이·단위조립(불변 I1·I3·I4·I5).
+ * 중량(WGT) → 코일 중량 → GROSS 중량·포장 중량, 두께 → 원재료 코일 두께, 공정 코드 → 도금 공정 코드.
  */
 class DomainChainAssemblerTest {
 
@@ -32,11 +31,10 @@ class DomainChainAssemblerTest {
                 node(5).name("두께").std("THK").kind("QTY").type("NUMBER").unit("mm").stdRule("value > 0").build(ev),
                 node(6).name("원재료 코일 두께").std("RAW_COIL_THK").kind("QTY").type("NUMBER").parent(5L)
                         .stdRule("value % 0.1 == 0").build(ev),
-                node(7).name("공정 코드").std("PROC_CD").kind("CODE").type("STRING").code("PROC_CD", "BASE").build(ev),
-                node(8).name("도금 공정 코드").std("COAT_PROC_CD").kind("CODE").type("STRING").parent(7L)
-                        .code("PROC_CD", "COATING").build(ev),
-                node(9).name("도금 공정 코드 사본").std("COAT_PROC_CD2").kind("CODE").type("STRING").parent(8L).build(ev),
-                node(10).name("반쪽 참조").std("HALF").kind("CODE").type("STRING").parent(8L).code(null, "OTHER").build(ev)));
+                node(7).name("공정 코드").std("PROC_CD").kind("TEXT").type("STRING").build(ev),
+                node(8).name("도금 공정 코드").std("COAT_PROC_CD").kind("TEXT").type("STRING").parent(7L).build(ev),
+                node(9).name("도금 공정 코드 사본").std("COAT_PROC_CD2").kind("TEXT").type("STRING").parent(8L).build(ev),
+                node(10).name("반쪽 참조").std("HALF").kind("TEXT").type("STRING").parent(8L).build(ev)));
     }
 
     private EffectiveDomainView view(long id) {
@@ -78,25 +76,10 @@ class DomainChainAssemblerTest {
     }
 
     @Test
-    void CODE_는_가장_가까운_참조_쌍으로_MASTER_식을_만든다() {
-        EffectiveDomainView coat = view(8);
-        assertEquals("MASTER(\"PROC_CD\", \"COATING\", value)", coat.stdExpr());
-        assertNull(coat.chainStdExpr(), "CODE 의 조상 식은 비어 있다 — 검증기가 MASTER 를 스스로 붙인다");
-        assertEquals(ast(ev, coat.stdExpr()), coat.stdAst());
-        assertEquals("COATING", coat.codeRef().cateId());
-        assertEquals("COATING", view(9).codeRef().cateId(), "비우면 부모 참조를 쓴다");
-        assertEquals("BASE", view(7).codeRef().cateId());
-        // 쌍 단위 대체 — 마루 코드가 빈 행은 참조를 지정하지 않은 것이다. 카테고리만 따로 가져오지 않는다(I4)
-        assertEquals("PROC_CD", view(10).codeRef().maruCodeId());
-        assertEquals("COATING", view(10).codeRef().cateId());
-    }
-
-    @Test
     void 계약_레코드로_옮긴다() {
-        MdmEffectiveDomain c = view(8).toContract();
-        assertEquals(8L, c.domainId());
-        assertEquals("MASTER(\"PROC_CD\", \"COATING\", value)", c.effectiveStdExpr());
-        assertEquals(new MdmCodeRef("PROC_CD", "COATING"), c.effectiveCodeRef());
+        MdmEffectiveDomain c = view(3).toContract();
+        assertEquals(3L, c.domainId());
+        assertEquals("(value >= 0) && (value <= 40)", c.effectiveStdExpr());
         assertEquals(DomainJson.write(ast(ev, c.effectiveStdExpr())), c.effectiveStdAstJson());
         MdmEffectiveDomain g = view(3).toContract();
         assertEquals(List.of("COIL_NET_WGT"), g.bizRequiredVars());

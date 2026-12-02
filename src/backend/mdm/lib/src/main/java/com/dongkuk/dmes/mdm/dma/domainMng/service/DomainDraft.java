@@ -43,7 +43,7 @@ public record DomainDraft(
     /** 스냅샷에 얹을 행. AST 는 호출자가 컴파일해 준다(파싱되지 않으면 null). */
     public DomainNode toNode(Map<String, Object> stdAst, Map<String, Object> bizAst, Long storedVer) {
         return new DomainNode(nodeId(), parentDomainId, domainName, stdName, domainKind, dataType, length, scale,
-                unitCode, null, null, stdRule, stdAst, bizRule, bizAst, description,
+                unitCode, stdRule, stdAst, bizRule, bizAst, description,
                 DomainTestCases.examplesToJson(examples), DomainTestCases.toJson(testCases), storedVer);
     }
 
