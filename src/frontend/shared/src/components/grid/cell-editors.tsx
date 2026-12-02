@@ -207,6 +207,9 @@ function ComboList(props: {
       ref={props.listRef}
       role="listbox"
       data-testid="grid-combo-list"
+      // body 에 띄운 목록을 그리드가 「팝업 밖」으로 보지 않게 한다 — 안 그러면 칸 위에 띄운 편집기(popup)는
+      // 목록을 누르는 mousedown 에 편집을 끝내 버려 마우스로 고른 값이 안 들어간다(2026-12-02 사용자).
+      className="ag-custom-component-popup"
       style={{ ...COMBO_LIST_STYLE, top: anchor.top, left: anchor.left, minWidth: anchor.width }}
       onMouseDown={(e) => e.preventDefault()}
       onMouseLeave={() => props.setHover(-1)}
@@ -376,7 +379,8 @@ const CHIP_X_STYLE: CSSProperties = {
  * - 고른 값은 칩으로 보이고 칩의 × 로 하나씩 뺀다. 입력 칸이 빈 채 Backspace 는 마지막 칩을 뺀다.
  * - 입력 칸 글자로 후보를 거르고(이미 고른 값은 뺀다) 맨 위를 미리 고른다. 후보를 누르거나 쉼표를 치면 칩을 하나 넣고 편집을 이어 간다
  *   (쉼표는 고른 후보가 없으면 친 글자를 칩으로 — 목록 밖 값).
- * - Enter·Tab 은 친 글자가 있으면 고른 후보(없으면 친 글자)를 칩으로 넣은 뒤, 없으면 칩 그대로 저장해 끝낸다.
+ * - Enter·Tab 은 고른 후보(없으면 친 글자)가 있으면 칩으로 넣고 이어 간다. 입력 칸이 비었고 고른 후보도 없으면 칩 그대로 저장해 끝낸다
+ *   (그래서 값 넣기 = 글자 + Enter, 마치기 = 한 번 더 Enter).
  * - 쉼표가 든 글자를 붙여 넣으면 앞 조각은 칩, 마지막 조각은 입력 칸에 남는다.
  * - 저장 값 = 칩(+ 입력 칸 글자)을 `", "` 로 이은 글자 — 칸을 떠나면 입력 칸 글자까지 저장된다.
  * - 글자 키로 열면 칩은 두고 그 글자부터, Backspace·Delete 로 열면 칩을 다 비운다.
@@ -505,8 +509,11 @@ function ComboChipsEditor(props: ComboEditorProps) {
               e.preventDefault();
               setActive((a) => Math.max(a - 1, -1));
             } else if (e.key === "Enter" || e.key === "Tab") {
+              // 고른 후보(없으면 친 글자)가 있으면 칩으로 넣고 이어 간다. 입력 칸이 비면 저장해 끝낸다(2026-12-02 사용자: 바로 나가 버림).
               e.preventDefault();
-              commit();
+              const p = picked();
+              if (p != null) add(p);
+              else commit();
             } else if (e.key === ",") {
               e.preventDefault();
               const p = picked();

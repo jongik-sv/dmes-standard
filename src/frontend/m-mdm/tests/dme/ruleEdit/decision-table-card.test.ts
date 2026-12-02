@@ -788,8 +788,12 @@ describe("DecisionTableCard 렌더", () => {
     });
     expect(listed()).toEqual(["CC · 다", "CD · 라"]);
     await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="CC"]')!.click();
+      // 실제 마우스처럼 mousedown → click. 그리드가 목록 누름을 팝업 밖 누름으로 보면 여기서 편집이 끝나 버린다(2026-12-02).
+      const opt = document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="CC"]')!;
+      opt.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      opt.click();
     });
+    expect(box(), "목록을 눌러도 편집 상자는 열려 있다").not.toBeNull();
     expect(chips()).toEqual(["A", "CC"]); // 편집은 이어 간다
     await act(async () => {
       box()!.querySelector<HTMLButtonElement>('[data-chip="A"] button')!.click(); // × 로 하나만 뺀다
