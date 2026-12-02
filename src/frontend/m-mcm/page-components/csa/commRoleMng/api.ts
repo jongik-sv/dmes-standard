@@ -53,6 +53,13 @@ interface SearchCmRoleMapPayload {
 interface SaveCmRoleMapPayload {
   cnt_merge?: number;
   cnt_delete?: number;
+  /** 비슷함 검사 결과(S1 — 계약 §3.3). 서버가 안 주면 없음. */
+  SIM_VERDICT?: string | null;
+  SIM_REASON_CD?: string | null;
+  SIM_ROLE_ID?: string | null;
+  SIM_PCT?: number | null;
+  /** 사유를 받아 이력을 쓴 때만. */
+  APPLY_ID?: string | null;
 }
 
 interface SearchFolderObjPayload {
@@ -105,7 +112,7 @@ function unwrapPayload<T>(res: unknown): T {
   return out as T;
 }
 
-async function callAction<T>(
+export async function callAction<T>(
   action: string,
   params: Record<string, unknown>,
   grids?: Record<string, { rows: Record<string, unknown>[] }>,
@@ -154,12 +161,17 @@ export async function searchCmRoleMap(roleId: string): Promise<SearchCmRoleMapPa
 
 /**
  * action=saveCmRoleMap — 퍼미션 저장. 바뀐 줄만 grids.perms.rows 로 보낸다(D36 — 목록 입력은 늘 grids).
- * 거절: PERM_NOT_IN_OBJ(오브젝트 밖 값) · PERM_EMPTY_BTN(버튼 빈 MERGE).
+ * 거절: PERM_NOT_IN_OBJ(오브젝트 밖 값) · PERM_EMPTY_BTN(버튼 빈 MERGE) · PERM_SIM_SAME(같은 권한 역할) · PERM_SIM_REASON(비슷함 사유 없음).
+ * simReason = 비슷한 역할이 있어 사유를 받은 글(5자 이상, 계약 A1).
  */
-export async function saveCmRoleMap(roleId: string, rows: RolePermSaveRow[]): Promise<SaveCmRoleMapPayload> {
+export async function saveCmRoleMap(
+  roleId: string,
+  rows: RolePermSaveRow[],
+  simReason?: string,
+): Promise<SaveCmRoleMapPayload> {
   return callAction<SaveCmRoleMapPayload>(
     "saveCmRoleMap",
-    { roleId },
+    simReason ? { roleId, simReason } : { roleId },
     { perms: { rows: rows as unknown as Record<string, unknown>[] } },
   );
 }

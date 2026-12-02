@@ -26,7 +26,7 @@
  *   - BPMN: services/csa/CommRoleMng.bpmn · Mapper: persistence/mappers-csa/CommRoleMngMapper.xml
  */
 
-import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import {
   PageLayout,
   SearchArea,
@@ -39,12 +39,12 @@ import {
   type PageButton,
 } from "@dk-oasis/shared/layout";
 import { GridPanel, AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, Button, useDetailDraft, type DetailDraftHandle } from "@dk-oasis/shared/form";
+import { Badge, Button, SegmentedControl, useDetailDraft, type DetailDraftHandle } from "@dk-oasis/shared/form";
 import { CardFrame, MutedText } from "@dk-oasis/shared/card";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { bizErrorText } from "@/lib/utils/biz-error";
-import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
+import { canDoButton, useCarryRestored, useCarryState, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
 import { openBench, useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import {
@@ -57,6 +57,42 @@ import {
   loadLov as apiLoadLov,
 } from "./api";
 import { RolePermPanel } from "./RolePermPanel";
+import { RoleCheckPanel, type PreCheckState } from "./RoleCheckPanel";
+import { RoleMapView } from "./RoleMapView";
+import { RoleKeepModal } from "./RoleKeepModal";
+import { SimReasonModal } from "./SimReasonModal";
+import {
+  searchRoleCheck as apiSearchRoleCheck,
+  searchRoleRank as apiSearchRoleRank,
+  searchRoleMap as apiSearchRoleMap,
+  checkRolePerms as apiCheckRolePerms,
+  saveCleanState as apiSaveCleanState,
+} from "./check-api";
+import {
+  CHECK_DEBOUNCE_MS,
+  CHECK_FILTER_OPTIONS,
+  CLEAN_ST_VIEW,
+  EMPTY_PERMS_SUMMARY,
+  bandNote,
+  checkErrorText,
+  checkPermRows,
+  chipViews,
+  errorCodeOf,
+  matchesFilter,
+  pctText,
+  saveGate,
+  verdictView,
+  type CheckActionId,
+} from "./check";
+import { BADGE_TONE, pctColor } from "./check-style";
+import type {
+  CheckFilter,
+  CheckPermsSummary,
+  RoleCheckRow,
+  RoleCheckSummary,
+  RoleRankRow,
+  SearchRoleMapResult,
+} from "./check-types";
 import { RoleDetailFields } from "./RoleDetailFields";
 import { RoleAddControls, RoleAddPickGrid } from "./RoleAddObjPanel";
 import {
@@ -89,7 +125,7 @@ import {
   type BusinessError,
   type FolderOption,
   type PermDraft,
-  roleDeleteBlock,
+  applyRowDelete,
 } from "./role-perm";
 import type {
   CommRoleMngFilters,
@@ -107,7 +143,12 @@ interface GridRow extends Record<string, unknown> {
   nativeeditor_status?: RowStatus;
 }
 
-type RoleGridRow = RoleRow & GridRow;
+/** 목록 그리드에만 붙는 점검 칸(계산 값 — 저장 줄에서 뺀다). */
+interface CheckCols {
+  __check?: RoleCheckRow;
+  __simNm?: string;
+}
+type RoleGridRow = RoleRow & GridRow & CheckCols;
 
 function getRowKey(row: GridRow): string {
   return (
@@ -123,7 +164,7 @@ function withSyntheticId<T extends Partial<CommRoleMngRow>>(r: T, idx: number): 
 }
 
 /** 저장 줄에서 화면 전용 칸(행 키·상태)과 계산 칸(집계)을 뺀다. */
-const INTERNAL_KEYS = ["__gridTempId", "__rowId", "nativeeditor_status", "GROUP_CNT", "USER_CNT", "PERM_CNT"];
+const INTERNAL_KEYS = ["__gridTempId", "__rowId", "nativeeditor_status", "GROUP_CNT", "USER_CNT", "PERM_CNT", "__check", "__simNm", "SIM_ROLE_ID", "CHIPS", "CLEAN_ST"];
 
 function stripInternal<T extends GridRow>(row: T): Record<string, unknown> {
   const rest: Record<string, unknown> = { ...row };
@@ -173,8 +214,8 @@ function numLabel(v: unknown): string {
 }
 
 /**
- * 역할 목록 열 — 옛 6칸(AsIs grd_main 에서 MENU 칸을 뺐다, 2026-11-28) + 집계 3칸(계산 값, DB 칼럼 아님 — MDM 연결 끔).
- * 9칸이라 columnSizing="fixed"(9칸 이상 규칙).
+ * 역할 목록 열 — 옛 6칸(AsIs grd_main 에서 MENU 칸을 뺐다, 2026-11-28) + 집계 3칸 + 점검 3칸(가장 비슷한 역할 · 점검 · 정리 — 5단계 D37).
+ * 모두 계산 값(DB 칼럼 아님 — MDM 연결 끔). 9칸 이상이라 columnSizing="fixed".
  */
 const ROLE_COLUMNS: GridColumn[] = [
   { key: "ROLE_ID", header: "ROLE ID", width: 190, editable: false, align: "left" },
@@ -207,6 +248,60 @@ const ROLE_COLUMNS: GridColumn[] = [
   { key: "GROUP_CNT", header: "그룹 수", meta: false, type: "number", width: 64, editable: false, align: "right", render: numLabel },
   { key: "USER_CNT", header: "받은 사람", meta: false, type: "number", width: 76, editable: false, align: "right", render: numLabel },
   { key: "PERM_CNT", header: "퍼미션", meta: false, type: "number", width: 64, editable: false, align: "right", render: permCntLabel },
+  {
+    key: "SIM_ROLE_ID",
+    header: "가장 비슷한 역할",
+    meta: false,
+    width: 190,
+    editable: false,
+    align: "left",
+    render: (_v, row) => {
+      const c = (row as CheckCols).__check;
+      if (!c || !c.SIM_ROLE_ID) return <span style={{ color: "var(--color-text-muted)" }}>-</span>;
+      const pct = c.SAME_PCT;
+      return (
+        <span title={c.SIM_ROLE_ID}>
+          {(row as CheckCols).__simNm || c.SIM_ROLE_ID}{" "}
+          <b style={{ color: pctColor(pct) ?? "var(--color-text-muted)", fontWeight: pct != null && pct >= 90 ? 700 : 400 }}>{pctText(pct)}</b>
+        </span>
+      );
+    },
+  },
+  {
+    key: "CHIPS",
+    header: "점검",
+    meta: false,
+    width: 200,
+    editable: false,
+    align: "left",
+    tooltip: false,
+    render: (_v, row) => {
+      const c = (row as CheckCols).__check;
+      if (!c) return null;
+      return (
+        <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+          {chipViews(c).map((v) => (
+            <Badge key={v.code} label={v.text} tone={BADGE_TONE[v.tone]} title={v.desc} />
+          ))}
+        </span>
+      );
+    },
+  },
+  {
+    key: "CLEAN_ST",
+    header: "정리",
+    meta: false,
+    width: 84,
+    editable: false,
+    align: "center",
+    tooltip: false,
+    render: (_v, row) => {
+      const c = (row as CheckCols).__check;
+      if (!c || c.CLEAN_ST === "NONE") return <span style={{ color: "var(--color-text-muted)" }}>—</span>;
+      const v = CLEAN_ST_VIEW[c.CLEAN_ST];
+      return <Badge label={v.text} tone={BADGE_TONE[v.tone]} title={c.CLEAN_ST === "TODO" && c.STALE_YN === "Y" ? "그대로 둔 뒤 권한이 바뀌어 다시 나옴" : c.CLEAN_RSN ?? undefined} />;
+    },
+  },
 ];
 
 /**
@@ -264,7 +359,6 @@ const EMPTY_IDS: string[] = [];
 
 const SYSADMIN_PERM_MSG = "시스템 관리자는 퍼미션 없이 모든 화면의 모든 버튼을 씁니다.";
 const SYSADMIN_ADD_MSG = "시스템 관리자에게는 추가할 퍼미션이 없습니다.";
-const NEW_ROLE_MSG = "새 역할입니다. 저장한 뒤 퍼미션을 줄 수 있습니다.";
 const NO_ROLE_MSG = "역할을 고르세요.";
 const DELETED_ROLE_MSG = "삭제할 역할입니다. 퍼미션을 바꾸지 않습니다.";
 const PERM_LOAD_FAIL_MSG = "퍼미션을 불러오지 못했습니다. 다시 조회하세요.";
@@ -287,7 +381,17 @@ interface RoleListPanelProps {
   onSelect: (key: string) => void;
   onDataChange: (newData: Record<string, unknown>[], addedRowKey?: string) => void;
   onRowCancel: () => void;
+  /** 목록 ↔ 중복 지도 바꾸기(D37). */
+  view: "list" | "map";
+  onViewChange: (v: "list" | "map") => void;
+  /** 「중복 지도」 보기일 때 목록 자리에 그릴 것. */
+  mapNode: ReactNode;
 }
+
+const VIEW_OPTIONS = [
+  { value: "list", label: "목록" },
+  { value: "map", label: "중복 지도" },
+];
 
 const RoleListPanel = memo(function RoleListPanel({
   rows,
@@ -298,6 +402,9 @@ const RoleListPanel = memo(function RoleListPanel({
   onSelect,
   onDataChange,
   onRowCancel,
+  view,
+  onViewChange,
+  mapNode,
 }: RoleListPanelProps) {
   const buttons = useMemo(
     () => [{ id: "btn_rowCancel", label: "행취소", onClick: onRowCancel, disabled: isSearching || isSaving }],
@@ -318,20 +425,25 @@ const RoleListPanel = memo(function RoleListPanel({
       selectedRowKey={selectedKey}
       onDataChange={onDataChange}
       loading={isSaving}
+      titleExtra={<SegmentedControl value={view} onChange={(v) => onViewChange(v === "map" ? "map" : "list")} options={VIEW_OPTIONS} ariaLabel="보기" />}
     >
-      <AgDataGrid
-        gridId="roleList"
-        columnSizing="fixed"
-        columns={ROLE_COLUMNS}
-        data={rows}
-        rowKey="__rowId"
-        sortable
-        highlightedRowKey={selectedKey}
-        onRowClick={handleRowClick}
-        loading={isSearching}
-        loadingMessage="조회 중..."
-        emptyMessage="조회된 역할이 없습니다."
-      />
+      {view === "map" ? (
+        mapNode
+      ) : (
+        <AgDataGrid
+          gridId="roleList"
+          columnSizing="fixed"
+          columns={ROLE_COLUMNS}
+          data={rows}
+          rowKey="__rowId"
+          sortable
+          highlightedRowKey={selectedKey}
+          onRowClick={handleRowClick}
+          loading={isSearching}
+          loadingMessage="조회 중..."
+          emptyMessage="조회된 역할이 없습니다."
+        />
+      )}
     </GridPanel>
   );
 });
@@ -504,6 +616,65 @@ const RoleDetailPanel = memo(function RoleDetailPanel({
   );
 });
 
+/** 점검 칸을 붙인 사본 캐시(행 객체 → 점검 줄 · 이름이 같으면 같은 사본). 행 객체가 사라지면 같이 사라진다. */
+const AUG_CACHE = new WeakMap<object, { check: RoleCheckRow; nm: string | undefined; out: RoleGridRow }>();
+
+// ── 퍼미션 초안 보조 — 저장 전 새 역할 행도 초안을 들고 있다(A4, 소유자 = `__new:<행 키>`) ──
+
+/** 이 소유자의 초안. 다른 역할의 것이면 빈 초안. */
+function draftOwnedBy(p: PermState, owner: string): PermDraft {
+  return p.roleId === owner ? p.draft : EMPTY_DRAFT;
+}
+
+const NEW_OWNER_PREFIX = "__new:";
+
+/** 점검 탭 · 저장 전 확인에서 쓰는 저장 전 확인 결과(요청 지문 sig 와 함께). */
+interface PreResult {
+  sig: string;
+  summary: CheckPermsSummary | null;
+  rank: RoleRankRow[];
+  error: string | null;
+}
+const NO_PRE: PreResult = { sig: "", summary: null, rank: [], error: null };
+
+/** 점검 불러오기 결과. */
+interface CheckState {
+  rows: RoleCheckRow[];
+  summary: RoleCheckSummary | undefined;
+  loading: boolean;
+  error: boolean;
+}
+const NO_CHECK: CheckState = { rows: [], summary: undefined, loading: false, error: false };
+
+interface RankState {
+  roleId: string;
+  rows: RoleRankRow[];
+  loading: boolean;
+  error: boolean;
+}
+const NO_RANK: RankState = { roleId: "", rows: [], loading: false, error: false };
+
+interface MapState {
+  key: string;
+  data: SearchRoleMapResult | null;
+  loading: boolean;
+  error: boolean;
+}
+const NO_MAP: MapState = { key: "", data: null, loading: false, error: false };
+
+/** 저장 사유 창 상태 — 저장을 이어 갈 값을 들고 있다. */
+interface SimAsk {
+  message: string;
+  maxLen: number;
+  compareRoleId: string | null;
+  run: (simReason: string) => Promise<void>;
+}
+
+/** 정리 상태 · 칩 · 순위 버튼을 못 쓰는 이유(권한 없음). */
+const NO_RIGHT_MSG = "이 작업 권한이 없습니다.";
+/** 합치기 · 사용 안 함 · 나누기 창은 C 부품(L5)을 붙인 뒤 열린다. */
+const NOT_YET_MSG = "합치기 · 사용 안 함 · 나누기 창은 곧 열립니다.";
+
 // ── 화면 ─────────────────────────────────────────────────────────────────────
 
 export default function CommRoleMngPage() {
@@ -535,12 +706,62 @@ export default function CommRoleMngPage() {
   /** 상세 패널 핸들 — 입력 초안은 패널 안에만 있다(R12). 저장·행취소·작업대 열기 때 읽는다. */
   const detailRef = useRef<DetailDraftHandle<RoleGridRow>>(null);
 
+  // ── 점검(D37) ──
+  const rbac = useUserButtonRbac();
+  /** 점검 조회 조건 — 목록을 화면에서 거른다(A14). 조회 조건 칸이라 분리 창으로 이어받는다. */
+  const [checkFilter, setCheckFilter] = useCarryState<CheckFilter>("checkFilter", "all");
+  const [check, setCheck] = useState<CheckState>(NO_CHECK);
+  /** 조회 조건에 안 걸려 목록에 없는 역할의 이름(가장 비슷한 역할 칸용). */
+  const [extraNames, setExtraNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [listView, setListView] = useState<"list" | "map">("list");
+  const [sideTab, setSideTab] = useState<"detail" | "check">("detail");
+  const [rank, setRank] = useState<RankState>(NO_RANK);
+  const [pre, setPre] = useState<PreResult>(NO_PRE);
+  const [mapFolder, setMapFolder] = useState("");
+  const [mapState, setMapState] = useState<MapState>(NO_MAP);
+  const [keepAsk, setKeepAsk] = useState<string | null>(null);
+  const [simAsk, setSimAsk] = useState<SimAsk | null>(null);
+
   const selected = useMemo<RoleGridRow | null>(() => {
     if (!selectedKey) return null;
     return rows.find((r) => getRowKey(r) === selectedKey) ?? null;
   }, [rows, selectedKey]);
 
-  const visibleCount = useMemo(() => rows.filter((r) => r.nativeeditor_status !== "deleted").length, [rows]);
+  const nameMap = useMemo(() => {
+    const m = new Map<string, string>(extraNames);
+    for (const r of rows) {
+      const id = String(r.ROLE_ID ?? "");
+      if (id && r.ROLE_NM) m.set(id, String(r.ROLE_NM));
+    }
+    return m;
+  }, [rows, extraNames]);
+  const nameOf = useCallback((id: string) => nameMap.get(id) || id, [nameMap]);
+  const checkMap = useMemo(() => new Map(check.rows.map((c) => [c.ROLE_ID, c])), [check.rows]);
+
+  /** 목록에 보이는 행 = 점검 조건에 맞는 행 + 고친 행(고친 행은 늘 보인다). 점검 칸을 붙인 사본이다. */
+  // 점검 칸을 붙인 사본은 (행 · 점검 줄 · 비슷한 역할 이름)이 같으면 같은 객체를 돌려준다 — 상세 칸 blur 한 번에 모든 행이 새 객체가 되지 않게(R12).
+  const gridRows = useMemo<RoleGridRow[]>(() => {
+    const out: RoleGridRow[] = [];
+    for (const r of rows) {
+      const c = checkMap.get(String(r.ROLE_ID ?? ""));
+      if (!r.nativeeditor_status && !matchesFilter(c, checkFilter)) continue;
+      if (!c) {
+        out.push(r);
+        continue;
+      }
+      const nm = c.SIM_ROLE_ID ? nameOf(c.SIM_ROLE_ID) : undefined;
+      const hit = AUG_CACHE.get(r);
+      if (hit && hit.check === c && hit.nm === nm) {
+        out.push(hit.out);
+        continue;
+      }
+      const aug: RoleGridRow = { ...r, __check: c, __simNm: nm };
+      AUG_CACHE.set(r, { check: c, nm, out: aug });
+      out.push(aug);
+    }
+    return out;
+  }, [rows, checkMap, checkFilter, nameOf]);
+  const visibleCount = useMemo(() => gridRows.filter((r) => r.nativeeditor_status !== "deleted").length, [gridRows]);
 
   /**
    * 퍼미션·그룹 조회 대상 — 선택된 "저장된" 역할의 ROLE_ID. 신규(inserted) 행은 아직 DB 에 없다.
@@ -549,35 +770,33 @@ export default function CommRoleMngPage() {
   const isNewRow = selected?.nativeeditor_status === "inserted";
   const selectedRoleId = selected && !isNewRow ? String(selected.ROLE_ID ?? "") : "";
   const sysAdmin = isSysAdmin(selected);
+  /** 퍼미션 초안의 주인 — 저장된 역할 = ROLE_ID, 저장 전 새 행 = `__new:<행 키>`(A4). */
+  const permOwner = isNewRow && selectedKey ? `${NEW_OWNER_PREFIX}${selectedKey}` : selectedRoleId;
 
   // 행삭제로 지울 역할 — 역할을 먼저 지우고 퍼미션을 보내면 FK 오류·고아 줄이 되므로 퍼미션을 잠근다.
   const isDeletedRow = selected?.nativeeditor_status === "deleted";
   const permLoadFailed = !!selectedRoleId && perm.roleId === selectedRoleId && perm.error !== null;
   const permBlocked = !selected
     ? NO_ROLE_MSG
-    : isNewRow
-      ? NEW_ROLE_MSG
-      : isDeletedRow
-        ? DELETED_ROLE_MSG
-        : sysAdmin
-          ? SYSADMIN_PERM_MSG
-          : permLoadFailed
-            ? PERM_LOAD_FAIL_MSG
-            : null;
+    : isDeletedRow
+      ? DELETED_ROLE_MSG
+      : sysAdmin
+        ? SYSADMIN_PERM_MSG
+        : permLoadFailed
+          ? PERM_LOAD_FAIL_MSG
+          : null;
   const addBlocked = !selected
     ? NO_ROLE_MSG
-    : isNewRow
-      ? NEW_ROLE_MSG
-      : isDeletedRow
-        ? DELETED_ROLE_MSG
-        : sysAdmin
-          ? SYSADMIN_ADD_MSG
-          : permLoadFailed
-            ? PERM_LOAD_FAIL_MSG
-            : null;
+    : isDeletedRow
+      ? DELETED_ROLE_MSG
+      : sysAdmin
+        ? SYSADMIN_ADD_MSG
+        : permLoadFailed
+          ? PERM_LOAD_FAIL_MSG
+          : null;
 
-  const draft = perm.roleId === selectedRoleId && selectedRoleId ? perm.draft : EMPTY_DRAFT;
-  const permLoading = perm.roleId === selectedRoleId && perm.loading;
+  const draft = permOwner ? draftOwnedBy(perm, permOwner) : EMPTY_DRAFT;
+  const permLoading = !!permOwner && perm.roleId === permOwner && perm.loading;
   // 지울 역할의 퍼미션 변경은 저장하지 않으므로 세지 않는다(행취소하면 다시 센다).
   const pendingCnt = useMemo(() => (isDeletedRow ? 0 : pendingCount(draft)), [draft, isDeletedRow]);
   // 퍼미션을 불러오는 중이거나 저장 중이면 초안을 고치지 못하게 한다(응답·재조회가 덮어써 고친 것이 사라지지 않게).
@@ -586,7 +805,7 @@ export default function CommRoleMngPage() {
   /** 사용 안 함 확인 문구의 퍼미션 수 — 초안 기준(시안 lgRoleNext: roleScreens(DRAFT)). */
   const detailPermCnt = sysAdmin
     ? -1
-    : perm.roleId === selectedRoleId && selectedRoleId && !perm.loading && perm.error === null
+    : permOwner && perm.roleId === permOwner && !perm.loading && perm.error === null
       ? liveCount(draft)
       : Number(selected?.PERM_CNT ?? 0) || 0;
 
@@ -659,6 +878,27 @@ export default function CommRoleMngPage() {
     }
   }, []);
 
+  // ── 점검 불러오기(searchRoleCheck) — 목록을 불러올 때마다 함께. 실패해도 목록은 그대로 쓴다 ──
+  const checkSeq = useRef(0);
+  const loadChecks = useCallback(async (f: CommRoleMngFilters) => {
+    const seq = ++checkSeq.current;
+    setCheck((p) => ({ ...p, loading: true, error: false }));
+    const filtered = !!(f.edt_ROLE_ID || f.edt_ROLE_NM || f.cbo_USE_TP);
+    try {
+      // 조회 조건에 걸러진 역할의 이름도 「가장 비슷한 역할」 칸에 쓰므로 조건이 있으면 전체 이름을 따로 읽는다.
+      const [res, all] = await Promise.all([
+        apiSearchRoleCheck(),
+        filtered ? apiSearchCmRole(DEFAULT_FILTERS).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (seq !== checkSeq.current) return;
+      setCheck({ rows: res.checks, summary: res.summary[0], loading: false, error: false });
+      setExtraNames(new Map((all?.ds_main ?? []).map((r) => [String(r.ROLE_ID ?? ""), String(r.ROLE_NM ?? "")])));
+    } catch {
+      if (seq !== checkSeq.current) return;
+      setCheck({ ...NO_CHECK, error: true });
+    }
+  }, []);
+
   // ── search (action=search) ──
   /** 마지막 조회의 행(행취소 때 고친 값을 되돌린다). 분리 창으로 이어받은 행은 없다 → 상태만 지운다. */
   const origRef = useRef<Map<string, RoleGridRow>>(new Map());
@@ -678,6 +918,7 @@ export default function CommRoleMngPage() {
           nativeeditor_status: "" as RowStatus,
         }));
         setRows(list);
+        void loadChecks(f);
         origRef.current = new Map(list.map((r) => [getRowKey(r), r]));
         let picked: string | null = null;
         if (list.length > 0) {
@@ -705,7 +946,7 @@ export default function CommRoleMngPage() {
         setSearched(true);
       }
     },
-    [showMessage, setRows, setSelectedKey],
+    [showMessage, setRows, setSelectedKey, loadChecks],
   );
 
   const handleFilterChange = useCallback(
@@ -763,7 +1004,10 @@ export default function CommRoleMngPage() {
   }, [reloadAll, permChange, showMessage]);
 
   /** B-002 초기화 (fn_reset, xfdl:634) — 조회 조건만 비운다. */
-  const handleReset = useCallback(() => setFilters(DEFAULT_FILTERS), [setFilters]);
+  const handleReset = useCallback(() => {
+    setFilters(DEFAULT_FILTERS);
+    setCheckFilter("all");
+  }, [setFilters, setCheckFilter]);
 
   useEffect(() => {
     if (!selectedRoleId) return;
@@ -782,24 +1026,32 @@ export default function CommRoleMngPage() {
   // ── 이 역할의 퍼미션: 폴더 거르기 · 칩 ──
   const permFolderOpt = useMemo(() => folderFilterOptions(draft, menus), [draft, menus]);
   const permFolder = effectiveFolder(
-    permFolderPick.roleId === selectedRoleId ? permFolderPick.folder : "",
+    permFolderPick.roleId === permOwner ? permFolderPick.folder : "",
     permFolderOpt,
   );
   const permRows = useMemo(() => viewRows(draft, permFolder), [draft, permFolder]);
   const permCount = sysAdmin ? -1 : liveCount(draft);
 
   const handlePermFolderChange = useCallback(
-    (folder: string) => setPermFolderPick({ roleId: selectedRoleId, folder }),
-    [selectedRoleId],
+    (folder: string) => setPermFolderPick({ roleId: permOwner, folder }),
+    [permOwner],
   );
 
-  const updateDraft = useCallback((fn: (d: PermDraft) => PermDraft) => {
-    if (permBusyRef.current) return;
-    setPerm((p) => {
-      const d = fn(p.draft);
-      return d === p.draft ? p : { ...p, draft: d };
-    });
-  }, []);
+  const updateDraft = useCallback(
+    (fn: (d: PermDraft) => PermDraft) => {
+      if (permBusyRef.current || !permOwner) return;
+      setPerm((p) => {
+        // 저장 전 새 행은 아직 초안이 없을 수 있다 — 빈 초안에서 시작한다. 저장된 역할은 불러온 초안이 이 역할 것일 때만 고친다.
+        const isNew = permOwner.startsWith(NEW_OWNER_PREFIX);
+        if (p.roleId !== permOwner && !isNew) return p;
+        const cur = draftOwnedBy(p, permOwner);
+        const d = fn(cur);
+        if (d === cur) return p;
+        return { roleId: permOwner, draft: d, loading: false, error: null };
+      });
+    },
+    [permOwner],
+  );
   const handleBtnChange = useCallback(
     (objectId: string, next: string[]) => updateDraft((d) => setBtns(d, objectId, next)),
     [updateDraft],
@@ -818,20 +1070,21 @@ export default function CommRoleMngPage() {
   );
   const addFolderDefault = menus[0]?.MENU_ID ?? "";
   const addFolder =
-    addFolderPick.roleId === selectedRoleId && addFolderPick.folder ? addFolderPick.folder : addFolderDefault;
-  const objKey = `${selectedRoleId}|${addFolder}`;
+    addFolderPick.roleId === permOwner && addFolderPick.folder ? addFolderPick.folder : addFolderDefault;
+  const objKey = `${permOwner}|${addFolder}`;
 
   const objSeq = useRef(0);
   useEffect(() => {
-    if (!selectedRoleId || !addFolder || sysAdmin) return;
+    if (!permOwner || !addFolder || sysAdmin) return;
     const seq = ++objSeq.current;
-    const key = `${selectedRoleId}|${addFolder}`;
+    const key = `${permOwner}|${addFolder}`;
     // 조회 시작 표시 — effect 안 setState 는 의도된 동작이다.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setFolderObjs((p) => ({ scope: key, objs: p.scope === key ? p.objs : EMPTY_OBJS, loading: true, failed: false }));
     void (async () => {
       try {
-        const res = await apiSearchFolderObj(selectedRoleId, addFolder);
+        // 저장 전 새 행은 서버에 역할이 없다 — 역할 ID 를 비워 보낸다(이미 가진 퍼미션 없음).
+        const res = await apiSearchFolderObj(isNewRow ? "" : selectedRoleId, addFolder);
         if (seq !== objSeq.current) return;
         setFolderObjs({ scope: key, objs: res.objs ?? [], loading: false, failed: false });
       } catch (e) {
@@ -840,7 +1093,7 @@ export default function CommRoleMngPage() {
         setFolderObjs({ scope: key, objs: [], loading: false, failed: true });
       }
     })();
-  }, [selectedRoleId, addFolder, sysAdmin, objReload]);
+  }, [permOwner, isNewRow, selectedRoleId, addFolder, sysAdmin, objReload]);
 
   const folderObjList = folderObjs.scope === objKey ? folderObjs.objs : EMPTY_OBJS;
   const pickEmpty = pickEmptyMessage(folderObjs.scope === objKey && folderObjs.failed, folderObjList.length);
@@ -853,8 +1106,8 @@ export default function CommRoleMngPage() {
   }, [picks, objKey, pickable]);
 
   const handleAddFolderChange = useCallback(
-    (folder: string) => setAddFolderPick({ roleId: selectedRoleId, folder }),
-    [selectedRoleId],
+    (folder: string) => setAddFolderPick({ roleId: permOwner, folder }),
+    [permOwner],
   );
   const handlePickedChange = useCallback(
     (ids: string[]) =>
@@ -867,16 +1120,18 @@ export default function CommRoleMngPage() {
 
   const addObjs = useCallback(
     (objs: FolderObjRow[]) => {
-      if (objs.length === 0 || permBusyRef.current) return;
-      const roleId = selectedRoleId;
-      setPerm((p) =>
-        p.roleId === roleId ? { ...p, draft: addFromFolder(p.draft, objs, addLevel, menus, addFolder) } : p,
-      );
+      if (objs.length === 0 || permBusyRef.current || !permOwner) return;
+      const owner = permOwner;
+      setPerm((p) => {
+        if (p.roleId !== owner && !owner.startsWith(NEW_OWNER_PREFIX)) return p;
+        const cur = draftOwnedBy(p, owner);
+        return { roleId: owner, draft: addFromFolder(cur, objs, addLevel, menus, addFolder), loading: false, error: null };
+      });
       setPicks({ scope: objKey, ids: [] });
       // 추가한 줄이 보이게 거르기를 그 폴더(또는 모든 폴더)로 둔다.
-      setPermFolderPick({ roleId, folder: "*" });
+      setPermFolderPick({ roleId: owner, folder: "*" });
     },
-    [selectedRoleId, addLevel, menus, addFolder, objKey],
+    [permOwner, addLevel, menus, addFolder, objKey],
   );
   const handleAddPicked = useCallback(() => {
     const ids = new Set(pickedIds);
@@ -953,32 +1208,25 @@ export default function CommRoleMngPage() {
         apply();
       } else {
         // 행삭제 — 쓰는 역할·SYSADMIN 은 막는다(perm-crudfix c4, 서버 ROLE_IN_USE 와 같은 기준). 옛 동작 = 「역할 0건 저장」으로 조용히 끝남
-        const newKeys = new Set(newData.map((r) => getRowKey(r as GridRow)));
-        for (const r of rows) {
-          if (newKeys.has(getRowKey(r))) continue;
-          const why = roleDeleteBlock(r);
-          if (why) {
-            setError(why);
-            return;
-          }
+        // 점검 조건으로 가려진 행은 그리드에 없다 — 지운 것으로 보지 않고 그대로 둔다(applyRowDelete).
+        const shownKeys = new Set(gridRows.map((r) => getRowKey(r)));
+        const res = applyRowDelete(rows, shownKeys, newData as RoleGridRow[], getRowKey);
+        if (res.block) {
+          setError(res.block);
+          return;
         }
-        setRows((prev) => {
-          const removed = prev.filter((r) => !newKeys.has(getRowKey(r)));
-          const kept = newData as RoleGridRow[];
-          const deleted = removed
-            .filter((r) => r.nativeeditor_status !== "inserted")
-            .map((r) => ({ ...r, nativeeditor_status: "deleted" as RowStatus }));
-          return [...kept, ...deleted];
-        });
+        setRows(res.next);
       }
     },
-    [rows, setRows, setSelectedKey, showMessage],
+    [rows, gridRows, setRows, setSelectedKey, showMessage],
   );
 
   // ── 권한 작업대에서 열기(dmes:open-with, f7) — 첫 조회가 끝난 뒤 받은 역할을 고르거나 새 역할 행을 연다 ──
   useOpenWith(
     "commRoleMng",
     (ow, attempt) => {
+      // 작업대의 「역할 관리에서 정리」 바로 가기 = 「점검」 탭을 연다(A13).
+      if (ow.from === "commPermBench") setSideTab("check");
       const dirty = pendingRef.current > 0 || rows.some((r) => r.nativeeditor_status) || !!detailRef.current?.isDirty();
       const step = openWithStep(ow, rows, getRowKey, attempt, dirty);
       if (step.kind === "new") return void handleDataChange([{ __gridTempId: `__new_ow_${ow.at}` }], `__new_ow_${ow.at}`);
@@ -1000,7 +1248,76 @@ export default function CommRoleMngPage() {
     [setRows],
   );
 
-  // ── 저장 (B-003): 역할 마스터(save) → 퍼미션(saveCmRoleMap) → 재조회 ──
+  // ── 저장 (B-003): [비슷함 확인(A3)] → 역할 마스터(save) → 퍼미션(saveCmRoleMap) → 재조회 ──
+  /** 저장 한 번에 필요한 값(저장 사유 창에서 이어 갈 때 다시 계산하지 않는다). */
+  interface SaveCtx {
+    effective: RoleGridRow[];
+    masterDirty: boolean;
+    permSave: ReturnType<typeof saveRows>;
+    keepRoleId: string;
+    permRoleId: string;
+  }
+
+  const executeSave = useCallback(
+    async (ctx: SaveCtx, simReason?: string) => {
+      const { effective, masterDirty, permSave, keepRoleId, permRoleId } = ctx;
+      setIsSaving(true);
+      setError(null);
+      let roleCnt: number | null = null;
+      let savedRoles: RoleRow[] | undefined;
+      let permRes: { cnt_merge?: number; cnt_delete?: number } | null = null;
+      try {
+        if (masterDirty) {
+          const payload = effective
+            .filter((r) => r.nativeeditor_status)
+            .map((r) => ({
+              ...stripInternal(r),
+              rowStatus: r.nativeeditor_status,
+            })) as unknown as CommRoleMngRow[];
+          const res = await apiSaveCmRole(payload);
+          roleCnt = res.cnt_merge ?? 0;
+          savedRoles = res.ds_main;
+        }
+        let permErr: string | null = null;
+        if (permSave.length > 0) {
+          try {
+            permRes = await apiSaveCmRoleMap(permRoleId, permSave, simReason);
+          } catch (e) {
+            const code = (e as BusinessError | undefined)?.code;
+            const raw = e instanceof Error && e.message.trim() ? e.message : "퍼미션 저장 실패";
+            const msg = (code ?? errorCodeOf(raw)).startsWith("PERM_SIM_")
+              ? checkErrorText(raw, code)
+              : permSaveErrorText(raw, code);
+            permErr = roleCnt !== null ? `역할은 저장했지만 퍼미션은 저장하지 못했습니다.\n${msg}` : msg;
+          }
+        }
+        if (roleCnt === null && !permRes) {
+          // 아무것도 저장하지 못했다 — 다시 조회하지 않고 초안을 남겨 고칠 수 있게 한다.
+          setError(permErr);
+          return;
+        }
+        showMessage({ message: saveDoneMessage(roleCnt, permRes) });
+        // 권한 작업대·역할 그룹·사용자 관리 등 다른 탭이 다음에 보일 때 다시 읽게 알린다.
+        permChange.notify();
+        // 현재 조건으로 다시 조회하고 보던 역할을 유지한다(집계 칸 · 점검 칸이 바뀐다).
+        const kept = await loadList(filters, { preferRoleId: keepRoleId || undefined, silent: true, saved: savedRoles });
+        // loadList 가 오류를 지우므로 퍼미션 저장 실패는 재조회 뒤에 보인다.
+        if (permErr) setError(permErr);
+        // 같은 역할이 남으면 ROLE_ID 가 그대로라 퍼미션 조회 effect 가 돌지 않는다 → 퍼미션을 저장했을 때만 직접 다시 부른다.
+        // 다른 역할로 바뀌었으면(새 역할 포함) effect 가 부른다. 퍼미션 저장이 실패하면 초안을 남겨 고칠 수 있게 한다.
+        if (permRes && kept && kept === selectedRoleId) {
+          await loadRoleDetail(kept);
+          setObjReload((n) => n + 1);
+        }
+      } catch (e) {
+        setError(bizErrorText(e, "저장 실패 하였습니다."));
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [selectedRoleId, filters, loadList, loadRoleDetail, showMessage, permChange],
+  );
+
   const handleSave = useCallback(async () => {
     // 아직 blur 가 안 일어난 입력까지 반영한다(저장 단추는 패널 밖에 있다).
     const detailDraft = detailRef.current?.getDraft() ?? null;
@@ -1008,8 +1325,11 @@ export default function CommRoleMngPage() {
     detailRef.current?.commit();
     const effective = detailDraft && detailDirty ? applyRoleDraft(rows, detailDraft, getRowKey) : rows;
     const masterDirty = effective.some((r) => r.nativeeditor_status);
+    // 새 행은 ROLE_ID 가 상세 초안에서 합성되므로 반영 전 초안을 먼저 본다.
+    const keepRoleId = String((detailDraft && detailDirty ? detailDraft.ROLE_ID : selected?.ROLE_ID) ?? "");
+    const permRoleId = isNewRow ? keepRoleId.trim() : selectedRoleId;
     const permSave =
-      selectedRoleId && !sysAdmin && !isDeletedRow && !permLoadFailed ? saveRows(selectedRoleId, draft) : [];
+      permRoleId && !sysAdmin && !isDeletedRow && !permLoadFailed ? saveRows(permRoleId, draft) : [];
     if (!masterDirty && permSave.length === 0) {
       setError("저장할 데이터가 없습니다.");
       return;
@@ -1047,61 +1367,177 @@ export default function CommRoleMngPage() {
       return;
     }
 
-    setIsSaving(true);
-    setError(null);
-    // 새 행은 ROLE_ID 가 상세 초안에서 합성되므로 반영 전 초안을 먼저 본다.
-    const keepRoleId = String((detailDraft && detailDirty ? detailDraft.ROLE_ID : selected?.ROLE_ID) ?? "");
-    let roleCnt: number | null = null;
-    let savedRoles: RoleRow[] | undefined;
-    let permRes: { cnt_merge?: number; cnt_delete?: number } | null = null;
-    try {
-      if (masterDirty) {
-        const payload = effective
-          .filter((r) => r.nativeeditor_status)
-          .map((r) => ({
-            ...stripInternal(r),
-            rowStatus: r.nativeeditor_status,
-          })) as unknown as CommRoleMngRow[];
-        const res = await apiSaveCmRole(payload);
-        roleCnt = res.cnt_merge ?? 0;
-        savedRoles = res.ds_main;
+    const ctx: SaveCtx = { effective, masterDirty, permSave, keepRoleId, permRoleId };
+    // 비슷함 확인(A3) — 역할 마스터를 저장하기 전에 한다. 같으면 아무것도 보내지 않고, 비슷하면 사유를 받는다.
+    // 확인 호출이 실패하면 막지 않는다(서버 saveCmRoleMap 이 같은 규칙으로 다시 검사한다).
+    let sim: CheckPermsSummary | null = null;
+    const checkRows = permSave.length > 0 ? checkPermRows(draft) : [];
+    if (checkRows.length > 0) {
+      setIsSaving(true);
+      try {
+        const r = await apiCheckRolePerms({ roleId: isNewRow ? undefined : permRoleId, perms: checkRows });
+        sim = r.summary[0] ?? null;
+      } catch {
+        sim = null;
+      } finally {
+        setIsSaving(false);
       }
-      let permErr: string | null = null;
-      if (permSave.length > 0) {
-        try {
-          permRes = await apiSaveCmRoleMap(selectedRoleId, permSave);
-        } catch (e) {
-          const msg = permSaveErrorText(
-            e instanceof Error && e.message.trim() ? e.message : "퍼미션 저장 실패",
-            (e as BusinessError | undefined)?.code,
-          );
-          permErr = roleCnt !== null ? `역할은 저장했지만 퍼미션은 저장하지 못했습니다.\n${msg}` : msg;
-        }
-      }
-      if (roleCnt === null && !permRes) {
-        // 아무것도 저장하지 못했다 — 다시 조회하지 않고 초안을 남겨 고칠 수 있게 한다.
-        setError(permErr);
-        return;
-      }
-      showMessage({ message: saveDoneMessage(roleCnt, permRes) });
-      // 권한 작업대·역할 그룹·사용자 관리 등 다른 탭이 다음에 보일 때 다시 읽게 알린다.
-      permChange.notify();
-      // 현재 조건으로 다시 조회하고 보던 역할을 유지한다(집계 칸이 바뀐다).
-      const kept = await loadList(filters, { preferRoleId: keepRoleId || undefined, silent: true, saved: savedRoles });
-      // loadList 가 오류를 지우므로 퍼미션 저장 실패는 재조회 뒤에 보인다.
-      if (permErr) setError(permErr);
-      // 같은 역할이 남으면 ROLE_ID 가 그대로라 퍼미션 조회 effect 가 돌지 않는다 → 퍼미션을 저장했을 때만 직접 다시 부른다.
-      // 다른 역할로 바뀌었으면 effect 가 부른다. 퍼미션 저장이 실패하면 초안을 남겨 고칠 수 있게 한다.
-      if (permRes && kept && kept === selectedRoleId) {
-        await loadRoleDetail(kept);
-        setObjReload((n) => n + 1);
-      }
-    } catch (e) {
-      setError(bizErrorText(e, "저장 실패 하였습니다."));
-    } finally {
-      setIsSaving(false);
     }
-  }, [rows, selectedRoleId, sysAdmin, isDeletedRow, permLoadFailed, draft, selected, filters, loadList, loadRoleDetail, showMessage, permChange]);
+    const gate = saveGate(sim, nameOf, isNewRow, permRoleId);
+    if (gate.kind === "block") {
+      setSideTab("check");
+      setError(gate.message);
+      return;
+    }
+    if (gate.kind === "ask") {
+      setSideTab("check");
+      setSimAsk({
+        message: gate.message,
+        maxLen: gate.maxLen,
+        compareRoleId: gate.compareRoleId,
+        run: (reason) => executeSave(ctx, reason),
+      });
+      return;
+    }
+    await executeSave(ctx);
+  }, [rows, selectedRoleId, isNewRow, sysAdmin, isDeletedRow, permLoadFailed, draft, selected, nameOf, executeSave]);
+
+  // ── 점검 탭: 순위 · 저장 전 확인 · 중복 지도 · 작업 버튼 ──
+  const checkRight = canDoButton(rbac, "commRoleMng", "searchRoleCheck");
+  const canKeep = canDoButton(rbac, "commRoleMng", "saveCleanState");
+  const selectedCheck = !isNewRow && selectedRoleId ? (checkMap.get(selectedRoleId) ?? null) : null;
+
+  // 한 역할 대 전체 순위(고른 저장된 역할, 「점검」 탭을 볼 때만)
+  const rankSeq = useRef(0);
+  useEffect(() => {
+    if (sideTab !== "check" || !selectedRoleId || sysAdmin || !checkRight) return;
+    const seq = ++rankSeq.current;
+    void (async () => {
+      try {
+        const res = await apiSearchRoleRank(selectedRoleId, 20);
+        if (seq === rankSeq.current) setRank({ roleId: selectedRoleId, rows: res.rank, loading: false, error: false });
+      } catch {
+        if (seq === rankSeq.current) setRank({ roleId: selectedRoleId, rows: [], loading: false, error: true });
+      }
+    })();
+  }, [sideTab, selectedRoleId, sysAdmin, checkRight, check.rows]);
+  const rankFor: RankState = rank.roleId === selectedRoleId ? rank : NO_RANK;
+  const rankLoading = !!selectedRoleId && sideTab === "check" && rank.roleId !== selectedRoleId;
+
+  // 저장 전 확인 — 퍼미션을 바꿀 때마다(300 ms 늦춤) checkRolePerms. 0줄이면 서버를 부르지 않는다.
+  const preActive = !!selected && !isDeletedRow && !sysAdmin && !permLoadFailed && !permLoading && !!permOwner && (isNewRow || pendingCnt > 0);
+  const preRows = useMemo(() => (preActive ? checkPermRows(draft) : []), [preActive, draft]);
+  const preSig = useMemo(
+    () => (preActive && preRows.length > 0 ? JSON.stringify([isNewRow ? "" : selectedRoleId, preRows]) : ""),
+    [preActive, preRows, isNewRow, selectedRoleId],
+  );
+  const preSeq = useRef(0);
+  useEffect(() => {
+    if (!preSig) return;
+    const t = setTimeout(() => {
+      const seq = ++preSeq.current;
+      void apiCheckRolePerms({ roleId: isNewRow ? undefined : selectedRoleId, perms: preRows }).then(
+        (r) => {
+          if (seq === preSeq.current) setPre({ sig: preSig, summary: r.summary[0] ?? null, rank: r.rank, error: null });
+        },
+        (e: unknown) => {
+          if (seq === preSeq.current) setPre({ sig: preSig, summary: null, rank: [], error: checkErrorText(e instanceof Error ? e.message : "") });
+        },
+      );
+    }, CHECK_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [preSig, preRows, isNewRow, selectedRoleId]);
+  const preState = useMemo<PreCheckState | null>(() => {
+    if (!preActive) return null;
+    const empty = preRows.length === 0;
+    const summary = empty ? EMPTY_PERMS_SUMMARY : pre.summary;
+    const fresh = pre.sig === preSig;
+    return {
+      isNew: isNewRow,
+      loading: !empty && !fresh,
+      error: !empty && fresh ? pre.error : null,
+      verdict: verdictView(summary, nameOf, isNewRow),
+      bestRoleId: summary?.BEST_ROLE_ID ?? null,
+      bestPct: summary?.BEST_PCT ?? null,
+      rank: empty ? [] : pre.rank,
+    };
+  }, [preActive, preRows, pre, preSig, isNewRow, nameOf]);
+
+  /** 「점검」 탭 이름 — 저장 전 확인이 경고 · 막음이면 표시를 붙여 다른 탭을 보고 있어도 알아챈다. 아니면 할 일 수. */
+  const preFlag = preState?.verdict && (preState.verdict.blocks || preState.verdict.tone === "warn" || preState.verdict.tone === "bad");
+  const checkTabLabel = preFlag ? "점검 ⚠" : check.summary && check.summary.TODO_CNT > 0 ? `점검 (${check.summary.TODO_CNT})` : "점검";
+
+  // 중복 지도 — 지도 보기일 때만 읽는다(폴더 고르기 · 점검 다시 읽을 때 새로)
+  const mapSeq = useRef(0);
+  useEffect(() => {
+    if (listView !== "map" || !checkRight) return;
+    const seq = ++mapSeq.current;
+    const key = mapFolder;
+    // 읽기 시작 표시 — effect 안 setState 는 의도된 동작이다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMapState((p) => ({ key, data: p.key === key ? p.data : null, loading: true, error: false }));
+    void (async () => {
+      try {
+        const res = await apiSearchRoleMap({ folderId: mapFolder || undefined });
+        if (seq === mapSeq.current) setMapState({ key, data: res, loading: false, error: false });
+      } catch {
+        if (seq === mapSeq.current) setMapState({ key, data: null, loading: false, error: true });
+      }
+    })();
+  }, [listView, mapFolder, checkRight, check.rows]);
+
+  const mapFolderOptions = useMemo(
+    () => [{ value: "", label: "모든 폴더" }, ...menus.map((m) => ({ value: m.MENU_ID, label: m.MENU_PATH || m.MENU_NM || m.MENU_ID }))],
+    [menus],
+  );
+
+  /** 비교 · 합치기 · 사용 안 함 · 나누기 창은 C 부품(L5)을 붙일 때 열린다. 지금은 알림만. */
+  const handleCompare = useCallback(
+    () => showMessage({ message: NOT_YET_MSG, toast: true }),
+    [showMessage],
+  );
+  const handlePair = useCallback(
+    () => showMessage({ message: NOT_YET_MSG, toast: true }),
+    [showMessage],
+  );
+  const actionBlock = useCallback(
+    (id: CheckActionId): string | null => {
+      if (id === "keep") return canKeep ? null : NO_RIGHT_MSG;
+      return NOT_YET_MSG;
+    },
+    [canKeep],
+  );
+  const handleAction = useCallback(
+    (id: CheckActionId) => {
+      if (id === "keep") setKeepAsk(selectedRoleId || null);
+      else showMessage({ message: NOT_YET_MSG, toast: true });
+    },
+    [selectedRoleId, showMessage],
+  );
+  const handleKeepSubmit = useCallback(
+    async (reason: string) => {
+      const roleId = keepAsk;
+      if (!roleId) return;
+      try {
+        await apiSaveCleanState({ roleId, state: "KEEP", reason });
+      } catch (e) {
+        setError(checkErrorText(e instanceof Error ? e.message : "", (e as BusinessError | undefined)?.code));
+        throw e;
+      }
+      void loadChecks(filters);
+    },
+    [keepAsk, filters, loadChecks],
+  );
+  const handleUndo = useCallback(async () => {
+    if (!selectedRoleId) return;
+    try {
+      await apiSaveCleanState({ roleId: selectedRoleId, state: "UNDO" });
+      void loadChecks(filters);
+    } catch (e) {
+      setError(checkErrorText(e instanceof Error ? e.message : "", (e as BusinessError | undefined)?.code));
+    }
+  }, [selectedRoleId, filters, loadChecks]);
+  const handleUndoClick = useCallback(() => void handleUndo(), [handleUndo]);
 
   const pageButtons = useMemo<PageButton[]>(
     () => [
@@ -1162,14 +1598,50 @@ export default function CommRoleMngPage() {
           value={filters.cbo_USE_TP}
           onChange={(v) => handleFilterChange("cbo_USE_TP", v)}
         />
+        <SearchField
+          label="점검"
+          name="CHECK"
+          meta={false}
+          type="select"
+          options={CHECK_FILTER_OPTIONS}
+          value={checkFilter}
+          onChange={(v) => setCheckFilter(v as CheckFilter)}
+        />
       </SearchArea>
+
+      {check.summary ? (
+        <div
+          aria-label="정리할 것"
+          style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 10px", border: "1px solid var(--color-border)", borderRadius: 4, flexWrap: "wrap" }}
+        >
+          <b>정리할 것</b>
+          <span>
+            할 일 <b>{check.summary.TODO_CNT}</b>건 · 이번 분기 <b style={{ color: "var(--color-success)" }}>{check.summary.QTR_DONE_CNT}</b>건 끝냄
+          </span>
+          <span
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={check.summary.QTR_PCT}
+            aria-label="이번 분기 진행률"
+            style={{ display: "inline-block", width: 160, height: 8, background: "var(--color-border)", borderRadius: 4, overflow: "hidden" }}
+          >
+            <i style={{ display: "block", height: "100%", width: `${check.summary.QTR_PCT}%`, background: "var(--color-success)" }} />
+          </span>
+          <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-xs)" }}>{bandNote(check.summary)}</span>
+          <span style={{ flex: 1 }} />
+          <Button size="sm" onClick={() => setCheckFilter("todo")} disabled={checkFilter === "todo"}>
+            정리할 것만 보기
+          </Button>
+        </div>
+      ) : null}
 
       {/* 위 = 역할 목록 + 상세, 아래 = 이 역할의 퍼미션 + 메뉴에서 오브젝트 추가 */}
       <ContentBody root direction="column" resizable storageKey="mcm.csa.commRoleMng">
         <ContentBody resizable storageKey="mcm.csa.commRoleMng.top">
           <ContentPanel>
             <RoleListPanel
-              rows={rows}
+              rows={gridRows}
               count={visibleCount}
               selectedKey={selectedKey}
               isSearching={isSearching}
@@ -1177,9 +1649,36 @@ export default function CommRoleMngPage() {
               onSelect={requestSelect}
               onDataChange={handleDataChange}
               onRowCancel={handleRowCancel}
+              view={listView}
+              onViewChange={setListView}
+              mapNode={
+                <RoleMapView
+                  data={mapState.data}
+                  loading={mapState.loading}
+                  error={mapState.error || !checkRight}
+                  nameOf={nameOf}
+                  folderOptions={mapFolderOptions}
+                  folder={mapFolder}
+                  onFolderChange={setMapFolder}
+                  onPair={handlePair}
+                />
+              }
             />
           </ContentPanel>
           <ContentPanel width={480} scrollY>
+            <div style={{ padding: "4px 0" }}>
+              <SegmentedControl
+                value={sideTab}
+                onChange={(v) => setSideTab(v === "check" ? "check" : "detail")}
+                options={[
+                  { value: "detail", label: "상세 정보" },
+                  { value: "check", label: checkTabLabel },
+                ]}
+                ariaLabel="오른쪽 탭"
+              />
+            </div>
+            {/* 두 탭을 모두 그려 둔다 — 상세 입력 초안(useDetailDraft)이 탭을 바꿔도 사라지지 않게. */}
+            <div hidden={sideTab !== "detail"}>
             <RoleDetailPanel
               selected={selected}
               groups={groupsValid ? groupInfo.groups : EMPTY_GROUPS}
@@ -1191,6 +1690,25 @@ export default function CommRoleMngPage() {
               onCommit={handleDetailCommit}
               onOpenBench={handleOpenBench}
             />
+            </div>
+            <div hidden={sideTab !== "check"}>
+              <RoleCheckPanel
+                roleName={String(selected?.ROLE_NM || selected?.ROLE_ID || "")}
+                nameOf={nameOf}
+                mode={!selected || isDeletedRow ? "none" : sysAdmin ? "sys" : preState ? "pre" : "saved"}
+                check={selectedCheck}
+                checkLoading={check.loading}
+                checkError={check.error || !checkRight}
+                rank={rankFor.rows}
+                rankLoading={rankLoading}
+                rankError={rankFor.error}
+                pre={preState}
+                actionBlock={actionBlock}
+                onAction={handleAction}
+                onCompare={handleCompare}
+                onUndo={handleUndoClick}
+              />
+            </div>
           </ContentPanel>
         </ContentBody>
 
@@ -1242,6 +1760,22 @@ export default function CommRoleMngPage() {
         </ContentBody>
       </ContentBody>
 
+      {keepAsk ? (
+        <RoleKeepModal roleName={nameOf(keepAsk)} onSubmit={handleKeepSubmit} onClose={() => setKeepAsk(null)} />
+      ) : null}
+      {simAsk ? (
+        <SimReasonModal
+          message={simAsk.message}
+          maxLen={simAsk.maxLen}
+          compareRoleId={simAsk.compareRoleId}
+          onCompare={() => {
+            setSimAsk(null);
+            handleCompare();
+          }}
+          onSubmit={simAsk.run}
+          onClose={() => setSimAsk(null)}
+        />
+      ) : null}
       <ErrorModal message={error} onClose={() => setError(null)} />
     </PageLayout>
   );

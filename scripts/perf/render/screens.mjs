@@ -281,7 +281,7 @@ export const SCREENS = [
     autoSearchAtEntry: true,
   },
   {
-    // perm-fe-b 새 설계(d02b2254f). 진입 호출 = lov·searchCmRoleMap·searchRoleGroups·searchFolderObj 4건(둘은 Promise.all).
+    // perm-fe-b 새 설계(d02b2254f). 진입 호출 = lov·searchCmRoleMap·searchRoleGroups·searchFolderObj 4건(둘은 Promise.all) + 5단계 점검 searchRoleCheck 1건(목록 조회마다, 「점검」 탭을 열면 searchRoleRank 1건 더, 「중복 지도」 보기에서 searchRoleMap).
     id: "commRoleMng",
     label: "역할 관리",
     trail: [/^공통관리$/, /^시스템관리$/, /^역할 관리$/],

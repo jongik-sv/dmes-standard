@@ -637,3 +637,34 @@ export function roleDeleteBlock(r: RoleLikeRow & { GROUP_CNT?: unknown; PERM_CNT
   if (groups > 0 || perms > 0) return `「${id}」 역할은 퍼미션 ${perms}건·그룹 ${groups}개에서 쓰는 역할이라 지울 수 없습니다. 퍼미션과 그룹 연결을 먼저 빼세요.`;
   return null;
 }
+
+/**
+ * 행삭제 결과 계산(목록 그리드 → 역할 행). 그리드가 준 newData 는 「보이는 행」에서 지운 것을 뺀 목록이다.
+ * 점검 조건으로 가려진 행(shownKeys 에 없음)은 그리드에 없었으니 지운 것으로 보지 않고 그대로 둔다 — 저장 때 지워지지 않게.
+ * 지울 수 없는 행(쓰는 역할 · SYSADMIN)이 있으면 block 에 이유를 주고 목록은 바꾸지 않는다.
+ * 보이는 행 중 빠진 행: 새 행(inserted)은 사라지고, 저장된 행은 deleted 로 표시해 목록 끝에 붙인다.
+ */
+export function applyRowDelete<T extends RoleLikeRow & { GROUP_CNT?: unknown; PERM_CNT?: unknown }>(
+  rows: readonly T[],
+  shownKeys: ReadonlySet<string>,
+  newData: readonly T[],
+  keyOf: (r: T) => string,
+): { block: string | null; next: T[] } {
+  const newKeys = new Set(newData.map(keyOf));
+  const nextByKey = new Map(newData.map((r) => [keyOf(r), r]));
+  const removed = rows.filter((r) => shownKeys.has(keyOf(r)) && !newKeys.has(keyOf(r)));
+  for (const r of removed) {
+    const why = roleDeleteBlock(r);
+    if (why) return { block: why, next: rows as T[] };
+  }
+  const kept = rows.flatMap((r) => {
+    const k = keyOf(r);
+    if (!shownKeys.has(k)) return [r];
+    const n = nextByKey.get(k);
+    return n ? [n] : [];
+  });
+  const deleted = removed
+    .filter((r) => r.nativeeditor_status !== "inserted")
+    .map((r) => ({ ...r, nativeeditor_status: "deleted" }) as T);
+  return { block: null, next: [...kept, ...deleted] };
+}
