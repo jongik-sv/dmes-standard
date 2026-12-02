@@ -2,6 +2,7 @@ import type React from "react";
 import type { ColDef } from "ag-grid-community";
 import type { AgDataGridExcelExport } from "./AgDataGridExcel";
 import type { GridPersonalize } from "./grid-personalize";
+import type { GridRangePasteResult } from "./grid-range-clipboard";
 
 export interface GridColumn {
   key: string;
@@ -256,6 +257,29 @@ export interface AgDataGridProps {
     oldValue: unknown;
     row: Record<string, unknown>;
   }) => void;
+  /**
+   * 범위 붙여넣기·여러 칸 지우기(`cellRangeClipboard`)로 바뀐 칸을 한 번에 받는다. 주면 그 칸들은 `onCellValueChanged` 로 따로 오지 않는다 —
+   * 큰 표를 들고 있는 화면이 상태를 한 번에 고치게 한다. 주지 않으면 칸마다 `onCellValueChanged` 가 온다(React 는 한 번에 다시 그린다).
+   * 값이 실제로 바뀐 칸만 담는다. 모양은 `onCellValueChanged` 인자와 같다.
+   */
+  onCellValuesChanged?: (
+    changes: { rowKey: string | number; field: string; newValue: unknown; oldValue: unknown; row: Record<string, unknown> }[]
+  ) => void;
+  /**
+   * 엑셀처럼 칸 범위를 골라 복사·붙여넣기 한다(기본 false, 2026-12-02). 켜면:
+   * - 칸을 누르고 끌기·Shift+클릭·Shift+화살표로 범위를 고르고(편집 중이 아닐 때), 그냥 누르면 한 칸, Esc 는 범위를 지운다. 범위는 지금 보이는
+   *   행 순서(정렬·필터 뒤)와 보이는 데이터 열 순서(열 그룹은 잎 열)를 따른다. 행 선택 체크박스·행번호·`rowDragField` 열은 범위에 넣지 않는다.
+   * - Ctrl/Cmd+C 는 범위(없으면 포커스 칸)를 TSV 로 복사한다. 값은 칸의 원래 값이다. 코드→라벨(`cellEditorValueLabels`) 칸은 보이는 라벨,
+   *   숫자 천 단위 쉼표 같은 표시 서식은 넣지 않는다.
+   * - Ctrl/Cmd+V 는 범위 왼쪽 위 칸부터 붙인다(엑셀 TSV·큰따옴표 칸을 읽는다). 붙일 글이 1칸이면 범위 전체를 채운다. 표 끝을 넘는 행·열은
+   *   버리고(행을 만들지 않는다) `onRangePaste` 로 알린다. 편집할 수 없는 칸은 건너뛴다.
+   * - 여러 칸 범위에서 Delete·Backspace 는 편집 가능한 칸을 비운다. 한 칸이면 예전처럼 편집을 연다.
+   * - 셀 글자 끌어 고르기(enableCellTextSelection)는 끈다 — 끌기는 범위 고르기다.
+   * 값은 사용자가 칸을 고친 것과 같은 경로(행 수정 표시·검증·`onCellValueChanged`/`onCellValuesChanged`)로 들어간다.
+   */
+  cellRangeClipboard?: boolean;
+  /** `cellRangeClipboard` 붙여넣기 결과(넣은 칸·건너뛴 칸·표 끝을 넘어 버린 행·열 수). 안내 문구는 `pasteCutMessage(result)`. */
+  onRangePaste?: (result: GridRangePasteResult) => void;
   /** 한 번 클릭으로 편집 시작 (기본 false — 더블클릭으로 진입). */
   singleClickEdit?: boolean;
   /**

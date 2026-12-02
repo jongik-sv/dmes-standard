@@ -92,6 +92,30 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
     expect(c).toContain("UNREACHABLE:WARNING:2/1");
   });
 
+  // 그리드 범위 붙여넣기(cellRangeClipboard) — 여러 칸을 한 동작으로 고친다. 칸마다 editCell 을 돈 것과 같은 결과이고, 기본 행 조건 칸·바뀌지 않는 칸은 건너뛴다.
+  it("editCells 는 칸마다 editCell·editNote 를 차례로 돈 것과 같고, 바뀐 칸이 없으면 같은 상태를 돌려준다", () => {
+    const edits = [
+      { rowId: 1, varId: 4, key: "val" as const, value: "S" },
+      { rowId: 2, varId: 5, key: "val" as const, value: "2.5" },
+      { rowId: 4, varId: 3, key: "left" as const, value: "X" },
+      { rowId: 2, note: "메모" },
+    ];
+    const batch = run(s0, { type: "editCells", edits });
+    const seq = run(
+      s0,
+      { type: "editCell", rowId: 1, varId: 4, key: "val", value: "S" },
+      { type: "editCell", rowId: 2, varId: 5, key: "val", value: "2.5" },
+      { type: "editCell", rowId: 4, varId: 3, key: "left", value: "X" },
+      { type: "editNote", rowId: 2, value: "메모" },
+    );
+    expect(tableStoredRows(batch)).toEqual(tableStoredRows(seq));
+    expect(batch.rows[2]).toBe(s0.rows[2]);
+    expect(batch.rows[3]).toBe(s0.rows[3]);
+    expect(isDirty(batch)).toBe(true);
+    // 기본 행 조건 칸만 고치려 하면 아무것도 바뀌지 않는다.
+    expect(run(s0, { type: "editCells", edits: [{ rowId: 4, varId: 1, key: "left", value: "9" }] })).toBe(s0);
+  });
+
   // D-133 — 적중 정책은 이 화면에서 고르고 표와 함께 저장한다(D-105 (4) 번복). 표 편집과 한 묶음이라 즉시 검사·dirty·되돌리기에 든다.
   it("적중 정책을 바꾸면 즉시 검사가 새 정책으로 돌고(UNIQUE 겹침 = 오류) dirty 가 된다", () => {
     const overlap = run(s0, { type: "editCell", rowId: 2, varId: 3, key: "left", value: "A" });
@@ -761,6 +785,50 @@ describe("DecisionTableCard 렌더", () => {
     await settleGrid(container);
     expect(cellOf(2).querySelector("input")).toBeNull();
     expect(cellOf(2).textContent).toBe("Z9");
+  });
+
+  // 2026-12-02 — 그리드 cellRangeClipboard: 2x2 TSV 를 붙이면 칸이 바뀌고 저장 안 한 변경이 되며, 저장 요청에 실린다(표 상태 한 번 갱신).
+  it("엑셀에서 복사한 2x2 를 결과 칸에 붙여 넣으면 칸이 바뀌고 저장 안 한 변경이 된다", async () => {
+    await renderCard(draftView("e2e_mdm_steward"));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    expect(visibleText(container)).not.toContain("저장 안 한 변경");
+    const start = cellOf(1, "c4_val");
+    expect([start.textContent, cellOf(1, "c5_val").textContent]).toEqual(["A", "1.05"]);
+    // 칸을 누른 뒤(편집이 열리면 Esc 로 닫는다) Ctrl+V — 브라우저가 숨은 textarea 로 낼 paste 이벤트를 흉내 낸다.
+    await act(async () => {
+      start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      start.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    await settleGrid(container);
+    await act(async () => {
+      start.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", ctrlKey: true, bubbles: true, cancelable: true }));
+      const sink = container.querySelector<HTMLTextAreaElement>('[data-testid="grid-clipboard-sink"]')!;
+      const ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { getData: () => "S\t2.5\r\nT\t3.5\r\n" } });
+      sink.dispatchEvent(ev);
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c4_val").textContent, cellOf(1, "c5_val").textContent, cellOf(2, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual([
+      "S",
+      "2.5",
+      "T",
+      "3.5",
+    ]);
+    expect(container.querySelector('[data-testid="dt-dirty"]')).not.toBeNull();
+    await act(async () => {
+      findButton(container, "표 저장").click();
+    });
+    await flush();
+    const body = saveBodies[0] as { grids: { rows: { rows: Array<{ rowId: number; cells: string }> } } };
+    const cellsOf = (rowId: number) => JSON.parse(body.grids.rows.rows.find((r) => r.rowId === rowId)!.cells) as Record<string, { val?: string }>;
+    expect([cellsOf(1)["4"].val, cellsOf(1)["5"].val, cellsOf(2)["4"].val, cellsOf(2)["5"].val]).toEqual(["S", "2.5", "T", "3.5"]);
+    // 되돌리기로 원래 값.
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual(["A", "1.00"]);
   });
 
   // D-160 — 1 타입 코드 조건 칸: IN·NOT IN 은 쉼표 목록(조각 단위 거르기·고르기), IN 카테고리는 카테고리 목록.

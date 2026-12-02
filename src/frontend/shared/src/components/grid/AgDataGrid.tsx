@@ -41,6 +41,7 @@ import { useGridScreenContext } from "./useGridScreenContext";
 import { useGridEditing, useGridRowClass } from "./useGridEditing";
 import { useGridAutoSize } from "./useGridAutoSize";
 import { useGridCarry } from "./useGridCarry";
+import { useGridRangeClipboard } from "./useGridRangeClipboard";
 import { GRID_FILTER_LOCALE_TEXT, GRID_FILTER_ROW_CLOSED_CLASS, GRID_FILTER_ROW_HEIGHT, useGridFilter } from "./useGridFilter";
 
 export type { GridColumn, AgDataGridProps, AgDataGridFieldError, GridRowDropZone } from "./grid-types";
@@ -128,6 +129,9 @@ function AgDataGridInner({
   acceptScreenApply = false,
   rowClickCheck = false,
   onCellValueChanged,
+  onCellValuesChanged,
+  cellRangeClipboard = false,
+  onRangePaste,
   singleClickEdit = false,
   stopEditingWhenCellsLoseFocus = true,
   columnSizing = "auto",
@@ -244,6 +248,20 @@ function AgDataGridInner({
     checkRowOnEdit,
     selectable,
     onCellValueChanged,
+    onCellValuesChanged,
+  });
+
+  // 칸 범위 고르기·복사·붙여넣기(useGridRangeClipboard.ts) — 켠 그리드만 이벤트를 걸고 열 정의에 칠하기 규칙(고정 함수)을 단다. 끈 그리드는 열 정의·DOM 이 예전과 같다.
+  const { rangeCellRule } = useGridRangeClipboard({
+    enabled: cellRangeClipboard,
+    gridRef,
+    containerRef,
+    gridReady,
+    rowKey,
+    rowNumberColId: ROW_NUMBER_COL_ID,
+    rowDragField,
+    onCellValuesChanged,
+    onRangePaste,
   });
 
   // 열 그룹 묶기는 개인화 여부와 무관하게 늘 켠다. 개인화 상태(실행 중)로 판정하면 개인화 훅 ↔ 열 정의 순환이 생기고, personalize prop 으로
@@ -261,6 +279,7 @@ function AgDataGridInner({
       ...(issuesEnabled ? { cellIssue } : {}),
       lockGroups: true,
       ...(gridFilter.filterColumns ? { filter: true } : {}),
+      ...(rangeCellRule ? { rangeCellRule } : {}),
     });
     // 체크박스는 rowSelection 설정에서 자동 관리 (수동 컬럼 불필요)
     if (!rowNumber) return defs;
@@ -288,7 +307,7 @@ function AgDataGridInner({
       getQuickFilterText: () => "",
     };
     return [noCol, ...defs];
-  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, sortWithRowDrag, stableIsRowDraggable, rowNumber, columnMdm, issuesEnabled, cellIssue, gridFilter.filterColumns]);
+  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, sortWithRowDrag, stableIsRowDraggable, rowNumber, columnMdm, issuesEnabled, cellIssue, gridFilter.filterColumns, rangeCellRule]);
 
   // 셀 값 툴팁은 기본으로 없다(2026-12-02) — 칸에 보이는 값을 다시 띄우지 않는다. 머리글 툴팁·값 검증 오류 문구는 열 정의가 단다.
   // 행에 `{열 key}_TOOLTIP` 필드가 있으면(쿼리가 툴팁 문구까지 실어 보냄) 그 칸의 툴팁으로 띄운다 — 화면이 열에 아무것도 주지 않아도 된다.
@@ -856,8 +875,9 @@ function AgDataGridInner({
          *   (실측: 편집 컬럼이 있는 그리드 셀 computed user-select=none, 드래그 선택 결과 빈 문자열).
          *   편집 기능과 병존 가능하며(편집 중 셀은 input 자체 선택 동작), ensureDomOrder 는 화면 순서대로
          *   복사되도록 DOM 순서를 보장한다.
+         * 단 cellRangeClipboard 를 켠 그리드는 끈다 — 끌기가 칸 범위 고르기이고 복사는 Ctrl/Cmd+C 가 범위를 TSV 로 넣는다(2026-12-02).
          */
-        enableCellTextSelection
+        enableCellTextSelection={!cellRangeClipboard}
         ensureDomOrder
         headerHeight={28}
         rowHeight={26}
