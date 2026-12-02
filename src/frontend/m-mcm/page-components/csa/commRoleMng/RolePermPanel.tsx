@@ -7,11 +7,12 @@
  * 값·상태는 화면 루트의 초안(role-perm.ts)이 갖고, 이 칸은 보이기와 누름 전달만 한다.
  * 열 정의는 누름 처리 함수가 바뀔 때만 만든다 — 화면 루트가 안정 참조(useCallback, 함수형 갱신)로 넘기므로 마운트 때 한 번이다.
  */
-import { memo, useMemo, type CSSProperties } from "react";
+import { memo, useCallback, useMemo, type CSSProperties } from "react";
 import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Select } from "@dk-oasis/shared/form";
 import { ToggleChipGroup, type ToggleChipOption } from "@dk-oasis/shared/toggle-chip-group";
 import { chipOptions, codeLabel, outValueNote, type FolderOption, type PermViewRow } from "./role-perm";
+import { canSplitPicked, pickDiff, splitLockReason } from "./split-pick";
 import { morePlacesSuffix } from "@/lib/utils/menu-places";
 
 export interface RolePermHandlers {
@@ -20,6 +21,22 @@ export interface RolePermHandlers {
   onPopChange: (objectId: string, next: string[]) => void;
   onRemove: (objectId: string) => void;
   onUndo: (objectId: string) => void;
+}
+
+/**
+ * 「화면 체크 → 나누기」 칸(5단계 M5). 이 값이 없으면 체크 칸 · 나누기 버튼이 없다.
+ * 새 역할(blockedMessage) · 화면이 1개 이하면 값이 있어도 숨긴다. 저장 안 한 변경 · 권한 없음 = disabledReason 으로 흐리게 + 이유(title).
+ */
+export interface RolePermSplitProps {
+  picked: ReadonlySet<string>;
+  onPick: (objectId: string, on: boolean) => void;
+  /** 이 역할이 걸친 최하위 메뉴 폴더 수. */
+  folderCnt: number;
+  disabledReason: string | null;
+  /** 고른 화면 1개 이상 · 전부는 아님일 때만 켜진다. */
+  onSplitPicked: () => void;
+  /** folderCnt ≥ 2 일 때만 보인다. */
+  onSplitFolder: () => void;
 }
 
 export interface RolePermPanelProps extends RolePermHandlers {
@@ -36,6 +53,7 @@ export interface RolePermPanelProps extends RolePermHandlers {
   folderOptions: FolderOption[];
   folder: string;
   onFolderChange: (folder: string) => void;
+  split?: RolePermSplitProps;
 }
 
 const MUTED: CSSProperties = { color: "var(--color-text-muted)" };
@@ -44,6 +62,7 @@ const ACTS: CSSProperties = { display: "inline-flex", gap: 3 };
 /** 빼기 대기 줄(ag-row-deleted 의 가운데 선)이 단추 글에 번지지 않게. */
 const ACT_BTN: CSSProperties = { textDecoration: "none" };
 const FOLDER_SELECT: CSSProperties = { width: 220 };
+const SPLIT_ACTS: CSSProperties = { display: "inline-flex", gap: 4, marginLeft: 8 };
 const EMPTY_TEXT: CSSProperties = { color: "var(--color-text-muted)", fontSize: "var(--font-size-xs)" };
 const NO_DIFF: readonly string[] | undefined = undefined;
 const BTN_CELL: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" };
@@ -217,6 +236,7 @@ export const RolePermPanel = memo(function RolePermPanel({
   onPopChange,
   onRemove,
   onUndo,
+  split,
 }: RolePermPanelProps) {
   const columns = useMemo(
     // 잠금(불러오기·저장 중)이 바뀔 때만 열을 다시 만든다.
@@ -224,6 +244,27 @@ export const RolePermPanel = memo(function RolePermPanel({
     [onBtnChange, onPopChange, onRemove, onUndo, readOnly],
   );
   const data = blockedMessage ? EMPTY_ROWS : rows;
+  // 화면 체크 → 나누기(M5). 새 역할(blockedMessage) · 화면 1개 이하면 체크 칸도 버튼도 없다.
+  const screenCnt = useMemo(() => data.filter((r) => r.status !== "gone").length, [data]);
+  const split_ = split && !blockedMessage && screenCnt > 1 ? split : undefined;
+  const pickedList = useMemo(() => (split_ ? [...split_.picked] : undefined), [split_?.picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 그리드가 알려 주는 선택 전체를 지금 고른 것과 견줘 바뀐 화면만 알린다(줄이 사라진 화면은 건드리지 않는다).
+  const splitPicked = split_?.picked;
+  const splitOnPick = split_?.onPick;
+  const splitReason = splitLockReason(split_?.disabledReason ?? null, pendingCnt);
+  const splitLocked = !!splitReason;
+  const onRowSelect = useCallback(
+    (ids: (string | number)[]) => {
+      if (!splitPicked || !splitOnPick || splitReason) return;
+      const d = pickDiff(ids, splitPicked);
+      for (const id of d.on) splitOnPick(id, true);
+      for (const id of d.off) splitOnPick(id, false);
+    },
+    [splitPicked, splitOnPick, splitReason],
+  );
+  const isRowSelectable = useCallback((row: Record<string, unknown>) => (row as PermViewRow).status !== "gone" && !splitReason, [splitReason]);
+  const pickedCnt = split_ ? split_.picked.size : 0;
+  const canSplitPickedNow = !!split_ && !splitLocked && canSplitPicked(pickedCnt, screenCnt);
   // 줄 상태(새로·빼기 대기)가 바뀌면 행 클래스를 다시 단다.
   const classToken = useMemo(
     () => data.map((r) => (r.status === "gone" || r.status === "new" ? `${r.OBJECT_ID}:${r.status}` : "")).join(","),
@@ -237,13 +278,39 @@ export const RolePermPanel = memo(function RolePermPanel({
       titleExtra={count < 0 ? <span style={MUTED}>모두</span> : undefined}
       headerExtra={
         blockedMessage ? undefined : (
-          <Select
-            aria-label="퍼미션 폴더"
-            value={folder}
-            options={folderOptions}
-            onChange={onFolderChange}
-            style={FOLDER_SELECT}
-          />
+          <>
+            <Select
+              aria-label="퍼미션 폴더"
+              value={folder}
+              options={folderOptions}
+              onChange={onFolderChange}
+              style={FOLDER_SELECT}
+            />
+            {split_ ? (
+              <span style={SPLIT_ACTS}>
+                <Button
+                  size="mini"
+                  disabled={!canSplitPickedNow}
+                  title={splitReason ?? (canSplitPickedNow ? undefined : "떼어 낼 화면을 체크하세요(전부는 안 됨).")}
+                  onClick={split_.onSplitPicked}
+                  data-testid="role-perm-split-picked"
+                >
+                  {`고른 화면으로 나누기 (${pickedCnt})`}
+                </Button>
+                {split_.folderCnt >= 2 ? (
+                  <Button
+                    size="mini"
+                    disabled={splitLocked}
+                    title={splitReason ?? undefined}
+                    onClick={split_.onSplitFolder}
+                    data-testid="role-perm-split-folder"
+                  >
+                    {`폴더별로 나누기 (${split_.folderCnt})`}
+                  </Button>
+                ) : null}
+              </span>
+            ) : null}
+          </>
         )
       }
     >
@@ -254,6 +321,7 @@ export const RolePermPanel = memo(function RolePermPanel({
         data={data}
         rowKey="OBJECT_ID"
         sortable={false}
+        {...(split_ ? { selectable: true, multiSelect: true, selectedRows: pickedList, onRowSelect, isRowSelectable } : {})}
         loading={loading}
         getRowClassExtra={rowClass}
         rowClassRefreshToken={classToken}
