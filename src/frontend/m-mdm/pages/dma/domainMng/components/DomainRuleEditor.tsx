@@ -17,7 +17,6 @@ export interface DomainRuleEditorProps {
 }
 
 export function DomainRuleEditor({ draft, readOnly, effStdExpr, effBizExpr, requiredVars, onChange }: DomainRuleEditorProps) {
-  const isCode = draft.domainKind === "CODE";
   return (
     <table style={DETAIL_TABLE_STYLE}>
       <tbody>
@@ -26,8 +25,8 @@ export function DomainRuleEditor({ draft, readOnly, effStdExpr, effBizExpr, requ
             <MdmFieldLabel name="stdRule" label="표준 검증식" /> <span style={badge}>화면·서버</span>
           </th>
           <td style={DETAIL_VALUE_CELL}>
-            <Textarea aria-label="표준 검증식" rows={2} value={draft.stdRule ?? ""} disabled={readOnly || isCode}
-              placeholder={isCode ? "비움(코드 참조만)" : "value 만 사용"} onChange={(v) => onChange({ stdRule: v })} />
+            <Textarea aria-label="표준 검증식" rows={2} value={draft.stdRule ?? ""} disabled={readOnly}
+              placeholder="value 만 사용" onChange={(v) => onChange({ stdRule: v })} />
           </td>
         </tr>
         <tr>

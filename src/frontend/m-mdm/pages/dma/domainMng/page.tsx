@@ -45,7 +45,7 @@ type Mode = "none" | "edit" | "new" | "child";
 
 const EMPTY_DRAFT: DomainDraft = {
   domainId: null, ver: null, domainName: "", stdName: "", parentDomainId: null, domainKind: null, dataType: null,
-  length: null, scale: null, unitCode: null, maruCodeId: null, cateId: null, stdRule: "", bizRule: "", description: "",
+  length: null, scale: null, unitCode: null, stdRule: "", bizRule: "", description: "",
 };
 
 const KIND_FILTER = [{ value: "", label: "전체" }, ...KIND_OPTIONS];
@@ -56,7 +56,7 @@ function splitExamples(text: string): string[] {
 
 /** 식에 영향을 주는 칸 — 저장된 값과 같으면 저장된 유효 AST 로 즉시 판정, 다르면 서버가 새 AST 를 만든다. */
 function exprKey(d: DomainDraft): string {
-  return JSON.stringify([d.parentDomainId, d.domainKind, d.dataType, d.scale, d.maruCodeId || null, d.cateId || null,
+  return JSON.stringify([d.parentDomainId, d.domainKind, d.dataType, d.scale,
     (d.stdRule ?? "").trim(), (d.bizRule ?? "").trim()]);
 }
 
@@ -307,8 +307,7 @@ export default function DomainMngPage() {
       const vars = Object.entries(varValues).filter(([, v]) => v.trim() !== "").map(([NAME, VALUE]) => ({ NAME, VALUE }));
       executePreview({
         domainId: draft.domainId, parentDomainId: draft.parentDomainId, domainKind: draft.domainKind,
-        dataType: draft.dataType, length: draft.length, scale: draft.scale, stdName: draft.stdName, maruCodeId: draft.maruCodeId,
-        cateId: draft.cateId, stdRule: draft.stdRule, bizRule: draft.bizRule, value: previewValue,
+        dataType: draft.dataType, length: draft.length, scale: draft.scale, stdName: draft.stdName, stdRule: draft.stdRule, bizRule: draft.bizRule, value: previewValue,
       }, vars)
         .then((out) => setServer(out))
         .catch(() => setServer(null))

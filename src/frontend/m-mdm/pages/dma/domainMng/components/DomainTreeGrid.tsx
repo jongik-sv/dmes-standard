@@ -10,7 +10,7 @@ import { hint } from "./styles";
 import { uiCols } from "@/ui-meta";
 
 const KIND_LABEL: Record<string, string> = {
-  QTY: "QTY 계량", CODE: "CODE 코드", ID: "ID 식별자", TEXT: "TEXT 문자", DATE: "DATE 날짜·시각", FLAG: "FLAG 고정값",
+  QTY: "QTY 계량", ID: "ID 식별자", TEXT: "TEXT 문자", DATE: "DATE 날짜·시각", FLAG: "FLAG 고정값",
 };
 
 // 칸 값은 toGridRows 가 만든 표시 문자열(_NAME 등) — 다른 칸에서 파생되는 표시를 render 로 그리면 같은 행 키로 다시 조회할 때 갱신되지 않는다.

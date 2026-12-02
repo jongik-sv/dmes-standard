@@ -19,7 +19,7 @@ export function storedForm(d: DomainDetail): StoredForm {
     draft: {
       domainId: d.DOMAIN_ID, ver: d.VER, domainName: d.DOMAIN_NAME, stdName: d.STD_NAME,
       parentDomainId: d.PARENT_DOMAIN_ID, domainKind: d.DOMAIN_KIND, dataType: d.DATA_TYPE, length: d.LENGTH,
-      scale: d.SCALE, unitCode: d.UNIT_CODE, maruCodeId: d.MARU_CODE_ID, cateId: d.CATE_ID,
+      scale: d.SCALE, unitCode: d.UNIT_CODE,
       stdRule: d.STD_RULE ?? "", bizRule: d.BIZ_RULE ?? "", description: d.DESCRIPTION ?? "",
     },
     cases: (d.TEST_CASES ?? []).map((c) => ({
