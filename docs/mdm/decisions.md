@@ -1496,3 +1496,12 @@
 - **Reversible**: yes(설계 단계. 구현 뒤에는 컬럼 참조를 CODE 도메인으로 되돌리는 이관이 필요하다)
 - **Supersedes**: 2026-09-02 CODE 종류 참조 대체(부분집합 검사 없음), 2026-09-04 유효 코드 참조 미저장 — CODE 종류가 없어져 대상이 없다
 - **Source**: 설계 `design/basic/02-term-domain-column.md` 「마스터코드를 열거형 도메인처럼 쓰기 (D-162)」·제약 관리·TB_MDM_COLUMN, `04-master-code-deploy-full.md` 참조 방향·`code_len`. 후속 구현(개발 대기, 이번 결정에서는 하지 않는다): (1) mdm 마이그레이션 — `TB_MDM_CODE.CODE_LEN` 추가, `TB_MDM_COLUMN.REF_KIND` 에 CODE 허용, CODE 도메인 행 삭제, `domain_kind` CODE·`ck_md_domain_code`·`MARU_CODE_ID`·`CATE_ID` 정리. 데이터 이관은 하지 않는다 (2) 컬럼 관리 화면에서 마루 코드·카테고리 고르기, 도메인과 배타 (3) 도메인 관리 화면에서 CODE 종류 제거(D-057·D-159 구조 검사 포함) (4) 룰 쪽 D-160 코드 콤보·`RuleCodeDomains`·`CodeReferenceCheck`·`codeOptions` 가 도메인 유효 참조 대신 컬럼 참조를 읽게 바꾼다. 룰 변수는 `TB_MDM_RULE_VAR.DOMAIN_ID` 로 도메인을 직접 가리키므로 코드 변수가 마루 코드·카테고리를 어떻게 가리킬지(변수에 참조 칸을 둘지, 컬럼을 거칠지) 구현 때 정한다. 기존 코드 변수는 깨져도 된다 (5) 메타 피드·배포 스냅샷의 코드 참조 출처 변경 (6) 화면 기능설계서(`screens/domainMng`·`columnMng`·`ruleEdit`) 갱신
+- **Update (2026-12-02, 조정 결정)**: 위 후속 구현 (4)의 미정 사항을 아래처럼 정했다.
+  - 룰 변수의 코드 참조는 변수에 참조 칸을 둔다. `TB_MDM_RULE_VAR.REF_CODE_ID`(마루 코드 ID)와 `REF_CATE_ID`(카테고리, 비우면 BASE)를 더했다(V14).
+  - 참조 칸은 `DOMAIN_ID`·`ALLOW_LIST`와 함께 쓸 수 없다. 이 배타 검사는 서비스 규칙이다. DB 제약은 없다.
+  - 룰 변수는 컬럼을 거치지 않는다.
+  - 코드 변수의 `DATA_TYPE`은 비우거나 STRING으로 둔다.
+  - 기존 CODE 도메인과 그 도메인을 가리키던 컬럼·룰 변수의 데이터는 이관하지 않는다. V14가 CODE 도메인 행을 지우고 컬럼·룰 변수의 `DOMAIN_ID`를 비운다.
+  - 컬럼의 코드 참조는 `REF_KIND='CODE'`, `REF_TARGET`=마루 코드 ID, `REF_CATE_ID`=카테고리(비우면 BASE)다. `DOMAIN_ID`와 함께 쓸 수 없다.
+  - 코드 컬럼의 물리 타입은 문자와 `TB_MDM_CODE.CODE_LEN`이다. `CODE_LEN`은 버전 밖 머리 값이다.
+  - 레이아웃에서 코드 참조 컬럼 항목은 STRING과 `CODE_LEN`으로 만든다. 도메인 컬럼 항목의 고정 타입은 최상위 도메인의 `DATA_TYPE`이다.
