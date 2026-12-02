@@ -145,6 +145,23 @@ class MetaFeedOasisHttpTest extends AbstractMdmSharedDbTest {
         assertTrue(bare.path("stdExpr").isNull(), bare.toString());
     }
 
+    /** D-162 — 코드 컬럼은 도메인 없이 참조 칸(REF_KIND=CODE)에서 codeRef 를, 마루 코드의 CODE_LEN 에서 길이를 싣는다. */
+    @Test
+    void view_COLUMN_은_코드_컬럼의_codeRef_를_참조_칸에서_싣고_길이는_CODE_LEN_이다() throws Exception {
+        MasterCodeSeeds seeds = new MasterCodeSeeds(jdbc);
+        seeds.seedCode("FEED_CD", "INUSE", "MDM");
+        jdbc.update("UPDATE TB_MDM_CODE SET CODE_LEN = 8 WHERE MARU_CODE_ID = 'FEED_CD'");
+        jdbc.update("INSERT INTO TB_MDM_COLUMN (COLUMN_NAME, PHYS_NAME, DOMAIN_ID, DATA_TYPE, LENGTH, REF_KIND, REF_TARGET) "
+                + "VALUES ('공정 코드', 'FEED_PROC_CD', NULL, 'STRING', 5, 'CODE', 'FEED_CD')");
+
+        JsonNode col = item(view("COLUMN", "FEED_PROC_CD"), "FEED_PROC_CD");
+
+        assertEquals("FEED_CD", col.path("codeRef").path("maruCodeId").asText(), col.toString());
+        assertEquals("BASE", col.path("codeRef").path("cateId").asText(), col.toString());
+        assertEquals(8, col.path("length").asInt(), col.toString());
+        assertTrue(col.path("domain").isNull(), col.toString());
+    }
+
     @Test
     void view_DOMAIN_은_유효_도메인_메타를_주고_비즈니스식은_있다는_표시만_준다() throws Exception {
         long parent = domain("FD_D_P", "QTY", "NUMBER", 8, 1, null, "value >= 0");

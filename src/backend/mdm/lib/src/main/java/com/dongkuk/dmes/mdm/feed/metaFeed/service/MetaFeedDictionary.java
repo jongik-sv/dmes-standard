@@ -8,6 +8,7 @@ import com.dongkuk.dmes.mdm.common.dictionary.DomainNode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeReader;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeSnapshot;
 import com.dongkuk.dmes.mdm.common.dictionary.EffectiveDomainView;
+import com.dongkuk.dmes.mdm.entity.MdmCode;
 import com.dongkuk.dmes.mdm.entity.MdmColumn;
 import com.dongkuk.dmes.mdm.entity.MdmColumnSystem;
 import com.dongkuk.dmes.mdm.feed.metaFeed.service.MetaFeedPayloads.BizExpr;
@@ -16,6 +17,7 @@ import com.dongkuk.dmes.mdm.feed.metaFeed.service.MetaFeedPayloads.ColumnMeta;
 import com.dongkuk.dmes.mdm.feed.metaFeed.service.MetaFeedPayloads.DomainMeta;
 import com.dongkuk.dmes.mdm.feed.metaFeed.service.MetaFeedPayloads.DomainRef;
 import com.dongkuk.dmes.mdm.feed.metaFeed.service.MetaFeedPayloads.Expr;
+import com.dongkuk.dmes.mdm.repository.MdmCodeRepository;
 import com.dongkuk.dmes.mdm.repository.MdmColumnRepository;
 import com.dongkuk.dmes.mdm.repository.MdmColumnSystemRepository;
 import java.util.ArrayList;
@@ -49,9 +51,11 @@ public class MetaFeedDictionary {
     private final MdmColumnSystemRepository columnSystems;
     private final DomainTreeReader reader;
     private final DomainChainAssembler assembler;
+    private final MdmCodeRepository codes;
 
     public MetaFeedDictionary(MdmColumnRepository columns, MdmColumnSystemRepository columnSystems, DomainTreeReader reader,
-                              DomainChainAssembler assembler) {
+                              DomainChainAssembler assembler, MdmCodeRepository codes) {
+        this.codes = codes;
         this.columns = columns;
         this.columnSystems = columnSystems;
         this.reader = reader;
@@ -76,9 +80,11 @@ public class MetaFeedDictionary {
         }
         DomainTreeSnapshot snapshot = reader.load();
         Map<String, Object> found = new LinkedHashMap<>();
-        for (MdmColumn c : columns.findByPhysNameIn(physNames)) {
+        List<MdmColumn> standard = columns.findByPhysNameIn(physNames);
+        Map<String, Integer> codeLens = codeLens(standard);
+        for (MdmColumn c : standard) {
             found.put(c.getPhysName().toUpperCase(Locale.ROOT),
-                    MetaFeedJson.plain(columnMeta(c, chain(snapshot, c.getDomainId()), null, null)));
+                    MetaFeedJson.plain(columnMeta(c, chain(snapshot, c.getDomainId()), null, null, codeLens)));
         }
         List<String> rest = new ArrayList<>(physNames.stream().filter(k -> !found.containsKey(k)).distinct().toList());
         // 시스템 코드 목록(쉼표 구분)을 앞에서부터 본다 — 앞 코드에서 맞거나 모호했던 키는 뒤 코드에서 다시 찾지 않는다
@@ -93,12 +99,13 @@ public class MetaFeedDictionary {
                 columns.findAllById(byKey.values().stream().map(MdmColumnSystem::getColumnId).distinct().toList())
                         .forEach(c -> byId.put(c.getColumnId(), c));
             }
+            Map<String, Integer> aliasCodeLens = codeLens(byId.values());
             for (String key : rest) {
                 MdmColumnSystem alias = byKey.get(key);
                 MdmColumn c = alias == null ? null : byId.get(alias.getColumnId());
                 if (c != null) {
                     found.put(key, MetaFeedJson.plain(
-                            columnMeta(c, chain(snapshot, c.getDomainId()), alias.getSystemCode(), alias.getPhysName())));
+                            columnMeta(c, chain(snapshot, c.getDomainId()), alias.getSystemCode(), alias.getPhysName(), aliasCodeLens)));
                 }
             }
             rest.removeIf(k -> found.containsKey(k) || ambiguous.contains(k));
@@ -112,6 +119,24 @@ public class MetaFeedDictionary {
             }
         }
         return new MetaFeedResult(ordered, Map.of());
+    }
+
+    /** 코드 컬럼(REF_KIND='CODE', D-162)이 가리키는 마루 코드의 CODE_LEN — 한 문장으로 모아 읽는다. CODE_LEN 이 없는 코드는 빠진다. */
+    private Map<String, Integer> codeLens(Collection<MdmColumn> cols) {
+        List<String> ids = cols.stream().filter(MetaFeedDictionary::isCodeRef).map(c -> c.getRefTarget().trim()).distinct().toList();
+        Map<String, Integer> out = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (MdmCode code : codes.findAllById(ids)) {
+                if (code.getCodeLen() != null) {
+                    out.put(code.getMaruCodeId(), code.getCodeLen());
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean isCodeRef(MdmColumn c) {
+        return "CODE".equals(c.getRefKind()) && c.getRefTarget() != null && !c.getRefTarget().isBlank();
     }
 
     /** 쉼표로 이은 시스템 코드 목록 → 앞뒤 공백을 떼고 빈 항목·중복을 뺀 순서 그대로의 코드들. null·빈 값이면 빈 목록. */
@@ -209,6 +234,14 @@ public class MetaFeedDictionary {
      * {@code description}·{@code usageNote} 는 늘 글자로 그리는 칸이다 — 소비자가 형식을 다시 판별하지 않는다(백엔드 가이드 §11).
      */
     static ColumnMeta columnMeta(MdmColumn c, Chain chain, String matchedSystem, String systemPhysName) {
+        return columnMeta(c, chain, matchedSystem, systemPhysName, Map.of());
+    }
+
+    /**
+     * 코드 컬럼(D-162)은 코드 참조({@code codeRef})가 컬럼의 참조 칸에서 온다 — 마루 코드 = REF_TARGET, 카테고리 = REF_CATE_ID(비면 BASE).
+     * 길이는 마루 코드의 CODE_LEN({@code codeLens})이 있으면 그 값이다(저장 때의 길이가 낡았을 수 있다). 도메인 칸은 비어 있다.
+     */
+    static ColumnMeta columnMeta(MdmColumn c, Chain chain, String matchedSystem, String systemPhysName, Map<String, Integer> codeLens) {
         EffectiveDomainView v = chain == null ? null : chain.view();
         String normalized = ColumnDescriptionSanitizer.normalize(c.getDescription());
         String descriptionHtml = ColumnDescriptionFormat.isHtml(normalized) ? normalized : null;
@@ -220,6 +253,12 @@ public class MetaFeedDictionary {
                 : ColumnEffectiveType.ofBase(c.getDataType(), c.getLength(), c.getScale());
         String effType = eff.dataType();
         Integer effLength = eff.length();
+        CodeRefMeta codeRef = null;
+        if (isCodeRef(c)) {
+            String target = c.getRefTarget().trim();
+            codeRef = new CodeRefMeta(target, c.getRefCateId() == null || c.getRefCateId().isBlank() ? "BASE" : c.getRefCateId().trim());
+            effLength = codeLens.getOrDefault(target, effLength);
+        }
         Integer effScale = eff.scale();
         return new ColumnMeta(
                 c.getPhysName().toUpperCase(Locale.ROOT),
@@ -241,7 +280,7 @@ public class MetaFeedDictionary {
                 v == null || v.chainStdExpr() == null ? null : new Expr(v.chainStdExpr(), chain.chainStdAst()),
                 v == null || v.bizExpr() == null ? null : new BizExpr(v.bizExpr()),
                 v == null || v.bizRequiredVars() == null ? List.of() : v.bizRequiredVars(),
-                v == null || v.codeRef() == null ? null : new CodeRefMeta(v.codeRef().maruCodeId(), v.codeRef().cateId()),
+                codeRef,
                 matchedSystem,
                 systemPhysName,
                 descriptionHtml);
@@ -262,7 +301,7 @@ public class MetaFeedDictionary {
                 self.description(),
                 v.chainStdExpr() == null ? null : new Expr(v.chainStdExpr(), chain.chainStdAst()),
                 v.bizExpr() != null,
-                v.codeRef() == null ? null : new CodeRefMeta(v.codeRef().maruCodeId(), v.codeRef().cateId()));
+                null); // CODE 종류 도메인 폐지(D-162) — 코드 참조는 컬럼의 참조 칸이다
     }
 
     private static Long parseId(String key) {

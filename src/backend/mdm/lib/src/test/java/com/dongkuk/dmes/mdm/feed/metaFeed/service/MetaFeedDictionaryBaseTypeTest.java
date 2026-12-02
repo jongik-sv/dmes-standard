@@ -60,4 +60,28 @@ class MetaFeedDictionaryBaseTypeTest {
         assertNull(m.length());
         assertNull(m.scale());
     }
+    @Test
+    void 코드_컬럼은_참조_칸에서_codeRef_와_CODE_LEN_길이를_싣는다() {
+        MdmColumn c = new MdmColumn("공정 코드", "PROC_CD", null);
+        c.setDataType("STRING");
+        c.setLength(5);
+        c.setRefKind("CODE");
+        c.setRefTarget("PROC");
+
+        ColumnMeta m = MetaFeedDictionary.columnMeta(c, null, null, null, java.util.Map.of("PROC", 8));
+
+        assertEquals("PROC", m.codeRef().maruCodeId());
+        assertEquals("BASE", m.codeRef().cateId());
+        assertEquals(8, m.length());
+        assertNull(m.domain());
+    }
+
+    @Test
+    void 코드_컬럼이_아니면_codeRef_는_null() {
+        MdmColumn c = new MdmColumn("코일 두께", "COIL_THK", null);
+        c.setRefKind("COLUMN");
+        c.setRefTarget("X");
+
+        assertNull(MetaFeedDictionary.columnMeta(c, null, null, null).codeRef());
+    }
 }
