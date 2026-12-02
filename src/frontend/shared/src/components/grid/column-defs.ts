@@ -1,7 +1,7 @@
 import type { ColDef, ColGroupDef, EditableCallbackParams, RowDragEndEvent } from "ag-grid-community";
 import { mdmCardHasHtml, type MdmCaptionPriority, type MdmColumnInfo } from "../../mdm-meta";
 import { MdmHeaderLabel, type MdmHeaderLabelParams } from "./MdmHeaderLabel";
-import { DateTimeCellEditor, SelectCellEditor } from "./cell-editors";
+import { ComboCellEditor, comboSuppressesKey, DateTimeCellEditor, SelectCellEditor } from "./cell-editors";
 import { columnCaption, MdmGridTooltip, MDM_INVALID_CELL_CLASS, type MdmGridTooltipParams } from "./grid-mdm";
 import type { GridColumn } from "./grid-types";
 
@@ -183,6 +183,21 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
           return { options: values.map((v) => ({ value: v, label: labels?.[v] ?? v })) };
         };
       }
+    } else if (col.cellEditor === "combo") {
+      // 글자 입력 + 후보 목록(2026-12-02) — 목록에 없는 값도 적을 수 있다. 후보는 행별 {value,label}(cellEditorOptionsGetter)이 먼저,
+      // 없으면 cellEditorValues(·Getter) + cellEditorValueLabels.
+      cellEditor = ComboCellEditor;
+      const optionsGetter = col.cellEditorOptionsGetter;
+      const valuesGetter = col.cellEditorValuesGetter;
+      const labels = col.cellEditorValueLabels;
+      const tokensOf = col.cellEditorComboTokens;
+      cellEditorParams = (params: { data?: unknown }) => {
+        const row = (params.data ?? {}) as Record<string, unknown>;
+        const tokens = typeof tokensOf === "function" ? tokensOf(row) : !!tokensOf;
+        if (optionsGetter) return { options: optionsGetter(row), tokens };
+        const values = valuesGetter ? valuesGetter(row) : (col.cellEditorValues ?? []);
+        return { options: values.map((v) => ({ value: v, label: labels?.[v] ?? v })), tokens };
+      };
     } else if (col.cellEditor === "datetime") cellEditor = DateTimeCellEditor;
     else cellEditor = "agTextCellEditor";
   }
@@ -295,6 +310,8 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
     editable: editableProp,
     cellEditor,
     cellEditorParams,
+    // 콤보 편집기는 ↑·↓·Enter 를 스스로 다룬다(후보 옮기기·저장) — 그리드의 칸 이동·편집 끝내기보다 먼저 받게 그리드에서 뺀다.
+    ...(cellEditor === ComboCellEditor ? { suppressKeyboardEvent: comboSuppressesKey } : {}),
     // 숫자 편집기 칸은 숫자형으로 못박는다 — 추론에 맡기면 첫 행 값이 ""(새 행)일 때 문자열형이 되어
     // 편집기가 돌려준 숫자를 ag-grid 가 #135(형 불일치)로 버린다.
     cellDataType: cellEditor === "agNumberCellEditor" ? "number" : undefined,

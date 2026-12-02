@@ -33,7 +33,7 @@ import {
   type TableState,
 } from "../../../pages/dme/ruleEdit/decision-table/table-state";
 import { mapRowIds, runAnalysis, sameIssues, splitIssues } from "../../../pages/dme/ruleEdit/decision-table/analysis";
-import { buildTableColumns, cellChoices, cellEditable, numericCompare, opCompare, typeBadge } from "../../../pages/dme/ruleEdit/decision-table/columns";
+import { buildTableColumns, cellChoices, cellEditable, codeCellCandidates, codeComboOptions, isCodeComboCell, numericCompare, opCompare, typeBadge } from "../../../pages/dme/ruleEdit/decision-table/columns";
 import type { RuleEditCardProps } from "../../../pages/dme/ruleEdit/cards";
 import type { RuleEditView, RuleIssueView } from "../../../pages/dme/ruleEdit/types";
 import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, selectValue, settleGrid, visibleText } from "../helpers/render";
@@ -699,6 +699,103 @@ describe("DecisionTableCard 렌더", () => {
     expect(visibleText(container)).toContain("서버 결과가 기준");
   });
 
+  // D-160 — 코드 도메인 변수의 값 칸은 글자 입력 + 「코드 · 이름」 목록(콤보). 후보는 view.codeOptions, 칸에는 코드가 보인다.
+  it("코드 도메인 결과 칸을 열면 「코드 · 이름」 후보가 뜨고, 고르면 칸에 코드가 들어간다", async () => {
+    const vars = SAMPLE_VARS.map((v) => (v.varId === 4 ? { ...v, maruCodeId: "GRD_CD", domainId: 9 } : v));
+    const codeOptions = { 4: [{ code: "A", name: "A급" }, { code: "S", name: "특급" }, { code: "X", name: null }] };
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars, codeOptions }));
+    const cellOf = (rowId: number) => container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='c4_val']`)!;
+    const cell = () => cellOf(1);
+    /** 칸을 눌러 고르고 Enter 로 편집을 연다(happy-dom 에서 더블클릭은 편집을 열지 않는다). */
+    const open = async (el: HTMLElement) => {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        el.focus();
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flush();
+    };
+    expect(cell().textContent).toBe("A");
+    await open(cell());
+    const list = document.querySelector<HTMLElement>('[data-testid="grid-combo-list"]');
+    expect(list, "후보 목록").toBeTruthy();
+    expect([...list!.querySelectorAll("[role='option']")].map((li) => li.textContent)).toEqual(["A · A급", "S · 특급", "X"]);
+    expect(list!.textContent).not.toContain("무관");
+    await act(async () => {
+      list!.querySelector<HTMLElement>("[data-value='S']")!.click();
+    });
+    await settleGrid(container);
+    expect(document.querySelector('[data-testid="grid-combo-list"]')).toBeNull();
+    expect(cell().textContent).toBe("S");
+
+    // 목록에 없는 값도 적는다 — 글자를 치고 Enter(그리드가 아니라 편집기가 Enter 를 받아 저장한다).
+    await open(cellOf(2));
+    const input = cellOf(2).querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Z9");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.querySelectorAll('[data-testid="grid-combo-list"] [role="option"]').length).toBe(0);
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await settleGrid(container);
+    expect(cellOf(2).querySelector("input")).toBeNull();
+    expect(cellOf(2).textContent).toBe("Z9");
+  });
+
+  // D-160 — 1 타입 코드 조건 칸: IN·NOT IN 은 쉼표 목록(조각 단위 거르기·고르기), IN 카테고리는 카테고리 목록.
+  it("1 타입 코드 칸 — IN 행은 쉼표 목록으로 이어 고르고, IN 카테고리 행은 카테고리를 고른다", async () => {
+    const vars = SAMPLE_VARS.map((v) => (v.varId === 3 ? { ...v, maruCodeId: "SURF_CD" } : v));
+    const rows = SAMPLE_ROWS.map((r) => (r.rowId === 3 ? { ...r, cells: r.cells.replace('"3":{"op":"NOT_IN","list":["C"]}', '"3":{"op":"CODE_IN","left":"BASE"}') } : r));
+    const codeOptions = { 3: [{ code: "A", name: "가" }, { code: "B", name: "나" }, { code: "CC", name: "다" }, { code: "CD", name: "라" }] };
+    const codeCates = { 3: [{ code: "BASE", name: "전체" }, { code: "HOT", name: "열연" }] };
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars, rows, codeOptions, codeCates }));
+    const cellOf = (rowId: number) => container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='c3_left']`)!;
+    const open = async (el: HTMLElement) => {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        el.focus();
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flush();
+    };
+    const listed = () => [...document.querySelectorAll('[data-testid="grid-combo-list"] [role="option"]')].map((li) => li.textContent);
+
+    expect(cellOf(1).textContent).toBe("A");
+    await open(cellOf(1));
+    const input = cellOf(1).querySelector("input")!;
+    expect(input.value).toBe("A, ");
+    expect(listed()).toEqual(["B · 나", "CC · 다", "CD · 라"]); // 이미 적은 A 는 뺀다
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "A, c");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(listed()).toEqual(["CC · 다", "CD · 라"]);
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="CC"]')!.click();
+    });
+    expect(input.value).toBe("A, CC, "); // 편집은 이어 간다
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await settleGrid(container);
+    expect(cellOf(1).querySelector("input")).toBeNull();
+    expect(cellOf(1).textContent).toBe("A, CC");
+
+    expect(cellOf(3).textContent).toBe("BASE");
+    await open(cellOf(3));
+    expect(listed()).toEqual(["BASE · 전체", "HOT · 열연"]);
+    expect(document.querySelector('[data-testid="grid-combo-list"]')!.textContent).not.toContain("무관");
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="HOT"]')!.click();
+    });
+    await settleGrid(container);
+    expect(cellOf(3).textContent).toBe("HOT");
+  });
+
   it("편집할 수 없는 버전이면 행 추가·표 저장이 꺼진다", async () => {
     await renderCard(draftView("e2e_mdm_steward2"));
     expect(findButton(container, "행 추가").disabled).toBe(true);
@@ -958,3 +1055,67 @@ it("허용 값·BOOLEAN 열의 값 칸은 목록에서 고른다 — 조건 Equa
   expect([leaf.cellEditor, leaf.cellEditorValues]).toEqual(["select", ["", "냉연", "도금", "칼라"]]);
 });
 
+it("코드 도메인 변수의 값 칸은 콤보(글자 입력 + 「코드 · 이름」 후보) — 허용 값·BOOLEAN 은 목록 고르기가 먼저, 1 타입은 행 OP 로 후보, 2 타입 구간·무관 줄 없음(D-160)", () => {
+  const noop = () => {};
+  const eq = { ...SAMPLE_VARS[1], varId: 31, dispType: "Equal" as const, varName: "PROC", label: "공정", dataType: "STRING" as const, domainId: 7, maruCodeId: "PROC_CD" };
+  const res = { ...SAMPLE_VARS[3], varId: 32, varKind: "RESULT" as const, dispType: "Value" as const, varName: "NEXT_PROC", dataType: "STRING" as const, domainId: 7, maruCodeId: "PROC_CD" };
+  const one = { ...eq, varId: 33, dispType: "1" as const };
+  expect(isCodeComboCell(eq, undefined, "left")).toBe(true);
+  expect(isCodeComboCell(res, undefined, "val")).toBe(true);
+  expect(isCodeComboCell(one, undefined, "left")).toBe(true); // 1 타입 값·목록 칸도(후보는 행 OP 로)
+  expect(isCodeComboCell(one, undefined, "op")).toBe(false);
+  expect(isCodeComboCell({ ...eq, varId: 34, dispType: "2" }, undefined, "left")).toBe(false); // 2 타입 구간은 글자 입력
+  expect(isCodeComboCell({ ...eq, maruCodeId: null }, undefined, "left")).toBe(false);
+  expect(isCodeComboCell(eq, { varId: 31, allowList: ["1P"] }, "left")).toBe(false);
+  expect(isCodeComboCell({ ...eq, dataType: "BOOLEAN" }, undefined, "left")).toBe(false);
+  expect(codeComboOptions([{ code: "1P", name: "PLTCM" }, { code: "82", name: null }])).toEqual([
+    { value: "1P", label: "1P · PLTCM" },
+    { value: "82", label: "82" },
+  ]);
+
+  const options: Record<number, { code: string; name: string }[]> = { 31: [{ code: "1P", name: "PLTCM" }] };
+  const cols = buildTableColumns({
+    vars: [eq, one, res],
+    editable: true,
+    onEdit: noop,
+    onSelectRow: noop,
+    onDeleteRow: noop,
+    codeOptionsOf: (varId) => options[varId],
+  });
+  const leaves = cols.flatMap((c) => c.children ?? [c]).flatMap((c) => c.children ?? [c]);
+  const leaf = (key: string) => leaves.find((c) => c.key === key)!;
+  expect(leaf("c31_left").cellEditor).toBe("combo");
+  expect(leaf("c31_left").cellEditorValueLabels).toBeUndefined(); // 칸에는 코드 그대로
+  expect(leaf("c31_left").cellEditorOptionsGetter!({})).toEqual([{ value: "1P", label: "1P · PLTCM" }]);
+  // 후보는 편집을 열 때 읽는다 — 열을 다시 만들지 않아도 새 목록이 보인다.
+  options[31] = [{ code: "82", name: "2CGL" }];
+  expect(leaf("c31_left").cellEditorOptionsGetter!({})).toEqual([{ value: "82", label: "82 · 2CGL" }]);
+  expect(leaf("c32_val").cellEditor).toBe("combo");
+  expect(leaf("c32_val").cellEditorOptionsGetter!({})).toEqual([]);
+  expect(leaf("c33_left").cellEditor).toBe("combo");
+  expect(leaf("c33_op").cellEditor).toBe("select");
+  // 1 타입 칸 후보는 편집을 열 때 그 행의 OP 로 고른다.
+  const rowWith = (op: string) => ({ __row: { cells: { 33: { op } } } });
+  options[33] = [{ code: "82", name: "2CGL" }];
+  expect(leaf("c33_left").cellEditorOptionsGetter!(rowWith("EQ"))).toEqual([{ value: "82", label: "82 · 2CGL" }]);
+  expect(leaf("c33_left").cellEditorOptionsGetter!(rowWith("CONTAINS"))).toEqual([]);
+  expect(leaf("c33_left").cellEditorComboTokens).toBeTypeOf("function");
+  const tokensOf = leaf("c33_left").cellEditorComboTokens as (row: Record<string, unknown>) => boolean;
+  expect([tokensOf(rowWith("IN")), tokensOf(rowWith("NOT_IN")), tokensOf(rowWith("EQ"))]).toEqual([true, true, false]);
+
+  const codes = [{ code: "1P", name: "PLTCM" }];
+  const cates = [{ code: "BASE", name: "전체" }];
+  const pick = (op: string | undefined) => codeCellCandidates(one, op, codes, cates);
+  expect(pick("EQ")).toEqual({ options: [{ value: "1P", label: "1P · PLTCM" }], tokens: false });
+  expect(pick("NE").tokens).toBe(false);
+  expect(pick("IN")).toEqual({ options: [{ value: "1P", label: "1P · PLTCM" }], tokens: true });
+  expect(pick("NOT_IN").tokens).toBe(true);
+  expect(pick("CODE_IN")).toEqual({ options: [{ value: "BASE", label: "BASE · 전체" }], tokens: false });
+  for (const op of ["CONTAINS", "INSTR", "NA", undefined]) expect(pick(op).options).toEqual([]);
+  // Equal·결과 Value 칸은 OP 와 무관하게 코드 하나.
+  expect(codeCellCandidates(eq, undefined, codes, cates)).toEqual({ options: [{ value: "1P", label: "1P · PLTCM" }], tokens: false });
+
+  // 후보 함수를 주지 않는 표(값 테스트 결과 표 등)는 글자 입력 그대로.
+  const plain = buildTableColumns({ vars: [eq], editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  expect(plain.flatMap((c) => c.children ?? [c]).find((c) => c.key === "c31_left")!.cellEditor).toBeUndefined();
+});
