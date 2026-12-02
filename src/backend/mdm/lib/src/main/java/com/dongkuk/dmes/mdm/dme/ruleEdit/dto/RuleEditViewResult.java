@@ -78,6 +78,8 @@ public class RuleEditViewResult {
         private String grpCond;
         private String collectAgg;
         private List<String> prioList;
+        /** 허용 값(2026-12-02). 비면 제한 없음. */
+        private List<String> allowList;
         private Long domainId;
         private String dataType;
 
@@ -85,12 +87,13 @@ public class RuleEditViewResult {
         }
 
         public VarMeta(Integer varId, String resGrp, String grpCond, String collectAgg, List<String> prioList,
-                       Long domainId, String dataType) {
+                       List<String> allowList, Long domainId, String dataType) {
             this.varId = varId;
             this.resGrp = resGrp;
             this.grpCond = grpCond;
             this.collectAgg = collectAgg;
             this.prioList = prioList;
+            this.allowList = allowList;
             this.domainId = domainId;
             this.dataType = dataType;
         }
@@ -100,6 +103,7 @@ public class RuleEditViewResult {
         public String getGrpCond() { return grpCond; }
         public String getCollectAgg() { return collectAgg; }
         public List<String> getPrioList() { return prioList; }
+        public List<String> getAllowList() { return allowList; }
         public Long getDomainId() { return domainId; }
         public String getDataType() { return dataType; }
 
@@ -108,6 +112,7 @@ public class RuleEditViewResult {
         public void setGrpCond(String v) { this.grpCond = v; }
         public void setCollectAgg(String v) { this.collectAgg = v; }
         public void setPrioList(List<String> v) { this.prioList = v; }
+        public void setAllowList(List<String> v) { this.allowList = v; }
         public void setDomainId(Long v) { this.domainId = v; }
         public void setDataType(String v) { this.dataType = v; }
     }

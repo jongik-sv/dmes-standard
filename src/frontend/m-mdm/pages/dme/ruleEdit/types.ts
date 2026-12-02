@@ -104,6 +104,8 @@ export interface VarMeta {
   grpCond?: string | null;
   collectAgg?: string | null;
   prioList?: string[] | null;
+  /** 허용 값(2026-12-02) — 비면 제한 없음. */
+  allowList?: string[] | null;
   domainId?: number | null;
   dataType?: "BOOLEAN" | "NUMBER" | "STRING" | "DATE" | null;
 }

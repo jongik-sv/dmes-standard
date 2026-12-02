@@ -36,6 +36,8 @@ export interface ColumnDraftRow {
   grpCond: string;
   collectAgg: string;
   prioList: string[];
+  /** 허용 값(2026-12-02) — 도메인 없이 칸에서 고를 값 목록. 비면 제한 없음. */
+  allowList: string[];
   description: string;
   /** 산출 룰 결과 식(그 열의 결과 셀에 반영한다). */
   expr: string;
@@ -100,6 +102,12 @@ export const COLUMN_RULES: readonly ColumnRule[] = [
   { code: "DERIVE_NO_ROWS", serverMessage: "산출 룰에는 결과 식을 둘 NORMAL 행이 없습니다" },
   { code: "DERIVE_SELF_REF", serverMessage: "결과 식은 자기 자신·뒤 순서의 결과 변수를 참조할 수 없습니다" },
   { code: "EXPR_PARSE", serverMessage: "식을 파싱할 수 없습니다" },
+  { code: "ALLOW_EXPR", serverMessage: "Expression 열에는 허용 값을 둘 수 없습니다" },
+  { code: "ALLOW_DOMAIN", serverMessage: "도메인이 있는 열에는 허용 값을 둘 수 없습니다" },
+  { code: "ALLOW_BOOLEAN", serverMessage: "BOOLEAN 열은 TRUE·FALSE 만 고르므로 허용 값을 두지 않습니다" },
+  { code: "ALLOW_NUMBER", serverMessage: "허용 값이 숫자가 아닙니다" },
+  { code: "ALLOW_PATTERN", serverMessage: "허용 값에는 % · _ 를 쓸 수 없습니다" },
+  { code: "ALLOW_DUP", serverMessage: "허용 값이 겹칩니다" },
 ];
 
 const MESSAGE = Object.fromEntries(COLUMN_RULES.map((r) => [r.code, r.serverMessage])) as Record<string, string>;
@@ -160,6 +168,7 @@ export function draftFromView(view: RuleEditView): ColumnDraftRow[] {
       grpCond: m?.grpCond ?? "",
       collectAgg: m?.collectAgg ?? "",
       prioList: m?.prioList ?? [],
+      allowList: m?.allowList ?? [],
       description: v.description ?? "",
       expr: derive ? String(firstCells[String(v.varId)]?.expr ?? "") : "",
       deleted: false,
@@ -183,6 +192,7 @@ export function newColumn(kind: "COND" | "RESULT", key: string): ColumnDraftRow 
     grpCond: "",
     collectAgg: "",
     prioList: [],
+    allowList: [],
     description: "",
     expr: "",
     deleted: false,
@@ -371,6 +381,8 @@ export function checkColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
     }
   }
 
+  for (const row of kept) checkAllowList(row, ctx, push);
+
   // 결과 변수명 유일.
   const names = new Set<string>();
   for (const row of kept) {
@@ -383,6 +395,58 @@ export function checkColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
   checkGroups(kept, ctx, push);
   if (derive) checkDerive(kept, ctx, push);
   return { byKey, rejects };
+}
+
+const ALLOW_NUMBER = /^[+-]?\d+(\.\d+)?$/;
+
+/** 허용 값 비교 — NUMBER 는 값으로(1.0 = 1), 그 밖은 글자 그대로. 서버 `RuleAllowLists.contains` 와 같다. */
+export function allowListHas(allowed: readonly string[], value: string, dataType: string | null | undefined): boolean {
+  if (dataType === "NUMBER") {
+    const v = Number(value);
+    return ALLOW_NUMBER.test(value.trim()) && allowed.some((a) => ALLOW_NUMBER.test(a.trim()) && Number(a) === v);
+  }
+  return allowed.includes(value);
+}
+
+/** 셀 하나에서 허용 값과 견줄 값 — 서버 `AllowListCheck`(조건: =·대소·구간 경계·IN·NOT IN 목록, 결과: val). */
+export function allowCheckedValues(cell: Record<string, unknown> | undefined, varKind: "COND" | "RESULT"): string[] {
+  if (!cell) return [];
+  const s = (x: unknown) => (x == null ? "" : String(x).trim());
+  if (varKind === "RESULT") return s(cell.val) ? [s(cell.val)] : [];
+  const op = s(cell.op);
+  if (["EQ", "NE", "LT", "LE", "GT", "GE"].includes(op)) return s(cell.left) ? [s(cell.left)] : [];
+  if (op.includes("변수")) return [s(cell.left), s(cell.right)].filter((x) => x !== "");
+  if ((op === "IN" || op === "NOT_IN") && Array.isArray(cell.list)) return cell.list.map(s).filter((x) => x !== "");
+  return [];
+}
+
+/**
+ * 허용 값 검사 — 서버 `checkAllowLists` 와 같은 거부(Expression·도메인·BOOLEAN·숫자 아님·패턴 글자·겹침). 사전 컬럼의 도메인은 서버만 안다.
+ * 저장된 행에 목록 밖 값이 있으면 경고만 한다 — 열 설정은 저장되고 표 저장이 그 칸을 막는다(AllowListCheck).
+ */
+function checkAllowList(row: ColumnDraftRow, ctx: ColumnDraftContext, push: Push): void {
+  if (row.allowList.length === 0) return;
+  const name = columnTitle(row);
+  if (row.dispType === "Expression") return push(row.key, "ALLOW_EXPR", `Expression 열에는 허용 값을 둘 수 없습니다: ${name}`);
+  if (row.domainId != null) return push(row.key, "ALLOW_DOMAIN", `도메인이 있는 열에는 허용 값을 둘 수 없습니다(도메인 값을 씁니다): ${name}`);
+  const dataType = row.dataType ?? "STRING";
+  if (dataType === "BOOLEAN") return push(row.key, "ALLOW_BOOLEAN", `BOOLEAN 열은 TRUE·FALSE 만 고르므로 허용 값을 두지 않습니다: ${name}`);
+  const seen: string[] = [];
+  for (const value of row.allowList) {
+    if (dataType === "NUMBER" && !ALLOW_NUMBER.test(value)) return push(row.key, "ALLOW_NUMBER", `허용 값이 숫자가 아닙니다: ${name} — ${value}`);
+    if (dataType !== "NUMBER" && (value.includes("%") || value.includes("_"))) {
+      return push(row.key, "ALLOW_PATTERN", `허용 값에는 % · _ 를 쓸 수 없습니다(= 칸의 패턴 글자): ${name} — ${value}`);
+    }
+    if (allowListHas(seen, value, dataType)) return push(row.key, "ALLOW_DUP", `허용 값이 겹칩니다: ${name} — ${value}`);
+    seen.push(value);
+  }
+  if (row.varId == null) return;
+  let out = 0;
+  for (const stored of ctx.storedRows) {
+    const cell = cellsOf(stored)[String(row.varId)];
+    if (allowCheckedValues(cell, row.varKind).some((v) => !allowListHas(row.allowList, v, dataType))) out++;
+  }
+  if (out > 0) push(row.key, "ALLOW_OUT", `허용 값 밖의 칸이 ${out}개 행에 있습니다 — 표에서 고쳐야 표를 저장할 수 있습니다: ${name}`, "WARN");
 }
 
 /** 행이 가진 식 칸(slot, 텍스트) — 서버 파싱 호출 대상. 조건 열에는 식 칸이 없다(변수 칸은 이름만, 2026-09-28). */
@@ -515,6 +579,7 @@ function lineOf(row: ColumnDraftRow, tempId: number): Record<string, unknown> {
     grpCond: cond ? null : nonEmpty(row.grpCond),
     collectAgg: nonEmpty(row.collectAgg),
     prioList: row.prioList.length > 0 ? row.prioList : null,
+    allowList: row.allowList.length > 0 ? row.allowList : null,
     description: nonEmpty(row.description),
     expr: nonEmpty(row.expr),
     deleted: row.deleted ? true : null,

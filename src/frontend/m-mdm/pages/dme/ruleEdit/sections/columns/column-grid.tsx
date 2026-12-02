@@ -20,7 +20,13 @@ import type { ColumnCheck, ColumnDraftRow } from "./column-draft";
 
 export const COND_DISPS = ["Equal", "1", "2", "Expression"];
 export const RESULT_DISPS = ["Value", "Expression"];
-export const DATA_TYPES = ["", "BOOLEAN", "NUMBER", "STRING", "DATE"];
+/** 값 타입 고르기 — DATE 는 고르지 않는다(2026-12-02 사용자 결정). 이미 DATE 로 저장된 열은 칸에 그대로 보인다. */
+export const DATA_TYPES = ["", "BOOLEAN", "NUMBER", "STRING"];
+
+/** 허용 값을 둘 수 없는 열 — Expression(자유식·결과 식)·도메인·BOOLEAN(TRUE·FALSE 뿐). 이미 적힌 목록은 칸 검사가 거부한다. */
+function noAllow(r: ColumnDraftRow): boolean {
+  return r.dispType === "Expression" || (r.domainId != null && r.allowList.length === 0) || (r.dataType === "BOOLEAN" && r.allowList.length === 0);
+}
 export const AGGS = ["LIST", "SUM", "MIN", "MAX", "COUNT"];
 
 /** 식 칸 하나의 서버 파싱 표시(참조 변수·오류·미리보기). */
@@ -47,6 +53,8 @@ export interface ColumnGridRow extends Record<string, unknown> {
   grpCond: string | null;
   collectAgg: string;
   prio: string;
+  /** 허용 값(쉼표로 이은 글자). */
+  allow: string;
   description: string;
   /** 도메인 이름 칸(직접 입력) — 편집기는 이 값을 처음 글자로 쓴다. 도메인이 없으면 빈 글자. */
   domain: string;
@@ -89,6 +97,7 @@ function fieldValues(r: ColumnDraftRow) {
     grpCond: r.grpCond,
     collectAgg: r.collectAgg,
     prio: r.prioList.join(", "),
+    allow: r.allowList.join(", "),
     description: r.description,
     domain: r.domainId == null ? "" : String(r.domainId),
   };
@@ -102,6 +111,14 @@ export function changedFields(row: ColumnDraftRow, base: ColumnDraftRow | undefi
   const out = (Object.keys(a) as Array<keyof typeof a>).filter((k) => a[k] !== b[k]);
   if (out.includes("domain") && !out.includes("dataType")) out.push("dataType");
   return out;
+}
+
+/** 쉼표로 나눈 목록 — 앞뒤 공백을 없애고 빈 값은 뺀다. */
+function commaList(text: string): string[] {
+  return text
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "");
 }
 
 /** 칸 편집 결과를 초안 줄 변경으로 바꾼다. 모르는 칸은 null. */
@@ -121,12 +138,9 @@ export function cellPatch(field: string, value: unknown): Partial<ColumnDraftRow
     case "dataType":
       return { dataType: (text || null) as ColumnDraftRow["dataType"], domainId: null, domainType: null, domainName: null };
     case "prio":
-      return {
-        prioList: text
-          .split(",")
-          .map((s) => s.trim())
-          .filter((s) => s !== ""),
-      };
+      return { prioList: commaList(text) };
+    case "allow":
+      return { allowList: commaList(text) };
     default:
       return null;
   }
@@ -161,6 +175,7 @@ export function toGridRow(
     grpCond: r.varKind === "RESULT" && r.resGrp.trim() !== "" ? v.grpCond : null,
     collectAgg: v.collectAgg,
     prio: v.prio,
+    allow: v.allow,
     description: v.description,
     domain: exprCond || r.domainId == null ? "" : (r.domainName ?? ""),
     order: `${r.varName}|${opts.editable}`,
@@ -482,6 +497,15 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
           </span>
         );
       },
+    },
+    {
+      // 허용 값(2026-12-02) — 도메인 없이 칸에서 고를 값 목록, 쉼표로 적는다. 도메인·Expression·BOOLEAN 열은 쓰지 않는다(서버 checkAllowLists).
+      key: "allow",
+      header: "허용 값",
+      width: 150,
+      editable: (row) => can(row) && !noAllow(g(row).__row),
+      cellClassRules: edited("allow"),
+      render: (v, row) => (noAllow(g(row).__row) ? <span style={MUTED}>-</span> : textCell("col-allow", "허용 값(쉼표)")(v, row)),
     },
     {
       key: "resGrp",

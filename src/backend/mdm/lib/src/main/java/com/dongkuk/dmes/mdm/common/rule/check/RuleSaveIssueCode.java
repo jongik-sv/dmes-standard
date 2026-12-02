@@ -38,6 +38,8 @@ public enum RuleSaveIssueCode {
     MASTER_ATTR_LABEL_MISSING,
     CODE_VALUE_MISSING,
     CODE_CATE_MISSING,
+    /** 열 허용 값 밖의 칸 값(2026-12-02, ERROR). */
+    ALLOW_LIST_VALUE,
     DOMAIN_RANGE,
     REQUIRED_NULL_CHECK,
     SET_ORDER,

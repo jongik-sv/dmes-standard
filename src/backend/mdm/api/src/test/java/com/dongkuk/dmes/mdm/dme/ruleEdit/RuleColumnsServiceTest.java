@@ -269,6 +269,51 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
                 "SELECT PRIO_LIST FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 4", String.class).replace(" ", ""));
     }
 
+    // ── 허용 값(2026-12-02) ──
+
+    @Test
+    void 허용_값은_JSON_배열로_저장하고_빈_목록은_NULL_이다() {
+        List<Map<String, Object>> cols = qCols();
+        with(cols.get(3), "allowList", List.of("A", "B", "C"));
+        with(cols.get(4), "allowList", List.of("1.05", "1", "0.98", "0.9"));
+        service.save(columns(0, cols));
+        assertEquals("[\"A\",\"B\",\"C\"]", jdbc.queryForObject(
+                "SELECT ALLOW_LIST FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 4", String.class).replace(" ", ""));
+
+        List<Map<String, Object>> cleared = qCols();
+        service.save(columns(1, cleared));
+        assertNull(jdbc.queryForObject("SELECT ALLOW_LIST FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 4", String.class),
+                "빈 목록은 NULL(제한 없음)");
+    }
+
+    @Test
+    void 허용_값은_도메인_Expression_BOOLEAN_열에_둘_수_없고_타입이_맞아야_하며_겹치면_안_된다() {
+        List<Map<String, Object>> domain = qCols();
+        with(domain.get(2), "allowList", List.of("A")); // SURF_GRD — 사전 컬럼의 도메인
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, domain))), "도메인 열");
+
+        List<Map<String, Object>> number = qCols();
+        with(number.get(4), "allowList", List.of("1", "x"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, number))), "NUMBER 열에 숫자 아닌 값");
+
+        List<Map<String, Object>> dupNumber = qCols();
+        with(dupNumber.get(4), "allowList", List.of("1", "1.0"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, dupNumber))), "값으로 같은 숫자");
+
+        List<Map<String, Object>> pattern = qCols();
+        with(pattern.get(3), "allowList", List.of("A_1"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, pattern))), "= 패턴 글자");
+
+        List<Map<String, Object>> bool = qCols();
+        with(bool.get(3), "dataType", "BOOLEAN", "allowList", List.of("TRUE"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, bool))), "BOOLEAN 열");
+
+        List<Map<String, Object>> expr = qCols();
+        expr.add(with(col(-1, "COND", "Expression", null), "label", "식", "allowList", List.of("A")));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, expr))), "Expression 열");
+        assertEquals(0L, rowVersion(jdbc, "QLTY_GRD_JDG", 2), "거부는 바꾸지 않는다");
+    }
+
     // ── 결과 열 그룹(BASE_SPD_LKP 모양) ──
 
     /** 그룹 시더 — BASE_SPD_LKP v1 RELEASED + v2 DRAFT(UNIQUE): COND 두께 하나 + 그룹 BASE_SPD 결과 8열(GENERAL 이 기본 열). 사전에 TOP_RESIN_CD·COAT_SIDE. */

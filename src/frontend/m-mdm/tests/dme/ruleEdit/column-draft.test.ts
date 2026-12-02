@@ -499,3 +499,41 @@ const SERVER_ONLY_MESSAGES = [
   "식을 파싱할 수 없습니다",
   "검사 실패(",
 ];
+
+describe("허용 값(2026-12-02)", () => {
+  it("쉼표 목록을 요청에 싣고 비면 칸을 싣지 않는다(서버는 NULL 로 지운다)", () => {
+    const rows = edit(load(), keyOf(load(), "QLTY_GRD"), { allowList: ["A", "B", "C"] });
+    const applied = applyColumnDraft(rows, ctxOf(view()));
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const req = applied.request.find((r) => r.varName === "QLTY_GRD")!;
+    expect(req.allowList).toEqual(["A", "B", "C"]);
+    expect(applied.request.find((r) => r.varName === "PRC_FCT")!.allowList).toBeUndefined();
+  });
+
+  it("도메인·Expression·BOOLEAN 열, 숫자 아님, 패턴 글자, 값으로 겹침은 거부한다", () => {
+    const rows = load();
+    const ctx = ctxOf(view());
+    const q = keyOf(rows, "QLTY_GRD");
+    const p = keyOf(rows, "PRC_FCT");
+    expect(codes(edit(rows, q, { allowList: ["A"], domainId: 7 }), ctx)).toContain("ALLOW_DOMAIN");
+    expect(codes(edit(rows, q, { allowList: ["A"], dispType: "Expression" }), ctx)).toContain("ALLOW_EXPR");
+    expect(codes(edit(rows, q, { allowList: ["TRUE"], dataType: "BOOLEAN" }), ctx)).toContain("ALLOW_BOOLEAN");
+    expect(codes(edit(rows, p, { allowList: ["1", "x"] }), ctx)).toContain("ALLOW_NUMBER");
+    expect(codes(edit(rows, p, { allowList: ["1", "1.0"] }), ctx)).toContain("ALLOW_DUP");
+    expect(codes(edit(rows, q, { allowList: ["A_1"] }), ctx)).toContain("ALLOW_PATTERN");
+    expect(codes(edit(rows, q, { allowList: ["A", "B", "C"] }), ctx)).toEqual([]);
+  });
+
+  it("저장된 행에 목록 밖 값이 있으면 거부하지 않고 행 수를 경고한다(숫자는 값으로 견준다)", () => {
+    const rows = load();
+    const ctx = ctxOf(view());
+    const q = keyOf(rows, "QLTY_GRD");
+    const result = checkColumnDraft(edit(rows, q, { allowList: ["A", "B"] }), ctx);
+    expect(result.rejects).toEqual([]);
+    expect(result.byKey[q].map((c) => [c.code, c.severity, c.message.includes("1개 행")])).toEqual([["ALLOW_OUT", "WARN", true]]);
+    const p = keyOf(rows, "PRC_FCT");
+    expect(checkColumnDraft(edit(rows, p, { allowList: ["1.05", "1", "0.98", "0.9"] }), ctx).byKey[p]).toBeUndefined();
+  });
+});
+
