@@ -166,15 +166,13 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
         ],
       });
 
-    it("칸 잠금: 조건 식은 NORMAL 행의 식 칸과 무관 켜기, 결과 식은 기본 행에서도 식 칸을 편집한다", () => {
+    it("칸 잠금: 조건 식은 NORMAL 행의 식 칸만(무관 체크 칸 없음 — 비우면 무관), 결과 식은 기본 행에서도 식 칸을 편집한다", () => {
       const s = initTableState(exprView());
       const [r1, r2, r3, def] = s.rows;
       expect(cellEditable(condExpr, "expr", r1, true)).toBe(true);
       expect(cellEditable(condExpr, "expr", r2, true)).toBe(true); // 무관 {op:NA} 칸 — 식을 적으면 풀린다
       expect(cellEditable(condExpr, "expr", r3, true)).toBe(true); // 셀이 없는 칸 — 식을 넣으면 셀이 생긴다
-      expect(cellEditable(condExpr, "na", r1, true)).toBe(true); // 식 칸 → 무관으로
-      expect(cellEditable(condExpr, "na", r3, true)).toBe(true); // 셀 없음 → 무관으로
-      expect(cellEditable(condExpr, "na", r2, true)).toBe(false); // 이미 무관 — 끌 때 채울 식이 없다
+      expect(cellEditable(condExpr, "na", r1, true)).toBe(false); // 무관 체크 칸은 없다(2026-12-02) — 식을 비우면 무관
       for (const key of ["op", "left", "right", "val"] as const) expect(cellEditable(condExpr, key, r1, true), key).toBe(false);
       expect(cellEditable(condExpr, "expr", def, true)).toBe(false); // 기본 행의 조건 칸은 잠근다
       expect(cellEditable(condExpr, "na", def, true)).toBe(false);
@@ -338,9 +336,13 @@ it("칸 잠금: 기본 행의 조건 칸, 구간이 아닌 상한, 값 없는 op
     const s = initTableState(view);
     expect(s.rows[0].cells[10]).toBeUndefined();
     expect(cellEditable(coil, "left", s.rows[0], true)).toBe(true);
-    expect(cellEditable(coil, "left", { ...s.rows[0], cells: { ...s.rows[0].cells, 10: { op: "NA" } } }, true)).toBe(false);
+    // 무관 칸에도 값을 넣는다(2026-12-02 — 무관 체크 칸 없음, 빈 칸이 무관).
+    expect(cellEditable(coil, "left", { ...s.rows[0], cells: { ...s.rows[0].cells, 10: { op: "NA" } } }, true)).toBe(true);
+    expect(cellEditable(coil, "na", s.rows[0], true)).toBe(false);
     const s2 = run(s, { type: "editCell", rowId: 1, varId: 10, key: "left", value: " HR " });
     expect(s2.rows[0].cells[10]).toEqual({ op: "EQ", left: "HR" });
+    const s3 = run(s2, { type: "editCell", rowId: 1, varId: 10, key: "left", value: "  " });
+    expect(s3.rows[0].cells[10]).toEqual({ op: "NA" }); // 값을 지우면 무관
   });
 
   it("산출(DERIVE) 룰은 행 추가·기본 행 추가를 받지 않는다", () => {

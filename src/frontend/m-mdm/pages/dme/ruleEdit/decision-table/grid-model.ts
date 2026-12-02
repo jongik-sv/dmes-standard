@@ -158,7 +158,8 @@ export function applyCellEdit(v: StoredVar, cell: CellObj | undefined, key: Cell
 
   if (v.dispType === "Equal") {
     if (key === "na") return value === true ? { op: "NA" } : { op: "EQ", left: "" };
-    if (key === "left") return { op: "EQ", left: text.trim() };
+    // 값 칸 하나 — 비우면 무관(2026-12-02, 무관 체크 칸 없앰).
+    if (key === "left") return text.trim() === "" ? (cell?.op === "NA" ? cell : { op: "NA" }) : { op: "EQ", left: text.trim() };
     return cell;
   }
 

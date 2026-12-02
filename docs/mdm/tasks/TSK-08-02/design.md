@@ -392,7 +392,7 @@ BPMN 은 `.claude/skills/bpmn-skill/SKILL.md`(bpmn-tool 로 생성·검증)와 `
 | I16 | **변수 타입은 서버 `RuleVarTypeResolver` 한 곳에서 해석**해 `view`·저장 응답에 싣고, 화면은 받은 `dataType/scale/dateString/maruCodeId` 만 쓴다(§6.4 표). 일자 String = 도메인 종류 DATE·데이터 타입 STRING·길이 4·6·8(06:127). 해석 불가는 STRING + `typeSource=UNRESOLVED` | 화면이 이름으로 타입 추정 / 일자 판정 길이 변경 → `RuleVarTypeResolverTest` |
 | I17 | **셀 JSON 은 06 모양 그대로 저장한다**: 키 `var_id` 문자열, 셀 객체 키 일곱(`op,left,right,list,expr,ast,val`), 값은 문자열(`list` 는 문자열 배열). 이 Task 의 서버는 셀 값을 고치지 않는다(정규화·한쪽 빈 구간 변환·IN 정렬은 08-04). 모양 위반은 거부 | 값 트림·정규화 추가 → `RuleCellsCodecTest` 무변경 왕복 |
 | I18 | **op 코드·표기**: `NA -`, `EQ =`, `NE <>`, `LT <`, `LE <=`, `GT >`, `GE >=`, `IN IN`, `NOT_IN NOT IN`, `CODE_IN IN 카테고리`, `CONTAINS`, `INSTR`, `IS_NULL IS NULL`, `NOT_NULL IS NOT NULL`, 구간 `<= 변수 <=`·`<= 변수 <`·`< 변수 <=`·`< 변수 <`(코드 = 표기). `opsFor` 목록 순서는 06:310 순서 그대로(최근 쓴 op 를 올리지 않는다) | 코드 문자열 오타 / 목록 수 → `ops.test.ts` |
-| I19 | **셀 편집 규칙**(§6.7.4 표): Equal 무관 체크 → `{op:"NA"}`, 해제 → `{op:"EQ", left:""}`; 구간↔구간은 하한·상한 유지; 구간→단일 op 는 `left = left || right`; 단일→구간은 `left` 유지·`right ""`; `IN`↔`NOT_IN` 은 목록 유지; 값 칸의 `IN` 목록은 콤마·줄바꿈으로 끊어 trim 하고 빈 원소를 뺀다; `-`·`IS NULL`·`IS NOT NULL` 은 값 칸을 잠그고 `{op}` 만 남긴다; 상한 칸은 구간 op 에서만 켠다 | 규칙 하나 바꿈 → `grid-model.test.ts` |
+| I19 | **셀 편집 규칙**(§6.7.4 표): Equal 값 칸 하나 — 값을 넣으면 `{op:"EQ", left}`, 비우면 `{op:"NA"}`(2026-12-02 무관 체크 칸 없앰); 구간↔구간은 하한·상한 유지; 구간→단일 op 는 `left = left || right`; 단일→구간은 `left` 유지·`right ""`; `IN`↔`NOT_IN` 은 목록 유지; 값 칸의 `IN` 목록은 콤마·줄바꿈으로 끊어 trim 하고 빈 원소를 뺀다; `-`·`IS NULL`·`IS NOT NULL` 은 값 칸을 잠그고 `{op}` 만 남긴다; 상한 칸은 구간 op 에서만 켠다 | 규칙 하나 바꿈 → `grid-model.test.ts` |
 | I20 | **Expression 셀(조건 식·결과 식)은 이 Task 에서 읽기 전용**이고 저장 요청에 받은 그대로 되돌려 보낸다. 새 행의 Expression 조건 셀은 `{op:"NA"}`, 결과 셀은 만들지 않는다(D7) | 식 칸 편집 가능하게 → `decision-table-card.test.ts` |
 | I21 | **새 행 = 조건 셀 모두 `{op:"NA"}`, 결과 셀 없음, seq 끝. 기본 행 = 조건 셀 없음, 늘 마지막, 드래그 대상 아님.** DERIVE 룰에는 행 추가·기본 행 버튼이 없다(DERIVE 편집은 08-03) | 기본 행 드래그 허용 → 카드 테스트 |
 | I22 | **base 대비 강조**: 비교 대상은 `base_ver` 버전의 행이고 `row_id` 로 맞댄다. 셀은 `ast` 를 뺀 JSON 으로 견준다. 행 설명만 바뀌어도 CHANGED. base 에 없으면 ADDED, base 에만 있으면 "지운 행" 목록. `base_ver` 가 없으면 강조하지 않는다 | `ast` 포함 비교 → `diff.test.ts` |
@@ -549,7 +549,7 @@ BPMN 은 선례대로 `actionGateway` 하나에 action 마다 serviceTask 하나
 - 적중 정책 선택(DECISION 만, 설명 한 줄 — 시안 문구), DERIVE 는 "산출 룰은 열 설정(08-03)에서 편집한다" 안내와 읽기 전용 표.
 - 그리드 열: `행`(행 번호 `seq` 또는 "기본", `row N`, 드래그 손잡이, 클릭하면 선택) | 조건 묶음 → 변수 → 칸 | 결과 묶음 → 변수 → 칸 | `행 설명`(편집) | `검사`(행별 오류·경고 수, 서버 결과 표시 중이면 "서버") | 삭제 ✕.
 - 변수 머리(가운데 줄): 표시명(label, 없으면 varName), 물리명, 타입 배지(`Number(2)`·`일자`·`코드`·`String`·`Boolean`·`자유식`·`타입 없음`), 표시 타입 배지(`Equal`·`1 타입`·`2 타입`·결과 `상수`/`식`). `headerTooltip` 에 컬럼 설명·도메인명.
-- 칸(아래 줄): 2 타입 `OP·하한·상한`, 1 타입 `OP·값`(String 이면 "값·목록"), Equal `무관·값`, Expression 조건 `무관·식`(읽기 전용), 결과 Value `값`, 결과 Expression `식`(읽기 전용). 행 데이터 필드 이름 `c{varId}_{k}`(k ∈ `op,left,right,na,expr,val`). 편집기는 OP = `select`(`cellEditorOptionsGetter` → `opsFor`), 값 = `text`, 무관 = 체크(render 로 그린 체크박스가 `onCellValueChanged` 와 같은 경로로 값을 바꾼다 — 래퍼 동작은 Build 가 `AgDataGrid.tsx` 로 확인).
+- 칸(아래 줄): 2 타입 `OP·하한·상한`, 1 타입 `OP·값`(String 이면 "값·목록"), Equal `값`(빈 칸 = 무관), Expression 조건 `식`(빈 칸 = 무관. 2026-12-02 두 타입의 무관 체크 칸 없앰), 결과 Value `값`, 결과 Expression `식`(읽기 전용). 행 데이터 필드 이름 `c{varId}_{k}`(k ∈ `op,left,right,na,expr,val`). 편집기는 OP = `select`(`cellEditorOptionsGetter` → `opsFor`), 값 = `text`, 무관 = 체크(render 로 그린 체크박스가 `onCellValueChanged` 와 같은 경로로 값을 바꾼다 — 래퍼 동작은 Build 가 `AgDataGrid.tsx` 로 확인).
 - 셀 편집 규칙 — `applyCellEdit(var, cell, k, value)`:
 
 | 입력 | 결과 셀 |
