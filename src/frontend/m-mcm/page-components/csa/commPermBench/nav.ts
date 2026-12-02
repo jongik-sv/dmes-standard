@@ -87,6 +87,17 @@ export function openLegacy(target: LegacyTarget, mode: LegacyMode, id?: string):
   window.dispatchEvent(new CustomEvent("portal-open-tab", { detail: { pageId: legacyPageId(target) } }));
 }
 
+/** 작업대 → 역할 관리 정리 바로 가기 글(D37 · W5). */
+export const ROLE_CLEAN_LABEL = "역할 관리에서 정리";
+
+/**
+ * 「역할 관리에서 정리」 바로 가기(W5). 역할 관리가 그 역할을 고르고 「점검」 탭을 연다(받는 쪽 A13: from = commPermBench).
+ * 합치기 · 나누기 · 사용 안 함은 역할 관리에서 바로 저장한다 — 작업대 초안에 담지 않는다.
+ */
+export function openRoleClean(roleId: string): void {
+  openLegacy("role", "edit", roleId);
+}
+
 /** 작업대의 화면 ID(약속을 받는 쪽). */
 export const BENCH_SCREEN_ID = "commPermBench";
 

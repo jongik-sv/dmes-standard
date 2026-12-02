@@ -3,6 +3,7 @@
 /**
  * 정리 보고서 창(③) — 보기 전용. 열릴 때 searchRoleSimilar 를 한 번 읽고 절 6개를 건수와 함께 보인다.
  * 역할 이름을 누르면 onCompare(roleA, roleB?) 만 부른다(비교 창은 바깥이 연다).
+ * 줄 끝 「역할 관리에서 정리」 = onClean(정리할 역할) — 합치기 · 나누기 · 사용 안 함은 역할 관리에서 한다(W5, D37).
  */
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
@@ -10,7 +11,7 @@ import { Button } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { benchErrorText } from "./draft";
 import { pickKeep } from "./clean";
-import type { SplitTp } from "./types";
+import { ROLE_CLEAN_LABEL } from "./nav";
 import { buildReport, pctText, REPORT_CSS, roleLabel, splitCsv, type ReportSection, type RoleSimilarResult, type SimApi } from "./report";
 
 export interface SimilarReportModalProps {
@@ -20,13 +21,14 @@ export interface SimilarReportModalProps {
   onCompare: (roleA: string, roleB?: string) => void;
   /** 역할 ID → 이름(bench 역할 목록). 없으면 ID 만 보인다. */
   roleName?: (roleId: string) => string | undefined;
-  /** 「합치기」 — 남길 역할 A·없앨 역할 B 로 합치기 창을 연다(창은 바깥 몫). 없으면 버튼 없음. */
-  onMerge?: (keepRoleId: string, retireRoleId: string) => void;
-  /** 「나누기」 — 나누기 창을 연다. 없으면 버튼 없음. */
-  onSplit?: (roleId: string, tp: SplitTp) => void;
+  /**
+   * 「역할 관리에서 정리」 — 정리할 역할(비슷한 역할 = 받은 사람 적은 쪽, 대부분 포함 = 작은 역할, 그 밖 = 그 줄 역할)로
+   * 역할 관리를 연다(바깥 몫). 쓸 수 있는지는 누를 때 바깥이 판단한다(D35). 없으면 칸 없음.
+   */
+  onClean?: (roleId: string) => void;
 }
 
-export const SimilarReportModal = memo(function SimilarReportModal({ api, opened, onClose, onCompare, roleName, onMerge, onSplit }: SimilarReportModalProps) {
+export const SimilarReportModal = memo(function SimilarReportModal({ api, opened, onClose, onCompare, roleName, onClean }: SimilarReportModalProps) {
   const [data, setData] = useState<RoleSimilarResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -94,18 +96,31 @@ export const SimilarReportModal = memo(function SimilarReportModal({ api, opened
   });
   const pair = (key: string, header: string, a: string, b: string): GridColumn => ({ key, header, meta: false, width: 120, align: "right", render: (_v, r) => `${String(r[a])} · ${String(r[b])}` });
 
-  /** 줄 끝 처리 단추 칸(합치기·나누기). 단추가 필요 없으면 칸을 만들지 않는다. */
-  const act = (label: string, on: ((r: Record<string, unknown>) => void) | undefined): GridColumn[] =>
-    on
-      ? [{ key: "_act", header: "정리", meta: false, width: 120, render: (_v, r) => <Button size="mini" onClick={() => on(r)}>{label}</Button> }]
+  /** 줄 끝 「역할 관리에서 정리」 칸. target = 그 줄에서 정리할 역할. onClean 이 없으면 칸을 만들지 않는다. */
+  const act = (target: (r: Record<string, unknown>) => string): GridColumn[] =>
+    onClean
+      ? [
+          {
+            key: "_act",
+            header: "정리",
+            meta: false,
+            width: 150,
+            render: (_v, r) => (
+              <Button size="mini" className="pb-go" title={`「${lbl(target(r))}」 — 역할 관리에서 점검 · 합치기 · 나누기 · 사용 안 함 ↗`} onClick={() => onClean(target(r))}>
+                {ROLE_CLEAN_LABEL}
+              </Button>
+            ),
+          },
+        ]
       : [];
+  const rowRole = (r: Record<string, unknown>) => String(r.ROLE_ID);
   const body = (s: ReportSection): ReactNode => {
     const t = sections!;
     switch (s.key) {
       case "pairs":
-        return grid(t[0], [roleCol("ROLE_A", "역할 A", "ROLE_B"), roleCol("ROLE_B", "역할 B", "ROLE_A"), num("SAME_PCT", "권한 일치율", true), num("SCREEN_PCT", "화면 일치율", true), pair("USERS", "사용자 A · B", "USER_CNT_A", "USER_CNT_B"), pair("GROUPS", "소속 그룹 A · B", "GROUP_CNT_A", "GROUP_CNT_B"), ...act("합치기", onMerge && ((r) => { const k = pickKeep(String(r.ROLE_A), String(r.ROLE_B), Number(r.USER_CNT_A), Number(r.USER_CNT_B)); onMerge(k.keep, k.retire); }))], t[0].rows, (r) => r.ROLE_A + "|" + r.ROLE_B);
+        return grid(t[0], [roleCol("ROLE_A", "역할 A", "ROLE_B"), roleCol("ROLE_B", "역할 B", "ROLE_A"), num("SAME_PCT", "권한 일치율", true), num("SCREEN_PCT", "화면 일치율", true), pair("USERS", "사용자 A · B", "USER_CNT_A", "USER_CNT_B"), pair("GROUPS", "소속 그룹 A · B", "GROUP_CNT_A", "GROUP_CNT_B"), ...act((r) => pickKeep(String(r.ROLE_A), String(r.ROLE_B), Number(r.USER_CNT_A), Number(r.USER_CNT_B)).retire)], t[0].rows, (r) => r.ROLE_A + "|" + r.ROLE_B);
       case "contains":
-        return grid(t[1], [roleCol("SMALL_ROLE_ID", "작은 역할", "BIG_ROLE_ID"), roleCol("BIG_ROLE_ID", "큰 역할", "SMALL_ROLE_ID"), num("CONTAIN_PCT", "포함률", true), num("SAME_PCT", "권한 일치율", true), num("OUTSIDE_CNT", "큰 역할에 없는 권한 수", false, 150), num("SMALL_USER_CNT", "사용자"), num("BOTH_USER_CNT", "둘 다 가진 사용자", false, 140), ...act("합치기", onMerge && ((r) => onMerge(String(r.BIG_ROLE_ID), String(r.SMALL_ROLE_ID))))], t[1].rows, (r) => r.SMALL_ROLE_ID + "|" + r.BIG_ROLE_ID);
+        return grid(t[1], [roleCol("SMALL_ROLE_ID", "작은 역할", "BIG_ROLE_ID"), roleCol("BIG_ROLE_ID", "큰 역할", "SMALL_ROLE_ID"), num("CONTAIN_PCT", "포함률", true), num("SAME_PCT", "권한 일치율", true), num("OUTSIDE_CNT", "큰 역할에 없는 권한 수", false, 150), num("SMALL_USER_CNT", "사용자"), num("BOTH_USER_CNT", "둘 다 가진 사용자", false, 140), ...act((r) => String(r.SMALL_ROLE_ID))], t[1].rows, (r) => r.SMALL_ROLE_ID + "|" + r.BIG_ROLE_ID);
       case "plus":
         return grid(
           t[2],
@@ -115,15 +130,15 @@ export const SimilarReportModal = memo(function SimilarReportModal({ api, opened
             { key: "ADDED_OBJECT_IDS", header: "추가된 화면", meta: false, render: (v) => splitCsv(String(v ?? "")).map((o) => <span key={o} className="pbr-tok a">{o}</span>) },
             { key: "ALT_ROLE_IDS", header: "대신 쓸 추가 역할", meta: false, render: (v) => (splitCsv(String(v ?? "")).map(lbl).join(", ") || "없음 (새로 생성)") },
             pair("USERS", "사용자 · 소속 그룹", "USER_CNT", "GROUP_CNT"),
-            ...act("나누기 초안", onSplit && ((r) => onSplit(String(r.ROLE_ID), "PLUS"))),
+            ...act(rowRole),
           ],
           t[2].rows,
           (r) => r.ROLE_ID,
         );
       case "noUser":
-        return grid(t[3], [roleCol("ROLE_ID", "역할"), { key: "ROLE_NM", header: "역할 이름", meta: false, minWidth: 200 }, num("GROUP_CNT", "소속 그룹 수")], t[3].rows, (r) => r.ROLE_ID);
+        return grid(t[3], [roleCol("ROLE_ID", "역할"), { key: "ROLE_NM", header: "역할 이름", meta: false, minWidth: 200 }, num("GROUP_CNT", "소속 그룹 수"), ...act(rowRole)], t[3].rows, (r) => r.ROLE_ID);
       case "multiFolder":
-        return grid(t[4], [roleCol("ROLE_ID", "역할"), num("FOLDER_CNT", "폴더 수", false, 90), { key: "FOLDER_PATHS", header: "메뉴 폴더", meta: false, width: 420 }, ...act("폴더별로 나누기", onSplit && ((r) => onSplit(String(r.ROLE_ID), "FOLDER")))], t[4].rows, (r) => r.ROLE_ID);
+        return grid(t[4], [roleCol("ROLE_ID", "역할"), num("FOLDER_CNT", "폴더 수", false, 90), { key: "FOLDER_PATHS", header: "메뉴 폴더", meta: false, width: 420 }, ...act(rowRole)], t[4].rows, (r) => r.ROLE_ID);
       case "groupPlus":
         return grid(t[5], [{ key: "ROLE_GROUP_ID", header: "역할 그룹", meta: false }, { key: "BASE_GROUP_ID", header: "기존 그룹", meta: false }, { key: "ADDED_ROLE_ID", header: "더한 역할", meta: false }], t[5].rows, (r) => r.ROLE_GROUP_ID);
     }

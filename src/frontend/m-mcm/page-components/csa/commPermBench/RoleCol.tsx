@@ -13,6 +13,7 @@ import { Button, Checkbox, Input } from "@dk-oasis/shared/form";
 import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, permCntText, pickList, rolesOfGroup, sortRows } from "./model";
 import { ColSort, EDIT_BLOCKED_DEFAULT, GroupInitials, LegacyIconButton, Panel, RoleChip, SimEye, StatusTag, Why, useBench } from "./parts";
 import { linkDiffKind } from "./draft";
+import { openRoleClean, ROLE_CLEAN_LABEL } from "./nav";
 import { PERM_SYSADMIN_ROLE_ID, type BenchRoleRow } from "./types";
 import { roleSimChips, useRoleSim, type RoleSimRow } from "./ObjRolesPanel";
 import { isTeamGroupOf, teamHeldRolesOf } from "./teamView";
@@ -62,13 +63,17 @@ const EDIT_LABEL = "고른 역할의 이름·설명을 고칩니다(초안에 �
 const ADD_LABEL = "새 역할을 만듭니다(초안에 담김)";
 const CMP_LABEL = "고른 역할을 비슷한 역할과 비교";
 const NO_ROLE = "역할을 먼저 고릅니다";
+const CLEAN_TIP = "고른 역할을 역할 관리 「점검」 탭으로 엽니다 — 합치기 · 나누기 · 사용 안 함은 역할 관리에서 바로 저장 ↗";
 
 /**
- * 역할 칸 머리 버튼(D35): 글자 「비교」 · 「역할 수정」 · 「새 역할」. 못 쓰면 없애지 않고 흐리게 + 이유.
+ * 역할 칸 머리 버튼(D35): 글자 「비교」 · 「역할 관리에서 정리」(W5) · 「역할 수정」 · 「새 역할」. 못 쓰면 없애지 않고 흐리게 + 이유.
  * blocked = 편집할 수 없는 이유(null = 편집 가능). 처리기가 없으면(옛 호출) 원래 프로그램 링크를 둔다.
  */
 function RoleIcons({ roleId, sortBtn, blocked, onCompare, onAddRole, onEditRole }: { roleId: string | null; sortBtn?: ReactNode; blocked: string | null; onCompare?: (roleId: string) => void; onAddRole?: () => void; onEditRole?: (roleId: string) => void }) {
+  const { canLink } = useBench();
   const sys = roleId === PERM_SYSADMIN_ROLE_ID;
+  // 「역할 관리에서 정리」(W5) = 링크 — 편집 권한이 아니라 3단계(링크)인지만 본다
+  const cleanWhy = !roleId ? NO_ROLE : sys ? "시스템 관리자 역할은 정리하지 않습니다" : !canLink ? "3단계에서 엽니다" : null;
   const cmpWhy = !roleId ? NO_ROLE : sys ? "시스템 관리자 역할은 비교하지 않습니다" : null;
   const editWhy = blocked ?? (!roleId ? NO_ROLE : sys ? "시스템 관리자 역할은 고치지 않습니다" : null);
   return (
@@ -81,6 +86,11 @@ function RoleIcons({ roleId, sortBtn, blocked, onCompare, onAddRole, onEditRole 
           </Button>
         </Why>
       )}
+      <Why tip={cleanWhy}>
+        <Button size="mini" className="pb-go" title={cleanWhy ? undefined : CLEAN_TIP} disabled={!!cleanWhy} onClick={() => roleId && openRoleClean(roleId)}>
+          {ROLE_CLEAN_LABEL}
+        </Button>
+      </Why>
       {/* 편집·추가 = 작업대 창(초안) */}
       {onEditRole ? (
         <Why tip={editWhy}>

@@ -9,9 +9,8 @@ import { Modal } from "@dk-oasis/shared/modal";
 import { Button, Checkbox } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { benchErrorText } from "./draft";
-import { pickKeep } from "./clean";
+import { ROLE_CLEAN_LABEL } from "./nav";
 import { Why } from "./parts";
-import type { SplitTp } from "./types";
 import { buildCompareLines, buildCompareView, COMPARE_STATUS_TEXT, itemText, REPORT_CSS, roleLabel, type CompareItem, type CompareStatus, type CompareRolesResult, type SimApi } from "./report";
 
 export interface CompareModalProps {
@@ -22,17 +21,15 @@ export interface CompareModalProps {
   onClose: () => void;
   /** 역할 ID → 이름(bench 역할 목록). 없으면 ID 만 보인다. */
   roleName?: (roleId: string) => string | undefined;
-  /** 「합치기」 — 남길 역할 A·없앨 역할 B(받는 사람이 많은 쪽을 남김). 없으면 버튼 없음. */
-  onMerge?: (keepRoleId: string, retireRoleId: string) => void;
-  /** 「나누기」 — 비교한 역할 A 를 나눈다. 없으면 버튼 없음. */
-  onSplit?: (roleId: string, tp: SplitTp) => void;
-  /** 합치기·나누기를 못 쓰는 이유(편집할 수 없음). 있으면 두 버튼을 흐리게 + 이유(D35). */
-  editBlocked?: string | null;
+  /** 「역할 관리에서 정리」 — 그 역할로 역할 관리를 연다(W5 — 합치기 · 나누기는 역할 관리에서). 없으면 버튼 없음. */
+  onClean?: (roleId: string) => void;
+  /** 바로 가기를 못 쓰는 이유(링크는 3단계부터). 있으면 버튼을 흐리게 + 이유(D35). */
+  cleanBlocked?: string | null;
 }
 
 const tokClass = (i: CompareItem) => (i.side === "A" ? "pbr-tok a" : i.side === "B" ? "pbr-tok b" : "pbr-tok");
 
-export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose, roleName, onMerge, onSplit, editBlocked = null }: CompareModalProps) {
+export const CompareModal = memo(function CompareModal({ api, roleA, roleB, opened, onClose, roleName, onClean, cleanBlocked = null }: CompareModalProps) {
   const [data, setData] = useState<CompareRolesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -81,26 +78,20 @@ export const CompareModal = memo(function CompareModal({ api, roleA, roleB, open
   return (
     <Modal open={opened} title="역할 비교" size="xl" onClose={onClose} closeOnClickOutside footer={
         <>
-          {s && onMerge && (
-            <Why tip={editBlocked}>
-              <Button
-                disabled={!!editBlocked}
-                onClick={() => {
-                  const k = pickKeep(s.ROLE_A, s.ROLE_B, s.USER_CNT_A, s.USER_CNT_B);
-                  onMerge(k.keep, k.retire);
-                }}
-              >
-                합치기
-              </Button>
-            </Why>
-          )}
-          {s && onSplit && (
-            <Why tip={editBlocked}>
-              <Button disabled={!!editBlocked} onClick={() => onSplit(s.ROLE_A, "FOLDER")}>
-                A 나누기
-              </Button>
-            </Why>
-          )}
+          {s &&
+            onClean &&
+            ([["A", s.ROLE_A], ["B", s.ROLE_B]] as const).map(([side, id]) => (
+              <Why key={side} tip={cleanBlocked}>
+                <Button
+                  className="pb-go"
+                  title={cleanBlocked ? undefined : `${side} 「${roleLabel(id, roleName)}」 — 역할 관리에서 점검 · 합치기 · 나누기 · 사용 안 함 ↗`}
+                  disabled={!!cleanBlocked}
+                  onClick={() => onClean(id)}
+                >
+                  {side} {ROLE_CLEAN_LABEL}
+                </Button>
+              </Why>
+            ))}
           <Button onClick={onClose}>닫기</Button>
         </>
       }

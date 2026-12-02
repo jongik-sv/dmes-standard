@@ -7,6 +7,7 @@
  * 2단계(f3, 편집·초안): 모든 체크·칩 편집 → 화면 초안(자동 저장) → 초안 막대(바꾼 것·영향·이력·버리기·적용), 미리보기 「현재/초안」 비교,
  *   초안 영향(타일·바꾼 것 되돌리기·영향받는 사람), 잃는 사람 확인, 충돌 안내.
  * 3단계(f4): 칸 머리 ↗·폴더 연필 = 원래 프로그램 링크(nav.ts), 돌아오면 다시 읽기.
+ * 5단계(W5): 역할 합치기 · 나누기 · 사용 안 함은 역할 관리에서 한다 — 역할 칸 · 정리 대상 보고서 · 비교 창 = 「역할 관리에서 정리」 바로 가기.
  *
  * 칸 폭: 칸 사이 경계를 끌거나 ← → 키. 사람 기준·역할 기준 칸 폭은 따로 저장한다.
  */
@@ -23,14 +24,14 @@ import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
 import { activeTeamRoleIds, teamEmptyText, teamRolesOf, teamStdGroupsOf, unionRolePerm } from "./teamView";
 import { deptName } from "./team";
 import { TeamRoleCol } from "./TeamRoleCol";
-import { PERM_SYSADMIN_ROLE_ID, PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type SplitTp, type YN } from "./types";
-import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, setDeptGroup, type DraftMap } from "./draft";
+import { PERM_SYSADMIN_ROLE_ID, PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type YN } from "./types";
+import { benchErrorText, groupGivesSysadmin, localDate, needConfirmText, putChange, scopeNames, setDeptGroup } from "./draft";
 import { TeamListCol } from "./TeamListCol";
 import { TeamStdCol } from "./TeamStdCol";
 import { BenchContext, ChipLegend, FoldContext, Why, type BenchCtx } from "./parts";
 import { draftStep, draftWarnCount, editBlockedText } from "./draftBar";
 import { foldColumns, foldStorageKey, useFold } from "./fold";
-import { openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
+import { openLegacy, openRoleClean, type LegacyMode, type LegacyTarget } from "./nav";
 import { PeopleCol } from "./PeopleCol";
 import { GroupCol } from "./GroupCol";
 import { RoleAllCol, RoleCol } from "./RoleCol";
@@ -44,9 +45,6 @@ import { RoleAddModal } from "./RoleAddModal";
 import { RoleEditModal } from "./RoleEditModal";
 import { GroupEditModal } from "./GroupEditModal";
 import { applyGroupEdit, type GroupForm } from "./groupForm";
-import { MergeModal } from "./MergeModal";
-import { SplitModal } from "./SplitModal";
-import { overlapText } from "./clean";
 import { applyRoleEdit, type RoleUpdPatch } from "./roleAddForm";
 import { TeamMoveModal } from "./TeamMoveModal";
 import { MemberAddModal } from "./MemberAddModal";
@@ -130,66 +128,22 @@ export default function CommPermBenchPage() {
   const onPeriodOpen = useCallback(() => setPeriodOpen(true), []);
   const onPeriodClose = useCallback(() => setPeriodOpen(false), []);
   const onRoleAddOpen = useCallback(() => setRoleAddOpen(true), []);
-  // 합치기·나누기 창(3단계). 초안이 그 역할을 이미 고쳤으면 열지 않는다(계획은 CUR 기준)
-  const [mergeReq, setMergeReq] = useState<{ keep: string; retire: string } | null>(null);
-  const [splitReq, setSplitReq] = useState<{ roleId: string; tp: SplitTp } | null>(null);
-  const roleNameOf = useCallback((id: string) => bench?.roleById.get(id)?.ROLE_NM ?? id, [bench]);
-  const existingRoleIds = useMemo(() => (bench?.roles ?? []).map((r) => r.ROLE_ID), [bench]);
-  const { draft: draftMap, mutate: draftMutate } = draft;
-  const guardOverlap = useCallback(
-    (ids: string[]): boolean => {
-      const msg = overlapText(draftMap, ids);
-      if (msg) showMessage({ message: msg, alertType: "warning" });
-      return !msg;
-    },
-    [draftMap, showMessage],
-  );
-  const onMerge = useCallback(
-    (keep: string, retire: string) => {
-      if (!guardOverlap([keep, retire])) return;
-      setReportOpen(false);
-      setCompare(null);
-      setMergeReq({ keep, retire });
-    },
-    [guardOverlap],
-  );
-  const onSplit = useCallback(
-    (roleId: string, tp: SplitTp) => {
-      if (!guardOverlap([roleId])) return;
-      setReportOpen(false);
-      setCompare(null);
-      setSplitReq({ roleId, tp });
-    },
-    [guardOverlap],
-  );
-  // 못 쓰는 이유(D35). 편집 버튼은 흐리게 + 이유, 보고서 줄 버튼은 누를 때 이유를 알린다
+  // 못 쓰는 이유(D35) — 편집 버튼은 흐리게 + 이유
   const editBlocked = canEdit ? null : editBlockedText({ phase: sel.phase, draftStatus: draft.status, discarding: draft.discarding, benchLoading });
-  const guardEdit = useCallback(
-    (what: string): boolean => {
-      if (editBlocked) showMessage({ message: `${what}은(는) 초안에 담습니다. ${editBlocked}.`, alertType: "warning" });
-      return !editBlocked;
+  // 「역할 관리에서 정리」(W5, D37) — 합치기 · 나누기 · 사용 안 함은 역할 관리에서 바로 저장한다(작업대 초안에 담지 않음).
+  // 링크라 3단계(canLink)만 본다. 보고서 줄 버튼은 누를 때 판단하고(D35), 비교 창 버튼은 흐리게 + 이유
+  const cleanBlocked = canLink ? null : "역할 관리 바로 가기는 3단계에서 엽니다";
+  const onClean = useCallback(
+    (roleId: string) => {
+      if (cleanBlocked) {
+        showMessage({ message: `${cleanBlocked}.`, alertType: "warning" });
+        return;
+      }
+      setReportOpen(false);
+      setCompare(null);
+      openRoleClean(roleId);
     },
-    [editBlocked, showMessage],
-  );
-  const onReportMerge = useCallback((keep: string, retire: string) => guardEdit("합치기") && onMerge(keep, retire), [guardEdit, onMerge]);
-  const onReportSplit = useCallback((roleId: string, tp: SplitTp) => guardEdit("나누기") && onSplit(roleId, tp), [guardEdit, onSplit]);
-  const onMergeClose = useCallback(() => setMergeReq(null), []);
-  const onSplitClose = useCallback(() => setSplitReq(null), []);
-  const onMergeConfirm = useCallback(
-    (apply: (d: DraftMap) => DraftMap, keep: string, retire: string) => {
-      draftMutate(apply);
-      setMergeReq(null);
-      actions.setFlash(`「${roleNameOf(retire)}」을(를) 「${roleNameOf(keep)}」에 합치는 초안을 담았습니다. 초안 영향에서 잃는 사람을 확인합니다`);
-    },
-    [draftMutate, actions, roleNameOf],
-  );
-  const onSplitConfirm = useCallback(
-    (apply: (d: DraftMap) => DraftMap, roleId: string) => {
-      draftMutate(apply);
-      setSplitReq(null);
-      actions.setFlash(`「${roleNameOf(roleId)}」을(를) 나누는 초안을 담았습니다. 초안 영향에서 잃는 사람이 0명인지 확인합니다`);
-    },
-    [draftMutate, actions, roleNameOf],
+    [cleanBlocked, showMessage],
   );
   const [editRoleId, setEditRoleId] = useState<string | null>(null);
   const onEditRole = useCallback((id: string) => setEditRoleId(id), []);
@@ -752,7 +706,7 @@ export default function CommPermBenchPage() {
                 </FoldContext.Provider>
                 {applyOpen && <ApplyModal count={draft.draft.size} impact={draft.impact} impactLoading={draft.impactLoading || pending} onClose={onApplyClose} onApply={onApply} />}
                 {historyOpen && base && <HistoryModal api={api} base={base} onClose={onHistoryClose} />}
-                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} onMerge={onReportMerge} onSplit={onReportSplit} />}
+                {reportOpen && <SimilarReportModal api={api} opened onClose={onReportClose} onCompare={onCompare} roleName={roleName} onClean={onClean} />}
                 {roleAddOpen && <RoleAddModal roles={bench?.roles ?? []} groups={bench?.groups ?? []} onConfirm={onRoleAddConfirm} onClose={onRoleAddClose} />}
                 {editRoleId && bench?.roleById.get(editRoleId) && <RoleEditModal role={bench.roleById.get(editRoleId)!} base={base?.roleById.get(editRoleId)} onConfirm={onEditConfirm} onClose={onEditClose} />}
                 {groupEdit && bench && (!groupEdit.id || bench.groupById.get(groupEdit.id)) && (
@@ -783,10 +737,8 @@ export default function CommPermBenchPage() {
                   </Suspense>
                 )}
                 {periodOpen && bench && <MemberAddModal bench={bench} userId={userId} groupId={groupId} today={today} onConfirm={onPeriodConfirm} onClose={onPeriodClose} />}
-                {mergeReq && <MergeModal api={api} keepRoleId={mergeReq.keep} retireRoleId={mergeReq.retire} roleName={roleNameOf} onConfirm={onMergeConfirm} onClose={onMergeClose} />}
-                {splitReq && <SplitModal api={api} roleId={splitReq.roleId} initialTp={splitReq.tp} roleName={roleNameOf} existingRoleIds={existingRoleIds} groupRoles={base?.groupRoles} onConfirm={onSplitConfirm} onClose={onSplitClose} />}
                 {teamMoveOpen && bench && <TeamMoveModal bench={bench} userId={userId} today={today} onConfirm={onTeamMoveConfirm} onClose={onTeamMoveClose} />}
-                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} onMerge={onMerge} onSplit={onSplit} editBlocked={editBlocked} />}
+                {compare && <CompareModal api={api} roleA={compare.roleA} roleB={compare.roleB} opened onClose={onCompareClose} roleName={roleName} onClean={onClean} cleanBlocked={cleanBlocked} />}
               </SimApiContext.Provider>
             </BenchContext.Provider>
           )}
