@@ -3,12 +3,13 @@
 /**
  * 초안 막대·초안 영향(2단계 f3) — 시안 render() 의 막대와 simBlock(imp).
  * - DraftBar: 작업 순서 3단계·바꾼 것 수·경고 수·영향 사람 수·저장 상태·충돌 안내 + 이력·초안 버리기·「확인하고 적용」(D34)
- * - ImpactBlock: 「확인하고 적용」을 누르면 초안 줄 바로 아래에 펼치는 적용 전 확인(D34). 타일(바꾼 것·얻는 사람·잃는 사람·화면) + 바꾼 것 목록(× 되돌리기) + 영향받는 사람(그리드, 이름을 누르면 그 사람 기준)
+ * - ImpactBlock: 「확인하고 적용」을 누르면 창으로 띄우는 적용 전 확인(D34). 타일(바꾼 것·얻는 사람·잃는 사람·화면) + 바꾼 것 목록(× 되돌리기) + 영향받는 사람(그리드, 이름을 누르면 그 사람 기준)
  */
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { IconHistory, IconX } from "@tabler/icons-react";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button } from "@dk-oasis/shared/form";
+import { ModalFill } from "@dk-oasis/shared/modal";
 import type { GroupSameRow, ImpactResult, NewAddonRow, PermChangeOp, PermChangeRow, RetireRow, RoleWarnRow, SimCheckRow } from "./types";
 import { retireText } from "./clean";
 import { RoleAddModal } from "./RoleAddModal";
@@ -52,10 +53,8 @@ export interface DraftBarProps {
   warnCount: number;
   /** 작업 순서 지금 단계(고르기 → 바꾸기 → 적용). */
   step: DraftStep;
-  /** 「확인하고 적용」 펼침이 열렸나. */
-  checkOpen: boolean;
-  /** 「확인하고 적용」 — 바로 아래 적용 전 확인을 펴고 접는다. */
-  onToggleCheck: () => void;
+  /** 「확인하고 적용」 — 적용 전 확인 창을 연다. */
+  onCheck: () => void;
   onHistory: () => void;
   onRetrySave: () => void;
   onReloadDraft: () => void;
@@ -66,8 +65,8 @@ export const DraftBar = memo(function DraftBar(p: DraftBarProps) {
   const sum = p.impact?.summary[0];
   const ready = p.status === "ready";
   const busy = p.saving || p.dirty;
-  // 못 쓰면 없애지 않고 흐리게 + 이유(D35). 펼친 뒤에는 접기만 하므로 막지 않는다
-  const applyWhy = p.checkOpen ? null : !ready ? "초안을 쓸 수 없습니다" : !p.count ? "바꾼 것이 없습니다" : p.saveError ? "초안을 저장하지 못했습니다. 다시 저장한 뒤 적용합니다" : null;
+  // 못 쓰면 없애지 않고 흐리게 + 이유(D35)
+  const applyWhy = !ready ? "초안을 쓸 수 없습니다" : !p.count ? "바꾼 것이 없습니다" : p.saveError ? "초안을 저장하지 못했습니다. 다시 저장한 뒤 적용합니다" : null;
   return (
     <div className="pb-bar pb-draftbar" role="region" aria-label="초안">
       <span className="pb-dtag">초안</span>
@@ -134,8 +133,8 @@ export const DraftBar = memo(function DraftBar(p: DraftBarProps) {
         초안 버리기
       </Button>
       <Why tip={applyWhy}>
-        <Button size="mini" variant="primary" disabled={!!applyWhy} aria-expanded={p.checkOpen} aria-controls="pb-draftcheck" onClick={p.onToggleCheck}>
-          {p.checkOpen ? "확인 접기" : "확인하고 적용"}
+        <Button size="mini" variant="primary" disabled={!!applyWhy} aria-haspopup="dialog" onClick={p.onCheck}>
+          확인하고 적용
         </Button>
       </Why>
     </div>
@@ -493,18 +492,18 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
 
   if (!changes.size) {
     return (
-      <div className="pb-pad pb-stack pb-draftstrip">
+      <ModalFill>
         <h4 className="pb-sub">
           초안 영향 <span className="pb-small pb-muted">초안을 적용하면 생기는 일 · 이 사람 밖의 영향까지</span>
         </h4>
         <div className="pb-empty-note">
           아직 초안에 바꾼 것이 없습니다. 왼쪽 칸의 체크나 화면 안 퍼미션의 칩으로 고치면 여기에 영향이 나옵니다.
         </div>
-      </div>
+      </ModalFill>
     );
   }
   return (
-    <div className="pb-pad pb-stack pb-draftstrip">
+    <ModalFill>
       <h4 className="pb-sub">
         초안 영향 <span className="pb-small pb-muted">초안을 적용하면 생기는 일 · 이 사람 밖의 영향까지{counting ? " · 저장한 뒤 다시 셉니다" : ""}</span>
       </h4>
@@ -552,7 +551,6 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
         columns={PEOPLE_COLUMNS}
         data={people}
         rowKey="USER_ID"
-        height={260}
         columnSizing="fit"
         sortable={false}
         personalize={false}
@@ -561,6 +559,6 @@ export const ImpactBlock = memo(function ImpactBlock(p: ImpactBlockProps) {
         onRowClick={onRow}
         publishScreenContext={false}
       />
-    </div>
+    </ModalFill>
   );
 });
