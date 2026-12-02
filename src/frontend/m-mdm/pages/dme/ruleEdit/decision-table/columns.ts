@@ -72,6 +72,38 @@ export function cellEditable(v: ResolvedVar, key: CellKey, row: GridRow, editabl
   return key === "left";
 }
 
+/** 숫자로 읽을 수 있으면 그 수, 아니면 null(빈 칸·목록 "1, 2"·식). */
+function numOf(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(String(v).replace(/,/g, "").trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * 숫자 순서 정렬 비교 — 칸 값은 글자("10"·"9")라 기본 비교는 글자 순서가 된다. 둘 다 숫자면 수로, 숫자가 아닌 값은 숫자 뒤에 글자 순서로,
+ * 빈 칸은 맨 뒤에 둔다. Number 변수의 값 칸과 「행」(순번, 기본 행 「기본」)에 쓴다.
+ */
+export function numericCompare(a: unknown, b: unknown): number {
+  const ea = a == null || a === "";
+  const eb = b == null || b === "";
+  if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
+  const na = numOf(a);
+  const nb = numOf(b);
+  if (na != null && nb != null) return na - nb;
+  if (na != null) return -1;
+  if (nb != null) return 1;
+  return String(a).localeCompare(String(b));
+}
+
+/**
+ * OP 칸 정렬 비교 — 칸 값은 코드(EQ·GE·NA…)라 기본 비교는 코드 글자 순서가 되어 보이는 표기(=·>=·-)와 어긋난다.
+ * 드롭다운 목록 순서(`opsFor`)로 비교하고, 목록에 없는 값은 뒤, 빈 칸은 맨 뒤에 둔다.
+ */
+export function opCompare(ops: readonly string[]): (a: unknown, b: unknown) => number {
+  const rank = (v: unknown) => (v == null || v === "" ? ops.length + 1 : ops.indexOf(String(v)) < 0 ? ops.length : ops.indexOf(String(v)));
+  return (a, b) => rank(a) - rank(b) || String(a ?? "").localeCompare(String(b ?? ""));
+}
+
 /** 칸 표시 문자. */
 function cellText(cell: CellObj | undefined, key: CellKey): unknown {
   if (!cell) return key === "na" ? false : "";
@@ -401,6 +433,9 @@ function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): Grid
         // Number 변수의 값 칸(값·하한·상한·결과값)은 오른쪽 정렬 — OP·식 칸은 글이라 왼쪽.
         align: key === "na" ? "center" : v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
         editable: key === "na" ? false : (row) => cellEditable(v, key, sourceRow(row), ctx.editable),
+        // 무관 칸은 체크 상자라 글자 필터가 맞지 않는다 — 정렬(체크 먼저·나중)만 둔다.
+        ...(key === "na" ? { filter: false as const } : {}),
+        ...(v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? { comparator: numericCompare } : {}),
         cellClassRules: cellRules(v, ctx.isSelectedRow),
         headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
       };
@@ -408,6 +443,7 @@ function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): Grid
         col.cellEditor = "select";
         col.cellEditorValues = ops;
         col.cellEditorValueLabels = labels;
+        col.comparator = opCompare(ops);
       }
       if (key === "na") col.render = naCheckbox(ctx, v);
       return col;
@@ -483,6 +519,8 @@ export function buildTableColumns(ctx: TableColumnContext): GridColumn[] {
       // 편집 표는 드래그 손잡이까지 들어가므로 순번 세 자리(999)가 잘리지 않는 폭.
       width: ctx.editable ? 84 : 64,
       pinned: "left",
+      // 순번은 글자("10"·"9")라 숫자로 비교한다 — 정렬을 풀지 않고도 원래 순서로 되돌려 볼 수 있다.
+      comparator: numericCompare,
       render: (value, row) => {
         const src = sourceRow(row);
         // 라벨은 표시 순번(seq) 하나만. 이전에 붙던 "row N"(rowId) 은 같은 정보를
@@ -534,6 +572,8 @@ export function buildTableColumns(ctx: TableColumnContext): GridColumn[] {
       meta: false,
       header: "삭제",
       width: 56,
+      sortable: false,
+      filter: false,
       align: "center",
       render: (_v, row) => {
         const src = sourceRow(row);

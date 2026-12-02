@@ -166,7 +166,6 @@ function VersionTable({ def, result }: { def: RuleEditView; result: ValueTestRes
           rowKey="rowKey"
           height={height - GRID_HEADER_HEIGHT}
           columnSizing="fixed"
-          sortable={false}
           getRowClassExtra={rowClassOf}
           rowClassRefreshToken={markToken}
           emptyMessage="행이 없습니다."

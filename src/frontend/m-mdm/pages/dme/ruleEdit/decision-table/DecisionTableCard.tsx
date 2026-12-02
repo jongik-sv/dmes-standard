@@ -117,6 +117,8 @@ const EXPANDED_MIN_HEIGHT = 320;
 const EXPANDED_GAP = 8;
 /** 의사결정표가 늘 보여 주는 최소 행 수 — 행이 이보다 적어도 이만큼의 높이를 둔다(칸별 필터 입력 줄을 켜도 유지). */
 const DT_MIN_ROWS = 5;
+/** 열 숨김·폭은 기억하고 정렬은 기억하지 않는다 — 정렬이 남은 채 열리면 행 끌기 손잡이가 숨는다. 모듈 상수라 렌더마다 새 객체가 아니다. */
+const DT_PERSONALIZE = { sort: false } as const;
 
 function scrollParentOf(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -439,7 +441,10 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
           rowKey="rowKey"
           height={expandedBoxHeight == null ? fitHeight : "100%"}
           columnSizing="fixed"
-          sortable={false}
+          // 머리글 정렬 — 보이는 순서만 바꾸고 행 순서(저장 순서·적중 순서)는 그대로다. 정렬·칸별 필터가 걸린 동안은
+          // ag-grid 가 행 끌기 손잡이를 숨긴다. 정렬은 저장하지 않는다(다시 열면 늘 행 순서로, 손잡이가 보이게).
+          sortWithRowDrag
+          personalize={DT_PERSONALIZE}
           singleClickEdit
           rowDragField={editable ? ROW_LABEL_FIELD : undefined}
           isRowDraggable={isDraggableDisplayRow}

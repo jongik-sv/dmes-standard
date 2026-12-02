@@ -33,7 +33,7 @@ import {
   type TableState,
 } from "../../../pages/dme/ruleEdit/decision-table/table-state";
 import { mapRowIds, runAnalysis, sameIssues, splitIssues } from "../../../pages/dme/ruleEdit/decision-table/analysis";
-import { buildTableColumns, cellEditable } from "../../../pages/dme/ruleEdit/decision-table/columns";
+import { buildTableColumns, cellEditable, numericCompare, opCompare } from "../../../pages/dme/ruleEdit/decision-table/columns";
 import type { RuleEditCardProps } from "../../../pages/dme/ruleEdit/cards";
 import type { RuleEditView, RuleIssueView } from "../../../pages/dme/ruleEdit/types";
 import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, selectValue, settleGrid, visibleText } from "../helpers/render";
@@ -263,6 +263,28 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
   expect(resVar.headerStyle).toEqual({ background: "var(--color-primary-soft)" });
   expect(resVar.children!.every((leaf) => leaf.headerStyle?.background === "var(--color-primary-soft)")).toBe(true);
   expect(cond.children![0].headerStyle).toBeUndefined();
+});
+
+it("정렬·필터 — Number 값 칸과 「행」은 숫자로 비교하고, 무관·삭제 칸은 필터에서 뺀다", () => {
+  const noop = () => {};
+  const cols = buildTableColumns({ vars: SAMPLE_VARS, editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const leaves = cols.flatMap(function flat(c): typeof cols {
+    return c.children ? c.children.flatMap(flat) : [c];
+  });
+  const leaf = (key: string) => leaves.find((c) => c.key === key)!;
+  // 두께(Number 2 타입) 하한·상한, 결과 단가계수(Number) 값 → 숫자 비교. 표면등급(String) 값·목록, OP 는 기본 비교.
+  expect(leaf("c1_left").comparator).toBe(numericCompare);
+  expect(leaf("c1_right").comparator).toBe(numericCompare);
+  expect(leaf("c5_val").comparator).toBe(numericCompare);
+  // OP 는 코드가 아니라 드롭다운 순서(- = <> < <= > >= …)로 — 코드 글자 순서면 EQ·GE·GT·…·NA 로 표기와 어긋난다.
+  expect(["GE", "", "NA", "EQ", "<= 변수 <"].sort(leaf("c1_op").comparator!)).toEqual(["NA", "EQ", "GE", "<= 변수 <", ""]);
+  expect(["X", "EQ"].sort(opCompare(["NA", "EQ"]))).toEqual(["EQ", "X"]);
+  expect(leaf("c3_left").comparator).toBeUndefined();
+  expect(leaf("rowLabel").comparator).toBe(numericCompare);
+  expect(leaf("del")).toMatchObject({ sortable: false, filter: false });
+  expect(leaf("c1_op").filter).toBeUndefined();
+  // 숫자는 수 순서, 숫자 아닌 값(목록·「기본」)은 뒤, 빈 칸은 맨 뒤.
+  expect(["10", "", "기본", "9", "1, 2", "100"].sort(numericCompare)).toEqual(["9", "10", "100", "1, 2", "기본", ""]);
 });
 
 it("결과 열 그룹은 결과 → 그룹(사전 표시명·이름) → 변수 4줄 머리로 묶고, 열 조건은 변수 머리 툴팁에 붙인다", () => {
