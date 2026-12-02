@@ -1517,3 +1517,18 @@
 - **Rationale**: 사용자 결정(2026-12-02, 「OP와 값에 아무것도 없으면 무관으로 인식하게 해줘」). Equal·Expression 열은 이미 빈 칸 = 무관이었고(2026-12-02 무관 체크 칸 없앰), 화면이 `-` 로 보이는 칸과 저장 형태가 어긋나지 않게 한다
 - **Reversible**: yes(채움을 지우면 된다. 이미 채워 저장한 `{"op":"NA"}` 칸은 뜻이 같다. DDL 없음)
 - **Source**: RuleCellRules·RuleSaveValidator·RuleColumnsService·RuleCompleteness, m-mdm decision-table grid-model.ts·diff.ts, RuleSaveValidatorTest·RuleCellRulesTest·RuleTableSaveCheckTest·RuleColumnsServiceTest·RuleValueTestServiceTest, grid-model.test.ts·decision-table-card.test.ts. 화면 기능설계서 `screens/ruleEdit` §5.3·§6.1·N-9
+
+## D-164 (2026-12-02T14:00:00Z)
+- **Phase**: fix(ruleEdit 의사결정표 — 코드 참조 저장 검사)
+- **Decision needed**: 열 설정에서 마루 코드를 건 열에 그 코드에 없는 값을 적어도 표가 저장됐다(사용자 제보 2026-12-02). 원인은 셋이다. (1) `CodeReferenceCheck` 는 조건 칸 값이 등록 시각 버전에 없으면 경고(`CODE_VALUE_MISSING`)만 했다(미래 적용 코드 때문). (2) 결과 Value 칸은 검사하지 않았다(D-160 근거 「결과 칸은 코드 참조 검사 대상이 아니다」). (3) 경고는 저장 응답에만 실려 표 카드 「검사」 접힌 칸 안 「서버 저장 검사」 줄에만 보이고, 다시 불러오면 사라진다. 코드 참조 해석(`ResolvedVar.maruCodeId`·`codeCateId`)은 맞았다 — 열 설정이 변수 `REF_CODE_ID` 에 쓰고 해석기가 먼저 읽는다
+- **Decision made**: 코드 변수 값은 그 마루 코드·카테고리(비면 BASE)에 있어야 저장한다.
+  - 어느 RELEASED 버전에서도 그 카테고리에 든 적이 없는 값 → 새 코드 `CODE_VALUE_UNKNOWN` 오류, 저장 거부(`룰 저장 거부: CODE_VALUE_UNKNOWN 행 r·열: 값 X 이(가) 마루 코드 Y 에 없다`). DRAFT·CANCELLED 버전에만 있는 값도 없는 값이다
+  - RELEASED 버전에는 있지만 등록 시각에 고른 버전(`MASTER` 와 같은 판정)에는 없는 값(미래 적용·지난 코드) → `CODE_VALUE_MISSING` 경고(그대로)
+  - 대상 칸: 조건 `=`·`<>`·IN·NOT IN 값, 결과 Value 칸 `val`(이번에 더함). 무관·빈 칸(D-163)·IS NULL·CONTAINS·INSTR·대소·구간·결과 식 칸은 보지 않는다. `CODE_IN` 카테고리 검사(`CODE_CATE_MISSING` 오류)는 그대로다
+  - 적용 지점은 지금과 같다: 표 저장(TABLE)·상신 검사(STORED). 열 설정 적용(COLUMNS)은 보지 않는다 — 허용 값(`AllowListCheck`)과 같다. 열 설정으로 코드를 건 뒤 기존 칸이 코드 밖이면 표 저장에서 거부된다
+  - 두 집합(등록 시각 버전 코드·RELEASED 전체 코드)은 `RuleCodeDomains.members` 가 원장을 한 번 읽어 푼다. 검사는 (마루 코드, 카테고리)마다 한 번 부른다. `ResolvedVar` 에 칸을 더하지 않는다
+  - 화면 검사(검사(화면))에는 넣지 않는다. 화면이 가진 목록(view `codeOptions`)은 view 시각에 적용 중인 코드뿐이라 미래 코드를 오류로 잘못 볼 수 있다. 화면 검사는 분석기만 돌린다(허용 값도 서버만 본다). 거부는 기존 경로(표 아래 `dt-save-rejected` 「표를 저장하지 못했습니다 … 룰 저장 거부: …」)로 보인다
+- **Rationale**: 사용자 결정(2026-12-02, 「없는 코드는 저장 때 잡아야 한다」). 경고만으로는 잘못된 코드가 원장에 남는다. 미래 적용 코드는 미리 룰을 만들 수 있어야 하므로 경고로 둔다
+- **Reversible**: yes(오류를 경고로 돌리면 된다. DDL 없음)
+- **Supersedes**: D-160 근거의 「조건 칸은 저장 때 경고만 하고, 결과 칸은 코드 참조 검사 대상이 아니다」 부분. D-160 본문은 그대로 둔다
+- **Source**: `common/rule/check/ledger/CodeReferenceCheck`·`LedgerCells.resultValues`·`common/rule/RuleCodeDomains.members`·`RuleSaveIssueCode.CODE_VALUE_UNKNOWN`, 시험 `CodeReferenceCheckTest`(lib)·`RuleLedgerChecksTest`(api). 화면 기능설계서 `screens/ruleEdit` §6.1·N-7·N-10
