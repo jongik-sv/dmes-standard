@@ -203,6 +203,9 @@ export const ComboCellEditor = function ComboCellEditor(props: {
       ? filterComboOptions(options, text)
       : options;
   const [active, setActive] = useState(() => (start.typed ? -1 : options.findIndex((o) => o.value === start.text)));
+  // 마우스를 올린 후보는 색만 칠한다 — Enter 가 고르는 후보(active)는 ↑·↓ 로만 옮긴다.
+  // (후보를 누른 뒤 포인터가 목록 위에 남아 있으면 그 자리 후보가 Enter 에 덧붙던 문제, 2026-12-02 브라우저 확인)
+  const [hover, setHover] = useState(-1);
   const [anchor, setAnchor] = useState<{ top: number; left: number; width: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -259,6 +262,7 @@ export const ComboCellEditor = function ComboCellEditor(props: {
             data-testid="grid-combo-list"
             style={{ ...COMBO_LIST_STYLE, top: anchor.top, left: anchor.left, minWidth: anchor.width }}
             onMouseDown={(e) => e.preventDefault()}
+            onMouseLeave={() => setHover(-1)}
           >
             {shown.map((o, i) => (
               <li
@@ -266,14 +270,14 @@ export const ComboCellEditor = function ComboCellEditor(props: {
                 role="option"
                 aria-selected={i === active}
                 data-value={o.value}
-                onMouseEnter={() => setActive(i)}
+                onMouseEnter={() => setHover(i)}
                 onClick={() => (tokens ? pickToken(o.value) : commit(o.value))}
                 style={{
                   padding: "3px 8px",
                   cursor: "pointer",
                   whiteSpace: "nowrap",
                   color: "var(--color-text)",
-                  background: i === active ? "var(--color-primary-soft)" : undefined,
+                  background: i === active || i === hover ? "var(--color-primary-soft)" : undefined,
                 }}
               >
                 {o.label}

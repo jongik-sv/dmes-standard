@@ -180,6 +180,22 @@ describe("ComboCellEditor — 쉼표 목록 칸(tokens)", () => {
     expect(stopEditing).toHaveBeenCalledTimes(1);
   });
 
+  it("후보를 누른 뒤 포인터가 목록 위에 남아도 Enter 는 그 후보를 덧붙이지 않는다(마우스 올림 = 색만)", () => {
+    const { input, onValueChange, stopEditing } = mount({ value: "", options: CODES, tokens: true });
+    act(() => {
+      (document.querySelector('[data-testid="grid-combo-list"] [data-value="CC"]') as HTMLElement).click();
+    });
+    const under = document.querySelector('[data-testid="grid-combo-list"] [role="option"]') as HTMLElement;
+    act(() => {
+      under.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      under.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+    });
+    expect(activeValue()).toBeNull();
+    key(input, "Enter");
+    expect(onValueChange).toHaveBeenLastCalledWith("CC");
+    expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+
   it("↓ 로 고른 후보를 Enter 하면 마지막 조각을 바꿔 저장한다", () => {
     const { input, onValueChange, stopEditing } = mount({ value: "A", options: CODES, tokens: true });
     type(input, "A, c");
