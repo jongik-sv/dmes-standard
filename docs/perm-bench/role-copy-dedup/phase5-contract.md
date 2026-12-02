@@ -90,6 +90,7 @@
 | `FE/commPermBench/draft.ts` | `EMPTY_DRAFT:32` · `draftRows:48` · `benchErrorText:634` · `needConfirmText:624` |
 | `FE/commPermBench/similar.ts` | `SIM_REASON_MIN:18` · `SIM_MEMO_MAX:20` · `simErrorText:172` |
 | `FE/commPermBench/api.ts:168` | `createPermBenchApi(fetchImpl)` — URL 을 `/api/mcm/oasis/commPermBench/` → `/api/mcm/oasis/commRoleMng/` 로 바꾸는 `fetchImpl` 을 넘기면 별칭 action 을 같은 파싱으로 부름 |
+| `FE/commPermBench/model.ts` | `toRolePermMap` (12-02 p5-role-cmp 요청으로 더함) |
 | `FE/commPermBench/types.ts` | `PermChangeRow` · `MergePlanResult:499` · `SplitPlanResult:538` · `SplitTp:475` · `CompareRolesResult:700` · `ImpactResult` · `SimCheckRow` · `RetireRow` · `ImpactRow` |
 
 - 작업대 창(`CompareModal` · `MergeModal` · `SplitModal` · `SimilarReportModal`)은 초안에 담는 창 → 역할 관리는 새 창을 만든다(바로 저장). 순수 함수만 같이 씀.
