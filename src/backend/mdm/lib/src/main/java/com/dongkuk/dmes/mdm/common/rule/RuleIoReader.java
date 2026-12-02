@@ -374,11 +374,12 @@ public class RuleIoReader {
                 List.copyOf(resultOut), hasDefault);
     }
 
-    /** 같은 이름(대소문자 무시)의 이름 조건 열이 도메인·데이터 타입을 선언했으면 그 열. */
+    /** 같은 이름(대소문자 무시)의 이름 조건 열이 도메인·데이터 타입·마루 코드(D-162)를 선언했으면 그 열. */
     private static MdmRuleVar declaring(List<MdmRuleVar> vars, String name) {
         for (MdmRuleVar v : vars) {
             if ("COND".equals(v.getVarKind()) && !EXPRESSION.equals(v.getDispType()) && !notBlank(v.getVarAst())
-                    && name.equalsIgnoreCase(v.getVarName()) && (v.getDomainId() != null || notBlank(v.getDataType()))) {
+                    && name.equalsIgnoreCase(v.getVarName())
+                    && (v.getDomainId() != null || notBlank(v.getDataType()) || notBlank(v.getRefCodeId()))) {
                 return v;
             }
         }

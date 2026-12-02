@@ -68,7 +68,7 @@ class RuleAnalysisCorpusTest {
         r.path("vars").forEach(v -> vars.add(new ResolvedVar(v.path("varId").asInt(), v.path("varKind").asText(), v.path("dispType").asText(),
                 v.path("seq").asInt(), text(v, "varName"), v.path("exprVar").asBoolean(), null, v.path("dataType").asText(),
                 v.path("scale").isNull() || v.path("scale").isMissingNode() ? null : v.path("scale").asInt(), v.path("dateString").asBoolean(),
-                text(v, "maruCodeId"), null, null, null, null)));
+                text(v, "maruCodeId"), null, null, null, null, null)));
         List<StoredRow> rows = new ArrayList<>();
         r.path("rows").forEach(w -> rows.add(new StoredRow(w.path("rowId").asInt(), w.path("seq").asInt(), w.path("rowKind").asText(),
                 w.path("cells").asText())));

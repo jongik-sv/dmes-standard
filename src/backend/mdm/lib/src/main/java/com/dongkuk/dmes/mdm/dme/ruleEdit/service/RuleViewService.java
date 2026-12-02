@@ -153,18 +153,17 @@ public class RuleViewService {
                 : DomainJson.readList(v.getPrioList()).stream().map(String::valueOf).toList();
         List<String> allow = RuleAllowLists.parse(v.getAllowList());
         return new RuleEditViewResult.VarMeta(v.getVarId(), v.getResGrp(), v.getGrpCond(), v.getCollectAgg(), prio,
-                allow.isEmpty() ? null : allow, v.getDomainId(), v.getDataType());
+                allow.isEmpty() ? null : allow, v.getDomainId(), v.getDataType(), v.getRefCodeId(), v.getRefCateId());
     }
 
     /**
-     * 코드 칸 고르기 목록(D-160) — 코드 도메인 변수(var_id → 코드·이름). 저장 검사 {@code CodeReferenceCheck} 와 같은 해석기·카테고리
+     * 코드 칸 고르기 목록(D-160) — 코드 변수(var_id → 코드·이름, 마루 코드·카테고리는 변수·컬럼의 코드 참조, D-162). 저장 검사 {@code CodeReferenceCheck} 와 같은 해석기·카테고리
      * ({@link RuleCodeDomains})로 지금 시각의 {@code CODE_LIST} 를 푼다. 같은 (마루 코드, 카테고리)는 한 번만 푼다. 코드 변수가 없으면
      * 원장을 읽지 않는다.
      */
     private Map<Integer, List<CodeOption>> codeOptions(List<ResolvedVar> vars, LocalDateTime now) {
         Map<Integer, List<CodeOption>> out = new LinkedHashMap<>();
         CodeResolver codes = null;
-        Map<Long, Optional<String>> cateByDomain = new HashMap<>();
         Map<List<String>, List<CodeOption>> byCode = new HashMap<>();
         for (ResolvedVar v : vars) {
             String codeId = v.maruCodeId();
@@ -174,7 +173,7 @@ public class RuleViewService {
             if (codes == null) {
                 codes = codeDomains.resolver();
             }
-            String cate = v.domainId() == null ? null : cateByDomain.computeIfAbsent(v.domainId(), codeDomains::cateOf).orElse(null);
+            String cate = v.codeCateId();
             CodeResolver r = codes;
             out.put(v.varId(), byCode.computeIfAbsent(Arrays.asList(codeId, cate), k -> r.codeList(codeId, cate, now).stream()
                     .map(e -> new CodeOption(e.code(), e.name())).toList()));
@@ -183,7 +182,7 @@ public class RuleViewService {
     }
 
     /**
-     * 코드 칸 카테고리 목록(D-160) — 코드 도메인 변수(var_id → 카테고리 ID·이름), {@code IN 카테고리} 칸의 후보. 저장 검사
+     * 코드 칸 카테고리 목록(D-160) — 코드 변수(var_id → 카테고리 ID·이름), {@code IN 카테고리} 칸의 후보. 저장 검사
      * ({@code CODE_IN} 값 검사)와 같은 {@link RuleCodeDomains#cates} 를 쓴다. 같은 마루 코드는 한 번만 읽는다.
      */
     private Map<Integer, List<CodeOption>> codeCates(List<ResolvedVar> vars) {

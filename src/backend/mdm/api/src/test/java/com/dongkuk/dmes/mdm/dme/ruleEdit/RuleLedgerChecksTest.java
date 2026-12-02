@@ -182,9 +182,10 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
         DmeTestSupport.ruleSet(jdbc, setId, setId, DomainJson.write(List.of(ruleIds)), status, 0);
     }
 
-    private void codeDomainOnSurfGrd() {
+    /** 표면등급 조건 변수(var 3)를 마루 코드 PROC_CD 의 코드 변수로 바꾼다(변수 코드 참조, D-162). */
+    private void codeVarOnSurfGrd() {
         new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
-        jdbc.update("UPDATE TB_MDM_DOMAIN SET DOMAIN_KIND = 'CODE', MARU_CODE_ID = 'PROC_CD' WHERE STD_NAME = 'SURF_GRD_D'");
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET REF_CODE_ID = 'PROC_CD' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VAR_ID = 3");
     }
 
     private void v2ResultAsExpression(int varId) {
@@ -246,8 +247,8 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
     // ── 코드 참조(I16) ──
 
     @Test
-    void 코드_도메인_값이_마루_코드에_없으면_경고하고_도메인_범위는_건너뛴다() {
-        codeDomainOnSurfGrd();
+    void 코드_변수_값이_마루_코드에_없으면_경고하고_도메인_범위는_건너뛴다() {
+        codeVarOnSurfGrd();
 
         RuleEditSaveResult r = save(new ArrayList<>(List.of(
                 row(1, "NORMAL", withCell(Q_ROW1, 3, Map.of("op", "IN", "list", List.of("82", "ZZ"))), null),
@@ -260,12 +261,12 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
         assertTrue(missing.stream().allMatch(i -> "WARNING".equals(i.get("severity")) && Integer.valueOf(3).equals(i.get("varId"))), missing.toString());
         assertEquals(List.of(List.of(1), List.of(2)), missing.stream().map(i -> i.get("rowIds")).toList(), "ZZ(없음)·2P(등록 시각 뒤 버전) 만");
         assertTrue(String.valueOf(missing.get(0).get("message")).contains("ZZ"), missing.toString());
-        assertTrue(issues(r, "DOMAIN_RANGE").isEmpty(), "CODE 종류는 도메인 범위를 보지 않는다");
+        assertTrue(issues(r, "DOMAIN_RANGE").isEmpty(), "코드 변수는 도메인 범위를 보지 않는다");
     }
 
     @Test
     void 코드_카테고리_IN_값이_그_마루_코드의_카테고리가_아니면_거부한다() {
-        codeDomainOnSurfGrd();
+        codeVarOnSurfGrd();
 
         BusinessException e = rejected(() -> save(rowsWith(0, withCell(Q_ROW1, 3, Map.of("op", "CODE_IN", "left", "NOPE")))));
         assertTrue(codes(e).contains("CODE_CATE_MISSING"), codes(e).toString());

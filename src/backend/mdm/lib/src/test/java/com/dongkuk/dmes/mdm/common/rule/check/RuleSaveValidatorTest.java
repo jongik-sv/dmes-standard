@@ -53,7 +53,7 @@ class RuleSaveValidatorTest {
             List<MdmRuleVar> vars = inv.getArgument(2);
             String name = vars.get(0).getVarName();
             String source = "EXT_COL".equals(name) ? "COLUMN" : "UNRESOLVED";
-            return List.of(new ResolvedVar(0, "COND", "Equal", 0, name, false, null, "STRING", null, false, null, null, null, source, null));
+            return List.of(new ResolvedVar(0, "COND", "Equal", 0, name, false, null, "STRING", null, false, null, null, null, null, source, null));
         });
         return resolver;
     }
