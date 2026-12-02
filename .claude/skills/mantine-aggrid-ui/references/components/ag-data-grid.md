@@ -87,10 +87,10 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 
 - 쓴다: 후보가 있지만 목록 밖 값도 받아야 하는 칸(예: 코드 칸 — 미래 적용 코드는 저장 때 경고만 한다).
 - 쓰지 않는다: 후보 안에서만 고르는 칸 → `cellEditor: "select"`. 그리드 밖 입력 칸 → [ComboBox](combo-box.md).
-- 동작: 열면 후보 전부와 지금 값을 보인다. 글자를 치면 값·라벨에 그 글자가 든 후보만 남는다(대소문자 무시). ↑·↓ 로 후보를 옮기고 Enter 로 저장한다(고른 후보가 없으면 친 글자). 후보를 누르면 바로 저장하고 끝낸다. Escape 는 그리드가 취소한다. 칸을 떠나면 친 글자가 저장된다(`stopEditingWhenCellsLoseFocus`, 기본 켬). 글자 키로 열면 그 글자로 시작한다.
+- 동작: 열면 후보 전부와 지금 값을 보인다. 글자를 치면 값·라벨에 그 글자가 든 후보만 남는다(대소문자 무시). 글자를 치면 걸러진 맨 위(친 글자와 값이 똑같은 후보가 있으면 그것)를 미리 고르고 Enter 가 그 후보를 저장한다(걸러진 후보가 없으면 친 글자). ↑·↓ 로 고른 후보를 옮긴다. **Tab 은 Enter 와 같다** — 저장하고 그 칸에서 끝낸다(다음 칸으로 넘어가지 않는다). 마우스를 올린 후보는 색만 칠한다(Enter 대상 아님). 후보를 누르면 바로 저장하고 끝낸다. Escape 는 그리드가 취소한다. 칸을 떠나면 친 글자가 저장된다(`stopEditingWhenCellsLoseFocus`, 기본 켬). 글자 키로 열면 그 글자로 시작한다.
 - 후보: `cellEditorOptionsGetter`(행별 `{ value, label }`)가 먼저, 없으면 `cellEditorValues`(·`cellEditorValuesGetter`) + `cellEditorValueLabels`. **셀에 값 그대로 보이려면 `cellEditorOptionsGetter` 를 쓴다** — `cellEditorValueLabels` 는 셀 표시·걸러 보기 글자도 라벨로 바꾼다(`refData`). 후보 함수는 편집을 열 때 불리므로 바뀌는 목록은 ref 에서 읽으면 열 정의를 다시 만들지 않아도 된다.
-- 쉼표 목록 칸(IN 처럼 값 여러 개): `cellEditorComboTokens: true`(또는 행별 함수 `(row) => boolean`, 편집을 열 때 판정). 마지막 쉼표 뒤 글자로 거르고, 이미 적은 값은 목록에서 뺀다. 후보를 고르면 마지막 조각을 그 값으로 바꾸고 `", "` 를 붙여 이어 고른다(편집은 끝내지 않는다). Enter·칸 떠남은 글자 전체(끝 쉼표를 뗀 것)를 저장한다. 열 때 지금 값 뒤에 `", "` 가 붙는다.
-- 목록은 셀에 잘리지 않게 body 에 띄운다(`data-testid="grid-combo-list"`). 열 정의에 `suppressKeyboardEvent` 가 붙어 편집 중 ↑·↓·Enter 는 편집기가 받는다.
+- 쉼표 목록 칸(IN 처럼 값 여러 개): `cellEditorComboTokens: true`(또는 행별 함수 `(row) => boolean`, 편집을 열 때 판정). 마지막 쉼표 뒤 글자로 거르고, 이미 적은 값은 목록에서 뺀다. 후보를 고르면 마지막 조각을 그 값으로 바꾸고 `", "` 를 붙여 이어 고른다(편집은 끝내지 않는다). 마지막 조각을 쳐 거른 뒤 Enter·Tab 은 맨 위 후보로 그 조각을 바꿔 저장하고, 마지막 조각이 비었으면 Enter·Tab·칸 떠남은 글자 전체(끝 쉼표를 뗀 것)를 저장한다. 열 때 지금 값 뒤에 `", "` 가 붙는다.
+- 목록은 셀에 잘리지 않게 body 에 띄운다(`data-testid="grid-combo-list"`). 열 정의에 `suppressKeyboardEvent` 가 붙어 편집 중 ↑·↓·Enter·Tab 은 편집기가 받는다. `editArrowNavigation`(엑셀식 편집 이동)을 켠 그리드도 이 열에서는 ↑·↓ 로 편집을 옮기지 않는다.
 
 ```tsx
 // 코드 칸 — 「코드 · 이름」 목록, 칸에는 코드. 목록은 ref 로 읽는다(view 를 다시 불러와도 열을 다시 만들지 않게).
