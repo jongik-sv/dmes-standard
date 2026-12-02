@@ -34,6 +34,7 @@ import { gridRowIdOf } from "./field-errors";
 import { useGridMdm, mdmHeaderLabelSignature } from "./grid-mdm";
 import { buildColumnDefs, hasEditableColumn, resolveRowDrag } from "./column-defs";
 import { displayedRowKeys, useRowCursor } from "./row-cursor";
+import { selectedCellsText } from "./grid-copy";
 import { useGridSelection } from "./useGridSelection";
 import { useGridRowDropZones } from "./useGridRowDropZones";
 import { useGridScreenContext } from "./useGridScreenContext";
@@ -785,6 +786,18 @@ function AgDataGridInner({
     []
   );
 
+  // 셀 드래그 복사 — 여러 칸에 걸친 선택은 칸 탭·행 줄바꿈 글로 낸다(grid-copy.ts). 편집기 입력란·칸 하나 안의 선택은 기본 복사.
+  const handleCopy = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, [contenteditable='true']")) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+    const text = selectedCellsText(e.currentTarget, selection.getRangeAt(0));
+    if (text == null) return;
+    e.clipboardData.setData("text/plain", text);
+    e.preventDefault();
+  }, []);
+
   const grid = (
     <div
       ref={containerRef}
@@ -804,6 +817,7 @@ function AgDataGridInner({
       aria-busy={loading}
       tabIndex={-1}
       onKeyDown={handleContainerKeyDown}
+      onCopy={handleCopy}
       onContextMenu={personalizeEnabled ? handleContextMenu : undefined}
     >
       <AgGridReact
@@ -839,13 +853,12 @@ function AgDataGridInner({
         suppressCellFocus={!hasEditableColumns}
         /*
          * ★셀 텍스트 드래그 선택·복사는 항상 허용(2026-08-07 사용자 요구).
-         *   구: enableCellTextSelection={!hasEditableColumns} → 편집 컬럼이 하나라도 있으면 ag 가
-         *   셀에 user-select:none 을 걸어 "어떤 화면은 복사가 되고 어떤 화면은 안 되는" 편차가 생겼다
-         *   (실측: 편집 컬럼이 있는 그리드 셀 computed user-select=none, 드래그 선택 결과 빈 문자열).
-         *   편집 기능과 병존 가능하며(편집 중 셀은 input 자체 선택 동작), ensureDomOrder 는 화면 순서대로
-         *   복사되도록 DOM 순서를 보장한다.
+         *   선택은 ag-grid 옵션 enableCellTextSelection 이 아니라 grid.css 의 user-select: text 로 연다. 옵션을 켜면
+         *   ag-grid-react 가 칸마다 감싸개 두 겹(div.ag-cell-wrapper > span.ag-cell-value)을 더 만들어 스크롤이 느려진다
+         *   (C10B1040 실측 2026-12-02: 화면 DOM 10,113 → 8,085, 스크롤 메인 스레드 시간 약 20% 감소).
+         *   감싸개가 없으면 기본 복사가 칸 사이 구분을 넣지 않으므로 onCopy(handleCopy → grid-copy.ts)가 칸 탭·행 줄바꿈 글을 만든다.
+         *   ensureDomOrder 는 화면 순서대로 선택·복사되도록 DOM 순서를 보장한다.
          */
-        enableCellTextSelection
         ensureDomOrder
         headerHeight={28}
         rowHeight={26}

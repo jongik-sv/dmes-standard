@@ -93,6 +93,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 ### 선택·행번호·열 그룹·행 드래그
 
 - 선택: `selectable`(체크박스 열), `multiSelect`(여러 행 + 머리 체크박스. 머리 체크박스는 걸러진 결과의 보이는 행만 고른다), `selectedRows`(제어형), `onRowSelect`, `checkRowOnEdit`(편집한 행을 자동 체크). 걸러 보기로 숨은 행의 선택은 필터가 바뀔 때 풀리고 `onRowSelect`·화면 문맥에 그대로 알려진다(§걸러 보기).
+- 셀 글자 드래그 복사(2026-12-02): 칸 글자는 늘 끌어서 고르고 복사할 수 있다(prop 없음). 고르기는 ag-grid `enableCellTextSelection` 이 아니라 `grid.css` 의 `user-select: text` 가 연다 — 그 옵션은 칸마다 감싸개 두 겹(`div.ag-cell-wrapper > span.ag-cell-value`)을 만들어 스크롤을 느리게 하므로 켜지 않는다. 여러 칸에 걸쳐 복사하면 `onCopy`(`grid-copy.ts`)가 칸은 탭, 행은 줄바꿈으로 이어 엑셀에 그대로 붙는 글을 만든다(선택 체크박스 열은 뺀다). 칸 하나 안의 일부 글자나 편집기 입력란은 브라우저 기본 복사다. `render` 결과는 감싸개 없이 `.ag-cell` 바로 아래에 붙으므로 `height: 100%` 같은 값은 칸 높이를 기준으로 한다.
 - 행번호: `rowNumber` 는 맨 앞에 "No" 열(폭 56)을 둔다. 정렬하면 다시 매겨지는 표시 순서다.
 - 열 그룹: `GridColumn.children` 이 있으면 그 항목은 열 그룹이고 잎만 데이터 열이다. 모든 열 그룹에는 `marryChildren: true` 가 늘 붙는다 — 머리글 끌기로 잎이 그룹 밖으로 나가거나 남의 열이 그룹 사이에 끼면 ag-grid 가 거절한다. 그룹 아래 잎에는 `lockPinned: true` 가 붙어 머리글 끌기로 고정 구역에 넣을 수 없다(정의에 적은 `pinned` 는 적용된다). 둘 다 개인화 여부와 무관하고 화면이 줄 것은 없다.
 - 행 드래그: `rowDragField`(손잡이 열 key)와 `onRowOrderChange(orderedKeys)` 를 항상 함께 준다. 켜면 정렬이 꺼진다. 순서는 호출자가 `data` 를 다시 만들어 넘겨 확정한다.
