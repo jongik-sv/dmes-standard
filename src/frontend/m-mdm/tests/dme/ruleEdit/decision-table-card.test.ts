@@ -33,7 +33,7 @@ import {
   type TableState,
 } from "../../../pages/dme/ruleEdit/decision-table/table-state";
 import { mapRowIds, runAnalysis, sameIssues, splitIssues } from "../../../pages/dme/ruleEdit/decision-table/analysis";
-import { buildTableColumns, cellEditable, numericCompare, opCompare } from "../../../pages/dme/ruleEdit/decision-table/columns";
+import { buildTableColumns, cellEditable, numericCompare, opCompare, typeBadge } from "../../../pages/dme/ruleEdit/decision-table/columns";
 import type { RuleEditCardProps } from "../../../pages/dme/ruleEdit/cards";
 import type { RuleEditView, RuleIssueView } from "../../../pages/dme/ruleEdit/types";
 import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, selectValue, settleGrid, visibleText } from "../helpers/render";
@@ -256,10 +256,10 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
   expect(result.header).toBe("결과");
   expect(result.headerComponentParams).toEqual({ title: "결과", hint: "THEN · 결과 변수에 대입" });
   expect(result.headerStyle).toMatchObject({ background: "var(--color-primary-soft-hover)", color: "var(--color-primary-active)" });
-  // 결과 변수의 변수·칸 머리는 옅은 파랑, 조건 변수 머리는 칠하지 않는다.
+  // 결과 변수의 머리는 옅은 파랑, 조건 변수 머리는 칠하지 않는다. 칸이 하나뿐인 결과 값 열은 변수 머리가 곧 칸 머리다.
   const resVar = result.children![0];
+  expect(resVar.children).toBeUndefined();
   expect(resVar.headerStyle).toEqual({ background: "var(--color-primary-soft)" });
-  expect(resVar.children!.every((leaf) => leaf.headerStyle?.background === "var(--color-primary-soft)")).toBe(true);
   expect(cond.children![0].headerStyle).toBeUndefined();
 });
 
@@ -305,17 +305,33 @@ it("결과 열 그룹은 결과 → 그룹(사전 표시명·이름) → 변수 
     onDeleteRow: noop,
   });
   const result = cols.find((c) => c.key === "grp_result")!;
-  expect(result.children!.map((c) => c.key)).toEqual(["res_grp_G_0", "v13", "res_grp_G_3"]);
+  // 칸이 하나뿐인 결과 값 열은 그룹 없이 칸 열 하나다(2026-12-02 — 변수 머리글이 두 줄을 차지).
+  expect(result.children!.map((c) => c.key)).toEqual(["res_grp_G_0", "c13_val", "res_grp_G_3"]);
   const g = result.children![0];
   expect(g.headerComponentParams).toEqual({ title: "기준 속도", name: "G", hint: "열 조건으로 한 열을 고른다" });
   expect(g.headerStyle).toMatchObject({ background: "var(--c-blue-150)" });
-  expect(g.children!.map((c) => c.key)).toEqual(["v11", "v12"]);
+  expect(g.children!.map((c) => c.key)).toEqual(["c11_val", "c12_val"]);
   expect(g.children![0].headerTooltip).toContain('열 조건 TOP_RESIN_CD == "F"');
   expect(g.children![1].headerTooltip).toContain("기본 열(열 조건 없음)");
   // 사전에 없는 그룹 이름은 이름만 보인다. 조건 쪽은 그대로 조건 → 변수.
   const noLabel = buildTableColumns({ vars, varMeta: [{ varId: 11, resGrp: "G" }, { varId: 12, resGrp: "G" }], editable: false, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
   expect(noLabel.find((c) => c.key === "grp_result")!.children![0].headerComponentParams).toMatchObject({ title: "G", name: undefined });
   expect(cols.find((c) => c.key === "grp_cond")!.children!.map((c) => c.key)).toEqual(["v1"]);
+});
+
+it("칸이 하나뿐인 변수 열은 「값」 줄 없이 변수 머리글 하나로, 여러 칸 열은 변수 그룹으로 그리고 머리글 툴팁은 늘 단다", () => {
+  const noop = () => {};
+  const eq = { ...SAMPLE_VARS[1], varId: 21, dispType: "Equal" as const, varName: "ITEM_NAME_CD", label: "품명코드", description: null, domainName: null };
+  const cols = buildTableColumns({ vars: [SAMPLE_VARS[0], eq, SAMPLE_VARS[3]], editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const cond = cols.find((c) => c.key === "grp_cond")!;
+  const single = cond.children!.find((c) => c.key === "c21_left")!;
+  expect(single.children).toBeUndefined();
+  expect(single.header).toBe("품명코드");
+  expect(single.headerComponentParams).toMatchObject({ innerHeaderComponentParams: { label: "품명코드", physName: "ITEM_NAME_CD", dispBadge: "Equal", varId: 21 } });
+  expect(single.headerTooltip).toBe(`품명코드 (ITEM_NAME_CD) · ${typeBadge(eq)} · Equal`);
+  const multi = cond.children!.find((c) => c.key === "v1")!;
+  expect(multi.children!.map((c) => c.key)).toEqual(["c1_op", "c1_left", "c1_right"]);
+  expect(multi.headerTooltip).toMatch(/^두께 \(COIL_THK\) · Number\(2\) · 2 타입/);
 });
 
 it("칸 잠금: 기본 행의 조건 칸, 구간이 아닌 상한, 값 없는 op 의 값, 편집 불가 버전", () => {

@@ -47,6 +47,7 @@ import {
   parseField,
   rowClassDropToken,
 } from "./columns";
+import { DT_GRID_BOX_CLASS, DtHeaderStyle } from "./DtHeaderStyle";
 import { diffTable } from "./diff";
 import {
   initTableState,
@@ -433,7 +434,8 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
         </p>
       )}
 
-      <div ref={gridBoxRef} data-testid="dt-grid" style={expandedBoxHeight == null ? undefined : { height: expandedBoxHeight }}>
+      <DtHeaderStyle />
+      <div ref={gridBoxRef} data-testid="dt-grid" className={DT_GRID_BOX_CLASS} style={expandedBoxHeight == null ? undefined : { height: expandedBoxHeight }}>
         <AgDataGrid gridId="decisionTable"
           key={gridKey}
           columns={columns}
