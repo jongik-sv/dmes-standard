@@ -702,8 +702,8 @@ public class RuleColumnsService implements RuleEditSavePart {
     }
 
     /**
-     * 표시 타입·조건 변수 변경 열의 셀 비움(불변 8)·삭제 열 제거·산출 식 셀 반영. 새로 생기거나 셀을 비운 Expression 조건 열은 NORMAL 행을
-     * 무관({@code {"op":"NA"}})으로 채운다(2026-09-28) — 표 저장은 모든 조건 칸을 요구하므로, 식을 적은 행만 조건이 걸리게 한다.
+     * 표시 타입·조건 변수 변경 열의 셀 비움(불변 8)·삭제 열 제거·산출 식 셀 반영. 새로 생기거나 셀을 비운 조건 열은 NORMAL 행을
+     * 무관({@code {"op":"NA"}})으로 채운다(2026-09-28 Expression 열, D-163 2026-12-02 모든 조건 열 — 빈 칸 = 무관).
      * 변수는 그대로 두고 op 칸 표시 타입끼리(Equal · 1 · 2) 바꾸면 새 타입에 맞는 칸은 남기고 맞지 않는 칸만 비운다(2026-12-02 — 1 → Equal
      * 로 바꿔 = 칸까지 모두 지워지던 일).
      */
@@ -739,7 +739,7 @@ public class RuleColumnsService implements RuleEditSavePart {
         Set<Integer> naFill = new HashSet<>();
         for (Line line : kept) {
             RuleColumnsSaveRequest req = line.req;
-            if ("COND".equals(req.varKind()) && "Expression".equals(req.dispType()) && (req.isNew() || clear.contains(req.varId()))) {
+            if ("COND".equals(req.varKind()) && (req.isNew() || clear.contains(req.varId()))) {
                 naFill.add(finalIds.get(line));
             }
         }
@@ -769,7 +769,8 @@ public class RuleColumnsService implements RuleEditSavePart {
             for (Map.Entry<Integer, String> e : convert.entrySet()) {
                 Map<String, Object> cell = cells.get(e.getKey());
                 if (cell != null && !RuleCellRules.fitsDispType(e.getValue(), cell)) {
-                    cells.remove(e.getKey());
+                    // 새 타입에 맞지 않는 칸은 무관으로 둔다(D-163 — 빈 칸 = 무관).
+                    cells.put(e.getKey(), RuleCellRules.naCell());
                     dirty = true;
                 }
             }

@@ -1,6 +1,6 @@
 /**
  * base 버전 대비 강조(TSK-08-02 design I22). 비교 대상은 `base_ver` 버전의 행이고 row_id 로 맞댄다.
- * 셀은 `ast` 를 뺀 JSON 으로 견준다. 행 설명만 바뀌어도 CHANGED. base 에 없으면 ADDED, base 에만 있으면 지운 행.
+ * 셀은 `ast` 를 뺀 JSON 으로 견준다(무관 `{op:"NA"}` 과 없는 칸은 같다, D-163). 행 설명만 바뀌어도 CHANGED. base 에 없으면 ADDED, base 에만 있으면 지운 행.
  * base 가 없으면(null) 강조하지 않는다.
  */
 import type { StoredRow } from "../types";
@@ -63,11 +63,15 @@ function baseRowOf(c: BaseCache, b: StoredRow): BaseRow {
   return out;
 }
 
+/** 무관 칸 비교 글자 — 없는 칸과 같게 본다(D-163: 불러올 때 빈 조건 칸을 무관으로 채우므로, base 의 없는 칸·새 조건 열과 견주면 바뀌지 않은 것이다). */
+const NA_JSON = JSON.stringify({ op: "NA" });
+const sameCell = (a: string, b: string) => a === b || ((a === "" || a === NA_JSON) && (b === "" || b === NA_JSON));
+
 function rowDiffOf(b: BaseRow, r: GridRow): RowDiff {
   const ids = new Set<number>([...b.byVar.keys(), ...Object.keys(r.cells).map(Number)]);
   const changed = new Set<number>();
   for (const id of [...ids].sort((x, y) => x - y)) {
-    if ((b.byVar.get(id) ?? "") !== withoutAst(r.cells[id])) changed.add(id);
+    if (!sameCell(b.byVar.get(id) ?? "", withoutAst(r.cells[id]))) changed.add(id);
   }
   const noteChanged = (b.row.note ?? "") !== (r.note ?? "");
   return { status: changed.size > 0 || noteChanged ? "CHANGED" : "SAME", changedVarIds: changed, noteChanged };

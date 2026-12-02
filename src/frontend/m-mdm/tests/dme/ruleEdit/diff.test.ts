@@ -58,4 +58,11 @@ describe("diffTable(I22)", () => {
     expect([...d.rows.values()].every((r) => r.status === "SAME")).toBe(true);
     expect(d.deleted).toEqual([]);
   });
+  it("없는 조건 칸과 무관 {op:NA} 칸은 같다(D-163 — 불러올 때 빈 칸을 무관으로 채운다)", () => {
+    const cur = gridRowsFromStored([], base);
+    cur[1] = { ...cur[1], cells: { ...cur[1].cells, 7: { op: "NA" } } };
+    expect(diffTable(base, cur).rows.get(2)?.status).toBe("SAME");
+    const withNa: StoredRow[] = [{ ...base[1], cells: '{"1":{"op":"LT","left":"1"},"7":{"op":"NA"}}' }];
+    expect(diffTable(withNa, [{ ...cur[1], cells: { 1: { op: "LT", left: "1" } } }]).rows.get(2)?.status).toBe("SAME");
+  });
 });
