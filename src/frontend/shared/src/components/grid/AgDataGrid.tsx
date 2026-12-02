@@ -1,7 +1,7 @@
 "use client";
 
 import "./grid.css";
-import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useContext, memo } from "react";
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useContext, useDeferredValue, memo } from "react";
 import { MantineContext } from "@mantine/core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
@@ -225,6 +225,11 @@ function AgDataGridInner({
   );
   // MDM 화면 메타(포털 탭 공급자 안에서만) — 비운 머리글 캡션·머리글 툴팁. 메타가 실제로 바뀔 때만 값이 바뀐다.
   const mdm = useGridMdm(columns);
+  // 열 정의에는 메타를 한 렌더 늦춰(useDeferredValue) 따로 커밋한다. 메타 응답 setState 는 ag-grid 의 머리 행 setState(첫 머리 그룹 칸 마운트)와
+  // 같은 렌더로 묶일 수 있다. 그 커밋에서 열 정의가 바뀌면 AgGridReact 효과가 막 붙은 머리 그룹 ctrl 을 파기하고, 이어지는 StrictMode 재실행이
+  // 파기된 ctrl 에 ref 를 다시 붙여 `getProvidedColumnGroup` of null 로 죽는다(느린 PC 에서 반쯤 — grid-mdm-group-strict 시험).
+  // 늦춘 값은 낮은 우선순위의 다음 렌더에서 따로 커밋되고, 그 전에 앞 커밋의 효과·StrictMode 재실행이 끝난다. 첫 렌더는 늦추지 않는다.
+  const columnMdm = useDeferredValue(mdm);
 
   // 칸 편집·검증(useGridEditing.ts) — 검증 상태는 ref 에 두고 열 정의에는 고정 함수 cellIssue 만 넘긴다.
   const { issuesEnabled, cellIssue, handleCellValueChanged } = useGridEditing({
@@ -252,7 +257,7 @@ function AgDataGridInner({
       rowDragField,
       sortWithRowDrag,
       isRowDraggable: stableIsRowDraggable,
-      ...(mdm ? { mdm } : {}),
+      ...(columnMdm ? { mdm: columnMdm } : {}),
       ...(issuesEnabled ? { cellIssue } : {}),
       lockGroups: true,
       ...(gridFilter.filterColumns ? { filter: true } : {}),
@@ -283,7 +288,7 @@ function AgDataGridInner({
       getQuickFilterText: () => "",
     };
     return [noCol, ...defs];
-  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, sortWithRowDrag, stableIsRowDraggable, rowNumber, mdm, issuesEnabled, cellIssue, gridFilter.filterColumns]);
+  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, sortWithRowDrag, stableIsRowDraggable, rowNumber, columnMdm, issuesEnabled, cellIssue, gridFilter.filterColumns]);
 
   // 셀 값 툴팁은 기본으로 없다(2026-12-02) — 칸에 보이는 값을 다시 띄우지 않는다. 머리글 툴팁·값 검증 오류 문구는 열 정의가 단다.
   // 행에 `{열 key}_TOOLTIP` 필드가 있으면(쿼리가 툴팁 문구까지 실어 보냄) 그 칸의 툴팁으로 띄운다 — 화면이 열에 아무것도 주지 않아도 된다.
@@ -370,7 +375,8 @@ function AgDataGridInner({
     gridReady,
     data,
     columns,
-    mdm,
+    // 열 정의가 실제로 바뀐 뒤 폭을 다시 맞추도록 열 정의와 같은 늦춘 값을 준다.
+    mdm: columnMdm,
     resolvedColumnSizing,
     shouldAutoSizeColumns,
     autoSizeOnDataUpdate,
