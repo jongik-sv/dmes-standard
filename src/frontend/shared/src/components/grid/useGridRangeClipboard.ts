@@ -16,6 +16,10 @@
  * - keydown 에서 그리드 안 숨은 textarea 로 포커스를 옮겨 브라우저 기본 복사·붙여넣기가 그 칸에서 일어나게 한다(포커스가 칸이든 컨테이너든
  *   같은 경로). copy 이벤트에서 `clipboardData.setData("text/plain", TSV)`, paste 이벤트에서 `clipboardData.getData("text/plain")` 를 쓰고
  *   포커스를 되돌린다. 이벤트가 오지 않은 브라우저는 `navigator.clipboard.writeText`·`readText` 로 대신한다.
+ * - 누르자마자 열린 편집기(singleClickEdit)에 아직 아무것도 하지 않았으면(글자 입력·값 바꾸기·편집기 안 누르기·다른 키 없음) 엑셀처럼 칸이 골라진
+ *   것으로 본다: Shift+화살표는 편집을 취소(값 반영 없음)하고 그 칸부터 범위를 넓히고, Ctrl/Cmd+C 는 편집을 취소하고 그 칸을 복사한다(편집기 글자
+ *   일부를 고른 뒤면 브라우저 복사 그대로). 한 번이라도 손댔으면 예전처럼 입력 칸 동작이다(Shift+화살표 = 글자 고르기). 키로 연 편집(Enter·F2·글자)은
+ *   대상이 아니다. 콤보·칩 편집기의 ↑·↓·Enter·Tab(`comboSuppressesKey`)은 손댄 것으로 본다.
  * - 편집기가 열린 칸(singleClickEdit 로 누르자마자 열린 칸 포함)에 여러 칸 글(탭·줄바꿈, `isMultiCellText`)을 붙이면 paste 이벤트를 capture 단계에서
  *   막고 편집을 취소(값 반영 없음)한 뒤 그 칸부터 범위 붙여넣기 한다 — 엑셀처럼 「칸 누르고 Ctrl+V」. 한 칸 글은 편집기에 그대로 둔다.
  *   칸 위에 띄운 편집기(칩 popup)도 그리드 안(popupParent 기본값)이라 같은 경로다. 편집기(.ag-cell-inline-editing·.ag-popup-editor) 밖 입력 칸의 붙여넣기는 건드리지 않는다.
@@ -29,7 +33,7 @@
  */
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { AgGridReact } from "ag-grid-react";
-import type { CellClassParams, CellFocusedEvent, Column, GridApi, IRowNode } from "ag-grid-community";
+import type { CellClassParams, CellEditingStartedEvent, CellFocusedEvent, Column, GridApi, IRowNode } from "ag-grid-community";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import {
   GRID_RANGE_EDIT_SOURCE,
@@ -77,6 +81,24 @@ export interface UseGridRangeClipboardOptions {
   rowDragField?: string;
   onCellValuesChanged: AgDataGridProps["onCellValuesChanged"];
   onRangePaste: AgDataGridProps["onRangePaste"];
+}
+
+/** 혼자 눌린 수정 키 — 누르자마자 열린 편집기에 손댄 것으로 보지 않는다(Shift+화살표의 Shift 등). */
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Meta", "Alt", "AltGraph", "CapsLock", "Fn", "OS"]);
+
+/** 입력 칸에서 글자 일부를 골랐는가(전부 고른 것·고르지 않은 것은 아니다). */
+function hasPartialTextSelection(el: Element): boolean {
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return false;
+  let start: number | null;
+  let end: number | null;
+  try {
+    start = el.selectionStart;
+    end = el.selectionEnd;
+  } catch {
+    return false; // selection 을 지원하지 않는 input(type=number 등)
+  }
+  if (start == null || end == null || start === end) return false;
+  return !(start === 0 && end === el.value.length);
 }
 
 /** 편집 입력 요소 — 그 안의 키·마우스는 범위가 받지 않는다. */
@@ -174,6 +196,63 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     };
     const samePos = (a: CellPos | null, b: CellPos | null) => !!a && !!b && a.row === b.row && a.colId === b.colId;
 
+    // ── 누르자마자 열린 편집기(singleClickEdit) — 아직 손대지 않았으면 Shift+화살표·Ctrl+C 를 칸에 준다 ──
+    /** 마지막으로 누른 칸 — 그 칸 편집이 열리면 「누르자마자 열린 편집」이다. 키를 누르면 지운다(Enter·F2·글자로 연 편집과 나눈다). */
+    let pressPos: CellPos | null = null;
+    /** 누르자마자 열린 편집기에 아직 손대지 않았다. */
+    let pristine = false;
+    const onEditingStarted = (e: CellEditingStartedEvent) => {
+      const colId = e.column.getColId();
+      const p = pressPos;
+      pressPos = null;
+      pristine = !!p && !!api.getGridOption("singleClickEdit") && e.rowPinned == null && p.row === e.rowIndex && p.colId === colId;
+    };
+    const onEditingStopped = () => {
+      pristine = false;
+    };
+    const touch = () => {
+      pristine = false;
+    };
+    // 편집기 밖(body 에 띄운 콤보 후보 목록 등)을 누르면 손댄 것이다.
+    const onDocMouseDown = (e: MouseEvent) => {
+      if (pristine && !(e.target instanceof Node && container.contains(e.target))) pristine = false;
+    };
+    /**
+     * 칸 요소에 키 포커스를 둔다 — `onlyIfLost` 면 포커스가 body 로 빠졌을 때만(다른 곳으로 옮긴 포커스는 건드리지 않는다). 칸이 그려지지 않았거나,
+     * 편집 중이거나, ag-grid 포커스 칸이 다른 칸이면 그대로 둔다.
+     */
+    const focusCellEl = (pos: CellPos, onlyIfLost: boolean) => {
+      if (api.isDestroyed() || editing()) return;
+      const active = document.activeElement;
+      if (onlyIfLost && active && active !== document.body) return;
+      const el = container.querySelector<HTMLElement>(`.ag-body .ag-row[row-index="${pos.row}"] .ag-cell[col-id="${CSS.escape(pos.colId)}"]`);
+      // 칸 안 요소(사라질 편집기 감싸개 등)에 남은 포커스도 칸으로 옮긴다.
+      if (!el || active === el) return;
+      const f = api.getFocusedCell();
+      if (!f || f.rowIndex !== pos.row || f.column.getColId() !== pos.colId) return;
+      el.focus({ preventScroll: true });
+    };
+    /** 손대지 않은 편집을 취소하고 그 칸을 기준 칸으로 둔다. 범위 열이 아니면 null(편집 그대로). */
+    const cancelPristineEdit = (): CellPos | null => {
+      const ec = (api.getEditingCells?.() ?? [])[0];
+      if (!ec || ec.rowPinned != null || !isRangeCol(ec.column.getColId())) return null;
+      const pos = { row: ec.rowIndex, colId: ec.column.getColId() };
+      pristine = false;
+      anchorRef.current = pos;
+      endRef.current = pos;
+      api.stopEditing(true);
+      // 키 포커스를 칸으로 되돌린다 — 이어지는 Shift+화살표·Ctrl+C 가 칸 키 경로를 탄다(기준 칸 그대로라 범위는 지킨다).
+      // 편집기 입력 칸이 사라지면 포커스가 body 로 빠질 수 있어 칸 요소에 직접도 둔다(편집기를 떼는 React 렌더 뒤에 한 번 더).
+      if (cellFocusOn()) {
+        api.setFocusedCell(pos.row, pos.colId);
+        focusCellEl(pos, false);
+        // 편집이 끝나면 행 커서가 그 행을 다시 그린다(row-cursor 의 미룬 redrawRows) — 칸 요소가 바뀌어 포커스가 body 로 빠지면 새 칸에 다시 둔다.
+        for (const ms of [0, 30, 100, 250]) after(ms, () => focusCellEl(pos, true));
+      }
+      repaint();
+      return pos;
+    };
+
     // ── 마우스: 누르고 끌기·Shift+클릭 ──
     let dragging = false;
     let suppressClick = false;
@@ -205,7 +284,9 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       suppressClick = false;
       if (e.button !== 0) return;
       const target = e.target instanceof Element ? e.target : null;
+      if (pristine && target?.closest(".ag-cell-inline-editing, .ag-popup-editor")) pristine = false; // 편집기 안을 누름(글자 고르기·커서 옮기기)
       const pos = cellAt(target);
+      pressPos = pos;
       if (!pos || !target) return;
       // 칸 안의 입력·단추·링크·행 끌기 손잡이·체크박스·편집 중인 칸은 그 동작에 둔다.
       if (
@@ -405,6 +486,13 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       return sink;
     };
     const timers = new Set<ReturnType<typeof setTimeout>>();
+    const after = (ms: number, fn: () => void) => {
+      const t = setTimeout(() => {
+        timers.delete(t);
+        fn();
+      }, ms);
+      timers.add(t);
+    };
     const later = (fn: () => void) => {
       const t = setTimeout(() => {
         timers.delete(t);
@@ -496,10 +584,59 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       if (box) applyPaste(text, box);
     };
 
+    /** Shift+화살표 — 범위 끝 칸을 한 칸 옮긴다. 옮겼으면 키를 먹는다. */
+    const extendRange = (e: KeyboardEvent) => {
+      const r = targetBox();
+      if (!r) return;
+      const end = endRef.current ?? anchorRef.current!;
+      const endCol = r.cols.findIndex((c) => c.getColId() === end.colId);
+      const next = moveRangeEnd({ row: end.row, col: endCol }, e.key, api.getDisplayedRowCount(), r.cols.length);
+      if (!next) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const colId = r.cols[next.col].getColId();
+      endRef.current = { row: next.row, colId };
+      api.ensureIndexVisible(next.row);
+      api.ensureColumnVisible(colId);
+      repaint();
+    };
+
+    /**
+     * 누르자마자 열린 편집기에 손대기 전 키 — Shift+화살표는 편집을 취소하고 범위를 넓히고, Ctrl/Cmd+C 는 편집을 취소하고 칸을 복사한다(참).
+     * 그 밖의 키(수정 키 혼자는 빼고)는 손댄 것으로 표시하고 그대로 흘린다(거짓).
+     */
+    const pristineKey = (e: KeyboardEvent, target: Element): boolean => {
+      if (!target.closest(".ag-cell-inline-editing, .ag-popup-editor") || !editing()) return false;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (!mod && !e.altKey && e.shiftKey && e.key.startsWith("Arrow")) {
+        if (!cancelPristineEdit()) return false;
+        extendRange(e);
+        e.preventDefault();
+        e.stopPropagation();
+        return true;
+      }
+      if (mod && !e.altKey && !e.shiftKey && (e.code === "KeyC" || k === "c")) {
+        if (hasPartialTextSelection(target)) {
+          pristine = false;
+          return false;
+        }
+        if (!cancelPristineEdit()) return false;
+        // 기본 동작은 막지 않는다 — 브라우저가 숨은 textarea 에서 copy 이벤트를 낸다.
+        e.stopPropagation();
+        startCopy();
+        return true;
+      }
+      if (!MODIFIER_KEYS.has(e.key)) pristine = false;
+      return false;
+    };
+
     // ── 키: capture 단계에서 ag-grid·행 커서보다 먼저 본다. 범위 키가 아니면 그대로 흘려보낸다. ──
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
+      if (!MODIFIER_KEYS.has(e.key)) pressPos = null;
       if (!target || e.isComposing) return;
+      if (pristine && container.contains(target) && pristineKey(e, target)) return;
       // 칸(편집 칸이 있는 그리드) 또는 컨테이너(편집 칸이 없는 그리드)에 포커스가 있을 때만.
       const onCell = !!target.closest(".ag-body .ag-cell") && container.contains(target);
       if (!(onCell || target === container) || isEditableTarget(target)) return;
@@ -516,19 +653,7 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       }
       if (mod || e.altKey) return;
       if (e.shiftKey && e.key.startsWith("Arrow")) {
-        const r = targetBox();
-        if (!r) return;
-        const end = endRef.current ?? anchorRef.current!;
-        const endCol = r.cols.findIndex((c) => c.getColId() === end.colId);
-        const next = moveRangeEnd({ row: end.row, col: endCol }, e.key, api.getDisplayedRowCount(), r.cols.length);
-        if (!next) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const colId = r.cols[next.col].getColId();
-        endRef.current = { row: next.row, colId };
-        api.ensureIndexVisible(next.row);
-        api.ensureColumnVisible(colId);
-        repaint();
+        extendRange(e);
         return;
       }
       if (!paintRef.current) return;
@@ -549,6 +674,11 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     container.addEventListener("click", onClickCapture, true);
     container.addEventListener("keydown", onKeyDown, true);
     container.addEventListener("paste", onPasteCapture, true);
+    container.addEventListener("input", touch, true);
+    container.addEventListener("change", touch, true);
+    document.addEventListener("mousedown", onDocMouseDown, true);
+    api.addEventListener("cellEditingStarted", onEditingStarted);
+    api.addEventListener("cellEditingStopped", onEditingStopped);
     api.addEventListener("cellFocused", onCellFocused);
     api.addEventListener("sortChanged", onLayoutChanged);
     api.addEventListener("filterChanged", onLayoutChanged);
@@ -563,7 +693,12 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       container.removeEventListener("click", onClickCapture, true);
       container.removeEventListener("keydown", onKeyDown, true);
       container.removeEventListener("paste", onPasteCapture, true);
+      container.removeEventListener("input", touch, true);
+      container.removeEventListener("change", touch, true);
+      document.removeEventListener("mousedown", onDocMouseDown, true);
       if (!api.isDestroyed()) {
+        api.removeEventListener("cellEditingStarted", onEditingStarted);
+        api.removeEventListener("cellEditingStopped", onEditingStopped);
         api.removeEventListener("cellFocused", onCellFocused);
         api.removeEventListener("sortChanged", onLayoutChanged);
         api.removeEventListener("filterChanged", onLayoutChanged);
