@@ -185,7 +185,7 @@ describe("열 설정 섹션 렌더", () => {
     await mount(createElement(ColumnSettingsSection, props(draftView("other_user"))));
     expect(q("[data-testid='col-readonly']")).not.toBeNull();
     expect(container.querySelector("[data-testid='col-apply']")).toBeNull();
-    expect(q<HTMLButtonElement>("button[aria-label='COIL_THK 위로']").disabled).toBe(true);
+    expect(container.querySelector(".ag-row-drag")).toBeNull(); // 읽기 전용이면 끌기 손잡이가 없다
     expect(q<HTMLButtonElement>("[data-testid='col-del-v1']").disabled).toBe(true);
   });
 

@@ -214,15 +214,17 @@ export function addColumn(rows: ColumnDraftRow[], kind: "COND" | "RESULT", key: 
   return [...rows.slice(0, at), fresh, ...rows.slice(at)];
 }
 
-/** 같은 묶음(조건/결과) 안의 이웃과 자리를 바꾼다 — 묶음 경계는 넘지 못한다. seq 는 배열 순서다. */
-export function moveColumn(rows: ColumnDraftRow[], key: string, dir: -1 | 1): { rows: ColumnDraftRow[]; moved: boolean } {
-  const at = rows.findIndex((r) => r.key === key);
-  if (at < 0) return { rows, moved: false };
-  const to = at + dir;
-  if (to < 0 || to >= rows.length || rows[to].varKind !== rows[at].varKind) return { rows, moved: false };
-  const next = [...rows];
-  [next[at], next[to]] = [next[to], next[at]];
-  return { rows: next, moved: true };
+/**
+ * 행 끌기(드래그) 결과 순서를 반영한다. keys = 그리드가 넘긴 끈 뒤의 행 key 순서(없는 key 는 무시, 빠진 행은 뒤에 그대로).
+ * 조건 열은 늘 결과 열 앞이다 — 묶음 경계를 넘겨 놓아도 조건은 조건끼리, 결과는 결과끼리 끈 순서만 남긴다.
+ */
+export function reorderColumns(rows: ColumnDraftRow[], keys: (string | number)[]): ColumnDraftRow[] {
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const keySet = new Set(keys.map(String));
+  const ordered = keys.map((k) => byKey.get(String(k))).filter((r): r is ColumnDraftRow => !!r);
+  const all = [...ordered, ...rows.filter((r) => !keySet.has(r.key))];
+  // 순서가 그대로여도 새 배열을 돌려준다 — 그리드가 끈 자리에 그려 둔 행을 데이터 순서로 되돌려 그리게 한다(변경 여부는 내용 비교라 그대로다).
+  return [...all.filter((r) => r.varKind === "COND"), ...all.filter((r) => r.varKind !== "COND")];
 }
 
 /** 저장 안 한 변경 여부 — baseline 과 다르면 dirty. */

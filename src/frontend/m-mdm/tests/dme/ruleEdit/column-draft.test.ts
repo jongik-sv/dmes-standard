@@ -15,7 +15,7 @@ import {
   exprsOf,
   hitPolicyColumnConflicts,
   isColumnDraftDirty,
-  moveColumn,
+  reorderColumns,
   newColumn,
   parsedKey,
   patchColumn,
@@ -387,23 +387,28 @@ describe("원자 적용(불변 2)과 알림 3종(불변 8)", () => {
   });
 });
 
-describe("seq 이동 경계", () => {
-  it("같은 묶음 안에서만 위·아래로 움직이고 조건↔결과 묶음은 넘지 못한다", () => {
+describe("seq 순서(행 끌기)", () => {
+  it("행 끌기 순서를 반영하고, 묶음 경계를 넘겨 놓아도 조건 열은 결과 열 앞에 남는다(2026-12-02)", () => {
     const rows = load();
-    const up = moveColumn(rows, keyOf(rows, "COIL_WID"), -1);
-    expect(up.moved).toBe(true);
-    expect(up.rows.map((r) => r.varName).slice(0, 3)).toEqual(["COIL_WID", "COIL_THK", "SURF_GRD"]);
-    expect(moveColumn(rows, keyOf(rows, "COIL_THK"), -1).moved).toBe(false);
-    expect(moveColumn(rows, keyOf(rows, "SURF_GRD"), 1).moved).toBe(false); // 마지막 조건 열이 결과 묶음으로 못 내려간다
-    expect(moveColumn(rows, keyOf(rows, "QLTY_GRD"), -1).moved).toBe(false); // 첫 결과 열이 조건 묶음으로 못 올라간다
-    const down = moveColumn(rows, keyOf(rows, "QLTY_GRD"), 1);
-    expect(down.rows.map((r) => r.varName).slice(3)).toEqual(["PRC_FCT", "QLTY_GRD"]);
+    const k = (n: string) => keyOf(rows, n);
+    const names = (rs: typeof rows) => rs.map((r) => r.varName);
+    expect(names(reorderColumns(rows, [k("SURF_GRD"), k("COIL_THK"), k("COIL_WID"), k("QLTY_GRD"), k("PRC_FCT")]))).toEqual([
+      "SURF_GRD", "COIL_THK", "COIL_WID", "QLTY_GRD", "PRC_FCT",
+    ]);
+    // 조건 열 COIL_THK 를 결과 열 사이로 끌어도 조건 묶음의 끝에 머문다
+    expect(names(reorderColumns(rows, [k("COIL_WID"), k("SURF_GRD"), k("QLTY_GRD"), k("COIL_THK"), k("PRC_FCT")]))).toEqual([
+      "COIL_WID", "SURF_GRD", "COIL_THK", "QLTY_GRD", "PRC_FCT",
+    ]);
+    // 순서가 그대로면 변경 없음(dirty 아님)
+    expect(isColumnDraftDirty(reorderColumns(rows, rows.map((r) => r.key)), rows)).toBe(false);
   });
 
-  it("삭제 표시된 열은 건너뛰지 않고 옆 열과 자리를 바꾼다(seq 는 배열 순서)", () => {
+  it("삭제 표시된 열도 끈 순서대로 자리를 지킨다(seq 는 배열 순서)", () => {
     const rows = edit(load(), keyOf(load(), "COIL_WID"), { deleted: true });
-    const res = moveColumn(rows, keyOf(rows, "SURF_GRD"), -1);
-    expect(res.rows.map((r) => r.varName).slice(0, 3)).toEqual(["COIL_THK", "SURF_GRD", "COIL_WID"]);
+    const k = (n: string) => keyOf(rows, n);
+    const res = reorderColumns(rows, [k("COIL_THK"), k("SURF_GRD"), k("COIL_WID"), k("QLTY_GRD"), k("PRC_FCT")]);
+    expect(res.map((r) => r.varName).slice(0, 3)).toEqual(["COIL_THK", "SURF_GRD", "COIL_WID"]);
+    expect(res[2].deleted).toBe(true);
   });
 });
 

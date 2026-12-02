@@ -392,12 +392,12 @@ function varTooltip(v: ResolvedVar, meta?: VarMeta): string {
   return [name, typeBadge(v), dispBadge(v), v.description, v.domainName, grpNote].filter((s): s is string => !!s).join(" · ");
 }
 
-/** 조건 Equal 칸에서 「(무관)」을 뜻하는 고르기 값 — 고르면 칸이 비고 무관 `{op:"NA"}` 이 된다(applyCellEdit). */
+/** 조건 Equal 칸에서 무관을 뜻하는 고르기 값(빈 줄, 글자 없음 — 2026-12-02 사용자) — 고르면 칸이 비고 무관 `{op:"NA"}` 이 된다(applyCellEdit). */
 export const NA_CHOICE = "";
 
 /**
  * 값 칸 하나를 목록에서 고르는 열(2026-12-02) — 조건 Equal 값 칸·결과 Value 칸만. BOOLEAN 은 TRUE·FALSE, 그 밖은 열 설정의 허용 값.
- * 조건 칸은 맨 앞에 「(무관)」을 둔다(결과 칸은 무관이 없다). 고를 목록이 없으면 null(글자 입력).
+ * 조건 칸은 맨 앞에 빈 줄(무관)을 둔다(결과 칸은 무관이 없다). 고를 목록이 없으면 null(글자 입력).
  */
 export function cellChoices(v: ResolvedVar, meta: VarMeta | undefined, key: CellKey): { values: string[]; labels: Record<string, string> } | null {
   const cond = v.varKind === "COND" && v.dispType === "Equal" && key === "left";
@@ -405,7 +405,7 @@ export function cellChoices(v: ResolvedVar, meta: VarMeta | undefined, key: Cell
   if (!cond && !result) return null;
   const base = v.dataType === "BOOLEAN" ? ["TRUE", "FALSE"] : (meta?.allowList ?? []);
   if (base.length === 0) return null;
-  return cond ? { values: [NA_CHOICE, ...base], labels: { [NA_CHOICE]: "(무관)" } } : { values: [...base], labels: {} };
+  return { values: cond ? [NA_CHOICE, ...base] : [...base], labels: {} };
 }
 
 function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): GridColumn {
