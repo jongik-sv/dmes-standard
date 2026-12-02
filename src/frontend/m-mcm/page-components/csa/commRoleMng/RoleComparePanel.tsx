@@ -39,6 +39,9 @@ const VIEW_OPTIONS = [
   { value: "diff", label: "다른 것만" },
 ];
 
+/** 비교 탭 바깥 상자 — 탭 높이를 채우는 세로 flex. 표가 남는 높이를 차지한다. */
+const ROOT_STYLE = { display: "flex", flexDirection: "column", height: "100%", minHeight: 0, minWidth: 0 } as const;
+const GRID_AREA_STYLE = { flex: "1 1 0", minHeight: 120, minWidth: 0, display: "flex", flexDirection: "column" } as const;
 const HEAD_STYLE = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } as const;
 const SELECT_STYLE = { minWidth: 200 } as const;
 const GROW_STYLE = { flex: 1 } as const;
@@ -121,7 +124,7 @@ export const RoleComparePanel = memo(function RoleComparePanel({
   const merge = roleB ? mergeOrder(roleA, roleB, userCnt(roleA), userCnt(roleB)) : null;
 
   return (
-    <div>
+    <div style={ROOT_STYLE}>
       <style href="mcm-perm-bench-report" precedence="default">
         {REPORT_CSS}
       </style>
@@ -140,6 +143,7 @@ export const RoleComparePanel = memo(function RoleComparePanel({
         </span>
       )}
       {data && !s && <div className="pbr-empty">비교할 수 없는 역할입니다.</div>}
+      <div style={GRID_AREA_STYLE}>
       <AgDataGrid
         gridId="roleCompare"
         title="화면별 비교"
@@ -154,6 +158,7 @@ export const RoleComparePanel = memo(function RoleComparePanel({
         loading={loading}
         emptyMessage={roleB ? EMPTY_TEXT : PICK_TEXT}
       />
+      </div>
       <div className="pbr-note" style={NOTE_STYLE}>
         <span className="pbr-tok">권한</span> 양쪽 모두 · <span className="pbr-tok a">권한</span> 「{nameA}」에만
         {roleB && (

@@ -20,7 +20,10 @@ export const defaultCleanApi = (): RoleCleanApi => (sharedApi ??= createRoleClea
 
 // ── 모양 ────────────────────────────────────────────────────
 
+/** 정리 창(합치기·나누기·사용 안 함)은 크기 등급의 최소 높이(lg 70vh · xl 80vh)를 풀어 내용 높이에 맞춘다. 길어지면 창 본문이 스크롤한다. */
+export const FIT_MODAL_CSS = ".cm-modal.rc-fit-modal{min-height:0}";
 export const CLEAN_CSS = `
+.cm-modal.rc-fit-modal{min-height:0}
 .rc-stack{display:flex;flex-direction:column;gap:10px}
 .rc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rc-chip{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;background:var(--color-bg-hover)}
