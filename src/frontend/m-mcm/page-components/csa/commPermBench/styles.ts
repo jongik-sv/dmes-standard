@@ -26,7 +26,7 @@ export const PERM_BENCH_CSS = `
 /* 칸 */
 .pb-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; background: var(--color-bg); border: 1px solid var(--color-border-light); border-radius: var(--radius-md); }
 /* 머리 줄은 칸 폭을 기준으로 단추를 줄인다(@container). 줄 넘김 · 잘림 없이 넓으면 아이콘 + 글자, 좁으면 아이콘만 */
-.pb-panel-head { container: pbhead / inline-size; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--color-border-light); flex-wrap: nowrap; }
+.pb-panel-head { container: pbhead / inline-size; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--color-border-light); flex-wrap: nowrap; position: relative; overflow: hidden; }
 .pb-panel-head h3 { margin: 0; font-size: 14px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pb-panel-head .pb-count, .pb-panel-head .pb-hicon { flex: 0 0 auto; }
 .pb-count { font-size: 12px; padding: 0 7px; border-radius: 9px; background: var(--color-primary-soft); color: var(--color-primary); font-variant-numeric: tabular-nums; }
@@ -38,6 +38,10 @@ export const PERM_BENCH_CSS = `
 @container pbhead (max-width: 500px) { .pb-tb--group .pb-lbl { display: none; } }
 @container pbhead (max-width: 580px) { .pb-tb--role .pb-lbl { display: none; } }
 @container pbhead (max-width: 680px) { .pb-tb--role.pb-tb--team .pb-lbl { display: none; } }
+/* 아이콘만으로도 모자라면 제목 글자를 감춘다(화면 낭독 · 자리 차지만 없앰). 칸 최소 폭은 page.tsx 의 minWidth 가 정한다 */
+@container pbhead (max-width: 190px) { .pb-panel-head:has(.pb-tb--people) h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container pbhead (max-width: 240px) { .pb-panel-head:has(.pb-tb--group) h3, .pb-panel-head:has(.pb-tb--role) h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container pbhead (max-width: 268px) { .pb-panel-head:has(.pb-tb--team) h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* 아이콘만으로도 넘치는 아주 좁은 칸은 건수 칩을 감춘다 */
 @container pbhead (max-width: 300px) { .pb-panel-head .pb-count { display: none; } }
 /* 칸 머리 아이콘 버튼 = 정렬 토글(.cm-sort-btn 24px·아이콘 14)과 같은 크기 */
@@ -111,8 +115,9 @@ export const PERM_BENCH_CSS = `
 .pb-pad { padding: 10px; }
 .pb-appwin { border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; background: var(--color-bg); }
 .pb-appbar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--color-text); color: var(--color-bg); font-size: 12px; }
+/* 왼쪽 메뉴 칸 높이는 오른쪽 내용이 정하고(contain: size) 메뉴 칸은 그 높이를 가득 채운다. 트리가 길면 칸 안에서 스크롤 */
 .pb-appbody { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 520px; }
-.pb-appnav { border-right: 1px solid var(--color-border-light); background: var(--color-bg-light); font-size: 12px; max-height: 620px; overflow: auto; padding: 4px 0; }
+.pb-appnav { border-right: 1px solid var(--color-border-light); background: var(--color-bg-light); font-size: 12px; align-self: stretch; contain: size; overflow: auto; padding: 4px 0; }
 .pb-appnav button { display: flex; width: 100%; align-items: center; gap: 4px; border: 0; background: none; text-align: left; padding: 3px 8px; cursor: pointer; font: inherit; color: inherit; }
 .pb-appnav button:hover { background: var(--color-selection); }
 .pb-appnav .lv0 { font-weight: 600; } .pb-appnav .lv1 { padding-left: 18px; color: var(--color-text-muted); } .pb-appnav .lv2 { padding-left: 30px; }

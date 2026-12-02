@@ -60,18 +60,28 @@ const RulesHelpModal = lazy(() => import("./RulesHelpModal"));
 const UserEditModal = lazy(() => import("@/page-components/csa/commUserMng/UserEditModal").then((m) => ({ default: m.UserEditModal })));
 const FolderEditModal = lazy(() => import("@/page-components/csa/commMenuMng/FolderEditModal").then((m) => ({ default: m.FolderEditModal })));
 
-/** 칸 폭(시안 WD0). 숫자 = px. */
+/**
+ * 칸 폭(시안 WD0). 숫자 = px. minWidth = 머리 줄(아이콘만 · 제목 감춤)이 칸 안에 다 들어가는 폭 + 여유 4px.
+ * 계산(styles.ts 의 CSS 기준): 칸 테두리 2 + 머리 좌우 padding 20 + 칸 아이콘 22 + 단추 줄.
+ * 단추 줄 = 정렬 묶음 60(ID/이름 단추 최대 34 + 간격 2 + 방향 24) + 아이콘 단추 24 씩 + 단추 사이 4.
+ *  - 사람: 60 + 24(팀 이동) + 24(편집) + 8 = 116 → 2+20+22+8+116 = 168 → 172
+ *  - 역할 그룹: 60 + 24 × 3 + 12 = 144 → 2+20+22+8+144 = 196 → 200
+ *  - 역할(사람 기준 · 팀 전체 단추 있음): 60 + 24 × 5 + 16 + 4 = 200 → 2+20+22+8+200 = 252 → 256 (팀 전체 없으면 224)
+ *  - 역할(역할 기준): 60 + 24 × 4 + 16 = 172 → 224 → 228
+ * 제목 글자는 이보다 좁을 때 CSS 가 감춘다(styles.ts) — 그래서 제목 폭은 minWidth 에 넣지 않았다.
+ * 저장된 폭은 shared applySaved 가 칸별 minWidth 로 올려 맞춘다(그래서 저장 키는 그대로 둔다).
+ */
 const PERSON_COLUMNS: ResizableColumnDef[] = [
-  { key: "people", width: 210 },
-  { key: "groups", width: 230 },
-  { key: "roles", width: 240 },
+  { key: "people", width: 210, minWidth: 172 },
+  { key: "groups", width: 230, minWidth: 200 },
+  { key: "roles", width: 260, minWidth: 256 },
   { key: "menu", width: 540 },
   { key: "preview", width: 860 },
 ];
 /** 칸 높이 = 작업 영역 높이(칸 안에서 스크롤). 너무 낮은 창에서는 560px 아래로 줄이지 않고 바깥이 스크롤한다. */
 const WORK_STYLE: CSSProperties = { height: "100%", minHeight: 560, gridTemplateRows: "minmax(0, 1fr)" };
 const ROLE_COLUMNS: ResizableColumnDef[] = [
-  { key: "roles", width: 280 },
+  { key: "roles", width: 280, minWidth: 228 },
   { key: "menu", width: 540 },
   { key: "preview", width: 860 },
 ];
