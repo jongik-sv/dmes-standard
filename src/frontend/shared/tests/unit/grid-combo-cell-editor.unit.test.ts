@@ -4,7 +4,7 @@
  * 자유 입력·후보 거르기·↑↓·Enter·후보 누르기·편집을 연 키, 열 정의(편집기·후보·그리드 키 빼기)를 본다.
  * Escape(취소)와 칸 떠남(저장)은 그리드가 맡으므로 여기서는 「글자를 칠 때마다 onValueChange 로 넘긴다」만 본다.
  */
-import { act, createElement } from "react";
+import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ColDef } from "ag-grid-community";
@@ -40,11 +40,13 @@ afterEach(() => {
   host.remove();
 });
 
-function mount(props: { value?: unknown; eventKey?: string | null; options?: ComboCellOption[]; tokens?: boolean } = {}) {
+function mount(props: { value?: unknown; eventKey?: string | null; options?: ComboCellOption[]; tokens?: boolean; strict?: boolean } = {}) {
   const onValueChange = vi.fn();
   const stopEditing = vi.fn();
+  const { strict, ...rest } = props;
   act(() => {
-    root!.render(createElement(ComboCellEditor, { value: "82", options: OPTIONS, ...props, onValueChange, stopEditing }));
+    const editor = createElement(ComboCellEditor, { value: "82", options: OPTIONS, ...rest, onValueChange, stopEditing });
+    root!.render(strict ? createElement(StrictMode, null, editor) : editor);
   });
   const input = host.querySelector("input") as HTMLInputElement;
   return { input, onValueChange, stopEditing };
@@ -387,5 +389,34 @@ describe("filterComboOptions", () => {
     expect(filterComboOptions(OPTIONS, " ").map((o) => o.value)).toEqual(["1P", "82", "83"]);
     expect(filterComboOptions(OPTIONS, "p").map((o) => o.value)).toEqual(["1P"]);
     expect(filterComboOptions(OPTIONS, "3c").map((o) => o.value)).toEqual(["83"]);
+  });
+});
+
+// next dev 는 StrictMode 라 효과를 붙였다 뗐다 다시 붙인다 — 뗄 때 켠 「끝남」 표시가 남으면 저장(후보 누름·Enter)이 모두 무시됐다(2026-12-02 사용자, 5100).
+describe("ComboCellEditor — StrictMode(개발 서버)", () => {
+  const CODES: ComboCellOption[] = [
+    { value: "A", label: "A · 가" },
+    { value: "B", label: "B · 나" },
+  ];
+  it("한 값 칸 — 후보를 누르면 저장해 끝낸다", () => {
+    const { onValueChange, stopEditing } = mount({ value: "", options: CODES, strict: true });
+    act(() => {
+      (document.querySelector('[data-testid="grid-combo-list"] [data-value="B"]') as HTMLElement).click();
+    });
+    expect(onValueChange).toHaveBeenLastCalledWith("B");
+    expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+  it("한 값 칸 — 글자 + Enter 는 맨 위 후보를 저장해 끝낸다", () => {
+    const { input, onValueChange, stopEditing } = mount({ value: "", options: CODES, strict: true });
+    type(input, "a");
+    key(input, "Enter");
+    expect(onValueChange).toHaveBeenLastCalledWith("A");
+    expect(stopEditing).toHaveBeenCalledTimes(1);
+  });
+  it("칩 칸 — 빈 입력 칸 Enter 는 칩 그대로 저장해 끝낸다", () => {
+    const { input, onValueChange, stopEditing } = mount({ value: "A", options: CODES, tokens: true, strict: true });
+    key(input, "Enter");
+    expect(onValueChange).toHaveBeenLastCalledWith("A");
+    expect(stopEditing).toHaveBeenCalledTimes(1);
   });
 });

@@ -290,6 +290,8 @@ function ComboSingleEditor(props: ComboEditorProps) {
   const doneRef = useRef(false);
 
   useEffect(() => {
+    // StrictMode(개발 서버)는 효과를 뗐다 다시 붙인다 — 뗄 때 켠 「끝남」 표시를 다시 붙일 때 푼다(안 풀면 저장이 모두 무시된다).
+    doneRef.current = false;
     const el = inputRef.current;
     if (!el) return;
     el.focus();
@@ -408,6 +410,8 @@ function ComboChipsEditor(props: ComboEditorProps) {
   const push = (cs: readonly string[], t: string) => props.onValueChange?.(joined(cs, t));
 
   useEffect(() => {
+    // StrictMode(개발 서버)는 효과를 뗐다 다시 붙인다 — 뗄 때 켠 「끝남」 표시를 다시 붙일 때 푼다(안 풀면 저장이 모두 무시된다).
+    doneRef.current = false;
     const el = inputRef.current;
     if (!el) return;
     el.focus();
