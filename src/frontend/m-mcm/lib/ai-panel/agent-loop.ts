@@ -1,0 +1,120 @@
+import { MAX_STEPS, RESULT_MAX, SCREEN_MARKER, type AiMessage, type AiStepReply, type AiToolCall, type ToolOutcome, type TurnRecord } from "./types";
+
+/** 함께 보내는 지난 질문 수(글). */
+export const HISTORY_TURNS = 10;
+/** 그중 실행한 코드와 결과까지 보내는 최근 질문 수. */
+export const HISTORY_DETAIL_TURNS = 3;
+/** 지난 질문의 도구 결과 글자 수. */
+const HISTORY_RESULT_MAX = 2_000;
+/** 화면 설명 글자 수. */
+const SCREEN_MAX = 24_000;
+/** 서버 상한(200KB) 아래로 잡는다. */
+const BODY_MAX_BYTES = 180 * 1024;
+
+export interface TurnDeps {
+  step: (messages: AiMessage[], stepNo: number) => Promise<AiStepReply>;
+  runCode: (code: string) => Promise<ToolOutcome>;
+  runMenu: (command: string) => Promise<ToolOutcome>;
+  /** 지금 대상 화면의 설명(JSON). 없으면 null. */
+  describe: () => string | null;
+  history: readonly TurnRecord[];
+  signal: AbortSignal;
+  /** 진행 한 줄. */
+  onPhase?: (phase: "ai" | "menu" | "code") => void;
+}
+
+export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; record: TurnRecord };
+
+export function clipText(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max)}…(잘림: 전체 ${text.length}자 중 ${max}자)`;
+}
+
+function withScreen(text: string, screen: string | null | undefined): string {
+  return screen ? `${text}${SCREEN_MARKER}${clipText(screen, SCREEN_MAX)}` : text;
+}
+
+const bytes = (messages: readonly AiMessage[]) => new TextEncoder().encode(JSON.stringify(messages)).length;
+
+/** 지난 질문들 → 메시지. 최근 것일수록 자세하다. 크기를 넘으면 오래된 것부터 뺀다. */
+export function historyMessages(history: readonly TurnRecord[], maxBytes: number): AiMessage[] {
+  const recent = history.slice(-HISTORY_TURNS);
+  const parts = recent.map((t, i): AiMessage[] => {
+    const detail = i >= recent.length - HISTORY_DETAIL_TURNS ? t.messages : [];
+    return [
+      { role: "user", text: t.question },
+      ...detail.map(
+        (m): AiMessage =>
+          m.role === "tool"
+            ? { role: "tool", toolResults: m.toolResults.map((r) => ({ ...r, content: clipText(r.content.split(SCREEN_MARKER)[0], HISTORY_RESULT_MAX) })) }
+            : m,
+      ),
+      { role: "assistant", text: t.answer },
+    ];
+  });
+  while (parts.length > 0 && bytes(parts.flat()) > maxBytes) parts.shift();
+  return parts.flat();
+}
+
+/** 도구 호출 ID 를 우리가 정한다 — 빈 ID·겹친 ID 를 주는 AI 서버가 있다. */
+function normalizeCalls(calls: readonly AiToolCall[], stepNo: number): AiToolCall[] {
+  const seen = new Set<string>();
+  return calls.map((c, i) => {
+    const id = c.id && c.id.length <= 100 && !seen.has(c.id) ? c.id : `call_${stepNo}_${i}`;
+    seen.add(id);
+    return { ...c, id, name: c.name.slice(0, 100) || "unknown", input: c.invalid ? {} : c.input };
+  });
+}
+
+/** 질문 하나를 끝까지 돈다 — AI 호출과 도구 실행을 번갈아 최대 8번. 던지지 않는다. */
+export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOutcome> {
+  const record: TurnRecord = { question, messages: [], answer: "" };
+  const end = (kind: TurnOutcome["kind"], text: string): TurnOutcome => {
+    record.answer = kind === "answer" ? text : kind === "aborted" ? "(사용자가 멈췄습니다)" : "(답하지 못했습니다)";
+    return { kind, text, record };
+  };
+  const aborted = () => deps.signal.aborted;
+  const asked: AiMessage = { role: "user", text: withScreen(question, deps.describe()) };
+
+  for (let stepNo = 0; stepNo < MAX_STEPS; stepNo += 1) {
+    if (aborted()) return end("aborted", "");
+    deps.onPhase?.("ai");
+    const turn: AiMessage[] = [asked, ...record.messages];
+    const messages = [...historyMessages(deps.history, Math.max(0, BODY_MAX_BYTES - bytes(turn))), ...turn];
+    let reply: AiStepReply;
+    try {
+      reply = await deps.step(messages, stepNo);
+    } catch (e) {
+      return aborted() ? end("aborted", "") : end("error", e instanceof Error && e.message ? e.message : "AI 서버에 연결할 수 없습니다.");
+    }
+    if (aborted()) return end("aborted", "");
+    if (reply.finish === "truncated") return end("error", "답이 길어 끊겼습니다. 질문을 나누어 다시 물어 주세요.");
+    if (reply.toolCalls.length === 0) return end("answer", reply.text.trim() || "답이 비어 있습니다. 다시 물어 주세요.");
+    if (stepNo === MAX_STEPS - 1) break;
+
+    const calls = normalizeCalls(reply.toolCalls, stepNo);
+    const results: { toolCallId: string; content: string; error: boolean }[] = [];
+    for (const call of calls) {
+      const out = await runTool(call, deps);
+      if (aborted()) return end("aborted", "");
+      results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
+    }
+    record.messages.push(
+      { role: "assistant", text: reply.text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
+      { role: "tool", toolResults: results },
+    );
+  }
+  return end("error", `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있습니다. 질문을 나누어 다시 물어 주세요.`);
+}
+
+async function runTool(call: AiToolCall, deps: TurnDeps): Promise<ToolOutcome> {
+  if (call.name !== "menu_cli" && call.name !== "run_code") return { content: "없는 도구입니다. menu_cli 와 run_code 만 있습니다.", error: true };
+  if (call.invalid) return { content: "인자를 읽을 수 없습니다. 도구 정의대로 다시 부르세요.", error: true };
+  const value = call.input[call.name === "menu_cli" ? "command" : "code"];
+  if (typeof value !== "string" || !value.trim()) return { content: "인자가 비었습니다.", error: true };
+  try {
+    deps.onPhase?.(call.name === "menu_cli" ? "menu" : "code");
+    return await (call.name === "menu_cli" ? deps.runMenu(value) : deps.runCode(value));
+  } catch (e) {
+    return { content: e instanceof Error ? e.message : "실행하지 못했습니다.", error: true };
+  }
+}

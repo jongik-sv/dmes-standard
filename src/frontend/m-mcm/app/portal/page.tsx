@@ -21,6 +21,7 @@ import "@dk-oasis/shared/modal.css";
 import { resolvePortalPage } from "./registered-modules";
 import { useDockRegistry } from "./use-dock-registry";
 import { usePortalUsageReporter } from "./use-portal-usage-reporter";
+import { useAiPanel } from "@/lib/ai-panel/use-ai-panel";
 import { buildPopoutUrl } from "../popup/popup-target";
 import { publishPortalMenu } from "@/lib/portal-menu-store";
 import { publishPortalFavorites } from "@/lib/portal-favorites-store";
@@ -63,6 +64,8 @@ function PortalShellWithMessage({
   const { onUsageSegments, flushUsageForLogout } = usePortalUsageReporter();
   // 포털 머리 「도구」 — floatable 위젯(계산기·단위 변환·메모)을 업무 화면 위 떠 있는 창으로 띄운다(사용자별 브라우저 저장).
   const widgetDock = useDockRegistry();
+  // 포털 오른쪽 「AI 도우미」 — 서버가 켜 둔 사용자에게만 있다.
+  const sidePanel = useAiPanel();
 
   const handleBeforeLogout = useCallback(
     (doLogout: () => void) => {
@@ -305,6 +308,7 @@ function PortalShellWithMessage({
       onReorderStartPages={handleReorderStartPages}
       onUsageSegments={onUsageSegments}
       widgetDock={widgetDock}
+      sidePanel={sidePanel}
       popout={popout}
       allowDuplicateTabs
     />

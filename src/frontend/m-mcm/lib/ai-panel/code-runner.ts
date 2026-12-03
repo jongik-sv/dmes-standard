@@ -1,0 +1,157 @@
+import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
+import type { ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import { clipText } from "./agent-loop";
+import { RESULT_MAX, type ToolOutcome } from "./types";
+
+/** 이보다 많이 바꾸면 먼저 묻는다. */
+export const FILL_CONFIRM_OVER = 20;
+/** 코드 글자 수 상한. */
+const CODE_MAX = 20_000;
+
+const FUNCTIONS = ["open", "setCond", "search", "rows", "fillCell"] as const;
+
+/** 질문 하나 동안 이어지는 것 — 「고친 값」 확인은 한 번만 받는다. */
+export interface TurnState {
+  editedConfirmed: boolean;
+}
+
+export interface CodeRunnerDeps {
+  runInSandbox: (code: string, opts: RunInSandboxOptions) => Promise<SandboxResult>;
+  createSession: (getEntry: () => ScreenEntry | null) => ScreenSession;
+  /** 지금 대상 화면에 등록된 것. */
+  getEntry: () => ScreenEntry | null;
+  /** 화면을 열고 대상을 바꾼 뒤 화면 설명(JSON)을 준다. */
+  open: (pageId: string) => Promise<string | null>;
+  /** 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다. */
+  confirm: (text: string, signal: AbortSignal) => Promise<boolean>;
+  signal: AbortSignal;
+  turn: TurnState;
+  onPhase?: (phase: "code" | "search" | "confirm") => void;
+  onStatus?: (text: string) => void;
+  /** 칸을 바꿨다 — 되돌리기 목록에 올린다. */
+  onChanges?: (changes: ScreenCellChange[]) => void;
+}
+
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** `screen.open` 의 인자. 그 밖의 모양은 거절한다. */
+function pageIdOf(v: unknown): string {
+  if (typeof v !== "string" || !v.trim() || v.length > 100) throw new Error("open(pageId) 는 글자 pageId 하나를 받습니다.");
+  return v.trim();
+}
+
+/**
+ * AI 가 쓴 코드를 격리해 실행하고 화면 함수를 이어 준다. 값 넣기는 모아 두었다가 코드가 끝까지 성공했을 때만 넣는다.
+ * 실행이 끝나면(시간 초과·멈춤 포함) 남은 화면 함수는 더 진행하지 않는다.
+ */
+export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise<ToolOutcome> {
+  if (code.length > CODE_MAX) return { content: `코드가 너무 깁니다(최대 ${CODE_MAX}자).`, error: true };
+  const ended = new AbortController();
+  const stop = () => ended.abort();
+  deps.signal.addEventListener("abort", stop, { once: true });
+  const session = deps.createSession(() => (ended.signal.aborted ? null : deps.getEntry()));
+  let screen: string | null | undefined;
+  let condCount = 0;
+  let searched: string | null = null;
+
+  const askEdited = async () => {
+    if (deps.turn.editedConfirmed) return;
+    const n = session.editedCount();
+    if (n === 0) return;
+    deps.onPhase?.("confirm");
+    const yes = await deps.confirm(`저장하지 않은 칸이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`, ended.signal);
+    deps.onPhase?.("code");
+    if (!yes) throw new Error("사용자가 조회를 허락하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 사용자에게 저장 여부를 물으세요.");
+    deps.turn.editedConfirmed = true;
+  };
+
+  const call = async (name: string, args: unknown[]): Promise<unknown> => {
+    if (ended.signal.aborted) throw new Error("멈췄습니다.");
+    switch (name) {
+      case "open": {
+        const pageId = pageIdOf(args[0]);
+        // 앞 화면에 예약한 값은 그 화면에만 넣을 수 있다.
+        if (session.pending() > 0) throw new Error("값을 예약한 뒤에는 다른 화면을 열 수 없습니다. 코드를 나누어 실행하세요.");
+        screen = await deps.open(pageId);
+        return screen ? JSON.parse(screen) : "조회 조건이나 목록이 없는 화면입니다.";
+      }
+      case "setCond": {
+        await askEdited();
+        const out = await session.setCond(args[0]);
+        condCount += Object.keys(args[0] as object).length;
+        return out;
+      }
+      case "search": {
+        await askEdited();
+        deps.onPhase?.("search");
+        try {
+          const r = await session.search();
+          searched = `조회 ${r.grids.map((g) => `${g.count}건`).join("·") || "완료"}${r.state === "완료" ? "" : `(${r.state})`}`;
+          return r;
+        } finally {
+          deps.onPhase?.("code");
+        }
+      }
+      case "rows":
+        return session.rows(args[0]);
+      case "fillCell":
+        return session.fillCell(args[0], args[1], args[2], args[3]);
+      default:
+        throw new Error("쓸 수 없는 함수입니다.");
+    }
+  };
+
+  // 코드가 여러 함수를 한꺼번에 불러도 화면은 한 번에 하나씩 만진다.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inOrder = (name: string, args: unknown[]) => {
+    const next = queue.then(() => call(name, args));
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  const startedAt = Date.now();
+  try {
+    const r = await deps.runInSandbox(code, { functions: FUNCTIONS, call: inOrder, signal: deps.signal });
+    if (!r.ok) {
+      session.discard();
+      ended.abort();
+      deps.onStatus?.(r.kind === "aborted" ? "멈췄습니다" : "코드 오류 — 다시 시도");
+      return { content: clipText(`${r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`, RESULT_MAX), error: true, screen };
+    }
+    const note: string[] = [];
+    if (session.pending() > 0) {
+      const n = session.pending();
+      let allowed = true;
+      if (n > FILL_CONFIRM_OVER) {
+        deps.onPhase?.("confirm");
+        allowed = await deps.confirm(`칸 ${n}개의 값을 바꿉니다. 계속할까요?`, ended.signal);
+      }
+      if (deps.signal.aborted || !allowed) {
+        session.discard();
+        note.push("사용자가 값 넣기를 허락하지 않아 하나도 넣지 않았습니다. 다시 시도하지 마세요.");
+      } else {
+        const { applied, skipped } = session.commit();
+        if (applied.length > 0) {
+          // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
+          deps.turn.editedConfirmed = false;
+          deps.onChanges?.(applied);
+        }
+        note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
+        if (skipped.length > 0) {
+          const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
+          note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
+        }
+      }
+    }
+    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched].filter(Boolean);
+    if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
+    // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
+    const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
+    const extra = note.map(oneLine).join("\n");
+    const body = clipText(value, RESULT_MAX - (extra ? Math.min(extra.length, 1_000) + 100 : 100));
+    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen };
+  } finally {
+    ended.abort();
+    deps.signal.removeEventListener("abort", stop);
+  }
+}
