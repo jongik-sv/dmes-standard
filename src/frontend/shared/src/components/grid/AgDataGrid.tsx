@@ -1015,6 +1015,7 @@ function AgDataGridInner({
           nonce={cellMenu.nonce}
           editable={hasEditableColumns}
           onCopy={() => rangeActionsRef.current?.copy()}
+          onCopyWithHeader={() => rangeActionsRef.current?.copy({ withHeader: true })}
           onPaste={() => {
             void rangeActionsRef.current?.paste().then((ok) => {
               if (!ok) notifications.show({ message: GRID_SETTINGS_LABELS.pasteByKey, color: "yellow" });

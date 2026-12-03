@@ -69,8 +69,11 @@ interface CellPos {
 export interface GridRangeActions {
   /** 우클릭한 요소의 칸을 고른다 — 지금 범위 밖이면 그 칸 하나로 바꾸고, 안이면 범위를 둔다(엑셀과 같다). 본문 칸이 아니면 false. */
   pick(target: EventTarget | null): boolean;
-  /** 범위(없으면 포커스 칸)를 클립보드에 넣는다 — Ctrl+C 와 같은 글(TSV)·HTML 표. 메뉴 누르기 안에서 불러야 한다. */
-  copy(): void;
+  /**
+   * 범위(없으면 포커스 칸)를 클립보드에 넣는다 — Ctrl+C 와 같은 글(TSV)·HTML 표. 메뉴 누르기 안에서 불러야 한다.
+   * `withHeader` 면 범위 열의 머리글 이름을 첫 행으로 더한다(헤더 포함 복사).
+   */
+  copy(opts?: { withHeader?: boolean }): void;
   /**
    * 클립보드 글을 범위 왼쪽 위 칸부터 붙인다 — 브라우저가 처음 한 번 클립보드 읽기 허락을 물을 수 있다.
    * 읽지 못하면(보안 연결이 아닌 주소·허락 거절) false 로 끝난다 — 부른 쪽이 「Ctrl+V 를 누르세요」 를 알린다.
@@ -472,10 +475,19 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       return resolveBox();
     };
 
-    const copyText = (): { tsv: string; html: string } | null => {
+    /** 열 머리글 이름 — 그리드가 보이는 이름, 없으면 열 정의 headerName, 그것도 없으면 열 ID. */
+    const headerText = (column: Column): string => {
+      const display = api.getDisplayNameForColumn(column, "header");
+      if (typeof display === "string" && display.trim() !== "") return display.trim();
+      const name = column.getColDef().headerName;
+      return typeof name === "string" && name.trim() !== "" ? name.trim() : column.getColId();
+    };
+
+    const copyText = (withHeader = false): { tsv: string; html: string } | null => {
       const r = targetBox();
       if (!r) return null;
       const out: string[][] = [];
+      if (withHeader) out.push(r.cols.slice(r.box.c0, r.box.c1 + 1).map(headerText));
       for (let i = r.box.r0; i <= r.box.r1; i++) {
         const node = api.getDisplayedRowAtIndex(i);
         const line: string[] = [];
@@ -485,7 +497,7 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         }
         out.push(line);
       }
-      return { tsv: formatTsv(out), html: formatHtmlTable(out) };
+      return { tsv: formatTsv(out), html: formatHtmlTable(out, { headerRows: withHeader ? 1 : 0 }) };
     };
 
     const applyPaste = (text: string, target: { box: RangeBox; cols: Column[] }) => {
@@ -547,8 +559,8 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
       if (document.activeElement === box && prev instanceof HTMLElement && prev.isConnected) prev.focus({ preventScroll: true });
     };
 
-    const startCopy = () => {
-      const copied = copyText();
+    const startCopy = (withHeader = false) => {
+      const copied = copyText(withHeader);
       if (copied == null) return;
       const { tsv, html } = copied;
       const prev = document.activeElement;
@@ -725,8 +737,8 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
         if (!inBox(pos) && !samePos(pos, anchorRef.current)) setRange(pos, pos);
         return true;
       },
-      copy() {
-        startCopy();
+      copy(opts) {
+        startCopy(opts?.withHeader === true);
         // 메뉴 누르기는 키 입력이 아니라 브라우저 복사가 저절로 일어나지 않는다 — 숨은 칸을 고른 채 copy 명령을 내어 같은 copy 이벤트 경로를 탄다.
         // 명령이 막힌 브라우저는 startCopy 의 대비 경로(navigator.clipboard.writeText)가 글만 넣는다.
         try {
