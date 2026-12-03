@@ -1,5 +1,5 @@
 /**
- * `=` 패턴(STRING 변수의 EQ 값) — 06 「EvalEx 생성 규칙」, TSK-03-03 design §6.11 과 같은 토큰화(design §6.5).
+ * `=`·`<>` 패턴(코드 변수가 아닌 STRING 의 EQ·NE 값, D-165) — 06 「EvalEx 생성 규칙」, TSK-03-03 design §6.11 과 같은 토큰화(design §6.5).
  * 서버 생성기(Java)와 이 모듈이 같은 규칙을 따로 구현하고, 정합성 코퍼스가 둘을 묶는다.
  */
 export const ANY_SEQ = Symbol("ANY_SEQ");
@@ -11,12 +11,13 @@ export const MAX_PATTERN_WILDCARDS = 3;
 
 export type PatternShape =
   | { kind: "exact"; lit: string }
+  | { kind: "any" }
   | { kind: "prefix"; lit: string }
   | { kind: "suffix"; lit: string }
   | { kind: "infix"; lit: string }
   | { kind: "regex"; tokens: PatternToken[] };
 
-/** 저장 시 검사가 막는 패턴(홀로 선 `\`, `%` 만, 접은 뒤 `%` 가 3 개 초과). */
+/** 저장 시 검사가 막는 패턴(홀로 선 `\`, 접은 뒤 `%` 가 3 개 초과). */
 export class PatternRejected extends Error {}
 
 /**
@@ -50,10 +51,11 @@ export function tokenize(p: string): PatternToken[] {
   return out;
 }
 
-/** 모양 판정. 거부 대상이면 {@link PatternRejected}. */
+/** 모양 판정. `%`·`_` 가 없으면 `\` 도 글자인 정확 일치다(Oracle `=`). 있으면 `LIKE … ESCAPE '\'` 다. 거부 대상이면 {@link PatternRejected}. */
 export function classify(p: string): PatternShape {
+  if (!p.includes("%") && !p.includes("_")) return { kind: "exact", lit: p };
   const t = tokenize(p);
-  if (t.length === 1 && t[0] === ANY_SEQ) throw new PatternRejected(`% 만 있는 패턴은 쓸 수 없다: ${p}`);
+  if (t.length === 1 && t[0] === ANY_SEQ) return { kind: "any" };
   if (t.filter((x) => x === ANY_SEQ).length > MAX_PATTERN_WILDCARDS) {
     throw new PatternRejected(`% 가 ${MAX_PATTERN_WILDCARDS} 개를 넘는다: ${p}`);
   }

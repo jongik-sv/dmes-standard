@@ -186,7 +186,8 @@ public final class RuleDefinitionAssembler {
             boolean opCell = bare.op() != null && !bare.op().equals("NA");
             String subject = !opCell ? null : var.varName() == null && var.exprText() == null
                     ? ReservedNames.EXPR_VAR_PREFIX + var.varId() : CellTextGenerator.subject(var);
-            text = CellTextGenerator.conditionText(bare, subject, var.dataType(), "CODE_IN".equals(bare.op()) ? resolved.maruCodeId() : null);
+            // 코드 변수면 마루 코드를 늘 넘긴다 — CODE_IN 은 이것으로 찾고, = · <> 는 이것이 있으면 값을 글자 그대로 견준다(D-165).
+            text = CellTextGenerator.conditionText(bare, subject, var.dataType(), resolved.maruCodeId());
         }
         return new RuleCell(bare.op(), bare.left(), bare.right(), bare.list(), bare.expr(), bare.ast(), bare.val(), text);
     }

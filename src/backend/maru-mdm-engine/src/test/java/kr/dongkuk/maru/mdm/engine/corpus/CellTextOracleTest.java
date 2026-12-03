@@ -64,22 +64,40 @@ class CellTextOracleTest {
     }
 
     @Test
+    void NE_패턴은_EQ_패턴의_부정이다() {
+        assertEquals("V != NULL && V != \"\" && V != \"C\"", text("STRING", single("NE", "C")));
+        assertEquals("V != NULL && V != \"\" && V != \"A_1\"", text("STRING", single("NE", "A\\_1")));
+        assertEquals("V != NULL && V != \"\" && STR_STARTS_WITH(V, \"SGC\") == FALSE", text("STRING", single("NE", "SGC%")));
+        assertEquals("V != NULL && V != \"\" && STR_ENDS_WITH(V, \"CC\") == FALSE", text("STRING", single("NE", "%CC")));
+        assertEquals("V != NULL && V != \"\" && INSTR(V, \"G33\") == 0", text("STRING", single("NE", "%G33%")));
+        assertEquals("V != NULL && V != \"\" && STR_MATCHES(V, \"(?s)A.*B\") == FALSE", text("STRING", single("NE", "A%B")));
+    }
+
+    @Test
+    void 코드_변수의_EQ_NE_는_글자_그대로다() {
+        assertEquals("V != NULL && V == \"A_1\"", CellTextOracle.conditionText(single("EQ", "A_1"), V, "STRING", "PROC_CD"));
+        assertEquals("V != NULL && V != \"\" && V != \"A%\"", CellTextOracle.conditionText(single("NE", "A%"), V, "STRING", "PROC_CD"));
+        assertEquals("V != NULL && V == \"A\\\\1\"", CellTextOracle.conditionText(single("EQ", "A\\1"), V, "STRING", "PROC_CD"));
+    }
+
+    @Test
     void 패턴_정규식형과_정규식_변환_거부() {
-        assertEquals("V != NULL && STR_MATCHES(V, \"A.*B\")", text("STRING", single("EQ", "A%B")));
+        assertEquals("V != NULL && STR_MATCHES(V, \"(?s)A.*B\")", text("STRING", single("EQ", "A%B")));
         assertEquals(Optional.empty(), CellTextOracle.patternRegex("A.B%"));
-        assertEquals(Optional.of("A\\.B."), CellTextOracle.patternRegex("A.B_"));
-        assertEquals(Optional.of(".*A.*B.*"), CellTextOracle.patternRegex("%A%B%"));
-        assertEquals("A\\.B.*", CellTextOracle.likeToRegex("A.B%"));
-        assertThrows(IllegalArgumentException.class, () -> CellTextOracle.patternRegex("A\\B"));
-        assertThrows(IllegalArgumentException.class, () -> CellTextOracle.patternRegex("%"));
+        assertEquals(Optional.of("(?s)A\\.B."), CellTextOracle.patternRegex("A.B_"));
+        assertEquals(Optional.of("(?s).*A.*B.*"), CellTextOracle.patternRegex("%A%B%"));
+        assertEquals("(?s)A\\.B.*", CellTextOracle.likeToRegex("A.B%"));
+        assertEquals(Optional.empty(), CellTextOracle.patternRegex("A\\B"));
+        assertEquals(Optional.empty(), CellTextOracle.patternRegex("%"));
+        assertThrows(IllegalArgumentException.class, () -> CellTextOracle.patternRegex("A\\B%"));
         assertThrows(IllegalArgumentException.class, () -> CellTextOracle.patternRegex("%A%B%C%"));
     }
 
     @Test
     void 이스케이프한_와일드카드와_문자열_리터럴() {
         assertEquals("V != NULL && V == \"100%\"", text("STRING", single("EQ", "100\\%")));
-        // 저장 값 a"b\\c — `=` 패턴에서 \\ 는 글자 \ 다(03-03 스냅샷 eq.escape). 텍스트에서는 문자열 리터럴 규칙으로 다시 이스케이프된다.
-        assertEquals("V != NULL && V == \"a\\\"b\\\\c\"", text("STRING", single("EQ", "a\"b\\\\c")));
+        // 저장 값 a"b\\c — %·_ 가 없으면 \ 도 글자다(D-165). 텍스트에서는 문자열 리터럴 규칙으로 다시 이스케이프된다.
+        assertEquals("V != NULL && V == \"a\\\"b\\\\\\\\c\"", text("STRING", single("EQ", "a\"b\\\\c")));
     }
 
     @Test

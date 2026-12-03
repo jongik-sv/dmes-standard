@@ -15,7 +15,7 @@ export interface CellVariable {
   dataType: "NUMBER" | "STRING" | "BOOLEAN";
   /** 일자 String(YYYYMMDD·YYYYMM·YYYY) 도메인. */
   dateString?: boolean;
-  /** 코드 도메인의 마루 코드(CODE_IN). */
+  /** 코드 변수의 마루 코드. CODE_IN 이 쓰고, 있으면 `=`·`<>` 를 글자 그대로 견준다(D-165). */
   maruCodeId?: string;
 }
 
@@ -25,7 +25,7 @@ export type CellOutcome =
   | { kind: "fallback"; reason: string };
 
 export interface CellOptions {
-  /** `=` 패턴이 정규식형일 때 서버가 저장 응답으로 준 정규식(06:267). */
+  /** `=`·`<>` 패턴이 정규식형일 때 서버가 저장 응답으로 준 정규식(06:267). */
   patternRegex?: string;
   codeSets?: CodeSets;
   /** 미리보기처럼 레코드 키를 한 번에 검사한 경우. */
@@ -37,6 +37,7 @@ type Lit = Dec | string | boolean;
 /** 셀 리터럴을 변수 타입으로 바꾼 준비물(셀 객체마다 한 번). */
 interface PreparedCell {
   dataType: CellVariable["dataType"];
+  code: boolean;
   left?: Lit;
   right?: Lit;
   list?: Lit[];
@@ -59,17 +60,18 @@ function literal(raw: string, dataType: CellVariable["dataType"]): Lit {
   return raw;
 }
 
-function prepareCell(cell: CellJson, dataType: CellVariable["dataType"]): PreparedCell {
+function prepareCell(cell: CellJson, { dataType, maruCodeId }: CellVariable): PreparedCell {
+  const code = !!maruCodeId;
   let p = preparedCells.get(cell);
-  if (p && p.dataType === dataType) return p;
-  p = { dataType };
+  if (p && p.dataType === dataType && p.code === code) return p;
+  p = { dataType, code };
   if ("op" in cell) {
     const op = cell.op;
     const textual = op === "CODE_IN" || op === "CONTAINS" || op === "INSTR";
     if ("left" in cell) p.left = textual ? cell.left : literal(cell.left, dataType);
     if ("right" in cell) p.right = literal(cell.right, dataType);
     if ("list" in cell) p.list = cell.list.map((x) => literal(x, dataType));
-    if (op === "EQ" && dataType === "STRING" && "left" in cell) {
+    if ((op === "EQ" || op === "NE") && dataType === "STRING" && !code) {
       try {
         p.pattern = classify(cell.left);
       } catch (e) {
@@ -99,6 +101,8 @@ function matchPattern(v: string, shape: PatternShape, patternRegex: string | und
   switch (shape.kind) {
     case "exact":
       return v === shape.lit;
+    case "any":
+      return true;
     case "prefix":
       return v.startsWith(shape.lit);
     case "suffix":
@@ -118,12 +122,16 @@ function judge(variable: CellVariable, cell: CellJson, v: EvalValue, p: Prepared
   if (op === "IS_NULL") return v === null;
   if (op === "NOT_NULL") return v !== null;
   if (v === null) return false;
+  // STRING 의 = · <> 는 Oracle 처럼 빈 문자열(칸 값·입력)을 NULL 로 본다(D-165).
+  if ((op === "EQ" || op === "NE") && variable.dataType === "STRING" && !p.rejected && (v === "" || p.left === "")) return false;
   switch (op) {
     case "EQ":
       if (p.rejected) throw new EvalexError("EVALUATION_ERROR", p.rejected);
       if (p.pattern) return matchPattern(v as string, p.pattern, opts.patternRegex);
       return same(v, p.left as Lit);
     case "NE":
+      if (p.rejected) throw new EvalexError("EVALUATION_ERROR", p.rejected);
+      if (p.pattern) return !matchPattern(v as string, p.pattern, opts.patternRegex);
       return !same(v, p.left as Lit);
     case "LT":
       return cmp(v, p.left as Lit) < 0;
@@ -170,7 +178,7 @@ export function evaluateCell(variable: CellVariable, cell: CellJson, value: Eval
       if (bad) return { kind: "error", code: bad.code, message: `예약된 레코드 키: ${bad.key}` };
     }
     const v = convertForType(value, variable.dataType);
-    const p = prepareCell(cell, variable.dataType);
+    const p = prepareCell(cell, variable);
     return { kind: "value", value: judge(variable, cell, v, p, opts) };
   } catch (e) {
     if (e instanceof EvalexError) return { kind: "error", code: e.code, message: e.message };

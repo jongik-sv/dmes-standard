@@ -148,9 +148,9 @@ class RuleCellRulesTest {
     }
 
     @Test
-    void 퍼센트_단독은_거부한다() {
-        assertEquals(List.of("PATTERN_ONLY_PERCENT"), codes(RuleCellRules.condition(STR1, op("EQ", "%")).problems()));
-        assertEquals(List.of("PATTERN_ONLY_PERCENT"), codes(RuleCellRules.condition(STR1, op("EQ", "%%%")).problems()));
+    void 퍼센트_단독은_하나로_접어_받는다() {
+        assertEquals("%", RuleCellRules.condition(STR1, op("EQ", "%")).cell().get("left"));
+        assertEquals("%", RuleCellRules.condition(STR1, op("EQ", "%%%")).cell().get("left"));
     }
 
     @Test
@@ -194,8 +194,24 @@ class RuleCellRulesTest {
     }
 
     @Test
-    void 패턴이_아닌_등호_값과_목록_값은_글자_그대로다() {
-        assertEquals("A%%", RuleCellRules.condition(STR1, op("NE", "A%%")).cell().get("left"));
+    void 같지_않음도_같음과_같은_패턴_검사를_한다() {
+        Result r = RuleCellRules.condition(STR1, op("NE", "SGC%%"));
+        assertEquals(List.of(), r.problems());
+        assertEquals("SGC%", r.cell().get("left"));
+        assertEquals("A%%", RuleCellRules.condition(CODE1, op("NE", "A%%")).cell().get("left"));
+        assertEquals("%", RuleCellRules.condition(STR1, op("NE", "%%")).cell().get("left"));
+        assertEquals(List.of("TYPE_LITERAL"), codes(RuleCellRules.condition(STR1, op("NE", "")).problems()));
+        assertEquals(List.of("TYPE_LITERAL"), codes(RuleCellRules.condition(STR1, op("EQ", "")).problems()));
+        assertEquals(List.of("TYPE_LITERAL"), codes(RuleCellRules.condition(CODE1, op("EQ", "")).problems()));
+        assertEquals(List.of("PATTERN_TOO_MANY_PERCENT"), codes(RuleCellRules.condition(STR1, op("NE", "%A%B%C%")).problems()));
+        assertEquals(List.of("PATTERN_TOO_LONG"),
+                codes(RuleCellRules.condition(STR1, op("NE", "A".repeat(RuleLimits.MAX_PATTERN_CHARS) + "%")).problems()));
+        assertEquals(List.of("PATTERN_DATE_WILDCARD"), codes(RuleCellRules.condition(date(7, "1", "ORD_DT"), op("NE", "2026%")).problems()));
+        assertEquals(List.of("PATTERN_NOT_STRING"), codes(RuleCellRules.condition(NUM1, op("NE", "1%")).problems()));
+    }
+
+    @Test
+    void 목록_값은_글자_그대로다() {
         assertEquals(List.of("A%%"), RuleCellRules.condition(STR1, list("IN", "A%%")).cell().get("list"));
     }
 

@@ -1532,3 +1532,18 @@
 - **Reversible**: yes(오류를 경고로 돌리면 된다. DDL 없음)
 - **Supersedes**: D-160 근거의 「조건 칸은 저장 때 경고만 하고, 결과 칸은 코드 참조 검사 대상이 아니다」 부분. D-160 본문은 그대로 둔다
 - **Source**: `common/rule/check/ledger/CodeReferenceCheck`·`LedgerCells.resultValues`·`common/rule/RuleCodeDomains.members`·`RuleSaveIssueCode.CODE_VALUE_UNKNOWN`, 시험 `CodeReferenceCheckTest`(lib)·`RuleLedgerChecksTest`(api). 화면 기능설계서 `screens/ruleEdit` §6.1·N-7·N-10
+
+## D-165 (2026-12-03T02:30:00Z)
+- **Phase**: feat(룰 엔진·ruleEdit — `=`·`<>` 를 Oracle 과 같게)
+- **Decision needed**: `=` 은 `%`·`_` 를 패턴으로 읽는데 `<>` 는 글자로 읽어 둘이 서로 반대가 아니었다(`SGCC01` 이 `= SGCC%` 에도 `<> SGCC%` 에도 맞음). 마스터코드 열의 `=` 은 저장 때 글자로 검사하고 실행 때 패턴으로 돌아 코드 `A_1` 이 `AB1` 에도 맞았다
+- **Decision made**: String 변수의 `=`·`<>` 는 Oracle 과 같은 결과를 낸다.
+  - 코드 변수가 아니고 값에 `%`·`_` 가 있으면 `LIKE`/`NOT LIKE 값 ESCAPE '\'`, 없으면 `\` 도 글자인 `=`/`<>` 다. 홀로 선 `\` 는 `%`·`_` 가 있을 때만 거부한다(Oracle ORA-01424 와 같음)
+  - 코드 변수의 `=`·`<>` 는 글자 그대로다. `RuleDefinitionAssembler` 가 `maruCodeId` 를 늘 생성기에 넘긴다
+  - 빈 문자열은 `=`·`<>` 에서 NULL 로 본다. 입력이 빈 문자열이면 둘 다 거짓, 칸 값이 빈 문자열이면 저장 거부(이미 저장된 칸은 늘 거짓). 다른 op(`IS NULL`·NOT IN 등)는 이번에 바꾸지 않는다
+  - `_`·`%` 는 줄바꿈도 맞춘다(정규식 앞 `(?s)`). `= %` 는 NULL·빈 문자열이 아닌 모든 값, `<> %` 는 늘 거짓이고 저장을 받는다(`PATTERN_ONLY_PERCENT` 없앰)
+  - 제한은 그대로다: 접은 뒤 `%` 3개, 100자, 일자 열의 `%`·`_` 거부, 숫자 열 패턴 거부. `<>` 에도 같이 건다
+  - 분석기는 `<>` 를 `=` 의 여집합으로 계산한다. 접두형·글자 값만 풀고 그 밖의 패턴은 못 푸는 셀이다
+- **Rationale**: 사용자 결정(2026-12-03, 「오라클의 결과와 같아야한다. %, _ 가 붙으면 LIKE / NOT LIKE로 동작해야해」와 권장안 승인). Oracle 26ai(비교 방식 BINARY)와 46개 칸 값 × 57개 입력으로 대조해 4,788건 중 불일치 0건
+- **Reversible**: partial(DDL 없음. 되돌리면 그 사이 저장한 `<>` 패턴 칸의 뜻이 바뀐다)
+- **Supersedes**: 06 「op-code」의 「패턴 부정은 없다」·「`%` 하나뿐이면 거부」
+- **Source**: 엔진 `CellTextGenerator`·`PatternShapes`·`RuleAnalyzer`, mdm `RuleDefinitionAssembler`·`RuleCellRules`·`RuleGenerateTry`·`DomainRangeCheck`, shared evalex `cell-compare`·`pattern`·`functions`·`rule-analysis`, m-mdm `boundary-cases`, 코퍼스 `engine-corpus`·`analysis-corpus`·`cell-text-snapshot`. 화면 기능설계서 `screens/ruleEdit` N-11

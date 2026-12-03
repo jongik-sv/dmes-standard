@@ -82,7 +82,7 @@ public class DomainRangeCheck implements RuleSaveCheck {
             return val == null || val.isBlank() || c.cell().get("expr") != null ? List.of() : List.of(val);
         }
         boolean string = !"NUMBER".equals(c.var().dataType()) && !"BOOLEAN".equals(c.var().dataType());
-        if (string && "EQ".equals(c.op()) && WILDCARD.matcher(String.valueOf(c.cell().get("left"))).find()) {
+        if (string && ("EQ".equals(c.op()) || "NE".equals(c.op())) && WILDCARD.matcher(String.valueOf(c.cell().get("left"))).find()) {
             return List.of();
         }
         return LedgerCells.conditionValues(c.cell());

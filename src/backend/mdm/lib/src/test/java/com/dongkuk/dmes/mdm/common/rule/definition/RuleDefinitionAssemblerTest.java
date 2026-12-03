@@ -104,6 +104,24 @@ class RuleDefinitionAssemblerTest {
     }
 
     @Test
+    void 코드_변수의_같음_같지_않음은_글자_그대로_아니면_패턴으로_조립한다() {
+        String eq = "{\"1\":{\"op\":\"NA\"},\"2\":{\"op\":\"NA\"},\"3\":{\"op\":\"EQ\",\"left\":\"A_1\"},\"4\":{\"val\":\"A\"},\"5\":{\"val\":\"1\"}}";
+        String ne = "{\"1\":{\"op\":\"NA\"},\"2\":{\"op\":\"NA\"},\"3\":{\"op\":\"NE\",\"left\":\"A%\"},\"4\":{\"val\":\"B\"},\"5\":{\"val\":\"1\"}}";
+        List<DraftRow> rows = List.of(row(1, 1, "NORMAL", eq), row(2, 2, "NORMAL", ne), row(4, 0, "DEFAULT", Q_DEFAULT));
+
+        RuleDefinition plain = sample(rows).definition();
+        assertEquals("SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A.1\")", plain.rows().get(0).cells().get(3).text());
+        assertEquals("SURF_GRD != NULL && SURF_GRD != \"\" && STR_STARTS_WITH(SURF_GRD, \"A\") == FALSE", plain.rows().get(1).cells().get(3).text());
+
+        List<ResolvedVar> vars = new ArrayList<>(sampleVars());
+        vars.set(2, new ResolvedVar(3, "COND", "1", 3, "SURF_GRD", false, null, "STRING", null, false, "SURF_GRD_CD", null, 13L, null, "COLUMN", null));
+        RuleDefinition code = RuleDefinitionAssembler.assemble("QLTY_GRD_JDG", BigDecimal.ONE, "DECISION", "FIRST", null, null, sampleRaw(), vars,
+                rows, name -> null).definition();
+        assertEquals("SURF_GRD != NULL && SURF_GRD == \"A_1\"", code.rows().get(0).cells().get(3).text());
+        assertEquals("SURF_GRD != NULL && SURF_GRD != \"\" && SURF_GRD != \"A%\"", code.rows().get(1).cells().get(3).text());
+    }
+
+    @Test
     void 조립한_정의를_엔진이_06_샘플_케이스대로_판정한다() {
         RuleDefinition def = sample(sampleRows()).definition();
         MdmRuleEngine engine = new MdmRuleEngine(EVALUATOR, new SingleRuleDefinitionLookup(def));

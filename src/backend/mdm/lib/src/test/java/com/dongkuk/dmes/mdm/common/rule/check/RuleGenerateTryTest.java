@@ -38,6 +38,10 @@ class RuleGenerateTryTest {
         assertEquals(Optional.empty(), run(STR1, list("IN", "A", "B")));
         assertEquals(Optional.empty(), run(STR1, op("EQ", "SGC_%")));
         assertEquals(Optional.empty(), run(STR1, op("EQ", "A\"B\\\\C")));
+        assertEquals(Optional.empty(), run(STR1, op("NE", "SGC_%")));
+        assertEquals(Optional.empty(), run(STR1, op("NE", "SGC%")));
+        assertEquals(Optional.empty(), run(code(3, "1", "STL_GRD", "STL_GRD_CD"), op("EQ", "A\\1")), "코드 값은 글자 그대로");
+        assertEquals(Optional.empty(), run(code(3, "1", "STL_GRD", "STL_GRD_CD"), op("NE", "%")), "코드 값은 글자 그대로");
         assertEquals(Optional.empty(), run(code(3, "1", "STL_GRD", "STL_GRD_CD"), op("CODE_IN", "PLATING")));
         assertEquals(Optional.empty(), run(result(4, 1, "Value", "PRC_FCT", "NUMBER"), val("-1.05")));
     }
@@ -61,7 +65,8 @@ class RuleGenerateTryTest {
     @Test
     void 생성기가_막는_값은_셀_단위로_거부한다() {
         assertTrue(run(code(3, "1", "STL_GRD", null), op("CODE_IN", "PLATING")).isPresent(), "마루 코드 없음");
-        assertTrue(run(STR1, op("EQ", "A\\")).isPresent(), "홀로 선 백슬래시");
+        assertTrue(run(STR1, op("EQ", "A\\B%")).isPresent(), "홀로 선 백슬래시");
+        assertTrue(run(STR1, op("NE", "A%\\")).isPresent(), "<> 의 홀로 선 백슬래시");
         assertTrue(run(STR1, op("NE", "A\u0001")).isPresent(), "제어문자");
         assertTrue(run(cond(5, "1", "1ABC", "NUMBER"), op("GT", "1")).isPresent(), "식별자 아님");
         assertTrue(run(result(4, 1, "Value", "OK_YN", "BOOLEAN"), val("maybe")).isPresent());

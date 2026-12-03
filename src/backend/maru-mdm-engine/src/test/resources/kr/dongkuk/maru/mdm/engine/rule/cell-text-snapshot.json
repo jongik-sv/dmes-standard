@@ -130,7 +130,7 @@
         "op": "EQ",
         "left": "a\"b\\\\c"
       },
-      "text": "SURF_GRD != NULL && SURF_GRD == \"a\\\"b\\\\c\""
+      "text": "SURF_GRD != NULL && SURF_GRD == \"a\\\"b\\\\\\\\c\""
     },
     {
       "id": "eq.korean",
@@ -214,7 +214,7 @@
         "op": "EQ",
         "left": "A%B"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"A.*B\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A.*B\")"
     },
     {
       "id": "eq.pattern.collapse",
@@ -226,7 +226,7 @@
         "op": "EQ",
         "left": "A%%%B"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"A.*B\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A.*B\")"
     },
     {
       "id": "eq.pattern.three",
@@ -238,7 +238,7 @@
         "op": "EQ",
         "left": "%A%B%"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \".*A.*B.*\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s).*A.*B.*\")"
     },
     {
       "id": "eq.pattern.underscore-only",
@@ -250,7 +250,7 @@
         "op": "EQ",
         "left": "_"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \".\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s).\")"
     },
     {
       "id": "eq.pattern.underscore",
@@ -262,7 +262,7 @@
         "op": "EQ",
         "left": "A_C"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"A.C\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A.C\")"
     },
     {
       "id": "eq.pattern.underscore-prefix",
@@ -274,7 +274,7 @@
         "op": "EQ",
         "left": "A_%"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"A..*\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A..*\")"
     },
     {
       "id": "eq.pattern.regex-dot",
@@ -286,7 +286,7 @@
         "op": "EQ",
         "left": "A.B_"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"A\\\\.B.\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A\\\\.B.\")"
     },
     {
       "id": "eq.pattern.regex-meta-all",
@@ -298,7 +298,7 @@
         "op": "EQ",
         "left": "(a)[b]{c}^$|?*+._"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"\\\\(a\\\\)\\\\[b\\\\]\\\\{c\\\\}\\\\^\\\\$\\\\|\\\\?\\\\*\\\\+\\\\..\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)\\\\(a\\\\)\\\\[b\\\\]\\\\{c\\\\}\\\\^\\\\$\\\\|\\\\?\\\\*\\\\+\\\\..\")"
     },
     {
       "id": "eq.pattern.escaped-percent",
@@ -346,7 +346,7 @@
         "op": "EQ",
         "left": "A\\\\_"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"A\\\\\\\\.\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A\\\\\\\\.\")"
     },
     {
       "id": "eq.pattern.regex-quote",
@@ -358,7 +358,7 @@
         "op": "EQ",
         "left": "A\"B_"
       },
-      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"A\\\"B.\")"
+      "text": "SURF_GRD != NULL && STR_MATCHES(SURF_GRD, \"(?s)A\\\"B.\")"
     },
     {
       "id": "ne.string",
@@ -370,10 +370,10 @@
         "op": "NE",
         "left": "C"
       },
-      "text": "SURF_GRD != NULL && SURF_GRD != \"C\""
+      "text": "SURF_GRD != NULL && SURF_GRD != \"\" && SURF_GRD != \"C\""
     },
     {
-      "id": "ne.string.literal-percent",
+      "id": "ne.pattern.prefix",
       "kind": "cond",
       "dataType": "STRING",
       "subject": "SURF_GRD",
@@ -382,7 +382,91 @@
         "op": "NE",
         "left": "A%"
       },
-      "text": "SURF_GRD != NULL && SURF_GRD != \"A%\""
+      "text": "SURF_GRD != NULL && SURF_GRD != \"\" && STR_STARTS_WITH(SURF_GRD, \"A\") == FALSE"
+    },
+    {
+      "id": "ne.pattern.suffix",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SURF_GRD",
+      "maruCodeId": null,
+      "cell": {
+        "op": "NE",
+        "left": "%A"
+      },
+      "text": "SURF_GRD != NULL && SURF_GRD != \"\" && STR_ENDS_WITH(SURF_GRD, \"A\") == FALSE"
+    },
+    {
+      "id": "ne.pattern.infix",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SURF_GRD",
+      "maruCodeId": null,
+      "cell": {
+        "op": "NE",
+        "left": "%A%"
+      },
+      "text": "SURF_GRD != NULL && SURF_GRD != \"\" && INSTR(SURF_GRD, \"A\") == 0"
+    },
+    {
+      "id": "ne.pattern.regex",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SURF_GRD",
+      "maruCodeId": null,
+      "cell": {
+        "op": "NE",
+        "left": "A_C"
+      },
+      "text": "SURF_GRD != NULL && SURF_GRD != \"\" && STR_MATCHES(SURF_GRD, \"(?s)A.C\") == FALSE"
+    },
+    {
+      "id": "ne.pattern.escape",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SURF_GRD",
+      "maruCodeId": null,
+      "cell": {
+        "op": "NE",
+        "left": "A\\_C"
+      },
+      "text": "SURF_GRD != NULL && SURF_GRD != \"\" && SURF_GRD != \"A_C\""
+    },
+    {
+      "id": "eq.code.literal-underscore",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SURF_GRD",
+      "maruCodeId": "PROC_CD",
+      "cell": {
+        "op": "EQ",
+        "left": "A_1"
+      },
+      "text": "SURF_GRD != NULL && SURF_GRD == \"A_1\""
+    },
+    {
+      "id": "eq.code.literal-backslash",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SURF_GRD",
+      "maruCodeId": "PROC_CD",
+      "cell": {
+        "op": "EQ",
+        "left": "A\\1"
+      },
+      "text": "SURF_GRD != NULL && SURF_GRD == \"A\\\\1\""
+    },
+    {
+      "id": "ne.code.literal-percent",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SURF_GRD",
+      "maruCodeId": "PROC_CD",
+      "cell": {
+        "op": "NE",
+        "left": "A%"
+      },
+      "text": "SURF_GRD != NULL && SURF_GRD != \"\" && SURF_GRD != \"A%\""
     },
     {
       "id": "lt.number",

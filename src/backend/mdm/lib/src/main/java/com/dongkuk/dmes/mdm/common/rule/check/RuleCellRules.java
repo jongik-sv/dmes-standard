@@ -127,8 +127,8 @@ public final class RuleCellRules {
         switch (op) {
             case "NA", "IS_NULL", "NOT_NULL" -> {
             }
-            case "EQ" -> eq(k, out, problems);
-            case "NE", "LT", "LE", "GT", "GE" -> single(k, op, out, problems);
+            case "EQ", "NE" -> equal(k, op, out, problems);
+            case "LT", "LE", "GT", "GE" -> single(k, op, out, problems);
             case "IN", "NOT_IN" -> list(k, op, out, problems);
             case "CODE_IN", "CONTAINS", "INSTR" -> text(op, out, problems);
             default -> range(k, op, out, problems);
@@ -206,14 +206,20 @@ public final class RuleCellRules {
 
     // ── 값 단계 ──
 
-    private static void eq(Kind k, Map<String, Object> out, List<Problem> problems) {
+    /** {@code =}·{@code <>} — 코드 변수가 아닌 String 은 패턴({@code <>} 는 그 부정, D-165), 나머지는 글자 그대로. */
+    private static void equal(Kind k, String op, Map<String, Object> out, List<Problem> problems) {
         String left = str(out.get("left"));
+        String sign = op.equals("NE") ? "<>" : "=";
         if (left == null) {
-            problems.add(new Problem(RuleSaveIssueCode.TYPE_LITERAL, "= 값이 없다"));
+            problems.add(new Problem(RuleSaveIssueCode.TYPE_LITERAL, sign + " 값이 없다"));
+            return;
+        }
+        if (k.string && left.isEmpty()) {
+            problems.add(new Problem(RuleSaveIssueCode.TYPE_LITERAL, sign + " 값이 비었다(빈 값을 찾으려면 " + (op.equals("NE") ? "NOT NULL" : "IS NULL") + " 을 쓴다)"));
             return;
         }
         if (k.number && hasWildcard(left)) {
-            problems.add(new Problem(RuleSaveIssueCode.PATTERN_NOT_STRING, "= 패턴은 String 변수에서만 쓴다: " + left));
+            problems.add(new Problem(RuleSaveIssueCode.PATTERN_NOT_STRING, sign + " 패턴은 String 변수에서만 쓴다: " + left));
             return;
         }
         if (!k.string || k.code) {
@@ -232,18 +238,14 @@ public final class RuleCellRules {
             return;
         }
         String folded = foldPercents(left);
-        if (folded.equals("%")) {
-            problems.add(new Problem(RuleSaveIssueCode.PATTERN_ONLY_PERCENT, "% 하나뿐인 패턴은 쓸 수 없다(- 또는 IS NOT NULL)"));
-            return;
-        }
         if (folded.length() > RuleLimits.MAX_PATTERN_CHARS) {
-            problems.add(new Problem(RuleSaveIssueCode.PATTERN_TOO_LONG, "= 패턴이 " + RuleLimits.MAX_PATTERN_CHARS + "자를 넘는다"));
+            problems.add(new Problem(RuleSaveIssueCode.PATTERN_TOO_LONG, sign + " 패턴이 " + RuleLimits.MAX_PATTERN_CHARS + "자를 넘는다"));
             return;
         }
         int wildcards = countPercents(folded);
         if (wildcards > RuleLimits.MAX_PATTERN_WILDCARDS) {
             problems.add(new Problem(RuleSaveIssueCode.PATTERN_TOO_MANY_PERCENT,
-                    "= 패턴의 % 가 " + RuleLimits.MAX_PATTERN_WILDCARDS + "개를 넘는다: " + wildcards + "개"));
+                    sign + " 패턴의 % 가 " + RuleLimits.MAX_PATTERN_WILDCARDS + "개를 넘는다: " + wildcards + "개"));
             return;
         }
         out.put("left", folded);
@@ -360,7 +362,7 @@ public final class RuleCellRules {
         return value;
     }
 
-    // ── = 패턴 ──
+    // ── = · <> 패턴 ──
 
     /** 막지 않은 {@code %}·{@code _} 가 있는가. {@code \} 뒤 한 글자는 글자다. */
     private static boolean hasWildcard(String value) {

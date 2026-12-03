@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * {@code =} 패턴(STRING 변수의 EQ 값) 모양 판정 — m-mdm {@code src/evalex/pattern.ts} 의 {@code tokenize}·{@code classify}·{@code succ} 이식
+ * {@code =}·{@code <>} 패턴(코드 변수가 아닌 STRING 의 EQ·NE 값) 모양 판정 — m-mdm {@code src/evalex/pattern.ts} 의 {@code tokenize}·{@code classify}·{@code succ} 이식
  * (TSK-08-02 design §2.1-E, TS 가 정본). 분석기가 쓰는 모양은 exact·prefix 둘뿐이라 나머지는 {@link #OTHER} 로 묶는다.
  */
 final class PatternShapes {
@@ -17,7 +17,7 @@ final class PatternShapes {
     private static final Object ANY_SEQ = new Object();
     private static final Object ANY_ONE = new Object();
 
-    /** 저장 시 검사가 막는 패턴(홀로 선 {@code \}, {@code %} 만, 접은 뒤 {@code %} 가 3 개 초과). */
+    /** 저장 시 검사가 막는 패턴(홀로 선 {@code \}, 접은 뒤 {@code %} 가 3 개 초과). */
     static final class PatternRejected extends RuntimeException {
         PatternRejected(String message) {
             super(message);
@@ -27,8 +27,10 @@ final class PatternShapes {
     static final int EXACT = 0;
     static final int PREFIX = 1;
     static final int OTHER = 2;
+    /** {@code %} 단독 — NULL·빈 문자열이 아닌 모든 값. */
+    static final int ANY = 3;
 
-    /** 모양. kind 는 {@link #EXACT}·{@link #PREFIX}·{@link #OTHER}(enum 으로 두지 않는다 — ValueSets 주석). */
+    /** 모양. kind 는 {@link #EXACT}·{@link #PREFIX}·{@link #OTHER}·{@link #ANY}(enum 으로 두지 않는다 — ValueSets 주석). */
     static final class Shape {
         final int kind;
         final String lit;
@@ -75,11 +77,14 @@ final class PatternShapes {
         lit.setLength(0);
     }
 
-    /** 모양 판정. 거부 대상이면 {@link PatternRejected}. */
+    /** 모양 판정. {@code %}·{@code _} 가 없으면 {@code \} 도 글자인 정확 일치다(D-165). 거부 대상이면 {@link PatternRejected}. */
     static Shape classify(String p) {
+        if (!CellTextGenerator.hasPatternChar(p)) {
+            return new Shape(EXACT, p);
+        }
         List<Object> t = tokenize(p);
         if (t.size() == 1 && t.get(0) == ANY_SEQ) {
-            throw new PatternRejected("% 만 있는 패턴은 쓸 수 없다: " + p);
+            return new Shape(ANY, null);
         }
         if (t.stream().filter(x -> x == ANY_SEQ).count() > MAX_PATTERN_WILDCARDS) {
             throw new PatternRejected("% 가 " + MAX_PATTERN_WILDCARDS + " 개를 넘는다: " + p);

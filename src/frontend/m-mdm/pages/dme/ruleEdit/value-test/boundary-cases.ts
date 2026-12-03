@@ -337,7 +337,7 @@ function planCell(v: ResolvedVar, axis: Axis, cell: CellObj | undefined): { rep:
     case "EQ":
     case "NE": {
       let raw = need(v, op, cell.left);
-      if (axis.kind === "string" && op === "EQ") {
+      if (axis.kind === "string" && !v.maruCodeId) {
         let shape;
         try {
           shape = classify(raw);

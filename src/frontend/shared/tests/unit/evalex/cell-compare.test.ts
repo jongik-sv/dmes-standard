@@ -11,6 +11,25 @@ describe("op-code 셀 직접 비교", () => {
     expect(evaluateCell(STL, { op: "EQ", left: "A%B" }, "AxB", { patternRegex: "A.*B" })).toEqual({ kind: "value", value: true });
   });
 
+  it("<> 패턴은 = 패턴의 부정이고 거부된 패턴은 오류다(D-165)", () => {
+    expect(evaluateCell(STL, { op: "NE", left: "SGC%" }, "SGCC")).toEqual({ kind: "value", value: false });
+    expect(evaluateCell(STL, { op: "NE", left: "SGC%" }, "SPCC")).toEqual({ kind: "value", value: true });
+    expect(evaluateCell(STL, { op: "NE", left: "SGC%" }, null)).toEqual({ kind: "value", value: false });
+    expect(evaluateCell(STL, { op: "NE", left: "A_C" }, "ABC").kind).toBe("fallback");
+    const bad = evaluateCell(STL, { op: "NE", left: "A\\B%" }, "A");
+    expect(bad.kind === "error" && bad.code).toBe("EVALUATION_ERROR");
+  });
+
+  it("같은 셀 객체도 코드 변수면 글자 그대로, 아니면 패턴으로 견준다(D-165)", () => {
+    const cell = { op: "EQ", left: "A%" } as const;
+    const code: CellVariable = { ...STL, maruCodeId: "GRD" };
+    expect(evaluateCell(STL, cell, "AB")).toEqual({ kind: "value", value: true });
+    expect(evaluateCell(code, cell, "AB")).toEqual({ kind: "value", value: false });
+    expect(evaluateCell(code, cell, "A%")).toEqual({ kind: "value", value: true });
+    expect(evaluateCell(STL, cell, "AB")).toEqual({ kind: "value", value: true });
+    expect(evaluateCell(code, { op: "EQ", left: "%" }, "A")).toEqual({ kind: "value", value: false });
+  });
+
   it("셀 리터럴이 변수 타입으로 바뀌지 않으면 EVALUATION_ERROR 다", () => {
     const out = evaluateCell(THK, { op: "GE", left: "abc" }, "2.5");
     expect(out.kind === "error" && out.code).toBe("EVALUATION_ERROR");

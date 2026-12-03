@@ -396,7 +396,7 @@ public class RuleColumnsService implements RuleEditSavePart {
     /**
      * 허용 값(2026-12-02) — 도메인 없이 열마다 고를 값 목록. 값 칸이 하나인 열(조건 Equal·1·2, 결과 Value)에만 두고, 도메인이 있는 열은
      * 도메인 목록을, 마루 코드가 있는 열은 코드 목록을 쓰므로 둘 수 없다(D-162). BOOLEAN 은 이미 TRUE·FALSE 뿐이라 두지 않는다. 값은 값 타입에 맞아야 하고 겹치면 안 된다.
-     * {@code %}·{@code _} 는 = 칸에서 패턴 글자라 허용 값에 쓰지 않는다.
+     * {@code %}·{@code _} 는 = · <> 칸에서 패턴 글자라 허용 값에 쓰지 않는다.
      */
     private static void checkAllowLists(List<Line> kept) {
         for (Line line : kept) {
@@ -426,7 +426,7 @@ public class RuleColumnsService implements RuleEditSavePart {
                     throw reject("허용 값이 숫자가 아닙니다: " + name + " — " + value);
                 }
                 if (!"NUMBER".equals(dataType) && (value.contains("%") || value.contains("_"))) {
-                    throw reject("허용 값에는 % · _ 를 쓸 수 없습니다(= 칸의 패턴 글자): " + name + " — " + value);
+                    throw reject("허용 값에는 % · _ 를 쓸 수 없습니다(= · <> 칸의 패턴 글자): " + name + " — " + value);
                 }
                 if (RuleAllowLists.contains(seen, value, dataType)) {
                     throw reject("허용 값이 겹칩니다: " + name + " — " + value);
