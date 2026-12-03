@@ -10,6 +10,8 @@ const HISTORY_RESULT_MAX = 2_000;
 const SCREEN_MAX = 24_000;
 /** 서버 상한(200KB) 아래로 잡는다. */
 const BODY_MAX_BYTES = 180 * 1024;
+/** 한 답에서 실행하는 도구 호출 수. */
+const CALLS_MAX = 8;
 
 export interface TurnDeps {
   step: (messages: AiMessage[], stepNo: number) => Promise<AiStepReply>;
@@ -35,6 +37,19 @@ function withScreen(text: string, screen: string | null | undefined): string {
 
 const bytes = (messages: readonly AiMessage[]) => new TextEncoder().encode(JSON.stringify(messages)).length;
 
+/** 이번 질문이 너무 크면 앞선 화면 설명을 뺀다(가장 나중 것만 남긴다). */
+function fitTurn(turn: AiMessage[]): AiMessage[] {
+  if (bytes(turn) <= BODY_MAX_BYTES) return turn;
+  const has = (m: AiMessage) => (m.role === "user" ? m.text.includes(SCREEN_MARKER) : m.role === "tool" && m.toolResults.some((r) => r.content.includes(SCREEN_MARKER)));
+  const last = turn.map(has).lastIndexOf(true);
+  const strip = (s: string) => s.split(SCREEN_MARKER)[0];
+  return turn.map((m, i): AiMessage => {
+    if (i === last) return m;
+    if (m.role === "user") return { ...m, text: strip(m.text) };
+    return m.role === "tool" ? { ...m, toolResults: m.toolResults.map((r) => ({ ...r, content: strip(r.content) })) } : m;
+  });
+}
+
 /** 지난 질문들 → 메시지. 최근 것일수록 자세하다. 크기를 넘으면 오래된 것부터 뺀다. */
 export function historyMessages(history: readonly TurnRecord[], maxBytes: number): AiMessage[] {
   const recent = history.slice(-HISTORY_TURNS);
@@ -58,7 +73,7 @@ export function historyMessages(history: readonly TurnRecord[], maxBytes: number
 /** 도구 호출 ID 를 우리가 정한다 — 빈 ID·겹친 ID 를 주는 AI 서버가 있다. */
 function normalizeCalls(calls: readonly AiToolCall[], stepNo: number): AiToolCall[] {
   const seen = new Set<string>();
-  return calls.map((c, i) => {
+  return calls.slice(0, CALLS_MAX).map((c, i) => {
     const id = c.id && c.id.length <= 100 && !seen.has(c.id) ? c.id : `call_${stepNo}_${i}`;
     seen.add(id);
     return { ...c, id, name: c.name.slice(0, 100) || "unknown", input: c.invalid ? {} : c.input };
@@ -73,12 +88,12 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     return { kind, text, record };
   };
   const aborted = () => deps.signal.aborted;
-  const asked: AiMessage = { role: "user", text: withScreen(question, deps.describe()) };
+  const asked: AiMessage = { role: "user", text: withScreen(question, safeDescribe(deps)) };
 
   for (let stepNo = 0; stepNo < MAX_STEPS; stepNo += 1) {
     if (aborted()) return end("aborted", "");
     deps.onPhase?.("ai");
-    const turn: AiMessage[] = [asked, ...record.messages];
+    const turn = fitTurn([asked, ...record.messages]);
     const messages = [...historyMessages(deps.history, Math.max(0, BODY_MAX_BYTES - bytes(turn))), ...turn];
     let reply: AiStepReply;
     try {
@@ -94,8 +109,8 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     const calls = normalizeCalls(reply.toolCalls, stepNo);
     const results: { toolCallId: string; content: string; error: boolean }[] = [];
     for (const call of calls) {
-      const out = await runTool(call, deps);
-      if (aborted()) return end("aborted", "");
+      // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
+      const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
       results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
     }
     record.messages.push(
@@ -104,6 +119,14 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     );
   }
   return end("error", `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있습니다. 질문을 나누어 다시 물어 주세요.`);
+}
+
+function safeDescribe(deps: TurnDeps): string | null {
+  try {
+    return deps.describe();
+  } catch {
+    return null;
+  }
 }
 
 async function runTool(call: AiToolCall, deps: TurnDeps): Promise<ToolOutcome> {

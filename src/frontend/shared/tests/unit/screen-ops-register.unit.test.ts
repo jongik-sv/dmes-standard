@@ -171,7 +171,7 @@ describe("AgDataGrid 등록", () => {
       { key: "tp", label: "구분", type: undefined, editable: true, options: [{ value: "A", label: "가" }, { value: "B", label: "나" }], meaning: undefined },
       { key: "memo", label: "메모", type: undefined, editable: true, options: undefined, meaning: undefined },
     ]);
-    expect(session().rows("main").rows[0]).toEqual({ id: 1, name: "가", qty: 3, tp: "A", memo: null });
+    expect((await session().rows("main")).rows[0]).toEqual({ id: 1, name: "가", qty: 3, tp: "A", memo: null });
   });
 
   it("값을 넣으면 사람이 고친 것과 같은 길을 탄다. 되돌리면 고친 칸이 0", async () => {
@@ -197,9 +197,9 @@ describe("AgDataGrid 등록", () => {
       [2, "tp", "A"],
     ]);
     expect(s.editedCount()).toBe(3);
-    expect(s.rows().rows[0].__edited).toEqual(["memo"]);
+    expect((await s.rows()).rows[0].__edited).toEqual(["memo"]);
     await act(async () => {
-      expect(s.undo(out?.applied ?? [])).toEqual({ undone: 3, skipped: 0 });
+      expect(s.undo(out?.applied ?? [])).toEqual({ undone: 3, left: [] });
     });
     await settle();
     expect(s.editedCount()).toBe(0);
@@ -235,7 +235,7 @@ describe("AgDataGrid 등록", () => {
     });
     await settle(500);
     const s = session();
-    expect(s.rows()).toMatchObject({ hidden: 2, rows: [{ id: 2 }] });
+    expect(await s.rows()).toMatchObject({ hidden: 2, rows: [{ id: 2 }] });
     expect(s.describe()?.grids[0].rowCount).toBe(1);
     expect(() => s.fillCell("main", 1, "memo", "x")).toThrow("보이지 않는 행");
   });

@@ -11,9 +11,9 @@ import type { PortalShellSidePanelTab } from "@dk-oasis/shared/portal-shell";
 import { createScreenSession, screenOpsStore, type ScreenCellChange } from "@dk-oasis/shared/screen-ops";
 import { openPortalPage } from "@dk-oasis/shared/widget";
 import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-store";
-import { runTurn } from "./agent-loop";
+import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
-import { runScreenCode, type TurnState } from "./code-runner";
+import { newTurnState, runScreenCode } from "./code-runner";
 import { runMenuCommand } from "./menu-cli";
 import { pageHelp } from "./page-help";
 import { screenText } from "./screen-text";
@@ -23,6 +23,9 @@ const OPEN_WAIT_MS = 10_000;
 /** 화면이 조회 조건·목록을 올릴 때까지 기다리는 시간. */
 const REGISTER_WAIT_MS = 2_000;
 const POLL_MS = 50;
+const SETTLE_MS = 300;
+/** 질문 하나에 여는 화면 수. */
+const OPENS_MAX = 2;
 /** 화면에 남기는 대화 항목 수. */
 const ITEMS_MAX = 200;
 const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장은 직접 눌러 주세요.\n\n예: 11월 폐기소모만 조회해줘";
@@ -44,6 +47,12 @@ function todayText(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** 업무 화면 위에 확인 창 같은 모달이 떠 있으면 만지지 않는다 — 사람도 그때는 화면을 만질 수 없다. */
+function blockedReason(): string | null {
+  const open = [...document.querySelectorAll('[aria-modal="true"]')].some((el) => el.getClientRects().length > 0);
+  return open ? "화면에 대화 상자가 열려 있어 조작할 수 없습니다. 사용자에게 닫아 달라고 안내하세요." : null;
+}
+
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);
 
 export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChange, onClose }: AiPanelHostProps) {
@@ -61,10 +70,16 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
   const runRef = useRef<AbortController | null>(null);
   const historyRef = useRef<TurnRecord[]>([]);
   const undoRef = useRef(new Map<string, { tabId: string; changes: ScreenCellChange[] }>());
-  const lastQuestionRef = useRef("");
+  const lastRef = useRef<{ question: string; tabId: string | null }>({ question: "", tabId: null });
   const seqRef = useRef(0);
 
   useEffect(() => () => runRef.current?.abort(), []);
+
+  // 대상 탭이 닫히면 멈춘다.
+  useEffect(() => {
+    const t = targetRef.current;
+    if (runRef.current && t && !tabs.some((x) => x.id === t.id)) runRef.current.abort();
+  }, [tabs]);
 
   const push = useCallback((item: Omit<ChatPanelItem, "id">): string => {
     const id = `i${(seqRef.current += 1)}`;
@@ -104,9 +119,14 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
       setConfirm({ text, onYes: () => done(true), onNo: () => done(false) });
     });
 
-  const openPage = async (pageId: string, signal: AbortSignal): Promise<string | null> => {
+  const openPage = async (pageId: string, signal: AbortSignal, opens: { n: number }): Promise<string | null> => {
     // 내 메뉴에 있는 화면만 연다(메뉴는 서버가 권한으로 거른 것).
     if (!latest.current.menuPageIds?.has(pageId)) throw new Error(`없거나 볼 수 없는 화면입니다: ${pageId.slice(0, 100)}. menu find 로 pageId 를 찾으세요.`);
+    // 이미 그 화면이 대상이면 다시 열지 않는다.
+    const now = tabOf(targetRef.current?.id);
+    if (now?.pageId === pageId && now.id === latest.current.activeTabId && !now.failed) return describe();
+    if (opens.n >= OPENS_MAX) throw new Error(`질문 하나에 화면은 ${OPENS_MAX}개까지 엽니다. 더 열지 말고 지금까지 본 것으로 답하거나 사용자에게 되물으세요.`);
+    opens.n += 1;
     openPortalPage(pageId);
     const until = Date.now() + OPEN_WAIT_MS;
     let tab: PortalShellSidePanelTab | undefined;
@@ -118,28 +138,41 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
       if (tab && !tab.loading) break;
       if (Date.now() >= until) throw new Error("화면이 10초 안에 열리지 않았습니다.");
     }
+    if (tab.failed) throw new Error("화면을 불러오지 못했습니다.");
     setTargetTab({ id: tab.id, title: tab.title });
+    const tabId = tab.id;
     const ready = Date.now() + REGISTER_WAIT_MS;
-    while (!screenOpsStore.get(tab.id) && Date.now() < ready && !signal.aborted) await sleep(POLL_MS);
+    while (!screenOpsStore.get(tabId) && Date.now() < ready && !signal.aborted) await sleep(POLL_MS);
+    // 열면서 스스로 조회하는 화면 — 조회가 시작될 틈을 주고 끝나기를 기다린다.
+    await sleep(SETTLE_MS);
+    const idle = Date.now() + OPEN_WAIT_MS;
+    const loading = () => [...(screenOpsStore.get(tabId)?.grids.values() ?? [])].some((g) => g.loading());
+    while (loading() && Date.now() < idle && !signal.aborted) await sleep(POLL_MS);
     return describe();
   };
 
-  const send = async (question: string) => {
+  const send = async (question: string, retryTabId?: string | null) => {
     if (runRef.current) return;
+    // [다시] 는 처음 물은 화면에서 한다.
+    if (retryTabId != null && !tabOf(retryTabId)) {
+      push({ kind: "status", text: "질문했던 화면이 닫혔습니다. 다시 입력해 주세요." });
+      return;
+    }
     const run = new AbortController();
     runRef.current = run;
-    lastQuestionRef.current = question;
-    const active = tabOf(latest.current.activeTabId);
+    const active = tabOf(retryTabId === undefined ? latest.current.activeTabId : retryTabId);
+    lastRef.current = { question, tabId: active?.id ?? null };
     setTargetTab(active ? { id: active.id, title: active.title } : null);
     push({ kind: "user", text: question });
     const turnId = `t${Date.now().toString(36)}${(seqRef.current += 1)}`;
-    const turn: TurnState = { editedConfirmed: false };
+    const turn = newTurnState();
+    const opens = { n: 0 };
     const phase = (p: keyof typeof PHASE_TEXT) => {
       if (runRef.current === run) setBusyText(PHASE_TEXT[p]);
     };
     const note = (item: Omit<ChatPanelItem, "id">) => (runRef.current === run ? push(item) : null);
     phase("ai");
-    const outcome = await runTurn(question, {
+    const outcome: TurnOutcome = await runTurn(question, {
       signal: run.signal,
       history: historyRef.current,
       describe,
@@ -150,15 +183,16 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
           items: latest.current.menuItems ?? [],
           allowed: latest.current.menuPageIds ?? new Set(),
           help: pageHelp,
-          open: (pageId) => openPage(pageId, run.signal),
+          open: (pageId) => openPage(pageId, run.signal, opens),
         }),
       runCode: (code) => {
         note({ kind: "code", text: code });
         return runScreenCode(code, {
           runInSandbox,
-          createSession: createScreenSession,
+          createSession: (getEntry) => createScreenSession(getEntry, { blocked: blockedReason }),
           getEntry: entry,
-          open: (pageId) => openPage(pageId, run.signal),
+          targetId: () => targetRef.current?.id ?? "",
+          open: (pageId, signal) => openPage(pageId, signal, opens),
           confirm: ask,
           signal: run.signal,
           turn,
@@ -175,7 +209,11 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
           },
         });
       },
-    });
+    }).catch((e: unknown): TurnOutcome => ({
+      kind: "error",
+      text: e instanceof Error && e.message ? e.message : "처리하지 못했습니다.",
+      record: { question, messages: [], answer: "(답하지 못했습니다)" },
+    }));
     // [새 대화] 나 화면 닫기로 버려진 질문이면 남기지 않는다.
     if (runRef.current !== run) return;
     runRef.current = null;
@@ -190,10 +228,12 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
   const undo = (id: string) => {
     const u = undoRef.current.get(id);
     if (!u) return;
-    undoRef.current.delete(id);
-    const r = createScreenSession(() => (tabOf(u.tabId) ? screenOpsStore.get(u.tabId) : null)).undo(u.changes);
-    const note = r.skipped === 0 ? `${r.undone}칸을 되돌렸습니다` : `${r.undone}칸을 되돌렸습니다(${r.skipped}칸은 그 뒤 바뀌었거나 화면에 없어 두었습니다)`;
-    setItems((p) => p.map((x) => (x.id === id ? { ...x, undone: true, note } : x)));
+    const r = createScreenSession(() => (tabOf(u.tabId) ? screenOpsStore.get(u.tabId) : null), { blocked: blockedReason }).undo(u.changes);
+    const all = r.left.length === 0;
+    if (all) undoRef.current.delete(id);
+    else undoRef.current.set(id, { ...u, changes: r.left });
+    const note = all ? "되돌렸습니다" : `${r.undone}칸을 되돌렸습니다. ${r.left.length}칸은 그 뒤 바뀌었거나 지금 화면에 보이지 않아 두었습니다`;
+    setItems((p) => p.map((x) => (x.id === id ? { ...x, undone: all, note } : x)));
   };
 
   const reset = () => {
@@ -222,7 +262,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
       onNew={reset}
       onClose={onClose}
       onUndo={undo}
-      onRetry={() => void send(lastQuestionRef.current)}
+      onRetry={() => void send(lastRef.current.question, lastRef.current.tabId)}
     />
   );
 }

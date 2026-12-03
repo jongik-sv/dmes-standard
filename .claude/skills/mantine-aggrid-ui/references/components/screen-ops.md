@@ -40,7 +40,7 @@ export function LimitText({ shown, total }: { shown: number; total: number }) {
 | API | 하는 일 |
 |---|---|
 | `screenOpsStore.get(key)` | 탭(키 = `tabId`, 없으면 `pageId`)에 올라온 것. 없으면 `null` |
-| `createScreenSession(getEntry)` | `describe`·`setCond`·`search`·`rows`·`fillCell`(예약)·`commit`·`discard`·`undo`·`editedCount` |
+| `createScreenSession(getEntry, { blocked? })` | `describe`·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`fillCell`(예약)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
 | `screenOpsKey(tabId, pageId)` | 등록소 키 |
 | `createScreenOpsStore()`·`sameCellValue(a, b)`·`SCREEN_FILL_MAX`·`SCREEN_ROWS_MAX` | 시험·내부용 |
 

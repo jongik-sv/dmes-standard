@@ -44,6 +44,25 @@ describe("runInSandbox", () => {
     expect(t.state.closed).toBe(1);
   });
 
+  it("끝나지 않은 호출이 있는데 done 이 오면 실패한다", async () => {
+    const t = await start({ call: () => new Promise(() => {}) });
+    t.emit({ t: "call", id: 1, name: "rows", args: [] });
+    t.emit({ t: "done", json: "1" });
+    expect(await t.result).toMatchObject({ ok: false, error: expect.stringContaining("await") });
+  });
+
+  it("이름별 상한이 있는 함수는 전체 호출 수에서 빠지고, 쓸모없는 메시지가 쏟아지면 끊는다", async () => {
+    const t = await start({ limits: { maxCalls: 1, maxCallsByName: { rows: 3 } } });
+    for (let i = 1; i <= 3; i++) t.emit({ t: "call", id: i, name: "rows", args: [] });
+    t.emit({ t: "call", id: 4, name: "search", args: [] });
+    await flush();
+    t.emit({ t: "done", json: "1" });
+    expect(await t.result).toEqual({ ok: true, value: 1 });
+    const j = await start();
+    for (let i = 0; i <= 200; i++) j.emit({ t: "x" });
+    expect(await j.result).toMatchObject({ ok: false, kind: "limit" });
+  });
+
   it("값 없이 끝나면 undefined, 던지면 error", async () => {
     const a = await start();
     a.emit({ t: "done", json: undefined });
@@ -174,6 +193,9 @@ describe("격리 자리 글", () => {
     new Function("self", SANDBOX_WORKER_SOURCE)(self);
     await self.onmessage?.({ data: { t: "run", functions: ["rows"], code: "const r = await screen.rows('g'); return r.length;" } });
     expect(out.at(-1)).toEqual({ t: "done", json: "2" });
+    const sent = out.length;
+    await self.onmessage?.({ data: { t: "run", functions: ["rows"], code: "screen.rows('a'); screen.rows('b'); return 1;" } });
+    expect(out.slice(sent).map((m) => m.t)).toEqual(["call", "call", "done"]);
     await self.onmessage?.({ data: { t: "run", functions: [], code: "return screen.save();" } });
     expect(out.at(-1)).toMatchObject({ t: "fail" });
     await self.onmessage?.({ data: { t: "run", functions: [], code: "return (" } });

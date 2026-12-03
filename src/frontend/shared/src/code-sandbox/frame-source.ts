@@ -12,6 +12,7 @@ export const SANDBOX_WORKER_SOURCE = `
 "use strict";
 const send = self.postMessage.bind(self);
 const waits = new Map();
+const flying = new Set();
 let seq = 0;
 const text = (e) => { try { return e && e.message ? String(e.name || "Error") + ": " + String(e.message) : String(e); } catch (_) { return "오류"; } };
 self.onmessage = async (event) => {
@@ -26,16 +27,23 @@ self.onmessage = async (event) => {
   if (m.t !== "run") return;
   const screen = Object.create(null);
   for (const name of m.functions) {
-    screen[name] = (...args) => new Promise((resolve, reject) => {
-      const id = ++seq;
-      waits.set(id, { resolve, reject });
-      try { send({ t: "call", id, name, args }); } catch (e) { waits.delete(id); reject(new Error("넘길 수 없는 값입니다: " + text(e))); }
-    });
+    screen[name] = (...args) => {
+      const p = new Promise((resolve, reject) => {
+        const id = ++seq;
+        waits.set(id, { resolve, reject });
+        try { send({ t: "call", id, name, args }); } catch (e) { waits.delete(id); reject(new Error("넘길 수 없는 값입니다: " + text(e))); }
+      });
+      flying.add(p);
+      const done = () => flying.delete(p);
+      p.then(done, done);
+      return p;
+    };
   }
   Object.freeze(screen);
   try {
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     const value = await new AsyncFunction("screen", '"use strict";\\n' + m.code)(screen);
+    while (flying.size > 0) await Promise.all(flying);
     send({ t: "done", json: value === undefined ? undefined : JSON.stringify(value) });
   } catch (e) {
     send({ t: "fail", error: text(e) });

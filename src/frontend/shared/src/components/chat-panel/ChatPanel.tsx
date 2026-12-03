@@ -89,9 +89,12 @@ function ChangesCard({ item, onUndo }: { item: ChatPanelItem; onUndo: (id: strin
         {item.undone ? (
           <span className="cm-chat__muted">{item.note ?? "되돌렸습니다"}</span>
         ) : (
-          <Button size="mini" onClick={() => onUndo(item.id)} data-testid="chat-undo">
-            되돌리기
-          </Button>
+          <>
+            <Button size="mini" onClick={() => onUndo(item.id)} data-testid="chat-undo">
+              되돌리기
+            </Button>
+            {item.note && <span className="cm-chat__muted">{item.note}</span>}
+          </>
         )}
       </div>
     </div>

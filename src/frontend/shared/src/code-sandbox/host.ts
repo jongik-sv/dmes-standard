@@ -2,6 +2,8 @@ import { SANDBOX_ATTRIBUTE, SANDBOX_FRAME_HTML } from "./frame-source";
 import { SANDBOX_DEFAULT_LIMITS, type RunInSandboxOptions, type SandboxChannel, type SandboxFailureKind, type SandboxResult } from "./types";
 
 const READY_TIMEOUT_MS = 5_000;
+/** 쓸 수 없는 메시지를 이만큼 받으면 끊는다. */
+const JUNK_MAX = 200;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -77,6 +79,7 @@ export async function runInSandbox(code: string, opts: RunInSandboxOptions): Pro
     let finished = false;
     let calls = 0;
     let pending = 0;
+    let junk = 0;
     const countByName = new Map<string, number>();
     const seenIds = new Set<number>();
     // 계산 시간은 밖의 함수를 기다리지 않는 동안만 흐른다.
@@ -123,17 +126,25 @@ export async function runInSandbox(code: string, opts: RunInSandboxOptions): Pro
       }
     };
 
+    const dropped = () => {
+      junk += 1;
+      if (junk > JUNK_MAX) fail("limit", "쓸 수 없는 메시지가 너무 많습니다.");
+    };
+
     const handleCall = (message: Record<string, unknown>) => {
       const { id, name, args } = message;
-      if (typeof id !== "number" || !Number.isSafeInteger(id) || seenIds.has(id) || typeof name !== "string" || !Array.isArray(args)) return;
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || seenIds.has(id) || typeof name !== "string" || !Array.isArray(args)) return dropped();
       seenIds.add(id);
-      calls += 1;
-      if (calls > limits.maxCalls) return fail("limit", `화면 함수를 ${limits.maxCalls}번 넘게 불렀습니다.`);
       const n = (countByName.get(name) ?? 0) + 1;
       countByName.set(name, n);
       const byName = limits.maxCallsByName;
       const max = byName && Object.prototype.hasOwnProperty.call(byName, name) ? byName[name] : undefined;
-      if (max !== undefined && n > max) return fail("limit", `screen.${name} 을 ${max}번 넘게 불렀습니다.`);
+      if (max !== undefined) {
+        if (n > max) return fail("limit", `screen.${name} 을 ${max}번 넘게 불렀습니다.`);
+      } else {
+        calls += 1;
+        if (calls > limits.maxCalls) return fail("limit", `화면 함수를 ${limits.maxCalls}번 넘게 불렀습니다.`);
+      }
       if (pending === 0) pauseCompute();
       pending += 1;
       if (!allowed.has(name)) return reply(id, { ok: false, error: `쓸 수 없는 함수입니다: ${name}` });
@@ -150,11 +161,14 @@ export async function runInSandbox(code: string, opts: RunInSandboxOptions): Pro
     };
 
     channel.onMessage((message) => {
-      if (finished || !isRecord(message)) return;
+      if (finished) return;
+      if (!isRecord(message)) return dropped();
       if (message.t === "call") handleCall(message);
       else if (message.t === "done") {
+        // Worker 는 부른 함수를 모두 기다린 뒤 끝낸다 — 남아 있으면 흉내 낸 것이거나 잘못된 것이다.
+        if (pending > 0) return fail("error", "끝나지 않은 화면 함수 호출이 있습니다. 모두 await 하세요.");
         if (message.json === undefined) return finish({ ok: true, value: undefined });
-        if (typeof message.json !== "string") return;
+        if (typeof message.json !== "string") return dropped();
         try {
           finish({ ok: true, value: JSON.parse(message.json) });
         } catch {
@@ -162,6 +176,7 @@ export async function runInSandbox(code: string, opts: RunInSandboxOptions): Pro
         }
       } else if (message.t === "fail") fail("error", typeof message.error === "string" ? message.error.slice(0, 2_000) : "오류");
       else if (message.t === "unavailable") fail("unavailable", typeof message.error === "string" ? message.error.slice(0, 500) : "실행할 수 없습니다.");
+      else dropped();
     });
     startCompute();
     channel.post({ t: "run", code, functions: [...opts.functions] });

@@ -74,7 +74,7 @@ function screen() {
   };
   let entry: ScreenEntry | null = { searches: [search], grids: new Map([["main", grid]]), limited: false };
   const session = createScreenSession(() => entry, { sleep: c.sleep, now: c.now });
-  return { c, values, state, setLog, grid, session, setSearch: (f: () => unknown) => void (onSearch = f), setEntry: (e: ScreenEntry | null) => void (entry = e), getEntry: () => entry as ScreenEntry };
+  return { c, fields, values, state, setLog, grid, session, setSearch: (f: () => unknown) => void (onSearch = f), setEntry: (e: ScreenEntry | null) => void (entry = e), getEntry: () => entry as ScreenEntry };
 }
 
 describe("setCond", () => {
@@ -158,23 +158,60 @@ describe("search", () => {
   });
 });
 
-describe("rows·fillCell", () => {
-  it("복사본을 준다. 50,000행을 넘으면 오류", () => {
+describe("막힌 화면", () => {
+  it("대화 상자가 열려 있으면 조건·조회·값 넣기·되돌리기를 하지 않는다", async () => {
     const s = screen();
-    const r = s.session.rows("main");
+    let why: string | null = null;
+    const session = createScreenSession(s.getEntry, { blocked: () => why });
+    session.fillCell("main", "1", "memo", "가");
+    why = "대화 상자가 열려 있습니다";
+    await expect(session.setCond({ fromDt: "2026-11-02" })).rejects.toThrow("대화 상자");
+    await expect(session.search()).rejects.toThrow("대화 상자");
+    expect(session.commit()).toMatchObject({ applied: [], skipped: [{ reason: "대화 상자가 열려 있습니다" }] });
+    expect(s.state.rows[0].memo).toBe("");
+    const change = { gridId: "main", rowKey: "1", column: "memo", columnLabel: "메모", before: "z", after: "" };
+    expect(session.undo([change])).toEqual({ undone: 0, left: [change] });
+    why = null;
+    expect(session.undo([change])).toEqual({ undone: 1, left: [] });
+  });
+
+  it("조회 중이면 끝난 뒤의 행을 주고, 끝나지 않으면 오류", async () => {
+    const s = screen();
+    s.state.loading = true;
+    s.c.after(300, () => {
+      s.state.loading = false;
+      s.state.rows = [{ id: "9" }];
+    });
+    expect((await s.session.rows()).rows).toEqual([{ id: "9" }]);
+    s.state.loading = true;
+    await expect(s.session.rows()).rejects.toThrow("끝나지 않아");
+  });
+
+  it("선택지를 아직 못 읽은 칸과 없는 날짜는 거절한다", async () => {
+    const s = screen();
+    s.fields[2].options = [];
+    await expect(s.session.setCond({ knd: "S" })).rejects.toThrow("아직 읽지 못했습니다");
+    await expect(s.session.setCond({ fromDt: "2026-02-31" })).rejects.toThrow("있는 날짜");
+  });
+});
+
+describe("rows·fillCell", () => {
+  it("복사본을 준다. 50,000행을 넘으면 오류", async () => {
+    const s = screen();
+    const r = await s.session.rows("main");
     expect(r).toMatchObject({ hidden: 0, limited: false });
     r.rows[0].qty = 99;
     expect(s.state.rows[0].qty).toBe(3);
     s.state.count = 50_001;
-    expect(() => s.session.rows()).toThrow("50000");
+    await expect(s.session.rows()).rejects.toThrow("50000");
   });
 
-  it("gridId 생략은 목록이 하나일 때만, 없는 이름은 쓸 수 있는 이름을 알린다", () => {
+  it("gridId 생략은 목록이 하나일 때만, 없는 이름은 쓸 수 있는 이름을 알린다", async () => {
     const s = screen();
-    expect(s.session.rows().rows).toHaveLength(2);
-    expect(() => s.session.rows("zz")).toThrow("main");
+    expect((await s.session.rows()).rows).toHaveLength(2);
+    await expect(s.session.rows("zz")).rejects.toThrow("main");
     s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["b", s.grid]]) });
-    expect(() => s.session.rows()).toThrow("main, b");
+    await expect(s.session.rows()).rejects.toThrow("main, b");
   });
 
   it("예약했다가 commit 때 넣는다", () => {
@@ -226,7 +263,7 @@ describe("rows·fillCell", () => {
     s.session.fillCell("main", "2", "memo", "나");
     const { applied } = s.session.commit();
     s.state.rows[1].memo = "사람";
-    expect(s.session.undo(applied)).toEqual({ undone: 1, skipped: 1 });
+    expect(s.session.undo(applied)).toMatchObject({ undone: 1, left: [{ rowKey: "2", after: "나" }] });
     expect(s.state.rows.map((r) => r.memo)).toEqual(["", "사람"]);
   });
 
@@ -235,7 +272,7 @@ describe("rows·fillCell", () => {
     s.session.fillCell("main", "1", "memo", "가");
     s.session.fillCell("main", "1", "memo", "나");
     const { applied } = s.session.commit();
-    expect(s.session.undo(applied)).toEqual({ undone: 2, skipped: 0 });
+    expect(s.session.undo(applied)).toEqual({ undone: 2, left: [] });
     expect(s.state.rows[0].memo).toBe("");
   });
 
@@ -247,7 +284,7 @@ describe("rows·fillCell", () => {
     s.setEntry(null);
     expect(s.session.describe()).toBeNull();
     expect(s.session.editedCount()).toBe(0);
-    expect(() => s.session.rows()).toThrow("닫혔");
+    await expect(s.session.rows()).rejects.toThrow("닫혔");
     await expect(s.session.setCond({ knd: "S" })).rejects.toThrow("닫혔");
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
-import { runScreenCode, type CodeRunnerDeps } from "./code-runner";
+import { newTurnState, runScreenCode, type CodeRunnerDeps } from "./code-runner";
 
 type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
@@ -10,13 +10,14 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
   const log: string[] = [];
   let reserved = 0;
   let edited = over.edited ?? 0;
+  const h = { tab: "t1" };
   let getEntry: () => ScreenEntry | null = () => null;
   const session = {
     describe: () => null,
     editedCount: () => edited,
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
-    rows: vi.fn(() => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
+    rows: vi.fn(async () => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
     pending: () => reserved,
     commit: vi.fn(() => {
@@ -26,7 +27,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
       return { applied, skipped: [] };
     }),
     discard: vi.fn(() => void (reserved = 0)),
-    undo: () => ({ undone: 0, skipped: 0 }),
+    undo: () => ({ undone: 0, left: [] }),
   } satisfies ScreenSession;
   const deps: CodeRunnerDeps = {
     runInSandbox: vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
@@ -41,11 +42,12 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
     open: vi.fn(async () => '{"pageId":"new"}'),
     confirm: vi.fn(async () => over.confirm ?? true),
     signal: ctl.signal,
-    turn: { editedConfirmed: false },
+    turn: newTurnState(),
+    targetId: () => h.tab,
     onStatus: vi.fn(),
     onChanges: vi.fn(),
   };
-  return { deps, session, ctl, log, entryNow: () => getEntry() };
+  return { deps, session, ctl, h, log, entryNow: () => getEntry() };
 }
 
 describe("runScreenCode", () => {
@@ -111,7 +113,7 @@ describe("runScreenCode", () => {
   it("AI 가 값을 넣은 뒤 다시 조회하면 다시 묻는다", async () => {
     let n = 0;
     const h = harness(async (call) => ((n += 1) === 1 ? call("fillCell", ["main", 1, "c", "v"]) : call("search", [])));
-    h.deps.turn.editedConfirmed = true;
+    h.deps.turn.editedConfirmed.add("t1");
     await runScreenCode("x", h.deps);
     await runScreenCode("x", h.deps);
     expect(h.deps.confirm).toHaveBeenCalledTimes(1);
@@ -154,6 +156,42 @@ describe("runScreenCode", () => {
       expect((await runScreenCode("x", h.deps)).error).toBe(true);
       expect(h.session.commit).not.toHaveBeenCalled();
     }
+  });
+
+  it("확인을 기다리는 동안 남은 호출이 예약을 늘리지 못한다", async () => {
+    let late: RunInSandboxOptions["call"] = async () => undefined;
+    const t = harness(async (call) => {
+      late = call;
+      for (let i = 0; i < 21; i++) await call("fillCell", ["main", i, "c", "v"]);
+    });
+    t.deps.confirm = vi.fn(async () => {
+      await expect(late("fillCell", ["main", 99, "c", "v"])).rejects.toThrow("멈췄습니다");
+      return true;
+    });
+    const r = await runScreenCode("x", t.deps);
+    expect(r.content).toContain("칸 21개를");
+    expect(t.session.fillCell).toHaveBeenCalledTimes(21);
+  });
+
+  it("나누어 실행해도 합쳐서 20칸을 넘으면 묻고, 허락하면 다시 센다", async () => {
+    const t = harness(async (call) => {
+      for (let i = 0; i < 15; i++) await call("fillCell", ["main", i, "c", "v"]);
+    });
+    await runScreenCode("x", t.deps);
+    expect(t.deps.confirm).not.toHaveBeenCalled();
+    await runScreenCode("x", t.deps);
+    expect(t.deps.confirm).toHaveBeenCalledTimes(1);
+    expect((t.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain("묻지 않고 바꾼 15개");
+    await runScreenCode("x", t.deps);
+    expect(t.deps.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("고친 값 확인은 탭마다 따로 받는다", async () => {
+    const t = harness(async (call) => call("search", []), { edited: 2 });
+    await runScreenCode("x", t.deps);
+    t.h.tab = "t2";
+    await runScreenCode("x", t.deps);
+    expect(t.deps.confirm).toHaveBeenCalledTimes(2);
   });
 
   it("실행이 끝난 뒤에는 화면을 더 만지지 못한다", async () => {

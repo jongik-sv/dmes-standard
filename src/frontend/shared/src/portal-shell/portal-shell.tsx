@@ -112,6 +112,8 @@ export interface PortalShellSidePanelTab {
   title: string;
   /** 화면을 불러오는 중인가. */
   loading: boolean;
+  /** 화면을 불러오지 못했다. */
+  failed?: boolean;
 }
 
 /** 업무 화면 오른쪽 옆 칸(AI 채팅창 등) — {@link PortalShellProps.sidePanel}. 열림과 폭은 호출부가 갖는다. */
@@ -766,7 +768,7 @@ export function PortalShell({
   const handleOpenDockWidget = useCallback((widgetId: string) => void openDockWidget(widgetId), [openDockWidget]);
 
   const sidePanelTabs = useMemo(
-    () => tabs.map((t) => ({ id: t.id, pageId: t.pageId, title: t.title, loading: t.isLoading })),
+    () => tabs.map((t) => ({ id: t.id, pageId: t.pageId, title: t.title, loading: t.isLoading, failed: !!t.errorMessage })),
     [tabs]
   );
   const dockTools = isWidgetDockEnabled ? (

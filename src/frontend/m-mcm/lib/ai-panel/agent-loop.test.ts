@@ -112,6 +112,28 @@ describe("runTurn", () => {
     expect(await runTurn("q", h.deps)).toMatchObject({ kind: "error", text: "AI 서버에 연결할 수 없습니다.", record: { answer: "(답하지 못했습니다)" } });
   });
 
+  it("한 답의 호출은 8개까지, 화면 설명이 실패해도 던지지 않는다", async () => {
+    const h = harness([tools(...Array.from({ length: 20 }, () => ({}))), text("끝")], {
+      describe: () => {
+        throw new Error("x");
+      },
+    });
+    expect((await runTurn("q", h.deps)).kind).toBe("answer");
+    expect(h.deps.runCode).toHaveBeenCalledTimes(8);
+    h.sent.forEach(assertPaired);
+  });
+
+  it("이번 질문이 너무 크면 앞선 화면 설명부터 뺀다", async () => {
+    const big = JSON.stringify({ s: "가".repeat(23_000) });
+    const h = harness([tools({ name: "menu_cli", input: { command: "a" } }), tools({ name: "menu_cli", input: { command: "a" } }), tools({ name: "menu_cli", input: { command: "a" } }), text("끝")], {
+      describe: () => big,
+      runMenu: async () => ({ content: "열었습니다", error: false, screen: big }),
+    });
+    await runTurn("q", h.deps);
+    expect(JSON.stringify(h.sent[3]).match(/화면 설명/g)).toHaveLength(1);
+    expect(new TextEncoder().encode(JSON.stringify(h.sent[3])).length).toBeLessThan(200_000);
+  });
+
   it("멈추면 늦게 온 답을 버리고 도구를 실행하지 않는다", async () => {
     const h = harness([]);
     h.deps.step = vi.fn(async () => {
@@ -122,7 +144,7 @@ describe("runTurn", () => {
     expect(h.deps.runCode).not.toHaveBeenCalled();
   });
 
-  it("도구 실행 중 멈추면 짝이 안 맞는 호출을 기록에 남기지 않는다", async () => {
+  it("도구 실행 중 멈추면 남은 호출은 실행하지 않고 짝을 맞춰 기록한다", async () => {
     const h = harness([tools({}), tools({}, {})]);
     let n = 0;
     h.deps.runCode = vi.fn(async () => {
@@ -131,7 +153,9 @@ describe("runTurn", () => {
     });
     const r = await runTurn("q", h.deps);
     expect(r).toMatchObject({ kind: "aborted", record: { answer: "(사용자가 멈췄습니다)" } });
-    expect(r.record.messages).toHaveLength(2);
+    expect(r.record.messages).toHaveLength(4);
+    assertPaired([...r.record.messages, { role: "user", text: "q" }]);
+    expect(JSON.stringify(r.record.messages[3])).toContain("실행하지 않았습니다");
     expect(h.deps.runCode).toHaveBeenCalledTimes(2);
   });
 });

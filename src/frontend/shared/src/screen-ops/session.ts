@@ -40,18 +40,22 @@ export interface ScreenSession {
   editedCount(): number;
   setCond(values: unknown): Promise<Record<string, string>>;
   search(): Promise<ScreenSearchResult>;
-  rows(gridId?: unknown): { rows: Record<string, unknown>[]; hidden: number; limited: boolean };
+  /** 조회 중이면 끝난 뒤의 행을 준다. */
+  rows(gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }>;
   /** 값 넣기를 예약한다. `commit` 때 넣는다. */
   fillCell(gridId: unknown, rowKey: unknown, column: unknown, value: unknown): { reserved: number };
   pending(): number;
   commit(): ScreenCommitResult;
   discard(): void;
-  undo(changes: readonly ScreenCellChange[]): { undone: number; skipped: number };
+  /** 되돌린다. `left` 는 되돌리지 못한 것(그 뒤 사람이 고쳤거나 화면에 없음). */
+  undo(changes: readonly ScreenCellChange[]): { undone: number; left: ScreenCellChange[] };
 }
 
 export interface ScreenSessionDeps {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. */
+  blocked?: () => string | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -60,6 +64,13 @@ const isThenable = (v: unknown): v is PromiseLike<unknown> => isRecord(v) && typ
 /** 칸 값 비교 — 화면이 초안을 글자로 들고 있어도(1 과 "1", null 과 "") 같은 값으로 본다. */
 export function sameCellValue(a: unknown, b: unknown): boolean {
   return a === b || String(a ?? "") === String(b ?? "");
+}
+
+/** 있는 날짜인가(YYYY-MM-DD). */
+function isRealDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 function optionHint(f: ScreenField): string {
@@ -80,6 +91,11 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     const e = getEntry();
     if (!e) throw new Error("대상 화면이 닫혔거나 조회 조건·목록이 없는 화면입니다.");
     return e;
+  };
+
+  const guard = () => {
+    const why = deps.blocked?.();
+    if (why) throw new Error(why);
   };
 
   const gridOf = (id: unknown): [string, ScreenGridHandle] => {
@@ -120,6 +136,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     if (!found) throw new Error(`없는 조건입니다: ${key}`);
     const { area, field } = found;
     const { options } = field;
+    const choice = field.valueType === "select" || field.valueType === "radio";
+    if (choice && value !== "" && !options?.length) {
+      throw new Error(`조건 ${key}(${field.label})의 선택지를 아직 읽지 못했습니다. 잠시 뒤 다시 하거나 사용자에게 직접 고르라고 안내하세요.`);
+    }
     if (options && options.length > 0 && !options.some((o) => o.value === value)) {
       throw new Error(`조건 ${key}(${field.label})에 없는 값입니다: ${JSON.stringify(value)}. 쓸 수 있는 값: ${optionHint(field)}`);
     }
@@ -161,6 +181,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     },
 
     async setCond(values) {
+      guard();
       if (!isRecord(values) || Object.keys(values).length === 0) throw new Error("setCond({키: 값}) 모양으로 부르세요.");
       const map = fieldMap();
       const wanted = new Map<string, string>();
@@ -172,8 +193,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           throw new Error(`조건 ${key} 의 값은 글자여야 합니다.`);
         }
         const value = raw === null || raw === undefined ? "" : String(raw);
-        if (f.valueType === "date" && value !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-          throw new Error(`조건 ${key}(${f.label})는 YYYY-MM-DD 로 적으세요: ${JSON.stringify(value)}`);
+        if (f.valueType === "date" && value !== "" && !isRealDate(value)) {
+          throw new Error(`조건 ${key}(${f.label})는 있는 날짜를 YYYY-MM-DD 로 적으세요: ${JSON.stringify(value)}`);
         }
         wanted.set(key, value);
       }
@@ -193,6 +214,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     },
 
     async search() {
+      guard();
       const area = entry().searches.find((s) => s.canSearch());
       if (!area) throw new Error("이 화면에는 조회가 없습니다. 사용자가 직접 조회해야 합니다.");
       if (anyLoading()) throw new Error("이미 조회 중입니다. 잠시 뒤 다시 하세요.");
@@ -243,7 +265,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       }
     },
 
-    rows(gridId) {
+    async rows(gridId) {
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 읽을 수 없습니다.");
       const [, g] = gridOf(gridId);
       const n = g.rowCount();
       if (n > SCREEN_ROWS_MAX) throw new Error(`행이 ${n}건이라 다룰 수 없습니다(최대 ${SCREEN_ROWS_MAX}건). 조건을 좁혀 조회하세요.`);
@@ -267,8 +290,13 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const out: ScreenCommitResult = { applied: [], skipped: [] };
       const items = reserved;
       reserved = [];
+      const why = deps.blocked?.();
       for (const { gridId, grid, rowKey, column, value } of items) {
         const skip = (reason: string) => out.skipped.push({ gridId, rowKey, column, reason });
+        if (why) {
+          skip(why);
+          continue;
+        }
         if (getEntry()?.grids.get(gridId) !== grid) {
           skip("목록이 닫혔습니다.");
           continue;
@@ -297,14 +325,15 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     undo(changes) {
       let undone = 0;
-      let skipped = 0;
+      const left: ScreenCellChange[] = [];
+      const stop = !!deps.blocked?.();
       for (const c of [...changes].reverse()) {
         const grid = getEntry()?.grids.get(c.gridId);
         // 그 사이 사람이 다시 고친 칸은 둔다.
-        if (grid && sameCellValue(grid.getCell(c.rowKey, c.column), c.after) && grid.setCell(c.rowKey, c.column, c.before)) undone += 1;
-        else skipped += 1;
+        if (!stop && grid && sameCellValue(grid.getCell(c.rowKey, c.column), c.after) && grid.setCell(c.rowKey, c.column, c.before)) undone += 1;
+        else left.unshift(c);
       }
-      return { undone, skipped };
+      return { undone, left };
     },
   };
 }

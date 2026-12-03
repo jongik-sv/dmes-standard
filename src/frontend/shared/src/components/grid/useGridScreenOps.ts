@@ -189,10 +189,15 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         const a = api();
         if (!a) return { ok: false, reason: "목록이 닫혔습니다." };
         if (!optsRef.current.acceptValues) return { ok: false, reason: "이 목록에는 값을 넣을 수 없습니다." };
+        if (optsRef.current.loading) return { ok: false, reason: "조회 중인 목록입니다." };
         const node = nodeOf(a, rowKey);
         if (!node) return { ok: false, reason: "없는 행이거나 지금 보이지 않는 행입니다." };
         const col = columnOf(a, column);
-        if (!col) return { ok: false, reason: "없는 열이거나 숨긴 열입니다." };
+        if (!col) {
+          const can = leafColumns(optsRef.current.columns).filter((c) => c.editable);
+          const list = can.slice(0, 30).map((c) => `${c.key}(${columnCaption(c, optsRef.current.mdm) || c.key})`);
+          return { ok: false, reason: `없는 열이거나 숨긴 열입니다. 값을 넣을 수 있는 열: ${list.join(", ") || "없음"}` };
+        }
         if (!col.isCellEditable(node)) return { ok: false, reason: "고칠 수 없는 칸입니다." };
         const read = readCellText(a, node, col, value === null || value === "" ? null : String(value));
         if (!read.ok) {
@@ -209,7 +214,7 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       },
       setCell(rowKey, column, value) {
         const a = api();
-        if (!a || !optsRef.current.acceptValues) return false;
+        if (!a || !optsRef.current.acceptValues || optsRef.current.loading) return false;
         const node = nodeOf(a, rowKey);
         const col = columnOf(a, column);
         if (!node || !col || !col.isCellEditable(node)) return false;

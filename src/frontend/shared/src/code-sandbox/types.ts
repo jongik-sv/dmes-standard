@@ -4,7 +4,7 @@ export interface SandboxLimits {
   computeMs: number;
   /** 한 번 실행 전체 시간(함수를 기다리는 시간 포함). */
   totalMs: number;
-  /** 밖의 함수 호출 수. */
+  /** 밖의 함수 호출 수(이름별 상한을 따로 둔 함수는 빼고 센다). */
   maxCalls: number;
   /** 함수 이름별 호출 수. */
   maxCallsByName?: Readonly<Record<string, number>>;

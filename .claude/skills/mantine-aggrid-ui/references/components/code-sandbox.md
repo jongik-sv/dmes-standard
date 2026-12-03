@@ -34,7 +34,7 @@ export async function run(code: string, signal: AbortSignal): Promise<string> {
 |---|---|
 | `computeMs` 계산 시간(함수를 기다리는 시간 제외) | 5초 |
 | `totalMs` 전체 시간 | 60초 |
-| `maxCalls` 함수 호출 | 200번 |
+| `maxCalls` 함수 호출(이름별 상한이 있는 함수는 빼고 센다) | 200번 |
 | `maxCallsByName` | `search` 5번, `open` 2번 |
 
 실패는 던지지 않고 `{ ok: false, kind, error }` 로 온다. `kind`: `error`(코드 오류)·`timeout`·`limit`·`aborted`·`unavailable`(격리 자리를 못 엶).
