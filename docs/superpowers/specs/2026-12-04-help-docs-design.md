@@ -1,7 +1,7 @@
 # 화면 도움말과 AI 인덱스 설계
 
 - 작성: 2026-12-04. 브랜치 `jongik-sv/help-docs`, 기준 로컬 `dev` `fbbbd931c`.
-- 상태: **열린 항목 1·3~6 결정**(사용자 2026-12-04, 모두 제안대로). 구현은 지시가 있을 때 시작합니다.
+- 상태: **처음 권한·메뉴 위치·예약 작업 문구·1차 문서를 결정함**(사용자 2026-12-04, 모두 제안대로). 남은 열린 항목은 §14입니다. 구현은 지시가 있을 때 시작합니다.
 - 시안: [도움말 시안 7장](https://claude.ai/artifact/JGJmLRNEiGGwjE5wa841bN). 코드를 확인해 코드를 확인해 바뀐 점은 §13에 있고, 시안에도 반영했습니다.
 - 앞 설계: [AI 채팅창 설계](2026-12-03-ai-chat-panel-design.md). 이 문서에서 「AI 설계」라고 부릅니다.
 - 경로 줄임: `m-mcm` = `src/frontend/m-mcm`, `shared` = `src/frontend/shared/src`, `mcm-core` = `src/backend/mcm-core`, `mcm/api` = `src/backend/mcm/api`.
