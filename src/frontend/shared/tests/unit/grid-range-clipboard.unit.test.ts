@@ -81,6 +81,14 @@ describe("formatHtmlTable — 엑셀에 붙일 HTML 표", () => {
   });
 });
 
+describe("formatHtmlTable — 머리글 행", () => {
+  it("headerRows 만큼의 앞 행은 숫자처럼 보여도 글자 서식으로 넣는다", () => {
+    const html = formatHtmlTable([["2024", "이름"], ["2024", "가"]], { headerRows: 1 });
+    const T = `<td style="mso-number-format:'\\@'">`;
+    expect(html).toContain("<tr>" + T + "2024</td>" + T + "이름</td></tr><tr><td>2024</td>" + T + "가</td></tr>");
+  });
+});
+
 describe("범위 계산", () => {
   it("boxOf 는 어느 쪽이 위·왼쪽이든 상자를 만든다", () => {
     expect(boxOf({ row: 5, col: 3 }, { row: 2, col: 1 })).toEqual({ r0: 2, r1: 5, c0: 1, c1: 3 });

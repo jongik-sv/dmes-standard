@@ -2,7 +2,7 @@
 
 /**
  * 그리드 칸 우클릭 메뉴(내부 부품) — 엑셀식 복사·붙여넣기가 켜진 그리드의 본문 칸을 우클릭하면 마우스 위치에
- * [복사]·[붙여넣기]·[지우기]·(구분선)·「엑셀식 복사·붙여넣기」(체크)·[엑셀 출력] 을 띄운다.
+ * [복사]·[헤더 포함 복사]·[붙여넣기]·[지우기]·(구분선)·「엑셀식 복사·붙여넣기」(체크)·[엑셀 출력] 을 띄운다.
  *
  * - [붙여넣기]·[지우기] 는 편집 칸이 있는 그리드만 보인다(`editable`). 편집할 수 없는 칸은 붙여넣기·지우기가 건너뛴다.
  * - 「엑셀식 복사·붙여넣기」 를 누르면 끈다 — 꺼진 그리드는 이 메뉴 대신 브라우저 기본 메뉴(셀 글자 복사)가 뜬다.
@@ -11,7 +11,7 @@
  */
 import type { ReactNode } from "react";
 import { Menu, Text } from "@mantine/core";
-import { IconCheck, IconClipboard, IconCopy, IconDownload, IconEraser } from "@tabler/icons-react";
+import { IconCheck, IconClipboard, IconCopy, IconDownload, IconEraser, IconTableColumn } from "@tabler/icons-react";
 
 import { CursorAnchor } from "./GridHeaderContextMenu";
 import { GRID_SETTINGS_LABELS } from "./grid-settings-labels";
@@ -25,6 +25,8 @@ export interface GridCellContextMenuProps {
   /** 편집 칸이 있는 그리드인가 — [붙여넣기]·[지우기] 를 보인다. */
   editable: boolean;
   onCopy: () => void;
+  /** 범위 열의 머리글 이름을 첫 행으로 더해 복사한다. 없으면 항목을 뺀다. */
+  onCopyWithHeader?: () => void;
   onPaste: () => void;
   /** 메뉴로 붙여넣을 수 있는가(보안 연결에서만 클립보드를 읽는다). false 면 [붙여넣기] 를 비활성으로 두고 Ctrl+V 를 안내한다. */
   pasteAvailable?: boolean;
@@ -54,6 +56,7 @@ export function GridCellContextMenu({
   nonce,
   editable,
   onCopy,
+  onCopyWithHeader,
   onPaste,
   pasteAvailable = true,
   onClear,
@@ -94,6 +97,18 @@ export function GridCellContextMenu({
         >
           {GRID_SETTINGS_LABELS.copy}
         </Menu.Item>
+        {onCopyWithHeader ? (
+          <Menu.Item
+            data-testid="grid-cell-menu-copy-header"
+            leftSection={<IconTableColumn size={14} aria-hidden="true" />}
+            onClick={() => {
+              onCopyWithHeader();
+              onClose();
+            }}
+          >
+            {GRID_SETTINGS_LABELS.copyWithHeader}
+          </Menu.Item>
+        ) : null}
         {editable ? (
           <>
             <Menu.Item

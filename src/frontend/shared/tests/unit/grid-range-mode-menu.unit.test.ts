@@ -231,7 +231,7 @@ describe("칸 우클릭 메뉴 — 엑셀식 복사·붙여넣기가 켜진 그�
     await drag([0, "name"], [1, "qty"]);
     await rightClick(cell(1, "qty"));
     await wait(60);
-    expect(menuLabels()).toEqual(["복사", "붙여넣기", "지우기", "|", "엑셀식 복사·붙여넣기", "엑셀 출력"]);
+    expect(menuLabels()).toEqual(["복사", "헤더 포함 복사", "붙여넣기", "지우기", "|", "엑셀식 복사·붙여넣기", "엑셀 출력"]);
     expect(rangeCells()).toHaveLength(4);
   });
 
@@ -261,7 +261,7 @@ describe("칸 우클릭 메뉴 — 엑셀식 복사·붙여넣기가 켜진 그�
     await rightClick(cell(2, "memo"));
     await wait(60);
     expect(rangeCells()).toEqual([]);
-    expect(menuLabels()).toEqual(["복사", "|", "엑셀식 복사·붙여넣기", "엑셀 출력"]);
+    expect(menuLabels()).toEqual(["복사", "헤더 포함 복사", "|", "엑셀식 복사·붙여넣기", "엑셀 출력"]);
   });
 
   it("[복사] 는 범위를 클립보드에 넣고 [붙여넣기] 는 클립보드 글을 범위 왼쪽 위부터 붙인다", async () => {
@@ -282,6 +282,19 @@ describe("칸 우클릭 메뉴 — 엑셀식 복사·붙여넣기가 켜진 그�
     await click(tid("grid-cell-menu-paste"));
     await wait(60);
     expect(changed.sort()).toEqual(["3:name=갑", "3:qty=7"]);
+  });
+
+  it("[헤더 포함 복사] 는 범위 열의 머리글 이름을 첫 행으로 더해 넣는다", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await show(panel(gridEl({ cellRangeClipboard: true })));
+    await drag([0, "name"], [1, "qty"]);
+    await rightClick(cell(0, "name"));
+    await wait(60);
+    await click(tid("grid-cell-menu-copy-header"));
+    await wait(30);
+    expect(writeText).toHaveBeenCalledWith("이름\t수량\n가\t1\n나\t2");
+    expect(tid("grid-cell-menu")).toBeNull();
   });
 
   it("클립보드를 읽을 수 없는 주소(보안 연결 아님)면 [붙여넣기] 를 비활성으로 두고 Ctrl+V 를 안내한다", async () => {

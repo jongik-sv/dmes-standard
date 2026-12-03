@@ -133,15 +133,17 @@ function isPlainNumber(s: string): boolean {
  * 글(TSV)만 주면 엑셀이 칸 글자를 다시 해석한다 — `=`·`=A1` 은 수식, `001` 은 1, `1-2` 는 날짜가 된다. 그래서 숫자 칸이 아닌 칸은 모두
  * 글자 서식(`mso-number-format:"\@"`)으로 넣어 그리드에 보이는 글자 그대로 붙게 한다. 숫자 칸은 숫자로 두어 엑셀에서 합계를 낼 수 있다.
  * 칸 안 줄바꿈은 `<br style="mso-data-placement:same-cell">` 로 한 칸에 둔다.
+ * `headerRows` 만큼의 앞 행(머리글)은 숫자처럼 보여도(`2024` 같은 열 이름) 늘 글자 서식으로 넣는다.
  */
-export function formatHtmlTable(rows: readonly (readonly string[])[]): string {
+export function formatHtmlTable(rows: readonly (readonly string[])[], opts: { headerRows?: number } = {}): string {
+  const headerRows = opts.headerRows ?? 0;
   const body = rows
     .map(
-      (r) =>
+      (r, ri) =>
         "<tr>" +
         r
           .map((cell) =>
-            isPlainNumber(cell)
+            ri >= headerRows && isPlainNumber(cell)
               ? `<td>${cell}</td>`
               : `<td style="mso-number-format:'\\@'">${escapeHtml(cell).replace(/\r\n|\r|\n/g, '<br style="mso-data-placement:same-cell">')}</td>`,
           )
