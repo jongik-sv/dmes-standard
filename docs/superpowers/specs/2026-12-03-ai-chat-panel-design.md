@@ -1,7 +1,7 @@
 # AI 채팅창 설계 — 포털 오른쪽 (1차 시험)
 
 - 작성: 2026-12-03. 브랜치 `jongik-sv/ai-chat-panel`, 기준 `origin/dev` `b0f20d9af`.
-- 상태: **사용자 검토 대기**. 승인 전에는 구현하지 않는다.
+- 상태: **승인**(사용자 2026-12-03, §9 시험 화면·예시 데이터 늘리기·§10 shared 변경 포함).
 - 근거: [로컬 AI 시험 결과](https://claude.ai/artifact/6tm9A9B3XQeDgKLMx7y2zR) 380번, 시험 코드 `~/project/llm-chat-poc`(저장소 밖).
 - 경로 줄임: `shared` = `src/frontend/shared/src`, `m-mcm` = `src/frontend/m-mcm`, `CHAT` = `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/chat`.
 
