@@ -1,0 +1,96 @@
+package com.dongkuk.dmes.mcm.ai.panel;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import com.dongkuk.dmes.mcm.ai.panel.service.AiPanelPrompt;
+import com.dongkuk.dmes.mcm.ai.panel.service.AiPanelService;
+import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
+import com.dongkuk.dmes.mcm.widget.chat.WidgetChatConfig;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmClient;
+import com.dongkuk.dmes.mcm.widget.chat.llm.OpenAiCompatibleLlmClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.client.RestClient;
+
+/** {@link AiPanelConfig}·{@link AiPanelProperties} — LlmClient 빈이 늘지 않는지, 설정 묶기, 공급자 고르기. */
+class AiPanelConfigTest {
+
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withUserConfiguration(WidgetChatConfig.class, AiPanelConfig.class)
+            .withBean(AiPanelService.class)
+            .withBean(SecurityIdentity.class, () -> mock(SecurityIdentity.class))
+            .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
+
+    @Test
+    @DisplayName("LlmClient 빈은 여전히 widgetLlmClient 하나(WidgetChatService 가 형으로 주입받는다)")
+    void noSecondLlmClientBean() {
+        runner.withPropertyValues("dmes.ai-panel.enabled=true", "dmes.ai-panel.base-url=http://ai.local/v1",
+                "dmes.ai-panel.model=m", "dmes.ai-panel.allowed-users=*").run(ctx -> {
+                    assertThat(ctx).hasNotFailed().hasSingleBean(AiPanelService.class);
+                    assertThat(ctx.getBeanNamesForType(LlmClient.class)).containsExactly("widgetLlmClient");
+                });
+    }
+
+    @Test
+    @DisplayName("기본은 꺼짐·아무도 못 씀·4096토큰·60초·하루 500번·생각 칸 보냄")
+    void defaults() {
+        runner.run(ctx -> {
+            AiPanelProperties p = ctx.getBean(AiPanelProperties.class);
+            assertThat(p.isEnabled()).isFalse();
+            assertThat(p.getAllowedUsers()).isEmpty();
+            assertThat(p.getMaxTokens()).isEqualTo(4096);
+            assertThat(p.getTimeoutSec()).isEqualTo(60);
+            assertThat(p.getDailyLimit()).isEqualTo(500);
+            assertThat(p.isThinkingParam()).isTrue();
+        });
+    }
+
+    @Test
+    @DisplayName("allowed-users 는 쉼표 글자열로 받는다. 빈 글자열이면 빈 목록")
+    void allowedUsersBinding() {
+        runner.withPropertyValues("dmes.ai-panel.allowed-users=u1, u2").run(ctx ->
+                assertThat(ctx.getBean(AiPanelProperties.class).getAllowedUsers()).containsExactly("u1", "u2"));
+        runner.withPropertyValues("dmes.ai-panel.allowed-users=").run(ctx ->
+                assertThat(ctx.getBean(AiPanelProperties.class).getAllowedUsers()).isEmpty());
+        runner.withPropertyValues("dmes.ai-panel.allowed-users=*").run(ctx ->
+                assertThat(ctx.getBean(AiPanelProperties.class).getAllowedUsers()).containsExactly("*"));
+    }
+
+    @Test
+    @DisplayName("주소·모델이 있으면 OpenAI 호환 공급자, 하나라도 없거나 꺼져 있으면 없음(null)")
+    void createClient() {
+        AiPanelProperties p = new AiPanelProperties();
+        p.setEnabled(true);
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+        p.setBaseUrl("http://ai.local/v1");
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+        p.setModel(" ");
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+        p.setModel("m");
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isInstanceOf(OpenAiCompatibleLlmClient.class);
+        p.setEnabled(false);
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+    }
+
+    @Test
+    @DisplayName("toString 은 키를 보이지 않는다")
+    void hidesApiKey() {
+        AiPanelProperties p = new AiPanelProperties();
+        p.setApiKey("sk-secret");
+        assertThat(p.toString()).doesNotContain("sk-secret").contains("(설정됨)");
+    }
+
+    @Test
+    @DisplayName("지시문은 늘 같고(날짜·사용자 없음) 도구 이름·함수·저장 안내를 담는다. 도구 정의 JSON 의 칸 순서도 고정이다")
+    void promptIsFixed() throws Exception {
+        assertThat(AiPanelPrompt.SYSTEM).contains("menu_cli", "run_code", "screen.open", "screen.setCond", "screen.search",
+                "screen.rows", "screen.fillCell", "변화 없음", "저장", "limited", "menu help",
+                AiPanelPrompt.SCREEN_MARKER.strip()).doesNotContain("2026");
+        assertThat(new ObjectMapper().writeValueAsString(AiPanelPrompt.TOOLS.get(1).inputSchema()))
+                .startsWith("{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"string\"").endsWith("\"required\":[\"code\"]}");
+    }
+}

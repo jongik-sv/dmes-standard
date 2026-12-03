@@ -20,6 +20,7 @@ public final class ObjPermCatalog {
     private static final Set<String> IDS;
 
     static {
+        BTN.put("aiPanel", "info,step");
         BTN.put("auditLog", "period,search");
         BTN.put("codeCateEdit", "compare,restore,save,search,validate,view");
         BTN.put("codeConfirm", "confirm,search,validate,view");

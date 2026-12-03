@@ -15,7 +15,7 @@ public class FakeLlmClient implements LlmClient {
     public static final String NOT_CONFIGURED = "AI 연결이 설정되지 않았습니다. 관리자에게 문의하세요.";
 
     /** 받은 입력 한 번. */
-    public record Call(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools) {}
+    public record Call(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools, LlmOptions options) {}
 
     private final boolean recording;
     private final Deque<Object> script = new ArrayDeque<>();
@@ -51,9 +51,14 @@ public class FakeLlmClient implements LlmClient {
     }
 
     @Override
-    public synchronized LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools) {
+    public LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools) {
+        return chat(systemPrompt, messages, tools, null);
+    }
+
+    @Override
+    public synchronized LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools, LlmOptions options) {
         if (recording) {
-            calls.add(new Call(systemPrompt, List.copyOf(messages), tools == null ? List.of() : List.copyOf(tools)));
+            calls.add(new Call(systemPrompt, List.copyOf(messages), tools == null ? List.of() : List.copyOf(tools), options));
         }
         Object next = script.pollFirst();
         if (next instanceof RuntimeException error) throw error;
