@@ -17,7 +17,7 @@ import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleCell;
 /**
  * 생성해 보기(TSK-08-04 design §2.2, I13, 06 「저장 시 검사」 생성해 보기). NA 가 아닌 op-code 조건 셀과 결과 Value 셀마다 엔진 생성기
  * ({@code CellTextGenerator.conditionText}/{@code resultText})로 텍스트를 만들어 {@code MdmEvaluator.compile} 로 파싱해 보고, String
- * {@code =} 값은 {@code patternRegex} 결과를 {@code Pattern.compile} 로 따로 컴파일한다. 만든 텍스트는 버린다.
+ * 패턴으로 읽는 {@code =}·{@code <>} 값은 {@code patternRegex} 결과를 {@code Pattern.compile} 로 따로 컴파일한다. 만든 텍스트는 버린다.
  *
  * <p>셀마다 따로 부른다({@code withTexts} 는 첫 실패에서 멈춘다, design §7.2). <b>정규화한 셀</b>을 넣어야 한다 — 한쪽 빈 구간을 그대로
  * 넣으면 생성기가 거부한다(§7.1). Expression 셀은 {@link RuleExpressionChecks} 몫이라 건너뛴다.
@@ -40,7 +40,7 @@ public final class RuleGenerateTry {
             if (cond) {
                 String subject = var.exprVar() ? ReservedNames.EXPR_VAR_PREFIX + var.varId() : var.varName();
                 evaluator.compile(CellTextGenerator.conditionText(rc, subject, dataType, var.maruCodeId()));
-                if (op.equals("EQ") && dataType == DataType.STRING && rc.left() != null) {
+                if (CellTextGenerator.usesPattern(op, dataType, var.maruCodeId()) && rc.left() != null) {
                     CellTextGenerator.patternRegex(rc.left()).ifPresent(Pattern::compile);
                 }
             } else {

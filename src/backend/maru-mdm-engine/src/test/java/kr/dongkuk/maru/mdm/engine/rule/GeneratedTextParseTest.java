@@ -127,7 +127,7 @@ class GeneratedTextParseTest {
     void 정규식형_패턴의_정규식은_컴파일된다() {
         int regexCount = 0;
         for (SnapshotCase c : CellTextSnapshotTest.cases()) {
-            if (c.kind().equals("cond") && "EQ".equals(c.cell().op()) && c.dataType() == DataType.STRING) {
+            if (c.kind().equals("cond") && CellTextGenerator.usesPattern(c.cell().op(), c.dataType(), c.maruCodeId())) {
                 Optional<String> regex = CellTextGenerator.patternRegex(c.cell().left());
                 if (regex.isPresent()) {
                     regexCount++;

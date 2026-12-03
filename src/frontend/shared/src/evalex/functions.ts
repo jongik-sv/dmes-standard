@@ -283,7 +283,8 @@ export function compileJavaRegex(re: string): RegExp {
   let r = regexCache.get(re);
   if (r) return r;
   try {
-    r = new RegExp(`^(?:${re})$`);
+    // 생성기의 LIKE 정규식은 `(?s)` 로 시작한다 — JS 는 앞머리 플래그를 못 읽으므로 s(줄바꿈)·u(코드 포인트, Java 와 같음) 플래그로 옮긴다.
+    r = re.startsWith("(?s)") ? new RegExp(`^(?:${re.slice(4)})$`, "su") : new RegExp(`^(?:${re})$`);
   } catch {
     throw new FallbackSignal(`정규식을 화면에서 해석할 수 없다: ${re}`);
   }

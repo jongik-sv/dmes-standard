@@ -110,6 +110,676 @@
       }
     },
     {
+      "id": "cell.ne.pattern.prefix.miss",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "SGC%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "SGCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.prefix.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "SGC%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "XSGC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.suffix.miss",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "%CC"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "SGCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.suffix.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "%CC"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "CCX"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.infix.miss",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "%GC%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "SGCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.infix.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "%GC%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "SPCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern-regex.miss",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A_C"
+      },
+      "patternRegex": "(?s)A.C",
+      "value": {
+        "type": "STRING",
+        "value": "ABC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern-regex.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A_C"
+      },
+      "patternRegex": "(?s)A.C",
+      "value": {
+        "type": "STRING",
+        "value": "ABCD"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.escape.miss",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A\\_C"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A_C"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.escape.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A\\_C"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "ABC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.pattern.null",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "SGC%"
+      },
+      "value": {
+        "type": "NULL"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.code.underscore.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING",
+        "maruCodeId": "GRD"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "A_1"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A_1"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.code.underscore.miss",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING",
+        "maruCodeId": "GRD"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "A_1"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "AB1"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.code.backslash",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING",
+        "maruCodeId": "GRD"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "A\\1"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\\1"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.code.percent.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING",
+        "maruCodeId": "GRD"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "AB"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.code.percent.miss",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING",
+        "maruCodeId": "GRD"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A%"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.oracle.percent.hit",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.oracle.percent.empty",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": ""
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.oracle.percent",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "%%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.oracle.empty-input",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "SGC%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": ""
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.oracle.empty-input.plain",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "SGCC"
+      },
+      "value": {
+        "type": "STRING",
+        "value": ""
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.oracle.empty-input.code",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING",
+        "maruCodeId": "GRD"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "SGCC"
+      },
+      "value": {
+        "type": "STRING",
+        "value": ""
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.oracle.empty-cell",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": ""
+      },
+      "value": {
+        "type": "STRING",
+        "value": ""
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.oracle.empty-cell",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": ""
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.oracle.backslash.plain",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "A\\\\B"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\\\\B"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.oracle.backslash.lone",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "A\\B"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\\B"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.oracle.backslash.plain",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A\\\\B"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\\B"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.oracle.newline",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "A_C"
+      },
+      "patternRegex": "(?s)A.C",
+      "value": {
+        "type": "STRING",
+        "value": "A\nC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.ne.oracle.newline",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NE",
+        "left": "A%C"
+      },
+      "patternRegex": "(?s)A.*C",
+      "value": {
+        "type": "STRING",
+        "value": "A\r\nC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.eq.oracle.surrogate",
+      "kind": "cell",
+      "variable": {
+        "name": "STL_GRD",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "EQ",
+        "left": "_x"
+      },
+      "patternRegex": "(?s).x",
+      "value": {
+        "type": "STRING",
+        "value": "😀x"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
       "id": "cell.lt.null",
       "kind": "cell",
       "variable": {
@@ -1162,7 +1832,7 @@
         "op": "EQ",
         "left": "A%B"
       },
-      "patternRegex": "A.*B",
+      "patternRegex": "(?s)A.*B",
       "value": {
         "type": "STRING",
         "value": "AxxB"
@@ -1185,7 +1855,7 @@
         "op": "EQ",
         "left": "A%B"
       },
-      "patternRegex": "A.*B",
+      "patternRegex": "(?s)A.*B",
       "value": {
         "type": "STRING",
         "value": "AxxBC"
@@ -1274,7 +1944,7 @@
         "op": "EQ",
         "left": "%A%B%"
       },
-      "patternRegex": ".*A.*B.*",
+      "patternRegex": "(?s).*A.*B.*",
       "value": {
         "type": "STRING",
         "value": "xAyBz"
@@ -1363,7 +2033,7 @@
         "op": "EQ",
         "left": "A_C"
       },
-      "patternRegex": "A.C",
+      "patternRegex": "(?s)A.C",
       "value": {
         "type": "STRING",
         "value": "ABC"

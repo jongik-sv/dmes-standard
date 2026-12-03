@@ -65,7 +65,9 @@ public final class CellTextGenerator {
 
     /**
      * 조건 셀 텍스트. NA → {@link #NA_TEXT}, Expression 셀(op 없음, expr 있음) → expr 그대로.
-     * {@code maruCodeId} 는 CODE_IN 에만 쓴다.
+     * {@code maruCodeId} 는 코드 변수의 마루 코드다(코드 변수가 아니면 null). CODE_IN 은 이것이 있어야 하고, 코드 변수의 EQ·NE 는 값을
+     * 글자 그대로 견준다(패턴·이스케이프 없음, D-165). 코드 변수가 아닌 STRING 의 EQ·NE 는 Oracle 과 같은 결과를 낸다 — 값에 {@code %}·{@code _}
+     * 가 있으면 {@code [NOT] LIKE 값 ESCAPE '\'}, 없으면 {@code =}·{@code <>} 다. STRING 의 EQ·NE 는 빈 문자열을 NULL 로 본다(셀 값·입력 모두).
      */
     public static String conditionText(RuleCell cell, @Nullable String subject, DataType dataType,
             @Nullable String maruCodeId) {
@@ -84,11 +86,11 @@ public final class CellTextGenerator {
         }
         String v = identifier(subject);
         String guard = v + NULL_GUARD;
+        if (dataType == DataType.STRING && (op.equals("EQ") || op.equals("NE"))) {
+            return stringEqual(v, op, required(cell.left(), op), usesPattern(op, dataType, maruCodeId));
+        }
         switch (op) {
             case "EQ":
-                if (dataType == DataType.STRING) {
-                    return guard + pattern(v, required(cell.left(), op));
-                }
                 return guard + v + " == " + literal(cell.left(), dataType);
             case "NE":
                 return guard + v + " != " + literal(cell.left(), dataType);
@@ -152,13 +154,24 @@ public final class CellTextGenerator {
         throw new IllegalArgumentException("결과 셀에 val 도 expr 도 없다");
     }
 
-    /** {@code =} 값(저장 문자열)이 정규식형이면 앵커 없는 Java 정규식, 정확 일치·단순형이면 빈 값. 거부 대상이면 IAE. */
+    /** 값에 {@code %}·{@code _} 가 있으면 패턴으로 읽는 셀인가 — 코드 변수가 아닌 STRING 의 EQ·NE(D-165). */
+    public static boolean usesPattern(String op, DataType dataType, @Nullable String maruCodeId) {
+        return ("EQ".equals(op) || "NE".equals(op)) && dataType == DataType.STRING && (maruCodeId == null || maruCodeId.isEmpty());
+    }
+
+    /** {@code =}·{@code <>} 값(저장 문자열)이 정규식형이면 앵커 없는 Java 정규식, 정확 일치·단순형이면 빈 값. 거부 대상이면 IAE. */
     public static Optional<String> patternRegex(String patternValue) {
-        List<int[]> tokens = tokenize(Objects.requireNonNull(patternValue, "patternValue"));
+        if (!hasPatternChar(Objects.requireNonNull(patternValue, "patternValue"))) {
+            return Optional.empty();
+        }
+        List<int[]> tokens = tokenize(patternValue);
         return isRegexShape(tokens) ? Optional.of(regex(tokens)) : Optional.empty();
     }
 
-    /** 정의의 모든 셀에 text 를 채운 새 RuleDefinition. {@code maruCodeIdByDomainId} 는 CODE_IN 셀에서만 부른다. */
+    /**
+     * 정의의 모든 셀에 text 를 채운 새 RuleDefinition. {@code maruCodeIdByDomainId} 는 CODE_IN 셀에서만 부른다 — 엔진 변수에는 코드 참조가
+     * 없으므로(D-162) 여기서는 코드 변수의 EQ·NE 를 가리지 못하고 패턴으로 읽는다. 서버 조립({@code RuleDefinitionAssembler})은 이것을 쓰지 않는다.
+     */
     public static RuleDefinition withTexts(RuleDefinition definition, Function<String, String> maruCodeIdByDomainId) {
         Map<Integer, RuleVar> vars = new LinkedHashMap<>();
         for (RuleVar v : definition.vars()) {
@@ -290,25 +303,52 @@ public final class CellTextGenerator {
         return sb.append('"').toString();
     }
 
-    /** STRING EQ 값의 {@code =} 패턴(design §6.11). 반환값은 가드 뒤에 붙는 부분이다. */
-    private static String pattern(String v, String value) {
-        List<int[]> tokens = tokenize(value);
+    /**
+     * STRING EQ·NE(D-165). 빈 문자열 입력은 NULL 처럼 거짓이다 — 빈 값이 참이 될 수 있는 NE 와 {@code %} 단독에만 {@code V != ""} 를 붙인다.
+     * 셀 값이 빈 문자열이면 늘 거짓이다(저장은 막지만 이미 저장된 셀이 있을 수 있다).
+     */
+    private static String stringEqual(String v, String op, String value, boolean patterned) {
+        boolean negate = op.equals("NE");
+        String guard = v + NULL_GUARD;
+        if (value.isEmpty()) {
+            return guard + "FALSE";
+        }
+        String notEmpty = guard + v + " != \"\"";
+        if (patterned && hasPatternChar(value)) {
+            List<int[]> tokens = tokenize(value);
+            if (tokens.size() == 1 && tokens.get(0)[0] == ANY) {
+                return negate ? guard + "FALSE" : notEmpty;
+            }
+            return (negate ? notEmpty + " && " : guard) + pattern(v, tokens, negate);
+        }
+        return (negate ? notEmpty + " && " + v + " != " : guard + v + " == ") + stringLiteral(value);
+    }
+
+    /** {@code %}·{@code _} 가 하나라도 있는가. 막은 것({@code \%})도 센다 — 없으면 {@code \} 도 글자인 {@code =}·{@code <>} 다. */
+    static boolean hasPatternChar(String value) {
+        return value.indexOf('%') >= 0 || value.indexOf('_') >= 0;
+    }
+
+    /** {@code [NOT] LIKE 값 ESCAPE '\'} 의 식(design §6.11, D-165). 반환값은 가드 뒤에 붙는 부분이다. */
+    private static String pattern(String v, List<int[]> tokens, boolean negate) {
         int n = tokens.size();
+        // `!`·NOT() 은 생성하지 않는다(06 「NULL 정책」) — 부정은 == FALSE 로 편다.
+        String not = negate ? " == FALSE" : "";
         if (isRegexShape(tokens)) {
-            return "STR_MATCHES(" + v + ", " + stringLiteral(regex(tokens)) + ")";
+            return "STR_MATCHES(" + v + ", " + stringLiteral(regex(tokens)) + ")" + not;
         }
         boolean firstAny = n > 0 && tokens.get(0)[0] == ANY;
         boolean lastAny = n > 0 && tokens.get(n - 1)[0] == ANY;
         if (firstAny && lastAny) {
-            return "INSTR(" + v + ", " + stringLiteral(chars(tokens, 1, n - 1)) + ") > 0";
+            return "INSTR(" + v + ", " + stringLiteral(chars(tokens, 1, n - 1)) + ")" + (negate ? " == 0" : " > 0");
         }
         if (lastAny) {
-            return "STR_STARTS_WITH(" + v + ", " + stringLiteral(chars(tokens, 0, n - 1)) + ")";
+            return "STR_STARTS_WITH(" + v + ", " + stringLiteral(chars(tokens, 0, n - 1)) + ")" + not;
         }
         if (firstAny) {
-            return "STR_ENDS_WITH(" + v + ", " + stringLiteral(chars(tokens, 1, n)) + ")";
+            return "STR_ENDS_WITH(" + v + ", " + stringLiteral(chars(tokens, 1, n)) + ")" + not;
         }
-        return v + " == " + stringLiteral(chars(tokens, 0, n));
+        return v + (negate ? " != " : " == ") + stringLiteral(chars(tokens, 0, n));
     }
 
     /** 토큰화 + 연속 ANY 접기 + 검사(design §6.11 1-3). 토큰은 {종류, 글자}. */
@@ -340,9 +380,6 @@ public final class CellTextGenerator {
         for (int[] t : tokens) {
             anyCount += t[0] == ANY ? 1 : 0;
         }
-        if (tokens.size() == 1 && tokens.get(0)[0] == ANY) {
-            throw new IllegalArgumentException("% 단독 패턴: " + value);
-        }
         if (anyCount > MAX_PATTERN_WILDCARDS) {
             throw new IllegalArgumentException("% 가 " + MAX_PATTERN_WILDCARDS + " 개를 넘는다: " + value);
         }
@@ -365,7 +402,7 @@ public final class CellTextGenerator {
         }
         boolean firstAny = tokens.get(0)[0] == ANY;
         boolean lastAny = tokens.get(n - 1)[0] == ANY;
-        boolean simple = (!firstAny && lastAny && anyCount == 1)
+        boolean simple = n == 1 || (!firstAny && lastAny && anyCount == 1)
                 || (firstAny && !lastAny && anyCount == 1)
                 || (firstAny && lastAny && anyCount == 2);
         return !simple;
@@ -379,9 +416,9 @@ public final class CellTextGenerator {
         return sb.toString();
     }
 
-    /** 정규식 — 글자의 메타문자만 {@code \} 로, ANY → {@code .*}, ONE → {@code .}, 앵커 없음(06:158). */
+    /** 정규식 — {@code (?s)}(줄바꿈도 맞춤, Oracle LIKE 와 같음), 글자의 메타문자만 {@code \} 로, ANY → {@code .*}, ONE → {@code .}, 앵커 없음(06:158). */
     private static String regex(List<int[]> tokens) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder("(?s)");
         for (int[] t : tokens) {
             if (t[0] == ANY) {
                 sb.append(".*");

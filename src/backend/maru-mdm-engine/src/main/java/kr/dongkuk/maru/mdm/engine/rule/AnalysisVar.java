@@ -11,7 +11,7 @@ import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarKind;
  * @param exprVar    식 변수 열인가({@code VAR_AST} 가 있다)
  * @param scale      값 빈틈 격자의 소수 자리수. null 이면 그 열 리터럴의 최대 소수 자리수를 쓴다
  * @param dateString 일자 String 도메인(1 단위 이산 값으로 본다)
- * @param maruCodeId 코드 도메인의 마루 코드. 분석은 읽지 않는다
+ * @param maruCodeId 코드 변수의 마루 코드(아니면 null). 있으면 {@code =}·{@code <>} 값을 글자 그대로 본다(D-165)
  */
 public record AnalysisVar(
         int varId,

@@ -74,6 +74,38 @@ function coord(raw: string, v: RuleVarDef, domain: Domain): Coord | undefined {
 const UNKNOWN_NO_NULL: ValueSet = { kind: "unknown", hasNull: false };
 const UNKNOWN_NULL: ValueSet = { kind: "unknown", hasNull: true };
 
+/**
+ * `= raw` 의 값 집합. 코드 변수가 아닌 STRING 은 패턴으로 읽어 정확 일치·접두형만 풀고, 코드 변수·NUMBER·BOOLEAN 은 글자 그대로 한 점이다
+ * (D-165, 서버 RuleAnalyzer.singleSet 과 짝).
+ */
+function singleSet(v: RuleVarDef, domain: Domain, raw: string): ValueSet {
+  const at = (text: string): ValueSet => {
+    const x = coord(text, v, domain);
+    return x === undefined ? UNKNOWN_NO_NULL : point(x, domain);
+  };
+  if (emptyString(v, domain, raw)) return exact([], domain, false);
+  if (domain.kind === "decimal" || v.dataType === "BOOLEAN" || v.maruCodeId) return at(raw);
+  let shape;
+  try {
+    shape = classify(raw);
+  } catch (e) {
+    if (e instanceof PatternRejected) return UNKNOWN_NO_NULL;
+    throw e;
+  }
+  if (shape.kind === "exact") return at(shape.lit);
+  if (shape.kind === "any") return full(domain, false);
+  if (shape.kind === "prefix" && domain.kind === "string") {
+    const hi = succ(shape.lit);
+    return hi === undefined ? UNKNOWN_NO_NULL : exact([{ lo: { v: shape.lit, open: false }, hi: { v: hi, open: true } }], domain, false);
+  }
+  return UNKNOWN_NO_NULL;
+}
+
+/** 문자열 칸 값이 빈 문자열인가 — NULL 로 보므로 `=`·`<>` 모두 늘 거짓이다(D-165). */
+function emptyString(v: RuleVarDef, domain: Domain, raw: string): boolean {
+  return raw === "" && domain.kind !== "decimal" && v.dataType !== "BOOLEAN";
+}
+
 /** 셀 → 값 집합(design §6.8 표). 가드된 셀은 NULL 을 덮지 않는다. */
 function cellSet(v: RuleVarDef, domain: Domain, cell: CellJson | undefined): ValueSet {
   if (!cell) return UNKNOWN_NULL;
@@ -90,31 +122,12 @@ function cellSet(v: RuleVarDef, domain: Domain, cell: CellJson | undefined): Val
     return exact([below ? { lo: null, hi: { v: x, open } } : { lo: { v: x, open }, hi: null }], domain, false);
   };
   switch (op) {
-    case "EQ": {
-      if (domain.kind === "decimal" || v.dataType === "BOOLEAN") {
-        const x = c(cell.left);
-        return x === undefined ? UNKNOWN_NO_NULL : point(x, domain);
-      }
-      let shape;
-      try {
-        shape = classify(cell.left);
-      } catch (e) {
-        if (e instanceof PatternRejected) return UNKNOWN_NO_NULL;
-        throw e;
-      }
-      if (shape.kind === "exact") {
-        const x = c(shape.lit);
-        return x === undefined ? UNKNOWN_NO_NULL : point(x, domain);
-      }
-      if (shape.kind === "prefix" && domain.kind === "string") {
-        const hi = succ(shape.lit);
-        return hi === undefined ? UNKNOWN_NO_NULL : exact([{ lo: { v: shape.lit, open: false }, hi: { v: hi, open: true } }], domain, false);
-      }
-      return UNKNOWN_NO_NULL;
-    }
+    case "EQ":
+      return singleSet(v, domain, cell.left);
     case "NE": {
-      const x = c(cell.left);
-      return x === undefined ? UNKNOWN_NO_NULL : subtract(full(domain, false), point(x, domain), domain);
+      if (emptyString(v, domain, cell.left)) return exact([], domain, false);
+      const eq = singleSet(v, domain, cell.left);
+      return eq.kind === "exact" ? subtract(full(domain, false), eq, domain) : UNKNOWN_NO_NULL;
     }
     case "LT":
       return ray(cell.left, true, true);

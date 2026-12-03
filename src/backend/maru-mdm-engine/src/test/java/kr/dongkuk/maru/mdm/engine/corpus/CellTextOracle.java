@@ -29,7 +29,7 @@ final class CellTextOracle {
 
     private CellTextOracle() {}
 
-    /** 조건 셀 텍스트. {@code subject} 는 V 자리 변수 이름, {@code dataType} 은 NUMBER·STRING·BOOLEAN·DATE. */
+    /** 조건 셀 텍스트. {@code subject} 는 V 자리 변수 이름, {@code dataType} 은 NUMBER·STRING·BOOLEAN·DATE. {@code maruCodeId} 가 있으면 코드 변수다(EQ·NE 글자 그대로, D-165). */
     static String conditionText(JsonNode cell, String subject, String dataType, String maruCodeId) {
         if (!cell.has("op")) {
             if (cell.has("expr")) {
@@ -48,11 +48,21 @@ final class CellTextOracle {
             case "NOT_NULL":
                 return v + " != NULL";
             case "EQ":
-                if ("STRING".equals(dataType)) {
-                    return g + patternText(v, left(cell));
+                if ("STRING".equals(dataType) && left(cell).isEmpty()) {
+                    return g + "FALSE";
+                }
+                if ("STRING".equals(dataType) && maruCodeId == null && like(left(cell))) {
+                    return left(cell).matches("%+") ? g + v + " != \"\"" : g + patternText(v, left(cell));
                 }
                 return g + v + " == " + literal(left(cell), dataType);
             case "NE":
+                if ("STRING".equals(dataType) && (left(cell).isEmpty() || maruCodeId == null && left(cell).matches("%+"))) {
+                    return g + "FALSE";
+                }
+                if ("STRING".equals(dataType)) {
+                    return g + v + " != \"\" && " + (maruCodeId == null && like(left(cell)) ? notPatternText(v, left(cell))
+                            : v + " != " + stringLiteral(left(cell)));
+                }
                 return g + v + " != " + literal(left(cell), dataType);
             case "LT":
                 return g + v + " < " + literal(left(cell), dataType);
@@ -100,6 +110,9 @@ final class CellTextOracle {
 
     /** {@code =} 값이 정규식형이면 앵커 없는 Java 정규식, 정확 일치·단순형이면 빈 값. 거부 대상이면 IAE(03-03 §6.11 5). */
     static Optional<String> patternRegex(String patternValue) {
+        if (!like(patternValue)) {
+            return Optional.empty();
+        }
         List<Object> tokens = checkedTokens(patternValue);
         return shape(tokens) == Shape.REGEX ? Optional.of(toRegex(tokens)) : Optional.empty();
     }
@@ -113,16 +126,33 @@ final class CellTextOracle {
 
     private enum Wild { ANY, ONE }
 
-    private enum Shape { EXACT, PREFIX, SUFFIX, INFIX, REGEX }
+    private enum Shape { ANY, EXACT, PREFIX, SUFFIX, INFIX, REGEX }
 
     private static String patternText(String v, String value) {
         List<Object> tokens = checkedTokens(value);
         return switch (shape(tokens)) {
+            case ANY -> throw new IllegalStateException();
             case EXACT -> v + " == " + stringLiteral(tokens.isEmpty() ? "" : (String) tokens.get(0));
             case PREFIX -> "STR_STARTS_WITH(" + v + ", " + stringLiteral((String) tokens.get(0)) + ")";
             case SUFFIX -> "STR_ENDS_WITH(" + v + ", " + stringLiteral((String) tokens.get(1)) + ")";
             case INFIX -> "INSTR(" + v + ", " + stringLiteral((String) tokens.get(1)) + ") > 0";
             case REGEX -> "STR_MATCHES(" + v + ", " + stringLiteral(toRegex(tokens)) + ")";
+        };
+    }
+
+    /** {@code %}·{@code _} 가 있으면 LIKE, 없으면 글자 비교(D-165). */
+    private static boolean like(String value) {
+        return value.contains("%") || value.contains("_");
+    }
+
+    /** {@code <>} 패턴 — {@code =} 패턴의 부정(D-165). */
+    private static String notPatternText(String v, String value) {
+        List<Object> tokens = checkedTokens(value);
+        return switch (shape(tokens)) {
+            case ANY -> throw new IllegalStateException();
+            case EXACT -> v + " != " + stringLiteral(tokens.isEmpty() ? "" : (String) tokens.get(0));
+            case INFIX -> "INSTR(" + v + ", " + stringLiteral((String) tokens.get(1)) + ") == 0";
+            case PREFIX, SUFFIX, REGEX -> patternText(v, value) + " == FALSE";
         };
     }
 
@@ -163,9 +193,6 @@ final class CellTextOracle {
 
     private static List<Object> checkedTokens(String value) {
         List<Object> tokens = tokenize(value);
-        if (tokens.size() == 1 && tokens.get(0) == Wild.ANY) {
-            throw new IllegalArgumentException("% 만 있는 패턴은 쓸 수 없다: " + value);
-        }
         if (tokens.stream().filter(t -> t == Wild.ANY).count() > MAX_PATTERN_WILDCARDS) {
             throw new IllegalArgumentException("% 가 " + MAX_PATTERN_WILDCARDS + " 개를 넘는다: " + value);
         }
@@ -173,6 +200,9 @@ final class CellTextOracle {
     }
 
     private static Shape shape(List<Object> t) {
+        if (t.size() == 1 && t.get(0) == Wild.ANY) {
+            return Shape.ANY;
+        }
         if (t.stream().noneMatch(x -> x instanceof Wild)) {
             return Shape.EXACT;
         }
@@ -189,7 +219,7 @@ final class CellTextOracle {
     }
 
     private static String toRegex(List<Object> tokens) {
-        StringBuilder re = new StringBuilder();
+        StringBuilder re = new StringBuilder("(?s)");
         for (Object t : tokens) {
             if (t == Wild.ANY) {
                 re.append(".*");

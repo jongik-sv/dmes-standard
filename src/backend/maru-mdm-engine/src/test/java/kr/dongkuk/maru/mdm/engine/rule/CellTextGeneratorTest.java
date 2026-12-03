@@ -55,7 +55,7 @@ class CellTextGeneratorTest {
     }
 
     private static String cond(RuleCell c, String subject, DataType type) {
-        return CellTextGenerator.conditionText(c, subject, type, "PROC_CD");
+        return CellTextGenerator.conditionText(c, subject, type, "CODE_IN".equals(c.op()) ? "PROC_CD" : null);
     }
 
     private static boolean eval(String text, String name, Object value) {
@@ -82,11 +82,12 @@ class CellTextGeneratorTest {
                 Arguments.of("제어문자 STRING EQ", cell("EQ", "A\tB", null, null), DataType.STRING),
                 Arguments.of("제어문자 NE", cell("NE", "A\u0001", null, null), DataType.STRING),
                 Arguments.of("DEL 문자", cell("NE", "A\u007F", null, null), DataType.STRING),
-                Arguments.of("홀로 선 백슬래시", cell("EQ", "A\\B", null, null), DataType.STRING),
-                Arguments.of("끝의 백슬래시", cell("EQ", "A\\", null, null), DataType.STRING),
-                Arguments.of("% 단독", cell("EQ", "%", null, null), DataType.STRING),
-                Arguments.of("%% 단독", cell("EQ", "%%", null, null), DataType.STRING),
+                Arguments.of("홀로 선 백슬래시", cell("EQ", "A\\B%", null, null), DataType.STRING),
+                Arguments.of("끝의 백슬래시", cell("EQ", "A%\\", null, null), DataType.STRING),
                 Arguments.of("% 넷", cell("EQ", "%A%B%C%", null, null), DataType.STRING),
+                Arguments.of("NE 홀로 선 백슬래시", cell("NE", "A\\B%", null, null), DataType.STRING),
+                Arguments.of("NE % 넷", cell("NE", "%A%B%C%", null, null), DataType.STRING),
+                Arguments.of("NE 값 없음", cell("NE", null, null, null), DataType.STRING),
                 Arguments.of("빈 CONTAINS", cell("CONTAINS", "", null, null), DataType.STRING),
                 Arguments.of("null CONTAINS", cell("CONTAINS", null, null, null), DataType.STRING),
                 Arguments.of("빈 INSTR", cell("INSTR", "", null, null), DataType.STRING),
@@ -113,7 +114,7 @@ class CellTextGeneratorTest {
     @ParameterizedTest(name = "{displayName} [{0}]")
     @MethodSource("rejected")
     void 거부_사례는_IllegalArgumentException(String name, RuleCell c, DataType type) {
-        assertThrows(IllegalArgumentException.class, () -> CellTextGenerator.conditionText(c, "V", type, "PROC_CD"));
+        assertThrows(IllegalArgumentException.class, () -> cond(c, "V", type));
     }
 
     @Test
@@ -173,6 +174,10 @@ class CellTextGeneratorTest {
                 Arguments.of(cell("EQ", "1", null, null), DataType.NUMBER),
                 Arguments.of(cell("EQ", "TRUE", null, null), DataType.BOOLEAN),
                 Arguments.of(cell("NE", "C", null, null), DataType.STRING),
+                Arguments.of(cell("NE", "SGC%", null, null), DataType.STRING),
+                Arguments.of(cell("NE", "%CC", null, null), DataType.STRING),
+                Arguments.of(cell("NE", "%G%", null, null), DataType.STRING),
+                Arguments.of(cell("NE", "A_C", null, null), DataType.STRING),
                 Arguments.of(cell("NE", "1", null, null), DataType.NUMBER),
                 Arguments.of(cell("LT", "1", null, null), DataType.NUMBER),
                 Arguments.of(cell("LE", "1", null, null), DataType.NUMBER),
@@ -289,7 +294,11 @@ class CellTextGeneratorTest {
                 Arguments.of("(a)[b]{c}^$|?*+._", "(a)[b]{c}^$|?*+xZ", false),
                 Arguments.of("A\"B_", "A\"BC", true),
                 Arguments.of("가나*", "가나*", true),
-                Arguments.of("가나*", "가나다", false));
+                Arguments.of("가나*", "가나다", false),
+                Arguments.of("A\\\\B", "A\\\\B", true),
+                Arguments.of("A\\B", "A\\B", true),
+                Arguments.of("A_C", "A\nC", true),
+                Arguments.of("A%C%E", "A\r\nC\nE", true));
     }
 
     @ParameterizedTest(name = "{displayName} [{0} ~ {1} = {2}]")
@@ -298,23 +307,64 @@ class CellTextGeneratorTest {
         assertEquals(expected, evalCell(cell("EQ", pattern, null, null), DataType.STRING, value));
     }
 
+    @ParameterizedTest(name = "{displayName} [{0} ~ {1} = !{2}]")
+    @MethodSource("patterns")
+    void NE_패턴은_EQ_패턴의_부정이다(String pattern, String value, boolean expected) {
+        assertEquals(!expected, evalCell(cell("NE", pattern, null, null), DataType.STRING, value));
+    }
+
     @Test
-    void NE_IN_의_문자열은_글자_그대로다() {
-        assertTrue(evalCell(cell("NE", "A%", null, null), DataType.STRING, "AB"));
-        assertFalse(evalCell(cell("NE", "A%", null, null), DataType.STRING, "A%"));
+    void 퍼센트_단독은_값이_있으면_참이고_부정은_늘_거짓이다() {
+        for (String p : List.of("%", "%%")) {
+            assertTrue(evalCell(cell("EQ", p, null, null), DataType.STRING, "A"));
+            assertFalse(evalCell(cell("EQ", p, null, null), DataType.STRING, ""));
+            assertFalse(evalCell(cell("EQ", p, null, null), DataType.STRING, null));
+            assertFalse(evalCell(cell("NE", p, null, null), DataType.STRING, "A"));
+        }
+    }
+
+    @Test
+    void 빈_문자열은_NULL_처럼_EQ_NE_모두_거짓이다() {
+        for (String p : List.of("A", "A%", "%A", "%A%", "A_", "A\\%")) {
+            assertFalse(evalCell(cell("EQ", p, null, null), DataType.STRING, ""), p);
+            assertFalse(evalCell(cell("NE", p, null, null), DataType.STRING, ""), p);
+        }
+        for (String value : List.of("", "A")) {
+            assertFalse(evalCell(cell("EQ", "", null, null), DataType.STRING, value));
+            assertFalse(evalCell(cell("NE", "", null, null), DataType.STRING, value));
+        }
+        assertFalse(eval(CellTextGenerator.conditionText(cell("NE", "A", null, null), "V", DataType.STRING, "PROC_CD"), "V", ""));
+    }
+
+    @Test
+    void 코드_변수의_EQ_NE_는_글자_그대로_견준다() {
+        for (String code : List.of("A_1", "A%", "A\\1", "%", "A\\_1")) {
+            String eq = CellTextGenerator.conditionText(cell("EQ", code, null, null), "V", DataType.STRING, "PROC_CD");
+            String ne = CellTextGenerator.conditionText(cell("NE", code, null, null), "V", DataType.STRING, "PROC_CD");
+            assertTrue(eval(eq, "V", code), eq);
+            assertFalse(eval(eq, "V", "AB1"), eq);
+            assertFalse(eval(ne, "V", code), ne);
+            assertTrue(eval(ne, "V", "AB1"), ne);
+            assertFalse(eval(ne, "V", null), ne);
+        }
+    }
+
+    @Test
+    void IN_의_문자열은_글자_그대로다() {
         assertTrue(evalCell(cell("IN", null, null, List.of("A%", "B")), DataType.STRING, "A%"));
         assertFalse(evalCell(cell("IN", null, null, List.of("A%", "B")), DataType.STRING, "AB"));
     }
 
     @Test
     void patternRegex_는_정규식형만_돌려준다() {
-        assertEquals(Optional.of("A\\.B."), CellTextGenerator.patternRegex("A.B_"));
-        assertEquals(Optional.of("A.*B"), CellTextGenerator.patternRegex("A%%B"));
+        assertEquals(Optional.of("(?s)A\\.B."), CellTextGenerator.patternRegex("A.B_"));
+        assertEquals(Optional.of("(?s)A.*B"), CellTextGenerator.patternRegex("A%%B"));
         assertEquals(Optional.empty(), CellTextGenerator.patternRegex("SGC%"));
         assertEquals(Optional.empty(), CellTextGenerator.patternRegex("A"));
         assertEquals(Optional.empty(), CellTextGenerator.patternRegex("A\\%"));
-        assertThrows(IllegalArgumentException.class, () -> CellTextGenerator.patternRegex("%"));
-        assertThrows(IllegalArgumentException.class, () -> CellTextGenerator.patternRegex("A\\B"));
+        assertEquals(Optional.empty(), CellTextGenerator.patternRegex("%"));
+        assertEquals(Optional.empty(), CellTextGenerator.patternRegex("A\\B"));
+        assertThrows(IllegalArgumentException.class, () -> CellTextGenerator.patternRegex("A\\B%"));
         assertThrows(IllegalArgumentException.class, () -> CellTextGenerator.patternRegex("%A%B%C%"));
         assertEquals(14, CellTextGenerator.REGEX_META.size());
         assertEquals(3, CellTextGenerator.MAX_PATTERN_WILDCARDS);
@@ -322,7 +372,7 @@ class CellTextGeneratorTest {
 
     @Test
     void 접은_뒤_퍼센트_셋까지는_받는다() {
-        assertEquals("V != NULL && STR_MATCHES(V, \".*A.*B.*\")", cond(cell("EQ", "%%A%%B%%", null, null), "V", DataType.STRING));
+        assertEquals("V != NULL && STR_MATCHES(V, \"(?s).*A.*B.*\")", cond(cell("EQ", "%%A%%B%%", null, null), "V", DataType.STRING));
     }
 
     // ------------------------------------------------------------------ CONTAINS·INSTR·CODE_IN(I11·I12)
@@ -416,7 +466,7 @@ class CellTextGeneratorTest {
         RuleDefinition def = decision("R9", 1, HitPolicy.FIRST, LocalDateTime.of(2026, 1, 1, 0, 0),
                 List.of(condVar(1, DispType.ONE, "SURF_GRD", DataType.STRING, 1)),
                 contract(List.of()),
-                row(7, 1, 1, RuleFixtures.op("EQ", "%")));
+                row(7, 1, 1, RuleFixtures.op("EQ", "A\\B%")));
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> CellTextGenerator.withTexts(def, d -> null));
         assertTrue(e.getMessage().startsWith("rule R9 row 7 var 1: "), e.getMessage());

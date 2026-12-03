@@ -488,7 +488,7 @@ function checkAllowList(row: ColumnDraftRow, ctx: ColumnDraftContext, push: Push
   for (const value of row.allowList) {
     if (dataType === "NUMBER" && !ALLOW_NUMBER.test(value)) return push(row.key, "ALLOW_NUMBER", `허용 값이 숫자가 아닙니다: ${name} — ${value}`);
     if (dataType !== "NUMBER" && (value.includes("%") || value.includes("_"))) {
-      return push(row.key, "ALLOW_PATTERN", `허용 값에는 % · _ 를 쓸 수 없습니다(= 칸의 패턴 글자): ${name} — ${value}`);
+      return push(row.key, "ALLOW_PATTERN", `허용 값에는 % · _ 를 쓸 수 없습니다(= · <> 칸의 패턴 글자): ${name} — ${value}`);
     }
     if (allowListHas(seen, value, dataType)) return push(row.key, "ALLOW_DUP", `허용 값이 겹칩니다: ${name} — ${value}`);
     seen.push(value);

@@ -427,34 +427,14 @@ public final class RuleAnalyzer {
             case "INSTR":
             case "CODE_IN":
                 return UNKNOWN_NO_NULL;
-            case "EQ": {
-                if (domain.kind == ValueSets.DECIMAL || v.dataType() == DataType.BOOLEAN) {
-                    Object x = coord(cell.left(), v, domain);
-                    return x == null ? UNKNOWN_NO_NULL : point(x, domain);
-                }
-                if (cell.left() == null) {
-                    return UNKNOWN_NO_NULL;
-                }
-                PatternShapes.Shape shape;
-                try {
-                    shape = PatternShapes.classify(cell.left());
-                } catch (PatternShapes.PatternRejected e) {
-                    return UNKNOWN_NO_NULL;
-                }
-                if (shape.kind == PatternShapes.EXACT) {
-                    Object x = coord(shape.lit, v, domain);
-                    return x == null ? UNKNOWN_NO_NULL : point(x, domain);
-                }
-                if (shape.kind == PatternShapes.PREFIX && domain.kind == ValueSets.STRING) {
-                    String hi = PatternShapes.succ(shape.lit);
-                    return hi == null ? UNKNOWN_NO_NULL
-                            : exact(List.of(new Interval(new Bound(shape.lit, false), new Bound(hi, true))), domain, false);
-                }
-                return UNKNOWN_NO_NULL;
-            }
+            case "EQ":
+                return singleSet(v, domain, cell.left());
             case "NE": {
-                Object x = coord(cell.left(), v, domain);
-                return x == null ? UNKNOWN_NO_NULL : subtract(full(domain, false), point(x, domain), domain);
+                ValueSet eq = singleSet(v, domain, cell.left());
+                if (emptyString(v, domain, cell.left())) {
+                    return eq;
+                }
+                return eq.exact ? subtract(full(domain, false), eq, domain) : UNKNOWN_NO_NULL;
             }
             case "LT":
                 return ray(v, domain, cell.left(), true, true);
@@ -493,6 +473,48 @@ public final class RuleAnalyzer {
             return exact(List.of(new Interval(new Bound(lo, range[0]), new Bound(hi, range[1]))), domain, false);
         }
         return UNKNOWN_NO_NULL;
+    }
+
+    /**
+     * {@code = raw} 의 값 집합. 코드 변수가 아닌 STRING 은 패턴으로 읽어 정확 일치·접두형만 풀고, 코드 변수·NUMBER·BOOLEAN 은 글자 그대로
+     * 한 점이다(D-165). 풀지 못하면 {@link #UNKNOWN_NO_NULL}.
+     */
+    private static ValueSet singleSet(AnalysisVar v, Domain domain, String raw) {
+        if (raw == null) {
+            return UNKNOWN_NO_NULL;
+        }
+        if (emptyString(v, domain, raw)) {
+            return exact(List.of(), domain, false);
+        }
+        if (domain.kind == ValueSets.DECIMAL || v.dataType() == DataType.BOOLEAN
+                || v.maruCodeId() != null) {
+            Object x = coord(raw, v, domain);
+            return x == null ? UNKNOWN_NO_NULL : point(x, domain);
+        }
+        PatternShapes.Shape shape;
+        try {
+            shape = PatternShapes.classify(raw);
+        } catch (PatternShapes.PatternRejected e) {
+            return UNKNOWN_NO_NULL;
+        }
+        if (shape.kind == PatternShapes.EXACT) {
+            Object x = coord(shape.lit, v, domain);
+            return x == null ? UNKNOWN_NO_NULL : point(x, domain);
+        }
+        if (shape.kind == PatternShapes.ANY) {
+            return full(domain, false);
+        }
+        if (shape.kind == PatternShapes.PREFIX && domain.kind == ValueSets.STRING) {
+            String hi = PatternShapes.succ(shape.lit);
+            return hi == null ? UNKNOWN_NO_NULL
+                    : exact(List.of(new Interval(new Bound(shape.lit, false), new Bound(hi, true))), domain, false);
+        }
+        return UNKNOWN_NO_NULL;
+    }
+
+    /** 문자열 칸 값이 빈 문자열인가 — NULL 로 보므로 {@code =}·{@code <>} 모두 늘 거짓이다(D-165). */
+    private static boolean emptyString(AnalysisVar v, Domain domain, String raw) {
+        return raw != null && raw.isEmpty() && domain.kind != ValueSets.DECIMAL && v.dataType() != DataType.BOOLEAN;
     }
 
     private static ValueSet ray(AnalysisVar v, Domain domain, String raw, boolean below, boolean open) {

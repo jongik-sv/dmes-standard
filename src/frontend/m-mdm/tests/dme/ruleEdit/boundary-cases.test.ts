@@ -384,6 +384,19 @@ describe("대표값과 NULL 점", () => {
     ]);
   });
 
+  it("<> 패턴은 이스케이프를 풀어 대표를 만들고, 와일드카드가 있으면 처리 불가다(D-165)", () => {
+    expect(pointsOf(cond(1, "S", "STRING"), { op: "NE", left: "\\%A" })[0]).toEqual(["대표", "%AX"]);
+    const p = plan({ vars: [cond(1, "S", "STRING"), RESULT], rows: [row(1, 1, { 1: { op: "NE", left: "SGC%" } })] });
+    expect(p.candidates).toEqual([]);
+    expect(p.skipped[0].reason).toContain("패턴(SGC%)");
+  });
+
+  it("코드 열의 = · <> 는 값을 글자 그대로 쓴다(D-165)", () => {
+    const code = cond(1, "S", "STRING", { maruCodeId: "GRD" });
+    expect(pointsOf(code, { op: "EQ", left: "A_1" })[0]).toEqual(["대표", "A_1"]);
+    expect(pointsOf(code, { op: "NE", left: "A%" })[0]).toEqual(["대표", "A%X"]);
+  });
+
   it("NOT_IN 은 목록에 없는 값", () => {
     const [[, s]] = pointsOf(cond(1, "S", "STRING"), { op: "NOT_IN", list: ["A", "AX", "B"] });
     expect(typeof s).toBe("string");
