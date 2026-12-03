@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -102,7 +103,8 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             throw new LlmException(PROVIDER + " HTTP " + e.getStatusCode().value());
         } catch (RestClientException e) {
             if (isReadTimeout(e)) throw new LlmTimeoutException(PROVIDER + " 시간 초과");
-            throw new LlmException(PROVIDER + " 호출 실패(" + e.getClass().getSimpleName() + ")");
+            String kind = PROVIDER + " 호출 실패(" + e.getClass().getSimpleName() + ")";
+            throw e instanceof ResourceAccessException ? new LlmConnectException(kind) : new LlmException(kind);
         }
         return parse(response);
     }

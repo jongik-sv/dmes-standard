@@ -27,7 +27,7 @@ public class AiPanelConfig {
 
     /** 연결 3초·읽기 {@code timeout-sec} 이 걸린 공급자. 쓸 수 없는 설정이면 null(부팅을 막지 않는다). */
     public static LlmClient createClient(AiPanelProperties props) {
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
+        HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(CONNECT_TIMEOUT).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofSeconds(props.getTimeoutSec() > 0 ? props.getTimeoutSec() : DEFAULT_TIMEOUT_SEC));
         return createClient(props, RestClient.builder().requestFactory(factory));

@@ -13,6 +13,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmConnectException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions;
@@ -268,7 +269,7 @@ class OpenAiCompatibleLlmClientTest {
     }
 
     @Test
-    @DisplayName("읽기 시간 초과만 LlmTimeoutException, 연결 시간 초과는 그냥 LlmException")
+    @DisplayName("읽기 시간 초과만 LlmTimeoutException, 연결 시간 초과는 LlmConnectException")
     void readTimeoutIsDistinguished() {
         server.expect(requestTo(URL)).andRespond(withException(new SocketTimeoutException("Read timed out")));
         server.expect(requestTo(URL)).andRespond(withException(new java.net.http.HttpTimeoutException("request timed out")));
@@ -280,7 +281,7 @@ class OpenAiCompatibleLlmClientTest {
                     .isInstanceOf(LlmTimeoutException.class);
         }
         assertThatThrownBy(() -> client.chat("s", List.of(LlmMessage.user("q")), List.of()))
-                .isExactlyInstanceOf(LlmException.class);
+                .isExactlyInstanceOf(LlmConnectException.class);
         server.verify();
     }
 }

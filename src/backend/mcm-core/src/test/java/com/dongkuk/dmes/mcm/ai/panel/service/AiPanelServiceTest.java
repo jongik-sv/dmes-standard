@@ -12,6 +12,7 @@ import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.widget.chat.llm.FakeLlmClient;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmConnectException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
@@ -456,6 +457,17 @@ class AiPanelServiceTest {
 
         when(clock.instant()).thenReturn(NOW.plusSeconds(3600));
         assertThat(service.info(null)).containsEntry("remainingToday", 2);
+    }
+
+    @Test
+    @DisplayName("연결이 끊기면 한 번만 다시 보낸다")
+    void retriesConnectFailureOnce() {
+        llm.thenThrow(new LlmConnectException("x")).then(LlmReply.ofText("답"))
+                .thenThrow(new LlmConnectException("x")).thenThrow(new LlmConnectException("x"));
+        assertThat(step(List.of(user("q")))).containsEntry("text", "답");
+        assertThat(llm.calls()).hasSize(2);
+        assertThatThrownBy(() -> step(List.of(user("q")))).isInstanceOf(BusinessException.class).hasMessage(UNREACHABLE);
+        assertThat(llm.calls()).hasSize(4);
     }
 
     @Test

@@ -67,6 +67,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   let screen: string | null | undefined;
   let condCount = 0;
   let searched: string | null = null;
+  let refused = false;
 
   const askEdited = async () => {
     const tab = deps.targetId();
@@ -76,7 +77,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     deps.onPhase?.("confirm");
     const yes = await deps.confirm(`저장하지 않은 칸이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`, ended.signal);
     deps.onPhase?.("code");
-    if (!yes) throw new Error("사용자가 조회를 허락하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 사용자에게 저장 여부를 물으세요.");
+    if (!yes) {
+      refused = true;
+      throw new Error("사용자가 확인 카드에서 [아니요]를 눌러 조회하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 그대로 알리세요.");
+    }
     deps.turn.editedConfirmed.add(tab);
   };
 
@@ -131,8 +135,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     if (!r.ok) {
       session.discard();
       ended.abort();
-      deps.onStatus?.(r.kind === "aborted" ? "멈췄습니다" : "코드 오류 — 다시 시도");
-      return { content: clipText(`${r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`, RESULT_MAX), error: true, screen };
+      // 멈춤은 질문이 끝날 때 한 번만 보인다.
+      if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 조회하지 않았습니다" : "코드 오류 — 다시 시도");
+      return { content: clipText(`${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`, RESULT_MAX), error: true, screen };
     }
     const note: string[] = [];
     if (session.pending() > 0) {
@@ -146,7 +151,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
       if (deps.signal.aborted || !allowed) {
         session.discard();
-        note.push("사용자가 값 넣기를 허락하지 않아 하나도 넣지 않았습니다. 다시 시도하지 마세요.");
+        note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
       } else {
         const { applied, skipped } = session.commit();
         deps.turn.filled = ask ? 0 : deps.turn.filled + applied.length;

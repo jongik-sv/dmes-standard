@@ -23,7 +23,7 @@ const OPEN_WAIT_MS = 10_000;
 /** 화면이 조회 조건·목록을 올릴 때까지 기다리는 시간. */
 const REGISTER_WAIT_MS = 2_000;
 const POLL_MS = 50;
-const SETTLE_MS = 300;
+const SETTLE_MS = 800;
 /** 질문 하나에 여는 화면 수. */
 const OPENS_MAX = 2;
 /** 화면에 남기는 대화 항목 수. */
@@ -143,11 +143,14 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
     const tabId = tab.id;
     const ready = Date.now() + REGISTER_WAIT_MS;
     while (!screenOpsStore.get(tabId) && Date.now() < ready && !signal.aborted) await sleep(POLL_MS);
-    // 열면서 스스로 조회하는 화면 — 조회가 시작될 틈을 주고 끝나기를 기다린다.
-    await sleep(SETTLE_MS);
-    const idle = Date.now() + OPEN_WAIT_MS;
+    // 열면서 스스로 조회하는 화면 — 앞 조회의 답으로 다음 조회를 시작하기도 하므로, 조회 중이 아닌 때가 이어져야 끝난 것으로 본다.
+    const settleUntil = Date.now() + OPEN_WAIT_MS;
     const loading = () => [...(screenOpsStore.get(tabId)?.grids.values() ?? [])].some((g) => g.loading());
-    while (loading() && Date.now() < idle && !signal.aborted) await sleep(POLL_MS);
+    for (let quietSince = Date.now(); Date.now() < settleUntil && !signal.aborted; ) {
+      await sleep(POLL_MS);
+      if (loading()) quietSince = Date.now();
+      else if (Date.now() - quietSince >= SETTLE_MS) break;
+    }
     return describe();
   };
 

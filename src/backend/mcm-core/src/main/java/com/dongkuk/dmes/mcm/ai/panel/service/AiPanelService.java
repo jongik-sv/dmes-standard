@@ -7,6 +7,7 @@ import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmClient;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmConnectException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions;
@@ -171,8 +172,15 @@ public class AiPanelService {
 
     private LlmReply callLlm(String userId, AiPanelRequest request, List<LlmMessage> messages, boolean thinking, long startedAt) {
         try {
-            return llmClient.chat(AiPanelPrompt.SYSTEM, messages, AiPanelPrompt.TOOLS,
-                    props.isThinkingParam() ? new LlmOptions(thinking) : null);
+            LlmOptions options = props.isThinkingParam() ? new LlmOptions(thinking) : null;
+            try {
+                return llmClient.chat(AiPanelPrompt.SYSTEM, messages, AiPanelPrompt.TOOLS, options);
+            } catch (LlmConnectException e) {
+                // 연결이 드물게 끊긴다(실측 64번 중 2번, 21초 뒤). 답을 받지 못한 요청이라 한 번만 다시 보낸다.
+                log.info("[aiPanel] AI 연결 실패 — 다시 보냄 userId={} turnId={} stepNo={} ms={}", userId, request.getTurnId(),
+                        request.getStepNo(), elapsedMs(startedAt));
+                return llmClient.chat(AiPanelPrompt.SYSTEM, messages, AiPanelPrompt.TOOLS, options);
+            }
         } catch (RuntimeException e) {
             log.warn("[aiPanel] AI 호출 실패 userId={} turnId={} stepNo={} pageId={} ms={} cause={}", userId, request.getTurnId(),
                     request.getStepNo(), pageIdForLog(request), elapsedMs(startedAt),

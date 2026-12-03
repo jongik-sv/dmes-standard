@@ -88,7 +88,7 @@ describe("runScreenCode", () => {
     const r = await runScreenCode("x", no.deps);
     expect(no.deps.confirm).toHaveBeenCalledTimes(1);
     expect(no.session.commit).not.toHaveBeenCalled();
-    expect(r).toMatchObject({ error: false, content: expect.stringContaining("허락하지 않아") });
+    expect(r).toMatchObject({ error: false, content: expect.stringContaining("[아니요]를 눌러") });
     const yes = harness(fill(21));
     await runScreenCode("x", yes.deps);
     expect(yes.session.commit).toHaveBeenCalledTimes(1);
@@ -106,7 +106,8 @@ describe("runScreenCode", () => {
     await runScreenCode("x", yes.deps);
     expect(yes.deps.confirm).toHaveBeenCalledTimes(1);
     const no = harness(script, { edited: 1, confirm: false });
-    expect((await runScreenCode("x", no.deps)).error).toBe(true);
+    expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
+    expect(no.deps.onStatus).toHaveBeenCalledWith("[아니요]를 눌러 조회하지 않았습니다");
     expect(no.log).toEqual([]);
   });
 
