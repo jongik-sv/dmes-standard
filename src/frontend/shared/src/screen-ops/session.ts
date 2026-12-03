@@ -1,0 +1,310 @@
+import type {
+  ScreenCellChange,
+  ScreenDescription,
+  ScreenEntry,
+  ScreenField,
+  ScreenGridHandle,
+  ScreenSearchHandle,
+} from "./types";
+
+/** `rows()` 로 넘기는 행 수 상한. */
+export const SCREEN_ROWS_MAX = 50_000;
+/** 한 번에 넣는 칸 수 상한. */
+export const SCREEN_FILL_MAX = 500;
+/** 조건 값이 화면에 반영되기를 기다리는 시간. */
+const COMMIT_WAIT_MS = 500;
+/** 조회했는데 아무 변화가 없다고 보는 시간. */
+const NO_CHANGE_MS = 1_500;
+/** 조회를 기다리는 한도. */
+const SEARCH_WAIT_MS = 15_000;
+/** 변화가 잦아들기를 기다리는 시간. */
+const QUIET_MS = 150;
+const STEP_MS = 25;
+
+export type ScreenSearchState = "완료" | "변화 없음" | "시간 초과";
+
+export interface ScreenSearchResult {
+  state: ScreenSearchState;
+  grids: { gridId: string; count: number }[];
+  limited: boolean;
+}
+
+export interface ScreenCommitResult {
+  applied: ScreenCellChange[];
+  skipped: { gridId: string; rowKey: string; column: string; reason: string }[];
+}
+
+export interface ScreenSession {
+  describe(): ScreenDescription | null;
+  /** 대상 화면에서 저장 전에 고친 칸 수. */
+  editedCount(): number;
+  setCond(values: unknown): Promise<Record<string, string>>;
+  search(): Promise<ScreenSearchResult>;
+  rows(gridId?: unknown): { rows: Record<string, unknown>[]; hidden: number; limited: boolean };
+  /** 값 넣기를 예약한다. `commit` 때 넣는다. */
+  fillCell(gridId: unknown, rowKey: unknown, column: unknown, value: unknown): { reserved: number };
+  pending(): number;
+  commit(): ScreenCommitResult;
+  discard(): void;
+  undo(changes: readonly ScreenCellChange[]): { undone: number; skipped: number };
+}
+
+export interface ScreenSessionDeps {
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isThenable = (v: unknown): v is PromiseLike<unknown> => isRecord(v) && typeof v.then === "function";
+
+/** 칸 값 비교 — 화면이 초안을 글자로 들고 있어도(1 과 "1", null 과 "") 같은 값으로 본다. */
+export function sameCellValue(a: unknown, b: unknown): boolean {
+  return a === b || String(a ?? "") === String(b ?? "");
+}
+
+function optionHint(f: ScreenField): string {
+  const list = (f.options ?? []).slice(0, 30).map((o) => `${JSON.stringify(o.value)}(${o.label})`);
+  return list.join(", ");
+}
+
+/**
+ * 화면 하나를 조작한다. `getEntry` 가 지금 등록된 것을 준다(화면이 닫히면 null).
+ * 던지는 오류 문구는 AI 가 읽고 고칠 수 있게 쓸 수 있는 값을 함께 알린다.
+ */
+export function createScreenSession(getEntry: () => ScreenEntry | null, deps: ScreenSessionDeps = {}): ScreenSession {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = deps.now ?? (() => Date.now());
+  let reserved: { gridId: string; grid: ScreenGridHandle; rowKey: string; column: string; value: unknown }[] = [];
+
+  const entry = (): ScreenEntry => {
+    const e = getEntry();
+    if (!e) throw new Error("대상 화면이 닫혔거나 조회 조건·목록이 없는 화면입니다.");
+    return e;
+  };
+
+  const gridOf = (id: unknown): [string, ScreenGridHandle] => {
+    const { grids } = entry();
+    if (grids.size === 0) throw new Error("이 화면에는 지금 목록이 없습니다.");
+    if (id === undefined || id === null || id === "") {
+      if (grids.size === 1) return [...grids.entries()][0];
+      throw new Error(`목록이 여러 개입니다. gridId 를 적으세요: ${[...grids.keys()].join(", ")}`);
+    }
+    const g = grids.get(String(id));
+    if (!g) throw new Error(`없는 gridId 입니다: ${String(id)}. 쓸 수 있는 값: ${[...grids.keys()].join(", ")}`);
+    return [String(id), g];
+  };
+
+  /** 조건 키 → 그 칸을 가진 조회 영역. 앞 영역이 이긴다. */
+  const fieldMap = (): Map<string, { area: ScreenSearchHandle; field: ScreenField }> => {
+    const out = new Map<string, { area: ScreenSearchHandle; field: ScreenField }>();
+    for (const area of entry().searches) {
+      for (const field of area.fields()) if (!out.has(field.key)) out.set(field.key, { area, field });
+    }
+    return out;
+  };
+
+  const anyLoading = () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.loading());
+
+  /** 조회 중인 목록이 끝날 때까지 기다린다. 한도를 넘으면 false. */
+  const waitIdle = async (limitMs: number): Promise<boolean> => {
+    const until = now() + limitMs;
+    while (anyLoading()) {
+      if (now() >= until) return false;
+      await sleep(STEP_MS);
+    }
+    return true;
+  };
+
+  const setOne = async (key: string, value: string) => {
+    const found = fieldMap().get(key);
+    if (!found) throw new Error(`없는 조건입니다: ${key}`);
+    const { area, field } = found;
+    const { options } = field;
+    if (options && options.length > 0 && !options.some((o) => o.value === value)) {
+      throw new Error(`조건 ${key}(${field.label})에 없는 값입니다: ${JSON.stringify(value)}. 쓸 수 있는 값: ${optionHint(field)}`);
+    }
+    if (area.getValue(key) !== value) area.setValue(key, value);
+    const until = now() + COMMIT_WAIT_MS;
+    while (area.getValue(key) !== value && now() < until) await sleep(STEP_MS);
+    // 값 하나로 화면이 조회를 시작했으면 끝난 뒤에 다음 칸을 넣는다.
+    await sleep(STEP_MS);
+    await waitIdle(SEARCH_WAIT_MS);
+    const after = area.getValue(key);
+    if (after !== value) {
+      throw new Error(`조건 ${key}(${field.label})에 ${JSON.stringify(value)} 를 넣었지만 화면 값이 ${JSON.stringify(after ?? "")} 입니다.`);
+    }
+  };
+
+  return {
+    describe() {
+      const e = getEntry();
+      if (!e) return null;
+      return {
+        conditions: [...fieldMap().values()].map((x) => x.field),
+        canSearch: e.searches.some((s) => s.canSearch()),
+        grids: [...e.grids.entries()].map(([gridId, g]) => ({
+          gridId,
+          title: g.title(),
+          rowKey: g.rowKey,
+          rowCount: g.rowCount(),
+          columns: g.columns(),
+          canFill: g.acceptsValues(),
+        })),
+        limited: e.limited,
+      };
+    },
+
+    editedCount() {
+      let n = 0;
+      for (const g of getEntry()?.grids.values() ?? []) n += g.editedCount();
+      return n;
+    },
+
+    async setCond(values) {
+      if (!isRecord(values) || Object.keys(values).length === 0) throw new Error("setCond({키: 값}) 모양으로 부르세요.");
+      const map = fieldMap();
+      const wanted = new Map<string, string>();
+      for (const [key, raw] of Object.entries(values)) {
+        const f = map.get(key)?.field;
+        if (!f) throw new Error(`없는 조건입니다: ${key}. 쓸 수 있는 조건: ${[...map.values()].map((x) => `${x.field.key}(${x.field.label})`).join(", ")}`);
+        if (!f.settable) throw new Error(`조건 ${key}(${f.label})는 사용자가 직접 골라야 하는 칸입니다. 사용자에게 안내하세요.`);
+        if (raw !== null && raw !== undefined && typeof raw !== "string" && typeof raw !== "number") {
+          throw new Error(`조건 ${key} 의 값은 글자여야 합니다.`);
+        }
+        const value = raw === null || raw === undefined ? "" : String(raw);
+        if (f.valueType === "date" && value !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+          throw new Error(`조건 ${key}(${f.label})는 YYYY-MM-DD 로 적으세요: ${JSON.stringify(value)}`);
+        }
+        wanted.set(key, value);
+      }
+      // 기준 칸을 먼저 넣는다(기준 칸이 바뀌면 의존 칸이 비워진다).
+      const done = new Set<string>();
+      const order: string[] = [];
+      const visit = (key: string) => {
+        if (done.has(key) || !wanted.has(key)) return;
+        done.add(key);
+        const base = map.get(key)?.field.dependsOn;
+        if (base) visit(base);
+        order.push(key);
+      };
+      for (const key of wanted.keys()) visit(key);
+      for (const key of order) await setOne(key, wanted.get(key) as string);
+      return Object.fromEntries([...fieldMap().values()].map((x) => [x.field.key, x.field.value]));
+    },
+
+    async search() {
+      const area = entry().searches.find((s) => s.canSearch());
+      if (!area) throw new Error("이 화면에는 조회가 없습니다. 사용자가 직접 조회해야 합니다.");
+      if (anyLoading()) throw new Error("이미 조회 중입니다. 잠시 뒤 다시 하세요.");
+      const versions = () => [...(getEntry()?.grids.entries() ?? [])].map(([id, g]) => `${id}:${g.version()}`).join("|");
+      const before = versions();
+      const startedAt = now();
+      const until = startedAt + SEARCH_WAIT_MS;
+      let promised: "none" | "wait" | "done" = "none";
+      let failure: unknown = null;
+      const returned = area.search();
+      if (isThenable(returned)) {
+        promised = "wait";
+        returned.then(
+          () => {
+            promised = "done";
+          },
+          (e: unknown) => {
+            failure = e ?? new Error("조회 실패");
+            promised = "done";
+          },
+        );
+      }
+      const result = (state: ScreenSearchState): ScreenSearchResult => {
+        const e = entry();
+        return { state, grids: [...e.grids.entries()].map(([gridId, g]) => ({ gridId, count: g.rowCount() })), limited: e.limited };
+      };
+      let changed = false;
+      let last = before;
+      let quietSince = startedAt;
+      for (;;) {
+        await sleep(STEP_MS);
+        entry();
+        if (failure) throw failure instanceof Error ? failure : new Error(String(failure));
+        const t = now();
+        const v = versions();
+        const busy = anyLoading() || (promised as string) === "wait";
+        if (busy) {
+          changed = true;
+          quietSince = t;
+        } else if (v !== last) {
+          changed = true;
+          quietSince = t;
+        }
+        last = v;
+        if (!busy && changed && t - quietSince >= QUIET_MS) return result("완료");
+        if (!changed && t - startedAt >= NO_CHANGE_MS) return result("변화 없음");
+        if (t >= until) return result("시간 초과");
+      }
+    },
+
+    rows(gridId) {
+      const [, g] = gridOf(gridId);
+      const n = g.rowCount();
+      if (n > SCREEN_ROWS_MAX) throw new Error(`행이 ${n}건이라 다룰 수 없습니다(최대 ${SCREEN_ROWS_MAX}건). 조건을 좁혀 조회하세요.`);
+      return { ...g.rows(), limited: entry().limited };
+    },
+
+    fillCell(gridId, rowKey, column, value) {
+      const [id, grid] = gridOf(gridId);
+      if (!grid.acceptsValues()) throw new Error("이 목록에는 값을 넣을 수 없습니다.");
+      if (reserved.length >= SCREEN_FILL_MAX) throw new Error(`한 번에 ${SCREEN_FILL_MAX}칸까지 넣을 수 있습니다.`);
+      if (value !== null && !["string", "number", "boolean"].includes(typeof value)) throw new Error("칸에 넣을 값은 글자·숫자·참거짓·null 이어야 합니다.");
+      const check = grid.checkCell(String(rowKey), String(column), value);
+      if (!check.ok) throw new Error(`칸에 넣을 수 없습니다(${String(rowKey)}, ${String(column)}): ${check.reason}`);
+      reserved.push({ gridId: id, grid, rowKey: String(rowKey), column: String(column), value });
+      return { reserved: reserved.length };
+    },
+
+    pending: () => reserved.length,
+
+    commit() {
+      const out: ScreenCommitResult = { applied: [], skipped: [] };
+      const items = reserved;
+      reserved = [];
+      for (const { gridId, grid, rowKey, column, value } of items) {
+        const skip = (reason: string) => out.skipped.push({ gridId, rowKey, column, reason });
+        if (getEntry()?.grids.get(gridId) !== grid) {
+          skip("목록이 닫혔습니다.");
+          continue;
+        }
+        const check = grid.checkCell(rowKey, column, value);
+        if (!check.ok) {
+          skip(check.reason);
+          continue;
+        }
+        if (sameCellValue(check.before, check.after)) {
+          skip("이미 같은 값입니다.");
+          continue;
+        }
+        if (!grid.setCell(rowKey, column, check.after)) {
+          skip("화면이 값을 받지 않았습니다.");
+          continue;
+        }
+        out.applied.push({ gridId, rowKey, column, columnLabel: check.columnLabel, before: check.before, after: check.after });
+      }
+      return out;
+    },
+
+    discard() {
+      reserved = [];
+    },
+
+    undo(changes) {
+      let undone = 0;
+      let skipped = 0;
+      for (const c of [...changes].reverse()) {
+        const grid = getEntry()?.grids.get(c.gridId);
+        // 그 사이 사람이 다시 고친 칸은 둔다.
+        if (grid && sameCellValue(grid.getCell(c.rowKey, c.column), c.after) && grid.setCell(c.rowKey, c.column, c.before)) undone += 1;
+        else skipped += 1;
+      }
+      return { undone, skipped };
+    },
+  };
+}

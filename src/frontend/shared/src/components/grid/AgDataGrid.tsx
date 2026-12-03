@@ -43,6 +43,7 @@ import { selectedCellsText } from "./grid-copy";
 import { useGridSelection } from "./useGridSelection";
 import { useGridRowDropZones } from "./useGridRowDropZones";
 import { useGridScreenContext } from "./useGridScreenContext";
+import { useGridScreenOps } from "./useGridScreenOps";
 import { useGridEditing, useGridRowClass } from "./useGridEditing";
 import { useGridAutoSize } from "./useGridAutoSize";
 import { useGridCarry } from "./useGridCarry";
@@ -399,6 +400,19 @@ function AgDataGridInner({
 
   // 화면 문맥 자동 게시(useGridScreenContext.ts) — 선택 행(없으면 포커스 행)을 도구 창 위젯에 넘긴다. 아래 이벤트 처리기에 덧붙이며, 끄면(false) 이벤트 배선이 예전과 같다.
   const screenCtx = useGridScreenContext({ gridRef, containerRef, enabled: publishScreenContext, acceptApply: acceptScreenApply });
+  // 화면 조작 등록(useGridScreenOps.ts) — 도우미(AI 채팅창)가 행을 읽고 값을 넣는 손잡이. 구독·상태가 없어 렌더를 늘리지 않는다.
+  const recordScreenOpsEdit = useGridScreenOps({
+    gridRef,
+    containerRef,
+    gridId,
+    title: title ?? gridPanelRegistry?.getTitle,
+    columns,
+    data,
+    rowKey,
+    loading,
+    acceptValues: acceptScreenApply,
+    mdm,
+  });
   const onSelectionChangedWithCtx = useCallback(
     (event: SelectionChangedEvent) => {
       handleSelectionChanged(event);
@@ -417,10 +431,11 @@ function AgDataGridInner({
   );
   const onCellValueChangedWithCtx = useCallback(
     (event: CellValueChangedEvent) => {
+      recordScreenOpsEdit(event);
       handleCellValueChanged(event);
-      screenCtx.onDataChange();
+      if (publishScreenContext) screenCtx.onDataChange();
     },
-    [handleCellValueChanged, screenCtx]
+    [handleCellValueChanged, screenCtx, recordScreenOpsEdit, publishScreenContext]
   );
 
   // 컬럼 개인화(gridId·personalize) — 복원·자동 저장·열 정의 재주입 뒤 재적용. 결과(handle)는 컬럼 설정 창(C3)이 쓴다.
@@ -942,7 +957,7 @@ function AgDataGridInner({
         onCellKeyDown={handleCellKeyDown}
         onCellEditingStopped={handleCellEditingStopped}
         onSelectionChanged={publishScreenContext ? onSelectionChangedWithCtx : handleSelectionChanged}
-        onCellValueChanged={publishScreenContext ? onCellValueChangedWithCtx : handleCellValueChanged}
+        onCellValueChanged={onCellValueChangedWithCtx}
         singleClickEdit={singleClickEdit}
         suppressClickEdit={false}
         stopEditingWhenCellsLoseFocus={stopEditingWhenCellsLoseFocus}
