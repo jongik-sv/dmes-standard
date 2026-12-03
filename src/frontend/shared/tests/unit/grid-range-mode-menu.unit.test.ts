@@ -86,7 +86,23 @@ const rangeCells = () =>
   Array.from(document.querySelectorAll(".ag-center-cols-container .cm-grid-range-cell")).map(
     (el) => `${el.closest(".ag-row")!.getAttribute("row-index")}:${el.getAttribute("col-id")}`,
   );
-const textSelectable = () => document.querySelector(".ag-selectable") !== null;
+// 셀 글자 끌어 고르기가 복사를 맡는가 — 두 칸에 걸친 선택을 복사했을 때 그리드(grid-copy.ts)가 글을 넣는지로 본다.
+const textCopies = () => {
+  const range = document.createRange();
+  range.setStart(cell(0, "name"), 0);
+  range.setEnd(cell(1, "name"), cell(1, "name").childNodes.length);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const setData = vi.fn();
+  const event = new Event("copy", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", { value: { setData, getData: () => "" } });
+  act(() => {
+    cell(0, "name").dispatchEvent(event);
+  });
+  selection.removeAllRanges();
+  return setData.mock.calls.length > 0;
+};
 async function mouse(el: HTMLElement, type: string) {
   await act(async () => {
     el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === "mouseup" ? 0 : 1 }));
@@ -126,7 +142,7 @@ describe("「엑셀식 복사·붙여넣기」 스위치", () => {
     await openMenu();
     expect(tid("grid-range-mode-item")!.getAttribute("aria-label")).toBe("엑셀식 복사·붙여넣기 꺼짐");
     expect(switchOn()).toBe(false);
-    expect(textSelectable()).toBe(true);
+    expect(textCopies()).toBe(true);
     await drag([0, "name"], [1, "qty"]);
     expect(rangeCells()).toEqual([]);
   });
@@ -136,7 +152,7 @@ describe("「엑셀식 복사·붙여넣기」 스위치", () => {
     await toggle();
     expect(tid("grid-settings-dropdown")).not.toBeNull();
     expect(switchOn()).toBe(true);
-    expect(textSelectable()).toBe(false);
+    expect(textCopies()).toBe(false);
     await drag([0, "name"], [1, "qty"]);
     expect(rangeCells().sort()).toEqual(["0:name", "0:qty", "1:name", "1:qty"]);
     expect(JSON.parse(localStorage.getItem(gridOptsKey("u1", "scr-rm", "g"))!)).toMatchObject({ rangeMode: true });
@@ -144,7 +160,7 @@ describe("「엑셀식 복사·붙여넣기」 스위치", () => {
     await remount(panel(gridEl()));
     await openMenu();
     expect(switchOn()).toBe(true);
-    expect(textSelectable()).toBe(false);
+    expect(textCopies()).toBe(false);
   });
 
   it("자동 설정 저장 값과 같은 키에 있어도 서로 지우지 않는다", async () => {
@@ -162,7 +178,7 @@ describe("「엑셀식 복사·붙여넣기」 스위치", () => {
     await toggle();
     expect(switchOn()).toBe(false);
     expect(rangeCells()).toEqual([]);
-    expect(textSelectable()).toBe(true);
+    expect(textCopies()).toBe(true);
     await drag([0, "name"], [1, "qty"]);
     expect(rangeCells()).toEqual([]);
   });
@@ -314,6 +330,6 @@ describe("칸 우클릭 메뉴 — 엑셀식 복사·붙여넣기가 켜진 그�
     await click(tid("grid-cell-menu-range-mode"));
     await wait(60);
     expect(tid("grid-cell-menu")).toBeNull();
-    expect(textSelectable()).toBe(true);
+    expect(textCopies()).toBe(true);
   });
 });

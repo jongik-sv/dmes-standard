@@ -274,7 +274,7 @@ export interface AgDataGridProps {
    * - Ctrl/Cmd+V 는 범위 왼쪽 위 칸부터 붙인다(엑셀 TSV·큰따옴표 칸을 읽는다). 붙일 글이 1칸이면 범위 전체를 채운다. 표 끝을 넘는 행·열은
    *   버리고(행을 만들지 않는다) `onRangePaste` 로 알린다. 편집할 수 없는 칸은 건너뛴다.
    * - 여러 칸 범위에서 Delete·Backspace 는 편집 가능한 칸을 비운다. 한 칸이면 예전처럼 편집을 연다.
-   * - 셀 글자 끌어 고르기(enableCellTextSelection)는 끈다 — 끌기는 범위 고르기다.
+   * - 셀 글자 끌어 고르기와 그 복사(grid-copy.ts)는 쓰지 않는다 — 끌기는 범위 고르기다.
    * 값은 사용자가 칸을 고친 것과 같은 경로(행 수정 표시·검증·`onCellValueChanged`/`onCellValuesChanged`)로 들어간다.
    */
   cellRangeClipboard?: boolean;

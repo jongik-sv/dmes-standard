@@ -41,6 +41,23 @@ async function render(props: Record<string, unknown>) {
 
 const cell = (rowIndex: number, colId: string) =>
   container.querySelector(`.ag-center-cols-container [row-index="${rowIndex}"] [col-id="${colId}"]`) as HTMLElement;
+// 셀 글자 끌어 고르기가 복사를 맡는가 — 두 칸에 걸친 선택을 복사했을 때 그리드(grid-copy.ts)가 글을 넣는지로 본다.
+const textCopies = () => {
+  const range = document.createRange();
+  range.setStart(cell(0, "name"), 0);
+  range.setEnd(cell(1, "name"), cell(1, "name").childNodes.length);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const setData = vi.fn();
+  const event = new Event("copy", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", { value: { setData, getData: () => "" } });
+  act(() => {
+    cell(0, "name").dispatchEvent(event);
+  });
+  selection.removeAllRanges();
+  return setData.mock.calls.length > 0;
+};
 const rangeCells = () =>
   Array.from(container.querySelectorAll(".ag-center-cols-container .cm-grid-range-cell")).map(
     (el) => `${el.closest(".ag-row")!.getAttribute("row-index")}:${el.getAttribute("col-id")}`,
@@ -132,7 +149,7 @@ describe("AgDataGrid cellRangeClipboard — 범위 고르기", () => {
     await drag([0, "name"], [1, "op"]);
     expect(rangeCells()).toEqual([]);
     expect(sink()).toBeNull();
-    expect(container.querySelector(".ag-root.ag-selectable, .ag-selectable")).not.toBeNull();
+    expect(textCopies()).toBe(true);
   });
 });
 

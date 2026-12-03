@@ -448,8 +448,8 @@ body > .ag-popup {
 }
 
 /* ★셀 텍스트 드래그 선택·복사 항상 허용 (2026-08-07 사용자 요구).
-   AgDataGrid 가 enableCellTextSelection 을 항상 켜지만, 테마/편집 상태에 따라
-   user-select:none 이 다시 걸리는 경로가 있어 CSS 로 못을 박는다. 헤더는 제외(드래그 리사이즈 방해). */
+   ag-grid 옵션 enableCellTextSelection 은 끈다 — 켜면 칸마다 감싸개 두 겹이 생겨 스크롤이 느려진다(2026-12-02 실측).
+   선택은 이 CSS 가 연다. 여러 칸 복사의 칸 구분은 AgDataGrid onCopy(grid-copy.ts)가 만든다. 헤더는 제외(드래그 리사이즈 방해). */
 .cm-data-grid .ag-cell,
 .cm-data-grid .ag-cell-value,
 .cm-data-grid .ag-cell-wrapper {
@@ -457,7 +457,9 @@ body > .ag-popup {
   -webkit-user-select: text;
 }
 /* 체크박스 선택 컬럼은 드래그 선택 대상이 아니다(클릭 전용). */
-.cm-data-grid .ag-cell[col-id="ag-Grid-SelectionColumn"] {
+.cm-data-grid .ag-cell[col-id="ag-Grid-SelectionColumn"],
+/* 행 끌기 손잡이 — enableCellTextSelection 을 끄면 ag-grid 가 손잡이 누르기를 막지 않으므로 행을 끄는 동안 글자가 골라지지 않게 한다. */
+.cm-data-grid .ag-row-drag {
   user-select: none;
   -webkit-user-select: none;
 }
