@@ -119,7 +119,7 @@ export function runMenuCommand(cmd: string, deps: { items: PortalShellMenuItem[]
 export async function runTurn(q: string, deps: TurnDeps): Promise<TurnOutcome> // step·runCode·runMenu·describe·confirm·signal 주입
 ```
 - [ ] 시험: 메뉴 명령(list·find·help·open, 없는 화면, 권한 없는 화면, 같은 이름 여럿)
-- [ ] 시험: 반복(글 → 끝, 도구 → 결과 → 글, 8번에서 멈춤, 깨진 인자 → 오류 결과, 실행 오류 → `error:true`, 결과 4,000자 자르기, abort 뒤 응답 버림, 코드가 던지면 `discard`, 20칸 초과 확인·거절, 고친 값 있으면 첫 `setCond`/`search` 전에 한 번 확인)
+- [ ] 시험: 반복(글 → 끝, 도구 → 결과 → 글, 8번에서 멈춤, 깨진 인자 → 오류 결과, 실행 오류 → `error:true`, 결과 4,000자 자르기, abort 뒤 응답 버림, 코드가 던지면 `discard`, 20칸 초과 확인·거절, 고친 값 있으면 첫 `setCond`/`search` 전에 한 번 확인, 지난 대화는 최근 10번 글 + 최근 3번 코드·결과)
 - [ ] 구현, lint·tsc, 커밋
 
 ## Task 7: 시험 화면 준비

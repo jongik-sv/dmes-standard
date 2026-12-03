@@ -105,6 +105,26 @@ export interface PortalShellPopout {
   onError?: (error: unknown) => void;
 }
 
+/** 옆 칸이 보는 탭 한 개. */
+export interface PortalShellSidePanelTab {
+  id: string;
+  pageId: string;
+  title: string;
+  /** 화면을 불러오는 중인가. */
+  loading: boolean;
+}
+
+/** 업무 화면 오른쪽 옆 칸(AI 채팅창 등) — {@link PortalShellProps.sidePanel}. 열림과 폭은 호출부가 갖는다. */
+export interface PortalShellSidePanel {
+  /** 머리 단추 글자. */
+  label: string;
+  icon?: ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  /** 옆 칸 내용. 닫혀 있어도 그린다(보이지만 않는다). */
+  render: (ctx: { activeTabId: string | null; tabs: PortalShellSidePanelTab[] }) => ReactNode;
+}
+
 export interface PortalShellProps {
   appName: string;
   menu: PortalShellMenuResponse;
@@ -166,6 +186,11 @@ export interface PortalShellProps {
    * 미지정이면 기존 동작·DOM 그대로다(사용자 확인 요청·리스너도 추가하지 않는다).
    */
   widgetDock?: PortalShellWidgetDock;
+  /**
+   * 업무 화면 오른쪽 옆 칸. 지정하면 머리에 여닫는 단추, 본문 세 번째 칸에 내용을 그린다. 닫으면 숨기기만 해 내용이 유지되고,
+   * 탭 전체 화면 중에는 숨긴다. 미지정이면 기존 동작·DOM 그대로다.
+   */
+  sidePanel?: PortalShellSidePanel;
   /** 탭 우클릭 '새 창으로 분리'. 미지정이면 항목을 숨긴다. */
   popout?: PortalShellPopout;
   /** 탭 우클릭 '새 탭으로 하나 더 열기' 를 켠다. 미지정이면 항목을 숨긴다. */
@@ -259,6 +284,7 @@ export function PortalShell({
   onReorderStartPages,
   onUsageSegments,
   widgetDock,
+  sidePanel,
   popout,
   allowDuplicateTabs = false,
 }: PortalShellProps) {
@@ -739,6 +765,21 @@ export function PortalShell({
   const openDockWidget = dock.open;
   const handleOpenDockWidget = useCallback((widgetId: string) => void openDockWidget(widgetId), [openDockWidget]);
 
+  const sidePanelTabs = useMemo(
+    () => tabs.map((t) => ({ id: t.id, pageId: t.pageId, title: t.title, loading: t.isLoading })),
+    [tabs]
+  );
+  const dockTools = isWidgetDockEnabled ? (
+    <DockToolsMenu
+      entries={dockEntries}
+      windows={dockShownWindows}
+      loaded={dock.loaded}
+      registryStatus={dockRegistryStatus}
+      onOpen={handleOpenDockWidget}
+      triggerRef={dockToolsRef}
+    />
+  ) : undefined;
+
   return (
     <AppShell
       className={isTabFullscreen ? "portal-shell portal-shell--tab-fullscreen" : "portal-shell"}
@@ -755,16 +796,23 @@ export function PortalShell({
             if (homeTabId && resolvedHomePageId) navigateToTab(homeTabId, resolvedHomePageId);
           }}
           toolsSlot={
-            isWidgetDockEnabled ? (
-              <DockToolsMenu
-                entries={dockEntries}
-                windows={dockShownWindows}
-                loaded={dock.loaded}
-                registryStatus={dockRegistryStatus}
-                onOpen={handleOpenDockWidget}
-                triggerRef={dockToolsRef}
-              />
-            ) : undefined
+            sidePanel ? (
+              <>
+                {dockTools}
+                <button
+                  type="button"
+                  className="portal-shell__side-toggle"
+                  aria-pressed={sidePanel.open}
+                  onClick={sidePanel.onToggle}
+                  data-testid="portal-side-panel-toggle"
+                >
+                  {sidePanel.icon}
+                  <span>{sidePanel.label}</span>
+                </button>
+              </>
+            ) : (
+              dockTools
+            )
           }
         />
       </AppShell.Header>
@@ -840,6 +888,16 @@ export function PortalShell({
               </div>
             </div>
           </div>
+          {sidePanel && (
+            <aside
+              className="portal-shell__side-panel"
+              aria-label={sidePanel.label}
+              style={sidePanel.open ? undefined : { display: "none" }}
+              data-testid="portal-side-panel"
+            >
+              {sidePanel.render({ activeTabId, tabs: sidePanelTabs })}
+            </aside>
+          )}
         </div>
       </AppShell.Main>
       <FavoriteFolderPickerModal
