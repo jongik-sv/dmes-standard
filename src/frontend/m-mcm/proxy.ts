@@ -83,6 +83,8 @@ const RBAC_POLICY: RbacPolicyConfig = {
     "/api/mcm/oasis/widgetData/run", // 쿼리 위젯 실행 — defId 만 받는다
     "/api/mcm/oasis/widgetExt/", // 환율·날씨
     "/api/mcm/oasis/widgetChat/", // AI 챗봇(본인 대화)
+    // 포털 AI 채팅창(info·step) — 실제 허용은 서버가 dmes.ai-panel.allowed-users 로 본다. BE EndpointPermissionFilter 의 "aipanel/" 와 동기화.
+    "/api/mcm/oasis/aiPanel/",
     "/api/mcm/oasis/widgetMemo/", // 메모장 위젯 개인 메모(본인 메모, load·save)
     // 미디어 파일 내려받기는 접두가 아니라 아래 authOnlyReadPatterns 로 연다(REST 신경로라 접두 뒤에 임의 BE 경로를 붙일 수 있다).
     // 포털 홈 공지 목록(noticeBoard, 10-07 mls→mcm 이전) — 로그인한 모든 사용자. 서비스가 현재 사용자 역할로 게시 대상을 거른다

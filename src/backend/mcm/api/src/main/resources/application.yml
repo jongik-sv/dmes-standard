@@ -212,6 +212,18 @@ dmes:
       # 남용 막기(메모리·인스턴스마다 따로 센다). 하루 상한은 서울 날짜 기준, 도구 반복 포함 LLM 호출마다 1.
       daily-call-limit: 200      # 사용자별 하루 LLM 호출 수 상한 — 넘으면 「오늘 AI 챗봇 사용 한도(n회)를 모두 썼습니다」
       user-history-limit: 300    # 사용자별 저장 대화 기록 수(모든 인스턴스 합계) — 넘으면 가장 오래된 것부터 지운다
+  # ── 포털 AI 채팅창(설계 2026-12-03-ai-chat-panel §7) ──
+  # 위젯 챗봇(dmes.widget.llm)과 따로 둔다. OpenAI 호환 서버만 쓴다. base-url·model 이 비면 켜도 꺼진 것과 같다([AI] 단추가 안 보인다).
+  ai-panel:
+    enabled: ${AI_PANEL_ENABLED:false}
+    base-url: ${AI_PANEL_BASE_URL:}          # OpenAI 호환 서버 주소(예: http://host:8080/v1)
+    model: ${AI_PANEL_MODEL:}
+    api-key: ${AI_PANEL_API_KEY:}            # 키는 환경변수로만 넣는다(toString·로그는 「설정됨」만 찍는다). 필요 없으면 비운다
+    max-tokens: 4096
+    timeout-sec: 60                          # AI 호출 한 번의 읽기 시간 제한
+    allowed-users: ${AI_PANEL_ALLOWED_USERS:} # 쉼표로 나눈 사용자 ID. 비우면 아무도 못 씀, * 는 모두
+    daily-limit: ${AI_PANEL_DAILY_LIMIT:500}  # 사용자별 하루(서울 날짜) AI 호출 수. 메모리·인스턴스마다 따로 센다
+    thinking-param: ${AI_PANEL_THINKING_PARAM:true} # 생각 켬·끔 칸(chat_template_kwargs)을 보낼지 — 이 칸을 모르는 서버면 false
   # ── 예약 작업(docs/superpowers/specs/2026-10-08-job-scheduler-design.md §4.7) ──
   # MCM 앱만 server.enabled=true — 매분 판정·선점·모듈 호출·관리 화면. 모듈 앱(mdm 등)은 접수(/internal/job/run)만 한다.
   # modules.<모듈>.base-url 은 MCM 이 모듈을 부르는 주소이다. 기본값은 기존 <모듈>_WAS_URL 환경 변수 관례와 로컬 포트(워크트리 서버는 환경 변수로 덮어쓴다).

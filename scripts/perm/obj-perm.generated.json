@@ -1,4 +1,11 @@
 {
+  "aiPanel": {
+    "btn": [
+      "info",
+      "step"
+    ],
+    "popup": []
+  },
   "auditLog": {
     "btn": [
       "period",

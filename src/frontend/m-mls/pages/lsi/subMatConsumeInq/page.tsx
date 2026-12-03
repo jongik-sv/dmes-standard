@@ -19,13 +19,13 @@ import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryState } from "@dk-oasis/shared/portal-shell";
 import {
-  M30_CONSUMPTION_ROWS,
   M30_CONSUMPTION_TOTAL,
   M30_CSM_TP_OPTIONS,
   M30_KND_TP_OPTIONS,
   M30_LOC_OPTIONS,
   type M30Row,
 } from "../_data/m30-mock-data";
+import { M30_CONSUMPTION_DEMO_ROWS } from "../_data/m30-consumption-demo";
 import {
   ToneBadge,
   formatNumber,
@@ -188,7 +188,7 @@ export default function SubMatConsumeInqPage() {
 
   const rows = useMemo(
     () =>
-      filterRows(M30_CONSUMPTION_ROWS, applied).map((row) => ({
+      filterRows(M30_CONSUMPTION_DEMO_ROWS, applied).map((row) => ({
         ...row,
         ...edits[String(row.csmDocNo)],
       })),
@@ -361,6 +361,7 @@ export default function SubMatConsumeInqPage() {
               columnSizing="fixed"
               highlightedRowKey={selectedDocNo}
               onRowClick={handleRowClick}
+              acceptScreenApply
               onCellValueChanged={handleCellChange}
               pinnedBottomRows={pinnedBottomRows}
             />

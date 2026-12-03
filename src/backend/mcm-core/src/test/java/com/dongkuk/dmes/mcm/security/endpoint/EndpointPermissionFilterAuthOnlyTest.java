@@ -102,6 +102,26 @@ class EndpointPermissionFilterAuthOnlyTest {
         assertThat(chain.getRequest()).isSameAs(request);
     }
 
+    /** 포털 AI 채팅창 — 로그인한 사용자 누구나 경로는 열려 있고 실제 허용은 AiPanelService(allowed-users)가 본다. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/oasis/aiPanel/info",
+            "/oasis/aiPanel/step",
+            "/mcm/oasis/aiPanel/step",
+            "/api/mcm/oasis/aiPanel/info",
+            "/api/mcm/oasis/aiPanel/step"
+    })
+    void 메뉴_권한이_없어도_AI_채팅창은_통과한다(String uri) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(chain.getRequest()).isSameAs(request);
+    }
+
     @Test
     void 면제_목록에_없는_secFavorite_save_는_권한이_없으면_403() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oasis/secFavorite/save");

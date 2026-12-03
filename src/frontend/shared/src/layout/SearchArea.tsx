@@ -9,6 +9,7 @@ import {
   SearchFieldPairContext,
   useSearchDefaultsController,
 } from "./search-defaults/area";
+import { useSearchScreenOps } from "./use-search-screen-ops";
 import { SearchSettings } from "./search-defaults/SearchSettings";
 
 /** onSearch 를 부른 이유 — autoSearch 가 부르면 "auto", 사용자 조회(Enter)는 인자 없이 부른다. */
@@ -87,6 +88,7 @@ export function SearchArea({ children, onSearch, autoSearch = false, defaults = 
     onSearch,
     rootRef,
   });
+  useSearchScreenOps({ api: defaultsApi, onSearch, rootRef });
   const paired = pairRangeChildren(children);
 
   if (onSearch) {

@@ -4,10 +4,15 @@ import com.dongkuk.dmes.mcm.widget.chat.WidgetLlmProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -18,8 +23,10 @@ import org.springframework.web.client.RestClientResponseException;
  *   <li>{@code POST {base-url}/chat/completions}, 키가 있을 때만 {@code Authorization: Bearer}.</li>
  *   <li>본문 {@code model·max_tokens·messages(system 먼저)·tools([{type:function, function:{name,description,parameters}}])}.</li>
  *   <li>도구 호출은 {@code choices[0].message.tool_calls}(arguments 는 JSON 문자열), 결과는 호출마다 {@code role=tool·tool_call_id} 메시지.</li>
+ *   <li>{@link LlmOptions#thinking()} 을 줄 때만 {@code chat_template_kwargs.enable_thinking} 을 더한다 — 이 칸을 모르는 서버에 보내지 않는다.</li>
+ *   <li>arguments 가 깨졌으면 원문을 {@link LlmToolCall#invalidArguments()} 에 남기고 입력은 빈 값으로 둔다.</li>
  * </ul>
- * 오류·시간 초과는 {@link LlmException}(HTTP 상태만). 키·프롬프트는 예외·로그에 넣지 않는다.
+ * 오류는 {@link LlmException}(HTTP 상태만), 읽기 시간 초과는 {@link LlmTimeoutException}. 키·프롬프트는 예외·로그에 넣지 않는다.
  */
 public class OpenAiCompatibleLlmClient implements LlmClient {
 
@@ -31,19 +38,60 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
     private final String apiKey;
 
     /**
+     * 설정 종류(위젯 챗봇·AI 채팅창)와 무관한 연결 설정. {@link #toString()} 은 키를 보이지 않는다.
+     *
+     * @param baseUrl   서버 주소(끝 {@code /} 는 뗀다)
+     * @param model     모델 이름
+     * @param apiKey    키(빈 값이면 Authorization 헤더를 보내지 않는다)
+     * @param maxTokens 답 최대 토큰(0 이하면 1024)
+     */
+    public record Settings(String baseUrl, String model, String apiKey, int maxTokens) {
+
+        public Settings {
+            baseUrl = baseUrl == null ? "" : LlmJson.trimSlash(baseUrl);
+            model = model == null ? "" : model.trim();
+            apiKey = apiKey == null ? "" : apiKey.trim();
+            maxTokens = maxTokens > 0 ? maxTokens : 1024;
+        }
+
+        @Override
+        public String toString() {
+            return "Settings{baseUrl=" + baseUrl + ", model=" + model
+                    + ", apiKey=" + (apiKey.isEmpty() ? "(없음)" : "(설정됨)") + ", maxTokens=" + maxTokens + "}";
+        }
+    }
+
+    /**
      * @param builder 요청 팩토리(시간 제한)가 이미 걸린 빌더 — 이 생성자는 팩토리를 건드리지 않는다.
      * @param props   base-url·model 필수(없으면 {@code WidgetChatConfig} 가 가짜로 대신한다)
      */
     public OpenAiCompatibleLlmClient(RestClient.Builder builder, WidgetLlmProperties props) {
-        this.http = builder.baseUrl(LlmJson.trimSlash(props.getBaseUrl() == null ? "" : props.getBaseUrl())).build();
-        this.model = props.getModel() == null ? "" : props.getModel().trim();
-        this.maxTokens = props.getMaxTokens() > 0 ? props.getMaxTokens() : 1024;
-        this.apiKey = props.getApiKey() == null ? "" : props.getApiKey().trim();
+        this(builder, new Settings(props.getBaseUrl(), props.getModel(), props.getApiKey(), props.getMaxTokens()));
+    }
+
+    /**
+     * @param builder  요청 팩토리(시간 제한)가 이미 걸린 빌더 — 이 생성자는 팩토리를 건드리지 않는다.
+     * @param settings 연결 설정
+     */
+    public OpenAiCompatibleLlmClient(RestClient.Builder builder, Settings settings) {
+        this.http = builder.baseUrl(settings.baseUrl()).build();
+        this.model = settings.model();
+        this.maxTokens = settings.maxTokens();
+        this.apiKey = settings.apiKey();
     }
 
     @Override
     public LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools) {
-        String body = LlmJson.write(requestBody(systemPrompt, messages, tools));
+        return chat(systemPrompt, messages, tools, null);
+    }
+
+    @Override
+    public LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools, LlmOptions options) {
+        ObjectNode request = requestBody(systemPrompt, messages, tools);
+        if (options != null && options.thinking() != null) {
+            request.putObject("chat_template_kwargs").put("enable_thinking", options.thinking().booleanValue());
+        }
+        String body = LlmJson.write(request);
         String response;
         try {
             RestClient.RequestBodySpec spec = http.post().uri("/chat/completions")
@@ -54,9 +102,19 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         } catch (RestClientResponseException e) {
             throw new LlmException(PROVIDER + " HTTP " + e.getStatusCode().value());
         } catch (RestClientException e) {
-            throw new LlmException(PROVIDER + " 호출 실패(" + e.getClass().getSimpleName() + ")");
+            if (isReadTimeout(e)) throw new LlmTimeoutException(PROVIDER + " 시간 초과");
+            String kind = PROVIDER + " 호출 실패(" + e.getClass().getSimpleName() + ")";
+            throw e instanceof ResourceAccessException ? new LlmConnectException(kind) : new LlmException(kind);
         }
         return parse(response);
+    }
+
+    private static boolean isReadTimeout(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof HttpConnectTimeoutException) return false;
+            if (t instanceof HttpTimeoutException || t instanceof SocketTimeoutException) return true;
+        }
+        return false;
     }
 
     private ObjectNode requestBody(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools) {
@@ -130,13 +188,20 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
                 JsonNode fn = tc.path("function");
                 String id = tc.path("id").asText("");
                 if (id.isBlank()) id = "call_" + i; // 일부 호환 서버는 id 를 주지 않는다 — 만들어 쓴다
-                JsonNode args = fn.path("arguments");
-                calls.add(new LlmToolCall(id, fn.path("name").asText(),
-                        args.isObject() ? LlmJson.toMap(args) : LlmJson.parseObject(args.asText(""))));
+                calls.add(toolCall(id, fn.path("name").asText(), fn.path("arguments")));
             }
         }
         String stop = choice.hasNonNull("finish_reason") ? choice.get("finish_reason").asText() : null;
         // 원본 message 는 되돌리지 않는다(assistantMessage 참고).
         return new LlmReply(text, calls, stop, null);
+    }
+
+    /** arguments 는 JSON 문자열이거나(표준) 객체다(일부 호환 서버). 없으면 빈 입력, 그 밖이거나 깨졌으면 원문을 남긴다. */
+    private static LlmToolCall toolCall(String id, String name, JsonNode args) {
+        if (args.isObject()) return new LlmToolCall(id, name, LlmJson.toMap(args));
+        if (args.isMissingNode() || args.isNull()) return new LlmToolCall(id, name, Map.of());
+        String raw = args.isTextual() ? args.asText() : args.toString();
+        Map<String, Object> input = args.isTextual() ? LlmJson.parseObjectOrNull(raw) : null;
+        return input == null ? new LlmToolCall(id, name, Map.of(), raw) : new LlmToolCall(id, name, input);
     }
 }

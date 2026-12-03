@@ -47,14 +47,12 @@ import {
   isRangeColumnId,
   moveRangeEnd,
   parseTsv,
-  pasteCellText,
-  resolveChoice,
   planPaste,
   type GridRangePasteResult,
   type RangeBox,
 } from "./grid-range-clipboard";
 import type { AgDataGridProps } from "./grid-types";
-import { SelectCellEditor } from "./cell-editors";
+import { readCellText } from "./grid-cell-text";
 
 /** 숨은 textarea 의 data-testid. */
 export const GRID_CLIPBOARD_SINK_TESTID = "grid-clipboard-sink";
@@ -394,41 +392,14 @@ export function useGridRangeClipboard(opts: UseGridRangeClipboardOptions) {
     };
 
     // ── 값 쓰기 ──
-    /** 고르기 목록 편집기(SelectCellEditor·agSelectCellEditor) 칸의 목록 — 편집을 열 때와 같은 cellEditorParams 로 그 행의 목록을 얻는다. 그 밖의 칸은 null. */
-    const selectOptions = (colDef: ReturnType<Column["getColDef"]>, node: IRowNode, column: Column): { value: string; label?: string }[] | null => {
-      const editor = colDef.cellEditor;
-      if (editor !== SelectCellEditor && editor !== "agSelectCellEditor") return null;
-      const raw = colDef.cellEditorParams;
-      const params = (typeof raw === "function" ? raw({ data: node.data, node, colDef, column, api, context: api.getGridOption("context") }) : raw) as
-        | { options?: { value: string; label?: string }[]; values?: unknown[] }
-        | undefined;
-      if (params?.options) return params.options;
-      if (params?.values) return params.values.map((v) => ({ value: String(v), label: colDef.refData?.[String(v)] }));
-      return null;
-    };
     /** 칸 하나에 글자를 쓴다(text=null 이면 지우기). 쓴 칸이면 바뀐 내용, 건너뛰면 "skip". */
     const writeCell = (node: IRowNode, column: Column, text: string | null) => {
       if (!node.data || node.rowPinned || !column.isCellEditable(node)) return "skip" as const;
       const colDef = column.getColDef();
       const oldValue = api.getCellValue({ rowNode: node, colKey: column });
-      const parser = colDef.valueParser;
-      // ag-grid 편집기와 같은 값 경로 — 열의 valueParser(데이터형 파서 포함)로 글자를 값으로 읽는다. 지우기는 ag-grid Delete 처럼 빈 글자를 읽은 값(없으면 null).
-      const parse = (newValue: unknown) =>
-        typeof parser === "function"
-          ? parser({ node, data: node.data, oldValue, newValue, colDef, column, api, context: api.getGridOption("context") } as Parameters<typeof parser>[0])
-          : newValue;
-      let pasteText = text == null ? null : pasteCellText(text, colDef.refData);
-      if (pasteText != null) {
-        // 고르기 목록 칸은 목록 값(또는 라벨)만 받는다 — 편집기로 넣을 수 없는 값을 붙여넣기로 넣지 않는다.
-        const options = selectOptions(colDef, node, column);
-        if (options) {
-          const picked = resolveChoice(pasteText, options);
-          if (picked === undefined) return "skip" as const;
-          pasteText = picked;
-        }
-      }
-      const value: unknown = pasteText == null ? (typeof parser === "function" ? (parse("") ?? null) : null) : parse(pasteText);
-      if (typeof value === "number" && Number.isNaN(value)) return "skip" as const;
+      const read = readCellText(api, node, column, text);
+      if (!read.ok) return "skip" as const;
+      const { value } = read;
       const changed = node.setDataValue(column, value, GRID_RANGE_EDIT_SOURCE);
       if (!changed) return null;
       const data = node.data as Record<string, unknown>;

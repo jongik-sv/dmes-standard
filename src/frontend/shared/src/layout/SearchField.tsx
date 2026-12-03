@@ -89,10 +89,11 @@ function useSearchDefaultsRegistration(props: {
   defaultKey?: string;
   defaultable: boolean;
   dependsOn?: string;
+  disabled: boolean;
 }): ((value: string) => void) | undefined {
   const api = useContext(SearchDefaultsAreaContext);
   const pair = useContext(SearchFieldPairContext);
-  const { label, name, meta, type, value, onChange, options, hasChildren, defaultKey, defaultable, dependsOn } = props;
+  const { label, name, meta, type, value, onChange, options, hasChildren, defaultKey, defaultable, dependsOn, disabled } = props;
 
   const ownKey = defaultKey || name || null;
   const fieldKey = ownKey ?? (pair?.role === "to" && pair.partnerKey ? `${pair.partnerKey}~to` : null);
@@ -113,6 +114,8 @@ function useSearchDefaultsRegistration(props: {
       options: type === "select" || type === "radio" ? options : undefined,
       pair: pair ? { role: pair.role, partnerKey: pair.partnerKey } : undefined,
       dependsOn,
+      custom: hasChildren,
+      disabled,
     };
     if (!handleRef.current) {
       handleRef.current = {
@@ -171,6 +174,7 @@ export function SearchField({
     defaultKey,
     defaultable,
     dependsOn,
+    disabled,
   });
   // 아래 내장 입력은 감싼 onChange(사용자가 고친 칸 표시)를 쓴다.
   const onChange = handleChange;

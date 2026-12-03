@@ -72,6 +72,10 @@ export interface SearchDefaultsFieldInfo {
   pair?: { role: "from" | "to"; partnerKey: string | null };
   /** 기준 칸 키(scope 접두 없음) — 그 칸 값이 바뀌면 이 칸을 비우고 기본값으로 다시 채운다. */
   dependsOn?: string;
+  /** 화면이 children 으로 직접 그린 칸인가 — 밖(화면 조작)에서 값을 넣지 않는다. */
+  custom?: boolean;
+  /** 입력을 막은 칸인가. */
+  disabled?: boolean;
 }
 
 /** SearchField 가 등록하는 칸 하나. info·getValue·setValue 는 렌더마다 최신으로 바뀐다. */
@@ -91,6 +95,8 @@ export interface SearchDefaultsAreaApi {
   listFields: () => Array<SearchDefaultsFieldInfo & { storageKey: string }>;
   /** 등록된 칸의 지금 값(저장 키별). 「지금 조건을 기본값으로」 가 쓴다. */
   readValues: () => Record<string, string>;
+  /** 칸 하나에 값을 넣는다(저장 키). 사용자가 고친 칸으로 본다 — 늦게 오는 기본값이 덮지 않는다. 화면 조작(screen-ops)이 쓴다. */
+  setFieldValue: (key: string, value: string) => void;
   /**
    * 지금 저장된 규칙을 다시 넣는다(설정 저장 직후). 조회는 하지 않는다. keys(저장 키)를 주면 그 칸과 기간 짝 상대 칸만 넣는다 —
    * 규칙을 바꾸지 않은 칸의 지금 입력을 덮지 않게.
@@ -610,6 +616,12 @@ export function useSearchDefaultsController(opts: UseSearchDefaultsControllerOpt
         const out: Record<string, string> = {};
         for (const [key, h] of handlesRef.current) out[key] = h.getValue();
         return out;
+      },
+      setFieldValue(key, value) {
+        const h = handlesRef.current.get(key);
+        if (!h) return;
+        h.touched = true;
+        h.setValue(value);
       },
       applyNow(keys) {
         if (!optsRef.current.enabled || offRef.current) return;

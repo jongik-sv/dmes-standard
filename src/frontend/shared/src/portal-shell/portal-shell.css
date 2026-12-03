@@ -39,6 +39,50 @@
   min-width: 0;
 }
 
+/* 업무 화면 오른쪽 옆 칸(sidePanel) — 폭은 내용이 정한다. */
+.portal-shell__side-panel {
+  flex: 0 0 auto;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.portal-shell--tab-fullscreen .portal-shell__side-panel {
+  display: none !important;
+}
+
+.portal-shell__side-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--shell-header-fg);
+  font: inherit;
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.portal-shell__side-toggle:hover,
+.portal-shell__side-toggle[aria-pressed="true"] {
+  background-color: var(--shell-header-control-bg);
+  border-color: var(--shell-header-control-border);
+}
+
+.portal-shell__side-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.portal-shell__side-toggle svg {
+  color: var(--shell-header-muted);
+}
+
 .portal-shell__content-wrapper {
   flex: 1;
   display: flex;

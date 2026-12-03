@@ -17,4 +17,13 @@ public interface LlmClient {
      * @param tools        모델에게 줄 도구(없으면 빈 목록)
      */
     LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools);
+
+    /**
+     * 선택 사항을 함께 주는 호출. 기본 구현은 옵션을 무시한다(옵션을 모르는 공급자).
+     *
+     * @param options 호출 선택 사항(null 이면 없음)
+     */
+    default LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools, LlmOptions options) {
+        return chat(systemPrompt, messages, tools);
+    }
 }
