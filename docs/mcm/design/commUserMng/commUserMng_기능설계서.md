@@ -37,7 +37,7 @@ moduleGroup: csa
 |---|---|---|
 | moduleId | mcm — 한글명 **"공통관리"** | 01 A.1 |
 | moduleGroup | csa — 한글명 **"시스템관리"** | 01 A.2 (사용자 결정 등재) |
-| 메뉴 계층 | 공통관리 (mcm) > 권한관리 (cmc) > 사용자 관리 (commUserMng) | 2026-12-03 시스템관리(csa)에서 이동. 화면 코드 경로는 csa/commUserMng 그대로 |
+| 메뉴 계층 | 공통관리 (mcm) > 시스템관리 (csa) > 사용자 관리 (commUserMng) | - |
 | mesModule | m-mcm | 01 A.4.5 (`m-{moduleId}`) |
 | 적용 명명 룰 | MES 단일 룰 | moduleId == `mpn` 아님 |
 | 화면식별자 (screenId) | commUserMng | 01 A.3 / A.4.1 (camelCase `{화면명}`) |

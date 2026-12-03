@@ -319,6 +319,26 @@ class CommTeamStdMngOasisServiceTest {
                 .as("이미 경로가 있는 FORM_URL 은 건드리지 않는다").isEqualTo("custom/commPermBench");
     }
 
+    @Test
+    @DisplayName("V38 뒤 V39 — 사용자 관리만 시스템관리(csa)로 돌아가고 나머지는 권한관리(cmc)에 남는다, 다시 돌려도 같다")
+    void v39OnFilledDb() throws IOException {
+        jdbc.update("INSERT INTO TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, USE_TP) VALUES ('commUserMng', '사용자 관리', 'mcm', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
+                + " VALUES ('commUserMng', '001', '사용자 관리', 'WEB', 'commUserMng', 'Y', 'Y', 'csa')");
+        String parentSql = "SELECT PARENT_MENU_ID FROM TB_MCM_SEC_MENU WHERE MENU_ID = ?";
+
+        runScript("db/migration/oracle/mcmapuser/V38__perm_menu_folder.sql");
+        assertThat(jdbc.queryForObject(parentSql, String.class, "commUserMng")).isEqualTo("cmc");
+        for (int i = 0; i < 2; i++) {
+            runScript("db/migration/oracle/mcmapuser/V39__user_menu_back.sql");
+        }
+
+        assertThat(jdbc.queryForObject(parentSql, String.class, "commUserMng")).isEqualTo("csa");
+        assertThat(jdbc.queryForObject(parentSql, String.class, "commTeamStdMng")).isEqualTo("cmc");
+        assertThat(jdbc.queryForObject("SELECT FORM_URL FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commUserMng'", String.class))
+                .isEqualTo("csa/commUserMng");
+    }
+
     private static void runScript(String resource) throws IOException {
         String sql = new ClassPathResource(resource).getContentAsString(StandardCharsets.UTF_8).lines()
                 .filter(l -> !l.strip().startsWith("--")).collect(Collectors.joining("\n"));
