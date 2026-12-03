@@ -28,11 +28,17 @@ public final class MetaRevTestSupport {
     }
 
     /** 도메인 한 행. CODE 면 STRING, 그 밖에는 NUMBER. 돌려주는 값은 DOMAIN_ID. */
-    public static long domain(JdbcTemplate jdbc, String stdName, String kind, Long parentId, String maruCodeId) {
-        jdbc.update("INSERT INTO TB_MDM_DOMAIN (DOMAIN_NAME, STD_NAME, DOMAIN_KIND, DATA_TYPE, PARENT_DOMAIN_ID, MARU_CODE_ID, VER) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, 0)",
-                stdName, stdName, kind, "CODE".equals(kind) ? "STRING" : "NUMBER", parentId, maruCodeId);
+    public static long domain(JdbcTemplate jdbc, String stdName, String kind, Long parentId) {
+        jdbc.update("INSERT INTO TB_MDM_DOMAIN (DOMAIN_NAME, STD_NAME, DOMAIN_KIND, DATA_TYPE, PARENT_DOMAIN_ID, VER) "
+                        + "VALUES (?, ?, ?, ?, ?, 0)",
+                stdName, stdName, kind, "CODE".equals(kind) ? "STRING" : "NUMBER", parentId);
         return jdbc.queryForObject("SELECT DOMAIN_ID FROM TB_MDM_DOMAIN WHERE STD_NAME = ?", Long.class, stdName);
+    }
+
+    /** 마루 코드를 가리키는 컬럼(D-162) — 도메인 없이 REF_KIND='CODE'·REF_TARGET. */
+    public static void codeColumn(JdbcTemplate jdbc, String physName, String maruCodeId) {
+        jdbc.update("INSERT INTO TB_MDM_COLUMN (COLUMN_NAME, PHYS_NAME, REF_KIND, REF_TARGET) VALUES (?, ?, 'CODE', ?)",
+                physName, physName, maruCodeId);
     }
 
     public static void column(JdbcTemplate jdbc, String physName, long domainId) {

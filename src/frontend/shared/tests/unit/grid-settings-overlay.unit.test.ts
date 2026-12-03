@@ -119,7 +119,7 @@ describe("GridPanel 밖 그리드의 설정 아이콘", () => {
     expect(overlay.contains(icon)).toBe(true);
     expect(icon.getAttribute("aria-label")).toBe("그리드 설정");
     await openMenu();
-    expect(menuItems()).toEqual(["컬럼 설정…", "자동 설정 저장", "설정 초기화…", "|", "엑셀 출력"]);
+    expect(menuItems()).toEqual(["엑셀식 복사·붙여넣기", "|", "컬럼 설정…", "자동 설정 저장", "설정 초기화…", "|", "엑셀 출력"]);
     expect(tid("grid-columns-button")).not.toBeNull();
     expect(tid("grid-autosave-item")).not.toBeNull();
     expect(tid("grid-reset-button")).not.toBeNull();
@@ -149,7 +149,7 @@ describe("GridPanel 밖 그리드의 설정 아이콘", () => {
   it("개인화가 없는(gridId·화면 없음, personalize={false}) 그리드는 [컬럼 원래대로] 와 엑셀 항목만 있다", async () => {
     await show(page(gridEl({ personalize: false })));
     await openMenu();
-    expect(menuItems()).toEqual(["컬럼 원래대로", "|", "엑셀 출력"]);
+    expect(menuItems()).toEqual(["엑셀식 복사·붙여넣기", "컬럼 원래대로", "|", "엑셀 출력"]);
     expect(tid("grid-columns-button")).toBeNull();
     expect(tid("grid-autosave-item")).toBeNull();
     expect(tid("grid-reset-button")).toBeNull();
@@ -174,11 +174,11 @@ describe("GridPanel 밖 그리드의 설정 아이콘", () => {
     expect(tid("grid-excel")!.hasAttribute("disabled")).toBe(true);
   });
 
-  it("대화 상자 안의 그리드는 엑셀 항목만 있는 아이콘을 단다(설정 창이 겹쳐 Esc·Tab 이 꼬이지 않게 개인화 항목은 뺀다)", async () => {
+  it("대화 상자 안의 그리드는 엑셀식 복사·붙여넣기·엑셀 항목만 있는 아이콘을 단다(설정 창이 겹쳐 Esc·Tab 이 꼬이지 않게 개인화 항목은 뺀다)", async () => {
     await show(page(createElement("div", { role: "dialog" }, gridEl())));
     expect(tid("grid-settings-overlay")).not.toBeNull();
     await openMenu();
-    expect(menuItems()).toEqual(["엑셀 출력"]);
+    expect(menuItems()).toEqual(["엑셀식 복사·붙여넣기", "|", "엑셀 출력"]);
     await click(tid("grid-excel"));
     expect(h.exportToExcel).toHaveBeenCalledTimes(1);
   });

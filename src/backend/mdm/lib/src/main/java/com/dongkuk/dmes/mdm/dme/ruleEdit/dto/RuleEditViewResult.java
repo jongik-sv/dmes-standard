@@ -31,6 +31,8 @@ public class RuleEditViewResult {
     private List<Map<String, Object>> issues;
     private UsageInfo usage;
     private List<TestCaseInfo> testCases;
+    private Map<Integer, List<CodeOption>> codeOptions;
+    private Map<Integer, List<CodeOption>> codeCates;
 
     public String getMe() { return me; }
     public boolean isEditable() { return editable; }
@@ -49,6 +51,8 @@ public class RuleEditViewResult {
     public List<Map<String, Object>> getIssues() { return issues; }
     public UsageInfo getUsage() { return usage; }
     public List<TestCaseInfo> getTestCases() { return testCases; }
+    public Map<Integer, List<CodeOption>> getCodeOptions() { return codeOptions; }
+    public Map<Integer, List<CodeOption>> getCodeCates() { return codeCates; }
 
     public void setMe(String v) { this.me = v; }
     public void setEditable(boolean v) { this.editable = v; }
@@ -67,6 +71,33 @@ public class RuleEditViewResult {
     public void setIssues(List<Map<String, Object>> v) { this.issues = v; }
     public void setUsage(UsageInfo v) { this.usage = v; }
     public void setTestCases(List<TestCaseInfo> v) { this.testCases = v; }
+    public void setCodeOptions(Map<Integer, List<CodeOption>> v) { this.codeOptions = v; }
+    public void setCodeCates(Map<Integer, List<CodeOption>> v) { this.codeCates = v; }
+
+    /**
+     * 코드 칸 고르기 목록 한 줄(2026-12-02, D-160) — 선택 버전의 코드 변수({@code maruCodeId} 있음)마다 {@code codeOptions} 에
+     * var_id 로 싣는다. 목록은 저장 검사(코드 참조)와 같은 해석기·카테고리로 지금 시각에 푼 {@code CODE_LIST} 다. {@code ResolvedVar} 에
+     * 싣지 않는다(08-01 불변). {@code codeCates}(같은 변수의 카테고리 — {@code IN 카테고리} 칸 목록)도 이 모양이다: {@code code} =
+     * 카테고리 ID, {@code name} = 카테고리 이름.
+     */
+    public static class CodeOption {
+        private String code;
+        private String name;
+
+        public CodeOption() {
+        }
+
+        public CodeOption(String code, String name) {
+            this.code = code;
+            this.name = name;
+        }
+
+        public String getCode() { return code; }
+        public String getName() { return name; }
+
+        public void setCode(String v) { this.code = v; }
+        public void setName(String v) { this.name = v; }
+    }
 
     /**
      * 열 설정 초안이 되돌려 보낼 저장 원값(TSK-08-03). {@code ResolvedVar} 는 해석된 값(도메인·타입)이라 그대로 되보내면 사전 타입 열이
@@ -78,21 +109,29 @@ public class RuleEditViewResult {
         private String grpCond;
         private String collectAgg;
         private List<String> prioList;
+        /** 허용 값(2026-12-02). 비면 제한 없음. */
+        private List<String> allowList;
         private Long domainId;
         private String dataType;
+        /** 코드 참조 — 마루 코드 ID·카테고리(D-162). DOMAIN_ID·ALLOW_LIST 와 배타. 카테고리가 비면 BASE. */
+        private String refCodeId;
+        private String refCateId;
 
         public VarMeta() {
         }
 
         public VarMeta(Integer varId, String resGrp, String grpCond, String collectAgg, List<String> prioList,
-                       Long domainId, String dataType) {
+                       List<String> allowList, Long domainId, String dataType, String refCodeId, String refCateId) {
             this.varId = varId;
             this.resGrp = resGrp;
             this.grpCond = grpCond;
             this.collectAgg = collectAgg;
             this.prioList = prioList;
+            this.allowList = allowList;
             this.domainId = domainId;
             this.dataType = dataType;
+            this.refCodeId = refCodeId;
+            this.refCateId = refCateId;
         }
 
         public Integer getVarId() { return varId; }
@@ -100,16 +139,22 @@ public class RuleEditViewResult {
         public String getGrpCond() { return grpCond; }
         public String getCollectAgg() { return collectAgg; }
         public List<String> getPrioList() { return prioList; }
+        public List<String> getAllowList() { return allowList; }
         public Long getDomainId() { return domainId; }
         public String getDataType() { return dataType; }
+        public String getRefCodeId() { return refCodeId; }
+        public String getRefCateId() { return refCateId; }
 
         public void setVarId(Integer v) { this.varId = v; }
         public void setResGrp(String v) { this.resGrp = v; }
         public void setGrpCond(String v) { this.grpCond = v; }
         public void setCollectAgg(String v) { this.collectAgg = v; }
         public void setPrioList(List<String> v) { this.prioList = v; }
+        public void setAllowList(List<String> v) { this.allowList = v; }
         public void setDomainId(Long v) { this.domainId = v; }
         public void setDataType(String v) { this.dataType = v; }
+        public void setRefCodeId(String v) { this.refCodeId = v; }
+        public void setRefCateId(String v) { this.refCateId = v; }
     }
 
     /** 식 입력 칸 datalist 소스 — 컬럼 사전 물리명(COLUMN)·앞 룰 결과 변수(RULE_RESULT, TSK-08-03). */

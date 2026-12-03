@@ -12,7 +12,8 @@
 
 | 그룹 | 화면 |
 | --- | --- |
-| 시스템관리 `csa` | `commObjMng` · `commMenuMng` · `commRoleMng` · `commRoleGrpMng` · `commUserMng` · `commPermMng` · `commUserRoleCopy` |
+| 시스템관리 `csa` | `commUserMng` |
+| 권한관리 `cmc` (메뉴 폴더, 2026-12-03 시스템관리에서 분리) | `commObjMng` · `commMenuMng` · `commRoleMng` · `commRoleGrpMng` · `commPermMng` · `commUserRoleCopy` · `commPermBench` · `commTeamStdMng` — 화면 코드 경로·소스 폴더는 `csa/<화면>` 그대로 |
 | 맞춤 레포트 `cmq` | `userQuery` · `userQueryMng` |
 | 공지관리 `lsh` | `noticeMgmt` |
 

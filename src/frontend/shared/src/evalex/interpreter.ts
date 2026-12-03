@@ -131,6 +131,7 @@ function supported(n: AstNode, codeSets: CodeSetIndex | undefined): boolean {
       if (!params.every((p) => supported(p, codeSets))) return false;
       if (BASE_SET.has(name)) return true;
       if (name === "INSTR") return params.length === 2;
+      if (name === "IN") return params.length >= 2;
       if (name === "MASTER") {
         const [id, cate] = params;
         return (

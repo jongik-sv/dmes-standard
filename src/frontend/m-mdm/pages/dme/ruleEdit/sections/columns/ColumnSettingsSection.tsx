@@ -32,9 +32,9 @@ import {
   draftFromView,
   exprsOf,
   isColumnDraftDirty,
-  moveColumn,
   parsedKey,
   patchColumn,
+  reorderColumns,
   type ColumnCheck,
   type ColumnDraftContext,
   type ColumnDraftRow,
@@ -83,6 +83,7 @@ function noticeText(n: ColumnNotice): string {
         ? `새 열 ${n.varName}: 적용하면 var_id 가 발급되고 표의 모든 행이 무관으로 채워집니다. 식을 적은 행만 조건이 걸립니다.`
         : `새 열 ${n.varName}: 적용하면 var_id 가 발급되고 표에 빈 칸이 생깁니다.`;
     case "CELLS_CLEARED":
+      if (n.partial) return `${n.varName}: 표시 타입이 바뀌어 새 타입에 맞지 않는 ${n.count}개 행 셀을 비웁니다. 맞는 칸은 그대로 둡니다.`;
       return n.naFill
         ? `${n.varName}: 표시 타입이 바뀌어 표의 ${n.count}개 행 셀을 무관으로 바꿉니다(자동 변환 없음).`
         : `${n.varName}: 표시 타입·변수가 바뀌어 표의 ${n.count}개 행 셀을 비웁니다(자동 변환 없음).`;
@@ -223,9 +224,8 @@ export function ColumnSettingsSection({ view, editable, runWrite, notify, setDir
   };
 
   // 그리드 열은 구조가 바뀔 때만 다시 만든다(편집 중 리셋 방지) — 동작은 ref 로 늘 최신을 부른다.
-  const handlers = useRef<ColumnGridHandlers>({ move: () => {}, remove: () => {}, openDomain: () => {}, clearDomain: () => {} });
+  const handlers = useRef<ColumnGridHandlers>({ remove: () => {}, openDomain: () => {}, clearDomain: () => {} });
   handlers.current = {
-    move: (key, dir) => setRows((prev) => moveColumn(prev, key, dir).rows),
     remove: (row) =>
       setRows((prev) => (row.varId == null ? prev.filter((r) => r.key !== row.key) : prev.map((r) => (r.key === row.key ? { ...r, deleted: !r.deleted } : r)))),
     openDomain: (key) => setDomainPopup({ key, keyword: "" }),
@@ -237,7 +237,7 @@ export function ColumnSettingsSection({ view, editable, runWrite, notify, setDir
   const disabled = !canEdit || busy;
   const data = useMemo(
     () =>
-      rows.map((r) => {
+      rows.map((r, i) => {
         const exprs: ExprInfo[] = exprsOf(r).map(([slot, text]) => {
           const outcome = outcomes[parsedKey(slot, text)] ?? null;
           const status = describeParse(outcome, candidates);
@@ -247,6 +247,7 @@ export function ColumnSettingsSection({ view, editable, runWrite, notify, setDir
           return { testId: `${f.prefix}-${r.key}`, label: f.label, status, preview: prev };
         });
         return toGridRow(r, {
+          seq: i + 1,
           editable: !disabled,
           checks: checked.byKey[r.key] ?? [],
           exprs,
@@ -372,6 +373,9 @@ export function ColumnSettingsSection({ view, editable, runWrite, notify, setDir
           columnSizing="fixed"
           sortable={false}
           singleClickEdit
+          rowDragField={canEdit ? "order" : undefined}
+          isRowDraggable={(row) => !busy && (row as { __canEdit?: boolean }).__canEdit === true}
+          onRowOrderChange={canEdit ? (keys) => setRows((prev) => reorderColumns(prev, keys)) : undefined}
           onCellValueChanged={handleCellChange}
           highlightedRowKey={highlightKey}
           scrollToRow={highlightKey}

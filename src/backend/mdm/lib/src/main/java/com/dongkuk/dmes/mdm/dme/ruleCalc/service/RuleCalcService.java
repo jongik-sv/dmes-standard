@@ -509,7 +509,7 @@ public class RuleCalcService {
     }
 
     /**
-     * 세트 안 어느 룰이든 타입(도메인·데이터 타입)을 선언한 이름(대문자) — 룰 입출력의 컬럼 사전 출처(DICT)·조건 열 선언(PROG), 결과 변수 선언,
+     * 세트 안 어느 룰이든 타입(도메인·데이터 타입·마루 코드)을 선언한 이름(대문자) — 룰 입출력의 컬럼 사전 출처(DICT)·조건 열 선언(PROG), 결과 변수 선언,
      * 하위 세트 입출력의 타입. 엔진 {@code FlowKeys.declared} 가 세트 안 룰의 선언에서 이름마다 타입을 모으는 것과 같은 범위다.
      */
     private static Set<String> declaredIn(Map<String, RuleIo> rules, Map<String, SetCallIo> calls, Map<String, List<MdmRuleVar>> varsByRule) {
@@ -520,7 +520,8 @@ public class RuleCalcService {
             }
         });
         varsByRule.values().forEach(vars -> vars.forEach(v -> {
-            if (v.getDomainId() == null && (v.getDataType() == null || v.getDataType().isBlank())) {
+            boolean codeRef = v.getRefCodeId() != null && !v.getRefCodeId().isBlank(); // 코드 변수 = STRING 선언(D-162)
+            if (v.getDomainId() == null && !codeRef && (v.getDataType() == null || v.getDataType().isBlank())) {
                 return;
             }
             if ("RESULT".equals(v.getVarKind())) {

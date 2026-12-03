@@ -1,11 +1,13 @@
 "use client";
 
 import "./grid.css";
-import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useContext, memo } from "react";
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useContext, useDeferredValue, memo } from "react";
 import { MantineContext } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import type {
+  CellClassParams,
   CellFocusedEvent,
   CellValueChangedEvent,
   SelectionChangedEvent,
@@ -16,6 +18,7 @@ import type {
   GetRowIdParams,
   RowDragEndEvent,
   ColumnState,
+  ITooltipParams,
 } from "ag-grid-community";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import { shallowEqualObject, useStableArray } from "./grid-stable-input";
@@ -30,9 +33,11 @@ import { createGridHeaderExtrasStore, GridHeaderSlot, type GridHeaderExtrasStore
 import { ColumnSettingsModal } from "./ColumnSettingsModal";
 import { MessageModal } from "../modal";
 import { GridHeaderContextMenu } from "./GridHeaderContextMenu";
+import { GridCellContextMenu } from "./GridCellContextMenu";
+import { GRID_SETTINGS_LABELS } from "./grid-settings-labels";
 import { gridRowIdOf } from "./field-errors";
 import { useGridMdm, mdmHeaderLabelSignature } from "./grid-mdm";
-import { buildColumnDefs, hasEditableColumn, resolveRowDrag } from "./column-defs";
+import { buildColumnDefs, hasEditableColumn, resolveRowDrag, rowTooltipText } from "./column-defs";
 import { displayedRowKeys, useRowCursor } from "./row-cursor";
 import { selectedCellsText } from "./grid-copy";
 import { useGridSelection } from "./useGridSelection";
@@ -41,6 +46,7 @@ import { useGridScreenContext } from "./useGridScreenContext";
 import { useGridEditing, useGridRowClass } from "./useGridEditing";
 import { useGridAutoSize } from "./useGridAutoSize";
 import { useGridCarry } from "./useGridCarry";
+import { canReadClipboard, useGridRangeClipboard } from "./useGridRangeClipboard";
 import { GRID_FILTER_LOCALE_TEXT, GRID_FILTER_ROW_CLOSED_CLASS, GRID_FILTER_ROW_HEIGHT, useGridFilter } from "./useGridFilter";
 
 export type { GridColumn, AgDataGridProps, AgDataGridFieldError, GridRowDropZone } from "./grid-types";
@@ -128,6 +134,9 @@ function AgDataGridInner({
   acceptScreenApply = false,
   rowClickCheck = false,
   onCellValueChanged,
+  onCellValuesChanged,
+  cellRangeClipboard = false,
+  onRangePaste,
   singleClickEdit = false,
   stopEditingWhenCellsLoseFocus = true,
   columnSizing = "auto",
@@ -141,6 +150,7 @@ function AgDataGridInner({
   isRowDraggable,
   onRowOrderChange,
   rowDragMultiRow = false,
+  sortWithRowDrag = false,
   rowDropZones,
   mdmValidate = false,
   fieldErrors,
@@ -201,7 +211,7 @@ function AgDataGridInner({
 
   // 행 드래그(TSK-05-02 D6) — onRowOrderChange 가 없으면 핸들러를 만들지 않고 AgGridReact 에 더 넘기는 prop 이 없어 기존 그리드와
   // 렌더가 같다. managed row drag 가 끝나면 화면에 보이는 행 순서대로 행 키를 모아 알린다. 드래그를 켠 그리드와
-  // rowDragField 를 준 그리드는 정렬을 끈다.
+  // rowDragField 를 준 그리드는 정렬을 끈다(sortWithRowDrag 면 정렬을 두고, 정렬·필터 중에는 ag-grid 가 손잡이를 숨긴다).
   // 끝 콜백은 ref 로 읽어 참조를 고정한다 — 호출자가 인라인 함수를 넘겨도 AgGridReact 의 onRowDragEnd prop 이 렌더마다 바뀌지 않는다.
   const onRowOrderChangeRef = useRef(onRowOrderChange);
   onRowOrderChangeRef.current = onRowOrderChange;
@@ -211,8 +221,8 @@ function AgDataGridInner({
     },
     [rowKey]
   );
-  const rowDrag = resolveRowDrag(onRowOrderChange, sortable, handleRowDragEnd);
-  const effectiveSortable = rowDrag.sortable && !rowDragField;
+  const rowDrag = resolveRowDrag(onRowOrderChange, sortable, handleRowDragEnd, sortWithRowDrag);
+  const effectiveSortable = rowDrag.sortable && (!rowDragField || sortWithRowDrag);
   // isRowDraggable 은 ref 로 읽는다 — 호출자가 인라인 함수를 넘겨도 열 정의를 다시 만들지 않게 한다(열 그룹 정의가 렌더마다
   // 바뀌면 ag-grid 가 머리 그룹 셀을 다시 붙이고, React 개발 모드 효과 재실행에서 null 그룹을 읽어 죽는다 — mdm TSK-08-02 실측).
   const isRowDraggableRef = useRef(isRowDraggable);
@@ -224,6 +234,11 @@ function AgDataGridInner({
   );
   // MDM 화면 메타(포털 탭 공급자 안에서만) — 비운 머리글 캡션·머리글 툴팁. 메타가 실제로 바뀔 때만 값이 바뀐다.
   const mdm = useGridMdm(columns);
+  // 열 정의에는 메타를 한 렌더 늦춰(useDeferredValue) 따로 커밋한다. 메타 응답 setState 는 ag-grid 의 머리 행 setState(첫 머리 그룹 칸 마운트)와
+  // 같은 렌더로 묶일 수 있다. 그 커밋에서 열 정의가 바뀌면 AgGridReact 효과가 막 붙은 머리 그룹 ctrl 을 파기하고, 이어지는 StrictMode 재실행이
+  // 파기된 ctrl 에 ref 를 다시 붙여 `getProvidedColumnGroup` of null 로 죽는다(느린 PC 에서 반쯤 — grid-mdm-group-strict 시험).
+  // 늦춘 값은 낮은 우선순위의 다음 렌더에서 따로 커밋되고, 그 전에 앞 커밋의 효과·StrictMode 재실행이 끝난다. 첫 렌더는 늦추지 않는다.
+  const columnMdm = useDeferredValue(mdm);
 
   // 칸 편집·검증(useGridEditing.ts) — 검증 상태는 ref 에 두고 열 정의에는 고정 함수 cellIssue 만 넘긴다.
   const { issuesEnabled, cellIssue, handleCellValueChanged } = useGridEditing({
@@ -238,7 +253,12 @@ function AgDataGridInner({
     checkRowOnEdit,
     selectable,
     onCellValueChanged,
+    onCellValuesChanged,
   });
+
+  // 칸 범위 칠하기 규칙 — 열 정의에는 늘 같은 함수를 단다(엑셀식 칸 선택을 켜고 끌 때 열 정의가 바뀌지 않게). 실제 규칙은 아래 useGridRangeClipboard 가 준다(개인화 뒤에 부른다).
+  const rangeCellRuleRef = useRef<((params: CellClassParams) => boolean) | null>(null);
+  const rangeCellRule = useCallback((params: CellClassParams) => rangeCellRuleRef.current?.(params) ?? false, []);
 
   // 열 그룹 묶기는 개인화 여부와 무관하게 늘 켠다. 개인화 상태(실행 중)로 판정하면 개인화 훅 ↔ 열 정의 순환이 생기고, personalize prop 으로
   // 판정하면 숨은 탭처럼 prop 이 켜지고 꺼질 때마다 열 정의가 다시 들어가 ag-grid 가 컬럼 상태를 정의값으로 되돌린다. 그룹 묶기는 그룹 머리를
@@ -249,11 +269,13 @@ function AgDataGridInner({
       columnSizing: resolvedColumnSizing,
       shouldAutoSizeColumns,
       rowDragField,
+      sortWithRowDrag,
       isRowDraggable: stableIsRowDraggable,
-      ...(mdm ? { mdm } : {}),
+      ...(columnMdm ? { mdm: columnMdm } : {}),
       ...(issuesEnabled ? { cellIssue } : {}),
       lockGroups: true,
       ...(gridFilter.filterColumns ? { filter: true } : {}),
+      rangeCellRule,
     });
     // 체크박스는 rowSelection 설정에서 자동 관리 (수동 컬럼 불필요)
     if (!rowNumber) return defs;
@@ -279,21 +301,24 @@ function AgDataGridInner({
         (params.node?.rowIndex ?? -1) + 1,
       // 표시 순서라 빠른 검색에서 뺀다 — 넣으면 "1" 이 모든 행의 번호에 걸린다.
       getQuickFilterText: () => "",
-      tooltipValueGetter: () => "",
     };
     return [noCol, ...defs];
-  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, stableIsRowDraggable, rowNumber, mdm, issuesEnabled, cellIssue, gridFilter.filterColumns]);
+  }, [columns, effectiveSortable, shouldAutoSizeColumns, resolvedColumnSizing, rowDragField, sortWithRowDrag, stableIsRowDraggable, rowNumber, columnMdm, issuesEnabled, cellIssue, gridFilter.filterColumns, rangeCellRule]);
 
-  // 셀 툴팁 — 말줄임된 긴 값을 확인하도록 셀 값을 ag-grid 툴팁으로 띄운다. 잘림 여부는 보지 않아 짧은 값도 뜬다(값 검증 오류 칸은 열 정의의 getter 가 오류 문구를 먼저 띄운다).
-  // 지연은 그리드 tooltipShowDelay(기본 GRID_TOOLTIP_SHOW_DELAY_MS), 열에서 끄려면 GridColumn.tooltip=false.
+  // 셀 값 툴팁은 기본으로 없다(2026-12-02) — 칸에 보이는 값을 다시 띄우지 않는다. 머리글 툴팁·값 검증 오류 문구는 열 정의가 단다.
+  // 행에 `{열 key}_TOOLTIP` 필드가 있으면(쿼리가 툴팁 문구까지 실어 보냄) 그 칸의 툴팁으로 띄운다 — 화면이 열에 아무것도 주지 않아도 된다.
+  // 긴 글이 잘리는 칸은 GridColumn.tooltip=true(값), 코드값 풀이 같은 문구는 tooltip=(value, row) => 문구. 지연은 그리드 tooltipShowDelay(기본 GRID_TOOLTIP_SHOW_DELAY_MS).
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: effectiveSortable,
       resizable: true,
       wrapHeaderText,
       autoHeaderHeight,
-      tooltipValueGetter: (params: { value?: unknown }) =>
-        params.value == null ? "" : String(params.value),
+      tooltipValueGetter: (params: ITooltipParams) =>
+        rowTooltipText(
+          params.data as Record<string, unknown> | undefined,
+          params.colDef && "field" in params.colDef ? params.colDef.field : undefined
+        ),
     }),
     [effectiveSortable, wrapHeaderText, autoHeaderHeight]
   );
@@ -365,7 +390,8 @@ function AgDataGridInner({
     gridReady,
     data,
     columns,
-    mdm,
+    // 열 정의가 실제로 바뀐 뒤 폭을 다시 맞추도록 열 정의와 같은 늦춘 값을 준다.
+    mdm: columnMdm,
     resolvedColumnSizing,
     shouldAutoSizeColumns,
     autoSizeOnDataUpdate,
@@ -413,6 +439,38 @@ function AgDataGridInner({
     onRestored: rerunAutoSizeAfterRestore,
     onReset: rerunAutoSizeAfterReset,
   });
+
+  // 엑셀식 칸 선택(칸 범위 고르기·복사·붙여넣기, useGridRangeClipboard.ts) — 개발자 기본값은 `cellRangeClipboard`(생략 = 끔).
+  // 사용자는 「그리드 설정」 메뉴의 스위치로 바꾼다. 이번 화면에서 바꾼 값 → 저장해 둔 값(개인화가 동작 중인 그리드만) → 기본값 순서로 정한다.
+  // 꺼진 동안은 이벤트를 걸지 않고 칠하기 규칙은 늘 false 다(셀 글자 끌어 고르기는 켜져 있다).
+  const [rangeModeToggled, setRangeModeToggled] = useState<boolean | null>(null);
+  const rangeMode = rangeModeToggled ?? personalizeHandle.rangeMode ?? cellRangeClipboard;
+  const rangeModeRef = useRef(rangeMode);
+  rangeModeRef.current = rangeMode;
+  const rangeModeListenersRef = useRef(new Set<() => void>());
+  useEffect(() => {
+    for (const fn of [...rangeModeListenersRef.current]) fn();
+  }, [rangeMode]);
+  const setRangeMode = useCallback((next: boolean) => {
+    if (rangeModeRef.current === next) return;
+    // 열린 편집기는 먼저 닫는다(값 반영) — 켜짐에 따라 편집기 안 키 처리가 달라진다.
+    const api = gridRef.current?.api;
+    if (api && !api.isDestroyed()) api.stopEditing();
+    personalizeHandleRef.current.setRangeMode(next);
+    setRangeModeToggled(next);
+  }, []);
+  const { rangeCellRule: activeRangeCellRule, actionsRef: rangeActionsRef } = useGridRangeClipboard({
+    enabled: rangeMode,
+    gridRef,
+    containerRef,
+    gridReady,
+    rowKey,
+    rowNumberColId: ROW_NUMBER_COL_ID,
+    rowDragField,
+    onCellValuesChanged,
+    onRangePaste,
+  });
+  rangeCellRuleRef.current = activeRangeCellRule;
 
   // 컬럼 설정 창·머리글 우클릭 메뉴·GridPanel [컬럼 설정] 단추 — 개인화가 동작 중(handle.enabled)일 때만 생긴다. 꺼진 그리드는 DOM·핸들러가 예전과 같다.
   // 창·메뉴는 열렸을 때만 그린다(닫힌 동안은 상태가 null 이라 Mantine 부품을 만들지 않는다).
@@ -503,6 +561,20 @@ function AgDataGridInner({
   const hasExcel = excelExport !== false && settingsMenu;
   const exportExcelRef = useRef<() => void>(() => {});
   const rowCountRef = useRef(0);
+  // 「엑셀식 칸 선택」 스위치 명령 — 설정 메뉴가 있는 그리드는 모두 가진다(읽기 전용 그리드도 범위를 엑셀로 복사할 수 있다).
+  const rangeModeControls = useMemo<GridPanelGridControls>(
+    () => ({
+      getRangeMode: () => rangeModeRef.current,
+      setRangeMode,
+      subscribeRangeMode: (listener: () => void) => {
+        rangeModeListenersRef.current.add(listener);
+        return () => {
+          rangeModeListenersRef.current.delete(listener);
+        };
+      },
+    }),
+    [setRangeMode],
+  );
   const baseControls = useMemo<GridPanelGridControls>(
     () => ({
       ...(personalizeEnabled && settingsMenu
@@ -520,11 +592,12 @@ function AgDataGridInner({
           }
         : {}),
       ...(!personalizeEnabled && settingsMenu && resetColumnsMenu ? { resetColumns } : {}),
+      ...(settingsMenu ? rangeModeControls : {}),
       ...(hasExcel
         ? { exportExcel: () => exportExcelRef.current(), canExportExcel: () => rowCountRef.current > 0 }
         : {}),
     }),
-    [personalizeEnabled, settingsMenu, resetColumnsMenu, hasExcel, openSettings, requestReset, resetColumns],
+    [personalizeEnabled, settingsMenu, resetColumnsMenu, hasExcel, openSettings, requestReset, resetColumns, rangeModeControls],
   );
   // GridPanel 에 올리는 명령 = 기본 명령 + 걸러 보기 명령. 머리글 줄 설정 아이콘(overlay, header={false})에는 filter={true} 의 걸러 보기만 보인다(filter 생략의 걸러 보기는 머리줄이 있는 그리드 전용).
   // 스스로 머리줄을 그리는 그리드의 머리줄 메뉴·검색 칸은 이 gridControls 전체를 쓴다.
@@ -566,10 +639,29 @@ function AgDataGridInner({
   }, [personalizeEnabled]);
   // 머리글 우클릭 — 머리글이면 브라우저 기본 메뉴를 막고 마우스 위치에 메뉴를 띄운다. 셀·그 밖의 영역·머리글 안의 입력 칸(필터 입력 등)은
   // 브라우저 기본 동작을 그대로 둔다.
+  // 칸 우클릭 — 엑셀식 복사·붙여넣기가 켜진 그리드의 본문 칸이면 브라우저 기본 메뉴 대신 칸 메뉴(GridCellContextMenu)를 띄운다.
+  // 꺼진 그리드는 브라우저 기본 메뉴(셀 글자 복사)를 그대로 둔다. 편집 중인 입력 칸 우클릭도 기본 메뉴다.
+  const [cellMenu, setCellMenu] = useState<{ x: number; y: number; nonce: number } | null>(null);
+  const closeCellMenu = useCallback(() => setCellMenu(null), []);
+  const hasMantineRef = useRef(false);
   const handleContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (!personalizeHandleRef.current.enabled) return;
     const target = e.target;
-    if (!(target instanceof Element) || !target.closest(".ag-header")) return;
+    if (!(target instanceof Element)) return;
+    if (
+      rangeModeRef.current &&
+      hasMantineRef.current &&
+      target.closest(".ag-body .ag-cell") &&
+      !target.closest("input, textarea, select, [contenteditable]") &&
+      rangeActionsRef.current?.pick(target)
+    ) {
+      e.preventDefault();
+      headerMenuNonceRef.current += 1;
+      setHeaderMenu(null);
+      setCellMenu({ x: e.clientX, y: e.clientY, nonce: headerMenuNonceRef.current });
+      return;
+    }
+    if (!personalizeHandleRef.current.enabled) return;
+    if (!target.closest(".ag-header")) return;
     if (target.closest("input, textarea, select, [contenteditable]")) return;
     // 대화 상자(룩업 창 등) 안의 그리드는 설정 창을 겹쳐 띄우지 않는다 — 겹친 창에서는 Esc 한 번에 바깥 창까지 닫히고 Tab 이 갇힌다.
     if (isInDialog(target)) return;
@@ -732,8 +824,15 @@ function AgDataGridInner({
   // 대화 상자 안 그리드는 엑셀 항목만 둔다 — 컬럼 설정·초기화는 모달을 하나 더 띄우는데, 겹친 모달에서는 Esc 한 번에 바깥 창까지 닫히고 Tab 이 갇힌다(머리글 우클릭 메뉴를 뺀 이유와 같다).
   // MantineProvider 밖(Mantine Menu 을 못 쓰는 자리)이면 아이콘을 그리지 않는다 — 아래 줄 [엑셀] 단추도 그대로 둔다.
   const hasMantine = useContext(MantineContext) !== null;
+  hasMantineRef.current = hasMantine;
   const dialogControls = useMemo<GridPanelGridControls>(
-    () => ({ exportExcel: gridControls.exportExcel, canExportExcel: gridControls.canExportExcel }),
+    () => ({
+      exportExcel: gridControls.exportExcel,
+      canExportExcel: gridControls.canExportExcel,
+      getRangeMode: gridControls.getRangeMode,
+      setRangeMode: gridControls.setRangeMode,
+      subscribeRangeMode: gridControls.subscribeRangeMode,
+    }),
     [gridControls],
   );
   const showSettingsOverlay =
@@ -788,6 +887,8 @@ function AgDataGridInner({
 
   // 셀 드래그 복사 — 여러 칸에 걸친 선택은 칸 탭·행 줄바꿈 글로 낸다(grid-copy.ts). 편집기 입력란·칸 하나 안의 선택은 기본 복사.
   const handleCopy = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
+    // 엑셀식 칸 선택이 켜졌으면 useGridRangeClipboard 가 복사를 맡는다.
+    if (rangeModeRef.current) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest("input, textarea, [contenteditable='true']")) return;
     const selection = window.getSelection();
@@ -818,7 +919,7 @@ function AgDataGridInner({
       tabIndex={-1}
       onKeyDown={handleContainerKeyDown}
       onCopy={handleCopy}
-      onContextMenu={personalizeEnabled ? handleContextMenu : undefined}
+      onContextMenu={handleContextMenu}
     >
       <AgGridReact
         ref={gridRef}
@@ -858,6 +959,7 @@ function AgDataGridInner({
          *   (C10B1040 실측 2026-12-02: 화면 DOM 10,113 → 8,085, 스크롤 메인 스레드 시간 약 20% 감소).
          *   감싸개가 없으면 기본 복사가 칸 사이 구분을 넣지 않으므로 onCopy(handleCopy → grid-copy.ts)가 칸 탭·행 줄바꿈 글을 만든다.
          *   ensureDomOrder 는 화면 순서대로 선택·복사되도록 DOM 순서를 보장한다.
+         * 엑셀식 칸 선택(cellRangeClipboard·설정 메뉴 스위치)이 켜진 동안은 끌기가 칸 범위 고르기이고 복사는 Ctrl/Cmd+C 가 범위를 TSV 로 넣는다 — handleCopy 는 물러난다(2026-12-02).
          */
         ensureDomOrder
         headerHeight={28}
@@ -921,6 +1023,27 @@ function AgDataGridInner({
   return (
     <>
       {framed}
+      {cellMenu && rangeMode ? (
+        <GridCellContextMenu
+          x={cellMenu.x}
+          y={cellMenu.y}
+          nonce={cellMenu.nonce}
+          editable={hasEditableColumns}
+          onCopy={() => rangeActionsRef.current?.copy()}
+          onCopyWithHeader={() => rangeActionsRef.current?.copy({ withHeader: true })}
+          onPaste={() => {
+            void rangeActionsRef.current?.paste().then((ok) => {
+              if (!ok) notifications.show({ message: GRID_SETTINGS_LABELS.pasteByKey, color: "yellow" });
+            });
+          }}
+          pasteAvailable={canReadClipboard()}
+          onClear={() => rangeActionsRef.current?.clear()}
+          onTurnOffRangeMode={settingsMenu ? () => setRangeMode(false) : undefined}
+          onExportExcel={gridControls.exportExcel}
+          excelDisabled={!(gridControls.canExportExcel?.() ?? true)}
+          onClose={closeCellMenu}
+        />
+      ) : null}
       {personalizeEnabled && headerMenu ? (
         <GridHeaderContextMenu
           x={headerMenu.x}

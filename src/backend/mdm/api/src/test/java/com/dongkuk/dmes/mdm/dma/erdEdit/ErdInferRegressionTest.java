@@ -42,9 +42,9 @@ class ErdInferRegressionTest extends AbstractMdmSharedDbTest {
         ErdDbMeta meta = v1();
         List<ErdDbMeta.Constraint> fks = meta.constraints().stream().filter(c -> "R".equals(c.type())).toList();
         assertThat(fks).as("V1 FK 수(정답)").hasSize((int) ErdV1Meta.foreignKeyCount());
-        assertThat(fks).hasSize(53);
+        assertThat(fks).hasSize(52); // V1 53 − V14 가 지운 FK_TB_MDM_DOMAIN_CODE 1
         Set<String> truth = fks.stream().map(c -> c.table() + ">" + c.refTable()).collect(Collectors.toCollection(TreeSet::new));
-        assertThat(truth).as("정답 표 짝 수").hasSize(51);
+        assertThat(truth).as("정답 표 짝 수").hasSize(50);
 
         ErdDbMeta hidden = new ErdDbMeta(meta.owner(), meta.tables(),
                 meta.constraints().stream().filter(c -> !"R".equals(c.type())).toList(), meta.indexes());

@@ -142,16 +142,26 @@
   },
   "commRoleMng": {
     "btn": [
+      "applyRoleClean",
       "cancel",
+      "checkRolePerms",
       "lov",
       "save",
+      "saveCleanState",
       "saveCmRoleMap",
       "search",
       "searchCmPerm",
       "searchCmRoleMap",
       "searchFolderObj",
+      "searchMergePlan",
       "searchObjectLov",
-      "searchRoleGroups"
+      "searchRoleCheck",
+      "searchRoleCompare",
+      "searchRoleGroups",
+      "searchRoleMap",
+      "searchRolePerm",
+      "searchRoleRank",
+      "searchSplitPlan"
     ],
     "popup": []
   },

@@ -1,9 +1,8 @@
-package com.dongkuk.dmes.mdm.dma.domainMng.service;
+package com.dongkuk.dmes.mdm.common.mastercode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.dongkuk.dmes.mdm.common.engine.MdmCodeLookupAvailability;
-import com.dongkuk.dmes.mdm.dma.domainMng.service.CodeCategoryValidator.Verdict;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck.Verdict;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -15,8 +14,8 @@ import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
 import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
 import org.junit.jupiter.api.Test;
 
-/** design.md §4.1 U6 — R10 카테고리 유효성(RELEASED 버전 V 에서 from_ver <= V < to_ver). */
-class CodeCategoryValidatorTest {
+/** D-162 컬럼의 마루 코드 참조 — 카테고리 유효성(RELEASED 버전 V 에서 from_ver <= V < to_ver). */
+class MasterCodeRefCheckTest {
 
     private static BigDecimal v(String s) {
         return new BigDecimal(s).setScale(3);
@@ -38,28 +37,22 @@ class CodeCategoryValidatorTest {
                     new CodeCateRow("CLOSED", v("0.5"), v("1"), "REGEX", ".*", "CODE")),
             List.of()));
 
-    private final CodeCategoryValidator validator = new CodeCategoryValidator(MdmCodeLookupAvailability.of(LOOKUP));
 
     @Test
     void RELEASED_버전에서_유효한_카테고리만_통과한다() {
-        assertEquals(Verdict.VALID, validator.check("PROC_CD", "ACTIVE"));
-        assertEquals(Verdict.VALID, validator.check("PROC_CD", "FUTURE"), "적용 전 RELEASED 도 포함");
-        assertEquals(Verdict.INVALID, validator.check("PROC_CD", "CANCELLED_ONLY"));
-        assertEquals(Verdict.INVALID, validator.check("PROC_CD", "DRAFT_ONLY"));
-        assertEquals(Verdict.INVALID, validator.check("PROC_CD", "CLOSED"), "to_ver 는 배타");
-        assertEquals(Verdict.INVALID, validator.check("PROC_CD", "NONE"));
+        assertEquals(Verdict.VALID, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", "ACTIVE"));
+        assertEquals(Verdict.VALID, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", "FUTURE"), "적용 전 RELEASED 도 포함");
+        assertEquals(Verdict.INVALID_CATEGORY, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", "CANCELLED_ONLY"));
+        assertEquals(Verdict.INVALID_CATEGORY, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", "DRAFT_ONLY"));
+        assertEquals(Verdict.INVALID_CATEGORY, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", "CLOSED"), "to_ver 는 배타");
+        assertEquals(Verdict.INVALID_CATEGORY, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", "NONE"));
     }
 
     @Test
     void BASE_는_RELEASED_버전이_있으면_유효하고_없는_코드는_무효() {
-        assertEquals(Verdict.VALID, validator.check("PROC_CD", "BASE"));
-        assertEquals(Verdict.VALID, validator.check("PROC_CD", null));
-        assertEquals(Verdict.INVALID, validator.check("NO_CODE", "BASE"));
+        assertEquals(Verdict.VALID, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", "BASE"));
+        assertEquals(Verdict.VALID, MasterCodeRefCheck.judge(LOOKUP, "PROC_CD", null));
+        assertEquals(Verdict.INVALID_CODE, MasterCodeRefCheck.judge(LOOKUP, "NO_CODE", "BASE"));
     }
 
-    @Test
-    void 코드_원장이_없으면_판정_불가다() {
-        assertEquals(Verdict.UNAVAILABLE,
-                new CodeCategoryValidator(MdmCodeLookupAvailability.of(null)).check("PROC_CD", "ACTIVE"));
-    }
 }

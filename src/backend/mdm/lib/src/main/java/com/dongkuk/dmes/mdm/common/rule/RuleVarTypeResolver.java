@@ -26,6 +26,7 @@ import org.springframework.stereotype.Component;
  *
  * <ol>
  *   <li>COND 이고 {@code DISP_TYPE='Expression'} → STRING, EXPRESSION_COLUMN</li>
+ *   <li>{@code REF_CODE_ID} 가 있다 → STRING 코드 변수(마루 코드·{@code REF_CATE_ID}), DECLARED(D-162)</li>
  *   <li>{@code DOMAIN_ID} 가 있다 → 그 도메인, DECLARED</li>
  *   <li>{@code DATA_TYPE} 이 있다 → 그 값, DECLARED</li>
  *   <li>이름 변수이고 컬럼 사전에 있다 → 컬럼의 도메인, COLUMN(라벨이 비면 컬럼 중간명·긴 이름, 설명은 컬럼 설명). 도메인이 없거나
@@ -35,7 +36,9 @@ import org.springframework.stereotype.Component;
  *   <li>그 밖 → STRING, UNRESOLVED</li>
  * </ol>
  * 도메인 → 타입은 도메인 화면·계약과 같은 조립기({@link DomainChainAssembler})의 유효 값(종류·데이터 타입은 최상위, 길이·scale 은 가까운
- * 조상부터)으로 푼다. 일자 String = 종류 DATE·데이터 타입 STRING·길이 4·6·8(06:127). 코드 도메인은 유효 마루 코드를 싣는다.
+ * 조상부터)으로 푼다. 일자 String = 종류 DATE·데이터 타입 STRING·길이 4·6·8(06:127). 코드 변수(마루 코드)는 도메인을 거치지 않는다(D-162) —
+ * 변수 {@code REF_CODE_ID}·{@code REF_CATE_ID}, 컬럼 {@code REF_KIND='CODE'}·{@code REF_TARGET}·{@code REF_CATE_ID}, 앞 룰 결과 변수의
+ * {@code REF_CODE_ID} 에서 싣는다.
  */
 @Component
 public class RuleVarTypeResolver {
@@ -45,6 +48,9 @@ public class RuleVarTypeResolver {
     public static final String DECLARED = "DECLARED";
     public static final String EXPRESSION_COLUMN = "EXPRESSION_COLUMN";
     public static final String UNRESOLVED = "UNRESOLVED";
+
+    /** 컬럼 {@code REF_KIND} 의 마루 코드 참조(D-162). */
+    private static final String CODE_REF = "CODE";
 
     private static final Set<Integer> DATE_STRING_LENGTHS = Set.of(4, 6, 8);
 
@@ -88,7 +94,11 @@ public class RuleVarTypeResolver {
     private ResolvedVar resolveOne(MdmRuleVar v, Source lazy) {
         boolean exprVar = v.getVarAst() != null && !v.getVarAst().isBlank();
         if ("COND".equals(v.getVarKind()) && "Expression".equals(v.getDispType())) {
-            return build(v, exprVar, "STRING", null, false, null, null, null, EXPRESSION_COLUMN, v.getLabel(), v.getDescription());
+            return build(v, exprVar, "STRING", null, false, null, null, null, null, EXPRESSION_COLUMN, v.getLabel(), v.getDescription());
+        }
+        if (notBlank(v.getRefCodeId())) {
+            return build(v, exprVar, "STRING", null, false, v.getRefCodeId(), blankToNull(v.getRefCateId()), null, null, DECLARED, v.getLabel(),
+                    v.getDescription());
         }
         if (v.getDomainId() != null) {
             Optional<ResolvedVar> byDomain = fromDomain(v, exprVar, v.getDomainId(), DECLARED, v.getLabel(), v.getDescription(), lazy);
@@ -97,7 +107,7 @@ public class RuleVarTypeResolver {
             }
         }
         if (notBlank(v.getDataType())) {
-            return build(v, exprVar, v.getDataType(), null, false, null, null, null, DECLARED, v.getLabel(), v.getDescription());
+            return build(v, exprVar, v.getDataType(), null, false, null, null, null, null, DECLARED, v.getLabel(), v.getDescription());
         }
         if (!exprVar && notBlank(v.getVarName())) {
             Optional<MdmColumn> column = lazy.column(v.getVarName());
@@ -107,6 +117,12 @@ public class RuleVarTypeResolver {
                 // 컬럼 설명이 HTML 이면 글자만 쓴다(D-150). 태그만 있어 글자가 없으면 변수 자신의 설명으로 돌아간다
                 String columnText = ColumnDescriptionSanitizer.plainText(c.getDescription());
                 String description = notBlank(columnText) ? columnText : v.getDescription();
+                if (CODE_REF.equals(c.getRefKind()) && notBlank(c.getRefTarget())) {
+                    // 컬럼의 마루 코드 참조(D-162) — 도메인과 배타. 타입은 컬럼 기본 타입, 없으면 STRING
+                    String dataType = notBlank(c.getDataType()) ? c.getDataType() : "STRING";
+                    return build(v, false, dataType, c.getScale(), false, c.getRefTarget(), blankToNull(c.getRefCateId()), null, null, COLUMN, label,
+                            description);
+                }
                 if (c.getDomainId() != null) {
                     Optional<ResolvedVar> byColumn = fromDomain(v, false, c.getDomainId(), COLUMN, label, description, lazy);
                     if (byColumn.isPresent()) {
@@ -116,11 +132,15 @@ public class RuleVarTypeResolver {
                 // 도메인이 없거나 체인을 풀 수 없으면 컬럼 기본 타입(2026-11-26). 단위 없음, 같은 출처 COLUMN.
                 // ColumnEffectiveType 과 같은 순서(도메인 → 기본 타입)이며, 아래 RULE_RESULT 보다 먼저 이긴다
                 if (notBlank(c.getDataType())) {
-                    return build(v, false, c.getDataType(), c.getScale(), false, null, null, null, COLUMN, label, description);
+                    return build(v, false, c.getDataType(), c.getScale(), false, null, null, null, null, COLUMN, label, description);
                 }
             }
             MdmRuleVar producer = lazy.producers().get(v.getVarName());
             if (producer != null) {
+                if (notBlank(producer.getRefCodeId())) {
+                    return build(v, false, "STRING", null, false, producer.getRefCodeId(), blankToNull(producer.getRefCateId()), null, null,
+                            RULE_RESULT, v.getLabel(), v.getDescription());
+                }
                 if (producer.getDomainId() != null) {
                     Optional<ResolvedVar> byResult = fromDomain(v, false, producer.getDomainId(), RULE_RESULT, v.getLabel(), v.getDescription(), lazy);
                     if (byResult.isPresent()) {
@@ -128,11 +148,11 @@ public class RuleVarTypeResolver {
                     }
                 }
                 if (notBlank(producer.getDataType())) {
-                    return build(v, false, producer.getDataType(), null, false, null, null, null, RULE_RESULT, v.getLabel(), v.getDescription());
+                    return build(v, false, producer.getDataType(), null, false, null, null, null, null, RULE_RESULT, v.getLabel(), v.getDescription());
                 }
             }
         }
-        return build(v, exprVar, "STRING", null, false, null, null, null, UNRESOLVED, v.getLabel(), v.getDescription());
+        return build(v, exprVar, "STRING", null, false, null, null, null, null, UNRESOLVED, v.getLabel(), v.getDescription());
     }
 
     private Optional<ResolvedVar> fromDomain(MdmRuleVar v, boolean exprVar, Long domainId, String source, String label, String description,
@@ -146,15 +166,18 @@ public class RuleVarTypeResolver {
         String dataType = notBlank(eff.dataType()) ? eff.dataType() : "STRING";
         boolean dateString = "DATE".equals(eff.domainKind()) && "STRING".equals(dataType) && eff.length() != null
                 && DATE_STRING_LENGTHS.contains(eff.length());
-        String maruCodeId = "CODE".equals(eff.domainKind()) && eff.codeRef() != null ? eff.codeRef().maruCodeId() : null;
-        return Optional.of(build(v, exprVar, dataType, eff.scale(), dateString, maruCodeId, domainId, node.get().domainName(), source,
+        return Optional.of(build(v, exprVar, dataType, eff.scale(), dateString, null, null, domainId, node.get().domainName(), source,
                 label, description));
     }
 
     private static ResolvedVar build(MdmRuleVar v, boolean exprVar, String dataType, Integer scale, boolean dateString, String maruCodeId,
-                                     Long domainId, String domainName, String source, String label, String description) {
+                                     String codeCateId, Long domainId, String domainName, String source, String label, String description) {
         return new ResolvedVar(v.getVarId(), v.getVarKind(), v.getDispType(), v.getSeq(), v.getVarName(), exprVar, label, dataType, scale,
-                dateString, maruCodeId, domainId, domainName, source, description);
+                dateString, maruCodeId, codeCateId, domainId, domainName, source, description);
+    }
+
+    private static String blankToNull(String s) {
+        return notBlank(s) ? s.trim() : null;
     }
 
     private static boolean notBlank(String s) {

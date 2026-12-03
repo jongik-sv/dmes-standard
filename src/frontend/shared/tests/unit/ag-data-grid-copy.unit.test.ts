@@ -20,8 +20,8 @@ const data = [
 
 let r: Rendered | null = null;
 
-async function render() {
-  r = renderWithMantine(createElement(AgDataGrid, { columns, data, rowKey: "id", height: 240, settingsMenu: false, header: false } as never));
+async function render(extra: Record<string, unknown> = {}) {
+  r = renderWithMantine(createElement(AgDataGrid, { columns, data, rowKey: "id", height: 240, settingsMenu: false, header: false, ...extra } as never));
   await act(async () => {
     await new Promise((res) => setTimeout(res, 50));
   });
@@ -71,6 +71,18 @@ describe("AgDataGrid 셀 드래그 복사", () => {
     const host = await render();
     const range = document.createRange();
     range.selectNodeContents(cell(host, 0, "a"));
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    const { setData, prevented } = fireCopy(cell(host, 0, "a"));
+    expect(setData).not.toHaveBeenCalled();
+    expect(prevented).toBe(false);
+  });
+
+  it("엑셀식 칸 선택이 켜졌으면 물러난다(복사는 칸 범위가 맡는다)", async () => {
+    const host = await render({ cellRangeClipboard: true });
+    const range = document.createRange();
+    range.setStart(cell(host, 0, "a"), 0);
+    range.setEnd(cell(host, 1, "b"), cell(host, 1, "b").childNodes.length);
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
     const { setData, prevented } = fireCopy(cell(host, 0, "a"));

@@ -41,11 +41,35 @@ export type TableAction =
   | { type: "copyRow"; rowId: number }
   | { type: "editCell"; rowId: number; varId: number; key: CellKey; value: string | boolean }
   | { type: "editNote"; rowId: number; value: string }
+  | { type: "editCells"; edits: TableCellEdit[] }
   | { type: "deleteRow"; rowId: number }
   | { type: "reorder"; keys: (string | number)[] }
   | { type: "setHitPolicy"; value: HitPolicyCode }
   | { type: "revert" }
   | { type: "selectRow"; rowId: number | null };
+
+/** 여러 칸 한 번에 고치기(그리드 범위 붙여넣기·지우기) 한 칸 — 변수 칸 또는 행 설명. */
+export type TableCellEdit = { rowId: number; varId: number; key: CellKey; value: string | boolean } | { rowId: number; note: string };
+
+/** 행 하나에 칸 편집을 차례로 적용한다 — `editCell`·`editNote` 와 같은 규칙. 바뀐 것이 없으면 같은 행 객체. */
+function applyRowEdits(state: TableState, row: GridRow, edits: readonly TableCellEdit[]): GridRow {
+  let cells = row.cells;
+  let note = row.note;
+  for (const e of edits) {
+    if ("note" in e) {
+      note = e.note;
+      continue;
+    }
+    const v = state.vars.find((x) => x.varId === e.varId);
+    if (!v || (row.rowKind === "DEFAULT" && v.varKind === "COND")) continue;
+    const next = applyCellEdit(v, cells[e.varId], e.key, e.value);
+    if (next === cells[e.varId]) continue;
+    cells = cells === row.cells ? { ...row.cells } : cells;
+    if (next === undefined) delete cells[e.varId];
+    else cells[e.varId] = next;
+  }
+  return cells === row.cells && note === row.note ? row : { ...row, cells, note };
+}
 
 export function initTableState(view: RuleEditView): TableState {
   const selected = view.versions.find((v) => sameVer(v.ver, view.selectedVer));
@@ -100,6 +124,24 @@ export function tableReducer(state: TableState, action: TableAction): TableState
         if (next === undefined) delete cells[action.varId];
         else cells[action.varId] = next;
         return { ...r, cells };
+      });
+      return touched ? { ...state, rows } : state;
+    }
+    case "editCells": {
+      // 범위 붙여넣기 — 행마다 모아 표를 한 번만 훑는다(2,600행 표에 칸 수만큼 editCell 을 돌리지 않는다).
+      const byRow = new Map<number, TableCellEdit[]>();
+      for (const e of action.edits) {
+        const list = byRow.get(e.rowId);
+        if (list) list.push(e);
+        else byRow.set(e.rowId, [e]);
+      }
+      let touched = false;
+      const rows = state.rows.map((r) => {
+        const list = byRow.get(r.rowId);
+        if (!list) return r;
+        const next = applyRowEdits(state, r, list);
+        if (next !== r) touched = true;
+        return next;
       });
       return touched ? { ...state, rows } : state;
     }

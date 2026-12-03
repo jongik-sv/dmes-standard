@@ -9,7 +9,7 @@ import type { DomainDraft, DomainRow } from "../types";
 import { hint, row as rowStyle } from "./styles";
 
 export const KIND_OPTIONS = [
-  { value: "QTY", label: "QTY 계량" }, { value: "CODE", label: "CODE 코드" }, { value: "ID", label: "ID 식별자" },
+  { value: "QTY", label: "QTY 계량" }, { value: "ID", label: "ID 식별자" },
   { value: "TEXT", label: "TEXT 문자" }, { value: "DATE", label: "DATE 날짜·시각" }, { value: "FLAG", label: "FLAG 고정값" },
 ];
 
@@ -40,7 +40,6 @@ function num(v: string): number | null {
 
 export function DomainBasicForm(props: DomainBasicFormProps) {
   const { draft, structureLocked, parentLocked, readOnly, parentSearch, parentRow, onChange } = props;
-  const isCode = draft.domainKind === "CODE";
   const fixed = <span style={hint}>고정</span>;
   const lenHint = parentRow?.EFF_LENGTH != null ? `부모 ${parentRow.EFF_LENGTH} 이하` : "";
   const scaleHint = parentRow?.EFF_SCALE != null ? `부모 ${parentRow.EFF_SCALE} 이하` : "";
@@ -114,20 +113,6 @@ export function DomainBasicForm(props: DomainBasicFormProps) {
                 placeholder={structureLocked ? `(상속) ${parentRow?.EFF_UNIT_CODE ?? ""}` : "기준 단위"}
                 disabled={readOnly || structureLocked} onChange={(v) => onChange({ unitCode: v || null })} />
               {structureLocked && fixed}
-            </div>
-          </td>
-        </tr>
-        <tr>
-          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="코드 참조" /></th>
-          <td style={DETAIL_VALUE_CELL}>
-            <div style={rowStyle}>
-              <Input aria-label="마루 코드" style={{ width: 140 }} value={draft.maruCodeId ?? ""} disabled={readOnly || !isCode}
-                placeholder={parentRow?.EFF_MARU_CODE_ID ? `(부모) ${parentRow.EFF_MARU_CODE_ID}` : "마루 코드"}
-                onChange={(v) => onChange({ maruCodeId: v || null })} />
-              <Input aria-label="카테고리" style={{ width: 140 }} value={draft.cateId ?? ""} disabled={readOnly || !isCode}
-                placeholder={parentRow?.EFF_CATE_ID ? `(부모) ${parentRow.EFF_CATE_ID}` : "카테고리"}
-                onChange={(v) => onChange({ cateId: v || null })} />
-              <span style={hint}>CODE 종류만. 비우면 부모 참조를 쓴다</span>
             </div>
           </td>
         </tr>

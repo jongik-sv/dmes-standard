@@ -91,7 +91,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>응답 모양: grid 하나인 action = {@code grids.<grid>.rows}, grid 여럿인 action = {@code data.result.<grid>}.
  *
  * <p>시험 자료: admin(SYSADMIN, 그룹 G_ADMIN) · u1(사용 중, 그룹 G_VIEW) · u_off(사용 안 함, 그룹 G_VIEW).
- * G_VIEW → R_VIEW. R_VIEW 퍼미션 = commPermBench(searchBench,explain) · objA(search). 메뉴 = 공통관리(mcm) › 시스템관리(csa) ›
+ * G_VIEW → R_VIEW. R_VIEW 퍼미션 = commPermBench(searchBench,explain) · objA(search). 메뉴 = 공통관리(mcm) › 권한관리(cmc) ›
  * 권한 작업대(commPermBench) · 화면A(objA).
  */
 @Execution(ExecutionMode.SAME_THREAD)
@@ -147,12 +147,12 @@ class CommPermBenchOasisServiceTest {
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU_FLD (MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID, USE_TP, MENU_VIEW_YN)"
                 + " VALUES ('mcm', '1', '공통관리', NULL, 'Y', 'Y')");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU_FLD (MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID, USE_TP, MENU_VIEW_YN)"
-                + " VALUES ('csa', '1', '시스템관리', 'mcm', 'Y', 'Y')");
+                + " VALUES ('cmc', '1', '권한관리', 'mcm', 'Y', 'Y')");
         jdbc.update("INSERT INTO TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, USE_TP, BTN_PERM, POPUP_PERM)"
                 + " VALUES ('objA', '화면A', 'mcm', 'Y', 'search,save,excelDown', NULL)");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
-                + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'csa')");
-        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 17 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
+                + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'cmc')");
+        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 17 action) + 메뉴 leaf(cmc/commPermBench) + 옛 SYSADMIN 매핑
         tx.executeWithoutResult(s -> new McmMenuSeeder(new SeedSupport(
                 SharedEntityManagerCreator.createSharedEntityManager(ctx.getBean(EntityManagerFactory.class))))
                 .seedPermBenchMenu());
@@ -180,7 +180,7 @@ class CommPermBenchOasisServiceTest {
                 .satisfies(x -> assertNum(x, "GROUP_CNT", 1)).satisfies(x -> assertNum(x, "USER_CNT", 2)).satisfies(x -> assertNum(x, "PERM_CNT", 2));
         assertThat(rows(result, "groupRoles")).hasSize(2);
         assertThat(rows(result, "me")).containsExactly(Map.of("ME_SYSADMIN", "Y"));
-        // V31 — 역할 종류 기본값, 퍼미션 두 화면이 같은 폴더(csa)
+        // V31 — 역할 종류 기본값, 퍼미션 두 화면이 같은 폴더(cmc)
         assertThat(rowWith(rows(result, "roles"), "ROLE_ID", "R_VIEW"))
                 .containsEntry("ROLE_KIND_TP", "B").satisfies(x -> assertNum(x, "FOLDER_CNT", 1));
 
@@ -202,13 +202,13 @@ class CommPermBenchOasisServiceTest {
     @DisplayName("searchMenuTree — grids.menus.rows: 사람 기준·역할 기준 CUR, 사용 안 함 사용자 NO_ROLE, OBJ_USE_TP·메뉴 셋 칸, menuTp 입력")
     void searchMenuTree() {
         List<Map<String, Object>> byUser = grid(ok(call("searchMenuTree", Map.of("userId", "u1", "source", "CUR"), Map.of())), "menus");
-        assertThat(byUser).extracting(r -> r.get("MENU_ID")).contains("mcm", "csa", "commPermBench", "M_A");
+        assertThat(byUser).extracting(r -> r.get("MENU_ID")).contains("mcm", "cmc", "commPermBench", "M_A");
         assertThat(rowWith(byUser, "MENU_ID", "commPermBench")).containsEntry("VISIBLE", "Y").containsEntry("REASON", null)
                 .containsEntry("OBJ_USE_TP", "Y");
-        assertThat(rowWith(byUser, "MENU_ID", "csa")).containsEntry("VISIBLE", "Y").containsEntry("OBJ_USE_TP", null);
+        assertThat(rowWith(byUser, "MENU_ID", "cmc")).containsEntry("VISIBLE", "Y").containsEntry("OBJ_USE_TP", null);
         assertThat(new ArrayList<>(byUser.get(0).keySet())).containsExactly(
                 "MENU_ID", "PARENT_MENU_ID", "MENU_NM", "OBJECT_ID", "SORT_SEQ", "SHOW_TP", "USE_TP", "VISIBLE", "REASON", "OBJ_USE_TP",
-                "MENU_TP", "MENU_CNT", "MENU_PLACES");
+                "MENU_TP", "MENU_CNT", "MENU_PLACES", "MENU_DESC");
         // 2026-11-29 m23 — params.menuTp 가 DTO 로 넘어간다: 화면 줄은 모두 WEB 이라 MOBIL 이면 빈 트리, WEB 이면 같은 줄
         assertThat(grid(ok(call("searchMenuTree", Map.of("userId", "u1", "menuTp", "MOBIL"), Map.of())), "menus")).isEmpty();
         assertThat(grid(ok(call("searchMenuTree", Map.of("userId", "u1", "menuTp", "WEB"), Map.of())), "menus")).hasSameSizeAs(byUser);
@@ -235,7 +235,7 @@ class CommPermBenchOasisServiceTest {
         assertThat(rowWith(roleDraft, "MENU_ID", "M_A")).containsEntry("VISIBLE", "N");
 
         List<Map<String, Object>> perms = grid(ok(call("searchRolePerm",
-                Map.of("roleId", "R_VIEW", "menuFolderId", "csa", "source", "DRAFT"), Map.of())), "perms");
+                Map.of("roleId", "R_VIEW", "menuFolderId", "cmc", "source", "DRAFT"), Map.of())), "perms");
         assertThat(rowWith(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", null);
 
         Map<String, Object> ex = result(ok(call("explain", Map.of("userId", "u1", "objectId", "objA", "source", "DRAFT"), Map.of())));
@@ -262,10 +262,10 @@ class CommPermBenchOasisServiceTest {
     @Test
     @DisplayName("searchRolePerm — grids.perms.rows: 폴더 아래 오브젝트 전부, MENU_PATH, OBJ_READ_PERM(readPreset), 없는 역할 PERM_BAD_VALUE")
     void searchRolePerm() {
-        List<Map<String, Object>> perms = grid(ok(call("searchRolePerm", Map.of("roleId", "R_VIEW", "menuFolderId", "csa"), Map.of())), "perms");
+        List<Map<String, Object>> perms = grid(ok(call("searchRolePerm", Map.of("roleId", "R_VIEW", "menuFolderId", "cmc"), Map.of())), "perms");
         assertThat(perms).extracting(r -> r.get("OBJECT_ID")).containsExactlyInAnyOrder("commPermBench", "objA");
         Map<String, Object> bench = rowWith(perms, "OBJECT_ID", "commPermBench");
-        assertThat(bench).containsEntry("OBJECT_NM", "권한 작업대").containsEntry("MENU_PATH", "공통관리 › 시스템관리 › 권한 작업대")
+        assertThat(bench).containsEntry("OBJECT_NM", "권한 작업대").containsEntry("MENU_PATH", "공통관리 › 권한관리 › 권한 작업대")
                 .containsEntry("BTN_PERM", "searchBench,explain");
         assertThat(String.valueOf(bench.get("OBJ_BTN_PERM")).split(",")).hasSize(17).contains("apply", "searchUserTeams", "searchHistoryDtl", "searchObjRoles", "searchRoleSimilar", "searchRoleCompare",
                 "searchMergePlan", "searchSplitPlan");
@@ -464,7 +464,7 @@ class CommPermBenchOasisServiceTest {
         assertThat(rows(merge, "onlyRetire")).singleElement().satisfies(x -> {
             assertThat(x).containsEntry("OBJECT_ID", "objA").containsEntry("OBJECT_NM", "화면A").containsEntry("BTN_PERM", "save")
                     .containsEntry("REGISTER_YN", "N");
-            assertThat(String.valueOf(x.get("FOLDER_PATH"))).contains("시스템관리");
+            assertThat(String.valueOf(x.get("FOLDER_PATH"))).contains("권한관리");
             assertNum(x, "ADD_GAIN_USER_CNT", 2); // R_VIEW 를 받는 u1·u_off(사용 안 함 사람도 보고서 수처럼 센다)
             assertNum(x, "DROP_LOSE_USER_CNT", 1);
         });

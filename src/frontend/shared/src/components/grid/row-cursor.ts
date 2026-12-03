@@ -288,6 +288,9 @@ export function useRowCursor(opts: UseRowCursorOptions) {
     if (editing) {
       if (!editArrowNavigation) return;
       if ((ke.target as HTMLElement | null)?.tagName !== "INPUT") return;
+      // 편집기가 ↑/↓ 를 스스로 쓰는 열(열 정의 suppressKeyboardEvent — 콤보 후보 옮기기)은 편집을 옮기지 않는다(2026-12-02).
+      const suppress = column.getColDef().suppressKeyboardEvent;
+      if (suppress?.({ ...event, editing: true, event: ke } as unknown as Parameters<typeof suppress>[0])) return;
       const next = rowIndex + (ke.key === "ArrowDown" ? 1 : -1);
       if (next < 0 || next >= api.getDisplayedRowCount()) return;
       ke.preventDefault();

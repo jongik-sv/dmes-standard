@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * GridPanel 머리줄 오른쪽 끝의 「그리드 설정」 아이콘 메뉴(내부 부품, 툴팁은 GridHelpButton 처럼 title) — 「칸별 필터 보기」 스위치(맨 위, 필터가 있는 그리드는 늘)·(구분선)·[컬럼 설정…]·「자동 설정 저장」 스위치·[설정 초기화…]·(구분선)·[엑셀 출력] 순서로 한 메뉴에 모은다.
+ * GridPanel 머리줄 오른쪽 끝의 「그리드 설정」 아이콘 메뉴(내부 부품, 툴팁은 GridHelpButton 처럼 title) — 「칸별 필터 보기」 스위치(맨 위, 필터가 있는 그리드는 늘)·「엑셀식 복사·붙여넣기」 스위치·(구분선)·[컬럼 설정…]·「자동 설정 저장」 스위치·[설정 초기화…]·(구분선)·[엑셀 출력] 순서로 한 메뉴에 모은다.
+ * - 「엑셀식 복사·붙여넣기」(`hasRangeMode`)는 설정 메뉴가 있는 그리드에 늘 있다. 기본은 꺼짐(`cellRangeClipboard` 를 준 그리드는 켬). 누르면 값만 바꾸고 메뉴를 닫지 않는다.
  *
  * - 항목은 대상 그리드가 올려 둔 명령에 따라 보인다: 칸별 필터는 `hasFilterRow`, 개인화 항목(컬럼 설정·자동 설정 저장·초기화)은 `hasPersonalize`,
  *   [컬럼 원래대로](개인화가 꺼진 그리드)는 `hasColumnReset`, 엑셀은 `hasExcel` 일 때만.
@@ -14,7 +15,7 @@
  */
 import { memo } from "react";
 import { ActionIcon, Menu, Switch } from "@mantine/core";
-import { IconArrowBackUp, IconColumns3, IconDeviceFloppy, IconDownload, IconFilter, IconRestore, IconSettings } from "@tabler/icons-react";
+import { IconArrowBackUp, IconColumns3, IconDeviceFloppy, IconDownload, IconFilter, IconRestore, IconSettings, IconTableShortcut } from "@tabler/icons-react";
 
 import { GRID_SETTINGS_LABELS } from "./grid-settings-labels";
 
@@ -50,6 +51,12 @@ export interface GridSettingsMenuProps {
   onRequestReset: () => void;
   /** 메뉴가 열릴 때 — 열 때마다 비활성 판정을 다시 읽게 부른 쪽이 다시 그린다. */
   onOpen?: () => void;
+  /** 「엑셀식 복사·붙여넣기」 스위치 항목을 보인다. */
+  hasRangeMode?: boolean;
+  /** 엑셀식 복사·붙여넣기가 켜져 있는가. */
+  rangeMode?: boolean;
+  /** 엑셀식 복사·붙여넣기를 켜고 끈다. */
+  onToggleRangeMode?: (next: boolean) => void;
 }
 
 function GridSettingsMenuComponent({
@@ -70,6 +77,9 @@ function GridSettingsMenuComponent({
   onExportExcel,
   onRequestReset,
   onOpen,
+  hasRangeMode = false,
+  rangeMode = false,
+  onToggleRangeMode,
 }: GridSettingsMenuProps) {
   const filterRowLabel = filterRowWithSearch ? GRID_SETTINGS_LABELS.filterRowPaged : GRID_SETTINGS_LABELS.filterRow;
   return (
@@ -111,7 +121,32 @@ function GridSettingsMenuComponent({
             {filterRowLabel}
           </Menu.Item>
         ) : null}
-        {hasFilterRow && hasPersonalize ? <Menu.Divider /> : null}
+        {hasRangeMode ? (
+          <Menu.Item
+            closeMenuOnClick={false}
+            data-testid="grid-range-mode-item"
+            title={GRID_SETTINGS_LABELS.rangeModeHint}
+            aria-label={`${GRID_SETTINGS_LABELS.rangeMode} ${rangeMode ? "켜짐" : "꺼짐"}`}
+            leftSection={<IconTableShortcut size={14} aria-hidden="true" />}
+            rightSection={
+              <Switch
+                size="xs"
+                checked={rangeMode}
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+                data-testid="grid-range-mode-switch"
+                onChange={() => {}}
+                // 자동 설정 저장 스위치와 같은 이유 — 항목 버튼만 클릭을 받는다.
+                styles={{ root: { display: "flex", pointerEvents: "none" } }}
+              />
+            }
+            onClick={() => onToggleRangeMode?.(!rangeMode)}
+          >
+            {GRID_SETTINGS_LABELS.rangeMode}
+          </Menu.Item>
+        ) : null}
+        {(hasFilterRow || hasRangeMode) && hasPersonalize ? <Menu.Divider /> : null}
         {hasColumnReset ? (
           <Menu.Item
             id="btn_grid_columns_reset"
@@ -167,7 +202,7 @@ function GridSettingsMenuComponent({
             {GRID_SETTINGS_LABELS.reset}
           </Menu.Item>
         ) : null}
-        {hasExcel && (hasPersonalize || hasColumnReset || hasFilterRow) ? <Menu.Divider /> : null}
+        {hasExcel && (hasPersonalize || hasColumnReset || hasFilterRow || hasRangeMode) ? <Menu.Divider /> : null}
         {hasExcel ? (
           <Menu.Item
             data-testid="grid-excel"

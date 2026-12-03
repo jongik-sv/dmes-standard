@@ -152,6 +152,18 @@ class MdmDefinitionLookupTest {
         assertThat(validator.validate("T", "SCALE_COL", Map.of("SCALE_COL", "Z"), NOW).valid()).isFalse();
     }
 
+    /** 코드 컬럼(D-162)은 도메인이 없어도 codeRef 만으로 MASTER 를 판정한다. */
+    @Test
+    void 도메인_없는_코드_컬럼은_codeRef_만으로_MASTER_를_판정한다() {
+        feed.put(MdmTargetType.CODE, "PROC_CD", procRows());
+        feed.put(MdmTargetType.COLUMN, "PROC_COL", new MdmColumnMeta("PROC_COL", "공정", null, null, null, null, null, "STRING", 10, null,
+                false, null, "CODE", "PROC_CD", null, null, null, null, List.of(),
+                new MdmColumnMeta.CodeRefMeta("PROC_CD", "BASE"), null, null, null));
+
+        assertThat(validator.validate("T", "PROC_COL", Map.of("PROC_COL", "A"), NOW).valid()).isTrue();
+        assertThat(validator.validate("T", "PROC_COL", Map.of("PROC_COL", "Z"), NOW).valid()).isFalse();
+    }
+
     static CodeRows procRows() {
         return new CodeRows(new CodeHeader("PROC_CD", "INUSE"),
                 List.of(new CodeVersionRow(new BigDecimal("1.000"), "RELEASED", LocalDateTime.of(2026, 1, 1, 0, 0),

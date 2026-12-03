@@ -138,7 +138,7 @@ class RuleDefinitionAssemblerTest {
         MdmRuleVar exprRaw = raw(7, "COND", "Equal", " STR_SUBSTRING(MAT_CD, 1, 2) ", 1);
         exprRaw.setVarAst("{\"type\":\"FUNCTION\",\"value\":\"STR_SUBSTRING\",\"params\":[{\"type\":\"VARIABLE_OR_CONSTANT\",\"value\":\"MAT_CD\"},"
                 + "{\"type\":\"NUMBER_LITERAL\",\"value\":\"1\"},{\"type\":\"NUMBER_LITERAL\",\"value\":\"2\"}]}");
-        ResolvedVar exprVar = new ResolvedVar(7, "COND", "Equal", 1, " STR_SUBSTRING(MAT_CD, 1, 2) ", true, "품명", "STRING", null, false, null,
+        ResolvedVar exprVar = new ResolvedVar(7, "COND", "Equal", 1, " STR_SUBSTRING(MAT_CD, 1, 2) ", true, "품명", "STRING", null, false, null, null,
                 null, null, "EXPRESSION", null);
         List<DraftRow> rows = List.of(row(1, 1, "NORMAL", "{\"7\":{\"op\":\"EQ\",\"left\":\"A\"},\"8\":{\"val\":\"A\"}}"));
 
@@ -204,7 +204,7 @@ class RuleDefinitionAssemblerTest {
     void op_이_있는_Expression_조건_셀은_식_셀이_아니라_ast_없어도_통과한다() {
         List<MdmRuleVar> raws = List.of(raw(1, "COND", "Expression", " X ", 1), raw(2, "RESULT", "Value", "OUT", 1));
         List<ResolvedVar> vars = List.of(
-                new ResolvedVar(1, "COND", "Expression", 1, " X ", false, null, "STRING", null, false, null, null, null, "EXPRESSION_COLUMN", null),
+                new ResolvedVar(1, "COND", "Expression", 1, " X ", false, null, "STRING", null, false, null, null, null, null, "EXPRESSION_COLUMN", null),
                 var(2, "RESULT", "Value", 1, "OUT", "STRING", null, null));
         List<DraftRow> rows = List.of(row(1, 1, "NORMAL", "{\"1\":{\"op\":\"EQ\",\"left\":\"A\"},\"2\":{\"val\":\"B\"}}"));
 
@@ -214,6 +214,38 @@ class RuleDefinitionAssemblerTest {
     }
 
     // ------------------------------------------------------------------ 한 벌 입력 계약 코퍼스
+
+    @Test
+    void 계산식_조건_열은_열_조건을_엔진_정의로_옮기고_엔진이_이름으로_읽는다() {
+        // D-161 — Expression 이 아닌 조건 열의 열 조건(GRP_COND)은 그 열 값을 계산하는 식이다. 열 이름은 입력이 아니다.
+        MdmRuleVar calc = raw(6, "COND", "Equal", "THK_GRP", 4);
+        calc.setGrpCond("IF(COIL_THK >= 2, \"THICK\", \"THIN\")");
+        calc.setGrpCondAst("{\"type\":\"FUNCTION\",\"value\":\"IF\"}");
+        List<MdmRuleVar> raws = new ArrayList<>(sampleRaw());
+        raws.add(calc);
+        List<ResolvedVar> vars = new ArrayList<>(sampleVars());
+        vars.add(var(6, "COND", "Equal", 4, "THK_GRP", "STRING", null, null));
+        String row1 = Q_ROW1.replace("\"4\":", "\"6\":{\"op\":\"EQ\",\"left\":\"THIN\"},\"4\":");
+        String row3 = Q_ROW3.replace("\"4\":", "\"6\":{\"op\":\"EQ\",\"left\":\"THICK\"},\"4\":");
+        RuleDefinition def = RuleDefinitionAssembler.assemble("QLTY_GRD_JDG", BigDecimal.ONE, "DECISION", "FIRST", null, null, raws, vars,
+                List.of(row(1, 1, "NORMAL", row1), row(3, 3, "NORMAL", row3), row(4, 0, "DEFAULT", Q_DEFAULT)), name -> null).definition();
+
+        RuleVar v = def.vars().get(5);
+        assertEquals("THK_GRP", v.varName());
+        assertEquals("IF(COIL_THK >= 2, \"THICK\", \"THIN\")", v.grpCond());
+        assertEquals("IF", v.grpCondAst().get("value"));
+        assertNull(v.resGrp());
+        assertEquals(List.of("COIL_THK", "COIL_WID", "SURF_GRD"), def.contract().always().stream().map(VarType::name).toList(),
+                "계산식 열 이름은 입력 계약에 없다");
+
+        MdmRuleEngine engine = new MdmRuleEngine(EVALUATOR, new SingleRuleDefinitionLookup(def));
+        Map<String, Object> record = new LinkedHashMap<>();
+        record.put("COIL_THK", new BigDecimal("2.6"));
+        record.put("COIL_WID", 1200);
+        record.put("SURF_GRD", "A");
+        RuleResult r = engine.evaluate("QLTY_GRD_JDG", record, Instant.parse("2026-06-15T00:00:00Z"));
+        assertEquals(List.of(3), r.hits().stream().map(RuleResult.Hit::rowId).toList(), "THK_GRP = THICK 인 3행");
+    }
 
     @TestFactory
     Stream<DynamicTest> 조립한_계약이_입력_계약_코퍼스와_같다() throws Exception {
@@ -257,7 +289,7 @@ class RuleDefinitionAssemblerTest {
             raws.add(r);
             // 코퍼스에는 코드 도메인이 없다 — CODE_IN 셀 텍스트를 만들 수 있게 조건 열에 가짜 마루 코드를 준다(계약 계산과 무관)
             vars.add(new ResolvedVar(varId, kind, disp, v.get("seq").asInt(), name, exprVar, text(v, "label"), text(v, "dataType"),
-                    v.get("scale").isNull() ? null : v.get("scale").asInt(), false, "COND".equals(kind) ? "CORPUS_CODE" : null, null, null, null,
+                    v.get("scale").isNull() ? null : v.get("scale").asInt(), false, "COND".equals(kind) ? "CORPUS_CODE" : null, null, null, null, null,
                     null));
         }
         List<DraftRow> rows = new ArrayList<>();
@@ -305,7 +337,7 @@ class RuleDefinitionAssemblerTest {
     }
 
     static ResolvedVar var(int varId, String kind, String disp, int seq, String name, String dataType, Integer scale, Long domainId) {
-        return new ResolvedVar(varId, kind, disp, seq, name, false, null, dataType, scale, false, null, domainId, null, "COLUMN", null);
+        return new ResolvedVar(varId, kind, disp, seq, name, false, null, dataType, scale, false, null, null, domainId, null, "COLUMN", null);
     }
 
     static DraftRow row(int rowId, int seq, String kind, String cells) {

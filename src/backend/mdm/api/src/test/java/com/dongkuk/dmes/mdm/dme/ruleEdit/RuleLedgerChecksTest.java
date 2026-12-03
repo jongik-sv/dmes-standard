@@ -2,6 +2,7 @@ package com.dongkuk.dmes.mdm.dme.ruleEdit;
 
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_ROW1;
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_ROW2;
+import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_DEFAULT;
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.Q_ROW3;
 import static com.dongkuk.dmes.mdm.dme.DmeTestSupport.STEWARD;
 import static com.dongkuk.dmes.mdm.dme.ruleEdit.RuleColumnsServiceTest.col;
@@ -181,9 +182,10 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
         DmeTestSupport.ruleSet(jdbc, setId, setId, DomainJson.write(List.of(ruleIds)), status, 0);
     }
 
-    private void codeDomainOnSurfGrd() {
+    /** 표면등급 조건 변수(var 3)를 마루 코드 PROC_CD 의 코드 변수로 바꾼다(변수 코드 참조, D-162). */
+    private void codeVarOnSurfGrd() {
         new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
-        jdbc.update("UPDATE TB_MDM_DOMAIN SET DOMAIN_KIND = 'CODE', MARU_CODE_ID = 'PROC_CD' WHERE STD_NAME = 'SURF_GRD_D'");
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET REF_CODE_ID = 'PROC_CD' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VAR_ID = 3");
     }
 
     private void v2ResultAsExpression(int varId) {
@@ -215,34 +217,105 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
         assertTrue(String.valueOf(range.get(0).get("message")).contains("-1"), range.toString());
     }
 
+    // ── 허용 값(2026-12-02) ──
+
+    @Test
+    void 허용_값_밖의_칸_값은_거부하고_숫자는_값으로_비교한다() {
+        // 조건 SURF_GRD(IN A · IN B · NOT_IN C)·결과 QLTY_GRD(A·B·B·기본 C)·결과 PRC_FCT(1.05·1.00·0.98·0.90)
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET ALLOW_LIST = '[\"A\",\"B\"]' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID IN (3, 4)");
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET ALLOW_LIST = '[\"1.05\",\"1\",\"0.98\",\"0.9\"]' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 5");
+
+        BusinessException e = rejected(() -> save(sample()));
+        assertEquals(List.of("ALLOW_LIST_VALUE", "ALLOW_LIST_VALUE"), codes(e).stream().filter("ALLOW_LIST_VALUE"::equals).toList(),
+                "NOT_IN C(조건)·기본 행 C(결과) 둘만 — 1.00·0.90 은 값으로 같다: " + codes(e));
+
+        RuleEditSaveResult ok = save(new ArrayList<>(List.of(
+                sample().get(0), sample().get(1),
+                row(3, "NORMAL", withCell(Q_ROW3, 3, Map.of("op", "NOT_IN", "list", List.of("B"))), null),
+                row(4, "DEFAULT", withCell(Q_DEFAULT, 4, Map.of("val", "A")), null))));
+        assertTrue(issues(ok, "ALLOW_LIST_VALUE").isEmpty(), ok.getIssues().toString());
+    }
+
+    @Test
+    void 무관_칸과_허용_값이_없는_열은_검사하지_않는다() {
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET ALLOW_LIST = '[\"9999\"]' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 2");
+        // COIL_WID — 1·2 행 GT 1000(밖), 3 행 NA. NA 는 값이 아니라 넘기고 GT 1000 만 걸린다.
+        BusinessException e = rejected(() -> save(sample()));
+        assertEquals(2, codes(e).stream().filter("ALLOW_LIST_VALUE"::equals).count(), codes(e).toString());
+    }
+
     // ── 코드 참조(I16) ──
 
     @Test
-    void 코드_도메인_값이_마루_코드에_없으면_경고하고_도메인_범위는_건너뛴다() {
-        codeDomainOnSurfGrd();
+    void 코드_변수_값이_어느_RELEASED_버전에도_없으면_거부한다() {
+        codeVarOnSurfGrd();
+
+        // ZZ 는 PROC_CD 어느 버전에도 없다(D-164) — 저장 거부, 원장 그대로
+        BusinessException e = rejected(() -> save(new ArrayList<>(List.of(
+                row(1, "NORMAL", withCell(Q_ROW1, 3, Map.of("op", "IN", "list", List.of("82", "ZZ"))), null),
+                row(2, "NORMAL", withCell(Q_ROW2, 3, Map.of("op", "EQ", "left", "1P")), null),
+                row(3, "NORMAL", withCell(Q_ROW3, 3, Map.of("op", "NOT_IN", "list", List.of("83"))), null),
+                sample().get(3)))));
+        assertEquals(List.of("CODE_VALUE_UNKNOWN"), codes(e), e.getMessage());
+        assertTrue(e.getMessage().contains("룰 저장 거부: CODE_VALUE_UNKNOWN 행 1·") && e.getMessage().contains("값 ZZ 이(가) 마루 코드 PROC_CD 에 없다"),
+                e.getMessage());
+    }
+
+    @Test
+    void 코드_변수_값이_등록_시각_버전에_없으면_경고하고_도메인_범위는_건너뛴다() {
+        codeVarOnSurfGrd();
 
         RuleEditSaveResult r = save(new ArrayList<>(List.of(
-                row(1, "NORMAL", withCell(Q_ROW1, 3, Map.of("op", "IN", "list", List.of("82", "ZZ"))), null),
+                row(1, "NORMAL", withCell(Q_ROW1, 3, Map.of("op", "IN", "list", List.of("82", "1P"))), null),
                 row(2, "NORMAL", withCell(Q_ROW2, 3, Map.of("op", "EQ", "left", "2P")), null),
                 row(3, "NORMAL", withCell(Q_ROW3, 3, Map.of("op", "NOT_IN", "list", List.of("83"))), null),
                 sample().get(3))));
 
         List<Map<String, Object>> missing = issues(r, "CODE_VALUE_MISSING");
-        assertEquals(2, missing.size(), r.getIssues().toString());
-        assertTrue(missing.stream().allMatch(i -> "WARNING".equals(i.get("severity")) && Integer.valueOf(3).equals(i.get("varId"))), missing.toString());
-        assertEquals(List.of(List.of(1), List.of(2)), missing.stream().map(i -> i.get("rowIds")).toList(), "ZZ(없음)·2P(등록 시각 뒤 버전) 만");
-        assertTrue(String.valueOf(missing.get(0).get("message")).contains("ZZ"), missing.toString());
-        assertTrue(issues(r, "DOMAIN_RANGE").isEmpty(), "CODE 종류는 도메인 범위를 보지 않는다");
+        assertEquals(1, missing.size(), r.getIssues().toString());
+        assertEquals("WARNING", missing.get(0).get("severity"));
+        assertEquals(3, missing.get(0).get("varId"));
+        assertEquals(List.of(2), missing.get(0).get("rowIds"), "2P(등록 시각 뒤 버전) 만");
+        assertTrue(String.valueOf(missing.get(0).get("message")).contains("2P"), missing.toString());
+        assertTrue(issues(r, "DOMAIN_RANGE").isEmpty(), "코드 변수는 도메인 범위를 보지 않는다");
+    }
+
+    @Test
+    void 결과_Value_열의_코드_값도_검사한다() {
+        new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
+        // 결과 QLTY_GRD(var 4, 값 A·B·B·기본 C)를 PROC_CD 코드 변수로 — A·B·C 는 PROC_CD 에 없다
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET REF_CODE_ID = 'PROC_CD' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 4");
+
+        BusinessException e = rejected(() -> save(sample()));
+        assertEquals(4, codes(e).stream().filter("CODE_VALUE_UNKNOWN"::equals).count(), codes(e).toString());
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int i = 0;
+        for (String v : List.of("1P", "82", "2P", "83")) {
+            Map<String, Object> base = sample().get(i);
+            rows.add(row(i + 1, (String) base.get("rowKind"), withCell((String) base.get("cells"), 4, Map.of("val", v)), null));
+            i++;
+        }
+        RuleEditSaveResult ok = save(rows);
+        List<Map<String, Object>> missing = issues(ok, "CODE_VALUE_MISSING");
+        assertEquals(1, missing.size(), ok.getIssues().toString());
+        assertEquals(List.of(3), missing.get(0).get("rowIds"), "2P 만 경고");
+        assertTrue(issues(ok, "CODE_VALUE_UNKNOWN").isEmpty(), ok.getIssues().toString());
     }
 
     @Test
     void 코드_카테고리_IN_값이_그_마루_코드의_카테고리가_아니면_거부한다() {
-        codeDomainOnSurfGrd();
+        codeVarOnSurfGrd();
 
         BusinessException e = rejected(() -> save(rowsWith(0, withCell(Q_ROW1, 3, Map.of("op", "CODE_IN", "left", "NOPE")))));
         assertTrue(codes(e).contains("CODE_CATE_MISSING"), codes(e).toString());
 
-        RuleEditSaveResult ok = save(rowsWith(0, withCell(Q_ROW1, 3, Map.of("op", "CODE_IN", "left", "COATING"))));
+        // 2·3 행의 표본 값 B·C 는 PROC_CD 에 없어 CODE_VALUE_UNKNOWN 으로 거부되므로(D-164) 있는 코드로 바꾼다
+        RuleEditSaveResult ok = save(new ArrayList<>(List.of(
+                row(1, "NORMAL", withCell(Q_ROW1, 3, Map.of("op", "CODE_IN", "left", "COATING")), null),
+                row(2, "NORMAL", withCell(Q_ROW2, 3, Map.of("op", "EQ", "left", "1P")), null),
+                row(3, "NORMAL", withCell(Q_ROW3, 3, Map.of("op", "NOT_IN", "list", List.of("83"))), null),
+                sample().get(3))));
         assertTrue(issues(ok, "CODE_CATE_MISSING").isEmpty(), ok.getIssues().toString());
     }
 

@@ -15,7 +15,12 @@ public enum MdmFunction {
     /** MASTER(id, cate, key) → BOOLEAN(EVAL_TS 에 유효), MASTER(id, cate, key, attr) → STRING|NULL. */
     MASTER(3, 4, List.of("id", "cate", "key", "attr")),
     /** MASTER_AT(id, cate, key, base_dt) → BOOLEAN(base_dt 에 유효), + attr → STRING|NULL. base_dt 는 YYYYMMDD·YYYYMMDDHHMMSS(KST). */
-    MASTER_AT(4, 5, List.of("id", "cate", "key", "base_dt", "attr"));
+    MASTER_AT(4, 5, List.of("id", "cate", "key", "base_dt", "attr")),
+    /** IN(v, value, values...) → BOOLEAN. v 가 뒤 값 가운데 하나와 EvalEx {@code ==} 로 같으면 참. 값 수 제한 없음(D-161). */
+    IN(2, MdmFunction.UNBOUNDED, List.of("v", "value", "values"));
+
+    /** 최대 인자 수 제한 없음. 인자 이름의 마지막이 가변 인자다. */
+    public static final int UNBOUNDED = Integer.MAX_VALUE;
 
     private final int minArgs;
     private final int maxArgs;
@@ -32,12 +37,17 @@ public enum MdmFunction {
         return minArgs;
     }
 
-    /** 최대 인자 수. 넘으면 저장 시 거부한다(05:400). */
+    /** 최대 인자 수. 넘으면 저장 시 거부한다(05:400). 제한이 없으면 {@link #UNBOUNDED}. */
     public int maxArgs() {
         return maxArgs;
     }
 
-    /** 인자 이름(최대 인자 수만큼). 선택 인자는 뒤에 온다. */
+    /** 최대 인자 수에 제한이 없는가(마지막 인자가 가변 인자). */
+    public boolean unbounded() {
+        return maxArgs == UNBOUNDED;
+    }
+
+    /** 인자 이름(최대 인자 수만큼, 제한이 없으면 최소 인자 수 + 가변 인자 하나). 선택 인자는 뒤에 온다. */
     public List<String> paramNames() {
         return paramNames;
     }

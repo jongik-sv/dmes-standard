@@ -8,11 +8,14 @@ import static com.dongkuk.dmes.mdm.common.rule.RuleScreenSupport.requireVer;
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainJson;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck;
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
+import com.dongkuk.dmes.mdm.common.rule.RuleAllowLists;
 import com.dongkuk.dmes.mdm.common.rule.RuleCellsCodec;
 import com.dongkuk.dmes.mdm.common.rule.RuleQueries;
 import com.dongkuk.dmes.mdm.common.rule.RuleScreenSupport;
 import com.dongkuk.dmes.mdm.common.rule.RuleVarTypeResolver;
+import com.dongkuk.dmes.mdm.common.rule.check.RuleCellRules;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckInput;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckInput.DraftRow;
 import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckReport;
@@ -40,7 +43,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -64,14 +69,18 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 그룹 열 조건(grp_cond)·산출 결과 식(expr) 전부 {@link ExpressionChecker} 로 검사하고 {@link AstExporter}
  * 로 AST 를 만들어 텍스트와 같은 줄에 저장한다.
  *
- * <p>변수 칸에는 이름만 적는다(2026-09-28 결정 — 열 설정에서 식을 적는 칸은 열 조건 하나). 조건 열 변수 칸의 식(식 변수, 06 2026-09-22)은
- * 새로 저장하지 않는다 — 계산한 값으로 행을 나누려면 룰 세트 앞 산출 룰의 결과 변수를 쓴다. Expression 조건 열은 행 칸마다 식을 적는 열이라
- * 변수 칸을 비우고 표시명만 둔다(06:1011 "Expression 조건 열은 NULL"). 엔진의 식 변수 평가는 이미 저장된 정의를 위해 그대로 둔다.
+ * <p>변수 칸에는 이름만 적는다(2026-09-28 결정 — 열 설정에서 식을 적는 칸은 열 조건 하나). 조건 열 변수 칸의 식(옛 식 변수, 06 2026-09-22)은
+ * 새로 저장하지 않는다. 계산한 값으로 행을 나누려면 조건 열에 변수 이름과 값 타입을 적고 열 조건에 그 값을 계산하는 식을 둔다(계산식 조건 열,
+ * D-161 — 2026-09-28 「식 변수 금지」를 바꾼 결정. 앞 산출 룰 없이 룰 안에서 임시 입력을 만든다). 계산식은 위쪽 계산식 열·이 룰의 조건 변수·
+ * 컬럼 사전·앞 룰 결과만 읽고, 열 이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다. 조건 열에는 그룹(res_grp)을 두지 않는다.
+ * Expression 조건 열은 행 칸마다 식을 적는 열이라 변수 칸·열 조건을 비우고 표시명만 둔다(06:1011 "Expression 조건 열은 NULL").
+ * 엔진의 옛 식 변수 평가는 이미 저장된 정의를 위해 그대로 둔다.
  */
 @Service
 public class RuleColumnsService implements RuleEditSavePart {
 
     static final String PART = "COLUMNS";
+    private static final Pattern ALLOW_NUMBER = Pattern.compile("^[+-]?\\d+(\\.\\d+)?$");
     private static final Set<String> VAR_KINDS = Set.of("COND", "RESULT");
     /** 변수 칸에 쓸 수 있는 이름 — 영문자로 시작하는 영문·숫자·_ (식은 받지 않는다). */
     private static final Pattern VAR_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]*");
@@ -92,12 +101,13 @@ public class RuleColumnsService implements RuleEditSavePart {
     private final MdmRuleRowRepository rowRepository;
     private final EntityManager entityManager;
     private final RuleSaveValidator validator;
+    private final MasterCodeRefCheck codeRefCheck;
     private final TransactionTemplate tx;
 
     public RuleColumnsService(RuleScreenSupport support, RuleQueries queries, VersionWriteGuard writeGuard, MdmRuleIdIssuer issuer,
                               RuleVarTypeResolver resolver, ExpressionChecker checker, MdmEvaluator evaluator,
                               MdmRuleVarRepository varRepository, MdmRuleRowRepository rowRepository, EntityManager entityManager,
-                              RuleSaveValidator validator, PlatformTransactionManager transactionManager) {
+                              RuleSaveValidator validator, MasterCodeRefCheck codeRefCheck, PlatformTransactionManager transactionManager) {
         this.support = support;
         this.queries = queries;
         this.writeGuard = writeGuard;
@@ -109,6 +119,7 @@ public class RuleColumnsService implements RuleEditSavePart {
         this.rowRepository = rowRepository;
         this.entityManager = entityManager;
         this.validator = validator;
+        this.codeRefCheck = codeRefCheck;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
@@ -227,13 +238,19 @@ public class RuleColumnsService implements RuleEditSavePart {
             if (derive && !"Expression".equals(req.dispType())) {
                 throw reject("산출 룰의 결과 열은 식(Expression)이어야 합니다: " + name);
             }
-            if (cond && (req.resGrp() != null || req.grpCond() != null)) {
-                throw reject("그룹과 열 조건은 결과 열에만 둡니다: " + name);
+            if (cond && req.resGrp() != null) {
+                throw reject("그룹은 결과 열에만 둡니다: " + name);
+            }
+            if (exprColumn && req.grpCond() != null) {
+                throw reject("Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다: " + name);
+            }
+            if (cond && !exprColumn && req.grpCond() != null && req.domainId() == null && req.dataType() == null && req.refCodeId() == null) {
+                throw reject("계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: " + name);
             }
             if (req.expr() != null && !derive) {
                 throw reject("결과 식은 산출 룰의 결과 열에만 둡니다: " + name);
             }
-            if (!cond && req.domainId() == null && req.dataType() == null) {
+            if (!cond && req.domainId() == null && req.dataType() == null && req.refCodeId() == null) {
                 throw reject("결과 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: " + name);
             }
             if (exprColumn && req.label() == null) {
@@ -254,17 +271,21 @@ public class RuleColumnsService implements RuleEditSavePart {
             if (cond && !exprColumn && !ExpressionChecker.checkVariableName(req.varName()).isEmpty()) {
                 throw reject("쓸 수 없는 변수명입니다(EvalEx 상수·예약어): " + name);
             }
+            checkCodeRefShape(req, exprColumn, name);
             checkLengths(req, name);
         }
 
         List<Line> kept = lines.stream().filter(Line::kept).toList();
         resolveTypes(id, ver, kept);
+        checkCodeRefs(kept);
+        checkAllowLists(kept);
         checkResultNames(kept);
         checkGroups(id, ver, hit, kept);
+        checkCalcColumns(id, ver, kept);
         checkDeriveExprs(id, ver, derive, kept);
     }
 
-    /** ORA-12899 예방 — VAR_NAME·LABEL·DESCRIPTION·GRP_COND·PRIO_LIST 는 4000 BYTE, RES_GRP 50·COLLECT_AGG·DATA_TYPE 20 CHAR 칸이다. */
+    /** ORA-12899 예방 — VAR_NAME·LABEL·DESCRIPTION·GRP_COND·PRIO_LIST·ALLOW_LIST 는 4000 BYTE, RES_GRP 50·COLLECT_AGG·DATA_TYPE 20 CHAR 칸이다. */
     private static void checkLengths(RuleColumnsSaveRequest req, String fullName) {
         // 표시명이 열 이름을 대신하는 Expression 열은 이 값이 길 수 있어 문구에는 앞부분만 싣는다
         String name = fullName.length() > MdmTextLimits.KEY_CHARS_MAX ? fullName.substring(0, MdmTextLimits.KEY_CHARS_MAX) + "…" : fullName;
@@ -275,9 +296,55 @@ public class RuleColumnsService implements RuleEditSavePart {
         if (req.prioList() != null && !req.prioList().isEmpty()) {
             maxBytes(DomainJson.write(req.prioList()), "순위", name);
         }
+        if (req.allowList() != null && !req.allowList().isEmpty()) {
+            maxBytes(DomainJson.write(req.allowList()), "허용 값", name);
+        }
         maxChars(req.resGrp(), MdmTextLimits.KEY_CHARS_MAX, "그룹 이름", name);
         maxChars(req.collectAgg(), COLLECT_AGG_CHARS_MAX, "집계", name);
         maxChars(req.dataType(), DATA_TYPE_CHARS_MAX, "값 타입", name);
+        maxChars(req.refCodeId(), MdmTextLimits.KEY_CHARS_MAX, "마루 코드", name);
+        maxChars(req.refCateId(), MdmTextLimits.KEY_CHARS_MAX, "카테고리", name);
+    }
+
+    /**
+     * 코드 참조 모양(D-162) — 마루 코드는 도메인과 함께 둘 수 없고(허용 값과의 배타는 {@link #checkAllowLists}), 값 타입은 비우거나 STRING 이다. 카테고리만 두지 않는다.
+     * Expression 조건 열은 값을 칸마다 식으로 적으므로 코드 참조를 두지 않는다.
+     */
+    private static void checkCodeRefShape(RuleColumnsSaveRequest req, boolean exprColumn, String name) {
+        if (req.refCodeId() == null) {
+            if (req.refCateId() != null) {
+                throw reject("카테고리는 마루 코드와 함께 둡니다: " + name);
+            }
+            return;
+        }
+        if (exprColumn) {
+            throw reject("Expression 조건 열에는 마루 코드를 둘 수 없습니다: " + name);
+        }
+        if (req.domainId() != null) {
+            throw reject("마루 코드와 도메인은 함께 둘 수 없습니다: " + name);
+        }
+        if (req.dataType() != null && !"STRING".equals(req.dataType())) {
+            throw reject("마루 코드가 있는 열의 값 타입은 STRING 입니다: " + name);
+        }
+    }
+
+    /**
+     * 코드 참조 원장 검사(D-162) — 컬럼 관리와 같은 판정({@link MasterCodeRefCheck}): 마루 코드가 있고 RELEASED 버전이 있어야 하며,
+     * 카테고리를 적었으면 RELEASED 버전에서 유효해야 한다(BASE·빈 값은 RELEASED 버전만 있으면 된다). 원장을 직접 읽는다.
+     */
+    private void checkCodeRefs(List<Line> kept) {
+        for (Line line : kept) {
+            RuleColumnsSaveRequest req = line.req;
+            if (req.refCodeId() == null) {
+                continue;
+            }
+            switch (codeRefCheck.check(req.refCodeId(), req.refCateId())) {
+                case INVALID_CODE -> throw reject("RELEASED 버전이 없거나 없는 마루 코드입니다: " + nameOf(req) + " — " + req.refCodeId());
+                case INVALID_CATEGORY -> throw reject("마루 코드 " + req.refCodeId() + " 의 RELEASED 버전에 없는 카테고리입니다: " + nameOf(req)
+                        + " — " + req.refCateId());
+                default -> { }
+            }
+        }
     }
 
     private static void maxBytes(String value, String label, String name) {
@@ -303,6 +370,8 @@ public class RuleColumnsService implements RuleEditSavePart {
             v.setVarName(req.varName());
             v.setDomainId(req.domainId());
             v.setDataType(req.dataType());
+            v.setRefCodeId(req.refCodeId());
+            v.setRefCateId(req.refCateId());
             v.setLabel(req.label());
             tmp.add(v);
         }
@@ -320,6 +389,49 @@ public class RuleColumnsService implements RuleEditSavePart {
             }
             if (!cond && "UNRESOLVED".equals(line.resolved.typeSource())) {
                 throw reject("결과 열의 값 타입을 확인할 수 없습니다: " + req.varName());
+            }
+        }
+    }
+
+    /**
+     * 허용 값(2026-12-02) — 도메인 없이 열마다 고를 값 목록. 값 칸이 하나인 열(조건 Equal·1·2, 결과 Value)에만 두고, 도메인이 있는 열은
+     * 도메인 목록을, 마루 코드가 있는 열은 코드 목록을 쓰므로 둘 수 없다(D-162). BOOLEAN 은 이미 TRUE·FALSE 뿐이라 두지 않는다. 값은 값 타입에 맞아야 하고 겹치면 안 된다.
+     * {@code %}·{@code _} 는 = 칸에서 패턴 글자라 허용 값에 쓰지 않는다.
+     */
+    private static void checkAllowLists(List<Line> kept) {
+        for (Line line : kept) {
+            RuleColumnsSaveRequest req = line.req;
+            List<String> allow = req.allowList();
+            if (allow == null || allow.isEmpty()) {
+                continue;
+            }
+            String name = nameOf(req);
+            if ("Expression".equals(req.dispType())) {
+                throw reject("Expression 열에는 허용 값을 둘 수 없습니다: " + name);
+            }
+            if (line.resolved.domainId() != null) {
+                throw reject("도메인이 있는 열에는 허용 값을 둘 수 없습니다(도메인 값을 씁니다): " + name);
+            }
+            if (line.resolved.maruCodeId() != null) {
+                // 변수 자신의 코드 참조와, 컬럼 사전의 코드 참조(REF_KIND='CODE')로 풀린 변수 모두(D-162)
+                throw reject("마루 코드가 있는 열에는 허용 값을 둘 수 없습니다(코드 목록을 씁니다): " + name);
+            }
+            String dataType = line.resolved.dataType() == null ? "STRING" : line.resolved.dataType();
+            if ("BOOLEAN".equals(dataType)) {
+                throw reject("BOOLEAN 열은 TRUE·FALSE 만 고르므로 허용 값을 두지 않습니다: " + name);
+            }
+            List<String> seen = new ArrayList<>();
+            for (String value : allow) {
+                if ("NUMBER".equals(dataType) && !ALLOW_NUMBER.matcher(value).matches()) {
+                    throw reject("허용 값이 숫자가 아닙니다: " + name + " — " + value);
+                }
+                if (!"NUMBER".equals(dataType) && (value.contains("%") || value.contains("_"))) {
+                    throw reject("허용 값에는 % · _ 를 쓸 수 없습니다(= 칸의 패턴 글자): " + name + " — " + value);
+                }
+                if (RuleAllowLists.contains(seen, value, dataType)) {
+                    throw reject("허용 값이 겹칩니다: " + name + " — " + value);
+                }
+                seen.add(value);
             }
         }
     }
@@ -389,7 +501,7 @@ public class RuleColumnsService implements RuleEditSavePart {
             }
         }
         for (Line line : kept) {
-            if (line.req.grpCond() == null) {
+            if (!"RESULT".equals(line.req.varKind()) || line.req.grpCond() == null) {
                 continue;
             }
             for (String name : evaluator.usedVariables(line.req.grpCond())) {
@@ -399,6 +511,84 @@ public class RuleColumnsService implements RuleEditSavePart {
                 }
             }
         }
+    }
+
+    /** 계산식 조건 열인가(D-161) — Expression 이 아닌 조건 열에 열 조건이 있다. */
+    private static boolean calcColumn(RuleColumnsSaveRequest req) {
+        return "COND".equals(req.varKind()) && !"Expression".equals(req.dispType()) && req.grpCond() != null;
+    }
+
+    /**
+     * 계산식 조건 열(D-161) — 열 이름은 컬럼 사전·앞 룰 결과·이 룰의 다른 열 이름과 겹칠 수 없다(대소문자 무시, 입력과 섞이지 않게).
+     * 식은 파싱해 AST 를 만들고(결과 타입은 묻지 않는다 — 값 타입 선언이 정한다), 참조는 위쪽 계산식 열·이 룰의 이름 조건 열·컬럼 사전·
+     * 앞 룰 결과만 허용한다. 자기 자신·뒤 순서 계산식 열(엔진은 열 seq 순으로 계산한다)과 이 룰의 결과 변수(행을 고른 뒤에 나온다)는 거부한다.
+     */
+    private void checkCalcColumns(String id, BigDecimal ver, List<Line> kept) {
+        List<Line> conds = kept.stream().filter(l -> "COND".equals(l.req.varKind())).toList();
+        Set<String> inputs = new HashSet<>();
+        for (Line l : conds) {
+            if (!calcColumn(l.req) && l.req.varName() != null) {
+                inputs.add(l.req.varName().toUpperCase(Locale.ROOT));
+            }
+        }
+        Set<String> results = new HashSet<>();
+        for (Line l : kept) {
+            if ("RESULT".equals(l.req.varKind())) {
+                results.add(l.req.varName().toUpperCase(Locale.ROOT));
+                if (l.req.resGrp() != null) {
+                    results.add(l.req.resGrp().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        for (int i = 0; i < conds.size(); i++) {
+            Line line = conds.get(i);
+            if (!calcColumn(line.req)) {
+                continue;
+            }
+            String name = line.req.varName();
+            if (isDictionaryOrRuleResult(id, ver, name)) {
+                throw reject("계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다: " + name);
+            }
+            for (Line other : kept) {
+                if (other != line && other.req.varName() != null && other.req.varName().equalsIgnoreCase(name)) {
+                    throw reject("계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다: " + name);
+                }
+            }
+            line.grpCondAst = DomainJson.write(parseOrReject(line.req.grpCond(), Slot.RULE_GRP_COND, "계산식"));
+            for (String ref : evaluator.usedVariables(line.req.grpCond())) {
+                String upper = ref.toUpperCase(Locale.ROOT);
+                boolean earlierCalc = false;
+                for (int j = 0; j < conds.size(); j++) {
+                    Line c = conds.get(j);
+                    if (calcColumn(c.req) && c.req.varName().equalsIgnoreCase(ref)) {
+                        if (j >= i) {
+                            throw reject("계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: " + ref + " in " + name);
+                        }
+                        earlierCalc = true;
+                    }
+                }
+                if (earlierCalc || inputs.contains(upper)) {
+                    continue;
+                }
+                if (results.contains(upper)) {
+                    throw reject("계산식은 이 룰의 결과 변수를 참조할 수 없습니다: " + ref + " in " + name);
+                }
+                if (!isDictionaryOrRuleResult(id, ver, ref)) {
+                    throw reject("계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다: " + ref);
+                }
+            }
+        }
+    }
+
+    /** 컬럼 사전 물리명·앞 룰 결과 이름인가 — 적은 대로와 대문자 둘 다 본다(사전 물리명은 대문자). */
+    private boolean isDictionaryOrRuleResult(String id, BigDecimal ver, String name) {
+        for (String n : new LinkedHashSet<>(List.of(name, name.toUpperCase(Locale.ROOT)))) {
+            String source = typeSourceOf(id, ver, n);
+            if ("COLUMN".equals(source) || "RULE_RESULT".equals(source)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 산출 룰 결과 식(불변 4) — 앞 seq 결과 참조만 허용. */
@@ -485,12 +675,17 @@ public class RuleColumnsService implements RuleEditSavePart {
             v.setVarName(req.varName());
             v.setDomainId(req.domainId());
             v.setDataType(req.dataType());
+            v.setRefCodeId(req.refCodeId());
+            v.setRefCateId(req.refCateId());
             // JPA 가 DB 기본값을 덮으므로(불변 10) COLLECT 결과 열의 기본 집계를 여기서 정한다(06: collect_agg 는 COLLECT 결과열만, 기본 'LIST').
             v.setCollectAgg(req.collectAgg() != null ? req.collectAgg() : ("COLLECT".equals(hit) && result ? "LIST" : null));
             v.setPrioList(req.prioList() == null || req.prioList().isEmpty() ? null : DomainJson.write(req.prioList()));
+            v.setAllowList(req.allowList() == null || req.allowList().isEmpty() ? null : DomainJson.write(req.allowList()));
             v.setResGrp(result ? req.resGrp() : null);
-            v.setGrpCond(result ? req.grpCond() : null);
-            v.setGrpCondAst(result && req.grpCond() != null ? line.grpCondAst : null);
+            // 결과 열 그룹의 열 조건, 또는 계산식 조건 열의 식(D-161)
+            boolean withCond = result || calcColumn(req);
+            v.setGrpCond(withCond ? req.grpCond() : null);
+            v.setGrpCondAst(withCond && req.grpCond() != null ? line.grpCondAst : null);
             v.setLabel(req.label());
             v.setDescription(req.description());
             insert.add(v);
@@ -507,12 +702,15 @@ public class RuleColumnsService implements RuleEditSavePart {
     }
 
     /**
-     * 표시 타입·조건 변수 변경 열의 셀 비움(불변 8)·삭제 열 제거·산출 식 셀 반영. 새로 생기거나 셀을 비운 Expression 조건 열은 NORMAL 행을
-     * 무관({@code {"op":"NA"}})으로 채운다(2026-09-28) — 표 저장은 모든 조건 칸을 요구하므로, 식을 적은 행만 조건이 걸리게 한다.
+     * 표시 타입·조건 변수 변경 열의 셀 비움(불변 8)·삭제 열 제거·산출 식 셀 반영. 새로 생기거나 셀을 비운 조건 열은 NORMAL 행을
+     * 무관({@code {"op":"NA"}})으로 채운다(2026-09-28 Expression 열, D-163 2026-12-02 모든 조건 열 — 빈 칸 = 무관).
+     * 변수는 그대로 두고 op 칸 표시 타입끼리(Equal · 1 · 2) 바꾸면 새 타입에 맞는 칸은 남기고 맞지 않는 칸만 비운다(2026-12-02 — 1 → Equal
+     * 로 바꿔 = 칸까지 모두 지워지던 일).
      */
     private void updateCells(String id, BigDecimal ver, List<Line> lines, List<Line> kept, Map<Line, Integer> finalIds,
                              Map<Integer, MdmRuleVar> current, boolean derive) {
         Set<Integer> clear = new HashSet<>();
+        Map<Integer, String> convert = new LinkedHashMap<>();
         for (Line line : lines) {
             RuleColumnsSaveRequest req = line.req;
             if (req.isNew()) {
@@ -524,14 +722,24 @@ public class RuleColumnsService implements RuleEditSavePart {
             }
             MdmRuleVar old = current.get(req.varId());
             boolean cond = "COND".equals(req.varKind());
-            if (old != null && (!old.getDispType().equals(req.dispType()) || (cond && !Objects.equals(old.getVarName(), req.varName())))) {
+            if (old == null) {
+                continue;
+            }
+            boolean renamed = cond && !Objects.equals(old.getVarName(), req.varName());
+            if (renamed) {
                 clear.add(req.varId());
+            } else if (!old.getDispType().equals(req.dispType())) {
+                if (cond && RuleCellRules.opDispTypes(old.getDispType(), req.dispType())) {
+                    convert.put(req.varId(), req.dispType());
+                } else {
+                    clear.add(req.varId());
+                }
             }
         }
         Set<Integer> naFill = new HashSet<>();
         for (Line line : kept) {
             RuleColumnsSaveRequest req = line.req;
-            if ("COND".equals(req.varKind()) && "Expression".equals(req.dispType()) && (req.isNew() || clear.contains(req.varId()))) {
+            if ("COND".equals(req.varKind()) && (req.isNew() || clear.contains(req.varId()))) {
                 naFill.add(finalIds.get(line));
             }
         }
@@ -543,7 +751,7 @@ public class RuleColumnsService implements RuleEditSavePart {
                 }
             }
         }
-        if (clear.isEmpty() && exprs.isEmpty() && naFill.isEmpty()) {
+        if (clear.isEmpty() && convert.isEmpty() && exprs.isEmpty() && naFill.isEmpty()) {
             return;
         }
         List<MdmRuleRow> changed = new ArrayList<>();
@@ -555,6 +763,14 @@ public class RuleColumnsService implements RuleEditSavePart {
             boolean dirty = false;
             for (Integer varId : clear) {
                 if (cells.remove(varId) != null) {
+                    dirty = true;
+                }
+            }
+            for (Map.Entry<Integer, String> e : convert.entrySet()) {
+                Map<String, Object> cell = cells.get(e.getKey());
+                if (cell != null && !RuleCellRules.fitsDispType(e.getValue(), cell)) {
+                    // 새 타입에 맞지 않는 칸은 무관으로 둔다(D-163 — 빈 칸 = 무관).
+                    cells.put(e.getKey(), RuleCellRules.naCell());
                     dirty = true;
                 }
             }

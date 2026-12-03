@@ -33,9 +33,9 @@ import {
   type TableState,
 } from "../../../pages/dme/ruleEdit/decision-table/table-state";
 import { mapRowIds, runAnalysis, sameIssues, splitIssues } from "../../../pages/dme/ruleEdit/decision-table/analysis";
-import { buildTableColumns, cellEditable } from "../../../pages/dme/ruleEdit/decision-table/columns";
+import { buildTableColumns, cellChoices, cellEditable, codeCellCandidates, codeComboOptions, isCodeComboCell, numericCompare, opCompare, typeBadge } from "../../../pages/dme/ruleEdit/decision-table/columns";
 import type { RuleEditCardProps } from "../../../pages/dme/ruleEdit/cards";
-import type { RuleEditView, RuleIssueView } from "../../../pages/dme/ruleEdit/types";
+import type { RuleEditView, RuleIssueView, VarMeta } from "../../../pages/dme/ruleEdit/types";
 import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, selectValue, settleGrid, visibleText } from "../helpers/render";
 import { SAMPLE_ROWS, SAMPLE_VARS, draftView } from "./fixtures";
 
@@ -90,6 +90,30 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
     expect(afterCalls).toBeGreaterThan(before);
     expect(c).toContain("OVERLAP:WARNING:1/2");
     expect(c).toContain("UNREACHABLE:WARNING:2/1");
+  });
+
+  // 그리드 범위 붙여넣기(cellRangeClipboard) — 여러 칸을 한 동작으로 고친다. 칸마다 editCell 을 돈 것과 같은 결과이고, 기본 행 조건 칸·바뀌지 않는 칸은 건너뛴다.
+  it("editCells 는 칸마다 editCell·editNote 를 차례로 돈 것과 같고, 바뀐 칸이 없으면 같은 상태를 돌려준다", () => {
+    const edits = [
+      { rowId: 1, varId: 4, key: "val" as const, value: "S" },
+      { rowId: 2, varId: 5, key: "val" as const, value: "2.5" },
+      { rowId: 4, varId: 3, key: "left" as const, value: "X" },
+      { rowId: 2, note: "메모" },
+    ];
+    const batch = run(s0, { type: "editCells", edits });
+    const seq = run(
+      s0,
+      { type: "editCell", rowId: 1, varId: 4, key: "val", value: "S" },
+      { type: "editCell", rowId: 2, varId: 5, key: "val", value: "2.5" },
+      { type: "editCell", rowId: 4, varId: 3, key: "left", value: "X" },
+      { type: "editNote", rowId: 2, value: "메모" },
+    );
+    expect(tableStoredRows(batch)).toEqual(tableStoredRows(seq));
+    expect(batch.rows[2]).toBe(s0.rows[2]);
+    expect(batch.rows[3]).toBe(s0.rows[3]);
+    expect(isDirty(batch)).toBe(true);
+    // 기본 행 조건 칸만 고치려 하면 아무것도 바뀌지 않는다.
+    expect(run(s0, { type: "editCells", edits: [{ rowId: 4, varId: 1, key: "left", value: "9" }] })).toBe(s0);
   });
 
   // D-133 — 적중 정책은 이 화면에서 고르고 표와 함께 저장한다(D-105 (4) 번복). 표 편집과 한 묶음이라 즉시 검사·dirty·되돌리기에 든다.
@@ -166,15 +190,13 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
         ],
       });
 
-    it("칸 잠금: 조건 식은 NORMAL 행의 식 칸과 무관 켜기, 결과 식은 기본 행에서도 식 칸을 편집한다", () => {
+    it("칸 잠금: 조건 식은 NORMAL 행의 식 칸만(무관 체크 칸 없음 — 비우면 무관), 결과 식은 기본 행에서도 식 칸을 편집한다", () => {
       const s = initTableState(exprView());
       const [r1, r2, r3, def] = s.rows;
       expect(cellEditable(condExpr, "expr", r1, true)).toBe(true);
       expect(cellEditable(condExpr, "expr", r2, true)).toBe(true); // 무관 {op:NA} 칸 — 식을 적으면 풀린다
       expect(cellEditable(condExpr, "expr", r3, true)).toBe(true); // 셀이 없는 칸 — 식을 넣으면 셀이 생긴다
-      expect(cellEditable(condExpr, "na", r1, true)).toBe(true); // 식 칸 → 무관으로
-      expect(cellEditable(condExpr, "na", r3, true)).toBe(true); // 셀 없음 → 무관으로
-      expect(cellEditable(condExpr, "na", r2, true)).toBe(false); // 이미 무관 — 끌 때 채울 식이 없다
+      expect(cellEditable(condExpr, "na", r1, true)).toBe(false); // 무관 체크 칸은 없다(2026-12-02) — 식을 비우면 무관
       for (const key of ["op", "left", "right", "val"] as const) expect(cellEditable(condExpr, key, r1, true), key).toBe(false);
       expect(cellEditable(condExpr, "expr", def, true)).toBe(false); // 기본 행의 조건 칸은 잠근다
       expect(cellEditable(condExpr, "na", def, true)).toBe(false);
@@ -208,14 +230,14 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
       expect(isDirty(s2)).toBe(true);
     });
 
-    it("나중에 더한 조건 식 열: 셀이 없는 행에 식을 넣거나 무관을 켜면 셀이 생긴다", () => {
+    it("나중에 더한 조건 식 열: 셀이 없는 행은 불러올 때 무관으로 채우고(D-163) 식을 넣으면 풀린다", () => {
       const s = initTableState(exprView());
-      expect(s.rows[2].cells[6]).toBeUndefined();
+      expect(s.rows[2].cells[6]).toEqual({ op: "NA" });
+      expect(isDirty(s), "채움은 저장 안 한 변경이 아니다").toBe(false);
+      expect(saveRowsOf(s)[2].cells).toBe('{"1":{"op":"LT","left":"1.6"},"2":{"op":"NA"},"3":{"op":"NA"},"4":{"val":"C"},"6":{"op":"NA"}}');
       const typed = run(s, { type: "editCell", rowId: 3, varId: 6, key: "expr", value: "COIL_WID > 900" });
       expect(typed.rows[2].cells[6]).toEqual({ expr: "COIL_WID > 900" });
-      const na = run(s, { type: "editCell", rowId: 3, varId: 6, key: "na", value: true });
-      expect(na.rows[2].cells[6]).toEqual({ op: "NA" });
-      expect(saveRowsOf(na)[2].cells).toBe('{"1":{"op":"LT","left":"1.6"},"2":{"op":"NA"},"3":{"op":"NA"},"4":{"val":"C"},"6":{"op":"NA"}}');
+      expect(run(s, { type: "editCell", rowId: 3, varId: 6, key: "na", value: true })).toBe(s);
     });
 
     it("같은 식을 다시 넣으면 상태가 그대로다(서버 AST 도 남는다)", () => {
@@ -258,11 +280,33 @@ describe("표 상태 — 편집과 즉시 검사(I13·I19~I21)", () => {
   expect(result.header).toBe("결과");
   expect(result.headerComponentParams).toEqual({ title: "결과", hint: "THEN · 결과 변수에 대입" });
   expect(result.headerStyle).toMatchObject({ background: "var(--color-primary-soft-hover)", color: "var(--color-primary-active)" });
-  // 결과 변수의 변수·칸 머리는 옅은 파랑, 조건 변수 머리는 칠하지 않는다.
+  // 결과 변수의 머리는 옅은 파랑, 조건 변수 머리는 칠하지 않는다. 칸이 하나뿐인 결과 값 열은 변수 머리가 곧 칸 머리다.
   const resVar = result.children![0];
+  expect(resVar.children).toBeUndefined();
   expect(resVar.headerStyle).toEqual({ background: "var(--color-primary-soft)" });
-  expect(resVar.children!.every((leaf) => leaf.headerStyle?.background === "var(--color-primary-soft)")).toBe(true);
   expect(cond.children![0].headerStyle).toBeUndefined();
+});
+
+it("정렬·필터 — Number 값 칸과 「행」은 숫자로 비교하고, 무관·삭제 칸은 필터에서 뺀다", () => {
+  const noop = () => {};
+  const cols = buildTableColumns({ vars: SAMPLE_VARS, editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const leaves = cols.flatMap(function flat(c): typeof cols {
+    return c.children ? c.children.flatMap(flat) : [c];
+  });
+  const leaf = (key: string) => leaves.find((c) => c.key === key)!;
+  // 두께(Number 2 타입) 하한·상한, 결과 단가계수(Number) 값 → 숫자 비교. 표면등급(String) 값·목록, OP 는 기본 비교.
+  expect(leaf("c1_left").comparator).toBe(numericCompare);
+  expect(leaf("c1_right").comparator).toBe(numericCompare);
+  expect(leaf("c5_val").comparator).toBe(numericCompare);
+  // OP 는 코드가 아니라 드롭다운 순서(- = <> < <= > >= …)로 — 코드 글자 순서면 EQ·GE·GT·…·NA 로 표기와 어긋난다.
+  expect(["GE", "", "NA", "EQ", "<= 변수 <"].sort(leaf("c1_op").comparator!)).toEqual(["NA", "EQ", "GE", "<= 변수 <", ""]);
+  expect(["X", "EQ"].sort(opCompare(["NA", "EQ"]))).toEqual(["EQ", "X"]);
+  expect(leaf("c3_left").comparator).toBeUndefined();
+  expect(leaf("rowLabel").comparator).toBe(numericCompare);
+  expect(leaf("del")).toMatchObject({ sortable: false, filter: false });
+  expect(leaf("c1_op").filter).toBeUndefined();
+  // 숫자는 수 순서, 숫자 아닌 값(목록·「기본」)은 뒤, 빈 칸은 맨 뒤.
+  expect(["10", "", "기본", "9", "1, 2", "100"].sort(numericCompare)).toEqual(["9", "10", "100", "1, 2", "기본", ""]);
 });
 
 it("결과 열 그룹은 결과 → 그룹(사전 표시명·이름) → 변수 4줄 머리로 묶고, 열 조건은 변수 머리 툴팁에 붙인다", () => {
@@ -285,17 +329,42 @@ it("결과 열 그룹은 결과 → 그룹(사전 표시명·이름) → 변수 
     onDeleteRow: noop,
   });
   const result = cols.find((c) => c.key === "grp_result")!;
-  expect(result.children!.map((c) => c.key)).toEqual(["res_grp_G_0", "v13", "res_grp_G_3"]);
+  // 칸이 하나뿐인 결과 값 열은 그룹 없이 칸 열 하나다(2026-12-02 — 변수 머리글이 두 줄을 차지).
+  expect(result.children!.map((c) => c.key)).toEqual(["res_grp_G_0", "c13_val", "res_grp_G_3"]);
   const g = result.children![0];
   expect(g.headerComponentParams).toEqual({ title: "기준 속도", name: "G", hint: "열 조건으로 한 열을 고른다" });
   expect(g.headerStyle).toMatchObject({ background: "var(--c-blue-150)" });
-  expect(g.children!.map((c) => c.key)).toEqual(["v11", "v12"]);
+  expect(g.children!.map((c) => c.key)).toEqual(["c11_val", "c12_val"]);
   expect(g.children![0].headerTooltip).toContain('열 조건 TOP_RESIN_CD == "F"');
   expect(g.children![1].headerTooltip).toContain("기본 열(열 조건 없음)");
   // 사전에 없는 그룹 이름은 이름만 보인다. 조건 쪽은 그대로 조건 → 변수.
   const noLabel = buildTableColumns({ vars, varMeta: [{ varId: 11, resGrp: "G" }, { varId: 12, resGrp: "G" }], editable: false, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
   expect(noLabel.find((c) => c.key === "grp_result")!.children![0].headerComponentParams).toMatchObject({ title: "G", name: undefined });
   expect(cols.find((c) => c.key === "grp_cond")!.children!.map((c) => c.key)).toEqual(["v1"]);
+});
+
+it("칸이 하나뿐인 변수 열은 「값」 줄 없이 변수 머리글 하나로, 여러 칸 열은 변수 그룹으로 그리고 머리글 툴팁은 늘 단다", () => {
+  const noop = () => {};
+  const eq = { ...SAMPLE_VARS[1], varId: 21, dispType: "Equal" as const, varName: "ITEM_NAME_CD", label: "품명코드", description: null, domainName: null };
+  const cols = buildTableColumns({ vars: [SAMPLE_VARS[0], eq, SAMPLE_VARS[3]], editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const cond = cols.find((c) => c.key === "grp_cond")!;
+  const single = cond.children!.find((c) => c.key === "c21_left")!;
+  expect(single.children).toBeUndefined();
+  expect(single.header).toBe("품명코드");
+  expect(single.headerComponentParams).toMatchObject({ innerHeaderComponentParams: { label: "품명코드", physName: "ITEM_NAME_CD", dispBadge: "Equal", varId: 21 } });
+  expect(single.headerTooltip).toBe(`품명코드 (ITEM_NAME_CD) · ${typeBadge(eq)} · Equal`);
+  const multi = cond.children!.find((c) => c.key === "v1")!;
+  expect(multi.children!.map((c) => c.key)).toEqual(["c1_op", "c1_left", "c1_right"]);
+  expect(multi.headerTooltip).toMatch(/^두께 \(COIL_THK\) · Number\(2\) · 2 타입/);
+});
+
+it("계산식 조건 열(D-161)은 머리글 툴팁에 계산식을 보인다", () => {
+  const noop = () => {};
+  const calc = { ...SAMPLE_VARS[1], varId: 22, dispType: "Equal" as const, varName: "THK_GRP", label: null, description: null, domainName: null };
+  const meta = [{ varId: 22, resGrp: null, grpCond: 'IF(COIL_THK >= 1, "T", "N")' }] as unknown as VarMeta[];
+  const cols = buildTableColumns({ vars: [calc, SAMPLE_VARS[3]], varMeta: meta, editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const col = cols.find((c) => c.key === "grp_cond")!.children!.find((c) => c.key === "c22_left")!;
+  expect(col.headerTooltip).toContain('계산식 IF(COIL_THK >= 1, "T", "N")');
 });
 
 it("칸 잠금: 기본 행의 조건 칸, 구간이 아닌 상한, 값 없는 op 의 값, 편집 불가 버전", () => {
@@ -310,15 +379,21 @@ it("칸 잠금: 기본 행의 조건 칸, 구간이 아닌 상한, 값 없는 op
     expect(cellEditable(SAMPLE_VARS[3], "val", rows[3], true)).toBe(true);
   });
 
-  it("나중에 더한 Equal 조건 열은 셀이 없는 기존 행에서도 값을 넣을 수 있다", () => {
+  it("나중에 더한 Equal 조건 열은 셀이 없는 기존 행을 무관으로 채우고(D-163) 값을 넣을 수 있다", () => {
     const coil = { ...SAMPLE_VARS[0], varId: 10, dispType: "Equal" as const, seq: 9, varName: "COIL", dataType: "STRING" as const };
     const view = draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars: [...SAMPLE_VARS, coil] });
     const s = initTableState(view);
-    expect(s.rows[0].cells[10]).toBeUndefined();
+    expect(s.rows[0].cells[10]).toEqual({ op: "NA" });
+    expect(s.rows[3].cells[10], "기본 행에는 조건 칸을 두지 않는다").toBeUndefined();
+    expect(isDirty(s)).toBe(false);
     expect(cellEditable(coil, "left", s.rows[0], true)).toBe(true);
-    expect(cellEditable(coil, "left", { ...s.rows[0], cells: { ...s.rows[0].cells, 10: { op: "NA" } } }, true)).toBe(false);
+    // 무관 칸에도 값을 넣는다(2026-12-02 — 무관 체크 칸 없음, 빈 칸이 무관).
+    expect(cellEditable(coil, "left", { ...s.rows[0], cells: { ...s.rows[0].cells, 10: { op: "NA" } } }, true)).toBe(true);
+    expect(cellEditable(coil, "na", s.rows[0], true)).toBe(false);
     const s2 = run(s, { type: "editCell", rowId: 1, varId: 10, key: "left", value: " HR " });
     expect(s2.rows[0].cells[10]).toEqual({ op: "EQ", left: "HR" });
+    const s3 = run(s2, { type: "editCell", rowId: 1, varId: 10, key: "left", value: "  " });
+    expect(s3.rows[0].cells[10]).toEqual({ op: "NA" }); // 값을 지우면 무관
   });
 
   it("산출(DERIVE) 룰은 행 추가·기본 행 추가를 받지 않는다", () => {
@@ -659,6 +734,355 @@ describe("DecisionTableCard 렌더", () => {
     expect(visibleText(container)).toContain("서버 결과가 기준");
   });
 
+  // D-160 — 코드 도메인 변수의 값 칸은 글자 입력 + 「코드 · 이름」 목록(콤보). 후보는 view.codeOptions, 칸에는 코드가 보인다.
+  it("코드 도메인 결과 칸을 열면 「코드 · 이름」 후보가 뜨고, 고르면 칸에 코드가 들어간다", async () => {
+    const vars = SAMPLE_VARS.map((v) => (v.varId === 4 ? { ...v, maruCodeId: "GRD_CD", domainId: 9 } : v));
+    const codeOptions = { 4: [{ code: "A", name: "A급" }, { code: "S", name: "특급" }, { code: "X", name: null }] };
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars, codeOptions }));
+    const cellOf = (rowId: number) => container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='c4_val']`)!;
+    const cell = () => cellOf(1);
+    /** 칸을 눌러 고르고 Enter 로 편집을 연다(happy-dom 에서 더블클릭은 편집을 열지 않는다). */
+    const open = async (el: HTMLElement) => {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        el.focus();
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flush();
+    };
+    expect(cell().textContent).toBe("A");
+    await open(cell());
+    const list = document.querySelector<HTMLElement>('[data-testid="grid-combo-list"]');
+    expect(list, "후보 목록").toBeTruthy();
+    expect([...list!.querySelectorAll("[role='option']")].map((li) => li.textContent)).toEqual(["A · A급", "S · 특급", "X"]);
+    expect(list!.textContent).not.toContain("무관");
+    // ↑·↓ 는 후보를 옮긴다 — 표의 엑셀식 행 이동(editArrowNavigation)이 편집을 다른 행으로 옮기지 않는다(2026-12-02 사용자 지적).
+    const editor = cell().querySelector("input")!;
+    await act(async () => {
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    });
+    await settleGrid(container);
+    expect(cell().querySelector("input"), "1행 편집이 이어진다").not.toBeNull();
+    expect(cellOf(2).querySelector("input"), "2행으로 옮겨 가지 않는다").toBeNull();
+    expect(document.querySelector('[data-testid="grid-combo-list"] [aria-selected="true"]')?.getAttribute("data-value")).toBe("S");
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="S"]')!.click();
+    });
+    await settleGrid(container);
+    expect(document.querySelector('[data-testid="grid-combo-list"]')).toBeNull();
+    expect(cell().textContent).toBe("S");
+
+    // 목록에 없는 값도 적는다 — 글자를 치고 Enter(그리드가 아니라 편집기가 Enter 를 받아 저장한다).
+    await open(cellOf(2));
+    const input = cellOf(2).querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Z9");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.querySelectorAll('[data-testid="grid-combo-list"] [role="option"]').length).toBe(0);
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await settleGrid(container);
+    expect(cellOf(2).querySelector("input")).toBeNull();
+    expect(cellOf(2).textContent).toBe("Z9");
+  });
+
+  // 2026-12-02 — 그리드 cellRangeClipboard: 2x2 TSV 를 붙이면 칸이 바뀌고 저장 안 한 변경이 되며, 저장 요청에 실린다(표 상태 한 번 갱신).
+  it("엑셀에서 복사한 2x2 를 결과 칸에 붙여 넣으면 칸이 바뀌고 저장 안 한 변경이 된다", async () => {
+    await renderCard(draftView("e2e_mdm_steward"));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    expect(visibleText(container)).not.toContain("저장 안 한 변경");
+    const start = cellOf(1, "c4_val");
+    expect([start.textContent, cellOf(1, "c5_val").textContent]).toEqual(["A", "1.05"]);
+    // 칸을 누른 뒤(편집이 열리면 Esc 로 닫는다) Ctrl+V — 브라우저가 숨은 textarea 로 낼 paste 이벤트를 흉내 낸다.
+    await act(async () => {
+      start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      start.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    await settleGrid(container);
+    await act(async () => {
+      start.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", ctrlKey: true, bubbles: true, cancelable: true }));
+      const sink = container.querySelector<HTMLTextAreaElement>('[data-testid="grid-clipboard-sink"]')!;
+      const ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { getData: () => "S\t2.5\r\nT\t3.5\r\n" } });
+      sink.dispatchEvent(ev);
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c4_val").textContent, cellOf(1, "c5_val").textContent, cellOf(2, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual([
+      "S",
+      "2.5",
+      "T",
+      "3.5",
+    ]);
+    expect(container.querySelector('[data-testid="dt-dirty"]')).not.toBeNull();
+    await act(async () => {
+      findButton(container, "표 저장").click();
+    });
+    await flush();
+    const body = saveBodies[0] as { grids: { rows: { rows: Array<{ rowId: number; cells: string }> } } };
+    const cellsOf = (rowId: number) => JSON.parse(body.grids.rows.rows.find((r) => r.rowId === rowId)!.cells) as Record<string, { val?: string }>;
+    expect([cellsOf(1)["4"].val, cellsOf(1)["5"].val, cellsOf(2)["4"].val, cellsOf(2)["5"].val]).toEqual(["S", "2.5", "T", "3.5"]);
+    // 되돌리기로 원래 값.
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual(["A", "1.00"]);
+  });
+
+  // 2026-12-02 — OP 가 무관(-)인 행에 「OP·값」 3행 묶음을 붙이면 같은 붙여넣기에서 먼저 쓴 OP 로 값 칸 편집 가능 여부를 본다(값 칸이 건너뛰어지던 일).
+  // 2행은 폭 칸이 아예 없다(나중에 더한 열, D-163) — 불러올 때 무관으로 채워 `-` 로 보이고 같은 붙여넣기를 받는다.
+  it("OP 가 - 인 행들에 OP·값 2열 3행을 붙이면 6칸이 모두 들어가고, - 를 복사해 붙이면 무관으로 돌아간다", async () => {
+    const rows = SAMPLE_ROWS.map((r) =>
+      r.rowId === 1
+        ? { ...r, cells: r.cells.replace('"2":{"op":"GT","left":"1000"}', '"2":{"op":"NA"}') }
+        : r.rowId === 2
+          ? { ...r, cells: r.cells.replace('"2":{"op":"GT","left":"1000"},', "") }
+          : r,
+    );
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { rows }));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    const ops = () => [1, 2, 3].map((id) => cellOf(id, "c2_op").textContent);
+    const values = () => [1, 2, 3].map((id) => cellOf(id, "c2_left").textContent);
+    expect(ops(), "없는 칸도 - 로 보인다").toEqual(["-", "-", "-"]);
+    expect(container.querySelector('[data-testid="dt-dirty"]'), "채움은 저장 안 한 변경이 아니다").toBeNull();
+    const press = async (el: HTMLElement) => {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+        el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+      });
+      await settleGrid(container);
+    };
+    const sink = () => container.querySelector<HTMLTextAreaElement>('[data-testid="grid-clipboard-sink"]')!;
+    const paste = async (on: HTMLElement, text: string) => {
+      await act(async () => {
+        on.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", ctrlKey: true, bubbles: true, cancelable: true }));
+        const ev = new Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "clipboardData", { value: { getData: () => text } });
+        sink().dispatchEvent(ev);
+      });
+      await settleGrid(container);
+    };
+
+    await press(cellOf(1, "c2_op"));
+    await paste(cellOf(1, "c2_op"), ">\t900\r\n<\t500\r\nGE\t800\r\n");
+    expect(ops()).toEqual([">", "<", ">="]);
+    expect(values()).toEqual(["900", "500", "800"]);
+    expect(container.querySelector('[data-testid="dt-dirty"]')).not.toBeNull();
+
+    // 3행 OP 를 - 로 되돌리려고 무관 칸을 복사한다 — 복사 글은 보이는 기호 「-」 이고 다시 붙이면 무관이다.
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+    expect(ops()).toEqual(["-", "-", "-"]);
+    await paste(cellOf(1, "c2_op"), "GT\t900\r\n");
+    let copied = "";
+    await press(cellOf(2, "c2_op"));
+    await act(async () => {
+      cellOf(2, "c2_op").dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", ctrlKey: true, bubbles: true, cancelable: true }));
+      const ev = new Event("copy", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { setData: (t: string, v: string) => { if (t === "text/plain") copied = v; }, getData: () => "" } });
+      sink().dispatchEvent(ev);
+    });
+    await settleGrid(container);
+    expect(copied).toBe("-");
+    await press(cellOf(1, "c2_op"));
+    await paste(cellOf(1, "c2_op"), copied);
+    expect(ops()[0]).toBe("-");
+    expect(values()[0], "무관이 되면 값도 비운다").toBe("");
+
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+  });
+
+  // 2026-12-02 — 칸을 누르면 편집이 열리지만(singleClickEdit) 아직 손대지 않았으면 엑셀처럼 Shift+화살표·Cmd+C 가 칸 키다.
+  it("칸을 누르고 바로 Shift+↓·Shift+→ 로 범위를 고르고 Cmd+C 로 복사해 다른 행에 붙인다", async () => {
+    await renderCard(draftView("e2e_mdm_steward"));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    const keyOn = async (el: Element, key: string, init: KeyboardEventInit = {}) => {
+      await act(async () => {
+        el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+      });
+      await settleGrid(container);
+    };
+    const start = cellOf(1, "c4_val");
+    await act(async () => {
+      start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      start.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+      start.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    await settleGrid(container);
+    const editor = cellOf(1, "c4_val").querySelector("input");
+    expect(editor, "누르면 편집이 열린다").not.toBeNull();
+    await keyOn(editor!, "ArrowDown", { shiftKey: true });
+    expect(container.querySelector(".ag-cell-inline-editing"), "편집을 취소한다").toBeNull();
+    await keyOn(cellOf(1, "c4_val"), "ArrowRight", { shiftKey: true });
+    const ranged = Array.from(container.querySelectorAll(".ag-center-cols-container .cm-grid-range-cell")).map(
+      (el) => `${el.closest(".ag-row")!.getAttribute("row-id")}:${el.getAttribute("col-id")}`,
+    );
+    expect(ranged.sort()).toEqual(["1:c4_val", "1:c5_val", "2:c4_val", "2:c5_val"]);
+    let copied = "";
+    await act(async () => {
+      cellOf(1, "c4_val").dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true, bubbles: true, cancelable: true }));
+      const ev = new Event("copy", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { setData: (t: string, v: string) => { if (t === "text/plain") copied = v; }, getData: () => "" } });
+      container.querySelector('[data-testid="grid-clipboard-sink"]')!.dispatchEvent(ev);
+    });
+    await settleGrid(container);
+    expect(copied).toBe("A\t1.05\nB\t1.00");
+    expect(container.querySelector('[data-testid="dt-dirty"]'), "복사만으로는 바뀌지 않는다").toBeNull();
+  });
+
+  it("여러 칸 Delete 로 OP·값을 함께 지우면 그 칸은 무관이 된다(D-163)", async () => {
+    await renderCard(draftView("e2e_mdm_steward"));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    await act(async () => {
+      cellOf(1, "c2_op").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      cellOf(1, "c2_left").dispatchEvent(new MouseEvent("mousemove", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      cellOf(1, "c2_left").dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    await settleGrid(container);
+    if (container.querySelector(".ag-cell-inline-editing")) {
+      await act(async () => {
+        container.querySelector(".ag-cell-inline-editing")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      await settleGrid(container);
+    }
+    await act(async () => {
+      cellOf(1, "c2_op").dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c2_op").textContent, cellOf(1, "c2_left").textContent]).toEqual(["-", ""]);
+    await act(async () => {
+      findButton(container, "표 저장").click();
+    });
+    await flush();
+    const body = saveBodies[0] as { grids: { rows: { rows: Array<{ rowId: number; cells: string }> } } };
+    expect(JSON.parse(body.grids.rows.rows.find((r) => r.rowId === 1)!.cells)["2"]).toEqual({ op: "NA" });
+  });
+
+  // 2026-12-02 — 칸을 누르면 편집이 열린다(singleClickEdit). 그 편집기에 엑셀 여러 칸 글을 붙이면 편집을 취소하고 그 칸부터 범위 붙여넣기 한다.
+  it("편집기가 열린 칸(코드 콤보)에 엑셀 2x2 를 붙여도 편집기에 들어가지 않고 그 칸부터 칸이 바뀐다 — 한 칸 글은 편집기 몫", async () => {
+    const vars = SAMPLE_VARS.map((v) => (v.varId === 4 ? { ...v, maruCodeId: "GRD_CD", domainId: 9 } : v));
+    const codeOptions = { 4: [{ code: "A", name: "A급" }, { code: "S", name: "특급" }, { code: "T", name: null }] };
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars, codeOptions }));
+    const cellOf = (rowId: number, colId: string) =>
+      container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='${colId}']`)!;
+    const start = cellOf(1, "c4_val");
+    await act(async () => {
+      start.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      start.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      start.focus();
+      start.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await flush();
+    await settleGrid(container);
+    const input = cellOf(1, "c4_val").querySelector("input")!;
+    expect(input, "편집기").not.toBeNull();
+    const pasteInto = async (text: string) => {
+      const ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { getData: () => text } });
+      await act(async () => {
+        input.dispatchEvent(ev);
+      });
+      await settleGrid(container);
+      return ev.defaultPrevented;
+    };
+    expect(await pasteInto("Q\r\n"), "한 칸 글은 막지 않는다").toBe(false);
+    expect(cellOf(1, "c4_val").querySelector("input"), "편집이 이어진다").not.toBeNull();
+    expect(visibleText(container)).not.toContain("저장 안 한 변경");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Z9");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(await pasteInto("S\t2.5\r\nT\t3.5\r\n")).toBe(true);
+    expect(container.querySelector(".ag-cell-inline-editing"), "편집을 닫는다").toBeNull();
+    expect([cellOf(1, "c4_val").textContent, cellOf(1, "c5_val").textContent, cellOf(2, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual([
+      "S",
+      "2.5",
+      "T",
+      "3.5",
+    ]);
+    expect(container.querySelector('[data-testid="dt-dirty"]')).not.toBeNull();
+    await act(async () => {
+      findButton(container, "되돌리기").click();
+    });
+    await settleGrid(container);
+    expect([cellOf(1, "c4_val").textContent, cellOf(2, "c5_val").textContent]).toEqual(["A", "1.00"]);
+  });
+
+  // D-160 — 1 타입 코드 조건 칸: IN·NOT IN 은 쉼표 목록(조각 단위 거르기·고르기), IN 카테고리는 카테고리 목록.
+  it("1 타입 코드 칸 — IN 행은 칩으로 이어 고르고 × 로 하나씩 빼며, IN 카테고리 행은 카테고리를 고른다", async () => {
+    const vars = SAMPLE_VARS.map((v) => (v.varId === 3 ? { ...v, maruCodeId: "SURF_CD" } : v));
+    const rows = SAMPLE_ROWS.map((r) => (r.rowId === 3 ? { ...r, cells: r.cells.replace('"3":{"op":"NOT_IN","list":["C"]}', '"3":{"op":"CODE_IN","left":"BASE"}') } : r));
+    const codeOptions = { 3: [{ code: "A", name: "가" }, { code: "B", name: "나" }, { code: "CC", name: "다" }, { code: "CD", name: "라" }] };
+    const codeCates = { 3: [{ code: "BASE", name: "전체" }, { code: "HOT", name: "열연" }] };
+    await renderCard(draftView("e2e_mdm_steward", "e2e_mdm_steward", { vars, rows, codeOptions, codeCates }));
+    const cellOf = (rowId: number) => container.querySelector<HTMLElement>(`.ag-center-cols-container .ag-row[row-id='${rowId}'] [col-id='c3_left']`)!;
+    const open = async (el: HTMLElement) => {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        el.focus();
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flush();
+    };
+    const listed = () => [...document.querySelectorAll('[data-testid="grid-combo-list"] [role="option"]')].map((li) => li.textContent);
+
+    expect(cellOf(1).textContent).toBe("A");
+    await open(cellOf(1));
+    // 여러 값 칸은 칸 위에 띄운 상자(popup) 안에서 편집한다.
+    const box = () => document.querySelector<HTMLElement>('[data-testid="grid-combo-chips"]');
+    const input = box()!.querySelector("input")!;
+    const chips = () => [...(box()?.querySelectorAll("[data-chip]") ?? [])].map((c) => (c as HTMLElement).dataset.chip);
+    expect(chips()).toEqual(["A"]); // 지금 값은 칩으로
+    expect(input.value).toBe("");
+    expect(listed()).toEqual(["B · 나", "CC · 다", "CD · 라"]); // 이미 고른 A 는 뺀다
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "c");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(listed()).toEqual(["CC · 다", "CD · 라"]);
+    await act(async () => {
+      // 실제 마우스처럼 mousedown → click. 그리드가 목록 누름을 팝업 밖 누름으로 보면 여기서 편집이 끝나 버린다(2026-12-02).
+      const opt = document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="CC"]')!;
+      opt.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      opt.click();
+    });
+    expect(box(), "목록을 눌러도 편집 상자는 열려 있다").not.toBeNull();
+    expect(chips()).toEqual(["A", "CC"]); // 편집은 이어 간다
+    await act(async () => {
+      box()!.querySelector<HTMLButtonElement>('[data-chip="A"] button')!.click(); // × 로 하나만 뺀다
+    });
+    expect(chips()).toEqual(["CC"]);
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await settleGrid(container);
+    expect(box(), "편집이 끝나 띄운 상자가 닫힌다").toBeNull();
+    expect(cellOf(1).textContent).toBe("CC");
+
+    expect(cellOf(3).textContent).toBe("BASE");
+    await open(cellOf(3));
+    expect(listed()).toEqual(["BASE · 전체", "HOT · 열연"]);
+    expect(document.querySelector('[data-testid="grid-combo-list"]')!.textContent).not.toContain("무관");
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="grid-combo-list"] [data-value="HOT"]')!.click();
+    });
+    await settleGrid(container);
+    expect(cellOf(3).textContent).toBe("HOT");
+  });
+
   it("편집할 수 없는 버전이면 행 추가·표 저장이 꺼진다", async () => {
     await renderCard(draftView("e2e_mdm_steward2"));
     expect(findButton(container, "행 추가").disabled).toBe(true);
@@ -896,4 +1320,89 @@ describe("DecisionTableCard — 포털 탭(StrictMode·MDM 메타 공급자)에�
     expect(emphasized(3, "c1_op")).toBe(false);
     expect(errors).toEqual([]);
   });
+});
+
+it("허용 값·BOOLEAN 열의 값 칸은 목록에서 고른다 — 조건 Equal 은 맨 앞 빈 줄(무관), 결과 Value 는 무관 없음, 1·2 타입은 글자 입력", () => {
+  const noop = () => {};
+  const eq = { ...SAMPLE_VARS[1], varId: 21, dispType: "Equal" as const, varName: "ITEM_GRP", label: "품목군", dataType: "STRING" as const, domainId: null, maruCodeId: null };
+  const bool = { ...eq, varId: 22, varName: "IS_CR", label: "냉연여부", dataType: "BOOLEAN" as const };
+  const res = { ...SAMPLE_VARS[3], varId: 23, varKind: "RESULT" as const, dispType: "Value" as const, varName: "GRADE", dataType: "STRING" as const };
+  const meta = [
+    { varId: 21, allowList: ["냉연", "도금", "칼라"] },
+    { varId: 23, allowList: ["A", "B"] },
+  ];
+  expect(cellChoices(eq, meta[0], "left")).toEqual({ values: ["", "냉연", "도금", "칼라"], labels: {} });
+  expect(cellChoices(bool, undefined, "left")).toEqual({ values: ["", "TRUE", "FALSE"], labels: {} });
+  expect(cellChoices(res, meta[1], "val")).toEqual({ values: ["A", "B"], labels: {} });
+  expect(cellChoices({ ...eq, dispType: "1" }, meta[0], "left")).toBeNull();
+  expect(cellChoices(eq, undefined, "left")).toBeNull();
+
+  const cols = buildTableColumns({ vars: [eq, res], varMeta: meta, editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  const leaf = cols.flatMap((c) => c.children ?? [c]).find((c) => c.key === "c21_left")!;
+  expect([leaf.cellEditor, leaf.cellEditorValues]).toEqual(["select", ["", "냉연", "도금", "칼라"]]);
+});
+
+it("코드 도메인 변수의 값 칸은 콤보(글자 입력 + 「코드 · 이름」 후보) — 허용 값·BOOLEAN 은 목록 고르기가 먼저, 1 타입은 행 OP 로 후보, 2 타입 구간·무관 줄 없음(D-160)", () => {
+  const noop = () => {};
+  const eq = { ...SAMPLE_VARS[1], varId: 31, dispType: "Equal" as const, varName: "PROC", label: "공정", dataType: "STRING" as const, domainId: 7, maruCodeId: "PROC_CD" };
+  const res = { ...SAMPLE_VARS[3], varId: 32, varKind: "RESULT" as const, dispType: "Value" as const, varName: "NEXT_PROC", dataType: "STRING" as const, domainId: 7, maruCodeId: "PROC_CD" };
+  const one = { ...eq, varId: 33, dispType: "1" as const };
+  expect(isCodeComboCell(eq, undefined, "left")).toBe(true);
+  expect(isCodeComboCell(res, undefined, "val")).toBe(true);
+  expect(isCodeComboCell(one, undefined, "left")).toBe(true); // 1 타입 값·목록 칸도(후보는 행 OP 로)
+  expect(isCodeComboCell(one, undefined, "op")).toBe(false);
+  expect(isCodeComboCell({ ...eq, varId: 34, dispType: "2" }, undefined, "left")).toBe(false); // 2 타입 구간은 글자 입력
+  expect(isCodeComboCell({ ...eq, maruCodeId: null }, undefined, "left")).toBe(false);
+  expect(isCodeComboCell(eq, { varId: 31, allowList: ["1P"] }, "left")).toBe(false);
+  expect(isCodeComboCell({ ...eq, dataType: "BOOLEAN" }, undefined, "left")).toBe(false);
+  expect(codeComboOptions([{ code: "1P", name: "PLTCM" }, { code: "82", name: null }])).toEqual([
+    { value: "1P", label: "1P · PLTCM" },
+    { value: "82", label: "82" },
+  ]);
+
+  const options: Record<number, { code: string; name: string }[]> = { 31: [{ code: "1P", name: "PLTCM" }] };
+  const cols = buildTableColumns({
+    vars: [eq, one, res],
+    editable: true,
+    onEdit: noop,
+    onSelectRow: noop,
+    onDeleteRow: noop,
+    codeOptionsOf: (varId) => options[varId],
+  });
+  const leaves = cols.flatMap((c) => c.children ?? [c]).flatMap((c) => c.children ?? [c]);
+  const leaf = (key: string) => leaves.find((c) => c.key === key)!;
+  expect(leaf("c31_left").cellEditor).toBe("combo");
+  expect(leaf("c31_left").cellEditorValueLabels).toBeUndefined(); // 칸에는 코드 그대로
+  expect(leaf("c31_left").cellEditorOptionsGetter!({})).toEqual([{ value: "1P", label: "1P · PLTCM" }]);
+  // 후보는 편집을 열 때 읽는다 — 열을 다시 만들지 않아도 새 목록이 보인다.
+  options[31] = [{ code: "82", name: "2CGL" }];
+  expect(leaf("c31_left").cellEditorOptionsGetter!({})).toEqual([{ value: "82", label: "82 · 2CGL" }]);
+  expect(leaf("c32_val").cellEditor).toBe("combo");
+  expect(leaf("c32_val").cellEditorOptionsGetter!({})).toEqual([]);
+  expect(leaf("c33_left").cellEditor).toBe("combo");
+  expect(leaf("c33_op").cellEditor).toBe("select");
+  // 1 타입 칸 후보는 편집을 열 때 그 행의 OP 로 고른다.
+  const rowWith = (op: string) => ({ __row: { cells: { 33: { op } } } });
+  options[33] = [{ code: "82", name: "2CGL" }];
+  expect(leaf("c33_left").cellEditorOptionsGetter!(rowWith("EQ"))).toEqual([{ value: "82", label: "82 · 2CGL" }]);
+  expect(leaf("c33_left").cellEditorOptionsGetter!(rowWith("CONTAINS"))).toEqual([]);
+  expect(leaf("c33_left").cellEditorComboTokens).toBeTypeOf("function");
+  const tokensOf = leaf("c33_left").cellEditorComboTokens as (row: Record<string, unknown>) => boolean;
+  expect([tokensOf(rowWith("IN")), tokensOf(rowWith("NOT_IN")), tokensOf(rowWith("EQ"))]).toEqual([true, true, false]);
+
+  const codes = [{ code: "1P", name: "PLTCM" }];
+  const cates = [{ code: "BASE", name: "전체" }];
+  const pick = (op: string | undefined) => codeCellCandidates(one, op, codes, cates);
+  expect(pick("EQ")).toEqual({ options: [{ value: "1P", label: "1P · PLTCM" }], tokens: false });
+  expect(pick("NE").tokens).toBe(false);
+  expect(pick("IN")).toEqual({ options: [{ value: "1P", label: "1P · PLTCM" }], tokens: true });
+  expect(pick("NOT_IN").tokens).toBe(true);
+  expect(pick("CODE_IN")).toEqual({ options: [{ value: "BASE", label: "BASE · 전체" }], tokens: false });
+  for (const op of ["CONTAINS", "INSTR", "NA", undefined]) expect(pick(op).options).toEqual([]);
+  // Equal·결과 Value 칸은 OP 와 무관하게 코드 하나.
+  expect(codeCellCandidates(eq, undefined, codes, cates)).toEqual({ options: [{ value: "1P", label: "1P · PLTCM" }], tokens: false });
+
+  // 후보 함수를 주지 않는 표(값 테스트 결과 표 등)는 글자 입력 그대로.
+  const plain = buildTableColumns({ vars: [eq], editable: true, onEdit: noop, onSelectRow: noop, onDeleteRow: noop });
+  expect(plain.flatMap((c) => c.children ?? [c]).find((c) => c.key === "c31_left")!.cellEditor).toBeUndefined();
 });

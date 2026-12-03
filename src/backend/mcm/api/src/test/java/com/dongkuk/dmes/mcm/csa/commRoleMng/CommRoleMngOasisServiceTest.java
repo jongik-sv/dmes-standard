@@ -1,7 +1,7 @@
 /*
  * 작성자: @jongik-sv
  * 작성일: 2026-12-02
- * 내용: commRoleMng 비슷함 · 정리 action 끝에서 끝 시험 — OASIS 실제 경로(BPMN → commRoleMngCleanService · 작업대 별칭) + Oracle 시험 PDB (5단계 계약 §3.8)
+ * 내용: commRoleMng 비슷함 · 정리 action(읽기 4 · 쓰기 2 · 별칭 4) 끝에서 끝 시험 — OASIS 실제 경로(BPMN → commRoleMngCleanService · 작업대 별칭) + Oracle 시험 PDB (5단계 계약 §3.8)
  */
 package com.dongkuk.dmes.mcm.csa.commRoleMng;
 
@@ -21,6 +21,7 @@ import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.csa.commObjMng.query.CommObjMngQuery;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.query.CommRoleMngQuery;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.service.CommRoleMngCleanService;
+import com.dongkuk.dmes.mcm.csa.commRoleMng.service.CommRoleMngService;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermDraftRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
@@ -318,6 +319,159 @@ class CommRoleMngOasisServiceTest {
         assertError(call("checkRolePerms", Map.of("roleId", "SYSADMIN"), Map.of("perms", List.of(p("objA", "search")))), "PERM_SYSADMIN:");
     }
 
+    // ── saveCmRoleMap 비슷함 검사(S1) ───────────────────────────────────
+
+    @Test
+    @DisplayName("saveCmRoleMap — 다른 역할과 같으면 PERM_SIM_SAME(안 씀), 포함이면 사유 없을 때 PERM_SIM_REASON · 있으면 쓰고 이력")
+    void saveCmRoleMap_similarity() {
+        // R_D 를 R_A 와 같게 → 막음
+        assertError(call("saveCmRoleMap", Map.of("roleId", "R_D"), Map.of("perms", List.of(
+                mapRow("R_D", "objA", "search,save", "MERGE"), mapRow("R_D", "objB", "search", "MERGE"),
+                mapRow("R_D", "objD", null, "DEL")))), "PERM_SIM_SAME: R_D=R_A");
+        assertThat(count("TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_D'")).isEqualTo(1);
+
+        // R_B 에서 objB 를 빼면 R_A 안에 모두 들어감(SUBSET) → 사유 필요
+        List<Map<String, Object>> drop = List.of(mapRow("R_B", "objB", null, "DEL"));
+        assertError(call("saveCmRoleMap", Map.of("roleId", "R_B"), Map.of("perms", drop)), "PERM_SIM_REASON: R_B");
+        assertThat(count("TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_B'")).isEqualTo(2);
+        assertThat(count("TB_MCM_SEC_PERM_HIS")).isZero();
+
+        Map<String, Object> saved = result(ok(call("saveCmRoleMap", Map.of("roleId", "R_B", "simReason", "조회 전용으로 따로 둠"),
+                Map.of("perms", drop))));
+        assertThat(saved).containsEntry("SIM_VERDICT", "WARN").containsEntry("SIM_REASON_CD", "SUBSET").containsEntry("SIM_ROLE_ID", "R_A");
+        String applyId = String.valueOf(saved.get("APPLY_ID"));
+        assertThat(applyId).startsWith("PA");
+        assertThat(count("TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_B'")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT APPLY_MEMO FROM TB_MCM_SEC_PERM_HIS WHERE APPLY_ID = ?", String.class, applyId))
+                .isEqualTo("[포함] R_B⊂R_A · 사유: 조회 전용으로 따로 둠");
+        assertThat(count("TB_MCM_SEC_PERM_HIS_DTL WHERE APPLY_ID = '" + applyId + "'")).isEqualTo(1);
+    }
+
+    // ── saveCleanState ────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("saveCleanState — KEEP(할 일만, 지금 지문) → 권한 바뀌면 TODO · STALE → UNDO, 오류 6가지")
+    void saveCleanState() {
+        Map<String, Object> keep = result(ok(call("saveCleanState",
+                Map.of("roleId", "R_A", "state", "KEEP", "reason", "부서 요청으로 그대로 둡니다"), Map.of())));
+        assertThat(keep.keySet()).containsExactly("checks", "summary");
+        assertThat(rows(keep, "checks")).singleElement().satisfies(r -> assertThat(r).containsEntry("ROLE_ID", "R_A")
+                .containsEntry("CLEAN_ST", "KEEP").containsEntry("STALE_YN", "N").containsEntry("CLEAN_RSN", "부서 요청으로 그대로 둡니다")
+                .containsEntry("CLEAN_USER_ID", "admin"));
+        Map<String, Object> s = rows(keep, "summary").get(0);
+        assertNum(s, "TODO_CNT", 2);
+        assertNum(s, "QTR_DONE_CNT", 1);
+        assertNum(s, "QTR_PCT", 33);
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN WHERE TARGET_ID = 'R_A' AND CLEAN_ST = 'KEEP' AND PERM_FP IS NOT NULL")).isEqualTo(1);
+
+        // R_D 는 칩 없음(NONE) — 할 일 아님. 아래에서 R_A 가 objD 를 가지면 R_D 는 「대부분 포함」 할 일이 되므로 먼저 본다
+        assertError(call("saveCleanState", Map.of("roleId", "R_D", "state", "KEEP", "reason", "할 일 아님 시험"), Map.of()),
+                "PERM_CLEAN_NOT_TODO:");
+
+        // 권한이 바뀌면 다시 할 일(STALE)
+        perm("R_A", "objD", "search");
+        Map<String, Object> a = rowWith(rows(result(ok(call("searchRoleCheck", Map.of(), Map.of()))), "checks"), "ROLE_ID", "R_A");
+        assertThat(a).containsEntry("CLEAN_ST", "TODO").containsEntry("STALE_YN", "Y");
+
+        Map<String, Object> undo = result(ok(call("saveCleanState", Map.of("roleId", "R_A", "state", "UNDO"), Map.of())));
+        assertThat(rows(undo, "checks").get(0)).containsEntry("CLEAN_ST", "TODO").containsEntry("STALE_YN", "N")
+                .containsEntry("CLEAN_RSN", null);
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN")).isZero();
+
+        assertError(call("saveCleanState", Map.of("roleId", "R_A", "state", "UNDO"), Map.of()), "PERM_CLEAN_BAD_ST:");
+        assertError(call("saveCleanState", Map.of("roleId", "R_B", "state", "KEEP", "reason", "짧음"), Map.of()), "PERM_CLEAN_REASON:");
+        assertError(call("saveCleanState", Map.of("roleId", "R_B", "state", "DONE"), Map.of()), "PERM_BAD_ROW:");
+        assertError(call("saveCleanState", Map.of("roleId", "SYSADMIN", "state", "UNDO"), Map.of()), "PERM_SYSADMIN:");
+        assertError(call("saveCleanState", Map.of("roleId", "R_NONE", "state", "UNDO"), Map.of()), "PERM_NO_ROLE:");
+    }
+
+    // ── applyRoleClean ────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("applyRoleClean OFF — 미리보기(저장 없음, impact 칸) → 적용(이력 · DONE 행), 잃는 사람 있으면 PERM_NEED_CONFIRM")
+    void applyRoleClean_off() {
+        Map<String, Object> off = Map.of("kind", "OFF", "targetRoleId", "R_B", "reason", "받는 사람 없는 같은 역할", "previewYn", "Y");
+        Map<String, Object> preview = result(ok(call("applyRoleClean", off,
+                Map.of("changes", List.of(row("TP", "ROLE", "OP", "UPD", "KEY1", "R_B", "USE_TP", "N"))))));
+        assertThat(preview).containsKeys("summary", "impacts", "similar", "retire");
+        assertThat(rows(preview, "summary").get(0)).containsKeys("GAIN_USER_CNT", "LOSE_USER_CNT", "SCREEN_CNT");
+        assertThat(jdbc.queryForObject("SELECT USE_TP FROM TB_MCM_SEC_ROLE WHERE ROLE_ID = 'R_B'", String.class)).isEqualTo("Y");
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN")).isZero();
+
+        Map<String, Object> applied = result(ok(call("applyRoleClean", Map.of("kind", "OFF", "targetRoleId", "R_B",
+                "reason", "받는 사람 없는 같은 역할"), Map.of("changes", List.of(row("TP", "ROLE", "OP", "UPD", "KEY1", "R_B", "USE_TP", "N"))))));
+        Map<String, Object> res = rows(applied, "result").get(0);
+        String applyId = String.valueOf(res.get("APPLY_ID"));
+        assertThat(applyId).startsWith("PA");
+        assertThat(jdbc.queryForObject("SELECT USE_TP FROM TB_MCM_SEC_ROLE WHERE ROLE_ID = 'R_B'", String.class)).isEqualTo("N");
+        assertThat(jdbc.queryForMap("SELECT CLEAN_ST, APPLY_ID, CLEAN_RSN, PROC_USER_ID FROM TB_MCM_SEC_ROLE_CLEAN WHERE TARGET_ID = 'R_B'"))
+                .containsEntry("CLEAN_ST", "DONE").containsEntry("APPLY_ID", applyId)
+                .containsEntry("CLEAN_RSN", "받는 사람 없는 같은 역할").containsEntry("PROC_USER_ID", "admin");
+        assertThat(count("TB_MCM_SEC_PERM_HIS WHERE APPLY_ID = '" + applyId + "' AND APPLY_MEMO = '받는 사람 없는 같은 역할'")).isEqualTo(1);
+        assertThat(rowWith(rows(result(ok(call("searchRoleCheck", Map.of(), Map.of()))), "checks"), "ROLE_ID", "R_B"))
+                .containsEntry("CLEAN_ST", "DONE");
+
+        // R_D 를 끄면 u1 이 objD 를 잃는다 → 확인 필요, 확인하면 적용
+        Map<String, List<Map<String, Object>>> offD = Map.of("changes", List.of(row("TP", "ROLE", "OP", "UPD", "KEY1", "R_D", "USE_TP", "N")));
+        assertError(call("applyRoleClean", Map.of("kind", "OFF", "targetRoleId", "R_D", "reason", "안 쓰는 화면 역할"), offD),
+                "PERM_NEED_CONFIRM:");
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN WHERE TARGET_ID = 'R_D'")).isZero();
+        ok(call("applyRoleClean", Map.of("kind", "OFF", "targetRoleId", "R_D", "reason", "안 쓰는 화면 역할", "confirmLoss", "Y"), offD));
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN WHERE TARGET_ID = 'R_D' AND CLEAN_ST = 'DONE'")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("applyRoleClean MERGE · SPLIT — 작업대 초안 줄 그대로 적용, 끈 역할마다 DONE 행")
+    void applyRoleClean_mergeSplit() {
+        Map<String, List<Map<String, Object>>> merge = Map.of("changes", List.of(
+                row("TP", "GRP_ROLE", "OP", "ADD", "KEY1", "G_A", "KEY2", "R_B"),
+                row("TP", "GRP_ROLE", "OP", "DEL", "KEY1", "G_A", "KEY2", "R_A"),
+                row("TP", "ROLE", "OP", "UPD", "KEY1", "R_A", "USE_TP", "N", "RETIRE_TP", "MERGE", "INTO_ROLE_IDS", "R_B")));
+        assertPreviewOnly(Map.of("kind", "MERGE", "targetRoleId", "R_A", "reason", "R_B 와 권한이 같음", "previewYn", "Y"), merge);
+        ok(call("applyRoleClean", Map.of("kind", "MERGE", "targetRoleId", "R_A", "reason", "R_B 와 권한이 같음"), merge));
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN WHERE TARGET_ID = 'R_A' AND CLEAN_ST = 'DONE'")).isEqualTo(1);
+        assertThat(count("TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_GROUP_ID = 'G_A' AND ROLE_ID = 'R_B'")).isEqualTo(1);
+
+        Map<String, List<Map<String, Object>>> split = Map.of("changes", List.of(
+                row("TP", "ROLE", "OP", "ADD", "KEY1", "R_C2", "ROLE_NM", "C 조각", "ROLE_DESC", "나누기 시험으로 만든 작은 역할"),
+                row("TP", "ROLE_OBJ", "OP", "ADD", "KEY1", "R_C2", "KEY2", "objC", "BTN_PERM", "search"),
+                row("TP", "GRP_ROLE", "OP", "ADD", "KEY1", "G_A", "KEY2", "R_C2"),
+                row("TP", "GRP_ROLE", "OP", "DEL", "KEY1", "G_A", "KEY2", "R_C"),
+                row("TP", "ROLE", "OP", "UPD", "KEY1", "R_C", "USE_TP", "N", "RETIRE_TP", "SPLIT", "INTO_ROLE_IDS", "R_B,R_C2")));
+        int hisBefore = count("TB_MCM_SEC_PERM_HIS");
+        assertPreviewOnly(Map.of("kind", "SPLIT", "targetRoleId", "R_C", "reason", "기존 역할 + 작은 역할로", "previewYn", "Y"), split);
+        assertThat(count("TB_MCM_SEC_PERM_HIS")).isEqualTo(hisBefore);
+        assertThat(count("TB_MCM_SEC_ROLE WHERE ROLE_ID = 'R_C2'")).isZero();
+        ok(call("applyRoleClean", Map.of("kind", "SPLIT", "targetRoleId", "R_C", "reason", "기존 역할 + 작은 역할로"), split));
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN WHERE TARGET_ID = 'R_C' AND CLEAN_ST = 'DONE'")).isEqualTo(1);
+        assertThat(count("TB_MCM_SEC_ROLE WHERE ROLE_ID = 'R_C2' AND USE_TP = 'Y'")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("applyRoleClean 거절 — 엉뚱한 변경 종류 · kind 모양 · kind 값 · 사유 · SYSADMIN, 아무것도 안 씀")
+    void applyRoleClean_rejects() {
+        Map<String, Object> off = Map.of("kind", "OFF", "targetRoleId", "R_B", "reason", "받는 사람 없는 같은 역할");
+        List<Map<String, Object>> offRow = List.of(row("TP", "ROLE", "OP", "UPD", "KEY1", "R_B", "USE_TP", "N"));
+        assertError(call("applyRoleClean", off, Map.of("changes", List.of(row("TP", "USER_GRP", "OP", "ADD", "KEY1", "u1", "KEY2", "G_A")))),
+                "PERM_BAD_VALUE: changes");
+        assertError(call("applyRoleClean", off, Map.of("changes", List.of(offRow.get(0),
+                row("TP", "ROLE_OBJ", "OP", "DEL", "KEY1", "R_B", "KEY2", "objA")))), "PERM_BAD_VALUE: changes");
+        assertError(call("applyRoleClean", off, Map.of("changes", List.of(offRow.get(0),
+                row("TP", "ROLE", "OP", "ADD", "KEY1", "R_X", "ROLE_NM", "X", "ROLE_DESC", "OFF 에 새 역할은 안 됨")))), "PERM_BAD_VALUE: changes");
+        assertError(call("applyRoleClean", Map.of("kind", "MERGE", "targetRoleId", "R_B", "reason", "받는 사람 없는 같은 역할"),
+                Map.of("changes", offRow)), "PERM_BAD_VALUE: kind");
+        assertError(call("applyRoleClean", Map.of("kind", "OFF", "targetRoleId", "R_A", "reason", "받는 사람 없는 같은 역할"),
+                Map.of("changes", offRow)), "PERM_BAD_VALUE: kind");
+        assertError(call("applyRoleClean", Map.of("kind", "DROP", "targetRoleId", "R_B", "reason", "받는 사람 없는 같은 역할"),
+                Map.of("changes", offRow)), "PERM_BAD_VALUE: kind");
+        assertError(call("applyRoleClean", Map.of("kind", "OFF", "targetRoleId", "R_B", "reason", "짧음"),
+                Map.of("changes", offRow)), "PERM_CLEAN_REASON:");
+        assertError(call("applyRoleClean", Map.of("kind", "OFF", "targetRoleId", "SYSADMIN", "reason", "받는 사람 없는 같은 역할"),
+                Map.of("changes", offRow)), "PERM_SYSADMIN:");
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN")).isZero();
+        assertThat(count("TB_MCM_SEC_PERM_HIS")).isZero();
+    }
+
     // ── 작업대 별칭 4개 ────────────────────────────────────────────────
 
     @Test
@@ -384,6 +538,30 @@ class CommRoleMngOasisServiceTest {
     private static void clean(String role, String st, String fp, String rsn, LocalDateTime at) {
         jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_CLEAN (TARGET_TP, TARGET_ID, CLEAN_ST, PERM_FP, CLEAN_RSN, PROC_USER_ID, PROC_AT)"
                 + " VALUES ('ROLE', ?, ?, ?, ?, 'admin', ?)", role, st, fp, rsn, Timestamp.valueOf(at));
+    }
+
+    /** 미리보기 = 작업대 impact 묶음 칸, 정리 상태 · 대상 역할 그대로. */
+    private static void assertPreviewOnly(Map<String, Object> params, Map<String, List<Map<String, Object>>> grids) {
+        int cleans = count("TB_MCM_SEC_ROLE_CLEAN");
+        Map<String, Object> preview = result(ok(call("applyRoleClean", params, grids)));
+        assertThat(preview).containsKeys("summary", "impacts", "similar", "retire");
+        assertThat(rows(preview, "retire")).allSatisfy(r -> assertThat(r).containsKey("ROLE_ID"));
+        assertThat(count("TB_MCM_SEC_ROLE_CLEAN")).isEqualTo(cleans);
+        assertThat(jdbc.queryForObject("SELECT USE_TP FROM TB_MCM_SEC_ROLE WHERE ROLE_ID = ?", String.class, params.get("targetRoleId")))
+                .isEqualTo("Y");
+    }
+
+    /** saveCmRoleMap grids.perms 한 줄. */
+    private static Map<String, Object> mapRow(String roleId, String obj, String btn, String opTp) {
+        return row("ROLE_ID", roleId, "OBJECT_ID", obj, "BTN_PERM", btn, "POPUP_PERM", null, "DATA_PERM", null, "OP_TP", opTp);
+    }
+
+    private static Map<String, Object> row(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            m.put((String) kv[i], kv[i + 1]);
+        }
+        return m;
     }
 
     private static Map<String, Object> p(String obj, String btn) {
@@ -479,10 +657,11 @@ class CommRoleMngOasisServiceTest {
             basePackages = {"com.dongkuk.dmes.mcm.csa.commPermBench", "com.dongkuk.dmes.mcm.csa.commTeamStdMng", "com.dongkuk.dmes.mcm.csa.commPerm",
                     "com.dongkuk.dmes.mcm.security.perm"},
             excludeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = Configuration.class))
-    // 역할 관리 bean 은 commRoleMngCleanService 만 — 별칭은 작업대 bean(commPermBench 스캔)이 받는다
+    // 역할 관리 bean = commRoleMngCleanService · commRoleMngService(saveCmRoleMap) — 별칭은 작업대 bean(commPermBench 스캔)이 받는다
     @Import({CommObjMngQuery.class, com.dongkuk.dmes.mcm.repository.CommPermQueryRepository.class,
             com.dongkuk.dmes.mcm.csa.commTeamStdMng.repository.CommTeamStdMngQueryRepository.class,
-            CommRoleMngQuery.class, CommRoleMngCleanService.class})
+            CommRoleMngQuery.class, CommRoleMngCleanService.class, CommRoleMngService.class,
+            com.dongkuk.dmes.mcm.repository.SecRoleMappingNativeRepository.class})
     static class Config {
 
         @Bean(destroyMethod = "close")

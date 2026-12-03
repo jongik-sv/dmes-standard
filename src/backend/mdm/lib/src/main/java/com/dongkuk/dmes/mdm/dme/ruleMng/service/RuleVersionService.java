@@ -143,6 +143,9 @@ public class RuleVersionService {
             c.setDataType(v.getDataType());
             c.setCollectAgg(v.getCollectAgg());
             c.setPrioList(v.getPrioList());
+            c.setAllowList(v.getAllowList());
+            c.setRefCodeId(v.getRefCodeId());
+            c.setRefCateId(v.getRefCateId());
             c.setResGrp(v.getResGrp());
             c.setGrpCond(v.getGrpCond());
             c.setGrpCondAst(v.getGrpCondAst());

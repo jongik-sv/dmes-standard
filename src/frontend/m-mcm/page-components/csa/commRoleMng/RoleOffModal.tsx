@@ -44,6 +44,7 @@ export const RoleOffModal = memo(function RoleOffModal({ roleId, roleName, userC
       open
       title="사용 안 함"
       size="md"
+      className="rc-fit-modal"
       onClose={close}
       footer={
         <>

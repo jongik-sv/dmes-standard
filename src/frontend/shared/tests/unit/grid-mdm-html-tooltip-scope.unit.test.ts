@@ -95,10 +95,11 @@ describe("AgDataGrid — HTML 열이 있는 그리드의 셀·머리글 툴팁�
     vi.unstubAllGlobals();
   });
 
+  // 셀 툴팁은 기본으로 없다(2026-12-02) — 툴팁 모양(비상호작용)을 보려고 셀 툴팁을 켠 열로 둔다.
   const columns: GridColumn[] = [
     { key: "title" },
-    { key: "noticeBody" },
-    { key: "etc", header: "기타", meta: false },
+    { key: "noticeBody", tooltip: true },
+    { key: "etc", header: "기타", meta: false, tooltip: true },
   ];
   const data = [{ title: "T1", noticeBody: "B1", etc: "E1" }];
 
@@ -161,6 +162,27 @@ describe("AgDataGrid — HTML 열이 있는 그리드의 셀·머리글 툴팁�
   it("HTML 열의 셀 툴팁(MDM 셀 툴팁)", async () => {
     await show();
     expectDevTooltip(await hover('.ag-row[row-index="0"] .ag-cell[col-id="noticeBody"]', "B1"));
+  }, 15000);
+
+  it("행의 {key}_TOOLTIP 은 열에 tooltip 이 없어도 그 칸 툴팁으로 뜨고, 없으면 셀 툴팁이 없다", async () => {
+    await show({ data: [{ title: "T1", title_TOOLTIP: "제목 풀이", noticeBody: "B1", etc: "E1", etc_TOOLTIP: "기타 풀이" }] });
+    // tooltip prop 없는 MDM 글자 열 — 행 필드로 뜬다.
+    expectDevTooltip(await hover('.ag-row[row-index="0"] .ag-cell[col-id="title"]', "제목 풀이"));
+    // tooltip: true 열 — 셀 값(E1)보다 행 필드가 먼저다.
+    const box = await hover('.ag-row[row-index="0"] .ag-cell[col-id="etc"]', "기타 풀이");
+    expect(box.textContent).not.toContain("E1");
+  }, 20000);
+
+  it("tooltip prop 도 {key}_TOOLTIP 도 없는 칸은 셀 툴팁이 없다", async () => {
+    await show();
+    const el = container.querySelector<HTMLElement>('.ag-row[row-index="0"] .ag-cell[col-id="title"]')!;
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false, clientX: 10, clientY: 10 }));
+    });
+    await act(async () => {
+      await settle(2250);
+    });
+    expect([...document.querySelectorAll(".ag-tooltip")].some((b) => b.textContent?.includes("T1"))).toBe(false);
   }, 15000);
 
   it("글자 MDM 머리글 카드", async () => {

@@ -86,8 +86,13 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
     setForm((prev) => ({
       ...prev,
       [key]: key === "physName" ? value.toUpperCase() : value,
+      // 마루 코드 참조(CODE)와 도메인은 함께 쓰지 않는다(D-162) — 하나를 고르면 다른 하나를 비운다
+      ...(key === "refKind" && value === "CODE" ? { domainId: "" } : {}),
+      ...(key === "domainId" && value !== "" && prev.refKind === "CODE" ? { refKind: "", refTarget: "", refCateId: "" } : {}),
     }));
+    if (key === "refKind" && value === "CODE") setDomainLabel("");
   }, []);
+  const isCodeRef = form.refKind === "CODE";
 
   const labelPreview = resolveLabels({
     columnName: form.columnName,
@@ -175,6 +180,7 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
                   testId="form-domain"
                   domainId={form.domainId === "" ? null : Number(form.domainId)}
                   label={domainLabel}
+                  disabled={isCodeRef}
                   search={searchDomains}
                   onChange={(row) => {
                     setDomainLabel(row ? row.domainName || row.stdName : "");
@@ -208,16 +214,18 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
                   options={[
                     { value: "", label: "없음" },
                     { value: "MASTER", label: "MASTER" },
+                    { value: "CODE", label: "CODE 마루 코드" },
                   ]}
                   onChange={(v) => change("refKind", v)}
                 />
               </td>
             </tr>
             <tr>
-              <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="refTarget" label="참조 대상" /></th>
+              <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="refTarget" label={isCodeRef ? "마루 코드" : "참조 대상"} /></th>
               <td style={DETAIL_VALUE_CELL}>
                 <Input
                   value={form.refTarget}
+                  placeholder={isCodeRef ? "마루 코드 ID" : undefined}
                   maxLength={50}
                   onChange={(v) => change("refTarget", v)}
                 />
@@ -226,9 +234,11 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
               <td style={DETAIL_VALUE_CELL}>
                 <Input
                   value={form.refCateId}
+                  placeholder={isCodeRef ? "비우면 BASE" : undefined}
                   maxLength={50}
                   onChange={(v) => change("refCateId", v)}
                 />
+                {isCodeRef ? <span style={mutedText}>물리 타입은 문자, 길이는 마루 코드의 코드 길이를 따릅니다.</span> : null}
               </td>
             </tr>
             <tr>

@@ -5,6 +5,7 @@
  *  - fieldErrors(서버 오류)는 공급자 밖에서도 칸에 cell-mdm-invalid 와 툴팁 문구를 단다. rowKey → rowIndex 순으로 행을 찾는다.
  *  - mdmValidate 는 공급자 안 + 편집 가능 + MDM 연결 칸만, 값이 바뀐 칸을 검사한다. 같은 칸에 서버 오류가 있으면 서버 문구.
  */
+import { cellTooltipText, rowTooltipText } from "../../src/components/grid/column-defs";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,7 +39,7 @@ describe("buildColumnDefs — 칸 검증 표시", () => {
       rowId === "1" && colKey === "a" && value === "bad" ? "A 오류" : null
     );
     const defs = buildColumnDefs(
-      [{ key: "a", header: "A", cellClassRules: { mine: (row) => row.flag === true } }, { key: "b", tooltip: false }],
+      [{ key: "a", header: "A", tooltip: true, cellClassRules: { mine: (row) => row.flag === true } }, { key: "b" }],
       { ...OPTS, cellIssue: issue }
     ) as ColDef[];
     const rules = defs[0].cellClassRules as Record<string, RuleFn>;
@@ -51,11 +52,39 @@ describe("buildColumnDefs — 칸 검증 표시", () => {
     expect(tip(params("1", "bad"))).toBe("A 오류");
     expect(tip(params("1", "good"))).toBe("good");
     expect(tip(params("1", null))).toBe("");
-    // tooltip:false 칸은 오류일 때만 문구, 아니면 빈 툴팁
+    // tooltip 을 켜지 않은 칸(기본)은 오류일 때만 문구, 아니면 빈 툴팁
     const tipB = defs[1].tooltipValueGetter as TipFn;
     expect(tipB(params("1", "v"))).toBe("");
     issue.mockImplementation(() => "B 오류");
     expect(tipB(params("1", "v"))).toBe("B 오류");
+  });
+
+  it("셀 툴팁 — 기본은 없고, true 는 값, 함수는 화면이 정한 문구(오류 문구가 먼저)", () => {
+    const decode = (v: unknown, row: Record<string, unknown>) => (v === "Y" ? `사용 (${String(row.k)})` : null);
+    const plain = buildColumnDefs([{ key: "a" }, { key: "b", tooltip: true }, { key: "c", tooltip: decode }], OPTS) as ColDef[];
+    expect(plain[0].tooltipValueGetter).toBeUndefined();
+    const tipB = plain[1].tooltipValueGetter as TipFn;
+    expect(tipB(params("1", "긴 사유"))).toBe("긴 사유");
+    const tipC = plain[2].tooltipValueGetter as unknown as (p: { value?: unknown; data?: unknown }) => string;
+    expect(tipC({ value: "Y", data: { k: "K1" } })).toBe("사용 (K1)");
+    expect(tipC({ value: "N", data: { k: "K1" } })).toBe("");
+    const issue = vi.fn(() => "C 오류");
+    const withIssue = buildColumnDefs([{ key: "c", tooltip: decode }], { ...OPTS, cellIssue: issue }) as ColDef[];
+    expect((withIssue[0].tooltipValueGetter as TipFn)(params("1", "Y"))).toBe("C 오류");
+  });
+
+  it("행의 {key}_TOOLTIP — 열에 tooltip 을 주지 않아도 그 칸 툴팁, 화면 함수가 빈 문구면 이어받고 true(값)보다 먼저", () => {
+    const row = { USER_ID: "hong01", USER_ID_TOOLTIP: "홍길동 · 생산1팀", NOTE: "긴 사유", NOTE_TOOLTIP: "" };
+    expect(rowTooltipText(row, "USER_ID")).toBe("홍길동 · 생산1팀");
+    expect(rowTooltipText(row, "NOTE")).toBe("");
+    expect(rowTooltipText(undefined, "USER_ID")).toBe("");
+    expect(cellTooltipText({ key: "USER_ID", tooltip: true }, "hong01", row)).toBe("홍길동 · 생산1팀");
+    expect(cellTooltipText({ key: "USER_ID", tooltip: () => null }, "hong01", row)).toBe("홍길동 · 생산1팀");
+    expect(cellTooltipText({ key: "USER_ID", tooltip: () => "화면 문구" }, "hong01", row)).toBe("화면 문구");
+    expect(cellTooltipText({ key: "NOTE", tooltip: true }, "긴 사유", row)).toBe("긴 사유");
+    // 칸 검증을 켠 그리드도 오류가 없으면 행 툴팁을 띄운다.
+    const defs = buildColumnDefs([{ key: "USER_ID" }], { ...OPTS, cellIssue: () => null }) as ColDef[];
+    expect((defs[0].tooltipValueGetter as TipFn)(params("1", "hong01", row))).toBe("홍길동 · 생산1팀");
   });
 
   it("열 그룹 안의 잎 열에도 단다", () => {

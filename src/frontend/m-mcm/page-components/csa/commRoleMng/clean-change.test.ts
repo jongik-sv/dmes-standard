@@ -134,6 +134,20 @@ describe("createRoleCleanApi", () => {
     expect(ap).toEqual({ APPLY_ID: "AP1", CHANGE_CNT: 4 });
     expect(bodies[0]).toMatchObject({ meta: { menuId: "commRoleMng" }, params: { kind: "OFF", targetRoleId: "R" }, grids: { changes: { rows: [{ TP: "ROLE", KEY1: "R" }] } } });
   });
+
+  it("서버 실응답 모양(S5): 미리보기 = data.result.{summary,impacts,similar,retire}, 적용 = data.result.result[]", async () => {
+    const api = createRoleCleanApi((async (_u: RequestInfo | URL, init?: RequestInit) => {
+      const b = JSON.parse(String(init?.body)) as { params: { previewYn: string } };
+      return b.params.previewYn === "Y"
+        ? ok({ result: { summary: [{ GAIN_USER_CNT: 0, LOSE_USER_CNT: 3, SCREEN_CNT: 1 }], impacts: [], similar: [], retire: [{ ROLE_ID: "R" }], newAddon: [], groupSame: [], roleWarn: [] } })
+        : ok({ result: { result: [{ APPLY_ID: "PA1", CHANGE_CNT: 2 }] } });
+    }) as typeof fetch);
+    const base = { kind: "OFF", targetRoleId: "R", reason: "사유 다섯자", confirmLoss: "N", changes: offChanges("R") } as const;
+    const pv = await api.applyRoleClean({ ...base, previewYn: "Y" });
+    expect(pv.summary[0].LOSE_USER_CNT).toBe(3);
+    expect(pv.retire).toHaveLength(1);
+    expect(await api.applyRoleClean({ ...base, previewYn: "N" })).toEqual({ APPLY_ID: "PA1", CHANGE_CNT: 2 });
+  });
 });
 
 describe("groupLabel", () => {

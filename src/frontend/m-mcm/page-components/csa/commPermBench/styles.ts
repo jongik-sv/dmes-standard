@@ -25,10 +25,25 @@ export const PERM_BENCH_CSS = `
 
 /* 칸 */
 .pb-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; background: var(--color-bg); border: 1px solid var(--color-border-light); border-radius: var(--radius-md); }
-.pb-panel-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--color-border-light); flex-wrap: wrap; }
-.pb-panel-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+/* 머리 줄은 칸 폭을 기준으로 단추를 줄인다(@container). 줄 넘김 · 잘림 없이 넓으면 아이콘 + 글자, 좁으면 아이콘만 */
+.pb-panel-head { container: pbhead / inline-size; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--color-border-light); flex-wrap: nowrap; position: relative; overflow: hidden; }
+.pb-panel-head h3 { margin: 0; font-size: 14px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-panel-head .pb-count, .pb-panel-head .pb-hicon { flex: 0 0 auto; }
 .pb-count { font-size: 12px; padding: 0 7px; border-radius: 9px; background: var(--color-primary-soft); color: var(--color-primary); font-variant-numeric: tabular-nums; }
-.pb-icobtns { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.pb-icobtns { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+.pb-tb { display: contents; }
+.pb-tb .pb-lbl { margin-left: 4px; white-space: nowrap; }
+/* 글자 버튼이 들어갈 칸 폭(px) — 칸마다 버튼 수 · 글자 수에 맞춘다. 이보다 좁으면 글자를 감추고 아이콘만(마우스오버 = title) */
+@container pbhead (max-width: 330px) { .pb-tb--people .pb-lbl { display: none; } }
+@container pbhead (max-width: 500px) { .pb-tb--group .pb-lbl { display: none; } }
+@container pbhead (max-width: 580px) { .pb-tb--role .pb-lbl { display: none; } }
+@container pbhead (max-width: 680px) { .pb-tb--role.pb-tb--team .pb-lbl { display: none; } }
+/* 아이콘만으로도 모자라면 제목 글자를 감춘다(화면 낭독 · 자리 차지만 없앰). 칸 최소 폭은 page.tsx 의 minWidth 가 정한다 */
+@container pbhead (max-width: 190px) { .pb-panel-head:has(.pb-tb--people) h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container pbhead (max-width: 240px) { .pb-panel-head:has(.pb-tb--group) h3, .pb-panel-head:has(.pb-tb--role) h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container pbhead (max-width: 268px) { .pb-panel-head:has(.pb-tb--team) h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* 아이콘만으로도 넘치는 아주 좁은 칸은 건수 칩을 감춘다 */
+@container pbhead (max-width: 300px) { .pb-panel-head .pb-count { display: none; } }
 /* 칸 머리 아이콘 버튼 = 정렬 토글(.cm-sort-btn 24px·아이콘 14)과 같은 크기 */
 .pb-icobtns .form-button { --button-height: 24px; height: 24px; min-height: 24px; min-width: 24px; padding: 0 var(--spacing-xs); }
 .pb-colhint { padding: 7px 10px; font-size: 12px; color: var(--color-text-muted); border-bottom: 1px solid var(--color-border-light); display: flex; flex-direction: column; gap: 6px; }
@@ -100,8 +115,9 @@ export const PERM_BENCH_CSS = `
 .pb-pad { padding: 10px; }
 .pb-appwin { border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; background: var(--color-bg); }
 .pb-appbar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--color-text); color: var(--color-bg); font-size: 12px; }
+/* 왼쪽 메뉴 칸 높이는 오른쪽 내용이 정하고(contain: size) 메뉴 칸은 그 높이를 가득 채운다. 트리가 길면 칸 안에서 스크롤 */
 .pb-appbody { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 520px; }
-.pb-appnav { border-right: 1px solid var(--color-border-light); background: var(--color-bg-light); font-size: 12px; max-height: 620px; overflow: auto; padding: 4px 0; }
+.pb-appnav { border-right: 1px solid var(--color-border-light); background: var(--color-bg-light); font-size: 12px; align-self: stretch; contain: size; overflow: auto; padding: 4px 0; }
 .pb-appnav button { display: flex; width: 100%; align-items: center; gap: 4px; border: 0; background: none; text-align: left; padding: 3px 8px; cursor: pointer; font: inherit; color: inherit; }
 .pb-appnav button:hover { background: var(--color-selection); }
 .pb-appnav .lv0 { font-weight: 600; } .pb-appnav .lv1 { padding-left: 18px; color: var(--color-text-muted); } .pb-appnav .lv2 { padding-left: 30px; }
@@ -182,8 +198,6 @@ button.pb-hicon:hover { background: var(--color-primary-soft); }
 .pb-steps { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--color-text-muted); }
 .pb-steps .is-on { color: var(--color-primary); font-weight: 700; }
 .pb-steps i { font-style: normal; color: var(--color-text-placeholder); }
-.pb-draftcheck { flex: 0 1 auto; max-height: 50vh; overflow: auto; border: 1px dashed var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
-.pb-draftcheck__foot { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--color-border-light); position: sticky; bottom: 0; background: var(--color-bg); }
 .pb-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 0 10px; }
 .pb-legend .pb-st { margin-left: 0; }
 .pb-why { display: inline-flex; }
@@ -202,7 +216,6 @@ button.pb-hicon:hover { background: var(--color-primary-soft); }
 .pb-appnav .pb-hid { flex: none; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--color-border); color: var(--color-text-secondary); }
 .pb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-success); flex-shrink: 0; }
 .pb-chd { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--color-warning); }
-.pb-draftstrip { border-top: 1px solid var(--color-border-light); }
 .pb-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .pb-tiles > div { padding: 6px 8px; border-radius: var(--radius-sm); background: var(--color-bg-light); border: 1px solid var(--color-border-light); }
 .pb-tiles b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }

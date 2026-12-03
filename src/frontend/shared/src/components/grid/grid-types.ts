@@ -2,6 +2,7 @@ import type React from "react";
 import type { ColDef } from "ag-grid-community";
 import type { AgDataGridExcelExport } from "./AgDataGridExcel";
 import type { GridPersonalize } from "./grid-personalize";
+import type { GridRangePasteResult } from "./grid-range-clipboard";
 
 export interface GridColumn {
   key: string;
@@ -25,8 +26,14 @@ export interface GridColumn {
   headerAlign?: "left" | "center" | "right";
   type?: "string" | "number" | "boolean";
   sortable?: boolean;
-  /** false 면 이 칸의 마우스오버 툴팁(셀 값)을 끈다 — 값이 화면 표시용이 아닌 render 전용 칸에 쓴다. */
-  tooltip?: boolean;
+  /**
+   * 셀 툴팁. 기본은 없음 — 칸에 보이는 값을 다시 띄우지 않는다(2026-12-02).
+   * - 행에 `{key}_TOOLTIP` 필드가 있으면(예: 쿼리가 `USER_ID_TOOLTIP` 을 실어 보냄) 이 prop 없이도 그 문구를 띄운다.
+   * - `true`: 셀 값을 그대로 띄운다. 긴 글이 잘리는 칸(사유·설명)에 쓴다. 행의 `{key}_TOOLTIP` 이 있으면 그것이 먼저다.
+   * - 함수 `(value, row) => 문구`: 화면이 정한 문구를 띄운다(코드값의 뜻·풀이 등). 빈 문구·null 이면 행의 `{key}_TOOLTIP` 으로, 그것도 없으면 툴팁이 없다.
+   * 값 검증 오류 문구 툴팁은 이 값과 상관없이 먼저 뜬다. 머리글 툴팁은 `headerTooltip` 이 정한다.
+   */
+  tooltip?: boolean | ((value: unknown, row: Record<string, unknown>) => string | null | undefined);
   render?: (value: unknown, row: Record<string, unknown>) => React.ReactNode;
   /** 인라인 편집 허용 여부.
    * true → 모든 행 편집 가능, false → 모든 행 편집 불가, 함수 → 행별 동적 판단. */
@@ -35,8 +42,16 @@ export interface GridColumn {
    *  - "text"     → 기본 input
    *  - "number"   → 숫자만
    *  - "select"   → cellEditorParams.values 로 옵션 지정
-   *  - "datetime" → datetime-local 위젯(날짜+시간). 값은 ISO 초단위 문자열로 반환 */
-  cellEditor?: "text" | "number" | "select" | "datetime";
+   *  - "datetime" → datetime-local 위젯(날짜+시간). 값은 ISO 초단위 문자열로 반환
+   *  - "combo"    → 글자 입력 + 후보 목록. 목록에 없는 값도 적는다. 후보는 `cellEditorOptionsGetter`(행별 {value,label}),
+   *                 없으면 `cellEditorValues`(·`cellEditorValuesGetter`) + `cellEditorValueLabels`. 셀에 값 그대로 보이려면
+   *                 `cellEditorOptionsGetter` 를 쓴다(`cellEditorValueLabels` 는 셀 표시도 라벨로 바꾼다). */
+  cellEditor?: "text" | "number" | "select" | "datetime" | "combo";
+  /**
+   * combo 편집기를 쉼표 목록 칸(값 여러 개, 예 `A, B, C`)으로 쓴다 — 마지막 쉼표 뒤 글자로 거르고, 고르면 마지막 조각을 바꾸고 이어 고른다.
+   * 이미 적은 값은 목록에서 뺀다. 함수면 편집을 열 때 그 행으로 정한다(예: 연산자가 IN 인 행만).
+   */
+  cellEditorComboTokens?: boolean | ((row: Record<string, unknown>) => boolean);
   /** select 편집기일 때 옵션. */
   cellEditorValues?: string[];
   /**
@@ -100,6 +115,11 @@ export interface GridColumn {
    * `false` 면 이 칸은 필터 입력 줄에 칸이 비고 빠른 검색에서도 빠진다(값이 화면 표시용이 아닌 render 전용 칸·단추 칸).
    */
   filter?: false | "text" | "number";
+  /**
+   * 정렬 비교 함수(ag-grid `ColDef.comparator`) — 칸 값 둘을 받아 음수·0·양수를 돌려준다. 비우면 ag-grid 기본 비교(값 그대로)다.
+   * 숫자를 글자로 들고 있는 칸("10"·"9")을 숫자 순서로 정렬할 때 쓴다.
+   */
+  comparator?: (a: unknown, b: unknown) => number;
 }
 
 /** 그리드 행을 끌어 놓을 그리드 밖 자리(`AgDataGridProps.rowDropZones`). */
@@ -237,6 +257,29 @@ export interface AgDataGridProps {
     oldValue: unknown;
     row: Record<string, unknown>;
   }) => void;
+  /**
+   * 범위 붙여넣기·여러 칸 지우기(`cellRangeClipboard`)로 바뀐 칸을 한 번에 받는다. 주면 그 칸들은 `onCellValueChanged` 로 따로 오지 않는다 —
+   * 큰 표를 들고 있는 화면이 상태를 한 번에 고치게 한다. 주지 않으면 칸마다 `onCellValueChanged` 가 온다(React 는 한 번에 다시 그린다).
+   * 값이 실제로 바뀐 칸만 담는다. 모양은 `onCellValueChanged` 인자와 같다.
+   */
+  onCellValuesChanged?: (
+    changes: { rowKey: string | number; field: string; newValue: unknown; oldValue: unknown; row: Record<string, unknown> }[]
+  ) => void;
+  /**
+   * 엑셀처럼 칸 범위를 골라 복사·붙여넣기 한다(기본 false, 2026-12-02). 켜면:
+   * - 칸을 누르고 끌기·Shift+클릭·Shift+화살표로 범위를 고르고(편집 중이 아닐 때), 그냥 누르면 한 칸, Esc 는 범위를 지운다. 범위는 지금 보이는
+   *   행 순서(정렬·필터 뒤)와 보이는 데이터 열 순서(열 그룹은 잎 열)를 따른다. 행 선택 체크박스·행번호·`rowDragField` 열은 범위에 넣지 않는다.
+   * - Ctrl/Cmd+C 는 범위(없으면 포커스 칸)를 TSV 로 복사한다. 값은 칸의 원래 값이다. 코드→라벨(`cellEditorValueLabels`) 칸은 보이는 라벨,
+   *   숫자 천 단위 쉼표 같은 표시 서식은 넣지 않는다.
+   * - Ctrl/Cmd+V 는 범위 왼쪽 위 칸부터 붙인다(엑셀 TSV·큰따옴표 칸을 읽는다). 붙일 글이 1칸이면 범위 전체를 채운다. 표 끝을 넘는 행·열은
+   *   버리고(행을 만들지 않는다) `onRangePaste` 로 알린다. 편집할 수 없는 칸은 건너뛴다.
+   * - 여러 칸 범위에서 Delete·Backspace 는 편집 가능한 칸을 비운다. 한 칸이면 예전처럼 편집을 연다.
+   * - 셀 글자 끌어 고르기와 그 복사(grid-copy.ts)는 쓰지 않는다 — 끌기는 범위 고르기다.
+   * 값은 사용자가 칸을 고친 것과 같은 경로(행 수정 표시·검증·`onCellValueChanged`/`onCellValuesChanged`)로 들어간다.
+   */
+  cellRangeClipboard?: boolean;
+  /** `cellRangeClipboard` 붙여넣기 결과(넣은 칸·건너뛴 칸·표 끝을 넘어 버린 행·열 수). 안내 문구는 `pasteCutMessage(result)`. */
+  onRangePaste?: (result: GridRangePasteResult) => void;
   /** 한 번 클릭으로 편집 시작 (기본 false — 더블클릭으로 진입). */
   singleClickEdit?: boolean;
   /**
@@ -300,6 +343,12 @@ export interface AgDataGridProps {
    * 끄는 동안 따라다니는 글은 여러 행이면 「N건」 이다.
    */
   rowDragMultiRow?: boolean;
+  /**
+   * 행 끌기(`rowDragField`·`onRowOrderChange`)를 켠 그리드에서도 머리글 정렬을 둔다. 기본 false(행 끌기가 있으면 정렬을 끈다).
+   * 켜면 정렬·칸별 필터가 걸린 동안 ag-grid 가 끌기 손잡이를 스스로 숨긴다(managed drag 는 정렬·필터 중 동작하지 않는다).
+   * 정렬은 보이는 순서만 바꾸고 `data` 순서는 그대로다. 정렬을 풀면 손잡이가 다시 나온다.
+   */
+  sortWithRowDrag?: boolean;
   /**
    * 행을 그리드 밖(트리·다른 목록 등)에 끌어 놓을 자리. 손잡이는 `rowDragField` 로 둔다.
    * `onRowOrderChange` 와 함께 쓰면 그리드 안에서는 순서를 바꾸고, 자리 위에 놓으면 그 자리의 `onDrop` 만 부른다.

@@ -20,26 +20,26 @@ final class CheckFixtures {
     }
 
     static ResolvedVar cond(int id, String disp, String name, String dataType) {
-        return new ResolvedVar(id, "COND", disp, id, name, false, null, dataType, null, false, null, null, null, "COLUMN", null);
+        return new ResolvedVar(id, "COND", disp, id, name, false, null, dataType, null, false, null, null, null, null, "COLUMN", null);
     }
 
     /** 일자 String(YYYYMMDD) 도메인 변수. */
     static ResolvedVar date(int id, String disp, String name) {
-        return new ResolvedVar(id, "COND", disp, id, name, false, null, "STRING", null, true, null, 1L, "일자", "COLUMN", null);
+        return new ResolvedVar(id, "COND", disp, id, name, false, null, "STRING", null, true, null, null, 1L, "일자", "COLUMN", null);
     }
 
     /** 코드 도메인 변수(마루 코드 {@code maruCodeId}). */
     static ResolvedVar code(int id, String disp, String name, String maruCodeId) {
-        return new ResolvedVar(id, "COND", disp, id, name, false, null, "STRING", null, false, maruCodeId, 2L, "코드", "COLUMN", null);
+        return new ResolvedVar(id, "COND", disp, id, name, false, null, "STRING", null, false, maruCodeId, null, 2L, "코드", "COLUMN", null);
     }
 
     /** Expression 조건 열(이름 없음). */
     static ResolvedVar exprColumn(int id, String label) {
-        return new ResolvedVar(id, "COND", "Expression", id, null, false, label, "STRING", null, false, null, null, null, "EXPRESSION_COLUMN", null);
+        return new ResolvedVar(id, "COND", "Expression", id, null, false, label, "STRING", null, false, null, null, null, null, "EXPRESSION_COLUMN", null);
     }
 
     static ResolvedVar result(int id, int seq, String disp, String name, String dataType) {
-        return new ResolvedVar(id, "RESULT", disp, seq, name, false, null, dataType, null, false, null, null, null, "DECLARED", null);
+        return new ResolvedVar(id, "RESULT", disp, seq, name, false, null, dataType, null, false, null, null, null, null, "DECLARED", null);
     }
 
     static Map<String, Object> cell(Object... kv) {

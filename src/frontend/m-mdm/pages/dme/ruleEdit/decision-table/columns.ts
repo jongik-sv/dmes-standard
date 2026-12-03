@@ -10,11 +10,11 @@ import { createElement, type CSSProperties, type ReactNode } from "react";
 import { IconTrash } from "@tabler/icons-react";
 import type { GridColumn } from "@dk-oasis/shared/grid";
 
-import type { ResolvedVar, VarCandidate, VarMeta } from "../types";
+import type { CodeOption, ResolvedVar, VarCandidate, VarMeta } from "../types";
 import type { TableTestMarks } from "../value-test/test-marks";
 import type { SplitIssues } from "./analysis";
 import type { TableDiff } from "./diff";
-import type { CellKey, CellObj, GridRow } from "./grid-model";
+import { applyCellEdit, type CellKey, type CellObj, type GridRow } from "./grid-model";
 import { OP_LABELS, isListOp, isNoValueOp, isRangeOp, opsFor } from "./ops";
 import { BlockHeader } from "./BlockHeader";
 import { VarHeader } from "./VarHeader";
@@ -56,20 +56,50 @@ export function cellEditable(v: ResolvedVar, key: CellKey, row: GridRow, editabl
   if (row.rowKind === "DEFAULT") return false; // 기본 행의 조건 칸은 비운 채 잠근다
   const cell: CellObj | undefined = row.cells[v.varId];
   if (v.dispType === "Expression") {
-    // 식 칸은 늘 — 무관이어도 식을 적으면 풀리고, 비우면 무관이 된다. 무관은 켜기만 한다(끌 때 채울 식이 없다).
-    // 나중에 더한 열은 기존 행에 셀이 없다 — 식을 넣거나 무관을 켜면 applyCellEdit 가 셀을 만든다(저장은 모든 조건 칸을 요구한다).
-    if (key === "na") return cell?.op !== "NA";
+    // 식 칸은 늘 — 무관이어도 식을 적으면 풀리고, 비우면 무관이 된다(무관 체크 칸은 두지 않는다, 2026-12-02).
+    // 나중에 더한 열의 빈 칸은 불러올 때 무관으로 채운다(D-163) — 식을 넣으면 풀린다.
     return key === "expr";
   }
   if (v.dispType === "Equal") {
-    if (key === "na") return true;
-    // 나중에 더한 열은 기존 행에 셀이 없다 — 값을 넣으면 applyCellEdit 가 EQ 셀을 만든다.
-    return key === "left" && cell?.op !== "NA";
+    // 값 칸 하나 — 값을 넣으면 =, 비우면 무관(2026-12-02, 무관 체크 칸 없앰). 셀이 없는 행도 값을 넣으면 applyCellEdit 가 만든다.
+    return key === "left";
   }
   if (key === "op") return true;
   if (!cell || isNoValueOp(cell.op)) return false;
   if (key === "right") return isRangeOp(cell.op);
   return key === "left";
+}
+
+/** 숫자로 읽을 수 있으면 그 수, 아니면 null(빈 칸·목록 "1, 2"·식). */
+function numOf(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(String(v).replace(/,/g, "").trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * 숫자 순서 정렬 비교 — 칸 값은 글자("10"·"9")라 기본 비교는 글자 순서가 된다. 둘 다 숫자면 수로, 숫자가 아닌 값은 숫자 뒤에 글자 순서로,
+ * 빈 칸은 맨 뒤에 둔다. Number 변수의 값 칸과 「행」(순번, 기본 행 「기본」)에 쓴다.
+ */
+export function numericCompare(a: unknown, b: unknown): number {
+  const ea = a == null || a === "";
+  const eb = b == null || b === "";
+  if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
+  const na = numOf(a);
+  const nb = numOf(b);
+  if (na != null && nb != null) return na - nb;
+  if (na != null) return -1;
+  if (nb != null) return 1;
+  return String(a).localeCompare(String(b));
+}
+
+/**
+ * OP 칸 정렬 비교 — 칸 값은 코드(EQ·GE·NA…)라 기본 비교는 코드 글자 순서가 되어 보이는 표기(=·>=·-)와 어긋난다.
+ * 드롭다운 목록 순서(`opsFor`)로 비교하고, 목록에 없는 값은 뒤, 빈 칸은 맨 뒤에 둔다.
+ */
+export function opCompare(ops: readonly string[]): (a: unknown, b: unknown) => number {
+  const rank = (v: unknown) => (v == null || v === "" ? ops.length + 1 : ops.indexOf(String(v)) < 0 ? ops.length : ops.indexOf(String(v)));
+  return (a, b) => rank(a) - rank(b) || String(a ?? "").localeCompare(String(b ?? ""));
 }
 
 /** 칸 표시 문자. */
@@ -91,7 +121,7 @@ function cellText(cell: CellObj | undefined, key: CellKey): unknown {
   }
 }
 
-/** 변수 열의 칸 목록 — 2 타입 OP·하한·상한, 1 타입 OP·값, Equal 무관·값, Expression 조건 무관·식, 결과 값 또는 식. */
+/** 변수 열의 칸 목록 — 2 타입 OP·하한·상한, 1 타입 OP·값, Equal 값(빈 칸 = 무관), Expression 조건 식(빈 칸 = 무관), 결과 값 또는 식. */
 export function leafKeys(v: ResolvedVar): Array<{ key: CellKey; header: string }> {
   if (v.varKind === "RESULT") return v.dispType === "Expression" ? [{ key: "expr", header: "식" }] : [{ key: "val", header: "값" }];
   switch (v.dispType) {
@@ -102,15 +132,9 @@ export function leafKeys(v: ResolvedVar): Array<{ key: CellKey; header: string }
         { key: "right", header: "상한" },
       ];
     case "Equal":
-      return [
-        { key: "na", header: "무관" },
-        { key: "left", header: "값" },
-      ];
+      return [{ key: "left", header: "값" }];
     case "Expression":
-      return [
-        { key: "na", header: "무관" },
-        { key: "expr", header: "식" },
-      ];
+      return [{ key: "expr", header: "식" }];
     default:
       return [
         { key: "op", header: "OP" },
@@ -177,6 +201,13 @@ export interface TableColumnContext {
    * 다시 그리고, 그때 규칙이 새 값으로 다시 판정한다.
    */
   isSelectedRow?: (rowId: number) => boolean;
+  /**
+   * 코드 도메인 변수의 코드 목록(view `codeOptions`, D-160) — 값 칸 콤보의 후보. 편집을 열 때 읽는다(열 정의에 싣지 않는다 — view 를
+   * 다시 불러올 때마다 열을 다시 만들거나 그리드를 새로 마운트하지 않게). 없으면 코드 칸도 글자 입력이다.
+   */
+  codeOptionsOf?: (varId: number) => readonly CodeOption[] | undefined;
+  /** 코드 도메인 변수의 카테고리(view `codeCates`) — 1 타입 `IN 카테고리`(CODE_IN) 행의 값 칸 후보. 읽는 때는 `codeOptionsOf` 와 같다. */
+  codeCatesOf?: (varId: number) => readonly CodeOption[] | undefined;
 }
 
 export interface TableMarks {
@@ -202,6 +233,22 @@ function markOf(row: Record<string, unknown>, varId: number): CellMark {
 
 function sourceRow(row: Record<string, unknown>): GridRow {
   return row.__row as GridRow;
+}
+
+/**
+ * 값 칸 편집 가능 여부를 볼 행 — 범위 붙여넣기가 같은 행의 OP 칸을 먼저 썼으면 그 OP 를 반영한 행이다. 그리드는 붙이는 칸마다 표시 행(`c{varId}_op`)에
+ * 바로 쓰지만 표 상태(`__row`)는 붙여넣기가 끝나고 다시 그릴 때 바뀐다 — 그래서 OP 가 `-` 인 행에 「OP·값」 묶음을 붙이면 값 칸이 건너뛰어졌다
+ * (2026-12-02). OP 가 같으면 원래 행을 그대로 돌려준다(새 객체를 만들지 않는다).
+ */
+export function liveSourceRow(v: ResolvedVar, row: Record<string, unknown>): GridRow {
+  const src = sourceRow(row);
+  if (v.varKind !== "COND" || (v.dispType != null && v.dispType !== "1" && v.dispType !== "2")) return src;
+  const flat = row[fieldOf(v.varId, "op")];
+  const op = flat == null ? "" : String(flat);
+  const cell = src.cells[v.varId];
+  if (op === (cell?.op ?? "")) return src;
+  const next = applyCellEdit(v, cell, "op", op);
+  return { ...src, cells: { ...src.cells, [v.varId]: next ?? {} } };
 }
 
 /** 표시 행 한 줄의 강조 부분 — 오류·경고 개수 문구와 칸별 표시. */
@@ -357,61 +404,147 @@ function cellRules(v: ResolvedVar, isSelectedRow?: (rowId: number) => boolean): 
   return rules;
 }
 
-function naCheckbox(ctx: TableColumnContext, v: ResolvedVar) {
-  return (value: unknown, row: Record<string, unknown>): ReactNode => {
-    const src = sourceRow(row);
-    if (src.rowKind === "DEFAULT") return null;
-    const enabled = cellEditable(v, "na", src, ctx.editable);
-    return createElement("input", {
-      type: "checkbox",
-      "aria-label": `무관 ${v.label || v.varName || v.varId}`,
-      "data-testid": `dt-na-${src.rowId}-${v.varId}`,
-      checked: value === true,
-      disabled: !enabled,
-      onChange: (e: { target: { checked: boolean } }) => ctx.onEdit(src.rowId, v.varId, "na", e.target.checked),
-    });
-  };
+/**
+ * 변수 열 머리글 툴팁 — 표시명(물리명) · 값 타입 · 표시 타입 · 설명 · 도메인 · 열 조건(계산식 조건 열은 계산식). 좁은 열은 머리글 글자가 잘리므로 늘 띄운다(2026-12-02).
+ */
+function varTooltip(v: ResolvedVar, meta?: VarMeta): string {
+  const label = v.label || v.varName || `열 ${v.varId}`;
+  const phys = v.exprVar || v.dispType === "Expression" ? "" : (v.varName ?? "");
+  const cond = meta?.grpCond?.trim();
+  // 계산식 조건 열(D-161) — Expression 이 아닌 조건 열의 열 조건은 그 열 값을 계산하는 식이다.
+  const calc = v.varKind === "COND" && v.dispType !== "Expression" && !v.exprVar && cond ? `계산식 ${cond}` : null;
+  const grpNote = calc ?? (meta?.resGrp?.trim() ? (cond ? `열 조건 ${cond}` : "기본 열(열 조건 없음)") : null);
+  const name = phys && phys !== label ? `${label} (${phys})` : label;
+  return [name, typeBadge(v), dispBadge(v), v.description, v.domainName, grpNote].filter((s): s is string => !!s).join(" · ");
+}
+
+/** 조건 Equal 칸에서 무관을 뜻하는 고르기 값(빈 줄, 글자 없음 — 2026-12-02 사용자) — 고르면 칸이 비고 무관 `{op:"NA"}` 이 된다(applyCellEdit). */
+export const NA_CHOICE = "";
+
+/**
+ * 값 칸 하나를 목록에서 고르는 열(2026-12-02) — 조건 Equal 값 칸·결과 Value 칸만. BOOLEAN 은 TRUE·FALSE, 그 밖은 열 설정의 허용 값.
+ * 조건 칸은 맨 앞에 빈 줄(무관)을 둔다(결과 칸은 무관이 없다). 고를 목록이 없으면 null(글자 입력).
+ */
+export function cellChoices(v: ResolvedVar, meta: VarMeta | undefined, key: CellKey): { values: string[]; labels: Record<string, string> } | null {
+  if (!isValueCell(v, key)) return null;
+  const cond = v.varKind === "COND";
+  const base = v.dataType === "BOOLEAN" ? ["TRUE", "FALSE"] : (meta?.allowList ?? []);
+  if (base.length === 0) return null;
+  return { values: cond ? [NA_CHOICE, ...base] : [...base], labels: {} };
+}
+
+/** 값 하나를 적는 칸인가 — 조건 Equal 값 칸(`left`)·결과 Value 칸(`val`). */
+function isValueCell(v: ResolvedVar, key: CellKey): boolean {
+  return (v.varKind === "COND" && v.dispType === "Equal" && key === "left") || (v.varKind === "RESULT" && v.dispType === "Value" && key === "val");
+}
+
+/**
+ * 코드 콤보 칸인가(D-160) — 코드 도메인 변수(`maruCodeId`)의 값 칸 중 목록 고르기(허용 값·BOOLEAN, {@link cellChoices})가 아닌 칸:
+ * 조건 Equal 값 칸·결과 Value 칸, 1 타입 조건의 값·목록 칸(`left`). 글자를 그대로 적거나 목록에서 고른다. 1 타입 칸의 목록은 행의
+ * OP 로 정한다({@link codeCellCandidates}). 2 타입(구간) 칸은 글자 입력이다. 조건 칸을 비우면 무관이다(빈 줄·「무관」 글자는 두지 않는다).
+ */
+export function isCodeComboCell(v: ResolvedVar, meta: VarMeta | undefined, key: CellKey): boolean {
+  if (!v.maruCodeId) return false;
+  if (isValueCell(v, key)) return cellChoices(v, meta, key) === null;
+  return v.varKind === "COND" && isSingleOpVar(v) && key === "left";
+}
+
+/** 1 타입 조건 열인가 — DISP_TYPE 이 비어도 1 타입이다(`opsFor`·`leafKeys` 와 같다). */
+function isSingleOpVar(v: ResolvedVar): boolean {
+  return v.dispType !== "Equal" && v.dispType !== "2" && v.dispType !== "Expression";
+}
+
+/**
+ * 코드 칸 후보(D-160) — 칸을 열 때의 행 OP 로 고른다. Equal·결과 Value 칸과 1 타입 `=`·`<>` 는 코드 하나, `IN`·`NOT IN` 은 코드를
+ * 쉼표 목록으로(`tokens`), `IN 카테고리` 는 그 마루 코드의 카테고리. 그 밖의 OP(CONTAINS·INSTR 등)는 후보가 없다(글자 입력).
+ */
+export function codeCellCandidates(
+  v: ResolvedVar,
+  op: string | undefined,
+  codes: readonly CodeOption[] | undefined,
+  cates: readonly CodeOption[] | undefined,
+): { options: { value: string; label: string }[]; tokens: boolean } {
+  if (!(v.varKind === "COND" && isSingleOpVar(v))) return { options: codeComboOptions(codes), tokens: false };
+  if (op === "EQ" || op === "NE") return { options: codeComboOptions(codes), tokens: false };
+  if (isListOp(op)) return { options: codeComboOptions(codes), tokens: true };
+  if (op === "CODE_IN") return { options: codeComboOptions(cates), tokens: false };
+  return { options: [], tokens: false };
+}
+
+/** 코드 콤보 후보 — 목록은 「코드 · 이름」, 칸에는 코드를 적는다. 이름이 없으면 코드만. */
+export function codeComboOptions(options: readonly CodeOption[] | undefined): { value: string; label: string }[] {
+  return (options ?? []).map((o) => ({ value: o.code, label: o.name ? `${o.code} · ${o.name}` : o.code }));
 }
 
 function varGroup(ctx: TableColumnContext, v: ResolvedVar, meta?: VarMeta): GridColumn {
-  const grpNote = meta?.resGrp?.trim() ? (meta.grpCond?.trim() ? `열 조건 ${meta.grpCond.trim()}` : "기본 열(열 조건 없음)") : null;
-  const tooltip = [v.description, v.domainName, grpNote].filter((s): s is string => !!s).join(" · ");
+  const tooltip = varTooltip(v, meta);
   const ops = opsFor(v);
   const labels = Object.fromEntries(ops.map((o) => [o, OP_LABELS[o] ?? o]));
+  const label = v.label || v.varName || `열 ${v.varId}`;
+  const headerParams = {
+    label,
+    physName: v.exprVar || v.dispType === "Expression" ? "" : (v.varName ?? ""),
+    typeBadge: typeBadge(v),
+    dispBadge: dispBadge(v),
+    varId: v.varId,
+    onSelect: ctx.onSelectVar ? () => ctx.onSelectVar?.(v.varId) : undefined,
+  };
+  const leaf = (key: CellKey, header: string): GridColumn => {
+    const col: GridColumn = {
+      key: fieldOf(v.varId, key),
+      meta: false,
+      header,
+      width: key === "op" ? 110 : key === "expr" ? 260 : 96,
+      // Number 변수의 값 칸(값·하한·상한·결과값)은 오른쪽 정렬 — OP·식 칸은 글이라 왼쪽.
+      align: v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
+      editable: (row) => cellEditable(v, key, key === "op" ? sourceRow(row) : liveSourceRow(v, row), ctx.editable),
+      ...(v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? { comparator: numericCompare } : {}),
+      cellClassRules: cellRules(v, ctx.isSelectedRow),
+      headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
+    };
+    if (key === "op") {
+      col.cellEditor = "select";
+      col.cellEditorValues = ops;
+      col.cellEditorValueLabels = labels;
+      col.comparator = opCompare(ops);
+    }
+    const choices = cellChoices(v, meta, key);
+    if (choices) {
+      col.cellEditor = "select";
+      col.cellEditorValues = choices.values;
+      col.cellEditorValueLabels = choices.labels;
+    } else if (ctx.codeOptionsOf && isCodeComboCell(v, meta, key)) {
+      // 코드 칸(D-160) — 글자 입력 + 「코드 · 이름」 목록. 후보는 편집을 열 때 그 행의 OP 로 읽고, 칸에는 코드가 그대로 보인다(라벨 맵을 두지 않는다).
+      const codeOptionsOf = ctx.codeOptionsOf;
+      const codeCatesOf = ctx.codeCatesOf;
+      const candidates = (row: Record<string, unknown>) =>
+        codeCellCandidates(v, (row.__row as GridRow | undefined)?.cells[v.varId]?.op, codeOptionsOf(v.varId), codeCatesOf?.(v.varId));
+      col.cellEditor = "combo";
+      col.cellEditorOptionsGetter = (row) => candidates(row).options;
+      col.cellEditorComboTokens = (row) => candidates(row).tokens;
+    }
+    return col;
+  };
+  const keys = leafKeys(v);
+  if (keys.length === 1) {
+    // 칸이 하나뿐인 열(Equal 값·Expression 식·결과 값/식)은 「값」 줄 없이 변수 머리글 하나가 두 줄 높이를 차지한다(2026-12-02).
+    // 기본 머리글 안쪽 라벨로 VarHeader 를 그려 정렬 표시·필터 메뉴는 그대로 둔다.
+    const col = leaf(keys[0].key, label);
+    return {
+      ...col,
+      width: Math.max(typeof col.width === "number" ? col.width : 0, 140),
+      headerTooltip: tooltip,
+      headerComponentParams: { innerHeaderComponent: VarHeader, innerHeaderComponentParams: headerParams },
+    };
+  }
   return {
     key: `v${v.varId}`,
-    header: v.label || v.varName || `열 ${v.varId}`,
-    headerTooltip: tooltip || undefined,
+    header: label,
+    headerTooltip: tooltip,
     headerComponent: VarHeader,
     headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
-    headerComponentParams: {
-      label: v.label || v.varName || `열 ${v.varId}`,
-      physName: v.exprVar || v.dispType === "Expression" ? "" : (v.varName ?? ""),
-      typeBadge: typeBadge(v),
-      dispBadge: dispBadge(v),
-      varId: v.varId,
-      onSelect: ctx.onSelectVar ? () => ctx.onSelectVar?.(v.varId) : undefined,
-    },
-    children: leafKeys(v).map(({ key, header }) => {
-      const col: GridColumn = {
-        key: fieldOf(v.varId, key),
-        meta: false,
-        header,
-        width: key === "op" ? 110 : key === "na" ? 56 : key === "expr" ? 260 : 96,
-        // Number 변수의 값 칸(값·하한·상한·결과값)은 오른쪽 정렬 — OP·식 칸은 글이라 왼쪽.
-        align: key === "na" ? "center" : v.dataType === "NUMBER" && (key === "left" || key === "right" || key === "val") ? "right" : "left",
-        editable: key === "na" ? false : (row) => cellEditable(v, key, sourceRow(row), ctx.editable),
-        cellClassRules: cellRules(v, ctx.isSelectedRow),
-        headerStyle: v.varKind === "RESULT" ? RESULT_VAR_HEAD : undefined,
-      };
-      if (key === "op") {
-        col.cellEditor = "select";
-        col.cellEditorValues = ops;
-        col.cellEditorValueLabels = labels;
-      }
-      if (key === "na") col.render = naCheckbox(ctx, v);
-      return col;
-    }),
+    headerComponentParams: headerParams,
+    children: keys.map(({ key, header }) => leaf(key, header)),
   };
 }
 
@@ -483,6 +616,8 @@ export function buildTableColumns(ctx: TableColumnContext): GridColumn[] {
       // 편집 표는 드래그 손잡이까지 들어가므로 순번 세 자리(999)가 잘리지 않는 폭.
       width: ctx.editable ? 84 : 64,
       pinned: "left",
+      // 순번은 글자("10"·"9")라 숫자로 비교한다 — 정렬을 풀지 않고도 원래 순서로 되돌려 볼 수 있다.
+      comparator: numericCompare,
       render: (value, row) => {
         const src = sourceRow(row);
         // 라벨은 표시 순번(seq) 하나만. 이전에 붙던 "row N"(rowId) 은 같은 정보를
@@ -517,7 +652,8 @@ export function buildTableColumns(ctx: TableColumnContext): GridColumn[] {
       },
     },
   ];
-  if (cond.length > 0) cols.push({ key: "grp_cond", header: "조건", ...BLOCK_HEAD.cond, children: cond.map((v) => varGroup(ctx, v)) });
+  const condMeta = new Map((ctx.varMeta ?? []).map((m) => [m.varId, m] as const));
+  if (cond.length > 0) cols.push({ key: "grp_cond", header: "조건", ...BLOCK_HEAD.cond, children: cond.map((v) => varGroup(ctx, v, condMeta.get(v.varId))) });
   if (result.length > 0) cols.push({ key: "grp_result", header: "결과", ...BLOCK_HEAD.result, children: resultColumns(ctx, result) });
   cols.push(
     {
@@ -534,6 +670,8 @@ export function buildTableColumns(ctx: TableColumnContext): GridColumn[] {
       meta: false,
       header: "삭제",
       width: 56,
+      sortable: false,
+      filter: false,
       align: "center",
       render: (_v, row) => {
         const src = sourceRow(row);

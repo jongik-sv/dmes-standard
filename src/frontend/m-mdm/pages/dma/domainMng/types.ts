@@ -14,16 +14,12 @@ export interface DomainRow {
   LENGTH: number | null;
   SCALE: number | null;
   UNIT_CODE: string | null;
-  MARU_CODE_ID: string | null;
-  CATE_ID: string | null;
   STD_RULE: string | null;
   BIZ_RULE: string | null;
   VER: number | null;
   EFF_LENGTH: number | null;
   EFF_SCALE: number | null;
   EFF_UNIT_CODE: string | null;
-  EFF_MARU_CODE_ID: string | null;
-  EFF_CATE_ID: string | null;
   EFF_STD_EXPR: string | null;
   /** 유효 표준 AST JSON 문자열(서버 AstExporter). 화면 JS 미리보기가 평가한다. */
   EFF_STD_AST: string | null;
@@ -97,6 +93,8 @@ export interface ViewResult {
   domain?: DomainDetail;
   requiredVars?: RequiredVarRow[];
   impact?: ImpactTable;
+  /** 개발 환경에서 구조(종류·타입·단위) 변경 허용(D-159). 운영은 false. */
+  structureChangeAllowed?: boolean;
 }
 
 export interface ValidateResult {
@@ -143,7 +141,7 @@ export interface DeleteResult {
   movedColumnCount?: number;
   movedRuleVarCount?: number;
   warnings?: IssueRow[];
-  /** 삭제 전에도 있던 오류(삭제를 막지 않는다). 예: 코드 참조 없는 CODE 트리의 R09. */
+  /** 삭제 전에도 있던 오류(삭제를 막지 않는다). */
   preexistingIssues?: IssueRow[];
 }
 
@@ -163,8 +161,6 @@ export interface DomainDraft {
   length: number | null;
   scale: number | null;
   unitCode: string | null;
-  maruCodeId: string | null;
-  cateId: string | null;
   stdRule: string | null;
   bizRule: string | null;
   description: string | null;
@@ -178,8 +174,6 @@ export interface PreviewRequest {
   length?: number | null;
   scale?: number | null;
   stdName?: string | null;
-  maruCodeId?: string | null;
-  cateId?: string | null;
   stdRule?: string | null;
   bizRule?: string | null;
   value?: string | null;

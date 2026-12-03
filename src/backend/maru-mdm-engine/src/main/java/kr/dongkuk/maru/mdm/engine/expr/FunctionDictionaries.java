@@ -39,7 +39,7 @@ final class FunctionDictionaries {
     }
 
     /**
-     * 엔진 사전 = BASE + INSTR + MASTER + MASTER_AT + 비즈니스 함수(06:443). 칸별 제한은 저장 시 검사가 한다.
+     * 엔진 사전 = BASE + INSTR + IN + MASTER + MASTER_AT + 비즈니스 함수(06:443). 칸별 제한은 저장 시 검사가 한다.
      *
      * @throws IllegalArgumentException 비즈니스 함수 이름이 형식에 어긋나거나 표준·MDM·EvalEx 표준 사전·다른 비즈니스 함수와 겹칠 때
      */
@@ -47,6 +47,7 @@ final class FunctionDictionaries {
         Map<String, FunctionIfc> functions = baseFunctions();
         MasterQuery query = new MasterQuery(new DefaultCodeResolver(lookups.codes(), lookups.codeEff()), lookups.masters());
         functions.put("INSTR", new InstrFunction());
+        functions.put("IN", new InFunction());
         functions.put("MASTER", new MasterFunction(query));
         functions.put("MASTER_AT", new MasterAtFunction(query));
         Set<String> seen = new TreeSet<>();

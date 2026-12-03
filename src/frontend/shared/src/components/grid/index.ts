@@ -11,6 +11,7 @@ export {
   type MdmGridTooltipParams,
 } from "./AgDataGrid";
 export { GRID_HEADER_HEIGHT } from "./grid-header-height";
+export { formatHtmlTable, formatTsv, parseTsv, pasteCutMessage, type GridRangePasteResult } from "./grid-range-clipboard";
 export type { AgDataGridExcelExport } from "./AgDataGridExcel";
 export {
   ColumnSettingsModal,

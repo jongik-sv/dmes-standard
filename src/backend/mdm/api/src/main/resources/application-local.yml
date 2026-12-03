@@ -31,3 +31,6 @@ logging:
 mdm:
   meta-signal:
     targets: ${MDM_META_SIGNAL_TARGETS:http://localhost:8100,http://localhost:8092,http://localhost:8093,http://localhost:8094,http://localhost:8095}
+  # 도메인 구조 변경 허용(D-159) — 개발 PC·u12 원본 서버는 local 프로필로 돈다. 환경 변수로 끌 수 있다.
+  domain:
+    structure-change-allowed: ${MDM_DOMAIN_STRUCTURE_CHANGE_ALLOWED:true}

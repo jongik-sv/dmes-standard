@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainJson;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeFixtures;
 import com.dongkuk.dmes.mdm.common.testdb.AbstractMdmSharedDbTest;
 import com.dongkuk.dmes.mdm.dme.DmeTestSupport;
 import com.dongkuk.dmes.mdm.dme.DmeTestSupport.MutableCurrentUser;
@@ -156,20 +157,54 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 표시_타입이나_변수가_바뀐_열의_셀은_비우고_삭제_열은_변수와_셀을_함께_지운다() {
+    void 표시_타입이_바뀐_열은_새_타입에_맞지_않는_셀만_무관으로_두고_삭제_열은_변수와_셀을_함께_지운다() {
         List<Map<String, Object>> cols = qCols();
-        with(cols.get(0), "dispType", "1"); // COIL_THK 2 → 1
+        with(cols.get(0), "dispType", "1"); // COIL_THK 2 → 1 — 1·2 행은 구간 op, 3 행은 GE
         with(cols.get(2), "deleted", true); // SURF_GRD 삭제
 
         service.save(columns(0, cols));
 
         assertTrue(storedVars().stream().noneMatch(v -> ((Number) v.get("VAR_ID")).intValue() == 3), "삭제 열은 행이 없다");
-        for (Map<String, Object> r : storedCells()) {
-            String cells = (String) r.get("CELLS");
-            assertFalse(cells.contains("\"1\":"), "표시 타입이 바뀐 열의 셀 키가 사라진다: " + cells);
+        List<Map<String, Object>> rows = storedCells();
+        for (int i = 0; i < rows.size(); i++) {
+            String cells = (String) rows.get(i).get("CELLS");
             assertFalse(cells.contains("\"3\":"), "삭제 열의 셀 키가 사라진다: " + cells);
             assertTrue(cells.contains("\"2\":"), "안 바뀐 열의 셀은 남는다: " + cells);
+            if (i < 2) {
+                assertTrue(cells.contains("\"1\":{\"op\":\"NA\"}"), "1 타입에 둘 수 없는 구간 칸은 무관으로 둔다(D-163): " + cells);
+            } else {
+                assertTrue(cells.contains("\"1\":{\"op\":\"GE\",\"left\":\"2.5\"}"), "1 타입에도 맞는 GE 칸은 남는다: " + cells);
+            }
         }
+    }
+
+    @Test
+    void 조건_열을_1에서_Equal_로_바꾸면_같음과_무관_칸은_그대로_두고_다른_op_칸만_무관으로_둔다() {
+        // COIL_WID — 1 행을 = 1000 으로 바꿔 둔다(2 행 GT 1000, 3 행 NA).
+        jdbc.update("UPDATE TB_MDM_RULE_ROW SET CELLS = REPLACE(CELLS, '\"2\":{\"op\":\"GT\",\"left\":\"1000\"}', "
+                + "'\"2\":{\"op\":\"EQ\",\"left\":\"1000\"}') WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND ROW_ID = 1");
+        List<Map<String, Object>> cols = qCols();
+        with(cols.get(1), "dispType", "Equal");
+
+        service.save(columns(0, cols));
+
+        List<String> cells = storedCells().stream().map(r -> r.get("CELLS").toString()).toList();
+        assertTrue(cells.get(0).contains("\"2\":{\"op\":\"EQ\",\"left\":\"1000\"}"), "= 칸은 남는다: " + cells.get(0));
+        assertTrue(cells.get(1).contains("\"2\":{\"op\":\"NA\"}"), "Equal 에 둘 수 없는 GT 칸은 무관으로 둔다(D-163): " + cells.get(1));
+        assertTrue(cells.get(2).contains("\"2\":{\"op\":\"NA\"}"), "무관 칸은 남는다: " + cells.get(2));
+        assertTrue(cells.stream().allMatch(c -> c.contains("\"1\":") && c.contains("\"3\":")), "다른 열은 그대로다: " + cells);
+    }
+
+    @Test
+    void 조건_열을_넓은_표시_타입으로_바꾸면_셀이_모두_남는다() {
+        List<Map<String, Object>> before = storedCells();
+        List<Map<String, Object>> cols = qCols();
+        with(cols.get(1), "dispType", "2"); // COIL_WID 1 → 2
+        with(cols.get(2), "dispType", "2"); // SURF_GRD 1 → 2
+
+        service.save(columns(0, cols));
+
+        assertEquals(before, storedCells(), "1 → 2 는 칸을 바꾸지 않는다");
     }
 
     @Test
@@ -233,6 +268,120 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
         service.save(columns(1, prio));
         assertEquals("[\"A\",\"B\",\"C\"]", jdbc.queryForObject(
                 "SELECT PRIO_LIST FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 4", String.class).replace(" ", ""));
+    }
+
+    // ── 허용 값(2026-12-02) ──
+
+    @Test
+    void 허용_값은_JSON_배열로_저장하고_빈_목록은_NULL_이다() {
+        List<Map<String, Object>> cols = qCols();
+        with(cols.get(3), "allowList", List.of("A", "B", "C"));
+        with(cols.get(4), "allowList", List.of("1.05", "1", "0.98", "0.9"));
+        service.save(columns(0, cols));
+        assertEquals("[\"A\",\"B\",\"C\"]", jdbc.queryForObject(
+                "SELECT ALLOW_LIST FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 4", String.class).replace(" ", ""));
+
+        List<Map<String, Object>> cleared = qCols();
+        service.save(columns(1, cleared));
+        assertNull(jdbc.queryForObject("SELECT ALLOW_LIST FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = 4", String.class),
+                "빈 목록은 NULL(제한 없음)");
+    }
+
+    @Test
+    void 허용_값은_도메인_Expression_BOOLEAN_열에_둘_수_없고_타입이_맞아야_하며_겹치면_안_된다() {
+        List<Map<String, Object>> domain = qCols();
+        with(domain.get(2), "allowList", List.of("A")); // SURF_GRD — 사전 컬럼의 도메인
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, domain))), "도메인 열");
+
+        List<Map<String, Object>> number = qCols();
+        with(number.get(4), "allowList", List.of("1", "x"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, number))), "NUMBER 열에 숫자 아닌 값");
+
+        List<Map<String, Object>> dupNumber = qCols();
+        with(dupNumber.get(4), "allowList", List.of("1", "1.0"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, dupNumber))), "값으로 같은 숫자");
+
+        List<Map<String, Object>> pattern = qCols();
+        with(pattern.get(3), "allowList", List.of("A_1"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, pattern))), "= 패턴 글자");
+
+        List<Map<String, Object>> bool = qCols();
+        with(bool.get(3), "dataType", "BOOLEAN", "allowList", List.of("TRUE"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, bool))), "BOOLEAN 열");
+
+        List<Map<String, Object>> expr = qCols();
+        expr.add(with(col(-1, "COND", "Expression", null), "label", "식", "allowList", List.of("A")));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, expr))), "Expression 열");
+        assertEquals(0L, rowVersion(jdbc, "QLTY_GRD_JDG", 2), "거부는 바꾸지 않는다");
+    }
+
+    // ── 코드 참조(D-162) — 변수의 REF_CODE_ID·REF_CATE_ID ──
+
+    @Test
+    void 코드_참조는_도메인_허용_값_STRING_아닌_타입과_함께_둘_수_없고_카테고리만_둘_수도_없다() {
+        new MasterCodeFixtures(jdbc).clear();
+        new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
+        long someDomain = jdbc.queryForObject("SELECT MIN(DOMAIN_ID) FROM TB_MDM_DOMAIN", Long.class);
+        List<Map<String, Object>> domain = qCols();
+        with(domain.get(2), "refCodeId", "PROC_CD", "domainId", someDomain);
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, domain))), "도메인과 함께");
+
+        List<Map<String, Object>> allow = qCols();
+        with(allow.get(3), "refCodeId", "PROC_CD", "allowList", List.of("1P"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, allow))), "허용 값과 함께");
+
+        List<Map<String, Object>> number = qCols();
+        with(number.get(4), "refCodeId", "PROC_CD");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, number))), "NUMBER 값 타입과 함께");
+
+        List<Map<String, Object>> cateOnly = qCols();
+        with(cateOnly.get(2), "refCateId", "COATING");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, cateOnly))), "카테고리만");
+        assertEquals(0L, rowVersion(jdbc, "QLTY_GRD_JDG", 2), "거부는 바꾸지 않는다");
+    }
+
+    @Test
+    void 없거나_RELEASED_가_아닌_마루_코드_카테고리는_거부하고_맞으면_변수에_저장한다() {
+        new MasterCodeFixtures(jdbc).clear();
+        new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
+        List<Map<String, Object>> noCode = qCols();
+        with(noCode.get(2), "refCodeId", "NO_SUCH_CD");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, noCode))), "없는 마루 코드");
+
+        List<Map<String, Object>> noCate = qCols();
+        with(noCate.get(2), "refCodeId", "PROC_CD", "refCateId", "NOPE");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, noCate))), "없는 카테고리");
+
+        // 컬럼 관리와 같은 판정(MasterCodeRefCheck) — DRAFT 에만 있는 카테고리, RELEASED 버전이 없는 마루 코드는 거부한다
+        MasterCodeFixtures codes = new MasterCodeFixtures(jdbc);
+        codes.seedCate("PROC_CD", "DRAFT_ONLY", "2.000", MasterCodeFixtures.OPEN, "초안 전용", "REGEX", ".*", "CODE");
+        List<Map<String, Object>> draftCate = qCols();
+        with(draftCate.get(2), "refCodeId", "PROC_CD", "refCateId", "DRAFT_ONLY");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, draftCate))), "DRAFT 에만 있는 카테고리");
+        codes.seedCode("UNRELEASED_CD", "미확정", "MDM", 0);
+        List<Map<String, Object>> unreleased = qCols();
+        with(unreleased.get(2), "refCodeId", "UNRELEASED_CD");
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, unreleased))), "RELEASED 버전이 없는 마루 코드");
+
+        List<Map<String, Object>> ok = qCols();
+        with(ok.get(2), "refCodeId", "PROC_CD", "refCateId", "COATING");
+        with(ok.get(3), "refCodeId", "PROC_CD"); // 결과 열 — 값 타입 STRING 과 함께, 카테고리 없음 = BASE
+        service.save(columns(0, ok));
+        assertEquals(List.of(Map.of("VAR_ID", 3, "REF_CODE_ID", "PROC_CD", "REF_CATE_ID", "COATING"),
+                        Map.of("VAR_ID", 4, "REF_CODE_ID", "PROC_CD")),
+                jdbc.queryForList("SELECT VAR_ID, REF_CODE_ID, REF_CATE_ID FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 "
+                        + "AND REF_CODE_ID IS NOT NULL ORDER BY VAR_ID").stream().map(RuleColumnsServiceTest::nonNull).toList());
+    }
+
+    /** Oracle NUMBER 는 BigDecimal 로 온다 — 비교용으로 정수로 바꾸고 null 칸은 뺀다. */
+    private static Map<String, Object> nonNull(Map<String, Object> row) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        row.forEach((k, v) -> {
+            if (v != null) {
+                out.put(k, v instanceof Number n ? n.intValue() : v);
+            }
+        });
+        return out;
     }
 
     // ── 결과 열 그룹(BASE_SPD_LKP 모양) ──
@@ -476,6 +625,23 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void 새_조건_열은_표시_타입과_상관없이_NORMAL_행을_무관으로_채운다_D163() {
+        DmeTestSupport.column(jdbc, "COIL_LEN", DmeTestSupport.domain(jdbc, "COIL_LEN_D", "QTY", "NUMBER", 2));
+        List<Map<String, Object>> cols = qCols();
+        cols.add(2, col(-1, "COND", "Equal", "COIL_LEN"));
+        RuleEditSaveResult r = service.save(columns(0, cols));
+        int varId = r.getRowIdMap().get("-1");
+        for (Map<String, Object> row : storedCells()) {
+            String cells = row.get("CELLS").toString();
+            assertTrue(cells.contains("\"" + varId + "\":{\"op\":\"NA\"}"), "새 Equal 조건 열은 무관으로 채운다: " + cells);
+        }
+        for (String cells : jdbc.queryForList("SELECT CELLS FROM TB_MDM_RULE_ROW WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 "
+                + "AND ROW_KIND = 'DEFAULT'", String.class)) {
+            assertFalse(cells.contains("\"" + varId + "\":"), "기본 행에는 조건 칸을 두지 않는다: " + cells);
+        }
+    }
+
+    @Test
     void 조건_열을_Expression_으로_바꾸면_그_열의_셀을_무관으로_바꾼다() {
         List<Map<String, Object>> cols = qCols();
         cols.set(1, with(col(2, "COND", "Expression", null), "label", "폭 확인"));
@@ -505,6 +671,80 @@ class RuleColumnsServiceTest extends AbstractMdmSharedDbTest {
         result.add(with(col(-1, "RESULT", "Value", "1ST_GRD"), "dataType", "STRING"));
         assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, result))), "숫자로 시작하는 결과 변수명");
         assertEquals(5, count(jdbc, "SELECT COUNT(*) FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2"), "거부로 아무것도 반영되지 않는다");
+    }
+
+    // ── 계산식 조건 열(D-161) — 조건 열의 열 조건은 그 열 값을 계산하는 식 ──
+
+    static String reason(org.junit.jupiter.api.function.Executable call) {
+        return assertThrows(BusinessException.class, call).getMessage();
+    }
+
+    @Test
+    void 계산식_조건_열은_열_조건을_AST_와_함께_저장하고_위쪽_계산식_열과_조건_변수를_읽는다() {
+        List<Map<String, Object>> cols = qCols();
+        cols.add(3, with(col(-1, "COND", "Equal", "THK_GRP"), "dataType", "STRING", "grpCond", "IF(COIL_THK >= 1, \"THICK\", \"THIN\")"));
+        cols.add(4, with(col(-2, "COND", "1", "thkLen"), "dataType", "NUMBER", "grpCond", "STR_LENGTH(thk_grp) + COIL_WID"));
+        cols.add(5, with(col(-3, "COND", "Equal", "VIP"), "dataType", "BOOLEAN", "grpCond", "IN(SURF_GRD, \"A\", \"B\")"));
+        RuleEditSaveResult r = service.save(columns(0, cols));
+        for (String key : List.of("-1", "-2", "-3")) {
+            Map<String, Object> v = jdbc.queryForMap("SELECT GRP_COND, GRP_COND_AST, RES_GRP FROM TB_MDM_RULE_VAR "
+                    + "WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2 AND VAR_ID = " + r.getRowIdMap().get(key));
+            assertEquals(astOf((String) v.get("GRP_COND")), v.get("GRP_COND_AST"), "AST 는 파싱 결과와 같고 텍스트와 같은 줄에 들어간다");
+            assertNull(v.get("RES_GRP"), "조건 열에는 그룹이 없다");
+        }
+    }
+
+    @Test
+    void 계산식_조건_열은_값_타입을_선언하고_그룹과_Expression_열에는_둘_수_없다() {
+        List<Map<String, Object>> untyped = qCols();
+        untyped.add(with(col(-1, "COND", "Equal", "THK_GRP"), "grpCond", "STR_LEFT(SURF_GRD, 1)"));
+        assertTrue(reason(() -> service.save(columns(0, untyped))).contains("계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다"));
+
+        List<Map<String, Object>> grouped = qCols();
+        grouped.add(with(col(-1, "COND", "Equal", "THK_GRP"), "dataType", "STRING", "resGrp", "G"));
+        assertTrue(reason(() -> service.save(columns(0, grouped))).contains("그룹은 결과 열에만 둡니다"));
+
+        List<Map<String, Object>> exprCol = qCols();
+        exprCol.add(with(col(-1, "COND", "Expression", null), "label", "두께 확인", "grpCond", "COIL_THK > 1"));
+        assertTrue(reason(() -> service.save(columns(0, exprCol))).contains("Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다"));
+
+        List<Map<String, Object>> parseErr = qCols();
+        parseErr.add(with(col(-1, "COND", "Equal", "THK_GRP"), "dataType", "STRING", "grpCond", "STR_LEFT(SURF_GRD, 1"));
+        assertEquals("INVALID_VALUE", mdm(() -> service.save(columns(0, parseErr))), "파싱 실패");
+        assertEquals(5, count(jdbc, "SELECT COUNT(*) FROM TB_MDM_RULE_VAR WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VER = 2"), "거부로 아무것도 반영되지 않는다");
+    }
+
+    @Test
+    void 계산식은_자기_자신과_뒤_계산식_열과_모르는_이름을_참조할_수_없다() {
+        List<Map<String, Object>> self = qCols();
+        self.add(with(col(-1, "COND", "1", "THK_N"), "dataType", "NUMBER", "grpCond", "thk_n + 1"));
+        assertTrue(reason(() -> service.save(columns(0, self))).contains("계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: thk_n in THK_N"));
+
+        List<Map<String, Object>> later = qCols();
+        later.add(with(col(-1, "COND", "1", "A_N"), "dataType", "NUMBER", "grpCond", "B_N * 2"));
+        later.add(with(col(-2, "COND", "1", "B_N"), "dataType", "NUMBER", "grpCond", "COIL_THK * 2"));
+        assertTrue(reason(() -> service.save(columns(0, later))).contains("계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: B_N in A_N"));
+
+        List<Map<String, Object>> unknown = qCols();
+        unknown.add(with(col(-1, "COND", "1", "A_N"), "dataType", "NUMBER", "grpCond", "UNKNOWN_VAR * 2"));
+        assertTrue(reason(() -> service.save(columns(0, unknown))).contains("계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다: UNKNOWN_VAR"));
+
+        List<Map<String, Object>> result = qCols();
+        result.add(with(col(-1, "COND", "1", "A_N"), "dataType", "NUMBER", "grpCond", "PRC_FCT * 2"));
+        assertTrue(reason(() -> service.save(columns(0, result))).contains("계산식은 이 룰의 결과 변수를 참조할 수 없습니다: PRC_FCT"),
+                "이 룰의 결과 변수는 행을 고른 뒤에 나온다");
+    }
+
+    @Test
+    void 계산식_조건_열_이름은_컬럼_사전_이름과_다른_열_이름과_겹칠_수_없다() {
+        DmeTestSupport.column(jdbc, "COIL_LEN", DmeTestSupport.domain(jdbc, "COIL_LEN_D", "QTY", "NUMBER", 2));
+        List<Map<String, Object>> dict = qCols();
+        dict.add(with(col(-1, "COND", "1", "coil_len"), "dataType", "NUMBER", "grpCond", "COIL_THK * 2"));
+        assertTrue(reason(() -> service.save(columns(0, dict))).contains("계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다: coil_len"));
+
+        List<Map<String, Object>> other = qCols();
+        other.add(with(col(-1, "COND", "1", "Prc_Fct"), "dataType", "NUMBER", "grpCond", "COIL_THK * 2"));
+        assertTrue(reason(() -> service.save(columns(0, other))).contains("계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다: Prc_Fct"));
     }
 
     @Test

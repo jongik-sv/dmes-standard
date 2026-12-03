@@ -165,16 +165,20 @@ class MdmMetaFeedContractHttpTest extends AbstractMdmSharedDbTest {
                         + "{\"id\":\"e2\",\"from\":\"r\",\"to\":\"e\"}]}");
         DmeTestSupport.ruleSetDraft(jdbc, "CT_SET", "3.000", "kim", "[\"CT_DRAFT\"]", 0);
 
-        // 코드: CT_CD 1.000 RELEASED(A), CODE 도메인 + 컬럼 CT_CODE_COL
+        // 코드: CT_CD 1.000 RELEASED(A), 코드 참조 컬럼 CT_CODE_COL
         MasterCodeSeeds seeds = new MasterCodeSeeds(jdbc);
         seeds.seedCode("CT_CD", "INUSE", "MDM");
         seeds.released("CT_CD", "1.000", "2026-01-01 00:00:00", MasterCodeSeeds.OPEN_END);
         seeds.seedItem("CT_CD", "A", "1.000", MasterCodeSeeds.OPEN, "에이", 1);
         seeds.seedBase("CT_CD");
-        jdbc.update("INSERT INTO TB_MDM_DOMAIN (DOMAIN_NAME, STD_NAME, DOMAIN_KIND, DATA_TYPE, MARU_CODE_ID, CATE_ID, VER) "
-                + "VALUES ('계약 코드', 'CT_CODE_D', 'CODE', 'STRING', 'CT_CD', 'BASE', 0)");
-        long codeDomain = jdbc.queryForObject("SELECT DOMAIN_ID FROM TB_MDM_DOMAIN WHERE STD_NAME = 'CT_CODE_D'", Long.class);
-        DmeTestSupport.column(jdbc, "CT_CODE_COL", codeDomain);
+        jdbc.update("UPDATE TB_MDM_CODE SET CODE_LEN = 1 WHERE MARU_CODE_ID = 'CT_CD'");
+        codeColumn("CT_CODE_COL", "CT_CD", "BASE");
+    }
+
+    /** 코드 참조 컬럼 시드(D-162) — 도메인 없이 REF_KIND='CODE'·REF_TARGET(마루 코드)·REF_CATE_ID 로 코드를 가리킨다. */
+    private void codeColumn(String physName, String maruCodeId, String cateId) {
+        jdbc.update("INSERT INTO TB_MDM_COLUMN (COLUMN_NAME, PHYS_NAME, REF_KIND, REF_TARGET, REF_CATE_ID) VALUES (?, ?, 'CODE', ?, ?)",
+                physName, physName, maruCodeId, cateId);
     }
 
     @Test
@@ -187,7 +191,7 @@ class MdmMetaFeedContractHttpTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void CODE_도메인_컬럼이_MDM_HTTP_로_받은_코드_원본으로_MASTER_를_판정한다() {
+    void 코드_참조_컬럼이_MDM_HTTP_로_받은_코드_원본으로_MASTER_를_판정한다() {
         Instant now = Instant.now();
         assertTrue(validator.validate("T", "CT_CODE_COL", Map.of("CT_CODE_COL", "A"), now).valid());
         assertFalse(validator.validate("T", "CT_CODE_COL", Map.of("CT_CODE_COL", "Z"), now).valid());
@@ -398,10 +402,7 @@ class MdmMetaFeedContractHttpTest extends AbstractMdmSharedDbTest {
         seeds.seedItem("CT_CD", "A", "1.001", MasterCodeSeeds.OPEN, "에이(초안)", 1);
         seeds.seedItem("CT_CD", "B", "1.001", MasterCodeSeeds.OPEN, "비(초안)", 2);
         seeds.seedCate("CT_CD", "DRAFT_ONLY", "1.001", MasterCodeSeeds.OPEN, "REGEX", "[AB]", "CODE", "초안 전용");
-        jdbc.update("INSERT INTO TB_MDM_DOMAIN (DOMAIN_NAME, STD_NAME, DOMAIN_KIND, DATA_TYPE, MARU_CODE_ID, CATE_ID, VER) "
-                + "VALUES ('계약 초안 카테고리', 'CT_DRAFT_D', 'CODE', 'STRING', 'CT_CD', 'DRAFT_ONLY', 0)");
-        DmeTestSupport.column(jdbc, "CT_DRAFT_COL",
-                jdbc.queryForObject("SELECT DOMAIN_ID FROM TB_MDM_DOMAIN WHERE STD_NAME = 'CT_DRAFT_D'", Long.class));
+        codeColumn("CT_DRAFT_COL", "CT_CD", "DRAFT_ONLY");
 
         CodeRows ledgerRows = new MdmCodeLookup(ledger).code("CT_CD").orElseThrow();
         assertEquals(2, ledgerRows.versions().size(), "원장에는 초안이 있다(MdmCodeLookup 은 그대로): " + ledgerRows.versions());

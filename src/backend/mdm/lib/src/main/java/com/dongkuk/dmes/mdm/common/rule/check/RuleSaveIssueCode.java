@@ -36,8 +36,13 @@ public enum RuleSaveIssueCode {
     MASTER_TARGET_MISSING,
     MASTER_CATE_MISSING,
     MASTER_ATTR_LABEL_MISSING,
+    /** 코드 변수 값이 마루 코드에 있지만 등록 시각에 적용 중인 버전에는 없다(미래·지난 코드, WARNING, D-164). */
     CODE_VALUE_MISSING,
+    /** 코드 변수 값이 마루 코드의 어느 RELEASED 버전에도 없다(ERROR, D-164). */
+    CODE_VALUE_UNKNOWN,
     CODE_CATE_MISSING,
+    /** 열 허용 값 밖의 칸 값(2026-12-02, ERROR). */
+    ALLOW_LIST_VALUE,
     DOMAIN_RANGE,
     REQUIRED_NULL_CHECK,
     SET_ORDER,

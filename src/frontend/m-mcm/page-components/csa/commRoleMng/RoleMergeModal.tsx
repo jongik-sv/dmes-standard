@@ -101,6 +101,7 @@ export const RoleMergeModal = memo(function RoleMergeModal({ retireRoleId, keepR
       open
       title="역할 합치기"
       size="lg"
+      className="rc-fit-modal"
       onClose={close}
       footer={
         <>

@@ -5,7 +5,7 @@ import { newColumn } from "../../../pages/dme/ruleEdit/sections/columns/column-d
 import { buildColumnGridColumns, cellPatch, changedFields } from "../../../pages/dme/ruleEdit/sections/columns/column-grid";
 import { matchDomain } from "@/domain";
 
-const handlers = { current: { move: () => {}, remove: () => {}, openDomain: () => {}, clearDomain: () => {} } };
+const handlers = { current: { remove: () => {}, openDomain: () => {}, clearDomain: () => {} } };
 const keys = (opts: Parameters<typeof buildColumnGridColumns>[0]) => buildColumnGridColumns(opts).map((c) => c.key);
 
 describe("cellPatch", () => {
@@ -19,6 +19,7 @@ describe("cellPatch", () => {
 
   it("순위는 쉼표로 나눠 공백·빈 값을 버린다", () => {
     expect(cellPatch("prio", " A, B ,, C ")).toEqual({ prioList: ["A", "B", "C"] });
+    expect(cellPatch("allow", " 냉연, 도금 ,, 칼라 ")).toEqual({ allowList: ["냉연", "도금", "칼라"] });
   });
 
   it("편집 칸이 아닌 field 는 무시한다", () => {
@@ -55,6 +56,16 @@ describe("buildColumnGridColumns", () => {
     expect(editable(at("COND", "Expression"))).toBe(false);
     expect(editable(at("COND", "2"))).toBe(true);
     expect(editable(at("RESULT", "Expression"))).toBe(true);
+  });
+
+  it("열 조건은 그룹에 든 결과 열과 Expression 이 아닌 조건 열(계산식, D-161)에서 편집한다", () => {
+    const col = buildColumnGridColumns({ derive: false, hitPolicy: "FIRST", handlers }).find((c) => c.key === "grpCond")!;
+    const editable = col.editable as (row: Record<string, unknown>) => boolean;
+    const at = (varKind: string, dispType: string, resGrp = "") => ({ varKind, dispType, resGrp, __editable: true });
+    expect(editable(at("COND", "Equal"))).toBe(true);
+    expect(editable(at("COND", "Expression"))).toBe(false);
+    expect(editable(at("RESULT", "Value"))).toBe(false);
+    expect(editable(at("RESULT", "Value", "G"))).toBe(true);
   });
 
   it("검사·삭제 칸은 오른쪽에 고정한다", () => {

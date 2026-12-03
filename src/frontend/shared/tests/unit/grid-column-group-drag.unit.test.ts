@@ -114,6 +114,24 @@ describe("buildColumnDefs 행 드래그", () => {
     expect(defs.map((d) => d.sortable)).toEqual([false, false]);
   });
 
+  it("sortWithRowDrag 면 rowDragField 가 있어도 정렬을 둔다(열의 sortable: false 는 지킨다)", () => {
+    const defs = buildColumnDefs([{ key: "row", header: "행", sortable: false }, { key: "note", header: "설명" }], {
+      ...BASE,
+      rowDragField: "row",
+      sortWithRowDrag: true,
+    }) as ColDef[];
+    expect(defs[0].rowDrag).toBe(true);
+    expect(defs.map((d) => d.sortable)).toEqual([false, true]);
+  });
+
+  it("comparator 를 주면 열 정렬 비교에 쓰고, 없으면 ColDef 에 넣지 않는다", () => {
+    const num = (a: unknown, b: unknown) => Number(a) - Number(b);
+    const defs = buildColumnDefs([{ key: "row", header: "행", comparator: num }, { key: "note", header: "설명" }], BASE) as ColDef[];
+    const cmp = defs[0].comparator as (a: unknown, b: unknown) => number;
+    expect(["10", "9", "100"].sort(cmp)).toEqual(["9", "10", "100"]);
+    expect("comparator" in defs[1]).toBe(false);
+  });
+
   it("isRowDraggable 이 있으면 행마다 드래그 여부를 판정한다", () => {
     const defs = buildColumnDefs(columns, {
       ...BASE,

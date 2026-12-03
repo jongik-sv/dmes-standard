@@ -25,6 +25,8 @@ export interface ResolvedVar {
   scale?: number | null;
   dateString: boolean;
   maruCodeId?: string | null;
+  /** 코드 변수의 카테고리(D-162) — 변수·컬럼의 코드 참조 카테고리. 비면 BASE. */
+  codeCateId?: string | null;
   domainId?: number | null;
   domainName?: string | null;
   typeSource: "COLUMN" | "RULE_RESULT" | "DECLARED" | "EXPRESSION_COLUMN" | "UNRESOLVED";
@@ -104,8 +106,13 @@ export interface VarMeta {
   grpCond?: string | null;
   collectAgg?: string | null;
   prioList?: string[] | null;
+  /** 허용 값(2026-12-02) — 비면 제한 없음. */
+  allowList?: string[] | null;
   domainId?: number | null;
   dataType?: "BOOLEAN" | "NUMBER" | "STRING" | "DATE" | null;
+  /** 코드 참조(D-162) — 마루 코드 ID·카테고리(비면 BASE). 도메인·허용 값과 배타. */
+  refCodeId?: string | null;
+  refCateId?: string | null;
 }
 
 /** `parseExpr` 응답 — 서버 EvalEx 파싱 결과. `supported=false` 면 화면이 평가하지 못 한다(서버 평가로 넘긴다). */
@@ -141,6 +148,16 @@ export interface RuleEditView {
   usage: { usageNote?: string | null; sets: RuleSetUsage[] };
   /** 룰의 테스트 케이스(case_id 오름차순, 버전과 무관 — TSK-08-04 §2.4). 옛 서버 응답이면 없다. */
   testCases?: TestCaseView[];
+  /** 코드 도메인 변수의 코드 목록(var_id → 코드·이름, D-160) — 표 값 칸 콤보의 후보. 옛 서버 응답이면 없다. */
+  codeOptions?: Record<number, CodeOption[]>;
+  /** 코드 도메인 변수의 카테고리(var_id → `code` = 카테고리 ID, `name` = 이름) — 1 타입 `IN 카테고리` 칸 콤보의 후보. */
+  codeCates?: Record<number, CodeOption[]>;
+}
+
+/** 코드 칸 후보 한 줄(서버 `RuleEditViewResult.CodeOption`). */
+export interface CodeOption {
+  code: string;
+  name?: string | null;
 }
 
 export interface RulePickRow {

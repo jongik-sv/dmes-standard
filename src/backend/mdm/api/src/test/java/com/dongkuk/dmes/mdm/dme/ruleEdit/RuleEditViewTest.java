@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeFixtures;
 import com.dongkuk.dmes.mdm.common.rule.ResolvedVar;
 import com.dongkuk.dmes.mdm.common.rule.RuleVersionRow;
 import com.dongkuk.dmes.mdm.common.rule.dto.RuleExprParseResult;
@@ -57,6 +58,7 @@ class RuleEditViewTest extends AbstractMdmSharedDbTest {
     void seed() {
         DmeTestSupport.clear(jdbc);
         DmeTestSupport.clearDictionary(jdbc);
+        new MasterCodeFixtures(jdbc).clear();
         currentUser.set("kim", STEWARD);
         DmeTestSupport.sampleRule(jdbc);
     }
@@ -448,5 +450,48 @@ class RuleEditViewTest extends AbstractMdmSharedDbTest {
         RuleEditViewResult v = view("EMPTY_JDG", null);
         assertNull(v.getSelectedVer());
         assertEquals(List.of(1), v.getTestCases().stream().map(RuleEditViewResult.TestCaseInfo::getCaseId).toList());
+    }
+
+    // ── 코드 칸 고르기 목록(D-160) ──
+
+    /** 표면등급 조건 변수(var 3)를 마루 코드 PROC_CD 의 코드 변수로 바꾼다(카테고리를 주면 그 카테고리, 변수 코드 참조 D-162). */
+    private void codeVarOnSurfGrd(String cateId) {
+        new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
+        jdbc.update("UPDATE TB_MDM_RULE_VAR SET REF_CODE_ID = 'PROC_CD', REF_CATE_ID = ? WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VAR_ID = 3", cateId);
+    }
+
+    private static List<String> codes(List<RuleEditViewResult.CodeOption> options) {
+        return options.stream().map(o -> o.getCode() + "·" + o.getName()).toList();
+    }
+
+    @Test
+    void 코드_변수마다_지금_시각의_코드_목록을_싣는다() {
+        codeVarOnSurfGrd(null);
+        RuleEditViewResult v = view("QLTY_GRD_JDG", null);
+        assertEquals("PROC_CD", v.getVars().get(2).maruCodeId());
+        assertEquals("PROC_CD", v.getVarMeta().stream().filter(m -> m.getVarId() == 3).findFirst().orElseThrow().getRefCodeId(),
+                "열 설정이 되돌려 보낼 코드 참조 원값");
+        assertEquals(List.of(3), List.copyOf(v.getCodeOptions().keySet()), "코드 변수(표면등급)만");
+        // 2026-06-15 은 1.000 적용 — 2P 는 1.001(07-01)부터, 83 은 1.000 의 이름(3CGl). seq 순.
+        assertEquals(List.of("1P·PLTCM", "82·2CGL", "83·3CGl"), codes(v.getCodeOptions().get(3)));
+        // IN 카테고리 칸 후보 — 그 마루 코드의 카테고리(ID 순), CODE_IN 저장 검사와 같은 집합.
+        assertEquals(List.of(3), List.copyOf(v.getCodeCates().keySet()));
+        assertEquals(List.of("BASE·전체", "COATING·도금 공정", "COLD_MILL·냉연 공정", "MAJOR·주요 공정"), codes(v.getCodeCates().get(3)));
+    }
+
+    @Test
+    void 코드_목록은_변수_카테고리로_좁힌다() {
+        codeVarOnSurfGrd("COATING");
+        RuleEditViewResult v = view("QLTY_GRD_JDG", null);
+        assertEquals(List.of("82·2CGL", "83·3CGl"), codes(v.getCodeOptions().get(3)), "COATING = 8[0-9]");
+    }
+
+    @Test
+    void 코드_변수가_없거나_버전이_없으면_빈_목록() {
+        assertEquals(Map.of(), view("QLTY_GRD_JDG", null).getCodeOptions());
+        assertEquals(Map.of(), view("QLTY_GRD_JDG", null).getCodeCates());
+        DmeTestSupport.rule(jdbc, "EMPTY_CODE", "빈", "DECISION", "CREATED");
+        assertEquals(Map.of(), view("EMPTY_CODE", null).getCodeOptions());
+        assertEquals(Map.of(), view("EMPTY_CODE", null).getCodeCates());
     }
 }

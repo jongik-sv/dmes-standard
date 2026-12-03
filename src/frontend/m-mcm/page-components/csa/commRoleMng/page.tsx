@@ -1851,7 +1851,7 @@ export default function CommRoleMngPage() {
                   ariaLabel="아래 탭"
                 />
               </div>
-              <div style={{ flex: 1, minHeight: 0, overflow: botTab === "cmp" ? "auto" : undefined }}>
+              <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflow: botTab === "cmp" ? "auto" : undefined }}>
                 {botTab === "perm" ? (
                   <RolePermPanel
                     rows={permRows}

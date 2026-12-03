@@ -1,9 +1,10 @@
-import type { ColDef, ColGroupDef, EditableCallbackParams, RowDragEndEvent } from "ag-grid-community";
+import type { CellClassParams, ColDef, ColGroupDef, EditableCallbackParams, RowDragEndEvent } from "ag-grid-community";
 import { mdmCardHasHtml, type MdmCaptionPriority, type MdmColumnInfo } from "../../mdm-meta";
 import { MdmHeaderLabel, type MdmHeaderLabelParams } from "./MdmHeaderLabel";
-import { DateTimeCellEditor, SelectCellEditor } from "./cell-editors";
+import { ComboCellEditor, comboSuppressesKey, DateTimeCellEditor, SelectCellEditor } from "./cell-editors";
 import { columnCaption, MdmGridTooltip, MDM_INVALID_CELL_CLASS, type MdmGridTooltipParams } from "./grid-mdm";
 import type { GridColumn } from "./grid-types";
+import { GRID_RANGE_CELL_CLASS } from "./grid-range-clipboard";
 
 const DEFAULT_FIXED_COLUMN_WIDTH = 120;
 
@@ -15,15 +16,16 @@ function toColumnWidth(width: number | string | undefined): number | undefined {
 
 /**
  * 행 드래그 설정(TSK-05-02 D6). `onRowOrderChange` 가 없으면 정렬 값을 그대로 두고 AgGridReact 에 더 넘기는 prop 이 없다
- * — 기존 그리드와 같은 prop 을 넘긴다. 있으면 정렬을 끄고 managed row drag 와 끝 콜백을 켠다.
+ * — 기존 그리드와 같은 prop 을 넘긴다. 있으면 정렬을 끄고(`sortWithRowDrag` 면 그대로 둔다) managed row drag 와 끝 콜백을 켠다.
  */
 export function resolveRowDrag(
   onRowOrderChange: ((orderedKeys: (string | number)[]) => void) | undefined,
   sortable: boolean,
-  onRowDragEnd: (event: RowDragEndEvent) => void
+  onRowDragEnd: (event: RowDragEndEvent) => void,
+  sortWithRowDrag = false
 ): { sortable: boolean; gridProps: { rowDragManaged?: boolean; onRowDragEnd?: (event: RowDragEndEvent) => void } } {
   if (!onRowOrderChange) return { sortable, gridProps: {} };
-  return { sortable: false, gridProps: { rowDragManaged: true, onRowDragEnd } };
+  return { sortable: sortWithRowDrag && sortable, gridProps: { rowDragManaged: true, onRowDragEnd } };
 }
 
 /** buildColumnDefs 옵션 — AgDataGrid props 에서 열 정의에 필요한 값만 받는다. */
@@ -31,8 +33,10 @@ export interface BuildColumnDefsOptions {
   sortable: boolean;
   columnSizing: "auto" | "fixed" | "fit";
   shouldAutoSizeColumns: boolean;
-  /** 이 key 의 열에 드래그 손잡이(rowDrag)를 둔다. 있으면 정렬을 끈다(managed drag 는 정렬 중 동작하지 않는다). */
+  /** 이 key 의 열에 드래그 손잡이(rowDrag)를 둔다. 있으면 정렬을 끈다(managed drag 는 정렬 중 동작하지 않는다). `sortWithRowDrag` 면 끄지 않는다. */
   rowDragField?: string;
+  /** rowDragField 가 있어도 정렬을 둔다(AgDataGrid `sortWithRowDrag`). 정렬 중에는 ag-grid 가 손잡이를 숨긴다. */
+  sortWithRowDrag?: boolean;
   /** 행마다 드래그 가능 여부. rowDragField 와 함께 쓴다. */
   isRowDraggable?: (row: Record<string, unknown>) => boolean;
   /**
@@ -55,6 +59,11 @@ export interface BuildColumnDefsOptions {
    * 입력 줄을 펴고 접는 것은 그리드가 `floatingFiltersHeight` 로 한다. 없으면 열 정의는 걸러 보기가 없던 때와 같다.
    */
   filter?: boolean;
+  /**
+   * 칸 범위 칠하기 규칙(AgDataGrid `cellRangeClipboard`). 있으면 잎 열마다 `cm-grid-range-cell` 규칙으로 단다 — 고정 함수 하나가 범위 ref 를 읽어
+   * 범위가 바뀌어도 열 정의를 다시 만들지 않는다. 없으면 열 정의는 예전과 같다.
+   */
+  rangeCellRule?: (params: CellClassParams) => boolean;
 }
 
 /** 셀에 보이는 글자 — 글자 필터·빠른 검색이 화면에 보이는 값(라벨·Y/N)으로 찾게 한다. 숫자는 천 단위 쉼표 없이 둔다. */
@@ -99,9 +108,35 @@ function filterColDef(col: GridColumn): Partial<ColDef> {
   };
 }
 
+/** 행에 실어 보내는 셀 툴팁 필드의 꼬리 — 열 key 가 `USER_ID` 면 행의 `USER_ID_TOOLTIP` 이 그 칸의 툴팁이다. */
+export const ROW_TOOLTIP_SUFFIX = "_TOOLTIP";
+
+/** 행이 실어 온 칸 툴팁(`{열 key}_TOOLTIP`). 없거나 빈 값이면 빈 문구. */
+export function rowTooltipText(row: Record<string, unknown> | null | undefined, key: string | undefined): string {
+  if (!row || !key) return "";
+  const v = row[key + ROW_TOOLTIP_SUFFIX];
+  return v == null ? "" : String(v);
+}
+
+/**
+ * 셀 툴팁 문구. 앞에서부터 처음 나온 빈 문구가 아닌 것:
+ * 화면 함수(`tooltip: (value, row) => 문구`) → 행의 `{key}_TOOLTIP` → `tooltip: true` 면 셀 값. 모두 없으면 빈 문구(툴팁 없음).
+ */
+export function cellTooltipText(col: GridColumn, value: unknown, row: Record<string, unknown> | undefined): string {
+  const tip = col.tooltip;
+  if (typeof tip === "function") {
+    const text = tip(value, row ?? {});
+    if (text) return text;
+  }
+  const fromRow = rowTooltipText(row, col.key);
+  if (fromRow) return fromRow;
+  if (tip === true) return value == null ? "" : String(value);
+  return "";
+}
+
 /** 잎 열 하나 → ag-grid ColDef. */
 function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
-  const sortableOn = opts.sortable && !opts.rowDragField;
+  const sortableOn = opts.sortable && (!opts.rowDragField || !!opts.sortWithRowDrag);
   const isRowDraggable = opts.isRowDraggable;
   const rowDrag: ColDef["rowDrag"] =
     opts.rowDragField && col.key === opts.rowDragField
@@ -120,6 +155,7 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
       : col.editable;
   let cellEditor: ColDef["cellEditor"];
   let cellEditorParams: ColDef["cellEditorParams"];
+  let cellEditorSelector: ColDef["cellEditorSelector"];
   if (col.editable) {
     if (col.cellEditor === "number") cellEditor = "agNumberCellEditor";
     else if (col.cellEditor === "select") {
@@ -152,6 +188,29 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
             ? valuesGetter((params.data ?? {}) as Record<string, unknown>)
             : (col.cellEditorValues ?? []);
           return { options: values.map((v) => ({ value: v, label: labels?.[v] ?? v })) };
+        };
+      }
+    } else if (col.cellEditor === "combo") {
+      // 글자 입력 + 후보 목록(2026-12-02) — 목록에 없는 값도 적을 수 있다. 후보는 행별 {value,label}(cellEditorOptionsGetter)이 먼저,
+      // 없으면 cellEditorValues(·Getter) + cellEditorValueLabels.
+      cellEditor = ComboCellEditor;
+      const optionsGetter = col.cellEditorOptionsGetter;
+      const valuesGetter = col.cellEditorValuesGetter;
+      const labels = col.cellEditorValueLabels;
+      const tokensOf = col.cellEditorComboTokens;
+      const comboParams = (params: { data?: unknown }) => {
+        const row = (params.data ?? {}) as Record<string, unknown>;
+        const tokens = typeof tokensOf === "function" ? tokensOf(row) : !!tokensOf;
+        if (optionsGetter) return { options: optionsGetter(row), tokens };
+        const values = valuesGetter ? valuesGetter(row) : (col.cellEditorValues ?? []);
+        return { options: values.map((v) => ({ value: v, label: labels?.[v] ?? v })), tokens };
+      };
+      cellEditorParams = comboParams;
+      // 여러 값 칸(칩)은 칸 위에 띄워(popup) 칸보다 넓게·여러 줄로 보인다 — 좁은 칸에서 앞 칩이 밀려 안 보이던 문제(2026-12-02).
+      if (tokensOf) {
+        cellEditorSelector = (params: { data?: unknown }) => {
+          const p = comboParams(params);
+          return p.tokens ? { component: ComboCellEditor, params: p, popup: true, popupPosition: "over" as const } : undefined;
         };
       }
     } else if (col.cellEditor === "datetime") cellEditor = DateTimeCellEditor;
@@ -205,10 +264,14 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
   const issueClassRules: ColDef["cellClassRules"] | undefined = issueOf
     ? { ...(cellClassRulesProp ?? {}), [MDM_INVALID_CELL_CLASS]: (params) => !!issueOf(params) }
     : cellClassRulesProp;
+  const rangeRule = opts.rangeCellRule;
+  const cellClassRulesAll: ColDef["cellClassRules"] | undefined = rangeRule
+    ? { ...(issueClassRules ?? {}), [GRID_RANGE_CELL_CLASS]: rangeRule }
+    : issueClassRules;
   const issueTooltip = issueOf
     ? {
-        tooltipValueGetter: (params: { node?: { id?: string | null } | null; value?: unknown }) =>
-          issueOf(params) ?? (col.tooltip === false || params.value == null ? "" : String(params.value)),
+        tooltipValueGetter: (params: { node?: { id?: string | null } | null; value?: unknown; data?: unknown }) =>
+          issueOf(params) ?? cellTooltipText(col, params.value, params.data as Record<string, unknown> | undefined),
       }
     : null;
   const headerName = columnCaption(col, opts.mdm);
@@ -261,10 +324,14 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
         ? (col.minWidth ?? explicitWidth ?? 50)
         : col.minWidth || 50,
     sortable: sortableOn && col.sortable !== false,
+    ...(col.comparator ? { comparator: (a: unknown, b: unknown) => col.comparator!(a, b) } : {}),
     resizable: true,
     editable: editableProp,
     cellEditor,
     cellEditorParams,
+    ...(cellEditorSelector ? { cellEditorSelector } : {}),
+    // 콤보 편집기는 ↑·↓·Enter 를 스스로 다룬다(후보 옮기기·저장) — 그리드의 칸 이동·편집 끝내기보다 먼저 받게 그리드에서 뺀다.
+    ...(cellEditor === ComboCellEditor ? { suppressKeyboardEvent: comboSuppressesKey } : {}),
     // 숫자 편집기 칸은 숫자형으로 못박는다 — 추론에 맡기면 첫 행 값이 ""(새 행)일 때 문자열형이 되어
     // 편집기가 돌려준 숫자를 ag-grid 가 #135(형 불일치)로 버린다.
     cellDataType: cellEditor === "agNumberCellEditor" ? "number" : undefined,
@@ -272,14 +339,21 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
     refData: col.cellEditorValueLabels,
     cellStyle: { textAlign: col.align || "left" },
     cellClass: cellClassProp,
-    cellClassRules: issueClassRules,
+    cellClassRules: cellClassRulesAll,
     headerClass: col.headerAlign ? `header-${col.headerAlign}` : "header-center",
     headerTooltip,
     headerStyle: col.headerStyle,
     rowDrag,
     ...(mdmTooltip ?? {}),
     ...(htmlLabel ?? {}),
-    ...(col.tooltip === false ? { tooltipValueGetter: () => "" } : {}),
+    // 셀 툴팁은 기본으로 없다 — 칸에 보이는 값을 그대로 다시 띄울 필요가 없다(2026-12-02). 긴 글이 잘리는 칸은 `tooltip: true`,
+    // 화면이 정한 문구(코드값 풀이 등)는 `tooltip: (value, row) => 문구`. 행의 `{key}_TOOLTIP` 은 열 정의 없이 그리드 기본 열 정의(AgDataGrid)가 띄운다.
+    ...(col.tooltip
+      ? {
+          tooltipValueGetter: (params: { value?: unknown; data?: unknown }) =>
+            cellTooltipText(col, params.value, params.data as Record<string, unknown> | undefined),
+        }
+      : {}),
     ...(issueTooltip ?? {}),
     ...(opts.filter ? filterColDef(col) : {}),
     cellRenderer: col.render

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.security.context.UserContextHolder;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeFixtures;
 import com.dongkuk.dmes.mdm.common.metarev.MetaRevTestSupport;
 import com.dongkuk.dmes.mdm.common.testdb.AbstractMdmSharedDbTest;
 import com.dongkuk.dmes.mdm.contract.category.MaruIdKind;
@@ -324,6 +325,31 @@ class ColumnMngServiceSqliteTest extends AbstractMdmSharedDbTest {
         assertEquals(List.of("원재료", "코일", "두께"), termList.stream().map(m -> m.get("termName")).toList());
         assertEquals("RMTL", termList.get(0).get("engAbbr"));
         assertEquals(Boolean.FALSE, termList.get(0).get("missing"));
+    }
+
+    @Test
+    void 코드_참조는_원장을_직접_읽어_RELEASED_버전의_마루_코드와_카테고리만_받는다() {
+        // D-162 인계 §4 항 2 — CodeLookup 빈이 없어도 판정한다(판정 불가로 통과시키지 않는다)
+        MasterCodeFixtures codes = new MasterCodeFixtures(jdbc);
+        codes.clear();
+        codes.seedProcCdBeforeDraftEdits();
+        codes.seedCate("PROC_CD", "DRAFT_ONLY", "2.000", MasterCodeFixtures.OPEN, "초안 전용", "REGEX", ".*", "CODE");
+        Consumer<ColumnMngSaveRequest> code = r -> {
+            r.setDomainId(null);
+            r.setRefKind("CODE");
+        };
+        assertInvalid(code.andThen(r -> r.setRefTarget("NO_SUCH_CD")), "가 없거나 RELEASED 버전이 없습니다");
+        assertInvalid(code.andThen(r -> {
+            r.setRefTarget("PROC_CD");
+            r.setRefCateId("DRAFT_ONLY");
+        }), "RELEASED 버전에서 유효하지 않습니다");
+
+        ColumnMngSaveRequest ok = valid();
+        code.accept(ok);
+        ok.setRefTarget("PROC_CD");
+        ok.setRefCateId("COATING");
+        Long columnId = save(ok, List.of(), List.of());
+        assertEquals("PROC_CD", jdbc.queryForObject("SELECT REF_TARGET FROM TB_MDM_COLUMN WHERE COLUMN_ID = ?", String.class, columnId));
     }
 
     @Test

@@ -19,7 +19,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 
 import { CardFrame, MutedText } from "@dk-oasis/shared/card";
-import { AgDataGrid, GRID_HEADER_HEIGHT } from "@dk-oasis/shared/grid";
+import { AgDataGrid, GRID_HEADER_HEIGHT, pasteCutMessage, type GridRangePasteResult } from "@dk-oasis/shared/grid";
+import { useMessage } from "@dk-oasis/shared/message-provider";
 import { Button, Select } from "@dk-oasis/shared/form";
 import { badgeStyle, fmtVer, sameVer } from "@/shell";
 import { isRowVersionConflict } from "@/dme/oasis-call";
@@ -47,6 +48,7 @@ import {
   parseField,
   rowClassDropToken,
 } from "./columns";
+import { DT_GRID_BOX_CLASS, DtHeaderStyle } from "./DtHeaderStyle";
 import { diffTable } from "./diff";
 import {
   initTableState,
@@ -56,6 +58,7 @@ import {
   tableReducer,
   tableStoredRows,
   type TableAction,
+  type TableCellEdit,
 } from "./table-state";
 import { analyzeNow, useRuleAnalysis } from "./use-rule-analysis";
 
@@ -117,6 +120,8 @@ const EXPANDED_MIN_HEIGHT = 320;
 const EXPANDED_GAP = 8;
 /** 의사결정표가 늘 보여 주는 최소 행 수 — 행이 이보다 적어도 이만큼의 높이를 둔다(칸별 필터 입력 줄을 켜도 유지). */
 const DT_MIN_ROWS = 5;
+/** 열 숨김·폭은 기억하고 정렬은 기억하지 않는다 — 정렬이 남은 채 열리면 행 끌기 손잡이가 숨는다. 모듈 상수라 렌더마다 새 객체가 아니다. */
+const DT_PERSONALIZE = { sort: false } as const;
 
 function scrollParentOf(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -253,6 +258,11 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
   // 그리드의 effect 가 이전·새 행을 다시 그리는데, 부모 effect 는 그보다 늦게 돌아 옛 값을 읽힌다.
   const selectedRowRef = useRef(state.selectedRowId);
   selectedRowRef.current = state.selectedRowId;
+  // 코드 칸 후보(view.codeOptions, D-160)도 ref 로 읽는다 — view 를 다시 불러와도 열을 다시 만들지 않는다(편집을 열 때 최신 목록).
+  const codeOptionsRef = useRef(view.codeOptions);
+  codeOptionsRef.current = view.codeOptions;
+  const codeCatesRef = useRef(view.codeCates);
+  codeCatesRef.current = view.codeCates;
   // ag-grid 는 열 그룹 정의가 바뀌면 머리 그룹 컴포넌트를 다시 붙이다 죽는다(실측: getProvidedColumnGroup of null). 그래서 열은
   // 변수 구조가 같으면 다시 만들지 않고(저장 뒤 새로 불러와도 같은 정의), 구조·편집 여부·버전이 바뀌면 그리드를 새로 마운트한다(gridKey).
   // 결과 열 그룹 머리는 varMeta(그룹·열 조건)로 만든다 — 그룹 구조가 바뀌어도 그리드를 새로 마운트한다.
@@ -269,6 +279,8 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
         onDeleteRow: (rowId) => ctxRef.current.edit({ type: "deleteRow", rowId }),
         onSelectVar: setHighlightVarId,
         isSelectedRow: (rowId) => selectedRowRef.current === rowId,
+        codeOptionsOf: (varId) => codeOptionsRef.current?.[varId],
+        codeCatesOf: (varId) => codeCatesRef.current?.[varId],
       }),
     [varsSig, editable],
   );
@@ -303,6 +315,35 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
       if (f) edit({ type: "editCell", rowId, varId: f.varId, key: f.key, value: String(p.newValue ?? "") });
     },
     [edit, displayCache],
+  );
+
+  // 범위 붙여넣기·여러 칸 지우기(AgDataGrid cellRangeClipboard) — 바뀐 칸을 한 번에 받아 표를 한 번만 고친다(editCells).
+  const handleCellsChange = useCallback(
+    (changes: { rowKey: string | number; field: string; newValue: unknown }[]) => {
+      const edits: TableCellEdit[] = [];
+      for (const c of changes) {
+        const rowId = Number(c.rowKey);
+        forgetDisplayRow(displayCache, rowId);
+        const value = String(c.newValue ?? "");
+        if (c.field === "note") {
+          edits.push({ rowId, note: value });
+          continue;
+        }
+        const f = parseField(c.field);
+        if (f) edits.push({ rowId, varId: f.varId, key: f.key, value });
+      }
+      if (edits.length > 0) edit({ type: "editCells", edits });
+    },
+    [edit, displayCache],
+  );
+  // 표 끝을 넘어 버린 행·열은 알린다 — 붙여넣기는 행을 새로 만들지 않는다.
+  const { showMessage } = useMessage();
+  const handleRangePaste = useCallback(
+    (result: GridRangePasteResult) => {
+      const message = pasteCutMessage(result);
+      if (message) showMessage({ message, alertType: "warning", toast: true });
+    },
+    [showMessage],
   );
 
   const handleSave = useCallback(async () => {
@@ -431,7 +472,8 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
         </p>
       )}
 
-      <div ref={gridBoxRef} data-testid="dt-grid" style={expandedBoxHeight == null ? undefined : { height: expandedBoxHeight }}>
+      <DtHeaderStyle />
+      <div ref={gridBoxRef} data-testid="dt-grid" className={DT_GRID_BOX_CLASS} style={expandedBoxHeight == null ? undefined : { height: expandedBoxHeight }}>
         <AgDataGrid gridId="decisionTable"
           key={gridKey}
           columns={columns}
@@ -439,12 +481,19 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
           rowKey="rowKey"
           height={expandedBoxHeight == null ? fitHeight : "100%"}
           columnSizing="fixed"
-          sortable={false}
+          // 머리글 정렬 — 보이는 순서만 바꾸고 행 순서(저장 순서·적중 순서)는 그대로다. 정렬·칸별 필터가 걸린 동안은
+          // ag-grid 가 행 끌기 손잡이를 숨긴다. 정렬은 저장하지 않는다(다시 열면 늘 행 순서로, 손잡이가 보이게).
+          sortWithRowDrag
+          personalize={DT_PERSONALIZE}
           singleClickEdit
           rowDragField={editable ? ROW_LABEL_FIELD : undefined}
           isRowDraggable={isDraggableDisplayRow}
           onRowOrderChange={(keys) => edit({ type: "reorder", keys })}
           onCellValueChanged={handleCellChange}
+          // 엑셀처럼 칸 범위를 골라 복사·붙여넣기(2026-12-02). 끌기·Shift+클릭·Shift+화살표로 고르고 Ctrl+C·V, 여러 칸 Delete 는 비운다.
+          cellRangeClipboard
+          onCellValuesChanged={handleCellsChange}
+          onRangePaste={handleRangePaste}
           highlightedRowKey={state.selectedRowId == null ? null : String(state.selectedRowId)}
           onRowClick={handleRowClick}
           onFocusedRowChange={handleRowClick}

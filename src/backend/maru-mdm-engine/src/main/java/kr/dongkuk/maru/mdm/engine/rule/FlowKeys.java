@@ -241,8 +241,16 @@ final class FlowKeys {
             return;
         }
         List<String> later = new ArrayList<>();
+        Set<String> calcOnly = null;
         for (String name : needed(def)) {
             if (available.contains(name) || sure.contains(name)) {
+                continue;
+            }
+            // 계산식 조건 열 식만 읽는 이름은 없어도 된다 — 룰 안에서 NULL 로 계산한다(D-161). 모자란 이름이 있을 때만 계산한다.
+            if (calcOnly == null) {
+                calcOnly = RuleEvaluator.calcOnlyNames(def, new ExpressionRunner(expressions));
+            }
+            if (calcOnly.contains(name.toUpperCase(java.util.Locale.ROOT))) {
                 continue;
             }
             if (maybe.contains(name) || late) {

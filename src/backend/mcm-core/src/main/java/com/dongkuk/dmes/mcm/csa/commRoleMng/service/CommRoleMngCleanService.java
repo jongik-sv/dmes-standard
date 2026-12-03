@@ -1,13 +1,18 @@
 /*
  * 작성자: @jongik-sv
  * 작성일: 2026-12-02
- * 내용: commRoleMng 비슷함 · 정리 조회 action(searchRoleCheck · searchRoleRank · searchRoleMap · checkRolePerms) — 5단계 계약 §3.2 · §3.3
+ * 내용: commRoleMng 비슷함 · 정리 action(searchRoleCheck · searchRoleRank · searchRoleMap · checkRolePerms · saveCleanState · applyRoleClean)
+ *       — 5단계 계약 §3.2 · §3.3 · §3.4
  */
 package com.dongkuk.dmes.mcm.csa.commRoleMng.service;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
+import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermChangeValidator;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermImpactService;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity.Pair;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngCleanRequest;
@@ -20,12 +25,12 @@ import com.dongkuk.dmes.mcm.repository.SecObjRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleCleanRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.security.perm.MenuNode;
+import com.dongkuk.dmes.mcm.security.perm.PermChange;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermTokens;
 import com.dongkuk.dmes.mcm.security.perm.RolePerm;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -64,6 +69,12 @@ public class CommRoleMngCleanService {
     static final String NO_ROLE = "PERM_NO_ROLE";
     static final String NO_OBJ = "PERM_NO_OBJ";
     static final String SYSADMIN = "PERM_SYSADMIN";
+    static final String CLEAN_REASON = "PERM_CLEAN_REASON";
+    static final String CLEAN_NOT_TODO = "PERM_CLEAN_NOT_TODO";
+    static final String CLEAN_BAD_ST = "PERM_CLEAN_BAD_ST";
+    static final String BAD_VALUE = "PERM_BAD_VALUE";
+    /** applyRoleClean 미리보기 영향 줄 최대 수(작업대 impact 와 같음). */
+    static final int PREVIEW_ROWS = 200;
 
     /** 「사용자 없음」 칩에서 빼는 새 역할 나이(일) — 작업대 보고서와 같다. */
     static final int NO_USER_MIN_AGE_DAYS = 30;
@@ -81,26 +92,25 @@ public class CommRoleMngCleanService {
     private final SecRoleRepository roleRepository;
     private final SecRoleCleanRepository cleanRepository;
     private final SecObjRepository objRepository;
-    private final Clock clock;
+    private final ObjectProvider<PermApplyService> appliers;
+    private final ObjectProvider<PermImpactService> impacts;
+    private final SecurityIdentity identity;
+    private final Clock clock = Clock.system(KST);
 
-    @Autowired
     public CommRoleMngCleanService(ObjectProvider<PermGraphLoader> loaders, CommPermQueryRepository permQuery,
                                    CommRoleMngQuery roleMngQuery, SecRoleRepository roleRepository,
-                                   SecRoleCleanRepository cleanRepository, SecObjRepository objRepository) {
-        this(loaders, permQuery, roleMngQuery, roleRepository, cleanRepository, objRepository, Clock.system(KST));
-    }
-
-    /** 시각을 고정하는 구성(시험용). */
-    CommRoleMngCleanService(ObjectProvider<PermGraphLoader> loaders, CommPermQueryRepository permQuery,
-                            CommRoleMngQuery roleMngQuery, SecRoleRepository roleRepository,
-                            SecRoleCleanRepository cleanRepository, SecObjRepository objRepository, Clock clock) {
+                                   SecRoleCleanRepository cleanRepository, SecObjRepository objRepository,
+                                   ObjectProvider<PermApplyService> appliers, ObjectProvider<PermImpactService> impacts,
+                                   SecurityIdentity identity) {
         this.loaders = loaders;
         this.permQuery = permQuery;
         this.roleMngQuery = roleMngQuery;
         this.roleRepository = roleRepository;
         this.cleanRepository = cleanRepository;
         this.objRepository = objRepository;
-        this.clock = clock;
+        this.appliers = appliers;
+        this.impacts = impacts;
+        this.identity = identity;
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -113,10 +123,7 @@ public class CommRoleMngCleanService {
      */
     public Map<String, Object> searchRoleCheck(CommRoleMngCleanRequest request) {
         Ctx c = new Ctx(loadGraph());
-        List<Row> rows = new ArrayList<>(c.roleIds.size());
-        for (String r : c.roleIds) {
-            rows.add(c.check(r));
-        }
+        List<Row> rows = c.all();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("checks", rows.stream().map(Row::values).toList());
         out.put("summary", List.of(c.summary(rows)));
@@ -154,6 +161,14 @@ public class CommRoleMngCleanService {
             this.inc = containBySmall(g, idx);
             cleanRepository.findByTargetTp(SecRoleClean.TP_ROLE).forEach(x -> cleans.put(x.getTargetId(), x));
             this.now = LocalDateTime.now(clock.withZone(KST));
+        }
+
+        List<Row> all() {
+            List<Row> rows = new ArrayList<>(roleIds.size());
+            for (String r : roleIds) {
+                rows.add(check(r));
+            }
+            return rows;
         }
 
         long users(String roleId) {
@@ -570,5 +585,206 @@ public class CommRoleMngCleanService {
             m.put((String) kv[i], kv[i + 1]);
         }
         return m;
+    }
+    // ────────────────────────────────────────────────────────────────
+    // saveCleanState — 그대로 둠 · 되돌리기
+    // ────────────────────────────────────────────────────────────────
+
+    /**
+     * action {@code saveCleanState}. 입력 roleId · state(KEEP | UNDO) · reason(KEEP 필수 5-1,000자).
+     * KEEP = 지금 할 일(TODO)인 역할만, 행 넣기 또는 덮기(지금 지문 · 나 · 지금 KST). UNDO = KEEP 행 지움.
+     * 출력 {@code checks}(그 역할 한 줄) · {@code summary}(searchRoleCheck 와 같음).
+     */
+    public Map<String, Object> saveCleanState(CommRoleMngCleanRequest request) {
+        String roleId = trimToNull(request == null ? null : request.getRoleId());
+        String state = trimToNull(request == null ? null : request.getState());
+        if (roleId == null) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, BAD_ROW + ": roleId 가 비었습니다");
+        }
+        if (!"KEEP".equals(state) && !"UNDO".equals(state)) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, BAD_ROW + ": state 는 KEEP 또는 UNDO 입니다 (" + state + ")");
+        }
+        if (SysadminGuard.isSysadminRoleId(roleId)) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, SYSADMIN + ": " + roleId + " 역할은 정리 대상이 아닙니다");
+        }
+        PermGraph g = loadGraph();
+        if (!g.roles().containsKey(roleId)) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, NO_ROLE + ": 없는 역할입니다 (" + roleId + ")");
+        }
+        SecRoleClean.PK pk = new SecRoleClean.PK(SecRoleClean.TP_ROLE, roleId);
+        SecRoleClean row = cleanRepository.findById(pk).orElse(null);
+        if ("KEEP".equals(state)) {
+            String reason = request.getReason() == null ? null : request.getReason().trim();
+            if (!RoleCleanRules.reasonOk(reason)) {
+                throw new BusinessException(ErrorCode.BUSINESS_ERROR, CLEAN_REASON + ": 사유는 5자 이상 1,000자 이하로 입력하세요");
+            }
+            if (!"TODO".equals(new Ctx(g).check(roleId).cleanSt())) {
+                throw new BusinessException(ErrorCode.BUSINESS_ERROR, CLEAN_NOT_TODO + ": " + roleId + " 역할은 지금 할 일이 아닙니다");
+            }
+            if (row == null) {
+                row = new SecRoleClean(SecRoleClean.TP_ROLE, roleId);
+            }
+            row.setCleanSt(SecRoleClean.ST_KEEP);
+            row.setPermFp(RoleCleanRules.permFp(g.rolePerms().get(roleId)));
+            row.setCleanRsn(reason);
+            row.setApplyId(null);
+            row.setProcUserId(currentUser());
+            row.setProcAt(LocalDateTime.now(clock));
+            cleanRepository.saveAndFlush(row);
+        } else {
+            if (row == null || !SecRoleClean.ST_KEEP.equals(row.getCleanSt())) {
+                throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                        CLEAN_BAD_ST + ": " + roleId + " 역할은 그대로 둠 상태가 아닙니다");
+            }
+            cleanRepository.delete(row);
+            cleanRepository.flush();
+        }
+        Ctx c = new Ctx(g);
+        List<Row> rows = c.all();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("checks", rows.stream().filter(x -> roleId.equals(x.values().get("ROLE_ID"))).map(Row::values).toList());
+        out.put("summary", List.of(c.summary(rows)));
+        return out;
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // applyRoleClean — 합치기 · 나누기 · 사용 안 함
+    // ────────────────────────────────────────────────────────────────
+
+    /**
+     * action {@code applyRoleClean}. 입력 kind(MERGE | SPLIT | OFF) · targetRoleId · reason(5-1,000자) · previewYn · confirmLoss
+     * + grids {@code changes}(작업대 PermChangeRow 칸). 계약 §3.4.
+     * previewYn Y = 검사(APPLY 모드) + 작업대 impact 와 같은 묶음(summary · impacts 200줄 · similar · retire …), 저장 없음.
+     * 그 밖 = 적용 엔진 {@link PermApplyService#applyChanges(List, String, String, boolean)}(사유 = 메모 = 비슷함 사유) 뒤
+     * useTp N 으로 끈 역할마다 정리 상태 DONE 행. 출력 {@code result}(APPLY_ID · CHANGE_CNT).
+     */
+    public Map<String, Object> applyRoleClean(CommRoleMngCleanRequest request, List<Map<String, Object>> changes) {
+        String kind = trimToNull(request == null ? null : request.getKind());
+        if (!List.of("MERGE", "SPLIT", "OFF").contains(kind == null ? "" : kind)) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, BAD_VALUE + ": kind 는 MERGE, SPLIT, OFF 중 하나입니다 (" + kind + ")");
+        }
+        String target = trimToNull(request.getTargetRoleId());
+        if (target == null) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, BAD_VALUE + ": targetRoleId 가 비었습니다");
+        }
+        if (SysadminGuard.isSysadminRoleId(target)) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, SYSADMIN + ": " + target + " 역할은 정리할 수 없습니다");
+        }
+        String reason = request.getReason() == null ? null : request.getReason().trim();
+        if (!RoleCleanRules.reasonOk(reason)) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, CLEAN_REASON + ": 사유는 5자 이상 1,000자 이하로 입력하세요");
+        }
+        List<PermChange> list = PermChangeValidator.parse(changes);
+        checkKinds(list, kind);
+        checkShape(list, kind, target);
+
+        PermApplyService applier = appliers.getIfAvailable();
+        if (applier == null) {
+            throw new BusinessException(ErrorCode.SERVICE_EXECUTION_ERROR, "PERM_NOT_READY: 적용 서비스가 등록되지 않았습니다");
+        }
+        if ("Y".equalsIgnoreCase(trimToNull(request.getPreviewYn()))) {
+            PermImpactService impact = impacts.getIfAvailable();
+            if (impact == null) {
+                throw new BusinessException(ErrorCode.SERVICE_EXECUTION_ERROR, "PERM_NOT_READY: 영향 계산 서비스가 등록되지 않았습니다");
+            }
+            applier.checkChanges(list);
+            return impact.preview(list, PREVIEW_ROWS);
+        }
+        List<Map<String, Object>> result = applier.applyChanges(list, reason, reason,
+                "Y".equalsIgnoreCase(trimToNull(request.getConfirmLoss())));
+        String applyId = result.isEmpty() ? null : strOf(result.get(0).get("APPLY_ID"));
+        markDone(list, reason, applyId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("result", result);
+        return out;
+    }
+
+    /** 허용 변경 = ROLE ADD(SPLIT 만) · ROLE UPD · ROLE_OBJ ADD/UPD · GRP_ROLE ADD/DEL. */
+    static void checkKinds(List<PermChange> list, String kind) {
+        if (list.isEmpty()) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, BAD_VALUE + ": changes 가 비었습니다");
+        }
+        for (PermChange c : list) {
+            boolean ok = switch (c.tp()) {
+                case PermChange.ROLE -> PermChange.UPD.equals(c.op()) || (PermChange.ADD.equals(c.op()) && "SPLIT".equals(kind));
+                case PermChange.ROLE_OBJ -> PermChange.ADD.equals(c.op()) || PermChange.UPD.equals(c.op());
+                case PermChange.GRP_ROLE -> PermChange.ADD.equals(c.op()) || PermChange.DEL.equals(c.op());
+                default -> false;
+            };
+            if (!ok) {
+                throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                        BAD_VALUE + ": changes — " + kind + " 에 쓸 수 없는 변경입니다 (" + c.tp() + " " + c.op() + " " + c.key1() + ")");
+            }
+        }
+    }
+
+    /** kind 맞춤 — 대상 역할의 ROLE UPD 한 줄이 kind 모양이어야 한다(계약 §3.4). */
+    static void checkShape(List<PermChange> list, String kind, String target) {
+        List<PermChange> upd = list.stream()
+                .filter(c -> PermChange.ROLE.equals(c.tp()) && PermChange.UPD.equals(c.op()) && target.equals(c.key1()))
+                .toList();
+        boolean ok = upd.size() == 1;
+        if (ok) {
+            PermChange u = upd.get(0);
+            int into = intoRoleIds(u).size();
+            ok = switch (kind) {
+                case "MERGE" -> "N".equals(u.attr("useTp")) && PermChange.RETIRE_MERGE.equals(u.attr("retireTp")) && into == 1;
+                case "SPLIT" -> PermChange.RETIRE_SPLIT.equals(u.attr("retireTp")) && into >= 2;
+                default -> list.size() == 1 && "N".equals(u.attr("useTp")) && u.attr("retireTp") == null;
+            };
+        }
+        if (!ok) {
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                    BAD_VALUE + ": kind — " + target + " 역할의 " + kind + " 변경 모양이 아닙니다");
+        }
+    }
+
+    private static List<String> intoRoleIds(PermChange c) {
+        String csv = c.attr("intoRoleIds");
+        List<String> out = new ArrayList<>();
+        if (csv != null) {
+            for (String s : csv.split(",")) {
+                if (!s.isBlank()) {
+                    out.add(s.trim());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 끈 역할(ROLE UPD useTp N)마다 DONE 행 넣기 · 덮기. 지문 = 적용 뒤 그 역할 퍼미션. 같은 트랜잭션. */
+    private void markDone(List<PermChange> list, String reason, String applyId) {
+        Set<String> off = new TreeSet<>();
+        for (PermChange c : list) {
+            if (PermChange.ROLE.equals(c.tp()) && PermChange.UPD.equals(c.op()) && "N".equals(c.attr("useTp"))) {
+                off.add(c.key1());
+            }
+        }
+        if (off.isEmpty()) {
+            return;
+        }
+        PermGraph g = loadGraph();
+        String user = currentUser();
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (String roleId : off) {
+            SecRoleClean row = cleanRepository.findById(new SecRoleClean.PK(SecRoleClean.TP_ROLE, roleId))
+                    .orElseGet(() -> new SecRoleClean(SecRoleClean.TP_ROLE, roleId));
+            row.setCleanSt(SecRoleClean.ST_DONE);
+            row.setPermFp(RoleCleanRules.permFp(g.rolePerms().get(roleId)));
+            row.setCleanRsn(reason);
+            row.setApplyId(applyId);
+            row.setProcUserId(user);
+            row.setProcAt(now);
+            cleanRepository.save(row);
+        }
+        cleanRepository.flush();
+    }
+
+    private String currentUser() {
+        String user = identity.currentUserId();
+        if (user == null || user.isBlank()) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, "PERM_NO_USER: 로그인한 사용자를 알 수 없습니다");
+        }
+        return user;
     }
 }

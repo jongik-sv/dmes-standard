@@ -9,6 +9,8 @@ package com.dongkuk.dmes.mdm.common.rule;
  * @param exprVar    식 변수인가({@code VAR_AST} 가 있다)
  * @param dataType   BOOLEAN·NUMBER·STRING·DATE. 해석하지 못하면 STRING
  * @param dateString 일자 String 도메인(종류 DATE·데이터 타입 STRING·길이 4·6·8)
+ * @param maruCodeId 코드 변수의 마루 코드 — 변수 {@code REF_CODE_ID}, 또는 컬럼 {@code REF_KIND='CODE'} 의 {@code REF_TARGET}(D-162)
+ * @param codeCateId 코드 변수의 카테고리 — 변수 {@code REF_CATE_ID}, 또는 컬럼 {@code REF_CATE_ID}. 비면 BASE
  * @param typeSource COLUMN·RULE_RESULT·DECLARED·EXPRESSION_COLUMN·UNRESOLVED
  */
 public record ResolvedVar(
@@ -23,6 +25,7 @@ public record ResolvedVar(
         Integer scale,
         boolean dateString,
         String maruCodeId,
+        String codeCateId,
         Long domainId,
         String domainName,
         String typeSource,

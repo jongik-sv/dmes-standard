@@ -61,10 +61,38 @@ function sortRows<T extends { rowKind: string; seq: number; rowId: number }>(row
   return [...normal, ...rows.filter((r) => r.rowKind === "DEFAULT")];
 }
 
-/** 저장 형태 → 그리드 행. NORMAL 은 seq→rowId 순, 기본 행은 끝. */
-export function gridRowsFromStored(_vars: readonly StoredVar[], rows: readonly StoredRow[]): GridRow[] {
+const blank = (s: string | undefined) => s === undefined || s.trim() === "";
+
+/**
+ * 빈 조건 칸인가(D-163, 2026-12-02 사용자 「OP와 값에 아무것도 없으면 무관으로 인식」) — 서버 `RuleCellRules.emptyCondition` 과 같다.
+ * 셀이 없거나, op 가 비고(Equal 열은 `EQ` 도) 값 칸(left·right·list·expr)이 모두 비었으면 참. op 만 고른 칸·값만 있는 칸은 빈 칸이 아니다(저장이 거부한다).
+ */
+export function isEmptyCondCell(dispType: string | null | undefined, cell: CellObj | undefined): boolean {
+  if (!cell) return true;
+  const noOp = blank(cell.op) || (dispType === "Equal" && cell.op === "EQ");
+  if (!noOp) return false;
+  return blank(cell.left) && blank(cell.right) && blank(cell.expr) && (cell.list ?? []).every((x) => blank(x));
+}
+
+/**
+ * NORMAL 행의 빈 조건 칸·없는 조건 칸(나중에 더한 열)을 무관 `{op:"NA"}` 으로 채운다(D-163). 바꿀 것이 없으면 받은 셀 객체를 그대로 돌려준다.
+ * 표를 불러올 때 거친다 — 화면은 이 칸을 `-` 로 보이고, 즉시 검사·값 테스트·저장이 모두 무관으로 본다(서버 표 저장도 같게 채운다).
+ */
+export function fillEmptyCond(vars: readonly StoredVar[], rowKind: string, cells: Record<number, CellObj>): Record<number, CellObj> {
+  if (rowKind !== "NORMAL") return cells;
+  let out: Record<number, CellObj> | null = null;
+  for (const v of vars) {
+    if (v.varKind !== "COND" || !isEmptyCondCell(v.dispType, cells[v.varId])) continue;
+    out ??= { ...cells };
+    out[v.varId] = { op: "NA" };
+  }
+  return out ?? cells;
+}
+
+/** 저장 형태 → 그리드 행. NORMAL 은 seq→rowId 순, 기본 행은 끝. 빈 조건 칸은 무관으로 채운다(D-163). */
+export function gridRowsFromStored(vars: readonly StoredVar[], rows: readonly StoredRow[]): GridRow[] {
   return sortRows(
-    rows.map((r) => ({ rowId: r.rowId, seq: r.seq, rowKind: r.rowKind, note: r.note ?? "", cells: parseCells(r.cells) })),
+    rows.map((r) => ({ rowId: r.rowId, seq: r.seq, rowKind: r.rowKind, note: r.note ?? "", cells: fillEmptyCond(vars, r.rowKind, parseCells(r.cells)) })),
   );
 }
 
@@ -158,10 +186,18 @@ export function applyCellEdit(v: StoredVar, cell: CellObj | undefined, key: Cell
 
   if (v.dispType === "Equal") {
     if (key === "na") return value === true ? { op: "NA" } : { op: "EQ", left: "" };
-    if (key === "left") return { op: "EQ", left: text.trim() };
+    // 값 칸 하나 — 비우면 무관(2026-12-02, 무관 체크 칸 없앰).
+    if (key === "left") return text.trim() === "" ? (cell?.op === "NA" ? cell : { op: "NA" }) : { op: "EQ", left: text.trim() };
     return cell;
   }
 
+  const next = applyOpCellEdit(cell, key, text);
+  // OP·값을 모두 비운 칸은 무관이다(D-163) — 범위 Delete 로 OP 와 값을 함께 지운 칸, OP 를 지운 빈 칸.
+  return next !== cell && next && isEmptyCondCell(v.dispType, next) ? (cell?.op === "NA" && Object.keys(cell).length === 1 ? cell : { op: "NA" }) : next;
+}
+
+/** 1·2 타입 조건 칸 편집(op·하한·상한·목록). */
+function applyOpCellEdit(cell: CellObj | undefined, key: CellKey, text: string): CellObj | undefined {
   if (key === "op") return changeOp(cell, text);
   if (!cell || isNoValueOp(cell.op)) return cell;
   if (key === "left") {

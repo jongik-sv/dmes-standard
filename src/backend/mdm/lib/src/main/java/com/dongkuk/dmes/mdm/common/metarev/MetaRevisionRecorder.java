@@ -139,15 +139,16 @@ public class MetaRevisionRecorder {
         write(keys, MetaChangeKind.SAVE);
     }
 
-    /** 마스터코드 — 그 코드 + {@code MARU_CODE_ID} 로 직접 참조하는 도메인 각각의 도메인 펼침(참조 컬럼의 시스템 별칭까지). */
+    /** 마스터코드 — 그 코드 + 그 코드를 {@code REF_KIND='CODE'} 로 직접 참조하는 컬럼(D-162)과 그 시스템 별칭. */
     public void code(String maruCodeId) {
         tx.executeWithoutResult(status -> {
             Set<Key> keys = new LinkedHashSet<>();
             add(keys, MetaTargetType.CODE, maruCodeId);
             Set<Long> columnIds = new LinkedHashSet<>();
             if (maruCodeId != null && !maruCodeId.isBlank()) {
-                for (String domainId : codeRemoval.referencingDomainIds(maruCodeId)) {
-                    expandDomain(Long.valueOf(domainId), keys, new LinkedHashSet<>(), columnIds);
+                for (Object[] col : codeRemoval.referencingColumns(maruCodeId)) {
+                    add(keys, MetaTargetType.COLUMN, (String) col[1]);
+                    columnIds.add(((Number) col[0]).longValue());
                 }
             }
             addSystemAliases(keys, columnIds);

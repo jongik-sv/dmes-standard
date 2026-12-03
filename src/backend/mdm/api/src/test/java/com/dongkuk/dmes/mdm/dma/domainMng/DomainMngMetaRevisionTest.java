@@ -56,8 +56,6 @@ class DomainMngMetaRevisionTest extends DomainMngApiSupport {
         r.setLength(row.get("LENGTH") == null ? null : ((Number) row.get("LENGTH")).intValue());
         r.setScale(row.get("SCALE") == null ? null : ((Number) row.get("SCALE")).intValue());
         r.setUnitCode((String) row.get("UNIT_CODE"));
-        r.setMaruCodeId((String) row.get("MARU_CODE_ID"));
-        r.setCateId((String) row.get("CATE_ID"));
         r.setStdRule((String) row.get("STD_RULE"));
         r.setBizRule((String) row.get("BIZ_RULE"));
         r.setDescription((String) row.get("DESCRIPTION"));

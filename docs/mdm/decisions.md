@@ -1455,3 +1455,80 @@
 - **Rationale**: 두 원장을 함께 두면 값이 어긋날 수 있고, 쓰지 않는 화면·표를 계속 유지해야 한다. 사용자 결정(2026-10-16)
 - **Reversible**: no(데이터를 버린다. 표는 PURGE 없이 지우므로 실수면 Oracle 휴지통·DB 백업과 git 이력으로 되살린다)
 - **Source**: [ADR-0008](adr/0008-retire-mcm-master-rule-programs.md)(ACCEPTED), [ADR-0003](adr/0003-module-boundary-screens-roles.md) D4 대체 주석, D-016, mcm-core 마이그레이션 `mcmapuser/V17__retire_legacy_master_programs.sql`·`mcm_source/V4`·`mcm_backup/V4`·`mcaapuser/V4`
+
+## D-158 (2026-12-02T00:00:00Z)
+- **Phase**: build(룰 편집 — 열 설정 허용 값)
+- **Decision needed**: 조건 열에 「냉연·도금·칼라」 중 하나처럼 정해진 값만 넣게 하려면 도메인을 만들어야 했다. 룰 안에서만 쓰는 임시 열마다 컬럼과 도메인을 만드는 것은 번거롭다
+- **Decision made**: (1) 열 설정에 「허용 값」을 둔다. `TB_MDM_RULE_VAR.ALLOW_LIST`(JSON 문자열 배열, mdm V13, `PRIO_LIST` 뒤로 재배치)에 저장하고 버전 복제 때 함께 복사한다 (2) 조건 열(Equal·1·2)과 결과 Value 열에 둔다. 1·2 타입의 대소·구간 경계·IN·NOT IN 목록 값도 허용 값 안이어야 한다 (3) 허용 값 밖의 값은 표 저장을 오류로 거부한다(`ALLOW_LIST_VALUE`). 룰 실행 입력은 검사하지 않는다 (4) 도메인과 둘 중 하나만 둔다. 도메인·Expression·BOOLEAN 열에는 둘 수 없다. NUMBER 는 숫자만이고 값으로 견준다. 그 밖은 `%`·`_` 를 쓸 수 없다(`=` 칸 패턴 글자와 겹친다). 겹치는 값은 거부한다 (5) 표 칸은 드롭다운으로 고른다. 조건 Equal 칸은 맨 위 무관(12-02 사용자: 글자 없이 빈 줄) + 허용 값, 결과 Value 칸은 허용 값만이다. BOOLEAN 열 칸은 TRUE·FALSE 만 고른다 (6) 목록을 바꿔 기존 칸이 밖으로 나가도 열 설정은 저장하고 행 수를 경고한다. 표 저장이 그 칸을 막는다 (7) 열 설정 값 타입 고르기에서 DATE 를 뺀다
+- **Rationale**: 사용자 결정(2026-12-02). 임시 열마다 컬럼·도메인을 만들지 않고 열 설정 한 칸으로 입력을 제한한다. 검사는 기존 저장 시 검사(`RuleSaveCheck`) 체계에 하나를 더하는 것이라 엔진·실행 경로를 바꾸지 않는다
+- **Reversible**: yes(칸을 비우면 제한이 없어진다. 컬럼은 NULL 허용)
+- **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-6, `RuleColumnsService.checkAllowLists`·`AllowListCheck`, 화면 `column-draft.ts checkAllowList`·`decision-table/columns.ts cellChoices`. 후속: 조건 열 열 조건(값 계산식)은 별도 작업
+
+## D-159 (2026-12-02T00:00:00Z)
+- **Phase**: build(도메인 관리 — 구조 변경)
+- **Decision needed**: 수정 중 종류·타입·단위 변경을 S01 로 늘 거부한다(D-057). 개발 서버에서 도메인을 만들고 고치다 보면 아직 아무도 쓰지 않는 도메인도 고칠 수 없다
+- **Decision made**: (1) 서버 설정 `mdm.domain.structure-change-allowed`(환경 변수 `MDM_DOMAIN_STRUCTURE_CHANGE_ALLOWED`)를 둔다. 기본 false, `application-local.yml`(맥·u12 원본 서버)·`application-dev.yml` 만 true. `application-wildfly.yml` 에는 두지 않는다(dev·prod 가 함께 읽는다) (2) 켜지면 S01 을 내지 않는다. 하위 도메인이 있으면 S07 로 거부한다(하위는 종류·타입·단위를 부모와 같게 두고, 단위가 빈 하위는 바뀐 단위를 말없이 상속받는다) (3) 구조 변경이면 경고 W07 에 참조 컬럼 수를 보인다 (4) `view` 응답에 `structureChangeAllowed` 를 실어 화면이 최상위 도메인 수정에서만 종류·타입·단위 칸을 연다. 하위 도메인은 S02 때문에 그대로 고정 (5) 운영(prod)은 지금처럼 S01 거부
+- **Rationale**: 사용자 결정(2026-12-02). 개발 서버는 도메인 정의를 다듬는 곳이라 구조 변경이 필요하고, 운영은 컬럼·전문의 뜻이 바뀌는 사고를 막아야 한다. D-057 의 거부 근거(참조 컬럼·하위 도메인 영향, 이관 단계 없음)는 운영에 그대로 둔다
+- **Reversible**: yes(설정을 false 로 두면 D-057 과 같다)
+- **Source**: 기능설계서 `screens/domainMng/domainMng_기능설계서.md` §6.2 S01·S07·W07, §7.3. `DomainRuleChecker.structural`, `DomainMngService.check`·`view`, 화면 `structure-lock.ts`. 관련 D-057·D-132
+
+## D-160 (2026-12-02T00:00:00Z)
+- **Phase**: build(룰 편집 — 의사결정표 코드 칸)
+- **Decision needed**: 코드 도메인 변수(마루 코드에 연결된 도메인)의 표 칸에 코드 목록이 나오지 않아, 사용자가 코드를 외워 적어야 했다
+- **Decision made**: (1) 코드 도메인 변수의 조건 Equal 값 칸·결과 Value 칸·1 타입 조건 값 칸을 콤보로 바꾼다. 글자를 그대로 적거나(자유 입력) 「코드 · 이름」 목록에서 고르고, 칸에는 코드를 적는다. 1 타입 칸은 칸을 열 때 행의 OP 로 후보를 정한다: `=`·`<>` 코드 하나, IN·NOT IN 코드 쉼표 목록(마지막 조각으로 거르고 고르면 마지막 조각을 바꾼다, 이미 적은 코드는 뺀다), IN 카테고리는 카테고리, 그 밖의 OP 는 후보 없음. 2 타입 구간 칸은 글자 입력이다(12-02 조정자 — 실제 열이 1 타입) (2) 조건 Equal 칸을 비우면 무관이다. 「무관」 글자나 빈 줄은 두지 않는다(12-02 사용자) (3) 허용 값·BOOLEAN 열은 지금처럼 드롭다운으로 고른다(D-158) (4) 서버 view 응답에 `codeOptions`(var_id → `{code, name}` 목록)와 `codeCates`(var_id → 카테고리 `{code = ID, name}` 목록)를 더한다. 선택 버전의 `maruCodeId` 가 있는 변수만 싣는다. `ResolvedVar` 에는 칸을 더하지 않는다(08-01 불변) (5) 목록은 저장 검사 `CodeReferenceCheck` 와 같은 방법으로 푼다: 해석기 `DefaultCodeResolver(MdmCodeLookup, CodeEffLookup.NONE)`, 카테고리 = 도메인의 유효 코드 참조 카테고리(없으면 BASE), `CODE_LIST` 를 view 시각에. 카테고리 목록은 `CODE_IN` 값 검사가 받는 집합(원장의 그 마루 코드 카테고리 전부, 이름은 마지막 선분)과 같다. 해석기·카테고리 찾기·카테고리 목록은 `common.rule.RuleCodeDomains` 한 곳에 두고 두 쪽이 함께 쓴다 (6) 콤보는 shared 그리드 새 편집기(`GridColumn.cellEditor: "combo"`, `ComboCellEditor`, 쉼표 목록 칸은 `cellEditorComboTokens`)다. 기존 `select` 편집기는 바꾸지 않는다
+- **Rationale**: 사용자 요청(2026-12-02). 코드 칸은 목록 밖 값도 받는다 — 조건 칸은 저장 때 경고만 하고(미래 적용 코드, `CODE_VALUE_MISSING`), 결과 칸은 코드 참조 검사 대상이 아니다. 그래서 고르기만 허용하는 드롭다운보다 자유 입력 콤보가 맞다. 목록과 저장 검사가 같은 해석 경로를 써야 「목록에서 골랐는데 경고」가 나지 않는다
+- **Reversible**: yes(열 정의에서 콤보를 빼면 글자 입력으로 돌아간다. `codeOptions` 는 읽기 전용 응답 칸)
+- **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-7, `RuleViewService.codeOptions`·`RuleCodeDomains`·`CodeReferenceCheck`, 시험 `RuleEditViewTest`, 화면 `decision-table/columns.ts isCodeComboCell`·`codeCellCandidates`, shared `grid/cell-editors.tsx ComboCellEditor`·`grid-combo-cell-editor.unit.test.ts`
+
+## D-161 (2026-12-02T00:00:00Z)
+- **Phase**: build(룰 편집 — 열 설정 조건 열 계산식)
+- **Decision needed**: D-098(2026-09-28 「식 변수 금지」)은 계산한 값으로 행을 나누려면 룰 세트 앞 산출 룰이 그 값을 결과 변수로 내게 했다. 룰 하나에서만 쓰는 임시 값마다 산출 룰과 세트를 만들거나, 호출하는 쪽이 밖에서 임시 입력을 계산해 넘겨야 한다
+- **Decision made**: D-098 을 고친다(D-098 본문은 그대로 둔다). (1) Expression 이 아닌 조건 열(Equal·1·2)의 「열 조건」(`GRP_COND`·`GRP_COND_AST`)에 그 열 값을 계산하는 식을 둔다. 이 열을 「계산식 조건 열」이라 부른다. 변수 칸은 여전히 이름만이고, 식은 열 조건 칸 하나에만 적는다 (2) 조건 열에는 그룹(`RES_GRP`)을 두지 않는다. Expression 조건 열에는 계산식을 둘 수 없다 (3) 변수명과 값 타입(도메인 또는 기본 타입)이 필수다. 결과 타입은 무엇이든 되고, 선언한 타입이 그 열의 타입이다. 행 칸은 보통 입력처럼 그 이름을 견준다 (4) 식은 위쪽 계산식 열·이 룰의 이름 조건 열·컬럼 사전·앞 룰 결과만 읽는다. 자기 자신·뒤 계산식 열·이 룰의 결과 변수는 거부한다. 이름은 컬럼 사전·앞 룰 결과·이 룰의 다른 열 이름과 겹칠 수 없다(대소문자 무시) (5) 엔진은 행을 고르기 전에 열 seq 순으로 한 번 계산해 값 맵에만 둔다. 결과·세트 ctx 에는 새지 않는다. 식이 읽는 입력이 없거나 NULL 이면 값은 NULL 이고 오류가 아니다. 변환 실패·평가 예외는 `ROW_SELECT` 단계 오류다 (6) 계산식 열 이름은 입력 계약(`InputContracts`)과 룰 세트 입출력(`RuleIoReader`)에서 빠지고, 식이 읽는 이름이 그 자리에 든다. 식이 읽는 이름은 타입 변환을 위해 always 에 둔다. 계산식만 읽는 이름(`InputContracts.calcOnlyNames`)은 키가 없어도 룰 입력 검사·세트 사전 검사가 `MISSING_KEY` 를 내지 않고 NULL 로 본다. 조건 열·식 변수·Expression 조건 셀·결과 열 조건이 직접 읽는 이름은 그대로 키가 있어야 한다 (7) 함수 `IN(v, a, b, ...)` 를 엔진 FunctionSets(MDM·STANDARD)와 화면 해석기에 더한다. 같음은 EvalEx `==` 와 같다 (8) 엔진·mdm·화면은 함께 배포한다. 정의에 버전 표시를 두지 않는다
+- **Rationale**: 사용자 결정(2026-12-02). 계산식 열이 없으면 호출하는 쪽이 임시 입력을 밖에서 계산해 넘겨야 한다. 열 조건 칸은 이미 식·AST 저장 칸이라 DDL 변경이 없고, 엔진의 옛 식 변수 계산 자리(`expressionVariables`)를 그대로 쓴다
+- **Reversible**: yes(열 저장 검사를 되돌리면 새 계산식 열을 막는다. DDL 변경 없음. 저장된 계산식 열은 열 조건을 지워야 보통 입력 열이 된다)
+- **Source**: 기능설계서 `screens/ruleEdit/ruleEdit_기능설계서.md` N-8, 엔진 `RuleEvaluator.calcColumn`·`InputContracts.isCalcColumn`·`InFunction`, mdm `RuleColumnsService.checkCalcColumns`·`RuleDefinitionAssembler.toRuleVar`·`RuleIoReader.collect`, 화면 `column-draft.ts checkCalcColumns`·shared `evalex/rule-preview.ts`·`input-contract.ts`, `docs/mdm/engine-contract.md`
+
+## D-162 (2026-12-02T00:00:00Z)
+- **Phase**: design(용어·도메인·컬럼 — 마스터코드를 열거형 도메인처럼 쓰기)
+- **Decision needed**: 코드 값을 쓰는 컬럼은 마루 코드를 만든 뒤 그 코드를 가리키는 CODE 종류 도메인을 또 만들어야 했다. CODE 도메인은 검증식 없이 코드 참조만 가진 얇은 도메인이라 등록이 두 번이 된다. 마스터코드를 도메인으로 볼지, 본다면 어디까지 합칠지
+- **Decision made**: (Q1) 도메인과 마스터코드는 따로 둔다. 원장·화면·결재·버전·배포는 각자 지금 방식이다. 컬럼의 값 정의를 정할 때만 마스터코드를 열거형 도메인처럼 고른다. 마스터코드로 하는 검증은 코드 존재 유무 하나다. 상속은 없고 값을 좁힐 때는 카테고리를 쓴다. 통제 차이(코드는 결재, 도메인은 저장 즉시 배포)와 책임 주체 차이는 업무 운영으로 푼다. 한 컬럼은 도메인과 마루 코드 참조를 함께 갖지 않는다 (Q2) 코드 컬럼의 물리 타입은 문자, 길이는 마루 코드 머리의 「코드 길이」(`TB_MDM_CODE.code_len`)에서 받는다. DDL과 화면 입력 길이에만 쓰고 검증에는 쓰지 않는다. `lvl_cnt` 처럼 버전 밖 머리 값이다 (Q3) 지금 있는 CODE 종류 도메인은 지운다. 지금은 값·프로그램 시험 단계라 기존 데이터(CODE 도메인을 가리키던 컬럼·룰 변수 포함) 이관과 호환은 따지지 않는다. 깨져도 된다(2026-12-02 사용자). CODE 종류(`domain_kind = CODE`)와 도메인의 `maru_code_id`·`cate_id` 칸은 없앤다 (Q4) 컬럼 전용으로 값을 좁히려면 코드 결재를 거쳐 카테고리를 만든다 (Q5) FLAG 와 마스터코드의 경계는 2026-09-09 규칙 그대로다. 값을 코드로 관리하면 마루 코드 참조, 검증식에 적으면 FLAG 다 (Q6) 도메인도 마루 코드도 컬럼의 필수 조건이 아니다. 마루 코드는 컬럼의 참조 칸으로 건다: `ref_kind = CODE`, `ref_target` = 마루 코드 ID, `ref_cate_id` = 카테고리(비우면 BASE). 시스템이 이 칸에서 `MASTER("<마루 코드>", "<카테고리>", value)` 검사를 만든다. 01 원칙 8(마스터코드는 도메인에 의존하지 않는다)은 그대로 지켜지므로 고치지 않는다
+- **Rationale**: 사용자 결정(2026-12-02). 두 번 등록하는 일을 없애고, 마스터코드의 결재·버전 체계와 도메인의 즉시 배포 체계를 섞지 않는다. 검토 문서: Claude Doc 「마스터코드를 열거형 값 도메인으로 보기 — 검토」(https://claude.ai/artifact/BbqTjkinc3GaUZVwnBHDQw). idea.md 「컬럼 사전에 도메인이 필수인가?」의 답이다(필수 아님)
+- **Reversible**: yes(설계 단계. 구현 뒤에는 컬럼 참조를 CODE 도메인으로 되돌리는 이관이 필요하다)
+- **Supersedes**: 2026-09-02 CODE 종류 참조 대체(부분집합 검사 없음), 2026-09-04 유효 코드 참조 미저장 — CODE 종류가 없어져 대상이 없다
+- **Source**: 설계 `design/basic/02-term-domain-column.md` 「마스터코드를 열거형 도메인처럼 쓰기 (D-162)」·제약 관리·TB_MDM_COLUMN, `04-master-code-deploy-full.md` 참조 방향·`code_len`. 후속 구현(개발 대기, 이번 결정에서는 하지 않는다): (1) mdm 마이그레이션 — `TB_MDM_CODE.CODE_LEN` 추가, `TB_MDM_COLUMN.REF_KIND` 에 CODE 허용, CODE 도메인 행 삭제, `domain_kind` CODE·`ck_md_domain_code`·`MARU_CODE_ID`·`CATE_ID` 정리. 데이터 이관은 하지 않는다 (2) 컬럼 관리 화면에서 마루 코드·카테고리 고르기, 도메인과 배타 (3) 도메인 관리 화면에서 CODE 종류 제거(D-057·D-159 구조 검사 포함) (4) 룰 쪽 D-160 코드 콤보·`RuleCodeDomains`·`CodeReferenceCheck`·`codeOptions` 가 도메인 유효 참조 대신 컬럼 참조를 읽게 바꾼다. 룰 변수는 `TB_MDM_RULE_VAR.DOMAIN_ID` 로 도메인을 직접 가리키므로 코드 변수가 마루 코드·카테고리를 어떻게 가리킬지(변수에 참조 칸을 둘지, 컬럼을 거칠지) 구현 때 정한다. 기존 코드 변수는 깨져도 된다 (5) 메타 피드·배포 스냅샷의 코드 참조 출처 변경 (6) 화면 기능설계서(`screens/domainMng`·`columnMng`·`ruleEdit`) 갱신
+- **Update (2026-12-02, 조정 결정)**: 위 후속 구현 (4)의 미정 사항을 아래처럼 정했다.
+  - 룰 변수의 코드 참조는 변수에 참조 칸을 둔다. `TB_MDM_RULE_VAR.REF_CODE_ID`(마루 코드 ID)와 `REF_CATE_ID`(카테고리, 비우면 BASE)를 더했다(V14).
+  - 참조 칸은 `DOMAIN_ID`·`ALLOW_LIST`와 함께 쓸 수 없다. 이 배타 검사는 서비스 규칙이다. DB 제약은 없다.
+  - 룰 변수는 컬럼을 거치지 않는다.
+  - 코드 변수의 `DATA_TYPE`은 비우거나 STRING으로 둔다.
+  - 기존 CODE 도메인과 그 도메인을 가리키던 컬럼·룰 변수의 데이터는 이관하지 않는다. V14가 CODE 도메인 행을 지우고 컬럼·룰 변수의 `DOMAIN_ID`를 비운다.
+  - 컬럼의 코드 참조는 `REF_KIND='CODE'`, `REF_TARGET`=마루 코드 ID, `REF_CATE_ID`=카테고리(비우면 BASE)다. `DOMAIN_ID`와 함께 쓸 수 없다.
+  - 코드 컬럼의 물리 타입은 문자와 `TB_MDM_CODE.CODE_LEN`이다. `CODE_LEN`은 버전 밖 머리 값이다.
+  - 레이아웃에서 코드 참조 컬럼 항목은 STRING과 `CODE_LEN`으로 만든다. 도메인 컬럼 항목의 고정 타입은 최상위 도메인의 `DATA_TYPE`이다.
+
+## D-163 (2026-12-02T13:30:00Z)
+- **Phase**: feat(ruleEdit 의사결정표)
+- **Decision needed**: 열 설정으로 조건 열을 더하면(Equal·1·2 타입) 기존 NORMAL 행에 그 열 칸이 없다. 표 저장이 `INCOMPLETE_COND`(「조건 셀이 없다(무관이면 - 로 둔다)」)로 거부해 사용자가 행마다 `-` 를 넣어야 했다(룰 C10B1040, 「등급」 열). 1·2 타입 칸의 OP·값을 지운 칸(`{op:""}`)도 「모르는 op」로 거부했다
+- **Decision made**: 조건 칸이 비었으면 무관(`{"op":"NA"}`)으로 본다. 빈 칸 = 셀이 없거나, op 가 비고(Equal 열은 `=` 도) 값 칸(`left`·`right`·`list`·`expr`)이 모두 빈 칸이다(`RuleCellRules.emptyCondition` · 화면 `isEmptyCondCell`). 경계에서 채운다.
+  - 서버: `RuleSaveValidator` 가 셀 검사 전에 NORMAL 행의 빈·없는 조건 칸을 무관으로 채운다(TABLE·STORED·TEST_BODY). 표 저장은 채운 행을 원장에 쓴다. 열 설정 적용(`RuleColumnsService.updateCells`)은 새로 생기거나 셀을 비운 조건 열을 표시 타입과 상관없이 무관으로 채우고(전에는 Expression 만), 표시 타입 변경으로 새 타입에 맞지 않게 된 칸도 지우지 않고 무관으로 둔다
+  - 화면: 표를 불러올 때(`gridRowsFromStored`) 빈 조건 칸을 무관으로 채워 OP 칸에 `-` 를 보인다(Equal 열은 지금처럼 빈 칸). 1·2 타입 칸의 OP·값을 모두 지우면(범위 Delete 포함) 무관이 된다. base 대비 강조는 없는 칸과 무관 칸을 같게 본다
+  - 엔진·분석기(`RuleAnalysisInputMapper`·`ruleDefFromStored`·코퍼스)는 바꾸지 않는다 — 원장에 무관이 저장되어 들어온다. 판정 엔진은 원래 없는 조건 칸을 무관으로 판정한다
+  - 그대로 거부하는 것: op 만 고르고 값이 빈 칸(`TYPE_LITERAL`·`BOUND_EMPTY` 등), op 없이 값만 있는 칸(`OP_NOT_ALLOWED`). 조건 칸이 모두 빈 행은 이제 `INCOMPLETE_COND` 대신 `ALL_NA_ROW`(전부 무관 행) 오류다. `INCOMPLETE_COND` 검사(`RuleCompleteness`)는 채움을 거치지 않은 입력을 위한 방어로 남는다. 결과 칸 없음(`INCOMPLETE_RESULT`)은 그대로다
+- **Rationale**: 사용자 결정(2026-12-02, 「OP와 값에 아무것도 없으면 무관으로 인식하게 해줘」). Equal·Expression 열은 이미 빈 칸 = 무관이었고(2026-12-02 무관 체크 칸 없앰), 화면이 `-` 로 보이는 칸과 저장 형태가 어긋나지 않게 한다
+- **Reversible**: yes(채움을 지우면 된다. 이미 채워 저장한 `{"op":"NA"}` 칸은 뜻이 같다. DDL 없음)
+- **Source**: RuleCellRules·RuleSaveValidator·RuleColumnsService·RuleCompleteness, m-mdm decision-table grid-model.ts·diff.ts, RuleSaveValidatorTest·RuleCellRulesTest·RuleTableSaveCheckTest·RuleColumnsServiceTest·RuleValueTestServiceTest, grid-model.test.ts·decision-table-card.test.ts. 화면 기능설계서 `screens/ruleEdit` §5.3·§6.1·N-9
+
+## D-164 (2026-12-02T14:00:00Z)
+- **Phase**: fix(ruleEdit 의사결정표 — 코드 참조 저장 검사)
+- **Decision needed**: 열 설정에서 마루 코드를 건 열에 그 코드에 없는 값을 적어도 표가 저장됐다(사용자 제보 2026-12-02). 원인은 셋이다. (1) `CodeReferenceCheck` 는 조건 칸 값이 등록 시각 버전에 없으면 경고(`CODE_VALUE_MISSING`)만 했다(미래 적용 코드 때문). (2) 결과 Value 칸은 검사하지 않았다(D-160 근거 「결과 칸은 코드 참조 검사 대상이 아니다」). (3) 경고는 저장 응답에만 실려 표 카드 「검사」 접힌 칸 안 「서버 저장 검사」 줄에만 보이고, 다시 불러오면 사라진다. 코드 참조 해석(`ResolvedVar.maruCodeId`·`codeCateId`)은 맞았다 — 열 설정이 변수 `REF_CODE_ID` 에 쓰고 해석기가 먼저 읽는다
+- **Decision made**: 코드 변수 값은 그 마루 코드·카테고리(비면 BASE)에 있어야 저장한다.
+  - 어느 RELEASED 버전에서도 그 카테고리에 든 적이 없는 값 → 새 코드 `CODE_VALUE_UNKNOWN` 오류, 저장 거부(`룰 저장 거부: CODE_VALUE_UNKNOWN 행 r·열: 값 X 이(가) 마루 코드 Y 에 없다`). DRAFT·CANCELLED 버전에만 있는 값도 없는 값이다
+  - RELEASED 버전에는 있지만 등록 시각에 고른 버전(`MASTER` 와 같은 판정)에는 없는 값(미래 적용·지난 코드) → `CODE_VALUE_MISSING` 경고(그대로)
+  - 대상 칸: 조건 `=`·`<>`·IN·NOT IN 값, 결과 Value 칸 `val`(이번에 더함). 무관·빈 칸(D-163)·IS NULL·CONTAINS·INSTR·대소·구간·결과 식 칸은 보지 않는다. `CODE_IN` 카테고리 검사(`CODE_CATE_MISSING` 오류)는 그대로다
+  - 적용 지점은 지금과 같다: 표 저장(TABLE)·상신 검사(STORED). 열 설정 적용(COLUMNS)은 보지 않는다 — 허용 값(`AllowListCheck`)과 같다. 열 설정으로 코드를 건 뒤 기존 칸이 코드 밖이면 표 저장에서 거부된다
+  - 두 집합(등록 시각 버전 코드·RELEASED 전체 코드)은 `RuleCodeDomains.members` 가 원장을 한 번 읽어 푼다. 검사는 (마루 코드, 카테고리)마다 한 번 부른다. `ResolvedVar` 에 칸을 더하지 않는다
+  - 화면 검사(검사(화면))에는 넣지 않는다. 화면이 가진 목록(view `codeOptions`)은 view 시각에 적용 중인 코드뿐이라 미래 코드를 오류로 잘못 볼 수 있다. 화면 검사는 분석기만 돌린다(허용 값도 서버만 본다). 거부는 기존 경로(표 아래 `dt-save-rejected` 「표를 저장하지 못했습니다 … 룰 저장 거부: …」)로 보인다
+- **Rationale**: 사용자 결정(2026-12-02, 「없는 코드는 저장 때 잡아야 한다」). 경고만으로는 잘못된 코드가 원장에 남는다. 미래 적용 코드는 미리 룰을 만들 수 있어야 하므로 경고로 둔다
+- **Reversible**: yes(오류를 경고로 돌리면 된다. DDL 없음)
+- **Supersedes**: D-160 근거의 「조건 칸은 저장 때 경고만 하고, 결과 칸은 코드 참조 검사 대상이 아니다」 부분. D-160 본문은 그대로 둔다
+- **Source**: `common/rule/check/ledger/CodeReferenceCheck`·`LedgerCells.resultValues`·`common/rule/RuleCodeDomains.members`·`RuleSaveIssueCode.CODE_VALUE_UNKNOWN`, 시험 `CodeReferenceCheckTest`(lib)·`RuleLedgerChecksTest`(api). 화면 기능설계서 `screens/ruleEdit` §6.1·N-7·N-10

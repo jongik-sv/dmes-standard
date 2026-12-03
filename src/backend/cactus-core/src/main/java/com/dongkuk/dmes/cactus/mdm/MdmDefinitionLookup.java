@@ -225,7 +225,10 @@ public class MdmDefinitionLookup implements DefinitionLookup, CodeLookup, CodeEf
      * 도메인이 없으면 TEXT·STRING(DomainTestCaseRunner 와 같은 기본값). CODE 종류의 MASTER 식은 엔진 검증기가 codeRef 로 스스로 붙인다.
      */
     public static ColumnDefinition toColumnDefinition(MdmColumnMeta m, String table) {
-        DomainKind kind = m.domain() == null ? DomainKind.TEXT : parse(DomainKind.class, m.domain().domainKind(), DomainKind.TEXT);
+        // 코드 컬럼(D-162)은 도메인 없이 컬럼 참조 칸으로 마루 코드를 가리킨다 — 엔진이 MASTER 식을 붙이는 CODE 종류로 넘긴다
+        DomainKind kind = m.codeRef() != null && m.codeRef().maruCodeId() != null && !m.codeRef().maruCodeId().isBlank()
+                ? DomainKind.CODE
+                : m.domain() == null ? DomainKind.TEXT : parse(DomainKind.class, m.domain().domainKind(), DomainKind.TEXT);
         DataType type = parse(DataType.class, m.dataType(), DataType.STRING);
         return new ColumnDefinition(table, m.physName(), kind, type, m.scale(), m.required(),
                 m.stdExpr() == null ? null : m.stdExpr().text(),

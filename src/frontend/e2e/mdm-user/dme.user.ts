@@ -389,13 +389,9 @@ async function varIdOf(page: Page, label: string): Promise<number> {
   return Number((await head.getAttribute("data-testid"))!.replace("dt-var-header-", ""));
 }
 
-/** Equal 조건 칸 — 새 행은 무관(NA)이라 값 칸이 잠겨 있다. 무관을 끄고 값을 넣는다. */
+/** Equal 조건 칸 — 새 행은 무관(NA, 빈 칸)이다. 값 칸에 바로 넣으면 = 조건이 된다(2026-12-02 무관 체크 칸 없앰). */
 async function dtEqual(page: Page, rowId: number, varId: number, value: string) {
-  const na = tid(page, `dt-na-${rowId}-${varId}`);
-  await expect(na).toBeChecked();
-  // 제어 체크박스라 표 상태가 다시 그려진 뒤에 풀린다 — 사용자처럼 한 번 누르고 결과를 기다린다.
-  await na.click();
-  await expect(na, "무관 체크를 풀 수 있어야 한다").not.toBeChecked();
+  await expect(tid(page, `dt-na-${rowId}-${varId}`), "무관 체크 칸은 없다").toHaveCount(0);
   await dtEdit(page, rowId, `c${varId}_left`, value);
 }
 
@@ -1036,9 +1032,10 @@ test.describe("A 룰 등록·편집·확정", () => {
     await expect(tid(page, `dt-var-header-${vThk}`)).toContainText("Number");
     await expect(tid(page, `dt-var-header-${vSurf}`)).toContainText("Equal");
     await expect(tid(page, `dt-var-header-${vGrd}`)).toContainText("상수");
-    for (const h of ["OP", "하한", "상한", "무관", "값"]) {
+    for (const h of ["OP", "하한", "상한", "값"]) {
       await expect(dtGrid(page).locator(".ag-header-cell-text").filter({ hasText: new RegExp(`^${h}$`) }).first(), h).toBeVisible();
     }
+    await expect(dtGrid(page).locator(".ag-header-cell-text").filter({ hasText: /^무관$/ }), "무관 체크 칸은 없다").toHaveCount(0);
     // 적용한 열은 발급된 var_id 키로 다시 그려진다.
     await openColumns(page);
     await expect(tid(page, "col-dirty")).toHaveCount(0);

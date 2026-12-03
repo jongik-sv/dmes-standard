@@ -9,6 +9,7 @@ import { EVAL_TS, RESERVED_CONSTANTS, RESERVED_PREFIX } from "@/evalex";
 import { normVer } from "@/shell/version-format";
 
 import type { ExprSlot } from "../../api";
+import { isRangeOp } from "../../decision-table/ops";
 import type { HitPolicyCode, ResolvedVar, RuleEditView, StoredDispType, StoredRow, VarCandidate } from "../../types";
 
 type DataTypeCode = "BOOLEAN" | "NUMBER" | "STRING" | "DATE";
@@ -31,10 +32,16 @@ export interface ColumnDraftRow {
   domainType: DataTypeCode | null;
   /** 도메인 이름 — 도메인 칸 표시용(화면 전용, 저장하지 않는다). */
   domainName: string | null;
+  /** 코드 참조 마루 코드 ID(D-162, 저장 원값) — 비면 ""(코드 변수 아님). 도메인·허용 값과 배타, 값 타입은 STRING. */
+  refCodeId: string;
+  /** 코드 참조 카테고리(저장 원값) — 비면 ""(BASE). */
+  refCateId: string;
   resGrp: string;
   grpCond: string;
   collectAgg: string;
   prioList: string[];
+  /** 허용 값(2026-12-02) — 도메인 없이 칸에서 고를 값 목록. 비면 제한 없음. */
+  allowList: string[];
   description: string;
   /** 산출 룰 결과 식(그 열의 결과 셀에 반영한다). */
   expr: string;
@@ -77,7 +84,9 @@ export const COLUMN_RULES: readonly ColumnRule[] = [
   { code: "DISP_TYPE", serverMessage: "표시 타입은 " },
   { code: "DERIVE_NO_COND", serverMessage: "산출 룰에는 조건 열을 둘 수 없습니다" },
   { code: "DERIVE_EXPR_ONLY", serverMessage: "산출 룰의 결과 열은 식(Expression)이어야 합니다" },
-  { code: "GRP_RESULT_ONLY", serverMessage: "그룹과 열 조건은 결과 열에만 둡니다" },
+  { code: "GRP_RESULT_ONLY", serverMessage: "그룹은 결과 열에만 둡니다" },
+  { code: "CALC_EXPR_COLUMN", serverMessage: "Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다" },
+  { code: "CALC_TYPE", serverMessage: "계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다" },
   { code: "EXPR_DERIVE_ONLY", serverMessage: "결과 식은 산출 룰의 결과 열에만 둡니다" },
   { code: "RESULT_TYPE_REQUIRED", serverMessage: "결과 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다" },
   { code: "EXPR_LABEL", serverMessage: "Expression 조건 열은 표시명이 필수입니다" },
@@ -96,9 +105,25 @@ export const COLUMN_RULES: readonly ColumnRule[] = [
   { code: "GRP_DEFAULT_LAST", serverMessage: "의 기본 열은 그룹의 마지막 순서여야 합니다" },
   { code: "GRP_NAME_CLASH", serverMessage: "과(와) 같은 그룹 밖 결과 변수명이 있습니다" },
   { code: "GRP_COND_REF", serverMessage: "열 조건의 참조 변수가 컬럼 사전·앞 룰 결과에 없습니다" },
+  { code: "CALC_NAME_DICT", serverMessage: "계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다" },
+  { code: "CALC_NAME_DUP", serverMessage: "계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다" },
+  { code: "CALC_ORDER", serverMessage: "계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다" },
+  { code: "CALC_RESULT_REF", serverMessage: "계산식은 이 룰의 결과 변수를 참조할 수 없습니다" },
+  { code: "CALC_REF", serverMessage: "계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다" },
   { code: "DERIVE_NO_ROWS", serverMessage: "산출 룰에는 결과 식을 둘 NORMAL 행이 없습니다" },
   { code: "DERIVE_SELF_REF", serverMessage: "결과 식은 자기 자신·뒤 순서의 결과 변수를 참조할 수 없습니다" },
   { code: "EXPR_PARSE", serverMessage: "식을 파싱할 수 없습니다" },
+  { code: "ALLOW_EXPR", serverMessage: "Expression 열에는 허용 값을 둘 수 없습니다" },
+  { code: "ALLOW_DOMAIN", serverMessage: "도메인이 있는 열에는 허용 값을 둘 수 없습니다" },
+  { code: "ALLOW_BOOLEAN", serverMessage: "BOOLEAN 열은 TRUE·FALSE 만 고르므로 허용 값을 두지 않습니다" },
+  { code: "ALLOW_NUMBER", serverMessage: "허용 값이 숫자가 아닙니다" },
+  { code: "ALLOW_PATTERN", serverMessage: "허용 값에는 % · _ 를 쓸 수 없습니다" },
+  { code: "ALLOW_DUP", serverMessage: "허용 값이 겹칩니다" },
+  { code: "CODE_CATE_ONLY", serverMessage: "카테고리는 마루 코드와 함께 둡니다" },
+  { code: "CODE_EXPR", serverMessage: "Expression 조건 열에는 마루 코드를 둘 수 없습니다" },
+  { code: "CODE_DOMAIN", serverMessage: "마루 코드와 도메인은 함께 둘 수 없습니다" },
+  { code: "CODE_TYPE", serverMessage: "마루 코드가 있는 열의 값 타입은 STRING 입니다" },
+  { code: "ALLOW_CODE", serverMessage: "마루 코드가 있는 열에는 허용 값을 둘 수 없습니다" },
 ];
 
 const MESSAGE = Object.fromEntries(COLUMN_RULES.map((r) => [r.code, r.serverMessage])) as Record<string, string>;
@@ -155,10 +180,13 @@ export function draftFromView(view: RuleEditView): ColumnDraftRow[] {
       dataType: m ? (m.dataType ?? null) : v.typeSource === "DECLARED" ? v.dataType : null,
       domainType: domainId != null ? v.dataType : null,
       domainName: domainId != null ? (v.domainName ?? null) : null,
+      refCodeId: m?.refCodeId ?? "",
+      refCateId: m?.refCateId ?? "",
       resGrp: m?.resGrp ?? "",
       grpCond: m?.grpCond ?? "",
       collectAgg: m?.collectAgg ?? "",
       prioList: m?.prioList ?? [],
+      allowList: m?.allowList ?? [],
       description: v.description ?? "",
       expr: derive ? String(firstCells[String(v.varId)]?.expr ?? "") : "",
       deleted: false,
@@ -178,20 +206,23 @@ export function newColumn(kind: "COND" | "RESULT", key: string): ColumnDraftRow 
     dataType: null,
     domainType: null,
     domainName: null,
+    refCodeId: "",
+    refCateId: "",
     resGrp: "",
     grpCond: "",
     collectAgg: "",
     prioList: [],
+    allowList: [],
     description: "",
     expr: "",
     deleted: false,
   };
 }
 
-/** 칸 편집을 반영한 줄 — Expression 조건 열이 되면 변수 칸을 비운다(식은 행 칸마다 적는다, 2026-09-28). */
+/** 칸 편집을 반영한 줄 — Expression 조건 열이 되면 변수 칸·열 조건(계산식)을 비운다(식은 행 칸마다 적는다, 2026-09-28·D-161). */
 export function patchColumn(row: ColumnDraftRow, change: Partial<ColumnDraftRow>): ColumnDraftRow {
   const next = { ...row, ...change };
-  return isExprCondColumn(next) && next.varName !== "" ? { ...next, varName: "" } : next;
+  return isExprCondColumn(next) && (next.varName !== "" || next.grpCond !== "") ? { ...next, varName: "", grpCond: "" } : next;
 }
 
 /** 새 열을 자기 묶음의 끝에 넣는다(조건 열은 마지막 조건 열 뒤, 결과 열은 맨 끝). */
@@ -203,15 +234,17 @@ export function addColumn(rows: ColumnDraftRow[], kind: "COND" | "RESULT", key: 
   return [...rows.slice(0, at), fresh, ...rows.slice(at)];
 }
 
-/** 같은 묶음(조건/결과) 안의 이웃과 자리를 바꾼다 — 묶음 경계는 넘지 못한다. seq 는 배열 순서다. */
-export function moveColumn(rows: ColumnDraftRow[], key: string, dir: -1 | 1): { rows: ColumnDraftRow[]; moved: boolean } {
-  const at = rows.findIndex((r) => r.key === key);
-  if (at < 0) return { rows, moved: false };
-  const to = at + dir;
-  if (to < 0 || to >= rows.length || rows[to].varKind !== rows[at].varKind) return { rows, moved: false };
-  const next = [...rows];
-  [next[at], next[to]] = [next[to], next[at]];
-  return { rows: next, moved: true };
+/**
+ * 행 끌기(드래그) 결과 순서를 반영한다. keys = 그리드가 넘긴 끈 뒤의 행 key 순서(없는 key 는 무시, 빠진 행은 뒤에 그대로).
+ * 조건 열은 늘 결과 열 앞이다 — 묶음 경계를 넘겨 놓아도 조건은 조건끼리, 결과는 결과끼리 끈 순서만 남긴다.
+ */
+export function reorderColumns(rows: ColumnDraftRow[], keys: (string | number)[]): ColumnDraftRow[] {
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const keySet = new Set(keys.map(String));
+  const ordered = keys.map((k) => byKey.get(String(k))).filter((r): r is ColumnDraftRow => !!r);
+  const all = [...ordered, ...rows.filter((r) => !keySet.has(r.key))];
+  // 순서가 그대로여도 새 배열을 돌려준다 — 그리드가 끈 자리에 그려 둔 행을 데이터 순서로 되돌려 그리게 한다(변경 여부는 내용 비교라 그대로다).
+  return [...all.filter((r) => r.varKind === "COND"), ...all.filter((r) => r.varKind !== "COND")];
 }
 
 /** 저장 안 한 변경 여부 — baseline 과 다르면 dirty. */
@@ -273,9 +306,20 @@ function isReservedName(name: string): boolean {
   return RESERVED_UPPER.has(upper) || upper === EVAL_TS || name.startsWith(RESERVED_PREFIX);
 }
 
-/** 도메인 또는 기본 타입으로 선언한 값 타입. */
+/** 도메인·마루 코드(STRING) 또는 기본 타입으로 선언한 값 타입. */
 function declaredType(row: ColumnDraftRow): DataTypeCode | null {
-  return row.domainId != null ? row.domainType : row.dataType;
+  if (row.domainId != null) return row.domainType;
+  return hasCodeRef(row) ? "STRING" : row.dataType;
+}
+
+/** 코드 변수(D-162) — 마루 코드를 적은 열. */
+export function hasCodeRef(row: Pick<ColumnDraftRow, "refCodeId">): boolean {
+  return nonEmpty(row.refCodeId) != null;
+}
+
+/** 값 타입을 선언했는가 — 도메인·기본 타입·마루 코드(서버 `domainId·dataType·refCodeId` 중 하나). */
+function typed(row: ColumnDraftRow): boolean {
+  return row.domainId != null || row.dataType != null || hasCodeRef(row);
 }
 
 function known(ctx: ColumnDraftContext, name: string): boolean {
@@ -290,6 +334,11 @@ function nonEmpty(v: string | null | undefined): string | null {
 /** 행 칸마다 식을 적는 조건 열 — 변수 칸이 비고 표시명으로 가리킨다(06:1011). */
 export function isExprCondColumn(row: Pick<ColumnDraftRow, "varKind" | "dispType">): boolean {
   return row.varKind === "COND" && row.dispType === "Expression";
+}
+
+/** 계산식 조건 열(D-161) — Expression 이 아닌 조건 열에 열 조건이 있다. 열 조건이 그 열 값을 계산하는 식이다. */
+export function isCalcDraftColumn(row: Pick<ColumnDraftRow, "varKind" | "dispType" | "grpCond">): boolean {
+  return row.varKind === "COND" && row.dispType !== "Expression" && nonEmpty(row.grpCond) != null;
 }
 
 /** 검사 문구·알림에 쓰는 열 이름 — 서버 `nameOf` 와 같다(변수 칸 → 표시명 → "Expression 열"). */
@@ -322,11 +371,13 @@ function checkRow(row: ColumnDraftRow, ctx: ColumnDraftContext, out: (code: stri
   if (!disps.includes(row.dispType)) out("DISP_TYPE", `표시 타입은 ${disps.join("·")} 중 하나여야 합니다: ${row.dispType}`);
   if (derive && cond) out("DERIVE_NO_COND", `산출 룰에는 조건 열을 둘 수 없습니다: ${name}`);
   if (derive && row.dispType !== "Expression") out("DERIVE_EXPR_ONLY", `산출 룰의 결과 열은 식(Expression)이어야 합니다: ${name}`);
-  if (cond && (nonEmpty(row.resGrp) != null || nonEmpty(row.grpCond) != null)) {
-    out("GRP_RESULT_ONLY", `그룹과 열 조건은 결과 열에만 둡니다: ${name}`);
+  if (cond && nonEmpty(row.resGrp) != null) out("GRP_RESULT_ONLY", `그룹은 결과 열에만 둡니다: ${name}`);
+  if (exprColumn && nonEmpty(row.grpCond) != null) out("CALC_EXPR_COLUMN", `Expression 조건 열에는 계산식(열 조건)을 둘 수 없습니다: ${name}`);
+  if (isCalcDraftColumn(row) && !typed(row)) {
+    out("CALC_TYPE", `계산식 조건 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: ${name}`);
   }
   if (nonEmpty(row.expr) != null && !derive) out("EXPR_DERIVE_ONLY", `결과 식은 산출 룰의 결과 열에만 둡니다: ${name}`);
-  if (!cond && row.domainId == null && row.dataType == null) {
+  if (!cond && !typed(row)) {
     out("RESULT_TYPE_REQUIRED", `결과 열은 값 타입(도메인 또는 기본 타입)을 선언해야 합니다: ${name}`);
   }
   if (exprColumn && nonEmpty(row.label) == null) out("EXPR_LABEL", `Expression 조건 열은 표시명이 필수입니다: ${name}`);
@@ -339,6 +390,16 @@ function checkRow(row: ColumnDraftRow, ctx: ColumnDraftContext, out: (code: stri
   }
   if (row.prioList.length > 0 && ctx.hitPolicy !== "PRIORITY") out("PRIO_PRIORITY", `순위는 PRIORITY 적중 정책의 결과 열에만 둡니다: ${name}`);
   if (cond && !exprColumn && varName != null && isReservedName(varName)) out("RESERVED_NAME", `쓸 수 없는 변수명입니다(EvalEx 상수·예약어): ${name}`);
+  // 코드 참조 모양(D-162) — 서버 checkCodeRefShape 와 같은 순서·문구. 원장 존재는 서버만 본다.
+  if (!hasCodeRef(row)) {
+    if (nonEmpty(row.refCateId) != null) out("CODE_CATE_ONLY", `카테고리는 마루 코드와 함께 둡니다: ${name}`);
+  } else if (exprColumn) {
+    out("CODE_EXPR", `Expression 조건 열에는 마루 코드를 둘 수 없습니다: ${name}`);
+  } else if (row.domainId != null) {
+    out("CODE_DOMAIN", `마루 코드와 도메인은 함께 둘 수 없습니다: ${name}`);
+  } else if (row.dataType != null && row.dataType !== "STRING") {
+    out("CODE_TYPE", `마루 코드가 있는 열의 값 타입은 STRING 입니다: ${name}`);
+  }
 }
 
 /** 초안 전체 검사 — 줄별 검사 뒤 남은 열(삭제 제외)에 대한 타입·이름·그룹·산출 식 검사. */
@@ -360,7 +421,8 @@ export function checkColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
   // 타입 해석 — 프로그램 변수(사전·앞 룰 결과 아님)는 값 타입 선언이 필수(서버 resolveTypes 와 같은 판정).
   for (const row of kept) {
     const name = nonEmpty(row.varName);
-    if (row.varKind === "COND" && row.dispType !== "Expression" && name != null && !known(ctx, name) && row.domainId == null && row.dataType == null) {
+    const plainCond = row.varKind === "COND" && row.dispType !== "Expression" && !isCalcDraftColumn(row);
+    if (plainCond && name != null && !known(ctx, name) && !typed(row)) {
       push(row.key, "PROG_TYPE", `프로그램 변수는 값 타입을 선언해야 합니다(사전 물리명이 아니면 도메인·기본 타입 필수): ${name}`);
     }
     // 식 파싱 오류는 서버 응답 문구 그대로 거부 사유가 된다(화면은 식을 파싱하지 않는다).
@@ -369,6 +431,8 @@ export function checkColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
       if (parsed?.error) push(row.key, "EXPR_PARSE", parsed.error);
     }
   }
+
+  for (const row of kept) checkAllowList(row, ctx, push);
 
   // 결과 변수명 유일.
   const names = new Set<string>();
@@ -380,14 +444,68 @@ export function checkColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
   }
 
   checkGroups(kept, ctx, push);
+  checkCalcColumns(kept, ctx, push);
   if (derive) checkDerive(kept, ctx, push);
   return { byKey, rejects };
 }
 
-/** 행이 가진 식 칸(slot, 텍스트) — 서버 파싱 호출 대상. 조건 열에는 식 칸이 없다(변수 칸은 이름만, 2026-09-28). */
+const ALLOW_NUMBER = /^[+-]?\d+(\.\d+)?$/;
+
+/** 허용 값 비교 — NUMBER 는 값으로(1.0 = 1), 그 밖은 글자 그대로. 서버 `RuleAllowLists.contains` 와 같다. */
+export function allowListHas(allowed: readonly string[], value: string, dataType: string | null | undefined): boolean {
+  if (dataType === "NUMBER") {
+    const v = Number(value);
+    return ALLOW_NUMBER.test(value.trim()) && allowed.some((a) => ALLOW_NUMBER.test(a.trim()) && Number(a) === v);
+  }
+  return allowed.includes(value);
+}
+
+/** 셀 하나에서 허용 값과 견줄 값 — 서버 `AllowListCheck`(조건: =·대소·구간 경계·IN·NOT IN 목록, 결과: val). */
+export function allowCheckedValues(cell: Record<string, unknown> | undefined, varKind: "COND" | "RESULT"): string[] {
+  if (!cell) return [];
+  const s = (x: unknown) => (x == null ? "" : String(x).trim());
+  if (varKind === "RESULT") return s(cell.val) ? [s(cell.val)] : [];
+  const op = s(cell.op);
+  if (["EQ", "NE", "LT", "LE", "GT", "GE"].includes(op)) return s(cell.left) ? [s(cell.left)] : [];
+  if (op.includes("변수")) return [s(cell.left), s(cell.right)].filter((x) => x !== "");
+  if ((op === "IN" || op === "NOT_IN") && Array.isArray(cell.list)) return cell.list.map(s).filter((x) => x !== "");
+  return [];
+}
+
+/**
+ * 허용 값 검사 — 서버 `checkAllowLists` 와 같은 거부(Expression·도메인·마루 코드·BOOLEAN·숫자 아님·패턴 글자·겹침). 사전 컬럼의 도메인·코드 참조는 서버만 안다.
+ * 저장된 행에 목록 밖 값이 있으면 경고만 한다 — 열 설정은 저장되고 표 저장이 그 칸을 막는다(AllowListCheck).
+ */
+function checkAllowList(row: ColumnDraftRow, ctx: ColumnDraftContext, push: Push): void {
+  if (row.allowList.length === 0) return;
+  const name = columnTitle(row);
+  if (row.dispType === "Expression") return push(row.key, "ALLOW_EXPR", `Expression 열에는 허용 값을 둘 수 없습니다: ${name}`);
+  if (row.domainId != null) return push(row.key, "ALLOW_DOMAIN", `도메인이 있는 열에는 허용 값을 둘 수 없습니다(도메인 값을 씁니다): ${name}`);
+  if (hasCodeRef(row)) return push(row.key, "ALLOW_CODE", `마루 코드가 있는 열에는 허용 값을 둘 수 없습니다(코드 목록을 씁니다): ${name}`);
+  const dataType = row.dataType ?? "STRING";
+  if (dataType === "BOOLEAN") return push(row.key, "ALLOW_BOOLEAN", `BOOLEAN 열은 TRUE·FALSE 만 고르므로 허용 값을 두지 않습니다: ${name}`);
+  const seen: string[] = [];
+  for (const value of row.allowList) {
+    if (dataType === "NUMBER" && !ALLOW_NUMBER.test(value)) return push(row.key, "ALLOW_NUMBER", `허용 값이 숫자가 아닙니다: ${name} — ${value}`);
+    if (dataType !== "NUMBER" && (value.includes("%") || value.includes("_"))) {
+      return push(row.key, "ALLOW_PATTERN", `허용 값에는 % · _ 를 쓸 수 없습니다(= 칸의 패턴 글자): ${name} — ${value}`);
+    }
+    if (allowListHas(seen, value, dataType)) return push(row.key, "ALLOW_DUP", `허용 값이 겹칩니다: ${name} — ${value}`);
+    seen.push(value);
+  }
+  if (row.varId == null) return;
+  let out = 0;
+  for (const stored of ctx.storedRows) {
+    const cell = cellsOf(stored)[String(row.varId)];
+    if (allowCheckedValues(cell, row.varKind).some((v) => !allowListHas(row.allowList, v, dataType))) out++;
+  }
+  if (out > 0) push(row.key, "ALLOW_OUT", `허용 값 밖의 칸이 ${out}개 행에 있습니다 — 표에서 고쳐야 표를 저장할 수 있습니다: ${name}`, "WARN");
+}
+
+/** 행이 가진 식 칸(slot, 텍스트) — 서버 파싱 호출 대상. 조건 열 변수 칸은 이름만(2026-09-28), 식은 계산식 열의 열 조건(D-161). */
 export function exprsOf(row: ColumnDraftRow): Array<[ExprSlot, string]> {
   const out: Array<[ExprSlot, string]> = [];
-  if (row.varKind === "RESULT" && nonEmpty(row.grpCond)) out.push(["RULE_GRP_COND", row.grpCond.trim()]);
+  if ((row.varKind === "RESULT" || isCalcDraftColumn(row)) && nonEmpty(row.grpCond)) out.push(["RULE_GRP_COND", row.grpCond.trim()]);
   if (row.varKind === "RESULT" && nonEmpty(row.expr)) out.push(["RULE_RESULT_EXPR", row.expr.trim()]);
   return out;
 }
@@ -442,6 +560,42 @@ function checkGroups(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push
   }
 }
 
+/**
+ * 계산식 조건 열(D-161) — 서버 `checkCalcColumns` 와 같은 판정. 이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다(대소문자 무시).
+ * 참조는 서버 파싱 결과(refVars)로 본다 — 위쪽 계산식 열·이 룰의 이름 조건 열·사전·앞 룰 결과만 허용하고, 파싱 전이면 판정을 미룬다.
+ */
+function checkCalcColumns(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push): void {
+  const upper = (s: string) => s.toUpperCase();
+  const knownUpper = new Set(ctx.candidates.map((c) => upper(c.name)));
+  const conds = kept.filter((r) => r.varKind === "COND");
+  const inputs = new Set(conds.filter((r) => !isCalcDraftColumn(r) && nonEmpty(r.varName) != null).map((r) => upper(r.varName.trim())));
+  const results = new Set<string>();
+  for (const r of kept) {
+    if (r.varKind !== "RESULT") continue;
+    if (nonEmpty(r.varName) != null) results.add(upper(r.varName.trim()));
+    if (nonEmpty(r.resGrp) != null) results.add(upper(r.resGrp.trim()));
+  }
+  conds.forEach((row, i) => {
+    const name = nonEmpty(row.varName);
+    if (!isCalcDraftColumn(row) || name == null) return;
+    if (knownUpper.has(upper(name))) push(row.key, "CALC_NAME_DICT", `계산식 조건 열의 변수명이 컬럼 사전·앞 룰 결과의 이름과 겹칩니다: ${name}`);
+    if (kept.some((o) => o !== row && nonEmpty(o.varName) != null && upper(o.varName.trim()) === upper(name))) {
+      push(row.key, "CALC_NAME_DUP", `계산식 조건 열의 변수명이 다른 열의 변수명과 겹칩니다: ${name}`);
+    }
+    const refVars = ctx.parsed[parsedKey("RULE_GRP_COND", row.grpCond.trim())]?.refVars;
+    if (!refVars) return;
+    for (const ref of refVars) {
+      const at = conds.findIndex((c) => isCalcDraftColumn(c) && upper(c.varName.trim()) === upper(ref));
+      if (at >= i) {
+        push(row.key, "CALC_ORDER", `계산식은 자기 자신·뒤 순서의 계산식 열을 참조할 수 없습니다: ${ref} in ${name}`);
+      } else if (at < 0 && !inputs.has(upper(ref))) {
+        if (results.has(upper(ref))) push(row.key, "CALC_RESULT_REF", `계산식은 이 룰의 결과 변수를 참조할 수 없습니다: ${ref} in ${name}`);
+        else if (!knownUpper.has(upper(ref))) push(row.key, "CALC_REF", `계산식의 참조 변수가 컬럼 사전·앞 룰 결과·이 룰의 조건 변수에 없습니다: ${ref}`);
+      }
+    }
+  });
+}
+
 function checkDerive(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push): void {
   const results = kept.filter((r) => r.varKind === "RESULT");
   if (!results.some((r) => nonEmpty(r.expr) != null)) return;
@@ -467,7 +621,8 @@ function checkDerive(kept: ColumnDraftRow[], ctx: ColumnDraftContext, push: Push
 export type ColumnNotice =
   // naFill — Expression 조건 열은 서버가 NORMAL 행을 무관({op:"NA"})으로 채운다(식을 적은 행만 조건이 걸린다, 2026-09-28).
   | { kind: "NEW_COL"; varName: string; count: number; naFill?: true }
-  | { kind: "CELLS_CLEARED"; varName: string; count: number; naFill?: true }
+  // partial — op 칸 표시 타입끼리(Equal · 1 · 2) 바꿔 새 타입에 맞지 않는 칸만 비운다(나머지는 그대로, 2026-12-02).
+  | { kind: "CELLS_CLEARED"; varName: string; count: number; naFill?: true; partial?: true }
   | { kind: "COL_DELETED"; varName: string; count: number };
 
 export type ApplyResult =
@@ -476,6 +631,27 @@ export type ApplyResult =
 
 function cellCount(rows: StoredRow[], varId: number): number {
   return rows.filter((r) => r.rowKind === "NORMAL" && cellsOf(r)[String(varId)] !== undefined).length;
+}
+
+/** op 로 칸을 적는 조건 표시 타입 — 서로 바꿀 때 새 타입에 맞는 칸은 서버가 그대로 둔다(RuleCellRules.fitsDispType 와 같다). */
+const OP_DISPS = new Set<string>(["Equal", "1", "2"]);
+
+/** 조건 칸이 표시 타입의 op 자리에 맞는가 — Equal 은 = · 무관, 1 은 구간 op 밖, 2 는 모두. */
+export function fitsDispType(disp: string, cell: Record<string, unknown> | undefined): boolean {
+  const op = typeof cell?.op === "string" ? cell.op : undefined;
+  if (op === undefined || !OP_DISPS.has(disp)) return false;
+  if (disp === "Equal") return op === "EQ" || op === "NA";
+  if (disp === "1") return !isRangeOp(op);
+  return true;
+}
+
+/** 표시 타입을 바꾸면 비워지는 칸 수 — 새 타입에 맞지 않는 칸만 센다. */
+function unfitCount(rows: StoredRow[], varId: number, disp: string): number {
+  return rows.filter((r) => {
+    if (r.rowKind !== "NORMAL") return false;
+    const cell = cellsOf(r)[String(varId)];
+    return cell !== undefined && !fitsDispType(disp, cell);
+  }).length;
 }
 
 function lineOf(row: ColumnDraftRow, tempId: number): Record<string, unknown> {
@@ -488,10 +664,13 @@ function lineOf(row: ColumnDraftRow, tempId: number): Record<string, unknown> {
     label: nonEmpty(row.label),
     domainId: row.domainId,
     dataType: row.dataType,
+    refCodeId: nonEmpty(row.refCodeId),
+    refCateId: nonEmpty(row.refCodeId) == null ? null : nonEmpty(row.refCateId),
     resGrp: cond ? null : nonEmpty(row.resGrp),
-    grpCond: cond ? null : nonEmpty(row.grpCond),
+    grpCond: cond && !isCalcDraftColumn(row) ? null : nonEmpty(row.grpCond),
     collectAgg: nonEmpty(row.collectAgg),
     prioList: row.prioList.length > 0 ? row.prioList : null,
+    allowList: row.allowList.length > 0 ? row.allowList : null,
     description: nonEmpty(row.description),
     expr: nonEmpty(row.expr),
     deleted: row.deleted ? true : null,
@@ -523,8 +702,17 @@ export function applyColumnDraft(rows: ColumnDraftRow[], ctx: ColumnDraftContext
     if (row.deleted) {
       notices.push({ kind: "COL_DELETED", varName: columnTitle(row), count: cellCount(ctx.storedRows, row.varId) });
     } else if (old && (old.dispType !== row.dispType || (row.varKind === "COND" && old.varName !== row.varName))) {
-      const count = cellCount(ctx.storedRows, row.varId);
-      if (count > 0) notices.push({ kind: "CELLS_CLEARED", varName: columnTitle(row), count, ...(isExprCondColumn(row) ? { naFill: true as const } : {}) });
+      const renamed = row.varKind === "COND" && old.varName !== row.varName;
+      const partial = !renamed && row.varKind === "COND" && OP_DISPS.has(old.dispType) && OP_DISPS.has(row.dispType);
+      const count = partial ? unfitCount(ctx.storedRows, row.varId, row.dispType) : cellCount(ctx.storedRows, row.varId);
+      if (count > 0)
+        notices.push({
+          kind: "CELLS_CLEARED",
+          varName: columnTitle(row),
+          count,
+          ...(isExprCondColumn(row) ? { naFill: true as const } : {}),
+          ...(partial ? { partial: true as const } : {}),
+        });
     }
   }
   return { ok: true, request, notices };

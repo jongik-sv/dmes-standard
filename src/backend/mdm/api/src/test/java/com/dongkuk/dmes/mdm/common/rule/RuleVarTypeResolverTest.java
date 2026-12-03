@@ -37,7 +37,6 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
     JdbcTemplate jdbc;
 
     long thk;
-    long code;
     long date;
     long lenChild;
 
@@ -59,9 +58,6 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
         t.setScale(2);
         t.setDescription("두께 도메인");
         thk = domainRepository.save(t).getDomainId();
-        MdmDomain c = new MdmDomain("표면등급코드", "표면등급코드", "CODE", "STRING");
-        c.setMaruCodeId("SURF_GRD_CD");
-        code = domainRepository.save(c).getDomainId();
         MdmDomain d = new MdmDomain("일자8", "일자8", "DATE", "STRING");
         d.setLength(8);
         date = domainRepository.save(d).getDomainId();
@@ -77,8 +73,13 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
         thkCol.setLabelLong("코일 두께(mm)");
         thkCol.setDescription("코일 두께 설명");
         columnRepository.save(thkCol);
-        MdmColumn surf = new MdmColumn("표면 등급", "SURF_GRD", code);
+        // 컬럼의 마루 코드 참조(D-162) — 도메인 없이 REF_KIND='CODE'
+        MdmColumn surf = new MdmColumn("표면 등급", "SURF_GRD", null);
         surf.setLabelLong("표면 등급");
+        surf.setDataType("STRING");
+        surf.setRefKind("CODE");
+        surf.setRefTarget("SURF_GRD_CD");
+        surf.setRefCateId("COATING");
         columnRepository.save(surf);
         columnRepository.save(new MdmColumn("생산 일자", "PROD_DT", date));
         columnRepository.save(new MdmColumn("코일 길이", "COIL_LEN", lenChild));
@@ -123,7 +124,7 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
 
     @Test
     void 컬럼_사전의_NUMBER_도메인은_scale_을_싣고_라벨과_설명을_채운다() {
-        assertEquals(new ResolvedVar(1, "COND", "2", 1, "COIL_THK", false, "두께", "NUMBER", 2, false, null, thk, "두께", "COLUMN",
+        assertEquals(new ResolvedVar(1, "COND", "2", 1, "COIL_THK", false, "두께", "NUMBER", 2, false, null, null, thk, "두께", "COLUMN",
                 "코일 두께 설명"), one(cond(1, "2", "COIL_THK")));
     }
 
@@ -141,9 +142,9 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 코드_도메인은_maruCodeId_를_싣고_라벨은_중간명이_없으면_긴_이름이다() {
-        assertEquals(new ResolvedVar(2, "COND", "1", 2, "SURF_GRD", false, "표면 등급", "STRING", null, false, "SURF_GRD_CD", code,
-                "표면등급코드", "COLUMN", null), one(cond(2, "1", "SURF_GRD")));
+    void 컬럼의_코드_참조는_마루_코드와_카테고리를_싣고_라벨은_중간명이_없으면_긴_이름이다() {
+        assertEquals(new ResolvedVar(2, "COND", "1", 2, "SURF_GRD", false, "표면 등급", "STRING", null, false, "SURF_GRD_CD", "COATING", null,
+                null, "COLUMN", null), one(cond(2, "1", "SURF_GRD")));
     }
 
     @Test
@@ -174,7 +175,7 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
 
     @Test
     void 앞_룰의_최신_RELEASED_결과_변수에서_타입을_가져온다() {
-        assertEquals(new ResolvedVar(5, "COND", "1", 5, "QLTY_GRD", false, null, "NUMBER", 2, false, null, thk, "두께", "RULE_RESULT", null),
+        assertEquals(new ResolvedVar(5, "COND", "1", 5, "QLTY_GRD", false, null, "NUMBER", 2, false, null, null, thk, "두께", "RULE_RESULT", null),
                 one(cond(5, "1", "QLTY_GRD")));
     }
 
@@ -201,15 +202,21 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void 선언한_DOMAIN_ID_는_그_도메인으로_푼다() {
+    void 변수의_코드_참조는_STRING_DECLARED_이고_카테고리가_비면_BASE_다() {
         MdmRuleVar v = new MdmRuleVar("SELF_RULE", SELF_VER, 9, "RESULT", 1);
         v.setDispType("Value");
         v.setVarName("OUT_GRD");
-        v.setDomainId(code);
+        v.setRefCodeId("SURF_GRD_CD");
         v.setLabel("판정");
         v.setDescription("결과 설명");
-        assertEquals(new ResolvedVar(9, "RESULT", "Value", 1, "OUT_GRD", false, "판정", "STRING", null, false, "SURF_GRD_CD", code,
-                "표면등급코드", "DECLARED", "결과 설명"), one(v));
+        assertEquals(new ResolvedVar(9, "RESULT", "Value", 1, "OUT_GRD", false, "판정", "STRING", null, false, "SURF_GRD_CD", null, null,
+                null, "DECLARED", "결과 설명"), one(v));
+        // 컬럼 사전 이름이어도 변수 자신의 코드 참조가 먼저다
+        MdmRuleVar named = cond(13, "1", "COIL_THK");
+        named.setRefCodeId("SURF_GRD_CD");
+        named.setRefCateId("MAJOR");
+        ResolvedVar r = one(named);
+        assertEquals(List.of("STRING", "SURF_GRD_CD", "MAJOR", "DECLARED"), List.of(r.dataType(), r.maruCodeId(), r.codeCateId(), r.typeSource()));
     }
 
     @Test
@@ -236,7 +243,7 @@ class RuleVarTypeResolverTest extends AbstractMdmSharedDbTest {
 
     @Test
     void 해석할_수_없으면_STRING_UNRESOLVED_다() {
-        assertEquals(new ResolvedVar(12, "COND", "1", 12, "UNKNOWN_X", false, null, "STRING", null, false, null, null, null, "UNRESOLVED", null),
+        assertEquals(new ResolvedVar(12, "COND", "1", 12, "UNKNOWN_X", false, null, "STRING", null, false, null, null, null, null, "UNRESOLVED", null),
                 one(cond(12, "1", "UNKNOWN_X")));
     }
 

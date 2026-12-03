@@ -9,7 +9,7 @@ describe("change-view", () => {
     expect(classificationLabel("NEW")).toBe("신규");
     expect(classificationLabel("COMPATIBLE")).toBe("호환");
     expect(classificationLabel("NARROW_OR_WIDEN")).toBe("좁히기·넓히기");
-    expect(classificationLabel("STRUCTURAL")).toBe("구조 변경(금지)");
+    expect(classificationLabel("STRUCTURAL")).toBe("구조 변경");
     expect(classificationLabel("PARENT_CHANGE")).toBe("부모 변경");
     expect(classificationLabel(undefined)).toBe("-");
   });

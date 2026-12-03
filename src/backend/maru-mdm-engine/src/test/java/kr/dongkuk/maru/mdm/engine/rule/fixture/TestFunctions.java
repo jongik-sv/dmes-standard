@@ -15,10 +15,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import kr.dongkuk.maru.mdm.engine.expr.InFunction;
 import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
 
 /**
- * 테스트 전용 {@code INSTR}·{@code MASTER}·{@code MASTER_AT}(TSK-03-03 design §6.16, D1).
+ * 테스트 전용 {@code INSTR}·{@code MASTER}·{@code MASTER_AT}(TSK-03-03 design §6.16, D1) + 운영 {@code IN}(D-161).
  *
  * <p>이름·인자 수는 계약 {@code MdmFunction} 그대로다. 운영 구현은 TSK-03-02 몫이라, 03-02 머지 뒤 이 클래스를 지우고
  * {@code MdmExpressionConfig.create(...)} 로 바꾼다. 코드 집합은 테스트가 주입하고, MASTER 계열이 본 {@code EVAL_TS} 값을 원본
@@ -53,6 +54,8 @@ public final class TestFunctions {
         m.put("INSTR", new InstrFn());
         m.put("MASTER", new MasterFn());
         m.put("MASTER_AT", new MasterAtFn());
+        // IN 은 외부 데이터를 읽지 않아 운영 구현을 그대로 쓴다(D-161).
+        m.put("IN", new InFunction());
         return m;
     }
 

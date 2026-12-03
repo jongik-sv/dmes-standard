@@ -6,7 +6,7 @@ const CLASSIFICATION: Record<string, string> = {
   NEW: "신규",
   COMPATIBLE: "호환",
   NARROW_OR_WIDEN: "좁히기·넓히기",
-  STRUCTURAL: "구조 변경(금지)",
+  STRUCTURAL: "구조 변경",
   PARENT_CHANGE: "부모 변경",
 };
 

@@ -16,9 +16,9 @@ import org.springframework.stereotype.Component;
  * 초안에 복사해 제거 뒤에도 유효 정의가 같게 한다.
  *
  * <ul>
- *   <li>대체 상속 칸(길이·소수·단위·코드 참조 쌍)은 자기 값이 비어 있을 때만 옛 부모의 유효값으로 채운다.</li>
+ *   <li>대체 상속 칸(길이·소수·단위)은 자기 값이 비어 있을 때만 옛 부모의 유효값으로 채운다.</li>
  *   <li>누적 상속 칸(표준식·비즈니스식)은 옛 부모 체인의 식과 자기 식을 {@code &&} 로 잇는다. 표준식은 MASTER 를 붙이지 않은
- *       {@link EffectiveDomainView#chainStdExpr()} 를 쓴다 — CODE 는 표준식을 두지 않는다(S03, {@code CK_TB_MDM_DOMAIN_CODE}).</li>
+ *       {@link EffectiveDomainView#chainStdExpr()} 를 쓴다.</li>
  * </ul>
  *
  * <p>순수 계산이다. 구체화한 뒤에도 제약(QTY 단위·FLAG 표준식 등)을 못 채우면 검사기가 해당 규칙으로 거부한다.
@@ -50,18 +50,10 @@ public class DomainUnlinkMaterializer {
         Integer length = fill("LENGTH", d.length(), parent.length(), fields);
         Integer scale = fill("SCALE", d.scale(), parent.scale(), fields);
         String unit = fill("UNIT_CODE", d.unitCode(), parent.unitCode(), fields);
-        String maruCodeId = d.maruCodeId();
-        String cateId = d.cateId();
-        if (maruCodeId == null && parent.codeRef() != null) {
-            maruCodeId = parent.codeRef().maruCodeId();
-            cateId = parent.codeRef().cateId();
-            fields.add("MARU_CODE_ID");
-            fields.add("CATE_ID");
-        }
         String stdRule = join("STD_RULE", parent.chainStdExpr(), d.stdRule(), fields);
         String bizRule = join("BIZ_RULE", parent.bizExpr(), d.bizRule(), fields);
         DomainDraft out = new DomainDraft(d.domainId(), d.ver(), d.domainName(), d.stdName(), null, d.domainKind(),
-                d.dataType(), length, scale, unit, maruCodeId, cateId, stdRule, bizRule, d.description(), d.testCases(),
+                d.dataType(), length, scale, unit, stdRule, bizRule, d.description(), d.testCases(),
                 d.examples());
         return new Result(out, List.copyOf(fields));
     }
@@ -83,18 +75,10 @@ public class DomainUnlinkMaterializer {
         Integer length = fill("LENGTH", child.length(), removed.length(), fields);
         Integer scale = fill("SCALE", child.scale(), removed.scale(), fields);
         String unit = fill("UNIT_CODE", child.unitCode(), removed.unitCode(), fields);
-        String maruCodeId = child.maruCodeId();
-        String cateId = child.cateId();
-        if (maruCodeId == null && removed.maruCodeId() != null) {
-            maruCodeId = removed.maruCodeId();
-            cateId = removed.cateId();
-            fields.add("MARU_CODE_ID");
-            fields.add("CATE_ID");
-        }
         String stdRule = join("STD_RULE", removed.stdRule(), child.stdRule(), fields);
         String bizRule = join("BIZ_RULE", removed.bizRule(), child.bizRule(), fields);
         DomainDraft out = new DomainDraft(child.domainId(), child.ver(), child.domainName(), child.stdName(),
-                removed.parentDomainId(), child.domainKind(), child.dataType(), length, scale, unit, maruCodeId, cateId,
+                removed.parentDomainId(), child.domainKind(), child.dataType(), length, scale, unit,
                 stdRule, bizRule, child.description(), DomainTestCases.fromJson(child.testCasesJson()),
                 DomainTestCases.examplesFromJson(child.examplesJson()));
         return new Result(out, List.copyOf(fields));

@@ -97,6 +97,17 @@ describe("evalex 인터프리터", () => {
     expect(evaluate(ast('1 < "2"'), {}).kind).toBe("fallback");
   });
 
+  it("IN 은 v 가 뒤 값 가운데 하나와 == 로 같으면 참이다(D-161)", () => {
+    expect(value('IN("B", "A", "B")')).toEqual({ type: "BOOLEAN", value: "true" });
+    expect(value('IN("a", "A")')).toEqual({ type: "BOOLEAN", value: "false" });
+    expect(value('IN("1", 1)')).toEqual({ type: "BOOLEAN", value: "false" });
+    expect(value("IN(Q, 1, 2)", { Q: num("2.0") })).toEqual({ type: "BOOLEAN", value: "true" });
+    expect(value('IN(NULL, "A")')).toEqual({ type: "BOOLEAN", value: "false" });
+    expect(value('IN(NULL, "A", NULL)')).toEqual({ type: "BOOLEAN", value: "true" });
+    expect(isSupported(ast('IN(A, "B")'))).toBe(true);
+    expect(isSupported(ast("IN(A)"))).toBe(false);
+  });
+
   it("STR_TRIM 은 U+0020 이하만 자른다", () => {
     expect(value('STR_TRIM(" a ")')).toEqual({ type: "STRING", value: "a " });
     expect(value('STR_TRIM("\t a ")')).toEqual({ type: "STRING", value: "a" });

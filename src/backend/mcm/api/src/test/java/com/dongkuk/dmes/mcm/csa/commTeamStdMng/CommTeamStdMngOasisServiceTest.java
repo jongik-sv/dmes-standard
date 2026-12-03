@@ -131,11 +131,13 @@ class CommTeamStdMngOasisServiceTest {
                 + " VALUES ('mcm', '1', '공통관리', NULL, 'Y', 'Y')");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU_FLD (MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID, USE_TP, MENU_VIEW_YN)"
                 + " VALUES ('csa', '1', '시스템관리', 'mcm', 'Y', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_MENU_FLD (MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID, USE_TP, MENU_VIEW_YN)"
+                + " VALUES ('cmc', '2', '권한관리', 'mcm', 'Y', 'Y')");
         jdbc.update("INSERT INTO TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, USE_TP, BTN_PERM, POPUP_PERM)"
                 + " VALUES ('objA', '화면A', 'mcm', 'Y', 'search,save,excelDown', NULL)");
         jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
-                + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'csa')");
-        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 16 action) + 메뉴 leaf(csa/commPermBench) + 옛 SYSADMIN 매핑
+                + " VALUES ('M_A', '002', '화면A', 'WEB', 'objA', 'Y', 'Y', 'cmc')");
+        // c4 시더 — 권한 작업대 OBJECT(BTN_PERM = 16 action) + 메뉴 leaf(cmc/commPermBench) + 옛 SYSADMIN 매핑
         tx.executeWithoutResult(s -> new McmMenuSeeder(new SeedSupport(
                 SharedEntityManagerCreator.createSharedEntityManager(ctx.getBean(EntityManagerFactory.class))))
                 .seedPermBenchMenu());
@@ -276,8 +278,10 @@ class CommTeamStdMngOasisServiceTest {
         String benchBefore = jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commPermBench'", String.class);
         assertThat(benchBefore).doesNotContain("searchUserTeams");
 
+        // 2026-12-03 — 시더는 메뉴를 권한관리(cmc)에 두고 FORM_URL 을 csa/<화면> 으로 고정한다. 기존 DB 는 V35 뒤 V38 이 같은 값으로 맞춘다.
         for (int i = 0; i < 2; i++) {
             runScript("db/migration/oracle/mcmapuser/V35__team_std_screen.sql");
+            runScript("db/migration/oracle/mcmapuser/V38__perm_menu_folder.sql");
         }
 
         assertThat(jdbc.queryForObject(objSql, String.class)).isEqualTo(seededObj);
@@ -288,6 +292,51 @@ class CommTeamStdMngOasisServiceTest {
                 .isEqualTo(benchBefore + ",searchUserTeams");
         assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_VIEW' AND OBJECT_ID = 'commPermBench'",
                 String.class)).isEqualTo("searchBench,explain,searchUserTeams");
+    }
+
+    @Test
+    @DisplayName("V38 — 시스템관리(csa) 아래 메뉴·권한 화면을 권한관리(cmc) 폴더로 옮기고, 화면 코드 경로(FORM_URL)는 csa/<화면> 으로 둔다")
+    void v38OnFilledDb() throws IOException {
+        // 시더 결과(cmc·FORM_URL 고정)를 V38 전 모양(csa·FORM_URL 없음·폴더 없음)으로 되돌린다
+        jdbc.update("DELETE FROM TB_MCM_SEC_MENU_FLD WHERE MENU_ID = 'cmc'");
+        jdbc.update("UPDATE TB_MCM_SEC_MENU SET PARENT_MENU_ID = 'csa' WHERE MENU_ID IN ('commPermBench', 'commTeamStdMng', 'M_A')");
+        jdbc.update("UPDATE TB_MCM_SEC_OBJ SET FORM_URL = NULL WHERE OBJECT_ID IN ('commPermBench', 'commTeamStdMng')");
+        jdbc.update("UPDATE TB_MCM_SEC_OBJ SET FORM_URL = 'custom/commPermBench' WHERE OBJECT_ID = 'commPermBench'");
+
+        for (int i = 0; i < 2; i++) {
+            runScript("db/migration/oracle/mcmapuser/V38__perm_menu_folder.sql");
+        }
+
+        assertThat(jdbc.queryForObject("SELECT MENU_SEQ || '|' || MENU_NM || '|' || PARENT_MENU_ID || '|' || USE_TP || '|' || MENU_VIEW_YN"
+                + " FROM TB_MCM_SEC_MENU_FLD WHERE MENU_ID = 'cmc'", String.class)).isEqualTo("00000300|권한관리|mcm|Y|Y");
+        assertThat(jdbc.queryForObject("SELECT PARENT_MENU_ID FROM TB_MCM_SEC_MENU WHERE MENU_ID = 'commTeamStdMng'", String.class)).isEqualTo("cmc");
+        assertThat(jdbc.queryForObject("SELECT PARENT_MENU_ID FROM TB_MCM_SEC_MENU WHERE MENU_ID = 'commPermBench'", String.class)).isEqualTo("cmc");
+        assertThat(jdbc.queryForObject("SELECT PARENT_MENU_ID FROM TB_MCM_SEC_MENU WHERE MENU_ID = 'M_A'", String.class))
+                .as("목록 밖 화면은 시스템관리에 남는다").isEqualTo("csa");
+        assertThat(jdbc.queryForObject("SELECT FORM_URL FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commTeamStdMng'", String.class))
+                .isEqualTo("csa/commTeamStdMng");
+        assertThat(jdbc.queryForObject("SELECT FORM_URL FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commPermBench'", String.class))
+                .as("이미 경로가 있는 FORM_URL 은 건드리지 않는다").isEqualTo("custom/commPermBench");
+    }
+
+    @Test
+    @DisplayName("V38 뒤 V39 — 사용자 관리만 시스템관리(csa)로 돌아가고 나머지는 권한관리(cmc)에 남는다, 다시 돌려도 같다")
+    void v39OnFilledDb() throws IOException {
+        jdbc.update("INSERT INTO TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, USE_TP) VALUES ('commUserMng', '사용자 관리', 'mcm', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, MENU_TP, OBJECT_ID, USE_TP, MENU_VIEW_YN, PARENT_MENU_ID)"
+                + " VALUES ('commUserMng', '001', '사용자 관리', 'WEB', 'commUserMng', 'Y', 'Y', 'csa')");
+        String parentSql = "SELECT PARENT_MENU_ID FROM TB_MCM_SEC_MENU WHERE MENU_ID = ?";
+
+        runScript("db/migration/oracle/mcmapuser/V38__perm_menu_folder.sql");
+        assertThat(jdbc.queryForObject(parentSql, String.class, "commUserMng")).isEqualTo("cmc");
+        for (int i = 0; i < 2; i++) {
+            runScript("db/migration/oracle/mcmapuser/V39__user_menu_back.sql");
+        }
+
+        assertThat(jdbc.queryForObject(parentSql, String.class, "commUserMng")).isEqualTo("csa");
+        assertThat(jdbc.queryForObject(parentSql, String.class, "commTeamStdMng")).isEqualTo("cmc");
+        assertThat(jdbc.queryForObject("SELECT FORM_URL FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commUserMng'", String.class))
+                .isEqualTo("csa/commUserMng");
     }
 
     private static void runScript(String resource) throws IOException {

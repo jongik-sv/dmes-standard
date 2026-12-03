@@ -24,6 +24,7 @@ import { parentCandidates } from "./domain-tree";
 import { makeParentSearch } from "./parent-search";
 import { storedForm, type ParentLinkMode } from "./parent-link";
 import { previewStandard } from "./preview";
+import { structureLockedFor } from "./structure-lock";
 import { DomainBasicForm, KIND_OPTIONS } from "./components/DomainBasicForm";
 import { DomainCheckList } from "./components/DomainCheckList";
 import { DomainImpactPanel } from "./components/DomainImpactPanel";
@@ -44,7 +45,7 @@ type Mode = "none" | "edit" | "new" | "child";
 
 const EMPTY_DRAFT: DomainDraft = {
   domainId: null, ver: null, domainName: "", stdName: "", parentDomainId: null, domainKind: null, dataType: null,
-  length: null, scale: null, unitCode: null, maruCodeId: null, cateId: null, stdRule: "", bizRule: "", description: "",
+  length: null, scale: null, unitCode: null, stdRule: "", bizRule: "", description: "",
 };
 
 const KIND_FILTER = [{ value: "", label: "전체" }, ...KIND_OPTIONS];
@@ -55,7 +56,7 @@ function splitExamples(text: string): string[] {
 
 /** 식에 영향을 주는 칸 — 저장된 값과 같으면 저장된 유효 AST 로 즉시 판정, 다르면 서버가 새 AST 를 만든다. */
 function exprKey(d: DomainDraft): string {
-  return JSON.stringify([d.parentDomainId, d.domainKind, d.dataType, d.scale, d.maruCodeId || null, d.cateId || null,
+  return JSON.stringify([d.parentDomainId, d.domainKind, d.dataType, d.scale,
     (d.stdRule ?? "").trim(), (d.bizRule ?? "").trim()]);
 }
 
@@ -89,6 +90,8 @@ export default function DomainMngPage() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [parentLink, setParentLink] = useState<ParentLinkMode | null>(null);
+  /** 서버 설정 mdm.domain.structure-change-allowed(D-159) — 개발 환경이면 최상위 도메인 수정에서 종류·타입·단위를 연다. */
+  const [structureChangeAllowed, setStructureChangeAllowed] = useState(false);
   const [storedKey, setStoredKey] = useState<string | null>(null);
 
   const readOnly = mode === "none" || !canEdit || busy;
@@ -146,6 +149,7 @@ export default function DomainMngPage() {
       setStoredKey(JSON.stringify([next, stored.cases, examples]));
       setRequiredVars(out.requiredVars ?? []);
       setImpact(out.impact ?? null);
+      setStructureChangeAllowed(out.structureChangeAllowed === true);
       setMode("edit");
       setPickedParent(null);
       setPreviewValue("");
@@ -303,8 +307,7 @@ export default function DomainMngPage() {
       const vars = Object.entries(varValues).filter(([, v]) => v.trim() !== "").map(([NAME, VALUE]) => ({ NAME, VALUE }));
       executePreview({
         domainId: draft.domainId, parentDomainId: draft.parentDomainId, domainKind: draft.domainKind,
-        dataType: draft.dataType, length: draft.length, scale: draft.scale, stdName: draft.stdName, maruCodeId: draft.maruCodeId,
-        cateId: draft.cateId, stdRule: draft.stdRule, bizRule: draft.bizRule, value: previewValue,
+        dataType: draft.dataType, length: draft.length, scale: draft.scale, stdName: draft.stdName, stdRule: draft.stdRule, bizRule: draft.bizRule, value: previewValue,
       }, vars)
         .then((out) => setServer(out))
         .catch(() => setServer(null))
@@ -385,7 +388,7 @@ export default function DomainMngPage() {
                 <div style={sectionBody}>
                   <DomainBasicForm
                     draft={draft}
-                    structureLocked={mode === "child" || mode === "edit"}
+                    structureLocked={structureLockedFor(mode, structureChangeAllowed, draft.parentDomainId)}
                     parentLocked={mode === "child" || mode === "edit"}
                     readOnly={readOnly}
                     parentSearch={parentSearch}

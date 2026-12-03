@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.dongkuk.dmes.mdm.common.testdb.AbstractMdmSharedDbTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +79,40 @@ class MdmBaselineConstraintsOraTest extends AbstractMdmSharedDbTest {
      */
     private static Map<String, String> laterConstraintsOnV1Tables() {
         Map<String, String> out = new TreeMap<>();
+        for (String stmt : laterAddConstraintsOnV1Tables()) {
+            Matcher m = ALTER_ADD_CONSTRAINT.matcher(stmt);
+            if (m.find()) {
+                out.put(m.group(2).toUpperCase(), TYPE.get(m.group(3).split("\\s+")[0].toUpperCase()));
+            }
+        }
+        return out;
+    }
+
+    /** V1 뒤 마이그레이션이 {@code DROP CONSTRAINT|INDEX <이름>} 으로 지운 이름(대문자). */
+    private static Set<String> laterDropped(String kind) {
+        Set<String> out = new TreeSet<>();
+        Pattern drop = Pattern.compile("DROP\\s+" + kind + "\\s+(\\w+)", Pattern.CASE_INSENSITIVE);
+        try {
+            for (Resource r : new PathMatchingResourcePatternResolver().getResources("classpath:db/migration/mdm/oracle/V*__*.sql")) {
+                if (r.getFilename() == null || r.getFilename().startsWith("V1__")) {
+                    continue;
+                }
+                String sql = r.getContentAsString(StandardCharsets.UTF_8).lines()
+                        .filter(l -> !l.stripLeading().startsWith("--")).reduce("", (a, b) -> a + "\n" + b);
+                Matcher m = drop.matcher(sql);
+                while (m.find()) {
+                    out.add(m.group(1).toUpperCase());
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("마이그레이션 파일을 읽지 못했다", e);
+        }
+        return out;
+    }
+
+    /** V1 뒤 마이그레이션의 {@code ALTER TABLE <V1 표> ADD CONSTRAINT …} 문장(세미콜론까지). 주석 줄은 뺀다. */
+    private static List<String> laterAddConstraintsOnV1Tables() {
+        List<String> out = new ArrayList<>();
         try {
             for (Resource r : new PathMatchingResourcePatternResolver().getResources("classpath:db/migration/mdm/oracle/V*__*.sql")) {
                 String name = r.getFilename();
@@ -86,10 +121,10 @@ class MdmBaselineConstraintsOraTest extends AbstractMdmSharedDbTest {
                 }
                 String sql = r.getContentAsString(StandardCharsets.UTF_8).lines()
                         .filter(l -> !l.stripLeading().startsWith("--")).reduce("", (a, b) -> a + "\n" + b);
-                Matcher m = ALTER_ADD_CONSTRAINT.matcher(sql);
-                while (m.find()) {
-                    if (V1_TABLES.contains("'" + m.group(1).toUpperCase() + "'")) {
-                        out.put(m.group(2).toUpperCase(), TYPE.get(m.group(3).split("\\s+")[0].toUpperCase()));
+                for (String stmt : sql.split(";")) {
+                    Matcher m = ALTER_ADD_CONSTRAINT.matcher(stmt);
+                    if (m.find() && V1_TABLES.contains("'" + m.group(1).toUpperCase() + "'")) {
+                        out.add(stmt);
                     }
                 }
             }
@@ -108,6 +143,7 @@ class MdmBaselineConstraintsOraTest extends AbstractMdmSharedDbTest {
         }
         assertTrue(expected.size() > 100, "V1 에서 제약 이름을 읽지 못했다: " + expected.size());
         expected.putAll(laterConstraintsOnV1Tables());
+        expected.keySet().removeAll(laterDropped("CONSTRAINT")); // V14: CK_TB_MDM_DOMAIN_CODE·FK_TB_MDM_DOMAIN_CODE
 
         Map<String, String> actual = new TreeMap<>();
         Set<String> disabled = new TreeSet<>();
@@ -144,8 +180,12 @@ class MdmBaselineConstraintsOraTest extends AbstractMdmSharedDbTest {
 
     @Test
     void IS_JSON_CHECK_와_FK_수가_V1_과_같다() {
-        long jsonChecks = Pattern.compile("IS\\s+JSON").matcher(v1).results().count();
-        long fks = Pattern.compile("FOREIGN\\s+KEY").matcher(v1).results().count();
+        // V1 의 IS JSON CHECK + 후속 마이그레이션이 V1 표에 더한 것(예: V13 CK_TB_MDM_RULE_VAR_ALLOW_LIST_JSON).
+        Pattern isJson = Pattern.compile("IS\\s+JSON", Pattern.CASE_INSENSITIVE);
+        long jsonChecks = Pattern.compile("IS\\s+JSON").matcher(v1).results().count()
+                + laterAddConstraintsOnV1Tables().stream().filter(s -> isJson.matcher(s).find()).count();
+        long fks = Pattern.compile("FOREIGN\\s+KEY").matcher(v1).results().count()
+                - laterDropped("CONSTRAINT").stream().filter(n -> n.startsWith("FK_")).count(); // V14 가 지운 FK
         List<String> conditions = jdbc.queryForList(
                 "SELECT SEARCH_CONDITION_VC FROM USER_CONSTRAINTS WHERE CONSTRAINT_TYPE = 'C' AND CONSTRAINT_NAME NOT LIKE 'SYS\\_%' ESCAPE '\\' AND "
                         + NOT_HOUSEKEEPING,
@@ -166,6 +206,7 @@ class MdmBaselineConstraintsOraTest extends AbstractMdmSharedDbTest {
             expected.put(m.group(2).toUpperCase(), m.group(1) == null ? "NONUNIQUE" : "UNIQUE");
         }
         assertTrue(!expected.isEmpty(), "V1 에서 인덱스 이름을 읽지 못했다");
+        expected.keySet().removeAll(laterDropped("INDEX")); // V14: IX_TB_MDM_DOMAIN_CODE
         Map<String, String> actual = new HashMap<>();
         for (Map<String, Object> row : jdbc.queryForList("SELECT INDEX_NAME, UNIQUENESS FROM USER_INDEXES WHERE INDEX_NAME NOT LIKE 'BIN$%'")) {
             actual.put((String) row.get("INDEX_NAME"), (String) row.get("UNIQUENESS"));

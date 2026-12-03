@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   COLUMN_RULES,
   applyColumnDraft,
+  fitsDispType,
   checkColumnDraft,
   columnDragBlocked,
   columnDraftStorageKey,
@@ -14,7 +15,7 @@ import {
   exprsOf,
   hitPolicyColumnConflicts,
   isColumnDraftDirty,
-  moveColumn,
+  reorderColumns,
   newColumn,
   parsedKey,
   patchColumn,
@@ -161,7 +162,7 @@ describe("줄별 검사표 — 거부(서버와 같은 목록)", () => {
     expect(codes(edit(rows, keyOf(rows, "QLTY_GRD"), { dispType: "2" }), ctxOf(view()))).toContain("DISP_TYPE");
   });
 
-  it("그룹·열 조건은 결과 열에만, 집계·순위는 적중 정책에 맞을 때만", () => {
+  it("그룹은 결과 열에만, 집계·순위는 적중 정책에 맞을 때만", () => {
     const rows = load();
     const ctx = ctxOf(view());
     expect(codes(edit(rows, keyOf(rows, "COIL_THK"), { resGrp: "G" }), ctx)).toContain("GRP_RESULT_ONLY");
@@ -329,12 +330,29 @@ describe("원자 적용(불변 2)과 알림 3종(불변 8)", () => {
     expect(res.notices).toEqual([{ kind: "NEW_COL", varName: "NEW_RES", count: 0 }]);
   });
 
-  it("표시 타입을 바꾼 열은 셀을 비운다는 알림(칸 수)을 낸다", () => {
+  it("1 → Equal 은 새 타입에 맞지 않는 칸 수만 알린다(GT 2칸, 무관 1칸은 남는다)", () => {
     const rows = load();
     const changed = edit(rows, keyOf(rows, "COIL_WID"), { dispType: "Equal" });
     const res = applyColumnDraft(changed, ctxOf(view()));
     expect(res.ok).toBe(true);
-    if (res.ok) expect(res.notices).toEqual([{ kind: "CELLS_CLEARED", varName: "COIL_WID", count: 3 }]);
+    if (res.ok) expect(res.notices).toEqual([{ kind: "CELLS_CLEARED", varName: "COIL_WID", count: 2, partial: true }]);
+  });
+
+  it("1 → 2 처럼 모든 칸이 새 타입에 맞으면 알림이 없다", () => {
+    const rows = load();
+    const res = applyColumnDraft(edit(rows, keyOf(rows, "COIL_WID"), { dispType: "2" }), ctxOf(view()));
+    expect(res.ok && res.notices).toEqual([]);
+  });
+
+  it("fitsDispType — Equal 은 = · 무관, 1 은 구간 op 밖, 2 는 모두, Expression·op 없는 칸은 아니다", () => {
+    expect(fitsDispType("Equal", { op: "EQ", left: "4" })).toBe(true);
+    expect(fitsDispType("Equal", { op: "NA" })).toBe(true);
+    expect(fitsDispType("Equal", { op: "IS_NULL" })).toBe(false);
+    expect(fitsDispType("1", { op: "IN", list: ["A"] })).toBe(true);
+    expect(fitsDispType("1", { op: "<= 변수 <", left: "1", right: "2" })).toBe(false);
+    expect(fitsDispType("2", { op: "<= 변수 <", left: "1", right: "2" })).toBe(true);
+    expect(fitsDispType("Expression", { op: "NA" })).toBe(false);
+    expect(fitsDispType("1", { expr: "A > 1" })).toBe(false);
   });
 
   it("조건 변수를 바꾼 열도 셀을 비우지만 변수명이 같으면 알림이 없다", () => {
@@ -369,23 +387,28 @@ describe("원자 적용(불변 2)과 알림 3종(불변 8)", () => {
   });
 });
 
-describe("seq 이동 경계", () => {
-  it("같은 묶음 안에서만 위·아래로 움직이고 조건↔결과 묶음은 넘지 못한다", () => {
+describe("seq 순서(행 끌기)", () => {
+  it("행 끌기 순서를 반영하고, 묶음 경계를 넘겨 놓아도 조건 열은 결과 열 앞에 남는다(2026-12-02)", () => {
     const rows = load();
-    const up = moveColumn(rows, keyOf(rows, "COIL_WID"), -1);
-    expect(up.moved).toBe(true);
-    expect(up.rows.map((r) => r.varName).slice(0, 3)).toEqual(["COIL_WID", "COIL_THK", "SURF_GRD"]);
-    expect(moveColumn(rows, keyOf(rows, "COIL_THK"), -1).moved).toBe(false);
-    expect(moveColumn(rows, keyOf(rows, "SURF_GRD"), 1).moved).toBe(false); // 마지막 조건 열이 결과 묶음으로 못 내려간다
-    expect(moveColumn(rows, keyOf(rows, "QLTY_GRD"), -1).moved).toBe(false); // 첫 결과 열이 조건 묶음으로 못 올라간다
-    const down = moveColumn(rows, keyOf(rows, "QLTY_GRD"), 1);
-    expect(down.rows.map((r) => r.varName).slice(3)).toEqual(["PRC_FCT", "QLTY_GRD"]);
+    const k = (n: string) => keyOf(rows, n);
+    const names = (rs: typeof rows) => rs.map((r) => r.varName);
+    expect(names(reorderColumns(rows, [k("SURF_GRD"), k("COIL_THK"), k("COIL_WID"), k("QLTY_GRD"), k("PRC_FCT")]))).toEqual([
+      "SURF_GRD", "COIL_THK", "COIL_WID", "QLTY_GRD", "PRC_FCT",
+    ]);
+    // 조건 열 COIL_THK 를 결과 열 사이로 끌어도 조건 묶음의 끝에 머문다
+    expect(names(reorderColumns(rows, [k("COIL_WID"), k("SURF_GRD"), k("QLTY_GRD"), k("COIL_THK"), k("PRC_FCT")]))).toEqual([
+      "COIL_WID", "SURF_GRD", "COIL_THK", "QLTY_GRD", "PRC_FCT",
+    ]);
+    // 순서가 그대로면 변경 없음(dirty 아님)
+    expect(isColumnDraftDirty(reorderColumns(rows, rows.map((r) => r.key)), rows)).toBe(false);
   });
 
-  it("삭제 표시된 열은 건너뛰지 않고 옆 열과 자리를 바꾼다(seq 는 배열 순서)", () => {
+  it("삭제 표시된 열도 끈 순서대로 자리를 지킨다(seq 는 배열 순서)", () => {
     const rows = edit(load(), keyOf(load(), "COIL_WID"), { deleted: true });
-    const res = moveColumn(rows, keyOf(rows, "SURF_GRD"), -1);
-    expect(res.rows.map((r) => r.varName).slice(0, 3)).toEqual(["COIL_THK", "SURF_GRD", "COIL_WID"]);
+    const k = (n: string) => keyOf(rows, n);
+    const res = reorderColumns(rows, [k("COIL_THK"), k("SURF_GRD"), k("COIL_WID"), k("QLTY_GRD"), k("PRC_FCT")]);
+    expect(res.map((r) => r.varName).slice(0, 3)).toEqual(["COIL_THK", "SURF_GRD", "COIL_WID"]);
+    expect(res[2].deleted).toBe(true);
   });
 });
 
@@ -447,6 +470,75 @@ describe("적중 정책 변경과 저장된 열 설정의 어긋남(D-133)", () 
   });
 });
 
+describe("계산식 조건 열(D-161)", () => {
+  // 조건 열의 열 조건 = 그 열 값을 계산하는 식. 위쪽 계산식 열·이 룰의 조건 변수·컬럼 사전·앞 룰 결과만 읽는다.
+  const calc = (key: string, name: string, grpCond: string, over: Partial<ColumnDraftRow> = {}): ColumnDraftRow => ({
+    ...newColumn("COND", key),
+    dispType: "Equal",
+    varName: name,
+    dataType: "STRING",
+    grpCond,
+    ...over,
+  });
+  const withCalc = (...cols: ColumnDraftRow[]) => {
+    const rows = load();
+    const lastCond = rows.map((r) => r.varKind).lastIndexOf("COND");
+    return [...rows.slice(0, lastCond + 1), ...cols, ...rows.slice(lastCond + 1)];
+  };
+  const refs = (text: string, refVars: string[]) => ({ [parsedKey("RULE_GRP_COND", text)]: { refVars } });
+
+  it("값 타입을 선언한 계산식 열은 열 조건을 요청에 싣고 서버 파싱 대상이다", () => {
+    const text = 'IF(COIL_THK >= 1, "T", "N")';
+    const rows = withCalc(calc("c1", "THK_GRP", text));
+    const applied = applyColumnDraft(rows, ctxOf(view(), { parsed: refs(text, ["COIL_THK"]) }));
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const req = applied.request.find((r) => r.varName === "THK_GRP")!;
+    expect(req.grpCond).toBe(text);
+    expect(req.resGrp).toBeUndefined();
+    expect(exprsOf(rows.find((r) => r.key === "c1")!)).toEqual([["RULE_GRP_COND", text]]);
+  });
+
+  it("타입 없음·그룹·Expression 열의 계산식은 거부한다(타입 없음은 프로그램 변수 사유보다 앞선다)", () => {
+    const untyped = codes(withCalc(calc("c1", "THK_GRP", "STR_LEFT(SURF_GRD, 1)", { dataType: null })), ctxOf(view()));
+    expect(untyped).toContain("CALC_TYPE");
+    expect(untyped).not.toContain("PROG_TYPE");
+    expect(codes(withCalc(calc("c1", "THK_GRP", "X", { resGrp: "G" })), ctxOf(view()))).toContain("GRP_RESULT_ONLY");
+    const exprCol = calc("c1", "", "COIL_THK > 1", { dispType: "Expression", label: "두께 확인", dataType: null });
+    expect(codes(withCalc(exprCol), ctxOf(view()))).toContain("CALC_EXPR_COLUMN");
+  });
+
+  it("표시 타입을 Expression 으로 바꾸면 변수 칸과 열 조건을 비운다", () => {
+    const row = patchColumn(calc("c1", "THK_GRP", "X"), { dispType: "Expression" });
+    expect(row.varName).toBe("");
+    expect(row.grpCond).toBe("");
+  });
+
+  it("이름은 컬럼 사전·앞 룰 결과·다른 열 이름과 겹칠 수 없다(대소문자 무시)", () => {
+    expect(codes(withCalc(calc("c1", "coil_thk", "COIL_WID * 2")), ctxOf(view()))).toContain("CALC_NAME_DICT");
+    expect(codes(withCalc(calc("c1", "prev_grade", "COIL_WID * 2")), ctxOf(view()))).toContain("CALC_NAME_DICT");
+    expect(codes(withCalc(calc("c1", "Prc_Fct", "COIL_WID * 2")), ctxOf(view()))).toContain("CALC_NAME_DUP");
+  });
+
+  it("참조는 위쪽 계산식 열·조건 변수·사전·앞 룰 결과만 — 자기 자신·뒤 계산식 열·이 룰 결과·모르는 이름은 거부한다", () => {
+    const a = calc("a", "A_N", "B_N * 2", { dataType: "NUMBER" });
+    const b = calc("b", "B_N", "a_n + COIL_WID + PREV_GRADE", { dataType: "NUMBER" });
+    const parsed = { ...refs("B_N * 2", ["B_N"]), ...refs("a_n + COIL_WID + PREV_GRADE", ["a_n", "COIL_WID", "PREV_GRADE"]) };
+    const checked = checkColumnDraft(withCalc(a, b), ctxOf(view(), { parsed }));
+    expect(checked.byKey.a?.map((c) => c.code)).toContain("CALC_ORDER");
+    expect(checked.byKey.b ?? []).toEqual([]);
+
+    const self = calc("s", "S_N", "s_n + 1", { dataType: "NUMBER" });
+    expect(codes(withCalc(self), ctxOf(view(), { parsed: refs("s_n + 1", ["s_n"]) }))).toContain("CALC_ORDER");
+    const result = calc("r", "R_N", "PRC_FCT * 2", { dataType: "NUMBER" });
+    expect(codes(withCalc(result), ctxOf(view(), { parsed: refs("PRC_FCT * 2", ["PRC_FCT"]) }))).toContain("CALC_RESULT_REF");
+    const unknown = calc("u", "U_N", "NOPE * 2", { dataType: "NUMBER" });
+    expect(codes(withCalc(unknown), ctxOf(view(), { parsed: refs("NOPE * 2", ["NOPE"]) }))).toContain("CALC_REF");
+    // 서버 파싱 전이면 참조 판정을 미룬다.
+    expect(codes(withCalc(unknown), ctxOf(view()))).not.toContain("CALC_REF");
+  });
+});
+
 describe("서버 검사 목록과의 대조(수용 1)", () => {
   const javaPath = path.resolve(
     __dirname,
@@ -480,4 +572,76 @@ const SERVER_ONLY_MESSAGES = [
   "결과 열의 값 타입을 확인할 수 없습니다",
   "식을 파싱할 수 없습니다",
   "검사 실패(",
+  "없는 마루 코드입니다",
+  "에 없는 카테고리입니다",
 ];
+
+describe("허용 값(2026-12-02)", () => {
+  it("쉼표 목록을 요청에 싣고 비면 칸을 싣지 않는다(서버는 NULL 로 지운다)", () => {
+    const rows = edit(load(), keyOf(load(), "QLTY_GRD"), { allowList: ["A", "B", "C"] });
+    const applied = applyColumnDraft(rows, ctxOf(view()));
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const req = applied.request.find((r) => r.varName === "QLTY_GRD")!;
+    expect(req.allowList).toEqual(["A", "B", "C"]);
+    expect(applied.request.find((r) => r.varName === "PRC_FCT")!.allowList).toBeUndefined();
+  });
+
+  it("도메인·Expression·BOOLEAN 열, 숫자 아님, 패턴 글자, 값으로 겹침은 거부한다", () => {
+    const rows = load();
+    const ctx = ctxOf(view());
+    const q = keyOf(rows, "QLTY_GRD");
+    const p = keyOf(rows, "PRC_FCT");
+    expect(codes(edit(rows, q, { allowList: ["A"], domainId: 7 }), ctx)).toContain("ALLOW_DOMAIN");
+    expect(codes(edit(rows, q, { allowList: ["A"], dispType: "Expression" }), ctx)).toContain("ALLOW_EXPR");
+    expect(codes(edit(rows, q, { allowList: ["TRUE"], dataType: "BOOLEAN" }), ctx)).toContain("ALLOW_BOOLEAN");
+    expect(codes(edit(rows, p, { allowList: ["1", "x"] }), ctx)).toContain("ALLOW_NUMBER");
+    expect(codes(edit(rows, p, { allowList: ["1", "1.0"] }), ctx)).toContain("ALLOW_DUP");
+    expect(codes(edit(rows, q, { allowList: ["A_1"] }), ctx)).toContain("ALLOW_PATTERN");
+    expect(codes(edit(rows, q, { allowList: ["A", "B", "C"] }), ctx)).toEqual([]);
+  });
+
+  it("저장된 행에 목록 밖 값이 있으면 거부하지 않고 행 수를 경고한다(숫자는 값으로 견준다)", () => {
+    const rows = load();
+    const ctx = ctxOf(view());
+    const q = keyOf(rows, "QLTY_GRD");
+    const result = checkColumnDraft(edit(rows, q, { allowList: ["A", "B"] }), ctx);
+    expect(result.rejects).toEqual([]);
+    expect(result.byKey[q].map((c) => [c.code, c.severity, c.message.includes("1개 행")])).toEqual([["ALLOW_OUT", "WARN", true]]);
+    const p = keyOf(rows, "PRC_FCT");
+    expect(checkColumnDraft(edit(rows, p, { allowList: ["1.05", "1", "0.98", "0.9"] }), ctx).byKey[p]).toBeUndefined();
+  });
+});
+
+
+describe("코드 참조(D-162)", () => {
+  it("마루 코드·카테고리를 요청에 싣고 varMeta 에서 초안을 되살린다", () => {
+    const v = view();
+    const q4 = v.vars.find((x) => x.varName === "QLTY_GRD")!.varId;
+    v.varMeta = [{ varId: q4, dataType: "STRING", refCodeId: "PROC_CD", refCateId: "COATING" }];
+    const rows = draftFromView(v);
+    const q = rows.find((r) => r.varId === q4)!;
+    expect([q.refCodeId, q.refCateId]).toEqual(["PROC_CD", "COATING"]);
+    const applied = applyColumnDraft(rows, ctxOf(v));
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const req = applied.request.find((r) => r.varId === q4)!;
+    expect([req.refCodeId, req.refCateId]).toEqual(["PROC_CD", "COATING"]);
+    expect(applied.request.find((r) => r.varName === "PRC_FCT")!.refCodeId).toBeUndefined();
+  });
+
+  it("도메인·허용 값·STRING 아닌 타입·Expression 조건 열과 함께 두거나 카테고리만 두면 거부한다", () => {
+    const rows = load();
+    const ctx = ctxOf(view());
+    const q = keyOf(rows, "QLTY_GRD");
+    const p = keyOf(rows, "PRC_FCT");
+    expect(codes(edit(rows, q, { refCodeId: "PROC_CD", domainId: 7 }), ctx)).toContain("CODE_DOMAIN");
+    expect(codes(edit(rows, q, { refCodeId: "PROC_CD", allowList: ["A"] }), ctx)).toContain("ALLOW_CODE");
+    expect(codes(edit(rows, p, { refCodeId: "PROC_CD" }), ctx)).toContain("CODE_TYPE");
+    expect(codes(edit(rows, q, { refCateId: "COATING" }), ctx)).toContain("CODE_CATE_ONLY");
+    const exprCol = [...rows, { ...rows.find((r) => r.key === q)!, key: "n9", varId: null, varKind: "COND" as const, dispType: "Expression" as const, varName: "", label: "식", refCodeId: "PROC_CD", dataType: null }];
+    expect(codes(exprCol, ctx)).toContain("CODE_EXPR");
+    // 결과 열은 마루 코드만으로 값 타입을 선언한 것으로 본다
+    expect(codes(edit(rows, q, { refCodeId: "PROC_CD", dataType: null }), ctx)).toEqual([]);
+  });
+});

@@ -8,7 +8,7 @@ function row(id: number, parent: number | null, extra: Partial<DomainRow> = {}):
     DOMAIN_ID: id, PARENT_DOMAIN_ID: parent, DEPTH: parent === null ? 0 : 1, DOMAIN_NAME: `도메인${id}`, STD_NAME: `D${id}`,
     DOMAIN_KIND: "QTY", DATA_TYPE: "NUMBER", LENGTH: null, SCALE: null, UNIT_CODE: null, MARU_CODE_ID: null,
     CATE_ID: null, STD_RULE: null, BIZ_RULE: null, VER: 3, EFF_LENGTH: null, EFF_SCALE: null, EFF_UNIT_CODE: null,
-    EFF_MARU_CODE_ID: null, EFF_CATE_ID: null, EFF_STD_EXPR: null, EFF_STD_AST: null, EFF_BIZ_EXPR: null,
+    EFF_STD_EXPR: null, EFF_STD_AST: null, EFF_BIZ_EXPR: null,
     BIZ_REQUIRED_VARS: [], HAS_BIZ: false, CHILD_COUNT: 0, MATCHED: true, ...extra,
   };
 }

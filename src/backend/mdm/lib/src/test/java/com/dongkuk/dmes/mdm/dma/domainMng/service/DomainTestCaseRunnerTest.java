@@ -98,11 +98,7 @@ class DomainTestCaseRunnerTest {
     }
 
     @Test
-    void 코드_원장이_없으면_CODE_케이스는_판정_불가다() {
-        EffectiveDomainView v = view(ev, node(1).kind("CODE").type("STRING").code("PROC_CD", "BASE").build(ev));
-        DomainTestCaseRunner.CaseResult r = runner.run(v, "D1", tc("C1", true));
-        assertEquals("UNDECIDED", r.result());
-        assertTrue(runner.undecided(v));
+    void 코드_원장이_없으면_MASTER_식_케이스는_판정_불가다() {
         EffectiveDomainView master = view(ev, node(2).kind("TEXT").type("STRING")
                 .stdRule("MASTER(\"PROC_CD\", \"BASE\", value)").build(ev));
         assertEquals("UNDECIDED", runner.run(master, "D2", tc("C1", true)).result());
@@ -112,7 +108,8 @@ class DomainTestCaseRunnerTest {
     void 코드_원장이_있으면_실제로_판정한다() {
         MdmEvaluator withCodes = DomainFixtures.evaluator(CODES);
         DomainTestCaseRunner real = new DomainTestCaseRunner(withCodes, MdmCodeLookupAvailability.of(CODES), CLOCK);
-        EffectiveDomainView v = view(withCodes, node(1).kind("CODE").type("STRING").code("PROC_CD", "BASE").build(withCodes));
+        EffectiveDomainView v = view(withCodes, node(1).kind("TEXT").type("STRING")
+                .stdRule("MASTER(\"PROC_CD\", \"BASE\", value)").build(withCodes));
         assertFalse(real.undecided(v));
         assertEquals("MATCH", real.run(v, "D1", tc("C1", true)).result());
         assertEquals("MATCH", real.run(v, "D1", tc("ZZ", false)).result());

@@ -59,7 +59,7 @@ export function toGridRows(rows: DomainRow[]): DomainGridRow[] {
       _NAME: indentLabel(r.DOMAIN_NAME ?? "", Number(r.DEPTH ?? 0)) + (r.MATCHED === false ? DIMMED_MARK : ""),
       _TYPE: typeLabel(r),
       _UNIT: r.PARENT_DOMAIN_ID != null && !r.UNIT_CODE ? "(상속)" : String(r.UNIT_CODE ?? ""),
-      _STD: r.DOMAIN_KIND === "CODE" ? "비움(코드 참조만)" : String(r.STD_RULE ?? ""),
+      _STD: String(r.STD_RULE ?? ""),
       _BIZ: r.HAS_BIZ ? `있음${vars.length ? ` (${vars.join(", ")})` : ""}` : "-",
     };
   });

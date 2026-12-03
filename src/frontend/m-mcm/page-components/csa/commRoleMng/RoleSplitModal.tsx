@@ -11,6 +11,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
 import { Badge, Button, FormGroup, Input, SegmentedControl, Textarea } from "@dk-oasis/shared/form";
 import { checkSplitParts, RETIRE_FAIL_TEXT, retireText, splitPartsOk, splitView } from "../commPermBench/clean";
+import { FIT_MODAL_CSS } from "./clean-parts";
 import { REPORT_CSS } from "../commPermBench/report";
 import { DESC_MIN, NAME_MAX, ROLE_ID_MAX, TEXT_MAX } from "../commPermBench/roleRules";
 import { pctText } from "../commPermBench/similar";
@@ -254,6 +255,7 @@ export const RoleSplitModal = memo(function RoleSplitModal({
       title={`역할 나누기 — ${roleNm}`}
       resizeStorageKey="mcm-role-split"
       size="xl"
+      className="rc-fit-modal"
       onClose={busy ? undefined : onClose}
       footer={
         <>
@@ -271,6 +273,9 @@ export const RoleSplitModal = memo(function RoleSplitModal({
     >
       <style href="mcm-perm-bench-report" precedence="default">
         {REPORT_CSS}
+      </style>
+      <style href="mcm-role-fit-modal" precedence="default">
+        {FIT_MODAL_CSS}
       </style>
       <div style={STACK_STYLE}>
         <div style={ROW_STYLE}>

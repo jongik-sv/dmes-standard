@@ -74,11 +74,65 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 
 ### 셀 편집
 
-`editable: true`(또는 행별 함수)와 `cellEditor`("text"·"number"·"select"·"datetime")를 준다. select 는 `cellEditorValues`(문자열 배열), 행별 목록은 `cellEditorValuesGetter`, 라벨이 필요하면 `cellEditorValueLabels`·`cellEditorOptionsGetter` 를 쓴다. 값은 `onCellValueChanged` 로 받는다. 저장형 화면의 연결과 한계는 [use-grid-data-manager](use-grid-data-manager.md) 를 본다.
+`editable: true`(또는 행별 함수)와 `cellEditor`("text"·"number"·"select"·"datetime"·"combo")를 준다. select 는 `cellEditorValues`(문자열 배열), 행별 목록은 `cellEditorValuesGetter`, 라벨이 필요하면 `cellEditorValueLabels`·`cellEditorOptionsGetter` 를 쓴다. 값은 `onCellValueChanged` 로 받는다. 저장형 화면의 연결과 한계는 [use-grid-data-manager](use-grid-data-manager.md) 를 본다.
 
 ```tsx
 { key: "qty", header: "수량", width: 100, align: "right", type: "number", editable: true, cellEditor: "number" }
 // <AgDataGrid … singleClickEdit onCellValueChanged={(p) => handleCell(p.rowKey, p.field, p.newValue)} />
+```
+
+#### 콤보 편집기 (`cellEditor: "combo"`)
+
+글자 입력 + 후보 목록이다(`ComboCellEditor`, `grid/cell-editors.tsx`, 2026-12-02). 목록에 없는 값도 그대로 적을 수 있다. 셀 편집기라 따로 import 하지 않고 열 정의로만 쓴다.
+
+- 쓴다: 후보가 있지만 목록 밖 값도 받아야 하는 칸(예: 코드 칸 — 미래 적용 코드는 저장 때 경고만 한다).
+- 쓰지 않는다: 후보 안에서만 고르는 칸 → `cellEditor: "select"`. 그리드 밖 입력 칸 → [ComboBox](combo-box.md).
+- 동작: 열면 후보 전부와 지금 값을 보인다. 글자를 치면 값·라벨에 그 글자가 든 후보만 남는다(대소문자 무시). 글자를 치면 걸러진 맨 위(친 글자와 값이 똑같은 후보가 있으면 그것)를 미리 고르고 Enter 가 그 후보를 저장한다(걸러진 후보가 없으면 친 글자). ↑·↓ 로 고른 후보를 옮긴다. **Tab 은 Enter 와 같다** — 저장하고 그 칸에서 끝낸다(다음 칸으로 넘어가지 않는다). 마우스를 올린 후보는 색만 칠한다(Enter 대상 아님). 후보를 누르면 바로 저장하고 끝낸다. Escape 는 그리드가 취소한다. 칸을 떠나면 친 글자가 저장된다(`stopEditingWhenCellsLoseFocus`, 기본 켬). 글자 키로 열면 그 글자로 시작한다.
+- 후보: `cellEditorOptionsGetter`(행별 `{ value, label }`)가 먼저, 없으면 `cellEditorValues`(·`cellEditorValuesGetter`) + `cellEditorValueLabels`. **셀에 값 그대로 보이려면 `cellEditorOptionsGetter` 를 쓴다** — `cellEditorValueLabels` 는 셀 표시·걸러 보기 글자도 라벨로 바꾼다(`refData`). 후보 함수는 편집을 열 때 불리므로 바뀌는 목록은 ref 에서 읽으면 열 정의를 다시 만들지 않아도 된다.
+- 여러 값 칸(IN 처럼 값 여러 개): `cellEditorComboTokens: true`(또는 행별 함수 `(row) => boolean`, 편집을 열 때 판정). 칸 위에 띄운 상자(popup, 최소 280px, 줄 바꿈)에 고른 값을 **칩**으로 보인다. 칩의 × 로 하나씩 빼고, 입력 칸이 빈 채 Backspace 는 마지막 칩을 뺀다. 입력 칸 글자로 거르고(이미 고른 값은 뺀다) 맨 위를 미리 고른다. 후보를 누르거나 쉼표를 치면 칩을 하나 넣고 이어 간다(쉼표는 고른 후보가 없으면 친 글자 = 목록 밖 값). Enter·Tab 은 고른 후보(없으면 친 글자)가 있으면 칩으로 넣고 이어 간다. 입력 칸이 비면 칩을 `", "` 로 이은 글자로 저장해 끝낸다(값 넣기 = 글자 + Enter, 마치기 = 한 번 더 Enter). 목록은 body 에 띄우고 `ag-custom-component-popup` 표시를 달아, 띄운 편집기가 목록 누름을 「밖 누름」으로 보고 닫히지 않게 한다. 쉼표가 든 글자를 붙여 넣으면 앞 조각은 칩이 된다. 셀 표시는 `", "` 로 이은 글자 그대로다.
+- 목록은 셀에 잘리지 않게 body 에 띄운다(`data-testid="grid-combo-list"`). 열 정의에 `suppressKeyboardEvent` 가 붙어 편집 중 ↑·↓·Enter·Tab 은 편집기가 받는다. `editArrowNavigation`(엑셀식 편집 이동)을 켠 그리드도 이 열에서는 ↑·↓ 로 편집을 옮기지 않는다.
+
+```tsx
+// 코드 칸 — 「코드 · 이름」 목록, 칸에는 코드. 목록은 ref 로 읽는다(view 를 다시 불러와도 열을 다시 만들지 않게).
+{
+  key: "procCd", header: "공정", width: 140, editable: true, cellEditor: "combo",
+  cellEditorOptionsGetter: () => (codesRef.current ?? []).map((c) => ({ value: c.code, label: `${c.code} · ${c.name}` })),
+}
+```
+
+#### 칸 범위 복사·붙여넣기: 「엑셀식 복사·붙여넣기」·cellRangeClipboard(2026-12-02, 메뉴 스위치 2026-12-03)
+
+엑셀처럼 칸 범위를 골라 복사·붙여넣기 한다. ag-grid community 에는 칸 범위·클립보드가 없어(Enterprise) shared 가 만든다(`grid/useGridRangeClipboard.ts`, 계산은 `grid/grid-range-clipboard.ts`).
+
+- 켜고 끄기: 모든 그리드의 「그리드 설정」 메뉴(설정 메뉴가 있는 그리드 — `settingsMenu={false}` 만 없다)에 「엑셀식 복사·붙여넣기」 스위치가 있다. 기본은 꺼짐이다. 화면은 따로 할 일이 없다.
+  - `cellRangeClipboard` 는 개발자 기본값이다(생략 = 끔). 켠 화면은 룰 편집의 의사결정표다. 사용자가 스위치로 바꾸면 그 값이 이긴다.
+  - 개인화가 동작 중인 그리드(`gridId`·사용자 확인)는 값을 옆 키 `dmes:grid-opts:v1:{userId}:{screenKey}:{gridId}` 의 `rangeMode` 에 저장해 다시 열어도 그대로다. 개인화가 꺼진 그리드는 이번 화면에서만 기억한다.
+  - 켜고 꺼도 열 정의는 그대로다(칠하기 규칙은 늘 같은 함수) — 사용자가 옮긴 컬럼 순서·너비가 지켜진다. 끄면 칠한 범위를 지운다.
+  - 켜진 동안 끌기는 칸 범위 고르기이고, 셀 글자 드래그 복사(`grid-copy.ts`)는 물러난다. 꺼진 동안은 셀 글자를 끌어 복사한다.
+- 칸 우클릭 메뉴(켜진 그리드의 본문 칸, `GridCellContextMenu`): [복사]·[헤더 포함 복사]·[붙여넣기]·[지우기]·「엑셀식 복사·붙여넣기」(누르면 끔)·[엑셀 출력]. [붙여넣기]·[지우기] 는 편집 칸이 있는 그리드만, [엑셀 출력] 은 엑셀 출력이 켜진 그리드만이다. [헤더 포함 복사](2026-12-03) 는 범위 열의 머리글 이름(그리드에 보이는 이름)을 첫 행으로 더해 복사한다. 머리글 칸은 HTML 표에서 늘 글자 서식이다(`formatHtmlTable(rows, { headerRows: 1 })`). 단축키는 없다.
+  - 범위 안을 우클릭하면 범위를 두고, 밖이면 그 칸 하나를 고른다(엑셀과 같다). 메뉴가 열려 포커스가 그리드 밖으로 나가도 범위는 남는다.
+  - [붙여넣기] 는 `navigator.clipboard.readText` 를 쓴다 — 브라우저가 처음 한 번 클립보드 읽기 허락을 묻는다. Ctrl/Cmd+V 는 묻지 않는다.
+    보안 연결이 아닌 주소(http 서버 IP)에는 `navigator.clipboard` 가 없어 항목을 비활성으로 두고 「Ctrl+V 를 누르세요」 를 툴팁으로 알린다. 허락을 거절해 읽지 못하면 같은 글을 알림으로 띄운다. [복사] 는 http 에서도 된다(`execCommand("copy")`).
+  - 꺼진 그리드는 브라우저 기본 메뉴(셀 글자 복사)가 뜬다. 머리글 우클릭 메뉴(개인화)는 따로다.
+- 편집 칸이 없는 그리드: ag-grid 가 누른 행(`div.ag-row`)에 포커스를 둔다. 키는 칸·행·컨테이너 어디에 포커스가 있어도 받는다.
+- 범위: 칸을 누르고 끌기, Shift+클릭(기준 칸부터), Shift+화살표(편집 중이 아닐 때). 그냥 누르면 한 칸, Esc 는 범위를 지운다. 행은 지금 보이는 순서(정렬·필터 뒤), 열은 보이는 데이터 열 순서(열 그룹은 잎 열)다. 행 선택 체크박스·행번호·`rowDragField` 열은 범위에 넣지 않는다. 정렬·필터가 바뀌면 범위를 접는다. 끄는 동안 그리드 끝에서 저절로 굴러가지 않는다(큰 범위는 Shift+클릭).
+- 칠하기: `cm-grid-range-cell`(옅은 동작색 겹침, `!important` 상태색 칸 위에도 보인다). 1칸 범위는 칠하지 않는다. 열 정의에 고정 규칙 하나를 달고 바뀐 열만 `refreshCells`(force 없이) 하므로 큰 표에서도 칸을 다시 그리지 않는다.
+- 복사(Ctrl/Cmd+C, 편집 중이 아닐 때): 범위(없으면 포커스 칸)를 TSV(칸 사이 탭, 행 사이 `\n`, `text/plain`)와 HTML 표(`text/html`, `formatHtmlTable`)로 넣는다. 엑셀은 HTML 을 먼저 읽는다 — 숫자 칸이 아닌 칸은 글자 서식(`mso-number-format:"\@"`)이라 `=`·`001`·`1-2` 같은 값이 수식·숫자·날짜로 바뀌지 않는다. 앞자리 0 없는 정수·소수만 숫자로 간다. 그리드에 다시 붙일 때는 TSV 만 읽는다. 값은 칸의 원래 값이다. 코드→라벨(`cellEditorValueLabels`) 칸은 보이는 라벨, 숫자 천 단위 쉼표 같은 표시 서식은 넣지 않는다(다시 붙여도 값이 되게). 탭·줄바꿈·큰따옴표가 든 칸은 엑셀처럼 큰따옴표로 감싼다.
+- 붙여넣기(Ctrl/Cmd+V, 편집 중이 아닐 때): 엑셀 TSV(`\r\n`·끝 줄바꿈·큰따옴표 칸)를 읽어 범위 왼쪽 위 칸부터 붙인다. 붙일 글이 1칸이고 범위가 여러 칸이면 범위 전체를 채운다. 표 끝을 넘는 행·열은 버리고(행을 만들지 않는다) `onRangePaste({ pasted, skipped, cutRows, cutCols })` 로 알린다 — 안내 문구는 `pasteCutMessage(result)`. 편집할 수 없는 칸(`column.isCellEditable`)·고르기 목록(`cellEditor: "select"`) 칸의 목록 밖 글자·숫자 칸의 글자는 건너뛴다. 라벨 글자는 코드로 되돌린다. 코드 콤보 칸은 글자를 그대로 넣는다(틀린 코드는 화면 검사가 잡는다). 붙인 영역이 범위로 남는다.
+- 편집기가 열린 칸에 붙여넣기: 여러 칸 글(탭·줄바꿈으로 칸이 2개 이상, `isMultiCellText`)이면 paste 이벤트를 편집기 전에 막고 편집을 취소한 뒤(편집기 글은 반영하지 않는다) 그 칸부터 범위 붙여넣기 한다. `singleClickEdit` 그리드에서도 「칸 누르고 Ctrl+V」가 엑셀처럼 된다. 한 칸 글(끝 줄바꿈 하나·쉼표 여러 값 포함)은 편집기에 그대로 둔다. 칸 위에 띄운 칩 편집기도 같다 — 쉼표 글은 칩으로 나뉘고 여러 칸 TSV 는 범위 붙여넣기다.
+- 누르자마자 열린 편집기(`singleClickEdit`): 칸을 누른 뒤 아직 손대지 않았으면(글자 입력·값 바꾸기·편집기 안 누르기·다른 키 없음) 엑셀처럼 칸이 골라진 것으로 본다 — Shift+화살표는 편집을 취소(값 반영 없음)하고 그 칸부터 범위를 넓히고, Ctrl/Cmd+C 는 편집을 취소하고 그 칸을 복사한다(편집기 글자 일부를 골랐으면 브라우저 복사 그대로). 한 번이라도 손댔으면 입력 칸 동작(Shift+화살표 = 글자 고르기)이다. 키(Enter·F2·글자)나 두 번 누르기로 연 편집은 대상이 아니다. 콤보·칩 편집기의 ↑·↓·Enter·Tab(`comboSuppressesKey`)은 손댄 것으로 본다. 취소 뒤 키 포커스는 그 칸으로 돌아온다(행 커서가 행을 다시 그려 포커스가 body 로 빠져도 다시 둔다).
+- 여러 칸 범위의 Delete·Backspace 는 편집 가능한 칸을 비운다. 한 칸이면 예전처럼 편집을 연다.
+- 칸은 행마다 왼쪽부터 쓰고, 칸을 쓸 때마다 그 행(`rowNode.data`, 앞 칸을 이미 쓴 행)으로 `column.isCellEditable` 을 본다 — 같은 붙여넣기에서 앞 칸이 뒤 칸의 편집 가능 여부를 바꿀 수 있다(OP 를 고르면 값 칸이 열리는 열). 열의 `editable(row)` 함수는 표시 행 칸 값(`row[field]`)으로 판정해야 한다 — 화면 상태에 따로 든 원본 행만 읽으면 붙여넣기 도중의 값을 보지 못한다(의사결정표 `liveSourceRow`).
+- 값 경로: 열의 `valueParser`(데이터형 파서 포함)로 읽은 뒤 `rowNode.setDataValue` 로 쓴다 — 사용자가 칸을 고친 것과 같이 행 수정 표시·검증(`mdmValidate`)·`onCellValueChanged` 를 탄다. 큰 표를 상태로 들고 있는 화면은 `onCellValuesChanged(changes[])` 를 주어 한 번에 받는다(주면 그 칸들은 `onCellValueChanged` 로 따로 오지 않는다).
+- 키 처리 순서: 그리드 컨테이너 capture 단계에서 위 키만 먼저 받고 나머지(화살표·Enter·한 칸 Delete·편집 중 키·콤보 편집기 키)는 그대로 ag-grid·행 커서로 흘린다. 복사·붙여넣기는 그리드 안 숨은 textarea(`data-testid="grid-clipboard-sink"`)로 잠깐 포커스를 옮겨 브라우저 copy·paste 이벤트로 한다(권한 창 없음).
+- 순수 함수 `parseTsv(text)`(엑셀 TSV → 칸 글자 2차원 배열)·`formatTsv(rows)`(반대)·`formatHtmlTable(rows)`(엑셀용 HTML 표)도 `@dk-oasis/shared/grid` 에서 쓸 수 있다 — 그리드 밖에서 엑셀 붙여넣기 글을 다룰 때 직접 나누지 않는다.
+
+```tsx
+// 의사결정표 — 범위 붙여넣기를 한 번에 받아 표 상태를 한 번만 고친다. 잘린 행·열은 토스트.
+<AgDataGrid … singleClickEdit cellRangeClipboard
+  onCellValueChanged={handleCellChange}
+  onCellValuesChanged={(changes) => edit({ type: "editCells", edits: toEdits(changes) })}
+  onRangePaste={(r) => { const m = pasteCutMessage(r); if (m) showMessage({ message: m, alertType: "warning", toast: true }); }} />
 ```
 
 ### 셀·행 상태 색
@@ -93,10 +147,19 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 ### 선택·행번호·열 그룹·행 드래그
 
 - 선택: `selectable`(체크박스 열), `multiSelect`(여러 행 + 머리 체크박스. 머리 체크박스는 걸러진 결과의 보이는 행만 고른다), `selectedRows`(제어형), `onRowSelect`, `checkRowOnEdit`(편집한 행을 자동 체크). 걸러 보기로 숨은 행의 선택은 필터가 바뀔 때 풀리고 `onRowSelect`·화면 문맥에 그대로 알려진다(§걸러 보기).
-- 셀 글자 드래그 복사(2026-12-02): 칸 글자는 늘 끌어서 고르고 복사할 수 있다(prop 없음). 고르기는 ag-grid `enableCellTextSelection` 이 아니라 `grid.css` 의 `user-select: text` 가 연다 — 그 옵션은 칸마다 감싸개 두 겹(`div.ag-cell-wrapper > span.ag-cell-value`)을 만들어 스크롤을 느리게 하므로 켜지 않는다. 여러 칸에 걸쳐 복사하면 `onCopy`(`grid-copy.ts`)가 칸은 탭, 행은 줄바꿈으로 이어 엑셀에 그대로 붙는 글을 만든다(선택 체크박스 열은 뺀다). 칸 하나 안의 일부 글자나 편집기 입력란은 브라우저 기본 복사다. `render` 결과는 감싸개 없이 `.ag-cell` 바로 아래에 붙으므로 `height: 100%` 같은 값은 칸 높이를 기준으로 한다.
+- 셀 글자 드래그 복사(2026-12-02): 칸 글자는 늘 끌어서 고르고 복사할 수 있다(prop 없음). 고르기는 ag-grid `enableCellTextSelection` 이 아니라 `grid.css` 의 `user-select: text` 가 연다 — 그 옵션은 칸마다 감싸개 두 겹(`div.ag-cell-wrapper > span.ag-cell-value`)을 만들어 스크롤을 느리게 하므로 켜지 않는다. 여러 칸에 걸쳐 복사하면 `onCopy`(`grid-copy.ts`)가 칸은 탭, 행은 줄바꿈으로 이어 엑셀에 그대로 붙는 글을 만든다(선택 체크박스 열은 뺀다). 칸 하나 안의 일부 글자나 편집기 입력란은 브라우저 기본 복사다. 엑셀식 칸 선택(`cellRangeClipboard`·설정 메뉴 스위치)이 켜진 동안은 이 복사가 물러난다. 행 끌기 손잡이(`.ag-row-drag`)는 `user-select: none` 이다. `render` 결과는 감싸개 없이 `.ag-cell` 바로 아래에 붙으므로 `height: 100%` 같은 값은 칸 높이를 기준으로 한다.
 - 행번호: `rowNumber` 는 맨 앞에 "No" 열(폭 56)을 둔다. 정렬하면 다시 매겨지는 표시 순서다.
 - 열 그룹: `GridColumn.children` 이 있으면 그 항목은 열 그룹이고 잎만 데이터 열이다. 모든 열 그룹에는 `marryChildren: true` 가 늘 붙는다 — 머리글 끌기로 잎이 그룹 밖으로 나가거나 남의 열이 그룹 사이에 끼면 ag-grid 가 거절한다. 그룹 아래 잎에는 `lockPinned: true` 가 붙어 머리글 끌기로 고정 구역에 넣을 수 없다(정의에 적은 `pinned` 는 적용된다). 둘 다 개인화 여부와 무관하고 화면이 줄 것은 없다.
 - 행 드래그: `rowDragField`(손잡이 열 key)와 `onRowOrderChange(orderedKeys)` 를 항상 함께 준다. 켜면 정렬이 꺼진다. 순서는 호출자가 `data` 를 다시 만들어 넘겨 확정한다.
+- 셀 툴팁(2026-12-02): 기본으로 없다. **쿼리가 툴팁 문구까지 실어 보내면 화면 코드가 필요 없다** — 행에 `{열 key}_TOOLTIP` 필드(예: `USER_ID` 열이면 `USER_ID_TOOLTIP`, 대소문자는 열 key 그대로)가 있으면 그 칸 툴팁으로 띄운다. 빈 값·null 이면 그 칸은 툴팁이 없다. `_TOOLTIP` 필드는 열로 만들지 않는다(행에만 있으면 된다). 화면이 문구를 만들면 `GridColumn.tooltip` 함수, 긴 글 칸은 `tooltip: true`.
+  ```sql
+  SELECT U.USER_ID,
+         U.USER_NM || ' · ' || D.DEPT_NM AS USER_ID_TOOLTIP,   -- USER_ID 칸 툴팁
+         U.MANAGE_TP,
+         C.CODE_NM                       AS MANAGE_TP_TOOLTIP  -- 코드값 풀이
+    FROM ...
+  ```
+- 행 드래그 + 정렬(2026-12-02): `sortWithRowDrag` 를 주면 행 드래그를 켜도 머리글 정렬이 남는다. 정렬·칸별 필터가 걸린 동안은 ag-grid 가 손잡이를 숨기고(managed drag 는 정렬·필터 중 동작하지 않는다), 정렬을 풀면 다시 보인다. 정렬은 보이는 순서만 바꾸고 `data` 순서는 그대로다. 다시 열 때 정렬이 남아 손잡이가 숨지 않게 `personalize={{ sort: false }}`(모듈 상수)와 함께 쓴다 — 예: 의사결정표(`m-mdm/pages/dme/ruleEdit/decision-table/DecisionTableCard.tsx`).
 - 여러 행 끌기(2026-11-26): `multiSelect` 와 `rowDragMultiRow` 를 주면 체크한 행을 함께 끈다. 체크하지 않은 행의 손잡이를 끌면 그 행만 끈다. 끄는 글은 여러 행이면 「N건」 이다.
 - 그리드 밖에 놓기(2026-11-26): `rowDropZones` 에 놓을 자리(`getContainer`·`onDragging`·`onDragLeave`·`onDrop`)를 준다. 손잡이는 `rowDragField`. `onRowOrderChange` 와 함께 쓰면 그리드 안에서는 순서를 바꾸고, 자리 위에 놓으면 `onDrop(rows, event)` 만 부른다 — 이때 끄는 동안 행을 미리 옮기지 않고 놓을 위치만 표시한다(밖에 놓았는데 순서가 바뀌는 일을 막는다). `onRowOrderChange` 없이 주면 밖에 놓기만 한다. 트리에 놓을 때는 `onDragging`·`onDrop` 의 `event` 로 [Tree](tree.md) 의 `treeNodeIdAt(event, 트리 상자)` 를 불러 노드를 찾고 `dropTargetId` 로 강조한다. 자리 개수가 바뀔 때만 다시 등록하므로 콜백은 인라인 함수여도 된다.
 
@@ -113,6 +176,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - MDM 메타가 없는 잎 열도 머리글 툴팁에 표시 머리글 이름이 기본으로 뜬다. 빈 이름(공백만 포함) 열·화면이 `headerTooltip`·`headerComponent` 를 준 열·메타 카드 열(글자·HTML 카드)은 제외한다. 끄려면 열에 `headerTooltip: ""`. 열 그룹 머리·No 열은 기본 툴팁이 없다.
 - 설명이 HTML(`descriptionHtml`)인 열은 머리글 칸 전체(`.ag-header-cell` — 글자 밖 빈 곳·정렬·필터·메뉴 아이콘 둘레 포함, 글자 머리글 툴팁과 같은 범위)에 마우스를 올리면 HTML 카드(최대 폭 640px, 마우스가 들어갈 수 있음, 150ms 유예·Escape 로 닫힘)가 ag-grid 머리글 툴팁과 같은 지연(`tooltipShowDelay`, 기본 500ms) 뒤 body 포털로 뜨고(위치는 캡션 글자 기준), 칸 안을 누르면 닫힌다(칸 안에서 옮겨 다니는 동안은 유지). 그리드 `tooltipInteraction` 은 쓰지 않아 셀 툴팁과 HTML 설명 열이 없는 그리드는 예전과 같다 — [mdm-meta](mdm-meta.md) §HTML 설명·상호작용 툴팁.
 - 포털 밖(단독 실행·시험)에서는 예전과 똑같다. 단 `header` 를 비우면 `key` 가 머리글이다.
+- 메타가 도착하면 캡션·툴팁은 열 정의에 한 렌더 늦게(`useDeferredValue`) 따로 커밋해 넣는다. 메타 응답과 ag-grid 의 첫 머리 그룹 칸 마운트가 한 커밋에 겹치면 StrictMode 재실행이 파기된 머리 그룹 ctrl 을 다시 붙여 `getProvidedColumnGroup` of null 로 죽기 때문이다(2026-12-02, `grid-mdm-group-strict.unit.test.ts`). 화면이 할 일은 없다.
 - 엑셀 내보내기처럼 화면이 `header` 를 직접 읽으면 `useResolvedGridColumns(columns)` 로 그리드와 같은 캡션을 받는다.
 
 ```tsx
@@ -314,6 +378,9 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | rowClassRefreshToken | `unknown` | - | 값이 바뀌면 행을 다시 그려 남은 클래스를 지운다 |
 | onCellValueChanged | `(p: { rowKey, field, newValue, oldValue, row }) => void` | - | 편집 확정 시 호출. 열의 `editable` 이 참일 때만 발화 |
 | singleClickEdit | `boolean` | `false` | 한 번 클릭으로 편집 시작 |
+| cellRangeClipboard | `boolean` | `false` | 「엑셀식 복사·붙여넣기」 의 개발자 기본값 — 칸 범위 고르기·Ctrl+C/V(TSV·HTML)·여러 칸 Delete·칸 우클릭 메뉴. 사용자가 「그리드 설정」 스위치로 바꾼 값이 이긴다(§칸 범위 복사·붙여넣기) |
+| onCellValuesChanged | `(changes: { rowKey, field, newValue, oldValue, row }[]) => void` | - | 범위 붙여넣기·지우기로 바뀐 칸을 한 번에 받는다. 주면 그 칸들은 `onCellValueChanged` 로 오지 않는다 |
+| onRangePaste | `(r: GridRangePasteResult) => void` | - | 붙여넣기 결과 `{ pasted, skipped, cutRows, cutCols }`. 문구는 `pasteCutMessage(r)` |
 | rowNumber | `boolean \| { header?: string; width?: number }` | `false` | 맨 앞 행번호 열 |
 | selectable | `boolean` | `false` | 행 체크박스 |
 | multiSelect | `boolean` | `false` | 여러 행 선택. `selectable` 과 함께 쓴다 |
@@ -321,7 +388,8 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | onRowSelect | `(ids, data) => void` | - | 선택 변경. 1건이면 data 가 객체, 아니면 배열이다 |
 | checkRowOnEdit | `boolean` | `false` | 편집한 행을 자동 체크. `selectable` 이 있어야 한다 |
 | emptyMessage · loadingMessage | `string` | `"데이터가 없습니다."` · `"조회 중..."` | 표준 화면은 주지 않는다. 0건 안내가 떠 있는 동안 `emptyMessage` 가 바뀌거나 `data` 가 `undefined`→`[]` 로 바뀌어도 안내가 새 문구로 다시 뜬다(빈 문구를 상수로 고정하는 우회 불필요) |
-| rowDragField | `string` | - | 행 드래그 손잡이를 둘 열 key. 정렬이 꺼진다 |
+| rowDragField | `string` | - | 행 드래그 손잡이를 둘 열 key. 정렬이 꺼진다(`sortWithRowDrag` 면 남는다) |
+| sortWithRowDrag | `boolean` | `false` | 행 드래그를 켜도 정렬을 둔다. 정렬·필터 중에는 손잡이가 숨는다 |
 | isRowDraggable | `(row) => boolean` | - | 행별 드래그 허용 |
 | onRowOrderChange | `(orderedKeys) => void` | - | 드래그 후 새 순서의 행 키 목록. 이 prop 이 있어야 그리드 안 순서 바꾸기가 동작한다 |
 | rowDragMultiRow | `boolean` | `false` | 체크한 여러 행을 함께 끈다. `multiSelect` 와 함께 쓴다 |
@@ -352,7 +420,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | autoSizeColumns · autoSizeOnDataUpdate | `boolean` | `undefined` · `true` | auto 방식에서 내용 기반 폭을 끔 · 데이터가 바뀔 때 폭을 다시 잼 |
 | onRowExpandCollapse | `(rowKey, expand) => void` | - | 트리형 목록에서 ←→ 로 펼침·접힘 |
 | ariaLabel · emptyTestId · className | `string` | `"데이터 목록"`(문자열 `title` 이 있으면 그 title) · - · `""` | 접근성 라벨 · 빈 상태 문구의 `data-testid` · 루트 클래스. 머리줄 빠른 검색 칸의 aria-label 은 `<title> 그리드에서 찾기`(title 이 문자열일 때)라 한 화면의 검색 칸이 구별된다 |
-| tooltipShowDelay | `number` | `GRID_TOOLTIP_SHOW_DELAY_MS`(500) | 머리글 툴팁·MDM 글자 카드·셀 값 툴팁·HTML 설명 머리글 카드가 뜨기까지의 지연(ms). 예전 ag-grid 기본은 2000. ag-grid 하한 200. 상수는 `@dk-oasis/shared/grid` 에서 export. 셀 값 툴팁은 잘림과 상관없이 모든 셀 값을 띄우므로 0.5초 머물면 뜬다 — 열에서 끄려면 `GridColumn.tooltip: false`, 그리드 전체를 늦추려면 이 prop |
+| tooltipShowDelay | `number` | `GRID_TOOLTIP_SHOW_DELAY_MS`(500) | 머리글 툴팁·MDM 글자 카드·셀 값 툴팁·HTML 설명 머리글 카드가 뜨기까지의 지연(ms). 예전 ag-grid 기본은 2000. ag-grid 하한 200. 상수는 `@dk-oasis/shared/grid` 에서 export. 셀 툴팁은 기본으로 없고 `GridColumn.tooltip` 을 준 열에만 뜬다. 그리드 전체를 늦추려면 이 prop |
 | sizeToFit | `boolean` | 효과 없음 | 폐기됨. 선언만 있고 구현이 읽지 않는다 |
 
 ### GridColumn
@@ -369,11 +437,12 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | type | `"string" \| "number" \| "boolean"` | - | number 는 천 단위 구분, boolean 은 Y/N 으로 표시(`render` 가 없을 때) |
 | render | `(value, row) => ReactNode` | - | 셀 내용을 직접 그린다. 상태 값은 `GridBadge` |
 | sortable | `boolean` | 그리드 값 | `false` 면 이 열만 정렬을 끈다 |
-| tooltip | `boolean` | 셀 값 | `false` 면 마우스오버 툴팁을 끈다 |
+| tooltip | `boolean \| (value, row) => string \| null` | 없음 | 셀 툴팁. 기본은 없다(보이는 값을 다시 띄우지 않는다, 2026-12-02). `true` 는 셀 값(긴 글이 잘리는 사유·설명 칸), 함수는 화면이 정한 문구(코드값 풀이 등 — `row` 로 `hide: true` 내부 열 값도 쓸 수 있다). 행에 `{key}_TOOLTIP` 필드가 있으면 이 prop 없이도 그 문구가 뜬다(아래 §셀 툴팁). 우선순위: 값 검증 오류 → 함수 결과 → 행의 `{key}_TOOLTIP` → `true` 의 셀 값. 모두 비면 툴팁 없음 |
 | editable | `boolean \| (row) => boolean` | - | 인라인 편집 허용 |
-| cellEditor | `"text" \| "number" \| "select" \| "datetime"` | `"text"` | 편집기 종류. datetime 은 `YYYY-MM-DDTHH:mm:00` 문자열을 돌려준다 |
-| cellEditorValues · cellEditorValuesGetter | `string[]` · `(row) => string[]` | - | select 정적 옵션 · 행별 옵션 |
-| cellEditorOptionsGetter · cellEditorValueLabels | `(row) => { value, label }[]` · `Record<string, string>` | - | select 행별 값·라벨 옵션 · 값 → 표시 라벨 맵 |
+| cellEditor | `"text" \| "number" \| "select" \| "datetime" \| "combo"` | `"text"` | 편집기 종류. datetime 은 `YYYY-MM-DDTHH:mm:00` 문자열을 돌려준다. combo 는 글자 입력 + 후보 목록(§셀 편집 「콤보 편집기」) |
+| cellEditorValues · cellEditorValuesGetter | `string[]` · `(row) => string[]` | - | select·combo 정적 옵션 · 행별 옵션 |
+| cellEditorOptionsGetter · cellEditorValueLabels | `(row) => { value, label }[]` · `Record<string, string>` | - | select·combo 행별 값·라벨 옵션 · 값 → 표시 라벨 맵 |
+| cellEditorComboTokens | `boolean \| (row) => boolean` | - | combo 를 쉼표 목록 칸으로(조각 단위로 거르고 고른다) |
 | selectNativeEditor | `boolean` | - | ag-grid 내장 select 편집기를 쓴다 |
 | hide | `boolean` | - | 열 숨김. 화면이 숨긴 내부 열은 컬럼 설정 창에 나오지 않고 엑셀에서도 빠진다 |
 | hideable | `boolean` | 편집 열은 `false`, 나머지 `true` | 컬럼 개인화에서 사용자가 이 열을 숨길 수 있는가. 편집 가능한 열(`editable` 이 참 또는 함수)은 기본 잠금이고 `true` 로 풀며, `false` 면 편집 불가 열도 잠근다. 선택 체크박스·행번호·`rowKey`·행 드래그 열은 늘 잠금. 잠긴 열도 순서 이동은 된다 |
@@ -383,6 +452,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | rowDrag · headerTooltip | `boolean` · `string` | - | 이 열에 행 드래그 손잡이(`onRowOrderChange` 필요) · 머리 툴팁(주면 MDM 툴팁 대신 이것. 생략하면 표시 머리글 이름이 기본, `""` 면 끔) |
 | headerStyle · headerComponent · headerComponentParams | ag-grid 패스스루 | - | 머리 인라인 스타일(색은 의미 토큰만) · 커스텀 머리 컴포넌트 |
 | filter | `"text" \| "number" \| false` | `type` 따라 | 걸러 보기(그리드 `filter` 가 `true` 이거나 설정 메뉴에서 입력 줄을 켠 뒤)의 칸별 필터 종류. 생략하면 `type: "number"` 는 숫자, 그 밖은 글자. `false` 면 필터·빠른 검색에서 뺀다(render 전용·단추 칸) |
+| comparator | `(a: unknown, b: unknown) => number` | - | 정렬 비교 함수(ag-grid `ColDef.comparator`). 숫자를 글자로 든 칸("10"·"9")을 수 순서로 정렬할 때 준다. 생략하면 기본 비교 |
 | children | `GridColumn[]` | - | 있으면 열 그룹. `groupId` 는 `key`, 열 정의에 `marryChildren: true`, 그룹 아래 잎에 `lockPinned: true` 가 붙는다 |
 
 ## 표준값: 모든 화면 동일
@@ -406,6 +476,8 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | `rowDragMultiRow` 만 주고 `multiSelect` 를 안 준다 | 체크할 수 없어 늘 한 행만 끌린다. 둘을 함께 준다 |
 | 밖에 놓을 자리 요소를 `document.querySelector` 로 찾는다 | 화면에 같은 그리드가 둘이면 엉뚱한 요소가 잡힌다. `useRef` 로 잡은 요소를 `getContainer` 에서 돌려준다 |
 | 추가한 행이 맨 앞에 있을 줄 안다 | `nativeeditor_status: "inserted"` 행은 항상 맨 뒤로 정렬되고, `onRowClick` 에는 그 행의 rowKey 칸이 임시 ID(`__new_N`)로 바뀌어 온다 |
+| `cellRangeClipboard` 그리드에서 붙여넣기를 `onCellValueChanged` 만으로 받아 칸마다 큰 상태를 다시 만든다 | `onCellValuesChanged` 로 한 번에 받는다(의사결정표 `editCells`) |
+| `cellRangeClipboard` 그리드의 `editable(row)` 가 행 객체에 든 원본(화면 상태)만 읽는다 | 붙여넣기는 칸마다 표시 행 칸 값(`row[field]`)을 먼저 고친다. 다른 칸 값으로 편집 가능 여부를 정하면 `row[field]` 를 읽는다 — 원본만 읽으면 「OP·값」 묶음을 붙일 때 값 칸이 건너뛰어진다 |
 | `onRowSelect` 의 두 번째 인자를 항상 배열로 쓴다 | 1건이면 객체, 그 밖에는 배열이다 |
 | `rowClickCheck` 를 편집 열이 있는 그리드에 쓴다 | `checkRowOnEdit` 을 쓴다 |
 | MDM 캡션을 쓰려고 `header: ""` 를 준다 | `header` 를 생략한다. `""` 는 빈 머리글로 그대로 남는다 |

@@ -1,7 +1,9 @@
 /** @vitest-environment happy-dom */
 
-// TSK-08-03 design §3.2 — 열 설정 섹션 렌더 스모크(happy-dom). 순수 로직은 column-draft.test.ts 가 덮고, 여기서는 화면 연결만 본다:
+// TSK-08-03 design §3.2 — 열 설정 렌더 스모크(happy-dom). 순수 로직은 column-draft.test.ts 가 덮고, 여기서는 화면 연결만 본다:
 // 초안 편집 → 검사 표시 → 적용 요청 본문(part COLUMNS, grids.rows.rows)·거부 시 요청 없음, 초안 dirty 면 표 저장 차단, 열 머리 하이라이트.
+// 2026-11-26(547921a5b) 열 설정이 표 아래 접는 섹션에서 팝업(shared Modal)으로 옮겨졌다 — 팝업 내용은 document.body 의 포털에 그려지므로
+// 팝업 안은 document 로 찾는다. 접기·펼치기 시험과 "열 머리를 누르면 펼친다" 시험은 없앴고, 지금 동작(닫아도 초안 유지·머리 클릭은 열지 않음)으로 바꿨다.
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,12 +11,12 @@ import { DmesUiProvider } from "@dk-oasis/shared/ui-provider";
 
 import { DecisionTableCard } from "../../../pages/dme/ruleEdit/decision-table/DecisionTableCard";
 import { ColumnSettingsSection } from "../../../pages/dme/ruleEdit/sections/columns/ColumnSettingsSection";
-import { ColumnDraftSharedContext } from "../../../pages/dme/ruleEdit/sections/column-draft-context";
+import { ColumnDraftSharedContext, type ColumnDraftShared } from "../../../pages/dme/ruleEdit/sections/column-draft-context";
 import { TABLE_SECTIONS } from "../../../pages/dme/ruleEdit/sections";
 import { columnDraftStorageKey, draftFromView, newColumn, type ColumnDraftRow } from "../../../pages/dme/ruleEdit/sections/columns/column-draft";
 import type { RuleEditCardProps } from "../../../pages/dme/ruleEdit/cards";
 import type { RuleEditView } from "../../../pages/dme/ruleEdit/types";
-import { findButton, flush, installDomStorage, jsonResponse, selectValue, typeInto, visibleText } from "../helpers/render";
+import { findButton, flush, installDomStorage, jsonResponse, selectValue, settleGrid, typeInto, visibleText } from "../helpers/render";
 import { ContractChangeNotice } from "../../../pages/dme/ruleEdit/sections/contract/ContractChangeNotice";
 import { PROD_WGT_CALC, PROD_WGT_CALC_PV2 } from "../../fixtures/evalex-rules";
 import { ast } from "../../helpers/parse-expr";
@@ -71,17 +73,77 @@ async function mount(node: ReturnType<typeof createElement>) {
   await flush();
 }
 
-const q = <T extends Element>(sel: string) => container.querySelector(sel) as T;
+/** 다시 그린다 — 같은 root 에 DmesUiProvider 로 감싸 넣는다. */
+async function rerender(node: ReturnType<typeof createElement>) {
+  await act(async () => {
+    root!.render(createElement(DmesUiProvider, null, node));
+  });
+  await flush();
+}
+
+/** 열 설정 팝업은 포털(document.body)에 그려진다 — 팝업 안은 document 에서 찾는다. 팝업 밖(표 카드·계약 알림)도 한 번에 하나만 붙으므로 같이 쓴다. */
+const q = <T extends Element>(sel: string) => document.querySelector(sel) as T;
+const popup = () => document.querySelector("[data-testid='rule-section-columns']");
+
+/** 팝업이 그려지고(Portal 은 첫 렌더에 비어 있다) 그 안 열 설정 그리드가 조용해질 때까지 기다린다. */
+async function waitPopup() {
+  for (let i = 0; i < 20 && !popup(); i++) await flush();
+  expect(popup()).not.toBeNull();
+  await settleGrid(popup()!);
+}
+
+/** 닫은 뒤 퇴장 전환(약 200ms)이 끝나 팝업이 문서에서 빠질 때까지 기다린다. */
+async function waitPopupGone() {
+  for (let i = 0; i < 50 && popup(); i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  }
+  expect(popup()).toBeNull();
+}
 
 /** 그리드 칸 편집 대신 같은 row_version 의 저장 초안을 넣어 두고 연다(섹션이 마운트할 때 되살린다). 칸 편집 → 초안 변경은 cellPatch 테스트가 덮는다. */
 function seedDraft(v: RuleEditView, change: (rows: ColumnDraftRow[]) => ColumnDraftRow[]) {
   const sel = v.versions.find((x) => x.ver === v.selectedVer)!;
   globalThis.sessionStorage.setItem(columnDraftStorageKey(v.rule.maruRuleId, sel.ver), JSON.stringify({ rowVersion: sel.rowVersion, rows: change(draftFromView(v)) }));
 }
+function draftKeyOf(v: RuleEditView) {
+  const sel = v.versions.find((x) => x.ver === v.selectedVer)!;
+  return columnDraftStorageKey(v.rule.maruRuleId, sel.ver);
+}
 const relabel = (rows: ColumnDraftRow[]) => rows.map((r) => (r.key === "v1" ? { ...r, label: "바뀐 이름" } : r));
-const gridRows = () => [...container.querySelectorAll("[data-testid='col-table'] .ag-center-cols-container .ag-row")];
+const gridRows = () => [...document.querySelectorAll("[data-testid='col-table'] .ag-center-cols-container .ag-row")];
+const colRow = (id: string) => q(`[data-testid='col-table'] .ag-center-cols-container .ag-row[row-id='${id}']`);
 
-describe("열 설정 섹션 렌더", () => {
+/** 섹션 단독 렌더용 공유 상태 — 팝업 열림·닫기 요청을 엿본다. */
+function sharedOf(over: Partial<ColumnDraftShared> = {}): ColumnDraftShared {
+  return {
+    colDirty: false,
+    tableDirty: false,
+    setColDirty: () => {},
+    highlightVarId: null,
+    setHighlightVarId: () => {},
+    columnsOpen: true,
+    setColumnsOpen: () => {},
+    ...over,
+  };
+}
+const withShared = (shared: ColumnDraftShared, v: RuleEditView = view()) =>
+  createElement(ColumnDraftSharedContext.Provider, { value: shared }, createElement(ColumnSettingsSection, props(v)));
+
+function unmountAll() {
+  act(() => root?.unmount());
+  root = null;
+  container?.remove();
+  // 포털이 남아 다음 시험의 document 질의를 채우지 않게 비운다.
+  document.body.innerHTML = "";
+}
+function cleanup() {
+  unmountAll();
+  globalThis.fetch = originalFetch;
+}
+
+describe("열 설정 팝업 렌더", () => {
   beforeEach(() => {
     installDomStorage();
     bodies = [];
@@ -103,42 +165,51 @@ describe("열 설정 섹션 렌더", () => {
     }) as typeof fetch;
   });
 
-  afterEach(() => {
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    globalThis.fetch = originalFetch;
-  });
+  afterEach(cleanup);
 
   it("열마다 한 줄, 처음에는 변경이 없어 적용·버리기가 꺼져 있다", async () => {
     await mount(createElement(ColumnSettingsSection, props(view())));
+    await waitPopup();
+    expect(popup()!.closest("[role='dialog']")).not.toBeNull(); // 팝업 안에 그린다
     expect(gridRows().map((r) => r.getAttribute("row-id"))).toEqual(["v1", "v2", "v3", "v4", "v5"]);
     expect(q("[data-testid='col-name-v1']").textContent).toBe("COIL_THK");
     expect(q<HTMLButtonElement>("[data-testid='col-apply']").disabled).toBe(true);
     expect(q<HTMLButtonElement>("[data-testid='col-discard']").disabled).toBe(true);
-    expect(container.querySelector("[data-testid='col-dirty']")).toBeNull();
+    expect(q("[data-testid='col-dirty']")).toBeNull();
   });
 
   it("도메인 찾기는 팝업으로 열리고, 고르면 그 줄의 값 타입·도메인 칸(이름)이 바로 바뀌고(그리드 칸 갱신) 팝업이 닫히며, 해제하면 되돌아간다", async () => {
     await mount(createElement(ColumnSettingsSection, props(view())));
+    await waitPopup();
     await act(async () => q<HTMLButtonElement>("[data-testid='col-domain-open-v1']").click());
     await flush();
-    const box = document.querySelector("[data-testid='col-domain-v1']");
+    const box = q("[data-testid='col-domain-v1']");
     expect(box).not.toBeNull();
     expect(box!.closest("[role='dialog']")).not.toBeNull();
-    await act(async () => (document.querySelector("[data-testid='col-domain-v1-search']") as HTMLButtonElement).click());
+    expect(box!.closest("[data-testid='rule-section-columns']")).toBeNull(); // 열 설정 창과 다른 창이다
+    await act(async () => q<HTMLButtonElement>("[data-testid='col-domain-v1-search']").click());
     await flush();
-    await act(async () => (document.querySelector("[data-testid='col-domain-v1-pick-USE_YN']") as HTMLButtonElement).click());
+    await act(async () => q<HTMLButtonElement>("[data-testid='col-domain-v1-pick-USE_YN']").click());
     await flush();
     expect(q("[data-testid='col-type-v1']").textContent).toBe("도메인 STRING");
     expect(q("[data-testid='col-domain-name-v1']").textContent).toBe("사용 여부");
     expect(q("[data-testid='col-table']").textContent).not.toContain("#50"); // 도메인 번호는 내부 키라 보이지 않는다
-    expect(document.querySelector("[data-testid='col-domain-v1']")).toBeNull();
-    await act(async () => q<HTMLButtonElement>("button[aria-label='도메인 해제']").click());
+    await waitGone("[data-testid='col-domain-v1']");
+    await act(async () => q<HTMLButtonElement>("[data-testid='col-table'] button[aria-label='도메인 해제']").click());
     await flush();
     expect(q("[data-testid='col-type-v1']").textContent).toBe("사전 NUMBER");
     expect(q("[data-testid='col-domain-name-v1']").textContent).toBe("");
   });
+
+  /** 닫힌 창은 퇴장 전환 동안 남는다 — 빠질 때까지 기다린다. */
+  async function waitGone(sel: string) {
+    for (let i = 0; i < 50 && q(sel); i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    }
+    expect(q(sel)).toBeNull();
+  }
 
   /** 그리드 칸을 눌러 편집기를 열고 글자를 넣은 뒤 Enter 로 확정한다(singleClickEdit). */
   async function editGridCell(rowKey: string, colId: string, text: string) {
@@ -158,23 +229,25 @@ describe("열 설정 섹션 렌더", () => {
 
   it("도메인 칸에 도메인명·표준명을 직접 넣으면 하나로 정해질 때 바로 적용하고, 여럿이면 그 글자로 찾기 팝업을 연다", async () => {
     await mount(createElement(ColumnSettingsSection, props(view())));
+    await waitPopup();
     await editGridCell("v1", "domain", "사용 여부");
     expect(q("[data-testid='col-domain-name-v1']").textContent).toBe("사용 여부");
     expect(q("[data-testid='col-type-v1']").textContent).toBe("도메인 STRING");
-    expect(document.querySelector("[data-testid='col-domain-v1']")).toBeNull();
+    expect(q("[data-testid='col-domain-v1']")).toBeNull();
 
     await editGridCell("v2", "domain", "use_yn"); // 표준명(대소문자 무시)
     expect(q("[data-testid='col-domain-name-v2']").textContent).toBe("사용 여부");
 
     await editGridCell("v3", "domain", "여부"); // 두 건 — 고르지 못한다
     expect(q("[data-testid='col-domain-name-v3']").textContent).toBe("");
-    const box = document.querySelector("[data-testid='col-domain-v3']");
+    const box = q("[data-testid='col-domain-v3']");
     expect(box!.closest("[role='dialog']")).not.toBeNull();
-    expect((document.querySelector("[data-testid='col-domain-v3-keyword']") as HTMLInputElement).value).toBe("여부");
-    expect(document.querySelector("[data-testid='col-domain-v3-pick-DEL_YN']")).not.toBeNull();
-    await act(async () => (document.querySelector("[data-testid='col-domain-v3-pick-DEL_YN']") as HTMLButtonElement).click());
+    expect(q<HTMLInputElement>("[data-testid='col-domain-v3-keyword']").value).toBe("여부");
+    expect(q("[data-testid='col-domain-v3-pick-DEL_YN']")).not.toBeNull();
+    await act(async () => q<HTMLButtonElement>("[data-testid='col-domain-v3-pick-DEL_YN']").click());
     await flush();
     expect(q("[data-testid='col-domain-name-v3']").textContent).toBe("삭제 여부");
+    await waitGone("[data-testid='col-domain-v3']");
 
     await editGridCell("v1", "domain", ""); // 비우면 해제
     expect(q("[data-testid='col-domain-name-v1']").textContent).toBe("");
@@ -183,15 +256,21 @@ describe("열 설정 섹션 렌더", () => {
 
   it("읽기 전용(편집 불가)이면 편집 버튼 없이 표만 보인다", async () => {
     await mount(createElement(ColumnSettingsSection, props(draftView("other_user"))));
+    await waitPopup();
     expect(q("[data-testid='col-readonly']")).not.toBeNull();
-    expect(container.querySelector("[data-testid='col-apply']")).toBeNull();
-    expect(q<HTMLButtonElement>("button[aria-label='COIL_THK 위로']").disabled).toBe(true);
+    expect(gridRows().length).toBeGreaterThan(0);
+    expect(q("[data-testid='col-apply']")).toBeNull();
+    expect(q("[data-testid='col-discard']")).toBeNull();
+    expect(q("[data-testid='col-add-result']")).toBeNull();
+    expect(q("[data-testid='col-table'] .ag-row-drag")).toBeNull(); // 읽기 전용이면 끌기 손잡이가 없다
     expect(q<HTMLButtonElement>("[data-testid='col-del-v1']").disabled).toBe(true);
   });
 
-  it("값 타입 없는 프로그램 변수를 넣으면 줄 검사가 거부를 보이고, 적용을 눌러도 요청을 보내지 않는다(원자)", async () => {
+  it("값 타입 없는 프로그램 변수를 넣으면 줄 검사가 거부를 보이고, 적용을 눌러도 요청을 보내지 않으며 팝업도 닫지 않는다(원자)", async () => {
+    const setColumnsOpen = vi.fn();
     seedDraft(view(), (rows) => rows.map((r) => (r.key === "v2" ? { ...r, varName: "MY_PROG_VAR" } : r)));
-    await mount(createElement(ColumnSettingsSection, props(view())));
+    await mount(withShared(sharedOf({ setColumnsOpen })));
+    await waitPopup();
     expect(q("[data-testid='col-check-v2']").textContent).toContain("프로그램 변수는 값 타입을 선언해야 합니다");
     expect(q("[data-testid='col-reject-count']").textContent).toContain("거부 1건");
     await act(async () => {
@@ -200,20 +279,24 @@ describe("열 설정 섹션 렌더", () => {
     await flush();
     expect(bodies.filter((b) => b.url.includes("/oasis/ruleEdit/save"))).toHaveLength(0);
     expect(q("[data-testid='col-apply-rejects']").textContent).toContain("아무 것도 반영되지 않음");
+    expect(setColumnsOpen).not.toHaveBeenCalled();
   });
 
-  it("결과 열을 추가해 적용하면 part COLUMNS 요청이 grids.rows.rows 로 가고 적중 정책은 싣지 않는다", async () => {
+  it("결과 열을 추가해 적용하면 part COLUMNS 요청이 grids.rows.rows 로 가고 적중 정책은 싣지 않으며, 적용하면 팝업을 닫는다", async () => {
     // 결과 열 추가 버튼이 새 줄을 만든다.
     await mount(createElement(ColumnSettingsSection, props(view())));
+    await waitPopup();
     await act(async () => {
       q<HTMLButtonElement>("[data-testid='col-add-result']").click();
     });
+    await flush();
     expect(gridRows().map((r) => r.getAttribute("row-id"))).toContain("n1");
-    act(() => root?.unmount());
-    container.remove();
-    // 새 결과 열은 값 타입이 필요하다 — 이름·기본 타입을 넣은 초안으로 다시 연다.
+    unmountAll();
+    // 새 결과 열은 값 타입이 필요하다 — 이름·기본 타입을 넣은 초안으로 다시 연다. 적용에 성공하면 팝업을 닫는다(setColumnsOpen(false)).
+    const setColumnsOpen = vi.fn();
     seedDraft(view(), (rows) => [...rows, { ...newColumn("RESULT", "n1"), varName: "NEW_RES", dataType: "STRING" }]);
-    await mount(createElement(ColumnSettingsSection, props(view())));
+    await mount(withShared(sharedOf({ setColumnsOpen })));
+    await waitPopup();
     expect(q("[data-testid='col-type-n1']").textContent).toBe("STRING");
     expect(q("[data-testid='col-notices']").textContent).toContain("새 열 NEW_RES");
     await act(async () => {
@@ -228,77 +311,66 @@ describe("열 설정 섹션 렌더", () => {
     expect(rows[5]).toMatchObject({ varId: -1, varKind: "RESULT", varName: "NEW_RES", dataType: "STRING" });
     expect(writes).toBe(1);
     expect(JSON.stringify(notices)).toContain("새 열 NEW_RES");
+    expect(setColumnsOpen).toHaveBeenLastCalledWith(false);
   });
 
   it("초안 버리기는 변경을 되돌린다", async () => {
     seedDraft(view(), relabel);
     await mount(createElement(ColumnSettingsSection, props(view())));
+    await waitPopup();
     expect(q("[data-testid='col-dirty']")).not.toBeNull();
     expect(q("[data-testid='col-label-v1']").textContent).toBe("바뀐 이름");
     await act(async () => {
       q<HTMLButtonElement>("[data-testid='col-discard']").click();
     });
-    expect(container.querySelector("[data-testid='col-dirty']")).toBeNull();
+    await flush();
+    expect(q("[data-testid='col-dirty']")).toBeNull();
     expect(q("[data-testid='col-label-v1']").textContent).toBe("두께");
   });
 
-  it("열 머리 클릭이 정한 varId 의 줄은 하이라이트된다", async () => {
-    const shared = { colDirty: false, tableDirty: false, setColDirty: () => {}, highlightVarId: 3, setHighlightVarId: () => {} };
-    await mount(createElement(ColumnDraftSharedContext.Provider, { value: shared }, createElement(ColumnSettingsSection, props(view()))));
-    const row = (id: string) => q(`[data-testid='col-table'] .ag-center-cols-container .ag-row[row-id='${id}']`);
-    expect(row("v3").classList.contains("ag-row-highlighted")).toBe(true);
-    expect(row("v1").classList.contains("ag-row-highlighted")).toBe(false);
+  // 2026-11-26 바뀜: 강조할 varId 가 정해져도 닫힌 팝업은 그리지 않고, 열 때 그 줄을 강조한다. 머리 클릭이 팝업을 열지 않는지는 아래 표 카드 시험이 본다.
+  it("강조할 varId 가 있으면 팝업을 열 때 그 줄이 하이라이트된다", async () => {
+    await mount(withShared(sharedOf({ highlightVarId: 3, columnsOpen: false })));
+    for (let i = 0; i < 3; i++) await flush();
+    expect(popup()).toBeNull();
+    await rerender(withShared(sharedOf({ highlightVarId: 3, columnsOpen: true })));
+    await waitPopup();
+    expect(colRow("v3").classList.contains("ag-row-highlighted")).toBe(true);
+    expect(colRow("v1").classList.contains("ag-row-highlighted")).toBe(false);
   });
 
-  it("접으면 본문만 숨기고 초안 배지는 제목 줄에 남으며, 초안 dirty 알림도 풀리지 않는다(불변 13)", async () => {
+  // 2026-11-26 바뀜: "접으면 본문만 숨기고 배지는 제목 줄에 남는다" 대신, 팝업을 닫아도 초안·dirty 알림이 남는지 본다(불변 13).
+  it("팝업을 닫아도 초안과 초안 dirty 알림은 남고, 다시 열면 고친 값이 그대로다(불변 13)", async () => {
     const setColDirty = vi.fn();
-    const shared = { colDirty: false, tableDirty: false, setColDirty, highlightVarId: null, setHighlightVarId: () => {} };
+    const shared = sharedOf({ setColDirty });
     seedDraft(view(), relabel);
-    await mount(createElement(ColumnDraftSharedContext.Provider, { value: shared }, createElement(ColumnSettingsSection, props(view()))));
+    await mount(withShared(shared));
+    await waitPopup();
     expect(setColDirty).toHaveBeenLastCalledWith(true);
-    const toggle = q<HTMLButtonElement>("[data-testid='rule-section-columns-toggle']");
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    await act(async () => {
-      toggle.click();
-    });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(true);
     expect(q("[data-testid='col-dirty']")).not.toBeNull();
-    expect(q("[data-testid='col-table']")).not.toBeNull(); // 내리지 않고 숨긴다
-    expect(setColDirty).not.toHaveBeenLastCalledWith(false);
-    await act(async () => {
-      toggle.click();
-    });
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(false);
+    await rerender(withShared({ ...shared, columnsOpen: false }));
+    await waitPopupGone();
+    expect(setColDirty).toHaveBeenLastCalledWith(true);
+    expect(globalThis.sessionStorage.getItem(draftKeyOf(view()))).not.toBeNull();
+    await rerender(withShared({ ...shared, columnsOpen: true }));
+    await waitPopup();
+    expect(q("[data-testid='col-dirty']")).not.toBeNull();
+    expect(q("[data-testid='col-label-v1']").textContent).toBe("바뀐 이름");
   });
 
-  it("처음에는 접혀 있고 펼치기 단추로 연다 — 접혀도 읽기 전용 배지는 제목 줄에 보인다", async () => {
-    await mount(createElement(ColumnSettingsSection, props(view({ editable: false }))));
-    const toggle = q<HTMLButtonElement>("[data-testid='rule-section-columns-toggle']");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(true);
-    expect(q("[data-testid='col-readonly']")).not.toBeNull();
+  it("[닫기] 는 공유 상태에 닫기를 요청한다", async () => {
+    const setColumnsOpen = vi.fn();
+    await mount(withShared(sharedOf({ setColumnsOpen })));
+    await waitPopup();
+    const dialog = popup()!.closest("[role='dialog']")!;
     await act(async () => {
-      toggle.click();
+      findButton(dialog, "닫기").click();
     });
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(false);
-  });
-
-  it("접힌 채로 열 머리를 누르면(highlightVarId) 섹션을 펼친다", async () => {
-    const base = { colDirty: false, tableDirty: false, setColDirty: () => {}, setHighlightVarId: () => {} };
-    const render = (highlightVarId: number | null) =>
-      createElement(DmesUiProvider, null, createElement(ColumnDraftSharedContext.Provider, { value: { ...base, highlightVarId } }, createElement(ColumnSettingsSection, props(view()))));
-    await mount(createElement(ColumnDraftSharedContext.Provider, { value: { ...base, highlightVarId: null } }, createElement(ColumnSettingsSection, props(view()))));
-    // 처음에는 접혀 있다(2026-10-01).
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(true);
-    await act(async () => {
-      root!.render(render(3));
-    });
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(false);
+    expect(setColumnsOpen).toHaveBeenLastCalledWith(false);
   });
 });
 
-describe("표 카드 + 열 설정 섹션(불변 13)", () => {
+describe("표 카드 + 열 설정 팝업(불변 13)", () => {
   beforeEach(() => {
     installDomStorage();
     globalThis.sessionStorage?.clear();
@@ -307,53 +379,94 @@ describe("표 카드 + 열 설정 섹션(불변 13)", () => {
       return jsonResponse({}, 404);
     }) as typeof fetch;
   });
-  afterEach(() => {
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    globalThis.fetch = originalFetch;
-  });
+  afterEach(cleanup);
+
+  const openButton = () => q<HTMLButtonElement>("[data-testid='dt-open-columns']");
 
   it("섹션 목록에 열 설정이 들어 있다", () => {
     expect(TABLE_SECTIONS.map((s) => s.id)).toContain("columns");
   });
 
-  it("열 설정 초안이 dirty 이면 표 저장이 꺼지고 안내가 나오며, 초안을 버리면 다시 켜진다", async () => {
+  // 2026-11-26 바뀜: "처음에는 접혀 있다" 대신 — 열 설정은 처음에 닫혀 있고 표 머리 [열 설정] 으로 연다.
+  it("열 설정 팝업은 처음에 닫혀 있고 [열 설정] 으로 연다", async () => {
+    await mount(createElement(DecisionTableCard, { ...props(view()), extraSections: TABLE_SECTIONS }));
+    for (let i = 0; i < 3; i++) await flush();
+    expect(popup()).toBeNull();
+    expect(visibleText(openButton())).toBe("열 설정");
+    await act(async () => openButton().click());
+    await waitPopup();
+    expect(popup()!.closest("[role='dialog']")).not.toBeNull();
+  });
+
+  // 2026-11-26 바뀜: 예전에는 열 머리를 누르면 접힌 열 설정을 펼쳤다. 지금은 팝업을 열지 않고(표를 가리지 않게) 그 줄을 기억했다가 열 때 강조한다.
+  it("표 열 머리를 누르면 팝업을 열지 않고, [열 설정] 으로 열면 그 열 줄이 하이라이트된다", async () => {
+    await mount(createElement(DecisionTableCard, { ...props(view()), extraSections: TABLE_SECTIONS }));
+    for (let i = 0; i < 3; i++) await flush();
+    const head = q<HTMLElement>("[data-testid='dt-grid'] [data-testid='dt-var-header-3']");
+    expect(head).not.toBeNull();
+    await act(async () => head.click());
+    for (let i = 0; i < 3; i++) await flush();
+    expect(popup()).toBeNull();
+    await act(async () => openButton().click());
+    await waitPopup();
+    expect(colRow("v3").classList.contains("ag-row-highlighted")).toBe(true);
+    expect(colRow("v1").classList.contains("ag-row-highlighted")).toBe(false);
+  });
+
+  it("열 설정 초안이 dirty 이면 버튼이 알리고 표 저장이 꺼지며, 팝업을 닫아도 그대로이고, 초안을 버리면 다시 켜진다", async () => {
     seedDraft(view(), relabel);
     await mount(createElement(DecisionTableCard, { ...props(view()), extraSections: TABLE_SECTIONS }));
+    for (let i = 0; i < 3; i++) await flush();
+    // 초안을 되살려도 팝업을 저절로 열지 않는다 — 버튼 글자로 알린다.
+    expect(popup()).toBeNull();
+    expect(visibleText(openButton())).toBe("열 설정 · 초안 있음");
     await act(async () => {
       findButton(container, "행 추가").click();
     });
     expect(findButton(container, "표 저장").disabled).toBe(true);
     expect(visibleText(q("[data-testid='dt-col-block']"))).toContain("열 설정 초안이 있어");
 
+    // 열었다 닫아도 초안·표 저장 막기는 남는다.
+    await act(async () => openButton().click());
+    await waitPopup();
+    await act(async () => findButton(popup()!.closest("[role='dialog']")!, "닫기").click());
+    await waitPopupGone();
+    expect(visibleText(openButton())).toBe("열 설정 · 초안 있음");
+    expect(findButton(container, "표 저장").disabled).toBe(true);
+
+    await act(async () => openButton().click());
+    await waitPopup();
+    expect(q("[data-testid='col-label-v1']").textContent).toBe("바뀐 이름");
     await act(async () => {
       q<HTMLButtonElement>("[data-testid='col-discard']").click();
     });
+    await flush();
     expect(findButton(container, "표 저장").disabled).toBe(false);
-    expect(container.querySelector("[data-testid='dt-col-block']")).toBeNull();
+    expect(q("[data-testid='dt-col-block']")).toBeNull();
+    expect(visibleText(openButton())).toBe("열 설정");
   });
 
-  it("적중 정책을 바꿔 열 설정과 어긋나면 [열 설정 보기] 가 접힌 열 설정을 펼친다(D-133)", async () => {
+  it("적중 정책을 바꿔 열 설정과 어긋나면 [열 설정 보기] 가 열 설정 팝업을 열고 그 열 줄을 강조한다(D-133)", async () => {
     const base = view({ varMeta: [{ varId: 4, collectAgg: "SUM" }] });
     const v = { ...base, versions: base.versions.map((x) => (x.ver === "2.000" ? { ...x, hitPolicy: "COLLECT" as const } : x)) };
     await mount(createElement(DecisionTableCard, { ...props(v), extraSections: TABLE_SECTIONS }));
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(true);
+    for (let i = 0; i < 3; i++) await flush();
+    expect(popup()).toBeNull();
     await selectValue(q<HTMLSelectElement>("[data-testid='dt-hit-policy']"), "FIRST");
     expect(q("[data-testid='dt-hit-policy-conflicts']").textContent).toContain("AGG_COLLECT");
     await act(async () => {
       q<HTMLButtonElement>("[data-testid='dt-hit-policy-show-columns']").click();
     });
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(false);
-    // 접었다가 다시 눌러도(같은 열) 펼친다.
-    await act(async () => {
-      q<HTMLButtonElement>("[data-testid='rule-section-columns-toggle']").click();
-    });
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(true);
+    await waitPopup();
+    expect(colRow("v4").classList.contains("ag-row-highlighted")).toBe(true);
+    // 닫았다가 다시 눌러도(같은 열) 연다.
+    await act(async () => findButton(popup()!.closest("[role='dialog']")!, "닫기").click());
+    await waitPopupGone();
     await act(async () => {
       q<HTMLButtonElement>("[data-testid='dt-hit-policy-show-columns']").click();
     });
-    expect(q<HTMLElement>("[data-testid='rule-section-columns-body']").hidden).toBe(false);
+    await waitPopup();
+    expect(colRow("v4").classList.contains("ag-row-highlighted")).toBe(true);
   });
 });
 
@@ -382,12 +495,7 @@ describe("입력 계약 변경 알림", () => {
       return jsonResponse({}, 404);
     }) as typeof fetch;
   });
-  afterEach(() => {
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    globalThis.fetch = originalFetch;
-  });
+  afterEach(cleanup);
 
   it("RELEASED 와 계약이 같으면 아무것도 그리지 않는다", async () => {
     await mount(createElement(ContractChangeNotice, props(contractView(PROD_WGT_CALC, PROD_WGT_CALC))));

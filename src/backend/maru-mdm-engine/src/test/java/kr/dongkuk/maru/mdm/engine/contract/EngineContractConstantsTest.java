@@ -65,7 +65,7 @@ class EngineContractConstantsTest {
                 () -> assertEquals(union, new TreeSet<>(FunctionSets.STANDARD), "STANDARD ≠ BASE ∪ MDM"),
                 () -> assertEquals(Set.of(), overlap, "BASE ∩ MDM ≠ ∅"),
                 () -> assertEquals(24, FunctionSets.BASE.size(), "BASE 는 evalex-guide §8.5 의 24개다"),
-                () -> assertEquals(Set.of("INSTR", "MASTER", "MASTER_AT"), FunctionSets.MDM));
+                () -> assertEquals(Set.of("INSTR", "MASTER", "MASTER_AT", "IN"), FunctionSets.MDM));
     }
 
     @Test
@@ -149,8 +149,10 @@ class EngineContractConstantsTest {
                 () -> assertSignature(MdmFunction.INSTR, 2, 2, List.of("s", "sub")),
                 () -> assertSignature(MdmFunction.MASTER, 3, 4, List.of("id", "cate", "key", "attr")),
                 () -> assertSignature(MdmFunction.MASTER_AT, 4, 5, List.of("id", "cate", "key", "base_dt", "attr")),
-                () -> Arrays.stream(MdmFunction.values()).forEach(f -> assertEquals(f.maxArgs(), f.paramNames().size(),
-                        f + " 인자 이름 수 ≠ 최대 인자 수")));
+                () -> assertSignature(MdmFunction.IN, 2, MdmFunction.UNBOUNDED, List.of("v", "value", "values")),
+                () -> Arrays.stream(MdmFunction.values()).forEach(f -> assertEquals(
+                        f.unbounded() ? f.minArgs() + 1 : f.maxArgs(), f.paramNames().size(),
+                        f + " 인자 이름 수 ≠ 최대 인자 수(제한 없으면 최소 + 가변 하나)")));
     }
 
     private static void assertSignature(MdmFunction f, int min, int max, List<String> params) {

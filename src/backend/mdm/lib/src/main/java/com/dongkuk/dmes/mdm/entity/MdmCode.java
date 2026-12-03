@@ -63,6 +63,10 @@ public class MdmCode extends CactusAuditEntity {
     @Column(name = "LVL_CNT", nullable = false)
     private int lvlCnt = MasterCodeConventions.LVL_CNT_DEFAULT;
 
+    /** 코드 값 길이(V14, D-162). 버전 밖 머리 값. 코드 컬럼 물리 타입 = 문자 + CODE_LEN. 비면 미정. */
+    @Column(name = "CODE_LEN")
+    private Integer codeLen;
+
     protected MdmCode() {
         // JPA 기본 생성자
     }
@@ -90,6 +94,7 @@ public class MdmCode extends CactusAuditEntity {
     public String getAttr09Name() { return attr09Name; }
     public String getAttr10Name() { return attr10Name; }
     public int getLvlCnt() { return lvlCnt; }
+    public Integer getCodeLen() { return codeLen; }
 
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
     public void setStatus(String v) { this.status = v; }
@@ -107,4 +112,5 @@ public class MdmCode extends CactusAuditEntity {
     public void setAttr09Name(String v) { this.attr09Name = v; }
     public void setAttr10Name(String v) { this.attr10Name = v; }
     public void setLvlCnt(int v) { this.lvlCnt = v; }
+    public void setCodeLen(Integer v) { this.codeLen = v; }
 }

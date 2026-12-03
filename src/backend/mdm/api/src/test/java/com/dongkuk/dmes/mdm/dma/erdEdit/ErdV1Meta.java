@@ -42,9 +42,34 @@ final class ErdV1Meta {
         return out;
     }
 
-    /** V1 원문의 FOREIGN KEY 수(연구 정답 53). */
+    /** V1 뒤 마이그레이션(V2~)이 지운 제약 이름(대문자). D-162 V14 가 FK_TB_MDM_DOMAIN_CODE 를 지웠다. */
+    static Set<String> laterDroppedConstraints() {
+        Set<String> out = new TreeSet<>();
+        Pattern drop = Pattern.compile("DROP\\s+CONSTRAINT\\s+(\\w+)", Pattern.CASE_INSENSITIVE);
+        try {
+            for (var r : new org.springframework.core.io.support.PathMatchingResourcePatternResolver()
+                    .getResources("classpath:db/migration/mdm/oracle/V*__*.sql")) {
+                if (r.getFilename() == null || r.getFilename().startsWith("V1__")) {
+                    continue;
+                }
+                String sql = r.getContentAsString(StandardCharsets.UTF_8).lines()
+                        .filter(l -> !l.stripLeading().startsWith("--")).collect(Collectors.joining("\n"));
+                Matcher m = drop.matcher(sql);
+                while (m.find()) out.add(m.group(1).toUpperCase(Locale.ROOT));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out;
+    }
+
+    /** V1 원문의 FOREIGN KEY 수에서 뒤 마이그레이션이 지운 FK 를 뺀 수(V1 연구 정답 53 − V14 의 1 = 52). */
     static long foreignKeyCount() {
-        return FOREIGN_KEY.matcher(text()).results().count();
+        Set<String> dropped = laterDroppedConstraints();
+        long droppedFks = Pattern.compile("CONSTRAINT\\s+(FK_\\w+)\\s+FOREIGN\\s+KEY",
+                Pattern.CASE_INSENSITIVE).matcher(text()).results()
+                .map(r -> r.group(1).toUpperCase(Locale.ROOT)).filter(dropped::contains).count();
+        return FOREIGN_KEY.matcher(text()).results().count() - droppedFks;
     }
 
     /** keep 에 든 표와 그 표끼리의 제약·인덱스만 남긴다. */

@@ -313,7 +313,7 @@ shared `Modal` 의 `lg`·`xl` 은 최소 높이(70·80vh)만 있고 고정 높�
 - `FormGroup` 을 쓰는 입력은 `name`(화면 필드 이름)을 주고 `label` 을 생략하면 MDM 폼 캡션·툴팁이 붙는다(§7 의 `tip` 은 적으면 이긴다).
 - **th/td 상세 표 라벨은 `MdmFieldLabel`**: 상세 표(`DETAIL_*`)는 `FormGroup` 을 쓰지 않으므로 th 안에 `<MdmFieldLabel name="TITLE" label="제목" required />` 을 둔다(캡션 우선순위는 `FormGroup` 과 같고, 사전에 있으면 라벨에 올릴 때 MDM 컬럼·도메인 카드 툴팁이 뜬다. 사전에 없거나 포털 밖이면 `label` 글자 그대로). th 에 `{caption} *` 를 손으로 그리거나 `resolveCaption` 으로 라벨만 만들지 않는다.
 - **조회 영역 `SearchField` 도 `name`(+필요하면 `meta`)을 주면 라벨에 MDM 카드 툴팁이 뜬다**(`MdmFieldLabel` 과 같은 규칙, 없으면 예전과 같음). 필터 키(`edt_`·`cbo_`)에서 이름을 추론하지 않으므로 업무 키(`name="title"`)를 적는다. 라벨 글자는 기본(explicit)에서 `label` 그대로다.
-- **그리드 머리글 툴팁은 MDM 메타가 없는 열도 표시 머리글 이름을 기본으로 띄운다**(빈 이름·화면이 `headerTooltip`·`headerComponent` 를 준 열·메타 카드 열 제외, 끄려면 열에 `headerTooltip: ""`). 머리글·셀 값·MDM 카드 툴팁 지연은 `AgDataGrid tooltipShowDelay` 로 기본 500ms(예전 ag-grid 기본 2000ms)이고 셀 값 툴팁은 잘림과 상관없이 모든 셀 값에 뜨므로 열에서 끄려면 `tooltip: false`, 폼 라벨 지연은 그대로다.
+- **그리드 머리글 툴팁은 MDM 메타가 없는 열도 표시 머리글 이름을 기본으로 띄운다**(빈 이름·화면이 `headerTooltip`·`headerComponent` 를 준 열·메타 카드 열 제외, 끄려면 열에 `headerTooltip: ""`). 머리글·셀·MDM 카드 툴팁 지연은 `AgDataGrid tooltipShowDelay` 로 기본 500ms(예전 ag-grid 기본 2000ms)이고 폼 라벨 지연은 그대로다. **셀 툴팁은 기본으로 없다**(2026-12-02 — 칸에 보이는 값을 다시 띄우지 않는다). 쿼리가 행에 `{열 key}_TOOLTIP`(예: `USER_ID_TOOLTIP`)을 실어 보내면 화면 코드 없이 그 칸 툴팁이 된다. 긴 글이 잘리는 칸은 열에 `tooltip: true`(셀 값), 화면이 정한 문구는 `tooltip: (value, row) => 문구`(`row` 로 `hide: true` 내부 열 값도 쓴다). 우선순위는 값 검증 오류 → 함수 결과 → `{key}_TOOLTIP` → `tooltip: true` 의 셀 값.
 - **mdm 탭도 MDM 메타를 받는다**: 포털이 `mdm` 탭 메타를 `mcm` 모듈로 부른다(`/api/mdm/mdmMeta` 는 404, `/api/mcm/mdmMeta` 가 같은 사전). `analog` 탭만 끈다(표 `MDM_META_TAB_MODULES`).
 - **컬럼 설명이 HTML(`descriptionHtml`)이면 화면이 직접 그리지 않는다** — 카드(`MdmMetaCard`)가 브라우저에서 한 번 더 소독해 그리고, 그 카드만 마우스가 들어갈 수 있는 넓은 포털 툴팁(640px·설명 60vh 스크롤·150ms 유예·Escape 닫기)이 된다. 그리드는 HTML 열 머리글의 캡션 글자(안쪽 라벨)에서 같은 포털 카드를 띄우고 ag-grid `tooltipInteraction` 은 쓰지 않는다(화면이 켜지 않는다). 상세: [mdm-meta](../../../.claude/skills/mantine-aggrid-ui/references/components/mdm-meta.md) §HTML 설명·상호작용 툴팁.
 
@@ -363,6 +363,7 @@ happy-dom 20.11 의 `NodeIterator` 는 지금 노드를 지우면 그 뒤 노드
 ag-grid 33 은 열 정의를 다시 받으면 머리 그룹 칸 ctrl 을 새로 만들고 옛 ctrl 을 파기한다(`column = null`). 머리 그룹 칸이 처음 붙는 커밋과 열 정의 교체가 겹치면, React 개발 모드(StrictMode)가 그 칸의 ref 를 다시 붙일 때 파기된 ctrl 을 불러 `Cannot read properties of null (reading 'getProvidedColumnGroup')` 로 탭 화면 전체가 오류 화면이 된다. 운영 빌드에서는 나지 않지만 dev 서버(로컬·e2e)는 막힌다. ruleEdit 에서 열 없는 룰에 첫 열을 적용할 때 실측했다.
 
 - `AgDataGrid` 의 열 정의는 **그리는 값이 바뀔 때만** 새로 만든다. 그리드 안 MDM 옵션(`useGridMdm`)은 칸 메타의 `loading` 만 바뀐 경우(404·꺼진 모듈·사전에 없는 칸)에는 앞 값을 그대로 둔다. 화면 쪽 규칙은 §20(`columns` 를 `useMemo` 로 만들고 deps 를 좁힌다)과 같다.
+- 메타가 실제로 도착해 캡션이 바뀌는 경우는 `AgDataGrid` 가 그 메타를 열 정의에 `useDeferredValue` 로 한 렌더 늦춰 넣는다(2026-12-02). 메타 응답 setState 가 ag-grid 의 머리 행 setState(첫 머리 그룹 칸 마운트)와 한 렌더로 묶여도 열 정의 교체는 다음 커밋으로 밀려, 앞 커밋의 StrictMode 재실행이 먼저 끝난다. 느린 PC(win30)에서 반쯤 나던 실패이고, 시험은 동기 `act` 로 마운트해 두 setState 를 같은 act 대기열에 쌓아 늘 재현한다.
 - 그룹 구조(묶음·변수 수)가 바뀌면 화면이 그리드를 `key` 로 새로 마운트한다(`DecisionTableCard` 의 `gridKey`). 마운트된 그룹 그리드에 다른 그룹 구조를 그대로 넘기지 않는다.
 - 시험은 StrictMode·`MdmMetaProvider`(fetch 404) 아래에서 그룹 머리까지 그린다. 공급자가 없으면 이 경로가 돌지 않아 시험이 통과해 버린다. 예: `shared/tests/unit/grid-mdm-group-strict.unit.test.ts`, `m-mdm/tests/dme/ruleEdit/decision-table-card.test.ts` 의 「포털 탭」 묶음.
 

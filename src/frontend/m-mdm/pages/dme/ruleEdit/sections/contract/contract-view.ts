@@ -31,6 +31,8 @@ export interface ContractResult {
   contract: InputContract;
   /** AST 를 못 받은 식 텍스트 — 그 참조 변수는 계약에서 빠졌다. */
   pending: string[];
+  /** 계약을 계산한 룰 정의(계산식 열 식만 읽는 이름 등 계약 밖 판정에 쓴다). */
+  rule: RuleDef;
 }
 
 /**
@@ -121,8 +123,10 @@ function toRuleDef(src: ContractSource, asts: AstByText, pending: string[]): Rul
         if (text && !pending.includes(text)) pending.push(text);
       }
     }
-    if (v.varKind === "RESULT") {
-      out.resGrp = m?.resGrp?.trim() ? m.resGrp : null;
+    // 결과 열 그룹의 열 조건, 또는 계산식 조건 열(D-161 — Expression 이 아닌 조건 열의 열 조건은 그 열 값을 계산하는 식)
+    const calc = v.varKind === "COND" && v.dispType !== "Expression" && !v.exprVar;
+    if (v.varKind === "RESULT") out.resGrp = m?.resGrp?.trim() ? m.resGrp : null;
+    if (v.varKind === "RESULT" || calc) {
       const text = m?.grpCond?.trim() ?? "";
       if (text) {
         const a = asts[text];
@@ -152,7 +156,7 @@ function toRuleDef(src: ContractSource, asts: AstByText, pending: string[]): Rul
 export function computeContract(src: ContractSource, asts: AstByText, typeOf?: (name: string) => VarType): ContractResult {
   const pending: string[] = [];
   const rule = toRuleDef(src, asts, pending);
-  return { contract: computeInputContract(rule, typeOf ?? typeResolverOf(src.vars)), pending };
+  return { contract: computeInputContract(rule, typeOf ?? typeResolverOf(src.vars)), pending, rule };
 }
 
 /** 필수·선택 변수 집합이 같은 행을 한 줄로 묶은 것. */

@@ -14,6 +14,7 @@ import { COL_SORT_DEFAULT, fmtNum, foundHint, groupsOfUser, pickList, periodOf, 
 import { groupGivesSysadmin, linkDiffKind, localDate } from "./draft";
 import { periodChipText, periodEnded, periodSoon, periodStartChipText } from "./roleRules";
 import { ColSort, EDIT_BLOCKED_DEFAULT, LegacyIconButton, Panel, SimEye, StatusTag, Why, useBench } from "./parts";
+import { ToolBtn } from "./ToolBtn";
 import { personalGroupsOf, teamSourceText, teamSourcesOf } from "./team";
 import { TeamTable } from "./TeamTable";
 import type { PermChangeRow } from "./types";
@@ -73,35 +74,29 @@ export const GroupCol = memo(function GroupCol({ userId, groupId, canEdit, onSel
       fold="groups"
       count={bench.groups.length}
       icons={
-        <>
+        <span className="pb-tb pb-tb--group">
           <ColSort label="그룹 정렬" value={sort} onChange={setSort} testId="pb-sort-group" />
           {/* 못 쓸 때도 없애지 않고 흐리게 + 이유(D35). 처리기가 없으면(옛 호출) 원래 프로그램 링크 */}
           {onAddPeriod && (
             <Why tip={periodWhy}>
-              <Button size="mini" title={periodWhy ? undefined : PERIOD_LABEL} disabled={!!periodWhy} onClick={onAddPeriod}>
-                <IconCalendarPlus size={14} aria-hidden /> 기간 소속
-              </Button>
+              <ToolBtn icon={<IconCalendarPlus size={14} aria-hidden />} label="기간 소속" tip={PERIOD_LABEL} disabled={!!periodWhy} onClick={onAddPeriod} />
             </Why>
           )}
           {onEditGroup ? (
             <Why tip={editWhy}>
-              <Button size="mini" title={editWhy ? undefined : EDIT_LABEL} disabled={!!editWhy} onClick={() => groupId && onEditGroup(groupId)}>
-                <IconPencil size={14} aria-hidden /> 그룹 수정
-              </Button>
+              <ToolBtn icon={<IconPencil size={14} aria-hidden />} label="그룹 수정" tip={EDIT_LABEL} disabled={!!editWhy} onClick={() => groupId && onEditGroup(groupId)} />
             </Why>
           ) : (
             <LegacyIconButton target="group" mode="edit" id={groupId} label="고른 역할 그룹 편집" icon={<IconPencil size={14} />} disabled={!groupId} />
           )}
           {onAddGroup ? (
             <Why tip={blocked}>
-              <Button size="mini" title={blocked ? undefined : ADD_LABEL} disabled={!!blocked} onClick={onAddGroup}>
-                <IconPlus size={14} aria-hidden /> 새 그룹
-              </Button>
+              <ToolBtn icon={<IconPlus size={14} aria-hidden />} label="새 그룹" tip={ADD_LABEL} disabled={!!blocked} onClick={onAddGroup} />
             </Why>
           ) : (
             <LegacyIconButton target="group" mode="new" label="역할 그룹 추가" icon={<IconPlus size={14} />} />
           )}
-        </>
+        </span>
       }
       hint={
         <>

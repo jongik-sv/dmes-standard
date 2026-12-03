@@ -4,6 +4,7 @@ import com.ezylang.evalex.BaseException;
 import com.ezylang.evalex.data.EvaluationValue;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
 
@@ -37,6 +38,15 @@ final class ExpressionRunner {
             throw new ExpressionFailure(f);
         } catch (RuntimeException e) {
             throw new ExpressionFailure(e);
+        }
+    }
+
+    /** 식이 읽는 변수(대소문자 무시 집합). 파싱하지 못하면 빈 집합 — 오류는 평가({@link #run})가 알린다. */
+    Set<String> usedVariables(String text) {
+        try {
+            return evaluator.usedVariables(text);
+        } catch (RuntimeException e) {
+            return Set.of();
         }
     }
 }

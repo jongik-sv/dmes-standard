@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import kr.dongkuk.maru.mdm.engine.expr.FunctionSets.Slot;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -87,6 +88,8 @@ public class DomainMngService {
     private final MetaRevisionRecorder recorder;
     private final EntityManager entityManager;
     private final TransactionTemplate tx;
+    /** 개발 환경에서 구조(종류·타입·단위) 변경 허용(D-159). 기본 거짓 — 운영은 S01 로 거부한다. */
+    private final boolean structureChangeAllowed;
 
     public DomainMngService(DomainTreeReader reader, DomainChainAssembler assembler, DomainRuleChecker checker,
                             DomainTestCaseRunner runner, DomainChangeClassifier classifier,
@@ -94,7 +97,8 @@ public class DomainMngService {
                             DomainImpactQueries queries,
                             MdmDomainImpactLookup impactLookup, MdmDomainRepository domainRepository,
                             MdmUnitRepository unitRepository, MetaRevisionRecorder recorder,
-                            EntityManager entityManager, PlatformTransactionManager transactionManager) {
+                            EntityManager entityManager, PlatformTransactionManager transactionManager,
+                            @Value("${mdm.domain.structure-change-allowed:false}") boolean structureChangeAllowed) {
         this.reader = reader;
         this.assembler = assembler;
         this.checker = checker;
@@ -109,6 +113,7 @@ public class DomainMngService {
         this.recorder = recorder;
         this.entityManager = entityManager;
         this.tx = new TransactionTemplate(transactionManager);
+        this.structureChangeAllowed = structureChangeAllowed;
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -168,6 +173,7 @@ public class DomainMngService {
         out.put("domain", domain);
         out.put("requiredVars", requiredVarRows(view == null ? List.of() : view.bizRequiredVars()));
         out.put("impact", impactTable(node.domainId(), snapshot));
+        out.put("structureChangeAllowed", structureChangeAllowed);
         return out;
     }
 
@@ -210,7 +216,7 @@ public class DomainMngService {
     public Map<String, Object> execute(DomainPreviewRequest request, List<Map<String, Object>> vars) {
         DomainDraft draft = new DomainDraft(request.getDomainId(), null, null, DomainDraft.norm(request.getStdName()),
                 request.getParentDomainId(), DomainDraft.norm(request.getDomainKind()), DomainDraft.norm(request.getDataType()),
-                request.getLength(), request.getScale(), null, DomainDraft.norm(request.getMaruCodeId()), DomainDraft.norm(request.getCateId()),
+                request.getLength(), request.getScale(), null,
                 DomainDraft.norm(request.getStdRule()), DomainDraft.norm(request.getBizRule()), null, List.of(), List.of());
         List<DomainIssue> compile = new ArrayList<>();
         compile.addAll(compiler.check(draft.stdRule(), Slot.DOMAIN_STD, "STD_RULE"));
@@ -337,7 +343,7 @@ public class DomainMngService {
             drafts.add(draft);
             memory = memory.withDraft(draft.toNode(compiler.ast(draft.stdRule()), compiler.ast(draft.bizRule()), child.ver()));
         }
-        // 삭제 전에도 있던 오류(예: 코드 참조 없는 CODE 트리의 R09)는 삭제가 만든 것이 아니므로 막지 않는다.
+        // 삭제 전에도 있던 오류(예: 이미 어긋난 부모 고정값)는 삭제가 만든 것이 아니므로 막지 않는다.
         // 흡수로 유효 정의가 같아서, 삭제 뒤에 새로 생긴 오류만 거부한다. 기존 오류는 결과의 preexistingIssues 로 알린다.
         List<DomainIssue> baseline = new ArrayList<>();
         for (DomainNode child : children) {
@@ -442,7 +448,7 @@ public class DomainMngService {
     /** 저장된 하위 행 그대로의 초안 — 삭제 전 기준 검사용. */
     private static DomainDraft asIs(DomainNode n) {
         return new DomainDraft(n.domainId(), n.ver(), n.domainName(), n.stdName(), n.parentDomainId(), n.domainKind(),
-                n.dataType(), n.length(), n.scale(), n.unitCode(), n.maruCodeId(), n.cateId(), n.stdRule(), n.bizRule(),
+                n.dataType(), n.length(), n.scale(), n.unitCode(), n.stdRule(), n.bizRule(),
                 n.description(), DomainTestCases.fromJson(n.testCasesJson()), DomainTestCases.examplesFromJson(n.examplesJson()));
     }
 
@@ -500,9 +506,13 @@ public class DomainMngService {
         DomainNode stored = requested.domainId() == null ? null : snapshot.find(requested.domainId()).orElse(null);
         DomainUnlinkMaterializer.Result materialized = materializer.materialize(stored, requested, snapshot);
         DomainDraft draft = materialized.draft();
-        List<DomainIssue> issues = new ArrayList<>(checker.check(draft, snapshot, facts()));
+        List<DomainIssue> issues = new ArrayList<>(checker.check(draft, snapshot, facts(), structureChangeAllowed));
         issues.addAll(runner.checkResultTypes(draft));
         DomainChangeClassifier.Classification classification = classifier.classify(stored, draft);
+        if (structureChangeAllowed && DomainChangeClassifier.STRUCTURAL.equals(classification.kind())) {
+            int columns = impactLookup.impact(stored.domainId()).referencingColumnIds().size();
+            issues.add(DomainIssue.of(DomainIssueCode.W07, "DOMAIN_KIND", "참조 컬럼 " + columns + "건"));
+        }
         if (DomainChangeClassifier.PARENT_CHANGE.equals(classification.kind())) {
             issues.add(parentImpact(stored, draft, snapshot));
             if (!materialized.fields().isEmpty()) {
@@ -607,7 +617,6 @@ public class DomainMngService {
     }
 
     private void apply(MdmDomain e, DomainDraft d) {
-        boolean code = "CODE".equals(d.domainKind());
         e.setDomainName(d.domainName());
         e.setStdName(d.stdName());
         e.setParentDomainId(d.parentDomainId());
@@ -616,10 +625,8 @@ public class DomainMngService {
         e.setLength(d.length());
         e.setScale(d.scale());
         e.setUnitCode(d.unitCode());
-        e.setMaruCodeId(d.maruCodeId());
-        e.setCateId(d.cateId());
-        e.setStdRule(code ? null : d.stdRule());
-        e.setStdAst(code ? null : compiler.astJson(d.stdRule()));
+        e.setStdRule(d.stdRule());
+        e.setStdAst(compiler.astJson(d.stdRule()));
         e.setBizRule(d.bizRule());
         e.setBizAst(compiler.astJson(d.bizRule()));
         e.setDescription(d.description());
@@ -662,8 +669,6 @@ public class DomainMngService {
         m.put("LENGTH", n.length());
         m.put("SCALE", n.scale());
         m.put("UNIT_CODE", n.unitCode());
-        m.put("MARU_CODE_ID", n.maruCodeId());
-        m.put("CATE_ID", n.cateId());
         m.put("STD_RULE", n.stdRule());
         m.put("BIZ_RULE", n.bizRule());
         m.put("VER", n.ver());
@@ -677,8 +682,6 @@ public class DomainMngService {
         m.put("EFF_LENGTH", v == null ? null : v.length());
         m.put("EFF_SCALE", v == null ? null : v.scale());
         m.put("EFF_UNIT_CODE", v == null ? null : v.unitCode());
-        m.put("EFF_MARU_CODE_ID", v == null || v.codeRef() == null ? null : v.codeRef().maruCodeId());
-        m.put("EFF_CATE_ID", v == null || v.codeRef() == null ? null : v.codeRef().cateId());
         m.put("EFF_STD_EXPR", v == null ? null : v.stdExpr());
         m.put("EFF_STD_AST", v == null ? null : v.stdAstJson());
         m.put("EFF_BIZ_EXPR", v == null ? null : v.bizExpr());
