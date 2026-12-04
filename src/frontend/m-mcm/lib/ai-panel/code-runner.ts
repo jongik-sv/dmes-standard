@@ -395,6 +395,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return next;
   };
 
+  /** 이번 코드로 화면에 한 일. */
+  const didList = () =>
+    [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressed.map((b) => `${b} 누름`)].filter(
+      (x): x is string => !!x,
+    );
+  const doneOf = (did: string[]) => (did.length > 0 ? { done: did.join(" · ") } : {});
+
   const startedAt = Date.now();
   try {
     const r = await deps.runInSandbox(code, { functions: FUNCTIONS, call: inOrder, signal: deps.signal, limits: { maxCallsByName: CALL_LIMITS } });
@@ -406,17 +413,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
       const head = `${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
-      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen };
+      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
-    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressed.map((b) => `${b} 누름`)].filter(Boolean);
+    const did = didList();
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
     const extra = note.map(oneLine).join("\n");
     const body = clipText(value, RESULT_MAX - (extra ? Math.min(extra.length, 1_000) + 100 : 100));
-    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen };
+    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen, ...doneOf(did) };
   } finally {
     running = false;
     ended.abort();

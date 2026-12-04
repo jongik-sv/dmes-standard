@@ -479,16 +479,16 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("한 질문의 AI 호출은 8번까지 — 지난 질문의 호출은 세지 않는다")
+    @DisplayName("한 질문의 AI 호출은 16번까지 — 지난 질문의 호출은 세지 않는다")
     void stepLimit() {
-        List<Map<String, Object>> seven = new ArrayList<>(List.of(user("q")));
-        for (int i = 0; i < 7; i++) seven.addAll(round("c" + i, "menu_cli", false));
-        List<Map<String, Object>> eight = messages(seven, round("c8", "menu_cli", false));
+        List<Map<String, Object>> fifteen = new ArrayList<>(List.of(user("q")));
+        for (int i = 0; i < 15; i++) fifteen.addAll(round("c" + i, "menu_cli", false));
+        List<Map<String, Object>> sixteen = messages(fifteen, round("c16", "menu_cli", false));
 
-        rejected(eight);
+        rejected(sixteen);
         llm.then(LlmReply.ofText("ok")).then(LlmReply.ofText("ok"));
-        step(seven);
-        step(messages(eight, List.of(Map.of("role", "assistant", "text", "끝"), user("다음"))));
+        step(fifteen);
+        step(messages(sixteen, List.of(Map.of("role", "assistant", "text", "끝"), user("다음"))));
         assertThat(llm.calls()).hasSize(2);
     }
 
@@ -501,11 +501,11 @@ class AiPanelServiceTest {
             assertThatThrownBy(() -> service.step(r)).as("turnId=" + bad).isInstanceOf(BusinessException.class);
         }
         r.setTurnId("5f0c-1");
-        for (Integer bad : new Integer[] {null, -1, 9}) {
+        for (Integer bad : new Integer[] {null, -1, 17}) {
             r.setStepNo(bad);
             assertThatThrownBy(() -> service.step(r)).as("stepNo=" + bad).isInstanceOf(BusinessException.class);
         }
-        r.setStepNo(8);
+        r.setStepNo(16);
         r.setPageId("x\nFAKE");
         assertThatThrownBy(() -> service.step(r)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.step(null)).isInstanceOf(BusinessException.class);

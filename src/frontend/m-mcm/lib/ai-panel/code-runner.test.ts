@@ -179,6 +179,20 @@ describe("runScreenCode", () => {
     expect(no.session.openRow).not.toHaveBeenCalled();
   });
 
+  it("outcome_done: 한 일을 결과의 done 에 한 줄로 싣는다. 실패해도 그 앞에 한 일은 싣는다", async () => {
+    const ok = harness(async (call) => {
+      await call("sort", ["main", [{ column: "a", dir: "desc" }]]);
+      return call("press", ["조회"]);
+    });
+    expect((await runScreenCode("x", ok.deps)).done).toBe("정렬 · [조회] 누름");
+    const bad = harness(async (call) => {
+      await call("press", ["조회"]);
+      throw new Error("뒤에서 실패");
+    });
+    expect(await runScreenCode("x", bad.deps)).toMatchObject({ error: true, done: "[조회] 누름" });
+    expect((await runScreenCode("x", harness(async (call) => call("rows", ["main"])).deps)).done).toBeUndefined();
+  });
+
   it("saved_press_marks_clean: 확인받은 [저장]이 성공하면 폼을 깨끗함으로 보고 다음 openRow 에서 묻지 않는다", async () => {
     for (const messages of [[{ type: "success" as const, text: "저장했습니다" }], [{ type: "confirm" as const, text: "저장하시겠습니까?", answered: "yes" as const }, { type: "info" as const, text: "1건 저장 되었습니다." }]]) {
       const h = harness(async (call) => call("press", ["저장"]), { touched: true });
