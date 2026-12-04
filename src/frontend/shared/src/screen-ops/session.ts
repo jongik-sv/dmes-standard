@@ -1,3 +1,5 @@
+import { inPlace } from "./auto-form";
+import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
   ScreenAction,
@@ -114,6 +116,13 @@ export interface ScreenSession {
   dropRows(gridId: unknown, rowKeys: unknown, nodeId: unknown, treeId?: unknown): Promise<{ rowCount: number }>;
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
+  /**
+   * 누른 단추의 저장이 끝났다 — 그 단추에 묶인 입력 폼만 깨끗함으로 본다. 그 뒤 다시 고치면 touched 가 다시 참이 된다.
+   * 단추 이름에 「저장」이 있어야 한다([역할그룹등록]·[비밀번호 초기화]는 지우지 않는다).
+   * 묶인 폼 = 단추를 품은 자리의 폼, 자리 제목이 place 와 같은 폼. 화면 위 도구 막대 단추면 대화 상자가 아닌 폼 전부.
+   * el 은 누르기 전에 잡아 둔 단추 요소(누른 뒤 사라질 수 있다).
+   */
+  markClean(button: { el: HTMLElement | null; place: string; label: string }): void;
   /** 트리의 모든 노드(접힌 노드 아래도 포함). */
   tree(treeId: unknown): ScreenTreeNode[];
   /** 트리 노드를 누른다. 바뀐 목록 건수와 폼의 행 키를 준다(openRow 와 같다). */
@@ -575,6 +584,18 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     touched: () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.form?.touched?.()),
 
+    markClean({ el, place, label }) {
+      if (!label.includes("저장")) return;
+      const page = el !== null && el.isConnected && !inPlace(el);
+      for (const g of getEntry()?.grids.values() ?? []) {
+        const f = g.form;
+        if (!f?.markClean) continue;
+        const box = f.box?.() ?? null;
+        const mine = (el !== null && box !== null && box.contains(el)) || (place !== "" && g.title() === place) || (page && !f.dialog());
+        if (mine) f.markClean();
+      }
+    },
+
     async gridMenu(gridId, command, arg) {
       guard();
       if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 목록을 바꿀 수 없습니다.");
@@ -612,7 +633,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const forms = [...entry().grids.entries()].filter(([, g]) => g.form);
       const starters = forms.filter(([, g]) => g.form?.canNew());
       const name = gridId === undefined || gridId === null ? "" : String(gridId);
-      const pressed = name === "" ? (starters.length === 0 && button.length === 1 ? button[0] : undefined) : button.find((a) => a.label === name);
+      // 이름 없이 부르면 빈 새로 쓰기 단추만 고른다 — [행복사]는 고른 행을 본뜬다.
+      const blank = button.filter((a) => !isCopyButtonLabel(a.label));
+      const pressed = name === "" ? (starters.length === 0 && blank.length === 1 ? blank[0] : undefined) : button.find((a) => a.label === name);
       if (pressed) {
         const confirmFirst = needsPress(pressed);
         if (confirmFirst) throw confirmFirst;
@@ -735,11 +758,22 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     fillCell(gridId, rowKey, column, value) {
       const [id, grid] = gridOf(gridId);
-      if (!grid.acceptsValues()) throw new Error("이 목록에는 값을 넣을 수 없습니다.");
+      // 고칠 수 없는 목록이면 같은 화면의 입력 폼으로 안내한다 — 목록 칸에 거듭 넣으려 하지 않게. 던질 때만 만든다.
+      const toForm = () => {
+        const titles = grid.form ? [] : [...new Set([...entry().grids.values()].filter((g) => g.form).map((g) => g.title()))];
+        return titles.length > 0 ? ` 값은 입력 폼 ${titles.map((t) => `「${t}」`).join("·")}에 넣으세요.` : "";
+      };
+      if (!grid.acceptsValues()) {
+        const hint = toForm();
+        throw new Error(hint ? `이 목록은 고칠 수 없습니다.${hint}` : "이 목록에는 값을 넣을 수 없습니다.");
+      }
       if (reserved.length >= SCREEN_FILL_MAX) throw new Error(`한 번에 ${SCREEN_FILL_MAX}칸까지 넣을 수 있습니다.`);
       if (value !== null && !["string", "number", "boolean"].includes(typeof value)) throw new Error("칸에 넣을 값은 글자·숫자·참거짓·null 이어야 합니다.");
       const check = grid.checkCell(String(rowKey), String(column), value);
-      if (!check.ok) throw new Error(`칸에 넣을 수 없습니다(${String(rowKey)}, ${String(column)}): ${check.reason}`);
+      if (!check.ok) {
+        const fixedColumn = !grid.columns().some((c) => c.key === String(column) && c.editable);
+        throw new Error(`칸에 넣을 수 없습니다(${String(rowKey)}, ${String(column)}): ${check.reason}${fixedColumn ? toForm() : ""}`);
+      }
       reserved.push({ gridId: id, grid, rowKey: String(rowKey), column: String(column), value });
       return { reserved: reserved.length };
     },
@@ -876,8 +910,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         const [id, g] = gridOf(gridId);
         if (g.form) throw new Error(`${id} 는 입력 폼입니다. 새로 쓰려면 newForm 을 쓰세요.`);
         const panel = g.el?.()?.closest(".grid-panel") ?? null;
-        // 그리드가 놓인 패널의 머리 단추만 — 바깥 패널의 [행추가] 는 다른 목록의 것이다.
-        const starters = panel ? (entry().actions ?? []).filter((a) => a.startsNew && a.el()?.closest(".grid-panel") === panel) : [];
+        // 그리드가 놓인 패널의 머리 단추만 — 바깥 패널의 [행추가] 는 다른 목록의 것이다. 빈 행을 더하므로 [행복사]는 뺀다.
+        const starters = panel ? (entry().actions ?? []).filter((a) => a.startsNew && !isCopyButtonLabel(a.label) && a.el()?.closest(".grid-panel") === panel) : [];
         const usable = starters.filter((a) => !a.disabled);
         if (usable.length === 0) {
           throw new Error(starters.length > 0 ? `목록 ${id} 의 [${starters[0].label}] 단추가 지금 막혀 있습니다.` : `목록 ${id} 에는 행을 더하는 단추가 없습니다. buttons() 로 단추를 보세요.`);

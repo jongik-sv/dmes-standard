@@ -126,6 +126,11 @@ function titleOf(box: HTMLElement): string {
   return boxTitle(box) || "입력";
 }
 
+/** 요소가 대화 상자·그리드 패널·내용 패널 안에 있는가. 밖이면 화면 위 도구 막대 같은 화면 전체의 자리다. */
+export function inPlace(el: HTMLElement): boolean {
+  return el.closest(CONTAINER) !== null;
+}
+
 /** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 자리 밖이거나 제목이 없으면 "". */
 export function placeTitle(el: HTMLElement): string {
   const box = el.closest<HTMLElement>(CONTAINER);
@@ -232,6 +237,8 @@ export function createControlSet(): ScreenControlSet {
         startNew: () => {},
         dialog: () => box.matches(DIALOG),
         touched: () => box.isConnected && touched.has(box),
+        markClean: () => void touched.delete(box),
+        box: () => box,
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
         fieldType: (column) => find(column)?.handle.type() ?? "text",
       },

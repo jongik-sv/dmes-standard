@@ -62,14 +62,27 @@ describe("runTurn", () => {
     expect(h.sent[0]).toEqual([{ role: "user", text: "q" }]);
   });
 
-  it("8번째도 도구를 부르면 실행하지 않고 멈춘다", async () => {
-    const h = harness(Array.from({ length: 10 }, () => tools({})));
+  it("16번째도 도구를 부르면 실행하지 않고 멈춘다", async () => {
+    const h = harness(Array.from({ length: 20 }, () => tools({})));
     const r = await runTurn("q", h.deps);
     expect(r.kind).toBe("error");
-    expect(r.text).toContain("8번");
-    expect(h.deps.step).toHaveBeenCalledTimes(8);
-    expect(h.deps.runCode).toHaveBeenCalledTimes(7);
+    expect(r.text).toContain("16번");
+    expect(r.text).not.toContain("지금까지 한 일");
+    expect(h.deps.step).toHaveBeenCalledTimes(16);
+    expect(h.deps.runCode).toHaveBeenCalledTimes(15);
     h.sent.forEach(assertPaired);
+  });
+
+  it("step_limit_tells_done: 상한에 걸리면 지금까지 한 일을 한 줄로 덧붙인다(같은 일은 한 번)", async () => {
+    const done = ["열기 사용자 관리", "조건 1개 · 조회 3건", "[행복사] 누름", "[행복사] 누름", undefined];
+    const h = harness(Array.from({ length: 20 }, () => tools({})), {
+      runCode: vi.fn(async () => ({ content: "1", error: false, done: done.shift() })),
+    });
+    const r = await runTurn("q", h.deps);
+    expect(r.kind).toBe("error");
+    expect(r.text).toContain("16번");
+    expect(r.text).toContain("지금까지 한 일: 열기 사용자 관리 · 조건 1개 · 조회 3건 · [행복사] 누름");
+    expect(r.text.split("\n")).toHaveLength(2);
   });
 
   it("깨진 인자·빈 인자·모르는 도구는 실행하지 않고 오류 결과로 돌려준다", async () => {

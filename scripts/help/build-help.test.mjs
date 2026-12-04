@@ -325,6 +325,39 @@ test('place_line_trimmed_last: 목록 이름이 너무 많으면 뒤에서부터
   assert.ok(r.warns.some((w) => /목록·입력 \d+개/.test(w)));
 });
 
+const FLOW_BODY = (filler) =>
+  `# 룰\n\n## 쓰는 법\n\n글\n\n## 작업 순서\n\n### 다른 룰을 본떠 만들기\n\n1. 고릅니다.\n\n### 조건 바꾸기\n\n1. 바꿉니다.\n\n## 자주 나는 문제\n\n글\n${filler}`;
+
+test('flow_line_when_subtitles_hidden: 카드가 길어 ### 제목이 빠지면 「작업 순서:」 줄로 남긴다', (t) => {
+  const filler = Array.from({ length: 12 }, (_, i) => `\n## 꽤 긴 절 제목 번호 ${i}\n\n글\n\n### 아래 제목 ${i}\n\n글\n`).join('');
+  const root = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({}, FLOW_BODY(filler)) });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n');
+  const at = card.indexOf('절:');
+  assert.equal(card[at - 1], '작업 순서: 다른 룰을 본떠 만들기 · 조건 바꾸기');
+  assert.ok(card.includes('- 작업 순서 → ruleEdit#작업-순서'));
+  assert.ok(!card.some((l) => l.startsWith('- 조건 바꾸기')));
+});
+
+test('flow_line_absent_when_subtitles_shown: ### 제목이 절 목록에 보이면 따로 적지 않는다', (t) => {
+  const root = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({}, FLOW_BODY('')) });
+  buildHelp({ root });
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n');
+  assert.ok(!card.some((l) => l.startsWith('작업 순서:')));
+  assert.ok(card.includes('- 조건 바꾸기 → ruleEdit#조건-바꾸기'));
+});
+
+test('flow_line_kept_over_words: 넘치면 낱말이 먼저 빠지고 「작업 순서:」 줄은 남는다', (t) => {
+  const filler = Array.from({ length: 16 }, (_, i) => `\n## 꽤 긴 절 제목 번호 ${i}\n\n글\n`).join('');
+  const root = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({ 낱말: `{무관: "${'뜻'.repeat(300)}"}` }, FLOW_BODY(filler)) });
+  const r = buildHelp({ root });
+  const text = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.ok(!text.includes('낱말:'));
+  assert.match(text, /\n작업 순서: 다른 룰을 본떠 만들기 · 조건 바꾸기\n/);
+  assert.ok(r.warns.some((w) => w.includes('낱말')));
+});
+
 test('body_button_kind_matches_ts: 같은 표(fixtures/button-kind.json)를 TS 시험과 나눠 쓴다', () => {
   const table = JSON.parse(fs.readFileSync(new URL('./fixtures/button-kind.json', import.meta.url), 'utf8'));
   const words = JSON.parse(fs.readFileSync(new URL('../../src/frontend/shared/src/screen-ops/button-words.json', import.meta.url), 'utf8'));

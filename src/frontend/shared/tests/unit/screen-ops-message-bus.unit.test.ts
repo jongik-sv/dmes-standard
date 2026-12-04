@@ -5,6 +5,7 @@
 import { act, createElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageProvider, useMessage, type ShowMessageParams } from "../../src/components/message-provider";
 import { ErrorModal } from "../../src/layout/ErrorModal";
@@ -175,6 +176,24 @@ describe("screenMessages 버스", () => {
     expect(older.take()[1].answered).toBe("yes");
   });
 
+  it("pressing: 한도 안이고 stillValid 가 참인 듣기가 있을 때만 참", () => {
+    const bus = createScreenMessageBus();
+    expect(bus.pressing()).toBe(false);
+    const h = bus.listen({ confirm: false, until: Date.now() + 10_000, stillValid: () => true });
+    expect(bus.pressing()).toBe(true);
+    h.stop();
+    expect(bus.pressing()).toBe(false);
+    const late = bus.listen({ confirm: false, until: Date.now() - 1, stillValid: () => true });
+    expect(bus.pressing()).toBe(false);
+    late.stop();
+    const gone = bus.listen({ confirm: true, until: Date.now() + 10_000, stillValid: () => false });
+    expect(bus.pressing()).toBe(false);
+    gone.stop();
+    const broken = bus.listen({ confirm: true, until: Date.now() + 10_000, stillValid: () => { throw new Error("x"); } });
+    expect(bus.pressing()).toBe(false);
+    broken.stop();
+  });
+
   it("screenMessages 는 globalThis 에 하나다", () => {
     expect((globalThis as Record<string, unknown>).__dkOasisScreenMessages__).toBe(screenMessages);
   });
@@ -260,6 +279,51 @@ describe("화면 부품이 버스에 글을 남긴다", () => {
     await settle();
     expect(onConfirm).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("선택한 행을 삭제하시겠습니까?");
+    r.unmount();
+  });
+
+  it("pressing_info_becomes_toast: AI 가 누르는 중 info·success 는 모달 대신 토스트, callback 은 다음 차례", async () => {
+    const shown = vi.spyOn(notifications, "show");
+    const h = listen(screenMessages);
+    const { r, show } = mountProvider();
+    const callback = vi.fn();
+    show({ message: "1건 저장 되었습니다.", callback });
+    show({ message: "역할그룹이 2건 저장 되었습니다.", alertType: "success", toastDuration: 2000 });
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(shown).toHaveBeenCalledTimes(2);
+    // 사람이 결과를 읽을 틈을 둔다 — 정한 값이 없으면 6초.
+    expect(shown.mock.calls[0][0]).toMatchObject({ message: "1건 저장 되었습니다.", autoClose: 6000 });
+    expect(shown.mock.calls[1][0]).toMatchObject({ autoClose: 2000 });
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(h.take().map((m) => [m.type, m.text])).toEqual([
+      ["info", "1건 저장 되었습니다."],
+      ["success", "역할그룹이 2건 저장 되었습니다."],
+    ]);
+    shown.mockRestore();
+    r.unmount();
+  });
+
+  it("pressing_error_still_modal: 누르는 중이라도 error·warning 은 모달 그대로", async () => {
+    const shown = vi.spyOn(notifications, "show");
+    listen(screenMessages);
+    const { r, show } = mountProvider();
+    show({ message: "사용자ID 를 입력하세요.", alertType: "warning" });
+    await settle();
+    expect(shown).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("사용자ID 를 입력하세요.");
+    shown.mockRestore();
+    r.unmount();
+  });
+
+  it("not_pressing_info_stays_modal: 듣는 것이 없으면 info 는 모달 그대로", async () => {
+    const shown = vi.spyOn(notifications, "show");
+    const { r, show } = mountProvider();
+    show({ message: "1건 저장 되었습니다." });
+    await settle();
+    expect(shown).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("1건 저장 되었습니다.");
+    shown.mockRestore();
     r.unmount();
   });
 

@@ -15,13 +15,14 @@ export function loadButtonWords(root) {
     const f = path.join(base, WORDS_REL);
     if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
   }
-  return { direct: [], directActions: [], bodyDirect: [] };
+  return { direct: [], directActions: [], newWords: [], bodyDirect: [] };
 }
 
-/** useScreenActions.ts 의 isNewButtonLabel 과 같은 규칙. */
-function isNewButtonLabel(label, siblings) {
+/** button-kind.ts 의 isNewButtonLabel 과 같은 규칙. */
+function isNewButtonLabel(label, siblings, words) {
   const t = label.replace(/\s+/g, ' ').replace(/^\+ ?/, '').trim();
   if (t === '등록') return siblings.some((s) => s.trim() === '저장');
+  if ((words.newWords ?? []).includes(t)) return true;
   return !/버전/.test(t) && /^(신규|새 .+|.*추가|.+ (등록|추가))$/.test(t);
 }
 
@@ -33,7 +34,7 @@ export function kindOf(label, { action, aiPress, siblings = [], source = 'header
   if (aiPress) return aiPress;
   const name = label.replace(/\s+/g, ' ').replace(/^\+ ?/, '').trim();
   if (source === 'body') return (words.bodyDirect ?? []).includes(name) ? 'direct' : 'confirm';
-  if (isNewButtonLabel(label, siblings)) return 'direct';
+  if (isNewButtonLabel(label, siblings, words)) return 'direct';
   if (action && (words.directActions ?? []).includes(action)) return 'direct';
   return (words.direct ?? []).includes(name) ? 'direct' : 'confirm';
 }

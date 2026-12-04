@@ -479,16 +479,16 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("한 질문의 AI 호출은 8번까지 — 지난 질문의 호출은 세지 않는다")
+    @DisplayName("한 질문의 AI 호출은 16번까지 — 지난 질문의 호출은 세지 않는다")
     void stepLimit() {
-        List<Map<String, Object>> seven = new ArrayList<>(List.of(user("q")));
-        for (int i = 0; i < 7; i++) seven.addAll(round("c" + i, "menu_cli", false));
-        List<Map<String, Object>> eight = messages(seven, round("c8", "menu_cli", false));
+        List<Map<String, Object>> fifteen = new ArrayList<>(List.of(user("q")));
+        for (int i = 0; i < 15; i++) fifteen.addAll(round("c" + i, "menu_cli", false));
+        List<Map<String, Object>> sixteen = messages(fifteen, round("c16", "menu_cli", false));
 
-        rejected(eight);
+        rejected(sixteen);
         llm.then(LlmReply.ofText("ok")).then(LlmReply.ofText("ok"));
-        step(seven);
-        step(messages(eight, List.of(Map.of("role", "assistant", "text", "끝"), user("다음"))));
+        step(fifteen);
+        step(messages(sixteen, List.of(Map.of("role", "assistant", "text", "끝"), user("다음"))));
         assertThat(llm.calls()).hasSize(2);
     }
 
@@ -501,11 +501,11 @@ class AiPanelServiceTest {
             assertThatThrownBy(() -> service.step(r)).as("turnId=" + bad).isInstanceOf(BusinessException.class);
         }
         r.setTurnId("5f0c-1");
-        for (Integer bad : new Integer[] {null, -1, 9}) {
+        for (Integer bad : new Integer[] {null, -1, 17}) {
             r.setStepNo(bad);
             assertThatThrownBy(() -> service.step(r)).as("stepNo=" + bad).isInstanceOf(BusinessException.class);
         }
-        r.setStepNo(8);
+        r.setStepNo(16);
         r.setPageId("x\nFAKE");
         assertThatThrownBy(() -> service.step(r)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.step(null)).isInstanceOf(BusinessException.class);
@@ -626,6 +626,7 @@ class AiPanelServiceTest {
         assertThat(AiPanelPrompt.SYSTEM).contains("screen.buttons(", "screen.press(", "screen.addRow(", "작업 순서")
                 .doesNotContain("직접 눌러야 한다고", "입력 폼(forms)이 있으면 채우고, 없으면 사용자가 누를 곳을", "화면 설명에는 단추가 들어 있지 않다");
         assertThat(AiPanelPrompt.SYSTEM).contains("저장 단추를 screen.press 로 누른다", "단추 목록은 screen.buttons()");
+        assertThat(AiPanelPrompt.SYSTEM).contains("여러 단계 일은 먼저 help read 로 그 화면의 「작업 순서」 절을 읽고 그대로 따른다");
     }
 
     @Test

@@ -144,6 +144,33 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     expect(() => t.fillCell("form", key, "시작일", "2026-02-30")).toThrow("있는 날짜");
   });
 
+  it("mark_clean: 저장한 뒤 깨끗함으로 보고, 그 뒤 다시 고치면 다시 고친 것으로 본다", async () => {
+    await act(async () => open(A));
+    const s = session();
+    const key = s.describe()?.forms[0].key as string;
+    s.fillCell("form", key, "이름", "나");
+    await act(async () => void s.commit());
+    expect(s.touched()).toBe(true);
+    expect(s.describe()?.forms[0].edited).toBe(true);
+    // 다른 자리의 단추는 이 폼을 건드리지 않는다.
+    const other = document.body.appendChild(document.createElement("div"));
+    other.className = "grid-panel";
+    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록", label: "저장" });
+    expect(s.touched()).toBe(true);
+    other.remove();
+    // 화면 위 도구 막대 단추라도 이름에 「저장」이 없으면 지우지 않는다.
+    const reg = s.findButton("등록");
+    s.markClean({ el: reg.el(), place: reg.place, label: reg.label });
+    expect(s.touched()).toBe(true);
+    // 같은 자리의 [저장]은 이 폼의 저장이다.
+    s.markClean({ el: reg.el(), place: reg.place, label: "저장" });
+    expect(s.touched()).toBe(false);
+    expect(s.describe()?.forms[0].edited).toBeUndefined();
+    s.fillCell("form", key, "메모", "다시");
+    await act(async () => void s.commit());
+    expect(s.touched()).toBe(true);
+  });
+
   it("다른 건이 열리면 행 키가 바뀌어 앞 건의 되돌리기가 새 건을 건드리지 않는다", async () => {
     await act(async () => open(A));
     const s = session();
@@ -187,7 +214,7 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
 });
 
 it("새로 쓰기 단추 이름", () => {
-  expect(["신규", "추가", "행추가", "+ 항목 추가", "새 작업", "단위 등록"].every((l) => isNewButtonLabel(l))).toBe(true);
+  expect(["신규", "추가", "행추가", "행복사", "+ 항목 추가", "새 작업", "단위 등록"].every((l) => isNewButtonLabel(l))).toBe(true);
   expect(["등록", "저장", "재등록", "삭제", "만들기", "조회", "확정", "새 버전(major)"].some((l) => isNewButtonLabel(l))).toBe(false);
   expect(isNewButtonLabel("등록", ["조회", "등록", "저장"])).toBe(true);
   expect(isNewButtonLabel("등록", ["조회", "등록"])).toBe(false);

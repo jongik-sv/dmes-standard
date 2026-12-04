@@ -92,7 +92,7 @@ function normalizeCalls(calls: readonly AiToolCall[], stepNo: number): AiToolCal
   });
 }
 
-/** 질문 하나를 끝까지 돈다 — AI 호출과 도구 실행을 번갈아 최대 8번. 던지지 않는다. */
+/** 질문 하나를 끝까지 돈다 — AI 호출과 도구 실행을 번갈아 최대 MAX_STEPS 번. 던지지 않는다. */
 export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOutcome> {
   const record: TurnRecord = { question, messages: [], answer: "", ...(deps.images?.length ? { imageCount: deps.images.length } : {}) };
   const end = (kind: TurnOutcome["kind"], text: string): TurnOutcome => {
@@ -100,6 +100,8 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     return { kind, text, record };
   };
   const aborted = () => deps.signal.aborted;
+  /** 화면에 한 일 — 상한에 걸리면 알려 사용자가 이어서 시킬 수 있게 한다. 같은 일은 한 번만 적는다. */
+  const done = new Set<string>();
   const asked: AiMessage = { role: "user", text: withScreen(question, safeDescribe(deps)), ...(deps.images?.length ? { images: [...deps.images] } : {}) };
 
   for (let stepNo = 0; stepNo < MAX_STEPS; stepNo += 1) {
@@ -128,6 +130,7 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     for (const call of calls) {
       // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
       const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
+      for (const d of out.done?.split(" · ") ?? []) if (d.trim()) done.add(d.trim());
       results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
     }
     record.messages.push(
@@ -135,7 +138,8 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
       { role: "tool", toolResults: results },
     );
   }
-  return end("error", `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있습니다. 질문을 나누어 다시 물어 주세요.`);
+  const limit = `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있습니다. 질문을 나누어 다시 물어 주세요.`;
+  return end("error", done.size > 0 ? `${limit}\n지금까지 한 일: ${[...done].join(" · ")}` : limit);
 }
 
 function safeDescribe(deps: TurnDeps): string | null {

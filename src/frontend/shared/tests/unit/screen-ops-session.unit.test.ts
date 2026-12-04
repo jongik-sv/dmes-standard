@@ -349,6 +349,22 @@ describe("rows·fillCell", () => {
     expect(() => s.session.fillCell("main", "1", "memo", "x")).toThrow("값을 넣을 수 없습니다");
   });
 
+  it("read_only_list_points_to_form: 고칠 수 없는 목록·열이면 같은 화면의 입력 폼 이름을 알린다", () => {
+    const s = screen();
+    const form = (title: string): ScreenGridHandle => ({
+      ...s.grid,
+      title: () => title,
+      form: { recordKey: () => "입력", canNew: () => false, startNew: () => undefined, dialog: () => false, fieldType: () => "text" },
+    });
+    s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["form", form("상세 정보")], ["form#2", form("비밀번호")]]) });
+    expect(() => s.session.fillCell("main", "1", "qty", 1)).toThrow("칸에 넣을 수 없습니다(1, qty): 고칠 수 없는 칸입니다. 값은 입력 폼 「상세 정보」·「비밀번호」에 넣으세요.");
+    expect(() => s.session.fillCell("main", "9", "memo", "x")).toThrow(/없는 행입니다\.$/);
+    // 폼에 넣는 것은 그대로다.
+    expect(() => s.session.fillCell("form", "1", "qty", 1)).toThrow(/고칠 수 없는 칸입니다\.$/);
+    s.state.accepts = false;
+    expect(() => s.session.fillCell("main", "1", "memo", "x")).toThrow("이 목록은 고칠 수 없습니다. 값은 입력 폼 「상세 정보」·「비밀번호」에 넣으세요.");
+  });
+
   it("500칸까지", () => {
     const s = screen();
     for (let i = 0; i < 500; i++) s.session.fillCell("main", "1", "memo", String(i));
@@ -398,6 +414,61 @@ describe("rows·fillCell", () => {
     });
     s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["a", form(0, false)], ["b", form(1, false)], ["c", form(0, true)]]) });
     expect(s.session.describe()?.forms.map((f) => [f.gridId, f.edited])).toEqual([["a", undefined], ["b", true], ["c", true]]);
+  });
+
+  it("mark_clean_forms: markClean 은 누른 단추에 묶인 폼만 깨끗함으로 본다. 폼이 없거나 화면이 닫혀도 던지지 않는다", () => {
+    const s = screen();
+    const page = document.body.appendChild(document.createElement("div"));
+    const panel = (cls: string) => {
+      const el = document.createElement("div");
+      el.className = cls;
+      page.append(el);
+      return el;
+    };
+    const detail = panel("content-panel");
+    const roles = panel("grid-panel");
+    const dialog = panel("content-panel");
+    const btn = (at: HTMLElement) => at.appendChild(document.createElement("button"));
+    expect(() => s.session.markClean({ el: btn(detail), place: "", label: "저장" })).not.toThrow();
+    let cleaned: string[] = [];
+    const form = (id: string, title: string, box: HTMLElement | null, opts: { dialog?: boolean; mark?: boolean } = {}): ScreenGridHandle => ({
+      ...s.grid,
+      title: () => title,
+      form: {
+        recordKey: () => "k", canNew: () => false, startNew: () => undefined, dialog: () => opts.dialog ?? false, touched: () => true, fieldType: () => "text",
+        ...(box ? { box: () => box } : {}),
+        ...(opts.mark === false ? {} : { markClean: () => void cleaned.push(id) }),
+      },
+    });
+    s.setEntry({
+      ...s.getEntry(),
+      grids: new Map([["main", s.grid], ["a", form("a", "상세 정보", detail)], ["b", form("b", "보유 역할그룹", roles)], ["c", form("c", "비밀번호", dialog, { dialog: true })], ["d", form("d", "입력", null)], ["e", form("e", "상세 정보", detail, { mark: false })]]),
+    });
+    // 저장 단추가 아니면 같은 자리라도 지우지 않는다([역할그룹등록] 같은).
+    s.session.markClean({ el: btn(detail), place: "상세 정보", label: "역할그룹등록" });
+    expect(cleaned).toEqual([]);
+    // 단추를 품은 자리의 폼만.
+    s.session.markClean({ el: btn(detail), place: "상세 정보", label: "저장" });
+    expect(cleaned).toEqual(["a"]);
+    // 다른 자리의 단추는 상세 폼을 건드리지 않는다.
+    cleaned = [];
+    s.session.markClean({ el: btn(roles), place: "보유 역할그룹", label: "역할 저장" });
+    expect(cleaned).toEqual(["b"]);
+    // 단추가 사라졌으면 자리 제목이 같은 폼만.
+    cleaned = [];
+    s.session.markClean({ el: null, place: "비밀번호", label: "팀 표준 저장" });
+    expect(cleaned).toEqual(["c"]);
+    // 화면 위 도구 막대(어느 자리에도 없는 단추)는 대화 상자가 아닌 폼 전부.
+    cleaned = [];
+    s.session.markClean({ el: page.appendChild(document.createElement("button")), place: "", label: "저장" });
+    expect(cleaned).toEqual(["a", "b", "d"]);
+    // 자리도 제목도 없으면 아무것도 안 지운다.
+    cleaned = [];
+    s.session.markClean({ el: null, place: "", label: "저장" });
+    expect(cleaned).toEqual([]);
+    s.setEntry(null);
+    expect(() => s.session.markClean({ el: null, place: "", label: "저장" })).not.toThrow();
+    page.remove();
   });
 
   it("화면이 닫혔으면 describe 는 null, 나머지는 오류", async () => {
@@ -684,6 +755,28 @@ describe("행 추가", () => {
     expect(await x.session.addRow("main")).toEqual({ added: true, rowCount: 3 });
     expect(innerRun).toHaveBeenCalledTimes(1);
     expect(outerRun).not.toHaveBeenCalled();
+    p.outer.remove();
+  });
+
+  it("add_row_skips_copy: 같은 패널에 [행복사]가 함께 켜져 있어도 addRow 는 [행추가] 만 누르고, 이름 없는 newForm 도 [행추가] 를 고른다", async () => {
+    const p = panels();
+    let x: ReturnType<typeof pressScreen> | null = null;
+    const addRun = vi.fn(() => void setTimeout(() => x?.state.rows.push({ id: "3" }), 50));
+    const copyRun = vi.fn();
+    x = pressScreen([
+      action({ id: "a", label: "행추가", kind: "direct", startsNew: true, el: () => p.innerAdd }, addRun),
+      action({ id: "c", label: "행복사", kind: "direct", startsNew: true, el: () => p.innerAdd }, copyRun),
+    ]);
+    x.grid.el = () => p.gridEl;
+    expect(await x.session.addRow("main")).toEqual({ added: true, rowCount: 3 });
+    expect(addRun).toHaveBeenCalledTimes(1);
+    expect(copyRun).not.toHaveBeenCalled();
+    expect(x.session.describe()?.newButtons).toEqual(["행추가", "행복사"]);
+    await x.session.newForm().catch(() => undefined);
+    expect(addRun).toHaveBeenCalledTimes(2);
+    expect(copyRun).not.toHaveBeenCalled();
+    await x.session.newForm("행복사").catch(() => undefined);
+    expect(copyRun).toHaveBeenCalledTimes(1);
     p.outer.remove();
   });
 

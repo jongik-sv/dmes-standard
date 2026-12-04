@@ -20,6 +20,25 @@ const WHY_MAX = 200;
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
 
+/** 저장이 끝났다는 글 — info 는 입력 안내일 수도 있어 이 말이 있어야 성공으로 본다. */
+const SAVED_TEXT = /(되었|됐|했|하였)습니다|완료/;
+/** 이 말이 있으면 성공 글처럼 보여도 성공이 아니다(「저장하지 못했습니다」·「완료하세요」). */
+const NOT_SAVED_TEXT = /못|않|실패|미완료|하세요/;
+
+/** 누른 결과가 저장 성공인가 — 오류·경고가 없고 success 글이나 「…되었습니다」 같은 info 글이 있다. 부정하는 글은 성공으로 보지 않는다. */
+export function pressSaved(messages: readonly { type: string; text: string }[]): boolean {
+  if (messages.some((m) => m.type === "error" || m.type === "warning")) return false;
+  if (messages.some((m) => (m.type === "info" || m.type === "success") && NOT_SAVED_TEXT.test(m.text))) return false;
+  return messages.some((m) => m.type === "success" || (m.type === "info" && SAVED_TEXT.test(m.text)));
+}
+
+/** 누른 단추를 한 일로 적는다. 같은 단추를 거듭 눌렀으면 「[행복사] 누름 ×2」. 처음 누른 차례대로. */
+function pressedList(pressed: readonly string[]): string[] {
+  const count = new Map<string, number>();
+  for (const b of pressed) count.set(b, (count.get(b) ?? 0) + 1);
+  return [...count].map(([b, n]) => (n > 1 ? `${b} 누름 ×${n}` : `${b} 누름`));
+}
+
 /** 질문 하나 동안 이어지는 것. */
 export interface TurnState {
   /** 「고친 값」 확인을 받은 탭 — 탭마다 한 번만 묻는다. */
@@ -360,10 +379,15 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
           }
         }
+        // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
+        const at = { el: button.el(), place: button.place, label: button.label };
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때만이다.
         const out = await session.pressButton(button, { confirmed, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
+        // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
+        // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
+        if (confirmed && pressSaved(out.messages)) session.markClean(at);
         return out;
       }
       case "addRow": {
@@ -384,6 +408,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return next;
   };
 
+  /** 이번 코드로 화면에 한 일. */
+  const didList = () =>
+    [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressedList(pressed)].filter(
+      (x): x is string => !!x,
+    );
+  const doneOf = (did: string[]) => (did.length > 0 ? { done: did.join(" · ") } : {});
+
   const startedAt = Date.now();
   try {
     const r = await deps.runInSandbox(code, { functions: FUNCTIONS, call: inOrder, signal: deps.signal, limits: { maxCallsByName: CALL_LIMITS } });
@@ -395,17 +426,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
       const head = `${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
-      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen };
+      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
-    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressed.map((b) => `${b} 누름`)].filter(Boolean);
+    const did = didList();
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
     const extra = note.map(oneLine).join("\n");
     const body = clipText(value, RESULT_MAX - (extra ? Math.min(extra.length, 1_000) + 100 : 100));
-    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen };
+    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen, ...doneOf(did) };
   } finally {
     running = false;
     ended.abort();

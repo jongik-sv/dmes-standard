@@ -71,7 +71,7 @@ public class AiPanelService {
     static final int QUESTION_MAX = 2000;
     static final int TOOL_RESULT_MAX = 8000;
     /** 질문 하나의 AI 호출 상한. */
-    static final int MAX_CALLS_PER_TURN = 8;
+    static final int MAX_CALLS_PER_TURN = 16;
     static final int DEFAULT_DAILY_LIMIT = 500;
     static final int MAX_QUOTA_USERS = 10_000;
     /** 생각을 켜는 연속 run_code 오류 수. */
