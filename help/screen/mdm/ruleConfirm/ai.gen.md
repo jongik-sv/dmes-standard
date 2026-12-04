@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=7378cf3b191b15335cd33f0f12a1983af6b390a1787087e42fb464351729f938 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6e175bfa21cf31699d96e55b539e4ed89a31e07a8789417dcd49a994f50546e2 -->
 # 버전 확정 (mdm:dme/ruleConfirm)
 하는 일: 룰의 작성 중 버전을 검사하고 적용 시작 일시를 정해 확정합니다
 아닌 때: 마루 코드의 버전 확정하기 → 버전 확정(codeConfirm) / 룰 세트의 버전 확정하기 → 룰 세트 확정(ruleSetConfirm) / 전문 레이아웃 확정하기 → 레이아웃 확정(layoutConfirm) / 확정한 룰 버전을 취소하기, 새 버전 만들기 → 룰(ruleMng)
@@ -9,7 +9,7 @@
 - 한눈에 보기 → ruleConfirm#한눈에-보기
 - 화면 구성 → ruleConfirm#화면-구성
 - 작업 순서 → ruleConfirm#작업-순서
-- 룰 버전 확정하기 → ruleConfirm#룰-버전-확정하기-2
+- 확정 조건과 바뀌는 것 → ruleConfirm#확정-조건과-바뀌는-것
 - 검사 결과 읽기 → ruleConfirm#검사-결과-읽기
 - 미래 일시로 확정할 때 → ruleConfirm#미래-일시로-확정할-때
 - 확정 버튼이 눌리지 않을 때 → ruleConfirm#확정-버튼이-눌리지-않을-때

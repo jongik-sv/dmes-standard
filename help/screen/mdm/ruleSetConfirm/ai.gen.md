@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e2dd46db920098f6459a0d7e36e43b8a5d94489508775f3520b4fd40d738adb8 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=273fc16e7e2b5b7969195973e400668b9eebf11347b93c181e01443f321fd275 -->
 # 룰 세트 확정 (mdm:dme/ruleSetConfirm)
 하는 일: 룰 세트의 작성 중 버전을 검사하고 적용 시작 일시를 정해 확정합니다
 아닌 때: 룰 하나의 버전 확정하기 → 버전 확정(ruleConfirm) / 마루 코드의 버전 확정하기 → 버전 확정(codeConfirm) / 확정한 세트 버전을 취소하기, 흐름 고치기 → 룰 세트 편집(ruleSetEdit)
@@ -8,7 +8,7 @@
 - 한눈에 보기 → ruleSetConfirm#한눈에-보기
 - 화면 구성 → ruleSetConfirm#화면-구성
 - 작업 순서 → ruleSetConfirm#작업-순서
-- 룰 세트 버전 확정하기 → ruleSetConfirm#룰-세트-버전-확정하기-2
+- 세트 확정 조건과 바뀌는 것 → ruleSetConfirm#세트-확정-조건과-바뀌는-것
 - 검사 결과 읽기 → ruleSetConfirm#검사-결과-읽기
 - 미래 일시로 확정할 때 → ruleSetConfirm#미래-일시로-확정할-때
 - 확정 버튼이 눌리지 않을 때 → ruleSetConfirm#확정-버튼이-눌리지-않을-때

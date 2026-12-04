@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=15953b04c28bfc1a0358f2e4b3425304d0f26fbf91c64304d99ef952b04b665f -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f278266e93572cf1c21973203eaf81f01dbdec98d839fd8022b71ae292b39439 -->
 # 룰 화면 (mdm:dme/ruleEdit)
 하는 일: 룰의 의사결정표와 열 설정을 고치고 값으로 시험합니다
 아닌 때: 룰을 새로 만들기, 새 버전 만들기, 선점과 해제 → 룰(ruleMng) / 고친 룰 버전을 검사하고 확정하기 → 버전 확정(ruleConfirm) / 룰 여러 개를 순서대로 잇기 → 룰 세트 편집(ruleSetEdit)
