@@ -1,0 +1,15 @@
+import { describe, expect, it } from "vitest";
+import { buttonKind } from "../../src/screen-ops/button-kind";
+
+describe("buttonKind", () => {
+  it.each([
+    ["조회", {}, "direct"], ["분해", {}, "direct"], ["상세에 적용", {}, "direct"], ["신규", { action: "save" }, "direct"],
+    ["저장", { action: "save" }, "confirm"], ["삭제", {}, "confirm"], ["확정", {}, "confirm"], ["동의어로 확정", {}, "confirm"],
+    ["등록", { siblings: ["등록", "저장"] }, "direct"], ["등록", {}, "confirm"], ["이상한단추", {}, "confirm"],
+    ["엑셀", { action: "search" }, "direct"], ["승인 취소", {}, "confirm"], ["일괄 적용", {}, "confirm"],
+    ["저장", { aiPress: "never" }, "never"], ["분해", { aiPress: "confirm" }, "confirm"],
+    ["+ 행추가", {}, "direct"], ["  상세에   적용 ", {}, "direct"],
+  ] as const)("buttonKind(%s, %j) = %s", (label, opts, want) => {
+    expect(buttonKind(label, opts)).toBe(want);
+  });
+});
