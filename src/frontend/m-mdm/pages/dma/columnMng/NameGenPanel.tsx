@@ -188,9 +188,8 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
           : {}),
         ...(genDomain ? { domainId: genDomain } : {}),
       },
-      domainLabel: genDomain
-        ? (rec?.domainName ?? `도메인 ${genDomain}`)
-        : undefined,
+      // 후보에서 이름을 못 찾으면 빈 글자로 둔다 — 「도메인 N」 같은 꾸민 문구를 넣으면 뒤에서 진짜 이름을 덮는다(13g 고침 1).
+      domainLabel: genDomain ? (rec?.domainName ?? "") : undefined,
       appliedPhys: hasPlaceholder(genTokens) ? null : phys,
       terms: genTokens.map((t) =>
         t.status === "UNKNOWN" || t.status === "NO_ABBR" ? null : t.termId,
