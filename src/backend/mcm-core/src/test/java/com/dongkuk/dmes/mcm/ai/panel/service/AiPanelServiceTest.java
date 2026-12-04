@@ -223,6 +223,12 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("시스템 지시문이 점검·장애·중요 공지는 상단 고정이라고 알린다")
+    void promptPinsUrgentNotices() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("점검·장애·중요 공지는 상단 고정에 체크한다");
+    }
+
+    @Test
     @DisplayName("도구 답 — finish=tool, 읽을 수 없거나 필수 인자가 빈 호출은 invalid=true")
     void toolReply() {
         llm.then(new LlmReply("열게요", List.of(
