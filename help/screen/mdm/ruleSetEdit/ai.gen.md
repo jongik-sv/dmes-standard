@@ -1,10 +1,21 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8be152c7d443ac1699716d7834d134b8cfd5406318ffb2aae3fe04862345b780 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9d2e523dea10110dae9718dad98ec4c788afa2180a7ff35d0b868526a4d4bd89 -->
 # 룰 세트 편집 (mdm:dme/ruleSetEdit)
 하는 일: 룰 세트의 흐름을 그려 고치고 값을 넣어 실행해 봅니다
 아닌 때: 룰 하나의 의사결정표 고치기 → 룰 화면(ruleEdit) / 룰 세트 찾기와 새로 등록하기 → 룰 세트(ruleSetMng) / 룰 세트 버전을 검사하고 확정하기 → 룰 세트 확정(ruleSetConfirm)
 목록·입력: 부를 룰 세트 고르기
 단추: 찾기 · 지정(확인) · 닫기 · 이 순서로 한 줄 흐름 만들기(확인) · 취소 · 저장(확인) · 폼으로 가져오기(확인) · 지금 입력 저장(확인) · 불러오기(확인) · 디버그로 열기(확인) · 고치기(확인) · 지우기(확인) · 삭제(확인) · 안으로 들어가기(확인) · 고침 취소(확인) · 넣기(확인) · 기본 크기(확인) · 외관 초기화(확인) · 빼기(확인)
+작업 순서: 새 세트에 룰을 놓아 흐름 만들기 · 확정한 세트를 새 버전으로 고치기 · 디버그로 실행해 보기 · 다른 사람이 잡은 버전을 이어서 고치기
 절:
-- 이 화면에서 하는 일 → ruleSetEdit#이-화면에서-하는-일
-다음 화면: 룰 세트 확정(ruleSetConfirm), 룰 세트(ruleSetMng), 룰 화면(ruleEdit)
-낱말: 노드 = 흐름에 놓인 룰이나 분기 하나 / 디버그 = 값을 넣어 흐름을 한 단계씩 실행해 보는 모드 / 예약 버전 = 확정했지만 적용 시각이 오지 않은 버전
+- 한눈에 보기 → ruleSetEdit#한눈에-보기
+- 화면 구성 → ruleSetEdit#화면-구성
+- 작업 순서 → ruleSetEdit#작업-순서
+- 흐름 고치기와 저장 → ruleSetEdit#흐름-고치기와-저장
+- IF 분기와 병렬 분기 → ruleSetEdit#if-분기와-병렬-분기
+- 하위 세트 부르기와 예외 받기 → ruleSetEdit#하위-세트-부르기와-예외-받기
+- 한 줄 흐름 만들기 → ruleSetEdit#한-줄-흐름-만들기
+- 디버그 입력과 단추 → ruleSetEdit#디버그-입력과-단추
+- 테스트 케이스 쓰기 → ruleSetEdit#테스트-케이스-쓰기
+- 버전 관리 → ruleSetEdit#버전-관리
+- 세트 폐기와 되살리기 → ruleSetEdit#세트-폐기와-되살리기
+- 단축키 → ruleSetEdit#단축키
+- 자주 나는 문제 → ruleSetEdit#자주-나는-문제
