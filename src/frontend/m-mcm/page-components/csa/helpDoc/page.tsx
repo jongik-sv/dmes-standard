@@ -171,7 +171,7 @@ function HelpDocBody({ access }: { access: HelpAccess }) {
 
   return (
     <ContentBody root resizable storageKey="mcm.csa.helpDoc">
-      <ContentPanel width={380} minSize={280}>
+      <ContentPanel width={380} minSize={240}>
         <HelpListPane
           audience={audience}
           query={query}
@@ -190,7 +190,7 @@ function HelpDocBody({ access }: { access: HelpAccess }) {
           onOpen={openRow}
         />
       </ContentPanel>
-      <ContentPanel minSize={420}>
+      <ContentPanel minSize={320}>
         <HelpDocView
           audience={audience}
           canSwitch={read && readIt}
