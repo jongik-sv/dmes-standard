@@ -99,9 +99,13 @@ export function isVisible(el: HTMLElement): boolean {
 /**
  * 대화 상자를 처음 본 순번(열린 순서). openDialogs 가 부를 때마다 새로 보인 창에 다음 순번을 매기고, 안 보이게 된 창은 지운다.
  * AI 는 단추를 누르거나 화면을 읽을 때마다 이것을 부르므로 「앞 조작 뒤 새로 뜬 창」 이 위로 간다. 한꺼번에 새로 뜬 창끼리는 문서 순서다.
+ * shared 는 진입마다 따로 묶여(목록·색인 번들 등) 여러 벌 실리므로 globalThis 에 둔다(modal-stack 과 같은 이유).
  */
-let seenAt = new Map<Element, number>();
-let seenSeq = 0;
+interface DialogSeen {
+  at: Map<Element, number>;
+  seq: number;
+}
+const dialogSeen = (): DialogSeen => ((globalThis as typeof globalThis & { __dkOasisDialogSeen?: DialogSeen }).__dkOasisDialogSeen ??= { at: new Map(), seq: 0 });
 
 /** 창이 쌓인 높이 — 창을 품은 요소 가운데 가장 바깥의 z-index. 없으면 0(알림 창은 modal.css 로 10000). */
 function stackOf(el: HTMLElement): number {
@@ -120,9 +124,10 @@ function stackOf(el: HTMLElement): number {
 export function openDialogs(): HTMLElement[] {
   if (typeof document === "undefined") return [];
   const list = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+  const seen = dialogSeen();
   const next = new Map<Element, number>();
-  for (const d of list) next.set(d, seenAt.get(d) ?? (seenSeq += 1));
-  seenAt = next;
+  for (const d of list) next.set(d, seen.at.get(d) ?? (seen.seq += 1));
+  seen.at = next;
   const key = new Map(list.map((d, at) => [d, { z: stackOf(d), seq: next.get(d)!, at }]));
   return list.sort((a, b) => {
     const x = key.get(a)!;
