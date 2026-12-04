@@ -53,7 +53,7 @@ function Detail() {
       h("p", { style: { fontWeight: 600 } }, "부가 정보"),
       h(FormGroup, { label: "시작일", children: h(DatePicker, { value: f?.day ?? "", onChange: change("day"), disabled: off }) }),
       h(FormGroup, { label: "태그", children: h(MultiSelectComboBox, { data: ["x", "y"], value: f?.tags ?? [], onChange: change("tags"), disabled: off }) }),
-      h(FormGroup, { label: "메모", children: h(Textarea, { placeholder: "자유롭게", value: f?.memo ?? "", onChange: change("memo"), disabled: off }) }),
+      h(FormGroup, { label: "메모", required: true, children: h(Textarea, { placeholder: "자유롭게", value: f?.memo ?? "", onChange: change("memo"), disabled: off }) }),
     ),
     h("div", { className: "search-area" }, h(Input, { "aria-label": "조회 조건", value: "", onChange: () => {} })),
     h(ScreenFillOff, null, h(Input, { "aria-label": "뺀 칸", value: "", onChange: () => {} })),
@@ -115,6 +115,12 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     const by = Object.fromEntries(d?.forms[0].fields.map((f) => [f.key, [f.section, f.hint]]) ?? []);
     expect(by).toMatchObject({ 이름: [undefined, undefined], 시작일: ["부가 정보", undefined], 메모: ["부가 정보", "자유롭게"] });
     expect(d?.newButtons).toEqual(["단위 등록", "추가"]);
+  });
+
+  it("라벨에 * 가 붙은 필수 칸은 required 로 낸다 — 표의 th(「코드 *」)·FormGroup required(13e W3)", async () => {
+    await act(async () => open(A));
+    const req = (session().describe()?.forms[0].fields ?? []).filter((f) => f.required).map((f) => f.key);
+    expect(req).toEqual(["코드", "메모"]);
   });
 
   it("여러 종류의 칸을 한꺼번에 채우고 되돌린다", async () => {

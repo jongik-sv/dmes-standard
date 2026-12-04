@@ -703,6 +703,16 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 저장 전에 필수(*) 칸이 모두 찼는지 화면 설명으로 보고, 비었으면 채우거나 묻는다(13e W3 #10·#39·#31)")
+    void prompt_required_fields_before_save() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "required 가 true 인 칸은 필수(*) 칸이다",
+                "저장 전에 필수(*) 칸이 모두 찼는지 화면 설명의 forms(required·value)로 본다",
+                "빈 필수 칸이 있으면 먼저 채우거나 사용자에게 묻는다",
+                "빈 필수 칸을 둔 채 저장 단추를 누르지 않는다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }

@@ -41,6 +41,19 @@ describe("screenText 트리", () => {
   });
 });
 
+describe("screenText 입력 폼", () => {
+  it("필수 칸은 required: true 로 싣고 아닌 칸은 적지 않는다(13e W3)", () => {
+    const f = (key: string, more: Partial<{ required: boolean; value: string }> = {}) => ({ key, label: key, type: "text", editable: true, value: "", ...more });
+    const d: ScreenDescription = { ...base, forms: [{ gridId: "form", title: "상세", key: "k", canNew: false, fields: [f("표기", { required: true, value: "보온로" }), f("의미 번호", { required: true }), f("약어")] }] };
+    const out = JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-04", 0));
+    expect(out.forms[0].fields.map((x: { key: string; required?: boolean }) => [x.key, x.required])).toEqual([
+      ["표기", true],
+      ["의미 번호", true],
+      ["약어", undefined],
+    ]);
+  });
+});
+
 describe("screenText 단추", () => {
   const b = (label: string, kind: "direct" | "confirm", more: Partial<{ place: string; disabled: boolean; row: string }> = {}) => ({ id: `id-${label}-${more.row ?? ""}`, label, place: "", kind, disabled: false, ...more });
 

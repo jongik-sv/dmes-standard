@@ -66,6 +66,16 @@ function focusIn(box: HTMLElement): boolean {
 }
 
 const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").replace(/^\*\s*|\s*\*$/g, "").trim().slice(0, LABEL_TEXT_MAX);
+/** 필수 표시 — 라벨 글 앞이나 뒤의 *(표의 「코드 *」, FormGroup required 의 앞 *). */
+const starred = (s: string | null | undefined): boolean => /^\s*\*|\*\s*$/.test(s ?? "");
+
+/** 칸 이름과 필수 표시. */
+interface GroupLabel {
+  text: string;
+  row?: number;
+  required?: boolean;
+}
+const named = (raw: string | null | undefined, row?: number): GroupLabel => ({ text: clean(raw), ...(row === undefined ? {} : { row }), ...(starred(raw) ? { required: true } : {}) });
 
 export function isVisible(el: HTMLElement): boolean {
   if (!el.isConnected) return false;
@@ -83,32 +93,39 @@ function textOf(id: string): string {
   return clean(document.getElementById(id)?.textContent);
 }
 
+/** aria-labelledby 가 가리키는 글들(다듬기 전). */
+const rawTextsOf = (ids: string): string[] => ids.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "");
+
 /** 글 칸에 `<label for>` 로 붙인 이름. 체크·라디오의 label 은 부품 자기 이름(ownLabel)이라 뺀다. */
-function labelFor(el: HTMLElement): { text: string } {
+function labelFor(el: HTMLElement): GroupLabel {
   const field = el.matches("input, textarea, select") ? el : el.querySelector<HTMLElement>("input, textarea, select");
   if (!field || field.matches('[type="checkbox"], [type="radio"]')) return { text: "" };
   const labels = (field as HTMLInputElement).labels;
-  return { text: labels ? clean(Array.from(labels, (l) => l.textContent).join(" ")) : "" };
+  return labels ? named(Array.from(labels, (l) => l.textContent).join(" ")) : { text: "" };
 }
 
-/** 화면이 붙인 이름 — aria-labelledby·FormGroup·표의 th·`<label for>` 순서. `row` 는 같은 이름을 여러 줄이 나눠 쓰는 표의 줄 번호. */
-function groupLabel(el: HTMLElement): { text: string; row?: number } {
+/**
+ * 화면이 붙인 이름 — aria-labelledby·FormGroup·표의 th·`<label for>` 순서. `row` 는 같은 이름을 여러 줄이 나눠 쓰는 표의 줄 번호.
+ * `required` 는 그 이름에 * 가 붙은 필수 칸이다. 목록 머리글의 * 는 칸 하나의 필수 표시로 보지 않는다.
+ */
+function groupLabel(el: HTMLElement): GroupLabel {
   const holder = el.matches("[aria-labelledby]") ? el : el.querySelector<HTMLElement>("[aria-labelledby]");
   const by = holder?.getAttribute("aria-labelledby");
   if (by) {
-    const t = by.split(/\s+/).map(textOf).filter(Boolean).join(" ");
-    if (t) return { text: t };
+    const raws = rawTextsOf(by).filter((r) => clean(r));
+    const t = raws.map(clean).join(" ");
+    if (t) return { text: t, ...(raws.some(starred) ? { required: true } : {}) };
   }
   const group = el.closest(".form-group");
   if (group) {
-    const t = clean(group.querySelector(".form-group-label")?.textContent);
-    if (t) return { text: t };
+    const g = named(group.querySelector(".form-group-label")?.textContent);
+    if (g.text) return g;
   }
   const cell = el.closest<HTMLTableCellElement>("td");
   const tr = cell?.parentElement;
   if (!cell || !tr) return labelFor(el);
   for (let p = cell.previousElementSibling; p; p = p.previousElementSibling) {
-    if (p.tagName === "TH") return { text: clean(p.textContent) };
+    if (p.tagName === "TH") return named(p.textContent);
   }
   const table = cell.closest("table");
   const head = table?.tHead?.rows[(table.tHead?.rows.length ?? 1) - 1]?.cells[cell.cellIndex];
@@ -134,13 +151,14 @@ interface Found {
   handle: ScreenControlHandle;
   el: HTMLElement;
   key: string;
+  required?: boolean;
 }
 
 /** 자리 하나에 보이는 입력을 놓인 순서로 모으고 이름을 붙인다. 이름이 없는 입력은 뺀다. */
 function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElement }[]): Found[] {
   const sorted = [...list].sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   const groups = sorted.map((x) => groupLabel(x.el));
-  const id = (g: { text: string; row?: number }) => `${g.text}\u0000${g.row ?? ""}`;
+  const id = (g: GroupLabel) => `${g.text}\u0000${g.row ?? ""}`;
   const shared = new Map<string, number>();
   for (const g of groups) if (g.text) shared.set(id(g), (shared.get(id(g)) ?? 0) + 1);
   const used = new Map<string, number>();
@@ -154,7 +172,7 @@ function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElem
     if (!label) return [];
     const n = (used.get(label) ?? 0) + 1;
     used.set(label, n);
-    return [{ ...x, key: n > 1 ? `${label}#${n}` : label }];
+    return [{ ...x, key: n > 1 ? `${label}#${n}` : label, ...(g.required ? { required: true } : {}) }];
   });
 }
 
@@ -271,7 +289,7 @@ export function createControlSet(): ScreenControlSet {
       },
       rowKey: "__key",
       title: () => titleOf(box),
-      columns: () => fieldsOf(box).map((f) => ({ key: f.key, label: f.key, type: "string" as const, editable: !f.handle.locked(), options: f.handle.options(), section: sectionOf(f.el, box) || undefined, hint: f.handle.hint() || undefined })),
+      columns: () => fieldsOf(box).map((f) => ({ key: f.key, label: f.key, type: "string" as const, editable: !f.handle.locked(), options: f.handle.options(), section: sectionOf(f.el, box) || undefined, hint: f.handle.hint() || undefined, ...(f.required ? { required: true } : {}) })),
       rows() {
         const list = fieldsOf(box);
         return { rows: list.length === 0 ? [] : [{ __key: recordOf(box), ...Object.fromEntries(list.map((f) => [f.key, f.handle.value()])) }], hidden: 0 };
