@@ -677,6 +677,18 @@ describe("단추 누르기", () => {
     expect(m.content).toContain("값을 하나도 넣지 않았습니다");
   });
 
+  it("press_wrong_name_tool_fills: 도구 칸(검색어)만 넣고 단추를 못 고르면 「이미 같은 값」 이 아니라 도구 칸을 넣었다고 알린다(13g fix 2)", async () => {
+    const picker = {
+      conditions: [], canSearch: false, grids: [], searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+      forms: [{ gridId: "main", key: "입력", title: "부서 검색", canNew: false, toolbar: true, fields: [{ key: "검색어", label: "검색어", editable: true, value: "", type: "text" }] }],
+    } as unknown as ScreenDescription;
+    const h = harness(async (call) => (await call("fillCell", ["main", "입력", "검색어", "설비"]), call("press", ["없는 단추"])), { describe: picker });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("도구 칸 1개를 채웠습니다");
+    expect(r.content).toContain("단추는 누르지 않았습니다. 예약한 칸은 도구 칸(검색 등)에 넣었습니다.");
+    expect(r.content).not.toContain("이미 같은 값");
+  });
+
   it("press_blocked_fills_message: 권한 막힘·대화 상자 뒤 단추면 다시 누르라 하지 않고, 넣지 못한 칸이 있으면 그대로 알린다(13g A2·A5)", async () => {
     const denied = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
     denied.session.findButton.mockImplementationOnce(() => {

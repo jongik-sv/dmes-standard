@@ -226,9 +226,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 예약한 값을 넣는다. 합쳐서 20칸을 넘으면 먼저 묻는다.
-   * 거절하거나 멈추면 하나도 넣지 않고 ok false. skipped 는 넣지 못한 칸 수, applied 는 넣은 칸 수(도구 칸 뺌).
+   * 거절하거나 멈추면 하나도 넣지 않고 ok false. skipped 는 넣지 못한 칸 수, applied 는 넣은 칸 수(도구 칸 뺌), tools 는 넣은 도구 칸 수.
    */
-  const flushPending = async (): Promise<{ ok: boolean; skipped: number; applied: number }> => {
+  const flushPending = async (): Promise<{ ok: boolean; skipped: number; applied: number; tools?: number }> => {
     const n = session.pending();
     if (n === 0) return { ok: true, skipped: 0, applied: 0 };
     const total = deps.turn.filled + n;
@@ -271,7 +271,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
         note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
       }
-      return { ok: true, skipped: skipped.length, applied: 0 };
+      return { ok: true, skipped: skipped.length, applied: 0, tools: all.length };
     }
     // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
     const formIds = new Set(described.map((f) => f.gridId));
@@ -532,7 +532,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
                 : "단추는 누르지 않았지만 예약한 칸은 넣었습니다(저장 안 됨)."
               : flushed.skipped > 0
                 ? "단추는 누르지 않았고 예약한 칸도 넣지 못했습니다."
-                : "단추는 누르지 않았습니다. 예약한 칸은 이미 같은 값이었습니다.";
+                : (flushed.tools ?? 0) > 0
+                  ? "단추는 누르지 않았습니다. 예약한 칸은 도구 칸(검색 등)에 넣었습니다."
+                  : "단추는 누르지 않았습니다. 예약한 칸은 이미 같은 값이었습니다.";
           const retry = WRONG_NAME.test(why) ? (flushed.applied > 0 ? " 단추 이름을 buttons() 로 확인하고 press 만 다시 하세요 — 같은 값을 다시 넣지 않아도 됩니다." : " 단추 이름을 buttons() 로 확인하세요.") : "";
           throw new Error(`${why} ${filled}${retry}`);
         }
