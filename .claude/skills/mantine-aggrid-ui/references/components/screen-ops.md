@@ -1,28 +1,34 @@
-# 화면 조작 등록소 (screen-ops · useScreenLimited · useFormScreenOps · createScreenSession)
+# 화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)
 
-업무 화면의 조회 조건과 그리드를 밖에서 읽고 조작하는 통로다. `SearchArea` 와 `AgDataGrid` 가 포털 탭 안에서 스스로 올라오므로 화면이 할 일이 거의 없다.
+업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓴다.
 
 - import: `import { useScreenLimited, screenOpsStore, createScreenSession, type ScreenSession, type ScreenCellChange, type ScreenDescription } from "@dk-oasis/shared/screen-ops";`
-- 소스: `src/frontend/shared/src/screen-ops/store.ts`(등록소), `session.ts`(조작), `layout/use-search-screen-ops.ts`·`components/grid/useGridScreenOps.ts`(등록)
-- Part B 허용 목록(§1): `screen-ops` OPTIONAL. 화면은 `useScreenLimited`·`useFormScreenOps` 만 쓴다. 나머지는 포털 「AI 도우미」가 쓴다.
+- 소스: `src/frontend/shared/src/screen-ops/store.ts`(등록소), `session.ts`(조작), `auto-form.ts`(자동 입력 폼), `layout/use-search-screen-ops.ts`·`components/grid/useGridScreenOps.ts`·`screen-ops/useScreenControl.ts`·`useScreenActions.ts`(등록)
+- Part B 허용 목록(§1): `screen-ops` OPTIONAL. 화면은 `ScreenFillOff`·`useScreenLimited`·`useFormScreenOps` 만 쓴다. `useScreenControl` 은 공통 입력 부품을 새로 만들 때 쓴다. 나머지는 포털 「AI 도우미」가 쓴다.
 
 ## 언제 쓰나
 
 - 화면이 첫 조회 상한으로 잘렸는데 `GridLimitNotice` 를 쓰지 않고 안내를 직접 그린다 → `useScreenLimited(잘렸는가)`. `GridLimitNotice` 는 스스로 알린다.
 - 도우미가 그리드에 값을 넣게 하려면 `AgDataGrid` 에 `acceptScreenApply` 를 켠다(도구 창 위젯의 「화면에 넣기」와 같은 prop, 기본 끔). **칸을 고치자마자 서버에 저장하는 화면에는 켜지 않는다.**
-- 상세 입력 폼을 도우미가 새로 열고 채우게 하려면 화면에서 `useFormScreenOps` 를 부른다. 저장은 사람이 누른다. **입력하자마자 저장하는 폼에는 쓰지 않는다.**
+- **값을 바꾸면 바로(또는 자동 저장으로) 서버에 저장되는 화면**, 사람이 확인했다는 표시, 다른 건을 여는 선택 칸은 `<ScreenFillOff>` 로 감싼다. 안의 입력·[신규] 단추·대화 상자가 도우미에게 보이지 않는다. 글자가 「…확인했습니다」·「…동의합니다」로 끝나는 `Checkbox` 는 저절로 빠진다.
+- [신규] 단추 이름은 「신규」·「추가」·「… 추가」·「… 등록」·「새 …」로 짓는다. 「등록」 한 단어는 같은 자리에 「저장」이 따로 있을 때만 새로 쓰기로 본다. 누르면 바로 저장되는 단추가 이런 이름이면 `PageButton`·`GridButton` 에 `startsNew: false`, 다른 이름인데 새로 쓰기면 `startsNew: true` 를 준다.
+- 자동 폼으로 모자란 화면만 `useFormScreenOps` 로 폼을 직접 올린다(칸 이름·행 이름을 화면이 정해야 할 때). 직접 올리면 같은 화면의 자동 폼은 빠진다.
 - 선택 행을 위젯에 넘기는 통로는 [screen-context](screen-context.md) 다.
 
 ## 등록되는 것
 
 | 부품 | 올리는 것 | 올리지 않는 것 |
 |---|---|---|
-| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch` | 키 없는 칸, 대화 상자 안, 포털 탭 밖 |
+| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch`, 설정 메뉴 | 키 없는 칸, 대화 상자 안, 포털 탭 밖 |
+| 공통 입력 부품(`Input`·`Textarea`·`Select`·`ComboBox`·`MultiSelectComboBox`·`Checkbox`·`Radio`·`SegmentedControl`·`DatePicker`·`DateTimePicker`·`ToggleChipGroup`·`LookupTextField`·`MarkdownEditor`·`HtmlEditor`) | 이름·형식·선택지·지금 값. 놓인 자리(대화 상자 → `GridPanel` → `ContentPanel` → 화면)마다 폼 하나 | 비밀번호·파일 칸, 조회 영역·그리드 안, 이름 없는 칸, 보이지 않는 칸, `ScreenFillOff` 안 |
+| `PageLayout`·`GridPanel` 의 단추 | 새로 쓰기를 시작하는 단추 | 저장·삭제·확정 등 다른 단추, 권한이 없어 막힌 단추 |
 | `useFormScreenOps` | 폼 칸의 이름·형식·선택지·값, 새로 쓰기(`onNew`) | `readOnly` 칸에 값 넣기, 포털 탭 밖 |
-| `AgDataGrid` | 제목, `rowKey`, 보이는 열, 지금 보이는 행, `loading`, 고친 칸 | 숨긴 열, 필터로 숨은 행, 합계(고정) 행, 대화 상자 안 |
+| `AgDataGrid` | 제목, `rowKey`, 열, 지금 보이는 행, `loading`, 고친 칸, 행 누르기(`onRowClick`), 정렬·열 이동, 설정 메뉴(`settingsMenu` 가 켜져 있을 때 — 엑셀·열 숨김·고정·너비·필터·스위치·컬럼 설정·초기화) | 필터로 숨은 행, 합계(고정) 행, 대화 상자 안 |
 
 - 화면이 `children` 으로 직접 그린 칸(찾기 팝업 등)과 막은 칸은 읽기만 된다.
 - 값 넣기는 보이는 행·보이는 열·편집 가능한 칸·선택지에 있는 값일 때만 되고, 사용자가 고친 것과 같은 `onCellValueChanged` 경로를 탄다.
+- 자동 폼의 칸 이름은 `aria-labelledby` → `FormGroup` 라벨 → 같은 줄 `th` → 표 머리 → `aria-label`·체크 글자·안내 글 순서로 정한다. 한 라벨 아래 칸이 여럿이면 「라벨 + 부품 이름」이 된다. 같은 이름이면 뒤에 `#2` 가 붙는다.
+- 자동 폼에서 칸 여럿이 한꺼번에 바뀌면 다른 건이 열린 것으로 보고 행 키를 바꾼다. 앞 건에 예약한 값·되돌리기는 들어가지 않는다.
 - 등록은 구독이 없어 화면을 다시 그리지 않는다.
 
 ## 표준 사용
@@ -37,7 +43,18 @@ export function LimitText({ shown, total }: { shown: number; total: number }) {
 }
 ```
 
-상세 폼:
+도우미가 건드리면 안 되는 곳:
+
+```tsx
+import type { ReactNode } from "react";
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
+
+export function AutoSavePage({ children }: { children: ReactNode }) {
+  return <ScreenFillOff>{children}</ScreenFillOff>;
+}
+```
+
+폼을 직접 올릴 때(드묾):
 
 ```tsx
 import { canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
@@ -66,15 +83,19 @@ useFormScreenOps({
 | API | 하는 일 |
 |---|---|
 | `screenOpsStore.get(key)` | 탭(키 = `tabId`, 없으면 `pageId`)에 올라온 것. 없으면 `null` |
-| `createScreenSession(getEntry, { blocked? })` | `describe`·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼에서 새로 쓰기)·`fillCell`(예약)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
+| `createScreenSession(getEntry, { blocked? })` | `describe`·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼이나 [신규] 단추로 새로 쓰기)·`openRow`(행 누르기)·`sort`·`moveColumns`·`gridMenu`(그리드 설정 메뉴)·`searchMenu`(조회 영역 설정)·`touched`(폼에 고친 것이 남았나)·`fillCell`(예약)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
+| `useScreenControl({ el, type, value, ownLabel, options, locked, hidden, maxLength, set })` | 공통 입력 부품이 자기를 올린다. 참·거짓 칸은 `options: () => YES_NO` |
 | `screenOpsKey(tabId, pageId)` | 등록소 키 |
 | `createScreenOpsStore()`·`sameCellValue(a, b)`·`SCREEN_FILL_MAX`·`SCREEN_ROWS_MAX` | 시험·내부용 |
 
-타입: `ScreenOpsStore`·`ScreenSessionDeps`·`ScreenCommitResult`·`ScreenSearchResult`·`ScreenSearchState`·`ScreenCellCheck`·`ScreenColumn`·`ScreenEntry`·`ScreenField`·`ScreenFormDescription`·`ScreenFormOps`·`FormScreenField`·`UseFormScreenOpsOptions`·`ScreenGridDescription`·`ScreenGridHandle`·`ScreenOption`·`ScreenSearchHandle`.
+타입: `ScreenOpsStore`·`ScreenSessionDeps`·`ScreenCommitResult`·`ScreenSearchResult`·`ScreenSearchState`·`ScreenCellCheck`·`ScreenColumn`·`ScreenEntry`·`ScreenField`·`ScreenFormDescription`·`ScreenFormOps`·`FormScreenField`·`UseFormScreenOpsOptions`·`ScreenGridDescription`·`ScreenGridHandle`·`ScreenGridMenu`·`ScreenSearchMenu`·`ScreenAction`·`ScreenActionHandle`·`UseScreenControlOptions`·`ScreenOption`·`ScreenSearchHandle`.
 
 ## 흔한 실수
 
 | 실수 | 바로잡기 |
 |---|---|
 | 도우미가 쓰는 조건 칸에 `name`·`defaultKey` 가 없음 | 칸마다 키를 준다([search-area](search-area.md)) |
+| 바꾸면 바로 저장되는 폼을 그대로 둠 | `ScreenFillOff` 로 감싼다 |
+| 라벨 없이 칸만 둠 | `FormGroup`·`th`·`aria-label` 로 이름을 준다. 이름이 없으면 도우미가 채우지 못한다 |
+| 업무 화면에 raw `<input>`·Mantine 입력을 직접 씀 | 공통 입력 부품을 쓴다 |
 | 칸 편집이 곧 저장인 그리드에 `acceptScreenApply` 를 켬 | 켜지 않는다. 저장은 사용자가 누른다 |

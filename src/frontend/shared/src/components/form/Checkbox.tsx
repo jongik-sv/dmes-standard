@@ -3,6 +3,7 @@
 import { useId, type CSSProperties } from "react";
 import { Checkbox as MantineCheckbox } from "@mantine/core";
 import clsx from "clsx";
+import { YES_NO, useScreenControl } from "../../screen-ops/useScreenControl";
 
 export interface CheckboxProps {
   id?: string;
@@ -30,6 +31,18 @@ export function Checkbox({
 }: CheckboxProps) {
   const autoId = useId();
   const checkId = id ?? autoId;
+
+  useScreenControl({
+    el: checkId,
+    type: "select",
+    value: checked ? "Y" : "N",
+    ownLabel: label || ariaProps["aria-label"],
+    options: () => YES_NO,
+    locked: disabled || !onChange,
+    // 사람이 확인했다는 표시는 도우미가 대신 하지 않는다.
+    hidden: /(확인|동의)(했습니다|합니다)$/.test(label.trim()),
+    set: (text) => onChange?.(text === "Y"),
+  });
 
   return (
     <MantineCheckbox

@@ -86,7 +86,7 @@ describe("useFormScreenOps", () => {
   it("새로 쓰기를 열고 여러 칸을 넣고 되돌린다", async () => {
     const s = session();
     expect(() => s.fillCell("notice", "신규", "TITLE", "가")).toThrow("newForm");
-    expect(await during(() => s.newForm())).toEqual({ key: "신규" });
+    expect(await during(() => s.newForm())).toMatchObject({ key: "신규" });
     s.fillCell("notice", "신규", "TITLE", "점검");
     s.fillCell("notice", "신규", "KIND", "B");
     s.fillCell("notice", "신규", "DT", "2026-12-04");
@@ -118,7 +118,7 @@ describe("useFormScreenOps", () => {
     const s = session((n) => (n < 1 && dialogOpen() ? "대화 상자" : null));
     const dialogOpen = () => s.describe()?.forms[0].key != null;
     expect(s.describe()?.forms).toMatchObject([{ gridId: "dlg", key: null, canNew: true }]);
-    expect(await during(() => s.newForm("dlg"))).toEqual({ key: "신규" });
+    expect(await during(() => s.newForm("dlg"))).toMatchObject({ key: "신규" });
     expect(s.describe()?.forms).toHaveLength(1);
     expect(() => s.fillCell("dlg", "신규", "qty", "x")).toThrow("숫자");
     expect(() => s.fillCell("dlg", "신규", "tags", "가,다")).toThrow("다");

@@ -23,6 +23,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 import {
   EditorContent,
   useEditor,
@@ -95,6 +96,13 @@ export function MarkdownEditor({
   /** 이번 편집에서 이미 나갔다(Esc 뒤 닫히며 오는 blur 로 두 번 부르지 않는다). 다시 초점을 받으면 끈다. */
   const exited = useRef(false);
   const [focusNext, setFocusNext] = useState(false);
+  useScreenControl({
+    el: () => rootRef.current,
+    value,
+    ownLabel: ariaLabel,
+    locked: !editable,
+    set: onChange,
+  });
   const live = useRef({ onExit, editable });
   live.current = { onExit, editable };
 

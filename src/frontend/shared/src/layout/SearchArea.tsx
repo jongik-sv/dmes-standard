@@ -3,6 +3,7 @@
 import React, { useRef } from "react";
 import { Paper } from "@mantine/core";
 import { useTabPage } from "../portal-shell/tab-page-context";
+import type { ScreenSearchMenu } from "../screen-ops/types";
 import { emitSearch } from "./search-history-bus";
 import {
   SearchDefaultsAreaContext,
@@ -88,7 +89,8 @@ export function SearchArea({ children, onSearch, autoSearch = false, defaults = 
     onSearch,
     rootRef,
   });
-  useSearchScreenOps({ api: defaultsApi, onSearch, rootRef });
+  const menuRef = useRef<ScreenSearchMenu | null>(null);
+  useSearchScreenOps({ api: defaultsApi, onSearch, rootRef, menuRef });
   const paired = pairRangeChildren(children);
 
   if (onSearch) {
@@ -103,7 +105,7 @@ export function SearchArea({ children, onSearch, autoSearch = false, defaults = 
         <Paper ref={rootRef as React.RefObject<HTMLFormElement>} component="form" withBorder p="xs" className="search-area" onSubmit={handleSubmit} role="search">
           <div className="search-area__conditions">{paired}</div>
           {/* 조회 기본값 설정 아이콘 — 조건 칸 뒤에 두어 칸 등록(자식 layout effect)이 먼저 끝나게 한다(설계 §8.1). */}
-          <SearchSettings api={defaultsApi} enabled={defaults} />
+          <SearchSettings api={defaultsApi} enabled={defaults} menuRef={menuRef} />
           {/*
             Enter 키 implicit submission 안정화용 hidden submit 버튼.
             입력 필드가 2 개 이상이면 명시적 submit 버튼이 없을 때 일부 브라우저가
@@ -118,7 +120,7 @@ export function SearchArea({ children, onSearch, autoSearch = false, defaults = 
     <SearchDefaultsAreaContext.Provider value={defaultsApi}>
       <Paper ref={rootRef as React.RefObject<HTMLDivElement>} withBorder p="xs" className="search-area">
         <div className="search-area__conditions">{paired}</div>
-        <SearchSettings api={defaultsApi} enabled={defaults} />
+        <SearchSettings api={defaultsApi} enabled={defaults} menuRef={menuRef} />
       </Paper>
     </SearchDefaultsAreaContext.Provider>
   );

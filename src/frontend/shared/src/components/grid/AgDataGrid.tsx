@@ -400,6 +400,7 @@ function AgDataGridInner({
 
   // 화면 문맥 자동 게시(useGridScreenContext.ts) — 선택 행(없으면 포커스 행)을 도구 창 위젯에 넘긴다. 아래 이벤트 처리기에 덧붙이며, 끄면(false) 이벤트 배선이 예전과 같다.
   const screenCtx = useGridScreenContext({ gridRef, containerRef, enabled: publishScreenContext, acceptApply: acceptScreenApply });
+  const gridControlsRef = useRef<GridPanelGridControls>({});
   // 화면 조작 등록(useGridScreenOps.ts) — 도우미(AI 채팅창)가 행을 읽고 값을 넣는 손잡이. 구독·상태가 없어 렌더를 늘리지 않는다.
   const recordScreenOpsEdit = useGridScreenOps({
     gridRef,
@@ -418,6 +419,9 @@ function AgDataGridInner({
       handle.apply(state);
       return true;
     },
+    getControls: () => (settingsMenu ? gridControlsRef.current : null),
+    getLocked: () => personalizeHandleRef.current.locked,
+    getPaged: () => gridPanelRegistry?.isServerPaged?.() ?? false,
     openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
   });
   const onSelectionChangedWithCtx = useCallback(
@@ -624,6 +628,7 @@ function AgDataGridInner({
   // GridPanel 에 올리는 명령 = 기본 명령 + 걸러 보기 명령. 머리글 줄 설정 아이콘(overlay, header={false})에는 filter={true} 의 걸러 보기만 보인다(filter 생략의 걸러 보기는 머리줄이 있는 그리드 전용).
   // 스스로 머리줄을 그리는 그리드의 머리줄 메뉴·검색 칸은 이 gridControls 전체를 쓴다.
   const gridControls = useMemo<GridPanelGridControls>(() => ({ ...gridFilter.controls, ...baseControls }), [gridFilter.controls, baseControls]);
+  gridControlsRef.current = gridControls;
   const overlayControls = useMemo<GridPanelGridControls>(() => ({ ...gridFilter.overlayControls, ...baseControls }), [gridFilter.overlayControls, baseControls]);
   // 이 그리드가 GridPanel 설정 메뉴의 대상이면 아래 줄 [엑셀] 단추를 뺀다(메뉴가 엑셀을 맡는다). 한 패널에 그리드가 여럿이면 대상이 아닌 그리드는 단추를 그대로 둔다.
   // 페인트 전에 등록해야 대상이 된 그리드의 아래 줄 [엑셀] 단추가 첫 프레임에 보였다 사라지지 않는다.

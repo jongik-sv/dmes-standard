@@ -8,6 +8,8 @@ import { screenOpsKey } from "../../screen-ops/hooks";
 import { sameCellValue } from "../../screen-ops/session";
 import { screenOpsStore } from "../../screen-ops/store";
 import type { ScreenArrangeResult, ScreenColumn, ScreenGridHandle } from "../../screen-ops/types";
+import type { GridPanelGridControls } from "./grid-panel-context";
+import { createGridScreenMenu } from "./grid-screen-menu";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import { columnCaption, type useGridMdm } from "./grid-mdm";
 import { readCellText, selectOptionsOf } from "./grid-cell-text";
@@ -28,6 +30,12 @@ export interface UseGridScreenOpsOptions {
   mdm: ReturnType<typeof useGridMdm>;
   /** 열 상태를 개인화에 적용한다(사람이 바꾼 것처럼 저장). 개인화가 꺼져 있으면 false — 그리드에 바로 적용한다. */
   applyColumns: (state: ColumnState[]) => boolean;
+  /** 설정 메뉴 명령. 설정 메뉴가 없는 그리드는 null. */
+  getControls: () => GridPanelGridControls | null;
+  /** 숨길 수 없는 열. */
+  getLocked: () => ReadonlySet<string>;
+  /** 쪽으로 나눠 받는 목록인가. */
+  getPaged: () => boolean;
   /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
   openRow?: (row: Record<string, unknown>) => void;
 }
@@ -117,7 +125,17 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
     const applyState = (a: GridApi, state: ColumnState[]) => {
       if (!optsRef.current.applyColumns(state)) a.applyColumnState({ state, applyOrder: true });
     };
+    const menu = createGridScreenMenu({
+      api,
+      controls: () => optsRef.current.getControls() ?? {},
+      locked: () => optsRef.current.getLocked(),
+      paged: () => optsRef.current.getPaged(),
+      applyState,
+    });
     const handle: ScreenGridHandle = {
+      get menu() {
+        return optsRef.current.getControls() ? menu : undefined;
+      },
       get gridId() {
         return optsRef.current.gridId ?? "main";
       },
@@ -131,11 +149,11 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       },
       columns() {
         const { columns, mdm } = optsRef.current;
-        const shown = new Map<string, { at: number; sort: "asc" | "desc" | undefined }>();
+        const shown = new Map<string, { at: number; sort: "asc" | "desc" | undefined; pinned: "left" | "right" | undefined }>();
         (api()?.getAllDisplayedColumns() ?? []).forEach((c, at) => {
           const field = c.getColDef().field;
           const sort = c.getSort();
-          if (field) shown.set(field, { at, sort: sort === "asc" || sort === "desc" ? sort : undefined });
+          if (field) shown.set(field, { at, sort: sort === "asc" || sort === "desc" ? sort : undefined, pinned: c.getPinned() === "left" ? "left" : c.getPinned() === "right" ? "right" : undefined });
         });
         const at = (c: GridColumn) => shown.get(c.key)?.at ?? Number.MAX_SAFE_INTEGER;
         const ordered = leafColumns(columns).sort((x, y) => at(x) - at(y));
@@ -149,6 +167,8 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
             editable: typeof c.editable === "function" ? true : !!c.editable,
             options: optionsOf(c),
             sort: shown.get(c.key)?.sort,
+            hidden: shown.size > 0 && !shown.has(c.key) ? true : undefined,
+            pinned: shown.get(c.key)?.pinned,
             meaning: typeof meaning === "string" && meaning && !meaning.includes("<") ? meaning.slice(0, 200) : undefined,
           };
         });

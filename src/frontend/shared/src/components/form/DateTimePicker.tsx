@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { Input, Popover } from "@mantine/core";
 import { InlineDateTimePicker } from "@mantine/dates";
 import clsx from "clsx";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 /**
  * 트리거가 `<input>` 이라 `<button>` 전용·`type`·`size` 같은 속성은 받지 않는다.
@@ -117,6 +118,7 @@ export function DateTimePicker({
 
   const [text, setText] = useState(() => toInputText(value));
   const [opened, setOpened] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // 값이 바뀌면(달력·시간 칸·바깥에서) 입력 칸 글자를 맞춘다. 해석되는 입력이 곧바로 값을 바꾸므로
   // 치는 중에는 이 effects 가 돌지 않아 글자를 가로채지 않는다.
@@ -168,6 +170,17 @@ export function DateTimePicker({
     event.currentTarget.select();
   }, []);
 
+  useScreenControl({
+    el: () => inputRef.current,
+    type: "datetime",
+    value: toInputText(value),
+    ownLabel: ariaLabel,
+    locked: disabled || readOnly || !onChange,
+    min: min ? String(min) : undefined,
+    max: max ? String(max) : undefined,
+    set: (text) => onChange?.(text),
+  });
+
   return (
     <Input.Wrapper id={inputId} size="xs" error={errorNode}>
       <Popover
@@ -179,6 +192,7 @@ export function DateTimePicker({
       >
         <Popover.Target>
           <Input
+            ref={inputRef}
             size="xs"
             data-dates-input
             data-read-only={readOnly || undefined}

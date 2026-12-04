@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import { screenOpsKey } from "./hooks";
-import { isRealDate } from "./values";
+import { checkFormValue, type FormFieldType } from "./form-value";
 import { screenOpsStore } from "./store";
 import type { ScreenCellCheck, ScreenGridHandle, ScreenOption } from "./types";
 
@@ -13,7 +13,7 @@ export interface FormScreenField {
   key: string;
   label: string;
   /** multi 는 여럿을 고르는 칸 — 값은 쉼표로 이은 글이다(배열 값은 이어서 낸다). */
-  type?: "text" | "number" | "select" | "multi" | "date";
+  type?: FormFieldType;
   /** 고를 수 있는 값(select·multi). 참·거짓 칸은 "Y"·"N" 처럼 선택지로 적는다. */
   options?: readonly ScreenOption[];
   maxLength?: number;
@@ -69,29 +69,9 @@ export function useFormScreenOps(opts: UseFormScreenOpsOptions): void {
       const f = fields.find((x) => x.key === column);
       if (!f) return no(`없는 칸입니다. 쓸 수 있는 칸: ${fields.filter((x) => !x.readOnly).map((x) => `${x.key}(${x.label})`).join(", ")}`);
       if (f.readOnly) return no("사용자가 직접 골라야 하는 칸입니다.");
-      let text = raw === null ? "" : String(raw);
-      const options = f.options;
-      if (options) {
-        // 선택지가 많아 값을 다 싣지 못했을 수 있다 — 이름이 하나로 맞으면 받는다.
-        const pick = (t: string): string | null => {
-          if (options.some((o) => o.value === t)) return t;
-          const named = options.filter((o) => o.label === t);
-          return named.length === 1 ? named[0].value : null;
-        };
-        const parts = f.type === "multi" ? text.split(",").map((t) => t.trim()).filter(Boolean) : [text];
-        const picked = parts.map(pick);
-        const bad = parts.filter((_, i) => picked[i] === null);
-        if (bad.length > 0) {
-          const near = options.filter((o) => bad.some((b) => b !== "" && o.label.includes(b)));
-          const show = (near.length > 0 ? near : options).slice(0, 30).map((o) => `${JSON.stringify(o.value)}(${o.label})`);
-          return no(`없는 값입니다: ${bad.join(", ") || '""'}. 쓸 수 있는 값: ${show.join(", ") || "없음"}${options.length > show.length ? " 등" : ""}`);
-        }
-        text = picked.join(",");
-      }
-      if (f.type === "number" && text !== "" && !Number.isFinite(Number(text))) return no("숫자로 적으세요.");
-      if (f.type === "date" && text !== "" && !isRealDate(text)) return no("있는 날짜를 YYYY-MM-DD 로 적으세요.");
-      if (f.maxLength && text.length > f.maxLength) return no(`${f.maxLength}자 이하로 적으세요.`);
-      return { ok: true, before: value(column) ?? "", after: text, columnLabel: f.label };
+      const c = checkFormValue(f, raw);
+      if (!c.ok) return no(c.reason);
+      return { ok: true, before: value(column) ?? "", after: c.text, columnLabel: f.label };
     };
     let version = 0;
     let seen: unknown;

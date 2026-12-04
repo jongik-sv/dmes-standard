@@ -6,6 +6,8 @@ export { screenOpsKey, useScreenLimited } from "./hooks";
 export { useFormScreenOps } from "./useFormScreenOps";
 export type { FormScreenField, UseFormScreenOpsOptions } from "./useFormScreenOps";
 export type {
+  ScreenAction,
+  ScreenActionHandle,
   ScreenArrangeResult,
   ScreenCellChange,
   ScreenCellCheck,
@@ -18,7 +20,12 @@ export type {
   ScreenFormOps,
   ScreenGridDescription,
   ScreenGridHandle,
+  ScreenGridMenu,
   ScreenOption,
   ScreenSearchHandle,
+  ScreenSearchMenu,
   ScreenSort,
 } from "./types";
+export { ScreenFillOff } from "./ScreenFillOff";
+export { useScreenControl, YES_NO } from "./useScreenControl";
+export type { UseScreenControlOptions } from "./useScreenControl";

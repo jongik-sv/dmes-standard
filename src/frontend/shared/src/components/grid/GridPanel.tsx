@@ -17,6 +17,7 @@ import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode
 import type { GridColumn } from "./grid-types";
 import type { GridHelpConfig } from "./GridHelpButton";
 import { GridHeaderBar } from "./GridHeaderBar";
+import { useScreenActions } from "../../screen-ops/useScreenActions";
 import { sameValue } from "./grid-node-equal";
 import { GridPanelContext, type GridPanelGridControls, type GridPanelRegistry } from "./grid-panel-context";
 
@@ -26,6 +27,8 @@ export interface GridButton {
   onClick?: () => void;
   className?: string;
   disabled?: boolean;
+  /** AI 도우미가 누를 수 있는 「새로 쓰기」 단추인가. 생략하면 이름(신규·추가·… 등록)으로 정한다. 누르면 바로 저장되는 단추는 false 로 둔다. */
+  startsNew?: boolean;
 }
 
 export interface GridPanelProps {
@@ -298,6 +301,17 @@ function GridPanelComponent({
 
   allButtons.push(...buttons);
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  useScreenActions(
+    () => panelRef.current,
+    allButtons.map((btn) => ({
+      label: btn.label,
+      disabled: btn.disabled || loading || !isButtonAllowed(btn.id) || !btn.onClick,
+      startsNew: btn.startsNew,
+      onClick: () => btn.onClick?.(),
+    })),
+  );
+
   // 단추 묶음 노드 — 단추 모양(id·라벨·클래스·비활성)이 같은 동안 같은 요소를 내려 GridHeaderBar 의 memo 가 먹게 한다.
   // 화면이 단추 onClick 을 렌더마다 새 인라인 함수로 넘겨도 클릭 때 ref 의 최신 함수를 부르므로 모양이 같으면 다시 그리지 않는다.
   const buttonClicksRef = useRef<Array<(() => void) | undefined>>([]);
@@ -327,7 +341,7 @@ function GridPanelComponent({
 
   return (
     <GridPanelContext.Provider value={gridRegistry}>
-      <div className={`grid-panel ${className}`.trim()} style={style}>
+      <div ref={panelRef} className={`grid-panel ${className}`.trim()} style={style}>
         <GridHeaderBar
           title={title}
           help={help}
