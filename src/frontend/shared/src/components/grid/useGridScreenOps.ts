@@ -7,10 +7,11 @@ import { useTabPage } from "../../portal-shell/tab-page-context";
 import { screenOpsKey } from "../../screen-ops/hooks";
 import { sameCellValue } from "../../screen-ops/session";
 import { screenOpsStore } from "../../screen-ops/store";
-import type { ScreenArrangeResult, ScreenColumn, ScreenGridHandle } from "../../screen-ops/types";
+import type { ScreenArrangeResult, ScreenColumn, ScreenDropResult, ScreenGridHandle } from "../../screen-ops/types";
 import type { GridPanelGridControls } from "./grid-panel-context";
 import { createGridScreenMenu } from "./grid-screen-menu";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
+import { ROW_STATUS } from "./useGridDataManager";
 import { columnCaption, type useGridMdm } from "./grid-mdm";
 import { readCellText, selectOptionsOf } from "./grid-cell-text";
 import type { GridColumn, GridRowDropZone } from "./grid-types";
@@ -51,6 +52,17 @@ function leafColumns(columns: GridColumn[], out: GridColumn[] = []): GridColumn[
     else if (!c.hide) out.push(c);
   }
   return out;
+}
+
+/**
+ * 저장하지 않은 행 단위 변경(추가·수정·지움 표시)이 있는 행인가 — 화면이 칸 편집 없이 행을 바꾼 경우(폴더로 옮기기 등).
+ * useGridDataManager 의 `nativeeditor_status` 와 useRowStateManager 의 `_rowState` 를 둘 다 본다(useGridEditing 과 같음).
+ */
+function rowStatusChanged(row: Record<string, unknown>): boolean {
+  const st = row.nativeeditor_status;
+  if (st === ROW_STATUS.INSERTED || st === ROW_STATUS.UPDATED || st === ROW_STATUS.DELETED) return true;
+  const rs = row._rowState;
+  return rs === "added" || rs === "copied" || rs === "modified" || rs === "deleted";
 }
 
 /** 격리 실행 자리로 넘길 수 있는 값만 남긴다. */
@@ -136,14 +148,17 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       paged: () => optsRef.current.getPaged(),
       applyState,
     });
-    /** AI 가 행을 놓을 자리 — `onDropToNode` 가 있는 첫 자리. */
-    const nodeDropZone = () => optsRef.current.dropZones?.find((z) => z.onDropToNode);
+    /** AI 가 행을 놓을 수 있는 자리 — `onDropToNode` 가 있는 자리. */
+    const nodeDropZones = () => (optsRef.current.dropZones ?? []).filter((z) => z.onDropToNode);
     /** 행을 끌어 트리 노드에 놓은 것과 같다. 사람이 끌 수 없는 행이 하나라도 있으면 아무것도 옮기지 않는다. */
-    const dropRows = async (rowKeys: readonly string[], nodeId: string): Promise<ScreenArrangeResult> => {
+    const dropRows = async (rowKeys: readonly string[], nodeId: string, treeId?: string): Promise<ScreenDropResult> => {
       const a = api();
-      const drop = nodeDropZone()?.onDropToNode;
+      const zones = nodeDropZones();
+      const zone = treeId === undefined ? zones[0] : zones.find((z) => z.treeId === treeId);
+      const drop = zone?.onDropToNode;
       if (!a) return fail("목록이 닫혔습니다.");
-      if (!drop) return fail("트리 폴더로 옮길 수 없는 목록입니다.");
+      if (zones.length === 0) return fail("트리 폴더로 옮길 수 없는 목록입니다.");
+      if (!drop) return fail(`없는 트리입니다: ${String(treeId)}. 쓸 수 있는 트리: ${zones.flatMap((z) => (z.treeId ? [z.treeId] : [])).join(", ") || "없음"}`);
       if (optsRef.current.loading) return fail("조회 중인 목록입니다.");
       const rows: Record<string, unknown>[] = [];
       for (const k of rowKeys) {
@@ -153,19 +168,20 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         if (optsRef.current.isRowDraggable && !optsRef.current.isRowDraggable(row)) return fail(`옮길 수 없는 행입니다: ${k}.`);
         rows.push(row);
       }
+      let moved: void | number;
       try {
-        await drop(rows, nodeId);
+        moved = await drop(rows, nodeId);
       } catch (e) {
         return fail(e instanceof Error && e.message ? e.message : "화면이 놓기를 받지 않았습니다.");
       }
-      return { ok: true };
+      return typeof moved === "number" ? { ok: true, rowCount: moved } : { ok: true };
     };
     const handle: ScreenGridHandle = {
       get menu() {
         return optsRef.current.getControls() ? menu : undefined;
       },
       get dropRows() {
-        return nodeDropZone() ? dropRows : undefined;
+        return nodeDropZones().length > 0 ? dropRows : undefined;
       },
       dropTo() {
         return (optsRef.current.dropZones ?? []).flatMap((z) => (z.onDropToNode && z.treeId ? [z.treeId] : []));
@@ -245,14 +261,17 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       },
       loading: () => optsRef.current.loading,
       version: () => versionRef.current,
+      /** 고친 칸 수 + 칸은 그대로지만 행 상태가 바뀐 행 수(행마다 한 번만 센다). */
       editedCount() {
         const a = api();
         if (!a) return 0;
         let n = 0;
-        for (const id of originalsRef.current.keys()) {
-          const node = a.getRowNode(id);
-          if (node?.data) n += editedFields(node).length;
-        }
+        a.forEachNode((node) => {
+          const row = node.data as Record<string, unknown> | undefined;
+          if (!row) return;
+          const cells = editedFields(node).length;
+          n += cells > 0 ? cells : rowStatusChanged(row) ? 1 : 0;
+        });
         return n;
       },
       acceptsValues: () => optsRef.current.acceptValues,

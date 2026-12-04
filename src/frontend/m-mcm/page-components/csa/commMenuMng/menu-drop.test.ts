@@ -11,7 +11,7 @@ const folders = folderOrder([
 const keyOf = (r: { MENU_ID?: unknown }) => String(r.MENU_ID);
 
 describe("트리 폴더에 놓기(마우스·AI 공통)", () => {
-  it("drop_to_module_folder_blocked_both_paths — 모듈 폴더와 없는 폴더는 메뉴 행·오브젝트 두 길 모두 막는다", () => {
+  it("drop_to_module_folder_blocked_both_plan_helpers — 계획 함수 planMenuDrop·planUnplacedDrop 둘 다 모듈 폴더와 없는 폴더를 막는다", () => {
     const menus = [{ MENU_ID: "A", PARENT_MENU_ID: "G1" }];
     const objects = [{ OBJECT_ID: "O1" }];
     expect(planMenuDrop(folders, menus, "M1", keyOf)).toEqual({ error: expect.stringContaining("모듈(최상위) 폴더") });

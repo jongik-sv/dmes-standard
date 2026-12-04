@@ -65,6 +65,9 @@ export type ScreenColumnPlace = "first" | "last" | { before: string } | { after:
 
 export type ScreenArrangeResult = { ok: true } | { ok: false; reason: string };
 
+/** 행을 트리에 놓은 결과. `rowCount` 는 화면이 알려 준 실제로 옮긴 행 수(모르면 없음). */
+export type ScreenDropResult = { ok: true; rowCount?: number } | { ok: false; reason: string };
+
 export type ScreenCellCheck =
   | { ok: true; before: unknown; after: unknown; columnLabel: string }
   | { ok: false; reason: string };
@@ -95,8 +98,8 @@ export interface ScreenGridHandle {
   moveColumns?(columns: readonly string[], place: ScreenColumnPlace): ScreenArrangeResult;
   /** 행을 누른 것과 같다(체크는 바꾸지 않는다). 없으면 행을 눌러 여는 목록이 아니다. */
   openRow?(rowKey: string): ScreenArrangeResult;
-  /** 행을 끌어 트리 노드에 놓은 것과 같다. 없으면 트리로 옮길 수 없는 목록이다. */
-  dropRows?(rowKeys: readonly string[], nodeId: string): Promise<ScreenArrangeResult>;
+  /** 행을 끌어 트리 노드에 놓은 것과 같다. `treeId` 를 비우면 첫 트리. 없으면 트리로 옮길 수 없는 목록이다. */
+  dropRows?(rowKeys: readonly string[], nodeId: string, treeId?: string): Promise<ScreenDropResult>;
   /** 놓을 수 있는 트리 이름(`GridRowDropZone.treeId`). */
   dropTo?(): string[];
   /** 그리드 설정 메뉴. 없으면 설정 메뉴가 없는 목록이다. */

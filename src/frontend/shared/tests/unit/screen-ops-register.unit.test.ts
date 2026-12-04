@@ -287,6 +287,38 @@ describe("AgDataGrid 등록", () => {
     expect(() => s.fillCell("main", 1, "memo", "x")).toThrow("보이지 않는 행");
   });
 
+  it("행 상태(nativeeditor_status)가 바뀐 행도 고친 것으로 센다. 칸도 고친 행은 한 번만 센다", async () => {
+    let setRows: (f: (p: Record<string, unknown>[]) => Record<string, unknown>[]) => void = () => undefined;
+    function StatusGrid() {
+      const [rows, set] = useState<Record<string, unknown>[]>([
+        { id: 1, name: "가", memo: "", nativeeditor_status: "" },
+        { id: 2, name: "나", memo: "", nativeeditor_status: "" },
+        { id: 3, name: "다", memo: "", nativeeditor_status: "" },
+      ]);
+      setRows = set;
+      return createElement(AgDataGrid, {
+        columns: [{ key: "name", header: "이름" }, { key: "memo", header: "메모", editable: true }],
+        data: rows,
+        title: "목록",
+        height: "auto",
+        acceptScreenApply: true,
+        onCellValueChanged: (e: { rowKey: string | number; field: string; newValue: unknown }) =>
+          set((p) => p.map((r) => (r.id === e.rowKey ? { ...r, [e.field]: e.newValue } : r))),
+      } as never);
+    }
+    await render(createElement(StatusGrid));
+    const s = session();
+    expect(s.editedCount()).toBe(0);
+    // 화면이 setRows 로 행을 옮기거나 지움 표시를 한다(칸 편집 이벤트 없음).
+    await act(async () => setRows((p) => p.map((r) => (r.id === 1 ? r : { ...r, nativeeditor_status: r.id === 2 ? "updated" : "deleted" }))));
+    await settle();
+    expect(s.editedCount()).toBe(2);
+    s.fillCell("main", 2, "memo", "x");
+    await act(async () => void s.commit());
+    await settle();
+    expect(s.editedCount()).toBe(2);
+  });
+
   it("조회가 끝나면(loading 꺼짐) 고친 칸 기록을 지운다", async () => {
     await render(createElement(Grid, { loading: false }));
     const s = session();

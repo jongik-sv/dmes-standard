@@ -167,8 +167,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return session.openRow(args[0], args[1]);
       case "dropRows": {
         // 화면 값만 바꾼다(저장은 화면의 [저장]) — 묻지 않는다.
-        const out = await session.dropRows(args[0], args[1], args[2]);
+        const out = await session.dropRows(args[0], args[1], args[2], args[3]);
         dropped = true;
+        // 옮긴 것도 저장 전 변경이다 — 다시 조회하려면 다시 묻는다.
+        deps.turn.editedConfirmed.delete(deps.targetId());
         return out;
       }
       case "fillCell":

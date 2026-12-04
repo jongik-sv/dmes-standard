@@ -843,12 +843,13 @@ export default function CommMenuMngPage() {
     [folderNameMap, lastSeqOf, menuSet, setRows, setSelectedKey, showMessage],
   );
 
-  /** 「메뉴에 없는 오브젝트」 를 폴더에 넣는다. 마우스 놓기와 AI 놓기가 같이 부른다. 놓을 수 없는 폴더면 까닭을 던진다. */
+  /** 「메뉴에 없는 오브젝트」 를 폴더에 넣는다. 마우스 놓기와 AI 놓기가 같이 부른다. 놓을 수 없는 폴더면 까닭을 던진다. 넣은 수를 준다. */
   const dropUnplacedToFolder = useCallback(
-    async (dragged: Record<string, unknown>[], folderId: string): Promise<void> => {
+    async (dragged: Record<string, unknown>[], folderId: string): Promise<number> => {
       const plan = planUnplacedDrop(folders, dragged as CommMenuMngUnplacedObjRow[], folderId);
       if ("error" in plan) throw new Error(plan.error);
       await addObjectsToFolder(plan.objects, folderId);
+      return plan.objects.length;
     },
     [addObjectsToFolder, folders],
   );
@@ -892,10 +893,8 @@ export default function CommMenuMngPage() {
       onDragging: (_r, e) => handleTreeDragging(e),
       onDragLeave: handleTreeDragLeave,
       onDrop: (r, e) => void handleMenuDropOnTree(r, e),
-      // AI 놓기 — 이미 그 폴더에 있어 옮길 것이 없으면 알린다(마우스는 조용히 둔다).
-      onDropToNode: async (r, folderId) => {
-        if ((await dropMenusToFolder(r, folderId)) === 0) throw new Error("옮길 행이 없습니다(이미 그 폴더에 있습니다).");
-      },
+      // AI 놓기 — 실제로 옮긴 수(이미 그 폴더에 있는 행은 빼고)를 돌려준다.
+      onDropToNode: dropMenusToFolder,
       treeId: "menuTree",
     },
   ];

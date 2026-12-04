@@ -98,8 +98,12 @@ describe("행을 트리 폴더로 옮기기(dropRows)", () => {
     x.grid.dropTo = () => ["menuTree"];
     expect(x.session.describe()?.grids[0].dropTo).toEqual(["menuTree"]);
     expect(await x.session.dropRows("main", ["1", "2"], "F1")).toEqual({ rowCount: 2 });
-    expect(dropRows).toHaveBeenCalledWith(["1", "2"], "F1");
-    expect(await x.session.dropRows("main", "1", "F1")).toEqual({ rowCount: 1 });
+    expect(dropRows).toHaveBeenCalledWith(["1", "2"], "F1", undefined);
+    expect(await x.session.dropRows("main", "1", "F1", "menuTree")).toEqual({ rowCount: 1 });
+    expect(dropRows).toHaveBeenLastCalledWith(["1"], "F1", "menuTree");
+    // 그리드가 실제로 옮긴 수를 주면 그 수를 준다.
+    dropRows.mockResolvedValueOnce({ ok: true, rowCount: 0 } as never);
+    expect(await x.session.dropRows("main", ["1", "2"], "F1")).toEqual({ rowCount: 0 });
   });
 
   it("drop_rows_absent_without_handler — 놓을 자리가 없는 목록은 dropTo 가 없고 거절한다", async () => {
@@ -116,6 +120,7 @@ describe("행을 트리 폴더로 옮기기(dropRows)", () => {
     await expect(x.session.dropRows("main", [], "F1")).rejects.toThrow("행 키");
     await expect(x.session.dropRows("main", ["1", "1"], "F1")).rejects.toThrow("두 번");
     await expect(x.session.dropRows("main", ["1"], "")).rejects.toThrow("노드 id");
+    await expect(x.session.dropRows("main", ["1"], "F1", 3)).rejects.toThrow("treeId");
     expect(dropRows).toHaveBeenCalledTimes(1);
     const blocked = createScreenSession(x.getEntry, { blocked: () => "창이 열려 있습니다" });
     await expect(blocked.dropRows("main", ["1"], "F1")).rejects.toThrow("창이 열려 있습니다");

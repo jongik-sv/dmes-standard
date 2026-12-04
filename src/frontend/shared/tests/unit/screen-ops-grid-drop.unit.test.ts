@@ -62,6 +62,18 @@ describe("행을 트리 폴더로 옮기기(그리드)", () => {
     expect(onDrop).not.toHaveBeenCalled();
   });
 
+  it("화면이 준 옮긴 수를 rowCount 로 준다. treeId 로 자리를 고르고 없는 트리는 거절한다", async () => {
+    const first = vi.fn(() => 1);
+    const second = vi.fn(async () => 0);
+    await mount([zone({ onDropToNode: first, treeId: "a" }), zone({ onDropToNode: second, treeId: "b" })]);
+    const s = session();
+    expect(s.describe()?.grids[0].dropTo).toEqual(["a", "b"]);
+    expect(await run(() => s.dropRows("main", ["1", "2"], "F1"))).toEqual({ rowCount: 1 });
+    expect(await run(() => s.dropRows("main", ["1", "2"], "F1", "b"))).toEqual({ rowCount: 0 });
+    expect(second).toHaveBeenCalledTimes(1);
+    await expect(run(() => s.dropRows("main", ["1"], "F1", "zz"))).rejects.toThrow("쓸 수 있는 트리: a, b");
+  });
+
   it("drop_rows_absent_without_handler — onDropToNode 가 없으면 dropTo 도 없고 거절한다", async () => {
     await mount([zone({ treeId: "menuTree" })]);
     const s = session();

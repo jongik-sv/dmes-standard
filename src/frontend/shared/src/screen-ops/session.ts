@@ -76,8 +76,11 @@ export interface ScreenSession {
   newForm(name?: unknown): Promise<{ key: string | null; forms: { gridId: string; key: string | null }[]; grids: { gridId: string; count: number }[] }>;
   /** 목록의 행을 눌러 연다(상세가 있는 화면). 바뀐 목록 건수와 폼의 행 키를 준다. */
   openRow(gridId: unknown, rowKey: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
-  /** 목록의 행을 트리 노드(폴더)로 끌어 놓은 것과 같다. 저장하지 않는다. 옮긴 행 수를 준다. */
-  dropRows(gridId: unknown, rowKeys: unknown, nodeId: unknown): Promise<{ rowCount: number }>;
+  /**
+   * 목록의 행을 트리 노드(폴더)로 끌어 놓은 것과 같다. 저장하지 않는다. `treeId` 를 비우면 첫 트리.
+   * `rowCount` 는 화면이 알려 준 실제로 옮긴 행 수다. 화면이 알려 주지 않으면 넘긴 행 수.
+   */
+  dropRows(gridId: unknown, rowKeys: unknown, nodeId: unknown, treeId?: unknown): Promise<{ rowCount: number }>;
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
   /** 그리드 설정 메뉴의 일. 바뀐 상태를 준다. */
@@ -508,7 +511,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       return places();
     },
 
-    async dropRows(gridId, rowKeys, nodeId) {
+    async dropRows(gridId, rowKeys, nodeId, treeId) {
       const list: unknown = typeof rowKeys === "string" || typeof rowKeys === "number" ? [rowKeys] : rowKeys;
       if (!Array.isArray(list) || list.length === 0 || !list.every((k) => (typeof k === "string" && k !== "") || typeof k === "number")) {
         throw new Error("옮길 행 키 값을 배열로 적으세요.");
@@ -516,16 +519,17 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const keys = list.map(String);
       if (new Set(keys).size !== keys.length) throw new Error("같은 행을 두 번 적었습니다.");
       if ((typeof nodeId !== "string" || nodeId === "") && typeof nodeId !== "number") throw new Error("놓을 트리 노드 id 를 글자로 적으세요.");
+      if (treeId !== undefined && treeId !== null && (typeof treeId !== "string" || treeId === "")) throw new Error("treeId 는 화면 설명 dropTo 의 이름(글자)으로 적으세요.");
       guard();
       if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 행을 옮길 수 없습니다. 코드를 나누어 실행하세요.");
       if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 옮길 수 없습니다.");
       guard();
       const [, g] = gridOf(gridId);
       if (!g.dropRows) throw new Error("트리 폴더로 옮길 수 없는 목록입니다(화면 설명에 dropTo 가 있는 목록만 됩니다).");
-      const r = await g.dropRows(keys, String(nodeId));
+      const r = await g.dropRows(keys, String(nodeId), typeof treeId === "string" ? treeId : undefined);
       if (!r.ok) throw new Error(r.reason);
       await sleep(QUIET_MS);
-      return { rowCount: keys.length };
+      return { rowCount: r.rowCount ?? keys.length };
     },
 
     fillCell(gridId, rowKey, column, value) {
