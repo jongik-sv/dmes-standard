@@ -101,7 +101,8 @@ it.each([
 
 규칙:
 - `useScreenActions` 는 모든 단추를 올린다. `newForm` 은 `startsNew` 인 것만 쓴다(`session.ts:442`).
-- 공통 `Button`: `useScreenActions(() => ref.current, [{label, disabled, aiPress, onClick}])` 와 같은 길로 등록. 이름 = `children` 이 글자면 그 글, 아니면 `ariaLabel`, 둘 다 없으면 등록 안 함. `el.closest("[data-screen-actions]")` 안이면 목록에서 뺀다(머리 단추 중복 방지 — PageLayout 머리·GridPanel 머리 감싸개에 이 속성을 단다).
+- 공통 `Button`: `useScreenActions(() => ref.current, [{label, disabled, aiPress, onClick}])` 와 같은 길로 등록. 이름 = `list()` 때 단추의 화면 글(`el.textContent` 정리, 예: `{PLACEHOLDER} 용어 등록` → 「*** 용어 등록」), 없으면 `ariaLabel`, 둘 다 없으면 목록에서 뺀다.
+- 화면 덮어쓰기 2곳(이 작업에서 함께): `termMng/TermDetailPane.tsx` [동의어로 확정] `aiPress="direct"`(폼 칸만 바꿈), `termMng/page.tsx` [재인코딩 배치 실행] `aiPress: "never"`(전체 배치). `el.closest("[data-screen-actions]")` 안이면 목록에서 뺀다(머리 단추 중복 방지 — PageLayout 머리·GridPanel 머리 감싸개에 이 속성을 단다).
 - 행 안 단추: `el.closest(".ag-row")?.getAttribute("row-id")`.
 - 숨은 단추는 `list()` 에 안 나온다(`isVisible`). `disabled` 단추는 `disabled: true` 로 나온다.
 - `ScreenFillOff` 안이면 등록 안 함(기존 `useScreenFillOff`).
