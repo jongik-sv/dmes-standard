@@ -16,6 +16,10 @@ const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "
 
 /** 확인한 카드와 누르는 순간의 카드가 다를 때 AI 와 사람에게 알리는 글. */
 export const CARD_STALE_TEXT = "확인 뒤 화면이 바뀌어 누르지 않았습니다. 다시 확인을 받으세요";
+/** 확인 뒤 탭이 바뀌었거나 가려졌거나 단추가 바뀌어 누르지 않았다. 코드 오류가 아니다 — 사람에게 알리고 다시 시킬지 묻게 한다. */
+const SCREEN_MOVED_TEXT = "화면이 바뀌어 멈췄습니다. 누르지 않았습니다";
+const SCREEN_MOVED_ASK = "이 사실을 사용자에게 알리고 다시 시킬지 물으세요. 같은 단추를 곧바로 다시 누르지 마세요.";
+const SCREEN_MOVED_STATUS = "화면이 바뀌어 누르지 않았습니다";
 
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
@@ -139,6 +143,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const pressed: string[] = [];
   let rowsAdded = 0;
   let refused = false;
+  /** 확인 뒤 화면이 바뀌어 누르지 않았다. */
+  let screenChanged = false;
+  const screenMoved = (detail?: string) => {
+    screenChanged = true;
+    return new Error(`${SCREEN_MOVED_TEXT}${detail ? `(${detail})` : ""}. ${SCREEN_MOVED_ASK}`);
+  };
   /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
   let stale = false;
 
@@ -418,15 +428,15 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
           confirmedAt = new Date();
           // 카드를 보는 사이 탭이 바뀌었거나 가려졌거나 단추가 막혔으면 누르지 않는다.
-          if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+          if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw screenMoved();
           try {
             button = session.findButton(found.id, { row: opts.row });
           } catch (e) {
-            throw new Error(`화면이 바뀌어 멈췄습니다. 누르지 않았습니다(${e instanceof Error ? e.message : String(e)}).`);
+            throw screenMoved(e instanceof Error ? e.message : String(e));
           }
           // 사용자가 확인한 단추와 같은 단추여야 한다.
           if (button.label !== found.label || button.place !== found.place || button.row !== found.row || button.kind !== found.kind) {
-            throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+            throw screenMoved();
           }
           // 사람이 본 카드가 지금도 맞아야 한다 — 카드를 보는 사이 체크·열린 건·값이 바뀌었으면 누르지 않는다.
           if ((await pressCard(button, why)) !== card) {
@@ -435,7 +445,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw new Error(`${CARD_STALE_TEXT}. 같은 단추를 다시 press 하면 바뀐 내용으로 확인 카드가 다시 뜹니다.`);
           }
           // 카드를 다시 만드는 동안(행 읽기는 조회가 끝나기를 기다린다) 탭이 바뀌었을 수 있다 — 누르기 바로 앞에서 다시 본다.
-          if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+          if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw screenMoved();
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
@@ -481,9 +491,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       ended.abort();
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
-      if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
+      if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : screenChanged ? SCREEN_MOVED_STATUS : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
-      const head = `${refused ? "사용자 거절" : stale ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      const head = `${refused ? "사용자 거절" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();
