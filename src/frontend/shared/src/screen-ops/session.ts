@@ -1,3 +1,4 @@
+import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
   ScreenAction,
@@ -618,7 +619,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const forms = [...entry().grids.entries()].filter(([, g]) => g.form);
       const starters = forms.filter(([, g]) => g.form?.canNew());
       const name = gridId === undefined || gridId === null ? "" : String(gridId);
-      const pressed = name === "" ? (starters.length === 0 && button.length === 1 ? button[0] : undefined) : button.find((a) => a.label === name);
+      // 이름 없이 부르면 빈 새로 쓰기 단추만 고른다 — [행복사]는 고른 행을 본뜬다.
+      const blank = button.filter((a) => !isCopyButtonLabel(a.label));
+      const pressed = name === "" ? (starters.length === 0 && blank.length === 1 ? blank[0] : undefined) : button.find((a) => a.label === name);
       if (pressed) {
         const confirmFirst = needsPress(pressed);
         if (confirmFirst) throw confirmFirst;
@@ -882,8 +885,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         const [id, g] = gridOf(gridId);
         if (g.form) throw new Error(`${id} 는 입력 폼입니다. 새로 쓰려면 newForm 을 쓰세요.`);
         const panel = g.el?.()?.closest(".grid-panel") ?? null;
-        // 그리드가 놓인 패널의 머리 단추만 — 바깥 패널의 [행추가] 는 다른 목록의 것이다.
-        const starters = panel ? (entry().actions ?? []).filter((a) => a.startsNew && a.el()?.closest(".grid-panel") === panel) : [];
+        // 그리드가 놓인 패널의 머리 단추만 — 바깥 패널의 [행추가] 는 다른 목록의 것이다. 빈 행을 더하므로 [행복사]는 뺀다.
+        const starters = panel ? (entry().actions ?? []).filter((a) => a.startsNew && !isCopyButtonLabel(a.label) && a.el()?.closest(".grid-panel") === panel) : [];
         const usable = starters.filter((a) => !a.disabled);
         if (usable.length === 0) {
           throw new Error(starters.length > 0 ? `목록 ${id} 의 [${starters[0].label}] 단추가 지금 막혀 있습니다.` : `목록 ${id} 에는 행을 더하는 단추가 없습니다. buttons() 로 단추를 보세요.`);

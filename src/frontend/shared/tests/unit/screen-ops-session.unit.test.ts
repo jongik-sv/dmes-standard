@@ -702,6 +702,28 @@ describe("행 추가", () => {
     p.outer.remove();
   });
 
+  it("add_row_skips_copy: 같은 패널에 [행복사]가 함께 켜져 있어도 addRow 는 [행추가] 만 누르고, 이름 없는 newForm 도 [행추가] 를 고른다", async () => {
+    const p = panels();
+    let x: ReturnType<typeof pressScreen> | null = null;
+    const addRun = vi.fn(() => void setTimeout(() => x?.state.rows.push({ id: "3" }), 50));
+    const copyRun = vi.fn();
+    x = pressScreen([
+      action({ id: "a", label: "행추가", kind: "direct", startsNew: true, el: () => p.innerAdd }, addRun),
+      action({ id: "c", label: "행복사", kind: "direct", startsNew: true, el: () => p.innerAdd }, copyRun),
+    ]);
+    x.grid.el = () => p.gridEl;
+    expect(await x.session.addRow("main")).toEqual({ added: true, rowCount: 3 });
+    expect(addRun).toHaveBeenCalledTimes(1);
+    expect(copyRun).not.toHaveBeenCalled();
+    expect(x.session.describe()?.newButtons).toEqual(["행추가", "행복사"]);
+    await x.session.newForm().catch(() => undefined);
+    expect(addRun).toHaveBeenCalledTimes(2);
+    expect(copyRun).not.toHaveBeenCalled();
+    await x.session.newForm("행복사").catch(() => undefined);
+    expect(copyRun).toHaveBeenCalledTimes(1);
+    p.outer.remove();
+  });
+
   it("add_row_without_button_throws: 패널에 행추가 단추가 없거나 막혔으면 던진다", async () => {
     const p = panels();
     const x = pressScreen([action({ label: "저장", el: () => p.innerAdd })]);

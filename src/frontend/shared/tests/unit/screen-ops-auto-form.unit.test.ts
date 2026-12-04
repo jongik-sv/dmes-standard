@@ -203,7 +203,7 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
 });
 
 it("새로 쓰기 단추 이름", () => {
-  expect(["신규", "추가", "행추가", "+ 항목 추가", "새 작업", "단위 등록"].every((l) => isNewButtonLabel(l))).toBe(true);
+  expect(["신규", "추가", "행추가", "행복사", "+ 항목 추가", "새 작업", "단위 등록"].every((l) => isNewButtonLabel(l))).toBe(true);
   expect(["등록", "저장", "재등록", "삭제", "만들기", "조회", "확정", "새 버전(major)"].some((l) => isNewButtonLabel(l))).toBe(false);
   expect(isNewButtonLabel("등록", ["조회", "등록", "저장"])).toBe(true);
   expect(isNewButtonLabel("등록", ["조회", "등록"])).toBe(false);

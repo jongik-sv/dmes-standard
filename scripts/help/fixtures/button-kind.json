@@ -31,5 +31,9 @@
   {"label": "분해", "opts": {"source": "body"}, "kind": "confirm"},
   {"label": "상세에 적용", "opts": {"source": "body"}, "kind": "confirm"},
   {"label": "분해", "opts": {"source": "body", "aiPress": "direct"}, "kind": "direct"},
-  {"label": "엑셀", "opts": {"source": "body", "action": "search"}, "kind": "confirm"}
+  {"label": "엑셀", "opts": {"source": "body", "action": "search"}, "kind": "confirm"},
+  {"label": "행복사", "opts": {}, "kind": "direct"},
+  {"label": "행복사", "opts": {"source": "header"}, "kind": "direct"},
+  {"label": "행복사", "opts": {"source": "body"}, "kind": "confirm"},
+  {"label": "행복사", "opts": {"aiPress": "confirm"}, "kind": "confirm"}
 ]
