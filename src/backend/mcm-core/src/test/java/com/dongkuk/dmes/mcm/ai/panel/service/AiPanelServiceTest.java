@@ -643,6 +643,7 @@ class AiPanelServiceTest {
     void prompt_no_double_ask_and_word_meanings() {
         assertThat(AiPanelPrompt.SYSTEM)
                 .contains("채팅으로 \"저장할까요?\" 라고 먼저 묻지 않고 바로 press 한다", "확인 카드가 사용자에게 묻는다",
+                        "사용자가 데이터를 바꾸거나 저장·삭제·확정·실행을 부탁하지 않았으면 kind confirm 단추를 누르지 않는다",
                         "공지·게시물을 \"내려\" 달라는 말은 게시를 끝내라는 뜻", "엑셀·다운로드·받아",
                         "이름이 똑같은 행이 하나면 그 행으로 한다", "똑같은 이름이 둘 이상일 때만 되묻는다",
                         "정렬·열 옮기기·열 숨기기·필터·그리드 설정·탭 바꾸기는 보기만 바꾸므로 저장 단추를 누르지 않는다")
