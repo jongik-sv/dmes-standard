@@ -24,7 +24,6 @@ import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.CodeOption;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.RowInfo;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.RuleInfo;
 import com.dongkuk.dmes.mdm.dme.ruleEdit.dto.RuleEditViewResult.VarCandidate;
-import com.dongkuk.dmes.mdm.entity.MdmColumn;
 import com.dongkuk.dmes.mdm.entity.MdmRule;
 import com.dongkuk.dmes.mdm.entity.MdmRuleRow;
 import com.dongkuk.dmes.mdm.entity.MdmRuleVar;
@@ -202,10 +201,8 @@ public class RuleViewService {
     private List<VarCandidate> varCandidates(List<MdmRuleVar> resultVars) {
         List<VarCandidate> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (MdmColumn c : columnRepository.findAllByOrderByPhysNameAsc()) {
-            // 유효 타입이 있는 컬럼만 — 도메인이 있거나 기본 타입(DATA_TYPE)이 있다
-            boolean typed = c.getDomainId() != null || (c.getDataType() != null && !c.getDataType().isBlank());
-            if (typed && c.getPhysName() != null && seen.add(c.getPhysName())) {
+        for (MdmColumnRepository.VarCandidateRow c : columnRepository.findVarCandidates()) {
+            if (seen.add(c.getPhysName())) {
                 String label = c.getLabelMid() != null ? c.getLabelMid() : c.getLabelLong();
                 out.add(new VarCandidate(c.getPhysName(), label, "COLUMN"));
             }

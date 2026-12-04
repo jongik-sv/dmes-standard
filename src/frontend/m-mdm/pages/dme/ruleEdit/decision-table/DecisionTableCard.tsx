@@ -60,6 +60,7 @@ import {
   type TableAction,
   type TableCellEdit,
 } from "./table-state";
+import { IssueList } from "./IssueList";
 import { analyzeNow, useRuleAnalysis } from "./use-rule-analysis";
 
 const HIT_POLICIES: Array<{ value: HitPolicyCode; label: string; desc: string }> = [
@@ -103,11 +104,6 @@ function tableLoadSig(view: RuleEditView): string {
     view.vars,
     view.rows,
   ]);
-}
-
-function issueLine(i: RuleIssueView): string {
-  const rows = i.rowIds.length > 0 ? ` 행 ${i.rowIds.join(", ")}` : "";
-  return `[${i.code}]${rows}${i.message ? ` — ${i.message}` : ""}`;
 }
 
 export interface DecisionTableCardProps extends RuleEditCardProps {
@@ -234,6 +230,7 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
   // 서버 검사가 없을 때 빈 배열은 고정 값을 쓴다 — 렌더마다 새 배열이면 아래 표시 행 계산이 매번 다시 돈다.
   const shown = dirty && js ? js.issues : (view.issues ?? NO_ISSUES);
   const split = useMemo(() => splitIssues(shown), [shown]);
+  const rowIssues = useMemo(() => shown.filter((i) => i.code !== "VALUE_GAP" && i.code !== "NULL_GAP"), [shown]);
   const diff = useMemo(() => diffTable(selected?.baseVer != null ? view.baseRows : null, state.rows), [selected?.baseVer, view.baseRows, state.rows]);
 
   // 값 테스트 칠하기(I33) — 이 표가 보이는 정의(BODY 는 같은 rev, VERSION 은 같은 버전·row_version·변경 없음)의 서버 결과만.
@@ -369,6 +366,8 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
 
   const errors = shown.filter((i) => i.severity === "ERROR").length;
   const warnings = shown.length - errors;
+  // 접혀 있으면 메시지 줄을 그리지 않는다 — SectionFrame 은 접어도 내용을 내리지 않는다.
+  const checkShown = checkOpen ?? errors > 0;
   const hasDefault = state.rows.some((r) => r.rowKind === "DEFAULT");
   // 행 복사 대상 = 고른 NORMAL 행(기본 행은 하나뿐이라 복사하지 않는다).
   const canCopy = state.rows.some((r) => r.rowId === state.selectedRowId && r.rowKind === "NORMAL");
@@ -555,7 +554,7 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
       <SectionFrame
         testId="dt-check"
         title={`검사(${dirty ? "화면" : "서버"})`}
-        open={checkOpen ?? errors > 0}
+        open={checkShown}
         onOpenChange={setCheckOpen}
         headerExtra={
           <>
@@ -590,36 +589,16 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
             화면 검사를 할 수 없는 칸이 있습니다(저장하면 서버가 검사한다): {js?.failure}
           </p>
         )}
-        <ul data-testid="dt-check-rows" style={{ margin: "var(--spacing-xs) 0", paddingLeft: "var(--spacing-lg)" }}>
-          {shown
-            .filter((i) => i.code !== "VALUE_GAP" && i.code !== "NULL_GAP")
-            .map((i, idx) => (
-              <li key={`${i.code}-${idx}`} style={{ color: i.severity === "ERROR" ? "var(--color-danger)" : "var(--color-text-secondary)" }}>
-                {i.severity === "ERROR" ? "오류" : "경고"} {issueLine(i)}
-              </li>
-            ))}
-        </ul>
+        {checkShown && <IssueList key={gridKey} testId="dt-check-rows" issues={rowIssues} />}
         {serverCheck && serverOnlyIssues(serverCheck.issues).length > 0 && (
           <div data-testid="dt-server-checks">
             <span style={{ fontWeight: 600 }}>서버 저장 검사</span>
-            <ul style={{ margin: "var(--spacing-xs) 0", paddingLeft: "var(--spacing-lg)" }}>
-              {serverOnlyIssues(serverCheck.issues).map((i, idx) => (
-                <li key={`${i.code}-${idx}`} style={{ color: i.severity === "ERROR" ? "var(--color-danger)" : "var(--color-text-secondary)" }}>
-                  {i.severity === "ERROR" ? "오류" : "경고"} {issueLine(i)}
-                </li>
-              ))}
-            </ul>
+            {checkShown && <IssueList issues={serverOnlyIssues(serverCheck.issues)} />}
           </div>
         )}
         {split.table.length > 0 && (
           <SectionFrame testId="dt-check-table" title={`표 단위 검사 (${split.table.length})`} open={tableCheckOpen} onOpenChange={setTableCheckOpen}>
-            <ul style={{ margin: "var(--spacing-xs) 0", paddingLeft: "var(--spacing-lg)" }}>
-              {split.table.map((i, idx) => (
-                <li key={`${i.code}-${idx}`} style={{ color: "var(--color-text-secondary)" }}>
-                  {issueLine(i)}
-                </li>
-              ))}
-            </ul>
+            {checkShown && <IssueList key={gridKey} testId="dt-check-table-rows" issues={split.table} withSeverity={false} />}
           </SectionFrame>
         )}
         {diff.deleted.length > 0 && (

@@ -125,6 +125,21 @@ describe("RuleEditPage", () => {
     clearDebugPrefill();
   });
 
+  it("도움말 — 룰을 고르기 전에도, 버튼 권한이 없어도 열린다", async () => {
+    rbacRows = [];
+    await render();
+    const btn = byTestId<HTMLButtonElement>("rule-edit-help-btn")!;
+    expect(btn.disabled).toBe(false);
+    expect(byTestId("rule-edit-help-body")).toBeNull();
+    await clickTestId("rule-edit-help-btn");
+    await vi.waitFor(async () => {
+      await flush();
+      expect(byTestId("rule-edit-help-use-toc")?.textContent).toContain("의사결정표");
+    }, { timeout: 10_000 });
+    await clickTestId("rule-edit-help-tab-op");
+    expect(byTestId("rule-edit-help-op-toc")?.textContent).toContain("정규식");
+  }, 15_000);
+
   it("룰을 고르기 전에는 룰 고르기 칸과 빈 상태만 보인다", async () => {
     await render();
     expect(byTestId("rule-pick-keyword")).not.toBeNull();
@@ -239,6 +254,107 @@ describe("RuleEditPage", () => {
     });
     await flush();
     expect(byTestId("vt-prefilled")).not.toBeNull();
+  });
+
+  // 2026-12-04 — 응답을 기다리는 동안 앞 룰이 남아 보이던 문제.
+  function deferViews() {
+    const base = globalThis.fetch;
+    const waiting: Array<{ ruleId: string; answer: (v: RuleEditView) => Promise<void>; fail: () => Promise<void> }> = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!/\/oasis\/ruleEdit\/view/.test(String(input))) return base(input, init);
+      const body = JSON.parse(String(init?.body)) as { params: { maruRuleId: string } };
+      return new Promise<Response>((resolve) => {
+        const settle = (res: Response) => async () => {
+          await act(async () => resolve(res));
+          await flush();
+        };
+        waiting.push({
+          ruleId: body.params.maruRuleId,
+          answer: (v) => settle(jsonResponse({ meta: { success: true }, data: { result: v } }))(),
+          fail: () => settle(jsonResponse({ meta: { success: false, message: "불러오기 실패" } }))(),
+        });
+      });
+    }) as typeof fetch;
+    return waiting;
+  }
+  async function openByEvent(ruleId: string) {
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(RULE_EDIT_TARGET_EVENT, { detail: { ruleId, at: Date.now() } }));
+    });
+    await flush();
+  }
+  const ruleView = (id: string, name: string): RuleEditView => {
+    const v = releasedView();
+    return { ...v, rule: { ...v.rule, maruRuleId: id, maruRuleName: name } };
+  };
+
+  it("다른 룰을 열면 응답 전에 앞 룰을 감추고 여는 룰 ID 와 불러오는 중을 보인다", async () => {
+    await openByHandoff();
+    expect(byTestId("rule-edit-current")?.textContent).toBe("QLTY_GRD_JDG");
+    const waiting = deferViews();
+    await openByEvent("RULE_B");
+    expect(byTestId("rule-edit-loading")?.textContent).toBe("RULE_B 불러오는 중…");
+    expect(byTestId("rule-edit-current")).toBeNull();
+    expect(byTestId<HTMLElement>("rule-edit-body")!.style.visibility).toBe("hidden");
+    expect(byTestId<HTMLInputElement>("rule-pick-keyword")!.value).toBe("RULE_B");
+    await waiting[0].answer(ruleView("RULE_B", "나 룰"));
+    expect(byTestId("rule-edit-loading")).toBeNull();
+    expect(byTestId("rule-edit-current")?.textContent).toBe("RULE_B");
+    expect(byTestId<HTMLElement>("rule-edit-body")!.style.visibility).toBe("");
+  });
+
+  it("처음 여는 룰도 불러오는 중을 보인다", async () => {
+    const waiting = deferViews();
+    await openByHandoff("RULE_B");
+    expect(byTestId("rule-edit-loading")?.textContent).toBe("RULE_B 불러오는 중…");
+    await waiting[0].answer(ruleView("RULE_B", "나 룰"));
+    expect(byTestId("rule-edit-loading")).toBeNull();
+  });
+
+  it("연달아 열면 늦게 온 앞 응답은 버리고 나중에 연 룰을 보인다", async () => {
+    await openByHandoff();
+    const waiting = deferViews();
+    await openByEvent("RULE_A");
+    await openByEvent("RULE_B");
+    await waiting[1].answer(ruleView("RULE_B", "나 룰"));
+    await waiting[0].answer(ruleView("RULE_A", "가 룰"));
+    expect(byTestId("rule-edit-current")?.textContent).toBe("RULE_B");
+    expect(byTestId("rule-edit-loading")).toBeNull();
+  });
+
+  it("앞 응답이 먼저 와도 나중에 연 룰이 올 때까지 불러오는 중이다", async () => {
+    await openByHandoff();
+    const waiting = deferViews();
+    await openByEvent("RULE_A");
+    await openByEvent("RULE_B");
+    await waiting[0].answer(ruleView("RULE_A", "가 룰"));
+    expect(byTestId("rule-edit-loading")?.textContent).toBe("RULE_B 불러오는 중…");
+    await waiting[1].answer(ruleView("RULE_B", "나 룰"));
+    expect(byTestId("rule-edit-current")?.textContent).toBe("RULE_B");
+  });
+
+  it("불러오지 못하면 앞 룰로 돌아온다", async () => {
+    await openByHandoff();
+    const waiting = deferViews();
+    await openByEvent("RULE_B");
+    await waiting[0].fail();
+    expect(byTestId("rule-edit-loading")).toBeNull();
+    expect(byTestId("rule-edit-current")?.textContent).toBe("QLTY_GRD_JDG");
+    expect(byTestId<HTMLInputElement>("rule-pick-keyword")!.value).toBe("QLTY_GRD_JDG");
+    expect(visibleText(document.body)).toContain("불러오기 실패");
+  });
+
+  it("같은 룰·버전을 다시 조회하면 표를 감추지 않는다", async () => {
+    await openByHandoff();
+    const waiting = deferViews();
+    await act(async () => {
+      byTestId<HTMLElement>("rule-edit-topbar")!.querySelector("form")!.requestSubmit();
+    });
+    await flush();
+    expect(waiting).toHaveLength(1);
+    expect(byTestId("rule-edit-loading")).toBeNull();
+    expect(byTestId<HTMLElement>("rule-edit-body")!.style.visibility).toBe("");
+    await waiting[0].answer(draftView("e2e_mdm_steward"));
   });
 
   it("상단 버전 고르기로 다른 버전을 열면 그 버전으로 다시 불러온다", async () => {

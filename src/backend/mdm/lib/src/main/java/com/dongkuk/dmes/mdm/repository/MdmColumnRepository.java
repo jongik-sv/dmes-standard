@@ -25,8 +25,25 @@ public interface MdmColumnRepository extends JpaRepository<MdmColumn, Long>, Jpa
     /** 룰 세트 편집 부하 — 여러 물리명을 한 번에(이름은 그대로 비교한다, {@link #findByPhysName} 과 같은 일치). */
     List<MdmColumn> findByPhysNameIn(Collection<String> physNames);
 
-    /** TSK-08-03 — 룰 화면 자동완성 후보(varCandidates) 전체, 물리명 순. */
-    List<MdmColumn> findAllByOrderByPhysNameAsc();
+    /** 룰 화면 자동완성 후보(varCandidates) 한 줄 — 유효 타입이 있는 컬럼의 물리명·표시명만. */
+    interface VarCandidateRow {
+        String getPhysName();
+
+        String getLabelMid();
+
+        String getLabelLong();
+    }
+
+    /**
+     * TSK-08-03 — 룰 화면 자동완성 후보(varCandidates) 전체, 물리명 순. 룰을 열 때마다 사전 전체(7,900건)를 읽으므로 엔티티가 아니라 쓰는
+     * 칸만 읽는다(2026-12-04). 유효 타입이 있는 컬럼만 — 도메인이 있거나 기본 타입(DATA_TYPE)이 있다.
+     */
+    @Query("""
+            select c.physName as physName, c.labelMid as labelMid, c.labelLong as labelLong
+              from MdmColumn c
+             where c.physName is not null and (c.domainId is not null or trim(c.dataType) is not null)
+             order by c.physName asc""")
+    List<VarCandidateRow> findVarCandidates();
 
     /**
      * 컬럼 목록 첫 조회 상한(화면 성능 가이드 R1) — 논리명→ID 순서로 앞쪽 {@code pageable} 크기만큼의 ID 만 DB 가 골라 준다.

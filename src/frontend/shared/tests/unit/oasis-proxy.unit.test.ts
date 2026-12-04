@@ -8,7 +8,7 @@
  * 아래 params 는 next dev(5199)에서 위 요청을 보냈을 때 라우트가 받은 값과 같다.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createOasisProxyHandler, OASIS_NAME_PATTERN } from "../../src/oasis-proxy";
+import { createOasisProxyHandler, GZIP_MIN_BYTES, OASIS_NAME_PATTERN } from "../../src/oasis-proxy";
 
 const fetchMock = vi.fn();
 vi.stubGlobal("fetch", fetchMock);
@@ -125,5 +125,45 @@ describe("createOasisProxyHandler — 경로 조각 검사", () => {
     for (const bad of ["a/b", "a\\b", "a.b", "a-b", "a b", "a%2Fb", "a;b", "", "한글"]) {
       expect(OASIS_NAME_PATTERN.test(bad), bad).toBe(false);
     }
+  });
+});
+
+describe("createOasisProxyHandler — 응답 압축", () => {
+  const BIG = JSON.stringify({ meta: { success: true }, data: "가나다".repeat(GZIP_MIN_BYTES) });
+
+  async function send(payload: string, acceptEncoding?: string): Promise<Response> {
+    fetchMock.mockImplementation(
+      async () => new Response(payload, { status: 200, headers: { "content-type": "application/json" } })
+    );
+    return direct(
+      new Request("http://bff.test/api/x", {
+        method: "POST",
+        body: "{}",
+        headers: acceptEncoding === undefined ? {} : { "accept-encoding": acceptEncoding },
+      }),
+      { params: Promise.resolve({ module: "mls", serviceId: "noticeBoard", action: "search" }) }
+    );
+  }
+
+  it("gzip 을 받는 요청의 큰 응답은 압축하고 풀면 원문과 같다", async () => {
+    const res = await send(BIG, "gzip, deflate, br");
+    expect(res.headers.get("content-encoding")).toBe("gzip");
+    expect(res.headers.get("vary")).toBe("Accept-Encoding");
+    expect(res.headers.get("content-type")).toBe("application/json");
+    const packed = new Uint8Array(await res.arrayBuffer());
+    expect(packed.byteLength).toBeLessThan(BIG.length / 10);
+    const text = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    expect(text).toBe(BIG);
+  });
+
+  it("gzip 을 받지 않거나(q=0·없음) 작은 응답이면 그대로 보낸다", async () => {
+    for (const enc of [undefined, "br", "gzip;q=0", "identity, gzip; q=0.0"]) {
+      const res = await send(BIG, enc);
+      expect(res.headers.get("content-encoding"), String(enc)).toBeNull();
+      expect(await res.text()).toBe(BIG);
+    }
+    const small = await send("{}", "gzip");
+    expect(small.headers.get("content-encoding")).toBeNull();
+    expect(await small.text()).toBe("{}");
   });
 });
