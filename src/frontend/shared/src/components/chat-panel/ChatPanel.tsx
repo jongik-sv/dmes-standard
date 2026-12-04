@@ -296,6 +296,7 @@ export function ChatPanel({
   maxLength = 2000,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
+  const rootRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -311,6 +312,21 @@ export function ChatPanel({
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [items, busyText, confirm]);
+
+  // 대화 상자가 열린 채로도 채팅창을 쓴다(AI 가 창을 연 채 사람에게 묻는다). 대화 상자의 Tab 가둠과 스크롤 잠금은 document 에서 듣는다.
+  // 채팅창 안에서 난 Tab·휠은 여기서 멈춰 그쪽에 닿지 않게 한다. 채팅창 안에는 Tab·휠을 따로 다루는 곳이 없다.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const keep = (e: Event) => {
+      if (e.type !== "keydown" || (e as globalThis.KeyboardEvent).key === "Tab") e.stopPropagation();
+    };
+    const types = ["keydown", "wheel", "touchmove"] as const;
+    for (const t of types) root.addEventListener(t, keep);
+    return () => {
+      for (const t of types) root.removeEventListener(t, keep);
+    };
+  }, []);
 
   const trySend = () => {
     const text = draft.trim();
@@ -397,7 +413,7 @@ export function ChatPanel({
   const lastTalk = [...items].reverse().find((i) => i.kind === "assistant" || i.kind === "user");
   const suggestId = onSuggest && !busy && lastTalk?.kind === "assistant" ? lastTalk.id : null;
   return (
-    <section className="cm-chat" style={{ width }} aria-label={title} data-testid="chat-panel">
+    <section ref={rootRef} className="cm-chat" style={{ width }} aria-label={title} data-testid="chat-panel">
       <ChatPanelStyle />
       <div
         className="cm-chat__grip"
