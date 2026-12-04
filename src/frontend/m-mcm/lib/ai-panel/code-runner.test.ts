@@ -21,7 +21,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     openRow: vi.fn(async () => ({ grids: [], forms: [] })),
-    checkRows: vi.fn(async () => ({ checked: ["1"] })),
+    checkRows: vi.fn(async () => ({ checked: ["1"], hiddenChecked: 0 })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => over.touched ?? false,
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),

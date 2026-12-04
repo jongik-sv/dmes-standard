@@ -78,8 +78,8 @@ export interface ScreenSession {
   newForm(name?: unknown): Promise<{ key: string | null; forms: { gridId: string; key: string | null }[]; grids: { gridId: string; count: number }[] }>;
   /** 목록의 행을 눌러 연다(상세가 있는 화면). 바뀐 목록 건수와 폼의 행 키를 준다. */
   openRow(gridId: unknown, rowKey: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
-  /** 목록의 행을 체크·체크 해제한다(저장 안 됨). `only` 면 나머지 체크를 푼다. 지금 체크한 행 키를 준다(최대 50). */
-  checkRows(gridId: unknown, rowKeys: unknown, on: unknown, only?: unknown): Promise<{ checked: string[] }>;
+  /** 목록의 행을 체크·체크 해제한다(저장 안 됨). `only` 면 나머지 체크를 푼다. 지금 체크한 행 키(최대 50)와 걸러져 숨은 체크 수를 준다. */
+  checkRows(gridId: unknown, rowKeys: unknown, on: unknown, only?: unknown): Promise<{ checked: string[]; hiddenChecked: number; limited?: true }>;
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
   /** 그리드 설정 메뉴의 일. 바뀐 상태를 준다. */
@@ -263,6 +263,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           columns: g.columns(),
           canFill: g.acceptsValues(),
           checkable: g.checkRows ? true : undefined,
+          checkedHidden: g.checkedHidden?.() || undefined,
           menu: g.menu && { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() },
         })),
         forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
@@ -520,7 +521,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         .rows()
         .rows.filter((row) => row.__checked === true)
         .map((row) => String(row.__key ?? row[g.rowKey]));
-      return { checked: checked.slice(0, CHECK_ROWS_MAX) };
+      const hiddenChecked = g.checkedHidden?.() ?? 0;
+      return { checked: checked.slice(0, CHECK_ROWS_MAX), hiddenChecked, ...(checked.length > CHECK_ROWS_MAX ? { limited: true as const } : {}) };
     },
 
     fillCell(gridId, rowKey, column, value) {

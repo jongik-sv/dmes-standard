@@ -282,11 +282,16 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         openRow(node.data as Record<string, unknown>);
         return { ok: true };
       },
+      get checkedHidden() {
+        if (!optsRef.current.selectable) return undefined;
+        return () => (api()?.getSelectedNodes() ?? []).filter((n) => !(n.displayed && n.rowIndex != null)).length;
+      },
       get checkRows() {
         if (!optsRef.current.selectable) return undefined;
         return (keys: readonly string[], on: boolean, only?: boolean): ScreenArrangeResult => {
           const a = api();
           if (!a) return fail("목록이 닫혔습니다.");
+          if (only && !on) return fail("only 는 체크할 때만 씁니다.");
           const nodes: IRowNode[] = [];
           for (const k of keys) {
             const node = nodeOf(a, k);

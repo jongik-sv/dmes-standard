@@ -96,8 +96,11 @@ describe("checkRows", () => {
     const checkRows = vi.fn(() => ({ ok: true as const }));
     x.grid.checkRows = checkRows;
     x.grid.rows = () => ({ rows: [{ id: "1", __checked: true }, { id: "2" }], hidden: 0 });
-    expect(await x.session.checkRows("main", [1], true, true)).toEqual({ checked: ["1"] });
+    expect(await x.session.checkRows("main", [1], true, true)).toEqual({ checked: ["1"], hiddenChecked: 0 });
     expect(checkRows).toHaveBeenCalledWith(["1"], true, true);
+    x.grid.checkedHidden = () => 2;
+    x.grid.rows = () => ({ rows: Array.from({ length: 51 }, (_, i) => ({ id: String(i), __checked: true })), hidden: 0 });
+    expect(await x.session.checkRows("main", [1], true)).toMatchObject({ hiddenChecked: 2, limited: true });
     await expect(x.session.checkRows("main", [], true)).rejects.toThrow("배열");
     await expect(x.session.checkRows("main", ["1"], "yes")).rejects.toThrow("true 또는 false");
     x.grid.checkRows = () => ({ ok: false, reason: "체크할 수 없는 행입니다: 1." });

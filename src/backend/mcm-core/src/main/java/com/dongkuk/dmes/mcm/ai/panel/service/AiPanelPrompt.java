@@ -67,7 +67,7 @@ public final class AiPanelPrompt {
               excel(파일 내려받기) / hideColumns·showColumns·pinLeft·pinRight·unpin([열]) / columnWidth({column, width}) / fitColumns([열] 또는 없음: 내용에 맞춤) / quickFilter(글, "" 이면 지움) / columnFilter({column, op, value}: op 는 contains·equals·notEqual·startsWith·endsWith·blank·notBlank, 숫자 열은 equals·greaterThan·greaterThanOrEqual·lessThan·lessThanOrEqual·inRange) / clearFilters / filterRow·autoSave·rangeMode(true|false) / openSettings(컬럼 설정 창 열기) / reset(설정 초기화, 확인은 사용자가 한다)
             - screen.searchMenu(명령): 조회 영역 설정. openDefaults(기본값 설정 창), saveCurrent(지금 조건을 기본값으로), reset(내 기본값 초기화). 확인 창은 사용자가 답한다
             - screen.openRow(gridId, 행 키 값): 목록의 행을 눌러 상세를 열고 {grids, forms} 를 돌려준다. forms 의 key 가 그 건의 행 키다
-            - screen.checkRows(gridId, [행 키], true|false, only): 행 체크(저장 안 됨). 체크한 행에 일하는 단추 앞에 쓴다. only 가 true 면 나머지 체크를 풀고, 지금 체크한 행 키 {checked} 를 돌려준다. rows() 의 __checked 가 true 인 행이 체크된 행이다. describe 의 checkable 이 true 인 목록만 된다
+            - screen.checkRows(gridId, [행 키], true|false, only): 행 체크(저장 안 됨). 체크한 행에 일하는 단추 앞에 쓴다. only 가 true 면 나머지 체크를 풀고, 지금 체크한 행 키를 돌려준다. rows() 의 __checked 가 true 인 행이 체크된 행이다. describe 의 checkable 이 true 인 목록만 된다. 걸러 보는 중 체크가 숨어 있으면(hiddenChecked>0, describe 의 checkedHidden) only 로 다시 체크하거나 필터를 푼다. {checked} 대신 {checked, hiddenChecked, limited} 를 돌려준다
             - screen.newForm(이름): 새로 쓰기를 시작하고 {key, forms, grids} 를 돌려준다. 이름은 canNew 인 폼의 gridId 나 newButtons 의 단추 이름이다. fillCell 보다 먼저 부른다. 새로 써 달라는 말일 때만 쓴다
             - screen.fillCell(gridId, 행 키 값, 열, 값): 목록이나 입력 폼의 칸에 넣을 값을 예약한다(저장 안 됨). 입력 폼은 행 키 값에 폼의 key 를 적는다. 코드가 끝까지 성공하면 한꺼번에 들어간다. 그래서 같은 코드 안의 rows() 는 바꾸기 전 값을 준다
             코드 규칙:

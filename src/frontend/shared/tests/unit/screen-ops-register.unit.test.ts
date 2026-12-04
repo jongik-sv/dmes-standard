@@ -194,7 +194,7 @@ describe("AgDataGrid 등록", () => {
     await render(createElement(Grid, { selectable: true, multiSelect: true, onRowSelect: picked }));
     const s = session();
     expect(s.describe()?.grids[0].checkable).toBe(true);
-    expect(await s.checkRows("main", ["1", 3], true)).toEqual({ checked: ["1", "3"] });
+    expect(await s.checkRows("main", ["1", 3], true)).toEqual({ checked: ["1", "3"], hiddenChecked: 0 });
     expect(picked.mock.calls.at(-1)?.[0]).toEqual([1, 3]);
     expect((await s.rows()).rows.map((r) => r.__checked)).toEqual([true, undefined, true]);
     await s.checkRows("main", ["1"], false);
@@ -207,7 +207,7 @@ describe("AgDataGrid 등록", () => {
     await render(createElement(Grid, { selectable: true, multiSelect: true, onRowSelect: picked }));
     const s = session();
     await s.checkRows("main", ["1", "2"], true);
-    expect(await s.checkRows("main", ["3"], true, true)).toEqual({ checked: ["3"] });
+    expect(await s.checkRows("main", ["3"], true, true)).toEqual({ checked: ["3"], hiddenChecked: 0 });
     expect(picked.mock.calls.at(-1)?.[0]).toEqual([3]);
   });
 
@@ -334,6 +334,31 @@ describe("AgDataGrid 등록", () => {
     expect(await s.rows()).toMatchObject({ hidden: 2, rows: [{ id: 2 }] });
     expect(s.describe()?.grids[0].rowCount).toBe(1);
     expect(() => s.fillCell("main", 1, "memo", "x")).toThrow("보이지 않는 행");
+  });
+
+  it("걸러져 숨은 체크는 hiddenChecked 로 보이고 only 로 풀린다", async () => {
+    // 필터를 건 뒤 화면이 선택을 넣는 길(제어형 selectedRows)로 숨은 행의 체크를 만든다.
+    let setSel: (v: (string | number)[]) => void = () => {};
+    function Controlled() {
+      const [sel, set] = useState<(string | number)[]>([]);
+      setSel = set;
+      return createElement(Grid, { selectable: true, multiSelect: true, selectedRows: sel, onRowSelect: (ids: (string | number)[]) => set(ids) });
+    }
+    await render(createElement(GridPanel, { title: "패널", count: 3 } as never, createElement(Controlled)));
+    const s = session();
+    const input = document.querySelector('[data-testid="grid-quick-filter-input"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "나");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(500);
+    await act(async () => setSel([1, 2]));
+    await settle();
+    expect((await s.rows()).rows.map((r) => r.id)).toEqual([2]);
+    expect(s.describe()?.grids[0].checkedHidden).toBe(1);
+    expect(await s.checkRows("main", ["2"], true)).toMatchObject({ checked: ["2"], hiddenChecked: 1 });
+    expect(await s.checkRows("main", ["2"], true, true)).toMatchObject({ checked: ["2"], hiddenChecked: 0 });
+    await expect(s.checkRows("main", ["2"], false, true)).rejects.toThrow("only 는");
   });
 
   it("조회가 끝나면(loading 꺼짐) 고친 칸 기록을 지운다", async () => {

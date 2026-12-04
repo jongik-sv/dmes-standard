@@ -97,6 +97,8 @@ export interface ScreenGridHandle {
   openRow?(rowKey: string): ScreenArrangeResult;
   /** 행 체크 칸을 누른 것과 같다(ag-grid 선택 → 그리드의 onRowSelect). `only` 면 나머지 체크를 푼다. 없으면 체크 칸이 없는 목록이다. */
   checkRows?(rowKeys: readonly string[], on: boolean, only?: boolean): ScreenArrangeResult;
+  /** 걸러져 숨었지만 체크가 남은 행 수. `rows()` 에는 보이지 않는다. 체크 칸이 없으면 없다. */
+  checkedHidden?(): number;
   /** 그리드 설정 메뉴. 없으면 설정 메뉴가 없는 목록이다. */
   menu?: ScreenGridMenu;
   /** 목록이 아니라 입력 폼(행 하나)일 때. */
@@ -189,6 +191,8 @@ export interface ScreenGridDescription {
   canFill: boolean;
   /** 행 체크 칸이 있는가. 체크한 행은 `rows()` 의 `__checked` 로 보인다. */
   checkable?: boolean;
+  /** 걸러져 숨었지만 체크가 남은 행 수(0 이면 없음). 이 행에도 체크한 행에 일하는 단추가 일한다. */
+  checkedHidden?: number;
   /** 설정 메뉴 명령과 지금 상태. */
   menu?: { items: string[]; filters: string[]; filterRow?: boolean; autoSave?: boolean; rangeMode?: boolean };
 }
