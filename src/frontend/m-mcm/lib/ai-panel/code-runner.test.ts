@@ -231,6 +231,47 @@ describe("runScreenCode", () => {
     expect(no.log).toEqual([]);
   });
 
+  it("refusal_sticks_for_run: await 없이 setCond·search 를 겹쳐 불러도 카드는 하나다. [아니요] 뒤 남은 조회·열기는 묻지 않고 거절된다(13h H1)", async () => {
+    const errors: string[] = [];
+    const script: Script = async (call) => {
+      const cond = call("setCond", [{ a: "1" }]).catch((e: Error) => void errors.push(`setCond:${e.message}`));
+      await call("search", []).catch((e: Error) => void errors.push(`search:${e.message}`));
+      await cond;
+      await call("openRow", ["main", "1"]).catch((e: Error) => void errors.push(`openRow:${e.message}`));
+      return "끝";
+    };
+    const no = harness(script, { touched: true, confirm: false });
+    await runScreenCode("x", no.deps);
+    expect(no.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(no.log).toEqual([]);
+    expect(no.session.openRow).not.toHaveBeenCalled();
+    expect(errors).toHaveLength(3);
+    expect(errors[0]).toMatch(/^setCond:.*\[아니요\]/);
+    for (const e of errors.slice(1)) expect(e).toMatch(/사용자가 거절해 .+ 하지 않았습니다/);
+    // [계속] 이면 카드 하나로 둘 다 한다.
+    const yes = harness(script, { touched: true });
+    await runScreenCode("x", yes.deps);
+    expect(yes.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(yes.log).toEqual(["setCond", "search"]);
+  });
+
+  it("refusal_blocks_quiet_loads: [아니요] 뒤에는 물을 것이 없는 조회도 하지 않는다(13h H1)", async () => {
+    const errors: string[] = [];
+    const h = harness(
+      async (call) => {
+        await call("press", ["저장"]).catch((e: Error) => void errors.push(e.message));
+        h.setEdited(0);
+        await call("search", []).catch((e: Error) => void errors.push(e.message));
+        return "끝";
+      },
+      { confirm: false },
+    );
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.log).toEqual([]);
+    expect(errors[1]).toMatch(/사용자가 거절해 .+ 하지 않았습니다/);
+  });
+
   it("폼에 고친 것이 남아 있으면 다른 건을 열기 전에 한 번만 묻는다", async () => {
     const script: Script = async (call) => {
       await call("openRow", ["main", "1"]);

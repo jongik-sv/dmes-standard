@@ -21,6 +21,9 @@ const SCREEN_MOVED_TEXT = "화면이 바뀌어 멈췄습니다. 누르지 않았
 const SCREEN_MOVED_ASK = "이 사실을 사용자에게 알리고 다시 시킬지 물으세요. 같은 단추를 곧바로 다시 누르지 마세요.";
 const SCREEN_MOVED_STATUS = "화면이 바뀌어 누르지 않았습니다";
 
+/** 이 실행에서 [아니요] 를 누른 뒤의 조회·건 열기 — 다시 묻지 않고 이 글로 거절한다(13h H1). */
+export const REFUSED_LOAD_TEXT = "사용자가 거절해 이 실행에서는 조회·건 열기를 하지 않았습니다. 다시 시도하지 말고 그대로 알리세요.";
+
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
 
@@ -189,14 +192,35 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
   let stale = false;
 
+  /**
+   * 조회·다른 건 열기 앞에서 묻는다. 같은 탭·같은 물음은 하나만 띄운다 — 겹쳐 부른 쪽은 같은 답을 기다린다.
+   * 이 실행에서 [아니요] 를 한 번이라도 눌렀으면 더 묻지 않고 거절한다(13h H1).
+   */
+  const asking = new Map<string, Promise<boolean>>();
+  const askOnce = async (key: string, text: string): Promise<boolean> => {
+    let answer = asking.get(key);
+    if (!answer) {
+      deps.onPhase?.("confirm");
+      answer = deps.confirm(text, ended.signal).finally(() => {
+        asking.delete(key);
+        deps.onPhase?.("code");
+      });
+      asking.set(key, answer);
+    }
+    return answer;
+  };
+  /** [아니요] 뒤의 조회·열기 — 묻지 않고 거절한다. */
+  const refusedLoad = () => {
+    if (refused) throw new Error(REFUSED_LOAD_TEXT);
+  };
+
   const askEdited = async () => {
+    refusedLoad();
     const tab = deps.targetId();
     if (deps.turn.editedConfirmed.has(tab)) return;
     const n = session.editedCount();
     if (n === 0) return;
-    deps.onPhase?.("confirm");
-    const yes = await deps.confirm(`저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`, ended.signal);
-    deps.onPhase?.("code");
+    const yes = await askOnce(`${tab}:edited`, `저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`);
     if (!yes) {
       refused = true;
       throw new Error("사용자가 확인 카드에서 [아니요]를 눌러 조회하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 그대로 알리세요.");
@@ -206,11 +230,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 다른 건을 열기 전에 — 폼에 고친 것이 남아 있으면 한 번 묻는다. */
   const askTouched = async () => {
+    refusedLoad();
     const tab = `${deps.targetId()}:form`;
     if (deps.turn.editedConfirmed.has(tab) || !session.touched()) return;
-    deps.onPhase?.("confirm");
-    const yes = await deps.confirm("입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?", ended.signal);
-    deps.onPhase?.("code");
+    const yes = await askOnce(tab, "입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?");
     if (!yes) {
       refused = true;
       throw new Error("사용자가 확인 카드에서 [아니요]를 눌렀습니다(저장하지 않은 값이 있을 수 있음). 다시 시도하지 말고 그대로 알리세요.");
