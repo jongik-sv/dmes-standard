@@ -198,6 +198,32 @@ describe("runScreenCode", () => {
     expect([...(h.deps.aiFilled?.get("t1") ?? [])]).toEqual(["form|입력|이메일"]);
   });
 
+  it("dialog_detail_open_row_asks: 창 안 목록이라도 같은 창에 고친 상세 폼이 있으면(목록+상세 창) 다른 행을 열기 전에 묻는다(13f-C 수정 2회차 4)", async () => {
+    const both = (edited: boolean) =>
+      ({
+        conditions: [], canSearch: false, searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+        grids: [{ gridId: "modal-user", title: "", place: "사용자 관리", rowKey: "id", rowCount: 2, columns: [], canFill: false, canReorder: false }],
+        forms: [
+          { gridId: "dialog", key: "입력", title: "사용자 관리", canNew: false, ...(edited ? { edited: true } : {}), fields: [] },
+          { gridId: "tool", key: "입력", title: "사용자 관리", canNew: false, toolbar: true, edited: true, fields: [] },
+        ],
+      }) as unknown as ScreenDescription;
+    const script: Script = async (call) => {
+      await call("openRow", ["modal-user", "2"]);
+    };
+    const asked = harness(script, { touched: true, describe: both(true) });
+    asked.deps.aiFilled?.set("t1", new Set(["dialog|입력|이름"]));
+    expect((await runScreenCode("x", asked.deps)).error).toBe(false);
+    expect(asked.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(asked.deps.aiFilled?.has("t1")).toBe(false);
+    // 고친 것이 도구 폼(검색 줄)뿐이면 묻지 않는다.
+    const quiet = harness(script, { touched: true, describe: both(false) });
+    quiet.deps.aiFilled?.set("t1", new Set(["dialog|입력|이름"]));
+    expect((await runScreenCode("x", quiet.deps)).error).toBe(false);
+    expect(quiet.deps.confirm).not.toHaveBeenCalled();
+    expect(quiet.deps.aiFilled?.has("t1")).toBe(true);
+  });
+
   it("toolbar_fill_not_unsaved: 찾기 창 검색어(도구 폼)를 채운 것은 「저장 안 됨」·● 표시·확인 되살리기에 넣지 않는다(13f-C 수정 2회차 3)", async () => {
     const picker = {
       conditions: [], canSearch: false, grids: [], searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],

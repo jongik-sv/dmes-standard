@@ -423,11 +423,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return out;
       }
       case "openRow": {
-        // 창 안 목록(찾기 창 등)의 행 누르기는 그 창에서 고를 뿐 화면의 다른 건을 열지 않는다 — 묻지 않고 ● 표시도 둔다(13f-C).
-        const inDialog = args[0] !== undefined && args[0] !== null && args[0] !== "" && !!session.describe()?.grids.find((g) => g.gridId === String(args[0]))?.place;
-        if (!inDialog) await askTouched();
+        // 찾기 창 목록의 행 누르기는 그 창에서 고를 뿐 다른 건을 열지 않는다 — 묻지 않고 ● 표시도 둔다(13f-C).
+        // 같은 창에 고친 상세 폼(도구 폼 말고)이 있으면(목록+상세 창) 화면 목록처럼 묻는다.
+        const d = args[0] !== undefined && args[0] !== null && args[0] !== "" ? session.describe() : null;
+        const place = d?.grids.find((g) => g.gridId === String(args[0]))?.place;
+        const picking = !!place && !d!.forms.some((f) => !f.toolbar && f.edited && f.title === place);
+        if (!picking) await askTouched();
         const out = await session.openRow(args[0], args[1]);
-        if (!inDialog) forgetFilled();
+        if (!picking) forgetFilled();
         return out;
       }
       case "checkRows": {
