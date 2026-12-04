@@ -709,6 +709,59 @@ describe("단추 누르기", () => {
     expect(never.deps.confirm).not.toHaveBeenCalled();
   });
 
+  describe("card_still_true: 확인한 카드가 누르는 순간에도 맞아야 누른다", () => {
+    const STALE = "확인 뒤 화면이 바뀌어 누르지 않았습니다. 다시 확인을 받으세요";
+    const checkGrid: ScreenDescription = {
+      ...detail,
+      forms: [],
+      grids: [{ gridId: "from", title: "전체 사용자", rowKey: "id", rowCount: 2, columns: [], canFill: false, canReorder: false, checkable: true }],
+    };
+
+    it("card_changed_checked_rows_refused: 카드를 보는 사이 체크가 바뀌면 누르지 않는다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      let rows: Record<string, unknown>[] = [{ id: "U1", __checked: true }, { id: "U2" }];
+      h.session.rows.mockImplementation(async () => ({ rows, hidden: 0, limited: false }));
+      h.deps.confirm = vi.fn(async () => ((rows = [{ id: "U1", __checked: true }, { id: "U2", __checked: true }]), true));
+      const r = await runScreenCode("x", h.deps);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+      expect(r.error).toBe(true);
+      expect(r.content).toContain(STALE);
+      expect(h.deps.onStatus).toHaveBeenCalledWith(STALE);
+      expect(h.deps.onStatus).not.toHaveBeenCalledWith("코드 오류 — 다시 시도");
+      expect(h.deps.onPressed).not.toHaveBeenCalled();
+    });
+
+    it("card_changed_unchecked_refused: 체크를 풀어도 누르지 않는다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      let rows: Record<string, unknown>[] = [{ id: "U1", __checked: true }];
+      h.session.rows.mockImplementation(async () => ({ rows, hidden: 0, limited: false }));
+      h.deps.confirm = vi.fn(async () => ((rows = [{ id: "U1" }]), true));
+      expect((await runScreenCode("x", h.deps)).content).toContain(STALE);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
+    it("card_changed_record_refused: 카드를 보는 사이 다른 건이 열리거나 값이 바뀌면 누르지 않는다", async () => {
+      let value = "설비 상태 코드";
+      const h = harness(async (call) => call("press", ["저장"]), { describe: detail });
+      h.session.describe.mockImplementation(() => ({ ...detail, forms: [{ ...detail.forms[0], fields: [{ ...detail.forms[0].fields[0], value }] }] }));
+      h.deps.confirm = vi.fn(async () => ((value = "설비 코드"), true));
+      expect((await runScreenCode("x", h.deps)).content).toContain(STALE);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
+    it("card_unchanged_pressed: 그대로면 누른다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      h.session.rows.mockImplementation(async () => ({ rows: [{ id: "U1", __checked: true }], hidden: 0, limited: false }));
+      const r = await runScreenCode("x", h.deps);
+      expect(r.error).toBe(false);
+      expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+      expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
+    });
+  });
+
   it("확인 뒤 다시 찾은 단추가 확인한 단추와 다르면 누르지 않는다", async () => {
     const h = harness(async (call) => call("press", ["저장"]));
     h.deps.confirm = vi.fn(async () => {

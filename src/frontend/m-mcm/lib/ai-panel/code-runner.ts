@@ -14,6 +14,9 @@ const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 2
 
 const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "checkRows", "fillCell", "tree", "selectNode", "expandNode", "dropRows", "buttons", "press", "addRow"] as const;
 
+/** 확인한 카드와 누르는 순간의 카드가 다를 때 AI 와 사람에게 알리는 글. */
+export const CARD_STALE_TEXT = "확인 뒤 화면이 바뀌어 누르지 않았습니다. 다시 확인을 받으세요";
+
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
 
@@ -133,6 +136,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const pressed: string[] = [];
   let rowsAdded = 0;
   let refused = false;
+  /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
+  let stale = false;
 
   const askEdited = async () => {
     const tab = deps.targetId();
@@ -391,10 +396,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
         }
         const confirmed = found.kind === "confirm";
+        const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
         let button = found;
         let confirmedAt: Date | null = null;
         if (confirmed) {
-          const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
           const card = await pressCard(found, why);
           deps.onPhase?.("confirm");
           const yes = await deps.confirm(card, ended.signal);
@@ -414,6 +419,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 사용자가 확인한 단추와 같은 단추여야 한다.
           if (button.label !== found.label || button.place !== found.place || button.row !== found.row || button.kind !== found.kind) {
             throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+          }
+          // 사람이 본 카드가 지금도 맞아야 한다 — 카드를 보는 사이 체크·열린 건·값이 바뀌었으면 누르지 않는다.
+          if ((await pressCard(button, why)) !== card) {
+            stale = true;
+            deps.onStatus?.(CARD_STALE_TEXT);
+            throw new Error(`${CARD_STALE_TEXT}. 같은 단추를 다시 press 하면 바뀐 내용으로 확인 카드가 다시 뜹니다.`);
           }
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
@@ -460,9 +471,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       ended.abort();
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
-      if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
+      if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
-      const head = `${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      const head = `${refused ? "사용자 거절" : stale ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();
