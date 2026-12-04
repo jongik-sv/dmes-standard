@@ -457,7 +457,7 @@ describe("rows·fillCell", () => {
     const roles = panel("grid-panel");
     const dialog = panel("content-panel");
     const btn = (at: HTMLElement) => at.appendChild(document.createElement("button"));
-    expect(() => s.session.markClean({ el: btn(detail), place: "", label: "저장" })).not.toThrow();
+    expect(() => s.session.markClean({ el: btn(detail), place: "" })).not.toThrow();
     let cleaned: string[] = [];
     const form = (id: string, title: string, box: HTMLElement | null, opts: { dialog?: boolean; mark?: boolean } = {}): ScreenGridHandle => ({
       ...s.grid,
@@ -472,27 +472,37 @@ describe("rows·fillCell", () => {
       ...s.getEntry(),
       grids: new Map([["main", s.grid], ["a", form("a", "상세 정보", detail)], ["b", form("b", "보유 역할그룹", roles)], ["c", form("c", "비밀번호", dialog, { dialog: true })], ["d", form("d", "입력", null)], ["e", form("e", "상세 정보", detail, { mark: false })]]),
     });
-    // 저장 단추가 아니면 같은 자리라도 지우지 않는다([역할그룹등록] 같은).
-    s.session.markClean({ el: btn(detail), place: "상세 정보", label: "역할그룹등록" });
+    // aiOnly 면 사람 손 신호(handTouched)가 없는 폼은 가를 수 없어 지우지 않는다(최종 검토 2 G9 좁힘).
+    s.session.markClean({ el: btn(detail), place: "상세 정보" }, { aiOnly: true });
     expect(cleaned).toEqual([]);
-    // 단추를 품은 자리의 폼만.
-    s.session.markClean({ el: btn(detail), place: "상세 정보", label: "저장" });
+    // 단추를 품은 자리의 폼만. 단추 이름은 보지 않는다 — 부를지는 부른 쪽이 정한다(최종 검토 2 G9).
+    s.session.markClean({ el: btn(detail), place: "상세 정보" });
     expect(cleaned).toEqual(["a"]);
+    // aiOnly — 사람이 손으로 고친 폼은 두고, AI 만 넣은 폼만 지운다.
+    cleaned = [];
+    const handForm = (id: string, hand: boolean) => ({ ...form(id, "상세 정보", detail), form: { ...form(id, "상세 정보", detail).form!, handTouched: () => hand } });
+    s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["h", handForm("h", true)], ["i", handForm("i", false)]]) });
+    s.session.markClean({ el: btn(detail), place: "상세 정보" }, { aiOnly: true });
+    expect(cleaned).toEqual(["i"]);
+    s.setEntry({
+      ...s.getEntry(),
+      grids: new Map([["main", s.grid], ["a", form("a", "상세 정보", detail)], ["b", form("b", "보유 역할그룹", roles)], ["c", form("c", "비밀번호", dialog, { dialog: true })], ["d", form("d", "입력", null)], ["e", form("e", "상세 정보", detail, { mark: false })]]),
+    });
     // 다른 자리의 단추는 상세 폼을 건드리지 않는다.
     cleaned = [];
-    s.session.markClean({ el: btn(roles), place: "보유 역할그룹", label: "역할 저장" });
+    s.session.markClean({ el: btn(roles), place: "보유 역할그룹" });
     expect(cleaned).toEqual(["b"]);
     // 단추가 사라졌으면 자리 제목이 같은 폼만.
     cleaned = [];
-    s.session.markClean({ el: null, place: "비밀번호", label: "팀 표준 저장" });
+    s.session.markClean({ el: null, place: "비밀번호" });
     expect(cleaned).toEqual(["c"]);
     // 화면 위 도구 막대(어느 자리에도 없는 단추)는 대화 상자가 아닌 폼 전부.
     cleaned = [];
-    s.session.markClean({ el: page.appendChild(document.createElement("button")), place: "", label: "저장" });
+    s.session.markClean({ el: page.appendChild(document.createElement("button")), place: "" });
     expect(cleaned).toEqual(["a", "b", "d"]);
     // 자리도 제목도 없으면 아무것도 안 지운다.
     cleaned = [];
-    s.session.markClean({ el: null, place: "", label: "저장" });
+    s.session.markClean({ el: null, place: "" });
     expect(cleaned).toEqual([]);
     // boundForms 는 markClean 과 같은 규칙으로 묶인 폼을 준다 — markClean 이 없는 폼도(13h 고침 1회 #2).
     expect(s.session.boundForms({ el: btn(detail), place: "상세 정보" })).toEqual(["a", "e"]);
@@ -500,7 +510,7 @@ describe("rows·fillCell", () => {
     expect(s.session.boundForms({ el: null, place: "비밀번호" })).toEqual(["c"]);
     expect(s.session.boundForms({ el: null, place: "" })).toEqual([]);
     s.setEntry(null);
-    expect(() => s.session.markClean({ el: null, place: "", label: "저장" })).not.toThrow();
+    expect(() => s.session.markClean({ el: null, place: "" })).not.toThrow();
     expect(s.session.boundForms({ el: null, place: "" })).toEqual([]);
     page.remove();
   });

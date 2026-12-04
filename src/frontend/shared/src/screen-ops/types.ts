@@ -203,7 +203,12 @@ export interface ScreenFormOps {
   dialog(): boolean;
   /** 연 뒤에 고친 것이 남아 있을 수 있는가. 저장한 뒤에도 참일 수 있다. */
   touched?(): boolean;
-  /** 지금 값을 저장한 것으로 본다 — 이 뒤로 다시 고치기 전까지 touched 는 거짓. 도우미가 저장 성공을 본 뒤 부른다. */
+  /**
+   * touched 가운데 사람이 손으로 고친 것이 남았는가 — 도우미가 넣은 값은 세지 않는다. 없으면 가를 수 없는 폼이다
+   * (markClean aiOnly 가 지우지 않는다).
+   */
+  handTouched?(): boolean;
+  /** 지금 값을 저장한 것으로 본다 — 이 뒤로 다시 고치기 전까지 touched·handTouched 는 거짓. 도우미가 저장 성공을 본 뒤 부른다. */
   markClean?(): void;
   /** 폼이 놓인 자리(대화 상자·GridPanel·ContentPanel) 요소. 누른 단추가 이 폼의 것인지 볼 때 쓴다. */
   box?(): HTMLElement | null;

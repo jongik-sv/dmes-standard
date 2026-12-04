@@ -11,6 +11,11 @@ import { ContentPanel, PageLayout } from "../../src/layout";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { SCREEN_TOOL_AREA, ScreenFillOff, createScreenSession, screenOpsStore, useFormScreenOps } from "../../src/screen-ops";
 import { isNewButtonLabel } from "../../src/screen-ops/useScreenActions";
+import { markPress } from "../../src/screen-ops/auto-form";
+
+/** 그 탭 입력 폼의 사람 손 신호(handTouched). */
+const handOf = (tab: string, title?: string) =>
+  [...(screenOpsStore.get(tab)?.grids.values() ?? [])].find((g) => g.form && (title === undefined || g.title() === title))?.form?.handTouched?.();
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("../../src/portal-shell/use-user-button-rbac", () => ({ useUserButtonRbac: () => ({}), canDoButton: () => true }));
@@ -191,15 +196,12 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     // 다른 자리의 단추는 이 폼을 건드리지 않는다.
     const other = document.body.appendChild(document.createElement("div"));
     other.className = "grid-panel";
-    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록", label: "저장" });
+    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록" });
     expect(s.touched()).toBe(true);
     other.remove();
-    // 화면 위 도구 막대 단추라도 이름에 「저장」이 없으면 지우지 않는다.
+    // 같은 자리 단추는 이름과 상관없이 이 폼을 깨끗하게 한다 — 부를지는 부른 쪽(성공 글을 알아본 확인 단추)이 정한다(최종 검토 2 G9).
     const reg = s.findButton("등록");
-    s.markClean({ el: reg.el(), place: reg.place, label: reg.label });
-    expect(s.touched()).toBe(true);
-    // 같은 자리의 [저장]은 이 폼의 저장이다.
-    s.markClean({ el: reg.el(), place: reg.place, label: "저장" });
+    s.markClean({ el: reg.el(), place: reg.place });
     expect(s.touched()).toBe(false);
     expect(s.describe()?.forms[0].edited).toBeUndefined();
     s.fillCell("form", key, "메모", "다시");
@@ -246,7 +248,7 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       hand(inputOf("이름"));
       await act(async () => open({ ...A, name: "나" }));
       expect(s.touched()).toBe(true);
-      s.markClean({ el: s.findButton("등록").el(), place: "", label: "저장" });
+      s.markClean({ el: s.findButton("등록").el(), place: "" });
       expect(s.touched()).toBe(false);
       // 펼친 목록은 포털로 몸통 밑에 뜬다.
       const drop = document.body.appendChild(document.createElement("div"));
@@ -257,6 +259,75 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       drop.remove();
       await act(async () => open({ ...A, name: "나", kind: "2" }));
       expect(s.touched()).toBe(true);
+      // 펼친 목록에서 고른 것도 사람 손이다(재검토 2).
+      expect(handOf("t9")).toBe(true);
+    });
+
+    it("hand_edit_during_ai_press: AI 가 값 넣는 단추를 누르는 동안 사람이 한 칸을 고쳐도 사람 손으로 센다 — aiOnly 로 지우지 않는다(재검토 2)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      expect(handOf("t9")).toBe(false);
+      const unmark = markPress("상세에 적용");
+      try {
+        hand(inputOf("이름"));
+        await act(async () => open({ ...A, name: "나" }));
+      } finally {
+        unmark();
+      }
+      expect(s.touched()).toBe(true);
+      expect(handOf("t9")).toBe(true);
+      s.markClean({ el: s.findButton("등록").el(), place: "" }, { aiOnly: true });
+      expect(s.touched()).toBe(true);
+    });
+
+    it("ai_press_after_side_panel_click: 확인 카드 [계속] 처럼 화면 밖 옆 칸을 누른 뒤 AI 가 누른 단추의 값은 사람 손이 아니다(재검토 2)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      const aside = document.createElement("aside");
+      aside.className = "portal-shell__side-panel";
+      const go = document.createElement("button");
+      aside.appendChild(go);
+      document.body.appendChild(aside);
+      try {
+        hand(go);
+        const unmark = markPress("역할그룹등록");
+        try {
+          await act(async () => open({ ...A, name: "나" }));
+        } finally {
+          unmark();
+        }
+        expect(s.touched()).toBe(true);
+        expect(handOf("t9")).toBe(false);
+      } finally {
+        aside.remove();
+      }
+    });
+
+    it("ai_only_mark_clean: aiOnly 로 부르면 AI 가 넣기만 한 폼은 깨끗해지고, 사람이 손으로 고친 폼은 그대로 고친 것이다(최종 검토 2 G9 좁힘)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      const reg = () => ({ el: s.findButton("등록").el(), place: "" });
+      const key = () => s.describe()?.forms[0].key as string;
+      s.fillCell("form", key(), "이름", "나");
+      await act(async () => void s.commit());
+      expect(s.touched()).toBe(true);
+      s.markClean(reg(), { aiOnly: true });
+      expect(s.touched()).toBe(false);
+      // 사람이 손으로 고친 뒤 AI 가 더 넣어도 aiOnly 로는 지우지 않는다.
+      hand(inputOf("이름"));
+      await act(async () => open({ ...A, name: "다" }));
+      hand(document.body, "pointerdown");
+      s.fillCell("form", key(), "메모", "AI 메모");
+      await act(async () => void s.commit());
+      s.markClean(reg(), { aiOnly: true });
+      expect(s.touched()).toBe(true);
+      // 그냥 부르면(저장 단추) 사람이 고친 것까지 깨끗해지고, 그 뒤 AI 만 넣으면 다시 aiOnly 로 지운다.
+      s.markClean(reg());
+      expect(s.touched()).toBe(false);
+      s.fillCell("form", key(), "메모", "AI 메모 2");
+      await act(async () => void s.commit());
+      s.markClean(reg(), { aiOnly: true });
+      expect(s.touched()).toBe(false);
     });
 
     it("human_typing_real_input: 공통 Input 에 실제로 글을 치면(input 이벤트 → onChange) 고친 것이다", async () => {
@@ -292,7 +363,7 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       s.fillCell("form", s.describe()?.forms[0].key as string, "이름", "나");
       await act(async () => void s.commit());
       expect(s.touched()).toBe(true);
-      s.markClean({ el: s.findButton("등록").el(), place: "", label: "저장" });
+      s.markClean({ el: s.findButton("등록").el(), place: "" });
       // 서버가 채운 시작일을 다시 읽는다.
       await act(async () => open({ ...A, name: "나", day: "2026-12-04" }));
       expect(s.touched()).toBe(false);
@@ -586,6 +657,8 @@ describe("단추가 넣은 값은 고친 값이다 — 건 열기와 가른다(1
     expect(d?.key).toBe(key);
     expect(d?.edited).toBe(true);
     expect(s.touched()).toBe(true);
+    // AI 가 누른 단추가 넣은 값은 사람 손이 아니다(재검토 2).
+    expect(handOf("t13", "상세")).toBe(false);
   }, 20_000);
 
   it("real_load_after_apply: 그 뒤 화면이 다른 건을 불러오면(단추 없이 여러 칸 바뀜) 건 키가 바뀌고 고친 것이 아니다", async () => {
@@ -614,6 +687,8 @@ describe("단추가 넣은 값은 고친 값이다 — 건 열기와 가른다(1
     expect(detail(s)?.fields.map((f) => f.value)).toEqual(["설비 번호", "EQP_NO", "설비번호"]);
     expect(detail(s)?.key).toBe(key);
     expect(s.touched()).toBe(true);
+    // 사람이 누른 값 넣는 단추(handApply)는 사람 손이다(재검토 2).
+    expect(handOf("t13", "상세")).toBe(true);
   }, 20_000);
 
   it("confirmed_write_reload_is_load: AI 가 확인받고 누른 [삭제] 뒤 화면이 다시 읽은 값은 고친 것이 아니다(fix 1)", async () => {

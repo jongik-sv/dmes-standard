@@ -28,7 +28,7 @@ export const REFUSED_LOAD_TEXT = "사용자가 거절해 이 실행에서는 조
  * 저장한 단추를 바뀐 것 없이 다시 누를 때 — 카드는 늘 띄우고 맨 위에 경고를 붙인다(13h H2 고침 1회).
  * 바뀜 신호는 등록하지 않은 편집기·여러 칸을 한 번에 바꾼 손짓·등록하지 않은 창 칸을 놓칠 수 있어 건너뛰지 않는다.
  */
-export const SAVE_AGAIN_CARD_TEXT = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [취소]를 누르세요.";
+export const SAVE_AGAIN_CARD_TEXT = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [아니요]를 누르세요.";
 /** 같은 때 AI 에게 알리는 글 — 결과 끝에 붙는다. */
 export const SAVE_AGAIN_AI_TEXT = "바뀐 칸이 보이지 않아 카드에 경고를 붙였습니다. 사람이 직접 고친 것이 없으면 다시 누르지 마세요.";
 /** 저장한 단추를 알아보는 이름 — 이름과 자리. */
@@ -36,6 +36,13 @@ const savedKey = (b: { label: string; place: string }) => `${b.label}\n${b.place
 
 /** 이 실행에서 [아니요] 를 누른 뒤의 불러오기·되돌리기 단추 — 단추 이름으로 알린다(action cancel 인 [주문 취소] 등, 13h 고침 1회 #4). */
 const REFUSED_PRESS_TEXT = (label: string) => `사용자가 거절해 [${label}]을 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`;
+
+/**
+ * 값을 넣은 뒤 확인 카드를 만들기 전에 화면이 다시 그려지기를 기다리는 한 걸음과 최대 걸음 수.
+ * 넣은 값은 화면이 다시 그린 뒤에야 목록 변경(고친 칸·●)으로 읽힌다. 카드가 두 번 같게 읽히면 멈춘다(최종 검토 2 G8).
+ */
+const CARD_SETTLE_MS = 100;
+const CARD_SETTLE_STEPS = 10;
 
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
@@ -45,6 +52,8 @@ const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettin
 
 /** 화면에만 넣는 단추([추가] 등)를 누른 뒤 결과에 붙이는 말. */
 const ONLY_SCREEN_NOTE = (label: string) => `[${label}] 는 화면에만 넣는 단추입니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.`;
+/** 확인받고 누른 단추([행삭제] 등)가 그 자리 목록에 저장 전 변경만 늘렸을 때 붙이는 말(최종 검토 2 G2). */
+const SCREEN_CHANGED_NOTE = (label: string) => `[${label}] 은 화면에서만 바꿨습니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.`;
 /** 확인 뒤 누른 단추에 완료 글을 알아보지 못했을 때 붙이는 말. 지시문(AiPanelPrompt)이 「완료 글을 알아보지 못했습니다」 를 가리킨다. */
 const UNKNOWN_DONE_NOTE = (label: string) =>
   `[${label}] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요. 목록을 다시 읽어 확인하거나 "눌렀고 완료 글은 없었다" 고 말하세요.`;
@@ -164,17 +173,20 @@ export interface CodeRunnerDeps {
    */
   aiFilled?: Map<string, Set<string>>;
   /**
-   * 이번 대화에서 확인받고 저장에 성공한 단추 — 탭 id → 단추 이름·자리. 같은 단추를 바뀐 것 없이 다시 누르면
-   * 카드를 띄우지 않고 AI 에게 알린다(13h H2). 없으면 늘 카드를 띄운다.
+   * 이번 대화에서 확인받고 누른 [저장] — 탭 id → 단추 이름·자리. 저장에 성공했거나 결과를 모를 때 기억한다.
+   * 같은 단추를 바뀐 것 없이 다시 누르면 카드는 그대로 띄우고 맨 위에 경고를 붙인다. AI 에게도 알린다(13h H2 고침 1회, 최종 검토 2 G1).
+   * 없으면 경고 없이 카드를 띄운다.
    */
   saved?: Map<string, Set<string>>;
-  /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
+  /** 사용자가 확인 카드에서 [계속] 한 단추를 눌렀다. at 은 확인한 시각. */
   onPressed?: (label: string, at: Date) => void;
   /**
    * 지금 대상 화면의 설명(JSON) — 질문 첫머리에 붙는 것과 같은 글. 폼·행을 열거나 단추를 누른 코드의 결과에 다시 붙인다(13f A2).
    * 없으면 붙이지 않는다.
    */
   describe?: () => string | null;
+  /** 기다린다 — 시험에서 바꾼다. 없으면 setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
   /** 화면을 열고 대상을 바꾼 뒤 화면 설명(JSON)을 준다. 실행이 끝나면 signal 로 멈춘다. */
   open: (pageId: string, signal: AbortSignal) => Promise<string | null>;
   /** 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다. */
@@ -443,7 +455,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 저장한 [저장] 을 바뀐 것 없이 다시 누르려 하는가 — 그렇게 보일 때만 참이다(13h H2). 참이면 카드에 경고를 붙인다(건너뛰지 않는다).
-   * 이번 대화에서 같은 탭의 같은 단추가 확인받고 저장에 성공했어야 한다 — 등록되지 않은 화면 상태(직접 그린 편집기)를 놓치지 않게.
+   * 이번 대화에서 같은 탭의 같은 단추를 확인받고 눌러 오류 없이 끝났어야 한다(저장 성공이거나 결과를 모름, 최종 검토 2 G1·R-1)
+   * — 등록되지 않은 화면 상태(직접 그린 편집기)를 놓치지 않게.
    * 폼은 자동 폼만 믿는다(화면이 준 폼은 dirty 를 늘 false 로 주기도 한다). 창이 열려 있으면 뒤 화면 폼이 설명에 오르지 않아 믿지 않는다.
    * 목록은 셀 수 있고 변경·체크가 없어야 한다.
    */
@@ -472,8 +485,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return true;
   };
 
-  /** 확인받은 저장이 성공했다 — 그 단추를 기억하고, 깨끗해진 폼·목록의 ● 표시를 지운다(저장된 값이다). */
-  const rememberSaved = (b: { label: string; place: string }) => {
+  /**
+   * 확인받고 누른 [저장] 이 오류 없이 끝났다(성공이거나 결과를 모름, 최종 검토 2 G1) — 그 단추를 기억하고, 깨끗하게 읽히는 폼·목록의 ● 표시를 지운다.
+   * 지우는 기준은 nothingToSave 와 같다. 고친 채로 읽히는 폼의 ● 는 둔다 — 그때는 다시 저장 경고도 걸리지 않는다.
+   * 결과를 모르면(unknown) 자동 폼의 ● 만 지운다 — 화면이 준 폼은 고친 것을 늘 false 로 주기도 해 깨끗하다고 믿을 수 없다(재검토 3).
+   */
+  const rememberSaved = (b: { label: string; place: string }, unknown = false) => {
     const tab = deps.targetId();
     if (deps.saved) deps.saved.set(tab, (deps.saved.get(tab) ?? new Set<string>()).add(savedKey(b)));
     const marks = deps.aiFilled?.get(tab);
@@ -484,7 +501,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const f = d?.forms.find((x) => x.gridId === gridId);
       if (f) {
         // 지금 열린 건의 표시만 — 다른 건의 표시는 그 건이 저장된 것이 아니다.
-        if (!f.edited && f.key !== null && m.startsWith(`${gridId}|${f.key}|`)) marks.delete(m);
+        if (!f.edited && f.key !== null && (!unknown || isAutoFormKey(f.key)) && m.startsWith(`${gridId}|${f.key}|`)) marks.delete(m);
         continue;
       }
       if (!d?.grids.some((g) => g.gridId === gridId)) continue;
@@ -495,6 +512,33 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 읽지 못하면 표시를 둔다 — 다음 카드에서 사람이 본다.
       }
     }
+  };
+
+  /**
+   * 단추 자리 목록(없으면 전부)의 저장 전 변경 수 — 목록마다. 읽지 못한 목록은 null 이다.
+   * 확인받은 단추가 화면에서만 바꿨는지 누르기 전후로 견준다(최종 검토 2 G2).
+   */
+  const placeChanges = (place: string): Map<string, number | null> => {
+    const grids = session.describe()?.grids ?? [];
+    const same = place ? grids.filter((g) => g.title === place || g.place === place) : [];
+    const out = new Map<string, number | null>();
+    for (const g of same.length > 0 ? same : grids) {
+      try {
+        const ch = session.gridChanges(g.gridId);
+        out.set(g.gridId, ch ? ch.inserted + ch.updated + ch.deleted : null);
+      } catch {
+        out.set(g.gridId, null);
+      }
+    }
+    return out;
+  };
+  /** 누른 뒤 어느 자리 목록의 저장 전 변경이 늘었는가 — 앞뒤 모두 읽힌 목록만 본다. */
+  const changesGrew = (before: Map<string, number | null>, place: string): boolean => {
+    for (const [gridId, n] of placeChanges(place)) {
+      const was = before.get(gridId);
+      if (n !== null && was !== undefined && was !== null && n > was) return true;
+    }
+    return false;
   };
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
@@ -685,7 +729,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 바뀐 칸이 보이지 않으면 카드에 경고를 붙이고 AI 에게도 누르기 전에 알린다(13h H2 고침 1회).
           const warning = (await nothingToSave(found)) ? SAVE_AGAIN_CARD_TEXT : undefined;
           if (warning) note.push(SAVE_AGAIN_AI_TEXT);
-          const card = await pressCard(found, why, warning);
+          let card = await pressCard(found, why, warning);
+          // 이 press 가 방금 값을 넣었으면 화면이 다시 그려져 카드가 같게 읽힐 때까지 기다린다 — 사람이 본 카드와 누르기 앞 카드가 어긋나지 않게(최종 검토 2 G8).
+          if (filling) {
+            const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+            for (let i = 0; i < CARD_SETTLE_STEPS && running && !ended.signal.aborted; i += 1) {
+              await sleep(CARD_SETTLE_MS);
+              const again = await pressCard(found, why, warning);
+              if (again === card) break;
+              card = again;
+            }
+          }
           deps.onPhase?.("confirm");
           const yes = await deps.confirm(card, ended.signal);
           deps.onPhase?.("code");
@@ -720,6 +774,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const bound = new Set(confirmed ? session.boundForms(at) : []);
         // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.
         const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
+        // 확인받은 단추가 화면에서만 바꾸는지 보려고 그 자리 목록의 변경 수를 잡아 둔다(값을 넣은 뒤다, 최종 검토 2 G2).
+        const changesBefore = confirmed && !button.label.includes("저장") ? placeChanges(at.place) : null;
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
@@ -730,14 +786,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
         const { alerts = [], ...pressResult } = pressedOut;
         const saved = pressSaved(pressResult.messages);
-        // 같은 자리에 새로 뜬 오류 글 — 성공 글이 있으면 성공이 이겨 알림 줄로만 적고, 없으면 오류 글로 AI 에게 보인다(13f 수정 2c).
-        const out = saved || alerts.length === 0 ? pressResult : { ...pressResult, messages: [...pressResult.messages, ...alerts.map((text) => ({ type: "error" as const, text }))] };
+        // 같은 자리에 새로 뜬 오류 글 — 성공 글이 있으면 성공이 이겨 알림 줄로만 적고, 없으면 AI 에게 보인다(13f 수정 2c).
+        // 「저장」 단추에서 이 글만 실패 신호이면 error 가 아니라 alert 로 보인다 — 저장됐는지 모른다(최종 검토 2 G1).
+        const alertType = button.label.includes("저장") && !pressResult.messages.some((m) => m.type === "error" || m.type === "warning") ? ("alert" as const) : ("error" as const);
+        const out = saved || alerts.length === 0 ? pressResult : { ...pressResult, messages: [...pressResult.messages, ...alerts.map((text) => ({ type: alertType, text }))] };
         if (saved && alerts.length > 0) note.push(`[${button.label}] 뒤 같은 자리에 알림 글이 있었지만 성공 글이 있어 오류로 보지 않았습니다: ${alerts.join(" / ")}`);
         // 「저장」 단추는 자리 오류 글만으로는 실패로 단정하지 않는다 — 저장됐는지 모른다고 보고 다시 누르지 않게 한다(13f 수정 2d, 13d).
         const failed = pressResult.messages.some((m) => m.type === "error" || m.type === "warning") || (alerts.length > 0 && !saved && !button.label.includes("저장"));
-        // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
-        // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
-        if (confirmed && saved) session.markClean(at);
+        // 확인받은 단추가 성공 글로 끝났으면 그 단추에 묶인 폼의 값은 그 단추가 쓴 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
+        // 이름에 「저장」 이 없는 [역할그룹등록] 은 AI 만 고친 폼만이다(aiOnly) — 사람이 손으로 고친 값은 그 단추가 저장하지 않았을 수 있다(최종 검토 2 G9 좁힘).
+        // 결과를 모르면 부르지 않는다.
+        if (confirmed && saved) session.markClean(at, button.label.includes("저장") ? undefined : { aiOnly: true });
         if (confirmed && saved && button.label.includes("저장")) rememberSaved(at);
         if (saved && confirmed) {
           // 이 실행에서 넣은 칸 — 확인된 것만 저장됐다고 고쳐 쓴다. 나머지는 「저장 안 됨」 그대로(fix2).
@@ -757,10 +816,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             }
           }
         } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
+        // 완료 글 없이 그 자리 목록에 저장 전 변경만 늘었다([행삭제] 등) — 화면에서만 바꾼 것이다. 다시 조회하면 사라진다.
+        else if (!saved && !failed && changesBefore && changesGrew(changesBefore, at.place)) note.push(SCREEN_CHANGED_NOTE(button.label));
         else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) {
           // 저장 단추면 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
-          // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(markClean 과 같은 규칙).
+          // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(savedClaim 과 같은 규칙).
           if (button.label.includes("저장")) {
+            // 됐을 수도 있다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙이게 단추를 기억한다. 깨끗하게 읽히는 폼의 ● 도 지운다(최종 검토 2 G1, Haiku-6 R-1).
+            rememberSaved(at, true);
             for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
             pressedFills += unsavedFills.reduce((sum, f) => sum + f.n, 0);
             unsavedFills.length = 0;
@@ -799,17 +862,18 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 확인받은 단추가 성공한 뒤 「저장됐다」 고 말해도 되는 칸을 떼어 내고 그 수를 돌려준다(남은 칸은 cells 에 남는다).
-   * 이름에 「저장」 이 든 단추만(markClean 과 같은 규칙). 폼 칸은 그 폼이 누른 뒤 고친 것이 없을 때(사라졌으면 단추에 묶인 폼일 때),
+   * 이름에 「저장」 이 든 단추만(성공한 [역할그룹등록] 은 폼을 깨끗하게 하지만 넣은 칸을 저장했다고 하지는 않는다). 폼 칸은 그 폼이 누른 뒤 고친 것이 없을 때(사라졌으면 단추에 묶인 폼일 때),
    * 목록 칸은 그 목록에 저장 전 변경이 없다고 읽혔을 때만이다(읽지 못하면 말하지 않는다).
    */
   const savedClaim = (label: string, bound: ReadonlySet<string>) => {
     if (!label.includes("저장")) return () => 0;
     // 폼은 묶음마다 본다 — 다른 폼이 고친 채라고 이 폼 칸을 「저장 안 됨」 이라 하지 않는다(13h H3c, #35b).
-    // 남은 폼은 고친 것이 없을 때, 사라진 폼(닫힌 창)은 누른 단추에 묶인 폼일 때만 저장됐다고 한다.
+    // 누른 단추에 묶인 폼만 — 남은 폼은 고친 것이 없을 때, 사라진 폼(닫힌 창)은 그대로 저장됐다고 한다.
+    // 묶이지 않은 폼은 다시 불러와 깨끗해 보여도 이 단추가 저장한 것이 아니다(최종 검토 2 G5).
     const forms = session.describe()?.forms ?? [];
     const formClean = (gridId: string) => {
       const f = forms.find((x) => x.gridId === gridId);
-      return f ? !f.edited : bound.has(gridId);
+      return bound.has(gridId) && (!f || !f.edited);
     };
     const gridClean = (gridId: string) => {
       try {

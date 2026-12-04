@@ -8,7 +8,7 @@ type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
 const button = (label: string, kind: ScreenAction["kind"], place = ""): ScreenAction => ({ id: `id-${label}`, label, place, kind, startsNew: false, disabled: false, el: () => null, run: () => undefined });
 
-function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription; around?: string[] } = {}) {
+function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; hand?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription; around?: string[] } = {}) {
   const ctl = new AbortController();
   const log: string[] = [];
   let reserved = 0;
@@ -32,8 +32,9 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     dropRows: vi.fn(async () => ({ rowCount: 2 })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => touched,
-    // 고친 폼은 「컬럼 상세」 자리에 있다 — 그 자리의 단추만 폼을 깨끗하게 한다(자리 판정은 shared 세션 몫).
-    markClean: vi.fn((b: { el: HTMLElement | null; place: string; label: string }) => void (b.place === "컬럼 상세" && b.label.includes("저장") && (touched = false))),
+    // 고친 폼은 「컬럼 상세」 자리에 있다 — 그 자리의 단추만 폼을 깨끗하게 한다(자리 판정은 shared 세션 몫). 부를지는 code-runner 가 정한다.
+    // aiOnly 면 사람이 손으로 고친 폼(over.hand)은 그대로 둔다 — shared 세션 규칙.
+    markClean: vi.fn((b: { el: HTMLElement | null; place: string }, opts?: { aiOnly?: boolean }) => void (b.place === "컬럼 상세" && !(opts?.aiOnly && over.hand) && (touched = false))),
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
     searchMenu: vi.fn(async () => ({ opened: true })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
@@ -92,6 +93,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     onPressed: vi.fn(),
     onStatus: vi.fn(),
     onChanges: vi.fn(),
+    sleep: vi.fn(async () => undefined),
   };
   return { deps, session, ctl, h, log, entryNow: () => getEntry(), setEdited: (n: number) => void (edited = n) };
 }
@@ -444,20 +446,38 @@ describe("runScreenCode", () => {
     }, { touched: true, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "보유 역할그룹")] });
     h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "info", text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] }));
     await runScreenCode("x", h.deps);
-    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "보유 역할그룹", label: "역할그룹등록" });
+    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "보유 역할그룹", label: "역할그룹등록" }, { aiOnly: true });
     expect(h.deps.confirm).toHaveBeenCalledTimes(2);
     expect(h.deps.confirm).toHaveBeenLastCalledWith(expect.stringContaining("입력 폼에 저장하지 않은 값"), expect.anything());
   });
 
-  it("same_place_non_save_keeps_touched: 같은 자리라도 이름에 「저장」이 없는 단추는 폼을 깨끗하게 하지 않는다", async () => {
+  it("same_place_non_save_success_marks_clean: 같은 자리의 [역할그룹등록] 이 성공 글로 끝나면 AI 만 고친 묶인 폼을 깨끗함으로 보고 다음 openRow 에서 묻지 않는다. 사람이 손으로 고쳤거나 결과를 모르면 그대로 묻는다(최종 검토 2 G9 좁힘, Haiku-6 R-3)", async () => {
+    const ok = [{ type: "info" as const, text: "역할그룹이 1건 저장 되었습니다." }];
+    for (const [messages, hand, asks] of [
+      [ok, false, 1],
+      [ok, true, 2],
+      [[], false, 2],
+    ] as const) {
+      const h = harness(async (call) => {
+        await call("press", ["역할그룹등록"]);
+        return call("openRow", ["main", "2"]);
+      }, { touched: true, hand, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "컬럼 상세")] });
+      h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [...messages], waited: 30, forms: [], grids: [] }));
+      await runScreenCode("x", h.deps);
+      expect(h.deps.confirm, `hand=${hand} messages=${messages.length}`).toHaveBeenCalledTimes(asks);
+      if (messages.length > 0) expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "컬럼 상세", label: "역할그룹등록" }, { aiOnly: true });
+      else expect(h.session.markClean).not.toHaveBeenCalled();
+    }
+  });
+
+  it("save_marks_clean_even_hand_edit: [저장] 이 성공하면 사람이 손으로 고친 폼도 깨끗함으로 본다 — 그 값을 저장했다(최종 검토 2 G9 좁힘)", async () => {
     const h = harness(async (call) => {
-      await call("press", ["역할그룹등록"]);
+      await call("press", ["저장"]);
       return call("openRow", ["main", "2"]);
-    }, { touched: true, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "컬럼 상세")] });
-    h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "info", text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] }));
+    }, { touched: true, hand: true });
     await runScreenCode("x", h.deps);
-    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "컬럼 상세", label: "역할그룹등록" });
-    expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "컬럼 상세", label: "저장" }, undefined);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
   });
 
   it("saved_text_negative: 저장하지 못했다는 글은 성공으로 보지 않는다", () => {
@@ -685,6 +705,9 @@ describe("단추 누르기", () => {
     trees: [],
   };
 
+  /** 「컬럼 상세」 자리 단추에 그 제목의 폼(form)이 묶인다 — 세션 규칙(제목이 자리와 같은 폼)을 흉내 낸다. */
+  const bindDetail = (h: ReturnType<typeof harness>) => h.session.boundForms.mockImplementation(({ place }) => (place === "컬럼 상세" ? ["form"] : []));
+
   it("press_direct_does_not_ask: 바로 누르는 단추는 묻지 않고 누른다", async () => {
     const h = harness(async (call) => call("press", ["조회"]));
     const r = await runScreenCode("x", h.deps);
@@ -695,7 +718,7 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).not.toHaveBeenCalled();
   });
 
-  it("press_confirm_asks_then_presses: 확인 카드에서 [확인] 뒤 다시 찾아 누르고, 같은 탭이 보이는 동안만 확인 창 답을 허락한다", async () => {
+  it("press_confirm_asks_then_presses: 확인 카드에서 [계속] 뒤 다시 찾아 누르고, 같은 탭이 보이는 동안만 확인 창 답을 허락한다", async () => {
     const h = harness(async (call) => call("press", ["저장", { why: "새 컬럼을\n저장합니다" }]), { describe: detail });
     h.deps.aiFilled?.set("t1", new Set(["form|신규|logical"]));
     const valid: boolean[] = [];
@@ -725,7 +748,7 @@ describe("단추 누르기", () => {
   });
 
   describe("save_again_warning (13h H2, 고침 1회)", () => {
-    const WARN = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [취소]를 누르세요.";
+    const WARN = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [아니요]를 누르세요.";
     const AI_WARN = "바뀐 칸이 보이지 않아 카드에 경고를 붙였습니다. 사람이 직접 고친 것이 없으면 다시 누르지 마세요.";
     const warned = (h: ReturnType<typeof harness>, i: number) => confirmText(h, i).split("\n")[1] === WARN;
     const zero = { cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 };
@@ -776,6 +799,130 @@ describe("단추 누르기", () => {
       const after = await runScreenCode("x", h.deps);
       expect(warned(h, 0)).toBe(false);
       expect(after.content).not.toContain(AI_WARN);
+    });
+
+    /**
+     * 실제 흐름(Haiku-6 #10) — 첫 실행은 AI 가 폼에 값을 넣고 [저장], 다음 실행은 [저장] 만. 넣은 칸에 ● 가 붙는다.
+     * after 는 누른 뒤 폼이 고친 채로 읽히는가(용어 관리는 저장 뒤 다시 조회해 깨끗해진다).
+     */
+    const fillThenSave = (result: { messages: ScreenPressResult["messages"]; alerts?: string[] }, after: { edited: boolean } = { edited: false }) => {
+      let edited = false;
+      let runs = 0;
+      const h = setup(async (call) => (runs++ === 0 && (await call("fillCell", ["form", "입력", "표기", "새 용어"])), call("press", ["저장"])), () => term(edited));
+      const commit = h.session.commit.getMockImplementation();
+      h.session.commit.mockImplementation(() => {
+        const out = commit?.() ?? { applied: [], skipped: [] };
+        edited = true;
+        return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "입력", column: "표기" })) };
+      });
+      h.session.pressButton.mockImplementation(async (b) => {
+        h.log.push(`press:${b.label}`);
+        edited = after.edited;
+        if (!after.edited) h.setEdited(0);
+        return { pressed: true, messages: [...result.messages], ...(result.alerts ? { alerts: result.alerts } : {}), waited: 400, forms: [], grids: [] };
+      });
+      return h;
+    };
+
+    it("alert_only_save_arms_warning: AI 가 넣고 누른 [저장] 에 자리 알림만 떴고(결과 모름) 폼이 깨끗해졌으면, 다시 누를 때 카드에 경고가 붙는다(최종 검토 2 G1)", async () => {
+      const h = fillThenSave({ messages: [], alerts: ["적용 시작 일시를 입력하세요"] });
+      const first = await runScreenCode("x", h.deps);
+      expect(first.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+      expect(confirmText(h, 0)).toContain("●");
+      expect(warned(h, 0)).toBe(false);
+      h.deps.turn = newTurnState();
+      const r = await runScreenCode("x", h.deps);
+      expect(warned(h, 1)).toBe(true);
+      expect(r.content).toContain(AI_WARN);
+    });
+
+    it("silent_save_arms_warning: AI 가 넣고 누른 [저장] 이 아무 글도 없어도(용어 관리처럼 성공 글을 띄우지 않는 화면) 다시 누르면 카드에 경고가 붙는다. 오류 글이 있으면 걸지 않는다(최종 검토 2 G1 넓힘, Haiku-6 R-1)", async () => {
+      for (const [messages, warns] of [
+        [[], true],
+        [[{ type: "info" as const, text: "입력 내용을 확인하세요" }], true],
+        [[{ type: "error" as const, text: "저장하지 못했습니다" }], false],
+      ] as const) {
+        const h = fillThenSave({ messages: [...messages] });
+        await runScreenCode("x", h.deps);
+        h.deps.turn = newTurnState();
+        await runScreenCode("x", h.deps);
+        expect(warned(h, 1), JSON.stringify(messages)).toBe(warns);
+      }
+    });
+
+    it("unknown_save_marks: 결과를 모르는 [저장] 뒤 폼이 깨끗하게 읽히면 ● 를 지우고, 고친 채면 ● 를 두고 경고도 없다(최종 검토 2 G1, Haiku-6 R-1)", async () => {
+      const clean = fillThenSave({ messages: [] });
+      await runScreenCode("x", clean.deps);
+      expect(clean.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(false);
+      expect(clean.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+      const dirty = fillThenSave({ messages: [] }, { edited: true });
+      await runScreenCode("x", dirty.deps);
+      expect(dirty.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(true);
+      dirty.deps.turn = newTurnState();
+      await runScreenCode("x", dirty.deps);
+      expect(warned(dirty, 1)).toBe(false);
+    });
+
+    it("unknown_save_keeps_screen_form_marks: 결과를 모르는 [저장] 은 자동 폼이 아닌 폼(화면이 준 폼 — 고친 것을 믿을 수 없음)의 ● 를 지우지 않는다. 성공이면 지운다(재검토 3)", async () => {
+      const screenForm = (): ScreenDescription => ({ ...term(), forms: [{ ...term().forms[0], key: "N001" }] });
+      for (const [messages, kept] of [
+        [[], true],
+        [[{ type: "success" as const, text: "1건 저장 되었습니다." }], false],
+      ] as const) {
+        const h = setup(async (call) => call("press", ["저장"]), screenForm);
+        h.deps.aiFilled?.set("t1", new Set(["form|N001|표기"]));
+        h.session.pressButton.mockImplementation(async () => ({ pressed: true, messages: [...messages], waited: 400, forms: [], grids: [] }));
+        await runScreenCode("x", h.deps);
+        expect(h.deps.aiFilled?.get("t1")?.has("form|N001|표기"), JSON.stringify(messages)).toBe(kept);
+        expect(h.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+      }
+    });
+
+    /**
+     * G9 + R-1 차례(재검토 7) — 정한 동작:
+     * 1) AI 만 넣은 폼에 [역할그룹등록] 이 성공하면 폼은 깨끗해지고(aiOnly markClean) ● 는 남는다 — ● 는 저장 단추만 지운다.
+     *    그래서 뒤의 [저장] 카드에는 그 칸이 ● 로 실려 사람이 AI 값을 본다.
+     * 2) 그 뒤 결과를 모르는 [저장] 은 단추를 기억하고, 깨끗하게 읽히는 자동 폼의 ● 를 지운다.
+     * 3) 바뀐 것 없이 [저장] 을 또 누르면 카드에 경고가 붙는다.
+     */
+    it("register_then_unknown_save: AI 만 넣은 폼 → [역할그룹등록] 성공 → 결과 모르는 [저장] → 다시 [저장] 의 ● 와 경고(재검토 7)", async () => {
+      let edited = false;
+      const steps = [
+        async (call: RunInSandboxOptions["call"]) => (await call("fillCell", ["form", "입력", "표기", "새 용어"]), call("press", ["역할그룹등록"])),
+        async (call: RunInSandboxOptions["call"]) => call("press", ["저장"]),
+        async (call: RunInSandboxOptions["call"]) => call("press", ["저장"]),
+      ];
+      let run = 0;
+      const h = harness(async (call) => steps[run++](call), { buttons: [button("저장", "confirm"), button("역할그룹등록", "confirm", "용어 상세")] });
+      h.session.describe.mockImplementation(() => term(edited));
+      h.session.gridChanges.mockImplementation(() => zero);
+      h.session.rows.mockImplementation(async () => ({ rows: [{ TERM_ID: "T1", TERM_NM: "시험로" }], hidden: 0, limited: false }));
+      h.deps.saved = new Map();
+      const commit = h.session.commit.getMockImplementation();
+      h.session.commit.mockImplementation(() => {
+        const out = commit?.() ?? { applied: [], skipped: [] };
+        edited = true;
+        return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "입력", column: "표기" })) };
+      });
+      // 세션 규칙 흉내 — aiOnly 여도 사람 손이 없으면 깨끗해진다.
+      h.session.markClean.mockImplementation(() => void ((edited = false), h.setEdited(0)));
+      const ok = { pressed: true as const, messages: [{ type: "info" as const, text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] };
+      const silent = { pressed: true as const, messages: [], waited: 10_000, forms: [], grids: [] };
+      h.session.pressButton.mockImplementationOnce(async () => ok).mockImplementation(async () => silent);
+      await runScreenCode("x", h.deps);
+      expect(h.session.markClean).toHaveBeenCalledWith(expect.objectContaining({ label: "역할그룹등록" }), { aiOnly: true });
+      expect(edited).toBe(false);
+      expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(true);
+      expect(h.deps.saved?.get("t1")?.size ?? 0).toBe(0);
+      await runScreenCode("y", h.deps);
+      // 뒤 [저장] 카드에는 AI 가 넣은 칸이 ● 로 실렸다.
+      expect(confirmText(h, 1)).toContain("●");
+      expect(warned(h, 1)).toBe(false);
+      expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(false);
+      expect(h.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+      h.deps.turn = newTurnState();
+      await runScreenCode("z", h.deps);
+      expect(warned(h, 2)).toBe(true);
     });
 
     it("ai_fill_after_save_no_warning: 저장 뒤 AI 가 칸을 넣으면 경고가 없다 — 저장 전 ● 는 저장되면 지운다", async () => {
@@ -1525,6 +1672,7 @@ describe("단추 누르기", () => {
       return call("press", ["저장"]);
     });
     h.session.describe.mockImplementation(() => (h.log.includes("commit:1") ? detail : null));
+    bindDetail(h);
     const commit = h.session.commit.getMockImplementation();
     h.session.commit.mockImplementationOnce(() => {
       const out = commit?.() ?? { applied: [], skipped: [] };
@@ -1637,7 +1785,9 @@ describe("단추 누르기", () => {
     pressWith(save);
     const r = await runScreenCode("x", save.deps);
     const value = JSON.parse(r.content.split("\n")[0]) as { messages: { type: string; text: string }[] };
-    expect(value.messages).toEqual([{ type: "error", text: "적용 시작 일시를 입력하세요" }]);
+    // 「저장」 단추의 자리 알림은 실패 신호가 아니다 — error 가 아닌 alert 로 보인다(최종 검토 2 G1).
+    expect(value.messages).toEqual([{ type: "alert", text: "적용 시작 일시를 입력하세요" }]);
+    expect(value.messages.some((m) => m.type === "error")).toBe(false);
     expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요.");
     expect(r.content).toContain("칸 1개를 넣은 뒤 [저장] 을 눌렀습니다(완료 글 없음).");
     // 저장 단추가 아니면 오류 글뿐이다 — 「됐을 수도 있음」 이라 하지 않는다.
@@ -1658,6 +1808,77 @@ describe("단추 누르기", () => {
     expect(r.content).not.toContain("저장 안 됨");
     expect(r.content).toContain("칸 1개를 넣은 뒤 [저장] 을 눌렀습니다(완료 글 없음).");
     expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+  });
+
+  it("dialog_fill_then_save_card_settles: 창 목록에 칸 3개를 넣고 같은 실행에서 [저장] 하면 화면이 다시 그려진 뒤 카드를 만든다 — 첫 카드에 고친 칸 3줄과 ● 가 있고 [계속] 뒤 그대로 누른다(최종 검토 2 G8, Haiku-6 R-2)", async () => {
+    const cols = ["MENU_ID", "MENU_SEQ", "MENU_NM"];
+    const dialog: ScreenDescription = {
+      ...detail,
+      forms: [],
+      grids: [{ gridId: "modal-menuField", title: "메뉴 필드", place: "메뉴 필드 관리", rowKey: "__rowId", rowCount: 18, columns: cols.map((key) => ({ key, label: key, editable: true })), canFill: true, canReorder: false }],
+    };
+    const h = harness(
+      async (call) => {
+        await call("fillCell", ["modal-menuField", "__new_1", "MENU_ID", "TEST_FLD_A"]);
+        await call("fillCell", ["modal-menuField", "__new_1", "MENU_SEQ", "900"]);
+        await call("fillCell", ["modal-menuField", "__new_1", "MENU_NM", "시험 필드"]);
+        return call("press", ["저장"]);
+      },
+      { buttons: [button("저장", "confirm", "메뉴 필드 관리")], describe: dialog },
+    );
+    // 넣은 값은 화면이 다시 그려진 뒤(한 번 기다린 뒤)에야 목록 변경으로 읽힌다.
+    let committed = false;
+    let drawn = false;
+    h.deps.sleep = vi.fn(async () => void (committed && (drawn = true)));
+    const values = ["TEST_FLD_A", "900", "시험 필드"];
+    h.session.commit.mockImplementation(() => {
+      committed = true;
+      return { applied: cols.map((column, i) => ({ gridId: "modal-menuField", rowKey: "__new_1", column, columnLabel: column, before: "", after: values[i] }) as ScreenCellChange), skipped: [] };
+    });
+    h.session.gridChanges.mockImplementation(() => ({ cellRows: drawn ? 1 : 0, inserted: 1, updated: 0, deleted: 0, hidden: 0 }));
+    h.session.rows.mockImplementation(async () => ({
+      rows: [{ __key: "__new_1", __rowId: "", __status: "inserted", ...(drawn ? { MENU_ID: "TEST_FLD_A", MENU_SEQ: "900", MENU_NM: "시험 필드", __edited: cols } : {}) }],
+      hidden: 0,
+      limited: false,
+    }));
+    const r = await runScreenCode("x", h.deps);
+    const card = confirmText(h);
+    expect(card).toContain("MENU_ID: TEST_FLD_A ●");
+    expect(card).toContain("MENU_SEQ: 900 ●");
+    expect(card).toContain("MENU_NM: 시험 필드 ●");
+    expect(r.content).not.toContain("확인 뒤 화면이 바뀌어 누르지 않았습니다");
+    expect(h.log).toContain("press:저장");
+  });
+
+  it("screen_only_row_delete: 확인받은 [행삭제] 뒤 그 자리 목록에 저장 전 변경이 늘면 「화면에서만 바꿨습니다」 로 알린다. 「완료 글을 알아보지 못했습니다」 는 붙이지 않는다(최종 검토 2 G2)", async () => {
+    const list: ScreenDescription = {
+      ...detail,
+      forms: [],
+      grids: [{ gridId: "users", title: "사용자 목록", rowKey: "USER_ID", rowCount: 2, columns: [{ key: "USER_NM", label: "이름", editable: false }], canFill: true, canReorder: false }],
+    };
+    const NOTE = "[행삭제] 은 화면에서만 바꿨습니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.";
+    const run = async (after: (pressed: boolean) => ScreenGridChanges | null | "throw") => {
+      let pressed = false;
+      const h = harness(async (call) => call("press", ["행삭제"]), { buttons: [button("행삭제", "confirm", "사용자 목록")], describe: list });
+      h.session.gridChanges.mockImplementation(() => {
+        const ch = after(pressed);
+        if (ch === "throw") throw new Error("못 읽음");
+        return ch;
+      });
+      h.session.rows.mockImplementation(async () => ({ rows: [{ USER_ID: "U1", USER_NM: "가" }], hidden: 0, limited: false }));
+      h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), (pressed = true), { pressed: true, messages: [], waited: 10_000, forms: [], grids: [] }));
+      return runScreenCode("x", h.deps);
+    };
+    const zero = { cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 };
+    const r = await run((p) => (p ? { ...zero, deleted: 1 } : zero));
+    expect(r.content).toContain(NOTE);
+    expect(r.content).not.toContain("완료 글을 알아보지 못했습니다");
+    // 변경이 늘지 않았거나 읽지 못하면 그대로 「완료 글을 알아보지 못했습니다」.
+    for (const after of [() => zero, (p: boolean) => (p ? ("throw" as const) : zero)]) {
+      const same = await run(after);
+      expect(same.content).not.toContain(NOTE);
+      expect(same.content).toContain("[행삭제] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+    }
   });
 
   it("unknown_done_non_save_keeps_unsaved: 이름에 「저장」 이 없는 확인 단추는 완료 글이 없어도 「저장 안 됨」 줄을 그대로 둔다(fix1 Z2)", async () => {
@@ -1757,6 +1978,27 @@ describe("단추 누르기", () => {
     expect(r2.done).toBe("칸 1개 넣음(저장 안 됨) · [저장 실행] 누름");
   });
 
+  it("unbound_form_no_saved_claim: 누른 [저장] 에 묶이지 않은 폼은 저장 뒤 고친 것이 없어 보여도(다시 불러옴) 저장됐다고 하지 않는다(최종 검토 2 G5)", async () => {
+    const formDesc = { gridId: "form", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "이름", label: "이름", editable: true, value: "", type: "text" as const }] };
+    const make = (bound: string[]) => {
+      const h = harness(async (call) => (await call("fillCell", ["form", "입력", "이름", "시험"]), call("press", ["저장"])), { buttons: [button("저장", "confirm", "목록")] });
+      h.session.describe.mockImplementation(() => ({ ...detail, forms: [formDesc] }));
+      h.session.boundForms.mockImplementation(() => bound);
+      const commit = h.session.commit.getMockImplementation();
+      h.session.commit.mockImplementation(() => {
+        const out = commit?.() ?? { applied: [], skipped: [] };
+        return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "입력", column: "이름" })) };
+      });
+      return h;
+    };
+    const r = await runScreenCode("x", make([]).deps);
+    expect(r.content).toContain("칸 1개를 바꿨습니다(저장 안 됨).");
+    expect(r.done).toBe("칸 1개 넣음(저장 안 됨) · [저장] 누름");
+    // 묶인 폼이면 저장됐다고 한다.
+    const ok = await runScreenCode("x", make(["form"]).deps);
+    expect(ok.done).toBe("칸 1개 넣음(저장됨) · [저장] 누름");
+  });
+
   it("header_save_bound_by_session: 머리 [저장] 이 성공하고 상세 폼이 사라지면 「저장됨」 — 묶인 폼은 세션의 markClean 규칙으로 고른다(13h 고침 1회 #2)", async () => {
     let open = true;
     const formDesc = { gridId: "form", title: "상세 정보", key: "입력", canNew: false, edited: true, fields: [{ key: "이름", label: "이름", editable: true, value: "", type: "text" }] };
@@ -1802,8 +2044,9 @@ describe("단추 누르기", () => {
     expect(r2.done).toBe("칸 1개 넣음(저장됨) · [저장] 누름");
   });
 
-  /** 넣은 칸을 폼(form)이 받았다고 돌려준다. */
+  /** 넣은 칸을 폼(form)이 받았다고 돌려준다. 그 폼은 「컬럼 상세」 자리 단추에 묶인다. */
   const commitsToForm = (h: ReturnType<typeof harness>) => {
+    bindDetail(h);
     const commit = h.session.commit.getMockImplementation();
     h.session.commit.mockImplementation(() => {
       const out = commit?.() ?? { applied: [], skipped: [] };

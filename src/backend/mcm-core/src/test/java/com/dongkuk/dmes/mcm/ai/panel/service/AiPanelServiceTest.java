@@ -21,6 +21,8 @@ import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTool;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmToolCall;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -178,8 +180,12 @@ class AiPanelServiceTest {
     void promptGuardsSaveSteps() {
         assertThat(AiPanelPrompt.SYSTEM).contains("저장 전에 필수(*) 칸이 모두 찼는지 화면 설명의 forms 칸 required 로 본다", "다만 사용자가 값을 말했으면 그대로 넣는다",
                 "빈 필수 칸이 있으면 먼저 채우거나 사용자에게 묻는다",
-                "삭제·실행 뒤 완료 글이 없으면 목록을 다시 조회해 결과를 확인하고 말한다",
-                "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다");
+                // 조회하면 화면에서만 지운 행이 되살아나고 값을 잃는 카드가 뜬다 — rows() 로 다시 읽는다(최종 검토 2 G2).
+                "삭제·실행 뒤 완료 글이 없으면 조회(search)하지 말고 rows() 로 목록을 다시 읽어 결과를 확인하고 말한다",
+                // 화면에서만 지운 행은 저장 전이라 목록에 남아 보일 수 있다(재검토 4).
+                "행이 남아 있어도 실패라고 단정하지 않는다",
+                "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다")
+                .doesNotContain("목록을 다시 조회해 결과를 확인하고 말한다");
     }
 
     @Test
@@ -202,8 +208,8 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("마지막 한 번 — 「한 일 / 못 한 일」 로 답하라는 지시를 더하고, 그래도 도구를 부르면 빈 답 대신 한 일·못 한 일 글로 끝낸다")
-    void lastStepAlwaysEndsWithSummary() {
+    @DisplayName("마지막 한 번 — 「한 일 / 못 한 일」 로 답하라는 지시를 더한다. 그래도 도구를 부르면 그대로 돌려준다 — 마지막 답은 브라우저가 맡는다(최종 검토 2 G6)")
+    void lastStepAddsNoteAndPassesToolCalls() {
         llm.then(new LlmReply("", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
 
         Map<String, Object> r = step(lastStepMessages());
@@ -212,8 +218,9 @@ class AiPanelServiceTest {
             assertThat(c.systemPrompt()).startsWith(AiPanelPrompt.SYSTEM).contains("한 일", "못 한 일");
             assertThat(c.systemPrompt()).isNotEqualTo(AiPanelPrompt.SYSTEM);
         });
-        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
-        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+        // 브라우저는 마지막 호출의 도구 호출을 실행하지 않고 자기가 기록한 「여기까지 한 일」 로 답한다.
+        assertThat(r).containsEntry("finish", "tool").containsEntry("text", "");
+        assertThat((List<?>) r.get("toolCalls")).hasSize(1);
     }
 
     @Test
@@ -223,21 +230,39 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("마지막 한 번 — 글과 도구 호출이 같이 오면 글(약속처럼 읽힘) 뒤에 한도 안내를 붙인다")
-    void lastStepTextWithToolCallGetsFallbackAppended() {
+    @DisplayName("마지막 한 번 — 글과 도구 호출이 같이 와도 글을 바꾸지 않는다(브라우저가 「실행 안 됨」 으로 싣는다, 최종 검토 2 G6)")
+    void lastStepTextWithToolCallUnchanged() {
         llm.then(new LlmReply("저장하겠습니다", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
         Map<String, Object> r = step(lastStepMessages());
-        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
-        assertThat((String) r.get("text")).startsWith("저장하겠습니다").endsWith(AiPanelService.LAST_CALL_FALLBACK);
+        assertThat(r).containsEntry("finish", "tool").containsEntry("text", "저장하겠습니다");
     }
 
     @Test
-    @DisplayName("마지막 한 번 — 글 답이 비어도 오류가 아니라 한 일·못 한 일 글을 돌려준다")
-    void lastStepBlankTextGetsSummary() {
+    @DisplayName("마지막 한 번 — 글 답이 비어도 오류가 아니다. 빈 글 그대로 돌려주고 브라우저가 한 일·못 한 일로 답한다(최종 검토 2 G6)")
+    void lastStepBlankTextPassesThrough() {
         llm.then(LlmReply.ofText(""));
         Map<String, Object> r = step(lastStepMessages());
-        assertThat(r).containsEntry("finish", "stop");
-        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+        assertThat(r).containsEntry("finish", "stop").containsEntry("text", "");
+    }
+
+    @Test
+    @DisplayName("상한 — 브라우저 MAX_STEPS(types.ts)와 서버 MAX_CALLS_PER_TURN 이 같다. 다르면 마지막 답을 맡는 층이 어긋난다(재검토 6)")
+    void clientMaxStepsMatchesServerLimit() throws Exception {
+        Path types = Path.of("../../frontend/m-mcm/lib/ai-panel/types.ts");
+        assertThat(Files.exists(types)).as(types.toAbsolutePath() + " 가 없다").isTrue();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("export const MAX_STEPS = (\\d+);").matcher(Files.readString(types));
+        assertThat(m.find()).as("types.ts 에 MAX_STEPS 가 없다").isTrue();
+        assertThat(Integer.parseInt(m.group(1))).isEqualTo(AiPanelService.MAX_CALLS_PER_TURN);
+    }
+
+    @Test
+    @DisplayName("상한 — 한 질문에서 16번 부른 뒤의 요청은 AI 를 부르지 않고 거절한다(서버의 굳은 상한)")
+    void callsBeyondLimitRejected() {
+        List<Map<String, Object>> messages = new ArrayList<>(lastStepMessages());
+        messages.addAll(round("c-last", "run_code", true));
+        assertThatThrownBy(() -> step(messages)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("한 질문에 AI 를 16번까지 부를 수 있습니다");
+        assertThat(llm.calls()).isEmpty();
     }
 
     @Test
@@ -708,7 +733,10 @@ class AiPanelServiceTest {
         assertThat(AiPanelPrompt.SYSTEM).contains("screen.buttons(", "screen.press(", "screen.addRow(", "작업 순서")
                 .doesNotContain("직접 눌러야 한다고", "입력 폼(forms)이 있으면 채우고, 없으면 사용자가 누를 곳을", "화면 설명에는 단추가 들어 있지 않다");
         assertThat(AiPanelPrompt.SYSTEM).contains("저장 단추를 screen.press 로 누른다", "단추 목록은 screen.buttons()");
-        assertThat(AiPanelPrompt.SYSTEM).contains("여러 단계 일은 먼저 help read 로 그 화면의 「작업 순서」 절을 읽고 그대로 따른다");
+        // 도움말 먼저 읽기 규칙은 하나로 합쳤다(최종 검토 2 G7).
+        assertThat(AiPanelPrompt.SYSTEM).contains("여러 단계 일이거나 화면의 데이터를 바꾸라는 말이면 어떤 말로 시켰든 먼저 그 화면의 도움말을 본다",
+                        "그 순서를 그대로 따른다. 건너뛰거나 다른 단추로 바꾸지 않고, 단계마다 결과를 보고 다음 단계로 간다")
+                .doesNotContain("여러 단계 일은 먼저 help read 로");
     }
 
     @Test
@@ -744,18 +772,24 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("지시문 — 저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다(13h H2 고침 1회)")
+    @DisplayName("지시문 — 확인받고 눌린 단추(저장·삭제·확정·등록 등)는 다시 시키지 않는 한 또 누르지 않는다. 다시 누르지 말라는 말은 한 규칙에만 있다(13h H2 고침 1회, 최종 검토 2 G7)")
     void prompt_no_save_again() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다");
+        assertThat(AiPanelPrompt.SYSTEM)
+                // 같은 건·행·값에만 — 행 A·B 를 지워 달라면 행마다 누른다(재검토 1).
+                .contains("같은 건·행·값에 대해 확인받고 눌린 단추(저장·삭제·확정·등록·실행 등)는 사용자가 다시 시키지 않는 한 또 누르지 않는다. 이미 저장했을 때, 「완료 글을 알아보지 못했습니다」 가 있을 때, 코드가 오류로 끝났을 때 모두 그렇다.",
+                        "다른 건·행에 하라는 부탁(행 A·B 삭제 등)이면 건·행마다 누른다",
+                        "결과가 「화면이 바뀌어 멈췄습니다」 이면")
+                .doesNotContain("- 확인받고 눌린 단추(", "저장을 이미 했으면", "같은 단추를 다시 누르지 않는다", "단, 눌린 저장·삭제·실행 단추는 다시 누르지 않는다", "같은 단추를 곧바로 다시 누르지 않는다");
     }
 
     @Test
     @DisplayName("지시문 — rows() 의 행마다 __key 가 있고 그 값을 openRow·checkRows 등에 쓴다(13h H5)")
     void prompt_rows_always_carry_key() {
         assertThat(AiPanelPrompt.SYSTEM)
-                .contains("행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다)",
+                // 세션이 키 칸이 빈 행에는 __key 를 달지 못할 수 있다 — 「행마다」 라고 하지 않는다(최종 검토 2 G7).
+                .contains("행 키 값은 행의 __key 에 있다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다). __key 가 없는 행은 키로 고를 수 없다",
                         "keyColumn 은 행 키가 든 실제 열이다. 정렬·필터(sort·columnFilter)는 __key 가 아니라 실제 열 key 를 쓴다")
-                .doesNotContain("행에 __key 가 있으면");
+                .doesNotContain("행에 __key 가 있으면", "행마다 __key 가 있고");
     }
 
     @Test
@@ -806,17 +840,40 @@ class AiPanelServiceTest {
         assertThat(AiPanelPrompt.SYSTEM).contains(
                 "저장·실행 단추를 누르지 않았거나 결과에 오류 글이 있으면 \"저장했다\"·\"추가했다\" 라고 말하지 않는다",
                 "화면에만 넣었으면 \"화면에 넣었고 아직 저장하지 않았다\" 고 말한다",
-                "「완료 글을 알아보지 못했습니다」 가 있으면 저장됐다고도 실패했다고도 단정하지 말고, 같은 단추를 다시 누르지 않는다",
-                // 오류 뒤 다시 실행해도 눌린 단추는 다시 누르지 않는다(13d 수정 1회 X3).
-                "단, 눌린 저장·삭제·실행 단추는 다시 누르지 않는다")
+                "「완료 글을 알아보지 못했습니다」 가 있으면 저장됐다고도 실패했다고도 단정하지 않는다",
+                // 오류 뒤 다시 실행해도 눌린 단추는 다시 누르지 않는다(13d 수정 1회 X3) — 다시 누르기 규칙 하나에 합쳤다(최종 검토 2 G7).
+                "코드가 오류로 끝났을 때 모두 그렇다",
+                // 오류 규칙에서 그 규칙을 가리킨다(재검토 5).
+                "오류가 나면 이유를 읽고 고쳐서 다시 실행한다(이미 눌린 확인 단추는 [규칙]의 다시 누르기 금지를 따른다).")
                 .doesNotContain("「저장 알림 없음」");
+    }
+
+    @Test
+    @DisplayName("지시문 — 화면 설명의 blockedBy·editedCells 를 화면 설명 절에서 한 번 알린다(최종 검토 2 G7)")
+    void prompt_names_blocked_by_and_edited_cells() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("blockedBy 는 맨 위 창에 도우미가 누를 단추가 없어 막혔다는 글이다", "editedCells 는 저장 전에 고친 칸 수다");
+    }
+
+    @Test
+    @DisplayName("지시문 — 확인 카드의 단추는 [계속]·[아니요] 다. 화면 확인 창의 [확인] 과 헷갈리지 않는다(최종 검토 2 G3)")
+    void prompt_card_button_names() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("사용자가 확인 카드에서 [계속] 을 눌러야 눌린다", "(확인) 은 사용자가 확인 카드에서 [계속] 을 눌러야 눌리는 단추",
+                        "네가 대신 [확인] 을 누른 확인 창", "openRow 로 행을 고른 뒤 [확인] 을 press 한다")
+                .doesNotContain("확인 카드에서 [확인]");
+    }
+
+    @Test
+    @DisplayName("지시문 — press 결과의 alert 글은 화면에 뜬 안내다. 완료 글이 없으면 됐다고도 실패했다고도 단정하지 않는다(최종 검토 2 G1)")
+    void prompt_alert_message_is_not_failure() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("alert 글은 화면에 뜬 안내다. 완료 글이 없으면 됐다고도 실패했다고도 단정하지 않는다");
     }
 
     @Test
     @DisplayName("지시문 — 화면이 바뀌어 멈췄으면 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다(13c P, #27)")
     void prompt_screen_moved_asks_before_retry() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("「화면이 바뀌어 멈췄습니다」",
-                "화면이 바뀌어 멈췄으면 그 사실을 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다");
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "결과가 「화면이 바뀌어 멈췄습니다」 이면 확인 뒤 사용자가 다른 탭으로 갔거나 단추가 바뀌어 누르지 않은 것이다. 그 사실을 알리고 다시 시킬지 묻는다. 곧바로 다시 누르지 않는다");
     }
 
     @Test
