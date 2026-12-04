@@ -1012,6 +1012,41 @@ describe("단추 누르기", () => {
     expect(h.deps.turn.filled).toBe(1);
   });
 
+  it("unknown_done_no_unsaved_line: 넣고 누른 [저장] 의 완료 글이 없으면 「저장 안 됨」 대신 눌렀다고만 적는다(13e W5, Haiku-2 #10)", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["form", "신규", "logical", "1"]);
+      return call("press", ["저장"]);
+    });
+    h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), { pressed: true, messages: [], waited: 10_000, forms: [], grids: [] }));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).not.toContain("저장 안 됨");
+    expect(r.content).toContain("칸 1개를 넣은 뒤 [저장] 을 눌렀습니다(완료 글 없음).");
+    expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+  });
+
+  it("saved_later_run: 앞 실행에서 「저장 안 됨」 으로 알린 칸을 같은 질문의 뒤 실행 [저장] 이 저장하면 그렇게 알린다(13e W5, Haiku-2 #1)", async () => {
+    let step = 0;
+    const h = harness(async (call) => (step++ === 0 ? call("fillCell", ["form", "신규", "name", "가"]).then(() => "ok") : call("press", ["저장"])));
+    const first = await runScreenCode("x", h.deps);
+    expect(first.content).toContain("칸 1개를 바꿨습니다(저장 안 됨).");
+    const second = await runScreenCode("y", h.deps);
+    expect(second.content).toContain("앞서 「저장 안 됨」 으로 알린 칸 1개도 [저장] 이 저장했습니다.");
+    // 한 번만 알린다.
+    const third = await runScreenCode("z", h.deps);
+    expect(third.content).not.toContain("앞서 「저장 안 됨」");
+  });
+
+  it("saved_later_run_still_touched: 저장 뒤에도 고친 폼이 남았으면 앞 칸이 저장됐다고 하지 않는다", async () => {
+    let step = 0;
+    const h = harness(async (call) => (step++ === 0 ? call("fillCell", ["form", "신규", "name", "가"]).then(() => "ok") : call("press", ["저장"])), {
+      touched: true,
+      buttons: [button("저장", "confirm", "다른 자리")],
+    });
+    await runScreenCode("x", h.deps);
+    const second = await runScreenCode("y", h.deps);
+    expect(second.content).not.toContain("앞서 「저장 안 됨」");
+  });
+
   it("stale_mark_other_record: AI 가 넣은 뒤 사람이 다른 건을 열었으면 같은 칸이라도 ● 를 붙이지 않는다", async () => {
     const h = harness(async (call) => {
       await call("fillCell", ["form", "A", "logical", "설비 상태 코드"]);

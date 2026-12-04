@@ -86,10 +86,12 @@ export interface TurnState {
   editedConfirmed: Set<string>;
   /** 아직 묻지 않고 바꾼 칸 수 — 나누어 실행해도 합쳐서 센다. */
   filled: number;
+  /** 앞 실행에서 「저장 안 됨」 으로 알린 칸 수(탭마다). 뒤 실행의 [저장] 이 저장하면 그렇게 알린다(13e W5). */
+  unsaved: Map<string, number>;
 }
 
 export function newTurnState(): TurnState {
-  return { editedConfirmed: new Set(), filled: 0 };
+  return { editedConfirmed: new Set(), filled: 0, unsaved: new Map() };
 }
 
 export interface CodeRunnerDeps {
@@ -198,6 +200,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const note: string[] = [];
   /** 「칸 N개를 바꿨습니다(저장 안 됨)」 줄 — 뒤이은 확인 단추가 저장하면 고쳐 쓴다. */
   const unsavedFills: { at: number; n: number }[] = [];
+  /** 이 실행의 탭 — 「저장 안 됨」 칸 수를 질문 상태에 남길 때 쓴다. */
+  const runTab = deps.targetId();
 
   /**
    * 예약한 값을 넣는다. 합쳐서 20칸을 넘으면 먼저 묻는다.
@@ -495,10 +499,23 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣었습니다. 그 뒤 [${button.label}] 이 저장했습니다.`;
           unsavedFills.length = 0;
         } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
-        else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) note.push(UNKNOWN_DONE_NOTE(button.label));
+        else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) {
+          // 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
+          for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
+          unsavedFills.length = 0;
+          note.push(UNKNOWN_DONE_NOTE(button.label));
+        }
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
-        if (confirmed && pressSaved(out.messages)) session.markClean(at);
+        if (confirmed && saved) {
+          session.markClean(at);
+          // 앞 실행에서 「저장 안 됨」 으로 알린 칸 — 저장 뒤 고친 폼이 남지 않았으면 이 저장이 저장했다(Haiku-2 #1).
+          const before = deps.turn.unsaved.get(tab) ?? 0;
+          if (before > 0 && !session.touched()) {
+            note.push(`앞서 「저장 안 됨」 으로 알린 칸 ${before}개도 [${button.label}] 이 저장했습니다.`);
+            deps.turn.unsaved.delete(tab);
+          }
+        }
         return out;
       }
       case "addRow": {
@@ -560,5 +577,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     running = false;
     ended.abort();
     deps.signal.removeEventListener("abort", stop);
+    // 이번 실행에서 「저장 안 됨」 으로 남은 칸 — 같은 질문의 뒤 실행이 저장하면 알린다.
+    const left = unsavedFills.reduce((sum, f) => sum + f.n, 0);
+    if (left > 0) deps.turn.unsaved.set(runTab, (deps.turn.unsaved.get(runTab) ?? 0) + left);
   }
 }
