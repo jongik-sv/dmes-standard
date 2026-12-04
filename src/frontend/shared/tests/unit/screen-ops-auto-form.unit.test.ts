@@ -361,6 +361,14 @@ describe("폼 제목과 자리 — 그 폼이 놓인 자리의 제목만 쓴다(
     expect(createScreenSession(() => screenOpsStore.get("t8")).findButton("찾기").source).toBe("body");
   });
 
+  it("forms_around_button: 제목 없는 자리의 단추도 같은 자리의 폼과 짝짓는다(13d 수정 1회 X2)", () => {
+    const s = createScreenSession(() => screenOpsStore.get("t8"));
+    const forms = s.describe()?.forms ?? [];
+    const ids = s.formsAround(s.findButton("찾기").el());
+    expect(ids.map((id) => forms.find((f) => f.gridId === id)?.fields.map((c) => c.key))).toEqual([["물리명"]]);
+    expect(s.formsAround(null)).toEqual([]);
+  });
+
   it("list_toolbar: 목록 머리(제목 줄)에만 놓인 칸은 건이 아니라 목록 도구라고 알린다", () => {
     const forms = describeT8()?.forms ?? [];
     expect(forms.map((f) => f.toolbar ?? false)).toEqual([false, false, true]);

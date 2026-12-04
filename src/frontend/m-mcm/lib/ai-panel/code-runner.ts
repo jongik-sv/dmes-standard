@@ -229,10 +229,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   };
 
   /**
-   * 확인 카드 글. 카드는 단추가 일하는 것만 싣는다. 폼은 단추와 같은 자리의 폼.
+   * 확인 카드 글. 카드는 단추가 일하는 것만 싣는다. 폼은 단추와 같은 자리의 폼 — 단추를 품은 패널·대화 상자의 폼(제목이 없어도)과 제목이 같은 폼.
    * 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를 폼 이름·건 키와 함께 싣는다.
    * 이때 값이 하나도 없는 자동 폼은 건이 아니라 뺀다(#35). 목록 머리의 도구 칸(목록 거르기·보기)은 고쳤어도 다른 자리 단추의 카드에 싣지 않는다(#17).
-   * 자리 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
+   * 같은 자리의 폼이 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
    */
@@ -241,7 +241,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
     const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
     const allForms = d?.forms ?? [];
-    const placeForms = samePlace(allForms);
+    // 같은 자리 = 단추를 품은 패널·대화 상자의 폼(제목이 없어도), 그리고 제목이 같은 폼.
+    const around = new Set(session.formsAround(b.el()));
+    const placeForms = allForms.filter((f) => around.has(f.gridId) || (b.place !== "" && f.title === b.place));
     const touchedForm = (f: (typeof allForms)[number]) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`));
     const formHeads = placeForms.length === 0 && !b.place && b.source !== "body";
     const openRecord = (f: (typeof allForms)[number]) => f.key !== null && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
@@ -297,7 +299,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         checked.push({ title: g.title, unreadable: true });
       }
     }
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads, aiFilled, gridEdits, checked, why });
+    // 자리 이름이 없는 단추는 폼 이름·건 줄로 어느 건에 일하는지 보인다.
+    const heads = formHeads || (!b.place && placeForms.length > 0);
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why });
   };
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */

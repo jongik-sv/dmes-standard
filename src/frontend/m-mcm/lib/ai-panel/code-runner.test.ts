@@ -8,7 +8,7 @@ type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
 const button = (label: string, kind: ScreenAction["kind"], place = ""): ScreenAction => ({ id: `id-${label}`, label, place, kind, startsNew: false, disabled: false, el: () => null, run: () => undefined });
 
-function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription } = {}) {
+function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription; around?: string[] } = {}) {
   const ctl = new AbortController();
   const log: string[] = [];
   let reserved = 0;
@@ -58,6 +58,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     }),
     pressButton: vi.fn<ScreenSession["pressButton"]>(async (b): Promise<ScreenPressResult> => (log.push(`press:${b.label}`), { pressed: true, messages: [{ type: "success", text: "저장했습니다" }], waited: 30, forms: [], grids: [] })),
     addRow: vi.fn(async () => ({ added: true, rowCount: 3 })),
+    formsAround: vi.fn((_el: HTMLElement | null) => over.around ?? []),
   } satisfies ScreenSession;
   const deps: CodeRunnerDeps = {
     runInSandbox: vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
@@ -611,6 +612,21 @@ describe("단추 누르기", () => {
     h.deps.screenTitle = () => "역할 그룹 관리";
     await runScreenCode("x", h.deps);
     expect(confirmText(h)).toBe("역할 그룹 관리 › [선택 역할 빼기]");
+  });
+
+  it("body_press_pairs_form_by_box: 제목 없는 내용 패널의 본문 단추는 같은 패널의 폼을 건 이름과 함께 싣는다(13d 수정 1회 X2)", async () => {
+    const job: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "form", title: "입력", key: "입력", canNew: false, fields: [{ key: "id", label: "작업 ID", editable: false, value: "JOB_A", type: "text" }, { key: "nm", label: "작업명", editable: true, value: "밤 정산", type: "text" }] },
+        { gridId: "form#2", title: "작업 목록", key: "입력", canNew: false, fields: [{ key: "q", label: "검색", editable: true, value: "정산", type: "text" }] },
+      ],
+    };
+    const del: ScreenAction = { ...button("삭제", "confirm"), source: "body" };
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: job, buttons: [del], around: ["form"] });
+    h.deps.screenTitle = () => "작업 일정";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("작업 일정 › [삭제]\n- 입력 폼 「입력」\n· 작업 ID: JOB_A\n· 작업명: 밤 정산");
   });
 
   describe("목록 변경", () => {
