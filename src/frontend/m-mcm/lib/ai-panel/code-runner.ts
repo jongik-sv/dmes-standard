@@ -510,10 +510,26 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
         const saved = pressSaved(out.messages);
         const failed = out.messages.some((m) => m.type === "error" || m.type === "warning");
+        // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
+        // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
+        if (confirmed && saved) session.markClean(at);
         if (saved && confirmed) {
-          for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣었습니다. 그 뒤 [${button.label}] 이 저장했습니다.`;
-          savedFills += unsavedFills.reduce((sum, f) => sum + f.n, 0);
-          unsavedFills.length = 0;
+          // 이 실행에서 넣은 칸 — 확인된 것만 저장됐다고 고쳐 쓴다. 나머지는 「저장 안 됨」 그대로(fix2).
+          const claim = savedClaim(button.label);
+          for (let i = unsavedFills.length - 1; i >= 0; i -= 1) {
+            const f = unsavedFills[i];
+            const got = claim(f.cells);
+            if (got === 0) continue;
+            savedFills += got;
+            const left = f.n - got;
+            if (left === 0) {
+              note[f.at] = `칸 ${f.n}개를 넣었습니다. 그 뒤 [${button.label}] 이 저장했습니다.`;
+              unsavedFills.splice(i, 1);
+            } else {
+              note[f.at] = `칸 ${f.n}개를 넣었습니다. 그 뒤 [${button.label}] 이 그 가운데 ${got}개를 저장했습니다. 나머지 ${left}개는 저장 안 됨.`;
+              f.n = left;
+            }
+          }
         } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
         else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) {
           // 저장 단추면 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
@@ -525,32 +541,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
           note.push(UNKNOWN_DONE_NOTE(button.label));
         }
-        // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
-        // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && saved) {
-          session.markClean(at);
-          // 앞 실행에서 「저장 안 됨」 으로 알린 칸(Haiku-2 #1). 폼 칸은 저장 뒤 고친 폼이 남지 않았을 때,
-          // 목록 칸은 그 목록에 저장 전 변경이 없다고 읽혔을 때만 이 저장이 저장했다고 한다(읽지 못하면 말하지 않는다).
+          // 앞 실행에서 「저장 안 됨」 으로 알린 칸(Haiku-2 #1) — 이 실행의 칸과 같은 규칙으로 확인된 것만 말한다.
           const before = deps.turn.unsaved.get(tab);
           if (before) {
-            let claim = 0;
-            if (before.form > 0 && !session.touched()) {
-              claim += before.form;
-              before.form = 0;
-            }
-            for (const [gridId, n] of [...before.grids]) {
-              let ch: ReturnType<ScreenSession["gridChanges"]> = null;
-              try {
-                ch = session.gridChanges(gridId);
-              } catch {
-                ch = null;
-              }
-              if (ch && ch.inserted + ch.updated + ch.deleted === 0) {
-                claim += n;
-                before.grids.delete(gridId);
-              }
-            }
-            if (claim > 0) note.push(`앞서 「저장 안 됨」 으로 알린 칸 ${claim}개도 [${button.label}] 이 저장했습니다.`);
+            const got = savedClaim(button.label)(before);
+            if (got > 0) note.push(`앞서 「저장 안 됨」 으로 알린 칸 ${got}개도 [${button.label}] 이 저장했습니다.`);
             if (before.form === 0 && before.grids.size === 0) deps.turn.unsaved.delete(tab);
           }
         }
@@ -572,6 +568,37 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const next = queue.then(() => call(name, args));
     queue = next.catch(() => undefined);
     return next;
+  };
+
+  /**
+   * 확인받은 단추가 성공한 뒤 「저장됐다」 고 말해도 되는 칸을 떼어 내고 그 수를 돌려준다(남은 칸은 cells 에 남는다).
+   * 이름에 「저장」 이 든 단추만(markClean 과 같은 규칙). 폼 칸은 누른 뒤 고친 폼이 남지 않았을 때,
+   * 목록 칸은 그 목록에 저장 전 변경이 없다고 읽혔을 때만이다(읽지 못하면 말하지 않는다).
+   */
+  const savedClaim = (label: string) => {
+    if (!label.includes("저장")) return () => 0;
+    const formClean = !session.touched();
+    const gridClean = (gridId: string) => {
+      try {
+        const ch = session.gridChanges(gridId);
+        return !!ch && ch.inserted + ch.updated + ch.deleted === 0;
+      } catch {
+        return false;
+      }
+    };
+    return (cells: UnsavedCells): number => {
+      let got = 0;
+      if (cells.form > 0 && formClean) {
+        got += cells.form;
+        cells.form = 0;
+      }
+      for (const [gridId, n] of [...cells.grids]) {
+        if (!gridClean(gridId)) continue;
+        got += n;
+        cells.grids.delete(gridId);
+      }
+      return got;
+    };
   };
 
   /** 이번 코드로 넣은 칸 — 저장됐는지 함께. 상한에 걸린 답의 「한 일」 에도 쓴다(fix1 Z3). */
