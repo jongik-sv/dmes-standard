@@ -721,6 +721,13 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — (막힘) 단추는 까닭을 짐작해 말하지 않고, 작업 순서 절이 없으면 화면 설명으로 진행한다(13g fix 5)")
+    void prompt_blocked_reason_and_work_order_fallback() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("(막힘) 단추는 까닭을 짐작해 말하지 않는다", "도움말에 작업 순서 절이 없으면 화면 설명으로 진행한다");
+    }
+
+    @Test
     @DisplayName("지시문 — 화면 일을 시키면 순서를 모를 때 값을 묻기 전에 help card 와 「작업 순서」 절부터 읽는다(13g A6, #9)")
     void prompt_read_work_order_before_asking() {
         assertThat(AiPanelPrompt.SYSTEM)
