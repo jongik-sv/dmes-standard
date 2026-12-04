@@ -384,11 +384,38 @@ describe("대표값과 NULL 점", () => {
     ]);
   });
 
-  it("<> 패턴은 이스케이프를 풀어 대표를 만들고, 와일드카드가 있으면 처리 불가다(D-165)", () => {
-    expect(pointsOf(cond(1, "S", "STRING"), { op: "NE", left: "\\%A" })[0]).toEqual(["대표", "%AX"]);
-    const p = plan({ vars: [cond(1, "S", "STRING"), RESULT], rows: [row(1, 1, { 1: { op: "NE", left: "SGC%" } })] });
-    expect(p.candidates).toEqual([]);
-    expect(p.skipped[0].reason).toContain("패턴(SGC%)");
+  it("= 패턴은 패턴에 맞는 값을, <> 패턴은 맞지 않는 값을 대표로 만든다", () => {
+    const rep = (cell: object) => pointsOf(cond(1, "S", "STRING"), cell)[0];
+    expect(rep({ op: "EQ", left: "M_____" })).toEqual(["대표", "MXXXXX"]);
+    expect(rep({ op: "EQ", left: "C06___" })).toEqual(["대표", "C06XXX"]);
+    expect(rep({ op: "EQ", left: "A%" })).toEqual(["대표", "A"]);
+    expect(rep({ op: "EQ", left: "%A_B%" })).toEqual(["대표", "AXB"]);
+    expect(rep({ op: "EQ", left: "A\\__" })).toEqual(["대표", "A_X"]);
+    expect(rep({ op: "EQ", left: "(.)_" })).toEqual(["대표", "(.)X"]);
+    expect(rep({ op: "NE", left: "\\%A" })).toEqual(["대표", "%AX"]);
+    expect(rep({ op: "NE", left: "SGC%" })).toEqual(["대표", "X"]);
+    expect(rep({ op: "NE", left: "_" })).toEqual(["대표", "XX"]);
+    expect(rep({ op: "NE", left: "X%" })).toEqual(["대표", "0"]);
+  });
+
+  it("패턴 대표값은 다른 칸이 글자 그대로 쓰는 값을 피한다", () => {
+    const v = cond(1, "S", "STRING");
+    const p = plan({
+      vars: [v, RESULT],
+      rows: [row(1, 1, { 1: { op: "IN", list: ["MX", "M0"] } }), row(2, 2, { 1: { op: "EQ", left: "M_" } })],
+    });
+    expect(p.candidates.find((c) => c.caseName === "2행 대표")!.inputJson).toBe('{"S":"MA"}');
+  });
+
+  it("허용 값이 있는 열의 패턴은 허용 값에서 고르고, 맞는 값이 없으면 건너뛴다", () => {
+    const v = cond(1, "S", "STRING");
+    const allowLists = new Map([[1, ["A1", "M12", "M34"]]]);
+    const planAt = (cell: object) => plan({ vars: [v, RESULT], rows: [row(1, 1, { 1: cell })], allowLists });
+    expect(planAt({ op: "EQ", left: "M%" }).candidates[0].inputJson).toBe('{"S":"M12"}');
+    expect(planAt({ op: "NE", left: "M%" }).candidates[0].inputJson).toBe('{"S":"A1"}');
+    const none = planAt({ op: "EQ", left: "Z_" });
+    expect(none.candidates).toEqual([]);
+    expect(none.skipped[0].reason).toContain("패턴(Z_)");
   });
 
   it("코드 열의 = · <> 는 값을 글자 그대로 쓴다(D-165)", () => {
@@ -458,9 +485,10 @@ describe("처리 불가 행", () => {
   it.each([
     ["INSTR", { op: "INSTR", left: "A" }],
     ["CODE_IN", { op: "CODE_IN", left: "CAT" }],
-    ["접두 EQ", { op: "EQ", left: "A%" }],
-    ["정규식 EQ", { op: "EQ", left: "A_B" }],
-    ["거부 패턴 EQ", { op: "EQ", left: "%" }],
+    ["REGEXP", { op: "REGEXP", left: "^A" }],
+    ["NOT_REGEXP", { op: "NOT_REGEXP", left: "^A" }],
+    ["모두 맞는 패턴 EQ", { op: "EQ", left: "%" }],
+    ["거부 패턴 EQ", { op: "EQ", left: "A%B%C%D%" }],
   ])("STRING %s 는 처리 불가", (_n, cell) => {
     const p = plan({ vars: [grd], rows: [row(5, 3, { 2: cell })] });
     expect(p.candidates).toEqual([]);
@@ -535,8 +563,33 @@ describe("상한", () => {
     const all = plan({ vars: [v], rows, limit: 10_000 });
     expect(all.truncated).toBe(0);
     const p = plan({ vars: [v], rows, limit: 5 });
-    expect(p.candidates).toEqual(all.candidates.slice(0, 5));
+    expect(p.candidates).toHaveLength(5);
     expect(p.truncated).toBe(all.candidates.length - 5);
+  });
+
+  it("limit 을 넘으면 행마다 대표 하나를 먼저 담고, 남는 자리에 앞 행의 나머지 후보를 담아 행 순서로 낸다", () => {
+    const reps = plan({ vars: [v], rows, limit: 3 });
+    expect(reps.candidates.map((c) => c.caseName)).toEqual(["1행 대표", "2행 대표", "3행 대표"]);
+    const p = plan({ vars: [v], rows, limit: 42 });
+    expect(new Set(p.candidates.map((c) => c.seq)).size).toBe(40);
+    expect(p.candidates.slice(0, 4).map((c) => c.caseName)).toEqual(["1행 대표", `1행 X 아래끝${M}1`, "1행 X 아래끝+1", "2행 대표"]);
+  });
+
+  it("앞 행의 끝 후보와 같은 입력이면 limit 을 넘을 때 대표 후보를 남긴다", () => {
+    const pair = [
+      row(1, 1, { 1: { op: "<= 변수 <=", left: "1", right: "5" } }),
+      row(2, 2, { 1: { op: "<= 변수 <=", left: "6", right: "9" } }),
+    ];
+    expect(plan({ vars: [v], rows: pair, limit: 2 }).candidates.map((c) => c.caseName)).toEqual(["1행 대표", "2행 대표"]);
+    expect(plan({ vars: [v], rows: pair }).candidates.some((c) => c.caseName === "2행 대표")).toBe(false);
+  });
+
+  it("행 범위를 주면 그 행(양 끝 포함)만 만들고 건너뛴 행도 그 범위만 알린다", () => {
+    const p = plan({ vars: [v], rows, seqFrom: 3, seqTo: 4 });
+    expect([...new Set(p.candidates.map((c) => c.seq))]).toEqual([3, 4]);
+    expect([...new Set(plan({ vars: [v], rows, seqFrom: 39 }).candidates.map((c) => c.seq))]).toEqual([39, 40]);
+    const bad = [row(1, 1, { 1: { op: "INSTR", left: "A" } }), row(2, 2, { 1: { op: "INSTR", left: "A" } })];
+    expect(plan({ vars: [v], rows: bad, seqTo: 1 }).skipped.map((x) => x.seq)).toEqual([1]);
   });
 
   it("limit 이 없으면 BOUNDARY_CASE_LIMIT", () => {

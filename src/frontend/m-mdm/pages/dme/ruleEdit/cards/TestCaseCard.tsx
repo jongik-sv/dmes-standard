@@ -31,7 +31,7 @@ import type { DraftCaseResult, TestCaseView, ValueTestCaseResult, ValueTestResul
 import { caseBadge, caseBadgeCss as badgeCss, expectedFromResult, mismatchText, type CaseBadge, type CaseEditFields } from "../value-test/case-model";
 import { mergeMissingInputKeys, type InputFieldInfo } from "../value-test/test-input";
 import { serverParse } from "../expr/parse-expr";
-import { planBoundaryCases, type GroupCondColumn } from "../value-test/boundary-cases";
+import { planBoundaryCases, type BoundaryPlanInput, type GroupCondColumn } from "../value-test/boundary-cases";
 import { emptyResultInputs, saveSequential } from "../value-test/boundary-run";
 import { bodyTable, defaultRowIdOf, prepareRun, resolveTarget, targetLabel, targetOptions, useTargetView } from "../value-test/run-request";
 import { BoundaryCaseModal, type BoundarySession } from "./BoundaryCaseModal";
@@ -419,17 +419,20 @@ export function TestCaseCard({ view, editable, canDo, busy, runWrite }: RuleEdit
     try {
       const rows = body ? bodyTable(view, choice.ver, tableDraft).rows : choiceDef!.rows;
       const baseInput = inputObject(input?.inputJson);
-      const plan = planBoundaryCases({
+      const existing = cases.map((c) => c.inputJson);
+      const planInput: BoundaryPlanInput = {
         vars,
         rows,
         baseInput,
-        existingInputs: cases.map((c) => c.inputJson),
+        existingInputs: existing,
         groupConds,
+        allowLists: new Map([...metaOf].flatMap(([id, m]) => (m.allowList?.length ? [[id, m.allowList] as const] : []))),
         // 계산식 조건 열(D-161) — 열 조건이 있는 Expression 아닌 조건 열은 입력 키가 아니다
         calcVarIds: vars
           .filter((v) => v.varKind === "COND" && v.dispType !== "Expression" && !v.exprVar && !!metaOf.get(v.varId)?.grpCond?.trim())
           .map((v) => v.varId),
-      });
+      };
+      const plan = planBoundaryCases(planInput);
       // 입력 계약 이름은 카드 ④ 가 같은 대상으로 계산해 올린 입력 줄을 쓴다(④ 가 없으면 경고하지 않는다).
       const emptyInputs = emptyResultInputs((input?.fields ?? []).map((f) => f.name), vars, baseInput);
       const base = prepareRun(view, choice, tableDraft, "{}").request;
@@ -437,6 +440,8 @@ export function TestCaseCard({ view, editable, canDo, busy, runWrite }: RuleEdit
         id: token,
         ruleId,
         plan,
+        replan: (range, savedInputs) => planBoundaryCases({ ...planInput, ...range, existingInputs: [...existing, ...savedInputs] }),
+        maxSeq: rows.reduce((n, r) => (r.rowKind === "NORMAL" ? Math.max(n, r.seq) : n), 0),
         vars,
         defaultRowId: defaultRowIdOf(rows),
         baseRequest: base,

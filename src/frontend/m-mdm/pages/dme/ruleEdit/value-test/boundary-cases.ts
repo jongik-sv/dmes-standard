@@ -4,12 +4,17 @@
  * 행 기준: NORMAL 행마다 조건 열을 그 행을 만족하는 대표값으로 채운 입력을 만들고, 구간·비교 셀의 유한한 끝마다
  * "끝 자체 · 안쪽 한 칸 · 바깥 한 칸" 으로 그 열만 바꾼 입력을 후보로 낸다. 기대값은 여기서 만들지 않는다(팝업이 서버 실행 결과로 채운다).
  *
+ * 후보가 상한을 넘으면 행마다 대표 후보 하나를 먼저 담고, 남는 자리에 나머지 후보를 행 순서로 담는다(2026-12-04) — 앞 행의 후보가 상한을
+ * 다 써서 뒤 행이 하나도 시험되지 않는 일을 줄인다. `seqFrom`·`seqTo` 로 만들 행을 좁힐 수 있다.
+ *
  * 열 조건 기준(`groupConds`): 결과 열 그룹의 열 조건(서버가 파싱한 AST)에서 입력별 값 후보를 모아 그 곱을 엔진 `chooseGroups` 와 같은
  * 규칙으로 평가하고, 그룹마다 각 열을 고르는 첫 조합을 찾는다. 행마다 대표 입력에 그 조합을 덮어쓴 후보를 내고, 모든 후보의 비어 있는
  * 열 조건 입력은 기본 열 조합(없으면 첫 조합) 값으로 채운다. 식 텍스트는 읽지 않는다(불변 9 — AST 만 평가한다).
  */
 import type { AstNode } from "@/contract/engine-contract.generated";
 import {
+  ANY_ONE,
+  ANY_SEQ,
   D,
   ENGINE_NUMBER_TEXT,
   PLAIN_DECIMAL,
@@ -19,9 +24,11 @@ import {
   evaluate,
   isSupported,
   prepare,
+  tokenize,
   usedVariables,
   type Dec,
   type EvalValue,
+  type PatternToken,
 } from "@/evalex";
 
 import { parseCells, type CellObj } from "../decision-table/grid-model";
@@ -81,6 +88,11 @@ export interface BoundaryPlanInput {
   /** 이미 저장된 케이스의 inputJson — 같은 입력(파싱한 객체 비교)은 후보에서 뺀다. */
   existingInputs?: readonly string[];
   limit?: number;
+  /** 후보를 만들 행 번호(seq) 범위 — 양 끝 포함, 없으면 그쪽은 제한하지 않는다. 끝 값 자릿수 같은 열 정보는 표 전체로 정한다. */
+  seqFrom?: number;
+  seqTo?: number;
+  /** 열별 허용 값(varMeta.allowList) — 패턴 칸의 대표값을 이 안에서만 고른다. */
+  allowLists?: ReadonlyMap<number, readonly string[]>;
   /** 결과 열 그룹의 열 조건 — 서버가 파싱한 AST(빈 열 조건은 ast null = 기본 열). 없으면 열 조건을 반영하지 않는다. */
   groupConds?: ReadonlyArray<{ group: string; columns: ReadonlyArray<GroupCondColumn> }>;
   /** 계산식 조건 열(D-161)의 varId — 엔진이 열 조건으로 값을 계산하므로 입력 키가 아니다. 그 칸이 NA 가 아닌 행은 건너뛴다. */
@@ -99,6 +111,7 @@ export interface GroupCondColumn {
 }
 
 const MINUS = "−";
+const REP_POINT = "대표";
 const NAME_MAX = 100;
 const NO_COND = "조건 열이 없어 경계값을 만들 수 없습니다.";
 const UNSAVED = "저장하지 않은 행이 있습니다. 표를 먼저 저장한 뒤 경계값을 만드세요.";
@@ -292,8 +305,52 @@ function need(v: ResolvedVar, op: string, raw: string | undefined): string {
   return raw;
 }
 
+/** `_` 자리에 차례로 넣어 볼 글자. */
+const PATTERN_FILL = ["X", "0", "A", "Z", "9", "1", "B"];
+
+function patternRegExp(tokens: readonly PatternToken[]): RegExp {
+  const body = tokens
+    .map((t) => (t === ANY_SEQ ? "[^]*" : t === ANY_ONE ? "[^]" : (t as string).replace(/[\^$\\.*+?()[\]{}|/]/g, "\\$&")))
+    .join("");
+  return new RegExp(`^${body}$`, "u");
+}
+
+/** 패턴 칸의 대표값을 고를 때 보는 열 정보. */
+interface ColumnHints {
+  /** 허용 값 — 있으면 이 안에서만 고른다. */
+  allow?: readonly string[];
+  /** 같은 열의 다른 칸이 글자 그대로 쓰는 값 — 다른 행이 먼저 맞지 않도록 되도록 피한다. */
+  taken: ReadonlySet<string>;
+}
+
+/**
+ * `=`·`<>` 패턴 칸의 대표값. `=` 는 `_` 를 글자 하나로, `%` 를 빈 글자로 바꿔 만든다(`M_____` → `MXXXXX`). `<>` 는 패턴에 맞지 않는 값이다.
+ * 만든 값은 패턴으로 다시 확인한다. 허용 값이 있는 열은 허용 값 중에서 고른다. 고를 값이 없으면 null.
+ */
+function patternRep(pattern: string, op: "EQ" | "NE", hints: ColumnHints): string | null {
+  const tokens = tokenize(pattern);
+  const re = patternRegExp(tokens);
+  const made =
+    op === "EQ"
+      ? PATTERN_FILL.map((f) => tokens.map((t) => (t === ANY_SEQ ? "" : t === ANY_ONE ? f : (t as string))).join(""))
+      : [...PATTERN_FILL, ...PATTERN_FILL.map((f) => f.repeat(2))];
+  const fits = (hints.allow?.length ? hints.allow : made).filter((x) => x !== "" && re.test(x) === (op === "EQ"));
+  return fits.find((x) => !hints.taken.has(x)) ?? fits[0] ?? null;
+}
+
+/** 열의 칸들이 글자 그대로 쓰는 값(와일드카드 없는 `=`·`IN`). */
+function takenValues(v: ResolvedVar, cellsByRow: readonly Record<number, CellObj>[]): Set<string> {
+  const out = new Set<string>();
+  for (const cells of cellsByRow) {
+    const c = cells[v.varId];
+    if (c?.op === "EQ" && typeof c.left === "string" && !/[%_]/.test(c.left)) out.add(c.left);
+    if (c?.op === "IN") for (const x of c.list ?? []) out.add(x);
+  }
+  return out;
+}
+
 /** 대표값 하나 + 그 셀의 끝 계열 점. */
-function planCell(v: ResolvedVar, axis: Axis, cell: CellObj | undefined): { rep: string | null; points: Point[] } {
+function planCell(v: ResolvedVar, axis: Axis, cell: CellObj | undefined, hints: ColumnHints): { rep: string | null; points: Point[] } {
   if (!cell || cell.op === undefined) {
     if (cell && Object.keys(cell).length > 0) throw cannot(v, "식");
     return { rep: null, points: [] };
@@ -345,7 +402,12 @@ function planCell(v: ResolvedVar, axis: Axis, cell: CellObj | undefined): { rep:
           if (e instanceof PatternRejected) throw cannot(v, "거부된 패턴");
           throw e;
         }
-        if (shape.kind !== "exact") throw new Unresolvable(`${labelOf(v)} 칸이 패턴(${raw}) 이라 대표값을 정하지 못합니다`);
+        if (shape.kind !== "exact") {
+          const made = shape.kind === "any" ? null : patternRep(raw, op, hints);
+          if (made === null) throw new Unresolvable(`${labelOf(v)} 칸이 패턴(${raw}) 이라 대표값을 정하지 못합니다`);
+          rep = made;
+          break;
+        }
         raw = shape.lit;
       }
       raw = axis.read(raw);
@@ -404,6 +466,7 @@ function planRow(
   keyless: readonly ResolvedVar[],
   calc: ReadonlySet<number>,
   axes: ReadonlyMap<number, Axis>,
+  hints: ReadonlyMap<number, ColumnHints>,
   cells: Record<number, CellObj>,
 ): Plan {
   for (const v of keyless) {
@@ -413,7 +476,7 @@ function planRow(
   const rep: Record<number, string | null> = {};
   const points: Point[] = [];
   for (const v of conds) {
-    const r = planCell(v, axes.get(v.varId)!, cells[v.varId]);
+    const r = planCell(v, axes.get(v.varId)!, cells[v.varId], hints.get(v.varId)!);
     rep[v.varId] = r.rep;
     if (axes.get(v.varId)!.kind === "boolean") {
       points.push({ varId: v.varId, point: "TRUE", value: "true" }, { varId: v.varId, point: "FALSE", value: "false" });
@@ -738,6 +801,25 @@ function getKey(out: Readonly<Record<string, unknown>>, name: string): unknown {
 
 const blocked = (reason: string): BoundaryPlan => ({ candidates: [], skipped: [], truncated: 0, blocked: reason });
 
+/**
+ * 같은 입력은 하나만 남긴다. 상한 안이면(`limit` null) 만든 순서대로 먼저 나온 것을, 넘으면 대표 후보를 먼저 골라 상한까지 담고 만든 순서로
+ * 되돌린다(같은 입력을 낸 앞 행의 끝 후보보다 대표 후보를 남긴다).
+ */
+function pickCandidates(made: ReadonlyArray<{ dedup: string; c: BoundaryCandidate }>, limit: number | null): BoundaryCandidate[] {
+  const isRep = (c: BoundaryCandidate) => c.varId === null && c.point === REP_POINT;
+  const order = made.map((_, i) => i);
+  const byPriority = limit === null ? order : [...order.filter((i) => isRep(made[i].c)), ...order.filter((i) => !isRep(made[i].c))];
+  const seen = new Set<string>();
+  const picked: number[] = [];
+  for (const i of byPriority) {
+    if (limit !== null && picked.length >= limit) break;
+    if (seen.has(made[i].dedup)) continue;
+    seen.add(made[i].dedup);
+    picked.push(i);
+  }
+  return picked.sort((a, b) => a - b).map((i) => made[i].c);
+}
+
 export function planBoundaryCases(input: BoundaryPlanInput): BoundaryPlan {
   const bySeq = (a: { seq: number }, b: { seq: number }) => a.seq - b.seq;
   const condAll = input.vars.filter((v) => v.varKind === "COND");
@@ -751,11 +833,12 @@ export function planBoundaryCases(input: BoundaryPlanInput): BoundaryPlan {
   const keyless = condAll.filter((v) => !conds.includes(v));
 
   const rows = input.rows
-    .filter((r) => r.rowKind === "NORMAL")
+    .filter((r) => r.rowKind === "NORMAL" && r.seq >= (input.seqFrom ?? -Infinity) && r.seq <= (input.seqTo ?? Infinity))
     .map((r) => ({ row: r, cells: parseCells(r.cells) }))
     .sort((a, b) => a.row.seq - b.row.seq || a.row.rowId - b.row.rowId);
   const allCells = input.rows.map((r) => parseCells(r.cells));
   const axes = new Map(conds.map((v) => [v.varId, axisOf(v, allCells)] as const));
+  const hints = new Map(conds.map((v) => [v.varId, { allow: input.allowLists?.get(v.varId), taken: takenValues(v, allCells) }] as const));
 
   const condNames = new Set(conds.map((v) => v.varName!.toUpperCase()));
   const base: Record<string, unknown> = {};
@@ -817,27 +900,29 @@ export function planBoundaryCases(input: BoundaryPlanInput): BoundaryPlan {
 
   const numeric = new Set(conds.filter((v) => kindOf(v) === "number").map((v) => v.varName!.toUpperCase()));
   const seen = existingKeys(input.existingInputs ?? [], numeric);
-  const candidates: BoundaryCandidate[] = [];
+  const made: Array<{ dedup: string; c: BoundaryCandidate }> = [];
   const push = (json: string, c: Omit<BoundaryCandidate, "inputJson" | "description" | "caseName"> & { caseName: string }) => {
     // 저장될 모양(직렬화 → 파싱)으로 견준다 — baseInput 의 undefined 는 빠지고 NaN 은 null 이 된다.
-    const k = dedupKey(JSON.parse(json) as Record<string, unknown>, numeric);
-    if (seen.has(k)) return;
-    seen.add(k);
+    const dedup = dedupKey(JSON.parse(json) as Record<string, unknown>, numeric);
+    if (seen.has(dedup)) return;
     const name = c.caseName;
-    candidates.push({ ...c, caseName: name.length > NAME_MAX ? name.slice(0, NAME_MAX) : name, description: BOUNDARY_CASE_DESCRIPTION, inputJson: json });
+    made.push({
+      dedup,
+      c: { ...c, caseName: name.length > NAME_MAX ? name.slice(0, NAME_MAX) : name, description: BOUNDARY_CASE_DESCRIPTION, inputJson: json },
+    });
   };
   const skipped: BoundarySkip[] = [];
   const nameOf = new Map(conds.map((v) => [v.varId, v.varName!] as const));
   for (const { row, cells } of rows) {
     let plan: Plan;
     try {
-      plan = planRow(conds, keyless, calc, axes, cells);
+      plan = planRow(conds, keyless, calc, axes, hints, cells);
     } catch (e) {
       if (!(e instanceof Unresolvable)) throw e;
       skipped.push({ rowId: row.rowId, seq: row.seq, reason: e.message });
       continue;
     }
-    const all: Point[] = [{ varId: null, point: "대표", value: null }, ...plan.points];
+    const all: Point[] = [{ varId: null, point: REP_POINT, value: null }, ...plan.points];
     for (const p of all) {
       push(JSON.stringify(p.varId === null ? inputOf(plan.rep) : inputOf(plan.rep, p)), {
         key: `${row.rowId}:${p.varId ?? "-"}:${p.point}`,
@@ -860,10 +945,11 @@ export function planBoundaryCases(input: BoundaryPlanInput): BoundaryPlan {
     }
   }
   const limit = input.limit ?? BOUNDARY_CASE_LIMIT;
+  const uniqueCount = new Set(made.map((m) => m.dedup)).size;
   return {
-    candidates: candidates.slice(0, limit),
+    candidates: pickCandidates(made, uniqueCount > limit ? limit : null),
     skipped,
-    truncated: Math.max(0, candidates.length - limit),
+    truncated: Math.max(0, uniqueCount - limit),
     blocked: null,
     ...(groupNotes.length > 0 ? { groupNotes } : {}),
   };
