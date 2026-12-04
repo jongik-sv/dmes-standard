@@ -721,6 +721,35 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — (막힘) 단추는 까닭을 짐작해 말하지 않고, 작업 순서 절이 없으면 화면 설명으로 진행한다(13g fix 5)")
+    void prompt_blocked_reason_and_work_order_fallback() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("(막힘) 단추는 까닭을 짐작해 말하지 않는다", "도움말에 작업 순서 절이 없으면 화면 설명으로 진행한다");
+    }
+
+    @Test
+    @DisplayName("지시문 — 화면 일을 시키면 순서를 모를 때 값을 묻기 전에 help card 와 「작업 순서」 절부터 읽는다(13g A6, #9)")
+    void prompt_read_work_order_before_asking() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("화면에서 일을 시키면(채워·만들어·바꿔·등록해) 하는 순서를 모를 때는 사용자에게 값을 묻기 전에 먼저 그 화면의 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다.");
+    }
+
+    @Test
+    @DisplayName("지시문 — 권한 때문에 막힌 단추는 (막힘: 권한)·disabledBy 로 알고, 누를 수 없다고 말한다(13g A5)")
+    void prompt_denied_button_reason() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("(막힘: 권한) 은 권한이 없어 막힌 단추다", "disabledBy 가 \"권한\" 이면", "권한 때문에 막힌 단추는 누를 수 없다고 말한다");
+    }
+
+    @Test
+    @DisplayName("지시문 — 넣기 전 rows() 는 예약한 값을 __pending 으로 보이고, 이미 같은 값은 그대로 둔다(13g A3)")
+    void prompt_rows_show_pending_fills() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("그 앞의 rows() 는 예약한 값을 보이고 그 칸을 __pending 에 적는다", "이미 같은 값인 칸은 그대로 둔다")
+                .doesNotContain("그래서 그 앞의 rows() 는 바꾸기 전 값을 준다");
+    }
+
+    @Test
     @DisplayName("지시문 — 저장·삭제는 채팅으로 먼저 묻지 않고, 「내려」 는 게시 끝내기, 똑같은 이름이 하나면 되묻지 않는다(13b K)")
     void prompt_no_double_ask_and_word_meanings() {
         assertThat(AiPanelPrompt.SYSTEM)

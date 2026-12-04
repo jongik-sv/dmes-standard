@@ -16,6 +16,8 @@ export interface ScreenActionButton {
   /** 화면에 보이는 단추 글. 비면 목록에서 뺀다. */
   label: string;
   disabled?: boolean;
+  /** 사용자에게 이 단추의 권한이 없어 막혔다(PageLayout 의 버튼 권한, GridPanel usePermission). AI 에게 막힌 까닭으로 알린다. */
+  denied?: boolean;
   /** 새로 쓰기를 시작하는 단추인가. 없으면 이름으로 정한다. false 면 aiPress 가 없을 때 확인 뒤 누른다. */
   startsNew?: boolean;
   /** 권한 액션 코드(search·save 등). 단추 종류를 정할 때 쓴다. */
@@ -107,7 +109,9 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
               // 행 안 단추는 행마다 같은 이름이라, 본문 단추는 저장일 수 있어 새로 쓰기 단추로 치지 않는다(newForm 이 확인 없이 누른다).
               startsNew: row === undefined && b.source !== "body" && (b.startsNew ?? isNewButtonLabel(label, labels)),
               ...(row === undefined ? {} : { row }),
+              ...(b.action ? { action: b.action } : {}),
               disabled: disabledOf(b, node),
+              ...(b.denied && disabledOf(b, node) ? { disabledBy: "권한" as const } : {}),
               el() {
                 const cur = latest();
                 return cur ? nodeOf(cur) : null;

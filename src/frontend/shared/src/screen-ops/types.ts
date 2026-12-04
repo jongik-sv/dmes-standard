@@ -175,9 +175,13 @@ export interface ScreenAction {
   source?: ButtonSource;
   /** 새로 쓰기를 시작할 뿐 저장하지 않는 단추인가([신규]·[추가]). */
   startsNew: boolean;
+  /** 화면이 준 권한 액션 코드(search·save·cancel 등). cancel 은 건 열기처럼 본다. */
+  action?: string;
   /** 그리드 행 안의 단추면 그 행의 키(ag-row 의 row-id). */
   row?: string;
   disabled: boolean;
+  /** 막힌 까닭 — 「권한」 이면 사용자에게 그 일의 권한이 없어 막혔다(값을 넣어도 풀리지 않는다). 없으면 화면이 막았거나 까닭을 모른다. */
+  disabledBy?: "권한";
   el(): HTMLElement | null;
   /** 사람이 누른 것과 같다. 화면 처리 함수가 Promise 를 주면 그대로 준다. 누를 수 없으면(사라짐·숨음·막힘) 던진다. */
   run(): unknown;
@@ -300,6 +304,8 @@ export interface ScreenButtonDescription {
   place: string;
   kind: "direct" | "confirm";
   disabled: boolean;
+  /** 막힌 까닭 — 「권한」 이면 권한이 없어 막혔다. 없으면 화면이 막았거나 까닭을 모른다. */
+  disabledBy?: "권한";
   row?: string;
 }
 

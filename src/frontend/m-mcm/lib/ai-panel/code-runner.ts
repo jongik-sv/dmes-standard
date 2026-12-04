@@ -1,5 +1,5 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenGridDescription, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import { isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
 import { cardValue, isAutoFormKey, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
@@ -65,19 +65,28 @@ const ROW_STATUS_TEXT: Record<string, string> = { inserted: "추가", deleted: "
 /** 목록 행의 키 — 아직 키가 없는 새 행은 그리드가 준 이름(__key). ● 표시와 값 넣기에 쓴다. */
 const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => String(r.__key ?? r[g.rowKey] ?? "");
 
+/** 숫자뿐인 값 — 순서·번호 칸이라 행 이름으로 쓰지 않는다(「00000010」, 13g A4). */
+const NUMBER_ONLY = /^[\d\s.,-]+$/;
+/** 단추 이름이 틀렸거나 여럿이라 못 고른 오류(findButton) — 이름을 고쳐 다시 누를 수 있다. */
+const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니다\. 이 단추가 있는 행|행 안의 단추가 아닙니다/;
+
 /**
  * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
- * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다. 그 밖에는 행 키 그대로.
+ * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 그 밖에는 행 키 그대로.
  */
 export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
   const key = rowKeyOf(g, r);
   if (!g.rowKey.startsWith("__") && r.__key === undefined) return key;
+  // 숫자뿐인 값(순서 등)은 글 값이 없을 때만 쓴다 — 숨은 키(r-25-a)보다는 읽을 수 있다(13g fix 3).
+  let numeric = "";
   for (const c of g.columns) {
     if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
     const v = cardValue(r[c.key], c.options);
-    if (v) return v;
+    if (!v) continue;
+    if (!NUMBER_ONLY.test(v)) return v;
+    numeric ||= v;
   }
-  return key;
+  return numeric || key;
 }
 
 /** 질문 하나 동안 이어지는 것. */
@@ -221,11 +230,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 예약한 값을 넣는다. 합쳐서 20칸을 넘으면 먼저 묻는다.
-   * 거절하거나 멈추면 하나도 넣지 않고 ok false. skipped 는 넣지 못한 칸 수.
+   * 거절하거나 멈추면 하나도 넣지 않고 ok false. skipped 는 넣지 못한 칸 수, applied 는 넣은 칸 수(도구 칸 뺌), tools 는 넣은 도구 칸 수.
    */
-  const flushPending = async (): Promise<{ ok: boolean; skipped: number }> => {
+  const flushPending = async (): Promise<{ ok: boolean; skipped: number; applied: number; tools?: number }> => {
     const n = session.pending();
-    if (n === 0) return { ok: true, skipped: 0 };
+    if (n === 0) return { ok: true, skipped: 0, applied: 0 };
     const total = deps.turn.filled + n;
     const ask = total > FILL_CONFIRM_OVER;
     let allowed = true;
@@ -236,11 +245,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     if (deps.signal.aborted || ended.signal.aborted || !allowed) {
       session.discard();
-      return { ok: false, skipped: 0 };
+      return { ok: false, skipped: 0, applied: 0 };
     }
-    const { applied: all, skipped } = session.commit();
+    const { applied: all, skipped, unchanged = [] } = session.commit();
     deps.turn.filled = ask ? 0 : deps.turn.filled + all.length;
     if (all.length > 0) deps.onChanges?.(all);
+    // 이미 같은 값인 칸은 넣을 것이 없었을 뿐이다 — 넣지 못한 칸이 아니라 누르기를 막지 않는다(13g A3).
+    if (unchanged.length > 0) note.push(`칸 ${unchanged.length}개는 이미 같은 값이라 그대로 두었습니다.`);
+    if (all.length === 0 && skipped.length === 0) return { ok: true, skipped: 0, applied: 0 };
     // 도구 폼(찾기 창 검색 줄 등) 칸은 저장할 값이 아니다 — 「저장 안 됨」·● 표시·조회 확인 되살리기에 넣지 않는다.
     const described = session.describe()?.forms ?? [];
     const toolIds = new Set(described.filter((f) => f.toolbar).map((f) => f.gridId));
@@ -257,12 +269,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
     }
     if (all.length > applied.length) note.push(`도구 칸 ${all.length - applied.length}개를 채웠습니다(검색 등, 저장할 값 아님).`);
-    if (applied.length === 0 && all.length > 0) {
+    // 넣은 칸이 없으면 「칸 0개를 바꿨습니다」 를 적지 않는다.
+    if (applied.length === 0) {
       if (skipped.length > 0) {
         const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
         note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
       }
-      return { ok: true, skipped: skipped.length };
+      return { ok: true, skipped: skipped.length, applied: 0, tools: all.length };
     }
     // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
     const formIds = new Set(described.map((f) => f.gridId));
@@ -277,12 +290,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
       note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
     }
-    return { ok: true, skipped: skipped.length };
+    return { ok: true, skipped: skipped.length, applied: applied.length };
   };
 
   /**
    * 확인 카드 글. 카드는 단추가 일하는 것만 싣는다. 폼은 단추와 같은 자리의 폼 — 단추를 품은 패널·대화 상자의 폼(제목이 없어도)과 제목이 같은 폼.
    * 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를 폼 이름·건 키와 함께 싣는다.
+   * 다만 이름에 「저장」 이 든 단추는 고친 폼·AI 가 넣은 폼·단추를 품은 자리의 폼만 싣는다(13g A4).
    * 이때 값이 하나도 없는 자동 폼은 건이 아니라 뺀다(#35). 목록 머리의 도구 칸(목록 거르기·보기)은 고쳤어도 다른 자리 단추의 카드에 싣지 않는다(#17).
    * 같은 자리의 폼이 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
@@ -301,13 +315,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     // 자리 없는 머리 단추는 어느 건에 일하는지 모른다 — 품은 자리(화면 바탕 폼 등)가 있어도 열린 건 전부에 더해 싣는다(빼지 않는다).
     const formHeads = !b.place && b.source !== "body";
     const openRecord = (f: (typeof allForms)[number]) => f.key !== null && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
-    // 다른 자리의 목록 도구 칸은 고쳤어도 이 단추가 쓰지 않는다 — 같은 자리의 폼일 때만 싣는다.
-    const widened = (f: (typeof allForms)[number]) => !f.toolbar && (openRecord(f) || touchedForm(f));
-    const forms = formHeads
-      ? allForms.filter((f) => around.has(f.gridId) || widened(f))
-      : placeForms.length > 0
-        ? placeForms
-        : allForms.filter((f) => !f.toolbar && touchedForm(f));
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
     for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {
@@ -343,6 +350,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       });
       gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
     }
+    // 다른 자리의 목록 도구 칸은 고쳤어도 이 단추가 쓰지 않는다 — 같은 자리의 폼일 때만 싣는다.
+    // 목록 변경을 싣는 [저장] 은 그 변경을 저장한다 — 고치지도 AI 가 넣지도 않은 열린 건은 싣지 않는다(13g A4, #14).
+    // 목록 변경이 없는 [저장] 과 [삭제] 등은 열린 건에 일할 수 있어 싣는다 — 표시 없이 채워진 폼을 카드에서 빠뜨리지 않게.
+    const dropUntouched = b.label.includes("저장") && gridEdits.length > 0;
+    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!dropUntouched && openRecord(f)) || touchedForm(f));
+    const forms = formHeads
+      ? allForms.filter((f) => around.has(f.gridId) || widened(f))
+      : placeForms.length > 0
+        ? placeForms
+        : allForms.filter((f) => !f.toolbar && touchedForm(f));
     // 체크가 남은 목록 — 같은 자리의 목록(없으면 체크 칸이 있는 목록 전부). 단추가 체크한 행에 일할 수 있어 싣는다.
     const checkable = (d?.grids ?? []).filter((g) => g.checkable);
     const placeChecks = samePlace(checkable);
@@ -364,6 +381,25 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
   const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
+
+  /** 건이 열린 폼(도구 폼 뺌)의 지금 값 — 폼마다 제목·건 키와 칸 값. */
+  const formValues = () =>
+    new Map((session.describe()?.forms ?? []).filter((f) => !f.toolbar && f.key !== null).map((f) => [f.gridId, { title: f.title, key: f.key, values: new Map(f.fields.map((c) => [c.key, c.value])) }]));
+  /**
+   * AI 가 바로 누른 단추([상세에 적용]·찾기 창 [확인])가 같은 건의 폼 칸을 채웠으면 AI 가 넣은 칸으로 ● 를 붙인다(13g A1).
+   * 건 키가 바뀐 폼(다른 건이 열림)·제목이 바뀐 폼(앞에 패널이 생겨 번호가 밀림)·전에 없던 칸·비운 칸은 붙이지 않는다.
+   */
+  const markApplied = (before: ReturnType<typeof formValues>) => {
+    if (!deps.aiFilled) return;
+    const tab = deps.targetId();
+    const marks = deps.aiFilled.get(tab) ?? new Set<string>();
+    for (const [gridId, now] of formValues()) {
+      const was = before.get(gridId);
+      if (!was || was.key !== now.key || was.title !== now.title) continue;
+      for (const [column, value] of now.values) if (value !== "" && was.values.has(column) && was.values.get(column) !== value) marks.add(`${gridId}|${now.key}|${column}`);
+    }
+    if (marks.size > 0) deps.aiFilled.set(tab, marks);
+  };
 
   const call = async (name: string, args: unknown[]): Promise<unknown> => {
     if (!running || ended.signal.aborted) throw new Error("멈췄습니다.");
@@ -477,10 +513,35 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         if (screenChanged) throw new Error(`${SCREEN_MOVED_TEXT}(이 실행의 앞 단추에서). ${SCREEN_MOVED_ASK}`);
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
-        // 이름이 틀렸거나 못 누르는 단추면 값을 넣기 전에 멈춘다(그러면 예약한 값은 버린다).
-        // 막힘만은 값을 넣은 뒤에 본다 — 예약한 값이 그 단추를 켤 수 있다(논리명 → [분해], 13f A1).
+        // 막힘은 값을 넣은 뒤에 본다 — 예약한 값이 그 단추를 켤 수 있다(논리명 → [분해], 13f A1).
         const filling = session.pending() > 0;
-        let found = session.findButton(args[0], { row: opts.row, ...(filling ? { disabledOk: true } : {}) });
+        let found: ScreenAction;
+        try {
+          found = session.findButton(args[0], { row: opts.row, ...(filling ? { disabledOk: true } : {}) });
+        } catch (e) {
+          if (!filling) throw e;
+          // 이름이 틀렸거나 고를 수 없는 단추여도 예약한 값은 버리지 않고 넣는다 — 넣은 칸은 「저장 안 됨」 으로 알린다(13g A2, #31).
+          const why = e instanceof Error ? e.message : String(e);
+          const flushed = await flushPending();
+          if (!flushed.ok) {
+            if (!ended.signal.aborted) refused = true;
+            throw new Error(`${why} 사용자가 확인 카드에서 [아니요]를 눌러 값을 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`);
+          }
+          reshaped = true;
+          // 넣은 만큼만 넣었다고 한다. 다시 누르라는 말은 이름이 틀렸거나 여럿일 때만 — 권한·대화 상자 막힘은 다시 눌러도 안 된다.
+          const filled =
+            flushed.applied > 0
+              ? flushed.skipped > 0
+                ? `단추는 누르지 않았고 예약한 칸 가운데 ${flushed.applied}개는 넣었으며 ${flushed.skipped}개는 넣지 못했습니다(저장 안 됨).`
+                : "단추는 누르지 않았지만 예약한 칸은 넣었습니다(저장 안 됨)."
+              : flushed.skipped > 0
+                ? "단추는 누르지 않았고 예약한 칸도 넣지 못했습니다."
+                : (flushed.tools ?? 0) > 0
+                  ? "단추는 누르지 않았습니다. 예약한 칸은 도구 칸(검색 등)에 넣었습니다."
+                  : "단추는 누르지 않았습니다. 예약한 칸은 이미 같은 값이었습니다.";
+          const retry = WRONG_NAME.test(why) ? (flushed.applied > 0 ? " 단추 이름을 buttons() 로 확인하고 press 만 다시 하세요 — 같은 값을 다시 넣지 않아도 됩니다." : " 단추 이름을 buttons() 로 확인하세요.") : "";
+          throw new Error(`${why} ${filled}${retry}`);
+        }
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
         if (filling) {
           // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.
@@ -535,9 +596,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
+        // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.
+        const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
+        if (applyBefore) markApplied(applyBefore);
         // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
         reshaped = true;
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);

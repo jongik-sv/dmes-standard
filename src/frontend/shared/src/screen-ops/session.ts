@@ -1,4 +1,4 @@
-import { dialogLayer, inPlace, isVisible, openDialogs, placeBox, placeTitle } from "./auto-form";
+import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -75,6 +75,8 @@ export interface ScreenSearchResult {
 export interface ScreenCommitResult {
   applied: ScreenCellChange[];
   skipped: { gridId: string; rowKey: string; column: string; reason: string }[];
+  /** 화면에 이미 같은 값이 있어 넣을 것이 없던 칸. 못 넣은 것이 아니다(누르기를 막지 않는다). 없으면 없다. */
+  unchanged?: { gridId: string; rowKey: string; column: string }[];
 }
 
 export interface ScreenArrangement {
@@ -104,7 +106,7 @@ export interface ScreenSession {
   gridChanges(gridId: unknown): ScreenGridChanges | null;
   setCond(values: unknown): Promise<Record<string, string>>;
   search(): Promise<ScreenSearchResult>;
-  /** 조회 중이면 끝난 뒤의 행을 준다. */
+  /** 조회 중이면 끝난 뒤의 행을 준다. 예약한 값(아직 넣지 않음)은 그 칸에 보이고 행의 `__pending` 에 열 키로 적는다. */
   rows(gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }>;
   /** 목록을 정렬한다(빈 배열 = 정렬 없음). 지금 열 순서와 정렬을 돌려준다. */
   sort(gridId: unknown, sort: unknown): Promise<ScreenArrangement>;
@@ -147,7 +149,7 @@ export interface ScreenSession {
   gridMenu(gridId: unknown, command: unknown, arg?: unknown): Promise<ScreenGridMenuResult>;
   /** 조회 영역 설정 메뉴를 누른다. 창이나 확인 창은 사람이 답한다. */
   searchMenu(command: unknown): Promise<{ opened: boolean }>;
-  /** 값 넣기를 예약한다. `commit` 때 넣는다. */
+  /** 값 넣기를 예약한다. `commit` 때 넣는다. 예약한 칸에 같은 값을 다시 넣으면 예약을 늘리지 않는다. */
   fillCell(gridId: unknown, rowKey: unknown, column: unknown, value: unknown): { reserved: number };
   pending(): number;
   commit(): ScreenCommitResult;
@@ -254,7 +256,7 @@ const fullName = (a: ScreenAction): string => (a.place ? `${a.label} (${a.place}
 
 function describeButton(a: ScreenAction): ScreenButtonDescription | null {
   if (a.kind === "never") return null;
-  return { id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.row === undefined ? {} : { row: a.row }) };
+  return { id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.disabledBy ? { disabledBy: a.disabledBy } : {}), ...(a.row === undefined ? {} : { row: a.row }) };
 }
 
 /** 뿌리와 펼친 노드의 자식 — 화면에 보이는 노드. 부모가 먼저 나온다. */
@@ -297,7 +299,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
   };
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? (() => Date.now());
-  let reserved: { gridId: string; grid: ScreenGridHandle; rowKey: string; column: string; value: unknown }[] = [];
+  /** 예약한 값. after 는 칸이 받을 모양으로 고친 값(rows() 에 보인다). */
+  let reserved: { gridId: string; grid: ScreenGridHandle; rowKey: string; column: string; value: unknown; after: unknown }[] = [];
   /** 누르는 중인 단추가 있다 — 확인 창에 답할 듣기가 겹치지 않게 한 번에 하나만 누른다. */
   let pressing = false;
 
@@ -506,8 +509,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
     }
   };
 
-  /** 막힌 단추를 고르면 던지는 글. */
-  const blockedError = (name: string) => new Error(`단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
+  /** 막힌 단추를 고르면 던지는 글. 권한 때문이면 그렇게 알린다(13g A5). */
+  const blockedError = (name: string, by?: ScreenAction["disabledBy"]) =>
+    new Error(by === "권한" ? `단추 「${name}」는 권한이 없어 누를 수 없습니다(막힘: 권한). 사용자에게 권한 때문에 누를 수 없다고 알리세요.` : `단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
 
   /** 이름·id·행으로 단추 하나를 고른다(findButton). 막힘은 disabledOk 가 아니면 던진다. */
   const pickButton = (name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction => {
@@ -549,7 +553,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
     }
     const b = found[0];
-    if (b.disabled && !opts?.disabledOk) throw blockedError(wanted);
+    // 권한 막힘은 예약한 값을 넣어도 풀리지 않는다 — disabledOk 여도 바로 알린다.
+    if (b.disabled && (!opts?.disabledOk || b.disabledBy === "권한")) throw blockedError(wanted, b.disabledBy);
     pressGuard(b);
     return b;
   };
@@ -719,7 +724,19 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       const [, g] = gridOf(gridId);
       const n = g.rowCount();
       if (n > SCREEN_ROWS_MAX) throw new Error(`행이 ${n}건이라 다룰 수 없습니다(최대 ${SCREEN_ROWS_MAX}건). 조건을 좁혀 조회하세요.`);
-      return { ...g.rows(), limited: entry().limited };
+      const got = g.rows();
+      // 예약한 값을 보인다 — 같은 코드 안에서 다시 읽어도 넣을 값이 보여 같은 값을 다시 넣지 않는다(13g A3, #22).
+      const mine = reserved.filter((x) => x.grid === g);
+      if (mine.length === 0) return { ...got, limited: entry().limited };
+      const rows = got.rows.map((row) => {
+        const key = String(row.__key ?? row[g.rowKey] ?? "");
+        const hits = mine.filter((x) => x.rowKey === key);
+        if (hits.length === 0) return row;
+        const out: Record<string, unknown> = { ...row };
+        for (const x of hits) out[x.column] = x.after;
+        return { ...out, __pending: [...new Set(hits.map((x) => x.column))] };
+      });
+      return { ...got, rows, limited: entry().limited };
     },
 
     async sort(gridId, sort) {
@@ -973,7 +990,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
         const fixedColumn = !grid.columns().some((c) => c.key === String(column) && c.editable);
         throw new Error(`칸에 넣을 수 없습니다(${String(rowKey)}, ${String(column)}): ${check.reason}${fixedColumn ? toForm() : ""}`);
       }
-      reserved.push({ gridId: id, grid, rowKey: String(rowKey), column: String(column), value });
+      // 예약한 칸에 같은 값을 다시 넣는 것은 할 일이 없다 — 예약을 늘리지 않는다(13g A3).
+      const last = reserved.filter((x) => x.grid === grid && x.rowKey === String(rowKey) && x.column === String(column)).at(-1);
+      if (last && sameCellValue(last.after, check.after)) return { reserved: reserved.length };
+      reserved.push({ gridId: id, grid, rowKey: String(rowKey), column: String(column), value, after: check.after });
       return { reserved: reserved.length };
     },
 
@@ -999,8 +1019,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
           skip(check.reason);
           continue;
         }
+        // 이미 같은 값이면 넣을 것이 없을 뿐이다 — 못 넣은 칸(skipped)이 아니다(13g A3, #22).
         if (sameCellValue(check.before, check.after)) {
-          skip("이미 같은 값입니다.");
+          (out.unchanged ??= []).push({ gridId, rowKey, column });
           continue;
         }
         if (!grid.setCell(rowKey, column, check.after)) {
@@ -1026,7 +1047,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
         // 단추 객체는 그릴 때의 모습이다 — 매번 등록소에서 다시 고른다.
         const b = pickButton(name, { row: opts?.row, disabledOk: true });
         if (!b.disabled) return b;
-        if (now() >= until) throw blockedError(fullName(b));
+        if (now() >= until) throw blockedError(fullName(b), b.disabledBy);
         await sleep(STEP_MS);
       }
     },
@@ -1035,6 +1056,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       if (button.kind === "never") throw new Error(`단추 「${fullName(button)}」는 도우미가 누를 수 없습니다.`);
       if (button.kind === "confirm" && !confirmed) throw new Error(`단추 「${fullName(button)}」는 사용자 확인 뒤에만 누를 수 있습니다.`);
       startPress();
+      // 누르는 동안 폼 칸이 바뀌면 이 단추가 넣은 값이다(바로 누르는 단추이고 건을 여는 단추가 아니면) — 자동 폼이 고친 것으로 본다(13g A1).
+      // 확인받고 누르는 단추([삭제]·[확정] 등) 뒤에 바뀐 값은 화면이 다시 읽은 값이라 전처럼 건 열기로 본다.
+      const unmark = markPress(button.label, button.startsNew || button.kind !== "direct", button.action);
       try {
         entry();
         pressGuard(button);
@@ -1104,6 +1128,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
           listener.stop();
         }
       } finally {
+        unmark();
         pressing = false;
       }
     },

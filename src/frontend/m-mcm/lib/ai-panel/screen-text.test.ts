@@ -79,6 +79,11 @@ describe("screenText 단추", () => {
     expect(out.buttons).toBe("조회 · 신규 · 저장(확인)(막힘) · 분해 (분해 결과) · 용어 등록(확인) (분해 결과, 행마다)");
   });
 
+  it("denied_button_reason: 권한이 없어 막힌 단추는 (막힘: 권한) 으로 적는다(13g A5, #26)", () => {
+    const d: ScreenDescription = { ...base, buttons: [b("조회", "direct"), { ...b("저장", "confirm", { disabled: true }), disabledBy: "권한" as const }, b("삭제", "confirm", { disabled: true })] };
+    expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-04", 0)).buttons).toBe("조회 · 저장(확인)(막힘: 권한) · 삭제(확인)(막힘)");
+  });
+
   it("단추가 없으면 싣지 않는다", () => {
     expect(JSON.parse(screenText(base, { pageId: "p", title: "t" }, "2026-12-04", 0)).buttons).toBeUndefined();
   });

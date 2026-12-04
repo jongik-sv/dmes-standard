@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import { runInSandbox, type SandboxChannel } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenAction, ScreenCellChange, ScreenDescription, ScreenEntry, ScreenGridChanges, ScreenPressResult, ScreenSession } from "@dk-oasis/shared/screen-ops";
-import { newTurnState, pressSaved, runScreenCode, type CodeRunnerDeps } from "./code-runner";
+import { newTurnState, pressSaved, rowName, runScreenCode, type CodeRunnerDeps } from "./code-runner";
 
 type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
@@ -648,6 +648,120 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
+  it("press_wrong_name_keeps_fills: 이름이 틀린 단추를 누르려 해도 예약한 값은 넣고 그렇다고 알린다 — 값을 버리지 않는다(13g A2, #31)", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["main", "1", "c", "a"]);
+      await call("fillCell", ["main", "2", "c", "b"]);
+      return call("press", ["저장 (확인)"]);
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(true);
+    expect(h.session.commit).toHaveBeenCalledTimes(1);
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    expect(r.content).toContain("단추 「저장 (확인)」가 없습니다");
+    expect(r.content).toContain("예약한 칸은 넣었습니다(저장 안 됨). 단추 이름을 buttons() 로 확인하고 press 만 다시 하세요");
+    expect(r.content).toContain("칸 2개를 바꿨습니다(저장 안 됨).");
+    expect(r.done).toContain("칸 2개 넣음(저장 안 됨)");
+    // 예약한 값이 없으면 오류 글은 그대로다.
+    const plain = harness(async (call) => call("press", ["저장 (확인)"]));
+    const p = await runScreenCode("x", plain.deps);
+    expect(p.content).toContain("단추 「저장 (확인)」가 없습니다");
+    expect(p.content).not.toContain("예약한 칸");
+    // 20칸을 넘겨 묻는 카드에서 [아니요] 면 하나도 넣지 않았다고 알린다.
+    const many = harness(async (call) => {
+      for (let i = 0; i < 21; i++) await call("fillCell", ["main", String(i), "c", "v"]);
+      return call("press", ["없는 단추"]);
+    }, { confirm: false });
+    const m = await runScreenCode("x", many.deps);
+    expect(many.session.commit).not.toHaveBeenCalled();
+    expect(m.content).toContain("값을 하나도 넣지 않았습니다");
+  });
+
+  it("press_wrong_name_tool_fills: 도구 칸(검색어)만 넣고 단추를 못 고르면 「이미 같은 값」 이 아니라 도구 칸을 넣었다고 알린다(13g fix 2)", async () => {
+    const picker = {
+      conditions: [], canSearch: false, grids: [], searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+      forms: [{ gridId: "main", key: "입력", title: "부서 검색", canNew: false, toolbar: true, fields: [{ key: "검색어", label: "검색어", editable: true, value: "", type: "text" }] }],
+    } as unknown as ScreenDescription;
+    const h = harness(async (call) => (await call("fillCell", ["main", "입력", "검색어", "설비"]), call("press", ["없는 단추"])), { describe: picker });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("도구 칸 1개를 채웠습니다");
+    expect(r.content).toContain("단추는 누르지 않았습니다. 예약한 칸은 도구 칸(검색 등)에 넣었습니다.");
+    expect(r.content).not.toContain("이미 같은 값");
+  });
+
+  it("press_blocked_fills_message: 권한 막힘·대화 상자 뒤 단추면 다시 누르라 하지 않고, 넣지 못한 칸이 있으면 그대로 알린다(13g A2·A5)", async () => {
+    const denied = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
+    denied.session.findButton.mockImplementationOnce(() => {
+      throw new Error("단추 「저장」는 권한이 없어 누를 수 없습니다(막힘: 권한). 사용자에게 권한 때문에 누를 수 없다고 알리세요.");
+    });
+    const d = await runScreenCode("x", denied.deps);
+    expect(d.content).toContain("권한이 없어 누를 수 없습니다");
+    expect(d.content).toContain("예약한 칸은 넣었습니다(저장 안 됨)");
+    expect(d.content).not.toContain("press 만 다시 하세요");
+    // 예약한 칸을 하나도 넣지 못했으면(대화 상자 뒤 등) 넣었다고 하지 않는다.
+    const behind = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
+    behind.session.findButton.mockImplementationOnce(() => {
+      throw new Error("단추 「저장」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: [닫기]. 대화 상자 일을 마치거나 닫은 뒤 누르세요.");
+    });
+    behind.session.commit.mockImplementationOnce(() => (behind.session.discard(), { applied: [], skipped: [{ gridId: "main", rowKey: "1", column: "c", reason: "대화 상자 뒤" }] }));
+    const b = await runScreenCode("x", behind.deps);
+    expect(b.content).toContain("예약한 칸도 넣지 못했습니다");
+    expect(b.content).toContain("넣지 못한 칸 1개");
+    expect(b.content).not.toContain("예약한 칸은 넣었습니다");
+    expect(b.content).not.toContain("칸 0개");
+    expect(b.content).not.toContain("press 만 다시 하세요");
+    // 이름이 여럿에 맞으면 이름을 고쳐 다시 누를 수 있다 — session 오류 글이 바뀌면 여기서 걸린다.
+    const two = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
+    two.session.findButton.mockImplementationOnce(() => {
+      throw new Error("단추 「저장」가 2개입니다: [목록 › 저장], [상세 › 저장] 중 하나로 부르세요.");
+    });
+    expect((await runScreenCode("x", two.deps)).content).toContain("press 만 다시 하세요");
+  });
+
+  it("apply_press_mark_needs_same_form: 누른 뒤 폼 번호가 다른 폼으로 밀리면(제목이 다름) ● 를 붙이지 않는다(13g A1)", async () => {
+    const f = (gridId: string, title: string, value: string) => ({ gridId, title, key: "입력", canNew: false, fields: [{ key: "v", label: "값", editable: true, value, type: "text" as const }] });
+    let now: ScreenDescription = { ...detail, forms: [f("form#2", "상세", "")] };
+    const apply = button("상세에 적용", "direct");
+    const h = harness(async (call) => call("press", ["상세에 적용"]), { buttons: [apply] });
+    h.session.describe.mockImplementation(() => now);
+    // 누른 뒤 앞에 패널이 하나 나타나 form#2 가 다른 폼(제목 「거르기」)이 됐다.
+    h.session.pressButton.mockImplementationOnce(async () => ((now = { ...detail, forms: [f("form#2", "거르기", "LOG"), f("form#3", "상세", "")] }), { pressed: true, messages: [], waited: 0, forms: [], grids: [] }));
+    await runScreenCode("x", h.deps);
+    expect([...(h.deps.aiFilled?.get("t1") ?? [])]).toEqual([]);
+  });
+
+  it("refill_same_value_presses: 이미 같은 값인 칸은 넣지 못한 칸이 아니다 — 누르기를 막지 않고 그대로 두었다고 알린다(13g A3, #22)", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["dataItems", "CHK_K1", "alterName", "시험별칭"]);
+      return call("press", ["저장"]);
+    });
+    h.session.commit.mockImplementationOnce(() => (h.session.discard(), { applied: [], skipped: [], unchanged: [{ gridId: "dataItems", rowKey: "CHK_K1", column: "alterName" }] }));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(h.session.pressButton).toHaveBeenCalledWith(expect.objectContaining({ label: "저장" }), expect.anything());
+    expect(r.content).toContain("칸 1개는 이미 같은 값이라 그대로 두었습니다.");
+    expect(r.content).not.toContain("칸 0개");
+  });
+
+  it("apply_press_marks_filled: AI 가 누른 바로 단추([상세에 적용])가 같은 건에 넣은 칸은 다음 [저장] 카드에 ● 가 붙는다(13g A1)", async () => {
+    const form = (logical: string, key = "신규"): ScreenDescription => ({ ...detail, forms: [{ ...detail.forms[0], key, fields: [{ ...detail.forms[0].fields[0], value: logical }, detail.forms[0].fields[1]] }] });
+    const run = async (first: ScreenAction, after: ScreenDescription) => {
+      let now = form("");
+      const h = harness(async (call) => (await call("press", [first.label]), call("press", ["저장"])), { buttons: [first, button("저장", "confirm", "컬럼 상세")] });
+      h.session.describe.mockImplementation(() => now);
+      h.session.pressButton.mockImplementationOnce(async () => ((now = after), { pressed: true, messages: [], waited: 0, forms: [], grids: [] }));
+      await runScreenCode("x", h.deps);
+      return { text: confirmText(h), marks: [...(h.deps.aiFilled?.get("t1") ?? [])] };
+    };
+    const apply = run(button("상세에 적용", "direct", "컬럼명 자동 생성"), form("설비 번호"));
+    expect((await apply).text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 논리명: 설비 번호 ●");
+    expect((await apply).marks).toEqual(["form|신규|logical"]);
+    // 건을 여는 단추([신규]), 다른 건이 열린 것(키가 바뀜), 확인받고 누른 단추는 ● 를 붙이지 않는다.
+    expect((await run({ ...button("신규", "direct"), startsNew: true }, form("설비 번호"))).marks).toEqual([]);
+    expect((await run(button("상세에 적용", "direct", "컬럼명 자동 생성"), form("설비 번호", "입력#3"))).marks).toEqual([]);
+    expect((await run(button("적용", "confirm", "컬럼명 자동 생성"), form("설비 번호"))).marks).toEqual([]);
+  });
+
   it("자리가 있는데 같은 자리의 폼이 없으면 고친 폼과 AI 가 넣은 폼만 싣는다", async () => {
     const forms: ScreenDescription = {
       ...detail,
@@ -729,7 +843,8 @@ describe("단추 누르기", () => {
         { gridId: "form", title: "놓지 않은 것", key: "입력", canNew: false, toolbar: true, fields: [{ key: "show", label: "놓인 것도 보기", editable: true, value: "N", type: "select", options: [{ value: "Y", label: "예" }, { value: "N", label: "아니요" }] }] },
         // 고르고 [넣기] 한 뒤 빈 고르기 칸.
         { gridId: "form#2", title: "팀 표준 역할 그룹", key: "입력", canNew: false, fields: [{ key: "pick", label: "그룹 고르기", editable: true, value: "", type: "select" }] },
-        { gridId: "form#3", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "parent", label: "상위 폴더", editable: true, value: "dma", type: "text" }] },
+        // 고친 상세 폼 — 머리 [저장] 은 고친 폼만 싣는다(13g A4).
+        { gridId: "form#3", title: "상세 정보", key: "입력", canNew: false, edited: true, fields: [{ key: "parent", label: "상위 폴더", editable: true, value: "dma", type: "text" }] },
       ],
     };
     const h = harness(async (call) => call("press", ["저장"]), { describe: menu, buttons: [button("저장", "confirm")] });
@@ -746,7 +861,35 @@ describe("단추 누르기", () => {
     const placed = harness(async (call) => call("press", ["저장"]), { describe: touched, buttons: [button("저장", "confirm", "메뉴 목록")] });
     placed.deps.screenTitle = () => "메뉴 관리";
     await runScreenCode("x", placed.deps);
-    expect(confirmText(placed)).toBe("메뉴 관리 › 메뉴 목록 › [저장]");
+    expect(confirmText(placed)).toBe("메뉴 관리 › 메뉴 목록 › [저장]\n- 상위 폴더: dma");
+  });
+
+  it("header_save_skips_untouched_records: 목록 변경을 싣는 머리 [저장] 은 고치지도 AI 가 넣지도 않은 열린 건을 싣지 않는다 — 목록 변경이 없거나 [삭제] 면 그대로 싣는다(13g A4, #14)", async () => {
+    const forms: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "form", title: "상세 정보", key: "M1", canNew: false, fields: [{ key: "nm", label: "메뉴명", editable: true, value: "버전 확정", type: "text" }] },
+        { gridId: "form#2", title: "폴더", key: "F1", canNew: false, fields: [{ key: "fn", label: "폴더명", editable: true, value: "마스터코드", type: "text" }] },
+        { gridId: "form#3", title: "메모", key: "N1", canNew: false, fields: [{ key: "t", label: "글", editable: true, value: "밤 작업", type: "text" }] },
+      ],
+    };
+    const withList: ScreenDescription = { ...forms, grids: [{ gridId: "menuList", title: "메뉴 목록", rowKey: "ID", rowCount: 1, columns: [{ key: "ID", label: "메뉴 ID", editable: false }], canFill: true, canReorder: false }] };
+    const press = async (label: string, listChanged = false) => {
+      const h = harness(async (call) => call("press", [label]), { describe: listChanged ? withList : forms, buttons: [button(label, "confirm")], around: ["form#3"] });
+      h.deps.screenTitle = () => "메뉴 관리";
+      h.deps.aiFilled?.set("t1", new Set(["form#2|F1|fn"]));
+      if (listChanged) {
+        h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 1, deleted: 0, hidden: 0 });
+        h.session.rows.mockImplementation(async () => ({ rows: [{ ID: "m1", __status: "updated" }], hidden: 0, limited: false }));
+      }
+      await runScreenCode("x", h.deps);
+      return confirmText(h);
+    };
+    // 목록 변경이 있으면 AI 가 넣은 폼과 단추를 품은 자리의 폼만 싣는다.
+    expect(await press("저장", true)).toBe("메뉴 관리 › [저장]\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업\n- 목록 「메뉴 목록」 바뀐 행 1개\n· m1 (바뀜)");
+    // 목록 변경이 없는 [저장] 은 열린 건을 저장할 수 있다 — 사람이 [상세에 적용] 으로 채운 폼처럼 표시가 없는 폼도 싣는다(빠뜨리지 않는다).
+    expect(await press("저장")).toBe("메뉴 관리 › [저장]\n- 입력 폼 「상세 정보」 (건 M1)\n· 메뉴명: 버전 확정\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업");
+    expect(await press("삭제")).toBe("메뉴 관리 › [삭제]\n- 입력 폼 「상세 정보」 (건 M1)\n· 메뉴명: 버전 확정\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업");
   });
 
   it("body_press_without_place_lists_touched_only: 자리 없는 본문 단추(셔틀)는 넓히지 않는다 — 고친 폼만(#34)", async () => {
@@ -814,6 +957,29 @@ describe("단추 누르기", () => {
       const { h, text } = await card(changes({ cellRows: 2, updated: 2 }), [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "N", __edited: ["st"] }, { id: "3", st: "x" }], ["main|1|st"]);
       expect(h.session.rows).toHaveBeenCalledWith("main");
       expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 2개\n· 1 상태: 사용 ●\n· 2 상태: N");
+    });
+
+    it("card_moved_row_names_menu: 폴더를 옮긴 행은 순서 값이 아니라 메뉴로 부르고 바뀐 상위 폴더 칸을 싣는다 — 상세 폼은 싣지 않는다(13g A4, #14)", async () => {
+      const cols = [{ key: "MENU_SEQ", label: "순서", editable: false }, { key: "MENU_ID", label: "메뉴 ID", editable: false }, { key: "MENU_NM", label: "메뉴명", editable: true }, { key: "PARENT_MENU_ID", label: "상위 폴더", editable: true }];
+      const menu: ScreenDescription = {
+        ...detail,
+        forms: [{ gridId: "form", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "nm", label: "메뉴명", editable: true, value: "버전 확정", type: "text" }] }],
+        grids: [{ gridId: "menuList", title: "메뉴 목록", rowKey: "__rowId", rowCount: 3, columns: cols, canFill: true, canReorder: true }],
+      };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: menu, buttons: [button("저장", "confirm")] });
+      h.deps.screenTitle = () => "메뉴 관리";
+      h.session.gridChanges.mockReturnValue(changes({ updated: 2 }));
+      h.session.rows.mockImplementation(async () => ({
+        rows: [
+          { __rowId: "r-25-a", MENU_SEQ: "00000010", MENU_ID: "cacheMng", MENU_NM: "캐시 관리", PARENT_MENU_ID: "csa", __status: "updated", __edited: ["MENU_SEQ"] },
+          { __rowId: "r-26-b", MENU_SEQ: "00000015", MENU_ID: "sampleMng", MENU_NM: "샘플", PARENT_MENU_ID: "dma", __status: "updated", __edited: ["MENU_SEQ", "PARENT_MENU_ID"] },
+          { __rowId: "r-27-c", MENU_SEQ: "00000030", MENU_ID: "other", MENU_NM: "그대로", PARENT_MENU_ID: "csa" },
+        ],
+        hidden: 0,
+        limited: false,
+      }));
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("메뉴 관리 › [저장]\n- 목록 「메뉴 목록」 바뀐 행 2개\n· cacheMng 순서: 00000010\n· sampleMng 순서: 00000015\n· sampleMng 상위 폴더: dma");
     });
 
     it("card_shows_deleted_only: 지움 표시만 있는 목록도 싣는다", async () => {
@@ -1523,5 +1689,18 @@ describe("단추 누르기", () => {
     const r = await runScreenCode("x", h.deps);
     expect(h.session.pressButton).toHaveBeenCalledTimes(5);
     expect(r).toMatchObject({ error: true, content: expect.stringContaining("screen.press 을 5번 넘게 불렀습니다") });
+  });
+});
+
+describe("rowName", () => {
+  const g = (columns: { key: string; label: string; editable: boolean; hidden?: boolean }[]) =>
+    ({ gridId: "g", title: "목록", rowKey: "__rowId", rowCount: 1, columns, canFill: true, canReorder: true }) as ScreenDescription["grids"][number];
+  it("numeric_only_falls_back: 보이는 글 열이 모두 숫자면 숨은 키가 아니라 첫 숫자 값으로 부른다(13g fix 3)", () => {
+    const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "LVL", label: "단계", editable: false }]);
+    expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", LVL: "2" })).toBe("00000010");
+  });
+  it("text_wins_over_number: 글 열이 있으면 숫자 값보다 글을 쓴다", () => {
+    const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "ID", label: "메뉴 ID", editable: false }]);
+    expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", ID: "cacheMng" })).toBe("cacheMng");
   });
 });

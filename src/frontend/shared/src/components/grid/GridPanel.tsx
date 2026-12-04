@@ -161,6 +161,8 @@ function GridPanelComponent({
   help,
 }: GridPanelProps) {
   const [allowedButtons, setAllowedButtons] = useState<string[]>([]);
+  // 권한 조회가 끝났는가 — 끝나기 전에는 막힌 까닭을 「권한」 이라 하지 않는다(13g A5).
+  const [permsLoaded, setPermsLoaded] = useState(false);
   const tempIdCounter = useRef(0);
 
   // 안쪽 AgDataGrid(컬럼 개인화가 켜졌거나 엑셀 내려받기를 켠 것)가 올려 둔 명령 — 등록 순서대로 쌓는다. 설정 메뉴 대상: 개인화가 켜진 그리드 → 엑셀이 켜진 그리드 → 먼저 등록한 그리드.
@@ -230,6 +232,7 @@ function GridPanelComponent({
     const loadPermissions = async () => {
       const res = await fetchPermissions();
       setAllowedButtons(res || []);
+      setPermsLoaded(true);
     };
     loadPermissions();
   }, [usePermission, fetchPermissions]);
@@ -319,6 +322,7 @@ function GridPanelComponent({
       id: btn.id,
       label: btn.label,
       disabled: btn.disabled || loading || !isButtonAllowed(btn.id) || !btn.onClick,
+      denied: permsLoaded && !isButtonAllowed(btn.id),
       startsNew: btn.startsNew,
       aiPress: btn.aiPress,
       el: () => (panelRef.current?.querySelector(":scope > .grid-panel-header .grid-panel-buttons")?.children[i] as HTMLElement | undefined) ?? null,
