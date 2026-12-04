@@ -49,7 +49,30 @@ class AiPanelConfigTest {
             assertThat(p.getThinkingTimeoutSec()).isEqualTo(180);
             assertThat(p.getThinkingMaxTokens()).isEqualTo(8192);
             assertThat(p.isImageInput()).isFalse();
+            assertThat(p.getThinkingStyle()).isEqualTo("chat-template");
         });
+    }
+
+    @Test
+    @DisplayName("thinking-style 은 glm 으로 바꿀 수 있고, 만든 공급자가 glm 식 칸을 보낸다")
+    void thinkingStyleGlm() {
+        runner.withPropertyValues("dmes.ai-panel.thinking-style=glm").run(ctx ->
+                assertThat(ctx.getBean(AiPanelProperties.class).getThinkingStyle()).isEqualTo("glm"));
+        AiPanelProperties p = new AiPanelProperties();
+        p.setEnabled(true);
+        p.setBaseUrl("http://ai.local/v1");
+        p.setModel("m");
+        p.setThinkingStyle("glm");
+        RestClient.Builder b = RestClient.builder();
+        org.springframework.test.web.client.MockRestServiceServer server =
+                org.springframework.test.web.client.MockRestServiceServer.bindTo(b).build();
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.thinking.type").value("disabled"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(
+                        "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}",
+                        org.springframework.http.MediaType.APPLICATION_JSON));
+        AiPanelConfig.createClient(p, b, 10).chat("", java.util.List.of(com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage.user("q")),
+                java.util.List.of(), new com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions(false));
+        server.verify();
     }
 
     @Test

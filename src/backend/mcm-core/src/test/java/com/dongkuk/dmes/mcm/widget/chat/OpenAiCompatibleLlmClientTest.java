@@ -253,6 +253,40 @@ class OpenAiCompatibleLlmClientTest {
     }
 
     @Test
+    @DisplayName("glm 식이면 chat_template_kwargs 대신 최상위 thinking.type 을 보내고, 값이 없으면 아무것도 보내지 않는다")
+    void glmThinkingStyle() {
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.thinking.type").value("disabled"))
+                .andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.thinking.type").value("enabled"))
+                .andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.thinking").doesNotExist())
+                .andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        OpenAiCompatibleLlmClient client = new OpenAiCompatibleLlmClient(builder, new OpenAiCompatibleLlmClient.Settings(
+                "http://ollama.local:11434/v1/", "glm", "k", 4096, "glm"));
+        List<LlmMessage> q = List.of(LlmMessage.user("q"));
+
+        client.chat("s", q, List.of(), new LlmOptions(false));
+        client.chat("s", q, List.of(), new LlmOptions(true));
+        client.chat("s", q, List.of(), null);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("chat-template 식(기본)은 thinking 최상위 칸을 보내지 않는다")
+    void chatTemplateStyleSendsNoTopLevelThinking() {
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.chat_template_kwargs.enable_thinking").value(false))
+                .andExpect(jsonPath("$.thinking").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        new OpenAiCompatibleLlmClient(builder, new OpenAiCompatibleLlmClient.Settings(
+                "http://ollama.local:11434/v1/", "m", "k", 4096, "chat-template"))
+                .chat("s", List.of(LlmMessage.user("q")), List.of(), new LlmOptions(false));
+        server.verify();
+    }
+
+    @Test
     @DisplayName("중립 설정으로 만들면 같은 요청을 보내고, 설정 toString 은 키를 보이지 않는다")
     void neutralSettings() {
         OpenAiCompatibleLlmClient.Settings settings = new OpenAiCompatibleLlmClient.Settings(

@@ -18,6 +18,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     allowed-users:             # 쉼표로 나눈 사용자 ID. 비우면 아무도 못 씀, * 는 모두
  *     daily-limit: 500           # 사용자별 하루(서울 날짜) AI 호출 수
  *     thinking-param: true       # 생각 켬·끔 칸(chat_template_kwargs)을 보낼지. false 면 화면의 「생각」 단추도 없다
+ *     thinking-style: chat-template # 생각 칸 모양. chat-template=chat_template_kwargs(vLLM), glm=최상위 thinking.type(z.ai GLM)
  *     thinking-timeout-sec: 180  # 생각을 켠 호출의 읽기 시간 제한
  *     thinking-max-tokens: 8192  # 생각을 켠 호출의 최대 토큰(생각 글도 센다)
  *     image-input: false         # 그림 붙여넣기. 그림을 읽는 모델일 때만 켠다
@@ -50,6 +51,9 @@ public class AiPanelProperties {
     /** 생각 켬·끔 칸을 보낼지 — 이 칸을 모르는 서버면 false. */
     private boolean thinkingParam = true;
 
+    /** 생각 칸 모양 — {@code chat-template}(기본) 또는 {@code glm}. thinking-param 이 true 일 때만 쓴다. */
+    private String thinkingStyle = "chat-template";
+
     /** 생각을 켠 호출의 읽기 시간 제한(초). 0 이하면 180. */
     private int thinkingTimeoutSec = 180;
 
@@ -77,6 +81,8 @@ public class AiPanelProperties {
     public void setDailyLimit(int dailyLimit) { this.dailyLimit = dailyLimit; }
     public boolean isThinkingParam() { return thinkingParam; }
     public void setThinkingParam(boolean thinkingParam) { this.thinkingParam = thinkingParam; }
+    public String getThinkingStyle() { return thinkingStyle; }
+    public void setThinkingStyle(String thinkingStyle) { this.thinkingStyle = thinkingStyle == null || thinkingStyle.isBlank() ? "chat-template" : thinkingStyle.trim(); }
     public int getThinkingTimeoutSec() { return thinkingTimeoutSec; }
     public void setThinkingTimeoutSec(int thinkingTimeoutSec) { this.thinkingTimeoutSec = thinkingTimeoutSec; }
     public int getThinkingMaxTokens() { return thinkingMaxTokens; }
@@ -89,7 +95,7 @@ public class AiPanelProperties {
         return "AiPanelProperties{enabled=" + enabled + ", baseUrl=" + baseUrl + ", model=" + model
                 + ", apiKey=" + (apiKey == null || apiKey.isBlank() ? "(없음)" : "(설정됨)")
                 + ", maxTokens=" + maxTokens + ", timeoutSec=" + timeoutSec + ", allowedUsers=" + allowedUsers
-                + ", dailyLimit=" + dailyLimit + ", thinkingParam=" + thinkingParam + ", thinkingTimeoutSec=" + thinkingTimeoutSec
+                + ", dailyLimit=" + dailyLimit + ", thinkingParam=" + thinkingParam + ", thinkingStyle=" + thinkingStyle + ", thinkingTimeoutSec=" + thinkingTimeoutSec
                 + ", thinkingMaxTokens=" + thinkingMaxTokens + ", imageInput=" + imageInput + "}";
     }
 }
