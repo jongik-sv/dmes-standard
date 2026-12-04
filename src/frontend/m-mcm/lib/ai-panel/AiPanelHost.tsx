@@ -290,6 +290,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           // 사람이 보고 있는 탭이어야 단추를 누른다.
           isTargetActive: () => !!targetRef.current && targetRef.current.id === latest.current.activeTabId,
           screenTitle: () => targetRef.current?.title ?? "",
+          // 폼을 열거나 단추를 누른 코드의 결과에 질문 첫머리와 같은 화면 설명을 다시 붙인다(13f A2).
+          describe,
           aiFilled: aiFilledRef.current,
           // 누른 단추는 「바꾼 내용」 에 되돌릴 수 없는 줄로 남긴다(내려받기에도 들어간다).
           onPressed: (label, at) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at), before: "", after: "", fixed: true }] }),

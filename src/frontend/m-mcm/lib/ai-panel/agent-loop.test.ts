@@ -174,6 +174,24 @@ describe("runTurn", () => {
     expect(new TextEncoder().encode(JSON.stringify(h.sent[3])).length).toBeLessThan(200_000);
   });
 
+  it("one_screen_per_step: 한 답의 여러 호출이 모두 화면 설명을 주면 마지막 결과에만 붙인다 — 한 걸음 안에서도 크기를 지킨다(13f A2)", async () => {
+    const big = JSON.stringify({ s: "가".repeat(23_000) });
+    let n = 0;
+    const calls = Array.from({ length: 8 }, () => ({}));
+    const h = harness([tools(...calls), text("끝")], {
+      describe: () => null,
+      runCode: async () => ({ content: `결과${(n += 1)}`, error: false, screen: big.replace("가", String(n)) }),
+    });
+    await runTurn("q", h.deps);
+    const results = (h.sent[1].at(-1) as Extract<AiMessage, { role: "tool" }>).toolResults;
+    expect(results.map((r) => r.content.includes(SCREEN_MARKER))).toEqual([false, false, false, false, false, false, false, true]);
+    // 마지막 결과의 화면 설명은 마지막 실행 뒤의 것이다.
+    expect(results[7].content).toContain('{"s":"8');
+    expect(results[0].content).toBe("결과1");
+    expect(new TextEncoder().encode(JSON.stringify(h.sent[1])).length).toBeLessThan(180 * 1024);
+    h.sent.forEach(assertPaired);
+  });
+
   it("멈추면 늦게 온 답을 버리고 도구를 실행하지 않는다", async () => {
     const h = harness([]);
     h.deps.step = vi.fn(async () => {

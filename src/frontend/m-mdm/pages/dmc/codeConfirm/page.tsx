@@ -329,10 +329,10 @@ export default function CodeConfirmPage({ tabId }: CodeConfirmPageProps) {
                     <div style={{ ...section, ...rowFlex }}>
                       <span>희망 적용 시작 일시</span>
                       <DateTimePicker
-                        data-testid="cf-apply-from" value={applyInput}
+                        data-testid="cf-apply-from" aria-label="희망 적용 시작 일시" value={applyInput}
                         onChange={setApplyInput} disabled={locked}
                       />
-                      <Button data-testid="cf-validate" disabled={locked || !canValidate} onClick={() => void handleValidate()}>
+                      <Button aiPress="direct" data-testid="cf-validate" disabled={locked || !canValidate} onClick={() => void handleValidate()}>
                         검사
                       </Button>
                       <Button aiPress="direct"

@@ -335,10 +335,10 @@ export default function RuleConfirmPage({ tabId }: RuleConfirmPageProps) {
                     <div style={{ ...section, ...rowFlex }}>
                       <span>희망 적용 시작 일시</span>
                       <DateTimePicker
-                        data-testid="rc-apply-from" value={applyInput}
+                        data-testid="rc-apply-from" aria-label="희망 적용 시작 일시" value={applyInput}
                         onChange={setApplyInput} disabled={busy}
                       />
-                      <Button data-testid="rc-validate" disabled={busy || !canValidate} onClick={() => void handleValidate()}>
+                      <Button aiPress="direct" data-testid="rc-validate" disabled={busy || !canValidate} onClick={() => void handleValidate()}>
                         검사
                       </Button>
                       <Button aiPress="direct"

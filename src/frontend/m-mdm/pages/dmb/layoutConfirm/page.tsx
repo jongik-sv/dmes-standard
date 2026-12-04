@@ -261,8 +261,8 @@ export default function LayoutConfirmPage({ tabId }: LayoutConfirmPageProps) {
                 {isDraft ? (
                   <div style={{ ...section, ...rowFlex }}>
                     <span>희망 적용 시작 일시</span>
-                    <DateTimePicker data-testid="lc-apply-from" value={applyInput} onChange={setApplyInput} disabled={busy} />
-                    <Button data-testid="lc-validate" disabled={busy || !canValidate} onClick={() => void handleValidate()}>
+                    <DateTimePicker data-testid="lc-apply-from" aria-label="희망 적용 시작 일시" value={applyInput} onChange={setApplyInput} disabled={busy} />
+                    <Button aiPress="direct" data-testid="lc-validate" disabled={busy || !canValidate} onClick={() => void handleValidate()}>
                       검사
                     </Button>
                     {checked && warningCount > 0 && errorCount === 0 && (

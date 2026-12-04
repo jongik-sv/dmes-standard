@@ -77,6 +77,11 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
         pinned: c.pinned,
         meaning: c.meaning,
       })),
+      // 지시문이 가리키는 능력 — 참일 때만 싣는다(moveRows·checkRows·dropRows).
+      canReorder: g.canReorder || undefined,
+      checkable: g.checkable || undefined,
+      checkedHidden: g.checkedHidden || undefined,
+      dropTo: g.dropTo && g.dropTo.length > 0 ? g.dropTo : undefined,
       menu: g.menu?.items,
       filters: g.menu && g.menu.filters.length > 0 ? g.menu.filters : undefined,
       switches: g.menu && { filterRow: g.menu.filterRow, autoSave: g.menu.autoSave, rangeMode: g.menu.rangeMode },

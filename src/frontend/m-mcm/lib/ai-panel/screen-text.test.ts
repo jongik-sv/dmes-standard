@@ -108,5 +108,19 @@ describe("screenText 창 안 목록", () => {
       ["main", undefined, undefined],
       ["modal-menuField", "메뉴 필드 관리", true],
     ]);
+    // 창 뒤 목록은 describe 가 능력을 내세우지 않으므로(canReorder false, checkable·dropTo 없음) 아무 능력도 싣지 않는다.
+    for (const k of ["canReorder", "checkable", "checkedHidden", "dropTo"]) expect(out.grids[0], k).not.toHaveProperty(k);
+  });
+});
+
+describe("screenText 그리드 능력", () => {
+  const grid = { gridId: "main", title: "목록", rowKey: "id", rowCount: 2, columns: [], canFill: false, canReorder: false };
+  it("grid_capabilities: 지시문이 가리키는 checkable·checkedHidden·canReorder·dropTo 를 참일 때만 싣는다(13f 수정 1)", () => {
+    const on: ScreenDescription = { ...base, grids: [{ ...grid, canReorder: true, checkable: true, checkedHidden: 3, dropTo: ["menuTree"] }] };
+    const out = JSON.parse(screenText(on, { pageId: "p", title: "t" }, "2026-12-04", 0));
+    expect(out.grids[0]).toMatchObject({ canReorder: true, checkable: true, checkedHidden: 3, dropTo: ["menuTree"] });
+    const off: ScreenDescription = { ...base, grids: [{ ...grid, checkedHidden: 0, dropTo: [] }] };
+    const plain = JSON.parse(screenText(off, { pageId: "p", title: "t" }, "2026-12-04", 0)).grids[0];
+    for (const k of ["canReorder", "checkable", "checkedHidden", "dropTo"]) expect(plain, k).not.toHaveProperty(k);
   });
 });

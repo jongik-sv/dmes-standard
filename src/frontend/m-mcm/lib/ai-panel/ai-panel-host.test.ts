@@ -295,6 +295,54 @@ describe("AiPanelHost", () => {
     expect(el.textContent).toContain("질문했던 화면이 닫혔습니다");
   });
 
+  it("fresh_screen_after_new_form: 코드로 새 폼을 열면 다음 걸음이 그 폼의 필수 칸을 본다(13f A2, #1·#10·#39)", async () => {
+    // 잠긴 폼 — 새로 쓰기 전에는 칸이 잠겨 필수로 나오지 않는다(Z4).
+    let open = false;
+    let version = 1;
+    const form: ScreenGridHandle = {
+      gridId: "detail",
+      title: () => "상세",
+      rowKey: "id",
+      columns: () => [
+        { key: "이름", label: "이름", editable: open, required: true },
+        { key: "비고", label: "비고", editable: open },
+      ],
+      rows: () => ({ rows: [], hidden: 0 }),
+      rowCount: () => 0,
+      loading: () => false,
+      version: () => version,
+      editedCount: () => 0,
+      acceptsValues: () => open,
+      checkCell: () => ({ ok: false, reason: "잠김" }),
+      setCell: () => false,
+      getCell: () => "",
+      form: {
+        recordKey: () => (open ? "신규" : null),
+        canNew: () => true,
+        startNew: () => {
+          open = true;
+          version += 1;
+        },
+        dialog: () => false,
+        fieldType: () => "text",
+      },
+    };
+    undo.push(screenOpsStore.registerGrid("t1", "form", form));
+    h.sandbox.mockImplementation(async (_c: string, o: { call: (n: string, a: unknown[]) => Promise<unknown> }) => ({ ok: true, value: await o.call("newForm", ["detail"]) }));
+    h.step.mockResolvedValueOnce(tool("run_code", { code: "x" })).mockResolvedValueOnce(text("열었습니다"));
+    await ask("새로 써 줘");
+    await idle();
+    // 질문 첫머리의 화면 설명에는 필수가 없다(폼이 잠김).
+    const first = h.step.mock.calls[0][0].messages.at(-1) as { text: string };
+    expect(first.text).not.toContain('"required":true');
+    // 새 폼을 연 코드의 결과 끝에 새 화면 설명이 붙는다 — 필수 칸이 보인다.
+    const result = lastTool().content;
+    expect(result).toContain("\n\n[화면 설명]\n");
+    const screen = JSON.parse(result.split("\n\n[화면 설명]\n")[1]) as { forms: { gridId: string; key: string; fields: { key: string; required?: boolean }[] }[] };
+    expect(screen.forms[0]).toMatchObject({ gridId: "detail", key: "신규" });
+    expect(screen.forms[0].fields.filter((f) => f.required).map((f) => f.key)).toEqual(["이름"]);
+  });
+
   it("화면 설명이 실패해도 잠기지 않는다", async () => {
     grid("t1", { "1": "a" });
     const e = screenOpsStore.get("t1");
