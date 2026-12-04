@@ -56,7 +56,8 @@
 /* 대화 상자가 열려 있어도 옆 칸(AI 채팅창)은 쓴다 — AI 가 창을 연 채 사람에게 묻고, 사람은 채팅창에서 답한다.
    대화 상자 덮개(modal 200) 위, 창 안 드롭다운·툴팁(popover 300) 아래에 둔다. 창이 없을 때는 올리지 않는다(도구 창 160 을 가리지 않게).
    창은 옆 칸 폭(--portal-side-panel-width, side-panel-width.ts)만큼 비켜 놓아 옆 칸 밑에 숨지 않게 한다. 덮개는 그대로 화면 전체다. */
-body:has(.mantine-Modal-overlay) .portal-shell__side-panel {
+/* keepMounted 로 숨겨 둔 창의 덮개(display: none — Mantine Transition·React Activity)는 열린 창이 아니다. */
+body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__side-panel {
   position: relative;
   z-index: calc(var(--mantine-z-index-modal, 200) + 1);
 }
