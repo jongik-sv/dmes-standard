@@ -40,6 +40,8 @@ const PRESS_WAIT_MS = 10_000;
 const PRESS_QUIET_MS = 300;
 /** 결과 글이 없는 단추를 기다리는 시간. */
 const PRESS_NO_RESULT_MS = 1_500;
+/** 처리 함수의 Promise 가 끝나고 이만큼 지나면 확인 창에 더 답하지 않는다(그 뒤 뜬 확인 창은 이 누름의 것이 아니다). */
+const PRESS_ANSWER_AFTER_SETTLE_MS = 300;
 /** 행 추가 단추를 누른 뒤 행이 늘기를 기다리는 시간. */
 const ADD_ROW_WAIT_MS = 1_500;
 const DIALOG = '[aria-modal="true"]';
@@ -133,6 +135,11 @@ function dialogsAround(el: HTMLElement | null): number {
   let n = 0;
   for (let at = el?.closest(DIALOG) ?? null; at; at = at.parentElement?.closest(DIALOG) ?? null) n += 1;
   return n;
+}
+
+/** 새로 쓰기 단추라도 확인이 필요한 단추는 newForm·addRow 가 누르지 않는다. */
+function needsPress(a: ScreenAction): Error | null {
+  return a.kind === "direct" ? null : new Error(`「${a.label}」는 확인이 필요한 단추입니다. press 로 누르세요.`);
 }
 
 /** 단추를 가리키는 이름 — 자리 제목이 있으면 「저장 (컬럼 상세)」. */
@@ -535,6 +542,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const name = gridId === undefined || gridId === null ? "" : String(gridId);
       const pressed = name === "" ? (starters.length === 0 && button.length === 1 ? button[0] : undefined) : button.find((a) => a.label === name);
       if (pressed) {
+        const confirmFirst = needsPress(pressed);
+        if (confirmFirst) throw confirmFirst;
         const before = stateOf();
         pressed.run();
         if (!(await settle(before))) throw new Error(`[${pressed.label}]를 눌렀지만 화면이 바뀌지 않았습니다. 화면에 안내가 떴는지 사용자에게 봐 달라고 하세요.`);
@@ -658,6 +667,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     },
 
     async pressButton(button, { confirmed, stillValid, waitMs }) {
+      if (button.kind === "never") throw new Error(`단추 「${fullName(button)}」는 도우미가 누를 수 없습니다.`);
+      if (button.kind === "confirm" && !confirmed) throw new Error(`단추 「${fullName(button)}」는 사용자 확인 뒤에만 누를 수 있습니다.`);
       startPress();
       try {
         entry();
@@ -681,20 +692,31 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
               },
             );
           }
-          // 끝: (a) 결과 글이 오고 단추가 풀림 (b) 잠깐 사이 막히지도 글이 뜨지도 않으면 조금 더 본 뒤 (c) 한도.
+          // 끝: (a) 결과 글이 오고 단추가 풀림 (b) 잠깐 사이 막히지도 글이 뜨지도 않으면 조금 더 본 뒤
+          // (b') 대신 답한 확인 창 뒤 조용하면(막힘도 새 글도 없으면) 조금 더 본 뒤 (c) 한도.
           let sawBusy = false;
           let quiet: boolean | null = null;
+          let seen = 0;
+          let answeredAt: number | null = null;
+          let settledAt: number | null = null;
           for (;;) {
             await sleep(STEP_MS);
             const t = now() - startedAt;
             const msgs = listener.take();
             const busy = !settled || disabledNow(button.id);
             if (busy) sawBusy = true;
+            if (msgs.length > seen && msgs.some((m) => m.answered === "yes")) answeredAt = t;
+            if (answeredAt !== null && busy) answeredAt = t;
+            seen = msgs.length;
+            // Promise 가 끝난 뒤 뜬 확인 창은 이 누름이 띄운 것이 아니다. Promise 가 없으면 버스 규칙(처음 하나·10초)만 따른다.
+            if (isThenable(returned) && settled && settledAt === null) settledAt = t;
+            if (settledAt !== null && t - settledAt >= PRESS_ANSWER_AFTER_SETTLE_MS) listener.stopAnswering();
             // 대신 답한 확인 창(answered 「yes」) 뒤에는 처리가 이어진다. 답하지 않았거나 사람에게 남긴(「shown」) 확인 창은 사람이 답할 몫이라 결과로 본다.
             const final = failure !== null || msgs.some((m) => m.type !== "confirm" || m.answered !== "yes");
             if (final && !busy) break;
             if (quiet === null && t >= PRESS_QUIET_MS) quiet = !sawBusy && msgs.length === 0;
             if (quiet && !busy && t >= PRESS_NO_RESULT_MS) break;
+            if (answeredAt !== null && !busy && t - answeredAt >= PRESS_NO_RESULT_MS) break;
             if (t >= limit) break;
           }
           const messages: ScreenPressResult["messages"] = listener.take().map((m) => ({ type: m.type, text: m.text, ...(m.answered ? { answered: m.answered } : {}) }));
@@ -723,6 +745,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         }
         if (usable.length > 1) throw new Error(`목록 ${id} 에 행을 더하는 단추가 여럿입니다: ${usable.map((a) => `「${a.label}」`).join(", ")}. press 로 하나를 누르세요.`);
         const button = usable[0];
+        const confirmFirst = needsPress(button);
+        if (confirmFirst) throw confirmFirst;
         pressGuard(button);
         const before = g.rowCount();
         const startedAt = now();

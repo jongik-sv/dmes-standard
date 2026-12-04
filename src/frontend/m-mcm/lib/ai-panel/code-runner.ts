@@ -182,7 +182,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return session.buttons();
       case "press": {
         // 예약한 값은 코드가 끝날 때 넣는다 — 먼저 누르면 값 없이 저장된다.
-        if (session.pending() > 0) throw new Error("fillCell 로 예약한 값이 아직 들어가지 않았습니다. 값을 넣는 코드를 먼저 끝내고, 다음 코드에서 press 를 부르세요.");
+        if (session.pending() > 0) throw new Error("fillCell 로 예약한 값이 아직 들어가지 않아 누르지 않았고, 예약한 값은 버렸습니다. fillCell 만 하는 코드를 먼저 실행하고, 다음 코드에서 press 를 부르세요.");
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
         const found = session.findButton(args[0], { row: opts.row });
@@ -192,7 +192,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         if (confirmed) {
           const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
           deps.onPhase?.("confirm");
-          const yes = await deps.confirm(`[${found.label}]${found.place ? ` (${found.place})` : ""} 단추를 누를까요?${why ? `\n까닭: ${why}` : ""}`, ended.signal);
+          const where = `${found.place ? ` (${found.place})` : ""}${found.row === undefined ? "" : ` (행 ${found.row})`}`;
+          const yes = await deps.confirm(`[${found.label}]${where} 단추를 누를까요?${why ? `\n까닭: ${why}` : ""}`, ended.signal);
           deps.onPhase?.("code");
           if (!yes) {
             refused = true;
@@ -201,9 +202,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 카드를 보는 사이 탭이 바뀌었거나 단추가 막혔으면 누르지 않는다.
           if (!running || ended.signal.aborted || deps.targetId() !== tab) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
           try {
-            button = session.findButton(found.id);
+            button = session.findButton(found.id, { row: opts.row });
           } catch (e) {
             throw new Error(`화면이 바뀌어 멈췄습니다. 누르지 않았습니다(${e instanceof Error ? e.message : String(e)}).`);
+          }
+          // 사용자가 확인한 단추와 같은 단추여야 한다.
+          if (button.label !== found.label || button.place !== found.place || button.row !== found.row || button.kind !== found.kind) {
+            throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
           }
         }
         const out = await session.pressButton(button, { confirmed, stillValid: () => running && deps.targetId() === tab });

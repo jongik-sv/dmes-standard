@@ -305,7 +305,7 @@ describe("단추 누르기", () => {
     await runScreenCode("x", h.deps);
     expect(h.deps.confirm).toHaveBeenCalledTimes(1);
     expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("[저장] (컬럼 상세) 단추를 누를까요?\n까닭: 새 컬럼을 저장합니다");
-    expect(h.session.findButton).toHaveBeenLastCalledWith("id-저장");
+    expect(h.session.findButton).toHaveBeenLastCalledWith("id-저장", { row: undefined });
     const [, opts] = (h.session.pressButton as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(opts.confirmed).toBe(true);
     // 같은 탭이고 코드가 도는 동안만 확인 창에 답한다.
@@ -344,12 +344,33 @@ describe("단추 누르기", () => {
     expect(never.deps.confirm).not.toHaveBeenCalled();
   });
 
+  it("확인 뒤 다시 찾은 단추가 확인한 단추와 다르면 누르지 않는다", async () => {
+    const h = harness(async (call) => call("press", ["저장"]));
+    h.deps.confirm = vi.fn(async () => {
+      h.session.findButton.mockImplementationOnce(() => button("삭제", "confirm", "컬럼 상세"));
+      return true;
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+  });
+
+  it("행 단추는 확인 글에 행을 적고 같은 행으로 다시 찾는다", async () => {
+    const row = { ...button("삭제", "confirm"), row: "T2" };
+    const h = harness(async (call) => call("press", ["삭제", { row: "T2" }]), { buttons: [row] });
+    await runScreenCode("x", h.deps);
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("[삭제] (행 T2) 단추를 누를까요?");
+    expect(h.session.findButton).toHaveBeenLastCalledWith("id-삭제", { row: "T2" });
+    expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+  });
+
   it("예약한 값이 있으면 누르지 않는다(값 없이 저장되지 않게)", async () => {
     const h = harness(async (call) => {
       await call("fillCell", ["main", 1, "c", "v"]);
       return call("press", ["저장"]);
     });
     const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("예약한 값은 버렸습니다");
     expect(r.content).toContain("다음 코드에서 press");
     expect(h.deps.confirm).not.toHaveBeenCalled();
     expect(h.session.pressButton).not.toHaveBeenCalled();

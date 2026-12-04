@@ -384,7 +384,7 @@ describe("등록소", () => {
 
 /** 단추 하나. run 은 사람이 누른 것과 같다. */
 function action(over: Partial<ScreenAction> & { label: string }, run: () => unknown = () => undefined): ScreenAction {
-  return { id: over.label, place: "", kind: "confirm", startsNew: false, disabled: false, el: () => null, run, ...over };
+  return { id: over.label, place: "", kind: "direct", startsNew: false, disabled: false, el: () => null, run, ...over };
 }
 
 /** 가짜 시계로 누르기 — 버스가 대신 답하는 일(setTimeout 0)도 시계를 흘려야 돈다. */
@@ -461,7 +461,7 @@ describe("단추 누르기", () => {
 
   it("press_answers_confirm_when_confirmed: 확인받은 누름은 첫 확인 창에 답하고 그 뒤 글까지 기다린다", async () => {
     const answer = vi.fn(() => void setTimeout(() => screenMessages.note({ type: "success", text: "저장했습니다" }), 800));
-    const { session } = pressScreen([action({ label: "저장" }, () => void screenMessages.note({ type: "confirm", text: "저장할까요?", answer }))]);
+    const { session } = pressScreen([action({ label: "저장", kind: "confirm" }, () => void screenMessages.note({ type: "confirm", text: "저장할까요?", answer }))]);
     const r = await session.pressButton(session.findButton("저장"), { confirmed: true, stillValid: () => true });
     expect(answer).toHaveBeenCalledTimes(1);
     expect(r.messages).toEqual([
@@ -515,6 +515,44 @@ describe("단추 누르기", () => {
     expect(r.waited).toBeLessThan(2_500);
     const failed = await session.pressButton(session.findButton("실패"), go);
     expect(failed.messages).toEqual([{ type: "error", text: "화면 처리 중 오류: 서버 오류" }]);
+  });
+
+  it("확인 뒤 누를 단추를 확인 없이, never 단추를 누르지 않는다", async () => {
+    const run = vi.fn();
+    const { session } = pressScreen([action({ label: "저장", kind: "confirm" }, run), action({ label: "초기화", kind: "never" }, run)]);
+    await expect(session.pressButton(session.findButton("저장"), go)).rejects.toThrow("사용자 확인 뒤에만");
+    await expect(session.pressButton(action({ label: "초기화", kind: "never" }, run), { confirmed: true, stillValid: () => true })).rejects.toThrow("누를 수 없습니다");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("대신 답한 확인 창 뒤에는 답한 때부터 1.5초 더 보고, 그 사이 온 글은 담는다", async () => {
+    const late = vi.fn(() => void setTimeout(() => screenMessages.note({ type: "success", text: "저장했습니다" }), 1_400));
+    const silent = vi.fn();
+    const { session } = pressScreen([
+      action({ label: "저장", kind: "confirm" }, () => void screenMessages.note({ type: "confirm", text: "저장할까요?", answer: late })),
+      action({ label: "적용", kind: "confirm" }, () => void screenMessages.note({ type: "confirm", text: "적용할까요?", answer: silent })),
+    ]);
+    const r = await session.pressButton(session.findButton("저장"), { confirmed: true, stillValid: () => true });
+    expect(r.messages.map((m) => m.type)).toEqual(["confirm", "success"]);
+    const quiet = await session.pressButton(session.findButton("적용"), { confirmed: true, stillValid: () => true });
+    expect(silent).toHaveBeenCalledTimes(1);
+    expect(quiet.messages).toEqual([{ type: "confirm", text: "적용할까요?", answered: "yes" }]);
+    expect(quiet.waited).toBeGreaterThanOrEqual(1_500);
+    expect(quiet.waited).toBeLessThan(2_000);
+  });
+
+  it("처리 함수의 Promise 가 끝나고 0.3초 뒤 뜬 확인 창에는 답하지 않는다", async () => {
+    const answer = vi.fn();
+    const { session } = pressScreen([
+      action({ label: "저장", kind: "confirm" }, () => {
+        setTimeout(() => screenMessages.note({ type: "confirm", text: "다른 확인", answer }), 600);
+        return new Promise<void>((r) => setTimeout(r, 100));
+      }),
+    ]);
+    const r = await session.pressButton(session.findButton("저장"), { confirmed: true, stillValid: () => true });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(answer).not.toHaveBeenCalled();
+    expect(r.messages).toEqual([{ type: "confirm", text: "다른 확인" }]);
   });
 
   it("누르기는 하나씩 — 누르는 중이면 다음 누름을 거절하고, 끝나면 듣기를 남기지 않는다", async () => {
@@ -588,6 +626,18 @@ describe("행 추가", () => {
     await expect(x.session.addRow("main")).rejects.toThrow("막혀 있습니다");
     x.grid.el = undefined;
     await expect(x.session.addRow("main")).rejects.toThrow("단추가 없습니다");
+    p.outer.remove();
+  });
+
+  it("확인이 필요한 새로 쓰기 단추는 addRow·newForm 이 누르지 않는다", async () => {
+    const p = panels();
+    const run = vi.fn();
+    const x = pressScreen([action({ label: "행추가", kind: "confirm", startsNew: true, el: () => p.innerAdd }, run)]);
+    x.grid.el = () => p.gridEl;
+    await expect(x.session.addRow("main")).rejects.toThrow("「행추가」는 확인이 필요한 단추입니다. press 로 누르세요.");
+    await expect(x.session.newForm("행추가")).rejects.toThrow("「행추가」는 확인이 필요한 단추입니다. press 로 누르세요.");
+    await expect(x.session.newForm()).rejects.toThrow("확인이 필요한 단추");
+    expect(run).not.toHaveBeenCalled();
     p.outer.remove();
   });
 
