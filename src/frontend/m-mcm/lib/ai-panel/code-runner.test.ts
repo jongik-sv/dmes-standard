@@ -698,6 +698,12 @@ describe("단추 누르기", () => {
     expect(b.content).not.toContain("예약한 칸은 넣었습니다");
     expect(b.content).not.toContain("칸 0개");
     expect(b.content).not.toContain("press 만 다시 하세요");
+    // 이름이 여럿에 맞으면 이름을 고쳐 다시 누를 수 있다 — session 오류 글이 바뀌면 여기서 걸린다.
+    const two = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
+    two.session.findButton.mockImplementationOnce(() => {
+      throw new Error("단추 「저장」가 2개입니다: [목록 › 저장], [상세 › 저장] 중 하나로 부르세요.");
+    });
+    expect((await runScreenCode("x", two.deps)).content).toContain("press 만 다시 하세요");
   });
 
   it("apply_press_mark_needs_same_form: 누른 뒤 폼 번호가 다른 폼으로 밀리면(제목이 다름) ● 를 붙이지 않는다(13g A1)", async () => {

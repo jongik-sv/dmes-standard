@@ -25,6 +25,8 @@ export interface ScreenControlHandle {
 /** 이 안의 입력은 폼이 아니다 — 조회 영역과 그리드는 따로 올라온다. */
 const SKIP = ".search-area, .ag-root-wrapper, .ag-popup";
 const DIALOG = '[aria-modal="true"]';
+/** 화면 하나의 틀(PageLayout). */
+const PAGE = ".page-layout";
 /** 목록 패널의 머리(제목 줄) — 여기 놓인 칸은 목록을 거르거나 보는 도구다. */
 const LIST_HEAD = ".grid-panel-header";
 const CONTAINER = `${DIALOG}, .grid-panel, .content-panel`;
@@ -101,14 +103,20 @@ function handIn(box: HTMLElement): boolean {
 }
 
 /** 커서(포커스)가 이 자리 안의 요소에 있는가. */
+/** 사람 손짓 규칙에서 값을 넣는 단추로 보지 않는 자리 — 트리 노드·탭(누르면 다른 건이 열린다). */
+const NOT_APPLY = '[role="treeitem"], [role="tab"], [role="tablist"]';
+
 /**
- * 방금 사람이 누른 단추가 값을 넣는 단추인가([상세에 적용]·찾기 창 [확인] 등) — AI 가 누를 때의 규칙과 같다(13g A1·A4).
- * 건을 여는 단추·[저장]·[삭제]·조회 영역·목록 안 단추는 아니다.
+ * 방금 사람이 이 자리와 같은 화면에서 누른 단추가 값을 넣는 단추인가([상세에 적용]·찾기 창 [확인] 등) — AI 가 누를 때의 규칙과 같다(13g A1·A4).
+ * 같은 화면 = 같은 화면 틀(.page-layout) 안이거나 대화 상자 안의 단추(찾기 창이 화면 폼을 채운다). 채팅 창 등 화면 밖 단추는 아니다.
+ * 건을 여는 단추·[저장]·[삭제]·조회 영역·목록 안 단추·트리 노드·탭은 아니다.
  */
-function handApply(): boolean {
+function handApply(box: HTMLElement): boolean {
   if (!hand || Date.now() - hand.at > HAND_MS) return false;
   const btn = hand.target.closest("button");
-  if (!btn || btn.closest(SKIP)) return false;
+  if (!btn || btn.closest(SKIP) || btn.closest(NOT_APPLY)) return false;
+  const page = btn.closest(PAGE);
+  if (!btn.closest(DIALOG) && (!page || page !== box.closest(PAGE))) return false;
   const label = (btn.textContent ?? "").replace(/\s+/g, " ").trim();
   return label !== "" && !isLoadButton(label) && !WRITE_LABEL.test(label);
 }
@@ -489,9 +497,8 @@ export function createControlSet(): ScreenControlSet {
     // AI 가 누른 단추(건을 여는 단추가 아님)가 바꾼 값은 칸 수와 상관없이 고친 것이다 — 같은 건에 값을 넣었다(13g A1).
     // AI 가 누르는 중이면 그 단추로, 아니면 사람이 방금 누른 단추로 가른다.
     const mark = pressMarks().now;
-    const applying = mark ? !mark.load : handApply();
     for (const [box, n] of boxes) {
-      if (applying) {
+      if (mark ? !mark.load : handApply(box)) {
         touched.add(box);
         continue;
       }

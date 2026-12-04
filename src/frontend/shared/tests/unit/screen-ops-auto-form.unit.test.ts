@@ -607,6 +607,29 @@ describe("단추가 넣은 값은 고친 값이다 — 건 열기와 가른다(1
     expect(s.touched()).toBe(true);
   }, 20_000);
 
+  it("outside_button_not_apply: 화면 밖 단추(채팅 확인 카드 [확인])를 누른 직후 다른 건이 열리면 건 열기다 — 같은 화면 단추만 가른다", async () => {
+    await act(async () => load({ name: "가", phys: "A", label: "가" }));
+    const s = s13();
+    const key = detail(s)?.key;
+    const chat = document.createElement("button");
+    chat.textContent = "확인";
+    document.body.appendChild(chat);
+    try {
+      await act(async () => {
+        chat.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        chat.click();
+        load({ name: "나", phys: "B", label: "나" });
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(detail(s)?.key).not.toBe(key);
+      expect(s.touched()).toBe(false);
+    } finally {
+      chat.remove();
+    }
+  }, 20_000);
+
   it("human_new_is_load: 사람이 누른 [신규] 는 전처럼 건 열기다", async () => {
     await act(async () => load({ name: "가", phys: "A", label: "가" }));
     const s = s13();
