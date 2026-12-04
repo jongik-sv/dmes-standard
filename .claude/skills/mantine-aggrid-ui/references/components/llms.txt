@@ -54,7 +54,7 @@
 ## 팝업·메시지 (`modal`, `message-provider`, `use-api-call`)
 
 - [Modal](modal.md): 등록·수정·선택 팝업을 화면 위에 띄울 때 쓴다. 알림·확인 대화상자(`MessageModal`)는 직접 쓰지 않고 `useMessage` 로 띄운다.
-- [메시지 (useMessage · useGfnMessage · MessageProvider · useApiCall · ErrorModal)](message.md): 저장·삭제 결과 토스트, 입력 검증 경고, 삭제 확인, 오류 모달 같은 사용자 메시지를 모든 화면에서 같은 방식으로 띄울 때 쓴다.
+- [메시지 (useMessage · useGfnMessage · MessageProvider · useApiCall · ErrorModal)](message.md): 저장·삭제 결과 토스트, 입력 검증 경고, 삭제 확인, 오류 모달 같은 사용자 메시지를 모든 화면에서 같은 방식으로 띄울 때 쓴다. 띄운 글은 AI 채팅창이 읽고, 채팅에서 확인받은 누름이면 첫 확인 창에 AI 가 답한다.
 
 ## 대시보드 (`@dk-oasis/shared/dashboard`)
 

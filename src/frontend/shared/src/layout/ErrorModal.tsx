@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import { Button } from "@mantine/core";
 import { Modal } from "../components/modal";
 import { CopyTextButton } from "../components/copy-text-button";
+import { screenMessages } from "../screen-ops/message-bus";
 
 export interface ErrorModalProps {
   message: string | null;
@@ -10,6 +12,11 @@ export interface ErrorModalProps {
 }
 
 export function ErrorModal({ message, onClose }: ErrorModalProps) {
+  // 새 오류 글이 뜰 때마다 AI 채팅창이 읽게 남긴다.
+  useEffect(() => {
+    if (message !== null) screenMessages.note({ type: "error", text: message });
+  }, [message]);
+
   return (
     <Modal
       open={message !== null}
