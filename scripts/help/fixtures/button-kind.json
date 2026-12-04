@@ -35,5 +35,10 @@
   {"label": "행복사", "opts": {}, "kind": "direct"},
   {"label": "행복사", "opts": {"source": "header"}, "kind": "direct"},
   {"label": "행복사", "opts": {"source": "body"}, "kind": "confirm"},
-  {"label": "행복사", "opts": {"aiPress": "confirm"}, "kind": "confirm"}
+  {"label": "행복사", "opts": {"aiPress": "confirm"}, "kind": "confirm"},
+  {"label": "적용", "opts": {}, "kind": "confirm"},
+  {"label": "적용", "opts": {"source": "header"}, "kind": "confirm"},
+  {"label": "상세에 적용", "opts": {"source": "header"}, "kind": "direct"},
+  {"label": "취소", "opts": {"source": "header"}, "kind": "direct"},
+  {"label": "적용", "opts": {"aiPress": "direct"}, "kind": "direct"}
 ]
