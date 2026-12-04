@@ -42,6 +42,9 @@ function pressedList(pressed: readonly string[]): string[] {
   return [...count].map(([b, n]) => (n > 1 ? `${b} 누름 ×${n}` : `${b} 누름`));
 }
 
+/** rows() 의 __status — 칸은 그대로인데 행만 바뀐 행을 카드에 적는 말. */
+const ROW_STATUS_TEXT: Record<string, string> = { inserted: "추가", deleted: "삭제", updated: "바뀜" };
+
 /** 목록 행의 키 — 아직 키가 없는 새 행은 그리드가 준 이름(__key). ● 표시와 값 넣기에 쓴다. */
 const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => String(r.__key ?? r[g.rowKey] ?? "");
 
@@ -245,9 +248,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const counts = changes ?? { inserted: 0, updated: edited.length, deleted: 0, hidden: 0 };
       if (counts.inserted + counts.updated + counts.deleted === 0) continue;
       const column = (key: string) => g.columns.find((c) => c.key === key);
-      const cells = edited.flatMap((r) => {
-        const rowKey = rowKeyOf(g, r);
+      // 고친 칸이 있는 행은 칸마다 한 줄, 칸은 그대로인데 행 상태만 바뀐 행(셔틀로 넣은 행·지움 표시)은 행 이름 한 줄.
+      const cells = rows.flatMap((r) => {
         const name = rowName(g, r);
+        if (!Array.isArray(r.__edited) || r.__edited.length === 0) {
+          const status = ROW_STATUS_TEXT[String(r.__status)];
+          return status ? [`${name} (${status})`] : [];
+        }
+        const rowKey = rowKeyOf(g, r);
         return (r.__edited as unknown[]).map((col) => {
           const key = String(col);
           const c = column(key);

@@ -97,7 +97,10 @@ export interface ScreenGridHandle {
   rowKey: string;
   /** 지금 보이는 순서의 열. */
   columns(): ScreenColumn[];
-  /** 지금 보이는 행의 복사본과 필터로 숨은 행 수. 고친 칸은 행의 `__edited` 에 열 키로 담기고, 체크한 행은 `__checked` 가 true 다. */
+  /**
+   * 지금 보이는 행의 복사본과 필터로 숨은 행 수. 고친 칸은 행의 `__edited` 에 열 키로 담기고, 체크한 행은 `__checked` 가 true 다.
+   * 저장 전 행 상태가 있으면 `__status`("inserted"·"updated"·"deleted")에 담긴다.
+   */
   rows(): { rows: Record<string, unknown>[]; hidden: number };
   rowCount(): number;
   loading(): boolean;

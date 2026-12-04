@@ -606,6 +606,25 @@ describe("단추 누르기", () => {
       expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 추가 1행\n· 설비 상태: 사용 ●");
     });
 
+    it("card_lists_row_status_by_name: 칸은 그대로인 추가·지운 행도 행 이름으로 싣는다(사용자 권한 일괄 등록 셔틀)", async () => {
+      const cols = ["USER_ID", "USER_EMP_NO", "USER_NM", "DEPT_NM"].map((key) => ({ key, label: key, editable: false }));
+      const target: ScreenDescription = { ...list, grids: [{ gridId: "copyTargetUser", title: "권한 복사 받을 대상자", rowKey: "__rowId", rowCount: 3, columns: cols, canFill: false, canReorder: false }] };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: target, buttons: [button("저장", "confirm")] });
+      h.deps.screenTitle = () => "사용자 권한 일괄 등록";
+      h.session.gridChanges.mockReturnValue(changes({ inserted: 2, deleted: 1 }));
+      h.session.rows.mockResolvedValue({
+        rows: [
+          { __rowId: "ut-0-U0003", USER_ID: "U0003", USER_NM: "김철수", __status: "inserted" },
+          { __rowId: "ut-1-U0004", USER_ID: "U0004", USER_NM: "이영희", __status: "inserted" },
+          { __rowId: "ut-2-U0005", USER_ID: "U0005", USER_NM: "박민수", __status: "deleted" },
+        ],
+        hidden: 0,
+        limited: false,
+      });
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("사용자 권한 일괄 등록 › [저장]\n- 목록 「권한 복사 받을 대상자」 추가 2행 · 삭제 1행\n· U0003 (추가)\n· U0004 (추가)\n· U0005 (삭제)");
+    });
+
     it("변경 수를 셀 수 없는 목록은 고친 칸이 있는 행만 센다", async () => {
       const { text } = await card(null, [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "x" }]);
       expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 1개\n· 1 상태: 사용");
