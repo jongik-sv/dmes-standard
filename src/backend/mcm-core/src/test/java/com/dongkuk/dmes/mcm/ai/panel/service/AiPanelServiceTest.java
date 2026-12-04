@@ -21,6 +21,8 @@ import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTool;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmToolCall;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -241,6 +243,16 @@ class AiPanelServiceTest {
         llm.then(LlmReply.ofText(""));
         Map<String, Object> r = step(lastStepMessages());
         assertThat(r).containsEntry("finish", "stop").containsEntry("text", "");
+    }
+
+    @Test
+    @DisplayName("상한 — 브라우저 MAX_STEPS(types.ts)와 서버 MAX_CALLS_PER_TURN 이 같다. 다르면 마지막 답을 맡는 층이 어긋난다(재검토 6)")
+    void clientMaxStepsMatchesServerLimit() throws Exception {
+        Path types = Path.of("../../frontend/m-mcm/lib/ai-panel/types.ts");
+        assertThat(Files.exists(types)).as(types.toAbsolutePath() + " 가 없다").isTrue();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("export const MAX_STEPS = (\\d+);").matcher(Files.readString(types));
+        assertThat(m.find()).as("types.ts 에 MAX_STEPS 가 없다").isTrue();
+        assertThat(Integer.parseInt(m.group(1))).isEqualTo(AiPanelService.MAX_CALLS_PER_TURN);
     }
 
     @Test
