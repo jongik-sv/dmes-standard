@@ -47,7 +47,11 @@ class MdmScreenPackageArchitectureTest {
             // C5 — LayoutConstJudge 가 DomainTestCaseRunner.preview 를 쓴다. preview 계열 common 추출 후보(조정자 결정 2026-10-16).
             "dmb.layout -> dma.domainMng",
             // C7 뒤 후보 — dataHistory 가 dataItemMng 의 목록 조회·행 모델을 쓴다.
-            "dmd.dataHistory -> dmd.dataItemMng");
+            "dmd.dataHistory -> dmd.dataItemMng",
+            // D-168 — 컬럼 사전의 새 도메인·새 마루 코드 팝업이 도메인 관리 저장(DomainMngService.save, BPMN dto DomainDraftRequest)과
+            // 코드 행 편집 저장(CodeItemEditService.save)을 그대로 불러 같은 검사를 받는다. 저장 본문 common 추출 후보.
+            "dma.domainRegPop -> dma.domainMng",
+            "dmc.codeRegPop -> dmc.codeItemEdit");
 
     private static JavaClasses classes;
 
