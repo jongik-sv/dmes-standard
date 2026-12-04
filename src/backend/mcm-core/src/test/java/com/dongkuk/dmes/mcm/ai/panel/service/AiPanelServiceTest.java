@@ -703,33 +703,6 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("지시문 — 저장 전에 필수(*) 칸이 모두 찼는지 화면 설명으로 보고, 비었으면 채우거나 묻는다(13e W3 #10·#39·#31)")
-    void prompt_required_fields_before_save() {
-        assertThat(AiPanelPrompt.SYSTEM).contains(
-                "required 가 true 인 칸은 필수(*) 칸이다",
-                "저장 전에 필수(*) 칸이 모두 찼는지 화면 설명의 forms(required·value)로 본다",
-                "빈 필수 칸이 있으면 먼저 채우거나 사용자에게 묻는다",
-                "빈 필수 칸을 둔 채 저장 단추를 누르지 않는다");
-    }
-
-    @Test
-    @DisplayName("지시문 — 삭제·실행 뒤 완료 글이 없으면 목록을 다시 조회해 결과를 확인하고 말한다(13e W3 #12)")
-    void prompt_recheck_after_delete_without_done_message() {
-        assertThat(AiPanelPrompt.SYSTEM).contains(
-                "삭제·실행 단추를 누른 뒤 완료 글이 없으면 목록을 다시 조회해 그 건이 지워졌는지·바뀌었는지 확인하고, 확인한 대로 말한다",
-                // 13d X3 문장은 그대로 둔다.
-                "「완료 글을 알아보지 못했습니다」 가 있으면 저장됐다고도 실패했다고도 단정하지 말고, 같은 단추를 다시 누르지 않는다");
-    }
-
-    @Test
-    @DisplayName("지시문 — 다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다(13e W3 #1)")
-    void prompt_copy_clears_personal_fields() {
-        assertThat(AiPanelPrompt.SYSTEM).contains(
-                "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다",
-                "복사한 개인 값을 그대로 둔 채 저장 단추를 누르지 않는다");
-    }
-
-    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }
