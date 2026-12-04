@@ -15,10 +15,10 @@ describe("pressCardText", () => {
       gridEdits: [],
       why: "새 컬럼을 저장합니다.",
     });
-    expect(text).toBe("컬럼 사전 › [저장]\n- 논리명: 설비 상태 코드 ●\n- 표준 물리명: EQP_STAT_CD\n까닭: 새 컬럼을 저장합니다.");
+    expect(text).toBe("컬럼 사전 › [저장]\n- 논리명: 설비 상태 코드 ●\n- 표준 물리명: EQP_STAT_CD\nAI 설명: 새 컬럼을 저장합니다.");
   });
 
-  it("자리와 행을 머리에 적고, 까닭이 없으면 까닭 줄을 빼고, 긴 값은 줄인다", () => {
+  it("자리와 행을 머리에 적고, AI 설명이 없으면 그 줄을 빼고, 긴 값은 줄인다", () => {
     const text = pressCardText({
       screen: "컬럼 사전",
       button: { label: "삭제", place: "분해 결과", row: "T2" },
@@ -84,6 +84,6 @@ describe("pressCardText", () => {
     expect(lines[13]).toBe("- 목록 바뀐 행 1개");
     expect(lines[14]).toBe("· 9 이름: 가");
     expect(lines[15]).toBe("- 목록 「권한」: 바뀐 내용을 읽지 못함");
-    expect(lines[16]).toBe("까닭: 순서를 저장합니다.");
+    expect(lines[16]).toBe("AI 설명: 순서를 저장합니다.");
   });
 });

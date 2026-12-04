@@ -520,7 +520,7 @@ export default function CommUserRoleCopyPage() {
           <Button
             onClick={handleShuttleLeft}
             disabled={userFromSelectedKeys.length === 0}
-            ariaLabel="선택한 사용자를 권한 복사 받을 대상자로 이동 (B-003 셔틀 좌)"
+            ariaLabel="선택 사용자를 대상자로 넣기"
             style={{ minWidth: 0 }}
           >
             ◀
@@ -528,7 +528,7 @@ export default function CommUserRoleCopyPage() {
           <Button
             onClick={handleShuttleRight}
             disabled={userTo.length === 0}
-            ariaLabel="권한 복사 받을 대상자 전체를 대상 List 로 복귀 (B-004 셔틀 우)"
+            ariaLabel="대상자 모두 목록으로 되돌리기"
             style={{ minWidth: 0 }}
           >
             ▶

@@ -24,7 +24,7 @@ export interface PressCardInput {
   aiFilled: ReadonlySet<string>;
   /** 저장 전 변경이 있는 목록. */
   gridEdits: readonly PressCardGridEdit[];
-  /** AI 가 적은 까닭 한 줄. 없으면 "". */
+  /** AI 가 적은 까닭 한 줄(카드에는 「AI 설명:」 으로 나온다). 없으면 "". */
   why: string;
 }
 
@@ -73,6 +73,7 @@ export function pressCardText({ screen, button, forms, aiFilled, gridEdits, why 
   }
 
   const reason = oneLine(why);
-  if (reason) lines.push(`까닭: ${reason}`);
+  // 단추 이름은 화면의 등록 이름 그대로 머리에 둔다. AI 가 쓴 글은 따로 「AI 설명」으로 나눠 사람이 둘을 견줘 보게 한다.
+  if (reason) lines.push(`AI 설명: ${reason}`);
   return lines.join("\n");
 }

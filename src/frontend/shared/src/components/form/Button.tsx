@@ -15,6 +15,7 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   variant?: ButtonVariant;
   size?: ButtonSize;
   type?: "button" | "submit" | "reset";
+  /** 화면 읽기 이름. 단추 글이 기호뿐(◀·▶ 등)이면 AI 도우미가 이 이름으로 부르고 확인 카드에도 이 이름이 나온다. */
   ariaLabel?: string;
   /**
    * AI 도우미가 이 단추를 누르는 방식. 생략하면 이름으로 정한다 — 조회·분해·상세에 적용 같은 이름은 바로, 모르는 이름은 채팅창 확인 뒤.
@@ -23,7 +24,7 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   aiPress?: AiPress;
 }
 
-/** 단추 이름 — 화면에 보이는 글, 없으면 aria-label. */
+/** 단추 이름 — 화면에 보이는 글, 없으면 aria-label. 글이 기호뿐이면 등록소(actionName)가 aria-label·title 로 바꾼다. */
 function buttonName(el: HTMLElement | null): string {
   if (!el) return "";
   return el.textContent?.replace(/\s+/g, " ").trim() || el.getAttribute("aria-label")?.trim() || "";

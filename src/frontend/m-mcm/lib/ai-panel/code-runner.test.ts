@@ -505,7 +505,7 @@ describe("단추 누르기", () => {
     await runScreenCode("x", h.deps);
     expect(h.deps.confirm).toHaveBeenCalledTimes(1);
     // 단추와 같은 자리의 폼만 싣는다(계산기 폼은 뺀다).
-    expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 논리명: 설비 상태 코드 ●\n까닭: 새 컬럼을 저장합니다");
+    expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 논리명: 설비 상태 코드 ●\nAI 설명: 새 컬럼을 저장합니다");
     expect(h.session.findButton).toHaveBeenLastCalledWith("id-저장", { row: undefined });
     const [, opts] = (h.session.pressButton as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(opts.confirmed).toBe(true);

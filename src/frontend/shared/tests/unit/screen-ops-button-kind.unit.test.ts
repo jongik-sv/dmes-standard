@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buttonKind } from "../../src/screen-ops/button-kind";
+import { buttonKind, isSymbolOnly } from "../../src/screen-ops/button-kind";
 
 describe("buttonKind", () => {
   it.each([
@@ -34,5 +34,14 @@ describe("buttonKind: scripts/help 와 공유하는 표", () => {
 
   it.each(table.map((r) => [r.label, r.opts, r.kind] as const))("buttonKind(%s, %j) = %s", (label, opts, want) => {
     expect(buttonKind(label, opts)).toBe(want);
+  });
+});
+
+describe("isSymbolOnly", () => {
+  it.each([
+    ["◀", true], ["▶", true], [" ← ", true], ["+", true], ["×", true], ["✕", true], ["⋯", true],
+    ["", false], ["+ 추가", false], ["◀ 넣기", false], ["A", false], ["1", false], ["저장", false],
+  ] as const)("isSymbolOnly(%j) = %s", (label, want) => {
+    expect(isSymbolOnly(label)).toBe(want);
   });
 });

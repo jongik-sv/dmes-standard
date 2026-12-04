@@ -605,6 +605,60 @@ describe("단추 등록", () => {
     ]);
   });
 
+  it("symbol_label_uses_aria_label — 글이 기호뿐인 단추는 aria-label → title 을 이름으로 쓰고, 그 이름으로 눌린다", async () => {
+    const add = vi.fn();
+    const remove = vi.fn();
+    await render(
+      h(
+        GridPanel,
+        { title: "역할" } as never,
+        h(Button, { ariaLabel: "선택 역할 넣기", onClick: add }, "◀"),
+        h(Button, { title: "선택 역할 빼기", onClick: remove }, "▶"),
+      ),
+    );
+    expect(brief()).toEqual([
+      ["선택 역할 넣기", "역할", "confirm", false, undefined],
+      ["선택 역할 빼기", "역할", "confirm", false, undefined],
+    ]);
+    const s = session();
+    const b = s.findButton("선택 역할 빼기");
+    await act(async () => b.run());
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(add).not.toHaveBeenCalled();
+    // 다시 그려도 같은 단추를 가리킨다.
+    await render(
+      h(
+        GridPanel,
+        { title: "역할" } as never,
+        h(Button, { ariaLabel: "선택 역할 넣기", onClick: add }, "◀"),
+        h(Button, { title: "선택 역할 빼기", onClick: remove }, "▶"),
+      ),
+    );
+    await act(async () => b.run());
+    expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("symbol_label_without_name_skipped — 기호뿐이고 다른 이름도 없으면 목록에서 빼고 한 번만 알린다", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await render(
+        h(
+          "div",
+          null,
+          h(Button, null, "◀"),
+          h(GridPanel, { title: "목록", buttons: [{ id: "up", label: "▲", onClick: () => {} }, { id: "add", label: "+ 추가", onClick: () => {} }] } as never),
+        ),
+      );
+      expect(brief()).toEqual([["+ 추가", "목록", "direct", false, undefined]]);
+      buttons();
+      buttons();
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(String(warn.mock.calls[0][0])).toContain("◀");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("never_button_hidden — aiPress never 와 숨은 단추는 목록에 없다", async () => {
     await render(
       h(

@@ -77,12 +77,29 @@ function objectAround(text, index) {
   return '';
 }
 
+/** button-kind.ts 의 isSymbolOnly 와 같다 — 글자·숫자 없이 기호뿐인 이름. */
+export const isSymbolOnly = (label) => label.trim() !== '' && !/[\p{L}\p{N}]/u.test(label);
+
+/**
+ * useScreenActions 의 actionName 과 같은 규칙 — 기호뿐인 글이면 aria-label(ariaLabel) → title 글자를 이름으로 쓴다.
+ * 그래도 없으면 "" 이고 그 단추는 목록에서 뺀다. 글자 속성(`="…"`)만 읽는다.
+ */
+function nameOf(label, attrs = '') {
+  if (!isSymbolOnly(label)) return label;
+  for (const re of [/\b(?:ariaLabel|aria-label)=["']([^"'\n]+)["']/, /\btitle=["']([^"'\n]+)["']/]) {
+    const t = re.exec(attrs)?.[1]?.replace(/\s+/g, ' ').trim();
+    if (t && !isSymbolOnly(t)) return t;
+  }
+  return '';
+}
+
 const pressOf = (s) => /\baiPress\s*[=:]\s*\{?\s*["'](direct|confirm|never)["']/.exec(s)?.[1];
 
 /**
  * 화면 소스(files)에서 단추를 찾는다. → [{label, kind: "direct"|"confirm"}] — 중복 없이 소스 순서. AI 가 못 누르는(never) 단추는 뺀다.
  *  - `{… label: "X" … onClick …}` 단추 배열의 항목(옵션 목록의 `value:` 가 든 것은 뺀다)
  *  - `<Button …>X</Button>` 글자만(또는 `{상수}` 와 글자만) 든 것
+ * 글이 기호뿐(◀·▶)이면 aria-label·title 을 이름으로 쓰고, 그것도 없으면 뺀다(화면의 AI 목록과 같다).
  */
 export function buttonsOf(files, read, words = { direct: [], directActions: [], bodyDirect: [] }) {
   const texts = files.map((f) => stripComments(read(f)));
@@ -93,15 +110,19 @@ export function buttonsOf(files, read, words = { direct: [], directActions: [], 
     for (const m of text.matchAll(/\blabel:\s*"([^"\\\n]+)"/g)) {
       const obj = objectAround(text, m.index);
       if (!/\bonClick\b/.test(obj) || /\bvalue:/.test(obj)) continue;
-      here.push({ at: m.index, source: 'header', label: m[1], action: /\baction:\s*"([^"]+)"/.exec(obj)?.[1], aiPress: pressOf(obj) });
+      const label = nameOf(m[1]);
+      if (!label) continue;
+      here.push({ at: m.index, source: 'header', label, action: /\baction:\s*"([^"]+)"/.exec(obj)?.[1], aiPress: pressOf(obj) });
     }
     for (const m of text.matchAll(/<Button\b((?:=>|[^>])*)>([^<]*)<\/Button>/g)) {
       let ok = true;
-      const label = m[2]
+      const text = m[2]
         .replace(/\{\s*([A-Za-z_$][\w$]*)\s*\}/g, (_, n) => (consts.has(n) ? consts.get(n) : ((ok = false), '')))
         .replace(/\s+/g, ' ')
         .trim();
-      if (!ok || !label || /[{}]/.test(label)) continue;
+      if (!ok || !text || /[{}]/.test(text)) continue;
+      const label = nameOf(text, m[1]);
+      if (!label) continue;
       here.push({ at: m.index, source: 'body', label, action: /\baction=["']([^"']+)["']/.exec(m[1])?.[1], aiPress: pressOf(m[1]) });
     }
     found.push(...here.sort((a, b) => a.at - b.at));

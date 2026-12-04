@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import { isVisible, placeTitle } from "./auto-form";
-import { buttonKind, isNewButtonLabel, type AiPress, type ButtonSource } from "./button-kind";
+import { buttonKind, isNewButtonLabel, isSymbolOnly, type AiPress, type ButtonSource } from "./button-kind";
 import { useScreenFillOff } from "./ScreenFillOff";
 import { screenOpsStore } from "./store";
 import type { ScreenAction } from "./types";
@@ -30,6 +30,31 @@ export interface ScreenActionButton {
   onClick: () => unknown;
 }
 
+const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
+
+/** 툴팁 글 — aria-describedby 가 가리키는 요소의 글. */
+function describedText(node: HTMLElement): string {
+  const ids = node.getAttribute("aria-describedby");
+  return ids ? clean(ids.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")) : "";
+}
+
+/**
+ * AI 에게 보일 단추 이름. 화면 글이 기호뿐(◀·▶ 등)이면 aria-label → title → 툴팁 글 순서로 쓴다.
+ * 그래도 기호뿐이면 "" 다 — 사람이 확인 카드에서 알아볼 수 없는 단추는 목록에서 뺀다.
+ */
+export function actionName(label: string, node: HTMLElement | null): string {
+  const text = clean(label);
+  if (!isSymbolOnly(text)) return text;
+  for (const alt of [node?.getAttribute("aria-label"), node?.getAttribute("title"), node ? describedText(node) : ""]) {
+    const t = clean(alt);
+    if (t && !isSymbolOnly(t)) return t;
+  }
+  return "";
+}
+
+/** 이름 없는 기호 단추를 알린 것 — 목록을 부를 때마다 알리지 않는다. */
+const warned = new Set<string>();
+
 /** 단추를 등록소에 올린다. 렌더를 일으키지 않는다. 이름·자리·막힘은 목록을 부를 때 읽는다. */
 export function useScreenActions(el: () => HTMLElement | null, buttons: readonly ScreenActionButton[]): void {
   const { tabId, pageId } = useTabPage();
@@ -40,10 +65,10 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
   ref.current = { el, buttons };
   useEffect(() => {
     if (!key) return undefined;
-    const nameOf = (b: ScreenActionButton) => b.label.replace(/\s+/g, " ").trim();
+    const nodeOf = (b: ScreenActionButton) => (b.el ? b.el() : ref.current.el());
+    const nameOf = (b: ScreenActionButton) => actionName(b.label, nodeOf(b));
     // id 가 없으면 순번과 이름으로 가리킨다 — 앞에 단추가 끼어들어도 다른 이름의 단추를 가리키지 않는다.
     const keyOf = (b: ScreenActionButton, i: number) => b.id ?? `${i}:${nameOf(b)}`;
-    const nodeOf = (b: ScreenActionButton) => (b.el ? b.el() : ref.current.el());
     const disabledOf = (b: ScreenActionButton, node: HTMLElement) => !!b.disabled || (node instanceof HTMLButtonElement && node.disabled);
     return screenOpsStore.registerAction(key, owner, {
       list() {
@@ -54,7 +79,16 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
         return all.flatMap((b, i): ScreenAction[] => {
           const label = nameOf(b);
           const node = nodeOf(b);
-          if (!label || !node || !isVisible(node)) return [];
+          if (!node || !isVisible(node)) return [];
+          if (!label) {
+            const text = clean(b.label);
+            const at = `${owner}:${b.id ?? i}:${text}`;
+            if (isSymbolOnly(text) && !warned.has(at) && process.env.NODE_ENV !== "production") {
+              warned.add(at);
+              console.warn(`[screen-ops] 단추 「${text}」는 기호뿐이라 AI 목록에서 뺐습니다. aria-label 이나 title 로 이름을 붙이세요.`);
+            }
+            return [];
+          }
           const kind = buttonKind(label, { action: b.action, aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined), siblings: labels, source: b.source });
           if (kind === "never") return [];
           const row = node.closest(".ag-row")?.getAttribute("row-id") ?? undefined;
