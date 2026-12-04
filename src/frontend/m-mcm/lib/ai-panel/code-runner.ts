@@ -37,6 +37,13 @@ const savedKey = (b: { label: string; place: string }) => `${b.label}\n${b.place
 /** 이 실행에서 [아니요] 를 누른 뒤의 불러오기·되돌리기 단추 — 단추 이름으로 알린다(action cancel 인 [주문 취소] 등, 13h 고침 1회 #4). */
 const REFUSED_PRESS_TEXT = (label: string) => `사용자가 거절해 [${label}]을 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`;
 
+/**
+ * 값을 넣은 뒤 확인 카드를 만들기 전에 화면이 다시 그려지기를 기다리는 한 걸음과 최대 걸음 수.
+ * 넣은 값은 화면이 다시 그린 뒤에야 목록 변경(고친 칸·●)으로 읽힌다. 카드가 두 번 같게 읽히면 멈춘다(최종 검토 2 G8).
+ */
+const CARD_SETTLE_MS = 100;
+const CARD_SETTLE_STEPS = 10;
+
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
 
@@ -178,6 +185,8 @@ export interface CodeRunnerDeps {
    * 없으면 붙이지 않는다.
    */
   describe?: () => string | null;
+  /** 기다린다 — 시험에서 바꾼다. 없으면 setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
   /** 화면을 열고 대상을 바꾼 뒤 화면 설명(JSON)을 준다. 실행이 끝나면 signal 로 멈춘다. */
   open: (pageId: string, signal: AbortSignal) => Promise<string | null>;
   /** 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다. */
@@ -721,7 +730,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 바뀐 칸이 보이지 않으면 카드에 경고를 붙이고 AI 에게도 누르기 전에 알린다(13h H2 고침 1회).
           const warning = (await nothingToSave(found)) ? SAVE_AGAIN_CARD_TEXT : undefined;
           if (warning) note.push(SAVE_AGAIN_AI_TEXT);
-          const card = await pressCard(found, why, warning);
+          let card = await pressCard(found, why, warning);
+          // 이 press 가 방금 값을 넣었으면 화면이 다시 그려져 카드가 같게 읽힐 때까지 기다린다 — 사람이 본 카드와 누르기 앞 카드가 어긋나지 않게(최종 검토 2 G8).
+          if (filling) {
+            const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+            for (let i = 0; i < CARD_SETTLE_STEPS && running && !ended.signal.aborted; i += 1) {
+              await sleep(CARD_SETTLE_MS);
+              const again = await pressCard(found, why, warning);
+              if (again === card) break;
+              card = again;
+            }
+          }
           deps.onPhase?.("confirm");
           const yes = await deps.confirm(card, ended.signal);
           deps.onPhase?.("code");

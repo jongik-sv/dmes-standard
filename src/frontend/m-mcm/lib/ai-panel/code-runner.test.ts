@@ -92,6 +92,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     onPressed: vi.fn(),
     onStatus: vi.fn(),
     onChanges: vi.fn(),
+    sleep: vi.fn(async () => undefined),
   };
   return { deps, session, ctl, h, log, entryNow: () => getEntry(), setEdited: (n: number) => void (edited = n) };
 }
@@ -1707,6 +1708,46 @@ describe("단추 누르기", () => {
     expect(r.content).not.toContain("저장 안 됨");
     expect(r.content).toContain("칸 1개를 넣은 뒤 [저장] 을 눌렀습니다(완료 글 없음).");
     expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+  });
+
+  it("dialog_fill_then_save_card_settles: 창 목록에 칸 3개를 넣고 같은 실행에서 [저장] 하면 화면이 다시 그려진 뒤 카드를 만든다 — 첫 카드에 고친 칸 3줄과 ● 가 있고 [계속] 뒤 그대로 누른다(최종 검토 2 G8, Haiku-6 R-2)", async () => {
+    const cols = ["MENU_ID", "MENU_SEQ", "MENU_NM"];
+    const dialog: ScreenDescription = {
+      ...detail,
+      forms: [],
+      grids: [{ gridId: "modal-menuField", title: "메뉴 필드", place: "메뉴 필드 관리", rowKey: "__rowId", rowCount: 18, columns: cols.map((key) => ({ key, label: key, editable: true })), canFill: true, canReorder: false }],
+    };
+    const h = harness(
+      async (call) => {
+        await call("fillCell", ["modal-menuField", "__new_1", "MENU_ID", "TEST_FLD_A"]);
+        await call("fillCell", ["modal-menuField", "__new_1", "MENU_SEQ", "900"]);
+        await call("fillCell", ["modal-menuField", "__new_1", "MENU_NM", "시험 필드"]);
+        return call("press", ["저장"]);
+      },
+      { buttons: [button("저장", "confirm", "메뉴 필드 관리")], describe: dialog },
+    );
+    // 넣은 값은 화면이 다시 그려진 뒤(한 번 기다린 뒤)에야 목록 변경으로 읽힌다.
+    let committed = false;
+    let drawn = false;
+    h.deps.sleep = vi.fn(async () => void (committed && (drawn = true)));
+    const values = ["TEST_FLD_A", "900", "시험 필드"];
+    h.session.commit.mockImplementation(() => {
+      committed = true;
+      return { applied: cols.map((column, i) => ({ gridId: "modal-menuField", rowKey: "__new_1", column, columnLabel: column, before: "", after: values[i] }) as ScreenCellChange), skipped: [] };
+    });
+    h.session.gridChanges.mockImplementation(() => ({ cellRows: drawn ? 1 : 0, inserted: 1, updated: 0, deleted: 0, hidden: 0 }));
+    h.session.rows.mockImplementation(async () => ({
+      rows: [{ __key: "__new_1", __rowId: "", __status: "inserted", ...(drawn ? { MENU_ID: "TEST_FLD_A", MENU_SEQ: "900", MENU_NM: "시험 필드", __edited: cols } : {}) }],
+      hidden: 0,
+      limited: false,
+    }));
+    const r = await runScreenCode("x", h.deps);
+    const card = confirmText(h);
+    expect(card).toContain("MENU_ID: TEST_FLD_A ●");
+    expect(card).toContain("MENU_SEQ: 900 ●");
+    expect(card).toContain("MENU_NM: 시험 필드 ●");
+    expect(r.content).not.toContain("확인 뒤 화면이 바뀌어 누르지 않았습니다");
+    expect(h.log).toContain("press:저장");
   });
 
   it("screen_only_row_delete: 확인받은 [행삭제] 뒤 그 자리 목록에 저장 전 변경이 늘면 「화면에서만 바꿨습니다」 로 알린다. 「완료 글을 알아보지 못했습니다」 는 붙이지 않는다(최종 검토 2 G2)", async () => {
