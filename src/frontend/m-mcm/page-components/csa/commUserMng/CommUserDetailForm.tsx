@@ -288,9 +288,11 @@ const ResetRow = memo(function ResetRow({
             </ScreenFillOff>
           </div>
           <div style={{ width: 110, flexShrink: 0 }}>
+            {/* 초기화 확인 라디오를 AI 가 못 고치므로 단추도 AI 목록에서 뺀다 — 사람이 직접 누른다. */}
             <Button
               style={{ width: "100%" }}
               disabled={saving}
+              aiPress="never"
               onClick={() => {
                 // 처리가 진행됐거나 확인을 취소한 경우 As-Is 처럼 라디오를 N 으로 되돌린다.
                 void onReset(sso, flag).then((back) => {
