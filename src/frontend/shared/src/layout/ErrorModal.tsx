@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@mantine/core";
 import { Modal } from "../components/modal";
 import { CopyTextButton } from "../components/copy-text-button";
@@ -12,9 +12,16 @@ export interface ErrorModalProps {
 }
 
 export function ErrorModal({ message, onClose }: ErrorModalProps) {
-  // 새 오류 글이 뜰 때마다 AI 채팅창이 읽게 남긴다.
+  // 새 오류 글이 뜰 때마다 AI 채팅창이 읽게 남긴다. 닫기 전 같은 글은 한 번만 남긴다(StrictMode 의 effect 두 번 대비).
+  const noted = useRef<string | null>(null);
   useEffect(() => {
-    if (message !== null) screenMessages.note({ type: "error", text: message });
+    if (message === null) {
+      noted.current = null;
+      return;
+    }
+    if (noted.current === message) return;
+    noted.current = message;
+    screenMessages.note({ type: "error", text: message });
   }, [message]);
 
   return (

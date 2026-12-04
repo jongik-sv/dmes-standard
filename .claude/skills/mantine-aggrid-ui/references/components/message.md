@@ -63,7 +63,7 @@ if (rows) setRows(rows);
 ### AI 확인 창 자동 답
 
 `showMessage` 와 `ErrorModal` 은 띄운 글을 화면 메시지 버스(`screenMessages`, `src/frontend/shared/src/screen-ops/message-bus.ts`)에 남긴다. 토스트도 남긴다. AI 채팅창은 단추를 누른 뒤 이 글을 읽어 결과를 안다.
-사람이 채팅의 확인 카드에서 [확인] 한 누름이면 버스가 첫 확인 창(`alertType: "confirm"`) 하나에만 대신 답한다. 이때 `onConfirm` 이 불리고 창은 뜨지 않는다. 답하는 조건은 셋이다: 누른 뒤 10초 안, 같은 탭(`stillValid`), 한 번만. 그 밖의 확인 창은 평소처럼 떠서 사람이 누른다.
+사람이 채팅의 확인 카드에서 [확인] 한 누름이면 버스가 첫 확인 창(`alertType: "confirm"`) 하나에만 대신 답한다. 이때 창은 뜨지 않고, 사람이 누를 때처럼 화면 처리 함수가 끝난 다음 차례에 `onConfirm` 이 불린다. 답하는 조건은 셋이다: 누른 뒤 10초 안, 같은 탭(`stillValid`), 한 번만. 그 밖의 확인 창은 평소처럼 떠서 사람이 누른다.
 화면 코드는 바꿀 것이 없다. 확인은 `showMessage({ alertType: "confirm", onConfirm })` 로 띄운다. `window.confirm`·자작 확인 창은 버스를 거치지 않아 AI 가 답하지 못한다.
 
 ## 메시지 문구

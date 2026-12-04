@@ -21,7 +21,7 @@ export interface ScreenMessageListener {
 }
 
 export interface ScreenMessageBus {
-  /** 화면이 띄운 글. confirm 이면 answer 를 준다. 자동 답했으면 true 를 돌려준다(그러면 창을 띄우지 않는다). */
+  /** 화면이 띄운 글. confirm 이면 answer 를 준다. 자동 답했으면 true 를 돌려준다(그러면 창을 띄우지 않는다). answer 는 다음 차례(setTimeout 0)에 불린다. */
   note(msg: { type: ScreenMessageType; text: string; answer?: () => void }): boolean;
   /** press 하나가 듣는다. confirm: 확인받은 단추면 true — 그때만 첫 확인 창 하나에 답한다. stillValid 가 false 면 답하지 않는다. */
   listen(opts: { confirm: boolean; until: number; stillValid: () => boolean }): ScreenMessageListener;
@@ -54,7 +54,8 @@ export function createScreenMessageBus(): ScreenMessageBus {
       if (!answerer || !answer) return false;
       // 답 안에서 다시 뜬 확인 창에는 답하지 않게 먼저 끈다.
       answerer.canAnswer = false;
-      answer();
+      // 사람이 누를 때처럼 화면의 처리 함수가 끝난 다음 차례에 [확인] 을 누른다. 창은 지금 막는다.
+      setTimeout(answer, 0);
       return true;
     },
     listen({ confirm, until, stillValid }) {
