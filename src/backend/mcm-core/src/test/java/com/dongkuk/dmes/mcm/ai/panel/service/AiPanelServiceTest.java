@@ -661,6 +661,15 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 저장 단추를 누르지 않았거나 실패했으면 저장했다고 말하지 않는다. 화면에만 넣었으면 그렇게 말한다(13d S, #4)")
+    void prompt_no_false_saved_claim() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "저장·실행 단추를 누르지 않았거나 누름이 실패했으면 \"저장했다\"·\"추가했다\" 라고 말하지 않는다",
+                "화면에만 넣었으면 \"화면에 넣었고 아직 저장하지 않았다\" 고 말한다",
+                "「저장 알림 없음」");
+    }
+
+    @Test
     @DisplayName("지시문 — 화면이 바뀌어 멈췄으면 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다(13c P, #27)")
     void prompt_screen_moved_asks_before_retry() {
         assertThat(AiPanelPrompt.SYSTEM).contains("「화면이 바뀌어 멈췄습니다」",

@@ -27,6 +27,9 @@ const WHY_MAX = 200;
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
 
+/** 누른 뒤 저장 글이 없을 때 결과에 붙이는 말. 지시문(AiPanelPrompt)이 이 말을 가리킨다. */
+const NO_SAVE_NOTE = "저장 알림 없음 — 저장했다고 말하지 마세요.";
+
 /** 저장이 끝났다는 글 — info 는 입력 안내일 수도 있어 이 말이 있어야 성공으로 본다. */
 const SAVED_TEXT = /(되었|됐|했|하였)습니다|완료/;
 /** 이 말이 있으면 성공 글처럼 보여도 성공이 아니다(「저장하지 못했습니다」·「완료하세요」). */
@@ -457,6 +460,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
+        // 저장일 수 있는 단추(확인 뒤 누름)와 화면에만 넣는 단추([추가] 등)에 저장 글이 없으면 알린다 — 「추가했습니다」 거짓 답을 막는다(#4).
+        if ((confirmed || button.startsNew) && !pressSaved(out.messages)) note.push(`[${button.label}] 뒤 ${NO_SAVE_NOTE}`);
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && pressSaved(out.messages)) session.markClean(at);

@@ -548,6 +548,21 @@ describe("단추 누르기", () => {
     expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
   });
 
+  it("press_no_save_message_noted: 저장 알림이 없는 누름은 결과에 「저장 알림 없음」 을 붙인다 — 화면에만 넣은 [추가] 도(#4)", async () => {
+    const add: ScreenAction = { ...button("역할추가", "direct"), startsNew: true };
+    const h = harness(async (call) => {
+      await call("press", ["역할추가"]);
+      return call("press", ["저장"]);
+    }, { buttons: [add, button("저장", "confirm", "컬럼 상세"), button("조회", "direct")] });
+    h.session.pressButton.mockImplementation(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("[역할추가] 뒤 저장 알림 없음");
+    expect(r.content).toContain("[저장] 뒤 저장 알림 없음");
+    // 읽기만 하는 단추([조회])와 저장 글이 온 누름에는 붙이지 않는다.
+    const ok = harness(async (call) => (await call("press", ["조회"]), call("press", ["저장"])));
+    expect((await runScreenCode("x", ok.deps)).content).not.toContain("저장 알림 없음");
+  });
+
   it("header_press_skips_list_tools_and_empty_auto_forms: 머리 단추도 목록 머리 도구 칸과 값 없는 자동 폼은 싣지 않는다(#17·#35)", async () => {
     const menu: ScreenDescription = {
       ...detail,
