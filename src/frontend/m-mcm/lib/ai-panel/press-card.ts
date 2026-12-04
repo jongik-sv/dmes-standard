@@ -38,6 +38,8 @@ export interface PressCardInput {
   checked?: readonly PressCardChecked[];
   /** AI 가 적은 까닭 한 줄(카드에는 「AI 설명:」 으로 나온다). 없으면 "". */
   why: string;
+  /** 머리 바로 아래 싣는 경고 한 줄(저장한 단추를 바뀐 것 없이 다시 누를 때 등). 없으면 싣지 않는다. */
+  warning?: string;
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -70,9 +72,9 @@ function formHead(f: ScreenFormDescription): string {
   return `- 입력 폼${f.title ? ` 「${f.title}」` : ""}${key}`;
 }
 
-export function pressCardText({ screen, button, forms, formHeads = false, aiFilled, gridEdits, checked = [], why }: PressCardInput): string {
+export function pressCardText({ screen, button, forms, formHeads = false, aiFilled, gridEdits, checked = [], why, warning }: PressCardInput): string {
   const head = [screen, button.place, `[${button.label}]`].filter(Boolean).join(" › ") + (button.row === undefined ? "" : ` (행 ${button.row})`);
-  const lines = [head];
+  const lines = warning ? [head, warning] : [head];
 
   // 칸 줄은 폼을 합쳐 12줄까지. 폼 머리 줄은 늘 싣는다.
   let shown = 0;

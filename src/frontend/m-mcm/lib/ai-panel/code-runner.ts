@@ -21,6 +21,22 @@ const SCREEN_MOVED_TEXT = "화면이 바뀌어 멈췄습니다. 누르지 않았
 const SCREEN_MOVED_ASK = "이 사실을 사용자에게 알리고 다시 시킬지 물으세요. 같은 단추를 곧바로 다시 누르지 마세요.";
 const SCREEN_MOVED_STATUS = "화면이 바뀌어 누르지 않았습니다";
 
+/** 이 실행에서 [아니요] 를 누른 뒤의 조회·건 열기 — 다시 묻지 않고 이 글로 거절한다(13h H1). */
+export const REFUSED_LOAD_TEXT = "사용자가 거절해 이 실행에서는 조회·건 열기를 하지 않았습니다. 다시 시도하지 말고 그대로 알리세요.";
+
+/**
+ * 저장한 단추를 바뀐 것 없이 다시 누를 때 — 카드는 늘 띄우고 맨 위에 경고를 붙인다(13h H2 고침 1회).
+ * 바뀜 신호는 등록하지 않은 편집기·여러 칸을 한 번에 바꾼 손짓·등록하지 않은 창 칸을 놓칠 수 있어 건너뛰지 않는다.
+ */
+export const SAVE_AGAIN_CARD_TEXT = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [취소]를 누르세요.";
+/** 같은 때 AI 에게 알리는 글 — 결과 끝에 붙는다. */
+export const SAVE_AGAIN_AI_TEXT = "바뀐 칸이 보이지 않아 카드에 경고를 붙였습니다. 사람이 직접 고친 것이 없으면 다시 누르지 마세요.";
+/** 저장한 단추를 알아보는 이름 — 이름과 자리. */
+const savedKey = (b: { label: string; place: string }) => `${b.label}\n${b.place}`;
+
+/** 이 실행에서 [아니요] 를 누른 뒤의 불러오기·되돌리기 단추 — 단추 이름으로 알린다(action cancel 인 [주문 취소] 등, 13h 고침 1회 #4). */
+const REFUSED_PRESS_TEXT = (label: string) => `사용자가 거절해 [${label}]을 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`;
+
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
 
@@ -67,26 +83,48 @@ const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => Strin
 
 /** 숫자뿐인 값 — 순서·번호 칸이라 행 이름으로 쓰지 않는다(「00000010」, 13g A4). */
 const NUMBER_ONLY = /^[\d\s.,-]+$/;
+/** 이름 열 — 키가 「_NM」·「NAME」 으로 끝나거나 제목이 「…명」·「…이름」 인 열. 「설명」 은 이름이 아니다. */
+const isNameColumn = (c: { key: string; label: string }) => {
+  const label = c.label.replace(/\s*\*$/, "").trim();
+  return /(^|_)(NM|NAME)$/i.test(c.key) || (/(명|이름)$/.test(label) && !/설명$/.test(label));
+};
+/** ID 같은 열 — 키가 「_ID」·「_CD」·「CODE」·「_NO」 로 끝나거나 제목에 「ID」·「코드」·「번호」 가 든 열. */
+const isIdColumn = (c: { key: string; label: string }) => /(^|_)(ID|CD|CODE|NO)$/i.test(c.key) || /ID|코드|번호/.test(c.label);
+/** 다시 불러오거나 되돌리기만 하는 단추 이름 — 확인 카드에 고치지 않은 열린 건을 싣지 않는다(13h H3b). */
+const RELOAD_LABEL = /^(조회|검색|새로고침|취소|초기화)$/;
 /** 단추 이름이 틀렸거나 여럿이라 못 고른 오류(findButton) — 이름을 고쳐 다시 누를 수 있다. */
 const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니다\. 이 단추가 있는 행|행 안의 단추가 아닙니다/;
 
 /**
  * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
- * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 그 밖에는 행 키 그대로.
+ * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 이름 열이 있으면 「이름 · ID」.
+ * 그 밖에는 행 키 그대로.
  */
 export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
   const key = rowKeyOf(g, r);
-  if (!g.rowKey.startsWith("__") && r.__key === undefined) return key;
+  // 모든 행에 __key 가 붙는다(13h H5) — 그리드 키 칸과 같으면 사람이 읽을 수 있는 키다. 다르면 새 행 등의 숨은 이름이다.
+  if (!g.rowKey.startsWith("__") && (r.__key === undefined || String(r.__key) === String(r[g.rowKey] ?? ""))) return key;
   // 숫자뿐인 값(순서 등)은 글 값이 없을 때만 쓴다 — 숨은 키(r-25-a)보다는 읽을 수 있다(13g fix 3).
   let numeric = "";
+  let first = "";
+  let named = "";
+  let id = "";
   for (const c of g.columns) {
     if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
     const v = cardValue(r[c.key], c.options);
     if (!v) continue;
-    if (!NUMBER_ONLY.test(v)) return v;
-    numeric ||= v;
+    if (NUMBER_ONLY.test(v)) {
+      numeric ||= v;
+      continue;
+    }
+    first ||= v;
+    if (!named && isNameColumn(c)) named = v;
+    else if (!id && (c.key === g.rowKey || isIdColumn(c))) id = v;
   }
-  return numeric || key;
+  // 이름 열(MENU_NM·「메뉴명」)이 있으면 「이름 · ID」 — 이름만으로는 겹칠 수 있다. ID 는 키 열·ID 같은 열, 없으면 첫 글 값(13h H3a, 고침 1회 #6).
+  const tag = id || (first !== named ? first : "");
+  if (named) return tag ? `${named} · ${tag}` : named;
+  return first || numeric || key;
 }
 
 /** 질문 하나 동안 이어지는 것. */
@@ -99,9 +137,9 @@ export interface TurnState {
   unsaved: Map<string, UnsavedCells>;
 }
 
-/** 「저장 안 됨」 으로 알린 칸 — 폼 칸 수와 목록(gridId)마다의 칸 수. */
+/** 「저장 안 됨」 으로 알린 칸 — 폼(gridId)마다와 목록(gridId)마다의 칸 수. 저장됐는지는 묶음마다 따로 본다(13h H3c). */
 export interface UnsavedCells {
-  form: number;
+  forms: Map<string, number>;
   grids: Map<string, number>;
 }
 
@@ -125,6 +163,11 @@ export interface CodeRunnerDeps {
    * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 사람이 다른 건을 열면 키가 달라 ● 가 붙지 않는다. AI 가 다른 건을 열면 그 탭 것을 지운다.
    */
   aiFilled?: Map<string, Set<string>>;
+  /**
+   * 이번 대화에서 확인받고 저장에 성공한 단추 — 탭 id → 단추 이름·자리. 같은 단추를 바뀐 것 없이 다시 누르면
+   * 카드를 띄우지 않고 AI 에게 알린다(13h H2). 없으면 늘 카드를 띄운다.
+   */
+  saved?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
   onPressed?: (label: string, at: Date) => void;
   /**
@@ -189,34 +232,46 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
   let stale = false;
 
-  const askEdited = async () => {
-    const tab = deps.targetId();
-    if (deps.turn.editedConfirmed.has(tab)) return;
-    const n = session.editedCount();
-    if (n === 0) return;
-    deps.onPhase?.("confirm");
-    const yes = await deps.confirm(`저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`, ended.signal);
-    deps.onPhase?.("code");
-    if (!yes) {
-      refused = true;
-      throw new Error("사용자가 확인 카드에서 [아니요]를 눌러 조회하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 그대로 알리세요.");
-    }
-    deps.turn.editedConfirmed.add(tab);
+  /** [아니요] 뒤의 조회·열기 — 묻지 않고 거절한다(13h H1). */
+  const refusedLoad = () => {
+    if (refused) throw new Error(REFUSED_LOAD_TEXT);
   };
 
-  /** 다른 건을 열기 전에 — 폼에 고친 것이 남아 있으면 한 번 묻는다. */
-  const askTouched = async () => {
-    const tab = `${deps.targetId()}:form`;
-    if (deps.turn.editedConfirmed.has(tab) || !session.touched()) return;
+  /**
+   * 조회·다른 건 열기 앞에서 묻는다. edited 는 목록·폼에 저장 전 변경이 있는지(조회가 지운다), touched 는 입력 폼에 고친 값이 남았는지(다른 건을 열면 사라진다).
+   * 둘 다 걸리면 카드 하나에 둘 다 적는다(13h 고침 1회 #3). 탭마다 한 번만 묻고, 이 실행에서 [아니요] 를 눌렀으면 더 묻지 않고 거절한다.
+   */
+  const askLoad = async (what: { edited: boolean; touched: boolean }) => {
+    refusedLoad();
+    const tab = deps.targetId();
+    const formTab = `${tab}:form`;
+    const n = what.edited && !deps.turn.editedConfirmed.has(tab) ? session.editedCount() : 0;
+    const touched = what.touched && !deps.turn.editedConfirmed.has(formTab) && session.touched();
+    if (n === 0 && !touched) return;
+    const text =
+      n > 0 && touched
+        ? `저장하지 않은 변경이 ${n}개 있고 입력 폼에도 저장하지 않은 값이 있습니다. 조회하거나 다른 건을 열면 사라질 수 있습니다. 계속할까요?`
+        : n > 0
+          ? `저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`
+          : "입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?";
     deps.onPhase?.("confirm");
-    const yes = await deps.confirm("입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?", ended.signal);
+    const yes = await deps.confirm(text, ended.signal);
     deps.onPhase?.("code");
     if (!yes) {
       refused = true;
-      throw new Error("사용자가 확인 카드에서 [아니요]를 눌렀습니다(저장하지 않은 값이 있을 수 있음). 다시 시도하지 말고 그대로 알리세요.");
+      throw new Error(
+        n > 0
+          ? "사용자가 확인 카드에서 [아니요]를 눌러 조회하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 그대로 알리세요."
+          : "사용자가 확인 카드에서 [아니요]를 눌렀습니다(저장하지 않은 값이 있을 수 있음). 다시 시도하지 말고 그대로 알리세요.",
+      );
     }
-    deps.turn.editedConfirmed.add(tab);
+    if (n > 0) deps.turn.editedConfirmed.add(tab);
+    if (touched) deps.turn.editedConfirmed.add(formTab);
   };
+  /** 조회처럼 목록을 다시 읽는 일(setCond·search·selectNode). */
+  const askEdited = () => askLoad({ edited: true, touched: true });
+  /** 다른 건을 열기 전에(newForm·openRow) — 폼에 고친 것이 남아 있으면 한 번 묻는다. */
+  const askTouched = () => askLoad({ edited: false, touched: true });
 
   /** 결과 끝에 붙이는 알림 — 실패한 코드에도 붙는다(누르기 앞에서 넣은 값). */
   const note: string[] = [];
@@ -279,10 +334,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
     const formIds = new Set(described.map((f) => f.gridId));
-    const cells: UnsavedCells = { form: 0, grids: new Map() };
+    const cells: UnsavedCells = { forms: new Map(), grids: new Map() };
     for (const c of applied) {
-      if (formIds.has(c.gridId)) cells.form += 1;
-      else cells.grids.set(c.gridId, (cells.grids.get(c.gridId) ?? 0) + 1);
+      const group = formIds.has(c.gridId) ? cells.forms : cells.grids;
+      group.set(c.gridId, (group.get(c.gridId) ?? 0) + 1);
     }
     unsavedFills.push({ at: note.length, n: applied.length, cells });
     note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
@@ -302,7 +357,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
    */
-  const pressCard = async (b: ScreenAction, why: string): Promise<string> => {
+  const pressCard = async (b: ScreenAction, why: string, warning?: string): Promise<string> => {
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
     // 창 안 목록은 창 제목(place)이 단추 자리와 같아도 같은 자리다 — 창 안 [저장] 은 그 창 목록만 싣는다(13f-C).
@@ -341,11 +396,15 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           return status ? [`${name} (${status})`] : [];
         }
         const rowKey = rowKeyOf(g, r);
+        // 처음 값을 알면 「이전 → 새」 로 싣는다(13h H3a) — 폴더 옮기기·순서 바꾸기에서 무엇이 무엇으로 바뀌는지 보인다.
+        const was = isRecord(r.__was) ? r.__was : null;
         return (r.__edited as unknown[]).map((col) => {
           const key = String(col);
           const c = column(key);
           const mark = aiFilled.has(`${g.gridId}|${rowKey}|${key}`) ? " ●" : "";
-          return `${name} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
+          const now = cardValue(r[key], c?.options) || "(빈 값)";
+          const value = was && Object.hasOwn(was, key) ? `${cardValue(was[key], c?.options) || "(빈 값)"} → ${now}` : now;
+          return `${name} ${c?.label ?? key}: ${value}${mark}`;
         });
       });
       gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
@@ -354,7 +413,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     // 목록 변경을 싣는 [저장] 은 그 변경을 저장한다 — 고치지도 AI 가 넣지도 않은 열린 건은 싣지 않는다(13g A4, #14).
     // 목록 변경이 없는 [저장] 과 [삭제] 등은 열린 건에 일할 수 있어 싣는다 — 표시 없이 채워진 폼을 카드에서 빠뜨리지 않게.
     const dropUntouched = b.label.includes("저장") && gridEdits.length > 0;
-    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!dropUntouched && openRecord(f)) || touchedForm(f));
+    // 이름이 불러오기·되돌리기인 단추([초기화]·[조회])는 열린 건에 일하지 않는다 — 사라질 수 있는 고친 건만 싣는다(13h H3b, b3).
+    // 이름이 꼭 맞을 때만이다. action 만 cancel 인 단추([주문 취소])와 화면이 확인으로 정한 「… 등록」 단추는 건에 일할 수 있어 넓힌다.
+    const loadsOnly = RELOAD_LABEL.test(b.label.replace(/\s+/g, " ").trim());
+    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!dropUntouched && !loadsOnly && openRecord(f)) || touchedForm(f));
     const forms = formHeads
       ? allForms.filter((f) => around.has(f.gridId) || widened(f))
       : placeForms.length > 0
@@ -376,7 +438,63 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     // 자리 이름이 없는 단추는 폼 이름·건 줄로 어느 건에 일하는지 보인다.
     const heads = formHeads || (!b.place && placeForms.length > 0);
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why });
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why, warning });
+  };
+
+  /**
+   * 저장한 [저장] 을 바뀐 것 없이 다시 누르려 하는가 — 그렇게 보일 때만 참이다(13h H2). 참이면 카드에 경고를 붙인다(건너뛰지 않는다).
+   * 이번 대화에서 같은 탭의 같은 단추가 확인받고 저장에 성공했어야 한다 — 등록되지 않은 화면 상태(직접 그린 편집기)를 놓치지 않게.
+   * 폼은 자동 폼만 믿는다(화면이 준 폼은 dirty 를 늘 false 로 주기도 한다). 창이 열려 있으면 뒤 화면 폼이 설명에 오르지 않아 믿지 않는다.
+   * 목록은 셀 수 있고 변경·체크가 없어야 한다.
+   */
+  const nothingToSave = async (b: ScreenAction): Promise<boolean> => {
+    const tab = deps.targetId();
+    if (!b.label.includes("저장") || !deps.saved?.get(tab)?.has(savedKey(b))) return false;
+    const d = session.describe();
+    if (!d || session.editedCount() > 0) return false;
+    if (d.grids.some((g) => g.place) || d.forms.some((f) => f.gridId.startsWith("dialog"))) return false;
+    const aiFilled = deps.aiFilled?.get(tab) ?? new Set<string>();
+    const forms = d.forms.filter((f) => !f.toolbar && f.key !== null);
+    if (forms.length === 0 && d.grids.length === 0) return false;
+    for (const f of forms) {
+      if (!isAutoFormKey(f.key) || f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`))) return false;
+    }
+    for (const g of d.grids) {
+      if (g.checkedHidden || [...aiFilled].some((m) => m.startsWith(`${g.gridId}|`))) return false;
+      try {
+        const ch = session.gridChanges(g.gridId);
+        if (!ch || ch.inserted + ch.updated + ch.deleted > 0) return false;
+        if (g.checkable && (await session.rows(g.gridId)).rows.some((r) => r.__checked === true)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /** 확인받은 저장이 성공했다 — 그 단추를 기억하고, 깨끗해진 폼·목록의 ● 표시를 지운다(저장된 값이다). */
+  const rememberSaved = (b: { label: string; place: string }) => {
+    const tab = deps.targetId();
+    if (deps.saved) deps.saved.set(tab, (deps.saved.get(tab) ?? new Set<string>()).add(savedKey(b)));
+    const marks = deps.aiFilled?.get(tab);
+    if (!marks || marks.size === 0) return;
+    const d = session.describe();
+    for (const m of [...marks]) {
+      const gridId = m.slice(0, m.indexOf("|"));
+      const f = d?.forms.find((x) => x.gridId === gridId);
+      if (f) {
+        // 지금 열린 건의 표시만 — 다른 건의 표시는 그 건이 저장된 것이 아니다.
+        if (!f.edited && f.key !== null && m.startsWith(`${gridId}|${f.key}|`)) marks.delete(m);
+        continue;
+      }
+      if (!d?.grids.some((g) => g.gridId === gridId)) continue;
+      try {
+        const ch = session.gridChanges(gridId);
+        if (ch && ch.inserted + ch.updated + ch.deleted === 0) marks.delete(m);
+      } catch {
+        // 읽지 못하면 표시를 둔다 — 다음 카드에서 사람이 본다.
+      }
+    }
   };
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
@@ -414,14 +532,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "setCond": {
         // 조건을 바꾸면 상세를 다시 불러오는 화면이 있다(코드 편집의 마루 코드·버전) — 조회처럼 묻는다.
         await askEdited();
-        await askTouched();
         const out = await session.setCond(args[0]);
         condCount += Object.keys(args[0] as object).length;
         return out;
       }
       case "search": {
         await askEdited();
-        await askTouched();
         deps.onPhase?.("search");
         try {
           const r = await session.search();
@@ -498,7 +614,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "selectNode": {
         // 노드를 고르면 목록을 다시 읽는 화면이 있다 — 조회와 같이 묻는다.
         await askEdited();
-        await askTouched();
         const out = await session.selectNode(args[0], args[1]);
         forgetFilled();
         reshaped = true;
@@ -543,6 +658,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           throw new Error(`${why} ${filled}${retry}`);
         }
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
+        // [아니요] 뒤에는 화면을 다시 불러오거나 되돌리는 단추([조회]·[초기화])도 누르지 않는다 — 묻지도 않는다(13h H1).
+        if (refused && isLoadButton(found.label, found.startsNew, found.action)) throw new Error(REFUSED_PRESS_TEXT(found.label));
         if (filling) {
           // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.
           const flushed = await flushPending();
@@ -565,7 +682,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         let button = found;
         let confirmedAt: Date | null = null;
         if (confirmed) {
-          const card = await pressCard(found, why);
+          // 바뀐 칸이 보이지 않으면 카드에 경고를 붙이고 AI 에게도 누르기 전에 알린다(13h H2 고침 1회).
+          const warning = (await nothingToSave(found)) ? SAVE_AGAIN_CARD_TEXT : undefined;
+          if (warning) note.push(SAVE_AGAIN_AI_TEXT);
+          const card = await pressCard(found, why, warning);
           deps.onPhase?.("confirm");
           const yes = await deps.confirm(card, ended.signal);
           deps.onPhase?.("code");
@@ -586,7 +706,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw screenMoved();
           }
           // 사람이 본 카드가 지금도 맞아야 한다 — 카드를 보는 사이 체크·열린 건·값이 바뀌었으면 누르지 않는다.
-          if ((await pressCard(button, why)) !== card) {
+          if ((await pressCard(button, why, warning)) !== card) {
             stale = true;
             deps.onStatus?.(CARD_STALE_TEXT);
             throw new Error(`${CARD_STALE_TEXT}. 같은 단추를 다시 press 하면 바뀐 내용으로 확인 카드가 다시 뜹니다.`);
@@ -596,6 +716,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
+        // 단추에 묶인 폼 — markClean 과 같은 세션 규칙(머리 단추는 대화 상자가 아닌 폼 전부). 저장 뒤 사라진 폼은 이 폼일 때만 저장됐다고 한다(13h H3c).
+        const bound = new Set(confirmed ? session.boundForms(at) : []);
         // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.
         const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
@@ -616,9 +738,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && saved) session.markClean(at);
+        if (confirmed && saved && button.label.includes("저장")) rememberSaved(at);
         if (saved && confirmed) {
           // 이 실행에서 넣은 칸 — 확인된 것만 저장됐다고 고쳐 쓴다. 나머지는 「저장 안 됨」 그대로(fix2).
-          const claim = savedClaim(button.label);
+          const claim = savedClaim(button.label, bound);
           for (let i = unsavedFills.length - 1; i >= 0; i -= 1) {
             const f = unsavedFills[i];
             const got = claim(f.cells);
@@ -648,9 +771,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 앞 실행에서 「저장 안 됨」 으로 알린 칸(Haiku-2 #1) — 이 실행의 칸과 같은 규칙으로 확인된 것만 말한다.
           const before = deps.turn.unsaved.get(tab);
           if (before) {
-            const got = savedClaim(button.label)(before);
+            const got = savedClaim(button.label, bound)(before);
             if (got > 0) note.push(`앞서 「저장 안 됨」 으로 알린 칸 ${got}개도 [${button.label}] 이 저장했습니다.`);
-            if (before.form === 0 && before.grids.size === 0) deps.turn.unsaved.delete(tab);
+            if (before.forms.size === 0 && before.grids.size === 0) deps.turn.unsaved.delete(tab);
           }
         }
         return out;
@@ -676,12 +799,18 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 확인받은 단추가 성공한 뒤 「저장됐다」 고 말해도 되는 칸을 떼어 내고 그 수를 돌려준다(남은 칸은 cells 에 남는다).
-   * 이름에 「저장」 이 든 단추만(markClean 과 같은 규칙). 폼 칸은 누른 뒤 고친 폼이 남지 않았을 때,
+   * 이름에 「저장」 이 든 단추만(markClean 과 같은 규칙). 폼 칸은 그 폼이 누른 뒤 고친 것이 없을 때(사라졌으면 단추에 묶인 폼일 때),
    * 목록 칸은 그 목록에 저장 전 변경이 없다고 읽혔을 때만이다(읽지 못하면 말하지 않는다).
    */
-  const savedClaim = (label: string) => {
+  const savedClaim = (label: string, bound: ReadonlySet<string>) => {
     if (!label.includes("저장")) return () => 0;
-    const formClean = !session.touched();
+    // 폼은 묶음마다 본다 — 다른 폼이 고친 채라고 이 폼 칸을 「저장 안 됨」 이라 하지 않는다(13h H3c, #35b).
+    // 남은 폼은 고친 것이 없을 때, 사라진 폼(닫힌 창)은 누른 단추에 묶인 폼일 때만 저장됐다고 한다.
+    const forms = session.describe()?.forms ?? [];
+    const formClean = (gridId: string) => {
+      const f = forms.find((x) => x.gridId === gridId);
+      return f ? !f.edited : bound.has(gridId);
+    };
     const gridClean = (gridId: string) => {
       try {
         const ch = session.gridChanges(gridId);
@@ -692,9 +821,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     };
     return (cells: UnsavedCells): number => {
       let got = 0;
-      if (cells.form > 0 && formClean) {
-        got += cells.form;
-        cells.form = 0;
+      for (const [gridId, n] of [...cells.forms]) {
+        if (!formClean(gridId)) continue;
+        got += n;
+        cells.forms.delete(gridId);
       }
       for (const [gridId, n] of [...cells.grids]) {
         if (!gridClean(gridId)) continue;
@@ -770,12 +900,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     deps.signal.removeEventListener("abort", stop);
     // 이번 실행에서 「저장 안 됨」 으로 남은 칸 — 같은 질문의 뒤 실행이 저장하면 알린다.
     if (unsavedFills.length > 0) {
-      const left = deps.turn.unsaved.get(runTab) ?? { form: 0, grids: new Map<string, number>() };
+      const left = deps.turn.unsaved.get(runTab) ?? { forms: new Map<string, number>(), grids: new Map<string, number>() };
       for (const f of unsavedFills) {
-        left.form += f.cells.form;
+        for (const [g, n] of f.cells.forms) left.forms.set(g, (left.forms.get(g) ?? 0) + n);
         for (const [g, n] of f.cells.grids) left.grids.set(g, (left.grids.get(g) ?? 0) + n);
       }
-      if (left.form > 0 || left.grids.size > 0) deps.turn.unsaved.set(runTab, left);
+      if (left.forms.size > 0 || left.grids.size > 0) deps.turn.unsaved.set(runTab, left);
     }
   }
 }

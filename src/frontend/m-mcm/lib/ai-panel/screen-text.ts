@@ -68,7 +68,10 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
       title: g.title || undefined,
       // 창 안 목록이면 창 제목 — 그 창이 열린 동안만 오른다.
       place: g.place,
-      rowKey: g.rowKey,
+      // 행 키는 rows() 의 행마다 붙는 __key 다 — openRow·checkRows·moveRows·dropRows·fillCell 이 받는 값(13h H5).
+      rowKey: "__key",
+      // 행 키가 든 실제 열 — 정렬·필터(sort·columnFilter)는 이 이름을 쓴다. 화면이 만든 키(__rowId 등)는 싣지 않는다(13h 고침 1회 #5).
+      keyColumn: g.rowKey.startsWith("__") ? undefined : g.rowKey,
       rowCount: g.rowCount,
       columns: g.columns.slice(0, COLUMNS_MAX).map((c) => ({
         key: c.key,

@@ -274,7 +274,8 @@ describe("AgDataGrid 등록", () => {
       { key: "tp", label: "구분", type: undefined, editable: true, options: [{ value: "A", label: "가" }, { value: "B", label: "나" }], meaning: undefined },
       { key: "memo", label: "메모", type: undefined, editable: true, options: undefined, meaning: undefined },
     ]);
-    expect((await session().rows("main")).rows[0]).toEqual({ id: 1, name: "가", qty: 3, tp: "A", memo: null });
+    // 행 키(__key)는 세션이 단다 — openRow·checkRows 가 받는 값이다(13h H5).
+    expect((await session().rows("main")).rows[0]).toEqual({ __key: "1", id: 1, name: "가", qty: 3, tp: "A", memo: null });
   });
 
   it("행을 눌러 여는 목록만 openRow 가 되고, 체크·필터로 숨은 행은 건드리지 않는다", async () => {
@@ -288,6 +289,16 @@ describe("AgDataGrid 등록", () => {
     expect(clicked.mock.calls[0][0]).toMatchObject({ id: 2, name: "나" });
     expect(picked).not.toHaveBeenCalled();
     await expect(session().openRow("main", "9")).rejects.toThrow("없는 행");
+  });
+
+  it("rows_key_is_node_id: 키 칸 값이 없는 행도 __key 를 가진다 — 그리드 행 이름이라 openRow 가 받는다(13h 고침 1회 #5)", async () => {
+    const clicked = vi.fn();
+    await render(createElement(Grid, { rowKey: "CODE", onRowClick: clicked }));
+    const s = session();
+    const rows = (await s.rows("main")).rows;
+    expect(rows.every((r) => typeof r.__key === "string" && r.__key !== "")).toBe(true);
+    await during(() => s.openRow("main", String(rows[1].__key)));
+    expect(clicked.mock.calls[0][0]).toMatchObject({ name: "나" });
   });
 
   it("check_rows_calls_on_row_select: 체크하면 그리드의 onRowSelect 가 불리고 rows 에 __checked 가 붙는다", async () => {
@@ -363,6 +374,9 @@ describe("AgDataGrid 등록", () => {
     ]);
     expect(s.editedCount()).toBe(3);
     expect((await s.rows()).rows[0].__edited).toEqual(["memo"]);
+    // 고친 칸의 처음 값(13h H3a) — 비어 있던 칸은 null.
+    expect((await s.rows()).rows[0].__was).toEqual({ memo: null });
+    expect((await s.rows()).rows[1].__was).toEqual({ qty: 5, tp: "B" });
     await act(async () => {
       expect(s.undo(out?.applied ?? [])).toEqual({ undone: 3, left: [] });
     });

@@ -728,10 +728,12 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("지시문 — 화면 일을 시키면 순서를 모를 때 값을 묻기 전에 help card 와 「작업 순서」 절부터 읽는다(13g A6, #9)")
+    @DisplayName("지시문 — 화면 데이터를 바꾸라는 말이면 말투와 상관없이, 그 화면 도움말을 아직 안 읽었으면 help card 부터 부른다(13g A6·13h H4)")
     void prompt_read_work_order_before_asking() {
         assertThat(AiPanelPrompt.SYSTEM)
-                .contains("화면에서 일을 시키면(채워·만들어·바꿔·등록해) 하는 순서를 모를 때는 사용자에게 값을 묻기 전에 먼저 그 화면의 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다.");
+                .contains("화면의 데이터를 바꾸라는 말이면 어떤 말로 시켰든 먼저 그 화면의 도움말을 본다.",
+                        "이 대화에서 아직 읽지 않았으면 값을 묻거나 칸을 바꾸기 전에 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다.")
+                .doesNotContain("화면에서 일을 시키면(채워·만들어·바꿔·등록해)", "화면의 데이터를 바꾸라는 말이면 어떤 말로 시켰든 이 대화에서 그 화면의 도움말을 아직 읽지 않았을 때 사용자에게 값을 묻거나 칸을 바꾸기 전에 먼저 그 화면의 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다.");
     }
 
     @Test
@@ -739,6 +741,21 @@ class AiPanelServiceTest {
     void prompt_denied_button_reason() {
         assertThat(AiPanelPrompt.SYSTEM)
                 .contains("(막힘: 권한) 은 권한이 없어 막힌 단추다", "disabledBy 가 \"권한\" 이면", "권한 때문에 막힌 단추는 누를 수 없다고 말한다");
+    }
+
+    @Test
+    @DisplayName("지시문 — 저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다(13h H2 고침 1회)")
+    void prompt_no_save_again() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다");
+    }
+
+    @Test
+    @DisplayName("지시문 — rows() 의 행마다 __key 가 있고 그 값을 openRow·checkRows 등에 쓴다(13h H5)")
+    void prompt_rows_always_carry_key() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다)",
+                        "keyColumn 은 행 키가 든 실제 열이다. 정렬·필터(sort·columnFilter)는 __key 가 아니라 실제 열 key 를 쓴다")
+                .doesNotContain("행에 __key 가 있으면");
     }
 
     @Test
