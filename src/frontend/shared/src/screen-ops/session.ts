@@ -1,4 +1,4 @@
-import { dialogLayer, inPlace, isVisible, placeTitle } from "./auto-form";
+import { dialogLayer, inPlace, openDialogs, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -181,7 +181,7 @@ function dialogsAround(el: HTMLElement | null): number {
 /** 맨 위에 열린 대화 상자의 제목(이름이 없으면 「대화 상자」). 열린 것이 없으면 null. */
 function topDialogTitle(): string | null {
   if (typeof document === "undefined") return null;
-  const open = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+  const open = openDialogs();
   const top = open[open.length - 1];
   return top ? placeTitle(top) || "대화 상자" : null;
 }

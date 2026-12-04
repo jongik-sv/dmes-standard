@@ -96,7 +96,51 @@ export function isVisible(el: HTMLElement): boolean {
   return typeof el.checkVisibility === "function" ? el.checkVisibility({ visibilityProperty: true }) : true;
 }
 
-const visibleDialogs = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+/** 대화 상자가 붙은 순서(열린 순서). 지켜보기 전부터 있던 창은 0. */
+const openedAt = new WeakMap<Element, number>();
+let openSeq = 0;
+let watching = false;
+
+/** 대화 상자가 붙는 것을 지켜본다 — Mantine 창은 열 때 내용을 붙이므로 붙은 순서가 열린 순서다. */
+function watchDialogs(): void {
+  if (watching || typeof document === "undefined" || typeof MutationObserver === "undefined" || !document.body) return;
+  watching = true;
+  const note = (n: Node) => {
+    if (!(n instanceof Element)) return;
+    const found = n.matches(DIALOG) ? [n] : [];
+    found.push(...Array.from(n.querySelectorAll(DIALOG)));
+    for (const d of found) if (!openedAt.has(d)) openedAt.set(d, (openSeq += 1));
+  };
+  new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach(note))).observe(document.body, { childList: true, subtree: true });
+}
+
+/** 창이 쌓인 높이 — 창을 품은 요소 가운데 가장 바깥의 z-index. 없으면 0(알림 창은 modal.css 로 10000). */
+function stackOf(el: HTMLElement): number {
+  let z = 0;
+  for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement) {
+    const v = Number.parseInt(getComputedStyle(at).zIndex, 10);
+    if (Number.isFinite(v)) z = v;
+  }
+  return z;
+}
+
+/**
+ * 보이는 대화 상자 — 아래에서 위 순서. z-index(바깥 요소) → 열린 순서 → 문서 순서로 정한다.
+ * Mantine 은 닫힌 창의 뿌리도 그려 두므로 문서 순서만으로는 나중에 뜬 알림 창이 화면 창 아래로 셀 수 있다.
+ */
+export function openDialogs(): HTMLElement[] {
+  if (typeof document === "undefined") return [];
+  watchDialogs();
+  const list = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+  const key = new Map(list.map((d, at) => [d, { z: stackOf(d), seq: openedAt.get(d) ?? 0, at }]));
+  return list.sort((a, b) => {
+    const x = key.get(a)!;
+    const y = key.get(b)!;
+    return x.z - y.z || x.seq - y.seq || x.at - y.at;
+  });
+}
+
+const visibleDialogs = openDialogs;
 
 /** 입력이 놓인 자리 — 대화 상자, 그리드 패널, 내용 패널. 없으면 화면 전체. */
 function containerOf(el: HTMLElement): HTMLElement {
@@ -280,6 +324,7 @@ export interface ScreenControlSet {
 /** 공통 입력 부품이 올린 것을 자리마다 입력 폼 하나로 묶는다 — 화면은 아무것도 적지 않는다. */
 export function createControlSet(): ScreenControlSet {
   listenHands();
+  watchDialogs();
   const controls = new Map<string, ScreenControlHandle>();
   const handles = new WeakMap<HTMLElement, ScreenGridHandle>();
   const generations = new WeakMap<HTMLElement, number>();
@@ -419,7 +464,9 @@ export function createControlSet(): ScreenControlSet {
       if (controls.size === 0) return [];
       const boxes = [...collect().entries()].filter(([, list]) => nameControls(list).length > 0).map(([box]) => box);
       boxes.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-      const dialogs = boxes.filter((b) => b.matches(DIALOG));
+      // 대화 상자가 열려 있으면 가장 위에 쌓인 창의 폼만(열린 순서·z-index, 문서 순서가 아니다).
+      const stack = visibleDialogs();
+      const dialogs = boxes.filter((b) => b.matches(DIALOG)).sort((a, b) => stack.indexOf(a) - stack.indexOf(b));
       return (dialogs.length > 0 ? dialogs.slice(-1) : boxes).map((box) => {
         let h = handles.get(box);
         if (!h) handles.set(box, (h = build(box)));

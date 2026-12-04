@@ -10,6 +10,7 @@ import { Button } from "../../src/components/form/Button";
 import { AgDataGrid } from "../../src/components/grid/AgDataGrid";
 import { GridPanel } from "../../src/components/grid/GridPanel";
 import { Modal } from "../../src/components/modal";
+import { MessageProvider, useMessage } from "../../src/components/message-provider";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
 
@@ -173,4 +174,37 @@ describe("대화 상자 안 목록", () => {
     expect(c.skipped).toEqual([]);
     expect(await during(() => t.checkRows("main", ["1"], true))).toMatchObject({ checked: ["1"] });
   });
+});
+
+describe("창 위에 뜬 알림 창(MessageModal)", () => {
+  // 브라우저처럼 알림 창을 늘 위에 둔다(modal.css). happy-dom 은 CSS 파일을 읽지 않아 같은 규칙을 넣는다.
+  let style: HTMLStyleElement;
+  beforeEach(() => {
+    style = document.createElement("style");
+    style.textContent = ".cm-message-modal-overlay { position: fixed; z-index: 10000; }";
+    document.head.appendChild(style);
+  });
+  afterEach(() => style.remove());
+
+  // 알림 창 단추는 포털 뿌리라 탭 화면 단추로 오르지 않는다 — 아래 창 단추는 목록에 남지만(누를 단추가 없으면 그대로 보인다) 누르면 막힌다.
+  it("알림 창이 먼저 붙은 뒤 화면 창이 열리고 그 위에 알림이 뜨면 — 아래 창 단추·목록이 막힌다", async () => {
+    let show: ReturnType<typeof useMessage>["showMessage"] = () => {};
+    function Grab() {
+      show = useMessage().showMessage;
+      return null;
+    }
+    // 포털 화면 뿌리처럼 MessageProvider(알림 창)가 먼저 붙고, 탭 화면이 나중에 붙는다.
+    await render(h(MessageProvider, null, null));
+    await render(h(MessageProvider, null, h(Grab), h(Screen)));
+    await openDialog();
+    expect(gridOf("modal-field")).toMatchObject({ canFill: true });
+    await act(async () => show({ title: "알림", message: "저장 완료", alertType: "info" } as never));
+    await settle(400);
+    const s = session();
+    expect(() => s.findButton("저장")).toThrow("대화 상자가 열려 있습니다");
+    expect(() => s.findButton("행추가")).toThrow("대화 상자가 열려 있습니다");
+    expect(gridOf("modal-field")).toMatchObject({ canFill: false });
+    expect(() => s.fillCell("modal-field", "f1", "MENU_NM", "x")).toThrow("대화 상자가 열려 있습니다");
+    await expect(during(() => s.checkRows("modal-field", ["f1"], true))).rejects.toThrow("대화 상자가 열려 있습니다");
+  }, 20_000);
 });
