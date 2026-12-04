@@ -695,7 +695,7 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).not.toHaveBeenCalled();
   });
 
-  it("press_confirm_asks_then_presses: 확인 카드에서 [확인] 뒤 다시 찾아 누르고, 같은 탭이 보이는 동안만 확인 창 답을 허락한다", async () => {
+  it("press_confirm_asks_then_presses: 확인 카드에서 [계속] 뒤 다시 찾아 누르고, 같은 탭이 보이는 동안만 확인 창 답을 허락한다", async () => {
     const h = harness(async (call) => call("press", ["저장", { why: "새 컬럼을\n저장합니다" }]), { describe: detail });
     h.deps.aiFilled?.set("t1", new Set(["form|신규|logical"]));
     const valid: boolean[] = [];
@@ -725,7 +725,7 @@ describe("단추 누르기", () => {
   });
 
   describe("save_again_warning (13h H2, 고침 1회)", () => {
-    const WARN = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [취소]를 누르세요.";
+    const WARN = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [아니요]를 누르세요.";
     const AI_WARN = "바뀐 칸이 보이지 않아 카드에 경고를 붙였습니다. 사람이 직접 고친 것이 없으면 다시 누르지 마세요.";
     const warned = (h: ReturnType<typeof harness>, i: number) => confirmText(h, i).split("\n")[1] === WARN;
     const zero = { cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 };

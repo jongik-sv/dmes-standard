@@ -815,6 +815,15 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 확인 카드의 단추는 [계속]·[아니요] 다. 화면 확인 창의 [확인] 과 헷갈리지 않는다(최종 검토 2 G3)")
+    void prompt_card_button_names() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("사용자가 확인 카드에서 [계속] 을 눌러야 눌린다", "(확인) 은 사용자가 확인 카드에서 [계속] 해야 눌리는 단추",
+                        "네가 대신 [확인] 을 누른 확인 창", "openRow 로 행을 고른 뒤 [확인] 을 press 한다")
+                .doesNotContain("확인 카드에서 [확인]");
+    }
+
+    @Test
     @DisplayName("지시문 — press 결과의 alert 글은 화면에 뜬 안내다. 완료 글이 없으면 됐다고도 실패했다고도 단정하지 않는다(최종 검토 2 G1)")
     void prompt_alert_message_is_not_failure() {
         assertThat(AiPanelPrompt.SYSTEM).contains("alert 글은 화면에 뜬 안내다. 완료 글이 없으면 됐다고도 실패했다고도 단정하지 않는다");
