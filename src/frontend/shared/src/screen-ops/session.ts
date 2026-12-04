@@ -485,15 +485,21 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
           if (!g.form) return [];
           const key = g.form.recordKey();
           const { fieldType } = g.form;
+          // 창이 열린 동안 뒤 폼(또는 알림 아래 창의 폼)은 목록처럼 읽기만 — 칸 editable false, required 없음, 새로 쓰기 없음.
+          const open = !deps.blocked?.(layersOf(g));
           return [
             {
               gridId,
               title: g.title(),
               key,
-              canNew: g.form.canNew(),
+              canNew: open && g.form.canNew(),
               ...(g.editedCount() > 0 || g.form.touched?.() ? { edited: true } : {}),
               ...(g.form.toolbar?.() ? { toolbar: true } : {}),
-              fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) })),
+              fields: g.columns().map((c) => {
+                const { required, ...rest } = c;
+                const field = { ...rest, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) };
+                return open ? { ...field, ...(required === undefined ? {} : { required }) } : { ...field, editable: false };
+              }),
             },
           ];
         }),

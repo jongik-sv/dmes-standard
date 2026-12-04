@@ -184,6 +184,10 @@ describe("찾기 창에서 고르기", () => {
     await settle(400);
     const s = session();
     const form = s.describe()?.forms.find((f) => f.title === "부서 검색");
+    // 막힌 폼은 목록처럼 싣는다 — 모든 칸 editable false, required 없음, canNew false(13f-C 수정 2회차 5).
+    expect(form?.fields.length).toBeGreaterThan(0);
+    expect(form?.fields.every((f) => f.editable === false && f.required === undefined)).toBe(true);
+    expect(form?.canNew).toBe(false);
     expect(() => s.fillCell(form!.gridId, form!.key, "검색어", "설비")).toThrow("대화 상자가 열려 있습니다");
   }, 20_000);
 

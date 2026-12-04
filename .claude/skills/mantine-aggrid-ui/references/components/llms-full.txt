@@ -5342,7 +5342,7 @@ export function MemoInput() {
 - 화면이 `children` 으로 직접 그린 읽기 전용 칸(찾기 팝업 등)과 막은 칸은 읽기만 된다.
 - 값 넣기는 보이는 행·보이는 열·편집 가능한 칸·선택지에 있는 값일 때만 되고, 사용자가 고친 것과 같은 `onCellValueChanged` 경로를 탄다.
 - 모달 창(공통 `Modal`·`LookupModal`) 안 `AgDataGrid` 도 창이 열린 동안 오른다. `describe` 의 목록에 `place`(창 제목)가 붙는다. 읽기·체크(`checkRows`)·행 누르기(`openRow`)·행추가(`addRow`)·값 넣기·`gridChanges` 가 화면 목록과 같다. 창이 닫히면 내려간다.
-- 창이 열린 동안 뒤 화면 목록은 고칠 수 없다(사람도 창 밖을 만질 수 없다). `describe` 의 `canFill`·`canReorder` 가 false 이고 `checkable`·`menu`·`dropTo` 가 없으며 `fillCell`·`checkRows`·`openRow`·정렬·행 옮기기는 `blocked` 글로 막힌다. 읽기(`rows`)는 된다. 창을 닫으면 다시 된다.
+- 창이 열린 동안 뒤 화면 목록은 고칠 수 없다(사람도 창 밖을 만질 수 없다). `describe` 의 `canFill`·`canReorder` 가 false 이고 `checkable`·`menu`·`dropTo` 가 없으며 `fillCell`·`checkRows`·`openRow`·정렬·행 옮기기는 `blocked` 글로 막힌다. 읽기(`rows`)는 된다. 창을 닫으면 다시 된다. 막힌 폼도 같다 — `describe().forms` 의 칸이 모두 `editable: false`, `required` 없음, `canNew: false`.
 - 맨 위 창은 `openDialogs()`(screen-ops 공개) 로 정한다 — z-index → 열린 순번(globalThis) → 문서 순서. 호스트 `blocked` 도 이것을 쓴다.
 - 맨 위 창에 도우미가 누를 단추가 없으면(알림 창 [확인] 은 탭 밖) `buttons`·`newButtons` 가 비고 `describe().blockedBy` 에 「사용자에게 「창 제목」 창을 닫아 달라고 안내하세요」 글이 실린다. `findButton` 도 이 글로 막는다. `blocked(dialogs, { topPressable })` 의 둘째 인자가 이것을 알린다.
 - 자동 폼의 칸 이름은 `aria-labelledby` → `FormGroup` 라벨 → 같은 줄 `th` → 표 머리 → 글 칸의 `<label for>` → `aria-label`·체크 글자·안내 글 순서로 정한다. 한 라벨 아래 칸이 여럿이면 「라벨 + 부품 이름」이 된다. 같은 이름이면 뒤에 `#2` 가 붙는다.
