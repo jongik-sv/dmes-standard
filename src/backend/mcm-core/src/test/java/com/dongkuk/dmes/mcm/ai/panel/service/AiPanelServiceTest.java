@@ -721,6 +721,14 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 넣기 전 rows() 는 예약한 값을 __pending 으로 보이고, 이미 같은 값은 그대로 둔다(13g A3)")
+    void prompt_rows_show_pending_fills() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("그 앞의 rows() 는 예약한 값을 보이고 그 칸을 __pending 에 적는다", "이미 같은 값인 칸은 그대로 둔다")
+                .doesNotContain("그래서 그 앞의 rows() 는 바꾸기 전 값을 준다");
+    }
+
+    @Test
     @DisplayName("지시문 — 저장·삭제는 채팅으로 먼저 묻지 않고, 「내려」 는 게시 끝내기, 똑같은 이름이 하나면 되묻지 않는다(13b K)")
     void prompt_no_double_ask_and_word_meanings() {
         assertThat(AiPanelPrompt.SYSTEM)

@@ -371,15 +371,36 @@ describe("rows·fillCell", () => {
     expect(() => s.session.fillCell("main", "1", "memo", "x")).toThrow("500칸");
   });
 
-  it("commit 때 사라진 행·같은 값·닫힌 목록은 skipped", () => {
+  it("commit 때 사라진 행·닫힌 목록은 skipped, 이미 같은 값은 넣을 것이 없을 뿐이라 unchanged(13g A3)", () => {
     const s = screen();
     s.session.fillCell("main", "1", "memo", "");
     s.session.fillCell("main", "2", "memo", "y");
     s.state.rows = [s.state.rows[0]];
-    expect(s.session.commit()).toMatchObject({ applied: [], skipped: [{ reason: "이미 같은 값입니다." }, { reason: "없는 행입니다." }] });
+    expect(s.session.commit()).toEqual({ applied: [], skipped: [{ gridId: "main", rowKey: "2", column: "memo", reason: "없는 행입니다." }], unchanged: [{ gridId: "main", rowKey: "1", column: "memo" }] });
     s.session.fillCell("main", "1", "memo", "z");
     s.setEntry(null);
     expect(s.session.commit().skipped).toHaveLength(1);
+  });
+
+  it("same_pending_refill_noop: 예약한 칸에 같은 값을 다시 넣으면 예약을 늘리지 않는다(13g A3)", () => {
+    const s = screen();
+    expect(s.session.fillCell("main", "1", "memo", "가")).toEqual({ reserved: 1 });
+    expect(s.session.fillCell("main", "1", "memo", "가")).toEqual({ reserved: 1 });
+    expect(s.session.fillCell("main", "1", "memo", "나")).toEqual({ reserved: 2 });
+    expect(s.session.commit()).toMatchObject({ applied: [{ rowKey: "1", after: "가" }, { rowKey: "1", after: "나" }], skipped: [] });
+  });
+
+  it("rows_show_pending: rows() 는 예약한 값을 보이고 그 칸을 __pending 에 적는다 — 화면에는 아직 들어가지 않았다(13g A3, #22)", async () => {
+    const s = screen();
+    s.session.fillCell("main", "2", "memo", "시험별칭");
+    const { rows } = await s.session.rows("main");
+    expect(rows).toEqual([
+      { id: "1", qty: 3, memo: "" },
+      { id: "2", qty: 5, memo: "시험별칭", __pending: ["memo"] },
+    ]);
+    expect(s.state.rows[1].memo).toBe("x");
+    s.session.discard();
+    expect((await s.session.rows("main")).rows[1]).toEqual({ id: "2", qty: 5, memo: "x" });
   });
 
   it("undo 는 사람이 다시 고친 칸을 건너뛴다", () => {

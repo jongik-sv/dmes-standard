@@ -238,9 +238,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       return { ok: false, skipped: 0 };
     }
-    const { applied: all, skipped } = session.commit();
+    const { applied: all, skipped, unchanged = [] } = session.commit();
     deps.turn.filled = ask ? 0 : deps.turn.filled + all.length;
     if (all.length > 0) deps.onChanges?.(all);
+    // 이미 같은 값인 칸은 넣을 것이 없었을 뿐이다 — 넣지 못한 칸이 아니라 누르기를 막지 않는다(13g A3).
+    if (unchanged.length > 0) note.push(`칸 ${unchanged.length}개는 이미 같은 값이라 그대로 두었습니다.`);
+    if (all.length === 0 && skipped.length === 0) return { ok: true, skipped: 0 };
     // 도구 폼(찾기 창 검색 줄 등) 칸은 저장할 값이 아니다 — 「저장 안 됨」·● 표시·조회 확인 되살리기에 넣지 않는다.
     const described = session.describe()?.forms ?? [];
     const toolIds = new Set(described.filter((f) => f.toolbar).map((f) => f.gridId));

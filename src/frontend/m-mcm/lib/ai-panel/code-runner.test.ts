@@ -677,6 +677,19 @@ describe("단추 누르기", () => {
     expect(m.content).toContain("값을 하나도 넣지 않았습니다");
   });
 
+  it("refill_same_value_presses: 이미 같은 값인 칸은 넣지 못한 칸이 아니다 — 누르기를 막지 않고 그대로 두었다고 알린다(13g A3, #22)", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["dataItems", "CHK_K1", "alterName", "시험별칭"]);
+      return call("press", ["저장"]);
+    });
+    h.session.commit.mockImplementationOnce(() => (h.session.discard(), { applied: [], skipped: [], unchanged: [{ gridId: "dataItems", rowKey: "CHK_K1", column: "alterName" }] }));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(h.session.pressButton).toHaveBeenCalledWith(expect.objectContaining({ label: "저장" }), expect.anything());
+    expect(r.content).toContain("칸 1개는 이미 같은 값이라 그대로 두었습니다.");
+    expect(r.content).not.toContain("칸 0개");
+  });
+
   it("apply_press_marks_filled: AI 가 누른 바로 단추([상세에 적용])가 같은 건에 넣은 칸은 다음 [저장] 카드에 ● 가 붙는다(13g A1)", async () => {
     const form = (logical: string, key = "신규"): ScreenDescription => ({ ...detail, forms: [{ ...detail.forms[0], key, fields: [{ ...detail.forms[0].fields[0], value: logical }, detail.forms[0].fields[1]] }] });
     const run = async (first: ScreenAction, after: ScreenDescription) => {
