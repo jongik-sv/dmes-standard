@@ -1,5 +1,8 @@
+import { screenMessages } from "./message-bus";
 import type {
+  ScreenAction,
   ScreenArrangeResult,
+  ScreenButtonDescription,
   ScreenCellChange,
   ScreenColumnPlace,
   ScreenRowPlace,
@@ -8,6 +11,7 @@ import type {
   ScreenField,
   ScreenFormOps,
   ScreenGridHandle,
+  ScreenPressResult,
   ScreenSearchHandle,
   ScreenSort,
   ScreenTreeHandle,
@@ -36,6 +40,17 @@ const TREE_NODES_MAX = 200;
 /** 변화가 잦아들기를 기다리는 시간. */
 const QUIET_MS = 150;
 const STEP_MS = 25;
+/** 단추를 누른 뒤 결과를 기다리는 한도. 확인 창에 대신 답하는 시간도 같다. */
+const PRESS_WAIT_MS = 10_000;
+/** 이 안에 단추가 막히지도 글이 뜨지도 않으면 결과 글이 없는 단추로 본다. */
+const PRESS_QUIET_MS = 300;
+/** 결과 글이 없는 단추를 기다리는 시간. */
+const PRESS_NO_RESULT_MS = 1_500;
+/** 처리 함수의 Promise 가 끝나고 이만큼 지나면 확인 창에 더 답하지 않는다(그 뒤 뜬 확인 창은 이 누름의 것이 아니다). */
+const PRESS_ANSWER_AFTER_SETTLE_MS = 300;
+/** 행 추가 단추를 누른 뒤 행이 늘기를 기다리는 시간. */
+const ADD_ROW_WAIT_MS = 1_500;
+const DIALOG = '[aria-modal="true"]';
 
 export type ScreenSearchState = "완료" | "변화 없음" | "시간 초과";
 
@@ -113,6 +128,14 @@ export interface ScreenSession {
   discard(): void;
   /** 되돌린다. `left` 는 되돌리지 못한 것(그 뒤 사람이 고쳤거나 화면에 없음). */
   undo(changes: readonly ScreenCellChange[]): { undone: number; left: ScreenCellChange[] };
+  /** 지금 보이는 단추(막힌 것 포함, aiPress 「never」 뺌). */
+  buttons(): ScreenButtonDescription[];
+  /** 이름(「저장」 또는 「저장 (컬럼 상세)」)·id 로 고른다. 없음·여럿·막힘이면 던진다. */
+  findButton(name: unknown, opts?: { row?: unknown }): ScreenAction;
+  /** 누르고 화면 글을 기다린다. confirmed 면 첫 확인 창 하나에 답한다. 한 번에 하나만 누른다. */
+  pressButton(button: ScreenAction, opts: { confirmed: boolean; stillValid: () => boolean; waitMs?: number }): Promise<ScreenPressResult>;
+  /** 그 그리드가 놓인 GridPanel 의 [행추가]·[추가] 단추를 누른다. */
+  addRow(gridId: unknown): Promise<{ added: boolean; rowCount: number }>;
 }
 
 export interface ScreenSessionDeps {
@@ -124,6 +147,27 @@ export interface ScreenSessionDeps {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isThenable = (v: unknown): v is PromiseLike<unknown> => isRecord(v) && typeof v.then === "function";
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** 단추를 감싼 대화 상자 수 — 그 대화 상자는 열려 있어도 단추를 누를 수 있다. */
+function dialogsAround(el: HTMLElement | null): number {
+  let n = 0;
+  for (let at = el?.closest(DIALOG) ?? null; at; at = at.parentElement?.closest(DIALOG) ?? null) n += 1;
+  return n;
+}
+
+/** 새로 쓰기 단추라도 확인이 필요한 단추는 newForm·addRow 가 누르지 않는다. */
+function needsPress(a: ScreenAction): Error | null {
+  return a.kind === "direct" ? null : new Error(`「${a.label}」는 확인이 필요한 단추입니다. press 로 누르세요.`);
+}
+
+/** 단추를 가리키는 이름 — 자리 제목이 있으면 「저장 (컬럼 상세)」. */
+const fullName = (a: ScreenAction): string => (a.place ? `${a.label} (${a.place})` : a.label);
+
+function describeButton(a: ScreenAction): ScreenButtonDescription | null {
+  if (a.kind === "never") return null;
+  return { id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.row === undefined ? {} : { row: a.row }) };
+}
 
 /** 뿌리와 펼친 노드의 자식 — 화면에 보이는 노드. 부모가 먼저 나온다. */
 function shownNodes(nodes: readonly ScreenTreeNode[]): ScreenTreeNode[] {
@@ -155,6 +199,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? (() => Date.now());
   let reserved: { gridId: string; grid: ScreenGridHandle; rowKey: string; column: string; value: unknown }[] = [];
+  /** 누르는 중인 단추가 있다 — 확인 창에 답할 듣기가 겹치지 않게 한 번에 하나만 누른다. */
+  let pressing = false;
 
   const entry = (): ScreenEntry => {
     const e = getEntry();
@@ -305,6 +351,29 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     }
   };
 
+  /** 단추를 누를 수 있는가 — 단추를 감싼 대화 상자 말고 다른 대화 상자가 열려 있으면 던진다. */
+  const pressGuard = (b: ScreenAction) => {
+    const why = deps.blocked?.(dialogsAround(b.el()));
+    if (why) throw new Error(why);
+  };
+
+  /** 지금 그 단추가 막혀 있는가. 사라졌으면 막힘이 아니다(대화 상자가 닫힘 등). */
+  const disabledNow = (id: string): boolean => getEntry()?.actions?.find((a) => a.id === id)?.disabled ?? false;
+
+  /** 단추를 누른다. 사라졌거나 막혔으면 누르지 않고 AI 가 읽을 글로 던진다. */
+  const runButton = (b: ScreenAction): unknown => {
+    try {
+      return b.run();
+    } catch (e) {
+      throw new Error(`단추 「${fullName(b)}」를 누르지 못했습니다: ${errorText(e)}. buttons() 로 다시 보세요.`);
+    }
+  };
+
+  const startPress = () => {
+    if (pressing) throw new Error("다른 단추를 누르는 중입니다.");
+    pressing = true;
+  };
+
   return {
     describe() {
       const e = getEntry();
@@ -341,9 +410,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         }),
         searchMenu: e.searches.map((s) => s.menu?.()?.items() ?? []).find((x) => x.length > 0) ?? [],
         newButtons: (e.actions ?? []).filter((a) => a.startsNew && !a.disabled).map((a) => a.label),
-        buttons: (e.actions ?? []).flatMap((a) =>
-          a.kind === "never" ? [] : [{ id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.row === undefined ? {} : { row: a.row }) }],
-        ),
+        buttons: (e.actions ?? []).flatMap((a) => describeButton(a) ?? []),
         limited: e.limited,
         trees: [...(e.trees ?? new Map<string, ScreenTreeHandle>()).entries()].map(([treeId, t]) => {
           const shown = shownNodes(t.nodes());
@@ -538,6 +605,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const name = gridId === undefined || gridId === null ? "" : String(gridId);
       const pressed = name === "" ? (starters.length === 0 && button.length === 1 ? button[0] : undefined) : button.find((a) => a.label === name);
       if (pressed) {
+        const confirmFirst = needsPress(pressed);
+        if (confirmFirst) throw confirmFirst;
         const before = stateOf();
         pressed.run();
         if (!(await settle(before))) throw new Error(`[${pressed.label}]를 눌렀지만 화면이 바뀌지 않았습니다. 화면에 안내가 떴는지 사용자에게 봐 달라고 하세요.`);
@@ -703,6 +772,124 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     discard() {
       reserved = [];
+    },
+
+    buttons: () => (entry().actions ?? []).flatMap((a) => describeButton(a) ?? []),
+
+    findButton(name, opts) {
+      const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
+      if (!wanted) throw new Error("누를 단추 이름을 글자로 적으세요. buttons() 로 이름을 보세요.");
+      const all = (entry().actions ?? []).filter((a) => a.kind !== "never");
+      const byId = all.filter((a) => a.id === wanted);
+      let found = byId.length > 0 ? byId : all.filter((a) => a.label === wanted || fullName(a) === wanted);
+      const row = opts?.row;
+      if (row !== undefined && row !== null && row !== "") found = found.filter((a) => a.row === String(row));
+      if (found.length === 0) throw new Error(`단추 「${wanted}」가 없습니다. buttons() 로 이름을 보세요.`);
+      if (found.length > 1) {
+        const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
+        const rowHint = found.some((a) => a.row !== undefined) ? " 행 안의 단추면 {row: 행 키} 를 주세요." : "";
+        throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
+      }
+      const b = found[0];
+      if (b.disabled) throw new Error(`단추 「${wanted}」는 지금 누를 수 없습니다(막힘).`);
+      pressGuard(b);
+      return b;
+    },
+
+    async pressButton(button, { confirmed, stillValid, waitMs }) {
+      if (button.kind === "never") throw new Error(`단추 「${fullName(button)}」는 도우미가 누를 수 없습니다.`);
+      if (button.kind === "confirm" && !confirmed) throw new Error(`단추 「${fullName(button)}」는 사용자 확인 뒤에만 누를 수 있습니다.`);
+      startPress();
+      try {
+        entry();
+        pressGuard(button);
+        const limit = typeof waitMs === "number" && waitMs >= 0 ? Math.min(waitMs, PRESS_WAIT_MS) : PRESS_WAIT_MS;
+        const startedAt = now();
+        // 버스는 실제 시계로 본다. 누르기 전에 들어야 처리 함수가 바로 띄운 확인 창도 잡는다.
+        const listener = screenMessages.listen({ confirm: confirmed, until: Date.now() + PRESS_WAIT_MS, stillValid });
+        try {
+          const returned = runButton(button);
+          let settled = !isThenable(returned);
+          let failure: string | null = null;
+          if (isThenable(returned)) {
+            returned.then(
+              () => {
+                settled = true;
+              },
+              (e: unknown) => {
+                failure = errorText(e ?? "처리 실패");
+                settled = true;
+              },
+            );
+          }
+          // 끝: (a) 결과 글이 오고 단추가 풀림 (b) 잠깐 사이 막히지도 글이 뜨지도 않으면 조금 더 본 뒤
+          // (b') 대신 답한 확인 창 뒤 조용하면(막힘도 새 글도 없으면) 조금 더 본 뒤 (c) 한도.
+          let sawBusy = false;
+          let quiet: boolean | null = null;
+          let seen = 0;
+          let answeredAt: number | null = null;
+          let settledAt: number | null = null;
+          for (;;) {
+            await sleep(STEP_MS);
+            const t = now() - startedAt;
+            const msgs = listener.take();
+            const busy = !settled || disabledNow(button.id);
+            if (busy) sawBusy = true;
+            if (msgs.length > seen && msgs.some((m) => m.answered === "yes")) answeredAt = t;
+            if (answeredAt !== null && busy) answeredAt = t;
+            seen = msgs.length;
+            // Promise 가 끝난 뒤 뜬 확인 창은 이 누름이 띄운 것이 아니다. Promise 가 없으면 버스 규칙(처음 하나·10초)만 따른다.
+            if (isThenable(returned) && settled && settledAt === null) settledAt = t;
+            if (settledAt !== null && t - settledAt >= PRESS_ANSWER_AFTER_SETTLE_MS) listener.stopAnswering();
+            // 대신 답한 확인 창(answered 「yes」) 뒤에는 처리가 이어진다. 답하지 않았거나 사람에게 남긴(「shown」) 확인 창은 사람이 답할 몫이라 결과로 본다.
+            const final = failure !== null || msgs.some((m) => m.type !== "confirm" || m.answered !== "yes");
+            if (final && !busy) break;
+            if (quiet === null && t >= PRESS_QUIET_MS) quiet = !sawBusy && msgs.length === 0;
+            if (quiet && !busy && t >= PRESS_NO_RESULT_MS) break;
+            if (answeredAt !== null && !busy && t - answeredAt >= PRESS_NO_RESULT_MS) break;
+            if (t >= limit) break;
+          }
+          const messages: ScreenPressResult["messages"] = listener.take().map((m) => ({ type: m.type, text: m.text, ...(m.answered ? { answered: m.answered } : {}) }));
+          if (failure !== null) messages.push({ type: "error", text: `화면 처리 중 오류: ${failure}` });
+          return { pressed: true, messages, waited: now() - startedAt, ...places() };
+        } finally {
+          listener.stop();
+        }
+      } finally {
+        pressing = false;
+      }
+    },
+
+    async addRow(gridId) {
+      startPress();
+      try {
+        if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 더할 수 없습니다.");
+        const [id, g] = gridOf(gridId);
+        if (g.form) throw new Error(`${id} 는 입력 폼입니다. 새로 쓰려면 newForm 을 쓰세요.`);
+        const panel = g.el?.()?.closest(".grid-panel") ?? null;
+        // 그리드가 놓인 패널의 머리 단추만 — 바깥 패널의 [행추가] 는 다른 목록의 것이다.
+        const starters = panel ? (entry().actions ?? []).filter((a) => a.startsNew && a.el()?.closest(".grid-panel") === panel) : [];
+        const usable = starters.filter((a) => !a.disabled);
+        if (usable.length === 0) {
+          throw new Error(starters.length > 0 ? `목록 ${id} 의 [${starters[0].label}] 단추가 지금 막혀 있습니다.` : `목록 ${id} 에는 행을 더하는 단추가 없습니다. buttons() 로 단추를 보세요.`);
+        }
+        if (usable.length > 1) throw new Error(`목록 ${id} 에 행을 더하는 단추가 여럿입니다: ${usable.map((a) => `「${a.label}」`).join(", ")}. press 로 하나를 누르세요.`);
+        const button = usable[0];
+        const confirmFirst = needsPress(button);
+        if (confirmFirst) throw confirmFirst;
+        pressGuard(button);
+        const before = g.rowCount();
+        const startedAt = now();
+        const returned = runButton(button);
+        // 처리 함수의 실패는 늘지 않은 행 수로 알린다.
+        if (isThenable(returned)) returned.then(undefined, () => undefined);
+        const count = () => (getEntry()?.grids.get(id) ?? g).rowCount();
+        while (count() === before && now() - startedAt < ADD_ROW_WAIT_MS) await sleep(STEP_MS);
+        const rowCount = count();
+        return { added: rowCount > before, rowCount };
+      } finally {
+        pressing = false;
+      }
     },
 
     undo(changes) {

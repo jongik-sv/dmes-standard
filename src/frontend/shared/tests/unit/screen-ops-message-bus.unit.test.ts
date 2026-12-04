@@ -118,6 +118,18 @@ describe("screenMessages 버스", () => {
     expect(h.take()).toHaveLength(1);
   });
 
+  it("stopAnswering 뒤에는 답하지 않고 글은 계속 모은다", async () => {
+    const bus = createScreenMessageBus();
+    const h = listen(bus, { confirm: true });
+    h.stopAnswering();
+    const answer = vi.fn();
+    expect(bus.note({ type: "confirm", text: "저장하시겠습니까?", answer })).toBe(false);
+    await tick();
+    expect(answer).not.toHaveBeenCalled();
+    expect(h.take()).toEqual([expect.objectContaining({ type: "confirm", text: "저장하시겠습니까?" })]);
+    expect(h.take()[0].answered).toBeUndefined();
+  });
+
   it("stillValid 가 던지면 false 로 보고, 오류는 밖으로 나가지 않는다", async () => {
     const bus = createScreenMessageBus();
     const h = listen(bus, {

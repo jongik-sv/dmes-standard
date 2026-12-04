@@ -16,6 +16,8 @@ export interface ScreenMessage {
 export interface ScreenMessageListener {
   /** 지금까지 모은 글 전체의 사본. 비우지 않으므로 여러 번 불러도 된다. */
   take(): ScreenMessage[];
+  /** 더는 확인 창에 답하지 않는다. 글은 계속 모은다. */
+  stopAnswering(): void;
   /** 듣기를 끝낸다. 뒤에 온 글은 모으지 않는다. */
   stop(): void;
 }
@@ -74,6 +76,9 @@ export function createScreenMessageBus(): ScreenMessageBus {
       listening.add(l);
       return {
         take: () => [...l.messages],
+        stopAnswering: () => {
+          l.canAnswer = false;
+        },
         stop: () => {
           listening.delete(l);
           l.canAnswer = false;

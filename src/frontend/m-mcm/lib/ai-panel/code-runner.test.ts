@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import type { ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenPressResult, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { newTurnState, runScreenCode, type CodeRunnerDeps } from "./code-runner";
 
 type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
-function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean } = {}) {
+const button = (label: string, kind: ScreenAction["kind"], place = ""): ScreenAction => ({ id: `id-${label}`, label, place, kind, startsNew: false, disabled: false, el: () => null, run: () => undefined });
+
+function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; buttons?: ScreenAction[] } = {}) {
   const ctl = new AbortController();
   const log: string[] = [];
   let reserved = 0;
   let edited = over.edited ?? 0;
   const h = { tab: "t1" };
+  const buttons = over.buttons ?? [button("저장", "confirm", "컬럼 상세"), button("조회", "direct")];
   let getEntry: () => ScreenEntry | null = () => null;
   const session = {
     describe: () => null,
@@ -41,6 +44,14 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     tree: vi.fn(() => []),
     selectNode: vi.fn(async () => ({ grids: [], forms: [] })),
     expandNode: vi.fn(() => ({ expanded: [] })),
+    buttons: vi.fn(() => buttons.map((b) => ({ id: b.id, label: b.label, place: b.place, kind: b.kind === "never" ? ("confirm" as const) : b.kind, disabled: b.disabled }))),
+    findButton: vi.fn((name: unknown) => {
+      const b = buttons.find((x) => x.label === name || x.id === name);
+      if (!b) throw new Error(`단추 「${String(name)}」가 없습니다. buttons() 로 이름을 보세요.`);
+      return b;
+    }),
+    pressButton: vi.fn<ScreenSession["pressButton"]>(async (b): Promise<ScreenPressResult> => (log.push(`press:${b.label}`), { pressed: true, messages: [{ type: "success", text: "저장했습니다" }], waited: 30, forms: [], grids: [] })),
+    addRow: vi.fn(async () => ({ added: true, rowCount: 3 })),
   } satisfies ScreenSession;
   const deps: CodeRunnerDeps = {
     runInSandbox: vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
@@ -336,5 +347,116 @@ describe("runScreenCode", () => {
     expect((await runScreenCode("x".repeat(20_001), h.deps)).error).toBe(true);
     expect(h.deps.runInSandbox).not.toHaveBeenCalled();
     expect((await runScreenCode("x", h.deps)).content.length).toBeLessThanOrEqual(4_000);
+  });
+});
+
+describe("단추 누르기", () => {
+  it("press_direct_does_not_ask: 바로 누르는 단추는 묻지 않고 누른다", async () => {
+    const h = harness(async (call) => call("press", ["조회"]));
+    const r = await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.pressButton).toHaveBeenCalledWith(expect.objectContaining({ label: "조회" }), expect.objectContaining({ confirmed: false }));
+    expect(JSON.parse(r.content)).toMatchObject({ pressed: true, messages: [{ type: "success", text: "저장했습니다" }] });
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("[조회] 누름"));
+  });
+
+  it("press_confirm_asks_then_presses: 확인 단추는 카드에서 [확인] 뒤 다시 찾아 누르고 확인 창 답을 허락한다", async () => {
+    const h = harness(async (call) => call("press", ["저장", { why: "새 컬럼을\n저장합니다" }]));
+    const valid: boolean[] = [];
+    h.session.pressButton.mockImplementationOnce(async (_b, o) => {
+      valid.push(o.stillValid());
+      h.h.tab = "t2";
+      valid.push(o.stillValid());
+      return { pressed: true, messages: [], waited: 0, forms: [], grids: [] };
+    });
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("[저장] (컬럼 상세) 단추를 누를까요?\n까닭: 새 컬럼을 저장합니다");
+    expect(h.session.findButton).toHaveBeenLastCalledWith("id-저장", { row: undefined });
+    const [, opts] = (h.session.pressButton as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(opts.confirmed).toBe(true);
+    // 같은 탭이고 코드가 도는 동안만 확인 창에 답한다.
+    expect(valid).toEqual([true, false]);
+    expect(opts.stillValid()).toBe(false);
+  });
+
+  it("press_confirm_no_refuses: [아니요] 면 누르지 않는다", async () => {
+    const h = harness(async (call) => call("press", ["저장"]), { confirm: false });
+    const r = await runScreenCode("x", h.deps);
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
+  });
+
+  it("press_refuses_after_tab_change: 카드를 보는 사이 탭이 바뀌면 누르지 않는다", async () => {
+    const h = harness(async (call) => call("press", ["저장"]));
+    h.deps.confirm = vi.fn(async () => ((h.h.tab = "t2"), true));
+    const r = await runScreenCode("x", h.deps);
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    expect(r.content).toContain("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+  });
+
+  it("확인 뒤 단추가 막혔으면 누르지 않는다. never 단추는 누르지 않는다", async () => {
+    const h = harness(async (call) => call("press", ["저장"]));
+    h.deps.confirm = vi.fn(async () => {
+      h.session.findButton.mockImplementationOnce(() => {
+        throw new Error("단추 「저장」는 지금 누를 수 없습니다(막힘).");
+      });
+      return true;
+    });
+    expect((await runScreenCode("x", h.deps)).content).toContain("화면이 바뀌어 멈췄습니다");
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    const never = harness(async (call) => call("press", ["초기화"]), { buttons: [button("초기화", "never")] });
+    expect((await runScreenCode("x", never.deps)).content).toContain("누를 수 없습니다");
+    expect(never.session.pressButton).not.toHaveBeenCalled();
+    expect(never.deps.confirm).not.toHaveBeenCalled();
+  });
+
+  it("확인 뒤 다시 찾은 단추가 확인한 단추와 다르면 누르지 않는다", async () => {
+    const h = harness(async (call) => call("press", ["저장"]));
+    h.deps.confirm = vi.fn(async () => {
+      h.session.findButton.mockImplementationOnce(() => button("삭제", "confirm", "컬럼 상세"));
+      return true;
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+  });
+
+  it("행 단추는 확인 글에 행을 적고 같은 행으로 다시 찾는다", async () => {
+    const row = { ...button("삭제", "confirm"), row: "T2" };
+    const h = harness(async (call) => call("press", ["삭제", { row: "T2" }]), { buttons: [row] });
+    await runScreenCode("x", h.deps);
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("[삭제] (행 T2) 단추를 누를까요?");
+    expect(h.session.findButton).toHaveBeenLastCalledWith("id-삭제", { row: "T2" });
+    expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+  });
+
+  it("예약한 값이 있으면 누르지 않는다(값 없이 저장되지 않게)", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["main", 1, "c", "v"]);
+      return call("press", ["저장"]);
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("예약한 값은 버렸습니다");
+    expect(r.content).toContain("다음 코드에서 press");
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    expect(h.session.commit).not.toHaveBeenCalled();
+  });
+
+  it("buttons·addRow 를 넘기고 호출 상한을 준다", async () => {
+    const h = harness(async (call) => {
+      const list = await call("buttons", []);
+      const added = await call("addRow", ["main"]);
+      return { list, added };
+    });
+    const r = JSON.parse((await runScreenCode("x", h.deps)).content);
+    expect(r.list.map((b: { label: string }) => b.label)).toEqual(["저장", "조회"]);
+    expect(r.added).toEqual({ added: true, rowCount: 3 });
+    expect(h.session.addRow).toHaveBeenCalledWith("main");
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 추가 1"));
+    const opts = (h.deps.runInSandbox as ReturnType<typeof vi.fn>).mock.calls[0][1] as RunInSandboxOptions;
+    expect(opts.functions).toEqual(expect.arrayContaining(["buttons", "press", "addRow"]));
+    expect(opts.limits?.maxCallsByName).toMatchObject({ buttons: 10, press: 5, addRow: 20 });
   });
 });

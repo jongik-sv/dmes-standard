@@ -1,6 +1,6 @@
 # 화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)
 
-업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓴다.
+업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추(머리 단추·공통 `Button`, `aiPress`)를 읽고 누르고, 그리드에 행을 더한다.
 
 - import: `import { useScreenLimited, screenOpsStore, createScreenSession, type ScreenSession, type ScreenCellChange, type ScreenDescription } from "@dk-oasis/shared/screen-ops";`
 - 소스: `src/frontend/shared/src/screen-ops/store.ts`(등록소), `session.ts`(조작), `auto-form.ts`(자동 입력 폼), `layout/use-search-screen-ops.ts`·`components/grid/useGridScreenOps.ts`·`screen-ops/useScreenControl.ts`·`useScreenActions.ts`(등록)
@@ -12,7 +12,7 @@
 - 편집 가능한 열이 있는 그리드는 도우미가 값을 넣을 수 있다(`acceptScreenApply` 기본 「자동」). **칸을 고치자마자 서버에 저장하는 화면에는 `acceptScreenApply={false}` 를 준다.**
 - **값을 바꾸면 바로(또는 자동 저장으로) 서버에 저장되는 화면**, 사람이 확인했다는 표시, 다른 건을 여는 선택 칸은 `<ScreenFillOff>` 로 감싼다. 안의 입력·단추·대화 상자가 도우미에게 보이지 않는다. 글자가 「…확인했습니다」·「…동의합니다」로 끝나는 `Checkbox` 는 저절로 빠진다.
 - [신규] 단추 이름은 「신규」·「추가」·「… 추가」·「… 등록」·「새 …」로 짓는다. 「등록」 한 단어는 같은 자리에 「저장」이 따로 있을 때만 새로 쓰기로 본다. 누르면 바로 저장되는 단추가 이런 이름이면 `PageButton`·`GridButton` 에 `startsNew: false`, 다른 이름인데 새로 쓰기면 `startsNew: true` 를 준다.
-- 단추 종류는 `buttonKind(label, { action, aiPress, siblings, source })` 가 정한다. 모르는 이름은 확인 뒤 누른다. 머리 단추(`source: "header"`, 기본)는 바로 누르는 이름·새로 쓰기 이름(신규·추가·… 등록)·`action: "search"` 를 바로 누른다. 공통 `Button`(`source: "body"`)은 읽기만 하는 이름(`button-words.json` 의 `bodyDirect`)만 바로 누르고 [신규] 단추로 치지 않는다. 사라졌거나 막힌 단추의 `run()` 은 오류를 낸다. 이름과 동작이 다르면 `PageButton`·`GridButton`·`Button` 에 `aiPress`(`direct`·`confirm`·`never`)를 준다.
+- 단추 종류는 `buttonKind(label, { action, aiPress, siblings, source })` 가 정한다. 모르는 이름은 확인 뒤 누른다. 머리 단추(`source: "header"`, 기본)는 바로 누르는 이름·새로 쓰기 이름(신규·추가·… 등록)·`action: "search"` 를 바로 누른다. 공통 `Button`(`source: "body"`)은 읽기만 하는 이름(`button-words.json` 의 `bodyDirect`)만 바로 누르고 [신규] 단추로 치지 않는다. 사라졌거나 막힌 단추의 `run()` 은 오류를 낸다. 단추 `onClick` 이 Promise 를 주면 도우미가 끝날 때까지 기다린다. 이름과 동작이 다르면 `PageButton`·`GridButton`·`Button` 에 `aiPress`(`direct`·`confirm`·`never`)를 준다.
 - 자동 폼으로 모자란 화면만 `useFormScreenOps` 로 폼을 직접 올린다(칸 이름·행 이름을 화면이 정해야 할 때). 직접 올리면 같은 화면의 자동 폼은 빠진다.
 - 선택 행을 위젯에 넘기는 통로는 [screen-context](screen-context.md) 다.
 
@@ -85,12 +85,12 @@ useFormScreenOps({
 | API | 하는 일 |
 |---|---|
 | `screenOpsStore.get(key)` | 탭(키 = `tabId`, 없으면 `pageId`)에 올라온 것. 없으면 `null` |
-| `createScreenSession(getEntry, { blocked? })` | `describe`(조건·그리드·폼·단추 `buttons`·새로 쓰기 단추 `newButtons`·트리 `trees` — 펼친 노드까지 최대 200개, 나머지 수 `more`)·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼이나 [신규] 단추로 새로 쓰기)·`openRow`(행 누르기)·`sort`·`moveColumns`·`gridMenu`(그리드 설정 메뉴)·`searchMenu`(조회 영역 설정)·`touched`(폼에 고친 것이 남았나)·`tree`(트리의 모든 노드)·`selectNode`(노드 고르기, `openRow` 처럼 화면이 잦아들기를 기다려 `{grids, forms}` 를 준다)·`expandNode`(펼치기·접기, 펼친 노드 목록을 준다)·`fillCell`(예약)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
+| `createScreenSession(getEntry, { blocked? })` | `describe`(조건·그리드·폼·단추 `buttons`·새로 쓰기 단추 `newButtons`·트리 `trees` — 펼친 노드까지 최대 200개, 나머지 수 `more`)·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼이나 [신규] 단추로 새로 쓰기)·`openRow`(행 누르기)·`sort`·`moveColumns`·`gridMenu`(그리드 설정 메뉴)·`searchMenu`(조회 영역 설정)·`touched`(폼에 고친 것이 남았나)·`tree`(트리의 모든 노드)·`selectNode`(노드 고르기, `openRow` 처럼 화면이 잦아들기를 기다려 `{grids, forms}` 를 준다)·`expandNode`(펼치기·접기, 펼친 노드 목록을 준다)·`fillCell`(예약)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`·`buttons`(단추 목록)·`findButton`(이름·「이름 (자리)」·id, 행 단추는 `row` 로 고른다. 없음·여럿·막힘이면 오류)·`pressButton`(누르고 화면 글 `messages` 를 최대 10초 기다린다. `confirmed` 면 첫 확인 창 하나에 대신 답한다. 처리 함수의 Promise 가 끝나고 0.3초 뒤에는 답하지 않는다. 확인 단추는 `confirmed` 일 때만 누른다. 한 번에 하나만 누른다)·`addRow`(그리드가 놓인 `GridPanel` 의 새로 쓰기 단추를 누르고 늘어난 행 수를 준다). `newForm`·`addRow` 는 확인이 필요한 단추를 누르지 않는다. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 단추는 그 단추를 감싼 대화 상자만 열려 있으면 누른다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
 | `useScreenControl({ el, type, value, ownLabel, options, locked, hidden, maxLength, set })` | 공통 입력 부품이 자기를 올린다. 참·거짓 칸은 `options: () => YES_NO` |
 | `screenOpsKey(tabId, pageId)` | 등록소 키 |
 | `createScreenOpsStore()`·`sameCellValue(a, b)`·`SCREEN_FILL_MAX`·`SCREEN_ROWS_MAX` | 시험·내부용 |
 
-타입: `ScreenOpsStore`·`ScreenSessionDeps`·`ScreenCommitResult`·`ScreenSearchResult`·`ScreenSearchState`·`ScreenCellCheck`·`ScreenColumn`·`ScreenEntry`·`ScreenField`·`ScreenFormDescription`·`ScreenFormOps`·`FormScreenField`·`UseFormScreenOpsOptions`·`ScreenGridDescription`·`ScreenGridHandle`·`ScreenGridMenu`·`ScreenSearchMenu`·`ScreenAction`·`ScreenActionHandle`·`ScreenButtonDescription`·`AiPress`·`ButtonSource`·`UseScreenControlOptions`·`ScreenOption`·`ScreenSearchHandle`·`ScreenTreeHandle`·`ScreenTreeNode`·`ScreenTreeDescription`.
+타입: `ScreenOpsStore`·`ScreenSessionDeps`·`ScreenCommitResult`·`ScreenSearchResult`·`ScreenSearchState`·`ScreenCellCheck`·`ScreenColumn`·`ScreenEntry`·`ScreenField`·`ScreenFormDescription`·`ScreenFormOps`·`FormScreenField`·`UseFormScreenOpsOptions`·`ScreenGridDescription`·`ScreenGridHandle`·`ScreenGridMenu`·`ScreenSearchMenu`·`ScreenAction`·`ScreenActionHandle`·`ScreenButtonDescription`·`ScreenPressResult`·`AiPress`·`ButtonSource`·`UseScreenControlOptions`·`ScreenOption`·`ScreenSearchHandle`·`ScreenTreeHandle`·`ScreenTreeNode`·`ScreenTreeDescription`.
 
 ## 흔한 실수
 

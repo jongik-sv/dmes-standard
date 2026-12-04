@@ -194,6 +194,7 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       return typeof moved === "number" ? { ok: true, rowCount: moved } : { ok: true };
     };
     const handle: ScreenGridHandle = {
+      el: () => containerRef.current,
       get menu() {
         return optsRef.current.getControls() ? menu : undefined;
       },
