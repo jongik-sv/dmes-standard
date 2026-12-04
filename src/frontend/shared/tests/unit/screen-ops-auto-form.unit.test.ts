@@ -123,6 +123,33 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     expect(req).toEqual(["코드", "메모"]);
   });
 
+  it("required·aria-required 가 붙은 입력도 required 로 낸다 — 라벨에 * 가 없어도(13e W3b)", async () => {
+    const box4 = document.createElement("div");
+    document.body.appendChild(box4);
+    const root4 = createRoot(box4);
+    await act(async () =>
+      root4.render(
+        h(
+          MantineProvider,
+          null,
+          h(
+            TabPageContext.Provider,
+            { value: { pageId: "mdm:req", serviceId: "", tabId: "t11" } },
+            h(ContentPanel, null, h(Input, { "aria-label": "표기", required: true, value: "", onChange: () => {} } as never), h(Input, { "aria-label": "약어", "aria-required": "true", value: "", onChange: () => {} } as never), h(Input, { "aria-label": "비고", value: "", onChange: () => {} })),
+          ),
+        ),
+      ),
+    );
+    const fields = createScreenSession(() => screenOpsStore.get("t11")).describe()?.forms[0].fields ?? [];
+    expect(fields.map((f) => [f.key, f.required])).toEqual([
+      ["표기", true],
+      ["약어", true],
+      ["비고", undefined],
+    ]);
+    await act(async () => root4.unmount());
+    box4.remove();
+  });
+
   it("여러 종류의 칸을 한꺼번에 채우고 되돌린다", async () => {
     await act(async () => open(A));
     const s = session();

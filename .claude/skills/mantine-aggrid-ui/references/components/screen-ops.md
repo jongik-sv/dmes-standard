@@ -30,7 +30,7 @@
 - 화면이 `children` 으로 직접 그린 읽기 전용 칸(찾기 팝업 등)과 막은 칸은 읽기만 된다.
 - 값 넣기는 보이는 행·보이는 열·편집 가능한 칸·선택지에 있는 값일 때만 되고, 사용자가 고친 것과 같은 `onCellValueChanged` 경로를 탄다.
 - 자동 폼의 칸 이름은 `aria-labelledby` → `FormGroup` 라벨 → 같은 줄 `th` → 표 머리 → 글 칸의 `<label for>` → `aria-label`·체크 글자·안내 글 순서로 정한다. 한 라벨 아래 칸이 여럿이면 「라벨 + 부품 이름」이 된다. 같은 이름이면 뒤에 `#2` 가 붙는다.
-- 라벨 글 앞이나 뒤에 `*` 가 붙은 칸(`th` 「코드 *」, `FormGroup required`, `MdmFieldLabel required`)은 필수 칸이다. `describe` 의 폼 칸에 `required: true` 가 붙고 칸 이름에는 `*` 가 없다. AI 는 저장 전에 빈 필수 칸을 본다. 표 머리글의 `*` 는 보지 않는다.
+- 라벨 글 앞이나 뒤에 `*` 가 붙은 칸(`th` 「코드 *」, `FormGroup required`, `MdmFieldLabel required`, Mantine `withAsterisk`)과 입력에 `required`·`aria-required="true"` 가 붙은 칸은 필수 칸이다. `describe` 의 폼 칸에 `required: true` 가 붙고 칸 이름에는 `*` 가 없다. AI 는 저장 전에 빈 필수 칸을 본다. 표 머리글의 `*` 는 보지 않는다.
 - 자동 폼과 단추 자리의 제목은 그 자리(대화 상자·`GridPanel`·`ContentPanel`)의 제목만 쓴다. 자리 안에 든 다른 `GridPanel` 의 제목은 빌리지 않는다. 제목 태그가 없으면 자리의 첫 글이 굵은 짧은 글(`<p style={{ fontWeight: 600 }}>컬럼 상세</p>`)일 때 그 글을 쓰고, 없으면 폼 제목은 「입력」, 단추 자리는 "" 다.
 - 칸이 모두 `GridPanel` 머리(제목 줄 `titleExtra`·`headerExtra`)에 놓인 자동 폼은 목록 도구(거르기·보기)라 `describe` 의 폼에 `toolbar: true` 가 붙는다. AI 확인 카드는 이 폼을 열린 건으로 싣지 않는다.
 - 저장할 건이 아니라 그 자리 단추만 쓰는 도구 입력(컬럼 사전 「컬럼명 자동 생성」 의 생성 방향·바꿀 이름)은 감싸개에 `SCREEN_TOOL_AREA` 를 펼쳐 붙인다(`<div {...SCREEN_TOOL_AREA}>`). 그 안의 칸만 있는 자동 폼도 `toolbar: true` 다. AI 는 칸을 그대로 채우고, 다른 자리 단추([저장])의 확인 카드에는 실리지 않는다. 칸을 아예 빼려면 `ScreenFillOff` 를 쓴다.

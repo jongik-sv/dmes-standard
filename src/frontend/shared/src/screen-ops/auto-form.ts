@@ -77,6 +77,12 @@ const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g
 /** 필수 표시 — 라벨 글 앞이나 뒤의 *(표의 「코드 *」, FormGroup required 의 앞 *). */
 const starred = (s: string | null | undefined): boolean => /^\s*\*|\*\s*$/.test(s ?? "");
 
+/** 입력 요소에 붙은 필수 표시 — required·aria-required(Mantine required 도 여기로 온다). 라벨에 * 가 없어도 필수다. */
+function markedRequired(el: HTMLElement): boolean {
+  const field = el.matches("input, textarea, select") ? el : el.querySelector<HTMLElement>("input, textarea, select");
+  return !!field && (field.hasAttribute("required") || field.getAttribute("aria-required") === "true");
+}
+
 /** 칸 이름과 필수 표시. */
 interface GroupLabel {
   text: string;
@@ -180,7 +186,7 @@ function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElem
     if (!label) return [];
     const n = (used.get(label) ?? 0) + 1;
     used.set(label, n);
-    return [{ ...x, key: n > 1 ? `${label}#${n}` : label, ...(g.required ? { required: true } : {}) }];
+    return [{ ...x, key: n > 1 ? `${label}#${n}` : label, ...(g.required || markedRequired(x.el) ? { required: true } : {}) }];
   });
 }
 
