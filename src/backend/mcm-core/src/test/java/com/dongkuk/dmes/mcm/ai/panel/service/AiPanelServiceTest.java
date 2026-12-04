@@ -721,6 +721,13 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 화면 일을 시키면 순서를 모를 때 값을 묻기 전에 help card 와 「작업 순서」 절부터 읽는다(13g A6, #9)")
+    void prompt_read_work_order_before_asking() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("화면에서 일을 시키면(채워·만들어·바꿔·등록해) 하는 순서를 모를 때는 사용자에게 값을 묻기 전에 먼저 그 화면의 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다.");
+    }
+
+    @Test
     @DisplayName("지시문 — 권한 때문에 막힌 단추는 (막힘: 권한)·disabledBy 로 알고, 누를 수 없다고 말한다(13g A5)")
     void prompt_denied_button_reason() {
         assertThat(AiPanelPrompt.SYSTEM)
