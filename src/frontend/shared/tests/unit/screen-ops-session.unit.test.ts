@@ -578,6 +578,25 @@ describe("단추 찾기", () => {
     expect(() => session.findButton("초기화")).toThrow("없습니다");
     expect(() => session.findButton(3)).toThrow("글자로");
     expect(session.buttons().map((b) => b.label)).toEqual(["삭제"]);
+    // 값을 넣기 전에는 막힘을 보지 않고 고를 수 있다 — 넣을 값이 단추를 켤 수 있다(13f A1).
+    expect(session.findButton("삭제", { disabledOk: true })).toMatchObject({ label: "삭제", disabled: true });
+    expect(() => session.findButton("저장", { disabledOk: true })).toThrow("없습니다");
+  });
+
+  it("wait_button_until_enabled: 값을 넣은 뒤 화면이 다시 그려져 단추가 풀리면 그 단추를 준다(13f A1)", async () => {
+    const x = pressScreen([action({ label: "분해", disabled: true })]);
+    // 화면이 값을 받고 다시 그리면 단추가 풀린다.
+    setTimeout(() => x.setEntry({ ...x.getEntry(), actions: [action({ label: "분해" })] }), 100);
+    const b = await x.session.waitButton("분해");
+    expect(b).toMatchObject({ label: "분해", disabled: false });
+  });
+
+  it("wait_button_still_disabled: 한도 안에 풀리지 않으면 막힘으로 던진다(13f A1)", async () => {
+    const { session } = pressScreen([action({ label: "분해", disabled: true })]);
+    const started = Date.now();
+    await expect(session.waitButton("분해")).rejects.toThrow("단추 「분해」는 지금 누를 수 없습니다(막힘).");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+    await expect(session.waitButton("없는 단추")).rejects.toThrow("없습니다");
   });
 
   it("대화 상자가 열려 있으면 그 안의 단추만 고른다", () => {

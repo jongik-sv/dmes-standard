@@ -51,6 +51,8 @@ const PRESS_QUIET_MS = 300;
 const PRESS_NO_RESULT_MS = 1_500;
 /** 처리 함수의 Promise 가 끝나고 이만큼 지나면 확인 창에 더 답하지 않는다(그 뒤 뜬 확인 창은 이 누름의 것이 아니다). */
 const PRESS_ANSWER_AFTER_SETTLE_MS = 300;
+/** 값을 넣은 뒤 화면이 다시 그려져 단추의 막힘이 풀리기를 기다리는 시간. */
+const BUTTON_ENABLE_WAIT_MS = 1_000;
 /** 행 추가 단추를 누른 뒤 행이 늘기를 기다리는 시간. */
 const ADD_ROW_WAIT_MS = 1_500;
 const DIALOG = '[aria-modal="true"]';
@@ -147,8 +149,13 @@ export interface ScreenSession {
   undo(changes: readonly ScreenCellChange[]): { undone: number; left: ScreenCellChange[] };
   /** 지금 보이는 단추(막힌 것 포함, aiPress 「never」 뺌). */
   buttons(): ScreenButtonDescription[];
-  /** 이름(「저장」 또는 「저장 (컬럼 상세)」)·id 로 고른다. 없음·여럿·막힘이면 던진다. */
-  findButton(name: unknown, opts?: { row?: unknown }): ScreenAction;
+  /**
+   * 이름(「저장」 또는 「저장 (컬럼 상세)」)·id 로 고른다. 없음·여럿·막힘이면 던진다.
+   * `disabledOk` 면 막힌 단추도 준다 — 예약한 값이 그 단추를 켤 수 있어 값을 넣은 뒤 `waitButton` 으로 다시 본다.
+   */
+  findButton(name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction;
+  /** findButton 과 같되 막힌 단추면 화면이 다시 그려지기를 잠깐(1초) 기다린다. 그래도 막혀 있으면 막힘으로 던진다. */
+  waitButton(name: unknown, opts?: { row?: unknown }): Promise<ScreenAction>;
   /** 누르고 화면 글을 기다린다. confirmed 면 첫 확인 창 하나에 답한다(tabId 를 주면 그 탭이 띄운 창만). 한 번에 하나만 누른다. */
   pressButton(button: ScreenAction, opts: { confirmed: boolean; stillValid: () => boolean; waitMs?: number; tabId?: string }): Promise<ScreenPressResult>;
   /** 그 그리드가 놓인 GridPanel 의 [행추가]·[추가] 단추를 누른다. */
@@ -405,6 +412,51 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     } catch (e) {
       throw new Error(`단추 「${fullName(b)}」를 누르지 못했습니다: ${errorText(e)}. buttons() 로 다시 보세요.`);
     }
+  };
+
+  /** 막힌 단추를 고르면 던지는 글. */
+  const blockedError = (name: string) => new Error(`단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
+
+  /** 이름·id·행으로 단추 하나를 고른다(findButton). 막힘은 disabledOk 가 아니면 던진다. */
+  const pickButton = (name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction => {
+    const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
+    if (!wanted) throw new Error("누를 단추 이름을 글자로 적으세요. buttons() 로 이름을 보세요.");
+    const all = (entry().actions ?? []).filter((a) => a.kind !== "never");
+    const byId = all.filter((a) => a.id === wanted);
+    let found = byId.length > 0 ? byId : all.filter((a) => a.label === wanted || fullName(a) === wanted);
+    // 대화 상자가 열려 있으면 그 안의 단추를 고른다 — 대화 상자를 연 단추와 이름이 같아도 안의 것이다.
+    // shown 이 all 보다 작으면 대화 상자 안 단추뿐이다(같은 목록에서 골라 같은 객체다).
+    const shown = shownOf(all);
+    if (found.length > 0 && !found.some((a) => shown.includes(a))) {
+      const names = [...new Set(shown.map(fullName))].slice(0, 10).map((x) => `「${x}」`).join(", ");
+      throw new Error(`단추 「${wanted}」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: ${names}. 대화 상자 일을 마치거나 닫은 뒤 누르세요.`);
+    }
+    found = found.filter((a) => shown.includes(a));
+    const row = opts?.row;
+    if (row !== undefined && row !== null && row !== "") {
+      if (typeof row !== "string" && typeof row !== "number") throw new Error("row 에는 행 키(글자나 숫자)를 주세요. rows() 의 행 키입니다.");
+      const inRows = found.filter((a) => a.row !== undefined);
+      // 머리·본문 단추에 행을 주면 행으로 거르지 않고 까닭을 알린다. 그런 단추는 체크하거나 고른 행에 일한다.
+      if (found.length > 0 && inRows.length === 0) {
+        const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
+        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.`);
+      }
+      found = inRows.filter((a) => a.row === String(row));
+      if (found.length === 0 && inRows.length > 0) {
+        const keys = [...new Set(inRows.map((a) => a.row))].slice(0, 20).join(", ");
+        throw new Error(`단추 「${wanted}」가 행 ${String(row)} 에 없습니다. 이 단추가 있는 행: ${keys}`);
+      }
+    }
+    if (found.length === 0) throw new Error(`단추 「${wanted}」가 없습니다. buttons() 로 이름을 보세요.`);
+    if (found.length > 1) {
+      const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
+      const rowHint = found.some((a) => a.row !== undefined) ? " 행 안의 단추면 {row: 행 키} 를 주세요." : "";
+      throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
+    }
+    const b = found[0];
+    if (b.disabled && !opts?.disabledOk) throw blockedError(wanted);
+    pressGuard(b);
+    return b;
   };
 
   const startPress = () => {
@@ -856,45 +908,17 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     buttons: () => shownActions().flatMap((a) => describeButton(a) ?? []),
 
-    findButton(name, opts) {
-      const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
-      if (!wanted) throw new Error("누를 단추 이름을 글자로 적으세요. buttons() 로 이름을 보세요.");
-      const all = (entry().actions ?? []).filter((a) => a.kind !== "never");
-      const byId = all.filter((a) => a.id === wanted);
-      let found = byId.length > 0 ? byId : all.filter((a) => a.label === wanted || fullName(a) === wanted);
-      // 대화 상자가 열려 있으면 그 안의 단추를 고른다 — 대화 상자를 연 단추와 이름이 같아도 안의 것이다.
-      // shown 이 all 보다 작으면 대화 상자 안 단추뿐이다(같은 목록에서 골라 같은 객체다).
-      const shown = shownOf(all);
-      if (found.length > 0 && !found.some((a) => shown.includes(a))) {
-        const names = [...new Set(shown.map(fullName))].slice(0, 10).map((x) => `「${x}」`).join(", ");
-        throw new Error(`단추 「${wanted}」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: ${names}. 대화 상자 일을 마치거나 닫은 뒤 누르세요.`);
+    findButton: pickButton,
+
+    async waitButton(name, opts) {
+      const until = now() + BUTTON_ENABLE_WAIT_MS;
+      for (;;) {
+        // 단추 객체는 그릴 때의 모습이다 — 매번 등록소에서 다시 고른다.
+        const b = pickButton(name, { row: opts?.row, disabledOk: true });
+        if (!b.disabled) return b;
+        if (now() >= until) throw blockedError(fullName(b));
+        await sleep(STEP_MS);
       }
-      found = found.filter((a) => shown.includes(a));
-      const row = opts?.row;
-      if (row !== undefined && row !== null && row !== "") {
-        if (typeof row !== "string" && typeof row !== "number") throw new Error("row 에는 행 키(글자나 숫자)를 주세요. rows() 의 행 키입니다.");
-        const inRows = found.filter((a) => a.row !== undefined);
-        // 머리·본문 단추에 행을 주면 행으로 거르지 않고 까닭을 알린다. 그런 단추는 체크하거나 고른 행에 일한다.
-        if (found.length > 0 && inRows.length === 0) {
-          const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
-          throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.`);
-        }
-        found = inRows.filter((a) => a.row === String(row));
-        if (found.length === 0 && inRows.length > 0) {
-          const keys = [...new Set(inRows.map((a) => a.row))].slice(0, 20).join(", ");
-          throw new Error(`단추 「${wanted}」가 행 ${String(row)} 에 없습니다. 이 단추가 있는 행: ${keys}`);
-        }
-      }
-      if (found.length === 0) throw new Error(`단추 「${wanted}」가 없습니다. buttons() 로 이름을 보세요.`);
-      if (found.length > 1) {
-        const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
-        const rowHint = found.some((a) => a.row !== undefined) ? " 행 안의 단추면 {row: 행 키} 를 주세요." : "";
-        throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
-      }
-      const b = found[0];
-      if (b.disabled) throw new Error(`단추 「${wanted}」는 지금 누를 수 없습니다(막힘).`);
-      pressGuard(b);
-      return b;
     },
 
     async pressButton(button, { confirmed, stillValid, waitMs, tabId }) {

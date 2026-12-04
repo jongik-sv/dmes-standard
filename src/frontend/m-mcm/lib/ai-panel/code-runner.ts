@@ -450,9 +450,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
         // 이름이 틀렸거나 못 누르는 단추면 값을 넣기 전에 멈춘다(그러면 예약한 값은 버린다).
-        let found = session.findButton(args[0], { row: opts.row });
+        // 막힘만은 값을 넣은 뒤에 본다 — 예약한 값이 그 단추를 켤 수 있다(논리명 → [분해], 13f A1).
+        const filling = session.pending() > 0;
+        let found = session.findButton(args[0], { row: opts.row, ...(filling ? { disabledOk: true } : {}) });
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
-        if (session.pending() > 0) {
+        if (filling) {
           // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.
           const flushed = await flushPending();
           if (!flushed.ok) {
@@ -460,9 +462,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw new Error(`사용자가 확인 카드에서 [아니요]를 눌러 값을 하나도 넣지 않았고 [${found.label}] 단추도 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`);
           }
           if (flushed.skipped > 0) throw new Error(`넣지 못한 칸이 있어 [${found.label}] 단추를 누르지 않았습니다. 넣지 못한 까닭을 사용자에게 알리세요.`);
-          // 값을 넣으면 화면이 다시 그려진다 — 지금 단추로 다시 찾는다.
+          // 값을 넣으면 화면이 다시 그려진다 — 다시 그려지기를 기다려 지금 단추로 다시 찾는다. 그래도 막혀 있으면 누르지 않는다.
           try {
-            found = session.findButton(found.id, { row: opts.row });
+            found = await session.waitButton(found.id, { row: opts.row });
           } catch (e) {
             throw new Error(`값은 넣었지만 단추를 누르지 않았습니다(${e instanceof Error ? e.message : String(e)}).`);
           }

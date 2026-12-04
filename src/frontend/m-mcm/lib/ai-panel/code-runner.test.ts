@@ -51,9 +51,18 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     selectNode: vi.fn(async () => ({ grids: [], forms: [] })),
     expandNode: vi.fn(() => ({ expanded: [] })),
     buttons: vi.fn(() => buttons.map((b) => ({ id: b.id, label: b.label, place: b.place, kind: b.kind === "never" ? ("confirm" as const) : b.kind, disabled: b.disabled }))),
-    findButton: vi.fn((name: unknown) => {
+    // 막힌 단추는 disabledOk 가 아니면 고르지 못한다 — shared 세션과 같다.
+    findButton: vi.fn((name: unknown, opts?: { row?: unknown; disabledOk?: boolean }) => {
       const b = buttons.find((x) => x.label === name || x.id === name);
       if (!b) throw new Error(`단추 「${String(name)}」가 없습니다. buttons() 로 이름을 보세요.`);
+      if (b.disabled && !opts?.disabledOk) throw new Error(`단추 「${b.label}」는 지금 누를 수 없습니다(막힘).`);
+      return b;
+    }),
+    // 기다림은 shared 세션 몫이다 — 여기서는 지금 막혀 있으면 바로 막힘으로 던진다.
+    waitButton: vi.fn(async (name: unknown) => {
+      const b = buttons.find((x) => x.label === name || x.id === name);
+      if (!b) throw new Error(`단추 「${String(name)}」가 없습니다. buttons() 로 이름을 보세요.`);
+      if (b.disabled) throw new Error(`단추 「${b.label}」는 지금 누를 수 없습니다(막힘).`);
       return b;
     }),
     pressButton: vi.fn<ScreenSession["pressButton"]>(async (b): Promise<ScreenPressResult> => (log.push(`press:${b.label}`), { pressed: true, messages: [{ type: "success", text: "저장했습니다" }], waited: 30, forms: [], grids: [] })),
@@ -1010,6 +1019,70 @@ describe("단추 누르기", () => {
     expect(r.content).not.toContain("저장 안 됨");
     // 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
     expect(h.deps.turn.filled).toBe(1);
+  });
+
+  it("press_disabled_until_fill: 값이 켜는 단추는 예약한 값을 넣은 뒤 막힘을 본다 — 한 코드로 넣고 누른다(13f A1, #6·#35)", async () => {
+    const split = { ...button("분해", "direct", "컬럼명 자동 생성"), disabled: true };
+    const h = harness(
+      async (call) => {
+        await call("fillCell", ["form", "신규", "logical", "설비 상태"]);
+        return call("press", ["분해"]);
+      },
+      { buttons: [split] },
+    );
+    // 화면이 값을 받으면 [분해] 가 풀린다.
+    const commit = h.session.commit.getMockImplementation();
+    h.session.commit.mockImplementationOnce(() => {
+      const out = commit?.() ?? { applied: [], skipped: [] };
+      split.disabled = false;
+      return out;
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(h.log).toEqual(["commit:1", "press:분해"]);
+    expect(h.session.findButton).toHaveBeenCalledWith("분해", { row: undefined, disabledOk: true });
+    // 값을 넣은 뒤에 단추를 다시 본다.
+    expect(h.session.waitButton).toHaveBeenCalledWith("id-분해", { row: undefined });
+    expect(h.session.commit.mock.invocationCallOrder[0]).toBeLessThan(h.session.waitButton.mock.invocationCallOrder[0]);
+    expect(r.content).not.toContain("막힘");
+    // 넣어도 풀리지 않으면 값은 넣었고 단추는 누르지 않았다고 알린다.
+    const still = { ...button("분해", "direct", "컬럼명 자동 생성"), disabled: true };
+    const s = harness(
+      async (call) => {
+        await call("fillCell", ["form", "신규", "logical", "설비 상태"]);
+        return call("press", ["분해"]);
+      },
+      { buttons: [still] },
+    );
+    const rs = await runScreenCode("x", s.deps);
+    expect(rs.error).toBe(true);
+    expect(rs.content).toContain("값은 넣었지만 단추를 누르지 않았습니다(단추 「분해」는 지금 누를 수 없습니다(막힘).)");
+    expect(s.session.pressButton).not.toHaveBeenCalled();
+    // 넣을 값이 없으면 막힌 단추는 곧바로 막힘이다 — 기다리지 않는다.
+    const none = harness(async (call) => call("press", ["분해"]), { buttons: [{ ...still }] });
+    expect((await runScreenCode("x", none.deps)).content).toContain("단추 「분해」는 지금 누를 수 없습니다(막힘).");
+    expect(none.session.waitButton).not.toHaveBeenCalled();
+  });
+
+  it("press_confirm_after_fill_enables: 값이 켠 확인 단추도 카드까지 간다(13f A1, #30)", async () => {
+    const retire = { ...button("퇴직 처리", "confirm", "퇴직 처리"), disabled: true };
+    const h = harness(
+      async (call) => {
+        await call("fillCell", ["form", "신규", "reason", "퇴사"]);
+        return call("press", ["퇴직 처리"]);
+      },
+      { buttons: [retire] },
+    );
+    const commit = h.session.commit.getMockImplementation();
+    h.session.commit.mockImplementationOnce(() => {
+      const out = commit?.() ?? { applied: [], skipped: [] };
+      retire.disabled = false;
+      return out;
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.log).toEqual(["commit:1", "press:퇴직 처리"]);
+    expect(r.content).not.toContain("막힘");
   });
 
   it("unknown_done_no_unsaved_line: 넣고 누른 [저장] 의 완료 글이 없으면 「저장 안 됨」 대신 눌렀다고만 적는다(13e W5, Haiku-2 #10)", async () => {
