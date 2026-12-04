@@ -4,6 +4,7 @@ import { memo, useEffect, useRef, useState, type ClipboardEvent, type DragEvent,
 import { IconX } from "@tabler/icons-react";
 import { Button } from "../form/Button";
 import { Textarea } from "../form/Textarea";
+import { VoiceInputButton } from "../voice-input";
 import { ChatText } from "./ChatText";
 import { ChatPanelStyle } from "./styles";
 
@@ -17,6 +18,12 @@ const KEY_STEP = 16;
 /** 답 아래 추천 질문 수. */
 const SUGGESTIONS_MAX = 3;
 const THINKING_TIP = "답하기 전에 더 생각합니다. 답이 늦어집니다";
+
+/** 음성 글을 듣기 전 글 뒤에 붙인다. 앞 글이 빈칸으로 끝나지 않으면 한 칸 띄운다. */
+function appendSpokenText(base: string, spoken: string, maxLength: number): string {
+  const text = base && !/\s$/.test(base) ? `${base} ${spoken}` : base + spoken;
+  return text.slice(0, maxLength);
+}
 
 /** 폭을 허용 범위로 맞춘다. 숫자가 아니면 기본 폭. */
 export function clampChatPanelWidth(width: unknown): number {
@@ -118,6 +125,8 @@ export interface ChatPanelProps {
   onLink?: (itemId: string, linkId: string) => void;
   /** 대화 내려받기. 없으면 단추를 그리지 않는다. */
   onDownload?: () => void;
+  /** 입력 칸 옆 음성 입력 단추(브라우저 음성 인식이 있을 때만 보인다). 들은 글은 입력 칸에 넣고 보내지 않는다. */
+  voiceInput?: boolean;
   maxLength?: number;
 }
 
@@ -283,6 +292,7 @@ export function ChatPanel({
   thinking,
   onSuggest,
   onLink,
+  voiceInput = true,
   maxLength = 2000,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
@@ -291,6 +301,9 @@ export function ChatPanel({
   const [dragging, setDragging] = useState(false);
   const composerRef = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState(false);
+  /** 음성 입력 — 듣기 시작 때 입력 칸 글. null 이면 들은 글을 버린다(보낸 뒤 늦게 온 글). */
+  const voiceBaseRef = useRef<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const busy = busyText != null;
 
   useEffect(() => {
@@ -301,8 +314,14 @@ export function ChatPanel({
   const trySend = () => {
     const text = draft.trim();
     if (!text || busy) return;
+    voiceBaseRef.current = null;
+    setVoiceError(null);
     setDraft("");
     onSend(text);
+  };
+  const putSpoken = (spoken: string) => {
+    const base = voiceBaseRef.current;
+    if (base != null) setDraft(appendSpokenText(base, spoken, maxLength));
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // 한글 조합 중 Enter 는 글자 확정이다(사파리는 keyCode 229 로만 안다).
@@ -452,6 +471,11 @@ export function ChatPanel({
             {images.error}
           </div>
         )}
+        {voiceError && (
+          <div className="cm-chat__image-error" role="alert" data-testid="chat-voice-error">
+            {voiceError}
+          </div>
+        )}
         <Textarea
           value={draft}
           rows={3}
@@ -478,6 +502,25 @@ export function ChatPanel({
             </button>
           )}
           <span className="cm-chat__muted">{draft.length > maxLength * 0.9 ? `${maxLength - draft.length}자 남음` : ""}</span>
+          {voiceInput && (
+            <VoiceInputButton
+              size="sm"
+              testId="chat-voice"
+              onStart={() => {
+                voiceBaseRef.current = draft;
+                setVoiceError(null);
+              }}
+              onInterim={putSpoken}
+              onFinal={(text) => {
+                putSpoken(text);
+                voiceBaseRef.current = null;
+              }}
+              onEnd={() => {
+                voiceBaseRef.current = null;
+              }}
+              onError={setVoiceError}
+            />
+          )}
           <Button variant="primary" onClick={trySend} disabled={busy || !draft.trim()} data-testid="chat-send">
             보내기
           </Button>

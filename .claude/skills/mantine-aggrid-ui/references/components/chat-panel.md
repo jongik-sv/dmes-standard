@@ -1,6 +1,6 @@
 # ChatPanel
 
-도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각 선택)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
+도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각 선택, 음성 입력)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
 
 - import: `import { ChatPanel, type ChatPanelItem, type ChatPanelProps, type ChatPanelChange, type ChatPanelConfirm, type ChatPanelImage, type ChatPanelImages, type ChatPanelThinking, type ChatPanelLink, ChatText, parseChatText, type ChatBlock, type ChatInline, clampChatPanelWidth, CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MIN_WIDTH, CHAT_PANEL_MAX_WIDTH } from "@dk-oasis/shared/chat-panel";` (CSS import 없음 — 컴포넌트가 자기 `<style>` 을 넣는다)
 - 소스: `src/frontend/shared/src/components/chat-panel/ChatPanel.tsx`, `ChatText.tsx`, `chat-text.ts`
@@ -22,6 +22,12 @@
 - 그림 `url` 은 `data:image/…`·`blob:` 만 그린다. 바깥 주소는 그리지 않는다.
 - 진행 중(`busyText`)에는 그림 넣기·빼기와 「생각」 단추를 막는다.
 - 추천 질문(`suggestions`)은 마지막 답에만 3개까지 보인다. 진행 중이거나 그 답 뒤에 새 질문이 있으면 감춘다.
+- 입력 칸 아래 [보내기] 왼쪽에 음성 입력 단추([VoiceInputButton](voice-input-button.md))가 있다. 브라우저 음성 인식이 없으면 보이지 않는다. `voiceInput={false}` 면 끈다.
+  - 말하는 중 글은 듣기 시작 때 쓴 글 뒤에 붙는다(빈칸 한 칸). 쓴 글을 바꾸지 않는다.
+  - 확정 글은 입력 칸에 남는다. 보내지 않는다. 사람이 보고 Enter 나 [보내기]로 보낸다.
+  - 말하는 중에 보내면 그 뒤에 온 글은 버린다.
+  - 오류(마이크 권한 등)는 입력 칸 위 한 줄로 보이고, 다시 듣거나 보내면 지운다.
+  - AI 도우미 단추 목록에 오르지 않는다. 마이크는 사람만 켠다.
 
 ## 표준 사용
 
@@ -67,7 +73,8 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `onSuggest` | `(text) => void` | — | 추천 질문을 눌렀을 때. 호출부가 바로 보낸다. 없으면 추천 질문을 그리지 않는다 |
 | `onLink` | `(itemId, linkId) => void` | — | 답 아래 「근거」 단추를 눌렀을 때. 없으면 그리지 않는다 |
 | `onDownload` | `() => void` | — | 머리의 [내려받기]. 없으면 그리지 않는다. 파일은 호출부가 만든다. 진행 중이거나 대화가 없으면 막는다 |
-| `maxLength` | `number` | `2000` | 질문 글자 수 |
+| `voiceInput` | `boolean` | `true` | 음성 입력 단추. 음성 인식이 없는 브라우저에서는 `true` 여도 보이지 않는다 |
+| `maxLength` | `number` | `2000` | 질문 글자 수. 들은 글도 여기서 자른다 |
 
 `ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `changes`·`undone`·`note`(changes).
 `ChatPanelChange` = `{ label; before; after; fixed? }`. `fixed: true` 는 되돌릴 수 없는 일(AI 가 누른 단추 등)이다. 「label · 되돌릴 수 없음」 한 줄로 보이고 칸 수와 [되돌리기]에 들지 않는다. 그런 줄만 있는 항목에는 [되돌리기] 단추가 없다.

@@ -2,6 +2,9 @@
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VoiceInputButton, speechErrorText, type VoiceInputButtonProps } from "../../src/components/voice-input";
+import { Button } from "../../src/components/form/Button";
+import { TabPageContext } from "../../src/portal-shell/tab-page-context";
+import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
 import { renderWithMantine, type Rendered } from "./mantine-test-utils";
 
 /** 가짜 음성 인식 — 만든 것을 모아 두고 시험이 결과·오류·끝을 직접 낸다. */
@@ -165,5 +168,20 @@ describe("VoiceInputButton", () => {
     support();
     show({ disabled: true });
     expect(btn()?.disabled).toBe(true);
+  });
+
+  it("AI 도우미 단추 목록(screen-ops)에 오르지 않는다", async () => {
+    support();
+    const tab = { pageId: "mcm:x/y", serviceId: "", tabId: "voice-t1" };
+    r = renderWithMantine(
+      createElement(TabPageContext.Provider, { value: tab }, createElement(Button, { onClick: vi.fn() }, "조회"), createElement(VoiceInputButton, { onFinal: vi.fn() })),
+    );
+    await act(async () => {
+      await new Promise((res) => setTimeout(res, 60));
+    });
+    expect(btn()).not.toBeNull();
+    const names = createScreenSession(() => screenOpsStore.get("voice-t1")).buttons().map((b) => b.label);
+    expect(names).toContain("조회");
+    expect(names.join(",")).not.toContain("음성");
   });
 });
