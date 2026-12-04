@@ -115,6 +115,8 @@ export interface ColumnDetail {
   refKind: string | null;
   refTarget: string | null;
   refCateId: string | null;
+  /** 코드 컬럼이 가리키는 마루 코드에 RELEASED 버전이 아직 없다(D-168 확정 대기). */
+  refCodePending?: boolean;
   usageNote: string | null;
 }
 
@@ -152,6 +154,8 @@ export interface ColumnForm {
   refKind: string;
   refTarget: string;
   refCateId: string;
+  /** 표시 전용 — 저장하지 않는다(D-168 확정 대기). */
+  refCodePending: boolean;
   usageNote: string;
 }
 
@@ -170,6 +174,7 @@ export function emptyForm(): ColumnForm {
     refKind: "",
     refTarget: "",
     refCateId: "",
+    refCodePending: false,
     usageNote: "",
   };
 }

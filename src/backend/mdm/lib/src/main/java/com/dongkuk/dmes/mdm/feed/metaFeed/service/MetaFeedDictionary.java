@@ -8,6 +8,7 @@ import com.dongkuk.dmes.mdm.common.dictionary.DomainNode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeReader;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeSnapshot;
 import com.dongkuk.dmes.mdm.common.dictionary.EffectiveDomainView;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck;
 import com.dongkuk.dmes.mdm.entity.MdmCode;
 import com.dongkuk.dmes.mdm.entity.MdmColumn;
 import com.dongkuk.dmes.mdm.entity.MdmColumnSystem;
@@ -52,10 +53,12 @@ public class MetaFeedDictionary {
     private final DomainTreeReader reader;
     private final DomainChainAssembler assembler;
     private final MdmCodeRepository codes;
+    private final MasterCodeRefCheck codeRef;
 
     public MetaFeedDictionary(MdmColumnRepository columns, MdmColumnSystemRepository columnSystems, DomainTreeReader reader,
-                              DomainChainAssembler assembler, MdmCodeRepository codes) {
+                              DomainChainAssembler assembler, MdmCodeRepository codes, MasterCodeRefCheck codeRef) {
         this.codes = codes;
+        this.codeRef = codeRef;
         this.columns = columns;
         this.columnSystems = columnSystems;
         this.reader = reader;
@@ -80,7 +83,7 @@ public class MetaFeedDictionary {
         }
         DomainTreeSnapshot snapshot = reader.load();
         Map<String, Object> found = new LinkedHashMap<>();
-        List<MdmColumn> standard = columns.findByPhysNameIn(physNames);
+        List<MdmColumn> standard = withoutPendingCode(columns.findByPhysNameIn(physNames));
         Map<String, Integer> codeLens = codeLens(standard);
         for (MdmColumn c : standard) {
             found.put(c.getPhysName().toUpperCase(Locale.ROOT),
@@ -96,7 +99,7 @@ public class MetaFeedDictionary {
             Map<String, MdmColumnSystem> byKey = aliasMatches(system, rest, ambiguous);
             Map<Long, MdmColumn> byId = new HashMap<>();
             if (!byKey.isEmpty()) {
-                columns.findAllById(byKey.values().stream().map(MdmColumnSystem::getColumnId).distinct().toList())
+                withoutPendingCode(columns.findAllById(byKey.values().stream().map(MdmColumnSystem::getColumnId).distinct().toList()))
                         .forEach(c -> byId.put(c.getColumnId(), c));
             }
             Map<String, Integer> aliasCodeLens = codeLens(byId.values());
@@ -133,6 +136,22 @@ public class MetaFeedDictionary {
             }
         }
         return out;
+    }
+
+    /**
+     * 확정 대기 마루 코드(RELEASED 버전 없음, D-168)를 가리키는 코드 컬럼을 뺀다 — 코드가 확정된 뒤에만 내보낸다. 확정은 그 코드를 가리키는
+     * 컬럼까지 메타 변경으로 기록하므로({@code MetaRevisionRecorder} 마스터코드) 확정 뒤 캐시가 새로 읽는다. 빠진 컬럼은 없는 컬럼과 같다.
+     */
+    private List<MdmColumn> withoutPendingCode(Iterable<MdmColumn> found) {
+        List<MdmColumn> all = new ArrayList<>();
+        found.forEach(all::add);
+        Set<String> pending = codeRef.pendingCodes(all.stream().filter(MetaFeedDictionary::isCodeRef)
+                .map(c -> c.getRefTarget().trim()).toList());
+        if (pending.isEmpty()) {
+            return all;
+        }
+        log.info("[metaFeed] 확정 대기 마루 코드 {} 를 가리키는 컬럼은 내보내지 않는다", pending);
+        return all.stream().filter(c -> !isCodeRef(c) || !pending.contains(c.getRefTarget().trim())).toList();
     }
 
     private static boolean isCodeRef(MdmColumn c) {

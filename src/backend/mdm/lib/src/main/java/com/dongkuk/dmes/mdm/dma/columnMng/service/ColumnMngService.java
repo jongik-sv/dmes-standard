@@ -7,6 +7,7 @@ import com.dongkuk.dmes.mdm.common.dictionary.ColumnDescriptionSanitizer;
 import com.dongkuk.dmes.mdm.common.dictionary.ColumnEffectiveType;
 import com.dongkuk.dmes.mdm.common.dictionary.ColumnEffectiveTypes;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeSnapshot;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodePicker;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRefCheck;
 import com.dongkuk.dmes.mdm.common.metarev.MetaRevisionRecorder;
 import com.dongkuk.dmes.mdm.common.naming.NamingRules;
@@ -81,6 +82,8 @@ import org.springframework.stereotype.Service;
 public class ColumnMngService {
 
     private static final String REF_KIND_MASTER = "MASTER";
+    /** 상세 마루 코드 칸 찾기 최대 행 수(D-168). */
+    static final int CODE_PICK_LIMIT = 20;
     /** 컬럼 기본 타입 값 — 룰 엔진 DataType 4종({@code MdmDataType}, V11 CHECK {@code CK_TB_MDM_COLUMN_DTYPE}). */
     private static final List<String> BASE_TYPES = Arrays.stream(MdmDataType.values()).map(Enum::name).toList();
     /** IN 목록 한 번에 넣는 최대 수 — Oracle 의 IN 1,000 개 제한 안으로 나눠 읽는다. */
@@ -97,12 +100,14 @@ public class ColumnMngService {
     private final MetaRevisionRecorder recorder;
     private final ColumnEffectiveTypes effectiveTypes;
     private final MasterCodeRefCheck codeRef;
+    private final MasterCodePicker codePicker;
 
     public ColumnMngService(MdmColumnRepository columnRepository, MdmColumnSystemRepository columnSystemRepository,
                             MdmDomainRepository domainRepository, MdmTermRepository termRepository, JdbcTemplate jdbc,
                             MdmStdAdminGuard guard, ObjectProvider<MaruIdNamespace> maruIdNamespaces,
                             ColumnDomainDetailReader domainDetailReader, MetaRevisionRecorder recorder,
-                            ColumnEffectiveTypes effectiveTypes, MasterCodeRefCheck codeRef) {
+                            ColumnEffectiveTypes effectiveTypes, MasterCodeRefCheck codeRef, MasterCodePicker codePicker) {
+        this.codePicker = codePicker;
         this.effectiveTypes = effectiveTypes;
         this.codeRef = codeRef;
         this.columnRepository = columnRepository;
@@ -137,6 +142,26 @@ public class ColumnMngService {
         String needle = keyword.toLowerCase(Locale.ROOT);
         String domainNeedle = request == null || request.getDomainKeyword() == null ? ""
                 : request.getDomainKeyword().trim().toLowerCase(Locale.ROOT);
+
+        // 상세 마루 코드 칸(D-168) — 코드 찾기·카테고리 콤보. 컬럼 목록 조회를 하지 않는다
+        String target = request == null ? null : trimToNull(request.getTarget());
+        if ("CODE".equals(target)) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("rows", codePicker.find(List.of(keyword), CODE_PICK_LIMIT));
+            return out;
+        }
+        if ("CODE_CATE".equals(target)) {
+            String id = trimToNull(request.getMaruCodeId());
+            if (id == null) {
+                throw invalid("마루 코드를 고르세요");
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("rows", codePicker.categories(id));
+            return out;
+        }
+        if (target != null) {
+            throw invalid("찾는 대상은 비우거나 CODE·CODE_CATE 여야 합니다: " + target);
+        }
 
         if (request != null && request.isOptionsOnly()) {
             // 진입 때 시스템 콤보 값만 — 도메인·컬럼·용어·시스템 매핑 전체 조회를 하지 않는다.
@@ -263,6 +288,9 @@ public class ColumnMngService {
         detail.put("refKind", column.getRefKind());
         detail.put("refTarget", column.getRefTarget());
         detail.put("refCateId", column.getRefCateId());
+        // 확정 대기(D-168) — 코드 컬럼이 가리키는 마루 코드에 RELEASED 버전이 아직 없다. 읽을 때 판정해 확정되면 저절로 풀린다
+        detail.put("refCodePending", MasterCodeRefCheck.KIND.equals(column.getRefKind()) && column.getRefTarget() != null
+                && !codeRef.pendingCodes(List.of(column.getRefTarget())).isEmpty());
         detail.put("usageNote", ColumnDescriptionSanitizer.normalize(column.getUsageNote()));
 
         List<Map<String, Object>> systems = new ArrayList<>();
@@ -582,10 +610,12 @@ public class ColumnMngService {
             if (refTarget == null) {
                 throw invalid("참조 대상(마루 코드)은 참조 종류가 CODE 일 때 필수입니다");
             }
-            switch (codeRef.check(refTarget, trimToNull(req.getRefCateId()))) {
-                case INVALID_CODE -> throw invalid("마루 코드 '" + refTarget + "' 가 없거나 RELEASED 버전이 없습니다");
+            // 확정 대기(DRAFT 만 있는 코드, D-168)는 BASE 로만 연결된다 — 메타 피드·레이아웃·ERD 확정은 코드가 확정된 뒤에 내보낸다
+            switch (codeRef.checkForColumn(refTarget, trimToNull(req.getRefCateId()))) {
+                case INVALID_CODE -> throw invalid("마루 코드 '" + refTarget + "' 가 없거나 확정·작성 중인 버전이 없습니다");
                 case INVALID_CATEGORY -> throw invalid("카테고리 '" + trimToNull(req.getRefCateId())
-                        + "' 는 마루 코드 '" + refTarget + "' 의 RELEASED 버전에서 유효하지 않습니다");
+                        + "' 는 마루 코드 '" + refTarget + "' 의 RELEASED 버전에서 유효하지 않습니다"
+                        + " (확정 대기 코드는 BASE 로만 연결합니다)");
                 default -> { }
             }
         }

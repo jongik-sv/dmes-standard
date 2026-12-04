@@ -410,6 +410,12 @@
   "col|steel|-",
   "col|woNo|-"
  ],
+ "m-mdm/pages/dma/columnMng/CodePickerModal.tsx": [
+  "col|maruCodeId|-",
+  "col|maruCodeName|-",
+  "col|samples|false",
+  "col|verLabel|false"
+ ],
  "m-mdm/pages/dma/columnMng/ColumnDetailForm.tsx": [
   "col|note|false",
   "col|physName|-",
@@ -423,7 +429,7 @@
   "label|physName|표준 물리명|-",
   "label|refCateId|참조 카테고리|-",
   "label|refKind|참조 종류|-",
-  "label|refTarget|참조 대상|-",
+  "label|refTarget|(식:isCodeRef ? \"마루 코드\" : \"참조 대상\")|-",
   "label|required|필수|-",
   "label|usageNote|활용처 메모|-"
  ],
@@ -507,6 +513,23 @@
   "label|PARENT_DOMAIN_ID|새 부모 도메인|-",
   "label|PARENT_DOMAIN_ID|지금 부모|-",
   "label|guide|안내|false"
+ ],
+ "m-mdm/pages/dma/domainRegPop/domainRegPop.tsx": [
+  "col|domainName|-",
+  "col|reasonLabel|false",
+  "col|sizeLabel|false",
+  "col|stdName|-",
+  "col|unitCode|-",
+  "col|use|false",
+  "label|dataType|데이터 타입|-",
+  "label|description|정의|-",
+  "label|domainKind|종류|-",
+  "label|domainName|도메인명|-",
+  "label|length|길이 / 소수 자리|false",
+  "label|parentDomainId|부모 도메인|false",
+  "label|stdName|표준명|-",
+  "label|stdRule|표준 검증식|-",
+  "label|unitCode|단위|-"
  ],
  "m-mdm/pages/dma/erdEdit/canvas/PropsWindow.tsx": [
   "col|childCard|false",
@@ -835,6 +858,20 @@
   "col|sourceKind|-",
   "col|status|false",
   "col|unappliedLabel|false"
+ ],
+ "m-mdm/pages/dmc/codeRegPop/codeRegPop.tsx": [
+  "col|alterName|-",
+  "col|code|-",
+  "col|maruCodeId|-",
+  "col|maruCodeName|-",
+  "col|name|-",
+  "col|samples|false",
+  "col|use|false",
+  "col|verLabel|false",
+  "label|codeLen|코드 길이|-",
+  "label|description|설명|-",
+  "label|maruCodeId|마루 코드 ID|-",
+  "label|maruCodeName|이름|-"
  ],
  "m-mdm/pages/dmd/dataCsvUploadPop/dataCsvUploadPop.tsx": [
   "col|action|false",

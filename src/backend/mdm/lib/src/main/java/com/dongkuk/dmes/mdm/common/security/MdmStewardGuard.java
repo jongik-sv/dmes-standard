@@ -19,8 +19,16 @@ public class MdmStewardGuard {
     }
 
     public void requireSteward() {
-        if (!currentUser.roleIds().contains(MdmRoles.STEWARD)) {
+        if (!isSteward()) {
             throw MdmErrors.of(MdmErrorCode.STEWARD_ROLE_REQUIRED);
         }
+    }
+
+    /**
+     * 요청 사용자가 담당자 역할인가 — 공통 확정({@code VersionStateService.confirm})의 역할 전제를 미리 보아, 확정하지 못할 때 앞서 쓴 등록을
+     * 되돌리지 않고 DRAFT 로 남기는 데 쓴다(새 마루 코드 팝업, D-168).
+     */
+    public boolean isSteward() {
+        return currentUser.roleIds().contains(MdmRoles.STEWARD);
     }
 }

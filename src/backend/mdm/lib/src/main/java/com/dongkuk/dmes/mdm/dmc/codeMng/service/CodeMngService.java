@@ -5,30 +5,16 @@ import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries.Header;
-import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSegments;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRegistrar;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary.Summary;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary.VerRow;
-import com.dongkuk.dmes.mdm.common.security.MdmCurrentUser;
 import com.dongkuk.dmes.mdm.common.security.MdmStewardGuard;
-import com.dongkuk.dmes.mdm.common.support.MaruHeaderRules;
-import com.dongkuk.dmes.mdm.common.support.MdmErrors;
-import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
-import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeConventions;
-import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeSourceKind;
-import com.dongkuk.dmes.mdm.contract.version.VersionKind;
-import com.dongkuk.dmes.mdm.contract.version.VersionRef;
-import com.dongkuk.dmes.mdm.contract.version.VersionTarget;
 import com.dongkuk.dmes.mdm.dmc.codeMng.dto.CodeMngRow;
 import com.dongkuk.dmes.mdm.dmc.codeMng.dto.CodeMngSearchRequest;
 import com.dongkuk.dmes.mdm.dmc.codeMng.dto.CodeMngSearchResult;
 import com.dongkuk.dmes.mdm.dmc.codeMng.dto.CodeRegRequest;
 import com.dongkuk.dmes.mdm.dmc.codeMng.dto.CodeRegResult;
-import com.dongkuk.dmes.mdm.entity.MdmCode;
-import com.dongkuk.dmes.mdm.entity.MdmCodeVer;
-import com.dongkuk.dmes.mdm.repository.MdmCodeRepository;
-import com.dongkuk.dmes.mdm.repository.MdmDataRepository;
-import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -54,25 +40,16 @@ public class CodeMngService {
 
     private static final Logger log = LoggerFactory.getLogger(CodeMngService.class);
 
-    private final EntityManager entityManager;
-    private final MdmCodeRepository codes;
-    private final MdmDataRepository data;
     private final MasterCodeLedgerQueries ledger;
-    private final MasterCodeVersionSegments segments;
+    private final MasterCodeRegistrar registrar;
     private final MdmStewardGuard stewardGuard;
-    private final MdmCurrentUser currentUser;
     private final Clock clock;
 
-    public CodeMngService(EntityManager entityManager, MdmCodeRepository codes, MdmDataRepository data,
-                          MasterCodeLedgerQueries ledger, MasterCodeVersionSegments segments,
-                          MdmStewardGuard stewardGuard, MdmCurrentUser currentUser, Clock clock) {
-        this.entityManager = entityManager;
-        this.codes = codes;
-        this.data = data;
+    public CodeMngService(MasterCodeLedgerQueries ledger, MasterCodeRegistrar registrar, MdmStewardGuard stewardGuard,
+                          Clock clock) {
         this.ledger = ledger;
-        this.segments = segments;
+        this.registrar = registrar;
         this.stewardGuard = stewardGuard;
-        this.currentUser = currentUser;
         this.clock = clock;
     }
 
@@ -122,42 +99,14 @@ public class CodeMngService {
         if (request == null) {
             throw invalid("등록할 값이 없습니다");
         }
-        String id = trimToNull(request.getMaruCodeId());
-        MaruHeaderRules.requireValidId(id, MaruHeaderRules.CODE); // I9
-        String name = MaruHeaderRules.requireName(request.getMaruCodeName());
-        String description = MaruHeaderRules.requireDescription(request.getDescription());
-        int lvlCnt = request.getLvlCnt() == null ? MasterCodeConventions.LVL_CNT_DEFAULT : request.getLvlCnt();
-        if (lvlCnt < MasterCodeConventions.LVL_CNT_MIN || lvlCnt > MasterCodeConventions.LVL_CNT_MAX) {
-            throw invalid("계층 칸 수는 " + MasterCodeConventions.LVL_CNT_MIN + "~" + MasterCodeConventions.LVL_CNT_MAX
-                    + " 이어야 합니다");
-        }
-        String sourceKind = trimToNull(request.getSourceKind());
-        if (sourceKind != null && !MasterCodeSourceKind.MDM.name().equals(sourceKind)) {
-            throw invalid("등록은 MDM 원천만 받습니다"); // I8
-        }
-        if (codes.existsById(id) || data.existsById(id)) {
-            throw MdmErrors.of(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT); // I10
-        }
-
-        String userId = currentUser.userId();
-        MdmCode code = new MdmCode(id, name, MasterCodeSourceKind.MDM.name());
-        code.setDescription(description);
-        code.setLvlCnt(lvlCnt);
-        entityManager.persist(code);
-
-        MdmCodeVer ver = new MdmCodeVer(id, MasterCodeConventions.FIRST_VER, VersionKind.MAJOR.name());
-        ver.setOwnerId(userId); // I11 — 클라이언트 값이 아니라 요청 사용자
-        entityManager.persist(ver);
-        entityManager.flush();
-
-        segments.createBaseCategory(new VersionRef(VersionTarget.MASTER_CODE, id, MasterCodeConventions.FIRST_VER));
-
+        MasterCodeRegistrar.Registered r = registrar.register(request.getMaruCodeId(), request.getMaruCodeName(),
+                request.getDescription(), request.getLvlCnt(), request.getSourceKind(), null);
         CodeRegResult result = new CodeRegResult();
-        result.setMaruCodeId(id);
-        result.setVer(MasterCodeConventions.FIRST_VER.toPlainString());
-        result.setRowVersion(ver.getRowVersion());
-        result.setOwnerId(userId);
-        log.info("[codeMng] reg — id={} owner={}", id, userId);
+        result.setMaruCodeId(r.maruCodeId());
+        result.setVer(r.ver());
+        result.setRowVersion(r.rowVersion());
+        result.setOwnerId(r.ownerId());
+        log.info("[codeMng] reg — id={} owner={}", r.maruCodeId(), r.ownerId());
         return result;
     }
 }

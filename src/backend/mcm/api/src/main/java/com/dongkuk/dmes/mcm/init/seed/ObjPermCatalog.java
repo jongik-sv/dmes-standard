@@ -27,6 +27,7 @@ public final class ObjPermCatalog {
         BTN.put("codeEdit", "confirm,delete,execute,handover,lock,reg,restore,save,search,unlock,view");
         BTN.put("codeItemEdit", "compare,execute,restore,save,search,validate,view");
         BTN.put("codeMng", "reg,search");
+        BTN.put("codeRegPop", "confirm,reg,search");
         BTN.put("columnMng", "compare,save,search,view");
         BTN.put("commMenuMng", "cancel,commonList,save,saveCmMenuFld,search,searchCmMenuFld,searchMenuGrp,searchObj,searchUnplacedObj");
         BTN.put("commObjMng", "cancel,lov,save,search,searchObjMenu,searchObjPerm,searchSystemLov");
@@ -46,6 +47,7 @@ public final class ObjPermCatalog {
         BTN.put("dataMng", "reg,search");
         BTN.put("dbViewer", "query");
         BTN.put("domainMng", "delete,execute,save,search,validate,view");
+        BTN.put("domainRegPop", "reg,search");
         BTN.put("erdEdit", "compare,confirm,copy,delete,execute,handover,import,lock,reg,restore,save,search,unlock,validate,view");
         BTN.put("headerMng", "confirm,copy,delete,handover,lock,save,search,unlock,view");
         BTN.put("helpDoc", "read,readIt");
