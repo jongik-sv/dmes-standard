@@ -28,9 +28,10 @@ import {
 } from "./api";
 import { allNodeValues, buildCodeTree, LVL_KEYS, toTreeItems, type HierRow } from "@/hier-tree";
 import {
-  addRow, changesOf, editCell, filterByNode, isCellEditable, pathOf, removeRow, reorderRows, toEditRows, undoLocal,
+  addRow, changesOf, filterByNode, isCellEditable, pathOf, removeRow, reorderRows, toEditRows, undoLocal,
   type EditRow, type ServerRow,
 } from "./grid-state";
+import { useEditRows } from "./useEditRows";
 import { PatchPanel, type PatchValues } from "./components/PatchPanel";
 import { PreviewPanel, type PreviewMode } from "./components/PreviewPanel";
 import { hint, issueText, struck, toolbar } from "./components/styles";
@@ -97,7 +98,7 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
 
   const [maruCodeId, setMaruCodeId] = useState("");
   const [view, setView] = useState<ViewResult | null>(null);
-  const [rows, setRows] = useState<EditRow[]>([]);
+  const { rows, setRows, editCellNow } = useEditRows();
   const [issues, setIssues] = useState<Record<string, Issue[]>>({});
   const [showClosed, setShowClosed] = useState(false);
   /** 다른 화면이 마루 코드를 넘겨 열었으면 조회 기본값이 그 코드를 덮지 않게 끈다. */
@@ -537,7 +538,7 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
                       highlightedRowKey={selectedKey}
                       rowDragField="__drag"
                       isRowDraggable={(row) => !row.__closed}
-                      onRowOrderChange={(orderedKeys) => setRows(reorderRows(rows, orderedKeys.map(String)))}
+                      onRowOrderChange={(orderedKeys) => setRows((rs) => reorderRows(rs, orderedKeys.map(String)))}
                       onRowClick={(row) => {
                         // 행 커서 — 클릭이랑 ↑/↓ 가 이걸 바꾼다(shared AgDataGrid 가 키를 가로챈다).
                         // 옛엔 DRAFT 에서 안 움직였다: 선택이 바뀌면 그리드가 다시 그려져 한 번 클릭 편집 시작과
@@ -547,8 +548,8 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
                         setSelectedKey(String(row.__key));
                       }}
                       onCellValueChanged={({ rowKey, field, newValue }) => {
-                        const next = editCell(rows, String(rowKey), field, newValue);
-                        setRows(next);
+                        // 칸이 한꺼번에 여러 개 와도 앞 편집이 사라지지 않게 최신 행에 얹는다(13g B1).
+                        const next = editCellNow(String(rowKey), field, newValue);
                         if (field.startsWith("lvl") || field === "code") void runValidate({ ...saveChanges, rows: changesOf(next) });
                       }}
                       getRowClassExtra={(row) => (row.__closed ? "code-item-edit__row--closed" : undefined)}
