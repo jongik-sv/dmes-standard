@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=72b7673e7e2ebdb45dbddf0c69bb6c662cb04a4ec2bd2405b7675cb6a5595a8b -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=bec3727fbb0a8c58dbbd03e15d419393f5f13cd14c9aec094993b6d226a17759 -->
 # 메뉴 관리 (mcm:csa/commMenuMng)
 하는 일: 메뉴 폴더와 순서, 표시 여부를 관리합니다
 아닌 때: 화면 등록과 버튼 코드 정하기 → OBJECT 관리(commObjMng) / 메뉴를 볼 수 있는 역할 정하기 → 역할 관리(commRoleMng) / 사용자, 그룹, 역할을 한 화면에서 함께 보고 바꾸기 → 권한 작업대(commPermBench) / 역할의 버튼 권한 켜고 끄기 → PERMISSION 관리(commPermMng)

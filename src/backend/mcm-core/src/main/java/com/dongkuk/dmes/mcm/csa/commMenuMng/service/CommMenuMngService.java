@@ -438,6 +438,17 @@ public class CommMenuMngService {
     public Map<String, Object> saveCmMenuFld(List<Map<String, Object>> master) {
         int cntInsert = 0, cntUpdate = 0, cntDelete = 0, cntSkip = 0;
         if (master != null) {
+            // 삭제 전 점검 — 화면 메뉴가 남은 폴더가 있으면 아무것도 바꾸기 전에 거부한다.
+            for (Map<String, Object> row : master) {
+                String st = strOf(row.get("nativeeditor_status"));
+                String id = strOf(row.get("MENU_ID"));
+                if (id == null || id.isBlank() || !("deleted".equals(st) || "D".equals(st))) continue;
+                long screens = secMenuNativeRepository.countScreenMenusInFolder(id);
+                if (screens > 0) {
+                    throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                            "폴더 안에 메뉴가 " + screens + "개 있어 지울 수 없습니다. 메뉴를 먼저 옮기거나 지우세요. (MENU_ID=" + id + ")");
+                }
+            }
             for (Map<String, Object> row : master) {
                 String status = strOf(row.get("nativeeditor_status"));
                 String menuId = strOf(row.get("MENU_ID"));
