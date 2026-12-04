@@ -203,6 +203,13 @@ class CodeRegPopServiceSqliteTest extends AbstractMdmSharedDbTest {
         List<Map<String, Object>> cates = (List<Map<String, Object>>) columnMng.search(c).get("rows");
         assertEquals(List.of("BASE"), cates.stream().map(m -> m.get("cateId")).toList());
 
+        // [찾기] 를 빈 칸으로 열면 키워드 없이 앞 몇 건을 받는다
+        ColumnMngSearchRequest blank = new ColumnMngSearchRequest();
+        blank.setTarget("CODE");
+        blank.setKeyword("");
+        List<Map<String, Object>> all = (List<Map<String, Object>>) columnMng.search(blank).get("rows");
+        assertTrue(all.stream().anyMatch(m -> PHYS.equals(m.get("maruCodeId"))), all::toString);
+
         ColumnMngSearchRequest bad = new ColumnMngSearchRequest();
         bad.setTarget("NOPE");
         assertThrows(BusinessException.class, () -> columnMng.search(bad));
