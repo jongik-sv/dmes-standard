@@ -787,6 +787,40 @@ describe("단추 누르기", () => {
     expect(rb.content).toMatch(/^누르지 않음: 화면이 바뀌어 멈췄습니다\. 누르지 않았습니다\(단추 「저장」는 지금 누를 수 없습니다\(막힘\)\.\)\. 이 사실을/);
   });
 
+  it("screen_moved_swallowed_still_told: 코드가 멈춤 오류를 삼켜도 결과에 알리고, 같은 실행의 다음 press 는 거부한다(13c 검토 V2)", async () => {
+    const h = harness(async (call) => {
+      try {
+        await call("press", ["저장"]);
+      } catch {
+        // AI 코드가 오류를 삼킨다.
+      }
+      try {
+        await call("press", ["저장"]);
+      } catch (e) {
+        return `다음: ${(e as Error).message}`;
+      }
+      return "다음: 눌림";
+    });
+    h.deps.confirm = vi.fn(async () => ((h.h.active = false), true));
+    const r = await runScreenCode("x", h.deps);
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(r.content).toContain("다음: 화면이 바뀌어 멈췄습니다");
+    expect(r.content).toContain("화면이 바뀌어 멈췄습니다. 누르지 않았습니다. 이 사실을 사용자에게 알리고 다시 시킬지 물으세요.");
+    expect(h.deps.onStatus).toHaveBeenCalledWith("화면이 바뀌어 누르지 않았습니다");
+  });
+
+  it("user_stop_keeps_stop_head: 화면이 바뀌어 멈춘 뒤 사용자가 멈추면 머리는 「실행 중단」 그대로다(13c 검토 V2)", async () => {
+    const h = harness(async () => undefined);
+    h.deps.confirm = vi.fn(async () => ((h.h.active = false), true));
+    h.deps.runInSandbox = vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
+      await opts.call("press", ["저장"]).catch(() => undefined);
+      return { ok: false, kind: "aborted", error: "멈췄습니다." };
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content.startsWith("실행 중단: 멈췄습니다.")).toBe(true);
+  });
+
   it("확인 뒤 단추가 막혔으면 누르지 않는다. never 단추는 누르지 않는다", async () => {
     const h = harness(async (call) => call("press", ["저장"]));
     h.deps.confirm = vi.fn(async () => {

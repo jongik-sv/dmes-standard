@@ -402,6 +402,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "buttons":
         return session.buttons();
       case "press": {
+        // 화면이 바뀌어 멈춘 뒤에는 코드가 그 오류를 삼켰어도 이 실행에서 더 누르지 않는다 — 사람에게 먼저 알린다.
+        if (screenChanged) throw new Error(`${SCREEN_MOVED_TEXT}(이 실행의 앞 단추에서). ${SCREEN_MOVED_ASK}`);
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
         // 이름이 틀렸거나 못 누르는 단추면 값을 넣기 전에 멈춘다(그러면 예약한 값은 버린다).
@@ -504,13 +506,21 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
       if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : screenChanged ? SCREEN_MOVED_STATUS : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
-      const head = `${refused ? "사용자 거절" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      // 사용자가 멈췄으면 머리는 「실행 중단」 그대로다.
+      const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다.
+      if (screenChanged && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
     const did = didList();
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
+    // 코드가 멈춤 오류를 삼키고 끝까지 갔어도 사람과 AI 에게 알린다.
+    if (screenChanged) {
+      deps.onStatus?.(SCREEN_MOVED_STATUS);
+      note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
+    }
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
     const extra = note.map(oneLine).join("\n");
