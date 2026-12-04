@@ -49,6 +49,7 @@ import {
 } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { Modal } from "@dk-oasis/shared/modal";
+import { SCREEN_TOOL_AREA } from "@dk-oasis/shared/screen-ops";
 import { Tree, treeNodeIdAt, type TreeNode } from "@dk-oasis/shared/tree";
 import "@dk-oasis/shared/tree.css";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -1620,7 +1621,8 @@ export default function CommMenuMngPage() {
           }
         `}</style>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: 420 }}>
-          <div style={{ display: "flex", gap: 8 }}>
+          {/* 검색 줄은 도구 입력이다 — AI 가 채워도 저장 안 한 값으로 세지 않는다(LookupModal 과 같다). */}
+          <div {...SCREEN_TOOL_AREA} style={{ display: "flex", gap: 8 }}>
             <Input
               value={lovQuery}
               onChange={setLovQuery}

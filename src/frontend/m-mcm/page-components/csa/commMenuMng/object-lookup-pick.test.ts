@@ -14,6 +14,13 @@ describe("OBJECT 검색 창 고르기", () => {
     expect(ok).toContain('aiPress="direct"');
   });
 
+  it("검색 줄은 도구 자리(SCREEN_TOOL_AREA)라 채워도 저장 안 한 값이 아니다 — openRow 가 묻지 않고 ● 표시도 둔다", () => {
+    const start = src.indexOf('title="OBJECT 검색"');
+    const row = src.slice(src.lastIndexOf("<div", src.indexOf("value={lovQuery}", start)), src.indexOf("value={lovQuery}", start));
+    expect(row).toContain("{...SCREEN_TOOL_AREA}");
+    expect(src).toMatch(/import \{[^}]*\bSCREEN_TOOL_AREA\b[^}]*\} from "@dk-oasis\/shared\/screen-ops"/);
+  });
+
   it("고르기 처리기(handleLovPick)는 상세 칸만 바꾸고 서버를 부르지 않는다", () => {
     const start = src.indexOf("const handleLovPick = useCallback(");
     const body = src.slice(start, src.indexOf("[selected],", start));
