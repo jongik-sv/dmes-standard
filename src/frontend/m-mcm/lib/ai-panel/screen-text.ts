@@ -78,7 +78,6 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
       switches: g.menu && { filterRow: g.menu.filterRow, autoSave: g.menu.autoSave, rangeMode: g.menu.rangeMode },
     })),
     newButtons: d.newButtons.length > 0 ? d.newButtons : undefined,
-    buttons: buttonLine(d.buttons),
     forms:
       d.forms.length === 0
         ? undefined
@@ -99,6 +98,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
               hint: c.hint,
             })),
           })),
+    buttons: buttonLine(d.buttons),
     // 폼 뒤에 둔다 — 큰 트리가 잘려도 폼은 남는다.
     trees: d.trees.length === 0 ? undefined : d.trees.map((t) => ({ treeId: t.treeId, title: t.title || undefined, nodes: treeLines(t) })),
   });
