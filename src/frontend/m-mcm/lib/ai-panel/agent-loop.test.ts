@@ -81,6 +81,8 @@ describe("runTurn", () => {
     expect(r).toMatchObject({ kind: "answer", text: "여기까지 사용자를 추가했고 역할그룹은 못 했습니다." });
     const lastTool = h.sent[15][h.sent[15].length - 1] as Extract<AiMessage, { role: "tool" }>;
     expect(lastTool.toolResults[lastTool.toolResults.length - 1].content).toContain("다음이 이 질문의 마지막 AI 호출입니다");
+    // 기록(다음 질문의 지난 대화)에는 남기지 않는다(fix1 Z6).
+    expect(JSON.stringify(r.record.messages)).not.toContain("마지막 AI 호출");
     // 그 앞 결과에는 붙이지 않는다.
     const earlier = h.sent[14][h.sent[14].length - 1] as Extract<AiMessage, { role: "tool" }>;
     expect(earlier.toolResults[0].content).not.toContain("마지막 AI 호출");

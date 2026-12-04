@@ -107,7 +107,8 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
   for (let stepNo = 0; stepNo < MAX_STEPS; stepNo += 1) {
     if (aborted()) return end("aborted", "");
     deps.onPhase?.("ai");
-    const turn = fitTurn([asked, ...record.messages]);
+    // 마지막 호출이면 보내는 글에만 「도구를 부르지 말고 답하라」 를 붙인다 — 기록에는 남기지 않는다(fix1 Z6).
+    const turn = fitTurn([asked, ...(stepNo === MAX_STEPS - 1 ? withLastStepNote(record.messages) : record.messages)]);
     const messages = [...historyMessages(deps.history, Math.max(0, BODY_MAX_BYTES - bytes(turn))), ...turn];
     let reply: AiStepReply;
     try {
@@ -128,13 +129,11 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
 
     const calls = normalizeCalls(reply.toolCalls, stepNo);
     const results: { toolCallId: string; content: string; error: boolean }[] = [];
-    for (const [i, call] of calls.entries()) {
+    for (const call of calls) {
       // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
       const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
       for (const d of out.done?.split(" · ") ?? []) if (d.trim()) done.add(d.trim());
-      // 다음이 마지막 호출이면 도구를 부르지 말고 답하라고 덧붙인다.
-      const last = stepNo === MAX_STEPS - 2 && i === calls.length - 1 ? `\n${LAST_STEP_NOTE}` : "";
-      results.push({ toolCallId: call.id, content: withScreen((clipText(out.content, RESULT_MAX) || "(빈 결과)") + last, out.screen), error: out.error });
+      results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
     }
     record.messages.push(
       { role: "assistant", text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
@@ -147,6 +146,17 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
 
 /** 마지막 호출 앞 도구 결과에 붙이는 말. */
 const LAST_STEP_NOTE = `[알림] 다음이 이 질문의 마지막 AI 호출입니다(최대 ${MAX_STEPS}번). 도구를 부르지 말고, 여기까지 한 일과 못 한 일을 사용자에게 답하세요.`;
+
+/** 마지막 도구 결과 끝에 LAST_STEP_NOTE 를 붙인 사본. 원래 메시지는 바꾸지 않는다. */
+function withLastStepNote(messages: readonly AiMessage[]): AiMessage[] {
+  const out = [...messages];
+  const at = out.length - 1;
+  const m = out[at];
+  if (m?.role !== "tool" || m.toolResults.length === 0) return out;
+  const results = m.toolResults.map((r, i) => (i === m.toolResults.length - 1 ? { ...r, content: `${r.content}\n${LAST_STEP_NOTE}` } : r));
+  out[at] = { ...m, toolResults: results };
+  return out;
+}
 
 /** 상한에 걸렸을 때의 답 — 한 일(화면에 한 일 기록)과 못 한 일. AI 가 마지막에 쓴 글이 있으면 「실행 안 됨」 을 붙여 싣는다. */
 function limitAnswer(done: readonly string[], aiText: string): string {
