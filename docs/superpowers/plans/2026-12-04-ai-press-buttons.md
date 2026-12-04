@@ -48,7 +48,7 @@
   - `buttonKind(label: string, opts?: { action?: string; aiPress?: AiPress; siblings?: readonly string[] }): AiPress`
   - `button-words.json`: `{ "direct": string[], "directActions": string[] }`
 
-판정 순서: `aiPress` 있으면 그것 → `isNewButtonLabel(label, siblings)` 참이면 `direct` → `action` 이 `directActions`(`["search"]`)에 있으면 `direct` → 이름(앞뒤 공백·`+ ` 뺀 것)이 `direct` 목록 단어와 같거나 그 단어로 끝나면 `direct` → 나머지 `confirm`.
+판정 순서: `aiPress` 있으면 그것 → `isNewButtonLabel(label, siblings)` 참이면 `direct` → `action` 이 `directActions`(`["search"]`)에 있으면 `direct` → 이름(공백 하나로 줄이고 앞 `+ ` 뺀 것)이 `direct` 목록 단어와 **똑같으면** `direct`(「승인 취소」 같은 이름이 「취소」로 끝난다고 바로 누르면 안 되므로 끝맺음 비교는 하지 않는다) → 나머지 `confirm`.
 `direct` 시작 목록: 조회, 찾기, 검색, 분해, 적용, 상세에 적용, 새로고침, 펼치기, 접기, 미리보기, 신규, 추가, 행추가, 닫기, 취소.
 
 - [ ] **Step 1: 실패하는 시험**
@@ -58,7 +58,7 @@ it.each([
   ["조회", {}, "direct"], ["분해", {}, "direct"], ["상세에 적용", {}, "direct"], ["신규", { action: "save" }, "direct"],
   ["저장", { action: "save" }, "confirm"], ["삭제", {}, "confirm"], ["확정", {}, "confirm"], ["동의어로 확정", {}, "confirm"],
   ["등록", { siblings: ["등록", "저장"] }, "direct"], ["등록", {}, "confirm"], ["이상한단추", {}, "confirm"],
-  ["엑셀", { action: "search" }, "direct"], ["저장", { aiPress: "never" }, "never"], ["분해", { aiPress: "confirm" }, "confirm"],
+  ["엑셀", { action: "search" }, "direct"], ["승인 취소", {}, "confirm"], ["일괄 적용", {}, "confirm"], ["저장", { aiPress: "never" }, "never"], ["분해", { aiPress: "confirm" }, "confirm"],
 ])("buttonKind(%s)", (label, opts, want) => expect(buttonKind(label, opts)).toBe(want));
 ```
 
