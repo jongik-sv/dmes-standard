@@ -132,7 +132,7 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     for (const call of calls) {
       // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
       const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
-      for (const d of out.done?.split(" · ") ?? []) if (d.trim()) done.add(d.trim());
+      for (const d of out.done?.split(" · ") ?? []) if (d.trim()) addDone(done, d.trim());
       results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
     }
     record.messages.push(
@@ -142,6 +142,29 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
   }
   // 반복은 마지막 호출에서 늘 돌아간다 — 여기는 오지 않는다.
   return end("answer", limitAnswer([...done], ""));
+}
+
+/** 넣은 칸 줄 — 「칸 n개 넣음(상태)」. 실행마다 따로 나오므로 같은 상태끼리 더한다. */
+const FILL_DONE = /^칸 (\d+)개 넣음\((.+)\)$/;
+
+/** 한 일을 더한다 — 같은 일은 한 번만, 넣은 칸 줄은 같은 상태끼리 수를 더한다(놓인 자리는 처음 나온 자리). */
+function addDone(done: Set<string>, item: string): void {
+  const m = FILL_DONE.exec(item);
+  if (!m) {
+    done.add(item);
+    return;
+  }
+  const same = [...done].find((d) => FILL_DONE.exec(d)?.[2] === m[2]);
+  if (same === undefined) {
+    done.add(item);
+    return;
+  }
+  // 순서를 지키며 그 자리의 줄을 바꾼다.
+  const list = [...done];
+  const total = Number(FILL_DONE.exec(same)?.[1] ?? 0) + Number(m[1]);
+  list[list.indexOf(same)] = `칸 ${total}개 넣음(${m[2]})`;
+  done.clear();
+  for (const d of list) done.add(d);
 }
 
 /** 마지막 호출 앞 도구 결과에 붙이는 말. */

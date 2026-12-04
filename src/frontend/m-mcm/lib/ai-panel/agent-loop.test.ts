@@ -103,6 +103,15 @@ describe("runTurn", () => {
     ]);
   });
 
+  it("step_limit_sums_fills: 여러 실행의 「칸 n개 넣음(…)」 은 지우지 않고 같은 상태끼리 더한다(fix2)", async () => {
+    const done = ["칸 1개 넣음(저장 안 됨)", "칸 1개 넣음(저장 안 됨)", "칸 2개 넣음(저장됨) · [저장] 누름"];
+    const h = harness(Array.from({ length: 20 }, () => tools({})), {
+      runCode: vi.fn(async () => ({ content: "1", error: false, done: done.shift() })),
+    });
+    const r = await runTurn("q", h.deps);
+    expect(r.text).toContain("여기까지 한 일: 칸 2개 넣음(저장 안 됨) · 칸 2개 넣음(저장됨) · [저장] 누름");
+  });
+
   it("깨진 인자·빈 인자·모르는 도구는 실행하지 않고 오류 결과로 돌려준다", async () => {
     const h = harness([tools({ invalid: true, input: { code: "bad" } }, { input: {} }, { name: "save_all" }, { name: "menu_cli", input: { command: 1 as never } }), text("끝")]);
     await runTurn("q", h.deps);
