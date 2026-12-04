@@ -11,6 +11,7 @@ import { Button } from "../../src/components/form/Button";
 import { Input } from "../../src/components/form";
 import { LookupModal, type LookupFetchFn } from "../../src/components/lookup";
 import { Modal } from "../../src/components/modal";
+import { MessageProvider, useMessage } from "../../src/components/message-provider";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
 
@@ -164,6 +165,21 @@ describe("찾기 창에서 고르기", () => {
     expect((await session().rows("modal-pick")).rows.map((r) => r.code)).toEqual(["D99"]);
     await pick("D99");
     expect(fieldValue()).toBe("설비보전팀 (D99)");
+  }, 20_000);
+
+  it("찾기 창 위에 알림이 뜨면 검색어 칸은 값을 받지 않는다", async () => {
+    let show: ReturnType<typeof useMessage>["showMessage"] = () => {};
+    function Grab() {
+      show = useMessage().showMessage;
+      return null;
+    }
+    await render(h(MessageProvider, null, h(Grab), h(SearchPicker)));
+    await openPicker();
+    await act(async () => show({ title: "알림", message: "조회 실패", alertType: "info" } as never));
+    await settle(400);
+    const s = session();
+    const form = s.describe()?.forms.find((f) => f.title === "부서 검색");
+    expect(() => s.fillCell(form!.gridId, form!.key, "검색어", "설비")).toThrow("대화 상자가 열려 있습니다");
   }, 20_000);
 
   it("창 위에 겹쳐 뜬 찾기 창(퇴직 처리 → 받을 사람 검색) — 맨 위 창의 목록·단추만 쓰고 고른 값이 아래 창 칸에 들어간다", async () => {

@@ -96,23 +96,12 @@ export function isVisible(el: HTMLElement): boolean {
   return typeof el.checkVisibility === "function" ? el.checkVisibility({ visibilityProperty: true }) : true;
 }
 
-/** 대화 상자가 붙은 순서(열린 순서). 지켜보기 전부터 있던 창은 0. */
-const openedAt = new WeakMap<Element, number>();
-let openSeq = 0;
-let watching = false;
-
-/** 대화 상자가 붙는 것을 지켜본다 — Mantine 창은 열 때 내용을 붙이므로 붙은 순서가 열린 순서다. */
-function watchDialogs(): void {
-  if (watching || typeof document === "undefined" || typeof MutationObserver === "undefined" || !document.body) return;
-  watching = true;
-  const note = (n: Node) => {
-    if (!(n instanceof Element)) return;
-    const found = n.matches(DIALOG) ? [n] : [];
-    found.push(...Array.from(n.querySelectorAll(DIALOG)));
-    for (const d of found) if (!openedAt.has(d)) openedAt.set(d, (openSeq += 1));
-  };
-  new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach(note))).observe(document.body, { childList: true, subtree: true });
-}
+/**
+ * 대화 상자를 처음 본 순번(열린 순서). openDialogs 가 부를 때마다 새로 보인 창에 다음 순번을 매기고, 안 보이게 된 창은 지운다.
+ * AI 는 단추를 누르거나 화면을 읽을 때마다 이것을 부르므로 「앞 조작 뒤 새로 뜬 창」 이 위로 간다. 한꺼번에 새로 뜬 창끼리는 문서 순서다.
+ */
+let seenAt = new Map<Element, number>();
+let seenSeq = 0;
 
 /** 창이 쌓인 높이 — 창을 품은 요소 가운데 가장 바깥의 z-index. 없으면 0(알림 창은 modal.css 로 10000). */
 function stackOf(el: HTMLElement): number {
@@ -125,14 +114,16 @@ function stackOf(el: HTMLElement): number {
 }
 
 /**
- * 보이는 대화 상자 — 아래에서 위 순서. z-index(바깥 요소) → 열린 순서 → 문서 순서로 정한다.
+ * 보이는 대화 상자 — 아래에서 위 순서. z-index(바깥 요소) → 처음 본 순서 → 문서 순서로 정한다.
  * Mantine 은 닫힌 창의 뿌리도 그려 두므로 문서 순서만으로는 나중에 뜬 알림 창이 화면 창 아래로 셀 수 있다.
  */
 export function openDialogs(): HTMLElement[] {
   if (typeof document === "undefined") return [];
-  watchDialogs();
   const list = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
-  const key = new Map(list.map((d, at) => [d, { z: stackOf(d), seq: openedAt.get(d) ?? 0, at }]));
+  const next = new Map<Element, number>();
+  for (const d of list) next.set(d, seenAt.get(d) ?? (seenSeq += 1));
+  seenAt = next;
+  const key = new Map(list.map((d, at) => [d, { z: stackOf(d), seq: next.get(d)!, at }]));
   return list.sort((a, b) => {
     const x = key.get(a)!;
     const y = key.get(b)!;
@@ -324,7 +315,6 @@ export interface ScreenControlSet {
 /** 공통 입력 부품이 올린 것을 자리마다 입력 폼 하나로 묶는다 — 화면은 아무것도 적지 않는다. */
 export function createControlSet(): ScreenControlSet {
   listenHands();
-  watchDialogs();
   const controls = new Map<string, ScreenControlHandle>();
   const handles = new WeakMap<HTMLElement, ScreenGridHandle>();
   const generations = new WeakMap<HTMLElement, number>();

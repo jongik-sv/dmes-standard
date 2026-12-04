@@ -13,6 +13,7 @@ import { Modal } from "../../src/components/modal";
 import { MessageProvider, useMessage } from "../../src/components/message-provider";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { openDialogs } from "../../src/screen-ops/auto-form";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -258,6 +259,59 @@ describe("창 뒤 화면 목록 막힘 — 나머지 조작", () => {
     expect(c.skipped).toEqual([]);
     expect(await during(() => s.checkRows("upper", ["위1"], true))).toMatchObject({ checked: ["위1"] });
   }, 20_000);
+});
+
+describe("z-index 가 같은 두 화면 창", () => {
+  it("나중에 연 창이 문서에서 앞에 있어도 맨 위 창이다 — 열린 순서로 정한다", async () => {
+    let openTop: () => void = () => {};
+    function Two() {
+      const [a, setA] = useState(false);
+      const [b, setB] = useState(false);
+      openTop = () => setB(true);
+      // 위에 뜰 창(B)을 문서에서 먼저 둔다.
+      return h(
+        "div",
+        null,
+        h(Modal, { open: b, title: "위", onClose: () => setB(false) } as never, h(Button, { onClick: () => setB(false) }, "위 닫기")),
+        h(Button, { onClick: () => setA(true) }, "아래 열기"),
+        h(Modal, { open: a, title: "아래", onClose: () => setA(false) } as never, h(Button, { onClick: () => setB(true) }, "위 열기")),
+      );
+    }
+    await render(h(Two));
+    await during(() => session().pressButton(session().findButton("아래 열기"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    await during(() => session().pressButton(session().findButton("위 열기"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    const s = session();
+    expect(s.buttons().map((b) => b.label)).toEqual(["위 닫기"]);
+    expect(() => s.findButton("위 열기")).toThrow("열린 대화 상자 뒤");
+    // 닫았다 다시 열어도 새로 붙은 창이 맨 위다.
+    await during(() => s.pressButton(s.findButton("위 닫기"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    expect(session().buttons().map((b) => b.label)).toEqual(["위 열기"]);
+    await act(async () => openTop());
+    await settle(400);
+    expect(session().buttons().map((b) => b.label)).toEqual(["위 닫기"]);
+  }, 20_000);
+
+  it("앞서 본 창 뒤에 새로 보인 창이 문서에서 앞에 붙어도 위로 센다. 닫았다 다시 보이면 새로 센다", () => {
+    const box = (name: string) => Object.assign(document.createElement("div"), { title: name });
+    const lower = box("아래");
+    lower.setAttribute("aria-modal", "true");
+    document.body.appendChild(lower);
+    expect(openDialogs().map((d) => d.title)).toEqual(["아래"]);
+    const upper = box("위");
+    upper.setAttribute("aria-modal", "true");
+    document.body.insertBefore(upper, document.body.firstChild);
+    expect(openDialogs().map((d) => d.title)).toEqual(["아래", "위"]);
+    // 아래 창을 닫았다 다시 열면(같은 요소가 다시 붙어도) 이제 그것이 위다.
+    lower.remove();
+    expect(openDialogs().map((d) => d.title)).toEqual(["위"]);
+    document.body.appendChild(lower);
+    expect(openDialogs().map((d) => d.title)).toEqual(["위", "아래"]);
+    lower.remove();
+    upper.remove();
+  });
 });
 
 describe("창 위에 뜬 알림 창(MessageModal)", () => {
