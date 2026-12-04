@@ -896,7 +896,8 @@ class AiPanelServiceTest {
     @Test
     void prompt_deleted_rows_stay_marked() {
         // 13i I2: 지움 표시 행은 저장 전이라 목록에 남는다 — 행 수가 아니라 __deleted 로 본다.
-        assertThat(AiPanelPrompt.SYSTEM).contains("지움 표시한 행(저장 전)은 목록에 남고 __deleted 가 true 다", "행 수로 지워졌는지 보지 않는다");
+        assertThat(AiPanelPrompt.SYSTEM).contains("지움 표시한 행(저장 전)은 목록에 남고 __deleted 가 true 다", "행 수로 지워졌는지 보지 않는다",
+                "화면 설명 grids 의 deleted 는 지움 표시한 행 수다(걸러 숨은 행 포함)");
     }
 
     @Test

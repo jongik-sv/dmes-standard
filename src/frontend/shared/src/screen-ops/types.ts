@@ -294,7 +294,7 @@ export interface ScreenGridDescription {
   canReorder: boolean;
   /** 행 체크 칸이 있는가. 체크한 행은 `rows()` 의 `__checked` 로 보인다. */
   checkable?: boolean;
-  /** 저장 전 지움 표시한 행 수(0 이면 없음). 이 행은 저장 전이라 목록에 남고 rowCount 에 든다 — `rows()` 의 `__deleted`. */
+  /** 저장 전 지움 표시한 행 수(0 이면 없음) — 걸러 숨은 행 포함. 보이는 지움 표시 행은 목록에 남아 rowCount 와 `rows()`(`__deleted`)에 든다. */
   deleted?: number;
   /** 걸러져 숨었지만 체크가 남은 행 수(0 이면 없음). 이 행에도 체크한 행에 일하는 단추가 일한다. */
   checkedHidden?: number;
@@ -340,7 +340,7 @@ export interface ScreenPressResult {
   /** 기다린 시간(ms). */
   waited: number;
   forms: { gridId: string; key: string | null }[];
-  /** 목록마다 행 수. deleted 는 그 가운데 저장 전 지움 표시한 행 수(있을 때만) — 지움 표시 행은 목록에 남아 count 에 든다. */
+  /** 목록마다 행 수(보이는 행). deleted 는 저장 전 지움 표시한 행 수(있을 때만, 걸러 숨은 행 포함) — 보이는 지움 표시 행은 count 에 든다. */
   grids: { gridId: string; count: number; deleted?: number }[];
   /** 누른 뒤 열려 있는 맨 위 대화 상자의 제목. 이때 buttons() 에는 그 안의 단추만 나온다. 없으면 열린 창이 없다. */
   dialog?: string;

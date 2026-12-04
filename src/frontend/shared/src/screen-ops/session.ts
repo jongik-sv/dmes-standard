@@ -348,7 +348,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
     return deps.blocked?.(layers) ?? null;
   };
 
-  /** 저장 전 지움 표시한 행 수 — 있을 때만. 지움 표시 행은 목록에 남아 행 수에 든다(13i I2). */
+  /** 저장 전 지움 표시한 행 수 — 있을 때만, 걸러 숨은 행 포함(gridChanges 와 같다). 보이는 지움 표시 행은 목록에 남아 행 수에 든다(13i I2). */
   const deletedOf = (g: ScreenGridHandle): { deleted?: number } => {
     const n = g.changes?.().deleted ?? 0;
     return n > 0 ? { deleted: n } : {};

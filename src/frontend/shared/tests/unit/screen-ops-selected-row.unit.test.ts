@@ -174,6 +174,20 @@ describe("지운 행 보이기(13i I2)", () => {
     expect(out.grids.find((g) => g.gridId === "list")?.count).toBe(3);
   });
 
+  it("deleted_count_includes_hidden: 지운 행 수는 걸러 숨은 지움 표시 행도 센다 — rows()·rowCount 에는 보이는 행만(고침 1회 #3)", async () => {
+    await mount();
+    const s = session();
+    await run(() => s.openRow("list", "A"));
+    await run(() => s.pressButton(s.findButton("행삭제"), { confirmed: true, stillValid: () => true, waitMs: 50 }));
+    await wait(50);
+    // 「나」 로 걸러 지움 표시한 A(가)를 숨긴다.
+    await run(() => s.gridMenu("list", "quickFilter", "나"));
+    await wait(400);
+    const got = await run(() => s.rows("list"));
+    expect(got.rows.map((r) => r.ID)).toEqual(["B"]);
+    expect(s.describe()?.grids.find((g) => g.gridId === "list")).toMatchObject({ rowCount: 1, deleted: 1 });
+  });
+
   it("row_state_deleted: _rowState 「deleted」 행도 __deleted 다", async () => {
     const data: Row[] = [
       { ID: "A", NAME: "가", _rowState: "deleted" },

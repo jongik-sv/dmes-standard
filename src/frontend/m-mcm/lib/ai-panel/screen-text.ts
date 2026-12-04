@@ -73,7 +73,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
       // 행 키가 든 실제 열 — 정렬·필터(sort·columnFilter)는 이 이름을 쓴다. 화면이 만든 키(__rowId 등)는 싣지 않는다(13h 고침 1회 #5).
       keyColumn: g.rowKey.startsWith("__") ? undefined : g.rowKey,
       rowCount: g.rowCount,
-      // 저장 전 지움 표시한 행 수 — 이 행은 목록에 남아 rowCount 에 든다. rows() 의 __deleted 가 true 인 행이다(13i I2).
+      // 저장 전 지움 표시한 행 수 — 걸러 숨은 행 포함. 보이는 지움 표시 행은 목록에 남아 rowCount 에 들고 rows() 의 __deleted 가 true 다(13i I2).
       deleted: g.deleted || undefined,
       columns: g.columns.slice(0, COLUMNS_MAX).map((c) => ({
         key: c.key,
