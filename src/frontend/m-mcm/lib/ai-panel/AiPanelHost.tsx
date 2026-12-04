@@ -83,7 +83,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const undoRef = useRef(new Map<string, { tabId: string; changes: ScreenCellChange[] }>());
   /** 이 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${행 키}|${column}`(폼은 그 건의 키). 확인 카드에 ● 로 보인다. */
   const aiFilledRef = useRef(new Map<string, Set<string>>());
-  /** 이 대화에서 확인받고 저장에 성공한 단추 — 탭 id → 단추 이름·자리. 바뀐 것 없이 다시 누르면 카드 없이 알린다(13h H2). */
+  /** 이 대화에서 확인받고 누른 [저장](성공했거나 결과를 모름) — 탭 id → 단추 이름·자리. 바뀐 것 없이 다시 누르면 카드에 경고를 붙인다(13h H2 고침 1회). */
   const savedRef = useRef(new Map<string, Set<string>>());
   const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
