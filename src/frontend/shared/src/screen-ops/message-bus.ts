@@ -34,21 +34,25 @@ interface Listening {
   messages: ScreenMessage[];
 }
 
+/** stillValid 가 던지면 답하지 않는다. 오류가 화면의 showMessage 밖으로 나가지 않게 한다. */
+function isValid(l: Listening): boolean {
+  try {
+    return l.stillValid();
+  } catch {
+    return false;
+  }
+}
+
 export function createScreenMessageBus(): ScreenMessageBus {
   const listening = new Set<Listening>();
   return {
     note({ type, text, answer }) {
       if (listening.size === 0) return false;
       const at = Date.now();
-      // 답할 수 있는 듣기 하나를 고른다. until·stillValid 는 지금 본다.
+      // 답할 수 있는 듣기 하나를 고른다. 나중에 들은 쪽부터 본다. until·stillValid 는 지금 본다.
       let answerer: Listening | undefined;
       if (type === "confirm" && answer) {
-        for (const l of listening) {
-          if (l.canAnswer && at <= l.until && l.stillValid()) {
-            answerer = l;
-            break;
-          }
-        }
+        answerer = [...listening].reverse().find((l) => l.canAnswer && at <= l.until && isValid(l));
       }
       for (const l of listening) l.messages.push(l === answerer ? { type, text, at, answered: "yes" } : { type, text, at });
       if (!answerer || !answer) return false;

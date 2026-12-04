@@ -118,6 +118,51 @@ describe("screenMessages 버스", () => {
     expect(h.take()).toHaveLength(1);
   });
 
+  it("stillValid 가 던지면 false 로 보고, 오류는 밖으로 나가지 않는다", async () => {
+    const bus = createScreenMessageBus();
+    const h = listen(bus, {
+      confirm: true,
+      stillValid: () => {
+        throw new Error("탭 없음");
+      },
+    });
+    const answer = vi.fn();
+    expect(bus.note({ type: "confirm", text: "저장하시겠습니까?", answer })).toBe(false);
+    await tick();
+    expect(answer).not.toHaveBeenCalled();
+    expect(h.take()).toHaveLength(1);
+  });
+
+  it("onConfirm 이 없는 확인 창에는 답하지 않는다", async () => {
+    const bus = createScreenMessageBus();
+    const h = listen(bus, { confirm: true });
+    expect(bus.note({ type: "confirm", text: "저장하시겠습니까?" })).toBe(false);
+    const answer = vi.fn();
+    // 답할 권한은 남아 있다.
+    expect(bus.note({ type: "confirm", text: "저장하시겠습니까?", answer })).toBe(true);
+    await tick();
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(h.take().map((m) => m.answered)).toEqual([undefined, "yes"]);
+  });
+
+  it("답할 수 있는 듣기가 둘이면 나중에 들은 쪽이 답한다", async () => {
+    const bus = createScreenMessageBus();
+    const older = listen(bus, { confirm: true });
+    const newer = listen(bus, { confirm: true });
+    const answer = vi.fn();
+    expect(bus.note({ type: "confirm", text: "삭제하시겠습니까?", answer })).toBe(true);
+    await tick();
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(newer.take()[0].answered).toBe("yes");
+    expect(older.take()[0].answered).toBeUndefined();
+    // 앞 듣기는 아직 답할 수 있다.
+    const next = vi.fn();
+    expect(bus.note({ type: "confirm", text: "한 번 더?", answer: next })).toBe(true);
+    await tick();
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(older.take()[1].answered).toBe("yes");
+  });
+
   it("screenMessages 는 globalThis 에 하나다", () => {
     expect((globalThis as Record<string, unknown>).__dkOasisScreenMessages__).toBe(screenMessages);
   });
