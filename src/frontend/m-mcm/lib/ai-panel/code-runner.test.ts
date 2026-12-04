@@ -685,6 +685,9 @@ describe("단추 누르기", () => {
     trees: [],
   };
 
+  /** 「컬럼 상세」 자리 단추에 그 제목의 폼(form)이 묶인다 — 세션 규칙(제목이 자리와 같은 폼)을 흉내 낸다. */
+  const bindDetail = (h: ReturnType<typeof harness>) => h.session.boundForms.mockImplementation(({ place }) => (place === "컬럼 상세" ? ["form"] : []));
+
   it("press_direct_does_not_ask: 바로 누르는 단추는 묻지 않고 누른다", async () => {
     const h = harness(async (call) => call("press", ["조회"]));
     const r = await runScreenCode("x", h.deps);
@@ -1552,6 +1555,7 @@ describe("단추 누르기", () => {
       return call("press", ["저장"]);
     });
     h.session.describe.mockImplementation(() => (h.log.includes("commit:1") ? detail : null));
+    bindDetail(h);
     const commit = h.session.commit.getMockImplementation();
     h.session.commit.mockImplementationOnce(() => {
       const out = commit?.() ?? { applied: [], skipped: [] };
@@ -1817,6 +1821,27 @@ describe("단추 누르기", () => {
     expect(r2.done).toBe("칸 1개 넣음(저장 안 됨) · [저장 실행] 누름");
   });
 
+  it("unbound_form_no_saved_claim: 누른 [저장] 에 묶이지 않은 폼은 저장 뒤 고친 것이 없어 보여도(다시 불러옴) 저장됐다고 하지 않는다(최종 검토 2 G5)", async () => {
+    const formDesc = { gridId: "form", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "이름", label: "이름", editable: true, value: "", type: "text" as const }] };
+    const make = (bound: string[]) => {
+      const h = harness(async (call) => (await call("fillCell", ["form", "입력", "이름", "시험"]), call("press", ["저장"])), { buttons: [button("저장", "confirm", "목록")] });
+      h.session.describe.mockImplementation(() => ({ ...detail, forms: [formDesc] }));
+      h.session.boundForms.mockImplementation(() => bound);
+      const commit = h.session.commit.getMockImplementation();
+      h.session.commit.mockImplementation(() => {
+        const out = commit?.() ?? { applied: [], skipped: [] };
+        return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "입력", column: "이름" })) };
+      });
+      return h;
+    };
+    const r = await runScreenCode("x", make([]).deps);
+    expect(r.content).toContain("칸 1개를 바꿨습니다(저장 안 됨).");
+    expect(r.done).toBe("칸 1개 넣음(저장 안 됨) · [저장] 누름");
+    // 묶인 폼이면 저장됐다고 한다.
+    const ok = await runScreenCode("x", make(["form"]).deps);
+    expect(ok.done).toBe("칸 1개 넣음(저장됨) · [저장] 누름");
+  });
+
   it("header_save_bound_by_session: 머리 [저장] 이 성공하고 상세 폼이 사라지면 「저장됨」 — 묶인 폼은 세션의 markClean 규칙으로 고른다(13h 고침 1회 #2)", async () => {
     let open = true;
     const formDesc = { gridId: "form", title: "상세 정보", key: "입력", canNew: false, edited: true, fields: [{ key: "이름", label: "이름", editable: true, value: "", type: "text" }] };
@@ -1862,8 +1887,9 @@ describe("단추 누르기", () => {
     expect(r2.done).toBe("칸 1개 넣음(저장됨) · [저장] 누름");
   });
 
-  /** 넣은 칸을 폼(form)이 받았다고 돌려준다. */
+  /** 넣은 칸을 폼(form)이 받았다고 돌려준다. 그 폼은 「컬럼 상세」 자리 단추에 묶인다. */
   const commitsToForm = (h: ReturnType<typeof harness>) => {
+    bindDetail(h);
     const commit = h.session.commit.getMockImplementation();
     h.session.commit.mockImplementation(() => {
       const out = commit?.() ?? { applied: [], skipped: [] };

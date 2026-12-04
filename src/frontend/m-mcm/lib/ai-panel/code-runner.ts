@@ -849,11 +849,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const savedClaim = (label: string, bound: ReadonlySet<string>) => {
     if (!label.includes("저장")) return () => 0;
     // 폼은 묶음마다 본다 — 다른 폼이 고친 채라고 이 폼 칸을 「저장 안 됨」 이라 하지 않는다(13h H3c, #35b).
-    // 남은 폼은 고친 것이 없을 때, 사라진 폼(닫힌 창)은 누른 단추에 묶인 폼일 때만 저장됐다고 한다.
+    // 누른 단추에 묶인 폼만 — 남은 폼은 고친 것이 없을 때, 사라진 폼(닫힌 창)은 그대로 저장됐다고 한다.
+    // 묶이지 않은 폼은 다시 불러와 깨끗해 보여도 이 단추가 저장한 것이 아니다(최종 검토 2 G5).
     const forms = session.describe()?.forms ?? [];
     const formClean = (gridId: string) => {
       const f = forms.find((x) => x.gridId === gridId);
-      return f ? !f.edited : bound.has(gridId);
+      return bound.has(gridId) && (!f || !f.edited);
     };
     const gridClean = (gridId: string) => {
       try {
