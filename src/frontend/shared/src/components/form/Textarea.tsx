@@ -3,6 +3,7 @@
 import { useId, type TextareaHTMLAttributes } from "react";
 import { Textarea as MantineTextarea } from "@mantine/core";
 import clsx from "clsx";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export interface TextareaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange"> {
   value?: string | number;
@@ -30,6 +31,16 @@ export function Textarea({
   const errorId = `${textareaId}-error`;
   const resolvedAriaInvalid = externalAriaInvalid ?? !!error;
   const resolvedAriaDescribedBy = externalAriaDescribedBy ?? (error ? errorId : undefined);
+
+  useScreenControl({
+    el: textareaId,
+    value: String(value ?? ""),
+    ownLabel: rest["aria-label"] ?? placeholder,
+    hint: placeholder,
+    locked: disabled || readOnly || !onChange,
+    maxLength: rest.maxLength,
+    set: (text) => onChange?.(text),
+  });
 
   return (
     <MantineTextarea

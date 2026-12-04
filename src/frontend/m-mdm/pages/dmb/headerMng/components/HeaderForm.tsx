@@ -5,6 +5,7 @@
  * 인코딩·패딩은 EAI 가 소유한다 — 이 헤더를 표준 헤더로 쓰는 EAI 행을 함께 저장한다. EAI 가 없는 헤더(시스템 구간 헤더 등)는
  * 전문의 EAI 인코딩을 따른다.
  */
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { Input, Select } from "@dk-oasis/shared/form";
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
@@ -50,8 +51,10 @@ export function HeaderForm({ draft, versions, selectedVer, onSelectVersion, lega
             <div style={{ display: "flex", gap: "var(--spacing-sm)", alignItems: "center", flexWrap: "wrap" }}>
               <span>{draft.layoutId ?? "(신규)"}</span>
               {versions.length > 0 ? (
-                <Select data-testid="header-ver-select" aria-label="버전" value={normVer(selectedVer) ?? ""} options={versionOptions(versions)}
-                  onChange={(v) => v && onSelectVersion(v)} />
+                <ScreenFillOff>
+                  <Select data-testid="header-ver-select" aria-label="버전" value={normVer(selectedVer) ?? ""} options={versionOptions(versions)}
+                    onChange={(v) => v && onSelectVersion(v)} />
+                </ScreenFillOff>
               ) : (
                 <span style={hint}>저장하면 v1.000 DRAFT 가 생깁니다</span>
               )}

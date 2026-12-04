@@ -41,13 +41,14 @@ final class LlmJson {
         return MAPPER.convertValue(node, MAP);
     }
 
-    /** JSON 문자열(OpenAI function.arguments) → Map. 깨진 값이면 빈 Map. */
-    static Map<String, Object> parseObject(String json) {
+    /** JSON 문자열(OpenAI function.arguments) → Map. 빈 값이면 빈 Map, 깨졌거나 객체가 아니면 null. */
+    static Map<String, Object> parseObjectOrNull(String json) {
         if (json == null || json.isBlank()) return Map.of();
         try {
-            return toMap(MAPPER.readTree(json));
+            JsonNode node = MAPPER.readTree(json);
+            return node.isObject() ? toMap(node) : null;
         } catch (JsonProcessingException e) {
-            return Map.of();
+            return null;
         }
     }
 

@@ -7,6 +7,7 @@
  * - [전체 보기] 는 누르면 `onShowAll` 만 부른다. 상한 없는 재조회는 화면이 한다.
  * - 스타일은 컴포넌트가 직접 넣는다(포털이 원격 모듈의 CSS 파일을 싣지 않는다 — Part B §18-3).
  */
+import { useScreenLimited } from "../../screen-ops/hooks";
 import { Button } from "../form/Button";
 
 export interface GridLimitNoticeProps {
@@ -52,7 +53,10 @@ export function GridLimitNotice({
   disabled,
   testId = "grid-limit-notice",
 }: GridLimitNoticeProps) {
-  if (totalCount == null || shownCount >= totalCount) return null;
+  const limited = totalCount != null && shownCount < totalCount;
+  // 화면 조작(AI 채팅창 등)이 「일부만 조회됨」을 알게 한다.
+  useScreenLimited(limited);
+  if (!limited) return null;
   const text = gridLimitNoticeText(shownCount, totalCount);
   return (
     <>

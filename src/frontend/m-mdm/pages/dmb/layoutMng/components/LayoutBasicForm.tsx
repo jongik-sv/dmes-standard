@@ -4,6 +4,7 @@
  * 전문 기본 속성(TSK-05-02 design.md §2, D-144 3단계) — 레이아웃 ID·버전 선택, 시각 T, 전문 이름*, EAI, 송신*·수신* 시스템, 총 길이 계산값.
  * 버전 선택·시각 T 는 보기 대상을 고르는 칸이라 읽기 전용이어도 쓸 수 있다(읽기 중에도 끄지 않는다).
  */
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { DateTimePicker, Input, Select } from "@dk-oasis/shared/form";
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
@@ -48,8 +49,10 @@ export function LayoutBasicForm({
             <div style={{ display: "flex", gap: "var(--spacing-sm)", alignItems: "center", flexWrap: "wrap" }}>
               <span>{draft.layoutId ?? "(신규)"}</span>
               {versions.length > 0 ? (
-                <Select data-testid="layout-ver-select" aria-label="버전" value={normVer(selectedVer) ?? ""} options={versionOptions(versions)}
-                  onChange={(v) => v && onSelectVersion(v)} />
+                <ScreenFillOff>
+                  <Select data-testid="layout-ver-select" aria-label="버전" value={normVer(selectedVer) ?? ""} options={versionOptions(versions)}
+                    onChange={(v) => v && onSelectVersion(v)} />
+                </ScreenFillOff>
               ) : (
                 <span style={hint}>저장하면 v1.000 DRAFT 가 생깁니다</span>
               )}
@@ -63,8 +66,10 @@ export function LayoutBasicForm({
           </th>
           <td style={DETAIL_VALUE_CELL}>
             <div style={{ display: "flex", gap: "var(--spacing-sm)", alignItems: "center", flexWrap: "wrap" }}>
-              <DateTimePicker data-testid="layout-asof" aria-label="시각 T" value={asOf ?? ""} placeholder="지금"
-                onChange={(v) => onAsOfChange(v || null)} />
+              <ScreenFillOff>
+                <DateTimePicker data-testid="layout-asof" aria-label="시각 T" value={asOf ?? ""} placeholder="지금"
+                  onChange={(v) => onAsOfChange(v || null)} />
+              </ScreenFillOff>
               <span style={hint}>시각 T 의 헤더 버전으로 총 길이·샘플·내보내기를 합성합니다(비우면 지금)</span>
             </div>
           </td>

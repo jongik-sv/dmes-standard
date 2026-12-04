@@ -19,6 +19,7 @@ import org.springframework.web.client.RestClientResponseException;
  *       (최신 모델은 둘 다 400 — 기본 자동 도구 선택을 쓴다).</li>
  *   <li>도구 반복 중 assistant 차례는 받은 {@code content} 배열을 그대로 되돌려 준다(thinking 블록을 지우면 다음 요청이 거절된다).
  *       도구 결과는 한 user 메시지 안의 {@code tool_result} 블록들로 보낸다.</li>
+ *   <li>그림이 붙은 질문만 content 를 블록 배열({@code text}, {@code image} base64)로 보낸다. 없으면 글자 그대로.</li>
  * </ul>
  * 오류·시간 초과는 {@link LlmException}(HTTP 상태·오류 종류만). 키·프롬프트는 예외·로그에 넣지 않는다.
  */
@@ -125,7 +126,18 @@ public class AnthropicLlmClient implements LlmClient {
             }
             default -> {
                 msg.put("role", "user");
-                msg.put("content", m.text());
+                if (m.images().isEmpty()) {
+                    msg.put("content", m.text());
+                } else {
+                    ArrayNode content = msg.putArray("content");
+                    if (!m.text().isEmpty()) content.addObject().put("type", "text").put("text", m.text());
+                    for (LlmImage image : m.images()) {
+                        ObjectNode source = content.addObject().put("type", "image").putObject("source");
+                        source.put("type", "base64");
+                        source.put("media_type", image.mediaType());
+                        source.put("data", image.base64());
+                    }
+                }
             }
         }
         return msg;

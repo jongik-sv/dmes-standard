@@ -13,9 +13,13 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmConnectException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmImage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTool;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmToolResult;
 import com.dongkuk.dmes.mcm.widget.chat.llm.OpenAiCompatibleLlmClient;
@@ -182,5 +186,134 @@ class OpenAiCompatibleLlmClientTest {
                     .hasMessageNotContaining("sk-secret-key");
         }
         server.verify();
+    }
+
+    // ── 옵션·깨진 인자·중립 설정(설계 2026-12-03-ai-chat-panel §7) ──
+
+    private static final String OK_BODY =
+            "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}";
+
+    @Test
+    @DisplayName("옵션이 없거나 thinking 이 null 이면 chat_template_kwargs 를 보내지 않고, 값이 있으면 enable_thinking 으로 보낸다")
+    void thinkingOptionIsSentOnlyWhenGiven() {
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.chat_template_kwargs.enable_thinking").value(false))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.chat_template_kwargs.enable_thinking").value(true))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        OpenAiCompatibleLlmClient client = new OpenAiCompatibleLlmClient(builder, props("k"));
+        List<LlmMessage> q = List.of(LlmMessage.user("q"));
+
+        client.chat("s", q, List.of());
+        client.chat("s", q, List.of(), null);
+        client.chat("s", q, List.of(), new LlmOptions(null));
+        client.chat("s", q, List.of(), new LlmOptions(false));
+        client.chat("s", q, List.of(), new LlmOptions(true));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("깨진 arguments 는 원문을 invalidArguments 에 남기고, 다시 보낼 때는 {} 이다. 빈 글·객체는 정상")
+    void brokenArgumentsAreMarked() {
+        server.expect(requestTo(URL))
+                .andRespond(withSuccess("""
+                        {"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
+                           {"id":"a","type":"function","function":{"name":"run_code","arguments":"{\\"code\\": \\"return 1"}},
+                           {"id":"b","type":"function","function":{"name":"run_code","arguments":"[1]"}},
+                           {"id":"c","type":"function","function":{"name":"run_code","arguments":[1]}},
+                           {"id":"d","type":"function","function":{"name":"run_code","arguments":""}},
+                           {"id":"e","type":"function","function":{"name":"run_code","arguments":{"code":"return 1"}}},
+                           {"id":"f","type":"function","function":{"name":"run_code","arguments":"{\\"code\\":\\"return 1\\"}"}}]},
+                          "finish_reason":"tool_calls"}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[1].tool_calls[0].function.arguments").value("{}"))
+                .andExpect(jsonPath("$.messages[1].tool_calls[5].function.arguments").value("{\"code\":\"return 1\"}"))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        OpenAiCompatibleLlmClient client = new OpenAiCompatibleLlmClient(builder, props("k"));
+
+        LlmReply reply = client.chat("", List.of(LlmMessage.user("q")), List.of());
+
+        assertThat(reply.toolCalls().get(0).invalidArguments()).isEqualTo("{\"code\": \"return 1");
+        assertThat(reply.toolCalls().get(0).input()).isEmpty();
+        assertThat(reply.toolCalls().get(1).invalidArguments()).isEqualTo("[1]");
+        assertThat(reply.toolCalls().get(2).invalidArguments()).isEqualTo("[1]");
+        assertThat(reply.toolCalls().get(3).invalidArguments()).isNull();
+        assertThat(reply.toolCalls().get(4).invalidArguments()).isNull();
+        assertThat(reply.toolCalls().get(4).input()).containsEntry("code", "return 1");
+        assertThat(reply.toolCalls().get(5).invalidArguments()).isNull();
+
+        client.chat("", List.of(LlmMessage.user("q"), LlmMessage.assistantReply(reply)), List.of());
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("중립 설정으로 만들면 같은 요청을 보내고, 설정 toString 은 키를 보이지 않는다")
+    void neutralSettings() {
+        OpenAiCompatibleLlmClient.Settings settings = new OpenAiCompatibleLlmClient.Settings(
+                "http://ollama.local:11434/v1/", " qwen3:14b ", "sk-local", 4096);
+        server.expect(requestTo(URL))
+                .andExpect(header("Authorization", "Bearer sk-local"))
+                .andExpect(jsonPath("$.model").value("qwen3:14b"))
+                .andExpect(jsonPath("$.max_tokens").value(4096))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        assertThat(new OpenAiCompatibleLlmClient(builder, settings).chat("", List.of(LlmMessage.user("q")), List.of()).text())
+                .isEqualTo("ok");
+        assertThat(settings.toString()).doesNotContain("sk-local").contains("(설정됨)");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("읽기 시간 초과만 LlmTimeoutException, 연결 시간 초과는 LlmConnectException")
+    void readTimeoutIsDistinguished() {
+        server.expect(requestTo(URL)).andRespond(withException(new SocketTimeoutException("Read timed out")));
+        server.expect(requestTo(URL)).andRespond(withException(new java.net.http.HttpTimeoutException("request timed out")));
+        server.expect(requestTo(URL)).andRespond(withException(new java.net.http.HttpConnectTimeoutException("connect")));
+        OpenAiCompatibleLlmClient client = new OpenAiCompatibleLlmClient(builder, props("k"));
+
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> client.chat("s", List.of(LlmMessage.user("q")), List.of()))
+                    .isInstanceOf(LlmTimeoutException.class);
+        }
+        assertThatThrownBy(() -> client.chat("s", List.of(LlmMessage.user("q")), List.of()))
+                .isExactlyInstanceOf(LlmConnectException.class);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("그림이 붙은 질문만 content 조각(글 먼저, image_url data URL)으로 보내고 나머지는 글자 그대로다")
+    void sendsImageParts() {
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content").value("앞 질문"))
+                .andExpect(jsonPath("$.messages[1].content").value("앞 답"))
+                .andExpect(jsonPath("$.messages[2].role").value("user"))
+                .andExpect(jsonPath("$.messages[2].content.length()").value(3))
+                .andExpect(jsonPath("$.messages[2].content[0].type").value("text"))
+                .andExpect(jsonPath("$.messages[2].content[0].text").value("이 오류는?"))
+                .andExpect(jsonPath("$.messages[2].content[1].type").value("image_url"))
+                .andExpect(jsonPath("$.messages[2].content[1].image_url.url").value("data:image/png;base64,QUJD"))
+                .andExpect(jsonPath("$.messages[2].content[2].image_url.url").value("data:image/jpeg;base64,REVG"))
+                .andRespond(withSuccess("{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}",
+                        MediaType.APPLICATION_JSON));
+
+        new OpenAiCompatibleLlmClient(builder, props("k")).chat("", List.of(LlmMessage.user("앞 질문"), LlmMessage.assistant("앞 답"),
+                LlmMessage.user("이 오류는?", List.of(new LlmImage("image/png", "QUJD"), new LlmImage("image/jpeg", "REVG")))), List.of());
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("그림이 든 요청이 실패해도 예외에 그림 내용이 없다")
+    void errorHidesImage() {
+        server.expect(requestTo(URL)).andRespond(withServerError());
+        assertThatThrownBy(() -> new OpenAiCompatibleLlmClient(builder, props("k"))
+                .chat("", List.of(LlmMessage.user("q", List.of(new LlmImage("image/png", "QUJDREVGRw==")))), List.of()))
+                .isInstanceOf(LlmException.class)
+                .hasMessageNotContaining("QUJDREVGRw");
     }
 }

@@ -43,6 +43,7 @@ import { selectedCellsText } from "./grid-copy";
 import { useGridSelection } from "./useGridSelection";
 import { useGridRowDropZones } from "./useGridRowDropZones";
 import { useGridScreenContext } from "./useGridScreenContext";
+import { useGridScreenOps } from "./useGridScreenOps";
 import { useGridEditing, useGridRowClass } from "./useGridEditing";
 import { useGridAutoSize } from "./useGridAutoSize";
 import { useGridCarry } from "./useGridCarry";
@@ -399,6 +400,30 @@ function AgDataGridInner({
 
   // 화면 문맥 자동 게시(useGridScreenContext.ts) — 선택 행(없으면 포커스 행)을 도구 창 위젯에 넘긴다. 아래 이벤트 처리기에 덧붙이며, 끄면(false) 이벤트 배선이 예전과 같다.
   const screenCtx = useGridScreenContext({ gridRef, containerRef, enabled: publishScreenContext, acceptApply: acceptScreenApply });
+  const gridControlsRef = useRef<GridPanelGridControls>({});
+  // 화면 조작 등록(useGridScreenOps.ts) — 도우미(AI 채팅창)가 행을 읽고 값을 넣는 손잡이. 구독·상태가 없어 렌더를 늘리지 않는다.
+  const recordScreenOpsEdit = useGridScreenOps({
+    gridRef,
+    containerRef,
+    gridId,
+    title: title ?? gridPanelRegistry?.getTitle,
+    columns,
+    data,
+    rowKey,
+    loading,
+    acceptValues: acceptScreenApply,
+    mdm,
+    applyColumns: (state) => {
+      const handle = personalizeHandleRef.current;
+      if (!handle.enabled) return false;
+      handle.apply(state);
+      return true;
+    },
+    getControls: () => (settingsMenu ? gridControlsRef.current : null),
+    getLocked: () => personalizeHandleRef.current.locked,
+    getPaged: () => gridPanelRegistry?.isServerPaged?.() ?? false,
+    openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
+  });
   const onSelectionChangedWithCtx = useCallback(
     (event: SelectionChangedEvent) => {
       handleSelectionChanged(event);
@@ -417,10 +442,11 @@ function AgDataGridInner({
   );
   const onCellValueChangedWithCtx = useCallback(
     (event: CellValueChangedEvent) => {
+      recordScreenOpsEdit(event);
       handleCellValueChanged(event);
-      screenCtx.onDataChange();
+      if (publishScreenContext) screenCtx.onDataChange();
     },
-    [handleCellValueChanged, screenCtx]
+    [handleCellValueChanged, screenCtx, recordScreenOpsEdit, publishScreenContext]
   );
 
   // 컬럼 개인화(gridId·personalize) — 복원·자동 저장·열 정의 재주입 뒤 재적용. 결과(handle)는 컬럼 설정 창(C3)이 쓴다.
@@ -602,6 +628,7 @@ function AgDataGridInner({
   // GridPanel 에 올리는 명령 = 기본 명령 + 걸러 보기 명령. 머리글 줄 설정 아이콘(overlay, header={false})에는 filter={true} 의 걸러 보기만 보인다(filter 생략의 걸러 보기는 머리줄이 있는 그리드 전용).
   // 스스로 머리줄을 그리는 그리드의 머리줄 메뉴·검색 칸은 이 gridControls 전체를 쓴다.
   const gridControls = useMemo<GridPanelGridControls>(() => ({ ...gridFilter.controls, ...baseControls }), [gridFilter.controls, baseControls]);
+  gridControlsRef.current = gridControls;
   const overlayControls = useMemo<GridPanelGridControls>(() => ({ ...gridFilter.overlayControls, ...baseControls }), [gridFilter.overlayControls, baseControls]);
   // 이 그리드가 GridPanel 설정 메뉴의 대상이면 아래 줄 [엑셀] 단추를 뺀다(메뉴가 엑셀을 맡는다). 한 패널에 그리드가 여럿이면 대상이 아닌 그리드는 단추를 그대로 둔다.
   // 페인트 전에 등록해야 대상이 된 그리드의 아래 줄 [엑셀] 단추가 첫 프레임에 보였다 사라지지 않는다.
@@ -731,6 +758,22 @@ function AgDataGridInner({
     onRowClick,
   });
 
+  /** 행을 눌렀을 때 커서를 옮기고 화면에 알린다. */
+  const notifyRowClick = useCallback(
+    (rowData: Record<string, unknown>, event: Event) => {
+      const tempId = rowData[GRID_TEMP_ID_FIELD];
+      const rowId = typeof tempId === "string" && tempId ? tempId : String(rowData[rowKey] ?? "");
+      // 자체 관리 모드면 클릭이 커서를 옮긴다 — 화면이 `highlightedRowKey` 를 넘기면 그쪽이 소유라 건드리지 않는다.
+      if (!cursorControlled && rowId) setOwnCursorKey(rowId);
+      if (typeof tempId === "string" && tempId) {
+        onRowClick?.({ ...rowData, [rowKey]: tempId }, event as never);
+      } else {
+        onRowClick?.(rowData, event as never);
+      }
+    },
+    [onRowClick, rowKey, cursorControlled]
+  );
+
   const handleRowClicked = useCallback(
     (event: RowClickedEvent) => {
       // 행 클릭 시 컨테이너로 focus 이동 → 이후 ArrowUp/Down 키보드 네비게이션이 동작.
@@ -742,19 +785,9 @@ function AgDataGridInner({
       }
 
       applyRowClickSelection(event);
-
-      const rowData = event.data;
-      const tempId = rowData[GRID_TEMP_ID_FIELD];
-      const rowId = typeof tempId === "string" && tempId ? tempId : String(rowData[rowKey] ?? "");
-      // 자체 관리 모드면 클릭이 커서를 옮긴다 — 화면이 `highlightedRowKey` 를 넘기면 그쪽이 소유라 건드리지 않는다.
-      if (!cursorControlled && rowId) setOwnCursorKey(rowId);
-      if (typeof tempId === "string" && tempId) {
-        onRowClick?.({ ...rowData, [rowKey]: tempId }, event.event!);
-      } else {
-        onRowClick?.(rowData, event.event!);
-      }
+      notifyRowClick(event.data, event.event!);
     },
-    [onRowClick, rowKey, applyRowClickSelection, cursorControlled]
+    [notifyRowClick, applyRowClickSelection]
   );
 
   const sortedData = useMemo(() => {
@@ -942,7 +975,7 @@ function AgDataGridInner({
         onCellKeyDown={handleCellKeyDown}
         onCellEditingStopped={handleCellEditingStopped}
         onSelectionChanged={publishScreenContext ? onSelectionChangedWithCtx : handleSelectionChanged}
-        onCellValueChanged={publishScreenContext ? onCellValueChangedWithCtx : handleCellValueChanged}
+        onCellValueChanged={onCellValueChangedWithCtx}
         singleClickEdit={singleClickEdit}
         suppressClickEdit={false}
         stopEditingWhenCellsLoseFocus={stopEditingWhenCellsLoseFocus}

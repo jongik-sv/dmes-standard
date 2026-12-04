@@ -51,6 +51,9 @@ UI(폼·모달·메시지·탭·트리·레이아웃·portal-shell·로그인 �
 | `@dk-oasis/shared/token-chip-input`           | SHOULD                 | 콤마로 잇는 코드 목록을 칩으로 편집·토큰 함수 | §18              |
 | `@dk-oasis/shared/toggle-chip-group`          | SHOULD                 | 켜고 끄는 칩 묶음(기준 대비 더함·뺌 표시, 모두·없음 같은 프리셋) | §18              |
 | `@dk-oasis/shared/sort-toggle`                | SHOULD                 | 목록 정렬 기준(ID·이름 등)·방향(오름·내림) 단추 묶음 | §18              |
+| `@dk-oasis/shared/chat-panel`                | OPTIONAL               | 도우미 채팅창(대화·진행·확인·되돌리기) | §18              |
+| `@dk-oasis/shared/screen-ops`                | OPTIONAL               | 화면 조작 등록소(화면은 `ScreenFillOff`·`useScreenLimited`·`useFormScreenOps` 만) | §18              |
+| `@dk-oasis/shared/code-sandbox`              | OPTIONAL               | 믿지 않는 코드 격리 실행(화면 모듈은 쓰지 않음) | §18              |
 | `@dk-oasis/shared/dashboard`                  | SHOULD                 | 대시보드 격자·카드·KPI 타일·추이 선  | §18              |
 | `@dk-oasis/shared/tour`                       | SHOULD                 | 처음 둘러보기 말풍선 안내(단계별 강조·다시 보지 않기 값 전달) | §18              |
 | `@dk-oasis/shared/tabs`                       | SHOULD                 | 영역 안 밑줄형 탭 머리줄(본문 전환은 화면) | —                |
@@ -562,5 +565,6 @@ import { useGfnMessage } from "@dk-oasis/shared/message-provider";
 3. **의존성**: 새 라이브러리는 라이선스(MIT·Apache 등)를 확인한 뒤 shared `dependencies` 에 넣는다. 화면 패키지에는 같은 라이브러리를 직접 두지 않고, `pnpm why <라이브러리>` 로 한 벌만 설치됐는지 확인한다.
 4. **노출**: `shared/tsup.config.ts` 의 `entry`, `shared/package.json` 의 `exports`, 본 문서 §1 허용 목록 표에 새 서브패스를 넣는다.
 5. **시험**: 컴포넌트 단위 시험은 `shared/tests/unit/` 에 둔다. 화면에 붙여 보는 통합 시험은 화면 패키지에 둔다.
-6. **문서**: `mantine-aggrid-ui` 스킬의 `references/components/<이름>.md` 를 쓰고 색인을 갱신한다(스킬 §4 의 0번 절차).
-7. **빌드·검증**: shared 를 `.d.ts` 를 켠 채 build 한 뒤, 쓰는 화면 패키지의 lint·build·test 를 돌린다.
+6. **AI 도우미**: 입력 부품이면 `useScreenControl` 로 자기를 올린다. 화면마다 따로 잇지 않는다.
+7. **문서**: `mantine-aggrid-ui` 스킬의 `references/components/<이름>.md` 를 쓰고 색인을 갱신한다(스킬 §4 의 0번 절차).
+8. **빌드·검증**: shared 를 `.d.ts` 를 켠 채 build 한 뒤, 쓰는 화면 패키지의 lint·build·test 를 돌린다.

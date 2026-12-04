@@ -5,8 +5,9 @@
  * Mantine SegmentedControl 래퍼다. 선택된 칸은 주 색(dmes) 채움 + 흰 글자, 크기는 표준 xs(26px).
  * 선택지를 모두 펼쳐 보이는 단일 선택이라는 점은 Radio 와 같다. 폼 입력 항목이면 Radio, 보기·필터 전환이면 이것을 쓴다.
  */
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 import { SegmentedControl as MantineSegmentedControl } from "@mantine/core";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export type SegmentedControlOption = string | { value: string; label: string; disabled?: boolean };
 
@@ -44,8 +45,20 @@ export function SegmentedControl({
   testId,
 }: SegmentedControlProps) {
   const data = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
+  const rootRef = useRef<HTMLDivElement>(null);
+  useScreenControl({
+    el: () => rootRef.current,
+    type: "select",
+    value,
+    ownLabel: ariaLabel,
+    options: () => data.filter((o) => !("disabled" in o && o.disabled)),
+    locked: disabled || !onChange,
+    set: (text) => onChange?.(text),
+  });
+
   return (
     <MantineSegmentedControl
+      ref={rootRef}
       data={data}
       value={value}
       onChange={(v) => onChange?.(v)}

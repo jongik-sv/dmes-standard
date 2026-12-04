@@ -68,6 +68,12 @@
 
 - [화면 문맥 (screen-context · usePublishScreenContext · useScreenContext · useScreenApplyHandler · useScreenApply)](screen-context.md): 업무 화면이 가진 값(그리드 선택 행·폼 입력값)을 업무 화면 위 도구 창(위젯 도크)의 위젯이 자동으로 받고, 반대로 위젯이 계산한 값을 업무 화면에 넣을 때 쓰는 공통 통로다. 탭마다 한 건을 보관하고 도크에는 활성 탭의 것만 보인다.
 
+## 도우미 — 채팅창·화면 조작·격리 실행 (`chat-panel`, `screen-ops`, `code-sandbox`)
+
+- [ChatPanel](chat-panel.md): 도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각 선택)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
+- [화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)](screen-ops.md): 업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓴다.
+- [code-sandbox (runInSandbox)](code-sandbox.md): 믿지 않는 JavaScript 를 격리된 자리에서 실행한다(`runInSandbox`). 코드는 `sandbox="allow-scripts"` iframe 안 blob Worker 에서 돌고, 밖으로는 허용한 이름의 함수만 부른다.
+
 ## 위젯 도크·떠 있는 창·탭 분리 창·분리 상태 이어받기 (`@dk-oasis/shared/portal-shell`)
 
 - [위젯 도크 (PortalShell widgetDock · WidgetDockLayer · DockToolsMenu · useWidgetDock)](widget-dock.md): 포털 머리 「도구」 버튼으로 `floatable` 위젯(계산기·단위 변환·메모)을 업무 화면 위 떠 있는 창으로 띄울 때 쓴다. 창은 여러 개·이동·크기 조절·접기(아이콘)가 되고, 탭을 바꿔도 남으며 사용자별로 저장한다. 화면(m-*)은 이 부품을 직접 쓰지 않는다 — 포털 호스트가 `PortalShell` 에 `widgetDock` 을 넘기면 셸이 그린다.

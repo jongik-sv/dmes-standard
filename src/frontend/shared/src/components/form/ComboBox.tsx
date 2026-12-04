@@ -3,6 +3,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Select } from "@mantine/core";
 import clsx from "clsx";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export interface ComboBoxProps {
   /** 원본 데이터 배열 (string[] 또는 object[]) */
@@ -127,6 +128,17 @@ export const ComboBox = memo(function ComboBox({
 
   const resolvedAriaInvalid = ariaInvalid ?? !!error;
   const resolvedAriaDescribedBy = mergeDescribedBy(ariaDescribedBy, error ? errorId : undefined);
+
+  useScreenControl({
+    el: comboId,
+    type: "select",
+    value: value || "",
+    ownLabel: ariaLabel ?? placeholder,
+    hint: placeholder,
+    options: () => [{ value: "", label: "" }, ...options.filter((o) => o.value !== "")],
+    locked: disabled || readOnly || !onChange,
+    set: (text) => onChange?.(text, options.find((o) => o.value === text)?.raw),
+  });
 
   return (
     <Select

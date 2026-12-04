@@ -1,0 +1,317 @@
+/** @vitest-environment happy-dom */
+
+// SearchArea·AgDataGrid·GridLimitNotice 가 화면 조작 등록소(screen-ops)에 스스로 올라오는지.
+import { act, createElement, useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MantineProvider } from "@mantine/core";
+import { AgDataGrid } from "../../src/components/grid/AgDataGrid";
+import { GridLimitNotice } from "../../src/components/grid/GridLimitNotice";
+import { GridPanel } from "../../src/components/grid/GridPanel";
+import { SearchArea, SearchField } from "../../src/layout";
+import { subscribeSearch } from "../../src/layout/search-history-bus";
+import { TabPageContext } from "../../src/portal-shell/tab-page-context";
+import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+const TAB = { pageId: "mls:lsi/x", serviceId: "", tabId: "t1" };
+let container: HTMLDivElement;
+let root: Root;
+
+const settle = (ms = 60) =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
+
+async function render(node: ReactNode, tab = TAB) {
+  await act(async () => {
+    root.render(createElement(MantineProvider, null, createElement(TabPageContext.Provider, { value: tab }, node)));
+  });
+  await settle();
+}
+
+const session = () => createScreenSession(() => screenOpsStore.get("t1"));
+/** 실제처럼 갱신이 기다리는 중에도 반영되게 act 밖에서 돌린다(async act 는 끝날 때까지 갱신을 미룬다). */
+const during = async <T,>(p: () => Promise<T>): Promise<T> => {
+  const g = globalThis as Record<string, unknown>;
+  g.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    return await p();
+  } finally {
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+};
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+describe("SearchArea 등록", () => {
+  const searched = vi.fn();
+  let renders = 0;
+
+  function Screen() {
+    renders += 1;
+    const [f, setF] = useState({ from: "2026-11-01", to: "", knd: "", pick: "p", off: "" });
+    const set = (k: string) => (v: string) => setF((p) => ({ ...p, [k]: v }));
+    return createElement(
+      SearchArea,
+      { onSearch: () => searched(f) } as never,
+      createElement(SearchField, { label: "처리일", defaultKey: "fromDt", type: "date", value: f.from, onChange: set("from") }),
+      createElement(SearchField, { label: "~", type: "date", value: f.to, onChange: set("to") }),
+      createElement(SearchField, { label: "구분", name: "KND", type: "select", options: [{ value: "", label: "전체" }, { value: "S", label: "도료" }], value: f.knd, onChange: set("knd") }),
+      createElement(SearchField, { label: "찾기", name: "PICK", value: f.pick, onChange: set("pick") }, createElement("input", { value: f.pick, readOnly: true })),
+      createElement(SearchField, { label: "막음", name: "OFF", value: f.off, onChange: set("off"), disabled: true }),
+      createElement(SearchField, { label: "키 없음", value: "", onChange: () => {} }),
+    );
+  }
+
+  beforeEach(() => {
+    searched.mockReset();
+    renders = 0;
+  });
+
+  it("칸·선택지·값을 낸다. 직접 그린 칸과 막은 칸은 넣을 수 없다", async () => {
+    await render(createElement(Screen));
+    const d = session().describe();
+    expect(d?.canSearch).toBe(true);
+    expect(d?.conditions.map((c) => [c.key, c.valueType, c.settable, c.value])).toEqual([
+      ["fromDt", "date", true, "2026-11-01"],
+      ["fromDt~to", "date", true, ""],
+      ["KND", "select", true, ""],
+      ["PICK", "text", false, "p"],
+      ["OFF", "text", false, ""],
+    ]);
+    expect(d?.conditions[2].options).toEqual([{ value: "", label: "전체" }, { value: "S", label: "도료" }]);
+  });
+
+  it("값을 넣은 뒤의 조건으로 조회하고 조회 이벤트도 낸다", async () => {
+    await render(createElement(Screen));
+    const heard = vi.fn();
+    const off = subscribeSearch(TAB.pageId, heard);
+    const s = session();
+    await during(() => s.setCond({ "fromDt~to": "2026-11-30", KND: "S" }));
+    const r = await during(() => s.search());
+    off();
+    expect(searched).toHaveBeenCalledTimes(1);
+    expect(searched).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-11-01", to: "2026-11-30", knd: "S" }));
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(r.state).toBe("변화 없음");
+  });
+
+  it("등록이 화면을 다시 그리지 않고 언마운트하면 내려간다", async () => {
+    await render(createElement(Screen));
+    const n = renders;
+    session().describe();
+    await settle();
+    expect(renders).toBe(n);
+    await render(null);
+    expect(screenOpsStore.get("t1")).toBeNull();
+  });
+
+  it("포털 밖과 대화 상자 안은 올리지 않는다", async () => {
+    await render(createElement(Screen), { pageId: "", serviceId: "", tabId: undefined } as never);
+    expect(screenOpsStore.get("")).toBeNull();
+    await render(createElement("div", { role: "dialog", key: "d" }, createElement(Screen)));
+    expect(screenOpsStore.get("t1")).toBeNull();
+  });
+});
+
+describe("AgDataGrid 등록", () => {
+  const COLUMNS = [
+    { key: "name", header: "이름" },
+    { key: "g", header: "묶음", children: [{ key: "qty", header: "수량", type: "number", cellEditor: "number", editable: true }, { key: "tp", header: "구분", editable: true, cellEditor: "select", cellEditorValues: ["A", "B"], cellEditorValueLabels: { A: "가", B: "나" } }] },
+    { key: "memo", header: "메모", editable: (row: Record<string, unknown>) => row.id !== 3 },
+    { key: "secret", header: "숨김", hide: true, editable: true },
+  ];
+  const changed = vi.fn();
+
+  function Grid({ accept = true, initial, loading = false, ...rest }: { accept?: boolean; initial?: Record<string, unknown>[]; loading?: boolean; [k: string]: unknown }) {
+    const [rows, setRows] = useState<Record<string, unknown>[]>(
+      initial ?? [
+        { id: 1, name: "가", qty: 3, tp: "A", memo: null, secret: "s", fn: () => 1 },
+        { id: 2, name: "나", qty: 5, tp: "B", memo: "x", secret: "s" },
+        { id: 3, name: "다", qty: 7, tp: "A", memo: "", secret: "s" },
+      ],
+    );
+    return createElement(AgDataGrid, {
+      columns: COLUMNS,
+      data: rows,
+      loading,
+      title: "목록",
+      height: "auto",
+      acceptScreenApply: accept,
+      pinnedBottomRows: [{ id: "합계", qty: 15 }],
+      onCellValueChanged: (e: { rowKey: string | number; field: string; newValue: unknown }) => {
+        changed(e.rowKey, e.field, e.newValue);
+        setRows((p) => p.map((r) => (r.id === e.rowKey ? { ...r, [e.field]: e.newValue } : r)));
+      },
+      ...rest,
+    } as never);
+  }
+
+  beforeEach(() => changed.mockReset());
+
+  it("보이는 열과 행만 낸다(숨은 열·합계 행·함수 값 제외)", async () => {
+    await render(createElement(Grid));
+    const d = session().describe();
+    expect(d?.grids).toHaveLength(1);
+    expect(d?.grids[0]).toMatchObject({ gridId: "main", title: "목록", rowKey: "id", rowCount: 3, canFill: true });
+    expect(d?.grids[0].columns).toEqual([
+      { key: "name", label: "이름", type: undefined, editable: false, options: undefined, meaning: undefined },
+      { key: "qty", label: "수량", type: "number", editable: true, options: undefined, meaning: undefined },
+      { key: "tp", label: "구분", type: undefined, editable: true, options: [{ value: "A", label: "가" }, { value: "B", label: "나" }], meaning: undefined },
+      { key: "memo", label: "메모", type: undefined, editable: true, options: undefined, meaning: undefined },
+    ]);
+    expect((await session().rows("main")).rows[0]).toEqual({ id: 1, name: "가", qty: 3, tp: "A", memo: null });
+  });
+
+  it("행을 눌러 여는 목록만 openRow 가 되고, 체크·필터로 숨은 행은 건드리지 않는다", async () => {
+    await render(createElement(Grid));
+    await expect(session().openRow("main", "2")).rejects.toThrow("여는 목록이 아닙니다");
+    const clicked = vi.fn();
+    const picked = vi.fn();
+    await render(createElement(Grid, { onRowClick: clicked, selectable: true, rowClickCheck: true, onRowSelect: picked }));
+    await during(() => session().openRow("main", "2"));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(clicked.mock.calls[0][0]).toMatchObject({ id: 2, name: "나" });
+    expect(picked).not.toHaveBeenCalled();
+    await expect(session().openRow("main", "9")).rejects.toThrow("없는 행");
+  });
+
+  it("값을 넣으면 사람이 고친 것과 같은 길을 탄다. 되돌리면 고친 칸이 0", async () => {
+    await render(createElement(Grid));
+    const s = session();
+    s.fillCell("main", 1, "memo", "확인");
+    s.fillCell("main", "2", "qty", "12");
+    s.fillCell("main", 2, "tp", "가");
+    let out: ReturnType<typeof s.commit> | undefined;
+    await act(async () => {
+      out = s.commit();
+    });
+    await settle();
+    expect(out?.skipped).toEqual([]);
+    expect(out?.applied.map((c) => [c.rowKey, c.column, c.columnLabel, c.before, c.after])).toEqual([
+      ["1", "memo", "메모", null, "확인"],
+      ["2", "qty", "수량", 5, 12],
+      ["2", "tp", "구분", "B", "A"],
+    ]);
+    expect(changed.mock.calls).toEqual([
+      [1, "memo", "확인"],
+      [2, "qty", 12],
+      [2, "tp", "A"],
+    ]);
+    expect(s.editedCount()).toBe(3);
+    expect((await s.rows()).rows[0].__edited).toEqual(["memo"]);
+    await act(async () => {
+      expect(s.undo(out?.applied ?? [])).toEqual({ undone: 3, left: [] });
+    });
+    await settle();
+    expect(s.editedCount()).toBe(0);
+  });
+
+  it("정렬하고 정렬을 없앤다. 바뀐 순서의 행과 정렬을 낸다", async () => {
+    await render(createElement(Grid));
+    const s = session();
+    expect(await during(() => s.sort("main", [{ column: "tp", dir: "asc" }, { column: "qty", dir: "desc" }]))).toEqual({
+      columns: ["name", "qty", "tp", "memo"],
+      sort: [{ column: "qty", dir: "desc" }, { column: "tp", dir: "asc" }],
+    });
+    expect((await s.rows()).rows.map((r) => r.id)).toEqual([3, 1, 2]);
+    expect(s.describe()?.grids[0].columns.map((c) => c.sort)).toEqual([undefined, "desc", "asc", undefined]);
+    expect((await during(() => s.sort("main", []))).sort).toEqual([]);
+    expect((await s.rows()).rows.map((r) => r.id)).toEqual([1, 2, 3]);
+    await expect(s.sort("main", [{ column: "secret" }])).rejects.toThrow("숨긴 열");
+    await expect(s.sort("main", [{ column: "qty", dir: "up" }])).rejects.toThrow("dir");
+    await render(createElement(Grid, { sortable: false }));
+    await expect(session().sort("main", [{ column: "qty" }])).rejects.toThrow("정렬할 수 없는");
+  });
+
+  it("열을 옮긴다. 번호 열은 넘지 않고 묶음은 가르지 않는다", async () => {
+    await render(createElement(Grid, { rowNumber: true, rowSelection: "multiple", selectable: true }));
+    const s = session();
+    const move = async (c: unknown, p: unknown) => (await during(() => s.moveColumns("main", c, p))).columns;
+    expect(await move("memo", "first")).toEqual(["memo", "name", "qty", "tp"]);
+    expect(await move(["name"], "last")).toEqual(["memo", "qty", "tp", "name"]);
+    expect(await move(["tp"], { before: "qty" })).toEqual(["memo", "tp", "qty", "name"]);
+    expect(await move(["name", "memo"], { after: "qty" })).toEqual(["tp", "qty", "name", "memo"]);
+    await expect(s.moveColumns("main", ["name"], { after: "tp" })).rejects.toThrow("묶인 열");
+    expect(s.describe()?.grids[0].columns.map((c) => c.key)).toEqual(["tp", "qty", "name", "memo"]);
+    await expect(s.moveColumns("main", ["name"], { after: "name" })).rejects.toThrow("기준");
+    await expect(s.moveColumns("main", ["없음"], "first")).rejects.toThrow("없는 열");
+    await expect(s.moveColumns("main", ["name"], "왼쪽")).rejects.toThrow("자리는");
+  });
+
+  it("못 넣는 칸을 거절한다", async () => {
+    await render(createElement(Grid));
+    const s = session();
+    expect(() => s.fillCell("main", 1, "name", "x")).toThrow("고칠 수 없는");
+    expect(() => s.fillCell("main", 3, "memo", "x")).toThrow("고칠 수 없는");
+    expect(() => s.fillCell("main", 1, "secret", "x")).toThrow("숨긴 열");
+    expect(() => s.fillCell("main", 9, "memo", "x")).toThrow("없는 행");
+    expect(() => s.fillCell("main", "합계", "qty", 1)).toThrow("없는 행");
+    expect(() => s.fillCell("main", 1, "tp", "Z")).toThrow("A(가)");
+    expect(() => s.fillCell("main", 1, "qty", "글자")).toThrow("형식");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("acceptScreenApply 를 켜지 않은 그리드는 값을 받지 않는다", async () => {
+    await render(createElement(Grid, { accept: false }));
+    expect(session().describe()?.grids[0].canFill).toBe(false);
+    expect(() => session().fillCell("main", 1, "memo", "x")).toThrow("값을 넣을 수 없습니다");
+  });
+
+  it("필터로 숨은 행은 읽지도 고치지도 않는다", async () => {
+    await render(createElement(GridPanel, { title: "패널 제목", count: 3 } as never, createElement(Grid, { title: undefined })));
+    expect(session().describe()?.grids[0].title).toBe("패널 제목");
+    const input = document.querySelector('[data-testid="grid-quick-filter-input"]') as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "나");
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(500);
+    const s = session();
+    expect(await s.rows()).toMatchObject({ hidden: 2, rows: [{ id: 2 }] });
+    expect(s.describe()?.grids[0].rowCount).toBe(1);
+    expect(() => s.fillCell("main", 1, "memo", "x")).toThrow("보이지 않는 행");
+  });
+
+  it("조회가 끝나면(loading 꺼짐) 고친 칸 기록을 지운다", async () => {
+    await render(createElement(Grid, { loading: false }));
+    const s = session();
+    s.fillCell("main", 1, "memo", "a");
+    await act(async () => void s.commit());
+    await settle();
+    expect(s.editedCount()).toBe(1);
+    await render(createElement(Grid, { loading: true }));
+    await render(createElement(Grid, { loading: false }));
+    expect(s.editedCount()).toBe(0);
+  });
+
+  it("탭이 닫히면 내려가고 대화 상자 안은 올리지 않는다", async () => {
+    await render(createElement(Grid));
+    await render(null);
+    expect(screenOpsStore.get("t1")).toBeNull();
+    await render(createElement("div", { role: "dialog", key: "d" }, createElement(Grid)));
+    expect(screenOpsStore.get("t1")).toBeNull();
+  });
+});
+
+describe("GridLimitNotice", () => {
+  it("일부만 보이는 동안 limited", async () => {
+    const notice = (shownCount: number) => createElement(GridLimitNotice, { shownCount, totalCount: 10, onShowAll: () => {} });
+    await render(notice(5));
+    expect(screenOpsStore.get("t1")?.limited).toBe(true);
+    await render(notice(10));
+    expect(screenOpsStore.get("t1")).toBeNull();
+  });
+});

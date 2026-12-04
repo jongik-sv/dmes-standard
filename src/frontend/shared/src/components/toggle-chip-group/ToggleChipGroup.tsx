@@ -8,7 +8,8 @@
  * - `presets` 는 칩 뒤에 붙는 일괄 선택 단추(모두·없음 같은 것)다. 사용 안 함(`disabled`) 옵션은 일괄 선택으로도 바뀌지 않는다. 문구와 고르는 규칙은 화면이 정한다.
  * - 스타일은 컴포넌트가 직접 넣는다(Part B §18-3). 색·간격은 공통 토큰만 쓴다.
  */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 import { applyPreset, chipDiffState, toggleValue } from "./chip-state";
 
 export interface ToggleChipOption {
@@ -80,12 +81,25 @@ export function ToggleChipGroup({
   options, value, onChange, baseValue, readOnly = false, size = "sm", presets, diffTitles, "aria-label": ariaLabel, className, testId = "toggle-chip-group",
 }: ToggleChipGroupProps) {
   const order = options.map((o) => o.value);
+  const rootRef = useRef<HTMLSpanElement>(null);
+  useScreenControl({
+    el: () => rootRef.current,
+    type: "multi",
+    value: value.join(","),
+    ownLabel: ariaLabel,
+    options: () => options.filter((o) => !o.disabled || value.includes(o.value)).map((o) => ({ value: o.value, label: typeof o.label === "string" ? o.label : o.value })),
+    locked: readOnly,
+    set: (text) => {
+      const picked = new Set(text.split(","));
+      onChange(options.filter((o) => (o.disabled ? value.includes(o.value) : picked.has(o.value))).map((o) => o.value));
+    },
+  });
   const added = diffTitles?.added ?? "추가됨";
   const removed = diffTitles?.removed ?? "빠짐";
   return (
     <>
       <ToggleChipGroupStyle />
-      <span className={className ? `cm-tcg ${className}` : "cm-tcg"} role="group" aria-label={ariaLabel} data-size={size} data-testid={testId}>
+      <span ref={rootRef} className={className ? `cm-tcg ${className}` : "cm-tcg"} role="group" aria-label={ariaLabel} data-size={size} data-testid={testId}>
         {options.map((o) => {
           const state = chipDiffState(o.value, value, baseValue);
           const tip = [o.title, state === "added" ? added : state === "removed" ? removed : ""].filter(Boolean).join(" · ");

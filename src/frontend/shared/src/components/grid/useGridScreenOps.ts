@@ -1,0 +1,340 @@
+"use client";
+
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type RefObject } from "react";
+import type { AgGridReact } from "ag-grid-react";
+import type { CellValueChangedEvent, Column, ColumnState, GridApi, IRowNode } from "ag-grid-community";
+import { useTabPage } from "../../portal-shell/tab-page-context";
+import { screenOpsKey } from "../../screen-ops/hooks";
+import { sameCellValue } from "../../screen-ops/session";
+import { screenOpsStore } from "../../screen-ops/store";
+import type { ScreenArrangeResult, ScreenColumn, ScreenGridHandle } from "../../screen-ops/types";
+import type { GridPanelGridControls } from "./grid-panel-context";
+import { createGridScreenMenu } from "./grid-screen-menu";
+import { GRID_TEMP_ID_FIELD } from "./GridPanel";
+import { columnCaption, type useGridMdm } from "./grid-mdm";
+import { readCellText, selectOptionsOf } from "./grid-cell-text";
+import type { GridColumn } from "./grid-types";
+
+export interface UseGridScreenOpsOptions {
+  gridRef: RefObject<AgGridReact | null>;
+  containerRef: RefObject<HTMLElement | null>;
+  gridId: string | undefined;
+  /** 그리드 이름 — 글자 또는 글자를 주는 함수(GridPanel 제목). 글자가 아니면 빈 이름. */
+  title: unknown;
+  columns: GridColumn[];
+  data: Record<string, unknown>[];
+  rowKey: string;
+  loading: boolean;
+  /** 밖에서 값을 넣을 수 있는가(prop `acceptScreenApply`). */
+  acceptValues: boolean;
+  mdm: ReturnType<typeof useGridMdm>;
+  /** 열 상태를 개인화에 적용한다(사람이 바꾼 것처럼 저장). 개인화가 꺼져 있으면 false — 그리드에 바로 적용한다. */
+  applyColumns: (state: ColumnState[]) => boolean;
+  /** 설정 메뉴 명령. 설정 메뉴가 없는 그리드는 null. */
+  getControls: () => GridPanelGridControls | null;
+  /** 숨길 수 없는 열. */
+  getLocked: () => ReadonlySet<string>;
+  /** 쪽으로 나눠 받는 목록인가. */
+  getPaged: () => boolean;
+  /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
+  openRow?: (row: Record<string, unknown>) => void;
+}
+
+/** 숨기지 않은 잎 열. */
+function leafColumns(columns: GridColumn[], out: GridColumn[] = []): GridColumn[] {
+  for (const c of columns) {
+    if (c.children && c.children.length > 0) leafColumns(c.children, out);
+    else if (!c.hide) out.push(c);
+  }
+  return out;
+}
+
+/** 격리 실행 자리로 넘길 수 있는 값만 남긴다. */
+function plainValue(v: unknown): unknown {
+  if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString();
+  if (Array.isArray(v)) return v.map(plainValue);
+  return undefined;
+}
+
+function optionsOf(c: GridColumn): ScreenColumn["options"] {
+  const labels = c.cellEditorValueLabels;
+  const values = c.cellEditorValues ?? (labels ? Object.keys(labels) : undefined);
+  return values?.map((value) => ({ value, label: labels?.[value] ?? value }));
+}
+
+/**
+ * AgDataGrid 를 화면 조작 등록소(screen-ops)에 올린다. 포털 탭 밖과 대화 상자 안은 올리지 않는다. 상태·구독이 없어 렌더를 일으키지 않는다.
+ * 행은 지금 보이는 것(그리드 필터 적용, 고정 행 제외)만 낸다. 값 넣기는 `acceptValues` 이고 보이는 행·보이는 열·편집 가능한 칸일 때만
+ * `setDataValue` 로 한다 — 사용자가 칸을 고친 것과 같은 `cellValueChanged` 경로가 그대로 돈다.
+ * 돌려주는 함수는 칸이 바뀔 때마다 부른다(저장 전에 고친 칸을 세려고 처음 값을 적는다).
+ */
+export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellValueChangedEvent) => void {
+  const { gridRef, containerRef, data, loading } = opts;
+  const { tabId, pageId } = useTabPage();
+  const owner = useId();
+  const key = screenOpsKey(tabId, pageId);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const versionRef = useRef(0);
+  /** 행 id → (열 → 처음 값). */
+  const originalsRef = useRef(new Map<string, Map<string, unknown>>());
+
+  useLayoutEffect(() => {
+    versionRef.current += 1;
+  }, [data]);
+
+  // 조회가 끝났다(loading 이 꺼짐) — 새로 받은 행이므로 고친 칸 기록을 지운다.
+  const wasLoadingRef = useRef(loading);
+  useLayoutEffect(() => {
+    if (wasLoadingRef.current && !loading) originalsRef.current.clear();
+    wasLoadingRef.current = loading;
+  }, [loading]);
+
+  const recordEdit = useCallback((event: CellValueChangedEvent) => {
+    const field = event.colDef.field;
+    const id = event.node.id;
+    if (!field || id == null || event.node.rowPinned) return;
+    let cells = originalsRef.current.get(id);
+    if (!cells) originalsRef.current.set(id, (cells = new Map()));
+    if (!cells.has(field)) cells.set(field, event.oldValue);
+    else if (sameCellValue(cells.get(field), event.newValue)) cells.delete(field);
+    if (cells.size === 0) originalsRef.current.delete(id);
+  }, []);
+
+  useEffect(() => {
+    if (!key || containerRef.current?.closest('[role="dialog"]')) return undefined;
+    const api = (): GridApi | null => {
+      const a = gridRef.current?.api;
+      return a && !a.isDestroyed() ? a : null;
+    };
+    const columnOf = (a: GridApi, field: string): Column | null =>
+      (a.getColumns() ?? []).find((c) => c.getColDef().field === field && c.isVisible()) ?? null;
+    /** 지금 보이는 행. */
+    const nodeOf = (a: GridApi, rowKey: string): IRowNode | null => {
+      const node = a.getRowNode(rowKey);
+      return node?.data && !node.rowPinned && node.displayed && node.rowIndex != null ? node : null;
+    };
+    const editedFields = (node: IRowNode): string[] => {
+      const cells = node.id == null ? undefined : originalsRef.current.get(node.id);
+      if (!cells) return [];
+      const row = node.data as Record<string, unknown>;
+      return [...cells].filter(([f, before]) => !sameCellValue(before, row[f])).map(([f]) => f);
+    };
+    const fail = (reason: string): ScreenArrangeResult => ({ ok: false, reason });
+    const applyState = (a: GridApi, state: ColumnState[]) => {
+      if (!optsRef.current.applyColumns(state)) a.applyColumnState({ state, applyOrder: true });
+    };
+    const menu = createGridScreenMenu({
+      api,
+      controls: () => optsRef.current.getControls() ?? {},
+      locked: () => optsRef.current.getLocked(),
+      paged: () => optsRef.current.getPaged(),
+      applyState,
+    });
+    const handle: ScreenGridHandle = {
+      get menu() {
+        return optsRef.current.getControls() ? menu : undefined;
+      },
+      get gridId() {
+        return optsRef.current.gridId ?? "main";
+      },
+      get rowKey() {
+        return optsRef.current.rowKey;
+      },
+      title() {
+        const t = optsRef.current.title;
+        const v: unknown = typeof t === "function" ? (t as () => unknown)() : t;
+        return typeof v === "string" ? v : "";
+      },
+      columns() {
+        const { columns, mdm } = optsRef.current;
+        const shown = new Map<string, { at: number; sort: "asc" | "desc" | undefined; pinned: "left" | "right" | undefined }>();
+        (api()?.getAllDisplayedColumns() ?? []).forEach((c, at) => {
+          const field = c.getColDef().field;
+          const sort = c.getSort();
+          if (field) shown.set(field, { at, sort: sort === "asc" || sort === "desc" ? sort : undefined, pinned: c.getPinned() === "left" ? "left" : c.getPinned() === "right" ? "right" : undefined });
+        });
+        const at = (c: GridColumn) => shown.get(c.key)?.at ?? Number.MAX_SAFE_INTEGER;
+        const ordered = leafColumns(columns).sort((x, y) => at(x) - at(y));
+        return ordered.map((c) => {
+          const info = mdm?.infoByKey.get(c.key)?.column;
+          const meaning = info?.description;
+          return {
+            key: c.key,
+            label: columnCaption(c, mdm) || c.key,
+            type: c.type,
+            editable: typeof c.editable === "function" ? true : !!c.editable,
+            options: optionsOf(c),
+            sort: shown.get(c.key)?.sort,
+            hidden: shown.size > 0 && !shown.has(c.key) ? true : undefined,
+            pinned: shown.get(c.key)?.pinned,
+            meaning: typeof meaning === "string" && meaning && !meaning.includes("<") ? meaning.slice(0, 200) : undefined,
+          };
+        });
+      },
+      rows() {
+        const a = api();
+        if (!a) return { rows: [], hidden: 0 };
+        const fields = leafColumns(optsRef.current.columns).map((c) => c.key);
+        const { rowKey } = optsRef.current;
+        if (!fields.includes(rowKey)) fields.push(rowKey);
+        const rows: Record<string, unknown>[] = [];
+        let total = 0;
+        a.forEachNode((n) => {
+          if (n.data) total += 1;
+        });
+        a.forEachNodeAfterFilterAndSort((node) => {
+          const src = node.data as Record<string, unknown> | undefined;
+          if (!src) return;
+          const out: Record<string, unknown> = {};
+          for (const f of fields) {
+            const v = plainValue(src[f]);
+            if (v !== undefined) out[f] = v;
+          }
+          // 아직 키가 없는 새 행 등 — 값을 넣을 때 쓸 행 이름을 따로 준다.
+          if (node.id != null && (src[GRID_TEMP_ID_FIELD] || String(src[rowKey] ?? "") !== node.id)) out.__key = node.id;
+          const edited = editedFields(node);
+          if (edited.length > 0) out.__edited = edited;
+          rows.push(out);
+        });
+        return { rows, hidden: total - rows.length };
+      },
+      rowCount() {
+        const a = api();
+        if (!a) return 0;
+        let n = 0;
+        a.forEachNodeAfterFilter((node) => {
+          if (node.data) n += 1;
+        });
+        return n;
+      },
+      loading: () => optsRef.current.loading,
+      version: () => versionRef.current,
+      editedCount() {
+        const a = api();
+        if (!a) return 0;
+        let n = 0;
+        for (const id of originalsRef.current.keys()) {
+          const node = a.getRowNode(id);
+          if (node?.data) n += editedFields(node).length;
+        }
+        return n;
+      },
+      acceptsValues: () => optsRef.current.acceptValues,
+      checkCell(rowKey, column, value) {
+        const a = api();
+        if (!a) return { ok: false, reason: "목록이 닫혔습니다." };
+        if (!optsRef.current.acceptValues) return { ok: false, reason: "이 목록에는 값을 넣을 수 없습니다." };
+        if (optsRef.current.loading) return { ok: false, reason: "조회 중인 목록입니다." };
+        const node = nodeOf(a, rowKey);
+        if (!node) return { ok: false, reason: "없는 행이거나 지금 보이지 않는 행입니다." };
+        const col = columnOf(a, column);
+        if (!col) {
+          const can = leafColumns(optsRef.current.columns).filter((c) => c.editable);
+          const list = can.slice(0, 30).map((c) => `${c.key}(${columnCaption(c, optsRef.current.mdm) || c.key})`);
+          return { ok: false, reason: `없는 열이거나 숨긴 열입니다. 값을 넣을 수 있는 열: ${list.join(", ") || "없음"}` };
+        }
+        if (!col.isCellEditable(node)) return { ok: false, reason: "고칠 수 없는 칸입니다." };
+        const read = readCellText(a, node, col, value === null || value === "" ? null : String(value));
+        if (!read.ok) {
+          const list = selectOptionsOf(a, node, col);
+          return { ok: false, reason: list ? `고를 수 있는 값: ${list.slice(0, 30).map((o) => `${o.value}${o.label && o.label !== o.value ? `(${o.label})` : ""}`).join(", ")}` : "칸의 형식에 맞지 않는 값입니다." };
+        }
+        const spec = leafColumns(optsRef.current.columns).find((c) => c.key === column);
+        return {
+          ok: true,
+          before: a.getCellValue({ rowNode: node, colKey: col }),
+          after: read.value,
+          columnLabel: spec ? columnCaption(spec, optsRef.current.mdm) || column : column,
+        };
+      },
+      setCell(rowKey, column, value) {
+        const a = api();
+        if (!a || !optsRef.current.acceptValues || optsRef.current.loading) return false;
+        const node = nodeOf(a, rowKey);
+        const col = columnOf(a, column);
+        if (!node || !col || !col.isCellEditable(node)) return false;
+        try {
+          return node.setDataValue(col, value) !== false;
+        } catch {
+          return false;
+        }
+      },
+      getCell(rowKey, column) {
+        const a = api();
+        const node = a?.getRowNode(rowKey);
+        const col = a && columnOf(a, column);
+        return a && node && col ? a.getCellValue({ rowNode: node, colKey: col }) : undefined;
+      },
+      openRow(rowKey) {
+        const { openRow } = optsRef.current;
+        const a = api();
+        if (!a || !openRow) return fail("행을 눌러 여는 목록이 아닙니다.");
+        const node = nodeOf(a, rowKey);
+        if (!node) return fail("없는 행이거나 지금 보이지 않는 행입니다.");
+        a.ensureIndexVisible(node.rowIndex as number);
+        openRow(node.data as Record<string, unknown>);
+        return { ok: true };
+      },
+      setSort(sort) {
+        const a = api();
+        if (!a) return fail("목록이 닫혔습니다.");
+        const order = new Map<string, { dir: "asc" | "desc"; index: number }>();
+        for (const [index, s] of sort.entries()) {
+          const col = columnOf(a, s.column);
+          if (!col) return fail(`없는 열이거나 숨긴 열입니다: ${s.column}.`);
+          if (!col.isSortable()) return fail(`정렬할 수 없는 열입니다: ${s.column}.`);
+          order.set(col.getColId(), { dir: s.dir, index });
+        }
+        applyState(a, a.getColumnState().map(({ colId }) => ({ colId, sort: order.get(colId)?.dir ?? null, sortIndex: order.get(colId)?.index ?? null })));
+        return { ok: true };
+      },
+      moveColumns(keys, place) {
+        const a = api();
+        if (!a) return fail("목록이 닫혔습니다.");
+        const moving: Column[] = [];
+        for (const k of keys) {
+          const col = columnOf(a, k);
+          if (!col) return fail(`없는 열이거나 숨긴 열입니다: ${k}.`);
+          const def = col.getColDef();
+          if (def.suppressMovable || def.lockPosition) return fail(`옮길 수 없는 열입니다: ${k}.`);
+          moving.push(col);
+        }
+        // 고정한 열은 고정한 묶음 안에서만 자리가 바뀐다.
+        const pinned = moving[0].getPinned() ?? null;
+        if (moving.some((c) => (c.getPinned() ?? null) !== pinned)) return fail("왼쪽·오른쪽에 고정한 열과 고정하지 않은 열은 함께 옮길 수 없습니다.");
+        const ids = a.getAllGridColumns();
+        const rest = ids.filter((c) => !moving.includes(c));
+        // 화면이 자리를 잠근 열(번호·선택 칸 등)은 넘지 않는다.
+        const fixed = (c: Column) => !c.getColDef().field || !!c.getColDef().lockPosition || (c.getPinned() ?? null) !== pinned;
+        let index: number;
+        if (place === "first") {
+          index = rest.findIndex((c) => !fixed(c));
+          if (index < 0) index = rest.length;
+        } else if (place === "last") {
+          index = rest.reduce((last, c, i) => (fixed(c) ? last : i + 1), rest.length);
+        } else {
+          const name = "before" in place ? place.before : place.after;
+          const base = columnOf(a, name);
+          if (!base) return fail(`없는 열이거나 숨긴 열입니다: ${name}.`);
+          if ((base.getPinned() ?? null) !== pinned) return fail(`고정 여부가 다른 열 옆에는 놓을 수 없습니다: ${name}.`);
+          index = rest.indexOf(base) + ("after" in place ? 1 : 0);
+        }
+        const before = ids.map((c) => ({ colId: c.getColId() }));
+        const want = [...rest.slice(0, index), ...moving, ...rest.slice(index)].map((c) => c.getColId());
+        // 열 묶음을 가르는 자리는 ag-grid 가 받지 않는다 — 저장하기 전에 확인한다.
+        a.applyColumnState({ state: want.map((colId) => ({ colId })), applyOrder: true });
+        if (a.getAllGridColumns().some((c, i) => c.getColId() !== want[i])) {
+          a.applyColumnState({ state: before, applyOrder: true });
+          return fail("묶인 열을 가르거나 잠긴 자리라서 옮길 수 없습니다.");
+        }
+        optsRef.current.applyColumns(want.map((colId) => ({ colId })));
+        return { ok: true };
+      },
+    };
+    return screenOpsStore.registerGrid(key, owner, handle);
+  }, [key, owner, gridRef, containerRef]);
+
+  return recordEdit;
+}

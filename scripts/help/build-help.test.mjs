@@ -1,0 +1,226 @@
+// 생성기·검사 시험 — 작은 저장소를 임시 폴더에 만들어 돌린다.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { buildHelp } from './build-help.mjs';
+
+const SCRIPT = fileURLToPath(new URL('./build-help.mjs', import.meta.url));
+const FE = 'src/frontend';
+const BE = 'src/backend/mdm';
+
+const userMd = (over = {}, body = '# 룰 화면\n\n## 쓰는 법\n\n[저장]을 누릅니다.\n\n### 자세히\n\n글\n') => {
+  const fm = { 화면: 'mdm:dme/ruleEdit', 이름: '룰 화면', 설명: '룰을 고칩니다', '찾는 말': '[의사결정표, 조건]', '다음 화면': '[ruleMng]', '아닌 때': '\n  - {일: "새로 만들기", 화면: ruleMng}', 낱말: '{무관: "조건 없는 칸(-)"}', '시험 질문': '\n  - {질문: "고치려면?", 절: "쓰는 법"}', ...over };
+  return `---\n${Object.entries(fm).filter(([, v]) => v !== null).map(([k, v]) => (v.startsWith('\n') ? `${k}:${v}` : `${k}: ${v}`)).join('\n')}\n---\n${body}`;
+};
+const ruleMng = userMd({ 화면: 'mdm:dme/ruleMng', 이름: '룰', '다음 화면': null, '아닌 때': null, 낱말: null });
+const itMd = '---\n이름: 룰 화면 개발\n설명: 개발 안내\n---\n# 룰 화면 개발\n\n## 구조\n\n글\n';
+
+const BASE = {
+  [`${FE}/m-mcm/page-components/csa/home/page.tsx`]: 'export default function P() { return null; }\n',
+  [`${FE}/m-mcm/scripts/generate-page-registry.mjs`]: 'const X = [{ dir: path.resolve(ROOT, "..", "m-mdm", "pages") }];\n',
+  [`${FE}/m-mcm/app/portal/module-config.ts`]: 'const S = {\n  "anl/logViewer": () =>\n    Promise.all([import("@dk-oasis/m-analog/pages/anl/logViewer")]),\n};\n',
+  [`${FE}/m-analog/pages/anl/logViewer.tsx`]: 'export default 1;\n',
+  [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: 'import { save } from "./api";\nimport { views } from "../../../src/shared-api";\nexport default function P() { return "저장"; }\n',
+  [`${FE}/m-mdm/pages/dme/ruleEdit/api.ts`]: [
+    '// 주석의 /api/mdm/oasis/ghost/save 는 세지 않는다',
+    'const SERVICE = "ruleEdit";',
+    'const BASE = `/api/mdm/oasis/${SERVICE}`;',
+    'async function call(action: string) { return fetch(`${BASE}/${action}`); }',
+    'export const save = () => call("save");',
+    'export const other = () => fetch("/api/mdm/oasis/otherSvc/list");',
+  ].join('\n'),
+  [`${FE}/m-mdm/src/shared-api.ts`]: 'const A = "/api/mdm/oasis/viewSvc/open";\nexport function views() { return fetch(A); }\nexport function unused() { return fetch("/api/mdm/oasis/unusedSvc/x"); }\n',
+  [`${FE}/m-mdm/pages/dme/ruleMng/page.tsx`]: 'export default 1;\n',
+  [`${FE}/shared/src/a.ts`]: 'export const a = "조회";\n',
+  [`${BE}/api/src/main/resources/services/dme/ruleEdit.bpmn`]:
+    '<bpmn:process id="ruleEdit" isExecutable="true"><bpmn:exclusiveGateway id="actionGateway"/><bpmn:sequenceFlow id="f1" name="save" sourceRef="actionGateway" targetRef="t"/><bpmn:serviceTask id="t" camunda:class="ruleEditService"/></bpmn:process>',
+  [`${BE}/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleEdit/service/RuleEditService.java`]:
+    'package com.dongkuk.dmes.mdm.dme.ruleEdit.service;\nimport com.dongkuk.dmes.mdm.entity.MdmRule;\n// TB_MDM_GHOST\n@Service\npublic class RuleEditService {}\n',
+  [`${BE}/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleEdit/query/Q.java`]: 'class Q { String s = "SELECT 1 FROM TB_MDM_RULE_ROW"; }\n',
+  [`${BE}/lib/src/main/java/com/dongkuk/dmes/mdm/entity/MdmRule.java`]: '@Table(name = "TB_MDM_RULE")\nclass MdmRule {}\n',
+  'scripts/perm/obj-perm.generated.json': '{"ruleEdit":{"btn":["save","search"],"popup":[]}}',
+  'help/screen/mdm/ruleEdit/user.md': userMd(),
+  'help/screen/mdm/ruleEdit/user-more.md': '---\n이름: 연산자\n설명: 연산자 안내\n---\n# 연산자\n\n## 같음\n\n[룰](../ruleMng/user.md#쓰는-법)\n',
+  'help/screen/mdm/ruleEdit/it.md': itMd,
+  'help/screen/mdm/ruleMng/user.md': ruleMng,
+  'help/widget/calc/user.md': '---\n이름: 계산기\n설명: 계산합니다\n찾는 말: [계산]\n---\n# 계산기\n\n## 쓰는 법\n\n글\n',
+  'help/flow/make/user.md': '---\n이름: 룰 만들기\n설명: 룰을 만들고 확정합니다\n찾는 말: [룰 만들기]\n화면들: [ruleMng, ruleEdit]\n---\n# 룰 만들기\n\n## 차례\n\n글\n',
+};
+
+function repo(t, over = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'help-build-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [p, text] of Object.entries({ ...BASE, ...over })) {
+    if (text === null) continue;
+    fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true });
+    fs.writeFileSync(path.join(root, p), text);
+  }
+  return root;
+}
+const read = (root, p) => fs.readFileSync(path.join(root, 'help', p), 'utf8');
+const run = (root, ...args) => spawnSync(process.execPath, [SCRIPT, '--root', root, ...args], { encoding: 'utf8' });
+
+test('정상: 쓰고 나면 --check 가 통과하고, 다시 돌려도 고쳐 쓰지 않는다', (t) => {
+  const root = repo(t);
+  const first = run(root);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(run(root, '--check').status, 0);
+  const at = fs.statSync(path.join(root, 'help/index.md')).mtimeMs;
+  const again = buildHelp({ root });
+  assert.deepEqual([again.fails, again.written, again.removed], [[], [], []]);
+  assert.equal(fs.statSync(path.join(root, 'help/index.md')).mtimeMs, at);
+  for (const p of ['index.md', 'index-it.md', 'screen/mdm/ruleEdit/ai.gen.md', 'screen/mdm/ruleEdit/it.gen.md']) assert.ok(!read(root, p).includes('\r'), p);
+});
+
+test('--check 는 아무것도 쓰지 않는다', (t) => {
+  const root = repo(t);
+  const r = run(root, '--check');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /index\.md: 생성 파일이 없습니다/);
+  assert.ok(!fs.existsSync(path.join(root, 'help/index.md')));
+});
+
+test('카드·목록·it.gen 의 글', (t) => {
+  const root = repo(t);
+  buildHelp({ root });
+  const [head, ...card] = read(root, 'screen/mdm/ruleEdit/ai.gen.md').trimEnd().split('\n');
+  const h = crypto.createHash('sha256');
+  for (const p of ['screen/mdm/ruleEdit/user-more.md', 'screen/mdm/ruleEdit/user.md']) h.update(`${p}\n${read(root, p)}\n`);
+  assert.equal(head, `<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=${h.digest('hex')} -->`);
+  assert.deepEqual(card, [
+    '# 룰 화면 (mdm:dme/ruleEdit)',
+    '하는 일: 룰을 고칩니다',
+    '아닌 때: 새로 만들기 → 룰(ruleMng)',
+    '절:',
+    '- 쓰는 법 → ruleEdit#쓰는-법',
+    '- 자세히 → ruleEdit#자세히',
+    '- 같음 → ruleEdit/user-more#같음',
+    '다음 화면: 룰(ruleMng)',
+    '낱말: 무관 = 조건 없는 칸(-)',
+  ]);
+  assert.match(read(root, 'flow/make/ai.gen.md'), /# 룰 만들기 \(flow:make\)\n.*\n화면 순서: 룰\(ruleMng\) → 룰 화면\(ruleEdit\)/);
+  assert.match(read(root, 'index.md'), /## 마루 MDM\n\n- \[룰 화면\]\(screen\/mdm\/ruleEdit\/user\.md\)\n {2}룰을 고칩니다\n {2}찾는 말: 의사결정표, 조건\n[\s\S]*## 위젯[\s\S]*## 업무 흐름/);
+  assert.match(read(root, 'index-it.md'), /- \[룰 화면 개발\]\(screen\/mdm\/ruleEdit\/it\.md\)/);
+  const it = read(root, 'screen/mdm/ruleEdit/it.gen.md');
+  assert.ok(it.startsWith('<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. -->\n'));
+  for (const s of ['자동으로 찾은 것입니다. 빠진 것이 있을 수 있습니다', '`src/frontend/m-mdm/pages/dme/ruleEdit`', '`/api/mdm/oasis/ruleEdit` — `save`', '`/api/mdm/oasis/otherSvc` — `list`', '`/api/mdm/oasis/viewSvc` — `open`', 'services/dme/ruleEdit.bpmn', '`ruleEditService` — `src/backend/mdm/lib/', '`TB_MDM_RULE`', '`TB_MDM_RULE_ROW`', '단추: `save`, `search`']) assert.ok(it.includes(s), s);
+  for (const s of ['ghost', 'unusedSvc', 'TB_MDM_GHOST']) assert.ok(!it.includes(s), s);
+  assert.ok(!fs.existsSync(path.join(root, 'help/widget/calc/it.gen.md')));
+});
+
+test('module-config.ts 에만 있는 화면도 안다', (t) => {
+  const root = repo(t, { 'help/screen/analog/logViewer/user.md': ruleMng.replace('mdm:dme/ruleMng', 'analog:anl/logViewer') });
+  assert.deepEqual(buildHelp({ root }).fails, []);
+  assert.match(read(root, 'screen/analog/logViewer/it.gen.md'), /m-analog\/pages\/anl\/logViewer\.tsx/);
+});
+
+test('원문이 없어진 생성 파일은 지운다', (t) => {
+  const root = repo(t, { 'help/flow/make/user.md': null, 'help/flow/make/ai.gen.md': 'x\n' });
+  assert.ok(buildHelp({ root, check: true }).fails.some((f) => f.includes('flow/make/ai.gen.md: 원문이 없는')));
+  assert.deepEqual(buildHelp({ root }).removed, ['flow/make/ai.gen.md']);
+});
+
+test('CRLF 로 받은 원문도 같은 생성 파일', (t) => {
+  const root = repo(t);
+  buildHelp({ root });
+  for (const p of ['screen/mdm/ruleEdit/user.md', 'screen/mdm/ruleEdit/ai.gen.md']) fs.writeFileSync(path.join(root, 'help', p), read(root, p).replace(/\n/g, '\r\n'));
+  assert.deepEqual(buildHelp({ root, check: true }).fails, []);
+});
+
+test('카드가 넘치면 깊은 제목 → user-* 문서 한 줄 → 낱말 순으로 줄인다', (t) => {
+  const many = (n, lv) => Array.from({ length: n }, (_, i) => `${lv} 제목 번호 ${i}\n\n글\n`).join('\n');
+  const root = repo(t, {
+    'help/screen/mdm/ruleEdit/user.md': userMd({ 낱말: `{무관: "${'뜻'.repeat(300)}"}` }, `# 룰\n\n## 쓰는 법\n\n${many(20, '###')}`),
+    'help/screen/mdm/ruleEdit/user-more.md': `---\n이름: 연산자\n설명: 안내\n---\n# 연산자\n\n${many(40, '##')}`,
+  });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.ok(card.includes('- 쓰는 법 → ruleEdit#쓰는-법') && card.includes('- 문서 「연산자」 → ruleEdit/user-more'));
+  assert.ok(!card.includes('제목 번호'));
+  const big = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({ 낱말: `{무관: "${'뜻'.repeat(900)}", 확정: "끝"}` }) });
+  assert.ok(buildHelp({ root: big }).warns.some((w) => w.includes('카드에서 낱말 2개')));
+});
+
+// ── 일부러 만든 잘못 ── [이름, 바꿀 파일, 나와야 할 알림]
+const ip = ['10', '1', '2', '3'].join('.');
+const EDIT = 'help/screen/mdm/ruleEdit/user.md';
+const WRONG = [
+  ['끊긴 링크(파일)', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\n[x](../없음/user.md)\n') }, /user\.md:\d+: 링크 .*의 파일이 없습니다/],
+  ['끊긴 링크(절)', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\n[x](user-more.md#없음)\n') }, /링크 user-more\.md#없음 의 절이 없습니다/],
+  ['help 밖 링크', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\n[x](../../../../docs/a.md)\n') }, /help\/ 밖입니다/],
+  ['화면 목록에 없는 화면', { [EDIT]: userMd({ 화면: 'mdm:dme/nope' }) }, /mdm:dme\/nope 가 화면 목록에 없습니다/],
+  ['폴더와 다른 화면', { [EDIT]: userMd({ 화면: 'mdm:dme/ruleMng' }) }, /끝 이름이 폴더\(ruleEdit\)와 다릅니다/],
+  ['폴더와 다른 모듈', { [EDIT]: userMd({ 화면: 'mcm:dme/ruleEdit' }) }, /모듈이 폴더\(mdm\)와 다릅니다/],
+  ['시험 질문의 절 없음', { [EDIT]: userMd({ '시험 질문': '\n  - {질문: "q", 절: "없는 절"}' }) }, /절 「없는 절」이 이 폴더의 문서에 없습니다/],
+  ['화면 없음', { [EDIT]: userMd({ 화면: null }) }, /머리 정보 「화면」 칸이 없습니다/],
+  ['이름 없음', { [EDIT]: userMd({ 이름: null }) }, /머리 정보 「이름」 칸이 없습니다/],
+  ['it 문서의 설명 없음', { 'help/screen/mdm/ruleEdit/it.md': itMd.replace('설명: 개발 안내\n', '') }, /it\.md: 머리 정보 「설명」 칸이 없습니다/],
+  ['머리 정보 자체가 없음', { [EDIT]: '# 룰\n' }, /머리 정보\(--- … ---\)가 없습니다/],
+  ['머리 정보 모양', { [EDIT]: userMd({ 설명: 'a: b' }) }, /머리 정보 \d+째 줄/],
+  ['설명 60자', { [EDIT]: userMd({ 설명: '가'.repeat(61) }) }, /설명이 61자입니다/],
+  ['절 2,000자', { [EDIT]: userMd({}, `# 룰\n\n## 쓰는 법\n\n${'가'.repeat(2001)}\n`) }, /절 「쓰는 법」\(#쓰는-법\)이 \d+자입니다/],
+  ['카드 1,000자', { [EDIT]: userMd({}, `# 룰\n\n## 쓰는 법\n\n${Array.from({ length: 60 }, (_, i) => `## 긴 제목 번호 ${i}`).join('\n\n')}\n`) }, /카드가 \d+자입니다/],
+  ['IP 주소', { [EDIT]: userMd({}, `# 룰\n\n## 쓰는 법\n\n${ip} 로 갑니다\n`) }, /IP 주소를 쓸 수 없습니다/],
+  ['jdbc 주소', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\njdbc:' + 'oracle:thin\n') }, /jdbc: 주소를 쓸 수 없습니다/],
+  ['비밀번호', { 'help/screen/mdm/ruleEdit/it.md': `${itMd}\npassword=${'Abcd1234'}\n` }, /비밀번호·키처럼 보이는 글/],
+  ['내부 주소', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\nhttp://' + 'appserver:8100/\n') }, /내부 주소를 쓸 수 없습니다/],
+  ['다음 화면 없음', { [EDIT]: userMd({ '다음 화면': '[ghostMng]' }) }, /다음 화면 「ghostMng」/],
+  ['아닌 때 화면 없음', { [EDIT]: userMd({ '아닌 때': '\n  - {일: "x", 화면: ghostMng}' }) }, /아닌 때의 화면 「ghostMng」/],
+  ['화면들 없음', { 'help/flow/make/user.md': BASE['help/flow/make/user.md'].replace('ruleEdit]', 'ghostMng]') }, /화면들의 「ghostMng」/],
+  ['위젯의 화면', { 'help/widget/calc/user.md': BASE['help/widget/calc/user.md'].replace('설명:', '화면: mdm:dme/ruleEdit\n설명:') }, /위젯·업무 흐름에는 「화면」을 쓰지 않습니다/],
+  ['틀린 파일 이름', { 'help/screen/mdm/ruleEdit/README.md': '# x\n' }, /자리나 이름이 틀린 파일/],
+];
+for (const [name, over, expected] of WRONG) {
+  test(`잘못: ${name}`, (t) => {
+    const root = repo(t, over);
+    buildHelp({ root }); // 어긋난 생성 파일 말고 이 잘못 하나만 남긴다
+    const r = run(root, '--check');
+    assert.equal(r.status, 1, r.stderr);
+    const lines = r.stderr.split('\n').filter((l) => l.startsWith('실패'));
+    assert.ok(lines.some((l) => expected.test(l)), lines.join('\n'));
+    assert.ok(!lines.some((l) => l.includes('Abcd1234') || l.includes(ip)), '찾은 값을 찍지 않는다');
+  });
+}
+
+test('잘못: 원문만 고치고 생성하지 않음', (t) => {
+  const root = repo(t);
+  buildHelp({ root });
+  fs.appendFileSync(path.join(root, EDIT), '\n덧붙인 글\n');
+  const { fails } = buildHelp({ root, check: true });
+  assert.deepEqual(fails.map((f) => f.split(':')[0]), ['index.md', 'screen/mdm/ruleEdit/ai.gen.md']);
+  // 생성 파일을 손으로 고친 것
+  const root2 = repo(t);
+  buildHelp({ root: root2 });
+  fs.appendFileSync(path.join(root2, 'help/index-it.md'), 'x\n');
+  assert.deepEqual(buildHelp({ root: root2, check: true }).fails.map((f) => f.split(':')[0]), ['index-it.md']);
+});
+
+test('경고: 찾는 말 없음, 화면 소스에 없는 이름, 예외 목록의 긴 절', (t) => {
+  const root = repo(t, {
+    [EDIT]: userMd({ '찾는 말': null }, `# 룰\n\n## 쓰는 법\n\n[저장]과 [조회], 「없는 단추」를 누릅니다. \`[코드]\`\n\n## 긴 절\n\n${'가'.repeat(2001)}\n`),
+    'scripts/help/legacy-long.json': JSON.stringify({ 'screen/mdm/ruleEdit/user.md': ['긴-절', '낡은-절'] }),
+  });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  const all = r.warns.join('\n');
+  assert.match(all, /「찾는 말」이 없습니다/);
+  assert.match(all, /찾지 못한 이름 1개 — 「없는 단추」/);
+  assert.match(all, /예외 목록에 있음/);
+  assert.match(all, /user\.md#낡은-절 는 예외가 필요 없습니다/);
+});
+
+test('legacy-long.json 은 없을 때만 만든다', (t) => {
+  const root = repo(t, { 'scripts/help/legacy-long.json': '{"a":["b"]}' });
+  buildHelp({ root });
+  assert.equal(fs.readFileSync(path.join(root, 'scripts/help/legacy-long.json'), 'utf8'), '{"a":["b"]}');
+});
+
+test('명령줄: 모르는 옵션은 2', () => {
+  assert.throws(() => execFileSync(process.execPath, [SCRIPT, '--nope'], { stdio: 'pipe' }), (e) => e.status === 2);
+});

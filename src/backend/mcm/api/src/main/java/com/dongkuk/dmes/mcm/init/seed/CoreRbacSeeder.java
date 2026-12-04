@@ -164,7 +164,10 @@ public final class CoreRbacSeeder extends SeedSupport {
                 "searchHistory", "searchHistoryDtl",
                 // 2026-11-27 — 옛 화면 3종 새 설계(decompose.md 0.4절). commObjMng 의 searchObjPerm·searchObjMenu,
                 //   commRoleMng 의 searchFolderObj·searchRoleGroups, commPermMng 의 searchPermOne. lov 는 위에 있다.
-                "searchObjPerm", "searchObjMenu", "searchFolderObj", "searchRoleGroups", "searchPermOne"
+                "searchObjPerm", "searchObjMenu", "searchFolderObj", "searchRoleGroups", "searchPermOne",
+                // 2026-12-04 — 도움말(services/roleManagement/helpDoc.bpmn). read = 사용자 문서, readIt = IT 문서.
+                //   이미 시드된 DB 는 ensurePermAllActions 가 덧붙인다.
+                "read", "readIt"
 
                 // ── 업무 모듈을 붙일 때 여기에 해당 모듈의 OASIS action 을 추가한다 ──────────────
                 // 본 목록은 PERM_ALL 의 PERMISSION_ACTION 이며, UserPermCache 가 콤마 분할해 PermKey

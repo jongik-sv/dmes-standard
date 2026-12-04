@@ -15,7 +15,9 @@
 --   OBJ_NO_VALUE              채울 값이 없어 NULL 로 남을 오브젝트 수(SYSADMIN 이 이 화면의 버튼을 못 쓰므로 보충 파일 점검)
 
 WITH CAT AS (
-    SELECT 'auditLog' AS OBJECT_ID, 'period,search' AS BTN_CSV, CAST(NULL AS VARCHAR2(1000 CHAR)) AS POP_CSV FROM DUAL
+    SELECT 'aiPanel' AS OBJECT_ID, 'info,step' AS BTN_CSV, CAST(NULL AS VARCHAR2(1000 CHAR)) AS POP_CSV FROM DUAL
+    UNION ALL
+    SELECT 'auditLog', 'period,search', NULL FROM DUAL
     UNION ALL
     SELECT 'codeCateEdit', 'compare,restore,save,search,validate,view', NULL FROM DUAL
     UNION ALL
@@ -68,6 +70,8 @@ WITH CAT AS (
     SELECT 'erdEdit', 'compare,confirm,copy,delete,execute,handover,import,lock,reg,restore,save,search,unlock,validate,view', NULL FROM DUAL
     UNION ALL
     SELECT 'headerMng', 'confirm,copy,delete,handover,lock,save,search,unlock,view', NULL FROM DUAL
+    UNION ALL
+    SELECT 'helpDoc', 'read,readIt', NULL FROM DUAL
     UNION ALL
     SELECT 'jobSchedMng', 'collectData,cronPreview,delete,get,handlers,history,list,runNow,save,search,setUse', NULL FROM DUAL
     UNION ALL

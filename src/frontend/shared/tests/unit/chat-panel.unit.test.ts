@@ -1,0 +1,302 @@
+/** @vitest-environment happy-dom */
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChatPanel, clampChatPanelWidth, parseChatText, type ChatPanelProps } from "../../src/components/chat-panel";
+import { renderWithMantine, rerender, type Rendered } from "./mantine-test-utils";
+
+let r: Rendered | null = null;
+afterEach(() => {
+  r?.unmount();
+  r = null;
+});
+
+function props(over: Partial<ChatPanelProps> = {}): ChatPanelProps {
+  return { title: "AI 도우미", items: [], width: 380, onWidthChange: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onNew: vi.fn(), onClose: vi.fn(), onUndo: vi.fn(), ...over };
+}
+const show = (p: ChatPanelProps) => {
+  const el = createElement(ChatPanel, p);
+  if (r) rerender(r, el);
+  else r = renderWithMantine(el);
+};
+const tid = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+const input = () => (tid("chat-input")?.matches("textarea") ? tid("chat-input") : document.querySelector("textarea")) as HTMLTextAreaElement;
+const click = (el: Element | null) => act(() => void el?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+function type(text: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input(), text);
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+function key(init: KeyboardEventInit) {
+  const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", ...init });
+  act(() => void input().dispatchEvent(e));
+  return e;
+}
+
+describe("ChatPanel 보내기", () => {
+  it("Enter 로 보내고 칸을 비운다. Shift+Enter·조합 중·빈 글은 보내지 않는다", () => {
+    const p = props();
+    show(p);
+    type("  ");
+    key({});
+    type("안녕");
+    expect(key({ shiftKey: true }).defaultPrevented).toBe(false);
+    key({ isComposing: true });
+    key({ keyCode: 229 } as KeyboardEventInit);
+    expect(p.onSend).not.toHaveBeenCalled();
+    expect(key({}).defaultPrevented).toBe(true);
+    expect(p.onSend).toHaveBeenCalledWith("안녕");
+    expect(input().value).toBe("");
+    expect(input().maxLength).toBe(2000);
+  });
+
+  it("진행 중에는 보내지 않고 쓴 글이 남는다. [멈춤]", () => {
+    const p = props({ busyText: "코드 실행 중" });
+    show(p);
+    type("다음");
+    key({});
+    expect(p.onSend).not.toHaveBeenCalled();
+    expect(input().value).toBe("다음");
+    expect((tid("chat-send") as HTMLButtonElement).disabled).toBe(true);
+    click(tid("chat-stop"));
+    expect(p.onStop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ChatPanel 항목", () => {
+  it("바꾼 값 카드는 5줄만 보이고 펼치고 되돌린다", () => {
+    const changes = Array.from({ length: 7 }, (_, i) => ({ label: `행${i}`, before: "", after: "검토중" }));
+    const p = props({ items: [{ id: "c", kind: "changes", changes }] });
+    show(p);
+    const card = tid("chat-changes")!;
+    expect(card.textContent).toContain("칸 7개를 바꿨습니다");
+    expect(card.querySelectorAll("li")).toHaveLength(5);
+    expect(card.textContent).toContain("행0 (빈값) → 검토중");
+    click([...card.querySelectorAll("button")].find((b) => b.textContent?.includes("2개 더")) ?? null);
+    expect(card.querySelectorAll("li")).toHaveLength(7);
+    click(tid("chat-undo"));
+    expect(p.onUndo).toHaveBeenCalledWith("c");
+    show({ ...p, items: [{ id: "c", kind: "changes", changes, undone: true, note: "6칸을 되돌렸습니다" }] });
+    expect(tid("chat-undo")).toBeNull();
+    expect(tid("chat-changes")!.textContent).toContain("6칸을 되돌렸습니다");
+  });
+
+  it("확인 카드", () => {
+    const onYes = vi.fn();
+    const onNo = vi.fn();
+    show(props({ busyText: "확인 기다리는 중", confirm: { text: "계속할까요?", onYes, onNo } }));
+    const [no, yes] = [...tid("chat-confirm")!.querySelectorAll("button")];
+    click(no);
+    click(yes);
+    expect([onNo.mock.calls.length, onYes.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("[다시] 는 마지막 오류에만", () => {
+    const onRetry = vi.fn();
+    show(props({ onRetry, items: [{ id: "1", kind: "error", text: "a" }, { id: "2", kind: "error", text: "b" }] }));
+    expect(document.querySelectorAll('[data-testid="chat-retry"]')).toHaveLength(1);
+    click(tid("chat-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("답의 HTML·링크·그림은 글자로 보인다", () => {
+    const evil = '<img src=x onerror=alert(1)> [눌러](javascript:alert(1)) ![p](http://a/b.png) <a href="http://a">a</a> **굵게**';
+    show(props({ items: [{ id: "a", kind: "assistant", text: evil }, { id: "u", kind: "user", text: "<b>x</b>" }] }));
+    const list = document.querySelector(".cm-chat__list")!;
+    expect(list.querySelectorAll("img, a, b, script, iframe")).toHaveLength(0);
+    expect(list.textContent).toContain("<img src=x onerror=alert(1)>");
+    expect(list.querySelector("strong")?.textContent).toBe("굵게");
+  });
+
+  it("대화가 없으면 안내를 보이고 [새 대화] 를 막는다. 닫기", () => {
+    const p = props({ emptyText: "무엇을 도와드릴까요?" });
+    show(p);
+    expect(document.querySelector(".cm-chat__empty")?.textContent).toBe("무엇을 도와드릴까요?");
+    expect((tid("chat-new") as HTMLButtonElement).disabled).toBe(true);
+    click(document.querySelector('[aria-label="닫기"]'));
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("[내려받기] 는 onDownload 가 있을 때만 있고 대화가 없으면 막는다", () => {
+    show(props({}));
+    expect(tid("chat-download")).toBeNull();
+    const onDownload = vi.fn();
+    show(props({ onDownload }));
+    expect((tid("chat-download") as HTMLButtonElement).disabled).toBe(true);
+    show(props({ onDownload, items: [{ id: "a", kind: "user", text: "x" }] }));
+    click(tid("chat-download"));
+    expect(onDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it("손잡이를 방향 키로 옮기면 폭이 범위 안에서 바뀐다", () => {
+    const p = props({ width: 630 });
+    show(p);
+    const grip = document.querySelector('[role="separator"]')!;
+    act(() => void grip.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowLeft" })));
+    expect(p.onWidthChange).toHaveBeenCalledWith(640);
+    expect([clampChatPanelWidth(1), clampChatPanelWidth(NaN), clampChatPanelWidth("a"), clampChatPanelWidth(400.4)]).toEqual([320, 380, 380, 400]);
+  });
+});
+
+/** happy-dom 에 없는 DataTransfer 대신 필요한 칸만 흉내 낸다. */
+function fire(type: "paste" | "dragover" | "drop", data: { files?: File[]; text?: string; types?: string[] }) {
+  const e = new Event(type, { bubbles: true, cancelable: true });
+  const transfer = {
+    files: data.files ?? [],
+    types: data.types ?? [...(data.text ? ["text/plain"] : []), ...(data.files ? ["Files"] : [])],
+    getData: (t: string) => (t === "text/plain" ? (data.text ?? "") : ""),
+    dropEffect: "none",
+  };
+  Object.defineProperty(e, type === "paste" ? "clipboardData" : "dataTransfer", { value: transfer });
+  act(() => void input().dispatchEvent(e));
+  return e;
+}
+const png = (name = "image.png") => new File([new Uint8Array([1])], name, { type: "image/png" });
+const DATA_URL = "data:image/png;base64,AA==";
+
+describe("ChatPanel 그림", () => {
+  const images = (over = {}) => ({ max: 3, items: [], onAdd: vi.fn(), onRemove: vi.fn(), ...over });
+
+  it("images 가 없으면 붙여넣기·끌어 놓기를 건드리지 않는다", () => {
+    show(props());
+    expect(fire("paste", { files: [png()] }).defaultPrevented).toBe(false);
+    expect(fire("drop", { files: [png()] }).defaultPrevented).toBe(false);
+    expect(input().placeholder).not.toContain("그림");
+    expect(tid("chat-images")).toBeNull();
+    expect(tid("chat-thinking")).toBeNull();
+  });
+
+  it("그림만 있으면 onAdd, 글이 함께 있거나 글만 있으면 기본 붙여넣기", () => {
+    const im = images();
+    show(props({ images: im }));
+    const a = png();
+    expect(fire("paste", { files: [a] }).defaultPrevented).toBe(true);
+    expect(im.onAdd).toHaveBeenCalledWith([a]);
+    expect(fire("paste", { files: [png()], text: "엑셀 글" }).defaultPrevented).toBe(false);
+    expect(fire("paste", { text: "글" }).defaultPrevented).toBe(false);
+    expect(fire("paste", { files: [new File(["x"], "a.txt", { type: "text/plain" })] }).defaultPrevented).toBe(false);
+    expect(im.onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("파일을 끌어 놓으면 모두 넘긴다. 글 끌기는 그대로", () => {
+    const im = images();
+    show(props({ images: im }));
+    const files = [png(), new File(["x"], "a.pdf", { type: "application/pdf" })];
+    expect(fire("dragover", { files }).defaultPrevented).toBe(true);
+    expect(document.querySelector(".cm-chat__composer")!.getAttribute("data-dropping")).toBe("true");
+    expect(fire("drop", { files }).defaultPrevented).toBe(true);
+    expect(document.querySelector(".cm-chat__composer")!.hasAttribute("data-dropping")).toBe(false);
+    expect(im.onAdd).toHaveBeenCalledWith(files);
+    expect(fire("drop", { text: "글" }).defaultPrevented).toBe(false);
+    expect(im.onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("진행 중에는 받지 않는다 — 끌어 놓은 파일은 브라우저가 열지 못하게만 한다", () => {
+    const im = images({ items: [{ id: "1", url: DATA_URL, name: "가.png" }] });
+    const onChange = vi.fn();
+    show(props({ images: im, thinking: { value: false, onChange }, busyText: "답을 기다리는 중" }));
+    expect(fire("paste", { files: [png()] }).defaultPrevented).toBe(false);
+    expect(fire("drop", { files: [png()] }).defaultPrevented).toBe(true);
+    expect(im.onAdd).not.toHaveBeenCalled();
+    expect((document.querySelector('[aria-label="가.png 빼기"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((tid("chat-thinking") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("작은 그림·빼기·오류를 보이고, 글이 없으면 보내지 않는다", () => {
+    const im = images({ items: [{ id: "1", url: DATA_URL, name: "가.png" }], error: "그림은 3장까지 붙일 수 있습니다" });
+    const p = props({ images: im });
+    show(p);
+    expect(tid("chat-images")!.querySelector("img")!.getAttribute("src")).toBe(DATA_URL);
+    expect(tid("chat-image-error")!.textContent).toBe("그림은 3장까지 붙일 수 있습니다");
+    click(document.querySelector('[aria-label="가.png 빼기"]'));
+    expect(im.onRemove).toHaveBeenCalledWith("1");
+    expect((tid("chat-send") as HTMLButtonElement).disabled).toBe(true);
+    key({});
+    expect(p.onSend).not.toHaveBeenCalled();
+    type("이 오류는?");
+    key({});
+    expect(p.onSend).toHaveBeenCalledWith("이 오류는?");
+  });
+
+  it("질문 안 그림은 data·blob 만 그린다", () => {
+    const list = [
+      { id: "1", url: DATA_URL, name: "a" },
+      { id: "2", url: "blob:http://x/1", name: "b" },
+      { id: "3", url: "http://a/b.png", name: "c" },
+    ];
+    show(props({ items: [{ id: "u", kind: "user", text: "질문", images: list }] }));
+    const imgs = [...document.querySelectorAll(".cm-chat__user img")].map((i) => i.getAttribute("alt"));
+    expect(imgs).toEqual(["a", "b"]);
+    expect(document.querySelector(".cm-chat__user button")).toBeNull();
+  });
+});
+
+describe("ChatPanel 생각·추천 질문·근거", () => {
+  it("생각 단추", () => {
+    const onChange = vi.fn();
+    show(props({ thinking: { value: false, onChange } }));
+    const b = tid("chat-thinking")!;
+    expect([b.textContent, b.getAttribute("aria-pressed"), b.title]).toEqual(["생각", "false", "답하기 전에 더 생각합니다. 답이 늦어집니다"]);
+    click(b);
+    expect(onChange).toHaveBeenCalledWith(true);
+    show(props({ thinking: { value: true, onChange } }));
+    expect(tid("chat-thinking")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("추천 질문은 마지막 답에만 3개까지, 누르면 바로 넘긴다", () => {
+    const onSuggest = vi.fn();
+    const items = [
+      { id: "1", kind: "assistant" as const, text: "가", suggestions: ["옛 질문"] },
+      { id: "2", kind: "user" as const, text: "나" },
+      { id: "3", kind: "assistant" as const, text: "다", suggestions: ["하나", "둘", "셋", "넷"] },
+      { id: "4", kind: "code" as const, text: "x" },
+    ];
+    const p = props({ items, onSuggest });
+    show(p);
+    const chips = [...document.querySelectorAll(".cm-chat__chip")];
+    expect(chips.map((c) => c.textContent)).toEqual(["하나", "둘", "셋"]);
+    click(chips[1]);
+    expect(onSuggest).toHaveBeenCalledWith("둘");
+    expect(p.onSend).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input());
+    show({ ...p, busyText: "답을 기다리는 중" });
+    expect(tid("chat-suggestions")).toBeNull();
+    show({ ...p, items: [...items, { id: "5", kind: "user", text: "새 질문" }, { id: "6", kind: "error", text: "오류" }] });
+    expect(tid("chat-suggestions")).toBeNull();
+    show({ ...p, onSuggest: undefined });
+    expect(tid("chat-suggestions")).toBeNull();
+  });
+
+  it("근거 단추는 onLink 가 있을 때 답마다 보인다", () => {
+    const onLink = vi.fn();
+    const links = [{ id: "ruleEdit#a", label: "룰 화면 · 저장" }];
+    const items = [
+      { id: "1", kind: "assistant" as const, text: "가", links },
+      { id: "2", kind: "assistant" as const, text: "나", links: [] },
+    ];
+    const p = props({ items, onLink });
+    show(p);
+    expect(document.querySelectorAll('[data-testid="chat-links"]')).toHaveLength(1);
+    click(document.querySelector(".cm-chat__link"));
+    expect(onLink).toHaveBeenCalledWith("1", "ruleEdit#a");
+    show({ ...p, onLink: undefined });
+    expect(tid("chat-links")).toBeNull();
+  });
+});
+
+describe("parseChatText", () => {
+  it("문단·목록·표·코드를 나눈다", () => {
+    const b = parseChatText("요약 **12건**\n둘째 줄\n\n- 가\n- `나`\n1. 하나\n\n| 이름 | 값 |\n|---|---:|\n| a | 1 |\n\n```js\nx<1\n```\n끝");
+    expect(b.map((x) => x.kind)).toEqual(["p", "ul", "ol", "table", "pre", "p"]);
+    expect(b[0]).toMatchObject({ lines: [[{ text: "요약 " }, { kind: "bold", text: "12건" }], [{ text: "둘째 줄" }]] });
+    expect(b[3]).toMatchObject({ head: [[{ text: "이름" }], [{ text: "값" }]], rows: [[[{ text: "a" }], [{ text: "1" }]]] });
+    expect(b[4]).toEqual({ kind: "pre", text: "x<1" });
+  });
+
+  it("닫지 않은 코드·표 모양만 있는 줄·빈 글에서 멈추지 않는다", () => {
+    expect(parseChatText("```\na")).toEqual([{ kind: "pre", text: "a" }]);
+    expect(parseChatText("| a | b |").map((x) => x.kind)).toEqual(["p"]);
+    expect(parseChatText("")).toEqual([]);
+    expect(parseChatText("-\n*\n|---|\n#").length).toBeGreaterThan(0);
+  });
+});

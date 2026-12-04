@@ -12,7 +12,7 @@
  * - 아이콘은 조회 form 안에 있으므로 type="button" 이다. 메뉴·창은 portal 로 그려지고 안에 form·submit 단추가 없어 조회가 일어나지 않는다.
  * - 스타일은 부품이 직접 넣는다(포털이 원격 모듈의 CSS 파일을 싣지 않는다 — Part B §18-3).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
 import { ActionIcon, Menu } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconDeviceFloppy, IconRestore, IconSettings } from "@tabler/icons-react";
 
@@ -22,6 +22,7 @@ import { DatePicker } from "../../components/form/DatePicker";
 import { Input } from "../../components/form/Input";
 import { Select } from "../../components/form/Select";
 import { peekCurrentUser, subscribeCurrentUser } from "../../portal-shell/current-user";
+import type { ScreenSearchMenu } from "../../screen-ops/types";
 import type { SearchDefaultsAreaApi } from "./area";
 import { readSearchLastValues } from "./last-values";
 import { RANGE_PRESETS, type SearchDefaultRule } from "./rule";
@@ -89,10 +90,12 @@ interface SearchSettingsProps {
   api: SearchDefaultsAreaApi;
   /** SearchArea `defaults`. */
   enabled: boolean;
+  /** 메뉴를 밖에서 부르는 손잡이(화면 조작용). */
+  menuRef?: MutableRefObject<ScreenSearchMenu | null>;
 }
 
 /** 조회 영역 오른쪽 위의 설정 아이콘과 메뉴·확인 창·설정 창. */
-export function SearchSettings({ api, enabled }: SearchSettingsProps) {
+export function SearchSettings({ api, enabled, menuRef }: SearchSettingsProps) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [userId, setUserId] = useState("");
@@ -118,6 +121,21 @@ export function SearchSettings({ api, enabled }: SearchSettingsProps) {
       setConfirm((c) => (c ? null : c));
     }
   });
+
+  // 화면 조작(screen-ops)이 메뉴를 누른 것처럼 부른다. 저장·초기화는 확인 창에서 사람이 답한다.
+  if (menuRef) {
+    menuRef.current = visible
+      ? {
+          items: () => (ready ? ["openDefaults", "saveCurrent", "reset"] : ["openDefaults"]),
+          run(command) {
+            if (command === "openDefaults") setDialogOpen(true);
+            else if (ready && (command === "saveCurrent" || command === "reset")) setConfirm(command);
+            else return { ok: false, reason: ready ? "쓸 수 있는 명령: openDefaults, saveCurrent, reset." : "설정을 아직 읽지 못했습니다. 잠시 뒤 다시 하세요." };
+            return { ok: true };
+          },
+        }
+      : null;
+  }
 
   const fields = (): SettingsField[] => api.listFields();
 

@@ -14,6 +14,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.dongkuk.dmes.mcm.widget.chat.llm.AnthropicLlmClient;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmImage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTool;
@@ -225,5 +226,25 @@ class AnthropicLlmClientTest {
         assertThatThrownBy(() -> client.chat("s", List.of(LlmMessage.user("q")), List.of())).isInstanceOf(LlmException.class);
         assertThatThrownBy(() -> client.chat("s", List.of(LlmMessage.user("q")), List.of())).isInstanceOf(LlmException.class);
         assertThatThrownBy(() -> client.chat("s", List.of(LlmMessage.user("q")), List.of())).isInstanceOf(LlmException.class);
+    }
+
+    @Test
+    @DisplayName("그림이 붙은 질문만 content 블록(글 먼저, image base64)으로 보낸다")
+    void sendsImageBlocks() {
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content").value("앞 질문"))
+                .andExpect(jsonPath("$.messages[1].content.length()").value(2))
+                .andExpect(jsonPath("$.messages[1].content[0].type").value("text"))
+                .andExpect(jsonPath("$.messages[1].content[0].text").value("이 오류는?"))
+                .andExpect(jsonPath("$.messages[1].content[1].type").value("image"))
+                .andExpect(jsonPath("$.messages[1].content[1].source.type").value("base64"))
+                .andExpect(jsonPath("$.messages[1].content[1].source.media_type").value("image/webp"))
+                .andExpect(jsonPath("$.messages[1].content[1].source.data").value("QUJD"))
+                .andRespond(withSuccess("{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"stop_reason\":\"end_turn\"}",
+                        MediaType.APPLICATION_JSON));
+
+        new AnthropicLlmClient(builder, props("k")).chat("", List.of(LlmMessage.user("앞 질문"),
+                LlmMessage.user("이 오류는?", List.of(new LlmImage("image/webp", "QUJD")))), List.of());
+        server.verify();
     }
 }

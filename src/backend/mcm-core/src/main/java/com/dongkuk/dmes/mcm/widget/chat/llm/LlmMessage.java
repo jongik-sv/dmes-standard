@@ -10,9 +10,10 @@ import java.util.List;
  * @param toolCalls    assistant 가 요청한 도구 호출(도구 반복 중에만)
  * @param toolResults  도구 결과(role=tool)
  * @param rawAssistant 공급자 원본 assistant 내용({@link LlmReply#rawAssistant()}) — 있으면 그대로 되돌려 준다
+ * @param images       질문에 붙인 그림(role=user 일 때만 보낸다)
  */
 public record LlmMessage(String role, String text, List<LlmToolCall> toolCalls, List<LlmToolResult> toolResults,
-                         Object rawAssistant) {
+                         Object rawAssistant, List<LlmImage> images) {
 
     public static final String USER = "user";
     public static final String ASSISTANT = "assistant";
@@ -22,10 +23,22 @@ public record LlmMessage(String role, String text, List<LlmToolCall> toolCalls, 
         text = text == null ? "" : text;
         toolCalls = toolCalls == null ? List.of() : List.copyOf(toolCalls);
         toolResults = toolResults == null ? List.of() : List.copyOf(toolResults);
+        images = images == null ? List.of() : List.copyOf(images);
+    }
+
+    /** 그림 없는 한 칸. */
+    public LlmMessage(String role, String text, List<LlmToolCall> toolCalls, List<LlmToolResult> toolResults,
+                      Object rawAssistant) {
+        this(role, text, toolCalls, toolResults, rawAssistant, List.of());
     }
 
     public static LlmMessage user(String text) {
         return new LlmMessage(USER, text, List.of(), List.of(), null);
+    }
+
+    /** 그림을 붙인 질문. */
+    public static LlmMessage user(String text, List<LlmImage> images) {
+        return new LlmMessage(USER, text, List.of(), List.of(), null, images);
     }
 
     public static LlmMessage assistant(String text) {

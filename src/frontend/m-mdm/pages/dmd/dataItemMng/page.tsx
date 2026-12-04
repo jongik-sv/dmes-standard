@@ -39,6 +39,7 @@ import { AgDataGrid, GridBadge, GridPanel } from "@dk-oasis/shared/grid";
 import { Button, Input, Select, useBusy } from "@dk-oasis/shared/form";
 import { Tabs } from "@dk-oasis/shared/tabs";
 import { useMessage } from "@dk-oasis/shared/message-provider";
+import { useScreenLimited } from "@dk-oasis/shared/screen-ops";
 import { IdPicker, MdmPageLayout, filterIdPicks, useMdmPageParams } from "@/shell";
 
 import { DataCsvUploadPopModal, OBJ_ID as CSV_UPLOAD_OBJ_ID } from "../dataCsvUploadPop";
@@ -138,6 +139,8 @@ export default function DataItemMngPage({ tabId, snapshot, onSnapshotChange }: D
   const [error, setError] = useState<string | null>(null);
 
   const [tab, setTab] = useState<ItemTab>("grid");
+  // 잘림 안내를 화면이 직접 그리므로 화면 조작(AI 도우미)에도 직접 알린다.
+  useScreenLimited(tab === "grid" && truncated);
   const [rightTab, setRightTab] = useState<RightTab>("cateEdit");
   const [tree, setTree] = useState<DataItemRow[]>([]);
   const [treeTruncated, setTreeTruncated] = useState(false);
@@ -741,6 +744,8 @@ export default function DataItemMngPage({ tabId, snapshot, onSnapshotChange }: D
                         sortable={false}
                         columnSizing="fit"
                         singleClickEdit
+                        /* 값 넣기(도구 창 위젯·AI 도우미)를 받는다 — 칸 수정은 초안만 바꾸고 저장은 행의 [저장] 이다. */
+                        acceptScreenApply
                         /* 행 커서(클릭·↑/↓)는 shared AgDataGrid 기본 기능이다 — 여기선 안 붙여도 된다.
                            드래그 재배열은 넣지 않는다(2026-09-30) — 항목 목록에 고유한 순서가 없고, 재배열해도 `seq` 를
                            다시 매기지도 서버에 보내지도 않아 조회하면 원래 정렬로 되돌아간다. 대신 맨 앞에 No 를 둔다. */

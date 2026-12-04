@@ -4,6 +4,7 @@ import { useMemo, type CSSProperties } from "react";
 import { TextInput } from "@mantine/core";
 import { generateId } from "../../utils/libUtil";
 import { LookupIconButton } from "./LookupIconButton";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 import { shouldOpenLookupPopupFromKey } from "./lookup-shortcuts";
 
 export interface LookupTextFieldProps {
@@ -56,6 +57,14 @@ export function LookupTextField({
   buttonAriaLabel = "상세 검색",
 }: LookupTextFieldProps) {
   const inputId = useMemo(() => id || generateId("lookup-text"), [id]);
+
+  useScreenControl({
+    el: inputId,
+    value: value ?? "",
+    ownLabel: placeholder,
+    locked: disabled || readOnly,
+    set: onChange,
+  });
 
   return (
     <div

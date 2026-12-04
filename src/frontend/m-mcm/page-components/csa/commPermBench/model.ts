@@ -45,6 +45,7 @@ export type MenuFilter = "granted" | "all";
 export const BTN_LABEL: Readonly<Record<string, string>> = {
   search: "조회", save: "저장", delete: "삭제", import: "가져오기", export: "내보내기", confirm: "확정", cancel: "취소",
   find: "찾기", order: "생산지시", send: "전송", print: "출력", approve: "승인", reject: "반려", close: "마감", copy: "복사",
+  read: "사용자 도움말 보기", readIt: "IT 도움말 보기",
 };
 
 /** 팝업 코드 → 표시 이름(시안 POPS). */

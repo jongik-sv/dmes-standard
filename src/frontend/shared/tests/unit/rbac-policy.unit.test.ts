@@ -20,6 +20,7 @@ const CFG: RbacPolicyConfig = {
     "/api/mcm/oasis/widgetData/run",
     "/api/mcm/oasis/widgetExt/",
     "/api/mcm/oasis/widgetChat/",
+    "/api/mcm/oasis/aiPanel/", // m-mcm proxy.ts 와 같은 값 — 포털 AI 도우미(2026-12-03)
     "/api/mcm/oasis/widgetMemo/",
     // m-mcm proxy.ts 와 같은 값 — 조업 계산기 위젯(MDM ruleCalc, 2026-10-06)
     "/api/mdm/oasis/ruleCalc/view",

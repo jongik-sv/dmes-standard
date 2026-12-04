@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="aiPanelDefinitions" targetNamespace="http://dongkuk.com/dmes/mcm" exporter="bpmn-tool" exporterVersion="1.3.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
+  <bpmn:process id="aiPanel" name="AI 채팅창 서비스" isExecutable="true">
+    <bpmn:documentation>포털 오른쪽 AI 채팅창 — 설계 2026-12-03-ai-chat-panel §7. AUTH_ONLY(aiPanel/*)이고 실제 허용은 서비스가 allowed-users 로 본다. action: info(쓸 수 있는지) · step(AI 한 번 호출).</bpmn:documentation>
+    <bpmn:startEvent id="start">
+      <bpmn:outgoing>flow_to_gw</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="actionGateway">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="input" value="action" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_to_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_info</bpmn:outgoing>
+      <bpmn:outgoing>flow_step</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="infoTask" name="사용 여부 조회" camunda:class="aiPanelService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="info" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.ai.panel.dto.AiPanelRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_info</bpmn:incoming>
+      <bpmn:outgoing>flow_info_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="stepTask" name="AI 한 번 호출" camunda:class="aiPanelService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="step" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.ai.panel.dto.AiPanelRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_step</bpmn:incoming>
+      <bpmn:outgoing>flow_step_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="endInfo">
+      <bpmn:incoming>flow_info_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="endStep">
+      <bpmn:incoming>flow_step_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_to_gw" sourceRef="start" targetRef="actionGateway" />
+    <bpmn:sequenceFlow id="flow_info" name="info" sourceRef="actionGateway" targetRef="infoTask" />
+    <bpmn:sequenceFlow id="flow_step" name="step" sourceRef="actionGateway" targetRef="stepTask" />
+    <bpmn:sequenceFlow id="flow_info_end" sourceRef="infoTask" targetRef="endInfo" />
+    <bpmn:sequenceFlow id="flow_step_end" sourceRef="stepTask" targetRef="endStep" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="aiPanel">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="180" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="actionGateway_di" bpmnElement="actionGateway" isMarkerVisible="true">
+        <dc:Bounds x="270" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="infoTask_di" bpmnElement="infoTask">
+        <dc:Bounds x="400" y="80" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="stepTask_di" bpmnElement="stepTask">
+        <dc:Bounds x="400" y="240" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endInfo_di" bpmnElement="endInfo">
+        <dc:Bounds x="580" y="102" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endStep_di" bpmnElement="endStep">
+        <dc:Bounds x="580" y="262" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_to_gw_di" bpmnElement="flow_to_gw">
+        <di:waypoint x="216" y="200" />
+        <di:waypoint x="270" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_info_di" bpmnElement="flow_info">
+        <di:waypoint x="295" y="175" />
+        <di:waypoint x="295" y="120" />
+        <di:waypoint x="400" y="120" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="327.5" y="103" width="32" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_step_di" bpmnElement="flow_step">
+        <di:waypoint x="295" y="225" />
+        <di:waypoint x="295" y="280" />
+        <di:waypoint x="400" y="280" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="327.5" y="208" width="32" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_info_end_di" bpmnElement="flow_info_end">
+        <di:waypoint x="500" y="120" />
+        <di:waypoint x="580" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_step_end_di" bpmnElement="flow_step_end">
+        <di:waypoint x="500" y="280" />
+        <di:waypoint x="580" y="280" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+

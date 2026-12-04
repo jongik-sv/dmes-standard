@@ -222,6 +222,18 @@
       "types": "./dist/types/widget/index.d.ts",
       "import": "./dist/widget.js"
     },
+    "./chat-panel": {
+      "types": "./dist/types/components/chat-panel/index.d.ts",
+      "import": "./dist/chat-panel.js"
+    },
+    "./code-sandbox": {
+      "types": "./dist/types/code-sandbox/index.d.ts",
+      "import": "./dist/code-sandbox.js"
+    },
+    "./screen-ops": {
+      "types": "./dist/types/screen-ops/index.d.ts",
+      "import": "./dist/screen-ops.js"
+    },
     "./screen-context": {
       "types": "./dist/types/screen-context/index.d.ts",
       "import": "./dist/screen-context.js"
