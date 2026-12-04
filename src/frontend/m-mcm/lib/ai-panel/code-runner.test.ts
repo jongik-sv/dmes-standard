@@ -276,6 +276,19 @@ describe("runScreenCode", () => {
     expect(errors).toHaveLength(3);
   });
 
+  it("edited_and_touched_one_card: 목록에 고친 칸도, 폼에 고친 값도 있으면 카드 하나에 둘 다 적는다(13h 고침 1회 #3)", async () => {
+    const h = harness(async (call) => call("search", []), { edited: 2, touched: true });
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    const text = (h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
+    expect(text).toContain("2개");
+    expect(text).toContain("입력 폼");
+    expect(h.log).toEqual(["search"]);
+    // [계속] 뒤 같은 질문에서는 둘 다 다시 묻지 않는다.
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+  });
+
   it("refusal_blocks_quiet_loads: [아니요] 뒤에는 물을 것이 없는 조회도 하지 않는다(13h H1)", async () => {
     const errors: string[] = [];
     const h = harness(

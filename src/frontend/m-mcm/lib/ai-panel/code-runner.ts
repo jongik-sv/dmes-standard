@@ -224,54 +224,46 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
   let stale = false;
 
-  /**
-   * 조회·다른 건 열기 앞에서 묻는다. 같은 탭·같은 물음은 하나만 띄운다 — 겹쳐 부른 쪽은 같은 답을 기다린다.
-   * 이 실행에서 [아니요] 를 한 번이라도 눌렀으면 더 묻지 않고 거절한다(13h H1).
-   */
-  const asking = new Map<string, Promise<boolean>>();
-  const askOnce = async (key: string, text: string): Promise<boolean> => {
-    let answer = asking.get(key);
-    if (!answer) {
-      deps.onPhase?.("confirm");
-      answer = deps.confirm(text, ended.signal).finally(() => {
-        asking.delete(key);
-        deps.onPhase?.("code");
-      });
-      asking.set(key, answer);
-    }
-    return answer;
-  };
-  /** [아니요] 뒤의 조회·열기 — 묻지 않고 거절한다. */
+  /** [아니요] 뒤의 조회·열기 — 묻지 않고 거절한다(13h H1). */
   const refusedLoad = () => {
     if (refused) throw new Error(REFUSED_LOAD_TEXT);
   };
 
-  const askEdited = async () => {
+  /**
+   * 조회·다른 건 열기 앞에서 묻는다. edited 는 목록·폼에 저장 전 변경이 있는지(조회가 지운다), touched 는 입력 폼에 고친 값이 남았는지(다른 건을 열면 사라진다).
+   * 둘 다 걸리면 카드 하나에 둘 다 적는다(13h 고침 1회 #3). 탭마다 한 번만 묻고, 이 실행에서 [아니요] 를 눌렀으면 더 묻지 않고 거절한다.
+   */
+  const askLoad = async (what: { edited: boolean; touched: boolean }) => {
     refusedLoad();
     const tab = deps.targetId();
-    if (deps.turn.editedConfirmed.has(tab)) return;
-    const n = session.editedCount();
-    if (n === 0) return;
-    const yes = await askOnce(`${tab}:edited`, `저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`);
+    const formTab = `${tab}:form`;
+    const n = what.edited && !deps.turn.editedConfirmed.has(tab) ? session.editedCount() : 0;
+    const touched = what.touched && !deps.turn.editedConfirmed.has(formTab) && session.touched();
+    if (n === 0 && !touched) return;
+    const text =
+      n > 0 && touched
+        ? `저장하지 않은 변경이 ${n}개 있고 입력 폼에도 저장하지 않은 값이 있습니다. 조회하거나 다른 건을 열면 사라질 수 있습니다. 계속할까요?`
+        : n > 0
+          ? `저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`
+          : "입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?";
+    deps.onPhase?.("confirm");
+    const yes = await deps.confirm(text, ended.signal);
+    deps.onPhase?.("code");
     if (!yes) {
       refused = true;
-      throw new Error("사용자가 확인 카드에서 [아니요]를 눌러 조회하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 그대로 알리세요.");
+      throw new Error(
+        n > 0
+          ? "사용자가 확인 카드에서 [아니요]를 눌러 조회하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 그대로 알리세요."
+          : "사용자가 확인 카드에서 [아니요]를 눌렀습니다(저장하지 않은 값이 있을 수 있음). 다시 시도하지 말고 그대로 알리세요.",
+      );
     }
-    deps.turn.editedConfirmed.add(tab);
+    if (n > 0) deps.turn.editedConfirmed.add(tab);
+    if (touched) deps.turn.editedConfirmed.add(formTab);
   };
-
-  /** 다른 건을 열기 전에 — 폼에 고친 것이 남아 있으면 한 번 묻는다. */
-  const askTouched = async () => {
-    refusedLoad();
-    const tab = `${deps.targetId()}:form`;
-    if (deps.turn.editedConfirmed.has(tab) || !session.touched()) return;
-    const yes = await askOnce(tab, "입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?");
-    if (!yes) {
-      refused = true;
-      throw new Error("사용자가 확인 카드에서 [아니요]를 눌렀습니다(저장하지 않은 값이 있을 수 있음). 다시 시도하지 말고 그대로 알리세요.");
-    }
-    deps.turn.editedConfirmed.add(tab);
-  };
+  /** 조회처럼 목록을 다시 읽는 일(setCond·search·selectNode). */
+  const askEdited = () => askLoad({ edited: true, touched: true });
+  /** 다른 건을 열기 전에(newForm·openRow) — 폼에 고친 것이 남아 있으면 한 번 묻는다. */
+  const askTouched = () => askLoad({ edited: false, touched: true });
 
   /** 결과 끝에 붙이는 알림 — 실패한 코드에도 붙는다(누르기 앞에서 넣은 값). */
   const note: string[] = [];
@@ -532,14 +524,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "setCond": {
         // 조건을 바꾸면 상세를 다시 불러오는 화면이 있다(코드 편집의 마루 코드·버전) — 조회처럼 묻는다.
         await askEdited();
-        await askTouched();
         const out = await session.setCond(args[0]);
         condCount += Object.keys(args[0] as object).length;
         return out;
       }
       case "search": {
         await askEdited();
-        await askTouched();
         deps.onPhase?.("search");
         try {
           const r = await session.search();
@@ -616,7 +606,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "selectNode": {
         // 노드를 고르면 목록을 다시 읽는 화면이 있다 — 조회와 같이 묻는다.
         await askEdited();
-        await askTouched();
         const out = await session.selectNode(args[0], args[1]);
         forgetFilled();
         reshaped = true;
