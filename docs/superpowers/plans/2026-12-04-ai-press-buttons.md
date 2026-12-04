@@ -31,7 +31,7 @@
 2. **확인 창이 두 개 뜸:** 저장 확인 창 뒤 또 확인 창(예: 「덮어쓸까요?」)이 오면 둘째는 답하지 않고 글만 돌려줌 → Task 3 시험 `answers_only_first_confirm`.
 3. **같은 이름 단추 여럿:** 「저장」이 머리와 대화 상자에 둘 → 이름만 주면 오류, 자리 붙이면 하나 → Task 4 시험 `press_ambiguous_label_errors`.
 4. **저장 막힘(사전 검사 실패):** `ErrorModal` 로 뜬 글이 `messages` 에 `error` 로 와서 AI가 성공이라 말하지 않음 → Task 3 시험 `error_modal_reaches_bus`, Task 6 시험 `press_reports_error_message`.
-5. **바로 저장 그리드:** 자동 저장 켠 그리드는 `acceptsValues()` false → Task 5 시험 `autosave_grid_refuses_values`.
+5. **바로 저장 그리드:** 칸을 고치면 바로 서버에 저장하는 그리드: acceptScreenApply={false} 로 막음 → Task 5 시험 explicit_false_refuses
 
 ---
 
@@ -202,8 +202,8 @@ it.each([
 - Test: `src/frontend/shared/tests/unit/screen-ops-grid-accept.unit.test.ts`
 
 **Interfaces:**
-- Produces: `acceptScreenApply?: boolean` — 주지 않으면 「자동」: 편집 가능한 잎 열이 하나라도 있고 그리드 설정 「자동 저장」이 꺼져 있으면 true. `true`/`false` 를 주면 그대로.
-- 자동 저장은 바뀔 수 있으므로 `acceptsValues()` 가 부를 때마다 본다.
+- Produces: `acceptScreenApply?: boolean` — 주지 않으면 「자동」: 편집 가능한 잎 열이 하나라도 있으면 true. `true`/`false` 를 주면 그대로.
+- 「자동 저장」은 열 배치 개인화 저장이라 값 넣기와 무관하다.
 
 - [ ] **Step 1: 실패하는 시험** — `editable_grid_accepts_by_default`, `readonly_grid_refuses`, `autosave_grid_refuses_values`, `explicit_false_refuses`.
 - [ ] **Step 2:** FAIL.
