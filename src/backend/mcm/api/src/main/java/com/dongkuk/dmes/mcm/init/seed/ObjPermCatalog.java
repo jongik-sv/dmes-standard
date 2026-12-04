@@ -68,8 +68,6 @@ public final class ObjPermCatalog {
         BTN.put("screenUsage", "record");
         BTN.put("screenUsageStat", "byDept,byScreen,byUser,export,history,overview,search,unused");
         BTN.put("searchDefaultsSample", "search");
-        BTN.put("secCodeGroup", "save,search");
-        BTN.put("secCodeItem", "lov,save,search");
         BTN.put("secFavorite", "addFolder,deleteFolder,reorder,save,search,toggle");
         BTN.put("secSrchDflt", "resetPage,savePage,search");
         BTN.put("secStartPgm", "reorder,search,toggle");

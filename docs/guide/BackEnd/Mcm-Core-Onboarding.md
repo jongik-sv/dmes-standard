@@ -67,12 +67,11 @@ public class SiteApplication { ... }
 
 ### 3. BPMN 복사
 
-권한관리·메뉴·역할·즐겨찾기·코드·감사로그 BPMN 은 mcm-core 가 아니라 **사이트**가 보유한다. {CLIENT} 의 `mcm/api/src/main/resources/services/` 아래 다음을 자기 사이트로 복사한다.
+권한관리·메뉴·역할·즐겨찾기·감사로그 BPMN 은 mcm-core 가 아니라 **사이트**가 보유한다. {CLIENT} 의 `mcm/api/src/main/resources/services/` 아래 다음을 자기 사이트로 복사한다.
 
 - `csa/{name}/{name}.bpmn` — `commObjMng`, `commMenuMng`, `commRoleMng`, `commRoleGrpMng`, `commUserMng`, `commPermMng`, `commUserRoleCopy`
 - `security/secUser.bpmn`
 - `roleManagement/secFavorite.bpmn`
-- `code/secCodeGroup.bpmn`, `code/secCodeItem.bpmn`
 - `audit/auditLog.bpmn`
 
 OASIS `OasisController` 가 `camunda:class="xxxService"` 의 Spring bean name 으로 자동 매칭한다.

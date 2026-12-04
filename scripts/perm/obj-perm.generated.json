@@ -532,21 +532,6 @@
     ],
     "popup": []
   },
-  "secCodeGroup": {
-    "btn": [
-      "save",
-      "search"
-    ],
-    "popup": []
-  },
-  "secCodeItem": {
-    "btn": [
-      "lov",
-      "save",
-      "search"
-    ],
-    "popup": []
-  },
   "secFavorite": {
     "btn": [
       "addFolder",

@@ -111,10 +111,6 @@ WITH CAT AS (
     UNION ALL
     SELECT 'searchDefaultsSample', 'search', NULL FROM DUAL
     UNION ALL
-    SELECT 'secCodeGroup', 'save,search', NULL FROM DUAL
-    UNION ALL
-    SELECT 'secCodeItem', 'lov,save,search', NULL FROM DUAL
-    UNION ALL
     SELECT 'secFavorite', 'addFolder,deleteFolder,reorder,save,search,toggle', NULL FROM DUAL
     UNION ALL
     SELECT 'secSrchDflt', 'resetPage,savePage,search', NULL FROM DUAL
