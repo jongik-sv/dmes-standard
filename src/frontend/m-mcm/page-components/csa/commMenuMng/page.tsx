@@ -65,7 +65,7 @@ import {
   type CommMenuMngFldRow,
 } from "./api";
 import { folderRowError, folderSaveRow, normalizeViewYn } from "./menu-folder";
-import { DEFAULT_MENU_SET, emptyRow, newMenuRow } from "./menu-new-row";
+import { DEFAULT_MENU_SET, emptyRow, menuRowDefaults, newMenuRow } from "./menu-new-row";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import type {
@@ -436,8 +436,8 @@ export default function CommMenuMngPage() {
     () => buildMenuListColumns((id) => (id ? (folderNameMap.get(id) ?? id) : "")),
     [folderNameMap],
   );
-  /** [행추가] 새 행 기본값 — GridPanel 이 새 행에 넣는다(사용 구분·메뉴 셋·표시 여부·유효 기간·상위 폴더). */
-  const newMenuDefaults = useMemo(() => emptyRow(selectedTreeMenuId, menuSet), [selectedTreeMenuId, menuSet]);
+  /** [행추가] 새 행 기본값 — GridPanel 이 새 행에 넣는다(사용 구분·메뉴 셋·표시 여부·유효기한일·상위 폴더). 유효개시일은 누른 때 newMenuRow 가 정한다. */
+  const newMenuDefaults = useMemo(() => menuRowDefaults(selectedTreeMenuId, menuSet), [selectedTreeMenuId, menuSet]);
   /** 메뉴 필드 관리 [행추가] 새 행 기본값 — 상위 폴더는 선택된 트리 폴더, 표시 여부는 표시. */
   const newFldDefaults = useMemo(
     () => ({ PARENT_MENU_ID: selectedTreeMenuId ?? "", MENU_VIEW_YN: "Y" }),
