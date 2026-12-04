@@ -81,7 +81,8 @@ export default function CommTeamStdMngPage() {
       buttons={[
         { id: "btn_search", label: "조회", onClick: () => void search(currentFilters()), type: "primary", action: "searchTeams", emitSearch: true, disabled: busy },
         { id: "btn_reset", label: "초기화", onClick: reset, action: "searchTeams", disabled: busy },
-        { id: "btn_save", label: "저장", onClick: () => void st.openSave(), type: "save", action: "saveTeamStd", disabled: busy },
+        // AI 도우미: [저장] 은 영향만 미리 보고 저장 창을 연다(저장하지 않음). 저장은 창의 [저장 실행] 이 확인 카드 뒤에 한다(B6).
+        { id: "btn_save", label: "저장", onClick: () => void st.openSave(), type: "save", action: "saveTeamStd", aiPress: "direct", disabled: busy },
       ]}
     >
       <style href={TEAM_STD_STYLE_HREF} precedence="default">

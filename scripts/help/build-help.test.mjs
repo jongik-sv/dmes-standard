@@ -384,3 +384,10 @@ test('notice_post_line_in_card: 공지사항 관리 카드에 「공지 올리�
   const words = card.split('\n').find((l) => l.startsWith('낱말: ')) ?? '';
   assert.match(words, /공지 올리기 = [^/]*게시중[^/]*게시시작일 오늘[^/]*상단 고정/);
 });
+
+test('open_only_button_direct: 팀 기본 권한 [저장] 은 저장 창만 열어 확인 없이 누른다 — 저장은 창의 [저장 실행] 이 확인 뒤 한다(13e W7, B6)', () => {
+  const card = fs.readFileSync(new URL('../../help/screen/mcm/commTeamStdMng/ai.gen.md', import.meta.url), 'utf8');
+  const buttons = card.split('\n').find((l) => l.startsWith('단추: ')) ?? '';
+  assert.match(buttons, / · 저장 · /);
+  assert.doesNotMatch(buttons, /저장\(확인\)/);
+});
