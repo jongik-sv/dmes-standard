@@ -579,6 +579,16 @@ public class SecMenuNativeRepository {
         return q.executeUpdate();
     }
 
+    /** 모듈 폴더(메뉴 폴더 트리의 최상위 — PARENT_MENU_ID 가 빈 폴더)인가. 화면 메뉴는 그 아래 그룹 폴더에만 둔다. */
+    public boolean isModuleFolder(String folderId) {
+        if (folderId == null || folderId.isBlank()) return false;
+        @SuppressWarnings("unchecked")
+        List<Object> r = entityManager.createNativeQuery(
+                "SELECT COUNT(1) FROM MCMAPUSER.TB_MCM_SEC_MENU_FLD WHERE MENU_ID = :folderId AND PARENT_MENU_ID IS NULL")
+                .setParameter("folderId", folderId.trim()).getResultList();
+        return !r.isEmpty() && ((Number) r.get(0)).longValue() > 0;
+    }
+
     /** 폴더 바로 아래에 있는 화면 메뉴(TB_MCM_SEC_MENU) 수. 폴더 삭제 가드용. */
     public long countScreenMenusInFolder(String folderId) {
         @SuppressWarnings("unchecked")

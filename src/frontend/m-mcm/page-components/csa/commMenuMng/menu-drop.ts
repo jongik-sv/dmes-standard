@@ -36,3 +36,19 @@ export function planUnplacedDrop<T>(folders: FolderTree, objects: T[], folderId:
   const error = folderDropError(folders, folderId);
   return error ? { error } : { objects };
 }
+
+/**
+ * 상세 폼 「상위 폴더」 선택지 — 왼쪽 트리와 같은 원천(TB_MCM_SEC_MENU_FLD). 라벨은 `{MENU_NM} ({MENU_ID})`.
+ * 모듈(최상위) 폴더에는 메뉴를 바로 두지 않으므로 뺀다(서버도 거부한다). 이미 모듈 폴더 아래 있는 옛 행은
+ * 지금 값만 남겨 칸이 빈칸으로 보이지 않게 한다.
+ */
+export function parentFolderChoices(
+  treeRows: readonly { MENU_ID?: unknown; MENU_NM?: unknown }[],
+  folders: FolderTree,
+  current = "",
+): { value: string; label: string }[] {
+  return treeRows
+    .map((r) => ({ value: String(r.MENU_ID ?? ""), label: `${String(r.MENU_NM ?? r.MENU_ID ?? "")} (${String(r.MENU_ID ?? "")})` }))
+    .filter((o) => o.value.length > 0 && (!folders.roots.has(o.value) || o.value === current))
+    .sort((a, b) => a.value.localeCompare(b.value));
+}

@@ -327,4 +327,46 @@ class CommMenuMngMenuSetTest {
         service.saveCmMenuFld(List.of(deleteFldRow("grpB")));
         verify(nativeRepo).deleteMenuFld("grpB");
     }
+
+    @Test
+    @DisplayName("모듈 폴더(최상위) 바로 아래에는 새 메뉴를 두지 않는다 — 거부 문구로 아래 폴더를 고르게 한다(13d U, #17)")
+    void insertUnderModuleFolderRejected() {
+        when(menuRepo.findById(anyString())).thenReturn(Optional.empty());
+        when(nativeRepo.isModuleFolder("csa")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.saveCmMenu(List.of(insertRow("unitMng", "unitMng", "WEB"))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining(CommMenuMngService.MODULE_FOLDER_MESSAGE);
+        verify(menuRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("메뉴의 상위 폴더를 모듈 폴더로 바꾸는 저장도 거부한다. 상위 폴더를 그대로 둔 옛 행은 다른 칸을 고칠 수 있다")
+    void moveToModuleFolderRejectedButUnchangedParentAllowed() {
+        SecMenu cur = new SecMenu();
+        cur.setMenuId("unitMng");
+        cur.setParentMenuId("dma");
+        when(menuRepo.findById("unitMng")).thenReturn(Optional.of(cur));
+        when(nativeRepo.isModuleFolder("mdm")).thenReturn(true);
+        when(nativeRepo.isModuleFolder("dma")).thenReturn(false);
+        Map<String, Object> move = insertRow("unitMng", "unitMng", "WEB");
+        move.put("rowStatus", "updated");
+        move.put("PARENT_MENU_ID", "mdm");
+
+        assertThatThrownBy(() -> service.saveCmMenu(List.of(move)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("모듈 폴더에는 메뉴를 바로 둘 수 없습니다");
+        verify(menuRepo, never()).save(any());
+
+        // 옛 행이 이미 모듈 폴더 아래에 있어도 상위 폴더를 바꾸지 않으면 막지 않는다.
+        SecMenu old = new SecMenu();
+        old.setMenuId("oldMng");
+        old.setParentMenuId("mdm");
+        when(menuRepo.findById("oldMng")).thenReturn(Optional.of(old));
+        Map<String, Object> rename = insertRow("oldMng", null, "WEB");
+        rename.put("rowStatus", "updated");
+        rename.put("PARENT_MENU_ID", "mdm");
+        service.saveCmMenu(List.of(rename));
+        verify(menuRepo).save(any());
+    }
 }
