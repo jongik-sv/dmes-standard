@@ -174,6 +174,76 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("시스템 지시문이 저장 전 필수 칸 확인·삭제 뒤 재조회·복사한 개인 칸 비우기를 알린다")
+    void promptGuardsSaveSteps() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("저장 전에 필수(*) 칸이 모두 찼는지 describe 로 본다", "다만 사용자가 값을 말했으면 그대로 넣는다",
+                "빈 필수 칸이 있으면 먼저 채우거나 사용자에게 묻는다",
+                "삭제·실행 뒤 완료 글이 없으면 목록을 다시 조회해 결과를 확인하고 말한다",
+                "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다");
+    }
+
+    private static List<Map<String, Object>> lastStepMessages() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        out.add(user("복사해서 새로 만들어줘"));
+        for (int i = 0; i < AiPanelService.MAX_CALLS_PER_TURN - 1; i++) out.addAll(round("c" + i, "run_code", i % 2 == 0));
+        return out;
+    }
+
+    @Test
+    @DisplayName("마지막 한 번 — 「한 일 / 못 한 일」 로 답하라는 지시를 더하고, 그래도 도구를 부르면 빈 답 대신 한 일·못 한 일 글로 끝낸다")
+    void lastStepAlwaysEndsWithSummary() {
+        llm.then(new LlmReply("", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
+
+        Map<String, Object> r = step(lastStepMessages());
+
+        assertThat(llm.calls()).singleElement().satisfies(c -> {
+            assertThat(c.systemPrompt()).startsWith(AiPanelPrompt.SYSTEM).contains("한 일", "못 한 일");
+            assertThat(c.systemPrompt()).isNotEqualTo(AiPanelPrompt.SYSTEM);
+        });
+        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
+        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+    }
+
+    @Test
+    @DisplayName("마지막 호출 지시문 — 추천 질문 줄은 한 일·못 한 일 두 줄 다음 맨 마지막이다")
+    void lastCallNoteKeepsFollowupsLast() {
+        assertThat(AiPanelPrompt.LAST_CALL_NOTE).contains("추천 질문 줄은 이 두 줄 다음 맨 마지막 줄에 붙인다");
+    }
+
+    @Test
+    @DisplayName("마지막 한 번 — 글과 도구 호출이 같이 오면 글(약속처럼 읽힘) 뒤에 한도 안내를 붙인다")
+    void lastStepTextWithToolCallGetsFallbackAppended() {
+        llm.then(new LlmReply("저장하겠습니다", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
+        Map<String, Object> r = step(lastStepMessages());
+        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
+        assertThat((String) r.get("text")).startsWith("저장하겠습니다").endsWith(AiPanelService.LAST_CALL_FALLBACK);
+    }
+
+    @Test
+    @DisplayName("마지막 한 번 — 글 답이 비어도 오류가 아니라 한 일·못 한 일 글을 돌려준다")
+    void lastStepBlankTextGetsSummary() {
+        llm.then(LlmReply.ofText(""));
+        Map<String, Object> r = step(lastStepMessages());
+        assertThat(r).containsEntry("finish", "stop");
+        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+    }
+
+    @Test
+    @DisplayName("마지막 한 번이 아니면 시스템 지시문은 그대로이고 도구 호출도 그대로 돌려준다")
+    void earlierStepUnchanged() {
+        llm.then(new LlmReply("", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
+        Map<String, Object> r = step(List.of(user("q")));
+        assertThat(llm.calls().get(0).systemPrompt()).isEqualTo(AiPanelPrompt.SYSTEM);
+        assertThat(r).containsEntry("finish", "tool");
+    }
+
+    @Test
+    @DisplayName("시스템 지시문이 점검·장애·중요 공지는 상단 고정이라고 알린다")
+    void promptPinsUrgentNotices() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("점검·장애·중요·맨 위라고 하면 상단 고정에 체크한다");
+    }
+
+    @Test
     @DisplayName("도구 답 — finish=tool, 읽을 수 없거나 필수 인자가 빈 호출은 invalid=true")
     void toolReply() {
         llm.then(new LlmReply("열게요", List.of(
