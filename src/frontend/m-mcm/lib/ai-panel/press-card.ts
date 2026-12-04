@@ -28,6 +28,8 @@ export interface PressCardInput {
   button: { label: string; place: string; row?: string };
   /** 단추와 같은 자리의 폼. 없으면 화면의 폼 전부. */
   forms: readonly ScreenFormDescription[];
+  /** 폼마다 이름·건 줄을 먼저 싣는다 — 자리 없는 머리 단추처럼 어느 폼에 일하는지 모를 때. */
+  formHeads?: boolean;
   /** 이번 대화에서 AI 가 넣은 칸 — `${gridId}|${행 키}|${column}`. 폼의 행 키는 그 건의 키다. */
   aiFilled: ReadonlySet<string>;
   /** 저장 전 변경이 있는 목록. */
@@ -57,18 +59,34 @@ export function cardValue(raw: unknown, options?: readonly ScreenOption[]): stri
  * 확인이 필요한 단추를 누르기 전에 채팅창에 띄우는 글.
  * 화면이 채운 칸도 저장되므로 폼의 지금 값을 모두 보인다(빈 칸 뺌). AI 가 넣은 칸은 ● 를 붙인다.
  */
-export function pressCardText({ screen, button, forms, aiFilled, gridEdits, checked = [], why }: PressCardInput): string {
+/** 자동 폼의 키(「입력」「입력#2」)는 사람에게 뜻이 없어 싣지 않는다. */
+const AUTO_FORM_KEY = /^입력(#\d+)?$/;
+
+/** 폼 머리 줄 — 「- 입력 폼 「용어 상세」 (건 T001)」. 새로 쓰는 건은 「(신규)」. */
+function formHead(f: ScreenFormDescription): string {
+  const key = f.key && !AUTO_FORM_KEY.test(f.key) ? (f.key === "신규" ? " (신규)" : ` (건 ${clip(oneLine(f.key))})`) : "";
+  return `- 입력 폼${f.title ? ` 「${f.title}」` : ""}${key}`;
+}
+
+export function pressCardText({ screen, button, forms, formHeads = false, aiFilled, gridEdits, checked = [], why }: PressCardInput): string {
   const head = [screen, button.place, `[${button.label}]`].filter(Boolean).join(" › ") + (button.row === undefined ? "" : ` (행 ${button.row})`);
   const lines = [head];
 
-  const values = forms.flatMap((f) =>
-    f.fields.flatMap((c) => {
+  // 칸 줄은 폼을 합쳐 12줄까지. 폼 머리 줄은 늘 싣는다.
+  let shown = 0;
+  let rest = 0;
+  for (const f of forms) {
+    const values = f.fields.flatMap((c) => {
       const value = cardValue(c.value, c.options);
-      return value ? [`- ${c.label || c.key}: ${value}${aiFilled.has(`${f.gridId}|${f.key}|${c.key}`) ? " ●" : ""}`] : [];
-    }),
-  );
-  lines.push(...values.slice(0, FORM_LINES_MAX));
-  if (values.length > FORM_LINES_MAX) lines.push(`- … 외 ${values.length - FORM_LINES_MAX}칸`);
+      return value ? [`${formHeads ? "·" : "-"} ${c.label || c.key}: ${value}${aiFilled.has(`${f.gridId}|${f.key}|${c.key}`) ? " ●" : ""}`] : [];
+    });
+    if (formHeads) lines.push(formHead(f));
+    const take = values.slice(0, Math.max(0, FORM_LINES_MAX - shown));
+    lines.push(...take);
+    shown += take.length;
+    rest += values.length - take.length;
+  }
+  if (rest > 0) lines.push(`- … 외 ${rest}칸`);
 
   for (const g of gridEdits) {
     const name = `- 목록${g.title ? ` 「${g.title}」` : ""}`;

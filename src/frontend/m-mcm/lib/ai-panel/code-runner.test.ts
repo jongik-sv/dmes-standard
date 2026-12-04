@@ -518,7 +518,7 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
-  it("같은 자리의 폼이 없으면 고친 폼과 AI 가 넣은 폼만 싣는다", async () => {
+  it("자리가 있는데 같은 자리의 폼이 없으면 고친 폼과 AI 가 넣은 폼만 싣는다", async () => {
     const forms: ScreenDescription = {
       ...detail,
       forms: [
@@ -527,10 +527,25 @@ describe("단추 누르기", () => {
         { gridId: "memo", title: "메모", key: "k", canNew: false, fields: [{ key: "t", label: "글", editable: true, value: "안녕", type: "text" }] },
       ],
     };
-    const h = harness(async (call) => call("press", ["저장"]), { describe: forms, buttons: [button("저장", "confirm")] });
+    const h = harness(async (call) => call("press", ["저장"]), { describe: forms, buttons: [button("저장", "confirm", "목록")] });
     h.deps.aiFilled?.set("t1", new Set(["memo|k|t"]));
     await runScreenCode("x", h.deps);
-    expect(confirmText(h)).toBe("컬럼 사전 › [저장]\n- 논리명: 설비 상태 코드\n- 글: 안녕 ●");
+    expect(confirmText(h)).toBe("컬럼 사전 › 목록 › [저장]\n- 논리명: 설비 상태 코드\n- 글: 안녕 ●");
+  });
+
+  it("header_press_lists_open_records: 자리 없는 머리 단추는 건이 열린 폼을 모두 싣는다(고치지 않았어도) — 폼 이름과 건 키를 붙인다", async () => {
+    const term: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "termForm", title: "용어 상세", key: "T001", canNew: true, fields: [{ key: "word", label: "표기", editable: true, value: "설비", type: "text" }, { key: "no", label: "의미 번호", editable: true, value: "1", type: "text" }] },
+        { gridId: "auto", title: "", key: "입력", canNew: false, fields: [{ key: "memo", label: "메모", editable: true, value: "", type: "text" }, { key: "def", label: "정의", editable: true, value: "기계 장치", type: "text" }] },
+        { gridId: "closed", title: "닫힌 폼", key: null, canNew: true, fields: [{ key: "x", label: "엑스", editable: true, value: "남은 값", type: "text" }] },
+      ],
+    };
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: term, buttons: [button("삭제", "confirm")] });
+    h.deps.screenTitle = () => "용어 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
   });
 
   describe("목록 변경", () => {
