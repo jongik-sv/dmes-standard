@@ -30,6 +30,7 @@ const DIRECT = {
   'dmc/codeConfirm': ['확정', '검사'],
   'dme/ruleConfirm': ['확정', '검사'],
   'dme/ruleSetConfirm': ['확정', '검사'],
+  'dmb/layoutConfirm': ['검사'],
   'dmc/codeItemEdit': ['카테고리 추가', '편집'],
   'dmd/dataItemMng': ['카테고리 추가', '편집', 'CSV 업로드'],
   'dme/ruleEdit': ['도움말', '열 설정 보기'],
