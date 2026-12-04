@@ -75,7 +75,15 @@ function textOf(id: string): string {
   return clean(document.getElementById(id)?.textContent);
 }
 
-/** 화면이 붙인 이름 — FormGroup·aria-labelledby·표의 th 순서. `row` 는 같은 이름을 여러 줄이 나눠 쓰는 표의 줄 번호. */
+/** 글 칸에 `<label for>` 로 붙인 이름. 체크·라디오의 label 은 부품 자기 이름(ownLabel)이라 뺀다. */
+function labelFor(el: HTMLElement): { text: string } {
+  const field = el.matches("input, textarea, select") ? el : el.querySelector<HTMLElement>("input, textarea, select");
+  if (!field || field.matches('[type="checkbox"], [type="radio"]')) return { text: "" };
+  const labels = (field as HTMLInputElement).labels;
+  return { text: labels ? clean(Array.from(labels, (l) => l.textContent).join(" ")) : "" };
+}
+
+/** 화면이 붙인 이름 — aria-labelledby·FormGroup·표의 th·`<label for>` 순서. `row` 는 같은 이름을 여러 줄이 나눠 쓰는 표의 줄 번호. */
 function groupLabel(el: HTMLElement): { text: string; row?: number } {
   const holder = el.matches("[aria-labelledby]") ? el : el.querySelector<HTMLElement>("[aria-labelledby]");
   const by = holder?.getAttribute("aria-labelledby");
@@ -90,14 +98,14 @@ function groupLabel(el: HTMLElement): { text: string; row?: number } {
   }
   const cell = el.closest<HTMLTableCellElement>("td");
   const tr = cell?.parentElement;
-  if (!cell || !tr) return { text: "" };
+  if (!cell || !tr) return labelFor(el);
   for (let p = cell.previousElementSibling; p; p = p.previousElementSibling) {
     if (p.tagName === "TH") return { text: clean(p.textContent) };
   }
   const table = cell.closest("table");
   const head = table?.tHead?.rows[(table.tHead?.rows.length ?? 1) - 1]?.cells[cell.cellIndex];
   const t = clean(head?.textContent);
-  return t ? { text: t, row: Array.from(tr.parentElement?.children ?? []).indexOf(tr) + 1 } : { text: "" };
+  return t ? { text: t, row: Array.from(tr.parentElement?.children ?? []).indexOf(tr) + 1 } : labelFor(el);
 }
 
 /** 칸이 놓인 묶음의 제목 — 앞쪽에 가장 가까운 제목 글(제목 태그나 굵은 짧은 글). */

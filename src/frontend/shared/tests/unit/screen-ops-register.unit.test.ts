@@ -6,6 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MantineProvider } from "@mantine/core";
 import { Button } from "../../src/components/form/Button";
+import { Input, Select, Textarea } from "../../src/components/form";
+import { MdmFieldLabel } from "../../src/mdm-meta/MdmFieldLabel";
 import { AgDataGrid } from "../../src/components/grid/AgDataGrid";
 import { GridLimitNotice } from "../../src/components/grid/GridLimitNotice";
 import { GridPanel } from "../../src/components/grid/GridPanel";
@@ -878,5 +880,64 @@ describe("단추 등록", () => {
       ["행추가", "목록"],
       ["펼치기", "목록"],
     ]);
+  });
+});
+
+describe("대화 상자 안 입력 칸", () => {
+  const h = createElement;
+
+  it("dialog_fields_fillable — 실제 공통 Modal 안 Select·Textarea(th 사전 라벨, <label for>) 가 입력 폼으로 오르고 값이 들어간다(#30·#35)", async () => {
+    // happy-dom 은 배치를 계산하지 않아 붙은 창 수로 본다(호스트는 보이는 창 수).
+    const blocked = (dialogs: number) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null);
+    const s = () => createScreenSession(() => screenOpsStore.get("t1"), { blocked });
+    // 화면처럼 th 에 사전 라벨 부품을 둔다(필수 표시 「*」 포함).
+    const row = (label: string, cell: ReactNode) => h("tr", null, h("th", null, h(MdmFieldLabel, { name: label, meta: false, label, required: label === "사유" })), h("td", null, cell));
+    function Retire({ onClose }: { onClose: () => void }) {
+      const [reason, setReason] = useState("");
+      const [memo, setMemo] = useState("");
+      const [why, setWhy] = useState("");
+      return h(
+        Modal,
+        { open: true, title: "퇴직 처리 · 사용자", onClose, footer: h(Button, { onClick: onClose }, "취소") } as never,
+        h(
+          "table",
+          null,
+          h(
+            "tbody",
+            null,
+            row("사유", h(Select, { value: reason, onChange: setReason, placeholder: "고르세요", options: [{ value: "자진 퇴사", label: "자진 퇴사" }, { value: "기타", label: "기타(직접 입력)" }], "aria-label": "퇴직 사유" })),
+            row("메모", h(Textarea, { value: memo, onChange: setMemo, rows: 2, maxLength: 100, "aria-label": "퇴직 메모" })),
+          ),
+        ),
+        // 팀 표준 저장 창처럼 <label for> 로만 이름을 붙인 칸(#35).
+        h("label", { htmlFor: "t13c-why" }, "저장 사유 *"),
+        h(Textarea, { id: "t13c-why", value: why, onChange: setWhy, rows: 3 }),
+      );
+    }
+    function Screen() {
+      const [open, setOpen] = useState(false);
+      const [name, setName] = useState("가");
+      return h(
+        "div",
+        null,
+        h(GridPanel, { title: "상세 정보" } as never, h("table", null, h("tbody", null, row("이름", h(Input, { value: name, onChange: setName })))), h(Button, { onClick: () => setOpen(true) }, "퇴직 처리")),
+        open ? h(Retire, { onClose: () => setOpen(false) }) : null,
+      );
+    }
+    await render(h(Screen));
+    await during(() => s().pressButton(s().findButton("퇴직 처리"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    const form = s().describe()?.forms ?? [];
+    expect(form.map((f) => [f.gridId, f.title, f.fields.map((x) => [x.key, x.type, x.editable])])).toEqual([
+      ["dialog", "퇴직 처리 · 사용자", [["사유", "select", true], ["메모", "text", true], ["저장 사유", "text", true]]],
+    ]);
+    const t = s();
+    t.fillCell("dialog", form[0].key, "사유", "자진 퇴사");
+    t.fillCell("dialog", form[0].key, "메모", "인사팀 통보");
+    t.fillCell("dialog", form[0].key, "저장 사유", "조직 개편");
+    let c!: ReturnType<typeof t.commit>;
+    await act(async () => void (c = t.commit()));
+    expect(c.skipped).toEqual([]);
+    expect(Object.fromEntries((s().describe()?.forms[0].fields ?? []).map((f) => [f.key, f.value]))).toEqual({ 사유: "자진 퇴사", 메모: "인사팀 통보", "저장 사유": "조직 개편" });
   });
 });
