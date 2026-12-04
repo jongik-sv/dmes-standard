@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=052c99605c00fc0d08497ae5305eb998dc8d2a7a5c87579b2ecdd4b5267fc02b -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e69d5ea56603d487ced50c5a31fe06e9c8350d56c2ec9358050382880b218c0a -->
 # 전문 헤더 정의 (mdm:dmb/headerMng)
 하는 일: 여러 전문이 함께 쓰는 헤더의 항목과 길이를 정합니다
 아닌 때: 전문 본문 항목과 그 길이·타입 보기, 송수신 시스템 정하기 → 전문 레이아웃(layoutMng) / 항목이 쓰는 도메인의 타입과 길이 바꾸기 → 도메인 관리(domainMng) / 헤더 버전 확정 → 레이아웃 확정(layoutConfirm)

@@ -82,7 +82,7 @@ export function HeaderForm({ draft, versions, selectedVer, onSelectVersion, lega
               {eais.map((e) => <option key={e.EAI_CODE} value={e.EAI_CODE}>{e.EAI_NAME}</option>)}
             </datalist>
             <span style={hint}>
-              {draft.eaiCode ? (existing ? " 기존 EAI — 저장하면 이 헤더가 그 EAI 의 표준 헤더가 됩니다" : " 새 EAI 로 만듭니다")
+              {draft.eaiCode ? (existing ? " 기존 EAI — 확정해 적용되는 때부터 이 헤더가 그 EAI 의 표준 헤더가 됩니다" : " 새 EAI 로 만듭니다")
                 : " 비우면 전문의 EAI 인코딩을 따릅니다"}
             </span>
           </td>

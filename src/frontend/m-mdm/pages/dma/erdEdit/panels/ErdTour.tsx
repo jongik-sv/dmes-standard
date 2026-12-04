@@ -24,7 +24,7 @@ export const ERD_TOUR_STEPS: readonly TourStep[] = [
   {
     id: "relation",
     title: "3. 관계 긋기",
-    body: "관계 도구를 고르고 자식 표에서 부모 표로 끌면 관계가 생깁니다. 추정 관계는 아래 검토 칸에서 확정합니다.",
+    body: "관계 도구를 고르고 부모 표에서 자식 표로 끌면 관계가 생깁니다. 추정 관계는 아래 검토 칸에서 확정합니다.",
     target: '[data-testid="erd-tool-relmenu"]',
     placement: "bottom",
   },

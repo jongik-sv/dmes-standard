@@ -109,7 +109,7 @@ export function RuleSetRegisterForm({ canRegister, onRegistered, onError }: Rule
         </tbody>
       </table>
       <p style={{ margin: 0, padding: "var(--spacing-sm) var(--spacing-md)", color: "var(--color-text-muted)" }}>
-        TB_MDM_RULE_SET 한 행(INUSE, 룰 없음)을 만들고 세트 편집으로 간다. 룰은 편집 화면에서 담는다.
+        룰 세트와 작성 중 첫 버전(1.000)을 만들고 세트 편집으로 간다. 첫 버전은 내 것이다. 룰은 편집 화면에서 담는다.
       </p>
       <div style={{ display: "flex", justifyContent: "flex-end", padding: "var(--spacing-sm) var(--spacing-md)" }}>
         <Button
