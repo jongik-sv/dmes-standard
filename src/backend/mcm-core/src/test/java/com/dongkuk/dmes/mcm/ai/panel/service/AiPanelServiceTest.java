@@ -205,6 +205,15 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("마지막 한 번 — 글과 도구 호출이 같이 오면 글(약속처럼 읽힘) 뒤에 한도 안내를 붙인다")
+    void lastStepTextWithToolCallGetsFallbackAppended() {
+        llm.then(new LlmReply("저장하겠습니다", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
+        Map<String, Object> r = step(lastStepMessages());
+        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
+        assertThat((String) r.get("text")).startsWith("저장하겠습니다").endsWith(AiPanelService.LAST_CALL_FALLBACK);
+    }
+
+    @Test
     @DisplayName("마지막 한 번 — 글 답이 비어도 오류가 아니라 한 일·못 한 일 글을 돌려준다")
     void lastStepBlankTextGetsSummary() {
         llm.then(LlmReply.ofText(""));

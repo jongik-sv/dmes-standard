@@ -188,7 +188,9 @@ public class AiPanelService {
                 toolCalls.stream().map(c -> AiPanelPrompt.requiredArgument((String) c.get("name")) == null ? "?" : c.get("name")).toList(),
                 toolCalls.stream().filter(c -> Boolean.TRUE.equals(c.get("invalid"))).count());
         String text = withoutThoughts(reply.text(), thinking);
-        if (lastCall && FINISH_STOP.equals(finish) && text.isBlank()) text = LAST_CALL_FALLBACK;
+        // 도구를 버린 마지막 호출의 글(「저장하겠습니다」 따위)은 약속처럼 읽히므로 한도 안내를 뒤에 붙인다.
+        if (dropCalls) text = text.isBlank() ? LAST_CALL_FALLBACK : text + "\n\n" + LAST_CALL_FALLBACK;
+        else if (lastCall && FINISH_STOP.equals(finish) && text.isBlank()) text = LAST_CALL_FALLBACK;
         if (FINISH_STOP.equals(finish) && text.isBlank()) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, EMPTY_MESSAGE);
         }
