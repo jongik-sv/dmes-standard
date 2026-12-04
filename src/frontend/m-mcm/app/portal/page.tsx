@@ -22,6 +22,7 @@ import { resolvePortalPage } from "./registered-modules";
 import { useDockRegistry } from "./use-dock-registry";
 import { usePortalUsageReporter } from "./use-portal-usage-reporter";
 import { useAiPanel } from "@/lib/ai-panel/use-ai-panel";
+import { useTabHelp } from "@/lib/help/use-tab-help";
 import { buildPopoutUrl } from "../popup/popup-target";
 import { publishPortalMenu } from "@/lib/portal-menu-store";
 import { publishPortalFavorites } from "@/lib/portal-favorites-store";
@@ -66,6 +67,8 @@ function PortalShellWithMessage({
   const widgetDock = useDockRegistry();
   // 포털 오른쪽 「AI 도우미」 — 서버가 켜 둔 사용자에게만 있다.
   const sidePanel = useAiPanel();
+  // 탭 줄 「이 화면 도움말」 — 도움말 목록에 있는 화면에만 단추가 보인다.
+  const { tabHelp, helpModal } = useTabHelp();
 
   const handleBeforeLogout = useCallback(
     (doLogout: () => void) => {
@@ -291,6 +294,7 @@ function PortalShellWithMessage({
   // commMenuMng 신규 자산에서 페이지 접근 이력 적재 action 이 도입되면 재연결.
 
   return (
+    <>
     <PortalShell
       appName="DMES Portal"
       menu={menu}
@@ -309,9 +313,12 @@ function PortalShellWithMessage({
       onUsageSegments={onUsageSegments}
       widgetDock={widgetDock}
       sidePanel={sidePanel}
+      tabHelp={tabHelp}
       popout={popout}
       allowDuplicateTabs
     />
+    {helpModal}
+    </>
   );
 }
 

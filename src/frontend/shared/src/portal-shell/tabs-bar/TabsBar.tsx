@@ -14,6 +14,7 @@ import {
   IconChevronUp,
   IconClearAll,
   IconCopy,
+  IconHelp,
   IconExternalLink,
   IconHome,
   IconHomeOff,
@@ -73,6 +74,8 @@ export interface TabsBarProps {
   favoritePageIds?: ReadonlySet<string>;
   /** 탭 우클릭 '즐겨찾기 추가/해제'. 대상은 우클릭한 탭의 pageId. 미지정 시 항목을 숨긴다. */
   onToggleFavoritePage?: (pageId: string) => void;
+  /** 활성 탭 화면의 도움말을 연다. 미지정 시 버튼 숨김(도움말이 없는 화면). */
+  onOpenHelp?: () => void;
   /** 활성 탭 페이지를 탭바와 함께 전체 화면으로 본다. 미지정 시 버튼 숨김. */
   onEnterFullscreen?: () => void;
   /** 전체 화면 중이면 전체 화면 버튼이 끝내기 버튼으로 바뀌고 헤더 토글을 숨긴다. */
@@ -154,6 +157,7 @@ export function TabsBar({
   onCaptureTab,
   favoritePageIds,
   onToggleFavoritePage,
+  onOpenHelp,
   onEnterFullscreen,
   isFullscreen = false,
   onExitFullscreen,
@@ -666,6 +670,22 @@ export function TabsBar({
               </div>
             )}
           </div>
+
+          {/* 이 화면 도움말 */}
+          {onOpenHelp && (
+            <ControlTooltip label="이 화면 도움말">
+              <ActionIcon
+                variant="subtle"
+                size="md"
+                style={CONTROL_ICON_VARS}
+                onClick={onOpenHelp}
+                aria-label="이 화면 도움말"
+                data-testid="portal-tab-help"
+              >
+                <IconHelp size={14} stroke={2} />
+              </ActionIcon>
+            </ControlTooltip>
+          )}
 
           {/* 탭 전체 화면 */}
           {isFullscreen

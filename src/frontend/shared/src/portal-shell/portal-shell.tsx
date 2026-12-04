@@ -127,6 +127,14 @@ export interface PortalShellSidePanel {
   render: (ctx: { activeTabId: string | null; tabs: PortalShellSidePanelTab[] }) => ReactNode;
 }
 
+/** 탭 줄 「이 화면 도움말」 단추 — {@link PortalShellProps.tabHelp}. 도움말이 있는지와 여는 방법은 호출부가 정한다. */
+export interface PortalShellTabHelp {
+  /** 이 화면(pageId)에 도움말이 있으면 true. 없으면 단추를 숨긴다. */
+  has: (pageId: string) => boolean;
+  /** 활성 탭 화면의 도움말을 연다. */
+  open: (target: { pageId: string; title: string }) => void;
+}
+
 export interface PortalShellProps {
   appName: string;
   menu: PortalShellMenuResponse;
@@ -193,6 +201,8 @@ export interface PortalShellProps {
    * 탭 전체 화면 중에는 숨긴다. 미지정이면 기존 동작·DOM 그대로다.
    */
   sidePanel?: PortalShellSidePanel;
+  /** 탭 줄 「이 화면 도움말」 단추. 활성 탭 화면에 도움말이 있을 때만 보인다. 미지정이면 기존 동작·DOM 그대로다. */
+  tabHelp?: PortalShellTabHelp;
   /** 탭 우클릭 '새 창으로 분리'. 미지정이면 항목을 숨긴다. */
   popout?: PortalShellPopout;
   /** 탭 우클릭 '새 탭으로 하나 더 열기' 를 켠다. 미지정이면 항목을 숨긴다. */
@@ -287,6 +297,7 @@ export function PortalShell({
   onUsageSegments,
   widgetDock,
   sidePanel,
+  tabHelp,
   popout,
   allowDuplicateTabs = false,
 }: PortalShellProps) {
@@ -862,6 +873,11 @@ export function PortalShell({
                 favoritePageIds={favoritePageIdSet}
                 onToggleFavoritePage={onToggleFavorite ? handleToggleFavoritePage : undefined}
                 onCaptureTab={captureTab}
+                onOpenHelp={
+                  activeTab && tabHelp?.has(activeTab.pageId)
+                    ? () => tabHelp.open({ pageId: activeTab.pageId, title: activeTab.title })
+                    : undefined
+                }
                 onEnterFullscreen={activeTab ? enterTabFullscreen : undefined}
                 isFullscreen={isTabFullscreen}
                 onExitFullscreen={exitTabFullscreen}
