@@ -391,7 +391,59 @@ it.each([
 - [ ] Step 2 구현, m-mcm tsc·메뉴 관리 시험 PASS, 화면 모양 같음(ego-browser 스크린샷 비교).
 - [ ] Step 3 커밋 `refactor(commMenuMng): 직접 그린 단추를 공통 Button 으로`
 
-### Task 13: 실제 화면 확인·측정
+### Task 14: 브라우저 기본 확인 창(window.confirm·alert) 잇기
+
+시나리오 상세 조사(12-04): 사용자 관리·메뉴 관리·역할 그룹 관리 등 10개 파일이 `window.confirm("저장하시겠습니까?")` 를 직접 쓴다. 메시지 버스가 못 보면 확인받은 [저장]도 브라우저 창에서 멈춘다.
+
+**Files:**
+- Modify: `src/frontend/shared/src/screen-ops/message-bus.ts` (브라우저 창 잇기 설치 함수)
+- Modify: 앱 시작점 한 곳(`src/frontend/shared/src/ui-provider/index.tsx` 의 `MessageProvider` 마운트 때 한 번 설치)
+- Test: `src/frontend/shared/tests/unit/screen-ops-message-bus.unit.test.ts` (더함)
+
+**Interfaces:**
+- Produces: `installNativeDialogBridge(win: Window = window): () => void` — 한 번만 설치(두 번 불러도 한 번). `win.confirm(msg)` → `screenMessages.note({type:"confirm", text: msg, answer: () => {}})` 가 true 면 **동기로 true 반환**(창 안 띄움), 아니면 원래 `confirm`. `win.alert(msg)` → `note({type:"info", text})` 뒤 원래 `alert`(듣는 중이고 `stillValid` 면 창 없이 넘김 — AI 가 글을 읽음). 되돌리는 함수를 준다.
+- 확인 창 자동 답 규칙은 Task 3 과 같다(확인받은 press 하나, 첫 창 하나, until·stillValid).
+
+- [ ] Step 1 시험: `native_confirm_answered_when_armed`(true 반환·창 안 뜸), `native_confirm_falls_through_when_not_armed`(원래 confirm 불림), `native_second_confirm_not_answered`, `native_alert_noted`, `install_twice_once`.
+- [ ] Step 2 FAIL → 3 구현 → 4 PASS(shared screen-ops 시험, tsc). `message.md` 한 단락.
+- [ ] Step 5 커밋 `feat(screen-ops): 브라우저 확인 창도 AI 확인 흐름에 잇는다`
+
+### Task 15: 그리드 행 체크 (checkRows)
+
+시나리오 #4·#18·#34: 「역할 추가」처럼 체크한 행에 대해 단추가 일한다. AI 가 행을 체크할 명령이 없다.
+
+**Files:**
+- Modify: `src/frontend/shared/src/screen-ops/types.ts` (`ScreenGridHandle.checkRows?`, `ScreenGridDescription.checkable`, 행에 `__checked`), `session.ts`, `src/frontend/shared/src/components/grid/useGridScreenOps.ts`
+- Modify: `src/frontend/m-mcm/lib/ai-panel/code-runner.ts` (FUNCTIONS `checkRows`, CALL_LIMITS 20), `AiPanelPrompt.java`
+- Test: `screen-ops-session.unit.test.ts`, `screen-ops-register.unit.test.ts`(실제 AgDataGrid), `code-runner.test.ts`
+
+**Interfaces:**
+- Produces: `ScreenGridHandle.checkRows?(rowKeys: readonly string[], on: boolean, only?: boolean): ScreenArrangeResult` — 사람이 체크 칸을 누른 것과 같은 길(ag-grid 선택 → 그리드의 `onRowSelect`). `only` 면 나머지 체크를 푼다. 체크 칸이 없는 그리드(`selectable` 아님)는 없음. `ScreenSession.checkRows(gridId, rowKeys, on, only?)` → `{ checked: string[] }`(최대 50).
+- 저장하지 않으므로 바로 한다. `rows()` 의 행에 `__checked: true` 를 붙여 AI 가 지금 체크를 본다.
+- 지시문: `screen.checkRows(gridId, [행 키], true|false, only)`: 행 체크(저장 안 됨). 체크한 행에 일하는 단추 앞에 쓴다.
+
+- [ ] Step 1 시험: `check_rows_calls_on_row_select`, `check_only_clears_others`, `rows_show_checked`, `not_selectable_has_no_check`, runner `check_rows_direct_no_confirm`.
+- [ ] Step 2 FAIL → 3 구현 → 4 PASS(shared, m-mcm ai-panel, `:mcm-core:test --tests '*AiPanel*'`). `ag-data-grid.md` 한 줄.
+- [ ] Step 5 커밋 `feat(grid): AI 가 행을 체크한다`
+
+### Task 16: 도움말 카드에 목록·입력 이름
+
+사용자 요청(12-04): 「사용자 목록에서 찾아」처럼 목록 이름으로 말하면 AI 가 그 화면과 그 목록을 알아야 한다. 실행 중 화면 설명에는 그리드·폼 제목이 이미 있다. 화면을 열기 전 고르는 도움말 카드에도 넣는다.
+
+**Files:**
+- Modify: `scripts/help/lib/button-scan.mjs`(또는 새 `place-scan.mjs`), `scripts/help/lib/render.mjs`, `scripts/help/build-help.mjs`
+- Test: `scripts/help/build-help.test.mjs`
+
+**Interfaces:**
+- 화면 소스에서 `GridPanel`·`ContentPanel`·`Modal` 의 `title="…"`(글자만)을 모아 카드에 `목록·입력: 사용자 목록 · 보유 역할그룹 · 추가 가능 역할그룹 · 사용자 상세` 한 줄. 줄임 순서는 단추 줄보다 먼저 남기고(이름이 짧고 화면 고르기에 더 쓸모), 넘치면 뒤에서 「외 N개」.
+- 지시문(`AiPanelPrompt.java`)에 한 줄: 사용자가 목록·입력 이름을 말하면 화면 설명의 title 이 같은 그리드·폼을 쓴다. 찾기는 그 그리드의 rows() 나 필터로 한다.
+- 같은 작업에서 Task 2 의 본문 단추 규칙(`bodyDirect`)을 `button-scan.mjs` 에 맞춘다(Task 8 미러).
+
+- [ ] Step 1 시험: `card_has_place_line`(fixture: GridPanel title 2개·Modal title 1개), `place_line_kept_before_buttons`, `body_button_kind_matches_ts`(같은 표를 TS 시험과 공유하는 JSON fixture 로 두 쪽에서 검사).
+- [ ] Step 2 FAIL → 3 구현 → 4 `node scripts/help/build-help.mjs`, `node --test scripts/help/*.test.mjs` PASS, Java AiPanel 시험 PASS.
+- [ ] Step 5 커밋 `feat(help): AI 카드에 목록·입력 이름`
+
+### Task 13: 실제 화면 확인·측정 (14~16 뒤에 마지막으로)
 
 **Files:**
 - Modify(저장소 밖): `~/project/llm-chat-poc/panel-e2e/` (질문 10개·확인 카드 자동 [확인]·횟수 세기)
