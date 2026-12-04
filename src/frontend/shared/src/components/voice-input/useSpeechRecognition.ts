@@ -58,7 +58,7 @@ export interface UseSpeechRecognitionOptions {
   onStart?: () => void;
   /** 말하는 중 — 이번 말 전체(확정 앞부분 + 아직 바뀌는 뒷부분). */
   onInterim?: (text: string) => void;
-  /** 말이 끝남 — 확정 글. 확정 없이 끝나면 마지막 중간 글을 준다. 글이 없으면 부르지 않는다. */
+  /** 말이 끝남 — 확정 글. 확정 없이 끝나면 마지막 중간 글을 준다(no-speech 밖의 오류 뒤에는 주지 않는다). 글이 없으면 부르지 않는다. */
   onFinal?: (text: string) => void;
   /** 오류 한 줄(한국어). 사용자가 멈춘 것(aborted)은 알리지 않는다. */
   onError?: (message: string, code: string) => void;
@@ -84,6 +84,8 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
   const cbRef = useRef(options);
   cbRef.current = options;
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  /** 멈춤을 부탁했고 끝 알림을 기다리는 중 — 이때 누름·멈춤은 아무 일도 하지 않는다. */
+  const stoppingRef = useRef(false);
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
 
@@ -111,6 +113,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     rec.maxAlternatives = 1;
     let pending = ""; // 아직 확정되지 않은 마지막 글
     let done = false; // 확정 글을 넘겼다
+    let failed = false; // 인식이 깨졌다(네트워크·권한 등) — 남은 중간 글을 확정하지 않는다
     rec.onresult = (e) => {
       let fin = "";
       let mid = "";
@@ -133,13 +136,17 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     };
     rec.onerror = (e) => {
       if (e.error === "aborted") return;
+      if (e.error !== "no-speech") failed = true;
       cbRef.current.onError?.(speechErrorText(e.error), e.error);
     };
     rec.onend = () => {
-      if (recRef.current === rec) recRef.current = null;
+      if (recRef.current === rec) {
+        recRef.current = null;
+        stoppingRef.current = false;
+      }
       rec.onstart = rec.onresult = rec.onerror = rec.onend = null;
       setListening(false);
-      if (!done && pending) cbRef.current.onFinal?.(pending);
+      if (!done && !failed && pending) cbRef.current.onFinal?.(pending);
       cbRef.current.onEnd?.();
     };
     recRef.current = rec;
@@ -155,25 +162,31 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     cbRef.current.onStart?.();
   }, [lang]);
 
-  /** 멈춘다. 브라우저가 들은 데까지 확정해 onFinal·onEnd 를 부른다. */
+  /** 멈춘다. 브라우저가 들은 데까지 확정해 onFinal·onEnd 를 부른다. 멈추는 중이면 아무 일도 하지 않는다. */
   const stop = useCallback(() => {
     const rec = recRef.current;
-    if (!rec) return;
+    if (!rec || stoppingRef.current) return;
+    stoppingRef.current = true;
     try {
       rec.stop();
     } catch {
+      // 멈추지 못한 인식은 버린다. 끝 알림이 오지 않으니 여기서 끝을 알린다.
       detach(rec, "abort");
       recRef.current = null;
+      stoppingRef.current = false;
       setListening(false);
+      cbRef.current.onEnd?.();
     }
   }, []);
 
+  /** 듣지 않으면 시작, 듣는 중이면 멈춤. 멈추는 중(끝 알림 전)이면 아무 일도 하지 않는다. */
   const toggle = useCallback(() => (recRef.current ? stop() : start()), [start, stop]);
 
   useEffect(
     () => () => {
       const rec = recRef.current;
       recRef.current = null;
+      stoppingRef.current = false;
       if (rec) detach(rec, "abort");
     },
     [],

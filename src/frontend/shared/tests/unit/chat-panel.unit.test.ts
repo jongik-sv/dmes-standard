@@ -367,8 +367,36 @@ describe("ChatPanel 음성 입력", () => {
     rec().say("조회", false);
     key({});
     expect(p.onSend).toHaveBeenCalledWith("조회");
+    expect(rec().stop).toHaveBeenCalledTimes(1);
     rec().say("조회해 줘", true);
     expect(input().value).toBe("");
+  });
+
+  it("듣는 중에 사람이 글을 치면 듣기를 멈추고 친 글을 남긴다", () => {
+    support();
+    show(props());
+    type("안녕");
+    click(mic());
+    rec().say("재고", false);
+    expect(input().value).toBe("안녕 재고");
+    type("안녕 재고 목록");
+    expect(rec().stop).toHaveBeenCalledTimes(1);
+    rec().say("재고 조회해 줘", true);
+    act(() => rec().onend?.());
+    expect(input().value).toBe("안녕 재고 목록");
+  });
+
+  it("듣는 중에 한글 조합을 시작하거나 키를 누르면 듣기를 멈춘다", () => {
+    support();
+    show(props());
+    click(mic());
+    act(() => void input().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })));
+    expect(rec().stop).toHaveBeenCalledTimes(1);
+    act(() => rec().onend?.());
+    click(mic());
+    const second = rec();
+    act(() => void input().dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ㄱ", keyCode: 229 })));
+    expect(second.stop).toHaveBeenCalledTimes(1);
   });
 
   it("빈 칸에서 말하면 앞에 빈칸이 붙지 않고, 최대 글자 수에서 자른다", () => {

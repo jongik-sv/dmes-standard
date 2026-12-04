@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type ClipboardEvent, type DragEvent,
 import { IconX } from "@tabler/icons-react";
 import { Button } from "../form/Button";
 import { Textarea } from "../form/Textarea";
-import { VoiceInputButton } from "../voice-input";
+import { VoiceInputButton, type VoiceInputButtonHandle } from "../voice-input";
 import { ChatText } from "./ChatText";
 import { ChatPanelStyle } from "./styles";
 
@@ -303,6 +303,7 @@ export function ChatPanel({
   const [dropping, setDropping] = useState(false);
   /** 음성 입력 — 듣기 시작 때 입력 칸 글. null 이면 들은 글을 버린다(보낸 뒤 늦게 온 글). */
   const voiceBaseRef = useRef<string | null>(null);
+  const voiceRef = useRef<VoiceInputButtonHandle>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const busy = busyText != null;
 
@@ -314,16 +315,30 @@ export function ChatPanel({
   const trySend = () => {
     const text = draft.trim();
     if (!text || busy) return;
-    voiceBaseRef.current = null;
+    cutVoice();
     setVoiceError(null);
     setDraft("");
     onSend(text);
+  };
+  /** 사람이 직접 쓰거나 보내면 듣기를 멈추고, 그 뒤에 오는 글은 버린다 — 사람이 쓴 글을 덮지 않는다. */
+  function cutVoice() {
+    if (voiceBaseRef.current == null) return;
+    voiceBaseRef.current = null;
+    voiceRef.current?.stop();
+  }
+  /** 글을 넣는 키(글자·지우기·Enter·한글 조합). 방향·Shift 같은 키는 듣기를 멈추지 않는다. */
+  const isTypingKey = (e: KeyboardEvent<HTMLTextAreaElement>) =>
+    e.key.length === 1 || e.key === "Backspace" || e.key === "Delete" || e.key === "Enter" || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
+  const onType = (value: string) => {
+    cutVoice();
+    setDraft(value);
   };
   const putSpoken = (spoken: string) => {
     const base = voiceBaseRef.current;
     if (base != null) setDraft(appendSpokenText(base, spoken, maxLength));
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isTypingKey(e)) cutVoice();
     // 한글 조합 중 Enter 는 글자 확정이다(사파리는 keyCode 229 로만 안다).
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     e.preventDefault();
@@ -482,8 +497,9 @@ export function ChatPanel({
           maxLength={maxLength}
           placeholder={`질문을 입력하세요 (Enter 보내기, Shift+Enter 줄바꿈)${images ? `\n그림은 붙여넣거나 끌어 놓으세요 (${images.max}장까지)` : ""}`}
           aria-label="질문 입력"
-          onChange={setDraft}
+          onChange={onType}
           onKeyDown={onKeyDown}
+          onCompositionStart={cutVoice}
           onPaste={onPaste}
           data-testid="chat-input"
         />
@@ -504,6 +520,7 @@ export function ChatPanel({
           <span className="cm-chat__muted">{draft.length > maxLength * 0.9 ? `${maxLength - draft.length}자 남음` : ""}</span>
           {voiceInput && (
             <VoiceInputButton
+              ref={voiceRef}
               size="sm"
               testId="chat-voice"
               onStart={() => {
