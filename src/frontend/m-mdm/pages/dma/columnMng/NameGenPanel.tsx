@@ -457,10 +457,12 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         return titled("약어 없음 — 용어 관리에서 약어 등록");
       case "UNKNOWN":
         return gen?.direction === "FORWARD" ? (
+          // 창만 연다 — 저장은 창의 [등록]이 한다. AI 도 확인 카드 없이 누른다(#8).
           <Button
             size="mini"
             data-testid={`token-placeholder-${t.seq}`}
             title={`${PLACEHOLDER} 용어 등록`}
+            aiPress="direct"
             onClick={() => setPopToken(t)}
           >
             {PLACEHOLDER} 용어 등록
