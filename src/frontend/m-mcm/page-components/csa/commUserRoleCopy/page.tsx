@@ -521,6 +521,7 @@ export default function CommUserRoleCopyPage() {
             onClick={handleShuttleLeft}
             disabled={userFromSelectedKeys.length === 0}
             ariaLabel="선택 사용자를 대상자로 넣기"
+            aiPress="direct"
             style={{ minWidth: 0 }}
           >
             ◀
