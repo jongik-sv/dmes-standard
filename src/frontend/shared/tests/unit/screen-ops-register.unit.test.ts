@@ -199,6 +199,27 @@ describe("SearchArea 등록", () => {
     ]);
   });
 
+  it("버전처럼 선택지를 늦게 받는 직접 그린 선택 칸은 받은 뒤 넣을 수 있다(코드 편집 「버전」, 13e #41)", async () => {
+    let load: (v: { value: string; label: string }[]) => void = () => {};
+    function Ver() {
+      const [opts, setOpts] = useState<{ value: string; label: string }[]>([]);
+      const [v, setV] = useState("");
+      load = (o) => (setOpts(o), setV(o[0]?.value ?? ""));
+      return createElement(
+        SearchArea,
+        { onSearch: () => {} } as never,
+        createElement(SearchField, { label: "버전", defaultKey: "ver", type: "select", options: opts, value: v, onChange: setV }, createElement(Select, { value: v, onChange: setV, options: opts, disabled: opts.length === 0 })),
+      );
+    }
+    await render(createElement(Ver));
+    expect(session().describe()?.conditions.map((c) => [c.key, c.settable])).toEqual([["ver", false]]);
+    await act(async () => load([{ value: "1", label: "v1.000 DRAFT" }, { value: "2", label: "v2.000 RELEASED" }]));
+    await settle();
+    expect(session().describe()?.conditions.map((c) => [c.key, c.settable, c.value])).toEqual([["ver", true, "1"]]);
+    await during(() => session().setCond({ ver: "2" }));
+    expect(session().describe()?.conditions[0].value).toBe("2");
+  });
+
   it("포털 밖과 대화 상자 안은 올리지 않는다", async () => {
     await render(createElement(Screen), { pageId: "", serviceId: "", tabId: undefined } as never);
     expect(screenOpsStore.get("")).toBeNull();
