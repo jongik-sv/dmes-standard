@@ -23,7 +23,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     gridChanges: vi.fn((): ScreenGridChanges | null => null),
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
-    rows: vi.fn(async (): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }> => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
+    rows: vi.fn(async (_gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }> => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
     sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveRows: vi.fn(async () => ({ order: ["2", "1"] })),
@@ -582,6 +582,48 @@ describe("단추 누르기", () => {
     it("변경 수를 셀 수 없는 목록은 고친 칸이 있는 행만 센다", async () => {
       const { text } = await card(null, [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "x" }]);
       expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 1개\n· 1 상태: 사용");
+    });
+  });
+
+  describe("체크된 행", () => {
+    const grid = (gridId: string, title: string, over: Partial<ScreenDescription["grids"][number]> = {}) => ({
+      gridId, title, rowKey: "id", rowCount: 3, columns: [], canFill: false, canReorder: false, checkable: true as const, ...over,
+    });
+    const shuttle: ScreenDescription = { ...detail, forms: [], grids: [grid("from", "전체 사용자"), grid("to", "대상자"), grid("log", "기록", { checkable: undefined })] };
+    const card = async (rowsOf: Record<string, Record<string, unknown>[]>, b = button("선택 사용자를 대상자로 넣기", "confirm"), describe = shuttle) => {
+      const h = harness(async (call) => call("press", [b.label]), { describe, buttons: [b] });
+      // 저장 전 변경은 없다 — 체크 줄만 본다.
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      h.session.rows.mockImplementation(async (id: unknown) => ({ rows: rowsOf[String(id)] ?? [], hidden: 0, limited: false }));
+      await runScreenCode("x", h.deps);
+      return { h, text: confirmText(h) };
+    };
+
+    it("card_lists_checked_rows: 자리 없는 단추는 체크 칸이 있는 목록 전부에서 남은 체크를 싣는다", async () => {
+      const { h, text } = await card({ from: [{ id: "U0001", __checked: true }, { id: "U0002" }, { id: "U0003", __checked: true }], to: [{ id: "U0009" }], log: [{ id: "L1", __checked: true }] });
+      expect(text).toBe("컬럼 사전 › [선택 사용자를 대상자로 넣기]\n- 체크된 행 (전체 사용자) 2개: U0001, U0003");
+      // 체크 칸이 없는 목록은 읽지 않는다.
+      expect(h.session.rows).not.toHaveBeenCalledWith("log");
+    });
+
+    it("card_no_checked_no_line: 체크가 없으면 줄을 싣지 않는다", async () => {
+      const { text } = await card({ from: [{ id: "U0001" }], to: [] });
+      expect(text).toBe("컬럼 사전 › [선택 사용자를 대상자로 넣기]");
+    });
+
+    it("card_checked_same_place_caps_names: 같은 자리의 목록만 보고, 이름은 5개까지 싣고 숨은 체크도 센다", async () => {
+      const many = Array.from({ length: 7 }, (_, i) => ({ id: `U000${i + 1}`, __checked: true }));
+      const describe: ScreenDescription = { ...shuttle, grids: [grid("from", "전체 사용자"), grid("to", "대상자", { checkedHidden: 2 })] };
+      const { text } = await card({ from: [{ id: "A", __checked: true }], to: many }, button("삭제", "confirm", "대상자"), describe);
+      expect(text).toBe("컬럼 사전 › 대상자 › [삭제]\n- 체크된 행 (대상자) 9개: U0001, U0002, U0003, U0004, U0005 외 4개 (걸러 숨은 행 2개 포함)");
+    });
+
+    it("card_checked_unreadable: 행을 읽지 못한 목록은 빼지 않고 알린다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: { ...shuttle, grids: [grid("from", "전체 사용자")] }, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      h.session.rows.mockRejectedValue(new Error("조회 중"));
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("컬럼 사전 › [저장]\n- 체크된 행 (전체 사용자): 읽지 못함");
     });
   });
 

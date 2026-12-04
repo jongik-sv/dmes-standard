@@ -86,4 +86,29 @@ describe("pressCardText", () => {
     expect(lines[15]).toBe("- 목록 「권한」: 바뀐 내용을 읽지 못함");
     expect(lines[16]).toBe("AI 설명: 순서를 저장합니다.");
   });
+
+  it("card_lists_checked_rows: 체크된 행은 목록마다 한 줄, 이름 5개까지, 체크 없는 목록은 싣지 않는다", () => {
+    const text = pressCardText({
+      screen: "사용자 역할 복사",
+      button: { label: "선택 사용자를 대상자로 넣기", place: "" },
+      forms: [],
+      aiFilled: new Set(),
+      gridEdits: [],
+      checked: [
+        { title: "전체 사용자", keys: ["U1", "U2"], hidden: 0 },
+        { title: "대상자", keys: [], hidden: 0 },
+        { title: "", keys: ["A", "B", "C", "D", "E", "F"], hidden: 1 },
+        { title: "숨음", keys: [], hidden: 2 },
+        { title: "기록", unreadable: true },
+      ],
+      why: "",
+    });
+    expect(text.split("\n")).toEqual([
+      "사용자 역할 복사 › [선택 사용자를 대상자로 넣기]",
+      "- 체크된 행 (전체 사용자) 2개: U1, U2",
+      "- 체크된 행 7개: A, B, C, D, E 외 2개 (걸러 숨은 행 1개 포함)",
+      "- 체크된 행 (숨음) 2개 (걸러 숨은 행 2개 포함)",
+      "- 체크된 행 (기록): 읽지 못함",
+    ]);
+  });
 });
