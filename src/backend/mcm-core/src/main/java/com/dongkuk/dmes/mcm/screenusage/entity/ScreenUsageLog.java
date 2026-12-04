@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
 /**
  * 화면 사용 구간 원본 — {@code TB_SEC_SCREEN_USAGE_LOG} (1년 보관, 설계 4.1).
  *
- * <p>감사 계열({@code TB_SEC_AUDIT_LOG})처럼 schema 접두를 두지 않는다. 표 정본은 Oracle Flyway 기준선
+ * <p>로그인 기록({@code TB_SEC_LOGIN_LOG})처럼 schema 접두를 두지 않는다. 표 정본은 Oracle Flyway 기준선
  * {@code db/migration/oracle/mcmapuser/V1__baseline.sql} 이며 제약·인덱스 이름이 이 매핑과 같다.
  * 시각은 Asia/Seoul 벽시계(LocalDateTime) — USAGE_DT 일자 귀속 비교를 단순하게 한다.
  *

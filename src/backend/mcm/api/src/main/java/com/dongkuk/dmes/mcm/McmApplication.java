@@ -41,7 +41,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
         }
 )
 @EntityScan(basePackages = {
-        "com.dongkuk.dmes.mcm"             // mcm-core 라이브러리 엔티티 (SecRole/SecMenu/RevokedToken/AuditLog) + 런처 엔티티
+        "com.dongkuk.dmes.mcm"             // mcm-core 라이브러리 엔티티 (SecRole/SecMenu/RevokedToken/LoginLog) + 런처 엔티티
         // ⚠️ "com.dongkuk.dmes.cactus.security.auth" 포함 금지 — CactusAuthAutoConfiguration 의 @EntityScan 이 단일 소유
         // ⚠️ "com.dongkuk.caravan.console.{host,caravanhubconfig,topic}" 포함 금지 —
         //    cactus 의 if EMF (cactusEntityManagerFactoryIf) 가 매핑

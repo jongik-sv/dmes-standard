@@ -21,7 +21,6 @@ public final class ObjPermCatalog {
 
     static {
         BTN.put("aiPanel", "info,step");
-        BTN.put("auditLog", "period,search");
         BTN.put("codeCateEdit", "compare,restore,save,search,validate,view");
         BTN.put("codeConfirm", "confirm,search,validate,view");
         BTN.put("codeEdit", "confirm,delete,execute,handover,lock,reg,restore,save,search,unlock,view");
@@ -70,8 +69,6 @@ public final class ObjPermCatalog {
         BTN.put("screenUsage", "record");
         BTN.put("screenUsageStat", "byDept,byScreen,byUser,export,history,overview,search,unused");
         BTN.put("searchDefaultsSample", "search");
-        BTN.put("secCodeGroup", "save,search");
-        BTN.put("secCodeItem", "lov,save,search");
         BTN.put("secFavorite", "addFolder,deleteFolder,reorder,save,search,toggle");
         BTN.put("secSrchDflt", "resetPage,savePage,search");
         BTN.put("secStartPgm", "reorder,search,toggle");

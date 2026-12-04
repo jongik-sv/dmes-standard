@@ -138,7 +138,7 @@ public class JpaConfig {
                 // 정책 (2026-05-20) — cactus 광역 매핑 폐기. 명시 EMF 가 필요한 cactus sub-package 만 명시.
                 "com.dongkuk.dmes.cactus.security.auth", // SecUser (cactus.auth.enabled=true 활성)
                 "com.dongkuk.dmes.cactus.mastercode",    // MasterCode Entity (MasterCodeJpaAutoConfiguration 매핑)
-                "com.dongkuk.dmes.mcm"                   // mcm-core 라이브러리 엔티티 (SecRole/SecMenu/RevokedToken/AuditLog) + 런처 엔티티
+                "com.dongkuk.dmes.mcm"                   // mcm-core 라이브러리 엔티티 (SecRole/SecMenu/RevokedToken/LoginLog) + 런처 엔티티
                 // ⚠️ "com.dongkuk.caravan.console.{host,caravanhubconfig,topic}" 포함 금지 —
                 //    cactus 의 if EMF (cactusEntityManagerFactoryIf) 가 매핑.
                 //    cactus.jpa.extras.if.packages-to-scan 에서 등록 (1.0.21+).

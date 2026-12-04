@@ -80,7 +80,7 @@ class McmSecurityDefaultsTest {
                 "commRoleMng/save",
                 "commPermMng/save",
                 "commUserMng/save",
-                "secCodeGroup/save");
+                "commMenuMng/save");
     }
 
     @Autowired

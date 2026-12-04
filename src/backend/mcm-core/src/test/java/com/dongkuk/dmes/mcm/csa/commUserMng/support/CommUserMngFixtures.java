@@ -1,6 +1,5 @@
 package com.dongkuk.dmes.mcm.csa.commUserMng.support;
 
-import com.dongkuk.dmes.mcm.audit.repository.AuditLogRepository;
 import com.dongkuk.dmes.mcm.entity.DeptInfo;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroup;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
@@ -37,7 +36,6 @@ public class CommUserMngFixtures {
     private final DeptInfoRepository deptInfoRepository;
     private final SecRoleGroupRepository secRoleGroupRepository;
     private final SecRoleGroupMappingRepository secRoleGroupMappingRepository;
-    private final AuditLogRepository auditLogRepository;
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.dongkuk.dmes.mcm.repository.SecUserPwdHisRepository secUserPwdHisRepository;
@@ -57,8 +55,7 @@ public class CommUserMngFixtures {
                                SecUserRollHisRepository secUserRollHisRepository,
                                DeptInfoRepository deptInfoRepository,
                                SecRoleGroupRepository secRoleGroupRepository,
-                               SecRoleGroupMappingRepository secRoleGroupMappingRepository,
-                               AuditLogRepository auditLogRepository) {
+                               SecRoleGroupMappingRepository secRoleGroupMappingRepository) {
         this.secUserRepository = secUserRepository;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secUserPwdRepository = secUserPwdRepository;
@@ -67,7 +64,6 @@ public class CommUserMngFixtures {
         this.deptInfoRepository = deptInfoRepository;
         this.secRoleGroupRepository = secRoleGroupRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
-        this.auditLogRepository = auditLogRepository;
     }
 
     /** 테스트가 건드리는 모든 테이블을 비운다. 컨텍스트가 테스트 클래스 사이에 공유되므로 매 테스트 앞에서 부른다. */
@@ -86,7 +82,6 @@ public class CommUserMngFixtures {
         deptInfoRepository.deleteAllInBatch();
         secRoleGroupMappingRepository.deleteAllInBatch();
         secRoleGroupRepository.deleteAllInBatch();
-        auditLogRepository.deleteAllInBatch();
     }
 
     /** 사용자 한 명. 나머지 컬럼은 {@link #user(SecUser)} 로 직접 채워 저장한다. */

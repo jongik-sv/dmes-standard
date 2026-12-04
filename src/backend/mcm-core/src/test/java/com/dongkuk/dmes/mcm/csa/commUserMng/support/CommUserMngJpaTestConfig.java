@@ -1,6 +1,5 @@
 package com.dongkuk.dmes.mcm.csa.commUserMng.support;
 
-import com.dongkuk.dmes.mcm.audit.repository.AuditLogRepository;
 import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
@@ -26,7 +25,7 @@ import javax.sql.DataSource;
 import java.util.Map;
 
 /**
- * 사용자 관리(commUserMng)·감사 로그 조회(AuditLogService) 특성 테스트용 최소 JPA 구성 (Oracle 시험 PDB, 기준선 V1 — {@link McmCoreOraTestDb}).
+ * 사용자 관리(commUserMng) 특성 테스트용 최소 JPA 구성 (Oracle 시험 PDB, 기준선 V1 — {@link McmCoreOraTestDb}).
  *
  * <p>{@code screenusage/support/ScreenUsageJpaTestConfig} 를 복사해 넓힌 것이다(그 파일은 고치지 않는다).
  * mcm-core 에는 {@code @DataJpaTest} 선례가 없어 spring-test + data-jpa 테스트 의존성만으로 EMF·트랜잭션·저장소를 올린다.
@@ -46,7 +45,7 @@ import java.util.Map;
 @Configuration
 @EnableTransactionManagement
 @EnableJpaRepositories(
-        basePackageClasses = {SecUserRepository.class, AuditLogRepository.class,
+        basePackageClasses = {SecUserRepository.class,
                 com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository.class},
         includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
                 SecUserRepository.class,
@@ -57,7 +56,6 @@ import java.util.Map;
                 DeptInfoRepository.class,
                 SecRoleGroupMappingRepository.class,
                 SecRoleGroupRepository.class,
-                AuditLogRepository.class,
                 // 2026-11-28 — 계정 상태(시안 「사용자 비활성화·퇴직 처리」)
                 com.dongkuk.dmes.mcm.repository.SecUserPwdHisRepository.class,
                 com.dongkuk.dmes.mcm.repository.SecHrEvtRepository.class,
