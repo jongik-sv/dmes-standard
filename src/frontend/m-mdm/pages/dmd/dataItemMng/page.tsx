@@ -723,7 +723,7 @@ export default function DataItemMngPage({ tabId, snapshot, onSnapshotChange }: D
                       >
                         항목 추가
                       </Button>
-                      <Button
+                      <Button aiPress="direct"
                         size="sm"
                         data-testid="item-csv-upload"
                         disabled={working || !editable || !filters.maruDataId || !canCsv}

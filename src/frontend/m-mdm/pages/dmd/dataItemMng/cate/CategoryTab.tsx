@@ -129,7 +129,7 @@ export function CategoryTab({ cate, loaded, editable, showClosed = false, canSav
               <Button size="mini" data-testid={`cate-reopen-${r.cateId}`}
                 onClick={() => void reopenCate(r.cateId)}>다시 열기</Button>
             )}
-            <Button size="mini" data-testid={`cate-edit-${r.cateId}`}
+            <Button aiPress="direct" size="mini" data-testid={`cate-edit-${r.cateId}`}
               onClick={() => (r.defKind === "REGEX" ? setRegexOpen(true) : setTransferOpen(true))}>
               편집
             </Button>
@@ -190,7 +190,7 @@ export function CategoryTab({ cate, loaded, editable, showClosed = false, canSav
               title="카테고리"
               count={visibleRows.length}
               headerExtra={canEdit ? (
-                <Button data-testid="cate-add" size="sm" onClick={() => setAddOpen(true)}>카테고리 추가</Button>
+                <Button aiPress="direct" data-testid="cate-add" size="sm" onClick={() => setAddOpen(true)}>카테고리 추가</Button>
               ) : undefined}
             >
               <AgDataGrid gridId="dataCategories"

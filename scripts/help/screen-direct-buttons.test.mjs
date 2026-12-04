@@ -27,16 +27,25 @@ const DIRECT = {
   'csa/commWidgetMng': ['도움말'],
   'csa/jobSchedMng': ['도움말'],
   'cmq/userQueryMng': ['선택'],
+  'dmc/codeConfirm': ['확정'],
+  'dme/ruleConfirm': ['확정'],
+  'dme/ruleSetConfirm': ['확정'],
+  'dmc/codeItemEdit': ['카테고리 추가', '편집'],
+  'dmd/dataItemMng': ['카테고리 추가', '편집', 'CSV 업로드'],
+  'dme/ruleEdit': ['도움말', '열 설정 보기'],
+  'dma/erdEdit': ['+ 모델', '둘러보기', '토막 고르기', '기준본으로 저장'],
 };
 
 // 창 안에서 저장·실행하는 단추는 계속 확인 카드를 거친다.
 const CONFIRM = {
+  'dmc/codeConfirm': ['확인'],
+  'dme/ruleConfirm': ['확인'],
 };
 
 for (const [key, labels] of Object.entries(DIRECT)) {
   test(`${key}: 창만 여는 단추는 바로 누른다`, () => {
     const kinds = kindsOf(key);
-    for (const l of labels) assert.equal(kinds.get(l.replace(/^\+ ?/, '')), 'direct', `[${l}]`);
+    for (const l of labels) assert.equal(kinds.get(l), 'direct', `[${l}]`);
   });
 }
 for (const [key, labels] of Object.entries(CONFIRM)) {

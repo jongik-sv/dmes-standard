@@ -453,7 +453,7 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
                   </li>
                 ))}
               </ul>
-              <Button
+              <Button aiPress="direct"
                 data-testid="dt-hit-policy-show-columns"
                 onClick={() => {
                   setHighlightVarId(Number(hitConflicts[0].key.slice(1)));

@@ -349,7 +349,7 @@ export function GridInputBar({ ctx, tableId, focusColumnId, handle, onAdded, ren
             ))}
             {shown.preview.recommendedDomainId != null && <span>추천 도메인 {domainName(shown.preview.recommendedDomainId)}</span>}
             {needTokens && (
-              <Button size="mini" data-testid="erd-grid-tokens" onClick={openTokens}>
+              <Button aiPress="direct" size="mini" data-testid="erd-grid-tokens" onClick={openTokens}>
                 토막 고르기
               </Button>
             )}

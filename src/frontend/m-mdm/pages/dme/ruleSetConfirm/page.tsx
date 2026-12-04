@@ -325,7 +325,7 @@ export default function RuleSetConfirmPage({ tabId }: RuleSetConfirmPageProps) {
                       <Button data-testid="rsc-validate" disabled={busy || !canValidate} onClick={() => void handleValidate()}>
                         검사
                       </Button>
-                      <Button
+                      <Button aiPress="direct"
                         data-testid="rsc-confirm" variant="primary" disabled={!confirmEnabled}
                         onClick={() => setModalOpen(true)}
                       >
