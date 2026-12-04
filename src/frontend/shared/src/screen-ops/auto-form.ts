@@ -27,6 +27,14 @@ const DIALOG = '[aria-modal="true"]';
 /** 목록 패널의 머리(제목 줄) — 여기 놓인 칸은 목록을 거르거나 보는 도구다. */
 const LIST_HEAD = ".grid-panel-header";
 const CONTAINER = `${DIALOG}, .grid-panel, .content-panel`;
+/**
+ * 저장할 건이 아니라 도구 입력을 담은 자리 — 화면이 감싸개에 펼쳐 붙인다(`<div {...SCREEN_TOOL_AREA}>`).
+ * 컬럼 사전 「컬럼명 자동 생성」 처럼 칸은 그 자리 단추([분해])가 쓰고 화면 [저장] 은 쓰지 않는 곳이다.
+ */
+export const SCREEN_TOOL_AREA = { "data-screen-ops": "tool" } as const;
+const TOOL_AREA = '[data-screen-ops="tool"]';
+/** 머리줄을 스스로 그리는 그리드(GridPanel 밖의 제목 있는 AgDataGrid). 그 제목은 그 그리드의 것이다. */
+const SELF_HEADED_GRID = ".cm-grid-with-header";
 const LABEL_TEXT_MAX = 60;
 const SECTION_MAX = 30;
 /** 펼친 목록·달력 — 포털로 몸통 밑에 뜬다. */
@@ -209,8 +217,17 @@ function boxTitle(box: HTMLElement): string {
     const by = box.getAttribute("aria-labelledby");
     return (by && textOf(by)) || clean(box.getAttribute("aria-label")) || "대화 상자";
   }
-  const heading = Array.from(box.querySelectorAll<HTMLElement>(TITLE)).find((t) => t.closest(CONTAINER) === box);
+  // 머리줄을 스스로 그리는 그리드의 제목도 그 그리드의 것이다(#6·#8: 「컬럼명 자동 생성」 이 「분해 토큰」 으로 적힘).
+  const heading = Array.from(box.querySelectorAll<HTMLElement>(TITLE)).find((t) => t.closest(CONTAINER) === box && !box.contains(t.closest(SELF_HEADED_GRID)));
   return heading ? clean(heading.textContent) : leadTitle(box);
+}
+
+/** 머리줄을 스스로 그리는 그리드 안의 요소면 그 그리드 제목. */
+function selfHeadedTitle(el: HTMLElement, box: HTMLElement): string {
+  const grid = el.closest<HTMLElement>(SELF_HEADED_GRID);
+  if (!grid || !box.contains(grid)) return "";
+  const title = Array.from(grid.querySelectorAll<HTMLElement>(".grid-panel-title-text")).find((t) => t.closest(SELF_HEADED_GRID) === grid);
+  return clean(title?.textContent);
 }
 
 function titleOf(box: HTMLElement): string {
@@ -225,7 +242,7 @@ export function inPlace(el: HTMLElement): boolean {
 /** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 자리 밖이거나 제목이 없으면 "". */
 export function placeTitle(el: HTMLElement): string {
   const box = el.closest<HTMLElement>(CONTAINER);
-  return box ? boxTitle(box) : "";
+  return box ? selfHeadedTitle(el, box) || boxTitle(box) : "";
 }
 
 /** 탭 하나의 입력 부품들. */
@@ -333,7 +350,7 @@ export function createControlSet(): ScreenControlSet {
         box: () => box,
         toolbar: () => {
           const list = fieldsOf(box);
-          return list.length > 0 && list.every((f) => f.el.closest(LIST_HEAD) !== null);
+          return list.length > 0 && list.every((f) => f.el.closest(`${LIST_HEAD}, ${TOOL_AREA}`) !== null);
         },
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
         fieldType: (column) => find(column)?.handle.type() ?? "text",

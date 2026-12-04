@@ -13,6 +13,7 @@ import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oa
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input, Select } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
+import { SCREEN_TOOL_AREA } from "@dk-oasis/shared/screen-ops";
 import { badgeStyle } from "@/shell";
 import { uiCols } from "@/ui-meta";
 
@@ -264,7 +265,8 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
   );
 
   return (
-    <div style={panelScrollStyle}>
+    // AI 도우미: 이 자리의 칸은 [분해]·[상세에 적용] 이 쓰는 도구 입력이다 — 화면 [저장] 확인 카드에 싣지 않는다(13e W4).
+    <div style={panelScrollStyle} {...SCREEN_TOOL_AREA}>
       <p style={panelTitleStyle}>컬럼명 자동 생성</p>
       <div style={rowStyle}>
         {/* AI 도우미가 칸을 부르는 이름 — 안내 글은 방향마다 바뀌므로 이름으로 쓰지 않는다. */}

@@ -33,6 +33,8 @@
 - 라벨 글 앞이나 뒤에 `*` 가 붙은 칸(`th` 「코드 *」, `FormGroup required`, `MdmFieldLabel required`)은 필수 칸이다. `describe` 의 폼 칸에 `required: true` 가 붙고 칸 이름에는 `*` 가 없다. AI 는 저장 전에 빈 필수 칸을 본다. 표 머리글의 `*` 는 보지 않는다.
 - 자동 폼과 단추 자리의 제목은 그 자리(대화 상자·`GridPanel`·`ContentPanel`)의 제목만 쓴다. 자리 안에 든 다른 `GridPanel` 의 제목은 빌리지 않는다. 제목 태그가 없으면 자리의 첫 글이 굵은 짧은 글(`<p style={{ fontWeight: 600 }}>컬럼 상세</p>`)일 때 그 글을 쓰고, 없으면 폼 제목은 「입력」, 단추 자리는 "" 다.
 - 칸이 모두 `GridPanel` 머리(제목 줄 `titleExtra`·`headerExtra`)에 놓인 자동 폼은 목록 도구(거르기·보기)라 `describe` 의 폼에 `toolbar: true` 가 붙는다. AI 확인 카드는 이 폼을 열린 건으로 싣지 않는다.
+- 저장할 건이 아니라 그 자리 단추만 쓰는 도구 입력(컬럼 사전 「컬럼명 자동 생성」 의 생성 방향·바꿀 이름)은 감싸개에 `SCREEN_TOOL_AREA` 를 펼쳐 붙인다(`<div {...SCREEN_TOOL_AREA}>`). 그 안의 칸만 있는 자동 폼도 `toolbar: true` 다. AI 는 칸을 그대로 채우고, 다른 자리 단추([저장])의 확인 카드에는 실리지 않는다. 칸을 아예 빼려면 `ScreenFillOff` 를 쓴다.
+- 자리 제목을 고를 때 머리줄을 스스로 그리는 그리드(`GridPanel` 밖의 제목 있는 `AgDataGrid`)의 제목은 빌리지 않는다. 그 그리드 머리줄 안 단추의 자리는 그 그리드 제목이다.
 - `session.formsAround(el)` 은 단추를 품은 가장 안쪽 자리(대화 상자·`GridPanel`·`ContentPanel`)의 폼 `gridId` 를 준다. 자리 제목이 없어도 같은 패널의 폼을 짝짓는다 — AI 확인 카드가 단추와 같은 자리의 폼을 고를 때 쓴다.
 - 공통 `Button` 단추는 `ScreenAction.source` 가 `"body"` 다(머리 단추는 없음). AI 확인 카드는 자리 없는 머리 단추만 열린 폼 전부로 넓히고, 자리 없는 본문 단추(셔틀 ◀▶ 등)는 고친 폼만 싣는다.
 - 자동 폼에서 칸 여럿이 한꺼번에 바뀌면 다른 건이 열린 것으로 보고 행 키를 바꾼다. 앞 건에 예약한 값·되돌리기는 들어가지 않는다.
