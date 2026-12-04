@@ -45,7 +45,7 @@ import {
   type RunStatus,
 } from "./types";
 
-/** 도움말 문서(약 28KB)는 열 때만 내려받는다 — 예약 작업 관리 첫 화면 번들에 싣지 않는다. */
+/** 도움말 모달(문서 보기)은 열 때만 내려받는다 — 예약 작업 관리 첫 화면 번들에 싣지 않는다. 글은 서버(helpDoc)가 준다. */
 const JobSchedHelpModal = dynamic(() => import("./help/JobSchedHelpModal").then((m) => m.JobSchedHelpModal), { ssr: false });
 
 const ALL = { value: "", label: "전체" };

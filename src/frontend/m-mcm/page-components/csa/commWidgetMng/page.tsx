@@ -18,7 +18,7 @@ import { LayoutTab } from "./LayoutTab";
 import { SCREEN_ID } from "./types";
 import { WidgetListTab } from "./WidgetListTab";
 
-/** 도움말 문서(약 86KB)는 열 때만 내려받는다 — 위젯 관리 첫 화면 번들에 싣지 않는다. */
+/** 도움말 모달(문서 보기)은 열 때만 내려받는다 — 위젯 관리 첫 화면 번들에 싣지 않는다. 글은 서버(helpDoc)가 준다. */
 const WidgetHelpModal = dynamic(() => import("./help/WidgetHelpModal").then((m) => m.WidgetHelpModal), { ssr: false });
 
 type AdminTab = "list" | "layout";
@@ -88,7 +88,7 @@ export default function CommWidgetMngPage() {
     >
       {/* data-testid 용 감싸기 — display:contents 라 PageLayout 의 세로 배치에 끼지 않는다. */}
       <div data-testid="widget-admin-page" style={{ display: "contents" }}>
-        {/* 도움말은 업무 권한(PageButton action)과 무관한 안내라 페이지 버튼이 아니라 탭 줄 오른쪽에 둔다(권한 없는 사용자도 읽는다). */}
+        {/* 도움말은 업무 권한(PageButton action)과 무관한 안내라 페이지 버튼이 아니라 탭 줄 오른쪽에 둔다(글을 볼 수 있는지는 helpDoc 권한이 정한다). */}
         <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
           <Tabs items={TAB_ITEMS} activeKey={tab} onChange={handleTabChange} style={{ flex: 1 }} />
           <Button size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog" data-testid="widget-admin-help-btn">
