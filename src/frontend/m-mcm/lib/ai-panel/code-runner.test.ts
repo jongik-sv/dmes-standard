@@ -641,6 +641,21 @@ describe("단추 누르기", () => {
     expect(confirmText(h)).toBe("작업 일정 › [삭제]\n- 입력 폼 「입력」\n· 작업 ID: JOB_A\n· 작업명: 밤 정산");
   });
 
+  it("header_press_keeps_all_records_with_box_form: 머리 단추가 화면 바탕 폼 안에 있어도 다른 패널의 열린 건을 빼지 않는다(13d 수정 2회 Y1)", async () => {
+    const page: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "form", title: "입력", key: "입력", canNew: false, fields: [{ key: "memo", label: "메모", editable: true, value: "밤 작업", type: "text" }] },
+        { gridId: "form#2", title: "작업 상세", key: "JOB_A", canNew: false, fields: [{ key: "nm", label: "작업명", editable: true, value: "밤 정산", type: "text" }] },
+      ],
+    };
+    // 패널 없는 폼의 자리는 화면 바탕(.page-layout)이라 머리 [삭제] 도 그 안에 있다.
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: page, buttons: [button("삭제", "confirm")], around: ["form"] });
+    h.deps.screenTitle = () => "작업 일정";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("작업 일정 › [삭제]\n- 입력 폼 「입력」\n· 메모: 밤 작업\n- 입력 폼 「작업 상세」 (건 JOB_A)\n· 작업명: 밤 정산");
+  });
+
   describe("목록 변경", () => {
     const list: ScreenDescription = {
       ...detail,

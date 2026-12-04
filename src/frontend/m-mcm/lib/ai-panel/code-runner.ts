@@ -259,11 +259,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const around = new Set(session.formsAround(b.el()));
     const placeForms = allForms.filter((f) => around.has(f.gridId) || (b.place !== "" && f.title === b.place));
     const touchedForm = (f: (typeof allForms)[number]) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`));
-    const formHeads = placeForms.length === 0 && !b.place && b.source !== "body";
+    // 자리 없는 머리 단추는 어느 건에 일하는지 모른다 — 품은 자리(화면 바탕 폼 등)가 있어도 열린 건 전부에 더해 싣는다(빼지 않는다).
+    const formHeads = !b.place && b.source !== "body";
     const openRecord = (f: (typeof allForms)[number]) => f.key !== null && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
     // 다른 자리의 목록 도구 칸은 고쳤어도 이 단추가 쓰지 않는다 — 같은 자리의 폼일 때만 싣는다.
-    const others = allForms.filter((f) => !f.toolbar);
-    const forms = placeForms.length > 0 ? placeForms : formHeads ? others.filter((f) => openRecord(f) || touchedForm(f)) : others.filter(touchedForm);
+    const widened = (f: (typeof allForms)[number]) => !f.toolbar && (openRecord(f) || touchedForm(f));
+    const forms = formHeads
+      ? allForms.filter((f) => around.has(f.gridId) || widened(f))
+      : placeForms.length > 0
+        ? placeForms
+        : allForms.filter((f) => !f.toolbar && touchedForm(f));
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
     for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {
