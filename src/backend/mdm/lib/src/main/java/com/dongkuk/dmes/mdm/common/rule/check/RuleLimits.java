@@ -29,6 +29,8 @@ public final class RuleLimits {
     public static final int MAX_PATTERN_WILDCARDS = CellTextGenerator.MAX_PATTERN_WILDCARDS;
     /** CONTAINS·INSTR·IN 카테고리 값 길이. */
     public static final int MAX_TEXT_CHARS = 100;
+    /** REGEXP·NOT REGEXP 정규식 길이. */
+    public static final int MAX_REGEXP_CHARS = 300;
     /** Expression 셀·결과 식 텍스트 길이. */
     public static final int MAX_EXPR_CHARS = 2_000;
     /** 룰 하나의 테스트 케이스 수. */

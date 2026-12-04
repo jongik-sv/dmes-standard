@@ -293,7 +293,7 @@ CODE_LIST(id, cate, baseDt)               → List<CodeListEntry(code,name,alter
 
 | 대상 | 화면 처리 | 폴백 |
 |---|---|---|
-| op-code 조건 셀 | 셀 구조를 직접 비교한다(06:271). Number 는 `Decimal`(precision 68, HALF_EVEN), String·일자 String 은 UTF-16 코드유닛 순서, Boolean 은 값으로 견준다. 값이 NULL 이면 `IS_NULL` 만 참이고 `NA` 는 참, 나머지는 거짓이다. `=`·`<>` 패턴의 단순형은 startsWith/endsWith/indexOf 로, 정규식형은 저장 응답이 준 정규식을 `^(?:…)$` 로 감싸 본다(앞머리 `(?s)` 는 `su` 플래그로 옮긴다). `<>` 는 그 부정이다. 코드 변수(`maruCodeId`)의 `=`·`<>` 는 글자 그대로, String 의 `=`·`<>` 는 빈 문자열을 NULL 로 본다(D-165). CONTAINS·INSTR 은 indexOf(대소문자 구분)로 본다. CODE_IN 은 받아 둔 (마루 코드, 카테고리) 코드 집합의 `has` 로 본다 | CODE_IN 집합을 받아 두지 않았으면 서버 |
+| op-code 조건 셀 | 셀 구조를 직접 비교한다(06:271). Number 는 `Decimal`(precision 68, HALF_EVEN), String·일자 String 은 UTF-16 코드유닛 순서, Boolean 은 값으로 견준다. 값이 NULL 이면 `IS_NULL` 만 참이고 `NA` 는 참, 나머지는 거짓이다. `=`·`<>` 패턴의 단순형은 startsWith/endsWith/indexOf 로, 정규식형은 저장 응답이 준 정규식을 `^(?:…)$` 로 감싸 본다(앞머리 `(?s)` 는 `su` 플래그로 옮긴다). `<>` 는 그 부정이다. 코드 변수(`maruCodeId`)의 `=`·`<>` 는 글자 그대로, String 의 `=`·`<>` 는 빈 문자열을 NULL 로 본다(D-165). CONTAINS·INSTR 은 indexOf(대소문자 구분)로 본다. REGEXP·NOT_REGEXP 는 Oracle `[NOT] REGEXP_LIKE` 와 같은 뜻의 JS 정규식(`shared/evalex/regexp-cell.ts`)으로 본다(D-167). CODE_IN 은 받아 둔 (마루 코드, 카테고리) 코드 집합의 `has` 로 본다 | CODE_IN 집합을 받아 두지 않았으면 서버 |
 | Expression 조건 셀, 식 변수, 열 조건 | AST 인터프리터 | `isSupported()` 가 거짓이면(허용 밖 노드·함수, `MASTER` 마루 데이터 대상, `MASTER_AT`, `attr` 형태) 서버 미리보기 API |
 | 결과 Expression 셀(원천 미결 06:389) | `isSupported()` 가 참이면 AST 로 미리 보이고 "미리보기" 표시를 붙인다. 정식 값은 값 테스트 API(서버)가 낸다 | 거짓이면 서버 |
 | 적중 정책·행 하이라이트·첫 거짓 셀 | 화면 JS(06:724) | — |

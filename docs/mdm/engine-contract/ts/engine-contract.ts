@@ -72,7 +72,7 @@ export type LocalDateTime = string;
 // ---------------------------------------------------------------- 셀 JSON (06:1036-1054)
 
 export type RangeOp = '<= 변수 <=' | '<= 변수 <' | '< 변수 <=' | '< 변수 <';
-export type SingleValueOp = 'EQ' | 'NE' | 'LT' | 'LE' | 'GT' | 'GE' | 'CODE_IN' | 'CONTAINS' | 'INSTR';
+export type SingleValueOp = 'EQ' | 'NE' | 'LT' | 'LE' | 'GT' | 'GE' | 'CODE_IN' | 'CONTAINS' | 'INSTR' | 'REGEXP' | 'NOT_REGEXP';
 export type CellOp = 'NA' | 'IS_NULL' | 'NOT_NULL' | SingleValueOp | 'IN' | 'NOT_IN' | RangeOp;
 
 export type CellJson =

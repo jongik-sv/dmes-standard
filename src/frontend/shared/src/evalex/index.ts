@@ -10,7 +10,7 @@
 export type * from "./engine-contract.generated";
 export { D, ENGINE_NUMBER_TEXT, NUMBER_TEXT, PLAIN_DECIMAL } from "./decimal";
 export type { Dec } from "./decimal";
-export { PatternRejected, classify } from "./pattern";
+export { ANY_ONE, ANY_SEQ, PatternRejected, classify, tokenize, type PatternToken } from "./pattern";
 export { FUNCTIONS } from "./functions";
 export { BASE_FUNCTIONS, EVAL_TS, EXPR_VAR_PREFIX, MDM_ARITY, RESERVED_CONSTANTS, RESERVED_PREFIX } from "./contract-constants";
 export type { EvalValue, EvalOutcome } from "./values";

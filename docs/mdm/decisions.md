@@ -1547,3 +1547,30 @@
 - **Reversible**: partial(DDL 없음. 되돌리면 그 사이 저장한 `<>` 패턴 칸의 뜻이 바뀐다)
 - **Supersedes**: 06 「op-code」의 「패턴 부정은 없다」·「`%` 하나뿐이면 거부」
 - **Source**: 엔진 `CellTextGenerator`·`PatternShapes`·`RuleAnalyzer`, mdm `RuleDefinitionAssembler`·`RuleCellRules`·`RuleGenerateTry`·`DomainRangeCheck`, shared evalex `cell-compare`·`pattern`·`functions`·`rule-analysis`, m-mdm `boundary-cases`, 코퍼스 `engine-corpus`·`analysis-corpus`·`cell-text-snapshot`. 화면 기능설계서 `screens/ruleEdit` N-11
+
+## D-166 (2026-12-03T03:00:00Z)
+- **Phase**: fix(룰 분석기 — 글자 수 패턴의 겹침 계산)
+- **Decision needed**: 겹침 검사가 접두형(`A%`)과 글자 값만 풀어 `= M_____` 처럼 글자 수를 정한 칸은 `UNRESOLVED_CELL`·`OVERLAP_UNRESOLVED` 로만 나왔다. C10B1040(2,600행)에서 못 푸는 칸 101개, 「겹칠 수 있다」 840쌍이었다
+- **Decision made**: 문자열 구간에 글자 수(코드포인트) 범위를 더한다.
+  - 푸는 모양: 앞글자 뒤에 `_`·`%` 만 오는 패턴(`M_____`·`______`·`M__%`·`_%`·`%`). 값 집합은 `[앞글자, succ(앞글자)) × 글자 수 [최소, 최대]` 다. `_%` 는 `%` 와 같다
+  - `<>` 는 그 여집합이다. 바탕은 `전체 × 글자 수 1 이상`(빈 문자열은 D-165 대로 뺀다)
+  - 구간이 비었는지는 「하한 이상이고 글자 수가 범위 안인 가장 작은 문자열」을 상한과 견주어 정한다(UTF-16 순서, 대리쌍 포함)
+  - `%A`·`%A%`·`A%B`·`A_B`·일자 열 패턴·CONTAINS·INSTR·정규식·CODE_IN·Expression 은 그대로 못 푸는 칸이다
+- **Rationale**: 사용자 결정(2026-12-03, 「겹침 검사 고쳐줘」). C10B1040 은 못 푸는 칸 101 → 0, 「겹칠 수 있다」 840 → 0, 겹침 4,336 → 4,777, 도달 불가 217 → 234 가 됐다. 서버 분석 시간 최솟값은 743·703 ms → 691·684 ms 다. 무작위 룰 4,000건을 전수 열거와 견주어 겹침 13,023쌍 오판 0, 거짓 도달 불가 0, Java·TS 차이 0. 도달 불가 4,625건 가운데 42건은 알리지 않는다(빈 문자열 때문, 덜 알리는 쪽)
+- **Reversible**: yes(저장 모양·판정은 바뀌지 않는다. 검사 메시지만 바뀐다)
+- **Supersedes**: D-165 의 「접두형·글자 값만 풀고 그 밖의 패턴은 못 푸는 셀이다」
+- **Source**: 엔진 `PatternShapes`·`ValueSets`·`RuleAnalyzer`, shared evalex `pattern`·`value-set`·`rule-analysis`, 코퍼스 `analysis-corpus` 의 `len-*` 24건. 화면 기능설계서 `screens/ruleEdit` N-12
+
+## D-167 (2026-12-03T03:30:00Z)
+- **Phase**: feat(룰 엔진·ruleEdit — 정규식 연산자)
+- **Decision needed**: 정규식은 Expression 열의 `STR_MATCHES` 로만 쓸 수 있었다(06 「무엇을 넣지 않았나 — 정규식 직접 입력 op」)
+- **Decision made**: op `REGEXP`(표기 `REGEXP`)와 `NOT_REGEXP`(표기 `NOT REGEXP`)를 더한다.
+  - 결과는 Oracle `[NOT] REGEXP_LIKE(변수, 값)` 과 같다. 일부만 맞아도 참이고 대소문자를 구분한다. 변수가 NULL·빈 문자열이면 둘 다 거짓이다
+  - 1·2 타입의 String 열(코드 변수 포함)에서 쓴다. 일자 열·Equal 열은 안 된다. 값은 300자까지다
+  - 생성 식: `V != NULL && V != "" && STR_MATCHES(V, "(?d)[\\s\\S]*(?:값)[\\s\\S]*")`, NOT 은 뒤에 `== FALSE`. `\d`·`\D` 는 `\p{Nd}`·`\P{Nd}` 로 바꾼다. 화면 JS 는 `.` → `[^\n]`, `$` → `(?=\n?$)`, `u` 플래그로 같은 뜻을 낸다
+  - Oracle·Java·JS 가 다르게 읽는 문법은 저장 때 `REGEXP_INVALID` 로 거부한다: `\d`·`\D` 밖의 `\글자`(`\w`·`\s`·`\b`·`\t` 등), 되돌아 참조 `\1`, `(?` 로 시작하는 묶음, `[ ]` 안의 `\`·`[`(`[[:digit:]]` 포함)와 첫 글자 `]`, 이어 쓴 반복(`A{1}{2}`), 기존 `RegexPolicy` 위반(중첩 반복·소유 한정자·`&&`·문법 오류)
+  - 겹침 검사는 못 푸는 칸(`UNRESOLVED_CELL`)으로 본다. 경계값 생성은 그 행을 건너뛴다. 허용 값·코드 참조·도메인 범위 검사는 보지 않는다(CONTAINS 와 같다)
+- **Rationale**: 사용자 결정(2026-12-03, 「OP에 정규표현식 연산자 만들어줘」). 「오라클의 결과와 같아야한다」(D-165)를 따라 Oracle 함수를 기준으로 정했다. 정규식 62개를 Oracle 26ai 와 6,344건 대조해 서버·화면 불일치 0건. NOT 은 정규식 안에서 부정을 적기 어려워(`(?!` 를 막음) 함께 더했다
+- **Reversible**: partial(DDL 없음. 되돌리면 그 사이 저장한 REGEXP 칸이 깨진 셀이 된다)
+- **Supersedes**: 06 「무엇을 넣지 않았나」의 「정규식 직접 입력 op」
+- **Source**: 엔진 `RegexpCells`·`CellTextGenerator`·`CellSummary`·`RuleAnalyzer`·`engine-contract.schema.json`, mdm `RuleCellRules`·`RuleLimits.MAX_REGEXP_CHARS`·`RuleSaveIssueCode.REGEXP_INVALID`, shared evalex `regexp-cell`·`cell-compare`, m-mdm `decision-table/ops`. 화면 기능설계서 `screens/ruleEdit` N-13

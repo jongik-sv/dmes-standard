@@ -72,6 +72,8 @@ export type CellOp =
   | "CODE_IN"
   | "CONTAINS"
   | "INSTR"
+  | "REGEXP"
+  | "NOT_REGEXP"
   | "IS_NULL"
   | "NOT_NULL"
   | "<= 변수 <="
@@ -91,7 +93,8 @@ export type NoValueOp = "NA" | "IS_NULL" | "NOT_NULL";
  * This interface was referenced by `EngineContract`'s JSON-Schema
  * via the `definition` "SingleValueOp".
  */
-export type SingleValueOp = "EQ" | "NE" | "LT" | "LE" | "GT" | "GE" | "CODE_IN" | "CONTAINS" | "INSTR";
+export type SingleValueOp =
+  "EQ" | "NE" | "LT" | "LE" | "GT" | "GE" | "CODE_IN" | "CONTAINS" | "INSTR" | "REGEXP" | "NOT_REGEXP";
 /**
  * list 를 쓰는 op(CellOp 의 한 묶음).
  *

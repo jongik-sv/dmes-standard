@@ -49,6 +49,8 @@ class CellSummaryTest {
                 Arguments.of("NOT_IN 둘", ONE, cell("NOT_IN", null, null, List.of("C", "D")), "NOT IN (C, D)"),
                 Arguments.of("CODE_IN", ONE, cell("CODE_IN", "PLATING", null, null), "IN 카테고리 PLATING"),
                 Arguments.of("CONTAINS", ONE, cell("CONTAINS", "CC", null, null), "CONTAINS CC"),
+                Arguments.of("REGEXP", ONE, cell("REGEXP", "^M", null, null), "REGEXP ^M"),
+                Arguments.of("NOT_REGEXP", ONE, cell("NOT_REGEXP", "^M", null, null), "NOT REGEXP ^M"),
                 Arguments.of("INSTR", ONE, cell("INSTR", "SGCC,SGHC", null, null), "INSTR SGCC,SGHC"),
                 Arguments.of("IS_NULL", ONE, cell("IS_NULL", null, null, null), "IS NULL"),
                 Arguments.of("NOT_NULL", ONE, cell("NOT_NULL", null, null, null), "IS NOT NULL"),

@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * {@code =}·{@code <>} 패턴(코드 변수가 아닌 STRING 의 EQ·NE 값) 모양 판정 — m-mdm {@code src/evalex/pattern.ts} 의 {@code tokenize}·{@code classify}·{@code succ} 이식
- * (TSK-08-02 design §2.1-E, TS 가 정본). 분석기가 쓰는 모양은 exact·prefix 둘뿐이라 나머지는 {@link #OTHER} 로 묶는다.
+ * (TSK-08-02 design §2.1-E, TS 가 정본). 분석기가 풀지 않는 모양은 {@link #OTHER} 로 묶는다.
  */
 final class PatternShapes {
 
@@ -29,15 +29,26 @@ final class PatternShapes {
     static final int OTHER = 2;
     /** {@code %} 단독 — NULL·빈 문자열이 아닌 모든 값. */
     static final int ANY = 3;
+    /** 앞 글자(없어도 된다) 뒤에 {@code _}·{@code %} 만 온다 — {@code lit} 으로 시작하고 글자 수가 정해진 범위인 값. */
+    static final int LENGTH = 4;
 
-    /** 모양. kind 는 {@link #EXACT}·{@link #PREFIX}·{@link #OTHER}·{@link #ANY}(enum 으로 두지 않는다 — ValueSets 주석). */
+    /** 모양. kind 는 {@link #EXACT}·{@link #PREFIX}·{@link #OTHER}·{@link #ANY}·{@link #LENGTH}(enum 으로 두지 않는다 — ValueSets 주석). */
     static final class Shape {
         final int kind;
         final String lit;
+        /** {@link #LENGTH} 만 쓴다 — 글자 수(코드 포인트) 범위. 위 끝이 없으면 {@link ValueSets#NO_MAX}. */
+        final int minLen;
+        final int maxLen;
 
         Shape(int kind, String lit) {
+            this(kind, lit, 0, ValueSets.NO_MAX);
+        }
+
+        Shape(int kind, String lit, int minLen, int maxLen) {
             this.kind = kind;
             this.lit = lit;
+            this.minLen = minLen;
+            this.maxLen = maxLen;
         }
     }
 
@@ -95,7 +106,22 @@ final class PatternShapes {
         if (t.size() == 2 && t.get(0) instanceof String s && t.get(1) == ANY_SEQ) {
             return new Shape(PREFIX, s);
         }
-        return new Shape(OTHER, null);
+        return lengthShape(t);
+    }
+
+    /** 앞 글자 뒤가 {@code _}·{@code %} 뿐이면 글자 수 범위로 푼다({@code M_____} → M 으로 시작하는 6글자). 아니면 {@link #OTHER}. */
+    private static Shape lengthShape(List<Object> t) {
+        String lit = t.get(0) instanceof String s ? s : "";
+        List<Object> rest = lit.isEmpty() ? t : t.subList(1, t.size());
+        if (rest.stream().anyMatch(x -> x instanceof String)) {
+            return new Shape(OTHER, null);
+        }
+        boolean open = rest.contains(ANY_SEQ);
+        int min = lit.codePointCount(0, lit.length()) + (int) rest.stream().filter(x -> x == ANY_ONE).count();
+        if (open && lit.isEmpty() && min == 1) {
+            return new Shape(ANY, null);
+        }
+        return new Shape(LENGTH, lit, min, open ? ValueSets.NO_MAX : min);
     }
 
     /** 접두 구간의 위 끝 — {@code [A, succ(A))}. 마지막 코드 유닛이 0xD7FF–0xDFFF 이거나 0xFFFF 면 못 푼다(null). */

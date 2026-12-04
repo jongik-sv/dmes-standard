@@ -1,7 +1,7 @@
 import type { CellJson } from "./engine-contract.generated";
 import { D, PLAIN_DECIMAL, type Dec } from "./decimal";
 import { cellSummary } from "./input-contract";
-import { PatternRejected, classify, succ } from "./pattern";
+import { PatternRejected, classify, lengthShape, succ } from "./pattern";
 import { usedVariables } from "./interpreter";
 import { condVars, effectivePolicy, isExpressionColumn, normalRows, resultVars, type RuleDef, type RuleRowDef, type RuleVarDef } from "./rule-model";
 import {
@@ -75,7 +75,7 @@ const UNKNOWN_NO_NULL: ValueSet = { kind: "unknown", hasNull: false };
 const UNKNOWN_NULL: ValueSet = { kind: "unknown", hasNull: true };
 
 /**
- * `= raw` 의 값 집합. 코드 변수가 아닌 STRING 은 패턴으로 읽어 정확 일치·접두형만 풀고, 코드 변수·NUMBER·BOOLEAN 은 글자 그대로 한 점이다
+ * `= raw` 의 값 집합. 코드 변수가 아닌 STRING 은 패턴으로 읽어 정확 일치·접두형·글자 수형(`M_____`, D-166)만 풀고, 코드 변수·NUMBER·BOOLEAN 은 글자 그대로 한 점이다
  * (D-165, 서버 RuleAnalyzer.singleSet 과 짝).
  */
 function singleSet(v: RuleVarDef, domain: Domain, raw: string): ValueSet {
@@ -94,11 +94,18 @@ function singleSet(v: RuleVarDef, domain: Domain, raw: string): ValueSet {
   }
   if (shape.kind === "exact") return at(shape.lit);
   if (shape.kind === "any") return full(domain, false);
-  if (shape.kind === "prefix" && domain.kind === "string") {
-    const hi = succ(shape.lit);
-    return hi === undefined ? UNKNOWN_NO_NULL : exact([{ lo: { v: shape.lit, open: false }, hi: { v: hi, open: true } }], domain, false);
-  }
-  return UNKNOWN_NO_NULL;
+  const ls = shape.kind === "prefix" ? { lit: shape.lit, len: undefined } : shape.kind === "regex" ? lengthShape(shape.tokens) : undefined;
+  if (!ls) return UNKNOWN_NO_NULL;
+  if (ls.lit === "" && ls.len?.[0] === 1 && ls.len[1] === Infinity) return full(domain, false); // `_%` 는 `%` 와 같다
+  if (domain.kind !== "string") return UNKNOWN_NO_NULL;
+  if (ls.lit === "") return exact([{ lo: null, hi: null, len: ls.len }], domain, false);
+  const hi = succ(ls.lit);
+  return hi === undefined ? UNKNOWN_NO_NULL : exact([{ lo: { v: ls.lit, open: false }, hi: { v: hi, open: true }, len: ls.len }], domain, false);
+}
+
+/** `<>` 의 바탕. 글자 수형의 여집합에는 빈 문자열이 들지 않는다(빈 문자열은 NULL 로 본다, D-165). */
+function notEqualBase(eq: ExactSet, domain: Domain): ExactSet {
+  return eq.intervals.some((iv) => iv.len) ? exact([{ lo: null, hi: null, len: [1, Infinity] }], domain, false) : full(domain, false);
 }
 
 /** 문자열 칸 값이 빈 문자열인가 — NULL 로 보므로 `=`·`<>` 모두 늘 거짓이다(D-165). */
@@ -114,7 +121,7 @@ function cellSet(v: RuleVarDef, domain: Domain, cell: CellJson | undefined): Val
   if (op === "NA") return full(domain, true);
   if (op === "IS_NULL") return exact([], domain, true);
   if (op === "NOT_NULL") return full(domain, false);
-  if (op === "CONTAINS" || op === "INSTR" || op === "CODE_IN") return UNKNOWN_NO_NULL;
+  if (op === "CONTAINS" || op === "INSTR" || op === "REGEXP" || op === "NOT_REGEXP" || op === "CODE_IN") return UNKNOWN_NO_NULL;
   const c = (raw: string) => coord(raw, v, domain);
   const ray = (raw: string, below: boolean, open: boolean): ValueSet => {
     const x = c(raw);
@@ -127,7 +134,7 @@ function cellSet(v: RuleVarDef, domain: Domain, cell: CellJson | undefined): Val
     case "NE": {
       if (emptyString(v, domain, cell.left)) return exact([], domain, false);
       const eq = singleSet(v, domain, cell.left);
-      return eq.kind === "exact" ? subtract(full(domain, false), eq, domain) : UNKNOWN_NO_NULL;
+      return eq.kind === "exact" ? subtract(notEqualBase(eq, domain), eq, domain) : UNKNOWN_NO_NULL;
     }
     case "LT":
       return ray(cell.left, true, true);

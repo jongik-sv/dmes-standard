@@ -113,11 +113,11 @@
     },
 
     "CellOp": {
-      "enum": ["NA", "EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "IS_NULL", "NOT_NULL",
+      "enum": ["NA", "EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP", "IS_NULL", "NOT_NULL",
                "<= 변수 <=", "<= 변수 <", "< 변수 <=", "< 변수 <"]
     },
     "NoValueOp": { "description": "값 없는 op(CellOp 의 한 묶음).", "enum": ["NA", "IS_NULL", "NOT_NULL"] },
-    "SingleValueOp": { "description": "left 하나를 쓰는 op(CellOp 의 한 묶음).", "enum": ["EQ", "NE", "LT", "LE", "GT", "GE", "CODE_IN", "CONTAINS", "INSTR"] },
+    "SingleValueOp": { "description": "left 하나를 쓰는 op(CellOp 의 한 묶음).", "enum": ["EQ", "NE", "LT", "LE", "GT", "GE", "CODE_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP"] },
     "ListOp": { "description": "list 를 쓰는 op(CellOp 의 한 묶음).", "enum": ["IN", "NOT_IN"] },
     "RangeOp": { "description": "left·right 를 쓰는 범위 op(CellOp 의 한 묶음).", "enum": ["<= 변수 <=", "<= 변수 <", "< 변수 <=", "< 변수 <"] },
     "CellJson": {

@@ -22,6 +22,8 @@ public enum RuleSaveIssueCode {
     TEXT_EMPTY,
     TEXT_TOO_LONG,
     TEXT_DATE_DOMAIN,
+    /** REGEXP·NOT REGEXP 값의 문법이 틀렸거나 쓸 수 없는 문법이다(D-167). */
+    REGEXP_INVALID,
     INCOMPLETE_COND,
     INCOMPLETE_RESULT,
     GENERATE_FAILED,

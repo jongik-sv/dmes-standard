@@ -4,6 +4,7 @@ import { EvalexError, FallbackSignal } from "./errors";
 import { compileJavaRegex, indexCodeSets, str } from "./functions";
 import { checkRecordKeys } from "./interpreter";
 import { PatternRejected, classify, type PatternShape } from "./pattern";
+import { compileRegexpCell } from "./regexp-cell";
 import { convertForType, type EvalValue } from "./values";
 
 /**
@@ -67,7 +68,7 @@ function prepareCell(cell: CellJson, { dataType, maruCodeId }: CellVariable): Pr
   p = { dataType, code };
   if ("op" in cell) {
     const op = cell.op;
-    const textual = op === "CODE_IN" || op === "CONTAINS" || op === "INSTR";
+    const textual = op === "CODE_IN" || op === "CONTAINS" || op === "INSTR" || op === "REGEXP" || op === "NOT_REGEXP";
     if ("left" in cell) p.left = textual ? cell.left : literal(cell.left, dataType);
     if ("right" in cell) p.right = literal(cell.right, dataType);
     if ("list" in cell) p.list = cell.list.map((x) => literal(x, dataType));
@@ -149,6 +150,10 @@ function judge(variable: CellVariable, cell: CellJson, v: EvalValue, p: Prepared
       return str(v).includes(p.left as string);
     case "INSTR":
       return (p.left as string).includes(str(v));
+    case "REGEXP":
+    case "NOT_REGEXP":
+      // Oracle REGEXP_LIKE — 빈 문자열은 NULL 이라 둘 다 거짓이다(D-167).
+      return str(v) !== "" && compileRegexpCell(p.left as string).test(str(v)) === (op === "REGEXP");
     case "CODE_IN": {
       const set = opts.codeSets ? indexCodeSets(opts.codeSets).get(`${variable.maruCodeId}|${p.left as string}`) : undefined;
       if (!set) throw new FallbackSignal("CODE_IN: 받아 둔 코드 집합이 없다");
