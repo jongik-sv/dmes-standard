@@ -713,6 +713,15 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 삭제·실행 뒤 완료 글이 없으면 목록을 다시 조회해 결과를 확인하고 말한다(13e W3 #12)")
+    void prompt_recheck_after_delete_without_done_message() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "삭제·실행 단추를 누른 뒤 완료 글이 없으면 목록을 다시 조회해 그 건이 지워졌는지·바뀌었는지 확인하고, 확인한 대로 말한다",
+                // 13d X3 문장은 그대로 둔다.
+                "「완료 글을 알아보지 못했습니다」 가 있으면 저장됐다고도 실패했다고도 단정하지 말고, 같은 단추를 다시 누르지 않는다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }
