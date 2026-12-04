@@ -176,10 +176,21 @@ class AiPanelServiceTest {
     @Test
     @DisplayName("시스템 지시문이 저장 전 필수 칸 확인·삭제 뒤 재조회·복사한 개인 칸 비우기를 알린다")
     void promptGuardsSaveSteps() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("저장 전에 필수(*) 칸이 모두 찼는지 describe 로 본다", "다만 사용자가 값을 말했으면 그대로 넣는다",
+        assertThat(AiPanelPrompt.SYSTEM).contains("저장 전에 필수(*) 칸이 모두 찼는지 화면 설명의 forms 칸 required 로 본다", "다만 사용자가 값을 말했으면 그대로 넣는다",
                 "빈 필수 칸이 있으면 먼저 채우거나 사용자에게 묻는다",
                 "삭제·실행 뒤 완료 글이 없으면 목록을 다시 조회해 결과를 확인하고 말한다",
                 "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다");
+    }
+
+    @Test
+    @DisplayName("시스템 지시문은 없는 describe 함수를 부르게 하지 않고, 폼을 연 코드 결과 끝의 새 화면 설명으로 필수 칸을 보게 한다(13f A2)")
+    void promptNamesOnlyRealScreenApi() {
+        // 코드 격리 실행에는 screen.describe 가 없다 — 지시문이 그 이름을 쓰면 AI 가 부르다 TypeError 가 난다(#6·#35).
+        assertThat(AiPanelPrompt.SYSTEM).doesNotContain("describe");
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "폼·행을 열거나(newForm·openRow·selectNode) 행을 더하거나 단추를 누른 코드는 결과 끝에 그 뒤의 화면 설명이 새로 붙는다",
+                "required 가 true 인 칸은 필수다",
+                "화면 설명의 checkable 이 true 인 목록만 된다");
     }
 
     private static List<Map<String, Object>> lastStepMessages() {

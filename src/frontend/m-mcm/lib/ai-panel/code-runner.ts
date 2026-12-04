@@ -118,6 +118,11 @@ export interface CodeRunnerDeps {
   aiFilled?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
   onPressed?: (label: string, at: Date) => void;
+  /**
+   * 지금 대상 화면의 설명(JSON) — 질문 첫머리에 붙는 것과 같은 글. 폼·행을 열거나 단추를 누른 코드의 결과에 다시 붙인다(13f A2).
+   * 없으면 붙이지 않는다.
+   */
+  describe?: () => string | null;
   /** 화면을 열고 대상을 바꾼 뒤 화면 설명(JSON)을 준다. 실행이 끝나면 signal 로 멈춘다. */
   open: (pageId: string, signal: AbortSignal) => Promise<string | null>;
   /** 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다. */
@@ -152,6 +157,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   // 코드가 끝난 뒤에는 남은 화면 함수를 하나도 하지 않는다 — 확인받은 칸 수와 실제로 넣는 칸이 같다.
   let running = true;
   let screen: string | null | undefined;
+  /** 화면 모양을 바꿨을 수 있는 일(폼·행 열기, 노드 고르기, 행 추가, 단추)을 했다 — 결과에 새 화면 설명을 붙인다. */
+  let reshaped = false;
   let condCount = 0;
   let searched: string | null = null;
   let sorted = false;
@@ -407,12 +414,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const out = await session.newForm(args[0]);
         forgetFilled();
         started = true;
+        reshaped = true;
         return out;
       }
       case "openRow": {
         await askTouched();
         const out = await session.openRow(args[0], args[1]);
         forgetFilled();
+        reshaped = true;
         return out;
       }
       case "checkRows": {
@@ -438,6 +447,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         await askTouched();
         const out = await session.selectNode(args[0], args[1]);
         forgetFilled();
+        reshaped = true;
         return out;
       }
       case "expandNode":
@@ -508,6 +518,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
+        // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
+        reshaped = true;
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
         const saved = pressSaved(out.messages);
@@ -557,6 +569,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "addRow": {
         const out = await session.addRow(args[0]);
         if (out.added) rowsAdded += 1;
+        reshaped = true;
         return out;
       }
       default:
@@ -619,6 +632,18 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       (x): x is string => !!x,
     );
   const doneOf = (did: string[]) => (did.length > 0 ? { done: did.join(" · ") } : {});
+  /**
+   * 결과 끝에 붙일 화면 설명. 화면 모양을 바꾼 코드면 지금 화면 설명을 다시 만든다 — 새 폼의 필수 칸은 연 뒤에야 보인다(13f A2).
+   * 같은 실행에서 연 화면의 설명보다 나중 것이다. 만들지 못하면 연 화면의 설명을 그대로 둔다.
+   */
+  const screenNow = (): string | null | undefined => {
+    if (!reshaped || !deps.describe) return screen;
+    try {
+      return deps.describe() ?? screen;
+    } catch {
+      return screen;
+    }
+  };
 
   const startedAt = Date.now();
   try {
@@ -634,7 +659,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
       // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다. 사용자가 멈췄으면 머리만 둔다.
       if (screenChanged && r.kind !== "aborted" && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
-      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
+      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen: screenNow(), ...doneOf(didList()) };
     }
     const flushed = await flushPending();
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
@@ -649,7 +674,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
     const extra = note.map(oneLine).join("\n");
     const body = clipText(value, RESULT_MAX - (extra ? Math.min(extra.length, 1_000) + 100 : 100));
-    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen, ...doneOf(did) };
+    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen: screenNow(), ...doneOf(did) };
   } finally {
     running = false;
     ended.abort();

@@ -117,6 +117,60 @@ describe("runScreenCode", () => {
     expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 순서"));
   });
 
+  it("fresh_screen_after_reshape: 폼·행을 열거나 단추를 누른 코드는 결과에 새 화면 설명을 싣는다. 읽기만 한 코드는 싣지 않는다(13f A2)", async () => {
+    const describe = vi.fn(() => '{"forms":[{"gridId":"detail","fields":[{"key":"이름","required":true}]}]}');
+    for (const [name, args] of [
+      ["newForm", ["detail"]],
+      ["openRow", ["main", "1"]],
+      ["selectNode", ["tree", "n1"]],
+      ["addRow", ["main"]],
+      ["press", ["조회"]],
+    ] as const) {
+      const h = harness(async (call) => call(name, [...args]));
+      h.deps.describe = describe;
+      const r = await runScreenCode("x", h.deps);
+      expect(r.error).toBe(false);
+      expect(r.screen, name).toContain('"required":true');
+    }
+    // 읽기만 하면 화면 설명을 다시 만들지 않는다.
+    describe.mockClear();
+    const read = harness(async (call) => call("rows", ["main"]));
+    read.deps.describe = describe;
+    expect((await runScreenCode("x", read.deps)).screen).toBeUndefined();
+    expect(describe).not.toHaveBeenCalled();
+  });
+
+  it("fresh_screen_on_error: 새 폼을 연 뒤 코드가 실패해도 새 화면 설명을 싣는다 — 다음 코드가 칸 이름을 안다(13f A2, #6)", async () => {
+    const h = harness(async (call) => {
+      await call("newForm", ["detail"]);
+      throw new Error("없는 칸입니다: 이름X");
+    });
+    h.deps.describe = () => '{"forms":[]}';
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(true);
+    expect(r.screen).toBe('{"forms":[]}');
+    // 화면 설명이 실패해도 결과는 그대로다.
+    const bad = harness(async (call) => call("newForm", ["detail"]));
+    bad.deps.describe = () => {
+      throw new Error("columns");
+    };
+    const rb = await runScreenCode("x", bad.deps);
+    expect(rb.error).toBe(false);
+    expect(rb.screen).toBeUndefined();
+  });
+
+  it("fresh_screen_after_open: 화면을 연 뒤 폼을 열면 연 뒤의 화면 설명을 싣는다(13f A2)", async () => {
+    const h = harness(async (call) => {
+      await call("open", ["m:a/a"]);
+      return call("newForm", ["detail"]);
+    });
+    h.deps.describe = () => '{"after":"newForm"}';
+    expect((await runScreenCode("x", h.deps)).screen).toBe('{"after":"newForm"}');
+    const only = harness(async (call) => call("open", ["m:a/a"]));
+    only.deps.describe = () => '{"after":"newForm"}';
+    expect((await runScreenCode("x", only.deps)).screen).toBe('{"pageId":"new"}');
+  });
+
   it("return 값을 JSON 글자로 돌려준다 — 데이터의 줄바꿈이 화면 설명 표시로 보이지 않는다", async () => {
     const h = harness(async (call) => call("rows", ["main"]));
     const r = await runScreenCode("x", h.deps);

@@ -42,7 +42,7 @@ export interface AiPanelInfo {
 export interface ToolOutcome {
   content: string;
   error: boolean;
-  /** 뒤에 붙일 새 화면 설명(JSON). 대상 화면이 바뀌었을 때만. */
+  /** 뒤에 붙일 새 화면 설명(JSON). 대상 화면이 바뀌었거나 폼·행을 열고 단추를 누르는 등 화면 모양을 바꿨을 때만. */
   screen?: string | null;
   /** 화면에 한 일 한 줄(「[저장] 누름 · 조회 3건」). 상한에 걸렸을 때 사용자에게 알린다. 한 일이 없으면 없다. */
   done?: string;
