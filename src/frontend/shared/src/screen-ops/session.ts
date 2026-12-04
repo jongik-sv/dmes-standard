@@ -270,7 +270,16 @@ const fullName = (a: ScreenAction): string => (a.place ? `${a.label} (${a.place}
 
 function describeButton(a: ScreenAction): ScreenButtonDescription | null {
   if (a.kind === "never") return null;
-  return { id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.disabledBy ? { disabledBy: a.disabledBy } : {}), ...(a.row === undefined ? {} : { row: a.row }) };
+  return {
+    id: a.id,
+    label: a.label,
+    place: a.place,
+    kind: a.kind,
+    disabled: a.disabled,
+    ...(a.disabledBy ? { disabledBy: a.disabledBy } : {}),
+    ...(a.row === undefined ? {} : { row: a.row }),
+    ...(a.target === "selected" ? { acts: "고른 행에 일함" as const } : {}),
+  };
 }
 
 /** 뿌리와 펼친 노드의 자식 — 화면에 보이는 노드. 부모가 먼저 나온다. */

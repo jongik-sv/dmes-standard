@@ -92,6 +92,15 @@ describe("고른 행에 일하는 내장 단추(13i)", () => {
     expect(screenOpsStore.get("sr")?.actions?.find((a) => a.label === "행복사")?.target).toBe("selected");
   });
 
+  it("acts_selected_row_in_list: buttons()·describe 는 [행삭제]·[행복사] 가 고른 행에 일한다고 적는다(I3)", async () => {
+    await mount();
+    const s = session();
+    for (const list of [s.buttons(), s.describe()?.buttons ?? []]) {
+      expect(list.find((b) => b.label === "행삭제")).toMatchObject({ acts: "고른 행에 일함" });
+      expect(list.find((b) => b.label === "행복사")).toMatchObject({ acts: "고른 행에 일함" });
+    }
+  });
+
   it("no_selection_refused: 고른 행이 없으면 체크했어도 누르지 않는다 — 막힘 글이 아니라 openRow 로 고르라는 글", async () => {
     await mount();
     const s = session();

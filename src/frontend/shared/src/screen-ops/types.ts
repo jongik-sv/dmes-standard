@@ -328,6 +328,8 @@ export interface ScreenButtonDescription {
   /** 막힌 까닭 — 「권한」 이면 권한이 없어 막혔다. 없으면 화면이 막았거나 까닭을 모른다. */
   disabledBy?: "권한";
   row?: string;
+  /** 「고른 행에 일함」 이면 체크한 행이 아니라 openRow 로 고른 행에 일하는 단추다(GridPanel [행삭제]·[행복사], 13i). */
+  acts?: "고른 행에 일함";
 }
 
 /** 단추를 누른 결과. */

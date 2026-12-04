@@ -16,13 +16,13 @@ function treeLines(t: ScreenTreeDescription): string[] {
 
 /**
  * 단추 한 줄 — `조회 · 신규 · 저장(확인) · 분해 (분해 결과)`. (확인) 은 사용자 확인 뒤 눌리는 단추, (막힘) 은 지금 누를 수 없는 단추,
- * (막힘: 권한) 은 권한이 없어 막힌 단추.
+ * (막힘: 권한) 은 권한이 없어 막힌 단추. (고른 행에 일함) 은 체크가 아니라 openRow 로 고른 행에 일하는 단추([행삭제]·[행복사], 13i).
  * 행마다 있는 단추는 한 번만 적는다(행 키는 buttons() 로 본다).
  */
 function buttonLine(list: readonly ScreenButtonDescription[]): string | undefined {
   const seen = new Map<string, { b: ScreenButtonDescription; perRow: boolean; disabled: boolean; denied: boolean }>();
   for (const b of list) {
-    const k = `${b.label}\n${b.place}\n${b.kind}\n${b.row === undefined ? "" : "row"}`;
+    const k = `${b.label}\n${b.place}\n${b.kind}\n${b.row === undefined ? "" : "row"}\n${b.acts ?? ""}`;
     const hit = seen.get(k);
     if (hit) {
       hit.disabled &&= b.disabled;
@@ -32,7 +32,7 @@ function buttonLine(list: readonly ScreenButtonDescription[]): string | undefine
   const words = [...seen.values()].map(({ b, perRow, disabled, denied }) => {
     const where = [b.place, perRow ? "행마다" : ""].filter(Boolean).join(", ");
     const blocked = disabled ? (denied ? "(막힘: 권한)" : "(막힘)") : "";
-    return `${b.label}${b.kind === "confirm" ? "(확인)" : ""}${blocked}${where ? ` (${where})` : ""}`;
+    return `${b.label}${b.kind === "confirm" ? "(확인)" : ""}${blocked}${b.acts ? `(${b.acts})` : ""}${where ? ` (${where})` : ""}`;
   });
   return words.length > 0 ? words.join(" · ") : undefined;
 }
