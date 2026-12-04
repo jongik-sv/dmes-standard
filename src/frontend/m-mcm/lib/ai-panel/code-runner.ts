@@ -887,6 +887,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
     const did = didList();
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
+    // 「바뀐 칸이 없습니다」 를 코드가 삼켰어도 AI 에게 알린다 — 같은 [저장] 을 다시 누르지 않게(13h H2).
+    if (noChange) note.push(NO_CHANGE_TEXT);
     // 코드가 멈춤 오류를 삼키고 끝까지 갔어도 사람과 AI 에게 알린다.
     if (screenChanged) {
       deps.onStatus?.(SCREEN_MOVED_STATUS);

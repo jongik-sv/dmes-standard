@@ -756,6 +756,16 @@ describe("단추 누르기", () => {
       expect(h.deps.confirm).toHaveBeenCalledTimes(2);
     });
 
+    it("swallowed_no_change_still_told: 코드가 그 오류를 삼켜도 결과에 그 글을 붙인다", async () => {
+      let edited = true;
+      const h = setup(async (call) => call("press", ["저장"]).catch(() => "삼킴"), () => term(edited));
+      h.session.pressButton.mockImplementation(async () => ((edited = false), { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] }));
+      await runScreenCode("x", h.deps);
+      const r = await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      expect(r.content).toContain(NO_CHANGE);
+    });
+
     it("ai_fill_after_save_shows_card: 저장 뒤 AI 가 칸을 넣으면 카드가 뜬다 — 저장 전 ● 는 저장되면 지운다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
