@@ -47,9 +47,21 @@ export function renderIndexIt(folders, itGen) {
   return out.join('\n') + '\n';
 }
 
+/** `## 작업 순서…` 절 아래 `###` 제목들 — 여러 단계 일의 이름. */
+function flowTitles(doc) {
+  const out = [];
+  let inFlow = false;
+  for (const s of doc.sections) {
+    if (s.level === 2) inFlow = plainTitle(s.title).startsWith('작업 순서');
+    else if (inFlow && s.level === 3) out.push(plainTitle(s.title));
+  }
+  return out;
+}
+
 /**
  * AI용 카드. 1,000자를 넘으면 #### → ### 제목을 빼고, 그래도 넘으면 user-*.md 를 문서 한 줄로 줄이고,
- * 끝으로 낱말(뒤에서부터)과 다음 화면을 뺀다. 그다음 단추 줄(buttons)을, 맨 끝으로 목록·입력 줄(places)을 뒤에서부터 뺀다. 뺀 것은 원문과 검색(머리 정보)에 남아 있고, dropped 로 알린다.
+ * 끝으로 낱말(뒤에서부터)과 다음 화면을 뺀다. 그다음 단추 줄(buttons)을, 그다음 목록·입력 줄(places)을 뒤에서부터 뺀다. 뺀 것은 원문과 검색(머리 정보)에 남아 있고, dropped 로 알린다.
+ * ### 제목이 빠지면 「작업 순서」 절 아래 제목을 「작업 순서:」 줄로 남긴다(여러 단계 일은 이 절을 먼저 읽는다). 이 줄은 맨 끝에 뺀다.
  * 길이에는 첫 줄(생성 표시)을 넣지 않는다.
  */
 export function renderCard(folder, bases, buttons = [], places = []) {
@@ -76,11 +88,17 @@ export function renderCard(folder, bases, buttons = [], places = []) {
     if (!places.length || count < 1) return '';
     return `목록·입력: ${[...places.slice(0, count), ...(count < places.length ? [`외 ${places.length - count}개`] : [])].join(' · ')}`;
   };
+  const flows = flowTitles(u);
+  const flowLineOf = (maxLevel, count) => {
+    if (maxLevel >= 3 || !flows.length || count < 1) return '';
+    return `작업 순서: ${[...flows.slice(0, count), ...(count < flows.length ? [`외 ${flows.length - count}개`] : [])].join(' · ')}`;
+  };
   const words = fm['낱말'] && typeof fm['낱말'] === 'object' && !Array.isArray(fm['낱말']) ? Object.entries(fm['낱말']) : [];
 
-  const build = (maxLevel, subAsLine, wordCount = words.length, withNext = true, buttonCount = buttons.length, placeCount = places.length) => {
+  const build = (maxLevel, subAsLine, wordCount = words.length, withNext = true, buttonCount = buttons.length, placeCount = places.length, flowCount = flows.length) => {
     const placeLine = placeLineOf(placeCount);
     const buttonLine = buttonLineOf(buttonCount);
+    const flowLine = flowLineOf(maxLevel, flowCount);
     const shown = words.slice(0, wordCount).map(([k, v]) => `${k} = ${str(v)}`);
     const tail = [...(withNext ? tailHead : []), ...(shown.length ? [`낱말: ${shown.join(' / ')}`] : [])];
     const lines = folder.user.flatMap((d) =>
@@ -88,31 +106,37 @@ export function renderCard(folder, bases, buttons = [], places = []) {
         ? [`- 문서 「${str(d.front['이름']) || d.file}」 → ${d.ref}`]
         : d.sections.filter((s) => s.level <= maxLevel).map((s) => `- ${plainTitle(s.title)} → ${d.ref}#${s.slug}`),
     );
-    return [...top, ...(placeLine ? [placeLine] : []), ...(buttonLine ? [buttonLine] : []), ...(lines.length ? ['절:', ...lines] : []), ...tail].join('\n');
+    return [...top, ...(placeLine ? [placeLine] : []), ...(buttonLine ? [buttonLine] : []), ...(flowLine ? [flowLine] : []), ...(lines.length ? ['절:', ...lines] : []), ...tail].join('\n');
   };
   let text = '';
-  for (const [level, sub] of [[4, false], [3, false], [2, false], [2, true]]) {
+  let level = 4;
+  let sub = false;
+  for ([level, sub] of [[4, false], [3, false], [2, false], [2, true]]) {
     text = build(level, sub);
     if (text.length <= CARD_LIMIT) break;
   }
   const dropped = [];
   let n = words.length;
-  while (n > 0 && text.length > CARD_LIMIT) text = build(2, true, (n -= 1));
+  while (n > 0 && text.length > CARD_LIMIT) text = build(level, sub, (n -= 1));
   if (n < words.length) dropped.push(`낱말 ${words.length - n}개`);
   if (next.length && text.length > CARD_LIMIT) {
     n = 0;
-    text = build(2, true, 0, false);
+    text = build(level, sub, 0, false);
     dropped.push('다음 화면');
   }
   // 그래도 넘으면 단추를 뒤에서부터 뺀다(화면 머리 단추가 앞에 온다). 맨 끝까지 넘치면 단추 줄을 통째로 뺀다.
   let b = buttons.length;
-  while (b > 0 && text.length > CARD_LIMIT) text = build(2, true, n, !dropped.includes('다음 화면'), (b -= 1));
+  const keepNext = !dropped.includes('다음 화면');
+  while (b > 0 && text.length > CARD_LIMIT) text = build(level, sub, n, keepNext, (b -= 1));
   if (b < buttons.length) dropped.push(`단추 ${buttons.length - b}개`);
   // 목록·입력 줄은 단추보다 오래 남긴다(이름이 짧고 화면 고르기에 더 쓸모 있다). 뒤에서부터 빼고 「외 N개」로 알린다.
   let pl = places.length;
-  const keepNext = !dropped.includes('다음 화면');
-  while (pl > 0 && text.length > CARD_LIMIT) text = build(2, true, n, keepNext, b, (pl -= 1));
+  while (pl > 0 && text.length > CARD_LIMIT) text = build(level, sub, n, keepNext, b, (pl -= 1));
   if (pl < places.length) dropped.push(`목록·입력 ${places.length - pl}개`);
+  // 작업 순서 줄은 맨 끝에 뺀다.
+  let fl = flows.length;
+  while (fl > 0 && text.length > CARD_LIMIT) text = build(level, sub, n, keepNext, b, pl, (fl -= 1));
+  if (fl < flows.length) dropped.push(`작업 순서 ${flows.length - fl}개`);
   return { text: `${header(srcSha256(folder.user))}\n${text}\n`, length: text.length, dropped };
 }
 
