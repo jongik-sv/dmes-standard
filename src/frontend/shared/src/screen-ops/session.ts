@@ -1023,6 +1023,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
             // 대신 답한 확인 창(answered 「yes」) 뒤에는 처리가 이어진다. 답하지 않았거나 사람에게 남긴(「shown」) 확인 창은 사람이 답할 몫이라 결과로 본다.
             const final = failure !== null || msgs.some((m) => m.type !== "confirm" || m.answered !== "yes");
             if (final && !busy) break;
+            // 같은 자리에 새 오류 글이 떴고 처리 함수가 끝났으면 결과다 — 오류 뒤 막힌 채 남는 단추도 10초를 기다리지 않는다(13f 수정 3).
+            if (settled && newAlerts().length > 0) break;
             if (quiet === null && t >= PRESS_QUIET_MS) quiet = !sawBusy && msgs.length === 0;
             if (quiet && !busy && t >= PRESS_NO_RESULT_MS) break;
             if (answeredAt !== null && !busy && t - answeredAt >= PRESS_NO_RESULT_MS) break;
