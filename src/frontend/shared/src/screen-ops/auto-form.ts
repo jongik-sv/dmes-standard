@@ -312,7 +312,7 @@ export function createControlSet(): ScreenControlSet {
       },
       rowKey: "__key",
       title: () => titleOf(box),
-      columns: () => fieldsOf(box).map((f) => ({ key: f.key, label: f.key, type: "string" as const, editable: !f.handle.locked(), options: f.handle.options(), section: sectionOf(f.el, box) || undefined, hint: f.handle.hint() || undefined, ...(f.required ? { required: true } : {}) })),
+      columns: () => fieldsOf(box).map((f) => ({ key: f.key, label: f.key, type: "string" as const, editable: !f.handle.locked(), options: f.handle.options(), section: sectionOf(f.el, box) || undefined, hint: f.handle.hint() || undefined, ...(f.required && !f.handle.locked() ? { required: true } : {}) })),
       rows() {
         const list = fieldsOf(box);
         return { rows: list.length === 0 ? [] : [{ __key: recordOf(box), ...Object.fromEntries(list.map((f) => [f.key, f.handle.value()])) }], hidden: 0 };

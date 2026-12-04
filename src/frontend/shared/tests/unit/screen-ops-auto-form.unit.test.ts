@@ -117,10 +117,13 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     expect(d?.newButtons).toEqual(["단위 등록", "추가"]);
   });
 
-  it("라벨에 * 가 붙은 필수 칸은 required 로 낸다 — 표의 th(「코드 *」)·FormGroup required(13e W3)", async () => {
+  it("라벨에 * 가 붙은 필수 칸은 required 로 낸다 — 표의 th(「코드 *」)·FormGroup required(13e W3). 막힌 칸은 내지 않는다(fix1 Z4)", async () => {
+    const req = () => (session().describe()?.forms[0].fields ?? []).filter((f) => f.required).map((f) => f.key);
+    // 「코드 *」 는 건 A 에서 막혀 있다 — AI 가 채울 수 없는 칸은 필수로 알리지 않는다.
     await act(async () => open(A));
-    const req = (session().describe()?.forms[0].fields ?? []).filter((f) => f.required).map((f) => f.key);
-    expect(req).toEqual(["코드", "메모"]);
+    expect(req()).toEqual(["메모"]);
+    await act(async () => open({ ...A, code: "B" }));
+    expect(req()).toEqual(["코드", "메모"]);
   });
 
   it("required·aria-required 가 붙은 입력도 required 로 낸다 — 라벨에 * 가 없어도(13e W3b)", async () => {

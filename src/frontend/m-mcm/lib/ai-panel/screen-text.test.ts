@@ -52,6 +52,12 @@ describe("screenText 입력 폼", () => {
       ["약어", undefined],
     ]);
   });
+
+  it("막힌(editable false) 칸은 required 를 싣지 않는다(fix1 Z4)", () => {
+    const d: ScreenDescription = { ...base, forms: [{ gridId: "form", title: "상세", key: "k", canNew: false, fields: [{ key: "코드", label: "코드", type: "text", editable: false, value: "A", required: true }] }] };
+    const out = JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-04", 0));
+    expect(out.forms[0].fields[0].required).toBeUndefined();
+  });
 });
 
 describe("screenText 단추", () => {
