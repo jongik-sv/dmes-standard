@@ -44,9 +44,9 @@ const inOrder = (text, keys) => {
   }
 };
 
-test('카드 낱말에 「값만 채워줘」 길이 한 줄로 들어 있다', () => {
+test('카드 낱말에 「값만 채워줘」 순서이 한 줄로 들어 있다', () => {
   const line = CARD.split('\n').find((l) => l.startsWith('낱말:')) ?? '';
-  assert.match(line, /값만 채워줘 = 새 컬럼 만들기 길/);
+  assert.match(line, /값만 채워줘 = 새 컬럼 만들기 순서/);
   inOrder(line.slice(line.indexOf('값만 채워줘')), PATH_ORDER);
   assert.ok(CARD.split('\n').slice(1).join('\n').length <= 1000, '카드가 1,000자를 넘음');
 });
