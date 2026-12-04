@@ -722,6 +722,14 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다(13e W3 #1)")
+    void prompt_copy_clears_personal_fields() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다",
+                "복사한 개인 값을 그대로 둔 채 저장 단추를 누르지 않는다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }
