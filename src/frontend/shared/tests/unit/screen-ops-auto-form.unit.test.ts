@@ -9,7 +9,7 @@ import { Button, Checkbox, ComboBox, DatePicker, FormGroup, Input, MultiSelectCo
 import { GridPanel } from "../../src/components/grid";
 import { ContentPanel, PageLayout } from "../../src/layout";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { ScreenFillOff, createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { ScreenFillOff, createScreenSession, screenOpsStore, useFormScreenOps } from "../../src/screen-ops";
 import { isNewButtonLabel } from "../../src/screen-ops/useScreenActions";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -364,6 +364,63 @@ describe("폼 제목과 자리 — 그 폼이 놓인 자리의 제목만 쓴다(
   it("list_toolbar: 목록 머리(제목 줄)에만 놓인 칸은 건이 아니라 목록 도구라고 알린다", () => {
     const forms = describeT8()?.forms ?? [];
     expect(forms.map((f) => f.toolbar ?? false)).toEqual([false, false, true]);
+  });
+});
+
+describe("읽기 전용 카드 폼은 자동 폼을 밀어내지 않는다(13d 수정 1회 X1)", () => {
+  const noop = () => {};
+  /** 팀 기본 권한처럼 화면이 확인 카드용 읽기 전용 폼을 올리고, 고르기·사유는 공통 입력 부품인 화면. */
+  function Card({ title, dialog }: { title: string; dialog?: boolean }) {
+    useFormScreenOps({ formId: dialog ? "cardSave" : "card", title, fields: [{ key: "D7", label: "품질팀", readOnly: true }], values: { D7: "+ 그룹 A" }, recordKey: "팀 1곳", dirty: false, dialog, onChange: noop });
+    return null;
+  }
+  function Reason() {
+    const [memo, setMemo] = useState("");
+    return h(FormGroup, { label: "사유 *", children: h(Textarea, { value: memo, onChange: setMemo }) });
+  }
+  let openSave: (on: boolean) => void;
+  function TeamStd() {
+    const [save, setSave] = useState(false);
+    openSave = setSave;
+    return h(
+      PageLayout,
+      { title: "팀 표준", buttons: [] } as never,
+      h(Card, { title: "저장 안 한 변경" }),
+      h(GridPanel, { title: "팀 표준" } as never, h(FormGroup, { label: "그룹 고르기", children: h(Select, { value: "", onChange: noop, options: [{ value: "A", label: "그룹 A" }] }) })),
+      save ? h("div", { role: "dialog", "aria-modal": "true", "aria-label": "팀 표준 저장" }, h(Card, { title: "팀 표준 저장", dialog: true }), h(Reason)) : null,
+    );
+  }
+  let root3: Root;
+  let box3: HTMLDivElement;
+  beforeEach(async () => {
+    box3 = document.createElement("div");
+    document.body.appendChild(box3);
+    root3 = createRoot(box3);
+    await act(async () => root3.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "mcm:z", serviceId: "", tabId: "t7" } }, h(TeamStd)))));
+  });
+  afterEach(async () => {
+    await act(async () => root3.unmount());
+    box3.remove();
+  });
+  const s7 = () => createScreenSession(() => screenOpsStore.get("t7"));
+
+  it("card_form_keeps_auto_forms: 화면의 고르기 칸과 대화 상자의 사유 칸이 그대로 오르고 채울 수 있다", async () => {
+    expect(s7().describe()?.forms.map((f) => f.title)).toEqual(["저장 안 한 변경", "팀 표준"]);
+    await act(async () => openSave(true));
+    const s = s7();
+    const forms = s.describe()?.forms ?? [];
+    // 화면이 직접 올린 화면 쪽 폼은 대화 상자가 떠도 남는다(전과 같음). 화면 쪽 자동 폼은 대화 상자에 가려 빠진다.
+    expect(forms.map((f) => [f.title, f.fields.map((c) => c.key)])).toEqual([
+      ["저장 안 한 변경", ["D7"]],
+      ["팀 표준 저장", ["D7"]],
+      ["팀 표준 저장", ["사유"]],
+    ]);
+    const reason = forms[2];
+    s.fillCell(reason.gridId, reason.key as string, "사유", "그룹 정리");
+    let c!: ReturnType<typeof s.commit>;
+    await act(async () => void (c = s.commit()));
+    expect(c.skipped).toEqual([]);
+    expect(s.describe()?.forms[2].fields[0].value).toBe("그룹 정리");
   });
 });
 
