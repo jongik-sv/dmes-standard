@@ -863,6 +863,21 @@ describe("단추 누르기", () => {
       expect(warned(dirty, 1)).toBe(false);
     });
 
+    it("unknown_save_keeps_screen_form_marks: 결과를 모르는 [저장] 은 자동 폼이 아닌 폼(화면이 준 폼 — 고친 것을 믿을 수 없음)의 ● 를 지우지 않는다. 성공이면 지운다(재검토 3)", async () => {
+      const screenForm = (): ScreenDescription => ({ ...term(), forms: [{ ...term().forms[0], key: "N001" }] });
+      for (const [messages, kept] of [
+        [[], true],
+        [[{ type: "success" as const, text: "1건 저장 되었습니다." }], false],
+      ] as const) {
+        const h = setup(async (call) => call("press", ["저장"]), screenForm);
+        h.deps.aiFilled?.set("t1", new Set(["form|N001|표기"]));
+        h.session.pressButton.mockImplementation(async () => ({ pressed: true, messages: [...messages], waited: 400, forms: [], grids: [] }));
+        await runScreenCode("x", h.deps);
+        expect(h.deps.aiFilled?.get("t1")?.has("form|N001|표기"), JSON.stringify(messages)).toBe(kept);
+        expect(h.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+      }
+    });
+
     it("ai_fill_after_save_no_warning: 저장 뒤 AI 가 칸을 넣으면 경고가 없다 — 저장 전 ● 는 저장되면 지운다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));

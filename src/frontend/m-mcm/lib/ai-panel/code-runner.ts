@@ -455,7 +455,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 저장한 [저장] 을 바뀐 것 없이 다시 누르려 하는가 — 그렇게 보일 때만 참이다(13h H2). 참이면 카드에 경고를 붙인다(건너뛰지 않는다).
-   * 이번 대화에서 같은 탭의 같은 단추가 확인받고 저장에 성공했어야 한다 — 등록되지 않은 화면 상태(직접 그린 편집기)를 놓치지 않게.
+   * 이번 대화에서 같은 탭의 같은 단추를 확인받고 눌러 오류 없이 끝났어야 한다(저장 성공이거나 결과를 모름, 최종 검토 2 G1·R-1)
+   * — 등록되지 않은 화면 상태(직접 그린 편집기)를 놓치지 않게.
    * 폼은 자동 폼만 믿는다(화면이 준 폼은 dirty 를 늘 false 로 주기도 한다). 창이 열려 있으면 뒤 화면 폼이 설명에 오르지 않아 믿지 않는다.
    * 목록은 셀 수 있고 변경·체크가 없어야 한다.
    */
@@ -487,8 +488,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /**
    * 확인받고 누른 [저장] 이 오류 없이 끝났다(성공이거나 결과를 모름, 최종 검토 2 G1) — 그 단추를 기억하고, 깨끗하게 읽히는 폼·목록의 ● 표시를 지운다.
    * 지우는 기준은 nothingToSave 와 같다. 고친 채로 읽히는 폼의 ● 는 둔다 — 그때는 다시 저장 경고도 걸리지 않는다.
+   * 결과를 모르면(unknown) 자동 폼의 ● 만 지운다 — 화면이 준 폼은 고친 것을 늘 false 로 주기도 해 깨끗하다고 믿을 수 없다(재검토 3).
    */
-  const rememberSaved = (b: { label: string; place: string }) => {
+  const rememberSaved = (b: { label: string; place: string }, unknown = false) => {
     const tab = deps.targetId();
     if (deps.saved) deps.saved.set(tab, (deps.saved.get(tab) ?? new Set<string>()).add(savedKey(b)));
     const marks = deps.aiFilled?.get(tab);
@@ -499,7 +501,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const f = d?.forms.find((x) => x.gridId === gridId);
       if (f) {
         // 지금 열린 건의 표시만 — 다른 건의 표시는 그 건이 저장된 것이 아니다.
-        if (!f.edited && f.key !== null && m.startsWith(`${gridId}|${f.key}|`)) marks.delete(m);
+        if (!f.edited && f.key !== null && (!unknown || isAutoFormKey(f.key)) && m.startsWith(`${gridId}|${f.key}|`)) marks.delete(m);
         continue;
       }
       if (!d?.grids.some((g) => g.gridId === gridId)) continue;
@@ -821,7 +823,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(savedClaim 과 같은 규칙).
           if (button.label.includes("저장")) {
             // 됐을 수도 있다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙이게 단추를 기억한다. 깨끗하게 읽히는 폼의 ● 도 지운다(최종 검토 2 G1, Haiku-6 R-1).
-            rememberSaved(at);
+            rememberSaved(at, true);
             for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
             pressedFills += unsavedFills.reduce((sum, f) => sum + f.n, 0);
             unsavedFills.length = 0;
