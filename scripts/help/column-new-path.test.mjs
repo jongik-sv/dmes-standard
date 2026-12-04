@@ -31,3 +31,32 @@ test('새 컬럼 만들기: 논리명은 자동 생성 칸에 넣고 분해 → 
   }
   assert.match(s, /「컬럼 상세」의 「논리명」에 바로 넣지 마세요/);
 });
+
+// 모델이 실제로 받는 글: help card(ai.gen.md, 1,000자 안)와 help read 작업-순서 첫 조각(2,000자 안).
+const CARD = fs.readFileSync(path.join(ROOT, 'help/screen/mdm/columnMng/ai.gen.md'), 'utf8');
+const PATH_ORDER = ['[신규]', '「컬럼명 자동 생성」', '[분해]', '[상세에 적용]', '필수 칸', '[저장]'];
+const inOrder = (text, keys) => {
+  let at = -1;
+  for (const k of keys) {
+    const i = text.indexOf(k, at + 1);
+    assert.ok(i > at, `${k} 가 순서대로 나오지 않음`);
+    at = i;
+  }
+};
+
+test('카드 낱말에 「값만 채워줘」 길이 한 줄로 들어 있다', () => {
+  const line = CARD.split('\n').find((l) => l.startsWith('낱말:')) ?? '';
+  assert.match(line, /값만 채워줘 = 새 컬럼 만들기 길/);
+  inOrder(line.slice(line.indexOf('값만 채워줘')), PATH_ORDER);
+  assert.ok(CARD.split('\n').slice(1).join('\n').length <= 1000, '카드가 1,000자를 넘음');
+});
+
+test('작업 순서 절 머리가 「값만 채워줘」 를 새 컬럼 만들기로 안내하고, 첫 조각(2,000자)에 길이 다 들어온다', () => {
+  const from = src.slice(src.indexOf('\n## 작업 순서') + 1);
+  const end = from.slice(3).search(/\n## /);
+  const whole = end < 0 ? from : from.slice(0, end + 3);
+  const head = whole.slice(0, whole.indexOf('### '));
+  assert.match(head, /값만 채워줘/);
+  assert.match(head, /새 컬럼 만들기/);
+  assert.ok(whole.slice(0, 2000).includes('[저장]'), '첫 2,000자 안에 [저장] 까지 있어야 한다');
+});
