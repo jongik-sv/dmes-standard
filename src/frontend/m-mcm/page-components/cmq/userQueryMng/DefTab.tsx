@@ -226,7 +226,7 @@ export const DefTab = memo(function DefTab({ ref, isNew, disabled, categoryOptio
                   aria-label="담당 부서"
                   data-testid="userq-admin-owner-dept"
                 />
-                <Button size="sm" disabled={off} onClick={() => setDeptOpen(true)} data-testid="userq-admin-dept-pick">
+                <Button size="sm" aiPress="direct" disabled={off} onClick={() => setDeptOpen(true)} data-testid="userq-admin-dept-pick">
                   선택
                 </Button>
                 <Button

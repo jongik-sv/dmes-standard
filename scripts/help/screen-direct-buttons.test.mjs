@@ -22,6 +22,11 @@ const kindsOf = (key) => {
 // 화면 → 창만 여는(읽기만 하는) 단추 이름. 저장·실행은 창 안의 단추가 하므로 그쪽은 확인 카드가 그대로 뜬다.
 const DIRECT = {
   'csa/commTeamStdMng': ['저장', '인사 발령 반영 내역'],
+  'csa/commPermBench': ['업무 규칙', '정리 대상 보고서', '확인하고 적용'],
+  'csa/commUserMng': ['ERP 인사 연동'],
+  'csa/commWidgetMng': ['도움말'],
+  'csa/jobSchedMng': ['도움말'],
+  'cmq/userQueryMng': ['선택'],
 };
 
 // 창 안에서 저장·실행하는 단추는 계속 확인 카드를 거친다.

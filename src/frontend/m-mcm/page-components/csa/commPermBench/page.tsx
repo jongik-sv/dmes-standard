@@ -310,8 +310,8 @@ function CommPermBenchPageBody() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const buttons = useMemo<PageButton[]>(
     () => [
-      { id: "rules", label: "업무 규칙", onClick: () => setRulesOpen(true) },
-      { id: "report", label: "정리 대상 보고서", onClick: onReportOpen },
+      { id: "rules", label: "업무 규칙", onClick: () => setRulesOpen(true), aiPress: "direct" },
+      { id: "report", label: "정리 대상 보고서", onClick: onReportOpen, aiPress: "direct" },
       { id: "reload", label: "다시 읽기", type: "primary", onClick: onReloadClick },
     ],
     [onReloadClick, onReportOpen],
