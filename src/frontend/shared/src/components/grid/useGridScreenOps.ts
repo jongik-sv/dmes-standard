@@ -5,12 +5,14 @@ import type { AgGridReact } from "ag-grid-react";
 import type { CellValueChangedEvent, Column, ColumnState, GridApi, IRowNode } from "ag-grid-community";
 import { useTabPage } from "../../portal-shell/tab-page-context";
 import { screenOpsKey } from "../../screen-ops/hooks";
+import { placeRows } from "../../screen-ops/row-order";
 import { sameCellValue } from "../../screen-ops/session";
 import { screenOpsStore } from "../../screen-ops/store";
-import type { ScreenArrangeResult, ScreenColumn, ScreenGridHandle } from "../../screen-ops/types";
+import type { ScreenArrangeResult, ScreenColumn, ScreenGridHandle, ScreenRowPlace } from "../../screen-ops/types";
 import type { GridPanelGridControls } from "./grid-panel-context";
 import { createGridScreenMenu } from "./grid-screen-menu";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
+import { displayedRowKeys } from "./row-cursor";
 import { columnCaption, type useGridMdm } from "./grid-mdm";
 import { readCellText, selectOptionsOf } from "./grid-cell-text";
 import type { GridColumn } from "./grid-types";
@@ -38,6 +40,8 @@ export interface UseGridScreenOpsOptions {
   getPaged: () => boolean;
   /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
   openRow?: (row: Record<string, unknown>) => void;
+  /** 행 순서를 바꾸는 화면 함수(prop `onRowOrderChange`). 없으면 AI 가 순서를 바꿀 수 없다. */
+  onRowOrderChange?: (orderedKeys: (string | number)[]) => void;
 }
 
 /** 숨기지 않은 잎 열. */
@@ -285,6 +289,33 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         a.ensureIndexVisible(node.rowIndex as number);
         openRow(node.data as Record<string, unknown>);
         return { ok: true };
+      },
+      get moveRows() {
+        if (!optsRef.current.onRowOrderChange) return undefined;
+        return (keys: readonly string[], place: ScreenRowPlace): ScreenArrangeResult => {
+          const a = api();
+          const onChange = optsRef.current.onRowOrderChange;
+          if (!a || !onChange) return fail("행 순서를 바꿀 수 없는 목록입니다.");
+          // 걸러 보는 중이면 보이는 행 키만 넘어가 숨은 행이 엉킨다 — 사람 끌기도 걸러 보는 동안은 막혀 있다.
+          let total = 0;
+          a.forEachNode((n) => {
+            if (n.data && !n.rowPinned) total += 1;
+          });
+          if (a.isAnyFilterPresent() || a.getDisplayedRowCount() < total) return fail("걸러 보기를 풀고 순서를 바꾸세요.");
+          // 지금 보이는 순서(rows() 와 같은 필터·정렬 뒤 순서). 키는 행 이름(node.id), 화면에는 onRowOrderChange 가 쓰는 키로 돌려준다.
+          const ids: string[] = [];
+          a.forEachNodeAfterFilterAndSort((n) => {
+            if (n.data && n.id != null && !n.rowPinned) ids.push(n.id);
+          });
+          const cbKeys = new Map<string, string | number>();
+          const shownKeys = displayedRowKeys(a, optsRef.current.rowKey);
+          for (let i = 0; i < ids.length && i < shownKeys.length; i += 1) cbKeys.set(ids[i], shownKeys[i]);
+          const r = placeRows(ids, keys, place);
+          if (!r.ok) return r;
+          if (r.order.every((k, i) => k === ids[i])) return { ok: true };
+          onChange(r.order.map((k) => cbKeys.get(k) ?? k));
+          return { ok: true };
+        };
       },
       setSort(sort) {
         const a = api();

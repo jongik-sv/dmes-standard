@@ -63,6 +63,9 @@ export interface ScreenSort {
 /** 옮긴 열이 놓일 자리. */
 export type ScreenColumnPlace = "first" | "last" | { before: string } | { after: string };
 
+/** 옮긴 행이 놓일 자리. */
+export type ScreenRowPlace = ScreenColumnPlace;
+
 export type ScreenArrangeResult = { ok: true } | { ok: false; reason: string };
 
 export type ScreenCellCheck =
@@ -93,6 +96,8 @@ export interface ScreenGridHandle {
   setSort?(sort: readonly ScreenSort[]): ScreenArrangeResult;
   /** 머리글을 끌어 옮긴 것과 같다. 받은 순서로 붙여 놓는다. */
   moveColumns?(columns: readonly string[], place: ScreenColumnPlace): ScreenArrangeResult;
+  /** 행을 끌어 옮긴 것과 같다(저장은 안 된다). 받은 순서로 붙여 놓는다. 없으면 순서를 바꿀 수 없는 목록이다(`onRowOrderChange` 없음). */
+  moveRows?(rowKeys: readonly string[], place: ScreenRowPlace): ScreenArrangeResult;
   /** 행을 누른 것과 같다(체크는 바꾸지 않는다). 없으면 행을 눌러 여는 목록이 아니다. */
   openRow?(rowKey: string): ScreenArrangeResult;
   /** 그리드 설정 메뉴. 없으면 설정 메뉴가 없는 목록이다. */
@@ -185,6 +190,8 @@ export interface ScreenGridDescription {
   columns: ScreenColumn[];
   /** 값을 넣을 수 있는 그리드인가. */
   canFill: boolean;
+  /** 행 순서를 바꿀 수 있는 그리드인가(moveRows). */
+  canReorder: boolean;
   /** 설정 메뉴 명령과 지금 상태. */
   menu?: { items: string[]; filters: string[]; filterRow?: boolean; autoSave?: boolean; rangeMode?: boolean };
 }

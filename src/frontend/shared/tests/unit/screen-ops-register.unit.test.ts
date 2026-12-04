@@ -252,6 +252,50 @@ describe("AgDataGrid 등록", () => {
     await expect(s.moveColumns("main", ["name"], "왼쪽")).rejects.toThrow("자리는");
   });
 
+  it("move_rows_*: 행 순서를 바꾸고, 순서 함수가 없으면 못 바꾼다", async () => {
+    const order = vi.fn();
+    await render(createElement(Grid, { onRowOrderChange: order, rowDragField: "name" }));
+    const s = session();
+    expect(s.describe()?.grids[0].canReorder).toBe(true);
+    expect((await during(() => s.moveRows("main", ["3"], { before: "1" }))).order).toEqual(["1", "2", "3"]);
+    expect(order).toHaveBeenLastCalledWith([3, 1, 2]);
+    await during(() => s.moveRows("main", ["1", "2"], "last"));
+    expect(order).toHaveBeenLastCalledWith([3, 1, 2]);
+    order.mockClear();
+    await during(() => s.moveRows("main", ["1", "2"], "first"));
+    expect(order).not.toHaveBeenCalled();
+    await expect(s.moveRows("main", ["1"], { after: "1" })).rejects.toThrow("기준");
+    await expect(s.moveRows("main", ["9"], "first")).rejects.toThrow("없는 행");
+    await render(createElement(Grid));
+    expect(session().describe()?.grids[0].canReorder).toBe(false);
+    await expect(session().moveRows("main", ["1"], "first")).rejects.toThrow("행 순서를 바꿀 수 없");
+  });
+
+  it("move_rows_filtered_refused: 걸러 보는 중에는 행 순서를 바꾸지 않는다", async () => {
+    const order = vi.fn();
+    await render(createElement(Grid, { onRowOrderChange: order, rowDragField: "name" }));
+    const s = session();
+    await act(async () => s.gridMenu("main", "quickFilter", "나"));
+    await settle();
+    await expect(s.moveRows("main", ["2"], "first")).rejects.toThrow("걸러 보기를 풀고");
+    expect(order).not.toHaveBeenCalled();
+  });
+
+  it("move_rows_temp_key: 돌려주는 order 는 다시 넘길 수 있는 행 키(임시 키 포함)다", async () => {
+    const order = vi.fn();
+    await render(
+      createElement(Grid, {
+        onRowOrderChange: order,
+        rowDragField: "name",
+        initial: [{ id: 1, name: "가", qty: 1 }, { id: "", name: "새", qty: 2, __gridTempId: "tmp-1" }],
+      }),
+    );
+    const s = session();
+    const out = await during(() => s.moveRows("main", ["tmp-1"], "first"));
+    expect(out.order).toEqual(["1", "tmp-1"]);
+    expect(order).toHaveBeenLastCalledWith(["tmp-1", 1]);
+  });
+
   it("못 넣는 칸을 거절한다", async () => {
     await render(createElement(Grid));
     const s = session();
