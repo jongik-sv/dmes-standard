@@ -126,6 +126,10 @@ public final class CellTextGenerator {
                 return guard + "INSTR(" + v + ", " + stringLiteral(nonEmpty(cell.left(), op)) + ") > 0";
             case "INSTR":
                 return guard + "INSTR(" + stringLiteral(nonEmpty(cell.left(), op)) + ", " + v + ") > 0";
+            case "REGEXP":
+            case "NOT_REGEXP":
+                return guard + v + " != \"\" && STR_MATCHES(" + v + ", " + stringLiteral(RegexpCells.toJava(nonEmpty(cell.left(), op))) + ")"
+                        + (op.equals("NOT_REGEXP") ? " == FALSE" : "");
             case "IS_NULL":
                 return v + " == NULL";
             case "NOT_NULL":

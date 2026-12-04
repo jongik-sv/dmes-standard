@@ -248,6 +248,32 @@ class RuleCellRulesTest {
         assertEquals(List.of(), RuleCellRules.condition(CODE1, op("CODE_IN", "PLATING")).problems());
     }
 
+    // ── REGEXP·NOT REGEXP(D-167) ──
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"^M", "^M.{5}$", "^(A|B)[0-9]{2,3}$", "[가-힣]+", "A\\.C", "^\\d{6}$", "[A-Z_.-]", "(AB)+", "\\%|\\_"})
+    void 정규식은_글자_그대로_저장한다(String regex) {
+        for (String opCode : List.of("REGEXP", "NOT_REGEXP")) {
+            Result r = RuleCellRules.condition(STR1, op(opCode, regex));
+            assertEquals(List.of(), r.problems(), regex);
+            assertEquals(regex, r.cell().get("left"));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"(A", "[A", "*A", "A\\", "\\w", "\\s", "\\bA", "\\p{L}", "(?:A)", "(?i)a", "[[:digit:]]", "[\\d]", "[]A]", "[A-Z&&[^B]]", "(A+)+", "A++", "(A)\\1", "A{1}{2}", "A?{2}"})
+    void 문법이_틀리거나_Oracle_과_다르게_읽는_정규식은_거부한다(String regex) {
+        assertEquals(List.of("REGEXP_INVALID"), codes(RuleCellRules.condition(STR1, op("REGEXP", regex)).problems()), regex);
+    }
+
+    @Test
+    void 정규식_빈_값_길이_일자_도메인() {
+        assertEquals(List.of("TEXT_EMPTY"), codes(RuleCellRules.condition(STR1, op("REGEXP", "")).problems()));
+        assertEquals(List.of(), RuleCellRules.condition(STR1, op("REGEXP", "A".repeat(RuleLimits.MAX_REGEXP_CHARS))).problems());
+        assertEquals(List.of("TEXT_TOO_LONG"), codes(RuleCellRules.condition(STR1, op("REGEXP", "A".repeat(RuleLimits.MAX_REGEXP_CHARS + 1))).problems()));
+        assertEquals(List.of("TEXT_DATE_DOMAIN"), codes(RuleCellRules.condition(date(7, "1", "ORD_DT"), op("NOT_REGEXP", "^2026")).problems()));
+    }
+
     // ── I9 타입 ──
 
     @ParameterizedTest
@@ -295,7 +321,7 @@ class RuleCellRulesTest {
     private static final Set<String> OP_STAGE = Set.of("OP_NOT_ALLOWED", "RANGE_OP_PLACE", "TEXT_DATE_DOMAIN");
     private static final List<String> RANGE_OPS = List.of("<= 변수 <=", "<= 변수 <", "< 변수 <=", "< 변수 <");
     private static final List<String> ALL_OPS = List.of("NA", "EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "CODE_IN", "CONTAINS",
-            "INSTR", "IS_NULL", "NOT_NULL", "<= 변수 <=", "<= 변수 <", "< 변수 <=", "< 변수 <");
+            "INSTR", "REGEXP", "NOT_REGEXP", "IS_NULL", "NOT_NULL", "<= 변수 <=", "<= 변수 <", "< 변수 <=", "< 변수 <");
 
     /** 06:130-176 op-code 표 — op → 받는 데이터 타입 종류. */
     private static final Map<String, Set<String>> TYPES = Map.ofEntries(
@@ -307,6 +333,7 @@ class RuleCellRulesTest {
             Map.entry("IN", Set.of("NUM", "STR", "DATE", "CODE")), Map.entry("NOT_IN", Set.of("NUM", "STR", "DATE", "CODE")),
             Map.entry("CODE_IN", Set.of("CODE")),
             Map.entry("CONTAINS", Set.of("STR", "CODE")), Map.entry("INSTR", Set.of("STR", "CODE")),
+            Map.entry("REGEXP", Set.of("STR", "CODE")), Map.entry("NOT_REGEXP", Set.of("STR", "CODE")),
             Map.entry("IS_NULL", Set.of("NUM", "STR", "DATE", "CODE", "BOOL")), Map.entry("NOT_NULL", Set.of("NUM", "STR", "DATE", "CODE", "BOOL")),
             Map.entry("<= 변수 <=", Set.of("NUM", "DATE")), Map.entry("<= 변수 <", Set.of("NUM", "DATE")),
             Map.entry("< 변수 <=", Set.of("NUM", "DATE")), Map.entry("< 변수 <", Set.of("NUM", "DATE")));

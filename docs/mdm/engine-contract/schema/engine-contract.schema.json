@@ -108,7 +108,7 @@
     },
 
     "CellOp": {
-      "enum": ["NA", "EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "IS_NULL", "NOT_NULL",
+      "enum": ["NA", "EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP", "IS_NULL", "NOT_NULL",
                "<= 변수 <=", "<= 변수 <", "< 변수 <=", "< 변수 <"]
     },
     "CellJson": {
@@ -121,7 +121,7 @@
         },
         {
           "type": "object",
-          "properties": { "op": { "enum": ["EQ", "NE", "LT", "LE", "GT", "GE", "CODE_IN", "CONTAINS", "INSTR"] }, "left": { "type": "string", "minLength": 1 } },
+          "properties": { "op": { "enum": ["EQ", "NE", "LT", "LE", "GT", "GE", "CODE_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP"] }, "left": { "type": "string", "minLength": 1 } },
           "required": ["op", "left"], "additionalProperties": false
         },
         {

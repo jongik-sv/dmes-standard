@@ -43,6 +43,11 @@ final class CellTextOracle {
         switch (op) {
             case "NA":
                 return NA_TEXT;
+            case "REGEXP":
+            case "NOT_REGEXP": {
+                String java = "(?d)[\\s\\S]*(?:" + left(cell).replace("\\d", "\\p{Nd}").replace("\\D", "\\P{Nd}") + ")[\\s\\S]*";
+                return g + v + " != \"\" && STR_MATCHES(" + v + ", " + stringLiteral(java) + ")" + (op.equals("REGEXP") ? "" : " == FALSE");
+            }
             case "IS_NULL":
                 return v + " == NULL";
             case "NOT_NULL":

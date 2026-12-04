@@ -105,6 +105,7 @@
 - [LookupModal (LookupTextField · LookupIconButton)](lookup.md): 코드(품목·부서 등)를 직접 입력하거나, 돋보기 버튼·F4 로 검색 팝업을 열어 코드·명 한 행을 골라 채울 때 쓴다.
 - [LookupMultiModal](lookup-multi-modal.md): 검색어로 찾아 여러 개(사람·부서 등 `{ code, name }`)를 한 번에 골라 넘길 때 쓰는 팝업이다. 결과 목록에서 체크하고, 고른 것은 아래 칩으로 보이며 × 로 뺀다.
 - [MarkdownEditor](markdown-editor.md): 메모·설명처럼 서식(제목·굵게·목록·할 일·인용·링크)이 있는 글을 마크다운 문자열로 편집하고 보여 줄 때 쓴다. 서식 모드와 MD(원문) 모드를 오가며 고친다. 도움말·가이드 같은 긴 문서는 목차가 붙은 `MarkdownDocViewer` 로 읽기만 보여 준다.
+- [DocHelpModal](doc-help-modal.md): 화면 「도움말」 처럼 목차가 있는 긴 마크다운 문서를 큰 모달로 보여 줄 때 쓴다. 문서가 둘 이상이면 위에 탭 줄이 생긴다.
 - [HtmlEditor](html-editor.md): 설명·안내 글처럼 서식이 있는 글을 HTML 문자열로 편집할 때 쓴다. 서식 모드(도구 막대)와 HTML 원문 모드를 [HTML] 단추로 오가며 고친다. 같은 칸에 일반 글과 HTML 을 함께 받으면 형식 전환 칸 `HtmlFormatField` 를 쓴다.
 - [NoticeBodyView](notice-body-view.md): 공지 본문을 일반 글(TEXT)·마크다운(MD)·HTML 세 형식으로 읽기 전용으로 보여 줄 때 쓴다. 세 형식 모두 같은 문서 서식(제목·목록·인용·코드·표·링크)으로 보인다.
 - [SqlCodeEditor](code-editor.md): SQL 을 입력하는 칸(쿼리 정의·예약 작업 SQL·DB 뷰어 편집창)에 쓰는 공용 Monaco 편집기다. SQL 색 강조, 키워드·후보 자동 완성, `:이름` 바인드 강조, 선택할 수 있는 큰 팝업 편집을 한 부품으로 준다. Monaco 를 불러오는 동안과 불러오기에 실패했을 때는 같은 testId·aria-label 의 `Textarea` 로 대신한다.
@@ -6948,6 +6949,75 @@ import { MarkdownDocViewer } from "@dk-oasis/shared/markdown-editor";
 - `src/frontend/m-mdm/pages/dme/ruleSetEdit/canvas/nodes.tsx` `NoteNodeView`: 흐름도 메모 — `MarkdownEditor toolbar="floating"`, `editingClassName="nodrag nowheel nopan nokey"`, `linkClassName="nodrag nopan"`, `modeStorageKey="rsf:noteEditMode"`, 읽기 모습은 `MarkdownView`. 넘침 풀기·z-index 는 `styles/note-editor.ts`.
 - `src/frontend/m-mdm/pages/dme/ruleSetEdit/panels/PropertyPanel.tsx`: 오른쪽 패널 「메모」 칸 — `MarkdownField fill`(캔버스와 같은 키). 패널 쪽 세로 flex 사슬은 `styles/note-editor.ts` 의 `.rsf-panel-fill` 규칙.
 - `src/frontend/m-mcm/page-components/lsh/noticeMgmt/NoticeBodyEditor.tsx`: 공지 본문 형식이 마크다운일 때 `MarkdownField fill`(`modeStorageKey="mls:noticeBodyEditMode"`, 공지마다 `key`, 세로 flex 사슬은 `notice-styles.ts` 의 `.nm-editor*`). 미리보기는 [NoticeBodyView](notice-body-view.md). MD 편집 칸은 표를 글자로 두므로(미리보기는 표를 그린다) 화면 안내 문구가 표가 필요하면 HTML 형식을 권한다.
+
+
+<!-- ===== doc-help-modal.md ===== -->
+
+# DocHelpModal
+
+화면 「도움말」 처럼 목차가 있는 긴 마크다운 문서를 큰 모달로 보여 줄 때 쓴다. 문서가 둘 이상이면 위에 탭 줄이 생긴다.
+
+- import: `import { DocHelpModal, type DocHelpDoc, type DocHelpModalProps } from "@dk-oasis/shared/doc-help-modal";` (CSS import 없음 — 컴포넌트가 자기 `<style>` 을 넣는다)
+- 소스: `src/frontend/shared/src/components/doc-help-modal/DocHelpModal.tsx`
+- 내부 구현: [Modal](modal.md)(`size="xl"`, 폭 92vw·최대 1600px, 높이 92dvh) + [MarkdownDocViewer](markdown-editor.md)(`skipTitle` — 문서의 `#` 제목은 모달 제목으로 보인다).
+- Part B 허용 목록(§1): `doc-help-modal` SHOULD.
+
+## 언제 쓰나
+
+- 쓴다: 화면 사용 방법·용어·규칙을 설명하는 도움말. 예: 룰 화면(`m-mdm` `ruleEdit`), 예약 작업 관리·위젯 관리(`m-mcm`).
+- 쓰지 않는다: 위젯 도움말 → 위젯 메타 `help`([widget](widget.md)). 한두 문장 안내 → [NoticeBox](notice-box.md). 처음 둘러보기 말풍선 → [tour](tour.md). 패널 안에 문서만 보이기 → `MarkdownDocViewer`.
+- 문서 보기 번들이 약 1MB 다. **누른 뒤에만 읽도록 지연 import 한다.**
+- 원문(.md)은 저장소 문서(`docs/guide/FrontEnd/`)가 정본이고, 화면은 생성 스크립트가 만든 TS 사본을 쓴다. 사본이 원문과 같은지 시험으로 지킨다(`gen-rule-edit-guide.mjs`·`rule-edit-guide.test.ts`, `gen-job-sched-guide.mjs`).
+- 도움말 단추는 업무 권한과 무관하다. 권한 단추(`PageLayout buttons`)에 넣지 않고 머리 오른쪽·정보 줄에 `aria-haspopup="dialog"` 로 둔다.
+
+## 표준 사용
+
+```tsx
+import { Suspense, lazy, useState } from "react";
+import { Button } from "@dk-oasis/shared/form";
+
+const DocHelpModal = lazy(() => import("@dk-oasis/shared/doc-help-modal").then((m) => ({ default: m.DocHelpModal })));
+
+const DOCS = [
+  { key: "use", tab: "사용 방법", title: "예시 화면 사용 방법", ariaLabel: "예시 화면 사용 방법", markdown: "# 예시\n\n## 화면 구성\n\n본문", testId: "sample-help-doc" },
+];
+
+export function SampleHelp() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        도움말
+      </Button>
+      {open ? (
+        <Suspense fallback={null}>
+          <DocHelpModal open onClose={() => setOpen(false)} docs={DOCS} testIdPrefix="sample-help" />
+        </Suspense>
+      ) : null}
+    </>
+  );
+}
+```
+
+## Props
+
+| prop | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `open` | `boolean` | — | 열림 |
+| `onClose` | `() => void` | — | 닫기(✕·Esc·바깥 누름) |
+| `docs` | `readonly DocHelpDoc[]` | — | 문서 목록. 1개면 탭 줄이 없고, 비면 아무것도 그리지 않는다 |
+| `className` | `string` | `"cm-doc-help-modal"` | 모달 최상위 클래스. 한 화면에 이 모달이 둘이면 다르게 준다 |
+| `testIdPrefix` | `string` | `"doc-help"` | `{접두}-tabs`·`{접두}-tab-{key}`·`{접두}-body` |
+
+`DocHelpDoc` — `key`·`tab`(탭 글자)·`title`(모달 제목)·`ariaLabel`·`markdown`·`testId`(문서 영역, 목차는 `<testId>-toc`).
+
+## 흔한 실수
+
+| 실수 | 바로잡기 |
+|---|---|
+| 화면 모듈 맨 위에서 정적 import | `lazy`(m-mdm 등 tsup 모듈) 또는 `next/dynamic`(m-mcm)으로 지연 import 하고 열었을 때만 그린다 |
+| 본문에 물결표 하나(`~`)로 범위를 적음 | GFM 이 취소선으로 그릴 수 있다. `-` 로 적거나 `\~` 로 막는다 |
+| 표 칸 안에 `\|` 를 그대로 적음 | 표 칸이 나뉜다. `\\|` 로 막는다 |
 
 
 <!-- ===== html-editor.md ===== -->

@@ -244,7 +244,7 @@ function changeOp(cell: CellObj | undefined, op: string): CellObj {
     if (isRangeOp(from)) return { op, left: cell?.left ?? "", right: cell?.right ?? "" };
     return { op, left: left ?? "", right: "" };
   }
-  // 단일 값 op(EQ·NE·LT·LE·GT·GE·CONTAINS·INSTR)
+  // 단일 값 op(EQ·NE·LT·LE·GT·GE·CONTAINS·INSTR·REGEXP·NOT_REGEXP)
   if (isRangeOp(from)) return { op, left: cell?.left || cell?.right || "" };
   return { op, left: left ?? "" };
 }

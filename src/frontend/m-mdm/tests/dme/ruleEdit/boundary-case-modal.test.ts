@@ -15,7 +15,7 @@ import type { RuleEditView, ValueTestResult } from "../../../pages/dme/ruleEdit/
 import type { BoundaryCandidate, BoundaryPlan } from "../../../pages/dme/ruleEdit/value-test/boundary-cases";
 import { emptyResultInputs, runOutcome, runPool, saveSequential } from "../../../pages/dme/ruleEdit/value-test/boundary-run";
 import { clearVersionViewCache } from "../../../pages/dme/ruleEdit/value-test/run-request";
-import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, visibleText } from "../helpers/render";
+import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, typeInto, visibleText } from "../helpers/render";
 import { SAMPLE_VARS, draftView } from "./fixtures";
 
 const mocks = vi.hoisted(() => ({
@@ -390,8 +390,59 @@ describe("카드 ⑥ 경계값 생성", { timeout: 30_000 }, () => {
       planOf(2, { truncated: 7, skipped: [{ rowId: 3, seq: 3, reason: "SURF_GRD 칸이 CONTAINS 라 대표값을 정하지 못합니다" }] }),
     );
     await openModal();
-    expect(q("bc-truncated")?.textContent).toBe("상한 200건을 넘어 7건을 뺐습니다");
-    expect(visibleText(q("bc-skipped")!)).toContain("3행 · SURF_GRD 칸이 CONTAINS 라 대표값을 정하지 못합니다");
+    expect(q("bc-truncated")?.textContent).toContain("상한 200건을 넘어 7건을 뺐습니다");
+    expect(q("bc-skipped-list")).toBeNull();
+    await clickEl(q<HTMLButtonElement>("bc-skipped-toggle")!);
+    expect(visibleText(q("bc-skipped")!)).toContain("SURF_GRD 칸이 CONTAINS 라 대표값을 정하지 못합니다 — 1건: 3행");
+  });
+
+  it("못 만든 행은 같은 사유끼리 묶고 이어지는 행 번호를 줄인다", async () => {
+    const reason = "SURF_GRD 칸이 CONTAINS 라 대표값을 정하지 못합니다";
+    const skipped = [65, 66, 67, 96, 102, 103].map((seq) => ({ rowId: seq, seq, reason }));
+    mocks.plan.mockReturnValue(planOf(1, { skipped: [...skipped, { rowId: 200, seq: 200, reason: "X 칸이 식 라 대표값을 정하지 못합니다" }] }));
+    await openModal();
+    expect(q("bc-skipped-toggle")?.textContent).toBe("후보를 만들지 못한 행 7건 펼치기");
+    await clickEl(q<HTMLButtonElement>("bc-skipped-toggle")!);
+    const items = Array.from(q("bc-skipped-list")!.querySelectorAll("li")).map((li) => li.textContent);
+    expect(items).toEqual([`${reason} — 6건: 65~67, 96, 102~103행`, "X 칸이 식 라 대표값을 정하지 못합니다 — 1건: 200행"]);
+  });
+
+  it("행 범위를 적고 다시 만들면 그 범위로 후보를 만들고 실행 상태를 비운다", async () => {
+    mocks.plan.mockReturnValue(planOf(2));
+    mocks.run.mockResolvedValue(okResult());
+    await openModal();
+    await clickEl(q<HTMLButtonElement>("bc-run")!);
+    expect(statusOf("c1")).toBe("실행됨");
+    await typeInto(q<HTMLInputElement>("bc-seq-from")!, "65");
+    await typeInto(q<HTMLInputElement>("bc-seq-to")!, "70");
+    mocks.plan.mockReturnValue(planOf(3));
+    await clickEl(q<HTMLButtonElement>("bc-replan")!);
+    expect(mocks.plan.mock.calls.at(-1)![0]).toMatchObject({ seqFrom: 65, seqTo: 70, existingInputs: [CASES[0].inputJson] });
+    expect(q("bc-count")?.textContent).toContain("후보 3건 · 고른 후보 3건");
+    expect(statusOf("c1")).toBe("대기");
+  });
+
+  it("행 범위가 숫자가 아니거나 거꾸로면 다시 만들지 않는다", async () => {
+    mocks.plan.mockReturnValue(planOf(1));
+    await openModal();
+    for (const [a, b] of [["abc", ""], ["0", ""], ["70", "65"]]) {
+      await typeInto(q<HTMLInputElement>("bc-seq-from")!, a);
+      await typeInto(q<HTMLInputElement>("bc-seq-to")!, b);
+      expect(q<HTMLButtonElement>("bc-replan")!.disabled, `${a}~${b}`).toBe(true);
+      expect(q("bc-range-error")).not.toBeNull();
+    }
+    expect(mocks.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it("이 팝업에서 저장한 입력은 다시 만들 때 저장된 케이스로 넘긴다", async () => {
+    mocks.plan.mockReturnValue(planOf(1));
+    mocks.run.mockResolvedValue(okResult());
+    mocks.save.mockResolvedValue({ caseId: 9, rowVersion: 0 });
+    await openModal();
+    await clickEl(q<HTMLButtonElement>("bc-run")!);
+    await clickEl(q<HTMLButtonElement>("bc-save")!);
+    await clickEl(q<HTMLButtonElement>("bc-replan")!);
+    expect(mocks.plan.mock.calls.at(-1)![0].existingInputs).toContain(candidate(1).inputJson);
   });
 
   it("선택 실행은 같은 대상 요청을 동시 4건까지 보내고, 중단하면 남은 후보를 보내지 않는다", async () => {

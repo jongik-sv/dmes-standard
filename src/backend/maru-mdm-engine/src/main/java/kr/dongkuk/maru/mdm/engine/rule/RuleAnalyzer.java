@@ -425,6 +425,8 @@ public final class RuleAnalyzer {
                 return full(domain, false);
             case "CONTAINS":
             case "INSTR":
+            case "REGEXP":
+            case "NOT_REGEXP":
             case "CODE_IN":
                 return UNKNOWN_NO_NULL;
             case "EQ":
@@ -434,7 +436,7 @@ public final class RuleAnalyzer {
                 if (emptyString(v, domain, cell.left())) {
                     return eq;
                 }
-                return eq.exact ? subtract(full(domain, false), eq, domain) : UNKNOWN_NO_NULL;
+                return eq.exact ? subtract(notEqualBase(eq, domain), eq, domain) : UNKNOWN_NO_NULL;
             }
             case "LT":
                 return ray(v, domain, cell.left(), true, true);
@@ -476,8 +478,8 @@ public final class RuleAnalyzer {
     }
 
     /**
-     * {@code = raw} 의 값 집합. 코드 변수가 아닌 STRING 은 패턴으로 읽어 정확 일치·접두형만 풀고, 코드 변수·NUMBER·BOOLEAN 은 글자 그대로
-     * 한 점이다(D-165). 풀지 못하면 {@link #UNKNOWN_NO_NULL}.
+     * {@code = raw} 의 값 집합. 코드 변수가 아닌 STRING 은 패턴으로 읽어 정확 일치·접두형·글자 수형({@code M_____}, D-166)만 풀고, 코드 변수·NUMBER·
+     * BOOLEAN 은 글자 그대로 한 점이다(D-165). 풀지 못하면 {@link #UNKNOWN_NO_NULL}.
      */
     private static ValueSet singleSet(AnalysisVar v, Domain domain, String raw) {
         if (raw == null) {
@@ -504,12 +506,21 @@ public final class RuleAnalyzer {
         if (shape.kind == PatternShapes.ANY) {
             return full(domain, false);
         }
-        if (shape.kind == PatternShapes.PREFIX && domain.kind == ValueSets.STRING) {
+        if ((shape.kind == PatternShapes.PREFIX || shape.kind == PatternShapes.LENGTH) && domain.kind == ValueSets.STRING) {
+            if (shape.lit.isEmpty()) {
+                return exact(List.of(new Interval(null, null, shape.minLen, shape.maxLen)), domain, false);
+            }
             String hi = PatternShapes.succ(shape.lit);
             return hi == null ? UNKNOWN_NO_NULL
-                    : exact(List.of(new Interval(new Bound(shape.lit, false), new Bound(hi, true))), domain, false);
+                    : exact(List.of(new Interval(new Bound(shape.lit, false), new Bound(hi, true), shape.minLen, shape.maxLen)), domain, false);
         }
         return UNKNOWN_NO_NULL;
+    }
+
+    /** {@code <>} 의 바탕. 글자 수형의 여집합에는 빈 문자열이 들지 않는다(빈 문자열은 NULL 로 본다, D-165). */
+    private static ValueSet notEqualBase(ValueSet eq, Domain domain) {
+        boolean len = eq.intervals.stream().anyMatch(Interval::hasLen);
+        return len ? exact(List.of(new Interval(null, null, 1, ValueSets.NO_MAX)), domain, false) : full(domain, false);
     }
 
     /** 문자열 칸 값이 빈 문자열인가 — NULL 로 보므로 {@code =}·{@code <>} 모두 늘 거짓이다(D-165). */

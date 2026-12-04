@@ -67,6 +67,22 @@ export function classify(p: string): PatternShape {
   return { kind: "regex", tokens: t };
 }
 
+/** 글자 수형 — `lit` 으로 시작하고 글자 수(코드 포인트)가 `len` 범위인 값. */
+export interface LengthShape {
+  lit: string;
+  len: [number, number];
+}
+
+/** 앞 글자(없어도 된다) 뒤가 `_`·`%` 뿐인 패턴을 글자 수 범위로 푼다(`M_____` → M 으로 시작하는 6글자, D-166). 아니면 undefined. */
+export function lengthShape(tokens: PatternToken[]): LengthShape | undefined {
+  const head = tokens[0];
+  const lit = typeof head === "string" ? head : "";
+  const rest = lit ? tokens.slice(1) : tokens;
+  if (rest.some((x) => typeof x === "string")) return undefined;
+  const min = [...lit].length + rest.filter((x) => x === ANY_ONE).length;
+  return { lit, len: [min, rest.includes(ANY_SEQ) ? Infinity : min] };
+}
+
 /**
  * 접두 구간의 위 끝 — `[A, succ(A))`. 마지막 코드유닛이 대리쌍 범위(0xD800–0xDFFF)이거나 0xD7FF·0xFFFF 면 못 푼다.
  */

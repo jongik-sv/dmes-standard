@@ -49,6 +49,10 @@ public final class CellSummary {
                 return "CONTAINS " + l;
             case "INSTR":
                 return "INSTR " + l;
+            case "REGEXP":
+                return "REGEXP " + l;
+            case "NOT_REGEXP":
+                return "NOT REGEXP " + l;
             case "IS_NULL":
                 return "IS NULL";
             case "NOT_NULL":

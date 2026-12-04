@@ -2,7 +2,7 @@
  * op 코드·표기와 열별 op 목록(TSK-08-02 design I18, 06:310).
  *
  * 목록 순서는 06 원문 순서 그대로다. 최근 쓴 op 를 위로 올리지 않는다(자리가 흔들리면 잘못 고른다).
- * 1 타입: String 9 · Number 11 · 일자(일자 String·DATE) 11 · 코드 도메인 String 10(+IN 카테고리) · Boolean 4.
+ * 1 타입: String 11 · Number 11 · 일자(일자 String·DATE) 11 · 코드 도메인 String 12(+IN 카테고리) · Boolean 4.
  * 2 타입: 그 변수의 1 타입 목록 끝에 구간 넷. Equal·Expression 조건 열과 결과 열은 목록이 없다.
  */
 import type { ResolvedVar } from "../types";
@@ -24,6 +24,8 @@ export const OP_LABELS: Record<string, string> = {
   CODE_IN: "IN 카테고리",
   CONTAINS: "CONTAINS",
   INSTR: "INSTR",
+  REGEXP: "REGEXP",
+  NOT_REGEXP: "NOT REGEXP",
   IS_NULL: "IS NULL",
   NOT_NULL: "IS NOT NULL",
   "<= 변수 <=": "<= 변수 <=",
@@ -32,8 +34,8 @@ export const OP_LABELS: Record<string, string> = {
   "< 변수 <": "< 변수 <",
 };
 
-const STRING_OPS = ["NA", "EQ", "NE", "IN", "NOT_IN", "CONTAINS", "INSTR", "IS_NULL", "NOT_NULL"];
-const CODE_STRING_OPS = ["NA", "EQ", "NE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "IS_NULL", "NOT_NULL"];
+const STRING_OPS = ["NA", "EQ", "NE", "IN", "NOT_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP", "IS_NULL", "NOT_NULL"];
+const CODE_STRING_OPS = ["NA", "EQ", "NE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP", "IS_NULL", "NOT_NULL"];
 const ORDERED_OPS = ["NA", "EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "IS_NULL", "NOT_NULL"];
 const BOOLEAN_OPS = ["NA", "EQ", "IS_NULL", "NOT_NULL"];
 

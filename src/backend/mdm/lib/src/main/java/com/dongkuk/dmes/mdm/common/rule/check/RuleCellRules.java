@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import kr.dongkuk.maru.mdm.engine.rule.RegexpCells;
 
 /**
  * 셀 하나의 정규화 + 검사(TSK-08-04 design §6.3, 06 「저장 시 검사」 타입·op 허용·범위 자리·경계 순서·목록·{@code =} 패턴·CONTAINS·INSTR).
@@ -39,7 +40,7 @@ public final class RuleCellRules {
 
     private static final Set<String> RANGE_OPS = Set.of("<= 변수 <=", "<= 변수 <", "< 변수 <=", "< 변수 <");
     /** 1 타입 op(06 op-code 표의 타입 칸이 1 인 것). */
-    private static final Set<String> UNARY_OPS = Set.of("EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR",
+    private static final Set<String> UNARY_OPS = Set.of("EQ", "NE", "LT", "LE", "GT", "GE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP",
             "IS_NULL", "NOT_NULL");
 
     private RuleCellRules() {
@@ -131,6 +132,7 @@ public final class RuleCellRules {
             case "LT", "LE", "GT", "GE" -> single(k, op, out, problems);
             case "IN", "NOT_IN" -> list(k, op, out, problems);
             case "CODE_IN", "CONTAINS", "INSTR" -> text(op, out, problems);
+            case "REGEXP", "NOT_REGEXP" -> regexp(out, problems);
             default -> range(k, op, out, problems);
         }
         return new Result(out, problems);
@@ -187,7 +189,7 @@ public final class RuleCellRules {
             return false;
         }
         Kind k = Kind.of(var);
-        if ((op.equals("CONTAINS") || op.equals("INSTR")) && k.date) {
+        if ((op.equals("CONTAINS") || op.equals("INSTR") || RegexpCells.isRegexpOp(op)) && k.date) {
             problems.add(new Problem(RuleSaveIssueCode.TEXT_DATE_DOMAIN, op + " 는 일자 도메인 변수에 쓸 수 없다"));
             return false;
         }
@@ -195,7 +197,7 @@ public final class RuleCellRules {
             case "NA", "EQ", "IS_NULL", "NOT_NULL" -> true;
             case "NE", "IN", "NOT_IN" -> k.string || k.number;
             case "CODE_IN" -> k.code;
-            case "CONTAINS", "INSTR" -> k.string;
+            case "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP" -> k.string;
             default -> k.number || k.date; // LT·LE·GT·GE·구간 넷
         };
         if (!typeOk) {
@@ -307,6 +309,23 @@ public final class RuleCellRules {
         }
         if (left.length() > RuleLimits.MAX_TEXT_CHARS) {
             problems.add(new Problem(RuleSaveIssueCode.TEXT_TOO_LONG, op + " 값이 " + RuleLimits.MAX_TEXT_CHARS + "자를 넘는다"));
+        }
+    }
+
+    /** REGEXP·NOT_REGEXP — 빈 값·길이 상한·쓸 수 없는 정규식 문법(D-167). 값은 글자 그대로. */
+    private static void regexp(Map<String, Object> out, List<Problem> problems) {
+        String left = str(out.get("left"));
+        if (left == null || left.isEmpty()) {
+            problems.add(new Problem(RuleSaveIssueCode.TEXT_EMPTY, "정규식이 비었다"));
+            return;
+        }
+        if (left.length() > RuleLimits.MAX_REGEXP_CHARS) {
+            problems.add(new Problem(RuleSaveIssueCode.TEXT_TOO_LONG, "정규식이 " + RuleLimits.MAX_REGEXP_CHARS + "자를 넘는다"));
+            return;
+        }
+        List<String> violations = RegexpCells.violations(left);
+        if (!violations.isEmpty()) {
+            problems.add(new Problem(RuleSaveIssueCode.REGEXP_INVALID, "정규식을 쓸 수 없다: " + String.join(", ", violations)));
         }
     }
 

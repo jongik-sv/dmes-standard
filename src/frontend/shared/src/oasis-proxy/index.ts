@@ -185,14 +185,32 @@ export function createOasisProxyHandler<TReq extends Request = Request>(
       }
     }
 
-    return new NextResponse(responseBuf, {
-      status: backendRes.status,
-      headers: {
-        "Content-Type":
-          backendRes.headers.get("Content-Type") ?? "application/json; charset=utf-8",
-      },
-    });
+    const responseHeaders: Record<string, string> = {
+      "Content-Type":
+        backendRes.headers.get("Content-Type") ?? "application/json; charset=utf-8",
+      Vary: "Accept-Encoding",
+    };
+    if (responseBuf.byteLength >= GZIP_MIN_BYTES && acceptsGzip(req.headers.get("accept-encoding"))) {
+      // Next 는 라우트 핸들러 응답을 압축하지 않는다(실측 2026-12-04 — 페이지·JS 만). 룰 2,600행 view 3.7MB → 0.26MB.
+      responseHeaders["Content-Encoding"] = "gzip";
+      return new NextResponse(
+        new Blob([responseBuf]).stream().pipeThrough(new CompressionStream("gzip")),
+        { status: backendRes.status, headers: responseHeaders }
+      );
+    }
+    return new NextResponse(responseBuf, { status: backendRes.status, headers: responseHeaders });
   };
+}
+
+/** 이보다 작은 응답은 압축하지 않는다 — 한두 패킷이라 줄어드는 것이 없다. */
+export const GZIP_MIN_BYTES = 2048;
+
+/** Accept-Encoding 이 gzip 을 받는가(`gzip;q=0` 은 거절이다). */
+function acceptsGzip(header: string | null): boolean {
+  return (header ?? "").split(",").some((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(";");
+    return name.trim() === "gzip" && !params.some((p) => /^\s*q\s*=\s*0(\.0*)?\s*$/.test(p));
+  });
 }
 
 /**

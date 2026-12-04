@@ -46,7 +46,7 @@ describe("applyCellEdit — 셀 편집 규칙(§6.7.4, I19)", () => {
   });
 
   it("구간 → 단일 op 는 left = left || right", () => {
-    for (const op of ["EQ", "NE", "LT", "LE", "GT", "GE", "CONTAINS", "INSTR"]) {
+    for (const op of ["EQ", "NE", "LT", "LE", "GT", "GE", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP"]) {
       expect(applyCellEdit(TWO, { op: "<= 변수 <", left: "1.6", right: "2.5" }, "op", op)).toEqual({ op, left: "1.6" });
       expect(applyCellEdit(TWO, { op: "<= 변수 <", left: "", right: "2.5" }, "op", op)).toEqual({ op, left: "2.5" });
     }

@@ -456,7 +456,7 @@ function isSingleOpVar(v: ResolvedVar): boolean {
 
 /**
  * 코드 칸 후보(D-160) — 칸을 열 때의 행 OP 로 고른다. Equal·결과 Value 칸과 1 타입 `=`·`<>` 는 코드 하나, `IN`·`NOT IN` 은 코드를
- * 쉼표 목록으로(`tokens`), `IN 카테고리` 는 그 마루 코드의 카테고리. 그 밖의 OP(CONTAINS·INSTR 등)는 후보가 없다(글자 입력).
+ * 쉼표 목록으로(`tokens`), `IN 카테고리` 는 그 마루 코드의 카테고리. 그 밖의 OP(CONTAINS·INSTR·REGEXP 등)는 후보가 없다(글자 입력).
  */
 export function codeCellCandidates(
   v: ResolvedVar,

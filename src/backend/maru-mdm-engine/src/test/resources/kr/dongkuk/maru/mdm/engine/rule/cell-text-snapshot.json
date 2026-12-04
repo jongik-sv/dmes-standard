@@ -868,6 +868,30 @@
         ]
       },
       "text": "SURF_GRD != NULL && SURF_GRD != \"C\""
+    },
+    {
+      "id": "regexp",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SPEC_NM",
+      "maruCodeId": null,
+      "cell": {
+        "op": "REGEXP",
+        "left": "^M.{5}$"
+      },
+      "text": "SPEC_NM != NULL && SPEC_NM != \"\" && STR_MATCHES(SPEC_NM, \"(?d)[\\\\s\\\\S]*(?:^M.{5}$)[\\\\s\\\\S]*\")"
+    },
+    {
+      "id": "not-regexp",
+      "kind": "cond",
+      "dataType": "STRING",
+      "subject": "SPEC_NM",
+      "maruCodeId": null,
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "\\d\\."
+      },
+      "text": "SPEC_NM != NULL && SPEC_NM != \"\" && STR_MATCHES(SPEC_NM, \"(?d)[\\\\s\\\\S]*(?:\\\\p{Nd}\\\\.)[\\\\s\\\\S]*\") == FALSE"
     }
   ]
 }

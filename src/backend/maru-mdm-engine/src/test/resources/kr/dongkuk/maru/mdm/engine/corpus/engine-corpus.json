@@ -5701,6 +5701,972 @@
           "value": "true"
         }
       }
+    },
+    {
+      "id": "cell.regexp.part",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "G33[0-9]{2}"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "JIS G3302 SGCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.part",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "G33[0-9]{2}"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "JIS G3302 SGCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.anchor",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^G"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "JIS G3302"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.anchor",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^G"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "JIS G3302"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.whole",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^M.{5}$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "M02000"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.whole",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^M.{5}$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "M02000"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.whole-long",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^M.{5}$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "M020000"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.whole-long",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^M.{5}$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "M020000"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.case",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "sgcc"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "SGCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.case",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "sgcc"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "SGCC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.alt",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^(A|B)$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "B"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.alt",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^(A|B)$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "B"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.alt-anchor-first-only",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^A|B$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "AXX"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.alt-anchor-first-only",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^A|B$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "AXX"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.dot-cr",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^A.C$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\rC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.dot-cr",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^A.C$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\rC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.dot-lf",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^A.C$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\nC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.dot-lf",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^A.C$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\nC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.end-before-lf",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "A$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\n"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.end-before-lf",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "A$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\n"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.end-before-cr",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "A$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\r"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.end-before-cr",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "A$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\r"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.digit-fullwidth",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^\\d$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "１"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.digit-fullwidth",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^\\d$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "１"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not-digit",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^\\D$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "가"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.not-digit",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^\\D$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "가"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.code-point",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^.$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "😀"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.code-point",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^.$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "😀"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.escape",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "A\\.C"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "ABC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.escape",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "A\\.C"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "ABC"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.escape-percent",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "\\%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "5%"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.escape-percent",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "\\%"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "5%"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.hangul",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "^[가-힣]+$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "냉연"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.hangul",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "^[가-힣]+$"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "냉연"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.match-empty-pattern",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "x*"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.match-empty-pattern",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "x*"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.brace-literal",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "]"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A]"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.brace-literal",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "]"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A]"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.newline-span",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "[^A]"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\n"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "true"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.not.newline-span",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "[^A]"
+      },
+      "value": {
+        "type": "STRING",
+        "value": "A\n"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.null.yes",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "x*"
+      },
+      "value": {
+        "type": "NULL"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.empty.yes",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "REGEXP",
+        "left": "x*"
+      },
+      "value": {
+        "type": "STRING",
+        "value": ""
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.null.not",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "x*"
+      },
+      "value": {
+        "type": "NULL"
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
+    },
+    {
+      "id": "cell.regexp.empty.not",
+      "kind": "cell",
+      "variable": {
+        "name": "SPEC_NM",
+        "dataType": "STRING"
+      },
+      "cell": {
+        "op": "NOT_REGEXP",
+        "left": "x*"
+      },
+      "value": {
+        "type": "STRING",
+        "value": ""
+      },
+      "expect": {
+        "value": {
+          "type": "BOOLEAN",
+          "value": "false"
+        }
+      }
     }
   ]
 }

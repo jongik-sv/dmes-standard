@@ -35,6 +35,7 @@ UI(폼·모달·메시지·탭·트리·레이아웃·portal-shell·로그인 �
 | `@dk-oasis/shared/grid`                       | MUST                   | Grid 및 행 상태 관리                 | §9, §14-2        |
 | `@dk-oasis/shared/tree`                       | SHOULD                 | 트리 표현                            | —                |
 | `@dk-oasis/shared/markdown-editor`            | SHOULD                 | 마크다운 메모·설명 편집과 표시       | §18              |
+| `@dk-oasis/shared/doc-help-modal`             | SHOULD                 | 화면 도움말 모달(목차 있는 마크다운 문서 1개 이상, 지연 import) | §18              |
 | `@dk-oasis/shared/notice-body-view`           | SHOULD                 | 공지 본문(TEXT·MD·HTML) 읽기 표시    | §18              |
 | `@dk-oasis/shared/html-editor`                | SHOULD                 | HTML 서식 편집(서식·원문 모드, 글 ↔ HTML 변환, 글·HTML 형식 전환 칸 `HtmlFormatField`) | §18              |
 | `@dk-oasis/shared/detail-popover`             | SHOULD                 | 클릭으로 여는 큰 상세 팝오버         | §18              |

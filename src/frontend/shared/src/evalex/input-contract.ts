@@ -127,6 +127,10 @@ export function cellSummary(v: RuleVarDef | null, cell: CellJson): string {
       return `CONTAINS ${left}`;
     case "INSTR":
       return `INSTR ${left}`;
+    case "REGEXP":
+      return `REGEXP ${left}`;
+    case "NOT_REGEXP":
+      return `NOT REGEXP ${left}`;
     case "IS_NULL":
       return "IS NULL";
     case "NOT_NULL":

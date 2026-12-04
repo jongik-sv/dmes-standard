@@ -619,6 +619,31 @@ describe("DecisionTableCard 렌더", () => {
     expect(visibleText(container)).not.toContain("저장 안 한 변경");
   });
 
+  it("검사 메시지는 펼쳤을 때만 그리고, 1,000줄씩 [더 보기] 로 더 그린다", async () => {
+    const base = draftView("e2e_mdm_steward");
+    const issues = Array.from({ length: 2300 }, (_, n) => ({
+      code: "OVERLAP",
+      severity: "WARNING" as const,
+      rowIds: [1, n + 2],
+      message: `${n}번 메시지`,
+    }));
+    await renderCard({ ...base, issues } as RuleEditView);
+    const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const lines = () => q("dt-check-rows")?.querySelectorAll("li").length ?? 0;
+    expect(q("dt-check-count")?.textContent).toBe("오류 0 · 경고 2300");
+    expect(lines()).toBe(0);
+    await act(async () => q("dt-check-toggle")!.click());
+    expect(lines()).toBe(1000);
+    expect(q("dt-check-rows-more")?.textContent).toBe("더 보기 (남은 1,300건)");
+    await act(async () => q("dt-check-rows-more")!.click());
+    expect(lines()).toBe(2000);
+    await act(async () => q("dt-check-rows-more")!.click());
+    expect(lines()).toBe(2300);
+    expect(q("dt-check-rows-more")).toBeNull();
+    await act(async () => q("dt-check-toggle")!.click());
+    expect(lines()).toBe(0);
+  });
+
   it("검사·표 단위 검사는 접을 수 있고, 접혀도 오류·경고 개수는 제목 줄에 보인다", async () => {
     await renderCard(draftView("e2e_mdm_steward"));
     await act(async () => {

@@ -71,7 +71,7 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['React Flow 캔버스 (`@dk-oasis/shared/react-flow`)', ['react-flow']],
   ['MDM 화면 메타 (`@dk-oasis/shared/mdm-meta`)', ['mdm-meta']],
   ['탭·트리·룩업·기타', [
-    'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'html-editor',
+    'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'doc-help-modal', 'html-editor',
     'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'transfer-list', 'matrix-table',
     'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle',
     'charts', 'export-to-excel', 'print-element-as-page', 'icons',
@@ -150,6 +150,7 @@ export const EXPORT_FILES = DATA_OVERRIDE?.exportFiles ?? [
   'components/tree/index.ts',
   'components/lookup/index.ts',
   'components/markdown-editor/index.ts',
+  'components/doc-help-modal/index.ts',
   'components/notice-body-view/index.ts',
   'components/html-editor/index.ts',
   'components/detail-popover/index.ts',

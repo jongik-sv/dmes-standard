@@ -52,7 +52,7 @@ final class LedgerCells {
         return rows.stream().map(r -> new DraftRow(r.rowId(), r.seq(), r.rowKind(), RuleCellsCodec.parse(r.cells()))).toList();
     }
 
-    /** op-code 조건 셀의 변수 값 리터럴(대소 비교·구간 경계·목록). CONTAINS·INSTR·CODE_IN 값은 변수 값이 아니라 넣지 않는다. */
+    /** op-code 조건 셀의 변수 값 리터럴(대소 비교·구간 경계·목록). CONTAINS·INSTR·REGEXP·NOT_REGEXP·CODE_IN 값은 변수 값이 아니라 넣지 않는다. */
     static List<String> conditionValues(Map<String, Object> cell) {
         String op = str(cell.get("op"));
         List<String> out = new ArrayList<>();

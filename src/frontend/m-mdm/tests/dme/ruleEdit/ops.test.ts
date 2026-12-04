@@ -34,6 +34,8 @@ describe("op 코드·표기(I18)", () => {
       CODE_IN: "IN 카테고리",
       CONTAINS: "CONTAINS",
       INSTR: "INSTR",
+      REGEXP: "REGEXP",
+      NOT_REGEXP: "NOT REGEXP",
       IS_NULL: "IS NULL",
       NOT_NULL: "IS NOT NULL",
       "<= 변수 <=": "<= 변수 <=",
@@ -46,8 +48,8 @@ describe("op 코드·표기(I18)", () => {
 });
 
 describe("opsFor(06:310)", () => {
-  it("1 타입 String 9줄", () => {
-    expect(opsFor(v("1", "STRING"))).toEqual(["NA", "EQ", "NE", "IN", "NOT_IN", "CONTAINS", "INSTR", "IS_NULL", "NOT_NULL"]);
+  it("1 타입 String 11줄", () => {
+    expect(opsFor(v("1", "STRING"))).toEqual(["NA", "EQ", "NE", "IN", "NOT_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP", "IS_NULL", "NOT_NULL"]);
   });
 
   it("1 타입 Number 11줄", () => {
@@ -59,10 +61,10 @@ describe("opsFor(06:310)", () => {
     expect(opsFor(v("1", "DATE"))).toEqual(opsFor(v("1", "NUMBER")));
   });
 
-  it("1 타입 코드 도메인 String 은 10줄(IN 카테고리 추가)", () => {
+  it("1 타입 코드 도메인 String 은 12줄(IN 카테고리 추가)", () => {
     const ops = opsFor(v("1", "STRING", { maruCodeId: "PLATING" }));
-    expect(ops).toHaveLength(10);
-    expect(ops).toEqual(["NA", "EQ", "NE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "IS_NULL", "NOT_NULL"]);
+    expect(ops).toHaveLength(12);
+    expect(ops).toEqual(["NA", "EQ", "NE", "IN", "NOT_IN", "CODE_IN", "CONTAINS", "INSTR", "REGEXP", "NOT_REGEXP", "IS_NULL", "NOT_NULL"]);
   });
 
   it("1 타입 Boolean 4줄", () => {
@@ -73,7 +75,7 @@ describe("opsFor(06:310)", () => {
     expect(opsFor(v("2", "NUMBER"))).toEqual([...opsFor(v("1", "NUMBER")), ...RANGE_OPS]);
     expect(opsFor(v("2", "NUMBER"))).toHaveLength(15);
     expect(opsFor(v("2", "STRING", { dateString: true }))).toHaveLength(15);
-    expect(opsFor(v("2", "STRING"))).toHaveLength(13);
+    expect(opsFor(v("2", "STRING"))).toHaveLength(15);
   });
 
   it("Equal·Expression 조건 열과 결과 열은 목록이 없다", () => {
