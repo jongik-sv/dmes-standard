@@ -26,8 +26,12 @@ export function DomainTestCaseGrid({ cases, results, readOnly, showVars, onChang
   // 삭제 처리는 눌린 시점의 최신 cases 를 ref 로 읽는다 — 열 정의가 cases 에 기대 케이스 편집마다 다시 만들어지지 않게.
   const casesRef = useRef(cases);
   casesRef.current = cases;
-  const update = (i: number, patch: Partial<TestCaseRow>) =>
-    onChange(cases.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
+  // 한 틱에 칸 편집이 여럿 와도(AI·프로그램 setter) 앞 편집이 사라지지 않게 ref 의 최신 cases 에 얹고, 그 값을 ref 에도 바로 쓴다.
+  const update = (i: number, patch: Partial<TestCaseRow>) => {
+    const next = casesRef.current.map((c, idx) => (idx === i ? { ...c, ...patch } : c));
+    casesRef.current = next;
+    onChange(next);
+  };
   // 결과는 RESULT_TEXT 칸으로 둔다 — 행 키로 갱신하는 그리드는 값이 바뀐 칸만 다시 그리기 때문이다.
   const rows = useMemo(() => {
     const own = new Map(results.filter((r) => r.OWN).map((r) => [r.IDX, r]));
