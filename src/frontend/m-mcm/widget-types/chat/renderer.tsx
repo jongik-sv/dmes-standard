@@ -12,6 +12,7 @@
  * 로직(병합·제한·링크·요청 모양)은 chat-model.ts 순수 함수다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { Button, Textarea } from "@dk-oasis/shared/form";
 import { MarkdownView } from "@dk-oasis/shared/markdown-editor";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -215,18 +216,20 @@ export default function ChatRenderer({ instanceId, widgetId, definition, refresh
           </div>
         )}
         {!live && <div className="mcm-chat__hint">미리보기에서는 대화할 수 없습니다. 저장한 뒤 홈에서 사용하세요.</div>}
-        <Textarea
-          value={draft}
-          rows={2}
-          maxLength={CHAT_MAX_LENGTH}
-          placeholder="메시지를 입력하세요 (Enter 보내기, Shift+Enter 줄바꿈)"
-          aria-label="메시지 입력"
-          disabled={!live || !loaded}
-          readOnly={busy}
-          onChange={setDraft}
-          onKeyDown={onKeyDown}
-          data-testid="chat-input"
-        />
+        <ScreenFillOff>
+          <Textarea
+            value={draft}
+            rows={2}
+            maxLength={CHAT_MAX_LENGTH}
+            placeholder="메시지를 입력하세요 (Enter 보내기, Shift+Enter 줄바꿈)"
+            aria-label="메시지 입력"
+            disabled={!live || !loaded}
+            readOnly={busy}
+            onChange={setDraft}
+            onKeyDown={onKeyDown}
+            data-testid="chat-input"
+          />
+        </ScreenFillOff>
         <div className="mcm-chat__bar">
           <span className={remaining <= LOW_REMAINING ? "mcm-chat__count mcm-chat__count--low" : "mcm-chat__count"}>
             {`${remaining.toLocaleString("ko-KR")}자 남음`}

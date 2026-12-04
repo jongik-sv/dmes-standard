@@ -1,6 +1,7 @@
 "use client";
 
 /** html 편집기 — html 원문 칸 + 「스크립트 허용」(켜면 격리 안내 경고). 스펙 §6. */
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { Checkbox, FormGroup, Textarea } from "@dk-oasis/shared/form";
 import type { WidgetTypeEditorProps } from "@dk-oasis/shared/widget";
 
@@ -28,11 +29,13 @@ export default function HtmlTypeEditor({ value, onChange, onValidate }: WidgetTy
         />
       </FormGroup>
       <FormGroup label="스크립트">
-        <Checkbox
-          checked={cfg.allowScript}
-          onChange={(allowScript) => set({ allowScript })}
-          label="스크립트 허용"
-        />
+        <ScreenFillOff>
+          <Checkbox
+            checked={cfg.allowScript}
+            onChange={(allowScript) => set({ allowScript })}
+            label="스크립트 허용"
+          />
+        </ScreenFillOff>
       </FormGroup>
       {cfg.allowScript ? (
         <div className="mcm-wt-editor__warn" role="note">
