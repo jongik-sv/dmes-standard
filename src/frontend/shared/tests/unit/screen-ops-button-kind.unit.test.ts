@@ -9,6 +9,10 @@ describe("buttonKind", () => {
     ["엑셀", { action: "search" }, "direct"], ["승인 취소", {}, "confirm"], ["일괄 적용", {}, "confirm"],
     ["저장", { aiPress: "never" }, "never"], ["분해", { aiPress: "confirm" }, "confirm"],
     ["+ 행추가", {}, "direct"], ["  상세에   적용 ", {}, "direct"],
+    ["추가", { source: "header" }, "direct"], ["신규", { source: "header" }, "direct"],
+    ["추가", { source: "body" }, "confirm"], ["신규", { source: "body" }, "confirm"], ["+ 행추가", { source: "body" }, "confirm"],
+    ["*** 용어 등록", { source: "body" }, "confirm"], ["등록", { source: "body", siblings: ["등록", "저장"] }, "confirm"],
+    ["추가", { source: "body", aiPress: "direct" }, "direct"], ["분해", { source: "body" }, "direct"], ["닫기", { source: "body" }, "direct"],
   ] as const)("buttonKind(%s, %j) = %s", (label, opts, want) => {
     expect(buttonKind(label, opts)).toBe(want);
   });

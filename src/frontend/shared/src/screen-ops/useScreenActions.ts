@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import { isVisible, placeTitle } from "./auto-form";
-import { buttonKind, isNewButtonLabel, type AiPress } from "./button-kind";
+import { buttonKind, isNewButtonLabel, type AiPress, type ButtonSource } from "./button-kind";
 import { useScreenFillOff } from "./ScreenFillOff";
 import { screenOpsStore } from "./store";
 import type { ScreenAction } from "./types";
@@ -22,6 +22,8 @@ export interface ScreenActionButton {
   action?: string;
   /** AI 가 누르는 방식을 화면이 정한다. 없으면 이름으로 정한다. */
   aiPress?: AiPress;
+  /** 놓인 곳. 없으면 머리 단추(header). 본문 단추(body)는 새로 쓰기 이름으로 바로 누르지 않고 새로 쓰기 단추로도 치지 않는다. */
+  source?: ButtonSource;
   /** 이 단추의 요소. 없으면 등록한 상자를 단추로 본다. */
   el?: () => HTMLElement | null;
   onClick: () => void;
@@ -49,7 +51,7 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
           const label = b.label.replace(/\s+/g, " ").trim();
           const node = nodeOf(b);
           if (!label || !node || !isVisible(node)) return [];
-          const kind = buttonKind(label, { action: b.action, aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined), siblings: labels });
+          const kind = buttonKind(label, { action: b.action, aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined), siblings: labels, source: b.source });
           if (kind === "never") return [];
           const row = node.closest(".ag-row")?.getAttribute("row-id") ?? undefined;
           const at = keyOf(b, i);
@@ -61,8 +63,8 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
               label,
               place: placeTitle(node),
               kind,
-              // 행 안 단추는 행마다 같은 이름이라 새로 쓰기 단추로 치지 않는다.
-              startsNew: row === undefined && (b.startsNew ?? isNewButtonLabel(label, labels)),
+              // 행 안 단추는 행마다 같은 이름이라, 본문 단추는 저장일 수 있어 새로 쓰기 단추로 치지 않는다(newForm 이 확인 없이 누른다).
+              startsNew: row === undefined && b.source !== "body" && (b.startsNew ?? isNewButtonLabel(label, labels)),
               ...(row === undefined ? {} : { row }),
               disabled: !!b.disabled || (node instanceof HTMLButtonElement && node.disabled),
               el: () => nodeOf(latest()),

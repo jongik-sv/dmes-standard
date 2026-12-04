@@ -28,7 +28,7 @@ export type {
   ScreenSort,
 } from "./types";
 export { buttonKind } from "./button-kind";
-export type { AiPress } from "./button-kind";
+export type { AiPress, ButtonSource } from "./button-kind";
 export { ScreenFillOff } from "./ScreenFillOff";
 export { useScreenControl, YES_NO } from "./useScreenControl";
 export type { UseScreenControlOptions } from "./useScreenControl";

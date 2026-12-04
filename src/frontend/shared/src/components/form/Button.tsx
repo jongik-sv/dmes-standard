@@ -66,6 +66,7 @@ export function Button({
         },
         disabled,
         aiPress,
+        source: "body",
         onClick: () => ref.current?.click(),
       },
     ],

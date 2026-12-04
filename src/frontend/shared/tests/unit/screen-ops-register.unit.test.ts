@@ -360,7 +360,7 @@ describe("단추 등록", () => {
 
   it("row_button_carries_row_id — 그리드 행 안 단추는 행 키를 싣고 화면 글을 그대로 이름으로 쓴다", async () => {
     await render(h("div", { className: "ag-row", "row-id": "T1" }, h(Button, null, "*** 용어 등록")));
-    expect(brief()).toEqual([["*** 용어 등록", "", "direct", false, "T1"]]);
+    expect(brief()).toEqual([["*** 용어 등록", "", "confirm", false, "T1"]]);
     expect(session().describe()?.newButtons).toEqual([]);
   });
 
@@ -410,6 +410,24 @@ describe("단추 등록", () => {
       ),
     );
     expect(brief()).toEqual([["동의어로 확정", "", "direct", false, undefined]]);
+  });
+
+  it("본문 공통 단추는 새로 쓰기 이름으로 바로 누르지 않는다 — 대화 상자 footer [추가]는 확인 뒤", async () => {
+    await render(
+      h(
+        "div",
+        null,
+        h("div", { role: "dialog", "aria-modal": "true", "aria-label": "카테고리 추가" }, h(Button, { variant: "primary" }, "추가")),
+        h(Button, null, "신규"),
+        h(Button, { aiPress: "direct" }, "+ 항목 추가"),
+      ),
+    );
+    expect(brief()).toEqual([
+      ["추가", "카테고리 추가", "confirm", false, undefined],
+      ["신규", "", "confirm", false, undefined],
+      ["+ 항목 추가", "", "direct", false, undefined],
+    ]);
+    expect(session().describe()?.newButtons).toEqual([]);
   });
 
   it("fill_off_button_skipped — ScreenFillOff 안 단추는 올리지 않는다", async () => {
