@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import { NativeSelect, TextInput } from "@mantine/core";
 import { Modal } from "../modal";
 import { Button } from "../form";
 import { AgDataGrid, GRID_HEADER_HEIGHT, Pagination, type GridColumn, type GridPersonalizeOptions } from "../grid";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export interface LookupRow {
   code: string;
@@ -100,6 +101,63 @@ const FIELD_LABEL_STYLE: CSSProperties = {
   color: "#64748b",
   letterSpacing: "0.02em",
 };
+
+/**
+ * 조회조건 칸 하나 — Mantine 입력을 그리고 AI 도우미가 값을 넣을 수 있게 올린다(칸 이름 = 라벨).
+ * select 는 바꾸면 바로 다시 조회하고, text 는 Enter 로 조회한다(사람과 같다).
+ */
+function LookupFilterControl({
+  filter: f,
+  value,
+  onChange,
+  onEnter,
+}: {
+  filter: LookupFilter;
+  value: string;
+  onChange: (key: string, value: string, autoSearch: boolean) => void;
+  onEnter: () => void;
+}) {
+  const isSelect = f.type === "select" || (!f.type && !!f.options);
+  const width = f.width ?? 130;
+  const ref = useRef<HTMLElement>(null);
+  useScreenControl({
+    el: () => ref.current,
+    type: isSelect ? "select" : "text",
+    value,
+    ownLabel: f.label,
+    hint: f.placeholder,
+    options: isSelect ? () => (f.options ?? []).map((o) => ({ value: o.value, label: o.label })) : undefined,
+    set: (text) => onChange(f.key, text, isSelect),
+  });
+  return (
+    <div style={FIELD_WRAP_STYLE}>
+      <span style={FIELD_LABEL_STYLE}>{f.label}</span>
+      {isSelect ? (
+        <NativeSelect
+          ref={ref as Ref<HTMLSelectElement>}
+          value={value}
+          onChange={(e) => onChange(f.key, e.target.value, true)}
+          data={(f.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
+          style={{ width }}
+        />
+      ) : (
+        <TextInput
+          ref={ref as Ref<HTMLInputElement>}
+          value={value}
+          placeholder={f.placeholder}
+          onChange={(e) => onChange(f.key, e.target.value, false)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
+          style={{ width }}
+        />
+      )}
+    </div>
+  );
+}
 
 function buildDefaultFilterValues(filters?: LookupFilter[]): Record<string, string> {
   const v: Record<string, string> = {};
@@ -220,6 +278,9 @@ export function LookupModal({
     runQuery(keyword, 0, pageSize, filterValues);
   }, [runQuery, keyword, pageSize, filterValues]);
 
+  // AI 도우미가 검색어를 넣고 [조회] 를 누를 수 있게 올린다(창이 열린 동안만 그려진다).
+  useScreenControl({ el: () => keywordInputRef.current, type: "text", value: keyword, ownLabel: "검색어", hint: placeholder, set: setKeyword });
+
   // 필터(드롭다운/텍스트) 값 변경 시 값 갱신. select 는 즉시 재조회해 UX 를 매끄럽게 한다.
   const handleFilterChange = useCallback(
     (key: string, value: string, autoSearch: boolean) => {
@@ -283,36 +344,9 @@ export function LookupModal({
             borderRadius: 8,
           }}
         >
-          {(filters ?? []).map((f) => {
-            const isSelect = f.type === "select" || (!f.type && !!f.options);
-            const width = f.width ?? 130;
-            return (
-              <div key={f.key} style={FIELD_WRAP_STYLE}>
-                <span style={FIELD_LABEL_STYLE}>{f.label}</span>
-                {isSelect ? (
-                  <NativeSelect
-                    value={filterValues[f.key] ?? ""}
-                    onChange={(e) => handleFilterChange(f.key, e.target.value, true)}
-                    data={(f.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
-                    style={{ width }}
-                  />
-                ) : (
-                  <TextInput
-                    value={filterValues[f.key] ?? ""}
-                    placeholder={f.placeholder}
-                    onChange={(e) => handleFilterChange(f.key, e.target.value, false)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleSearch();
-                      }
-                    }}
-                    style={{ width }}
-                  />
-                )}
-              </div>
-            );
-          })}
+          {(filters ?? []).map((f) => (
+            <LookupFilterControl key={f.key} filter={f} value={filterValues[f.key] ?? ""} onChange={handleFilterChange} onEnter={handleSearch} />
+          ))}
           <div style={{ ...FIELD_WRAP_STYLE, flex: 1, minWidth: 200 }}>
             <span style={FIELD_LABEL_STYLE}>검색어</span>
             <TextInput

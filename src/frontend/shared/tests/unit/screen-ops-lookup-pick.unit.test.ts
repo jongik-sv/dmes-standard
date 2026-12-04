@@ -90,7 +90,7 @@ async function openPicker() {
 async function pick(rowKey: string) {
   const s = session();
   const grid = s.describe()?.grids.find((g) => g.gridId === "modal-pick");
-  expect(grid).toMatchObject({ place: expect.any(String), rowCount: 2 });
+  expect(grid).toMatchObject({ place: expect.any(String) });
   await during(() => s.openRow("modal-pick", rowKey));
   const ok = session().findButton("확인");
   // 값만 돌려주는 [확인] — 확인 카드 없이 누른다.
@@ -98,6 +98,35 @@ async function pick(rowKey: string) {
   expect(ok.disabled).toBe(false);
   await during(() => session().pressButton(ok, { confirmed: false, stillValid: () => true }));
   await settle(400);
+}
+
+/** 검색어·구분으로 거르는 부서 찾기 — 첫 쪽에 없는 부서를 검색해 고른다(#31). */
+const MANY = [...DEPTS, { code: "D99", name: "설비보전팀" }];
+const searchDepts: LookupFetchFn = async ({ keyword, filters }) => {
+  const rows = MANY.filter((d) => (!keyword || d.name.includes(keyword)) && (!filters.kind || d.code.startsWith(filters.kind)));
+  return { rows: keyword ? rows : rows.slice(0, 2), totalElements: rows.length };
+};
+
+function SearchPicker() {
+  const [value, setValue] = useState("");
+  const [open, setOpen] = useState(false);
+  return h(
+    "div",
+    null,
+    h("label", { htmlFor: "pick-search" }, "부서"),
+    h(Input, { id: "pick-search", value, onChange: setValue, readOnly: true }),
+    h(Button, { onClick: () => setOpen(true) }, "찾기"),
+    h(LookupModal, {
+      open,
+      title: "부서 검색",
+      gridId: "modal-pick",
+      fetchFn: searchDepts,
+      searchOnOpen: true,
+      filters: [{ key: "kind", label: "구분", options: [{ value: "", label: "전체" }, { value: "D9", label: "설비" }] }],
+      onSelect: (r: { code: string; name: string }) => setValue(`${r.name} (${r.code})`),
+      onClose: () => setOpen(false),
+    }),
+  );
 }
 
 const fieldValue = () => document.querySelector<HTMLInputElement>("input[id^=pick-]")?.value;
@@ -112,6 +141,29 @@ describe("찾기 창에서 고르기", () => {
     await pick("D20");
     expect(fieldValue()).toBe("품질팀 (D20)");
     expect(session().describe()?.grids.find((g) => g.gridId === "modal-pick")).toBeUndefined();
+  }, 20_000);
+
+  it("검색어를 넣고 [조회] 를 눌러 첫 쪽에 없던 부서를 찾아 고른다(#31)", async () => {
+    await render(h(SearchPicker));
+    await openPicker();
+    expect((await session().rows("modal-pick")).rows.map((r) => r.code)).toEqual(["D10", "D20"]);
+    const form = session().describe()?.forms.find((f) => f.title === "부서 검색");
+    expect(form?.fields.map((f) => [f.key, f.editable, f.options?.map((o) => o.label)])).toEqual([
+      ["구분", true, ["전체", "설비"]],
+      ["검색어", true, undefined],
+    ]);
+    const s = session();
+    s.fillCell(form!.gridId, form!.key, "검색어", "설비");
+    let c!: ReturnType<typeof s.commit>;
+    await act(async () => void (c = s.commit()));
+    expect(c.skipped).toEqual([]);
+    const search = session().findButton("조회");
+    expect(search.kind).toBe("direct");
+    await during(() => session().pressButton(search, { confirmed: false, stillValid: () => true }));
+    await settle(200);
+    expect((await session().rows("modal-pick")).rows.map((r) => r.code)).toEqual(["D99"]);
+    await pick("D99");
+    expect(fieldValue()).toBe("설비보전팀 (D99)");
   }, 20_000);
 
   it("창 위에 겹쳐 뜬 찾기 창(퇴직 처리 → 받을 사람 검색) — 맨 위 창의 목록·단추만 쓰고 고른 값이 아래 창 칸에 들어간다", async () => {
