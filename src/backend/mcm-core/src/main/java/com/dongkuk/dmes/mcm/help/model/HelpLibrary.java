@@ -21,7 +21,10 @@ public final class HelpLibrary {
         Map<String, HelpFolder> keys = new LinkedHashMap<>();
         for (HelpFolder f : folders) keys.putIfAbsent(f.base(), f);
         for (HelpFolder f : folders) {
-            if (f.pageId() != null) keys.putIfAbsent(f.pageId(), f);
+            if (f.pageId() == null) continue;
+            keys.putIfAbsent(f.pageId(), f);
+            // 모듈을 뺀 주소(lsi/xxx)도 받는다.
+            keys.putIfAbsent(f.pageId().substring(f.pageId().indexOf(':') + 1), f);
         }
         this.byKey = Collections.unmodifiableMap(keys);
     }

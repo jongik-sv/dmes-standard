@@ -45,4 +45,9 @@ describe("splitFollowups", () => {
       expect(splitFollowups(keep)).toEqual({ text: keep, suggestions: [] });
     }
   });
+
+  it("괄호를 빠뜨린 표식도 배열이 바로 오면 떼어 낸다", () => {
+    expect(splitFollowups('답\n\n<<<FOLLOWUPS>["가","나"]')).toEqual({ text: "답", suggestions: ["가", "나"] });
+    expect(splitFollowups("답 <<FOLLOWUPS> 설명").text).toBe("답 <<FOLLOWUPS> 설명");
+  });
 });

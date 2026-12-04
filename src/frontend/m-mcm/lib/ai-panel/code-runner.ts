@@ -9,9 +9,9 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, fillCell: 500 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, newForm: 3, fillCell: 500 };
 
-const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "fillCell"] as const;
+const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "newForm", "fillCell"] as const;
 
 /** 질문 하나 동안 이어지는 것. */
 export interface TurnState {
@@ -69,6 +69,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   let searched: string | null = null;
   let sorted = false;
   let moved = false;
+  let started = false;
   let refused = false;
 
   const askEdited = async () => {
@@ -125,6 +126,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         moved = true;
         return out;
       }
+      case "newForm": {
+        const out = await session.newForm(args[0]);
+        started = true;
+        return out;
+      }
       case "fillCell":
         return session.fillCell(args[0], args[1], args[2], args[3]);
       default:
@@ -179,7 +185,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
       }
     }
-    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null].filter(Boolean);
+    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, started ? "신규 작성" : null].filter(Boolean);
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);

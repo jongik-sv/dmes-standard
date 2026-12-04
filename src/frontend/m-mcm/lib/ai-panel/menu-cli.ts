@@ -83,7 +83,9 @@ export async function runMenuCommand(command: string, deps: MenuCliDeps): Promis
   if (m[1] === "list") return ok(await showWithDesc(arg ? leaves.filter((x) => norm(x.folder).includes(norm(arg))) : leaves, deps.help));
   if (!arg) return fail(USAGE);
   if (m[1] === "find") return ok(show(leaves.filter((x) => norm(`${x.folder}${x.name}${x.pageId}`).includes(norm(arg)))));
-  const target = leaves.find((x) => x.pageId === arg);
+  // 모듈을 빼고 적어도(lsi/xxx, xxx) 한 화면으로 정해지면 받는다.
+  const near = leaves.filter((x) => x.pageId === arg || x.pageId.endsWith(`:${arg}`) || x.pageId.endsWith(`/${arg}`));
+  const target = leaves.find((x) => x.pageId === arg) ?? (near.length === 1 ? near[0] : undefined);
   if (!target) return fail(`없거나 볼 수 없는 화면입니다: ${arg.slice(0, 100)}. menu find 로 pageId 를 찾으세요.`);
   try {
     const screen = await deps.open(target.pageId);

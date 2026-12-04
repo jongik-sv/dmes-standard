@@ -2,6 +2,8 @@ import type { ScreenDescription } from "@dk-oasis/shared/screen-ops";
 
 const OPTIONS_MAX = 60;
 const COLUMNS_MAX = 120;
+/** 폼 칸의 지금 값 — 본문처럼 긴 글은 앞만 싣는다. */
+const VALUE_MAX = 300;
 
 /** 화면 설명 JSON — 행은 싣지 않는다. 빈 칸은 빼서 짧게 한다. */
 export function screenText(d: ScreenDescription, page: { pageId: string; title: string }, today: string, editedCount: number): string {
@@ -41,5 +43,22 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
         meaning: c.meaning,
       })),
     })),
+    forms:
+      d.forms.length === 0
+        ? undefined
+        : d.forms.map((f) => ({
+            gridId: f.gridId,
+            title: f.title,
+            key: f.key,
+            canNew: f.canNew || undefined,
+            fields: f.fields.map((c) => ({
+              key: c.key,
+              label: c.label,
+              type: c.date ? "date" : undefined,
+              value: f.key === null ? undefined : c.value.length > VALUE_MAX ? `${c.value.slice(0, VALUE_MAX)}…(${c.value.length}자)` : c.value,
+              options: options(c.options),
+              settable: c.editable ? undefined : false,
+            })),
+          })),
   });
 }

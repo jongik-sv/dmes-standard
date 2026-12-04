@@ -20,6 +20,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
     rows: vi.fn(async () => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
     sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
+    newForm: vi.fn(async () => ({ key: "신규" })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
     pending: () => reserved,
     commit: vi.fn(() => {

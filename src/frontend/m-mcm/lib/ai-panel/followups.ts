@@ -52,7 +52,8 @@ function dropOpenFence(text: string): string {
 }
 
 export function splitFollowups(raw: string): { text: string; suggestions: string[] } {
-  const at = [...raw.matchAll(/^[ \t]*<<<FOLLOWUPS>>>/gm)].at(-1);
+  // 모델이 괄호를 한둘 빠뜨리기도 한다. 배열이 바로 뒤따를 때만 표식으로 본다.
+  const at = [...raw.matchAll(/^[ \t]*(?:<<<FOLLOWUPS>>>|<{2,3}FOLLOWUPS>{1,3}(?=[ \t]*\[))/gm)].at(-1);
   if (at) {
     return { text: dropOpenFence(raw.slice(0, at.index)), suggestions: parseSuggestions(raw.slice(at.index + at[0].length)) };
   }

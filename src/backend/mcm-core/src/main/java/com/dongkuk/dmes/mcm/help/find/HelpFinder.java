@@ -4,12 +4,13 @@ import com.dongkuk.dmes.mcm.help.model.HelpDocument;
 import com.dongkuk.dmes.mcm.help.model.HelpFolder;
 import com.dongkuk.dmes.mcm.help.model.HelpSection;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
-/** 글자로 찾기(설계 2026-12-04-help-docs §5.2) — 낱말마다 이름 5·찾는 말 4·낱말 3·시험 질문과 설명 2·절 제목 1. */
+/** 글자로 찾기(설계 2026-12-04-help-docs §5.2) — 낱말마다 이름 5·찾는 말 4·낱말 3·시험 질문과 설명 2·절 제목 1, 흔한 낱말은 낮춘다. */
 public final class HelpFinder {
 
     /** 절 제목 하나에 조사가 붙어 맞은 정도(약 0.33)까지 받는다. */
@@ -30,26 +31,37 @@ public final class HelpFinder {
     public static List<Result> find(String q, Collection<Candidate> candidates, boolean scoreQuestions, int limit) {
         List<String> terms = HelpTerms.of(q);
         if (terms.isEmpty()) return List.of();
+        List<Candidate> list = List.copyOf(candidates);
+        double[][] scores = new double[terms.size()][];
+        double[] weights = new double[terms.size()];
+        for (int i = 0; i < weights.length; i++) {
+            String term = terms.get(i);
+            scores[i] = list.stream().mapToDouble(c -> score(term, c, scoreQuestions)).toArray();
+            // 여러 문서에 걸리는 흔한 낱말(「화면」「기준」)은 덜 친다.
+            long hits = Arrays.stream(scores[i]).filter(s -> s >= 1).count();
+            weights[i] = 1 / (1 + Math.log(Math.max(1, hits)));
+        }
         List<Result> out = new ArrayList<>();
-        for (Candidate c : candidates) {
-            Result r = score(terms, c, scoreQuestions);
-            if (r.score() >= MIN_SCORE) out.add(r);
+        for (int c = 0; c < list.size(); c++) {
+            double raw = 0;
+            double weighted = 0;
+            for (int i = 0; i < weights.length; i++) {
+                raw += scores[i][c];
+                weighted += weights[i] * scores[i][c];
+            }
+            if (raw >= MIN_SCORE) out.add(new Result(list.get(c), bestSection(terms, list.get(c).docs()), weighted));
         }
         out.sort(Comparator.comparingDouble(Result::score).reversed());
         return out.size() > limit ? List.copyOf(out.subList(0, limit)) : List.copyOf(out);
     }
 
-    private static Result score(List<String> terms, Candidate c, boolean scoreQuestions) {
-        double score = 0;
-        for (String term : terms) {
-            score += 5 * best(term, c.docs(), d -> List.of(d.searchName()));
-            score += 4 * best(term, c.docs(), HelpDocument::keywords);
-            score += 3 * best(term, c.docs(), HelpDocument::terms);
-            score += 2 * best(term, c.docs(), d -> List.of(d.searchDesc()));
-            if (scoreQuestions) score += 2 * best(term, c.docs(), HelpDocument::questions);
-            score += best(term, c.docs(), d -> d.sections().stream().map(HelpSection::title).toList());
-        }
-        return new Result(c, bestSection(terms, c.docs()), score);
+    private static double score(String term, Candidate c, boolean scoreQuestions) {
+        double score = 5 * best(term, c.docs(), d -> List.of(d.searchName()));
+        score += 4 * best(term, c.docs(), HelpDocument::keywords);
+        score += 3 * best(term, c.docs(), HelpDocument::terms);
+        score += 2 * best(term, c.docs(), d -> List.of(d.searchDesc()));
+        if (scoreQuestions) score += 2 * best(term, c.docs(), HelpDocument::questions);
+        return score + best(term, c.docs(), d -> d.sections().stream().map(HelpSection::title).toList());
     }
 
     private static double best(String term, List<HelpDocument> docs, Function<HelpDocument, List<String>> field) {
