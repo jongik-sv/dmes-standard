@@ -121,6 +121,13 @@ export function MessageProvider({ children }: { children: ReactNode }) {
     ({ title, message, alertType = "info", callback, onConfirm, onCancel, toast, toastDuration }: ShowMessageParams) => {
       // AI 채팅창이 단추를 누른 뒤 읽는다. 채팅에서 확인받은 누름이면 버스가 onConfirm 을 이미 불렀으니 창을 띄우지 않는다.
       if (screenMessages.note({ type: alertType, text: String(message), answer: alertType === "confirm" ? onConfirm : undefined })) return;
+      // AI 가 단추를 누르고 결과를 듣는 중이면 info·success 모달이 화면을 덮어 다음 단계를 막는다.
+      // 그때는 토스트로 띄운다. 글은 사람에게 그대로 보이고 AI 는 버스로 받는다. 모달을 닫은 것처럼 callback 은 다음 차례에 부른다.
+      if ((alertType === "info" || alertType === "success") && !toast && screenMessages.pressing()) {
+        notifications.show({ title, message, color: TOAST_COLOR_MAP[alertType], autoClose: toastDuration ?? 3000 });
+        if (callback) setTimeout(callback, 0);
+        return;
+      }
       if (toast && alertType !== "confirm") {
         notifications.show({
           title,

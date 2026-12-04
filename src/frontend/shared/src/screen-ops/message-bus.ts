@@ -27,6 +27,8 @@ export interface ScreenMessageBus {
   note(msg: { type: ScreenMessageType; text: string; answer?: () => void }): boolean;
   /** press 하나가 듣는다. confirm: 확인받은 단추면 true — 그때만 첫 확인 창 하나에 답한다. stillValid 가 false 면 답하지 않는다. */
   listen(opts: { confirm: boolean; until: number; stillValid: () => boolean }): ScreenMessageListener;
+  /** 지금 AI 가 단추를 누르고 결과 글을 듣는 중인가 — 한도(until) 안이고 stillValid 가 참인 듣기가 있다. */
+  pressing(): boolean;
 }
 
 interface Listening {
@@ -84,6 +86,10 @@ export function createScreenMessageBus(): ScreenMessageBus {
           l.canAnswer = false;
         },
       };
+    },
+    pressing() {
+      const at = Date.now();
+      return [...listening].some((l) => at <= l.until && isValid(l));
     },
   };
 }
