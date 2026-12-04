@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 // 그리드 밖 놓을 자리(rowDropZones)의 onDropToNode 를 화면 조작 등록소가 사람이 끌어 놓은 것과 같은 행으로 부르는지.
-import { act, createElement as h } from "react";
+import { act, createElement as h, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -101,5 +101,46 @@ describe("행을 트리 폴더로 옮기기(그리드)", () => {
   it("treeId 가 없는 자리는 dropTo 에 싣지 않는다", async () => {
     await mount([zone({ onDropToNode: vi.fn() })]);
     expect(session().describe()?.grids[0]).not.toHaveProperty("dropTo");
+  });
+});
+
+describe("행을 통째로 바꾼 변경도 바뀐 칸을 알린다(13g A4, 메뉴 폴더 옮기기)", () => {
+  type Row = { ID: string; SEQ: string; PARENT: string; NAME: string; nativeeditor_status?: string };
+  const MENUS: Row[] = [
+    { ID: "m1", SEQ: "00000010", PARENT: "F1", NAME: "가" },
+    { ID: "m2", SEQ: "00000020", PARENT: "F1", NAME: "나" },
+    { ID: "m3", SEQ: "00000010", PARENT: "F2", NAME: "다" },
+  ];
+  let setRows: (f: (p: Row[]) => Row[]) => void;
+  function Menus() {
+    const [rows, set] = useState(MENUS);
+    setRows = set;
+    const cols = [{ key: "SEQ", header: "순서" }, { key: "ID", header: "메뉴 ID" }, { key: "NAME", header: "메뉴명" }, { key: "PARENT", header: "상위 폴더" }];
+    return h(AgDataGrid, { columns: cols, data: rows, rowKey: "ID" } as never);
+  }
+
+  it("moved_row_changed_columns: 화면이 행을 새 객체로 바꾼(폴더 옮김·번호 다시 매김) 행은 처음 값과 다른 칸을 __edited 로 준다", async () => {
+    box = document.createElement("div");
+    document.body.appendChild(box);
+    root = createRoot(box);
+    await act(async () => root?.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "x:y", serviceId: "", tabId: "gd" } }, h(Menus)))));
+    await run(() => new Promise((r) => setTimeout(r, 300)));
+    // m1 을 F2 폴더 끝으로 옮기고, 떠난 F1 의 m2 번호를 다시 매긴다(menu-order moveToFolder 와 같은 모양).
+    await act(async () =>
+      setRows((p) =>
+        p.map((r) => (r.ID === "m1" ? { ...r, PARENT: "F2", SEQ: "00000020", nativeeditor_status: "updated" } : r.ID === "m2" ? { ...r, SEQ: "00000010", nativeeditor_status: "updated" } : r)),
+      ),
+    );
+    await run(() => new Promise((r) => setTimeout(r, 100)));
+    const s = session();
+    const rows = (await run(() => s.rows("main"))).rows;
+    expect(rows.map((r) => [r.ID, r.__edited, r.__status])).toEqual([
+      ["m1", ["SEQ", "PARENT"], "updated"],
+      ["m2", ["SEQ"], "updated"],
+      ["m3", undefined, undefined],
+    ]);
+    // 변경 수 세기는 그대로다 — 행마다 한 번.
+    expect(s.gridChanges("main")).toMatchObject({ updated: 2, cellRows: 0 });
+    expect(s.editedCount()).toBe(2);
   });
 });

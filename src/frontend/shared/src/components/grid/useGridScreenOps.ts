@@ -126,6 +126,23 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
     versionRef.current += 1;
   }, [data]);
 
+  /**
+   * 행 키 → 저장 전 변경이 없던 때의 행 객체. 화면이 칸 편집 없이 행을 새 객체로 바꾼 변경(메뉴 폴더 옮기기·번호 다시 매김)의
+   * 바뀐 칸을 견줄 때 쓴다(13g A4). 지금 행에 없는 키는 버린다.
+   */
+  const cleanRowsRef = useRef(new Map<string, Record<string, unknown>>());
+  useLayoutEffect(() => {
+    const { rowKey } = optsRef.current;
+    const before = cleanRowsRef.current;
+    const next = new Map<string, Record<string, unknown>>();
+    for (const r of data ?? []) {
+      const id = String(r[rowKey] ?? "");
+      const clean = rowChangeKind(r) === null ? r : before.get(id);
+      if (clean) next.set(id, clean);
+    }
+    cleanRowsRef.current = next;
+  }, [data]);
+
   // 조회가 끝났다(loading 이 꺼짐) — 새로 받은 행이므로 고친 칸 기록을 지운다.
   const wasLoadingRef = useRef(loading);
   useLayoutEffect(() => {
@@ -274,10 +291,14 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
           }
           // 아직 키가 없는 새 행 등 — 값을 넣을 때 쓸 행 이름을 따로 준다.
           if (node.id != null && (src[GRID_TEMP_ID_FIELD] || String(src[rowKey] ?? "") !== node.id)) out.__key = node.id;
-          const edited = editedFields(node);
-          if (edited.length > 0) out.__edited = edited;
           // 저장 전 행 상태(추가·바뀜·지움) — 칸은 그대로인 셔틀·행추가 행도 확인 카드에 이름으로 싣는다.
           const status = rowChangeKind(src);
+          // 고친 칸 — 칸 편집으로 고친 것과, 화면이 행을 새 객체로 바꿔 처음 값과 달라진 칸(폴더 옮기기 등, 13g A4).
+          const cells = editedFields(node);
+          const base = status === "updated" ? cleanRowsRef.current.get(String(src[rowKey] ?? "")) : undefined;
+          const replaced = base && base !== src ? fields.filter((f) => f !== rowKey && !cells.includes(f) && !sameCellValue(base[f], src[f])) : [];
+          const edited = [...cells, ...replaced];
+          if (edited.length > 0) out.__edited = edited;
           if (status) out.__status = status;
           if (node.isSelected()) out.__checked = true;
           rows.push(out);

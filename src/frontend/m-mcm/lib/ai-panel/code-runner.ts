@@ -65,9 +65,12 @@ const ROW_STATUS_TEXT: Record<string, string> = { inserted: "추가", deleted: "
 /** 목록 행의 키 — 아직 키가 없는 새 행은 그리드가 준 이름(__key). ● 표시와 값 넣기에 쓴다. */
 const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => String(r.__key ?? r[g.rowKey] ?? "");
 
+/** 숫자뿐인 값 — 순서·번호 칸이라 행 이름으로 쓰지 않는다(「00000010」, 13g A4). */
+const NUMBER_ONLY = /^[\d\s.,-]+$/;
+
 /**
  * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
- * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다. 그 밖에는 행 키 그대로.
+ * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 그 밖에는 행 키 그대로.
  */
 export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
   const key = rowKeyOf(g, r);
@@ -75,7 +78,7 @@ export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): s
   for (const c of g.columns) {
     if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
     const v = cardValue(r[c.key], c.options);
-    if (v) return v;
+    if (v && !NUMBER_ONLY.test(v)) return v;
   }
   return key;
 }
@@ -286,6 +289,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /**
    * 확인 카드 글. 카드는 단추가 일하는 것만 싣는다. 폼은 단추와 같은 자리의 폼 — 단추를 품은 패널·대화 상자의 폼(제목이 없어도)과 제목이 같은 폼.
    * 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를 폼 이름·건 키와 함께 싣는다.
+   * 다만 이름에 「저장」 이 든 단추는 고친 폼·AI 가 넣은 폼·단추를 품은 자리의 폼만 싣는다(13g A4).
    * 이때 값이 하나도 없는 자동 폼은 건이 아니라 뺀다(#35). 목록 머리의 도구 칸(목록 거르기·보기)은 고쳤어도 다른 자리 단추의 카드에 싣지 않는다(#17).
    * 같은 자리의 폼이 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
@@ -305,7 +309,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const formHeads = !b.place && b.source !== "body";
     const openRecord = (f: (typeof allForms)[number]) => f.key !== null && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
     // 다른 자리의 목록 도구 칸은 고쳤어도 이 단추가 쓰지 않는다 — 같은 자리의 폼일 때만 싣는다.
-    const widened = (f: (typeof allForms)[number]) => !f.toolbar && (openRecord(f) || touchedForm(f));
+    // 저장 단추는 고친 것을 저장한다 — 고치지도 AI 가 넣지도 않은 열린 건은 싣지 않는다(13g A4, #14). [삭제] 등은 열린 건에 일하므로 싣는다.
+    const saving = b.label.includes("저장");
+    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!saving && openRecord(f)) || touchedForm(f));
     const forms = formHeads
       ? allForms.filter((f) => around.has(f.gridId) || widened(f))
       : placeForms.length > 0

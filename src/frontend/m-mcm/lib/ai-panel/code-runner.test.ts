@@ -790,7 +790,8 @@ describe("단추 누르기", () => {
         { gridId: "form", title: "놓지 않은 것", key: "입력", canNew: false, toolbar: true, fields: [{ key: "show", label: "놓인 것도 보기", editable: true, value: "N", type: "select", options: [{ value: "Y", label: "예" }, { value: "N", label: "아니요" }] }] },
         // 고르고 [넣기] 한 뒤 빈 고르기 칸.
         { gridId: "form#2", title: "팀 표준 역할 그룹", key: "입력", canNew: false, fields: [{ key: "pick", label: "그룹 고르기", editable: true, value: "", type: "select" }] },
-        { gridId: "form#3", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "parent", label: "상위 폴더", editable: true, value: "dma", type: "text" }] },
+        // 고친 상세 폼 — 머리 [저장] 은 고친 폼만 싣는다(13g A4).
+        { gridId: "form#3", title: "상세 정보", key: "입력", canNew: false, edited: true, fields: [{ key: "parent", label: "상위 폴더", editable: true, value: "dma", type: "text" }] },
       ],
     };
     const h = harness(async (call) => call("press", ["저장"]), { describe: menu, buttons: [button("저장", "confirm")] });
@@ -807,7 +808,28 @@ describe("단추 누르기", () => {
     const placed = harness(async (call) => call("press", ["저장"]), { describe: touched, buttons: [button("저장", "confirm", "메뉴 목록")] });
     placed.deps.screenTitle = () => "메뉴 관리";
     await runScreenCode("x", placed.deps);
-    expect(confirmText(placed)).toBe("메뉴 관리 › 메뉴 목록 › [저장]");
+    expect(confirmText(placed)).toBe("메뉴 관리 › 메뉴 목록 › [저장]\n- 상위 폴더: dma");
+  });
+
+  it("header_save_skips_untouched_records: 자리 없는 머리 [저장] 은 고치지도 AI 가 넣지도 않은 열린 건을 싣지 않는다 — [삭제] 는 그대로 싣는다(13g A4, #14)", async () => {
+    const forms: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "form", title: "상세 정보", key: "M1", canNew: false, fields: [{ key: "nm", label: "메뉴명", editable: true, value: "버전 확정", type: "text" }] },
+        { gridId: "form#2", title: "폴더", key: "F1", canNew: false, fields: [{ key: "fn", label: "폴더명", editable: true, value: "마스터코드", type: "text" }] },
+        { gridId: "form#3", title: "메모", key: "N1", canNew: false, fields: [{ key: "t", label: "글", editable: true, value: "밤 작업", type: "text" }] },
+      ],
+    };
+    const press = async (label: string) => {
+      const h = harness(async (call) => call("press", [label]), { describe: forms, buttons: [button(label, "confirm")], around: ["form#3"] });
+      h.deps.screenTitle = () => "메뉴 관리";
+      h.deps.aiFilled?.set("t1", new Set(["form#2|F1|fn"]));
+      await runScreenCode("x", h.deps);
+      return confirmText(h);
+    };
+    // AI 가 넣은 폼과 단추를 품은 자리의 폼만 싣는다.
+    expect(await press("저장")).toBe("메뉴 관리 › [저장]\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업");
+    expect(await press("삭제")).toBe("메뉴 관리 › [삭제]\n- 입력 폼 「상세 정보」 (건 M1)\n· 메뉴명: 버전 확정\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업");
   });
 
   it("body_press_without_place_lists_touched_only: 자리 없는 본문 단추(셔틀)는 넓히지 않는다 — 고친 폼만(#34)", async () => {
@@ -875,6 +897,29 @@ describe("단추 누르기", () => {
       const { h, text } = await card(changes({ cellRows: 2, updated: 2 }), [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "N", __edited: ["st"] }, { id: "3", st: "x" }], ["main|1|st"]);
       expect(h.session.rows).toHaveBeenCalledWith("main");
       expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 2개\n· 1 상태: 사용 ●\n· 2 상태: N");
+    });
+
+    it("card_moved_row_names_menu: 폴더를 옮긴 행은 순서 값이 아니라 메뉴로 부르고 바뀐 상위 폴더 칸을 싣는다 — 상세 폼은 싣지 않는다(13g A4, #14)", async () => {
+      const cols = [{ key: "MENU_SEQ", label: "순서", editable: false }, { key: "MENU_ID", label: "메뉴 ID", editable: false }, { key: "MENU_NM", label: "메뉴명", editable: true }, { key: "PARENT_MENU_ID", label: "상위 폴더", editable: true }];
+      const menu: ScreenDescription = {
+        ...detail,
+        forms: [{ gridId: "form", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "nm", label: "메뉴명", editable: true, value: "버전 확정", type: "text" }] }],
+        grids: [{ gridId: "menuList", title: "메뉴 목록", rowKey: "__rowId", rowCount: 3, columns: cols, canFill: true, canReorder: true }],
+      };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: menu, buttons: [button("저장", "confirm")] });
+      h.deps.screenTitle = () => "메뉴 관리";
+      h.session.gridChanges.mockReturnValue(changes({ updated: 2 }));
+      h.session.rows.mockImplementation(async () => ({
+        rows: [
+          { __rowId: "r-25-a", MENU_SEQ: "00000010", MENU_ID: "cacheMng", MENU_NM: "캐시 관리", PARENT_MENU_ID: "csa", __status: "updated", __edited: ["MENU_SEQ"] },
+          { __rowId: "r-26-b", MENU_SEQ: "00000015", MENU_ID: "sampleMng", MENU_NM: "샘플", PARENT_MENU_ID: "dma", __status: "updated", __edited: ["MENU_SEQ", "PARENT_MENU_ID"] },
+          { __rowId: "r-27-c", MENU_SEQ: "00000030", MENU_ID: "other", MENU_NM: "그대로", PARENT_MENU_ID: "csa" },
+        ],
+        hidden: 0,
+        limited: false,
+      }));
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("메뉴 관리 › [저장]\n- 목록 「메뉴 목록」 바뀐 행 2개\n· cacheMng 순서: 00000010\n· sampleMng 순서: 00000015\n· sampleMng 상위 폴더: dma");
     });
 
     it("card_shows_deleted_only: 지움 표시만 있는 목록도 싣는다", async () => {
