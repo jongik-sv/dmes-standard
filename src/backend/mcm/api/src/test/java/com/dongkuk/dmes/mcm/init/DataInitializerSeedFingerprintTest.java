@@ -435,13 +435,15 @@ class DataInitializerSeedFingerprintTest {
             want.put(o, com.dongkuk.dmes.mcm.security.perm.PermTokens.join(com.dongkuk.dmes.mcm.security.perm.PermTokens.parse(
                     com.dongkuk.dmes.mcm.init.seed.ObjPermCatalog.btnPerm(o))));
         }
-        assertThat(comm).as("공통관리자 퍼미션 = 화면 허용 값 전부").isEqualTo(want).doesNotContainKey("dbViewer");
+        want.put("helpDoc", "read"); // 2026-12-04 — 도움말 처음 배정(readIt 은 저절로 가지 않는다)
+        assertThat(comm).as("공통관리자 퍼미션 = 화면 허용 값 전부 + 도움말 read").isEqualTo(want).doesNotContainKey("dbViewer");
 
         java.util.Map<String, String> log = new java.util.TreeMap<>();
         jdbc.query("SELECT OBJECT_ID, BTN_PERM FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'LOG_ANALYST'",
                 rs -> { log.put(rs.getString(1), rs.getString(2)); });
         assertThat(log).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
                 "logViewer", "search",
+                "helpDoc", "read",
                 "screenUsageStat", "overview,byScreen,byUser,byDept,history,unused,search,export",
                 "jobSchedMng", "search,list,get,history,handlers,cronPreview"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING"

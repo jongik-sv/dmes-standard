@@ -48,6 +48,7 @@ public final class ObjPermCatalog {
         BTN.put("domainMng", "delete,execute,save,search,validate,view");
         BTN.put("erdEdit", "compare,confirm,copy,delete,execute,handover,import,lock,reg,restore,save,search,unlock,validate,view");
         BTN.put("headerMng", "confirm,copy,delete,handover,lock,save,search,unlock,view");
+        BTN.put("helpDoc", "read,readIt");
         BTN.put("jobSchedMng", "collectData,cronPreview,delete,get,handlers,history,list,runNow,save,search,setUse");
         BTN.put("layoutConfirm", "confirm,search,validate,view");
         BTN.put("layoutMng", "confirm,copy,delete,execute,export,handover,lock,save,search,unlock,validate,view");

@@ -448,4 +448,59 @@ public final class McmMenuSeeder extends SeedSupport {
         fillObjPermIfNull(objId, btn != null ? btn : TEAM_STD_ACTIONS, ObjPermCatalog.popupPerm(objId));
         log.info("[DataInitializer] 팀 기본 권한 메뉴 시드 — OBJECT 1(commTeamStdMng) + 메뉴 leaf 1(cmc/commTeamStdMng) + RBAC(SYSADMIN 옛 매핑 1)");
     }
+
+    /** 도움말(helpDoc) 의 OASIS action — 오브젝트 허용 값 폴백. {@link ObjPermCatalog} 에 helpDoc 이 없을 때(생성기가 BPMN 을 아직 못 본 때)만 쓴다. */
+    static final String HELP_DOC_ACTIONS = "read,readIt";
+
+    /**
+     * 도움말(csa/helpDoc) 메뉴 시드 (2026-12-04, 설계 2026-12-04-help-docs §6) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
+     *
+     * <p>메뉴 = 공통관리(mcm) › 시스템관리(csa) › 도움말. componentPath={@code csa/helpDoc} 는 m-mcm 페이지 레지스트리 키와 같다.
+     * 동작 이름이 곧 권한이다(read 사용자 문서 · readIt IT 문서). AUTH_ONLY 목록에 넣지 않으므로 이 OBJECT 가 있어야 SYSADMIN 도 본다(D13).
+     * 모두 insert-if-absent·칸이 빌 때만 채움이라 재기동해도 중복 행이 생기지 않는다. 기존 DB 는 Flyway {@code V40__help_doc_screen} 이 같은 행을 넣는다.
+     *
+     * @return 이번 기동에서 OBJECT 를 새로 넣었으면 true — 그때만 {@link #grantHelpDocRead()} 를 부른다
+     */
+    public boolean seedHelpDocMenu() {
+        final String objId = "helpDoc";
+        boolean objExists = ((Number) nq("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_OBJ WHERE OBJECT_ID = :o")
+                .setParameter("o", objId).getSingleResult()).intValue() > 0;
+        insertMcmSecObjIfAbsent(objId, "도움말", "mcm");
+        insertMcmSecMenuIfAbsent(objId, "001", "도움말", "csa", objId);
+        pinFormUrl(objId);
+        insertIfAbsentComposite(
+                "TB_MCM_SEC_ROLE_MAPPING",
+                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
+                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
+                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
+                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
+        String btn = ObjPermCatalog.btnPerm(objId);
+        fillObjPermIfNull(objId, btn != null ? btn : HELP_DOC_ACTIONS, ObjPermCatalog.popupPerm(objId));
+        log.info("[DataInitializer] 도움말 메뉴 시드 — OBJECT 1(helpDoc) + 메뉴 leaf 1(csa/helpDoc) + RBAC(SYSADMIN 옛 매핑 1), 새 OBJECT={}", !objExists);
+        return !objExists;
+    }
+
+    /**
+     * 처음 배정 — 메뉴 화면 퍼미션을 가진 사용 중(USE_TP=Y) 역할마다 helpDoc.read 한 줄을 넣는다. 역할 이름은 적지 않고 조회한다.
+     * Flyway {@code V40__help_doc_screen} 4) 와 같은 조건이다(helpDoc 퍼미션이 한 줄도 없을 때만). readIt 은 아무 역할에도 넣지 않고,
+     * SYSADMIN 은 퍼미션 행 없이 계산하므로(D13) 넣지 않는다.
+     *
+     * <p>OBJECT 를 새로 넣은 기동에서 역할 퍼미션 시드가 모두 끝난 뒤 한 번만 부른다 — 관리자가 뺀 배정을 부팅마다 되살리지 않는다.
+     *
+     * @return 넣은 퍼미션 행 수
+     */
+    public int grantHelpDocRead() {
+        int n = nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM" + AUDIT_COLS + ") " +
+                "SELECT R.ROLE_ID, 'helpDoc', 'read'" + AUDIT_VALS + " " +
+                "  FROM MCMAPUSER.TB_MCM_SEC_ROLE R " +
+                " WHERE R.USE_TP = 'Y' " +
+                "   AND UPPER(R.ROLE_ID) NOT IN ('SYSADMIN', 'ROLE_SYSADMIN') " +
+                "   AND EXISTS (SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM P, MCMAPUSER.TB_MCM_SEC_OBJ O " +
+                "                WHERE P.ROLE_ID = R.ROLE_ID AND O.OBJECT_ID = P.OBJECT_ID AND O.OBJECT_TYPE = 'SCREEN') " +
+                "   AND EXISTS (SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'helpDoc') " +
+                "   AND NOT EXISTS (SELECT 1 FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE OBJECT_ID = 'helpDoc')")
+                .executeUpdate();
+        log.info("[DataInitializer] 도움말 처음 배정 — helpDoc.read 역할 {}개", n);
+        return n;
+    }
 }

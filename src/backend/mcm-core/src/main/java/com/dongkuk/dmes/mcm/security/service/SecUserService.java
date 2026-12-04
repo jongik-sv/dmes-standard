@@ -73,8 +73,6 @@ import java.util.Set;
 @Service("secUserService")
 public class SecUserService {
 
-    private final SecUserMappingRepository secUserMappingRepository;
-    private final SecRoleGroupMappingRepository secRoleGroupMappingRepository;
     private final SecRoleMappingRepository secRoleMappingRepository;
     private final SecPermRepository secPermRepository;
     /** SEC_MENU·SEC_OBJ 전수 목록 캐시 — 사용자별 권한 필터는 요청마다 여기서 한다. */
@@ -87,8 +85,8 @@ public class SecUserService {
     /** perm-bench r3 — v2 계산(그래프 + resolver). null 이면 옛 계산(legacy). */
     private final PermGraphLoader permGraphLoader;
     private final PermResolver permResolver;
-    /** 받는 그룹(개인 ∪ 팀 표준, D46). 옛 생성자 = 개인 소속만. */
-    private final EffectiveMemberships memberships;
+    /** 볼 수 있는 화면과 역할 판정 — 도움말과 함께 쓴다. 옛 생성자 = 개인 소속만. */
+    private final ScreenVisibility screenVisibility;
 
     /** 옛 계산(legacy) 전용 — 시험과 되돌림 경로. */
     public SecUserService(SecUserMappingRepository secUserMappingRepository,
@@ -124,10 +122,29 @@ public class SecUserService {
      * perm-bench r3 — {@code mcm.security.perm-model=v2}(기본)이면 버튼·메뉴 거르기를 PermGraphLoader + PermResolver 로 한다(D24).
      * 4단계 — 받는 그룹 = {@link EffectiveMemberships}(개인 ∪ 팀 표준).
      */
-    @Autowired
     public SecUserService(SecUserMappingRepository secUserMappingRepository,
                           SecRoleGroupMappingRepository secRoleGroupMappingRepository,
                           SecRoleMappingRepository secRoleMappingRepository,
+                          SecPermRepository secPermRepository,
+                          MenuCatalog menuCatalog,
+                          SecMenuFldLovRepository secMenuFldLovRepository,
+                          SecurityIdentity securityIdentity,
+                          boolean sysadminFreepass,
+                          String permModel,
+                          PermGraphLoader permGraphLoader,
+                          PermResolver permResolver,
+                          EffectiveMemberships memberships) {
+        this(secRoleMappingRepository, secPermRepository, menuCatalog, secMenuFldLovRepository,
+                securityIdentity, sysadminFreepass, permModel, permGraphLoader, permResolver,
+                new ScreenVisibility(securityIdentity,
+                        memberships != null ? memberships : EffectiveMemberships.personalOnly(secUserMappingRepository),
+                        secRoleGroupMappingRepository, secRoleMappingRepository, sysadminFreepass, permModel,
+                        permGraphLoader, permResolver));
+    }
+
+    /** 2026-12-04 — 볼 수 있는 화면 판정({@link ScreenVisibility})을 도움말과 나눠 쓴다. */
+    @Autowired
+    public SecUserService(SecRoleMappingRepository secRoleMappingRepository,
                           SecPermRepository secPermRepository,
                           MenuCatalog menuCatalog,
                           SecMenuFldLovRepository secMenuFldLovRepository,
@@ -136,13 +153,11 @@ public class SecUserService {
                           @Value("${mcm.security.perm-model:v2}") String permModel,
                           PermGraphLoader permGraphLoader,
                           PermResolver permResolver,
-                          EffectiveMemberships memberships) {
-        this.memberships = memberships != null ? memberships : EffectiveMemberships.personalOnly(secUserMappingRepository);
-        boolean v2 = "v2".equalsIgnoreCase(permModel == null ? "" : permModel.trim());
+                          ScreenVisibility screenVisibility) {
+        this.screenVisibility = screenVisibility;
+        boolean v2 = ScreenVisibility.isV2(permModel);
         this.permGraphLoader = v2 ? permGraphLoader : null;
         this.permResolver = v2 ? permResolver : null;
-        this.secUserMappingRepository = secUserMappingRepository;
-        this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
         this.secRoleMappingRepository = secRoleMappingRepository;
         this.secPermRepository = secPermRepository;
         this.menuCatalog = menuCatalog;
@@ -308,7 +323,7 @@ public class SecUserService {
      */
     public List<SecRoleMapping> getMyPermissions(MyMenusRequest request /* userId 무시 */) {
         String userId = securityIdentity.requireUserId();
-        Set<String> roleIds = resolveRoleIds(userId);
+        Set<String> roleIds = screenVisibility.roleIdsOf(userId);
         if (roleIds.isEmpty()) return List.of();
         return secRoleMappingRepository.findByRoleIdIn(roleIds);
     }
@@ -362,7 +377,7 @@ public class SecUserService {
             return rows;
         }
 
-        Set<String> roleIds = resolveRoleIds(userId);
+        Set<String> roleIds = screenVisibility.roleIdsOf(userId);
         if (roleIds.isEmpty()) return List.of();
 
         List<SecRoleMapping> mappings = secRoleMappingRepository.findByRoleIdIn(roleIds);
@@ -401,16 +416,6 @@ public class SecUserService {
     // 내부 helper
     // ─────────────────────────────────────────────────────────────────────
 
-    /** SYSADMIN 또는 지금 받는 ROLE_GROUP(개인 소속 ∪ 팀 표준)이 주는 모든 ROLE_ID 도출 (RBAC chain step 1+2). */
-    private Set<String> resolveRoleIds(String userId) {
-        if (isBlank(userId)) return Set.of();
-        List<String> roleGroupIds = List.copyOf(memberships.roleGroupIds(userId));
-        if (roleGroupIds.isEmpty()) return Set.of();
-        List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(roleGroupIds);
-        if (roleIds == null || roleIds.isEmpty()) return Set.of();
-        return new LinkedHashSet<>(roleIds);
-    }
-
     /** SecPerm 의 4 텍스트 필드를 콤마 분할하여 action 집합 빌드 (UserPermCache 와 동일 정책). */
     private static Set<String> collectPermActions(SecPerm perm) {
         Set<String> actions = new LinkedHashSet<>();
@@ -439,33 +444,9 @@ public class SecUserService {
      * 브레이크글라스 시에만 무조건 전체 통과.
      */
     private List<SecMenu> filterMenusByRole(List<SecMenu> allMenus, String userId) {
-        if (isBlank(userId)) return List.of();
-        if (sysadminFreepass
-                && (securityIdentity.hasAuthority("ROLE_SYSADMIN")
-                    || securityIdentity.hasAuthority("SYSADMIN"))) {
-            return allMenus;
-        }
-        Set<String> allowedObjectIds = new HashSet<>();
-        if (permGraphLoader != null && permResolver != null) {
-            // 브레이크글라스 DB 역할 검사 — legacy 와 같게 둔다(토큰에 권한 문자열이 없어도 DB 역할이 SYSADMIN 이면 전체)
-            if (sysadminFreepass) {
-                Set<String> roleIds = resolveRoleIds(userId);
-                if (roleIds.contains("SYSADMIN") || roleIds.contains("ROLE_SYSADMIN")) return allMenus;
-            }
-            // perm-bench r3 — v2: 퍼미션 행이 있는 쓰는 오브젝트(SYSADMIN = 쓰는 오브젝트 전부). 아래 조상 규칙은 그대로
-            allowedObjectIds.addAll(permResolver.visibleObjects(permGraphLoader.loadForUsers(Set.of(userId)), userId));
-        } else {
-            Set<String> roleIds = resolveRoleIds(userId);
-            if (roleIds.isEmpty()) return List.of();
-            if (sysadminFreepass
-                    && (roleIds.contains("SYSADMIN") || roleIds.contains("ROLE_SYSADMIN"))) {
-                return allMenus;
-            }
-            List<SecRoleMapping> mappings = secRoleMappingRepository.findByRoleIdIn(roleIds);
-            for (SecRoleMapping rm : mappings) {
-                if (rm.getObjectId() != null) allowedObjectIds.add(rm.getObjectId());
-            }
-        }
+        ScreenVisibility.Scope scope = screenVisibility.scopeOf(userId);
+        if (scope.all()) return allMenus;
+        Set<String> allowedObjectIds = scope.objectIds();
         if (allowedObjectIds.isEmpty()) return List.of();
 
         Map<String, SecMenu> menuById = new HashMap<>();
@@ -540,5 +521,4 @@ public class SecUserService {
         }
     }
 
-    private boolean isBlank(String s) { return s == null || s.isBlank(); }
 }

@@ -94,3 +94,26 @@ describe("proxy — 미디어 올리기(위젯관리 RBAC)", () => {
     expect(await call(UPLOAD, "POST")).toEqual({ status: 403, passed: false });
   });
 });
+
+/** 도움말 — 동작 이름이 곧 권한(read 사용자 문서 · readIt IT 문서). 면제 목록에 없다(설계 2026-12-04-help-docs §6.1). */
+describe("proxy — 도움말(helpDoc) RBAC", () => {
+  const READ = "/api/mcm/oasis/helpDoc/read";
+  const READ_IT = "/api/mcm/oasis/helpDoc/readIt";
+
+  it("권한키가 없으면 로그인만으로는 read · readIt 모두 403", async () => {
+    expect(await call(READ, "POST")).toEqual({ status: 403, passed: false });
+    expect(await call(READ_IT, "POST")).toEqual({ status: 403, passed: false });
+  });
+
+  it("read 만 있으면 read 통과, readIt 403", async () => {
+    getUserPerms.mockResolvedValue(["mcm/helpdoc/read"]);
+    expect(await call(READ, "POST")).toEqual({ status: 200, passed: true });
+    expect(await call(READ_IT, "POST")).toEqual({ status: 403, passed: false });
+  });
+
+  it("read · readIt 이 있으면 둘 다 통과", async () => {
+    getUserPerms.mockResolvedValue(["mcm/helpdoc/read", "mcm/helpdoc/readit"]);
+    expect(await call(READ, "POST")).toEqual({ status: 200, passed: true });
+    expect(await call(READ_IT, "POST")).toEqual({ status: 200, passed: true });
+  });
+});
