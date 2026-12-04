@@ -650,6 +650,13 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — press 결과의 dialog 는 열린 창, 탭은 단추로 바꾼다(13b J)")
+    void prompt_mentions_dialog_and_tabs() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("dialog 가 있으면 창이 열린 것이다", "buttons() 에는 그 창의 단추만 나온다", "창 안 목록은 다룰 수 없으니",
+                "탭은 buttons() 에 자리 「탭」");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }

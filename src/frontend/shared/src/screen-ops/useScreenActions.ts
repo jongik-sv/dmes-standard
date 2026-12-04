@@ -24,6 +24,8 @@ export interface ScreenActionButton {
   aiPress?: AiPress;
   /** 놓인 곳. 없으면 머리 단추(header). 본문 단추(body)는 새로 쓰기 이름으로 바로 누르지 않고 새로 쓰기 단추로도 치지 않는다. */
   source?: ButtonSource;
+  /** 놓인 자리의 이름. 없으면 단추를 감싼 대화 상자·GridPanel·ContentPanel 의 제목(탭은 탭 묶음 이름을 준다). */
+  place?: string;
   /** 이 단추의 요소. 없으면 등록한 상자를 단추로 본다. */
   el?: () => HTMLElement | null;
   /** Promise 를 주면 AI 가 누른 뒤 끝날 때까지 기다린다. */
@@ -99,7 +101,7 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
             {
               id: `${owner}:${at}`,
               label,
-              place: placeTitle(node),
+              place: b.place ?? placeTitle(node),
               kind,
               // 행 안 단추는 행마다 같은 이름이라, 본문 단추는 저장일 수 있어 새로 쓰기 단추로 치지 않는다(newForm 이 확인 없이 누른다).
               startsNew: row === undefined && b.source !== "body" && (b.startsNew ?? isNewButtonLabel(label, labels)),

@@ -65,8 +65,18 @@ const ITEMS: TabItem[] = [
 | onChange | `(key: string) => void` | 필수 | 탭 클릭 시 눌린 탭의 key 로 호출. 빈 값은 걸러진다 |
 | className | `string` | `""` | 루트에 덧붙일 클래스(`cm-tabs` 는 항상 붙는다) |
 | style | `CSSProperties` | - | 루트 스타일(간격 용도) |
+| title | `string` | - | 탭 묶음 이름. 탭 목록의 `aria-label` 이고 AI 도우미 단추 목록에서 탭의 자리 이름이다. 없으면 자리 이름은 「탭」 |
 
 `TabItem`: `key: string`(필수), `label: ReactNode`(필수), `disabled?: boolean`.
+
+## AI 도우미 등록
+
+포털 탭 안이면 탭마다 AI 도우미 단추 목록(`screen.buttons()`)에 스스로 오른다. 화면은 아무것도 적지 않는다.
+
+- 이름: 탭에 보이는 글(`label` 이 노드면 그 글자). 자리: `title`, 없으면 「탭」.
+- 종류: 바로 누름(`direct`). 탭은 화면을 바꿀 뿐 저장하지 않는다. 새로 쓰기 단추로 치지 않는다.
+- `disabled` 탭은 「막힘」으로 오르고 AI 가 누르지 못한다. `ScreenFillOff` 안이면 오르지 않는다.
+- AI 가 누르면 탭을 클릭한 것과 같다(`onChange` 가 불린다).
 
 ## 표준값: 모든 화면 동일
 

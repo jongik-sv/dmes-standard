@@ -267,8 +267,10 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     <div style={panelScrollStyle}>
       <p style={panelTitleStyle}>컬럼명 자동 생성</p>
       <div style={rowStyle}>
+        {/* AI 도우미가 칸을 부르는 이름 — 안내 글은 방향마다 바뀌므로 이름으로 쓰지 않는다. */}
         <Select
           data-testid="gen-direction"
+          aria-label="생성 방향"
           value={direction}
           options={[
             { value: "FORWARD", label: "한국어 → 물리명" },
@@ -279,6 +281,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         />
         <Input
           data-testid="gen-input"
+          aria-label="바꿀 이름"
           value={genInput}
           placeholder={
             direction === "FORWARD"

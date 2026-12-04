@@ -295,6 +295,8 @@ export interface ScreenPressResult {
   waited: number;
   forms: { gridId: string; key: string | null }[];
   grids: { gridId: string; count: number }[];
+  /** 누른 뒤 열려 있는 맨 위 대화 상자의 제목. 이때 buttons() 에는 그 안의 단추만 나온다. 없으면 열린 창이 없다. */
+  dialog?: string;
 }
 
 export interface ScreenDescription {

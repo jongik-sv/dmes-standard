@@ -35,7 +35,8 @@ export function useSearchScreenOps(opts: {
           valueType: f.valueType as "text" | "select" | "radio" | "date",
           options: f.options,
           dependsOn: f.dependsOn ? (api.scope ? `${api.scope}.${f.dependsOn}` : f.dependsOn) : undefined,
-          settable: !f.custom && !f.disabled,
+          // 화면이 직접 그린 칸(찾기 팝업 등)은 넣을 수 없다. 날짜 칸은 직접 그려도 날짜 글자를 받으므로 넣는다(setCond 가 날짜를 검사한다).
+          settable: !f.disabled && (!f.custom || f.valueType === "date"),
           value: values[f.storageKey] ?? "",
         }));
       },

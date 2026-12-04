@@ -9,6 +9,8 @@ import { Button } from "../../src/components/form/Button";
 import { AgDataGrid } from "../../src/components/grid/AgDataGrid";
 import { GridLimitNotice } from "../../src/components/grid/GridLimitNotice";
 import { GridPanel } from "../../src/components/grid/GridPanel";
+import { Tabs } from "../../src/components/tabs/Tabs";
+import { Modal } from "../../src/components/modal";
 import { PageLayout, SearchArea, SearchField } from "../../src/layout";
 import { subscribeSearch } from "../../src/layout/search-history-bus";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
@@ -62,7 +64,7 @@ describe("SearchArea 등록", () => {
 
   function Screen() {
     renders += 1;
-    const [f, setF] = useState({ from: "2026-11-01", to: "", knd: "", pick: "p", off: "" });
+    const [f, setF] = useState({ from: "2026-11-01", to: "", knd: "", pick: "p", off: "", day: "2026-11-02" });
     const set = (k: string) => (v: string) => setF((p) => ({ ...p, [k]: v }));
     return createElement(
       SearchArea,
@@ -72,6 +74,8 @@ describe("SearchArea 등록", () => {
       createElement(SearchField, { label: "구분", name: "KND", type: "select", options: [{ value: "", label: "전체" }, { value: "S", label: "도료" }], value: f.knd, onChange: set("knd") }),
       createElement(SearchField, { label: "찾기", name: "PICK", value: f.pick, onChange: set("pick") }, createElement("input", { value: f.pick, readOnly: true })),
       createElement(SearchField, { label: "막음", name: "OFF", value: f.off, onChange: set("off"), disabled: true }),
+      // 화면이 날짜 부품을 직접 그린 칸 — 날짜 글자로 넣을 수 있다(#23).
+      createElement(SearchField, { label: "기준일", name: "DAY", type: "date", value: f.day, onChange: set("day") }, createElement("input", { value: f.day, readOnly: true })),
       createElement(SearchField, { label: "키 없음", value: "", onChange: () => {} }),
     );
   }
@@ -81,7 +85,7 @@ describe("SearchArea 등록", () => {
     renders = 0;
   });
 
-  it("칸·선택지·값을 낸다. 직접 그린 칸과 막은 칸은 넣을 수 없다", async () => {
+  it("칸·선택지·값을 낸다. 직접 그린 칸(날짜 뺌)과 막은 칸은 넣을 수 없다", async () => {
     await render(createElement(Screen));
     const d = session().describe();
     expect(d?.canSearch).toBe(true);
@@ -91,6 +95,7 @@ describe("SearchArea 등록", () => {
       ["KND", "select", true, ""],
       ["PICK", "text", false, "p"],
       ["OFF", "text", false, ""],
+      ["DAY", "date", true, "2026-11-02"],
     ]);
     expect(d?.conditions[2].options).toEqual([{ value: "", label: "전체" }, { value: "S", label: "도료" }]);
   });
@@ -100,11 +105,13 @@ describe("SearchArea 등록", () => {
     const heard = vi.fn();
     const off = subscribeSearch(TAB.pageId, heard);
     const s = session();
-    await during(() => s.setCond({ "fromDt~to": "2026-11-30", KND: "S" }));
+    await during(() => s.setCond({ "fromDt~to": "2026-11-30", KND: "S", DAY: "2026-11-15" }));
+    await expect(during(() => s.setCond({ DAY: "2026-13-01" }))).rejects.toThrow("있는 날짜를 YYYY-MM-DD 로");
+    await expect(during(() => s.setCond({ PICK: "x" }))).rejects.toThrow("사용자가 직접 골라야 하는 칸");
     const r = await during(() => s.search());
     off();
     expect(searched).toHaveBeenCalledTimes(1);
-    expect(searched).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-11-01", to: "2026-11-30", knd: "S" }));
+    expect(searched).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-11-01", to: "2026-11-30", knd: "S", day: "2026-11-15" }));
     expect(heard).toHaveBeenCalledTimes(1);
     expect(r.state).toBe("변화 없음");
   });
@@ -711,6 +718,109 @@ describe("단추 등록", () => {
       ["+ 항목 추가", "", "direct", false, undefined],
     ]);
     expect(session().describe()?.newButtons).toEqual([]);
+  });
+
+  it("대화 상자가 열리면 목록에 그 안의 단추만 보이고, 여는 단추와 이름이 같아도 안의 단추를 누른다", async () => {
+    const opened = vi.fn();
+    const done = vi.fn();
+    const blocked = (dialogs: number) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null);
+    const s = () => createScreenSession(() => screenOpsStore.get("t1"), { blocked });
+    const page = (open: boolean) =>
+      h(
+        "div",
+        null,
+        h(GridPanel, { title: "상세 정보" } as never, h(Button, { onClick: opened }, "잠금 해제")),
+        open ? h("div", { role: "dialog", "aria-modal": "true", "aria-label": "잠금 해제 · 사용자" }, h(Button, null, "취소"), h(Button, { onClick: done }, "잠금 해제")) : null,
+      );
+    await render(page(false));
+    expect(s().buttons().map((b) => [b.label, b.place])).toEqual([["잠금 해제", "상세 정보"]]);
+    await render(page(true));
+    expect(s().buttons().map((b) => [b.label, b.place])).toEqual([
+      ["취소", "잠금 해제 · 사용자"],
+      ["잠금 해제", "잠금 해제 · 사용자"],
+    ]);
+    const b = s().findButton("잠금 해제");
+    expect(b.place).toBe("잠금 해제 · 사용자");
+    await act(async () => b.run());
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("실제 공통 Modal — 열리면 목록에 창 단추만 자리 = 창 제목으로 오르고, 누른 결과에 창 제목이 dialog 로 온다(#2)", async () => {
+    const opened = vi.fn();
+    const done = vi.fn();
+    // happy-dom 은 배치를 계산하지 않아 붙은 창 수로 본다(호스트는 보이는 창 수).
+    const blocked = (dialogs: number) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null);
+    const s = () => createScreenSession(() => screenOpsStore.get("t1"), { blocked });
+    function Screen() {
+      const [open, setOpen] = useState(false);
+      return h(
+        "div",
+        null,
+        h(GridPanel, { title: "상세 정보" } as never, h(Button, { onClick: () => (opened(), setOpen(true)) }, "잠금 해제")),
+        h(
+          Modal,
+          {
+            open,
+            title: "잠금 해제 · 사용자",
+            onClose: () => setOpen(false),
+            footer: h("div", null, h(Button, { onClick: () => setOpen(false) }, "취소"), h(Button, { variant: "primary", onClick: () => (done(), setOpen(false)) }, "잠금 해제")),
+          } as never,
+          h("p", null, "실패 횟수를 0으로 돌립니다."),
+        ),
+      );
+    }
+    await render(h(Screen));
+    const r1 = await during(() => s().pressButton(s().findButton("잠금 해제"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(r1.dialog).toBe("잠금 해제 · 사용자");
+    expect(s().buttons().map((b) => [b.label, b.place])).toEqual([
+      ["취소", "잠금 해제 · 사용자"],
+      ["잠금 해제", "잠금 해제 · 사용자"],
+    ]);
+    const inside = s().findButton("잠금 해제");
+    expect(inside.place).toBe("잠금 해제 · 사용자");
+    await during(() => s().pressButton(inside, { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("tabs_register_as_direct_buttons — 공통 Tabs 의 탭은 바로 누르는 단추로 오르고 누르면 탭이 바뀐다(#43)", async () => {
+    const changed = vi.fn();
+    function Screen() {
+      const [tab, setTab] = useState("overview");
+      return h(Tabs, {
+        title: "통계 보기",
+        items: [
+          { key: "overview", label: "개요" },
+          { key: "unused", label: h("span", null, "미사용 화면 ", h("b", null, "3")) },
+          { key: "history", label: "이력", disabled: true },
+          { key: "new", label: "신규 등록" },
+        ],
+        activeKey: tab,
+        onChange: (k: string) => (setTab(k), changed(k)),
+      });
+    }
+    await render(h(Screen));
+    expect(brief()).toEqual([
+      ["개요", "통계 보기", "direct", false, undefined],
+      ["미사용 화면 3", "통계 보기", "direct", false, undefined],
+      ["이력", "통계 보기", "direct", true, undefined],
+      ["신규 등록", "통계 보기", "direct", false, undefined],
+    ]);
+    // 탭은 새로 쓰기 단추가 아니다.
+    expect(session().describe()?.newButtons).toEqual([]);
+    const s = session();
+    await act(async () => s.findButton("미사용 화면 3").run());
+    expect(changed).toHaveBeenCalledWith("unused");
+    expect(() => s.findButton("이력")).toThrow("막힘");
+  });
+
+  it("이름 없는 Tabs 는 자리를 「탭」 으로 낸다", async () => {
+    await render(h(Tabs, { items: [{ key: "a", label: "기본정보" }], activeKey: "a", onChange: () => {} }));
+    expect(brief()).toEqual([["기본정보", "탭", "direct", false, undefined]]);
   });
 
   it("fill_off_button_skipped — ScreenFillOff 안 단추는 올리지 않는다", async () => {

@@ -593,8 +593,38 @@ describe("단추 찾기", () => {
       (dialogs) => (dialogs < 1 ? "대화 상자가 열려 있습니다" : null),
     );
     expect(session.findButton("확인").label).toBe("확인");
-    expect(() => session.findButton("저장")).toThrow("대화 상자가 열려 있습니다");
+    expect(() => session.findButton("저장")).toThrow("단추 「저장」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: 「확인」. 대화 상자 일을 마치거나 닫은 뒤 누르세요.");
+    // 뒤에 가린 단추는 목록에 없다 — 사람도 누를 수 없다.
+    expect(session.buttons().map((b) => b.label)).toEqual(["확인"]);
     dialog.remove();
+    outside.remove();
+  });
+
+  it("dialog_button_same_name: 대화 상자를 연 단추와 대화 상자 안 단추의 이름이 같으면 안의 단추를 고른다(#2)", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    const inside = document.createElement("button");
+    dialog.append(inside);
+    document.body.append(dialog);
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    const { session } = pressScreen(
+      [action({ id: "open", label: "잠금 해제", place: "상세 정보", kind: "confirm", el: () => outside }), action({ id: "ok", label: "잠금 해제", place: "잠금 해제 · 사용자", kind: "confirm", el: () => inside })],
+      (dialogs) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null),
+    );
+    expect(session.findButton("잠금 해제").id).toBe("ok");
+    expect(session.describe()?.buttons.map((b) => [b.label, b.place])).toEqual([["잠금 해제", "잠금 해제 · 사용자"]]);
+    dialog.remove();
+    expect(() => session.findButton("잠금 해제")).toThrow("2개입니다");
+    outside.remove();
+  });
+
+  it("대화 상자 안에 단추가 하나도 없으면 목록은 그대로이고 누를 때 막힘을 알린다", () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    const { session } = pressScreen([action({ label: "저장", el: () => outside })], () => "대화 상자가 열려 있습니다");
+    expect(session.buttons().map((b) => b.label)).toEqual(["저장"]);
+    expect(() => session.findButton("저장")).toThrow("대화 상자가 열려 있습니다");
     outside.remove();
   });
 });
@@ -607,6 +637,25 @@ describe("단추 누르기", () => {
     const r = await session.pressButton(session.findButton("저장"), go);
     expect(r).toMatchObject({ pressed: true, messages: [{ type: "success", text: "저장했습니다" }], grids: [{ gridId: "main", count: 2 }], forms: [] });
     expect(r.waited).toBeLessThan(300);
+  });
+
+  it("press_reports_open_dialog: 누른 뒤 대화 상자가 열려 있으면 그 제목을 dialog 로 준다(#2·#16)", async () => {
+    const dialog = document.createElement("div");
+    const { session } = pressScreen([
+      action({ label: "필드 관리" }, () => {
+        dialog.setAttribute("aria-modal", "true");
+        dialog.setAttribute("aria-label", "메뉴 필드 관리");
+        document.body.append(dialog);
+      }),
+    ]);
+    const r = await session.pressButton(session.findButton("필드 관리"), go);
+    expect(r.dialog).toBe("메뉴 필드 관리");
+    dialog.remove();
+    const again = await session.pressButton(session.findButton("필드 관리"), go);
+    dialog.remove();
+    expect(again.dialog).toBe("메뉴 필드 관리");
+    const { session: plain } = pressScreen([action({ label: "조회" })]);
+    expect((await plain.pressButton(plain.findButton("조회"), go)).dialog).toBeUndefined();
   });
 
   it("press_reports_error_message: 오류 글은 error 로 준다", async () => {

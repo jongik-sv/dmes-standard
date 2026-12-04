@@ -105,4 +105,28 @@ describe("컬럼 사전 AI 단추", () => {
     expect(kindOf("분해")).toEqual(["direct"]);
     expect(kindOf("상세에 적용")).toEqual(["direct"]);
   });
+
+  it("컬럼명 자동 생성 칸은 방향과 상관없이 같은 이름으로 폼에 오른다(#6·#8·#40)", async () => {
+    await act(async () => {
+      root!.render(createElement(DmesUiProvider, null, createElement(TabPageContext.Provider, { value: TAB }, createElement(ColumnMngPage))));
+    });
+    await flush();
+    await flush();
+    const genForm = () =>
+      (createScreenSession(() => screenOpsStore.get("t1")).describe()?.forms ?? []).find((f) => f.fields.some((c) => c.key === "바꿀 이름"));
+    expect(genForm()?.fields.map((c) => [c.key, c.section])).toEqual([
+      ["생성 방향", "컬럼명 자동 생성"],
+      ["바꿀 이름", "컬럼명 자동 생성"],
+    ]);
+    const s = createScreenSession(() => screenOpsStore.get("t1"));
+    const f = genForm()!;
+    s.fillCell(f.gridId, f.key, "생성 방향", "REVERSE");
+    await act(async () => void s.commit());
+    await flush();
+    expect(genForm()?.fields.map((c) => c.key)).toEqual(["생성 방향", "바꿀 이름"]);
+    s.fillCell(f.gridId, f.key, "바꿀 이름", "RMTL_COIL_THK");
+    await act(async () => void s.commit());
+    await flush();
+    expect((document.querySelector('[data-testid="gen-input"]') as HTMLInputElement).value).toBe("RMTL_COIL_THK");
+  });
 });
