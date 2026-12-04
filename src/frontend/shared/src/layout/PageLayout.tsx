@@ -160,6 +160,8 @@ export function PageLayout({
       id: btn.id,
       label: btn.label,
       disabled: btn.disabled,
+      // 권한이 없어 막힌 단추 — AI 가 막힌 까닭을 짐작하지 않게 알린다(13g A5).
+      denied: !btn.hasAccess,
       startsNew: btn.startsNew,
       action: btn.action,
       aiPress: btn.aiPress,

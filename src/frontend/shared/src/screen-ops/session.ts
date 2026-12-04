@@ -256,7 +256,7 @@ const fullName = (a: ScreenAction): string => (a.place ? `${a.label} (${a.place}
 
 function describeButton(a: ScreenAction): ScreenButtonDescription | null {
   if (a.kind === "never") return null;
-  return { id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.row === undefined ? {} : { row: a.row }) };
+  return { id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.disabledBy ? { disabledBy: a.disabledBy } : {}), ...(a.row === undefined ? {} : { row: a.row }) };
 }
 
 /** 뿌리와 펼친 노드의 자식 — 화면에 보이는 노드. 부모가 먼저 나온다. */
@@ -509,8 +509,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
     }
   };
 
-  /** 막힌 단추를 고르면 던지는 글. */
-  const blockedError = (name: string) => new Error(`단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
+  /** 막힌 단추를 고르면 던지는 글. 권한 때문이면 그렇게 알린다(13g A5). */
+  const blockedError = (name: string, by?: ScreenAction["disabledBy"]) =>
+    new Error(by === "권한" ? `단추 「${name}」는 권한이 없어 누를 수 없습니다(막힘: 권한). 사용자에게 권한 때문에 누를 수 없다고 알리세요.` : `단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
 
   /** 이름·id·행으로 단추 하나를 고른다(findButton). 막힘은 disabledOk 가 아니면 던진다. */
   const pickButton = (name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction => {
@@ -552,7 +553,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
     }
     const b = found[0];
-    if (b.disabled && !opts?.disabledOk) throw blockedError(wanted);
+    // 권한 막힘은 예약한 값을 넣어도 풀리지 않는다 — disabledOk 여도 바로 알린다.
+    if (b.disabled && (!opts?.disabledOk || b.disabledBy === "권한")) throw blockedError(wanted, b.disabledBy);
     pressGuard(b);
     return b;
   };
@@ -1045,7 +1047,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
         // 단추 객체는 그릴 때의 모습이다 — 매번 등록소에서 다시 고른다.
         const b = pickButton(name, { row: opts?.row, disabledOk: true });
         if (!b.disabled) return b;
-        if (now() >= until) throw blockedError(fullName(b));
+        if (now() >= until) throw blockedError(fullName(b), b.disabledBy);
         await sleep(STEP_MS);
       }
     },

@@ -721,6 +721,13 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 권한 때문에 막힌 단추는 (막힘: 권한)·disabledBy 로 알고, 누를 수 없다고 말한다(13g A5)")
+    void prompt_denied_button_reason() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("(막힘: 권한) 은 권한이 없어 막힌 단추다", "disabledBy 가 \"권한\" 이면", "권한 때문에 막힌 단추는 누를 수 없다고 말한다");
+    }
+
+    @Test
     @DisplayName("지시문 — 넣기 전 rows() 는 예약한 값을 __pending 으로 보이고, 이미 같은 값은 그대로 둔다(13g A3)")
     void prompt_rows_show_pending_fills() {
         assertThat(AiPanelPrompt.SYSTEM)

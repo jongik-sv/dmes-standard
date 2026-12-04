@@ -319,6 +319,7 @@ function GridPanelComponent({
       id: btn.id,
       label: btn.label,
       disabled: btn.disabled || loading || !isButtonAllowed(btn.id) || !btn.onClick,
+      denied: !isButtonAllowed(btn.id),
       startsNew: btn.startsNew,
       aiPress: btn.aiPress,
       el: () => (panelRef.current?.querySelector(":scope > .grid-panel-header .grid-panel-buttons")?.children[i] as HTMLElement | undefined) ?? null,
