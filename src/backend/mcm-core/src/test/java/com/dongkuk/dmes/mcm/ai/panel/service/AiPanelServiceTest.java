@@ -174,6 +174,15 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("시스템 지시문이 저장 전 필수 칸 확인·삭제 뒤 재조회·복사한 개인 칸 비우기를 알린다")
+    void promptGuardsSaveSteps() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("저장 전에 필수(*) 칸이 모두 찼는지 describe 로 본다",
+                "빈 필수 칸이 있으면 먼저 채우거나 사용자에게 묻는다",
+                "삭제·실행 뒤 완료 글이 없으면 목록을 다시 조회해 결과를 확인하고 말한다",
+                "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다");
+    }
+
+    @Test
     @DisplayName("도구 답 — finish=tool, 읽을 수 없거나 필수 인자가 빈 호출은 invalid=true")
     void toolReply() {
         llm.then(new LlmReply("열게요", List.of(
