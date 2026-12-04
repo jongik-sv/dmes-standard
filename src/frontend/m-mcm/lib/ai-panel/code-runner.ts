@@ -81,6 +81,8 @@ const isNameColumn = (c: { key: string; label: string }) => {
   const label = c.label.replace(/\s*\*$/, "").trim();
   return /(^|_)(NM|NAME)$/i.test(c.key) || (/(명|이름)$/.test(label) && !/설명$/.test(label));
 };
+/** 다시 불러오거나 되돌리기만 하는 단추 이름 — 확인 카드에 고치지 않은 열린 건을 싣지 않는다(13h H3b). */
+const RELOAD_LABEL = /^(조회|검색|새로고침|취소|초기화)$/;
 /** 단추 이름이 틀렸거나 여럿이라 못 고른 오류(findButton) — 이름을 고쳐 다시 누를 수 있다. */
 const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니다\. 이 단추가 있는 행|행 안의 단추가 아닙니다/;
 
@@ -410,8 +412,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     // 목록 변경이 없는 [저장] 과 [삭제] 등은 열린 건에 일할 수 있어 싣는다 — 표시 없이 채워진 폼을 카드에서 빠뜨리지 않게.
     const dropUntouched = b.label.includes("저장") && gridEdits.length > 0;
     // 이름이 불러오기·되돌리기인 단추([초기화]·[조회])는 열린 건에 일하지 않는다 — 사라질 수 있는 고친 건만 싣는다(13h H3b, b3).
-    // action 만 cancel 인 단추([주문 취소] 등)는 건에 일할 수 있어 넓힌다.
-    const loadsOnly = isLoadButton(b.label, b.startsNew);
+    // 이름이 꼭 맞을 때만이다. action 만 cancel 인 단추([주문 취소])와 화면이 확인으로 정한 「… 등록」 단추는 건에 일할 수 있어 넓힌다.
+    const loadsOnly = RELOAD_LABEL.test(b.label.replace(/\s+/g, " ").trim());
     const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!dropUntouched && !loadsOnly && openRecord(f)) || touchedForm(f));
     const forms = formHeads
       ? allForms.filter((f) => around.has(f.gridId) || widened(f))

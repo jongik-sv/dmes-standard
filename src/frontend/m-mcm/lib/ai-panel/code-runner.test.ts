@@ -1017,6 +1017,17 @@ describe("단추 누르기", () => {
     expect(confirmText(c)).toBe("메뉴 관리 › [주문 취소]\n- 입력 폼 「상세 정보」\n· 메뉴 ID: sampleMenu");
   });
 
+  it("confirm_new_word_head_keeps_record: 화면이 확인으로 정한 머리 「… 등록」 단추는 열린 건을 그대로 싣는다(13h H3b 보강)", async () => {
+    const d: ScreenDescription = {
+      ...detail,
+      forms: [{ gridId: "form", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "no", label: "결재 번호", editable: false, value: "A-01", type: "text" }] }],
+    };
+    const h = harness(async (call) => call("press", ["결재 등록"]), { describe: d, buttons: [button("결재 등록", "confirm")] });
+    h.deps.screenTitle = () => "결재";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("결재 › [결재 등록]\n- 입력 폼 「상세 정보」\n· 결재 번호: A-01");
+  });
+
   it("header_press_skips_list_tools_and_empty_auto_forms: 머리 단추도 목록 머리 도구 칸과 값 없는 자동 폼은 싣지 않는다(#17·#35)", async () => {
     const menu: ScreenDescription = {
       ...detail,
