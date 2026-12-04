@@ -51,7 +51,7 @@ function isValid(l: Listening): boolean {
  * 입력을 버리거나 잃게 하는 경고 문구. 이런 확인 창은 AI 가 대신 답하지 않는다.
  * 창을 그대로 띄워 사람이 정한다. 확인받은 press 의 답 기회(canAnswer)도 쓰지 않는다.
  */
-export const DISCARD_WARNING_PATTERN = /버리|버릴|사라집|잃|취소하고|무시하고/;
+const DISCARD_WARNING_PATTERN = /버리|버릴|사라집|잃|취소하고|무시하고/;
 
 export function createScreenMessageBus(): ScreenMessageBus {
   const listening = new Set<Listening>();

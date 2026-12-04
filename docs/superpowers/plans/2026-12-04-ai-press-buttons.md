@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 작업 폴더: `/Users/jji/project/dmes-standard-wt/ai-buttons`, 브랜치 `jongik-sv/ai-buttons`. 메인 폴더 손대지 않는다.
+- 작업 폴더: 저장소 옆 git worktree `../dmes-standard-wt/ai-buttons`, 브랜치 `jongik-sv/ai-buttons`. 메인 폴더 손대지 않는다.
 - 사람이 못 누르는 단추(권한 없음·`disabled`·숨김)는 AI도 못 누른다.
 - 모르는 단추 이름 = 확인 필요(`confirm`).
 - 확인 한 번 = 단추 한 번 누름.
