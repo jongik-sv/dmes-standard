@@ -89,6 +89,11 @@ export interface ScreenSession {
   openRow(gridId: unknown, rowKey: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
   /** 목록의 행을 체크·체크 해제한다(저장 안 됨). `only` 면 나머지 체크를 푼다. 지금 체크한 행 키(최대 50)와 걸러져 숨은 체크 수를 준다. */
   checkRows(gridId: unknown, rowKeys: unknown, on: unknown, only?: unknown): Promise<{ checked: string[]; hiddenChecked: number; limited?: true }>;
+  /**
+   * 목록의 행을 트리 노드(폴더)로 끌어 놓은 것과 같다. 저장하지 않는다. `treeId` 를 비우면 첫 트리.
+   * `rowCount` 는 화면이 알려 준 실제로 옮긴 행 수다. 화면이 알려 주지 않으면 넘긴 행 수.
+   */
+  dropRows(gridId: unknown, rowKeys: unknown, nodeId: unknown, treeId?: unknown): Promise<{ rowCount: number }>;
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
   /** 트리의 모든 노드(접힌 노드 아래도 포함). */
@@ -218,6 +223,12 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     return [String(id), g];
   };
 
+  /** 놓을 수 있는 트리가 있을 때만 `dropTo` 를 싣는다. */
+  const dropToOf = (g: ScreenGridHandle): { dropTo?: string[] } => {
+    const list = g.dropRows ? (g.dropTo?.() ?? []) : [];
+    return list.length > 0 ? { dropTo: list } : {};
+  };
+
   /** 정렬·열 이동 — 화면을 만질 수 있는지 보고, 안 되는 까닭과 쓸 수 있는 열을 알린다. */
   const arrange = async (gridId: unknown, run: (g: ScreenGridHandle) => ScreenArrangeResult | undefined): Promise<ScreenArrangement> => {
     guard();
@@ -312,6 +323,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           checkable: g.checkRows ? true : undefined,
           checkedHidden: g.checkedHidden?.() || undefined,
           menu: g.menu && { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() },
+          ...dropToOf(g),
         })),
         forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
           if (!g.form) return [];
@@ -620,6 +632,27 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       if (!node.hasChildren) throw new Error(`하위 노드가 없어 펼칠 수 없습니다: ${node.id}(${node.label})`);
       if (!t.expand) throw new Error("펼침을 바꿀 수 없는 트리입니다.");
       return { expanded: t.expand(node.id, open) };
+    },
+
+    async dropRows(gridId, rowKeys, nodeId, treeId) {
+      const list: unknown = typeof rowKeys === "string" || typeof rowKeys === "number" ? [rowKeys] : rowKeys;
+      if (!Array.isArray(list) || list.length === 0 || !list.every((k) => (typeof k === "string" && k !== "") || typeof k === "number")) {
+        throw new Error("옮길 행 키 값을 배열로 적으세요.");
+      }
+      const keys = list.map(String);
+      if (new Set(keys).size !== keys.length) throw new Error("같은 행을 두 번 적었습니다.");
+      if ((typeof nodeId !== "string" || nodeId === "") && typeof nodeId !== "number") throw new Error("놓을 트리 노드 id 를 글자로 적으세요.");
+      if (treeId !== undefined && treeId !== null && (typeof treeId !== "string" || treeId === "")) throw new Error("treeId 는 화면 설명 dropTo 의 이름(글자)으로 적으세요.");
+      guard();
+      if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 행을 옮길 수 없습니다. 코드를 나누어 실행하세요.");
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 옮길 수 없습니다.");
+      guard();
+      const [, g] = gridOf(gridId);
+      if (!g.dropRows) throw new Error("트리 폴더로 옮길 수 없는 목록입니다(화면 설명에 dropTo 가 있는 목록만 됩니다).");
+      const r = await g.dropRows(keys, String(nodeId), typeof treeId === "string" ? treeId : undefined);
+      if (!r.ok) throw new Error(r.reason);
+      await sleep(QUIET_MS);
+      return { rowCount: r.rowCount ?? keys.length };
     },
 
     fillCell(gridId, rowKey, column, value) {

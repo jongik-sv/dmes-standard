@@ -132,6 +132,14 @@ export interface GridRowDropZone {
   onDragLeave?: () => void;
   /** 자리 위에 놓았을 때. `rows` 는 끈 행들의 데이터(여러 행 끌기면 체크한 행 모두). */
   onDrop: (rows: Record<string, unknown>[], event: MouseEvent) => void;
+  /**
+   * 마우스 없이 트리 노드 id 로 놓는다. AI 도우미(`screen.dropRows`)가 부른다. 있는 자리만 AI 가 행을 옮길 수 있다.
+   * 놓을 수 없으면 까닭을 담은 Error 를 던진다 — AI 가 그 글을 읽는다. 마우스 `onDrop` 도 같은 함수를 부르게 두면 막는 규칙이 한 곳에 있다.
+   * 실제로 옮긴 행 수를 돌려주면 AI 결과의 `rowCount` 가 된다(돌려주지 않으면 넘긴 행 수).
+   */
+  onDropToNode?: (rows: Record<string, unknown>[], nodeId: string) => void | number | Promise<void | number>;
+  /** 놓을 트리의 이름(AI 화면 설명의 `dropTo`). 없으면 AI 화면 설명에 싣지 않는다. */
+  treeId?: string;
 }
 
 export interface AgDataGridProps {

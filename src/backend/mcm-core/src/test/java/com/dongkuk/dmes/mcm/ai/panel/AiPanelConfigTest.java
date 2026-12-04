@@ -100,4 +100,11 @@ class AiPanelConfigTest {
         assertThat(new ObjectMapper().writeValueAsString(AiPanelPrompt.TOOLS.get(1).inputSchema()))
                 .startsWith("{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"string\"").endsWith("\"required\":[\"code\"]}");
     }
+
+    @Test
+    @DisplayName("지시문은 행을 트리 폴더로 옮기는 screen.dropRows 와 쓸 수 있는 그리드(dropTo)를 알린다")
+    void promptMentionsDropRows() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("screen.dropRows(gridId, [행 키], 노드 id, treeId)", "dropTo", "저장 안 됨",
+                "rowCount 는 실제로 옮긴 행 수다");
+    }
 }

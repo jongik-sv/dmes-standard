@@ -68,6 +68,9 @@ export type ScreenRowPlace = ScreenColumnPlace;
 
 export type ScreenArrangeResult = { ok: true } | { ok: false; reason: string };
 
+/** 행을 트리에 놓은 결과. `rowCount` 는 화면이 알려 준 실제로 옮긴 행 수(모르면 없음). */
+export type ScreenDropResult = { ok: true; rowCount?: number } | { ok: false; reason: string };
+
 export type ScreenCellCheck =
   | { ok: true; before: unknown; after: unknown; columnLabel: string }
   | { ok: false; reason: string };
@@ -104,6 +107,10 @@ export interface ScreenGridHandle {
   checkRows?(rowKeys: readonly string[], on: boolean, only?: boolean): ScreenArrangeResult;
   /** 걸러져 숨었지만 체크가 남은 행 수. `rows()` 에는 보이지 않는다. 체크 칸이 없으면 없다. */
   checkedHidden?(): number;
+  /** 행을 끌어 트리 노드에 놓은 것과 같다. `treeId` 를 비우면 첫 트리. 없으면 트리로 옮길 수 없는 목록이다. */
+  dropRows?(rowKeys: readonly string[], nodeId: string, treeId?: string): Promise<ScreenDropResult>;
+  /** 놓을 수 있는 트리 이름(`GridRowDropZone.treeId`). */
+  dropTo?(): string[];
   /** 그리드 설정 메뉴. 없으면 설정 메뉴가 없는 목록이다. */
   menu?: ScreenGridMenu;
   /** 목록이 아니라 입력 폼(행 하나)일 때. */
@@ -230,6 +237,8 @@ export interface ScreenGridDescription {
   checkedHidden?: number;
   /** 설정 메뉴 명령과 지금 상태. */
   menu?: { items: string[]; filters: string[]; filterRow?: boolean; autoSave?: boolean; rangeMode?: boolean };
+  /** 행을 옮겨 놓을 수 있는 트리 이름(`screen.dropRows`). 없으면 옮길 수 없다. */
+  dropTo?: string[];
 }
 
 /** 입력 폼. */

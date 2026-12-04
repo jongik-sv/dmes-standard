@@ -77,6 +77,7 @@ import type {
   RowStatus,
 } from "./types";
 import { applyReorder, folderOrder, maxSeqIn, moveToFolder, SEQ_STEP, sortMenuRows } from "./menu-order";
+import { folderDropError, planMenuDrop, planUnplacedDrop } from "./menu-drop";
 
 interface GridRow extends Record<string, unknown> {
   __gridTempId?: string;
@@ -728,10 +729,10 @@ export default function CommMenuMngPage() {
     [displayRows, lastQuery, menuSet, reorderBlockedReason],
   );
 
-  /** 트리 노드에 놓을 수 있는가. 모듈(최상위) 폴더에는 화면을 바로 두지 않는다. */
+  /** 트리 노드에 놓을 수 있는가(강조 표시용). 막는 규칙은 menu-drop.ts `folderDropError` 한 곳이다. */
   const dropCheck = useCallback(
     (id: string | null): { id: string; blocked: boolean } | null =>
-      id ? { id, blocked: folders.roots.has(id) || !folders.index.has(id) } : null,
+      id ? { id, blocked: folderDropError(folders, id) !== null } : null,
     [folders],
   );
 
@@ -759,34 +760,23 @@ export default function CommMenuMngPage() {
     setDropTarget(null);
   }, []);
 
-  /** 놓은 트리 노드를 확인한다. 놓을 수 없으면 이유를 보이고 null. */
-  const resolveDropFolder = useCallback(
-    (event: MouseEvent): string | null => {
-      hoverRef.current = null;
-      setDropTarget(null);
-      const target = dropCheck(treeNodeIdAt(event, treeBoxRef.current));
-      if (!target) return null;
-      if (target.blocked) {
-        setError("모듈(최상위) 폴더에는 화면을 바로 둘 수 없습니다. 그 아래 그룹 폴더에 놓으세요.");
-        return null;
-      }
-      return target.id;
-    },
-    [dropCheck],
-  );
+  /** 마우스를 놓은 트리 노드 id. 강조를 지운다. 노드 밖이면 null. */
+  const resolveDropFolder = useCallback((event: MouseEvent): string | null => {
+    hoverRef.current = null;
+    setDropTarget(null);
+    return treeNodeIdAt(event, treeBoxRef.current);
+  }, []);
 
-  /** ② 목록 행을 트리 폴더에 놓았다 — 그 폴더 맨 뒤로 옮긴다. */
-  const handleMenuDropOnTree = useCallback(
-    async (dragged: Record<string, unknown>[], event: MouseEvent) => {
-      const folderId = resolveDropFolder(event);
-      if (!folderId) return;
-      const keys = new Set(
-        dragged
-          .map((r) => r as GridRow)
-          .filter((r) => r.nativeeditor_status !== "deleted" && String(r.PARENT_MENU_ID ?? "") !== folderId)
-          .map(getRowKey),
-      );
-      if (keys.size === 0) return;
+  /**
+   * ② 메뉴 행을 폴더 맨 뒤로 옮긴다. 마우스 놓기와 AI 놓기(onDropToNode)가 같이 부른다.
+   * 놓을 수 없는 폴더면 까닭을 던진다. 옮긴 행 수를 준다(이미 그 폴더에 있으면 0).
+   */
+  const dropMenusToFolder = useCallback(
+    async (dragged: Record<string, unknown>[], folderId: string): Promise<number> => {
+      const plan = planMenuDrop(folders, dragged as GridRow[], folderId, getRowKey);
+      if ("error" in plan) throw new Error(plan.error);
+      const { keys } = plan;
+      if (keys.size === 0) return 0;
       const lastSeq = await lastSeqOf(folderId);
       setRows((prev) => moveToFolder(prev, keys, folderId, lastSeq, getRowKey, !reorderBlockedReason));
       setCheckedMenuKeys([]);
@@ -794,8 +784,23 @@ export default function CommMenuMngPage() {
         message: `${keys.size}건을 「${folderNameMap.get(folderId) ?? folderId}」 폴더로 옮겼습니다. 저장하면 반영됩니다.`,
         toast: true,
       });
+      return keys.size;
     },
-    [folderNameMap, lastSeqOf, reorderBlockedReason, resolveDropFolder, setRows, showMessage],
+    [folderNameMap, folders, lastSeqOf, reorderBlockedReason, setRows, showMessage],
+  );
+
+  /** 목록 행을 마우스로 트리 폴더에 놓았다. */
+  const handleMenuDropOnTree = useCallback(
+    async (dragged: Record<string, unknown>[], event: MouseEvent) => {
+      const folderId = resolveDropFolder(event);
+      if (!folderId) return;
+      try {
+        await dropMenusToFolder(dragged, folderId);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "폴더로 옮기지 못했습니다.");
+      }
+    },
+    [dropMenusToFolder, resolveDropFolder],
   );
 
   /** ③ 오브젝트들로 폴더 맨 뒤에 새 메뉴 행을 만든다. */
@@ -838,13 +843,24 @@ export default function CommMenuMngPage() {
     [folderNameMap, lastSeqOf, menuSet, setRows, setSelectedKey, showMessage],
   );
 
+  /** 「메뉴에 없는 오브젝트」 를 폴더에 넣는다. 마우스 놓기와 AI 놓기가 같이 부른다. 놓을 수 없는 폴더면 까닭을 던진다. 넣은 수를 준다. */
+  const dropUnplacedToFolder = useCallback(
+    async (dragged: Record<string, unknown>[], folderId: string): Promise<number> => {
+      const plan = planUnplacedDrop(folders, dragged as CommMenuMngUnplacedObjRow[], folderId);
+      if ("error" in plan) throw new Error(plan.error);
+      await addObjectsToFolder(plan.objects, folderId);
+      return plan.objects.length;
+    },
+    [addObjectsToFolder, folders],
+  );
+
   const handleUnplacedDropOnTree = useCallback(
     (dragged: Record<string, unknown>[], event: MouseEvent) => {
       const folderId = resolveDropFolder(event);
       if (!folderId) return;
-      void addObjectsToFolder(dragged as CommMenuMngUnplacedObjRow[], folderId);
+      dropUnplacedToFolder(dragged, folderId).catch((e: unknown) => setError(e instanceof Error ? e.message : "폴더에 넣지 못했습니다."));
     },
-    [addObjectsToFolder, resolveDropFolder],
+    [dropUnplacedToFolder, resolveDropFolder],
   );
 
   /** 끌지 않고 추가하기 — 체크한 오브젝트를 트리에서 고른 폴더에 넣는다. */
@@ -877,6 +893,9 @@ export default function CommMenuMngPage() {
       onDragging: (_r, e) => handleTreeDragging(e),
       onDragLeave: handleTreeDragLeave,
       onDrop: (r, e) => void handleMenuDropOnTree(r, e),
+      // AI 놓기 — 실제로 옮긴 수(이미 그 폴더에 있는 행은 빼고)를 돌려준다.
+      onDropToNode: dropMenusToFolder,
+      treeId: "menuTree",
     },
   ];
   const unplacedDropZones: GridRowDropZone[] = [
@@ -885,6 +904,8 @@ export default function CommMenuMngPage() {
       onDragging: (_r, e) => handleTreeDragging(e),
       onDragLeave: handleTreeDragLeave,
       onDrop: handleUnplacedDropOnTree,
+      onDropToNode: dropUnplacedToFolder,
+      treeId: "menuTree",
     },
   ];
 

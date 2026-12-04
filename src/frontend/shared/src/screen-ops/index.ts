@@ -16,6 +16,7 @@ export type {
   ScreenColumn,
   ScreenColumnPlace,
   ScreenDescription,
+  ScreenDropResult,
   ScreenEntry,
   ScreenField,
   ScreenFormDescription,

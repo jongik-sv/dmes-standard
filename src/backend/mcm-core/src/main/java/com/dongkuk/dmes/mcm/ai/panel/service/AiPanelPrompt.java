@@ -75,6 +75,7 @@ public final class AiPanelPrompt {
             - screen.tree(treeId): 트리의 모든 노드를 [{id, label, depth, parentId, expanded, selected, hasChildren}] 로 돌려준다. 접힌 노드 아래도 들어 있다. 결과는 필요한 노드만 골라 return 한다
             - screen.selectNode(treeId, 노드 id): 트리 노드를 눌러 고르고 {grids, forms} 를 돌려준다. 노드를 고르면 목록이나 상세가 바뀌는 화면에서 쓴다
             - screen.expandNode(treeId, 노드 id, true|false): 트리 노드를 펼치거나(true) 접고(false) {expanded} 로 펼친 노드 id 를 돌려준다. 사용자가 펼치거나 접으라고 했을 때만 쓴다. 노드를 읽기만 할 때는 tree() 를 쓴다
+            - screen.dropRows(gridId, [행 키], 노드 id, treeId): 행을 트리 폴더로 옮긴다(저장 안 됨). 화면 설명에 dropTo 가 있는 그리드만 쓴다. treeId 는 dropTo 의 이름이고, 비우면 첫 트리다. 노드 id 는 그 트리의 폴더 id 다. {rowCount} 를 돌려준다. rowCount 는 실제로 옮긴 행 수다(이미 그 폴더에 있던 행은 빠진다)
             - screen.newForm(이름): 새로 쓰기를 시작하고 {key, forms, grids} 를 돌려준다. 이름은 canNew 인 폼의 gridId 나 newButtons 의 단추 이름이다. fillCell 보다 먼저 부른다. 새로 써 달라는 말일 때만 쓴다
             - screen.fillCell(gridId, 행 키 값, 열, 값): 목록이나 입력 폼의 칸에 넣을 값을 예약한다(저장 안 됨). 입력 폼은 행 키 값에 폼의 key 를 적는다. 코드가 끝까지 성공하면 한꺼번에 들어간다. 그래서 같은 코드 안의 rows() 는 바꾸기 전 값을 준다
             - screen.buttons(): 지금 화면의 단추 목록 [{id, label, place, kind, disabled, row}] 을 돌려준다. kind 는 direct(바로 눌림) 나 confirm(사용자 확인 뒤 눌림) 이다. disabled 인 단추는 누를 수 없다

@@ -137,6 +137,43 @@ describe("checkRows", () => {
   });
 });
 
+describe("행을 트리 폴더로 옮기기(dropRows)", () => {
+  it("drop_rows_calls_on_drop_to_node — 행 키와 노드 id 를 그리드에 넘기고 옮긴 행 수를 준다", async () => {
+    const x = screen();
+    const dropRows = vi.fn(async () => ({ ok: true as const }));
+    x.grid.dropRows = dropRows;
+    x.grid.dropTo = () => ["menuTree"];
+    expect(x.session.describe()?.grids[0].dropTo).toEqual(["menuTree"]);
+    expect(await x.session.dropRows("main", ["1", "2"], "F1")).toEqual({ rowCount: 2 });
+    expect(dropRows).toHaveBeenCalledWith(["1", "2"], "F1", undefined);
+    expect(await x.session.dropRows("main", "1", "F1", "menuTree")).toEqual({ rowCount: 1 });
+    expect(dropRows).toHaveBeenLastCalledWith(["1"], "F1", "menuTree");
+    // 그리드가 실제로 옮긴 수를 주면 그 수를 준다.
+    dropRows.mockResolvedValueOnce({ ok: true, rowCount: 0 } as never);
+    expect(await x.session.dropRows("main", ["1", "2"], "F1")).toEqual({ rowCount: 0 });
+  });
+
+  it("drop_rows_absent_without_handler — 놓을 자리가 없는 목록은 dropTo 가 없고 거절한다", async () => {
+    const x = screen();
+    expect(x.session.describe()?.grids[0]).not.toHaveProperty("dropTo");
+    await expect(x.session.dropRows("main", ["1"], "F1")).rejects.toThrow("트리 폴더로 옮길 수 없는 목록");
+  });
+
+  it("그리드가 거절한 까닭을 알린다. 모양이 틀린 인자는 그리드에 넘기지 않는다", async () => {
+    const x = screen();
+    const dropRows = vi.fn(async () => ({ ok: false as const, reason: "옮길 수 없는 행입니다: 2." }));
+    x.grid.dropRows = dropRows;
+    await expect(x.session.dropRows("main", ["2"], "F1")).rejects.toThrow("옮길 수 없는 행입니다: 2.");
+    await expect(x.session.dropRows("main", [], "F1")).rejects.toThrow("행 키");
+    await expect(x.session.dropRows("main", ["1", "1"], "F1")).rejects.toThrow("두 번");
+    await expect(x.session.dropRows("main", ["1"], "")).rejects.toThrow("노드 id");
+    await expect(x.session.dropRows("main", ["1"], "F1", 3)).rejects.toThrow("treeId");
+    expect(dropRows).toHaveBeenCalledTimes(1);
+    const blocked = createScreenSession(x.getEntry, { blocked: () => "창이 열려 있습니다" });
+    await expect(blocked.dropRows("main", ["1"], "F1")).rejects.toThrow("창이 열려 있습니다");
+  });
+});
+
 describe("setCond", () => {
   it("기준 칸을 먼저 넣고 모두 반영된 값을 돌려준다", async () => {
     const s = screen();

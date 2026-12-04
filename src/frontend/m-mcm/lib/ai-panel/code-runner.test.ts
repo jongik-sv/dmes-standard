@@ -23,6 +23,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     moveRows: vi.fn(async () => ({ order: ["2", "1"] })),
     openRow: vi.fn(async () => ({ grids: [], forms: [] })),
     checkRows: vi.fn(async () => ({ checked: ["1"], hiddenChecked: 0 })),
+    dropRows: vi.fn(async () => ({ rowCount: 2 })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => over.touched ?? false,
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
@@ -59,7 +60,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     onStatus: vi.fn(),
     onChanges: vi.fn(),
   };
-  return { deps, session, ctl, h, log, entryNow: () => getEntry() };
+  return { deps, session, ctl, h, log, entryNow: () => getEntry(), setEdited: (n: number) => void (edited = n) };
 }
 
 describe("runScreenCode", () => {
@@ -191,6 +192,33 @@ describe("runScreenCode", () => {
     expect((await runScreenCode("x", clean.deps)).error).toBe(false);
     expect(clean.deps.confirm).not.toHaveBeenCalled();
     expect(clean.session.tree).toHaveBeenCalledWith("menuTree");
+  });
+
+  it("행을 트리 폴더로 옮기고(확인 없이) 한 일에 적는다", async () => {
+    const h = harness((call) => call("dropRows", ["menu", ["A", "B"], "F1"]));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(JSON.parse(r.content)).toEqual({ rowCount: 2 });
+    expect(h.session.dropRows).toHaveBeenCalledWith("menu", ["A", "B"], "F1", undefined);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("폴더 이동"));
+  });
+
+  it("행을 옮긴 뒤 조회하면 저장하지 않은 변경을 먼저 묻는다", async () => {
+    const h = harness(async (call) => {
+      await call("dropRows", ["menu", ["A"], "F1", "menuTree"]);
+      return call("search", []);
+    });
+    // 이 질문에서 앞서 「고친 값」 확인을 받았어도 옮긴 뒤에는 다시 묻는다.
+    h.deps.turn.editedConfirmed.add("t1");
+    h.session.dropRows.mockImplementationOnce(async () => {
+      h.setEdited(1);
+      return { rowCount: 1 };
+    });
+    await runScreenCode("x", h.deps);
+    expect(h.session.dropRows).toHaveBeenCalledWith("menu", ["A"], "F1", "menuTree");
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain("저장하지 않은 칸이 1개");
   });
 
   it("그리드 설정 메뉴를 부르고 한 일을 알린다", async () => {

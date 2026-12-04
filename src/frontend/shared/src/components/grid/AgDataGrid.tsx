@@ -426,6 +426,8 @@ function AgDataGridInner({
     multiSelect,
     openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
     onRowOrderChange,
+    dropZones: rowDropZones,
+    isRowDraggable,
   });
   const onSelectionChangedWithCtx = useCallback(
     (event: SelectionChangedEvent) => {

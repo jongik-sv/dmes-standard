@@ -8,14 +8,15 @@ import { screenOpsKey } from "../../screen-ops/hooks";
 import { placeRows } from "../../screen-ops/row-order";
 import { sameCellValue } from "../../screen-ops/session";
 import { screenOpsStore } from "../../screen-ops/store";
-import type { ScreenArrangeResult, ScreenColumn, ScreenGridHandle, ScreenRowPlace } from "../../screen-ops/types";
+import type { ScreenArrangeResult, ScreenColumn, ScreenDropResult, ScreenGridHandle, ScreenRowPlace } from "../../screen-ops/types";
 import type { GridPanelGridControls } from "./grid-panel-context";
 import { createGridScreenMenu } from "./grid-screen-menu";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
+import { ROW_STATUS } from "./useGridDataManager";
 import { displayedRowKeys } from "./row-cursor";
 import { columnCaption, type useGridMdm } from "./grid-mdm";
 import { readCellText, selectOptionsOf } from "./grid-cell-text";
-import type { GridColumn } from "./grid-types";
+import type { GridColumn, GridRowDropZone } from "./grid-types";
 
 export interface UseGridScreenOpsOptions {
   gridRef: RefObject<AgGridReact | null>;
@@ -46,6 +47,10 @@ export interface UseGridScreenOpsOptions {
   openRow?: (row: Record<string, unknown>) => void;
   /** 행 순서를 바꾸는 화면 함수(prop `onRowOrderChange`). 없으면 AI 가 순서를 바꿀 수 없다. */
   onRowOrderChange?: (orderedKeys: (string | number)[]) => void;
+  /** 그리드 밖 놓을 자리(prop `rowDropZones`). `onDropToNode` 가 있는 자리만 AI 가 쓴다. */
+  dropZones?: GridRowDropZone[];
+  /** 행마다 끌 수 있는가(prop `isRowDraggable`). 없으면 모두 끌 수 있다. */
+  isRowDraggable?: (row: Record<string, unknown>) => boolean;
 }
 
 /** 숨기지 않은 잎 열. */
@@ -64,6 +69,17 @@ function leafColumns(columns: GridColumn[], out: GridColumn[] = []): GridColumn[
 export function gridAcceptsValues(explicit: boolean | undefined, columns: GridColumn[]): boolean {
   if (explicit !== undefined) return explicit;
   return leafColumns(columns).some((c) => !!c.editable);
+}
+
+/**
+ * 저장하지 않은 행 단위 변경(추가·수정·지움 표시)이 있는 행인가 — 화면이 칸 편집 없이 행을 바꾼 경우(폴더로 옮기기 등).
+ * useGridDataManager 의 `nativeeditor_status` 와 useRowStateManager 의 `_rowState` 를 둘 다 본다(useGridEditing 과 같음).
+ */
+function rowStatusChanged(row: Record<string, unknown>): boolean {
+  const st = row.nativeeditor_status;
+  if (st === ROW_STATUS.INSERTED || st === ROW_STATUS.UPDATED || st === ROW_STATUS.DELETED) return true;
+  const rs = row._rowState;
+  return rs === "added" || rs === "copied" || rs === "modified" || rs === "deleted";
 }
 
 /** 격리 실행 자리로 넘길 수 있는 값만 남긴다. */
@@ -149,9 +165,43 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       paged: () => optsRef.current.getPaged(),
       applyState,
     });
+    /** AI 가 행을 놓을 수 있는 자리 — `onDropToNode` 가 있는 자리. */
+    const nodeDropZones = () => (optsRef.current.dropZones ?? []).filter((z) => z.onDropToNode);
+    /** 행을 끌어 트리 노드에 놓은 것과 같다. 사람이 끌 수 없는 행이 하나라도 있으면 아무것도 옮기지 않는다. */
+    const dropRows = async (rowKeys: readonly string[], nodeId: string, treeId?: string): Promise<ScreenDropResult> => {
+      const a = api();
+      const zones = nodeDropZones();
+      const zone = treeId === undefined ? zones[0] : zones.find((z) => z.treeId === treeId);
+      const drop = zone?.onDropToNode;
+      if (!a) return fail("목록이 닫혔습니다.");
+      if (zones.length === 0) return fail("트리 폴더로 옮길 수 없는 목록입니다.");
+      if (!drop) return fail(`없는 트리입니다: ${String(treeId)}. 쓸 수 있는 트리: ${zones.flatMap((z) => (z.treeId ? [z.treeId] : [])).join(", ") || "없음"}`);
+      if (optsRef.current.loading) return fail("조회 중인 목록입니다.");
+      const rows: Record<string, unknown>[] = [];
+      for (const k of rowKeys) {
+        const node = nodeOf(a, k);
+        if (!node) return fail(`없는 행이거나 지금 보이지 않는 행입니다: ${k}.`);
+        const row = node.data as Record<string, unknown>;
+        if (optsRef.current.isRowDraggable && !optsRef.current.isRowDraggable(row)) return fail(`옮길 수 없는 행입니다: ${k}.`);
+        rows.push(row);
+      }
+      let moved: void | number;
+      try {
+        moved = await drop(rows, nodeId);
+      } catch (e) {
+        return fail(e instanceof Error && e.message ? e.message : "화면이 놓기를 받지 않았습니다.");
+      }
+      return typeof moved === "number" ? { ok: true, rowCount: moved } : { ok: true };
+    };
     const handle: ScreenGridHandle = {
       get menu() {
         return optsRef.current.getControls() ? menu : undefined;
+      },
+      get dropRows() {
+        return nodeDropZones().length > 0 ? dropRows : undefined;
+      },
+      dropTo() {
+        return (optsRef.current.dropZones ?? []).flatMap((z) => (z.onDropToNode && z.treeId ? [z.treeId] : []));
       },
       get gridId() {
         return optsRef.current.gridId ?? "main";
@@ -229,14 +279,17 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       },
       loading: () => optsRef.current.loading,
       version: () => versionRef.current,
+      /** 고친 칸 수 + 칸은 그대로지만 행 상태가 바뀐 행 수(행마다 한 번만 센다). */
       editedCount() {
         const a = api();
         if (!a) return 0;
         let n = 0;
-        for (const id of originalsRef.current.keys()) {
-          const node = a.getRowNode(id);
-          if (node?.data) n += editedFields(node).length;
-        }
+        a.forEachNode((node) => {
+          const row = node.data as Record<string, unknown> | undefined;
+          if (!row) return;
+          const cells = editedFields(node).length;
+          n += cells > 0 ? cells : rowStatusChanged(row) ? 1 : 0;
+        });
         return n;
       },
       acceptsValues: () => optsRef.current.acceptValues(),
