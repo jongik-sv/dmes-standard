@@ -798,6 +798,22 @@ describe("단추 누르기", () => {
       expect(r.content).toContain(AI_WARN);
     });
 
+    it("silent_save_arms_warning: 아무 글도 없는 [저장](용어 관리처럼 성공 글을 띄우지 않는 화면) 뒤에도 다시 누르면 카드에 경고가 붙는다. 오류 글이 있으면 걸지 않는다(최종 검토 2 G1 넓힘, Haiku-6 R-1)", async () => {
+      for (const [messages, warns] of [
+        [[], true],
+        [[{ type: "info" as const, text: "입력 내용을 확인하세요" }], true],
+        [[{ type: "error" as const, text: "저장하지 못했습니다" }], false],
+      ] as const) {
+        let edited = true;
+        const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
+        h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), (edited = false), { pressed: true, messages: [...messages], waited: 10_000, forms: [], grids: [] }));
+        await runScreenCode("x", h.deps);
+        h.deps.turn = newTurnState();
+        await runScreenCode("x", h.deps);
+        expect(warned(h, 1)).toBe(warns);
+      }
+    });
+
     it("unknown_save_keeps_marks: 결과를 모르는 [저장] 뒤에는 ● 표시를 지우지 않는다 — 저장됐는지 모른다(최종 검토 2 G1)", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
