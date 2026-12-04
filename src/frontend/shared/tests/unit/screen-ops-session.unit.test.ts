@@ -416,19 +416,56 @@ describe("rows·fillCell", () => {
     expect(s.session.describe()?.forms.map((f) => [f.gridId, f.edited])).toEqual([["a", undefined], ["b", true], ["c", true]]);
   });
 
-  it("mark_clean_forms: markClean 은 탭의 모든 폼에 깨끗함을 알린다. 폼이 없거나 화면이 닫혀도 던지지 않는다", () => {
+  it("mark_clean_forms: markClean 은 누른 단추에 묶인 폼만 깨끗함으로 본다. 폼이 없거나 화면이 닫혀도 던지지 않는다", () => {
     const s = screen();
-    expect(() => s.session.markClean()).not.toThrow();
-    const cleaned: string[] = [];
-    const form = (id: string, withMark: boolean): ScreenGridHandle => ({
+    const page = document.body.appendChild(document.createElement("div"));
+    const panel = (cls: string) => {
+      const el = document.createElement("div");
+      el.className = cls;
+      page.append(el);
+      return el;
+    };
+    const detail = panel("content-panel");
+    const roles = panel("grid-panel");
+    const dialog = panel("content-panel");
+    const btn = (at: HTMLElement) => at.appendChild(document.createElement("button"));
+    expect(() => s.session.markClean({ el: btn(detail), place: "" })).not.toThrow();
+    let cleaned: string[] = [];
+    const form = (id: string, title: string, box: HTMLElement | null, opts: { dialog?: boolean; mark?: boolean } = {}): ScreenGridHandle => ({
       ...s.grid,
-      form: { recordKey: () => "k", canNew: () => false, startNew: () => undefined, dialog: () => false, touched: () => true, fieldType: () => "text", ...(withMark ? { markClean: () => void cleaned.push(id) } : {}) },
+      title: () => title,
+      form: {
+        recordKey: () => "k", canNew: () => false, startNew: () => undefined, dialog: () => opts.dialog ?? false, touched: () => true, fieldType: () => "text",
+        ...(box ? { box: () => box } : {}),
+        ...(opts.mark === false ? {} : { markClean: () => void cleaned.push(id) }),
+      },
     });
-    s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["a", form("a", true)], ["b", form("b", false)], ["c", form("c", true)]]) });
-    s.session.markClean();
-    expect(cleaned).toEqual(["a", "c"]);
+    s.setEntry({
+      ...s.getEntry(),
+      grids: new Map([["main", s.grid], ["a", form("a", "상세 정보", detail)], ["b", form("b", "보유 역할그룹", roles)], ["c", form("c", "비밀번호", dialog, { dialog: true })], ["d", form("d", "입력", null)], ["e", form("e", "상세 정보", detail, { mark: false })]]),
+    });
+    // 단추를 품은 자리의 폼만.
+    s.session.markClean({ el: btn(detail), place: "상세 정보" });
+    expect(cleaned).toEqual(["a"]);
+    // 다른 자리의 단추([역할그룹등록] 같은)는 상세 폼을 건드리지 않는다.
+    cleaned = [];
+    s.session.markClean({ el: btn(roles), place: "보유 역할그룹" });
+    expect(cleaned).toEqual(["b"]);
+    // 단추가 사라졌으면 자리 제목이 같은 폼만.
+    cleaned = [];
+    s.session.markClean({ el: null, place: "비밀번호" });
+    expect(cleaned).toEqual(["c"]);
+    // 화면 위 도구 막대(어느 자리에도 없는 단추)는 대화 상자가 아닌 폼 전부.
+    cleaned = [];
+    s.session.markClean({ el: page.appendChild(document.createElement("button")), place: "" });
+    expect(cleaned).toEqual(["a", "b", "d"]);
+    // 자리도 제목도 없으면 아무것도 안 지운다.
+    cleaned = [];
+    s.session.markClean({ el: null, place: "" });
+    expect(cleaned).toEqual([]);
     s.setEntry(null);
-    expect(() => s.session.markClean()).not.toThrow();
+    expect(() => s.session.markClean({ el: null, place: "" })).not.toThrow();
+    page.remove();
   });
 
   it("화면이 닫혔으면 describe 는 null, 나머지는 오류", async () => {

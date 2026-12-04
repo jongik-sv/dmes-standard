@@ -288,11 +288,13 @@ describe("화면 부품이 버스에 글을 남긴다", () => {
     const { r, show } = mountProvider();
     const callback = vi.fn();
     show({ message: "1건 저장 되었습니다.", callback });
-    show({ message: "역할그룹이 2건 저장 되었습니다.", alertType: "success" });
+    show({ message: "역할그룹이 2건 저장 되었습니다.", alertType: "success", toastDuration: 2000 });
     await settle();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(shown).toHaveBeenCalledTimes(2);
-    expect(shown.mock.calls[0][0]).toMatchObject({ message: "1건 저장 되었습니다." });
+    // 사람이 결과를 읽을 틈을 둔다 — 정한 값이 없으면 6초.
+    expect(shown.mock.calls[0][0]).toMatchObject({ message: "1건 저장 되었습니다.", autoClose: 6000 });
+    expect(shown.mock.calls[1][0]).toMatchObject({ autoClose: 2000 });
     expect(callback).toHaveBeenCalledTimes(1);
     expect(h.take().map((m) => [m.type, m.text])).toEqual([
       ["info", "1건 저장 되었습니다."],

@@ -152,7 +152,15 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     await act(async () => void s.commit());
     expect(s.touched()).toBe(true);
     expect(s.describe()?.forms[0].edited).toBe(true);
-    s.markClean();
+    // 다른 자리의 단추는 이 폼을 건드리지 않는다.
+    const other = document.body.appendChild(document.createElement("div"));
+    other.className = "grid-panel";
+    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록" });
+    expect(s.touched()).toBe(true);
+    other.remove();
+    // 화면 위 도구 막대의 [등록]은 이 폼의 저장이다.
+    const save = s.findButton("등록");
+    s.markClean({ el: save.el(), place: save.place });
     expect(s.touched()).toBe(false);
     expect(s.describe()?.forms[0].edited).toBeUndefined();
     s.fillCell("form", key, "메모", "다시");

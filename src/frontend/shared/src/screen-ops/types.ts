@@ -190,6 +190,8 @@ export interface ScreenFormOps {
   touched?(): boolean;
   /** 지금 값을 저장한 것으로 본다 — 이 뒤로 다시 고치기 전까지 touched 는 거짓. 도우미가 저장 성공을 본 뒤 부른다. */
   markClean?(): void;
+  /** 폼이 놓인 자리(대화 상자·GridPanel·ContentPanel) 요소. 누른 단추가 이 폼의 것인지 볼 때 쓴다. */
+  box?(): HTMLElement | null;
   /** 값을 넣을 때 열려 있어도 되는 대화 상자 수. 없으면 대화 상자 폼은 1, 아니면 0. */
   layers?(): number;
   fieldType(column: string): string;

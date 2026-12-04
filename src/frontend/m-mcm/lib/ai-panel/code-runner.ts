@@ -22,11 +22,21 @@ const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettin
 
 /** 저장이 끝났다는 글 — info 는 입력 안내일 수도 있어 이 말이 있어야 성공으로 본다. */
 const SAVED_TEXT = /(되었|됐|했|하였)습니다|완료/;
+/** 이 말이 있으면 성공 글처럼 보여도 성공이 아니다(「저장하지 못했습니다」·「완료하세요」). */
+const NOT_SAVED_TEXT = /못|않|실패|미완료|하세요/;
 
-/** 누른 결과가 저장 성공인가 — 오류·경고가 없고 success 글이나 「…되었습니다」 같은 info 글이 있다. */
+/** 누른 결과가 저장 성공인가 — 오류·경고가 없고 success 글이나 「…되었습니다」 같은 info 글이 있다. 부정하는 글은 성공으로 보지 않는다. */
 export function pressSaved(messages: readonly { type: string; text: string }[]): boolean {
   if (messages.some((m) => m.type === "error" || m.type === "warning")) return false;
+  if (messages.some((m) => (m.type === "info" || m.type === "success") && NOT_SAVED_TEXT.test(m.text))) return false;
   return messages.some((m) => m.type === "success" || (m.type === "info" && SAVED_TEXT.test(m.text)));
+}
+
+/** 누른 단추를 한 일로 적는다. 같은 단추를 거듭 눌렀으면 「[행복사] 누름 ×2」. 처음 누른 차례대로. */
+function pressedList(pressed: readonly string[]): string[] {
+  const count = new Map<string, number>();
+  for (const b of pressed) count.set(b, (count.get(b) ?? 0) + 1);
+  return [...count].map(([b, n]) => (n > 1 ? `${b} 누름 ×${n}` : `${b} 누름`));
 }
 
 /** 질문 하나 동안 이어지는 것. */
@@ -369,12 +379,15 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
           }
         }
+        // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
+        const at = { el: button.el(), place: button.place };
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때만이다.
         const out = await session.pressButton(button, { confirmed, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
-        if (confirmed && pressSaved(out.messages)) session.markClean();
+        // 그 단추에 묶인 폼만이다 — 다른 자리의 단추([역할그룹등록] 등)가 성공해도 상세 폼에 고친 값은 그대로 남는다.
+        if (confirmed && pressSaved(out.messages)) session.markClean(at);
         return out;
       }
       case "addRow": {
@@ -397,7 +410,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 이번 코드로 화면에 한 일. */
   const didList = () =>
-    [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressed.map((b) => `${b} 누름`)].filter(
+    [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressedList(pressed)].filter(
       (x): x is string => !!x,
     );
   const doneOf = (did: string[]) => (did.length > 0 ? { done: did.join(" · ") } : {});

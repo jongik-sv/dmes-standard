@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import { runInSandbox, type SandboxChannel } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenAction, ScreenCellChange, ScreenDescription, ScreenEntry, ScreenGridChanges, ScreenPressResult, ScreenSession } from "@dk-oasis/shared/screen-ops";
-import { newTurnState, runScreenCode, type CodeRunnerDeps } from "./code-runner";
+import { newTurnState, pressSaved, runScreenCode, type CodeRunnerDeps } from "./code-runner";
 
 type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
@@ -32,7 +32,8 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     dropRows: vi.fn(async () => ({ rowCount: 2 })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => touched,
-    markClean: vi.fn(() => void (touched = false)),
+    // 고친 폼은 「컬럼 상세」 자리에 있다 — 그 자리의 단추만 폼을 깨끗하게 한다(자리 판정은 shared 세션 몫).
+    markClean: vi.fn((b: { el: HTMLElement | null; place: string }) => void (b.place === "컬럼 상세" && (touched = false))),
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
     searchMenu: vi.fn(async () => ({ opened: true })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
@@ -190,6 +191,12 @@ describe("runScreenCode", () => {
       throw new Error("뒤에서 실패");
     });
     expect(await runScreenCode("x", bad.deps)).toMatchObject({ error: true, done: "[조회] 누름" });
+    const twice = harness(async (call) => {
+      await call("press", ["조회"]);
+      await call("press", ["조회"]);
+      return call("press", ["저장"]);
+    }, { confirm: true });
+    expect((await runScreenCode("x", twice.deps)).done).toBe("[조회] 누름 ×2 · [저장] 누름");
     expect((await runScreenCode("x", harness(async (call) => call("rows", ["main"])).deps)).done).toBeUndefined();
   });
 
@@ -225,6 +232,24 @@ describe("runScreenCode", () => {
       expect(h.deps.confirm).toHaveBeenCalledTimes(2);
       expect(h.deps.confirm).toHaveBeenLastCalledWith(expect.stringContaining("입력 폼에 저장하지 않은 값"), expect.anything());
     }
+  });
+
+  it("other_place_press_keeps_touched: 다른 자리의 확인 단추가 성공해도 고친 폼은 그대로 묻는다", async () => {
+    const h = harness(async (call) => {
+      await call("press", ["역할그룹등록"]);
+      return call("openRow", ["main", "2"]);
+    }, { touched: true, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "보유 역할그룹")] });
+    h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "info", text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] }));
+    await runScreenCode("x", h.deps);
+    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "보유 역할그룹" });
+    expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+    expect(h.deps.confirm).toHaveBeenLastCalledWith(expect.stringContaining("입력 폼에 저장하지 않은 값"), expect.anything());
+  });
+
+  it("saved_text_negative: 저장하지 못했다는 글은 성공으로 보지 않는다", () => {
+    for (const text of ["저장하지 못했습니다.", "저장되지 않았습니다.", "저장에 실패했습니다.", "미완료 1건이 남았습니다.", "먼저 조회를 완료하세요."])
+      expect(pressSaved([{ type: "info", text }]), text).toBe(false);
+    for (const text of ["1건 저장 되었습니다.", "저장했습니다.", "처리 완료"]) expect(pressSaved([{ type: "info", text }]), text).toBe(true);
   });
 
   it("direct_press_not_clean: 바로 누르는 단추는 성공 글이 와도 깨끗함으로 보지 않는다", async () => {

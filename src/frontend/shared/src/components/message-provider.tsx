@@ -103,6 +103,9 @@ interface MsgState {
 }
 
 /** toast 색상 — `MessageModal` 의 `COLOR_MAP` 과 같은 의미값을 Mantine 색 이름으로. */
+/** AI 가 누르는 중 모달 대신 띄우는 토스트가 떠 있는 시간. 사람이 결과를 읽을 틈을 둔다. */
+const PRESS_TOAST_MS = 6000;
+
 const TOAST_COLOR_MAP: Record<Exclude<AlertType, "confirm">, string> = {
   info: "dmes",
   warning: "orange",
@@ -124,7 +127,7 @@ export function MessageProvider({ children }: { children: ReactNode }) {
       // AI 가 단추를 누르고 결과를 듣는 중이면 info·success 모달이 화면을 덮어 다음 단계를 막는다.
       // 그때는 토스트로 띄운다. 글은 사람에게 그대로 보이고 AI 는 버스로 받는다. 모달을 닫은 것처럼 callback 은 다음 차례에 부른다.
       if ((alertType === "info" || alertType === "success") && !toast && screenMessages.pressing()) {
-        notifications.show({ title, message, color: TOAST_COLOR_MAP[alertType], autoClose: toastDuration ?? 3000 });
+        notifications.show({ title, message, color: TOAST_COLOR_MAP[alertType], autoClose: toastDuration ?? PRESS_TOAST_MS });
         if (callback) setTimeout(callback, 0);
         return;
       }
