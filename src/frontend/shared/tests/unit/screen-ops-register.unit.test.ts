@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MantineProvider } from "@mantine/core";
 import { Button } from "../../src/components/form/Button";
-import { Input, Select, Textarea } from "../../src/components/form";
+import { Checkbox, Input, Select, Textarea } from "../../src/components/form";
 import { MdmFieldLabel } from "../../src/mdm-meta/MdmFieldLabel";
 import { AgDataGrid } from "../../src/components/grid/AgDataGrid";
 import { GridLimitNotice } from "../../src/components/grid/GridLimitNotice";
@@ -82,10 +82,12 @@ describe("SearchArea 등록", () => {
       // 화면이 공통 입력 칸을 직접 그린 검색어 칸 — 글로 넣을 수 있다(#7).
       createElement(SearchField, { label: "검색어", name: "KW", meta: false, value: f.kw, onChange: set("kw") }, createElement(Input, { value: f.kw, onChange: set("kw"), placeholder: "논리명" })),
       // 화면이 직접 그린 선택 칸(버전 Select·체크 상자) — 선택지 안의 값으로 넣을 수 있다(#41).
-      createElement(SearchField, { label: "버전", defaultKey: "ver", type: "select", options: [{ value: "1", label: "V1 DRAFT" }], value: f.ver, onChange: set("ver") }, createElement("span", null, f.ver)),
-      createElement(SearchField, { label: "닫힌 코드", defaultKey: "closed", type: "select", options: [{ value: "N", label: "숨김" }, { value: "Y", label: "보기" }], value: f.closed, onChange: set("closed") }, createElement("span", null, f.closed)),
+      createElement(SearchField, { label: "버전", defaultKey: "ver", type: "select", options: [{ value: "1", label: "V1 DRAFT" }], value: f.ver, onChange: set("ver") }, createElement(Select, { value: f.ver, onChange: set("ver"), options: [{ value: "1", label: "V1 DRAFT" }] })),
+      createElement(SearchField, { label: "닫힌 코드", defaultKey: "closed", type: "select", options: [{ value: "N", label: "숨김" }, { value: "Y", label: "보기" }], value: f.closed, onChange: set("closed") }, createElement(Checkbox, { label: "닫힌 코드 보기", checked: f.closed === "Y", onChange: (c: boolean) => set("closed")(c ? "Y" : "N") })),
       // 선택지가 아직 없는 직접 그린 선택 칸은 넣을 수 없다.
       createElement(SearchField, { label: "빈 선택", defaultKey: "none", type: "select", options: [], value: "", onChange: () => {} }, createElement("span", null, "")),
+      // 화면이 직접 그린 선택 칸을 막았으면(SearchField 에는 disabled 를 안 줌) 사람처럼 넣을 수 없다.
+      createElement(SearchField, { label: "막은 선택", defaultKey: "lockedSel", type: "select", options: [{ value: "1", label: "V1" }], value: "", onChange: () => {} }, createElement(Select, { value: "", onChange: () => {}, options: [{ value: "1", label: "V1" }], disabled: true })),
     );
   }
 
@@ -109,6 +111,7 @@ describe("SearchArea 등록", () => {
       ["ver", "select", true, ""],
       ["closed", "select", true, "N"],
       ["none", "select", false, ""],
+      ["lockedSel", "select", false, ""],
     ]);
     expect(d?.conditions[2].options).toEqual([{ value: "", label: "전체" }, { value: "S", label: "도료" }]);
   });
@@ -137,6 +140,21 @@ describe("SearchArea 등록", () => {
     expect(renders).toBe(n);
     await render(null);
     expect(screenOpsStore.get("t1")).toBeNull();
+  });
+
+  it("조회 기본값을 끈 조회 영역(defaults=false — 다른 화면이 넘겨 연 때)도 칸을 올리고 넣는다(#41)", async () => {
+    function Handed() {
+      const [code, setCode] = useState("");
+      return createElement(
+        SearchArea,
+        { onSearch: () => {}, defaults: false } as never,
+        createElement(SearchField, { label: "마루 코드", defaultKey: "maruCodeId", value: code, onChange: setCode }, createElement(Input, { value: code, onChange: setCode, placeholder: "코드 ID·코드명" })),
+      );
+    }
+    await render(createElement(Handed));
+    expect(session().describe()?.conditions.map((c) => [c.key, c.settable])).toEqual([["maruCodeId", true]]);
+    await during(() => session().setCond({ maruCodeId: "CHK_CD1" }));
+    expect(session().describe()?.conditions[0].value).toBe("CHK_CD1");
   });
 
   it("포털 밖과 대화 상자 안은 올리지 않는다", async () => {

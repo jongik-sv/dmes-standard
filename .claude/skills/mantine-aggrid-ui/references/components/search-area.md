@@ -97,7 +97,7 @@ const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v }));
 | 칸 키가 없음 | 대상 아님 |
 | `defaultable={false}` | 대상 아님(설정 창에도 나오지 않는다) |
 
-기본값 대상 칸은 AI 도우미(`setCond`)도 같은 `onChange` 로 넣는다. children 칸은 날짜 칸, 선택지가 있는 선택 칸, 막히지 않은 글 입력이 하나뿐인 글 칸만 넣는다. 읽기 전용 칸(찾기 팝업 등)은 읽기만 한다([screen-ops](screen-ops.md)).
+기본값 대상 칸은 AI 도우미(`setCond`)도 같은 `onChange` 로 넣는다. children 칸은 날짜 칸, 선택지가 있고 막히지 않은 선택 칸, 막히지 않은 글 입력이 하나뿐인 글 칸만 넣는다. 읽기 전용 칸(찾기 팝업 등)은 읽기만 한다([screen-ops](screen-ops.md)).
 
 칸 키는 `defaultKey ?? name` 이다. `label` 은 키로 쓰지 않는다(문구가 바뀌면 저장값이 끊기고, `~` 처럼 한 화면에서 겹친다).
 
