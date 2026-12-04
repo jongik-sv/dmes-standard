@@ -213,6 +213,18 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       expect(s.touched()).toBe(true);
     });
 
+    it("human_typing_real_input: 공통 Input 에 실제로 글을 치면(input 이벤트 → onChange) 고친 것이다", async () => {
+      await act(async () => open(A));
+      const s = session();
+      const el = inputOf("이름");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, "나");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(values(s)["이름"]).toBe("나");
+      expect(s.touched()).toBe(true);
+    });
+
     it("human_edit_old_gesture: 오래전 손짓 뒤에 온 값은 화면이 불러온 값이다", async () => {
       await act(async () => open(A));
       const s = session();
