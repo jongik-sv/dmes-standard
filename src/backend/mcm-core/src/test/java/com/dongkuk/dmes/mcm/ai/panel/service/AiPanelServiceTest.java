@@ -205,6 +205,12 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("마지막 호출 지시문 — 추천 질문 줄은 한 일·못 한 일 두 줄 다음 맨 마지막이다")
+    void lastCallNoteKeepsFollowupsLast() {
+        assertThat(AiPanelPrompt.LAST_CALL_NOTE).contains("추천 질문 줄은 이 두 줄 다음 맨 마지막 줄에 붙인다");
+    }
+
+    @Test
     @DisplayName("마지막 한 번 — 글과 도구 호출이 같이 오면 글(약속처럼 읽힘) 뒤에 한도 안내를 붙인다")
     void lastStepTextWithToolCallGetsFallbackAppended() {
         llm.then(new LlmReply("저장하겠습니다", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
