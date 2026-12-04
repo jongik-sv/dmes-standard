@@ -130,7 +130,7 @@ const confirmDeleteRow = () =>
 | rowKey | `string` | `"id"` | 행 식별 키 |
 | columns | `GridColumn[]` | - | 빈 행을 만들 때 쓰는 열 정의 |
 | selectedRowKey | `string \| number \| null` | - | 현재 선택 행 키(삭제·복사 대상) |
-| defaultRowValues | `Record<string, unknown>` | - | 새 행의 기본값 |
+| defaultRowValues | `Record<string, unknown>` | - | 행추가 새 행의 기본값. 열에 없는 키도 새 행에 들어간다. 기본값이 없는 열은 `""` 이다. `rowKey`·임시 ID 는 그리드가 정하므로 여기 값은 무시한다. 참조로 비교하므로 `useMemo` 로 넘긴다 |
 | onDataChange | `(data, addedRowKey?) => void` | - | 추가·삭제·복사 결과. 추가·복사면 두 번째 인자가 임시 ID |
 | buttons | `GridButton[]` | `[]` | 추가 버튼 |
 | titleExtra | `ReactNode` | - | 제목·건수 오른쪽 노드 |
@@ -156,6 +156,7 @@ const confirmDeleteRow = () =>
 |---|---|
 | 행추가 버튼을 PageLayout 상단 `buttons` 에 둔다 | GridPanel 의 `showAddButton` 으로 옮긴다 |
 | `showAddButton` 만 주고 `data`·`columns`·`onDataChange` 를 안 준다 | 버튼은 보이지만 눌러도 아무 일이 없다 |
+| 새 행 기본값을 `onDataChange` 안에서 `{ ...기본값, ...받은 행 }` 으로만 넣는다 | 받은 행은 기본값이 없는 열을 `""` 로 채워 오므로 기본값이 지워진다. 기본값은 `defaultRowValues` 로 넘긴다 |
 | 행복사에 훅을 쓰면서 `defaultRowValues` 를 줬는데 복사본이 기본값으로 덮인다 | 훅의 `handleGridDataChange` 가 복사 행에 `defaultRowValues` 를 덮어쓴다. 복사는 `grid.handleCopyRow` 를 직접 부르거나 `showCopyButton` 을 쓰지 않는다 |
 | 라벨에 업무명을 붙인다("단위 행추가") | 기본 라벨을 그대로 쓴다 |
 | `count` 에 선택 건수나 하드코딩 값을 준다 | 목록 전체 건수(`rows.length`)를 준다 |

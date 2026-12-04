@@ -81,7 +81,10 @@ export interface GridPanelProps {
   columns?: GridColumn[];
   /** 현재 선택된 행 키 (행삭제 시 필요) */
   selectedRowKey?: string | number | null;
-  /** 행추가 시 기본값 (폼 기본값과 동기화용) */
+  /**
+   * 행추가 시 새 행 기본값. 열에 없는 키도 새 행에 들어간다. 기본값이 없는 열은 "".
+   * rowKey·임시 ID 는 그리드가 정하므로 여기 값은 무시한다. 참조로 비교하므로 useMemo 로 넘긴다.
+   */
   defaultRowValues?: Record<string, unknown>;
   /** 데이터 변경 콜백 (행추가/삭제 결과 전달) */
   onDataChange?: (data: Record<string, unknown>[], addedRowKey?: string) => void;
@@ -100,13 +103,17 @@ export interface GridPanelProps {
 const TEMP_ROW_PREFIX = "__new_";
 export const GRID_TEMP_ID_FIELD = "__gridTempId";
 
+/**
+ * [행추가] 새 행 — 화면이 준 기본값(열에 없는 키 포함)을 모두 넣고, 남은 열은 "" 로 채운다.
+ * 임시 ID·rowKey 는 그리드가 정하므로 기본값보다 앞선다. 기본값이 없으면 열마다 "" 인 빈 행이다.
+ */
 function createEmptyRow(columns: GridColumn[], rowKey: string, tempId: string, defaultValues?: Record<string, unknown>): Record<string, unknown> {
-  const row: Record<string, unknown> = { [GRID_TEMP_ID_FIELD]: tempId, [rowKey]: "" };
+  const row: Record<string, unknown> = { ...defaultValues };
   for (const col of columns) {
-    if (!(col.key in row)) {
-      row[col.key] = defaultValues?.[col.key] ?? "";
-    }
+    row[col.key] = row[col.key] ?? "";
   }
+  row[GRID_TEMP_ID_FIELD] = tempId;
+  row[rowKey] = "";
   return row;
 }
 
