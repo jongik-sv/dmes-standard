@@ -700,6 +700,18 @@ describe("단추 누르기", () => {
     expect(b.content).not.toContain("press 만 다시 하세요");
   });
 
+  it("apply_press_mark_needs_same_form: 누른 뒤 폼 번호가 다른 폼으로 밀리면(제목이 다름) ● 를 붙이지 않는다(13g A1)", async () => {
+    const f = (gridId: string, title: string, value: string) => ({ gridId, title, key: "입력", canNew: false, fields: [{ key: "v", label: "값", editable: true, value, type: "text" as const }] });
+    let now: ScreenDescription = { ...detail, forms: [f("form#2", "상세", "")] };
+    const apply = button("상세에 적용", "direct");
+    const h = harness(async (call) => call("press", ["상세에 적용"]), { buttons: [apply] });
+    h.session.describe.mockImplementation(() => now);
+    // 누른 뒤 앞에 패널이 하나 나타나 form#2 가 다른 폼(제목 「거르기」)이 됐다.
+    h.session.pressButton.mockImplementationOnce(async () => ((now = { ...detail, forms: [f("form#2", "거르기", "LOG"), f("form#3", "상세", "")] }), { pressed: true, messages: [], waited: 0, forms: [], grids: [] }));
+    await runScreenCode("x", h.deps);
+    expect([...(h.deps.aiFilled?.get("t1") ?? [])]).toEqual([]);
+  });
+
   it("refill_same_value_presses: 이미 같은 값인 칸은 넣지 못한 칸이 아니다 — 누르기를 막지 않고 그대로 두었다고 알린다(13g A3, #22)", async () => {
     const h = harness(async (call) => {
       await call("fillCell", ["dataItems", "CHK_K1", "alterName", "시험별칭"]);
@@ -834,7 +846,7 @@ describe("단추 누르기", () => {
     expect(confirmText(placed)).toBe("메뉴 관리 › 메뉴 목록 › [저장]\n- 상위 폴더: dma");
   });
 
-  it("header_save_skips_untouched_records: 자리 없는 머리 [저장] 은 고치지도 AI 가 넣지도 않은 열린 건을 싣지 않는다 — [삭제] 는 그대로 싣는다(13g A4, #14)", async () => {
+  it("header_save_skips_untouched_records: 목록 변경을 싣는 머리 [저장] 은 고치지도 AI 가 넣지도 않은 열린 건을 싣지 않는다 — 목록 변경이 없거나 [삭제] 면 그대로 싣는다(13g A4, #14)", async () => {
     const forms: ScreenDescription = {
       ...detail,
       forms: [
@@ -843,15 +855,22 @@ describe("단추 누르기", () => {
         { gridId: "form#3", title: "메모", key: "N1", canNew: false, fields: [{ key: "t", label: "글", editable: true, value: "밤 작업", type: "text" }] },
       ],
     };
-    const press = async (label: string) => {
-      const h = harness(async (call) => call("press", [label]), { describe: forms, buttons: [button(label, "confirm")], around: ["form#3"] });
+    const withList: ScreenDescription = { ...forms, grids: [{ gridId: "menuList", title: "메뉴 목록", rowKey: "ID", rowCount: 1, columns: [{ key: "ID", label: "메뉴 ID", editable: false }], canFill: true, canReorder: false }] };
+    const press = async (label: string, listChanged = false) => {
+      const h = harness(async (call) => call("press", [label]), { describe: listChanged ? withList : forms, buttons: [button(label, "confirm")], around: ["form#3"] });
       h.deps.screenTitle = () => "메뉴 관리";
       h.deps.aiFilled?.set("t1", new Set(["form#2|F1|fn"]));
+      if (listChanged) {
+        h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 1, deleted: 0, hidden: 0 });
+        h.session.rows.mockImplementation(async () => ({ rows: [{ ID: "m1", __status: "updated" }], hidden: 0, limited: false }));
+      }
       await runScreenCode("x", h.deps);
       return confirmText(h);
     };
-    // AI 가 넣은 폼과 단추를 품은 자리의 폼만 싣는다.
-    expect(await press("저장")).toBe("메뉴 관리 › [저장]\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업");
+    // 목록 변경이 있으면 AI 가 넣은 폼과 단추를 품은 자리의 폼만 싣는다.
+    expect(await press("저장", true)).toBe("메뉴 관리 › [저장]\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업\n- 목록 「메뉴 목록」 바뀐 행 1개\n· m1 (바뀜)");
+    // 목록 변경이 없는 [저장] 은 열린 건을 저장할 수 있다 — 사람이 [상세에 적용] 으로 채운 폼처럼 표시가 없는 폼도 싣는다(빠뜨리지 않는다).
+    expect(await press("저장")).toBe("메뉴 관리 › [저장]\n- 입력 폼 「상세 정보」 (건 M1)\n· 메뉴명: 버전 확정\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업");
     expect(await press("삭제")).toBe("메뉴 관리 › [삭제]\n- 입력 폼 「상세 정보」 (건 M1)\n· 메뉴명: 버전 확정\n- 입력 폼 「폴더」 (건 F1)\n· 폴더명: 마스터코드 ●\n- 입력 폼 「메모」 (건 N1)\n· 글: 밤 작업");
   });
 

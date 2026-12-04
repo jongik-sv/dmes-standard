@@ -590,6 +590,39 @@ describe("단추가 넣은 값은 고친 값이다 — 건 열기와 가른다(1
     expect(s.touched()).toBe(false);
   }, 20_000);
 
+  it("human_apply_touched: 사람이 누른 [상세에 적용] 도 여러 칸을 채우면 고친 것이다 — 건 키는 그대로(13g A1·A4)", async () => {
+    const s = s13();
+    await during(() => s.newForm("신규"));
+    const key = detail(s)?.key;
+    const el = s.findButton("상세에 적용").el() as HTMLElement;
+    await act(async () => {
+      el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      el.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(detail(s)?.fields.map((f) => f.value)).toEqual(["설비 번호", "EQP_NO", "설비번호"]);
+    expect(detail(s)?.key).toBe(key);
+    expect(s.touched()).toBe(true);
+  }, 20_000);
+
+  it("human_new_is_load: 사람이 누른 [신규] 는 전처럼 건 열기다", async () => {
+    await act(async () => load({ name: "가", phys: "A", label: "가" }));
+    const s = s13();
+    const key = detail(s)?.key;
+    const el = s.findButton("신규").el() as HTMLElement;
+    await act(async () => {
+      el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      el.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(detail(s)?.key).not.toBe(key);
+    expect(s.touched()).toBe(false);
+  }, 20_000);
+
   it("new_press_is_load: AI 가 누른 [신규] 가 칸을 비우는 것은 건 열기다 — 고친 것이 아니다", async () => {
     await act(async () => load({ name: "가", phys: "A", label: "가" }));
     const s = s13();

@@ -311,15 +311,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     // 자리 없는 머리 단추는 어느 건에 일하는지 모른다 — 품은 자리(화면 바탕 폼 등)가 있어도 열린 건 전부에 더해 싣는다(빼지 않는다).
     const formHeads = !b.place && b.source !== "body";
     const openRecord = (f: (typeof allForms)[number]) => f.key !== null && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
-    // 다른 자리의 목록 도구 칸은 고쳤어도 이 단추가 쓰지 않는다 — 같은 자리의 폼일 때만 싣는다.
-    // 저장 단추는 고친 것을 저장한다 — 고치지도 AI 가 넣지도 않은 열린 건은 싣지 않는다(13g A4, #14). [삭제] 등은 열린 건에 일하므로 싣는다.
-    const saving = b.label.includes("저장");
-    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!saving && openRecord(f)) || touchedForm(f));
-    const forms = formHeads
-      ? allForms.filter((f) => around.has(f.gridId) || widened(f))
-      : placeForms.length > 0
-        ? placeForms
-        : allForms.filter((f) => !f.toolbar && touchedForm(f));
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
     for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {
@@ -355,6 +346,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       });
       gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
     }
+    // 다른 자리의 목록 도구 칸은 고쳤어도 이 단추가 쓰지 않는다 — 같은 자리의 폼일 때만 싣는다.
+    // 목록 변경을 싣는 [저장] 은 그 변경을 저장한다 — 고치지도 AI 가 넣지도 않은 열린 건은 싣지 않는다(13g A4, #14).
+    // 목록 변경이 없는 [저장] 과 [삭제] 등은 열린 건에 일할 수 있어 싣는다 — 표시 없이 채워진 폼을 카드에서 빠뜨리지 않게.
+    const dropUntouched = b.label.includes("저장") && gridEdits.length > 0;
+    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!dropUntouched && openRecord(f)) || touchedForm(f));
+    const forms = formHeads
+      ? allForms.filter((f) => around.has(f.gridId) || widened(f))
+      : placeForms.length > 0
+        ? placeForms
+        : allForms.filter((f) => !f.toolbar && touchedForm(f));
     // 체크가 남은 목록 — 같은 자리의 목록(없으면 체크 칸이 있는 목록 전부). 단추가 체크한 행에 일할 수 있어 싣는다.
     const checkable = (d?.grids ?? []).filter((g) => g.checkable);
     const placeChecks = samePlace(checkable);
@@ -377,12 +378,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
   const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
 
-  /** 건이 열린 폼(도구 폼 뺌)의 지금 값 — 폼마다 건 키와 칸 값. */
+  /** 건이 열린 폼(도구 폼 뺌)의 지금 값 — 폼마다 제목·건 키와 칸 값. */
   const formValues = () =>
-    new Map((session.describe()?.forms ?? []).filter((f) => !f.toolbar && f.key !== null).map((f) => [f.gridId, { key: f.key, values: new Map(f.fields.map((c) => [c.key, c.value])) }]));
+    new Map((session.describe()?.forms ?? []).filter((f) => !f.toolbar && f.key !== null).map((f) => [f.gridId, { title: f.title, key: f.key, values: new Map(f.fields.map((c) => [c.key, c.value])) }]));
   /**
    * AI 가 바로 누른 단추([상세에 적용]·찾기 창 [확인])가 같은 건의 폼 칸을 채웠으면 AI 가 넣은 칸으로 ● 를 붙인다(13g A1).
-   * 건 키가 바뀐 폼(다른 건이 열림)과 비운 칸은 붙이지 않는다.
+   * 건 키가 바뀐 폼(다른 건이 열림)·제목이 바뀐 폼(앞에 패널이 생겨 번호가 밀림)·전에 없던 칸·비운 칸은 붙이지 않는다.
    */
   const markApplied = (before: ReturnType<typeof formValues>) => {
     if (!deps.aiFilled) return;
@@ -390,8 +391,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const marks = deps.aiFilled.get(tab) ?? new Set<string>();
     for (const [gridId, now] of formValues()) {
       const was = before.get(gridId);
-      if (!was || was.key !== now.key) continue;
-      for (const [column, value] of now.values) if (value !== "" && was.values.get(column) !== value) marks.add(`${gridId}|${now.key}|${column}`);
+      if (!was || was.key !== now.key || was.title !== now.title) continue;
+      for (const [column, value] of now.values) if (value !== "" && was.values.has(column) && was.values.get(column) !== value) marks.add(`${gridId}|${now.key}|${column}`);
     }
     if (marks.size > 0) deps.aiFilled.set(tab, marks);
   };

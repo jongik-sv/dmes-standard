@@ -44,8 +44,10 @@ const FLOATING = '.mantine-Popover-dropdown, [role="listbox"]';
 const HAND_EVENTS = ["pointerdown", "mousedown", "keydown", "input", "paste", "drop"] as const;
 /** 손짓 뒤 이 안에 바뀐 값만 사람이 고친 값으로 본다. */
 const HAND_MS = 1_000;
-/** 누르면 다른 건을 불러오는 단추 이름 — 새로 쓰기 단추와 함께 건 열기로 본다. */
-const LOAD_LABEL = /^(조회|검색|새로고침)$/;
+/** 누르면 다른 건을 불러오거나 고친 것을 되돌리는 단추 이름 — 새로 쓰기 단추와 함께 건 열기로 본다. */
+const LOAD_LABEL = /^(조회|검색|새로고침|취소)$/;
+/** 사람이 누른 뒤 화면이 저장한 값을 다시 읽는 단추 — 사람 손짓 규칙에서 「단추가 넣은 값」 으로 보지 않는다. */
+const WRITE_LABEL = /저장|삭제/;
 
 /**
  * AI 가 누르는 중인 단추(세션 pressButton 이 누르기 앞에 켜고 끝나면 끈다). load 면 건을 여는 단추다([신규]·[조회]).
@@ -56,7 +58,7 @@ interface PressMark {
 }
 const pressMarks = (): { now: PressMark | null } => ((globalThis as typeof globalThis & { __dkOasisPressMark?: { now: PressMark | null } }).__dkOasisPressMark ??= { now: null });
 
-/** 누르면 다른 건을 불러오는 단추인가 — 새로 쓰기 단추와 [조회]·[검색]·[새로고침]. */
+/** 누르면 다른 건을 불러오는 단추인가 — 새로 쓰기 단추와 [조회]·[검색]·[새로고침]·[취소]. */
 export function isLoadButton(label: string, startsNew = false): boolean {
   const t = label.replace(/\s+/g, " ").trim();
   return startsNew || isNewButtonLabel(t) || LOAD_LABEL.test(t);
@@ -99,6 +101,18 @@ function handIn(box: HTMLElement): boolean {
 }
 
 /** 커서(포커스)가 이 자리 안의 요소에 있는가. */
+/**
+ * 방금 사람이 누른 단추가 값을 넣는 단추인가([상세에 적용]·찾기 창 [확인] 등) — AI 가 누를 때의 규칙과 같다(13g A1·A4).
+ * 건을 여는 단추·[저장]·[삭제]·조회 영역·목록 안 단추는 아니다.
+ */
+function handApply(): boolean {
+  if (!hand || Date.now() - hand.at > HAND_MS) return false;
+  const btn = hand.target.closest("button");
+  if (!btn || btn.closest(SKIP)) return false;
+  const label = (btn.textContent ?? "").replace(/\s+/g, " ").trim();
+  return label !== "" && !isLoadButton(label) && !WRITE_LABEL.test(label);
+}
+
 function focusIn(box: HTMLElement): boolean {
   const at = typeof document === "undefined" ? null : document.activeElement;
   return at instanceof HTMLElement && at !== document.body && box.contains(at);
@@ -473,7 +487,9 @@ export function createControlSet(): ScreenControlSet {
       boxes.set(box, (boxes.get(box) ?? 0) + 1);
     }
     // AI 가 누른 단추(건을 여는 단추가 아님)가 바꾼 값은 칸 수와 상관없이 고친 것이다 — 같은 건에 값을 넣었다(13g A1).
-    const applying = pressMarks().now?.load === false;
+    // AI 가 누르는 중이면 그 단추로, 아니면 사람이 방금 누른 단추로 가른다.
+    const mark = pressMarks().now;
+    const applying = mark ? !mark.load : handApply();
     for (const [box, n] of boxes) {
       if (applying) {
         touched.add(box);
