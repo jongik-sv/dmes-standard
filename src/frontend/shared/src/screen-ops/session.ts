@@ -690,8 +690,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
             const msgs = listener.take();
             const busy = !settled || disabledNow(button.id);
             if (busy) sawBusy = true;
-            // 대신 답한 확인 창 뒤에는 처리가 이어진다. 답하지 않은 확인 창은 사람이 답할 몫이라 결과로 본다.
-            const final = failure !== null || msgs.some((m) => m.type !== "confirm" || !m.answered);
+            // 대신 답한 확인 창(answered 「yes」) 뒤에는 처리가 이어진다. 답하지 않았거나 사람에게 남긴(「shown」) 확인 창은 사람이 답할 몫이라 결과로 본다.
+            const final = failure !== null || msgs.some((m) => m.type !== "confirm" || m.answered !== "yes");
             if (final && !busy) break;
             if (quiet === null && t >= PRESS_QUIET_MS) quiet = !sawBusy && msgs.length === 0;
             if (quiet && !busy && t >= PRESS_NO_RESULT_MS) break;
