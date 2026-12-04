@@ -24,9 +24,13 @@ const SCREEN_MOVED_STATUS = "화면이 바뀌어 누르지 않았습니다";
 /** 이 실행에서 [아니요] 를 누른 뒤의 조회·건 열기 — 다시 묻지 않고 이 글로 거절한다(13h H1). */
 export const REFUSED_LOAD_TEXT = "사용자가 거절해 이 실행에서는 조회·건 열기를 하지 않았습니다. 다시 시도하지 말고 그대로 알리세요.";
 
-/** 저장한 단추를 바뀐 것 없이 다시 누르려 할 때 AI 에게 돌려주는 글(13h H2). */
-export const NO_CHANGE_TEXT = "바뀐 칸이 없습니다. 이미 저장했으면 다시 누르지 마세요. 저장할 것이 있으면 먼저 값을 넣으세요.";
-const NO_CHANGE_STATUS = "바뀐 칸이 없어 누르지 않았습니다";
+/**
+ * 저장한 단추를 바뀐 것 없이 다시 누를 때 — 카드는 늘 띄우고 맨 위에 경고를 붙인다(13h H2 고침 1회).
+ * 바뀜 신호는 등록하지 않은 편집기·여러 칸을 한 번에 바꾼 손짓·등록하지 않은 창 칸을 놓칠 수 있어 건너뛰지 않는다.
+ */
+export const SAVE_AGAIN_CARD_TEXT = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [취소]를 누르세요.";
+/** 같은 때 AI 에게 알리는 글 — 결과 끝에 붙는다. */
+export const SAVE_AGAIN_AI_TEXT = "바뀐 칸이 보이지 않아 카드에 경고를 붙였습니다. 사람이 직접 고친 것이 없으면 다시 누르지 마세요.";
 /** 저장한 단추를 알아보는 이름 — 이름과 자리. */
 const savedKey = (b: { label: string; place: string }) => `${b.label}\n${b.place}`;
 
@@ -219,8 +223,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   };
   /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
   let stale = false;
-  /** 저장할 것이 없어 [저장] 을 누르지 않았다(13h H2). */
-  let noChange = false;
 
   /**
    * 조회·다른 건 열기 앞에서 묻는다. 같은 탭·같은 물음은 하나만 띄운다 — 겹쳐 부른 쪽은 같은 답을 기다린다.
@@ -355,7 +357,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
    */
-  const pressCard = async (b: ScreenAction, why: string): Promise<string> => {
+  const pressCard = async (b: ScreenAction, why: string, warning?: string): Promise<string> => {
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
     // 창 안 목록은 창 제목(place)이 단추 자리와 같아도 같은 자리다 — 창 안 [저장] 은 그 창 목록만 싣는다(13f-C).
@@ -436,11 +438,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     // 자리 이름이 없는 단추는 폼 이름·건 줄로 어느 건에 일하는지 보인다.
     const heads = formHeads || (!b.place && placeForms.length > 0);
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why });
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why, warning });
   };
 
   /**
-   * 저장한 [저장] 을 바뀐 것 없이 다시 누르려 하는가 — 확실할 때만 참이다(13h H2). 하나라도 모르면 거짓(카드를 띄운다).
+   * 저장한 [저장] 을 바뀐 것 없이 다시 누르려 하는가 — 그렇게 보일 때만 참이다(13h H2). 참이면 카드에 경고를 붙인다(건너뛰지 않는다).
    * 이번 대화에서 같은 탭의 같은 단추가 확인받고 저장에 성공했어야 한다 — 등록되지 않은 화면 상태(직접 그린 편집기)를 놓치지 않게.
    * 폼은 자동 폼만 믿는다(화면이 준 폼은 dirty 를 늘 false 로 주기도 한다). 창이 열려 있으면 뒤 화면 폼이 설명에 오르지 않아 믿지 않는다.
    * 목록은 셀 수 있고 변경·체크가 없어야 한다.
@@ -683,12 +685,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         let button = found;
         let confirmedAt: Date | null = null;
         if (confirmed) {
-          if (await nothingToSave(found)) {
-            noChange = true;
-            deps.onStatus?.(NO_CHANGE_STATUS);
-            throw new Error(NO_CHANGE_TEXT);
-          }
-          const card = await pressCard(found, why);
+          // 바뀐 칸이 보이지 않으면 카드에 경고를 붙이고 AI 에게도 누르기 전에 알린다(13h H2 고침 1회).
+          const warning = (await nothingToSave(found)) ? SAVE_AGAIN_CARD_TEXT : undefined;
+          if (warning) note.push(SAVE_AGAIN_AI_TEXT);
+          const card = await pressCard(found, why, warning);
           deps.onPhase?.("confirm");
           const yes = await deps.confirm(card, ended.signal);
           deps.onPhase?.("code");
@@ -709,7 +709,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw screenMoved();
           }
           // 사람이 본 카드가 지금도 맞아야 한다 — 카드를 보는 사이 체크·열린 건·값이 바뀌었으면 누르지 않는다.
-          if ((await pressCard(button, why)) !== card) {
+          if ((await pressCard(button, why, warning)) !== card) {
             stale = true;
             deps.onStatus?.(CARD_STALE_TEXT);
             throw new Error(`${CARD_STALE_TEXT}. 같은 단추를 다시 press 하면 바뀐 내용으로 확인 카드가 다시 뜹니다.`);
@@ -875,10 +875,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       ended.abort();
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
-      if (r.kind !== "aborted" && !stale && !noChange) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : screenChanged ? SCREEN_MOVED_STATUS : "코드 오류 — 다시 시도");
+      if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : screenChanged ? SCREEN_MOVED_STATUS : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
       // 사용자가 멈췄으면 머리는 「실행 중단」 그대로다.
-      const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged || noChange ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
       // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다. 사용자가 멈췄으면 머리만 둔다.
       if (screenChanged && r.kind !== "aborted" && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen: screenNow(), ...doneOf(didList()) };
@@ -887,8 +887,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
     const did = didList();
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
-    // 「바뀐 칸이 없습니다」 를 코드가 삼켰어도 AI 에게 알린다 — 같은 [저장] 을 다시 누르지 않게(13h H2).
-    if (noChange) note.push(NO_CHANGE_TEXT);
     // 코드가 멈춤 오류를 삼키고 끝까지 갔어도 사람과 AI 에게 알린다.
     if (screenChanged) {
       deps.onStatus?.(SCREEN_MOVED_STATUS);

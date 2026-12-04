@@ -708,8 +708,10 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
-  describe("nothing_to_save (13h H2)", () => {
-    const NO_CHANGE = "바뀐 칸이 없습니다. 이미 저장했으면 다시 누르지 마세요. 저장할 것이 있으면 먼저 값을 넣으세요.";
+  describe("save_again_warning (13h H2, 고침 1회)", () => {
+    const WARN = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [취소]를 누르세요.";
+    const AI_WARN = "바뀐 칸이 보이지 않아 카드에 경고를 붙였습니다. 사람이 직접 고친 것이 없으면 다시 누르지 마세요.";
+    const warned = (h: ReturnType<typeof harness>, i: number) => confirmText(h, i).split("\n")[1] === WARN;
     const zero = { cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 };
     const term = (edited = false): ScreenDescription => ({
       conditions: [],
@@ -731,7 +733,7 @@ describe("단추 누르기", () => {
       return h;
     };
 
-    it("save_twice_no_card: 저장한 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드 없이 그 말을 돌려준다", async () => {
+    it("save_twice_warns: 저장한 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드는 뜨고 맨 위에 경고 줄이 붙는다. AI 에게도 알린다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
       h.session.pressButton.mockImplementation(async (b) => {
@@ -739,34 +741,28 @@ describe("단추 누르기", () => {
         edited = false;
         return { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] };
       });
-      await runScreenCode("x", h.deps);
-      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      const first = await runScreenCode("x", h.deps);
+      expect(warned(h, 0)).toBe(false);
+      expect(first.content).not.toContain(AI_WARN);
       // 다음 질문(새 TurnState) — 이미 저장한 건에 [저장] 을 또 누른다.
       h.deps.turn = newTurnState();
       const r = await runScreenCode("x", h.deps);
-      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
-      expect(h.log).toEqual(["press:저장"]);
-      expect(r.error).toBe(true);
-      expect(r.content).toContain(NO_CHANGE);
-      expect(r.content).toMatch(/^누르지 않음: /);
-      expect(h.deps.onStatus).not.toHaveBeenCalledWith("코드 오류 — 다시 시도");
-      // 칸 하나를 고치면 다시 카드가 뜬다.
-      edited = true;
-      await runScreenCode("x", h.deps);
       expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+      expect(warned(h, 1)).toBe(true);
+      expect(r.content).toContain(AI_WARN);
+      // [아니요] 여도 AI 는 경고를 본다.
+      h.deps.confirm = vi.fn(async () => false);
+      const no = await runScreenCode("x", h.deps);
+      expect(no.content).toContain(AI_WARN);
+      // 칸을 고친 뒤면 경고가 없다.
+      edited = true;
+      h.deps.confirm = vi.fn(async () => true);
+      const after = await runScreenCode("x", h.deps);
+      expect(warned(h, 0)).toBe(false);
+      expect(after.content).not.toContain(AI_WARN);
     });
 
-    it("swallowed_no_change_still_told: 코드가 그 오류를 삼켜도 결과에 그 글을 붙인다", async () => {
-      let edited = true;
-      const h = setup(async (call) => call("press", ["저장"]).catch(() => "삼킴"), () => term(edited));
-      h.session.pressButton.mockImplementation(async () => ((edited = false), { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] }));
-      await runScreenCode("x", h.deps);
-      const r = await runScreenCode("x", h.deps);
-      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
-      expect(r.content).toContain(NO_CHANGE);
-    });
-
-    it("ai_fill_after_save_shows_card: 저장 뒤 AI 가 칸을 넣으면 카드가 뜬다 — 저장 전 ● 는 저장되면 지운다", async () => {
+    it("ai_fill_after_save_no_warning: 저장 뒤 AI 가 칸을 넣으면 경고가 없다 — 저장 전 ● 는 저장되면 지운다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
       h.deps.aiFilled?.set("t1", new Set(["form|입력|표기"]));
@@ -774,14 +770,14 @@ describe("단추 누르기", () => {
       await runScreenCode("x", h.deps);
       expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(false);
       await runScreenCode("x", h.deps);
-      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
-      // AI 가 같은 건에 값을 넣으면(auto-form 이 touched 로 알리지 못해도) ● 로 카드가 뜬다.
+      expect(warned(h, 1)).toBe(true);
+      // AI 가 같은 건에 값을 넣으면(auto-form 이 touched 로 알리지 못해도) ● 가 있어 경고하지 않는다.
       h.deps.aiFilled?.get("t1")?.add("form|입력|표기");
       await runScreenCode("x", h.deps);
-      expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+      expect(warned(h, 2)).toBe(false);
     });
 
-    it("keeps_card_when_unsure: 저장한 적이 없거나, 바뀜을 알 수 없는 폼·목록·체크·창이 있으면 카드를 띄운다", async () => {
+    it("no_warning_when_unsure: 저장한 적이 없거나, 바뀜을 알 수 없는 폼·목록·체크·창이 있으면 경고 없이 카드를 띄운다", async () => {
       const saved = () => new Map([["t1", new Set(["저장\n"])]]);
       const cases: [string, () => ScreenDescription, ((h: ReturnType<typeof setup>) => void)?][] = [
         ["저장한 적 없음", () => term(), (h) => void (h.deps.saved = new Map())],
@@ -802,6 +798,7 @@ describe("단추 누르기", () => {
         tweak?.(h);
         await runScreenCode("x", h.deps);
         expect(h.deps.confirm, name).toHaveBeenCalledTimes(1);
+        expect(warned(h, 0), name).toBe(false);
       }
       // 「저장」 이 없는 단추는 그대로 카드를 띄운다.
       const del = harness(async (call) => call("press", ["삭제"]), { buttons: [button("삭제", "confirm")] });
@@ -809,7 +806,7 @@ describe("단추 누르기", () => {
       del.session.gridChanges.mockImplementation(() => zero);
       del.deps.saved = new Map([["t1", new Set(["삭제\n"])]]);
       await runScreenCode("x", del.deps);
-      expect(del.deps.confirm).toHaveBeenCalledTimes(1);
+      expect(warned(del, 0)).toBe(false);
     });
   });
 

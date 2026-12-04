@@ -743,6 +743,12 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다(13h H2 고침 1회)")
+    void prompt_no_save_again() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다");
+    }
+
+    @Test
     @DisplayName("지시문 — rows() 의 행마다 __key 가 있고 그 값을 openRow·checkRows 등에 쓴다(13h H5)")
     void prompt_rows_always_carry_key() {
         assertThat(AiPanelPrompt.SYSTEM)
