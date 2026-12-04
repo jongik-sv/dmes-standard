@@ -64,7 +64,7 @@ export interface ScreenSort {
 export type ScreenColumnPlace = "first" | "last" | { before: string } | { after: string };
 
 /** 옮긴 행이 놓일 자리. */
-export type ScreenRowPlace = "first" | "last" | { before: string } | { after: string };
+export type ScreenRowPlace = ScreenColumnPlace;
 
 export type ScreenArrangeResult = { ok: true } | { ok: false; reason: string };
 

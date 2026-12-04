@@ -287,6 +287,12 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
           const a = api();
           const onChange = optsRef.current.onRowOrderChange;
           if (!a || !onChange) return fail("행 순서를 바꿀 수 없는 목록입니다.");
+          // 걸러 보는 중이면 보이는 행 키만 넘어가 숨은 행이 엉킨다 — 사람 끌기도 걸러 보는 동안은 막혀 있다.
+          let total = 0;
+          a.forEachNode((n) => {
+            if (n.data && !n.rowPinned) total += 1;
+          });
+          if (a.isAnyFilterPresent() || a.getDisplayedRowCount() < total) return fail("걸러 보기를 풀고 순서를 바꾸세요.");
           // 지금 보이는 순서(rows() 와 같은 필터·정렬 뒤 순서). 키는 행 이름(node.id), 화면에는 onRowOrderChange 가 쓰는 키로 돌려준다.
           const ids: string[] = [];
           a.forEachNodeAfterFilterAndSort((n) => {
