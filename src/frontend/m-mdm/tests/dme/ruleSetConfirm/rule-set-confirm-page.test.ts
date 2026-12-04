@@ -142,6 +142,13 @@ describe("RuleSetConfirmPage", () => {
   });
 
   // 메뉴 시드 이름(mcm DataInitializer "룰 세트 확정")과 화면 제목·breadcrumb 이 같아야 한다 — 다른 확정 화면(버전 확정·레이아웃 확정)처럼.
+  it("희망 적용 시작 일시 칸은 이름(aria-label)이 있어 AI 가 찾아 채울 수 있다", async () => {
+    openMdmPage("dme/ruleSetConfirm", { setId: "S_C", ver: "2.000" });
+    await render();
+    const input = byTestId("rsc-apply-from") as HTMLInputElement;
+    expect(input.getAttribute("aria-label")).toBe("희망 적용 시작 일시");
+  });
+
   it("0. 화면 제목·breadcrumb 은 메뉴 이름 「룰 세트 확정」 이다", async () => {
     await render();
     expect(container.querySelector(".page-layout__footer-breadcrumb")?.textContent).toBe("마루 MDM > 업무기준 > 룰 세트 확정");
