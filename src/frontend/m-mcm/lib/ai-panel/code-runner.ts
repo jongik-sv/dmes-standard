@@ -411,9 +411,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return out;
       }
       case "openRow": {
-        await askTouched();
+        // 창 안 목록(찾기 창 등)의 행 누르기는 그 창에서 고를 뿐 화면의 다른 건을 열지 않는다 — 묻지 않고 ● 표시도 둔다(13f-C).
+        const inDialog = args[0] !== undefined && args[0] !== null && args[0] !== "" && !!session.describe()?.grids.find((g) => g.gridId === String(args[0]))?.place;
+        if (!inDialog) await askTouched();
         const out = await session.openRow(args[0], args[1]);
-        forgetFilled();
+        if (!inDialog) forgetFilled();
         return out;
       }
       case "checkRows": {

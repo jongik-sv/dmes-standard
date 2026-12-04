@@ -181,6 +181,23 @@ describe("runScreenCode", () => {
     expect(no.session.openRow).not.toHaveBeenCalled();
   });
 
+  it("picker_open_row_keeps_form: 찾기 창 목록(place 있음)의 행 누르기는 묻지 않고 폼의 ● 표시도 지우지 않는다(13f-C 수정 2)", async () => {
+    const picker: ScreenDescription = {
+      conditions: [], canSearch: false, forms: [], searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+      grids: [{ gridId: "modal-pick", title: "", place: "부서 검색", rowKey: "code", rowCount: 2, columns: [], canFill: false, canReorder: false }],
+    };
+    const script: Script = async (call) => {
+      await call("openRow", ["modal-pick", "D10"]);
+      await call("press", ["확인"]);
+    };
+    const h = harness(script, { touched: true, describe: picker, buttons: [{ ...button("확인", "direct", "부서 검색"), source: "body" }] });
+    h.deps.aiFilled?.set("t1", new Set(["form|입력|이메일"]));
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.openRow).toHaveBeenCalledWith("modal-pick", "D10");
+    expect([...(h.deps.aiFilled?.get("t1") ?? [])]).toEqual(["form|입력|이메일"]);
+  });
+
   it("outcome_done: 한 일을 결과의 done 에 한 줄로 싣는다. 실패해도 그 앞에 한 일은 싣는다", async () => {
     const ok = harness(async (call) => {
       await call("sort", ["main", [{ column: "a", dir: "desc" }]]);
