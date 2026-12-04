@@ -37,6 +37,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
         type: c.type === "string" ? undefined : c.type,
         editable: c.editable && g.canFill ? true : undefined,
         options: options(c.options),
+        sort: c.sort,
         meaning: c.meaning,
       })),
     })),

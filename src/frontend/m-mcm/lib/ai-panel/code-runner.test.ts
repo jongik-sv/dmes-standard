@@ -18,6 +18,8 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
     rows: vi.fn(async () => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
+    sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
+    moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
     pending: () => reserved,
     commit: vi.fn(() => {
@@ -51,6 +53,19 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
 }
 
 describe("runScreenCode", () => {
+  it("정렬과 열 이동을 넘기고 한 일에 적는다", async () => {
+    const h = harness(async (call) => {
+      await call("sort", ["main", [{ column: "a", dir: "desc" }]]);
+      return call("moveColumns", ["main", ["a"], "first"]);
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(JSON.parse(r.content)).toEqual({ columns: ["a"], sort: [] });
+    expect(h.session.sort).toHaveBeenCalledWith("main", [{ column: "a", dir: "desc" }]);
+    expect(h.session.moveColumns).toHaveBeenCalledWith("main", ["a"], "first");
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("정렬 · 열 이동"));
+  });
+
+
   it("return 값을 JSON 글자로 돌려준다 — 데이터의 줄바꿈이 화면 설명 표시로 보이지 않는다", async () => {
     const h = harness(async (call) => call("rows", ["main"]));
     const r = await runScreenCode("x", h.deps);

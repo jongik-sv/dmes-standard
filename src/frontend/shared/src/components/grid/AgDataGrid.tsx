@@ -412,6 +412,12 @@ function AgDataGridInner({
     loading,
     acceptValues: acceptScreenApply,
     mdm,
+    applyColumns: (state) => {
+      const handle = personalizeHandleRef.current;
+      if (!handle.enabled) return false;
+      handle.apply(state);
+      return true;
+    },
   });
   const onSelectionChangedWithCtx = useCallback(
     (event: SelectionChangedEvent) => {

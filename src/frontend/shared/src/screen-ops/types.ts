@@ -41,7 +41,19 @@ export interface ScreenColumn {
   options?: readonly ScreenOption[];
   /** MDM 컬럼 사전의 뜻. */
   meaning?: string;
+  /** 지금 정렬. 없으면 정렬하지 않은 열이다. */
+  sort?: "asc" | "desc";
 }
+
+export interface ScreenSort {
+  column: string;
+  dir: "asc" | "desc";
+}
+
+/** 옮긴 열이 놓일 자리. */
+export type ScreenColumnPlace = "first" | "last" | { before: string } | { after: string };
+
+export type ScreenArrangeResult = { ok: true } | { ok: false; reason: string };
 
 export type ScreenCellCheck =
   | { ok: true; before: unknown; after: unknown; columnLabel: string }
@@ -52,6 +64,7 @@ export interface ScreenGridHandle {
   gridId: string;
   title(): string;
   rowKey: string;
+  /** 지금 보이는 순서의 열. */
   columns(): ScreenColumn[];
   /** 지금 보이는 행의 복사본과 필터로 숨은 행 수. 고친 칸은 행의 `__edited` 에 열 키로 담긴다. */
   rows(): { rows: Record<string, unknown>[]; hidden: number };
@@ -66,6 +79,10 @@ export interface ScreenGridHandle {
   /** 사람이 고친 것과 같은 길로 값을 넣는다. 받지 않으면 false. */
   setCell(rowKey: string, column: string, value: unknown): boolean;
   getCell(rowKey: string, column: string): unknown;
+  /** 머리글을 눌러 정렬한 것과 같다. 앞이 먼저다. 빈 배열이면 정렬을 없앤다. 없으면 정렬을 바꿀 수 없는 목록이다. */
+  setSort?(sort: readonly ScreenSort[]): ScreenArrangeResult;
+  /** 머리글을 끌어 옮긴 것과 같다. 받은 순서로 붙여 놓는다. */
+  moveColumns?(columns: readonly string[], place: ScreenColumnPlace): ScreenArrangeResult;
 }
 
 export interface ScreenEntry {

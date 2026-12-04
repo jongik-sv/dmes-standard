@@ -1,10 +1,13 @@
 import type {
+  ScreenArrangeResult,
   ScreenCellChange,
+  ScreenColumnPlace,
   ScreenDescription,
   ScreenEntry,
   ScreenField,
   ScreenGridHandle,
   ScreenSearchHandle,
+  ScreenSort,
 } from "./types";
 
 /** `rows()` 로 넘기는 행 수 상한. */
@@ -34,6 +37,11 @@ export interface ScreenCommitResult {
   skipped: { gridId: string; rowKey: string; column: string; reason: string }[];
 }
 
+export interface ScreenArrangement {
+  columns: string[];
+  sort: ScreenSort[];
+}
+
 export interface ScreenSession {
   describe(): ScreenDescription | null;
   /** 대상 화면에서 저장 전에 고친 칸 수. */
@@ -42,6 +50,10 @@ export interface ScreenSession {
   search(): Promise<ScreenSearchResult>;
   /** 조회 중이면 끝난 뒤의 행을 준다. */
   rows(gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }>;
+  /** 목록을 정렬한다(빈 배열 = 정렬 없음). 지금 열 순서와 정렬을 돌려준다. */
+  sort(gridId: unknown, sort: unknown): Promise<ScreenArrangement>;
+  /** 열을 옮긴다. 지금 열 순서와 정렬을 돌려준다. */
+  moveColumns(gridId: unknown, columns: unknown, place: unknown): Promise<ScreenArrangement>;
   /** 값 넣기를 예약한다. `commit` 때 넣는다. */
   fillCell(gridId: unknown, rowKey: unknown, column: unknown, value: unknown): { reserved: number };
   pending(): number;
@@ -108,6 +120,18 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     const g = grids.get(String(id));
     if (!g) throw new Error(`없는 gridId 입니다: ${String(id)}. 쓸 수 있는 값: ${[...grids.keys()].join(", ")}`);
     return [String(id), g];
+  };
+
+  /** 정렬·열 이동 — 화면을 만질 수 있는지 보고, 안 되는 까닭과 쓸 수 있는 열을 알린다. */
+  const arrange = async (gridId: unknown, run: (g: ScreenGridHandle) => ScreenArrangeResult | undefined): Promise<ScreenArrangement> => {
+    guard();
+    if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 목록을 바꿀 수 없습니다.");
+    guard();
+    const [, g] = gridOf(gridId);
+    const r = run(g) ?? { ok: false, reason: "이 목록은 정렬과 열 순서를 바꿀 수 없습니다." };
+    const columns = g.columns();
+    if (!r.ok) throw new Error(`${r.reason} 지금 열: ${columns.map((c) => `${c.key}(${c.label})`).join(", ")}`);
+    return { columns: columns.map((c) => c.key), sort: columns.flatMap((c) => (c.sort ? [{ column: c.key, dir: c.sort }] : [])) };
   };
 
   /** 조건 키 → 그 칸을 가진 조회 영역. 앞 영역이 이긴다. */
@@ -271,6 +295,32 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const n = g.rowCount();
       if (n > SCREEN_ROWS_MAX) throw new Error(`행이 ${n}건이라 다룰 수 없습니다(최대 ${SCREEN_ROWS_MAX}건). 조건을 좁혀 조회하세요.`);
       return { ...g.rows(), limited: entry().limited };
+    },
+
+    async sort(gridId, sort) {
+      const list = isRecord(sort) ? [sort] : sort;
+      if (!Array.isArray(list)) throw new Error('sort(gridId, [{column: 열, dir: "asc" 또는 "desc"}]) 모양으로 부르세요. 정렬을 없애려면 [] 를 주세요.');
+      const wanted = list.map((s: unknown): ScreenSort => {
+        const dir = isRecord(s) ? (s.dir ?? "asc") : null;
+        if (!isRecord(s) || typeof s.column !== "string" || (dir !== "asc" && dir !== "desc")) throw new Error('정렬은 {column: 열, dir: "asc" 또는 "desc"} 로 적으세요.');
+        return { column: s.column, dir };
+      });
+      if (new Set(wanted.map((s) => s.column)).size !== wanted.length) throw new Error("같은 열을 두 번 적었습니다.");
+      return arrange(gridId, (g) => g.setSort?.(wanted));
+    },
+
+    async moveColumns(gridId, columns, place) {
+      const list: unknown = typeof columns === "string" ? [columns] : columns;
+      if (!Array.isArray(list) || list.length === 0 || !list.every((c): c is string => typeof c === "string")) throw new Error("옮길 열의 key 를 배열로 적으세요.");
+      if (new Set(list).size !== list.length) throw new Error("같은 열을 두 번 적었습니다.");
+      let to: ScreenColumnPlace;
+      if (place === "first" || place === "last") to = place;
+      else if (isRecord(place) && typeof place.before === "string") to = { before: place.before };
+      else if (isRecord(place) && typeof place.after === "string") to = { after: place.after };
+      else throw new Error('자리는 "first", "last", {before: 열}, {after: 열} 가운데 하나로 적으세요.');
+      const base = typeof to === "object" ? ("before" in to ? to.before : to.after) : null;
+      if (base !== null && list.includes(base)) throw new Error("옮기는 열을 기준으로 쓸 수 없습니다.");
+      return arrange(gridId, (g) => g.moveColumns?.(list, to));
     },
 
     fillCell(gridId, rowKey, column, value) {

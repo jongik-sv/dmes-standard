@@ -205,6 +205,38 @@ describe("AgDataGrid 등록", () => {
     expect(s.editedCount()).toBe(0);
   });
 
+  it("정렬하고 정렬을 없앤다. 바뀐 순서의 행과 정렬을 낸다", async () => {
+    await render(createElement(Grid));
+    const s = session();
+    expect(await during(() => s.sort("main", [{ column: "tp", dir: "asc" }, { column: "qty", dir: "desc" }]))).toEqual({
+      columns: ["name", "qty", "tp", "memo"],
+      sort: [{ column: "qty", dir: "desc" }, { column: "tp", dir: "asc" }],
+    });
+    expect((await s.rows()).rows.map((r) => r.id)).toEqual([3, 1, 2]);
+    expect(s.describe()?.grids[0].columns.map((c) => c.sort)).toEqual([undefined, "desc", "asc", undefined]);
+    expect((await during(() => s.sort("main", []))).sort).toEqual([]);
+    expect((await s.rows()).rows.map((r) => r.id)).toEqual([1, 2, 3]);
+    await expect(s.sort("main", [{ column: "secret" }])).rejects.toThrow("숨긴 열");
+    await expect(s.sort("main", [{ column: "qty", dir: "up" }])).rejects.toThrow("dir");
+    await render(createElement(Grid, { sortable: false }));
+    await expect(session().sort("main", [{ column: "qty" }])).rejects.toThrow("정렬할 수 없는");
+  });
+
+  it("열을 옮긴다. 번호 열은 넘지 않고 묶음은 가르지 않는다", async () => {
+    await render(createElement(Grid, { rowNumber: true, rowSelection: "multiple", selectable: true }));
+    const s = session();
+    const move = async (c: unknown, p: unknown) => (await during(() => s.moveColumns("main", c, p))).columns;
+    expect(await move("memo", "first")).toEqual(["memo", "name", "qty", "tp"]);
+    expect(await move(["name"], "last")).toEqual(["memo", "qty", "tp", "name"]);
+    expect(await move(["tp"], { before: "qty" })).toEqual(["memo", "tp", "qty", "name"]);
+    expect(await move(["name", "memo"], { after: "qty" })).toEqual(["tp", "qty", "name", "memo"]);
+    await expect(s.moveColumns("main", ["name"], { after: "tp" })).rejects.toThrow("묶인 열");
+    expect(s.describe()?.grids[0].columns.map((c) => c.key)).toEqual(["tp", "qty", "name", "memo"]);
+    await expect(s.moveColumns("main", ["name"], { after: "name" })).rejects.toThrow("기준");
+    await expect(s.moveColumns("main", ["없음"], "first")).rejects.toThrow("없는 열");
+    await expect(s.moveColumns("main", ["name"], "왼쪽")).rejects.toThrow("자리는");
+  });
+
   it("못 넣는 칸을 거절한다", async () => {
     await render(createElement(Grid));
     const s = session();
