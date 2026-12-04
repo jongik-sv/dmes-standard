@@ -434,6 +434,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             deps.onStatus?.(CARD_STALE_TEXT);
             throw new Error(`${CARD_STALE_TEXT}. 같은 단추를 다시 press 하면 바뀐 내용으로 확인 카드가 다시 뜹니다.`);
           }
+          // 카드를 다시 만드는 동안(행 읽기는 조회가 끝나기를 기다린다) 탭이 바뀌었을 수 있다 — 누르기 바로 앞에서 다시 본다.
+          if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };

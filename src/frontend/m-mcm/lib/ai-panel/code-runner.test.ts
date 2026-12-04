@@ -770,6 +770,21 @@ describe("단추 누르기", () => {
       expect(h.session.pressButton).not.toHaveBeenCalled();
     });
 
+    it("card_rebuild_tab_hidden_refused: 카드를 다시 만드는 사이(행 읽기 대기) 대상 탭이 가려지면 누르지 않는다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      let confirmed = false;
+      h.session.rows.mockImplementation(async () => {
+        // [확인] 뒤 다시 읽는 동안 사람이 다른 탭으로 간다.
+        if (confirmed) h.h.active = false;
+        return { rows: [{ id: "U1", __checked: true }], hidden: 0, limited: false };
+      });
+      h.deps.confirm = vi.fn(async () => ((confirmed = true), true));
+      const r = await runScreenCode("x", h.deps);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+      expect(r.content).toContain("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+    });
+
     it("card_unchanged_pressed: 그대로면 누른다", async () => {
       const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
       h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
