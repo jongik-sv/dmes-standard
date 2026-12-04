@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buttonKind } from "../../src/screen-ops/button-kind";
 
@@ -16,6 +18,21 @@ describe("buttonKind", () => {
     ["적용", { source: "body" }, "confirm"], ["분해", { source: "body" }, "confirm"], ["상세에 적용", { source: "body" }, "confirm"],
     ["분해", { source: "body", aiPress: "direct" }, "direct"], ["엑셀", { source: "body", action: "search" }, "confirm"],
   ] as const)("buttonKind(%s, %j) = %s", (label, opts, want) => {
+    expect(buttonKind(label, opts)).toBe(want);
+  });
+});
+
+// 도움말 생성기(scripts/help)와 같은 표를 쓴다 — 두 쪽 규칙이 어긋나면 어느 한쪽이 깨진다.
+describe("buttonKind: scripts/help 와 공유하는 표", () => {
+  const table = JSON.parse(
+    readFileSync(resolve(__dirname, "../../../../../scripts/help/fixtures/button-kind.json"), "utf8"),
+  ) as { label: string; opts: Parameters<typeof buttonKind>[1]; kind: string }[];
+
+  it("표가 비어 있지 않다", () => {
+    expect(table.length).toBeGreaterThan(20);
+  });
+
+  it.each(table.map((r) => [r.label, r.opts, r.kind] as const))("buttonKind(%s, %j) = %s", (label, opts, want) => {
     expect(buttonKind(label, opts)).toBe(want);
   });
 });

@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { buildHelp } from './build-help.mjs';
+import { kindOf } from './lib/button-scan.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./build-help.mjs', import.meta.url));
 const FE = 'src/frontend';
@@ -265,7 +266,7 @@ test('<Button>{상수} 글</Button> 은 상수를 풀어 쓴다', (t) => {
   const page = 'const PH = "***";\nexport default function P() { return <Button size="mini">{PH} 용어 등록</Button>; }\n';
   const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
   buildHelp({ root });
-  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: \*\*\* 용어 등록\n/);
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: \*\*\* 용어 등록\(확인\)\n/);
 });
 
 test('단추가 너무 많으면 낱말·다음 화면 다음에 뒤에서부터 뺀다', (t) => {
@@ -276,4 +277,64 @@ test('단추가 너무 많으면 낱말·다음 화면 다음에 뒤에서부터
   const text = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
   assert.match(text, /\n단추: 단추 이름 0\(확인\) · 단추 이름 1\(확인\)[^\n]* · 외 \d+개\n/);
   assert.ok(r.warns.some((w) => /단추 \d+개/.test(w)));
+});
+
+const PLACE_PAGE = [
+  'export default function P() {',
+  '  return (',
+  '    <>',
+  '      <GridPanel',
+  '        title="사용자 목록"',
+  '        right={<Badge title={err} />}',
+  '      />',
+  '      <GridPanel title="보유 역할그룹" onX={() => a > b} />',
+  '      <GridPanel title={dyn} />',
+  '      <GridPanel title="사용자 목록" />',
+  '      <Modal opened title="사용자 상세"><ModalBody title="안 센다" /></Modal>',
+  '    </>',
+  '  );',
+  '}',
+].join('\n');
+
+test('card_has_place_line: 목록·입력 줄이 단추 줄 앞에 선다(글자 title 만, 중복 없이)', (t) => {
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: `${BUTTON_PAGE}\n${PLACE_PAGE}` });
+  buildHelp({ root });
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n');
+  const at = card.indexOf('절:');
+  assert.equal(card[at - 2], '목록·입력: 사용자 목록 · 보유 역할그룹 · 사용자 상세');
+  assert.match(card[at - 1], /^단추: /);
+});
+
+test('place_line_kept_before_buttons: 넘치면 단추가 먼저 빠지고 목록·입력 줄은 남는다', (t) => {
+  const buttons = Array.from({ length: 60 }, (_, i) => `<Button>단추 이름 ${i}</Button>`).join('');
+  const page = `export default function P() { return <>${buttons}<GridPanel title="사용자 목록" /><GridPanel title="보유 역할그룹" /></>; }\n`;
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  const r = buildHelp({ root });
+  const text = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.match(text, /\n목록·입력: 사용자 목록 · 보유 역할그룹\n/);
+  assert.match(text, /\n단추: [^\n]* · 외 \d+개\n/);
+  assert.ok(!r.warns.some((w) => w.includes('목록·입력')));
+});
+
+test('place_line_trimmed_last: 목록 이름이 너무 많으면 뒤에서부터 「외 N개」', (t) => {
+  const grids = Array.from({ length: 150 }, (_, i) => `<GridPanel title="목록 이름 ${i}" />`).join('');
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: `export default function P() { return <>${grids}</>; }\n` });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n목록·입력: 목록 이름 0 · [^\n]* · 외 \d+개\n/);
+  assert.ok(r.warns.some((w) => /목록·입력 \d+개/.test(w)));
+});
+
+test('body_button_kind_matches_ts: 같은 표(fixtures/button-kind.json)를 TS 시험과 나눠 쓴다', () => {
+  const table = JSON.parse(fs.readFileSync(new URL('./fixtures/button-kind.json', import.meta.url), 'utf8'));
+  const words = JSON.parse(fs.readFileSync(new URL('../../src/frontend/shared/src/screen-ops/button-words.json', import.meta.url), 'utf8'));
+  assert.ok(table.length > 20);
+  for (const { label, opts, kind } of table) assert.equal(kindOf(label, opts, words), kind, `${label} ${JSON.stringify(opts)}`);
+});
+
+test('본문 <Button> 은 읽기 이름만 바로, 나머지는 확인 — 머리 배열 단추는 기존 규칙', (t) => {
+  const page = 'export default function P() { const b = [{ label: "신규", onClick: a }]; return <><Button>조회</Button><Button>추가</Button><Button aiPress="direct">분해</Button></>; }\n';
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  buildHelp({ root });
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: 신규 · 조회 · 추가\(확인\) · 분해\n/);
 });
