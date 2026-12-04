@@ -1,6 +1,6 @@
 /** 화면 조작 등록소의 모양 — 조회 조건 영역과 그리드가 자기를 올리고, 도우미(AI 채팅창 등)가 읽고 부른다. */
 
-import type { AiPress } from "./button-kind";
+import type { AiPress, ButtonSource } from "./button-kind";
 import type { ScreenMessageType } from "./message-bus";
 
 export interface ScreenOption {
@@ -165,6 +165,8 @@ export interface ScreenAction {
   /** 놓인 자리의 제목(대화 상자·GridPanel·ContentPanel). 없으면 "". */
   place: string;
   kind: AiPress;
+  /** 본문 단추(공통 Button)면 "body". 없으면 화면·목록 머리 단추. */
+  source?: ButtonSource;
   /** 새로 쓰기를 시작할 뿐 저장하지 않는 단추인가([신규]·[추가]). */
   startsNew: boolean;
   /** 그리드 행 안의 단추면 그 행의 키(ag-row 의 row-id). */
@@ -195,6 +197,8 @@ export interface ScreenFormOps {
   markClean?(): void;
   /** 폼이 놓인 자리(대화 상자·GridPanel·ContentPanel) 요소. 누른 단추가 이 폼의 것인지 볼 때 쓴다. */
   box?(): HTMLElement | null;
+  /** 칸이 모두 목록 머리(제목 줄)에 놓였는가 — 목록을 거르거나 보는 도구라 건이 아니다. */
+  toolbar?(): boolean;
   /** 값을 넣을 때 열려 있어도 되는 대화 상자 수. 없으면 대화 상자 폼은 1, 아니면 0. */
   layers?(): number;
   fieldType(column: string): string;
@@ -276,6 +280,8 @@ export interface ScreenFormDescription {
   canNew: boolean;
   /** 연 뒤에 고친 것이 있는가(있을 수 있으면 true). */
   edited?: boolean;
+  /** 목록 머리에 놓인 도구 칸뿐이다(목록 거르기·보기) — 건이 아니다. */
+  toolbar?: boolean;
   fields: (Omit<ScreenColumn, "type"> & { value: string; type: string })[];
 }
 

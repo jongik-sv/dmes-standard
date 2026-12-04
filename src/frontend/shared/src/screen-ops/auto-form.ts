@@ -24,6 +24,8 @@ export interface ScreenControlHandle {
 /** 이 안의 입력은 폼이 아니다 — 조회 영역과 그리드는 따로 올라온다. */
 const SKIP = ".search-area, .ag-root-wrapper, .ag-popup";
 const DIALOG = '[aria-modal="true"]';
+/** 목록 패널의 머리(제목 줄) — 여기 놓인 칸은 목록을 거르거나 보는 도구다. */
+const LIST_HEAD = ".grid-panel-header";
 const CONTAINER = `${DIALOG}, .grid-panel, .content-panel`;
 const LABEL_TEXT_MAX = 60;
 const SECTION_MAX = 30;
@@ -150,13 +152,41 @@ function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElem
   });
 }
 
-/** 자리의 제목 글. 대화 상자는 이름이 없어도 「대화 상자」, 다른 자리는 제목이 없으면 "". */
+/** 자리 제목으로 보는 요소. */
+const TITLE = ".grid-panel-title-text, h1, h2, h3, h4";
+/** 여기에 닿으면 앞에 제목 글이 없었던 것이다 — 입력·단추·표·묶음이 먼저 나왔다. */
+const CONTENT = "input, textarea, select, button, table, label, .form-group, [role]";
+
+/**
+ * 자리 맨 앞의 굵은 짧은 글(「<p style="font-weight:600">컬럼 상세</p>」) — 자리의 첫 글이 그것일 때만 제목이다.
+ * 안에 든 다른 자리와 조회 영역·그리드는 건너뛴다. 입력·단추·표가 먼저 나오거나 첫 글이 굵지 않으면 "".
+ */
+function leadTitle(box: HTMLElement): string {
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (n) => ((n as HTMLElement).matches(`${CONTAINER}, ${SKIP}`) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  for (let n = walk.nextNode() as HTMLElement | null; n; n = walk.nextNode() as HTMLElement | null) {
+    if (n.matches(CONTENT)) return "";
+    const own = Array.from(n.childNodes).some((c) => c.nodeType === Node.TEXT_NODE && (c.textContent ?? "").trim() !== "");
+    if (!own) continue;
+    const text = clean(n.textContent);
+    const bold = /^(H[5-6]|LEGEND|STRONG|B)$/.test(n.tagName) || Number(getComputedStyle(n).fontWeight) >= 600;
+    return bold && n.children.length === 0 && text.length <= SECTION_MAX ? text : "";
+  }
+  return "";
+}
+
+/**
+ * 자리의 제목 글. 대화 상자는 이름이 없어도 「대화 상자」, 다른 자리는 제목이 없으면 "".
+ * 자리 안에 든 목록 패널의 제목은 그 목록의 것이다 — 빌리지 않는다(#6: 「컬럼 상세」 칸이 「시스템별 실제 필드명」 아래에 적힘).
+ */
 function boxTitle(box: HTMLElement): string {
   if (box.matches(DIALOG)) {
     const by = box.getAttribute("aria-labelledby");
     return (by && textOf(by)) || clean(box.getAttribute("aria-label")) || "대화 상자";
   }
-  return clean(box.querySelector(".grid-panel-title-text, h1, h2, h3, h4")?.textContent);
+  const heading = Array.from(box.querySelectorAll<HTMLElement>(TITLE)).find((t) => t.closest(CONTAINER) === box);
+  return heading ? clean(heading.textContent) : leadTitle(box);
 }
 
 function titleOf(box: HTMLElement): string {
@@ -277,6 +307,10 @@ export function createControlSet(): ScreenControlSet {
         touched: () => box.isConnected && touched.has(box),
         markClean: () => void touched.delete(box),
         box: () => box,
+        toolbar: () => {
+          const list = fieldsOf(box);
+          return list.length > 0 && list.every((f) => f.el.closest(LIST_HEAD) !== null);
+        },
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
         fieldType: (column) => find(column)?.handle.type() ?? "text",
       },

@@ -1,7 +1,7 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenGridDescription, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
-import { cardValue, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
+import { cardValue, isAutoFormKey, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
 
 /** 이보다 많이 바꾸면 먼저 묻는다. */
@@ -226,8 +226,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   };
 
   /**
-   * 확인 카드 글. 폼은 단추와 같은 자리의 폼. 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를
-   * 폼 이름·건 키와 함께 싣는다. 자리가 있는데 같은 자리의 폼이 없으면 고친 폼(AI 가 넣은 칸 포함)만.
+   * 확인 카드 글. 카드는 단추가 일하는 것만 싣는다. 폼은 단추와 같은 자리의 폼.
+   * 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를 폼 이름·건 키와 함께 싣는다.
+   * 이때 목록 머리의 도구 칸(목록 거르기·보기)과 값이 하나도 없는 자동 폼은 건이 아니라 뺀다(#17·#35).
+   * 자리 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
    */
@@ -238,8 +240,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const allForms = d?.forms ?? [];
     const placeForms = samePlace(allForms);
     const touchedForm = (f: (typeof allForms)[number]) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`));
-    const formHeads = placeForms.length === 0 && !b.place;
-    const forms = placeForms.length > 0 ? placeForms : formHeads ? allForms.filter((f) => f.key !== null || touchedForm(f)) : allForms.filter(touchedForm);
+    const formHeads = placeForms.length === 0 && !b.place && b.source !== "body";
+    const openRecord = (f: (typeof allForms)[number]) =>
+      f.key !== null && !f.toolbar && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
+    const forms = placeForms.length > 0 ? placeForms : formHeads ? allForms.filter((f) => openRecord(f) || touchedForm(f)) : allForms.filter(touchedForm);
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
     for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {

@@ -61,6 +61,8 @@ export function cardValue(raw: unknown, options?: readonly ScreenOption[]): stri
  */
 /** 자동 폼의 키(「입력」「입력#2」)는 사람에게 뜻이 없어 싣지 않는다. */
 const AUTO_FORM_KEY = /^입력(#\d+)?$/;
+/** 공통 입력 부품이 스스로 만든 폼의 키인가 — 화면이 건 이름을 준 폼이 아니다. */
+export const isAutoFormKey = (key: string | null): boolean => key !== null && AUTO_FORM_KEY.test(key);
 
 /** 폼 머리 줄 — 「- 입력 폼 「용어 상세」 (건 T001)」. 새로 쓰는 건은 「(신규)」. */
 function formHead(f: ScreenFormDescription): string {

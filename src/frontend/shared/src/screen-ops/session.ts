@@ -438,6 +438,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
               key,
               canNew: g.form.canNew(),
               ...(g.editedCount() > 0 || g.form.touched?.() ? { edited: true } : {}),
+              ...(g.form.toolbar?.() ? { toolbar: true } : {}),
               fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) })),
             },
           ];

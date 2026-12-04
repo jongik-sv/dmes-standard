@@ -548,6 +548,35 @@ describe("단추 누르기", () => {
     expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
   });
 
+  it("header_press_skips_list_tools_and_empty_auto_forms: 머리 단추도 목록 머리 도구 칸과 값 없는 자동 폼은 싣지 않는다(#17·#35)", async () => {
+    const menu: ScreenDescription = {
+      ...detail,
+      forms: [
+        // 목록 머리의 「놓인 것도 보기」 — 목록 도구라 [저장] 이 쓰지 않는다.
+        { gridId: "form", title: "놓지 않은 것", key: "입력", canNew: false, toolbar: true, fields: [{ key: "show", label: "놓인 것도 보기", editable: true, value: "N", type: "select", options: [{ value: "Y", label: "예" }, { value: "N", label: "아니요" }] }] },
+        // 고르고 [넣기] 한 뒤 빈 고르기 칸.
+        { gridId: "form#2", title: "팀 표준 역할 그룹", key: "입력", canNew: false, fields: [{ key: "pick", label: "그룹 고르기", editable: true, value: "", type: "select" }] },
+        { gridId: "form#3", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "parent", label: "상위 폴더", editable: true, value: "dma", type: "text" }] },
+      ],
+    };
+    const h = harness(async (call) => call("press", ["저장"]), { describe: menu, buttons: [button("저장", "confirm")] });
+    h.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("메뉴 관리 › [저장]\n- 입력 폼 「상세 정보」\n· 상위 폴더: dma");
+  });
+
+  it("body_press_without_place_lists_touched_only: 자리 없는 본문 단추(셔틀)는 넓히지 않는다 — 고친 폼만(#34)", async () => {
+    const role: ScreenDescription = {
+      ...detail,
+      forms: [{ gridId: "form", title: "전체 역할", key: "입력", canNew: false, fields: [{ key: "f", label: "ROLE_ID 거르기", editable: true, value: "LOG", type: "text" }] }],
+    };
+    const shuttle: ScreenAction = { ...button("선택 역할 빼기", "confirm"), source: "body" };
+    const h = harness(async (call) => call("press", ["선택 역할 빼기"]), { describe: role, buttons: [shuttle] });
+    h.deps.screenTitle = () => "역할 그룹 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("역할 그룹 관리 › [선택 역할 빼기]");
+  });
+
   describe("목록 변경", () => {
     const list: ScreenDescription = {
       ...detail,

@@ -5,9 +5,9 @@ import { act, createElement as h, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Checkbox, ComboBox, DatePicker, FormGroup, Input, MultiSelectComboBox, Radio, Select, Textarea } from "../../src/components/form";
+import { Button, Checkbox, ComboBox, DatePicker, FormGroup, Input, MultiSelectComboBox, Radio, Select, Textarea } from "../../src/components/form";
 import { GridPanel } from "../../src/components/grid";
-import { PageLayout } from "../../src/layout";
+import { ContentPanel, PageLayout } from "../../src/layout";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { ScreenFillOff, createScreenSession, screenOpsStore } from "../../src/screen-ops";
 import { isNewButtonLabel } from "../../src/screen-ops/useScreenActions";
@@ -292,6 +292,68 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     await act(async () => void (c = s.commit()));
     expect(c.skipped).toEqual([]);
     expect(values(s)).toEqual({ 구분: "b" });
+  });
+});
+
+describe("폼 제목과 자리 — 그 폼이 놓인 자리의 제목만 쓴다(#6·#17)", () => {
+  /** 컬럼 사전처럼 내용 패널 안에 목록 패널이 든 화면. */
+  function Nested() {
+    return h(
+      PageLayout,
+      { title: "사전", buttons: [] } as never,
+      h(
+        ContentPanel,
+        null,
+        h("p", { style: { fontWeight: 600 } }, "이름 만들기"),
+        h(Input, { "aria-label": "논리명", value: "설비", onChange: () => {} }),
+        h(GridPanel, { title: "분해 토큰" } as never, h("div", null, "표")),
+      ),
+      h(
+        ContentPanel,
+        null,
+        h(Input, { "aria-label": "물리명", value: "EQP", onChange: () => {} }),
+        h(Button, { onClick: () => {} }, "찾기"),
+        h(GridPanel, { title: "실제 필드명" } as never, h("div", null, "표")),
+      ),
+      h(
+        GridPanel,
+        { title: "놓지 않은 것", titleExtra: h(Checkbox, { label: "놓인 것도 보기", checked: false, onChange: () => {} }) } as never,
+        h("div", null, "표"),
+      ),
+    );
+  }
+  let root2: Root;
+  let box2: HTMLDivElement;
+  beforeEach(async () => {
+    box2 = document.createElement("div");
+    document.body.appendChild(box2);
+    root2 = createRoot(box2);
+    await act(async () =>
+      root2.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "mdm:y", serviceId: "", tabId: "t8" } }, h(Nested)))),
+    );
+  });
+  afterEach(async () => {
+    await act(async () => root2.unmount());
+    box2.remove();
+  });
+  const describeT8 = () => createScreenSession(() => screenOpsStore.get("t8")).describe();
+
+  it("own_title: 안에 든 목록의 제목을 빌리지 않는다 — 자리의 굵은 제목 글, 없으면 「입력」", () => {
+    const forms = describeT8()?.forms ?? [];
+    expect(forms.map((f) => [f.title, f.fields.map((c) => c.key)])).toEqual([
+      ["이름 만들기", ["논리명"]],
+      ["입력", ["물리명"]],
+      ["놓지 않은 것", ["놓인 것도 보기"]],
+    ]);
+    // 단추 자리도 같은 규칙 — 제목 없는 자리의 단추는 이웃 목록 이름을 받지 않는다.
+    expect(describeT8()?.buttons.find((b) => b.label === "찾기")?.place).toBe("");
+    // 본문 단추는 놓인 곳을 알린다 — 자리 없는 본문 단추의 카드는 열린 폼 전부로 넓히지 않는다(#34).
+    expect(createScreenSession(() => screenOpsStore.get("t8")).findButton("찾기").source).toBe("body");
+  });
+
+  it("list_toolbar: 목록 머리(제목 줄)에만 놓인 칸은 건이 아니라 목록 도구라고 알린다", () => {
+    const forms = describeT8()?.forms ?? [];
+    expect(forms.map((f) => f.toolbar ?? false)).toEqual([false, false, true]);
   });
 });
 
