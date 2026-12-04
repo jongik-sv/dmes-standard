@@ -878,6 +878,53 @@ describe("단추 누르기", () => {
       }
     });
 
+    /**
+     * G9 + R-1 차례(재검토 7) — 정한 동작:
+     * 1) AI 만 넣은 폼에 [역할그룹등록] 이 성공하면 폼은 깨끗해지고(aiOnly markClean) ● 는 남는다 — ● 는 저장 단추만 지운다.
+     *    그래서 뒤의 [저장] 카드에는 그 칸이 ● 로 실려 사람이 AI 값을 본다.
+     * 2) 그 뒤 결과를 모르는 [저장] 은 단추를 기억하고, 깨끗하게 읽히는 자동 폼의 ● 를 지운다.
+     * 3) 바뀐 것 없이 [저장] 을 또 누르면 카드에 경고가 붙는다.
+     */
+    it("register_then_unknown_save: AI 만 넣은 폼 → [역할그룹등록] 성공 → 결과 모르는 [저장] → 다시 [저장] 의 ● 와 경고(재검토 7)", async () => {
+      let edited = false;
+      const steps = [
+        async (call: RunInSandboxOptions["call"]) => (await call("fillCell", ["form", "입력", "표기", "새 용어"]), call("press", ["역할그룹등록"])),
+        async (call: RunInSandboxOptions["call"]) => call("press", ["저장"]),
+        async (call: RunInSandboxOptions["call"]) => call("press", ["저장"]),
+      ];
+      let run = 0;
+      const h = harness(async (call) => steps[run++](call), { buttons: [button("저장", "confirm"), button("역할그룹등록", "confirm", "용어 상세")] });
+      h.session.describe.mockImplementation(() => term(edited));
+      h.session.gridChanges.mockImplementation(() => zero);
+      h.session.rows.mockImplementation(async () => ({ rows: [{ TERM_ID: "T1", TERM_NM: "시험로" }], hidden: 0, limited: false }));
+      h.deps.saved = new Map();
+      const commit = h.session.commit.getMockImplementation();
+      h.session.commit.mockImplementation(() => {
+        const out = commit?.() ?? { applied: [], skipped: [] };
+        edited = true;
+        return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "입력", column: "표기" })) };
+      });
+      // 세션 규칙 흉내 — aiOnly 여도 사람 손이 없으면 깨끗해진다.
+      h.session.markClean.mockImplementation(() => void ((edited = false), h.setEdited(0)));
+      const ok = { pressed: true as const, messages: [{ type: "info" as const, text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] };
+      const silent = { pressed: true as const, messages: [], waited: 10_000, forms: [], grids: [] };
+      h.session.pressButton.mockImplementationOnce(async () => ok).mockImplementation(async () => silent);
+      await runScreenCode("x", h.deps);
+      expect(h.session.markClean).toHaveBeenCalledWith(expect.objectContaining({ label: "역할그룹등록" }), { aiOnly: true });
+      expect(edited).toBe(false);
+      expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(true);
+      expect(h.deps.saved?.get("t1")?.size ?? 0).toBe(0);
+      await runScreenCode("y", h.deps);
+      // 뒤 [저장] 카드에는 AI 가 넣은 칸이 ● 로 실렸다.
+      expect(confirmText(h, 1)).toContain("●");
+      expect(warned(h, 1)).toBe(false);
+      expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(false);
+      expect(h.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+      h.deps.turn = newTurnState();
+      await runScreenCode("z", h.deps);
+      expect(warned(h, 2)).toBe(true);
+    });
+
     it("ai_fill_after_save_no_warning: 저장 뒤 AI 가 칸을 넣으면 경고가 없다 — 저장 전 ● 는 저장되면 지운다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
