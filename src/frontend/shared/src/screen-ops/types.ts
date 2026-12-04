@@ -308,6 +308,11 @@ export interface ScreenPressResult {
   grids: { gridId: string; count: number }[];
   /** 누른 뒤 열려 있는 맨 위 대화 상자의 제목. 이때 buttons() 에는 그 안의 단추만 나온다. 없으면 열린 창이 없다. */
   dialog?: string;
+  /**
+   * 누른 뒤 단추와 같은 자리(대화 상자·그리드 패널·내용 패널)에 새로 뜬 오류 알림 글(role="alert", 빨간 Mantine Alert). 누르기 전에 있던 글·안내 표지·창과 똑같은 글은 뺀다.
+   * messages 에는 섞지 않는다 — 성공 글과 함께 오면 성공이 이기므로 오류로 칠지는 부른 쪽이 정한다. 없으면 없다.
+   */
+  alerts?: string[];
 }
 
 export interface ScreenDescription {

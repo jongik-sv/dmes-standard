@@ -516,14 +516,19 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
-        const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
+        const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
         reshaped = true;
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
-        const saved = pressSaved(out.messages);
-        const failed = out.messages.some((m) => m.type === "error" || m.type === "warning");
+        const { alerts = [], ...pressResult } = pressedOut;
+        const saved = pressSaved(pressResult.messages);
+        // 같은 자리에 새로 뜬 오류 글 — 성공 글이 있으면 성공이 이겨 알림 줄로만 적고, 없으면 오류 글로 AI 에게 보인다(13f 수정 2c).
+        const out = saved || alerts.length === 0 ? pressResult : { ...pressResult, messages: [...pressResult.messages, ...alerts.map((text) => ({ type: "error" as const, text }))] };
+        if (saved && alerts.length > 0) note.push(`[${button.label}] 뒤 같은 자리에 알림 글이 있었지만 성공 글이 있어 오류로 보지 않았습니다: ${alerts.join(" / ")}`);
+        // 「저장」 단추는 자리 오류 글만으로는 실패로 단정하지 않는다 — 저장됐는지 모른다고 보고 다시 누르지 않게 한다(13f 수정 2d, 13d).
+        const failed = pressResult.messages.some((m) => m.type === "error" || m.type === "warning") || (alerts.length > 0 && !saved && !button.label.includes("저장"));
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && saved) session.markClean(at);

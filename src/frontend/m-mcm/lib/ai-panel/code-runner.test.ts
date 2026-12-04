@@ -1139,6 +1139,44 @@ describe("단추 누르기", () => {
     expect(r.content).not.toContain("막힘");
   });
 
+  it("place_alert_success_wins: 성공 글과 자리 알림이 함께 오면 저장 성공이고, 알림은 오류가 아니라 알림 줄로만 적는다(13f 수정 2c)", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["form", "신규", "logical", "1"]);
+      return call("press", ["저장"]);
+    });
+    h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), { pressed: true, messages: [{ type: "success", text: "저장했습니다" }], alerts: ["직전 버전과 겹칩니다"], waited: 30, forms: [], grids: [] }));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    const value = JSON.parse(r.content.split("\n")[0]) as { messages: { type: string }[]; alerts?: unknown };
+    expect(value.messages).toEqual([{ type: "success", text: "저장했습니다" }]);
+    expect(value.alerts).toBeUndefined();
+    // 성공으로 본다 — 「완료 글을 알아보지 못했습니다」 도, 폼을 깨끗이 하지 않는 일도 없다.
+    expect(r.content).not.toContain("완료 글을 알아보지 못했습니다");
+    expect(h.session.markClean).toHaveBeenCalledTimes(1);
+    expect(r.content).toContain("[저장] 뒤 같은 자리에 알림 글이 있었지만 성공 글이 있어 오류로 보지 않았습니다: 직전 버전과 겹칩니다");
+  });
+
+  it("place_alert_only_failure: 성공 글이 없고 자리 오류 글만 있으면 오류 글로 보인다. 「저장」 단추는 다시 누르지 말라는 줄을 둔다(13f 수정 2d)", async () => {
+    const pressWith = (h: ReturnType<typeof harness>) =>
+      h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), { pressed: true, messages: [], alerts: ["적용 시작 일시를 입력하세요"], waited: 400, forms: [], grids: [] }));
+    const save = harness(async (call) => {
+      await call("fillCell", ["form", "신규", "logical", "1"]);
+      return call("press", ["저장"]);
+    });
+    pressWith(save);
+    const r = await runScreenCode("x", save.deps);
+    const value = JSON.parse(r.content.split("\n")[0]) as { messages: { type: string; text: string }[] };
+    expect(value.messages).toEqual([{ type: "error", text: "적용 시작 일시를 입력하세요" }]);
+    expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요.");
+    expect(r.content).toContain("칸 1개를 넣은 뒤 [저장] 을 눌렀습니다(완료 글 없음).");
+    // 저장 단추가 아니면 오류 글뿐이다 — 「됐을 수도 있음」 이라 하지 않는다.
+    const check = harness(async (call) => call("press", ["검사"]), { buttons: [button("검사", "confirm", "확정 폼")] });
+    pressWith(check);
+    const rc = await runScreenCode("x", check.deps);
+    expect(JSON.parse(rc.content.split("\n")[0]).messages).toEqual([{ type: "error", text: "적용 시작 일시를 입력하세요" }]);
+    expect(rc.content).not.toContain("완료 글을 알아보지 못했습니다");
+  });
+
   it("unknown_done_no_unsaved_line: 넣고 누른 [저장] 의 완료 글이 없으면 「저장 안 됨」 대신 눌렀다고만 적는다(13e W5, Haiku-2 #10)", async () => {
     const h = harness(async (call) => {
       await call("fillCell", ["form", "신규", "logical", "1"]);

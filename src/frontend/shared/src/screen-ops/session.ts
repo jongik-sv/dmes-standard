@@ -61,6 +61,8 @@ const PLACE_ALERTS_MAX = 5;
 const PLACE_ALERT_TEXT_MAX = 300;
 /** 빨간 색 이름 — Mantine Alert 는 색과 상관없이 role="alert" 라 색으로 오류만 고른다. */
 const RED_COLOR = /red|danger|error/i;
+/** 오류가 아닌 알림의 표지 — data-kind 값, data-testid·class 의 낱말(cron-mode-notice, …-count-warning, pb-notice). */
+const NON_ERROR_MARK = /(?:^|[-_\s])(?:notice|info|warning|warn|success|hint)(?:$|[-_\s])/i;
 
 export type ScreenSearchState = "완료" | "변화 없음" | "시간 초과";
 
@@ -205,20 +207,33 @@ function spacedText(el: HTMLElement): string {
 }
 
 /**
- * 자리 안에 보이는 오류 알림 — role="alert" 요소(입력 칸 오류 글·화면 오류 띠). 요소 → 글.
- * Mantine Alert 는 빨간 색만 — 초록·파랑 알림은 오류가 아니다. 알림 안의 알림은 바깥 것 하나로 본다.
+ * role="alert" 요소가 오류 글인가.
+ * - Mantine Alert 는 색과 상관없이 role="alert" 다 — 빨간(red·danger·error) 색만 오류다.
+ * - 안내 상자(NoticeBox, data-tone)는 danger 만 오류다.
+ * - data-kind 가 error·danger 면 오류, notice 등 안내 낱말이면 아니다.
+ * - data-testid·class 에 notice·warning 같은 안내 표지가 있으면 아니다. 그 밖의 role="alert" 는 오류로 본다.
  */
-function placeAlerts(box: HTMLElement | null): Map<HTMLElement, string> {
-  const out = new Map<HTMLElement, string>();
-  if (!box?.isConnected) return out;
+function isErrorAlert(el: HTMLElement): boolean {
+  if (el.matches(".mantine-Alert-root")) return RED_COLOR.test(el.getAttribute("style") ?? "");
+  const tone = el.getAttribute("data-tone");
+  if (tone !== null) return tone === "danger";
+  const kind = el.getAttribute("data-kind");
+  if (kind === "error" || kind === "danger") return true;
+  if (kind !== null && NON_ERROR_MARK.test(kind)) return false;
+  return !NON_ERROR_MARK.test(el.getAttribute("data-testid") ?? "") && !NON_ERROR_MARK.test(el.getAttribute("class") ?? "");
+}
+
+/** 자리 안에 보이는 오류 알림 글(입력 칸 오류 글·화면 오류 띠). 알림 안의 알림은 바깥 것 하나로 본다. 같은 글은 한 번. */
+function placeAlerts(box: HTMLElement | null): string[] {
+  const out = new Set<string>();
+  if (!box?.isConnected) return [];
   const all = Array.from(box.querySelectorAll<HTMLElement>('[role="alert"]')).filter(isVisible);
   for (const el of all) {
-    if (all.some((o) => o !== el && o.contains(el))) continue;
-    if (el.matches(".mantine-Alert-root") && !RED_COLOR.test(el.getAttribute("style") ?? "")) continue;
+    if (all.some((o) => o !== el && o.contains(el)) || !isErrorAlert(el)) continue;
     const text = spacedText(el);
-    if (text) out.set(el, text.length > PLACE_ALERT_TEXT_MAX ? `${text.slice(0, PLACE_ALERT_TEXT_MAX)}…` : text);
+    if (text) out.add(text.length > PLACE_ALERT_TEXT_MAX ? `${text.slice(0, PLACE_ALERT_TEXT_MAX)}…` : text);
   }
-  return out;
+  return [...out];
 }
 
 /** 새로 쓰기 단추라도 확인이 필요한 단추는 newForm·addRow 가 누르지 않는다. */
@@ -966,7 +981,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         // 단추가 놓인 자리와 그 자리에 이미 있던 알림 — 누른 뒤 새로 뜬 오류 글만 결과에 싣는다. 대화 상자가 닫혀도 자리는 먼저 잡아 둔다.
         const buttonEl = button.el();
         const box = buttonEl ? placeBox(buttonEl) : null;
-        const alertsBefore = placeAlerts(box);
+        // 글로 견준다 — 같은 글이 다시 그려져도(요소가 바뀌어도) 누르기 전에 있던 글이다(13f 수정 2a).
+        const alertsBefore = new Set(placeAlerts(box));
+        const newAlerts = () => placeAlerts(box).filter((text) => !alertsBefore.has(text));
         // 버스는 실제 시계로 본다. 누르기 전에 들어야 처리 함수가 바로 띄운 확인 창도 잡는다.
         const listener = screenMessages.listen({ confirm: confirmed, until: Date.now() + PRESS_WAIT_MS, stillValid, tabId });
         try {
@@ -1013,14 +1030,12 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           }
           const messages: ScreenPressResult["messages"] = listener.take().map((m) => ({ type: m.type, text: m.text, ...(m.answered ? { answered: m.answered } : {}) }));
           if (failure !== null) messages.push({ type: "error", text: `화면 처리 중 오류: ${failure}` });
-          // 같은 자리에 새로 뜨거나 바뀐 오류 글(「적용 시작 일시를 입력하세요」) — 창·토스트로 이미 온 똑같은 글은 두 번 싣지 않는다(13f A3).
+          // 같은 자리에 새로 뜬 오류 글(「적용 시작 일시를 입력하세요」) — 창·토스트로 이미 온 똑같은 글은 빼고 alerts 로 따로 준다(13f A3).
+          // 오류로 칠지는 부른 쪽이 정한다 — 성공 글이 있으면 성공이 이긴다(13f 수정 2c).
           const told = new Set(messages.map((m) => m.text.replace(/\s+/g, " ").trim()));
-          const shown = [...placeAlerts(box)]
-            .filter(([el, text]) => alertsBefore.get(el) !== text && !told.has(text))
-            .slice(0, PLACE_ALERTS_MAX);
-          for (const [, text] of shown) messages.push({ type: "error", text });
+          const alerts = newAlerts().filter((text) => !told.has(text)).slice(0, PLACE_ALERTS_MAX);
           const dialog = topDialogTitle();
-          return { pressed: true, messages, waited: now() - startedAt, ...places(), ...(dialog === null ? {} : { dialog }) };
+          return { pressed: true, messages, waited: now() - startedAt, ...places(), ...(dialog === null ? {} : { dialog }), ...(alerts.length > 0 ? { alerts } : {}) };
         } finally {
           listener.stop();
         }
