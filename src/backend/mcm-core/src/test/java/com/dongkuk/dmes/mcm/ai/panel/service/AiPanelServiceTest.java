@@ -728,10 +728,11 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("지시문 — 화면 일을 시키면 순서를 모를 때 값을 묻기 전에 help card 와 「작업 순서」 절부터 읽는다(13g A6, #9)")
+    @DisplayName("지시문 — 화면 데이터를 바꾸라는 말이면 말투와 상관없이, 그 화면 도움말을 아직 안 읽었으면 help card 부터 부른다(13g A6·13h H4)")
     void prompt_read_work_order_before_asking() {
         assertThat(AiPanelPrompt.SYSTEM)
-                .contains("화면에서 일을 시키면(채워·만들어·바꿔·등록해) 하는 순서를 모를 때는 사용자에게 값을 묻기 전에 먼저 그 화면의 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다.");
+                .contains("화면의 데이터를 바꾸라는 말이면 어떤 말로 시켰든 이 대화에서 그 화면의 도움말을 아직 읽지 않았을 때 사용자에게 값을 묻거나 칸을 바꾸기 전에 먼저 그 화면의 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다.")
+                .doesNotContain("화면에서 일을 시키면(채워·만들어·바꿔·등록해)");
     }
 
     @Test
