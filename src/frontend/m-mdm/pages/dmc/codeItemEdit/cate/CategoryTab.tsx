@@ -20,6 +20,7 @@ import { CategoryAddModal } from "./components/CategoryAddModal";
 import { TransferListPanel } from "./components/TransferListPanel";
 import { buildDefTargetOptions, type AttrLabel } from "./defTargetOptions";
 import { hint, issueText, toolbar } from "./components/styles";
+import { isCategoryIdentityEditable, type CategoryLocalState } from "./categories";
 import { isRegexInvalid } from "./regexInvalid";
 import { BASE_CATE_ID } from "./types";
 import { uiCols } from "@/ui-meta";
@@ -58,7 +59,7 @@ export function CategoryTab({ cate, loaded, editable, canEdit, rowVersion, lvlCn
   const categoryColumns = useMemo<GridColumn[]>(() => [
     {
       key: "cateId", header: "ID", width: 120,
-      editable: () => editable && canEdit,
+      editable: (row) => editable && canEdit && isCategoryIdentityEditable(row as { __local: CategoryLocalState }),
       cellEditor: "text",
       // `data-testid` 로 행을 집게 한다 — 목록·소속 전환 검증이 행을 "누르는" 계약을 쓴다(AgDataGrid 에 행 testid
       // prop 이 없어 ID 칸 내용에 단다).
@@ -90,7 +91,7 @@ export function CategoryTab({ cate, loaded, editable, canEdit, rowVersion, lvlCn
     },
     {
       key: "defKind", header: "종류", width: 80, align: "center",
-      editable: () => editable && canEdit,
+      editable: (row) => editable && canEdit && isCategoryIdentityEditable(row as { __local: CategoryLocalState }),
       cellEditor: "select",
       cellEditorOptionsGetter: () => [
         { value: "TABLE", label: "TABLE" },

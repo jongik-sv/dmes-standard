@@ -1,7 +1,7 @@
 // TSK-06-04 design.md §3 — 카테고리 목록 편집 상태(순수 함수, codeItemEdit grid-state.test.ts 상당).
 import { describe, expect, it } from "vitest";
 import {
-  addCategoryRow, categoryChangesOf, editCategoryRow, removeCategoryRow, toCategoryRows, undoCategoryLocal,
+  addCategoryRow, categoryChangesOf, isCategoryIdentityEditable, editCategoryRow, removeCategoryRow, toCategoryRows, undoCategoryLocal,
   type CategoryDef,
 } from "../../../../pages/dmc/codeItemEdit/cate/categories";
 
@@ -71,5 +71,18 @@ describe("categoryChangesOf", () => {
     expect(changes.map((c) => [c.rowStatus, c.cateId])).toEqual([
       ["CHANGED", "A"], ["DELETED", "B"], ["ADDED", "D"],
     ]);
+  });
+});
+
+describe("isCategoryIdentityEditable", () => {
+  it("새 행은 ID·종류를 고칠 수 있다", () => {
+    const [r] = addCategoryRow([], def({ cateId: "N1" }));
+    expect(isCategoryIdentityEditable(r)).toBe(true);
+  });
+  it("저장한 행(none·edited·deleted)은 ID·종류를 고칠 수 없다", () => {
+    const [r] = toCategoryRows([def()]);
+    expect(isCategoryIdentityEditable(r)).toBe(false);
+    expect(isCategoryIdentityEditable({ ...r, __local: "edited" })).toBe(false);
+    expect(isCategoryIdentityEditable({ ...r, __local: "deleted" })).toBe(false);
   });
 });
