@@ -1509,11 +1509,11 @@ describe("단추 누르기", () => {
     it("refused_no_card: 고른 행이 없거나 체크와 어긋나 세션이 거절하면 카드를 띄우지 않고 누르지 않는다", async () => {
       const h = setup([{ ...rowA, __checked: true }, { ...rowB }]);
       h.session.findButton.mockImplementation(() => {
-        throw new Error("체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.");
+        throw new Error("체크한 행과 고른 행이 다릅니다 — openRow 로 [행삭제] 가 일할 행을 고르고, 다른 행 체크는 checkRows(…, false) 로 푸세요.");
       });
       const r = await runScreenCode("x", h.deps);
       expect(r.error).toBe(true);
-      expect(r.content).toContain("체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.");
+      expect(r.content).toContain("체크한 행과 고른 행이 다릅니다 — openRow 로 [행삭제] 가 일할 행을 고르고, 다른 행 체크는 checkRows(…, false) 로 푸세요.");
       expect(h.deps.confirm).not.toHaveBeenCalled();
       expect(h.session.pressButton).not.toHaveBeenCalled();
     });

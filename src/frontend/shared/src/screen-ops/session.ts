@@ -1,5 +1,6 @@
 import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
+import { particle } from "./josa";
 import { screenMessages } from "./message-bus";
 import type {
   ScreenAction,
@@ -552,20 +553,20 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
   const selectedTarget = (b: ScreenAction): ScreenPressTarget | null => {
     if (b.target !== "selected") return null;
     const key = b.selectedRow?.() ?? null;
-    if (key === null) throw new Error(`[${b.label}] 은 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.`);
+    if (key === null) throw new Error(`[${b.label}] ${particle(b.label, "은는")} 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.`);
     const panel = b.el()?.closest(".grid-panel") ?? null;
     const lists = panel ? listsOf(entry().grids).filter(([, g]) => g.el?.()?.closest(".grid-panel") === panel) : [];
-    if (lists.length !== 1) throw new Error(`[${b.label}] 이 일할 목록을 알 수 없어 누르지 않습니다. 사용자에게 직접 누르라고 안내하세요.`);
+    if (lists.length !== 1) throw new Error(`[${b.label}] ${particle(b.label, "이가")} 일할 목록을 알 수 없어 누르지 않습니다. 사용자에게 직접 누르라고 안내하세요.`);
     const [gridId, g] = lists[0];
     const rows = g.rows().rows;
     const keyOf = (r: Record<string, unknown>) => String(r.__key ?? r[g.rowKey] ?? "");
     const row = rows.find((r) => keyOf(r) === key);
     // 걸러 숨은 행·그리드에 없는 행 — 카드에 이름을 보일 수 없는데 처리 함수는 그 행에 일한다.
-    if (!row) throw new Error(`[${b.label}] 이 일할 고른 행이 목록에 보이지 않습니다(걸러 숨었거나 없는 행). 필터를 풀거나 openRow 로 그 행을 다시 고르세요.`);
+    if (!row) throw new Error(`[${b.label}] ${particle(b.label, "이가")} 일할 고른 행이 목록에 보이지 않습니다(걸러 숨었거나 없는 행). 필터를 풀거나 openRow 로 그 행을 다시 고르세요.`);
     // 체크한 행이 있으면 고른 행이 그 가운데 있어야 한다. 걸러 숨은 체크가 있으면 어긋나 있을 수 있다.
     const checked = rows.filter((r) => r.__checked === true).map(keyOf);
     const hidden = g.checkedHidden?.() ?? 0;
-    if ((checked.length > 0 || hidden > 0) && (hidden > 0 || !checked.includes(key))) throw new Error("체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.");
+    if ((checked.length > 0 || hidden > 0) && (hidden > 0 || !checked.includes(key))) throw new Error(`체크한 행과 고른 행이 다릅니다 — openRow 로 [${b.label}] ${particle(b.label, "이가")} 일할 행을 고르고, 다른 행 체크는 checkRows(…, false) 로 푸세요.`);
     return { gridId, title: g.title(), rowKey: key, row: { __key: key, ...row } };
   };
 

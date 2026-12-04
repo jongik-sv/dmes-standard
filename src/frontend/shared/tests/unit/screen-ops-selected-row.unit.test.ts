@@ -23,8 +23,9 @@ const ROWS: Row[] = [
   { ID: "C", NAME: "다" },
 ];
 
-const NO_PICK = (label: string) => `[${label}] 은 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.`;
-const MISMATCH = "체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.";
+// 조사는 단추 이름 끝 글자에 맞춘다 — 「행삭제」「행복사」 는 받침이 없어 「는」「가」(고침 1회 #2).
+const NO_PICK = (label: string) => `[${label}] 는 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.`;
+const MISMATCH = (label: string) => `체크한 행과 고른 행이 다릅니다 — openRow 로 [${label}] 가 일할 행을 고르고, 다른 행 체크는 checkRows(…, false) 로 푸세요.`;
 
 let root: Root | null = null;
 let box: HTMLDivElement;
@@ -114,12 +115,13 @@ describe("고른 행에 일하는 내장 단추(13i)", () => {
     const s = session();
     await run(() => s.openRow("list", "B"));
     await run(() => s.checkRows("list", ["A"], true));
-    expect(() => s.findButton("행삭제")).toThrow(MISMATCH);
-    expect(() => s.findButton("행복사")).toThrow(MISMATCH);
+    expect(() => s.findButton("행삭제")).toThrow(MISMATCH("행삭제"));
+    expect(() => s.findButton("행복사")).toThrow(MISMATCH("행복사"));
+    expect(() => s.findButton("행복사")).not.toThrow("지울");
     // 찾은 뒤에 체크가 바뀌어도 누르는 순간 다시 본다.
     const del = screenOpsStore.get("sr")!.actions!.find((a) => a.label === "행삭제")!;
-    await expect(run(() => s.pressButton(del, { confirmed: true, stillValid: () => true }))).rejects.toThrow(MISMATCH);
-    await expect(run(() => s.newForm("행복사"))).rejects.toThrow(MISMATCH);
+    await expect(run(() => s.pressButton(del, { confirmed: true, stillValid: () => true }))).rejects.toThrow(MISMATCH("행삭제"));
+    await expect(run(() => s.newForm("행복사"))).rejects.toThrow(MISMATCH("행복사"));
     expect((await run(() => s.rows("list"))).rows.map((r) => r.__status ?? "")).toEqual(["", "", ""]);
   });
 
