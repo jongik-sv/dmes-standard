@@ -1574,3 +1574,22 @@
 - **Reversible**: partial(DDL 없음. 되돌리면 그 사이 저장한 REGEXP 칸이 깨진 셀이 된다)
 - **Supersedes**: 06 「무엇을 넣지 않았나」의 「정규식 직접 입력 op」
 - **Source**: 엔진 `RegexpCells`·`CellTextGenerator`·`CellSummary`·`RuleAnalyzer`·`engine-contract.schema.json`, mdm `RuleCellRules`·`RuleLimits.MAX_REGEXP_CHARS`·`RuleSaveIssueCode.REGEXP_INVALID`, shared evalex `regexp-cell`·`cell-compare`, m-mdm `decision-table/ops`. 화면 기능설계서 `screens/ruleEdit` N-13
+
+## D-168 (2026-12-04T11:30:00Z)
+- **Phase**: feat(컬럼 사전 — 도메인·마루 코드 바로 만들기)
+- **Decision needed**: 컬럼을 등록하다 맞는 도메인·마루 코드가 없으면 다른 화면으로 가서 만들고 돌아와야 했다. 새 마루 코드는 v1.000 DRAFT 라 컬럼 저장 검사(RELEASED 버전 필요, D-162)에 걸려 바로 연결할 수 없었다
+- **Decision made**: 컬럼 사전에서 팝업으로 바로 만들고 그 칸에 연결한다.
+  - 팝업 2개 — `domainRegPop`(새 도메인)·`codeRegPop`(새 마루 코드). termRegPop 처럼 메뉴 없이 자기 OBJECT_ID × 동작(`search`·`reg`·`confirm`)으로 권한을 판정한다. 역할 이름을 코드에 박지 않는다(권한은 나중에 다시 정의)
+  - 순서: 비슷한 것 먼저([사용]) → 최소 칸(값 채워 열림) → [만들고 연결]. 컬럼 [저장] 은 따로다
+  - 도메인 팝업은 도메인 관리와 같은 검사로 바로 저장한다(승인 없음)
+  - 마루 코드 팝업: 머리 + BASE 코드값 + 코드 길이(처음 값 = 가장 긴 코드값). `reg` 는 v1.000 DRAFT 까지, `confirm` 은 확정 검사를 먼저 돌려 거부·경고가 하나도 없을 때만 확정한다(적용 시작 = 지금). 거부·경고가 있으면 DRAFT 로 남기고 검사 결과를 돌려준다
+  - **확정 대기**: 컬럼은 RELEASED 버전 없이 DRAFT 만 있는 마루 코드를 BASE(또는 빈 카테고리)로 가리킬 수 있다(`MasterCodeRefCheck.checkForColumn` → PENDING). 상세에 「확정 대기」 표시. 판정은 읽을 때 한다 — 코드가 확정되면 저절로 풀린다
+  - 확정 대기 코드를 가리키는 컬럼은 밖으로 내보내지 않는다: 메타 피드에서 빠지고(없는 컬럼과 같다), 레이아웃·ERD 확정은 `CODE_PENDING` 으로 거부한다. 확정은 그 코드를 가리키는 컬럼까지 메타 변경으로 기록하므로 확정 뒤 캐시가 새로 읽는다
+  - 그 코드의 마지막 DRAFT 는 컬럼이 가리키면 지울 수 없다(컬럼이 가리킬 버전이 사라지므로)
+  - 룰 변수의 코드 참조는 그대로 RELEASED 를 요구한다(2차 = 룰 화면)
+- **Rationale**: 사용자 요청(2026-12-04, 「컬럼 등록 시 도메인이나 마스터코드가 없는 경우 … 바로 화면에서 연결이 되서 진행하면 좋겠는데」), 시안 https://claude.ai/artifact/3edfqkud1eiWvgdDFaFSgv 결정 1~6 권장안. 권한은 「고정이 아니야. 나중에 권한에 대해 다시 한번 정의 할거야」(결정 1)
+  - 처음 권한 배정(권한 재정의 전까지): 새 도메인 = 컬럼 사전과 같은 매트릭스(표준 관리자 `search,reg`, 담당자 `search`), 새 마루 코드 = 표준 관리자 `search,reg`, 담당자 `search,reg,confirm`. 새 DB 는 `MdmMenuSeeder`, 이미 채운 DB 는 mcm-core `V42__mdm_inline_reg_popups.sql`(역할 이름 없이 지금 가진 columnMng·codeConfirm 권한에서 이어받음)
+  - 화면 패키지 경계(C5) 예외 2줄 — `dma.domainRegPop -> dma.domainMng`, `dmc.codeRegPop -> dmc.codeItemEdit`. 같은 검사를 받으려고 저장 본문을 그대로 부른다(common 추출 후보)
+- **Known limit**: 확정은 공통 `VersionStateService.confirm` 이 담당자 역할(`requireSteward`)과 DRAFT 소유자를 본다 — 모든 확정 화면이 같이 쓰는 규칙이라 이번에 바꾸지 않았다. 팝업 `confirm` 권한만 있고 담당자 역할이 없으면 팝업은 확정하지 않고 DRAFT 로 남긴다(`NOT_CONFIRMER`, 등록은 되돌리지 않는다). 권한 재정의 때 함께 본다
+- **Reversible**: yes(DDL 없음. 되돌리면 확정 대기 코드를 가리키는 컬럼은 다음 저장 때 거부된다)
+- **Source**: mdm `MasterCodeRefCheck`·`PendingCodeColumns`·`ColumnMngService`·`MetaFeedDictionary`·`LayoutConfirmChecks`·`ErdConfirmCheck`·`CodeEditService.requireNotLastPendingRef`, 팝업 `dma/domainRegPop`·`dmc/codeRegPop`. 화면 기능설계서 `screens/columnMng` §9

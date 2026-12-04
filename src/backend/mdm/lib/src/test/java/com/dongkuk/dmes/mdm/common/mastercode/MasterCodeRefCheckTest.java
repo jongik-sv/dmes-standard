@@ -55,4 +55,30 @@ class MasterCodeRefCheckTest {
         assertEquals(Verdict.INVALID_CODE, MasterCodeRefCheck.judge(LOOKUP, "NO_CODE", "BASE"));
     }
 
+    /** 팝업으로 막 만든 코드 — v1.000 DRAFT + BASE 만 있다(D-168). */
+    static final CodeLookup DRAFT_ONLY = id -> switch (id) {
+        case "NEW_CD" -> Optional.of(new CodeRows(new CodeHeader("NEW_CD", "CREATED"),
+                List.of(new CodeVersionRow(v("1"), "DRAFT", null, null)), List.of(),
+                List.of(new CodeCateRow("BASE", v("1"), v("9999"), "ALL", null, "CODE")), List.of()));
+        case "EMPTY_CD" -> Optional.of(new CodeRows(new CodeHeader("EMPTY_CD", "CREATED"),
+                List.of(new CodeVersionRow(v("1"), "CANCELLED", null, null)), List.of(), List.of(), List.of()));
+        default -> LOOKUP.code(id);
+    };
+
+    @Test
+    void 컬럼은_DRAFT_만_있는_코드를_BASE_로_확정_대기_연결한다() {
+        assertEquals(Verdict.PENDING, MasterCodeRefCheck.judgeForColumn(DRAFT_ONLY, "NEW_CD", null));
+        assertEquals(Verdict.PENDING, MasterCodeRefCheck.judgeForColumn(DRAFT_ONLY, "NEW_CD", "BASE"));
+        assertEquals(Verdict.INVALID_CATEGORY, MasterCodeRefCheck.judgeForColumn(DRAFT_ONLY, "NEW_CD", "OTHER"));
+        assertEquals(Verdict.INVALID_CODE, MasterCodeRefCheck.judgeForColumn(DRAFT_ONLY, "EMPTY_CD", null), "DRAFT 도 없으면 무효");
+        assertEquals(Verdict.INVALID_CODE, MasterCodeRefCheck.judgeForColumn(DRAFT_ONLY, "NO_CODE", null));
+        assertEquals(Verdict.INVALID_CODE, MasterCodeRefCheck.judge(DRAFT_ONLY, "NEW_CD", null), "룰 쪽 판정은 그대로 RELEASED 요구");
+    }
+
+    @Test
+    void 확정된_코드는_컬럼_판정도_기존과_같다() {
+        assertEquals(Verdict.VALID, MasterCodeRefCheck.judgeForColumn(DRAFT_ONLY, "PROC_CD", "ACTIVE"));
+        assertEquals(Verdict.INVALID_CATEGORY, MasterCodeRefCheck.judgeForColumn(DRAFT_ONLY, "PROC_CD", "DRAFT_ONLY"));
+    }
+
 }

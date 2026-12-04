@@ -130,6 +130,7 @@ public final class MdmMenuSeeder extends SeedSupport {
             seedMdmObjectRbac(objectId, "dma");
         }
         log.info("[DataInitializer] TSK-04-04 MDM 컬럼 사전 시드 — OBJECT 2 + 메뉴 leaf 1 + RBAC(SYSADMIN 2 + MDM 역할 4)");
+        seedMdmInlineRegPopups();
         seedMdmLayoutMenus();
         seedMdmLayoutConfirmMenu();
         log.info("[DataInitializer] TSK-05-02 MDM 레이아웃 메뉴 시드 — headerMng·layoutMng");
@@ -437,6 +438,27 @@ public final class MdmMenuSeeder extends SeedSupport {
      * @param objectId  TB_MCM_SEC_OBJ.OBJECT_ID(= screenId)
      * @param groupCode 메뉴 그룹 코드 dma~dme. 모르는 값이면 기동 실패
      */
+    /**
+     * D-168 — 컬럼 사전의 새 도메인(domainRegPop)·새 마루 코드(codeRegPop) 팝업. 메뉴 leaf 없이 OBJECT·권한만 둔다(termRegPop 과 같은
+     * 모양). 처음 배정: 새 도메인은 dma 매트릭스(컬럼 사전과 같다), 새 마루 코드는 dmb 매트릭스(표준 관리자 등록, 담당자 등록·확정).
+     * 권한은 나중에 다시 정한다 — 서비스는 역할을 보지 않고 이 OBJECT × 동작만 본다. 기존 DB 는 Flyway V42 가 같은 값을 넣는다.
+     */
+    private void seedMdmInlineRegPopups() {
+        insertMcmSecObjIfAbsent("domainRegPop", "새 도메인 등록", "mdm", SecObjType.POPUP);
+        insertMcmSecObjIfAbsent("codeRegPop", "새 마루 코드 등록", "mdm", SecObjType.POPUP);
+        for (String popupId : new String[]{"domainRegPop", "codeRegPop"}) {
+            insertIfAbsentComposite(
+                    "TB_MCM_SEC_ROLE_MAPPING",
+                    new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
+                    new String[]{"SYSADMIN", popupId,     "PERM_ALL"},
+                    "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
+                    "VALUES ('SYSADMIN', '" + popupId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
+        }
+        seedMdmObjectRbac("domainRegPop", "dma");
+        seedMdmObjectRbac("codeRegPop", "dmb");
+        log.info("[DataInitializer] D-168 MDM 인라인 등록 팝업 시드 — OBJECT 2 + RBAC(SYSADMIN 2 + MDM 역할 4)");
+    }
+
     private void seedMdmObjectRbac(String objectId, String groupCode) {
         java.util.Map<String, java.util.Map<String, String>> matrix = java.util.Map.of(
                 "dma", java.util.Map.of("MDM_STD_ADMIN", "PERM_MDM_EDIT", "MDM_STEWARD", "PERM_MDM_READ"),

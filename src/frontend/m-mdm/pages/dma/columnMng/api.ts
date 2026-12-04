@@ -78,6 +78,31 @@ export async function searchDomains(keyword: string): Promise<DomainRow[]> {
   return res.rows ?? [];
 }
 
+/** 상세 마루 코드 칸 찾기 한 줄(D-168). */
+export interface CodePickRow {
+  maruCodeId: string;
+  maruCodeName: string | null;
+  status: string | null;
+  currentVerLabel: string | null;
+  pending: boolean;
+  sampleCodes: string[];
+}
+
+/** 상세 마루 코드 칸 찾기 — ID·이름 부분 일치, 최대 20건(columnMng search target=CODE). 비우면 앞 20건. */
+export async function searchCodes(keyword: string): Promise<CodePickRow[]> {
+  const res = await callOasis<{ rows?: CodePickRow[] }>("columnMng", "search", { target: "CODE", keyword: keyword.trim() });
+  return res.rows ?? [];
+}
+
+/** 그 마루 코드에서 컬럼이 고를 수 있는 카테고리(BASE 가 앞, 확정 대기면 BASE 만). */
+export async function searchCodeCategories(maruCodeId: string): Promise<Array<{ cateId: string; cateName: string | null }>> {
+  const res = await callOasis<{ rows?: Array<{ cateId: string; cateName: string | null }> }>("columnMng", "search", {
+    target: "CODE_CATE",
+    maruCodeId,
+  });
+  return res.rows ?? [];
+}
+
 /** 진입 때 시스템 콤보 값만 받는다(optionsOnly — 서버 목록 조회 없음, list 는 빈 배열). */
 export function loadColumnOptions(): Promise<SearchResult> {
   return callOasis<SearchResult>("columnMng", "search", { optionsOnly: true });

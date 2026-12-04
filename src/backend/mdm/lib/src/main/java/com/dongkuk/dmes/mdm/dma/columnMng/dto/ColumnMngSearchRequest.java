@@ -35,4 +35,17 @@ public class ColumnMngSearchRequest {
     public Integer getLimit() { return limit; }
 
     public void setLimit(Integer v) { this.limit = v; }
+
+    /**
+     * 찾는 대상(D-168) — 비우면 컬럼 목록. {@code CODE} = 상세 마루 코드 칸 찾기({@code keyword} 로 ID·이름 부분 일치, 최대 20건),
+     * {@code CODE_CATE} = 그 코드에서 컬럼이 고를 수 있는 카테고리({@code maruCodeId}). 컬럼 화면 권한(search)으로 본다.
+     */
+    private String target;
+    private String maruCodeId;
+
+    public String getTarget() { return target; }
+    public String getMaruCodeId() { return maruCodeId; }
+
+    public void setTarget(String v) { this.target = v; }
+    public void setMaruCodeId(String v) { this.maruCodeId = v; }
 }

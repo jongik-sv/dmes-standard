@@ -61,6 +61,17 @@ class MdmOasisActionVocabularyTest {
         assertTrue(new java.util.HashSet<>(MdmPermissions.EDIT_ACTIONS).containsAll(actionsFromGateway(path)), actionsFromGateway(path).toString());
     }
 
+    /** D-168 — 컬럼 사전의 새 도메인·새 마루 코드 팝업. 모든 액션이 어휘 안에 있고, confirm 은 새 마루 코드 팝업에만 있다. */
+    @Test
+    void D168_인라인_등록_팝업_bpmn_의_액션은_어휘_안에_있다() throws Exception {
+        Path domain = bpmnPath("dma", "domainRegPop.bpmn");
+        assertActionsWithinVocabulary(domain);
+        assertEquals(Set.of("search", "reg"), actionsFromGateway(domain));
+        Path code = bpmnPath("dmc", "codeRegPop.bpmn");
+        assertActionsWithinVocabulary(code);
+        assertEquals(Set.of("search", "reg", "confirm"), actionsFromGateway(code));
+    }
+
     /** TSK-08-06 I17. */
     @Test
     void dme_ruleSetMng_bpmn_의_모든_액션이_어휘와_편집_권한_세트_안에_있다() throws Exception {
@@ -221,13 +232,13 @@ class MdmOasisActionVocabularyTest {
     }
 
     /**
-     * design.md B1 (i)-3 — BPMN 28개(`find src/main/resources/services -iname "*.bpmn"`, D-144 2단계 ruleSetConfirm·3단계 layoutConfirm·메타 캐시 metaFeed·조업 계산기 ruleCalc·ERD 설계 erdEdit 포함) 중
+     * design.md B1 (i)-3 — BPMN 30개(`find src/main/resources/services -iname "*.bpmn"`, D-144 2단계 ruleSetConfirm·3단계 layoutConfirm·메타 캐시 metaFeed·조업 계산기 ruleCalc·ERD 설계 erdEdit·D-168 팝업 domainRegPop·codeRegPop 포함) 중
      * metaFeed·ruleCalc 를 뺀 화면 목록과 mcm
      * {@code MdmMenuSeeder} 의 모든 {@code seedMdmObjectRbac(...)} 호출에서 뽑은 objectId 목록을 대조한다.
      * {@code mdmSample} 은 BPMN 없는 샘플 화면이라 예외로 둔다(원천이 원래 다르다).
      */
     @Test
-    void mcm_시드가_BPMN_28개_화면을_모두_커버한다() throws Exception {
+    void mcm_시드가_BPMN_30개_화면을_모두_커버한다() throws Exception {
         String source = Files.readString(MDM_MENU_SEEDER_SOURCE);
         Set<String> bpmnScreens = new LinkedHashSet<>();
         try (var files = Files.walk(Path.of("src/main/resources/services"))) {
@@ -236,7 +247,7 @@ class MdmOasisActionVocabularyTest {
                 bpmnScreens.add(name.substring(0, name.length() - ".bpmn".length()));
             }
         }
-        assertEquals(28, bpmnScreens.size(), "BPMN 수가 28개가 아니다(늘거나 줄었으면 이 상수를 갱신한다): " + bpmnScreens);
+        assertEquals(30, bpmnScreens.size(), "BPMN 수가 30개가 아니다(늘거나 줄었으면 이 상수를 갱신한다): " + bpmnScreens);
         // metaFeed(services/feed) 는 화면이 아니라 업무 모듈 캐시가 부르는 서비스다 — 그룹 RBAC(seedMdmObjectRbac)를 받지 않고
         // SYSADMIN 전용 OBJECT 로만 시드한다(Task 11 의 seedMdmCacheMenus). spec 2026-10-02-mdm-meta-cache-design §5.5·§9.
         bpmnScreens.remove("metaFeed");

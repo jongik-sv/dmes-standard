@@ -3,6 +3,7 @@ package com.dongkuk.dmes.mdm.dmb.layout.confirm;
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.cactus.web.response.ErrorDetail;
+import com.dongkuk.dmes.mdm.common.mastercode.PendingCodeColumns;
 import com.dongkuk.dmes.mdm.contract.common.MdmCheckIssue;
 import com.dongkuk.dmes.mdm.contract.layout.MdmLayoutHeaderRef;
 import com.dongkuk.dmes.mdm.contract.layout.MdmLayoutItemSnapshot;
@@ -72,11 +73,12 @@ public class LayoutConfirmChecks {
     private final MdmLayoutRepository layoutRepository;
     private final MdmEaiRepository eaiRepository;
     private final LayoutHeaderImpact headerImpact;
+    private final PendingCodeColumns pendingCodes;
 
     public LayoutConfirmChecks(LayoutComposer composer, LayoutDraftBuilder draftBuilder, LayoutVersionStore store, LayoutQueries queries,
                                LayoutDictionary dictionary, LayoutConstJudge constJudge, LayoutCodecs codecs,
                                LayoutSnapshotAssembler assembler, MdmLayoutRepository layoutRepository, MdmEaiRepository eaiRepository,
-                               LayoutHeaderImpact headerImpact) {
+                               LayoutHeaderImpact headerImpact, PendingCodeColumns pendingCodes) {
         this.composer = composer;
         this.draftBuilder = draftBuilder;
         this.store = store;
@@ -88,6 +90,7 @@ public class LayoutConfirmChecks {
         this.layoutRepository = layoutRepository;
         this.eaiRepository = eaiRepository;
         this.headerImpact = headerImpact;
+        this.pendingCodes = pendingCodes;
     }
 
     /**
@@ -127,6 +130,9 @@ public class LayoutConfirmChecks {
                 }
             }
         }
+        // D-168 — 자기 항목이 확정 대기 마루 코드를 가리키는 컬럼이면 전문을 굳히지 않는다(코드를 확정하면 풀린다)
+        errors.addAll(pendingCodes.issues(LayoutRows.physNames(
+                LayoutRows.drafts(LayoutRows.items(queries.itemsOf(id, draft.ver()), Map.of())))));
         LayoutChangeClassifier.Change change = null;
         if (errors.isEmpty()) {
             try {

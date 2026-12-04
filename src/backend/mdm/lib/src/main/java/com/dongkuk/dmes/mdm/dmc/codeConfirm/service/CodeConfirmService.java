@@ -3,6 +3,7 @@ package com.dongkuk.dmes.mdm.dmc.codeConfirm.service;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeCategoryChanges;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeCategoryChanges.Change;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeConfirmChecks;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeConfirmReport;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries.Header;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary;
@@ -13,22 +14,14 @@ import com.dongkuk.dmes.mdm.common.support.MdmCheckIssueMaps;
 import com.dongkuk.dmes.mdm.common.support.MdmErrors;
 import com.dongkuk.dmes.mdm.common.version.VersionNumbers;
 import com.dongkuk.dmes.mdm.common.version.VersionRules;
-import com.dongkuk.dmes.mdm.common.version.VersionSpiRegistry;
-import com.dongkuk.dmes.mdm.contract.common.MdmCheckIssue;
 import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
-import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeCheckItemResult;
-import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeCheckStatus;
-import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeConfirmCheckItem;
 import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeConfirmCheckSpi;
 import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeConventions;
 import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeDiffConventions;
 import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeSegmentService;
 import com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeSourceKind;
-import com.dongkuk.dmes.mdm.contract.version.ApplyFromOrderCheck;
-import com.dongkuk.dmes.mdm.contract.version.ConfirmCheckRequest;
 import com.dongkuk.dmes.mdm.contract.version.ConfirmCommand;
 import com.dongkuk.dmes.mdm.contract.version.ConfirmResult;
-import com.dongkuk.dmes.mdm.contract.version.VersionConfirmCheckSpi;
 import com.dongkuk.dmes.mdm.contract.version.VersionDiffEntry;
 import com.dongkuk.dmes.mdm.contract.version.VersionRef;
 import com.dongkuk.dmes.mdm.contract.version.VersionStateService;
@@ -74,8 +67,7 @@ public class CodeConfirmService {
 
     private final MasterCodeLedgerQueries ledger;
     private final MasterCodeSegmentService segments;
-    private final VersionSpiRegistry spis;
-    private final ApplyFromOrderCheck applyFromOrderCheck;
+    private final MasterCodeConfirmReport confirmReport;
     private final VersionStateService versionState;
     private final MdmCodeVerRepository verRepository;
     private final EntityManager entityManager;
@@ -84,14 +76,13 @@ public class CodeConfirmService {
     private final Clock clock;
 
     public CodeConfirmService(MasterCodeLedgerQueries ledger, MasterCodeSegmentService segments,
-                              VersionSpiRegistry spis, ApplyFromOrderCheck applyFromOrderCheck,
+                              MasterCodeConfirmReport confirmReport,
                               VersionStateService versionState, MdmCodeVerRepository verRepository,
                               EntityManager entityManager, MdmStewardGuard stewardGuard, MdmCurrentUser currentUser,
                               Clock clock) {
         this.ledger = ledger;
         this.segments = segments;
-        this.spis = spis;
-        this.applyFromOrderCheck = applyFromOrderCheck;
+        this.confirmReport = confirmReport;
         this.versionState = versionState;
         this.verRepository = verRepository;
         this.entityManager = entityManager;
@@ -152,30 +143,11 @@ public class CodeConfirmService {
         LocalDateTime applyFrom = VersionRules.parseApplyFrom(request.getApplyFrom());
         LocalDateTime now = now();
         LocalDateTime previousApplyFrom = t.previous().map(VerRow::applyFrom).orElse(null);
-        List<MasterCodeCheckItemResult> results = spi().report(new ConfirmCheckRequest(t.ref(), applyFrom,
-                previousApplyFrom, currentUser.userId(), now)).results();
-
-        List<Map<String, Object>> rows = new ArrayList<>(results.size());
-        int rejected = 0;
-        int warned = 0;
-        for (MasterCodeCheckItemResult r : results) {
-            MasterCodeCheckStatus status = r.status();
-            List<MdmCheckIssue> issues = r.issues();
-            if (r.item() == MasterCodeConfirmCheckItem.APPLY_FROM_ORDER && status == MasterCodeCheckStatus.DELEGATED) {
-                Optional<MdmCheckIssue> issue = applyFromOrderCheck.check(previousApplyFrom, applyFrom);
-                status = issue.isPresent() ? MasterCodeCheckStatus.REJECTED : MasterCodeCheckStatus.PASSED;
-                issues = issue.map(List::of).orElse(List.of());
-            }
-            rejected += status == MasterCodeCheckStatus.REJECTED ? 1 : 0;
-            warned += status == MasterCodeCheckStatus.WARNED ? 1 : 0;
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("no", r.item().no());
-            row.put("item", r.item().name());
-            row.put("severity", r.item().severity().name());
-            row.put("status", status.name());
-            row.put("issues", issues.stream().map(MdmCheckIssueMaps::of).toList());
-            rows.add(row);
-        }
+        MasterCodeConfirmReport.Report report = confirmReport.report(t.ref(), applyFrom, previousApplyFrom,
+                currentUser.userId(), now);
+        List<Map<String, Object>> rows = report.rows();
+        int rejected = report.rejectedCount();
+        int warned = report.warnedCount();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("rows", rows);
         result.put("rejectedCount", rejected);
@@ -307,13 +279,8 @@ public class CodeConfirmService {
         }).orElse(null);
     }
 
-    /** 레지스트리의 MASTER_CODE 확정 검사 SPI(운영 {@code MasterCodeConfirmCheck}). 보고서·diff 가 없는 구현이면 설정 오류다. */
     private MasterCodeConfirmCheckSpi spi() {
-        VersionConfirmCheckSpi spi = spis.confirmCheck(VersionTarget.MASTER_CODE);
-        if (spi instanceof MasterCodeConfirmCheckSpi masterCode) {
-            return masterCode;
-        }
-        throw new IllegalStateException("MASTER_CODE 확정 검사 SPI 가 MasterCodeConfirmCheckSpi 가 아닙니다: " + spi);
+        return confirmReport.spi();
     }
 
     private static Map<String, Object> diffMap(VersionDiffEntry e) {

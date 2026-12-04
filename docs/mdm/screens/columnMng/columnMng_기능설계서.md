@@ -17,10 +17,12 @@ moduleGroup: dma
 > 설계 산출물은 이 문서 1종이다. 분석리포트·디자인설계서·BPMN설계서·정합체크서는 As-Is 가 없어 성립하지 않으므로 만들지 않는다(§11.1 GAP-001).
 >
 > **Frontend 개발 연계 값** (§1.2 정본) — mesModule `m-mdm` / moduleGroup `dma` / pageName `columnMng` /
-> pageId `columnMng` / 페이지 유형 `B` / tsup entry key `pages/dma/columnMng/page` / 팝업 `termRegPop`(§9)
+> pageId `columnMng` / 페이지 유형 `B` / tsup entry key `pages/dma/columnMng/page` / 팝업 `termRegPop`(§9)·`domainRegPop`(§9-2)·`codeRegPop`(§9-3)
 
 
 > **D-162 (2026-12-02)** — 컬럼이 마루 코드를 직접 가리킨다. 참조 종류 `CODE`(D-009)를 고르면 참조 대상(D-010)=마루 코드 ID, 참조 카테고리(D-011)=카테고리(비우면 BASE)이고 도메인(D-006)은 비운다(배타, 둘 다 필수는 아님). 저장하면 물리 타입은 문자, 길이는 마루 코드의 코드 길이(`TB_MDM_CODE.CODE_LEN`)로 정한다. 옛 CODE 도메인 연결은 이관하지 않는다.
+
+> **D-168 (2026-12-04)** — 맞는 도메인·마루 코드가 없으면 상세에서 팝업으로 바로 만들어 연결한다(GB-004~006, §9-2·§9-3). 컬럼은 「확정 대기」 마루 코드(RELEASED 없이 DRAFT 만)를 BASE 로 가리킬 수 있다. 자동 생성 영역에서 추천 도메인이 없으면 꼬리 용어로 [+ 새 도메인] 을 열고, 만든 도메인을 추천 목록 맨 앞에 넣어 고른다(GB-007).
 
 ## 1. 화면 개요
 
@@ -174,6 +176,10 @@ moduleGroup: dma
 | GB-002 | 토큰 표 처리 칸 | AMBIGUOUS 토큰 | 후보 Select — 고르면 그 자리 약어·용어를 바꾼다(서버 재호출 없음, design B9) | 02:506 |
 | GB-003 | A-006 중복 목록 | 중복 행마다 | [열기] — 그 컬럼을 A-DETAIL 로 연다(`view`) | 02:509 |
 | GR-001 | A-GRID 행 | 항상 | 행 클릭 — `view` 로 상세·매핑·구성 용어를 연다 | — |
+| GB-004 | A-DETAIL 도메인 칸 옆 | `domainRegPop` reg 권한 · 참조 종류가 CODE 가 아님 | [+ 새 도메인] — 팝업 `domainRegPop`(§9-2)을 논리명 마지막 낱말로 연다. 돌려준 도메인을 도메인 칸에 넣는다 | D-168 |
+| GB-007 | A-GEN 추천 도메인 옆 | FORWARD · 추천 0건 · `domainRegPop` reg 권한 | [+ 새 도메인 「꼬리 용어」] — 마지막 토큰의 표기·약어로 `domainRegPop` 을 연다. 만든 도메인을 추천 목록 맨 앞에 넣고 고른다([상세에 적용] 이 도메인 칸에 넣는다) | D-168 |
+| GB-005 | A-DETAIL 마루 코드 칸 옆 | 참조 종류 = CODE | [찾기] — 마루 코드 찾기 팝업(`search target=CODE`). 고르면 칸·확정 대기 표시를 채우고 카테고리를 비운다 | D-168 |
+| GB-006 | A-DETAIL 마루 코드 칸 옆·찾기 팝업 | 참조 종류 = CODE · `codeRegPop` reg 또는 confirm 권한 | [+ 새 마루 코드] — 팝업 `codeRegPop`(§9-3)을 칸 글자(없으면 물리명)·논리명으로 연다 | D-168 |
 
 ### 5.2 버튼별 동작 상세
 
@@ -205,6 +211,8 @@ moduleGroup: dma
 | `view` | READ | `columnId` | `column`(D-001~D-013), `systems`(L-001~L-004), `terms`(termId·표기·의미 번호·약어·missing) | design §6.1 |
 | `compare` | READ(D6) | `direction`, `input` | `tokens`, `logicalName`, `physName`, `placeholder`, `labels`(FORWARD), `domains`, `recommendedDomainId`, `duplicates` | design §6.1·§6.5 |
 | `save` | EDIT + 서버 표준 관리자 확인 | params D-001~D-013(+`columnId`), grids `systems`·`terms` | `columnId` | design §6.12 |
+| `search` (`target=CODE`) | READ | `keyword`(ID·이름 부분 일치, 비면 앞 20건) | `rows`(maruCodeId·maruCodeName·currentVerLabel·pending·sampleCodes 5개), 최대 20건 · 폐기 코드 제외 | D-168 |
+| `search` (`target=CODE_CATE`) | READ | `maruCodeId` | `rows`(cateId·cateName) — RELEASED 버전 어디서든 유효한 카테고리, 확정 대기면 BASE 만. BASE 가 앞 | D-168 |
 
 ## 6. 입력값 검증 규칙
 
@@ -333,6 +341,24 @@ RBAC 는 `TB_MCM_SEC_OBJ`·`TB_MCM_SEC_ROLE_MAPPING` 의 `OBJECT_ID='columnMng'`
 | 등록(`reg`) | O | X — [등록] 비활성, 안내 "용어 등록은 표준 관리자만 할 수 있습니다. 표준 관리자에게 요청하세요" | X(버튼은 활성이나 서버 MDM016) |
 
 팝업은 자기 OBJECT_ID(`termRegPop`) × 실제 액션명으로 판정한다(메뉴 leaf 없이 OBJECT + 역할 매핑만으로 동작, design F15). 권한이 없는 사용자는 `***` 가 남아 컬럼을 저장하지 못하므로 표준 관리자에게 등록을 요청한다(02:523, wbs:654).
+
+## 9-2. 연동 팝업 — `domainRegPop` 새 도메인 (D-168)
+
+- 화면: `m-mdm/pages/dma/domainRegPop`. 메뉴 없음, 권한 키 = OBJECT `domainRegPop`(POPUP) × `search`·`reg`.
+- 1단 비슷한 도메인 — 열릴 때 `search(domainName, stdName)`. 근거 순: 같은 표준명 → 같은 도메인명 → 꼬리 약어(`DEV_RT` 의 `RT`) → 이름 부분 일치, 최대 10건. [이 도메인 사용] 은 서버 호출 없이 돌려준다.
+- 부모 추천 = 입력 표준명의 가장 긴 꼬리와 표준명이 같은 도메인. 열릴 때 부모 칸에 미리 넣는다.
+- 2단 새로 만들기 — 도메인명·표준명·부모·종류·타입·길이/소수·단위·표준 검증식·정의. 부모가 있으면 종류·타입·단위는 부모 값으로 고정되고 길이·소수는 부모 값이 처음 값이다.
+- [만들고 연결] = `reg` — 도메인 관리 `save` 와 같은 검사·쓰기(테스트 케이스·예시 값은 비운다). 새 도메인만 받는다. 응답 `domain`(유효 종류·타입·길이·소수·단위)을 도메인 칸에 넣는다. 컬럼 [저장] 은 따로다.
+
+## 9-3. 연동 팝업 — `codeRegPop` 새 마루 코드 (D-168)
+
+- 화면: `m-mdm/pages/dmc/codeRegPop`. 메뉴 없음, 권한 키 = OBJECT `codeRegPop`(POPUP) × `search`·`reg`·`confirm`.
+- 1단 비슷한 마루 코드 — ID·이름·ID 의 마지막 밑줄 조각으로 찾는다(최대 10건). 확정 대기 코드는 「확정 대기」로 보인다.
+- 2단 머리 — ID·이름·설명. 원천 MDM·계층 칸 0 고정. 3단 코드값(코드값·이름·약칭 그리드, 행추가·행삭제)과 코드 길이(비우면 가장 긴 코드값, 그보다 짧으면 거부). 카테고리는 BASE 만.
+- 단추는 하나만 보인다: `confirm` 권한 → [만들고 확정·연결], `reg` 만 → [만들고 확정 요청].
+  - `reg` — 머리 + v1.000 DRAFT(등록자 선점) + BASE + 코드값을 한 액션에서 쓴다. 코드값 쓰기는 코드 행 편집 `save` 와 같은 검사다. 컬럼 칸에는 「확정 대기」로 연결된다.
+  - `confirm` — `reg` 뒤 확정 검사(코드 확정 화면과 같은 보고)를 먼저 돌려 거부·경고가 0건이면 확정한다(적용 시작 = 지금). 하나라도 있거나 담당자 역할이 없으면 DRAFT 로 남기고(`CHECK_FAILED`·`NOT_CONFIRMER`) 검사 결과를 보인다 — [확정 대기로 연결] 로 칸에 넣는다.
+- 확정 대기 컬럼: 저장은 BASE(또는 빈 카테고리)로만 된다. 메타 피드에서 빠지고 레이아웃·ERD 확정은 `CODE_PENDING` 으로 거부한다. 코드가 확정되면 저절로 풀린다. 상세는 `view` 의 `refCodePending` 으로 표시한다.
 
 ## 10. 기타 열거형 (LoV)
 
