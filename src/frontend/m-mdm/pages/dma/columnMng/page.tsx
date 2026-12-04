@@ -397,6 +397,7 @@ export default function ColumnMngPage() {
               onApply={handleApply}
               onOpenColumn={openColumn}
               onError={fail}
+              canNewDomain={canNewDomain}
             />
           </ContentPanel>
 

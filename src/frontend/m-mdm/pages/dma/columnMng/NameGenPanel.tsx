@@ -28,6 +28,7 @@ import {
 } from "./tokens";
 import type { ColumnForm, CompareResult, Direction, NameToken, PickedTerm } from "./types";
 import { TermRegPopModal } from "../termRegPop";
+import { DomainRegPopModal, type RegDomainRow } from "../domainRegPop";
 
 const STATUS_TEXT: Record<NameToken["status"], string> = {
   MATCHED: "등록됨",
@@ -66,9 +67,11 @@ type Props = {
   onApply: (next: NameGenApply) => void;
   onOpenColumn: (columnId: number) => void;
   onError: (e: unknown) => void;
+  /** 추천 도메인이 없을 때 [+ 새 도메인] 을 보일지 — domainRegPop reg 권한(D-168). */
+  canNewDomain: boolean;
 };
 
-export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, run, onApply, onOpenColumn, onError }: Props) {
+export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, run, onApply, onOpenColumn, onError, canNewDomain }: Props) {
   const [direction, setDirection] = useState<Direction>("FORWARD");
   const [genInput, setGenInput] = useState("");
   const [gen, setGen] = useState<CompareResult | null>(null);
@@ -76,6 +79,25 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
   const [genDomain, setGenDomain] = useState("");
   const [picks, setPicks] = useState<Picks>({});
   const [popToken, setPopToken] = useState<NameToken | null>(null);
+  /** D-168 — 추천 도메인이 없을 때 꼬리 용어로 여는 새 도메인 팝업. */
+  const [domainPop, setDomainPop] = useState(false);
+  const closeDomainPop = useCallback(() => setDomainPop(false), []);
+  /** 만든 도메인을 추천 목록 맨 앞에 넣고 고른다 — [상세에 적용] 이 도메인 칸에 넣는다. */
+  const handleDomainMade = useCallback((row: RegDomainRow) => {
+    setGen((prev) =>
+      prev
+        ? {
+            ...prev,
+            domains: [
+              { domainId: row.domainId, domainName: row.domainName ?? row.stdName, stdName: row.stdName, matchLength: 0 },
+              ...prev.domains.filter((d) => d.domainId !== row.domainId),
+            ],
+          }
+        : prev,
+    );
+    setGenDomain(String(row.domainId));
+    setDomainPop(false);
+  }, []);
 
   useImperativeHandle(
     ref,
@@ -160,6 +182,8 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     [genTokens, picks, popToken, runCompare],
   );
 
+  /** 꼬리 용어 — 새 도메인 팝업의 처음 이름·표준명(D-168). */
+  const tailToken = genTokens.length > 0 ? genTokens[genTokens.length - 1] : null;
   const previewPhys = gen
     ? gen.direction === "FORWARD"
       ? composePhysName(genTokens)
@@ -364,6 +388,14 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
                     ]}
                     onChange={setGenDomain}
                   />
+                  {gen.direction === "FORWARD" && gen.domains.length === 0 && canNewDomain && tailToken ? (
+                    <div style={rowStyle}>
+                      <Button size="mini" data-testid="gen-domain-new" disabled={busy} onClick={() => setDomainPop(true)}>
+                        + 새 도메인 「{tailToken.termName ?? tailToken.surface}」
+                      </Button>
+                      <span style={mutedText}>이름·표준명은 꼬리 용어로 채웁니다. 만들면 추천 도메인에 바로 들어갑니다.</span>
+                    </div>
+                  ) : null}
                 </td>
               </tr>
               <tr>
@@ -418,6 +450,14 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         </p>
       )}
 
+      <DomainRegPopModal
+        open={domainPop}
+        initialName={tailToken?.termName ?? tailToken?.surface ?? ""}
+        initialStdName={tailToken?.abbr && !tailToken.abbr.includes("*") ? tailToken.abbr : ""}
+        columnLabel={gen?.logicalName ?? genInput}
+        onSelect={handleDomainMade}
+        onClose={closeDomainPop}
+      />
       <TermRegPopModal
         open={popToken != null}
         token={popToken?.surface ?? ""}
