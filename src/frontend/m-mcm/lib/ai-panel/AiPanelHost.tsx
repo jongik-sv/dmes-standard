@@ -16,7 +16,7 @@ import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-stor
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
 import { newTurnState, runScreenCode } from "./code-runner";
-import { citedSources, type HelpSource } from "./help-cli";
+import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
 import { runMenuCommand } from "./menu-cli";
 import { screenText } from "./screen-text";
@@ -317,7 +317,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
       const sources = citedSources(outcome.text, readRef.current);
       const id = push({
         kind: "assistant",
-        text: outcome.text,
+        // 근거 표시만 온 답은 비지 않게 원문을 둔다.
+        text: displayAnswer(outcome.text) || outcome.text,
         suggestions: outcome.suggestions,
         links: sources.map((s, i) => ({ id: String(i), label: s.title ? `${s.name} > ${s.title}` : s.name })),
       });

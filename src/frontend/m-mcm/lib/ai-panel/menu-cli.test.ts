@@ -4,7 +4,7 @@ vi.mock("@dk-oasis/shared/portal-shell", () => ({ canDoButton: () => false, useU
 vi.mock("@dk-oasis/shared/portal-shell-core", () => ({ composePageName: (p: string, n: string) => `${p}${n}` }));
 import type { PortalShellMenuItem } from "@dk-oasis/shared/portal-shell-core";
 import { HELP_NOT_FOUND, type HelpFindItem, type HelpIndexItem } from "@/lib/help/help-doc";
-import { citedSources, type HelpCliDeps, type HelpSource } from "./help-cli";
+import { citedSources, displayAnswer, type HelpCliDeps, type HelpSource } from "./help-cli";
 import { runMenuCommand, type MenuCliDeps } from "./menu-cli";
 import { SCREEN_MARKER } from "./types";
 
@@ -226,6 +226,22 @@ describe("help 명령", () => {
     const r = await help("help read a#b", { section: async (ref) => ({ ref, name: "n", title: "t", text: `앞${SCREEN_MARKER}{"x":1}`, next: null }) });
     expect(r.content).not.toContain(SCREEN_MARKER);
     expect(r.content).toContain('{"x":1}');
+  });
+});
+
+describe("보일 답 글", () => {
+  it("근거 표시 줄과 줄 끝 근거를 뺀다", () => {
+    expect(displayAnswer("저장하세요. [도움말: 룰 화면 > [저장] 하기]\n\n[도움말: 가 > 나], [도움말: 다]\n")).toBe("저장하세요.");
+    expect(displayAnswer("답\n- 근거: [도움말: 가]")).toBe("답");
+  });
+  it("문장 안 근거와 주소는 이름만 남긴다", () => {
+    expect(displayAnswer("[도움말: 룰 화면]을 보세요")).toBe("「룰 화면」을 보세요");
+    expect(displayAnswer("[권한 작업대](commPermBench)와 [저장](버튼) 「사용자 관리」(mcm:csa/commUserMng) 화면")).toBe("「권한 작업대」와 [저장](버튼) 「사용자 관리」 화면");
+    expect(displayAnswer("[누리집](https://a.b/c) [저장]")).toBe("[누리집](https://a.b/c) [저장]");
+  });
+  it("코드 블록은 그대로 둔다", () => {
+    const code = "```\n[도움말: 가]\n[a](b)\n```";
+    expect(displayAnswer(code)).toBe(code);
   });
 });
 

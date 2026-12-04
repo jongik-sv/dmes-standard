@@ -198,3 +198,30 @@ export function citedSources(answer: string, sources: readonly HelpSource[]): He
   }
   return found.sort((a, b) => a.at - b.at).map((f) => f.source);
 }
+
+const MARK = String.raw`\[도움말\s*[:：]((?:[^\[\]\n]|\[[^\[\]\n]*\])*)\]`;
+/** 근거 표시만 있는 줄(글머리·쉼표·「근거:」 포함). */
+const MARK_LINE = new RegExp(String.raw`^[ \t]*(?:[-*※][ \t]+)?(?:\*\*)?(?:근거(?:\*\*)?[ \t]*[:：][ \t]*)?(?:\*\*)?(?:${MARK}[ \t,·]*)+$`);
+/** 줄 끝에 붙은 근거 표시. */
+const MARK_TAIL = new RegExp(String.raw`(?:[ \t]+${MARK}[ \t,·]*)+$`);
+
+function plainLine(line: string): string {
+  return line
+    .replace(MARK_TAIL, "")
+    .replace(new RegExp(MARK, "g"), (_, name: string) => `「${name.trim()}」`)
+    // 도움말 원문의 링크 주소는 화면에서 열리지 않는다. 이름만 남긴다.
+    .replace(/(?<!!)\[([^[\]\n]+)\]\((?!https?:)[\w.:/#~-]+\)/g, "「$1」")
+    .replace(/」\s?\([a-z]+:[a-z]+\/\w+\)/g, "」");
+}
+
+/** 화면에 보일 답 글. 근거는 답 아래 링크로 따로 보이므로 글에서는 뺀다. 코드 블록은 그대로 둔다. */
+export function displayAnswer(text: string): string {
+  let fenced = false;
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    if (/^[ \t]*```/.test(line)) fenced = !fenced;
+    else if (!fenced && MARK_LINE.test(line)) continue;
+    out.push(fenced ? line : plainLine(line));
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
