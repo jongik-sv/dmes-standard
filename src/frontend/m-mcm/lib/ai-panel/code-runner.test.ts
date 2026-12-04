@@ -552,7 +552,7 @@ describe("단추 누르기", () => {
     expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
   });
 
-  it("press_no_save_message_noted: 저장 알림이 없는 누름은 결과에 「저장 알림 없음」 을 붙인다 — 화면에만 넣은 [추가] 도(#4)", async () => {
+  it("press_no_save_message_noted: 저장 글이 없는 누름은 사실대로 적는다 — 화면에만 넣은 [추가], 완료 글을 못 알아본 확인 단추(#4·X3)", async () => {
     const add: ScreenAction = { ...button("역할추가", "direct"), startsNew: true };
     const h = harness(async (call) => {
       await call("press", ["역할추가"]);
@@ -857,7 +857,8 @@ describe("단추 누르기", () => {
       return { ok: false, kind: "aborted", error: "멈췄습니다." };
     });
     const r = await runScreenCode("x", h.deps);
-    expect(r.content.startsWith("실행 중단: 멈췄습니다.")).toBe(true);
+    // 머리만 남는다 — 화면 멈춤 안내도 붙이지 않는다(13d 수정 1회 X4).
+    expect(r.content).toBe("실행 중단: 멈췄습니다.");
   });
 
   it("확인 뒤 단추가 막혔으면 누르지 않는다. never 단추는 누르지 않는다", async () => {

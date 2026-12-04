@@ -533,8 +533,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
       // 사용자가 멈췄으면 머리는 「실행 중단」 그대로다.
       const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
-      // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다.
-      if (screenChanged && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
+      // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다. 사용자가 멈췄으면 머리만 둔다.
+      if (screenChanged && r.kind !== "aborted" && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();
