@@ -301,4 +301,30 @@ class CommMenuMngMenuSetTest {
         service.searchUnplacedObj(req);
         verify(nativeRepo).searchUnplacedObj(eq("WEB"), eq(null), eq(true));
     }
+
+    private static Map<String, Object> deleteFldRow(String menuId) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("nativeeditor_status", "deleted");
+        row.put("MENU_ID", menuId);
+        return row;
+    }
+
+    @Test
+    @DisplayName("saveCmMenuFld — 화면 메뉴가 남은 폴더는 지우지 않고 거부한다")
+    void deleteFolderWithScreenMenuRejected() {
+        when(nativeRepo.countScreenMenusInFolder("grpA")).thenReturn(1L);
+        assertThatThrownBy(() -> service.saveCmMenuFld(List.of(deleteFldRow("grpA"))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("폴더 안에 메뉴가 1개 있어 지울 수 없습니다");
+        verify(nativeRepo, never()).deleteMenuFld(anyString());
+    }
+
+    @Test
+    @DisplayName("saveCmMenuFld — 빈 폴더는 지운다")
+    void deleteEmptyFolder() {
+        when(nativeRepo.countScreenMenusInFolder("grpB")).thenReturn(0L);
+        when(nativeRepo.deleteMenuFld("grpB")).thenReturn(1);
+        service.saveCmMenuFld(List.of(deleteFldRow("grpB")));
+        verify(nativeRepo).deleteMenuFld("grpB");
+    }
 }
