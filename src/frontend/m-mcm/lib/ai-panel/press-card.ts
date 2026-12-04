@@ -82,6 +82,8 @@ export function pressCardText({ screen, button, forms, formHeads = false, aiFill
       const value = cardValue(c.value, c.options);
       return value ? [`${formHeads ? "·" : "-"} ${c.label || c.key}: ${value}${aiFilled.has(`${f.gridId}|${f.key}|${c.key}`) ? " ●" : ""}`] : [];
     });
+    // 값이 하나도 없는 폼은 머리 줄도 싣지 않는다 — 고르고 [넣기] 한 뒤 빈 고르기 칸 같은 것(#35).
+    if (values.length === 0) continue;
     if (formHeads) lines.push(formHead(f));
     const take = values.slice(0, Math.max(0, FORM_LINES_MAX - shown));
     lines.push(...take);

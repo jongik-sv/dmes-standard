@@ -3,6 +3,7 @@ import {
   addGroup,
   candidateGroups,
   canExecuteSave,
+  changeCardKey,
   changeCardLines,
   changeText,
   daysLeft,
@@ -99,6 +100,14 @@ describe("AI 확인 카드에 싣는 변경(#35)", () => {
 
   it("변경이 없으면 줄이 없다", () => {
     expect(changeCardLines([])).toEqual([]);
+  });
+
+  it("카드 폼의 건 이름은 바뀌는 팀 코드다 — 「(건 팀 1곳)」 처럼 읽히지 않게(13e W6)", () => {
+    const one = changeCardLines([item]);
+    expect(changeCardKey(one)).toBe("D7");
+    const three = changeCardLines([item, { ...item, deptCd: "D8" }, { ...item, deptCd: "D9" }]);
+    expect(changeCardKey(three)).toBe("D7 외 2곳");
+    expect(changeCardKey([])).toBe("");
   });
 });
 

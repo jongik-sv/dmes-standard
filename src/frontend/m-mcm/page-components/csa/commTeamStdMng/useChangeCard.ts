@@ -1,7 +1,7 @@
 /** 저장 안 한 팀 표준 변경을 AI 확인 카드에 싣는다(#35). */
 import { useMemo } from "react";
 import { useFormScreenOps } from "@dk-oasis/shared/screen-ops";
-import type { CardLine } from "./model";
+import { changeCardKey, type CardLine } from "./model";
 
 const noop = () => {};
 
@@ -14,6 +14,6 @@ const noop = () => {};
 export function useChangeCard(formId: string, title: string, lines: readonly CardLine[], dialog = false): void {
   const fields = useMemo(() => lines.map((l) => ({ key: l.key, label: l.label, readOnly: true })), [lines]);
   const values = useMemo(() => (lines.length > 0 ? Object.fromEntries(lines.map((l) => [l.key, l.value])) : null), [lines]);
-  // 끝 줄은 적용 안내라 팀 수에서 뺀다.
-  useFormScreenOps({ formId, title, fields, values, recordKey: `팀 ${Math.max(0, lines.length - 1)}곳`, dirty: false, dialog, onChange: noop });
+  // 건 이름은 바뀌는 팀 코드다 — 카드에 「(건 DEPT_007)」 로 보인다(「(건 팀 1곳)」 은 깨진 글로 읽혔다, 13e W6).
+  useFormScreenOps({ formId, title, fields, values, recordKey: changeCardKey(lines), dirty: false, dialog, onChange: noop });
 }

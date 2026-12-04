@@ -219,6 +219,13 @@ export function changeCardLines(items: readonly (Pick<SaveItem, "deptCd" | "dept
   return [...lines, { key: "apply", label: "적용", value: saveWarningText(impacts) }];
 }
 
+/** 카드 폼의 건 이름 — 바뀌는 팀 코드. 여럿이면 「첫 코드 외 n곳」. 끝의 적용 안내 줄은 팀이 아니다. 카드에는 「(건 D7)」 로 보인다. */
+export function changeCardKey(lines: readonly CardLine[]): string {
+  const teams = lines.filter((l) => l.key !== "apply").map((l) => l.key);
+  if (teams.length === 0) return "";
+  return teams.length === 1 ? teams[0] : `${teams[0]} 외 ${teams.length - 1}곳`;
+}
+
 export const MEMO_MIN = 5;
 export const MEMO_MAX = 1000;
 

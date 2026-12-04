@@ -84,6 +84,19 @@ describe("pressCardText", () => {
     ]);
   });
 
+  it("form_heads_skip_empty: 값이 하나도 없는 폼은 머리 줄도 싣지 않는다(13e W6, #35 빈 「팀 표준 역할 그룹」)", () => {
+    const text = pressCardText({
+      screen: "팀 기본 권한",
+      button: { label: "저장", place: "" },
+      forms: [{ ...form("a", [field("d", "+ 물류팀 그룹")], "저장 안 한 팀 표준 변경"), key: "DEPT_007" }, { ...form("b", [field("pick", "")], "팀 표준 역할 그룹"), key: "입력" }],
+      formHeads: true,
+      aiFilled: new Set(["b|입력|pick"]),
+      gridEdits: [],
+      why: "",
+    });
+    expect(text.split("\n")).toEqual(["팀 기본 권한 › [저장]", "- 입력 폼 「저장 안 한 팀 표준 변경」 (건 DEPT_007)", "· d: + 물류팀 그룹"]);
+  });
+
   it("card_lists_grid_edits_capped_10: 목록마다 고친 행 수를 적고 고친 칸은 10줄까지", () => {
     const cells = Array.from({ length: 12 }, (_, i) => `${i} 상태: 사용`);
     const text = pressCardText({
