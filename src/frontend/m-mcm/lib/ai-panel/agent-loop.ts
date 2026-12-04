@@ -107,7 +107,8 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
   for (let stepNo = 0; stepNo < MAX_STEPS; stepNo += 1) {
     if (aborted()) return end("aborted", "");
     deps.onPhase?.("ai");
-    const turn = fitTurn([asked, ...record.messages]);
+    // 마지막 호출이면 보내는 글에만 「도구를 부르지 말고 답하라」 를 붙인다 — 기록에는 남기지 않는다(fix1 Z6).
+    const turn = fitTurn([asked, ...(stepNo === MAX_STEPS - 1 ? withLastStepNote(record.messages) : record.messages)]);
     const messages = [...historyMessages(deps.history, Math.max(0, BODY_MAX_BYTES - bytes(turn))), ...turn];
     let reply: AiStepReply;
     try {
@@ -123,14 +124,15 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     if (reply.toolCalls.length === 0) {
       return text ? { ...end("answer", text), suggestions: split.suggestions } : end("answer", "답이 비어 있습니다. 다시 물어 주세요.");
     }
-    if (stepNo === MAX_STEPS - 1) break;
+    // 마지막 호출에서도 도구를 불렀다 — 실행하지 않고 한 일·못 한 일 답으로 끝낸다(빈 답 금지, Haiku-2 #1).
+    if (stepNo === MAX_STEPS - 1) return end("answer", limitAnswer([...done], text));
 
     const calls = normalizeCalls(reply.toolCalls, stepNo);
     const results: { toolCallId: string; content: string; error: boolean }[] = [];
     for (const call of calls) {
       // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
       const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
-      for (const d of out.done?.split(" · ") ?? []) if (d.trim()) done.add(d.trim());
+      for (const d of out.done?.split(" · ") ?? []) if (d.trim()) addDone(done, d.trim());
       results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
     }
     record.messages.push(
@@ -138,8 +140,57 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
       { role: "tool", toolResults: results },
     );
   }
-  const limit = `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있습니다. 질문을 나누어 다시 물어 주세요.`;
-  return end("error", done.size > 0 ? `${limit}\n지금까지 한 일: ${[...done].join(" · ")}` : limit);
+  // 반복은 마지막 호출에서 늘 돌아간다 — 여기는 오지 않는다.
+  return end("answer", limitAnswer([...done], ""));
+}
+
+/** 넣은 칸 줄 — 「칸 n개 넣음(상태)」. 실행마다 따로 나오므로 같은 상태끼리 더한다. */
+const FILL_DONE = /^칸 (\d+)개 넣음\((.+)\)$/;
+
+/** 한 일을 더한다 — 같은 일은 한 번만, 넣은 칸 줄은 같은 상태끼리 수를 더한다(놓인 자리는 처음 나온 자리). */
+function addDone(done: Set<string>, item: string): void {
+  const m = FILL_DONE.exec(item);
+  if (!m) {
+    done.add(item);
+    return;
+  }
+  const same = [...done].find((d) => FILL_DONE.exec(d)?.[2] === m[2]);
+  if (same === undefined) {
+    done.add(item);
+    return;
+  }
+  // 순서를 지키며 그 자리의 줄을 바꾼다.
+  const list = [...done];
+  const total = Number(FILL_DONE.exec(same)?.[1] ?? 0) + Number(m[1]);
+  list[list.indexOf(same)] = `칸 ${total}개 넣음(${m[2]})`;
+  done.clear();
+  for (const d of list) done.add(d);
+}
+
+/** 마지막 호출 앞 도구 결과에 붙이는 말. */
+const LAST_STEP_NOTE = `[알림] 다음이 이 질문의 마지막 AI 호출입니다(최대 ${MAX_STEPS}번). 도구를 부르지 말고, 여기까지 한 일과 못 한 일을 사용자에게 답하세요.`;
+
+/** 마지막 도구 결과 끝에 LAST_STEP_NOTE 를 붙인 사본. 원래 메시지는 바꾸지 않는다. */
+function withLastStepNote(messages: readonly AiMessage[]): AiMessage[] {
+  const out = [...messages];
+  const at = out.length - 1;
+  const m = out[at];
+  if (m?.role !== "tool" || m.toolResults.length === 0) return out;
+  const results = m.toolResults.map((r, i) => (i === m.toolResults.length - 1 ? { ...r, content: `${r.content}\n${LAST_STEP_NOTE}` } : r));
+  out[at] = { ...m, toolResults: results };
+  return out;
+}
+
+/** 상한에 걸렸을 때의 답 — 한 일(화면에 한 일 기록)과 못 한 일. AI 가 마지막에 쓴 글이 있으면 「실행 안 됨」 을 붙여 싣는다. */
+function limitAnswer(done: readonly string[], aiText: string): string {
+  const next = aiText.replace(/\s+/g, " ").trim();
+  return [
+    `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있어 여기서 멈췄습니다.`,
+    `여기까지 한 일: ${done.length > 0 ? done.join(" · ") : "기록된 화면 조작 없음"}`,
+    "못 한 일: 질문의 나머지는 하지 못했습니다. 이어서 할 일을 다시 말씀해 주세요.",
+    // AI 가 마지막에 쓴 글은 확인되지 않은 말이다 — 실행하지 않았다고 밝혀 따로 싣는다(fix1 Z5).
+    ...(next ? [`AI 의 마지막 글(실행 안 됨): ${next}`] : []),
+  ].join("\n");
 }
 
 function safeDescribe(deps: TurnDeps): string | null {

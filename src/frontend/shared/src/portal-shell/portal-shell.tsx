@@ -24,6 +24,7 @@ import {
   type PortalStartPageRecord,
 } from "./start-pages";
 import { TabsBar } from "./tabs-bar/TabsBar";
+import { sidePanelWidthRef } from "./side-panel-width";
 import { clearPopoutHandoffs, openPagePopout } from "./popout";
 import { numberDuplicateTitles } from "./tab-duplicates";
 import { Dashboard } from "./dashboard/Dashboard";
@@ -908,6 +909,7 @@ export function PortalShell({
           </div>
           {sidePanel && (
             <aside
+              ref={sidePanelWidthRef}
               className="portal-shell__side-panel"
               aria-label={sidePanel.label}
               style={sidePanel.open ? undefined : { display: "none" }}

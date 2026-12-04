@@ -6,10 +6,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button, Checkbox, ComboBox, DatePicker, FormGroup, Input, MultiSelectComboBox, Radio, Select, Textarea } from "../../src/components/form";
-import { GridPanel } from "../../src/components/grid";
+import { AgDataGrid, GridPanel } from "../../src/components/grid";
 import { ContentPanel, PageLayout } from "../../src/layout";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { ScreenFillOff, createScreenSession, screenOpsStore, useFormScreenOps } from "../../src/screen-ops";
+import { SCREEN_TOOL_AREA, ScreenFillOff, createScreenSession, screenOpsStore, useFormScreenOps } from "../../src/screen-ops";
 import { isNewButtonLabel } from "../../src/screen-ops/useScreenActions";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +53,7 @@ function Detail() {
       h("p", { style: { fontWeight: 600 } }, "부가 정보"),
       h(FormGroup, { label: "시작일", children: h(DatePicker, { value: f?.day ?? "", onChange: change("day"), disabled: off }) }),
       h(FormGroup, { label: "태그", children: h(MultiSelectComboBox, { data: ["x", "y"], value: f?.tags ?? [], onChange: change("tags"), disabled: off }) }),
-      h(FormGroup, { label: "메모", children: h(Textarea, { placeholder: "자유롭게", value: f?.memo ?? "", onChange: change("memo"), disabled: off }) }),
+      h(FormGroup, { label: "메모", required: true, children: h(Textarea, { placeholder: "자유롭게", value: f?.memo ?? "", onChange: change("memo"), disabled: off }) }),
     ),
     h("div", { className: "search-area" }, h(Input, { "aria-label": "조회 조건", value: "", onChange: () => {} })),
     h(ScreenFillOff, null, h(Input, { "aria-label": "뺀 칸", value: "", onChange: () => {} })),
@@ -115,6 +115,42 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     const by = Object.fromEntries(d?.forms[0].fields.map((f) => [f.key, [f.section, f.hint]]) ?? []);
     expect(by).toMatchObject({ 이름: [undefined, undefined], 시작일: ["부가 정보", undefined], 메모: ["부가 정보", "자유롭게"] });
     expect(d?.newButtons).toEqual(["단위 등록", "추가"]);
+  });
+
+  it("라벨에 * 가 붙은 필수 칸은 required 로 낸다 — 표의 th(「코드 *」)·FormGroup required(13e W3). 막힌 칸은 내지 않는다(fix1 Z4)", async () => {
+    const req = () => (session().describe()?.forms[0].fields ?? []).filter((f) => f.required).map((f) => f.key);
+    // 「코드 *」 는 건 A 에서 막혀 있다 — AI 가 채울 수 없는 칸은 필수로 알리지 않는다.
+    await act(async () => open(A));
+    expect(req()).toEqual(["메모"]);
+    await act(async () => open({ ...A, code: "B" }));
+    expect(req()).toEqual(["코드", "메모"]);
+  });
+
+  it("required·aria-required 가 붙은 입력도 required 로 낸다 — 라벨에 * 가 없어도(13e W3b)", async () => {
+    const box4 = document.createElement("div");
+    document.body.appendChild(box4);
+    const root4 = createRoot(box4);
+    await act(async () =>
+      root4.render(
+        h(
+          MantineProvider,
+          null,
+          h(
+            TabPageContext.Provider,
+            { value: { pageId: "mdm:req", serviceId: "", tabId: "t11" } },
+            h(ContentPanel, null, h(Input, { "aria-label": "표기", required: true, value: "", onChange: () => {} } as never), h(Input, { "aria-label": "약어", "aria-required": "true", value: "", onChange: () => {} } as never), h(Input, { "aria-label": "비고", value: "", onChange: () => {} })),
+          ),
+        ),
+      ),
+    );
+    const fields = createScreenSession(() => screenOpsStore.get("t11")).describe()?.forms[0].fields ?? [];
+    expect(fields.map((f) => [f.key, f.required])).toEqual([
+      ["표기", true],
+      ["약어", true],
+      ["비고", undefined],
+    ]);
+    await act(async () => root4.unmount());
+    box4.remove();
   });
 
   it("여러 종류의 칸을 한꺼번에 채우고 되돌린다", async () => {
@@ -372,6 +408,63 @@ describe("폼 제목과 자리 — 그 폼이 놓인 자리의 제목만 쓴다(
   it("list_toolbar: 목록 머리(제목 줄)에만 놓인 칸은 건이 아니라 목록 도구라고 알린다", () => {
     const forms = describeT8()?.forms ?? [];
     expect(forms.map((f) => f.toolbar ?? false)).toEqual([false, false, true]);
+  });
+});
+
+describe("컬럼 사전 「컬럼명 자동 생성」 자리 — 제목 있는 그리드를 품은 도구 자리(13e W4 #6·#8)", () => {
+  /** columnMng 모양: 굵은 제목 글 · 도구 칸(생성 방향·바꿀 이름) · [분해] · 머리줄을 스스로 그리는 그리드 「분해 토큰」, 옆 자리 「컬럼 상세」. */
+  function ColumnLike() {
+    return h(
+      PageLayout,
+      { title: "컬럼 사전", buttons: [{ id: "btn_save", label: "저장", onClick: () => {} }] } as never,
+      h(
+        ContentPanel,
+        null,
+        h(
+          "div",
+          SCREEN_TOOL_AREA,
+          h("p", { style: { fontWeight: 600 } }, "컬럼명 자동 생성"),
+          h(Select, { "aria-label": "생성 방향", value: "FORWARD", options: [{ value: "FORWARD", label: "한국어 → 물리명" }], onChange: () => {} }),
+          h(Input, { "aria-label": "바꿀 이름", value: "라인 상태 코드", onChange: () => {} }),
+          h(Button, { aiPress: "direct", onClick: () => {} }, "분해"),
+          h(AgDataGrid, { gridId: "nameTokens", title: "분해 토큰", columns: [{ key: "seq", header: "순번" }], data: [{ seq: 1 }], rowKey: "seq", height: "auto" } as never),
+        ),
+      ),
+      h(ContentPanel, null, h("p", { style: { fontWeight: 600 } }, "컬럼 상세"), h(Input, { "aria-label": "논리명", value: "라인 상태 코드", onChange: () => {} })),
+    );
+  }
+  let root3: Root;
+  let box3: HTMLDivElement;
+  beforeEach(async () => {
+    box3 = document.createElement("div");
+    document.body.appendChild(box3);
+    root3 = createRoot(box3);
+    await act(async () =>
+      root3.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "mdm:dma/columnMng", serviceId: "", tabId: "t10" } }, h(ColumnLike)))),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  });
+  afterEach(async () => {
+    await act(async () => root3.unmount());
+    box3.remove();
+  });
+  const describeT10 = () => createScreenSession(() => screenOpsStore.get("t10")).describe();
+
+  it("own_title_self_header_grid: 머리줄을 스스로 그리는 그리드의 제목도 자리 제목으로 빌리지 않는다", () => {
+    expect(box3.querySelector(".cm-grid-with-header .grid-panel-title-text")?.textContent).toBe("분해 토큰");
+    const forms = describeT10()?.forms ?? [];
+    expect(forms.map((f) => f.title)).toEqual(["컬럼명 자동 생성", "컬럼 상세"]);
+    expect(describeT10()?.buttons.find((b) => b.label === "분해")?.place).toBe("컬럼명 자동 생성");
+  });
+
+  it("tool_area: 도구 자리(SCREEN_TOOL_AREA)의 칸은 건이 아니라 도구라고 알린다 — 다른 자리 단추의 확인 카드에 싣지 않는다", () => {
+    const forms = describeT10()?.forms ?? [];
+    expect(forms.map((f) => [f.title, f.toolbar ?? false])).toEqual([
+      ["컬럼명 자동 생성", true],
+      ["컬럼 상세", false],
+    ]);
   });
 });
 

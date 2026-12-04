@@ -27,6 +27,14 @@ const DIALOG = '[aria-modal="true"]';
 /** 목록 패널의 머리(제목 줄) — 여기 놓인 칸은 목록을 거르거나 보는 도구다. */
 const LIST_HEAD = ".grid-panel-header";
 const CONTAINER = `${DIALOG}, .grid-panel, .content-panel`;
+/**
+ * 저장할 건이 아니라 도구 입력을 담은 자리 — 화면이 감싸개에 펼쳐 붙인다(`<div {...SCREEN_TOOL_AREA}>`).
+ * 컬럼 사전 「컬럼명 자동 생성」 처럼 칸은 그 자리 단추([분해])가 쓰고 화면 [저장] 은 쓰지 않는 곳이다.
+ */
+export const SCREEN_TOOL_AREA = { "data-screen-ops": "tool" } as const;
+const TOOL_AREA = '[data-screen-ops="tool"]';
+/** 머리줄을 스스로 그리는 그리드(GridPanel 밖의 제목 있는 AgDataGrid). 그 제목은 그 그리드의 것이다. */
+const SELF_HEADED_GRID = ".cm-grid-with-header";
 const LABEL_TEXT_MAX = 60;
 const SECTION_MAX = 30;
 /** 펼친 목록·달력 — 포털로 몸통 밑에 뜬다. */
@@ -66,6 +74,22 @@ function focusIn(box: HTMLElement): boolean {
 }
 
 const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").replace(/^\*\s*|\s*\*$/g, "").trim().slice(0, LABEL_TEXT_MAX);
+/** 필수 표시 — 라벨 글 앞이나 뒤의 *(표의 「코드 *」, FormGroup required 의 앞 *). */
+const starred = (s: string | null | undefined): boolean => /^\s*\*|\*\s*$/.test(s ?? "");
+
+/** 입력 요소에 붙은 필수 표시 — required·aria-required(Mantine required 도 여기로 온다). 라벨에 * 가 없어도 필수다. */
+function markedRequired(el: HTMLElement): boolean {
+  const field = el.matches("input, textarea, select") ? el : el.querySelector<HTMLElement>("input, textarea, select");
+  return !!field && (field.hasAttribute("required") || field.getAttribute("aria-required") === "true");
+}
+
+/** 칸 이름과 필수 표시. */
+interface GroupLabel {
+  text: string;
+  row?: number;
+  required?: boolean;
+}
+const named = (raw: string | null | undefined, row?: number): GroupLabel => ({ text: clean(raw), ...(row === undefined ? {} : { row }), ...(starred(raw) ? { required: true } : {}) });
 
 export function isVisible(el: HTMLElement): boolean {
   if (!el.isConnected) return false;
@@ -83,32 +107,39 @@ function textOf(id: string): string {
   return clean(document.getElementById(id)?.textContent);
 }
 
+/** aria-labelledby 가 가리키는 글들(다듬기 전). */
+const rawTextsOf = (ids: string): string[] => ids.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "");
+
 /** 글 칸에 `<label for>` 로 붙인 이름. 체크·라디오의 label 은 부품 자기 이름(ownLabel)이라 뺀다. */
-function labelFor(el: HTMLElement): { text: string } {
+function labelFor(el: HTMLElement): GroupLabel {
   const field = el.matches("input, textarea, select") ? el : el.querySelector<HTMLElement>("input, textarea, select");
   if (!field || field.matches('[type="checkbox"], [type="radio"]')) return { text: "" };
   const labels = (field as HTMLInputElement).labels;
-  return { text: labels ? clean(Array.from(labels, (l) => l.textContent).join(" ")) : "" };
+  return labels ? named(Array.from(labels, (l) => l.textContent).join(" ")) : { text: "" };
 }
 
-/** 화면이 붙인 이름 — aria-labelledby·FormGroup·표의 th·`<label for>` 순서. `row` 는 같은 이름을 여러 줄이 나눠 쓰는 표의 줄 번호. */
-function groupLabel(el: HTMLElement): { text: string; row?: number } {
+/**
+ * 화면이 붙인 이름 — aria-labelledby·FormGroup·표의 th·`<label for>` 순서. `row` 는 같은 이름을 여러 줄이 나눠 쓰는 표의 줄 번호.
+ * `required` 는 그 이름에 * 가 붙은 필수 칸이다. 목록 머리글의 * 는 칸 하나의 필수 표시로 보지 않는다.
+ */
+function groupLabel(el: HTMLElement): GroupLabel {
   const holder = el.matches("[aria-labelledby]") ? el : el.querySelector<HTMLElement>("[aria-labelledby]");
   const by = holder?.getAttribute("aria-labelledby");
   if (by) {
-    const t = by.split(/\s+/).map(textOf).filter(Boolean).join(" ");
-    if (t) return { text: t };
+    const raws = rawTextsOf(by).filter((r) => clean(r));
+    const t = raws.map(clean).join(" ");
+    if (t) return { text: t, ...(raws.some(starred) ? { required: true } : {}) };
   }
   const group = el.closest(".form-group");
   if (group) {
-    const t = clean(group.querySelector(".form-group-label")?.textContent);
-    if (t) return { text: t };
+    const g = named(group.querySelector(".form-group-label")?.textContent);
+    if (g.text) return g;
   }
   const cell = el.closest<HTMLTableCellElement>("td");
   const tr = cell?.parentElement;
   if (!cell || !tr) return labelFor(el);
   for (let p = cell.previousElementSibling; p; p = p.previousElementSibling) {
-    if (p.tagName === "TH") return { text: clean(p.textContent) };
+    if (p.tagName === "TH") return named(p.textContent);
   }
   const table = cell.closest("table");
   const head = table?.tHead?.rows[(table.tHead?.rows.length ?? 1) - 1]?.cells[cell.cellIndex];
@@ -134,13 +165,14 @@ interface Found {
   handle: ScreenControlHandle;
   el: HTMLElement;
   key: string;
+  required?: boolean;
 }
 
 /** 자리 하나에 보이는 입력을 놓인 순서로 모으고 이름을 붙인다. 이름이 없는 입력은 뺀다. */
 function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElement }[]): Found[] {
   const sorted = [...list].sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   const groups = sorted.map((x) => groupLabel(x.el));
-  const id = (g: { text: string; row?: number }) => `${g.text}\u0000${g.row ?? ""}`;
+  const id = (g: GroupLabel) => `${g.text}\u0000${g.row ?? ""}`;
   const shared = new Map<string, number>();
   for (const g of groups) if (g.text) shared.set(id(g), (shared.get(id(g)) ?? 0) + 1);
   const used = new Map<string, number>();
@@ -154,7 +186,7 @@ function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElem
     if (!label) return [];
     const n = (used.get(label) ?? 0) + 1;
     used.set(label, n);
-    return [{ ...x, key: n > 1 ? `${label}#${n}` : label }];
+    return [{ ...x, key: n > 1 ? `${label}#${n}` : label, ...(g.required || markedRequired(x.el) ? { required: true } : {}) }];
   });
 }
 
@@ -191,8 +223,17 @@ function boxTitle(box: HTMLElement): string {
     const by = box.getAttribute("aria-labelledby");
     return (by && textOf(by)) || clean(box.getAttribute("aria-label")) || "대화 상자";
   }
-  const heading = Array.from(box.querySelectorAll<HTMLElement>(TITLE)).find((t) => t.closest(CONTAINER) === box);
+  // 머리줄을 스스로 그리는 그리드의 제목도 그 그리드의 것이다(#6·#8: 「컬럼명 자동 생성」 이 「분해 토큰」 으로 적힘).
+  const heading = Array.from(box.querySelectorAll<HTMLElement>(TITLE)).find((t) => t.closest(CONTAINER) === box && !box.contains(t.closest(SELF_HEADED_GRID)));
   return heading ? clean(heading.textContent) : leadTitle(box);
+}
+
+/** 머리줄을 스스로 그리는 그리드 안의 요소면 그 그리드 제목. */
+function selfHeadedTitle(el: HTMLElement, box: HTMLElement): string {
+  const grid = el.closest<HTMLElement>(SELF_HEADED_GRID);
+  if (!grid || !box.contains(grid)) return "";
+  const title = Array.from(grid.querySelectorAll<HTMLElement>(".grid-panel-title-text")).find((t) => t.closest(SELF_HEADED_GRID) === grid);
+  return clean(title?.textContent);
 }
 
 function titleOf(box: HTMLElement): string {
@@ -207,7 +248,7 @@ export function inPlace(el: HTMLElement): boolean {
 /** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 자리 밖이거나 제목이 없으면 "". */
 export function placeTitle(el: HTMLElement): string {
   const box = el.closest<HTMLElement>(CONTAINER);
-  return box ? boxTitle(box) : "";
+  return box ? selfHeadedTitle(el, box) || boxTitle(box) : "";
 }
 
 /** 탭 하나의 입력 부품들. */
@@ -271,7 +312,7 @@ export function createControlSet(): ScreenControlSet {
       },
       rowKey: "__key",
       title: () => titleOf(box),
-      columns: () => fieldsOf(box).map((f) => ({ key: f.key, label: f.key, type: "string" as const, editable: !f.handle.locked(), options: f.handle.options(), section: sectionOf(f.el, box) || undefined, hint: f.handle.hint() || undefined })),
+      columns: () => fieldsOf(box).map((f) => ({ key: f.key, label: f.key, type: "string" as const, editable: !f.handle.locked(), options: f.handle.options(), section: sectionOf(f.el, box) || undefined, hint: f.handle.hint() || undefined, ...(f.required && !f.handle.locked() ? { required: true } : {}) })),
       rows() {
         const list = fieldsOf(box);
         return { rows: list.length === 0 ? [] : [{ __key: recordOf(box), ...Object.fromEntries(list.map((f) => [f.key, f.handle.value()])) }], hidden: 0 };
@@ -315,7 +356,7 @@ export function createControlSet(): ScreenControlSet {
         box: () => box,
         toolbar: () => {
           const list = fieldsOf(box);
-          return list.length > 0 && list.every((f) => f.el.closest(LIST_HEAD) !== null);
+          return list.length > 0 && list.every((f) => f.el.closest(`${LIST_HEAD}, ${TOOL_AREA}`) !== null);
         },
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
         fieldType: (column) => find(column)?.handle.type() ?? "text",

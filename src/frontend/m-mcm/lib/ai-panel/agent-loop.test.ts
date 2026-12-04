@@ -62,27 +62,54 @@ describe("runTurn", () => {
     expect(h.sent[0]).toEqual([{ role: "user", text: "q" }]);
   });
 
-  it("16번째도 도구를 부르면 실행하지 않고 멈춘다", async () => {
+  it("16번째도 도구를 부르면 실행하지 않고, 빈 답 대신 한 일·못 한 일 답으로 끝낸다(13e W8, Haiku-2 #1)", async () => {
     const h = harness(Array.from({ length: 20 }, () => tools({})));
     const r = await runTurn("q", h.deps);
-    expect(r.kind).toBe("error");
+    expect(r.kind).toBe("answer");
     expect(r.text).toContain("16번");
-    expect(r.text).not.toContain("지금까지 한 일");
+    expect(r.text).toContain("여기까지 한 일: 기록된 화면 조작 없음");
+    expect(r.text).toContain("못 한 일:");
+    expect(r.record.answer).toBe(r.text);
     expect(h.deps.step).toHaveBeenCalledTimes(16);
     expect(h.deps.runCode).toHaveBeenCalledTimes(15);
     h.sent.forEach(assertPaired);
   });
 
-  it("step_limit_tells_done: 상한에 걸리면 지금까지 한 일을 한 줄로 덧붙인다(같은 일은 한 번)", async () => {
+  it("last_step_note: 마지막 호출 앞 도구 결과에 「도구를 부르지 말고 한 일·못 한 일을 답하라」 를 붙인다", async () => {
+    const h = harness([...Array.from({ length: 15 }, () => tools({})), text("여기까지 사용자를 추가했고 역할그룹은 못 했습니다.")]);
+    const r = await runTurn("q", h.deps);
+    expect(r).toMatchObject({ kind: "answer", text: "여기까지 사용자를 추가했고 역할그룹은 못 했습니다." });
+    const lastTool = h.sent[15][h.sent[15].length - 1] as Extract<AiMessage, { role: "tool" }>;
+    expect(lastTool.toolResults[lastTool.toolResults.length - 1].content).toContain("다음이 이 질문의 마지막 AI 호출입니다");
+    // 기록(다음 질문의 지난 대화)에는 남기지 않는다(fix1 Z6).
+    expect(JSON.stringify(r.record.messages)).not.toContain("마지막 AI 호출");
+    // 그 앞 결과에는 붙이지 않는다.
+    const earlier = h.sent[14][h.sent[14].length - 1] as Extract<AiMessage, { role: "tool" }>;
+    expect(earlier.toolResults[0].content).not.toContain("마지막 AI 호출");
+  });
+
+  it("step_limit_tells_done: 상한에 걸리면 지금까지 한 일을 한 줄로 적고(같은 일은 한 번) AI 가 쓴 글도 싣는다", async () => {
     const done = ["열기 사용자 관리", "조건 1개 · 조회 3건", "[행복사] 누름", "[행복사] 누름", undefined];
+    const h = harness([...Array.from({ length: 15 }, () => tools({})), { ...tools({}), text: "역할그룹을 등록하겠습니다." }], {
+      runCode: vi.fn(async () => ({ content: "1", error: false, done: done.shift() })),
+    });
+    const r = await runTurn("q", h.deps);
+    expect(r.kind).toBe("answer");
+    expect(r.text.split("\n")).toEqual([
+      "질문 하나에 AI 를 16번까지 부를 수 있어 여기서 멈췄습니다.",
+      "여기까지 한 일: 열기 사용자 관리 · 조건 1개 · 조회 3건 · [행복사] 누름",
+      "못 한 일: 질문의 나머지는 하지 못했습니다. 이어서 할 일을 다시 말씀해 주세요.",
+      "AI 의 마지막 글(실행 안 됨): 역할그룹을 등록하겠습니다.",
+    ]);
+  });
+
+  it("step_limit_sums_fills: 여러 실행의 「칸 n개 넣음(…)」 은 지우지 않고 같은 상태끼리 더한다(fix2)", async () => {
+    const done = ["칸 1개 넣음(저장 안 됨)", "칸 1개 넣음(저장 안 됨)", "칸 2개 넣음(저장됨) · [저장] 누름"];
     const h = harness(Array.from({ length: 20 }, () => tools({})), {
       runCode: vi.fn(async () => ({ content: "1", error: false, done: done.shift() })),
     });
     const r = await runTurn("q", h.deps);
-    expect(r.kind).toBe("error");
-    expect(r.text).toContain("16번");
-    expect(r.text).toContain("지금까지 한 일: 열기 사용자 관리 · 조건 1개 · 조회 3건 · [행복사] 누름");
-    expect(r.text.split("\n")).toHaveLength(2);
+    expect(r.text).toContain("여기까지 한 일: 칸 2개 넣음(저장 안 됨) · 칸 2개 넣음(저장됨) · [저장] 누름");
   });
 
   it("깨진 인자·빈 인자·모르는 도구는 실행하지 않고 오류 결과로 돌려준다", async () => {

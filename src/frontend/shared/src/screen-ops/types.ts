@@ -54,6 +54,8 @@ export interface ScreenColumn {
   /** 입력 폼 칸 — 칸이 놓인 묶음의 제목과 안내 글. */
   section?: string;
   hint?: string;
+  /** 입력 폼 칸 — 라벨에 * 가 붙은 필수 칸. 저장 전에 채운다. */
+  required?: boolean;
 }
 
 export interface ScreenSort {

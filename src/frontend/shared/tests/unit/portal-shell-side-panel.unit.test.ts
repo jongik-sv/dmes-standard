@@ -133,4 +133,34 @@ describe("PortalShell sidePanel", () => {
     await flush();
     expect(find()?.loading).toBe(false);
   });
+
+  it("보이는 옆 칸 폭을 --portal-side-panel-width 로 알린다 — 대화 상자는 그만큼 비켜 놓인다. 숨기거나 내리면 지운다", async () => {
+    const seen: { cb: (entries: { contentRect: { width: number } }[]) => void; el: Element }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private cb: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe(el: Element) {
+          seen.push({ cb: this.cb, el });
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const side = (open: boolean): PortalShellSidePanel => ({ label: "AI", open, onToggle: () => {}, render: () => null });
+    const root = document.documentElement;
+    rendered = renderWithMantine(shell({ sidePanel: side(true) }));
+    await flush();
+    const ob = seen.find((s) => s.el === panel());
+    expect(ob).toBeDefined();
+    act(() => ob!.cb([{ contentRect: { width: 380.4 } }]));
+    expect(root.style.getPropertyValue("--portal-side-panel-width")).toBe("381px");
+    // 닫으면(display:none) 폭 0 이 온다.
+    act(() => ob!.cb([{ contentRect: { width: 0 } }]));
+    expect(root.style.getPropertyValue("--portal-side-panel-width")).toBe("");
+    act(() => ob!.cb([{ contentRect: { width: 400 } }]));
+    rendered.unmount();
+    rendered = null;
+    expect(root.style.getPropertyValue("--portal-side-panel-width")).toBe("");
+  });
 });

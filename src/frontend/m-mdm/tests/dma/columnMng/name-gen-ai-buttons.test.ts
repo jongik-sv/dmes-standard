@@ -106,6 +106,22 @@ describe("컬럼 사전 AI 단추", () => {
     expect(kindOf("상세에 적용")).toEqual(["direct"]);
   });
 
+  it("컬럼명 자동 생성 칸은 도구 자리라 화면 [저장] 확인 카드에 싣지 않는다(toolbar) — 컬럼 상세는 건이다(13e W4)", async () => {
+    await act(async () => {
+      root!.render(createElement(DmesUiProvider, null, createElement(TabPageContext.Provider, { value: TAB }, createElement(ColumnMngPage))));
+    });
+    await flush();
+    await flush();
+    await typeInto(document.querySelector('[data-testid="gen-input"]') as HTMLInputElement, "원재료 코일두께");
+    await act(async () => findButton(document.body, "분해").click());
+    await flush();
+    await flush();
+    const forms = createScreenSession(() => screenOpsStore.get("t1")).describe()?.forms ?? [];
+    const gen = forms.find((f) => f.fields.some((c) => c.key === "바꿀 이름"));
+    expect([gen?.title, gen?.toolbar]).toEqual(["컬럼명 자동 생성", true]);
+    expect(forms.filter((f) => f !== gen).every((f) => !f.toolbar)).toBe(true);
+  });
+
   it("컬럼명 자동 생성 칸은 방향과 상관없이 같은 이름으로 폼에 오른다(#6·#8·#40)", async () => {
     await act(async () => {
       root!.render(createElement(DmesUiProvider, null, createElement(TabPageContext.Provider, { value: TAB }, createElement(ColumnMngPage))));

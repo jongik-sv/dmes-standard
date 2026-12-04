@@ -84,6 +84,32 @@ describe("pressCardText", () => {
     ]);
   });
 
+  it("form_heads_skip_empty: 값이 하나도 없는 폼은 머리 줄도 싣지 않는다(13e W6, #35 빈 「팀 표준 역할 그룹」)", () => {
+    const text = pressCardText({
+      screen: "팀 기본 권한",
+      button: { label: "저장", place: "" },
+      forms: [{ ...form("a", [field("d", "+ 물류팀 그룹")], "저장 안 한 팀 표준 변경"), key: "DEPT_007" }, { ...form("b", [field("pick", "")], "팀 표준 역할 그룹"), key: "입력" }],
+      formHeads: true,
+      aiFilled: new Set(["b|입력|pick"]),
+      gridEdits: [],
+      why: "",
+    });
+    expect(text.split("\n")).toEqual(["팀 기본 권한 › [저장]", "- 입력 폼 「저장 안 한 팀 표준 변경」 (건 DEPT_007)", "· d: + 물류팀 그룹"]);
+  });
+
+  it("form_heads_keep_keyed_record: 건 키가 있는 폼은 보이는 값이 비어도 「(건 X)」 머리를 싣는다(fix1 Z9)", () => {
+    const text = pressCardText({
+      screen: "용어 관리",
+      button: { label: "삭제", place: "" },
+      forms: [{ ...form("a", [field("f", "")], "용어 상세"), key: "T001" }, { ...form("b", [field("g", "")], "고르기"), key: "입력" }],
+      formHeads: true,
+      aiFilled: new Set(),
+      gridEdits: [],
+      why: "",
+    });
+    expect(text.split("\n")).toEqual(["용어 관리 › [삭제]", "- 입력 폼 「용어 상세」 (건 T001)"]);
+  });
+
   it("card_lists_grid_edits_capped_10: 목록마다 고친 행 수를 적고 고친 칸은 10줄까지", () => {
     const cells = Array.from({ length: 12 }, (_, i) => `${i} 상태: 사용`);
     const text = pressCardText({

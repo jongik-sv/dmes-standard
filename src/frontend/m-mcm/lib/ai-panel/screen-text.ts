@@ -94,6 +94,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
               options: options(c.options),
               moreOptions: c.options && c.options.length > OPTIONS_MAX ? c.options.length - OPTIONS_MAX : undefined,
               settable: c.editable ? undefined : false,
+              required: (c.required && c.editable) || undefined,
               section: c.section,
               hint: c.hint,
             })),

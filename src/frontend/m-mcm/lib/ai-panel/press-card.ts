@@ -82,6 +82,9 @@ export function pressCardText({ screen, button, forms, formHeads = false, aiFill
       const value = cardValue(c.value, c.options);
       return value ? [`${formHeads ? "·" : "-"} ${c.label || c.key}: ${value}${aiFilled.has(`${f.gridId}|${f.key}|${c.key}`) ? " ●" : ""}`] : [];
     });
+    // 값이 하나도 없는 자동 폼(건 키 없음)은 머리 줄도 싣지 않는다 — 고르고 [넣기] 한 뒤 빈 고르기 칸 같은 것(#35).
+    // 건 키가 있는 폼은 값이 비어도 머리 「(건 X)」 를 싣는다 — 단추가 그 건에 일할 수 있다(fix1 Z9).
+    if (values.length === 0 && (f.key === null || AUTO_FORM_KEY.test(f.key))) continue;
     if (formHeads) lines.push(formHead(f));
     const take = values.slice(0, Math.max(0, FORM_LINES_MAX - shown));
     lines.push(...take);
