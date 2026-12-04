@@ -116,6 +116,7 @@ export function PageLayout({
   //   훅이 꺼지면 rows=[] · isLoading=false 로 고정돼 해당 버튼들이 영구 비활성으로 굳는다.
   const rbacEnabled = Boolean(objId) || buttons.some((b) => Boolean(b.objId));
   const rbacState = useUserButtonRbac(rbacEnabled);
+  const rbacKnown = !rbacState.isLoading && !rbacState.errorMessage;
   const { pageId: contextPageId } = useTabPage();
   const footerRightText = screenId || contextPageId || "";
 
@@ -161,7 +162,8 @@ export function PageLayout({
       label: btn.label,
       disabled: btn.disabled,
       // 권한이 없어 막힌 단추 — AI 가 막힌 까닭을 짐작하지 않게 알린다(13g A5).
-      denied: !btn.hasAccess,
+      // 권한 답을 아는 때만(불러오는 중·조회 오류가 아니고 objId·action 이 있음). 툴팁 「권한이 없습니다」 와 같은 조건이다.
+      denied: !btn.hasAccess && rbacKnown && Boolean(btn.objId ?? objId) && Boolean(btn.action),
       startsNew: btn.startsNew,
       action: btn.action,
       aiPress: btn.aiPress,
