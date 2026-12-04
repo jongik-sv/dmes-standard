@@ -28,7 +28,12 @@ export interface ChatPanelChange {
   label: string;
   before: string;
   after: string;
+  /** 되돌릴 수 없는 일(AI 가 누른 단추 등). 「label · 되돌릴 수 없음」 한 줄로 보이고 칸 수·되돌리기에 들지 않는다. */
+  fixed?: boolean;
 }
+
+/** 바꾼 값 카드의 한 줄. */
+const changeLine = (c: ChatPanelChange) => (c.fixed ? `${c.label} · 되돌릴 수 없음` : `${c.label} ${c.before || "(빈값)"} → ${c.after || "(빈값)"}`);
 
 /** 질문에 붙인 그림. `url` 은 `data:image/…` 나 `blob:` 만 그린다(바깥 주소를 부르지 않는다). */
 export interface ChatPanelImage {
@@ -177,12 +182,14 @@ function ChangesCard({ item, onUndo }: { item: ChatPanelItem; onUndo: (id: strin
   const [all, setAll] = useState(false);
   const changes = item.changes ?? [];
   const shown = all ? changes : changes.slice(0, CHANGES_SHOWN);
+  // 되돌릴 수 없는 줄(누른 단추)은 칸 수와 되돌리기에 넣지 않는다.
+  const cells = changes.filter((c) => !c.fixed).length;
   return (
     <div className="cm-chat__card" data-testid="chat-changes">
-      <div>{`칸 ${changes.length}개를 바꿨습니다`}</div>
+      {cells > 0 && <div>{`칸 ${cells}개를 바꿨습니다`}</div>}
       <ul>
         {shown.map((c, i) => (
-          <li key={i}>{`${c.label} ${c.before || "(빈값)"} → ${c.after || "(빈값)"}`}</li>
+          <li key={i}>{changeLine(c)}</li>
         ))}
       </ul>
       <div className="cm-chat__row">
@@ -191,7 +198,7 @@ function ChangesCard({ item, onUndo }: { item: ChatPanelItem; onUndo: (id: strin
             {`${changes.length - shown.length}개 더`}
           </Button>
         )}
-        {item.undone ? (
+        {cells === 0 ? null : item.undone ? (
           <span className="cm-chat__muted">{item.note ?? "되돌렸습니다"}</span>
         ) : (
           <>

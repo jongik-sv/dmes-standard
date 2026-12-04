@@ -81,6 +81,20 @@ describe("ChatPanel 항목", () => {
     expect(tid("chat-changes")!.textContent).toContain("6칸을 되돌렸습니다");
   });
 
+  it("pressed_change_fixed: 되돌릴 수 없는 줄(누른 단추)은 「되돌릴 수 없음」 을 붙이고 칸 수·되돌리기에 들지 않는다", () => {
+    const pressed = { label: "AI가 [저장]을 눌렀습니다 — 사용자 확인 12:01", before: "", after: "", fixed: true };
+    const p = props({ items: [{ id: "p", kind: "changes", changes: [pressed] }] });
+    show(p);
+    const card = tid("chat-changes")!;
+    expect(card.textContent).toContain("AI가 [저장]을 눌렀습니다 — 사용자 확인 12:01 · 되돌릴 수 없음");
+    expect(card.textContent).not.toContain("칸 1개");
+    expect(card.textContent).not.toContain("(빈값)");
+    expect(tid("chat-undo")).toBeNull();
+    show({ ...p, items: [{ id: "c", kind: "changes", changes: [{ label: "1 메모", before: "", after: "가" }, pressed] }] });
+    expect(tid("chat-changes")!.textContent).toContain("칸 1개를 바꿨습니다");
+    expect(tid("chat-undo")).not.toBeNull();
+  });
+
   it("확인 카드", () => {
     const onYes = vi.fn();
     const onNo = vi.fn();
