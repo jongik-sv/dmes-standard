@@ -240,7 +240,7 @@ class AiPanelServiceTest {
     @Test
     @DisplayName("시스템 지시문이 점검·장애·중요 공지는 상단 고정이라고 알린다")
     void promptPinsUrgentNotices() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("점검·장애·중요 공지는 상단 고정에 체크한다");
+        assertThat(AiPanelPrompt.SYSTEM).contains("점검·장애·중요·맨 위라고 하면 상단 고정에 체크한다");
     }
 
     @Test
