@@ -349,6 +349,22 @@ describe("rows·fillCell", () => {
     expect(() => s.session.fillCell("main", "1", "memo", "x")).toThrow("값을 넣을 수 없습니다");
   });
 
+  it("read_only_list_points_to_form: 고칠 수 없는 목록·열이면 같은 화면의 입력 폼 이름을 알린다", () => {
+    const s = screen();
+    const form = (title: string): ScreenGridHandle => ({
+      ...s.grid,
+      title: () => title,
+      form: { recordKey: () => "입력", canNew: () => false, startNew: () => undefined, dialog: () => false, fieldType: () => "text" },
+    });
+    s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["form", form("상세 정보")], ["form#2", form("비밀번호")]]) });
+    expect(() => s.session.fillCell("main", "1", "qty", 1)).toThrow("칸에 넣을 수 없습니다(1, qty): 고칠 수 없는 칸입니다. 값은 입력 폼 「상세 정보」·「비밀번호」에 넣으세요.");
+    expect(() => s.session.fillCell("main", "9", "memo", "x")).toThrow(/없는 행입니다\.$/);
+    // 폼에 넣는 것은 그대로다.
+    expect(() => s.session.fillCell("form", "1", "qty", 1)).toThrow(/고칠 수 없는 칸입니다\.$/);
+    s.state.accepts = false;
+    expect(() => s.session.fillCell("main", "1", "memo", "x")).toThrow("이 목록은 고칠 수 없습니다. 값은 입력 폼 「상세 정보」·「비밀번호」에 넣으세요.");
+  });
+
   it("500칸까지", () => {
     const s = screen();
     for (let i = 0; i < 500; i++) s.session.fillCell("main", "1", "memo", String(i));

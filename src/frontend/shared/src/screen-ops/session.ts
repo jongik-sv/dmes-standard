@@ -744,11 +744,17 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     fillCell(gridId, rowKey, column, value) {
       const [id, grid] = gridOf(gridId);
-      if (!grid.acceptsValues()) throw new Error("이 목록에는 값을 넣을 수 없습니다.");
+      // 고칠 수 없는 목록이면 같은 화면의 입력 폼으로 안내한다 — 목록 칸에 거듭 넣으려 하지 않게.
+      const formTitles = grid.form ? [] : [...new Set([...entry().grids.values()].filter((g) => g.form).map((g) => g.title()))];
+      const toForm = formTitles.length > 0 ? ` 값은 입력 폼 ${formTitles.map((t) => `「${t}」`).join("·")}에 넣으세요.` : "";
+      if (!grid.acceptsValues()) throw new Error(toForm ? `이 목록은 고칠 수 없습니다.${toForm}` : "이 목록에는 값을 넣을 수 없습니다.");
       if (reserved.length >= SCREEN_FILL_MAX) throw new Error(`한 번에 ${SCREEN_FILL_MAX}칸까지 넣을 수 있습니다.`);
       if (value !== null && !["string", "number", "boolean"].includes(typeof value)) throw new Error("칸에 넣을 값은 글자·숫자·참거짓·null 이어야 합니다.");
       const check = grid.checkCell(String(rowKey), String(column), value);
-      if (!check.ok) throw new Error(`칸에 넣을 수 없습니다(${String(rowKey)}, ${String(column)}): ${check.reason}`);
+      if (!check.ok) {
+        const fixedColumn = !grid.columns().some((c) => c.key === String(column) && c.editable);
+        throw new Error(`칸에 넣을 수 없습니다(${String(rowKey)}, ${String(column)}): ${check.reason}${fixedColumn ? toForm : ""}`);
+      }
       reserved.push({ gridId: id, grid, rowKey: String(rowKey), column: String(column), value });
       return { reserved: reserved.length };
     },
