@@ -1,11 +1,16 @@
 import type {
+  ScreenArrangeResult,
   ScreenCellChange,
+  ScreenColumnPlace,
   ScreenDescription,
   ScreenEntry,
   ScreenField,
+  ScreenFormOps,
   ScreenGridHandle,
   ScreenSearchHandle,
+  ScreenSort,
 } from "./types";
+import { isRealDate } from "./values";
 
 /** `rows()` 로 넘기는 행 수 상한. */
 export const SCREEN_ROWS_MAX = 50_000;
@@ -13,6 +18,8 @@ export const SCREEN_ROWS_MAX = 50_000;
 export const SCREEN_FILL_MAX = 500;
 /** 조건 값이 화면에 반영되기를 기다리는 시간. */
 const COMMIT_WAIT_MS = 500;
+/** 대화 상자가 열리기를 기다리는 시간. */
+const DIALOG_WAIT_MS = 3_000;
 /** 조회했는데 아무 변화가 없다고 보는 시간. */
 const NO_CHANGE_MS = 1_500;
 /** 조회를 기다리는 한도. */
@@ -34,6 +41,25 @@ export interface ScreenCommitResult {
   skipped: { gridId: string; rowKey: string; column: string; reason: string }[];
 }
 
+export interface ScreenArrangement {
+  columns: string[];
+  sort: ScreenSort[];
+}
+
+export interface ScreenGridMenuResult {
+  gridId: string;
+  shown: string[];
+  hidden: string[];
+  filters: string[];
+  rowCount: number;
+  /** 첫 조회 상한에 걸려 일부만 받은 화면. */
+  limited?: boolean;
+  filterRow?: boolean;
+  autoSave?: boolean;
+  rangeMode?: boolean;
+  thisPageOnly?: boolean;
+}
+
 export interface ScreenSession {
   describe(): ScreenDescription | null;
   /** 대상 화면에서 저장 전에 고친 칸 수. */
@@ -42,6 +68,20 @@ export interface ScreenSession {
   search(): Promise<ScreenSearchResult>;
   /** 조회 중이면 끝난 뒤의 행을 준다. */
   rows(gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }>;
+  /** 목록을 정렬한다(빈 배열 = 정렬 없음). 지금 열 순서와 정렬을 돌려준다. */
+  sort(gridId: unknown, sort: unknown): Promise<ScreenArrangement>;
+  /** 열을 옮긴다. 지금 열 순서와 정렬을 돌려준다. */
+  moveColumns(gridId: unknown, columns: unknown, place: unknown): Promise<ScreenArrangement>;
+  /** 새로 쓰기를 시작한다 — 폼 이름이나 [신규]·[추가] 단추 이름. 값을 넣을 때 쓸 행 키를 준다. */
+  newForm(name?: unknown): Promise<{ key: string | null; forms: { gridId: string; key: string | null }[]; grids: { gridId: string; count: number }[] }>;
+  /** 목록의 행을 눌러 연다(상세가 있는 화면). 바뀐 목록 건수와 폼의 행 키를 준다. */
+  openRow(gridId: unknown, rowKey: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
+  /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
+  touched(): boolean;
+  /** 그리드 설정 메뉴의 일. 바뀐 상태를 준다. */
+  gridMenu(gridId: unknown, command: unknown, arg?: unknown): Promise<ScreenGridMenuResult>;
+  /** 조회 영역 설정 메뉴를 누른다. 창이나 확인 창은 사람이 답한다. */
+  searchMenu(command: unknown): Promise<{ opened: boolean }>;
   /** 값 넣기를 예약한다. `commit` 때 넣는다. */
   fillCell(gridId: unknown, rowKey: unknown, column: unknown, value: unknown): { reserved: number };
   pending(): number;
@@ -54,8 +94,8 @@ export interface ScreenSession {
 export interface ScreenSessionDeps {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
-  /** 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. */
-  blocked?: () => string | null;
+  /** 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. `dialogs` 는 열려 있어도 되는 대화 상자 수. */
+  blocked?: (dialogs: number) => string | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -64,13 +104,6 @@ const isThenable = (v: unknown): v is PromiseLike<unknown> => isRecord(v) && typ
 /** 칸 값 비교 — 화면이 초안을 글자로 들고 있어도(1 과 "1", null 과 "") 같은 값으로 본다. */
 export function sameCellValue(a: unknown, b: unknown): boolean {
   return a === b || String(a ?? "") === String(b ?? "");
-}
-
-/** 있는 날짜인가(YYYY-MM-DD). */
-function isRealDate(v: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 function optionHint(f: ScreenField): string {
@@ -94,20 +127,76 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
   };
 
   const guard = () => {
-    const why = deps.blocked?.();
+    const why = deps.blocked?.(0);
     if (why) throw new Error(why);
   };
+
+  /** 값을 넣을 때 열려 있어도 되는 대화 상자 수. */
+  const layersOf = (g: ScreenGridHandle | undefined): number => g?.form?.layers?.() ?? (g?.form?.dialog() ? 1 : 0);
+
+  /** 막고 있는 대화 상자가 있는가 — 안에 입력 폼이 있는 맨 위 대화 상자는 막는 것으로 보지 않는다. */
+  const asking = (): string | null => {
+    const layers = Math.max(0, ...[...(getEntry()?.grids.values() ?? [])].filter((g) => g.form && g.form.recordKey() !== null).map(layersOf));
+    return deps.blocked?.(layers) ?? null;
+  };
+
+  const places = () => {
+    const grids = [...(getEntry()?.grids.entries() ?? [])];
+    return {
+      grids: grids.filter(([, g]) => !g.form).map(([gridId, g]) => ({ gridId, count: g.rowCount() })),
+      forms: grids.flatMap(([gridId, g]) => (g.form ? [{ gridId, key: g.form.recordKey() }] : [])),
+    };
+  };
+
+  /** 화면 상태의 요약 — 바뀌었는지 볼 때 쓴다. */
+  const stateOf = (skip?: string) =>
+    [...(getEntry()?.grids.entries() ?? [])].filter(([k]) => k !== skip).map(([k, x]) => `${k}:${x.version()}:${x.form?.recordKey() ?? ""}:${x.form?.dialog() ? x.title() : ""}`).join("|");
+
+  /** 화면이 바뀌고 잦아들기를 기다린다. 확인 창이 뜨면 던진다. */
+  const settle = async (before: string, skip?: string): Promise<boolean> => {
+    const startedAt = now();
+    let last = before;
+    let quietSince = startedAt;
+    for (;;) {
+      await sleep(STEP_MS);
+      const s = stateOf(skip);
+      const t = now();
+      if (s !== last || anyLoading()) quietSince = t;
+      last = s;
+      // 입력 대화 상자가 막 열리는 중일 수 있어 조금 기다렸다 본다.
+      if (asking() && t - quietSince >= QUIET_MS * 2) throw new Error("화면에 확인 창이나 도우미가 채울 수 없는 대화 상자가 떴습니다. 사용자에게 그 창에서 직접 하도록 안내하세요.");
+      if (s !== before && t - quietSince >= QUIET_MS * 2) return true;
+      if (s === before && t - quietSince >= NO_CHANGE_MS) return false;
+      if (t - startedAt >= SEARCH_WAIT_MS) return s !== before;
+    }
+  };
+
+  /** 입력 폼을 뺀 목록. */
+  const listsOf = (grids: ScreenEntry["grids"]) => [...grids.entries()].filter(([, g]) => !g.form);
 
   const gridOf = (id: unknown): [string, ScreenGridHandle] => {
     const { grids } = entry();
     if (grids.size === 0) throw new Error("이 화면에는 지금 목록이 없습니다.");
     if (id === undefined || id === null || id === "") {
-      if (grids.size === 1) return [...grids.entries()][0];
+      const lists = listsOf(grids);
+      if (lists.length === 1) return lists[0];
       throw new Error(`목록이 여러 개입니다. gridId 를 적으세요: ${[...grids.keys()].join(", ")}`);
     }
     const g = grids.get(String(id));
     if (!g) throw new Error(`없는 gridId 입니다: ${String(id)}. 쓸 수 있는 값: ${[...grids.keys()].join(", ")}`);
     return [String(id), g];
+  };
+
+  /** 정렬·열 이동 — 화면을 만질 수 있는지 보고, 안 되는 까닭과 쓸 수 있는 열을 알린다. */
+  const arrange = async (gridId: unknown, run: (g: ScreenGridHandle) => ScreenArrangeResult | undefined): Promise<ScreenArrangement> => {
+    guard();
+    if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 목록을 바꿀 수 없습니다.");
+    guard();
+    const [, g] = gridOf(gridId);
+    const r = run(g) ?? { ok: false, reason: "이 목록은 정렬과 열 순서를 바꿀 수 없습니다." };
+    const columns = g.columns();
+    if (!r.ok) throw new Error(`${r.reason} 지금 열: ${columns.map((c) => `${c.key}(${c.label})`).join(", ")}`);
+    return { columns: columns.map((c) => c.key), sort: columns.flatMap((c) => (c.sort ? [{ column: c.key, dir: c.sort }] : [])) };
   };
 
   /** 조건 키 → 그 칸을 가진 조회 영역. 앞 영역이 이긴다. */
@@ -162,14 +251,31 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       return {
         conditions: [...fieldMap().values()].map((x) => x.field),
         canSearch: e.searches.some((s) => s.canSearch()),
-        grids: [...e.grids.entries()].map(([gridId, g]) => ({
+        grids: listsOf(e.grids).map(([gridId, g]) => ({
           gridId,
           title: g.title(),
           rowKey: g.rowKey,
           rowCount: g.rowCount(),
           columns: g.columns(),
           canFill: g.acceptsValues(),
+          menu: g.menu && { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() },
         })),
+        forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
+          if (!g.form) return [];
+          const key = g.form.recordKey();
+          const { fieldType } = g.form;
+          return [
+            {
+              gridId,
+              title: g.title(),
+              key,
+              canNew: g.form.canNew(),
+              fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) })),
+            },
+          ];
+        }),
+        searchMenu: e.searches.map((s) => s.menu?.()?.items() ?? []).find((x) => x.length > 0) ?? [],
+        newButtons: (e.actions ?? []).filter((a) => !a.disabled).map((a) => a.label),
         limited: e.limited,
       };
     },
@@ -239,7 +345,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       }
       const result = (state: ScreenSearchState): ScreenSearchResult => {
         const e = entry();
-        return { state, grids: [...e.grids.entries()].map(([gridId, g]) => ({ gridId, count: g.rowCount() })), limited: e.limited };
+        return { state, grids: listsOf(e.grids).map(([gridId, g]) => ({ gridId, count: g.rowCount() })), limited: e.limited };
       };
       let changed = false;
       let last = before;
@@ -273,6 +379,123 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       return { ...g.rows(), limited: entry().limited };
     },
 
+    async sort(gridId, sort) {
+      const list = isRecord(sort) ? [sort] : sort;
+      if (!Array.isArray(list)) throw new Error('sort(gridId, [{column: 열, dir: "asc" 또는 "desc"}]) 모양으로 부르세요. 정렬을 없애려면 [] 를 주세요.');
+      const wanted = list.map((s: unknown): ScreenSort => {
+        const dir = isRecord(s) ? (s.dir ?? "asc") : null;
+        if (!isRecord(s) || typeof s.column !== "string" || (dir !== "asc" && dir !== "desc")) throw new Error('정렬은 {column: 열, dir: "asc" 또는 "desc"} 로 적으세요.');
+        return { column: s.column, dir };
+      });
+      if (new Set(wanted.map((s) => s.column)).size !== wanted.length) throw new Error("같은 열을 두 번 적었습니다.");
+      return arrange(gridId, (g) => g.setSort?.(wanted));
+    },
+
+    async moveColumns(gridId, columns, place) {
+      const list: unknown = typeof columns === "string" ? [columns] : columns;
+      if (!Array.isArray(list) || list.length === 0 || !list.every((c): c is string => typeof c === "string")) throw new Error("옮길 열의 key 를 배열로 적으세요.");
+      if (new Set(list).size !== list.length) throw new Error("같은 열을 두 번 적었습니다.");
+      let to: ScreenColumnPlace;
+      if (place === "first" || place === "last") to = place;
+      else if (isRecord(place) && typeof place.before === "string") to = { before: place.before };
+      else if (isRecord(place) && typeof place.after === "string") to = { after: place.after };
+      else throw new Error('자리는 "first", "last", {before: 열}, {after: 열} 가운데 하나로 적으세요.');
+      const base = typeof to === "object" ? ("before" in to ? to.before : to.after) : null;
+      if (base !== null && list.includes(base)) throw new Error("옮기는 열을 기준으로 쓸 수 없습니다.");
+      return arrange(gridId, (g) => g.moveColumns?.(list, to));
+    },
+
+    touched: () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.form?.touched?.()),
+
+    async gridMenu(gridId, command, arg) {
+      guard();
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 목록을 바꿀 수 없습니다.");
+      guard();
+      const [id, g] = gridOf(gridId);
+      const r = g.menu ? await g.menu.run(String(command), arg) : ({ ok: false, reason: "설정 메뉴가 없는 목록입니다." } as const);
+      if (!r.ok) throw new Error(r.reason);
+      await sleep(QUIET_MS);
+      const columns = g.columns();
+      return {
+        gridId: id,
+        shown: columns.filter((c) => !c.hidden).map((c) => c.key),
+        hidden: columns.filter((c) => c.hidden).map((c) => c.key),
+        filters: g.menu?.filters() ?? [],
+        rowCount: g.rowCount(),
+        ...(entry().limited ? { limited: true } : {}),
+        ...g.menu?.state(),
+      };
+    },
+
+    async searchMenu(command) {
+      guard();
+      const menu = entry().searches.map((s) => s.menu?.()).find((m) => m);
+      if (!menu) throw new Error("조회 영역 설정이 없는 화면입니다.");
+      const r = menu.run(String(command));
+      if (!r.ok) throw new Error(r.reason);
+      await sleep(QUIET_MS);
+      return { opened: true };
+    },
+
+    async newForm(gridId) {
+      guard();
+      const button = (entry().actions ?? []).filter((a) => !a.disabled);
+      if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 새로 쓰기를 시작할 수 없습니다. newForm 을 먼저 부르세요.");
+      const forms = [...entry().grids.entries()].filter(([, g]) => g.form);
+      const starters = forms.filter(([, g]) => g.form?.canNew());
+      const name = gridId === undefined || gridId === null ? "" : String(gridId);
+      const pressed = name === "" ? (starters.length === 0 && button.length === 1 ? button[0] : undefined) : button.find((a) => a.label === name);
+      if (pressed) {
+        const before = stateOf();
+        pressed.run();
+        if (!(await settle(before))) throw new Error(`[${pressed.label}]를 눌렀지만 화면이 바뀌지 않았습니다. 화면에 안내가 떴는지 사용자에게 봐 달라고 하세요.`);
+        const p = places();
+        const open = p.forms.filter((f) => f.key !== null);
+        return { key: open.length === 1 ? open[0].key : null, ...p };
+      }
+      const names = [...starters.map(([id]) => id), ...button.map((a) => a.label)];
+      const found = name === "" ? (forms.length === 1 && starters.length === 1 ? forms[0] : undefined) : forms.find(([id]) => id === name);
+      if (!found || !found[1].form?.canNew()) {
+        throw new Error(names.length > 0 ? `누를 단추나 폼 이름을 적으세요: ${names.join(", ")}` : "지금은 새로 쓸 수 없습니다(누를 수 있는 [신규]·[추가] 단추가 없거나 권한이 없음).");
+      }
+      const [id, g] = found;
+      const form = g.form as ScreenFormOps;
+      const before = g.version();
+      form.startNew();
+      const until = now() + (form.dialog() ? DIALOG_WAIT_MS : COMMIT_WAIT_MS);
+      const opened = (): string | null => {
+        const cur = getEntry()?.grids.get(id);
+        return cur?.form && (cur !== g || cur.version() !== before) ? cur.form.recordKey() : null;
+      };
+      const asked = () => deps.blocked?.(0) ?? null;
+      while (opened() === null && now() < until) {
+        await sleep(STEP_MS);
+        if (!form.dialog() && asked()) break;
+      }
+      const key = opened();
+      if (key === null || (!form.dialog() && asked())) {
+        throw new Error(
+          asked()
+            ? "화면에 확인 창이 떴습니다(저장하지 않은 변경 등). 사용자에게 확인 창에 답한 뒤 다시 말해 달라고 안내하세요."
+            : "새로 쓰기가 시작되지 않았습니다. 사용자에게 화면의 단추를 직접 누르라고 안내하세요.",
+        );
+      }
+      return { key, ...places() };
+    },
+
+    async openRow(gridId, rowKey) {
+      guard();
+      if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 행을 열 수 없습니다. 먼저 열고 값을 넣으세요.");
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 열 수 없습니다.");
+      guard();
+      const [id, g] = gridOf(gridId);
+      const before = stateOf(id);
+      const r = g.openRow?.(String(rowKey)) ?? { ok: false, reason: "행을 눌러 여는 목록이 아닙니다." };
+      if (!r.ok) throw new Error(r.reason);
+      await settle(before, id);
+      return places();
+    },
+
     fillCell(gridId, rowKey, column, value) {
       const [id, grid] = gridOf(gridId);
       if (!grid.acceptsValues()) throw new Error("이 목록에는 값을 넣을 수 없습니다.");
@@ -290,9 +513,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const out: ScreenCommitResult = { applied: [], skipped: [] };
       const items = reserved;
       reserved = [];
-      const why = deps.blocked?.();
       for (const { gridId, grid, rowKey, column, value } of items) {
         const skip = (reason: string) => out.skipped.push({ gridId, rowKey, column, reason });
+        const why = deps.blocked?.(layersOf(grid));
         if (why) {
           skip(why);
           continue;
@@ -326,10 +549,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     undo(changes) {
       let undone = 0;
       const left: ScreenCellChange[] = [];
-      const stop = !!deps.blocked?.();
       for (const c of [...changes].reverse()) {
         const grid = getEntry()?.grids.get(c.gridId);
         // 그 사이 사람이 다시 고친 칸은 둔다.
+        const stop = !!deps.blocked?.(layersOf(grid));
         if (!stop && grid && sameCellValue(grid.getCell(c.rowKey, c.column), c.after) && grid.setCell(c.rowKey, c.column, c.before)) undone += 1;
         else left.unshift(c);
       }

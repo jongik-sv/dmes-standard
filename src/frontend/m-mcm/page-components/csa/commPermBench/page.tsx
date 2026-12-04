@@ -12,6 +12,7 @@
  * 칸 폭: 칸 사이 경계를 끌거나 ← → 키. 사람 기준·역할 기준 칸 폭은 따로 저장한다.
  */
 import { lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { PageLayout, type PageButton } from "@dk-oasis/shared/layout";
 import { canDoButton, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
 import { Button } from "@dk-oasis/shared/form";
@@ -97,7 +98,7 @@ function simNoteText(off: { groups: ReadonlySet<string>; roles: ReadonlySet<stri
 
 const PHASE_TEXT = { 1: "1단계 · 보기만", 2: "2단계 · 편집과 시뮬레이션", 3: "3단계 · 편집 · 원래 프로그램 링크" } as const;
 
-export default function CommPermBenchPage() {
+function CommPermBenchPageBody() {
   const api = useMemo(() => createPermBenchApi(), []);
   const { showMessage } = useMessage();
   const onError = useCallback(
@@ -774,5 +775,14 @@ export default function CommPermBenchPage() {
         </div>
       </div>
     </PageLayout>
+  );
+}
+
+/** 고치면 초안이 저절로 저장되는 화면이라 AI 도우미가 값을 넣지 못하게 한다. */
+export default function CommPermBenchPage() {
+  return (
+    <ScreenFillOff>
+      <CommPermBenchPageBody />
+    </ScreenFillOff>
   );
 }

@@ -3,6 +3,7 @@
 import { useId, useMemo, useRef, type CSSProperties } from "react";
 import { MultiSelect } from "@mantine/core";
 import clsx from "clsx";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 import { useIsomorphicLayoutEffect } from "../../hooks/use-isomorphic-layout-effect";
 
 export interface MultiSelectComboBoxProps {
@@ -104,6 +105,17 @@ export function MultiSelectComboBox({
     el.setAttribute("aria-invalid", resolvedAriaInvalid ? "true" : "false");
     if (resolvedAriaDescribedBy) el.setAttribute("aria-describedby", resolvedAriaDescribedBy);
   }, [resolvedAriaInvalid, resolvedAriaDescribedBy]);
+
+  useScreenControl({
+    el: comboId,
+    type: "multi",
+    value: value.join(","),
+    ownLabel: ariaLabel ?? placeholder,
+    hint: placeholder,
+    options: () => options,
+    locked: disabled || readOnly || !onChange,
+    set: (text) => onChange?.(text === "" ? [] : text.split(",")),
+  });
 
   return (
     <MultiSelect

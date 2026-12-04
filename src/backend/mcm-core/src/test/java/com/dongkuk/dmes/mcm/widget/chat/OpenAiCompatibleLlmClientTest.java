@@ -15,6 +15,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmConnectException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmImage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
@@ -283,5 +284,36 @@ class OpenAiCompatibleLlmClientTest {
         assertThatThrownBy(() -> client.chat("s", List.of(LlmMessage.user("q")), List.of()))
                 .isExactlyInstanceOf(LlmConnectException.class);
         server.verify();
+    }
+
+    @Test
+    @DisplayName("그림이 붙은 질문만 content 조각(글 먼저, image_url data URL)으로 보내고 나머지는 글자 그대로다")
+    void sendsImageParts() {
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content").value("앞 질문"))
+                .andExpect(jsonPath("$.messages[1].content").value("앞 답"))
+                .andExpect(jsonPath("$.messages[2].role").value("user"))
+                .andExpect(jsonPath("$.messages[2].content.length()").value(3))
+                .andExpect(jsonPath("$.messages[2].content[0].type").value("text"))
+                .andExpect(jsonPath("$.messages[2].content[0].text").value("이 오류는?"))
+                .andExpect(jsonPath("$.messages[2].content[1].type").value("image_url"))
+                .andExpect(jsonPath("$.messages[2].content[1].image_url.url").value("data:image/png;base64,QUJD"))
+                .andExpect(jsonPath("$.messages[2].content[2].image_url.url").value("data:image/jpeg;base64,REVG"))
+                .andRespond(withSuccess("{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}",
+                        MediaType.APPLICATION_JSON));
+
+        new OpenAiCompatibleLlmClient(builder, props("k")).chat("", List.of(LlmMessage.user("앞 질문"), LlmMessage.assistant("앞 답"),
+                LlmMessage.user("이 오류는?", List.of(new LlmImage("image/png", "QUJD"), new LlmImage("image/jpeg", "REVG")))), List.of());
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("그림이 든 요청이 실패해도 예외에 그림 내용이 없다")
+    void errorHidesImage() {
+        server.expect(requestTo(URL)).andRespond(withServerError());
+        assertThatThrownBy(() -> new OpenAiCompatibleLlmClient(builder, props("k"))
+                .chat("", List.of(LlmMessage.user("q", List.of(new LlmImage("image/png", "QUJDREVGRw==")))), List.of()))
+                .isInstanceOf(LlmException.class)
+                .hasMessageNotContaining("QUJDREVGRw");
     }
 }

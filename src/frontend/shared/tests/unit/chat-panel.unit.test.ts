@@ -117,6 +117,17 @@ describe("ChatPanel 항목", () => {
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("[내려받기] 는 onDownload 가 있을 때만 있고 대화가 없으면 막는다", () => {
+    show(props({}));
+    expect(tid("chat-download")).toBeNull();
+    const onDownload = vi.fn();
+    show(props({ onDownload }));
+    expect((tid("chat-download") as HTMLButtonElement).disabled).toBe(true);
+    show(props({ onDownload, items: [{ id: "a", kind: "user", text: "x" }] }));
+    click(tid("chat-download"));
+    expect(onDownload).toHaveBeenCalledTimes(1);
+  });
+
   it("손잡이를 방향 키로 옮기면 폭이 범위 안에서 바뀐다", () => {
     const p = props({ width: 630 });
     show(p);
@@ -124,6 +135,152 @@ describe("ChatPanel 항목", () => {
     act(() => void grip.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowLeft" })));
     expect(p.onWidthChange).toHaveBeenCalledWith(640);
     expect([clampChatPanelWidth(1), clampChatPanelWidth(NaN), clampChatPanelWidth("a"), clampChatPanelWidth(400.4)]).toEqual([320, 380, 380, 400]);
+  });
+});
+
+/** happy-dom 에 없는 DataTransfer 대신 필요한 칸만 흉내 낸다. */
+function fire(type: "paste" | "dragover" | "drop", data: { files?: File[]; text?: string; types?: string[] }) {
+  const e = new Event(type, { bubbles: true, cancelable: true });
+  const transfer = {
+    files: data.files ?? [],
+    types: data.types ?? [...(data.text ? ["text/plain"] : []), ...(data.files ? ["Files"] : [])],
+    getData: (t: string) => (t === "text/plain" ? (data.text ?? "") : ""),
+    dropEffect: "none",
+  };
+  Object.defineProperty(e, type === "paste" ? "clipboardData" : "dataTransfer", { value: transfer });
+  act(() => void input().dispatchEvent(e));
+  return e;
+}
+const png = (name = "image.png") => new File([new Uint8Array([1])], name, { type: "image/png" });
+const DATA_URL = "data:image/png;base64,AA==";
+
+describe("ChatPanel 그림", () => {
+  const images = (over = {}) => ({ max: 3, items: [], onAdd: vi.fn(), onRemove: vi.fn(), ...over });
+
+  it("images 가 없으면 붙여넣기·끌어 놓기를 건드리지 않는다", () => {
+    show(props());
+    expect(fire("paste", { files: [png()] }).defaultPrevented).toBe(false);
+    expect(fire("drop", { files: [png()] }).defaultPrevented).toBe(false);
+    expect(input().placeholder).not.toContain("그림");
+    expect(tid("chat-images")).toBeNull();
+    expect(tid("chat-thinking")).toBeNull();
+  });
+
+  it("그림만 있으면 onAdd, 글이 함께 있거나 글만 있으면 기본 붙여넣기", () => {
+    const im = images();
+    show(props({ images: im }));
+    const a = png();
+    expect(fire("paste", { files: [a] }).defaultPrevented).toBe(true);
+    expect(im.onAdd).toHaveBeenCalledWith([a]);
+    expect(fire("paste", { files: [png()], text: "엑셀 글" }).defaultPrevented).toBe(false);
+    expect(fire("paste", { text: "글" }).defaultPrevented).toBe(false);
+    expect(fire("paste", { files: [new File(["x"], "a.txt", { type: "text/plain" })] }).defaultPrevented).toBe(false);
+    expect(im.onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("파일을 끌어 놓으면 모두 넘긴다. 글 끌기는 그대로", () => {
+    const im = images();
+    show(props({ images: im }));
+    const files = [png(), new File(["x"], "a.pdf", { type: "application/pdf" })];
+    expect(fire("dragover", { files }).defaultPrevented).toBe(true);
+    expect(document.querySelector(".cm-chat__composer")!.getAttribute("data-dropping")).toBe("true");
+    expect(fire("drop", { files }).defaultPrevented).toBe(true);
+    expect(document.querySelector(".cm-chat__composer")!.hasAttribute("data-dropping")).toBe(false);
+    expect(im.onAdd).toHaveBeenCalledWith(files);
+    expect(fire("drop", { text: "글" }).defaultPrevented).toBe(false);
+    expect(im.onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("진행 중에는 받지 않는다 — 끌어 놓은 파일은 브라우저가 열지 못하게만 한다", () => {
+    const im = images({ items: [{ id: "1", url: DATA_URL, name: "가.png" }] });
+    const onChange = vi.fn();
+    show(props({ images: im, thinking: { value: false, onChange }, busyText: "답을 기다리는 중" }));
+    expect(fire("paste", { files: [png()] }).defaultPrevented).toBe(false);
+    expect(fire("drop", { files: [png()] }).defaultPrevented).toBe(true);
+    expect(im.onAdd).not.toHaveBeenCalled();
+    expect((document.querySelector('[aria-label="가.png 빼기"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((tid("chat-thinking") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("작은 그림·빼기·오류를 보이고, 글이 없으면 보내지 않는다", () => {
+    const im = images({ items: [{ id: "1", url: DATA_URL, name: "가.png" }], error: "그림은 3장까지 붙일 수 있습니다" });
+    const p = props({ images: im });
+    show(p);
+    expect(tid("chat-images")!.querySelector("img")!.getAttribute("src")).toBe(DATA_URL);
+    expect(tid("chat-image-error")!.textContent).toBe("그림은 3장까지 붙일 수 있습니다");
+    click(document.querySelector('[aria-label="가.png 빼기"]'));
+    expect(im.onRemove).toHaveBeenCalledWith("1");
+    expect((tid("chat-send") as HTMLButtonElement).disabled).toBe(true);
+    key({});
+    expect(p.onSend).not.toHaveBeenCalled();
+    type("이 오류는?");
+    key({});
+    expect(p.onSend).toHaveBeenCalledWith("이 오류는?");
+  });
+
+  it("질문 안 그림은 data·blob 만 그린다", () => {
+    const list = [
+      { id: "1", url: DATA_URL, name: "a" },
+      { id: "2", url: "blob:http://x/1", name: "b" },
+      { id: "3", url: "http://a/b.png", name: "c" },
+    ];
+    show(props({ items: [{ id: "u", kind: "user", text: "질문", images: list }] }));
+    const imgs = [...document.querySelectorAll(".cm-chat__user img")].map((i) => i.getAttribute("alt"));
+    expect(imgs).toEqual(["a", "b"]);
+    expect(document.querySelector(".cm-chat__user button")).toBeNull();
+  });
+});
+
+describe("ChatPanel 생각·추천 질문·근거", () => {
+  it("생각 단추", () => {
+    const onChange = vi.fn();
+    show(props({ thinking: { value: false, onChange } }));
+    const b = tid("chat-thinking")!;
+    expect([b.textContent, b.getAttribute("aria-pressed"), b.title]).toEqual(["생각", "false", "답하기 전에 더 생각합니다. 답이 늦어집니다"]);
+    click(b);
+    expect(onChange).toHaveBeenCalledWith(true);
+    show(props({ thinking: { value: true, onChange } }));
+    expect(tid("chat-thinking")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("추천 질문은 마지막 답에만 3개까지, 누르면 바로 넘긴다", () => {
+    const onSuggest = vi.fn();
+    const items = [
+      { id: "1", kind: "assistant" as const, text: "가", suggestions: ["옛 질문"] },
+      { id: "2", kind: "user" as const, text: "나" },
+      { id: "3", kind: "assistant" as const, text: "다", suggestions: ["하나", "둘", "셋", "넷"] },
+      { id: "4", kind: "code" as const, text: "x" },
+    ];
+    const p = props({ items, onSuggest });
+    show(p);
+    const chips = [...document.querySelectorAll(".cm-chat__chip")];
+    expect(chips.map((c) => c.textContent)).toEqual(["하나", "둘", "셋"]);
+    click(chips[1]);
+    expect(onSuggest).toHaveBeenCalledWith("둘");
+    expect(p.onSend).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input());
+    show({ ...p, busyText: "답을 기다리는 중" });
+    expect(tid("chat-suggestions")).toBeNull();
+    show({ ...p, items: [...items, { id: "5", kind: "user", text: "새 질문" }, { id: "6", kind: "error", text: "오류" }] });
+    expect(tid("chat-suggestions")).toBeNull();
+    show({ ...p, onSuggest: undefined });
+    expect(tid("chat-suggestions")).toBeNull();
+  });
+
+  it("근거 단추는 onLink 가 있을 때 답마다 보인다", () => {
+    const onLink = vi.fn();
+    const links = [{ id: "ruleEdit#a", label: "룰 화면 · 저장" }];
+    const items = [
+      { id: "1", kind: "assistant" as const, text: "가", links },
+      { id: "2", kind: "assistant" as const, text: "나", links: [] },
+    ];
+    const p = props({ items, onLink });
+    show(p);
+    expect(document.querySelectorAll('[data-testid="chat-links"]')).toHaveLength(1);
+    click(document.querySelector(".cm-chat__link"));
+    expect(onLink).toHaveBeenCalledWith("1", "ruleEdit#a");
+    show({ ...p, onLink: undefined });
+    expect(tid("chat-links")).toBeNull();
   });
 });
 

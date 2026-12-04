@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { DETAIL_TABLE_STYLE, DETAIL_LABEL_CELL, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { Modal } from "@dk-oasis/shared/modal";
 import { Badge, Button, Checkbox, Input, Select, Textarea } from "@dk-oasis/shared/form";
@@ -412,11 +413,14 @@ export function RetireModal({
               <td style={DETAIL_VALUE_CELL}>
                 <ReceiverPicker excludeUserId={userId} value={receiver} onChange={setReceiver} disabled={later || busy} />
                 <div style={{ marginTop: 6 }}>
-                  <Checkbox
-                    checked={later}
-                    onChange={setLater}
-                    label="나중에 인계 · 「퇴직자가 담당인 데이터」 목록에 남깁니다"
-                  />
+                  {/* 퇴직 처리의 확인 */}
+                  <ScreenFillOff>
+                    <Checkbox
+                      checked={later}
+                      onChange={setLater}
+                      label="나중에 인계 · 「퇴직자가 담당인 데이터」 목록에 남깁니다"
+                    />
+                  </ScreenFillOff>
                 </div>
               </td>
             </tr>

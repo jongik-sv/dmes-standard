@@ -71,6 +71,8 @@ WITH CAT AS (
     UNION ALL
     SELECT 'headerMng', 'confirm,copy,delete,handover,lock,save,search,unlock,view', NULL FROM DUAL
     UNION ALL
+    SELECT 'helpDoc', 'read,readIt', NULL FROM DUAL
+    UNION ALL
     SELECT 'jobSchedMng', 'collectData,cronPreview,delete,get,handlers,history,list,runNow,save,search,setUse', NULL FROM DUAL
     UNION ALL
     SELECT 'layoutConfirm', 'confirm,search,validate,view', NULL FROM DUAL

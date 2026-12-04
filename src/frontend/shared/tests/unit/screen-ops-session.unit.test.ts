@@ -77,6 +77,19 @@ function screen() {
   return { c, fields, values, state, setLog, grid, session, setSearch: (f: () => unknown) => void (onSearch = f), setEntry: (e: ScreenEntry | null) => void (entry = e), getEntry: () => entry as ScreenEntry };
 }
 
+describe("정렬·열 이동", () => {
+  it("화면을 만지면 안 되거나 받지 않는 목록이면 던진다", async () => {
+    const x = screen();
+    await expect(x.session.sort("main", [])).rejects.toThrow("바꿀 수 없습니다");
+    const blocked = createScreenSession(x.getEntry, { blocked: () => "창이 열려 있습니다" });
+    await expect(blocked.moveColumns("main", ["memo"], "first")).rejects.toThrow("창이 열려 있습니다");
+    const setSort = vi.fn(() => ({ ok: true as const }));
+    x.grid.setSort = setSort;
+    expect(await x.session.sort(undefined, { column: "memo" })).toEqual({ columns: ["memo"], sort: [] });
+    expect(setSort).toHaveBeenCalledWith([{ column: "memo", dir: "asc" }]);
+  });
+});
+
 describe("setCond", () => {
   it("기준 칸을 먼저 넣고 모두 반영된 값을 돌려준다", async () => {
     const s = screen();

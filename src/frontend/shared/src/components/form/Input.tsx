@@ -3,6 +3,7 @@
 import { useId, type InputHTMLAttributes } from "react";
 import { TextInput } from "@mantine/core";
 import clsx from "clsx";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange"> {
   value?: string | number;
@@ -31,6 +32,18 @@ export function Input({
   const errorId = `${inputId}-error`;
   const resolvedAriaInvalid = externalAriaInvalid ?? !!error;
   const resolvedAriaDescribedBy = externalAriaDescribedBy ?? (error ? errorId : undefined);
+
+  useScreenControl({
+    el: inputId,
+    type: type === "number" ? "number" : type === "date" ? "date" : "text",
+    value: String(value ?? ""),
+    ownLabel: rest["aria-label"] ?? placeholder,
+    hint: placeholder,
+    locked: disabled || readOnly || !onChange,
+    hidden: type === "password" || type === "file" || type === "hidden",
+    maxLength: rest.maxLength,
+    set: (text) => onChange?.(text),
+  });
 
   return (
     <TextInput

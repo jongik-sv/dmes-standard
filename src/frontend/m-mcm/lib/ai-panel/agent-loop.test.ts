@@ -160,6 +160,62 @@ describe("runTurn", () => {
   });
 });
 
+describe("추천 질문", () => {
+  it("답과 기록에서 줄을 떼고 따로 준다. 다음 질문에도 보내지 않는다", async () => {
+    const h = harness([text('답입니다. [도움말: 룰 > 절]\n<<<FOLLOWUPS>>>["하나","둘"]')]);
+    const r = await runTurn("q", h.deps);
+    expect(r).toMatchObject({ kind: "answer", text: "답입니다. [도움말: 룰 > 절]", suggestions: ["하나", "둘"], record: { answer: "답입니다. [도움말: 룰 > 절]" } });
+    expect(JSON.stringify(historyMessages([r.record], 1e6))).not.toContain("FOLLOWUPS");
+    expect(h.deps.step).toHaveBeenCalledTimes(1);
+  });
+
+  it("줄뿐인 답은 빈 답으로 보고 추천도 없다", async () => {
+    const r = await runTurn("q", harness([text('\n<<<FOLLOWUPS>>>["하나"]')]).deps);
+    expect(r.text).toContain("답이 비어 있습니다");
+    expect(r.suggestions).toBeUndefined();
+  });
+
+  it("도구와 함께 온 줄은 기록에 남기지 않고, 끊긴 답·멈춘 답에는 추천이 없다", async () => {
+    const h = harness([{ ...tools({}), text: '찾는 중\n<<<FOLLOWUPS>>>["하나"]' }, { ...text('답\n<<<FOLLOWUPS>>>["하'), finish: "truncated" }]);
+    const r = await runTurn("q", h.deps);
+    expect(r).toMatchObject({ kind: "error" });
+    expect(r.suggestions).toBeUndefined();
+    expect((r.record.messages[0] as { text: string }).text).toBe("찾는 중");
+    expect(JSON.stringify(r)).not.toContain("FOLLOWUPS");
+  });
+});
+
+describe("그림", () => {
+  const images = [`data:image/png;base64,${"A".repeat(1_000_000)}`, "data:image/jpeg;base64,BB=="];
+
+  it("이번 질문의 모든 걸음에 붙고 크기 계산에는 들지 않는다. 화면 설명도 그대로 붙는다", async () => {
+    const big = JSON.stringify({ s: "가".repeat(20_000) });
+    const h = harness([tools({ name: "menu_cli", input: { command: "a" } }), text("끝")], { images, describe: () => big, history: [{ question: "앞", messages: [], answer: "답" }] });
+    const r = await runTurn("이 오류 뭐야?", h.deps);
+    for (const sent of h.sent) {
+      expect(sent[0]).toEqual({ role: "user", text: "앞" });
+      expect(sent[2]).toMatchObject({ role: "user", images });
+      expect((sent[2] as { text: string }).text.startsWith(`이 오류 뭐야?${SCREEN_MARKER}`)).toBe(true);
+    }
+    expect(r.record.imageCount).toBe(2);
+    expect(JSON.stringify(r.record)).not.toContain("base64");
+  });
+
+  it("다음 질문에는 장수만 보낸다. 2,000자를 넘지 않는다", () => {
+    const m = historyMessages([{ question: "가".repeat(2_000), messages: [], answer: "a", imageCount: 2 }], 1e6);
+    const q = (m[0] as { text: string; images?: string[] }).text;
+    expect(q).toHaveLength(2_000);
+    expect(q.endsWith("\n(그림 2장을 붙였음)")).toBe(true);
+    expect(m[0]).not.toHaveProperty("images");
+  });
+
+  it("그림이 없으면 칸을 만들지 않는다", async () => {
+    const h = harness([text("a")], { images: [] });
+    expect((await runTurn("q", h.deps)).record).not.toHaveProperty("imageCount");
+    expect(h.sent[0][0]).not.toHaveProperty("images");
+  });
+});
+
 describe("지난 대화", () => {
   const turn = (i: number, size = 10): TurnRecord => ({
     question: `q${i}`,

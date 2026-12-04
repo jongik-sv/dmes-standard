@@ -40,11 +40,28 @@ function GridQuickFilterComponent({ controls, serverPaged = false, gridName }: G
   const notice = gridFilterNotice({ paged: serverPaged, editable: isEditable() });
   const noticeId = useId();
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // 밖(도우미·칩의 ×)에서 검색어가 바뀌면 칸의 글자를 맞춘다. 이 칸이 스스로 건 검색어는 건너뛴다.
+  const appliedRef = useRef(text);
+  useEffect(
+    () =>
+      controls.subscribeFilter?.(() => {
+        const next = controls.getQuickFilterText?.() ?? "";
+        if (next === appliedRef.current) return;
+        appliedRef.current = next;
+        clearTimeout(timerRef.current);
+        setText(next);
+      }),
+    [controls],
+  );
   const apply = useCallback(
     (next: string, immediate: boolean) => {
       clearTimeout(timerRef.current);
-      if (immediate) controls.setQuickFilter?.(next);
-      else timerRef.current = setTimeout(() => controls.setQuickFilter?.(next), GRID_QUICK_FILTER_DEBOUNCE_MS);
+      const set = () => {
+        appliedRef.current = next;
+        controls.setQuickFilter?.(next);
+      };
+      if (immediate) set();
+      else timerRef.current = setTimeout(set, GRID_QUICK_FILTER_DEBOUNCE_MS);
     },
     [controls],
   );

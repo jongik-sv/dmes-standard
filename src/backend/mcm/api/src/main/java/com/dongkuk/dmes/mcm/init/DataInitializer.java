@@ -202,6 +202,9 @@ public class DataInitializer implements ApplicationRunner {
         // 2026-12-01 — 팀 기본 권한(csa/commTeamStdMng) 메뉴. 2026-12-03 부터 권한관리(cmc) 아래 leaf 1 — 사이드바 "권한관리 > 팀 기본 권한"(phase4-contract §3.6).
         mcmMenu.seedTeamStdMenu();
 
+        // 2026-12-04 — 도움말(csa/helpDoc) 메뉴. 시스템관리(csa) 아래 leaf 1 — 사이드바 "시스템관리 > 도움말"(설계 2026-12-04-help-docs §6).
+        boolean helpDocNew = mcmMenu.seedHelpDocMenu();
+
         // 2026-10-10 — 맞춤 레포트 메뉴(스펙 2026-10-10-user-query-program-design §3). 폴더 cmq(맞춤 레포트) 1 +
         //   맞춤 레포트 조회(cmq/userQuery)·맞춤 레포트 관리(cmq/userQueryMng) leaf 2.
         moduleMenus.seedUserQueryMenus();
@@ -222,6 +225,11 @@ public class DataInitializer implements ApplicationRunner {
 
         // 2026-11-28 m19 — 공통관리자(COMM_ADMIN)·로그 분석자(LOG_ANALYST) 역할·그룹·퍼미션. 오브젝트 행 뒤(ROLE_PERM FK)에 둔다.
         new CoreRbacSeeder(support, passwordEncoder, environment).seedCommonAdminRoles();
+
+        // 2026-12-04 — 도움말 처음 배정(helpDoc.read). 역할 퍼미션 시드가 모두 끝난 뒤, 이번 기동에서 OBJECT 를 새로 넣었을 때 한 번만 한다.
+        if (helpDocNew) {
+            mcmMenu.grantHelpDocRead();
+        }
 
         // 2026-06-11: 모듈 루트 폴더 표시 순서 고정 — 공정계획(mpn) 위 / 공통관리(mcm) 아래.
         //   b1eac364 가 시드 리터럴 MENU_SEQ 를 swap 했으나 seedMcmSecMenuFld/seedMpnMenus 는 insertIfAbsent 라

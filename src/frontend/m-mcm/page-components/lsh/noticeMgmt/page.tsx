@@ -19,6 +19,8 @@ import {
   PageLayout,
   SearchArea,
   SearchField,
+  canDoButton,
+  useUserButtonRbac,
 } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridLimitNotice, GridPanel } from "@dk-oasis/shared/grid";
 import {
@@ -33,6 +35,7 @@ import {
 import { toFieldErrors } from "@dk-oasis/shared/http";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
+import { useFormScreenOps } from "@dk-oasis/shared/screen-ops";
 import {
   MdmFieldLabel,
   MdmMetaProvider,
@@ -66,6 +69,7 @@ import {
   toContentFormat,
   toFormFieldErrors,
   toLocalDateTime,
+  toRoleIds,
   validateNotice,
   type NoticeFieldErrors,
 } from "./notice-logic";
@@ -83,6 +87,7 @@ import {
   NOTICE_STATUS_LABEL,
   NOTICE_STATUS_OPTIONS,
   SCREEN_ID,
+  NOTICE_FORM_FIELDS,
   SPLIT_STORAGE_KEY,
   TARGET_SCOPE_RADIO,
   emptyFilters,
@@ -475,6 +480,31 @@ export default function NoticeMgmtScreen() {
       },
     });
   }, [selectedRow, isDirty, filters, runSearch, showMessage]);
+
+  // AI 도우미가 새 공지를 열고 칸을 채운다. 저장은 사람이 누른다.
+  const rbac = useUserButtonRbac(true);
+  const formFields = useMemo(
+    () =>
+      NOTICE_FORM_FIELDS.map((f) =>
+        f.key === "TARGET_ROLES" ? { ...f, options: roleOptions } : f,
+      ),
+    [roleOptions],
+  );
+  useFormScreenOps({
+    formId: "notice",
+    title: "공지 입력",
+    fields: formFields,
+    values: form,
+    recordKey: form?.NOTICE_ID || "신규",
+    dirty: isDirty,
+    disabled: isBusy,
+    onChange: (key, value) =>
+      setField(
+        key as keyof NoticeForm,
+        (key === "TARGET_ROLES" ? toRoleIds(value) : value) as never,
+      ),
+    onNew: canDoButton(rbac, SCREEN_ID, "save") ? handleNew : undefined,
+  });
 
   const setFilter = (key: keyof NoticeMgmtFilters, value: string) =>
     setFilters((prev) => ({ ...prev, [key]: value }));

@@ -3,6 +3,7 @@
 import { useId, type InputHTMLAttributes } from "react";
 import { DateInput } from "@mantine/dates";
 import clsx from "clsx";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export interface DatePickerProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "type"> {
   value?: string;
@@ -35,6 +36,17 @@ export function DatePicker({
   const errorId = `${pickerId}-error`;
   const resolvedAriaInvalid = externalAriaInvalid ?? !!error;
   const resolvedAriaDescribedBy = externalAriaDescribedBy ?? (error ? errorId : undefined);
+
+  useScreenControl({
+    el: pickerId,
+    type: "date",
+    value: value ?? "",
+    ownLabel: ariaLabel,
+    locked: disabled || readOnly || !onChange,
+    min: min ? String(min) : undefined,
+    max: max ? String(max) : undefined,
+    set: (text) => onChange?.(text),
+  });
 
   return (
     <DateInput

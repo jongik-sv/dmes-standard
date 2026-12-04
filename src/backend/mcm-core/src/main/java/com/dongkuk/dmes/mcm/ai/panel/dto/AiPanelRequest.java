@@ -10,6 +10,7 @@ public class AiPanelRequest {
     private Integer stepNo;
     private String pageId;
     private String messagesJson;
+    private Boolean thinking;
 
     public AiPanelRequest() {}
 
@@ -21,4 +22,7 @@ public class AiPanelRequest {
     public void setPageId(String pageId) { this.pageId = pageId; }
     public String getMessagesJson() { return messagesJson; }
     public void setMessagesJson(String messagesJson) { this.messagesJson = messagesJson; }
+    /** 사용자가 「생각」을 켰는지(없으면 끔). */
+    public Boolean getThinking() { return thinking; }
+    public void setThinking(Boolean thinking) { this.thinking = thinking; }
 }

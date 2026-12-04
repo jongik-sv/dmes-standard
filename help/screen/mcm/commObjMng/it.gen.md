@@ -1,0 +1,314 @@
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. -->
+# OBJECT 관리 소스·서비스·권한 (mcm:csa/commObjMng)
+
+자동으로 찾은 것입니다. 빠진 것이 있을 수 있습니다.
+
+## 화면 소스
+
+- `src/frontend/m-mcm/page-components/csa/commObjMng`
+- `src/frontend/m-mcm/lib/help/load-help-markdown.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/_userq/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commMenuMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commPermBench/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commPermMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commRoleGrpMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commRoleMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commRoleMng/clean-api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commTeamStdMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commUserMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commUserRoleCopy/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/commWidgetMng/layout-api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/mdmCacheMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/csa/screenUsageStat/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/home/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/home/widget-defs.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/home/widget-store.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/page-components/lsh/noticeMgmt/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/widget-types/_ext/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/widget-types/_query/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/widget-types/chat/chat-model.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/widget-types/memo/memo-model.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/widget-types/rule-calc/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mcm/widgets/home/quickLinks/widget.tsx` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dma/columnMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dma/domainMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dma/erdEdit/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dma/termMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dma/termRegPop/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dma/unitMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmb/headerMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmb/layoutConfirm/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmb/layoutMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmc/codeConfirm/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmc/codeItemEdit/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmc/codeItemEdit/cate/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmc/codeMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmc/codeMng/edit-api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmd/dataCsvUploadPop/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmd/dataItemMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmd/dataItemMng/cate/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmd/dataItemMng/history/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmd/dataMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmd/dataMng/edit-api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dme/ruleConfirm/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dme/ruleEdit/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dme/ruleMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dme/ruleSetConfirm/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dme/ruleSetEdit/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dme/ruleSetMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/src/column-info/api.ts` (함께 쓰는 소스)
+
+## OASIS 서비스
+
+- `/api/mcm/oasis/commMenuMng` — `commonList`, `save`, `saveCmMenuFld`, `search`, `searchCmMenuFld`, `searchMenuGrp`, `searchObj`, `searchUnplacedObj`
+- `/api/mcm/oasis/commObjMng` — `lov`, `save`, `search`, `searchObjMenu`, `searchObjPerm`, `searchSystemLov`
+- `/api/mcm/oasis/commPermBench` — `apply`, `discardDraft`, `explain`, `impact`, `loadDraft`, `saveDraft`, `searchBench`, `searchHistory`, `searchHistoryDtl`, `searchMenuTree`, `searchMergePlan`, `searchObjRoles`, `searchRoleCompare`, `searchRolePerm`, `searchRoleSimilar`, `searchSplitPlan`, `searchUserTeams`
+- `/api/mcm/oasis/commPermMng` — `lov`, `save`, `search`, `searchPermOne`
+- `/api/mcm/oasis/commRoleGrpMng` — `save`, `saveCmRoleGrpMap`, `search`, `searchCmRole`, `searchCmRoleGrpMap`
+- `/api/mcm/oasis/commRoleMng` — `applyRoleClean`, `lov`, `save`, `saveCmRoleMap`, `search`, `searchCmRoleMap`, `searchFolderObj`, `searchRoleGroups`
+- `/api/mcm/oasis/commTeamStdMng` — `saveTeamStd`, `searchHrApplyHist`, `searchTeamMembers`, `searchTeamStd`, `searchTeams`
+- `/api/mcm/oasis/commUserMng` — `handover`, `pwdinit`, `reRegCmUser`, `regHrEvtUser`, `resume`, `retire`, `retryHrEvt`, `save`, `saveUserRoleGrp`, `saveUserRoleGrpCopy`, `search`, `searchActiveUserLov`, `searchDeptLov`, `searchHrEvt`, `searchOwned`, `searchRetirePreview`, `searchRoleGrp`, `searchUserRoleGrp`, `suspend`, `unlock`
+- `/api/mcm/oasis/commUserRoleCopy` — `save`, `search`, `searchUserList`
+- `/api/mcm/oasis/commWidgetMng` — `deleteDefaultTab`, `deleteLayout`, `loadDefaultTabs`, `loadLayout`, `previewQuery`, `reorderDefaultTabs`, `saveDefaultTab`, `saveLayout`, `search`, `searchDepts`, `searchLayouts`
+- `/api/mcm/oasis/noticeBoard` — `search`
+- `/api/mcm/oasis/noticeMgmt` — `changeStatus`, `save`, `search`
+- `/api/mcm/oasis/screenUsageStat` — `byDept`, `byScreen`, `byUser`, `history`, `overview`, `unused`
+- `/api/mcm/oasis/secFavorite` — `search`
+- `/api/mcm/oasis/secUser` — `myButtonEndpoints`
+- `/api/mcm/oasis/secWidget` — `deleteTab`, `reorderTabs`, `resetHome`, `saveTab`, `search`, `searchUsers`, `shareTab`
+- `/api/mcm/oasis/userQuery` — `getDef`, `myList`, `run`
+- `/api/mcm/oasis/userQueryMng` — `delete`, `get`, `previewQuery`, `save`, `saveAssign`, `search`, `searchAssign`, `searchDepts`, `searchUserList`, `validate`
+- `/api/mcm/oasis/widgetChat` — `history`, `reset`, `send`
+- `/api/mcm/oasis/widgetData` — `run`
+- `/api/mcm/oasis/widgetDef` — `list`
+- `/api/mcm/oasis/widgetExt` — `exchange`, `options`, `weather`
+- `/api/mcm/oasis/widgetMemo` — `load`, `save`
+- `/api/mdm/oasis/codeCateEdit` — `compare`, `view`
+- `/api/mdm/oasis/codeConfirm` — `confirm`, `search`, `validate`, `view`
+- `/api/mdm/oasis/codeEdit` — `delete`, `execute`, `reg`, `restore`, `save`, `view`
+- `/api/mdm/oasis/codeItemEdit` — `compare`, `execute`, `restore`, `save`, `search`, `validate`, `view`
+- `/api/mdm/oasis/codeMng` — `reg`, `search`
+- `/api/mdm/oasis/columnMng` — `compare`, `save`, `search`, `view`
+- `/api/mdm/oasis/dataCateEdit` — `compare`, `delete`, `reg`, `restore`, `save`, `search`, `view`
+- `/api/mdm/oasis/dataCsvUploadPop` — `save`, `validate`
+- `/api/mdm/oasis/dataEdit` — `delete`, `save`, `view`
+- `/api/mdm/oasis/dataHistory` — `search`
+- `/api/mdm/oasis/dataItemMng` — `delete`, `reg`, `restore`, `save`, `search`, `view`
+- `/api/mdm/oasis/dataMng` — `reg`, `search`
+- `/api/mdm/oasis/domainMng` — `delete`, `execute`, `save`, `search`, `validate`, `view`
+- `/api/mdm/oasis/erdEdit` — `compare`, `confirm`, `copy`, `delete`, `execute`, `import`, `lock`, `reg`, `restore`, `save`, `search`, `unlock`, `validate`, `view`
+- `/api/mdm/oasis/headerMng` — `save`, `search`, `view`
+- `/api/mdm/oasis/layoutConfirm` — `confirm`, `search`, `validate`, `view`
+- `/api/mdm/oasis/layoutMng` — `execute`, `export`, `save`, `search`, `validate`, `view`
+- `/api/mdm/oasis/metaFeed` — `save`
+- `/api/mdm/oasis/ruleCalc` — `execute`, `search`, `view`
+- `/api/mdm/oasis/ruleConfirm` — `confirm`, `search`, `validate`, `view`
+- `/api/mdm/oasis/ruleEdit` — `execute`, `save`, `search`, `validate`, `view`
+- `/api/mdm/oasis/ruleMng` — `copy`, `delete`, `handover`, `lock`, `reg`, `save`, `search`, `unlock`, `view`
+- `/api/mdm/oasis/ruleSetConfirm` — `confirm`, `search`, `validate`, `view`
+- `/api/mdm/oasis/ruleSetEdit` — `copy`, `delete`, `execute`, `handover`, `lock`, `restore`, `save`, `search`, `unlock`, `validate`, `view`
+- `/api/mdm/oasis/ruleSetMng` — `reg`, `search`
+- `/api/mdm/oasis/termMng` — `compare`, `delete`, `execute`, `save`, `search`
+- `/api/mdm/oasis/termRegPop` — `reg`, `search`
+- `/api/mdm/oasis/unitMng` — `compare`, `delete`, `save`, `search`
+
+## BPMN
+
+- `src/backend/mcm/api/src/main/resources/services/cmq/userQuery.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/cmq/userQueryMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commMenuMng/commMenuMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commObjMng/commObjMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commPermBench/commPermBench.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commPermMng/commPermMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commRoleGrpMng/commRoleGrpMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commRoleMng/commRoleMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commTeamStdMng/commTeamStdMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commUserMng/commUserMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commUserRoleCopy/commUserRoleCopy.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/commWidgetMng.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/csa/screenUsageStat.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/lsh/noticeBoard.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/lsh/noticeMgmt.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/roleManagement/secFavorite.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/roleManagement/secWidget.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/roleManagement/widgetChat.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/roleManagement/widgetData.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/roleManagement/widgetDef.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/roleManagement/widgetExt.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/roleManagement/widgetMemo.bpmn`
+- `src/backend/mcm/api/src/main/resources/services/security/secUser.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dma/columnMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dma/domainMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dma/erdEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dma/termRegPop.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dma/unitMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmb/headerMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmb/layoutConfirm.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmb/layoutMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmc/codeCateEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmc/codeConfirm.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmc/codeEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmc/codeItemEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmc/codeMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmd/dataCateEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmd/dataCsvUploadPop.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmd/dataEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmd/dataHistory.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmd/dataItemMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmd/dataMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dme/ruleCalc.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dme/ruleConfirm.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dme/ruleEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dme/ruleMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dme/ruleSetConfirm.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dme/ruleSetEdit.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dme/ruleSetMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/feed/metaFeed.bpmn`
+
+## Java 서비스
+
+- `codeCateEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeCateEdit/service/CodeCateEditService.java`
+- `codeConfirmService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeConfirm/service/CodeConfirmService.java`
+- `codeEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeEdit/service/CodeEditService.java`
+- `codeItemEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeItemEdit/service/CodeItemEditService.java`
+- `codeMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeMng/service/CodeMngService.java`
+- `columnMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/columnMng/service/ColumnMngService.java`
+- `commMenuMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commMenuMng/service/CommMenuMngService.java`
+- `commObjMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commObjMng/service/CommObjMngService.java`
+- `commPermBenchCleanService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermCleanBenchService.java`
+- `commPermBenchObjRolesService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermObjRolesService.java`
+- `commPermBenchService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/CommPermBenchService.java`
+- `commPermBenchSimService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermSimBenchService.java`
+- `commPermBenchTeamService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermBenchTeamService.java`
+- `commPermMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermMng/service/CommPermMngService.java`
+- `commRoleGrpMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleGrpMng/service/CommRoleGrpMngService.java`
+- `commRoleMngCleanService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/CommRoleMngCleanService.java`
+- `commRoleMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/CommRoleMngService.java`
+- `commTeamStdMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commTeamStdMng/service/CommTeamStdMngService.java`
+- `commUserMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commUserMng/service/CommUserMngService.java`
+- `commUserRoleCopyService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commUserRoleCopy/service/CommUserRoleCopyService.java`
+- `commWidgetDefaultTabService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/layout/service/CommWidgetDefaultTabService.java`
+- `commWidgetLayoutService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/layout/service/CommWidgetLayoutService.java`
+- `commWidgetMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/admin/service/CommWidgetMngService.java`
+- `dataCateEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataCateEdit/service/DataCateEditService.java`
+- `dataCsvUploadPopService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataCsvUploadPop/service/DataCsvUploadPopService.java`
+- `dataEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataEdit/service/DataEditService.java`
+- `dataHistoryService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataHistory/service/DataHistoryService.java`
+- `dataItemMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataItemMng/service/DataItemMngService.java`
+- `dataMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataMng/service/DataMngService.java`
+- `domainMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/domainMng/service/DomainMngService.java`
+- `erdEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/erdEdit/service/ErdEditService.java`
+- `headerMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmb/headerMng/service/HeaderMngService.java`
+- `layoutConfirmService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmb/layoutConfirm/service/LayoutConfirmService.java`
+- `layoutMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmb/layoutMng/service/LayoutMngService.java`
+- `metaFeedService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/feed/metaFeed/service/MetaFeedService.java`
+- `noticeBoardService` — `src/backend/mcm/lib/src/main/java/com/dongkuk/dmes/mcm/notice/noticeBoard/service/NoticeBoardService.java`
+- `noticeMgmtService` — `src/backend/mcm/lib/src/main/java/com/dongkuk/dmes/mcm/notice/noticeMgmt/service/NoticeMgmtService.java`
+- `ruleCalcService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleCalc/service/RuleCalcService.java`
+- `ruleConfirmService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleConfirm/service/RuleConfirmService.java`
+- `ruleEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleEdit/service/RuleEditService.java`
+- `ruleMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleMng/service/RuleMngService.java`
+- `ruleSetConfirmService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleSetConfirm/service/RuleSetConfirmService.java`
+- `ruleSetEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleSetEdit/service/RuleSetEditService.java`
+- `ruleSetMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleSetMng/service/RuleSetMngService.java`
+- `screenUsageStatService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/screenusage/service/ScreenUsageStatService.java`
+- `secFavoriteService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/favorite/service/SecFavoriteService.java`
+- `secUserService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/security/service/SecUserService.java`
+- `secWidgetService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/service/SecWidgetService.java`
+- `termMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/termMng/service/TermMngService.java`
+- `termRegPopService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/termRegPop/service/TermRegPopService.java`
+- `unitMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/unitMng/service/UnitMngService.java`
+- `userQueryMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/userq/service/UserQueryMngService.java`
+- `userQueryService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/userq/service/UserQueryService.java`
+- `widgetChatService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/chat/service/WidgetChatService.java`
+- `widgetDataService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/data/WidgetDataService.java`
+- `widgetDefService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/def/service/WidgetDefService.java`
+- `widgetExtService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/ext/WidgetExtService.java`
+- `widgetMemoService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/memo/service/WidgetMemoService.java`
+
+## 테이블
+
+- `TB_MCM_DEPT_INFO`
+- `TB_MCM_JOB_COLLECT_DATA`
+- `TB_MCM_JOB_DEF`
+- `TB_MCM_NOTICE`
+- `TB_MCM_NOTICE_TARGET`
+- `TB_MCM_SEC_DEPT_ROLEGROUP`
+- `TB_MCM_SEC_HR_EVT`
+- `TB_MCM_SEC_MENU`
+- `TB_MCM_SEC_MENU_FLD`
+- `TB_MCM_SEC_OBJ`
+- `TB_MCM_SEC_PERM`
+- `TB_MCM_SEC_PERM_DRAFT`
+- `TB_MCM_SEC_PERM_HIS`
+- `TB_MCM_SEC_PERM_HIS_DTL`
+- `TB_MCM_SEC_ROLE`
+- `TB_MCM_SEC_ROLEGROUP`
+- `TB_MCM_SEC_ROLEGROUP_MAPPING`
+- `TB_MCM_SEC_ROLE_CLEAN`
+- `TB_MCM_SEC_ROLE_MAPPING`
+- `TB_MCM_SEC_ROLE_PERM`
+- `TB_MCM_SEC_USER`
+- `TB_MCM_SEC_USER_FAVORITE`
+- `TB_MCM_SEC_USER_FAVORITE_FOLD`
+- `TB_MCM_SEC_USER_HIS`
+- `TB_MCM_SEC_USER_MAPPING`
+- `TB_MCM_SEC_USER_PWD`
+- `TB_MCM_SEC_USER_PWD_HIS`
+- `TB_MCM_SEC_USER_ROLL_HIS`
+- `TB_MCM_SEC_USER_TEAM`
+- `TB_MCM_SEC_USER_WIDGET`
+- `TB_MCM_SEC_USER_WIDGET_CHAT`
+- `TB_MCM_SEC_USER_WIDGET_MEMO`
+- `TB_MCM_SEC_USER_WIDGET_TAB`
+- `TB_MCM_USRQ_ASSIGN`
+- `TB_MCM_USRQ_DEF`
+- `TB_MCM_WIDGET_DEF`
+- `TB_MCM_WIDGET_DEFAULT_LAYOUT`
+- `TB_MCM_WIDGET_DEFAULT_TAB`
+- `TB_MCM_WIDGET_DEFAULT_TAB_ITEM`
+- `TB_MCM_WIDGET_MEDIA`
+- `TB_MDM_CODE`
+- `TB_MDM_CODE_CATE_ITEM`
+- `TB_MDM_CODE_ITEM`
+- `TB_MDM_CODE_RECV`
+- `TB_MDM_CODE_VER`
+- `TB_MDM_COLUMN`
+- `TB_MDM_COLUMN_SYSTEM`
+- `TB_MDM_DATA`
+- `TB_MDM_DATA_CATE_ITEM`
+- `TB_MDM_DATA_ITEM`
+- `TB_MDM_DOMAIN`
+- `TB_MDM_EAI`
+- `TB_MDM_ERD_CLAIM`
+- `TB_MDM_ERD_CMD_LOG`
+- `TB_MDM_ERD_DIAGRAM`
+- `TB_MDM_ERD_DIAGRAM_NODE`
+- `TB_MDM_ERD_DIAGRAM_ROUTE`
+- `TB_MDM_ERD_EDITOR`
+- `TB_MDM_ERD_MODEL`
+- `TB_MDM_ERD_MODEL_VER`
+- `TB_MDM_LAYOUT`
+- `TB_MDM_LAYOUT_CONST`
+- `TB_MDM_LAYOUT_HEADER`
+- `TB_MDM_LAYOUT_ITEM`
+- `TB_MDM_LAYOUT_VER`
+- `TB_MDM_META_REV`
+- `TB_MDM_RULE`
+- `TB_MDM_RULE_ROW`
+- `TB_MDM_RULE_SET`
+- `TB_MDM_RULE_SET_TEST_CASE`
+- `TB_MDM_RULE_SET_VER`
+- `TB_MDM_RULE_TEST_CASE`
+- `TB_MDM_RULE_VAR`
+- `TB_MDM_RULE_VER`
+- `TB_MDM_SYSTEM`
+- `TB_MDM_TERM`
+- `TB_MDM_UNIT`
+- `TB_SEC_SCREEN_USAGE_DAY`
+- `TB_SEC_SCREEN_USAGE_LOG`
+
+## 허용 동작
+
+- 단추: `cancel`, `lov`, `save`, `search`, `searchObjMenu`, `searchObjPerm`, `searchSystemLov`

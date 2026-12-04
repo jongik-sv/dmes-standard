@@ -29,6 +29,8 @@ export interface ScreenSearchHandle {
   canSearch(): boolean;
   /** 사람이 조회한 것과 같게 부른다. 화면이 Promise 를 돌려주면 그대로 준다. */
   search(): unknown;
+  /** 조회 영역 설정 메뉴. 없거나 지금 보이지 않으면 null. */
+  menu?(): ScreenSearchMenu | null;
 }
 
 /** 그리드 열. */
@@ -41,7 +43,25 @@ export interface ScreenColumn {
   options?: readonly ScreenOption[];
   /** MDM 컬럼 사전의 뜻. */
   meaning?: string;
+  /** 지금 정렬. 없으면 정렬하지 않은 열이다. */
+  sort?: "asc" | "desc";
+  /** 숨긴 열인가. */
+  hidden?: boolean;
+  pinned?: "left" | "right";
+  /** 입력 폼 칸 — 칸이 놓인 묶음의 제목과 안내 글. */
+  section?: string;
+  hint?: string;
 }
+
+export interface ScreenSort {
+  column: string;
+  dir: "asc" | "desc";
+}
+
+/** 옮긴 열이 놓일 자리. */
+export type ScreenColumnPlace = "first" | "last" | { before: string } | { after: string };
+
+export type ScreenArrangeResult = { ok: true } | { ok: false; reason: string };
 
 export type ScreenCellCheck =
   | { ok: true; before: unknown; after: unknown; columnLabel: string }
@@ -52,6 +72,7 @@ export interface ScreenGridHandle {
   gridId: string;
   title(): string;
   rowKey: string;
+  /** 지금 보이는 순서의 열. */
   columns(): ScreenColumn[];
   /** 지금 보이는 행의 복사본과 필터로 숨은 행 수. 고친 칸은 행의 `__edited` 에 열 키로 담긴다. */
   rows(): { rows: Record<string, unknown>[]; hidden: number };
@@ -66,12 +87,69 @@ export interface ScreenGridHandle {
   /** 사람이 고친 것과 같은 길로 값을 넣는다. 받지 않으면 false. */
   setCell(rowKey: string, column: string, value: unknown): boolean;
   getCell(rowKey: string, column: string): unknown;
+  /** 머리글을 눌러 정렬한 것과 같다. 앞이 먼저다. 빈 배열이면 정렬을 없앤다. 없으면 정렬을 바꿀 수 없는 목록이다. */
+  setSort?(sort: readonly ScreenSort[]): ScreenArrangeResult;
+  /** 머리글을 끌어 옮긴 것과 같다. 받은 순서로 붙여 놓는다. */
+  moveColumns?(columns: readonly string[], place: ScreenColumnPlace): ScreenArrangeResult;
+  /** 행을 누른 것과 같다(체크는 바꾸지 않는다). 없으면 행을 눌러 여는 목록이 아니다. */
+  openRow?(rowKey: string): ScreenArrangeResult;
+  /** 그리드 설정 메뉴. 없으면 설정 메뉴가 없는 목록이다. */
+  menu?: ScreenGridMenu;
+  /** 목록이 아니라 입력 폼(행 하나)일 때. */
+  form?: ScreenFormOps;
+}
+
+/** 그리드 설정 메뉴·오른쪽 클릭 메뉴에 있는 일. */
+export interface ScreenGridMenu {
+  /** 지금 쓸 수 있는 명령. */
+  items(): string[];
+  run(command: string, arg: unknown): ScreenArrangeResult | Promise<ScreenArrangeResult>;
+  /** 걸린 검색어·칸별 조건. */
+  filters(): string[];
+  /** 스위치의 지금 값(없는 스위치는 undefined). 쪽으로 나눠 받는 목록이면 thisPageOnly — 엑셀·필터가 지금 쪽에만 걸린다. */
+  state(): { filterRow?: boolean; autoSave?: boolean; rangeMode?: boolean; thisPageOnly?: boolean };
+}
+
+/** 조회 영역 설정 메뉴. 저장·초기화는 확인 창에서 사람이 답한다. */
+export interface ScreenSearchMenu {
+  items(): string[];
+  run(command: string): ScreenArrangeResult;
+}
+
+/** 화면 머리·목록 머리의 [신규]·[추가] 단추 — 새로 쓰기를 시작할 뿐 저장하지 않는 것만 올린다. */
+export interface ScreenAction {
+  label: string;
+  disabled: boolean;
+  run(): void;
+}
+
+export interface ScreenActionHandle {
+  /** 지금 보이는 단추. */
+  list(): ScreenAction[];
+}
+
+/** 입력 폼에만 있는 조작. */
+export interface ScreenFormOps {
+  /** 지금 폼이 담은 것의 이름("신규" 포함). 열린 것이 없으면 null. */
+  recordKey(): string | null;
+  canNew(): boolean;
+  /** [신규] 단추를 누른 것과 같다. */
+  startNew(): void;
+  /** 대화 상자 안의 폼인가. */
+  dialog(): boolean;
+  /** 연 뒤에 고친 것이 남아 있을 수 있는가. 저장한 뒤에도 참일 수 있다. */
+  touched?(): boolean;
+  /** 값을 넣을 때 열려 있어도 되는 대화 상자 수. 없으면 대화 상자 폼은 1, 아니면 0. */
+  layers?(): number;
+  fieldType(column: string): string;
 }
 
 export interface ScreenEntry {
   searches: readonly ScreenSearchHandle[];
   /** 탭 안에서 겹치지 않는 이름 → 그리드. */
   grids: ReadonlyMap<string, ScreenGridHandle>;
+  /** 새로 쓰기를 시작하는 단추. */
+  actions?: readonly ScreenAction[];
   /** 화면이 일부만 조회했는가. */
   limited: boolean;
 }
@@ -93,11 +171,29 @@ export interface ScreenGridDescription {
   columns: ScreenColumn[];
   /** 값을 넣을 수 있는 그리드인가. */
   canFill: boolean;
+  /** 설정 메뉴 명령과 지금 상태. */
+  menu?: { items: string[]; filters: string[]; filterRow?: boolean; autoSave?: boolean; rangeMode?: boolean };
+}
+
+/** 입력 폼. */
+export interface ScreenFormDescription {
+  gridId: string;
+  title: string;
+  /** 값을 넣을 때 쓰는 행 키. 열린 것이 없으면 null. */
+  key: string | null;
+  canNew: boolean;
+  fields: (Omit<ScreenColumn, "type"> & { value: string; type: string })[];
 }
 
 export interface ScreenDescription {
   conditions: ScreenField[];
   canSearch: boolean;
   grids: ScreenGridDescription[];
+  /** 입력 폼. 없으면 빈 배열. */
+  forms: ScreenFormDescription[];
+  /** 조회 영역 설정 메뉴 명령. */
+  searchMenu: string[];
+  /** 누를 수 있는 [신규]·[추가] 단추 이름. */
+  newButtons: string[];
   limited: boolean;
 }

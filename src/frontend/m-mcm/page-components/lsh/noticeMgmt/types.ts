@@ -8,6 +8,8 @@
  * 그리드 행은 BE 가 DB 컬럼명 그대로 내려주므로 행 타입만 SNAKE_CASE 를 유지한다.
  */
 
+import type { FormScreenField } from "@dk-oasis/shared/screen-ops";
+
 /** 화면 ID — PageLayout screenId·objId, 요청 meta.menuId 공용. */
 export const SCREEN_ID = "noticeMgmt";
 
@@ -141,6 +143,28 @@ export const TARGET_SCOPE_RADIO = (
   value,
   label: TARGET_SCOPE_LABEL[value],
 }));
+
+/** AI 도우미가 채울 수 있는 상세 칸(screen-ops). 대상 역할의 선택지는 화면이 넣는다. */
+export const NOTICE_FORM_FIELDS: FormScreenField[] = [
+  { key: "TITLE", label: "제목", maxLength: TITLE_MAX },
+  { key: "NOTICE_CATEGORY", label: "분류", type: "select", options: NOTICE_CATEGORY_FORM_OPTIONS },
+  {
+    key: "PIN_YN",
+    label: "상단 고정",
+    type: "select",
+    options: [
+      { value: "Y", label: "고정" },
+      { value: "N", label: "고정 안 함" },
+    ],
+  },
+  { key: "NOTICE_STATUS", label: "게시상태", type: "select", options: NOTICE_STATUS_FORM_OPTIONS },
+  { key: "POST_START_DT", label: "게시시작일", type: "date" },
+  { key: "POST_END_DT", label: "게시종료일", type: "date" },
+  { key: "TARGET_SCOPE", label: "게시 대상", type: "select", options: TARGET_SCOPE_RADIO },
+  { key: "TARGET_ROLES", label: "대상 역할", type: "multi" },
+  { key: "CONTENT_FORMAT", label: "본문 형식", type: "select", options: CONTENT_FORMAT_SEGMENTS },
+  { key: "CONTENT", label: "본문", maxLength: CONTENT_MAX },
+];
 
 // ── 조회조건·행 ─────────────────────────────────────────────────
 

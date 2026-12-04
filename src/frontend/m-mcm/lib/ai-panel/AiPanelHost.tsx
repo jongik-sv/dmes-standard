@@ -5,17 +5,21 @@
  * 대화는 이 컴포넌트에만 있다(새로 고침하면 사라진다). 대상 화면은 질문을 보낼 때의 탭으로 고정되고, AI 가 화면을 열면 그 탭으로 바뀐다.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChatPanel, clampChatPanelWidth, type ChatPanelConfirm, type ChatPanelItem } from "@dk-oasis/shared/chat-panel";
+import { ChatPanel, clampChatPanelWidth, type ChatPanelConfirm, type ChatPanelItem, type ChatPanelThinking } from "@dk-oasis/shared/chat-panel";
 import { runInSandbox } from "@dk-oasis/shared/code-sandbox";
 import type { PortalShellSidePanelTab } from "@dk-oasis/shared/portal-shell";
 import { createScreenSession, screenOpsStore, type ScreenCellChange } from "@dk-oasis/shared/screen-ops";
 import { openPortalPage } from "@dk-oasis/shared/widget";
+import { HelpRefModal } from "@/lib/help/HelpRefModal";
+import { fetchHelpCard, fetchHelpIndex, fetchHelpSection, findHelp, useHelpAccess, type HelpIndexItem } from "@/lib/help/help-doc";
 import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-store";
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
+import { downloadChat, type ChatItemMeta } from "./chat-export";
 import { newTurnState, runScreenCode } from "./code-runner";
+import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
+import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
 import { runMenuCommand } from "./menu-cli";
-import { pageHelp } from "./page-help";
 import { screenText } from "./screen-text";
 import type { TurnRecord } from "./types";
 
@@ -26,15 +30,21 @@ const POLL_MS = 50;
 const SETTLE_MS = 800;
 /** 질문 하나에 여는 화면 수. */
 const OPENS_MAX = 2;
+/** 근거 표시에 쓰려고 기억하는 도움말 수. */
+const SOURCES_MAX = 100;
 /** 화면에 남기는 대화 항목 수. */
 const ITEMS_MAX = 200;
 const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장은 직접 눌러 주세요.\n\n예: 11월 폐기소모만 조회해줘";
-const PHASE_TEXT = { ai: "답을 기다리는 중", menu: "메뉴 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", confirm: "확인을 기다리는 중" } as const;
+const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
   activeTabId: string | null;
   tabs: readonly PortalShellSidePanelTab[];
   modelLabel: string;
+  /** 질문에 그림을 붙일 수 있는가. */
+  imageInput?: boolean;
+  /** 「생각」 켜고 끄기. 고를 수 없으면 주지 않는다. */
+  thinking?: ChatPanelThinking;
   width: number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
@@ -48,14 +58,14 @@ function todayText(): string {
 }
 
 /** 업무 화면 위에 확인 창 같은 모달이 떠 있으면 만지지 않는다 — 사람도 그때는 화면을 만질 수 없다. */
-function blockedReason(): string | null {
-  const open = [...document.querySelectorAll('[aria-modal="true"]')].some((el) => el.getClientRects().length > 0);
-  return open ? "화면에 대화 상자가 열려 있어 조작할 수 없습니다. 사용자에게 닫아 달라고 안내하세요." : null;
+function blockedReason(dialogs = 0): string | null {
+  const open = [...document.querySelectorAll('[aria-modal="true"]')].filter((el) => el.getClientRects().length > 0).length;
+  return open > dialogs ? "화면에 대화 상자가 열려 있어 조작할 수 없습니다. 사용자에게 닫아 달라고 안내하세요." : null;
 }
 
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);
 
-export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChange, onClose }: AiPanelHostProps) {
+export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, thinking, width, onWidthChange, onClose }: AiPanelHostProps) {
   const menuItems = usePortalMenuItems();
   const menuPageIds = usePortalMenuPageIds();
   const [items, setItems] = useState<ChatPanelItem[]>([]);
@@ -63,17 +73,44 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
   const [confirm, setConfirm] = useState<ChatPanelConfirm | null>(null);
   const [target, setTarget] = useState<{ id: string; title: string } | null>(null);
 
-  // 진행 중인 질문이 늘 최신 탭·메뉴를 보게 ref 로 읽는다.
-  const latest = useRef({ activeTabId, tabs, menuItems, menuPageIds });
-  latest.current = { activeTabId, tabs, menuItems, menuPageIds };
+  const helpAccess = useHelpAccess();
+  /** 다음 질문에 붙일 그림. */
+  const [draftImages, setDraftImages] = useState<PreparedImage[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [opened, setOpened] = useState<HelpSource | null>(null);
+
+  // 진행 중인 질문이 늘 최신 탭·메뉴·권한을 보게 ref 로 읽는다.
+  const latest = useRef({ activeTabId, tabs, menuItems, menuPageIds, helpAccess, thinking: thinking?.value === true });
+  latest.current = { activeTabId, tabs, menuItems, menuPageIds, helpAccess, thinking: thinking?.value === true };
   const targetRef = useRef<{ id: string; title: string } | null>(null);
   const runRef = useRef<AbortController | null>(null);
   const historyRef = useRef<TurnRecord[]>([]);
   const undoRef = useRef(new Map<string, { tabId: string; changes: ScreenCellChange[] }>());
-  const lastRef = useRef<{ question: string; tabId: string | null }>({ question: "", tabId: null });
+  const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
+  /** 이 대화에서 실제로 읽은 도움말(최근 것이 앞). 지난 질문에서 읽은 것도 AI 에 함께 보내므로 대화 동안 둔다. */
+  const readRef = useRef<HelpSource[]>([]);
+  /** 메뉴 설명용 도움말 목록 — 창을 새로 고칠 때까지 사용자·독자별로 한 번만 받는다. 실패는 기억하지 않는다. */
+  const indexRef = useRef(new Map<string, Promise<HelpIndexItem[]>>());
 
-  useEffect(() => () => runRef.current?.abort(), []);
+  /** 답(항목)마다 근거로 든 도움말. */
+  const sourcesRef = useRef(new Map<string, HelpSource[]>());
+  /** 질문(항목)마다 시각과 화면 — 내려받을 때 쓴다. */
+  const metaRef = useRef(new Map<string, ChatItemMeta>());
+  const draftRef = useRef<PreparedImage[]>([]);
+  /** 그림 줄이기 줄 — 하나씩 해야 장수를 맞게 센다. */
+  const preparingRef = useRef<{ queue: Promise<void>; count: number; gen: number }>({ queue: Promise.resolve(), count: 0, gen: 0 });
+
+  /** 그림을 기다리는 질문 — [멈춤] 으로 거둔다. */
+  const waitRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      runRef.current?.abort();
+      waitRef.current?.abort();
+    },
+    [],
+  );
 
   // 대상 탭이 닫히면 멈춘다.
   useEffect(() => {
@@ -154,7 +191,49 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
     return describe();
   };
 
-  const send = async (question: string, retryTabId?: string | null) => {
+  const setDraft = (images: PreparedImage[]) => {
+    draftRef.current = images;
+    setDraftImages(images);
+  };
+  const addImages = (files: File[]) => {
+    const p = preparingRef.current;
+    const gen = p.gen;
+    p.count += 1;
+    p.queue = p.queue.then(async () => {
+      const r = await prepareImages(files, { existing: draftRef.current.length }).catch(() => ({ images: [], errors: ["그림을 읽지 못했습니다."] }));
+      p.count -= 1;
+      // [새 대화] 로 비운 뒤 늦게 끝난 것은 버린다.
+      if (gen !== p.gen) return;
+      setDraft([...draftRef.current, ...r.images]);
+      setImageError(r.errors.join("\n") || null);
+    });
+  };
+  /** 입력 칸에서 보낸 질문 — 붙인 그림을 함께 보낸다. 줄이는 중이면 끝나기를 기다린다. */
+  const sendDraft = async (question: string) => {
+    if (runRef.current) return;
+    const p = preparingRef.current;
+    if (p.count > 0) {
+      const wait = new AbortController();
+      waitRef.current = wait;
+      setBusyText("그림을 준비하는 중");
+      await p.queue;
+      waitRef.current = null;
+      setBusyText(null);
+      // 기다리는 동안 [멈춤] 을 눌렀으면 보내지 않는다. 붙인 그림은 그대로 둔다.
+      if (wait.signal.aborted) {
+        push({ kind: "user", text: question });
+        push({ kind: "status", text: "멈췄습니다" });
+        return;
+      }
+    } else {
+      setImageError(null); // 기다린 그림의 오류는 남겨 빠진 것을 알린다
+    }
+    const images = draftRef.current;
+    setDraft([]);
+    await send(question, { images });
+  };
+
+  const send = async (question: string, { retryTabId, images = [] }: { retryTabId?: string | null; images?: readonly PreparedImage[] } = {}) => {
     if (runRef.current) return;
     // [다시] 는 처음 물은 화면에서 한다.
     if (retryTabId != null && !tabOf(retryTabId)) {
@@ -164,30 +243,45 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
     const run = new AbortController();
     runRef.current = run;
     const active = tabOf(retryTabId === undefined ? latest.current.activeTabId : retryTabId);
-    lastRef.current = { question, tabId: active?.id ?? null };
+    lastRef.current = { question, tabId: active?.id ?? null, images };
+    const think = latest.current.thinking;
     setTargetTab(active ? { id: active.id, title: active.title } : null);
-    push({ kind: "user", text: question });
+    const questionId = push({ kind: "user", text: question, ...(images.length > 0 ? { images: images.map((i) => ({ id: i.id, url: i.dataUrl, name: i.name })) } : {}) });
+    metaRef.current.set(questionId, { at: new Date(), screen: active?.title ?? null });
     const turnId = `t${Date.now().toString(36)}${(seqRef.current += 1)}`;
     const turn = newTurnState();
     const opens = { n: 0 };
     const phase = (p: keyof typeof PHASE_TEXT) => {
-      if (runRef.current === run) setBusyText(PHASE_TEXT[p]);
+      if (runRef.current === run) setBusyText(PHASE_TEXT[p === "ai" && think ? "think" : p]);
     };
     const note = (item: Omit<ChatPanelItem, "id">) => (runRef.current === run ? push(item) : null);
     phase("ai");
     const outcome: TurnOutcome = await runTurn(question, {
       signal: run.signal,
       history: historyRef.current,
+      images: images.map((i) => i.dataUrl),
       describe,
       onPhase: phase,
-      step: (messages, stepNo) => requestStep({ turnId, stepNo, pageId: tabOf(targetRef.current?.id)?.pageId ?? null, messages }, run.signal),
-      runMenu: (command) =>
-        runMenuCommand(command, {
+      step: (messages, stepNo) => requestStep({ turnId, stepNo, pageId: tabOf(targetRef.current?.id)?.pageId ?? null, messages, thinking: think }, run.signal),
+      runMenu: (command) => {
+        if (/^\s*help\b/.test(command)) phase("help");
+        return runMenuCommand(command, {
           items: latest.current.menuItems ?? [],
           allowed: latest.current.menuPageIds ?? new Set(),
-          help: pageHelp,
+          help: {
+            access: latest.current.helpAccess,
+            index: helpIndex,
+            find: (q, audience) => findHelp(q, audience, run.signal),
+            card: (ref, audience) => fetchHelpCard(ref, audience, run.signal),
+            section: (ref, audience) => fetchHelpSection(ref, audience, run.signal),
+            onRead: (s) => {
+              if (runRef.current !== run) return;
+              readRef.current = [s, ...readRef.current.filter((x) => x.ref !== s.ref || x.audience !== s.audience)].slice(0, SOURCES_MAX);
+            },
+          },
           open: (pageId) => openPage(pageId, run.signal, opens),
-        }),
+        });
+      },
       runCode: (code) => {
         note({ kind: "code", text: code });
         return runScreenCode(code, {
@@ -223,9 +317,28 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
     setBusyText(null);
     setConfirm(null);
     historyRef.current = [...historyRef.current, outcome.record].slice(-10);
-    if (outcome.kind === "answer") push({ kind: "assistant", text: outcome.text });
-    else if (outcome.kind === "error") push({ kind: "error", text: outcome.text });
+    if (outcome.kind === "answer") {
+      const sources = citedSources(outcome.text, readRef.current);
+      const id = push({
+        kind: "assistant",
+        // 근거 표시만 온 답은 비지 않게 원문을 둔다.
+        text: displayAnswer(outcome.text) || outcome.text,
+        suggestions: outcome.suggestions,
+        links: sources.map((s, i) => ({ id: String(i), label: s.title ? `${s.name} > ${s.title}` : s.name })),
+      });
+      if (sources.length > 0) sourcesRef.current.set(id, sources);
+    } else if (outcome.kind === "error") push({ kind: "error", text: outcome.text });
     else push({ kind: "status", text: "멈췄습니다" });
+  };
+
+  const helpIndex = (audience: HelpSource["audience"]): Promise<HelpIndexItem[]> => {
+    const key = `${latest.current.helpAccess.userId}\n${audience}`;
+    const hit = indexRef.current.get(key);
+    if (hit) return hit;
+    const p = fetchHelpIndex(audience);
+    indexRef.current.set(key, p);
+    p.catch(() => indexRef.current.delete(key));
+    return p;
   };
 
   const undo = (id: string) => {
@@ -244,6 +357,13 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
     runRef.current = null;
     historyRef.current = [];
     undoRef.current.clear();
+    readRef.current = [];
+    sourcesRef.current.clear();
+    metaRef.current.clear();
+    preparingRef.current.gen += 1;
+    lastRef.current = { question: "", tabId: null, images: [] };
+    setDraft([]);
+    setImageError(null);
     setItems([]);
     setBusyText(null);
     setConfirm(null);
@@ -251,21 +371,43 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, width, onWidthChang
 
   const shown = busyText != null ? target : tabs.find((t) => t.id === activeTabId);
   return (
-    <ChatPanel
-      title="AI 도우미"
-      subtitle={shown ? `화면: ${shown.title}` : `모델: ${modelLabel}`}
-      items={items}
-      emptyText={EMPTY_TEXT}
-      busyText={busyText}
-      confirm={confirm}
-      width={clampChatPanelWidth(width)}
-      onWidthChange={onWidthChange}
-      onSend={(text) => void send(text)}
-      onStop={() => runRef.current?.abort()}
-      onNew={reset}
-      onClose={onClose}
-      onUndo={undo}
-      onRetry={() => void send(lastRef.current.question, lastRef.current.tabId)}
-    />
+    <>
+      <ChatPanel
+        title="AI 도우미"
+        subtitle={shown ? `화면: ${shown.title}` : `모델: ${modelLabel}`}
+        items={items}
+        emptyText={EMPTY_TEXT}
+        busyText={busyText}
+        confirm={confirm}
+        width={clampChatPanelWidth(width)}
+        onWidthChange={onWidthChange}
+        onSend={(text) => void sendDraft(text)}
+        onStop={() => (runRef.current ?? waitRef.current)?.abort()}
+        onNew={reset}
+        onDownload={() => downloadChat(items, metaRef.current, items.length >= ITEMS_MAX)}
+        onClose={onClose}
+        onUndo={undo}
+        onRetry={() => void send(lastRef.current.question, { retryTabId: lastRef.current.tabId, images: lastRef.current.images })}
+        thinking={thinking}
+        images={
+          imageInput
+            ? {
+                max: IMAGES_MAX,
+                items: draftImages.map((i) => ({ id: i.id, url: i.dataUrl, name: i.name })),
+                onAdd: addImages,
+                onRemove: (id) => {
+                  setDraft(draftRef.current.filter((i) => i.id !== id));
+                  setImageError(null);
+                },
+                error: imageError,
+              }
+            : undefined
+        }
+        // 추천 질문은 붙여 둔 그림을 보내지 않는다.
+        onSuggest={(text) => void send(text)}
+        onLink={(itemId, linkId) => setOpened(sourcesRef.current.get(itemId)?.[Number(linkId)] ?? null)}
+      />
+      {opened && <HelpRefModal open onClose={() => setOpened(null)} refId={opened.ref} audience={opened.audience} />}
+    </>
   );
 }

@@ -1,0 +1,194 @@
+/** @vitest-environment happy-dom */
+
+// 공통 입력 부품으로 만든 화면이 아무것도 적지 않아도 입력 폼으로 올라오고, 채우고 되돌릴 수 있는지.
+import { act, createElement as h, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MantineProvider } from "@mantine/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Checkbox, ComboBox, DatePicker, FormGroup, Input, MultiSelectComboBox, Radio, Select, Textarea } from "../../src/components/form";
+import { GridPanel } from "../../src/components/grid";
+import { PageLayout } from "../../src/layout";
+import { TabPageContext } from "../../src/portal-shell/tab-page-context";
+import { ScreenFillOff, createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { isNewButtonLabel } from "../../src/screen-ops/useScreenActions";
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+vi.mock("../../src/portal-shell/use-user-button-rbac", () => ({ useUserButtonRbac: () => ({}), canDoButton: () => true }));
+
+type F = { code: string; name: string; dim: string; base: string; use: boolean; kind: string; day: string; tags: string[]; memo: string; pw: string };
+const A: F = { code: "A", name: "가", dim: "", base: "", use: true, kind: "1", day: "", tags: [], memo: "", pw: "비밀" };
+let open: (f: F | null) => void;
+let saved = 0;
+
+const row = (label: string, ...cells: React.ReactNode[]) => h("tr", { key: label }, h("th", null, label), h("td", null, ...cells));
+
+function Detail() {
+  const [f, set] = useState<F | null>(null);
+  const [dialog, setDialog] = useState(false);
+  open = set;
+  // 처리기가 앞 값을 펼쳐 쓴다(함수형 갱신이 아님).
+  const change = (k: keyof F) => (v: unknown) => set({ ...(f as F), [k]: v });
+  const off = !f;
+  return h(
+    PageLayout,
+    {
+      title: "시험",
+      buttons: [
+        { id: "n", label: "단위 등록", onClick: () => set({ ...A, code: "", name: "" }) },
+        { id: "d", label: "추가", onClick: () => setDialog(true) },
+        { id: "r", label: "등록", onClick: () => (saved += 1) },
+      ],
+    } as never,
+    h(
+      GridPanel,
+      { title: "상세" } as never,
+      h("table", null, h("tbody", null,
+        row("코드 *", h(Input, { key: 1, value: f?.code ?? "", onChange: change("code"), disabled: off || f.code === "A", maxLength: 5 })),
+        row("이름", h(Input, { key: 1, value: f?.name ?? "", onChange: change("name"), disabled: off })),
+        row("차원", h(ComboBox, { key: 1, data: [{ value: "L", label: "길이", unit: "m" }], value: f?.dim ?? "", disabled: off, onChange: (v: string, item?: { unit: string }) => set({ ...(f as F), dim: v, base: item?.unit ?? "" }) })),
+        row("기준 단위", h(Input, { key: 1, value: f?.base ?? "", readOnly: true })),
+        row("옵션", h(Checkbox, { key: 1, label: "사용", checked: f?.use, onChange: change("use"), disabled: off }), h(Radio, { key: 2, "aria-label": "종류", value: f?.kind, options: [{ value: "1", label: "하나" }, { value: "2", label: "둘" }], onChange: change("kind"), disabled: off })),
+        row("암호", h(Checkbox, { key: 2, label: "경고를 확인했습니다", checked: false, onChange: () => {} }), h(Input, { key: 1, type: "password", value: f?.pw ?? "", onChange: change("pw") })),
+      )),
+      h("p", { style: { fontWeight: 600 } }, "부가 정보"),
+      h(FormGroup, { label: "시작일", children: h(DatePicker, { value: f?.day ?? "", onChange: change("day"), disabled: off }) }),
+      h(FormGroup, { label: "태그", children: h(MultiSelectComboBox, { data: ["x", "y"], value: f?.tags ?? [], onChange: change("tags"), disabled: off }) }),
+      h(FormGroup, { label: "메모", children: h(Textarea, { placeholder: "자유롭게", value: f?.memo ?? "", onChange: change("memo"), disabled: off }) }),
+    ),
+    h("div", { className: "search-area" }, h(Input, { "aria-label": "조회 조건", value: "", onChange: () => {} })),
+    h(ScreenFillOff, null, h(Input, { "aria-label": "뺀 칸", value: "", onChange: () => {} })),
+    dialog ? h("div", { role: "dialog", "aria-modal": "true", "aria-label": "새 항목" }, h(DialogBody)) : null,
+  );
+}
+function DialogBody() {
+  const [v, set] = useState("a");
+  return h(FormGroup, { label: "구분", children: h(Select, { value: v, onChange: set, options: [{ value: "a", label: "에이" }, { value: "b", label: "비" }] }) });
+}
+
+let root: Root;
+let box: HTMLDivElement;
+const session = (blocked?: (n: number) => string | null) => createScreenSession(() => screenOpsStore.get("t9"), { blocked });
+/** 기다림이 있는 조작은 act 밖에서 돈다. */
+const during = async <T,>(p: () => Promise<T>): Promise<T> => {
+  const g = globalThis as Record<string, unknown>;
+  g.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    return await p();
+  } finally {
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+};
+const values = (s: ReturnType<typeof session>) => Object.fromEntries((s.describe()?.forms[0].fields ?? []).map((f) => [f.key, f.value]));
+
+beforeEach(async () => {
+  saved = 0;
+  box = document.createElement("div");
+  document.body.appendChild(box);
+  root = createRoot(box);
+  await act(async () =>
+    root.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "mdm:x", serviceId: "", tabId: "t9" } }, h(Detail)))),
+  );
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+  expect(screenOpsStore.get("t9")).toBeNull();
+});
+
+describe("공통 입력 부품의 자동 입력 폼", () => {
+  it("라벨로 칸 이름을 짓고 비밀번호·조회 영역·뺀 곳은 올리지 않는다", async () => {
+    await act(async () => open(A));
+    const d = session().describe();
+    expect(d?.forms).toHaveLength(1);
+    expect(d?.forms[0]).toMatchObject({ gridId: "form", title: "상세", key: "입력#2", canNew: false });
+    expect(d?.forms[0].fields.map((f) => [f.key, f.type, f.editable, f.value])).toEqual([
+      ["코드", "text", false, "A"],
+      ["이름", "text", true, "가"],
+      ["차원", "select", true, ""],
+      ["기준 단위", "text", false, ""],
+      ["옵션 사용", "select", true, "Y"],
+      ["옵션 종류", "select", true, "1"],
+      ["시작일", "date", true, ""],
+      ["태그", "multi", true, ""],
+      ["메모", "text", true, ""],
+    ]);
+    const by = Object.fromEntries(d?.forms[0].fields.map((f) => [f.key, [f.section, f.hint]]) ?? []);
+    expect(by).toMatchObject({ 이름: [undefined, undefined], 시작일: ["부가 정보", undefined], 메모: ["부가 정보", "자유롭게"] });
+    expect(d?.newButtons).toEqual(["단위 등록", "추가"]);
+  });
+
+  it("여러 종류의 칸을 한꺼번에 채우고 되돌린다", async () => {
+    await act(async () => open(A));
+    const s = session();
+    for (const [k, v] of [["이름", "나"], ["차원", "길이"], ["옵션 사용", false], ["옵션 종류", "둘"], ["시작일", "2026-12-04"], ["태그", "x, y"], ["메모", "글"]] as const) s.fillCell("form", "입력#2", k, v);
+    let r!: ReturnType<typeof s.commit>;
+    await act(async () => void (r = s.commit()));
+    expect(r.skipped).toEqual([]);
+    expect(values(s)).toEqual({ 코드: "A", 이름: "나", 차원: "L", "기준 단위": "m", "옵션 사용": "N", "옵션 종류": "2", 시작일: "2026-12-04", 태그: "x,y", 메모: "글" });
+    let u!: ReturnType<typeof s.undo>;
+    await act(async () => void (u = s.undo(r.applied)));
+    expect(u.left).toEqual([]);
+    expect(values(s)).toMatchObject({ 이름: "가", 차원: "", "기준 단위": "", "옵션 사용": "Y", 태그: "", 메모: "" });
+    expect(saved).toBe(0);
+  });
+
+  it("막힌 칸·없는 칸·틀린 값은 까닭을 알린다", async () => {
+    const s = session();
+    expect(() => s.fillCell("form", "입력", "이름", "나")).toThrow("막힌 칸");
+    await act(async () => open(A));
+    const t = session();
+    const key = t.describe()?.forms[0].key as string;
+    expect(() => t.fillCell("form", key, "기준 단위", "m")).toThrow("막힌 칸");
+    expect(() => t.fillCell("form", key, "없음", "m")).toThrow("쓸 수 있는 칸");
+    expect(() => t.fillCell("form", key, "차원", "무게")).toThrow("길이");
+    expect(() => t.fillCell("form", key, "시작일", "2026-02-30")).toThrow("있는 날짜");
+  });
+
+  it("다른 건이 열리면 행 키가 바뀌어 앞 건의 되돌리기가 새 건을 건드리지 않는다", async () => {
+    await act(async () => open(A));
+    const s = session();
+    const key = s.describe()?.forms[0].key as string;
+    s.fillCell("form", key, "이름", "나");
+    let r!: ReturnType<typeof s.commit>;
+    await act(async () => void (r = s.commit()));
+    await act(async () => open({ ...A, code: "B", name: "나", memo: "다른 건" }));
+    expect(s.describe()?.forms[0].key).not.toBe(key);
+    let u!: ReturnType<typeof s.undo>;
+    await act(async () => void (u = s.undo(r.applied)));
+    expect(u).toMatchObject({ undone: 0 });
+    expect(values(s)["이름"]).toBe("나");
+  });
+
+  it("신규 단추로 새로 쓰기를 열고, 저장일 수 있는 [등록]은 누르지 못한다", async () => {
+    await act(async () => open(A));
+    const s = session();
+    await expect(during(() => s.newForm())).rejects.toThrow("단위 등록, 추가");
+    await expect(during(() => s.newForm("등록"))).rejects.toThrow("단위 등록");
+    const r = await during(() => s.newForm("단위 등록"));
+    expect(r.key).toBe(s.describe()?.forms[0].key);
+    s.fillCell("form", r.key, "코드", "NEW");
+    await act(async () => void s.commit());
+    expect(values(s)["코드"]).toBe("NEW");
+    expect(saved).toBe(0);
+  });
+
+  it("대화 상자가 열리면 그 안의 폼만 보이고 채울 수 있다", async () => {
+    const dialogs = () => document.querySelectorAll('[aria-modal="true"]').length;
+    const s = session((n) => (dialogs() > n ? "대화 상자" : null));
+    const r = await during(() => s.newForm("추가"));
+    expect(r.forms).toEqual([{ gridId: "dialog", key: "입력" }]);
+    expect(s.describe()?.forms[0]).toMatchObject({ title: "새 항목", fields: [{ key: "구분", value: "a" }] });
+    s.fillCell("dialog", "입력", "구분", "비");
+    let c!: ReturnType<typeof s.commit>;
+    await act(async () => void (c = s.commit()));
+    expect(c.skipped).toEqual([]);
+    expect(values(s)).toEqual({ 구분: "b" });
+  });
+});
+
+it("새로 쓰기 단추 이름", () => {
+  expect(["신규", "추가", "행추가", "+ 항목 추가", "새 작업", "단위 등록"].every((l) => isNewButtonLabel(l))).toBe(true);
+  expect(["등록", "저장", "재등록", "삭제", "만들기", "조회", "확정", "새 버전(major)"].some((l) => isNewButtonLabel(l))).toBe(false);
+  expect(isNewButtonLabel("등록", ["조회", "등록", "저장"])).toBe(true);
+  expect(isNewButtonLabel("등록", ["조회", "등록"])).toBe(false);
+});

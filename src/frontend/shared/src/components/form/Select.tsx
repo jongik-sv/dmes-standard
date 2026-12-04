@@ -3,6 +3,7 @@
 import { useId, type SelectHTMLAttributes } from "react";
 import { NativeSelect } from "@mantine/core";
 import clsx from "clsx";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export type SelectOption = string | { value: string; label: string };
 
@@ -38,6 +39,16 @@ export function Select({
     ...(placeholder ? [{ value: "", label: placeholder }] : []),
     ...options.map((option) => (typeof option === "string" ? { value: option, label: option } : option)),
   ];
+
+  useScreenControl({
+    el: selectId,
+    type: "select",
+    value: String(value ?? ""),
+    ownLabel: rest["aria-label"],
+    options: () => data,
+    locked: disabled || !onChange,
+    set: (text) => onChange?.(text),
+  });
 
   return (
     <NativeSelect

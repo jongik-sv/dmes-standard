@@ -5,7 +5,7 @@ import type { WidgetTypeMeta } from "@dk-oasis/shared/widget";
 /**
  * 룰 계산기 유형 — 룰 ID 또는 룰 세트 ID 만 정의 설정에 넣으면 입력 칸을 자동으로 만들고 계산 결과를 보인다(조업 계산기).
  * 설정은 {targetTp, targetId, showSteps, fillMode}. 초기 설정은 rule-calc-model.ts RULE_CALC_DEFAULT_CONFIG 와 같다(시험이 같음을 확인).
- * 도구 창(도크)으로도 쓰므로 floatable. 틀 머리 「?」 는 「업무 화면과 위젯 값 연결 안내」 문서를 연다(help-content.ts 는 원문의 생성 사본).
+ * 도구 창(도크)으로도 쓰므로 floatable. 틀 머리 「?」 는 「업무 화면과 위젯 값 연결 안내」 문서를 연다(글은 help/widget/rule-calc/user.md 이고 서버가 준다).
  */
 export const meta: WidgetTypeMeta = {
   id: "rule-calc",
@@ -18,6 +18,6 @@ export const meta: WidgetTypeMeta = {
   icon: IconCalculator,
   help: {
     title: "업무 화면과 위젯 값 연결 안내",
-    loadMarkdown: () => import("./help-content").then((m) => m.WIDGET_SCREEN_LINK_GUIDE_MARKDOWN),
+    loadMarkdown: () => import("@/lib/help/load-help-markdown").then((m) => m.loadHelpMarkdown("widget:rule-calc")),
   },
 };

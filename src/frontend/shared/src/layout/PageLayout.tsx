@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { Button, Group, Title } from "@mantine/core";
 import "./page-layout.css";
 import { canDoButton, useUserButtonRbac } from "../portal-shell/use-user-button-rbac";
+import { useScreenActions } from "../screen-ops/useScreenActions";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import { emitSearch, emitSearchReset } from "./search-history-bus";
 
@@ -58,6 +59,8 @@ export interface PageButton {
    * 그런 화면은 false 로 두고, 비운 뒤 직접 `emitSearchReset(pageId)` 를 부른다.
    */
   resetsSearch?: boolean;
+  /** AI 도우미가 누를 수 있는 「새로 쓰기」 단추인가. 생략하면 이름(신규·추가·… 등록)으로 정한다. 누르면 바로 저장되는 단추는 false 로 둔다. */
+  startsNew?: boolean;
 }
 
 export interface PageLayoutProps {
@@ -144,6 +147,8 @@ export function PageLayout({
       }),
     [buttons, objId, rbacState, contextPageId]
   );
+
+  useScreenActions(() => containerRef.current, effectiveButtons);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {

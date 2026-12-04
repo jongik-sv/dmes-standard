@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, type RefObject } from "react";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import { screenOpsKey } from "../screen-ops/hooks";
 import { screenOpsStore } from "../screen-ops/store";
-import type { ScreenSearchHandle } from "../screen-ops/types";
+import type { ScreenSearchHandle, ScreenSearchMenu } from "../screen-ops/types";
 import type { SearchDefaultsAreaApi } from "./search-defaults/area";
 import { emitSearch } from "./search-history-bus";
 
@@ -13,8 +13,10 @@ export function useSearchScreenOps(opts: {
   api: SearchDefaultsAreaApi;
   onSearch?: () => unknown;
   rootRef: RefObject<HTMLElement | null>;
+  /** 조회 영역 설정 메뉴. */
+  menuRef: RefObject<ScreenSearchMenu | null>;
 }): void {
-  const { api, rootRef } = opts;
+  const { api, rootRef, menuRef } = opts;
   const { tabId, pageId } = useTabPage();
   const owner = useId();
   const key = screenOpsKey(tabId, pageId);
@@ -45,7 +47,8 @@ export function useSearchScreenOps(opts: {
         emitSearch(pageId);
         return onSearchRef.current?.();
       },
+      menu: () => menuRef.current,
     };
     return screenOpsStore.registerSearch(key, owner, handle);
-  }, [api, key, owner, pageId, rootRef]);
+  }, [api, key, owner, pageId, rootRef, menuRef]);
 }

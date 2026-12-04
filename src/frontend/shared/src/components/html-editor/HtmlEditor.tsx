@@ -33,6 +33,7 @@ import {
 } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 import { useMessage } from "../message-provider";
 import { NoticeBodyView, NoticeBodyViewStyle } from "../notice-body-view/NoticeBodyView";
 import { htmlToText, unsupportedRichTags } from "./convert";
@@ -93,6 +94,15 @@ export function HtmlEditor({
     () => false
   );
   const text = value ?? "";
+  const rootRef = useRef<HTMLDivElement>(null);
+  useScreenControl({
+    el: () => rootRef.current,
+    value: text,
+    ownLabel: ariaLabel,
+    locked: !editable,
+    maxLength,
+    set: onChange,
+  });
   const [mode, setMode] = useState<HtmlEditMode>(() =>
     unsupportedRichTags(text).length > 0 ? "source" : "rich"
   );
@@ -168,7 +178,7 @@ export function HtmlEditor({
 
   if (!editable) {
     return (
-      <div className="cm-he" data-testid={testId} data-editing="false">
+      <div ref={rootRef} className="cm-he" data-testid={testId} data-editing="false">
         <HtmlEditorStyle />
         <div className="cm-he-view">
           <NoticeBodyView value={text} format="HTML" testId={`${testId}-view`} />
@@ -179,14 +189,14 @@ export function HtmlEditor({
 
   if (!mounted) {
     return (
-      <div className="cm-he" data-testid={testId} data-editing="true">
+      <div ref={rootRef} className="cm-he" data-testid={testId} data-editing="true">
         <HtmlEditorStyle />
       </div>
     );
   }
 
   return (
-    <div className="cm-he" data-testid={testId} data-editing="true" data-mode={mode}>
+    <div ref={rootRef} className="cm-he" data-testid={testId} data-editing="true" data-mode={mode}>
       <HtmlEditorStyle />
       <NoticeBodyViewStyle />
       {mode === "rich" ? (

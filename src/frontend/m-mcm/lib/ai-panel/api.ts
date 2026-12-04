@@ -44,11 +44,14 @@ export async function fetchAiPanelInfo(): Promise<AiPanelInfo> {
     enabled: out.enabled === true,
     modelLabel: typeof out.modelLabel === "string" ? out.modelLabel : "",
     remainingToday: typeof out.remainingToday === "number" ? out.remainingToday : 0,
+    thinkingSelectable: out.thinkingSelectable === true,
+    imageInput: out.imageInput === true,
   };
 }
 
-export async function requestStep(req: { turnId: string; stepNo: number; pageId: string | null; messages: AiMessage[] }, signal: AbortSignal): Promise<AiStepReply> {
+export async function requestStep(req: { turnId: string; stepNo: number; pageId: string | null; messages: AiMessage[]; thinking?: boolean }, signal: AbortSignal): Promise<AiStepReply> {
   const params: Record<string, unknown> = { turnId: req.turnId, stepNo: req.stepNo, messagesJson: JSON.stringify(req.messages) };
   if (req.pageId && PAGE_ID.test(req.pageId)) params.pageId = req.pageId;
+  if (req.thinking) params.thinking = true;
   return parseStepReply(await call("step", params, signal));
 }

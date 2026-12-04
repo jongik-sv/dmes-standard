@@ -94,7 +94,7 @@ const confirmDeleteRow = () =>
 
 ### 추가 버튼·도움말·머리 노드
 
-- `buttons`: 내장 버튼 뒤에 붙는 일반 버튼 배열(`GridButton`: `id`, `label`, `onClick`, `className`, `disabled`).
+- `buttons`: 내장 버튼 뒤에 붙는 일반 버튼 배열(`GridButton`: `id`, `label`, `onClick`, `className`, `disabled`, `startsNew` — AI 도우미의 새로 쓰기 단추 판정, [screen-ops](screen-ops.md)).
 - `titleExtra`: 제목·건수 오른쪽 노드(필터 칩 등). `headerExtra`: 업무 버튼 묶음 바로 뒤 노드(최대화 토글 등). 그리드 설정 아이콘은 늘 이 노드보다 오른쪽이다(§그리드 설정 메뉴의 머리줄 순서).
 - `help`: 제목 옆 "?" 버튼. 누르면 컬럼 설명 팝업이 열린다.
 

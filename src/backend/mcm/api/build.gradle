@@ -28,3 +28,6 @@ tasks.named('test') {
 bootWar {
     archiveFileName = 'mcm.war'
 }
+
+// 저장소 최상위 help/(도움말)를 클래스패스 help/ 로 싣고 생성 파일을 확인한다.
+apply from: 'help-docs.gradle'

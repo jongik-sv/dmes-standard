@@ -36,7 +36,7 @@ class AiPanelConfigTest {
     }
 
     @Test
-    @DisplayName("기본은 꺼짐·아무도 못 씀·4096토큰·60초·하루 500번·생각 칸 보냄")
+    @DisplayName("기본은 꺼짐·아무도 못 씀·4096토큰·60초·하루 500번·생각 칸 보냄(180초·8192토큰)·그림 끔")
     void defaults() {
         runner.run(ctx -> {
             AiPanelProperties p = ctx.getBean(AiPanelProperties.class);
@@ -46,6 +46,9 @@ class AiPanelConfigTest {
             assertThat(p.getTimeoutSec()).isEqualTo(60);
             assertThat(p.getDailyLimit()).isEqualTo(500);
             assertThat(p.isThinkingParam()).isTrue();
+            assertThat(p.getThinkingTimeoutSec()).isEqualTo(180);
+            assertThat(p.getThinkingMaxTokens()).isEqualTo(8192);
+            assertThat(p.isImageInput()).isFalse();
         });
     }
 
@@ -65,15 +68,15 @@ class AiPanelConfigTest {
     void createClient() {
         AiPanelProperties p = new AiPanelProperties();
         p.setEnabled(true);
-        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder(), 10)).isNull();
         p.setBaseUrl("http://ai.local/v1");
-        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder(), 10)).isNull();
         p.setModel(" ");
-        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder(), 10)).isNull();
         p.setModel("m");
-        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isInstanceOf(OpenAiCompatibleLlmClient.class);
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder(), 10)).isInstanceOf(OpenAiCompatibleLlmClient.class);
         p.setEnabled(false);
-        assertThat(AiPanelConfig.createClient(p, RestClient.builder())).isNull();
+        assertThat(AiPanelConfig.createClient(p, RestClient.builder(), 10)).isNull();
     }
 
     @Test
@@ -88,8 +91,12 @@ class AiPanelConfigTest {
     @DisplayName("지시문은 늘 같고(날짜·사용자 없음) 도구 이름·함수·저장 안내를 담는다. 도구 정의 JSON 의 칸 순서도 고정이다")
     void promptIsFixed() throws Exception {
         assertThat(AiPanelPrompt.SYSTEM).contains("menu_cli", "run_code", "screen.open", "screen.setCond", "screen.search",
-                "screen.rows", "screen.fillCell", "변화 없음", "저장", "limited", "menu help",
-                AiPanelPrompt.SCREEN_MARKER.strip()).doesNotContain("2026");
+                "screen.rows", "screen.sort", "screen.moveColumns", "screen.fillCell", "변화 없음", "저장", "limited",
+                "help find <말>", "help card <화면>", "help read <화면>#<절>", "[도움말: 이름 > 절]",
+                "<<<FOLLOWUPS>>>[\"질문1\",\"질문2\",\"질문3\"]", "<<<FOLLOWUPS>>>[]", "그림",
+                AiPanelPrompt.SCREEN_MARKER.strip()).doesNotContain("2026", "menu help");
+        assertThat(AiPanelPrompt.TOOLS.get(0).inputSchema().toString())
+                .contains("menu list", "menu find", "menu open", "help find", "help card", "help read").doesNotContain("menu help");
         assertThat(new ObjectMapper().writeValueAsString(AiPanelPrompt.TOOLS.get(1).inputSchema()))
                 .startsWith("{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"string\"").endsWith("\"required\":[\"code\"]}");
     }

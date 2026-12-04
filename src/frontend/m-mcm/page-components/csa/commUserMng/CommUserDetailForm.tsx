@@ -16,6 +16,7 @@
  */
 import { memo, useCallback, useImperativeHandle, useState, type Ref } from "react";
 
+import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { DETAIL_TABLE_STYLE, DETAIL_LABEL_CELL, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { LookupModal, type LookupRow, type LookupFetchFn } from "@dk-oasis/shared/lookup";
 import {
@@ -276,12 +277,15 @@ const ResetRow = memo(function ResetRow({
       <td style={DETAIL_VALUE_CELL}>
         <div style={ROW_LAYOUT_STYLE}>
           <div style={{ flex: 1 }}>
-            <Radio
-              name={sso ? "rdo_SSOReset" : "rdo_PwdReset"}
-              value={flag}
-              onChange={(v) => setFlag(v)}
-              options={YN_OPTIONS}
-            />
+            {/* 초기화를 하겠다는 확인이라 AI 도우미에게 올리지 않는다 */}
+            <ScreenFillOff>
+              <Radio
+                name={sso ? "rdo_SSOReset" : "rdo_PwdReset"}
+                value={flag}
+                onChange={(v) => setFlag(v)}
+                options={YN_OPTIONS}
+              />
+            </ScreenFillOff>
           </div>
           <div style={{ width: 110, flexShrink: 0 }}>
             <Button
@@ -538,15 +542,18 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
               <tr>
                 <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="PWD_EXPIRY_EXEMPT_YN" meta={false} label="비밀번호 사용 기간 제외" /></th>
                 <td style={DETAIL_VALUE_CELL}>
-                  <Checkbox
-                    checked={draft.PWD_EXPIRY_EXEMPT_YN === "Y"}
-                    label="인터페이스·배치 계정은 만료에서 뺍니다"
-                    aria-label="비밀번호 사용 기간 제외"
-                    onChange={(c) => {
-                      setField("PWD_EXPIRY_EXEMPT_YN", c ? "Y" : "N");
-                      handle.commit();
-                    }}
-                  />
+                  {/* 바꾸면 바로 행에 반영되는 보안 설정 */}
+                  <ScreenFillOff>
+                    <Checkbox
+                      checked={draft.PWD_EXPIRY_EXEMPT_YN === "Y"}
+                      label="인터페이스·배치 계정은 만료에서 뺍니다"
+                      aria-label="비밀번호 사용 기간 제외"
+                      onChange={(c) => {
+                        setField("PWD_EXPIRY_EXEMPT_YN", c ? "Y" : "N");
+                        handle.commit();
+                      }}
+                    />
+                  </ScreenFillOff>
                 </td>
               </tr>
               {/* 선택 행이 바뀌면 key 로 다시 만들어 입력(역할 복사 대상·라디오)을 비운다 (As-Is xfdl:1398~1402). */}

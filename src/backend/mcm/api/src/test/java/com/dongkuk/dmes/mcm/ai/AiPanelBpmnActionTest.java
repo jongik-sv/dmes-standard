@@ -93,6 +93,16 @@ class AiPanelBpmnActionTest {
         assertNull(dto.getPageId(), "pageId 는 없어도 된다(null 로 보내면 변환기가 거절하므로 키를 뺀다)");
     }
 
+    /** 그림은 messagesJson 안의 긴 data URL 이다 — 4MB 글자열과 켬·끔 칸이 그대로 도착한다. */
+    @Test
+    void step_본문의_thinking_과_그림이_든_긴_messagesJson_이_그대로_도착한다() throws Exception {
+        String messages = "[{\"role\":\"user\",\"text\":\"q\",\"images\":[\"data:image/png;base64," + "AB+/".repeat(1024 * 1024) + "==\"]}]";
+        AiPanelRequest dto = toDto(Map.of("turnId", "t-1", "stepNo", 0, "thinking", true, "messagesJson", messages));
+        assertTrue(dto.getThinking());
+        assertTrue(messages.equals(dto.getMessagesJson()), "글자열 그대로");
+        assertNull(toDto(Map.of("turnId", "t-1")).getThinking());
+    }
+
     @Test
     void 본문_action_으로_info_경로에서_step_을_실행할_수_없다() {
         assertThrows(BusinessException.class, () -> new CactusRequestConverter()
@@ -109,6 +119,10 @@ class AiPanelBpmnActionTest {
         assertEquals(60, off.getTimeoutSec());
         assertEquals(500, off.getDailyLimit());
         assertTrue(off.isThinkingParam());
+        assertEquals(180, off.getThinkingTimeoutSec());
+        assertEquals(8192, off.getThinkingMaxTokens());
+        assertFalse(off.isImageInput());
+        assertTrue(bind(Map.of("AI_PANEL_IMAGE_INPUT", "true")).isImageInput());
 
         AiPanelProperties on = bind(Map.of("AI_PANEL_ENABLED", "true", "AI_PANEL_BASE_URL", "http://ai.local/v1",
                 "AI_PANEL_MODEL", "m", "AI_PANEL_ALLOWED_USERS", "u1,u2"));

@@ -1,0 +1,275 @@
+import { flushSync } from "react-dom";
+import { checkFormValue, type FormFieldType } from "./form-value";
+import type { ScreenCellCheck, ScreenGridHandle, ScreenOption } from "./types";
+
+/** 공통 입력 부품 하나. 함수는 부를 때의 값을 준다. */
+export interface ScreenControlHandle {
+  el(): HTMLElement | null;
+  type(): FormFieldType;
+  /** 부품이 스스로 가진 이름(체크박스 글자, aria-label, 안내 글). */
+  ownLabel(): string;
+  value(): string;
+  options(): readonly ScreenOption[] | undefined;
+  /** 칸의 안내 글(placeholder). */
+  hint(): string;
+  /** 입력을 막았거나 읽기 전용인가. */
+  locked(): boolean;
+  /** 값이 밖에 나가면 안 되는 칸(비밀번호). */
+  hidden(): boolean;
+  limits(): { maxLength?: number; min?: string; max?: string };
+  /** 사람이 고친 것과 같은 길(부품의 onChange). */
+  set(text: string): void;
+}
+
+/** 이 안의 입력은 폼이 아니다 — 조회 영역과 그리드는 따로 올라온다. */
+const SKIP = ".search-area, .ag-root-wrapper, .ag-popup";
+const DIALOG = '[aria-modal="true"]';
+const CONTAINER = `${DIALOG}, .grid-panel, .content-panel`;
+const LABEL_TEXT_MAX = 60;
+const SECTION_MAX = 30;
+
+const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").replace(/^\*\s*|\s*\*$/g, "").trim().slice(0, LABEL_TEXT_MAX);
+
+export function isVisible(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
+  return typeof el.checkVisibility === "function" ? el.checkVisibility({ visibilityProperty: true }) : true;
+}
+
+const visibleDialogs = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+
+/** 입력이 놓인 자리 — 대화 상자, 그리드 패널, 내용 패널. 없으면 화면 전체. */
+function containerOf(el: HTMLElement): HTMLElement {
+  return el.closest<HTMLElement>(CONTAINER) ?? el.closest<HTMLElement>(".page-layout") ?? document.body;
+}
+
+function textOf(id: string): string {
+  return clean(document.getElementById(id)?.textContent);
+}
+
+/** 화면이 붙인 이름 — FormGroup·aria-labelledby·표의 th 순서. `row` 는 같은 이름을 여러 줄이 나눠 쓰는 표의 줄 번호. */
+function groupLabel(el: HTMLElement): { text: string; row?: number } {
+  const holder = el.matches("[aria-labelledby]") ? el : el.querySelector<HTMLElement>("[aria-labelledby]");
+  const by = holder?.getAttribute("aria-labelledby");
+  if (by) {
+    const t = by.split(/\s+/).map(textOf).filter(Boolean).join(" ");
+    if (t) return { text: t };
+  }
+  const group = el.closest(".form-group");
+  if (group) {
+    const t = clean(group.querySelector(".form-group-label")?.textContent);
+    if (t) return { text: t };
+  }
+  const cell = el.closest<HTMLTableCellElement>("td");
+  const tr = cell?.parentElement;
+  if (!cell || !tr) return { text: "" };
+  for (let p = cell.previousElementSibling; p; p = p.previousElementSibling) {
+    if (p.tagName === "TH") return { text: clean(p.textContent) };
+  }
+  const table = cell.closest("table");
+  const head = table?.tHead?.rows[(table.tHead?.rows.length ?? 1) - 1]?.cells[cell.cellIndex];
+  const t = clean(head?.textContent);
+  return t ? { text: t, row: Array.from(tr.parentElement?.children ?? []).indexOf(tr) + 1 } : { text: "" };
+}
+
+/** 칸이 놓인 묶음의 제목 — 앞쪽에 가장 가까운 제목 글(제목 태그나 굵은 짧은 글). */
+function sectionOf(el: HTMLElement, box: HTMLElement): string {
+  for (let at: HTMLElement | null = el.closest<HTMLElement>("table, .form-group") ?? el; at && at !== box; at = at.parentElement) {
+    if (at.matches("td, tr, tbody")) continue;
+    for (let p = at.previousElementSibling; p; p = p.previousElementSibling) {
+      if (!(p instanceof HTMLElement) || p.matches(".form-group, label, .grid-panel-header")) continue;
+      const text = clean(p.textContent);
+      if (!text || text.length > SECTION_MAX) continue;
+      if (/^(H[1-6]|LEGEND|STRONG)$/.test(p.tagName) || Number(getComputedStyle(p).fontWeight) >= 600) return text;
+    }
+  }
+  return "";
+}
+
+interface Found {
+  handle: ScreenControlHandle;
+  el: HTMLElement;
+  key: string;
+}
+
+/** 자리 하나에 보이는 입력을 놓인 순서로 모으고 이름을 붙인다. 이름이 없는 입력은 뺀다. */
+function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElement }[]): Found[] {
+  const sorted = [...list].sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  const groups = sorted.map((x) => groupLabel(x.el));
+  const id = (g: { text: string; row?: number }) => `${g.text}\u0000${g.row ?? ""}`;
+  const shared = new Map<string, number>();
+  for (const g of groups) if (g.text) shared.set(id(g), (shared.get(id(g)) ?? 0) + 1);
+  const used = new Map<string, number>();
+  return sorted.flatMap((x, i) => {
+    const g = groups[i];
+    const own = clean(x.handle.ownLabel());
+    let label = g.text;
+    if (g.row !== undefined) label = `${label} (${g.row}행)`;
+    if (!label) label = own;
+    else if ((shared.get(id(g)) ?? 0) > 1 && own && !own.includes(g.text)) label = `${label} ${own}`;
+    if (!label) return [];
+    const n = (used.get(label) ?? 0) + 1;
+    used.set(label, n);
+    return [{ ...x, key: n > 1 ? `${label}#${n}` : label }];
+  });
+}
+
+function titleOf(box: HTMLElement): string {
+  if (box.matches(DIALOG)) {
+    const by = box.getAttribute("aria-labelledby");
+    return (by && textOf(by)) || clean(box.getAttribute("aria-label")) || "대화 상자";
+  }
+  return clean(box.querySelector(".grid-panel-title-text, h1, h2, h3, h4")?.textContent) || "입력";
+}
+
+/** 탭 하나의 입력 부품들. */
+export interface ScreenControlSet {
+  add(owner: string, handle: ScreenControlHandle): () => void;
+  size(): number;
+  /** 값이 바뀐 채 그려졌다. 한꺼번에 여럿이 바뀌면 다른 건이 열린 것으로 본다. */
+  noteChange(owner: string): void;
+  /** 지금 보이는 입력 폼들. 같은 자리는 늘 같은 핸들이다. 대화 상자가 열려 있으면 그 안의 폼만 준다. */
+  forms(): ScreenGridHandle[];
+}
+
+/** 공통 입력 부품이 올린 것을 자리마다 입력 폼 하나로 묶는다 — 화면은 아무것도 적지 않는다. */
+export function createControlSet(): ScreenControlSet {
+  const controls = new Map<string, ScreenControlHandle>();
+  const handles = new WeakMap<HTMLElement, ScreenGridHandle>();
+  const generations = new WeakMap<HTMLElement, number>();
+  const touched = new WeakSet<HTMLElement>();
+  let changed = new Set<string>();
+  let writing = false;
+
+  const collect = (): Map<HTMLElement, { handle: ScreenControlHandle; el: HTMLElement }[]> => {
+    const out = new Map<HTMLElement, { handle: ScreenControlHandle; el: HTMLElement }[]>();
+    for (const handle of controls.values()) {
+      const el = handle.el();
+      if (!el || handle.hidden() || el.closest(SKIP) || !isVisible(el)) continue;
+      const box = containerOf(el);
+      const list = out.get(box);
+      if (list) list.push({ handle, el });
+      else out.set(box, [{ handle, el }]);
+    }
+    return out;
+  };
+
+  const fieldsOf = (box: HTMLElement): Found[] => (box.isConnected ? nameControls(collect().get(box) ?? []) : []);
+  const recordOf = (box: HTMLElement): string => {
+    const n = generations.get(box) ?? 1;
+    return n === 1 ? "입력" : `입력#${n}`;
+  };
+
+  const build = (box: HTMLElement): ScreenGridHandle => {
+    let version = 0;
+    let seen: string | null = null;
+    const find = (column: string) => fieldsOf(box).find((f) => f.key === column);
+    const check = (rowKey: string, column: string, raw: unknown): ScreenCellCheck => {
+      const no = (reason: string): ScreenCellCheck => ({ ok: false, reason });
+      const list = fieldsOf(box);
+      if (list.length === 0) return no("입력 폼이 닫혔습니다.");
+      if (rowKey !== recordOf(box)) return no(`지금 폼의 행 키는 ${JSON.stringify(recordOf(box))} 입니다.`);
+      const f = list.find((x) => x.key === column);
+      if (!f) return no(`없는 칸입니다. 쓸 수 있는 칸: ${list.filter((x) => !x.handle.locked()).map((x) => x.key).join(", ") || "없음"}`);
+      if (f.handle.locked()) return no("지금 막힌 칸입니다(읽기 전용이거나, 먼저 목록에서 고르거나 새로 쓰기를 시작해야 합니다).");
+      const type = f.handle.type();
+      const c = checkFormValue({ type, options: f.handle.options(), ...f.handle.limits() }, typeof raw === "boolean" ? (raw ? "Y" : "N") : raw);
+      return c.ok ? { ok: true, before: f.handle.value(), after: c.text, columnLabel: f.key } : no(c.reason);
+    };
+    return {
+      get gridId() {
+        return box.matches(DIALOG) ? "dialog" : "form";
+      },
+      rowKey: "__key",
+      title: () => titleOf(box),
+      columns: () => fieldsOf(box).map((f) => ({ key: f.key, label: f.key, type: "string" as const, editable: !f.handle.locked(), options: f.handle.options(), section: sectionOf(f.el, box) || undefined, hint: f.handle.hint() || undefined })),
+      rows() {
+        const list = fieldsOf(box);
+        return { rows: list.length === 0 ? [] : [{ __key: recordOf(box), ...Object.fromEntries(list.map((f) => [f.key, f.handle.value()])) }], hidden: 0 };
+      },
+      rowCount: () => (fieldsOf(box).length > 0 ? 1 : 0),
+      loading: () => false,
+      version() {
+        const now = `${recordOf(box)}|${fieldsOf(box).map((f) => `${f.key}=${f.handle.value()}${f.handle.locked() ? "!" : ""}`).join("|")}`;
+        if (seen !== null && seen !== now) version += 1;
+        seen = now;
+        return version;
+      },
+      editedCount: () => 0,
+      acceptsValues: () => true,
+      checkCell: check,
+      setCell(rowKey, column, v) {
+        const c = check(rowKey, column, v);
+        const f = c.ok ? find(column) : undefined;
+        if (!c.ok || !f) return false;
+        writing = true;
+        try {
+          // 다음 칸을 넣기 전에 그린다 — 화면이 이전 값을 펼쳐 쓰는 처리기여도 앞 칸이 지워지지 않는다.
+          flushSync(() => f.handle.set(String(c.after)));
+          // 화면이 칸을 벗어날 때 초안을 반영하기도 한다.
+          f.el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        } finally {
+          writing = false;
+        }
+        const done = f.handle.value() === String(c.after);
+        if (done) touched.add(box);
+        return done;
+      },
+      getCell: (rowKey, column) => (rowKey === recordOf(box) ? find(column)?.handle.value() : undefined),
+      form: {
+        recordKey: () => (fieldsOf(box).length > 0 ? recordOf(box) : null),
+        canNew: () => false,
+        startNew: () => {},
+        dialog: () => box.matches(DIALOG),
+        touched: () => box.isConnected && touched.has(box),
+        layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
+        fieldType: (column) => find(column)?.handle.type() ?? "text",
+      },
+    };
+  };
+
+  const settle = () => {
+    const owners = changed;
+    changed = new Set();
+    const boxes = new Map<HTMLElement, number>();
+    for (const owner of owners) {
+      const el = controls.get(owner)?.el();
+      if (!el || el.closest(SKIP)) continue;
+      const box = containerOf(el);
+      boxes.set(box, (boxes.get(box) ?? 0) + 1);
+    }
+    for (const [box, n] of boxes) {
+      if (n === 1) {
+        touched.add(box);
+        continue;
+      }
+      generations.set(box, (generations.get(box) ?? 1) + 1);
+      touched.delete(box);
+    }
+  };
+
+  return {
+    add(owner, handle) {
+      controls.set(owner, handle);
+      return () => {
+        if (controls.get(owner) === handle) controls.delete(owner);
+      };
+    },
+    size: () => controls.size,
+    noteChange(owner) {
+      if (writing) return;
+      if (changed.size === 0) queueMicrotask(settle);
+      changed.add(owner);
+    },
+    forms() {
+      if (controls.size === 0) return [];
+      const boxes = [...collect().entries()].filter(([, list]) => nameControls(list).length > 0).map(([box]) => box);
+      boxes.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      const dialogs = boxes.filter((b) => b.matches(DIALOG));
+      return (dialogs.length > 0 ? dialogs.slice(-1) : boxes).map((box) => {
+        let h = handles.get(box);
+        if (!h) handles.set(box, (h = build(box)));
+        return h;
+      });
+    },
+  };
+}

@@ -5,7 +5,7 @@ import { newTurnState, runScreenCode, type CodeRunnerDeps } from "./code-runner"
 
 type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
-function harness(script: Script, over: { edited?: number; confirm?: boolean } = {}) {
+function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean } = {}) {
   const ctl = new AbortController();
   const log: string[] = [];
   let reserved = 0;
@@ -18,6 +18,13 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
     rows: vi.fn(async () => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
+    sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
+    moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
+    openRow: vi.fn(async () => ({ grids: [], forms: [] })),
+    newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
+    touched: () => over.touched ?? false,
+    gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
+    searchMenu: vi.fn(async () => ({ opened: true })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
     pending: () => reserved,
     commit: vi.fn(() => {
@@ -51,6 +58,19 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean } = 
 }
 
 describe("runScreenCode", () => {
+  it("정렬과 열 이동을 넘기고 한 일에 적는다", async () => {
+    const h = harness(async (call) => {
+      await call("sort", ["main", [{ column: "a", dir: "desc" }]]);
+      return call("moveColumns", ["main", ["a"], "first"]);
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(JSON.parse(r.content)).toEqual({ columns: ["a"], sort: [] });
+    expect(h.session.sort).toHaveBeenCalledWith("main", [{ column: "a", dir: "desc" }]);
+    expect(h.session.moveColumns).toHaveBeenCalledWith("main", ["a"], "first");
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("정렬 · 열 이동"));
+  });
+
+
   it("return 값을 JSON 글자로 돌려준다 — 데이터의 줄바꿈이 화면 설명 표시로 보이지 않는다", async () => {
     const h = harness(async (call) => call("rows", ["main"]));
     const r = await runScreenCode("x", h.deps);
@@ -107,8 +127,28 @@ describe("runScreenCode", () => {
     expect(yes.deps.confirm).toHaveBeenCalledTimes(1);
     const no = harness(script, { edited: 1, confirm: false });
     expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
-    expect(no.deps.onStatus).toHaveBeenCalledWith("[아니요]를 눌러 조회하지 않았습니다");
+    expect(no.deps.onStatus).toHaveBeenCalledWith("[아니요]를 눌러 하지 않았습니다");
     expect(no.log).toEqual([]);
+  });
+
+  it("폼에 고친 것이 남아 있으면 다른 건을 열기 전에 한 번만 묻는다", async () => {
+    const script: Script = async (call) => {
+      await call("openRow", ["main", "1"]);
+      await call("newForm", ["추가"]);
+    };
+    const yes = harness(script, { touched: true });
+    expect((await runScreenCode("x", yes.deps)).error).toBe(false);
+    expect(yes.deps.confirm).toHaveBeenCalledTimes(1);
+    const no = harness(script, { touched: true, confirm: false });
+    expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
+    expect(no.session.openRow).not.toHaveBeenCalled();
+  });
+
+  it("그리드 설정 메뉴를 부르고 한 일을 알린다", async () => {
+    const h = harness((call) => call("gridMenu", ["main", "excel"]));
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.session.gridMenu).toHaveBeenCalledWith("main", "excel", undefined);
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("엑셀 출력"));
   });
 
   it("AI 가 값을 넣은 뒤 다시 조회하면 다시 묻는다", async () => {

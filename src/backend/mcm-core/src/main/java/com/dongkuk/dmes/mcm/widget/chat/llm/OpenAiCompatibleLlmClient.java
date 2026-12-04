@@ -24,6 +24,7 @@ import org.springframework.web.client.RestClientResponseException;
  *   <li>본문 {@code model·max_tokens·messages(system 먼저)·tools([{type:function, function:{name,description,parameters}}])}.</li>
  *   <li>도구 호출은 {@code choices[0].message.tool_calls}(arguments 는 JSON 문자열), 결과는 호출마다 {@code role=tool·tool_call_id} 메시지.</li>
  *   <li>{@link LlmOptions#thinking()} 을 줄 때만 {@code chat_template_kwargs.enable_thinking} 을 더한다 — 이 칸을 모르는 서버에 보내지 않는다.</li>
+ *   <li>그림이 붙은 질문만 content 를 조각 배열({@code text}, {@code image_url} data URL)로 보낸다. 없으면 글자 그대로.</li>
  *   <li>arguments 가 깨졌으면 원문을 {@link LlmToolCall#invalidArguments()} 에 남기고 입력은 빈 값으로 둔다.</li>
  * </ul>
  * 오류는 {@link LlmException}(HTTP 상태만), 읽기 시간 초과는 {@link LlmTimeoutException}. 키·프롬프트는 예외·로그에 넣지 않는다.
@@ -131,7 +132,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
                         out.addObject().put("role", "tool").put("tool_call_id", r.toolCallId()).put("content", r.content());
                     }
                 }
-                default -> out.addObject().put("role", "user").put("content", m.text());
+                default -> out.add(userMessage(m));
             }
         }
         if (tools != null && !tools.isEmpty()) {
@@ -144,6 +145,21 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             }
         }
         return body;
+    }
+
+    private static ObjectNode userMessage(LlmMessage m) {
+        ObjectNode msg = LlmJson.MAPPER.createObjectNode();
+        msg.put("role", "user");
+        if (m.images().isEmpty()) {
+            msg.put("content", m.text());
+            return msg;
+        }
+        ArrayNode content = msg.putArray("content");
+        if (!m.text().isEmpty()) content.addObject().put("type", "text").put("text", m.text());
+        for (LlmImage image : m.images()) {
+            content.addObject().put("type", "image_url").putObject("image_url").put("url", image.dataUrl());
+        }
+        return msg;
     }
 
     /**

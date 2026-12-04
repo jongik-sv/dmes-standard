@@ -39,6 +39,9 @@ tasks.named('test') {
     inputs.files(rootProject.file('../mcm/api/src/main/resources/services/audit/screenUsage.bpmn'),
                 rootProject.file('../mcm/api/src/main/resources/services/csa/screenUsageStat.bpmn'))
             .withPropertyName('mcmScreenUsageBpmn').withPathSensitivity(PathSensitivity.RELATIVE)
+    // HelpSectionsTest — 절 주소 규칙의 공통 시험 자료(생성기 scripts/help 와 함께 쓴다)를 저장소에서 직접 읽는다
+    inputs.files(rootProject.file('../../../scripts/help/fixtures/sections.json'))
+            .withPropertyName('helpSectionFixture').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

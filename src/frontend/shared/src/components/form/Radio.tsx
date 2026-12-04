@@ -3,6 +3,7 @@
 import { useId, useRef, type CSSProperties } from "react";
 import { Group, Radio as MantineRadio } from "@mantine/core";
 import { useIsomorphicLayoutEffect } from "../../hooks/use-isomorphic-layout-effect";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
 
 export type RadioOption = string | { value: string; label: string };
 
@@ -58,6 +59,16 @@ export function Radio({
     if (ariaLabel) radioGroupEl.setAttribute("aria-label", ariaLabel);
     if (ariaInvalid != null) radioGroupEl.setAttribute("aria-invalid", String(ariaInvalid));
   }, [ariaLabel, ariaLabelledBy, ariaDescribedBy, ariaInvalid]);
+
+  useScreenControl({
+    el: () => containerRef.current,
+    type: "select",
+    value: String(value ?? ""),
+    ownLabel: ariaLabel,
+    options: () => options.map((o) => (typeof o === "object" ? o : { value: o, label: o })),
+    locked: disabled || !onChange,
+    set: (text) => onChange?.(text),
+  });
 
   return (
     <MantineRadio.Group

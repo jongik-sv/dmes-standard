@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type RefObject } from "react";
 import type { AgGridReact } from "ag-grid-react";
-import type { CellValueChangedEvent, Column, GridApi, IRowNode } from "ag-grid-community";
+import type { CellValueChangedEvent, Column, ColumnState, GridApi, IRowNode } from "ag-grid-community";
 import { useTabPage } from "../../portal-shell/tab-page-context";
 import { screenOpsKey } from "../../screen-ops/hooks";
 import { sameCellValue } from "../../screen-ops/session";
 import { screenOpsStore } from "../../screen-ops/store";
-import type { ScreenColumn, ScreenGridHandle } from "../../screen-ops/types";
+import type { ScreenArrangeResult, ScreenColumn, ScreenGridHandle } from "../../screen-ops/types";
+import type { GridPanelGridControls } from "./grid-panel-context";
+import { createGridScreenMenu } from "./grid-screen-menu";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import { columnCaption, type useGridMdm } from "./grid-mdm";
 import { readCellText, selectOptionsOf } from "./grid-cell-text";
@@ -26,6 +28,16 @@ export interface UseGridScreenOpsOptions {
   /** 밖에서 값을 넣을 수 있는가(prop `acceptScreenApply`). */
   acceptValues: boolean;
   mdm: ReturnType<typeof useGridMdm>;
+  /** 열 상태를 개인화에 적용한다(사람이 바꾼 것처럼 저장). 개인화가 꺼져 있으면 false — 그리드에 바로 적용한다. */
+  applyColumns: (state: ColumnState[]) => boolean;
+  /** 설정 메뉴 명령. 설정 메뉴가 없는 그리드는 null. */
+  getControls: () => GridPanelGridControls | null;
+  /** 숨길 수 없는 열. */
+  getLocked: () => ReadonlySet<string>;
+  /** 쪽으로 나눠 받는 목록인가. */
+  getPaged: () => boolean;
+  /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
+  openRow?: (row: Record<string, unknown>) => void;
 }
 
 /** 숨기지 않은 잎 열. */
@@ -109,7 +121,21 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       const row = node.data as Record<string, unknown>;
       return [...cells].filter(([f, before]) => !sameCellValue(before, row[f])).map(([f]) => f);
     };
+    const fail = (reason: string): ScreenArrangeResult => ({ ok: false, reason });
+    const applyState = (a: GridApi, state: ColumnState[]) => {
+      if (!optsRef.current.applyColumns(state)) a.applyColumnState({ state, applyOrder: true });
+    };
+    const menu = createGridScreenMenu({
+      api,
+      controls: () => optsRef.current.getControls() ?? {},
+      locked: () => optsRef.current.getLocked(),
+      paged: () => optsRef.current.getPaged(),
+      applyState,
+    });
     const handle: ScreenGridHandle = {
+      get menu() {
+        return optsRef.current.getControls() ? menu : undefined;
+      },
       get gridId() {
         return optsRef.current.gridId ?? "main";
       },
@@ -123,7 +149,15 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       },
       columns() {
         const { columns, mdm } = optsRef.current;
-        return leafColumns(columns).map((c) => {
+        const shown = new Map<string, { at: number; sort: "asc" | "desc" | undefined; pinned: "left" | "right" | undefined }>();
+        (api()?.getAllDisplayedColumns() ?? []).forEach((c, at) => {
+          const field = c.getColDef().field;
+          const sort = c.getSort();
+          if (field) shown.set(field, { at, sort: sort === "asc" || sort === "desc" ? sort : undefined, pinned: c.getPinned() === "left" ? "left" : c.getPinned() === "right" ? "right" : undefined });
+        });
+        const at = (c: GridColumn) => shown.get(c.key)?.at ?? Number.MAX_SAFE_INTEGER;
+        const ordered = leafColumns(columns).sort((x, y) => at(x) - at(y));
+        return ordered.map((c) => {
           const info = mdm?.infoByKey.get(c.key)?.column;
           const meaning = info?.description;
           return {
@@ -132,6 +166,9 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
             type: c.type,
             editable: typeof c.editable === "function" ? true : !!c.editable,
             options: optionsOf(c),
+            sort: shown.get(c.key)?.sort,
+            hidden: shown.size > 0 && !shown.has(c.key) ? true : undefined,
+            pinned: shown.get(c.key)?.pinned,
             meaning: typeof meaning === "string" && meaning && !meaning.includes("<") ? meaning.slice(0, 200) : undefined,
           };
         });
@@ -229,6 +266,71 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         const node = a?.getRowNode(rowKey);
         const col = a && columnOf(a, column);
         return a && node && col ? a.getCellValue({ rowNode: node, colKey: col }) : undefined;
+      },
+      openRow(rowKey) {
+        const { openRow } = optsRef.current;
+        const a = api();
+        if (!a || !openRow) return fail("행을 눌러 여는 목록이 아닙니다.");
+        const node = nodeOf(a, rowKey);
+        if (!node) return fail("없는 행이거나 지금 보이지 않는 행입니다.");
+        a.ensureIndexVisible(node.rowIndex as number);
+        openRow(node.data as Record<string, unknown>);
+        return { ok: true };
+      },
+      setSort(sort) {
+        const a = api();
+        if (!a) return fail("목록이 닫혔습니다.");
+        const order = new Map<string, { dir: "asc" | "desc"; index: number }>();
+        for (const [index, s] of sort.entries()) {
+          const col = columnOf(a, s.column);
+          if (!col) return fail(`없는 열이거나 숨긴 열입니다: ${s.column}.`);
+          if (!col.isSortable()) return fail(`정렬할 수 없는 열입니다: ${s.column}.`);
+          order.set(col.getColId(), { dir: s.dir, index });
+        }
+        applyState(a, a.getColumnState().map(({ colId }) => ({ colId, sort: order.get(colId)?.dir ?? null, sortIndex: order.get(colId)?.index ?? null })));
+        return { ok: true };
+      },
+      moveColumns(keys, place) {
+        const a = api();
+        if (!a) return fail("목록이 닫혔습니다.");
+        const moving: Column[] = [];
+        for (const k of keys) {
+          const col = columnOf(a, k);
+          if (!col) return fail(`없는 열이거나 숨긴 열입니다: ${k}.`);
+          const def = col.getColDef();
+          if (def.suppressMovable || def.lockPosition) return fail(`옮길 수 없는 열입니다: ${k}.`);
+          moving.push(col);
+        }
+        // 고정한 열은 고정한 묶음 안에서만 자리가 바뀐다.
+        const pinned = moving[0].getPinned() ?? null;
+        if (moving.some((c) => (c.getPinned() ?? null) !== pinned)) return fail("왼쪽·오른쪽에 고정한 열과 고정하지 않은 열은 함께 옮길 수 없습니다.");
+        const ids = a.getAllGridColumns();
+        const rest = ids.filter((c) => !moving.includes(c));
+        // 화면이 자리를 잠근 열(번호·선택 칸 등)은 넘지 않는다.
+        const fixed = (c: Column) => !c.getColDef().field || !!c.getColDef().lockPosition || (c.getPinned() ?? null) !== pinned;
+        let index: number;
+        if (place === "first") {
+          index = rest.findIndex((c) => !fixed(c));
+          if (index < 0) index = rest.length;
+        } else if (place === "last") {
+          index = rest.reduce((last, c, i) => (fixed(c) ? last : i + 1), rest.length);
+        } else {
+          const name = "before" in place ? place.before : place.after;
+          const base = columnOf(a, name);
+          if (!base) return fail(`없는 열이거나 숨긴 열입니다: ${name}.`);
+          if ((base.getPinned() ?? null) !== pinned) return fail(`고정 여부가 다른 열 옆에는 놓을 수 없습니다: ${name}.`);
+          index = rest.indexOf(base) + ("after" in place ? 1 : 0);
+        }
+        const before = ids.map((c) => ({ colId: c.getColId() }));
+        const want = [...rest.slice(0, index), ...moving, ...rest.slice(index)].map((c) => c.getColId());
+        // 열 묶음을 가르는 자리는 ag-grid 가 받지 않는다 — 저장하기 전에 확인한다.
+        a.applyColumnState({ state: want.map((colId) => ({ colId })), applyOrder: true });
+        if (a.getAllGridColumns().some((c, i) => c.getColId() !== want[i])) {
+          a.applyColumnState({ state: before, applyOrder: true });
+          return fail("묶인 열을 가르거나 잠긴 자리라서 옮길 수 없습니다.");
+        }
+        optsRef.current.applyColumns(want.map((colId) => ({ colId })));
+        return { ok: true };
       },
     };
     return screenOpsStore.registerGrid(key, owner, handle);

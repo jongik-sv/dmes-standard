@@ -1,17 +1,25 @@
 /** @vitest-environment happy-dom */
-/** 「업무 규칙」 버튼·도움말 창, 정본(rules.md)과 번들 사본의 동기. JSX 없이 createElement 로 쓴다. */
+/** 「업무 규칙」 버튼·도움말 창 — 글은 help/screen/mcm/commPermBench/user.md 다. JSX 없이 createElement 로 쓴다. */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MantineProvider } from "@mantine/core";
-import { renderRulesModule } from "../../../scripts/gen-perm-rules.mjs";
 import CommPermBenchPage from "./page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // 화면 자료는 이 시험의 대상이 아니다 — 자료 없는 첫 상태로 둔다
+/** 서버가 주는 글 — 원문에서 머리 정보를 뺀 본문. */
+const RULES = readFileSync(resolve(__dirname, "../../../../../../help/screen/mcm/commPermBench/user.md"), "utf8")
+  .replace(/\r\n?/g, "\n")
+  .replace(/^---\n[\s\S]*?\n---\n+/, "");
+vi.mock("@/lib/help/help-doc", () => ({
+  HELP_NOT_FOUND: "볼 수 있는 도움말에는 없습니다.",
+  useHelpAccess: () => ({ ready: true, read: true, readIt: false, userId: "u1" }),
+  loadHelpDoc: async (ref: string) => ({ ref, pageId: null, name: "권한 작업대", text: RULES, docs: [], sections: [] }),
+}));
 vi.mock("@dk-oasis/shared/grid", () => ({ AgDataGrid: () => null }));
 vi.mock("@dk-oasis/shared/message-provider", () => ({ useMessage: () => ({ showMessage: () => {} }) }));
 vi.mock("@dk-oasis/shared/layout", () => ({
@@ -63,9 +71,4 @@ describe("권한 작업대 업무 규칙", () => {
     expect(document.body.textContent).toContain("PERM_SIM_SAME");
     expect(document.body.textContent).not.toContain("\\");
   }, 20000);
-
-  it("번들 사본(rules-content.ts)이 정본(rules.md)과 같다", () => {
-    const read = (name: string) => readFileSync(resolve(__dirname, name), "utf8").replace(/\r\n?/g, "\n");
-    expect(read("rules-content.ts"), "rules.md 를 고친 뒤 node scripts/gen-perm-rules.mjs (m-mcm 폴더)").toBe(renderRulesModule(read("rules.md")));
-  });
 });
