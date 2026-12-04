@@ -301,15 +301,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
   /**
    * 목록을 만질 수 있는가 — 그 목록을 품은 대화 상자 말고 다른 대화 상자가 열려 있으면 던진다.
-   * 창이 열린 동안 뒤 화면 목록은 막히고 창 안 목록은 된다. 없는 목록이면 화면 목록처럼 본다(없다는 글은 gridOf 가 낸다).
+   * 창이 열린 동안 뒤 화면 목록은 막히고 창 안 목록은 된다. 목록을 못 고르면(여럿·없음) gridOf 의 글을 그대로 던진다.
    */
   const gridGuard = (gridId: unknown) => {
-    let g: ScreenGridHandle | undefined;
-    try {
-      g = gridOf(gridId)[1];
-    } catch {
-      g = undefined;
-    }
+    const [, g] = gridOf(gridId);
     const why = deps.blocked?.(layersOf(g));
     if (why) throw new Error(why);
   };

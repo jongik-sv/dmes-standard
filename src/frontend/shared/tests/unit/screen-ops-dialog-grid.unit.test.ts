@@ -176,6 +176,15 @@ describe("대화 상자 안 목록", () => {
   });
 });
 
+describe("창이 열린 동안 막힘 글", () => {
+  it("gridId 없이 openRow 를 부르면 막힘 글이 아니라 「목록이 여러 개입니다」 를 준다", async () => {
+    await render(h(Screen));
+    await openDialog();
+    await expect(during(() => session().openRow(undefined, "f1"))).rejects.toThrow("목록이 여러 개입니다");
+    await expect(during(() => session().checkRows("없는목록", ["f1"], true))).rejects.toThrow("없는 gridId 입니다");
+  });
+});
+
 describe("창 위에 뜬 알림 창(MessageModal)", () => {
   // 브라우저처럼 알림 창을 늘 위에 둔다(modal.css). happy-dom 은 CSS 파일을 읽지 않아 같은 규칙을 넣는다.
   let style: HTMLStyleElement;
