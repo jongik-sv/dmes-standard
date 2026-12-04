@@ -14,6 +14,7 @@ import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.widget.chat.llm.FakeLlmClient;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmConnectException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmImage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
@@ -24,6 +25,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +65,8 @@ class AiPanelServiceTest {
     };
     private AiPanelProperties props;
     private FakeLlmClient llm;
+    /** 생각용 공급자 — 보통은 같은 가짜를 쓴다. */
+    private FakeLlmClient thinkingLlm;
     private AiPanelService service;
 
     @BeforeEach
@@ -77,7 +82,7 @@ class AiPanelServiceTest {
     }
 
     private AiPanelService newService(Instant now) {
-        return new AiPanelService(props, identity, tx, llm, Clock.fixed(now, SEOUL));
+        return new AiPanelService(props, identity, tx, llm, thinkingLlm, Clock.fixed(now, SEOUL));
     }
 
     // ── 요청 만들기 ──
@@ -266,6 +271,130 @@ class AiPanelServiceTest {
         assertThat(r).containsEntry("thinking", false);
     }
 
+    @Test
+    @DisplayName("사용자가 켜면 첫 호출부터 생각하고 생각용 공급자를 쓴다. null·false 는 끔, thinking-param=false 면 켜도 끔")
+    void thinkingByUser() {
+        thinkingLlm = FakeLlmClient.scripted();
+        service = newService(NOW);
+        thinkingLlm.then(LlmReply.ofText("생각한 답"));
+        llm.then(LlmReply.ofText("답")).then(LlmReply.ofText("답"));
+        for (Boolean flag : new Boolean[] {true, false, null}) {
+            AiPanelRequest r = request(List.of(user("q")));
+            r.setThinking(flag);
+            assertThat(service.step(r)).containsEntry("thinking", Boolean.TRUE.equals(flag));
+        }
+        assertThat(thinkingLlm.calls()).singleElement().satisfies(c -> assertThat(c.options().thinking()).isTrue());
+        assertThat(llm.calls()).hasSize(2).allSatisfy(c -> assertThat(c.options().thinking()).isFalse());
+        // 코드 오류 때문에 켜는 호출도 같은 공급자를 쓴다.
+        thinkingLlm.then(LlmReply.ofText("ok"));
+        step(messages(List.of(user("q")), round("a", "run_code", true), round("b", "run_code", true)));
+        assertThat(thinkingLlm.calls()).hasSize(2);
+
+        props.setThinkingParam(false);
+        service = newService(NOW);
+        llm.then(LlmReply.ofText("답"));
+        AiPanelRequest r = request(List.of(user("q")));
+        r.setThinking(true);
+        assertThat(service.step(r)).containsEntry("thinking", false);
+        assertThat(service.info(null)).containsEntry("thinkingSelectable", false);
+        assertThat(thinkingLlm.calls()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("글에 섞여 온 생각 글은 돌려주지 않는다. 생각만 있으면 빈 답")
+    void thoughtsAreHidden() {
+        llm.then(LlmReply.ofText("\n<think>속생각\n둘째 줄</think>\n\n12건")).then(LlmReply.ofText("<think>끝나지 않은 생각"))
+                .then(LlmReply.ofText("속생각</think>답")).then(LlmReply.ofText("태그 </think> 설명"));
+        assertThat(step(List.of(user("q")))).containsEntry("text", "12건");
+        assertThatThrownBy(() -> step(List.of(user("q")))).isInstanceOf(BusinessException.class).hasMessageContaining("답을 주지 않았습니다");
+        AiPanelRequest r = request(List.of(user("q")));
+        r.setThinking(true);
+        assertThat(service.step(r)).containsEntry("text", "답");
+        assertThat(step(List.of(user("q")))).as("생각을 끈 답은 그대로").containsEntry("text", "태그 </think> 설명");
+    }
+
+    // ── 그림 ──
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1};
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1};
+    private static final byte[] WEBP = {'R', 'I', 'F', 'F', 1, 2, 3, 4, 'W', 'E', 'B', 'P'};
+
+    private static String dataUrl(String type, byte[] data) {
+        return "data:" + type + ";base64," + Base64.getEncoder().encodeToString(data);
+    }
+
+    private static Map<String, Object> withImages(String text, Object... images) {
+        return Map.of("role", "user", "text", text, "images", List.of(images));
+    }
+
+    private void imagesOn() {
+        props.setImageInput(true);
+        service = newService(NOW);
+    }
+
+    @Test
+    @DisplayName("그림은 켰을 때만 이번 질문에 붙는다 — 화면 설명이 붙은 질문과 도구 결과 뒤에도 된다")
+    void imagesOnCurrentQuestion() {
+        String png = dataUrl("image/png", PNG);
+        rejected(List.of(withImages("q", png)));
+        imagesOn();
+        assertThat(service.info(null)).containsEntry("imageInput", true);
+        llm.then(LlmReply.ofText("ok"));
+        String text = "이 오류 뭐야?" + AiPanelPrompt.SCREEN_MARKER + "{}";
+        step(messages(List.of(user("앞"), Map.of("role", "assistant", "text", "답"),
+                withImages(text, png, dataUrl("image/jpeg", JPEG), dataUrl("image/webp", WEBP))), round("a", "menu_cli", false)));
+        LlmMessage sent = llm.calls().get(0).messages().get(2);
+        assertThat(sent.text()).isEqualTo(text);
+        assertThat(sent.images()).extracting(LlmImage::mediaType).containsExactly("image/png", "image/jpeg", "image/webp");
+        assertThat(sent.images().get(0).base64()).isEqualTo(Base64.getEncoder().encodeToString(PNG));
+    }
+
+    @Test
+    @DisplayName("앞선 질문·다른 역할의 그림, 4장, 배열 아님은 거절")
+    void imagesWrongPlace() {
+        imagesOn();
+        String png = dataUrl("image/png", PNG);
+        rejected(List.of(withImages("앞", png), Map.of("role", "assistant", "text", "답"), user("q")));
+        rejected(messages(List.of(user("q"), Map.of("role", "assistant", "text", "x", "images", List.of(png)))));
+        rejected(List.of(user("q"), assistant("", List.of(call("a", "run_code", Map.of()))),
+                Map.of("role", "tool", "toolResults", List.of(result("a", "x", false)), "images", List.of(png))));
+        rejected(List.of(withImages("q", png, png, png, png)));
+        rejected(List.of(Map.of("role", "user", "text", "q", "images", png)));
+        rejected(List.of(withImages("q", 1)));
+        rejected(List.of(withImages(" ", png)));
+    }
+
+    @Test
+    @DisplayName("형식 이름·base64·내용의 첫 바이트가 맞지 않으면 거절하고 문구에 내용을 담지 않는다")
+    void imagesBadContent() {
+        imagesOn();
+        String b64 = Base64.getEncoder().encodeToString(JPEG);
+        for (String bad : new String[] {"", "x", "data:image/png;base64,", "http://h/a.png", dataUrl("image/gif", PNG), dataUrl("image/svg+xml", PNG),
+                dataUrl("image/png", JPEG), dataUrl("image/jpeg", PNG), dataUrl("image/webp", PNG), dataUrl("image/png", new byte[] {(byte) 0x89}),
+                "data:image/jpeg;base64," + b64 + "\n", "data:image/jpeg;base64," + b64.replace("=", ""), "data:image/jpeg;base64,비밀그림",
+                "DATA:image/jpeg;base64," + b64, "data:image/jpeg;charset=x;base64," + b64}) {
+            assertThatThrownBy(() -> step(List.of(withImages("q", bad)))).as(bad).isInstanceOf(BusinessException.class)
+                    .hasMessageNotContaining("비밀").hasNoCause();
+        }
+        assertThat(llm.calls()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("한 장은 1MB 까지, 그림을 뺀 본문은 200KB 까지 — 1MB 그림 3장과 큰 본문이 함께 들어간다")
+    void imageSizes() {
+        imagesOn();
+        byte[] max = Arrays.copyOf(PNG, AiPanelService.IMAGE_MAX_BYTES);
+        String big = dataUrl("image/png", max);
+        rejected(List.of(withImages("q", dataUrl("image/png", Arrays.copyOf(PNG, AiPanelService.IMAGE_MAX_BYTES + 1)))));
+        rejected(List.of(withImages("q", dataUrl("image/png", Arrays.copyOf(PNG, AiPanelService.IMAGE_MAX_BYTES + 10)))));
+        rejected(List.of(user("앞"), Map.of("role", "assistant", "text", "가".repeat(70_000)), withImages("q", dataUrl("image/png", PNG))));
+        rejected(List.of(user("앞"), Map.of("role", "assistant", "text", "가".repeat(70_000)), user("q")));
+        rejected("[" + " ".repeat(AiPanelService.BODY_WITH_IMAGES_MAX_BYTES) + "]");
+        llm.then(LlmReply.ofText("ok"));
+        step(List.of(user("앞"), Map.of("role", "assistant", "text", "가".repeat(60_000)), withImages("q", big, big, big)));
+        assertThat(llm.calls().get(0).messages().get(2).images()).hasSize(3);
+    }
+
     // ── 요청 검사 ──
 
     @Test
@@ -411,7 +540,7 @@ class AiPanelServiceTest {
         }
 
         props.setAllowedUsers(List.of("*"));
-        service = new AiPanelService(props, identity, tx, null, Clock.fixed(NOW, SEOUL));
+        service = new AiPanelService(props, identity, tx, null, null, Clock.fixed(NOW, SEOUL));
         disabledFor("AI 연결 없음");
     }
 
@@ -422,7 +551,8 @@ class AiPanelServiceTest {
             props.setAllowedUsers(users);
             service = newService(NOW);
             assertThat(service.info(null)).isEqualTo(new LinkedHashMap<>(
-                    Map.of("enabled", true, "modelLabel", "qwen-test", "remainingToday", 500)));
+                    Map.of("enabled", true, "modelLabel", "qwen-test", "remainingToday", 500,
+                            "thinkingSelectable", true, "imageInput", false)));
         }
     }
 
@@ -444,7 +574,7 @@ class AiPanelServiceTest {
         Clock clock = mock(Clock.class);
         when(clock.getZone()).thenReturn(SEOUL);
         when(clock.instant()).thenReturn(NOW);
-        service = new AiPanelService(props, identity, tx, llm, clock);
+        service = new AiPanelService(props, identity, tx, llm, null, clock);
 
         assertThatThrownBy(() -> step(List.of())).isInstanceOf(BusinessException.class);
         assertThat(service.info(null)).containsEntry("remainingToday", 2);

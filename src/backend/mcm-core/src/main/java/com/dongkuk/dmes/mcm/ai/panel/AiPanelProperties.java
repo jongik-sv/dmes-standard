@@ -17,7 +17,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     timeout-sec: 60            # AI 호출 한 번의 읽기 시간 제한
  *     allowed-users:             # 쉼표로 나눈 사용자 ID. 비우면 아무도 못 씀, * 는 모두
  *     daily-limit: 500           # 사용자별 하루(서울 날짜) AI 호출 수
- *     thinking-param: true       # 생각 켬·끔 칸(chat_template_kwargs)을 보낼지
+ *     thinking-param: true       # 생각 켬·끔 칸(chat_template_kwargs)을 보낼지. false 면 화면의 「생각」 단추도 없다
+ *     thinking-timeout-sec: 180  # 생각을 켠 호출의 읽기 시간 제한
+ *     thinking-max-tokens: 8192  # 생각을 켠 호출의 최대 토큰(생각 글도 센다)
+ *     image-input: false         # 그림 붙여넣기. 그림을 읽는 모델일 때만 켠다
  * }</pre>
  * 키는 환경 변수로만 넣는다. {@link #toString()} 은 키를 보이지 않는다(로그 유출 방지).
  */
@@ -47,6 +50,15 @@ public class AiPanelProperties {
     /** 생각 켬·끔 칸을 보낼지 — 이 칸을 모르는 서버면 false. */
     private boolean thinkingParam = true;
 
+    /** 생각을 켠 호출의 읽기 시간 제한(초). 0 이하면 180. */
+    private int thinkingTimeoutSec = 180;
+
+    /** 생각을 켠 호출의 최대 토큰 — 생각 글도 센다. 0 이하면 8192. */
+    private int thinkingMaxTokens = 8192;
+
+    /** 질문에 그림을 붙일 수 있는지 — 그림을 읽지 못하는 모델이면 false. */
+    private boolean imageInput = false;
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public String getBaseUrl() { return baseUrl; }
@@ -65,12 +77,19 @@ public class AiPanelProperties {
     public void setDailyLimit(int dailyLimit) { this.dailyLimit = dailyLimit; }
     public boolean isThinkingParam() { return thinkingParam; }
     public void setThinkingParam(boolean thinkingParam) { this.thinkingParam = thinkingParam; }
+    public int getThinkingTimeoutSec() { return thinkingTimeoutSec; }
+    public void setThinkingTimeoutSec(int thinkingTimeoutSec) { this.thinkingTimeoutSec = thinkingTimeoutSec; }
+    public int getThinkingMaxTokens() { return thinkingMaxTokens; }
+    public void setThinkingMaxTokens(int thinkingMaxTokens) { this.thinkingMaxTokens = thinkingMaxTokens; }
+    public boolean isImageInput() { return imageInput; }
+    public void setImageInput(boolean imageInput) { this.imageInput = imageInput; }
 
     @Override
     public String toString() {
         return "AiPanelProperties{enabled=" + enabled + ", baseUrl=" + baseUrl + ", model=" + model
                 + ", apiKey=" + (apiKey == null || apiKey.isBlank() ? "(없음)" : "(설정됨)")
                 + ", maxTokens=" + maxTokens + ", timeoutSec=" + timeoutSec + ", allowedUsers=" + allowedUsers
-                + ", dailyLimit=" + dailyLimit + ", thinkingParam=" + thinkingParam + "}";
+                + ", dailyLimit=" + dailyLimit + ", thinkingParam=" + thinkingParam + ", thinkingTimeoutSec=" + thinkingTimeoutSec
+                + ", thinkingMaxTokens=" + thinkingMaxTokens + ", imageInput=" + imageInput + "}";
     }
 }

@@ -24,24 +24,40 @@ public class AiPanelConfig {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     private static final int DEFAULT_TIMEOUT_SEC = 60;
+    private static final int DEFAULT_THINKING_TIMEOUT_SEC = 180;
+    private static final int DEFAULT_THINKING_MAX_TOKENS = 8192;
 
     /** 연결 3초·읽기 {@code timeout-sec} 이 걸린 공급자. 쓸 수 없는 설정이면 null(부팅을 막지 않는다). */
     public static LlmClient createClient(AiPanelProperties props) {
+        return createClient(props, builder(positive(props.getTimeoutSec(), DEFAULT_TIMEOUT_SEC)), props.getMaxTokens());
+    }
+
+    /** 생각을 켠 호출이 쓰는 공급자 — 오래 걸리고 생각 글도 토큰을 쓰므로 시간과 토큰 한도를 따로 둔다. */
+    public static LlmClient createThinkingClient(AiPanelProperties props) {
+        return createClient(props, builder(positive(props.getThinkingTimeoutSec(), DEFAULT_THINKING_TIMEOUT_SEC)),
+                positive(props.getThinkingMaxTokens(), DEFAULT_THINKING_MAX_TOKENS));
+    }
+
+    private static RestClient.Builder builder(int readTimeoutSec) {
         HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(CONNECT_TIMEOUT).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(Duration.ofSeconds(props.getTimeoutSec() > 0 ? props.getTimeoutSec() : DEFAULT_TIMEOUT_SEC));
-        return createClient(props, RestClient.builder().requestFactory(factory));
+        factory.setReadTimeout(Duration.ofSeconds(readTimeoutSec));
+        return RestClient.builder().requestFactory(factory);
     }
 
     /** 빌더에는 요청 팩토리가 이미 걸려 있어야 한다. 꺼져 있거나 base-url·model 이 비면 null. */
-    static LlmClient createClient(AiPanelProperties props, RestClient.Builder builder) {
+    static LlmClient createClient(AiPanelProperties props, RestClient.Builder builder, int maxTokens) {
         if (!props.isEnabled()) return null;
         if (blank(props.getBaseUrl()) || blank(props.getModel())) {
             log.warn("[aiPanel] enabled=true 에는 base-url·model 이 필요합니다 — 꺼진 것으로 둡니다");
             return null;
         }
         return new OpenAiCompatibleLlmClient(builder, new OpenAiCompatibleLlmClient.Settings(
-                props.getBaseUrl(), props.getModel(), props.getApiKey(), props.getMaxTokens()));
+                props.getBaseUrl(), props.getModel(), props.getApiKey(), maxTokens));
+    }
+
+    private static int positive(int value, int fallback) {
+        return value > 0 ? value : fallback;
     }
 
     private static boolean blank(String s) {

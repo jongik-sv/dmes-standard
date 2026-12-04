@@ -224,6 +224,13 @@ dmes:
     allowed-users: ${AI_PANEL_ALLOWED_USERS:} # 쉼표로 나눈 사용자 ID. 비우면 아무도 못 씀, * 는 모두
     daily-limit: ${AI_PANEL_DAILY_LIMIT:500}  # 사용자별 하루(서울 날짜) AI 호출 수. 메모리·인스턴스마다 따로 센다
     thinking-param: ${AI_PANEL_THINKING_PARAM:true} # 생각 켬·끔 칸(chat_template_kwargs)을 보낼지 — 이 칸을 모르는 서버면 false
+    thinking-timeout-sec: 180                # 생각을 켠 호출의 읽기 시간 제한
+    thinking-max-tokens: 8192                # 생각을 켠 호출의 최대 토큰(생각 글도 센다)
+    image-input: ${AI_PANEL_IMAGE_INPUT:false} # 그림 붙여넣기 — 그림을 읽는 모델일 때만 켠다
+  # ── 도움말(설계 2026-12-04-help-docs §5) ──
+  help:
+    dir: ${HELP_DIR:}                        # 비우면 war 안의 help/. 적으면 그 폴더에서 읽고 바뀐 파일을 다시 읽는다(로컬 개발용)
+    score-test-questions: ${HELP_SCORE_TEST_QUESTIONS:true} # 찾기에서 머리 정보 「시험 질문」 점수를 셀지(측정할 때 false)
   # ── 예약 작업(docs/superpowers/specs/2026-10-08-job-scheduler-design.md §4.7) ──
   # MCM 앱만 server.enabled=true — 매분 판정·선점·모듈 호출·관리 화면. 모듈 앱(mdm 등)은 접수(/internal/job/run)만 한다.
   # modules.<모듈>.base-url 은 MCM 이 모듈을 부르는 주소이다. 기본값은 기존 <모듈>_WAS_URL 환경 변수 관례와 로컬 포트(워크트리 서버는 환경 변수로 덮어쓴다).
