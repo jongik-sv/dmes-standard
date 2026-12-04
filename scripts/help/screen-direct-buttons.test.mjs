@@ -1,0 +1,42 @@
+// 창만 열거나 화면만 바꾸는 단추는 AI 가 확인 카드 없이 바로 누른다(W7). 실제 화면 소스에서 단추 종류를 읽어 맞춘다.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { buttonsOf, loadButtonWords } from './lib/button-scan.mjs';
+import { createScanner } from './lib/code-scan.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const scan = createScanner(ROOT);
+const words = loadButtonWords(ROOT);
+const readSrc = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
+
+const kindsOf = (key) => {
+  const page = scan.scanPage(key);
+  assert.ok(page, `화면 ${key} 를 못 찾음`);
+  const files = [page.entry, ...page.files.filter((x) => x !== page.entry)];
+  return new Map(buttonsOf(files, readSrc, words).map((b) => [b.label, b.kind]));
+};
+
+// 화면 → 창만 여는(읽기만 하는) 단추 이름. 저장·실행은 창 안의 단추가 하므로 그쪽은 확인 카드가 그대로 뜬다.
+const DIRECT = {
+  'csa/commTeamStdMng': ['저장', '인사 발령 반영 내역'],
+};
+
+// 창 안에서 저장·실행하는 단추는 계속 확인 카드를 거친다.
+const CONFIRM = {
+};
+
+for (const [key, labels] of Object.entries(DIRECT)) {
+  test(`${key}: 창만 여는 단추는 바로 누른다`, () => {
+    const kinds = kindsOf(key);
+    for (const l of labels) assert.equal(kinds.get(l.replace(/^\+ ?/, '')), 'direct', `[${l}]`);
+  });
+}
+for (const [key, labels] of Object.entries(CONFIRM)) {
+  test(`${key}: 창 안의 저장·실행 단추는 확인을 거친다`, () => {
+    const kinds = kindsOf(key);
+    for (const l of labels) assert.equal(kinds.get(l), 'confirm', `[${l}]`);
+  });
+}
