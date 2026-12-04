@@ -60,6 +60,8 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
     grids: d.grids.map((g) => ({
       gridId: g.gridId,
       title: g.title || undefined,
+      // 창 안 목록이면 창 제목 — 그 창이 열린 동안만 오른다.
+      place: g.place,
       rowKey: g.rowKey,
       rowCount: g.rowCount,
       columns: g.columns.slice(0, COLUMNS_MAX).map((c) => ({

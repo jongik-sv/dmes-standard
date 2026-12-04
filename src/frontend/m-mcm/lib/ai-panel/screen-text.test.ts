@@ -83,3 +83,21 @@ describe("screenText 단추", () => {
     expect(JSON.parse(screenText(base, { pageId: "p", title: "t" }, "2026-12-04", 0)).buttons).toBeUndefined();
   });
 });
+
+describe("screenText 창 안 목록", () => {
+  it("창 안 목록은 place(창 제목)를 싣고 화면 목록은 싣지 않는다. 창 뒤 목록은 editable 을 싣지 않는다(13f-C)", () => {
+    const cols = [{ key: "MENU_NM", label: "메뉴명", editable: true }];
+    const d: ScreenDescription = {
+      ...base,
+      grids: [
+        { gridId: "main", title: "메뉴 목록", rowKey: "id", rowCount: 2, columns: cols, canFill: false, canReorder: false },
+        { gridId: "modal-menuField", title: "메뉴 필드 목록", place: "메뉴 필드 관리", rowKey: "rid", rowCount: 3, columns: cols, canFill: true, canReorder: false },
+      ],
+    };
+    const out = JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-04", 0));
+    expect(out.grids.map((g: { gridId: string; place?: string; columns: { editable?: boolean }[] }) => [g.gridId, g.place, g.columns[0].editable])).toEqual([
+      ["main", undefined, undefined],
+      ["modal-menuField", "메뉴 필드 관리", true],
+    ]);
+  });
+});

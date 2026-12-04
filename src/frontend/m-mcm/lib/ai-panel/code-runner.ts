@@ -272,7 +272,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const pressCard = async (b: ScreenAction, why: string): Promise<string> => {
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
-    const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
+    // 창 안 목록은 창 제목(place)이 단추 자리와 같아도 같은 자리다 — 창 안 [저장] 은 그 창 목록만 싣는다(13f-C).
+    const samePlace = <T extends { title: string; place?: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place || x.place === b.place) : []);
     const allForms = d?.forms ?? [];
     // 같은 자리 = 단추를 품은 패널·대화 상자의 폼(제목이 없어도), 그리고 제목이 같은 폼.
     const around = new Set(session.formsAround(b.el()));

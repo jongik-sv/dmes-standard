@@ -20,7 +20,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
   const session = {
     describe: vi.fn(() => over.describe ?? null),
     editedCount: () => edited,
-    gridChanges: vi.fn((): ScreenGridChanges | null => null),
+    gridChanges: vi.fn((_gridId?: unknown): ScreenGridChanges | null => null),
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
     rows: vi.fn(async (_gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }> => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
@@ -740,6 +740,28 @@ describe("단추 누르기", () => {
       });
       await runScreenCode("x", h.deps);
       expect(confirmText(h)).toBe("사용자 권한 일괄 등록 › [저장]\n- 목록 「권한 복사 받을 대상자」 추가 2행 · 삭제 1행\n· U0003 (추가)\n· U0004 (추가)\n· U0005 (삭제)");
+    });
+
+    it("dialog_save_card_lists_dialog_grid: 창 안 [저장] 카드는 그 창 목록(place = 창 제목)의 고친 칸만 싣는다 — 뒤 화면 목록은 싣지 않는다(13f-C #16)", async () => {
+      const cols = [{ key: "MENU_NM", label: "메뉴명", editable: true }];
+      const twoGrids: ScreenDescription = {
+        ...list,
+        grids: [
+          { gridId: "main", title: "메뉴 목록", rowKey: "id", rowCount: 2, columns: cols, canFill: false, canReorder: false },
+          { gridId: "modal-menuField", title: "메뉴 필드 목록", place: "메뉴 필드 관리", rowKey: "rid", rowCount: 3, columns: cols, canFill: true, canReorder: false },
+        ],
+      };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: twoGrids, buttons: [{ ...button("저장", "confirm", "메뉴 필드 관리"), source: "body" }] });
+      h.deps.screenTitle = () => "메뉴 관리";
+      h.deps.aiFilled?.set("t1", new Set(["modal-menuField|tmp-1|MENU_NM"]));
+      h.session.gridChanges.mockImplementation((id: unknown) => (id === "main" ? changes({ updated: 1, cellRows: 1 }) : changes({ inserted: 1, cellRows: 1 })));
+      h.session.rows.mockImplementation(async (id: unknown) => ({
+        rows: id === "main" ? [{ id: "1", MENU_NM: "생산", __edited: ["MENU_NM"] }] : [{ __key: "tmp-1", rid: "", MENU_NM: "품질", __status: "inserted", __edited: ["MENU_NM"] }],
+        hidden: 0,
+        limited: false,
+      }));
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("메뉴 관리 › 메뉴 필드 관리 › [저장]\n- 목록 「메뉴 필드 목록」 추가 1행\n· 품질 메뉴명: 품질 ●");
     });
 
     it("변경 수를 셀 수 없는 목록은 고친 칸이 있는 행만 센다", async () => {

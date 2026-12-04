@@ -1751,6 +1751,8 @@ export default function CommMenuMngPage() {
                 ]}
                 data={fldRows.filter((r) => r.nativeeditor_status !== "deleted") as unknown as Record<string, unknown>[]}
                 rowKey="__rowId"
+                // AI 도우미가 저장 뒤 고친 칸 기록을 지우고(「저장했습니다」), 조회 중에는 행을 읽지 않게 한다.
+                loading={fldSaving || fldLoading}
                 highlightedRowKey={fldSelectedKey}
                 onRowClick={(row) => setFldSelectedKey(getFldRowKey(row as CommMenuMngFldRow & GridRow))}
                 onCellValueChanged={handleFldCellChange}

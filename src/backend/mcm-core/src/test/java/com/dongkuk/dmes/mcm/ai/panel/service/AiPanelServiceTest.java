@@ -726,7 +726,7 @@ class AiPanelServiceTest {
     @Test
     @DisplayName("지시문 — press 결과의 dialog 는 열린 창, 탭은 단추로 바꾼다(13b J)")
     void prompt_mentions_dialog_and_tabs() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("dialog 가 있으면 창이 열린 것이다", "buttons() 에는 그 창의 단추만 나온다", "창 안 목록은 다룰 수 없으니",
+        assertThat(AiPanelPrompt.SYSTEM).contains("dialog 가 있으면 창이 열린 것이다", "buttons() 에는 그 창의 단추만 나온다", "창 안 목록은 화면 목록처럼 다룬다", "openRow 로 행을 고른 뒤 [확인] 을 press 한다",
                 "탭은 buttons() 에 자리 「탭」");
     }
 
