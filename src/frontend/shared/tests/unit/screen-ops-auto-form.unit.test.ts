@@ -256,6 +256,33 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       expect(s.touched()).toBe(true);
     });
 
+    it("ai_only_mark_clean: aiOnly 로 부르면 AI 가 넣기만 한 폼은 깨끗해지고, 사람이 손으로 고친 폼은 그대로 고친 것이다(최종 검토 2 G9 좁힘)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      const reg = () => ({ el: s.findButton("등록").el(), place: "" });
+      const key = () => s.describe()?.forms[0].key as string;
+      s.fillCell("form", key(), "이름", "나");
+      await act(async () => void s.commit());
+      expect(s.touched()).toBe(true);
+      s.markClean(reg(), { aiOnly: true });
+      expect(s.touched()).toBe(false);
+      // 사람이 손으로 고친 뒤 AI 가 더 넣어도 aiOnly 로는 지우지 않는다.
+      hand(inputOf("이름"));
+      await act(async () => open({ ...A, name: "다" }));
+      hand(document.body, "pointerdown");
+      s.fillCell("form", key(), "메모", "AI 메모");
+      await act(async () => void s.commit());
+      s.markClean(reg(), { aiOnly: true });
+      expect(s.touched()).toBe(true);
+      // 그냥 부르면(저장 단추) 사람이 고친 것까지 깨끗해지고, 그 뒤 AI 만 넣으면 다시 aiOnly 로 지운다.
+      s.markClean(reg());
+      expect(s.touched()).toBe(false);
+      s.fillCell("form", key(), "메모", "AI 메모 2");
+      await act(async () => void s.commit());
+      s.markClean(reg(), { aiOnly: true });
+      expect(s.touched()).toBe(false);
+    });
+
     it("human_typing_real_input: 공통 Input 에 실제로 글을 치면(input 이벤트 → onChange) 고친 것이다", async () => {
       await act(async () => open(A));
       const s = session();

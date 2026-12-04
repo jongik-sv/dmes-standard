@@ -472,9 +472,22 @@ describe("rows·fillCell", () => {
       ...s.getEntry(),
       grids: new Map([["main", s.grid], ["a", form("a", "상세 정보", detail)], ["b", form("b", "보유 역할그룹", roles)], ["c", form("c", "비밀번호", dialog, { dialog: true })], ["d", form("d", "입력", null)], ["e", form("e", "상세 정보", detail, { mark: false })]]),
     });
-    // 단추를 품은 자리의 폼만. 단추 이름은 보지 않는다 — 부를지는 부른 쪽이 정한다([역할그룹등록] 성공도, 최종 검토 2 G9).
+    // aiOnly 면 사람 손 신호(handTouched)가 없는 폼은 가를 수 없어 지우지 않는다(최종 검토 2 G9 좁힘).
+    s.session.markClean({ el: btn(detail), place: "상세 정보" }, { aiOnly: true });
+    expect(cleaned).toEqual([]);
+    // 단추를 품은 자리의 폼만. 단추 이름은 보지 않는다 — 부를지는 부른 쪽이 정한다(최종 검토 2 G9).
     s.session.markClean({ el: btn(detail), place: "상세 정보" });
     expect(cleaned).toEqual(["a"]);
+    // aiOnly — 사람이 손으로 고친 폼은 두고, AI 만 넣은 폼만 지운다.
+    cleaned = [];
+    const handForm = (id: string, hand: boolean) => ({ ...form(id, "상세 정보", detail), form: { ...form(id, "상세 정보", detail).form!, handTouched: () => hand } });
+    s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["h", handForm("h", true)], ["i", handForm("i", false)]]) });
+    s.session.markClean({ el: btn(detail), place: "상세 정보" }, { aiOnly: true });
+    expect(cleaned).toEqual(["i"]);
+    s.setEntry({
+      ...s.getEntry(),
+      grids: new Map([["main", s.grid], ["a", form("a", "상세 정보", detail)], ["b", form("b", "보유 역할그룹", roles)], ["c", form("c", "비밀번호", dialog, { dialog: true })], ["d", form("d", "입력", null)], ["e", form("e", "상세 정보", detail, { mark: false })]]),
+    });
     // 다른 자리의 단추는 상세 폼을 건드리지 않는다.
     cleaned = [];
     s.session.markClean({ el: btn(roles), place: "보유 역할그룹" });

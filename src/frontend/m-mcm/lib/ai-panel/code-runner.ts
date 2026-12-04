@@ -792,8 +792,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 「저장」 단추는 자리 오류 글만으로는 실패로 단정하지 않는다 — 저장됐는지 모른다고 보고 다시 누르지 않게 한다(13f 수정 2d, 13d).
         const failed = pressResult.messages.some((m) => m.type === "error" || m.type === "warning") || (alerts.length > 0 && !saved && !button.label.includes("저장"));
         // 확인받은 단추가 성공 글로 끝났으면 그 단추에 묶인 폼의 값은 그 단추가 쓴 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
-        // 이름에 「저장」 이 없는 [역할그룹등록] 도 같다(최종 검토 2 G9). 결과를 모르면 부르지 않는다.
-        if (confirmed && saved) session.markClean(at);
+        // 이름에 「저장」 이 없는 [역할그룹등록] 은 AI 만 고친 폼만이다(aiOnly) — 사람이 손으로 고친 값은 그 단추가 저장하지 않았을 수 있다(최종 검토 2 G9 좁힘).
+        // 결과를 모르면 부르지 않는다.
+        if (confirmed && saved) session.markClean(at, button.label.includes("저장") ? undefined : { aiOnly: true });
         if (confirmed && saved && button.label.includes("저장")) rememberSaved(at);
         if (saved && confirmed) {
           // 이 실행에서 넣은 칸 — 확인된 것만 저장됐다고 고쳐 쓴다. 나머지는 「저장 안 됨」 그대로(fix2).

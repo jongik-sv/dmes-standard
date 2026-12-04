@@ -390,6 +390,8 @@ export function createControlSet(): ScreenControlSet {
   const handles = new WeakMap<HTMLElement, ScreenGridHandle>();
   const generations = new WeakMap<HTMLElement, number>();
   const touched = new WeakSet<HTMLElement>();
+  /** touched 가운데 사람이 손으로 고친 자리 — AI 가 넣은 값(setCell·AI 가 누른 값 넣는 단추)은 넣지 않는다(최종 검토 2 G9). */
+  const handTouched = new WeakSet<HTMLElement>();
   let changed = new Set<string>();
   let writing = false;
 
@@ -480,7 +482,11 @@ export function createControlSet(): ScreenControlSet {
         dialog: () => box.matches(DIALOG),
         // 도구 폼(검색 줄 등)은 저장할 건이 아니다 — 채워도 고친 폼으로 세지 않는다.
         touched: () => box.isConnected && touched.has(box) && !toolOnly(box),
-        markClean: () => void touched.delete(box),
+        handTouched: () => box.isConnected && handTouched.has(box) && !toolOnly(box),
+        markClean: () => {
+          touched.delete(box);
+          handTouched.delete(box);
+        },
         box: () => box,
         toolbar: () => toolOnly(box),
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
@@ -505,16 +511,22 @@ export function createControlSet(): ScreenControlSet {
     for (const [box, n] of boxes) {
       if (mark ? !mark.load : handApply(box)) {
         touched.add(box);
+        // AI 가 누른 단추가 넣은 값은 AI 의 것이다 — 사람이 누른 값 넣는 단추만 손으로 고친 것이다.
+        if (!mark) handTouched.add(box);
         continue;
       }
       if (n === 1) {
         // 한 칸만 바뀐 것은 사람이 고쳤을 때만 고친 것이다 — 화면이 상세를 나중에 한 칸 채우거나 저장 뒤 다시 읽은 값은 아니다.
         // 커서가 이 자리 안에 있으면 손짓을 놓쳤어도(글자 입력기 등) 사람이 고친 것으로 본다 — 안전 쪽.
-        if (handIn(box) || focusIn(box)) touched.add(box);
+        if (handIn(box) || focusIn(box)) {
+          touched.add(box);
+          handTouched.add(box);
+        }
         continue;
       }
       generations.set(box, (generations.get(box) ?? 1) + 1);
       touched.delete(box);
+      handTouched.delete(box);
     }
   };
 

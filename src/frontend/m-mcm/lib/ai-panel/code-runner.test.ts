@@ -8,7 +8,7 @@ type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
 const button = (label: string, kind: ScreenAction["kind"], place = ""): ScreenAction => ({ id: `id-${label}`, label, place, kind, startsNew: false, disabled: false, el: () => null, run: () => undefined });
 
-function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription; around?: string[] } = {}) {
+function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; hand?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription; around?: string[] } = {}) {
   const ctl = new AbortController();
   const log: string[] = [];
   let reserved = 0;
@@ -33,7 +33,8 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => touched,
     // 고친 폼은 「컬럼 상세」 자리에 있다 — 그 자리의 단추만 폼을 깨끗하게 한다(자리 판정은 shared 세션 몫). 부를지는 code-runner 가 정한다.
-    markClean: vi.fn((b: { el: HTMLElement | null; place: string }) => void (b.place === "컬럼 상세" && (touched = false))),
+    // aiOnly 면 사람이 손으로 고친 폼(over.hand)은 그대로 둔다 — shared 세션 규칙.
+    markClean: vi.fn((b: { el: HTMLElement | null; place: string }, opts?: { aiOnly?: boolean }) => void (b.place === "컬럼 상세" && !(opts?.aiOnly && over.hand) && (touched = false))),
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
     searchMenu: vi.fn(async () => ({ opened: true })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
@@ -445,26 +446,38 @@ describe("runScreenCode", () => {
     }, { touched: true, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "보유 역할그룹")] });
     h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "info", text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] }));
     await runScreenCode("x", h.deps);
-    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "보유 역할그룹", label: "역할그룹등록" });
+    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "보유 역할그룹", label: "역할그룹등록" }, { aiOnly: true });
     expect(h.deps.confirm).toHaveBeenCalledTimes(2);
     expect(h.deps.confirm).toHaveBeenLastCalledWith(expect.stringContaining("입력 폼에 저장하지 않은 값"), expect.anything());
   });
 
-  it("same_place_non_save_success_marks_clean: 같은 자리의 [역할그룹등록] 이 성공 글로 끝나면 묶인 폼을 깨끗함으로 보고 다음 openRow 에서 묻지 않는다. 결과를 모르면 그대로 묻는다(최종 검토 2 G9, Haiku-6 R-3)", async () => {
-    for (const [messages, asks] of [
-      [[{ type: "info" as const, text: "역할그룹이 1건 저장 되었습니다." }], 1],
-      [[], 2],
+  it("same_place_non_save_success_marks_clean: 같은 자리의 [역할그룹등록] 이 성공 글로 끝나면 AI 만 고친 묶인 폼을 깨끗함으로 보고 다음 openRow 에서 묻지 않는다. 사람이 손으로 고쳤거나 결과를 모르면 그대로 묻는다(최종 검토 2 G9 좁힘, Haiku-6 R-3)", async () => {
+    const ok = [{ type: "info" as const, text: "역할그룹이 1건 저장 되었습니다." }];
+    for (const [messages, hand, asks] of [
+      [ok, false, 1],
+      [ok, true, 2],
+      [[], false, 2],
     ] as const) {
       const h = harness(async (call) => {
         await call("press", ["역할그룹등록"]);
         return call("openRow", ["main", "2"]);
-      }, { touched: true, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "컬럼 상세")] });
+      }, { touched: true, hand, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "컬럼 상세")] });
       h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [...messages], waited: 30, forms: [], grids: [] }));
       await runScreenCode("x", h.deps);
-      expect(h.deps.confirm).toHaveBeenCalledTimes(asks);
-      if (asks === 1) expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "컬럼 상세", label: "역할그룹등록" });
+      expect(h.deps.confirm, `hand=${hand} messages=${messages.length}`).toHaveBeenCalledTimes(asks);
+      if (messages.length > 0) expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "컬럼 상세", label: "역할그룹등록" }, { aiOnly: true });
       else expect(h.session.markClean).not.toHaveBeenCalled();
     }
+  });
+
+  it("save_marks_clean_even_hand_edit: [저장] 이 성공하면 사람이 손으로 고친 폼도 깨끗함으로 본다 — 그 값을 저장했다(최종 검토 2 G9 좁힘)", async () => {
+    const h = harness(async (call) => {
+      await call("press", ["저장"]);
+      return call("openRow", ["main", "2"]);
+    }, { touched: true, hand: true });
+    await runScreenCode("x", h.deps);
+    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "컬럼 상세", label: "저장" }, undefined);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
   });
 
   it("saved_text_negative: 저장하지 못했다는 글은 성공으로 보지 않는다", () => {
