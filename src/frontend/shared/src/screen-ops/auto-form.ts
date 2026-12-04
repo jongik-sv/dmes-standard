@@ -59,6 +59,12 @@ function handIn(box: HTMLElement): boolean {
   return hand.floating || hand.dialog || box.contains(hand.target);
 }
 
+/** 커서(포커스)가 이 자리 안의 요소에 있는가. */
+function focusIn(box: HTMLElement): boolean {
+  const at = typeof document === "undefined" ? null : document.activeElement;
+  return at instanceof HTMLElement && at !== document.body && box.contains(at);
+}
+
 const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").replace(/^\*\s*|\s*\*$/g, "").trim().slice(0, LABEL_TEXT_MAX);
 
 export function isVisible(el: HTMLElement): boolean {
@@ -330,7 +336,8 @@ export function createControlSet(): ScreenControlSet {
     for (const [box, n] of boxes) {
       if (n === 1) {
         // 한 칸만 바뀐 것은 사람이 고쳤을 때만 고친 것이다 — 화면이 상세를 나중에 한 칸 채우거나 저장 뒤 다시 읽은 값은 아니다.
-        if (handIn(box)) touched.add(box);
+        // 커서가 이 자리 안에 있으면 손짓을 놓쳤어도(글자 입력기 등) 사람이 고친 것으로 본다 — 안전 쪽.
+        if (handIn(box) || focusIn(box)) touched.add(box);
         continue;
       }
       generations.set(box, (generations.get(box) ?? 1) + 1);

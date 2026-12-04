@@ -194,6 +194,16 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       other.remove();
     });
 
+    it("focus_in_box_touched: 손짓을 놓쳐도 입력 칸에 커서가 있는 자리의 한 칸 바뀜은 사람이 고친 것으로 본다(13c 검토 V1)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      // 글자 입력기·음성 입력처럼 글쇠 이벤트 없이 값이 들어오는 경우.
+      inputOf("이름").focus();
+      await act(async () => open({ ...A, name: "나" }));
+      expect(s.touched()).toBe(true);
+      inputOf("이름").blur();
+    });
+
     it("human_edit_touched: 사람이 칸에서 고치면 고친 것으로 본다 — 칸 안 글쇠, 펼친 목록 고르기", async () => {
       await act(async () => open(A));
       const s = session();
