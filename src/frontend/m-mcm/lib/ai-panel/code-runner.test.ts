@@ -1024,9 +1024,19 @@ describe("단추 누르기", () => {
     expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
   });
 
+  /** 넣은 칸을 폼(form)이 받았다고 돌려준다. */
+  const commitsToForm = (h: ReturnType<typeof harness>) => {
+    const commit = h.session.commit.getMockImplementation();
+    h.session.commit.mockImplementation(() => {
+      const out = commit?.() ?? { applied: [], skipped: [] };
+      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "신규", column: "name" })) };
+    });
+  };
+
   it("saved_later_run: 앞 실행에서 「저장 안 됨」 으로 알린 칸을 같은 질문의 뒤 실행 [저장] 이 저장하면 그렇게 알린다(13e W5, Haiku-2 #1)", async () => {
     let step = 0;
-    const h = harness(async (call) => (step++ === 0 ? call("fillCell", ["form", "신규", "name", "가"]).then(() => "ok") : call("press", ["저장"])));
+    const h = harness(async (call) => (step++ === 0 ? call("fillCell", ["form", "신규", "name", "가"]).then(() => "ok") : call("press", ["저장"])), { describe: detail });
+    commitsToForm(h);
     const first = await runScreenCode("x", h.deps);
     expect(first.content).toContain("칸 1개를 바꿨습니다(저장 안 됨).");
     const second = await runScreenCode("y", h.deps);
@@ -1034,6 +1044,40 @@ describe("단추 누르기", () => {
     // 한 번만 알린다.
     const third = await runScreenCode("z", h.deps);
     expect(third.content).not.toContain("앞서 「저장 안 됨」");
+  });
+
+  it("saved_later_run_grid_dirty: 앞 실행에서 목록에 넣은 칸은 목록에 저장 전 변경이 남았으면 저장됐다고 하지 않는다(fix1 Z1)", async () => {
+    let step = 0;
+    const h = harness(
+      async (call) => {
+        if (step++ > 0) return call("press", ["저장"]);
+        for (const r of ["1", "2", "3"]) await call("fillCell", ["main", r, "c", "v"]);
+        return "ok";
+      },
+      { describe: detail },
+    );
+    await runScreenCode("x", h.deps);
+    h.session.gridChanges.mockImplementation(() => ({ inserted: 0, updated: 3, deleted: 0, hidden: 0, cellRows: 3 }));
+    const second = await runScreenCode("y", h.deps);
+    expect(second.content).not.toContain("앞서 「저장 안 됨」");
+    // 목록 변경을 읽지 못해도(null) 저장됐다고 하지 않는다.
+    h.session.gridChanges.mockImplementation(() => null);
+    expect((await runScreenCode("z", h.deps)).content).not.toContain("앞서 「저장 안 됨」");
+  });
+
+  it("saved_later_run_grid_clean: 저장 뒤 그 목록에 저장 전 변경이 없으면 목록 칸도 저장됐다고 알린다(fix1 Z1)", async () => {
+    let step = 0;
+    const h = harness(
+      async (call) => {
+        if (step++ > 0) return call("press", ["저장"]);
+        for (const r of ["1", "2"]) await call("fillCell", ["main", r, "c", "v"]);
+        return "ok";
+      },
+      { describe: detail },
+    );
+    await runScreenCode("x", h.deps);
+    h.session.gridChanges.mockImplementation(() => ({ inserted: 0, updated: 0, deleted: 0, hidden: 0, cellRows: 0 }));
+    expect((await runScreenCode("y", h.deps)).content).toContain("앞서 「저장 안 됨」 으로 알린 칸 2개도 [저장] 이 저장했습니다.");
   });
 
   it("saved_later_run_still_touched: 저장 뒤에도 고친 폼이 남았으면 앞 칸이 저장됐다고 하지 않는다", async () => {

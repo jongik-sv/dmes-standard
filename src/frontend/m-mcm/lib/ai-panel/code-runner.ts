@@ -86,8 +86,14 @@ export interface TurnState {
   editedConfirmed: Set<string>;
   /** 아직 묻지 않고 바꾼 칸 수 — 나누어 실행해도 합쳐서 센다. */
   filled: number;
-  /** 앞 실행에서 「저장 안 됨」 으로 알린 칸 수(탭마다). 뒤 실행의 [저장] 이 저장하면 그렇게 알린다(13e W5). */
-  unsaved: Map<string, number>;
+  /** 앞 실행에서 「저장 안 됨」 으로 알린 칸 수(탭마다) — 폼 칸과 목록마다의 칸. 뒤 실행의 [저장] 이 저장하면 그렇게 알린다(13e W5). */
+  unsaved: Map<string, UnsavedCells>;
+}
+
+/** 「저장 안 됨」 으로 알린 칸 — 폼 칸 수와 목록(gridId)마다의 칸 수. */
+export interface UnsavedCells {
+  form: number;
+  grids: Map<string, number>;
 }
 
 export function newTurnState(): TurnState {
@@ -198,8 +204,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 결과 끝에 붙이는 알림 — 실패한 코드에도 붙는다(누르기 앞에서 넣은 값). */
   const note: string[] = [];
-  /** 「칸 N개를 바꿨습니다(저장 안 됨)」 줄 — 뒤이은 확인 단추가 저장하면 고쳐 쓴다. */
-  const unsavedFills: { at: number; n: number }[] = [];
+  /** 「칸 N개를 바꿨습니다(저장 안 됨)」 줄 — 뒤이은 확인 단추가 저장하면 고쳐 쓴다. cells 는 폼·목록으로 나눈 칸 수. */
+  const unsavedFills: { at: number; n: number; cells: UnsavedCells }[] = [];
   /** 이 실행의 탭 — 「저장 안 됨」 칸 수를 질문 상태에 남길 때 쓴다. */
   const runTab = deps.targetId();
 
@@ -236,8 +242,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
       deps.onChanges?.(applied);
     }
-    // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다.
-    unsavedFills.push({ at: note.length, n: applied.length });
+    // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
+    const formIds = new Set((session.describe()?.forms ?? []).map((f) => f.gridId));
+    const cells: UnsavedCells = { form: 0, grids: new Map() };
+    for (const c of applied) {
+      if (formIds.has(c.gridId)) cells.form += 1;
+      else cells.grids.set(c.gridId, (cells.grids.get(c.gridId) ?? 0) + 1);
+    }
+    unsavedFills.push({ at: note.length, n: applied.length, cells });
     note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
     if (skipped.length > 0) {
       const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
@@ -509,11 +521,29 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && saved) {
           session.markClean(at);
-          // 앞 실행에서 「저장 안 됨」 으로 알린 칸 — 저장 뒤 고친 폼이 남지 않았으면 이 저장이 저장했다(Haiku-2 #1).
-          const before = deps.turn.unsaved.get(tab) ?? 0;
-          if (before > 0 && !session.touched()) {
-            note.push(`앞서 「저장 안 됨」 으로 알린 칸 ${before}개도 [${button.label}] 이 저장했습니다.`);
-            deps.turn.unsaved.delete(tab);
+          // 앞 실행에서 「저장 안 됨」 으로 알린 칸(Haiku-2 #1). 폼 칸은 저장 뒤 고친 폼이 남지 않았을 때,
+          // 목록 칸은 그 목록에 저장 전 변경이 없다고 읽혔을 때만 이 저장이 저장했다고 한다(읽지 못하면 말하지 않는다).
+          const before = deps.turn.unsaved.get(tab);
+          if (before) {
+            let claim = 0;
+            if (before.form > 0 && !session.touched()) {
+              claim += before.form;
+              before.form = 0;
+            }
+            for (const [gridId, n] of [...before.grids]) {
+              let ch: ReturnType<ScreenSession["gridChanges"]> = null;
+              try {
+                ch = session.gridChanges(gridId);
+              } catch {
+                ch = null;
+              }
+              if (ch && ch.inserted + ch.updated + ch.deleted === 0) {
+                claim += n;
+                before.grids.delete(gridId);
+              }
+            }
+            if (claim > 0) note.push(`앞서 「저장 안 됨」 으로 알린 칸 ${claim}개도 [${button.label}] 이 저장했습니다.`);
+            if (before.form === 0 && before.grids.size === 0) deps.turn.unsaved.delete(tab);
           }
         }
         return out;
@@ -578,7 +608,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     ended.abort();
     deps.signal.removeEventListener("abort", stop);
     // 이번 실행에서 「저장 안 됨」 으로 남은 칸 — 같은 질문의 뒤 실행이 저장하면 알린다.
-    const left = unsavedFills.reduce((sum, f) => sum + f.n, 0);
-    if (left > 0) deps.turn.unsaved.set(runTab, (deps.turn.unsaved.get(runTab) ?? 0) + left);
+    if (unsavedFills.length > 0) {
+      const left = deps.turn.unsaved.get(runTab) ?? { form: 0, grids: new Map<string, number>() };
+      for (const f of unsavedFills) {
+        left.form += f.cells.form;
+        for (const [g, n] of f.cells.grids) left.grids.set(g, (left.grids.get(g) ?? 0) + n);
+      }
+      if (left.form > 0 || left.grids.size > 0) deps.turn.unsaved.set(runTab, left);
+    }
   }
 }
