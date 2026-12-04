@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=eedae3fc8cc50a69fc26f76b48a539051a363824ce95e69c52a95f5ad196697a -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e6bcc178df2466e1ead403d593af9d51ab6889c43ffc2f94b4dfb0d4cd16cf57 -->
 # 마루 데이터 (mdm:dmd/dataMng)
 하는 일: 마루 데이터를 찾고 등록하며 이름, 키 패턴, 계층 칸 수를 고칩니다
 아닌 때: 마루 데이터 안의 항목 추가, 고치기, 닫기, CSV 올리기 → 항목 편집(dataItemMng) / 버전으로 관리하는 마루 코드 찾기와 등록 → 마루 코드(codeMng)
