@@ -245,6 +245,22 @@ export function inPlace(el: HTMLElement): boolean {
   return el.closest(CONTAINER) !== null;
 }
 
+/**
+ * 요소를 품은 대화 상자가 지금 열린 창 가운데 몇 번째인가(1부터). 대화 상자 밖이면 0.
+ * 이 수만큼의 창은 열려 있어도 그 요소를 만질 수 있다 — 맨 위 창의 요소면 열린 창 모두.
+ * 겹쳐 뜬 창은 몸통 밑에 나란히 붙으므로 품은 창 수(DOM 안 겹침)가 아니라 열린 순서로 센다.
+ */
+export function dialogLayer(el: Element | null | undefined): number {
+  const box = el?.closest<HTMLElement>(DIALOG);
+  return box ? visibleDialogs().indexOf(box) + 1 : 0;
+}
+
+/** 요소를 품은 대화 상자의 제목(이름이 없으면 「대화 상자」). 대화 상자 밖이면 "". */
+export function dialogTitle(el: Element | null | undefined): string {
+  const box = el?.closest<HTMLElement>(DIALOG);
+  return box ? boxTitle(box) : "";
+}
+
 /** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 자리 밖이거나 제목이 없으면 "". */
 export function placeTitle(el: HTMLElement): string {
   const box = el.closest<HTMLElement>(CONTAINER);

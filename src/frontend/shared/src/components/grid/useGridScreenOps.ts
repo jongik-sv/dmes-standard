@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, type RefObject 
 import type { AgGridReact } from "ag-grid-react";
 import type { CellValueChangedEvent, Column, ColumnState, GridApi, IRowNode } from "ag-grid-community";
 import { useTabPage } from "../../portal-shell/tab-page-context";
+import { dialogLayer, dialogTitle } from "../../screen-ops/auto-form";
 import { screenOpsKey } from "../../screen-ops/hooks";
 import { placeRows } from "../../screen-ops/row-order";
 import { sameCellValue } from "../../screen-ops/session";
@@ -104,7 +105,8 @@ function optionsOf(c: GridColumn): ScreenColumn["options"] {
 }
 
 /**
- * AgDataGrid 를 화면 조작 등록소(screen-ops)에 올린다. 포털 탭 밖과 대화 상자 안은 올리지 않는다. 상태·구독이 없어 렌더를 일으키지 않는다.
+ * AgDataGrid 를 화면 조작 등록소(screen-ops)에 올린다. 포털 탭 밖과 모달이 아닌 대화 상자(펼친 목록 등) 안은 올리지 않는다. 상태·구독이 없어 렌더를 일으키지 않는다.
+ * 모달 창(공통 Modal) 안 목록은 창이 열린 동안 올라온다 — `layers()`·`place()` 로 그 창을 알린다. 창이 열린 동안 뒤 화면 목록은 고칠 수 없다(session 이 막는다).
  * 행은 지금 보이는 것(그리드 필터 적용, 고정 행 제외)만 낸다. 값 넣기는 `acceptValues()` 이고 보이는 행·보이는 열·편집 가능한 칸일 때만
  * `setDataValue` 로 한다 — 사용자가 칸을 고친 것과 같은 `cellValueChanged` 경로가 그대로 돈다.
  * 돌려주는 함수는 칸이 바뀔 때마다 부른다(저장 전에 고친 칸을 세려고 처음 값을 적는다).
@@ -143,7 +145,8 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
   }, []);
 
   useEffect(() => {
-    if (!key || containerRef.current?.closest('[role="dialog"]')) return undefined;
+    const dialog = containerRef.current?.closest('[role="dialog"]');
+    if (!key || (dialog && dialog.getAttribute("aria-modal") !== "true")) return undefined;
     const api = (): GridApi | null => {
       const a = gridRef.current?.api;
       return a && !a.isDestroyed() ? a : null;
@@ -202,6 +205,8 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
     };
     const handle: ScreenGridHandle = {
       el: () => containerRef.current,
+      layers: () => dialogLayer(containerRef.current),
+      place: () => dialogTitle(containerRef.current),
       get menu() {
         return optsRef.current.getControls() ? menu : undefined;
       },

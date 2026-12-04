@@ -139,6 +139,10 @@ export interface ScreenGridHandle {
   form?: ScreenFormOps;
   /** 그리드 요소. 놓인 GridPanel 의 [행추가] 단추를 찾을 때 쓴다. */
   el?(): HTMLElement | null;
+  /** 값을 넣거나 행을 고를 때 열려 있어도 되는 대화 상자 수 — 대화 상자 안 목록이면 그 창까지. 없거나 0 이면 화면 목록이다. 입력 폼은 form.layers 를 쓴다. */
+  layers?(): number;
+  /** 목록이 놓인 대화 상자의 제목. 대화 상자 밖이면 "". */
+  place?(): string;
 }
 
 /** 그리드 설정 메뉴·오른쪽 클릭 메뉴에 있는 일. */
@@ -259,6 +263,8 @@ export interface ScreenGridDescription {
   rowKey: string;
   rowCount: number;
   columns: ScreenColumn[];
+  /** 대화 상자 안 목록이면 그 창의 제목. 창이 열린 동안 뒤 화면 목록은 canFill 이 false 다. */
+  place?: string;
   /** 값을 넣을 수 있는 그리드인가. */
   canFill: boolean;
   /** 행 순서를 바꿀 수 있는 그리드인가(moveRows). */
