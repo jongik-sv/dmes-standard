@@ -148,13 +148,15 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
 /** 마지막 호출 앞 도구 결과에 붙이는 말. */
 const LAST_STEP_NOTE = `[알림] 다음이 이 질문의 마지막 AI 호출입니다(최대 ${MAX_STEPS}번). 도구를 부르지 말고, 여기까지 한 일과 못 한 일을 사용자에게 답하세요.`;
 
-/** 상한에 걸렸을 때의 답 — 한 일(화면에 한 일 기록)과 못 한 일. AI 가 마지막에 쓴 글이 있으면 하려던 일로 싣는다. */
+/** 상한에 걸렸을 때의 답 — 한 일(화면에 한 일 기록)과 못 한 일. AI 가 마지막에 쓴 글이 있으면 「실행 안 됨」 을 붙여 싣는다. */
 function limitAnswer(done: readonly string[], aiText: string): string {
   const next = aiText.replace(/\s+/g, " ").trim();
   return [
     `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있어 여기서 멈췄습니다.`,
     `여기까지 한 일: ${done.length > 0 ? done.join(" · ") : "기록된 화면 조작 없음"}`,
-    `못 한 일: 질문의 나머지는 하지 못했습니다.${next ? ` AI 가 다음에 하려던 일: ${next}` : ""} 이어서 할 일을 다시 말씀해 주세요.`,
+    "못 한 일: 질문의 나머지는 하지 못했습니다. 이어서 할 일을 다시 말씀해 주세요.",
+    // AI 가 마지막에 쓴 글은 확인되지 않은 말이다 — 실행하지 않았다고 밝혀 따로 싣는다(fix1 Z5).
+    ...(next ? [`AI 의 마지막 글(실행 안 됨): ${next}`] : []),
   ].join("\n");
 }
 
