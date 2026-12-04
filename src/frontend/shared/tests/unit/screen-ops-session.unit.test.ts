@@ -429,7 +429,7 @@ describe("rows·fillCell", () => {
     const roles = panel("grid-panel");
     const dialog = panel("content-panel");
     const btn = (at: HTMLElement) => at.appendChild(document.createElement("button"));
-    expect(() => s.session.markClean({ el: btn(detail), place: "" })).not.toThrow();
+    expect(() => s.session.markClean({ el: btn(detail), place: "", label: "저장" })).not.toThrow();
     let cleaned: string[] = [];
     const form = (id: string, title: string, box: HTMLElement | null, opts: { dialog?: boolean; mark?: boolean } = {}): ScreenGridHandle => ({
       ...s.grid,
@@ -444,27 +444,30 @@ describe("rows·fillCell", () => {
       ...s.getEntry(),
       grids: new Map([["main", s.grid], ["a", form("a", "상세 정보", detail)], ["b", form("b", "보유 역할그룹", roles)], ["c", form("c", "비밀번호", dialog, { dialog: true })], ["d", form("d", "입력", null)], ["e", form("e", "상세 정보", detail, { mark: false })]]),
     });
+    // 저장 단추가 아니면 같은 자리라도 지우지 않는다([역할그룹등록] 같은).
+    s.session.markClean({ el: btn(detail), place: "상세 정보", label: "역할그룹등록" });
+    expect(cleaned).toEqual([]);
     // 단추를 품은 자리의 폼만.
-    s.session.markClean({ el: btn(detail), place: "상세 정보" });
+    s.session.markClean({ el: btn(detail), place: "상세 정보", label: "저장" });
     expect(cleaned).toEqual(["a"]);
-    // 다른 자리의 단추([역할그룹등록] 같은)는 상세 폼을 건드리지 않는다.
+    // 다른 자리의 단추는 상세 폼을 건드리지 않는다.
     cleaned = [];
-    s.session.markClean({ el: btn(roles), place: "보유 역할그룹" });
+    s.session.markClean({ el: btn(roles), place: "보유 역할그룹", label: "역할 저장" });
     expect(cleaned).toEqual(["b"]);
     // 단추가 사라졌으면 자리 제목이 같은 폼만.
     cleaned = [];
-    s.session.markClean({ el: null, place: "비밀번호" });
+    s.session.markClean({ el: null, place: "비밀번호", label: "팀 표준 저장" });
     expect(cleaned).toEqual(["c"]);
     // 화면 위 도구 막대(어느 자리에도 없는 단추)는 대화 상자가 아닌 폼 전부.
     cleaned = [];
-    s.session.markClean({ el: page.appendChild(document.createElement("button")), place: "" });
+    s.session.markClean({ el: page.appendChild(document.createElement("button")), place: "", label: "저장" });
     expect(cleaned).toEqual(["a", "b", "d"]);
     // 자리도 제목도 없으면 아무것도 안 지운다.
     cleaned = [];
-    s.session.markClean({ el: null, place: "" });
+    s.session.markClean({ el: null, place: "", label: "저장" });
     expect(cleaned).toEqual([]);
     s.setEntry(null);
-    expect(() => s.session.markClean({ el: null, place: "" })).not.toThrow();
+    expect(() => s.session.markClean({ el: null, place: "", label: "저장" })).not.toThrow();
     page.remove();
   });
 

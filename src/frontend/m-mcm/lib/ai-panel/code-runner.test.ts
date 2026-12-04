@@ -33,7 +33,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => touched,
     // 고친 폼은 「컬럼 상세」 자리에 있다 — 그 자리의 단추만 폼을 깨끗하게 한다(자리 판정은 shared 세션 몫).
-    markClean: vi.fn((b: { el: HTMLElement | null; place: string }) => void (b.place === "컬럼 상세" && (touched = false))),
+    markClean: vi.fn((b: { el: HTMLElement | null; place: string; label: string }) => void (b.place === "컬럼 상세" && b.label.includes("저장") && (touched = false))),
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
     searchMenu: vi.fn(async () => ({ opened: true })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
@@ -241,9 +241,20 @@ describe("runScreenCode", () => {
     }, { touched: true, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "보유 역할그룹")] });
     h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "info", text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] }));
     await runScreenCode("x", h.deps);
-    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "보유 역할그룹" });
+    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "보유 역할그룹", label: "역할그룹등록" });
     expect(h.deps.confirm).toHaveBeenCalledTimes(2);
     expect(h.deps.confirm).toHaveBeenLastCalledWith(expect.stringContaining("입력 폼에 저장하지 않은 값"), expect.anything());
+  });
+
+  it("same_place_non_save_keeps_touched: 같은 자리라도 이름에 「저장」이 없는 단추는 폼을 깨끗하게 하지 않는다", async () => {
+    const h = harness(async (call) => {
+      await call("press", ["역할그룹등록"]);
+      return call("openRow", ["main", "2"]);
+    }, { touched: true, buttons: [button("저장", "confirm", "컬럼 상세"), button("역할그룹등록", "confirm", "컬럼 상세")] });
+    h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "info", text: "역할그룹이 1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] }));
+    await runScreenCode("x", h.deps);
+    expect(h.session.markClean).toHaveBeenCalledWith({ el: null, place: "컬럼 상세", label: "역할그룹등록" });
+    expect(h.deps.confirm).toHaveBeenCalledTimes(2);
   });
 
   it("saved_text_negative: 저장하지 못했다는 글은 성공으로 보지 않는다", () => {

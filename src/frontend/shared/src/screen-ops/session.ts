@@ -118,10 +118,11 @@ export interface ScreenSession {
   touched(): boolean;
   /**
    * 누른 단추의 저장이 끝났다 — 그 단추에 묶인 입력 폼만 깨끗함으로 본다. 그 뒤 다시 고치면 touched 가 다시 참이 된다.
+   * 단추 이름에 「저장」이 있어야 한다([역할그룹등록]·[비밀번호 초기화]는 지우지 않는다).
    * 묶인 폼 = 단추를 품은 자리의 폼, 자리 제목이 place 와 같은 폼. 화면 위 도구 막대 단추면 대화 상자가 아닌 폼 전부.
    * el 은 누르기 전에 잡아 둔 단추 요소(누른 뒤 사라질 수 있다).
    */
-  markClean(button: { el: HTMLElement | null; place: string }): void;
+  markClean(button: { el: HTMLElement | null; place: string; label: string }): void;
   /** 트리의 모든 노드(접힌 노드 아래도 포함). */
   tree(treeId: unknown): ScreenTreeNode[];
   /** 트리 노드를 누른다. 바뀐 목록 건수와 폼의 행 키를 준다(openRow 와 같다). */
@@ -583,7 +584,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     touched: () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.form?.touched?.()),
 
-    markClean({ el, place }) {
+    markClean({ el, place, label }) {
+      if (!label.includes("저장")) return;
       const page = el !== null && el.isConnected && !inPlace(el);
       for (const g of getEntry()?.grids.values() ?? []) {
         const f = g.form;

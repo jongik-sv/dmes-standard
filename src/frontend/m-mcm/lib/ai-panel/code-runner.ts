@@ -380,13 +380,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
-        const at = { el: button.el(), place: button.place };
+        const at = { el: button.el(), place: button.place, label: button.label };
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때만이다.
         const out = await session.pressButton(button, { confirmed, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
-        // 그 단추에 묶인 폼만이다 — 다른 자리의 단추([역할그룹등록] 등)가 성공해도 상세 폼에 고친 값은 그대로 남는다.
+        // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && pressSaved(out.messages)) session.markClean(at);
         return out;
       }

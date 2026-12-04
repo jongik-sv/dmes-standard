@@ -155,12 +155,15 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     // 다른 자리의 단추는 이 폼을 건드리지 않는다.
     const other = document.body.appendChild(document.createElement("div"));
     other.className = "grid-panel";
-    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록" });
+    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록", label: "저장" });
     expect(s.touched()).toBe(true);
     other.remove();
-    // 화면 위 도구 막대의 [등록]은 이 폼의 저장이다.
-    const save = s.findButton("등록");
-    s.markClean({ el: save.el(), place: save.place });
+    // 화면 위 도구 막대 단추라도 이름에 「저장」이 없으면 지우지 않는다.
+    const reg = s.findButton("등록");
+    s.markClean({ el: reg.el(), place: reg.place, label: reg.label });
+    expect(s.touched()).toBe(true);
+    // 같은 자리의 [저장]은 이 폼의 저장이다.
+    s.markClean({ el: reg.el(), place: reg.place, label: "저장" });
     expect(s.touched()).toBe(false);
     expect(s.describe()?.forms[0].edited).toBeUndefined();
     s.fillCell("form", key, "메모", "다시");
