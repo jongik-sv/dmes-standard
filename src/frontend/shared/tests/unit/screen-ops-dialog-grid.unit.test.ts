@@ -75,7 +75,7 @@ function Screen({ onSave = () => {} }: { onSave?: (rows: Row[]) => void }) {
     null,
     h(
       GridPanel,
-      { title: "메뉴 목록" } as never,
+      { title: "메뉴 목록", showAddButton: true, data: page, columns: [{ key: "name", header: "이름" }, { key: "memo", header: "메모", editable: true }], rowKey: "id", onDataChange: (next: Row[]) => setPage(next) } as never,
       h(AgDataGrid, {
         columns: [{ key: "name", header: "이름" }, { key: "memo", header: "메모", editable: true }],
         data: page,
@@ -197,6 +197,69 @@ describe("창이 열린 동안 막힘 글", () => {
   });
 });
 
+describe("창 뒤 화면 목록 막힘 — 나머지 조작", () => {
+  it("행 누르기·행추가·정렬·되돌리기도 창이 열린 동안 막힌다", async () => {
+    await render(h(Screen));
+    // 창을 열기 전에 뒤 목록에 값을 하나 넣어 둔다(되돌리기 대상).
+    const before = session();
+    before.fillCell("main", 1, "memo", "x");
+    let c!: ReturnType<typeof before.commit>;
+    await act(async () => void (c = before.commit()));
+    expect(c.applied).toHaveLength(1);
+    await openDialog();
+    const s = session();
+    await expect(during(() => s.openRow("main", "1"))).rejects.toThrow("대화 상자가 열려 있습니다");
+    await expect(during(() => s.addRow("main"))).rejects.toThrow("대화 상자가 열려 있습니다");
+    await expect(during(() => s.sort("main", [{ column: "memo", dir: "asc" }]))).rejects.toThrow("대화 상자가 열려 있습니다");
+    let u!: ReturnType<typeof s.undo>;
+    await act(async () => void (u = s.undo(c.applied)));
+    expect(u).toMatchObject({ undone: 0, left: c.applied });
+    expect((await s.rows("main")).rows[0]).toMatchObject({ memo: "x" });
+  }, 20_000);
+
+  it("겹쳐 뜬 두 창 — 아래 창의 목록은 막히고 위 창의 목록은 된다", async () => {
+    const fields = (n: string) => [{ rid: `${n}1`, MENU_NM: `${n} 하나` }];
+    function DialogGrid({ id, rows }: { id: string; rows: Row[] }) {
+      const [data, setData] = useState(rows);
+      return h(AgDataGrid, {
+        gridId: id,
+        columns: FIELD_COLUMNS,
+        data,
+        rowKey: "rid",
+        height: "auto",
+        selectable: true,
+        onCellValueChanged: (e: { rowKey: string | number; field: string; newValue: unknown }) => setData((p) => p.map((r) => (r.rid === e.rowKey ? { ...r, [e.field]: e.newValue } : r))),
+      } as never);
+    }
+    function Stacked() {
+      const [a, setA] = useState(false);
+      const [b, setB] = useState(false);
+      return h(
+        "div",
+        null,
+        h(Button, { onClick: () => setA(true) }, "아래 창"),
+        h(Modal, { open: a, title: "아래", onClose: () => setA(false) } as never, h(DialogGrid, { id: "lower", rows: fields("아래") }), h(Button, { onClick: () => setB(true) }, "위 창")),
+        h(Modal, { open: b, title: "위", onClose: () => setB(false) } as never, h(DialogGrid, { id: "upper", rows: fields("위") })),
+      );
+    }
+    await render(h(Stacked));
+    await during(() => session().pressButton(session().findButton("아래 창"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    await during(() => session().pressButton(session().findButton("위 창"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    const s = session();
+    expect(gridOf("lower")).toMatchObject({ place: "아래", canFill: false });
+    expect(gridOf("upper")).toMatchObject({ place: "위", canFill: true });
+    expect(() => s.fillCell("lower", "아래1", "MENU_NM", "x")).toThrow("대화 상자가 열려 있습니다");
+    await expect(during(() => s.checkRows("lower", ["아래1"], true))).rejects.toThrow("대화 상자가 열려 있습니다");
+    s.fillCell("upper", "위1", "MENU_NM", "고침");
+    let c!: ReturnType<typeof s.commit>;
+    await act(async () => void (c = s.commit()));
+    expect(c.skipped).toEqual([]);
+    expect(await during(() => s.checkRows("upper", ["위1"], true))).toMatchObject({ checked: ["위1"] });
+  }, 20_000);
+});
+
 describe("창 위에 뜬 알림 창(MessageModal)", () => {
   // 브라우저처럼 알림 창을 늘 위에 둔다(modal.css). happy-dom 은 CSS 파일을 읽지 않아 같은 규칙을 넣는다.
   let style: HTMLStyleElement;
@@ -223,7 +286,7 @@ describe("창 위에 뜬 알림 창(MessageModal)", () => {
     await settle(400);
     const s = session();
     expect(() => s.findButton("저장")).toThrow("대화 상자가 열려 있습니다");
-    expect(() => s.findButton("행추가")).toThrow("대화 상자가 열려 있습니다");
+    await expect(during(() => s.addRow("modal-field"))).rejects.toThrow("대화 상자가 열려 있습니다");
     expect(gridOf("modal-field")).toMatchObject({ canFill: false });
     expect(() => s.fillCell("modal-field", "f1", "MENU_NM", "x")).toThrow("대화 상자가 열려 있습니다");
     await expect(during(() => s.checkRows("modal-field", ["f1"], true))).rejects.toThrow("대화 상자가 열려 있습니다");
