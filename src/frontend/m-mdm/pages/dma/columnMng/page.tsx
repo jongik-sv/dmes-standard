@@ -185,6 +185,7 @@ export default function ColumnMngPage() {
           refKind: c.refKind ?? "",
           refTarget: c.refTarget ?? "",
           refCateId: c.refCateId ?? "",
+          refCodePending: c.refCodePending === true,
           usageNote: c.usageNote ?? "",
           },
           systemRows: (result.systems ?? []).map((s, i) => ({
@@ -279,6 +280,9 @@ export default function ColumnMngPage() {
 
   const canSave = canDoButton(rbac, SCREEN_ID, "save");
   const canCompare = canDoButton(rbac, SCREEN_ID, "compare");
+  // D-168 — 상세의 [+ 새 도메인]·[+ 새 마루 코드]는 각 팝업 OBJECT × 동작 권한이다
+  const canNewDomain = canDoButton(rbac, "domainRegPop", "reg");
+  const canNewCode = canDoButton(rbac, "codeRegPop", "reg") || canDoButton(rbac, "codeRegPop", "confirm");
 
   return (
     <MdmPageLayout
@@ -396,7 +400,13 @@ export default function ColumnMngPage() {
             />
           </ContentPanel>
 
-          <ColumnDetailForm ref={detailRef} systems={systems} confirm={askConfirm} />
+          <ColumnDetailForm
+            ref={detailRef}
+            systems={systems}
+            confirm={askConfirm}
+            canNewDomain={canNewDomain}
+            canNewCode={canNewCode}
+          />
         </ContentBody>
       </ContentBody>
 
