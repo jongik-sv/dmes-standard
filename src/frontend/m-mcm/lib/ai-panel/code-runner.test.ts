@@ -1668,6 +1668,38 @@ describe("단추 누르기", () => {
     expect(r.done).toBe("칸 1개 넣음(저장 안 됨) · [역할그룹등록] 누름");
   });
 
+  it("in_run_save_other_form_touched: 창 [저장 실행] 이 저장에 성공하면 창 칸은 저장됐다고 한다 — 다른 폼이 고친 채여도(13h H3c, #35b)", async () => {
+    const page = { gridId: "form", title: "팀 표준 역할 그룹", key: "입력", canNew: false, edited: true, fields: [{ key: "pick", label: "그룹 고르기", editable: true, value: "G1", type: "select" }] };
+    const dialog = { gridId: "dialog", title: "팀 표준 저장", key: "입력", canNew: false, fields: [{ key: "사유", label: "사유", editable: true, value: "", type: "text" }] };
+    let open = true;
+    const h = harness(
+      async (call) => {
+        await call("fillCell", ["dialog", "입력", "사유", "시험 사유 적기"]);
+        return call("press", ["저장 실행"]);
+      },
+      { touched: true, buttons: [button("저장 실행", "confirm", "팀 표준 저장")] },
+    );
+    h.session.describe.mockImplementation(() => ({ ...detail, forms: open ? [page, { ...dialog, edited: h.log.some((x) => x.startsWith("commit")) }] : [page] }));
+    const toDialog = (x: ReturnType<typeof harness>) => {
+      const commit = x.session.commit.getMockImplementation();
+      x.session.commit.mockImplementation(() => {
+        const out = commit?.() ?? { applied: [], skipped: [] };
+        return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "dialog", rowKey: "입력", column: "사유" })) };
+      });
+    };
+    toDialog(h);
+    h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), (open = false), { pressed: true, messages: [{ type: "success", text: "1건 저장" }], waited: 30, forms: [], grids: [] }));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("칸 1개를 넣었습니다. 그 뒤 [저장 실행] 이 저장했습니다.");
+    expect(r.done).toBe("칸 1개 넣음(저장됨) · [저장 실행] 누름");
+    // 저장 뒤에도 그 창이 남아 고친 채면 저장됐다고 하지 않는다.
+    const keep = harness(async (call) => (await call("fillCell", ["dialog", "입력", "사유", "시험 사유 적기"]), call("press", ["저장 실행"])), { touched: true, buttons: [button("저장 실행", "confirm", "팀 표준 저장")] });
+    keep.session.describe.mockImplementation(() => ({ ...detail, forms: [page, { ...dialog, edited: true }] }));
+    toDialog(keep);
+    const r2 = await runScreenCode("x", keep.deps);
+    expect(r2.done).toBe("칸 1개 넣음(저장 안 됨) · [저장 실행] 누름");
+  });
+
   it("in_run_save_grid_dirty: [저장] 뒤에도 그 목록에 저장 전 변경이 남으면 목록 칸은 저장됐다고 하지 않는다(fix2)", async () => {
     const h = harness(
       async (call) => {

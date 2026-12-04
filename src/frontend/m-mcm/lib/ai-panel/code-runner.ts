@@ -123,9 +123,9 @@ export interface TurnState {
   unsaved: Map<string, UnsavedCells>;
 }
 
-/** 「저장 안 됨」 으로 알린 칸 — 폼 칸 수와 목록(gridId)마다의 칸 수. */
+/** 「저장 안 됨」 으로 알린 칸 — 폼(gridId)마다와 목록(gridId)마다의 칸 수. 저장됐는지는 묶음마다 따로 본다(13h H3c). */
 export interface UnsavedCells {
-  form: number;
+  forms: Map<string, number>;
   grids: Map<string, number>;
 }
 
@@ -330,10 +330,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
     const formIds = new Set(described.map((f) => f.gridId));
-    const cells: UnsavedCells = { form: 0, grids: new Map() };
+    const cells: UnsavedCells = { forms: new Map(), grids: new Map() };
     for (const c of applied) {
-      if (formIds.has(c.gridId)) cells.form += 1;
-      else cells.grids.set(c.gridId, (cells.grids.get(c.gridId) ?? 0) + 1);
+      const group = formIds.has(c.gridId) ? cells.forms : cells.grids;
+      group.set(c.gridId, (group.get(c.gridId) ?? 0) + 1);
     }
     unsavedFills.push({ at: note.length, n: applied.length, cells });
     note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
@@ -715,6 +715,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
+        // 단추에 묶인 폼 — 단추를 품은 자리의 폼과 자리 제목이 같은 폼. 저장 뒤 사라진 폼은 이 폼일 때만 저장됐다고 한다(13h H3c).
+        const bound = confirmed ? new Set([...session.formsAround(at.el), ...(at.place ? (session.describe()?.forms ?? []).filter((f) => f.title === at.place).map((f) => f.gridId) : [])]) : new Set<string>();
         // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.
         const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
@@ -738,7 +740,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         if (confirmed && saved && button.label.includes("저장")) rememberSaved(at);
         if (saved && confirmed) {
           // 이 실행에서 넣은 칸 — 확인된 것만 저장됐다고 고쳐 쓴다. 나머지는 「저장 안 됨」 그대로(fix2).
-          const claim = savedClaim(button.label);
+          const claim = savedClaim(button.label, bound);
           for (let i = unsavedFills.length - 1; i >= 0; i -= 1) {
             const f = unsavedFills[i];
             const got = claim(f.cells);
@@ -768,9 +770,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 앞 실행에서 「저장 안 됨」 으로 알린 칸(Haiku-2 #1) — 이 실행의 칸과 같은 규칙으로 확인된 것만 말한다.
           const before = deps.turn.unsaved.get(tab);
           if (before) {
-            const got = savedClaim(button.label)(before);
+            const got = savedClaim(button.label, bound)(before);
             if (got > 0) note.push(`앞서 「저장 안 됨」 으로 알린 칸 ${got}개도 [${button.label}] 이 저장했습니다.`);
-            if (before.form === 0 && before.grids.size === 0) deps.turn.unsaved.delete(tab);
+            if (before.forms.size === 0 && before.grids.size === 0) deps.turn.unsaved.delete(tab);
           }
         }
         return out;
@@ -796,12 +798,18 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 확인받은 단추가 성공한 뒤 「저장됐다」 고 말해도 되는 칸을 떼어 내고 그 수를 돌려준다(남은 칸은 cells 에 남는다).
-   * 이름에 「저장」 이 든 단추만(markClean 과 같은 규칙). 폼 칸은 누른 뒤 고친 폼이 남지 않았을 때,
+   * 이름에 「저장」 이 든 단추만(markClean 과 같은 규칙). 폼 칸은 그 폼이 누른 뒤 고친 것이 없을 때(사라졌으면 단추에 묶인 폼일 때),
    * 목록 칸은 그 목록에 저장 전 변경이 없다고 읽혔을 때만이다(읽지 못하면 말하지 않는다).
    */
-  const savedClaim = (label: string) => {
+  const savedClaim = (label: string, bound: ReadonlySet<string>) => {
     if (!label.includes("저장")) return () => 0;
-    const formClean = !session.touched();
+    // 폼은 묶음마다 본다 — 다른 폼이 고친 채라고 이 폼 칸을 「저장 안 됨」 이라 하지 않는다(13h H3c, #35b).
+    // 남은 폼은 고친 것이 없을 때, 사라진 폼(닫힌 창)은 누른 단추에 묶인 폼일 때만 저장됐다고 한다.
+    const forms = session.describe()?.forms ?? [];
+    const formClean = (gridId: string) => {
+      const f = forms.find((x) => x.gridId === gridId);
+      return f ? !f.edited : bound.has(gridId);
+    };
     const gridClean = (gridId: string) => {
       try {
         const ch = session.gridChanges(gridId);
@@ -812,9 +820,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     };
     return (cells: UnsavedCells): number => {
       let got = 0;
-      if (cells.form > 0 && formClean) {
-        got += cells.form;
-        cells.form = 0;
+      for (const [gridId, n] of [...cells.forms]) {
+        if (!formClean(gridId)) continue;
+        got += n;
+        cells.forms.delete(gridId);
       }
       for (const [gridId, n] of [...cells.grids]) {
         if (!gridClean(gridId)) continue;
@@ -890,12 +899,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     deps.signal.removeEventListener("abort", stop);
     // 이번 실행에서 「저장 안 됨」 으로 남은 칸 — 같은 질문의 뒤 실행이 저장하면 알린다.
     if (unsavedFills.length > 0) {
-      const left = deps.turn.unsaved.get(runTab) ?? { form: 0, grids: new Map<string, number>() };
+      const left = deps.turn.unsaved.get(runTab) ?? { forms: new Map<string, number>(), grids: new Map<string, number>() };
       for (const f of unsavedFills) {
-        left.form += f.cells.form;
+        for (const [g, n] of f.cells.forms) left.forms.set(g, (left.forms.get(g) ?? 0) + n);
         for (const [g, n] of f.cells.grids) left.grids.set(g, (left.grids.get(g) ?? 0) + n);
       }
-      if (left.form > 0 || left.grids.size > 0) deps.turn.unsaved.set(runTab, left);
+      if (left.forms.size > 0 || left.grids.size > 0) deps.turn.unsaved.set(runTab, left);
     }
   }
 }
