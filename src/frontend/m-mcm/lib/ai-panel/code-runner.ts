@@ -77,12 +77,16 @@ const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니�
 export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
   const key = rowKeyOf(g, r);
   if (!g.rowKey.startsWith("__") && r.__key === undefined) return key;
+  // 숫자뿐인 값(순서 등)은 글 값이 없을 때만 쓴다 — 숨은 키(r-25-a)보다는 읽을 수 있다(13g fix 3).
+  let numeric = "";
   for (const c of g.columns) {
     if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
     const v = cardValue(r[c.key], c.options);
-    if (v && !NUMBER_ONLY.test(v)) return v;
+    if (!v) continue;
+    if (!NUMBER_ONLY.test(v)) return v;
+    numeric ||= v;
   }
-  return key;
+  return numeric || key;
 }
 
 /** 질문 하나 동안 이어지는 것. */

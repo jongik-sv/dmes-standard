@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import { runInSandbox, type SandboxChannel } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenAction, ScreenCellChange, ScreenDescription, ScreenEntry, ScreenGridChanges, ScreenPressResult, ScreenSession } from "@dk-oasis/shared/screen-ops";
-import { newTurnState, pressSaved, runScreenCode, type CodeRunnerDeps } from "./code-runner";
+import { newTurnState, pressSaved, rowName, runScreenCode, type CodeRunnerDeps } from "./code-runner";
 
 type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
@@ -1689,5 +1689,18 @@ describe("단추 누르기", () => {
     const r = await runScreenCode("x", h.deps);
     expect(h.session.pressButton).toHaveBeenCalledTimes(5);
     expect(r).toMatchObject({ error: true, content: expect.stringContaining("screen.press 을 5번 넘게 불렀습니다") });
+  });
+});
+
+describe("rowName", () => {
+  const g = (columns: { key: string; label: string; editable: boolean; hidden?: boolean }[]) =>
+    ({ gridId: "g", title: "목록", rowKey: "__rowId", rowCount: 1, columns, canFill: true, canReorder: true }) as ScreenDescription["grids"][number];
+  it("numeric_only_falls_back: 보이는 글 열이 모두 숫자면 숨은 키가 아니라 첫 숫자 값으로 부른다(13g fix 3)", () => {
+    const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "LVL", label: "단계", editable: false }]);
+    expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", LVL: "2" })).toBe("00000010");
+  });
+  it("text_wins_over_number: 글 열이 있으면 숫자 값보다 글을 쓴다", () => {
+    const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "ID", label: "메뉴 ID", editable: false }]);
+    expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", ID: "cacheMng" })).toBe("cacheMng");
   });
 });
