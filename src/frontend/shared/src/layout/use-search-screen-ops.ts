@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type RefObject } from "react";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import { screenOpsKey } from "../screen-ops/hooks";
+import { useScreenFillOff } from "../screen-ops/ScreenFillOff";
 import { screenOpsStore } from "../screen-ops/store";
 import type { ScreenSearchHandle, ScreenSearchMenu } from "../screen-ops/types";
 import type { SearchDefaultsAreaApi, SearchDefaultsFieldInfo } from "./search-defaults/area";
@@ -34,7 +35,7 @@ function customSettable(f: SearchDefaultsFieldInfo): boolean {
   return inputs.filter((i) => !i.readOnly && !isOff(i)).length === 1;
 }
 
-/** SearchArea 를 화면 조작 등록소(screen-ops)에 올린다. 포털 탭 밖과 대화 상자 안은 올리지 않는다. 렌더를 일으키지 않는다. */
+/** SearchArea 를 화면 조작 등록소(screen-ops)에 올린다. 포털 탭 밖·대화 상자 안·ScreenFillOff 안은 올리지 않는다(그 안의 칸도). 렌더를 일으키지 않는다. */
 export function useSearchScreenOps(opts: {
   api: SearchDefaultsAreaApi;
   onSearch?: () => unknown;
@@ -45,7 +46,9 @@ export function useSearchScreenOps(opts: {
   const { api, rootRef, menuRef } = opts;
   const { tabId, pageId } = useTabPage();
   const owner = useId();
-  const key = screenOpsKey(tabId, pageId);
+  // ScreenFillOff 안의 조회 영역은 올리지 않는다.
+  const off = useScreenFillOff();
+  const key = off ? "" : screenOpsKey(tabId, pageId);
   const onSearchRef = useRef(opts.onSearch);
   onSearchRef.current = opts.onSearch;
 
@@ -54,7 +57,7 @@ export function useSearchScreenOps(opts: {
     const handle: ScreenSearchHandle = {
       fields() {
         const values = api.readValues();
-        return api.listFields().map((f) => ({
+        return api.listFields().filter((f) => !f.fillOff).map((f) => ({
           key: f.storageKey,
           // 기간 끝 칸의 이름은 "~" 뿐이라 뜻을 풀어 준다.
           label: f.label === "~" ? "(앞 칸의) 끝" : f.label,
