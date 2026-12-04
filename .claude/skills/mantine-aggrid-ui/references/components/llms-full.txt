@@ -4317,7 +4317,9 @@ if (rows) setRows(rows);
 
 `showMessage` 와 `ErrorModal` 은 띄운 글을 화면 메시지 버스(`screenMessages`, `src/frontend/shared/src/screen-ops/message-bus.ts`)에 남긴다. 토스트도 남긴다. AI 채팅창은 단추를 누른 뒤 이 글을 읽어 결과를 안다.
 사람이 채팅의 확인 카드에서 [확인] 한 누름이면 버스가 첫 확인 창(`alertType: "confirm"`) 하나에만 대신 답한다. 이때 창은 뜨지 않고, 사람이 누를 때처럼 화면 처리 함수가 끝난 다음 차례에 `onConfirm` 이 불린다. 답하는 조건은 셋이다: 누른 뒤 10초 안, 같은 탭(`stillValid`), 한 번만. 그 밖의 확인 창은 평소처럼 떠서 사람이 누른다.
-AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 온 `info`·`success` 모달은 토스트로 뜬다. 사람이 결과를 읽게 6초 뒤 닫힌다(`toastDuration` 을 주면 그 값). 모달이 화면을 덮어 AI 의 다음 단계를 막지 않게 한다. 글은 사람에게 그대로 보이고 AI 는 버스로 받는다. `callback` 은 모달을 닫은 것처럼 다음 차례에 불린다. `error`·`warning`·`confirm` 은 그대로 모달이다.
+AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 온 `info`·`success`·`warning`·`error` 모달은 알림(토스트)으로 뜬다. `info`·`success` 는 6초, `warning` 은 8초 뒤 닫힌다(`toastDuration` 을 주면 그 값). `error` 는 사람이 닫을 때까지 남는다. 모달이 화면을 덮어 AI 의 다음 단계를 막지 않게 한다. 글은 사람에게 그대로 보이고 AI 는 버스로 받아 그대로 알린다. `callback` 은 모달을 닫은 것처럼 다음 차례에 불린다. `confirm` 은 그대로 모달이다(확인받은 첫 창만 대신 답하고, 버리는 경고는 사람이 답한다).
+
+`ErrorModal` 도 같다. 누르는 중 새 글이 오면 모달을 열지 않고 닫을 때까지 남는 오류 알림을 띄운 뒤 사람이 [확인] 을 누른 것처럼 `onClose` 를 부른다. 그래서 화면의 오류 상태가 비워져 누르기가 끝난 뒤 모달이 다시 뜨지 않는다.
 화면 코드는 바꿀 것이 없다. 확인은 `showMessage({ alertType: "confirm", onConfirm })` 로 띄운다. 자작 확인 창은 버스를 거치지 않아 AI 가 답하지 못한다.
 브라우저 기본 창은 `DmesUiProvider` 가 한 번 잇는다(`installNativeDialogBridge`). `window.confirm` 은 위 조건이 맞으면 창 없이 바로 `true` 를 돌려주고, 아니면 원래 창이 뜬다. `alert` 는 글을 버스에 남기고 원래 창도 늘 띄운다. "버리", "사라집", "잃" 같은 버리는 경고(`DISCARD_WARNING_PATTERN`)는 `showMessage` 확인 창이든 `window.confirm` 이든 AI 가 답하지 않고 사람이 정한다. 화면 코드는 바꾸지 않는다.
 
@@ -4346,7 +4348,7 @@ AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 
 | toastDuration | `number` | `3000` | 토스트 자동 닫힘(ms) |
 | onConfirm | `() => void` | - | confirm 의 확인 |
 | onCancel | `() => void` | - | confirm 의 취소·닫기 |
-| callback | `() => void` | - | confirm 이 아닌 모달을 닫을 때(토스트는 닫힐 때, AI 가 누르는 중 토스트로 바뀐 글은 바로 다음 차례) 호출 |
+| callback | `() => void` | - | confirm 이 아닌 모달을 닫을 때(토스트는 닫힐 때, AI 가 누르는 중 알림으로 바뀐 글은 바로 다음 차례) 호출 |
 
 `useApiCall()` 이 돌려주는 함수는 `<T>(fn: () => Promise<T>, opts?: ApiCallOptions) => Promise<T | undefined>` 다.
 
