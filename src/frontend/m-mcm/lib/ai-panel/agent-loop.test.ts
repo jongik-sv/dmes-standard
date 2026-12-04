@@ -67,7 +67,7 @@ describe("runTurn", () => {
     const r = await runTurn("q", h.deps);
     expect(r.kind).toBe("answer");
     expect(r.text).toContain("16번");
-    expect(r.text).toContain("여기까지 한 일: 화면을 바꾼 일은 없습니다");
+    expect(r.text).toContain("여기까지 한 일: 기록된 화면 조작 없음");
     expect(r.text).toContain("못 한 일:");
     expect(r.record.answer).toBe(r.text);
     expect(h.deps.step).toHaveBeenCalledTimes(16);

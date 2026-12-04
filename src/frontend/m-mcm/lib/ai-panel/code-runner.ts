@@ -206,6 +206,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const note: string[] = [];
   /** 「칸 N개를 바꿨습니다(저장 안 됨)」 줄 — 뒤이은 확인 단추가 저장하면 고쳐 쓴다. cells 는 폼·목록으로 나눈 칸 수. */
   const unsavedFills: { at: number; n: number; cells: UnsavedCells }[] = [];
+  /** 넣은 칸 가운데 뒤이은 저장이 저장한 칸 수·저장 단추를 눌렀지만 완료 글이 없던 칸 수 — 한 일에 적는다. */
+  let savedFills = 0;
+  let pressedFills = 0;
   /** 이 실행의 탭 — 「저장 안 됨」 칸 수를 질문 상태에 남길 때 쓴다. */
   const runTab = deps.targetId();
 
@@ -509,6 +512,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const failed = out.messages.some((m) => m.type === "error" || m.type === "warning");
         if (saved && confirmed) {
           for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣었습니다. 그 뒤 [${button.label}] 이 저장했습니다.`;
+          savedFills += unsavedFills.reduce((sum, f) => sum + f.n, 0);
           unsavedFills.length = 0;
         } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
         else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) {
@@ -516,6 +520,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(markClean 과 같은 규칙).
           if (button.label.includes("저장")) {
             for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
+            pressedFills += unsavedFills.reduce((sum, f) => sum + f.n, 0);
             unsavedFills.length = 0;
           }
           note.push(UNKNOWN_DONE_NOTE(button.label));
@@ -569,9 +574,19 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return next;
   };
 
+  /** 이번 코드로 넣은 칸 — 저장됐는지 함께. 상한에 걸린 답의 「한 일」 에도 쓴다(fix1 Z3). */
+  const fillsDone = () => {
+    const unsaved = unsavedFills.reduce((sum, f) => sum + f.n, 0);
+    return [
+      savedFills > 0 ? `칸 ${savedFills}개 넣음(저장됨)` : null,
+      pressedFills > 0 ? `칸 ${pressedFills}개 넣음(누른 뒤 완료 글 없음)` : null,
+      unsaved > 0 ? `칸 ${unsaved}개 넣음(저장 안 됨)` : null,
+    ];
+  };
+
   /** 이번 코드로 화면에 한 일. */
   const didList = () =>
-    [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressedList(pressed)].filter(
+    [...fillsDone(), condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressedList(pressed)].filter(
       (x): x is string => !!x,
     );
   const doneOf = (did: string[]) => (did.length > 0 ? { done: did.join(" · ") } : {});

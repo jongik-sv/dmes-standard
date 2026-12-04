@@ -1041,6 +1041,26 @@ describe("단추 누르기", () => {
     }
   });
 
+  it("done_lists_fills: 한 일에 넣은 칸 수와 저장됐는지를 적는다(fix1 Z3)", async () => {
+    const only = harness(async (call) => {
+      await call("fillCell", ["main", "1", "c", "v"]);
+      await call("fillCell", ["main", "2", "c", "v"]);
+      return "ok";
+    });
+    expect((await runScreenCode("x", only.deps)).done).toBe("칸 2개 넣음(저장 안 됨)");
+    const saved = harness(async (call) => {
+      await call("fillCell", ["form", "신규", "logical", "1"]);
+      return call("press", ["저장"]);
+    });
+    expect((await runScreenCode("x", saved.deps)).done).toBe("칸 1개 넣음(저장됨) · [저장] 누름");
+    const unknown = harness(async (call) => {
+      await call("fillCell", ["form", "신규", "logical", "1"]);
+      return call("press", ["저장"]);
+    });
+    unknown.session.pressButton.mockImplementation(async () => ({ pressed: true, messages: [], waited: 10_000, forms: [], grids: [] }));
+    expect((await runScreenCode("x", unknown.deps)).done).toBe("칸 1개 넣음(누른 뒤 완료 글 없음) · [저장] 누름");
+  });
+
   /** 넣은 칸을 폼(form)이 받았다고 돌려준다. */
   const commitsToForm = (h: ReturnType<typeof harness>) => {
     const commit = h.session.commit.getMockImplementation();

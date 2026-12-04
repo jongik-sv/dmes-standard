@@ -153,7 +153,7 @@ function limitAnswer(done: readonly string[], aiText: string): string {
   const next = aiText.replace(/\s+/g, " ").trim();
   return [
     `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있어 여기서 멈췄습니다.`,
-    `여기까지 한 일: ${done.length > 0 ? done.join(" · ") : "화면을 바꾼 일은 없습니다"}`,
+    `여기까지 한 일: ${done.length > 0 ? done.join(" · ") : "기록된 화면 조작 없음"}`,
     `못 한 일: 질문의 나머지는 하지 못했습니다.${next ? ` AI 가 다음에 하려던 일: ${next}` : ""} 이어서 할 일을 다시 말씀해 주세요.`,
   ].join("\n");
 }
