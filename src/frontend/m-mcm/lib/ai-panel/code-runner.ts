@@ -591,7 +591,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
         // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.
-        const applyBefore = !confirmed && !isLoadButton(button.label, button.startsNew) ? formValues() : null;
+        const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);

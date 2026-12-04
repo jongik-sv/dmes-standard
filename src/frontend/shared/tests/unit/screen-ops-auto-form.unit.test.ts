@@ -535,7 +535,16 @@ describe("단추가 넣은 값은 고친 값이다 — 건 열기와 가른다(1
     const change = (k: keyof R) => (v: string) => set((p) => ({ ...(p as R), [k]: v }));
     return h(
       PageLayout,
-      { title: "사전", buttons: [{ id: "btn_new", label: "신규", onClick: () => set({ name: "", phys: "", label: "" }) }] } as never,
+      {
+        title: "사전",
+        buttons: [
+          { id: "btn_new", label: "신규", onClick: () => set({ name: "", phys: "", label: "" }) },
+          // 지운 뒤 화면이 다음 건을 다시 읽는다.
+          { id: "btn_delete", label: "삭제", action: "delete", onClick: () => set({ name: "다음 건", phys: "NEXT", label: "다음" }) },
+          { id: "btn_clear", label: "초기화", onClick: () => set({ name: "", phys: "", label: "" }) },
+          { id: "btn_back", label: "되돌리기", action: "cancel", onClick: () => set({ name: "원래", phys: "ORIG", label: "원래" }) },
+        ],
+      } as never,
       h(ContentPanel, null, h("div", SCREEN_TOOL_AREA, h("p", { style: { fontWeight: 600 } }, "자동 생성"), h(Button, { aiPress: "direct", onClick: () => set((p) => ({ ...(p as R), name: "설비 번호", phys: "EQP_NO", label: "설비번호" })) }, "상세에 적용"))),
       h(
         GridPanel,
@@ -605,6 +614,65 @@ describe("단추가 넣은 값은 고친 값이다 — 건 열기와 가른다(1
     expect(detail(s)?.fields.map((f) => f.value)).toEqual(["설비 번호", "EQP_NO", "설비번호"]);
     expect(detail(s)?.key).toBe(key);
     expect(s.touched()).toBe(true);
+  }, 20_000);
+
+  it("confirmed_write_reload_is_load: AI 가 확인받고 누른 [삭제] 뒤 화면이 다시 읽은 값은 고친 것이 아니다(fix 1)", async () => {
+    await act(async () => load({ name: "가", phys: "A", label: "가" }));
+    const s = s13();
+    const key = detail(s)?.key;
+    await during(() => s.pressButton(s.findButton("삭제"), { confirmed: true, stillValid: () => true }));
+    expect(detail(s)?.fields.map((f) => f.value)).toEqual(["다음 건", "NEXT", "다음"]);
+    expect(detail(s)?.key).not.toBe(key);
+    expect(s.touched()).toBe(false);
+  }, 20_000);
+
+  it("cancel_action_is_load: action cancel 단추가 되돌린 값은 고친 것이 아니다 — AI 가 눌러도(fix 1)", async () => {
+    await act(async () => load({ name: "가", phys: "A", label: "가" }));
+    const s = s13();
+    const back = s.findButton("되돌리기");
+    await during(() => s.pressButton(back, { confirmed: back.kind === "confirm", stillValid: () => true }));
+    expect(detail(s)?.fields.map((f) => f.value)).toEqual(["원래", "ORIG", "원래"]);
+    expect(s.touched()).toBe(false);
+  }, 20_000);
+
+  it("human_clear_is_load: 사람이 누른 [초기화] 가 칸을 비운 것은 고친 것이 아니다(fix 1)", async () => {
+    await act(async () => load({ name: "가", phys: "A", label: "가" }));
+    const s = s13();
+    const el = s.findButton("초기화").el() as HTMLElement;
+    await act(async () => {
+      el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      el.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(detail(s)?.fields.map((f) => f.value)).toEqual(["", "", ""]);
+    expect(s.touched()).toBe(false);
+  }, 20_000);
+
+  it("confirm_modal_reload_is_load: 확인 대화 상자(입력 칸 없음) [확인] 직후 다시 읽은 값은 고친 것이 아니다(fix 1)", async () => {
+    await act(async () => load({ name: "가", phys: "A", label: "가" }));
+    const s = s13();
+    const key = detail(s)?.key;
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    modal.innerHTML = "<p>삭제할까요?</p><button>확인</button>";
+    document.body.appendChild(modal);
+    try {
+      const ok = modal.querySelector("button") as HTMLElement;
+      await act(async () => {
+        ok.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        ok.click();
+        load({ name: "나", phys: "B", label: "나" });
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(detail(s)?.key).not.toBe(key);
+      expect(s.touched()).toBe(false);
+    } finally {
+      modal.remove();
+    }
   }, 20_000);
 
   it("outside_button_not_apply: 화면 밖 단추(채팅 확인 카드 [확인])를 누른 직후 다른 건이 열리면 건 열기다 — 같은 화면 단추만 가른다", async () => {

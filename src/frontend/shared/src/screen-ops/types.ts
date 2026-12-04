@@ -175,6 +175,8 @@ export interface ScreenAction {
   source?: ButtonSource;
   /** 새로 쓰기를 시작할 뿐 저장하지 않는 단추인가([신규]·[추가]). */
   startsNew: boolean;
+  /** 화면이 준 권한 액션 코드(search·save·cancel 등). cancel 은 건 열기처럼 본다. */
+  action?: string;
   /** 그리드 행 안의 단추면 그 행의 키(ag-row 의 row-id). */
   row?: string;
   disabled: boolean;
