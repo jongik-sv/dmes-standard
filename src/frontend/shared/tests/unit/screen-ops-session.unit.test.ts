@@ -494,8 +494,14 @@ describe("rows·fillCell", () => {
     cleaned = [];
     s.session.markClean({ el: null, place: "", label: "저장" });
     expect(cleaned).toEqual([]);
+    // boundForms 는 markClean 과 같은 규칙으로 묶인 폼을 준다 — markClean 이 없는 폼도(13h 고침 1회 #2).
+    expect(s.session.boundForms({ el: btn(detail), place: "상세 정보" })).toEqual(["a", "e"]);
+    expect(s.session.boundForms({ el: page.appendChild(document.createElement("button")), place: "" })).toEqual(["a", "b", "d", "e"]);
+    expect(s.session.boundForms({ el: null, place: "비밀번호" })).toEqual(["c"]);
+    expect(s.session.boundForms({ el: null, place: "" })).toEqual([]);
     s.setEntry(null);
     expect(() => s.session.markClean({ el: null, place: "", label: "저장" })).not.toThrow();
+    expect(s.session.boundForms({ el: null, place: "" })).toEqual([]);
     page.remove();
   });
 

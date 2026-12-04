@@ -68,6 +68,8 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     pressButton: vi.fn<ScreenSession["pressButton"]>(async (b): Promise<ScreenPressResult> => (log.push(`press:${b.label}`), { pressed: true, messages: [{ type: "success", text: "저장했습니다" }], waited: 30, forms: [], grids: [] })),
     addRow: vi.fn(async () => ({ added: true, rowCount: 3 })),
     formsAround: vi.fn((_el: HTMLElement | null) => over.around ?? []),
+    // 묶인 폼 규칙은 shared 세션 몫이다 — 여기서는 품은 자리(around)만 준다.
+    boundForms: vi.fn((_b: { el: HTMLElement | null; place: string }) => over.around ?? []),
   } satisfies ScreenSession;
   const deps: CodeRunnerDeps = {
     runInSandbox: vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
@@ -1724,6 +1726,9 @@ describe("단추 누르기", () => {
         return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "dialog", rowKey: "입력", column: "사유" })) };
       });
     };
+    // 창 제목이 단추 자리와 같아 창 폼이 묶인다(세션 규칙).
+    const dialogBound = (x: ReturnType<typeof harness>) => x.session.boundForms.mockImplementation(({ place }) => (place === "팀 표준 저장" ? ["dialog"] : []));
+    dialogBound(h);
     toDialog(h);
     h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), (open = false), { pressed: true, messages: [{ type: "success", text: "1건 저장" }], waited: 30, forms: [], grids: [] }));
     const r = await runScreenCode("x", h.deps);
@@ -1733,8 +1738,27 @@ describe("단추 누르기", () => {
     const keep = harness(async (call) => (await call("fillCell", ["dialog", "입력", "사유", "시험 사유 적기"]), call("press", ["저장 실행"])), { touched: true, buttons: [button("저장 실행", "confirm", "팀 표준 저장")] });
     keep.session.describe.mockImplementation(() => ({ ...detail, forms: [page, { ...dialog, edited: true }] }));
     toDialog(keep);
+    dialogBound(keep);
     const r2 = await runScreenCode("x", keep.deps);
     expect(r2.done).toBe("칸 1개 넣음(저장 안 됨) · [저장 실행] 누름");
+  });
+
+  it("header_save_bound_by_session: 머리 [저장] 이 성공하고 상세 폼이 사라지면 「저장됨」 — 묶인 폼은 세션의 markClean 규칙으로 고른다(13h 고침 1회 #2)", async () => {
+    let open = true;
+    const formDesc = { gridId: "form", title: "상세 정보", key: "입력", canNew: false, edited: true, fields: [{ key: "이름", label: "이름", editable: true, value: "", type: "text" }] };
+    const h = harness(async (call) => (await call("fillCell", ["form", "입력", "이름", "시험"]), call("press", ["저장"])), { touched: true, buttons: [button("저장", "confirm")] });
+    h.session.describe.mockImplementation(() => ({ ...detail, forms: open ? [formDesc] : [] }));
+    // 화면 위 머리 단추는 대화 상자가 아닌 폼 전부를 가진다(세션 규칙).
+    h.session.boundForms.mockImplementation(({ place }) => (place === "" && open ? ["form"] : []));
+    const commit = h.session.commit.getMockImplementation();
+    h.session.commit.mockImplementation(() => {
+      const out = commit?.() ?? { applied: [], skipped: [] };
+      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "입력", column: "이름" })) };
+    });
+    h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), (open = false), { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 30, forms: [], grids: [] }));
+    const r = await runScreenCode("x", h.deps);
+    expect(h.session.boundForms).toHaveBeenCalled();
+    expect(r.done).toBe("칸 1개 넣음(저장됨) · [저장] 누름");
   });
 
   it("in_run_save_grid_dirty: [저장] 뒤에도 그 목록에 저장 전 변경이 남으면 목록 칸은 저장됐다고 하지 않는다(fix2)", async () => {

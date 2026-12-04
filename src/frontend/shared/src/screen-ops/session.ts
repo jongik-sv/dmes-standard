@@ -135,6 +135,11 @@ export interface ScreenSession {
    */
   markClean(button: { el: HTMLElement | null; place: string; label: string }): void;
   /**
+   * 단추에 묶인 입력 폼(gridId) — markClean 과 같은 규칙. 단추를 품은 자리의 폼, 자리 제목이 place 와 같은 폼,
+   * 화면 위 도구 막대 단추면 대화 상자가 아닌 폼 전부. el 은 누르기 전에 잡아 둔 단추 요소. 화면이 닫혔으면 [].
+   */
+  boundForms(button: { el: HTMLElement | null; place: string }): string[];
+  /**
    * 단추를 품은 가장 안쪽 자리의 폼(gridId). 자리 제목이 없어도 같은 패널·대화 상자의 폼을 짝짓는다 — 확인 카드가 쓴다.
    * 단추가 어느 폼 자리에도 없으면 [].
    */
@@ -559,6 +564,18 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
     return b;
   };
 
+  /** 단추에 묶인 폼 — markClean·확인 카드가 같이 쓴다(13h 고침 1회 #2). */
+  const boundForms = (el: HTMLElement | null, place: string): string[] => {
+    const page = el !== null && el.isConnected && !inPlace(el);
+    return [...(getEntry()?.grids.entries() ?? [])].flatMap(([id, g]) => {
+      const f = g.form;
+      if (!f) return [];
+      const box = f.box?.() ?? null;
+      const mine = (el !== null && box !== null && box.contains(el)) || (place !== "" && g.title() === place) || (page && !f.dialog());
+      return mine ? [id] : [];
+    });
+  };
+
   const startPress = () => {
     if (pressing) throw new Error("다른 단추를 누르는 중입니다.");
     pressing = true;
@@ -791,15 +808,11 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
 
     markClean({ el, place, label }) {
       if (!label.includes("저장")) return;
-      const page = el !== null && el.isConnected && !inPlace(el);
-      for (const g of getEntry()?.grids.values() ?? []) {
-        const f = g.form;
-        if (!f?.markClean) continue;
-        const box = f.box?.() ?? null;
-        const mine = (el !== null && box !== null && box.contains(el)) || (place !== "" && g.title() === place) || (page && !f.dialog());
-        if (mine) f.markClean();
-      }
+      const mine = new Set(boundForms(el, place));
+      for (const [id, g] of getEntry()?.grids.entries() ?? []) if (mine.has(id)) g.form?.markClean?.();
     },
+
+    boundForms: ({ el, place }) => boundForms(el, place),
 
     formsAround(el) {
       if (el === null || !el.isConnected) return [];
