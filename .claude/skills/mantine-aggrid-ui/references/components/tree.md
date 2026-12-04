@@ -104,7 +104,7 @@ const [drop, setDrop] = useState<string | null>(null);
 - 오르는 것: 모든 노드의 id·이름·깊이·부모·펼침·선택·자식 유무. 화면 설명에는 뿌리와 펼친 노드의 자식까지 최대 200개, 나머지는 「외 N개」로 수만 싣는다.
 - AI 가 노드를 고르면(`screen.selectNode`) `onSelectedItemsChange(null, id)` 를 부른다. 펼치거나 접으면(`screen.expandNode`) `onExpandedItemsChange(null, 새 목록)` 을 부른다. 사람이 누른 것과 같다.
 - 콜백이 없으면 그 조작을 하지 못한다. 제어 없이 쓰는 트리는 읽기만 된다.
-- 고르기 전에 입력 폼에 고친 것이 남아 있으면 채팅창이 한 번 묻는다(행 열기와 같다).
+- 고르기 전에 그리드에 저장하지 않은 칸이나 입력 폼에 고친 것이 남아 있으면 채팅창이 한 번 묻는다(조회와 같다). 노드를 고르면 목록을 다시 읽는 화면이 있기 때문이다.
 - 오르지 않는 곳: `ScreenFillOff` 안, 포털 탭 밖, 보이지 않는 트리.
 
 ```tsx

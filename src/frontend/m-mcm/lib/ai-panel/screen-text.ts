@@ -5,9 +5,12 @@ const COLUMNS_MAX = 120;
 /** 폼 칸의 지금 값 — 본문처럼 긴 글은 앞만 싣는다. */
 const VALUE_MAX = 300;
 
+/** 트리 노드 이름 — 긴 이름은 앞만 싣는다. */
+const LABEL_MAX = 80;
+
 /** 트리 — 한 줄에 노드 하나, 깊이마다 두 칸 들여 쓴다. ▸ 접힘, ▾ 펼침, (선택) 고른 노드. */
 function treeLines(t: ScreenTreeDescription): string[] {
-  const lines = t.nodes.map((n) => `${"  ".repeat(n.depth)}${n.label} [${n.id}]${n.hasChildren ? (n.expanded ? " ▾" : " ▸") : ""}${n.selected ? " (선택)" : ""}`);
+  const lines = t.nodes.map((n) => `${"  ".repeat(n.depth)}${n.label.length > LABEL_MAX ? `${n.label.slice(0, LABEL_MAX)}…` : n.label} [${n.id}]${n.hasChildren ? (n.expanded ? " ▾" : " ▸") : ""}${n.selected ? " (선택)" : ""}`);
   return t.more > 0 ? [...lines, `외 ${t.more}개`] : lines;
 }
 
@@ -56,7 +59,6 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
       switches: g.menu && { filterRow: g.menu.filterRow, autoSave: g.menu.autoSave, rangeMode: g.menu.rangeMode },
     })),
     newButtons: d.newButtons.length > 0 ? d.newButtons : undefined,
-    trees: d.trees.length === 0 ? undefined : d.trees.map((t) => ({ treeId: t.treeId, title: t.title || undefined, nodes: treeLines(t) })),
     forms:
       d.forms.length === 0
         ? undefined
@@ -77,5 +79,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
               hint: c.hint,
             })),
           })),
+    // 폼 뒤에 둔다 — 큰 트리가 잘려도 폼은 남는다.
+    trees: d.trees.length === 0 ? undefined : d.trees.map((t) => ({ treeId: t.treeId, title: t.title || undefined, nodes: treeLines(t) })),
   });
 }

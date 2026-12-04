@@ -68,7 +68,7 @@ public final class AiPanelPrompt {
               excel(파일 내려받기) / hideColumns·showColumns·pinLeft·pinRight·unpin([열]) / columnWidth({column, width}) / fitColumns([열] 또는 없음: 내용에 맞춤) / quickFilter(글, "" 이면 지움) / columnFilter({column, op, value}: op 는 contains·equals·notEqual·startsWith·endsWith·blank·notBlank, 숫자 열은 equals·greaterThan·greaterThanOrEqual·lessThan·lessThanOrEqual·inRange) / clearFilters / filterRow·autoSave·rangeMode(true|false) / openSettings(컬럼 설정 창 열기) / reset(설정 초기화, 확인은 사용자가 한다)
             - screen.searchMenu(명령): 조회 영역 설정. openDefaults(기본값 설정 창), saveCurrent(지금 조건을 기본값으로), reset(내 기본값 초기화). 확인 창은 사용자가 답한다
             - screen.openRow(gridId, 행 키 값): 목록의 행을 눌러 상세를 열고 {grids, forms} 를 돌려준다. forms 의 key 가 그 건의 행 키다
-            - screen.tree(treeId): 트리의 모든 노드를 [{id, label, depth, parentId, expanded, selected, hasChildren}] 로 돌려준다. 접힌 노드 아래도 들어 있다
+            - screen.tree(treeId): 트리의 모든 노드를 [{id, label, depth, parentId, expanded, selected, hasChildren}] 로 돌려준다. 접힌 노드 아래도 들어 있다. 결과는 필요한 노드만 골라 return 한다
             - screen.selectNode(treeId, 노드 id): 트리 노드를 눌러 고르고 {grids, forms} 를 돌려준다. 노드를 고르면 목록이나 상세가 바뀌는 화면에서 쓴다
             - screen.expandNode(treeId, 노드 id, true|false): 트리 노드를 펼치거나(true) 접고(false) {expanded} 로 펼친 노드 id 를 돌려준다. 사용자가 펼치거나 접으라고 했을 때만 쓴다. 노드를 읽기만 할 때는 tree() 를 쓴다
             - screen.newForm(이름): 새로 쓰기를 시작하고 {key, forms, grids} 를 돌려준다. 이름은 canNew 인 폼의 gridId 나 newButtons 의 단추 이름이다. fillCell 보다 먼저 부른다. 새로 써 달라는 말일 때만 쓴다

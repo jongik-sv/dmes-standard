@@ -169,6 +169,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "tree":
         return session.tree(args[0]);
       case "selectNode":
+        // 노드를 고르면 목록을 다시 읽는 화면이 있다 — 조회와 같이 묻는다.
+        await askEdited();
         await askTouched();
         return session.selectNode(args[0], args[1]);
       case "expandNode":

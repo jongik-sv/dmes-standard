@@ -169,7 +169,8 @@ class AiPanelServiceTest {
     @Test
     @DisplayName("시스템 지시문이 트리 함수(tree·selectNode·expandNode)를 알린다")
     void promptMentionsTree() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("screen.tree(treeId)", "screen.selectNode(treeId, 노드 id)", "screen.expandNode(treeId", "트리(trees)");
+        assertThat(AiPanelPrompt.SYSTEM).contains("screen.tree(treeId)", "screen.selectNode(treeId, 노드 id)", "screen.expandNode(treeId", "트리(trees)",
+                "필요한 노드만 골라 return");
     }
 
     @Test

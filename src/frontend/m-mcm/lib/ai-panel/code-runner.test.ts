@@ -160,6 +160,14 @@ describe("runScreenCode", () => {
     const no = harness(script, { touched: true, confirm: false });
     expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
     expect(no.session.selectNode).not.toHaveBeenCalled();
+    // 노드를 고르면 목록을 다시 읽을 수 있다 — 그리드에 저장하지 않은 칸이 있으면 조회처럼 묻는다.
+    const edited = harness(script, { edited: 1 });
+    expect((await runScreenCode("x", edited.deps)).error).toBe(false);
+    expect(edited.deps.confirm).toHaveBeenCalledTimes(1);
+    expect((edited.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain("저장하지 않은 칸이 1개");
+    const editedNo = harness(script, { edited: 1, confirm: false });
+    expect(await runScreenCode("x", editedNo.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
+    expect(editedNo.session.selectNode).not.toHaveBeenCalled();
     const clean = harness((call) => call("tree", ["menuTree"]));
     expect((await runScreenCode("x", clean.deps)).error).toBe(false);
     expect(clean.deps.confirm).not.toHaveBeenCalled();
