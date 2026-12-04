@@ -1,0 +1,97 @@
+// 생성 파일의 글 — index.md, index-it.md, ai.gen.md
+import { groupsOf, nameOf, pageIdOf, srcSha256, userDoc } from './tree.mjs';
+
+export const CARD_LIMIT = 1000;
+
+export function header(sha) {
+  return `<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다.${sha ? ` src-sha256=${sha}` : ''} -->`;
+}
+
+const str = (v) => (typeof v === 'string' ? v : '');
+const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+
+/** 화면에 보일 절 제목 — 링크 주소와 백틱·굵게 표시를 뺀다. */
+export function plainTitle(title) {
+  return title.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`|\*\*/g, '').trim();
+}
+
+function indexItem(name, link, front) {
+  const out = [`- [${name}](${link})`];
+  if (str(front['설명'])) out.push(`  ${str(front['설명'])}`);
+  const words = list(front['찾는 말']);
+  if (words.length) out.push(`  찾는 말: ${words.join(', ')}`);
+  return out;
+}
+
+export function renderIndex(folders) {
+  const docs = [...folders.values()].flatMap((f) => f.user);
+  const out = [header(srcSha256(docs)), '# 사용자 도움말 목록'];
+  for (const g of groupsOf(folders)) {
+    const items = g.folders.filter(userDoc).flatMap((f) => indexItem(nameOf(f), userDoc(f).path, userDoc(f).front));
+    if (items.length) out.push('', `## ${g.title}`, '', ...items);
+  }
+  return out.join('\n') + '\n';
+}
+
+/** itGen: it.gen.md 가 있는 폴더(dir) 모음 */
+export function renderIndexIt(folders, itGen) {
+  const docs = [...folders.values()].flatMap((f) => f.it);
+  const out = [header(srcSha256(docs)), '# IT 담당자 도움말 목록'];
+  for (const g of groupsOf(folders)) {
+    const items = g.folders.flatMap((f) => [
+      ...f.it.flatMap((d) => indexItem(str(d.front['이름']) || `${nameOf(f)} ${d.file}`, d.path, d.front)),
+      ...(itGen.has(f.dir) ? [`- [${nameOf(f)} — 소스·서비스·권한](${f.dir}/it.gen.md)`] : []),
+    ]);
+    if (items.length) out.push('', `## ${g.title}`, '', ...items);
+  }
+  return out.join('\n') + '\n';
+}
+
+/**
+ * AI용 카드. 1,000자를 넘으면 #### → ### 제목을 빼고, 그래도 넘으면 user-*.md 를 문서 한 줄로 줄이고,
+ * 끝으로 낱말(뒤에서부터)과 다음 화면을 뺀다. 뺀 것은 원문과 검색(머리 정보)에 남아 있고, dropped 로 알린다.
+ * 길이에는 첫 줄(생성 표시)을 넣지 않는다.
+ */
+export function renderCard(folder, bases) {
+  const u = userDoc(folder);
+  const fm = u.front;
+  const named = (id) => {
+    const f = bases.get(id);
+    return f ? `${nameOf(f)}(${f.base})` : id;
+  };
+  const top = [`# ${nameOf(folder)} (${pageIdOf(folder) ?? folder.base})`, `하는 일: ${str(fm['설명'])}`];
+  const screens = list(fm['화면들']);
+  if (screens.length) top.push(`화면 순서: ${screens.map(named).join(' → ')}`);
+  const nots = (Array.isArray(fm['아닌 때']) ? fm['아닌 때'] : []).filter((x) => x && typeof x === 'object');
+  if (nots.length) top.push(`아닌 때: ${nots.map((x) => `${str(x['일'])} → ${named(str(x['화면']))}`).join(' / ')}`);
+  const tailHead = [];
+  const next = list(fm['다음 화면']);
+  if (next.length) tailHead.push(`다음 화면: ${next.map(named).join(', ')}`);
+  const words = fm['낱말'] && typeof fm['낱말'] === 'object' && !Array.isArray(fm['낱말']) ? Object.entries(fm['낱말']) : [];
+
+  const build = (maxLevel, subAsLine, wordCount = words.length, withNext = true) => {
+    const shown = words.slice(0, wordCount).map(([k, v]) => `${k} = ${str(v)}`);
+    const tail = [...(withNext ? tailHead : []), ...(shown.length ? [`낱말: ${shown.join(' / ')}`] : [])];
+    const lines = folder.user.flatMap((d) =>
+      d !== u && subAsLine
+        ? [`- 문서 「${str(d.front['이름']) || d.file}」 → ${d.ref}`]
+        : d.sections.filter((s) => s.level <= maxLevel).map((s) => `- ${plainTitle(s.title)} → ${d.ref}#${s.slug}`),
+    );
+    return [...top, ...(lines.length ? ['절:', ...lines] : []), ...tail].join('\n');
+  };
+  let text = '';
+  for (const [level, sub] of [[4, false], [3, false], [2, false], [2, true]]) {
+    text = build(level, sub);
+    if (text.length <= CARD_LIMIT) break;
+  }
+  const dropped = [];
+  let n = words.length;
+  while (n > 0 && text.length > CARD_LIMIT) text = build(2, true, (n -= 1));
+  if (n < words.length) dropped.push(`낱말 ${words.length - n}개`);
+  if (next.length && text.length > CARD_LIMIT) {
+    text = build(2, true, 0, false);
+    dropped.push('다음 화면');
+  }
+  return { text: `${header(srcSha256(folder.user))}\n${text}\n`, length: text.length, dropped };
+}
+

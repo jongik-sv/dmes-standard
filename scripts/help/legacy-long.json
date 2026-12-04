@@ -1,0 +1,13 @@
+{
+  "screen/mcm/jobSchedMng/user.md": [
+    "원천별-입력과-제약"
+  ],
+  "screen/mcm/jobSchedMng/it.md": [
+    "내장-서비스와-입력"
+  ],
+  "screen/mcm/commWidgetMng/it.md": [
+    "22-공통-칸",
+    "33-sql-규칙",
+    "81-조회-조건-샘플"
+  ]
+}
