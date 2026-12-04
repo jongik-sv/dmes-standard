@@ -588,6 +588,17 @@ describe("단추 누르기", () => {
     h.deps.screenTitle = () => "메뉴 관리";
     await runScreenCode("x", h.deps);
     expect(confirmText(h)).toBe("메뉴 관리 › [저장]\n- 입력 폼 「상세 정보」\n· 상위 폴더: dma");
+    // 사람이 그 체크를 눌러 고친 것으로 잡혀도 목록 도구는 [저장] 이 쓰지 않는다.
+    const touched: ScreenDescription = { ...menu, forms: menu.forms.map((f) => (f.toolbar ? { ...f, edited: true } : f)) };
+    const t = harness(async (call) => call("press", ["저장"]), { describe: touched, buttons: [button("저장", "confirm")] });
+    t.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", t.deps);
+    expect(confirmText(t)).toBe("메뉴 관리 › [저장]\n- 입력 폼 「상세 정보」\n· 상위 폴더: dma");
+    // 자리 있는 단추가 같은 자리 폼이 없어 고친 폼만 실을 때도 같다.
+    const placed = harness(async (call) => call("press", ["저장"]), { describe: touched, buttons: [button("저장", "confirm", "메뉴 목록")] });
+    placed.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", placed.deps);
+    expect(confirmText(placed)).toBe("메뉴 관리 › 메뉴 목록 › [저장]");
   });
 
   it("body_press_without_place_lists_touched_only: 자리 없는 본문 단추(셔틀)는 넓히지 않는다 — 고친 폼만(#34)", async () => {
