@@ -71,7 +71,7 @@ export default function CommTeamStdMngPage() {
   return (
     <PageLayout
       title="팀 기본 권한"
-      breadcrumb="공통관리 > 시스템관리 > 팀 기본 권한"
+      breadcrumb="공통관리 > 권한관리 > 팀 기본 권한"
       screenId={SCREEN_ID}
       objId={SCREEN_ID}
       buttons={[

@@ -1698,7 +1698,7 @@ export default function CommRoleMngPage() {
   return (
     <PageLayout
       title="역할 관리"
-      breadcrumb="공통관리 > 시스템관리 > 역할 관리"
+      breadcrumb="공통관리 > 권한관리 > 역할 관리"
       objId="commRoleMng"
       buttons={pageButtons}
     >

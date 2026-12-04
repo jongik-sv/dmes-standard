@@ -600,7 +600,7 @@ export default function CommObjMngPage() {
   return (
     <PageLayout
       title="OBJECT 관리"
-      breadcrumb="공통관리 > 시스템관리 > OBJECT 관리"
+      breadcrumb="공통관리 > 권한관리 > OBJECT 관리"
       objId="commObjMng"
       buttons={pageButtons}
     >

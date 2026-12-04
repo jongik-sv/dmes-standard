@@ -1135,7 +1135,7 @@ export default function CommUserMngPage() {
   return (
     <PageLayout
       title="사용자 관리"
-      breadcrumb="공통관리 > 시스템관리 > 사용자 관리"
+      breadcrumb="공통관리 > 권한관리 > 사용자 관리"
       objId="commUserMng"
       // 2026-06-04 — 사용자 결정: 5 버튼 (조회/계정생성/수정/계정삭제/닫기) → 3 버튼 (조회/저장/닫기).
       // 계정생성 + 수정 + 계정삭제 → 단일 "저장" 1 개로 통합 + BE 가 rowStatus 별 분기 (inserted/updated/deleted).

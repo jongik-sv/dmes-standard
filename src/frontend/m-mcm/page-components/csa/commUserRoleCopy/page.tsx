@@ -422,7 +422,7 @@ export default function CommUserRoleCopyPage() {
   return (
     <PageLayout
       title="사용자 권한 일괄 등록"
-      breadcrumb="공통관리 > 시스템관리 > 사용자 권한 일괄 등록"
+      breadcrumb="공통관리 > 권한관리 > 사용자 권한 일괄 등록"
       objId="commUserRoleCopy"
       // 2026-06-02 iter — AsIs xfdl:268 commonTopButton ["btn_search"]["btn_save"] + basic ["btn_close"] 정합.
       // - 권한 기반 활성화는 PageLayout 의 objId+action RBAC 가 결정.

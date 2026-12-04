@@ -573,7 +573,7 @@ export default function CommPermMngPage() {
   return (
     <PageLayout
       title="퍼미션 관리"
-      breadcrumb="공통관리 > 시스템관리 > 퍼미션 관리"
+      breadcrumb="공통관리 > 권한관리 > 퍼미션 관리"
       screenId={SCREEN_ID}
       objId={SCREEN_ID}
       buttons={[

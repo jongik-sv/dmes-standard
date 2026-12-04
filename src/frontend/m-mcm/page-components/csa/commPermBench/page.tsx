@@ -609,7 +609,7 @@ function CommPermBenchPageBody() {
   return (
     <PageLayout
       title="권한 작업대"
-      breadcrumb="공통관리 > 시스템관리 > 권한 작업대"
+      breadcrumb="공통관리 > 권한관리 > 권한 작업대"
       screenId={SCREEN_ID}
       buttons={buttons}
     >
