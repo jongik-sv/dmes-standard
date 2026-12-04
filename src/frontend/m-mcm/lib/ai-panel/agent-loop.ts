@@ -123,23 +123,39 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     if (reply.toolCalls.length === 0) {
       return text ? { ...end("answer", text), suggestions: split.suggestions } : end("answer", "답이 비어 있습니다. 다시 물어 주세요.");
     }
-    if (stepNo === MAX_STEPS - 1) break;
+    // 마지막 호출에서도 도구를 불렀다 — 실행하지 않고 한 일·못 한 일 답으로 끝낸다(빈 답 금지, Haiku-2 #1).
+    if (stepNo === MAX_STEPS - 1) return end("answer", limitAnswer([...done], text));
 
     const calls = normalizeCalls(reply.toolCalls, stepNo);
     const results: { toolCallId: string; content: string; error: boolean }[] = [];
-    for (const call of calls) {
+    for (const [i, call] of calls.entries()) {
       // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
       const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
       for (const d of out.done?.split(" · ") ?? []) if (d.trim()) done.add(d.trim());
-      results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
+      // 다음이 마지막 호출이면 도구를 부르지 말고 답하라고 덧붙인다.
+      const last = stepNo === MAX_STEPS - 2 && i === calls.length - 1 ? `\n${LAST_STEP_NOTE}` : "";
+      results.push({ toolCallId: call.id, content: withScreen((clipText(out.content, RESULT_MAX) || "(빈 결과)") + last, out.screen), error: out.error });
     }
     record.messages.push(
       { role: "assistant", text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
       { role: "tool", toolResults: results },
     );
   }
-  const limit = `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있습니다. 질문을 나누어 다시 물어 주세요.`;
-  return end("error", done.size > 0 ? `${limit}\n지금까지 한 일: ${[...done].join(" · ")}` : limit);
+  // 반복은 마지막 호출에서 늘 돌아간다 — 여기는 오지 않는다.
+  return end("answer", limitAnswer([...done], ""));
+}
+
+/** 마지막 호출 앞 도구 결과에 붙이는 말. */
+const LAST_STEP_NOTE = `[알림] 다음이 이 질문의 마지막 AI 호출입니다(최대 ${MAX_STEPS}번). 도구를 부르지 말고, 여기까지 한 일과 못 한 일을 사용자에게 답하세요.`;
+
+/** 상한에 걸렸을 때의 답 — 한 일(화면에 한 일 기록)과 못 한 일. AI 가 마지막에 쓴 글이 있으면 하려던 일로 싣는다. */
+function limitAnswer(done: readonly string[], aiText: string): string {
+  const next = aiText.replace(/\s+/g, " ").trim();
+  return [
+    `질문 하나에 AI 를 ${MAX_STEPS}번까지 부를 수 있어 여기서 멈췄습니다.`,
+    `여기까지 한 일: ${done.length > 0 ? done.join(" · ") : "화면을 바꾼 일은 없습니다"}`,
+    `못 한 일: 질문의 나머지는 하지 못했습니다.${next ? ` AI 가 다음에 하려던 일: ${next}` : ""} 이어서 할 일을 다시 말씀해 주세요.`,
+  ].join("\n");
 }
 
 function safeDescribe(deps: TurnDeps): string | null {
