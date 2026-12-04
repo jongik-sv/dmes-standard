@@ -128,12 +128,12 @@ export interface ScreenSession {
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
   /**
-   * 누른 단추의 저장이 끝났다 — 그 단추에 묶인 입력 폼만 깨끗함으로 본다. 그 뒤 다시 고치면 touched 가 다시 참이 된다.
-   * 단추 이름에 「저장」이 있어야 한다([역할그룹등록]·[비밀번호 초기화]는 지우지 않는다).
+   * 누른 단추의 일이 성공했다 — 그 단추에 묶인 입력 폼만 깨끗함으로 본다. 그 뒤 다시 고치면 touched 가 다시 참이 된다.
+   * 단추 이름은 보지 않는다. 언제 부를지(성공 글을 알아본 확인 단추 등)는 부른 쪽이 정한다(최종 검토 2 G9).
    * 묶인 폼 = 단추를 품은 자리의 폼, 자리 제목이 place 와 같은 폼. 화면 위 도구 막대 단추면 대화 상자가 아닌 폼 전부.
    * el 은 누르기 전에 잡아 둔 단추 요소(누른 뒤 사라질 수 있다).
    */
-  markClean(button: { el: HTMLElement | null; place: string; label: string }): void;
+  markClean(button: { el: HTMLElement | null; place: string }): void;
   /**
    * 단추에 묶인 입력 폼(gridId) — markClean 과 같은 규칙. 단추를 품은 자리의 폼, 자리 제목이 place 와 같은 폼,
    * 화면 위 도구 막대 단추면 대화 상자가 아닌 폼 전부. el 은 누르기 전에 잡아 둔 단추 요소. 화면이 닫혔으면 [].
@@ -806,8 +806,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
 
     touched: () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.form?.touched?.()),
 
-    markClean({ el, place, label }) {
-      if (!label.includes("저장")) return;
+    markClean({ el, place }) {
       const mine = new Set(boundForms(el, place));
       for (const [id, g] of getEntry()?.grids.entries() ?? []) if (mine.has(id)) g.form?.markClean?.();
     },

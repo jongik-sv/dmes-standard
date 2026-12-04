@@ -794,8 +794,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         if (saved && alerts.length > 0) note.push(`[${button.label}] 뒤 같은 자리에 알림 글이 있었지만 성공 글이 있어 오류로 보지 않았습니다: ${alerts.join(" / ")}`);
         // 「저장」 단추는 자리 오류 글만으로는 실패로 단정하지 않는다 — 저장됐는지 모른다고 보고 다시 누르지 않게 한다(13f 수정 2d, 13d).
         const failed = pressResult.messages.some((m) => m.type === "error" || m.type === "warning") || (alerts.length > 0 && !saved && !button.label.includes("저장"));
-        // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
-        // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
+        // 확인받은 단추가 성공 글로 끝났으면 그 단추에 묶인 폼의 값은 그 단추가 쓴 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
+        // 이름에 「저장」 이 없는 [역할그룹등록] 도 같다(최종 검토 2 G9). 결과를 모르면 부르지 않는다.
         if (confirmed && saved) session.markClean(at);
         if (confirmed && saved && button.label.includes("저장")) rememberSaved(at);
         if (saved && confirmed) {
@@ -820,7 +820,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         else if (!saved && !failed && changesBefore && changesGrew(changesBefore, at.place)) note.push(SCREEN_CHANGED_NOTE(button.label));
         else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) {
           // 저장 단추면 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
-          // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(markClean 과 같은 규칙).
+          // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(savedClaim 과 같은 규칙).
           if (button.label.includes("저장")) {
             // 됐을 수도 있다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙이게 단추를 기억한다. ● 표시는 그대로 둔다(최종 검토 2 G1).
             armSaveAgain(at);
@@ -862,7 +862,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 확인받은 단추가 성공한 뒤 「저장됐다」 고 말해도 되는 칸을 떼어 내고 그 수를 돌려준다(남은 칸은 cells 에 남는다).
-   * 이름에 「저장」 이 든 단추만(markClean 과 같은 규칙). 폼 칸은 그 폼이 누른 뒤 고친 것이 없을 때(사라졌으면 단추에 묶인 폼일 때),
+   * 이름에 「저장」 이 든 단추만(성공한 [역할그룹등록] 은 폼을 깨끗하게 하지만 넣은 칸을 저장했다고 하지는 않는다). 폼 칸은 그 폼이 누른 뒤 고친 것이 없을 때(사라졌으면 단추에 묶인 폼일 때),
    * 목록 칸은 그 목록에 저장 전 변경이 없다고 읽혔을 때만이다(읽지 못하면 말하지 않는다).
    */
   const savedClaim = (label: string, bound: ReadonlySet<string>) => {

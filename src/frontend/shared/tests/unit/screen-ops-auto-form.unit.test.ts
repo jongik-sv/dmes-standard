@@ -191,15 +191,12 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     // 다른 자리의 단추는 이 폼을 건드리지 않는다.
     const other = document.body.appendChild(document.createElement("div"));
     other.className = "grid-panel";
-    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록", label: "저장" });
+    s.markClean({ el: other.appendChild(document.createElement("button")), place: "다른 목록" });
     expect(s.touched()).toBe(true);
     other.remove();
-    // 화면 위 도구 막대 단추라도 이름에 「저장」이 없으면 지우지 않는다.
+    // 같은 자리 단추는 이름과 상관없이 이 폼을 깨끗하게 한다 — 부를지는 부른 쪽(성공 글을 알아본 확인 단추)이 정한다(최종 검토 2 G9).
     const reg = s.findButton("등록");
-    s.markClean({ el: reg.el(), place: reg.place, label: reg.label });
-    expect(s.touched()).toBe(true);
-    // 같은 자리의 [저장]은 이 폼의 저장이다.
-    s.markClean({ el: reg.el(), place: reg.place, label: "저장" });
+    s.markClean({ el: reg.el(), place: reg.place });
     expect(s.touched()).toBe(false);
     expect(s.describe()?.forms[0].edited).toBeUndefined();
     s.fillCell("form", key, "메모", "다시");
@@ -246,7 +243,7 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       hand(inputOf("이름"));
       await act(async () => open({ ...A, name: "나" }));
       expect(s.touched()).toBe(true);
-      s.markClean({ el: s.findButton("등록").el(), place: "", label: "저장" });
+      s.markClean({ el: s.findButton("등록").el(), place: "" });
       expect(s.touched()).toBe(false);
       // 펼친 목록은 포털로 몸통 밑에 뜬다.
       const drop = document.body.appendChild(document.createElement("div"));
@@ -292,7 +289,7 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       s.fillCell("form", s.describe()?.forms[0].key as string, "이름", "나");
       await act(async () => void s.commit());
       expect(s.touched()).toBe(true);
-      s.markClean({ el: s.findButton("등록").el(), place: "", label: "저장" });
+      s.markClean({ el: s.findButton("등록").el(), place: "" });
       // 서버가 채운 시작일을 다시 읽는다.
       await act(async () => open({ ...A, name: "나", day: "2026-12-04" }));
       expect(s.touched()).toBe(false);
