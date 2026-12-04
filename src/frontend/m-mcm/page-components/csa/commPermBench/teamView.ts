@@ -8,7 +8,7 @@
  *     퍼미션 줄이 있으면 보임 · 메뉴 · 오브젝트 사용 안 함이면 안 보임 · SYSADMIN 은 모두).
  *   - 버튼 = 쓰는 역할마다 effectivePerm 을 합친다(역할 기준 미리보기의 여러 역할판).
  */
-import { PERM_SYSADMIN_ROLE_ID, type BenchMenuRow, type RolePermRow } from "./types";
+import { PERM_SYSADMIN_ROLE_ID, type BenchMenuRow, type PermSource, type RolePermRow } from "./types";
 import { personalGroupsOf, teamSourcesOf } from "./team";
 import {
   buildMenuTree,
@@ -208,4 +208,13 @@ export function teamPermOf(
     for (const c of eff.popup) popup.get(c)?.push(r);
   }
   return { btn, popup };
+}
+
+/**
+ * 미리보기에 넘길 트리. 서버 초안 보기(DRAFT)면 초안 트리를 보이고 현재 트리와 비교한다.
+ * 팀 모드는 서버 초안 트리를 읽지 않고 화면 초안으로 계산하므로 늘 뼈대(현재) 트리를 넘긴다.
+ */
+export function previewTreesOf<T>(look: PermSource, inTeam: boolean, cur: T | undefined, draft: T | undefined): { cmp: boolean; tree: T | undefined; baseTree: T | undefined } {
+  const cmp = look === "DRAFT" && !inTeam;
+  return { cmp, tree: cmp ? draft : cur, baseTree: cmp ? cur : undefined };
 }

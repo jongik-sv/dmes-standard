@@ -8,6 +8,7 @@ import {
   activeTeamRoleIds,
   isTeamGroupOf,
   isTeamStdBlocked,
+  previewTreesOf,
   teamEmptyText,
   teamHeldRolesOf,
   teamMenuTree,
@@ -197,5 +198,22 @@ describe("팀 모드 빈 안내", () => {
     expect(teamEmptyText("T1", true, 0, 0)).toBe("이 팀은 팀 표준이 없습니다.");
     expect(teamEmptyText("T1", true, 1, 0)).toBe("팀 표준 그룹에 든 역할이 없습니다.");
     expect(teamEmptyText("T1", true, 1, 2)).toBeNull();
+  });
+});
+
+describe("previewTreesOf — 미리보기에 넘길 트리", () => {
+  const cur = { name: "cur" };
+  const draft = { name: "draft" };
+
+  it("사람·역할 기준 서버 초안 보기(DRAFT)는 초안 트리를 보이고 현재 트리와 비교한다", () => {
+    expect(previewTreesOf("DRAFT", false, cur, draft)).toEqual({ cmp: true, tree: draft, baseTree: cur });
+  });
+
+  it("현재 보기는 현재 트리만 넘긴다", () => {
+    expect(previewTreesOf("CUR", false, cur, draft)).toEqual({ cmp: false, tree: cur, baseTree: undefined });
+  });
+
+  it("팀 모드는 저장한 초안을 「초안」으로 볼 때도 뼈대 트리를 넘긴다(서버 초안 트리가 없어 「메뉴를 읽는 중」에서 멈추던 문제)", () => {
+    expect(previewTreesOf("DRAFT", true, cur, undefined)).toEqual({ cmp: false, tree: cur, baseTree: undefined });
   });
 });

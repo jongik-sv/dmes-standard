@@ -22,7 +22,7 @@ import { createPermBenchApi } from "./api";
 import { reloadDraftKeepingEdits } from "./draftReload";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import { fmtNum, screenRowOf, unusedObjectsOf } from "./model";
-import { activeTeamRoleIds, teamEmptyText, teamRolesOf, teamStdGroupsOf, unionRolePerm } from "./teamView";
+import { activeTeamRoleIds, previewTreesOf, teamEmptyText, teamRolesOf, teamStdGroupsOf, unionRolePerm } from "./teamView";
 import { deptName } from "./team";
 import { TeamRoleCol } from "./TeamRoleCol";
 import { PERM_SYSADMIN_ROLE_ID, PermApplyError, type NewAddonRow, type PermChangeRow, type SimCheckRow, type YN } from "./types";
@@ -336,6 +336,8 @@ function CommPermBenchPageBody() {
   const userTree = personView && userId ? menuTrees.get(userTreeKey(userId, menuSet, offSpec)) : undefined;
   const curPreviewTree = inTeam ? teamTree : by === "person" ? userTree : roleTree;
   const draftPreviewTree = cmp && !inTeam ? draftTrees.get(personView && userId ? userTreeKey(userId, menuSet, offSpec) : roleTreeKey(roleId ?? "", menuSet)) : undefined;
+  // 팀 모드는 저장한 초안을 「초안」으로 볼 때도 뼈대 트리로 화면에서 계산한다(서버 초안 트리를 읽지 않는다)
+  const previewTrees = previewTreesOf(look, inTeam, curPreviewTree, draftPreviewTree);
   const offCount = off.groups.size + off.roles.size + off.onGroups.size + off.onRoles.size;
   const onOffGroup = useCallback((id: string, held: boolean) => toggleOff("group", id, held), [toggleOff]);
   const onOffRole = useCallback((id: string, held: boolean) => toggleOff("role", id, held), [toggleOff]);
@@ -582,10 +584,10 @@ function CommPermBenchPageBody() {
       source={sel.source}
       showLook={sel.phase >= 2}
       pending={pending}
-      tree={cmp ? draftPreviewTree : curPreviewTree}
-      baseTree={cmp ? curPreviewTree : undefined}
+      tree={previewTrees.tree}
+      baseTree={previewTrees.baseTree}
       explain={lookExplain}
-      baseExplain={cmp ? curExplain : undefined}
+      baseExplain={previewTrees.cmp ? curExplain : undefined}
       failed={previewFailed}
       objRowState={objRowState}
       rolePerms={view.rolePerms}
