@@ -512,7 +512,8 @@ export function createControlSet(): ScreenControlSet {
       if (mark ? !mark.load : handApply(box)) {
         touched.add(box);
         // AI 가 누른 단추가 넣은 값은 AI 의 것이다 — 사람이 누른 값 넣는 단추만 손으로 고친 것이다.
-        if (!mark) handTouched.add(box);
+        // AI 가 누르는 동안이라도 사람 손짓·커서가 이 자리에 있으면 사람이 고친 것으로도 센다(재검토 2) — aiOnly 가 그 값을 지우지 않게.
+        if (!mark || handIn(box) || focusIn(box)) handTouched.add(box);
         continue;
       }
       if (n === 1) {
