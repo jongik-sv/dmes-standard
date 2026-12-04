@@ -171,6 +171,88 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     expect(s.touched()).toBe(true);
   });
 
+  describe("touched: 화면이 불러온 값과 사람이 고친 값을 가른다(#1·#2·#30)", () => {
+    /** 사람의 손 — 칸이나 펼친 목록을 누르거나 글쇠를 친다. AI 는 이 이벤트를 내지 않는다. */
+    const hand = (el: Element, type = "keydown") => el.dispatchEvent(new Event(type, { bubbles: true }));
+    const inputOf = (label: string) => Array.from(document.querySelectorAll("th")).find((t) => t.textContent === label)?.nextElementSibling?.querySelector("input") as HTMLInputElement;
+    // 앞 시험의 손짓이 남지 않게 자리 밖을 한 번 누른다.
+    beforeEach(() => hand(document.body, "pointerdown"));
+
+    it("screen_load_not_touched: 화면이 상세를 나중에 한 칸만 채워도 고친 것으로 보지 않는다", async () => {
+      await act(async () => open(A));
+      const s = session();
+      // 목록 값으로 연 뒤 상세 조회가 빠진 칸 하나를 채운다.
+      await act(async () => open({ ...A, memo: "상세에서 온 값" }));
+      expect(s.touched()).toBe(false);
+      expect(s.describe()?.forms[0].edited).toBeUndefined();
+      // 다른 자리(목록·도구 막대)를 누른 뒤에 온 값도 같다.
+      const other = document.body.appendChild(document.createElement("div"));
+      other.className = "grid-panel";
+      hand(other, "pointerdown");
+      await act(async () => open({ ...A, memo: "다시 읽음" }));
+      expect(s.touched()).toBe(false);
+      other.remove();
+    });
+
+    it("human_edit_touched: 사람이 칸에서 고치면 고친 것으로 본다 — 칸 안 글쇠, 펼친 목록 고르기", async () => {
+      await act(async () => open(A));
+      const s = session();
+      hand(inputOf("이름"));
+      await act(async () => open({ ...A, name: "나" }));
+      expect(s.touched()).toBe(true);
+      s.markClean({ el: s.findButton("등록").el(), place: "", label: "저장" });
+      expect(s.touched()).toBe(false);
+      // 펼친 목록은 포털로 몸통 밑에 뜬다.
+      const drop = document.body.appendChild(document.createElement("div"));
+      drop.className = "mantine-Popover-dropdown";
+      const option = drop.appendChild(document.createElement("div"));
+      option.setAttribute("role", "option");
+      hand(option, "pointerdown");
+      drop.remove();
+      await act(async () => open({ ...A, name: "나", kind: "2" }));
+      expect(s.touched()).toBe(true);
+    });
+
+    it("human_typing_real_input: 공통 Input 에 실제로 글을 치면(input 이벤트 → onChange) 고친 것이다", async () => {
+      await act(async () => open(A));
+      const s = session();
+      const el = inputOf("이름");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, "나");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(values(s)["이름"]).toBe("나");
+      expect(s.touched()).toBe(true);
+    });
+
+    it("human_edit_old_gesture: 오래전 손짓 뒤에 온 값은 화면이 불러온 값이다", async () => {
+      await act(async () => open(A));
+      const s = session();
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+      try {
+        hand(inputOf("이름"));
+        clock.mockReturnValue(now + 5_000);
+        await act(async () => open({ ...A, memo: "늦게 온 값" }));
+        expect(s.touched()).toBe(false);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it("save_then_reload_clean: 저장 뒤 화면이 다시 읽어 한 칸이 바뀌어도 깨끗하다(#1)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      s.fillCell("form", s.describe()?.forms[0].key as string, "이름", "나");
+      await act(async () => void s.commit());
+      expect(s.touched()).toBe(true);
+      s.markClean({ el: s.findButton("등록").el(), place: "", label: "저장" });
+      // 서버가 채운 시작일을 다시 읽는다.
+      await act(async () => open({ ...A, name: "나", day: "2026-12-04" }));
+      expect(s.touched()).toBe(false);
+    });
+  });
+
   it("다른 건이 열리면 행 키가 바뀌어 앞 건의 되돌리기가 새 건을 건드리지 않는다", async () => {
     await act(async () => open(A));
     const s = session();

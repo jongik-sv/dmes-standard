@@ -6,6 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MantineProvider } from "@mantine/core";
 import { Button } from "../../src/components/form/Button";
+import { Checkbox, Input, Select, Textarea } from "../../src/components/form";
+import { MdmFieldLabel } from "../../src/mdm-meta/MdmFieldLabel";
 import { AgDataGrid } from "../../src/components/grid/AgDataGrid";
 import { GridLimitNotice } from "../../src/components/grid/GridLimitNotice";
 import { GridPanel } from "../../src/components/grid/GridPanel";
@@ -64,7 +66,7 @@ describe("SearchArea 등록", () => {
 
   function Screen() {
     renders += 1;
-    const [f, setF] = useState({ from: "2026-11-01", to: "", knd: "", pick: "p", off: "", day: "2026-11-02" });
+    const [f, setF] = useState({ from: "2026-11-01", to: "", knd: "", pick: "p", off: "", day: "2026-11-02", kw: "", ver: "", closed: "N" });
     const set = (k: string) => (v: string) => setF((p) => ({ ...p, [k]: v }));
     return createElement(
       SearchArea,
@@ -77,6 +79,15 @@ describe("SearchArea 등록", () => {
       // 화면이 날짜 부품을 직접 그린 칸 — 날짜 글자로 넣을 수 있다(#23).
       createElement(SearchField, { label: "기준일", name: "DAY", type: "date", value: f.day, onChange: set("day") }, createElement("input", { value: f.day, readOnly: true })),
       createElement(SearchField, { label: "키 없음", value: "", onChange: () => {} }),
+      // 화면이 공통 입력 칸을 직접 그린 검색어 칸 — 글로 넣을 수 있다(#7).
+      createElement(SearchField, { label: "검색어", name: "KW", meta: false, value: f.kw, onChange: set("kw") }, createElement(Input, { value: f.kw, onChange: set("kw"), placeholder: "논리명" })),
+      // 화면이 직접 그린 선택 칸(버전 Select·체크 상자) — 선택지 안의 값으로 넣을 수 있다(#41).
+      createElement(SearchField, { label: "버전", defaultKey: "ver", type: "select", options: [{ value: "1", label: "V1 DRAFT" }], value: f.ver, onChange: set("ver") }, createElement(Select, { value: f.ver, onChange: set("ver"), options: [{ value: "1", label: "V1 DRAFT" }] })),
+      createElement(SearchField, { label: "닫힌 코드", defaultKey: "closed", type: "select", options: [{ value: "N", label: "숨김" }, { value: "Y", label: "보기" }], value: f.closed, onChange: set("closed") }, createElement(Checkbox, { label: "닫힌 코드 보기", checked: f.closed === "Y", onChange: (c: boolean) => set("closed")(c ? "Y" : "N") })),
+      // 선택지가 아직 없는 직접 그린 선택 칸은 넣을 수 없다.
+      createElement(SearchField, { label: "빈 선택", defaultKey: "none", type: "select", options: [], value: "", onChange: () => {} }, createElement("span", null, "")),
+      // 화면이 직접 그린 선택 칸을 막았으면(SearchField 에는 disabled 를 안 줌) 사람처럼 넣을 수 없다.
+      createElement(SearchField, { label: "막은 선택", defaultKey: "lockedSel", type: "select", options: [{ value: "1", label: "V1" }], value: "", onChange: () => {} }, createElement(Select, { value: "", onChange: () => {}, options: [{ value: "1", label: "V1" }], disabled: true })),
     );
   }
 
@@ -85,7 +96,7 @@ describe("SearchArea 등록", () => {
     renders = 0;
   });
 
-  it("칸·선택지·값을 낸다. 직접 그린 칸(날짜 뺌)과 막은 칸은 넣을 수 없다", async () => {
+  it("칸·선택지·값을 낸다. 읽기 전용으로 직접 그린 칸·선택지 없는 칸·막은 칸은 넣을 수 없다", async () => {
     await render(createElement(Screen));
     const d = session().describe();
     expect(d?.canSearch).toBe(true);
@@ -96,6 +107,11 @@ describe("SearchArea 등록", () => {
       ["PICK", "text", false, "p"],
       ["OFF", "text", false, ""],
       ["DAY", "date", true, "2026-11-02"],
+      ["KW", "text", true, ""],
+      ["ver", "select", true, ""],
+      ["closed", "select", true, "N"],
+      ["none", "select", false, ""],
+      ["lockedSel", "select", false, ""],
     ]);
     expect(d?.conditions[2].options).toEqual([{ value: "", label: "전체" }, { value: "S", label: "도료" }]);
   });
@@ -105,13 +121,13 @@ describe("SearchArea 등록", () => {
     const heard = vi.fn();
     const off = subscribeSearch(TAB.pageId, heard);
     const s = session();
-    await during(() => s.setCond({ "fromDt~to": "2026-11-30", KND: "S", DAY: "2026-11-15" }));
+    await during(() => s.setCond({ "fromDt~to": "2026-11-30", KND: "S", DAY: "2026-11-15", KW: "주문 용도", ver: "1", closed: "Y" }));
     await expect(during(() => s.setCond({ DAY: "2026-13-01" }))).rejects.toThrow("있는 날짜를 YYYY-MM-DD 로");
     await expect(during(() => s.setCond({ PICK: "x" }))).rejects.toThrow("사용자가 직접 골라야 하는 칸");
     const r = await during(() => s.search());
     off();
     expect(searched).toHaveBeenCalledTimes(1);
-    expect(searched).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-11-01", to: "2026-11-30", knd: "S", day: "2026-11-15" }));
+    expect(searched).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-11-01", to: "2026-11-30", knd: "S", day: "2026-11-15", kw: "주문 용도", ver: "1", closed: "Y" }));
     expect(heard).toHaveBeenCalledTimes(1);
     expect(r.state).toBe("변화 없음");
   });
@@ -124,6 +140,21 @@ describe("SearchArea 등록", () => {
     expect(renders).toBe(n);
     await render(null);
     expect(screenOpsStore.get("t1")).toBeNull();
+  });
+
+  it("조회 기본값을 끈 조회 영역(defaults=false — 다른 화면이 넘겨 연 때)도 칸을 올리고 넣는다(#41)", async () => {
+    function Handed() {
+      const [code, setCode] = useState("");
+      return createElement(
+        SearchArea,
+        { onSearch: () => {}, defaults: false } as never,
+        createElement(SearchField, { label: "마루 코드", defaultKey: "maruCodeId", value: code, onChange: setCode }, createElement(Input, { value: code, onChange: setCode, placeholder: "코드 ID·코드명" })),
+      );
+    }
+    await render(createElement(Handed));
+    expect(session().describe()?.conditions.map((c) => [c.key, c.settable])).toEqual([["maruCodeId", true]]);
+    await during(() => session().setCond({ maruCodeId: "CHK_CD1" }));
+    expect(session().describe()?.conditions[0].value).toBe("CHK_CD1");
   });
 
   it("포털 밖과 대화 상자 안은 올리지 않는다", async () => {
@@ -878,5 +909,64 @@ describe("단추 등록", () => {
       ["행추가", "목록"],
       ["펼치기", "목록"],
     ]);
+  });
+});
+
+describe("대화 상자 안 입력 칸", () => {
+  const h = createElement;
+
+  it("dialog_fields_fillable — 실제 공통 Modal 안 Select·Textarea(th 사전 라벨, <label for>) 가 입력 폼으로 오르고 값이 들어간다(#30·#35)", async () => {
+    // happy-dom 은 배치를 계산하지 않아 붙은 창 수로 본다(호스트는 보이는 창 수).
+    const blocked = (dialogs: number) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null);
+    const s = () => createScreenSession(() => screenOpsStore.get("t1"), { blocked });
+    // 화면처럼 th 에 사전 라벨 부품을 둔다(필수 표시 「*」 포함).
+    const row = (label: string, cell: ReactNode) => h("tr", null, h("th", null, h(MdmFieldLabel, { name: label, meta: false, label, required: label === "사유" })), h("td", null, cell));
+    function Retire({ onClose }: { onClose: () => void }) {
+      const [reason, setReason] = useState("");
+      const [memo, setMemo] = useState("");
+      const [why, setWhy] = useState("");
+      return h(
+        Modal,
+        { open: true, title: "퇴직 처리 · 사용자", onClose, footer: h(Button, { onClick: onClose }, "취소") } as never,
+        h(
+          "table",
+          null,
+          h(
+            "tbody",
+            null,
+            row("사유", h(Select, { value: reason, onChange: setReason, placeholder: "고르세요", options: [{ value: "자진 퇴사", label: "자진 퇴사" }, { value: "기타", label: "기타(직접 입력)" }], "aria-label": "퇴직 사유" })),
+            row("메모", h(Textarea, { value: memo, onChange: setMemo, rows: 2, maxLength: 100, "aria-label": "퇴직 메모" })),
+          ),
+        ),
+        // 팀 표준 저장 창처럼 <label for> 로만 이름을 붙인 칸(#35).
+        h("label", { htmlFor: "t13c-why" }, "저장 사유 *"),
+        h(Textarea, { id: "t13c-why", value: why, onChange: setWhy, rows: 3 }),
+      );
+    }
+    function Screen() {
+      const [open, setOpen] = useState(false);
+      const [name, setName] = useState("가");
+      return h(
+        "div",
+        null,
+        h(GridPanel, { title: "상세 정보" } as never, h("table", null, h("tbody", null, row("이름", h(Input, { value: name, onChange: setName })))), h(Button, { onClick: () => setOpen(true) }, "퇴직 처리")),
+        open ? h(Retire, { onClose: () => setOpen(false) }) : null,
+      );
+    }
+    await render(h(Screen));
+    await during(() => s().pressButton(s().findButton("퇴직 처리"), { confirmed: true, stillValid: () => true }));
+    await settle(400);
+    const form = s().describe()?.forms ?? [];
+    expect(form.map((f) => [f.gridId, f.title, f.fields.map((x) => [x.key, x.type, x.editable])])).toEqual([
+      ["dialog", "퇴직 처리 · 사용자", [["사유", "select", true], ["메모", "text", true], ["저장 사유", "text", true]]],
+    ]);
+    const t = s();
+    t.fillCell("dialog", form[0].key, "사유", "자진 퇴사");
+    t.fillCell("dialog", form[0].key, "메모", "인사팀 통보");
+    t.fillCell("dialog", form[0].key, "저장 사유", "조직 개편");
+    let c!: ReturnType<typeof t.commit>;
+    await act(async () => void (c = t.commit()));
+    expect(c.skipped).toEqual([]);
+    expect(Object.fromEntries((s().describe()?.forms[0].fields ?? []).map((f) => [f.key, f.value]))).toEqual({ 사유: "자진 퇴사", 메모: "인사팀 통보", "저장 사유": "조직 개편" });
   });
 });

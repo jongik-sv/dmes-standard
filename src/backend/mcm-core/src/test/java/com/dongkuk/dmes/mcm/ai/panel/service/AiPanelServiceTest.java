@@ -661,6 +661,13 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 화면이 바뀌어 멈췄으면 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다(13c P, #27)")
+    void prompt_screen_moved_asks_before_retry() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("「화면이 바뀌어 멈췄습니다」",
+                "화면이 바뀌어 멈췄으면 그 사실을 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }

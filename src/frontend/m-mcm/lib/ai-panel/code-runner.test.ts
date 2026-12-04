@@ -712,6 +712,27 @@ describe("단추 누르기", () => {
     expect(hidden.session.pressButton).not.toHaveBeenCalled();
   });
 
+  it("press_tab_change_tells_user: 탭이 바뀌어 멈추면 코드 오류가 아니다 — 알리고 다시 시킬지 묻게 한다(#27)", async () => {
+    const h = harness(async (call) => call("press", ["저장"]));
+    h.deps.confirm = vi.fn(async () => ((h.h.tab = "t2"), true));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(true);
+    expect(r.content.startsWith("누르지 않음: 화면이 바뀌어 멈췄습니다. 누르지 않았습니다.")).toBe(true);
+    expect(r.content).toContain("이 사실을 사용자에게 알리고 다시 시킬지 물으세요. 같은 단추를 곧바로 다시 누르지 마세요.");
+    expect(h.deps.onStatus).toHaveBeenCalledWith("화면이 바뀌어 누르지 않았습니다");
+    expect(h.deps.onStatus).not.toHaveBeenCalledWith("코드 오류 — 다시 시도");
+    // 확인 뒤 단추가 막혀도 같다.
+    const b = harness(async (call) => call("press", ["저장"]));
+    b.deps.confirm = vi.fn(async () => {
+      b.session.findButton.mockImplementationOnce(() => {
+        throw new Error("단추 「저장」는 지금 누를 수 없습니다(막힘).");
+      });
+      return true;
+    });
+    const rb = await runScreenCode("x", b.deps);
+    expect(rb.content).toMatch(/^누르지 않음: 화면이 바뀌어 멈췄습니다\. 누르지 않았습니다\(단추 「저장」는 지금 누를 수 없습니다\(막힘\)\.\)\. 이 사실을/);
+  });
+
   it("확인 뒤 단추가 막혔으면 누르지 않는다. never 단추는 누르지 않는다", async () => {
     const h = harness(async (call) => call("press", ["저장"]));
     h.deps.confirm = vi.fn(async () => {
