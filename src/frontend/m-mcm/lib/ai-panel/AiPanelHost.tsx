@@ -83,6 +83,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const undoRef = useRef(new Map<string, { tabId: string; changes: ScreenCellChange[] }>());
   /** 이 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${행 키}|${column}`(폼은 그 건의 키). 확인 카드에 ● 로 보인다. */
   const aiFilledRef = useRef(new Map<string, Set<string>>());
+  /** 이 대화에서 확인받고 저장에 성공한 단추 — 탭 id → 단추 이름·자리. 바뀐 것 없이 다시 누르면 카드 없이 알린다(13h H2). */
+  const savedRef = useRef(new Map<string, Set<string>>());
   const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
   /** 이 대화에서 실제로 읽은 도움말(최근 것이 앞). 지난 질문에서 읽은 것도 AI 에 함께 보내므로 대화 동안 둔다. */
@@ -293,6 +295,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           // 폼을 열거나 단추를 누른 코드의 결과에 질문 첫머리와 같은 화면 설명을 다시 붙인다(13f A2).
           describe,
           aiFilled: aiFilledRef.current,
+          saved: savedRef.current,
           // 누른 단추는 「바꾼 내용」 에 되돌릴 수 없는 줄로 남긴다(내려받기에도 들어간다).
           onPressed: (label, at) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at), before: "", after: "", fixed: true }] }),
           open: (pageId, signal) => openPage(pageId, signal, opens),
@@ -364,6 +367,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     historyRef.current = [];
     undoRef.current.clear();
     aiFilledRef.current.clear();
+    savedRef.current.clear();
     readRef.current = [];
     sourcesRef.current.clear();
     metaRef.current.clear();

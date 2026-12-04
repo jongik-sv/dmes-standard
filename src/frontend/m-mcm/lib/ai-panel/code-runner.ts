@@ -24,6 +24,12 @@ const SCREEN_MOVED_STATUS = "화면이 바뀌어 누르지 않았습니다";
 /** 이 실행에서 [아니요] 를 누른 뒤의 조회·건 열기 — 다시 묻지 않고 이 글로 거절한다(13h H1). */
 export const REFUSED_LOAD_TEXT = "사용자가 거절해 이 실행에서는 조회·건 열기를 하지 않았습니다. 다시 시도하지 말고 그대로 알리세요.";
 
+/** 저장한 단추를 바뀐 것 없이 다시 누르려 할 때 AI 에게 돌려주는 글(13h H2). */
+export const NO_CHANGE_TEXT = "바뀐 칸이 없습니다. 이미 저장했으면 다시 누르지 마세요. 저장할 것이 있으면 먼저 값을 넣으세요.";
+const NO_CHANGE_STATUS = "바뀐 칸이 없어 누르지 않았습니다";
+/** 저장한 단추를 알아보는 이름 — 이름과 자리. */
+const savedKey = (b: { label: string; place: string }) => `${b.label}\n${b.place}`;
+
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
 
@@ -128,6 +134,11 @@ export interface CodeRunnerDeps {
    * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 사람이 다른 건을 열면 키가 달라 ● 가 붙지 않는다. AI 가 다른 건을 열면 그 탭 것을 지운다.
    */
   aiFilled?: Map<string, Set<string>>;
+  /**
+   * 이번 대화에서 확인받고 저장에 성공한 단추 — 탭 id → 단추 이름·자리. 같은 단추를 바뀐 것 없이 다시 누르면
+   * 카드를 띄우지 않고 AI 에게 알린다(13h H2). 없으면 늘 카드를 띄운다.
+   */
+  saved?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
   onPressed?: (label: string, at: Date) => void;
   /**
@@ -191,6 +202,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   };
   /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
   let stale = false;
+  /** 저장할 것이 없어 [저장] 을 누르지 않았다(13h H2). */
+  let noChange = false;
 
   /**
    * 조회·다른 건 열기 앞에서 묻는다. 같은 탭·같은 물음은 하나만 띄운다 — 겹쳐 부른 쪽은 같은 답을 기다린다.
@@ -402,6 +415,62 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why });
   };
 
+  /**
+   * 저장한 [저장] 을 바뀐 것 없이 다시 누르려 하는가 — 확실할 때만 참이다(13h H2). 하나라도 모르면 거짓(카드를 띄운다).
+   * 이번 대화에서 같은 탭의 같은 단추가 확인받고 저장에 성공했어야 한다 — 등록되지 않은 화면 상태(직접 그린 편집기)를 놓치지 않게.
+   * 폼은 자동 폼만 믿는다(화면이 준 폼은 dirty 를 늘 false 로 주기도 한다). 창이 열려 있으면 뒤 화면 폼이 설명에 오르지 않아 믿지 않는다.
+   * 목록은 셀 수 있고 변경·체크가 없어야 한다.
+   */
+  const nothingToSave = async (b: ScreenAction): Promise<boolean> => {
+    const tab = deps.targetId();
+    if (!b.label.includes("저장") || !deps.saved?.get(tab)?.has(savedKey(b))) return false;
+    const d = session.describe();
+    if (!d || session.editedCount() > 0) return false;
+    if (d.grids.some((g) => g.place) || d.forms.some((f) => f.gridId.startsWith("dialog"))) return false;
+    const aiFilled = deps.aiFilled?.get(tab) ?? new Set<string>();
+    const forms = d.forms.filter((f) => !f.toolbar && f.key !== null);
+    if (forms.length === 0 && d.grids.length === 0) return false;
+    for (const f of forms) {
+      if (!isAutoFormKey(f.key) || f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`))) return false;
+    }
+    for (const g of d.grids) {
+      if (g.checkedHidden || [...aiFilled].some((m) => m.startsWith(`${g.gridId}|`))) return false;
+      try {
+        const ch = session.gridChanges(g.gridId);
+        if (!ch || ch.inserted + ch.updated + ch.deleted > 0) return false;
+        if (g.checkable && (await session.rows(g.gridId)).rows.some((r) => r.__checked === true)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /** 확인받은 저장이 성공했다 — 그 단추를 기억하고, 깨끗해진 폼·목록의 ● 표시를 지운다(저장된 값이다). */
+  const rememberSaved = (b: { label: string; place: string }) => {
+    const tab = deps.targetId();
+    if (deps.saved) deps.saved.set(tab, (deps.saved.get(tab) ?? new Set<string>()).add(savedKey(b)));
+    const marks = deps.aiFilled?.get(tab);
+    if (!marks || marks.size === 0) return;
+    const d = session.describe();
+    for (const m of [...marks]) {
+      const gridId = m.slice(0, m.indexOf("|"));
+      const f = d?.forms.find((x) => x.gridId === gridId);
+      if (f) {
+        // 지금 열린 건의 표시만 — 다른 건의 표시는 그 건이 저장된 것이 아니다.
+        if (!f.edited && f.key !== null && m.startsWith(`${gridId}|${f.key}|`)) marks.delete(m);
+        continue;
+      }
+      if (!d?.grids.some((g) => g.gridId === gridId)) continue;
+      try {
+        const ch = session.gridChanges(gridId);
+        if (ch && ch.inserted + ch.updated + ch.deleted === 0) marks.delete(m);
+      } catch {
+        // 읽지 못하면 표시를 둔다 — 다음 카드에서 사람이 본다.
+      }
+    }
+  };
+
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
   const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
 
@@ -588,6 +657,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         let button = found;
         let confirmedAt: Date | null = null;
         if (confirmed) {
+          if (await nothingToSave(found)) {
+            noChange = true;
+            deps.onStatus?.(NO_CHANGE_STATUS);
+            throw new Error(NO_CHANGE_TEXT);
+          }
           const card = await pressCard(found, why);
           deps.onPhase?.("confirm");
           const yes = await deps.confirm(card, ended.signal);
@@ -639,6 +713,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && saved) session.markClean(at);
+        if (confirmed && saved && button.label.includes("저장")) rememberSaved(at);
         if (saved && confirmed) {
           // 이 실행에서 넣은 칸 — 확인된 것만 저장됐다고 고쳐 쓴다. 나머지는 「저장 안 됨」 그대로(fix2).
           const claim = savedClaim(button.label);
@@ -765,10 +840,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       ended.abort();
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
-      if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : screenChanged ? SCREEN_MOVED_STATUS : "코드 오류 — 다시 시도");
+      if (r.kind !== "aborted" && !stale && !noChange) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : screenChanged ? SCREEN_MOVED_STATUS : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
       // 사용자가 멈췄으면 머리는 「실행 중단」 그대로다.
-      const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged || noChange ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
       // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다. 사용자가 멈췄으면 머리만 둔다.
       if (screenChanged && r.kind !== "aborted" && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen: screenNow(), ...doneOf(didList()) };

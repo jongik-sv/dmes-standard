@@ -689,6 +689,101 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
+  describe("nothing_to_save (13h H2)", () => {
+    const NO_CHANGE = "바뀐 칸이 없습니다. 이미 저장했으면 다시 누르지 마세요. 저장할 것이 있으면 먼저 값을 넣으세요.";
+    const zero = { cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 };
+    const term = (edited = false): ScreenDescription => ({
+      conditions: [],
+      canSearch: true,
+      grids: [{ gridId: "termList", title: "용어 목록", rowKey: "TERM_ID", rowCount: 1, columns: [{ key: "TERM_NM", label: "표기", editable: false }], canFill: true, canReorder: false }],
+      forms: [{ gridId: "form", title: "용어 상세", key: "입력", canNew: false, ...(edited ? { edited: true } : {}), fields: [{ key: "표기", label: "표기", editable: true, value: "시험로", type: "text" }] }],
+      searchMenu: [],
+      newButtons: [],
+      buttons: [],
+      limited: false,
+      trees: [],
+    });
+    const setup = (script: Script, d: () => ScreenDescription) => {
+      const h = harness(script, { buttons: [button("저장", "confirm"), button("조회", "direct")] });
+      h.session.describe.mockImplementation(d);
+      h.session.gridChanges.mockImplementation(() => zero);
+      h.session.rows.mockImplementation(async () => ({ rows: [{ TERM_ID: "T1", TERM_NM: "시험로" }], hidden: 0, limited: false }));
+      h.deps.saved = new Map();
+      return h;
+    };
+
+    it("save_twice_no_card: 저장한 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드 없이 그 말을 돌려준다", async () => {
+      let edited = true;
+      const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
+      h.session.pressButton.mockImplementation(async (b) => {
+        h.log.push(`press:${b.label}`);
+        edited = false;
+        return { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] };
+      });
+      await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      // 다음 질문(새 TurnState) — 이미 저장한 건에 [저장] 을 또 누른다.
+      h.deps.turn = newTurnState();
+      const r = await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      expect(h.log).toEqual(["press:저장"]);
+      expect(r.error).toBe(true);
+      expect(r.content).toContain(NO_CHANGE);
+      expect(r.content).toMatch(/^누르지 않음: /);
+      expect(h.deps.onStatus).not.toHaveBeenCalledWith("코드 오류 — 다시 시도");
+      // 칸 하나를 고치면 다시 카드가 뜬다.
+      edited = true;
+      await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+    });
+
+    it("ai_fill_after_save_shows_card: 저장 뒤 AI 가 칸을 넣으면 카드가 뜬다 — 저장 전 ● 는 저장되면 지운다", async () => {
+      let edited = true;
+      const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
+      h.deps.aiFilled?.set("t1", new Set(["form|입력|표기"]));
+      h.session.pressButton.mockImplementation(async () => ((edited = false), { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] }));
+      await runScreenCode("x", h.deps);
+      expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(false);
+      await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      // AI 가 같은 건에 값을 넣으면(auto-form 이 touched 로 알리지 못해도) ● 로 카드가 뜬다.
+      h.deps.aiFilled?.get("t1")?.add("form|입력|표기");
+      await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps_card_when_unsure: 저장한 적이 없거나, 바뀜을 알 수 없는 폼·목록·체크·창이 있으면 카드를 띄운다", async () => {
+      const saved = () => new Map([["t1", new Set(["저장\n"])]]);
+      const cases: [string, () => ScreenDescription, ((h: ReturnType<typeof setup>) => void)?][] = [
+        ["저장한 적 없음", () => term(), (h) => void (h.deps.saved = new Map())],
+        ["화면이 준 폼(바뀜 정보를 믿을 수 없음)", () => ({ ...term(), forms: [{ ...term().forms[0], key: "N001" }] })],
+        ["세지 못하는 목록", () => term(), (h) => h.session.gridChanges.mockImplementation(() => null)],
+        ["읽지 못하는 목록", () => term(), (h) => h.session.gridChanges.mockImplementation(() => { throw new Error("x"); })],
+        ["목록 변경", () => term(), (h) => h.session.gridChanges.mockImplementation(() => ({ ...zero, updated: 1, cellRows: 1 }))],
+        ["고친 칸 수", () => term(), (h) => h.setEdited(1)],
+        ["체크된 행", () => ({ ...term(), grids: [{ ...term().grids[0], checkable: true }] }), (h) => h.session.rows.mockImplementation(async () => ({ rows: [{ TERM_ID: "T1", __checked: true }], hidden: 0, limited: false }))],
+        ["열린 창", () => ({ ...term(), forms: [{ ...term().forms[0], gridId: "dialog" }] })],
+        ["창 안 목록", () => ({ ...term(), grids: [{ ...term().grids[0], place: "찾기" }] })],
+        ["볼 것이 없음", () => ({ ...term(), grids: [], forms: [] })],
+        ["화면 설명 없음", () => null as unknown as ScreenDescription],
+      ];
+      for (const [name, d, tweak] of cases) {
+        const h = setup(async (call) => call("press", ["저장"]), d);
+        h.deps.saved = saved();
+        tweak?.(h);
+        await runScreenCode("x", h.deps);
+        expect(h.deps.confirm, name).toHaveBeenCalledTimes(1);
+      }
+      // 「저장」 이 없는 단추는 그대로 카드를 띄운다.
+      const del = harness(async (call) => call("press", ["삭제"]), { buttons: [button("삭제", "confirm")] });
+      del.session.describe.mockImplementation(() => term());
+      del.session.gridChanges.mockImplementation(() => zero);
+      del.deps.saved = new Map([["t1", new Set(["삭제\n"])]]);
+      await runScreenCode("x", del.deps);
+      expect(del.deps.confirm).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("press_wrong_name_keeps_fills: 이름이 틀린 단추를 누르려 해도 예약한 값은 넣고 그렇다고 알린다 — 값을 버리지 않는다(13g A2, #31)", async () => {
     const h = harness(async (call) => {
       await call("fillCell", ["main", "1", "c", "a"]);
@@ -791,8 +886,11 @@ describe("단추 누르기", () => {
       const h = harness(async (call) => (await call("press", [first.label]), call("press", ["저장"])), { buttons: [first, button("저장", "confirm", "컬럼 상세")] });
       h.session.describe.mockImplementation(() => now);
       h.session.pressButton.mockImplementationOnce(async () => ((now = after), { pressed: true, messages: [], waited: 0, forms: [], grids: [] }));
+      // 카드를 띄운 때의 ● 표시 — 저장이 성공하면 깨끗해진 건의 표시는 지운다(13h H2).
+      let marks: string[] = [];
+      h.deps.confirm = vi.fn(async () => ((marks = [...(h.deps.aiFilled?.get("t1") ?? [])]), true));
       await runScreenCode("x", h.deps);
-      return { text: confirmText(h), marks: [...(h.deps.aiFilled?.get("t1") ?? [])] };
+      return { text: confirmText(h), marks };
     };
     const apply = run(button("상세에 적용", "direct", "컬럼명 자동 생성"), form("설비 번호"));
     expect((await apply).text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 논리명: 설비 번호 ●");
@@ -1358,7 +1456,8 @@ describe("단추 누르기", () => {
     const r = await runScreenCode("x", h.deps);
     expect(h.log).toEqual(["commit:1", "press:저장"]);
     expect(confirmText(h)).toContain("- 논리명: 설비 상태 코드 ●");
-    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|신규|logical"]));
+    // 저장이 성공해 깨끗해진 건의 ● 표시는 지운다 — 저장된 값이다(13h H2).
+    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set());
     expect(h.deps.onChanges).toHaveBeenCalledTimes(1);
     // 뒤이은 [저장] 이 성공했다 — 「(저장 안 됨)」 이라 하지 않는다(13d 수정 1회 X3, Haiku #10).
     expect(r.content).toContain("칸 1개를 넣었습니다. 그 뒤 [저장] 이 저장했습니다.");
