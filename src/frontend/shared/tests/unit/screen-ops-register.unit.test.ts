@@ -157,6 +157,27 @@ describe("SearchArea 등록", () => {
     expect(session().describe()?.conditions[0].value).toBe("CHK_CD1");
   });
 
+  it("custom_settable_strict: 직접 그린 선택 칸은 단추만 살아 있거나 읽기 전용 입력이면 넣지 않는다(13d V5)", async () => {
+    function Custom() {
+      const [v, setV] = useState("");
+      const opts = [{ value: "1", label: "하나" }];
+      return createElement(
+        SearchArea,
+        { onSearch: () => {} } as never,
+        // 찾기 단추만 살아 있고 입력은 읽기 전용 — 사람도 팝업으로만 고른다.
+        createElement(SearchField, { label: "찾기 선택", defaultKey: "popSel", type: "select", options: opts, value: v, onChange: setV }, createElement("input", { value: v, readOnly: true }), createElement("button", { type: "button" }, "찾기")),
+        createElement(SearchField, { label: "읽기 선택", defaultKey: "roSel", type: "select", options: opts, value: v, onChange: setV }, createElement("input", { role: "combobox", value: v, readOnly: true })),
+        createElement(SearchField, { label: "고름", defaultKey: "okSel", type: "select", options: opts, value: v, onChange: setV }, createElement(Select, { value: v, onChange: setV, options: opts })),
+      );
+    }
+    await render(createElement(Custom));
+    expect(session().describe()?.conditions.map((c) => [c.key, c.settable])).toEqual([
+      ["popSel", false],
+      ["roSel", false],
+      ["okSel", true],
+    ]);
+  });
+
   it("포털 밖과 대화 상자 안은 올리지 않는다", async () => {
     await render(createElement(Screen), { pageId: "", serviceId: "", tabId: undefined } as never);
     expect(screenOpsStore.get("")).toBeNull();

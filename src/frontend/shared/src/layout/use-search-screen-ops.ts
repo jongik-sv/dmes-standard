@@ -10,13 +10,17 @@ import { emitSearch } from "./search-history-bus";
 
 /** 글 입력. */
 const TEXT_INPUT = 'input:not([type]), input[type="text"], input[type="search"], input[type="number"], textarea';
-/** 사람이 만질 수 있는 요소. */
-const CONTROL = 'input:not([type="hidden"]), textarea, select, button, [role="combobox"], [role="checkbox"], [role="radio"]';
+/** 값을 고르는 요소 — 단추(찾기 팝업을 여는 것)는 고르는 칸이 아니다. */
+const CHOICE = 'select, input:not([type="hidden"]):not([type="button"]):not([type="submit"]), [role="combobox"], [role="checkbox"], [role="radio"]';
 const isOff = (el: Element) => el.matches(':disabled, [data-disabled], [aria-disabled="true"]');
+/** 읽기 전용 — 체크·라디오가 아닌 입력의 readOnly 와 aria-readonly. */
+const isReadOnly = (el: Element) =>
+  el.getAttribute("aria-readonly") === "true" || (el instanceof HTMLInputElement && el.readOnly && el.type !== "checkbox" && el.type !== "radio");
 
 /**
  * 화면이 직접 그린 칸(children)에 값을 넣을 수 있는가. 화면이 `value`·`onChange` 를 함께 줬으므로 조회 기본값처럼 onChange 로 넣는다.
- * 날짜 칸은 날짜 글자, 선택 칸은 선택지가 있고 막히지 않은 입력 요소가 있을 때, 글 칸은 막히지 않은 글 입력이 하나뿐일 때 넣는다.
+ * 날짜 칸은 날짜 글자, 선택 칸은 선택지가 있고 막히지 않은·읽기 전용이 아닌 고르는 요소(select·입력·콤보·체크·라디오)가 있을 때,
+ * 글 칸은 막히지 않은 글 입력이 하나뿐일 때 넣는다. 찾기 단추만 살아 있는 칸은 사람도 팝업으로만 고르므로 넣지 않는다.
  * 읽기 전용 칸(찾기 팝업 등)과 화면이 막은 칸은 사람처럼 못 넣는다.
  */
 function customSettable(f: SearchDefaultsFieldInfo): boolean {
@@ -24,7 +28,7 @@ function customSettable(f: SearchDefaultsFieldInfo): boolean {
   const root = f.root?.();
   if (!root) return false;
   if (f.valueType === "select" || f.valueType === "radio") {
-    return (f.options?.length ?? 0) > 0 && Array.from(root.querySelectorAll(CONTROL)).some((el) => !isOff(el));
+    return (f.options?.length ?? 0) > 0 && Array.from(root.querySelectorAll(CHOICE)).some((el) => !isOff(el) && !isReadOnly(el));
   }
   const inputs = Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(TEXT_INPUT));
   return inputs.filter((i) => !i.readOnly && !isOff(i)).length === 1;
