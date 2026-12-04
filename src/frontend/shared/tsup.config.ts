@@ -35,6 +35,7 @@ export default defineConfig((options) => ({
     "matrix-table": "src/components/matrix-table/index.ts",
     lookup: "src/components/lookup/index.ts",
     "markdown-editor": "src/components/markdown-editor/index.ts",
+    "doc-help-modal": "src/components/doc-help-modal/index.ts",
     "notice-body-view": "src/components/notice-body-view/index.ts",
     "html-editor": "src/components/html-editor/index.ts",
     "detail-popover": "src/components/detail-popover/index.ts",
@@ -94,7 +95,7 @@ export default defineConfig((options) => ({
     "xlsx",
     // 대용량 — 번들에 넣지 않고 소비 앱(Next)에서 동적 import 로 해석한다(m-analog tsup.config.ts 와 같은 규칙). 로더는 import("monaco-editor") 동적 호출만 쓴다.
     "monaco-editor",
-    // widget 도움말 모달이 지연 import 하는 문서 보기(tiptap·marked). widget 번들에 넣으면 포털 모든 화면이 「?」 를 누르기 전에 받는다.
+    // widget 도움말 모달이 지연 import 하고 doc-help-modal 이 쓰는 문서 보기(tiptap·marked). widget 번들에 넣으면 포털 모든 화면이 「?」 를 누르기 전에 받는다.
     // 소비 앱(Next)이 이 경로를 따로 청크로 나눈다. 소스 쪽 해석은 tsconfig paths·vitest alias 가 맡는다.
     "@dk-oasis/shared/markdown-editor",
   ],
