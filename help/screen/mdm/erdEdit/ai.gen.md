@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=974e389babd2f28b446b5730be94202baf885f87a31981c8561a3b1d72ff535c -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=221e543910271991ab43bbe1ebcc32ad0ff971245d339ad30145ca20a1525edd -->
 # ERD 설계 (mdm:dma/erdEdit)
 하는 일: DB의 표와 관계를 그림으로 보고 표준에 맞게 설계합니다
 아닌 때: 컬럼 하나의 이름과 도메인 등록 → 컬럼 사전(columnMng) / 값의 타입, 길이, 검증식 정하기 → 도메인 관리(domainMng)

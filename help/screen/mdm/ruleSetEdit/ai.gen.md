@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9d2e523dea10110dae9718dad98ec4c788afa2180a7ff35d0b868526a4d4bd89 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c5e17e7502d7bdc547ff51d1cb6c57a1bb5cc3569b521ac37cd9b4580284ce4b -->
 # 룰 세트 편집 (mdm:dme/ruleSetEdit)
 하는 일: 룰 세트의 흐름을 그려 고치고 값을 넣어 실행해 봅니다
 아닌 때: 룰 하나의 의사결정표 고치기 → 룰 화면(ruleEdit) / 룰 세트 찾기와 새로 등록하기 → 룰 세트(ruleSetMng) / 룰 세트 버전을 검사하고 확정하기 → 룰 세트 확정(ruleSetConfirm)
