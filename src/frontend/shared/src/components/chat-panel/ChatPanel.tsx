@@ -111,6 +111,8 @@ export interface ChatPanelProps {
   onSuggest?: (text: string) => void;
   /** 답 아래 링크 단추를 눌렀을 때. */
   onLink?: (itemId: string, linkId: string) => void;
+  /** 대화 내려받기. 없으면 단추를 그리지 않는다. */
+  onDownload?: () => void;
   maxLength?: number;
 }
 
@@ -266,6 +268,7 @@ export function ChatPanel({
   onSend,
   onStop,
   onNew,
+  onDownload,
   onClose,
   onUndo,
   onRetry,
@@ -380,6 +383,11 @@ export function ChatPanel({
             </div>
           )}
         </div>
+        {onDownload && (
+          <Button size="mini" onClick={onDownload} disabled={busy || items.length === 0} data-testid="chat-download">
+            내려받기
+          </Button>
+        )}
         <Button size="mini" onClick={onNew} disabled={busy || items.length === 0} data-testid="chat-new">
           새 대화
         </Button>

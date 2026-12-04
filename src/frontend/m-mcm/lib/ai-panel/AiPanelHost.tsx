@@ -15,6 +15,7 @@ import { fetchHelpCard, fetchHelpIndex, fetchHelpSection, findHelp, useHelpAcces
 import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-store";
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
+import { downloadChat, type ChatItemMeta } from "./chat-export";
 import { newTurnState, runScreenCode } from "./code-runner";
 import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
@@ -94,6 +95,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
 
   /** 답(항목)마다 근거로 든 도움말. */
   const sourcesRef = useRef(new Map<string, HelpSource[]>());
+  /** 질문(항목)마다 시각과 화면 — 내려받을 때 쓴다. */
+  const metaRef = useRef(new Map<string, ChatItemMeta>());
   const draftRef = useRef<PreparedImage[]>([]);
   /** 그림 줄이기 줄 — 하나씩 해야 장수를 맞게 센다. */
   const preparingRef = useRef<{ queue: Promise<void>; count: number; gen: number }>({ queue: Promise.resolve(), count: 0, gen: 0 });
@@ -243,7 +246,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     lastRef.current = { question, tabId: active?.id ?? null, images };
     const think = latest.current.thinking;
     setTargetTab(active ? { id: active.id, title: active.title } : null);
-    push({ kind: "user", text: question, ...(images.length > 0 ? { images: images.map((i) => ({ id: i.id, url: i.dataUrl, name: i.name })) } : {}) });
+    const questionId = push({ kind: "user", text: question, ...(images.length > 0 ? { images: images.map((i) => ({ id: i.id, url: i.dataUrl, name: i.name })) } : {}) });
+    metaRef.current.set(questionId, { at: new Date(), screen: active?.title ?? null });
     const turnId = `t${Date.now().toString(36)}${(seqRef.current += 1)}`;
     const turn = newTurnState();
     const opens = { n: 0 };
@@ -355,6 +359,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     undoRef.current.clear();
     readRef.current = [];
     sourcesRef.current.clear();
+    metaRef.current.clear();
     preparingRef.current.gen += 1;
     lastRef.current = { question: "", tabId: null, images: [] };
     setDraft([]);
@@ -379,6 +384,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         onSend={(text) => void sendDraft(text)}
         onStop={() => (runRef.current ?? waitRef.current)?.abort()}
         onNew={reset}
+        onDownload={() => downloadChat(items, metaRef.current, items.length >= ITEMS_MAX)}
         onClose={onClose}
         onUndo={undo}
         onRetry={() => void send(lastRef.current.question, { retryTabId: lastRef.current.tabId, images: lastRef.current.images })}

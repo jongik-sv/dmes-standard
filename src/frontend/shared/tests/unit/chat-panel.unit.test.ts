@@ -117,6 +117,17 @@ describe("ChatPanel 항목", () => {
     expect(p.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("[내려받기] 는 onDownload 가 있을 때만 있고 대화가 없으면 막는다", () => {
+    show(props({}));
+    expect(tid("chat-download")).toBeNull();
+    const onDownload = vi.fn();
+    show(props({ onDownload }));
+    expect((tid("chat-download") as HTMLButtonElement).disabled).toBe(true);
+    show(props({ onDownload, items: [{ id: "a", kind: "user", text: "x" }] }));
+    click(tid("chat-download"));
+    expect(onDownload).toHaveBeenCalledTimes(1);
+  });
+
   it("손잡이를 방향 키로 옮기면 폭이 범위 안에서 바뀐다", () => {
     const p = props({ width: 630 });
     show(p);

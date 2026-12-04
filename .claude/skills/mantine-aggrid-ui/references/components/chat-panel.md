@@ -66,6 +66,7 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `thinking` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 입력 칸 아래 왼쪽 「생각」 단추 |
 | `onSuggest` | `(text) => void` | — | 추천 질문을 눌렀을 때. 호출부가 바로 보낸다. 없으면 추천 질문을 그리지 않는다 |
 | `onLink` | `(itemId, linkId) => void` | — | 답 아래 「근거」 단추를 눌렀을 때. 없으면 그리지 않는다 |
+| `onDownload` | `() => void` | — | 머리의 [내려받기]. 없으면 그리지 않는다. 파일은 호출부가 만든다. 진행 중이거나 대화가 없으면 막는다 |
 | `maxLength` | `number` | `2000` | 질문 글자 수 |
 
 `ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `changes`·`undone`·`note`(changes).
