@@ -63,6 +63,7 @@ public final class AiPanelPrompt {
             - screen.rows(gridId): {rows, hidden, limited} 를 돌려준다. rows 는 지금 보이는 모든 행의 객체 배열이고, hidden 은 그리드 필터로 숨은 건수다. 저장 전에 고친 칸은 행의 __edited 에 열 이름으로 있다. 행에 __key 가 있으면 그 값이 행 키 값이다
             - screen.sort(gridId, [{column: 열, dir: "asc"|"desc"}]): 목록을 머리글 정렬한다. 앞이 먼저다. [] 이면 정렬을 없앤다
             - screen.moveColumns(gridId, [열], 자리): 열을 옮긴다. 자리는 "first", "last", {before: 열}, {after: 열} 이다. 둘 다 {columns, sort} 로 바뀐 열 순서와 정렬을 돌려준다
+            - screen.moveRows(gridId, [행 키 값], 자리): 행 순서를 바꾼다(저장 안 됨). 자리는 "first", "last", {before: 행 키 값}, {after: 행 키 값} 이다. canReorder 인 그리드만 되고 {order} 로 바뀐 뒤 앞쪽 행 키 순서를 돌려준다
             - screen.gridMenu(gridId, 명령, 인자): 그리드 설정 메뉴와 오른쪽 클릭 메뉴의 일을 하고 {shown, hidden, filters, rowCount} 를 돌려준다. thisPageOnly 면 지금 쪽만, limited 면 조회된 일부만이므로 전체라고 말하지 않는다. 그 그리드의 menu 에 있는 명령만 쓴다. 엑셀 저장·내려받기·내보내기는 "excel" 이다
               excel(파일 내려받기) / hideColumns·showColumns·pinLeft·pinRight·unpin([열]) / columnWidth({column, width}) / fitColumns([열] 또는 없음: 내용에 맞춤) / quickFilter(글, "" 이면 지움) / columnFilter({column, op, value}: op 는 contains·equals·notEqual·startsWith·endsWith·blank·notBlank, 숫자 열은 equals·greaterThan·greaterThanOrEqual·lessThan·lessThanOrEqual·inRange) / clearFilters / filterRow·autoSave·rangeMode(true|false) / openSettings(컬럼 설정 창 열기) / reset(설정 초기화, 확인은 사용자가 한다)
             - screen.searchMenu(명령): 조회 영역 설정. openDefaults(기본값 설정 창), saveCurrent(지금 조건을 기본값으로), reset(내 기본값 초기화). 확인 창은 사용자가 답한다

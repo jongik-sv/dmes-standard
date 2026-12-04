@@ -252,6 +252,25 @@ describe("AgDataGrid 등록", () => {
     await expect(s.moveColumns("main", ["name"], "왼쪽")).rejects.toThrow("자리는");
   });
 
+  it("move_rows_*: 행 순서를 바꾸고, 순서 함수가 없으면 못 바꾼다", async () => {
+    const order = vi.fn();
+    await render(createElement(Grid, { onRowOrderChange: order, rowDragField: "name" }));
+    const s = session();
+    expect(s.describe()?.grids[0].canReorder).toBe(true);
+    expect((await during(() => s.moveRows("main", ["3"], { before: "1" }))).order).toEqual(["1", "2", "3"]);
+    expect(order).toHaveBeenLastCalledWith([3, 1, 2]);
+    await during(() => s.moveRows("main", ["1", "2"], "last"));
+    expect(order).toHaveBeenLastCalledWith([3, 1, 2]);
+    order.mockClear();
+    await during(() => s.moveRows("main", ["1", "2"], "first"));
+    expect(order).not.toHaveBeenCalled();
+    await expect(s.moveRows("main", ["1"], { after: "1" })).rejects.toThrow("기준");
+    await expect(s.moveRows("main", ["9"], "first")).rejects.toThrow("없는 행");
+    await render(createElement(Grid));
+    expect(session().describe()?.grids[0].canReorder).toBe(false);
+    await expect(session().moveRows("main", ["1"], "first")).rejects.toThrow("행 순서를 바꿀 수 없");
+  });
+
   it("못 넣는 칸을 거절한다", async () => {
     await render(createElement(Grid));
     const s = session();

@@ -2,6 +2,7 @@ import type {
   ScreenArrangeResult,
   ScreenCellChange,
   ScreenColumnPlace,
+  ScreenRowPlace,
   ScreenDescription,
   ScreenEntry,
   ScreenField,
@@ -14,6 +15,8 @@ import { isRealDate } from "./values";
 
 /** `rows()` 로 넘기는 행 수 상한. */
 export const SCREEN_ROWS_MAX = 50_000;
+/** moveRows 가 돌려주는 행 키 수. */
+const MOVE_ROWS_ORDER_MAX = 50;
 /** 한 번에 넣는 칸 수 상한. */
 export const SCREEN_FILL_MAX = 500;
 /** 조건 값이 화면에 반영되기를 기다리는 시간. */
@@ -72,6 +75,8 @@ export interface ScreenSession {
   sort(gridId: unknown, sort: unknown): Promise<ScreenArrangement>;
   /** 열을 옮긴다. 지금 열 순서와 정렬을 돌려준다. */
   moveColumns(gridId: unknown, columns: unknown, place: unknown): Promise<ScreenArrangement>;
+  /** 행 순서를 바꾼다(저장 안 됨). 바뀐 뒤 보이는 행 키 순서(최대 50)를 돌려준다. */
+  moveRows(gridId: unknown, rowKeys: unknown, place: unknown): Promise<{ order: string[] }>;
   /** 새로 쓰기를 시작한다 — 폼 이름이나 [신규]·[추가] 단추 이름. 값을 넣을 때 쓸 행 키를 준다. */
   newForm(name?: unknown): Promise<{ key: string | null; forms: { gridId: string; key: string | null }[]; grids: { gridId: string; count: number }[] }>;
   /** 목록의 행을 눌러 연다(상세가 있는 화면). 바뀐 목록 건수와 폼의 행 키를 준다. */
@@ -258,6 +263,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           rowCount: g.rowCount(),
           columns: g.columns(),
           canFill: g.acceptsValues(),
+          canReorder: !!g.moveRows,
           menu: g.menu && { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() },
         })),
         forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
@@ -406,6 +412,26 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const base = typeof to === "object" ? ("before" in to ? to.before : to.after) : null;
       if (base !== null && list.includes(base)) throw new Error("옮기는 열을 기준으로 쓸 수 없습니다.");
       return arrange(gridId, (g) => g.moveColumns?.(list, to));
+    },
+
+    async moveRows(gridId, rowKeys, place) {
+      const list: unknown = typeof rowKeys === "string" ? [rowKeys] : rowKeys;
+      if (!Array.isArray(list) || list.length === 0 || !list.every((c): c is string => typeof c === "string")) throw new Error("옮길 행의 키를 글자 배열로 적으세요.");
+      if (new Set(list).size !== list.length) throw new Error("같은 행을 두 번 적었습니다.");
+      let to: ScreenRowPlace;
+      if (place === "first" || place === "last") to = place;
+      else if (isRecord(place) && typeof place.before === "string") to = { before: place.before };
+      else if (isRecord(place) && typeof place.after === "string") to = { after: place.after };
+      else throw new Error('자리는 "first", "last", {before: 행 키}, {after: 행 키} 가운데 하나로 적으세요.');
+      guard();
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행 순서를 바꿀 수 없습니다.");
+      guard();
+      const [, g] = gridOf(gridId);
+      const r = g.moveRows?.(list, to) ?? { ok: false, reason: "이 목록은 행 순서를 바꿀 수 없습니다." };
+      if (!r.ok) throw new Error(r.reason);
+      // 순서가 화면에 반영될 때까지 잠깐 기다린 뒤 읽는다.
+      await sleep(QUIET_MS);
+      return { order: g.rows().rows.slice(0, MOVE_ROWS_ORDER_MAX).map((row) => String(row.__key ?? row[g.rowKey] ?? "")) };
     },
 
     touched: () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.form?.touched?.()),

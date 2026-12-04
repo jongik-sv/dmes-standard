@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createScreenOpsStore, createScreenSession, type ScreenCellCheck, type ScreenEntry, type ScreenField, type ScreenGridHandle, type ScreenSearchHandle } from "../../src/screen-ops";
+import { placeRows, createScreenOpsStore, createScreenSession, type ScreenCellCheck, type ScreenEntry, type ScreenField, type ScreenGridHandle, type ScreenSearchHandle } from "../../src/screen-ops";
 
 /** 가짜 시계 — sleep 이 시간을 흘리고 예약한 일을 돌린다. */
 function clock() {
@@ -87,6 +87,35 @@ describe("정렬·열 이동", () => {
     x.grid.setSort = setSort;
     expect(await x.session.sort(undefined, { column: "memo" })).toEqual({ columns: ["memo"], sort: [] });
     expect(setSort).toHaveBeenCalledWith([{ column: "memo", dir: "asc" }]);
+  });
+});
+
+describe("행 순서", () => {
+  const order = (...ids: string[]) => ids;
+  it("move_rows_before: 기준 행 앞에 끼운다", () => {
+    expect(placeRows(order("a", "b", "c", "d"), ["c"], { before: "a" })).toEqual({ ok: true, order: ["c", "a", "b", "d"] });
+    expect(placeRows(order("a", "b", "c", "d"), ["a"], { after: "c" })).toEqual({ ok: true, order: ["b", "c", "a", "d"] });
+  });
+  it("move_rows_last_keeps_given_order: 받은 순서를 지켜 붙인다", () => {
+    expect(placeRows(order("a", "b", "c", "d"), ["c", "a"], "last")).toEqual({ ok: true, order: ["b", "d", "c", "a"] });
+    expect(placeRows(order("a", "b", "c", "d"), ["d", "b"], "first")).toEqual({ ok: true, order: ["d", "b", "a", "c"] });
+  });
+  it("move_rows_target_inside_selection_fails: 기준이 옮기는 행이거나 없으면 실패한다", () => {
+    expect(placeRows(order("a", "b", "c"), ["a", "b"], { before: "b" })).toMatchObject({ ok: false });
+    expect(placeRows(order("a", "b", "c"), ["a"], { after: "z" })).toMatchObject({ ok: false });
+    expect(placeRows(order("a", "b", "c"), ["z"], "first")).toMatchObject({ ok: false });
+  });
+  it("move_rows_absent_without_order_prop: moveRows 가 없는 목록은 못 바꾼다", async () => {
+    const x = screen();
+    expect(x.session.describe()?.grids[0].canReorder).toBe(false);
+    await expect(x.session.moveRows("main", ["1"], "first")).rejects.toThrow("행 순서를 바꿀 수 없");
+    const moveRows = vi.fn(() => ({ ok: true as const }));
+    x.grid.moveRows = moveRows;
+    expect(x.session.describe()?.grids[0].canReorder).toBe(true);
+    expect(await x.session.moveRows("main", "2", { before: "1" })).toEqual({ order: ["1", "2"] });
+    expect(moveRows).toHaveBeenCalledWith(["2"], { before: "1" });
+    await expect(x.session.moveRows("main", ["1"], "위")).rejects.toThrow("자리는");
+    await expect(x.session.moveRows("main", [], "first")).rejects.toThrow("행의 키");
   });
 });
 

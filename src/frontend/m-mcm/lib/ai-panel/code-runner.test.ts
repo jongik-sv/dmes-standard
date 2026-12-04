@@ -20,6 +20,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     rows: vi.fn(async () => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
     sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
+    moveRows: vi.fn(async () => ({ order: ["2", "1"] })),
     openRow: vi.fn(async () => ({ grids: [], forms: [] })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => over.touched ?? false,
@@ -70,6 +71,15 @@ describe("runScreenCode", () => {
     expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("정렬 · 열 이동"));
   });
 
+
+  it("move_rows_direct_no_confirm: 행 순서는 확인 없이 바로 바꾸고 한 일에 적는다", async () => {
+    const h = harness(async (call) => call("moveRows", ["main", ["2"], "first"]));
+    const r = await runScreenCode("x", h.deps);
+    expect(JSON.parse(r.content)).toEqual({ order: ["2", "1"] });
+    expect(h.session.moveRows).toHaveBeenCalledWith("main", ["2"], "first");
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 순서"));
+  });
 
   it("return 값을 JSON 글자로 돌려준다 — 데이터의 줄바꿈이 화면 설명 표시로 보이지 않는다", async () => {
     const h = harness(async (call) => call("rows", ["main"]));

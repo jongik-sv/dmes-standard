@@ -9,9 +9,9 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, fillCell: 500 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, fillCell: 500 };
 
-const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "gridMenu", "searchMenu", "newForm", "openRow", "fillCell"] as const;
+const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "fillCell"] as const;
 
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
@@ -72,6 +72,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   let searched: string | null = null;
   let sorted = false;
   let moved = false;
+  let rowsMoved = false;
   let started = false;
   const menus: string[] = [];
   let refused = false;
@@ -143,6 +144,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "moveColumns": {
         const out = await session.moveColumns(args[0], args[1], args[2]);
         moved = true;
+        return out;
+      }
+      case "moveRows": {
+        const out = await session.moveRows(args[0], args[1], args[2]);
+        rowsMoved = true;
         return out;
       }
       case "gridMenu": {
@@ -218,7 +224,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
       }
     }
-    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, ...new Set(menus), started ? "신규 작성" : null].filter(Boolean);
+    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, ...new Set(menus), started ? "신규 작성" : null].filter(Boolean);
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
