@@ -1,6 +1,6 @@
 # Tabs
 
-한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다.
+한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다. 포털 탭 안의 탭은 AI 도우미 단추 목록에 스스로 오른다(자리 `title`, 없으면 「탭」).
 
 - import: `import { Tabs, type TabItem, type TabsProps } from "@dk-oasis/shared/tabs";` (CSS import 없음)
 - 소스: `src/frontend/shared/src/components/tabs/Tabs.tsx`

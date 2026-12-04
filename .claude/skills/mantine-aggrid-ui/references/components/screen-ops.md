@@ -1,6 +1,6 @@
 # 화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)
 
-업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추(머리 단추·공통 `Button`, `aiPress`)를 읽고 누르고, 그리드에 행을 더한다.
+업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추(머리 단추·공통 `Button`, `aiPress`)와 공통 `Tabs` 의 탭을 읽고 누르고, 그리드에 행을 더한다.
 
 - import: `import { useScreenLimited, screenOpsStore, createScreenSession, type ScreenSession, type ScreenCellChange, type ScreenDescription } from "@dk-oasis/shared/screen-ops";`
 - 소스: `src/frontend/shared/src/screen-ops/store.ts`(등록소), `session.ts`(조작), `auto-form.ts`(자동 입력 폼), `layout/use-search-screen-ops.ts`·`components/grid/useGridScreenOps.ts`·`screen-ops/useScreenControl.ts`·`useScreenActions.ts`(등록)
