@@ -298,7 +298,12 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
           const base = status === "updated" ? cleanRowsRef.current.get(String(src[rowKey] ?? "")) : undefined;
           const replaced = base && base !== src ? fields.filter((f) => f !== rowKey && !cells.includes(f) && !sameCellValue(base[f], src[f])) : [];
           const edited = [...cells, ...replaced];
-          if (edited.length > 0) out.__edited = edited;
+          if (edited.length > 0) {
+            out.__edited = edited;
+            // 고친 칸의 처음 값 — 확인 카드가 「이전 → 새」 로 보인다(13h H3a). 칸 편집은 처음 값, 바뀐 행은 변경 전 행의 값.
+            const was = node.id == null ? undefined : originalsRef.current.get(node.id);
+            out.__was = Object.fromEntries(edited.map((f) => [f, plainValue(was?.has(f) ? was.get(f) : base?.[f]) ?? null]));
+          }
           if (status) out.__status = status;
           if (node.isSelected()) out.__checked = true;
           rows.push(out);

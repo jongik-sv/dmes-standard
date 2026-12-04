@@ -364,6 +364,9 @@ describe("AgDataGrid 등록", () => {
     ]);
     expect(s.editedCount()).toBe(3);
     expect((await s.rows()).rows[0].__edited).toEqual(["memo"]);
+    // 고친 칸의 처음 값(13h H3a) — 비어 있던 칸은 null.
+    expect((await s.rows()).rows[0].__was).toEqual({ memo: null });
+    expect((await s.rows()).rows[1].__was).toEqual({ qty: 5, tp: "B" });
     await act(async () => {
       expect(s.undo(out?.applied ?? [])).toEqual({ undone: 3, left: [] });
     });

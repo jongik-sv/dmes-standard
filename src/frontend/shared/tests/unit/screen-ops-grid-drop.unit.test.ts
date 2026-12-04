@@ -139,6 +139,8 @@ describe("행을 통째로 바꾼 변경도 바뀐 칸을 알린다(13g A4, 메�
       ["m2", ["SEQ"], "updated"],
       ["m3", undefined, undefined],
     ]);
+    // 바뀐 칸의 처음 값은 __was 로 준다 — 확인 카드가 「이전 → 새」 로 보인다(13h H3a).
+    expect(rows.map((r) => r.__was)).toEqual([{ SEQ: "00000010", PARENT: "F1" }, { SEQ: "00000020" }, undefined]);
     // 변경 수 세기는 그대로다 — 행마다 한 번.
     expect(s.gridChanges("main")).toMatchObject({ updated: 2, cellRows: 0 });
     expect(s.editedCount()).toBe(2);

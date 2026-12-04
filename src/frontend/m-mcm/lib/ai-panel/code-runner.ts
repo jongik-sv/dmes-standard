@@ -76,12 +76,18 @@ const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => Strin
 
 /** 숫자뿐인 값 — 순서·번호 칸이라 행 이름으로 쓰지 않는다(「00000010」, 13g A4). */
 const NUMBER_ONLY = /^[\d\s.,-]+$/;
+/** 이름 열 — 키가 「_NM」·「NAME」 으로 끝나거나 제목이 「…명」·「…이름」 인 열. 「설명」 은 이름이 아니다. */
+const isNameColumn = (c: { key: string; label: string }) => {
+  const label = c.label.replace(/\s*\*$/, "").trim();
+  return /(^|_)(NM|NAME)$/i.test(c.key) || (/(명|이름)$/.test(label) && !/설명$/.test(label));
+};
 /** 단추 이름이 틀렸거나 여럿이라 못 고른 오류(findButton) — 이름을 고쳐 다시 누를 수 있다. */
 const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니다\. 이 단추가 있는 행|행 안의 단추가 아닙니다/;
 
 /**
  * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
- * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 그 밖에는 행 키 그대로.
+ * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 이름 열이 있으면 「이름 (첫 글 값)」.
+ * 그 밖에는 행 키 그대로.
  */
 export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
   const key = rowKeyOf(g, r);
@@ -89,14 +95,22 @@ export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): s
   if (!g.rowKey.startsWith("__") && (r.__key === undefined || String(r.__key) === String(r[g.rowKey] ?? ""))) return key;
   // 숫자뿐인 값(순서 등)은 글 값이 없을 때만 쓴다 — 숨은 키(r-25-a)보다는 읽을 수 있다(13g fix 3).
   let numeric = "";
+  let first = "";
+  let named = "";
   for (const c of g.columns) {
     if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
     const v = cardValue(r[c.key], c.options);
     if (!v) continue;
-    if (!NUMBER_ONLY.test(v)) return v;
-    numeric ||= v;
+    if (NUMBER_ONLY.test(v)) {
+      numeric ||= v;
+      continue;
+    }
+    first ||= v;
+    if (!named && isNameColumn(c)) named = v;
   }
-  return numeric || key;
+  // 이름 열(MENU_NM·「메뉴명」)이 있으면 이름을 앞에 두고 첫 글 값(ID)을 괄호로 붙인다 — 이름만으로는 겹칠 수 있다(13h H3a).
+  if (named) return first && first !== named ? `${named} (${first})` : named;
+  return first || numeric || key;
 }
 
 /** 질문 하나 동안 이어지는 것. */
@@ -378,11 +392,15 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           return status ? [`${name} (${status})`] : [];
         }
         const rowKey = rowKeyOf(g, r);
+        // 처음 값을 알면 「이전 → 새」 로 싣는다(13h H3a) — 폴더 옮기기·순서 바꾸기에서 무엇이 무엇으로 바뀌는지 보인다.
+        const was = isRecord(r.__was) ? r.__was : null;
         return (r.__edited as unknown[]).map((col) => {
           const key = String(col);
           const c = column(key);
           const mark = aiFilled.has(`${g.gridId}|${rowKey}|${key}`) ? " ●" : "";
-          return `${name} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
+          const now = cardValue(r[key], c?.options) || "(빈 값)";
+          const value = was && Object.hasOwn(was, key) ? `${cardValue(was[key], c?.options) || "(빈 값)"} → ${now}` : now;
+          return `${name} ${c?.label ?? key}: ${value}${mark}`;
         });
       });
       gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
