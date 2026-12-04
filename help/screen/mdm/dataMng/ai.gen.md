@@ -1,10 +1,19 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=13adebdbfada797cf7aeb97b4bb5cde5099865d20cee655246ae7a2501f9e1f8 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e6bcc178df2466e1ead403d593af9d51ab6889c43ffc2f94b4dfb0d4cd16cf57 -->
 # 마루 데이터 (mdm:dmd/dataMng)
 하는 일: 마루 데이터를 찾고 등록하며 이름, 키 패턴, 계층 칸 수를 고칩니다
 아닌 때: 마루 데이터 안의 항목 추가, 고치기, 닫기, CSV 올리기 → 항목 편집(dataItemMng) / 버전으로 관리하는 마루 코드 찾기와 등록 → 마루 코드(codeMng)
 목록·입력: 마루 데이터 목록 · 마루 데이터 등록
 단추: 조회 · 데이터 등록 · 헤더 저장(확인) · 폐기(확인) · 항목 편집 →(확인) · 취소 · 등록(확인)
+작업 순서: 새 마루 데이터 만들고 항목 넣기 · 항목에 칸 하나 더하기 · 계층 칸 수 바꾸기 · 다 쓴 마루 데이터 폐기하기
 절:
-- 이 화면에서 하는 일 → dataMng#이-화면에서-하는-일
+- 한눈에 보기 → dataMng#한눈에-보기
+- 화면 구성 → dataMng#화면-구성
+- 작업 순서 → dataMng#작업-순서
+- 마루 데이터 찾기 → dataMng#마루-데이터-찾기
+- 마루 데이터 등록하기 → dataMng#마루-데이터-등록하기
+- 헤더와 라벨 저장하기 → dataMng#헤더와-라벨-저장하기
+- 폐기하기 → dataMng#폐기하기
+- 권한 → dataMng#권한
+- 자주 나는 문제 → dataMng#자주-나는-문제
 다음 화면: 항목 편집(dataItemMng), 마루 코드(codeMng)
 낱말: 키 패턴 = 항목 키의 형식을 정한 정규식 / 계층 칸 수 = 항목의 상위 분류를 적는 칸의 수(0-5) / 추가 컬럼 라벨 = 항목에 더 두는 칸의 이름 / 원천 = 값을 만드는 시스템
