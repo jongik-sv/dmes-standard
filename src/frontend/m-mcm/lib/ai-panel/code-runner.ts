@@ -657,6 +657,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           throw new Error(`${why} ${filled}${retry}`);
         }
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
+        // [아니요] 뒤에는 화면을 다시 불러오거나 되돌리는 단추([조회]·[초기화])도 누르지 않는다 — 묻지도 않는다(13h H1).
+        if (refused && isLoadButton(found.label, found.startsNew, found.action)) throw new Error(REFUSED_LOAD_TEXT);
         if (filling) {
           // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.
           const flushed = await flushPending();

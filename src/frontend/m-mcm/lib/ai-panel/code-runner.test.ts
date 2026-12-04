@@ -255,6 +255,25 @@ describe("runScreenCode", () => {
     expect(yes.log).toEqual(["setCond", "search"]);
   });
 
+  it("refusal_blocks_load_presses: [아니요] 뒤에는 [조회]·[초기화] 단추도 누르지 않고 묻지 않는다(13h H1 보강)", async () => {
+    const errors: string[] = [];
+    const reset = { ...button("초기화", "confirm"), action: "cancel" };
+    const h = harness(
+      async (call) => {
+        await call("setCond", [{ a: "1" }]).catch((e: Error) => void errors.push(e.message));
+        await call("press", ["조회"]).catch((e: Error) => void errors.push(e.message));
+        await call("press", ["초기화"]).catch((e: Error) => void errors.push(e.message));
+        return "끝";
+      },
+      { touched: true, confirm: false, buttons: [button("조회", "direct"), reset] },
+    );
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    for (const e of errors.slice(1)) expect(e).toMatch(/사용자가 거절해 .+ 하지 않았습니다/);
+    expect(errors).toHaveLength(3);
+  });
+
   it("refusal_blocks_quiet_loads: [아니요] 뒤에는 물을 것이 없는 조회도 하지 않는다(13h H1)", async () => {
     const errors: string[] = [];
     const h = harness(
