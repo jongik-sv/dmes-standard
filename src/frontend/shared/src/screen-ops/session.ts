@@ -440,21 +440,24 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       return {
         conditions: [...fieldMap().values()].map((x) => x.field),
         canSearch: e.searches.some((s) => s.canSearch()),
-        grids: listsOf(e.grids).map(([gridId, g]) => ({
-          gridId,
-          title: g.title(),
-          ...placeOf(g),
-          rowKey: g.rowKey,
-          rowCount: g.rowCount(),
-          columns: g.columns(),
-          // 창이 열린 동안 뒤 화면 목록은 고칠 수 없다.
-          canFill: g.acceptsValues() && !deps.blocked?.(layersOf(g)),
-          canReorder: !!g.moveRows,
-          checkable: g.checkRows ? true : undefined,
-          checkedHidden: g.checkedHidden?.() || undefined,
-          menu: g.menu && { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() },
-          ...dropToOf(g),
-        })),
+        grids: listsOf(e.grids).map(([gridId, g]) => {
+          // 창이 열린 동안 뒤 화면 목록은 읽기만 된다 — 값 넣기·체크·순서·설정 메뉴·놓기를 내세우지 않는다(막힘과 같게).
+          const open = !deps.blocked?.(layersOf(g));
+          return {
+            gridId,
+            title: g.title(),
+            ...placeOf(g),
+            rowKey: g.rowKey,
+            rowCount: g.rowCount(),
+            columns: g.columns(),
+            canFill: open && g.acceptsValues(),
+            canReorder: open && !!g.moveRows,
+            checkable: open && g.checkRows ? true : undefined,
+            checkedHidden: g.checkedHidden?.() || undefined,
+            menu: open && g.menu ? { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() } : undefined,
+            ...(open ? dropToOf(g) : {}),
+          };
+        }),
         forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
           if (!g.form) return [];
           const key = g.form.recordKey();

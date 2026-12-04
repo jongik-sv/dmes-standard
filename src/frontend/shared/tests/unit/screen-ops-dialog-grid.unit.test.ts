@@ -130,6 +130,18 @@ describe("대화 상자 안 목록", () => {
     expect(gridOf("main")).toMatchObject({ canFill: false });
   });
 
+  it("창 뒤 화면 목록은 체크·순서·설정 메뉴·놓기도 내세우지 않는다 — 막힘과 describe 가 같다", async () => {
+    await render(h(Screen));
+    expect(gridOf("main")).toMatchObject({ checkable: true });
+    await openDialog();
+    const back = gridOf("main");
+    expect(back).toMatchObject({ canFill: false, canReorder: false });
+    expect(back?.checkable).toBeUndefined();
+    expect(back?.menu).toBeUndefined();
+    expect(back?.dropTo).toBeUndefined();
+    expect(gridOf("modal-field")).toMatchObject({ checkable: true });
+  });
+
   it("창 안 목록의 행을 읽고 체크한다", async () => {
     await render(h(Screen));
     await openDialog();
