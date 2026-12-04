@@ -692,6 +692,17 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — press 로 연 창은 AI 가 이어서 하고, 도움말의 「누르세요」 는 press 로 한다. 사용자에게 넘기는 것은 설정 창뿐(13e #2)")
+    void prompt_continue_in_opened_dialog() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "press 로 창을 열었으면 같은 질문 안에서 네가 이어서 한다",
+                "창의 실행 단추(잠금 해제·퇴직 처리 등)를 press 로 누른다",
+                "도움말 단계의 「…를 누르세요」 는 네가 press 로 할 일이다",
+                "gridMenu 의 openSettings·searchMenu 의 openDefaults 로 설정 창을 연 뒤에는 그 창에서 사용자가 이어서 하라고 안내한다")
+                .doesNotContain("창을 여는 명령 뒤에는 그 창에서 사용자가 이어서 하라고 안내한다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }
