@@ -742,6 +742,14 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — rows() 의 행마다 __key 가 있고 그 값을 openRow·checkRows 등에 쓴다(13h H5)")
+    void prompt_rows_always_carry_key() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다)")
+                .doesNotContain("행에 __key 가 있으면");
+    }
+
+    @Test
     @DisplayName("지시문 — 넣기 전 rows() 는 예약한 값을 __pending 으로 보이고, 이미 같은 값은 그대로 둔다(13g A3)")
     void prompt_rows_show_pending_fills() {
         assertThat(AiPanelPrompt.SYSTEM)

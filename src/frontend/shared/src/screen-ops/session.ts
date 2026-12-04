@@ -724,7 +724,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       const [, g] = gridOf(gridId);
       const n = g.rowCount();
       if (n > SCREEN_ROWS_MAX) throw new Error(`행이 ${n}건이라 다룰 수 없습니다(최대 ${SCREEN_ROWS_MAX}건). 조건을 좁혀 조회하세요.`);
-      const got = g.rows();
+      const raw = g.rows();
+      // 행마다 행 키(__key)를 단다 — openRow·checkRows·fillCell 이 받는 값이다. 그리드가 준 __key(새 행 등)는 그대로 둔다(13h H5).
+      const got = { ...raw, rows: raw.rows.map((row) => (row.__key !== undefined || row[g.rowKey] == null ? row : { __key: String(row[g.rowKey]), ...row })) };
       // 예약한 값을 보인다 — 같은 코드 안에서 다시 읽어도 넣을 값이 보여 같은 값을 다시 넣지 않는다(13g A3, #22).
       const mine = reserved.filter((x) => x.grid === g);
       if (mine.length === 0) return { ...got, limited: entry().limited };

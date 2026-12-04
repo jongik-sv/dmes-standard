@@ -161,7 +161,8 @@ describe("대화 상자 안 목록", () => {
     const s = session();
     expect(await during(() => s.addRow("modal-field"))).toMatchObject({ added: true, rowCount: 3 });
     await settle();
-    const added = (await s.rows("modal-field")).rows.find((r) => r.__status === "inserted" || r.__key);
+    // 모든 행에 __key 가 있다(13h H5) — 새 행은 키 칸이 비어 __key 가 그리드 행 이름이다.
+    const added = (await s.rows("modal-field")).rows.find((r) => r.__status === "inserted" || String(r.__key) !== String(r.rid ?? ""));
     const key = String(added?.__key ?? added?.rid);
     s.fillCell("modal-field", key, "MENU_NM", "품질");
     let c!: ReturnType<typeof s.commit>;

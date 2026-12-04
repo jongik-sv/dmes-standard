@@ -85,7 +85,8 @@ const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니�
  */
 export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
   const key = rowKeyOf(g, r);
-  if (!g.rowKey.startsWith("__") && r.__key === undefined) return key;
+  // 모든 행에 __key 가 붙는다(13h H5) — 그리드 키 칸과 같으면 사람이 읽을 수 있는 키다. 다르면 새 행 등의 숨은 이름이다.
+  if (!g.rowKey.startsWith("__") && (r.__key === undefined || String(r.__key) === String(r[g.rowKey] ?? ""))) return key;
   // 숫자뿐인 값(순서 등)은 글 값이 없을 때만 쓴다 — 숨은 키(r-25-a)보다는 읽을 수 있다(13g fix 3).
   let numeric = "";
   for (const c of g.columns) {

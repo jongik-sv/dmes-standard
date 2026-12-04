@@ -118,6 +118,13 @@ describe("screenText 창 안 목록", () => {
   });
 });
 
+describe("screenText 행 키", () => {
+  it("row_key_field: 그리드의 rowKey 는 rows() 의 __key 라고 알린다 — 모든 행에 붙는다(13h H5)", () => {
+    const d: ScreenDescription = { ...base, grids: [{ gridId: "main", title: "목록", rowKey: "TERM_ID", rowCount: 2, columns: [], canFill: false, canReorder: false }] };
+    expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-05", 0)).grids[0].rowKey).toBe("__key");
+  });
+});
+
 describe("screenText 그리드 능력", () => {
   const grid = { gridId: "main", title: "목록", rowKey: "id", rowCount: 2, columns: [], canFill: false, canReorder: false };
   it("grid_capabilities: 지시문이 가리키는 checkable·checkedHidden·canReorder·dropTo 를 참일 때만 싣는다(13f 수정 1)", () => {

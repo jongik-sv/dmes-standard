@@ -291,7 +291,7 @@ describe("막힌 화면", () => {
       s.state.loading = false;
       s.state.rows = [{ id: "9" }];
     });
-    expect((await s.session.rows()).rows).toEqual([{ id: "9" }]);
+    expect((await s.session.rows()).rows).toEqual([{ __key: "9", id: "9" }]);
     s.state.loading = true;
     await expect(s.session.rows()).rejects.toThrow("끝나지 않아");
   });
@@ -390,17 +390,24 @@ describe("rows·fillCell", () => {
     expect(s.session.commit()).toMatchObject({ applied: [{ rowKey: "1", after: "가" }, { rowKey: "1", after: "나" }], skipped: [] });
   });
 
+  it("rows_carry_key: rows() 의 행마다 __key 가 있다 — openRow·checkRows 가 받는 행 키다. 그리드가 준 __key 는 그대로 둔다(13h H5)", async () => {
+    const s = screen();
+    expect((await s.session.rows("main")).rows.map((r) => r.__key)).toEqual(["1", "2"]);
+    s.state.rows = [{ id: "1", qty: 3, memo: "" }, { __key: "r-2", id: "", qty: 0, memo: "" }];
+    expect((await s.session.rows("main")).rows.map((r) => r.__key)).toEqual(["1", "r-2"]);
+  });
+
   it("rows_show_pending: rows() 는 예약한 값을 보이고 그 칸을 __pending 에 적는다 — 화면에는 아직 들어가지 않았다(13g A3, #22)", async () => {
     const s = screen();
     s.session.fillCell("main", "2", "memo", "시험별칭");
     const { rows } = await s.session.rows("main");
     expect(rows).toEqual([
-      { id: "1", qty: 3, memo: "" },
-      { id: "2", qty: 5, memo: "시험별칭", __pending: ["memo"] },
+      { __key: "1", id: "1", qty: 3, memo: "" },
+      { __key: "2", id: "2", qty: 5, memo: "시험별칭", __pending: ["memo"] },
     ]);
     expect(s.state.rows[1].memo).toBe("x");
     s.session.discard();
-    expect((await s.session.rows("main")).rows[1]).toEqual({ id: "2", qty: 5, memo: "x" });
+    expect((await s.session.rows("main")).rows[1]).toEqual({ __key: "2", id: "2", qty: 5, memo: "x" });
   });
 
   it("undo 는 사람이 다시 고친 칸을 건너뛴다", () => {

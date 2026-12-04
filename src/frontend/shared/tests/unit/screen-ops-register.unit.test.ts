@@ -274,7 +274,8 @@ describe("AgDataGrid 등록", () => {
       { key: "tp", label: "구분", type: undefined, editable: true, options: [{ value: "A", label: "가" }, { value: "B", label: "나" }], meaning: undefined },
       { key: "memo", label: "메모", type: undefined, editable: true, options: undefined, meaning: undefined },
     ]);
-    expect((await session().rows("main")).rows[0]).toEqual({ id: 1, name: "가", qty: 3, tp: "A", memo: null });
+    // 행 키(__key)는 세션이 단다 — openRow·checkRows 가 받는 값이다(13h H5).
+    expect((await session().rows("main")).rows[0]).toEqual({ __key: "1", id: 1, name: "가", qty: 3, tp: "A", memo: null });
   });
 
   it("행을 눌러 여는 목록만 openRow 가 되고, 체크·필터로 숨은 행은 건드리지 않는다", async () => {

@@ -1839,6 +1839,11 @@ describe("rowName", () => {
     const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "LVL", label: "단계", editable: false }]);
     expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", LVL: "2" })).toBe("00000010");
   });
+  it("own_key_kept: 모든 행에 __key 가 붙어도 그리드 키 칸과 같으면 그 키를 쓴다. 다르면(새 행) 보이는 글 값을 쓴다(13h H5)", () => {
+    const grid = { gridId: "t", title: "용어", rowKey: "TERM_ID", rowCount: 1, columns: [{ key: "TERM_NM", label: "표기", editable: true }], canFill: true, canReorder: false } as ScreenDescription["grids"][number];
+    expect(rowName(grid, { __key: "T001", TERM_ID: "T001", TERM_NM: "시험로" })).toBe("T001");
+    expect(rowName(grid, { __key: "r-3", TERM_ID: "", TERM_NM: "새 용어" })).toBe("새 용어");
+  });
   it("text_wins_over_number: 글 열이 있으면 숫자 값보다 글을 쓴다", () => {
     const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "ID", label: "메뉴 ID", editable: false }]);
     expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", ID: "cacheMng" })).toBe("cacheMng");
