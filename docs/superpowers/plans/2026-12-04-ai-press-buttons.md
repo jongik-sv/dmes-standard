@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** AI 채팅창이 공통 부품 단추를 누르고(저장·삭제·실행은 채팅창 확인 카드 뒤), 편집 그리드 칸을 고치고, 도움말 「작업 순서」를 따라 컬럼 사전·용어 관리에서 저장까지 끝낸다.
+**Goal:** AI 채팅창이 공통 부품 단추를 누르고(저장·삭제·실행은 채팅창 확인 카드 뒤), 편집 그리드 칸을 고치고, 그리드 순서·트리·폴더로 옮기기를 하고, 도움말 「작업 순서」를 따라 컬럼 사전·용어 관리·메뉴 관리에서 저장까지 끝낸다.
 
 **Architecture:** 단추는 `screenOpsStore` 에 스스로 등록한다(입력 칸과 같은 방식). 화면 메시지(`MessageProvider`·`ErrorModal`)는 전역 메시지 버스에 알리고, `press` 가 그 버스를 듣는다. AI 쪽은 `code-runner` 에 `buttons`·`press`·`addRow` 를 더하고, 확인 카드는 기존 `ChatPanelConfirm` 을 쓴다.
 
@@ -302,7 +302,96 @@ it.each([
 - [ ] **Step 4:** `node scripts/help/build-help.mjs` 뒤 `node --test scripts/help/*.test.mjs` PASS, `checks` 의 「화면 소스에서 찾지 못한 이름」 알림 0(두 화면).
 - [ ] **Step 5:** 커밋 `feat(help): AI 카드에 단추 줄, 컬럼 사전·용어 관리 작업 순서`
 
-### Task 9: 실제 화면 확인·측정
+### Task 9: 그리드 순서 바꾸기 (moveRows)
+
+**Files:**
+- Modify: `src/frontend/shared/src/screen-ops/types.ts` (`ScreenGridHandle.moveRows?`, `ScreenGridDescription.canReorder`)
+- Modify: `src/frontend/shared/src/components/grid/useGridScreenOps.ts`, `AgDataGrid.tsx` (`onRowOrderChange` 넘김)
+- Modify: `src/frontend/shared/src/screen-ops/session.ts` (`moveRows`)
+- Modify: `src/frontend/m-mcm/lib/ai-panel/code-runner.ts` (FUNCTIONS `moveRows`, CALL_LIMITS 20), `AiPanelPrompt.java` (명령 한 줄)
+- Test: `screen-ops-session.unit.test.ts`, `code-runner.test.ts` (더함)
+
+**Interfaces:**
+- Produces:
+  ```ts
+  type ScreenRowPlace = "first" | "last" | { before: string } | { after: string };
+  ScreenGridHandle.moveRows?(rowKeys: readonly string[], place: ScreenRowPlace): ScreenArrangeResult; // onRowOrderChange 없으면 없음
+  ScreenSession.moveRows(gridId: unknown, rowKeys: unknown, place: unknown): Promise<{ order: string[] }>; // 바뀐 뒤 보이는 행 키 순서(최대 50)
+  ```
+- 새 순서 = 지금 보이는 행 순서에서 `rowKeys` 를 빼고(받은 순서 유지) 자리에 끼움. `before/after` 대상이 `rowKeys` 안이거나 없으면 실패 `{ok:false, reason}`. 같은 순서면 `onRowOrderChange` 부르지 않음.
+- `onRowOrderChange` 는 화면이 `undefined` 로 막을 수 있다(메뉴 관리 `reorderBlockedReason`) → 그때 `moveRows` 없음, 설명 `canReorder:false`.
+- 지시문: `screen.moveRows(gridId, [행 키], 자리)`: 행 순서를 바꾼다(저장 안 됨). canReorder 인 그리드만.
+
+- [ ] Step 1 시험: `move_rows_before`, `move_rows_last_keeps_given_order`, `move_rows_target_inside_selection_fails`, `move_rows_absent_without_order_prop`, runner `move_rows_direct_no_confirm`.
+- [ ] Step 2 FAIL → Step 3 구현 → Step 4 PASS(shared screen-ops 시험, m-mcm `lib/ai-panel`, `:mcm-core:test --tests '*AiPanelServiceTest*'`).
+- [ ] Step 5 `ag-data-grid.md` 「AI 순서 바꾸기」 한 줄. 커밋 `feat(grid): AI 가 행 순서를 바꾼다`
+
+### Task 10: 트리 읽기·고르기·펼치기
+
+**Files:**
+- Modify: `src/frontend/shared/src/components/tree/Tree.tsx` (등록), `screen-ops/types.ts`, `store.ts` (`registerTree`), `session.ts`
+- Modify: `src/frontend/m-mcm/lib/ai-panel/code-runner.ts`, `screen-text.ts`, `AiPanelPrompt.java`
+- Test: `src/frontend/shared/tests/unit/screen-ops-tree.unit.test.ts`, `code-runner.test.ts` (더함)
+
+**Interfaces:**
+- Produces:
+  ```ts
+  interface ScreenTreeNode { id: string; label: string; depth: number; parentId: string | null; expanded: boolean; selected: boolean; hasChildren: boolean }
+  interface ScreenTreeHandle { treeId: string; title(): string; nodes(): ScreenTreeNode[]; select?(id: string): void; expand?(id: string, open: boolean): void }
+  ScreenOpsStore.registerTree(key, owner, handle): () => void
+  ScreenEntry.trees: ReadonlyMap<string, ScreenTreeHandle>
+  ScreenDescription.trees: { treeId: string; title: string; nodes: ScreenTreeNode[]; more: number }[] // 펼친 노드까지, 최대 200, 나머지 수 more
+  ScreenSession.tree(treeId: unknown): ScreenTreeNode[]           // 전부
+  ScreenSession.selectNode(treeId: unknown, id: unknown): Promise<{ grids; forms }>   // openRow 와 같은 모양
+  ScreenSession.expandNode(treeId: unknown, id: unknown, open: unknown): { expanded: string[] }
+  TreeProps.treeId?: string; TreeProps.title?: string   // 없으면 "main"·가장 가까운 자리 제목(placeTitle)
+  ```
+- `select` 는 `onSelectedItemsChange(null, id)`, `expand` 는 `onExpandedItemsChange(null, 새 목록)`. 콜백이 없으면 그 조작이 없음. `ScreenFillOff` 안·숨은 트리는 안 올림.
+- runner: FUNCTIONS `tree`·`selectNode`·`expandNode`, CALL_LIMITS 10·10·30. `selectNode` 는 `askTouched` 뒤(openRow 와 같다).
+- `screenText`: 트리마다 `트리 「메뉴」: 들여쓰기 목록`(펼친 것까지).
+
+- [ ] Step 1 시험: `tree_registers_nodes_with_depth`, `select_node_calls_callback`, `expand_node_adds_and_removes`, `tree_without_select_callback_has_no_select`, `description_caps_200_with_more`, runner `select_node_asks_touched`.
+- [ ] Step 2 FAIL → 3 구현 → 4 PASS(+ m-mcm·m-mdm tsc).
+- [ ] Step 5 `tree.md`(없으면 만들고 `llms.txt` 색인) 갱신. 커밋 `feat(tree): AI 가 트리를 읽고 고르고 펼친다`
+
+### Task 11: 행을 트리 폴더로 옮기기 (dropRows)
+
+**Files:**
+- Modify: `src/frontend/shared/src/components/grid/grid-types.ts:126` (`GridRowDropZone.onDropToNode?`), `useGridScreenOps.ts`, `screen-ops/types.ts`, `session.ts`
+- Modify: `src/frontend/m-mcm/page-components/csa/commMenuMng/page.tsx:779-870` (놓기 함수 나누기)
+- Modify: `code-runner.ts`, `AiPanelPrompt.java`
+- Test: `screen-ops-session.unit.test.ts`, `src/frontend/m-mcm/page-components/csa/commMenuMng/menu-folder.test.ts` 또는 새 `menu-drop.test.ts`, `code-runner.test.ts`
+
+**Interfaces:**
+- Produces:
+  ```ts
+  GridRowDropZone.onDropToNode?: (rows: Record<string, unknown>[], nodeId: string) => void | Promise<void>;
+  GridRowDropZone.treeId?: string;               // 놓을 트리(AI 설명용). 없으면 그 자리 안 첫 트리
+  ScreenGridHandle.dropRows?(rowKeys: readonly string[], nodeId: string): Promise<ScreenArrangeResult>;
+  ScreenGridDescription.dropTo?: string[];       // 놓을 수 있는 treeId
+  ScreenSession.dropRows(gridId: unknown, rowKeys: unknown, nodeId: unknown): Promise<{ rowCount: number }>;
+  ```
+- 메뉴 관리: `handleMenuDropOnTree(rows, e)` → `resolveDropFolder(e)` 로 폴더 id 를 구한 뒤 새 함수 `dropMenusToFolder(rows, folderId)` 를 부른다. 「메뉴에 없는 오브젝트」 도 같게(`dropUnplacedToFolder`). 두 zone 에 `onDropToNode` 로 새 함수를 준다. 막는 규칙(모듈 폴더에 화면 금지 등)은 새 함수 안에 있어 두 길에 똑같이 걸린다.
+- 행 키가 없거나 `isRowDraggable` 이 false 인 행이 있으면 실패.
+- 지시문: `screen.dropRows(gridId, [행 키], 노드 id)`: 행을 트리 폴더로 옮긴다(저장 안 됨). dropTo 가 있는 그리드만.
+
+- [ ] Step 1 시험: `drop_rows_calls_on_drop_to_node`, `drop_rows_absent_without_handler`, `drop_rows_rejects_non_draggable`, 메뉴 `drop_to_module_folder_blocked_both_paths`.
+- [ ] Step 2 FAIL → 3 구현 → 4 PASS(+ m-mcm tsc, 메뉴 관리 기존 시험).
+- [ ] Step 5 `ag-data-grid.md` 놓을 자리 절. 커밋 `feat(grid): AI 가 행을 트리 폴더로 옮긴다`
+
+### Task 12: 메뉴 관리 직접 그린 단추 → 공통 Button
+
+**Files:**
+- Modify: `src/frontend/m-mcm/page-components/csa/commMenuMng/page.tsx:1412,1877`
+
+- 두 `<button>`(「필드 관리」, OBJECT 「검색」)을 `@dk-oasis/shared/form` `Button` 으로 바꾼다. 모양은 `className`/`style` 로 그대로 둔다. 둘 다 `aiPress="direct"`.
+- 다른 m-* 화면은 이번에 손대지 않는다(목록만 결과 문서에 남김: `grep -rn "<button" src/frontend/m-*/pages src/frontend/m-mcm/page-components` 건수).
+
+- [ ] Step 1 시험(register 방식): 메뉴 관리 화면 렌더 시험이 있으면 거기에 `field_button_listed`; 없으면 Task 2 의 shared Button 시험으로 충분하고 손 확인(Task 13)에서 본다.
+- [ ] Step 2 구현, m-mcm tsc·메뉴 관리 시험 PASS, 화면 모양 같음(ego-browser 스크린샷 비교).
+- [ ] Step 3 커밋 `refactor(commMenuMng): 직접 그린 단추를 공통 Button 으로`
+
+### Task 13: 실제 화면 확인·측정
 
 **Files:**
 - Modify(저장소 밖): `~/project/llm-chat-poc/panel-e2e/` (질문 10개·확인 카드 자동 [확인]·횟수 세기)
@@ -310,6 +399,6 @@ it.each([
 
 - [ ] **Step 1:** 시험 PDB: `node scripts/oracle/pdb.mjs` 로 L_MAIN 복제(이름 `L_AIBTN`). 시험 서버 FE 5132·MCM 8120·MDM 8126 을 이 작업 폴더에서 그 PDB로 띄운다(`.run.env` 값은 커밋하지 않음).
 - [ ] **Step 2:** ego-browser 로 손 확인: 컬럼 사전에서 「컬럼 '설비 상태 코드'를 만들어 저장해 줘」 → 카드 1번 → [확인] → 「저장했습니다」·DB 행 1개. 탭을 바꾼 뒤 [확인] → 누르지 않음.
-- [ ] **Step 3:** 하니스 질문 10개(화면마다 5): 만들기·고치기·삭제·저장 막힘(빈 논리명)·저장 부탁 없음(값만 넣기). 성공 = 결과가 DB와 맞음 + 카드 수가 기대와 같음 + 확인 없이 저장 0건.
-- [ ] **Step 4:** 결과 md 에 성공 수·실패 까닭. 기준 제안 10개 중 7개. 확인 없이 저장 1건이라도 있으면 실패로 보고 멈춘다.
+- [ ] **Step 3:** 하니스 질문 15개(컬럼 사전·용어 관리·메뉴 관리 각 5): 만들기·고치기·삭제·저장 막힘(빈 논리명)·저장 부탁 없음(값만 넣기). 메뉴 관리: 순서 바꾸기·폴더로 옮기기·트리에서 폴더 고르기·필드 관리 팝업 행 추가·저장. 성공 = 결과가 DB와 맞음 + 카드 수가 기대와 같음 + 확인 없이 저장 0건.
+- [ ] **Step 4:** 결과 md 에 성공 수·실패 까닭. 기준 제안 15개 중 11개. 확인 없이 저장 1건이라도 있으면 실패로 보고 멈춘다.
 - [ ] **Step 5:** 시험 서버를 PID 로 끄고(`pkill -f` 금지) PDB 지움. 커밋 `docs(ai-panel): 단추 누르기 측정 결과`
