@@ -165,6 +165,10 @@ class HelpDocPermSeedTest {
         jdbc.update("INSERT INTO TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES ('RG_HELP_T', 'HELP_T')");
         jdbc.update("INSERT INTO TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES (?, 'RG_HELP_T')", READER);
         jdbc.update("INSERT INTO TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES (?, 'ROLE_GROUP_COMM_ADMIN')", COMM);
+        // 권한 판정은 지금을 초 단위로 내려 비교한다. 방금 시드한 행은 다음 초까지 시작 전이므로 시작을 하루 당긴다.
+        for (String table : List.of("TB_MCM_SEC_OBJ", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_USER_MAPPING")) {
+            jdbc.update("UPDATE " + table + " SET START_ACTIVE_DATE = START_ACTIVE_DATE - INTERVAL '1' DAY WHERE START_ACTIVE_DATE > SYSTIMESTAMP - INTERVAL '1' HOUR");
+        }
         v2Cache.invalidateAll();
         legacyCache.invalidateAll();
     }
