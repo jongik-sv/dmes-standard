@@ -368,6 +368,18 @@
   "label|TARGET_ROLES|대상 역할|false",
   "label|TARGET_SCOPE|게시 대상|-"
  ],
+ "m-mcm/page-components/lsh/noticeMgmt/types.ts": [
+  "col|CONTENT_FORMAT|-",
+  "col|CONTENT|-",
+  "col|NOTICE_CATEGORY|-",
+  "col|NOTICE_STATUS|-",
+  "col|PIN_YN|-",
+  "col|POST_END_DT|-",
+  "col|POST_START_DT|-",
+  "col|TARGET_ROLES|-",
+  "col|TARGET_SCOPE|-",
+  "col|TITLE|-"
+ ],
  "m-mcm/widget-types/chat/chat-model.ts": [
   "col|welcome|-"
  ],
