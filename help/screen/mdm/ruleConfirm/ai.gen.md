@@ -2,6 +2,7 @@
 # 버전 확정 (mdm:dme/ruleConfirm)
 하는 일: 룰의 작성 중 버전을 검사하고 적용 시작 일시를 정해 확정합니다
 아닌 때: 마루 코드의 버전 확정하기 → 버전 확정(codeConfirm) / 룰 세트의 버전 확정하기 → 룰 세트 확정(ruleSetConfirm) / 전문 레이아웃 확정하기 → 레이아웃 확정(layoutConfirm) / 확정한 룰 버전을 취소하기, 새 버전 만들기 → 룰(ruleMng)
+단추: 조회 · 검사(확인) · 확정(확인) · 취소 · 확인(확인)
 절:
 - 이 화면에서 하는 일 → ruleConfirm#이-화면에서-하는-일
 다음 화면: 룰(ruleMng), 룰 화면(ruleEdit), 룰 세트 확정(ruleSetConfirm)

@@ -49,10 +49,10 @@ export function renderIndexIt(folders, itGen) {
 
 /**
  * AI용 카드. 1,000자를 넘으면 #### → ### 제목을 빼고, 그래도 넘으면 user-*.md 를 문서 한 줄로 줄이고,
- * 끝으로 낱말(뒤에서부터)과 다음 화면을 뺀다. 뺀 것은 원문과 검색(머리 정보)에 남아 있고, dropped 로 알린다.
+ * 끝으로 낱말(뒤에서부터)과 다음 화면을 뺀다. 단추 줄(buttons)은 마지막에 뒤에서부터 뺀다. 뺀 것은 원문과 검색(머리 정보)에 남아 있고, dropped 로 알린다.
  * 길이에는 첫 줄(생성 표시)을 넣지 않는다.
  */
-export function renderCard(folder, bases) {
+export function renderCard(folder, bases, buttons = []) {
   const u = userDoc(folder);
   const fm = u.front;
   const named = (id) => {
@@ -67,9 +67,15 @@ export function renderCard(folder, bases) {
   const tailHead = [];
   const next = list(fm['다음 화면']);
   if (next.length) tailHead.push(`다음 화면: ${next.map(named).join(', ')}`);
+  const buttonLineOf = (count) => {
+    if (!buttons.length || count < 1) return '';
+    const shown = buttons.slice(0, count).map((b) => (b.kind === 'confirm' ? `${b.label}(확인)` : b.label));
+    return `단추: ${[...shown, ...(count < buttons.length ? [`외 ${buttons.length - count}개`] : [])].join(' · ')}`;
+  };
   const words = fm['낱말'] && typeof fm['낱말'] === 'object' && !Array.isArray(fm['낱말']) ? Object.entries(fm['낱말']) : [];
 
-  const build = (maxLevel, subAsLine, wordCount = words.length, withNext = true) => {
+  const build = (maxLevel, subAsLine, wordCount = words.length, withNext = true, buttonCount = buttons.length) => {
+    const buttonLine = buttonLineOf(buttonCount);
     const shown = words.slice(0, wordCount).map(([k, v]) => `${k} = ${str(v)}`);
     const tail = [...(withNext ? tailHead : []), ...(shown.length ? [`낱말: ${shown.join(' / ')}`] : [])];
     const lines = folder.user.flatMap((d) =>
@@ -77,7 +83,7 @@ export function renderCard(folder, bases) {
         ? [`- 문서 「${str(d.front['이름']) || d.file}」 → ${d.ref}`]
         : d.sections.filter((s) => s.level <= maxLevel).map((s) => `- ${plainTitle(s.title)} → ${d.ref}#${s.slug}`),
     );
-    return [...top, ...(lines.length ? ['절:', ...lines] : []), ...tail].join('\n');
+    return [...top, ...(buttonLine ? [buttonLine] : []), ...(lines.length ? ['절:', ...lines] : []), ...tail].join('\n');
   };
   let text = '';
   for (const [level, sub] of [[4, false], [3, false], [2, false], [2, true]]) {
@@ -89,9 +95,14 @@ export function renderCard(folder, bases) {
   while (n > 0 && text.length > CARD_LIMIT) text = build(2, true, (n -= 1));
   if (n < words.length) dropped.push(`낱말 ${words.length - n}개`);
   if (next.length && text.length > CARD_LIMIT) {
+    n = 0;
     text = build(2, true, 0, false);
     dropped.push('다음 화면');
   }
+  // 그래도 넘으면 단추를 뒤에서부터 뺀다(화면 머리 단추가 앞에 온다). 맨 끝까지 넘치면 단추 줄을 통째로 뺀다.
+  let b = buttons.length;
+  while (b > 0 && text.length > CARD_LIMIT) text = build(2, true, n, !dropped.includes('다음 화면'), (b -= 1));
+  if (b < buttons.length) dropped.push(`단추 ${buttons.length - b}개`);
   return { text: `${header(srcSha256(folder.user))}\n${text}\n`, length: text.length, dropped };
 }
 

@@ -13,7 +13,7 @@ const COMMON_SERVICES = new Set(['helpDoc']);
 const uniq = (xs) => [...new Set(xs)].sort(byCode);
 const isTest = (f) => /\.(?:test|spec|fixture)\.[cm]?tsx?$|\/(?:tests?|__tests__|__mocks__)\//.test(f);
 /** 주석을 지운다. 글자 값은 남긴다. */
-function stripComments(s) {
+export function stripComments(s) {
   return s.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, keep) => keep ?? (m.startsWith('/*') ? ' ' : ''));
 }
 
@@ -354,7 +354,10 @@ export function createScanner(root) {
     const page = scanPage(key);
     if (!page) return null;
     sharedText ??= walk(`${FE}/shared/src`, (r) => /\.tsx?$/.test(r) && !isTest(r)).map(read).join('\n');
-    const own = [...page.files, ...page.shared].map(read).join('\n');
+    const raw = [...page.files, ...page.shared].map(read).join('\n');
+    // JSX 의 `{상수}` 는 값으로 풀어 한 번 더 싣는다(`{PLACEHOLDER} 용어 등록` → `*** 용어 등록`).
+    const consts = constsOf(raw);
+    const own = `${raw}\n${raw.replace(/\{([A-Za-z_$][\w$]*)\}/g, (all, n) => (consts.has(n) ? consts.get(n) : all))}`;
     return (name) => {
       if (own.includes(name)) return true;
       if (!inShared.has(name)) inShared.set(name, sharedText.includes(name));

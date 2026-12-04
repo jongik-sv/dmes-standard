@@ -2,6 +2,7 @@
 # OBJECT 관리 (mcm:csa/commObjMng)
 하는 일: 권한을 줄 화면을 오브젝트로 등록하고 쓸 수 있는 버튼 코드를 관리합니다
 아닌 때: 메뉴 폴더와 메뉴 순서 바꾸기 → 메뉴 관리(commMenuMng) / 역할에 버튼 권한 켜기 → PERMISSION 관리(commPermMng) / 역할마다 쓸 화면 정하기 → 역할 관리(commRoleMng)
+단추: 퍼미션 관리 →(확인) · 조회 · 초기화(확인) · 저장(확인) · 행취소(확인)
 절:
 - 이 화면에서 하는 일 → commObjMng#이-화면에서-하는-일
 다음 화면: 메뉴 관리(commMenuMng), PERMISSION 관리(commPermMng)

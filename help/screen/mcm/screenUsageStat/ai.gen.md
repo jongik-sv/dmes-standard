@@ -2,6 +2,7 @@
 # 화면 사용 통계 (mcm:csa/screenUsageStat)
 하는 일: 어느 화면을 누가 얼마나 썼는지 기간별로 조회합니다
 아닌 때: 메뉴를 숨기거나 옮기기 → 메뉴 관리(commMenuMng) / 시스템 로그와 오류 보기 → 로그 뷰어(logViewer)
+단추: 조회 · 엑셀(확인)
 절:
 - 한눈에 보기 → screenUsageStat#한눈에-보기
 - 화면 구성 → screenUsageStat#화면-구성
