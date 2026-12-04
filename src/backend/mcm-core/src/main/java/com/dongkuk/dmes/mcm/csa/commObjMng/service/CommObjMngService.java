@@ -172,7 +172,7 @@ public class CommObjMngService {
      *
      * <p>status 분기:
      * <ul>
-     *   <li>"inserted" / "C" → INSERT (JPA save() — PK 미존재 시 INSERT)</li>
+     *   <li>"inserted" / "C" → INSERT. 이미 있는 OBJECT_ID 면 저장 전체를 거절한다(2026-12-04, {@link #duplicateObjectIdMessage})</li>
      *   <li>"updated"  / "U" → UPDATE (JPA save() — PK 존재 시 UPDATE)</li>
      *   <li>"deleted"  / "D" → DELETE (NOT EXISTS 이중 검증 후 deleteById)</li>
      * </ul>
@@ -202,6 +202,8 @@ public class CommObjMngService {
         List<Map<String, String>> tokensByRow = validatePermTokens(master);
         // 오브젝트 유형도 쓰기 전에 모두 검증한다(2026-11-28 — SCREEN·POPUP·SUB·WIDGET 만, 메뉴에 놓인 오브젝트는 팝업·화면 안 기능·위젯으로 못 바꾼다)
         List<SecObjType> typesByRow = validateObjectTypes(master);
+        // 새 행의 OBJECT ID 가 이미 있으면 덮어쓰지 않고 거절한다(2026-12-04 — 아무 행도 쓰지 않는다)
+        requireNewObjectIdsFree(master);
         if (master != null) {
             for (int i = 0; i < master.size(); i++) {
                 Map<String, Object> row = master.get(i);
@@ -487,6 +489,31 @@ public class CommObjMngService {
             status = strOf(row.get("!nativeeditor_status"));
         }
         return status;
+    }
+
+    /**
+     * 저장 전 검사(2026-12-04): 새 행(inserted·C)의 OBJECT_ID 가 이미 있거나 같은 요청에 두 번 있으면
+     * 아무것도 쓰지 않고 {@code DUPLICATE_DATA}「이미 있는 OBJECT ID 입니다: <ID>」로 거절한다.
+     * 옛 저장은 findById·save 라 있는 오브젝트를 조용히 덮어썼다. 수정(updated·U)은 그대로 둔다.
+     */
+    private void requireNewObjectIdsFree(List<Map<String, Object>> master) {
+        if (master == null) return;
+        Set<String> seen = new LinkedHashSet<>();
+        for (Map<String, Object> row : master) {
+            if (row == null) continue;
+            String status = statusOf(row);
+            if (!"inserted".equals(status) && !"C".equals(status)) continue;
+            String objectId = strOf(row.get("OBJECT_ID"));
+            if (objectId == null || objectId.isBlank()) continue;
+            if (!seen.add(objectId) || secObjRepository.existsById(objectId)) {
+                throw new BusinessException(ErrorCode.DUPLICATE_DATA, duplicateObjectIdMessage(objectId));
+            }
+        }
+    }
+
+    /** 새 행 OBJECT_ID 중복 거절 글. */
+    private static String duplicateObjectIdMessage(String objectId) {
+        return "이미 있는 OBJECT ID 입니다: " + objectId;
     }
 
     private static boolean isUpsert(String status) {
