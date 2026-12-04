@@ -491,7 +491,7 @@ describe("단추 누르기", () => {
 
   it("press_confirm_asks_then_presses: 확인 카드에서 [확인] 뒤 다시 찾아 누르고, 같은 탭이 보이는 동안만 확인 창 답을 허락한다", async () => {
     const h = harness(async (call) => call("press", ["저장", { why: "새 컬럼을\n저장합니다" }]), { describe: detail });
-    h.deps.aiFilled?.set("t1", new Set(["form|logical"]));
+    h.deps.aiFilled?.set("t1", new Set(["form|신규|logical"]));
     const valid: boolean[] = [];
     h.session.pressButton.mockImplementationOnce(async (_b, o) => {
       valid.push(o.stillValid());
@@ -528,7 +528,7 @@ describe("단추 누르기", () => {
       ],
     };
     const h = harness(async (call) => call("press", ["저장"]), { describe: forms, buttons: [button("저장", "confirm")] });
-    h.deps.aiFilled?.set("t1", new Set(["memo|t"]));
+    h.deps.aiFilled?.set("t1", new Set(["memo|k|t"]));
     await runScreenCode("x", h.deps);
     expect(confirmText(h)).toBe("컬럼 사전 › [저장]\n- 논리명: 설비 상태 코드\n- 글: 안녕 ●");
   });
@@ -723,16 +723,33 @@ describe("단추 누르기", () => {
     const commit = h.session.commit.getMockImplementation();
     h.session.commit.mockImplementationOnce(() => {
       const out = commit?.() ?? { applied: [], skipped: [] };
-      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", column: "logical" })) };
+      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "신규", column: "logical" })) };
     });
     const r = await runScreenCode("x", h.deps);
     expect(h.log).toEqual(["commit:1", "press:저장"]);
     expect(confirmText(h)).toContain("- 논리명: 설비 상태 코드 ●");
-    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|logical"]));
+    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|신규|logical"]));
     expect(h.deps.onChanges).toHaveBeenCalledTimes(1);
     expect(r.content).toContain("칸 1개를 바꿨습니다(저장 안 됨)");
     // 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
     expect(h.deps.turn.filled).toBe(1);
+  });
+
+  it("stale_mark_other_record: AI 가 넣은 뒤 사람이 다른 건을 열었으면 같은 칸이라도 ● 를 붙이지 않는다", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["form", "A", "logical", "설비 상태 코드"]);
+      return call("press", ["저장"]);
+    });
+    const commit = h.session.commit.getMockImplementation();
+    h.session.commit.mockImplementationOnce(() => {
+      const out = commit?.() ?? { applied: [], skipped: [] };
+      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "A", column: "logical" })) };
+    });
+    // 값을 넣은 뒤 사람이 다른 건(B)을 열었다 — 같은 칸 이름이지만 다른 건의 값이다.
+    h.session.describe.mockImplementation(() => ({ ...detail, forms: [{ ...detail.forms[0], key: h.session.commit.mock.calls.length > 0 ? "B" : "A" }] }));
+    await runScreenCode("x", h.deps);
+    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|A|logical"]));
+    expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 논리명: 설비 상태 코드");
   });
 
   it("넣은 뒤 카드에서 [아니요] 를 눌러도 넣은 값을 결과에 알린다", async () => {

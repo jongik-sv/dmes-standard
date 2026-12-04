@@ -81,8 +81,8 @@ export interface CodeRunnerDeps {
   /** 대상 화면 이름(확인 카드 머리). */
   screenTitle?: () => string;
   /**
-   * 이번 대화에서 AI 가 넣은 칸 — 탭 id → 폼은 `${gridId}|${column}`, 목록은 `${gridId}|${rowKey}|${column}`.
-   * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 그 탭에서 다른 건을 열면 지운다.
+   * 이번 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${행 키}|${column}`. 폼의 행 키는 그 건의 키(recordKey)다.
+   * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 사람이 다른 건을 열면 키가 달라 ● 가 붙지 않는다. AI 가 다른 건을 열면 그 탭 것을 지운다.
    */
   aiFilled?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
@@ -192,9 +192,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
       deps.turn.editedConfirmed.delete(tab);
       if (deps.aiFilled) {
-        const forms = new Set((session.describe()?.forms ?? []).map((f) => f.gridId));
+        // 폼도 행 키(그 건의 키)를 붙인다 — 넣은 값은 그 건의 칸이 받았다(넣을 때 키가 같은지 본다).
         const marks = deps.aiFilled.get(tab) ?? new Set<string>();
-        for (const c of applied) marks.add(forms.has(c.gridId) ? `${c.gridId}|${c.column}` : `${c.gridId}|${c.rowKey}|${c.column}`);
+        for (const c of applied) marks.add(`${c.gridId}|${c.rowKey}|${c.column}`);
         deps.aiFilled.set(tab, marks);
       }
       deps.onChanges?.(applied);
@@ -218,7 +218,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
     const allForms = d?.forms ?? [];
     const placeForms = samePlace(allForms);
-    const forms = placeForms.length > 0 ? placeForms : allForms.filter((f) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${c.key}`)));
+    const forms = placeForms.length > 0 ? placeForms : allForms.filter((f) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`)));
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
     for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {

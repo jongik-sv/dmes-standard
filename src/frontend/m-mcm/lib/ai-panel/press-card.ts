@@ -28,7 +28,7 @@ export interface PressCardInput {
   button: { label: string; place: string; row?: string };
   /** 단추와 같은 자리의 폼. 없으면 화면의 폼 전부. */
   forms: readonly ScreenFormDescription[];
-  /** 이번 대화에서 AI 가 넣은 폼 칸 — `${gridId}|${column}`. */
+  /** 이번 대화에서 AI 가 넣은 칸 — `${gridId}|${행 키}|${column}`. 폼의 행 키는 그 건의 키다. */
   aiFilled: ReadonlySet<string>;
   /** 저장 전 변경이 있는 목록. */
   gridEdits: readonly PressCardGridEdit[];
@@ -64,7 +64,7 @@ export function pressCardText({ screen, button, forms, aiFilled, gridEdits, chec
   const values = forms.flatMap((f) =>
     f.fields.flatMap((c) => {
       const value = cardValue(c.value, c.options);
-      return value ? [`- ${c.label || c.key}: ${value}${aiFilled.has(`${f.gridId}|${c.key}`) ? " ●" : ""}`] : [];
+      return value ? [`- ${c.label || c.key}: ${value}${aiFilled.has(`${f.gridId}|${f.key}|${c.key}`) ? " ●" : ""}`] : [];
     }),
   );
   lines.push(...values.slice(0, FORM_LINES_MAX));

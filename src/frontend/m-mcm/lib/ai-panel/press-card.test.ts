@@ -11,7 +11,7 @@ describe("pressCardText", () => {
       screen: "컬럼 사전",
       button: { label: "저장", place: "" },
       forms: [form("detail", [field("logical", "설비 상태 코드", "논리명"), field("physical", "EQP_STAT_CD", "표준 물리명")])],
-      aiFilled: new Set(["detail|logical"]),
+      aiFilled: new Set(["detail|k|logical", "detail|old|physical"]),
       gridEdits: [],
       why: "새 컬럼을 저장합니다.",
     });
