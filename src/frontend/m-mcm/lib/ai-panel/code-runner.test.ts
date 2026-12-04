@@ -1112,6 +1112,9 @@ describe("단추 누르기", () => {
     expect(rs.error).toBe(true);
     expect(rs.content).toContain("값은 넣었지만 단추를 누르지 않았습니다(단추 「분해」는 지금 누를 수 없습니다(막힘).)");
     expect(s.session.pressButton).not.toHaveBeenCalled();
+    // 값은 들어갔다 — 다음 걸음이 바뀐 화면을 본다(13f 수정 4).
+    s.deps.describe = () => '{"after":"fill"}';
+    expect((await runScreenCode("x", s.deps)).screen).toBe('{"after":"fill"}');
     // 넣을 값이 없으면 막힌 단추는 곧바로 막힘이다 — 기다리지 않는다.
     const none = harness(async (call) => call("press", ["분해"]), { buttons: [{ ...still }] });
     expect((await runScreenCode("x", none.deps)).content).toContain("단추 「분해」는 지금 누를 수 없습니다(막힘).");

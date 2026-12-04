@@ -476,6 +476,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           try {
             found = await session.waitButton(found.id, { row: opts.row });
           } catch (e) {
+            // 값은 들어가 화면이 바뀌었다 — 다음 걸음이 새 화면 설명을 본다(13f 수정 4).
+            reshaped = true;
             throw new Error(`값은 넣었지만 단추를 누르지 않았습니다(${e instanceof Error ? e.message : String(e)}).`);
           }
         }
