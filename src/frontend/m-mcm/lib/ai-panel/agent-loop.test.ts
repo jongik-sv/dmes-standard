@@ -103,6 +103,22 @@ describe("runTurn", () => {
     ]);
   });
 
+  it("last_step_blank_tells_done: 마지막 호출의 답이 비면 「답이 비어 있습니다」 대신 한 일·못 한 일 답으로 끝낸다 — 마지막 답은 브라우저가 맡는다(최종 검토 2 G6)", async () => {
+    const h = harness([...Array.from({ length: 15 }, () => tools({})), text("  ")], {
+      runCode: vi.fn(async () => ({ content: "1", error: false, done: "[저장] 누름" })),
+    });
+    const r = await runTurn("q", h.deps);
+    expect(r.kind).toBe("answer");
+    expect(r.text.split("\n")).toEqual([
+      "질문 하나에 AI 를 16번까지 부를 수 있어 여기서 멈췄습니다.",
+      "여기까지 한 일: [저장] 누름",
+      "못 한 일: 질문의 나머지는 하지 못했습니다. 이어서 할 일을 다시 말씀해 주세요.",
+    ]);
+    // 마지막이 아니면 그대로 「답이 비어 있습니다」.
+    const early = await runTurn("q", harness([text("")]).deps);
+    expect(early.text).toBe("답이 비어 있습니다. 다시 물어 주세요.");
+  });
+
   it("step_limit_sums_fills: 여러 실행의 「칸 n개 넣음(…)」 은 지우지 않고 같은 상태끼리 더한다(fix2)", async () => {
     const done = ["칸 1개 넣음(저장 안 됨)", "칸 1개 넣음(저장 안 됨)", "칸 2개 넣음(저장됨) · [저장] 누름"];
     const h = harness(Array.from({ length: 20 }, () => tools({})), {

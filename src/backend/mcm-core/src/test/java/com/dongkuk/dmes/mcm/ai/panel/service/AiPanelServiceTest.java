@@ -204,8 +204,8 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("마지막 한 번 — 「한 일 / 못 한 일」 로 답하라는 지시를 더하고, 그래도 도구를 부르면 빈 답 대신 한 일·못 한 일 글로 끝낸다")
-    void lastStepAlwaysEndsWithSummary() {
+    @DisplayName("마지막 한 번 — 「한 일 / 못 한 일」 로 답하라는 지시를 더한다. 그래도 도구를 부르면 그대로 돌려준다 — 마지막 답은 브라우저가 맡는다(최종 검토 2 G6)")
+    void lastStepAddsNoteAndPassesToolCalls() {
         llm.then(new LlmReply("", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
 
         Map<String, Object> r = step(lastStepMessages());
@@ -214,8 +214,9 @@ class AiPanelServiceTest {
             assertThat(c.systemPrompt()).startsWith(AiPanelPrompt.SYSTEM).contains("한 일", "못 한 일");
             assertThat(c.systemPrompt()).isNotEqualTo(AiPanelPrompt.SYSTEM);
         });
-        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
-        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+        // 브라우저는 마지막 호출의 도구 호출을 실행하지 않고 자기가 기록한 「여기까지 한 일」 로 답한다.
+        assertThat(r).containsEntry("finish", "tool").containsEntry("text", "");
+        assertThat((List<?>) r.get("toolCalls")).hasSize(1);
     }
 
     @Test
@@ -225,21 +226,29 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("마지막 한 번 — 글과 도구 호출이 같이 오면 글(약속처럼 읽힘) 뒤에 한도 안내를 붙인다")
-    void lastStepTextWithToolCallGetsFallbackAppended() {
+    @DisplayName("마지막 한 번 — 글과 도구 호출이 같이 와도 글을 바꾸지 않는다(브라우저가 「실행 안 됨」 으로 싣는다, 최종 검토 2 G6)")
+    void lastStepTextWithToolCallUnchanged() {
         llm.then(new LlmReply("저장하겠습니다", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
         Map<String, Object> r = step(lastStepMessages());
-        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
-        assertThat((String) r.get("text")).startsWith("저장하겠습니다").endsWith(AiPanelService.LAST_CALL_FALLBACK);
+        assertThat(r).containsEntry("finish", "tool").containsEntry("text", "저장하겠습니다");
     }
 
     @Test
-    @DisplayName("마지막 한 번 — 글 답이 비어도 오류가 아니라 한 일·못 한 일 글을 돌려준다")
-    void lastStepBlankTextGetsSummary() {
+    @DisplayName("마지막 한 번 — 글 답이 비어도 오류가 아니다. 빈 글 그대로 돌려주고 브라우저가 한 일·못 한 일로 답한다(최종 검토 2 G6)")
+    void lastStepBlankTextPassesThrough() {
         llm.then(LlmReply.ofText(""));
         Map<String, Object> r = step(lastStepMessages());
-        assertThat(r).containsEntry("finish", "stop");
-        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+        assertThat(r).containsEntry("finish", "stop").containsEntry("text", "");
+    }
+
+    @Test
+    @DisplayName("상한 — 한 질문에서 16번 부른 뒤의 요청은 AI 를 부르지 않고 거절한다(서버의 굳은 상한)")
+    void callsBeyondLimitRejected() {
+        List<Map<String, Object>> messages = new ArrayList<>(lastStepMessages());
+        messages.addAll(round("c-last", "run_code", true));
+        assertThatThrownBy(() -> step(messages)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("한 질문에 AI 를 16번까지 부를 수 있습니다");
+        assertThat(llm.calls()).isEmpty();
     }
 
     @Test

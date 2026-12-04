@@ -121,11 +121,14 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     // 추천 질문 줄은 화면과 기록에 남기지 않는다.
     const split = splitFollowups(reply.text);
     const text = split.text.trim();
+    // 마지막 답은 브라우저가 맡는다 — 서버는 마지막 호출에도 도구 호출·빈 글을 그대로 준다. 한 일은 여기서만 정확히 안다(최종 검토 2 G6).
+    const last = stepNo === MAX_STEPS - 1;
     if (reply.toolCalls.length === 0) {
-      return text ? { ...end("answer", text), suggestions: split.suggestions } : end("answer", "답이 비어 있습니다. 다시 물어 주세요.");
+      if (text) return { ...end("answer", text), suggestions: split.suggestions };
+      return end("answer", last ? limitAnswer([...done], "") : "답이 비어 있습니다. 다시 물어 주세요.");
     }
     // 마지막 호출에서도 도구를 불렀다 — 실행하지 않고 한 일·못 한 일 답으로 끝낸다(빈 답 금지, Haiku-2 #1).
-    if (stepNo === MAX_STEPS - 1) return end("answer", limitAnswer([...done], text));
+    if (last) return end("answer", limitAnswer([...done], text));
 
     const calls = normalizeCalls(reply.toolCalls, stepNo);
     const outs: { call: AiToolCall; out: ToolOutcome }[] = [];
