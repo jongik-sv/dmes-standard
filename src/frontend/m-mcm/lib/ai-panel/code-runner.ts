@@ -45,6 +45,8 @@ const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettin
 
 /** 화면에만 넣는 단추([추가] 등)를 누른 뒤 결과에 붙이는 말. */
 const ONLY_SCREEN_NOTE = (label: string) => `[${label}] 는 화면에만 넣는 단추입니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.`;
+/** 확인받고 누른 단추([행삭제] 등)가 그 자리 목록에 저장 전 변경만 늘렸을 때 붙이는 말(최종 검토 2 G2). */
+const SCREEN_CHANGED_NOTE = (label: string) => `[${label}] 은 화면에서만 바꿨습니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.`;
 /** 확인 뒤 누른 단추에 완료 글을 알아보지 못했을 때 붙이는 말. 지시문(AiPanelPrompt)이 「완료 글을 알아보지 못했습니다」 를 가리킨다. */
 const UNKNOWN_DONE_NOTE = (label: string) =>
   `[${label}] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요. 목록을 다시 읽어 확인하거나 "눌렀고 완료 글은 없었다" 고 말하세요.`;
@@ -503,6 +505,33 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
   };
 
+  /**
+   * 단추 자리 목록(없으면 전부)의 저장 전 변경 수 — 목록마다. 읽지 못한 목록은 null 이다.
+   * 확인받은 단추가 화면에서만 바꿨는지 누르기 전후로 견준다(최종 검토 2 G2).
+   */
+  const placeChanges = (place: string): Map<string, number | null> => {
+    const grids = session.describe()?.grids ?? [];
+    const same = place ? grids.filter((g) => g.title === place || g.place === place) : [];
+    const out = new Map<string, number | null>();
+    for (const g of same.length > 0 ? same : grids) {
+      try {
+        const ch = session.gridChanges(g.gridId);
+        out.set(g.gridId, ch ? ch.inserted + ch.updated + ch.deleted : null);
+      } catch {
+        out.set(g.gridId, null);
+      }
+    }
+    return out;
+  };
+  /** 누른 뒤 어느 자리 목록의 저장 전 변경이 늘었는가 — 앞뒤 모두 읽힌 목록만 본다. */
+  const changesGrew = (before: Map<string, number | null>, place: string): boolean => {
+    for (const [gridId, n] of placeChanges(place)) {
+      const was = before.get(gridId);
+      if (n !== null && was !== undefined && was !== null && n > was) return true;
+    }
+    return false;
+  };
+
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
   const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
 
@@ -726,6 +755,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const bound = new Set(confirmed ? session.boundForms(at) : []);
         // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.
         const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
+        // 확인받은 단추가 화면에서만 바꾸는지 보려고 그 자리 목록의 변경 수를 잡아 둔다(값을 넣은 뒤다, 최종 검토 2 G2).
+        const changesBefore = confirmed && !button.label.includes("저장") ? placeChanges(at.place) : null;
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
@@ -765,6 +796,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             }
           }
         } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
+        // 완료 글 없이 그 자리 목록에 저장 전 변경만 늘었다([행삭제] 등) — 화면에서만 바꾼 것이다. 다시 조회하면 사라진다.
+        else if (!saved && !failed && changesBefore && changesGrew(changesBefore, at.place)) note.push(SCREEN_CHANGED_NOTE(button.label));
         else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) {
           // 저장 단추면 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
           // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(markClean 과 같은 규칙).

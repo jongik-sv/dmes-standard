@@ -1689,6 +1689,37 @@ describe("단추 누르기", () => {
     expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
   });
 
+  it("screen_only_row_delete: 확인받은 [행삭제] 뒤 그 자리 목록에 저장 전 변경이 늘면 「화면에서만 바꿨습니다」 로 알린다. 「완료 글을 알아보지 못했습니다」 는 붙이지 않는다(최종 검토 2 G2)", async () => {
+    const list: ScreenDescription = {
+      ...detail,
+      forms: [],
+      grids: [{ gridId: "users", title: "사용자 목록", rowKey: "USER_ID", rowCount: 2, columns: [{ key: "USER_NM", label: "이름", editable: false }], canFill: true, canReorder: false }],
+    };
+    const NOTE = "[행삭제] 은 화면에서만 바꿨습니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.";
+    const run = async (after: (pressed: boolean) => ScreenGridChanges | null | "throw") => {
+      let pressed = false;
+      const h = harness(async (call) => call("press", ["행삭제"]), { buttons: [button("행삭제", "confirm", "사용자 목록")], describe: list });
+      h.session.gridChanges.mockImplementation(() => {
+        const ch = after(pressed);
+        if (ch === "throw") throw new Error("못 읽음");
+        return ch;
+      });
+      h.session.rows.mockImplementation(async () => ({ rows: [{ USER_ID: "U1", USER_NM: "가" }], hidden: 0, limited: false }));
+      h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), (pressed = true), { pressed: true, messages: [], waited: 10_000, forms: [], grids: [] }));
+      return runScreenCode("x", h.deps);
+    };
+    const zero = { cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 };
+    const r = await run((p) => (p ? { ...zero, deleted: 1 } : zero));
+    expect(r.content).toContain(NOTE);
+    expect(r.content).not.toContain("완료 글을 알아보지 못했습니다");
+    // 변경이 늘지 않았거나 읽지 못하면 그대로 「완료 글을 알아보지 못했습니다」.
+    for (const after of [() => zero, (p: boolean) => (p ? ("throw" as const) : zero)]) {
+      const same = await run(after);
+      expect(same.content).not.toContain(NOTE);
+      expect(same.content).toContain("[행삭제] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+    }
+  });
+
   it("unknown_done_non_save_keeps_unsaved: 이름에 「저장」 이 없는 확인 단추는 완료 글이 없어도 「저장 안 됨」 줄을 그대로 둔다(fix1 Z2)", async () => {
     for (const label of ["역할그룹등록", "삭제"]) {
       const h = harness(
