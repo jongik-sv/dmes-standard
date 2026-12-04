@@ -2,7 +2,7 @@
 
 /**
  * 포털 오른쪽 「AI 도우미」 칸(PortalShell sidePanel). 서버가 이 사용자에게 켜 두지 않았으면 undefined 라 단추도 칸도 없다.
- * 열림과 폭은 사용자별로 브라우저에 기억한다.
+ * 열림·폭·「생각」 은 사용자별로 브라우저에 기억한다.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCurrentUser, type PortalShellSidePanel } from "@dk-oasis/shared/portal-shell";
@@ -13,22 +13,24 @@ import { fetchAiPanelInfo } from "./api";
 interface Saved {
   open: boolean;
   width: number;
+  /** 「생각」 을 켰는가. */
+  thinking: boolean;
 }
 
-const DEFAULT: Saved = { open: false, width: CHAT_PANEL_DEFAULT_WIDTH };
+const DEFAULT: Saved = { open: false, width: CHAT_PANEL_DEFAULT_WIDTH, thinking: false };
 const keyOf = (userId: string) => `dmes.aiPanel.${userId}`;
 
 function load(userId: string): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(keyOf(userId)) ?? "null") as Partial<Saved> | null;
-    return v ? { open: v.open === true, width: clampChatPanelWidth(v.width) } : DEFAULT;
+    return v ? { open: v.open === true, width: clampChatPanelWidth(v.width), thinking: v.thinking === true } : DEFAULT;
   } catch {
     return DEFAULT;
   }
 }
 
 export function useAiPanel(): PortalShellSidePanel | undefined {
-  const [ready, setReady] = useState<{ userId: string; modelLabel: string } | null>(null);
+  const [ready, setReady] = useState<{ userId: string; modelLabel: string; thinkingSelectable: boolean; imageInput: boolean } | null>(null);
   const [saved, setSaved] = useState<Saved>(DEFAULT);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
         const [info, me] = await Promise.all([fetchAiPanelInfo(), getCurrentUser()]);
         if (!alive || !info.enabled || !me.ok) return;
         setSaved(load(me.user.id));
-        setReady({ userId: me.user.id, modelLabel: info.modelLabel });
+        setReady({ userId: me.user.id, modelLabel: info.modelLabel, thinkingSelectable: info.thinkingSelectable, imageInput: info.imageInput });
       } catch {
         // 확인하지 못하면 단추를 그리지 않는다.
       }
@@ -63,6 +65,7 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
 
   const toggle = useCallback(() => setSaved((p) => ({ ...p, open: !p.open })), []);
   const setWidth = useCallback((width: number) => setSaved((p) => ({ ...p, width })), []);
+  const setThinking = useCallback((thinking: boolean) => setSaved((p) => ({ ...p, thinking })), []);
 
   return useMemo(() => {
     if (!ready) return undefined;
@@ -71,8 +74,17 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
       open: saved.open,
       onToggle: toggle,
       render: ({ activeTabId, tabs }) => (
-        <AiPanelHost activeTabId={activeTabId} tabs={tabs} modelLabel={ready.modelLabel} width={saved.width} onWidthChange={setWidth} onClose={toggle} />
+        <AiPanelHost
+          activeTabId={activeTabId}
+          tabs={tabs}
+          modelLabel={ready.modelLabel}
+          imageInput={ready.imageInput}
+          thinking={ready.thinkingSelectable ? { value: saved.thinking, onChange: setThinking } : undefined}
+          width={saved.width}
+          onWidthChange={setWidth}
+          onClose={toggle}
+        />
       ),
     };
-  }, [ready, saved, toggle, setWidth]);
+  }, [ready, saved, toggle, setWidth, setThinking]);
 }

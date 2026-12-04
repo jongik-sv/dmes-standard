@@ -1,4 +1,5 @@
-import { MAX_STEPS, RESULT_MAX, SCREEN_MARKER, type AiMessage, type AiStepReply, type AiToolCall, type ToolOutcome, type TurnRecord } from "./types";
+import { splitFollowups } from "./followups";
+import { MAX_STEPS, QUESTION_MAX, RESULT_MAX, SCREEN_MARKER, type AiMessage, type AiStepReply, type AiToolCall, type ToolOutcome, type TurnRecord } from "./types";
 
 /** 함께 보내는 지난 질문 수(글). */
 export const HISTORY_TURNS = 10;
@@ -20,12 +21,14 @@ export interface TurnDeps {
   /** 지금 대상 화면의 설명(JSON). 없으면 null. */
   describe: () => string | null;
   history: readonly TurnRecord[];
+  /** 이번 질문에 붙인 그림(data URL). */
+  images?: readonly string[];
   signal: AbortSignal;
   /** 진행 한 줄. */
   onPhase?: (phase: "ai" | "menu" | "code") => void;
 }
 
-export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; record: TurnRecord };
+export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; record: TurnRecord; suggestions?: string[] };
 
 export function clipText(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}…(잘림: 전체 ${text.length}자 중 ${max}자)`;
@@ -35,7 +38,16 @@ function withScreen(text: string, screen: string | null | undefined): string {
   return screen ? `${text}${SCREEN_MARKER}${clipText(screen, SCREEN_MAX)}` : text;
 }
 
-const bytes = (messages: readonly AiMessage[]) => new TextEncoder().encode(JSON.stringify(messages)).length;
+/** 그림을 뺀 크기 — 그림은 서버가 따로 센다. */
+const bytes = (messages: readonly AiMessage[]) =>
+  new TextEncoder().encode(JSON.stringify(messages.map((m) => (m.role === "user" ? { ...m, images: undefined } : m)))).length;
+
+/** 지난 질문 글 — 그림은 다시 보내지 않고 장수만 적는다. */
+function pastQuestion(t: TurnRecord): string {
+  if (!t.imageCount) return t.question;
+  const note = `\n(그림 ${t.imageCount}장을 붙였음)`;
+  return `${t.question.slice(0, QUESTION_MAX - note.length)}${note}`;
+}
 
 /** 이번 질문이 너무 크면 앞선 화면 설명을 뺀다(가장 나중 것만 남긴다). */
 function fitTurn(turn: AiMessage[]): AiMessage[] {
@@ -56,7 +68,7 @@ export function historyMessages(history: readonly TurnRecord[], maxBytes: number
   const parts = recent.map((t, i): AiMessage[] => {
     const detail = i >= recent.length - HISTORY_DETAIL_TURNS ? t.messages : [];
     return [
-      { role: "user", text: t.question },
+      { role: "user", text: pastQuestion(t) },
       ...detail.map(
         (m): AiMessage =>
           m.role === "tool"
@@ -82,13 +94,13 @@ function normalizeCalls(calls: readonly AiToolCall[], stepNo: number): AiToolCal
 
 /** 질문 하나를 끝까지 돈다 — AI 호출과 도구 실행을 번갈아 최대 8번. 던지지 않는다. */
 export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOutcome> {
-  const record: TurnRecord = { question, messages: [], answer: "" };
+  const record: TurnRecord = { question, messages: [], answer: "", ...(deps.images?.length ? { imageCount: deps.images.length } : {}) };
   const end = (kind: TurnOutcome["kind"], text: string): TurnOutcome => {
     record.answer = kind === "answer" ? text : kind === "aborted" ? "(사용자가 멈췄습니다)" : "(답하지 못했습니다)";
     return { kind, text, record };
   };
   const aborted = () => deps.signal.aborted;
-  const asked: AiMessage = { role: "user", text: withScreen(question, safeDescribe(deps)) };
+  const asked: AiMessage = { role: "user", text: withScreen(question, safeDescribe(deps)), ...(deps.images?.length ? { images: [...deps.images] } : {}) };
 
   for (let stepNo = 0; stepNo < MAX_STEPS; stepNo += 1) {
     if (aborted()) return end("aborted", "");
@@ -103,7 +115,12 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     }
     if (aborted()) return end("aborted", "");
     if (reply.finish === "truncated") return end("error", "답이 길어 끊겼습니다. 질문을 나누어 다시 물어 주세요.");
-    if (reply.toolCalls.length === 0) return end("answer", reply.text.trim() || "답이 비어 있습니다. 다시 물어 주세요.");
+    // 추천 질문 줄은 화면과 기록에 남기지 않는다.
+    const split = splitFollowups(reply.text);
+    const text = split.text.trim();
+    if (reply.toolCalls.length === 0) {
+      return text ? { ...end("answer", text), suggestions: split.suggestions } : end("answer", "답이 비어 있습니다. 다시 물어 주세요.");
+    }
     if (stepNo === MAX_STEPS - 1) break;
 
     const calls = normalizeCalls(reply.toolCalls, stepNo);
@@ -114,7 +131,7 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
       results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
     }
     record.messages.push(
-      { role: "assistant", text: reply.text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
+      { role: "assistant", text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
       { role: "tool", toolResults: results },
     );
   }

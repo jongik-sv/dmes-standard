@@ -5,7 +5,7 @@ import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screenOpsStore, type ScreenGridHandle } from "@dk-oasis/shared/screen-ops";
 
-const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn() }));
+const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn(), access: { ready: true, read: true, readIt: false, userId: "u" }, index: vi.fn(), find: vi.fn(), card: vi.fn(), section: vi.fn(), prepare: vi.fn(), setThinking: vi.fn() }));
 vi.mock("./api", () => ({ requestStep: h.step }));
 vi.mock("@/lib/portal-menu-store", () => ({
   usePortalMenuItems: () => [],
@@ -19,6 +19,18 @@ vi.mock("@dk-oasis/shared/widget", () => ({
   },
 }));
 vi.mock("@dk-oasis/shared/code-sandbox", () => ({ runInSandbox: h.sandbox }));
+vi.mock("@/lib/help/help-doc", () => ({
+  HELP_NOT_FOUND: "없음 문구",
+  useHelpAccess: () => h.access,
+  fetchHelpIndex: h.index,
+  findHelp: h.find,
+  fetchHelpCard: h.card,
+  fetchHelpSection: h.section,
+}));
+vi.mock("./image-input", () => ({ IMAGES_MAX: 3, prepareImages: h.prepare }));
+vi.mock("@/lib/help/HelpRefModal", () => ({
+  HelpRefModal: (p: { refId: string; audience: string; onClose: () => void }) => createElement("button", { "data-testid": "ref-modal", onClick: p.onClose }, `${p.audience} ${p.refId}`),
+}));
 import { AiPanelHost } from "./AiPanelHost";
 
 type Tab = { id: string; pageId: string; title: string; loading: boolean; failed?: boolean };
@@ -30,6 +42,7 @@ let root: Root;
 let el: HTMLElement;
 let tabs: Tab[];
 let active: string | null;
+let extra: { imageInput?: boolean; thinking?: { value: boolean; onChange: (v: boolean) => void } };
 let undo: (() => void)[] = [];
 
 const draw = () =>
@@ -37,7 +50,7 @@ const draw = () =>
     createElement(
       MantineProvider,
       null,
-      createElement(AiPanelHost, { activeTabId: active, tabs: [...tabs], modelLabel: "m", width: 380, onWidthChange: () => {}, onClose: () => {} }),
+      createElement(AiPanelHost, { activeTabId: active, tabs: [...tabs], modelLabel: "m", width: 380, onWidthChange: () => {}, onClose: () => {}, ...extra }),
     ),
   );
 const render = () => act(async () => draw());
@@ -86,6 +99,12 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   h.step.mockReset();
   h.sandbox.mockReset();
+  h.access = { ready: true, read: true, readIt: false, userId: "u" };
+  for (const f of [h.index, h.find, h.card, h.section]) f.mockReset();
+  h.index.mockResolvedValue([]);
+  h.prepare.mockReset();
+  h.setThinking.mockReset();
+  extra = {};
   h.opened.length = 0;
   h.onOpen = (p) => {
     const id = `t-${p}`;
@@ -248,5 +267,178 @@ describe("AiPanelHost", () => {
     await ask("질문");
     await idle();
     expect(el.textContent).toContain("답");
+  });
+
+  it("읽은 절을 근거로 들면 단추가 생기고 누르면 그 절을 연다. 새 대화에서 없어진다", async () => {
+    h.section.mockImplementation(async (ref: string) => ({ ref, name: "가 화면", title: "하는 법", text: "본문", next: null }));
+    h.step.mockResolvedValueOnce(tool("menu_cli", { command: "help read a#하는 법" })).mockResolvedValueOnce(text("이렇게 합니다. [도움말: 가 화면 > 하는 법] [도움말: 지어낸 화면 > 절]"));
+    await ask("어떻게 해?");
+    await idle();
+    expect(h.section).toHaveBeenCalledWith("a#하는-법", "user", expect.any(AbortSignal));
+    expect(lastTool().content).toContain("본문");
+    const links = () => [...el.querySelectorAll('[data-testid="chat-links"] button')] as HTMLElement[];
+    expect(links().map((x) => x.textContent)).toEqual(["가 화면 > 하는 법"]);
+    await act(async () => links()[0].click());
+    expect(el.querySelector('[data-testid="ref-modal"]')?.textContent).toBe("user a#하는-법");
+    await click("ref-modal");
+    expect(el.querySelector('[data-testid="ref-modal"]')).toBeNull();
+
+    // 이어 물은 답이 앞에서 읽은 절을 들어도 열린다.
+    h.step.mockResolvedValueOnce(text("앞과 같습니다. [도움말: 가 화면 > 하는 법]"));
+    await ask("다시");
+    await idle();
+    // 앞 답의 근거도 남아 있다.
+    expect(links()).toHaveLength(2);
+    await act(async () => links()[1].click());
+    expect(el.querySelector('[data-testid="ref-modal"]')?.textContent).toBe("user a#하는-법");
+    await click("ref-modal");
+    await click("chat-new");
+    expect(links()).toHaveLength(0);
+    h.step.mockResolvedValueOnce(text("[도움말: 가 화면 > 하는 법]"));
+    await ask("새 대화");
+    await idle();
+    expect(links()).toHaveLength(0);
+  });
+
+  it("도움말 권한이 없으면 서버를 부르지 않는다", async () => {
+    h.access = { ready: true, read: false, readIt: false, userId: "u" };
+    await render();
+    h.step
+      .mockResolvedValueOnce(tool("menu_cli", { command: "menu list" }))
+      .mockResolvedValueOnce(tool("menu_cli", { command: "help find 말" }))
+      .mockResolvedValueOnce(text("끝"));
+    await ask("찾아");
+    await idle();
+    expect(lastTool()).toMatchObject({ content: "없음 문구", error: false });
+    for (const f of [h.index, h.find, h.card, h.section]) expect(f).not.toHaveBeenCalled();
+  });
+
+  const chips = () => [...el.querySelectorAll('[data-testid="chat-suggestions"] button')] as HTMLElement[];
+  const lastUser = () => h.step.mock.calls.at(-1)?.[0].messages.filter((m: { role: string }) => m.role === "user").at(-1) as { text: string; images?: string[] };
+  async function paste(...names: string[]) {
+    const files = names.map((x) => new File(["x"], x, { type: "image/png" }));
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", { value: { getData: () => "", files } });
+    await act(async () => void (el.querySelector("textarea") as HTMLElement).dispatchEvent(e));
+  }
+  const prepared = (id: string) => ({ id, name: `${id}.png`, dataUrl: `data:image/png;base64,${id}`, bytes: 1 });
+
+  it("추천 질문을 누르면 바로 묻는다. 표식 줄은 보이지 않고, 진행 중이거나 새 질문 뒤에는 추천이 없다", async () => {
+    h.step.mockResolvedValueOnce(text('답\n<<<FOLLOWUPS>>>["다음 질문","둘째"]'));
+    await ask("질문");
+    await idle();
+    expect(el.textContent).not.toContain("FOLLOWUPS");
+    expect(chips().map((x) => x.textContent)).toEqual(["다음 질문", "둘째"]);
+    let done: (v: unknown) => void = () => {};
+    h.step.mockImplementationOnce(() => new Promise((r) => (done = r)));
+    await act(async () => chips()[0].click());
+    await until(() => h.step.mock.calls.length === 2);
+    expect(lastUser().text).toBe("다음 질문");
+    expect(chips()).toHaveLength(0);
+    await act(async () => done(text("둘째 답")));
+    await idle();
+    expect(chips()).toHaveLength(0);
+    expect(JSON.stringify(h.step.mock.calls[1][0].messages)).not.toContain("FOLLOWUPS");
+  });
+
+  it("「생각」 은 고를 수 있을 때만 보이고 켰으면 모든 걸음에 보낸다", async () => {
+    expect(el.querySelector('[data-testid="chat-thinking"]')).toBeNull();
+    h.step.mockResolvedValueOnce(text("답"));
+    await ask("질문");
+    await idle();
+    expect(h.step.mock.calls[0][0].thinking).toBe(false);
+    extra = { thinking: { value: true, onChange: h.setThinking } };
+    await render();
+    await click("chat-thinking");
+    expect(h.setThinking).toHaveBeenCalledWith(false);
+    h.step.mockResolvedValueOnce(tool("menu_cli", { command: "menu list" })).mockResolvedValueOnce(text("답"));
+    await ask("질문");
+    await idle();
+    expect(h.step.mock.calls.slice(1).map((c) => c[0].thinking)).toEqual([true, true]);
+  });
+
+  it("그림은 켰을 때만 붙고, 보낸 뒤 비우며 질문에 보인다. 다음 질문에는 보내지 않는다", async () => {
+    await paste("a.png");
+    expect(h.prepare).not.toHaveBeenCalled();
+    extra = { imageInput: true };
+    await render();
+    h.prepare.mockResolvedValueOnce({ images: [prepared("A")], errors: ["큰 그림"] });
+    await paste("a.png");
+    expect(el.querySelector('[data-testid="chat-images"] img')?.getAttribute("src")).toBe("data:image/png;base64,A");
+    expect(el.querySelector('[data-testid="chat-image-error"]')?.textContent).toBe("큰 그림");
+    h.prepare.mockResolvedValueOnce({ images: [prepared("B")], errors: [] });
+    await paste("b.png");
+    expect(h.prepare.mock.calls[1][1]).toEqual({ existing: 1 });
+    h.step.mockResolvedValueOnce(text('답\n<<<FOLLOWUPS>>>["다음"]'));
+    await ask("이거 뭐야?");
+    await idle();
+    expect(lastUser().images).toEqual(["data:image/png;base64,A", "data:image/png;base64,B"]);
+    expect(el.querySelector('[data-testid="chat-images"]')).toBeNull();
+    expect(el.querySelectorAll(".cm-chat__user img")).toHaveLength(2);
+
+    h.prepare.mockResolvedValueOnce({ images: [prepared("C")], errors: [] });
+    await paste("c.png");
+    h.step.mockResolvedValueOnce(text("답"));
+    await act(async () => chips()[0].click());
+    await idle();
+    const sent = h.step.mock.calls.at(-1)?.[0].messages;
+    expect(sent[0].text).toBe("이거 뭐야?\n(그림 2장을 붙였음)");
+    expect(JSON.stringify(sent)).not.toContain("base64");
+    // 추천 질문은 붙여 둔 그림을 건드리지 않는다.
+    expect(el.querySelectorAll('[data-testid="chat-images"] img')).toHaveLength(1);
+    await click("chat-new");
+    expect(el.querySelector('[data-testid="chat-images"]')).toBeNull();
+  });
+
+  it("그림을 줄이는 중에 보내면 기다렸다가 함께 보낸다", async () => {
+    extra = { imageInput: true };
+    await render();
+    let done: (v: unknown) => void = () => {};
+    h.prepare.mockImplementationOnce(() => new Promise((r) => (done = r)));
+    await paste("a.png");
+    h.step.mockResolvedValueOnce(text("답"));
+    await ask("질문");
+    expect(h.step).not.toHaveBeenCalled();
+    await act(async () => done({ images: [prepared("A")], errors: [] }));
+    await until(() => h.step.mock.calls.length === 1);
+    await idle();
+    expect(lastUser().images).toEqual(["data:image/png;base64,A"]);
+  });
+
+  it("줄이는 중에 보내고 [멈춤] 을 누르면 보내지 않고 그림은 남는다. 읽기가 실패해도 다음 붙여넣기가 된다", async () => {
+    extra = { imageInput: true };
+    await render();
+    let done: (v: unknown) => void = () => {};
+    h.prepare.mockImplementationOnce(() => new Promise((r) => (done = r)));
+    await paste("a.png");
+    await ask("질문");
+    await click("chat-stop");
+    await act(async () => done({ images: [prepared("A")], errors: [] }));
+    await idle();
+    expect(h.step).not.toHaveBeenCalled();
+    expect(el.textContent).toContain("멈췄습니다");
+    expect(el.querySelectorAll('[data-testid="chat-images"] img')).toHaveLength(1);
+    await click("chat-new");
+    expect(el.querySelector('[data-testid="chat-images"]')).toBeNull();
+    h.prepare.mockRejectedValueOnce(new Error("x"));
+    await paste("b.png");
+    expect(el.querySelector('[data-testid="chat-image-error"]')?.textContent).toContain("읽지 못했습니다");
+    h.prepare.mockResolvedValueOnce({ images: [prepared("C")], errors: [] });
+    await paste("c.png");
+    expect(el.querySelectorAll('[data-testid="chat-images"] img')).toHaveLength(1);
+  });
+
+  it("[다시] 는 그 질문의 그림을 다시 보낸다", async () => {
+    extra = { imageInput: true };
+    await render();
+    h.prepare.mockResolvedValueOnce({ images: [prepared("A")], errors: [] });
+    await paste("a.png");
+    h.step.mockRejectedValueOnce(new Error("연결 실패"));
+    await ask("질문");
+    await idle();
+    h.step.mockResolvedValueOnce(text("답"));
+    await click("chat-retry");
+    await idle();
+    expect(lastUser().images).toEqual(["data:image/png;base64,A"]);
   });
 });
