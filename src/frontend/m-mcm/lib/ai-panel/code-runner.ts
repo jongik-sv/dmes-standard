@@ -512,9 +512,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           unsavedFills.length = 0;
         } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
         else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) {
-          // 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
-          for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
-          unsavedFills.length = 0;
+          // 저장 단추면 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
+          // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(markClean 과 같은 규칙).
+          if (button.label.includes("저장")) {
+            for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
+            unsavedFills.length = 0;
+          }
           note.push(UNKNOWN_DONE_NOTE(button.label));
         }
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.

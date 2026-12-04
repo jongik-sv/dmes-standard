@@ -1024,6 +1024,23 @@ describe("단추 누르기", () => {
     expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
   });
 
+  it("unknown_done_non_save_keeps_unsaved: 이름에 「저장」 이 없는 확인 단추는 완료 글이 없어도 「저장 안 됨」 줄을 그대로 둔다(fix1 Z2)", async () => {
+    for (const label of ["역할그룹등록", "삭제"]) {
+      const h = harness(
+        async (call) => {
+          await call("fillCell", ["form", "신규", "logical", "1"]);
+          return call("press", [label]);
+        },
+        { buttons: [button(label, "confirm", "컬럼 상세")] },
+      );
+      h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), { pressed: true, messages: [], waited: 10_000, forms: [], grids: [] }));
+      const r = await runScreenCode("x", h.deps);
+      expect(r.content).toContain("칸 1개를 바꿨습니다(저장 안 됨).");
+      expect(r.content).not.toContain("(완료 글 없음)");
+      expect(r.content).toContain(`[${label}] 을 눌렀지만 완료 글을 알아보지 못했습니다`);
+    }
+  });
+
   /** 넣은 칸을 폼(form)이 받았다고 돌려준다. */
   const commitsToForm = (h: ReturnType<typeof harness>) => {
     const commit = h.session.commit.getMockImplementation();
