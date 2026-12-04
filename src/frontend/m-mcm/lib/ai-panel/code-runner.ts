@@ -9,9 +9,12 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, newForm: 3, openRow: 5, fillCell: 500 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, fillCell: 500 };
 
-const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "newForm", "openRow", "fillCell"] as const;
+const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "gridMenu", "searchMenu", "newForm", "openRow", "fillCell"] as const;
+
+/** 그리드 설정 메뉴로 한 일을 보이는 글. */
+const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
 
 /** 질문 하나 동안 이어지는 것. */
 export interface TurnState {
@@ -70,6 +73,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   let sorted = false;
   let moved = false;
   let started = false;
+  const menus: string[] = [];
   let refused = false;
 
   const askEdited = async () => {
@@ -83,6 +87,20 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     if (!yes) {
       refused = true;
       throw new Error("사용자가 확인 카드에서 [아니요]를 눌러 조회하지 않았습니다(저장하지 않은 값이 있음). 다시 시도하지 말고 그대로 알리세요.");
+    }
+    deps.turn.editedConfirmed.add(tab);
+  };
+
+  /** 다른 건을 열기 전에 — 폼에 고친 것이 남아 있으면 한 번 묻는다. */
+  const askTouched = async () => {
+    const tab = `${deps.targetId()}:form`;
+    if (deps.turn.editedConfirmed.has(tab) || !session.touched()) return;
+    deps.onPhase?.("confirm");
+    const yes = await deps.confirm("입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?", ended.signal);
+    deps.onPhase?.("code");
+    if (!yes) {
+      refused = true;
+      throw new Error("사용자가 확인 카드에서 [아니요]를 눌렀습니다(저장하지 않은 값이 있을 수 있음). 다시 시도하지 말고 그대로 알리세요.");
     }
     deps.turn.editedConfirmed.add(tab);
   };
@@ -105,6 +123,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
       case "search": {
         await askEdited();
+        await askTouched();
         deps.onPhase?.("search");
         try {
           const r = await session.search();
@@ -126,12 +145,24 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         moved = true;
         return out;
       }
+      case "gridMenu": {
+        const out = await session.gridMenu(args[0], args[1], args[2]);
+        menus.push(MENU_STATUS[String(args[1])] ?? "그리드 설정 변경");
+        return out;
+      }
+      case "searchMenu": {
+        const out = await session.searchMenu(args[0]);
+        menus.push("조회 설정 열기");
+        return out;
+      }
       case "newForm": {
+        await askTouched();
         const out = await session.newForm(args[0]);
         started = true;
         return out;
       }
       case "openRow":
+        await askTouched();
         return session.openRow(args[0], args[1]);
       case "fillCell":
         return session.fillCell(args[0], args[1], args[2], args[3]);
@@ -156,7 +187,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       ended.abort();
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
-      if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 조회하지 않았습니다" : "코드 오류 — 다시 시도");
+      if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
       return { content: clipText(`${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`, RESULT_MAX), error: true, screen };
     }
     const note: string[] = [];
@@ -187,7 +218,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
       }
     }
-    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, started ? "신규 작성" : null].filter(Boolean);
+    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, ...new Set(menus), started ? "신규 작성" : null].filter(Boolean);
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);

@@ -26,6 +26,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
       settable: c.settable ? undefined : false,
     })),
     canSearch: d.canSearch,
+    searchMenu: d.searchMenu.length > 0 ? d.searchMenu : undefined,
     limited: d.limited || undefined,
     editedCells: editedCount || undefined,
     grids: d.grids.map((g) => ({
@@ -40,9 +41,15 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
         editable: c.editable && g.canFill ? true : undefined,
         options: options(c.options),
         sort: c.sort,
+        hidden: c.hidden,
+        pinned: c.pinned,
         meaning: c.meaning,
       })),
+      menu: g.menu?.items,
+      filters: g.menu && g.menu.filters.length > 0 ? g.menu.filters : undefined,
+      switches: g.menu && { filterRow: g.menu.filterRow, autoSave: g.menu.autoSave, rangeMode: g.menu.rangeMode },
     })),
+    newButtons: d.newButtons.length > 0 ? d.newButtons : undefined,
     forms:
       d.forms.length === 0
         ? undefined
@@ -53,12 +60,14 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
             canNew: f.canNew || undefined,
             fields: f.fields.map((c) => ({
               key: c.key,
-              label: c.label,
+              label: c.label === c.key ? undefined : c.label,
               type: c.type === "text" || c.type === "select" ? undefined : c.type,
               value: f.key === null ? undefined : c.value.length > VALUE_MAX ? `${c.value.slice(0, VALUE_MAX)}…(${c.value.length}자)` : c.value,
               options: options(c.options),
               moreOptions: c.options && c.options.length > OPTIONS_MAX ? c.options.length - OPTIONS_MAX : undefined,
               settable: c.editable ? undefined : false,
+              section: c.section,
+              hint: c.hint,
             })),
           })),
   });
