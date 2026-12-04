@@ -190,6 +190,7 @@ class AiPanelServiceTest {
         assertThat(AiPanelPrompt.SYSTEM).contains(
                 "폼·행을 열거나(newForm·openRow·selectNode) 행을 더하거나 단추를 누른 코드는 결과 끝에 그 뒤의 화면 설명이 새로 붙는다",
                 "required 가 true 인 칸은 필수다",
+                "새 건을 저장까지 할 때는 newForm·openRow 만 한 코드로 먼저 열고, 결과 끝 화면 설명에서 required 칸을 본 뒤 다음 코드에서 채우고 저장한다",
                 "화면 설명의 checkable 이 true 인 목록만 된다");
     }
 
