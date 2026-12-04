@@ -396,8 +396,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
-        // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때만이다.
-        const out = await session.pressButton(button, { confirmed, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
+        // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
+        const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.

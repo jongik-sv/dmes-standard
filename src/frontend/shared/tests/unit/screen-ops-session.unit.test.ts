@@ -675,6 +675,14 @@ describe("단추 누르기", () => {
     ]);
   });
 
+  it("press_answers_only_own_tab: 확인받은 누름도 다른 탭이 띄운 확인 창에는 답하지 않는다", async () => {
+    const answer = vi.fn();
+    const { session } = pressScreen([action({ label: "저장", kind: "confirm" }, () => void screenMessages.note({ type: "confirm", text: "저장할까요?", answer, tabId: "t2" }))]);
+    const r = await session.pressButton(session.findButton("저장"), { confirmed: true, stillValid: () => true, tabId: "t1" });
+    expect(answer).not.toHaveBeenCalled();
+    expect(r.messages).toEqual([{ type: "confirm", text: "저장할까요?" }]);
+  });
+
   it("press_ignores_confirm_when_not_confirmed: 확인받지 않은 누름은 확인 창에 답하지 않고 글만 준다", async () => {
     const answer = vi.fn();
     const { session } = pressScreen([action({ label: "조회" }, () => void screenMessages.note({ type: "confirm", text: "조회할까요?", answer }))]);

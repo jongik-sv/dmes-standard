@@ -509,6 +509,8 @@ describe("단추 누르기", () => {
     expect(h.session.findButton).toHaveBeenLastCalledWith("id-저장", { row: undefined });
     const [, opts] = (h.session.pressButton as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(opts.confirmed).toBe(true);
+    // 확인 창은 대상 탭이 띄운 것에만 답한다.
+    expect(opts.tabId).toBe("t1");
     expect(valid).toEqual([true, false, false]);
     // 코드가 끝나면 답하지 않는다.
     h.h.tab = "t1";

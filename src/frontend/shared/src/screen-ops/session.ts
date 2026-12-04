@@ -144,8 +144,8 @@ export interface ScreenSession {
   buttons(): ScreenButtonDescription[];
   /** 이름(「저장」 또는 「저장 (컬럼 상세)」)·id 로 고른다. 없음·여럿·막힘이면 던진다. */
   findButton(name: unknown, opts?: { row?: unknown }): ScreenAction;
-  /** 누르고 화면 글을 기다린다. confirmed 면 첫 확인 창 하나에 답한다. 한 번에 하나만 누른다. */
-  pressButton(button: ScreenAction, opts: { confirmed: boolean; stillValid: () => boolean; waitMs?: number }): Promise<ScreenPressResult>;
+  /** 누르고 화면 글을 기다린다. confirmed 면 첫 확인 창 하나에 답한다(tabId 를 주면 그 탭이 띄운 창만). 한 번에 하나만 누른다. */
+  pressButton(button: ScreenAction, opts: { confirmed: boolean; stillValid: () => boolean; waitMs?: number; tabId?: string }): Promise<ScreenPressResult>;
   /** 그 그리드가 놓인 GridPanel 의 [행추가]·[추가] 단추를 누른다. */
   addRow(gridId: unknown): Promise<{ added: boolean; rowCount: number }>;
 }
@@ -881,7 +881,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       return b;
     },
 
-    async pressButton(button, { confirmed, stillValid, waitMs }) {
+    async pressButton(button, { confirmed, stillValid, waitMs, tabId }) {
       if (button.kind === "never") throw new Error(`단추 「${fullName(button)}」는 도우미가 누를 수 없습니다.`);
       if (button.kind === "confirm" && !confirmed) throw new Error(`단추 「${fullName(button)}」는 사용자 확인 뒤에만 누를 수 있습니다.`);
       startPress();
@@ -891,7 +891,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         const limit = typeof waitMs === "number" && waitMs >= 0 ? Math.min(waitMs, PRESS_WAIT_MS) : PRESS_WAIT_MS;
         const startedAt = now();
         // 버스는 실제 시계로 본다. 누르기 전에 들어야 처리 함수가 바로 띄운 확인 창도 잡는다.
-        const listener = screenMessages.listen({ confirm: confirmed, until: Date.now() + PRESS_WAIT_MS, stillValid });
+        const listener = screenMessages.listen({ confirm: confirmed, until: Date.now() + PRESS_WAIT_MS, stillValid, tabId });
         try {
           const returned = runButton(button);
           let settled = !isThenable(returned);
