@@ -245,6 +245,11 @@ export function inPlace(el: HTMLElement): boolean {
   return el.closest(CONTAINER) !== null;
 }
 
+/** 요소가 놓인 가장 안쪽 자리(대화 상자·그리드 패널·내용 패널). 자리 밖이면 null. */
+export function placeBox(el: HTMLElement): HTMLElement | null {
+  return el.closest<HTMLElement>(CONTAINER);
+}
+
 /** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 자리 밖이거나 제목이 없으면 "". */
 export function placeTitle(el: HTMLElement): string {
   const box = el.closest<HTMLElement>(CONTAINER);

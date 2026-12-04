@@ -1,4 +1,4 @@
-import { inPlace, isVisible, placeTitle } from "./auto-form";
+import { inPlace, isVisible, placeBox, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -51,9 +51,18 @@ const PRESS_QUIET_MS = 300;
 const PRESS_NO_RESULT_MS = 1_500;
 /** 처리 함수의 Promise 가 끝나고 이만큼 지나면 확인 창에 더 답하지 않는다(그 뒤 뜬 확인 창은 이 누름의 것이 아니다). */
 const PRESS_ANSWER_AFTER_SETTLE_MS = 300;
+/** 값을 넣은 뒤 화면이 다시 그려져 단추의 막힘이 풀리기를 기다리는 시간. */
+const BUTTON_ENABLE_WAIT_MS = 1_000;
 /** 행 추가 단추를 누른 뒤 행이 늘기를 기다리는 시간. */
 const ADD_ROW_WAIT_MS = 1_500;
 const DIALOG = '[aria-modal="true"]';
+/** 누른 결과에 싣는 자리 알림 글 수와 글자 수. */
+const PLACE_ALERTS_MAX = 5;
+const PLACE_ALERT_TEXT_MAX = 300;
+/** 빨간 색 이름 — Mantine Alert 는 색과 상관없이 role="alert" 라 색으로 오류만 고른다. */
+const RED_COLOR = /red|danger|error/i;
+/** 오류가 아닌 알림의 표지 — data-kind 값, data-testid·class 의 낱말(cron-mode-notice, …-count-warning, pb-notice). */
+const NON_ERROR_MARK = /(?:^|[-_\s])(?:notice|info|warning|warn|success|hint)(?:$|[-_\s])/i;
 
 export type ScreenSearchState = "완료" | "변화 없음" | "시간 초과";
 
@@ -147,8 +156,13 @@ export interface ScreenSession {
   undo(changes: readonly ScreenCellChange[]): { undone: number; left: ScreenCellChange[] };
   /** 지금 보이는 단추(막힌 것 포함, aiPress 「never」 뺌). */
   buttons(): ScreenButtonDescription[];
-  /** 이름(「저장」 또는 「저장 (컬럼 상세)」)·id 로 고른다. 없음·여럿·막힘이면 던진다. */
-  findButton(name: unknown, opts?: { row?: unknown }): ScreenAction;
+  /**
+   * 이름(「저장」 또는 「저장 (컬럼 상세)」)·id 로 고른다. 없음·여럿·막힘이면 던진다.
+   * `disabledOk` 면 막힌 단추도 준다 — 예약한 값이 그 단추를 켤 수 있어 값을 넣은 뒤 `waitButton` 으로 다시 본다.
+   */
+  findButton(name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction;
+  /** findButton 과 같되 막힌 단추면 화면이 다시 그려지기를 잠깐(1초) 기다린다. 그래도 막혀 있으면 막힘으로 던진다. */
+  waitButton(name: unknown, opts?: { row?: unknown }): Promise<ScreenAction>;
   /** 누르고 화면 글을 기다린다. confirmed 면 첫 확인 창 하나에 답한다(tabId 를 주면 그 탭이 띄운 창만). 한 번에 하나만 누른다. */
   pressButton(button: ScreenAction, opts: { confirmed: boolean; stillValid: () => boolean; waitMs?: number; tabId?: string }): Promise<ScreenPressResult>;
   /** 그 그리드가 놓인 GridPanel 의 [행추가]·[추가] 단추를 누른다. */
@@ -179,6 +193,47 @@ function topDialogTitle(): string | null {
   const open = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
   const top = open[open.length - 1];
   return top ? placeTitle(top) || "대화 상자" : null;
+}
+
+/** 글 조각을 띄어 이은 글 — 제목과 본문이 붙지 않게 한다. */
+function spacedText(el: HTMLElement): string {
+  const parts: string[] = [];
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const t = (n.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (t) parts.push(t);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * role="alert" 요소가 오류 글인가.
+ * - Mantine Alert 는 색과 상관없이 role="alert" 다 — 빨간(red·danger·error) 색만 오류다.
+ * - 안내 상자(NoticeBox, data-tone)는 danger 만 오류다.
+ * - data-kind 가 error·danger 면 오류, notice 등 안내 낱말이면 아니다.
+ * - data-testid·class 에 notice·warning 같은 안내 표지가 있으면 아니다. 그 밖의 role="alert" 는 오류로 본다.
+ */
+function isErrorAlert(el: HTMLElement): boolean {
+  if (el.matches(".mantine-Alert-root")) return RED_COLOR.test(el.getAttribute("style") ?? "");
+  const tone = el.getAttribute("data-tone");
+  if (tone !== null) return tone === "danger";
+  const kind = el.getAttribute("data-kind");
+  if (kind === "error" || kind === "danger") return true;
+  if (kind !== null && NON_ERROR_MARK.test(kind)) return false;
+  return !NON_ERROR_MARK.test(el.getAttribute("data-testid") ?? "") && !NON_ERROR_MARK.test(el.getAttribute("class") ?? "");
+}
+
+/** 자리 안에 보이는 오류 알림 글(입력 칸 오류 글·화면 오류 띠). 알림 안의 알림은 바깥 것 하나로 본다. 같은 글은 한 번. */
+function placeAlerts(box: HTMLElement | null): string[] {
+  const out = new Set<string>();
+  if (!box?.isConnected) return [];
+  const all = Array.from(box.querySelectorAll<HTMLElement>('[role="alert"]')).filter(isVisible);
+  for (const el of all) {
+    if (all.some((o) => o !== el && o.contains(el)) || !isErrorAlert(el)) continue;
+    const text = spacedText(el);
+    if (text) out.add(text.length > PLACE_ALERT_TEXT_MAX ? `${text.slice(0, PLACE_ALERT_TEXT_MAX)}…` : text);
+  }
+  return [...out];
 }
 
 /** 새로 쓰기 단추라도 확인이 필요한 단추는 newForm·addRow 가 누르지 않는다. */
@@ -405,6 +460,51 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     } catch (e) {
       throw new Error(`단추 「${fullName(b)}」를 누르지 못했습니다: ${errorText(e)}. buttons() 로 다시 보세요.`);
     }
+  };
+
+  /** 막힌 단추를 고르면 던지는 글. */
+  const blockedError = (name: string) => new Error(`단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
+
+  /** 이름·id·행으로 단추 하나를 고른다(findButton). 막힘은 disabledOk 가 아니면 던진다. */
+  const pickButton = (name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction => {
+    const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
+    if (!wanted) throw new Error("누를 단추 이름을 글자로 적으세요. buttons() 로 이름을 보세요.");
+    const all = (entry().actions ?? []).filter((a) => a.kind !== "never");
+    const byId = all.filter((a) => a.id === wanted);
+    let found = byId.length > 0 ? byId : all.filter((a) => a.label === wanted || fullName(a) === wanted);
+    // 대화 상자가 열려 있으면 그 안의 단추를 고른다 — 대화 상자를 연 단추와 이름이 같아도 안의 것이다.
+    // shown 이 all 보다 작으면 대화 상자 안 단추뿐이다(같은 목록에서 골라 같은 객체다).
+    const shown = shownOf(all);
+    if (found.length > 0 && !found.some((a) => shown.includes(a))) {
+      const names = [...new Set(shown.map(fullName))].slice(0, 10).map((x) => `「${x}」`).join(", ");
+      throw new Error(`단추 「${wanted}」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: ${names}. 대화 상자 일을 마치거나 닫은 뒤 누르세요.`);
+    }
+    found = found.filter((a) => shown.includes(a));
+    const row = opts?.row;
+    if (row !== undefined && row !== null && row !== "") {
+      if (typeof row !== "string" && typeof row !== "number") throw new Error("row 에는 행 키(글자나 숫자)를 주세요. rows() 의 행 키입니다.");
+      const inRows = found.filter((a) => a.row !== undefined);
+      // 머리·본문 단추에 행을 주면 행으로 거르지 않고 까닭을 알린다. 그런 단추는 체크하거나 고른 행에 일한다.
+      if (found.length > 0 && inRows.length === 0) {
+        const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
+        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.`);
+      }
+      found = inRows.filter((a) => a.row === String(row));
+      if (found.length === 0 && inRows.length > 0) {
+        const keys = [...new Set(inRows.map((a) => a.row))].slice(0, 20).join(", ");
+        throw new Error(`단추 「${wanted}」가 행 ${String(row)} 에 없습니다. 이 단추가 있는 행: ${keys}`);
+      }
+    }
+    if (found.length === 0) throw new Error(`단추 「${wanted}」가 없습니다. buttons() 로 이름을 보세요.`);
+    if (found.length > 1) {
+      const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
+      const rowHint = found.some((a) => a.row !== undefined) ? " 행 안의 단추면 {row: 행 키} 를 주세요." : "";
+      throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
+    }
+    const b = found[0];
+    if (b.disabled && !opts?.disabledOk) throw blockedError(wanted);
+    pressGuard(b);
+    return b;
   };
 
   const startPress = () => {
@@ -856,45 +956,17 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     buttons: () => shownActions().flatMap((a) => describeButton(a) ?? []),
 
-    findButton(name, opts) {
-      const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
-      if (!wanted) throw new Error("누를 단추 이름을 글자로 적으세요. buttons() 로 이름을 보세요.");
-      const all = (entry().actions ?? []).filter((a) => a.kind !== "never");
-      const byId = all.filter((a) => a.id === wanted);
-      let found = byId.length > 0 ? byId : all.filter((a) => a.label === wanted || fullName(a) === wanted);
-      // 대화 상자가 열려 있으면 그 안의 단추를 고른다 — 대화 상자를 연 단추와 이름이 같아도 안의 것이다.
-      // shown 이 all 보다 작으면 대화 상자 안 단추뿐이다(같은 목록에서 골라 같은 객체다).
-      const shown = shownOf(all);
-      if (found.length > 0 && !found.some((a) => shown.includes(a))) {
-        const names = [...new Set(shown.map(fullName))].slice(0, 10).map((x) => `「${x}」`).join(", ");
-        throw new Error(`단추 「${wanted}」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: ${names}. 대화 상자 일을 마치거나 닫은 뒤 누르세요.`);
+    findButton: pickButton,
+
+    async waitButton(name, opts) {
+      const until = now() + BUTTON_ENABLE_WAIT_MS;
+      for (;;) {
+        // 단추 객체는 그릴 때의 모습이다 — 매번 등록소에서 다시 고른다.
+        const b = pickButton(name, { row: opts?.row, disabledOk: true });
+        if (!b.disabled) return b;
+        if (now() >= until) throw blockedError(fullName(b));
+        await sleep(STEP_MS);
       }
-      found = found.filter((a) => shown.includes(a));
-      const row = opts?.row;
-      if (row !== undefined && row !== null && row !== "") {
-        if (typeof row !== "string" && typeof row !== "number") throw new Error("row 에는 행 키(글자나 숫자)를 주세요. rows() 의 행 키입니다.");
-        const inRows = found.filter((a) => a.row !== undefined);
-        // 머리·본문 단추에 행을 주면 행으로 거르지 않고 까닭을 알린다. 그런 단추는 체크하거나 고른 행에 일한다.
-        if (found.length > 0 && inRows.length === 0) {
-          const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
-          throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.`);
-        }
-        found = inRows.filter((a) => a.row === String(row));
-        if (found.length === 0 && inRows.length > 0) {
-          const keys = [...new Set(inRows.map((a) => a.row))].slice(0, 20).join(", ");
-          throw new Error(`단추 「${wanted}」가 행 ${String(row)} 에 없습니다. 이 단추가 있는 행: ${keys}`);
-        }
-      }
-      if (found.length === 0) throw new Error(`단추 「${wanted}」가 없습니다. buttons() 로 이름을 보세요.`);
-      if (found.length > 1) {
-        const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
-        const rowHint = found.some((a) => a.row !== undefined) ? " 행 안의 단추면 {row: 행 키} 를 주세요." : "";
-        throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
-      }
-      const b = found[0];
-      if (b.disabled) throw new Error(`단추 「${wanted}」는 지금 누를 수 없습니다(막힘).`);
-      pressGuard(b);
-      return b;
     },
 
     async pressButton(button, { confirmed, stillValid, waitMs, tabId }) {
@@ -906,6 +978,12 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         pressGuard(button);
         const limit = typeof waitMs === "number" && waitMs >= 0 ? Math.min(waitMs, PRESS_WAIT_MS) : PRESS_WAIT_MS;
         const startedAt = now();
+        // 단추가 놓인 자리와 그 자리에 이미 있던 알림 — 누른 뒤 새로 뜬 오류 글만 결과에 싣는다. 대화 상자가 닫혀도 자리는 먼저 잡아 둔다.
+        const buttonEl = button.el();
+        const box = buttonEl ? placeBox(buttonEl) : null;
+        // 글로 견준다 — 같은 글이 다시 그려져도(요소가 바뀌어도) 누르기 전에 있던 글이다(13f 수정 2a).
+        const alertsBefore = new Set(placeAlerts(box));
+        const newAlerts = () => placeAlerts(box).filter((text) => !alertsBefore.has(text));
         // 버스는 실제 시계로 본다. 누르기 전에 들어야 처리 함수가 바로 띄운 확인 창도 잡는다.
         const listener = screenMessages.listen({ confirm: confirmed, until: Date.now() + PRESS_WAIT_MS, stillValid, tabId });
         try {
@@ -945,6 +1023,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
             // 대신 답한 확인 창(answered 「yes」) 뒤에는 처리가 이어진다. 답하지 않았거나 사람에게 남긴(「shown」) 확인 창은 사람이 답할 몫이라 결과로 본다.
             const final = failure !== null || msgs.some((m) => m.type !== "confirm" || m.answered !== "yes");
             if (final && !busy) break;
+            // 같은 자리에 새 오류 글이 떴고 처리 함수가 끝났으면 결과다 — 오류 뒤 막힌 채 남는 단추도 10초를 기다리지 않는다(13f 수정 3).
+            if (settled && newAlerts().length > 0) break;
             if (quiet === null && t >= PRESS_QUIET_MS) quiet = !sawBusy && msgs.length === 0;
             if (quiet && !busy && t >= PRESS_NO_RESULT_MS) break;
             if (answeredAt !== null && !busy && t - answeredAt >= PRESS_NO_RESULT_MS) break;
@@ -952,8 +1032,12 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           }
           const messages: ScreenPressResult["messages"] = listener.take().map((m) => ({ type: m.type, text: m.text, ...(m.answered ? { answered: m.answered } : {}) }));
           if (failure !== null) messages.push({ type: "error", text: `화면 처리 중 오류: ${failure}` });
+          // 같은 자리에 새로 뜬 오류 글(「적용 시작 일시를 입력하세요」) — 창·토스트로 이미 온 똑같은 글은 빼고 alerts 로 따로 준다(13f A3).
+          // 오류로 칠지는 부른 쪽이 정한다 — 성공 글이 있으면 성공이 이긴다(13f 수정 2c).
+          const told = new Set(messages.map((m) => m.text.replace(/\s+/g, " ").trim()));
+          const alerts = newAlerts().filter((text) => !told.has(text)).slice(0, PLACE_ALERTS_MAX);
           const dialog = topDialogTitle();
-          return { pressed: true, messages, waited: now() - startedAt, ...places(), ...(dialog === null ? {} : { dialog }) };
+          return { pressed: true, messages, waited: now() - startedAt, ...places(), ...(dialog === null ? {} : { dialog }), ...(alerts.length > 0 ? { alerts } : {}) };
         } finally {
           listener.stop();
         }

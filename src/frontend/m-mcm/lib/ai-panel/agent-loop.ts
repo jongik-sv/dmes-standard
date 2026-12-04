@@ -128,13 +128,20 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
     if (stepNo === MAX_STEPS - 1) return end("answer", limitAnswer([...done], text));
 
     const calls = normalizeCalls(reply.toolCalls, stepNo);
-    const results: { toolCallId: string; content: string; error: boolean }[] = [];
+    const outs: { call: AiToolCall; out: ToolOutcome }[] = [];
     for (const call of calls) {
       // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
       const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
       for (const d of out.done?.split(" · ") ?? []) if (d.trim()) addDone(done, d.trim());
-      results.push({ toolCallId: call.id, content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", out.screen), error: out.error });
+      outs.push({ call, out });
     }
+    // 화면 설명은 한 걸음에 하나, 가장 나중 것만 붙인다 — 앞의 것은 이미 낡았고 fitTurn 은 한 걸음 안의 설명을 빼지 않는다(13f A2).
+    const lastScreen = outs.map(({ out }) => !!out.screen).lastIndexOf(true);
+    const results = outs.map(({ call, out }, i) => ({
+      toolCallId: call.id,
+      content: withScreen(clipText(out.content, RESULT_MAX) || "(빈 결과)", i === lastScreen ? out.screen : null),
+      error: out.error,
+    }));
     record.messages.push(
       { role: "assistant", text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
       { role: "tool", toolResults: results },

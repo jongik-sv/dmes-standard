@@ -578,6 +578,29 @@ describe("단추 찾기", () => {
     expect(() => session.findButton("초기화")).toThrow("없습니다");
     expect(() => session.findButton(3)).toThrow("글자로");
     expect(session.buttons().map((b) => b.label)).toEqual(["삭제"]);
+    // 값을 넣기 전에는 막힘을 보지 않고 고를 수 있다 — 넣을 값이 단추를 켤 수 있다(13f A1).
+    expect(session.findButton("삭제", { disabledOk: true })).toMatchObject({ label: "삭제", disabled: true });
+    expect(() => session.findButton("저장", { disabledOk: true })).toThrow("없습니다");
+  });
+
+  it("wait_button_until_enabled: 값을 넣은 뒤 화면이 다시 그려져 단추가 풀리면 그 단추를 준다(13f A1)", async () => {
+    const x = pressScreen([action({ label: "분해", disabled: true })]);
+    // 화면이 값을 받고 다시 그리면 단추가 풀린다.
+    setTimeout(() => x.setEntry({ ...x.getEntry(), actions: [action({ label: "분해" })] }), 100);
+    const b = await x.session.waitButton("분해");
+    expect(b).toMatchObject({ label: "분해", disabled: false });
+  });
+
+  it("wait_button_still_disabled: 한도 안에 풀리지 않으면 막힘으로 던진다(13f A1)", async () => {
+    // 가짜 시계 — sleep 이 시계만 앞으로 돌린다.
+    let clock = 0;
+    const x = screen();
+    x.setEntry({ ...x.getEntry(), actions: [action({ label: "분해", disabled: true })] });
+    const session = createScreenSession(x.getEntry, { sleep: async (ms) => void (clock += ms), now: () => clock });
+    await expect(session.waitButton("분해")).rejects.toThrow("단추 「분해」는 지금 누를 수 없습니다(막힘).");
+    expect(clock).toBeGreaterThanOrEqual(1_000);
+    expect(clock).toBeLessThan(1_100);
+    await expect(session.waitButton("없는 단추")).rejects.toThrow("없습니다");
   });
 
   it("대화 상자가 열려 있으면 그 안의 단추만 고른다", () => {
@@ -656,6 +679,30 @@ describe("단추 누르기", () => {
     expect(again.dialog).toBe("메뉴 필드 관리");
     const { session: plain } = pressScreen([action({ label: "조회" })]);
     expect((await plain.pressButton(plain.findButton("조회"), go)).dialog).toBeUndefined();
+  });
+
+  it("press_place_alert_ends_wait: 처리가 끝나고 같은 자리에 새 오류 글이 뜨면 단추가 막힌 채여도 10초를 기다리지 않는다(13f 수정 3)", async () => {
+    let clock = 0;
+    const panel = document.createElement("div");
+    panel.className = "content-panel";
+    const el = document.createElement("button");
+    panel.append(el);
+    document.body.append(panel);
+    const x = screen();
+    const check = action({ label: "검사", el: () => el }, () => {
+      const alert = document.createElement("div");
+      alert.setAttribute("role", "alert");
+      alert.textContent = "적용 시작 일시를 입력하세요";
+      panel.append(alert);
+      // 오류 뒤 단추가 막힌 채 남는다.
+      x.setEntry({ ...x.getEntry(), actions: [{ ...check, disabled: true }] });
+    });
+    x.setEntry({ ...x.getEntry(), actions: [check] });
+    const session = createScreenSession(x.getEntry, { sleep: async (ms) => void (clock += ms), now: () => clock });
+    const r = await session.pressButton(session.findButton("검사"), go);
+    panel.remove();
+    expect(r.alerts).toEqual(["적용 시작 일시를 입력하세요"]);
+    expect(r.waited).toBeLessThan(300);
   });
 
   it("press_reports_error_message: 오류 글은 error 로 준다", async () => {

@@ -118,6 +118,11 @@ export interface CodeRunnerDeps {
   aiFilled?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
   onPressed?: (label: string, at: Date) => void;
+  /**
+   * 지금 대상 화면의 설명(JSON) — 질문 첫머리에 붙는 것과 같은 글. 폼·행을 열거나 단추를 누른 코드의 결과에 다시 붙인다(13f A2).
+   * 없으면 붙이지 않는다.
+   */
+  describe?: () => string | null;
   /** 화면을 열고 대상을 바꾼 뒤 화면 설명(JSON)을 준다. 실행이 끝나면 signal 로 멈춘다. */
   open: (pageId: string, signal: AbortSignal) => Promise<string | null>;
   /** 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다. */
@@ -152,6 +157,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   // 코드가 끝난 뒤에는 남은 화면 함수를 하나도 하지 않는다 — 확인받은 칸 수와 실제로 넣는 칸이 같다.
   let running = true;
   let screen: string | null | undefined;
+  /** 화면 모양을 바꿨을 수 있는 일(폼·행 열기, 노드 고르기, 행 추가, 단추)을 했다 — 결과에 새 화면 설명을 붙인다. */
+  let reshaped = false;
   let condCount = 0;
   let searched: string | null = null;
   let sorted = false;
@@ -407,12 +414,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const out = await session.newForm(args[0]);
         forgetFilled();
         started = true;
+        reshaped = true;
         return out;
       }
       case "openRow": {
         await askTouched();
         const out = await session.openRow(args[0], args[1]);
         forgetFilled();
+        reshaped = true;
         return out;
       }
       case "checkRows": {
@@ -438,6 +447,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         await askTouched();
         const out = await session.selectNode(args[0], args[1]);
         forgetFilled();
+        reshaped = true;
         return out;
       }
       case "expandNode":
@@ -450,9 +460,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
         // 이름이 틀렸거나 못 누르는 단추면 값을 넣기 전에 멈춘다(그러면 예약한 값은 버린다).
-        let found = session.findButton(args[0], { row: opts.row });
+        // 막힘만은 값을 넣은 뒤에 본다 — 예약한 값이 그 단추를 켤 수 있다(논리명 → [분해], 13f A1).
+        const filling = session.pending() > 0;
+        let found = session.findButton(args[0], { row: opts.row, ...(filling ? { disabledOk: true } : {}) });
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
-        if (session.pending() > 0) {
+        if (filling) {
           // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.
           const flushed = await flushPending();
           if (!flushed.ok) {
@@ -460,10 +472,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw new Error(`사용자가 확인 카드에서 [아니요]를 눌러 값을 하나도 넣지 않았고 [${found.label}] 단추도 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`);
           }
           if (flushed.skipped > 0) throw new Error(`넣지 못한 칸이 있어 [${found.label}] 단추를 누르지 않았습니다. 넣지 못한 까닭을 사용자에게 알리세요.`);
-          // 값을 넣으면 화면이 다시 그려진다 — 지금 단추로 다시 찾는다.
+          // 값을 넣으면 화면이 다시 그려진다 — 다시 그려지기를 기다려 지금 단추로 다시 찾는다. 그래도 막혀 있으면 누르지 않는다.
           try {
-            found = session.findButton(found.id, { row: opts.row });
+            found = await session.waitButton(found.id, { row: opts.row });
           } catch (e) {
+            // 값은 들어가 화면이 바뀌었다 — 다음 걸음이 새 화면 설명을 본다(13f 수정 4).
+            reshaped = true;
             throw new Error(`값은 넣었지만 단추를 누르지 않았습니다(${e instanceof Error ? e.message : String(e)}).`);
           }
         }
@@ -504,12 +518,19 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
-        const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
+        const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
+        // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
+        reshaped = true;
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
-        const saved = pressSaved(out.messages);
-        const failed = out.messages.some((m) => m.type === "error" || m.type === "warning");
+        const { alerts = [], ...pressResult } = pressedOut;
+        const saved = pressSaved(pressResult.messages);
+        // 같은 자리에 새로 뜬 오류 글 — 성공 글이 있으면 성공이 이겨 알림 줄로만 적고, 없으면 오류 글로 AI 에게 보인다(13f 수정 2c).
+        const out = saved || alerts.length === 0 ? pressResult : { ...pressResult, messages: [...pressResult.messages, ...alerts.map((text) => ({ type: "error" as const, text }))] };
+        if (saved && alerts.length > 0) note.push(`[${button.label}] 뒤 같은 자리에 알림 글이 있었지만 성공 글이 있어 오류로 보지 않았습니다: ${alerts.join(" / ")}`);
+        // 「저장」 단추는 자리 오류 글만으로는 실패로 단정하지 않는다 — 저장됐는지 모른다고 보고 다시 누르지 않게 한다(13f 수정 2d, 13d).
+        const failed = pressResult.messages.some((m) => m.type === "error" || m.type === "warning") || (alerts.length > 0 && !saved && !button.label.includes("저장"));
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && saved) session.markClean(at);
@@ -555,6 +576,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "addRow": {
         const out = await session.addRow(args[0]);
         if (out.added) rowsAdded += 1;
+        reshaped = true;
         return out;
       }
       default:
@@ -617,6 +639,18 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       (x): x is string => !!x,
     );
   const doneOf = (did: string[]) => (did.length > 0 ? { done: did.join(" · ") } : {});
+  /**
+   * 결과 끝에 붙일 화면 설명. 화면 모양을 바꾼 코드면 지금 화면 설명을 다시 만든다 — 새 폼의 필수 칸은 연 뒤에야 보인다(13f A2).
+   * 같은 실행에서 연 화면의 설명보다 나중 것이다. 만들지 못하면 연 화면의 설명을 그대로 둔다.
+   */
+  const screenNow = (): string | null | undefined => {
+    if (!reshaped || !deps.describe) return screen;
+    try {
+      return deps.describe() ?? screen;
+    } catch {
+      return screen;
+    }
+  };
 
   const startedAt = Date.now();
   try {
@@ -632,7 +666,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
       // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다. 사용자가 멈췄으면 머리만 둔다.
       if (screenChanged && r.kind !== "aborted" && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
-      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
+      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen: screenNow(), ...doneOf(didList()) };
     }
     const flushed = await flushPending();
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
@@ -647,7 +681,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
     const extra = note.map(oneLine).join("\n");
     const body = clipText(value, RESULT_MAX - (extra ? Math.min(extra.length, 1_000) + 100 : 100));
-    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen, ...doneOf(did) };
+    return { content: extra ? `${body}\n${clipText(extra, 1_000)}` : body, error: false, screen: screenNow(), ...doneOf(did) };
   } finally {
     running = false;
     ended.abort();
