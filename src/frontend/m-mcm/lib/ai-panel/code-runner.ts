@@ -484,16 +484,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return true;
   };
 
-  /** 확인받고 누른 [저장] 을 기억한다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙인다. 결과를 모를 때도 기억한다(최종 검토 2 G1). */
-  const armSaveAgain = (b: { label: string; place: string }) => {
+  /**
+   * 확인받고 누른 [저장] 이 오류 없이 끝났다(성공이거나 결과를 모름, 최종 검토 2 G1) — 그 단추를 기억하고, 깨끗하게 읽히는 폼·목록의 ● 표시를 지운다.
+   * 지우는 기준은 nothingToSave 와 같다. 고친 채로 읽히는 폼의 ● 는 둔다 — 그때는 다시 저장 경고도 걸리지 않는다.
+   */
+  const rememberSaved = (b: { label: string; place: string }) => {
     const tab = deps.targetId();
     if (deps.saved) deps.saved.set(tab, (deps.saved.get(tab) ?? new Set<string>()).add(savedKey(b)));
-  };
-
-  /** 확인받은 저장이 성공했다 — 그 단추를 기억하고, 깨끗해진 폼·목록의 ● 표시를 지운다(저장된 값이다). */
-  const rememberSaved = (b: { label: string; place: string }) => {
-    armSaveAgain(b);
-    const tab = deps.targetId();
     const marks = deps.aiFilled?.get(tab);
     if (!marks || marks.size === 0) return;
     const d = session.describe();
@@ -822,8 +819,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 저장 단추면 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
           // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(savedClaim 과 같은 규칙).
           if (button.label.includes("저장")) {
-            // 됐을 수도 있다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙이게 단추를 기억한다. ● 표시는 그대로 둔다(최종 검토 2 G1).
-            armSaveAgain(at);
+            // 됐을 수도 있다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙이게 단추를 기억한다. 깨끗하게 읽히는 폼의 ● 도 지운다(최종 검토 2 G1, Haiku-6 R-1).
+            rememberSaved(at);
             for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
             pressedFills += unsavedFills.reduce((sum, f) => sum + f.n, 0);
             unsavedFills.length = 0;

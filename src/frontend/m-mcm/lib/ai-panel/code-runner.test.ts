@@ -788,16 +788,34 @@ describe("단추 누르기", () => {
       expect(after.content).not.toContain(AI_WARN);
     });
 
-    it("alert_only_save_arms_warning: 자리 알림만 뜬 [저장](결과 모름) 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드에 경고가 붙는다(최종 검토 2 G1)", async () => {
-      let edited = true;
-      const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
+    /**
+     * 실제 흐름(Haiku-6 #10) — 첫 실행은 AI 가 폼에 값을 넣고 [저장], 다음 실행은 [저장] 만. 넣은 칸에 ● 가 붙는다.
+     * after 는 누른 뒤 폼이 고친 채로 읽히는가(용어 관리는 저장 뒤 다시 조회해 깨끗해진다).
+     */
+    const fillThenSave = (result: { messages: ScreenPressResult["messages"]; alerts?: string[] }, after: { edited: boolean } = { edited: false }) => {
+      let edited = false;
+      let runs = 0;
+      const h = setup(async (call) => (runs++ === 0 && (await call("fillCell", ["form", "입력", "표기", "새 용어"])), call("press", ["저장"])), () => term(edited));
+      const commit = h.session.commit.getMockImplementation();
+      h.session.commit.mockImplementation(() => {
+        const out = commit?.() ?? { applied: [], skipped: [] };
+        edited = true;
+        return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "입력", column: "표기" })) };
+      });
       h.session.pressButton.mockImplementation(async (b) => {
         h.log.push(`press:${b.label}`);
-        edited = false;
-        return { pressed: true, messages: [], alerts: ["적용 시작 일시를 입력하세요"], waited: 400, forms: [], grids: [] };
+        edited = after.edited;
+        if (!after.edited) h.setEdited(0);
+        return { pressed: true, messages: [...result.messages], ...(result.alerts ? { alerts: result.alerts } : {}), waited: 400, forms: [], grids: [] };
       });
+      return h;
+    };
+
+    it("alert_only_save_arms_warning: AI 가 넣고 누른 [저장] 에 자리 알림만 떴고(결과 모름) 폼이 깨끗해졌으면, 다시 누를 때 카드에 경고가 붙는다(최종 검토 2 G1)", async () => {
+      const h = fillThenSave({ messages: [], alerts: ["적용 시작 일시를 입력하세요"] });
       const first = await runScreenCode("x", h.deps);
       expect(first.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+      expect(confirmText(h, 0)).toContain("●");
       expect(warned(h, 0)).toBe(false);
       h.deps.turn = newTurnState();
       const r = await runScreenCode("x", h.deps);
@@ -805,30 +823,31 @@ describe("단추 누르기", () => {
       expect(r.content).toContain(AI_WARN);
     });
 
-    it("silent_save_arms_warning: 아무 글도 없는 [저장](용어 관리처럼 성공 글을 띄우지 않는 화면) 뒤에도 다시 누르면 카드에 경고가 붙는다. 오류 글이 있으면 걸지 않는다(최종 검토 2 G1 넓힘, Haiku-6 R-1)", async () => {
+    it("silent_save_arms_warning: AI 가 넣고 누른 [저장] 이 아무 글도 없어도(용어 관리처럼 성공 글을 띄우지 않는 화면) 다시 누르면 카드에 경고가 붙는다. 오류 글이 있으면 걸지 않는다(최종 검토 2 G1 넓힘, Haiku-6 R-1)", async () => {
       for (const [messages, warns] of [
         [[], true],
         [[{ type: "info" as const, text: "입력 내용을 확인하세요" }], true],
         [[{ type: "error" as const, text: "저장하지 못했습니다" }], false],
       ] as const) {
-        let edited = true;
-        const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
-        h.session.pressButton.mockImplementation(async (b) => (h.log.push(`press:${b.label}`), (edited = false), { pressed: true, messages: [...messages], waited: 10_000, forms: [], grids: [] }));
+        const h = fillThenSave({ messages: [...messages] });
         await runScreenCode("x", h.deps);
         h.deps.turn = newTurnState();
         await runScreenCode("x", h.deps);
-        expect(warned(h, 1)).toBe(warns);
+        expect(warned(h, 1), JSON.stringify(messages)).toBe(warns);
       }
     });
 
-    it("unknown_save_keeps_marks: 결과를 모르는 [저장] 뒤에는 ● 표시를 지우지 않는다 — 저장됐는지 모른다(최종 검토 2 G1)", async () => {
-      let edited = true;
-      const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
-      h.deps.aiFilled?.set("t1", new Set(["form|입력|표기"]));
-      h.session.pressButton.mockImplementation(async () => ((edited = false), { pressed: true, messages: [], alerts: ["적용 시작 일시를 입력하세요"], waited: 400, forms: [], grids: [] }));
-      await runScreenCode("x", h.deps);
-      expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(true);
-      expect(h.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+    it("unknown_save_marks: 결과를 모르는 [저장] 뒤 폼이 깨끗하게 읽히면 ● 를 지우고, 고친 채면 ● 를 두고 경고도 없다(최종 검토 2 G1, Haiku-6 R-1)", async () => {
+      const clean = fillThenSave({ messages: [] });
+      await runScreenCode("x", clean.deps);
+      expect(clean.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(false);
+      expect(clean.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+      const dirty = fillThenSave({ messages: [] }, { edited: true });
+      await runScreenCode("x", dirty.deps);
+      expect(dirty.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(true);
+      dirty.deps.turn = newTurnState();
+      await runScreenCode("x", dirty.deps);
+      expect(warned(dirty, 1)).toBe(false);
     });
 
     it("ai_fill_after_save_no_warning: 저장 뒤 AI 가 칸을 넣으면 경고가 없다 — 저장 전 ● 는 저장되면 지운다", async () => {
