@@ -27,6 +27,35 @@ const DIALOG = '[aria-modal="true"]';
 const CONTAINER = `${DIALOG}, .grid-panel, .content-panel`;
 const LABEL_TEXT_MAX = 60;
 const SECTION_MAX = 30;
+/** 펼친 목록·달력 — 포털로 몸통 밑에 뜬다. */
+const FLOATING = '.mantine-Popover-dropdown, [role="listbox"]';
+/** 사람이 칸을 고칠 때 내는 이벤트. AI 는 내지 않는다(누르기는 click, 값 넣기는 부품 처리기를 바로 부른다). */
+const HAND_EVENTS = ["pointerdown", "mousedown", "keydown", "input", "paste", "drop"] as const;
+/** 손짓 뒤 이 안에 바뀐 값만 사람이 고친 값으로 본다. */
+const HAND_MS = 1_000;
+
+/** 마지막 손짓 — 누른 요소와 그때 놓인 곳. 펼친 목록은 고른 뒤 사라지므로 누를 때 본다. */
+let hand: { target: Element; at: number; floating: boolean; dialog: boolean } | null = null;
+let listening = false;
+
+function listenHands(): void {
+  if (listening || typeof document === "undefined") return;
+  listening = true;
+  const note = (e: Event) => {
+    const t = e.target;
+    if (t instanceof Element) hand = { target: t, at: Date.now(), floating: t.closest(FLOATING) !== null, dialog: t.closest(DIALOG) !== null };
+  };
+  for (const type of HAND_EVENTS) document.addEventListener(type, note, true);
+}
+
+/**
+ * 방금 사람이 이 자리의 값을 고쳤는가 — 자리 안, 펼친 목록, 대화 상자(찾기 창에서 고르기)에서 손짓한 직후다.
+ * 다른 자리(목록 행·도구 막대)를 누른 뒤나 AI 가 연 뒤 화면이 불러온 값은 아니다.
+ */
+function handIn(box: HTMLElement): boolean {
+  if (!hand || Date.now() - hand.at > HAND_MS) return false;
+  return hand.floating || hand.dialog || box.contains(hand.target);
+}
 
 const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").replace(/^\*\s*|\s*\*$/g, "").trim().slice(0, LABEL_TEXT_MAX);
 
@@ -141,7 +170,7 @@ export function placeTitle(el: HTMLElement): string {
 export interface ScreenControlSet {
   add(owner: string, handle: ScreenControlHandle): () => void;
   size(): number;
-  /** 값이 바뀐 채 그려졌다. 한꺼번에 여럿이 바뀌면 다른 건이 열린 것으로 본다. */
+  /** 값이 바뀐 채 그려졌다. 한꺼번에 여럿이 바뀌면 다른 건이 열린 것으로 본다. 한 칸만 바뀌면 사람이 손짓한 직후일 때만 고친 것으로 본다. */
   noteChange(owner: string): void;
   /** 지금 보이는 입력 폼들. 같은 자리는 늘 같은 핸들이다. 대화 상자가 열려 있으면 그 안의 폼만 준다. */
   forms(): ScreenGridHandle[];
@@ -149,6 +178,7 @@ export interface ScreenControlSet {
 
 /** 공통 입력 부품이 올린 것을 자리마다 입력 폼 하나로 묶는다 — 화면은 아무것도 적지 않는다. */
 export function createControlSet(): ScreenControlSet {
+  listenHands();
   const controls = new Map<string, ScreenControlHandle>();
   const handles = new WeakMap<HTMLElement, ScreenGridHandle>();
   const generations = new WeakMap<HTMLElement, number>();
@@ -257,7 +287,8 @@ export function createControlSet(): ScreenControlSet {
     }
     for (const [box, n] of boxes) {
       if (n === 1) {
-        touched.add(box);
+        // 한 칸만 바뀐 것은 사람이 고쳤을 때만 고친 것이다 — 화면이 상세를 나중에 한 칸 채우거나 저장 뒤 다시 읽은 값은 아니다.
+        if (handIn(box)) touched.add(box);
         continue;
       }
       generations.set(box, (generations.get(box) ?? 1) + 1);
