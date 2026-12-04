@@ -626,6 +626,7 @@ class AiPanelServiceTest {
         assertThat(AiPanelPrompt.SYSTEM).contains("screen.buttons(", "screen.press(", "screen.addRow(", "작업 순서")
                 .doesNotContain("직접 눌러야 한다고", "입력 폼(forms)이 있으면 채우고, 없으면 사용자가 누를 곳을", "화면 설명에는 단추가 들어 있지 않다");
         assertThat(AiPanelPrompt.SYSTEM).contains("저장 단추를 screen.press 로 누른다", "단추 목록은 screen.buttons()");
+        assertThat(AiPanelPrompt.SYSTEM).contains("여러 단계 일은 먼저 help read 로 그 화면의 「작업 순서」 절을 읽고 그대로 따른다");
     }
 
     @Test
