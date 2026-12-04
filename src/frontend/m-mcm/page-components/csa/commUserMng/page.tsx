@@ -1168,6 +1168,7 @@ export default function CommUserMngPage() {
           id: "btn_hrEvt",
           label: "ERP 인사 연동",
           onClick: () => setIsHrOpen(true),
+          aiPress: "direct", // 창만 연다 — 받은 인사 정보를 읽고, 다시 처리·계정 생성은 창 안 단추(확인 카드)가 한다
           type: "light" as const,
           disabled: isSaving,
           action: "searchHrEvt",

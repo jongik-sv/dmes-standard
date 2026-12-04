@@ -81,7 +81,7 @@ export default function CommTeamStdMngPage() {
       buttons={[
         { id: "btn_search", label: "조회", onClick: () => void search(currentFilters()), type: "primary", action: "searchTeams", emitSearch: true, disabled: busy },
         { id: "btn_reset", label: "초기화", onClick: reset, action: "searchTeams", disabled: busy },
-        { id: "btn_save", label: "저장", onClick: () => void st.openSave(), type: "save", action: "saveTeamStd", disabled: busy },
+        { id: "btn_save", label: "저장", onClick: () => void st.openSave(), type: "save", action: "saveTeamStd", disabled: busy, aiPress: "direct" },
       ]}
     >
       <style href={TEAM_STD_STYLE_HREF} precedence="default">
@@ -94,7 +94,7 @@ export default function CommTeamStdMngPage() {
         {st.summary && <SummaryText s={st.summary} />}
         <span className="tsm-strip__sp" />
         {st.pending.size > 0 && <span className="tsm-loss">저장 안 한 변경: 팀 {st.pending.size}곳</span>}
-        <Button onClick={st.showHr}>인사 발령 반영 내역</Button>
+        <Button aiPress="direct" onClick={st.showHr}>인사 발령 반영 내역</Button>
         <Button onClick={onlyTodo} disabled={busy}>할 일 있는 팀만</Button>
       </div>
 

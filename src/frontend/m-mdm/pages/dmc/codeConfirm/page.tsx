@@ -335,7 +335,7 @@ export default function CodeConfirmPage({ tabId }: CodeConfirmPageProps) {
                       <Button data-testid="cf-validate" disabled={locked || !canValidate} onClick={() => void handleValidate()}>
                         검사
                       </Button>
-                      <Button
+                      <Button aiPress="direct"
                         data-testid="cf-confirm" variant="primary" disabled={!confirmEnabled}
                         onClick={() => setModalOpen(true)}
                       >

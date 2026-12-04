@@ -133,7 +133,7 @@ export const DraftBar = memo(function DraftBar(p: DraftBarProps) {
         초안 버리기
       </Button>
       <Why tip={applyWhy}>
-        <Button size="mini" variant="primary" disabled={!!applyWhy} aria-haspopup="dialog" onClick={p.onCheck}>
+        <Button size="mini" variant="primary" disabled={!!applyWhy} aria-haspopup="dialog" aiPress="direct" onClick={p.onCheck}>
           확인하고 적용
         </Button>
       </Why>
