@@ -661,6 +661,14 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 공지를 올려·만들어 달라는 말은 홈에 보이게 게시하라는 뜻이다(13d T, #19·#28)")
+    void prompt_notice_post_means_posted() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "공지를 올려·만들어 달라는 말은 홈에 보이게 게시하라는 뜻이다",
+                "게시상태 게시중, 게시시작일 오늘", "중요·맨 위라고 하면 상단 고정");
+    }
+
+    @Test
     @DisplayName("지시문 — 저장 단추를 누르지 않았거나 실패했으면 저장했다고 말하지 않는다. 화면에만 넣었으면 그렇게 말한다(13d S, #4)")
     void prompt_no_false_saved_claim() {
         assertThat(AiPanelPrompt.SYSTEM).contains(
