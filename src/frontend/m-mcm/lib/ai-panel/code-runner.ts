@@ -27,19 +27,29 @@ const WHY_MAX = 200;
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
 
-/** 누른 뒤 저장 글이 없을 때 결과에 붙이는 말. 지시문(AiPanelPrompt)이 이 말을 가리킨다. */
-const NO_SAVE_NOTE = "저장 알림 없음 — 화면 글로 저장을 확인하지 못했습니다. 저장했다고 단정하지 마세요.";
+/** 화면에만 넣는 단추([추가] 등)를 누른 뒤 결과에 붙이는 말. */
+const ONLY_SCREEN_NOTE = (label: string) => `[${label}] 는 화면에만 넣는 단추입니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.`;
+/** 확인 뒤 누른 단추에 완료 글을 알아보지 못했을 때 붙이는 말. 지시문(AiPanelPrompt)이 「완료 글을 알아보지 못했습니다」 를 가리킨다. */
+const UNKNOWN_DONE_NOTE = (label: string) =>
+  `[${label}] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요. 목록을 다시 읽어 확인하거나 "눌렀고 완료 글은 없었다" 고 말하세요.`;
+/** 다른 화면·창으로 옮기기만 하는 단추(「용어 관리에서 보기」·「… 열기」) — 완료 글이 없는 것이 맞다. */
+const NAV_LABEL = /(보기|열기|이동)$/;
 
+/** 일을 마쳤다는 말 — 「…되었습니다」·「…했습니다」·「3건 저장」. */
+const DONE_VERB = /(되었|됐|했|하였)습니다|\d+\s*건\s*(저장|삭제|처리|등록|수정)/;
 /** 저장이 끝났다는 글 — info 는 입력 안내일 수도 있어 이 말이 있어야 성공으로 본다. */
-const SAVED_TEXT = /(되었|됐|했|하였)습니다|완료/;
-/** 이 말이 있으면 성공 글처럼 보여도 성공이 아니다(「저장하지 못했습니다」·「완료하세요」). */
-const NOT_SAVED_TEXT = /못|않|실패|미완료|하세요/;
+const SAVED_TEXT = new RegExp(`${DONE_VERB.source}|완료`);
+/** 이 말이 있으면 성공 글처럼 보여도 성공이 아니다(「저장하지 못했습니다」). */
+const NOT_SAVED_TEXT = /못|않|실패|미완료/;
+/** 시키는 글(「완료하세요」) — 일을 마쳤다는 말이 함께 없으면 성공이 아니다. */
+const ASK_TEXT = /하세요/;
 
 /** 누른 결과가 저장 성공인가 — 오류·경고가 없고 success 글이나 「…되었습니다」 같은 info 글이 있다. 부정하는 글은 성공으로 보지 않는다. */
 export function pressSaved(messages: readonly { type: string; text: string }[]): boolean {
   if (messages.some((m) => m.type === "error" || m.type === "warning")) return false;
-  if (messages.some((m) => (m.type === "info" || m.type === "success") && NOT_SAVED_TEXT.test(m.text))) return false;
-  return messages.some((m) => m.type === "success" || (m.type === "info" && SAVED_TEXT.test(m.text)));
+  const told = messages.filter((m) => m.type === "info" || m.type === "success");
+  if (told.some((m) => NOT_SAVED_TEXT.test(m.text) || (ASK_TEXT.test(m.text) && !DONE_VERB.test(m.text)))) return false;
+  return told.some((m) => m.type === "success" || SAVED_TEXT.test(m.text));
 }
 
 /** 누른 단추를 한 일로 적는다. 같은 단추를 거듭 눌렀으면 「[행복사] 누름 ×2」. 처음 누른 차례대로. */
@@ -186,6 +196,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 결과 끝에 붙이는 알림 — 실패한 코드에도 붙는다(누르기 앞에서 넣은 값). */
   const note: string[] = [];
+  /** 「칸 N개를 바꿨습니다(저장 안 됨)」 줄 — 뒤이은 확인 단추가 저장하면 고쳐 쓴다. */
+  const unsavedFills: { at: number; n: number }[] = [];
 
   /**
    * 예약한 값을 넣는다. 합쳐서 20칸을 넘으면 먼저 묻는다.
@@ -220,6 +232,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
       deps.onChanges?.(applied);
     }
+    // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다.
+    unsavedFills.push({ at: note.length, n: applied.length });
     note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
     if (skipped.length > 0) {
       const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
@@ -469,8 +483,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
-        // 저장일 수 있는 단추(확인 뒤 누름)와 화면에만 넣는 단추([추가] 등)에 저장 글이 없으면 알린다 — 「추가했습니다」 거짓 답을 막는다(#4).
-        if ((confirmed || button.startsNew) && !pressSaved(out.messages)) note.push(`[${button.label}] 뒤 ${NO_SAVE_NOTE}`);
+        // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
+        const saved = pressSaved(out.messages);
+        const failed = out.messages.some((m) => m.type === "error" || m.type === "warning");
+        if (saved && confirmed) {
+          for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣었습니다. 그 뒤 [${button.label}] 이 저장했습니다.`;
+          unsavedFills.length = 0;
+        } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
+        else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) note.push(UNKNOWN_DONE_NOTE(button.label));
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && pressSaved(out.messages)) session.markClean(at);

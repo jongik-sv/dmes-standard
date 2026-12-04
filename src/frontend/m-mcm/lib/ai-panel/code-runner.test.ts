@@ -262,6 +262,9 @@ describe("runScreenCode", () => {
     for (const text of ["저장하지 못했습니다.", "저장되지 않았습니다.", "저장에 실패했습니다.", "미완료 1건이 남았습니다.", "먼저 조회를 완료하세요."])
       expect(pressSaved([{ type: "info", text }]), text).toBe(false);
     for (const text of ["1건 저장 되었습니다.", "저장했습니다.", "처리 완료"]) expect(pressSaved([{ type: "info", text }]), text).toBe(true);
+    // 넓힌 성공 글(13d 수정 1회 X3) — 「n건 저장」, 「…되었습니다」, 성공 말 뒤의 안내 「하세요」.
+    for (const text of ["3건 저장", "저장되었습니다", "삭제되었습니다", "처리되었습니다", "저장되었습니다. 반영은 다시 로그인하세요."])
+      expect(pressSaved([{ type: "info", text }]), text).toBe(true);
   });
 
   it("direct_press_not_clean: 바로 누르는 단추는 성공 글이 와도 깨끗함으로 보지 않는다", async () => {
@@ -557,11 +560,20 @@ describe("단추 누르기", () => {
     }, { buttons: [add, button("저장", "confirm", "컬럼 상세"), button("조회", "direct")] });
     h.session.pressButton.mockImplementation(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
     const r = await runScreenCode("x", h.deps);
-    expect(r.content).toContain("[역할추가] 뒤 저장 알림 없음");
-    expect(r.content).toContain("[저장] 뒤 저장 알림 없음");
+    // 두 사실을 다른 말로 — 화면에만 넣는 단추와, 눌렀지만 완료 글을 못 알아본 단추(13d 수정 1회 X3).
+    expect(r.content).toContain("[역할추가] 는 화면에만 넣는 단추입니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.");
+    expect(r.content).toContain('[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요. 목록을 다시 읽어 확인하거나 "눌렀고 완료 글은 없었다" 고 말하세요.');
+    expect(r.content).not.toContain("저장 알림 없음");
     // 읽기만 하는 단추([조회])와 저장 글이 온 누름에는 붙이지 않는다.
     const ok = harness(async (call) => (await call("press", ["조회"]), call("press", ["저장"])));
-    expect((await runScreenCode("x", ok.deps)).content).not.toContain("저장 알림 없음");
+    expect((await runScreenCode("x", ok.deps)).content).not.toContain("완료 글을 알아보지 못했습니다");
+    // 다른 화면으로 옮기기만 하는 단추와 오류 글이 온 누름에도 붙이지 않는다.
+    const nav = harness(async (call) => (await call("press", ["용어 관리에서 보기"]), call("press", ["삭제"])), {
+      buttons: [button("용어 관리에서 보기", "confirm"), button("삭제", "confirm")],
+    });
+    nav.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+    nav.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "error", text: "쓰는 곳이 있어 지울 수 없습니다." }], waited: 30, forms: [], grids: [] }));
+    expect((await runScreenCode("x", nav.deps)).content).not.toContain("완료 글을 알아보지 못했습니다");
   });
 
   it("set_cond_asks_touched: 조건 넣기도 폼에 고친 값이 남았으면 묻는다 — 조건이 상세를 다시 불러오는 화면(13c 검토 V3)", async () => {
@@ -968,7 +980,9 @@ describe("단추 누르기", () => {
     expect(confirmText(h)).toContain("- 논리명: 설비 상태 코드 ●");
     expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|신규|logical"]));
     expect(h.deps.onChanges).toHaveBeenCalledTimes(1);
-    expect(r.content).toContain("칸 1개를 바꿨습니다(저장 안 됨)");
+    // 뒤이은 [저장] 이 성공했다 — 「(저장 안 됨)」 이라 하지 않는다(13d 수정 1회 X3, Haiku #10).
+    expect(r.content).toContain("칸 1개를 넣었습니다. 그 뒤 [저장] 이 저장했습니다.");
+    expect(r.content).not.toContain("저장 안 됨");
     // 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
     expect(h.deps.turn.filled).toBe(1);
   });
