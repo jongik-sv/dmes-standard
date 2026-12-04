@@ -179,12 +179,26 @@ export interface ScreenAction {
   action?: string;
   /** 그리드 행 안의 단추면 그 행의 키(ag-row 의 row-id). */
   row?: string;
+  /** 「selected」 면 목록에서 고른(연) 행에 일하는 단추다 — 체크한 행에는 일하지 않는다(GridPanel [행삭제]·[행복사], 13i). */
+  target?: "selected";
+  /** target 이 selected 일 때 — 단추가 지금 일할 행의 키(rows() 의 __key). 고른 행이 없거나 목록 데이터에 없으면 null. */
+  selectedRow?(): string | null;
   disabled: boolean;
   /** 막힌 까닭 — 「권한」 이면 사용자에게 그 일의 권한이 없어 막혔다(값을 넣어도 풀리지 않는다). 없으면 화면이 막았거나 까닭을 모른다. */
   disabledBy?: "권한";
   el(): HTMLElement | null;
   /** 사람이 누른 것과 같다. 화면 처리 함수가 Promise 를 주면 그대로 준다. 누를 수 없으면(사라짐·숨음·막힘) 던진다. */
   run(): unknown;
+}
+
+/** 고른 행에 일하는 단추(target selected)가 지금 일할 행 — 그 행이 든 목록과 행의 복사본(rows() 의 행과 같은 모양). */
+export interface ScreenPressTarget {
+  gridId: string;
+  /** 목록 제목. */
+  title: string;
+  /** rows() 의 __key. */
+  rowKey: string;
+  row: Record<string, unknown>;
 }
 
 export interface ScreenActionHandle {

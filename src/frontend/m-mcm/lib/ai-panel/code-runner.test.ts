@@ -66,6 +66,8 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
       if (b.disabled) throw new Error(`단추 「${b.label}」는 지금 누를 수 없습니다(막힘).`);
       return b;
     }),
+    // 고른 행에 일하는 단추가 아니면 null — 대상 행 규칙(고른 행 없음·체크와 어긋남은 던짐)은 shared 세션 몫이다.
+    pressTarget: vi.fn<ScreenSession["pressTarget"]>(() => null),
     pressButton: vi.fn<ScreenSession["pressButton"]>(async (b): Promise<ScreenPressResult> => (log.push(`press:${b.label}`), { pressed: true, messages: [{ type: "success", text: "저장했습니다" }], waited: 30, forms: [], grids: [] })),
     addRow: vi.fn(async () => ({ added: true, rowCount: 3 })),
     formsAround: vi.fn((_el: HTMLElement | null) => over.around ?? []),
@@ -1471,6 +1473,58 @@ describe("단추 누르기", () => {
       h.session.rows.mockRejectedValue(new Error("조회 중"));
       await runScreenCode("x", h.deps);
       expect(confirmText(h)).toBe("컬럼 사전 › [저장]\n- 체크된 행 (전체 사용자): 읽지 못함");
+    });
+  });
+
+  describe("고른 행에 일하는 단추(13i)", () => {
+    const cols = [
+      { key: "MENU_ID", label: "메뉴 ID", editable: false },
+      { key: "MENU_NM", label: "메뉴명", editable: false },
+    ];
+    const menu: ScreenDescription = {
+      ...detail,
+      forms: [],
+      grids: [{ gridId: "list", title: "메뉴 목록", rowKey: "__rowId", rowCount: 3, columns: cols, canFill: false, canReorder: false, checkable: true }],
+    };
+    const del = { ...button("행삭제", "confirm", "메뉴 목록"), target: "selected" as const };
+    const rowA = { __key: "r-1-A", __rowId: "r-1-A", MENU_ID: "A", MENU_NM: "메뉴 A" };
+    const rowB = { __key: "r-2-B", __rowId: "r-2-B", MENU_ID: "B", MENU_NM: "메뉴 B" };
+    const target = (row: Record<string, unknown>) => ({ gridId: "list", title: "메뉴 목록", rowKey: String(row.__key), row });
+    const setup = (rows: Record<string, unknown>[]) => {
+      const h = harness(async (call) => call("press", ["행삭제"]), { describe: menu, buttons: [del] });
+      h.deps.screenTitle = () => "메뉴 관리";
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      h.session.rows.mockImplementation(async () => ({ rows, hidden: 0, limited: false }));
+      return h;
+    };
+
+    it("card_names_selected_row: 카드는 고른 행을 싣고 체크된 행은 싣지 않는다", async () => {
+      const h = setup([{ ...rowA }, { ...rowB, __checked: true }]);
+      h.session.pressTarget.mockReturnValue(target(rowA));
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("메뉴 관리 › 메뉴 목록 › [행삭제]\n- 고른 행 (메뉴 목록): 메뉴 A · A");
+      expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+    });
+
+    it("refused_no_card: 고른 행이 없거나 체크와 어긋나 세션이 거절하면 카드를 띄우지 않고 누르지 않는다", async () => {
+      const h = setup([{ ...rowA, __checked: true }, { ...rowB }]);
+      h.session.findButton.mockImplementation(() => {
+        throw new Error("체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.");
+      });
+      const r = await runScreenCode("x", h.deps);
+      expect(r.error).toBe(true);
+      expect(r.content).toContain("체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.");
+      expect(h.deps.confirm).not.toHaveBeenCalled();
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
+    it("selection_changed_after_card: 카드를 보는 사이 고른 행이 바뀌면 누르지 않는다", async () => {
+      const h = setup([{ ...rowA }, { ...rowB }]);
+      h.session.pressTarget.mockReturnValueOnce(target(rowA)).mockReturnValue(target(rowB));
+      const r = await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toContain("- 고른 행 (메뉴 목록): 메뉴 A · A");
+      expect(r.content).toContain("확인 뒤 화면이 바뀌어 누르지 않았습니다");
+      expect(h.session.pressButton).not.toHaveBeenCalled();
     });
   });
 

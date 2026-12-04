@@ -1,0 +1,144 @@
+/** @vitest-environment happy-dom */
+
+// GridPanel 내장 [행삭제]·[행복사] 는 체크한 행이 아니라 고른 행(selectedRowKey)에 일한다(13i).
+// AI 가 체크만 하고 누르면 다른 행이 지워진다 — 등록소가 고른 행을 알리고, 고른 행이 없거나 체크와 어긋나면 누르지 않는다.
+import { act, createElement as h, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MantineProvider } from "@mantine/core";
+import { afterEach, describe, expect, it } from "vitest";
+import { AgDataGrid, GridPanel } from "../../src/components/grid";
+import { TabPageContext } from "../../src/portal-shell/tab-page-context";
+import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+const COLS = [
+  { key: "ID", header: "번호" },
+  { key: "NAME", header: "이름" },
+];
+type Row = Record<string, unknown>;
+const ROWS: Row[] = [
+  { ID: "A", NAME: "가" },
+  { ID: "B", NAME: "나" },
+  { ID: "C", NAME: "다" },
+];
+
+const NO_PICK = (label: string) => `[${label}] 은 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.`;
+const MISMATCH = "체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.";
+
+let root: Root | null = null;
+let box: HTMLDivElement;
+const session = () => createScreenSession(() => screenOpsStore.get("sr"));
+const run = async <T,>(p: () => Promise<T>): Promise<T> => {
+  const g = globalThis as Record<string, unknown>;
+  g.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    return await p();
+  } finally {
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+};
+const wait = (ms: number) => run(() => new Promise((r) => setTimeout(r, ms)));
+
+/** 메뉴 관리처럼 — 행삭제로 빠진 행은 지움 표시를 달고 목록에 남는다. 행을 누르면 그 행을 고른다. */
+function Screen() {
+  const [rows, setRows] = useState<Row[]>(ROWS);
+  const [sel, setSel] = useState<string | null>(null);
+  const [checked, setChecked] = useState<string[]>([]);
+  const onDataChange = (next: Row[]) =>
+    setRows((prev) => {
+      const keep = new Set(next.map((r) => r.ID));
+      const removed = prev.filter((r) => !keep.has(r.ID)).map((r) => ({ ...r, nativeeditor_status: "deleted" }));
+      return [...next, ...removed];
+    });
+  return h(
+    GridPanel,
+    { title: "목록", showDeleteButton: true, showCopyButton: true, data: rows, rowKey: "ID", columns: COLS, selectedRowKey: sel, onDataChange } as never,
+    h(AgDataGrid, {
+      gridId: "list",
+      columns: COLS,
+      data: rows,
+      rowKey: "ID",
+      selectable: true,
+      multiSelect: true,
+      selectedRows: checked,
+      onRowSelect: (ids: string[]) => setChecked(ids),
+      highlightedRowKey: sel,
+      onRowClick: (r: Row) => setSel(String(r.ID)),
+    } as never),
+  );
+}
+
+async function mount() {
+  box = document.createElement("div");
+  document.body.appendChild(box);
+  root = createRoot(box);
+  await act(async () => root?.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "x:y", serviceId: "", tabId: "sr" } }, h(Screen)))));
+  await wait(400);
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  box.remove();
+});
+
+describe("고른 행에 일하는 내장 단추(13i)", () => {
+  it("selected_target_registered: [행삭제]·[행복사] 는 고른 행에 일한다고 등록한다. 화면 단추는 아니다", async () => {
+    await mount();
+    const action = screenOpsStore.get("sr")?.actions?.find((a) => a.label === "행삭제");
+    expect(action?.target).toBe("selected");
+    expect(action?.selectedRow?.()).toBeNull();
+    expect(screenOpsStore.get("sr")?.actions?.find((a) => a.label === "행복사")?.target).toBe("selected");
+  });
+
+  it("no_selection_refused: 고른 행이 없으면 체크했어도 누르지 않는다 — 막힘 글이 아니라 openRow 로 고르라는 글", async () => {
+    await mount();
+    const s = session();
+    await run(() => s.checkRows("list", ["A"], true));
+    expect(() => s.findButton("행삭제")).toThrow(NO_PICK("행삭제"));
+    expect(() => s.findButton("행복사")).toThrow(NO_PICK("행복사"));
+  });
+
+  it("checked_other_row_refused: A 를 체크하고 B 를 고르면 누르지 않는다 — 찾기·누르기·newForm 모두", async () => {
+    await mount();
+    const s = session();
+    await run(() => s.openRow("list", "B"));
+    await run(() => s.checkRows("list", ["A"], true));
+    expect(() => s.findButton("행삭제")).toThrow(MISMATCH);
+    expect(() => s.findButton("행복사")).toThrow(MISMATCH);
+    // 찾은 뒤에 체크가 바뀌어도 누르는 순간 다시 본다.
+    const del = screenOpsStore.get("sr")!.actions!.find((a) => a.label === "행삭제")!;
+    await expect(run(() => s.pressButton(del, { confirmed: true, stillValid: () => true }))).rejects.toThrow(MISMATCH);
+    await expect(run(() => s.newForm("행복사"))).rejects.toThrow(MISMATCH);
+    expect((await run(() => s.rows("list"))).rows.map((r) => r.__status ?? "")).toEqual(["", "", ""]);
+  });
+
+  it("open_row_then_press: openRow A → 대상은 A → 누르면 A 가 지움 표시된다", async () => {
+    await mount();
+    const s = session();
+    await run(() => s.openRow("list", "A"));
+    const b = s.findButton("행삭제");
+    expect(s.pressTarget(b)).toMatchObject({ gridId: "list", title: "목록", rowKey: "A", row: { ID: "A", NAME: "가" } });
+    await run(() => s.pressButton(b, { confirmed: true, stillValid: () => true, waitMs: 50 }));
+    await wait(50);
+    const rows = (await run(() => s.rows("list"))).rows;
+    expect(rows.find((r) => r.ID === "A")).toMatchObject({ __status: "deleted" });
+    expect(rows.filter((r) => r.__status === "deleted").map((r) => r.ID)).toEqual(["A"]);
+  });
+
+  it("checked_same_row_ok: 고른 행이 체크한 행 가운데 있으면 누를 수 있다", async () => {
+    await mount();
+    const s = session();
+    await run(() => s.openRow("list", "A"));
+    await run(() => s.checkRows("list", ["A", "C"], true));
+    expect(s.pressTarget(s.findButton("행삭제"))).toMatchObject({ rowKey: "A" });
+  });
+
+  it("row_on_target_button: [행삭제] 에 row 를 주면 체크가 아니라 openRow 로 고르라고 알린다", async () => {
+    await mount();
+    const s = session();
+    await run(() => s.openRow("list", "A"));
+    expect(() => s.findButton("행삭제", { row: "B" })).toThrow("row 없이 press 하세요. 이 단추는 목록에서 고른(연) 행에 일합니다 — 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.");
+  });
+});

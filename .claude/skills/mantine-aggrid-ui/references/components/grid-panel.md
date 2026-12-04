@@ -95,7 +95,7 @@ const confirmDeleteRow = () =>
 ### 추가 버튼·도움말·머리 노드
 
 - `buttons`: 내장 버튼 뒤에 붙는 일반 버튼 배열(`GridButton`: `id`, `label`, `onClick`, `className`, `disabled`, `startsNew` — AI 도우미의 새로 쓰기 단추 판정, `aiPress` — AI 도우미가 누르는 방식, `never` 면 AI 목록에서 뺀다. [screen-ops](screen-ops.md)).
-- AI 도우미: 머리 단추(내장 행추가·행삭제·행복사와 `buttons`)를 모두 [화면 조작 등록소](screen-ops.md)에 올린다. 행추가·행복사는 저장하지 않는 새로 쓰기 단추라 AI 가 확인 없이 누른다. 자리 이름은 패널 `title` 이다. `loading` 중·권한 없음은 「막힘」이다. `titleExtra`·`headerExtra` 안의 공통 [Button](button.md)은 스스로 오른다.
+- AI 도우미: 머리 단추(내장 행추가·행삭제·행복사와 `buttons`)를 모두 [화면 조작 등록소](screen-ops.md)에 올린다. 행추가·행복사는 저장하지 않는 새로 쓰기 단추라 AI 가 확인 없이 누른다. 내장 행삭제·행복사는 체크한 행이 아니라 `selectedRowKey` 행에 일하므로 등록소에 「고른 행에 일함」(`target: "selected"`)으로 오른다. AI 는 `openRow` 로 그 행을 고른 뒤 누르고, 고른 행이 없거나 체크한 행과 어긋나면 누르지 않는다. 확인 카드는 고른 행을 싣는다. 사람이 쓰는 동작·prop 은 그대로다. 자리 이름은 패널 `title` 이다. `loading` 중·권한 없음은 「막힘」이다. `titleExtra`·`headerExtra` 안의 공통 [Button](button.md)은 스스로 오른다.
 - `titleExtra`: 제목·건수 오른쪽 노드(필터 칩 등). `headerExtra`: 업무 버튼 묶음 바로 뒤 노드(최대화 토글 등). 그리드 설정 아이콘은 늘 이 노드보다 오른쪽이다(§그리드 설정 메뉴의 머리줄 순서).
 - `help`: 제목 옆 "?" 버튼. 누르면 컬럼 설명 팝업이 열린다.
 

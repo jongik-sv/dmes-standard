@@ -368,8 +368,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
    * 같은 자리의 폼이 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
+   * 고른 행에 일하는 단추([행삭제]·[행복사])는 체크 대신 그 단추가 일할 고른 행을 싣는다. 고른 행이 없거나 체크와 어긋나면 세션이 던진다 — 카드를 띄우지 않는다(13i).
+   * 확인 뒤에도 이 카드를 다시 만들어 견주므로, 카드를 보는 사이 고른 행이 바뀌면 누르지 않는다.
    */
   const pressCard = async (b: ScreenAction, why: string, warning?: string): Promise<string> => {
+    const picked = session.pressTarget(b);
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
     // 창 안 목록은 창 제목(place)이 단추 자리와 같아도 같은 자리다 — 창 안 [저장] 은 그 창 목록만 싣는다(13f-C).
@@ -434,8 +437,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       : placeForms.length > 0
         ? placeForms
         : allForms.filter((f) => !f.toolbar && touchedForm(f));
-    // 체크가 남은 목록 — 같은 자리의 목록(없으면 체크 칸이 있는 목록 전부). 단추가 체크한 행에 일할 수 있어 싣는다.
-    const checkable = (d?.grids ?? []).filter((g) => g.checkable);
+    // 고른 행에 일하는 단추 — 그 행의 이름. 목록 설명이 없으면 행 키 그대로.
+    const pickedGrid = picked ? d?.grids.find((g) => g.gridId === picked.gridId) : undefined;
+    const target = picked ? { title: picked.title, name: pickedGrid ? rowName(pickedGrid, picked.row) : picked.rowKey } : undefined;
+    // 체크가 남은 목록 — 같은 자리의 목록(없으면 체크 칸이 있는 목록 전부). 단추가 체크한 행에 일할 수 있어 싣는다. 고른 행에 일하는 단추는 읽지 않는다.
+    const checkable = picked ? [] : (d?.grids ?? []).filter((g) => g.checkable);
     const placeChecks = samePlace(checkable);
     const checked: PressCardChecked[] = [];
     for (const g of placeChecks.length > 0 ? placeChecks : checkable) {
@@ -450,7 +456,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     // 자리 이름이 없는 단추는 폼 이름·건 줄로 어느 건에 일하는지 보인다.
     const heads = formHeads || (!b.place && placeForms.length > 0);
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why, warning });
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, target, why, warning });
   };
 
   /**

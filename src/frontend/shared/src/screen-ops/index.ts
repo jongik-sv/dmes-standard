@@ -28,6 +28,7 @@ export type {
   ScreenGridMenu,
   ScreenOption,
   ScreenPressResult,
+  ScreenPressTarget,
   ScreenSearchHandle,
   ScreenSearchMenu,
   ScreenSort,

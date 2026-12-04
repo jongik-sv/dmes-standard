@@ -15,6 +15,7 @@ import type {
   ScreenGridChanges,
   ScreenGridHandle,
   ScreenPressResult,
+  ScreenPressTarget,
   ScreenSearchHandle,
   ScreenSort,
   ScreenTreeHandle,
@@ -172,6 +173,12 @@ export interface ScreenSession {
   findButton(name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction;
   /** findButton 과 같되 막힌 단추면 화면이 다시 그려지기를 잠깐(1초) 기다린다. 그래도 막혀 있으면 막힘으로 던진다. */
   waitButton(name: unknown, opts?: { row?: unknown }): Promise<ScreenAction>;
+  /**
+   * 고른 행에 일하는 단추(target selected, [행삭제]·[행복사])가 지금 일할 행. 다른 단추는 null.
+   * 고른 행이 없거나, 체크한 행이 있는데 고른 행이 그 가운데 없거나, 그 행이 든 목록·행을 알 수 없으면 던진다 — 카드에 보일 행과 처리 함수의 행이 어긋날 수 있다(13i).
+   * findButton·waitButton·pressButton·newForm 도 같은 검사를 한다.
+   */
+  pressTarget(button: ScreenAction): ScreenPressTarget | null;
   /** 누르고 화면 글을 기다린다. confirmed 면 첫 확인 창 하나에 답한다(tabId 를 주면 그 탭이 띄운 창만). 한 번에 하나만 누른다. */
   pressButton(button: ScreenAction, opts: { confirmed: boolean; stillValid: () => boolean; waitMs?: number; tabId?: string }): Promise<ScreenPressResult>;
   /** 그 그리드가 놓인 GridPanel 의 [행추가]·[추가] 단추를 누른다. */
@@ -520,6 +527,33 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
   const blockedError = (name: string, by?: ScreenAction["disabledBy"]) =>
     new Error(by === "권한" ? `단추 「${name}」는 권한이 없어 누를 수 없습니다(막힘: 권한). 사용자에게 권한 때문에 누를 수 없다고 알리세요.` : `단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
 
+  /** 고른 행에 일하는 단추의 안내 — 체크로는 고르지 못한다. */
+  const pickRowText = "이 단추는 목록에서 고른(연) 행에 일합니다 — 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.";
+
+  /**
+   * 고른 행에 일하는 단추(target selected)가 지금 일할 행 — pressTarget. 다른 단추는 null.
+   * 목록은 단추와 같은 GridPanel 안의 목록 하나다(addRow 와 같은 규칙). 사람이 본 행과 처리 함수의 행이 어긋날 수 있으면 던진다(안전 쪽).
+   */
+  const selectedTarget = (b: ScreenAction): ScreenPressTarget | null => {
+    if (b.target !== "selected") return null;
+    const key = b.selectedRow?.() ?? null;
+    if (key === null) throw new Error(`[${b.label}] 은 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.`);
+    const panel = b.el()?.closest(".grid-panel") ?? null;
+    const lists = panel ? listsOf(entry().grids).filter(([, g]) => g.el?.()?.closest(".grid-panel") === panel) : [];
+    if (lists.length !== 1) throw new Error(`[${b.label}] 이 일할 목록을 알 수 없어 누르지 않습니다. 사용자에게 직접 누르라고 안내하세요.`);
+    const [gridId, g] = lists[0];
+    const rows = g.rows().rows;
+    const keyOf = (r: Record<string, unknown>) => String(r.__key ?? r[g.rowKey] ?? "");
+    const row = rows.find((r) => keyOf(r) === key);
+    // 걸러 숨은 행·그리드에 없는 행 — 카드에 이름을 보일 수 없는데 처리 함수는 그 행에 일한다.
+    if (!row) throw new Error(`[${b.label}] 이 일할 고른 행이 목록에 보이지 않습니다(걸러 숨었거나 없는 행). 필터를 풀거나 openRow 로 그 행을 다시 고르세요.`);
+    // 체크한 행이 있으면 고른 행이 그 가운데 있어야 한다. 걸러 숨은 체크가 있으면 어긋나 있을 수 있다.
+    const checked = rows.filter((r) => r.__checked === true).map(keyOf);
+    const hidden = g.checkedHidden?.() ?? 0;
+    if ((checked.length > 0 || hidden > 0) && (hidden > 0 || !checked.includes(key))) throw new Error("체크한 행과 고른 행이 다릅니다 — openRow 로 지울 행을 고른 뒤 누르세요.");
+    return { gridId, title: g.title(), rowKey: key, row: { __key: key, ...row } };
+  };
+
   /** 이름·id·행으로 단추 하나를 고른다(findButton). 막힘은 disabledOk 가 아니면 던진다. */
   const pickButton = (name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction => {
     const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
@@ -545,7 +579,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       // 머리·본문 단추에 행을 주면 행으로 거르지 않고 까닭을 알린다. 그런 단추는 체크하거나 고른 행에 일한다.
       if (found.length > 0 && inRows.length === 0) {
         const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
-        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.`);
+        // 고른 행에 일하는 단추([행삭제]·[행복사])는 체크로 고르지 못한다 — openRow 만 알린다(13i).
+        const how = found.every((a) => a.target === "selected") ? pickRowText : "이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.";
+        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. ${how}`);
       }
       found = inRows.filter((a) => a.row === String(row));
       if (found.length === 0 && inRows.length > 0) {
@@ -561,7 +597,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
     }
     const b = found[0];
     // 권한 막힘은 예약한 값을 넣어도 풀리지 않는다 — disabledOk 여도 바로 알린다.
-    if (b.disabled && (!opts?.disabledOk || b.disabledBy === "권한")) throw blockedError(wanted, b.disabledBy);
+    if (b.disabled && b.disabledBy === "권한") throw blockedError(wanted, b.disabledBy);
+    // 고른 행에 일하는 단추는 고른 행이 없어 막힌 것도 openRow 로 고르라고 알린다. 체크와 어긋나면 고르지 않는다(13i).
+    selectedTarget(b);
+    if (b.disabled && !opts?.disabledOk) throw blockedError(wanted, b.disabledBy);
     pressGuard(b);
     return b;
   };
@@ -872,6 +911,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       if (pressed) {
         const confirmFirst = needsPress(pressed);
         if (confirmFirst) throw confirmFirst;
+        // [행복사] 는 고른 행을 본뜬다 — 고른 행이 없거나 체크와 어긋나면 누르지 않는다(13i).
+        selectedTarget(pressed);
         const before = stateOf();
         pressed.run();
         if (!(await settle(before))) throw new Error(`[${pressed.label}]를 눌렀지만 화면이 바뀌지 않았습니다. 화면에 안내가 떴는지 사용자에게 봐 달라고 하세요.`);
@@ -1061,6 +1102,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
 
     findButton: pickButton,
 
+    pressTarget: selectedTarget,
+
     async waitButton(name, opts) {
       const until = now() + BUTTON_ENABLE_WAIT_MS;
       for (;;) {
@@ -1082,6 +1125,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       try {
         entry();
         pressGuard(button);
+        // 찾은 뒤 체크·고른 행이 바뀌었을 수 있다 — 누르기 바로 앞에서 지금 단추로 다시 본다(13i).
+        selectedTarget(button);
         const limit = typeof waitMs === "number" && waitMs >= 0 ? Math.min(waitMs, PRESS_WAIT_MS) : PRESS_WAIT_MS;
         const startedAt = now();
         // 단추가 놓인 자리와 그 자리에 이미 있던 알림 — 누른 뒤 새로 뜬 오류 글만 결과에 싣는다. 대화 상자가 닫혀도 자리는 먼저 잡아 둔다.
