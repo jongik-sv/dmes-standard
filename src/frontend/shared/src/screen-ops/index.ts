@@ -21,6 +21,7 @@ export type {
   ScreenField,
   ScreenFormDescription,
   ScreenFormOps,
+  ScreenGridChanges,
   ScreenGridDescription,
   ScreenRowPlace,
   ScreenGridHandle,

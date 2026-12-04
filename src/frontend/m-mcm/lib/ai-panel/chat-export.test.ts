@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import type { ChatPanelItem } from "@dk-oasis/shared/chat-panel";
 import { describe, expect, it } from "vitest";
-import { chatFileName, chatHtml } from "./chat-export";
+import { chatFileName, chatHtml, pressedLine } from "./chat-export";
 
 const now = new Date(2026, 11, 4, 9, 5);
 const doc = (items: ChatPanelItem[], truncated = false) =>
@@ -35,6 +35,18 @@ describe("대화 내려받기", () => {
     ]);
     expect(d.querySelectorAll("img, script, a, iframe")).toHaveLength(0);
     expect(d.body.textContent).toContain(evil);
+  });
+
+  it("export_includes_pressed_line: AI 가 누른 단추와 사용자가 확인한 시각을 남긴다", () => {
+    const at = new Date(2026, 11, 4, 12, 1);
+    expect(pressedLine("저장", at)).toBe("AI가 [저장]을 눌렀습니다 — 사용자 확인 12:01");
+    expect(pressedLine("삭제", new Date(2026, 11, 4, 9, 5))).toBe("AI가 [삭제]를 눌렀습니다 — 사용자 확인 09:05");
+    expect(pressedLine("Save", at)).toBe("AI가 [Save]을(를) 눌렀습니다 — 사용자 확인 12:01");
+    const d = doc([
+      { id: "q", kind: "user", text: "저장해 줘" },
+      { id: "p", kind: "status", text: pressedLine("저장", at) },
+    ]);
+    expect(d.body.textContent).toContain("AI가 [저장]을 눌렀습니다 — 사용자 확인 12:01");
   });
 
   it("파일 이름", () => expect(chatFileName(now)).toBe("AI대화_20261204_0905.html"));

@@ -437,6 +437,54 @@ describe("AgDataGrid 등록", () => {
     expect(s.editedCount()).toBe(2);
   });
 
+  it("grid_changes_counts_rows: 추가·지움·바뀐 행을 행마다 한 번 센다(칸 고친 행·상태만 바뀐 행 모두)", async () => {
+    let setRows: (f: (p: Record<string, unknown>[]) => Record<string, unknown>[]) => void = () => undefined;
+    function StatusGrid() {
+      const [rows, set] = useState<Record<string, unknown>[]>([
+        { id: 1, name: "가", memo: "", nativeeditor_status: "" },
+        { id: 2, name: "나", memo: "", nativeeditor_status: "" },
+        { id: 3, name: "다", memo: "", nativeeditor_status: "" },
+      ]);
+      setRows = set;
+      return createElement(AgDataGrid, {
+        columns: [{ key: "name", header: "이름" }, { key: "memo", header: "메모", editable: true }],
+        data: rows,
+        title: "목록",
+        height: "auto",
+        acceptScreenApply: true,
+        onCellValueChanged: (e: { rowKey: string | number; field: string; newValue: unknown }) =>
+          set((p) => p.map((r) => (r.id === e.rowKey ? { ...r, [e.field]: e.newValue } : r))),
+      } as never);
+    }
+    await render(createElement(StatusGrid));
+    const s = session();
+    expect(s.gridChanges("main")).toEqual({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+    await act(async () =>
+      setRows((p) => [...p.map((r) => (r.id === 1 ? r : { ...r, nativeeditor_status: r.id === 2 ? "updated" : "deleted" })), { id: 4, name: "", memo: "", nativeeditor_status: "inserted" }]),
+    );
+    await settle();
+    s.fillCell("main", 1, "memo", "x");
+    await act(async () => void s.commit());
+    await settle();
+    expect(s.gridChanges("main")).toEqual({ cellRows: 1, inserted: 1, updated: 2, deleted: 1, hidden: 0 });
+  });
+
+  it("grid_changes_counts_filtered: 걸러져 숨은 행의 변경도 세고 hidden 으로 알린다", async () => {
+    await render(createElement(GridPanel, { title: "패널", count: 3 } as never, createElement(Grid)));
+    const s = session();
+    s.fillCell("main", 1, "memo", "a");
+    await act(async () => void s.commit());
+    await settle();
+    const input = document.querySelector('[data-testid="grid-quick-filter-input"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "나");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(500);
+    expect((await s.rows()).rows.map((r) => r.id)).toEqual([2]);
+    expect(s.gridChanges("main")).toEqual({ cellRows: 1, inserted: 0, updated: 1, deleted: 0, hidden: 1 });
+  });
+
   it("조회가 끝나면(loading 꺼짐) 고친 칸 기록을 지운다", async () => {
     await render(createElement(Grid, { loading: false }));
     const s = session();

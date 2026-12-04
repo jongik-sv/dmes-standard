@@ -10,6 +10,7 @@ import type {
   ScreenEntry,
   ScreenField,
   ScreenFormOps,
+  ScreenGridChanges,
   ScreenGridHandle,
   ScreenPressResult,
   ScreenSearchHandle,
@@ -88,6 +89,8 @@ export interface ScreenSession {
   describe(): ScreenDescription | null;
   /** 대상 화면에서 저장 전에 고친 칸 수. */
   editedCount(): number;
+  /** 목록의 저장 전 변경(행 단위, 걸러 숨은 행 포함). 셀 수 없는 목록이면 null. */
+  gridChanges(gridId: unknown): ScreenGridChanges | null;
   setCond(values: unknown): Promise<Record<string, string>>;
   search(): Promise<ScreenSearchResult>;
   /** 조회 중이면 끝난 뒤의 행을 준다. */
@@ -404,6 +407,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
               title: g.title(),
               key,
               canNew: g.form.canNew(),
+              ...(g.editedCount() > 0 || g.form.touched?.() ? { edited: true } : {}),
               fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) })),
             },
           ];
@@ -423,6 +427,11 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       let n = 0;
       for (const g of getEntry()?.grids.values() ?? []) n += g.editedCount();
       return n;
+    },
+
+    gridChanges(gridId) {
+      const [, g] = gridOf(gridId);
+      return g.changes?.() ?? null;
     },
 
     async setCond(values) {

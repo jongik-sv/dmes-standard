@@ -76,6 +76,20 @@ export type ScreenCellCheck =
   | { ok: true; before: unknown; after: unknown; columnLabel: string }
   | { ok: false; reason: string };
 
+/** 저장 전 변경 — 걸러져 숨은 행까지 모든 행을 센다. 한 행은 추가·삭제·바뀜 중 하나로만 센다. */
+export interface ScreenGridChanges {
+  /** 칸을 고친 행 수. */
+  cellRows: number;
+  /** 추가한 행 수(빈 행 포함). */
+  inserted: number;
+  /** 칸이나 행 상태가 바뀐 행 수(옮긴 행 포함). */
+  updated: number;
+  /** 지움 표시한 행 수. */
+  deleted: number;
+  /** 위의 행 가운데 걸러져 보이지 않는 행 수. */
+  hidden: number;
+}
+
 export interface ScreenGridHandle {
   /** 화면이 준 gridId(기본 "main"). 등록소가 한 탭 안에서 겹치지 않게 이름을 붙인다. */
   gridId: string;
@@ -90,6 +104,8 @@ export interface ScreenGridHandle {
   /** 행 묶음이 바뀔 때마다 커진다. */
   version(): number;
   editedCount(): number;
+  /** 저장 전 변경을 행 단위로 센다. 없으면 셀 수 없는 그리드다. */
+  changes?(): ScreenGridChanges;
   /** 밖에서 값을 넣을 수 있는 그리드인가. */
   acceptsValues(): boolean;
   checkCell(rowKey: string, column: string, value: unknown): ScreenCellCheck;
@@ -251,6 +267,8 @@ export interface ScreenFormDescription {
   /** 값을 넣을 때 쓰는 행 키. 열린 것이 없으면 null. */
   key: string | null;
   canNew: boolean;
+  /** 연 뒤에 고친 것이 있는가(있을 수 있으면 true). */
+  edited?: boolean;
   fields: (Omit<ScreenColumn, "type"> & { value: string; type: string })[];
 }
 

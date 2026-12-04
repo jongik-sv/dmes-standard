@@ -76,10 +76,17 @@ export function gridAcceptsValues(explicit: boolean | undefined, columns: GridCo
  * useGridDataManager 의 `nativeeditor_status` 와 useRowStateManager 의 `_rowState` 를 둘 다 본다(useGridEditing 과 같음).
  */
 function rowStatusChanged(row: Record<string, unknown>): boolean {
+  return rowChangeKind(row) !== null;
+}
+
+/** 행 상태가 말하는 변경 — 추가·바뀜·지움. 바뀌지 않았으면 null. */
+function rowChangeKind(row: Record<string, unknown>): "inserted" | "updated" | "deleted" | null {
   const st = row.nativeeditor_status;
-  if (st === ROW_STATUS.INSERTED || st === ROW_STATUS.UPDATED || st === ROW_STATUS.DELETED) return true;
   const rs = row._rowState;
-  return rs === "added" || rs === "copied" || rs === "modified" || rs === "deleted";
+  if (st === ROW_STATUS.DELETED || rs === "deleted") return "deleted";
+  if (st === ROW_STATUS.INSERTED || rs === "added" || rs === "copied") return "inserted";
+  if (st === ROW_STATUS.UPDATED || rs === "modified") return "updated";
+  return null;
 }
 
 /** 격리 실행 자리로 넘길 수 있는 값만 남긴다. */
@@ -292,6 +299,27 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
           n += cells > 0 ? cells : rowStatusChanged(row) ? 1 : 0;
         });
         return n;
+      },
+      /** 저장 전 변경을 행마다 한 번 센다. 걸러져 숨은 행도 센다(저장은 숨은 행도 쓴다). */
+      changes() {
+        const out = { cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 };
+        const a = api();
+        if (!a) return out;
+        const shown = new Set<string>();
+        a.forEachNodeAfterFilter((node) => {
+          if (node.data && node.id != null) shown.add(node.id);
+        });
+        a.forEachNode((node) => {
+          const row = node.data as Record<string, unknown> | undefined;
+          if (!row) return;
+          const cells = editedFields(node).length > 0;
+          const kind = rowChangeKind(row) ?? (cells ? "updated" : null);
+          if (!kind) return;
+          out[kind] += 1;
+          if (cells) out.cellRows += 1;
+          if (node.id == null || !shown.has(node.id)) out.hidden += 1;
+        });
+        return out;
       },
       acceptsValues: () => optsRef.current.acceptValues(),
       checkCell(rowKey, column, value) {

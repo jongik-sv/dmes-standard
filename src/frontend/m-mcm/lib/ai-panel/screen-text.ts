@@ -1,4 +1,4 @@
-import type { ScreenDescription, ScreenTreeDescription } from "@dk-oasis/shared/screen-ops";
+import type { ScreenButtonDescription, ScreenDescription, ScreenTreeDescription } from "@dk-oasis/shared/screen-ops";
 
 const OPTIONS_MAX = 60;
 const COLUMNS_MAX = 120;
@@ -12,6 +12,25 @@ const LABEL_MAX = 80;
 function treeLines(t: ScreenTreeDescription): string[] {
   const lines = t.nodes.map((n) => `${"  ".repeat(n.depth)}${n.label.length > LABEL_MAX ? `${n.label.slice(0, LABEL_MAX)}…` : n.label} [${n.id}]${n.hasChildren ? (n.expanded ? " ▾" : " ▸") : ""}${n.selected ? " (선택)" : ""}`);
   return t.more > 0 ? [...lines, `외 ${t.more}개`] : lines;
+}
+
+/**
+ * 단추 한 줄 — `조회 · 신규 · 저장(확인) · 분해 (분해 결과)`. (확인) 은 사용자 확인 뒤 눌리는 단추, (막힘) 은 지금 누를 수 없는 단추.
+ * 행마다 있는 단추는 한 번만 적는다(행 키는 buttons() 로 본다).
+ */
+function buttonLine(list: readonly ScreenButtonDescription[]): string | undefined {
+  const seen = new Map<string, { b: ScreenButtonDescription; perRow: boolean; disabled: boolean }>();
+  for (const b of list) {
+    const k = `${b.label}\n${b.place}\n${b.kind}\n${b.row === undefined ? "" : "row"}`;
+    const hit = seen.get(k);
+    if (hit) hit.disabled &&= b.disabled;
+    else seen.set(k, { b, perRow: b.row !== undefined, disabled: b.disabled });
+  }
+  const words = [...seen.values()].map(({ b, perRow, disabled }) => {
+    const where = [b.place, perRow ? "행마다" : ""].filter(Boolean).join(", ");
+    return `${b.label}${b.kind === "confirm" ? "(확인)" : ""}${disabled ? "(막힘)" : ""}${where ? ` (${where})` : ""}`;
+  });
+  return words.length > 0 ? words.join(" · ") : undefined;
 }
 
 /** 화면 설명 JSON — 행은 싣지 않는다. 빈 칸은 빼서 짧게 한다. */
@@ -79,6 +98,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
               hint: c.hint,
             })),
           })),
+    buttons: buttonLine(d.buttons),
     // 폼 뒤에 둔다 — 큰 트리가 잘려도 폼은 남는다.
     trees: d.trees.length === 0 ? undefined : d.trees.map((t) => ({ treeId: t.treeId, title: t.title || undefined, nodes: treeLines(t) })),
   });

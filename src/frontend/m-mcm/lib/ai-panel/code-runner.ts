@@ -1,6 +1,7 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import type { ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
+import { cardValue, pressCardText, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
 
 /** 이보다 많이 바꾸면 먼저 묻는다. */
@@ -38,6 +39,17 @@ export interface CodeRunnerDeps {
   getEntry: () => ScreenEntry | null;
   /** 지금 대상 탭 id. */
   targetId: () => string;
+  /** 대상 탭이 지금 보이는 탭인가 — 사람이 볼 수 없는 탭의 단추는 누르지 않는다. */
+  isTargetActive: () => boolean;
+  /** 대상 화면 이름(확인 카드 머리). */
+  screenTitle?: () => string;
+  /**
+   * 이번 대화에서 AI 가 넣은 칸 — 탭 id → 폼은 `${gridId}|${column}`, 목록은 `${gridId}|${rowKey}|${column}`.
+   * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 그 탭에서 다른 건을 열면 지운다.
+   */
+  aiFilled?: Map<string, Set<string>>;
+  /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
+  onPressed?: (label: string, at: Date) => void;
   /** 화면을 열고 대상을 바꾼 뒤 화면 설명(JSON)을 준다. 실행이 끝나면 signal 로 멈춘다. */
   open: (pageId: string, signal: AbortSignal) => Promise<string | null>;
   /** 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다. */
@@ -91,7 +103,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const n = session.editedCount();
     if (n === 0) return;
     deps.onPhase?.("confirm");
-    const yes = await deps.confirm(`저장하지 않은 칸이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`, ended.signal);
+    const yes = await deps.confirm(`저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`, ended.signal);
     deps.onPhase?.("code");
     if (!yes) {
       refused = true;
@@ -113,6 +125,96 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     deps.turn.editedConfirmed.add(tab);
   };
+
+  /** 결과 끝에 붙이는 알림 — 실패한 코드에도 붙는다(누르기 앞에서 넣은 값). */
+  const note: string[] = [];
+
+  /**
+   * 예약한 값을 넣는다. 합쳐서 20칸을 넘으면 먼저 묻는다.
+   * 거절하거나 멈추면 하나도 넣지 않고 ok false. skipped 는 넣지 못한 칸 수.
+   */
+  const flushPending = async (): Promise<{ ok: boolean; skipped: number }> => {
+    const n = session.pending();
+    if (n === 0) return { ok: true, skipped: 0 };
+    const total = deps.turn.filled + n;
+    const ask = total > FILL_CONFIRM_OVER;
+    let allowed = true;
+    if (ask) {
+      deps.onPhase?.("confirm");
+      allowed = await deps.confirm(`칸 ${n}개의 값을 바꿉니다${total > n ? `(묻지 않고 바꾼 ${total - n}개에 더해)` : ""}. 계속할까요?`, ended.signal);
+      if (running) deps.onPhase?.("code");
+    }
+    if (deps.signal.aborted || ended.signal.aborted || !allowed) {
+      session.discard();
+      return { ok: false, skipped: 0 };
+    }
+    const { applied, skipped } = session.commit();
+    deps.turn.filled = ask ? 0 : deps.turn.filled + applied.length;
+    if (applied.length > 0) {
+      const tab = deps.targetId();
+      // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
+      deps.turn.editedConfirmed.delete(tab);
+      if (deps.aiFilled) {
+        const forms = new Set((session.describe()?.forms ?? []).map((f) => f.gridId));
+        const marks = deps.aiFilled.get(tab) ?? new Set<string>();
+        for (const c of applied) marks.add(forms.has(c.gridId) ? `${c.gridId}|${c.column}` : `${c.gridId}|${c.rowKey}|${c.column}`);
+        deps.aiFilled.set(tab, marks);
+      }
+      deps.onChanges?.(applied);
+    }
+    note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
+    if (skipped.length > 0) {
+      const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
+      note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
+    }
+    return { ok: true, skipped: skipped.length };
+  };
+
+  /**
+   * 확인 카드 글. 폼은 단추와 같은 자리의 폼, 없으면 고친 폼(AI 가 넣은 칸 포함)만.
+   * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
+   */
+  const pressCard = async (b: ScreenAction, why: string): Promise<string> => {
+    const d = session.describe();
+    const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
+    const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
+    const allForms = d?.forms ?? [];
+    const placeForms = samePlace(allForms);
+    const forms = placeForms.length > 0 ? placeForms : allForms.filter((f) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${c.key}`)));
+    const placeGrids = samePlace(d?.grids ?? []);
+    const gridEdits: PressCardGridEdit[] = [];
+    for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {
+      let changes: ReturnType<ScreenSession["gridChanges"]>;
+      let rows: Record<string, unknown>[];
+      try {
+        changes = session.gridChanges(g.gridId);
+        if (changes && changes.inserted + changes.updated + changes.deleted === 0) continue;
+        rows = (await session.rows(g.gridId)).rows;
+      } catch {
+        // 읽지 못한 목록도 빼지 않는다 — 사람이 모르는 변경을 저장하지 않게.
+        gridEdits.push({ title: g.title, unreadable: true });
+        continue;
+      }
+      const edited = rows.filter((r) => Array.isArray(r.__edited) && r.__edited.length > 0);
+      const counts = changes ?? { inserted: 0, updated: edited.length, deleted: 0, hidden: 0 };
+      if (counts.inserted + counts.updated + counts.deleted === 0) continue;
+      const column = (key: string) => g.columns.find((c) => c.key === key);
+      const cells = edited.flatMap((r) => {
+        const rowKey = String(r.__key ?? r[g.rowKey] ?? "");
+        return (r.__edited as unknown[]).map((col) => {
+          const key = String(col);
+          const c = column(key);
+          const mark = aiFilled.has(`${g.gridId}|${rowKey}|${key}`) ? " ●" : "";
+          return `${rowKey} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
+        });
+      });
+      gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
+    }
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, aiFilled, gridEdits, why });
+  };
+
+  /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
+  const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
 
   const call = async (name: string, args: unknown[]): Promise<unknown> => {
     if (!running || ended.signal.aborted) throw new Error("멈췄습니다.");
@@ -172,12 +274,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "newForm": {
         await askTouched();
         const out = await session.newForm(args[0]);
+        forgetFilled();
         started = true;
         return out;
       }
-      case "openRow":
+      case "openRow": {
         await askTouched();
-        return session.openRow(args[0], args[1]);
+        const out = await session.openRow(args[0], args[1]);
+        forgetFilled();
+        return out;
+      }
       case "checkRows": {
         const out = await session.checkRows(args[0], args[1], args[2], args[3]);
         checked = true;
@@ -195,36 +301,55 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return session.fillCell(args[0], args[1], args[2], args[3]);
       case "tree":
         return session.tree(args[0]);
-      case "selectNode":
+      case "selectNode": {
         // 노드를 고르면 목록을 다시 읽는 화면이 있다 — 조회와 같이 묻는다.
         await askEdited();
         await askTouched();
-        return session.selectNode(args[0], args[1]);
+        const out = await session.selectNode(args[0], args[1]);
+        forgetFilled();
+        return out;
+      }
       case "expandNode":
         return session.expandNode(args[0], args[1], args[2]);
       case "buttons":
         return session.buttons();
       case "press": {
-        // 예약한 값은 코드가 끝날 때 넣는다 — 먼저 누르면 값 없이 저장된다.
-        if (session.pending() > 0) throw new Error("fillCell 로 예약한 값이 아직 들어가지 않아 누르지 않았고, 예약한 값은 버렸습니다. fillCell 만 하는 코드를 먼저 실행하고, 다음 코드에서 press 를 부르세요.");
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
-        const found = session.findButton(args[0], { row: opts.row });
+        // 이름이 틀렸거나 못 누르는 단추면 값을 넣기 전에 멈춘다(그러면 예약한 값은 버린다).
+        let found = session.findButton(args[0], { row: opts.row });
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
+        if (session.pending() > 0) {
+          // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.
+          const flushed = await flushPending();
+          if (!flushed.ok) {
+            if (!ended.signal.aborted) refused = true;
+            throw new Error(`사용자가 확인 카드에서 [아니요]를 눌러 값을 하나도 넣지 않았고 [${found.label}] 단추도 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`);
+          }
+          if (flushed.skipped > 0) throw new Error(`넣지 못한 칸이 있어 [${found.label}] 단추를 누르지 않았습니다. 넣지 못한 까닭을 사용자에게 알리세요.`);
+          // 값을 넣으면 화면이 다시 그려진다 — 지금 단추로 다시 찾는다.
+          try {
+            found = session.findButton(found.id, { row: opts.row });
+          } catch (e) {
+            throw new Error(`값은 넣었지만 단추를 누르지 않았습니다(${e instanceof Error ? e.message : String(e)}).`);
+          }
+        }
         const confirmed = found.kind === "confirm";
         let button = found;
+        let confirmedAt: Date | null = null;
         if (confirmed) {
           const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
+          const card = await pressCard(found, why);
           deps.onPhase?.("confirm");
-          const where = `${found.place ? ` (${found.place})` : ""}${found.row === undefined ? "" : ` (행 ${found.row})`}`;
-          const yes = await deps.confirm(`[${found.label}]${where} 단추를 누를까요?${why ? `\n까닭: ${why}` : ""}`, ended.signal);
+          const yes = await deps.confirm(card, ended.signal);
           deps.onPhase?.("code");
           if (!yes) {
             refused = true;
             throw new Error("사용자가 확인 카드에서 [아니요]를 눌렀습니다. 다시 시도하지 말고 그대로 알리세요.");
           }
-          // 카드를 보는 사이 탭이 바뀌었거나 단추가 막혔으면 누르지 않는다.
-          if (!running || ended.signal.aborted || deps.targetId() !== tab) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+          confirmedAt = new Date();
+          // 카드를 보는 사이 탭이 바뀌었거나 가려졌거나 단추가 막혔으면 누르지 않는다.
+          if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
           try {
             button = session.findButton(found.id, { row: opts.row });
           } catch (e) {
@@ -235,8 +360,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
           }
         }
-        const out = await session.pressButton(button, { confirmed, stillValid: () => running && deps.targetId() === tab });
+        // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때만이다.
+        const out = await session.pressButton(button, { confirmed, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
+        if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         return out;
       }
       case "addRow": {
@@ -266,36 +393,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       ended.abort();
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
       if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
-      return { content: clipText(`${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`, RESULT_MAX), error: true, screen };
+      // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
+      const head = `${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen };
     }
-    const note: string[] = [];
-    if (session.pending() > 0) {
-      const n = session.pending();
-      let allowed = true;
-      const total = deps.turn.filled + n;
-      const ask = total > FILL_CONFIRM_OVER;
-      if (ask) {
-        deps.onPhase?.("confirm");
-        allowed = await deps.confirm(`칸 ${n}개의 값을 바꿉니다${total > n ? `(묻지 않고 바꾼 ${total - n}개에 더해)` : ""}. 계속할까요?`, ended.signal);
-      }
-      if (deps.signal.aborted || !allowed) {
-        session.discard();
-        note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
-      } else {
-        const { applied, skipped } = session.commit();
-        deps.turn.filled = ask ? 0 : deps.turn.filled + applied.length;
-        if (applied.length > 0) {
-          // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
-          deps.turn.editedConfirmed.delete(deps.targetId());
-          deps.onChanges?.(applied);
-        }
-        note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
-        if (skipped.length > 0) {
-          const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
-          note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
-        }
-      }
-    }
+    const flushed = await flushPending();
+    if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
     const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressed.map((b) => `${b} 누름`)].filter(Boolean);
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
