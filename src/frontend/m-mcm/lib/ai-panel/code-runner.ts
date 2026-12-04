@@ -1,5 +1,5 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenGridDescription, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
 import { cardValue, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
@@ -37,6 +37,24 @@ function pressedList(pressed: readonly string[]): string[] {
   const count = new Map<string, number>();
   for (const b of pressed) count.set(b, (count.get(b) ?? 0) + 1);
   return [...count].map(([b, n]) => (n > 1 ? `${b} 누름 ×${n}` : `${b} 누름`));
+}
+
+/** 목록 행의 키 — 아직 키가 없는 새 행은 그리드가 준 이름(__key). ● 표시와 값 넣기에 쓴다. */
+const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => String(r.__key ?? r[g.rowKey] ?? "");
+
+/**
+ * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
+ * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다. 그 밖에는 행 키 그대로.
+ */
+export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
+  const key = rowKeyOf(g, r);
+  if (!g.rowKey.startsWith("__") && r.__key === undefined) return key;
+  for (const c of g.columns) {
+    if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
+    const v = cardValue(r[c.key], c.options);
+    if (v) return v;
+  }
+  return key;
 }
 
 /** 질문 하나 동안 이어지는 것. */
@@ -220,12 +238,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       if (counts.inserted + counts.updated + counts.deleted === 0) continue;
       const column = (key: string) => g.columns.find((c) => c.key === key);
       const cells = edited.flatMap((r) => {
-        const rowKey = String(r.__key ?? r[g.rowKey] ?? "");
+        const rowKey = rowKeyOf(g, r);
+        const name = rowName(g, r);
         return (r.__edited as unknown[]).map((col) => {
           const key = String(col);
           const c = column(key);
           const mark = aiFilled.has(`${g.gridId}|${rowKey}|${key}`) ? " ●" : "";
-          return `${rowKey} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
+          return `${name} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
         });
       });
       gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
@@ -236,7 +255,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const checked: PressCardChecked[] = [];
     for (const g of placeChecks.length > 0 ? placeChecks : checkable) {
       try {
-        const keys = (await session.rows(g.gridId)).rows.filter((r) => r.__checked === true).map((r) => String(r.__key ?? r[g.rowKey] ?? ""));
+        const keys = (await session.rows(g.gridId)).rows.filter((r) => r.__checked === true).map((r) => rowName(g, r));
         const hidden = g.checkedHidden ?? 0;
         if (keys.length + hidden > 0) checked.push({ title: g.title, keys, hidden });
       } catch {

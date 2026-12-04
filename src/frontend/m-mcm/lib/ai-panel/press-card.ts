@@ -9,13 +9,13 @@ const CHECKED_NAMES_MAX = 5;
 /** 칸 값 글자 수 — 긴 글은 앞만 싣는다. */
 const VALUE_MAX = 60;
 
-/** 목록 하나의 저장 전 변경. cells 는 「행 키 열 이름: 값」 글(보이는 행만). */
+/** 목록 하나의 저장 전 변경. cells 는 「행 이름 열 이름: 값」 글(보이는 행만). 행 이름은 code-runner 의 rowName. */
 export type PressCardGridEdit =
   | { title: string; inserted: number; updated: number; deleted: number; hidden: number; cells: readonly string[] }
   /** 행을 읽지 못한 목록 — 빼지 않고 알린다. */
   | { title: string; unreadable: true };
 
-/** 체크가 남은 목록. 단추가 체크한 행에 일할 수 있어 사람이 보게 한다. keys 는 보이는 행의 키, hidden 은 걸러져 숨은 체크 수. */
+/** 체크가 남은 목록. 단추가 체크한 행에 일할 수 있어 사람이 보게 한다. keys 는 보이는 행의 이름(rowName), hidden 은 걸러져 숨은 체크 수. */
 export type PressCardChecked =
   | { title: string; keys: readonly string[]; hidden: number }
   /** 행을 읽지 못한 목록 — 빼지 않고 알린다. */

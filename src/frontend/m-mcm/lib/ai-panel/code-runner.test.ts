@@ -581,6 +581,16 @@ describe("단추 누르기", () => {
       expect(none.h.session.rows).not.toHaveBeenCalled();
     });
 
+    it("card_edit_temp_key_readable_name: 키가 아직 없는 새 행(__key)은 첫 보이는 글 열 값으로 부르고 ● 는 행 키로 본다", async () => {
+      const named: ScreenDescription = { ...list, grids: [{ ...list.grids[0], columns: [{ key: "nm", label: "이름", editable: true }, ...list.grids[0].columns] }] };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: named });
+      h.deps.aiFilled?.set("t1", new Set(["main|tmp-1|st"]));
+      h.session.gridChanges.mockReturnValue(changes({ inserted: 1, cellRows: 1 }));
+      h.session.rows.mockResolvedValue({ rows: [{ __key: "tmp-1", id: "", nm: "설비", st: "Y", __edited: ["st"] }], hidden: 0, limited: false });
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 추가 1행\n· 설비 상태: 사용 ●");
+    });
+
     it("변경 수를 셀 수 없는 목록은 고친 칸이 있는 행만 센다", async () => {
       const { text } = await card(null, [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "x" }]);
       expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 1개\n· 1 상태: 사용");
@@ -618,6 +628,13 @@ describe("단추 누르기", () => {
       const describe: ScreenDescription = { ...shuttle, grids: [grid("from", "전체 사용자"), grid("to", "대상자", { checkedHidden: 2 })] };
       const { text } = await card({ from: [{ id: "A", __checked: true }], to: many }, button("삭제", "confirm", "대상자"), describe);
       expect(text).toBe("컬럼 사전 › 대상자 › [삭제]\n- 체크된 행 (대상자) 9개: U0001, U0002, U0003, U0004, U0005 외 4개 (걸러 숨은 행 2개 포함)");
+    });
+
+    it("card_synthetic_key_readable_name: 만든 행 키(__rowId)인 목록은 첫 보이는 글 열 값으로 행을 부른다", async () => {
+      const cols = [{ key: "USER_ID", label: "사용자ID", editable: false }, { key: "USER_NM", label: "사용자명", editable: false }];
+      const describe: ScreenDescription = { ...shuttle, grids: [grid("from", "전체 사용자", { rowKey: "__rowId", columns: cols })] };
+      const { text } = await card({ from: [{ __rowId: "uf-3-U0003", USER_ID: "U0003", USER_NM: "김철수", __checked: true }, { __rowId: "uf-4-U0004", USER_ID: "", USER_NM: "이영희", __checked: true }] }, undefined, describe);
+      expect(text).toBe("컬럼 사전 › [선택 사용자를 대상자로 넣기]\n- 체크된 행 (전체 사용자) 2개: U0003, 이영희");
     });
 
     it("card_checked_unreadable: 행을 읽지 못한 목록은 빼지 않고 알린다", async () => {
