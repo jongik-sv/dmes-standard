@@ -1,4 +1,4 @@
-import { inPlace, isVisible, placeTitle } from "./auto-form";
+import { dialogLayer, inPlace, isVisible, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -166,8 +166,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isThenable = (v: unknown): v is PromiseLike<unknown> => isRecord(v) && typeof v.then === "function";
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** 단추를 감싼 대화 상자 수 — 그 대화 상자는 열려 있어도 단추를 누를 수 있다. */
+/**
+ * 단추를 누를 때 열려 있어도 되는 대화 상자 수. 단추를 품은 창이 열린 창 가운데 몇 번째인가다 — 겹쳐 뜬 창(퇴직 처리 위 받을 사람 검색)은
+ * 몸통 밑에 나란히 붙어 서로 품지 않으므로 열린 순서로 센다. 품은 창이 보이지 않으면(닫히는 중 등) 품은 창 수로 센다.
+ */
 function dialogsAround(el: HTMLElement | null): number {
+  const layer = dialogLayer(el);
+  if (layer > 0) return layer;
   let n = 0;
   for (let at = el?.closest(DIALOG) ?? null; at; at = at.parentElement?.closest(DIALOG) ?? null) n += 1;
   return n;

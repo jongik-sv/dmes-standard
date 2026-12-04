@@ -61,7 +61,10 @@ export interface LookupModalProps {
   title: string;
   /** 키워드/필터/페이지/크기를 받아 {rows, totalElements} 를 반환. */
   fetchFn: LookupFetchFn;
-  /** 행 확정 시 호출. 호출 측이 코드/명을 화면에 반영. */
+  /**
+   * 행 확정 시 호출. 호출 측이 코드/명을 화면에 반영. 여기서 저장하지 않는다 — AI 도우미가 [확인] 을 확인 카드 없이 누른다.
+   * 고르자마자 저장해야 하면 LookupModal 을 쓰지 말고 화면 창에 저장 단추를 둔다.
+   */
   onSelect: (row: LookupRow) => void;
   /** 모달 닫기 (취소 / 백드롭 / ESC / 확인 후 자동닫힘 공통). */
   onClose: () => void;
@@ -366,7 +369,8 @@ export function LookupModal({
         />
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button onClick={onClose}>취소</Button>
-          <Button onClick={handleConfirm} disabled={!selected} variant="primary">
+          {/* AI 도우미: [확인] 은 고른 행을 onSelect 로 돌려줄 뿐 저장하지 않는다 — 확인 카드 없이 누른다(행 누르기 → [확인]). */}
+          <Button onClick={handleConfirm} disabled={!selected} variant="primary" aiPress="direct">
             확인
           </Button>
         </div>

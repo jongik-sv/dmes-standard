@@ -1656,6 +1656,7 @@ export default function CommMenuMngPage() {
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <Button onClick={() => setLovOpen(false)}>취소</Button>
+            {/* AI 도우미: 고른 OBJECT 를 상세 칸에 넣기만 한다(저장은 화면 [저장]) — 확인 카드 없이 누른다(행 누르기 → [확인]). */}
             <Button
               onClick={() => {
                 const found = lovRows.find((r, i) => `${r.OBJECT_ID ?? ""}-${i}` === lovSelectedKey);
@@ -1663,6 +1664,7 @@ export default function CommMenuMngPage() {
               }}
               disabled={!lovSelectedKey}
               variant="primary"
+              aiPress="direct"
             >
               확인
             </Button>
