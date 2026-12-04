@@ -472,10 +472,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return true;
   };
 
-  /** 확인받은 저장이 성공했다 — 그 단추를 기억하고, 깨끗해진 폼·목록의 ● 표시를 지운다(저장된 값이다). */
-  const rememberSaved = (b: { label: string; place: string }) => {
+  /** 확인받고 누른 [저장] 을 기억한다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙인다. 결과를 모를 때도 기억한다(최종 검토 2 G1). */
+  const armSaveAgain = (b: { label: string; place: string }) => {
     const tab = deps.targetId();
     if (deps.saved) deps.saved.set(tab, (deps.saved.get(tab) ?? new Set<string>()).add(savedKey(b)));
+  };
+
+  /** 확인받은 저장이 성공했다 — 그 단추를 기억하고, 깨끗해진 폼·목록의 ● 표시를 지운다(저장된 값이다). */
+  const rememberSaved = (b: { label: string; place: string }) => {
+    armSaveAgain(b);
+    const tab = deps.targetId();
     const marks = deps.aiFilled?.get(tab);
     if (!marks || marks.size === 0) return;
     const d = session.describe();
@@ -730,8 +736,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
         const { alerts = [], ...pressResult } = pressedOut;
         const saved = pressSaved(pressResult.messages);
-        // 같은 자리에 새로 뜬 오류 글 — 성공 글이 있으면 성공이 이겨 알림 줄로만 적고, 없으면 오류 글로 AI 에게 보인다(13f 수정 2c).
-        const out = saved || alerts.length === 0 ? pressResult : { ...pressResult, messages: [...pressResult.messages, ...alerts.map((text) => ({ type: "error" as const, text }))] };
+        // 같은 자리에 새로 뜬 오류 글 — 성공 글이 있으면 성공이 이겨 알림 줄로만 적고, 없으면 AI 에게 보인다(13f 수정 2c).
+        // 「저장」 단추에서 이 글만 실패 신호이면 error 가 아니라 alert 로 보인다 — 저장됐는지 모른다(최종 검토 2 G1).
+        const alertType = button.label.includes("저장") && !pressResult.messages.some((m) => m.type === "error" || m.type === "warning") ? ("alert" as const) : ("error" as const);
+        const out = saved || alerts.length === 0 ? pressResult : { ...pressResult, messages: [...pressResult.messages, ...alerts.map((text) => ({ type: alertType, text }))] };
         if (saved && alerts.length > 0) note.push(`[${button.label}] 뒤 같은 자리에 알림 글이 있었지만 성공 글이 있어 오류로 보지 않았습니다: ${alerts.join(" / ")}`);
         // 「저장」 단추는 자리 오류 글만으로는 실패로 단정하지 않는다 — 저장됐는지 모른다고 보고 다시 누르지 않게 한다(13f 수정 2d, 13d).
         const failed = pressResult.messages.some((m) => m.type === "error" || m.type === "warning") || (alerts.length > 0 && !saved && !button.label.includes("저장"));
@@ -761,6 +769,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           // 저장 단추면 저장됐는지 모른다 — 「저장 안 됨」 도 「저장했습니다」 도 아니다(Haiku-2 #10).
           // 이름에 「저장」 이 없는 단추([역할그룹등록]·행 [삭제] 등)는 넣은 칸을 저장하지 않는다 — 줄을 그대로 둔다(markClean 과 같은 규칙).
           if (button.label.includes("저장")) {
+            // 됐을 수도 있다 — 바뀐 것 없이 다시 누르면 카드에 경고를 붙이게 단추를 기억한다. ● 표시는 그대로 둔다(최종 검토 2 G1).
+            armSaveAgain(at);
             for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣은 뒤 [${button.label}] 을 눌렀습니다(완료 글 없음).`;
             pressedFills += unsavedFills.reduce((sum, f) => sum + f.n, 0);
             unsavedFills.length = 0;

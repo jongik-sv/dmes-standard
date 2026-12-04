@@ -813,6 +813,12 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — press 결과의 alert 글은 화면에 뜬 안내다. 완료 글이 없으면 됐다고도 실패했다고도 단정하지 않는다(최종 검토 2 G1)")
+    void prompt_alert_message_is_not_failure() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("alert 글은 화면에 뜬 안내다. 완료 글이 없으면 됐다고도 실패했다고도 단정하지 않는다");
+    }
+
+    @Test
     @DisplayName("지시문 — 화면이 바뀌어 멈췄으면 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다(13c P, #27)")
     void prompt_screen_moved_asks_before_retry() {
         assertThat(AiPanelPrompt.SYSTEM).contains("「화면이 바뀌어 멈췄습니다」",

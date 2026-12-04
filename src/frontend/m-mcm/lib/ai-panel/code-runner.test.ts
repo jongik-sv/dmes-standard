@@ -778,6 +778,33 @@ describe("단추 누르기", () => {
       expect(after.content).not.toContain(AI_WARN);
     });
 
+    it("alert_only_save_arms_warning: 자리 알림만 뜬 [저장](결과 모름) 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드에 경고가 붙는다(최종 검토 2 G1)", async () => {
+      let edited = true;
+      const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
+      h.session.pressButton.mockImplementation(async (b) => {
+        h.log.push(`press:${b.label}`);
+        edited = false;
+        return { pressed: true, messages: [], alerts: ["적용 시작 일시를 입력하세요"], waited: 400, forms: [], grids: [] };
+      });
+      const first = await runScreenCode("x", h.deps);
+      expect(first.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다");
+      expect(warned(h, 0)).toBe(false);
+      h.deps.turn = newTurnState();
+      const r = await runScreenCode("x", h.deps);
+      expect(warned(h, 1)).toBe(true);
+      expect(r.content).toContain(AI_WARN);
+    });
+
+    it("unknown_save_keeps_marks: 결과를 모르는 [저장] 뒤에는 ● 표시를 지우지 않는다 — 저장됐는지 모른다(최종 검토 2 G1)", async () => {
+      let edited = true;
+      const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
+      h.deps.aiFilled?.set("t1", new Set(["form|입력|표기"]));
+      h.session.pressButton.mockImplementation(async () => ((edited = false), { pressed: true, messages: [], alerts: ["적용 시작 일시를 입력하세요"], waited: 400, forms: [], grids: [] }));
+      await runScreenCode("x", h.deps);
+      expect(h.deps.aiFilled?.get("t1")?.has("form|입력|표기")).toBe(true);
+      expect(h.deps.saved?.get("t1")?.has("저장\n")).toBe(true);
+    });
+
     it("ai_fill_after_save_no_warning: 저장 뒤 AI 가 칸을 넣으면 경고가 없다 — 저장 전 ● 는 저장되면 지운다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
@@ -1637,7 +1664,9 @@ describe("단추 누르기", () => {
     pressWith(save);
     const r = await runScreenCode("x", save.deps);
     const value = JSON.parse(r.content.split("\n")[0]) as { messages: { type: string; text: string }[] };
-    expect(value.messages).toEqual([{ type: "error", text: "적용 시작 일시를 입력하세요" }]);
+    // 「저장」 단추의 자리 알림은 실패 신호가 아니다 — error 가 아닌 alert 로 보인다(최종 검토 2 G1).
+    expect(value.messages).toEqual([{ type: "alert", text: "적용 시작 일시를 입력하세요" }]);
+    expect(value.messages.some((m) => m.type === "error")).toBe(false);
     expect(r.content).toContain("[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요.");
     expect(r.content).toContain("칸 1개를 넣은 뒤 [저장] 을 눌렀습니다(완료 글 없음).");
     // 저장 단추가 아니면 오류 글뿐이다 — 「됐을 수도 있음」 이라 하지 않는다.
