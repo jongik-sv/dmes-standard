@@ -110,6 +110,7 @@ export function buttonsOf(files, read, words = { direct: [], directActions: [], 
     for (const m of text.matchAll(/\blabel:\s*"([^"\\\n]+)"/g)) {
       const obj = objectAround(text, m.index);
       if (!/\bonClick\b/.test(obj) || /\bvalue:/.test(obj)) continue;
+      // 머리 단추(PageButton·GridButton)에는 aria-label·title 을 줄 칸이 없다. 화면도 기호뿐인 머리 단추는 이름 없이 빼므로 객체의 다른 칸은 읽지 않는다.
       const label = nameOf(m[1]);
       if (!label) continue;
       here.push({ at: m.index, source: 'header', label, action: /\baction:\s*"([^"]+)"/.exec(obj)?.[1], aiPress: pressOf(obj) });
