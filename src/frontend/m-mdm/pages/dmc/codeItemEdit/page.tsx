@@ -526,7 +526,8 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
                       </span>
                     ) : undefined}
                     headerExtra={editable && canSave ? (
-                      <Button data-testid="code-add" size="sm" disabled={busy} onClick={handleAdd}>코드 추가</Button>
+                      // 빈 행을 그리드에만 더한다(서버 호출 없음 — 저장은 [저장] 이 따로). 그래서 AI 도 확인 없이 누른다(13g B2).
+                      <Button aiPress="direct" data-testid="code-add" size="sm" disabled={busy} onClick={handleAdd}>코드 추가</Button>
                     ) : undefined}
                   >
                     <AgDataGrid gridId="codeItems"
