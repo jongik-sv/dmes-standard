@@ -38,6 +38,10 @@ export interface UseGridScreenOpsOptions {
   getLocked: () => ReadonlySet<string>;
   /** 쪽으로 나눠 받는 목록인가. */
   getPaged: () => boolean;
+  /** 체크 칸이 있는 그리드인가(prop `selectable`). */
+  selectable?: boolean;
+  /** 여러 행을 함께 체크할 수 있는가(prop `multiSelect`). */
+  multiSelect?: boolean;
   /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
   openRow?: (row: Record<string, unknown>) => void;
   /** 행 순서를 바꾸는 화면 함수(prop `onRowOrderChange`). 없으면 AI 가 순서를 바꿀 수 없다. */
@@ -209,6 +213,7 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
           if (node.id != null && (src[GRID_TEMP_ID_FIELD] || String(src[rowKey] ?? "") !== node.id)) out.__key = node.id;
           const edited = editedFields(node);
           if (edited.length > 0) out.__edited = edited;
+          if (node.isSelected()) out.__checked = true;
           rows.push(out);
         });
         return { rows, hidden: total - rows.length };
@@ -314,6 +319,34 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
           if (!r.ok) return r;
           if (r.order.every((k, i) => k === ids[i])) return { ok: true };
           onChange(r.order.map((k) => cbKeys.get(k) ?? k));
+          return { ok: true };
+        };
+      },
+      get checkedHidden() {
+        if (!optsRef.current.selectable) return undefined;
+        return () => (api()?.getSelectedNodes() ?? []).filter((n) => !(n.displayed && n.rowIndex != null)).length;
+      },
+      get checkRows() {
+        if (!optsRef.current.selectable) return undefined;
+        return (keys: readonly string[], on: boolean, only?: boolean): ScreenArrangeResult => {
+          const a = api();
+          if (!a) return fail("목록이 닫혔습니다.");
+          if (only && !on) return fail("only 는 체크할 때만 씁니다.");
+          const nodes: IRowNode[] = [];
+          for (const k of keys) {
+            const node = nodeOf(a, k);
+            if (!node) return fail(`없는 행이거나 지금 보이지 않는 행입니다: ${k}.`);
+            if (on && node.selectable === false) return fail(`체크할 수 없는 행입니다: ${k}.`);
+            nodes.push(node);
+          }
+          if (on && nodes.length > 1 && !optsRef.current.multiSelect) return fail("한 행만 체크할 수 있는 목록입니다.");
+          // 체크 칸을 누른 것과 같이 ag-grid 선택을 바꾼다 — selectionChanged → 그리드의 onRowSelect 가 그대로 돈다.
+          if (only) {
+            const keep = new Set(nodes);
+            const others = a.getSelectedNodes().filter((n) => !keep.has(n));
+            if (others.length > 0) a.setNodesSelected({ nodes: others, newValue: false, source: "api" });
+          }
+          a.setNodesSelected({ nodes, newValue: on, source: "api" });
           return { ok: true };
         };
       },
