@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { IconX } from "@tabler/icons-react";
 import { Button } from "../form/Button";
 import { Textarea } from "../form/Textarea";
@@ -14,6 +14,9 @@ export const CHAT_PANEL_DEFAULT_WIDTH = 380;
 /** 바꾼 값 카드에 처음 보이는 줄 수. */
 const CHANGES_SHOWN = 5;
 const KEY_STEP = 16;
+/** 답 아래 추천 질문 수. */
+const SUGGESTIONS_MAX = 3;
+const THINKING_TIP = "답하기 전에 더 생각합니다. 답이 늦어집니다";
 
 /** 폭을 허용 범위로 맞춘다. 숫자가 아니면 기본 폭. */
 export function clampChatPanelWidth(width: unknown): number {
@@ -27,6 +30,35 @@ export interface ChatPanelChange {
   after: string;
 }
 
+/** 질문에 붙인 그림. `url` 은 `data:image/…` 나 `blob:` 만 그린다(바깥 주소를 부르지 않는다). */
+export interface ChatPanelImage {
+  id: string;
+  url: string;
+  name: string;
+}
+
+/** 답 아래 작은 링크 단추(근거 도움말 등). */
+export interface ChatPanelLink {
+  id: string;
+  label: string;
+}
+
+/** 질문에 붙일 그림 — 목록은 호출부가 갖는다. 보낸 뒤 비우는 것도 호출부가 한다. */
+export interface ChatPanelImages {
+  /** 질문 하나에 붙이는 최대 수(안내용). 넘는 파일도 `onAdd` 로 넘긴다 — 거르고 `error` 로 알리는 것은 호출부다. */
+  max: number;
+  items: readonly ChatPanelImage[];
+  /** 붙여넣은 그림 파일, 또는 입력 칸에 끌어 놓은 파일(종류를 거르지 않는다). */
+  onAdd: (files: File[]) => void;
+  onRemove: (id: string) => void;
+  error?: string | null;
+}
+
+export interface ChatPanelThinking {
+  value: boolean;
+  onChange: (value: boolean) => void;
+}
+
 export interface ChatPanelItem {
   id: string;
   /** user=질문, assistant=답, status=한 일 한 줄, error=오류, changes=바꾼 값 목록(되돌리기), code=실행한 코드(접음). */
@@ -37,6 +69,12 @@ export interface ChatPanelItem {
   undone?: boolean;
   /** 되돌린 결과 안내(changes). */
   note?: string;
+  /** 질문에 붙인 그림(user). */
+  images?: readonly ChatPanelImage[];
+  /** 추천 질문(assistant) — 마지막 답에만, 진행 중이 아닐 때 3개까지 보인다. */
+  suggestions?: readonly string[];
+  /** 답 아래 링크 단추(assistant). `onLink` 가 있을 때 보인다. */
+  links?: readonly ChatPanelLink[];
 }
 
 export interface ChatPanelConfirm {
@@ -65,7 +103,72 @@ export interface ChatPanelProps {
   onUndo: (id: string) => void;
   /** 마지막 오류 뒤 [다시] — 없으면 단추를 그리지 않는다. */
   onRetry?: () => void;
+  /** 그림 붙여넣기·끌어 놓기. 없으면 글만 받는다. */
+  images?: ChatPanelImages;
+  /** 「생각」 켜고 끄기. 없으면 단추를 그리지 않는다. */
+  thinking?: ChatPanelThinking;
+  /** 추천 질문을 눌렀을 때(바로 보낸다). 없으면 추천 질문을 그리지 않는다. */
+  onSuggest?: (text: string) => void;
+  /** 답 아래 링크 단추를 눌렀을 때. */
+  onLink?: (itemId: string, linkId: string) => void;
   maxLength?: number;
+}
+
+const isLocalImage = (url: string) => /^(data:image\/|blob:)/i.test(url);
+const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
+
+/** 붙여넣은 그림. 글이 함께 있으면(엑셀·워드) 글을 붙이게 빈 배열을 준다. */
+function pastedImages(data: DataTransfer): File[] {
+  if (data.getData("text/plain")) return [];
+  return Array.from(data.files).filter((f) => f.type.startsWith("image/"));
+}
+
+function Thumbs({ images, onRemove, disabled }: { images: readonly ChatPanelImage[]; onRemove?: (id: string) => void; disabled?: boolean }) {
+  const shown = images.filter((i) => isLocalImage(i.url));
+  if (shown.length === 0) return null;
+  return (
+    <ul className="cm-chat__thumbs" aria-label="붙인 그림" data-testid={onRemove ? "chat-images" : undefined}>
+      {shown.map((i) => (
+        <li key={i.id} className="cm-chat__thumb">
+          <img src={i.url} alt={i.name} title={i.name} draggable={false} />
+          {onRemove && (
+            <button type="button" aria-label={`${i.name} 빼기`} disabled={disabled} onClick={() => onRemove(i.id)}>
+              <IconX size={12} />
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AssistantView({ item, onSuggest, onLink }: { item: ChatPanelItem; onSuggest?: (text: string) => void; onLink?: (itemId: string, linkId: string) => void }) {
+  const links = onLink ? (item.links ?? []) : [];
+  const suggestions = onSuggest ? (item.suggestions ?? []).slice(0, SUGGESTIONS_MAX) : [];
+  return (
+    <div className="cm-chat__assistant">
+      <ChatText text={item.text ?? ""} />
+      {links.length > 0 && (
+        <div className="cm-chat__links" role="group" aria-label="근거" data-testid="chat-links">
+          <span className="cm-chat__muted">근거</span>
+          {links.map((l) => (
+            <button key={l.id} type="button" className="cm-chat__link" onClick={() => onLink?.(item.id, l.id)}>
+              {l.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {suggestions.length > 0 && (
+        <div className="cm-chat__chips" role="group" aria-label="추천 질문" data-testid="chat-suggestions">
+          {suggestions.map((s, i) => (
+            <button key={i} type="button" className="cm-chat__chip" onClick={() => onSuggest?.(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ChangesCard({ item, onUndo }: { item: ChatPanelItem; onUndo: (id: string) => void }) {
@@ -101,16 +204,25 @@ function ChangesCard({ item, onUndo }: { item: ChatPanelItem; onUndo: (id: strin
   );
 }
 
-const ItemView = memo(function ItemView({ item, onUndo, onRetry }: { item: ChatPanelItem; onUndo: (id: string) => void; onRetry?: () => void }) {
+interface ItemViewProps {
+  item: ChatPanelItem;
+  onUndo: (id: string) => void;
+  onRetry?: () => void;
+  onSuggest?: (text: string) => void;
+  onLink?: (itemId: string, linkId: string) => void;
+}
+
+const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink }: ItemViewProps) {
   switch (item.kind) {
     case "user":
-      return <div className="cm-chat__user">{item.text}</div>;
-    case "assistant":
       return (
-        <div className="cm-chat__assistant">
-          <ChatText text={item.text ?? ""} />
+        <div className="cm-chat__user">
+          {item.images && <Thumbs images={item.images} />}
+          {item.text}
         </div>
       );
+    case "assistant":
+      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} />;
     case "status":
       return <div className="cm-chat__status">{item.text}</div>;
     case "error":
@@ -157,12 +269,18 @@ export function ChatPanel({
   onClose,
   onUndo,
   onRetry,
+  images,
+  thinking,
+  onSuggest,
+  onLink,
   maxLength = 2000,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const [dropping, setDropping] = useState(false);
   const busy = busyText != null;
 
   useEffect(() => {
@@ -181,6 +299,32 @@ export function ChatPanel({
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     e.preventDefault();
     trySend();
+  };
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!images || busy) return;
+    const files = pastedImages(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    images.onAdd(files);
+  };
+  // 파일을 끌어 놓으면 진행 중이라도 기본 동작을 막는다 — 브라우저가 그 파일을 열어 화면을 떠난다.
+  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!images || !hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = busy ? "none" : "copy";
+    setDropping(!busy);
+  };
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    setDropping(false);
+    if (!images || !hasFiles(e)) return;
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files);
+    if (!busy && files.length > 0) images.onAdd(files);
+  };
+  const suggest = (text: string) => {
+    // 누른 칩은 곧 사라진다 — 초점을 입력 칸으로 옮긴다.
+    composerRef.current?.querySelector("textarea")?.focus();
+    onSuggest?.(text);
   };
   const onGripDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -205,6 +349,9 @@ export function ChatPanel({
   };
 
   const lastId = items[items.length - 1]?.id;
+  // 추천 질문은 마지막 답에만 — 그 뒤에 새 질문이 있으면(답을 못 받은 질문) 낡은 추천이라 감춘다.
+  const lastTalk = [...items].reverse().find((i) => i.kind === "assistant" || i.kind === "user");
+  const suggestId = onSuggest && !busy && lastTalk?.kind === "assistant" ? lastTalk.id : null;
   return (
     <section className="cm-chat" style={{ width }} aria-label={title} data-testid="chat-panel">
       <ChatPanelStyle />
@@ -243,7 +390,14 @@ export function ChatPanel({
       <div ref={listRef} className="cm-chat__list" role="log" aria-live="polite" aria-label="대화 내용">
         {items.length === 0 && emptyText && <div className="cm-chat__empty">{emptyText}</div>}
         {items.map((item) => (
-          <ItemView key={item.id} item={item} onUndo={onUndo} onRetry={item.id === lastId && !busy ? onRetry : undefined} />
+          <ItemView
+            key={item.id}
+            item={item}
+            onUndo={onUndo}
+            onRetry={item.id === lastId && !busy ? onRetry : undefined}
+            onSuggest={item.id === suggestId ? suggest : undefined}
+            onLink={onLink}
+          />
         ))}
         {confirm && (
           <div className="cm-chat__card cm-chat__card--ask" role="alertdialog" aria-label="확인" data-testid="chat-confirm">
@@ -267,18 +421,47 @@ export function ChatPanel({
           </Button>
         </div>
       )}
-      <div className="cm-chat__composer">
+      <div
+        ref={composerRef}
+        className="cm-chat__composer"
+        data-dropping={dropping || undefined}
+        onDragOver={onDragOver}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={onDrop}
+      >
+        {images && <Thumbs images={images.items} onRemove={images.onRemove} disabled={busy} />}
+        {images?.error && (
+          <div className="cm-chat__image-error" role="alert" data-testid="chat-image-error">
+            {images.error}
+          </div>
+        )}
         <Textarea
           value={draft}
           rows={3}
           maxLength={maxLength}
-          placeholder="질문을 입력하세요 (Enter 보내기, Shift+Enter 줄바꿈)"
+          placeholder={`질문을 입력하세요 (Enter 보내기, Shift+Enter 줄바꿈)${images ? `\n그림은 붙여넣거나 끌어 놓으세요 (${images.max}장까지)` : ""}`}
           aria-label="질문 입력"
           onChange={setDraft}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
           data-testid="chat-input"
         />
         <div className="cm-chat__bar">
+          {thinking && (
+            <button
+              type="button"
+              className="cm-chat__toggle"
+              aria-pressed={thinking.value}
+              title={THINKING_TIP}
+              disabled={busy}
+              onClick={() => thinking.onChange(!thinking.value)}
+              data-testid="chat-thinking"
+            >
+              생각
+            </button>
+          )}
           <span className="cm-chat__muted">{draft.length > maxLength * 0.9 ? `${maxLength - draft.length}자 남음` : ""}</span>
           <Button variant="primary" onClick={trySend} disabled={busy || !draft.trim()} data-testid="chat-send">
             보내기
