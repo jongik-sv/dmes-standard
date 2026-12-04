@@ -65,7 +65,7 @@ SOURCES = {
 # 스키마만 있고 데이터는 넣지 않는 표(보안·불필요 데이터). 파일은 헤더만 둔다.
 DATA_EXCLUDE = {
     "TB_MCM_SEC_USER_PWD", "TB_SEC_REVOKED_TOKEN", "TB_MCM_SEC_USER_HIS", "TB_MCM_SEC_USER_ROLL_HIS",
-    "TB_SEC_KEY_STORE", "TB_SEC_USER", "TB_SEC_LOGIN_LOG", "TB_SEC_AUDIT_LOG",
+    "TB_SEC_KEY_STORE", "TB_SEC_LOGIN_LOG", "TB_SEC_AUDIT_LOG",
 }
 # 값을 NULL 로 내보내는 칸(표.칸): KURE 벡터는 전체 크기 대부분이라 복원 뒤 다시 계산한다.
 NULLIFY = {"TB_MDM_TERM.EMBEDDING", "TB_MDM_TERM.EMBEDDING_MODEL"}

@@ -9,8 +9,12 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 
 /**
- * TB_SEC_USER 엔티티.
- * RBAC 엑셀 스키마 기준. 감사 컬럼은 CactusAuditEntity에서 상속.
+ * cactus 기본 사용자 엔티티(TB_SEC_USER). RBAC 엑셀 스키마 기준. 감사 컬럼은 CactusAuditEntity에서 상속.
+ *
+ * <p>실제로 읽는 표는 로그인을 켠 앱이 {@link SecUserRepository} 교체 구현으로 정한다. DMES 는 mcm 의
+ * {@code McmSecUserRepository}(@Primary)가 {@code TB_MCM_SEC_USER}·{@code TB_MCM_SEC_USER_PWD} 를 읽어 이 타입으로 돌려준다.
+ * 그래서 MCMAPUSER 에는 TB_SEC_USER 표가 없다(mcm-core Flyway mcmapuser V41 에서 폐기, 2026-12-04).
+ * 이 엔티티는 cactus 인증 계약(AuthService ↔ SecUserRepository)의 타입으로 남긴다.
  */
 @Entity
 @Table(name = "TB_SEC_USER")
