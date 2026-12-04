@@ -8,7 +8,7 @@ import { MantineProvider } from "@mantine/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageProvider, useMessage, type ShowMessageParams } from "../../src/components/message-provider";
 import { ErrorModal } from "../../src/layout/ErrorModal";
-import { createScreenMessageBus, screenMessages } from "../../src/screen-ops/message-bus";
+import { createScreenMessageBus, installNativeDialogBridge, screenMessages } from "../../src/screen-ops/message-bus";
 import { dmesTheme } from "../../src/ui-provider/theme";
 import { renderWithMantine, rerender } from "./mantine-test-utils";
 
@@ -257,5 +257,70 @@ describe("화면 부품이 버스에 글을 남긴다", () => {
     show({ message: "저장되었습니다.", alertType: "success", toast: true });
     expect(h.take()).toEqual([{ type: "success", text: "저장되었습니다.", at: expect.any(Number) }]);
     r.unmount();
+  });
+});
+
+describe("브라우저 기본 확인 창 잇기", () => {
+  const setup = () => {
+    const confirm = vi.fn(() => false);
+    const alert = vi.fn();
+    const win = { confirm, alert } as unknown as Window;
+    const uninstall = installNativeDialogBridge(win);
+    stops.push(uninstall);
+    return { win, confirm, alert };
+  };
+
+  it("native_confirm_answered_when_armed", () => {
+    const { win, confirm } = setup();
+    const h = listen(screenMessages, { confirm: true });
+    expect(win.confirm("저장하시겠습니까?")).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(h.take()).toEqual([{ type: "confirm", text: "저장하시겠습니까?", at: expect.any(Number), answered: "yes" }]);
+  });
+
+  it("native_confirm_falls_through_when_not_armed", () => {
+    const { win, confirm } = setup();
+    listen(screenMessages, { confirm: false });
+    expect(win.confirm("저장하시겠습니까?")).toBe(false);
+    expect(confirm).toHaveBeenCalledWith("저장하시겠습니까?");
+  });
+
+  it("native_second_confirm_not_answered", () => {
+    const { win, confirm } = setup();
+    listen(screenMessages, { confirm: true });
+    expect(win.confirm("첫째")).toBe(true);
+    expect(win.confirm("둘째")).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("native_alert_noted", () => {
+    const { win, alert } = setup();
+    const h = listen(screenMessages);
+    win.alert("저장되었습니다.");
+    expect(h.take()).toEqual([{ type: "info", text: "저장되었습니다.", at: expect.any(Number) }]);
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("native_alert_shown_when_nobody_listens_or_invalid", () => {
+    const { win, alert } = setup();
+    win.alert("혼자");
+    listen(screenMessages, { stillValid: () => false });
+    win.alert("탭이 바뀜");
+    expect(alert).toHaveBeenCalledTimes(2);
+  });
+
+  it("install_twice_once", () => {
+    const confirm = vi.fn(() => false);
+    const win = { confirm, alert: vi.fn() } as unknown as Window;
+    const u1 = installNativeDialogBridge(win);
+    const u2 = installNativeDialogBridge(win);
+    stops.push(u1, u2);
+    const h = listen(screenMessages, { confirm: true });
+    expect(win.confirm("x")).toBe(true);
+    expect(h.take()).toHaveLength(1);
+    u1();
+    expect(win.confirm("y")).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    u2();
   });
 });

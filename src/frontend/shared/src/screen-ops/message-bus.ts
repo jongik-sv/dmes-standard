@@ -25,6 +25,8 @@ export interface ScreenMessageBus {
   note(msg: { type: ScreenMessageType; text: string; answer?: () => void }): boolean;
   /** press 하나가 듣는다. confirm: 확인받은 단추면 true — 그때만 첫 확인 창 하나에 답한다. stillValid 가 false 면 답하지 않는다. */
   listen(opts: { confirm: boolean; until: number; stillValid: () => boolean }): ScreenMessageListener;
+  /** 지금 글을 읽는 유효한 듣기가 있나(10초 안, stillValid). 브라우저 alert 를 창 없이 넘겨도 되는지 본다. */
+  hasReader(): boolean;
 }
 
 interface Listening {
@@ -62,6 +64,10 @@ export function createScreenMessageBus(): ScreenMessageBus {
       setTimeout(answer, 0);
       return true;
     },
+    hasReader() {
+      const at = Date.now();
+      return [...listening].some((l) => at <= l.until && isValid(l));
+    },
     listen({ confirm, until, stillValid }) {
       const l: Listening = { canAnswer: confirm, until, stillValid, messages: [] };
       listening.add(l);
@@ -86,3 +92,37 @@ const cache = globalThis as unknown as GlobalCache;
 
 /** 앱 전체에 하나. tsup entry 가 나뉘어도 하나가 되게 globalThis 에 둔다. */
 export const screenMessages: ScreenMessageBus = cache[GLOBAL_KEY] ?? (cache[GLOBAL_KEY] = createScreenMessageBus());
+
+const BRIDGE_KEY = "__dkOasisNativeDialogBridge__";
+
+/**
+ * 브라우저 기본 창(window.confirm·alert)도 버스에 잇는다. 화면 코드는 바꾸지 않는다.
+ * confirm: 버스가 답했으면 창 없이 바로 true. 아니면 원래 confirm.
+ * alert: 글은 늘 버스에 남긴다. 읽는 듣기가 있으면 창 없이 넘기고, 없으면 원래 alert.
+ * 한 번만 설치된다. 돌려주는 함수로 되돌린다.
+ */
+export function installNativeDialogBridge(win: Window | undefined = typeof window === "undefined" ? undefined : window): () => void {
+  if (!win) return () => {};
+  const flagged = win as unknown as Record<string, unknown>;
+  if (flagged[BRIDGE_KEY]) return () => {};
+  const origConfirm = win.confirm;
+  const origAlert = win.alert;
+  win.confirm = function (message?: string) {
+    const text = String(message ?? "");
+    // 창은 지금 막아야 하므로 true 를 바로 돌려준다. 답 함수는 할 일이 없다.
+    if (screenMessages.note({ type: "confirm", text, answer: () => {} })) return true;
+    return origConfirm.call(win, message);
+  };
+  win.alert = function (message?: unknown) {
+    screenMessages.note({ type: "info", text: String(message ?? "") });
+    if (screenMessages.hasReader()) return;
+    origAlert.call(win, message);
+  };
+  const mine = { confirm: win.confirm, alert: win.alert };
+  flagged[BRIDGE_KEY] = true;
+  return () => {
+    if (win.confirm === mine.confirm) win.confirm = origConfirm;
+    if (win.alert === mine.alert) win.alert = origAlert;
+    delete flagged[BRIDGE_KEY];
+  };
+}
