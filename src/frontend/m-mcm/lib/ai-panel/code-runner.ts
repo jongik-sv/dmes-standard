@@ -88,6 +88,8 @@ const isNameColumn = (c: { key: string; label: string }) => {
   const label = c.label.replace(/\s*\*$/, "").trim();
   return /(^|_)(NM|NAME)$/i.test(c.key) || (/(명|이름)$/.test(label) && !/설명$/.test(label));
 };
+/** ID 같은 열 — 키가 「_ID」·「_CD」·「CODE」·「_NO」 로 끝나거나 제목에 「ID」·「코드」·「번호」 가 든 열. */
+const isIdColumn = (c: { key: string; label: string }) => /(^|_)(ID|CD|CODE|NO)$/i.test(c.key) || /ID|코드|번호/.test(c.label);
 /** 다시 불러오거나 되돌리기만 하는 단추 이름 — 확인 카드에 고치지 않은 열린 건을 싣지 않는다(13h H3b). */
 const RELOAD_LABEL = /^(조회|검색|새로고침|취소|초기화)$/;
 /** 단추 이름이 틀렸거나 여럿이라 못 고른 오류(findButton) — 이름을 고쳐 다시 누를 수 있다. */
@@ -95,7 +97,7 @@ const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니�
 
 /**
  * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
- * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 이름 열이 있으면 「이름 (첫 글 값)」.
+ * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다(숫자뿐인 순서 값은 건너뛴다). 이름 열이 있으면 「이름 · ID」.
  * 그 밖에는 행 키 그대로.
  */
 export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
@@ -106,6 +108,7 @@ export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): s
   let numeric = "";
   let first = "";
   let named = "";
+  let id = "";
   for (const c of g.columns) {
     if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
     const v = cardValue(r[c.key], c.options);
@@ -116,9 +119,11 @@ export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): s
     }
     first ||= v;
     if (!named && isNameColumn(c)) named = v;
+    else if (!id && (c.key === g.rowKey || isIdColumn(c))) id = v;
   }
-  // 이름 열(MENU_NM·「메뉴명」)이 있으면 이름을 앞에 두고 첫 글 값(ID)을 괄호로 붙인다 — 이름만으로는 겹칠 수 있다(13h H3a).
-  if (named) return first && first !== named ? `${named} (${first})` : named;
+  // 이름 열(MENU_NM·「메뉴명」)이 있으면 「이름 · ID」 — 이름만으로는 겹칠 수 있다. ID 는 키 열·ID 같은 열, 없으면 첫 글 값(13h H3a, 고침 1회 #6).
+  const tag = id || (first !== named ? first : "");
+  if (named) return tag ? `${named} · ${tag}` : named;
   return first || numeric || key;
 }
 

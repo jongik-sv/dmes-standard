@@ -1195,7 +1195,7 @@ describe("단추 누르기", () => {
         limited: false,
       }));
       await runScreenCode("x", h.deps);
-      expect(confirmText(h)).toBe("메뉴 관리 › [저장]\n- 목록 「메뉴 목록」 바뀐 행 2개\n· 캐시 관리 (cacheMng) 순서: 00000020 → 00000010\n· 샘플 (sampleMng) 순서: 00000070 → 00000015\n· 샘플 (sampleMng) 상위 폴더: csa → dma");
+      expect(confirmText(h)).toBe("메뉴 관리 › [저장]\n- 목록 「메뉴 목록」 바뀐 행 2개\n· 캐시 관리 · cacheMng 순서: 00000020 → 00000010\n· 샘플 · sampleMng 순서: 00000070 → 00000015\n· 샘플 · sampleMng 상위 폴더: csa → dma");
     });
 
     it("card_shows_deleted_only: 지움 표시만 있는 목록도 싣는다", async () => {
@@ -1247,7 +1247,7 @@ describe("단추 누르기", () => {
         limited: false,
       });
       await runScreenCode("x", h.deps);
-      expect(confirmText(h)).toBe("사용자 권한 일괄 등록 › [저장]\n- 목록 「권한 복사 받을 대상자」 추가 2행 · 삭제 1행\n· 김철수 (U0003) (추가)\n· 이영희 (U0004) (추가)\n· 박민수 (U0005) (삭제)");
+      expect(confirmText(h)).toBe("사용자 권한 일괄 등록 › [저장]\n- 목록 「권한 복사 받을 대상자」 추가 2행 · 삭제 1행\n· 김철수 · U0003 (추가)\n· 이영희 · U0004 (추가)\n· 박민수 · U0005 (삭제)");
     });
 
     it("dialog_save_card_lists_dialog_grid: 창 안 [저장] 카드는 그 창 목록(place = 창 제목)의 고친 칸만 싣는다 — 뒤 화면 목록은 싣지 않는다(13f-C #16)", async () => {
@@ -1315,7 +1315,7 @@ describe("단추 누르기", () => {
       const cols = [{ key: "USER_ID", label: "사용자ID", editable: false }, { key: "USER_NM", label: "사용자명", editable: false }];
       const describe: ScreenDescription = { ...shuttle, grids: [grid("from", "전체 사용자", { rowKey: "__rowId", columns: cols })] };
       const { text } = await card({ from: [{ __rowId: "uf-3-U0003", USER_ID: "U0003", USER_NM: "김철수", __checked: true }, { __rowId: "uf-4-U0004", USER_ID: "", USER_NM: "이영희", __checked: true }] }, undefined, describe);
-      expect(text).toBe("컬럼 사전 › [선택 사용자를 대상자로 넣기]\n- 체크된 행 (전체 사용자) 2개: 김철수 (U0003), 이영희");
+      expect(text).toBe("컬럼 사전 › [선택 사용자를 대상자로 넣기]\n- 체크된 행 (전체 사용자) 2개: 김철수 · U0003, 이영희");
     });
 
     it("card_checked_unreadable: 행을 읽지 못한 목록은 빼지 않고 알린다", async () => {
@@ -1975,13 +1975,16 @@ describe("rowName", () => {
     expect(rowName(grid, { __key: "T001", TERM_ID: "T001", TERM_NM: "시험로" })).toBe("T001");
     expect(rowName(grid, { __key: "r-3", TERM_ID: "", TERM_NM: "새 용어" })).toBe("새 용어");
   });
-  it("name_column_first: 이름 열(_NM·「…명」)이 있으면 「이름 (ID)」 로 부른다. 「설명」 은 이름 열이 아니다(13h H3a)", () => {
+  it("name_column_first: 이름 열(_NM·「…명」)이 있으면 「이름 · ID」 로 부른다. 「설명」 은 이름 열이 아니다(13h H3a)", () => {
     const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "ID", label: "메뉴 ID", editable: false }, { key: "DESC", label: "메뉴설명", editable: false }, { key: "MENU_NM", label: "메뉴명 *", editable: false }]);
-    expect(rowName(grid, { __rowId: "r-1", SEQ: "00000010", ID: "cacheMng", DESC: "캐시를 비운다", MENU_NM: "캐시 관리" })).toBe("캐시 관리 (cacheMng)");
+    expect(rowName(grid, { __rowId: "r-1", SEQ: "00000010", ID: "cacheMng", DESC: "캐시를 비운다", MENU_NM: "캐시 관리" })).toBe("캐시 관리 · cacheMng");
     // 이름 칸이 비었으면 앞의 글 값.
     expect(rowName(grid, { __rowId: "r-1", SEQ: "00000010", ID: "cacheMng", DESC: "캐시를 비운다", MENU_NM: "" })).toBe("cacheMng");
+    // ID 같은 열(…_ID·코드·번호)을 첫 글 열보다 먼저 쓴다(13h 고침 1회 #6).
+    const idLater = g([{ key: "DEPT", label: "부서", editable: false }, { key: "USER_NM", label: "이름", editable: false }, { key: "USER_ID", label: "사용자 ID", editable: false }]);
+    expect(rowName(idLater, { __rowId: "r-1", DEPT: "품질팀", USER_NM: "시험 사용자", USER_ID: "U02" })).toBe("시험 사용자 · U02");
     const byLabel = g([{ key: "CODE", label: "코드", editable: false }, { key: "X1", label: "사용자명", editable: false }]);
-    expect(rowName(byLabel, { __rowId: "r-1", CODE: "U01", X1: "시험 사용자" })).toBe("시험 사용자 (U01)");
+    expect(rowName(byLabel, { __rowId: "r-1", CODE: "U01", X1: "시험 사용자" })).toBe("시험 사용자 · U01");
   });
   it("text_wins_over_number: 글 열이 있으면 숫자 값보다 글을 쓴다", () => {
     const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "ID", label: "메뉴 ID", editable: false }]);
