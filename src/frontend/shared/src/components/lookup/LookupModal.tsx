@@ -6,6 +6,7 @@ import { Modal } from "../modal";
 import { Button } from "../form";
 import { AgDataGrid, GRID_HEADER_HEIGHT, Pagination, type GridColumn, type GridPersonalizeOptions } from "../grid";
 import { useScreenControl } from "../../screen-ops/useScreenControl";
+import { SCREEN_TOOL_AREA } from "../../screen-ops/auto-form";
 
 export interface LookupRow {
   code: string;
@@ -332,7 +333,9 @@ export function LookupModal({
         }
       `}</style>
       <div style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: 420 }}>
+        {/* 검색 줄은 저장할 건이 아니라 도구 입력이다 — 채워도 「저장 안 한 값」 으로 세지 않는다(AI 도구 폼). */}
         <div
+          {...SCREEN_TOOL_AREA}
           style={{
             display: "flex",
             flexWrap: "wrap",

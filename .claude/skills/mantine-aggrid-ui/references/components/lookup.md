@@ -117,6 +117,7 @@ LookupIconButton: `onClick`(필수), `disabled`(`false`), `ariaLabel`(`"상세 �
 - 팝업 footer 는 취소 → 확인이다(내장). [Modal](modal.md) 표준의 "실행 문구는 동작 그대로"와 달리 "확인"으로 고정돼 있어 문구를 바꿀 수 없다.
 - AI 도우미([screen-ops](screen-ops.md)): 팝업 목록이 창 제목 자리(`place`)로 오른다. AI 는 행 누르기(`openRow`) 뒤 [확인] 을 눌러 고른다. [확인] 은 `onSelect` 로 값만 돌려주므로 확인 카드 없이 누른다(`aiPress="direct"` 내장). 그래서 `onSelect` 에서 저장하지 않는다. 다른 창 위에 겹쳐 떠도(퇴직 처리 → 받을 사람 검색) 맨 위 팝업의 목록·단추만 쓴다. 검색어 칸(칸 이름 「검색어」)과 `filters` 칸(칸 이름 = `label`, select 는 선택지 포함)이 팝업 입력 폼으로 올라, AI 가 검색어를 넣고 [조회] 를 바로 눌러 첫 쪽에 없는 행도 찾는다.
 - onSelect 은 화면 상태만 바꾼다. 저장하면 [확인] 이 카드 없이 저장된다.
+- 검색 줄은 `SCREEN_TOOL_AREA`(도구 폼)로 감싼다 — AI 가 검색어를 채워도 「저장 안 한 값」·● 표시로 세지 않는다.
 
 ## 흔한 실수
 

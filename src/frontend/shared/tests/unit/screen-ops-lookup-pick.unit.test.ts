@@ -153,11 +153,16 @@ describe("찾기 창에서 고르기", () => {
       ["구분", true, ["전체", "설비"]],
       ["검색어", true, undefined],
     ]);
+    // 검색 칸은 저장할 건이 아니라 도구 입력이다 — 도구 폼이고, 채워도 「고친 폼」 이 아니다.
+    expect(form).toMatchObject({ toolbar: true });
     const s = session();
     s.fillCell(form!.gridId, form!.key, "검색어", "설비");
     let c!: ReturnType<typeof s.commit>;
     await act(async () => void (c = s.commit()));
     expect(c.skipped).toEqual([]);
+    await settle(50);
+    expect(s.touched()).toBe(false);
+    expect(session().describe()?.forms.find((f) => f.title === "부서 검색")?.edited).toBeUndefined();
     const search = session().findButton("조회");
     expect(search.kind).toBe("direct");
     await during(() => session().pressButton(search, { confirmed: false, stillValid: () => true }));

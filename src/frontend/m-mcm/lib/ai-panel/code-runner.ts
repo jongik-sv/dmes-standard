@@ -231,8 +231,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       return { ok: false, skipped: 0 };
     }
-    const { applied, skipped } = session.commit();
-    deps.turn.filled = ask ? 0 : deps.turn.filled + applied.length;
+    const { applied: all, skipped } = session.commit();
+    deps.turn.filled = ask ? 0 : deps.turn.filled + all.length;
+    if (all.length > 0) deps.onChanges?.(all);
+    // 도구 폼(찾기 창 검색 줄 등) 칸은 저장할 값이 아니다 — 「저장 안 됨」·● 표시·조회 확인 되살리기에 넣지 않는다.
+    const described = session.describe()?.forms ?? [];
+    const toolIds = new Set(described.filter((f) => f.toolbar).map((f) => f.gridId));
+    const applied = all.filter((c) => !toolIds.has(c.gridId));
     if (applied.length > 0) {
       const tab = deps.targetId();
       // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
@@ -243,10 +248,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         for (const c of applied) marks.add(`${c.gridId}|${c.rowKey}|${c.column}`);
         deps.aiFilled.set(tab, marks);
       }
-      deps.onChanges?.(applied);
+    }
+    if (all.length > applied.length) note.push(`도구 칸 ${all.length - applied.length}개를 채웠습니다(검색 등, 저장할 값 아님).`);
+    if (applied.length === 0 && all.length > 0) {
+      if (skipped.length > 0) {
+        const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
+        note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
+      }
+      return { ok: true, skipped: skipped.length };
     }
     // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
-    const formIds = new Set((session.describe()?.forms ?? []).map((f) => f.gridId));
+    const formIds = new Set(described.map((f) => f.gridId));
     const cells: UnsavedCells = { form: 0, grids: new Map() };
     for (const c of applied) {
       if (formIds.has(c.gridId)) cells.form += 1;

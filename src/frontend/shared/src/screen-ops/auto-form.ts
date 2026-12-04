@@ -341,6 +341,11 @@ export function createControlSet(): ScreenControlSet {
   };
 
   const fieldsOf = (box: HTMLElement): Found[] => (box.isConnected ? nameControls(collect().get(box) ?? []) : []);
+  /** 칸이 모두 목록 머리줄·도구 자리 안에 있는 자리(도구 폼). */
+  const toolOnly = (box: HTMLElement): boolean => {
+    const list = fieldsOf(box);
+    return list.length > 0 && list.every((f) => f.el.closest(`${LIST_HEAD}, ${TOOL_AREA}`) !== null);
+  };
   const recordOf = (box: HTMLElement): string => {
     const n = generations.get(box) ?? 1;
     return n === 1 ? "입력" : `입력#${n}`;
@@ -407,13 +412,11 @@ export function createControlSet(): ScreenControlSet {
         canNew: () => false,
         startNew: () => {},
         dialog: () => box.matches(DIALOG),
-        touched: () => box.isConnected && touched.has(box),
+        // 도구 폼(검색 줄 등)은 저장할 건이 아니다 — 채워도 고친 폼으로 세지 않는다.
+        touched: () => box.isConnected && touched.has(box) && !toolOnly(box),
         markClean: () => void touched.delete(box),
         box: () => box,
-        toolbar: () => {
-          const list = fieldsOf(box);
-          return list.length > 0 && list.every((f) => f.el.closest(`${LIST_HEAD}, ${TOOL_AREA}`) !== null);
-        },
+        toolbar: () => toolOnly(box),
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
         fieldType: (column) => find(column)?.handle.type() ?? "text",
       },

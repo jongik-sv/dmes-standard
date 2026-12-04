@@ -198,6 +198,26 @@ describe("runScreenCode", () => {
     expect([...(h.deps.aiFilled?.get("t1") ?? [])]).toEqual(["form|입력|이메일"]);
   });
 
+  it("toolbar_fill_not_unsaved: 찾기 창 검색어(도구 폼)를 채운 것은 「저장 안 됨」·● 표시·확인 되살리기에 넣지 않는다(13f-C 수정 2회차 3)", async () => {
+    const picker = {
+      conditions: [], canSearch: false, grids: [], searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+      forms: [{ gridId: "main", key: "입력", title: "부서 검색", canNew: false, toolbar: true, fields: [{ key: "검색어", label: "검색어", editable: true, value: "", type: "text" }] }],
+    } as unknown as ScreenDescription;
+    const script: Script = async (call) => {
+      await call("fillCell", ["main", "입력", "검색어", "설비"]);
+      await call("rows", ["modal-pick"]);
+      await call("openRow", ["modal-pick", "D99"]);
+    };
+    const h = harness(script, { describe: picker });
+    h.deps.turn.editedConfirmed.add("t1");
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(r.content).not.toContain("저장 안 됨");
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.deps.aiFilled?.get("t1") ?? new Set()).toEqual(new Set());
+    expect(h.deps.turn.editedConfirmed.has("t1")).toBe(true);
+  });
+
   it("outcome_done: 한 일을 결과의 done 에 한 줄로 싣는다. 실패해도 그 앞에 한 일은 싣는다", async () => {
     const ok = harness(async (call) => {
       await call("sort", ["main", [{ column: "a", dir: "desc" }]]);
