@@ -313,7 +313,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return screen ? JSON.parse(screen) : "조회 조건이나 목록이 없는 화면입니다.";
       }
       case "setCond": {
+        // 조건을 바꾸면 상세를 다시 불러오는 화면이 있다(코드 편집의 마루 코드·버전) — 조회처럼 묻는다.
         await askEdited();
+        await askTouched();
         const out = await session.setCond(args[0]);
         condCount += Object.keys(args[0] as object).length;
         return out;

@@ -563,6 +563,16 @@ describe("단추 누르기", () => {
     expect((await runScreenCode("x", ok.deps)).content).not.toContain("저장 알림 없음");
   });
 
+  it("set_cond_asks_touched: 조건 넣기도 폼에 고친 값이 남았으면 묻는다 — 조건이 상세를 다시 불러오는 화면(13c 검토 V3)", async () => {
+    const h = harness(async (call) => call("setCond", [{ maru: "CHK_CD1" }]), { touched: true });
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledWith("입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?", expect.anything());
+    const no = harness(async (call) => call("setCond", [{ maru: "CHK_CD1" }]), { touched: true, confirm: false });
+    const r = await runScreenCode("x", no.deps);
+    expect(no.session.setCond).not.toHaveBeenCalled();
+    expect(r.content).toContain("사용자 거절");
+  });
+
   it("header_press_skips_list_tools_and_empty_auto_forms: 머리 단추도 목록 머리 도구 칸과 값 없는 자동 폼은 싣지 않는다(#17·#35)", async () => {
     const menu: ScreenDescription = {
       ...detail,
