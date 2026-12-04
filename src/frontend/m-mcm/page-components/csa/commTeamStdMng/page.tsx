@@ -12,12 +12,13 @@ import { canDoButton, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
 import { SCREEN_ID } from "./api";
 import { HrTab } from "./HrTab";
 import { MemberTab } from "./MemberTab";
-import { candidateGroups, teamMemberCount } from "./model";
+import { candidateGroups, changeCardLines, teamMemberCount } from "./model";
 import { SaveModal } from "./SaveModal";
 import { StdPanel } from "./StdPanel";
 import { TEAM_STD_CSS, TEAM_STD_STYLE_HREF } from "./styles";
 import { TeamList } from "./TeamList";
 import { TeamSearchBar, type TeamSearchBarHandle } from "./TeamSearchBar";
+import { useChangeCard } from "./useChangeCard";
 import type { TeamSummaryRow } from "./types";
 import { EMPTY_FILTERS, openUserScreen, useTeamStd, type BottomTab, type TeamFilters } from "./useTeamStd";
 import { localDate } from "../commPermBench/draft";
@@ -47,6 +48,9 @@ export default function CommTeamStdMngPage() {
     [members, groups, change],
   );
   const fillCandidates = useCallback(() => candidates.forEach((c) => add(c.groupId)), [candidates, add]);
+  // AI 가 [저장] 을 누르기 전 확인 카드에 바뀌는 그룹과 전원 적용 안내를 싣는다.
+  const cardLines = useMemo(() => changeCardLines(st.pendingItems), [st.pendingItems]);
+  useChangeCard("teamStdChange", "저장 안 한 팀 표준 변경", cardLines);
 
   const reset = () => {
     searchBar.current?.set(EMPTY_FILTERS);

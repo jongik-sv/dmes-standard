@@ -3,6 +3,7 @@ import {
   addGroup,
   candidateGroups,
   canExecuteSave,
+  changeCardLines,
   changeText,
   daysLeft,
   errorText,
@@ -77,6 +78,27 @@ describe("저장 창", () => {
 
   it("변경 글은 뺌 다음 넣음", () => {
     expect(changeText({ add: ["a"], del: ["b"] }, (g) => g.toUpperCase())).toBe("− B, + A");
+  });
+});
+
+describe("AI 확인 카드에 싣는 변경(#35)", () => {
+  const item = { deptCd: "D7", deptNm: "품질팀", changeText: "+ 물류 그룹", memberCnt: 4 };
+
+  it("저장 전 — 팀마다 바뀌는 그룹과 소속 수, 그리고 전원 바로 적용 안내", () => {
+    expect(changeCardLines([item])).toEqual([
+      { key: "D7", label: "품질팀 (D7)", value: "+ 물류 그룹 · 소속 4명" },
+      { key: "apply", label: "적용", value: "저장하면 소속(주 · 보조 · 이전) 전원 권한이 바로 바뀝니다" },
+    ]);
+  });
+
+  it("저장 창 — 늘어나고 줄어드는 사람 수와 잃는 사람 경고", () => {
+    const lines = changeCardLines([{ ...item, impact: { GAIN_USER_CNT: 1, LOSE_USER_CNT: 2, SCREEN_CNT: 3 } }]);
+    expect(lines[0].value).toBe("+ 물류 그룹 · 늘어나는 사람 1명 · 줄어드는 사람 2명");
+    expect(lines[1].value).toContain("잃는 사람");
+  });
+
+  it("변경이 없으면 줄이 없다", () => {
+    expect(changeCardLines([])).toEqual([]);
   });
 });
 
