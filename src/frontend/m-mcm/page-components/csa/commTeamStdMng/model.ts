@@ -203,7 +203,7 @@ export interface CardLine {
 }
 
 /**
- * AI 가 [저장]·[저장 실행] 을 누르기 전 확인 카드에 싣는 변경(#35). 팀마다 바뀌는 그룹, 끝에 전원 바로 적용 안내.
+ * AI 가 [저장]·[저장 실행] 을 누르기 전 확인 카드에 싣는 변경(#35). 맨 앞에 전원 바로 적용 안내, 이어서 팀마다 바뀌는 그룹.
  * 영향(impact)을 아직 모르면(저장 창 전) 소속 수를 싣는다.
  */
 export function changeCardLines(items: readonly (Pick<SaveItem, "deptCd" | "deptNm" | "changeText" | "memberCnt"> & { impact?: SaveImpactRow })[]): CardLine[] {
@@ -216,7 +216,8 @@ export function changeCardLines(items: readonly (Pick<SaveItem, "deptCd" | "dept
       : `${x.changeText} · 소속 ${x.memberCnt}명`,
   }));
   const impacts = items.flatMap((x) => (x.impact ? [{ impact: x.impact }] : []));
-  return [...lines, { key: "apply", label: "적용", value: saveWarningText(impacts) }];
+  // 적용 안내는 맨 앞 — 확인 카드가 12줄에서 자를 때 안내가 먼저 잘리면 안 된다.
+  return [{ key: "apply", label: "적용", value: saveWarningText(impacts) }, ...lines];
 }
 
 export const MEMO_MIN = 5;

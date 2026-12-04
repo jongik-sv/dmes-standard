@@ -14,6 +14,6 @@ const noop = () => {};
 export function useChangeCard(formId: string, title: string, lines: readonly CardLine[], dialog = false): void {
   const fields = useMemo(() => lines.map((l) => ({ key: l.key, label: l.label, readOnly: true })), [lines]);
   const values = useMemo(() => (lines.length > 0 ? Object.fromEntries(lines.map((l) => [l.key, l.value])) : null), [lines]);
-  // 끝 줄은 적용 안내라 팀 수에서 뺀다.
+  // 첫 줄은 적용 안내라 팀 수에서 뺀다.
   useFormScreenOps({ formId, title, fields, values, recordKey: `팀 ${Math.max(0, lines.length - 1)}곳`, dirty: false, dialog, onChange: noop });
 }
