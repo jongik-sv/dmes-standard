@@ -68,6 +68,7 @@ AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 
 
 `ErrorModal` 도 같다. 누르는 중 새 글이 오면 모달을 열지 않고 닫을 때까지 남는 오류 알림을 띄운 뒤 사람이 [확인] 을 누른 것처럼 `onClose` 를 부른다. 그래서 화면의 오류 상태가 비워져 누르기가 끝난 뒤 모달이 다시 뜨지 않는다.
 그래서 AI 가 누르고 결과를 듣는 동안에는 `ErrorModal` 의 `onClose` 와 `showMessage` 의 `callback` 이 사람의 클릭 없이 불릴 수 있다. 이 안에서 저장·삭제처럼 되돌릴 수 없는 일을 하지 않는다. 그런 일은 `alertType: "confirm"` 의 `onConfirm` 에 둔다.
+누르는 중이 아닐 때(AI 가 칸에 값을 넣다가 등) 뜬 `ErrorModal` 은 모달 그대로다. 그 [확인] 은 AI 단추 목록에 「바로」 로 올라, AI 가 창 글을 읽고 눌러 닫은 뒤 다음 일을 한다. 그래서 `onClose` 는 이때도 사람의 클릭 없이 불릴 수 있다.
 화면 코드는 바꿀 것이 없다. 확인은 `showMessage({ alertType: "confirm", onConfirm })` 로 띄운다. 자작 확인 창은 버스를 거치지 않아 AI 가 답하지 못한다.
 브라우저 기본 창은 `DmesUiProvider` 가 한 번 잇는다(`installNativeDialogBridge`). `window.confirm` 은 위 조건이 맞으면 창 없이 바로 `true` 를 돌려주고, 아니면 원래 창이 뜬다. `alert` 는 글을 버스에 남기고 원래 창도 늘 띄운다. "버리", "사라집", "잃" 같은 버리는 경고(`DISCARD_WARNING_PATTERN`)는 `showMessage` 확인 창이든 `window.confirm` 이든 AI 가 답하지 않고 사람이 정한다. 화면 코드는 바꾸지 않는다.
 

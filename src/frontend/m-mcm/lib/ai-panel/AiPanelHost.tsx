@@ -16,6 +16,7 @@ import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-stor
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
 import { downloadChat, pressedLine, type ChatItemMeta } from "./chat-export";
+import { blockedReason } from "./dialog-block";
 import { newTurnState, runScreenCode } from "./code-runner";
 import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
@@ -55,12 +56,6 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function todayText(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/** 업무 화면 위에 확인 창 같은 모달이 떠 있으면 만지지 않는다 — 사람도 그때는 화면을 만질 수 없다. */
-function blockedReason(dialogs = 0): string | null {
-  const open = [...document.querySelectorAll('[aria-modal="true"]')].filter((el) => el.getClientRects().length > 0).length;
-  return open > dialogs ? "화면에 대화 상자가 열려 있어 조작할 수 없습니다. 사용자에게 닫아 달라고 안내하세요." : null;
 }
 
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);

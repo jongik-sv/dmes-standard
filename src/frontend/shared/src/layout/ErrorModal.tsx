@@ -6,6 +6,7 @@ import { notifications } from "@mantine/notifications";
 import { Modal } from "../components/modal";
 import { CopyTextButton } from "../components/copy-text-button";
 import { screenMessages } from "../screen-ops/message-bus";
+import { useScreenActions } from "../screen-ops/useScreenActions";
 
 export interface ErrorModalProps {
   message: string | null;
@@ -19,6 +20,9 @@ export function ErrorModal({ message, onClose }: ErrorModalProps) {
   onCloseRef.current = onClose;
   // 새 오류 글이 뜰 때마다 AI 채팅창이 읽게 남긴다. 닫기 전 같은 글은 한 번만 남긴다(StrictMode 의 effect 두 번 대비).
   const noted = useRef<string | null>(null);
+  // [확인] 은 AI 단추 목록에 「바로」 로 올린다 — AI 가 값을 넣다 오류 창이 뜨면 글을 읽고 닫은 뒤 다음 일을 한다. 닫기만 하므로 확인 카드가 필요 없다.
+  const okRef = useRef<HTMLButtonElement>(null);
+  useScreenActions(() => okRef.current, [{ label: "확인", aiPress: "direct", source: "body", onClick: () => okRef.current?.click() }]);
   useEffect(() => {
     if (message === null) {
       noted.current = null;
@@ -41,7 +45,7 @@ export function ErrorModal({ message, onClose }: ErrorModalProps) {
       title="오류"
       footer={
         <>
-          <Button className="cm-btn cm-btn-primary" color="danger" autoFocus onClick={onClose}>
+          <Button ref={okRef} className="cm-btn cm-btn-primary" color="danger" autoFocus onClick={onClose}>
             확인
           </Button>
           {message && <CopyTextButton text={`오류\n${message}`} style={{ order: -1, marginRight: "auto" }} />}
