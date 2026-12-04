@@ -56,6 +56,7 @@ export default defineConfig((options) => ({
     tour: "src/components/tour/index.ts",
     widget: "src/widget/index.ts",
     "chat-panel": "src/components/chat-panel/index.ts",
+    "voice-input": "src/components/voice-input/index.ts",
     "code-sandbox": "src/code-sandbox/index.ts",
     "screen-ops": "src/screen-ops/index.ts",
     "screen-context": "src/screen-context/index.ts",

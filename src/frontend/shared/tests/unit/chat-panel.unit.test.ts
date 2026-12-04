@@ -298,6 +298,127 @@ describe("ChatPanel 생각·추천 질문·근거", () => {
   });
 });
 
+describe("ChatPanel 음성 입력", () => {
+  /** 가짜 음성 인식 — 마지막에 만든 것으로 결과·끝을 낸다. */
+  class FakeRecognition {
+    static last: FakeRecognition | null = null;
+    lang = "";
+    interimResults = false;
+    continuous = true;
+    maxAlternatives = 0;
+    onresult: ((e: unknown) => void) | null = null;
+    onerror: ((e: { error: string }) => void) | null = null;
+    onend: (() => void) | null = null;
+    onstart: (() => void) | null = null;
+    start = vi.fn();
+    stop = vi.fn();
+    abort = vi.fn();
+    constructor() {
+      FakeRecognition.last = this;
+    }
+    say(text: string, isFinal: boolean) {
+      act(() => this.onresult?.({ results: [Object.assign([{ transcript: text }], { isFinal })] }));
+    }
+  }
+  const rec = () => FakeRecognition.last!;
+  const mic = () => tid("chat-voice");
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+    FakeRecognition.last = null;
+  });
+  const support = () => Object.assign(window, { webkitSpeechRecognition: FakeRecognition });
+
+  it("음성 인식이 없거나 voiceInput={false} 면 단추가 없다", () => {
+    show(props());
+    expect(mic()).toBeNull();
+    r?.unmount();
+    r = null;
+    support();
+    show(props({ voiceInput: false }));
+    expect(mic()).toBeNull();
+  });
+
+  it("말하는 중 글은 쓴 글 뒤에 붙고, 확정 글은 남고, 보내지 않는다", () => {
+    support();
+    const p = props();
+    show(p);
+    type("안녕");
+    click(mic());
+    expect(rec().start).toHaveBeenCalledTimes(1);
+    expect(rec().lang).toBe("ko-KR");
+    rec().say("재고", false);
+    expect(input().value).toBe("안녕 재고");
+    rec().say("재고 조회", false);
+    expect(input().value).toBe("안녕 재고 조회");
+    rec().say("재고 조회해 줘", true);
+    act(() => rec().onend?.());
+    expect(input().value).toBe("안녕 재고 조회해 줘");
+    expect(p.onSend).not.toHaveBeenCalled();
+    // 확정 뒤 사람이 Enter 로 보낸다.
+    key({});
+    expect(p.onSend).toHaveBeenCalledWith("안녕 재고 조회해 줘");
+  });
+
+  it("말하는 중 보내면 늦게 온 글로 입력 칸을 다시 채우지 않는다", () => {
+    support();
+    const p = props();
+    show(p);
+    click(mic());
+    rec().say("조회", false);
+    key({});
+    expect(p.onSend).toHaveBeenCalledWith("조회");
+    expect(rec().stop).toHaveBeenCalledTimes(1);
+    rec().say("조회해 줘", true);
+    expect(input().value).toBe("");
+  });
+
+  it("듣는 중에 사람이 글을 치면 듣기를 멈추고 친 글을 남긴다", () => {
+    support();
+    show(props());
+    type("안녕");
+    click(mic());
+    rec().say("재고", false);
+    expect(input().value).toBe("안녕 재고");
+    type("안녕 재고 목록");
+    expect(rec().stop).toHaveBeenCalledTimes(1);
+    rec().say("재고 조회해 줘", true);
+    act(() => rec().onend?.());
+    expect(input().value).toBe("안녕 재고 목록");
+  });
+
+  it("듣는 중에 한글 조합을 시작하거나 키를 누르면 듣기를 멈춘다", () => {
+    support();
+    show(props());
+    click(mic());
+    act(() => void input().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })));
+    expect(rec().stop).toHaveBeenCalledTimes(1);
+    act(() => rec().onend?.());
+    click(mic());
+    const second = rec();
+    act(() => void input().dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ㄱ", keyCode: 229 })));
+    expect(second.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("빈 칸에서 말하면 앞에 빈칸이 붙지 않고, 최대 글자 수에서 자른다", () => {
+    support();
+    show(props({ maxLength: 5 }));
+    click(mic());
+    rec().say("가나다라마바사", true);
+    expect(input().value).toBe("가나다라마");
+  });
+
+  it("오류는 입력 칸 위 한 줄로 보이고 다시 들으면 지운다", () => {
+    support();
+    show(props());
+    click(mic());
+    act(() => rec().onerror?.({ error: "not-allowed" }));
+    act(() => rec().onend?.());
+    expect(tid("chat-voice-error")?.textContent).toBe("마이크 권한이 없습니다. 브라우저 주소창의 마이크 권한을 허용하세요");
+    click(mic());
+    expect(tid("chat-voice-error")).toBeNull();
+  });
+});
+
 describe("parseChatText", () => {
   it("문단·목록·표·코드를 나눈다", () => {
     const b = parseChatText("요약 **12건**\n둘째 줄\n\n- 가\n- `나`\n1. 하나\n\n| 이름 | 값 |\n|---|---:|\n| a | 1 |\n\n```js\nx<1\n```\n끝");
