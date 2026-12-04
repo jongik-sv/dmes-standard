@@ -49,6 +49,15 @@ describe("ChatPanel — 대화 상자가 열려 있을 때", () => {
     expect(document.activeElement).toBe(input());
   });
 
+  it("채팅 입력 칸의 Esc 는 대화 상자를 닫지 않는다 — 창 안의 Esc 는 그대로 닫는다(fix1 Z7)", async () => {
+    const { onModalClose } = await showWithModal();
+    const esc = (el: Element) => act(() => void el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    esc(input());
+    expect(onModalClose).not.toHaveBeenCalled();
+    esc(tid("modal-input"));
+    expect(onModalClose).toHaveBeenCalledTimes(1);
+  });
+
   it("대화 목록을 휠로 굴릴 수 있다(스크롤 잠금이 막지 않는다)", async () => {
     await showWithModal({ items: [{ id: "i1", kind: "assistant", text: "사유를 알려 주세요" }] });
     const list = document.querySelector(".cm-chat__list") as HTMLElement;

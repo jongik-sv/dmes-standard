@@ -221,6 +221,8 @@ function useEscapeCompat(open: boolean, stackId: string, onClose?: () => void) {
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // 옆 칸 AI 채팅창(.cm-chat)에서 누른 Esc 는 창의 것이 아니다 — 대화 상자가 열린 채 채팅창에서 답한다(13e W1).
+      if ((event.target as Element | null)?.closest?.(".cm-chat")) return;
       event.preventDefault();
       // 닫기는 Mantine(closeOnEscape)에 맡기지 않고 여기서 한다: Mantine 은 리스너가 돌 때의 최신 closeOnEscape 를 읽어서,
       // 위 모달이 먼저 닫혀 React 가 갱신되면 아래 모달도 같은 Esc 로 닫힌다. 이벤트 시작 때 맨 위였던 모달만 닫는다.

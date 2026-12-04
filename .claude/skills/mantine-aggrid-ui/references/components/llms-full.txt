@@ -4083,6 +4083,7 @@ export function ItemList({ columns, search }: {
 - 쓴다: 등록 폼·적용/선택 팝업·행 편집 팝업. 안의 목록은 `AgDataGrid`, 입력은 상세 폼 표 규칙을 따른다.
 - 쓰지 않는다: 메시지·확인·오류 알림 → [message](message.md) 의 `showMessage`. 코드·명 선택 팝업 → [lookup](lookup.md).
 - 포털 오른쪽 옆 칸(`PortalShell` `sidePanel`, AI 도우미)이 보이면 창은 그 폭만큼 비켜 놓인다(`--portal-side-panel-width`). 창이 열려 있는 동안 옆 칸은 덮개 위에 올라와 사람이 쓸 수 있다. 덮개는 화면 전체 그대로다(`portal-shell.css`).
+- AI 채팅창(`.cm-chat`) 안에서 누른 Esc 는 창을 닫지 않는다. 창 안에서 누른 Esc 만 맨 위 창을 닫는다.
 
 ## 표준 사용
 
