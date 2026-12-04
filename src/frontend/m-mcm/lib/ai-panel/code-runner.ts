@@ -238,8 +238,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       return { ok: false, skipped: 0 };
     }
-    const { applied, skipped } = session.commit();
-    deps.turn.filled = ask ? 0 : deps.turn.filled + applied.length;
+    const { applied: all, skipped } = session.commit();
+    deps.turn.filled = ask ? 0 : deps.turn.filled + all.length;
+    if (all.length > 0) deps.onChanges?.(all);
+    // 도구 폼(찾기 창 검색 줄 등) 칸은 저장할 값이 아니다 — 「저장 안 됨」·● 표시·조회 확인 되살리기에 넣지 않는다.
+    const described = session.describe()?.forms ?? [];
+    const toolIds = new Set(described.filter((f) => f.toolbar).map((f) => f.gridId));
+    const applied = all.filter((c) => !toolIds.has(c.gridId));
     if (applied.length > 0) {
       const tab = deps.targetId();
       // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
@@ -250,10 +255,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         for (const c of applied) marks.add(`${c.gridId}|${c.rowKey}|${c.column}`);
         deps.aiFilled.set(tab, marks);
       }
-      deps.onChanges?.(applied);
+    }
+    if (all.length > applied.length) note.push(`도구 칸 ${all.length - applied.length}개를 채웠습니다(검색 등, 저장할 값 아님).`);
+    if (applied.length === 0 && all.length > 0) {
+      if (skipped.length > 0) {
+        const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
+        note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
+      }
+      return { ok: true, skipped: skipped.length };
     }
     // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
-    const formIds = new Set((session.describe()?.forms ?? []).map((f) => f.gridId));
+    const formIds = new Set(described.map((f) => f.gridId));
     const cells: UnsavedCells = { form: 0, grids: new Map() };
     for (const c of applied) {
       if (formIds.has(c.gridId)) cells.form += 1;
@@ -279,7 +291,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const pressCard = async (b: ScreenAction, why: string): Promise<string> => {
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
-    const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
+    // 창 안 목록은 창 제목(place)이 단추 자리와 같아도 같은 자리다 — 창 안 [저장] 은 그 창 목록만 싣는다(13f-C).
+    const samePlace = <T extends { title: string; place?: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place || x.place === b.place) : []);
     const allForms = d?.forms ?? [];
     // 같은 자리 = 단추를 품은 패널·대화 상자의 폼(제목이 없어도), 그리고 제목이 같은 폼.
     const around = new Set(session.formsAround(b.el()));
@@ -418,9 +431,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return out;
       }
       case "openRow": {
-        await askTouched();
+        // 찾기 창 목록의 행 누르기는 그 창에서 고를 뿐 다른 건을 열지 않는다 — 묻지 않고 ● 표시도 둔다(13f-C).
+        // 같은 창에 고친 상세 폼(도구 폼 말고)이 있으면(목록+상세 창) 화면 목록처럼 묻는다.
+        const d = args[0] !== undefined && args[0] !== null && args[0] !== "" ? session.describe() : null;
+        const place = d?.grids.find((g) => g.gridId === String(args[0]))?.place;
+        const picking = !!place && !d!.forms.some((f) => !f.toolbar && f.edited && f.title === place);
+        if (!picking) await askTouched();
         const out = await session.openRow(args[0], args[1]);
-        forgetFilled();
+        if (!picking) forgetFilled();
         reshaped = true;
         return out;
       }

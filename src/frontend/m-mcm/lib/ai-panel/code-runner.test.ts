@@ -20,7 +20,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
   const session = {
     describe: vi.fn(() => over.describe ?? null),
     editedCount: () => edited,
-    gridChanges: vi.fn((): ScreenGridChanges | null => null),
+    gridChanges: vi.fn((_gridId?: unknown): ScreenGridChanges | null => null),
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
     rows: vi.fn(async (_gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }> => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
@@ -242,6 +242,69 @@ describe("runScreenCode", () => {
     const no = harness(script, { touched: true, confirm: false });
     expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
     expect(no.session.openRow).not.toHaveBeenCalled();
+  });
+
+  it("picker_open_row_keeps_form: 찾기 창 목록(place 있음)의 행 누르기는 묻지 않고 폼의 ● 표시도 지우지 않는다(13f-C 수정 2)", async () => {
+    const picker: ScreenDescription = {
+      conditions: [], canSearch: false, forms: [], searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+      grids: [{ gridId: "modal-pick", title: "", place: "부서 검색", rowKey: "code", rowCount: 2, columns: [], canFill: false, canReorder: false }],
+    };
+    const script: Script = async (call) => {
+      await call("openRow", ["modal-pick", "D10"]);
+      await call("press", ["확인"]);
+    };
+    const h = harness(script, { touched: true, describe: picker, buttons: [{ ...button("확인", "direct", "부서 검색"), source: "body" }] });
+    h.deps.aiFilled?.set("t1", new Set(["form|입력|이메일"]));
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.openRow).toHaveBeenCalledWith("modal-pick", "D10");
+    expect([...(h.deps.aiFilled?.get("t1") ?? [])]).toEqual(["form|입력|이메일"]);
+  });
+
+  it("dialog_detail_open_row_asks: 창 안 목록이라도 같은 창에 고친 상세 폼이 있으면(목록+상세 창) 다른 행을 열기 전에 묻는다(13f-C 수정 2회차 4)", async () => {
+    const both = (edited: boolean) =>
+      ({
+        conditions: [], canSearch: false, searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+        grids: [{ gridId: "modal-user", title: "", place: "사용자 관리", rowKey: "id", rowCount: 2, columns: [], canFill: false, canReorder: false }],
+        forms: [
+          { gridId: "dialog", key: "입력", title: "사용자 관리", canNew: false, ...(edited ? { edited: true } : {}), fields: [] },
+          { gridId: "tool", key: "입력", title: "사용자 관리", canNew: false, toolbar: true, edited: true, fields: [] },
+        ],
+      }) as unknown as ScreenDescription;
+    const script: Script = async (call) => {
+      await call("openRow", ["modal-user", "2"]);
+    };
+    const asked = harness(script, { touched: true, describe: both(true) });
+    asked.deps.aiFilled?.set("t1", new Set(["dialog|입력|이름"]));
+    expect((await runScreenCode("x", asked.deps)).error).toBe(false);
+    expect(asked.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(asked.deps.aiFilled?.has("t1")).toBe(false);
+    // 고친 것이 도구 폼(검색 줄)뿐이면 묻지 않는다.
+    const quiet = harness(script, { touched: true, describe: both(false) });
+    quiet.deps.aiFilled?.set("t1", new Set(["dialog|입력|이름"]));
+    expect((await runScreenCode("x", quiet.deps)).error).toBe(false);
+    expect(quiet.deps.confirm).not.toHaveBeenCalled();
+    expect(quiet.deps.aiFilled?.has("t1")).toBe(true);
+  });
+
+  it("toolbar_fill_not_unsaved: 찾기 창 검색어(도구 폼)를 채운 것은 「저장 안 됨」·● 표시·확인 되살리기에 넣지 않는다(13f-C 수정 2회차 3)", async () => {
+    const picker = {
+      conditions: [], canSearch: false, grids: [], searchMenu: [], newButtons: [], buttons: [], limited: false, trees: [],
+      forms: [{ gridId: "main", key: "입력", title: "부서 검색", canNew: false, toolbar: true, fields: [{ key: "검색어", label: "검색어", editable: true, value: "", type: "text" }] }],
+    } as unknown as ScreenDescription;
+    const script: Script = async (call) => {
+      await call("fillCell", ["main", "입력", "검색어", "설비"]);
+      await call("rows", ["modal-pick"]);
+      await call("openRow", ["modal-pick", "D99"]);
+    };
+    const h = harness(script, { describe: picker });
+    h.deps.turn.editedConfirmed.add("t1");
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(r.content).not.toContain("저장 안 됨");
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.deps.aiFilled?.get("t1") ?? new Set()).toEqual(new Set());
+    expect(h.deps.turn.editedConfirmed.has("t1")).toBe(true);
   });
 
   it("outcome_done: 한 일을 결과의 done 에 한 줄로 싣는다. 실패해도 그 앞에 한 일은 싣는다", async () => {
@@ -803,6 +866,28 @@ describe("단추 누르기", () => {
       });
       await runScreenCode("x", h.deps);
       expect(confirmText(h)).toBe("사용자 권한 일괄 등록 › [저장]\n- 목록 「권한 복사 받을 대상자」 추가 2행 · 삭제 1행\n· U0003 (추가)\n· U0004 (추가)\n· U0005 (삭제)");
+    });
+
+    it("dialog_save_card_lists_dialog_grid: 창 안 [저장] 카드는 그 창 목록(place = 창 제목)의 고친 칸만 싣는다 — 뒤 화면 목록은 싣지 않는다(13f-C #16)", async () => {
+      const cols = [{ key: "MENU_NM", label: "메뉴명", editable: true }];
+      const twoGrids: ScreenDescription = {
+        ...list,
+        grids: [
+          { gridId: "main", title: "메뉴 목록", rowKey: "id", rowCount: 2, columns: cols, canFill: false, canReorder: false },
+          { gridId: "modal-menuField", title: "메뉴 필드 목록", place: "메뉴 필드 관리", rowKey: "rid", rowCount: 3, columns: cols, canFill: true, canReorder: false },
+        ],
+      };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: twoGrids, buttons: [{ ...button("저장", "confirm", "메뉴 필드 관리"), source: "body" }] });
+      h.deps.screenTitle = () => "메뉴 관리";
+      h.deps.aiFilled?.set("t1", new Set(["modal-menuField|tmp-1|MENU_NM"]));
+      h.session.gridChanges.mockImplementation((id: unknown) => (id === "main" ? changes({ updated: 1, cellRows: 1 }) : changes({ inserted: 1, cellRows: 1 })));
+      h.session.rows.mockImplementation(async (id: unknown) => ({
+        rows: id === "main" ? [{ id: "1", MENU_NM: "생산", __edited: ["MENU_NM"] }] : [{ __key: "tmp-1", rid: "", MENU_NM: "품질", __status: "inserted", __edited: ["MENU_NM"] }],
+        hidden: 0,
+        limited: false,
+      }));
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("메뉴 관리 › 메뉴 필드 관리 › [저장]\n- 목록 「메뉴 필드 목록」 추가 1행\n· 품질 메뉴명: 품질 ●");
     });
 
     it("변경 수를 셀 수 없는 목록은 고친 칸이 있는 행만 센다", async () => {

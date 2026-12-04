@@ -96,7 +96,47 @@ export function isVisible(el: HTMLElement): boolean {
   return typeof el.checkVisibility === "function" ? el.checkVisibility({ visibilityProperty: true }) : true;
 }
 
-const visibleDialogs = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+/**
+ * 대화 상자를 처음 본 순번(열린 순서). openDialogs 가 부를 때마다 새로 보인 창에 다음 순번을 매기고, 안 보이게 된 창은 지운다.
+ * AI 는 단추를 누르거나 화면을 읽을 때마다 이것을 부르므로 「앞 조작 뒤 새로 뜬 창」 이 위로 간다. 한꺼번에 새로 뜬 창끼리는 문서 순서다.
+ * shared 는 진입마다 따로 묶여(목록·색인 번들 등) 여러 벌 실리므로 globalThis 에 둔다(modal-stack 과 같은 이유).
+ */
+interface DialogSeen {
+  at: Map<Element, number>;
+  seq: number;
+}
+const dialogSeen = (): DialogSeen => ((globalThis as typeof globalThis & { __dkOasisDialogSeen?: DialogSeen }).__dkOasisDialogSeen ??= { at: new Map(), seq: 0 });
+
+/** 창이 쌓인 높이 — 창을 품은 요소 가운데 가장 바깥의 z-index. 없으면 0(알림 창은 modal.css 로 10000). */
+function stackOf(el: HTMLElement): number {
+  let z = 0;
+  for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement) {
+    const v = Number.parseInt(getComputedStyle(at).zIndex, 10);
+    if (Number.isFinite(v)) z = v;
+  }
+  return z;
+}
+
+/**
+ * 보이는 대화 상자 — 아래에서 위 순서. z-index(바깥 요소) → 처음 본 순서 → 문서 순서로 정한다.
+ * Mantine 은 닫힌 창의 뿌리도 그려 두므로 문서 순서만으로는 나중에 뜬 알림 창이 화면 창 아래로 셀 수 있다.
+ */
+export function openDialogs(): HTMLElement[] {
+  if (typeof document === "undefined") return [];
+  const list = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+  const seen = dialogSeen();
+  const next = new Map<Element, number>();
+  for (const d of list) next.set(d, seen.at.get(d) ?? (seen.seq += 1));
+  seen.at = next;
+  const key = new Map(list.map((d, at) => [d, { z: stackOf(d), seq: next.get(d)!, at }]));
+  return list.sort((a, b) => {
+    const x = key.get(a)!;
+    const y = key.get(b)!;
+    return x.z - y.z || x.seq - y.seq || x.at - y.at;
+  });
+}
+
+const visibleDialogs = openDialogs;
 
 /** 입력이 놓인 자리 — 대화 상자, 그리드 패널, 내용 패널. 없으면 화면 전체. */
 function containerOf(el: HTMLElement): HTMLElement {
@@ -245,6 +285,22 @@ export function inPlace(el: HTMLElement): boolean {
   return el.closest(CONTAINER) !== null;
 }
 
+/**
+ * 요소를 품은 대화 상자가 지금 열린 창 가운데 몇 번째인가(1부터). 대화 상자 밖이면 0.
+ * 이 수만큼의 창은 열려 있어도 그 요소를 만질 수 있다 — 맨 위 창의 요소면 열린 창 모두.
+ * 겹쳐 뜬 창은 몸통 밑에 나란히 붙으므로 품은 창 수(DOM 안 겹침)가 아니라 열린 순서로 센다.
+ */
+export function dialogLayer(el: Element | null | undefined): number {
+  const box = el?.closest<HTMLElement>(DIALOG);
+  return box ? visibleDialogs().indexOf(box) + 1 : 0;
+}
+
+/** 요소를 품은 대화 상자의 제목(이름이 없으면 「대화 상자」). 대화 상자 밖이면 "". */
+export function dialogTitle(el: Element | null | undefined): string {
+  const box = el?.closest<HTMLElement>(DIALOG);
+  return box ? boxTitle(box) : "";
+}
+
 /** 요소가 놓인 가장 안쪽 자리(대화 상자·그리드 패널·내용 패널). 자리 밖이면 null. */
 export function placeBox(el: HTMLElement): HTMLElement | null {
   return el.closest<HTMLElement>(CONTAINER);
@@ -290,6 +346,11 @@ export function createControlSet(): ScreenControlSet {
   };
 
   const fieldsOf = (box: HTMLElement): Found[] => (box.isConnected ? nameControls(collect().get(box) ?? []) : []);
+  /** 칸이 모두 목록 머리줄·도구 자리 안에 있는 자리(도구 폼). */
+  const toolOnly = (box: HTMLElement): boolean => {
+    const list = fieldsOf(box);
+    return list.length > 0 && list.every((f) => f.el.closest(`${LIST_HEAD}, ${TOOL_AREA}`) !== null);
+  };
   const recordOf = (box: HTMLElement): string => {
     const n = generations.get(box) ?? 1;
     return n === 1 ? "입력" : `입력#${n}`;
@@ -356,13 +417,11 @@ export function createControlSet(): ScreenControlSet {
         canNew: () => false,
         startNew: () => {},
         dialog: () => box.matches(DIALOG),
-        touched: () => box.isConnected && touched.has(box),
+        // 도구 폼(검색 줄 등)은 저장할 건이 아니다 — 채워도 고친 폼으로 세지 않는다.
+        touched: () => box.isConnected && touched.has(box) && !toolOnly(box),
         markClean: () => void touched.delete(box),
         box: () => box,
-        toolbar: () => {
-          const list = fieldsOf(box);
-          return list.length > 0 && list.every((f) => f.el.closest(`${LIST_HEAD}, ${TOOL_AREA}`) !== null);
-        },
+        toolbar: () => toolOnly(box),
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
         fieldType: (column) => find(column)?.handle.type() ?? "text",
       },
@@ -408,7 +467,9 @@ export function createControlSet(): ScreenControlSet {
       if (controls.size === 0) return [];
       const boxes = [...collect().entries()].filter(([, list]) => nameControls(list).length > 0).map(([box]) => box);
       boxes.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-      const dialogs = boxes.filter((b) => b.matches(DIALOG));
+      // 대화 상자가 열려 있으면 가장 위에 쌓인 창의 폼만(열린 순서·z-index, 문서 순서가 아니다).
+      const stack = visibleDialogs();
+      const dialogs = boxes.filter((b) => b.matches(DIALOG)).sort((a, b) => stack.indexOf(a) - stack.indexOf(b));
       return (dialogs.length > 0 ? dialogs.slice(-1) : boxes).map((box) => {
         let h = handles.get(box);
         if (!h) handles.set(box, (h = build(box)));

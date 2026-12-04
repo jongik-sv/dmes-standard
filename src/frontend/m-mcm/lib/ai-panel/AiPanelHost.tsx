@@ -135,7 +135,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const describe = (): string | null => {
     const t = tabOf(targetRef.current?.id);
     if (!t) return null;
-    const session = createScreenSession(() => screenOpsStore.get(t.id));
+    // 코드 실행과 같은 막힘 규칙 — 모달이 떠 있으면 뒤 화면 목록은 canFill false, 단추는 맨 위 창의 것만 싣는다(13f-C).
+    const session = createScreenSession(() => screenOpsStore.get(t.id), { blocked: blockedReason });
     const d = session.describe();
     return d ? screenText(d, t, todayText(), session.editedCount()) : null;
   };

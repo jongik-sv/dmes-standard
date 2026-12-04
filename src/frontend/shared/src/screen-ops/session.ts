@@ -1,4 +1,4 @@
-import { inPlace, isVisible, placeBox, placeTitle } from "./auto-form";
+import { dialogLayer, inPlace, isVisible, openDialogs, placeBox, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -172,16 +172,24 @@ export interface ScreenSession {
 export interface ScreenSessionDeps {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
-  /** 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. `dialogs` 는 열려 있어도 되는 대화 상자 수. */
-  blocked?: (dialogs: number) => string | null;
+  /**
+   * 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. `dialogs` 는 열려 있어도 되는 대화 상자 수.
+   * `topPressable` 이 false 면 맨 위 창에 도우미가 누를 단추가 없다(알림 창 [확인] 은 탭 밖) — 사용자에게 창을 닫아 달라고 안내한다.
+   */
+  blocked?: (dialogs: number, opts?: { topPressable: boolean }) => string | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isThenable = (v: unknown): v is PromiseLike<unknown> => isRecord(v) && typeof v.then === "function";
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** 단추를 감싼 대화 상자 수 — 그 대화 상자는 열려 있어도 단추를 누를 수 있다. */
+/**
+ * 단추를 누를 때 열려 있어도 되는 대화 상자 수. 단추를 품은 창이 열린 창 가운데 몇 번째인가다 — 겹쳐 뜬 창(퇴직 처리 위 받을 사람 검색)은
+ * 몸통 밑에 나란히 붙어 서로 품지 않으므로 열린 순서로 센다. 품은 창이 보이지 않으면(닫히는 중 등) 품은 창 수로 센다.
+ */
 function dialogsAround(el: HTMLElement | null): number {
+  const layer = dialogLayer(el);
+  if (layer > 0) return layer;
   let n = 0;
   for (let at = el?.closest(DIALOG) ?? null; at; at = at.parentElement?.closest(DIALOG) ?? null) n += 1;
   return n;
@@ -190,7 +198,7 @@ function dialogsAround(el: HTMLElement | null): number {
 /** 맨 위에 열린 대화 상자의 제목(이름이 없으면 「대화 상자」). 열린 것이 없으면 null. */
 function topDialogTitle(): string | null {
   if (typeof document === "undefined") return null;
-  const open = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+  const open = openDialogs();
   const top = open[open.length - 1];
   return top ? placeTitle(top) || "대화 상자" : null;
 }
@@ -275,7 +283,18 @@ function optionHint(f: ScreenField): string {
  * 화면 하나를 조작한다. `getEntry` 가 지금 등록된 것을 준다(화면이 닫히면 null).
  * 던지는 오류 문구는 AI 가 읽고 고칠 수 있게 쓸 수 있는 값을 함께 알린다.
  */
-export function createScreenSession(getEntry: () => ScreenEntry | null, deps: ScreenSessionDeps = {}): ScreenSession {
+export function createScreenSession(getEntry: () => ScreenEntry | null, given: ScreenSessionDeps = {}): ScreenSession {
+  /** 맨 위 대화 상자 안의 단추(누를 수 있는 것). 열린 창이 없으면 null. */
+  const topActions = (): ScreenAction[] | null => {
+    const top = openDialogs().at(-1);
+    if (!top) return null;
+    return (getEntry()?.actions ?? []).filter((a) => a.kind !== "never" && top.contains(a.el()));
+  };
+  // 막힘 글마다 맨 위 창에 누를 단추가 있는지 알린다 — 부르는 곳은 그대로 deps.blocked 를 쓴다.
+  const deps: ScreenSessionDeps = {
+    ...given,
+    blocked: given.blocked && ((n) => given.blocked!(n, { topPressable: (topActions() ?? [null]).length > 0 })),
+  };
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? (() => Date.now());
   let reserved: { gridId: string; grid: ScreenGridHandle; rowKey: string; column: string; value: unknown }[] = [];
@@ -293,12 +312,12 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     if (why) throw new Error(why);
   };
 
-  /** 값을 넣을 때 열려 있어도 되는 대화 상자 수. */
-  const layersOf = (g: ScreenGridHandle | undefined): number => g?.form?.layers?.() ?? (g?.form?.dialog() ? 1 : 0);
+  /** 값을 넣을 때 열려 있어도 되는 대화 상자 수. 대화 상자 안 목록은 그 창까지(목록의 layers). */
+  const layersOf = (g: ScreenGridHandle | undefined): number => g?.form?.layers?.() ?? g?.layers?.() ?? (g?.form?.dialog() ? 1 : 0);
 
-  /** 막고 있는 대화 상자가 있는가 — 안에 입력 폼이 있는 맨 위 대화 상자는 막는 것으로 보지 않는다. */
+  /** 막고 있는 대화 상자가 있는가 — 안에 입력 폼이나 목록이 있는 맨 위 대화 상자는 막는 것으로 보지 않는다. */
   const asking = (): string | null => {
-    const layers = Math.max(0, ...[...(getEntry()?.grids.values() ?? [])].filter((g) => g.form && g.form.recordKey() !== null).map(layersOf));
+    const layers = Math.max(0, ...[...(getEntry()?.grids.values() ?? [])].filter((g) => !g.form || g.form.recordKey() !== null).map(layersOf));
     return deps.blocked?.(layers) ?? null;
   };
 
@@ -349,17 +368,33 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     return [String(id), g];
   };
 
+  /**
+   * 목록을 만질 수 있는가 — 그 목록을 품은 대화 상자 말고 다른 대화 상자가 열려 있으면 던진다.
+   * 창이 열린 동안 뒤 화면 목록은 막히고 창 안 목록은 된다. 목록을 못 고르면(여럿·없음) gridOf 의 글을 그대로 던진다.
+   */
+  const gridGuard = (gridId: unknown) => {
+    const [, g] = gridOf(gridId);
+    const why = deps.blocked?.(layersOf(g));
+    if (why) throw new Error(why);
+  };
+
   /** 놓을 수 있는 트리가 있을 때만 `dropTo` 를 싣는다. */
   const dropToOf = (g: ScreenGridHandle): { dropTo?: string[] } => {
     const list = g.dropRows ? (g.dropTo?.() ?? []) : [];
     return list.length > 0 ? { dropTo: list } : {};
   };
 
+  /** 대화 상자 안 목록이면 그 창 제목을 `place` 로 싣는다. */
+  const placeOf = (g: ScreenGridHandle): { place?: string } => {
+    const place = g.place?.() ?? "";
+    return place ? { place } : {};
+  };
+
   /** 정렬·열 이동 — 화면을 만질 수 있는지 보고, 안 되는 까닭과 쓸 수 있는 열을 알린다. */
   const arrange = async (gridId: unknown, run: (g: ScreenGridHandle) => ScreenArrangeResult | undefined): Promise<ScreenArrangement> => {
-    guard();
+    gridGuard(gridId);
     if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 목록을 바꿀 수 없습니다.");
-    guard();
+    gridGuard(gridId);
     const [, g] = gridOf(gridId);
     const r = run(g) ?? { ok: false, reason: "이 목록은 정렬과 열 순서를 바꿀 수 없습니다." };
     const columns = g.columns();
@@ -441,14 +476,23 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
   const reachable = (a: ScreenAction): boolean => !deps.blocked?.(dialogsAround(a.el()));
 
   /**
-   * 목록에 보일 단추. 대화 상자가 열려 있으면 그 안의 단추만 — 뒤에 가린 단추는 사람도 누를 수 없다.
-   * 누를 수 있는 단추가 하나도 없으면(안에 단추 없는 창 등) 그대로 두고, 누를 때 막힘을 알린다.
+   * 목록에 보일 단추. 대화 상자가 열려 있으면 맨 위 창 안의 단추만 — 뒤에 가린 단추는 사람도 누를 수 없다.
+   * 맨 위 창에 단추가 없으면(알림 창 등) 비운다 — describe 의 blockedBy 가 창을 닫아 달라고 안내한다.
+   * 창 막힘이 아닌데 누를 단추가 없으면 그대로 두고, 누를 때 막힘을 알린다.
    */
   const shownOf = (all: readonly ScreenAction[]): ScreenAction[] => {
     const open = all.filter(reachable);
+    if (open.length === 0 && openDialogs().length > 0 && deps.blocked?.(0)) return [];
     return open.length > 0 ? open : [...all];
   };
   const shownActions = (): ScreenAction[] => shownOf((entry().actions ?? []).filter((a) => a.kind !== "never"));
+
+  /** 맨 위 창에 누를 단추가 없어 막혔으면 그 글(사용자에게 창을 닫아 달라는 안내). */
+  const blockedByOf = (): { blockedBy?: string } => {
+    const mine = topActions();
+    const why = mine && mine.length === 0 ? deps.blocked?.(0) : null;
+    return why ? { blockedBy: why } : {};
+  };
 
   /** 지금 그 단추가 막혀 있는가. 사라졌으면 막힘이 아니다(대화 상자가 닫힘 등). */
   const disabledNow = (id: string): boolean => getEntry()?.actions?.find((a) => a.id === id)?.disabled ?? false;
@@ -475,6 +519,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     // 대화 상자가 열려 있으면 그 안의 단추를 고른다 — 대화 상자를 연 단추와 이름이 같아도 안의 것이다.
     // shown 이 all 보다 작으면 대화 상자 안 단추뿐이다(같은 목록에서 골라 같은 객체다).
     const shown = shownOf(all);
+    // 맨 위 창에 누를 단추가 없으면(알림 창 등) 사용자에게 그 창을 닫아 달라는 안내로 막는다(13f-C).
+    const stuck = shown.length === 0 ? blockedByOf().blockedBy : undefined;
+    if (stuck) throw new Error(stuck);
     if (found.length > 0 && !found.some((a) => shown.includes(a))) {
       const names = [...new Set(shown.map(fullName))].slice(0, 10).map((x) => `「${x}」`).join(", ");
       throw new Error(`단추 「${wanted}」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: ${names}. 대화 상자 일을 마치거나 닫은 뒤 누르세요.`);
@@ -519,38 +566,50 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       return {
         conditions: [...fieldMap().values()].map((x) => x.field),
         canSearch: e.searches.some((s) => s.canSearch()),
-        grids: listsOf(e.grids).map(([gridId, g]) => ({
-          gridId,
-          title: g.title(),
-          rowKey: g.rowKey,
-          rowCount: g.rowCount(),
-          columns: g.columns(),
-          canFill: g.acceptsValues(),
-          canReorder: !!g.moveRows,
-          checkable: g.checkRows ? true : undefined,
-          checkedHidden: g.checkedHidden?.() || undefined,
-          menu: g.menu && { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() },
-          ...dropToOf(g),
-        })),
+        grids: listsOf(e.grids).map(([gridId, g]) => {
+          // 창이 열린 동안 뒤 화면 목록은 읽기만 된다 — 값 넣기·체크·순서·설정 메뉴·놓기를 내세우지 않는다(막힘과 같게).
+          const open = !deps.blocked?.(layersOf(g));
+          return {
+            gridId,
+            title: g.title(),
+            ...placeOf(g),
+            rowKey: g.rowKey,
+            rowCount: g.rowCount(),
+            columns: g.columns(),
+            canFill: open && g.acceptsValues(),
+            canReorder: open && !!g.moveRows,
+            checkable: open && g.checkRows ? true : undefined,
+            checkedHidden: g.checkedHidden?.() || undefined,
+            menu: open && g.menu ? { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() } : undefined,
+            ...(open ? dropToOf(g) : {}),
+          };
+        }),
         forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
           if (!g.form) return [];
           const key = g.form.recordKey();
           const { fieldType } = g.form;
+          // 창이 열린 동안 뒤 폼(또는 알림 아래 창의 폼)은 목록처럼 읽기만 — 칸 editable false, required 없음, 새로 쓰기 없음.
+          const open = !deps.blocked?.(layersOf(g));
           return [
             {
               gridId,
               title: g.title(),
               key,
-              canNew: g.form.canNew(),
+              canNew: open && g.form.canNew(),
               ...(g.editedCount() > 0 || g.form.touched?.() ? { edited: true } : {}),
               ...(g.form.toolbar?.() ? { toolbar: true } : {}),
-              fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) })),
+              fields: g.columns().map((c) => {
+                const { required, ...rest } = c;
+                const field = { ...rest, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) };
+                return open ? { ...field, ...(required === undefined ? {} : { required }) } : { ...field, editable: false };
+              }),
             },
           ];
         }),
         searchMenu: e.searches.map((s) => s.menu?.()?.items() ?? []).find((x) => x.length > 0) ?? [],
         newButtons: shownActions().filter((a) => a.startsNew && !a.disabled).map((a) => a.label),
         buttons: shownActions().flatMap((a) => describeButton(a) ?? []),
+        ...blockedByOf(),
         limited: e.limited,
         trees: [...(e.trees ?? new Map<string, ScreenTreeHandle>()).entries()].map(([treeId, t]) => {
           const shown = shownNodes(t.nodes());
@@ -698,9 +757,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       else if (isRecord(place) && typeof place.before === "string") to = { before: place.before };
       else if (isRecord(place) && typeof place.after === "string") to = { after: place.after };
       else throw new Error('자리는 "first", "last", {before: 행 키}, {after: 행 키} 가운데 하나로 적으세요.');
-      guard();
+      gridGuard(gridId);
       if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행 순서를 바꿀 수 없습니다.");
-      guard();
+      gridGuard(gridId);
       const [, g] = gridOf(gridId);
       const r = g.moveRows?.(list, to) ?? { ok: false, reason: "이 목록은 행 순서를 바꿀 수 없습니다." };
       if (!r.ok) throw new Error(r.reason);
@@ -734,9 +793,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     },
 
     async gridMenu(gridId, command, arg) {
-      guard();
+      gridGuard(gridId);
       if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 목록을 바꿀 수 없습니다.");
-      guard();
+      gridGuard(gridId);
       const [id, g] = gridOf(gridId);
       const r = g.menu ? await g.menu.run(String(command), arg) : ({ ok: false, reason: "설정 메뉴가 없는 목록입니다." } as const);
       if (!r.ok) throw new Error(r.reason);
@@ -814,10 +873,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     },
 
     async openRow(gridId, rowKey) {
-      guard();
+      gridGuard(gridId);
       if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 행을 열 수 없습니다. 먼저 열고 값을 넣으세요.");
       if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 열 수 없습니다.");
-      guard();
+      gridGuard(gridId);
       const [id, g] = gridOf(gridId);
       const before = stateOf(id);
       const r = g.openRow?.(String(rowKey)) ?? { ok: false, reason: "행을 눌러 여는 목록이 아닙니다." };
@@ -827,13 +886,13 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     },
 
     async checkRows(gridId, rowKeys, on, only) {
-      guard();
+      gridGuard(gridId);
       const list: unknown = typeof rowKeys === "string" || typeof rowKeys === "number" ? [rowKeys] : rowKeys;
       if (!Array.isArray(list) || list.length === 0 || !list.every((k) => typeof k === "string" || typeof k === "number")) throw new Error("체크할 행 키를 배열로 적으세요.");
       if (list.length > CHECK_ROWS_MAX) throw new Error(`한 번에 ${CHECK_ROWS_MAX}행까지 체크할 수 있습니다.`);
       if (typeof on !== "boolean") throw new Error("checkRows(gridId, [행 키], true 또는 false) 모양으로 부르세요.");
       if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 체크할 수 없습니다.");
-      guard();
+      gridGuard(gridId);
       const [, g] = gridOf(gridId);
       const r = g.checkRows?.(list.map(String), on, only === true) ?? { ok: false, reason: "체크 칸이 없는 목록입니다." };
       if (!r.ok) throw new Error(r.reason);
@@ -881,10 +940,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       if (new Set(keys).size !== keys.length) throw new Error("같은 행을 두 번 적었습니다.");
       if ((typeof nodeId !== "string" || nodeId === "") && typeof nodeId !== "number") throw new Error("놓을 트리 노드 id 를 글자로 적으세요.");
       if (treeId !== undefined && treeId !== null && (typeof treeId !== "string" || treeId === "")) throw new Error("treeId 는 화면 설명 dropTo 의 이름(글자)으로 적으세요.");
-      guard();
+      gridGuard(gridId);
       if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 행을 옮길 수 없습니다. 코드를 나누어 실행하세요.");
       if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 옮길 수 없습니다.");
-      guard();
+      gridGuard(gridId);
       const [, g] = gridOf(gridId);
       if (!g.dropRows) throw new Error("트리 폴더로 옮길 수 없는 목록입니다(화면 설명에 dropTo 가 있는 목록만 됩니다).");
       const r = await g.dropRows(keys, String(nodeId), typeof treeId === "string" ? treeId : undefined);
@@ -900,6 +959,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         const titles = grid.form ? [] : [...new Set([...entry().grids.values()].filter((g) => g.form).map((g) => g.title()))];
         return titles.length > 0 ? ` 값은 입력 폼 ${titles.map((t) => `「${t}」`).join("·")}에 넣으세요.` : "";
       };
+      // 창이 열린 동안 뒤 화면 목록·폼에는 넣지 않는다(commit 도 다시 본다) — 사람도 창 밖을 만질 수 없다.
+      const why = deps.blocked?.(layersOf(grid));
+      if (why) throw new Error(why);
       if (!grid.acceptsValues()) {
         const hint = toForm();
         throw new Error(hint ? `이 목록은 고칠 수 없습니다.${hint}` : "이 목록에는 값을 넣을 수 없습니다.");

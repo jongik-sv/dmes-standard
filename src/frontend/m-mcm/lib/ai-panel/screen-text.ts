@@ -56,10 +56,14 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
     canSearch: d.canSearch,
     searchMenu: d.searchMenu.length > 0 ? d.searchMenu : undefined,
     limited: d.limited || undefined,
+    // 맨 위 창에 누를 단추가 없어 막혔다 — 앞쪽에 둬 잘리지 않게 한다(이때 buttons 는 빈다).
+    blockedBy: d.blockedBy,
     editedCells: editedCount || undefined,
     grids: d.grids.map((g) => ({
       gridId: g.gridId,
       title: g.title || undefined,
+      // 창 안 목록이면 창 제목 — 그 창이 열린 동안만 오른다.
+      place: g.place,
       rowKey: g.rowKey,
       rowCount: g.rowCount,
       columns: g.columns.slice(0, COLUMNS_MAX).map((c) => ({

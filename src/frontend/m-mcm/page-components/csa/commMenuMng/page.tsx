@@ -49,6 +49,7 @@ import {
 } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { Modal } from "@dk-oasis/shared/modal";
+import { SCREEN_TOOL_AREA } from "@dk-oasis/shared/screen-ops";
 import { Tree, treeNodeIdAt, type TreeNode } from "@dk-oasis/shared/tree";
 import "@dk-oasis/shared/tree.css";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -1620,7 +1621,8 @@ export default function CommMenuMngPage() {
           }
         `}</style>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: 420 }}>
-          <div style={{ display: "flex", gap: 8 }}>
+          {/* 검색 줄은 도구 입력이다 — AI 가 채워도 저장 안 한 값으로 세지 않는다(LookupModal 과 같다). */}
+          <div {...SCREEN_TOOL_AREA} style={{ display: "flex", gap: 8 }}>
             <Input
               value={lovQuery}
               onChange={setLovQuery}
@@ -1656,6 +1658,7 @@ export default function CommMenuMngPage() {
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <Button onClick={() => setLovOpen(false)}>취소</Button>
+            {/* AI 도우미: 고른 OBJECT 를 상세 칸에 넣기만 한다(저장은 화면 [저장]) — 확인 카드 없이 누른다(행 누르기 → [확인]). */}
             <Button
               onClick={() => {
                 const found = lovRows.find((r, i) => `${r.OBJECT_ID ?? ""}-${i}` === lovSelectedKey);
@@ -1663,6 +1666,7 @@ export default function CommMenuMngPage() {
               }}
               disabled={!lovSelectedKey}
               variant="primary"
+              aiPress="direct"
             >
               확인
             </Button>
@@ -1749,6 +1753,8 @@ export default function CommMenuMngPage() {
                 ]}
                 data={fldRows.filter((r) => r.nativeeditor_status !== "deleted") as unknown as Record<string, unknown>[]}
                 rowKey="__rowId"
+                // AI 도우미가 저장 뒤 고친 칸 기록을 지우고(「저장했습니다」), 조회 중에는 행을 읽지 않게 한다.
+                loading={fldSaving || fldLoading}
                 highlightedRowKey={fldSelectedKey}
                 onRowClick={(row) => setFldSelectedKey(getFldRowKey(row as CommMenuMngFldRow & GridRow))}
                 onCellValueChanged={handleFldCellChange}

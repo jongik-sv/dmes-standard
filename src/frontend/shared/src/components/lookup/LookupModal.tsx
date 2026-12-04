@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import { NativeSelect, TextInput } from "@mantine/core";
 import { Modal } from "../modal";
 import { Button } from "../form";
 import { AgDataGrid, GRID_HEADER_HEIGHT, Pagination, type GridColumn, type GridPersonalizeOptions } from "../grid";
+import { useScreenControl } from "../../screen-ops/useScreenControl";
+import { SCREEN_TOOL_AREA } from "../../screen-ops/auto-form";
 
 export interface LookupRow {
   code: string;
@@ -61,7 +63,10 @@ export interface LookupModalProps {
   title: string;
   /** 키워드/필터/페이지/크기를 받아 {rows, totalElements} 를 반환. */
   fetchFn: LookupFetchFn;
-  /** 행 확정 시 호출. 호출 측이 코드/명을 화면에 반영. */
+  /**
+   * 행 확정 시 호출. 호출 측이 코드/명을 화면에 반영. 여기서 저장하지 않는다 — AI 도우미가 [확인] 을 확인 카드 없이 누른다.
+   * 고르자마자 저장해야 하면 LookupModal 을 쓰지 말고 화면 창에 저장 단추를 둔다.
+   */
   onSelect: (row: LookupRow) => void;
   /** 모달 닫기 (취소 / 백드롭 / ESC / 확인 후 자동닫힘 공통). */
   onClose: () => void;
@@ -97,6 +102,63 @@ const FIELD_LABEL_STYLE: CSSProperties = {
   color: "#64748b",
   letterSpacing: "0.02em",
 };
+
+/**
+ * 조회조건 칸 하나 — Mantine 입력을 그리고 AI 도우미가 값을 넣을 수 있게 올린다(칸 이름 = 라벨).
+ * select 는 바꾸면 바로 다시 조회하고, text 는 Enter 로 조회한다(사람과 같다).
+ */
+function LookupFilterControl({
+  filter: f,
+  value,
+  onChange,
+  onEnter,
+}: {
+  filter: LookupFilter;
+  value: string;
+  onChange: (key: string, value: string, autoSearch: boolean) => void;
+  onEnter: () => void;
+}) {
+  const isSelect = f.type === "select" || (!f.type && !!f.options);
+  const width = f.width ?? 130;
+  const ref = useRef<HTMLElement>(null);
+  useScreenControl({
+    el: () => ref.current,
+    type: isSelect ? "select" : "text",
+    value,
+    ownLabel: f.label,
+    hint: f.placeholder,
+    options: isSelect ? () => (f.options ?? []).map((o) => ({ value: o.value, label: o.label })) : undefined,
+    set: (text) => onChange(f.key, text, isSelect),
+  });
+  return (
+    <div style={FIELD_WRAP_STYLE}>
+      <span style={FIELD_LABEL_STYLE}>{f.label}</span>
+      {isSelect ? (
+        <NativeSelect
+          ref={ref as Ref<HTMLSelectElement>}
+          value={value}
+          onChange={(e) => onChange(f.key, e.target.value, true)}
+          data={(f.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
+          style={{ width }}
+        />
+      ) : (
+        <TextInput
+          ref={ref as Ref<HTMLInputElement>}
+          value={value}
+          placeholder={f.placeholder}
+          onChange={(e) => onChange(f.key, e.target.value, false)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
+          style={{ width }}
+        />
+      )}
+    </div>
+  );
+}
 
 function buildDefaultFilterValues(filters?: LookupFilter[]): Record<string, string> {
   const v: Record<string, string> = {};
@@ -217,6 +279,9 @@ export function LookupModal({
     runQuery(keyword, 0, pageSize, filterValues);
   }, [runQuery, keyword, pageSize, filterValues]);
 
+  // AI 도우미가 검색어를 넣고 [조회] 를 누를 수 있게 올린다(창이 열린 동안만 그려진다).
+  useScreenControl({ el: () => keywordInputRef.current, type: "text", value: keyword, ownLabel: "검색어", hint: placeholder, set: setKeyword });
+
   // 필터(드롭다운/텍스트) 값 변경 시 값 갱신. select 는 즉시 재조회해 UX 를 매끄럽게 한다.
   const handleFilterChange = useCallback(
     (key: string, value: string, autoSearch: boolean) => {
@@ -268,7 +333,9 @@ export function LookupModal({
         }
       `}</style>
       <div style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: 420 }}>
+        {/* 검색 줄은 저장할 건이 아니라 도구 입력이다 — 채워도 「저장 안 한 값」 으로 세지 않는다(AI 도구 폼). */}
         <div
+          {...SCREEN_TOOL_AREA}
           style={{
             display: "flex",
             flexWrap: "wrap",
@@ -280,36 +347,9 @@ export function LookupModal({
             borderRadius: 8,
           }}
         >
-          {(filters ?? []).map((f) => {
-            const isSelect = f.type === "select" || (!f.type && !!f.options);
-            const width = f.width ?? 130;
-            return (
-              <div key={f.key} style={FIELD_WRAP_STYLE}>
-                <span style={FIELD_LABEL_STYLE}>{f.label}</span>
-                {isSelect ? (
-                  <NativeSelect
-                    value={filterValues[f.key] ?? ""}
-                    onChange={(e) => handleFilterChange(f.key, e.target.value, true)}
-                    data={(f.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
-                    style={{ width }}
-                  />
-                ) : (
-                  <TextInput
-                    value={filterValues[f.key] ?? ""}
-                    placeholder={f.placeholder}
-                    onChange={(e) => handleFilterChange(f.key, e.target.value, false)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleSearch();
-                      }
-                    }}
-                    style={{ width }}
-                  />
-                )}
-              </div>
-            );
-          })}
+          {(filters ?? []).map((f) => (
+            <LookupFilterControl key={f.key} filter={f} value={filterValues[f.key] ?? ""} onChange={handleFilterChange} onEnter={handleSearch} />
+          ))}
           <div style={{ ...FIELD_WRAP_STYLE, flex: 1, minWidth: 200 }}>
             <span style={FIELD_LABEL_STYLE}>검색어</span>
             <TextInput
@@ -366,7 +406,8 @@ export function LookupModal({
         />
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button onClick={onClose}>취소</Button>
-          <Button onClick={handleConfirm} disabled={!selected} variant="primary">
+          {/* AI 도우미: [확인] 은 고른 행을 onSelect 로 돌려줄 뿐 저장하지 않는다 — 확인 카드 없이 누른다(행 누르기 → [확인]). */}
+          <Button onClick={handleConfirm} disabled={!selected} variant="primary" aiPress="direct">
             확인
           </Button>
         </div>

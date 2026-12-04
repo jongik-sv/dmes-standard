@@ -600,7 +600,7 @@ describe("AgDataGrid 등록", () => {
     expect(s.editedCount()).toBe(0);
   });
 
-  it("탭이 닫히면 내려가고 대화 상자 안은 올리지 않는다", async () => {
+  it("탭이 닫히면 내려가고 모달이 아닌 대화 상자(role=dialog, aria-modal 없음) 안은 올리지 않는다 — 모달 창 안은 screen-ops-dialog-grid 시험", async () => {
     await render(createElement(Grid));
     await render(null);
     expect(screenOpsStore.get("t1")).toBeNull();

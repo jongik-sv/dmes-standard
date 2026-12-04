@@ -84,6 +84,35 @@ describe("screenText 단추", () => {
   });
 });
 
+describe("screenText 막힘 안내", () => {
+  it("맨 위 창에 누를 단추가 없으면 blockedBy 를 단추 줄 앞에 싣는다(13f-C 수정 2회차 1)", () => {
+    const why = "화면에 대화 상자 「알림」가 열려 있어 그 창 밖은 조작할 수 없습니다. 사용자에게 「알림」 창을 닫아 달라고 안내하세요.";
+    const out = JSON.parse(screenText({ ...base, buttons: [], blockedBy: why }, { pageId: "p", title: "t" }, "2026-12-05", 0));
+    expect(out.blockedBy).toBe(why);
+    expect(JSON.parse(screenText(base, { pageId: "p", title: "t" }, "2026-12-05", 0)).blockedBy).toBeUndefined();
+  });
+});
+
+describe("screenText 창 안 목록", () => {
+  it("창 안 목록은 place(창 제목)를 싣고 화면 목록은 싣지 않는다. 창 뒤 목록은 editable 을 싣지 않는다(13f-C)", () => {
+    const cols = [{ key: "MENU_NM", label: "메뉴명", editable: true }];
+    const d: ScreenDescription = {
+      ...base,
+      grids: [
+        { gridId: "main", title: "메뉴 목록", rowKey: "id", rowCount: 2, columns: cols, canFill: false, canReorder: false },
+        { gridId: "modal-menuField", title: "메뉴 필드 목록", place: "메뉴 필드 관리", rowKey: "rid", rowCount: 3, columns: cols, canFill: true, canReorder: false },
+      ],
+    };
+    const out = JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-04", 0));
+    expect(out.grids.map((g: { gridId: string; place?: string; columns: { editable?: boolean }[] }) => [g.gridId, g.place, g.columns[0].editable])).toEqual([
+      ["main", undefined, undefined],
+      ["modal-menuField", "메뉴 필드 관리", true],
+    ]);
+    // 창 뒤 목록은 describe 가 능력을 내세우지 않으므로(canReorder false, checkable·dropTo 없음) 아무 능력도 싣지 않는다.
+    for (const k of ["canReorder", "checkable", "checkedHidden", "dropTo"]) expect(out.grids[0], k).not.toHaveProperty(k);
+  });
+});
+
 describe("screenText 그리드 능력", () => {
   const grid = { gridId: "main", title: "목록", rowKey: "id", rowCount: 2, columns: [], canFill: false, canReorder: false };
   it("grid_capabilities: 지시문이 가리키는 checkable·checkedHidden·canReorder·dropTo 를 참일 때만 싣는다(13f 수정 1)", () => {
