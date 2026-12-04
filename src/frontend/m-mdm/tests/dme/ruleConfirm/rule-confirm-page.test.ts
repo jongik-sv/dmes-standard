@@ -507,6 +507,13 @@ describe("RuleConfirmPage", () => {
     expect(confirmButton().disabled).toBe(false);
   });
 
+  it("희망 적용 시작 일시 칸은 이름(aria-label)이 있어 AI 가 찾아 채울 수 있다", async () => {
+    openMdmPage("dme/ruleConfirm", { maruRuleId: "QLTY_GRD_JDG", ver: "2" });
+    await render();
+    const input = byTestId("rc-apply-from") as HTMLInputElement;
+    expect(input.getAttribute("aria-label")).toBe("희망 적용 시작 일시");
+  });
+
   it("희망 적용 시작 일시는 입력 칸에 직접 칠 수 있다 — 24시간제·초가 그대로 실린다", async () => {
     openMdmPage("dme/ruleConfirm", { maruRuleId: "QLTY_GRD_JDG", ver: "2" });
     await render();
