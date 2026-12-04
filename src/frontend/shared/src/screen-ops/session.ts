@@ -10,6 +10,8 @@ import type {
   ScreenGridHandle,
   ScreenSearchHandle,
   ScreenSort,
+  ScreenTreeHandle,
+  ScreenTreeNode,
 } from "./types";
 import { isRealDate } from "./values";
 
@@ -29,6 +31,8 @@ const DIALOG_WAIT_MS = 3_000;
 const NO_CHANGE_MS = 1_500;
 /** 조회를 기다리는 한도. */
 const SEARCH_WAIT_MS = 15_000;
+/** 화면 설명에 싣는 트리 노드 수 상한. */
+const TREE_NODES_MAX = 200;
 /** 변화가 잦아들기를 기다리는 시간. */
 const QUIET_MS = 150;
 const STEP_MS = 25;
@@ -87,6 +91,12 @@ export interface ScreenSession {
   checkRows(gridId: unknown, rowKeys: unknown, on: unknown, only?: unknown): Promise<{ checked: string[]; hiddenChecked: number; limited?: true }>;
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
+  /** 트리의 모든 노드(접힌 노드 아래도 포함). */
+  tree(treeId: unknown): ScreenTreeNode[];
+  /** 트리 노드를 누른다. 바뀐 목록 건수와 폼의 행 키를 준다(openRow 와 같다). */
+  selectNode(treeId: unknown, id: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
+  /** 트리 노드를 펼치거나 접는다. 바뀐 펼친 노드 목록을 준다. */
+  expandNode(treeId: unknown, id: unknown, open: unknown): { expanded: string[] };
   /** 그리드 설정 메뉴의 일. 바뀐 상태를 준다. */
   gridMenu(gridId: unknown, command: unknown, arg?: unknown): Promise<ScreenGridMenuResult>;
   /** 조회 영역 설정 메뉴를 누른다. 창이나 확인 창은 사람이 답한다. */
@@ -109,6 +119,18 @@ export interface ScreenSessionDeps {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isThenable = (v: unknown): v is PromiseLike<unknown> => isRecord(v) && typeof v.then === "function";
+
+/** 뿌리와 펼친 노드의 자식 — 화면에 보이는 노드. 부모가 먼저 나온다. */
+function shownNodes(nodes: readonly ScreenTreeNode[]): ScreenTreeNode[] {
+  const open = new Set<string>();
+  const out: ScreenTreeNode[] = [];
+  for (const n of nodes) {
+    if (n.parentId !== null && !open.has(n.parentId)) continue;
+    out.push(n);
+    if (n.expanded) open.add(n.id);
+  }
+  return out;
+}
 
 /** 칸 값 비교 — 화면이 초안을 글자로 들고 있어도(1 과 "1", null 과 "") 같은 값으로 본다. */
 export function sameCellValue(a: unknown, b: unknown): boolean {
@@ -208,6 +230,25 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     return { columns: columns.map((c) => c.key), sort: columns.flatMap((c) => (c.sort ? [{ column: c.key, dir: c.sort }] : [])) };
   };
 
+  const treeOf = (id: unknown): [string, ScreenTreeHandle] => {
+    const trees = entry().trees ?? new Map<string, ScreenTreeHandle>();
+    if (trees.size === 0) throw new Error("이 화면에는 지금 트리가 없습니다.");
+    if (id === undefined || id === null || id === "") {
+      if (trees.size === 1) return [...trees.entries()][0];
+      throw new Error(`트리가 여러 개입니다. treeId 를 적으세요: ${[...trees.keys()].join(", ")}`);
+    }
+    const t = trees.get(String(id));
+    if (!t) throw new Error(`없는 treeId 입니다: ${String(id)}. 쓸 수 있는 값: ${[...trees.keys()].join(", ")}`);
+    return [String(id), t];
+  };
+
+  const nodeOf = (t: ScreenTreeHandle, id: unknown): ScreenTreeNode => {
+    if (typeof id !== "string" && typeof id !== "number") throw new Error("노드 id 를 글자로 적으세요.");
+    const node = t.nodes().find((n) => n.id === String(id));
+    if (!node) throw new Error(`트리에 없는 노드입니다: ${String(id)}. tree(treeId) 로 노드 id 를 확인하세요.`);
+    return node;
+  };
+
   /** 조건 키 → 그 칸을 가진 조회 영역. 앞 영역이 이긴다. */
   const fieldMap = (): Map<string, { area: ScreenSearchHandle; field: ScreenField }> => {
     const out = new Map<string, { area: ScreenSearchHandle; field: ScreenField }>();
@@ -292,6 +333,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           a.kind === "never" ? [] : [{ id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.row === undefined ? {} : { row: a.row }) }],
         ),
         limited: e.limited,
+        trees: [...(e.trees ?? new Map<string, ScreenTreeHandle>()).entries()].map(([treeId, t]) => {
+          const shown = shownNodes(t.nodes());
+          return { treeId, title: t.title(), nodes: shown.slice(0, TREE_NODES_MAX), more: Math.max(0, shown.length - TREE_NODES_MAX) };
+        }),
       };
     },
 
@@ -549,6 +594,32 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         .map((row) => String(row.__key ?? row[g.rowKey]));
       const hiddenChecked = g.checkedHidden?.() ?? 0;
       return { checked: checked.slice(0, CHECK_ROWS_MAX), hiddenChecked, ...(checked.length > CHECK_ROWS_MAX ? { limited: true as const } : {}) };
+    },
+
+    tree: (treeId) => treeOf(treeId)[1].nodes(),
+
+    async selectNode(treeId, id) {
+      guard();
+      if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 트리 노드를 고를 수 없습니다. 먼저 고르고 값을 넣으세요.");
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 트리 노드를 고를 수 없습니다.");
+      guard();
+      const [, t] = treeOf(treeId);
+      const node = nodeOf(t, id);
+      if (!t.select) throw new Error("노드를 골라 여는 트리가 아닙니다.");
+      const before = stateOf();
+      t.select(node.id);
+      await settle(before);
+      return places();
+    },
+
+    expandNode(treeId, id, open) {
+      guard();
+      if (typeof open !== "boolean") throw new Error("expandNode(treeId, 노드 id, true 또는 false) 로 부르세요. true 는 펼침, false 는 접음입니다.");
+      const [, t] = treeOf(treeId);
+      const node = nodeOf(t, id);
+      if (!node.hasChildren) throw new Error(`하위 노드가 없어 펼칠 수 없습니다: ${node.id}(${node.label})`);
+      if (!t.expand) throw new Error("펼침을 바꿀 수 없는 트리입니다.");
+      return { expanded: t.expand(node.id, open) };
     },
 
     fillCell(gridId, rowKey, column, value) {

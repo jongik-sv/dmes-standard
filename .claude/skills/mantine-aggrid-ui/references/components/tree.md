@@ -90,10 +90,26 @@ const [drop, setDrop] = useState<string | null>(null);
 | className | `string` | `""` | 루트에 덧붙일 클래스(`cm-tree` 는 항상 붙는다) |
 | dropTargetId | `string | number | null` | `null` | 끌어 놓기 대상으로 강조할 노드 id(파란 테두리) |
 | dropBlocked | `boolean` | `false` | `dropTargetId` 노드에 놓을 수 없음을 보인다(빨간 점선) |
+| treeId | `string` | `"main"` | AI 도우미가 부르는 트리 이름. 한 화면에 트리가 여럿이면 준다. 겹치면 등록소가 `#2` 를 붙인다 |
+| title | `string` | 놓인 자리 제목 | AI 도우미에게 보이는 트리 제목. 없으면 대화 상자·`GridPanel`·`ContentPanel` 제목 |
 
 `treeNodeIdAt(point, root?)`: 화면 좌표(`clientX`·`clientY`) 아래 트리 노드 id. 트리 밖이면 null. `root` 를 주면 그 요소 안 노드만 찾는다.
 
 `TreeNode`: `id: string | number`, `label: string`, `children?: TreeNode[]`, 그 밖의 임의 필드(`[key: string]: unknown`)를 담을 수 있다.
+
+## AI 도우미 등록(2026-12-04)
+
+포털 탭 안의 `Tree` 는 스스로 [화면 조작 등록소](screen-ops.md)에 오른다. 화면은 `treeId`·`title` 만 필요할 때 준다.
+
+- 오르는 것: 모든 노드의 id·이름·깊이·부모·펼침·선택·자식 유무. 화면 설명에는 뿌리와 펼친 노드의 자식까지 최대 200개, 나머지는 「외 N개」로 수만 싣는다.
+- AI 가 노드를 고르면(`screen.selectNode`) `onSelectedItemsChange(null, id)` 를 부른다. 펼치거나 접으면(`screen.expandNode`) `onExpandedItemsChange(null, 새 목록)` 을 부른다. 사람이 누른 것과 같다.
+- 콜백이 없으면 그 조작을 하지 못한다. 제어 없이 쓰는 트리는 읽기만 된다.
+- 고르기 전에 그리드에 저장하지 않은 칸이나 입력 폼에 고친 것이 남아 있으면 채팅창이 한 번 묻는다(조회와 같다). 노드를 고르면 목록을 다시 읽는 화면이 있기 때문이다.
+- 오르지 않는 곳: `ScreenFillOff` 안, 포털 탭 밖, 보이지 않는 트리.
+
+```tsx
+<Tree treeId="menuTree" title="메뉴" items={nodes} /* … */ />
+```
 
 ## 표준값: 모든 화면 동일
 
@@ -115,4 +131,4 @@ const [drop, setDrop] = useState<string | null>(null);
 
 - `src/frontend/m-mdm/pages/dmd/dataItemMng/ItemTreePanel.tsx:80-92`: 제어형 `Tree` + 스크롤 래퍼(`overflowY: "auto"`).
 - `src/frontend/m-mdm/pages/dmc/codeItemEdit/page.tsx:540-542`: `next.map(String)` 으로 펼침을 받는 표준 모양.
-- `src/frontend/m-mcm/page-components/csa/commMenuMng/page.tsx`: 메뉴 트리. 메뉴 목록·「메뉴 셋에 없는 오브젝트」 그리드의 행을 폴더에 끌어 놓는 대상(`dropTargetId`·`dropBlocked`·`treeNodeIdAt`). 단, 트리 머리줄의 인라인 색(`#888`)은 표준과 다름.
+- `src/frontend/m-mcm/page-components/csa/commMenuMng/page.tsx`: 메뉴 트리(`treeId="menuTree"`·`title="메뉴"`). 메뉴 목록·「메뉴 셋에 없는 오브젝트」 그리드의 행을 폴더에 끌어 놓는 대상(`dropTargetId`·`dropBlocked`·`treeNodeIdAt`). 단, 트리 머리줄의 인라인 색(`#888`)은 표준과 다름.

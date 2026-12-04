@@ -167,6 +167,13 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("시스템 지시문이 트리 함수(tree·selectNode·expandNode)를 알린다")
+    void promptMentionsTree() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("screen.tree(treeId)", "screen.selectNode(treeId, 노드 id)", "screen.expandNode(treeId", "트리(trees)",
+                "필요한 노드만 골라 return");
+    }
+
+    @Test
     @DisplayName("도구 답 — finish=tool, 읽을 수 없거나 필수 인자가 빈 호출은 invalid=true")
     void toolReply() {
         llm.then(new LlmReply("열게요", List.of(

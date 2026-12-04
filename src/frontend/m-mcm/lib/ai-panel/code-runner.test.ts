@@ -37,6 +37,9 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     }),
     discard: vi.fn(() => void (reserved = 0)),
     undo: () => ({ undone: 0, left: [] }),
+    tree: vi.fn(() => []),
+    selectNode: vi.fn(async () => ({ grids: [], forms: [] })),
+    expandNode: vi.fn(() => ({ expanded: [] })),
   } satisfies ScreenSession;
   const deps: CodeRunnerDeps = {
     runInSandbox: vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
@@ -161,6 +164,33 @@ describe("runScreenCode", () => {
     expect(h.session.checkRows).toHaveBeenCalledWith("main", ["1"], true, true);
     expect(h.deps.confirm).not.toHaveBeenCalled();
     expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 체크"));
+  });
+
+  it("select_node_asks_touched — 트리 노드를 고르기 전에 폼에 고친 것이 남아 있으면 묻는다", async () => {
+    const script: Script = async (call) => {
+      await call("expandNode", ["menuTree", "A", true]);
+      return call("selectNode", ["menuTree", "A1"]);
+    };
+    const yes = harness(script, { touched: true });
+    expect((await runScreenCode("x", yes.deps)).error).toBe(false);
+    expect(yes.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(yes.session.expandNode).toHaveBeenCalledWith("menuTree", "A", true);
+    expect(yes.session.selectNode).toHaveBeenCalledWith("menuTree", "A1");
+    const no = harness(script, { touched: true, confirm: false });
+    expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
+    expect(no.session.selectNode).not.toHaveBeenCalled();
+    // 노드를 고르면 목록을 다시 읽을 수 있다 — 그리드에 저장하지 않은 칸이 있으면 조회처럼 묻는다.
+    const edited = harness(script, { edited: 1 });
+    expect((await runScreenCode("x", edited.deps)).error).toBe(false);
+    expect(edited.deps.confirm).toHaveBeenCalledTimes(1);
+    expect((edited.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain("저장하지 않은 칸이 1개");
+    const editedNo = harness(script, { edited: 1, confirm: false });
+    expect(await runScreenCode("x", editedNo.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
+    expect(editedNo.session.selectNode).not.toHaveBeenCalled();
+    const clean = harness((call) => call("tree", ["menuTree"]));
+    expect((await runScreenCode("x", clean.deps)).error).toBe(false);
+    expect(clean.deps.confirm).not.toHaveBeenCalled();
+    expect(clean.session.tree).toHaveBeenCalledWith("menuTree");
   });
 
   it("그리드 설정 메뉴를 부르고 한 일을 알린다", async () => {

@@ -175,6 +175,34 @@ export interface ScreenEntry {
   actions?: readonly ScreenAction[];
   /** 화면이 일부만 조회했는가. */
   limited: boolean;
+  /** 탭 안에서 겹치지 않는 이름 → 트리. 보이는 트리만 든다. */
+  trees?: ReadonlyMap<string, ScreenTreeHandle>;
+}
+
+/** 트리 노드 하나. 부모가 먼저, 형제는 화면 순서다. */
+export interface ScreenTreeNode {
+  id: string;
+  label: string;
+  /** 뿌리가 0. */
+  depth: number;
+  parentId: string | null;
+  expanded: boolean;
+  selected: boolean;
+  hasChildren: boolean;
+}
+
+export interface ScreenTreeHandle {
+  /** 화면이 준 treeId(기본 "main"). 등록소가 한 탭 안에서 겹치지 않게 이름을 붙인다. */
+  treeId: string;
+  title(): string;
+  /** 모든 노드(접힌 노드 아래도 포함). */
+  nodes(): ScreenTreeNode[];
+  /** 노드를 누른 것과 같다. 없으면 고를 수 없는 트리다. */
+  select?(id: string): void;
+  /** 화살표를 누른 것과 같다. 바뀐 펼친 노드 목록을 준다. 없으면 펼침을 바꿀 수 없는 트리다. */
+  expand?(id: string, open: boolean): string[];
+  /** 지금 보이는가. 없으면 보인다. */
+  visible?(): boolean;
 }
 
 export interface ScreenCellChange {
@@ -237,4 +265,13 @@ export interface ScreenDescription {
   /** 지금 보이는 단추(막힌 것 포함). */
   buttons: ScreenButtonDescription[];
   limited: boolean;
+  /** 트리 — 뿌리와 펼친 노드의 자식까지 최대 200개. more 는 그 밖에 보이는 노드 수. */
+  trees: ScreenTreeDescription[];
+}
+
+export interface ScreenTreeDescription {
+  treeId: string;
+  title: string;
+  nodes: ScreenTreeNode[];
+  more: number;
 }
