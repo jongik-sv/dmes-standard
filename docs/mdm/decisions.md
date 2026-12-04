@@ -1588,6 +1588,8 @@
   - 그 코드의 마지막 DRAFT 는 컬럼이 가리키면 지울 수 없다(컬럼이 가리킬 버전이 사라지므로)
   - 룰 변수의 코드 참조는 그대로 RELEASED 를 요구한다(2차 = 룰 화면)
 - **Rationale**: 사용자 요청(2026-12-04, 「컬럼 등록 시 도메인이나 마스터코드가 없는 경우 … 바로 화면에서 연결이 되서 진행하면 좋겠는데」), 시안 https://claude.ai/artifact/3edfqkud1eiWvgdDFaFSgv 결정 1~6 권장안. 권한은 「고정이 아니야. 나중에 권한에 대해 다시 한번 정의 할거야」(결정 1)
-- **Known limit**: 확정은 공통 `VersionStateService.confirm` 이 담당자 역할(`requireSteward`)과 DRAFT 소유자를 본다 — 모든 확정 화면이 같이 쓰는 규칙이라 이번에 바꾸지 않았다. 팝업 `confirm` 권한만 있고 담당자 역할이 없으면 서버가 거부한다. 권한 재정의 때 함께 본다
+  - 처음 권한 배정(권한 재정의 전까지): 새 도메인 = 컬럼 사전과 같은 매트릭스(표준 관리자 `search,reg`, 담당자 `search`), 새 마루 코드 = 표준 관리자 `search,reg`, 담당자 `search,reg,confirm`. 새 DB 는 `MdmMenuSeeder`, 이미 채운 DB 는 mcm-core `V42__mdm_inline_reg_popups.sql`(역할 이름 없이 지금 가진 columnMng·codeConfirm 권한에서 이어받음)
+  - 화면 패키지 경계(C5) 예외 2줄 — `dma.domainRegPop -> dma.domainMng`, `dmc.codeRegPop -> dmc.codeItemEdit`. 같은 검사를 받으려고 저장 본문을 그대로 부른다(common 추출 후보)
+- **Known limit**: 확정은 공통 `VersionStateService.confirm` 이 담당자 역할(`requireSteward`)과 DRAFT 소유자를 본다 — 모든 확정 화면이 같이 쓰는 규칙이라 이번에 바꾸지 않았다. 팝업 `confirm` 권한만 있고 담당자 역할이 없으면 팝업은 확정하지 않고 DRAFT 로 남긴다(`NOT_CONFIRMER`, 등록은 되돌리지 않는다). 권한 재정의 때 함께 본다
 - **Reversible**: yes(DDL 없음. 되돌리면 확정 대기 코드를 가리키는 컬럼은 다음 저장 때 거부된다)
 - **Source**: mdm `MasterCodeRefCheck`·`PendingCodeColumns`·`ColumnMngService`·`MetaFeedDictionary`·`LayoutConfirmChecks`·`ErdConfirmCheck`·`CodeEditService.requireNotLastPendingRef`, 팝업 `dma/domainRegPop`·`dmc/codeRegPop`. 화면 기능설계서 `screens/columnMng` §9
