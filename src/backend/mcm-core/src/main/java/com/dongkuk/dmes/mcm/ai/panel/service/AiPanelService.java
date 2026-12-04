@@ -85,6 +85,9 @@ public class AiPanelService {
     static final String NOT_ALLOWED_MESSAGE = "AI 채팅창을 사용할 수 없습니다.";
     static final String UNREACHABLE_MESSAGE = "AI 서버에 연결할 수 없습니다.";
     static final String TIMEOUT_MESSAGE = "AI 서버의 응답이 늦습니다. 다시 시도해 주세요.";
+    /** 마지막 호출에서 AI 가 글 없이 도구만 부르거나 빈 글을 줄 때 대신 보이는 답. */
+    static final String LAST_CALL_FALLBACK = "AI 호출 한도(" + MAX_CALLS_PER_TURN + "번)에 닿아 여기서 멈춥니다.\n"
+            + "한 일: 위 단계에서 화면에 나온 결과를 확인해 주세요.\n못 한 일: 남은 일은 이어서 다시 시켜 주세요.";
     static final String EMPTY_MESSAGE = "AI 가 답을 주지 않았습니다. 다시 시도해 주세요.";
     private static final String BAD_REQUEST_MESSAGE = "대화 내용의 형식이 올바르지 않습니다.";
 
@@ -169,17 +172,23 @@ public class AiPanelService {
                     "오늘 AI 채팅창 사용 한도(" + dailyLimit + "회)를 모두 썼습니다. 내일 다시 이용하세요.");
         }
         long startedAt = System.nanoTime();
-        LlmReply reply = callLlm(userId, request, messages, thinking, startedAt);
+        // 이번이 한 질문에서 부를 수 있는 마지막 AI 호출이면, 도구를 더 부르지 말고 한 일·못 한 일로 끝내라고 알린다.
+        boolean lastCall = turn.stream().filter(m -> LlmMessage.ASSISTANT.equals(m.role())).count() >= MAX_CALLS_PER_TURN - 1;
+        String system = lastCall ? AiPanelPrompt.SYSTEM + AiPanelPrompt.LAST_CALL_NOTE : AiPanelPrompt.SYSTEM;
+        LlmReply reply = callLlm(userId, request, messages, thinking, startedAt, system);
         boolean truncated = reply.stopReason() != null && TRUNCATED_STOPS.contains(reply.stopReason());
-        String finish = truncated ? FINISH_TRUNCATED : reply.hasToolCalls() ? FINISH_TOOL : FINISH_STOP;
+        // 마지막 호출에서는 도구 호출을 돌려주지 않는다 — 브라우저가 더 부를 수 없어 답 없이 끝나기 때문이다.
+        boolean dropCalls = lastCall && reply.hasToolCalls();
+        String finish = truncated ? FINISH_TRUNCATED : reply.hasToolCalls() && !dropCalls ? FINISH_TOOL : FINISH_STOP;
         // 끊긴 답의 도구 호출은 인자가 덜 왔을 수 있어 돌려주지 않는다.
-        List<Map<String, Object>> toolCalls = truncated ? List.of() : reply.toolCalls().stream().map(AiPanelService::view).toList();
+        List<Map<String, Object>> toolCalls = truncated || dropCalls ? List.of() : reply.toolCalls().stream().map(AiPanelService::view).toList();
         log.info("[aiPanel] step userId={} turnId={} stepNo={} pageId={} ms={} finish={} thinking={} images={} tools={} invalid={}",
                 userId, request.getTurnId(), request.getStepNo(), pageIdForLog(request), elapsedMs(startedAt), finish, thinking,
                 turn.get(0).images().size(),
                 toolCalls.stream().map(c -> AiPanelPrompt.requiredArgument((String) c.get("name")) == null ? "?" : c.get("name")).toList(),
                 toolCalls.stream().filter(c -> Boolean.TRUE.equals(c.get("invalid"))).count());
         String text = withoutThoughts(reply.text(), thinking);
+        if (lastCall && FINISH_STOP.equals(finish) && text.isBlank()) text = LAST_CALL_FALLBACK;
         if (FINISH_STOP.equals(finish) && text.isBlank()) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, EMPTY_MESSAGE);
         }
@@ -193,17 +202,18 @@ public class AiPanelService {
         return result;
     }
 
-    private LlmReply callLlm(String userId, AiPanelRequest request, List<LlmMessage> messages, boolean thinking, long startedAt) {
+    private LlmReply callLlm(String userId, AiPanelRequest request, List<LlmMessage> messages, boolean thinking, long startedAt,
+            String system) {
         try {
             LlmClient client = thinking ? thinkingClient : llmClient;
             LlmOptions options = props.isThinkingParam() ? new LlmOptions(thinking) : null;
             try {
-                return client.chat(AiPanelPrompt.SYSTEM, messages, AiPanelPrompt.TOOLS, options);
+                return client.chat(system, messages, AiPanelPrompt.TOOLS, options);
             } catch (LlmConnectException e) {
                 // 연결이 드물게 끊긴다(실측 64번 중 2번, 21초 뒤). 답을 받지 못한 요청이라 한 번만 다시 보낸다.
                 log.info("[aiPanel] AI 연결 실패 — 다시 보냄 userId={} turnId={} stepNo={} ms={}", userId, request.getTurnId(),
                         request.getStepNo(), elapsedMs(startedAt));
-                return client.chat(AiPanelPrompt.SYSTEM, messages, AiPanelPrompt.TOOLS, options);
+                return client.chat(system, messages, AiPanelPrompt.TOOLS, options);
             }
         } catch (RuntimeException e) {
             log.warn("[aiPanel] AI 호출 실패 userId={} turnId={} stepNo={} pageId={} ms={} cause={}", userId, request.getTurnId(),

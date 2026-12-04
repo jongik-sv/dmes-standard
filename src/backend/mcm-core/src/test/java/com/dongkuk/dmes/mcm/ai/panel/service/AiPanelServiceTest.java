@@ -182,6 +182,46 @@ class AiPanelServiceTest {
                 "다른 사람 값을 복사해 새로 만들 때 이메일·전화 같은 개인 칸은 비우거나 먼저 묻는다");
     }
 
+    private static List<Map<String, Object>> lastStepMessages() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        out.add(user("복사해서 새로 만들어줘"));
+        for (int i = 0; i < AiPanelService.MAX_CALLS_PER_TURN - 1; i++) out.addAll(round("c" + i, "run_code", i % 2 == 0));
+        return out;
+    }
+
+    @Test
+    @DisplayName("마지막 한 번 — 「한 일 / 못 한 일」 로 답하라는 지시를 더하고, 그래도 도구를 부르면 빈 답 대신 한 일·못 한 일 글로 끝낸다")
+    void lastStepAlwaysEndsWithSummary() {
+        llm.then(new LlmReply("", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
+
+        Map<String, Object> r = step(lastStepMessages());
+
+        assertThat(llm.calls()).singleElement().satisfies(c -> {
+            assertThat(c.systemPrompt()).startsWith(AiPanelPrompt.SYSTEM).contains("한 일", "못 한 일");
+            assertThat(c.systemPrompt()).isNotEqualTo(AiPanelPrompt.SYSTEM);
+        });
+        assertThat(r).containsEntry("finish", "stop").containsEntry("toolCalls", List.of());
+        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+    }
+
+    @Test
+    @DisplayName("마지막 한 번 — 글 답이 비어도 오류가 아니라 한 일·못 한 일 글을 돌려준다")
+    void lastStepBlankTextGetsSummary() {
+        llm.then(LlmReply.ofText(""));
+        Map<String, Object> r = step(lastStepMessages());
+        assertThat(r).containsEntry("finish", "stop");
+        assertThat((String) r.get("text")).contains("한 일", "못 한 일");
+    }
+
+    @Test
+    @DisplayName("마지막 한 번이 아니면 시스템 지시문은 그대로이고 도구 호출도 그대로 돌려준다")
+    void earlierStepUnchanged() {
+        llm.then(new LlmReply("", List.of(new LlmToolCall("z", "run_code", Map.of("code", "return 1"))), "tool_calls", null));
+        Map<String, Object> r = step(List.of(user("q")));
+        assertThat(llm.calls().get(0).systemPrompt()).isEqualTo(AiPanelPrompt.SYSTEM);
+        assertThat(r).containsEntry("finish", "tool");
+    }
+
     @Test
     @DisplayName("도구 답 — finish=tool, 읽을 수 없거나 필수 인자가 빈 호출은 invalid=true")
     void toolReply() {

@@ -111,6 +111,17 @@ public final class AiPanelPrompt {
             - 쓸 것이 없으면 <<<FOLLOWUPS>>>[] 로 적는다. 본문에서는 추천 질문이나 이 줄을 말하지 않는다. 이 줄 뒤에는 아무것도 쓰지 않는다.
             """;
 
+    /**
+     * 한 질문에서 부를 수 있는 마지막 AI 호출에만 {@link #SYSTEM} 뒤에 붙는다. 마지막 답이 비거나 도구 호출로 끝나 사용자가 아무것도 못 보는 일을 막는다.
+     */
+    public static final String LAST_CALL_NOTE = """
+
+            [마지막 호출]
+            이번이 이 질문에서 부를 수 있는 마지막 AI 호출이다. 도구를 더 부르지 말고 지금 글로 답한다. 반드시 다음 두 줄로 끝낸다.
+            한 일: 지금까지 실제로 한 일(칸에 넣은 것, 누른 단추, 저장 여부)
+            못 한 일: 하지 못한 일과 이유, 사용자가 이어서 시킬 일
+            """;
+
     /** 도구 정의 — 늘 {@link #TOOL_MENU}, {@link #TOOL_CODE} 순서. */
     public static final List<LlmTool> TOOLS = List.of(
             new LlmTool(TOOL_MENU, "메뉴·도움말 명령 한 줄을 실행한다", schema("command",
