@@ -496,10 +496,23 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         if (screenChanged) throw new Error(`${SCREEN_MOVED_TEXT}(이 실행의 앞 단추에서). ${SCREEN_MOVED_ASK}`);
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
-        // 이름이 틀렸거나 못 누르는 단추면 값을 넣기 전에 멈춘다(그러면 예약한 값은 버린다).
-        // 막힘만은 값을 넣은 뒤에 본다 — 예약한 값이 그 단추를 켤 수 있다(논리명 → [분해], 13f A1).
+        // 막힘은 값을 넣은 뒤에 본다 — 예약한 값이 그 단추를 켤 수 있다(논리명 → [분해], 13f A1).
         const filling = session.pending() > 0;
-        let found = session.findButton(args[0], { row: opts.row, ...(filling ? { disabledOk: true } : {}) });
+        let found: ScreenAction;
+        try {
+          found = session.findButton(args[0], { row: opts.row, ...(filling ? { disabledOk: true } : {}) });
+        } catch (e) {
+          if (!filling) throw e;
+          // 이름이 틀렸거나 고를 수 없는 단추여도 예약한 값은 버리지 않고 넣는다 — 넣은 칸은 「저장 안 됨」 으로 알린다(13g A2, #31).
+          const why = e instanceof Error ? e.message : String(e);
+          const flushed = await flushPending();
+          if (!flushed.ok) {
+            if (!ended.signal.aborted) refused = true;
+            throw new Error(`${why} 사용자가 확인 카드에서 [아니요]를 눌러 값을 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`);
+          }
+          reshaped = true;
+          throw new Error(`${why} 단추는 누르지 않았지만 예약한 칸은 넣었습니다(저장 안 됨). 단추 이름을 buttons() 로 확인하고 press 만 다시 하세요 — 같은 값을 다시 넣지 않아도 됩니다.`);
+        }
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
         if (filling) {
           // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.

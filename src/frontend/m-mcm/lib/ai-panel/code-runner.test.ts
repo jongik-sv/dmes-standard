@@ -648,6 +648,35 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
+  it("press_wrong_name_keeps_fills: 이름이 틀린 단추를 누르려 해도 예약한 값은 넣고 그렇다고 알린다 — 값을 버리지 않는다(13g A2, #31)", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["main", "1", "c", "a"]);
+      await call("fillCell", ["main", "2", "c", "b"]);
+      return call("press", ["저장 (확인)"]);
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(true);
+    expect(h.session.commit).toHaveBeenCalledTimes(1);
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    expect(r.content).toContain("단추 「저장 (확인)」가 없습니다");
+    expect(r.content).toContain("예약한 칸은 넣었습니다(저장 안 됨). 단추 이름을 buttons() 로 확인하고 press 만 다시 하세요");
+    expect(r.content).toContain("칸 2개를 바꿨습니다(저장 안 됨).");
+    expect(r.done).toContain("칸 2개 넣음(저장 안 됨)");
+    // 예약한 값이 없으면 오류 글은 그대로다.
+    const plain = harness(async (call) => call("press", ["저장 (확인)"]));
+    const p = await runScreenCode("x", plain.deps);
+    expect(p.content).toContain("단추 「저장 (확인)」가 없습니다");
+    expect(p.content).not.toContain("예약한 칸");
+    // 20칸을 넘겨 묻는 카드에서 [아니요] 면 하나도 넣지 않았다고 알린다.
+    const many = harness(async (call) => {
+      for (let i = 0; i < 21; i++) await call("fillCell", ["main", String(i), "c", "v"]);
+      return call("press", ["없는 단추"]);
+    }, { confirm: false });
+    const m = await runScreenCode("x", many.deps);
+    expect(many.session.commit).not.toHaveBeenCalled();
+    expect(m.content).toContain("값을 하나도 넣지 않았습니다");
+  });
+
   it("apply_press_marks_filled: AI 가 누른 바로 단추([상세에 적용])가 같은 건에 넣은 칸은 다음 [저장] 카드에 ● 가 붙는다(13g A1)", async () => {
     const form = (logical: string, key = "신규"): ScreenDescription => ({ ...detail, forms: [{ ...detail.forms[0], key, fields: [{ ...detail.forms[0].fields[0], value: logical }, detail.forms[0].fields[1]] }] });
     const run = async (first: ScreenAction, after: ScreenDescription) => {
