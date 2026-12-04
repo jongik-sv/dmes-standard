@@ -146,6 +146,7 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       applyState,
     });
     const handle: ScreenGridHandle = {
+      el: () => containerRef.current,
       get menu() {
         return optsRef.current.getControls() ? menu : undefined;
       },

@@ -26,7 +26,8 @@ export interface ScreenActionButton {
   source?: ButtonSource;
   /** 이 단추의 요소. 없으면 등록한 상자를 단추로 본다. */
   el?: () => HTMLElement | null;
-  onClick: () => void;
+  /** Promise 를 주면 AI 가 누른 뒤 끝날 때까지 기다린다. */
+  onClick: () => unknown;
 }
 
 /** 단추를 등록소에 올린다. 렌더를 일으키지 않는다. 이름·자리·막힘은 목록을 부를 때 읽는다. */
@@ -79,7 +80,7 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
                 const cur = latest();
                 const now = cur && ref.current.el() ? nodeOf(cur) : null;
                 if (!cur || !now || !isVisible(now) || disabledOf(cur, now)) throw new Error("단추를 누를 수 없습니다(막힘 또는 사라짐)");
-                cur.onClick();
+                return cur.onClick();
               },
             },
           ];

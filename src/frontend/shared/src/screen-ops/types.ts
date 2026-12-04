@@ -1,6 +1,7 @@
 /** 화면 조작 등록소의 모양 — 조회 조건 영역과 그리드가 자기를 올리고, 도우미(AI 채팅창 등)가 읽고 부른다. */
 
 import type { AiPress } from "./button-kind";
+import type { ScreenMessageType } from "./message-bus";
 
 export interface ScreenOption {
   value: string;
@@ -104,6 +105,8 @@ export interface ScreenGridHandle {
   menu?: ScreenGridMenu;
   /** 목록이 아니라 입력 폼(행 하나)일 때. */
   form?: ScreenFormOps;
+  /** 그리드 요소. 놓인 GridPanel 의 [행추가] 단추를 찾을 때 쓴다. */
+  el?(): HTMLElement | null;
 }
 
 /** 그리드 설정 메뉴·오른쪽 클릭 메뉴에 있는 일. */
@@ -138,8 +141,8 @@ export interface ScreenAction {
   row?: string;
   disabled: boolean;
   el(): HTMLElement | null;
-  /** 사람이 누른 것과 같다. */
-  run(): void;
+  /** 사람이 누른 것과 같다. 화면 처리 함수가 Promise 를 주면 그대로 준다. 누를 수 없으면(사라짐·숨음·막힘) 던진다. */
+  run(): unknown;
 }
 
 export interface ScreenActionHandle {
@@ -214,6 +217,17 @@ export interface ScreenButtonDescription {
   kind: "direct" | "confirm";
   disabled: boolean;
   row?: string;
+}
+
+/** 단추를 누른 결과. */
+export interface ScreenPressResult {
+  pressed: true;
+  /** 누른 뒤 화면이 띄운 글. answered 「yes」는 도우미가 대신 [확인] 을 누른 확인 창이다. */
+  messages: { type: ScreenMessageType; text: string; answered?: "yes" | "shown" }[];
+  /** 기다린 시간(ms). */
+  waited: number;
+  forms: { gridId: string; key: string | null }[];
+  grids: { gridId: string; count: number }[];
 }
 
 export interface ScreenDescription {

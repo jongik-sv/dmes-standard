@@ -9,9 +9,12 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, fillCell: 500 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, fillCell: 500, buttons: 10, press: 5, addRow: 20 };
 
-const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "fillCell"] as const;
+const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "fillCell", "buttons", "press", "addRow"] as const;
+
+/** 확인 카드에 싣는 까닭 글자 수. */
+const WHY_MAX = 200;
 
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
@@ -48,6 +51,7 @@ export interface CodeRunnerDeps {
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** `screen.open` 의 인자. 그 밖의 모양은 거절한다. */
 function pageIdOf(v: unknown): string {
@@ -75,6 +79,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   let rowsMoved = false;
   let started = false;
   const menus: string[] = [];
+  const pressed: string[] = [];
+  let rowsAdded = 0;
   let refused = false;
 
   const askEdited = async () => {
@@ -172,6 +178,43 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return session.openRow(args[0], args[1]);
       case "fillCell":
         return session.fillCell(args[0], args[1], args[2], args[3]);
+      case "buttons":
+        return session.buttons();
+      case "press": {
+        // 예약한 값은 코드가 끝날 때 넣는다 — 먼저 누르면 값 없이 저장된다.
+        if (session.pending() > 0) throw new Error("fillCell 로 예약한 값이 아직 들어가지 않았습니다. 값을 넣는 코드를 먼저 끝내고, 다음 코드에서 press 를 부르세요.");
+        const opts = isRecord(args[1]) ? args[1] : {};
+        const tab = deps.targetId();
+        const found = session.findButton(args[0], { row: opts.row });
+        if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
+        const confirmed = found.kind === "confirm";
+        let button = found;
+        if (confirmed) {
+          const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
+          deps.onPhase?.("confirm");
+          const yes = await deps.confirm(`[${found.label}]${found.place ? ` (${found.place})` : ""} 단추를 누를까요?${why ? `\n까닭: ${why}` : ""}`, ended.signal);
+          deps.onPhase?.("code");
+          if (!yes) {
+            refused = true;
+            throw new Error("사용자가 확인 카드에서 [아니요]를 눌렀습니다. 다시 시도하지 말고 그대로 알리세요.");
+          }
+          // 카드를 보는 사이 탭이 바뀌었거나 단추가 막혔으면 누르지 않는다.
+          if (!running || ended.signal.aborted || deps.targetId() !== tab) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+          try {
+            button = session.findButton(found.id);
+          } catch (e) {
+            throw new Error(`화면이 바뀌어 멈췄습니다. 누르지 않았습니다(${e instanceof Error ? e.message : String(e)}).`);
+          }
+        }
+        const out = await session.pressButton(button, { confirmed, stillValid: () => running && deps.targetId() === tab });
+        pressed.push(`[${button.label}]`);
+        return out;
+      }
+      case "addRow": {
+        const out = await session.addRow(args[0]);
+        if (out.added) rowsAdded += 1;
+        return out;
+      }
       default:
         throw new Error("쓸 수 없는 함수입니다.");
     }
@@ -224,7 +267,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
       }
     }
-    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, ...new Set(menus), started ? "신규 작성" : null].filter(Boolean);
+    const did = [condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, ...new Set(menus), started ? "신규 작성" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressed.map((b) => `${b} 누름`)].filter(Boolean);
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
