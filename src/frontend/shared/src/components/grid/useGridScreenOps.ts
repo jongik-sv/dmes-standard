@@ -25,8 +25,8 @@ export interface UseGridScreenOpsOptions {
   data: Record<string, unknown>[];
   rowKey: string;
   loading: boolean;
-  /** 밖에서 값을 넣을 수 있는가(prop `acceptScreenApply`). */
-  acceptValues: boolean;
+  /** 밖에서 값을 넣을 수 있는가. 부를 때마다 본다(자동 저장 스위치가 바뀔 수 있다). */
+  acceptValues: () => boolean;
   mdm: ReturnType<typeof useGridMdm>;
   /** 열 상태를 개인화에 적용한다(사람이 바꾼 것처럼 저장). 개인화가 꺼져 있으면 false — 그리드에 바로 적용한다. */
   applyColumns: (state: ColumnState[]) => boolean;
@@ -49,6 +49,15 @@ function leafColumns(columns: GridColumn[], out: GridColumn[] = []): GridColumn[
   return out;
 }
 
+/**
+ * AI 가 이 그리드에 값을 넣을 수 있는가. prop `acceptScreenApply` 를 주면 그대로 따른다.
+ * 안 주면 「자동」 — 편집 가능한 잎 열이 있고 그리드 설정 「자동 저장」이 꺼져 있을 때만 받는다.
+ */
+export function gridAcceptsValues(explicit: boolean | undefined, columns: GridColumn[], autoSave: boolean): boolean {
+  if (explicit !== undefined) return explicit;
+  return !autoSave && leafColumns(columns).some((c) => !!c.editable);
+}
+
 /** 격리 실행 자리로 넘길 수 있는 값만 남긴다. */
 function plainValue(v: unknown): unknown {
   if (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
@@ -65,7 +74,7 @@ function optionsOf(c: GridColumn): ScreenColumn["options"] {
 
 /**
  * AgDataGrid 를 화면 조작 등록소(screen-ops)에 올린다. 포털 탭 밖과 대화 상자 안은 올리지 않는다. 상태·구독이 없어 렌더를 일으키지 않는다.
- * 행은 지금 보이는 것(그리드 필터 적용, 고정 행 제외)만 낸다. 값 넣기는 `acceptValues` 이고 보이는 행·보이는 열·편집 가능한 칸일 때만
+ * 행은 지금 보이는 것(그리드 필터 적용, 고정 행 제외)만 낸다. 값 넣기는 `acceptValues()` 이고 보이는 행·보이는 열·편집 가능한 칸일 때만
  * `setDataValue` 로 한다 — 사용자가 칸을 고친 것과 같은 `cellValueChanged` 경로가 그대로 돈다.
  * 돌려주는 함수는 칸이 바뀔 때마다 부른다(저장 전에 고친 칸을 세려고 처음 값을 적는다).
  */
@@ -221,11 +230,11 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         }
         return n;
       },
-      acceptsValues: () => optsRef.current.acceptValues,
+      acceptsValues: () => optsRef.current.acceptValues(),
       checkCell(rowKey, column, value) {
         const a = api();
         if (!a) return { ok: false, reason: "목록이 닫혔습니다." };
-        if (!optsRef.current.acceptValues) return { ok: false, reason: "이 목록에는 값을 넣을 수 없습니다." };
+        if (!optsRef.current.acceptValues()) return { ok: false, reason: "이 목록에는 값을 넣을 수 없습니다." };
         if (optsRef.current.loading) return { ok: false, reason: "조회 중인 목록입니다." };
         const node = nodeOf(a, rowKey);
         if (!node) return { ok: false, reason: "없는 행이거나 지금 보이지 않는 행입니다." };
@@ -251,7 +260,7 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       },
       setCell(rowKey, column, value) {
         const a = api();
-        if (!a || !optsRef.current.acceptValues || optsRef.current.loading) return false;
+        if (!a || !optsRef.current.acceptValues() || optsRef.current.loading) return false;
         const node = nodeOf(a, rowKey);
         const col = columnOf(a, column);
         if (!node || !col || !col.isCellEditable(node)) return false;
