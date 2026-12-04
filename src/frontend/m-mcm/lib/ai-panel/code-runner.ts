@@ -20,6 +20,15 @@ const WHY_MAX = 200;
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
 
+/** 저장이 끝났다는 글 — info 는 입력 안내일 수도 있어 이 말이 있어야 성공으로 본다. */
+const SAVED_TEXT = /(되었|됐|했|하였)습니다|완료/;
+
+/** 누른 결과가 저장 성공인가 — 오류·경고가 없고 success 글이나 「…되었습니다」 같은 info 글이 있다. */
+export function pressSaved(messages: readonly { type: string; text: string }[]): boolean {
+  if (messages.some((m) => m.type === "error" || m.type === "warning")) return false;
+  return messages.some((m) => m.type === "success" || (m.type === "info" && SAVED_TEXT.test(m.text)));
+}
+
 /** 질문 하나 동안 이어지는 것. */
 export interface TurnState {
   /** 「고친 값」 확인을 받은 탭 — 탭마다 한 번만 묻는다. */
@@ -364,6 +373,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const out = await session.pressButton(button, { confirmed, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
+        // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
+        if (confirmed && pressSaved(out.messages)) session.markClean();
         return out;
       }
       case "addRow": {

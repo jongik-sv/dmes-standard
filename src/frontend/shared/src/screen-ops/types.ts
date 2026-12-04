@@ -188,6 +188,8 @@ export interface ScreenFormOps {
   dialog(): boolean;
   /** 연 뒤에 고친 것이 남아 있을 수 있는가. 저장한 뒤에도 참일 수 있다. */
   touched?(): boolean;
+  /** 지금 값을 저장한 것으로 본다 — 이 뒤로 다시 고치기 전까지 touched 는 거짓. 도우미가 저장 성공을 본 뒤 부른다. */
+  markClean?(): void;
   /** 값을 넣을 때 열려 있어도 되는 대화 상자 수. 없으면 대화 상자 폼은 1, 아니면 0. */
   layers?(): number;
   fieldType(column: string): string;

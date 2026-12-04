@@ -144,6 +144,22 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     expect(() => t.fillCell("form", key, "시작일", "2026-02-30")).toThrow("있는 날짜");
   });
 
+  it("mark_clean: 저장한 뒤 깨끗함으로 보고, 그 뒤 다시 고치면 다시 고친 것으로 본다", async () => {
+    await act(async () => open(A));
+    const s = session();
+    const key = s.describe()?.forms[0].key as string;
+    s.fillCell("form", key, "이름", "나");
+    await act(async () => void s.commit());
+    expect(s.touched()).toBe(true);
+    expect(s.describe()?.forms[0].edited).toBe(true);
+    s.markClean();
+    expect(s.touched()).toBe(false);
+    expect(s.describe()?.forms[0].edited).toBeUndefined();
+    s.fillCell("form", key, "메모", "다시");
+    await act(async () => void s.commit());
+    expect(s.touched()).toBe(true);
+  });
+
   it("다른 건이 열리면 행 키가 바뀌어 앞 건의 되돌리기가 새 건을 건드리지 않는다", async () => {
     await act(async () => open(A));
     const s = session();

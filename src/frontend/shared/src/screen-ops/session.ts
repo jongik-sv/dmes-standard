@@ -114,6 +114,8 @@ export interface ScreenSession {
   dropRows(gridId: unknown, rowKeys: unknown, nodeId: unknown, treeId?: unknown): Promise<{ rowCount: number }>;
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
+  /** 저장이 끝났다 — 탭의 입력 폼을 깨끗함으로 본다. 그 뒤 다시 고치면 touched 가 다시 참이 된다. */
+  markClean(): void;
   /** 트리의 모든 노드(접힌 노드 아래도 포함). */
   tree(treeId: unknown): ScreenTreeNode[];
   /** 트리 노드를 누른다. 바뀐 목록 건수와 폼의 행 키를 준다(openRow 와 같다). */
@@ -574,6 +576,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     },
 
     touched: () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.form?.touched?.()),
+
+    markClean() {
+      for (const g of getEntry()?.grids.values() ?? []) g.form?.markClean?.();
+    },
 
     async gridMenu(gridId, command, arg) {
       guard();

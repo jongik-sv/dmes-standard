@@ -13,6 +13,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
   const log: string[] = [];
   let reserved = 0;
   let edited = over.edited ?? 0;
+  let touched = over.touched ?? false;
   const h = { tab: "t1", active: true };
   const buttons = over.buttons ?? [button("저장", "confirm", "컬럼 상세"), button("조회", "direct")];
   let getEntry: () => ScreenEntry | null = () => null;
@@ -30,7 +31,8 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     checkRows: vi.fn(async () => ({ checked: ["1"], hiddenChecked: 0 })),
     dropRows: vi.fn(async () => ({ rowCount: 2 })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
-    touched: () => over.touched ?? false,
+    touched: () => touched,
+    markClean: vi.fn(() => void (touched = false)),
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
     searchMenu: vi.fn(async () => ({ opened: true })),
     fillCell: vi.fn(() => ({ reserved: (reserved += 1) })),
@@ -175,6 +177,50 @@ describe("runScreenCode", () => {
     const no = harness(script, { touched: true, confirm: false });
     expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
     expect(no.session.openRow).not.toHaveBeenCalled();
+  });
+
+  it("saved_press_marks_clean: 확인받은 [저장]이 성공하면 폼을 깨끗함으로 보고 다음 openRow 에서 묻지 않는다", async () => {
+    for (const messages of [[{ type: "success" as const, text: "저장했습니다" }], [{ type: "confirm" as const, text: "저장하시겠습니까?", answered: "yes" as const }, { type: "info" as const, text: "1건 저장 되었습니다." }]]) {
+      const h = harness(async (call) => call("press", ["저장"]), { touched: true });
+      h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages, waited: 30, forms: [], grids: [] }));
+      expect((await runScreenCode("x", h.deps)).error).toBe(false);
+      expect(h.session.markClean).toHaveBeenCalledTimes(1);
+      h.deps.turn = newTurnState();
+      h.deps.runInSandbox = vi.fn(async (_c: string, opts: RunInSandboxOptions): Promise<SandboxResult> => ({ ok: true, value: await opts.call("openRow", ["main", "2"]) }));
+      expect((await runScreenCode("y", h.deps)).error).toBe(false);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      expect(h.session.openRow).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("failed_press_keeps_touched: 저장이 실패했거나 결과가 저장 성공 글이 아니면 그대로 묻는다", async () => {
+    const cases = [
+      [{ type: "error" as const, text: "사용자ID 는 필수입니다." }],
+      [{ type: "info" as const, text: "1건 저장 되었습니다." }, { type: "warning" as const, text: "메일을 보내지 못했습니다." }],
+      [{ type: "info" as const, text: "사용자ID 를 입력하세요." }],
+      [],
+    ];
+    for (const messages of cases) {
+      const h = harness(async (call) => {
+        await call("press", ["저장"]);
+        return call("openRow", ["main", "2"]);
+      }, { touched: true });
+      h.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages, waited: 30, forms: [], grids: [] }));
+      await runScreenCode("x", h.deps);
+      expect(h.session.markClean).not.toHaveBeenCalled();
+      expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+      expect(h.deps.confirm).toHaveBeenLastCalledWith(expect.stringContaining("입력 폼에 저장하지 않은 값"), expect.anything());
+    }
+  });
+
+  it("direct_press_not_clean: 바로 누르는 단추는 성공 글이 와도 깨끗함으로 보지 않는다", async () => {
+    const h = harness(async (call) => {
+      await call("press", ["조회"]);
+      return call("openRow", ["main", "2"]);
+    }, { touched: true });
+    await runScreenCode("x", h.deps);
+    expect(h.session.markClean).not.toHaveBeenCalled();
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
   });
 
   it("check_rows_direct_no_confirm: 행 체크는 묻지 않고 바로 한다", async () => {

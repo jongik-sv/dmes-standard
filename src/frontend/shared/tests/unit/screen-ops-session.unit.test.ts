@@ -400,6 +400,21 @@ describe("rows·fillCell", () => {
     expect(s.session.describe()?.forms.map((f) => [f.gridId, f.edited])).toEqual([["a", undefined], ["b", true], ["c", true]]);
   });
 
+  it("mark_clean_forms: markClean 은 탭의 모든 폼에 깨끗함을 알린다. 폼이 없거나 화면이 닫혀도 던지지 않는다", () => {
+    const s = screen();
+    expect(() => s.session.markClean()).not.toThrow();
+    const cleaned: string[] = [];
+    const form = (id: string, withMark: boolean): ScreenGridHandle => ({
+      ...s.grid,
+      form: { recordKey: () => "k", canNew: () => false, startNew: () => undefined, dialog: () => false, touched: () => true, fieldType: () => "text", ...(withMark ? { markClean: () => void cleaned.push(id) } : {}) },
+    });
+    s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["a", form("a", true)], ["b", form("b", false)], ["c", form("c", true)]]) });
+    s.session.markClean();
+    expect(cleaned).toEqual(["a", "c"]);
+    s.setEntry(null);
+    expect(() => s.session.markClean()).not.toThrow();
+  });
+
   it("화면이 닫혔으면 describe 는 null, 나머지는 오류", async () => {
     const s = screen();
     s.state.edited = 2;

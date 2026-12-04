@@ -232,6 +232,7 @@ export function createControlSet(): ScreenControlSet {
         startNew: () => {},
         dialog: () => box.matches(DIALOG),
         touched: () => box.isConnected && touched.has(box),
+        markClean: () => void touched.delete(box),
         layers: () => (box.matches(DIALOG) ? visibleDialogs().indexOf(box) + 1 : 0),
         fieldType: (column) => find(column)?.handle.type() ?? "text",
       },
