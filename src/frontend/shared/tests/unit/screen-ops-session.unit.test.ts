@@ -385,6 +385,21 @@ describe("rows·fillCell", () => {
     expect(s.state.rows[0].memo).toBe("");
   });
 
+  it("grid_changes_from_handle: 목록의 변경 수를 그대로 주고, 셀 수 없는 목록은 null. 고친 폼은 edited", () => {
+    const s = screen();
+    expect(s.session.gridChanges("main")).toBeNull();
+    s.grid.changes = () => ({ cellRows: 1, inserted: 0, updated: 1, deleted: 2, hidden: 1 });
+    expect(s.session.gridChanges("main")).toEqual({ cellRows: 1, inserted: 0, updated: 1, deleted: 2, hidden: 1 });
+    expect(() => s.session.gridChanges("nope")).toThrow("없는 gridId");
+    const form = (edited: number, touched: boolean): ScreenGridHandle => ({
+      ...s.grid,
+      editedCount: () => edited,
+      form: { recordKey: () => "k", canNew: () => false, startNew: () => undefined, dialog: () => false, touched: () => touched, fieldType: () => "text" },
+    });
+    s.setEntry({ ...s.getEntry(), grids: new Map([["main", s.grid], ["a", form(0, false)], ["b", form(1, false)], ["c", form(0, true)]]) });
+    expect(s.session.describe()?.forms.map((f) => [f.gridId, f.edited])).toEqual([["a", undefined], ["b", true], ["c", true]]);
+  });
+
   it("화면이 닫혔으면 describe 는 null, 나머지는 오류", async () => {
     const s = screen();
     s.state.edited = 2;

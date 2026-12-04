@@ -1,4 +1,4 @@
-import type { ScreenFormDescription } from "@dk-oasis/shared/screen-ops";
+import type { ScreenFormDescription, ScreenOption } from "@dk-oasis/shared/screen-ops";
 
 /** 확인 카드에 싣는 폼 값 줄 수. */
 const FORM_LINES_MAX = 12;
@@ -7,6 +7,12 @@ const GRID_LINES_MAX = 10;
 /** 칸 값 글자 수 — 긴 글은 앞만 싣는다. */
 const VALUE_MAX = 60;
 
+/** 목록 하나의 저장 전 변경. cells 는 「행 키 열 이름: 값」 글(보이는 행만). */
+export type PressCardGridEdit =
+  | { title: string; inserted: number; updated: number; deleted: number; hidden: number; cells: readonly string[] }
+  /** 행을 읽지 못한 목록 — 빼지 않고 알린다. */
+  | { title: string; unreadable: true };
+
 export interface PressCardInput {
   /** 화면 이름(탭 제목). */
   screen: string;
@@ -14,16 +20,28 @@ export interface PressCardInput {
   button: { label: string; place: string; row?: string };
   /** 단추와 같은 자리의 폼. 없으면 화면의 폼 전부. */
   forms: readonly ScreenFormDescription[];
-  /** 이번 대화에서 AI 가 넣은 칸 — `${gridId}|${column}`. */
+  /** 이번 대화에서 AI 가 넣은 폼 칸 — `${gridId}|${column}`. */
   aiFilled: ReadonlySet<string>;
-  /** 고친 행이 있는 목록. cells 는 「행 키 열 이름: 값」 글. */
-  gridEdits: readonly { title: string; rows: number; cells: readonly string[] }[];
+  /** 저장 전 변경이 있는 목록. */
+  gridEdits: readonly PressCardGridEdit[];
   /** AI 가 적은 까닭 한 줄. 없으면 "". */
   why: string;
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const clip = (s: string) => (s.length > VALUE_MAX ? `${s.slice(0, VALUE_MAX)}…` : s);
+
+/** 카드에 보일 칸 값 — 선택지가 있으면 값 대신 이름(쉼표로 이은 여러 값도). 모르는 값은 그대로. 빈 값은 "". */
+export function cardValue(raw: unknown, options?: readonly ScreenOption[]): string {
+  const value = oneLine(raw == null ? "" : String(raw));
+  if (!value || !options || options.length === 0) return clip(value);
+  const name = (v: string) => options.find((o) => o.value === v)?.label;
+  const one = name(value);
+  if (one !== undefined) return clip(oneLine(one));
+  const parts = value.split(",").map((v) => v.trim());
+  const names = parts.map(name);
+  return clip(names.every((n) => n !== undefined) ? names.join(", ") : value);
+}
 
 /**
  * 확인이 필요한 단추를 누르기 전에 채팅창에 띄우는 글.
@@ -35,15 +53,21 @@ export function pressCardText({ screen, button, forms, aiFilled, gridEdits, why 
 
   const values = forms.flatMap((f) =>
     f.fields.flatMap((c) => {
-      const value = oneLine(c.value);
-      return value ? [`- ${c.label || c.key}: ${clip(value)}${aiFilled.has(`${f.gridId}|${c.key}`) ? " ●" : ""}`] : [];
+      const value = cardValue(c.value, c.options);
+      return value ? [`- ${c.label || c.key}: ${value}${aiFilled.has(`${f.gridId}|${c.key}`) ? " ●" : ""}`] : [];
     }),
   );
   lines.push(...values.slice(0, FORM_LINES_MAX));
   if (values.length > FORM_LINES_MAX) lines.push(`- … 외 ${values.length - FORM_LINES_MAX}칸`);
 
   for (const g of gridEdits) {
-    lines.push(`- 목록${g.title ? ` 「${g.title}」` : ""} 고친 행 ${g.rows}개`);
+    const name = `- 목록${g.title ? ` 「${g.title}」` : ""}`;
+    if ("unreadable" in g) {
+      lines.push(`${name}: 바뀐 내용을 읽지 못함`);
+      continue;
+    }
+    const parts = [g.inserted > 0 ? `추가 ${g.inserted}행` : "", g.deleted > 0 ? `삭제 ${g.deleted}행` : "", g.updated > 0 ? `바뀐 행 ${g.updated}개` : ""].filter(Boolean);
+    lines.push(`${name} ${parts.join(" · ")}${g.hidden > 0 ? ` (걸러 숨은 행 ${g.hidden}개 포함)` : ""}`);
     lines.push(...g.cells.slice(0, GRID_LINES_MAX).map((c) => `· ${c}`));
     if (g.cells.length > GRID_LINES_MAX) lines.push(`· … 외 ${g.cells.length - GRID_LINES_MAX}칸`);
   }

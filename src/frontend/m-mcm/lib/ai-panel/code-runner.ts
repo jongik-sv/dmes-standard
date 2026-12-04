@@ -1,7 +1,7 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
-import { pressCardText } from "./press-card";
+import { cardValue, pressCardText, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
 
 /** 이보다 많이 바꾸면 먼저 묻는다. */
@@ -16,8 +16,6 @@ const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "
 
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
-/** 확인 카드에 싣는 그리드 칸 값 글자 수. */
-const CELL_MAX = 60;
 
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
@@ -45,7 +43,10 @@ export interface CodeRunnerDeps {
   isTargetActive: () => boolean;
   /** 대상 화면 이름(확인 카드 머리). */
   screenTitle?: () => string;
-  /** 이번 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${column}`. 넣을 때 더하고 확인 카드에서 ● 로 보인다. */
+  /**
+   * 이번 대화에서 AI 가 넣은 칸 — 탭 id → 폼은 `${gridId}|${column}`, 목록은 `${gridId}|${rowKey}|${column}`.
+   * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 그 탭에서 다른 건을 열면 지운다.
+   */
   aiFilled?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
   onPressed?: (label: string, at: Date) => void;
@@ -154,8 +155,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
       deps.turn.editedConfirmed.delete(tab);
       if (deps.aiFilled) {
+        const forms = new Set((session.describe()?.forms ?? []).map((f) => f.gridId));
         const marks = deps.aiFilled.get(tab) ?? new Set<string>();
-        for (const c of applied) marks.add(`${c.gridId}|${c.column}`);
+        for (const c of applied) marks.add(forms.has(c.gridId) ? `${c.gridId}|${c.column}` : `${c.gridId}|${c.rowKey}|${c.column}`);
         deps.aiFilled.set(tab, marks);
       }
       deps.onChanges?.(applied);
@@ -168,33 +170,51 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return { ok: true, skipped: skipped.length };
   };
 
-  /** 확인 카드 글 — 단추와 같은 자리의 폼(없으면 전부)과 고친 행이 있는 목록. */
+  /**
+   * 확인 카드 글. 폼은 단추와 같은 자리의 폼, 없으면 고친 폼(AI 가 넣은 칸 포함)만.
+   * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
+   */
   const pressCard = async (b: ScreenAction, why: string): Promise<string> => {
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
-    const samePlace = <T extends { title: string }>(list: readonly T[]) => {
-      const same = b.place ? list.filter((x) => x.title === b.place) : [];
-      return same.length > 0 ? same : list;
-    };
-    const gridEdits: { title: string; rows: number; cells: string[] }[] = [];
-    for (const g of samePlace(d?.grids ?? [])) {
-      // 행을 읽지 못해도(조회 중·너무 많음) 카드는 띄운다.
-      const rows = await session.rows(g.gridId).then((x) => x.rows, () => []);
+    const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
+    const allForms = d?.forms ?? [];
+    const placeForms = samePlace(allForms);
+    const forms = placeForms.length > 0 ? placeForms : allForms.filter((f) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${c.key}`)));
+    const placeGrids = samePlace(d?.grids ?? []);
+    const gridEdits: PressCardGridEdit[] = [];
+    for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {
+      let changes: ReturnType<ScreenSession["gridChanges"]>;
+      let rows: Record<string, unknown>[];
+      try {
+        changes = session.gridChanges(g.gridId);
+        if (changes && changes.inserted + changes.updated + changes.deleted === 0) continue;
+        rows = (await session.rows(g.gridId)).rows;
+      } catch {
+        // 읽지 못한 목록도 빼지 않는다 — 사람이 모르는 변경을 저장하지 않게.
+        gridEdits.push({ title: g.title, unreadable: true });
+        continue;
+      }
       const edited = rows.filter((r) => Array.isArray(r.__edited) && r.__edited.length > 0);
-      if (edited.length === 0) continue;
-      const label = (key: string) => g.columns.find((c) => c.key === key)?.label ?? key;
-      const cells = edited.flatMap((r) =>
-        (r.__edited as unknown[]).map((col) => {
+      const counts = changes ?? { inserted: 0, updated: edited.length, deleted: 0, hidden: 0 };
+      if (counts.inserted + counts.updated + counts.deleted === 0) continue;
+      const column = (key: string) => g.columns.find((c) => c.key === key);
+      const cells = edited.flatMap((r) => {
+        const rowKey = String(r.__key ?? r[g.rowKey] ?? "");
+        return (r.__edited as unknown[]).map((col) => {
           const key = String(col);
-          const value = oneLine(String(r[key] ?? "")) || "(빈 값)";
-          const mark = aiFilled.has(`${g.gridId}|${key}`) ? " ●" : "";
-          return `${String(r.__key ?? r[g.rowKey] ?? "")} ${label(key)}: ${value.length > CELL_MAX ? `${value.slice(0, CELL_MAX)}…` : value}${mark}`;
-        }),
-      );
-      gridEdits.push({ title: g.title, rows: edited.length, cells });
+          const c = column(key);
+          const mark = aiFilled.has(`${g.gridId}|${rowKey}|${key}`) ? " ●" : "";
+          return `${rowKey} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
+        });
+      });
+      gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
     }
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms: samePlace(d?.forms ?? []), aiFilled, gridEdits, why });
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, aiFilled, gridEdits, why });
   };
+
+  /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
+  const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
 
   const call = async (name: string, args: unknown[]): Promise<unknown> => {
     if (!running || ended.signal.aborted) throw new Error("멈췄습니다.");
@@ -254,12 +274,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "newForm": {
         await askTouched();
         const out = await session.newForm(args[0]);
+        forgetFilled();
         started = true;
         return out;
       }
-      case "openRow":
+      case "openRow": {
         await askTouched();
-        return session.openRow(args[0], args[1]);
+        const out = await session.openRow(args[0], args[1]);
+        forgetFilled();
+        return out;
+      }
       case "checkRows": {
         const out = await session.checkRows(args[0], args[1], args[2], args[3]);
         checked = true;
@@ -277,11 +301,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return session.fillCell(args[0], args[1], args[2], args[3]);
       case "tree":
         return session.tree(args[0]);
-      case "selectNode":
+      case "selectNode": {
         // 노드를 고르면 목록을 다시 읽는 화면이 있다 — 조회와 같이 묻는다.
         await askEdited();
         await askTouched();
-        return session.selectNode(args[0], args[1]);
+        const out = await session.selectNode(args[0], args[1]);
+        forgetFilled();
+        return out;
+      }
       case "expandNode":
         return session.expandNode(args[0], args[1], args[2]);
       case "buttons":

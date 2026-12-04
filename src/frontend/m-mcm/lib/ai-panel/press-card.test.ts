@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ScreenFormDescription } from "@dk-oasis/shared/screen-ops";
 import { pressCardText } from "./press-card";
 
-const field = (key: string, value: string, label = key) => ({ key, label, editable: true, value, type: "text" });
+const field = (key: string, value: string, label = key): ScreenFormDescription["fields"][number] => ({ key, label, editable: true, value, type: "text" });
 const form = (gridId: string, fields: ReturnType<typeof field>[], title = "컬럼 상세"): ScreenFormDescription => ({ gridId, title, key: "k", canNew: false, fields });
 
 describe("pressCardText", () => {
@@ -28,6 +28,19 @@ describe("pressCardText", () => {
       why: "",
     });
     expect(text).toBe(`컬럼 사전 › 분해 결과 › [삭제] (행 T2)\n- 설명: ${"가".repeat(60)}…`);
+  });
+
+  it("고르는 칸은 값 대신 선택지 이름을 보인다. 모르는 값은 그대로", () => {
+    const options = [{ value: "CD_10", label: "코드 10자리" }, { value: "Y", label: "사용" }];
+    const text = pressCardText({
+      screen: "컬럼 사전",
+      button: { label: "저장", place: "" },
+      forms: [form("d", [{ ...field("domain", "CD_10", "도메인"), options }, { ...field("use", "Y,CD_10", "쓰임"), options }, { ...field("x", "Z", "기타"), options }])],
+      aiFilled: new Set(),
+      gridEdits: [],
+      why: "",
+    });
+    expect(text.split("\n").slice(1)).toEqual(["- 도메인: 코드 10자리", "- 쓰임: 사용, 코드 10자리", "- 기타: Z"]);
   });
 
   it("card_skips_empty_and_caps_12: 빈 칸은 빼고 12줄 넘으면 남은 칸 수만 적는다", () => {
@@ -57,18 +70,20 @@ describe("pressCardText", () => {
       forms: [],
       aiFilled: new Set(),
       gridEdits: [
-        { title: "메뉴", rows: 7, cells },
-        { title: "", rows: 1, cells: ["9 이름: 가"] },
+        { title: "메뉴", inserted: 1, deleted: 2, updated: 7, hidden: 3, cells },
+        { title: "", inserted: 0, deleted: 0, updated: 1, hidden: 0, cells: ["9 이름: 가"] },
+        { title: "권한", unreadable: true },
       ],
       why: "순서를 저장합니다.",
     });
     const lines = text.split("\n");
     expect(lines[0]).toBe("메뉴 관리 › 메뉴 › [저장]");
-    expect(lines[1]).toBe("- 목록 「메뉴」 고친 행 7개");
+    expect(lines[1]).toBe("- 목록 「메뉴」 추가 1행 · 삭제 2행 · 바뀐 행 7개 (걸러 숨은 행 3개 포함)");
     expect(lines.slice(2, 12)).toEqual(cells.slice(0, 10).map((c) => `· ${c}`));
     expect(lines[12]).toBe("· … 외 2칸");
-    expect(lines[13]).toBe("- 목록 고친 행 1개");
+    expect(lines[13]).toBe("- 목록 바뀐 행 1개");
     expect(lines[14]).toBe("· 9 이름: 가");
-    expect(lines[15]).toBe("까닭: 순서를 저장합니다.");
+    expect(lines[15]).toBe("- 목록 「권한」: 바뀐 내용을 읽지 못함");
+    expect(lines[16]).toBe("까닭: 순서를 저장합니다.");
   });
 });

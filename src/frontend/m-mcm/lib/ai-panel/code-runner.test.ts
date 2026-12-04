@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import type { ScreenAction, ScreenCellChange, ScreenDescription, ScreenEntry, ScreenPressResult, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import { runInSandbox, type SandboxChannel } from "@dk-oasis/shared/code-sandbox";
+import type { ScreenAction, ScreenCellChange, ScreenDescription, ScreenEntry, ScreenGridChanges, ScreenPressResult, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { newTurnState, runScreenCode, type CodeRunnerDeps } from "./code-runner";
 
 type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
@@ -18,6 +19,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
   const session = {
     describe: vi.fn(() => over.describe ?? null),
     editedCount: () => edited,
+    gridChanges: vi.fn((): ScreenGridChanges | null => null),
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
     rows: vi.fn(async (): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }> => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
@@ -418,24 +420,84 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
-  it("같은 자리의 폼이 없으면 폼을 모두 싣는다", async () => {
-    const h = harness(async (call) => call("press", ["저장"]), { describe: detail, buttons: [button("저장", "confirm")] });
+  it("같은 자리의 폼이 없으면 고친 폼과 AI 가 넣은 폼만 싣는다", async () => {
+    const forms: ScreenDescription = {
+      ...detail,
+      forms: [
+        { ...detail.forms[0], edited: true },
+        detail.forms[1],
+        { gridId: "memo", title: "메모", key: "k", canNew: false, fields: [{ key: "t", label: "글", editable: true, value: "안녕", type: "text" }] },
+      ],
+    };
+    const h = harness(async (call) => call("press", ["저장"]), { describe: forms, buttons: [button("저장", "confirm")] });
+    h.deps.aiFilled?.set("t1", new Set(["memo|t"]));
     await runScreenCode("x", h.deps);
-    expect(confirmText(h)).toBe("컬럼 사전 › [저장]\n- 논리명: 설비 상태 코드\n- 수: 3");
+    expect(confirmText(h)).toBe("컬럼 사전 › [저장]\n- 논리명: 설비 상태 코드\n- 글: 안녕 ●");
   });
 
-  it("고친 행이 있는 목록은 고친 칸을 카드에 싣는다", async () => {
+  describe("목록 변경", () => {
     const list: ScreenDescription = {
       ...detail,
       forms: [],
-      grids: [{ gridId: "main", title: "컬럼 상세", rowKey: "id", rowCount: 2, columns: [{ key: "st", label: "상태", editable: true }], canFill: true, canReorder: false }],
+      grids: [{ gridId: "main", title: "컬럼 상세", rowKey: "id", rowCount: 2, columns: [{ key: "st", label: "상태", editable: true, options: [{ value: "Y", label: "사용" }] }], canFill: true, canReorder: false }],
     };
-    const h = harness(async (call) => call("press", ["저장"]), { describe: list });
-    h.deps.aiFilled?.set("t1", new Set(["main|st"]));
-    h.session.rows.mockImplementation(async () => ({ rows: [{ id: "1", st: "사용", __edited: ["st"] }, { id: "2", st: "x" }], hidden: 0, limited: false }));
-    await runScreenCode("x", h.deps);
-    expect(h.session.rows).toHaveBeenCalledWith("main");
-    expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 고친 행 1개\n· 1 상태: 사용 ●");
+    const changes = (c: Partial<ScreenGridChanges>): ScreenGridChanges => ({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0, ...c });
+    const card = async (c: ScreenGridChanges | null, rows: Record<string, unknown>[] | Error, marks: string[] = []) => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: list });
+      h.deps.aiFilled?.set("t1", new Set(marks));
+      h.session.gridChanges.mockReturnValue(c);
+      h.session.rows.mockImplementation(async () => {
+        if (rows instanceof Error) throw rows;
+        return { rows, hidden: 0, limited: false };
+      });
+      await runScreenCode("x", h.deps);
+      return { h, text: confirmText(h) };
+    };
+
+    it("고친 칸을 선택지 이름으로 싣고, AI 가 넣은 행의 칸에만 ● 를 붙인다", async () => {
+      const { h, text } = await card(changes({ cellRows: 2, updated: 2 }), [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "N", __edited: ["st"] }, { id: "3", st: "x" }], ["main|1|st"]);
+      expect(h.session.rows).toHaveBeenCalledWith("main");
+      expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 2개\n· 1 상태: 사용 ●\n· 2 상태: N");
+    });
+
+    it("card_shows_deleted_only: 지움 표시만 있는 목록도 싣는다", async () => {
+      const { text } = await card(changes({ deleted: 2 }), [{ id: "1", st: "Y" }]);
+      expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 삭제 2행");
+    });
+
+    it("card_shows_inserted_empty_row: 빈 행을 추가만 해도 싣는다", async () => {
+      const { text } = await card(changes({ inserted: 1 }), [{ id: "", st: "" }]);
+      expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 추가 1행");
+    });
+
+    it("card_counts_filtered_hidden: 걸러져 숨은 행의 변경도 센다", async () => {
+      const { text } = await card(changes({ cellRows: 2, updated: 2, hidden: 1 }), [{ id: "1", st: "Y", __edited: ["st"] }]);
+      expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 2개 (걸러 숨은 행 1개 포함)\n· 1 상태: 사용");
+    });
+
+    it("card_rows_failure_line: 행을 읽지 못하면 빼지 않고 알린다. 변경이 없는 목록은 싣지 않는다", async () => {
+      const { text } = await card(changes({ updated: 1 }), new Error("조회 중"));
+      expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」: 바뀐 내용을 읽지 못함");
+      const none = await card(changes({}), new Error("조회 중"));
+      expect(none.text).toBe("컬럼 사전 › 컬럼 상세 › [저장]");
+      expect(none.h.session.rows).not.toHaveBeenCalled();
+    });
+
+    it("변경 수를 셀 수 없는 목록은 고친 칸이 있는 행만 센다", async () => {
+      const { text } = await card(null, [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "x" }]);
+      expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 1개\n· 1 상태: 사용");
+    });
+  });
+
+  it("다른 건을 열면(newForm·openRow·selectNode) 그 탭의 ● 표시를 지운다", async () => {
+    for (const [name, args] of [["newForm", ["추가"]], ["openRow", ["main", "1"]], ["selectNode", ["menuTree", "A"]]] as const) {
+      const h = harness(async (call) => call(name, [...args]));
+      h.deps.aiFilled?.set("t1", new Set(["form|logical"]));
+      h.deps.aiFilled?.set("t2", new Set(["form|logical"]));
+      await runScreenCode("x", h.deps);
+      expect(h.deps.aiFilled?.has("t1")).toBe(false);
+      expect(h.deps.aiFilled?.has("t2")).toBe(true);
+    }
   });
 
   it("press_confirm_no_refuses: [아니요] 면 누르지 않는다", async () => {
@@ -556,7 +618,7 @@ describe("단추 누르기", () => {
     expect(h.session.pressButton).not.toHaveBeenCalled();
   });
 
-  it("press_limit_5: press 호출 상한은 5, buttons 10, addRow 20", async () => {
+  it("buttons·addRow 를 넘기고 호출 상한을 준다", async () => {
     const h = harness(async (call) => {
       const list = await call("buttons", []);
       const added = await call("addRow", ["main"]);
@@ -570,5 +632,25 @@ describe("단추 누르기", () => {
     const opts = (h.deps.runInSandbox as ReturnType<typeof vi.fn>).mock.calls[0][1] as RunInSandboxOptions;
     expect(opts.functions).toEqual(expect.arrayContaining(["buttons", "press", "addRow"]));
     expect(opts.limits?.maxCallsByName).toMatchObject({ buttons: 10, press: 5, addRow: 20 });
+  });
+
+  it("press_limit_5: 여섯 번째 press 는 격리 실행이 끊고 누르지 않는다", async () => {
+    const h = harness(async () => undefined);
+    // 실제 runInSandbox 에 가짜 통로를 단다 — 코드 대신 press 를 한 번씩 부르고 답을 받으면 다음을 부른다.
+    let emit: (m: unknown) => void = () => {};
+    let id = 0;
+    const press = () => emit({ t: "call", id: (id += 1), name: "press", args: ["조회"] });
+    const channel: SandboxChannel = {
+      post: (m) => {
+        const msg = m as { t: string };
+        if (msg.t === "run" || msg.t === "ret") setTimeout(press, 0);
+      },
+      onMessage: (cb) => void (emit = cb),
+      close: () => undefined,
+    };
+    h.deps.runInSandbox = (code, opts) => runInSandbox(code, { ...opts, openChannel: async () => channel });
+    const r = await runScreenCode("x", h.deps);
+    expect(h.session.pressButton).toHaveBeenCalledTimes(5);
+    expect(r).toMatchObject({ error: true, content: expect.stringContaining("screen.press 을 5번 넘게 불렀습니다") });
   });
 });
