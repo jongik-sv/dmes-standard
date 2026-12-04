@@ -364,6 +364,25 @@ describe("단추 등록", () => {
     expect(session().describe()?.newButtons).toEqual([]);
   });
 
+  it("ag-grid 셀 안의 공통 단추는 행마다 오르고 행 키가 rows() 의 키와 같다", async () => {
+    const rows = [
+      { id: 1, name: "가" },
+      { id: 2, name: "나" },
+    ];
+    await render(
+      h(GridPanel, { title: "분해 결과" } as never,
+        h(AgDataGrid, {
+          columns: [{ key: "name", header: "이름" }, { key: "act", header: "", render: () => h(Button, { size: "mini" }, "*** 용어 등록") }],
+          data: rows,
+          height: "auto",
+        } as never),
+      ),
+    );
+    const keys = (await session().rows()).rows.map((r) => String(r.id));
+    expect(keys).toEqual(["1", "2"]);
+    expect(buttons().map((b) => [b.label, b.place, b.row])).toEqual(keys.map((k) => ["*** 용어 등록", "분해 결과", k]));
+  });
+
   it("icon_button_without_label_skipped — 글도 ariaLabel 도 없는 단추는 빼고, 막힌 단추는 막힘으로 낸다", async () => {
     await render(
       h(
