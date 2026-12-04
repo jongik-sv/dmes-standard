@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { Alert, MantineProvider } from "@mantine/core";
 import { Button } from "../../src/components/form/Button";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { createScreenSession, screenMessages, screenOpsStore } from "../../src/screen-ops";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -73,6 +73,27 @@ function Screen() {
         "검사",
       ),
       createElement(Button, { onClick: () => setChecked((n) => n + 1) }, "다시 검사"),
+      // 토스트와 패널 글을 함께 띄운다 — 같은 글은 한 번, 짧은 토스트 글이 패널 글에 들어 있어도 패널 글은 싣는다.
+      createElement(
+        Button,
+        {
+          onClick: () => {
+            screenMessages.note({ type: "error", text: "검사 실패" });
+            setError("검사 실패: 변수 없음");
+          },
+        },
+        "검사 실행",
+      ),
+      createElement(
+        Button,
+        {
+          onClick: () => {
+            screenMessages.note({ type: "error", text: "같은 글" });
+            setError("같은 글");
+          },
+        },
+        "같은 글 검사",
+      ),
     ),
     createElement(
       "div",
@@ -99,6 +120,15 @@ it("press_reports_place_alert: 누른 뒤 같은 자리에 뜬 오류 글을 err
   expect(again.messages).toEqual([{ type: "error", text: "적용 시작 일시를 입력하세요" }]);
   // 다른 자리의 단추는 그 자리 글만 본다(누르기 전부터 있던 글).
   expect((await press("다른 일")).messages).toEqual([]);
+});
+
+it("press_alert_dedupe_exact: 창·토스트로 온 글과 똑같은 패널 글만 빼고, 일부만 겹치면 싣는다", async () => {
+  await draw();
+  expect((await press("검사 실행")).messages).toEqual([
+    { type: "error", text: "검사 실패" },
+    { type: "error", text: "검사 실패: 변수 없음" },
+  ]);
+  expect((await press("같은 글 검사")).messages).toEqual([{ type: "error", text: "같은 글" }]);
 });
 
 it("press_skips_non_red_alert: 초록 Mantine Alert 는 싣지 않고 빨간 Alert 는 싣는다", async () => {

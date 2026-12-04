@@ -1013,10 +1013,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           }
           const messages: ScreenPressResult["messages"] = listener.take().map((m) => ({ type: m.type, text: m.text, ...(m.answered ? { answered: m.answered } : {}) }));
           if (failure !== null) messages.push({ type: "error", text: `화면 처리 중 오류: ${failure}` });
-          // 같은 자리에 새로 뜨거나 바뀐 오류 글(「적용 시작 일시를 입력하세요」) — 창·토스트로 이미 온 글은 두 번 싣지 않는다(13f A3).
-          const told = messages.map((m) => m.text).filter(Boolean);
+          // 같은 자리에 새로 뜨거나 바뀐 오류 글(「적용 시작 일시를 입력하세요」) — 창·토스트로 이미 온 똑같은 글은 두 번 싣지 않는다(13f A3).
+          const told = new Set(messages.map((m) => m.text.replace(/\s+/g, " ").trim()));
           const shown = [...placeAlerts(box)]
-            .filter(([el, text]) => alertsBefore.get(el) !== text && !told.some((t) => t.includes(text) || text.includes(t)))
+            .filter(([el, text]) => alertsBefore.get(el) !== text && !told.has(text))
             .slice(0, PLACE_ALERTS_MAX);
           for (const [, text] of shown) messages.push({ type: "error", text });
           const dialog = topDialogTitle();
