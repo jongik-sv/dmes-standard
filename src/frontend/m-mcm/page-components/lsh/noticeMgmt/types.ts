@@ -144,7 +144,7 @@ export const TARGET_SCOPE_RADIO = (
   label: TARGET_SCOPE_LABEL[value],
 }));
 
-/** AI 도우미가 채울 수 있는 상세 칸(screen-ops). 대상 역할은 여럿을 고르는 칸이라 사람이 고른다. */
+/** AI 도우미가 채울 수 있는 상세 칸(screen-ops). 대상 역할의 선택지는 화면이 넣는다. */
 export const NOTICE_FORM_FIELDS: FormScreenField[] = [
   { key: "TITLE", label: "제목", maxLength: TITLE_MAX },
   { key: "NOTICE_CATEGORY", label: "분류", type: "select", options: NOTICE_CATEGORY_FORM_OPTIONS },
@@ -161,7 +161,7 @@ export const NOTICE_FORM_FIELDS: FormScreenField[] = [
   { key: "POST_START_DT", label: "게시시작일", type: "date" },
   { key: "POST_END_DT", label: "게시종료일", type: "date" },
   { key: "TARGET_SCOPE", label: "게시 대상", type: "select", options: TARGET_SCOPE_RADIO },
-  { key: "TARGET_ROLES", label: "대상 역할", readOnly: true },
+  { key: "TARGET_ROLES", label: "대상 역할", type: "multi" },
   { key: "CONTENT_FORMAT", label: "본문 형식", type: "select", options: CONTENT_FORMAT_SEGMENTS },
   { key: "CONTENT", label: "본문", maxLength: CONTENT_MAX },
 ];

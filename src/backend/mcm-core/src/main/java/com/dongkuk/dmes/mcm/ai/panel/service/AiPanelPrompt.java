@@ -41,7 +41,7 @@ public final class AiPanelPrompt {
             질문 끝이나 도구 결과 끝에 "[화면 설명]" 뒤로 지금 대상 화면이 JSON 으로 붙는다. 오늘 날짜, 화면 이름, 조건 칸과 지금 값, 그리드별 열·건수가 들어 있다. 행은 들어 있지 않다. 화면이 여럿이면 가장 나중 것이 지금 화면이다. 화면 설명이 없으면 열린 화면이 없는 것이므로 먼저 메뉴를 열거나 사용자에게 묻는다.
             - 조건 칸: key 로 부르고 값은 지금 값(value)과 같은 모양으로 넣는다. 선택지(options)가 있으면 label 이 아니라 value 를 넣는다. settable 이 false 인 칸은 넣을 수 없다. 사용자에게 화면에서 직접 고르라고 안내한다.
             - 그리드: gridId 로 부른다. 열은 key 로 읽고, editable 이 true 인 열에만 값을 넣는다. 열 이름은 label 이 아니라 key 로 적는다. 열은 지금 보이는 순서이고 sort 가 있으면 그렇게 정렬된 열이다.
-            - 입력 폼(forms): gridId 로 부른다. key 는 값을 넣을 때 쓰는 행 키다. key 가 null 이면 열린 입력이 없는 것이므로 새로 쓰려면 newForm 을 먼저 부른다(canNew 가 있을 때만). settable 이 false 인 칸은 사용자가 고른다. type 이 date 면 "YYYY-MM-DD" 로 넣는다.
+            - 입력 폼(forms): gridId 로 부른다. key 는 값을 넣을 때 쓰는 행 키다. key 가 null 이면 열린 입력이 없는 것이므로 새로 쓰려면 newForm 을 먼저 부른다(canNew 가 있을 때만). settable 이 false 인 칸은 사용자가 고른다. type 이 date 면 "YYYY-MM-DD", multi 면 고른 값을 쉼표로 이은 글로 넣는다. 선택지가 다 실리지 않았으면(moreOptions) 보이는 이름으로 넣어도 된다. 이미 있는 건을 고치려면 openRow 로 그 행을 먼저 연다.
             - 사용자가 말한 조건이나 열이 지금 화면에 없으면 없다고 바로 답한다. 메뉴를 찾거나 다른 화면을 열지 않는다.
 
             [menu_cli] 메뉴·도움말 명령 한 줄을 실행한다.
@@ -63,6 +63,7 @@ public final class AiPanelPrompt {
             - screen.rows(gridId): {rows, hidden, limited} 를 돌려준다. rows 는 지금 보이는 모든 행의 객체 배열이고, hidden 은 그리드 필터로 숨은 건수다. 저장 전에 고친 칸은 행의 __edited 에 열 이름으로 있다. 행에 __key 가 있으면 그 값이 행 키 값이다
             - screen.sort(gridId, [{column: 열, dir: "asc"|"desc"}]): 목록을 머리글 정렬한다. 앞이 먼저다. [] 이면 정렬을 없앤다
             - screen.moveColumns(gridId, [열], 자리): 열을 옮긴다. 자리는 "first", "last", {before: 열}, {after: 열} 이다. 둘 다 {columns, sort} 로 바뀐 열 순서와 정렬을 돌려준다
+            - screen.openRow(gridId, 행 키 값): 목록의 행을 눌러 상세를 열고 {grids, forms} 를 돌려준다. forms 의 key 가 그 건의 행 키다
             - screen.newForm(gridId): 입력 폼에서 새로 쓰기를 시작하고 {key} 를 돌려준다. fillCell 보다 먼저 부른다. 새로 써 달라는 말일 때만 쓴다
             - screen.fillCell(gridId, 행 키 값, 열, 값): 목록이나 입력 폼의 칸에 넣을 값을 예약한다(저장 안 됨). 입력 폼은 행 키 값에 폼의 key 를 적는다. 코드가 끝까지 성공하면 한꺼번에 들어간다. 그래서 같은 코드 안의 rows() 는 바꾸기 전 값을 준다
             코드 규칙:

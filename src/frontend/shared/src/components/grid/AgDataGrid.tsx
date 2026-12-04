@@ -418,6 +418,7 @@ function AgDataGridInner({
       handle.apply(state);
       return true;
     },
+    openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
   });
   const onSelectionChangedWithCtx = useCallback(
     (event: SelectionChangedEvent) => {
@@ -752,6 +753,22 @@ function AgDataGridInner({
     onRowClick,
   });
 
+  /** 행을 눌렀을 때 커서를 옮기고 화면에 알린다. */
+  const notifyRowClick = useCallback(
+    (rowData: Record<string, unknown>, event: Event) => {
+      const tempId = rowData[GRID_TEMP_ID_FIELD];
+      const rowId = typeof tempId === "string" && tempId ? tempId : String(rowData[rowKey] ?? "");
+      // 자체 관리 모드면 클릭이 커서를 옮긴다 — 화면이 `highlightedRowKey` 를 넘기면 그쪽이 소유라 건드리지 않는다.
+      if (!cursorControlled && rowId) setOwnCursorKey(rowId);
+      if (typeof tempId === "string" && tempId) {
+        onRowClick?.({ ...rowData, [rowKey]: tempId }, event as never);
+      } else {
+        onRowClick?.(rowData, event as never);
+      }
+    },
+    [onRowClick, rowKey, cursorControlled]
+  );
+
   const handleRowClicked = useCallback(
     (event: RowClickedEvent) => {
       // 행 클릭 시 컨테이너로 focus 이동 → 이후 ArrowUp/Down 키보드 네비게이션이 동작.
@@ -763,19 +780,9 @@ function AgDataGridInner({
       }
 
       applyRowClickSelection(event);
-
-      const rowData = event.data;
-      const tempId = rowData[GRID_TEMP_ID_FIELD];
-      const rowId = typeof tempId === "string" && tempId ? tempId : String(rowData[rowKey] ?? "");
-      // 자체 관리 모드면 클릭이 커서를 옮긴다 — 화면이 `highlightedRowKey` 를 넘기면 그쪽이 소유라 건드리지 않는다.
-      if (!cursorControlled && rowId) setOwnCursorKey(rowId);
-      if (typeof tempId === "string" && tempId) {
-        onRowClick?.({ ...rowData, [rowKey]: tempId }, event.event!);
-      } else {
-        onRowClick?.(rowData, event.event!);
-      }
+      notifyRowClick(event.data, event.event!);
     },
-    [onRowClick, rowKey, applyRowClickSelection, cursorControlled]
+    [notifyRowClick, applyRowClickSelection]
   );
 
   const sortedData = useMemo(() => {

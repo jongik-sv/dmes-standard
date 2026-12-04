@@ -54,9 +54,10 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
             fields: f.fields.map((c) => ({
               key: c.key,
               label: c.label,
-              type: c.date ? "date" : undefined,
+              type: c.type === "text" || c.type === "select" ? undefined : c.type,
               value: f.key === null ? undefined : c.value.length > VALUE_MAX ? `${c.value.slice(0, VALUE_MAX)}…(${c.value.length}자)` : c.value,
               options: options(c.options),
+              moreOptions: c.options && c.options.length > OPTIONS_MAX ? c.options.length - OPTIONS_MAX : undefined,
               settable: c.editable ? undefined : false,
             })),
           })),

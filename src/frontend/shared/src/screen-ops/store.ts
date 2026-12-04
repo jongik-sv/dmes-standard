@@ -56,6 +56,12 @@ export function createScreenOpsStore(): ScreenOpsStore {
       const grids = new Map<string, ScreenGridHandle>();
       for (const g of s.grids.values()) {
         const base = g.gridId || "main";
+        // 대화 상자 폼 — 여는 쪽과 열린 쪽이 같은 이름으로 올라오면 열린 쪽을 쓴다.
+        const same = g.form ? grids.get(base) : undefined;
+        if (g.form && same?.form) {
+          if (same.form.recordKey() === null && (g.form.recordKey() !== null || !same.form.canNew())) grids.set(base, g);
+          continue;
+        }
         let id = base;
         for (let n = 2; grids.has(id); n++) id = `${base}#${n}`;
         grids.set(id, g);

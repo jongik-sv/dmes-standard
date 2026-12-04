@@ -9,9 +9,9 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, newForm: 3, fillCell: 500 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, newForm: 3, openRow: 5, fillCell: 500 };
 
-const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "newForm", "fillCell"] as const;
+const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "newForm", "openRow", "fillCell"] as const;
 
 /** 질문 하나 동안 이어지는 것. */
 export interface TurnState {
@@ -131,6 +131,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         started = true;
         return out;
       }
+      case "openRow":
+        return session.openRow(args[0], args[1]);
       case "fillCell":
         return session.fillCell(args[0], args[1], args[2], args[3]);
       default:

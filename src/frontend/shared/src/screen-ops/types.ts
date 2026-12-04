@@ -83,6 +83,8 @@ export interface ScreenGridHandle {
   setSort?(sort: readonly ScreenSort[]): ScreenArrangeResult;
   /** 머리글을 끌어 옮긴 것과 같다. 받은 순서로 붙여 놓는다. */
   moveColumns?(columns: readonly string[], place: ScreenColumnPlace): ScreenArrangeResult;
+  /** 행을 누른 것과 같다(체크는 바꾸지 않는다). 없으면 행을 눌러 여는 목록이 아니다. */
+  openRow?(rowKey: string): ScreenArrangeResult;
   /** 목록이 아니라 입력 폼(행 하나)일 때. */
   form?: ScreenFormOps;
 }
@@ -94,8 +96,9 @@ export interface ScreenFormOps {
   canNew(): boolean;
   /** [신규] 단추를 누른 것과 같다. */
   startNew(): void;
-  /** 날짜(YYYY-MM-DD)를 넣는 칸. */
-  dateKeys(): string[];
+  /** 대화 상자 안의 폼인가. */
+  dialog(): boolean;
+  fieldType(column: string): string;
 }
 
 export interface ScreenEntry {
@@ -132,7 +135,7 @@ export interface ScreenFormDescription {
   /** 값을 넣을 때 쓰는 행 키. 열린 것이 없으면 null. */
   key: string | null;
   canNew: boolean;
-  fields: (ScreenColumn & { value: string; date: boolean })[];
+  fields: (Omit<ScreenColumn, "type"> & { value: string; type: string })[];
 }
 
 export interface ScreenDescription {

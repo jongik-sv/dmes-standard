@@ -58,9 +58,9 @@ function todayText(): string {
 }
 
 /** 업무 화면 위에 확인 창 같은 모달이 떠 있으면 만지지 않는다 — 사람도 그때는 화면을 만질 수 없다. */
-function blockedReason(): string | null {
-  const open = [...document.querySelectorAll('[aria-modal="true"]')].some((el) => el.getClientRects().length > 0);
-  return open ? "화면에 대화 상자가 열려 있어 조작할 수 없습니다. 사용자에게 닫아 달라고 안내하세요." : null;
+function blockedReason(dialogs = 0): string | null {
+  const open = [...document.querySelectorAll('[aria-modal="true"]')].filter((el) => el.getClientRects().length > 0).length;
+  return open > dialogs ? "화면에 대화 상자가 열려 있어 조작할 수 없습니다. 사용자에게 닫아 달라고 안내하세요." : null;
 }
 
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);

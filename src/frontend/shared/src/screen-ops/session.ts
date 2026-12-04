@@ -18,6 +18,8 @@ export const SCREEN_ROWS_MAX = 50_000;
 export const SCREEN_FILL_MAX = 500;
 /** 조건 값이 화면에 반영되기를 기다리는 시간. */
 const COMMIT_WAIT_MS = 500;
+/** 대화 상자가 열리기를 기다리는 시간. */
+const DIALOG_WAIT_MS = 3_000;
 /** 조회했는데 아무 변화가 없다고 보는 시간. */
 const NO_CHANGE_MS = 1_500;
 /** 조회를 기다리는 한도. */
@@ -58,6 +60,8 @@ export interface ScreenSession {
   moveColumns(gridId: unknown, columns: unknown, place: unknown): Promise<ScreenArrangement>;
   /** 입력 폼에서 새로 쓰기를 시작한다([신규]). 값을 넣을 때 쓸 행 키를 준다. */
   newForm(gridId?: unknown): Promise<{ key: string }>;
+  /** 목록의 행을 눌러 연다(상세가 있는 화면). 바뀐 목록 건수와 폼의 행 키를 준다. */
+  openRow(gridId: unknown, rowKey: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
   /** 값 넣기를 예약한다. `commit` 때 넣는다. */
   fillCell(gridId: unknown, rowKey: unknown, column: unknown, value: unknown): { reserved: number };
   pending(): number;
@@ -70,8 +74,8 @@ export interface ScreenSession {
 export interface ScreenSessionDeps {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
-  /** 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. */
-  blocked?: () => string | null;
+  /** 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. `dialogs` 는 열려 있어도 되는 대화 상자 수. */
+  blocked?: (dialogs: number) => string | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -103,7 +107,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
   };
 
   const guard = () => {
-    const why = deps.blocked?.();
+    const why = deps.blocked?.(0);
     if (why) throw new Error(why);
   };
 
@@ -198,14 +202,14 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
           if (!g.form) return [];
           const key = g.form.recordKey();
-          const dates = g.form.dateKeys();
+          const { fieldType } = g.form;
           return [
             {
               gridId,
               title: g.title(),
               key,
               canNew: g.form.canNew(),
-              fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), date: dates.includes(c.key) })),
+              fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) })),
             },
           ];
         }),
@@ -345,19 +349,62 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       if (forms.length === 0) throw new Error("이 화면에는 도우미가 쓸 수 있는 입력 폼이 없습니다.");
       const found = gridId === undefined || gridId === null || gridId === "" ? (forms.length === 1 ? forms[0] : undefined) : forms.find(([id]) => id === String(gridId));
       if (!found) throw new Error(`폼 이름을 적으세요: ${forms.map(([id]) => id).join(", ")}`);
-      const [, g] = found;
+      const [id, g] = found;
       const form = g.form as ScreenFormOps;
       if (!form.canNew()) throw new Error("지금은 새로 쓸 수 없습니다(권한이 없거나 처리 중).");
       const before = g.version();
       form.startNew();
-      const until = now() + COMMIT_WAIT_MS;
-      while (g.version() === before && now() < until) {
+      const until = now() + (form.dialog() ? DIALOG_WAIT_MS : COMMIT_WAIT_MS);
+      const opened = (): string | null => {
+        const cur = getEntry()?.grids.get(id);
+        return cur?.form && (cur !== g || cur.version() !== before) ? cur.form.recordKey() : null;
+      };
+      const asked = () => deps.blocked?.(0) ?? null;
+      while (opened() === null && now() < until) {
         await sleep(STEP_MS);
-        if (deps.blocked?.()) throw new Error("저장하지 않은 변경이 있어 화면에 확인 창이 떴습니다. 사용자에게 확인 창에 답한 뒤 다시 말해 달라고 안내하세요.");
+        if (!form.dialog() && asked()) break;
       }
-      const key = form.recordKey();
-      if (g.version() === before || key === null) throw new Error("새로 쓰기가 시작되지 않았습니다. 사용자에게 화면의 단추를 직접 누르라고 안내하세요.");
+      const key = opened();
+      if (key === null || (!form.dialog() && asked())) {
+        throw new Error(
+          asked()
+            ? "화면에 확인 창이 떴습니다(저장하지 않은 변경 등). 사용자에게 확인 창에 답한 뒤 다시 말해 달라고 안내하세요."
+            : "새로 쓰기가 시작되지 않았습니다. 사용자에게 화면의 단추를 직접 누르라고 안내하세요.",
+        );
+      }
       return { key };
+    },
+
+    async openRow(gridId, rowKey) {
+      guard();
+      if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 행을 열 수 없습니다. 먼저 열고 값을 넣으세요.");
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 열 수 없습니다.");
+      guard();
+      const [id, g] = gridOf(gridId);
+      const state = () => [...(getEntry()?.grids.entries() ?? [])].filter(([k]) => k !== id).map(([k, x]) => `${k}:${x.version()}:${x.form?.recordKey() ?? ""}`).join("|");
+      const before = state();
+      const r = g.openRow?.(String(rowKey)) ?? { ok: false, reason: "행을 눌러 여는 목록이 아닙니다." };
+      if (!r.ok) throw new Error(r.reason);
+      const startedAt = now();
+      let last = before;
+      let quietSince = startedAt;
+      for (;;) {
+        await sleep(STEP_MS);
+        const why = deps.blocked?.(0);
+        if (why) throw new Error("화면에 확인 창이 떴습니다(저장하지 않은 변경 등). 사용자에게 확인 창에 답한 뒤 다시 말해 달라고 안내하세요.");
+        const s = state();
+        const t = now();
+        if (s !== last || anyLoading()) quietSince = t;
+        last = s;
+        if (s !== before && t - quietSince >= QUIET_MS * 2) break;
+        if (s === before && t - quietSince >= NO_CHANGE_MS) break;
+        if (t - startedAt >= SEARCH_WAIT_MS) break;
+      }
+      const e = entry();
+      return {
+        grids: listsOf(e.grids).map(([gridId_, x]) => ({ gridId: gridId_, count: x.rowCount() })),
+        forms: [...e.grids.entries()].flatMap(([gridId_, x]) => (x.form ? [{ gridId: gridId_, key: x.form.recordKey() }] : [])),
+      };
     },
 
     fillCell(gridId, rowKey, column, value) {
@@ -377,9 +424,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const out: ScreenCommitResult = { applied: [], skipped: [] };
       const items = reserved;
       reserved = [];
-      const why = deps.blocked?.();
       for (const { gridId, grid, rowKey, column, value } of items) {
         const skip = (reason: string) => out.skipped.push({ gridId, rowKey, column, reason });
+        const why = deps.blocked?.(grid.form?.dialog() ? 1 : 0);
         if (why) {
           skip(why);
           continue;
@@ -413,10 +460,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     undo(changes) {
       let undone = 0;
       const left: ScreenCellChange[] = [];
-      const stop = !!deps.blocked?.();
       for (const c of [...changes].reverse()) {
         const grid = getEntry()?.grids.get(c.gridId);
         // 그 사이 사람이 다시 고친 칸은 둔다.
+        const stop = !!deps.blocked?.(grid?.form?.dialog() ? 1 : 0);
         if (!stop && grid && sameCellValue(grid.getCell(c.rowKey, c.column), c.after) && grid.setCell(c.rowKey, c.column, c.before)) undone += 1;
         else left.unshift(c);
       }

@@ -28,6 +28,8 @@ export interface UseGridScreenOpsOptions {
   mdm: ReturnType<typeof useGridMdm>;
   /** 열 상태를 개인화에 적용한다(사람이 바꾼 것처럼 저장). 개인화가 꺼져 있으면 false — 그리드에 바로 적용한다. */
   applyColumns: (state: ColumnState[]) => boolean;
+  /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
+  openRow?: (row: Record<string, unknown>) => void;
 }
 
 /** 숨기지 않은 잎 열. */
@@ -244,6 +246,16 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         const node = a?.getRowNode(rowKey);
         const col = a && columnOf(a, column);
         return a && node && col ? a.getCellValue({ rowNode: node, colKey: col }) : undefined;
+      },
+      openRow(rowKey) {
+        const { openRow } = optsRef.current;
+        const a = api();
+        if (!a || !openRow) return fail("행을 눌러 여는 목록이 아닙니다.");
+        const node = nodeOf(a, rowKey);
+        if (!node) return fail("없는 행이거나 지금 보이지 않는 행입니다.");
+        a.ensureIndexVisible(node.rowIndex as number);
+        openRow(node.data as Record<string, unknown>);
+        return { ok: true };
       },
       setSort(sort) {
         const a = api();

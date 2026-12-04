@@ -69,6 +69,7 @@ import {
   toContentFormat,
   toFormFieldErrors,
   toLocalDateTime,
+  toRoleIds,
   validateNotice,
   type NoticeFieldErrors,
 } from "./notice-logic";
@@ -482,16 +483,26 @@ export default function NoticeMgmtScreen() {
 
   // AI 도우미가 새 공지를 열고 칸을 채운다. 저장은 사람이 누른다.
   const rbac = useUserButtonRbac(true);
+  const formFields = useMemo(
+    () =>
+      NOTICE_FORM_FIELDS.map((f) =>
+        f.key === "TARGET_ROLES" ? { ...f, options: roleOptions } : f,
+      ),
+    [roleOptions],
+  );
   useFormScreenOps({
     formId: "notice",
     title: "공지 입력",
-    fields: NOTICE_FORM_FIELDS,
+    fields: formFields,
     values: form,
     recordKey: form?.NOTICE_ID || "신규",
     dirty: isDirty,
     disabled: isBusy,
     onChange: (key, value) =>
-      setField(key as keyof NoticeForm, value as never),
+      setField(
+        key as keyof NoticeForm,
+        (key === "TARGET_ROLES" ? toRoleIds(value) : value) as never,
+      ),
     onNew: canDoButton(rbac, SCREEN_ID, "save") ? handleNew : undefined,
   });
 

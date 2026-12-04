@@ -174,6 +174,19 @@ describe("AgDataGrid 등록", () => {
     expect((await session().rows("main")).rows[0]).toEqual({ id: 1, name: "가", qty: 3, tp: "A", memo: null });
   });
 
+  it("행을 눌러 여는 목록만 openRow 가 되고, 체크·필터로 숨은 행은 건드리지 않는다", async () => {
+    await render(createElement(Grid));
+    await expect(session().openRow("main", "2")).rejects.toThrow("여는 목록이 아닙니다");
+    const clicked = vi.fn();
+    const picked = vi.fn();
+    await render(createElement(Grid, { onRowClick: clicked, selectable: true, rowClickCheck: true, onRowSelect: picked }));
+    await during(() => session().openRow("main", "2"));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(clicked.mock.calls[0][0]).toMatchObject({ id: 2, name: "나" });
+    expect(picked).not.toHaveBeenCalled();
+    await expect(session().openRow("main", "9")).rejects.toThrow("없는 행");
+  });
+
   it("값을 넣으면 사람이 고친 것과 같은 길을 탄다. 되돌리면 고친 칸이 0", async () => {
     await render(createElement(Grid));
     const s = session();
