@@ -237,6 +237,28 @@ describe("AiPanelHost", () => {
     rects.mockRestore();
   });
 
+  it("질문 첫머리 화면 설명 — 모달이 떠 있으면 뒤 화면 목록 칸을 editable 로 싣지 않는다(13f-C)", async () => {
+    grid("t1", { "1": "a" });
+    const rects = vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const columnsOf = () => {
+      const asked = h.step.mock.calls.at(-1)?.[0].messages.at(-1) as { text: string };
+      return asked.text;
+    };
+    h.step.mockResolvedValueOnce(text("답"));
+    await ask("질문");
+    await idle();
+    expect(columnsOf()).toContain('"editable":true');
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    document.body.append(modal);
+    h.step.mockResolvedValueOnce(text("답"));
+    await ask("또");
+    await idle();
+    expect(columnsOf()).not.toContain('"editable":true');
+    modal.remove();
+    rects.mockRestore();
+  });
+
   it("대상 탭이 닫히면 멈춘다", async () => {
     let signal: AbortSignal | undefined;
     h.step.mockImplementation((_r: unknown, s: AbortSignal) => {
