@@ -120,7 +120,7 @@ const HR_ST_LABEL: Record<string, string> = { ACTIVE: "재직", LEAVE: "휴직",
  * 계정 상태 + 상태별 단추 (시안 상세 영역). 저장된 행(row)만 보고 그린다 — 입력 초안과 무관해 글자 입력에 다시 그리지 않는다.
  * 신규 행(저장 전)은 상태가 없으므로 임시 비밀번호 안내만 보인다.
  */
-const UserStateSection = memo(function UserStateSection({
+export const UserStateSection = memo(function UserStateSection({
   row,
   saving,
   statePerms,
@@ -205,6 +205,8 @@ const UserStateSection = memo(function UserStateSection({
               disabled={saving || !statePerms[a]}
               title={statePerms[a] ? undefined : "권한이 없습니다"}
               onClick={() => onStateAction(a)}
+              // AI 도우미: 확인 창만 연다(처리는 창의 실행 단추가 확인 카드 뒤에 한다). 그래서 확인 없이 누른다(B6).
+              aiPress="direct"
               data-testid={`user-act-${a}`}
             >
               {STATE_ACTION_LABEL[a]}
