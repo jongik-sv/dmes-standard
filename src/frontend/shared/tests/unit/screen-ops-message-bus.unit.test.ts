@@ -293,20 +293,55 @@ describe("브라우저 기본 확인 창 잇기", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
-  it("native_alert_noted", () => {
+  it("native_alert_noted_and_still_shown", () => {
     const { win, alert } = setup();
     const h = listen(screenMessages);
     win.alert("저장되었습니다.");
     expect(h.take()).toEqual([{ type: "info", text: "저장되었습니다.", at: expect.any(Number) }]);
-    expect(alert).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith("저장되었습니다.");
   });
 
-  it("native_alert_shown_when_nobody_listens_or_invalid", () => {
-    const { win, alert } = setup();
-    win.alert("혼자");
-    listen(screenMessages, { stillValid: () => false });
-    win.alert("탭이 바뀜");
-    expect(alert).toHaveBeenCalledTimes(2);
+  it("native_discard_confirm_not_answered_and_keeps_chance", () => {
+    const { win, confirm } = setup();
+    const h = listen(screenMessages, { confirm: true });
+    expect(win.confirm("작성 중인 내용을 버리시겠습니까?")).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(win.confirm("저장하시겠습니까?")).toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(h.take().map((m) => m.answered)).toEqual(["shown", "yes"]);
+  });
+
+  it("note_discard_confirm_not_answered_and_keeps_chance", async () => {
+    const h = listen(screenMessages, { confirm: true });
+    const a = vi.fn();
+    expect(screenMessages.note({ type: "confirm", text: "저장하지 않은 변경이 사라집니다.", answer: a })).toBe(false);
+    expect(screenMessages.note({ type: "confirm", text: "저장하시겠습니까?", answer: a })).toBe(true);
+    await tick();
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(h.take().map((m) => m.answered)).toEqual(["shown", "yes"]);
+  });
+
+  it("native_confirm_expired_until_falls_through", () => {
+    const { win, confirm } = setup();
+    listen(screenMessages, { confirm: true, until: Date.now() - 1 });
+    expect(win.confirm("저장하시겠습니까?")).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("uninstall_restores_original_and_is_idempotent", () => {
+    const confirm = vi.fn(() => false);
+    const alert = vi.fn();
+    const win = { confirm, alert } as unknown as Window;
+    const u = installNativeDialogBridge(win);
+    expect(win.confirm).not.toBe(confirm);
+    u();
+    expect(win.confirm).toBe(confirm);
+    expect(win.alert).toBe(alert);
+    const again = installNativeDialogBridge(win);
+    u(); // 두 번째 해제는 새 설치를 건드리지 않는다.
+    expect(win.confirm).not.toBe(confirm);
+    again();
+    expect(win.confirm).toBe(confirm);
   });
 
   it("install_twice_once", () => {
