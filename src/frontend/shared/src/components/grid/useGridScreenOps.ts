@@ -25,7 +25,7 @@ export interface UseGridScreenOpsOptions {
   data: Record<string, unknown>[];
   rowKey: string;
   loading: boolean;
-  /** 밖에서 값을 넣을 수 있는가. 부를 때마다 본다(자동 저장 스위치가 바뀔 수 있다). */
+  /** 밖에서 값을 넣을 수 있는가. 부를 때마다 본다. */
   acceptValues: () => boolean;
   mdm: ReturnType<typeof useGridMdm>;
   /** 열 상태를 개인화에 적용한다(사람이 바꾼 것처럼 저장). 개인화가 꺼져 있으면 false — 그리드에 바로 적용한다. */
@@ -51,11 +51,11 @@ function leafColumns(columns: GridColumn[], out: GridColumn[] = []): GridColumn[
 
 /**
  * AI 가 이 그리드에 값을 넣을 수 있는가. prop `acceptScreenApply` 를 주면 그대로 따른다.
- * 안 주면 「자동」 — 편집 가능한 잎 열이 있고 그리드 설정 「자동 저장」이 꺼져 있을 때만 받는다.
+ * 안 주면 「자동」 — 편집 가능한 잎 열이 있으면 받는다(그리드 설정 「자동 저장」은 열 배치 저장이라 무관).
  */
-export function gridAcceptsValues(explicit: boolean | undefined, columns: GridColumn[], autoSave: boolean): boolean {
+export function gridAcceptsValues(explicit: boolean | undefined, columns: GridColumn[]): boolean {
   if (explicit !== undefined) return explicit;
-  return !autoSave && leafColumns(columns).some((c) => !!c.editable);
+  return leafColumns(columns).some((c) => !!c.editable);
 }
 
 /** 격리 실행 자리로 넘길 수 있는 값만 남긴다. */

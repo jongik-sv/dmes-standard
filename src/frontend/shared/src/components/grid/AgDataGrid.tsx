@@ -411,7 +411,7 @@ function AgDataGridInner({
     data,
     rowKey,
     loading,
-    acceptValues: () => gridAcceptsValues(acceptScreenApply, columns, personalizeHandleRef.current.autoSave),
+    acceptValues: () => gridAcceptsValues(acceptScreenApply, columns),
     mdm,
     applyColumns: (state) => {
       const handle = personalizeHandleRef.current;

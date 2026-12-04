@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 
-// 편집 그리드는 AI 값 넣기를 기본으로 받는다. 편집 열이 없거나 자동 저장이 켜졌거나 acceptScreenApply={false} 면 막는다.
+// 편집 그리드는 AI 값 넣기를 기본으로 받는다. 편집 열이 없거나 acceptScreenApply={false} 면 막는다. 자동 저장 설정은 상관없다.
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
@@ -61,26 +61,24 @@ afterEach(async () => {
 
 describe("편집 그리드 값 넣기 기본값", () => {
   it("editable_grid_accepts_by_default", async () => {
-    await mount({ columns: EDIT, personalize: { autoSave: false } });
+    await mount({ columns: EDIT });
     expect(canFill()).toBe(true);
   });
 
   it("readonly_grid_refuses", async () => {
-    await mount({ columns: READONLY, personalize: { autoSave: false } });
+    await mount({ columns: READONLY });
     expect(canFill()).toBe(false);
   });
 
-  it("autosave_grid_refuses_values (스위치를 바꾸면 바로 따라간다)", async () => {
+  it("autosave_setting_does_not_block_values", async () => {
     await mount({ columns: EDIT, personalize: { autoSave: true } });
-    expect(canFill()).toBe(false);
-    await toggleAutoSave();
     expect(canFill()).toBe(true);
     await toggleAutoSave();
-    expect(canFill()).toBe(false);
+    expect(canFill()).toBe(true);
   });
 
   it("explicit_false_refuses", async () => {
-    await mount({ columns: EDIT, personalize: { autoSave: false }, acceptScreenApply: false });
+    await mount({ columns: EDIT, acceptScreenApply: false });
     expect(canFill()).toBe(false);
   });
 
