@@ -66,7 +66,7 @@ describe("SearchArea 등록", () => {
 
   function Screen() {
     renders += 1;
-    const [f, setF] = useState({ from: "2026-11-01", to: "", knd: "", pick: "p", off: "", day: "2026-11-02" });
+    const [f, setF] = useState({ from: "2026-11-01", to: "", knd: "", pick: "p", off: "", day: "2026-11-02", kw: "", ver: "", closed: "N" });
     const set = (k: string) => (v: string) => setF((p) => ({ ...p, [k]: v }));
     return createElement(
       SearchArea,
@@ -79,6 +79,13 @@ describe("SearchArea 등록", () => {
       // 화면이 날짜 부품을 직접 그린 칸 — 날짜 글자로 넣을 수 있다(#23).
       createElement(SearchField, { label: "기준일", name: "DAY", type: "date", value: f.day, onChange: set("day") }, createElement("input", { value: f.day, readOnly: true })),
       createElement(SearchField, { label: "키 없음", value: "", onChange: () => {} }),
+      // 화면이 공통 입력 칸을 직접 그린 검색어 칸 — 글로 넣을 수 있다(#7).
+      createElement(SearchField, { label: "검색어", name: "KW", meta: false, value: f.kw, onChange: set("kw") }, createElement(Input, { value: f.kw, onChange: set("kw"), placeholder: "논리명" })),
+      // 화면이 직접 그린 선택 칸(버전 Select·체크 상자) — 선택지 안의 값으로 넣을 수 있다(#41).
+      createElement(SearchField, { label: "버전", defaultKey: "ver", type: "select", options: [{ value: "1", label: "V1 DRAFT" }], value: f.ver, onChange: set("ver") }, createElement("span", null, f.ver)),
+      createElement(SearchField, { label: "닫힌 코드", defaultKey: "closed", type: "select", options: [{ value: "N", label: "숨김" }, { value: "Y", label: "보기" }], value: f.closed, onChange: set("closed") }, createElement("span", null, f.closed)),
+      // 선택지가 아직 없는 직접 그린 선택 칸은 넣을 수 없다.
+      createElement(SearchField, { label: "빈 선택", defaultKey: "none", type: "select", options: [], value: "", onChange: () => {} }, createElement("span", null, "")),
     );
   }
 
@@ -87,7 +94,7 @@ describe("SearchArea 등록", () => {
     renders = 0;
   });
 
-  it("칸·선택지·값을 낸다. 직접 그린 칸(날짜 뺌)과 막은 칸은 넣을 수 없다", async () => {
+  it("칸·선택지·값을 낸다. 읽기 전용으로 직접 그린 칸·선택지 없는 칸·막은 칸은 넣을 수 없다", async () => {
     await render(createElement(Screen));
     const d = session().describe();
     expect(d?.canSearch).toBe(true);
@@ -98,6 +105,10 @@ describe("SearchArea 등록", () => {
       ["PICK", "text", false, "p"],
       ["OFF", "text", false, ""],
       ["DAY", "date", true, "2026-11-02"],
+      ["KW", "text", true, ""],
+      ["ver", "select", true, ""],
+      ["closed", "select", true, "N"],
+      ["none", "select", false, ""],
     ]);
     expect(d?.conditions[2].options).toEqual([{ value: "", label: "전체" }, { value: "S", label: "도료" }]);
   });
@@ -107,13 +118,13 @@ describe("SearchArea 등록", () => {
     const heard = vi.fn();
     const off = subscribeSearch(TAB.pageId, heard);
     const s = session();
-    await during(() => s.setCond({ "fromDt~to": "2026-11-30", KND: "S", DAY: "2026-11-15" }));
+    await during(() => s.setCond({ "fromDt~to": "2026-11-30", KND: "S", DAY: "2026-11-15", KW: "주문 용도", ver: "1", closed: "Y" }));
     await expect(during(() => s.setCond({ DAY: "2026-13-01" }))).rejects.toThrow("있는 날짜를 YYYY-MM-DD 로");
     await expect(during(() => s.setCond({ PICK: "x" }))).rejects.toThrow("사용자가 직접 골라야 하는 칸");
     const r = await during(() => s.search());
     off();
     expect(searched).toHaveBeenCalledTimes(1);
-    expect(searched).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-11-01", to: "2026-11-30", knd: "S", day: "2026-11-15" }));
+    expect(searched).toHaveBeenCalledWith(expect.objectContaining({ from: "2026-11-01", to: "2026-11-30", knd: "S", day: "2026-11-15", kw: "주문 용도", ver: "1", closed: "Y" }));
     expect(heard).toHaveBeenCalledTimes(1);
     expect(r.state).toBe("변화 없음");
   });

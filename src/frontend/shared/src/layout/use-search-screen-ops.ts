@@ -5,8 +5,22 @@ import { useTabPage } from "../portal-shell/tab-page-context";
 import { screenOpsKey } from "../screen-ops/hooks";
 import { screenOpsStore } from "../screen-ops/store";
 import type { ScreenSearchHandle, ScreenSearchMenu } from "../screen-ops/types";
-import type { SearchDefaultsAreaApi } from "./search-defaults/area";
+import type { SearchDefaultsAreaApi, SearchDefaultsFieldInfo } from "./search-defaults/area";
 import { emitSearch } from "./search-history-bus";
+
+/** 막히지 않은 글 입력. */
+const TEXT_INPUT = 'input:not([type]), input[type="text"], input[type="search"], input[type="number"], textarea';
+
+/**
+ * 화면이 직접 그린 칸(children)에 값을 넣을 수 있는가. 화면이 `value`·`onChange` 를 함께 줬으므로 조회 기본값처럼 onChange 로 넣는다.
+ * 날짜 칸은 날짜 글자, 선택 칸은 선택지가 있을 때, 글 칸은 막히지 않은 글 입력이 하나뿐일 때 넣는다. 읽기 전용 칸(찾기 팝업 등)은 못 넣는다.
+ */
+function customSettable(f: SearchDefaultsFieldInfo): boolean {
+  if (f.valueType === "date") return true;
+  if (f.valueType === "select" || f.valueType === "radio") return (f.options?.length ?? 0) > 0;
+  const inputs = Array.from(f.root?.()?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(TEXT_INPUT) ?? []);
+  return inputs.filter((i) => !i.readOnly && !i.disabled).length === 1;
+}
 
 /** SearchArea 를 화면 조작 등록소(screen-ops)에 올린다. 포털 탭 밖과 대화 상자 안은 올리지 않는다. 렌더를 일으키지 않는다. */
 export function useSearchScreenOps(opts: {
@@ -35,8 +49,8 @@ export function useSearchScreenOps(opts: {
           valueType: f.valueType as "text" | "select" | "radio" | "date",
           options: f.options,
           dependsOn: f.dependsOn ? (api.scope ? `${api.scope}.${f.dependsOn}` : f.dependsOn) : undefined,
-          // 화면이 직접 그린 칸(찾기 팝업 등)은 넣을 수 없다. 날짜 칸은 직접 그려도 날짜 글자를 받으므로 넣는다(setCond 가 날짜를 검사한다).
-          settable: !f.disabled && (!f.custom || f.valueType === "date"),
+          // 화면이 직접 그린 칸은 읽기 전용(찾기 팝업 등)이 아닐 때만 넣는다. setCond 가 날짜·선택지를 검사한다.
+          settable: !f.disabled && (!f.custom || customSettable(f)),
           value: values[f.storageKey] ?? "",
         }));
       },

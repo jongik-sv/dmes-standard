@@ -90,10 +90,11 @@ function useSearchDefaultsRegistration(props: {
   defaultable: boolean;
   dependsOn?: string;
   disabled: boolean;
+  root: () => HTMLElement | null;
 }): ((value: string) => void) | undefined {
   const api = useContext(SearchDefaultsAreaContext);
   const pair = useContext(SearchFieldPairContext);
-  const { label, name, meta, type, value, onChange, options, hasChildren, defaultKey, defaultable, dependsOn, disabled } = props;
+  const { label, name, meta, type, value, onChange, options, hasChildren, defaultKey, defaultable, dependsOn, disabled, root } = props;
 
   const ownKey = defaultKey || name || null;
   const fieldKey = ownKey ?? (pair?.role === "to" && pair.partnerKey ? `${pair.partnerKey}~to` : null);
@@ -115,6 +116,7 @@ function useSearchDefaultsRegistration(props: {
       pair: pair ? { role: pair.role, partnerKey: pair.partnerKey } : undefined,
       dependsOn,
       custom: hasChildren,
+      root,
       disabled,
     };
     if (!handleRef.current) {
@@ -162,6 +164,7 @@ export function SearchField({
   dependsOn,
 }: SearchFieldProps) {
   const { pageId } = useTabPage();
+  const rootRef = useRef<HTMLDivElement>(null);
   const handleChange = useSearchDefaultsRegistration({
     label,
     name,
@@ -175,6 +178,7 @@ export function SearchField({
     defaultable,
     dependsOn,
     disabled,
+    root: () => rootRef.current,
   });
   // 아래 내장 입력은 감싼 onChange(사용자가 고친 칸 표시)를 쓴다.
   const onChange = handleChange;
@@ -252,7 +256,7 @@ export function SearchField({
   const spanClass = isComposite && !/\bspan-\d\b/.test(className) ? "span-2" : "";
 
   return (
-    <div className={`search-field ${spanClass} ${className}`.replace(/\s+/g, " ").trim()}>
+    <div ref={rootRef} className={`search-field ${spanClass} ${className}`.replace(/\s+/g, " ").trim()}>
       <Text size="xs" className="search-field__label">
         {/* name 이 없으면 사전을 찾지 않고(meta=false) 라벨 글자 툴팁만 — 공급자 밖에서는 단순 텍스트와 같은 DOM. */}
         <MdmFieldLabel name={name ?? label} meta={name ? meta : false} label={label} />

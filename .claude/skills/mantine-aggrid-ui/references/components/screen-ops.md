@@ -20,14 +20,14 @@
 
 | 부품 | 올리는 것 | 올리지 않는 것 |
 |---|---|---|
-| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch`, 설정 메뉴. 화면이 직접 그린 칸(children)은 읽기만 하고, `type="date"` 칸만 날짜 글자로 넣는다 | 키 없는 칸, 대화 상자 안, 포털 탭 밖 |
+| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch`, 설정 메뉴. 화면이 직접 그린 칸(children)은 날짜 칸, 선택지가 있는 선택 칸, 막히지 않은 글 입력이 하나뿐인 글 칸만 그 `onChange` 로 넣는다. 나머지는 읽기만 한다 | 키 없는 칸, 대화 상자 안, 포털 탭 밖 |
 | 공통 입력 부품(`Input`·`Textarea`·`Select`·`ComboBox`·`MultiSelectComboBox`·`Checkbox`·`Radio`·`SegmentedControl`·`DatePicker`·`DateTimePicker`·`ToggleChipGroup`·`LookupTextField`·`MarkdownEditor`·`HtmlEditor`) | 이름·형식·선택지·지금 값. 놓인 자리(대화 상자 → `GridPanel` → `ContentPanel` → 화면)마다 폼 하나 | 비밀번호·파일 칸, 조회 영역·그리드 안, 이름 없는 칸, 보이지 않는 칸, `ScreenFillOff` 안 |
 | `PageLayout`·`GridPanel` 의 머리 단추, 공통 `Button`·`Tabs`(탭마다 바로 누르는 단추, 자리 = `title` 또는 「탭」) | 이름·자리 제목·종류(바로·확인 뒤)·막힘·새로 쓰기 여부, 그리드 행 안이면 행 키. 글이 기호뿐(◀·▶)이면 `aria-label` → `title` → 툴팁 글을 이름으로 쓴다 | 숨은 단추, `aiPress: "never"`, 이름 없는 아이콘 단추, 다른 이름 없는 기호 단추(개발 모드 경고), `ScreenFillOff` 안, 포털 탭 밖 |
 | `useFormScreenOps` | 폼 칸의 이름·형식·선택지·값, 새로 쓰기(`onNew`) | `readOnly` 칸에 값 넣기, 포털 탭 밖 |
 | `Tree` | 이름(`treeId`, 기본 `main`)·제목, 모든 노드(깊이·부모·펼침·선택·자식 유무), 고르기(`onSelectedItemsChange`)·펼치기(`onExpandedItemsChange`) | 콜백이 없는 조작, 보이지 않는 트리, `ScreenFillOff` 안, 포털 탭 밖 |
 | `AgDataGrid` | 제목, `rowKey`, 열, 지금 보이는 행, `loading`, 고친 칸, 행 누르기(`onRowClick`), 정렬·열 이동, 설정 메뉴(`settingsMenu` 가 켜져 있을 때 — 엑셀·열 숨김·고정·너비·필터·스위치·컬럼 설정·초기화) | 필터로 숨은 행, 합계(고정) 행, 대화 상자 안 |
 
-- 화면이 `children` 으로 직접 그린 칸(찾기 팝업 등)과 막은 칸은 읽기만 된다.
+- 화면이 `children` 으로 직접 그린 읽기 전용 칸(찾기 팝업 등)과 막은 칸은 읽기만 된다.
 - 값 넣기는 보이는 행·보이는 열·편집 가능한 칸·선택지에 있는 값일 때만 되고, 사용자가 고친 것과 같은 `onCellValueChanged` 경로를 탄다.
 - 자동 폼의 칸 이름은 `aria-labelledby` → `FormGroup` 라벨 → 같은 줄 `th` → 표 머리 → 글 칸의 `<label for>` → `aria-label`·체크 글자·안내 글 순서로 정한다. 한 라벨 아래 칸이 여럿이면 「라벨 + 부품 이름」이 된다. 같은 이름이면 뒤에 `#2` 가 붙는다.
 - 자동 폼에서 칸 여럿이 한꺼번에 바뀌면 다른 건이 열린 것으로 보고 행 키를 바꾼다. 앞 건에 예약한 값·되돌리기는 들어가지 않는다.
