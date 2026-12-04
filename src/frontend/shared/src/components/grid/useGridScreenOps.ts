@@ -12,7 +12,6 @@ import { screenOpsStore } from "../../screen-ops/store";
 import type { ScreenArrangeResult, ScreenColumn, ScreenDropResult, ScreenGridHandle, ScreenRowPlace } from "../../screen-ops/types";
 import type { GridPanelGridControls } from "./grid-panel-context";
 import { createGridScreenMenu } from "./grid-screen-menu";
-import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import { ROW_STATUS } from "./useGridDataManager";
 import { displayedRowKeys } from "./row-cursor";
 import { columnCaption, type useGridMdm } from "./grid-mdm";
@@ -289,8 +288,8 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
             const v = plainValue(src[f]);
             if (v !== undefined) out[f] = v;
           }
-          // 아직 키가 없는 새 행 등 — 값을 넣을 때 쓸 행 이름을 따로 준다.
-          if (node.id != null && (src[GRID_TEMP_ID_FIELD] || String(src[rowKey] ?? "") !== node.id)) out.__key = node.id;
+          // 행 키 — 그리드 행 이름(node.id)을 늘 준다. 키 칸이 빈 새 행도 openRow·checkRows·fillCell 이 이 값을 받는다(13h 고침 1회 #5).
+          if (node.id != null) out.__key = node.id;
           // 저장 전 행 상태(추가·바뀜·지움) — 칸은 그대로인 셔틀·행추가 행도 확인 카드에 이름으로 싣는다.
           const status = rowChangeKind(src);
           // 고친 칸 — 칸 편집으로 고친 것과, 화면이 행을 새 객체로 바꿔 처음 값과 달라진 칸(폴더 옮기기 등, 13g A4).

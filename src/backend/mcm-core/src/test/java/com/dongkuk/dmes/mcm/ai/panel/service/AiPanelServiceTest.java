@@ -752,7 +752,8 @@ class AiPanelServiceTest {
     @DisplayName("지시문 — rows() 의 행마다 __key 가 있고 그 값을 openRow·checkRows 등에 쓴다(13h H5)")
     void prompt_rows_always_carry_key() {
         assertThat(AiPanelPrompt.SYSTEM)
-                .contains("행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다)")
+                .contains("행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다)",
+                        "keyColumn 은 행 키가 든 실제 열이다. 정렬·필터(sort·columnFilter)는 __key 가 아니라 실제 열 key 를 쓴다")
                 .doesNotContain("행에 __key 가 있으면");
     }
 

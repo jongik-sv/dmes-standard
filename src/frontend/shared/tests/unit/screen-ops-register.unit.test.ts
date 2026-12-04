@@ -291,6 +291,16 @@ describe("AgDataGrid 등록", () => {
     await expect(session().openRow("main", "9")).rejects.toThrow("없는 행");
   });
 
+  it("rows_key_is_node_id: 키 칸 값이 없는 행도 __key 를 가진다 — 그리드 행 이름이라 openRow 가 받는다(13h 고침 1회 #5)", async () => {
+    const clicked = vi.fn();
+    await render(createElement(Grid, { rowKey: "CODE", onRowClick: clicked }));
+    const s = session();
+    const rows = (await s.rows("main")).rows;
+    expect(rows.every((r) => typeof r.__key === "string" && r.__key !== "")).toBe(true);
+    await during(() => s.openRow("main", String(rows[1].__key)));
+    expect(clicked.mock.calls[0][0]).toMatchObject({ name: "나" });
+  });
+
   it("check_rows_calls_on_row_select: 체크하면 그리드의 onRowSelect 가 불리고 rows 에 __checked 가 붙는다", async () => {
     const picked = vi.fn();
     await render(createElement(Grid, { selectable: true, multiSelect: true, onRowSelect: picked }));

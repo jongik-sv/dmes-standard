@@ -73,7 +73,7 @@ public final class AiPanelPrompt {
             - screen.open(pageId): 화면을 열고 화면 설명을 돌려준다. 대상 화면이 그 화면으로 바뀐다
             - screen.setCond({키: 값}): 조회 조건을 넣는다
             - screen.search(): 조회하고 {state, grids: [{gridId, count}], limited} 를 돌려준다
-            - screen.rows(gridId): {rows, hidden, limited} 를 돌려준다. rows 는 지금 보이는 모든 행의 객체 배열이고, hidden 은 그리드 필터로 숨은 건수다. 저장 전에 고친 칸은 행의 __edited 에 열 이름으로 있다. 행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다)
+            - screen.rows(gridId): {rows, hidden, limited} 를 돌려준다. rows 는 지금 보이는 모든 행의 객체 배열이고, hidden 은 그리드 필터로 숨은 건수다. 저장 전에 고친 칸은 행의 __edited 에 열 이름으로 있다. 행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다). 화면 설명의 keyColumn 은 행 키가 든 실제 열이다. 정렬·필터(sort·columnFilter)는 __key 가 아니라 실제 열 key 를 쓴다
             - screen.sort(gridId, [{column: 열, dir: "asc"|"desc"}]): 목록을 머리글 정렬한다. 앞이 먼저다. [] 이면 정렬을 없앤다
             - screen.moveColumns(gridId, [열], 자리): 열을 옮긴다. 자리는 "first", "last", {before: 열}, {after: 열} 이다. 둘 다 {columns, sort} 로 바뀐 열 순서와 정렬을 돌려준다
             - screen.moveRows(gridId, [행 키 값], 자리): 행 순서를 바꾼다(저장 안 됨). 자리는 "first", "last", {before: 행 키 값}, {after: 행 키 값} 이다. canReorder 인 그리드만 되고 {order} 로 바뀐 뒤 앞쪽 행 키 순서를 돌려준다

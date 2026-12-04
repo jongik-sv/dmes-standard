@@ -121,7 +121,10 @@ describe("screenText 창 안 목록", () => {
 describe("screenText 행 키", () => {
   it("row_key_field: 그리드의 rowKey 는 rows() 의 __key 라고 알린다 — 모든 행에 붙는다(13h H5)", () => {
     const d: ScreenDescription = { ...base, grids: [{ gridId: "main", title: "목록", rowKey: "TERM_ID", rowCount: 2, columns: [], canFill: false, canReorder: false }] };
-    expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-05", 0)).grids[0].rowKey).toBe("__key");
+    expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-05", 0)).grids[0]).toMatchObject({ rowKey: "__key", keyColumn: "TERM_ID" });
+    // 화면이 만든 키(__rowId)는 실제 열이 아니라 싣지 않는다(13h 고침 1회 #5).
+    const synthetic: ScreenDescription = { ...d, grids: [{ ...d.grids[0], rowKey: "__rowId" }] };
+    expect(JSON.parse(screenText(synthetic, { pageId: "p", title: "t" }, "2026-12-05", 0)).grids[0]).not.toHaveProperty("keyColumn");
   });
 });
 
