@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=61ae417b1345aab829d9419dfaafd8ac3a0484e4f6d1ce113cd04debab26c350 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=602a2d2987cab3dc27654b304835baf0dcfdb740be1d462da7bd6d053340e01f -->
 # OBJECT 관리 (mcm:csa/commObjMng)
 하는 일: 권한을 줄 화면을 오브젝트로 등록하고 쓸 수 있는 버튼 코드를 관리합니다
 아닌 때: 메뉴 폴더와 메뉴 순서 바꾸기 → 메뉴 관리(commMenuMng) / 역할에 버튼 권한 켜기 → PERMISSION 관리(commPermMng) / 역할마다 쓸 화면 정하기 → 역할 관리(commRoleMng)
