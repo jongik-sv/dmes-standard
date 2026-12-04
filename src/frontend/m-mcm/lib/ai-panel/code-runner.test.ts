@@ -677,6 +677,29 @@ describe("단추 누르기", () => {
     expect(m.content).toContain("값을 하나도 넣지 않았습니다");
   });
 
+  it("press_blocked_fills_message: 권한 막힘·대화 상자 뒤 단추면 다시 누르라 하지 않고, 넣지 못한 칸이 있으면 그대로 알린다(13g A2·A5)", async () => {
+    const denied = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
+    denied.session.findButton.mockImplementationOnce(() => {
+      throw new Error("단추 「저장」는 권한이 없어 누를 수 없습니다(막힘: 권한). 사용자에게 권한 때문에 누를 수 없다고 알리세요.");
+    });
+    const d = await runScreenCode("x", denied.deps);
+    expect(d.content).toContain("권한이 없어 누를 수 없습니다");
+    expect(d.content).toContain("예약한 칸은 넣었습니다(저장 안 됨)");
+    expect(d.content).not.toContain("press 만 다시 하세요");
+    // 예약한 칸을 하나도 넣지 못했으면(대화 상자 뒤 등) 넣었다고 하지 않는다.
+    const behind = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
+    behind.session.findButton.mockImplementationOnce(() => {
+      throw new Error("단추 「저장」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: [닫기]. 대화 상자 일을 마치거나 닫은 뒤 누르세요.");
+    });
+    behind.session.commit.mockImplementationOnce(() => (behind.session.discard(), { applied: [], skipped: [{ gridId: "main", rowKey: "1", column: "c", reason: "대화 상자 뒤" }] }));
+    const b = await runScreenCode("x", behind.deps);
+    expect(b.content).toContain("예약한 칸도 넣지 못했습니다");
+    expect(b.content).toContain("넣지 못한 칸 1개");
+    expect(b.content).not.toContain("예약한 칸은 넣었습니다");
+    expect(b.content).not.toContain("칸 0개");
+    expect(b.content).not.toContain("press 만 다시 하세요");
+  });
+
   it("refill_same_value_presses: 이미 같은 값인 칸은 넣지 못한 칸이 아니다 — 누르기를 막지 않고 그대로 두었다고 알린다(13g A3, #22)", async () => {
     const h = harness(async (call) => {
       await call("fillCell", ["dataItems", "CHK_K1", "alterName", "시험별칭"]);

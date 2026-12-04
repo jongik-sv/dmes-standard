@@ -67,6 +67,8 @@ const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => Strin
 
 /** 숫자뿐인 값 — 순서·번호 칸이라 행 이름으로 쓰지 않는다(「00000010」, 13g A4). */
 const NUMBER_ONLY = /^[\d\s.,-]+$/;
+/** 단추 이름이 틀렸거나 여럿이라 못 고른 오류(findButton) — 이름을 고쳐 다시 누를 수 있다. */
+const WRONG_NAME = /가 없습니다\. buttons\(\)|개입니다: |에 없습니다\. 이 단추가 있는 행|행 안의 단추가 아닙니다/;
 
 /**
  * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
@@ -224,11 +226,11 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /**
    * 예약한 값을 넣는다. 합쳐서 20칸을 넘으면 먼저 묻는다.
-   * 거절하거나 멈추면 하나도 넣지 않고 ok false. skipped 는 넣지 못한 칸 수.
+   * 거절하거나 멈추면 하나도 넣지 않고 ok false. skipped 는 넣지 못한 칸 수, applied 는 넣은 칸 수(도구 칸 뺌).
    */
-  const flushPending = async (): Promise<{ ok: boolean; skipped: number }> => {
+  const flushPending = async (): Promise<{ ok: boolean; skipped: number; applied: number }> => {
     const n = session.pending();
-    if (n === 0) return { ok: true, skipped: 0 };
+    if (n === 0) return { ok: true, skipped: 0, applied: 0 };
     const total = deps.turn.filled + n;
     const ask = total > FILL_CONFIRM_OVER;
     let allowed = true;
@@ -239,14 +241,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     if (deps.signal.aborted || ended.signal.aborted || !allowed) {
       session.discard();
-      return { ok: false, skipped: 0 };
+      return { ok: false, skipped: 0, applied: 0 };
     }
     const { applied: all, skipped, unchanged = [] } = session.commit();
     deps.turn.filled = ask ? 0 : deps.turn.filled + all.length;
     if (all.length > 0) deps.onChanges?.(all);
     // 이미 같은 값인 칸은 넣을 것이 없었을 뿐이다 — 넣지 못한 칸이 아니라 누르기를 막지 않는다(13g A3).
     if (unchanged.length > 0) note.push(`칸 ${unchanged.length}개는 이미 같은 값이라 그대로 두었습니다.`);
-    if (all.length === 0 && skipped.length === 0) return { ok: true, skipped: 0 };
+    if (all.length === 0 && skipped.length === 0) return { ok: true, skipped: 0, applied: 0 };
     // 도구 폼(찾기 창 검색 줄 등) 칸은 저장할 값이 아니다 — 「저장 안 됨」·● 표시·조회 확인 되살리기에 넣지 않는다.
     const described = session.describe()?.forms ?? [];
     const toolIds = new Set(described.filter((f) => f.toolbar).map((f) => f.gridId));
@@ -263,12 +265,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
     }
     if (all.length > applied.length) note.push(`도구 칸 ${all.length - applied.length}개를 채웠습니다(검색 등, 저장할 값 아님).`);
-    if (applied.length === 0 && all.length > 0) {
+    // 넣은 칸이 없으면 「칸 0개를 바꿨습니다」 를 적지 않는다.
+    if (applied.length === 0) {
       if (skipped.length > 0) {
         const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
         note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
       }
-      return { ok: true, skipped: skipped.length };
+      return { ok: true, skipped: skipped.length, applied: 0 };
     }
     // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다. 폼 칸과 목록 칸은 나눠 센다 — 저장됐는지 보는 길이 다르다.
     const formIds = new Set(described.map((f) => f.gridId));
@@ -283,7 +286,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
       note.push(`넣지 못한 칸 ${skipped.length}개 — ${list.join("; ")}`);
     }
-    return { ok: true, skipped: skipped.length };
+    return { ok: true, skipped: skipped.length, applied: applied.length };
   };
 
   /**
@@ -520,7 +523,17 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw new Error(`${why} 사용자가 확인 카드에서 [아니요]를 눌러 값을 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`);
           }
           reshaped = true;
-          throw new Error(`${why} 단추는 누르지 않았지만 예약한 칸은 넣었습니다(저장 안 됨). 단추 이름을 buttons() 로 확인하고 press 만 다시 하세요 — 같은 값을 다시 넣지 않아도 됩니다.`);
+          // 넣은 만큼만 넣었다고 한다. 다시 누르라는 말은 이름이 틀렸거나 여럿일 때만 — 권한·대화 상자 막힘은 다시 눌러도 안 된다.
+          const filled =
+            flushed.applied > 0
+              ? flushed.skipped > 0
+                ? `단추는 누르지 않았고 예약한 칸 가운데 ${flushed.applied}개는 넣었으며 ${flushed.skipped}개는 넣지 못했습니다(저장 안 됨).`
+                : "단추는 누르지 않았지만 예약한 칸은 넣었습니다(저장 안 됨)."
+              : flushed.skipped > 0
+                ? "단추는 누르지 않았고 예약한 칸도 넣지 못했습니다."
+                : "단추는 누르지 않았습니다. 예약한 칸은 이미 같은 값이었습니다.";
+          const retry = WRONG_NAME.test(why) ? (flushed.applied > 0 ? " 단추 이름을 buttons() 로 확인하고 press 만 다시 하세요 — 같은 값을 다시 넣지 않아도 됩니다." : " 단추 이름을 buttons() 로 확인하세요.") : "";
+          throw new Error(`${why} ${filled}${retry}`);
         }
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
         if (filling) {
