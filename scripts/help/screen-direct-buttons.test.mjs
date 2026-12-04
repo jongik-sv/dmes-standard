@@ -38,6 +38,10 @@ const DIRECT = {
 
 // 창 안에서 저장·실행하는 단추는 계속 확인 카드를 거친다.
 const CONFIRM = {
+  'dma/erdEdit': ['확정', '등록', '적용'],
+  'dmd/dataItemMng': ['저장', '적용', '추가'],
+  'dmc/codeItemEdit': ['추가'],
+  'csa/commPermBench': ['초안 적용'],
   'dmc/codeConfirm': ['확인'],
   'dme/ruleConfirm': ['확인'],
 };
@@ -54,3 +58,8 @@ for (const [key, labels] of Object.entries(CONFIRM)) {
     for (const l of labels) assert.equal(kinds.get(l), 'confirm', `[${l}]`);
   });
 }
+
+// 룰 세트 확정은 룰 확정의 창을 그대로 쓴다 — 그 창의 [확인]이 confirm 이라는 위 시험이 세트에도 맞는다.
+test('dme/ruleSetConfirm: 룰 확정 창(ConfirmModal)을 쓴다', () => {
+  assert.match(readSrc('src/frontend/m-mdm/pages/dme/ruleSetConfirm/page.tsx'), /from "\.\.\/ruleConfirm\/ConfirmModal"/);
+});
