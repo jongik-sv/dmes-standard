@@ -639,6 +639,17 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 저장·삭제는 채팅으로 먼저 묻지 않고, 「내려」 는 게시 끝내기, 똑같은 이름이 하나면 되묻지 않는다(13b K)")
+    void prompt_no_double_ask_and_word_meanings() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("채팅으로 \"저장할까요?\" 라고 먼저 묻지 않고 바로 press 한다", "확인 카드가 사용자에게 묻는다",
+                        "공지·게시물을 \"내려\" 달라는 말은 게시를 끝내라는 뜻", "엑셀·다운로드·받아",
+                        "이름이 똑같은 행이 하나면 그 행으로 한다", "똑같은 이름이 둘 이상일 때만 되묻는다",
+                        "정렬·열 옮기기·열 숨기기·필터·그리드 설정·탭 바꾸기는 보기만 바꾸므로 저장 단추를 누르지 않는다")
+                .doesNotContain("값만 넣고 \"[저장]을 누를까요?\" 라고 묻는다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }
