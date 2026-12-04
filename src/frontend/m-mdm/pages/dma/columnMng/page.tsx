@@ -159,7 +159,7 @@ export default function ColumnMngPage() {
   );
 
   const openColumn = useCallback(
-    (columnId: number) =>
+    (columnId: number, knownDomain?: { id: number; label: string }) =>
       run("detail", async () => {
       try {
         const result = await viewColumn(columnId);
@@ -170,7 +170,10 @@ export default function ColumnMngPage() {
           domainLabel:
             c.domainId == null
               ? ""
-              : listed?.domainName || `도메인 ${c.domainId}`,
+              : // 저장 뒤 재조회한 목록은 아직 state 에 안 닿아 옛 목록(옛 도메인 이름)으로 찾게 된다 — 폼에 보이던 이름을 먼저 쓴다(13g B3).
+                (knownDomain?.id === c.domainId && knownDomain.label) ||
+                listed?.domainName ||
+                `도메인 ${c.domainId}`,
           form: {
           columnId: c.columnId,
           columnName: c.columnName ?? "",
@@ -260,7 +263,9 @@ export default function ColumnMngPage() {
         const result = await saveColumn(params, systemsPayload, termsPayload);
         showMessage({ message: "저장했습니다", toast: true });
         await loadList(keyword, domainFilter, showAll);
-        await openColumn(result.columnId);
+        const domainId = form.domainId === "" ? null : Number(form.domainId);
+        const label = detail.getDomainLabel();
+        await openColumn(result.columnId, domainId != null && label ? { id: domainId, label } : undefined);
       } catch (e) {
         fail(e);
       }
