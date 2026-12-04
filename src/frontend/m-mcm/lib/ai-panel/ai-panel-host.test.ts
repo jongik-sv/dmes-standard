@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screenOpsStore, type ScreenGridHandle } from "@dk-oasis/shared/screen-ops";
+import { screenMessages, screenOpsStore, type ScreenAction, type ScreenGridHandle } from "@dk-oasis/shared/screen-ops";
 
 const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn(), access: { ready: true, read: true, readIt: false, userId: "u" }, index: vi.fn(), find: vi.fn(), card: vi.fn(), section: vi.fn(), prepare: vi.fn(), setThinking: vi.fn() }));
 vi.mock("./api", () => ({ requestStep: h.step }));
@@ -184,6 +184,23 @@ describe("AiPanelHost", () => {
     rows["2"] = "AI";
     await click("chat-undo");
     expect(rows).toEqual({ "1": "a", "2": "b" });
+    expect(el.querySelector('[data-testid="chat-undo"]')).toBeNull();
+  });
+
+  it("pressed_in_changes: 확인받고 누른 단추는 「바꾼 내용」 에 「되돌릴 수 없음」 으로 남고 되돌리기 단추가 없다", async () => {
+    const run = vi.fn(() => void screenMessages.note({ type: "success", text: "저장했습니다" }));
+    const save: ScreenAction = { id: "save", label: "저장", place: "", kind: "confirm", startsNew: false, disabled: false, el: () => null, run };
+    undo.push(screenOpsStore.registerAction("t1", "page", { list: () => [save] }));
+    h.sandbox.mockImplementation(async (_c: string, o: { call: (n: string, a: unknown[]) => Promise<unknown> }) => ({ ok: true, value: await o.call("press", ["저장"]) }));
+    h.step.mockResolvedValueOnce(tool("run_code", { code: "x" })).mockResolvedValueOnce(text("저장했습니다"));
+    await ask("저장해");
+    await until(() => el.querySelector('[data-testid="chat-confirm"]'));
+    const yes = [...el.querySelectorAll('[data-testid="chat-confirm"] button')].at(-1) as HTMLElement;
+    await act(async () => yes.click());
+    await idle();
+    expect(run).toHaveBeenCalledTimes(1);
+    const card = el.querySelector('[data-testid="chat-changes"]');
+    expect(card?.textContent).toMatch(/AI가 \[저장\]을 눌렀습니다 — 사용자 확인 \d\d:\d\d · 되돌릴 수 없음/);
     expect(el.querySelector('[data-testid="chat-undo"]')).toBeNull();
   });
 

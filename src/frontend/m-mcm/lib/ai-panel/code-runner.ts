@@ -1,5 +1,5 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenGridDescription, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
 import { cardValue, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
@@ -13,6 +13,9 @@ const CODE_MAX = 20_000;
 const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, checkRows: 20, fillCell: 500, tree: 10, selectNode: 10, expandNode: 30, dropRows: 20, buttons: 10, press: 5, addRow: 20 };
 
 const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "checkRows", "fillCell", "tree", "selectNode", "expandNode", "dropRows", "buttons", "press", "addRow"] as const;
+
+/** 확인한 카드와 누르는 순간의 카드가 다를 때 AI 와 사람에게 알리는 글. */
+export const CARD_STALE_TEXT = "확인 뒤 화면이 바뀌어 누르지 않았습니다. 다시 확인을 받으세요";
 
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
@@ -39,6 +42,27 @@ function pressedList(pressed: readonly string[]): string[] {
   return [...count].map(([b, n]) => (n > 1 ? `${b} 누름 ×${n}` : `${b} 누름`));
 }
 
+/** rows() 의 __status — 칸은 그대로인데 행만 바뀐 행을 카드에 적는 말. */
+const ROW_STATUS_TEXT: Record<string, string> = { inserted: "추가", deleted: "삭제", updated: "바뀜" };
+
+/** 목록 행의 키 — 아직 키가 없는 새 행은 그리드가 준 이름(__key). ● 표시와 값 넣기에 쓴다. */
+const rowKeyOf = (g: ScreenGridDescription, r: Record<string, unknown>) => String(r.__key ?? r[g.rowKey] ?? "");
+
+/**
+ * 확인 카드에 보일 행 이름. 화면이 만든 키(`__rowId` 등 「__」 로 시작하는 열)나 아직 키가 없는 새 행이면
+ * 사람이 읽을 수 없으므로 첫 보이는 글 열의 값을 쓴다. 그 밖에는 행 키 그대로.
+ */
+export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): string {
+  const key = rowKeyOf(g, r);
+  if (!g.rowKey.startsWith("__") && r.__key === undefined) return key;
+  for (const c of g.columns) {
+    if (c.hidden || c.type === "number" || c.type === "boolean" || c.key.startsWith("__")) continue;
+    const v = cardValue(r[c.key], c.options);
+    if (v) return v;
+  }
+  return key;
+}
+
 /** 질문 하나 동안 이어지는 것. */
 export interface TurnState {
   /** 「고친 값」 확인을 받은 탭 — 탭마다 한 번만 묻는다. */
@@ -63,8 +87,8 @@ export interface CodeRunnerDeps {
   /** 대상 화면 이름(확인 카드 머리). */
   screenTitle?: () => string;
   /**
-   * 이번 대화에서 AI 가 넣은 칸 — 탭 id → 폼은 `${gridId}|${column}`, 목록은 `${gridId}|${rowKey}|${column}`.
-   * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 그 탭에서 다른 건을 열면 지운다.
+   * 이번 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${행 키}|${column}`. 폼의 행 키는 그 건의 키(recordKey)다.
+   * 넣을 때 더하고 확인 카드에서 ● 로 보인다. 사람이 다른 건을 열면 키가 달라 ● 가 붙지 않는다. AI 가 다른 건을 열면 그 탭 것을 지운다.
    */
   aiFilled?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [확인] 한 단추를 눌렀다. at 은 확인한 시각. */
@@ -115,6 +139,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const pressed: string[] = [];
   let rowsAdded = 0;
   let refused = false;
+  /** 확인한 카드가 누르는 순간과 달라 누르지 않았다 — 상태 줄은 이미 알렸다. */
+  let stale = false;
 
   const askEdited = async () => {
     const tab = deps.targetId();
@@ -174,9 +200,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       // 방금 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
       deps.turn.editedConfirmed.delete(tab);
       if (deps.aiFilled) {
-        const forms = new Set((session.describe()?.forms ?? []).map((f) => f.gridId));
+        // 폼도 행 키(그 건의 키)를 붙인다 — 넣은 값은 그 건의 칸이 받았다(넣을 때 키가 같은지 본다).
         const marks = deps.aiFilled.get(tab) ?? new Set<string>();
-        for (const c of applied) marks.add(forms.has(c.gridId) ? `${c.gridId}|${c.column}` : `${c.gridId}|${c.rowKey}|${c.column}`);
+        for (const c of applied) marks.add(`${c.gridId}|${c.rowKey}|${c.column}`);
         deps.aiFilled.set(tab, marks);
       }
       deps.onChanges?.(applied);
@@ -190,7 +216,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   };
 
   /**
-   * 확인 카드 글. 폼은 단추와 같은 자리의 폼, 없으면 고친 폼(AI 가 넣은 칸 포함)만.
+   * 확인 카드 글. 폼은 단추와 같은 자리의 폼. 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를
+   * 폼 이름·건 키와 함께 싣는다. 자리가 있는데 같은 자리의 폼이 없으면 고친 폼(AI 가 넣은 칸 포함)만.
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
    */
@@ -200,7 +227,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
     const allForms = d?.forms ?? [];
     const placeForms = samePlace(allForms);
-    const forms = placeForms.length > 0 ? placeForms : allForms.filter((f) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${c.key}`)));
+    const touchedForm = (f: (typeof allForms)[number]) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`));
+    const formHeads = placeForms.length === 0 && !b.place;
+    const forms = placeForms.length > 0 ? placeForms : formHeads ? allForms.filter((f) => f.key !== null || touchedForm(f)) : allForms.filter(touchedForm);
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
     for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {
@@ -219,13 +248,19 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       const counts = changes ?? { inserted: 0, updated: edited.length, deleted: 0, hidden: 0 };
       if (counts.inserted + counts.updated + counts.deleted === 0) continue;
       const column = (key: string) => g.columns.find((c) => c.key === key);
-      const cells = edited.flatMap((r) => {
-        const rowKey = String(r.__key ?? r[g.rowKey] ?? "");
+      // 고친 칸이 있는 행은 칸마다 한 줄, 칸은 그대로인데 행 상태만 바뀐 행(셔틀로 넣은 행·지움 표시)은 행 이름 한 줄.
+      const cells = rows.flatMap((r) => {
+        const name = rowName(g, r);
+        if (!Array.isArray(r.__edited) || r.__edited.length === 0) {
+          const status = ROW_STATUS_TEXT[String(r.__status)];
+          return status ? [`${name} (${status})`] : [];
+        }
+        const rowKey = rowKeyOf(g, r);
         return (r.__edited as unknown[]).map((col) => {
           const key = String(col);
           const c = column(key);
           const mark = aiFilled.has(`${g.gridId}|${rowKey}|${key}`) ? " ●" : "";
-          return `${rowKey} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
+          return `${name} ${c?.label ?? key}: ${cardValue(r[key], c?.options) || "(빈 값)"}${mark}`;
         });
       });
       gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
@@ -236,7 +271,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const checked: PressCardChecked[] = [];
     for (const g of placeChecks.length > 0 ? placeChecks : checkable) {
       try {
-        const keys = (await session.rows(g.gridId)).rows.filter((r) => r.__checked === true).map((r) => String(r.__key ?? r[g.rowKey] ?? ""));
+        const keys = (await session.rows(g.gridId)).rows.filter((r) => r.__checked === true).map((r) => rowName(g, r));
         const hidden = g.checkedHidden ?? 0;
         if (keys.length + hidden > 0) checked.push({ title: g.title, keys, hidden });
       } catch {
@@ -244,7 +279,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         checked.push({ title: g.title, unreadable: true });
       }
     }
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, aiFilled, gridEdits, checked, why });
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads, aiFilled, gridEdits, checked, why });
   };
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
@@ -369,10 +404,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
         }
         const confirmed = found.kind === "confirm";
+        const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
         let button = found;
         let confirmedAt: Date | null = null;
         if (confirmed) {
-          const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
           const card = await pressCard(found, why);
           deps.onPhase?.("confirm");
           const yes = await deps.confirm(card, ended.signal);
@@ -393,11 +428,19 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           if (button.label !== found.label || button.place !== found.place || button.row !== found.row || button.kind !== found.kind) {
             throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
           }
+          // 사람이 본 카드가 지금도 맞아야 한다 — 카드를 보는 사이 체크·열린 건·값이 바뀌었으면 누르지 않는다.
+          if ((await pressCard(button, why)) !== card) {
+            stale = true;
+            deps.onStatus?.(CARD_STALE_TEXT);
+            throw new Error(`${CARD_STALE_TEXT}. 같은 단추를 다시 press 하면 바뀐 내용으로 확인 카드가 다시 뜹니다.`);
+          }
+          // 카드를 다시 만드는 동안(행 읽기는 조회가 끝나기를 기다린다) 탭이 바뀌었을 수 있다 — 누르기 바로 앞에서 다시 본다.
+          if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw new Error("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
-        // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때만이다.
-        const out = await session.pressButton(button, { confirmed, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
+        // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
+        const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
@@ -438,9 +481,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       session.discard();
       ended.abort();
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
-      if (r.kind !== "aborted") deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
+      if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
-      const head = `${refused ? "사용자 거절" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      const head = `${refused ? "사용자 거절" : stale ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();

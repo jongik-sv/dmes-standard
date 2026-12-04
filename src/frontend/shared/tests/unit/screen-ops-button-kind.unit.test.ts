@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buttonKind, isSymbolOnly } from "../../src/screen-ops/button-kind";
+import words from "../../src/screen-ops/button-words.json";
 
 describe("buttonKind", () => {
   it.each([
@@ -34,6 +35,13 @@ describe("buttonKind: scripts/help 와 공유하는 표", () => {
 
   it.each(table.map((r) => [r.label, r.opts, r.kind] as const))("buttonKind(%s, %j) = %s", (label, opts, want) => {
     expect(buttonKind(label, opts)).toBe(want);
+  });
+});
+
+// 머리 단추의 새로 쓰기 이름은 newWords 가 먼저 잡는다 — direct 에 같은 이름을 두면 닿지 않는 이름이 남는다.
+describe("button-words.json", () => {
+  it("direct 에는 newWords 이름이 없다", () => {
+    expect(words.direct.filter((w) => words.newWords.includes(w))).toEqual([]);
   });
 });
 

@@ -271,6 +271,9 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
           if (node.id != null && (src[GRID_TEMP_ID_FIELD] || String(src[rowKey] ?? "") !== node.id)) out.__key = node.id;
           const edited = editedFields(node);
           if (edited.length > 0) out.__edited = edited;
+          // 저장 전 행 상태(추가·바뀜·지움) — 칸은 그대로인 셔틀·행추가 행도 확인 카드에 이름으로 싣는다.
+          const status = rowChangeKind(src);
+          if (status) out.__status = status;
           if (node.isSelected()) out.__checked = true;
           rows.push(out);
         });

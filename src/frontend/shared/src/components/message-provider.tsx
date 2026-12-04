@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useCallback, useMemo, useRe
 import { notifications } from "@mantine/notifications";
 import { MessageModal, type AlertType } from "./modal";
 import { screenMessages } from "../screen-ops/message-bus";
+import { useTabPage } from "../portal-shell/tab-page-context";
 
 export interface ShowMessageParams {
   title?: string;
@@ -27,6 +28,11 @@ interface MessageContextValue {
   showMessage: (params: ShowMessageParams) => void;
 }
 
+/** Provider 안쪽 값 — 탭 안 화면의 useMessage 가 자기 탭 id 를 덧붙여 부른다. */
+interface MessageProviderValue {
+  showMessage: (params: ShowMessageParams, tabId?: string) => void;
+}
+
 /**
  * tsup splitting:false 로 entry 별(예: message-provider / portal-shell) 모듈이 inline 중복되면
  * createContext 인스턴스가 갈라져 Provider ↔ Consumer 가 서로 다른 Context 를 참조한다
@@ -36,21 +42,27 @@ interface MessageContextValue {
 const MESSAGE_CTX_KEY = "__dkOasisMessageContext__";
 
 interface MessageCtxCache {
-  [MESSAGE_CTX_KEY]?: ReturnType<typeof createContext<MessageContextValue | null>>;
+  [MESSAGE_CTX_KEY]?: ReturnType<typeof createContext<MessageProviderValue | null>>;
 }
 
 const messageCtxCache = globalThis as unknown as MessageCtxCache;
 
 const MessageContext =
   messageCtxCache[MESSAGE_CTX_KEY] ??
-  (messageCtxCache[MESSAGE_CTX_KEY] = createContext<MessageContextValue | null>(null));
+  (messageCtxCache[MESSAGE_CTX_KEY] = createContext<MessageProviderValue | null>(null));
 
+/**
+ * 탭 안 화면이면 그 탭 id 를 글에 붙인다. AI 도우미는 단추를 누른 탭이 띄운 확인 창에만 대신 답한다.
+ * 탭 밖(포털 머리 등)이면 탭 없이 띄운다.
+ */
 export function useMessage(): MessageContextValue {
   const context = useContext(MessageContext);
   if (!context) {
     throw new Error("useMessage must be used within a MessageProvider");
   }
-  return context;
+  const { tabId } = useTabPage();
+  const { showMessage } = context;
+  return useMemo(() => ({ showMessage: (params: ShowMessageParams) => showMessage(params, tabId) }), [showMessage, tabId]);
 }
 
 export function useGfnMessage() {
@@ -123,9 +135,9 @@ export function MessageProvider({ children }: { children: ReactNode }) {
   msgStateRef.current = msgState;
 
   const showMessage = useCallback(
-    ({ title, message, alertType = "info", callback, onConfirm, onCancel, toast, toastDuration }: ShowMessageParams) => {
+    ({ title, message, alertType = "info", callback, onConfirm, onCancel, toast, toastDuration }: ShowMessageParams, tabId?: string) => {
       // AI 채팅창이 단추를 누른 뒤 읽는다. 채팅에서 확인받은 누름이면 버스가 onConfirm 을 이미 불렀으니 창을 띄우지 않는다.
-      if (screenMessages.note({ type: alertType, text: String(message), answer: alertType === "confirm" ? onConfirm : undefined })) return;
+      if (screenMessages.note({ type: alertType, text: String(message), answer: alertType === "confirm" ? onConfirm : undefined, tabId })) return;
       // AI 가 단추를 누르고 결과를 듣는 중이면 알림 모달이 화면을 덮어 다음 단계를 막는다.
       // 그때는 알림으로 띄운다. 글은 사람에게 그대로 보이고 AI 는 버스로 받는다. 모달을 닫은 것처럼 callback 은 다음 차례에 부른다.
       // 오류는 사람이 읽고 닫을 때까지 남기고, 경고는 8초 둔다. 확인 창(confirm)은 사람이 답할 몫이라 모달 그대로다.
@@ -167,7 +179,7 @@ export function MessageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // 렌더마다 새 객체를 넘기면 msgState 가 바뀔 때 useMessage 소비자 전체가 다시 그려진다.
-  const contextValue = useMemo<MessageContextValue>(() => ({ showMessage }), [showMessage]);
+  const contextValue = useMemo<MessageProviderValue>(() => ({ showMessage }), [showMessage]);
 
   return (
     <MessageContext.Provider value={contextValue}>

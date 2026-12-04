@@ -70,6 +70,7 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `maxLength` | `number` | `2000` | 질문 글자 수 |
 
 `ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `changes`·`undone`·`note`(changes).
+`ChatPanelChange` = `{ label; before; after; fixed? }`. `fixed: true` 는 되돌릴 수 없는 일(AI 가 누른 단추 등)이다. 「label · 되돌릴 수 없음」 한 줄로 보이고 칸 수와 [되돌리기]에 들지 않는다. 그런 줄만 있는 항목에는 [되돌리기] 단추가 없다.
 
 ## 흔한 실수
 

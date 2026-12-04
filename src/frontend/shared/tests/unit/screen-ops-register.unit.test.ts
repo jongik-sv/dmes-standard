@@ -474,6 +474,8 @@ describe("AgDataGrid 등록", () => {
     await act(async () => void s.commit());
     await settle();
     expect(s.gridChanges("main")).toEqual({ cellRows: 1, inserted: 1, updated: 2, deleted: 1, hidden: 0 });
+    // 행 상태는 rows() 의 __status 로도 보인다 — 확인 카드가 추가·지운 행의 이름을 싣는다.
+    expect((await s.rows()).rows.map((r) => [r.id, r.__status])).toEqual([[1, undefined], [2, "updated"], [3, "deleted"], [4, "inserted"]]);
   });
 
   it("grid_changes_counts_filtered: 걸러져 숨은 행의 변경도 세고 hidden 으로 알린다", async () => {

@@ -11,7 +11,7 @@ describe("pressCardText", () => {
       screen: "컬럼 사전",
       button: { label: "저장", place: "" },
       forms: [form("detail", [field("logical", "설비 상태 코드", "논리명"), field("physical", "EQP_STAT_CD", "표준 물리명")])],
-      aiFilled: new Set(["detail|logical"]),
+      aiFilled: new Set(["detail|k|logical", "detail|old|physical"]),
       gridEdits: [],
       why: "새 컬럼을 저장합니다.",
     });
@@ -60,6 +60,28 @@ describe("pressCardText", () => {
     expect(lines[13]).toBe("- … 외 3칸");
     expect(text).not.toContain("empty");
     expect(text).not.toContain("blank");
+  });
+
+  it("form_heads: formHeads 면 폼마다 이름·건 줄을 먼저 적고, 칸 12줄 상한은 폼을 합쳐 센다", () => {
+    const many = Array.from({ length: 11 }, (_, i) => field(`f${i}`, `v${i}`));
+    const text = pressCardText({
+      screen: "용어 관리",
+      button: { label: "삭제", place: "" },
+      forms: [{ ...form("a", many, "용어 상세"), key: "신규" }, { ...form("b", [field("g", "1"), field("h", "2")], ""), key: "입력#2" }, { ...form("c", [field("i", "3")], "유사어"), key: "S1" }],
+      formHeads: true,
+      aiFilled: new Set(["a|신규|f0"]),
+      gridEdits: [],
+      why: "",
+    });
+    expect(text.split("\n")).toEqual([
+      "용어 관리 › [삭제]",
+      "- 입력 폼 「용어 상세」 (신규)",
+      ...many.map((f, i) => `· ${f.label}: v${i}${i === 0 ? " ●" : ""}`),
+      "- 입력 폼",
+      "· g: 1",
+      "- 입력 폼 「유사어」 (건 S1)",
+      "- … 외 2칸",
+    ]);
   });
 
   it("card_lists_grid_edits_capped_10: 목록마다 고친 행 수를 적고 고친 칸은 10줄까지", () => {

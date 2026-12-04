@@ -491,7 +491,7 @@ describe("단추 누르기", () => {
 
   it("press_confirm_asks_then_presses: 확인 카드에서 [확인] 뒤 다시 찾아 누르고, 같은 탭이 보이는 동안만 확인 창 답을 허락한다", async () => {
     const h = harness(async (call) => call("press", ["저장", { why: "새 컬럼을\n저장합니다" }]), { describe: detail });
-    h.deps.aiFilled?.set("t1", new Set(["form|logical"]));
+    h.deps.aiFilled?.set("t1", new Set(["form|신규|logical"]));
     const valid: boolean[] = [];
     h.session.pressButton.mockImplementationOnce(async (_b, o) => {
       valid.push(o.stillValid());
@@ -509,6 +509,8 @@ describe("단추 누르기", () => {
     expect(h.session.findButton).toHaveBeenLastCalledWith("id-저장", { row: undefined });
     const [, opts] = (h.session.pressButton as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(opts.confirmed).toBe(true);
+    // 확인 창은 대상 탭이 띄운 것에만 답한다.
+    expect(opts.tabId).toBe("t1");
     expect(valid).toEqual([true, false, false]);
     // 코드가 끝나면 답하지 않는다.
     h.h.tab = "t1";
@@ -516,7 +518,7 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
-  it("같은 자리의 폼이 없으면 고친 폼과 AI 가 넣은 폼만 싣는다", async () => {
+  it("자리가 있는데 같은 자리의 폼이 없으면 고친 폼과 AI 가 넣은 폼만 싣는다", async () => {
     const forms: ScreenDescription = {
       ...detail,
       forms: [
@@ -525,10 +527,25 @@ describe("단추 누르기", () => {
         { gridId: "memo", title: "메모", key: "k", canNew: false, fields: [{ key: "t", label: "글", editable: true, value: "안녕", type: "text" }] },
       ],
     };
-    const h = harness(async (call) => call("press", ["저장"]), { describe: forms, buttons: [button("저장", "confirm")] });
-    h.deps.aiFilled?.set("t1", new Set(["memo|t"]));
+    const h = harness(async (call) => call("press", ["저장"]), { describe: forms, buttons: [button("저장", "confirm", "목록")] });
+    h.deps.aiFilled?.set("t1", new Set(["memo|k|t"]));
     await runScreenCode("x", h.deps);
-    expect(confirmText(h)).toBe("컬럼 사전 › [저장]\n- 논리명: 설비 상태 코드\n- 글: 안녕 ●");
+    expect(confirmText(h)).toBe("컬럼 사전 › 목록 › [저장]\n- 논리명: 설비 상태 코드\n- 글: 안녕 ●");
+  });
+
+  it("header_press_lists_open_records: 자리 없는 머리 단추는 건이 열린 폼을 모두 싣는다(고치지 않았어도) — 폼 이름과 건 키를 붙인다", async () => {
+    const term: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "termForm", title: "용어 상세", key: "T001", canNew: true, fields: [{ key: "word", label: "표기", editable: true, value: "설비", type: "text" }, { key: "no", label: "의미 번호", editable: true, value: "1", type: "text" }] },
+        { gridId: "auto", title: "", key: "입력", canNew: false, fields: [{ key: "memo", label: "메모", editable: true, value: "", type: "text" }, { key: "def", label: "정의", editable: true, value: "기계 장치", type: "text" }] },
+        { gridId: "closed", title: "닫힌 폼", key: null, canNew: true, fields: [{ key: "x", label: "엑스", editable: true, value: "남은 값", type: "text" }] },
+      ],
+    };
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: term, buttons: [button("삭제", "confirm")] });
+    h.deps.screenTitle = () => "용어 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
   });
 
   describe("목록 변경", () => {
@@ -579,6 +596,35 @@ describe("단추 누르기", () => {
       expect(none.h.session.rows).not.toHaveBeenCalled();
     });
 
+    it("card_edit_temp_key_readable_name: 키가 아직 없는 새 행(__key)은 첫 보이는 글 열 값으로 부르고 ● 는 행 키로 본다", async () => {
+      const named: ScreenDescription = { ...list, grids: [{ ...list.grids[0], columns: [{ key: "nm", label: "이름", editable: true }, ...list.grids[0].columns] }] };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: named });
+      h.deps.aiFilled?.set("t1", new Set(["main|tmp-1|st"]));
+      h.session.gridChanges.mockReturnValue(changes({ inserted: 1, cellRows: 1 }));
+      h.session.rows.mockResolvedValue({ rows: [{ __key: "tmp-1", id: "", nm: "설비", st: "Y", __edited: ["st"] }], hidden: 0, limited: false });
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 추가 1행\n· 설비 상태: 사용 ●");
+    });
+
+    it("card_lists_row_status_by_name: 칸은 그대로인 추가·지운 행도 행 이름으로 싣는다(사용자 권한 일괄 등록 셔틀)", async () => {
+      const cols = ["USER_ID", "USER_EMP_NO", "USER_NM", "DEPT_NM"].map((key) => ({ key, label: key, editable: false }));
+      const target: ScreenDescription = { ...list, grids: [{ gridId: "copyTargetUser", title: "권한 복사 받을 대상자", rowKey: "__rowId", rowCount: 3, columns: cols, canFill: false, canReorder: false }] };
+      const h = harness(async (call) => call("press", ["저장"]), { describe: target, buttons: [button("저장", "confirm")] });
+      h.deps.screenTitle = () => "사용자 권한 일괄 등록";
+      h.session.gridChanges.mockReturnValue(changes({ inserted: 2, deleted: 1 }));
+      h.session.rows.mockResolvedValue({
+        rows: [
+          { __rowId: "ut-0-U0003", USER_ID: "U0003", USER_NM: "김철수", __status: "inserted" },
+          { __rowId: "ut-1-U0004", USER_ID: "U0004", USER_NM: "이영희", __status: "inserted" },
+          { __rowId: "ut-2-U0005", USER_ID: "U0005", USER_NM: "박민수", __status: "deleted" },
+        ],
+        hidden: 0,
+        limited: false,
+      });
+      await runScreenCode("x", h.deps);
+      expect(confirmText(h)).toBe("사용자 권한 일괄 등록 › [저장]\n- 목록 「권한 복사 받을 대상자」 추가 2행 · 삭제 1행\n· U0003 (추가)\n· U0004 (추가)\n· U0005 (삭제)");
+    });
+
     it("변경 수를 셀 수 없는 목록은 고친 칸이 있는 행만 센다", async () => {
       const { text } = await card(null, [{ id: "1", st: "Y", __edited: ["st"] }, { id: "2", st: "x" }]);
       expect(text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 목록 「컬럼 상세」 바뀐 행 1개\n· 1 상태: 사용");
@@ -616,6 +662,13 @@ describe("단추 누르기", () => {
       const describe: ScreenDescription = { ...shuttle, grids: [grid("from", "전체 사용자"), grid("to", "대상자", { checkedHidden: 2 })] };
       const { text } = await card({ from: [{ id: "A", __checked: true }], to: many }, button("삭제", "confirm", "대상자"), describe);
       expect(text).toBe("컬럼 사전 › 대상자 › [삭제]\n- 체크된 행 (대상자) 9개: U0001, U0002, U0003, U0004, U0005 외 4개 (걸러 숨은 행 2개 포함)");
+    });
+
+    it("card_synthetic_key_readable_name: 만든 행 키(__rowId)인 목록은 첫 보이는 글 열 값으로 행을 부른다", async () => {
+      const cols = [{ key: "USER_ID", label: "사용자ID", editable: false }, { key: "USER_NM", label: "사용자명", editable: false }];
+      const describe: ScreenDescription = { ...shuttle, grids: [grid("from", "전체 사용자", { rowKey: "__rowId", columns: cols })] };
+      const { text } = await card({ from: [{ __rowId: "uf-3-U0003", USER_ID: "U0003", USER_NM: "김철수", __checked: true }, { __rowId: "uf-4-U0004", USER_ID: "", USER_NM: "이영희", __checked: true }] }, undefined, describe);
+      expect(text).toBe("컬럼 사전 › [선택 사용자를 대상자로 넣기]\n- 체크된 행 (전체 사용자) 2개: U0003, 이영희");
     });
 
     it("card_checked_unreadable: 행을 읽지 못한 목록은 빼지 않고 알린다", async () => {
@@ -675,6 +728,74 @@ describe("단추 누르기", () => {
     expect(never.deps.confirm).not.toHaveBeenCalled();
   });
 
+  describe("card_still_true: 확인한 카드가 누르는 순간에도 맞아야 누른다", () => {
+    const STALE = "확인 뒤 화면이 바뀌어 누르지 않았습니다. 다시 확인을 받으세요";
+    const checkGrid: ScreenDescription = {
+      ...detail,
+      forms: [],
+      grids: [{ gridId: "from", title: "전체 사용자", rowKey: "id", rowCount: 2, columns: [], canFill: false, canReorder: false, checkable: true }],
+    };
+
+    it("card_changed_checked_rows_refused: 카드를 보는 사이 체크가 바뀌면 누르지 않는다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      let rows: Record<string, unknown>[] = [{ id: "U1", __checked: true }, { id: "U2" }];
+      h.session.rows.mockImplementation(async () => ({ rows, hidden: 0, limited: false }));
+      h.deps.confirm = vi.fn(async () => ((rows = [{ id: "U1", __checked: true }, { id: "U2", __checked: true }]), true));
+      const r = await runScreenCode("x", h.deps);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+      expect(r.error).toBe(true);
+      expect(r.content).toContain(STALE);
+      expect(h.deps.onStatus).toHaveBeenCalledWith(STALE);
+      expect(h.deps.onStatus).not.toHaveBeenCalledWith("코드 오류 — 다시 시도");
+      expect(h.deps.onPressed).not.toHaveBeenCalled();
+    });
+
+    it("card_changed_unchecked_refused: 체크를 풀어도 누르지 않는다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      let rows: Record<string, unknown>[] = [{ id: "U1", __checked: true }];
+      h.session.rows.mockImplementation(async () => ({ rows, hidden: 0, limited: false }));
+      h.deps.confirm = vi.fn(async () => ((rows = [{ id: "U1" }]), true));
+      expect((await runScreenCode("x", h.deps)).content).toContain(STALE);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
+    it("card_changed_record_refused: 카드를 보는 사이 다른 건이 열리거나 값이 바뀌면 누르지 않는다", async () => {
+      let value = "설비 상태 코드";
+      const h = harness(async (call) => call("press", ["저장"]), { describe: detail });
+      h.session.describe.mockImplementation(() => ({ ...detail, forms: [{ ...detail.forms[0], fields: [{ ...detail.forms[0].fields[0], value }] }] }));
+      h.deps.confirm = vi.fn(async () => ((value = "설비 코드"), true));
+      expect((await runScreenCode("x", h.deps)).content).toContain(STALE);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
+    it("card_rebuild_tab_hidden_refused: 카드를 다시 만드는 사이(행 읽기 대기) 대상 탭이 가려지면 누르지 않는다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      let confirmed = false;
+      h.session.rows.mockImplementation(async () => {
+        // [확인] 뒤 다시 읽는 동안 사람이 다른 탭으로 간다.
+        if (confirmed) h.h.active = false;
+        return { rows: [{ id: "U1", __checked: true }], hidden: 0, limited: false };
+      });
+      h.deps.confirm = vi.fn(async () => ((confirmed = true), true));
+      const r = await runScreenCode("x", h.deps);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+      expect(r.content).toContain("화면이 바뀌어 멈췄습니다. 누르지 않았습니다.");
+    });
+
+    it("card_unchanged_pressed: 그대로면 누른다", async () => {
+      const h = harness(async (call) => call("press", ["저장"]), { describe: checkGrid, buttons: [button("저장", "confirm")] });
+      h.session.gridChanges.mockReturnValue({ cellRows: 0, inserted: 0, updated: 0, deleted: 0, hidden: 0 });
+      h.session.rows.mockImplementation(async () => ({ rows: [{ id: "U1", __checked: true }], hidden: 0, limited: false }));
+      const r = await runScreenCode("x", h.deps);
+      expect(r.error).toBe(false);
+      expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+      expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
+    });
+  });
+
   it("확인 뒤 다시 찾은 단추가 확인한 단추와 다르면 누르지 않는다", async () => {
     const h = harness(async (call) => call("press", ["저장"]));
     h.deps.confirm = vi.fn(async () => {
@@ -704,16 +825,33 @@ describe("단추 누르기", () => {
     const commit = h.session.commit.getMockImplementation();
     h.session.commit.mockImplementationOnce(() => {
       const out = commit?.() ?? { applied: [], skipped: [] };
-      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", column: "logical" })) };
+      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "신규", column: "logical" })) };
     });
     const r = await runScreenCode("x", h.deps);
     expect(h.log).toEqual(["commit:1", "press:저장"]);
     expect(confirmText(h)).toContain("- 논리명: 설비 상태 코드 ●");
-    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|logical"]));
+    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|신규|logical"]));
     expect(h.deps.onChanges).toHaveBeenCalledTimes(1);
     expect(r.content).toContain("칸 1개를 바꿨습니다(저장 안 됨)");
     // 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
     expect(h.deps.turn.filled).toBe(1);
+  });
+
+  it("stale_mark_other_record: AI 가 넣은 뒤 사람이 다른 건을 열었으면 같은 칸이라도 ● 를 붙이지 않는다", async () => {
+    const h = harness(async (call) => {
+      await call("fillCell", ["form", "A", "logical", "설비 상태 코드"]);
+      return call("press", ["저장"]);
+    });
+    const commit = h.session.commit.getMockImplementation();
+    h.session.commit.mockImplementationOnce(() => {
+      const out = commit?.() ?? { applied: [], skipped: [] };
+      return { ...out, applied: out.applied.map((c) => ({ ...c, gridId: "form", rowKey: "A", column: "logical" })) };
+    });
+    // 값을 넣은 뒤 사람이 다른 건(B)을 열었다 — 같은 칸 이름이지만 다른 건의 값이다.
+    h.session.describe.mockImplementation(() => ({ ...detail, forms: [{ ...detail.forms[0], key: h.session.commit.mock.calls.length > 0 ? "B" : "A" }] }));
+    await runScreenCode("x", h.deps);
+    expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|A|logical"]));
+    expect(confirmText(h)).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 논리명: 설비 상태 코드");
   });
 
   it("넣은 뒤 카드에서 [아니요] 를 눌러도 넣은 값을 결과에 알린다", async () => {

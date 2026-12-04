@@ -9,6 +9,7 @@ import { notifications } from "@mantine/notifications";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageProvider, useMessage, type ShowMessageParams } from "../../src/components/message-provider";
 import { ErrorModal } from "../../src/layout/ErrorModal";
+import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { createScreenMessageBus, installNativeDialogBridge, screenMessages } from "../../src/screen-ops/message-bus";
 import { dmesTheme } from "../../src/ui-provider/theme";
 import { renderWithMantine, rerender } from "./mantine-test-utils";
@@ -176,6 +177,24 @@ describe("screenMessages 버스", () => {
     expect(older.take()[1].answered).toBe("yes");
   });
 
+  it("other_tab_confirm_not_answered: 듣는 탭과 다른 탭이 띄운 확인 창에는 답하지 않는다. 탭을 모르는 창은 전처럼 답한다", async () => {
+    const bus = createScreenMessageBus();
+    const h = listen(bus, { confirm: true, tabId: "t1" });
+    const other = vi.fn();
+    expect(bus.note({ type: "confirm", text: "삭제하시겠습니까?", answer: other, tabId: "t2" })).toBe(false);
+    await tick();
+    expect(other).not.toHaveBeenCalled();
+    const same = vi.fn();
+    expect(bus.note({ type: "confirm", text: "저장하시겠습니까?", answer: same, tabId: "t1" })).toBe(true);
+    await tick();
+    expect(same).toHaveBeenCalledTimes(1);
+    expect(h.take().map((m) => m.answered)).toEqual([undefined, "yes"]);
+    const plain = createScreenMessageBus();
+    listen(plain, { confirm: true, tabId: "t1" });
+    const unknown = vi.fn();
+    expect(plain.note({ type: "confirm", text: "저장하시겠습니까?", answer: unknown })).toBe(true);
+  });
+
   it("pressing: 한도 안이고 stillValid 가 참인 듣기가 있을 때만 참", () => {
     const bus = createScreenMessageBus();
     expect(bus.pressing()).toBe(false);
@@ -252,6 +271,32 @@ describe("화면 부품이 버스에 글을 남긴다", () => {
     expect(document.body.textContent).not.toContain("선택한 행을 삭제하시겠습니까?");
     expect(h.take()).toEqual([{ type: "confirm", text: "선택한 행을 삭제하시겠습니까?", at: expect.any(Number), answered: "yes" }]);
     r.unmount();
+  });
+
+  it("provider_other_tab_not_answered: 다른 탭 화면이 띄운 확인 창은 대상 탭이 보여도 답하지 않는다", async () => {
+    const h = listen(screenMessages, { confirm: true, tabId: "t1" });
+    const shows: Record<string, (p: ShowMessageParams) => void> = {};
+    function Screen({ tab }: { tab: string }) {
+      shows[tab] = useMessage().showMessage;
+      return null;
+    }
+    const inTab = (tab: string) => createElement(TabPageContext.Provider, { key: tab, value: { pageId: `m:${tab}`, serviceId: "", tabId: tab } }, createElement(Screen, { tab }));
+    const r = renderWithMantine(createElement(MessageProvider, null, inTab("t1"), inTab("t2")));
+    const other = vi.fn();
+    act(() => shows.t2({ title: "확인", message: "다른 탭 삭제하시겠습니까?", alertType: "confirm", onConfirm: other }));
+    await settle();
+    expect(other).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("다른 탭 삭제하시겠습니까?");
+    expect(h.take()).toEqual([{ type: "confirm", text: "다른 탭 삭제하시겠습니까?", at: expect.any(Number) }]);
+    r.unmount();
+    const again = listen(screenMessages, { confirm: true, tabId: "t1" });
+    const r2 = renderWithMantine(createElement(MessageProvider, null, inTab("t1")));
+    const mine = vi.fn();
+    act(() => shows.t1({ title: "확인", message: "이 탭 저장하시겠습니까?", alertType: "confirm", onConfirm: mine }));
+    await settle();
+    expect(mine).toHaveBeenCalledTimes(1);
+    expect(again.take().map((m) => m.answered)).toEqual(["yes"]);
+    r2.unmount();
   });
 
   it("자동 답은 showMessage 뒤 화면 코드가 끝난 다음에 onConfirm 을 부른다", async () => {

@@ -49,5 +49,14 @@ describe("대화 내려받기", () => {
     expect(d.body.textContent).toContain("AI가 [저장]을 눌렀습니다 — 사용자 확인 12:01");
   });
 
+  it("export_pressed_change_fixed: 바꾼 내용의 누른 단추 줄은 「되돌릴 수 없음」 과 함께 남고 칸 수에 들지 않는다", () => {
+    const at = new Date(2026, 11, 4, 12, 1);
+    const d = doc([{ id: "p", kind: "changes", changes: [{ label: pressedLine("저장", at), before: "", after: "", fixed: true }] }]);
+    const text = d.body.textContent ?? "";
+    expect(text).toContain("AI가 [저장]을 눌렀습니다 — 사용자 확인 12:01 · 되돌릴 수 없음");
+    expect(text).not.toContain("바꾼 값 1개");
+    expect(text).not.toContain("(빈값)");
+  });
+
   it("파일 이름", () => expect(chatFileName(now)).toBe("AI대화_20261204_0905.html"));
 });

@@ -86,7 +86,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const runRef = useRef<AbortController | null>(null);
   const historyRef = useRef<TurnRecord[]>([]);
   const undoRef = useRef(new Map<string, { tabId: string; changes: ScreenCellChange[] }>());
-  /** 이 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${column}`. 확인 카드에 ● 로 보인다. */
+  /** 이 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${행 키}|${column}`(폼은 그 건의 키). 확인 카드에 ● 로 보인다. */
   const aiFilledRef = useRef(new Map<string, Set<string>>());
   const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
@@ -295,7 +295,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           isTargetActive: () => !!targetRef.current && targetRef.current.id === latest.current.activeTabId,
           screenTitle: () => targetRef.current?.title ?? "",
           aiFilled: aiFilledRef.current,
-          onPressed: (label, at) => void note({ kind: "status", text: pressedLine(label, at) }),
+          // 누른 단추는 「바꾼 내용」 에 되돌릴 수 없는 줄로 남긴다(내려받기에도 들어간다).
+          onPressed: (label, at) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at), before: "", after: "", fixed: true }] }),
           open: (pageId, signal) => openPage(pageId, signal, opens),
           confirm: ask,
           signal: run.signal,
