@@ -8,7 +8,7 @@ type Script = (call: RunInSandboxOptions["call"]) => Promise<unknown>;
 
 const button = (label: string, kind: ScreenAction["kind"], place = ""): ScreenAction => ({ id: `id-${label}`, label, place, kind, startsNew: false, disabled: false, el: () => null, run: () => undefined });
 
-function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription } = {}) {
+function harness(script: Script, over: { edited?: number; confirm?: boolean; touched?: boolean; buttons?: ScreenAction[]; describe?: ScreenDescription; around?: string[] } = {}) {
   const ctl = new AbortController();
   const log: string[] = [];
   let reserved = 0;
@@ -58,6 +58,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     }),
     pressButton: vi.fn<ScreenSession["pressButton"]>(async (b): Promise<ScreenPressResult> => (log.push(`press:${b.label}`), { pressed: true, messages: [{ type: "success", text: "저장했습니다" }], waited: 30, forms: [], grids: [] })),
     addRow: vi.fn(async () => ({ added: true, rowCount: 3 })),
+    formsAround: vi.fn((_el: HTMLElement | null) => over.around ?? []),
   } satisfies ScreenSession;
   const deps: CodeRunnerDeps = {
     runInSandbox: vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
@@ -261,6 +262,9 @@ describe("runScreenCode", () => {
     for (const text of ["저장하지 못했습니다.", "저장되지 않았습니다.", "저장에 실패했습니다.", "미완료 1건이 남았습니다.", "먼저 조회를 완료하세요."])
       expect(pressSaved([{ type: "info", text }]), text).toBe(false);
     for (const text of ["1건 저장 되었습니다.", "저장했습니다.", "처리 완료"]) expect(pressSaved([{ type: "info", text }]), text).toBe(true);
+    // 넓힌 성공 글(13d 수정 1회 X3) — 「n건 저장」, 「…되었습니다」, 성공 말 뒤의 안내 「하세요」.
+    for (const text of ["3건 저장", "저장되었습니다", "삭제되었습니다", "처리되었습니다", "저장되었습니다. 반영은 다시 로그인하세요."])
+      expect(pressSaved([{ type: "info", text }]), text).toBe(true);
   });
 
   it("direct_press_not_clean: 바로 누르는 단추는 성공 글이 와도 깨끗함으로 보지 않는다", async () => {
@@ -548,6 +552,119 @@ describe("단추 누르기", () => {
     expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
   });
 
+  it("press_no_save_message_noted: 저장 글이 없는 누름은 사실대로 적는다 — 화면에만 넣은 [추가], 완료 글을 못 알아본 확인 단추(#4·X3)", async () => {
+    const add: ScreenAction = { ...button("역할추가", "direct"), startsNew: true };
+    const h = harness(async (call) => {
+      await call("press", ["역할추가"]);
+      return call("press", ["저장"]);
+    }, { buttons: [add, button("저장", "confirm", "컬럼 상세"), button("조회", "direct")] });
+    h.session.pressButton.mockImplementation(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+    const r = await runScreenCode("x", h.deps);
+    // 두 사실을 다른 말로 — 화면에만 넣는 단추와, 눌렀지만 완료 글을 못 알아본 단추(13d 수정 1회 X3).
+    expect(r.content).toContain("[역할추가] 는 화면에만 넣는 단추입니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.");
+    expect(r.content).toContain('[저장] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요. 목록을 다시 읽어 확인하거나 "눌렀고 완료 글은 없었다" 고 말하세요.');
+    expect(r.content).not.toContain("저장 알림 없음");
+    // 읽기만 하는 단추([조회])와 저장 글이 온 누름에는 붙이지 않는다.
+    const ok = harness(async (call) => (await call("press", ["조회"]), call("press", ["저장"])));
+    expect((await runScreenCode("x", ok.deps)).content).not.toContain("완료 글을 알아보지 못했습니다");
+    // 다른 화면으로 옮기기만 하는 단추와 오류 글이 온 누름에도 붙이지 않는다.
+    const nav = harness(async (call) => (await call("press", ["용어 관리에서 보기"]), call("press", ["삭제"])), {
+      buttons: [button("용어 관리에서 보기", "confirm"), button("삭제", "confirm")],
+    });
+    nav.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+    nav.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "error", text: "쓰는 곳이 있어 지울 수 없습니다." }], waited: 30, forms: [], grids: [] }));
+    expect((await runScreenCode("x", nav.deps)).content).not.toContain("완료 글을 알아보지 못했습니다");
+    // 옮기기만 하는 단추는 「…에서 보기」 뿐이다 — 「일괄 이동」·「위로 이동」 은 일을 하는 단추다(13d 수정 2회 Y2).
+    for (const label of ["일괄 이동", "위로 이동", "용어 관리로 이동", "선택 열기", "미리보기"]) {
+      const move = harness(async (call) => call("press", [label]), { buttons: [button(label, "confirm")] });
+      move.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+      expect((await runScreenCode("x", move.deps)).content, label).toContain(`[${label}] 을 눌렀지만 완료 글을 알아보지 못했습니다`);
+    }
+    const go = harness(async (call) => call("press", ["컬럼 사전에서 보기"]), { buttons: [button("컬럼 사전에서 보기", "confirm")] });
+    go.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+    expect((await runScreenCode("x", go.deps)).content).not.toContain("완료 글을 알아보지 못했습니다");
+  });
+
+  it("set_cond_asks_touched: 조건 넣기도 폼에 고친 값이 남았으면 묻는다 — 조건이 상세를 다시 불러오는 화면(13c 검토 V3)", async () => {
+    const h = harness(async (call) => call("setCond", [{ maru: "CHK_CD1" }]), { touched: true });
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledWith("입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?", expect.anything());
+    const no = harness(async (call) => call("setCond", [{ maru: "CHK_CD1" }]), { touched: true, confirm: false });
+    const r = await runScreenCode("x", no.deps);
+    expect(no.session.setCond).not.toHaveBeenCalled();
+    expect(r.content).toContain("사용자 거절");
+  });
+
+  it("header_press_skips_list_tools_and_empty_auto_forms: 머리 단추도 목록 머리 도구 칸과 값 없는 자동 폼은 싣지 않는다(#17·#35)", async () => {
+    const menu: ScreenDescription = {
+      ...detail,
+      forms: [
+        // 목록 머리의 「놓인 것도 보기」 — 목록 도구라 [저장] 이 쓰지 않는다.
+        { gridId: "form", title: "놓지 않은 것", key: "입력", canNew: false, toolbar: true, fields: [{ key: "show", label: "놓인 것도 보기", editable: true, value: "N", type: "select", options: [{ value: "Y", label: "예" }, { value: "N", label: "아니요" }] }] },
+        // 고르고 [넣기] 한 뒤 빈 고르기 칸.
+        { gridId: "form#2", title: "팀 표준 역할 그룹", key: "입력", canNew: false, fields: [{ key: "pick", label: "그룹 고르기", editable: true, value: "", type: "select" }] },
+        { gridId: "form#3", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "parent", label: "상위 폴더", editable: true, value: "dma", type: "text" }] },
+      ],
+    };
+    const h = harness(async (call) => call("press", ["저장"]), { describe: menu, buttons: [button("저장", "confirm")] });
+    h.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("메뉴 관리 › [저장]\n- 입력 폼 「상세 정보」\n· 상위 폴더: dma");
+    // 사람이 그 체크를 눌러 고친 것으로 잡혀도 목록 도구는 [저장] 이 쓰지 않는다.
+    const touched: ScreenDescription = { ...menu, forms: menu.forms.map((f) => (f.toolbar ? { ...f, edited: true } : f)) };
+    const t = harness(async (call) => call("press", ["저장"]), { describe: touched, buttons: [button("저장", "confirm")] });
+    t.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", t.deps);
+    expect(confirmText(t)).toBe("메뉴 관리 › [저장]\n- 입력 폼 「상세 정보」\n· 상위 폴더: dma");
+    // 자리 있는 단추가 같은 자리 폼이 없어 고친 폼만 실을 때도 같다.
+    const placed = harness(async (call) => call("press", ["저장"]), { describe: touched, buttons: [button("저장", "confirm", "메뉴 목록")] });
+    placed.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", placed.deps);
+    expect(confirmText(placed)).toBe("메뉴 관리 › 메뉴 목록 › [저장]");
+  });
+
+  it("body_press_without_place_lists_touched_only: 자리 없는 본문 단추(셔틀)는 넓히지 않는다 — 고친 폼만(#34)", async () => {
+    const role: ScreenDescription = {
+      ...detail,
+      forms: [{ gridId: "form", title: "전체 역할", key: "입력", canNew: false, fields: [{ key: "f", label: "ROLE_ID 거르기", editable: true, value: "LOG", type: "text" }] }],
+    };
+    const shuttle: ScreenAction = { ...button("선택 역할 빼기", "confirm"), source: "body" };
+    const h = harness(async (call) => call("press", ["선택 역할 빼기"]), { describe: role, buttons: [shuttle] });
+    h.deps.screenTitle = () => "역할 그룹 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("역할 그룹 관리 › [선택 역할 빼기]");
+  });
+
+  it("body_press_pairs_form_by_box: 제목 없는 내용 패널의 본문 단추는 같은 패널의 폼을 건 이름과 함께 싣는다(13d 수정 1회 X2)", async () => {
+    const job: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "form", title: "입력", key: "입력", canNew: false, fields: [{ key: "id", label: "작업 ID", editable: false, value: "JOB_A", type: "text" }, { key: "nm", label: "작업명", editable: true, value: "밤 정산", type: "text" }] },
+        { gridId: "form#2", title: "작업 목록", key: "입력", canNew: false, fields: [{ key: "q", label: "검색", editable: true, value: "정산", type: "text" }] },
+      ],
+    };
+    const del: ScreenAction = { ...button("삭제", "confirm"), source: "body" };
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: job, buttons: [del], around: ["form"] });
+    h.deps.screenTitle = () => "작업 일정";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("작업 일정 › [삭제]\n- 입력 폼 「입력」\n· 작업 ID: JOB_A\n· 작업명: 밤 정산");
+  });
+
+  it("header_press_keeps_all_records_with_box_form: 머리 단추가 화면 바탕 폼 안에 있어도 다른 패널의 열린 건을 빼지 않는다(13d 수정 2회 Y1)", async () => {
+    const page: ScreenDescription = {
+      ...detail,
+      forms: [
+        { gridId: "form", title: "입력", key: "입력", canNew: false, fields: [{ key: "memo", label: "메모", editable: true, value: "밤 작업", type: "text" }] },
+        { gridId: "form#2", title: "작업 상세", key: "JOB_A", canNew: false, fields: [{ key: "nm", label: "작업명", editable: true, value: "밤 정산", type: "text" }] },
+      ],
+    };
+    // 패널 없는 폼의 자리는 화면 바탕(.page-layout)이라 머리 [삭제] 도 그 안에 있다.
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: page, buttons: [button("삭제", "confirm")], around: ["form"] });
+    h.deps.screenTitle = () => "작업 일정";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("작업 일정 › [삭제]\n- 입력 폼 「입력」\n· 메모: 밤 작업\n- 입력 폼 「작업 상세」 (건 JOB_A)\n· 작업명: 밤 정산");
+  });
+
   describe("목록 변경", () => {
     const list: ScreenDescription = {
       ...detail,
@@ -733,6 +850,41 @@ describe("단추 누르기", () => {
     expect(rb.content).toMatch(/^누르지 않음: 화면이 바뀌어 멈췄습니다\. 누르지 않았습니다\(단추 「저장」는 지금 누를 수 없습니다\(막힘\)\.\)\. 이 사실을/);
   });
 
+  it("screen_moved_swallowed_still_told: 코드가 멈춤 오류를 삼켜도 결과에 알리고, 같은 실행의 다음 press 는 거부한다(13c 검토 V2)", async () => {
+    const h = harness(async (call) => {
+      try {
+        await call("press", ["저장"]);
+      } catch {
+        // AI 코드가 오류를 삼킨다.
+      }
+      try {
+        await call("press", ["저장"]);
+      } catch (e) {
+        return `다음: ${(e as Error).message}`;
+      }
+      return "다음: 눌림";
+    });
+    h.deps.confirm = vi.fn(async () => ((h.h.active = false), true));
+    const r = await runScreenCode("x", h.deps);
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(r.content).toContain("다음: 화면이 바뀌어 멈췄습니다");
+    expect(r.content).toContain("화면이 바뀌어 멈췄습니다. 누르지 않았습니다. 이 사실을 사용자에게 알리고 다시 시킬지 물으세요.");
+    expect(h.deps.onStatus).toHaveBeenCalledWith("화면이 바뀌어 누르지 않았습니다");
+  });
+
+  it("user_stop_keeps_stop_head: 화면이 바뀌어 멈춘 뒤 사용자가 멈추면 머리는 「실행 중단」 그대로다(13c 검토 V2)", async () => {
+    const h = harness(async () => undefined);
+    h.deps.confirm = vi.fn(async () => ((h.h.active = false), true));
+    h.deps.runInSandbox = vi.fn(async (_code: string, opts: RunInSandboxOptions): Promise<SandboxResult> => {
+      await opts.call("press", ["저장"]).catch(() => undefined);
+      return { ok: false, kind: "aborted", error: "멈췄습니다." };
+    });
+    const r = await runScreenCode("x", h.deps);
+    // 머리만 남는다 — 화면 멈춤 안내도 붙이지 않는다(13d 수정 1회 X4).
+    expect(r.content).toBe("실행 중단: 멈췄습니다.");
+  });
+
   it("확인 뒤 단추가 막혔으면 누르지 않는다. never 단추는 누르지 않는다", async () => {
     const h = harness(async (call) => call("press", ["저장"]));
     h.deps.confirm = vi.fn(async () => {
@@ -853,7 +1005,9 @@ describe("단추 누르기", () => {
     expect(confirmText(h)).toContain("- 논리명: 설비 상태 코드 ●");
     expect(h.deps.aiFilled?.get("t1")).toEqual(new Set(["form|신규|logical"]));
     expect(h.deps.onChanges).toHaveBeenCalledTimes(1);
-    expect(r.content).toContain("칸 1개를 바꿨습니다(저장 안 됨)");
+    // 뒤이은 [저장] 이 성공했다 — 「(저장 안 됨)」 이라 하지 않는다(13d 수정 1회 X3, Haiku #10).
+    expect(r.content).toContain("칸 1개를 넣었습니다. 그 뒤 [저장] 이 저장했습니다.");
+    expect(r.content).not.toContain("저장 안 됨");
     // 넣은 값도 저장 전 값이다 — 다시 조회하려면 다시 묻는다.
     expect(h.deps.turn.filled).toBe(1);
   });

@@ -378,3 +378,9 @@ test('본문 <Button> 은 읽기 이름만 바로, 나머지는 확인 — 머�
   buildHelp({ root });
   assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: 신규 · 조회 · 추가\(확인\) · 분해\n/);
 });
+
+test('notice_post_line_in_card: 공지사항 관리 카드에 「공지 올리기」 뜻 줄이 남는다(13d T, #19·#28)', () => {
+  const card = fs.readFileSync(new URL('../../help/screen/mcm/noticeMgmt/ai.gen.md', import.meta.url), 'utf8');
+  const words = card.split('\n').find((l) => l.startsWith('낱말: ')) ?? '';
+  assert.match(words, /공지 올리기 = [^/]*게시중[^/]*게시시작일 오늘[^/]*상단 고정/);
+});

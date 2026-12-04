@@ -78,6 +78,8 @@ export interface SearchDefaultsFieldInfo {
   root?: () => HTMLElement | null;
   /** 입력을 막은 칸인가. */
   disabled?: boolean;
+  /** ScreenFillOff 안의 칸 — 화면 조작(AI 도우미)에 올리지 않는다. 조회 기본값은 그대로 쓴다. */
+  fillOff?: boolean;
 }
 
 /** SearchField 가 등록하는 칸 하나. info·getValue·setValue 는 렌더마다 최신으로 바뀐다. */

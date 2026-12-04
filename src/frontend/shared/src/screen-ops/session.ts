@@ -123,6 +123,11 @@ export interface ScreenSession {
    * el 은 누르기 전에 잡아 둔 단추 요소(누른 뒤 사라질 수 있다).
    */
   markClean(button: { el: HTMLElement | null; place: string; label: string }): void;
+  /**
+   * 단추를 품은 가장 안쪽 자리의 폼(gridId). 자리 제목이 없어도 같은 패널·대화 상자의 폼을 짝짓는다 — 확인 카드가 쓴다.
+   * 단추가 어느 폼 자리에도 없으면 [].
+   */
+  formsAround(el: HTMLElement | null): string[];
   /** 트리의 모든 노드(접힌 노드 아래도 포함). */
   tree(treeId: unknown): ScreenTreeNode[];
   /** 트리 노드를 누른다. 바뀐 목록 건수와 폼의 행 키를 준다(openRow 와 같다). */
@@ -438,6 +443,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
               key,
               canNew: g.form.canNew(),
               ...(g.editedCount() > 0 || g.form.touched?.() ? { edited: true } : {}),
+              ...(g.form.toolbar?.() ? { toolbar: true } : {}),
               fields: g.columns().map((c) => ({ ...c, value: key === null ? "" : String(g.getCell(key, c.key) ?? ""), type: fieldType(c.key) })),
             },
           ];
@@ -615,6 +621,16 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         const mine = (el !== null && box !== null && box.contains(el)) || (place !== "" && g.title() === place) || (page && !f.dialog());
         if (mine) f.markClean();
       }
+    },
+
+    formsAround(el) {
+      if (el === null || !el.isConnected) return [];
+      const hits = [...(getEntry()?.grids ?? new Map<string, ScreenGridHandle>()).entries()].flatMap(([id, g]) => {
+        const box = g.form?.box?.() ?? null;
+        return box !== null && box.contains(el) ? [{ id, box }] : [];
+      });
+      // 바깥 자리(내용 패널 안의 목록 패널 등)가 아니라 단추에 가장 가까운 자리만.
+      return hits.filter((a) => !hits.some((b) => b.box !== a.box && a.box.contains(b.box))).map((a) => a.id);
     },
 
     async gridMenu(gridId, command, arg) {

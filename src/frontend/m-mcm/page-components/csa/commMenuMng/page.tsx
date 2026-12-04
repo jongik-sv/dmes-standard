@@ -78,7 +78,7 @@ import type {
   RowStatus,
 } from "./types";
 import { applyReorder, folderOrder, maxSeqIn, moveToFolder, SEQ_STEP, sortMenuRows } from "./menu-order";
-import { folderDropError, planMenuDrop, planUnplacedDrop } from "./menu-drop";
+import { folderDropError, parentFolderChoices, planMenuDrop, planUnplacedDrop } from "./menu-drop";
 
 interface GridRow extends Record<string, unknown> {
   __gridTempId?: string;
@@ -459,29 +459,20 @@ export default function CommMenuMngPage() {
   const [dropTarget, setDropTarget] = useState<{ id: string; blocked: boolean } | null>(null);
   const treeBoxRef = useRef<HTMLDivElement>(null);
 
-  /**
-   * 상세 폼 "상위 폴더" Select 옵션 (2026-09-04 TE-006).
-   *
-   * 좌측 트리와 같은 원천(treeRows = TB_MCM_SEC_MENU_FLD)을 쓰므로 트리에 보이는 폴더와
-   * 목록이 어긋날 수 없다. 라벨은 `{MENU_NM} ({MENU_ID})` — 폴더명만 보여주면 같은 이름의
-   * 폴더를 구분할 수 없고, ID 만 보여주면 어느 폴더인지 알기 어렵다.
-   */
-  const parentFolderOptions = useMemo(
-    () =>
-      treeRows
-        .map((r) => ({
-          value: String(r.MENU_ID ?? ""),
-          label: `${String(r.MENU_NM ?? r.MENU_ID ?? "")} (${String(r.MENU_ID ?? "")})`,
-        }))
-        .filter((o) => o.value.length > 0)
-        .sort((a, b) => a.value.localeCompare(b.value)),
-    [treeRows],
-  );
-
   const selected = useMemo<(CommMenuMngRow & GridRow) | null>(() => {
     if (!selectedKey) return null;
     return rows.find((r) => getRowKey(r) === selectedKey) ?? null;
   }, [rows, selectedKey]);
+
+  /**
+   * 상세 폼 "상위 폴더" Select 옵션 (2026-09-04 TE-006). 좌측 트리와 같은 원천(treeRows)이라 트리와 어긋나지 않는다.
+   * 2026-12-04 — 모듈(최상위) 폴더는 뺀다(메뉴를 바로 둘 수 없다, 서버도 거부). 규칙은 menu-drop.ts parentFolderChoices.
+   */
+  const selectedParent = String(selected?.PARENT_MENU_ID ?? "");
+  const parentFolderOptions = useMemo(
+    () => parentFolderChoices(treeRows, folders, selectedParent),
+    [treeRows, folders, selectedParent],
+  );
 
   const hasAnyChanges = useMemo(
     () => rows.some((r) => r.nativeeditor_status),

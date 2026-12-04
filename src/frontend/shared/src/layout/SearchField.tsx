@@ -9,6 +9,7 @@ import { Select } from "../components/form/Select";
 import { useIsomorphicLayoutEffect } from "../hooks/use-isomorphic-layout-effect";
 import { MdmFieldLabel } from "../mdm-meta/MdmFieldLabel";
 import { useTabPage } from "../portal-shell/tab-page-context";
+import { useScreenFillOff } from "../screen-ops/ScreenFillOff";
 import { SearchHistoryInput } from "./SearchHistoryInput";
 import { isSearchHistoryPage } from "./search-history-store";
 import {
@@ -91,10 +92,11 @@ function useSearchDefaultsRegistration(props: {
   dependsOn?: string;
   disabled: boolean;
   root: () => HTMLElement | null;
+  fillOff: boolean;
 }): ((value: string) => void) | undefined {
   const api = useContext(SearchDefaultsAreaContext);
   const pair = useContext(SearchFieldPairContext);
-  const { label, name, meta, type, value, onChange, options, hasChildren, defaultKey, defaultable, dependsOn, disabled, root } = props;
+  const { label, name, meta, type, value, onChange, options, hasChildren, defaultKey, defaultable, dependsOn, disabled, root, fillOff } = props;
 
   const ownKey = defaultKey || name || null;
   const fieldKey = ownKey ?? (pair?.role === "to" && pair.partnerKey ? `${pair.partnerKey}~to` : null);
@@ -118,6 +120,7 @@ function useSearchDefaultsRegistration(props: {
       custom: hasChildren,
       root,
       disabled,
+      ...(fillOff ? { fillOff: true } : {}),
     };
     if (!handleRef.current) {
       handleRef.current = {
@@ -165,6 +168,8 @@ export function SearchField({
 }: SearchFieldProps) {
   const { pageId } = useTabPage();
   const rootRef = useRef<HTMLDivElement>(null);
+  // ScreenFillOff 안의 칸은 AI 도우미에게 올리지 않는다(조회 기본값은 그대로).
+  const fillOff = useScreenFillOff();
   const handleChange = useSearchDefaultsRegistration({
     label,
     name,
@@ -179,6 +184,7 @@ export function SearchField({
     dependsOn,
     disabled,
     root: () => rootRef.current,
+    fillOff,
   });
   // 아래 내장 입력은 감싼 onChange(사용자가 고친 칸 표시)를 쓴다.
   const onChange = handleChange;

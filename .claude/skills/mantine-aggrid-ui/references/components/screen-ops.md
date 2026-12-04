@@ -13,14 +13,14 @@
 - **값을 바꾸면 바로(또는 자동 저장으로) 서버에 저장되는 화면**, 사람이 확인했다는 표시, 다른 건을 여는 선택 칸은 `<ScreenFillOff>` 로 감싼다. 안의 입력·단추·대화 상자가 도우미에게 보이지 않는다. 글자가 「…확인했습니다」·「…동의합니다」로 끝나는 `Checkbox` 는 저절로 빠진다.
 - [신규] 단추 이름은 「신규」·「추가」·「… 추가」·「… 등록」·「새 …」로 짓는다. 「행복사」(고른 행을 본떠 새 행을 만든다, 저장 안 함)도 새로 쓰기 단추로 보고 바로 누른다. 단 `addRow`·이름 없는 `newForm` 은 빈 행 단추만 누르고 「행복사」는 고르지 않는다. 「등록」 한 단어는 같은 자리에 「저장」이 따로 있을 때만 새로 쓰기로 본다. 누르면 바로 저장되는 단추가 이런 이름이면 `PageButton`·`GridButton` 에 `startsNew: false`, 다른 이름인데 새로 쓰기면 `startsNew: true` 를 준다.
 - 단추 종류는 `buttonKind(label, { action, aiPress, siblings, source })` 가 정한다. 모르는 이름은 확인 뒤 누른다. 머리 단추(`source: "header"`, 기본)는 바로 누르는 이름·새로 쓰기 이름(신규·추가·… 등록)·`action: "search"` 를 바로 누른다. 공통 `Button`(`source: "body"`)은 읽기만 하는 이름(`button-words.json` 의 `bodyDirect`)만 바로 누르고 [신규] 단추로 치지 않는다. 사라졌거나 막힌 단추의 `run()` 은 오류를 낸다. 단추 `onClick` 이 Promise 를 주면 도우미가 끝날 때까지 기다린다. 이름과 동작이 다르면 `PageButton`·`GridButton`·`Button` 에 `aiPress`(`direct`·`confirm`·`never`)를 준다.
-- 자동 폼으로 모자란 화면만 `useFormScreenOps` 로 폼을 직접 올린다(칸 이름·행 이름을 화면이 정해야 할 때). 직접 올리면 같은 화면의 자동 폼은 빠진다.
+- 자동 폼으로 모자란 화면만 `useFormScreenOps` 로 폼을 직접 올린다(칸 이름·행 이름을 화면이 정해야 할 때). 직접 올리면 같은 화면(대화 상자 폼이면 대화 상자)의 자동 폼은 빠진다. 칸이 모두 `readOnly` 인 폼(확인 카드에 싣는 읽기 전용 줄)은 자동 폼을 빼지 않는다.
 - 선택 행을 위젯에 넘기는 통로는 [screen-context](screen-context.md) 다.
 
 ## 등록되는 것
 
 | 부품 | 올리는 것 | 올리지 않는 것 |
 |---|---|---|
-| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch`, 설정 메뉴. 화면이 직접 그린 칸(children)은 날짜 칸, 선택지가 있고 막히지 않은 선택 칸, 막히지 않은 글 입력이 하나뿐인 글 칸만 그 `onChange` 로 넣는다. 나머지는 읽기만 한다 | 키 없는 칸, 대화 상자 안, 포털 탭 밖 |
+| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch`, 설정 메뉴. 화면이 직접 그린 칸(children)은 날짜 칸, 선택지가 있고 막히지 않은·읽기 전용이 아닌 고르는 요소(select·입력·콤보·체크·라디오)가 있는 선택 칸(찾기 단추만 살아 있으면 아님), 막히지 않은 글 입력이 하나뿐인 글 칸만 그 `onChange` 로 넣는다. 나머지는 읽기만 한다 | 키 없는 칸, 대화 상자 안, 포털 탭 밖, `ScreenFillOff` 안(조회 영역 전체나 그 안의 칸 하나) |
 | 공통 입력 부품(`Input`·`Textarea`·`Select`·`ComboBox`·`MultiSelectComboBox`·`Checkbox`·`Radio`·`SegmentedControl`·`DatePicker`·`DateTimePicker`·`ToggleChipGroup`·`LookupTextField`·`MarkdownEditor`·`HtmlEditor`) | 이름·형식·선택지·지금 값. 놓인 자리(대화 상자 → `GridPanel` → `ContentPanel` → 화면)마다 폼 하나 | 비밀번호·파일 칸, 조회 영역·그리드 안, 이름 없는 칸, 보이지 않는 칸, `ScreenFillOff` 안 |
 | `PageLayout`·`GridPanel` 의 머리 단추, 공통 `Button`·`Tabs`(탭마다 바로 누르는 단추, 자리 = `title` 또는 「탭」) | 이름·자리 제목·종류(바로·확인 뒤)·막힘·새로 쓰기 여부, 그리드 행 안이면 행 키. 글이 기호뿐(◀·▶)이면 `aria-label` → `title` → 툴팁 글을 이름으로 쓴다 | 숨은 단추, `aiPress: "never"`, 이름 없는 아이콘 단추, 다른 이름 없는 기호 단추(개발 모드 경고), `ScreenFillOff` 안, 포털 탭 밖 |
 | `useFormScreenOps` | 폼 칸의 이름·형식·선택지·값, 새로 쓰기(`onNew`) | `readOnly` 칸에 값 넣기, 포털 탭 밖 |
@@ -30,8 +30,12 @@
 - 화면이 `children` 으로 직접 그린 읽기 전용 칸(찾기 팝업 등)과 막은 칸은 읽기만 된다.
 - 값 넣기는 보이는 행·보이는 열·편집 가능한 칸·선택지에 있는 값일 때만 되고, 사용자가 고친 것과 같은 `onCellValueChanged` 경로를 탄다.
 - 자동 폼의 칸 이름은 `aria-labelledby` → `FormGroup` 라벨 → 같은 줄 `th` → 표 머리 → 글 칸의 `<label for>` → `aria-label`·체크 글자·안내 글 순서로 정한다. 한 라벨 아래 칸이 여럿이면 「라벨 + 부품 이름」이 된다. 같은 이름이면 뒤에 `#2` 가 붙는다.
+- 자동 폼과 단추 자리의 제목은 그 자리(대화 상자·`GridPanel`·`ContentPanel`)의 제목만 쓴다. 자리 안에 든 다른 `GridPanel` 의 제목은 빌리지 않는다. 제목 태그가 없으면 자리의 첫 글이 굵은 짧은 글(`<p style={{ fontWeight: 600 }}>컬럼 상세</p>`)일 때 그 글을 쓰고, 없으면 폼 제목은 「입력」, 단추 자리는 "" 다.
+- 칸이 모두 `GridPanel` 머리(제목 줄 `titleExtra`·`headerExtra`)에 놓인 자동 폼은 목록 도구(거르기·보기)라 `describe` 의 폼에 `toolbar: true` 가 붙는다. AI 확인 카드는 이 폼을 열린 건으로 싣지 않는다.
+- `session.formsAround(el)` 은 단추를 품은 가장 안쪽 자리(대화 상자·`GridPanel`·`ContentPanel`)의 폼 `gridId` 를 준다. 자리 제목이 없어도 같은 패널의 폼을 짝짓는다 — AI 확인 카드가 단추와 같은 자리의 폼을 고를 때 쓴다.
+- 공통 `Button` 단추는 `ScreenAction.source` 가 `"body"` 다(머리 단추는 없음). AI 확인 카드는 자리 없는 머리 단추만 열린 폼 전부로 넓히고, 자리 없는 본문 단추(셔틀 ◀▶ 등)는 고친 폼만 싣는다.
 - 자동 폼에서 칸 여럿이 한꺼번에 바뀌면 다른 건이 열린 것으로 보고 행 키를 바꾼다. 앞 건에 예약한 값·되돌리기는 들어가지 않는다.
-- 자동 폼의 `touched` 는 AI 가 넣은 값과 사람이 고친 값만 센다. 칸 하나만 바뀐 것은 1초 안에 사람의 손짓(누르기·글쇠·붙여넣기)이 그 자리·펼친 목록·대화 상자에 있었을 때만 고친 것이다. 화면이 상세를 나중에 한 칸 채우거나 저장 뒤 다시 읽은 값은 고친 것이 아니다.
+- 자동 폼의 `touched` 는 AI 가 넣은 값과 사람이 고친 값만 센다. 칸 하나만 바뀐 것은 1초 안에 사람의 손짓(누르기·글쇠·붙여넣기)이 그 자리·펼친 목록·대화 상자에 있었거나 커서(포커스)가 그 자리 안에 있을 때만 고친 것이다. 화면이 상세를 나중에 한 칸 채우거나 저장 뒤 다시 읽은 값은 고친 것이 아니다.
 - 등록은 구독이 없어 화면을 다시 그리지 않는다.
 
 ## 표준 사용

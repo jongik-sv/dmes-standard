@@ -661,6 +661,30 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 공지를 올려·만들어 달라는 말은 홈에 보이게 게시하라는 뜻이다(13d T, #19·#28)")
+    void prompt_notice_post_means_posted() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "공지를 올려·만들어 달라는 말은 홈에 보이게 게시하라는 뜻이다",
+                "게시상태 게시중, 게시시작일 오늘로 넣는다", "공지에 적는 일의 날(점검·업그레이드 날)은 게시시작일이 아니다",
+                "사용자가 게시 시작일을 따로 말했을 때만 그날로 한다", "점검 공지의 게시종료일은 작업이 끝나는 날이다",
+                "중요·맨 위라고 하면 상단 고정")
+                // #19 — 「내일 업그레이드」 의 내일을 게시시작일로 읽지 않게 「말한 날」 표현은 쓰지 않는다.
+                .doesNotContain("말한 날이 있으면 그날");
+    }
+
+    @Test
+    @DisplayName("지시문 — 저장 단추를 누르지 않았거나 실패했으면 저장했다고 말하지 않는다. 화면에만 넣었으면 그렇게 말한다(13d S, #4)")
+    void prompt_no_false_saved_claim() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "저장·실행 단추를 누르지 않았거나 결과에 오류 글이 있으면 \"저장했다\"·\"추가했다\" 라고 말하지 않는다",
+                "화면에만 넣었으면 \"화면에 넣었고 아직 저장하지 않았다\" 고 말한다",
+                "「완료 글을 알아보지 못했습니다」 가 있으면 저장됐다고도 실패했다고도 단정하지 말고, 같은 단추를 다시 누르지 않는다",
+                // 오류 뒤 다시 실행해도 눌린 단추는 다시 누르지 않는다(13d 수정 1회 X3).
+                "단, 눌린 저장·삭제·실행 단추는 다시 누르지 않는다")
+                .doesNotContain("「저장 알림 없음」");
+    }
+
+    @Test
     @DisplayName("지시문 — 화면이 바뀌어 멈췄으면 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다(13c P, #27)")
     void prompt_screen_moved_asks_before_retry() {
         assertThat(AiPanelPrompt.SYSTEM).contains("「화면이 바뀌어 멈췄습니다」",

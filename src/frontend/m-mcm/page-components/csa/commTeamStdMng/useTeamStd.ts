@@ -26,6 +26,7 @@ import {
   teamMemberCount,
   type PendingChanges,
   type SaveItem,
+  type TeamChange,
 } from "./model";
 import type { HrApplyRow, StdGroupRow, TeamMemberRow, TeamRow, TeamStFilter, TeamSummaryRow } from "./types";
 import type { HrScope } from "./HrTab";
@@ -188,6 +189,24 @@ export function useTeamStd() {
   const remove = useCallback((groupId: string) => setPending((p) => removeGroup(p, selected, groupId)), [selected]);
   const change = changeOf(pending, selected);
 
+  /** 저장 안 한 팀 하나 — 저장 창과 AI 확인 카드가 쓴다. */
+  const pendingItemOf = useCallback((deptCd: string, c: TeamChange): Omit<SaveItem, "impact"> => {
+    const names = new Map((groupCache.current.get(deptCd) ?? []).map((g) => [g.ROLE_GROUP_ID, g.ROLE_GROUP_NM]));
+    const t = teamCache.current.get(deptCd);
+    return {
+      deptCd,
+      deptNm: t?.DEPT_NM ?? deptCd,
+      add: c.add,
+      del: c.del,
+      changeText: changeText(c, (id) => names.get(id) ?? id),
+      memberCnt: t ? teamMemberCount(t) : 0,
+    };
+  }, []);
+  const pendingItems = useMemo(
+    () => [...pending].sort(([a], [b]) => a.localeCompare(b)).map(([deptCd, c]) => pendingItemOf(deptCd, c)),
+    [pending, pendingItemOf],
+  );
+
   const openSave = useCallback(async () => {
     if (!pending.size) {
       showMessage({ message: "바뀐 것이 없습니다.", alertType: "warning", toast: true });
@@ -197,18 +216,8 @@ export function useTeamStd() {
     try {
       const items: SaveItem[] = [];
       for (const [deptCd, c] of [...pending].sort(([a], [b]) => a.localeCompare(b))) {
-        const names = new Map((groupCache.current.get(deptCd) ?? []).map((g) => [g.ROLE_GROUP_ID, g.ROLE_GROUP_NM]));
-        const t = teamCache.current.get(deptCd);
         const res = await api.saveTeamStd({ deptCd, add: [...c.add], del: [...c.del], previewYn: "Y" });
-        items.push({
-          deptCd,
-          deptNm: t?.DEPT_NM ?? deptCd,
-          add: c.add,
-          del: c.del,
-          changeText: changeText(c, (id) => names.get(id) ?? id),
-          memberCnt: t ? teamMemberCount(t) : 0,
-          impact: res.impact[0] ?? EMPTY_IMPACT,
-        });
+        items.push({ ...pendingItemOf(deptCd, c), impact: res.impact[0] ?? EMPTY_IMPACT });
       }
       setSaveState({ items, failures: new Map() });
     } catch (e) {
@@ -216,7 +225,7 @@ export function useTeamStd() {
     } finally {
       setPreviewing(false);
     }
-  }, [api, pending, showMessage, fail]);
+  }, [api, pending, pendingItemOf, showMessage, fail]);
 
   const closeSave = useCallback(() => setSaveState(null), []);
 
@@ -303,6 +312,7 @@ export function useTeamStd() {
     members,
     memLoading: !!selected && mem.dept !== selected,
     pending,
+    pendingItems,
     change,
     add,
     remove,

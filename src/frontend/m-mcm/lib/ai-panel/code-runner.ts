@@ -1,7 +1,7 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenGridDescription, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
-import { cardValue, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
+import { cardValue, isAutoFormKey, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
 
 /** 이보다 많이 바꾸면 먼저 묻는다. */
@@ -27,16 +27,29 @@ const WHY_MAX = 200;
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
 
+/** 화면에만 넣는 단추([추가] 등)를 누른 뒤 결과에 붙이는 말. */
+const ONLY_SCREEN_NOTE = (label: string) => `[${label}] 는 화면에만 넣는 단추입니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.`;
+/** 확인 뒤 누른 단추에 완료 글을 알아보지 못했을 때 붙이는 말. 지시문(AiPanelPrompt)이 「완료 글을 알아보지 못했습니다」 를 가리킨다. */
+const UNKNOWN_DONE_NOTE = (label: string) =>
+  `[${label}] 을 눌렀지만 완료 글을 알아보지 못했습니다(됐을 수도 있음). 같은 단추를 다시 누르지 마세요. 목록을 다시 읽어 확인하거나 "눌렀고 완료 글은 없었다" 고 말하세요.`;
+/** 다른 화면으로 옮기기만 하는 단추(「용어 관리에서 보기」) — 완료 글이 없는 것이 맞다. 「일괄 이동」·「위로 이동」 은 일을 해서 넣지 않는다. */
+const NAV_LABEL = /\S에서 보기$/;
+
+/** 일을 마쳤다는 말 — 「…되었습니다」·「…했습니다」·「3건 저장」. */
+const DONE_VERB = /(되었|됐|했|하였)습니다|\d+\s*건\s*(저장|삭제|처리|등록|수정)/;
 /** 저장이 끝났다는 글 — info 는 입력 안내일 수도 있어 이 말이 있어야 성공으로 본다. */
-const SAVED_TEXT = /(되었|됐|했|하였)습니다|완료/;
-/** 이 말이 있으면 성공 글처럼 보여도 성공이 아니다(「저장하지 못했습니다」·「완료하세요」). */
-const NOT_SAVED_TEXT = /못|않|실패|미완료|하세요/;
+const SAVED_TEXT = new RegExp(`${DONE_VERB.source}|완료`);
+/** 이 말이 있으면 성공 글처럼 보여도 성공이 아니다(「저장하지 못했습니다」). */
+const NOT_SAVED_TEXT = /못|않|실패|미완료/;
+/** 시키는 글(「완료하세요」) — 일을 마쳤다는 말이 함께 없으면 성공이 아니다. */
+const ASK_TEXT = /하세요/;
 
 /** 누른 결과가 저장 성공인가 — 오류·경고가 없고 success 글이나 「…되었습니다」 같은 info 글이 있다. 부정하는 글은 성공으로 보지 않는다. */
 export function pressSaved(messages: readonly { type: string; text: string }[]): boolean {
   if (messages.some((m) => m.type === "error" || m.type === "warning")) return false;
-  if (messages.some((m) => (m.type === "info" || m.type === "success") && NOT_SAVED_TEXT.test(m.text))) return false;
-  return messages.some((m) => m.type === "success" || (m.type === "info" && SAVED_TEXT.test(m.text)));
+  const told = messages.filter((m) => m.type === "info" || m.type === "success");
+  if (told.some((m) => NOT_SAVED_TEXT.test(m.text) || (ASK_TEXT.test(m.text) && !DONE_VERB.test(m.text)))) return false;
+  return told.some((m) => m.type === "success" || SAVED_TEXT.test(m.text));
 }
 
 /** 누른 단추를 한 일로 적는다. 같은 단추를 거듭 눌렀으면 「[행복사] 누름 ×2」. 처음 누른 차례대로. */
@@ -183,6 +196,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 결과 끝에 붙이는 알림 — 실패한 코드에도 붙는다(누르기 앞에서 넣은 값). */
   const note: string[] = [];
+  /** 「칸 N개를 바꿨습니다(저장 안 됨)」 줄 — 뒤이은 확인 단추가 저장하면 고쳐 쓴다. */
+  const unsavedFills: { at: number; n: number }[] = [];
 
   /**
    * 예약한 값을 넣는다. 합쳐서 20칸을 넘으면 먼저 묻는다.
@@ -217,6 +232,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
       deps.onChanges?.(applied);
     }
+    // 뒤이은 확인 단추가 저장하면 이 줄을 고쳐 쓴다.
+    unsavedFills.push({ at: note.length, n: applied.length });
     note.push(`칸 ${applied.length}개를 바꿨습니다(저장 안 됨).`);
     if (skipped.length > 0) {
       const list = skipped.slice(0, 5).map((s) => `${s.rowKey} ${s.column}: ${s.reason}`);
@@ -226,8 +243,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   };
 
   /**
-   * 확인 카드 글. 폼은 단추와 같은 자리의 폼. 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를
-   * 폼 이름·건 키와 함께 싣는다. 자리가 있는데 같은 자리의 폼이 없으면 고친 폼(AI 가 넣은 칸 포함)만.
+   * 확인 카드 글. 카드는 단추가 일하는 것만 싣는다. 폼은 단추와 같은 자리의 폼 — 단추를 품은 패널·대화 상자의 폼(제목이 없어도)과 제목이 같은 폼.
+   * 자리 없는 머리 단추면 건이 열린 폼 전부(고치지 않았어도 — 삭제는 열린 건에 일한다)를 폼 이름·건 키와 함께 싣는다.
+   * 이때 값이 하나도 없는 자동 폼은 건이 아니라 뺀다(#35). 목록 머리의 도구 칸(목록 거르기·보기)은 고쳤어도 다른 자리 단추의 카드에 싣지 않는다(#17).
+   * 같은 자리의 폼이 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
    */
@@ -236,10 +255,20 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
     const samePlace = <T extends { title: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place) : []);
     const allForms = d?.forms ?? [];
-    const placeForms = samePlace(allForms);
+    // 같은 자리 = 단추를 품은 패널·대화 상자의 폼(제목이 없어도), 그리고 제목이 같은 폼.
+    const around = new Set(session.formsAround(b.el()));
+    const placeForms = allForms.filter((f) => around.has(f.gridId) || (b.place !== "" && f.title === b.place));
     const touchedForm = (f: (typeof allForms)[number]) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`));
-    const formHeads = placeForms.length === 0 && !b.place;
-    const forms = placeForms.length > 0 ? placeForms : formHeads ? allForms.filter((f) => f.key !== null || touchedForm(f)) : allForms.filter(touchedForm);
+    // 자리 없는 머리 단추는 어느 건에 일하는지 모른다 — 품은 자리(화면 바탕 폼 등)가 있어도 열린 건 전부에 더해 싣는다(빼지 않는다).
+    const formHeads = !b.place && b.source !== "body";
+    const openRecord = (f: (typeof allForms)[number]) => f.key !== null && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
+    // 다른 자리의 목록 도구 칸은 고쳤어도 이 단추가 쓰지 않는다 — 같은 자리의 폼일 때만 싣는다.
+    const widened = (f: (typeof allForms)[number]) => !f.toolbar && (openRecord(f) || touchedForm(f));
+    const forms = formHeads
+      ? allForms.filter((f) => around.has(f.gridId) || widened(f))
+      : placeForms.length > 0
+        ? placeForms
+        : allForms.filter((f) => !f.toolbar && touchedForm(f));
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
     for (const g of placeGrids.length > 0 ? placeGrids : (d?.grids ?? [])) {
@@ -289,7 +318,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         checked.push({ title: g.title, unreadable: true });
       }
     }
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads, aiFilled, gridEdits, checked, why });
+    // 자리 이름이 없는 단추는 폼 이름·건 줄로 어느 건에 일하는지 보인다.
+    const heads = formHeads || (!b.place && placeForms.length > 0);
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why });
   };
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
@@ -306,7 +337,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return screen ? JSON.parse(screen) : "조회 조건이나 목록이 없는 화면입니다.";
       }
       case "setCond": {
+        // 조건을 바꾸면 상세를 다시 불러오는 화면이 있다(코드 편집의 마루 코드·버전) — 조회처럼 묻는다.
         await askEdited();
+        await askTouched();
         const out = await session.setCond(args[0]);
         condCount += Object.keys(args[0] as object).length;
         return out;
@@ -393,6 +426,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       case "buttons":
         return session.buttons();
       case "press": {
+        // 화면이 바뀌어 멈춘 뒤에는 코드가 그 오류를 삼켰어도 이 실행에서 더 누르지 않는다 — 사람에게 먼저 알린다.
+        if (screenChanged) throw new Error(`${SCREEN_MOVED_TEXT}(이 실행의 앞 단추에서). ${SCREEN_MOVED_ASK}`);
         const opts = isRecord(args[1]) ? args[1] : {};
         const tab = deps.targetId();
         // 이름이 틀렸거나 못 누르는 단추면 값을 넣기 전에 멈춘다(그러면 예약한 값은 버린다).
@@ -453,6 +488,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const out = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
+        // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
+        const saved = pressSaved(out.messages);
+        const failed = out.messages.some((m) => m.type === "error" || m.type === "warning");
+        if (saved && confirmed) {
+          for (const f of unsavedFills) note[f.at] = `칸 ${f.n}개를 넣었습니다. 그 뒤 [${button.label}] 이 저장했습니다.`;
+          unsavedFills.length = 0;
+        } else if (!saved && !failed && button.startsNew) note.push(ONLY_SCREEN_NOTE(button.label));
+        else if (!saved && !failed && confirmed && !NAV_LABEL.test(button.label.trim())) note.push(UNKNOWN_DONE_NOTE(button.label));
         // 확인받은 저장이 성공했으면 폼에 남은 값은 저장된 값이다 — 다음에 다른 건을 열 때 다시 묻지 않는다.
         // 이름에 「저장」이 든 단추에 묶인 폼만이다 — [역할그룹등록] 등이 성공해도 상세 폼에 고친 값은 그대로 남는다.
         if (confirmed && pressSaved(out.messages)) session.markClean(at);
@@ -493,13 +536,21 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       // 멈춤은 질문이 끝날 때 한 번만 보인다.
       if (r.kind !== "aborted" && !stale) deps.onStatus?.(refused ? "[아니요]를 눌러 하지 않았습니다" : screenChanged ? SCREEN_MOVED_STATUS : "코드 오류 — 다시 시도");
       // 누르기 앞에서 넣은 값은 남았다 — 함께 알린다.
-      const head = `${refused ? "사용자 거절" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      // 사용자가 멈췄으면 머리는 「실행 중단」 그대로다.
+      const head = `${refused ? "사용자 거절" : r.kind === "aborted" ? "실행 중단" : stale || screenChanged ? "누르지 않음" : r.kind === "error" ? "코드 오류" : "실행 중단"}: ${oneLine(r.error)}`;
+      // 멈춤을 코드가 삼키고 다른 오류로 끝났어도 알린다. 사용자가 멈췄으면 머리만 둔다.
+      if (screenChanged && r.kind !== "aborted" && !r.error.includes(SCREEN_MOVED_TEXT)) note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
       return { content: clipText([head, ...note.map(oneLine)].join("\n"), RESULT_MAX), error: true, screen, ...doneOf(didList()) };
     }
     const flushed = await flushPending();
     if (!flushed.ok) note.push("사용자가 확인 카드에서 [아니요]를 눌러 하나도 넣지 않았습니다. 다시 시도하지 말고 그대로 알리세요.");
     const did = didList();
     if (did.length > 0) deps.onStatus?.(`✓ ${did.join(" · ")} (${Math.max(1, Math.round((Date.now() - startedAt) / 1000))}초)`);
+    // 코드가 멈춤 오류를 삼키고 끝까지 갔어도 사람과 AI 에게 알린다.
+    if (screenChanged) {
+      deps.onStatus?.(SCREEN_MOVED_STATUS);
+      note.push(`${SCREEN_MOVED_TEXT}. ${SCREEN_MOVED_ASK}`);
+    }
     // JSON 글자로 넘긴다 — 데이터에 든 줄바꿈이 화면 설명 표시로 보이지 않는다.
     const value = r.value === undefined ? "(return 없음)" : JSON.stringify(r.value);
     const extra = note.map(oneLine).join("\n");

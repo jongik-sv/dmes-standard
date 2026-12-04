@@ -88,8 +88,8 @@ export function createScreenOpsStore(): ScreenOpsStore {
       const s = slots.get(key);
       if (!s) return null;
       const grids = new Map<string, ScreenGridHandle>();
-      // 화면이 폼을 직접 올렸으면 그것을 쓴다.
-      const own = [...s.grids.values()].filter((g) => g.form);
+      // 화면이 폼을 직접 올렸으면 그것을 쓴다. 고칠 칸이 없는 폼(확인 카드에 싣는 읽기 전용 줄)은 자동 폼을 밀어내지 않는다.
+      const own = [...s.grids.values()].filter((g) => g.form && g.columns().some((c) => c.editable));
       const ownPage = own.some((g) => !g.form?.dialog());
       const ownDialog = own.some((g) => g.form?.dialog() && g.form.recordKey() !== null);
       const auto = s.controls.forms().filter((g) => (g.form?.dialog() ? !ownDialog : !ownPage));

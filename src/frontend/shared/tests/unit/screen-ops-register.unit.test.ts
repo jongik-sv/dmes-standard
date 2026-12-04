@@ -157,6 +157,48 @@ describe("SearchArea 등록", () => {
     expect(session().describe()?.conditions[0].value).toBe("CHK_CD1");
   });
 
+  it("fill_off_search: ScreenFillOff 안의 조회 영역과 칸은 올리지 않는다(13d V4)", async () => {
+    function Off() {
+      const [a, setA] = useState("");
+      const [b, setB] = useState("");
+      return createElement(
+        "div",
+        null,
+        createElement(
+          SearchArea,
+          { onSearch: () => {} } as never,
+          createElement(SearchField, { label: "보임", name: "A", value: a, onChange: setA }),
+          createElement(ScreenFillOff, null, createElement(SearchField, { label: "뺀 칸", name: "B", value: b, onChange: setB })),
+        ),
+      );
+    }
+    await render(createElement(Off));
+    expect(session().describe()?.conditions.map((c) => c.key)).toEqual(["A"]);
+    await render(createElement(ScreenFillOff, null, createElement(Off)));
+    expect(screenOpsStore.get("t1")).toBeNull();
+  });
+
+  it("custom_settable_strict: 직접 그린 선택 칸은 단추만 살아 있거나 읽기 전용 입력이면 넣지 않는다(13d V5)", async () => {
+    function Custom() {
+      const [v, setV] = useState("");
+      const opts = [{ value: "1", label: "하나" }];
+      return createElement(
+        SearchArea,
+        { onSearch: () => {} } as never,
+        // 찾기 단추만 살아 있고 입력은 읽기 전용 — 사람도 팝업으로만 고른다.
+        createElement(SearchField, { label: "찾기 선택", defaultKey: "popSel", type: "select", options: opts, value: v, onChange: setV }, createElement("input", { value: v, readOnly: true }), createElement("button", { type: "button" }, "찾기")),
+        createElement(SearchField, { label: "읽기 선택", defaultKey: "roSel", type: "select", options: opts, value: v, onChange: setV }, createElement("input", { role: "combobox", value: v, readOnly: true })),
+        createElement(SearchField, { label: "고름", defaultKey: "okSel", type: "select", options: opts, value: v, onChange: setV }, createElement(Select, { value: v, onChange: setV, options: opts })),
+      );
+    }
+    await render(createElement(Custom));
+    expect(session().describe()?.conditions.map((c) => [c.key, c.settable])).toEqual([
+      ["popSel", false],
+      ["roSel", false],
+      ["okSel", true],
+    ]);
+  });
+
   it("포털 밖과 대화 상자 안은 올리지 않는다", async () => {
     await render(createElement(Screen), { pageId: "", serviceId: "", tabId: undefined } as never);
     expect(screenOpsStore.get("")).toBeNull();

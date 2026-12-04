@@ -103,6 +103,7 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
               label,
               place: b.place ?? placeTitle(node),
               kind,
+              ...(b.source === "body" ? { source: "body" as const } : {}),
               // 행 안 단추는 행마다 같은 이름이라, 본문 단추는 저장일 수 있어 새로 쓰기 단추로 치지 않는다(newForm 이 확인 없이 누른다).
               startsNew: row === undefined && b.source !== "body" && (b.startsNew ?? isNewButtonLabel(label, labels)),
               ...(row === undefined ? {} : { row }),

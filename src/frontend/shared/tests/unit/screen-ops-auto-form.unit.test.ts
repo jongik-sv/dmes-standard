@@ -5,11 +5,11 @@ import { act, createElement as h, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Checkbox, ComboBox, DatePicker, FormGroup, Input, MultiSelectComboBox, Radio, Select, Textarea } from "../../src/components/form";
+import { Button, Checkbox, ComboBox, DatePicker, FormGroup, Input, MultiSelectComboBox, Radio, Select, Textarea } from "../../src/components/form";
 import { GridPanel } from "../../src/components/grid";
-import { PageLayout } from "../../src/layout";
+import { ContentPanel, PageLayout } from "../../src/layout";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { ScreenFillOff, createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { ScreenFillOff, createScreenSession, screenOpsStore, useFormScreenOps } from "../../src/screen-ops";
 import { isNewButtonLabel } from "../../src/screen-ops/useScreenActions";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -194,6 +194,16 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       other.remove();
     });
 
+    it("focus_in_box_touched: 손짓을 놓쳐도 입력 칸에 커서가 있는 자리의 한 칸 바뀜은 사람이 고친 것으로 본다(13c 검토 V1)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      // 글자 입력기·음성 입력처럼 글쇠 이벤트 없이 값이 들어오는 경우.
+      inputOf("이름").focus();
+      await act(async () => open({ ...A, name: "나" }));
+      expect(s.touched()).toBe(true);
+      inputOf("이름").blur();
+    });
+
     it("human_edit_touched: 사람이 칸에서 고치면 고친 것으로 본다 — 칸 안 글쇠, 펼친 목록 고르기", async () => {
       await act(async () => open(A));
       const s = session();
@@ -292,6 +302,133 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
     await act(async () => void (c = s.commit()));
     expect(c.skipped).toEqual([]);
     expect(values(s)).toEqual({ 구분: "b" });
+  });
+});
+
+describe("폼 제목과 자리 — 그 폼이 놓인 자리의 제목만 쓴다(#6·#17)", () => {
+  /** 컬럼 사전처럼 내용 패널 안에 목록 패널이 든 화면. */
+  function Nested() {
+    return h(
+      PageLayout,
+      { title: "사전", buttons: [] } as never,
+      h(
+        ContentPanel,
+        null,
+        h("p", { style: { fontWeight: 600 } }, "이름 만들기"),
+        h(Input, { "aria-label": "논리명", value: "설비", onChange: () => {} }),
+        h(GridPanel, { title: "분해 토큰" } as never, h("div", null, "표")),
+      ),
+      h(
+        ContentPanel,
+        null,
+        h(Input, { "aria-label": "물리명", value: "EQP", onChange: () => {} }),
+        h(Button, { onClick: () => {} }, "찾기"),
+        h(GridPanel, { title: "실제 필드명" } as never, h("div", null, "표")),
+      ),
+      h(
+        GridPanel,
+        { title: "놓지 않은 것", titleExtra: h(Checkbox, { label: "놓인 것도 보기", checked: false, onChange: () => {} }) } as never,
+        h("div", null, "표"),
+      ),
+    );
+  }
+  let root2: Root;
+  let box2: HTMLDivElement;
+  beforeEach(async () => {
+    box2 = document.createElement("div");
+    document.body.appendChild(box2);
+    root2 = createRoot(box2);
+    await act(async () =>
+      root2.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "mdm:y", serviceId: "", tabId: "t8" } }, h(Nested)))),
+    );
+  });
+  afterEach(async () => {
+    await act(async () => root2.unmount());
+    box2.remove();
+  });
+  const describeT8 = () => createScreenSession(() => screenOpsStore.get("t8")).describe();
+
+  it("own_title: 안에 든 목록의 제목을 빌리지 않는다 — 자리의 굵은 제목 글, 없으면 「입력」", () => {
+    const forms = describeT8()?.forms ?? [];
+    expect(forms.map((f) => [f.title, f.fields.map((c) => c.key)])).toEqual([
+      ["이름 만들기", ["논리명"]],
+      ["입력", ["물리명"]],
+      ["놓지 않은 것", ["놓인 것도 보기"]],
+    ]);
+    // 단추 자리도 같은 규칙 — 제목 없는 자리의 단추는 이웃 목록 이름을 받지 않는다.
+    expect(describeT8()?.buttons.find((b) => b.label === "찾기")?.place).toBe("");
+    // 본문 단추는 놓인 곳을 알린다 — 자리 없는 본문 단추의 카드는 열린 폼 전부로 넓히지 않는다(#34).
+    expect(createScreenSession(() => screenOpsStore.get("t8")).findButton("찾기").source).toBe("body");
+  });
+
+  it("forms_around_button: 제목 없는 자리의 단추도 같은 자리의 폼과 짝짓는다(13d 수정 1회 X2)", () => {
+    const s = createScreenSession(() => screenOpsStore.get("t8"));
+    const forms = s.describe()?.forms ?? [];
+    const ids = s.formsAround(s.findButton("찾기").el());
+    expect(ids.map((id) => forms.find((f) => f.gridId === id)?.fields.map((c) => c.key))).toEqual([["물리명"]]);
+    expect(s.formsAround(null)).toEqual([]);
+  });
+
+  it("list_toolbar: 목록 머리(제목 줄)에만 놓인 칸은 건이 아니라 목록 도구라고 알린다", () => {
+    const forms = describeT8()?.forms ?? [];
+    expect(forms.map((f) => f.toolbar ?? false)).toEqual([false, false, true]);
+  });
+});
+
+describe("읽기 전용 카드 폼은 자동 폼을 밀어내지 않는다(13d 수정 1회 X1)", () => {
+  const noop = () => {};
+  /** 팀 기본 권한처럼 화면이 확인 카드용 읽기 전용 폼을 올리고, 고르기·사유는 공통 입력 부품인 화면. */
+  function Card({ title, dialog }: { title: string; dialog?: boolean }) {
+    useFormScreenOps({ formId: dialog ? "cardSave" : "card", title, fields: [{ key: "D7", label: "품질팀", readOnly: true }], values: { D7: "+ 그룹 A" }, recordKey: "팀 1곳", dirty: false, dialog, onChange: noop });
+    return null;
+  }
+  function Reason() {
+    const [memo, setMemo] = useState("");
+    return h(FormGroup, { label: "사유 *", children: h(Textarea, { value: memo, onChange: setMemo }) });
+  }
+  let openSave: (on: boolean) => void;
+  function TeamStd() {
+    const [save, setSave] = useState(false);
+    openSave = setSave;
+    return h(
+      PageLayout,
+      { title: "팀 표준", buttons: [] } as never,
+      h(Card, { title: "저장 안 한 변경" }),
+      h(GridPanel, { title: "팀 표준" } as never, h(FormGroup, { label: "그룹 고르기", children: h(Select, { value: "", onChange: noop, options: [{ value: "A", label: "그룹 A" }] }) })),
+      save ? h("div", { role: "dialog", "aria-modal": "true", "aria-label": "팀 표준 저장" }, h(Card, { title: "팀 표준 저장", dialog: true }), h(Reason)) : null,
+    );
+  }
+  let root3: Root;
+  let box3: HTMLDivElement;
+  beforeEach(async () => {
+    box3 = document.createElement("div");
+    document.body.appendChild(box3);
+    root3 = createRoot(box3);
+    await act(async () => root3.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "mcm:z", serviceId: "", tabId: "t7" } }, h(TeamStd)))));
+  });
+  afterEach(async () => {
+    await act(async () => root3.unmount());
+    box3.remove();
+  });
+  const s7 = () => createScreenSession(() => screenOpsStore.get("t7"));
+
+  it("card_form_keeps_auto_forms: 화면의 고르기 칸과 대화 상자의 사유 칸이 그대로 오르고 채울 수 있다", async () => {
+    expect(s7().describe()?.forms.map((f) => f.title)).toEqual(["저장 안 한 변경", "팀 표준"]);
+    await act(async () => openSave(true));
+    const s = s7();
+    const forms = s.describe()?.forms ?? [];
+    // 화면이 직접 올린 화면 쪽 폼은 대화 상자가 떠도 남는다(전과 같음). 화면 쪽 자동 폼은 대화 상자에 가려 빠진다.
+    expect(forms.map((f) => [f.title, f.fields.map((c) => c.key)])).toEqual([
+      ["저장 안 한 변경", ["D7"]],
+      ["팀 표준 저장", ["D7"]],
+      ["팀 표준 저장", ["사유"]],
+    ]);
+    const reason = forms[2];
+    s.fillCell(reason.gridId, reason.key as string, "사유", "그룹 정리");
+    let c!: ReturnType<typeof s.commit>;
+    await act(async () => void (c = s.commit()));
+    expect(c.skipped).toEqual([]);
+    expect(s.describe()?.forms[2].fields[0].value).toBe("그룹 정리");
   });
 });
 
