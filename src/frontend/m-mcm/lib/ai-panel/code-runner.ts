@@ -409,7 +409,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     // 목록 변경을 싣는 [저장] 은 그 변경을 저장한다 — 고치지도 AI 가 넣지도 않은 열린 건은 싣지 않는다(13g A4, #14).
     // 목록 변경이 없는 [저장] 과 [삭제] 등은 열린 건에 일할 수 있어 싣는다 — 표시 없이 채워진 폼을 카드에서 빠뜨리지 않게.
     const dropUntouched = b.label.includes("저장") && gridEdits.length > 0;
-    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!dropUntouched && openRecord(f)) || touchedForm(f));
+    // 이름이 불러오기·되돌리기인 단추([초기화]·[조회])는 열린 건에 일하지 않는다 — 사라질 수 있는 고친 건만 싣는다(13h H3b, b3).
+    // action 만 cancel 인 단추([주문 취소] 등)는 건에 일할 수 있어 넓힌다.
+    const loadsOnly = isLoadButton(b.label, b.startsNew);
+    const widened = (f: (typeof allForms)[number]) => !f.toolbar && ((!dropUntouched && !loadsOnly && openRecord(f)) || touchedForm(f));
     const forms = formHeads
       ? allForms.filter((f) => around.has(f.gridId) || widened(f))
       : placeForms.length > 0

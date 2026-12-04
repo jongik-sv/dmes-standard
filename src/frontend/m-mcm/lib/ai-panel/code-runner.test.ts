@@ -974,6 +974,30 @@ describe("단추 누르기", () => {
     expect(r.content).toContain("사용자 거절");
   });
 
+  it("reset_head_skips_untouched_records: 머리 [초기화] 카드는 고치지 않은 열린 건을 싣지 않는다 — 고친 건만(13h H3b, b3)", async () => {
+    const menu: ScreenDescription = {
+      ...detail,
+      forms: [{ gridId: "form#2", title: "상세 정보", key: "입력", canNew: false, fields: [{ key: "id", label: "메뉴 ID", editable: false, value: "sampleMenu", type: "text" }] }],
+    };
+    const reset = { ...button("초기화", "confirm"), action: "cancel" };
+    const h = harness(async (call) => call("press", ["초기화"]), { describe: menu, buttons: [reset] });
+    h.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("메뉴 관리 › [초기화]");
+    // 고친 건은 사라질 수 있어 싣는다.
+    const edited: ScreenDescription = { ...menu, forms: [{ ...menu.forms[0], edited: true }] };
+    const t = harness(async (call) => call("press", ["초기화"]), { describe: edited, buttons: [reset] });
+    t.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", t.deps);
+    expect(confirmText(t)).toBe("메뉴 관리 › [초기화]\n- 입력 폼 「상세 정보」\n· 메뉴 ID: sampleMenu");
+    // 이름이 불러오기·되돌리기가 아닌 단추(action 만 cancel)는 열린 건을 그대로 싣는다 — 건에 일할 수 있다.
+    const cancelOrder = { ...button("주문 취소", "confirm"), action: "cancel" };
+    const c = harness(async (call) => call("press", ["주문 취소"]), { describe: menu, buttons: [cancelOrder] });
+    c.deps.screenTitle = () => "메뉴 관리";
+    await runScreenCode("x", c.deps);
+    expect(confirmText(c)).toBe("메뉴 관리 › [주문 취소]\n- 입력 폼 「상세 정보」\n· 메뉴 ID: sampleMenu");
+  });
+
   it("header_press_skips_list_tools_and_empty_auto_forms: 머리 단추도 목록 머리 도구 칸과 값 없는 자동 폼은 싣지 않는다(#17·#35)", async () => {
     const menu: ScreenDescription = {
       ...detail,
