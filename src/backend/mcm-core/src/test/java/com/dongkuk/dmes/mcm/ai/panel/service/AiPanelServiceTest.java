@@ -620,4 +620,9 @@ class AiPanelServiceTest {
                 .doesNotContain("직접 눌러야 한다고", "입력 폼(forms)이 있으면 채우고, 없으면 사용자가 누를 곳을", "화면 설명에는 단추가 들어 있지 않다");
         assertThat(AiPanelPrompt.SYSTEM).contains("저장 단추를 screen.press 로 누른다", "단추 목록은 screen.buttons()");
     }
+
+    @Test
+    void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
+    }
 }

@@ -2,6 +2,7 @@
 # 소모실적 조회(샘플) (mls:lsi/subMatConsumeInq)
 하는 일: 부재료 소모실적을 샘플 자료로 조회하고 판정사유를 적는 연습을 합니다
 아닌 때: 지금 남은 재고 보기 → 재고현황(그룹별) 조회(샘플)(subMatStockGrpInq) / 입고 차량과 배차 내역 보기 → 배차정보 조회(샘플)(subMatDispatchInq) / 수입검사 합격, 불합격, 특채 보기 → 수입검사대상 조회(샘플)(subMatInspTargetInq)
+목록·입력: 소모실적
 단추: 조회 · 저장(확인)
 절:
 - 한눈에 보기 → subMatConsumeInq#한눈에-보기

@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buttonsOf, loadButtonWords } from './lib/button-scan.mjs';
+import { buttonsOf, loadButtonWords, placesOf } from './lib/button-scan.mjs';
 import { labelWarnings, runChecks } from './lib/checks.mjs';
 import { createScanner } from './lib/code-scan.mjs';
 import { renderItGen } from './lib/it-gen.mjs';
@@ -47,7 +47,8 @@ export function buildHelp({ check = false, root = path.resolve(HERE, '..', '..')
     }
     const pid = f.type === 'screen' ? pageIdOf(f) : null;
     const page = pid && scan.scanPage(pid.slice(pid.indexOf(':') + 1));
-    const card = renderCard(f, bases, page ? buttonsOf([page.entry, ...page.files.filter((x) => x !== page.entry)], readSrc, words) : []);
+    const pageFiles = page ? [page.entry, ...page.files.filter((x) => x !== page.entry)] : [];
+    const card = renderCard(f, bases, page ? buttonsOf(pageFiles, readSrc, words) : [], page ? placesOf(pageFiles, readSrc) : []);
     want.set(`${f.dir}/ai.gen.md`, card.text);
     if (card.length > CARD_LIMIT) early.push(`${f.dir}/ai.gen.md: 카드가 ${card.length}자입니다(${CARD_LIMIT}자 이하). 낱말·아닌 때나 ## 제목을 줄입니다`);
     if (card.dropped.length) cardWarns.push(`${f.dir}/ai.gen.md: ${CARD_LIMIT}자에 맞추려고 카드에서 ${card.dropped.join(', ')}을 뺐습니다`);
