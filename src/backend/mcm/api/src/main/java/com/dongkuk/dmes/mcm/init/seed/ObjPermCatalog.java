@@ -21,7 +21,6 @@ public final class ObjPermCatalog {
 
     static {
         BTN.put("aiPanel", "info,step");
-        BTN.put("auditLog", "period,search");
         BTN.put("codeCateEdit", "compare,restore,save,search,validate,view");
         BTN.put("codeConfirm", "confirm,search,validate,view");
         BTN.put("codeEdit", "confirm,delete,execute,handover,lock,reg,restore,save,search,unlock,view");

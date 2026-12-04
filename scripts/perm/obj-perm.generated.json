@@ -6,13 +6,6 @@
     ],
     "popup": []
   },
-  "auditLog": {
-    "btn": [
-      "period",
-      "search"
-    ],
-    "popup": []
-  },
   "codeCateEdit": {
     "btn": [
       "compare",

@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * 공급자 구현이 함께 쓰는 JSON 도구. 요청·응답 본문은 문자열로 주고받고 여기서 직렬화한다
- * (Spring 7 RestClient 가 Jackson 2·3 중 어느 변환기를 고를지에 기대지 않으려고 — 같은 방식: {@code AuditLogger}).
+ * (Spring 7 RestClient 가 Jackson 2·3 중 어느 변환기를 고를지에 기대지 않으려고).
  */
 final class LlmJson {
 

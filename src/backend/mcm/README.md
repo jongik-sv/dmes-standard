@@ -50,14 +50,6 @@ local 은 `McmFlywayConfig` 가, WildFly(dev/prod)는 DBA 가 적용한다. Flyw
 
 BPMN 을 추가·수정한 뒤에는 커밋 전에 `oasis-contract-check` 스킬을 돌린다.
 
-## sample/ 은 자리표시자다
-
-`sample/` 아래의 `SampleNotice`(공지사항) 수직 슬라이스는 **패턴 예시일 뿐 실제 업무 도메인이 아니다.**
-실제 프로젝트를 시작할 때는 이 슬라이스를 지우고 같은 모양으로 업무 도메인을 채운다.
-
-- 조회: `GET /api/mcm/sample-notices`
-- 등록: `POST /api/mcm/sample-notices`
-
 ## 프로파일
 
 | 프로파일 | 용도 |

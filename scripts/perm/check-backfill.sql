@@ -17,8 +17,6 @@
 WITH CAT AS (
     SELECT 'aiPanel' AS OBJECT_ID, 'info,step' AS BTN_CSV, CAST(NULL AS VARCHAR2(1000 CHAR)) AS POP_CSV FROM DUAL
     UNION ALL
-    SELECT 'auditLog', 'period,search', NULL FROM DUAL
-    UNION ALL
     SELECT 'codeCateEdit', 'compare,restore,save,search,validate,view', NULL FROM DUAL
     UNION ALL
     SELECT 'codeConfirm', 'confirm,search,validate,view', NULL FROM DUAL
