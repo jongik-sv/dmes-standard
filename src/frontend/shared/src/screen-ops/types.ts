@@ -328,6 +328,8 @@ export interface ScreenDescription {
   newButtons: string[];
   /** 지금 보이는 단추(막힌 것 포함). */
   buttons: ScreenButtonDescription[];
+  /** 맨 위 대화 상자에 도우미가 누를 단추가 없어 막혔을 때의 글(사용자에게 그 창을 닫아 달라고 안내). 그때 buttons 는 빈다. */
+  blockedBy?: string;
   limited: boolean;
   /** 트리 — 뿌리와 펼친 노드의 자식까지 최대 200개. more 는 그 밖에 보이는 노드 수. */
   trees: ScreenTreeDescription[];

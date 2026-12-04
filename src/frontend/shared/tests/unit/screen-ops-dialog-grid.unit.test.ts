@@ -46,7 +46,11 @@ const during = async <T,>(p: () => Promise<T>): Promise<T> => {
 };
 
 // happy-dom 은 배치를 계산하지 않아 붙은 창 수로 본다(호스트는 보이는 창 수).
-const blocked = (dialogs: number) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null);
+// 맨 위 창에 누를 단추가 없으면 호스트처럼 창을 닫아 달라는 안내를 붙인다.
+const blocked = (dialogs: number, opts?: { topPressable?: boolean }) =>
+  document.querySelectorAll('[aria-modal="true"]').length > dialogs
+    ? `대화 상자가 열려 있습니다${opts?.topPressable === false ? ". 사용자에게 창을 닫아 달라고 안내하세요" : ""}`
+    : null;
 const session = () => createScreenSession(() => screenOpsStore.get("t1"), { blocked });
 
 beforeEach(() => {
@@ -324,8 +328,8 @@ describe("창 위에 뜬 알림 창(MessageModal)", () => {
   });
   afterEach(() => style.remove());
 
-  // 알림 창 단추는 포털 뿌리라 탭 화면 단추로 오르지 않는다 — 아래 창 단추는 목록에 남지만(누를 단추가 없으면 그대로 보인다) 누르면 막힌다.
-  it("알림 창이 먼저 붙은 뒤 화면 창이 열리고 그 위에 알림이 뜨면 — 아래 창 단추·목록이 막힌다", async () => {
+  // 알림 창 단추는 포털 뿌리라 탭 화면 단추로 오르지 않는다 — 단추 목록은 비고, 막힘 글이 사용자에게 창을 닫아 달라고 안내하게 한다.
+  it("알림 창이 먼저 붙은 뒤 화면 창이 열리고 그 위에 알림이 뜨면 — 아래 창 단추·목록이 막히고 단추 목록이 빈다", async () => {
     let show: ReturnType<typeof useMessage>["showMessage"] = () => {};
     function Grab() {
       show = useMessage().showMessage;
@@ -339,7 +343,9 @@ describe("창 위에 뜬 알림 창(MessageModal)", () => {
     await act(async () => show({ title: "알림", message: "저장 완료", alertType: "info" } as never));
     await settle(400);
     const s = session();
-    expect(() => s.findButton("저장")).toThrow("대화 상자가 열려 있습니다");
+    expect(s.buttons()).toEqual([]);
+    expect(s.describe()).toMatchObject({ buttons: [], newButtons: [], blockedBy: expect.stringContaining("창을 닫아 달라고") });
+    expect(() => s.findButton("저장")).toThrow("창을 닫아 달라고");
     await expect(during(() => s.addRow("modal-field"))).rejects.toThrow("대화 상자가 열려 있습니다");
     expect(gridOf("modal-field")).toMatchObject({ canFill: false });
     expect(() => s.fillCell("modal-field", "f1", "MENU_NM", "x")).toThrow("대화 상자가 열려 있습니다");

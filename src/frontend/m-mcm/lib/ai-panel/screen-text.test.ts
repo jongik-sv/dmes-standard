@@ -84,6 +84,15 @@ describe("screenText 단추", () => {
   });
 });
 
+describe("screenText 막힘 안내", () => {
+  it("맨 위 창에 누를 단추가 없으면 blockedBy 를 단추 줄 앞에 싣는다(13f-C 수정 2회차 1)", () => {
+    const why = "화면에 대화 상자 「알림」가 열려 있어 그 창 밖은 조작할 수 없습니다. 사용자에게 「알림」 창을 닫아 달라고 안내하세요.";
+    const out = JSON.parse(screenText({ ...base, buttons: [], blockedBy: why }, { pageId: "p", title: "t" }, "2026-12-05", 0));
+    expect(out.blockedBy).toBe(why);
+    expect(JSON.parse(screenText(base, { pageId: "p", title: "t" }, "2026-12-05", 0)).blockedBy).toBeUndefined();
+  });
+});
+
 describe("screenText 창 안 목록", () => {
   it("창 안 목록은 place(창 제목)를 싣고 화면 목록은 싣지 않는다. 창 뒤 목록은 editable 을 싣지 않는다(13f-C)", () => {
     const cols = [{ key: "MENU_NM", label: "메뉴명", editable: true }];

@@ -56,6 +56,8 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
     canSearch: d.canSearch,
     searchMenu: d.searchMenu.length > 0 ? d.searchMenu : undefined,
     limited: d.limited || undefined,
+    // 맨 위 창에 누를 단추가 없어 막혔다 — 앞쪽에 둬 잘리지 않게 한다(이때 buttons 는 빈다).
+    blockedBy: d.blockedBy,
     editedCells: editedCount || undefined,
     grids: d.grids.map((g) => ({
       gridId: g.gridId,

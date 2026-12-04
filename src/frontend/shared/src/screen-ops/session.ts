@@ -158,8 +158,11 @@ export interface ScreenSession {
 export interface ScreenSessionDeps {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
-  /** 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. `dialogs` 는 열려 있어도 되는 대화 상자 수. */
-  blocked?: (dialogs: number) => string | null;
+  /**
+   * 화면을 만지면 안 되는 이유(대화 상자가 열려 있음 등). 없으면 null. `dialogs` 는 열려 있어도 되는 대화 상자 수.
+   * `topPressable` 이 false 면 맨 위 창에 도우미가 누를 단추가 없다(알림 창 [확인] 은 탭 밖) — 사용자에게 창을 닫아 달라고 안내한다.
+   */
+  blocked?: (dialogs: number, opts?: { topPressable: boolean }) => string | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -225,7 +228,18 @@ function optionHint(f: ScreenField): string {
  * 화면 하나를 조작한다. `getEntry` 가 지금 등록된 것을 준다(화면이 닫히면 null).
  * 던지는 오류 문구는 AI 가 읽고 고칠 수 있게 쓸 수 있는 값을 함께 알린다.
  */
-export function createScreenSession(getEntry: () => ScreenEntry | null, deps: ScreenSessionDeps = {}): ScreenSession {
+export function createScreenSession(getEntry: () => ScreenEntry | null, given: ScreenSessionDeps = {}): ScreenSession {
+  /** 맨 위 대화 상자 안의 단추(누를 수 있는 것). 열린 창이 없으면 null. */
+  const topActions = (): ScreenAction[] | null => {
+    const top = openDialogs().at(-1);
+    if (!top) return null;
+    return (getEntry()?.actions ?? []).filter((a) => a.kind !== "never" && top.contains(a.el()));
+  };
+  // 막힘 글마다 맨 위 창에 누를 단추가 있는지 알린다 — 부르는 곳은 그대로 deps.blocked 를 쓴다.
+  const deps: ScreenSessionDeps = {
+    ...given,
+    blocked: given.blocked && ((n) => given.blocked!(n, { topPressable: (topActions() ?? [null]).length > 0 })),
+  };
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? (() => Date.now());
   let reserved: { gridId: string; grid: ScreenGridHandle; rowKey: string; column: string; value: unknown }[] = [];
@@ -407,14 +421,23 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
   const reachable = (a: ScreenAction): boolean => !deps.blocked?.(dialogsAround(a.el()));
 
   /**
-   * 목록에 보일 단추. 대화 상자가 열려 있으면 그 안의 단추만 — 뒤에 가린 단추는 사람도 누를 수 없다.
-   * 누를 수 있는 단추가 하나도 없으면(안에 단추 없는 창 등) 그대로 두고, 누를 때 막힘을 알린다.
+   * 목록에 보일 단추. 대화 상자가 열려 있으면 맨 위 창 안의 단추만 — 뒤에 가린 단추는 사람도 누를 수 없다.
+   * 맨 위 창에 단추가 없으면(알림 창 등) 비운다 — describe 의 blockedBy 가 창을 닫아 달라고 안내한다.
+   * 창 막힘이 아닌데 누를 단추가 없으면 그대로 두고, 누를 때 막힘을 알린다.
    */
   const shownOf = (all: readonly ScreenAction[]): ScreenAction[] => {
     const open = all.filter(reachable);
+    if (open.length === 0 && openDialogs().length > 0 && deps.blocked?.(0)) return [];
     return open.length > 0 ? open : [...all];
   };
   const shownActions = (): ScreenAction[] => shownOf((entry().actions ?? []).filter((a) => a.kind !== "never"));
+
+  /** 맨 위 창에 누를 단추가 없어 막혔으면 그 글(사용자에게 창을 닫아 달라는 안내). */
+  const blockedByOf = (): { blockedBy?: string } => {
+    const mine = topActions();
+    const why = mine && mine.length === 0 ? deps.blocked?.(0) : null;
+    return why ? { blockedBy: why } : {};
+  };
 
   /** 지금 그 단추가 막혀 있는가. 사라졌으면 막힘이 아니다(대화 상자가 닫힘 등). */
   const disabledNow = (id: string): boolean => getEntry()?.actions?.find((a) => a.id === id)?.disabled ?? false;
@@ -477,6 +500,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         searchMenu: e.searches.map((s) => s.menu?.()?.items() ?? []).find((x) => x.length > 0) ?? [],
         newButtons: shownActions().filter((a) => a.startsNew && !a.disabled).map((a) => a.label),
         buttons: shownActions().flatMap((a) => describeButton(a) ?? []),
+        ...blockedByOf(),
         limited: e.limited,
         trees: [...(e.trees ?? new Map<string, ScreenTreeHandle>()).entries()].map(([treeId, t]) => {
           const shown = shownNodes(t.nodes());
@@ -894,6 +918,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       // 대화 상자가 열려 있으면 그 안의 단추를 고른다 — 대화 상자를 연 단추와 이름이 같아도 안의 것이다.
       // shown 이 all 보다 작으면 대화 상자 안 단추뿐이다(같은 목록에서 골라 같은 객체다).
       const shown = shownOf(all);
+      const stuck = shown.length === 0 ? blockedByOf().blockedBy : undefined;
+      if (stuck) throw new Error(stuck);
       if (found.length > 0 && !found.some((a) => shown.includes(a))) {
         const names = [...new Set(shown.map(fullName))].slice(0, 10).map((x) => `「${x}」`).join(", ");
         throw new Error(`단추 「${wanted}」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: ${names}. 대화 상자 일을 마치거나 닫은 뒤 누르세요.`);
