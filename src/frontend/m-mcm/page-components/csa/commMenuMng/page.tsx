@@ -1327,7 +1327,7 @@ export default function CommMenuMngPage() {
   return (
     <PageLayout
       title="메뉴 관리"
-      breadcrumb="공통관리 > 시스템관리 > 메뉴 관리"
+      breadcrumb="공통관리 > 권한관리 > 메뉴 관리"
       objId="commMenuMng"
       // 2026-06-02 iter#5 W5 패턴 E — AsIs xfdl:362 commonTop 4 버튼 정합 (조회/초기화/저장/닫기).
       // - 권한 기반 활성화는 PageLayout 의 objId+action RBAC 가 결정.
