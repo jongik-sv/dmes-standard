@@ -137,6 +137,31 @@ AI 채팅창이 도움말과 화면 정보를 보고 실제 업무를 끝까지 
 - 시험 DB는 따로 둡니다: `pdb.mjs`로 L_MAIN을 복제한 시험 PDB와 그 PDB에 붙인 시험 서버(5132·8120·8126, 앞서 도움말 시험에 쓴 방식). L_MAIN에 시험 데이터를 넣지 않습니다.
 - 실행: 기존 실모델 하니스(`~/project/llm-chat-poc/panel-e2e`)를 넓혀 브라우저에서 질문하고, 확인 카드가 뜨면 스크립트가 [확인]을 누르고 몇 번 떴는지 셉니다. 저장 결과는 DB를 조회해 맞춥니다. (제 판단)
 
+### 4.9 그리드 순서 바꾸기 (12-04 추가, 사용자 승인)
+
+- 행 끌기로 순서를 바꾸는 그리드(공통 prop `onRowOrderChange` 가 있는 그리드)는 AI 명령 `screen.moveRows(gridId, 행 키들, 자리)` 를 받습니다. 자리 = `"first"`·`"last"`·`{before: 행 키}`·`{after: 행 키}`.
+- 지금 보이는 순서에서 행을 옮긴 새 순서로 `onRowOrderChange` 를 부릅니다. 사람이 끈 것과 같은 길입니다.
+- 저장하지 않습니다(메뉴 관리도 순서는 화면 값만 바꾸고 [저장]으로 저장). 그래서 바로 합니다.
+- `onRowOrderChange` 가 없거나 화면이 막아 둔 때(예: 검색어로 일부만 보임)는 명령이 없습니다.
+
+### 4.10 트리 읽기·고르기·펼치기 (12-04 추가)
+
+- 공통 `Tree`(`shared/src/components/tree/Tree.tsx`)가 등록소에 올라갑니다. AI는 `{treeId, title, nodes: [{id, label, depth, parentId, expanded, selected, hasChildren}]}` 를 봅니다.
+- `screen.selectNode(treeId, 노드 id)`: 노드를 누른 것과 같음(`onSelectedItemsChange`). 폼에 저장 전 값이 있으면 기존처럼 묻습니다.
+- `screen.expandNode(treeId, 노드 id, 열기 여부)`: 펼치기·접기(`onExpandedItemsChange`).
+- 노드가 많으면 화면 설명에는 펼친 노드까지만 넣고(최대 200개), 나머지는 `screen.tree(treeId)` 로 전부 읽습니다.
+
+### 4.11 행을 트리 폴더로 옮기기 (12-04 추가)
+
+- 그리드 밖 놓을 자리(`GridRowDropZone`)에 선택 항목 `onDropToNode?(rows, nodeId)` 를 더합니다. 이것이 있는 자리만 AI 명령 `screen.dropRows(gridId, 행 키들, 노드 id)` 를 받습니다.
+- 메뉴 관리는 지금 마우스 위치로 폴더를 찾습니다(`resolveDropFolder(event)`). 폴더 id 를 받는 함수로 나누고, 마우스 길과 AI 길이 같은 함수를 부르게 합니다.
+- 메뉴 관리에서 놓기는 화면 값만 바꿉니다(저장은 [저장]). 그래서 바로 합니다. 놓기가 바로 저장하는 화면이 생기면 그 자리는 `aiPress: "confirm"` 을 줍니다.
+
+### 4.12 메뉴 관리의 직접 그린 단추 (12-04 추가)
+
+- 메뉴 관리의 HTML `<button>`(「필드 관리」, OBJECT 「검색」)을 공통 `Button` 으로 바꿔 AI 목록에 보이게 합니다. 모양은 그대로 둡니다.
+- 「필드 관리」·「검색」은 창을 열 뿐이므로 `aiPress="direct"` 를 줍니다.
+
 ## 5. 바뀌는 곳
 
 | 곳 | 내용 |
@@ -151,7 +176,9 @@ AI 채팅창이 도움말과 화면 정보를 보고 실제 업무를 끝까지 
 | `mcm-core/.../AiPanelPrompt.java` | 명령 설명·작업 순서 규칙 |
 | `scripts/help/` | `ai.gen.md` 「단추」 줄 |
 | `help/screen/mdm/columnMng/user.md`, `termMng/user.md` | 「작업 순서」 절 |
-| `mantine-aggrid-ui` 문서 | `Button` `aiPress`, 등록소 문서 |
+| `shared/src/components/tree/Tree.tsx`, `grid-types.ts`(`GridRowDropZone.onDropToNode`) | 트리 등록, 폴더로 놓기 |
+| `m-mcm/page-components/csa/commMenuMng/page.tsx` | 놓기 함수 나누기, 직접 그린 단추 → 공통 `Button` |
+| `mantine-aggrid-ui` 문서 | `Button` `aiPress`, 등록소 문서, 트리, 놓을 자리 |
 
 공통 부품(`Button`·`PageLayout`·`GridPanel`·`MessageProvider`·`ErrorModal`·그리드 `acceptScreenApply` 기본값)의 동작을 바꾸므로 사용자 승인 대상입니다. 이 설계 승인으로 갈음합니다.
 
