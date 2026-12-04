@@ -612,4 +612,11 @@ class AiPanelServiceTest {
         assertThatThrownBy(() -> step(List.of(user("q")))).isInstanceOf(BusinessException.class)
                 .hasMessage("AI 가 답을 주지 않았습니다. 다시 시도해 주세요.");
     }
+
+    @Test
+    @DisplayName("지시문 — 단추 누르기·행 더하기·작업 순서가 있고 12-03 「저장은 사람」 문장은 없다")
+    void prompt_mentions_press_and_order() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("screen.buttons(", "screen.press(", "screen.addRow(", "작업 순서")
+                .doesNotContain("저장은 사람", "직접 눌러야 한다고");
+    }
 }
