@@ -68,6 +68,14 @@
     ],
     "popup": []
   },
+  "codeRegPop": {
+    "btn": [
+      "confirm",
+      "reg",
+      "search"
+    ],
+    "popup": []
+  },
   "columnMng": {
     "btn": [
       "compare",
@@ -303,6 +311,13 @@
       "search",
       "validate",
       "view"
+    ],
+    "popup": []
+  },
+  "domainRegPop": {
+    "btn": [
+      "reg",
+      "search"
     ],
     "popup": []
   },

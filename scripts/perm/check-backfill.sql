@@ -29,6 +29,8 @@ WITH CAT AS (
     UNION ALL
     SELECT 'codeMng', 'reg,search', NULL FROM DUAL
     UNION ALL
+    SELECT 'codeRegPop', 'confirm,reg,search', NULL FROM DUAL
+    UNION ALL
     SELECT 'columnMng', 'compare,save,search,view', NULL FROM DUAL
     UNION ALL
     SELECT 'commMenuMng', 'cancel,commonList,save,saveCmMenuFld,search,searchCmMenuFld,searchMenuGrp,searchObj,searchUnplacedObj', NULL FROM DUAL
@@ -66,6 +68,8 @@ WITH CAT AS (
     SELECT 'dbViewer', 'query', NULL FROM DUAL
     UNION ALL
     SELECT 'domainMng', 'delete,execute,save,search,validate,view', NULL FROM DUAL
+    UNION ALL
+    SELECT 'domainRegPop', 'reg,search', NULL FROM DUAL
     UNION ALL
     SELECT 'erdEdit', 'compare,confirm,copy,delete,execute,handover,import,lock,reg,restore,save,search,unlock,validate,view', NULL FROM DUAL
     UNION ALL

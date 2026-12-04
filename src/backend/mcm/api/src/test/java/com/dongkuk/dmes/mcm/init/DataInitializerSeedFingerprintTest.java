@@ -316,10 +316,11 @@ class DataInitializerSeedFingerprintTest {
         Map<String, String> types = new TreeMap<>();
         jdbc.query("SELECT OBJECT_ID, OBJECT_TYPE FROM MCMAPUSER.TB_MCM_SEC_OBJ WHERE OBJECT_TYPE <> 'SCREEN' OR OBJECT_TYPE IS NULL",
                 rs -> { types.put(rs.getString(1), rs.getString(2)); });
-        assertThat(types).as("WEB 이 아닌 오브젝트 유형").containsExactlyInAnyOrderEntriesOf(Map.of(
-                "codeCateEdit", "SUB", "codeEdit", "SUB", "dataCateEdit", "SUB", "dataCsvUploadPop", "POPUP",
-                "dataEdit", "SUB", "dataHistory", "SUB", "termRegPop", "POPUP", "metaFeed", "SUB",
-                "ruleCalc", "WIDGET"));
+        assertThat(types).as("WEB 이 아닌 오브젝트 유형").containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                Map.entry("codeCateEdit", "SUB"), Map.entry("codeEdit", "SUB"), Map.entry("dataCateEdit", "SUB"),
+                Map.entry("dataCsvUploadPop", "POPUP"), Map.entry("dataEdit", "SUB"), Map.entry("dataHistory", "SUB"),
+                Map.entry("termRegPop", "POPUP"), Map.entry("domainRegPop", "POPUP"), Map.entry("codeRegPop", "POPUP"),
+                Map.entry("metaFeed", "SUB"), Map.entry("ruleCalc", "WIDGET")));
     }
 
     /** csv 토큰 중 그 오브젝트 카탈로그 허용 값 안 토큰(순서 유지) — 시더 SeedSupport.ensureRolePerm 과 같은 규칙. */
