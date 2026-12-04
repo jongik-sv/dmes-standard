@@ -423,6 +423,8 @@ function AgDataGridInner({
     getLocked: () => personalizeHandleRef.current.locked,
     getPaged: () => gridPanelRegistry?.isServerPaged?.() ?? false,
     openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
+    dropZones: rowDropZones,
+    isRowDraggable,
   });
   const onSelectionChangedWithCtx = useCallback(
     (event: SelectionChangedEvent) => {

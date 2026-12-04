@@ -21,6 +21,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     openRow: vi.fn(async () => ({ grids: [], forms: [] })),
+    dropRows: vi.fn(async () => ({ rowCount: 2 })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => over.touched ?? false,
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
@@ -142,6 +143,16 @@ describe("runScreenCode", () => {
     const no = harness(script, { touched: true, confirm: false });
     expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
     expect(no.session.openRow).not.toHaveBeenCalled();
+  });
+
+  it("행을 트리 폴더로 옮기고(확인 없이) 한 일에 적는다", async () => {
+    const h = harness((call) => call("dropRows", ["menu", ["A", "B"], "F1"]));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(JSON.parse(r.content)).toEqual({ rowCount: 2 });
+    expect(h.session.dropRows).toHaveBeenCalledWith("menu", ["A", "B"], "F1");
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("폴더 이동"));
   });
 
   it("그리드 설정 메뉴를 부르고 한 일을 알린다", async () => {

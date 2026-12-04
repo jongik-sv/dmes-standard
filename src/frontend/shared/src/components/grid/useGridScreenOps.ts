@@ -13,7 +13,7 @@ import { createGridScreenMenu } from "./grid-screen-menu";
 import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import { columnCaption, type useGridMdm } from "./grid-mdm";
 import { readCellText, selectOptionsOf } from "./grid-cell-text";
-import type { GridColumn } from "./grid-types";
+import type { GridColumn, GridRowDropZone } from "./grid-types";
 
 export interface UseGridScreenOpsOptions {
   gridRef: RefObject<AgGridReact | null>;
@@ -38,6 +38,10 @@ export interface UseGridScreenOpsOptions {
   getPaged: () => boolean;
   /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
   openRow?: (row: Record<string, unknown>) => void;
+  /** 그리드 밖 놓을 자리(prop `rowDropZones`). `onDropToNode` 가 있는 자리만 AI 가 쓴다. */
+  dropZones?: GridRowDropZone[];
+  /** 행마다 끌 수 있는가(prop `isRowDraggable`). 없으면 모두 끌 수 있다. */
+  isRowDraggable?: (row: Record<string, unknown>) => boolean;
 }
 
 /** 숨기지 않은 잎 열. */
@@ -132,9 +136,39 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
       paged: () => optsRef.current.getPaged(),
       applyState,
     });
+    /** AI 가 행을 놓을 자리 — `onDropToNode` 가 있는 첫 자리. */
+    const nodeDropZone = () => optsRef.current.dropZones?.find((z) => z.onDropToNode);
+    /** 행을 끌어 트리 노드에 놓은 것과 같다. 사람이 끌 수 없는 행이 하나라도 있으면 아무것도 옮기지 않는다. */
+    const dropRows = async (rowKeys: readonly string[], nodeId: string): Promise<ScreenArrangeResult> => {
+      const a = api();
+      const drop = nodeDropZone()?.onDropToNode;
+      if (!a) return fail("목록이 닫혔습니다.");
+      if (!drop) return fail("트리 폴더로 옮길 수 없는 목록입니다.");
+      if (optsRef.current.loading) return fail("조회 중인 목록입니다.");
+      const rows: Record<string, unknown>[] = [];
+      for (const k of rowKeys) {
+        const node = nodeOf(a, k);
+        if (!node) return fail(`없는 행이거나 지금 보이지 않는 행입니다: ${k}.`);
+        const row = node.data as Record<string, unknown>;
+        if (optsRef.current.isRowDraggable && !optsRef.current.isRowDraggable(row)) return fail(`옮길 수 없는 행입니다: ${k}.`);
+        rows.push(row);
+      }
+      try {
+        await drop(rows, nodeId);
+      } catch (e) {
+        return fail(e instanceof Error && e.message ? e.message : "화면이 놓기를 받지 않았습니다.");
+      }
+      return { ok: true };
+    };
     const handle: ScreenGridHandle = {
       get menu() {
         return optsRef.current.getControls() ? menu : undefined;
+      },
+      get dropRows() {
+        return nodeDropZone() ? dropRows : undefined;
+      },
+      dropTo() {
+        return (optsRef.current.dropZones ?? []).flatMap((z) => (z.onDropToNode && z.treeId ? [z.treeId] : []));
       },
       get gridId() {
         return optsRef.current.gridId ?? "main";

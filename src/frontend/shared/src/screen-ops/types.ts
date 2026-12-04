@@ -95,6 +95,10 @@ export interface ScreenGridHandle {
   moveColumns?(columns: readonly string[], place: ScreenColumnPlace): ScreenArrangeResult;
   /** 행을 누른 것과 같다(체크는 바꾸지 않는다). 없으면 행을 눌러 여는 목록이 아니다. */
   openRow?(rowKey: string): ScreenArrangeResult;
+  /** 행을 끌어 트리 노드에 놓은 것과 같다. 없으면 트리로 옮길 수 없는 목록이다. */
+  dropRows?(rowKeys: readonly string[], nodeId: string): Promise<ScreenArrangeResult>;
+  /** 놓을 수 있는 트리 이름(`GridRowDropZone.treeId`). */
+  dropTo?(): string[];
   /** 그리드 설정 메뉴. 없으면 설정 메뉴가 없는 목록이다. */
   menu?: ScreenGridMenu;
   /** 목록이 아니라 입력 폼(행 하나)일 때. */
@@ -187,6 +191,8 @@ export interface ScreenGridDescription {
   canFill: boolean;
   /** 설정 메뉴 명령과 지금 상태. */
   menu?: { items: string[]; filters: string[]; filterRow?: boolean; autoSave?: boolean; rangeMode?: boolean };
+  /** 행을 옮겨 놓을 수 있는 트리 이름(`screen.dropRows`). 없으면 옮길 수 없다. */
+  dropTo?: string[];
 }
 
 /** 입력 폼. */
