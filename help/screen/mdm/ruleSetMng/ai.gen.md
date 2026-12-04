@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=aa28783cf3b34b7b7e600fcfb2cf10f2d08e8ce19c8d762f488c19c0acdc6d00 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=120efbe763ec7d22f818e9d3eb30eb2940cb5f2aece6fcfd2199f33b566cf12e -->
 # 룰 세트 (mdm:dme/ruleSetMng)
 하는 일: 룰 여러 개를 이은 룰 세트를 찾고 새로 등록합니다
 아닌 때: 룰 세트의 흐름 고치기, 실행해 보기 → 룰 세트 편집(ruleSetEdit) / 룰 하나를 찾거나 등록하기 → 룰(ruleMng) / 룰 세트 버전 확정하기 → 룰 세트 확정(ruleSetConfirm)

@@ -1,7 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3d7478a32ac985fd4a8ba2cb36e558fd1ff4b0b7bb07aa45f79a42c0ba96f366 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f01b1b51ed85f1674b876bc16bd0716330298a4bfa10355adfd9fbc332f0944c -->
 # 공지사항 관리 (mcm:lsh/noticeMgmt)
 하는 일: 홈 화면에 보일 공지를 쓰고 게시하고 내리는 일을 합니다
-아닌 때: 공지 대상으로 쓸 역할 만들기 → 역할 관리(commRoleMng)
+아닌 때: 공지 대상으로 쓸 역할 만들기 → 역할 관리(commRoleMng) / 홈 화면의 위젯 배치 정하기 → 위젯 관리(commWidgetMng)
 절:
 - 한눈에 보기 → noticeMgmt#한눈에-보기
 - 화면 구성 → noticeMgmt#화면-구성

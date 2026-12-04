@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2321a5f287d561b513228ddbc7bb9fa1f3ef2b79717c952857e32b34cc5a2b88 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b830df319ba2a67aa9bc182197aa6ec69a7b40cb4088e8543b9c5ca0742e4a96 -->
 # 레이아웃 확정 (mdm:dmb/layoutConfirm)
 하는 일: 전문과 전문 헤더의 작성 중 버전을 검사하고 확정합니다
 아닌 때: 마루 코드 버전 확정 → 버전 확정(codeConfirm) / 룰 버전 확정 → 버전 확정(ruleConfirm) / 룰 세트 버전 확정 → 룰 세트 확정(ruleSetConfirm) / 전문 내용 고치기 → 전문 레이아웃(layoutMng)

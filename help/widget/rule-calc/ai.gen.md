@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fa6635404800aca91788674a17cd847b1c6ea3ffea9bab803abf44d530ee1b71 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=89f69b99b18531f80b044a69eab6fe0c52f40c9dfe548d5d4e57318c91640f38 -->
 # 룰 계산기 (widget:rule-calc)
 하는 일: 업무 화면에서 고른 행의 값으로 계산하고 결과를 화면에 넣습니다
 절:

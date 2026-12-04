@@ -2,7 +2,7 @@
 화면: mls:lsi/subMatDispatchInq
 이름: 배차정보 조회(샘플)
 설명: 부재료를 싣고 들어오고 나가는 차량의 배차를 샘플 자료로 조회합니다
-찾는 말: [배차, 차량, 운전자, 입출문 예정일, 계량요청, RFID, 하차, 반출증, 배차지시서]
+찾는 말: [배차, 차량, 운전자, 입출문 예정일, 계량요청, RFID, 하차, 반출증, 배차지시서, 배차 조회]
 다음 화면: [subMatInspTargetInq, subMatStockGrpInq]
 아닌 때:
   - {일: "입고한 부재료의 검사 결과 보기", 화면: subMatInspTargetInq}

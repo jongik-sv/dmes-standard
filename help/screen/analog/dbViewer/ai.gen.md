@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8f499d724a719451ef7a59575ea3d859d816daaa97c20ce8599cbf3ba0fe3124 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=003dca2fab3fef1354bdb1b8432739a7166e9334c9df14553b5fde459fe754c3 -->
 # DB 뷰어 (analog:anl/dbViewer)
 하는 일: 데이터베이스 테이블을 골라 읽기 전용으로 조회합니다
 아닌 때: 서버 로그 찾기 → 로그 뷰어(logViewer) / 사용자에게 나눠 줄 레포트 만들기 → 맞춤 레포트 관리(userQueryMng)

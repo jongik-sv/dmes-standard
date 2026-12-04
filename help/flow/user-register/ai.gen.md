@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fb0a08030775fc496f763cba9a8f8fd06952960f89bd622ae49d25896bba038b -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=68bafa0c5a9b7f65d0a6865f9ec42892c21927d1c676a4fc546ee3b33cd8849e -->
 # 새 사용자 등록 → 역할 주기 (flow:user-register)
 하는 일: 새 사람의 계정을 만들고 역할 그룹을 주고 결과를 확인합니다
 화면 순서: 사용자 관리(commUserMng) → 권한 작업대(commPermBench) → 팀 기본 권한(commTeamStdMng)

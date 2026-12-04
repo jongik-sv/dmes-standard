@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0837d8b6600274189506b487408e14e8b26cb8643b21a176ff987520754e83d9 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0cbacc04d802c1311e2f6d83aea86cde27975f142169998c71990c6279f93271 -->
 # 소모실적 조회(샘플) (mls:lsi/subMatConsumeInq)
 하는 일: 부재료 소모실적을 샘플 자료로 조회하고 판정사유를 적는 연습을 합니다
 아닌 때: 지금 남은 재고 보기 → 재고현황(그룹별) 조회(샘플)(subMatStockGrpInq) / 입고 차량과 배차 내역 보기 → 배차정보 조회(샘플)(subMatDispatchInq) / 수입검사 합격, 불합격, 특채 보기 → 수입검사대상 조회(샘플)(subMatInspTargetInq)

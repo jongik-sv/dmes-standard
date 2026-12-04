@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3d184ee1f1f8f5f70a96835f6f524f42cd5231dee444435c80eb253230466596 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=d75358690036cfb1bc2c6901967371ea797bda989da328bb69508074e117587d -->
 # 도움말 (mcm:csa/helpDoc)
 하는 일: 화면과 위젯, 업무 흐름의 사용 방법을 찾아 읽게 합니다
 절:

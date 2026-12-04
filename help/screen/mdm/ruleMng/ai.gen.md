@@ -1,7 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2bb75ec003bc591a7cd47679de10c2cd8e673d157074f4399ea3634b962ae1a1 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fc3429102c85a3f9100fd41186a037452366faa189ae8fbfdd53b4df121174fe -->
 # 룰 (mdm:dme/ruleMng)
 하는 일: 룰을 찾고 등록하며 룰의 헤더와 버전을 관리합니다
-아닌 때: 의사결정표의 조건과 결과 고치기, 값 테스트 → 룰 화면(ruleEdit) / 적용 시작 일시를 정해 룰 버전 확정하기 → 버전 확정(ruleConfirm) / 룰 여러 개를 이은 세트 찾기와 등록 → 룰 세트(ruleSetMng)
+아닌 때: 의사결정표의 조건과 결과 고치기, 값 테스트 → 룰 화면(ruleEdit) / 적용 시작 일시를 정해 룰 버전 확정하기 → 버전 확정(ruleConfirm) / 룰 여러 개를 이은 세트 찾기와 등록 → 룰 세트(ruleSetMng) / 권한 담당자의 업무 규칙 보기 → 권한 작업대(commPermBench)
 절:
 - 한눈에 보기 → ruleMng#한눈에-보기
 - 화면 구성 → ruleMng#화면-구성
@@ -10,9 +10,9 @@
 - 헤더 고치기 → ruleMng#헤더-고치기
 - 새 버전 만들기 → ruleMng#새-버전-만들기
 - 내용 편집으로 이동하기 → ruleMng#내용-편집으로-이동하기
-- 선점하고 해제하기 → ruleMng#선점하고-해제하기
+- 룰 버전 선점하고 해제하기 → ruleMng#룰-버전-선점하고-해제하기
 - 작성 중인 버전 삭제하기 → ruleMng#작성-중인-버전-삭제하기
-- 확정하러 가기 → ruleMng#확정하러-가기
+- 룰 버전 확정하러 가기 → ruleMng#룰-버전-확정하러-가기
 - 확정취소하기 → ruleMng#확정취소하기
 - 룰 폐기하기 → ruleMng#룰-폐기하기
 - 자주 나는 문제 → ruleMng#자주-나는-문제

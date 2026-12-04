@@ -1,7 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=34133fc8b34d6cc243283083ac2fa59b3fbc68a3572a37f66a1948ad834e0a63 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=acaf24e62d019a583fd90caadf0736d23de593a4eecd46067c44148db79f8a48 -->
 # 맞춤 레포트 조회 (mcm:cmq/userQuery)
 하는 일: 나에게 할당된 레포트를 골라 조건을 넣고 조회합니다
-아닌 때: 레포트를 만들거나 고치기, 사람에게 할당하기 → 맞춤 레포트 관리(userQueryMng)
+아닌 때: 레포트를 만들거나 고치기, 사람에게 할당하기 → 맞춤 레포트 관리(userQueryMng) / 테이블 자료를 바로 조회하기 → DB 뷰어(dbViewer)
 절:
 - 한눈에 보기 → userQuery#한눈에-보기
 - 화면 구성 → userQuery#화면-구성

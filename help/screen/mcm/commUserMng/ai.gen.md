@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c6db54cabc8a44a5a7ae3ee117b536971f0bb4b65d82c0bc998e1e423d841b63 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ce92d520622c60f810468eed6bcc96fd4f808244dea2d1a577e22c2b3523aa31 -->
 # 사용자 관리 (mcm:csa/commUserMng)
 하는 일: 사용자 계정을 만들고 상태, 비밀번호, 역할그룹을 관리합니다
 아닌 때: 기간을 정해 역할 그룹 주기, 적용 전에 영향 보기 → 권한 작업대(commPermBench) / 그룹에 든 역할 바꾸기 → 역할 그룹 관리(commRoleGrpMng) / 부서별 기본 역할 그룹 → 팀 기본 권한(commTeamStdMng)

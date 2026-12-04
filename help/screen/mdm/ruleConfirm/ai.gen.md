@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=18bece479c344e1609067b42946a9b7cc07e868dad21c69baece411c25be4d5e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b3fc785b4c4fc29e423865d5a9f14985947ff2ac55d286fd3f2706adc66027dc -->
 # 버전 확정 (mdm:dme/ruleConfirm)
 하는 일: 룰의 작성 중 버전을 검사하고 적용 시작 일시를 정해 확정합니다
 아닌 때: 마루 코드의 버전 확정하기 → 버전 확정(codeConfirm) / 룰 세트의 버전 확정하기 → 룰 세트 확정(ruleSetConfirm) / 전문 레이아웃 확정하기 → 레이아웃 확정(layoutConfirm) / 확정한 룰 버전을 취소하기, 새 버전 만들기 → 룰(ruleMng)

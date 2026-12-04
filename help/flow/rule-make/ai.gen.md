@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6ffefa5e819fcc8388c6ba8449e0a0a6f50b231c0ce6489651629f59aef19189 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=1078b07c915d4dba7354803b13ec7c1b75ce335f497ca60170509c1a5af6eafd -->
 # 룰 만들기에서 버전 확정까지 (flow:rule-make)
 하는 일: 룰을 등록하고 의사결정표를 고친 뒤 버전을 확정합니다
 화면 순서: 룰(ruleMng) → 룰 화면(ruleEdit) → 버전 확정(ruleConfirm)

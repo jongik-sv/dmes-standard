@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0f00755017aaeb1390cb2e62ed0855142fbedcb59d122b674afe9333b53c21e5 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ce0f9a4428c0929838c8575260ac0ec17f87a53946422c64d5d7e6a209e48614 -->
 # 항목 편집 (mdm:dmd/dataItemMng)
 하는 일: 마루 데이터의 항목을 찾고 추가하고 고치며 카테고리를 관리합니다
 아닌 때: 마루 데이터 등록, 키 패턴과 추가 컬럼 라벨 고치기, 폐기 → 마루 데이터(dataMng) / 마루 코드의 코드 값 고치기 → 코드 편집(codeItemEdit)
@@ -7,7 +7,7 @@
 - 화면 구성 → dataItemMng#화면-구성
 - 마루 데이터 고르기 → dataItemMng#마루-데이터-고르기
 - 항목 조회하기 → dataItemMng#항목-조회하기
-- 트리로 보기 → dataItemMng#트리로-보기
+- 항목을 트리로 보기 → dataItemMng#항목을-트리로-보기
 - 항목 추가하기 → dataItemMng#항목-추가하기
 - 항목 고치고 저장하기 → dataItemMng#항목-고치고-저장하기
 - 항목 닫기와 다시 열기 → dataItemMng#항목-닫기와-다시-열기
