@@ -422,6 +422,8 @@ function AgDataGridInner({
     getControls: () => (settingsMenu ? gridControlsRef.current : null),
     getLocked: () => personalizeHandleRef.current.locked,
     getPaged: () => gridPanelRegistry?.isServerPaged?.() ?? false,
+    selectable,
+    multiSelect,
     openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
   });
   const onSelectionChangedWithCtx = useCallback(

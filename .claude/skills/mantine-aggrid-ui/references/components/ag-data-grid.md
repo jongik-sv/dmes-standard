@@ -414,6 +414,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | selectExcludeColumns | `string[]` | `[]` | 클릭 선택에서 뺄 열 key |
 | publishScreenContext | `boolean` | `true` | 선택 행(없으면 포커스 행)의 colDef field 값을 화면 문맥으로 자동 게시해 도구 창 위젯이 받게 한다. 화면 모양·이벤트는 그대로다. 대화 상자 안 그리드는 게시하지 않는다. 자세한 것은 [screen-context](screen-context.md) |
 | acceptScreenApply | `boolean` | `false` | 도구 창 위젯이 보낸 값을 선택 행(없으면 포커스 행)의 편집 가능한 열 중 field 가 맞는 칸에 넣는다(행 수정 표시·`onCellValueChanged` 는 사용자 편집과 같은 경로). 데이터를 바꾸므로 기본 끔. 켜면 포털 AI 도우미([screen-ops](screen-ops.md))도 보이는 행의 편집 가능한 칸에 값을 넣을 수 있다 |
+| (AI 행 체크) | — | — | `selectable` 그리드는 AI 도우미가 `screen.checkRows` 로 체크 칸을 누른 것과 같이 행을 체크한다(ag-grid 선택 → `onRowSelect`, `multiSelect` 가 아니면 한 행). 체크한 행은 AI 가 읽는 행의 `__checked` 로 보인다. 화면이 따로 할 일 없음 |
 | getRowHeight | `(row) => number \| undefined` | 26 | 행별 높이(여러 줄 셀) |
 | wrapHeaderText · autoHeaderHeight | `boolean` | `false` | 머리 글자 줄바꿈 · 머리 높이를 내용에 맞춤 |
 | alwaysShowHorizontalScroll | `boolean` | `false` | 가로 스크롤 막대를 항상 표시 |

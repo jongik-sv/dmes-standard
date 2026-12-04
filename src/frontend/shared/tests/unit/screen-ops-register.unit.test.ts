@@ -189,6 +189,55 @@ describe("AgDataGrid 등록", () => {
     await expect(session().openRow("main", "9")).rejects.toThrow("없는 행");
   });
 
+  it("check_rows_calls_on_row_select: 체크하면 그리드의 onRowSelect 가 불리고 rows 에 __checked 가 붙는다", async () => {
+    const picked = vi.fn();
+    await render(createElement(Grid, { selectable: true, multiSelect: true, onRowSelect: picked }));
+    const s = session();
+    expect(s.describe()?.grids[0].checkable).toBe(true);
+    expect(await s.checkRows("main", ["1", 3], true)).toEqual({ checked: ["1", "3"] });
+    expect(picked.mock.calls.at(-1)?.[0]).toEqual([1, 3]);
+    expect((await s.rows()).rows.map((r) => r.__checked)).toEqual([true, undefined, true]);
+    await s.checkRows("main", ["1"], false);
+    expect(picked.mock.calls.at(-1)?.[0]).toEqual([3]);
+    await expect(s.checkRows("main", ["9"], true)).rejects.toThrow("없는 행");
+  });
+
+  it("check_only_clears_others: only 면 나머지 체크를 푼다", async () => {
+    const picked = vi.fn();
+    await render(createElement(Grid, { selectable: true, multiSelect: true, onRowSelect: picked }));
+    const s = session();
+    await s.checkRows("main", ["1", "2"], true);
+    expect(await s.checkRows("main", ["3"], true, true)).toEqual({ checked: ["3"] });
+    expect(picked.mock.calls.at(-1)?.[0]).toEqual([3]);
+  });
+
+  it("rows_show_checked: 제어형 selectedRows 도 화면이 다시 그려진 뒤 __checked 로 보인다", async () => {
+    const seen = vi.fn();
+    function Controlled() {
+      const [sel, setSel] = useState<(string | number)[]>([]);
+      seen(sel);
+      return createElement(Grid, { selectable: true, multiSelect: true, selectedRows: sel, onRowSelect: (ids: (string | number)[]) => setSel(ids) });
+    }
+    await render(createElement(Controlled));
+    const s = session();
+    expect((await s.rows()).rows.map((r) => r.__checked)).toEqual([undefined, undefined, undefined]);
+    await s.checkRows("main", ["2"], true);
+    await settle();
+    await s.checkRows("main", ["3"], true);
+    await settle();
+    expect(seen.mock.calls.at(-1)?.[0]).toEqual([2, 3]);
+    expect((await s.rows()).rows.map((r) => r.__checked)).toEqual([undefined, true, true]);
+  });
+
+  it("not_selectable_has_no_check: 체크 칸이 없는 그리드는 checkRows 가 거절된다", async () => {
+    await render(createElement(Grid));
+    const s = session();
+    expect(s.describe()?.grids[0].checkable).toBeUndefined();
+    await expect(s.checkRows("main", ["1"], true)).rejects.toThrow("체크 칸이 없는");
+    await render(createElement(Grid, { selectable: true }));
+    await expect(session().checkRows("main", ["1", "2"], true)).rejects.toThrow("한 행만");
+  });
+
   it("값을 넣으면 사람이 고친 것과 같은 길을 탄다. 되돌리면 고친 칸이 0", async () => {
     await render(createElement(Grid));
     const s = session();

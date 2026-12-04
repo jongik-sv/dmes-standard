@@ -21,6 +21,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     openRow: vi.fn(async () => ({ grids: [], forms: [] })),
+    checkRows: vi.fn(async () => ({ checked: ["1"] })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
     touched: () => over.touched ?? false,
     gridMenu: vi.fn(async (gridId: unknown) => (log.push("gridMenu"), { gridId: String(gridId), shown: [], hidden: [], filters: [], rowCount: 1 })),
@@ -142,6 +143,14 @@ describe("runScreenCode", () => {
     const no = harness(script, { touched: true, confirm: false });
     expect(await runScreenCode("x", no.deps)).toMatchObject({ error: true, content: expect.stringContaining("사용자 거절") });
     expect(no.session.openRow).not.toHaveBeenCalled();
+  });
+
+  it("check_rows_direct_no_confirm: 행 체크는 묻지 않고 바로 한다", async () => {
+    const h = harness((call) => call("checkRows", ["main", ["1"], true, true]));
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.session.checkRows).toHaveBeenCalledWith("main", ["1"], true, true);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 체크"));
   });
 
   it("그리드 설정 메뉴를 부르고 한 일을 알린다", async () => {

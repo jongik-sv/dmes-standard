@@ -90,6 +90,21 @@ describe("정렬·열 이동", () => {
   });
 });
 
+describe("checkRows", () => {
+  it("check_rows: 입력을 확인하고 체크된 행 키를 돌려준다", async () => {
+    const x = screen();
+    const checkRows = vi.fn(() => ({ ok: true as const }));
+    x.grid.checkRows = checkRows;
+    x.grid.rows = () => ({ rows: [{ id: "1", __checked: true }, { id: "2" }], hidden: 0 });
+    expect(await x.session.checkRows("main", [1], true, true)).toEqual({ checked: ["1"] });
+    expect(checkRows).toHaveBeenCalledWith(["1"], true, true);
+    await expect(x.session.checkRows("main", [], true)).rejects.toThrow("배열");
+    await expect(x.session.checkRows("main", ["1"], "yes")).rejects.toThrow("true 또는 false");
+    x.grid.checkRows = () => ({ ok: false, reason: "체크할 수 없는 행입니다: 1." });
+    await expect(x.session.checkRows("main", ["1"], true)).rejects.toThrow("체크할 수 없는");
+  });
+});
+
 describe("setCond", () => {
   it("기준 칸을 먼저 넣고 모두 반영된 값을 돌려준다", async () => {
     const s = screen();

@@ -12,6 +12,8 @@ import type {
 } from "./types";
 import { isRealDate } from "./values";
 
+/** 한 번에 체크하는 행 수와 돌려주는 체크 행 수 상한. */
+const CHECK_ROWS_MAX = 50;
 /** `rows()` 로 넘기는 행 수 상한. */
 export const SCREEN_ROWS_MAX = 50_000;
 /** 한 번에 넣는 칸 수 상한. */
@@ -76,6 +78,8 @@ export interface ScreenSession {
   newForm(name?: unknown): Promise<{ key: string | null; forms: { gridId: string; key: string | null }[]; grids: { gridId: string; count: number }[] }>;
   /** 목록의 행을 눌러 연다(상세가 있는 화면). 바뀐 목록 건수와 폼의 행 키를 준다. */
   openRow(gridId: unknown, rowKey: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
+  /** 목록의 행을 체크·체크 해제한다(저장 안 됨). `only` 면 나머지 체크를 푼다. 지금 체크한 행 키를 준다(최대 50). */
+  checkRows(gridId: unknown, rowKeys: unknown, on: unknown, only?: unknown): Promise<{ checked: string[] }>;
   /** 입력 폼에 고친 것이 남아 있을 수 있는가(저장한 뒤에도 참일 수 있다). */
   touched(): boolean;
   /** 그리드 설정 메뉴의 일. 바뀐 상태를 준다. */
@@ -258,6 +262,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           rowCount: g.rowCount(),
           columns: g.columns(),
           canFill: g.acceptsValues(),
+          checkable: g.checkRows ? true : undefined,
           menu: g.menu && { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() },
         })),
         forms: [...e.grids.entries()].flatMap(([gridId, g]) => {
@@ -497,6 +502,25 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       if (!r.ok) throw new Error(r.reason);
       await settle(before, id);
       return places();
+    },
+
+    async checkRows(gridId, rowKeys, on, only) {
+      guard();
+      const list: unknown = typeof rowKeys === "string" || typeof rowKeys === "number" ? [rowKeys] : rowKeys;
+      if (!Array.isArray(list) || list.length === 0 || !list.every((k) => typeof k === "string" || typeof k === "number")) throw new Error("체크할 행 키를 배열로 적으세요.");
+      if (list.length > CHECK_ROWS_MAX) throw new Error(`한 번에 ${CHECK_ROWS_MAX}행까지 체크할 수 있습니다.`);
+      if (typeof on !== "boolean") throw new Error("checkRows(gridId, [행 키], true 또는 false) 모양으로 부르세요.");
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 체크할 수 없습니다.");
+      guard();
+      const [, g] = gridOf(gridId);
+      const r = g.checkRows?.(list.map(String), on, only === true) ?? { ok: false, reason: "체크 칸이 없는 목록입니다." };
+      if (!r.ok) throw new Error(r.reason);
+      await sleep(STEP_MS);
+      const checked = g
+        .rows()
+        .rows.filter((row) => row.__checked === true)
+        .map((row) => String(row.__key ?? row[g.rowKey]));
+      return { checked: checked.slice(0, CHECK_ROWS_MAX) };
     },
 
     fillCell(gridId, rowKey, column, value) {
