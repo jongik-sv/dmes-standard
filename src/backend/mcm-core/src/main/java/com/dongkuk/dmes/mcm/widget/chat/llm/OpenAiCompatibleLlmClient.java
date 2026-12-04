@@ -23,7 +23,8 @@ import org.springframework.web.client.RestClientResponseException;
  *   <li>{@code POST {base-url}/chat/completions}, 키가 있을 때만 {@code Authorization: Bearer}.</li>
  *   <li>본문 {@code model·max_tokens·messages(system 먼저)·tools([{type:function, function:{name,description,parameters}}])}.</li>
  *   <li>도구 호출은 {@code choices[0].message.tool_calls}(arguments 는 JSON 문자열), 결과는 호출마다 {@code role=tool·tool_call_id} 메시지.</li>
- *   <li>{@link LlmOptions#thinking()} 을 줄 때만 {@code chat_template_kwargs.enable_thinking} 을 더한다 — 이 칸을 모르는 서버에 보내지 않는다.</li>
+ *   <li>{@link LlmOptions#thinking()} 을 줄 때만 {@code chat_template_kwargs.enable_thinking} 을 더한다 — 이 칸을 모르는 서버에 보내지 않는다.
+ *       {@code Settings.thinkingStyle=glm} 이면 대신 최상위 {@code thinking:{type:enabled|disabled}}(z.ai GLM 식)를 보낸다.</li>
  *   <li>그림이 붙은 질문만 content 를 조각 배열({@code text}, {@code image_url} data URL)로 보낸다. 없으면 글자 그대로.</li>
  *   <li>arguments 가 깨졌으면 원문을 {@link LlmToolCall#invalidArguments()} 에 남기고 입력은 빈 값으로 둔다.</li>
  * </ul>
@@ -37,6 +38,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
     private final String model;
     private final int maxTokens;
     private final String apiKey;
+    private final boolean glmThinking;
 
     /**
      * 설정 종류(위젯 챗봇·AI 채팅창)와 무관한 연결 설정. {@link #toString()} 은 키를 보이지 않는다.
@@ -45,14 +47,23 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
      * @param model     모델 이름
      * @param apiKey    키(빈 값이면 Authorization 헤더를 보내지 않는다)
      * @param maxTokens 답 최대 토큰(0 이하면 1024)
+     * @param thinkingStyle 생각 켬·끔 칸 모양 — {@code chat-template}(기본, vLLM 식 chat_template_kwargs) 또는 {@code glm}(최상위 thinking.type)
      */
-    public record Settings(String baseUrl, String model, String apiKey, int maxTokens) {
+    public record Settings(String baseUrl, String model, String apiKey, int maxTokens, String thinkingStyle) {
+
+        public static final String STYLE_CHAT_TEMPLATE = "chat-template";
+        public static final String STYLE_GLM = "glm";
+
+        public Settings(String baseUrl, String model, String apiKey, int maxTokens) {
+            this(baseUrl, model, apiKey, maxTokens, STYLE_CHAT_TEMPLATE);
+        }
 
         public Settings {
             baseUrl = baseUrl == null ? "" : LlmJson.trimSlash(baseUrl);
             model = model == null ? "" : model.trim();
             apiKey = apiKey == null ? "" : apiKey.trim();
             maxTokens = maxTokens > 0 ? maxTokens : 1024;
+            thinkingStyle = thinkingStyle != null && STYLE_GLM.equalsIgnoreCase(thinkingStyle.trim()) ? STYLE_GLM : STYLE_CHAT_TEMPLATE;
         }
 
         @Override
@@ -79,6 +90,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         this.model = settings.model();
         this.maxTokens = settings.maxTokens();
         this.apiKey = settings.apiKey();
+        this.glmThinking = Settings.STYLE_GLM.equals(settings.thinkingStyle());
     }
 
     @Override
@@ -90,7 +102,9 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
     public LlmReply chat(String systemPrompt, List<LlmMessage> messages, List<LlmTool> tools, LlmOptions options) {
         ObjectNode request = requestBody(systemPrompt, messages, tools);
         if (options != null && options.thinking() != null) {
-            request.putObject("chat_template_kwargs").put("enable_thinking", options.thinking().booleanValue());
+            boolean on = options.thinking().booleanValue();
+            if (glmThinking) request.putObject("thinking").put("type", on ? "enabled" : "disabled");
+            else request.putObject("chat_template_kwargs").put("enable_thinking", on);
         }
         String body = LlmJson.write(request);
         String response;
