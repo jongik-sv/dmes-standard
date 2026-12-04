@@ -589,6 +589,29 @@ describe("단추 등록", () => {
     expect(buttons().map((b) => [b.label, b.place, b.row])).toEqual(keys.map((k) => ["*** 용어 등록", "분해 결과", k]));
   });
 
+  it("행 안 단추는 숫자 키·새 행(임시 키)도 rows() 의 키로 고르고 누른다", async () => {
+    const opened = vi.fn();
+    const rows = [
+      { id: 7, name: "가" },
+      { __gridTempId: "tmp-1", id: "", name: "새 행" },
+    ];
+    await render(
+      h(GridPanel, { title: "목록" } as never,
+        h(AgDataGrid, {
+          columns: [{ key: "name", header: "이름" }, { key: "act", header: "", render: (_v: unknown, r: { name: string }) => h(Button, { size: "mini", onClick: () => opened(r.name) }, "열기") }],
+          data: rows,
+          height: "auto",
+        } as never),
+      ),
+    );
+    const s = session();
+    const keys = (await s.rows()).rows.map((r) => String(r.__key ?? r.id));
+    expect(keys).toEqual(["7", "tmp-1"]);
+    await act(async () => s.findButton("열기", { row: 7 }).run());
+    await act(async () => s.findButton("열기", { row: keys[1] }).run());
+    expect(opened.mock.calls).toEqual([["가"], ["새 행"]]);
+  });
+
   it("icon_button_without_label_skipped — 글도 ariaLabel 도 없는 단추는 빼고, 막힌 단추는 막힘으로 낸다", async () => {
     await render(
       h(

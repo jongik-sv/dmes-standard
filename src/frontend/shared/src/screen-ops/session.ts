@@ -826,7 +826,20 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const byId = all.filter((a) => a.id === wanted);
       let found = byId.length > 0 ? byId : all.filter((a) => a.label === wanted || fullName(a) === wanted);
       const row = opts?.row;
-      if (row !== undefined && row !== null && row !== "") found = found.filter((a) => a.row === String(row));
+      if (row !== undefined && row !== null && row !== "") {
+        if (typeof row !== "string" && typeof row !== "number") throw new Error("row 에는 행 키(글자나 숫자)를 주세요. rows() 의 행 키입니다.");
+        const inRows = found.filter((a) => a.row !== undefined);
+        // 머리·본문 단추에 행을 주면 행으로 거르지 않고 까닭을 알린다. 그런 단추는 체크하거나 고른 행에 일한다.
+        if (found.length > 0 && inRows.length === 0) {
+          const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
+          throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.`);
+        }
+        found = inRows.filter((a) => a.row === String(row));
+        if (found.length === 0 && inRows.length > 0) {
+          const keys = [...new Set(inRows.map((a) => a.row))].slice(0, 20).join(", ");
+          throw new Error(`단추 「${wanted}」가 행 ${String(row)} 에 없습니다. 이 단추가 있는 행: ${keys}`);
+        }
+      }
       if (found.length === 0) throw new Error(`단추 「${wanted}」가 없습니다. buttons() 로 이름을 보세요.`);
       if (found.length > 1) {
         const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");

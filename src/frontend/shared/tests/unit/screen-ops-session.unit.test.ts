@@ -556,6 +556,21 @@ describe("단추 찾기", () => {
     expect(() => session.findButton("열기", { row: "T9" })).toThrow("없습니다");
   });
 
+  it("press_row_on_header_button: 행 안 단추가 아닌데 row 를 주면 row 없이 부르라고 알린다(#4)", () => {
+    const { session } = pressScreen([action({ id: "btn_rolAdd", label: "역할추가", place: "추가 가능 역할그룹", kind: "confirm" })]);
+    expect(() => session.findButton("역할추가", { row: "U0001" })).toThrow(
+      "단추 「역할추가 (추가 가능 역할그룹)」는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.",
+    );
+    expect(session.findButton("역할추가").id).toBe("btn_rolAdd");
+  });
+
+  it("press_row_number_and_bad_type: 행 키는 숫자로 줘도 맞추고, 글자·숫자가 아니면 알린다", () => {
+    const { session } = pressScreen([1, 2].map((n) => action({ id: `del-${n}`, label: "삭제", row: String(n), kind: "confirm" })));
+    expect(session.findButton("삭제", { row: 2 }).id).toBe("del-2");
+    expect(() => session.findButton("삭제", { row: { id: 2 } })).toThrow("row 에는 행 키(글자나 숫자)를 주세요");
+    expect(() => session.findButton("삭제", { row: 9 })).toThrow("단추 「삭제」가 행 9 에 없습니다. 이 단추가 있는 행: 1, 2");
+  });
+
   it("press_disabled_throws: 막힌 단추·없는 단추·never 단추는 고르지 못한다", () => {
     const { session } = pressScreen([action({ label: "삭제", disabled: true }), action({ label: "초기화", kind: "never" })]);
     expect(() => session.findButton("삭제")).toThrow("단추 「삭제」는 지금 누를 수 없습니다(막힘).");
