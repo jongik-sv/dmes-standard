@@ -1,4 +1,4 @@
-import { inPlace, isVisible, placeTitle } from "./auto-form";
+import { inPlace, isVisible, placeBox, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -56,6 +56,11 @@ const BUTTON_ENABLE_WAIT_MS = 1_000;
 /** 행 추가 단추를 누른 뒤 행이 늘기를 기다리는 시간. */
 const ADD_ROW_WAIT_MS = 1_500;
 const DIALOG = '[aria-modal="true"]';
+/** 누른 결과에 싣는 자리 알림 글 수와 글자 수. */
+const PLACE_ALERTS_MAX = 5;
+const PLACE_ALERT_TEXT_MAX = 300;
+/** 빨간 색 이름 — Mantine Alert 는 색과 상관없이 role="alert" 라 색으로 오류만 고른다. */
+const RED_COLOR = /red|danger|error/i;
 
 export type ScreenSearchState = "완료" | "변화 없음" | "시간 초과";
 
@@ -186,6 +191,34 @@ function topDialogTitle(): string | null {
   const open = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
   const top = open[open.length - 1];
   return top ? placeTitle(top) || "대화 상자" : null;
+}
+
+/** 글 조각을 띄어 이은 글 — 제목과 본문이 붙지 않게 한다. */
+function spacedText(el: HTMLElement): string {
+  const parts: string[] = [];
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const t = (n.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (t) parts.push(t);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * 자리 안에 보이는 오류 알림 — role="alert" 요소(입력 칸 오류 글·화면 오류 띠). 요소 → 글.
+ * Mantine Alert 는 빨간 색만 — 초록·파랑 알림은 오류가 아니다. 알림 안의 알림은 바깥 것 하나로 본다.
+ */
+function placeAlerts(box: HTMLElement | null): Map<HTMLElement, string> {
+  const out = new Map<HTMLElement, string>();
+  if (!box?.isConnected) return out;
+  const all = Array.from(box.querySelectorAll<HTMLElement>('[role="alert"]')).filter(isVisible);
+  for (const el of all) {
+    if (all.some((o) => o !== el && o.contains(el))) continue;
+    if (el.matches(".mantine-Alert-root") && !RED_COLOR.test(el.getAttribute("style") ?? "")) continue;
+    const text = spacedText(el);
+    if (text) out.set(el, text.length > PLACE_ALERT_TEXT_MAX ? `${text.slice(0, PLACE_ALERT_TEXT_MAX)}…` : text);
+  }
+  return out;
 }
 
 /** 새로 쓰기 단추라도 확인이 필요한 단추는 newForm·addRow 가 누르지 않는다. */
@@ -930,6 +963,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
         pressGuard(button);
         const limit = typeof waitMs === "number" && waitMs >= 0 ? Math.min(waitMs, PRESS_WAIT_MS) : PRESS_WAIT_MS;
         const startedAt = now();
+        // 단추가 놓인 자리와 그 자리에 이미 있던 알림 — 누른 뒤 새로 뜬 오류 글만 결과에 싣는다. 대화 상자가 닫혀도 자리는 먼저 잡아 둔다.
+        const buttonEl = button.el();
+        const box = buttonEl ? placeBox(buttonEl) : null;
+        const alertsBefore = placeAlerts(box);
         // 버스는 실제 시계로 본다. 누르기 전에 들어야 처리 함수가 바로 띄운 확인 창도 잡는다.
         const listener = screenMessages.listen({ confirm: confirmed, until: Date.now() + PRESS_WAIT_MS, stillValid, tabId });
         try {
@@ -976,6 +1013,12 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           }
           const messages: ScreenPressResult["messages"] = listener.take().map((m) => ({ type: m.type, text: m.text, ...(m.answered ? { answered: m.answered } : {}) }));
           if (failure !== null) messages.push({ type: "error", text: `화면 처리 중 오류: ${failure}` });
+          // 같은 자리에 새로 뜨거나 바뀐 오류 글(「적용 시작 일시를 입력하세요」) — 창·토스트로 이미 온 글은 두 번 싣지 않는다(13f A3).
+          const told = messages.map((m) => m.text).filter(Boolean);
+          const shown = [...placeAlerts(box)]
+            .filter(([el, text]) => alertsBefore.get(el) !== text && !told.some((t) => t.includes(text) || text.includes(t)))
+            .slice(0, PLACE_ALERTS_MAX);
+          for (const [, text] of shown) messages.push({ type: "error", text });
           const dialog = topDialogTitle();
           return { pressed: true, messages, waited: now() - startedAt, ...places(), ...(dialog === null ? {} : { dialog }) };
         } finally {
