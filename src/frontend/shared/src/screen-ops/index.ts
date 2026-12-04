@@ -32,3 +32,5 @@ export type { AiPress, ButtonSource } from "./button-kind";
 export { ScreenFillOff } from "./ScreenFillOff";
 export { useScreenControl, YES_NO } from "./useScreenControl";
 export type { UseScreenControlOptions } from "./useScreenControl";
+export { screenMessages } from "./message-bus";
+export type { ScreenMessage, ScreenMessageBus, ScreenMessageListener, ScreenMessageType } from "./message-bus";

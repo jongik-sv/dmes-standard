@@ -1,0 +1,88 @@
+/**
+ * 화면 메시지 버스. 화면이 띄운 글(모달·토스트·오류 창)을 AI 채팅창이 단추를 누른 뒤 읽는다.
+ * 채팅에서 사람이 확인한 누름이면 첫 확인 창 하나에만 대신 답한다.
+ * MessageProvider 는 앱에 하나라 탭을 모른다. 「같은 탭」은 듣는 쪽이 준 stillValid 로 본다.
+ */
+export type ScreenMessageType = "info" | "warning" | "error" | "success" | "confirm";
+
+export interface ScreenMessage {
+  type: ScreenMessageType;
+  text: string;
+  at: number;
+  /** 버스가 대신 [확인] 을 눌렀다. */
+  answered?: "yes";
+}
+
+export interface ScreenMessageListener {
+  /** 지금까지 모은 글 전체의 사본. 비우지 않으므로 여러 번 불러도 된다. */
+  take(): ScreenMessage[];
+  /** 듣기를 끝낸다. 뒤에 온 글은 모으지 않는다. */
+  stop(): void;
+}
+
+export interface ScreenMessageBus {
+  /** 화면이 띄운 글. confirm 이면 answer 를 준다. 자동 답했으면 true 를 돌려준다(그러면 창을 띄우지 않는다). answer 는 다음 차례(setTimeout 0)에 불린다. */
+  note(msg: { type: ScreenMessageType; text: string; answer?: () => void }): boolean;
+  /** press 하나가 듣는다. confirm: 확인받은 단추면 true — 그때만 첫 확인 창 하나에 답한다. stillValid 가 false 면 답하지 않는다. */
+  listen(opts: { confirm: boolean; until: number; stillValid: () => boolean }): ScreenMessageListener;
+}
+
+interface Listening {
+  canAnswer: boolean;
+  until: number;
+  stillValid: () => boolean;
+  messages: ScreenMessage[];
+}
+
+/** stillValid 가 던지면 답하지 않는다. 오류가 화면의 showMessage 밖으로 나가지 않게 한다. */
+function isValid(l: Listening): boolean {
+  try {
+    return l.stillValid();
+  } catch {
+    return false;
+  }
+}
+
+export function createScreenMessageBus(): ScreenMessageBus {
+  const listening = new Set<Listening>();
+  return {
+    note({ type, text, answer }) {
+      if (listening.size === 0) return false;
+      const at = Date.now();
+      // 답할 수 있는 듣기 하나를 고른다. 나중에 들은 쪽부터 본다. until·stillValid 는 지금 본다.
+      let answerer: Listening | undefined;
+      if (type === "confirm" && answer) {
+        answerer = [...listening].reverse().find((l) => l.canAnswer && at <= l.until && isValid(l));
+      }
+      for (const l of listening) l.messages.push(l === answerer ? { type, text, at, answered: "yes" } : { type, text, at });
+      if (!answerer || !answer) return false;
+      // 답 안에서 다시 뜬 확인 창에는 답하지 않게 먼저 끈다.
+      answerer.canAnswer = false;
+      // 사람이 누를 때처럼 화면의 처리 함수가 끝난 다음 차례에 [확인] 을 누른다. 창은 지금 막는다.
+      setTimeout(answer, 0);
+      return true;
+    },
+    listen({ confirm, until, stillValid }) {
+      const l: Listening = { canAnswer: confirm, until, stillValid, messages: [] };
+      listening.add(l);
+      return {
+        take: () => [...l.messages],
+        stop: () => {
+          listening.delete(l);
+          l.canAnswer = false;
+        },
+      };
+    },
+  };
+}
+
+const GLOBAL_KEY = "__dkOasisScreenMessages__";
+
+interface GlobalCache {
+  [GLOBAL_KEY]?: ScreenMessageBus;
+}
+
+const cache = globalThis as unknown as GlobalCache;
+
+/** 앱 전체에 하나. tsup entry 가 나뉘어도 하나가 되게 globalThis 에 둔다. */
+export const screenMessages: ScreenMessageBus = cache[GLOBAL_KEY] ?? (cache[GLOBAL_KEY] = createScreenMessageBus());

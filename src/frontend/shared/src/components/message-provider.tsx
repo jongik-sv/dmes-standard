@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, type ReactNode } from "react";
 import { notifications } from "@mantine/notifications";
 import { MessageModal, type AlertType } from "./modal";
+import { screenMessages } from "../screen-ops/message-bus";
 
 export interface ShowMessageParams {
   title?: string;
@@ -118,6 +119,8 @@ export function MessageProvider({ children }: { children: ReactNode }) {
 
   const showMessage = useCallback(
     ({ title, message, alertType = "info", callback, onConfirm, onCancel, toast, toastDuration }: ShowMessageParams) => {
+      // AI 채팅창이 단추를 누른 뒤 읽는다. 채팅에서 확인받은 누름이면 버스가 onConfirm 을 이미 불렀으니 창을 띄우지 않는다.
+      if (screenMessages.note({ type: alertType, text: String(message), answer: alertType === "confirm" ? onConfirm : undefined })) return;
       if (toast && alertType !== "confirm") {
         notifications.show({
           title,
