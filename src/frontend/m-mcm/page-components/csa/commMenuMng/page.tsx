@@ -1409,8 +1409,8 @@ export default function CommMenuMngPage() {
                 <span>메뉴 구조</span>
                 <span style={{ fontWeight: 400, color: "#666" }}>{treeRows.length}건</span>
               </div>
-              <button
-                type="button"
+              <Button
+                aiPress="direct"
                 onClick={() => void openFldMng()}
                 style={{
                   border: "1px solid var(--color-primary, #337ab7)",
@@ -1418,12 +1418,15 @@ export default function CommMenuMngPage() {
                   color: "#fff",
                   padding: "2px 10px",
                   fontSize: 12,
+                  fontWeight: 400,
+                  height: "auto",
+                  minHeight: 0,
                   cursor: "pointer",
                   borderRadius: 2,
                 }}
               >
                 필드 관리
-              </button>
+              </Button>
             </div>
             {/* 2026-11-26 — 이 상자가 두 그리드의 놓을 자리다(rowDropZones). 끄는 동안 마우스 아래 폴더를 강조한다. */}
             <div ref={treeBoxRef} style={{ flex: 1, overflow: "auto", padding: "4px 0" }}>
@@ -1874,8 +1877,8 @@ function MenuDetailForm({
                   onChange={(v: string) => updateDetailField("OBJECT_ID", v)}
                 />
               </div>
-              <button
-                type="button"
+              <Button
+                aiPress="direct"
                 onClick={onObjectLovOpen}
                 style={{
                   border: "1px solid var(--color-primary, #337ab7)",
@@ -1884,11 +1887,14 @@ function MenuDetailForm({
                   padding: "2px 8px",
                   cursor: "pointer",
                   fontSize: 12,
+                  fontWeight: 400,
+                  height: "auto",
+                  minHeight: 0,
                   whiteSpace: "nowrap",
                 }}
               >
                 검색
-              </button>
+              </Button>
             </div>
           </td>
         </tr>
