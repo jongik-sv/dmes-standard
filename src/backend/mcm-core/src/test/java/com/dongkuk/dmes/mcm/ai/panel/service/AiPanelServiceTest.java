@@ -719,7 +719,10 @@ class AiPanelServiceTest {
         assertThat(AiPanelPrompt.SYSTEM).contains("screen.buttons(", "screen.press(", "screen.addRow(", "작업 순서")
                 .doesNotContain("직접 눌러야 한다고", "입력 폼(forms)이 있으면 채우고, 없으면 사용자가 누를 곳을", "화면 설명에는 단추가 들어 있지 않다");
         assertThat(AiPanelPrompt.SYSTEM).contains("저장 단추를 screen.press 로 누른다", "단추 목록은 screen.buttons()");
-        assertThat(AiPanelPrompt.SYSTEM).contains("여러 단계 일은 먼저 help read 로 그 화면의 「작업 순서」 절을 읽고 그대로 따른다");
+        // 도움말 먼저 읽기 규칙은 하나로 합쳤다(최종 검토 2 G7).
+        assertThat(AiPanelPrompt.SYSTEM).contains("여러 단계 일이거나 화면의 데이터를 바꾸라는 말이면 어떤 말로 시켰든 먼저 그 화면의 도움말을 본다",
+                        "그 순서를 그대로 따른다. 건너뛰거나 다른 단추로 바꾸지 않고, 단계마다 결과를 보고 다음 단계로 간다")
+                .doesNotContain("여러 단계 일은 먼저 help read 로");
     }
 
     @Test
@@ -755,18 +758,21 @@ class AiPanelServiceTest {
     }
 
     @Test
-    @DisplayName("지시문 — 저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다(13h H2 고침 1회)")
+    @DisplayName("지시문 — 눌린 저장·삭제·실행 단추는 다시 시키지 않는 한 또 누르지 않는다. 다시 누르지 말라는 말은 한 규칙에만 있다(13h H2 고침 1회, 최종 검토 2 G7)")
     void prompt_no_save_again() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("저장을 이미 했으면 사용자가 다시 시키지 않는 한 [저장]을 또 누르지 않는다");
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("눌린 저장·삭제·실행 단추는 사용자가 다시 시키지 않는 한 또 누르지 않는다. 이미 저장했을 때, 「완료 글을 알아보지 못했습니다」 가 있을 때, 코드가 오류로 끝났을 때 모두 그렇다.")
+                .doesNotContain("저장을 이미 했으면", "같은 단추를 다시 누르지 않는다", "단, 눌린 저장·삭제·실행 단추는 다시 누르지 않는다", "같은 단추를 곧바로 다시 누르지 않는다");
     }
 
     @Test
     @DisplayName("지시문 — rows() 의 행마다 __key 가 있고 그 값을 openRow·checkRows 등에 쓴다(13h H5)")
     void prompt_rows_always_carry_key() {
         assertThat(AiPanelPrompt.SYSTEM)
-                .contains("행마다 __key 가 있고 그 값이 행 키 값이다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다)",
+                // 세션이 키 칸이 빈 행에는 __key 를 달지 못할 수 있다 — 「행마다」 라고 하지 않는다(최종 검토 2 G7).
+                .contains("행 키 값은 행의 __key 에 있다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다). __key 가 없는 행은 키로 고를 수 없다",
                         "keyColumn 은 행 키가 든 실제 열이다. 정렬·필터(sort·columnFilter)는 __key 가 아니라 실제 열 key 를 쓴다")
-                .doesNotContain("행에 __key 가 있으면");
+                .doesNotContain("행에 __key 가 있으면", "행마다 __key 가 있고");
     }
 
     @Test
@@ -817,10 +823,16 @@ class AiPanelServiceTest {
         assertThat(AiPanelPrompt.SYSTEM).contains(
                 "저장·실행 단추를 누르지 않았거나 결과에 오류 글이 있으면 \"저장했다\"·\"추가했다\" 라고 말하지 않는다",
                 "화면에만 넣었으면 \"화면에 넣었고 아직 저장하지 않았다\" 고 말한다",
-                "「완료 글을 알아보지 못했습니다」 가 있으면 저장됐다고도 실패했다고도 단정하지 말고, 같은 단추를 다시 누르지 않는다",
-                // 오류 뒤 다시 실행해도 눌린 단추는 다시 누르지 않는다(13d 수정 1회 X3).
-                "단, 눌린 저장·삭제·실행 단추는 다시 누르지 않는다")
+                "「완료 글을 알아보지 못했습니다」 가 있으면 저장됐다고도 실패했다고도 단정하지 않는다",
+                // 오류 뒤 다시 실행해도 눌린 단추는 다시 누르지 않는다(13d 수정 1회 X3) — 다시 누르기 규칙 하나에 합쳤다(최종 검토 2 G7).
+                "코드가 오류로 끝났을 때 모두 그렇다")
                 .doesNotContain("「저장 알림 없음」");
+    }
+
+    @Test
+    @DisplayName("지시문 — 화면 설명의 blockedBy·editedCells 를 화면 설명 절에서 한 번 알린다(최종 검토 2 G7)")
+    void prompt_names_blocked_by_and_edited_cells() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("blockedBy 는 맨 위 창에 도우미가 누를 단추가 없어 막혔다는 글이다", "editedCells 는 저장 전에 고친 칸 수다");
     }
 
     @Test
@@ -841,8 +853,8 @@ class AiPanelServiceTest {
     @Test
     @DisplayName("지시문 — 화면이 바뀌어 멈췄으면 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다(13c P, #27)")
     void prompt_screen_moved_asks_before_retry() {
-        assertThat(AiPanelPrompt.SYSTEM).contains("「화면이 바뀌어 멈췄습니다」",
-                "화면이 바뀌어 멈췄으면 그 사실을 알리고 다시 시킬지 묻는다. 같은 단추를 곧바로 다시 누르지 않는다");
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "결과가 「화면이 바뀌어 멈췄습니다」 이면 확인 뒤 사용자가 다른 탭으로 갔거나 단추가 바뀌어 누르지 않은 것이다. 그 사실을 알리고 다시 시킬지 묻는다. 곧바로 다시 누르지 않는다");
     }
 
     @Test
