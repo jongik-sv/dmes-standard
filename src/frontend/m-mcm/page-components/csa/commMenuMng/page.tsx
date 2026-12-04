@@ -1429,6 +1429,8 @@ export default function CommMenuMngPage() {
             <div ref={treeBoxRef} style={{ flex: 1, overflow: "auto", padding: "4px 0" }}>
               {tree.nodes.length > 0 ? (
                 <Tree
+                  treeId="menuTree"
+                  title="메뉴"
                   items={tree.nodes}
                   expandedItems={expandedTreeIds}
                   selectedItems={selectedTreeMenuId ? [selectedTreeMenuId] : []}

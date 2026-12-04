@@ -26,6 +26,9 @@ export type {
   ScreenSearchHandle,
   ScreenSearchMenu,
   ScreenSort,
+  ScreenTreeDescription,
+  ScreenTreeHandle,
+  ScreenTreeNode,
 } from "./types";
 export { buttonKind } from "./button-kind";
 export type { AiPress, ButtonSource } from "./button-kind";

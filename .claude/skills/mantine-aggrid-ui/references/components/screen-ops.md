@@ -24,6 +24,7 @@
 | 공통 입력 부품(`Input`·`Textarea`·`Select`·`ComboBox`·`MultiSelectComboBox`·`Checkbox`·`Radio`·`SegmentedControl`·`DatePicker`·`DateTimePicker`·`ToggleChipGroup`·`LookupTextField`·`MarkdownEditor`·`HtmlEditor`) | 이름·형식·선택지·지금 값. 놓인 자리(대화 상자 → `GridPanel` → `ContentPanel` → 화면)마다 폼 하나 | 비밀번호·파일 칸, 조회 영역·그리드 안, 이름 없는 칸, 보이지 않는 칸, `ScreenFillOff` 안 |
 | `PageLayout`·`GridPanel` 의 머리 단추, 공통 `Button` | 이름·자리 제목·종류(바로·확인 뒤)·막힘·새로 쓰기 여부, 그리드 행 안이면 행 키 | 숨은 단추, `aiPress: "never"`, 이름 없는 아이콘 단추, `ScreenFillOff` 안, 포털 탭 밖 |
 | `useFormScreenOps` | 폼 칸의 이름·형식·선택지·값, 새로 쓰기(`onNew`) | `readOnly` 칸에 값 넣기, 포털 탭 밖 |
+| `Tree` | 이름(`treeId`, 기본 `main`)·제목, 모든 노드(깊이·부모·펼침·선택·자식 유무), 고르기(`onSelectedItemsChange`)·펼치기(`onExpandedItemsChange`) | 콜백이 없는 조작, 보이지 않는 트리, `ScreenFillOff` 안, 포털 탭 밖 |
 | `AgDataGrid` | 제목, `rowKey`, 열, 지금 보이는 행, `loading`, 고친 칸, 행 누르기(`onRowClick`), 정렬·열 이동, 설정 메뉴(`settingsMenu` 가 켜져 있을 때 — 엑셀·열 숨김·고정·너비·필터·스위치·컬럼 설정·초기화) | 필터로 숨은 행, 합계(고정) 행, 대화 상자 안 |
 
 - 화면이 `children` 으로 직접 그린 칸(찾기 팝업 등)과 막은 칸은 읽기만 된다.
@@ -84,12 +85,12 @@ useFormScreenOps({
 | API | 하는 일 |
 |---|---|
 | `screenOpsStore.get(key)` | 탭(키 = `tabId`, 없으면 `pageId`)에 올라온 것. 없으면 `null` |
-| `createScreenSession(getEntry, { blocked? })` | `describe`(조건·그리드·폼·단추 `buttons`·새로 쓰기 단추 `newButtons`)·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼이나 [신규] 단추로 새로 쓰기)·`openRow`(행 누르기)·`sort`·`moveColumns`·`gridMenu`(그리드 설정 메뉴)·`searchMenu`(조회 영역 설정)·`touched`(폼에 고친 것이 남았나)·`fillCell`(예약)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
+| `createScreenSession(getEntry, { blocked? })` | `describe`(조건·그리드·폼·단추 `buttons`·새로 쓰기 단추 `newButtons`·트리 `trees` — 펼친 노드까지 최대 200개, 나머지 수 `more`)·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼이나 [신규] 단추로 새로 쓰기)·`openRow`(행 누르기)·`sort`·`moveColumns`·`gridMenu`(그리드 설정 메뉴)·`searchMenu`(조회 영역 설정)·`touched`(폼에 고친 것이 남았나)·`tree`(트리의 모든 노드)·`selectNode`(노드 고르기, `openRow` 처럼 화면이 잦아들기를 기다려 `{grids, forms}` 를 준다)·`expandNode`(펼치기·접기, 펼친 노드 목록을 준다)·`fillCell`(예약)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
 | `useScreenControl({ el, type, value, ownLabel, options, locked, hidden, maxLength, set })` | 공통 입력 부품이 자기를 올린다. 참·거짓 칸은 `options: () => YES_NO` |
 | `screenOpsKey(tabId, pageId)` | 등록소 키 |
 | `createScreenOpsStore()`·`sameCellValue(a, b)`·`SCREEN_FILL_MAX`·`SCREEN_ROWS_MAX` | 시험·내부용 |
 
-타입: `ScreenOpsStore`·`ScreenSessionDeps`·`ScreenCommitResult`·`ScreenSearchResult`·`ScreenSearchState`·`ScreenCellCheck`·`ScreenColumn`·`ScreenEntry`·`ScreenField`·`ScreenFormDescription`·`ScreenFormOps`·`FormScreenField`·`UseFormScreenOpsOptions`·`ScreenGridDescription`·`ScreenGridHandle`·`ScreenGridMenu`·`ScreenSearchMenu`·`ScreenAction`·`ScreenActionHandle`·`ScreenButtonDescription`·`AiPress`·`ButtonSource`·`UseScreenControlOptions`·`ScreenOption`·`ScreenSearchHandle`.
+타입: `ScreenOpsStore`·`ScreenSessionDeps`·`ScreenCommitResult`·`ScreenSearchResult`·`ScreenSearchState`·`ScreenCellCheck`·`ScreenColumn`·`ScreenEntry`·`ScreenField`·`ScreenFormDescription`·`ScreenFormOps`·`FormScreenField`·`UseFormScreenOpsOptions`·`ScreenGridDescription`·`ScreenGridHandle`·`ScreenGridMenu`·`ScreenSearchMenu`·`ScreenAction`·`ScreenActionHandle`·`ScreenButtonDescription`·`AiPress`·`ButtonSource`·`UseScreenControlOptions`·`ScreenOption`·`ScreenSearchHandle`·`ScreenTreeHandle`·`ScreenTreeNode`·`ScreenTreeDescription`.
 
 ## 흔한 실수
 

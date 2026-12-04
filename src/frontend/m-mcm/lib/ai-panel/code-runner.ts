@@ -9,9 +9,9 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, fillCell: 500 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, fillCell: 500, tree: 10, selectNode: 10, expandNode: 30 };
 
-const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "gridMenu", "searchMenu", "newForm", "openRow", "fillCell"] as const;
+const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "gridMenu", "searchMenu", "newForm", "openRow", "fillCell", "tree", "selectNode", "expandNode"] as const;
 
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
@@ -166,6 +166,13 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return session.openRow(args[0], args[1]);
       case "fillCell":
         return session.fillCell(args[0], args[1], args[2], args[3]);
+      case "tree":
+        return session.tree(args[0]);
+      case "selectNode":
+        await askTouched();
+        return session.selectNode(args[0], args[1]);
+      case "expandNode":
+        return session.expandNode(args[0], args[1], args[2]);
       default:
         throw new Error("쓸 수 없는 함수입니다.");
     }

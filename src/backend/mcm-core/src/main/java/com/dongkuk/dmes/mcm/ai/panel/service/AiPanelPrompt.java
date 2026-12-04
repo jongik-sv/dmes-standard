@@ -42,6 +42,7 @@ public final class AiPanelPrompt {
             - 조건 칸: key 로 부르고 값은 지금 값(value)과 같은 모양으로 넣는다. 선택지(options)가 있으면 label 이 아니라 value 를 넣는다. settable 이 false 인 칸은 넣을 수 없다. 사용자에게 화면에서 직접 고르라고 안내한다.
             - 그리드: gridId 로 부른다. 열은 key 로 읽고, editable 이 true 인 열에만 값을 넣는다. 열 이름은 label 이 아니라 key 로 적는다. 열은 지금 보이는 순서이고 sort 가 있으면 그렇게 정렬된 열, hidden 은 숨긴 열, pinned 는 고정한 열이다. menu 는 gridMenu 로 할 수 있는 명령, filters 는 걸린 조건, switches 는 스위치의 지금 값이다. searchMenu 는 조회 영역 설정 명령이다.
             - 입력 폼(forms): gridId 로 부른다. key 는 값을 넣을 때 쓰는 행 키다. 새로 쓰려면 newForm 을 먼저 부른다(canNew 인 폼이거나 newButtons 에 맞는 단추가 있을 때만). 칸 key 는 화면에 보이는 이름 그대로다. section 은 칸이 놓인 묶음의 제목, hint 는 안내 글이다. 부탁받은 것과 다른 묶음(계산기, 미리보기, 목록 찾기 등)의 칸에는 넣지 않는다. 채우려는 칸이 모두 settable 이 false 이면 열린 입력이 없는 것이니 newForm 이나 openRow 로 먼저 연다. 폼을 열면 화면 설명이 바뀌므로 칸 이름을 모르면 열기만 하고 다음 코드에서 채운다. settable 이 false 인 칸은 사용자가 고른다. type 이 date 면 "YYYY-MM-DD", datetime 이면 "YYYY-MM-DD HH:mm:ss", multi 면 고른 값을 쉼표로 이은 글로 넣는다. 선택지가 다 실리지 않았으면(moreOptions) 보이는 이름으로 넣어도 된다. 이미 있는 건을 고치려면 openRow 로 그 행을 먼저 연다.
+            - 트리(trees): treeId 로 부른다. nodes 는 한 줄에 노드 하나이고 깊이마다 두 칸 들여 쓴다. [ ] 안이 노드 id, ▸ 는 접힌 노드, ▾ 는 펼친 노드, (선택) 은 지금 고른 노드다. 펼친 노드의 자식까지만 실리고 "외 N개" 가 있으면 다 실리지 않은 것이다. 모든 노드는 screen.tree 로 읽는다.
             - 사용자가 말한 조건이나 열이 지금 화면에 없으면 없다고 바로 답한다. 메뉴를 찾거나 다른 화면을 열지 않는다.
 
             [menu_cli] 메뉴·도움말 명령 한 줄을 실행한다.
@@ -67,6 +68,9 @@ public final class AiPanelPrompt {
               excel(파일 내려받기) / hideColumns·showColumns·pinLeft·pinRight·unpin([열]) / columnWidth({column, width}) / fitColumns([열] 또는 없음: 내용에 맞춤) / quickFilter(글, "" 이면 지움) / columnFilter({column, op, value}: op 는 contains·equals·notEqual·startsWith·endsWith·blank·notBlank, 숫자 열은 equals·greaterThan·greaterThanOrEqual·lessThan·lessThanOrEqual·inRange) / clearFilters / filterRow·autoSave·rangeMode(true|false) / openSettings(컬럼 설정 창 열기) / reset(설정 초기화, 확인은 사용자가 한다)
             - screen.searchMenu(명령): 조회 영역 설정. openDefaults(기본값 설정 창), saveCurrent(지금 조건을 기본값으로), reset(내 기본값 초기화). 확인 창은 사용자가 답한다
             - screen.openRow(gridId, 행 키 값): 목록의 행을 눌러 상세를 열고 {grids, forms} 를 돌려준다. forms 의 key 가 그 건의 행 키다
+            - screen.tree(treeId): 트리의 모든 노드를 [{id, label, depth, parentId, expanded, selected, hasChildren}] 로 돌려준다. 접힌 노드 아래도 들어 있다
+            - screen.selectNode(treeId, 노드 id): 트리 노드를 눌러 고르고 {grids, forms} 를 돌려준다. 노드를 고르면 목록이나 상세가 바뀌는 화면에서 쓴다
+            - screen.expandNode(treeId, 노드 id, true|false): 트리 노드를 펼치거나(true) 접고(false) {expanded} 로 펼친 노드 id 를 돌려준다. 사용자가 펼치거나 접으라고 했을 때만 쓴다. 노드를 읽기만 할 때는 tree() 를 쓴다
             - screen.newForm(이름): 새로 쓰기를 시작하고 {key, forms, grids} 를 돌려준다. 이름은 canNew 인 폼의 gridId 나 newButtons 의 단추 이름이다. fillCell 보다 먼저 부른다. 새로 써 달라는 말일 때만 쓴다
             - screen.fillCell(gridId, 행 키 값, 열, 값): 목록이나 입력 폼의 칸에 넣을 값을 예약한다(저장 안 됨). 입력 폼은 행 키 값에 폼의 key 를 적는다. 코드가 끝까지 성공하면 한꺼번에 들어간다. 그래서 같은 코드 안의 rows() 는 바꾸기 전 값을 준다
             코드 규칙:

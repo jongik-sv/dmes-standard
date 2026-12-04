@@ -71,7 +71,7 @@
 ## 도우미 — 채팅창·화면 조작·격리 실행 (`chat-panel`, `screen-ops`, `code-sandbox`)
 
 - [ChatPanel](chat-panel.md): 도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각 선택)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
-- [화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)](screen-ops.md): 업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추 목록(머리 단추·공통 `Button`, `aiPress`)을 읽는다.
+- [화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)](screen-ops.md): 업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추 목록(머리 단추·공통 `Button`, `aiPress`)을 읽고, 트리 노드를 고르고 펼친다.
 - [code-sandbox (runInSandbox)](code-sandbox.md): 믿지 않는 JavaScript 를 격리된 자리에서 실행한다(`runInSandbox`). 코드는 `sandbox="allow-scripts"` iframe 안 blob Worker 에서 돌고, 밖으로는 허용한 이름의 함수만 부른다.
 
 ## 위젯 도크·떠 있는 창·탭 분리 창·분리 상태 이어받기 (`@dk-oasis/shared/portal-shell`)
@@ -101,7 +101,7 @@
 
 - [Tabs](tabs.md): 한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다.
 - [ClosableTabs](closable-tabs.md): 여러 문서(세트·코드 묶음 등)를 한 화면에 열어 두고 오가며 편집할 때 쓴다. 탭 머리(제목·저장 안 한 변경 점·닫기 단추)와 모든 탭의 패널을 함께 그리고, 고르지 않은 패널도 마운트한 채 숨긴다.
-- [Tree](tree.md): 메뉴·코드 계층처럼 부모-자식 구조를 접고 펼치는 트리로 보여 주고 한 노드를 고르게 할 때 쓴다.
+- [Tree](tree.md): 메뉴·코드 계층처럼 부모-자식 구조를 접고 펼치는 트리로 보여 주고 한 노드를 고르게 할 때 쓴다. AI 도우미가 노드를 읽고 고르고 펼친다(`treeId`·`title`).
 - [LookupModal (LookupTextField · LookupIconButton)](lookup.md): 코드(품목·부서 등)를 직접 입력하거나, 돋보기 버튼·F4 로 검색 팝업을 열어 코드·명 한 행을 골라 채울 때 쓴다.
 - [LookupMultiModal](lookup-multi-modal.md): 검색어로 찾아 여러 개(사람·부서 등 `{ code, name }`)를 한 번에 골라 넘길 때 쓰는 팝업이다. 결과 목록에서 체크하고, 고른 것은 아래 칩으로 보이며 × 로 뺀다.
 - [MarkdownEditor](markdown-editor.md): 메모·설명처럼 서식(제목·굵게·목록·할 일·인용·링크)이 있는 글을 마크다운 문자열로 편집하고 보여 줄 때 쓴다. 서식 모드와 MD(원문) 모드를 오가며 고친다. 도움말·가이드 같은 긴 문서는 목차가 붙은 `MarkdownDocViewer` 로 읽기만 보여 준다.
