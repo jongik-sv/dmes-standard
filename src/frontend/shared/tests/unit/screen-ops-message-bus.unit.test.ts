@@ -304,14 +304,73 @@ describe("화면 부품이 버스에 글을 남긴다", () => {
     r.unmount();
   });
 
-  it("pressing_error_still_modal: 누르는 중이라도 error·warning 은 모달 그대로", async () => {
+  it("pressing_warning_error_become_notices: 누르는 중 warning 은 8초 알림, error 는 닫을 때까지 남는 알림", async () => {
     const shown = vi.spyOn(notifications, "show");
-    listen(screenMessages);
+    const h = listen(screenMessages);
+    const { r, show } = mountProvider();
+    const callback = vi.fn();
+    show({ message: "선택된 Role 그룹이 없습니다.", alertType: "warning", callback });
+    show({ message: "저장 실패", alertType: "error" });
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(shown).toHaveBeenCalledTimes(2);
+    expect(shown.mock.calls[0][0]).toMatchObject({ message: "선택된 Role 그룹이 없습니다.", color: "orange", autoClose: 8000 });
+    expect(shown.mock.calls[1][0]).toMatchObject({ message: "저장 실패", color: "danger", autoClose: false });
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(h.take().map((m) => [m.type, m.text])).toEqual([
+      ["warning", "선택된 Role 그룹이 없습니다."],
+      ["error", "저장 실패"],
+    ]);
+    shown.mockRestore();
+    r.unmount();
+  });
+
+  it("pressing_confirm_still_modal: 누르는 중이라도 답하지 않은 확인 창(버리는 경고)은 모달 그대로", async () => {
+    const shown = vi.spyOn(notifications, "show");
+    listen(screenMessages, { confirm: true });
+    const { r, show } = mountProvider();
+    show({ title: "확인", message: "고친 내용을 버리고 새로 작성하시겠습니까?", alertType: "confirm", onConfirm: () => {} });
+    await settle();
+    expect(shown).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("고친 내용을 버리고 새로 작성하시겠습니까?");
+    shown.mockRestore();
+    r.unmount();
+  });
+
+  it("not_pressing_warning_stays_modal: 듣는 것이 없으면 warning·error 는 모달 그대로", async () => {
+    const shown = vi.spyOn(notifications, "show");
     const { r, show } = mountProvider();
     show({ message: "사용자ID 를 입력하세요.", alertType: "warning" });
     await settle();
     expect(shown).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("사용자ID 를 입력하세요.");
+    shown.mockRestore();
+    r.unmount();
+  });
+
+  it("pressing_error_modal_becomes_notice: 누르는 중 ErrorModal 은 모달 없이 남는 알림을 띄우고 닫은 것처럼 onClose 를 부른다", async () => {
+    const shown = vi.spyOn(notifications, "show");
+    const h = listen(screenMessages);
+    const onClose = vi.fn();
+    const r = renderWithMantine(createElement(ErrorModal, { message: "선택된 Role 그룹이 없습니다.", onClose }));
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(shown.mock.calls[0][0]).toMatchObject({ message: "선택된 Role 그룹이 없습니다.", color: "danger", autoClose: false });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(h.take().map((m) => [m.type, m.text])).toEqual([["error", "선택된 Role 그룹이 없습니다."]]);
+    shown.mockRestore();
+    r.unmount();
+  });
+
+  it("not_pressing_error_modal_stays: 듣는 것이 없으면 ErrorModal 은 모달 그대로", async () => {
+    const shown = vi.spyOn(notifications, "show");
+    const onClose = vi.fn();
+    const r = renderWithMantine(createElement(ErrorModal, { message: "저장 실패", onClose }));
+    await settle();
+    expect(shown).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("저장 실패");
     shown.mockRestore();
     r.unmount();
   });

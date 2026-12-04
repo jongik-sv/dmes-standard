@@ -1,4 +1,4 @@
-import { inPlace } from "./auto-form";
+import { inPlace, isVisible, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -166,6 +166,14 @@ function dialogsAround(el: HTMLElement | null): number {
   let n = 0;
   for (let at = el?.closest(DIALOG) ?? null; at; at = at.parentElement?.closest(DIALOG) ?? null) n += 1;
   return n;
+}
+
+/** 맨 위에 열린 대화 상자의 제목(이름이 없으면 「대화 상자」). 열린 것이 없으면 null. */
+function topDialogTitle(): string | null {
+  if (typeof document === "undefined") return null;
+  const open = Array.from(document.querySelectorAll<HTMLElement>(DIALOG)).filter(isVisible);
+  const top = open[open.length - 1];
+  return top ? placeTitle(top) || "대화 상자" : null;
 }
 
 /** 새로 쓰기 단추라도 확인이 필요한 단추는 newForm·addRow 가 누르지 않는다. */
@@ -369,6 +377,19 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
     if (why) throw new Error(why);
   };
 
+  /** 사람이 지금 누를 수 있는 자리의 단추인가 — 그 단추를 감싸지 않은 대화 상자가 열려 있으면 가려진 것이다. */
+  const reachable = (a: ScreenAction): boolean => !deps.blocked?.(dialogsAround(a.el()));
+
+  /**
+   * 목록에 보일 단추. 대화 상자가 열려 있으면 그 안의 단추만 — 뒤에 가린 단추는 사람도 누를 수 없다.
+   * 누를 수 있는 단추가 하나도 없으면(안에 단추 없는 창 등) 그대로 두고, 누를 때 막힘을 알린다.
+   */
+  const shownOf = (all: readonly ScreenAction[]): ScreenAction[] => {
+    const open = all.filter(reachable);
+    return open.length > 0 ? open : [...all];
+  };
+  const shownActions = (): ScreenAction[] => shownOf((entry().actions ?? []).filter((a) => a.kind !== "never"));
+
   /** 지금 그 단추가 막혀 있는가. 사라졌으면 막힘이 아니다(대화 상자가 닫힘 등). */
   const disabledNow = (id: string): boolean => getEntry()?.actions?.find((a) => a.id === id)?.disabled ?? false;
 
@@ -422,8 +443,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           ];
         }),
         searchMenu: e.searches.map((s) => s.menu?.()?.items() ?? []).find((x) => x.length > 0) ?? [],
-        newButtons: (e.actions ?? []).filter((a) => a.startsNew && !a.disabled).map((a) => a.label),
-        buttons: (e.actions ?? []).flatMap((a) => describeButton(a) ?? []),
+        newButtons: shownActions().filter((a) => a.startsNew && !a.disabled).map((a) => a.label),
+        buttons: shownActions().flatMap((a) => describeButton(a) ?? []),
         limited: e.limited,
         trees: [...(e.trees ?? new Map<string, ScreenTreeHandle>()).entries()].map(([treeId, t]) => {
           const shown = shownNodes(t.nodes());
@@ -817,7 +838,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       reserved = [];
     },
 
-    buttons: () => (entry().actions ?? []).flatMap((a) => describeButton(a) ?? []),
+    buttons: () => shownActions().flatMap((a) => describeButton(a) ?? []),
 
     findButton(name, opts) {
       const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
@@ -825,8 +846,29 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
       const all = (entry().actions ?? []).filter((a) => a.kind !== "never");
       const byId = all.filter((a) => a.id === wanted);
       let found = byId.length > 0 ? byId : all.filter((a) => a.label === wanted || fullName(a) === wanted);
+      // 대화 상자가 열려 있으면 그 안의 단추를 고른다 — 대화 상자를 연 단추와 이름이 같아도 안의 것이다.
+      // shown 이 all 보다 작으면 대화 상자 안 단추뿐이다(같은 목록에서 골라 같은 객체다).
+      const shown = shownOf(all);
+      if (found.length > 0 && !found.some((a) => shown.includes(a))) {
+        const names = [...new Set(shown.map(fullName))].slice(0, 10).map((x) => `「${x}」`).join(", ");
+        throw new Error(`단추 「${wanted}」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: ${names}. 대화 상자 일을 마치거나 닫은 뒤 누르세요.`);
+      }
+      found = found.filter((a) => shown.includes(a));
       const row = opts?.row;
-      if (row !== undefined && row !== null && row !== "") found = found.filter((a) => a.row === String(row));
+      if (row !== undefined && row !== null && row !== "") {
+        if (typeof row !== "string" && typeof row !== "number") throw new Error("row 에는 행 키(글자나 숫자)를 주세요. rows() 의 행 키입니다.");
+        const inRows = found.filter((a) => a.row !== undefined);
+        // 머리·본문 단추에 행을 주면 행으로 거르지 않고 까닭을 알린다. 그런 단추는 체크하거나 고른 행에 일한다.
+        if (found.length > 0 && inRows.length === 0) {
+          const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
+          throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.`);
+        }
+        found = inRows.filter((a) => a.row === String(row));
+        if (found.length === 0 && inRows.length > 0) {
+          const keys = [...new Set(inRows.map((a) => a.row))].slice(0, 20).join(", ");
+          throw new Error(`단추 「${wanted}」가 행 ${String(row)} 에 없습니다. 이 단추가 있는 행: ${keys}`);
+        }
+      }
       if (found.length === 0) throw new Error(`단추 「${wanted}」가 없습니다. buttons() 로 이름을 보세요.`);
       if (found.length > 1) {
         const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
@@ -894,7 +936,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           }
           const messages: ScreenPressResult["messages"] = listener.take().map((m) => ({ type: m.type, text: m.text, ...(m.answered ? { answered: m.answered } : {}) }));
           if (failure !== null) messages.push({ type: "error", text: `화면 처리 중 오류: ${failure}` });
-          return { pressed: true, messages, waited: now() - startedAt, ...places() };
+          const dialog = topDialogTitle();
+          return { pressed: true, messages, waited: now() - startedAt, ...places(), ...(dialog === null ? {} : { dialog }) };
         } finally {
           listener.stop();
         }

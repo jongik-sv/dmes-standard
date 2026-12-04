@@ -556,6 +556,21 @@ describe("단추 찾기", () => {
     expect(() => session.findButton("열기", { row: "T9" })).toThrow("없습니다");
   });
 
+  it("press_row_on_header_button: 행 안 단추가 아닌데 row 를 주면 row 없이 부르라고 알린다(#4)", () => {
+    const { session } = pressScreen([action({ id: "btn_rolAdd", label: "역할추가", place: "추가 가능 역할그룹", kind: "confirm" })]);
+    expect(() => session.findButton("역할추가", { row: "U0001" })).toThrow(
+      "단추 「역할추가 (추가 가능 역할그룹)」는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.",
+    );
+    expect(session.findButton("역할추가").id).toBe("btn_rolAdd");
+  });
+
+  it("press_row_number_and_bad_type: 행 키는 숫자로 줘도 맞추고, 글자·숫자가 아니면 알린다", () => {
+    const { session } = pressScreen([1, 2].map((n) => action({ id: `del-${n}`, label: "삭제", row: String(n), kind: "confirm" })));
+    expect(session.findButton("삭제", { row: 2 }).id).toBe("del-2");
+    expect(() => session.findButton("삭제", { row: { id: 2 } })).toThrow("row 에는 행 키(글자나 숫자)를 주세요");
+    expect(() => session.findButton("삭제", { row: 9 })).toThrow("단추 「삭제」가 행 9 에 없습니다. 이 단추가 있는 행: 1, 2");
+  });
+
   it("press_disabled_throws: 막힌 단추·없는 단추·never 단추는 고르지 못한다", () => {
     const { session } = pressScreen([action({ label: "삭제", disabled: true }), action({ label: "초기화", kind: "never" })]);
     expect(() => session.findButton("삭제")).toThrow("단추 「삭제」는 지금 누를 수 없습니다(막힘).");
@@ -578,8 +593,38 @@ describe("단추 찾기", () => {
       (dialogs) => (dialogs < 1 ? "대화 상자가 열려 있습니다" : null),
     );
     expect(session.findButton("확인").label).toBe("확인");
-    expect(() => session.findButton("저장")).toThrow("대화 상자가 열려 있습니다");
+    expect(() => session.findButton("저장")).toThrow("단추 「저장」는 열린 대화 상자 뒤에 있어 지금 누를 수 없습니다. 대화 상자의 단추: 「확인」. 대화 상자 일을 마치거나 닫은 뒤 누르세요.");
+    // 뒤에 가린 단추는 목록에 없다 — 사람도 누를 수 없다.
+    expect(session.buttons().map((b) => b.label)).toEqual(["확인"]);
     dialog.remove();
+    outside.remove();
+  });
+
+  it("dialog_button_same_name: 대화 상자를 연 단추와 대화 상자 안 단추의 이름이 같으면 안의 단추를 고른다(#2)", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    const inside = document.createElement("button");
+    dialog.append(inside);
+    document.body.append(dialog);
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    const { session } = pressScreen(
+      [action({ id: "open", label: "잠금 해제", place: "상세 정보", kind: "confirm", el: () => outside }), action({ id: "ok", label: "잠금 해제", place: "잠금 해제 · 사용자", kind: "confirm", el: () => inside })],
+      (dialogs) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null),
+    );
+    expect(session.findButton("잠금 해제").id).toBe("ok");
+    expect(session.describe()?.buttons.map((b) => [b.label, b.place])).toEqual([["잠금 해제", "잠금 해제 · 사용자"]]);
+    dialog.remove();
+    expect(() => session.findButton("잠금 해제")).toThrow("2개입니다");
+    outside.remove();
+  });
+
+  it("대화 상자 안에 단추가 하나도 없으면 목록은 그대로이고 누를 때 막힘을 알린다", () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    const { session } = pressScreen([action({ label: "저장", el: () => outside })], () => "대화 상자가 열려 있습니다");
+    expect(session.buttons().map((b) => b.label)).toEqual(["저장"]);
+    expect(() => session.findButton("저장")).toThrow("대화 상자가 열려 있습니다");
     outside.remove();
   });
 });
@@ -592,6 +637,25 @@ describe("단추 누르기", () => {
     const r = await session.pressButton(session.findButton("저장"), go);
     expect(r).toMatchObject({ pressed: true, messages: [{ type: "success", text: "저장했습니다" }], grids: [{ gridId: "main", count: 2 }], forms: [] });
     expect(r.waited).toBeLessThan(300);
+  });
+
+  it("press_reports_open_dialog: 누른 뒤 대화 상자가 열려 있으면 그 제목을 dialog 로 준다(#2·#16)", async () => {
+    const dialog = document.createElement("div");
+    const { session } = pressScreen([
+      action({ label: "필드 관리" }, () => {
+        dialog.setAttribute("aria-modal", "true");
+        dialog.setAttribute("aria-label", "메뉴 필드 관리");
+        document.body.append(dialog);
+      }),
+    ]);
+    const r = await session.pressButton(session.findButton("필드 관리"), go);
+    expect(r.dialog).toBe("메뉴 필드 관리");
+    dialog.remove();
+    const again = await session.pressButton(session.findButton("필드 관리"), go);
+    dialog.remove();
+    expect(again.dialog).toBe("메뉴 필드 관리");
+    const { session: plain } = pressScreen([action({ label: "조회" })]);
+    expect((await plain.pressButton(plain.findButton("조회"), go)).dialog).toBeUndefined();
   });
 
   it("press_reports_error_message: 오류 글은 error 로 준다", async () => {

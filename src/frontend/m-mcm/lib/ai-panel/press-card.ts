@@ -4,12 +4,20 @@ import type { ScreenFormDescription, ScreenOption } from "@dk-oasis/shared/scree
 const FORM_LINES_MAX = 12;
 /** 목록 하나에서 싣는 고친 칸 줄 수. */
 const GRID_LINES_MAX = 10;
+/** 체크된 행 줄에 싣는 행 이름 수. 나머지는 「외 n개」. */
+const CHECKED_NAMES_MAX = 5;
 /** 칸 값 글자 수 — 긴 글은 앞만 싣는다. */
 const VALUE_MAX = 60;
 
 /** 목록 하나의 저장 전 변경. cells 는 「행 키 열 이름: 값」 글(보이는 행만). */
 export type PressCardGridEdit =
   | { title: string; inserted: number; updated: number; deleted: number; hidden: number; cells: readonly string[] }
+  /** 행을 읽지 못한 목록 — 빼지 않고 알린다. */
+  | { title: string; unreadable: true };
+
+/** 체크가 남은 목록. 단추가 체크한 행에 일할 수 있어 사람이 보게 한다. keys 는 보이는 행의 키, hidden 은 걸러져 숨은 체크 수. */
+export type PressCardChecked =
+  | { title: string; keys: readonly string[]; hidden: number }
   /** 행을 읽지 못한 목록 — 빼지 않고 알린다. */
   | { title: string; unreadable: true };
 
@@ -24,7 +32,9 @@ export interface PressCardInput {
   aiFilled: ReadonlySet<string>;
   /** 저장 전 변경이 있는 목록. */
   gridEdits: readonly PressCardGridEdit[];
-  /** AI 가 적은 까닭 한 줄. 없으면 "". */
+  /** 체크가 남은 목록. 없으면 줄을 싣지 않는다. */
+  checked?: readonly PressCardChecked[];
+  /** AI 가 적은 까닭 한 줄(카드에는 「AI 설명:」 으로 나온다). 없으면 "". */
   why: string;
 }
 
@@ -47,7 +57,7 @@ export function cardValue(raw: unknown, options?: readonly ScreenOption[]): stri
  * 확인이 필요한 단추를 누르기 전에 채팅창에 띄우는 글.
  * 화면이 채운 칸도 저장되므로 폼의 지금 값을 모두 보인다(빈 칸 뺌). AI 가 넣은 칸은 ● 를 붙인다.
  */
-export function pressCardText({ screen, button, forms, aiFilled, gridEdits, why }: PressCardInput): string {
+export function pressCardText({ screen, button, forms, aiFilled, gridEdits, checked = [], why }: PressCardInput): string {
   const head = [screen, button.place, `[${button.label}]`].filter(Boolean).join(" › ") + (button.row === undefined ? "" : ` (행 ${button.row})`);
   const lines = [head];
 
@@ -72,7 +82,23 @@ export function pressCardText({ screen, button, forms, aiFilled, gridEdits, why 
     if (g.cells.length > GRID_LINES_MAX) lines.push(`· … 외 ${g.cells.length - GRID_LINES_MAX}칸`);
   }
 
+  // 체크된 행은 목록 하나에 한 줄. 행 이름은 5개까지 싣고 나머지는 센다.
+  for (const c of checked.slice(0, GRID_LINES_MAX)) {
+    const name = `- 체크된 행${c.title ? ` (${c.title})` : ""}`;
+    if ("unreadable" in c) {
+      lines.push(`${name}: 읽지 못함`);
+      continue;
+    }
+    const total = c.keys.length + c.hidden;
+    if (total === 0) continue;
+    const shown = c.keys.slice(0, CHECKED_NAMES_MAX);
+    const rest = total - shown.length;
+    const names = shown.length > 0 ? `: ${shown.join(", ")}${rest > 0 ? ` 외 ${rest}개` : ""}` : "";
+    lines.push(`${name} ${total}개${names}${c.hidden > 0 ? ` (걸러 숨은 행 ${c.hidden}개 포함)` : ""}`);
+  }
+
   const reason = oneLine(why);
-  if (reason) lines.push(`까닭: ${reason}`);
+  // 단추 이름은 화면의 등록 이름 그대로 머리에 둔다. AI 가 쓴 글은 따로 「AI 설명」으로 나눠 사람이 둘을 견줘 보게 한다.
+  if (reason) lines.push(`AI 설명: ${reason}`);
   return lines.join("\n");
 }

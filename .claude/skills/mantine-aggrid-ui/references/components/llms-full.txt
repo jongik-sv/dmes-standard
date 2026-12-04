@@ -71,7 +71,7 @@
 ## 도우미 — 채팅창·화면 조작·격리 실행 (`chat-panel`, `screen-ops`, `code-sandbox`)
 
 - [ChatPanel](chat-panel.md): 도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각 선택)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
-- [화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)](screen-ops.md): 업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추(머리 단추·공통 `Button`, `aiPress`)를 읽고 누르고, 그리드에 행을 더한다.
+- [화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)](screen-ops.md): 업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추(머리 단추·공통 `Button`, `aiPress`)와 공통 `Tabs` 의 탭을 읽고 누르고, 그리드에 행을 더한다.
 - [code-sandbox (runInSandbox)](code-sandbox.md): 믿지 않는 JavaScript 를 격리된 자리에서 실행한다(`runInSandbox`). 코드는 `sandbox="allow-scripts"` iframe 안 blob Worker 에서 돌고, 밖으로는 허용한 이름의 함수만 부른다.
 
 ## 위젯 도크·떠 있는 창·탭 분리 창·분리 상태 이어받기 (`@dk-oasis/shared/portal-shell`)
@@ -99,7 +99,7 @@
 
 ## 탭·트리·룩업·기타
 
-- [Tabs](tabs.md): 한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다.
+- [Tabs](tabs.md): 한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다. 포털 탭 안의 탭은 AI 도우미 단추 목록에 스스로 오른다(자리 `title`, 없으면 「탭」).
 - [ClosableTabs](closable-tabs.md): 여러 문서(세트·코드 묶음 등)를 한 화면에 열어 두고 오가며 편집할 때 쓴다. 탭 머리(제목·저장 안 한 변경 점·닫기 단추)와 모든 탭의 패널을 함께 그리고, 고르지 않은 패널도 마운트한 채 숨긴다.
 - [Tree](tree.md): 메뉴·코드 계층처럼 부모-자식 구조를 접고 펼치는 트리로 보여 주고 한 노드를 고르게 할 때 쓴다.
 - [LookupModal (LookupTextField · LookupIconButton)](lookup.md): 코드(품목·부서 등)를 직접 입력하거나, 돋보기 버튼·F4 로 검색 팝업을 열어 코드·명 한 행을 골라 채울 때 쓴다.
@@ -962,7 +962,7 @@ import { CopyTextButton } from "@dk-oasis/shared/form";
 | size | `"default" \| "sm" \| "mini"` | `"default"` | 화면에서 지정하지 않는다(아래 참고). |
 | className | `string` | `""` | 추가 클래스. |
 | style | `React.CSSProperties` | 없음 | 폭 같은 배치에만 쓴다(색·글꼴 금지). |
-| ariaLabel | `string` | 없음 | `aria-label`. 아이콘만 있는 버튼에 쓴다. |
+| ariaLabel | `string` | 없음 | `aria-label`. 아이콘만 있는 버튼에 쓴다. 글이 기호뿐(◀·▶)인 버튼은 꼭 준다 — AI 도우미와 확인 카드가 이 이름을 쓴다. |
 | aiPress | `"direct" \| "confirm" \| "never"` | 이름으로 판정 | AI 도우미가 누르는 방식. `direct` 바로 누름, `confirm` 채팅창 확인 뒤 누름, `never` AI 목록에서 뺌. 아래 §AI 도우미 등록. |
 
 나머지 HTML 속성(`data-testid`, `title` 등)은 그대로 `button` 에 전달된다. `ButtonSize` 타입은 `form` 서브패스로 내보내지 않는다.
@@ -972,6 +972,7 @@ import { CopyTextButton } from "@dk-oasis/shared/form";
 포털 탭 안의 `Button` 은 스스로 [화면 조작 등록소](screen-ops.md)에 오른다. 화면은 아무것도 적지 않는다.
 
 - 이름: 목록을 부를 때 단추에 보이는 글(`{PLACEHOLDER} 용어 등록` → 「*** 용어 등록」). 글이 없으면 `ariaLabel`. 둘 다 없으면 오르지 않는다.
+- 글이 기호뿐(◀·▶·←·+·× 등, 한글·영문·숫자 없음)이면 `ariaLabel` → `title` → 툴팁 글(`aria-describedby`) 순서로 이름을 쓴다. 사람이 확인 카드에서 단추를 알아보게 하려는 것이다. 모두 없으면 오르지 않고 개발 모드에서 경고를 한 번 낸다. 이름은 실제 동작대로 짓는다(예: 「선택 역할 넣기」). 「… 추가」·「… 등록」으로 끝내면 머리 단추에서 새로 쓰기 단추로 보므로 피한다.
 - 자리: 놓인 대화 상자·`GridPanel`·`ContentPanel` 의 제목. 없으면 빈 글.
 - 그리드 행 안 단추는 그 행의 키(ag-row 의 `row-id`)를 함께 올린다.
 - 막힌 단추(`disabled`)는 「막힘」으로 오르고 AI 가 누르지 못한다. 숨은 단추는 오르지 않는다.
@@ -4316,7 +4317,10 @@ if (rows) setRows(rows);
 
 `showMessage` 와 `ErrorModal` 은 띄운 글을 화면 메시지 버스(`screenMessages`, `src/frontend/shared/src/screen-ops/message-bus.ts`)에 남긴다. 토스트도 남긴다. AI 채팅창은 단추를 누른 뒤 이 글을 읽어 결과를 안다.
 사람이 채팅의 확인 카드에서 [확인] 한 누름이면 버스가 첫 확인 창(`alertType: "confirm"`) 하나에만 대신 답한다. 이때 창은 뜨지 않고, 사람이 누를 때처럼 화면 처리 함수가 끝난 다음 차례에 `onConfirm` 이 불린다. 답하는 조건은 셋이다: 누른 뒤 10초 안, 같은 탭(`stillValid`), 한 번만. 그 밖의 확인 창은 평소처럼 떠서 사람이 누른다.
-AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 온 `info`·`success` 모달은 토스트로 뜬다. 사람이 결과를 읽게 6초 뒤 닫힌다(`toastDuration` 을 주면 그 값). 모달이 화면을 덮어 AI 의 다음 단계를 막지 않게 한다. 글은 사람에게 그대로 보이고 AI 는 버스로 받는다. `callback` 은 모달을 닫은 것처럼 다음 차례에 불린다. `error`·`warning`·`confirm` 은 그대로 모달이다.
+AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 온 `info`·`success`·`warning`·`error` 모달은 알림(토스트)으로 뜬다. `info`·`success` 는 6초, `warning` 은 8초 뒤 닫힌다(`toastDuration` 을 주면 그 값). `error` 는 사람이 닫을 때까지 남는다. 모달이 화면을 덮어 AI 의 다음 단계를 막지 않게 한다. 글은 사람에게 그대로 보이고 AI 는 버스로 받아 그대로 알린다. `callback` 은 모달을 닫은 것처럼 다음 차례에 불린다. `confirm` 은 그대로 모달이다(확인받은 첫 창만 대신 답하고, 버리는 경고는 사람이 답한다).
+
+`ErrorModal` 도 같다. 누르는 중 새 글이 오면 모달을 열지 않고 닫을 때까지 남는 오류 알림을 띄운 뒤 사람이 [확인] 을 누른 것처럼 `onClose` 를 부른다. 그래서 화면의 오류 상태가 비워져 누르기가 끝난 뒤 모달이 다시 뜨지 않는다.
+그래서 AI 가 누르고 결과를 듣는 동안에는 `ErrorModal` 의 `onClose` 와 `showMessage` 의 `callback` 이 사람의 클릭 없이 불릴 수 있다. 이 안에서 저장·삭제처럼 되돌릴 수 없는 일을 하지 않는다. 그런 일은 `alertType: "confirm"` 의 `onConfirm` 에 둔다.
 화면 코드는 바꿀 것이 없다. 확인은 `showMessage({ alertType: "confirm", onConfirm })` 로 띄운다. 자작 확인 창은 버스를 거치지 않아 AI 가 답하지 못한다.
 브라우저 기본 창은 `DmesUiProvider` 가 한 번 잇는다(`installNativeDialogBridge`). `window.confirm` 은 위 조건이 맞으면 창 없이 바로 `true` 를 돌려주고, 아니면 원래 창이 뜬다. `alert` 는 글을 버스에 남기고 원래 창도 늘 띄운다. "버리", "사라집", "잃" 같은 버리는 경고(`DISCARD_WARNING_PATTERN`)는 `showMessage` 확인 창이든 `window.confirm` 이든 AI 가 답하지 않고 사람이 정한다. 화면 코드는 바꾸지 않는다.
 
@@ -4345,7 +4349,7 @@ AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 
 | toastDuration | `number` | `3000` | 토스트 자동 닫힘(ms) |
 | onConfirm | `() => void` | - | confirm 의 확인 |
 | onCancel | `() => void` | - | confirm 의 취소·닫기 |
-| callback | `() => void` | - | confirm 이 아닌 모달을 닫을 때(토스트는 닫힐 때, AI 가 누르는 중 토스트로 바뀐 글은 바로 다음 차례) 호출 |
+| callback | `() => void` | - | confirm 이 아닌 모달을 닫을 때(토스트는 닫힐 때, AI 가 누르는 중 알림으로 바뀐 글은 바로 다음 차례) 호출 |
 
 `useApiCall()` 이 돌려주는 함수는 `<T>(fn: () => Promise<T>, opts?: ApiCallOptions) => Promise<T | undefined>` 다.
 
@@ -5160,7 +5164,7 @@ export function Helper({ onClose }: { onClose: () => void }) {
 
 # 화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)
 
-업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추(머리 단추·공통 `Button`, `aiPress`)를 읽고 누르고, 그리드에 행을 더한다.
+업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추(머리 단추·공통 `Button`, `aiPress`)와 공통 `Tabs` 의 탭을 읽고 누르고, 그리드에 행을 더한다.
 
 - import: `import { useScreenLimited, screenOpsStore, createScreenSession, type ScreenSession, type ScreenCellChange, type ScreenDescription } from "@dk-oasis/shared/screen-ops";`
 - 소스: `src/frontend/shared/src/screen-ops/store.ts`(등록소), `session.ts`(조작), `auto-form.ts`(자동 입력 폼), `layout/use-search-screen-ops.ts`·`components/grid/useGridScreenOps.ts`·`screen-ops/useScreenControl.ts`·`useScreenActions.ts`(등록)
@@ -5180,9 +5184,9 @@ export function Helper({ onClose }: { onClose: () => void }) {
 
 | 부품 | 올리는 것 | 올리지 않는 것 |
 |---|---|---|
-| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch`, 설정 메뉴 | 키 없는 칸, 대화 상자 안, 포털 탭 밖 |
+| `SearchArea` | `name`·`defaultKey` 가 있는 `SearchField` 의 이름·형식·선택지·값, `onSearch`, 설정 메뉴. 화면이 직접 그린 칸(children)은 읽기만 하고, `type="date"` 칸만 날짜 글자로 넣는다 | 키 없는 칸, 대화 상자 안, 포털 탭 밖 |
 | 공통 입력 부품(`Input`·`Textarea`·`Select`·`ComboBox`·`MultiSelectComboBox`·`Checkbox`·`Radio`·`SegmentedControl`·`DatePicker`·`DateTimePicker`·`ToggleChipGroup`·`LookupTextField`·`MarkdownEditor`·`HtmlEditor`) | 이름·형식·선택지·지금 값. 놓인 자리(대화 상자 → `GridPanel` → `ContentPanel` → 화면)마다 폼 하나 | 비밀번호·파일 칸, 조회 영역·그리드 안, 이름 없는 칸, 보이지 않는 칸, `ScreenFillOff` 안 |
-| `PageLayout`·`GridPanel` 의 머리 단추, 공통 `Button` | 이름·자리 제목·종류(바로·확인 뒤)·막힘·새로 쓰기 여부, 그리드 행 안이면 행 키 | 숨은 단추, `aiPress: "never"`, 이름 없는 아이콘 단추, `ScreenFillOff` 안, 포털 탭 밖 |
+| `PageLayout`·`GridPanel` 의 머리 단추, 공통 `Button`·`Tabs`(탭마다 바로 누르는 단추, 자리 = `title` 또는 「탭」) | 이름·자리 제목·종류(바로·확인 뒤)·막힘·새로 쓰기 여부, 그리드 행 안이면 행 키. 글이 기호뿐(◀·▶)이면 `aria-label` → `title` → 툴팁 글을 이름으로 쓴다 | 숨은 단추, `aiPress: "never"`, 이름 없는 아이콘 단추, 다른 이름 없는 기호 단추(개발 모드 경고), `ScreenFillOff` 안, 포털 탭 밖 |
 | `useFormScreenOps` | 폼 칸의 이름·형식·선택지·값, 새로 쓰기(`onNew`) | `readOnly` 칸에 값 넣기, 포털 탭 밖 |
 | `Tree` | 이름(`treeId`, 기본 `main`)·제목, 모든 노드(깊이·부모·펼침·선택·자식 유무), 고르기(`onSelectedItemsChange`)·펼치기(`onExpandedItemsChange`) | 콜백이 없는 조작, 보이지 않는 트리, `ScreenFillOff` 안, 포털 탭 밖 |
 | `AgDataGrid` | 제목, `rowKey`, 열, 지금 보이는 행, `loading`, 고친 칸, 행 누르기(`onRowClick`), 정렬·열 이동, 설정 메뉴(`settingsMenu` 가 켜져 있을 때 — 엑셀·열 숨김·고정·너비·필터·스위치·컬럼 설정·초기화) | 필터로 숨은 행, 합계(고정) 행, 대화 상자 안 |
@@ -5245,7 +5249,7 @@ useFormScreenOps({
 | API | 하는 일 |
 |---|---|
 | `screenOpsStore.get(key)` | 탭(키 = `tabId`, 없으면 `pageId`)에 올라온 것. 없으면 `null` |
-| `createScreenSession(getEntry, { blocked? })` | `describe`(조건·그리드·폼(고친 것이 있으면 `edited`)·단추 `buttons`·새로 쓰기 단추 `newButtons`·트리 `trees` — 펼친 노드까지 최대 200개, 나머지 수 `more`)·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼이나 [신규] 단추로 새로 쓰기)·`openRow`(행 누르기)·`sort`·`moveColumns`·`gridMenu`(그리드 설정 메뉴)·`searchMenu`(조회 영역 설정)·`touched`(폼에 고친 것이 남았나)·`markClean({ el, place, label })`(누른 단추의 저장이 끝났다 — 이름에 「저장」이 든 단추일 때만, 그 단추에 묶인 폼만 깨끗함으로 본다. 묶인 폼 = 단추를 품은 자리(폼의 `box`)의 폼, 자리 제목이 `place` 와 같은 폼, 화면 위 도구 막대 단추면 대화 상자가 아닌 폼 전부. 다시 고치면 `touched` 가 다시 참)·`tree`(트리의 모든 노드)·`selectNode`(노드 고르기, `openRow` 처럼 화면이 잦아들기를 기다려 `{grids, forms}` 를 준다)·`expandNode`(펼치기·접기, 펼친 노드 목록을 준다)·`fillCell`(예약. 고칠 수 없는 목록·열이면 같은 화면의 입력 폼 이름을 오류 글에 붙인다)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`·`gridChanges`(목록의 저장 전 변경을 행 단위로 센다 — 추가·삭제·바뀐 행, 칸을 고친 행, 걸러져 숨은 행 수. 숨은 행도 센다. 셀 수 없는 목록은 null)·`buttons`(단추 목록)·`findButton`(이름·「이름 (자리)」·id, 행 단추는 `row` 로 고른다. 없음·여럿·막힘이면 오류)·`pressButton`(누르고 화면 글 `messages` 를 최대 10초 기다린다. `confirmed` 면 첫 확인 창 하나에 대신 답한다. 처리 함수의 Promise 가 끝나고 0.3초 뒤에는 답하지 않는다. 확인 단추는 `confirmed` 일 때만 누른다. 한 번에 하나만 누른다)·`addRow`(그리드가 놓인 `GridPanel` 의 새로 쓰기 단추를 누르고 늘어난 행 수를 준다). `newForm`·`addRow` 는 확인이 필요한 단추를 누르지 않는다. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 단추는 그 단추를 감싼 대화 상자만 열려 있으면 누른다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
+| `createScreenSession(getEntry, { blocked? })` | `describe`(조건·그리드·폼(고친 것이 있으면 `edited`)·단추 `buttons`·새로 쓰기 단추 `newButtons`·트리 `trees` — 펼친 노드까지 최대 200개, 나머지 수 `more`)·`setCond`·`search`·`rows`(조회가 끝난 뒤의 행을 주는 Promise)·`newForm`(폼이나 [신규] 단추로 새로 쓰기)·`openRow`(행 누르기)·`sort`·`moveColumns`·`gridMenu`(그리드 설정 메뉴)·`searchMenu`(조회 영역 설정)·`touched`(폼에 고친 것이 남았나)·`markClean({ el, place, label })`(누른 단추의 저장이 끝났다 — 이름에 「저장」이 든 단추일 때만, 그 단추에 묶인 폼만 깨끗함으로 본다. 묶인 폼 = 단추를 품은 자리(폼의 `box`)의 폼, 자리 제목이 `place` 와 같은 폼, 화면 위 도구 막대 단추면 대화 상자가 아닌 폼 전부. 다시 고치면 `touched` 가 다시 참)·`tree`(트리의 모든 노드)·`selectNode`(노드 고르기, `openRow` 처럼 화면이 잦아들기를 기다려 `{grids, forms}` 를 준다)·`expandNode`(펼치기·접기, 펼친 노드 목록을 준다)·`fillCell`(예약. 고칠 수 없는 목록·열이면 같은 화면의 입력 폼 이름을 오류 글에 붙인다)·`commit`·`discard`·`undo`(되돌리지 못한 것을 `left` 로 준다)·`editedCount`·`gridChanges`(목록의 저장 전 변경을 행 단위로 센다 — 추가·삭제·바뀐 행, 칸을 고친 행, 걸러져 숨은 행 수. 숨은 행도 센다. 셀 수 없는 목록은 null)·`buttons`(단추 목록)·`findButton`(이름·「이름 (자리)」·id, 행 단추는 `row`(행 키 글자·숫자)로 고른다. 없음·여럿·막힘이면 오류. 행 안 단추가 아닌데 `row` 를 주면 row 없이 부르고 행은 `checkRows`·`openRow` 로 고르라는 오류, 그 행에 단추가 없으면 단추가 있는 행 키를 알린다)·`pressButton`(누르고 화면 글 `messages` 를 최대 10초 기다린다. `confirmed` 면 첫 확인 창 하나에 대신 답한다. 처리 함수의 Promise 가 끝나고 0.3초 뒤에는 답하지 않는다. 확인 단추는 `confirmed` 일 때만 누른다. 한 번에 하나만 누른다. 누른 뒤 대화 상자가 열려 있으면 그 제목을 `dialog` 로 준다)·`addRow`(그리드가 놓인 `GridPanel` 의 새로 쓰기 단추를 누르고 늘어난 행 수를 준다). `newForm`·`addRow` 는 확인이 필요한 단추를 누르지 않는다. `blocked` 가 이유를 주면(대화 상자 열림 등) 조건·조회·값 넣기·되돌리기를 하지 않는다. 단추는 그 단추를 감싼 대화 상자만 열려 있으면 누른다. 대화 상자가 열려 있으면 `buttons`·`newButtons`·`findButton` 은 그 안의 단추만 본다(대화 상자를 연 단추와 이름이 같아도 안의 것). 안에 단추가 없으면 목록은 그대로이고 누를 때 막힘을 알린다. 조회 중인 그리드에는 값을 넣지 않는다. 그리드에 `loading` 을 주지 않은 화면은 조회가 끝난 때를 행 변화로만 짐작한다 |
 | `useScreenControl({ el, type, value, ownLabel, options, locked, hidden, maxLength, set })` | 공통 입력 부품이 자기를 올린다. 참·거짓 칸은 `options: () => YES_NO` |
 | `screenOpsKey(tabId, pageId)` | 등록소 키 |
 | `createScreenOpsStore()`·`sameCellValue(a, b)`·`SCREEN_FILL_MAX`·`SCREEN_ROWS_MAX` | 시험·내부용 |
@@ -6292,7 +6296,7 @@ th 안이나 아무 라벨 자리에 넣는 인라인 라벨(`FormGroup` 을 쓰
 
 # Tabs
 
-한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다.
+한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다. 포털 탭 안의 탭은 AI 도우미 단추 목록에 스스로 오른다(자리 `title`, 없으면 「탭」).
 
 - import: `import { Tabs, type TabItem, type TabsProps } from "@dk-oasis/shared/tabs";` (CSS import 없음)
 - 소스: `src/frontend/shared/src/components/tabs/Tabs.tsx`
@@ -6357,8 +6361,18 @@ const ITEMS: TabItem[] = [
 | onChange | `(key: string) => void` | 필수 | 탭 클릭 시 눌린 탭의 key 로 호출. 빈 값은 걸러진다 |
 | className | `string` | `""` | 루트에 덧붙일 클래스(`cm-tabs` 는 항상 붙는다) |
 | style | `CSSProperties` | - | 루트 스타일(간격 용도) |
+| title | `string` | - | 탭 묶음 이름. 탭 목록의 `aria-label` 이고 AI 도우미 단추 목록에서 탭의 자리 이름이다. 없으면 자리 이름은 「탭」 |
 
 `TabItem`: `key: string`(필수), `label: ReactNode`(필수), `disabled?: boolean`.
+
+## AI 도우미 등록
+
+포털 탭 안이면 탭마다 AI 도우미 단추 목록(`screen.buttons()`)에 스스로 오른다. 화면은 아무것도 적지 않는다.
+
+- 이름: 탭에 보이는 글(`label` 이 노드면 그 글자). 자리: `title`, 없으면 「탭」.
+- 종류: 바로 누름(`direct`). 탭은 화면을 바꿀 뿐 저장하지 않는다. 새로 쓰기 단추로 치지 않는다.
+- `disabled` 탭은 「막힘」으로 오르고 AI 가 누르지 못한다. `ScreenFillOff` 안이면 오르지 않는다.
+- AI 가 누르면 탭을 클릭한 것과 같다(`onChange` 가 불린다).
 
 ## 표준값: 모든 화면 동일
 

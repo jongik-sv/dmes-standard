@@ -13,6 +13,12 @@ export function isNewButtonLabel(label: string, siblings: readonly string[] = []
   return !/버전/.test(t) && /^(신규|새 .+|.*추가|.+ (등록|추가))$/.test(t);
 }
 
+/** 글자·숫자 없이 기호뿐인 이름인가(◀·▶·+·× 등). 이런 이름은 사람이 카드에서 단추를 알아볼 수 없다. */
+export function isSymbolOnly(label: string): boolean {
+  const t = label.trim();
+  return t !== "" && !/[\p{L}\p{N}]/u.test(t);
+}
+
 /** 고른 행을 본떠 새 행을 만드는 단추인가(「행복사」). 빈 행을 더하는 addRow 는 이 단추를 누르지 않는다. */
 export function isCopyButtonLabel(label: string): boolean {
   return words.copyWords.includes(cleanLabel(label));

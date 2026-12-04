@@ -970,7 +970,9 @@ export default function CommRoleGrpMngPage() {
             {/* div_buttonGrp — 셔틀 버튼 (xfdl:116~123 width=24, btn_left 추가 / btn_right 제외).
                 2026-09-04 fix — 두 그리드가 좌(현재 역할) ↔ 우(전체 역할) 로 나란히 놓여 있는데
                 버튼만 ▲/▼ 라 이동 방향과 반대로 읽혔다. AsIs 이름(btn_left/btn_right)대로 ◀/▶ 로 정정.
-                  ◀ = 우(전체) → 좌(현재) 추가 / ▶ = 좌(현재) → 우(전체) 제외 */}
+                  ◀ = 우(전체) → 좌(현재) 추가 / ▶ = 좌(현재) → 우(전체) 제외
+                2026-12-04 — AI 도우미·확인 카드는 기호 대신 aria-label 을 단추 이름으로 쓴다.
+                  ◀ B-003 btn_left 「선택 역할 넣기」(전체 역할에서 체크한 행) / ▶ B-002 btn_right 「선택 역할 빼기」(현재 역할에서 체크한 행) */}
             <div style={{
               flex: "0 0 36px",
               display: "flex",
@@ -983,14 +985,14 @@ export default function CommRoleGrpMngPage() {
               <Button
                 onClick={() => void handleShuttleAdd()}
                 disabled={isSaving}
-                ariaLabel="선택한 역할을 현재 역할에 추가 (B-003 btn_left)"
+                ariaLabel="선택 역할 넣기"
               >
                 ◀
               </Button>
               <Button
                 onClick={() => void handleShuttleRemove()}
                 disabled={isSaving}
-                ariaLabel="선택한 역할을 현재 역할에서 제외 (B-002 btn_right)"
+                ariaLabel="선택 역할 빼기"
               >
                 ▶
               </Button>

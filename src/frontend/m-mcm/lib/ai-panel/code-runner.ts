@@ -1,7 +1,7 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
 import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
-import { cardValue, pressCardText, type PressCardGridEdit } from "./press-card";
+import { cardValue, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
 
 /** 이보다 많이 바꾸면 먼저 묻는다. */
@@ -192,6 +192,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /**
    * 확인 카드 글. 폼은 단추와 같은 자리의 폼, 없으면 고친 폼(AI 가 넣은 칸 포함)만.
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
+   * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
    */
   const pressCard = async (b: ScreenAction, why: string): Promise<string> => {
     const d = session.describe();
@@ -229,7 +230,21 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       });
       gridEdits.push({ title: g.title, inserted: counts.inserted, updated: counts.updated, deleted: counts.deleted, hidden: counts.hidden, cells });
     }
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, aiFilled, gridEdits, why });
+    // 체크가 남은 목록 — 같은 자리의 목록(없으면 체크 칸이 있는 목록 전부). 단추가 체크한 행에 일할 수 있어 싣는다.
+    const checkable = (d?.grids ?? []).filter((g) => g.checkable);
+    const placeChecks = samePlace(checkable);
+    const checked: PressCardChecked[] = [];
+    for (const g of placeChecks.length > 0 ? placeChecks : checkable) {
+      try {
+        const keys = (await session.rows(g.gridId)).rows.filter((r) => r.__checked === true).map((r) => String(r.__key ?? r[g.rowKey] ?? ""));
+        const hidden = g.checkedHidden ?? 0;
+        if (keys.length + hidden > 0) checked.push({ title: g.title, keys, hidden });
+      } catch {
+        // 읽지 못한 목록도 빼지 않는다 — 사람이 모르는 체크에 단추가 일하지 않게.
+        checked.push({ title: g.title, unreadable: true });
+      }
+    }
+    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, aiFilled, gridEdits, checked, why });
   };
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */

@@ -365,6 +365,13 @@ test('body_button_kind_matches_ts: 같은 표(fixtures/button-kind.json)를 TS �
   for (const { label, opts, kind } of table) assert.equal(kindOf(label, opts, words), kind, `${label} ${JSON.stringify(opts)}`);
 });
 
+test('symbol_button_named_by_aria: 기호뿐인 단추는 ariaLabel·aria-label·title 로 부르고, 이름이 없으면 뺀다', (t) => {
+  const page = 'export default function P() { const b = [{ label: "▲", onClick: a }, { label: "신규", onClick: a }]; return <><Button ariaLabel="선택 역할 넣기" onClick={x}>◀</Button><Button aria-label="선택 역할 빼기">▶</Button><Button title="목록 펼치기">›</Button><Button>×</Button></>; }\n';
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  buildHelp({ root });
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: 신규 · 선택 역할 넣기\(확인\) · 선택 역할 빼기\(확인\) · 목록 펼치기\(확인\)\n/);
+});
+
 test('본문 <Button> 은 읽기 이름만 바로, 나머지는 확인 — 머리 배열 단추는 기존 규칙', (t) => {
   const page = 'export default function P() { const b = [{ label: "신규", onClick: a }]; return <><Button>조회</Button><Button>추가</Button><Button aiPress="direct">분해</Button></>; }\n';
   const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
