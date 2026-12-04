@@ -574,6 +574,15 @@ describe("단추 누르기", () => {
     nav.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
     nav.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [{ type: "error", text: "쓰는 곳이 있어 지울 수 없습니다." }], waited: 30, forms: [], grids: [] }));
     expect((await runScreenCode("x", nav.deps)).content).not.toContain("완료 글을 알아보지 못했습니다");
+    // 옮기기만 하는 단추는 「…에서 보기」 뿐이다 — 「일괄 이동」·「위로 이동」 은 일을 하는 단추다(13d 수정 2회 Y2).
+    for (const label of ["일괄 이동", "위로 이동", "용어 관리로 이동", "선택 열기", "미리보기"]) {
+      const move = harness(async (call) => call("press", [label]), { buttons: [button(label, "confirm")] });
+      move.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+      expect((await runScreenCode("x", move.deps)).content, label).toContain(`[${label}] 을 눌렀지만 완료 글을 알아보지 못했습니다`);
+    }
+    const go = harness(async (call) => call("press", ["컬럼 사전에서 보기"]), { buttons: [button("컬럼 사전에서 보기", "confirm")] });
+    go.session.pressButton.mockImplementationOnce(async () => ({ pressed: true, messages: [], waited: 30, forms: [], grids: [] }));
+    expect((await runScreenCode("x", go.deps)).content).not.toContain("완료 글을 알아보지 못했습니다");
   });
 
   it("set_cond_asks_touched: 조건 넣기도 폼에 고친 값이 남았으면 묻는다 — 조건이 상세를 다시 불러오는 화면(13c 검토 V3)", async () => {
