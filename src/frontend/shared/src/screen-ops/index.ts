@@ -38,7 +38,7 @@ export type {
 export { buttonKind } from "./button-kind";
 export type { AiPress, ButtonSource } from "./button-kind";
 export { ScreenFillOff } from "./ScreenFillOff";
-export { SCREEN_TOOL_AREA, openDialogs } from "./auto-form";
+export { SCREEN_TOOL_AREA, isLoadButton, openDialogs } from "./auto-form";
 export { useScreenControl, YES_NO } from "./useScreenControl";
 export type { UseScreenControlOptions } from "./useScreenControl";
 export { screenMessages } from "./message-bus";

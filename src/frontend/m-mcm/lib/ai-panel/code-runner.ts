@@ -1,5 +1,5 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import type { ScreenAction, ScreenCellChange, ScreenEntry, ScreenGridDescription, ScreenSession } from "@dk-oasis/shared/screen-ops";
+import { isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
 import { cardValue, isAutoFormKey, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
@@ -365,6 +365,25 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
   const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
 
+  /** 건이 열린 폼(도구 폼 뺌)의 지금 값 — 폼마다 건 키와 칸 값. */
+  const formValues = () =>
+    new Map((session.describe()?.forms ?? []).filter((f) => !f.toolbar && f.key !== null).map((f) => [f.gridId, { key: f.key, values: new Map(f.fields.map((c) => [c.key, c.value])) }]));
+  /**
+   * AI 가 바로 누른 단추([상세에 적용]·찾기 창 [확인])가 같은 건의 폼 칸을 채웠으면 AI 가 넣은 칸으로 ● 를 붙인다(13g A1).
+   * 건 키가 바뀐 폼(다른 건이 열림)과 비운 칸은 붙이지 않는다.
+   */
+  const markApplied = (before: ReturnType<typeof formValues>) => {
+    if (!deps.aiFilled) return;
+    const tab = deps.targetId();
+    const marks = deps.aiFilled.get(tab) ?? new Set<string>();
+    for (const [gridId, now] of formValues()) {
+      const was = before.get(gridId);
+      if (!was || was.key !== now.key) continue;
+      for (const [column, value] of now.values) if (value !== "" && was.values.get(column) !== value) marks.add(`${gridId}|${now.key}|${column}`);
+    }
+    if (marks.size > 0) deps.aiFilled.set(tab, marks);
+  };
+
   const call = async (name: string, args: unknown[]): Promise<unknown> => {
     if (!running || ended.signal.aborted) throw new Error("멈췄습니다.");
     switch (name) {
@@ -535,9 +554,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
+        // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.
+        const applyBefore = !confirmed && !isLoadButton(button.label, button.startsNew) ? formValues() : null;
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
+        if (applyBefore) markApplied(applyBefore);
         // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
         reshaped = true;
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);

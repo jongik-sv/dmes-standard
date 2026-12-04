@@ -648,6 +648,25 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date));
   });
 
+  it("apply_press_marks_filled: AI 가 누른 바로 단추([상세에 적용])가 같은 건에 넣은 칸은 다음 [저장] 카드에 ● 가 붙는다(13g A1)", async () => {
+    const form = (logical: string, key = "신규"): ScreenDescription => ({ ...detail, forms: [{ ...detail.forms[0], key, fields: [{ ...detail.forms[0].fields[0], value: logical }, detail.forms[0].fields[1]] }] });
+    const run = async (first: ScreenAction, after: ScreenDescription) => {
+      let now = form("");
+      const h = harness(async (call) => (await call("press", [first.label]), call("press", ["저장"])), { buttons: [first, button("저장", "confirm", "컬럼 상세")] });
+      h.session.describe.mockImplementation(() => now);
+      h.session.pressButton.mockImplementationOnce(async () => ((now = after), { pressed: true, messages: [], waited: 0, forms: [], grids: [] }));
+      await runScreenCode("x", h.deps);
+      return { text: confirmText(h), marks: [...(h.deps.aiFilled?.get("t1") ?? [])] };
+    };
+    const apply = run(button("상세에 적용", "direct", "컬럼명 자동 생성"), form("설비 번호"));
+    expect((await apply).text).toBe("컬럼 사전 › 컬럼 상세 › [저장]\n- 논리명: 설비 번호 ●");
+    expect((await apply).marks).toEqual(["form|신규|logical"]);
+    // 건을 여는 단추([신규]), 다른 건이 열린 것(키가 바뀜), 확인받고 누른 단추는 ● 를 붙이지 않는다.
+    expect((await run({ ...button("신규", "direct"), startsNew: true }, form("설비 번호"))).marks).toEqual([]);
+    expect((await run(button("상세에 적용", "direct", "컬럼명 자동 생성"), form("설비 번호", "입력#3"))).marks).toEqual([]);
+    expect((await run(button("적용", "confirm", "컬럼명 자동 생성"), form("설비 번호"))).marks).toEqual([]);
+  });
+
   it("자리가 있는데 같은 자리의 폼이 없으면 고친 폼과 AI 가 넣은 폼만 싣는다", async () => {
     const forms: ScreenDescription = {
       ...detail,

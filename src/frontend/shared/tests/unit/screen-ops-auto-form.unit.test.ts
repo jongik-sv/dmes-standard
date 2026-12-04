@@ -525,6 +525,81 @@ describe("읽기 전용 카드 폼은 자동 폼을 밀어내지 않는다(13d �
   });
 });
 
+describe("단추가 넣은 값은 고친 값이다 — 건 열기와 가른다(13g A1, 컬럼 사전 [상세에 적용])", () => {
+  type R = { name: string; phys: string; label: string };
+  let load: (r: R | null) => void;
+  /** 컬럼 사전 모양: 머리 [신규] · 도구 자리의 [상세에 적용](세 칸을 한꺼번에 채움) · 상세 폼. */
+  function ApplyLike() {
+    const [r, set] = useState<R | null>(null);
+    load = set;
+    const change = (k: keyof R) => (v: string) => set((p) => ({ ...(p as R), [k]: v }));
+    return h(
+      PageLayout,
+      { title: "사전", buttons: [{ id: "btn_new", label: "신규", onClick: () => set({ name: "", phys: "", label: "" }) }] } as never,
+      h(ContentPanel, null, h("div", SCREEN_TOOL_AREA, h("p", { style: { fontWeight: 600 } }, "자동 생성"), h(Button, { aiPress: "direct", onClick: () => set((p) => ({ ...(p as R), name: "설비 번호", phys: "EQP_NO", label: "설비번호" })) }, "상세에 적용"))),
+      h(
+        GridPanel,
+        { title: "상세" } as never,
+        h("table", null, h("tbody", null,
+          row("논리명", h(Input, { key: 1, value: r?.name ?? "", onChange: change("name"), disabled: !r })),
+          row("물리명", h(Input, { key: 1, value: r?.phys ?? "", onChange: change("phys"), disabled: !r })),
+          row("표시명", h(Input, { key: 1, value: r?.label ?? "", onChange: change("label"), disabled: !r })),
+        )),
+      ),
+    );
+  }
+  let root5: Root;
+  let box5: HTMLDivElement;
+  beforeEach(async () => {
+    box5 = document.createElement("div");
+    document.body.appendChild(box5);
+    root5 = createRoot(box5);
+    await act(async () => root5.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "mdm:apply", serviceId: "", tabId: "t13" } }, h(ApplyLike)))));
+  });
+  afterEach(async () => {
+    await act(async () => root5.unmount());
+    box5.remove();
+  });
+  const s13 = () => createScreenSession(() => screenOpsStore.get("t13"));
+  const detail = (s: ReturnType<typeof s13>) => s.describe()?.forms.find((f) => f.title === "상세");
+
+  it("apply_press_touched: [신규] 뒤 AI 가 누른 [상세에 적용] 이 여러 칸을 채우면 고친 것이다 — 건 키는 그대로", async () => {
+    const s = s13();
+    const started = await during(() => s.newForm("신규"));
+    const key = detail(s)?.key;
+    expect(started.key).toBe(key);
+    expect(s.touched()).toBe(false);
+    const apply = s.findButton("상세에 적용");
+    await during(() => s.pressButton(apply, { confirmed: false, stillValid: () => true }));
+    const d = detail(s);
+    expect(d?.fields.map((f) => f.value)).toEqual(["설비 번호", "EQP_NO", "설비번호"]);
+    // 다른 건이 열린 것이 아니다 — 같은 건 키, 고친 폼(다른 건을 열기 전에 묻는다).
+    expect(d?.key).toBe(key);
+    expect(d?.edited).toBe(true);
+    expect(s.touched()).toBe(true);
+  }, 20_000);
+
+  it("real_load_after_apply: 그 뒤 화면이 다른 건을 불러오면(단추 없이 여러 칸 바뀜) 건 키가 바뀌고 고친 것이 아니다", async () => {
+    const s = s13();
+    await during(() => s.newForm("신규"));
+    await during(() => s.pressButton(s.findButton("상세에 적용"), { confirmed: false, stillValid: () => true }));
+    const key = detail(s)?.key;
+    expect(s.touched()).toBe(true);
+    await act(async () => load({ name: "주문 용도 명", phys: "ORD_USG_NM", label: "주문용도명" }));
+    expect(detail(s)?.key).not.toBe(key);
+    expect(s.touched()).toBe(false);
+  }, 20_000);
+
+  it("new_press_is_load: AI 가 누른 [신규] 가 칸을 비우는 것은 건 열기다 — 고친 것이 아니다", async () => {
+    await act(async () => load({ name: "가", phys: "A", label: "가" }));
+    const s = s13();
+    const key = detail(s)?.key;
+    await during(() => s.pressButton(s.findButton("신규"), { confirmed: false, stillValid: () => true }));
+    expect(detail(s)?.key).not.toBe(key);
+    expect(s.touched()).toBe(false);
+  }, 20_000);
+});
+
 it("새로 쓰기 단추 이름", () => {
   expect(["신규", "추가", "행추가", "행복사", "+ 항목 추가", "새 작업", "단위 등록"].every((l) => isNewButtonLabel(l))).toBe(true);
   expect(["등록", "저장", "재등록", "삭제", "만들기", "조회", "확정", "새 버전(major)"].some((l) => isNewButtonLabel(l))).toBe(false);

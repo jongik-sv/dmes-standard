@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { isNewButtonLabel } from "./button-kind";
 import { checkFormValue, type FormFieldType } from "./form-value";
 import type { ScreenCellCheck, ScreenGridHandle, ScreenOption } from "./types";
 
@@ -43,6 +44,36 @@ const FLOATING = '.mantine-Popover-dropdown, [role="listbox"]';
 const HAND_EVENTS = ["pointerdown", "mousedown", "keydown", "input", "paste", "drop"] as const;
 /** 손짓 뒤 이 안에 바뀐 값만 사람이 고친 값으로 본다. */
 const HAND_MS = 1_000;
+/** 누르면 다른 건을 불러오는 단추 이름 — 새로 쓰기 단추와 함께 건 열기로 본다. */
+const LOAD_LABEL = /^(조회|검색|새로고침)$/;
+
+/**
+ * AI 가 누르는 중인 단추(세션 pressButton 이 누르기 앞에 켜고 끝나면 끈다). load 면 건을 여는 단추다([신규]·[조회]).
+ * AI 는 손짓 이벤트를 내지 않으므로 이것으로 「단추가 넣은 값」 을 안다. shared 는 여러 벌 실리므로 globalThis 에 둔다.
+ */
+interface PressMark {
+  load: boolean;
+}
+const pressMarks = (): { now: PressMark | null } => ((globalThis as typeof globalThis & { __dkOasisPressMark?: { now: PressMark | null } }).__dkOasisPressMark ??= { now: null });
+
+/** 누르면 다른 건을 불러오는 단추인가 — 새로 쓰기 단추와 [조회]·[검색]·[새로고침]. */
+export function isLoadButton(label: string, startsNew = false): boolean {
+  const t = label.replace(/\s+/g, " ").trim();
+  return startsNew || isNewButtonLabel(t) || LOAD_LABEL.test(t);
+}
+
+/**
+ * AI 가 단추를 누르기 시작한다 — 끝나면 돌려준 함수를 부른다. 그 사이 폼 칸이 바뀌면
+ * 건을 여는 단추면 다른 건이 열린 것으로, 그 밖의 단추([상세에 적용]·찾기 창 [확인] 등)면 그 단추가 넣은 값(고친 것)으로 본다.
+ */
+export function markPress(label: string, startsNew = false): () => void {
+  const marks = pressMarks();
+  const mark: PressMark = { load: isLoadButton(label, startsNew) };
+  marks.now = mark;
+  return () => {
+    if (marks.now === mark) marks.now = null;
+  };
+}
 
 /** 마지막 손짓 — 누른 요소와 그때 놓인 곳. 펼친 목록은 고른 뒤 사라지므로 누를 때 본다. */
 let hand: { target: Element; at: number; floating: boolean; dialog: boolean } | null = null;
@@ -316,7 +347,10 @@ export function placeTitle(el: HTMLElement): string {
 export interface ScreenControlSet {
   add(owner: string, handle: ScreenControlHandle): () => void;
   size(): number;
-  /** 값이 바뀐 채 그려졌다. 한꺼번에 여럿이 바뀌면 다른 건이 열린 것으로 본다. 한 칸만 바뀌면 사람이 손짓한 직후일 때만 고친 것으로 본다. */
+  /**
+   * 값이 바뀐 채 그려졌다. AI 가 누르는 단추(건을 여는 단추가 아님)가 바꾼 것이면 칸 수와 상관없이 고친 것이다.
+   * 그 밖에 한꺼번에 여럿이 바뀌면 다른 건이 열린 것으로 본다. 한 칸만 바뀌면 사람이 손짓한 직후일 때만 고친 것으로 본다.
+   */
   noteChange(owner: string): void;
   /** 지금 보이는 입력 폼들. 같은 자리는 늘 같은 핸들이다. 대화 상자가 열려 있으면 그 안의 폼만 준다. */
   forms(): ScreenGridHandle[];
@@ -438,7 +472,13 @@ export function createControlSet(): ScreenControlSet {
       const box = containerOf(el);
       boxes.set(box, (boxes.get(box) ?? 0) + 1);
     }
+    // AI 가 누른 단추(건을 여는 단추가 아님)가 바꾼 값은 칸 수와 상관없이 고친 것이다 — 같은 건에 값을 넣었다(13g A1).
+    const applying = pressMarks().now?.load === false;
     for (const [box, n] of boxes) {
+      if (applying) {
+        touched.add(box);
+        continue;
+      }
       if (n === 1) {
         // 한 칸만 바뀐 것은 사람이 고쳤을 때만 고친 것이다 — 화면이 상세를 나중에 한 칸 채우거나 저장 뒤 다시 읽은 값은 아니다.
         // 커서가 이 자리 안에 있으면 손짓을 놓쳤어도(글자 입력기 등) 사람이 고친 것으로 본다 — 안전 쪽.

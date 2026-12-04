@@ -1,4 +1,4 @@
-import { dialogLayer, inPlace, isVisible, openDialogs, placeBox, placeTitle } from "./auto-form";
+import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { screenMessages } from "./message-bus";
 import type {
@@ -1035,6 +1035,8 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       if (button.kind === "never") throw new Error(`단추 「${fullName(button)}」는 도우미가 누를 수 없습니다.`);
       if (button.kind === "confirm" && !confirmed) throw new Error(`단추 「${fullName(button)}」는 사용자 확인 뒤에만 누를 수 있습니다.`);
       startPress();
+      // 누르는 동안 폼 칸이 바뀌면 이 단추가 넣은 값이다(건을 여는 단추가 아니면) — 자동 폼이 고친 것으로 본다(13g A1).
+      const unmark = markPress(button.label, button.startsNew);
       try {
         entry();
         pressGuard(button);
@@ -1104,6 +1106,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
           listener.stop();
         }
       } finally {
+        unmark();
         pressing = false;
       }
     },
