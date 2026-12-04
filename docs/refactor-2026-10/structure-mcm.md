@@ -250,6 +250,7 @@ init/
 - 사용자 관리 화면 `commUserMng` 와 기능이 겹친다.
 - 대상 테이블이 `TB_SEC_USER` 인지 `TB_MCM_SEC_USER` 인지 선택이 정해지지 않았다.
 - 이번에 바꾸지 않았다. 지우거나 살리는 결정은 위 테이블 선택과 함께 한다.
+- 2026-12-04 결정: 사용자 표는 `TB_MCM_SEC_USER` 로 확정했다. `TB_SEC_USER` 는 mcm-core Flyway mcmapuser V41 에서 폐기했다(행이 있으면 멈춘다). `searchUsers` 경로는 그 전에 `mcm-core/archive/` 로 빠져 있었고, 지금 `secUser.bpmn` 은 내 메뉴·권한 조회만 맡는다.
 
 ### (2) pwdinit SSO 일괄 분기 개선안(bcrypt 비용 불변)
 - 현재(퍼사드 `CommUserMngService.pwdinit` 의 `SSO_RESET_FLAG="Y"` 분기 → `CommUserMngSsoService.resetSsoPwd`, 43-63): 행마다 `bcrypt.encode(userId + 사번)`(`CommUserMngPwdWriter.encode`, 인코더 하나) → `updateSsoPwd` 단건 UPDATE → 영향 0건이면 `findById` 후 `save`(`CommUserMngPwdWriter.upsertUserPwd`). 한 요청이 OASIS 트랜잭션 하나라 중간 실패면 전체 롤백이다. 행 수 상한이 없다(필터 결과 수십~수천 행).
