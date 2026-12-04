@@ -67,6 +67,16 @@ ${items.map((i) => itemHtml(i, meta.get(i.id))).join("\n")}
 `;
 }
 
+/** 받침이 있으면 「을」, 없으면 「를」. 한글로 끝나지 않으면 「을(를)」. */
+function objectParticle(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (Number.isNaN(code) || code < 0 || code > 11_171) return "을(를)";
+  return code % 28 === 0 ? "를" : "을";
+}
+
+/** AI 가 사용자 확인을 받고 누른 단추 — 대화에 남겨 내려받기에도 들어간다. */
+export const pressedLine = (label: string, at: Date) => `AI가 [${label}]${objectParticle(label)} 눌렀습니다 — 사용자 확인 ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+
 export const chatFileName = (now: Date) => `AI대화_${day(now).replace(/-/g, "")}_${pad(now.getHours())}${pad(now.getMinutes())}.html`;
 
 export function downloadChat(items: readonly ChatPanelItem[], meta: ReadonlyMap<string, ChatItemMeta>, truncated: boolean): void {

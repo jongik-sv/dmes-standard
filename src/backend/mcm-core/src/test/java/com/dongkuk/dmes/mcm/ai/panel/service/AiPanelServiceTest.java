@@ -629,6 +629,15 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 예약한 값은 press 앞에서 들어가고, 사람에게 남긴 확인 창은 「화면이 직접 물었습니다」 로 알린다")
+    void prompt_describes_flush_before_press_and_shown_messages() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("press 를 부를 때 한꺼번에 들어간다", "거절하거나 넣지 못한 칸이 있으면 누르지 않는다", "press 앞에서 넣은 것 말고는",
+                        "answered 가 yes", "화면이 직접 물었습니다", "단추(buttons)")
+                .doesNotContain("코드가 끝까지 성공하면 한꺼번에 들어간다", "값 넣기는 하나도 들어가지 않았다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }

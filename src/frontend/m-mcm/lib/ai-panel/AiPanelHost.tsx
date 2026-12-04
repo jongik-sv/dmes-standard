@@ -15,7 +15,7 @@ import { fetchHelpCard, fetchHelpIndex, fetchHelpSection, findHelp, useHelpAcces
 import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-store";
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
-import { downloadChat, type ChatItemMeta } from "./chat-export";
+import { downloadChat, pressedLine, type ChatItemMeta } from "./chat-export";
 import { newTurnState, runScreenCode } from "./code-runner";
 import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
@@ -34,7 +34,7 @@ const OPENS_MAX = 2;
 const SOURCES_MAX = 100;
 /** 화면에 남기는 대화 항목 수. */
 const ITEMS_MAX = 200;
-const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장은 직접 눌러 주세요.\n\n예: 11월 폐기소모만 조회해줘";
+const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장·삭제는 여기서 확인을 받고 누릅니다.\n\n예: 11월 폐기소모만 조회해줘";
 const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
@@ -86,6 +86,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const runRef = useRef<AbortController | null>(null);
   const historyRef = useRef<TurnRecord[]>([]);
   const undoRef = useRef(new Map<string, { tabId: string; changes: ScreenCellChange[] }>());
+  /** 이 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${column}`. 확인 카드에 ● 로 보인다. */
+  const aiFilledRef = useRef(new Map<string, Set<string>>());
   const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
   /** 이 대화에서 실제로 읽은 도움말(최근 것이 앞). 지난 질문에서 읽은 것도 AI 에 함께 보내므로 대화 동안 둔다. */
@@ -289,6 +291,11 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           createSession: (getEntry) => createScreenSession(getEntry, { blocked: blockedReason }),
           getEntry: entry,
           targetId: () => targetRef.current?.id ?? "",
+          // 사람이 보고 있는 탭이어야 단추를 누른다.
+          isTargetActive: () => !!targetRef.current && targetRef.current.id === latest.current.activeTabId,
+          screenTitle: () => targetRef.current?.title ?? "",
+          aiFilled: aiFilledRef.current,
+          onPressed: (label, at) => void note({ kind: "status", text: pressedLine(label, at) }),
           open: (pageId, signal) => openPage(pageId, signal, opens),
           confirm: ask,
           signal: run.signal,
@@ -357,6 +364,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     runRef.current = null;
     historyRef.current = [];
     undoRef.current.clear();
+    aiFilledRef.current.clear();
     readRef.current = [];
     sourcesRef.current.clear();
     metaRef.current.clear();

@@ -40,3 +40,27 @@ describe("screenText 트리", () => {
     expect(JSON.parse(screenText(base, { pageId: "p", title: "t" }, "2026-12-04", 0)).trees).toBeUndefined();
   });
 });
+
+describe("screenText 단추", () => {
+  const b = (label: string, kind: "direct" | "confirm", more: Partial<{ place: string; disabled: boolean; row: string }> = {}) => ({ id: `id-${label}-${more.row ?? ""}`, label, place: "", kind, disabled: false, ...more });
+
+  it("단추를 한 줄로 적는다 — 확인 단추는 (확인), 막힌 것은 (막힘), 자리는 괄호, 행마다 있는 단추는 한 번만", () => {
+    const d: ScreenDescription = {
+      ...base,
+      buttons: [
+        b("조회", "direct"),
+        b("신규", "direct"),
+        b("저장", "confirm", { disabled: true }),
+        b("분해", "direct", { place: "분해 결과" }),
+        b("용어 등록", "confirm", { place: "분해 결과", row: "1" }),
+        b("용어 등록", "confirm", { place: "분해 결과", row: "2" }),
+      ],
+    };
+    const out = JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-04", 0));
+    expect(out.buttons).toBe("조회 · 신규 · 저장(확인)(막힘) · 분해 (분해 결과) · 용어 등록(확인) (분해 결과, 행마다)");
+  });
+
+  it("단추가 없으면 싣지 않는다", () => {
+    expect(JSON.parse(screenText(base, { pageId: "p", title: "t" }, "2026-12-04", 0)).buttons).toBeUndefined();
+  });
+});
