@@ -34,6 +34,9 @@ export const SAVE_AGAIN_AI_TEXT = "바뀐 칸이 보이지 않아 카드에 경�
 /** 저장한 단추를 알아보는 이름 — 이름과 자리. */
 const savedKey = (b: { label: string; place: string }) => `${b.label}\n${b.place}`;
 
+/** 이 실행에서 [아니요] 를 누른 뒤의 불러오기·되돌리기 단추 — 단추 이름으로 알린다(action cancel 인 [주문 취소] 등, 13h 고침 1회 #4). */
+const REFUSED_PRESS_TEXT = (label: string) => `사용자가 거절해 [${label}]을 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`;
+
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
 
@@ -651,7 +654,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         }
         if (found.kind === "never") throw new Error(`단추 「${found.label}」는 도우미가 누를 수 없습니다. 사용자에게 직접 누르라고 안내하세요.`);
         // [아니요] 뒤에는 화면을 다시 불러오거나 되돌리는 단추([조회]·[초기화])도 누르지 않는다 — 묻지도 않는다(13h H1).
-        if (refused && isLoadButton(found.label, found.startsNew, found.action)) throw new Error(REFUSED_LOAD_TEXT);
+        if (refused && isLoadButton(found.label, found.startsNew, found.action)) throw new Error(REFUSED_PRESS_TEXT(found.label));
         if (filling) {
           // 예약한 값을 먼저 넣는다 — 「논리명 입력 → [분해]」 를 코드 하나로 한다. 값 없이 저장되지 않는다.
           const flushed = await flushPending();

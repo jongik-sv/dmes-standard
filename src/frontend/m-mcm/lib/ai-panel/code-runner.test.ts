@@ -265,15 +265,16 @@ describe("runScreenCode", () => {
         await call("setCond", [{ a: "1" }]).catch((e: Error) => void errors.push(e.message));
         await call("press", ["조회"]).catch((e: Error) => void errors.push(e.message));
         await call("press", ["초기화"]).catch((e: Error) => void errors.push(e.message));
+        await call("press", ["주문 취소"]).catch((e: Error) => void errors.push(e.message));
         return "끝";
       },
-      { touched: true, confirm: false, buttons: [button("조회", "direct"), reset] },
+      { touched: true, confirm: false, buttons: [button("조회", "direct"), reset, { ...button("주문 취소", "confirm"), action: "cancel" }] },
     );
     await runScreenCode("x", h.deps);
     expect(h.deps.confirm).toHaveBeenCalledTimes(1);
     expect(h.session.pressButton).not.toHaveBeenCalled();
-    for (const e of errors.slice(1)) expect(e).toMatch(/사용자가 거절해 .+ 하지 않았습니다/);
-    expect(errors).toHaveLength(3);
+    // 단추는 조회 말이 아니라 그 단추를 누르지 않았다고 알린다(13h 고침 1회 #4).
+    expect(errors.slice(1).map((e) => e.split(".")[0])).toEqual(["사용자가 거절해 [조회]을 누르지 않았습니다", "사용자가 거절해 [초기화]을 누르지 않았습니다", "사용자가 거절해 [주문 취소]을 누르지 않았습니다"]);
   });
 
   it("edited_and_touched_one_card: 목록에 고친 칸도, 폼에 고친 값도 있으면 카드 하나에 둘 다 적는다(13h 고침 1회 #3)", async () => {
