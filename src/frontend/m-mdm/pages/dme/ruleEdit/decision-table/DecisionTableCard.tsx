@@ -467,7 +467,7 @@ export function DecisionTableCard(props: DecisionTableCardProps) {
         </div>
       ) : (
         <p data-testid="dt-derive-notice" style={{ margin: "0 0 var(--spacing-xs)", color: "var(--color-text-secondary)" }}>
-          산출 룰은 열 설정(TSK-08-03)에서 편집한다. 이 표는 읽기 전용이다.
+          산출 룰은 열 설정에서 편집한다. 이 표는 읽기 전용이다.
         </p>
       )}
 

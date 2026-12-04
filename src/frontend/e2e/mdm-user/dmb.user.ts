@@ -247,7 +247,7 @@ test.describe("dmb 레이아웃 사용자 여정", () => {
     await tid(page, "header-form-name").fill(HDR1);
     // 기존 EAI 코드를 넣어 보면 "기존 EAI" 안내로 바뀐다 — 저장하지 않고 내 코드로 바꾼다(공용 GLUE 오염 금지).
     await tid(page, "header-form-eai").fill("GLUE");
-    await expect(screen(page).getByText(/기존 EAI — 저장하면 이 헤더가 그 EAI 의 표준 헤더가 됩니다/)).toBeVisible();
+    await expect(screen(page).getByText(/기존 EAI — 확정해 적용되는 때부터 이 헤더가 그 EAI 의 표준 헤더가 됩니다/)).toBeVisible();
     await tid(page, "header-form-eai").fill(EAI1);
     await expect(screen(page).getByText(/새 EAI 로 만듭니다/)).toBeVisible();
     await tid(page, "header-form-eai-name").fill(`E2E EAI ${RUN}`);

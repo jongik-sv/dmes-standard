@@ -34,7 +34,7 @@ export function ChecksPanel({ checks, onFocus }: ChecksPanelProps) {
         ) : (
           <>
             <span>{summary}</span>
-            {rejects > 0 && <span className="rsf-checks-hint">거부를 모두 고쳐야 저장된다</span>}
+            {rejects > 0 && <span className="rsf-checks-hint">거부가 있으면 확정할 수 없다</span>}
           </>
         )}
       </p>
