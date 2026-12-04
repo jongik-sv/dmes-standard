@@ -280,6 +280,29 @@ describe("공통 입력 부품의 자동 입력 폼", () => {
       expect(s.touched()).toBe(true);
     });
 
+    it("ai_press_after_side_panel_click: 확인 카드 [계속] 처럼 화면 밖 옆 칸을 누른 뒤 AI 가 누른 단추의 값은 사람 손이 아니다(재검토 2)", async () => {
+      await act(async () => open(A));
+      const s = session();
+      const aside = document.createElement("aside");
+      aside.className = "portal-shell__side-panel";
+      const go = document.createElement("button");
+      aside.appendChild(go);
+      document.body.appendChild(aside);
+      try {
+        hand(go);
+        const unmark = markPress("역할그룹등록");
+        try {
+          await act(async () => open({ ...A, name: "나" }));
+        } finally {
+          unmark();
+        }
+        expect(s.touched()).toBe(true);
+        expect(handOf("t9")).toBe(false);
+      } finally {
+        aside.remove();
+      }
+    });
+
     it("ai_only_mark_clean: aiOnly 로 부르면 AI 가 넣기만 한 폼은 깨끗해지고, 사람이 손으로 고친 폼은 그대로 고친 것이다(최종 검토 2 G9 좁힘)", async () => {
       await act(async () => open(A));
       const s = session();
