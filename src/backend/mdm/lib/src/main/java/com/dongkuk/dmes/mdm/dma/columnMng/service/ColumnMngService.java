@@ -263,6 +263,9 @@ public class ColumnMngService {
         detail.put("refKind", column.getRefKind());
         detail.put("refTarget", column.getRefTarget());
         detail.put("refCateId", column.getRefCateId());
+        // 확정 대기(D-168) — 코드 컬럼이 가리키는 마루 코드에 RELEASED 버전이 아직 없다. 읽을 때 판정해 확정되면 저절로 풀린다
+        detail.put("refCodePending", MasterCodeRefCheck.KIND.equals(column.getRefKind()) && column.getRefTarget() != null
+                && !codeRef.pendingCodes(List.of(column.getRefTarget())).isEmpty());
         detail.put("usageNote", ColumnDescriptionSanitizer.normalize(column.getUsageNote()));
 
         List<Map<String, Object>> systems = new ArrayList<>();
@@ -582,10 +585,12 @@ public class ColumnMngService {
             if (refTarget == null) {
                 throw invalid("참조 대상(마루 코드)은 참조 종류가 CODE 일 때 필수입니다");
             }
-            switch (codeRef.check(refTarget, trimToNull(req.getRefCateId()))) {
-                case INVALID_CODE -> throw invalid("마루 코드 '" + refTarget + "' 가 없거나 RELEASED 버전이 없습니다");
+            // 확정 대기(DRAFT 만 있는 코드, D-168)는 BASE 로만 연결된다 — 메타 피드·레이아웃·ERD 확정은 코드가 확정된 뒤에 내보낸다
+            switch (codeRef.checkForColumn(refTarget, trimToNull(req.getRefCateId()))) {
+                case INVALID_CODE -> throw invalid("마루 코드 '" + refTarget + "' 가 없거나 확정·작성 중인 버전이 없습니다");
                 case INVALID_CATEGORY -> throw invalid("카테고리 '" + trimToNull(req.getRefCateId())
-                        + "' 는 마루 코드 '" + refTarget + "' 의 RELEASED 버전에서 유효하지 않습니다");
+                        + "' 는 마루 코드 '" + refTarget + "' 의 RELEASED 버전에서 유효하지 않습니다"
+                        + " (확정 대기 코드는 BASE 로만 연결합니다)");
                 default -> { }
             }
         }

@@ -359,9 +359,29 @@ public class CodeEditService {
     public CodeEditView deleteDraft(CodeDraftRequest request) {
         stewardGuard.requireSteward(); // I12 — 공통 서비스는 삭제에 역할을 보지 않는다
         VersionRef ref = draftRef(request);
+        requireNotLastPendingRef(ref);
         versionState.deleteDraft(ref, rowVersion(request), currentUser.userId()); // 미적용 2개여도 허용(I6)
         log.info("[codeEdit] delete — {}", ref);
         return buildView(ref.objectId());
+    }
+
+    /**
+     * 확정 대기 코드(D-168)의 마지막 DRAFT 는 컬럼이 가리키고 있으면 지우지 않는다 — 지우면 RELEASED·DRAFT 가 모두 없어 컬럼이 가리킬 버전이
+     * 사라진다. RELEASED 버전이 있거나 다른 DRAFT 가 남으면 막지 않는다. 룰 변수는 RELEASED 코드만 가리키므로(D-162) 보지 않는다.
+     */
+    private void requireNotLastPendingRef(VersionRef ref) {
+        List<VerRow> versions = ledger.versions(ref.objectId());
+        boolean othersLeft = versions.stream().anyMatch(v -> v.ver().compareTo(ref.ver()) != 0
+                && (VersionStatus.RELEASED.name().equals(v.status()) || VersionStatus.DRAFT.name().equals(v.status())));
+        if (othersLeft) {
+            return;
+        }
+        List<String> cols = removal.referencingColumns(ref.objectId()).stream().map(r -> String.valueOf(r[1])).toList();
+        if (!cols.isEmpty()) {
+            throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED,
+                    "확정 대기 코드를 컬럼이 가리키고 있어 마지막 작성 중 버전을 지울 수 없습니다(컬럼 " + summarize(cols)
+                            + ") — 컬럼의 코드 연결을 먼저 바꾸세요", List.of());
+        }
     }
 
     public CodeEditView acquire(CodeDraftRequest request) {

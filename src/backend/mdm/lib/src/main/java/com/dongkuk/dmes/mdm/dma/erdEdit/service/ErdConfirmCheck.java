@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.erdEdit.service;
 
+import com.dongkuk.dmes.mdm.common.mastercode.PendingCodeColumns;
 import com.dongkuk.dmes.mdm.common.support.MdmErrors;
 import com.dongkuk.dmes.mdm.contract.common.MdmCheckIssue;
 import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
@@ -35,10 +36,12 @@ public class ErdConfirmCheck implements VersionConfirmCheckSpi {
 
     private final ErdModelStore store;
     private final ErdDictionaryLoader dictionaries;
+    private final PendingCodeColumns pendingCodes;
 
-    public ErdConfirmCheck(ErdModelStore store, ErdDictionaryLoader dictionaries) {
+    public ErdConfirmCheck(ErdModelStore store, ErdDictionaryLoader dictionaries, PendingCodeColumns pendingCodes) {
         this.store = store;
         this.dictionaries = dictionaries;
+        this.pendingCodes = pendingCodes;
     }
 
     @Override
@@ -88,7 +91,15 @@ public class ErdConfirmCheck implements VersionConfirmCheckSpi {
         // D19 + 판정 R8-1: RELEASED 가 없으면(가져온 모델의 첫 버전) 비교 기준이 없어 모든 컬럼이 "추가" 로 잡힌다. 옛 위반이 첫 확정을
         // 막지 않도록 이때는 표준 위반을 전부 경고로만 알린다. 막는 규칙은 두 번째 버전부터 적용한다.
         boolean firstVersion = diff.base() == null;
-        return classify(now, ErdStandardJudge.judge(now, dictionaries.load()), changed, firstVersion);
+        ConfirmCheckResult result = classify(now, ErdStandardJudge.judge(now, dictionaries.load()), changed, firstVersion);
+        // D-168 — 확정 대기 마루 코드를 가리키는 사전 컬럼은 DDL 로 굳히지 않는다. 첫 버전이어도 막는다(코드를 확정하면 풀린다)
+        List<MdmCheckIssue> pending = pendingCodes.issues(now.columns.values().stream().map(c -> c.phys).toList());
+        if (pending.isEmpty()) {
+            return result;
+        }
+        List<MdmCheckIssue> errors = new ArrayList<>(result.errors());
+        errors.addAll(pending);
+        return new ConfirmCheckResult(errors, result.warnings());
     }
 
     /**

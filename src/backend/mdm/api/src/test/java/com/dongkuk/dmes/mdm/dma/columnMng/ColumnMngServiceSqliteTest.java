@@ -338,7 +338,7 @@ class ColumnMngServiceSqliteTest extends AbstractMdmSharedDbTest {
             r.setDomainId(null);
             r.setRefKind("CODE");
         };
-        assertInvalid(code.andThen(r -> r.setRefTarget("NO_SUCH_CD")), "가 없거나 RELEASED 버전이 없습니다");
+        assertInvalid(code.andThen(r -> r.setRefTarget("NO_SUCH_CD")), "가 없거나 확정·작성 중인 버전이 없습니다");
         assertInvalid(code.andThen(r -> {
             r.setRefTarget("PROC_CD");
             r.setRefCateId("DRAFT_ONLY");
@@ -350,6 +350,34 @@ class ColumnMngServiceSqliteTest extends AbstractMdmSharedDbTest {
         ok.setRefCateId("COATING");
         Long columnId = save(ok, List.of(), List.of());
         assertEquals("PROC_CD", jdbc.queryForObject("SELECT REF_TARGET FROM TB_MDM_COLUMN WHERE COLUMN_ID = ?", String.class, columnId));
+    }
+
+    @Test
+    void 확정_대기_코드는_BASE_로만_연결하고_상세에_확정_대기를_싣는다() {
+        // D-168 — 컬럼 화면 팝업으로 막 만든 코드(v1.000 DRAFT + BASE, RELEASED 없음)
+        MasterCodeFixtures codes = new MasterCodeFixtures(jdbc);
+        codes.clear();
+        codes.seedCode("NEW_GRD", "새 등급", "MDM", 0);
+        codes.seedVersion("NEW_GRD", "1.000", "DRAFT", "kim", null, null, 0);
+        codes.seedCate("NEW_GRD", "BASE", "1.000", MasterCodeFixtures.OPEN, "전체", "REGEX", ".*", "CODE");
+        jdbc.update("UPDATE TB_MDM_CODE SET STATUS = 'CREATED', CODE_LEN = 1 WHERE MARU_CODE_ID = 'NEW_GRD'");
+        Consumer<ColumnMngSaveRequest> code = r -> {
+            r.setDomainId(null);
+            r.setRefKind("CODE");
+            r.setRefTarget("NEW_GRD");
+        };
+        assertInvalid(code.andThen(r -> r.setRefCateId("OTHER")), "확정 대기 코드는 BASE 로만 연결합니다");
+
+        ColumnMngSaveRequest ok = valid();
+        code.accept(ok);
+        Long columnId = save(ok, List.of(), List.of());
+        Map<String, Object> column = map(service.view(view(columnId)).get("column"));
+        assertEquals(Boolean.TRUE, column.get("refCodePending"));
+        assertEquals(1, ((Number) column.get("length")).intValue(), "길이 = 마루 코드 CODE_LEN");
+
+        jdbc.update("UPDATE TB_MDM_CODE_VER SET STATUS = 'RELEASED', APPLY_FROM = ?, APPLY_TO = ? WHERE MARU_CODE_ID = 'NEW_GRD'",
+                java.sql.Timestamp.valueOf("2024-01-01 00:00:00"), java.sql.Timestamp.valueOf(MasterCodeFixtures.OPEN_END));
+        assertEquals(Boolean.FALSE, map(service.view(view(columnId)).get("column")).get("refCodePending"), "확정되면 저절로 풀린다");
     }
 
     @Test
