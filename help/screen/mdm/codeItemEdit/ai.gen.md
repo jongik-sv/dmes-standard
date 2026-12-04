@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ee6e0aff81ed115a389d7a7f3dc5465a2e9faa2a7ce1769048e38ef2f4495cd6 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=703f5e8960893b3be4d0eec497380adb6d6a10ffd1d16a8219408b49636dddd7 -->
 # 코드 편집 (mdm:dmc/codeItemEdit)
 하는 일: 마루 코드 한 버전의 코드값과 카테고리를 편집합니다
 아닌 때: 마루 코드를 새로 등록, 새 버전, 선점 → 마루 코드(codeMng) / 코드 버전 확정 → 버전 확정(codeConfirm) / 마루 데이터의 항목 값 고치기 → 항목 편집(dataItemMng)

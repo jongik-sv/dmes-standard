@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ce0f9a4428c0929838c8575260ac0ec17f87a53946422c64d5d7e6a209e48614 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=35902a3c30fc7a8be7bb5f207231e05b6206536ff06bde9f39e697483981fc1f -->
 # 항목 편집 (mdm:dmd/dataItemMng)
 하는 일: 마루 데이터의 항목을 찾고 추가하고 고치며 카테고리를 관리합니다
 아닌 때: 마루 데이터 등록, 키 패턴과 추가 컬럼 라벨 고치기, 폐기 → 마루 데이터(dataMng) / 마루 코드의 코드 값 고치기 → 코드 편집(codeItemEdit)
@@ -20,4 +20,4 @@
 - 카테고리 닫기와 다시 열기 → dataItemMng#카테고리-닫기와-다시-열기
 - 자주 나는 문제 → dataItemMng#자주-나는-문제
 다음 화면: 마루 데이터(dataMng)
-낱말: 키 = 항목을 구별하는 값. 등록한 뒤에는 바꿀 수 없음
+낱말: 약칭 = 짧은 이름. 대체명·ALTER_NAME 이라고도 함
