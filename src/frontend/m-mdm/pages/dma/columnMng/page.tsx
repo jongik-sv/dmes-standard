@@ -109,12 +109,16 @@ export default function ColumnMngPage() {
 
   // ── 목록 ──────────────────────────────────────────────────────────────
   // [조회] 는 첫 조회 상한(R1)을 걸고, [전체 보기] 는 상한 없이 받는다. 저장 뒤 재조회는 지금 모드를 따른다.
+  /** 가장 최근에 받은 목록 — 같은 호출 안에서 loadList 직후 이름을 찾을 때 state(옛 값)가 아니라 이것을 읽는다. */
+  const listRef = useRef<ColumnListRow[]>(list);
+  listRef.current = list;
   const loadList = useCallback(
     (kw: string, domainKeyword: string, all = false) =>
       run("list", async () => {
         setListLoading(true);
         try {
           const result = await searchColumns(kw, domainKeyword, all ? undefined : FIRST_SEARCH_LIMIT);
+          listRef.current = result.list ?? [];
           setList(result.list ?? []);
           setListTotal(result.truncated ? (result.totalCount ?? null) : null);
           setShowAll(all);
@@ -165,7 +169,7 @@ export default function ColumnMngPage() {
         const result = await viewColumn(columnId);
         const c = result.column;
         setSelectedColumnId(c.columnId);
-        const listed = list.find((r) => r.columnId === c.columnId);
+        const listed = listRef.current.find((r) => r.columnId === c.columnId);
         detailRef.current?.load({
           domainLabel:
             c.domainId == null
@@ -205,7 +209,7 @@ export default function ColumnMngPage() {
         fail(e);
       }
       }),
-    [fail, list, run, setSelectedColumnId],
+    [fail, run, setSelectedColumnId],
   );
 
   // 분리 창이 이어받은 선택 컬럼이 있으면 마운트 직후 한 번 상세를 서버에서 다시 읽는다(상세는 컬럼 ID 로 읽는다). 목록 도착을 기다리지 않는다 —
