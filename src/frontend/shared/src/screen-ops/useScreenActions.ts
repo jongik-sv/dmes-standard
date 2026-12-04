@@ -2,27 +2,32 @@
 
 import { useEffect, useId, useRef } from "react";
 import { useTabPage } from "../portal-shell/tab-page-context";
-import { isVisible } from "./auto-form";
+import { isVisible, placeTitle } from "./auto-form";
+import { buttonKind, isNewButtonLabel, type AiPress } from "./button-kind";
 import { useScreenFillOff } from "./ScreenFillOff";
 import { screenOpsStore } from "./store";
 import type { ScreenAction } from "./types";
 
-/** 새로 쓰기를 시작하는 단추 이름인가 — 「신규」「추가」「행추가」「새 …」「… 추가」「… 등록」. 「등록」은 저장일 수 있어 같은 자리에 「저장」이 따로 있을 때만 친다. 「새 버전」은 누르면 바로 만들어져 뺀다. */
-export function isNewButtonLabel(label: string, siblings: readonly string[] = []): boolean {
-  const t = label.replace(/\s+/g, " ").replace(/^\+ ?/, "").trim();
-  if (t === "등록") return siblings.some((s) => s.trim() === "저장");
-  return !/버전/.test(t) && /^(신규|새 .+|.*추가|.+ (등록|추가))$/.test(t);
-}
+export { isNewButtonLabel } from "./button-kind";
 
 export interface ScreenActionButton {
+  /** 단추를 가리키는 값. 없으면 순번. 단추가 그려져 있는 동안 같아야 한다. */
+  id?: string;
+  /** 화면에 보이는 단추 글. 비면 목록에서 뺀다. */
   label: string;
   disabled?: boolean;
-  /** 새로 쓰기를 시작하는 단추인가. 없으면 이름으로 정한다. */
+  /** 새로 쓰기를 시작하는 단추인가. 없으면 이름으로 정한다. false 면 aiPress 가 없을 때 확인 뒤 누른다. */
   startsNew?: boolean;
+  /** 권한 액션 코드(search·save 등). 단추 종류를 정할 때 쓴다. */
+  action?: string;
+  /** AI 가 누르는 방식을 화면이 정한다. 없으면 이름으로 정한다. */
+  aiPress?: AiPress;
+  /** 이 단추의 요소. 없으면 등록한 상자를 단추로 본다. */
+  el?: () => HTMLElement | null;
   onClick: () => void;
 }
 
-/** 화면 머리·목록 머리의 단추 가운데 새로 쓰기를 시작하는 것을 등록소에 올린다. 렌더를 일으키지 않는다. */
+/** 단추를 등록소에 올린다. 렌더를 일으키지 않는다. 이름·자리·막힘은 목록을 부를 때 읽는다. */
 export function useScreenActions(el: () => HTMLElement | null, buttons: readonly ScreenActionButton[]): void {
   const { tabId, pageId } = useTabPage();
   const off = useScreenFillOff();
@@ -32,14 +37,39 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
   ref.current = { el, buttons };
   useEffect(() => {
     if (!key) return undefined;
+    const keyOf = (b: ScreenActionButton, i: number) => b.id ?? String(i);
+    const nodeOf = (b: ScreenActionButton) => (b.el ? b.el() : ref.current.el());
     return screenOpsStore.registerAction(key, owner, {
       list() {
         const box = ref.current.el();
         if (!box || !isVisible(box)) return [];
-        const labels = ref.current.buttons.map((b) => b.label);
-        return ref.current.buttons
-          .filter((b) => b.startsNew ?? isNewButtonLabel(b.label, labels))
-          .map((b): ScreenAction => ({ label: b.label, disabled: !!b.disabled, run: () => b.onClick() }));
+        const all = ref.current.buttons;
+        const labels = all.map((b) => b.label);
+        return all.flatMap((b, i): ScreenAction[] => {
+          const label = b.label.replace(/\s+/g, " ").trim();
+          const node = nodeOf(b);
+          if (!label || !node || !isVisible(node)) return [];
+          const kind = buttonKind(label, { action: b.action, aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined), siblings: labels });
+          if (kind === "never") return [];
+          const row = node.closest(".ag-row")?.getAttribute("row-id") ?? undefined;
+          const at = keyOf(b, i);
+          // 누를 때는 지금 그려진 단추의 처리기를 부른다 — 확인을 기다리는 동안 화면이 다시 그려져도 옛 값을 쓰지 않는다.
+          const latest = () => ref.current.buttons.find((x, j) => keyOf(x, j) === at) ?? b;
+          return [
+            {
+              id: `${owner}:${at}`,
+              label,
+              place: placeTitle(node),
+              kind,
+              // 행 안 단추는 행마다 같은 이름이라 새로 쓰기 단추로 치지 않는다.
+              startsNew: row === undefined && (b.startsNew ?? isNewButtonLabel(label, labels)),
+              ...(row === undefined ? {} : { row }),
+              disabled: !!b.disabled || (node instanceof HTMLButtonElement && node.disabled),
+              el: () => nodeOf(latest()),
+              run: () => latest().onClick(),
+            },
+          ];
+        });
       },
     });
   }, [key, owner]);

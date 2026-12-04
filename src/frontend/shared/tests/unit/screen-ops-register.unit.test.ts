@@ -1,17 +1,19 @@
 /** @vitest-environment happy-dom */
 
 // SearchArea·AgDataGrid·GridLimitNotice 가 화면 조작 등록소(screen-ops)에 스스로 올라오는지.
-import { act, createElement, useState, type ReactNode } from "react";
+import { act, createElement, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MantineProvider } from "@mantine/core";
+import { Button } from "../../src/components/form/Button";
 import { AgDataGrid } from "../../src/components/grid/AgDataGrid";
 import { GridLimitNotice } from "../../src/components/grid/GridLimitNotice";
 import { GridPanel } from "../../src/components/grid/GridPanel";
-import { SearchArea, SearchField } from "../../src/layout";
+import { PageLayout, SearchArea, SearchField } from "../../src/layout";
 import { subscribeSearch } from "../../src/layout/search-history-bus";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { ScreenFillOff, createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { useScreenActions } from "../../src/screen-ops/useScreenActions";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -313,5 +315,107 @@ describe("GridLimitNotice", () => {
     expect(screenOpsStore.get("t1")?.limited).toBe(true);
     await render(notice(10));
     expect(screenOpsStore.get("t1")).toBeNull();
+  });
+});
+
+describe("단추 등록", () => {
+  const h = createElement;
+  const buttons = () => session().describe()?.buttons ?? [];
+  const brief = () => buttons().map((b) => [b.label, b.place, b.kind, b.disabled, b.row]);
+
+  it("page_header_lists_all_buttons — 머리 단추를 모두 올리고 새로 쓰기는 newButtons 에만", async () => {
+    const noop = () => {};
+    await render(
+      h(PageLayout, {
+        title: "시험",
+        buttons: [
+          { id: "s", label: "조회", action: "search", onClick: noop },
+          { id: "n", label: "신규", action: "save", onClick: noop },
+          { id: "v", label: "저장", action: "save", onClick: noop },
+          { id: "x", label: "닫기", type: "close", onClick: noop },
+          { id: "b", label: "배치 실행", action: "execute", aiPress: "never", onClick: noop },
+        ],
+      } as never, null),
+    );
+    expect(brief()).toEqual([
+      ["조회", "", "direct", false, undefined],
+      ["신규", "", "direct", false, undefined],
+      ["저장", "", "confirm", false, undefined],
+    ]);
+    expect(session().describe()?.newButtons).toEqual(["신규"]);
+    const ids = buttons().map((b) => b.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(buttons().map((b) => b.id)).toEqual(ids);
+  });
+
+  it("shared_button_registers_with_place — 공통 단추는 놓인 자리 제목과 함께 오르고 누르면 클릭이 간다", async () => {
+    const clicked = vi.fn();
+    await render(h(GridPanel, { title: "분해 결과" } as never, h(Button, { onClick: (e: { stopPropagation(): void }) => (e.stopPropagation(), clicked()) }, "분해")));
+    expect(buttons()).toEqual([expect.objectContaining({ label: "분해", place: "분해 결과", kind: "direct", disabled: false })]);
+    const action = screenOpsStore.get("t1")?.actions?.[0];
+    expect(action?.el()?.tagName).toBe("BUTTON");
+    await act(async () => action?.run());
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it("row_button_carries_row_id — 그리드 행 안 단추는 행 키를 싣고 화면 글을 그대로 이름으로 쓴다", async () => {
+    await render(h("div", { className: "ag-row", "row-id": "T1" }, h(Button, null, "*** 용어 등록")));
+    expect(brief()).toEqual([["*** 용어 등록", "", "direct", false, "T1"]]);
+    expect(session().describe()?.newButtons).toEqual([]);
+  });
+
+  it("icon_button_without_label_skipped — 글도 ariaLabel 도 없는 단추는 빼고, 막힌 단추는 막힘으로 낸다", async () => {
+    await render(
+      h(
+        "div",
+        null,
+        h(Button, null, h("svg")),
+        h(Button, { ariaLabel: "새로고침" }, h("svg")),
+        h(Button, { disabled: true }, "저장"),
+      ),
+    );
+    expect(brief()).toEqual([
+      ["새로고침", "", "direct", false, undefined],
+      ["저장", "", "confirm", true, undefined],
+    ]);
+  });
+
+  it("never_button_hidden — aiPress never 와 숨은 단추는 목록에 없다", async () => {
+    await render(
+      h(
+        "div",
+        null,
+        h(Button, { aiPress: "never" }, "비밀번호 초기화"),
+        h("div", { style: { display: "none" } }, h(Button, null, "숨은 단추")),
+        h(Button, { aiPress: "direct" }, "동의어로 확정"),
+      ),
+    );
+    expect(brief()).toEqual([["동의어로 확정", "", "direct", false, undefined]]);
+  });
+
+  it("fill_off_button_skipped — ScreenFillOff 안 단추는 올리지 않는다", async () => {
+    await render(h(ScreenFillOff, null, h(Button, null, "분해")));
+    expect(screenOpsStore.get("t1")).toBeNull();
+  });
+
+  it("header_button_not_duplicated — 머리 감싸개 안 공통 단추는 한 번만, 머리 옆 칸의 공통 단추는 따로 오른다", async () => {
+    function Header() {
+      const ref = useRef<HTMLDivElement>(null);
+      useScreenActions(() => ref.current, [{ id: "save", label: "저장", el: () => ref.current?.querySelector("button") ?? null, onClick: () => {} }]);
+      return h("div", { ref, "data-screen-actions": "" }, h(Button, null, "저장"));
+    }
+    await render(
+      h(
+        "div",
+        null,
+        h(Header),
+        h(GridPanel, { title: "목록", buttons: [{ id: "add", label: "행추가", onClick: () => {} }], headerExtra: h(Button, null, "펼치기") } as never),
+      ),
+    );
+    expect(buttons().map((b) => [b.label, b.place])).toEqual([
+      ["저장", ""],
+      ["행추가", "목록"],
+      ["펼치기", "목록"],
+    ]);
   });
 });

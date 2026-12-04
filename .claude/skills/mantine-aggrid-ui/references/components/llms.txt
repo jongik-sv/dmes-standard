@@ -19,7 +19,7 @@
 
 ## 입력 (`@dk-oasis/shared/form`)
 
-- [Button](button.md): 팝업 footer, 상세 폼 안, 패널 머리처럼 PageLayout 상단 버튼이 아닌 자리에서 동작을 실행하는 버튼이 필요할 때 쓴다.
+- [Button](button.md): 팝업 footer, 상세 폼 안, 패널 머리처럼 PageLayout 상단 버튼이 아닌 자리에서 동작을 실행하는 버튼이 필요할 때 쓴다. AI 도우미 목록에 스스로 오르고 `aiPress` 로 누르는 방식을 덮어쓴다.
 - [Input](input.md): 한 줄 텍스트나 숫자를 입력받거나 읽기전용 값을 보여 줄 때 쓴다.
 - [Select](select.md): 정해진 선택지 중 하나를 드롭다운으로 고를 때 쓴다.
 - [ComboBox](combo-box.md): 선택지가 많거나 검색해서 고르고 싶을 때, 또는 목록에 없는 값을 새로 만들 수 있게 할 때 쓴다.
@@ -71,7 +71,7 @@
 ## 도우미 — 채팅창·화면 조작·격리 실행 (`chat-panel`, `screen-ops`, `code-sandbox`)
 
 - [ChatPanel](chat-panel.md): 도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각 선택)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
-- [화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)](screen-ops.md): 업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓴다.
+- [화면 조작 등록소 (screen-ops · ScreenFillOff · useScreenLimited · useFormScreenOps · useScreenControl · createScreenSession)](screen-ops.md): 업무 화면의 조회 조건·그리드·입력 폼을 밖에서 읽고 조작하는 통로다. 공통 부품이 포털 탭 안에서 스스로 올라오므로 **화면은 아무것도 적지 않는다**. 공통 부품으로 만든 화면이면 AI 도우미가 바로 조회하고, 폼을 채우고, 그리드 설정 메뉴를 쓰고, 화면 단추 목록(머리 단추·공통 `Button`, `aiPress`)을 읽는다.
 - [code-sandbox (runInSandbox)](code-sandbox.md): 믿지 않는 JavaScript 를 격리된 자리에서 실행한다(`runInSandbox`). 코드는 `sandbox="allow-scripts"` iframe 안 blob Worker 에서 돌고, 밖으로는 허용한 이름의 함수만 부른다.
 
 ## 위젯 도크·떠 있는 창·탭 분리 창·분리 상태 이어받기 (`@dk-oasis/shared/portal-shell`)

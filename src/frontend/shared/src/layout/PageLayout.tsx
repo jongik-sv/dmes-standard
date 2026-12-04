@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { Button, Group, Title } from "@mantine/core";
 import "./page-layout.css";
 import { canDoButton, useUserButtonRbac } from "../portal-shell/use-user-button-rbac";
+import type { AiPress } from "../screen-ops/button-kind";
 import { useScreenActions } from "../screen-ops/useScreenActions";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import { emitSearch, emitSearchReset } from "./search-history-bus";
@@ -61,6 +62,8 @@ export interface PageButton {
   resetsSearch?: boolean;
   /** AI 도우미가 누를 수 있는 「새로 쓰기」 단추인가. 생략하면 이름(신규·추가·… 등록)으로 정한다. 누르면 바로 저장되는 단추는 false 로 둔다. */
   startsNew?: boolean;
+  /** AI 도우미가 이 단추를 누르는 방식. 생략하면 이름·action 으로 정한다(조회는 바로, 모르는 이름은 확인 뒤). "never" 면 AI 목록에서 뺀다. */
+  aiPress?: AiPress;
 }
 
 export interface PageLayoutProps {
@@ -148,7 +151,22 @@ export function PageLayout({
     [buttons, objId, rbacState, contextPageId]
   );
 
-  useScreenActions(() => containerRef.current, effectiveButtons);
+  // 머리에 그리는 단추(닫기 종류 제외)를 모두 올린다. 단추 요소는 머리 단추 묶음에서 같은 순번으로 찾는다.
+  const headerButtonsRef = useRef<HTMLDivElement>(null);
+  const shownButtons = effectiveButtons.filter((btn) => btn.type !== "close");
+  useScreenActions(
+    () => containerRef.current,
+    shownButtons.map((btn, i) => ({
+      id: btn.id,
+      label: btn.label,
+      disabled: btn.disabled,
+      startsNew: btn.startsNew,
+      action: btn.action,
+      aiPress: btn.aiPress,
+      el: () => (headerButtonsRef.current?.children[i] as HTMLElement | undefined) ?? null,
+      onClick: btn.onClick,
+    })),
+  );
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -171,22 +189,21 @@ export function PageLayout({
         <Title order={2} className="page-layout__title">
           {title}
         </Title>
-        <div className="page-layout__header-buttons">
-          {effectiveButtons
-            .filter((btn) => btn.type !== "close")
-            .map((btn) => (
-              <Button
-                key={btn.id}
-                className={`page-button page-button--${btn.type || "light"}`}
-                variant={BUTTON_VARIANT_BY_TYPE[btn.type || "light"]}
-                color={BUTTON_COLOR_BY_TYPE[btn.type || "light"]}
-                onClick={btn.onClick}
-                disabled={btn.disabled}
-                title={btn.action && btn.disabled && !btn.hasAccess ? "권한이 없습니다" : undefined}
-              >
-                {btn.label}
-              </Button>
-            ))}
+        {/* data-screen-actions — 이 안의 단추는 여기서 올리므로 공통 Button 이 따로 올리지 않는다. */}
+        <div ref={headerButtonsRef} className="page-layout__header-buttons" data-screen-actions="">
+          {shownButtons.map((btn) => (
+            <Button
+              key={btn.id}
+              className={`page-button page-button--${btn.type || "light"}`}
+              variant={BUTTON_VARIANT_BY_TYPE[btn.type || "light"]}
+              color={BUTTON_COLOR_BY_TYPE[btn.type || "light"]}
+              onClick={btn.onClick}
+              disabled={btn.disabled}
+              title={btn.action && btn.disabled && !btn.hasAccess ? "권한이 없습니다" : undefined}
+            >
+              {btn.label}
+            </Button>
+          ))}
         </div>
       </Group>
 

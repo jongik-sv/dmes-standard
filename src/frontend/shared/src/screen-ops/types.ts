@@ -1,5 +1,7 @@
 /** 화면 조작 등록소의 모양 — 조회 조건 영역과 그리드가 자기를 올리고, 도우미(AI 채팅창 등)가 읽고 부른다. */
 
+import type { AiPress } from "./button-kind";
+
 export interface ScreenOption {
   value: string;
   label: string;
@@ -116,10 +118,22 @@ export interface ScreenSearchMenu {
   run(command: string): ScreenArrangeResult;
 }
 
-/** 화면 머리·목록 머리의 [신규]·[추가] 단추 — 새로 쓰기를 시작할 뿐 저장하지 않는 것만 올린다. */
+/** 화면의 단추 — 화면 머리·목록 머리 단추와 공통 Button. 숨은 단추와 aiPress 「never」 단추는 오르지 않는다. */
 export interface ScreenAction {
+  /** 탭 안에서 겹치지 않는 이름. 단추가 그려져 있는 동안 바뀌지 않는다. */
+  id: string;
+  /** 화면에 보이는 단추 글. */
   label: string;
+  /** 놓인 자리의 제목(대화 상자·GridPanel·ContentPanel). 없으면 "". */
+  place: string;
+  kind: AiPress;
+  /** 새로 쓰기를 시작할 뿐 저장하지 않는 단추인가([신규]·[추가]). */
+  startsNew: boolean;
+  /** 그리드 행 안의 단추면 그 행의 키(ag-row 의 row-id). */
+  row?: string;
   disabled: boolean;
+  el(): HTMLElement | null;
+  /** 사람이 누른 것과 같다. */
   run(): void;
 }
 
@@ -148,7 +162,7 @@ export interface ScreenEntry {
   searches: readonly ScreenSearchHandle[];
   /** 탭 안에서 겹치지 않는 이름 → 그리드. */
   grids: ReadonlyMap<string, ScreenGridHandle>;
-  /** 새로 쓰기를 시작하는 단추. */
+  /** 지금 보이는 단추. */
   actions?: readonly ScreenAction[];
   /** 화면이 일부만 조회했는가. */
   limited: boolean;
@@ -185,6 +199,16 @@ export interface ScreenFormDescription {
   fields: (Omit<ScreenColumn, "type"> & { value: string; type: string })[];
 }
 
+/** 화면 설명에 싣는 단추. */
+export interface ScreenButtonDescription {
+  id: string;
+  label: string;
+  place: string;
+  kind: "direct" | "confirm";
+  disabled: boolean;
+  row?: string;
+}
+
 export interface ScreenDescription {
   conditions: ScreenField[];
   canSearch: boolean;
@@ -195,5 +219,7 @@ export interface ScreenDescription {
   searchMenu: string[];
   /** 누를 수 있는 [신규]·[추가] 단추 이름. */
   newButtons: string[];
+  /** 지금 보이는 단추(막힌 것 포함). */
+  buttons: ScreenButtonDescription[];
   limited: boolean;
 }

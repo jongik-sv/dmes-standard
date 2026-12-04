@@ -17,6 +17,7 @@ import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode
 import type { GridColumn } from "./grid-types";
 import type { GridHelpConfig } from "./GridHelpButton";
 import { GridHeaderBar } from "./GridHeaderBar";
+import type { AiPress } from "../../screen-ops/button-kind";
 import { useScreenActions } from "../../screen-ops/useScreenActions";
 import { sameValue } from "./grid-node-equal";
 import { GridPanelContext, type GridPanelGridControls, type GridPanelRegistry } from "./grid-panel-context";
@@ -29,6 +30,8 @@ export interface GridButton {
   disabled?: boolean;
   /** AI 도우미가 누를 수 있는 「새로 쓰기」 단추인가. 생략하면 이름(신규·추가·… 등록)으로 정한다. 누르면 바로 저장되는 단추는 false 로 둔다. */
   startsNew?: boolean;
+  /** AI 도우미가 이 단추를 누르는 방식. 생략하면 이름으로 정한다(행추가는 바로, 모르는 이름은 확인 뒤). "never" 면 AI 목록에서 뺀다. */
+  aiPress?: AiPress;
 }
 
 export interface GridPanelProps {
@@ -302,12 +305,16 @@ function GridPanelComponent({
   allButtons.push(...buttons);
 
   const panelRef = useRef<HTMLDivElement>(null);
+  // 머리 단추를 모두 올린다. 단추 요소는 이 패널 머리의 단추 묶음에서 같은 순번으로 찾는다(안에 든 다른 패널의 단추가 아니다).
   useScreenActions(
     () => panelRef.current,
-    allButtons.map((btn) => ({
+    allButtons.map((btn, i) => ({
+      id: btn.id,
       label: btn.label,
       disabled: btn.disabled || loading || !isButtonAllowed(btn.id) || !btn.onClick,
       startsNew: btn.startsNew,
+      aiPress: btn.aiPress,
+      el: () => (panelRef.current?.querySelector(":scope > .grid-panel-header .grid-panel-buttons")?.children[i] as HTMLElement | undefined) ?? null,
       onClick: () => btn.onClick?.(),
     })),
   );
@@ -323,7 +330,8 @@ function GridPanelComponent({
     const shapes = JSON.parse(buttonsSignature) as Array<[string | null, string, string, boolean]>;
     if (shapes.length === 0) return null;
     return (
-      <div className="grid-panel-buttons">
+      // data-screen-actions — 이 안의 단추는 위에서 올리므로 공통 Button 이 따로 올리지 않는다.
+      <div className="grid-panel-buttons" data-screen-actions="">
         {shapes.map(([id, label, btnClass, disabled], index) => (
           <button
             key={id || index}

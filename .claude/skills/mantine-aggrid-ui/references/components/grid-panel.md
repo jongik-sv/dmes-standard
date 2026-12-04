@@ -94,7 +94,8 @@ const confirmDeleteRow = () =>
 
 ### 추가 버튼·도움말·머리 노드
 
-- `buttons`: 내장 버튼 뒤에 붙는 일반 버튼 배열(`GridButton`: `id`, `label`, `onClick`, `className`, `disabled`, `startsNew` — AI 도우미의 새로 쓰기 단추 판정, [screen-ops](screen-ops.md)).
+- `buttons`: 내장 버튼 뒤에 붙는 일반 버튼 배열(`GridButton`: `id`, `label`, `onClick`, `className`, `disabled`, `startsNew` — AI 도우미의 새로 쓰기 단추 판정, `aiPress` — AI 도우미가 누르는 방식, `never` 면 AI 목록에서 뺀다. [screen-ops](screen-ops.md)).
+- AI 도우미: 머리 단추(내장 행추가·행삭제·행복사와 `buttons`)를 모두 [화면 조작 등록소](screen-ops.md)에 올린다. 자리 이름은 패널 `title` 이다. `loading` 중·권한 없음은 「막힘」이다. `titleExtra`·`headerExtra` 안의 공통 [Button](button.md)은 스스로 오른다.
 - `titleExtra`: 제목·건수 오른쪽 노드(필터 칩 등). `headerExtra`: 업무 버튼 묶음 바로 뒤 노드(최대화 토글 등). 그리드 설정 아이콘은 늘 이 노드보다 오른쪽이다(§그리드 설정 메뉴의 머리줄 순서).
 - `help`: 제목 옆 "?" 버튼. 누르면 컬럼 설명 팝업이 열린다.
 

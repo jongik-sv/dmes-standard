@@ -1,5 +1,5 @@
 import { createControlSet, type ScreenControlHandle, type ScreenControlSet } from "./auto-form";
-import type { ScreenActionHandle, ScreenEntry, ScreenGridHandle, ScreenSearchHandle } from "./types";
+import type { ScreenAction, ScreenActionHandle, ScreenEntry, ScreenGridHandle, ScreenSearchHandle } from "./types";
 
 /**
  * 탭마다 화면이 올린 조회 조건 영역과 그리드를 보관한다. 구독이 없다 — 부를 때 읽기만 하므로 등록이 렌더를 일으키지 않는다.
@@ -25,6 +25,13 @@ interface Slot {
   limited: Set<string>;
   controls: ScreenControlSet;
   actions: Map<string, ScreenActionHandle>;
+}
+
+function byPlace(a: ScreenAction, b: ScreenAction): number {
+  const x = a.el();
+  const y = b.el();
+  if (!x || !y || x === y) return 0;
+  return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 
 export function createScreenOpsStore(): ScreenOpsStore {
@@ -91,7 +98,8 @@ export function createScreenOpsStore(): ScreenOpsStore {
         for (let n = 2; grids.has(id); n++) id = `${base}#${n}`;
         grids.set(id, g);
       }
-      const actions = [...s.actions.values()].flatMap((a) => a.list());
+      // 단추는 화면에 놓인 순서로 준다(등록 순서는 안쪽 부품이 먼저라 화면 순서와 다르다).
+      const actions = [...s.actions.values()].flatMap((a) => a.list()).sort(byPlace);
       if (s.searches.size === 0 && grids.size === 0 && actions.length === 0 && s.limited.size === 0) return null;
       return { searches: [...s.searches.values()], grids, actions, limited: s.limited.size > 0 };
     },

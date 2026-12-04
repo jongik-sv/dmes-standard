@@ -113,12 +113,23 @@ function nameControls(list: readonly { handle: ScreenControlHandle; el: HTMLElem
   });
 }
 
-function titleOf(box: HTMLElement): string {
+/** 자리의 제목 글. 대화 상자는 이름이 없어도 「대화 상자」, 다른 자리는 제목이 없으면 "". */
+function boxTitle(box: HTMLElement): string {
   if (box.matches(DIALOG)) {
     const by = box.getAttribute("aria-labelledby");
     return (by && textOf(by)) || clean(box.getAttribute("aria-label")) || "대화 상자";
   }
-  return clean(box.querySelector(".grid-panel-title-text, h1, h2, h3, h4")?.textContent) || "입력";
+  return clean(box.querySelector(".grid-panel-title-text, h1, h2, h3, h4")?.textContent);
+}
+
+function titleOf(box: HTMLElement): string {
+  return boxTitle(box) || "입력";
+}
+
+/** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 자리 밖이거나 제목이 없으면 "". */
+export function placeTitle(el: HTMLElement): string {
+  const box = el.closest<HTMLElement>(CONTAINER);
+  return box ? boxTitle(box) : "";
 }
 
 /** 탭 하나의 입력 부품들. */

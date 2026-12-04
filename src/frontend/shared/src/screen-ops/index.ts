@@ -9,6 +9,7 @@ export type {
   ScreenAction,
   ScreenActionHandle,
   ScreenArrangeResult,
+  ScreenButtonDescription,
   ScreenCellChange,
   ScreenCellCheck,
   ScreenColumn,

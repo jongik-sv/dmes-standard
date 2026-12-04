@@ -275,7 +275,10 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
           ];
         }),
         searchMenu: e.searches.map((s) => s.menu?.()?.items() ?? []).find((x) => x.length > 0) ?? [],
-        newButtons: (e.actions ?? []).filter((a) => !a.disabled).map((a) => a.label),
+        newButtons: (e.actions ?? []).filter((a) => a.startsNew && !a.disabled).map((a) => a.label),
+        buttons: (e.actions ?? []).flatMap((a) =>
+          a.kind === "never" ? [] : [{ id: a.id, label: a.label, place: a.place, kind: a.kind, disabled: a.disabled, ...(a.row === undefined ? {} : { row: a.row }) }],
+        ),
         limited: e.limited,
       };
     },
@@ -439,7 +442,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, deps: Sc
 
     async newForm(gridId) {
       guard();
-      const button = (entry().actions ?? []).filter((a) => !a.disabled);
+      const button = (entry().actions ?? []).filter((a) => a.startsNew && !a.disabled);
       if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 새로 쓰기를 시작할 수 없습니다. newForm 을 먼저 부르세요.");
       const forms = [...entry().grids.entries()].filter(([, g]) => g.form);
       const starters = forms.filter(([, g]) => g.form?.canNew());
