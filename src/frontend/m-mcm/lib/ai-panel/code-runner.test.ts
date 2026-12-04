@@ -1518,6 +1518,24 @@ describe("단추 누르기", () => {
       expect(h.session.pressButton).not.toHaveBeenCalled();
     });
 
+    it("target_row_result_note: 누른 뒤 고른 행이 지움 표시되거나 빠졌으면 결과에 알린다. 바뀌지 않았으면 알리지 않는다(I2)", async () => {
+      for (const [after, want] of [
+        [[{ ...rowA, __status: "deleted", __deleted: true }, rowB], "[행삭제] 뒤 고른 행 「메뉴 A · A」 에 지움 표시가 붙었습니다(rows() 의 __deleted). 저장 전이라 목록에 남아 있습니다."],
+        [[rowB], "[행삭제] 뒤 고른 행 「메뉴 A · A」 이 목록에서 빠졌습니다(저장 전)."],
+        [[rowA, rowB], null],
+      ] as const) {
+        const h = setup([rowA, rowB]);
+        h.session.pressTarget.mockReturnValue(target(rowA));
+        h.session.pressButton.mockImplementation(async () => {
+          h.session.rows.mockImplementation(async () => ({ rows: after.map((r) => ({ ...r })), hidden: 0, limited: false }));
+          return { pressed: true, messages: [], waited: 30, forms: [], grids: [] };
+        });
+        const r = await runScreenCode("x", h.deps);
+        if (want) expect(r.content).toContain(want);
+        else expect(r.content).not.toContain("고른 행 「");
+      }
+    });
+
     it("selection_changed_after_card: 카드를 보는 사이 고른 행이 바뀌면 누르지 않는다", async () => {
       const h = setup([{ ...rowA }, { ...rowB }]);
       h.session.pressTarget.mockReturnValueOnce(target(rowA)).mockReturnValue(target(rowB));

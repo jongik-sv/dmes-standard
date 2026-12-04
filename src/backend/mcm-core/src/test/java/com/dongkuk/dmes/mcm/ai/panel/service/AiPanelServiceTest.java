@@ -888,6 +888,12 @@ class AiPanelServiceTest {
     }
 
     @Test
+    void prompt_deleted_rows_stay_marked() {
+        // 13i I2: 지움 표시 행은 저장 전이라 목록에 남는다 — 행 수가 아니라 __deleted 로 본다.
+        assertThat(AiPanelPrompt.SYSTEM).contains("지움 표시한 행(저장 전)은 목록에 남고 __deleted 가 true 다", "행 수로 지워졌는지 보지 않는다");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }

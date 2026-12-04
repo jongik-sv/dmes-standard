@@ -69,11 +69,11 @@ function Screen() {
   );
 }
 
-async function mount() {
+async function mount(view: () => ReturnType<typeof h> = () => h(Screen)) {
   box = document.createElement("div");
   document.body.appendChild(box);
   root = createRoot(box);
-  await act(async () => root?.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "x:y", serviceId: "", tabId: "sr" } }, h(Screen)))));
+  await act(async () => root?.render(h(MantineProvider, null, h(TabPageContext.Provider, { value: { pageId: "x:y", serviceId: "", tabId: "sr" } }, view()))));
   await wait(400);
 }
 
@@ -140,5 +140,39 @@ describe("고른 행에 일하는 내장 단추(13i)", () => {
     const s = session();
     await run(() => s.openRow("list", "A"));
     expect(() => s.findButton("행삭제", { row: "B" })).toThrow("row 없이 press 하세요. 이 단추는 목록에서 고른(연) 행에 일합니다 — 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.");
+  });
+});
+
+describe("지운 행 보이기(13i I2)", () => {
+  it("deleted_row_visible: [행삭제] 뒤 지움 표시 행은 rows() 에 __deleted·__status 로, 화면 설명·누른 결과에 지운 행 수로 보인다", async () => {
+    await mount();
+    const s = session();
+    await run(() => s.openRow("list", "A"));
+    const out = await run(() => s.pressButton(s.findButton("행삭제"), { confirmed: true, stillValid: () => true, waitMs: 50 }));
+    await wait(50);
+    const rows = (await run(() => s.rows("list"))).rows;
+    // 화면이 지움 표시를 달아 목록에 남긴 행 — 행 수(3)는 그대로라 표시로 알아본다.
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r.ID === "A")).toMatchObject({ __status: "deleted", __deleted: true });
+    expect(rows.filter((r) => r.__deleted === true).map((r) => r.ID)).toEqual(["A"]);
+    expect(s.describe()?.grids.find((g) => g.gridId === "list")).toMatchObject({ rowCount: 3, deleted: 1 });
+    expect(s.gridChanges("list")).toMatchObject({ deleted: 1 });
+    // 누른 결과도 지운 행 수를 준다(누른 바로 뒤 화면).
+    const after = await run(() => s.openRow("list", "B"));
+    expect(after.grids.find((g) => g.gridId === "list")).toEqual({ gridId: "list", count: 3, deleted: 1 });
+    expect(out.grids.find((g) => g.gridId === "list")?.count).toBe(3);
+  });
+
+  it("row_state_deleted: _rowState 「deleted」 행도 __deleted 다", async () => {
+    const data: Row[] = [
+      { ID: "A", NAME: "가", _rowState: "deleted" },
+      { ID: "B", NAME: "나" },
+    ];
+    await mount(() => h(AgDataGrid, { gridId: "plain", columns: COLS, data, rowKey: "ID" } as never));
+    const rows = (await run(() => session().rows("plain"))).rows;
+    expect(rows.map((r) => [r.ID, r.__deleted ?? false, r.__status ?? ""])).toEqual([
+      ["A", true, "deleted"],
+      ["B", false, ""],
+    ]);
   });
 });

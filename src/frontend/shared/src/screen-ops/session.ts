@@ -338,10 +338,16 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
     return deps.blocked?.(layers) ?? null;
   };
 
+  /** 저장 전 지움 표시한 행 수 — 있을 때만. 지움 표시 행은 목록에 남아 행 수에 든다(13i I2). */
+  const deletedOf = (g: ScreenGridHandle): { deleted?: number } => {
+    const n = g.changes?.().deleted ?? 0;
+    return n > 0 ? { deleted: n } : {};
+  };
+
   const places = () => {
     const grids = [...(getEntry()?.grids.entries() ?? [])];
     return {
-      grids: grids.filter(([, g]) => !g.form).map(([gridId, g]) => ({ gridId, count: g.rowCount() })),
+      grids: grids.filter(([, g]) => !g.form).map(([gridId, g]) => ({ gridId, count: g.rowCount(), ...deletedOf(g) })),
       forms: grids.flatMap(([gridId, g]) => (g.form ? [{ gridId, key: g.form.recordKey() }] : [])),
     };
   };
@@ -643,6 +649,7 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
             canReorder: open && !!g.moveRows,
             checkable: open && g.checkRows ? true : undefined,
             checkedHidden: g.checkedHidden?.() || undefined,
+            ...deletedOf(g),
             menu: open && g.menu ? { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() } : undefined,
             ...(open ? dropToOf(g) : {}),
           };

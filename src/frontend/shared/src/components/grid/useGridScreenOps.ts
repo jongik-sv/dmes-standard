@@ -304,6 +304,8 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
             out.__was = Object.fromEntries(edited.map((f) => [f, plainValue(was?.has(f) ? was.get(f) : base?.[f]) ?? null]));
           }
           if (status) out.__status = status;
+          // 지움 표시 행 — 저장 전이라 목록에 남는다(회색 줄). 행 수로는 알 수 없어 따로 단다(13i I2).
+          if (status === "deleted") out.__deleted = true;
           if (node.isSelected()) out.__checked = true;
           rows.push(out);
         });

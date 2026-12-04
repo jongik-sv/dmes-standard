@@ -1,5 +1,5 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import { isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenSession } from "@dk-oasis/shared/screen-ops";
+import { isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenPressTarget, type ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
 import { cardValue, isAutoFormKey, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
@@ -547,6 +547,25 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return false;
   };
 
+  /**
+   * 고른 행에 일하는 단추([행삭제]·[행복사])를 누른 뒤 그 행이 어떻게 됐는지 — 지움 표시가 붙었거나 목록에서 빠졌으면 알린다(13i I2).
+   * 지움 표시 행은 저장 전이라 목록에 남아 행 수로는 알 수 없다. 바뀌지 않았거나 읽지 못하면 null.
+   */
+  const targetNote = async (label: string, picked: ScreenPressTarget): Promise<string | null> => {
+    let rows: Record<string, unknown>[];
+    try {
+      rows = (await session.rows(picked.gridId)).rows;
+    } catch {
+      return null;
+    }
+    const g = session.describe()?.grids.find((x) => x.gridId === picked.gridId);
+    const name = g ? rowName(g, picked.row) : picked.rowKey;
+    const now = rows.find((r) => String(r.__key ?? "") === picked.rowKey);
+    if (!now) return `[${label}] 뒤 고른 행 「${name}」 이 목록에서 빠졌습니다(저장 전).`;
+    if (now.__deleted === true && picked.row.__deleted !== true) return `[${label}] 뒤 고른 행 「${name}」 에 지움 표시가 붙었습니다(rows() 의 __deleted). 저장 전이라 목록에 남아 있습니다.`;
+    return null;
+  };
+
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
   const forgetFilled = () => deps.aiFilled?.delete(deps.targetId());
 
@@ -782,6 +801,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
         // 확인받은 단추가 화면에서만 바꾸는지 보려고 그 자리 목록의 변경 수를 잡아 둔다(값을 넣은 뒤다, 최종 검토 2 G2).
         const changesBefore = confirmed && !button.label.includes("저장") ? placeChanges(at.place) : null;
+        // 고른 행에 일하는 단추가 일할 행 — 누른 뒤 그 행이 지워졌는지 알린다(13i I2). 어긋나면 여기서 던진다(누르지 않음).
+        const picked = session.pressTarget(button);
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
@@ -789,6 +810,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
         reshaped = true;
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
+        if (picked) {
+          const told = await targetNote(button.label, picked);
+          if (told) note.push(told);
+        }
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
         const { alerts = [], ...pressResult } = pressedOut;
         const saved = pressSaved(pressResult.messages);

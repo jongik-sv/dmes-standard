@@ -101,7 +101,7 @@ export interface ScreenGridHandle {
   columns(): ScreenColumn[];
   /**
    * 지금 보이는 행의 복사본과 필터로 숨은 행 수. 고친 칸은 행의 `__edited` 에 열 키로 담기고, 체크한 행은 `__checked` 가 true 다.
-   * 저장 전 행 상태가 있으면 `__status`("inserted"·"updated"·"deleted")에 담긴다.
+   * 저장 전 행 상태가 있으면 `__status`("inserted"·"updated"·"deleted")에 담긴다. 지움 표시 행(저장 전이라 목록에 남음)은 `__deleted` 가 true 다.
    */
   rows(): { rows: Record<string, unknown>[]; hidden: number };
   rowCount(): number;
@@ -294,6 +294,8 @@ export interface ScreenGridDescription {
   canReorder: boolean;
   /** 행 체크 칸이 있는가. 체크한 행은 `rows()` 의 `__checked` 로 보인다. */
   checkable?: boolean;
+  /** 저장 전 지움 표시한 행 수(0 이면 없음). 이 행은 저장 전이라 목록에 남고 rowCount 에 든다 — `rows()` 의 `__deleted`. */
+  deleted?: number;
   /** 걸러져 숨었지만 체크가 남은 행 수(0 이면 없음). 이 행에도 체크한 행에 일하는 단추가 일한다. */
   checkedHidden?: number;
   /** 설정 메뉴 명령과 지금 상태. */
@@ -336,7 +338,8 @@ export interface ScreenPressResult {
   /** 기다린 시간(ms). */
   waited: number;
   forms: { gridId: string; key: string | null }[];
-  grids: { gridId: string; count: number }[];
+  /** 목록마다 행 수. deleted 는 그 가운데 저장 전 지움 표시한 행 수(있을 때만) — 지움 표시 행은 목록에 남아 count 에 든다. */
+  grids: { gridId: string; count: number; deleted?: number }[];
   /** 누른 뒤 열려 있는 맨 위 대화 상자의 제목. 이때 buttons() 에는 그 안의 단추만 나온다. 없으면 열린 창이 없다. */
   dialog?: string;
   /**
