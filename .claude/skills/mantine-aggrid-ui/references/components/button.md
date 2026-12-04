@@ -94,13 +94,16 @@ import { CopyTextButton } from "@dk-oasis/shared/form";
 - 막힌 단추(`disabled`)는 「막힘」으로 오르고 AI 가 누르지 못한다. 숨은 단추는 오르지 않는다.
 - 오르지 않는 곳: `ScreenFillOff` 안, 포털 탭 밖, `PageLayout`·`GridPanel` 머리 단추 묶음 안(`data-screen-actions` — 그 묶음이 따로 올린다).
 - AI 가 누르면 단추를 클릭한 것과 같다. `onClick` 은 진짜 클릭 이벤트를 받는다.
-- 종류는 이름으로 정한다. 조회·찾기·검색·분해·적용·상세에 적용·새로고침·펼치기·접기·미리보기·닫기·취소는 바로 누른다. 그 밖의 이름은 확인 뒤 누른다.
-- 신규·추가·행추가·「… 등록」·「… 추가」 같은 새로 쓰기 이름도 확인 뒤 누른다. 대화 상자의 [추가]는 저장일 수 있기 때문이다. 머리 단추(`PageLayout`·`GridPanel`)만 이 이름을 바로 누른다. 공통 `Button` 은 [신규] 단추(`newButtons`)로도 치지 않는다.
+- 종류는 이름으로 정한다. 읽기만 하는 이름(조회·찾기·검색·새로고침·펼치기·접기·미리보기·닫기·취소)만 바로 누른다. 그 밖의 이름은 확인 뒤 누른다.
+- 적용·분해·추가·신규·「… 등록」 도 확인 뒤 누른다. 화면에 따라 저장일 수 있기 때문이다(예: 대화 상자의 [추가]). 머리 단추(`PageLayout`·`GridPanel`)는 따로 정한다([screen-ops](screen-ops.md)). 공통 `Button` 은 [신규] 단추(`newButtons`)로도 치지 않는다.
+- 저장하지 않는 것이 확실하면 `aiPress="direct"` 를 준다(예: 컬럼 사전 [분해]·[상세에 적용]).
+- AI 가 누를 때 단추를 다시 찾는다. 사라졌거나 숨었거나 막혔거나 이름이 바뀌었으면 누르지 않고 오류를 낸다.
 - 이름과 실제 동작이 다르면 `aiPress` 로 덮어쓴다.
 
 ```tsx
 // 폼 칸만 바꾸고 저장하지 않는다 → 바로
 <Button size="mini" aiPress="direct" onClick={...}>동의어로 확정</Button>
+<Button aiPress="direct" onClick={handleApply}>상세에 적용</Button>
 // 사람만 누를 단추 → AI 목록에서 뺀다
 <Button aiPress="never" onClick={...}>비밀번호 초기화</Button>
 ```

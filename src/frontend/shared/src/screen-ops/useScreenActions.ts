@@ -39,8 +39,11 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
   ref.current = { el, buttons };
   useEffect(() => {
     if (!key) return undefined;
-    const keyOf = (b: ScreenActionButton, i: number) => b.id ?? String(i);
+    const nameOf = (b: ScreenActionButton) => b.label.replace(/\s+/g, " ").trim();
+    // id 가 없으면 순번과 이름으로 가리킨다 — 앞에 단추가 끼어들어도 다른 이름의 단추를 가리키지 않는다.
+    const keyOf = (b: ScreenActionButton, i: number) => b.id ?? `${i}:${nameOf(b)}`;
     const nodeOf = (b: ScreenActionButton) => (b.el ? b.el() : ref.current.el());
+    const disabledOf = (b: ScreenActionButton, node: HTMLElement) => !!b.disabled || (node instanceof HTMLButtonElement && node.disabled);
     return screenOpsStore.registerAction(key, owner, {
       list() {
         const box = ref.current.el();
@@ -48,15 +51,15 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
         const all = ref.current.buttons;
         const labels = all.map((b) => b.label);
         return all.flatMap((b, i): ScreenAction[] => {
-          const label = b.label.replace(/\s+/g, " ").trim();
+          const label = nameOf(b);
           const node = nodeOf(b);
           if (!label || !node || !isVisible(node)) return [];
           const kind = buttonKind(label, { action: b.action, aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined), siblings: labels, source: b.source });
           if (kind === "never") return [];
           const row = node.closest(".ag-row")?.getAttribute("row-id") ?? undefined;
           const at = keyOf(b, i);
-          // 누를 때는 지금 그려진 단추의 처리기를 부른다 — 확인을 기다리는 동안 화면이 다시 그려져도 옛 값을 쓰지 않는다.
-          const latest = () => ref.current.buttons.find((x, j) => keyOf(x, j) === at) ?? b;
+          // 지금 그려진 같은 단추 — 확인을 기다리는 동안 화면이 다시 그려져도 옛 처리기를 쓰지 않는다. 이름이 바뀌었으면 다른 단추다.
+          const latest = () => ref.current.buttons.find((x, j) => keyOf(x, j) === at && nameOf(x) === label);
           return [
             {
               id: `${owner}:${at}`,
@@ -66,9 +69,18 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
               // 행 안 단추는 행마다 같은 이름이라, 본문 단추는 저장일 수 있어 새로 쓰기 단추로 치지 않는다(newForm 이 확인 없이 누른다).
               startsNew: row === undefined && b.source !== "body" && (b.startsNew ?? isNewButtonLabel(label, labels)),
               ...(row === undefined ? {} : { row }),
-              disabled: !!b.disabled || (node instanceof HTMLButtonElement && node.disabled),
-              el: () => nodeOf(latest()),
-              run: () => latest().onClick(),
+              disabled: disabledOf(b, node),
+              el() {
+                const cur = latest();
+                return cur ? nodeOf(cur) : null;
+              },
+              // 사람이 누를 수 없는 단추(사라짐·숨음·막힘)는 누르지 않는다.
+              run() {
+                const cur = latest();
+                const now = cur && ref.current.el() ? nodeOf(cur) : null;
+                if (!cur || !now || !isVisible(now) || disabledOf(cur, now)) throw new Error("단추를 누를 수 없습니다(막힘 또는 사라짐)");
+                cur.onClick();
+              },
             },
           ];
         });

@@ -30,7 +30,10 @@ interface Slot {
 function byPlace(a: ScreenAction, b: ScreenAction): number {
   const x = a.el();
   const y = b.el();
-  if (!x || !y || x === y) return 0;
+  // 요소를 못 찾은 단추는 늘 뒤로 보낸다.
+  if (x === y) return 0;
+  if (!x) return 1;
+  if (!y) return -1;
   return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 

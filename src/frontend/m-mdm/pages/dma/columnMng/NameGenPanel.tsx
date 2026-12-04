@@ -292,9 +292,11 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
           }}
           style={{ width: 240 }}
         />
+        {/* AI 도우미: 분해는 조회(compare)만 하고 저장하지 않아 바로 누른다. */}
         <Button
           data-testid="gen-decompose"
           variant="primary"
+          aiPress="direct"
           onClick={handleDecompose}
           disabled={busy || !canCompare || !genInput.trim()}
         >
@@ -402,8 +404,10 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
             </tbody>
           </table>
           <div style={{ ...rowStyle, marginTop: "var(--spacing-sm)" }}>
+            {/* AI 도우미: 상세 폼 칸만 채우고 저장하지 않아 바로 누른다. */}
             <Button
               data-testid="gen-apply"
+              aiPress="direct"
               onClick={handleApply}
               disabled={busy}
             >

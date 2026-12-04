@@ -12,7 +12,7 @@
 - 도우미가 그리드에 값을 넣게 하려면 `AgDataGrid` 에 `acceptScreenApply` 를 켠다(도구 창 위젯의 「화면에 넣기」와 같은 prop, 기본 끔). **칸을 고치자마자 서버에 저장하는 화면에는 켜지 않는다.**
 - **값을 바꾸면 바로(또는 자동 저장으로) 서버에 저장되는 화면**, 사람이 확인했다는 표시, 다른 건을 여는 선택 칸은 `<ScreenFillOff>` 로 감싼다. 안의 입력·단추·대화 상자가 도우미에게 보이지 않는다. 글자가 「…확인했습니다」·「…동의합니다」로 끝나는 `Checkbox` 는 저절로 빠진다.
 - [신규] 단추 이름은 「신규」·「추가」·「… 추가」·「… 등록」·「새 …」로 짓는다. 「등록」 한 단어는 같은 자리에 「저장」이 따로 있을 때만 새로 쓰기로 본다. 누르면 바로 저장되는 단추가 이런 이름이면 `PageButton`·`GridButton` 에 `startsNew: false`, 다른 이름인데 새로 쓰기면 `startsNew: true` 를 준다.
-- 단추 종류는 `buttonKind(label, { action, aiPress, siblings, source })` 가 정한다. 모르는 이름은 확인 뒤 누른다. 새로 쓰기 이름(신규·추가·… 등록)은 머리 단추(`source: "header"`, 기본)일 때만 바로 누른다. 공통 `Button`(`source: "body"`)은 확인 뒤 누르고 [신규] 단추로 치지 않는다. 이름과 동작이 다르면 `PageButton`·`GridButton`·`Button` 에 `aiPress`(`direct`·`confirm`·`never`)를 준다.
+- 단추 종류는 `buttonKind(label, { action, aiPress, siblings, source })` 가 정한다. 모르는 이름은 확인 뒤 누른다. 머리 단추(`source: "header"`, 기본)는 바로 누르는 이름·새로 쓰기 이름(신규·추가·… 등록)·`action: "search"` 를 바로 누른다. 공통 `Button`(`source: "body"`)은 읽기만 하는 이름(`button-words.json` 의 `bodyDirect`)만 바로 누르고 [신규] 단추로 치지 않는다. 사라졌거나 막힌 단추의 `run()` 은 오류를 낸다. 이름과 동작이 다르면 `PageButton`·`GridButton`·`Button` 에 `aiPress`(`direct`·`confirm`·`never`)를 준다.
 - 자동 폼으로 모자란 화면만 `useFormScreenOps` 로 폼을 직접 올린다(칸 이름·행 이름을 화면이 정해야 할 때). 직접 올리면 같은 화면의 자동 폼은 빠진다.
 - 선택 행을 위젯에 넘기는 통로는 [screen-context](screen-context.md) 다.
 

@@ -12,7 +12,9 @@ describe("buttonKind", () => {
     ["추가", { source: "header" }, "direct"], ["신규", { source: "header" }, "direct"],
     ["추가", { source: "body" }, "confirm"], ["신규", { source: "body" }, "confirm"], ["+ 행추가", { source: "body" }, "confirm"],
     ["*** 용어 등록", { source: "body" }, "confirm"], ["등록", { source: "body", siblings: ["등록", "저장"] }, "confirm"],
-    ["추가", { source: "body", aiPress: "direct" }, "direct"], ["분해", { source: "body" }, "direct"], ["닫기", { source: "body" }, "direct"],
+    ["추가", { source: "body", aiPress: "direct" }, "direct"], ["닫기", { source: "body" }, "direct"], ["조회", { source: "body" }, "direct"],
+    ["적용", { source: "body" }, "confirm"], ["분해", { source: "body" }, "confirm"], ["상세에 적용", { source: "body" }, "confirm"],
+    ["분해", { source: "body", aiPress: "direct" }, "direct"], ["엑셀", { source: "body", action: "search" }, "confirm"],
   ] as const)("buttonKind(%s, %j) = %s", (label, opts, want) => {
     expect(buttonKind(label, opts)).toBe(want);
   });

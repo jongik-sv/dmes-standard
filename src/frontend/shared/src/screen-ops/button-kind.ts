@@ -16,17 +16,17 @@ export type ButtonSource = "header" | "body";
 /**
  * 단추 종류를 정한다. 순서: 화면이 정한 aiPress → 새로 쓰기 단추 → 바로 누르는 action → 바로 누르는 이름 → 확인.
  * 이름은 똑같을 때만 맞춘다(「승인 취소」는 「취소」로 끝나도 확인). 모르는 이름은 확인(안전 쪽).
- * 본문 단추는 새로 쓰기 이름(신규·추가·… 등록)으로 바로 누르지 않는다 — 대화 상자의 [추가]는 저장일 수 있다.
+ * 본문 단추(source body)는 읽기만 하는 이름(bodyDirect)만 바로 누른다. 적용·분해·추가처럼 화면마다 저장일 수 있는 이름은
+ * 확인 뒤 누른다. 저장하지 않는 것이 확실하면 화면이 aiPress="direct" 를 준다.
  */
 export function buttonKind(
   label: string,
   opts: { action?: string; aiPress?: AiPress; siblings?: readonly string[]; source?: ButtonSource } = {},
 ): AiPress {
   if (opts.aiPress) return opts.aiPress;
-  const body = opts.source === "body";
-  if (!body && isNewButtonLabel(label, opts.siblings)) return "direct";
-  if (opts.action && words.directActions.includes(opts.action)) return "direct";
   const name = label.replace(/\s+/g, " ").replace(/^\+ ?/, "").trim();
-  if (body && words.newWords.includes(name)) return "confirm";
+  if (opts.source === "body") return words.bodyDirect.includes(name) ? "direct" : "confirm";
+  if (isNewButtonLabel(label, opts.siblings)) return "direct";
+  if (opts.action && words.directActions.includes(opts.action)) return "direct";
   return words.direct.includes(name) ? "direct" : "confirm";
 }

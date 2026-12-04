@@ -350,8 +350,16 @@ describe("단추 등록", () => {
 
   it("shared_button_registers_with_place — 공통 단추는 놓인 자리 제목과 함께 오르고 누르면 클릭이 간다", async () => {
     const clicked = vi.fn();
-    await render(h(GridPanel, { title: "분해 결과" } as never, h(Button, { onClick: (e: { stopPropagation(): void }) => (e.stopPropagation(), clicked()) }, "분해")));
-    expect(buttons()).toEqual([expect.objectContaining({ label: "분해", place: "분해 결과", kind: "direct", disabled: false })]);
+    await render(
+      h(GridPanel, { title: "분해 결과" } as never,
+        h(Button, { aiPress: "direct", onClick: (e: { stopPropagation(): void }) => (e.stopPropagation(), clicked()) }, "분해"),
+        h(Button, null, "적용"),
+      ),
+    );
+    expect(buttons()).toEqual([
+      expect.objectContaining({ label: "분해", place: "분해 결과", kind: "direct", disabled: false }),
+      expect.objectContaining({ label: "적용", place: "분해 결과", kind: "confirm", disabled: false }),
+    ]);
     const action = screenOpsStore.get("t1")?.actions?.[0];
     expect(action?.el()?.tagName).toBe("BUTTON");
     await act(async () => action?.run());
@@ -431,8 +439,37 @@ describe("단추 등록", () => {
   });
 
   it("fill_off_button_skipped — ScreenFillOff 안 단추는 올리지 않는다", async () => {
-    await render(h(ScreenFillOff, null, h(Button, null, "분해")));
-    expect(screenOpsStore.get("t1")).toBeNull();
+    await render(h("div", null, h(Button, null, "밖"), h(ScreenFillOff, null, h(Button, null, "안"))));
+    expect(buttons().map((b) => b.label)).toEqual(["밖"]);
+  });
+
+  it("막히거나 사라진 단추는 누르지 않는다 — 목록 뒤에 바뀌어도 누를 때 다시 본다", async () => {
+    const pressed = vi.fn();
+    const page = (disabled: boolean, shown = true) =>
+      h(PageLayout, { title: "시험", buttons: shown ? [{ id: "v", label: "저장", action: "save", disabled, onClick: pressed }] : [] } as never, null);
+    await render(page(false));
+    const listed = screenOpsStore.get("t1")?.actions?.[0];
+    await render(page(true));
+    expect(() => listed?.run()).toThrow("단추를 누를 수 없습니다(막힘 또는 사라짐)");
+    await render(page(false, false));
+    expect(() => listed?.run()).toThrow("단추를 누를 수 없습니다");
+    await render(page(false));
+    listed?.run();
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it("id 없는 단추 앞에 다른 단추가 끼어들면 옛 id 로 다른 단추를 누르지 않는다", async () => {
+    const a = vi.fn();
+    const x = vi.fn();
+    const panel = (list: { label: string; onClick: () => void }[]) => h(GridPanel, { title: "목록", buttons: list } as never);
+    await render(panel([{ label: "가", onClick: a }]));
+    const listed = screenOpsStore.get("t1")?.actions?.[0];
+    await render(panel([{ label: "나", onClick: x }, { label: "가", onClick: a }]));
+    expect(() => listed?.run()).toThrow("단추를 누를 수 없습니다");
+    expect(x).not.toHaveBeenCalled();
+    expect(a).not.toHaveBeenCalled();
+    expect(buttons().map((b) => b.label)).toEqual(["나", "가"]);
+    expect(buttons()[1].id).not.toBe(listed?.id);
   });
 
   it("header_button_not_duplicated — 머리 감싸개 안 공통 단추는 한 번만, 머리 옆 칸의 공통 단추는 따로 오른다", async () => {
