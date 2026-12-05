@@ -317,7 +317,8 @@ function screenTitleOf(el: HTMLElement): string {
 /**
  * 화면 머리 단추(자리 밖, 행 밖)의 이름이 등록된 다른 단추와 겹치면 화면 제목을 자리로 준다 —
  * 맞춤 레포트의 머리 [조회] 와 「쿼리 목록」 [조회] 가 「조회 (맞춤 레포트 조회)」·「조회 (쿼리 목록)」 으로 갈린다(13j J1).
- * 겹치지 않으면 그대로 "" 다. 보이는 단추가 아니라 등록된 단추 모두로 견준다 — 창이 열려도 자리가 바뀌지 않는다.
+ * 겹치지 않으면 그대로 "" 다. 겹침은 지금 그려진 단추(등록소 목록)로 센다 — 창 단추도 든다.
+ * 그래서 같은 이름의 단추가 있는 창이 열린 동안에는 머리 단추 자리가 화면 제목으로 바뀐다(그동안 머리 단추는 누를 수 없다).
  */
 function withHeaderPlaces(actions: readonly ScreenAction[]): readonly ScreenAction[] {
   const count = new Map<string, number>();
