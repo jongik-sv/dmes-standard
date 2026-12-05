@@ -1,7 +1,7 @@
 "use client";
 
 /** 왼쪽 — 찾기 칸, 업무 묶음, 목록. 서버 호출과 상태는 page.tsx 가 갖는다. */
-import type { KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 
 import { Button, Input, NoticeBox, Spinner } from "@dk-oasis/shared/form";
 import type { HelpAudience } from "@/lib/help/help-doc";
@@ -32,7 +32,8 @@ export interface HelpListPaneProps {
 /** 위·아래 화살표로 목록 줄 사이를 옮긴다(고르기는 Enter·Space). */
 function moveFocus(e: KeyboardEvent<HTMLElement>) {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button.hd-row")];
+  // 접은 묶음(hidden 목록) 안의 줄은 건너뛴다.
+  const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button.hd-row")].filter((b) => !b.closest("[hidden]"));
   const at = rows.indexOf(document.activeElement as HTMLButtonElement);
   const next = rows[at + (e.key === "ArrowDown" ? 1 : -1)];
   if (at < 0 || !next) return;
@@ -42,6 +43,16 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
 
 export function HelpListPane(p: HelpListPaneProps) {
   const total = p.sections.reduce((n, s) => n + s.rows.length, 0);
+  // 접은 업무 묶음. 찾기 결과(제목 없는 묶음)는 접지 않는다.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (key: string) =>
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const titled = p.sections.filter((s) => s.title).map((s) => s.key);
+  const allFolded = titled.length > 0 && titled.every((k) => folded.has(k));
   return (
     <>
       <div className="hd-top">
@@ -85,6 +96,11 @@ export function HelpListPane(p: HelpListPaneProps) {
         <>
           <p className="hd-count" role="status" data-testid="help-count">
             {p.loading ? "찾는 중..." : p.finding ? `찾은 도움말 ${total}건` : `도움말 ${total}건`}
+            {titled.length > 1 && (
+              <button type="button" className="hd-count__fold" onClick={() => setFolded(allFolded ? new Set() : new Set(titled))} data-testid="help-fold-all">
+                {allFolded ? "모두 펼치기" : "모두 접기"}
+              </button>
+            )}
           </p>
           <div className="hd-list" data-stale={p.loading ? "true" : undefined} aria-busy={p.loading} onKeyDown={moveFocus} data-testid="help-list">
             {total === 0 && !p.loading && (
@@ -96,13 +112,24 @@ export function HelpListPane(p: HelpListPaneProps) {
               <section key={s.key} aria-label={s.title || "찾은 도움말"}>
                 {s.title && (
                   <h3 className="hd-sec">
-                    <span>{s.title}</span>
-                    <span className="hd-sec__n" aria-label={`${s.rows.length}개`}>
-                      {s.rows.length}
-                    </span>
+                    <button
+                      type="button"
+                      className="hd-sec__btn"
+                      aria-expanded={!folded.has(s.key)}
+                      onClick={() => toggle(s.key)}
+                      data-testid={`help-sec-${s.key}`}
+                    >
+                      <svg className="hd-sec__chev" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                      </svg>
+                      <span className="hd-sec__title">{s.title}</span>
+                      <span className="hd-sec__n" aria-label={`${s.rows.length}개`}>
+                        {s.rows.length}
+                      </span>
+                    </button>
                   </h3>
                 )}
-                <ul className="hd-rows">
+                <ul className="hd-rows" hidden={Boolean(s.title) && folded.has(s.key)}>
                   {s.rows.map((r) => (
                     <li key={r.key}>
                       <button

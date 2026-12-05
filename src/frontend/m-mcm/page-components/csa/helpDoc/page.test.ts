@@ -84,6 +84,18 @@ describe("helpDoc 화면", () => {
     expect(q("help-row-ruleEdit/it.gen")).not.toBeNull();
   });
 
+  it("업무 묶음 제목을 누르면 접고, 다시 누르면 펼친다", async () => {
+    await draw();
+    const sec = document.querySelector<HTMLButtonElement>(".hd-sec__btn")!;
+    const list = () => sec.closest("section")!.querySelector("ul")!;
+    expect(sec.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => sec.click());
+    expect(sec.getAttribute("aria-expanded")).toBe("false");
+    expect(list().hidden).toBe(true);
+    await act(async () => sec.click());
+    expect(list().hidden).toBe(false);
+  });
+
   it("read 만 있으면 사용자 목록만 부른다", async () => {
     await draw();
     expect(h.index.mock.calls.map((c) => c[0])).toEqual(["user"]);
