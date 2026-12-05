@@ -208,6 +208,12 @@ category 가 research/docs 인 작업:
 - Verify 는 이 체크리스트를 순회. 게이트 집행자는 산출 문서를 직접 읽어 항목별 실재 확인(수치·표가 있으면 재계산 포함).
 - Refactor Phase 는 실행하지 않음 — 검증 통과한 문서를 문체 손질로 흔들 이득 없음.
 
+## 화면 작업의 도움말
+
+- screen·BPMN·OASIS 서비스를 바꾸는 작업은 Verify 전에 `help-doc` 스킬로 `help/screen/<모듈>/<OBJECT_ID>/` 의 user.md·it.md 를 갱신.
+- 게이트: `node scripts/help/build-help.mjs --check` 실패 0. `--check --changed <작업 기준>` 에 그 화면 경고 없음.
+- 소스끼리 어긋난 것(입력 길이 ≠ DB 길이 등)은 고치지 않고 it.md 「확인 필요」 + 완료 보고에 적음.
+
 ## 화면 작업의 브라우저 E2E
 
 정본 = `references/e2e.md` — screen 작업의 Design(스모크 넷)·Build·Verify 서브에이전트가 읽음.

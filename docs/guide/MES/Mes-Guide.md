@@ -105,5 +105,6 @@ MES OASIS/BPMN 구현에서는 `BackEnd_표준_통합_개발가이드_v2.md` 가
 | DB schema | migration 적용 테스트 + 관련 API 테스트 |
 | 화면별 개발 | 설계 산출물의 필드/버튼/API/action/상태/검증 1:1 대조 |
 | 신규 화면 메뉴·권한 | admin 로그인 → 사이드바 진입 → 설계서의 모든 action 403 없음 (Backend 표준 04 §13-3) |
+| 화면 신규·수정(화면 소스·BPMN·서비스) | `help-doc` 스킬로 `help/screen/<모듈>/<OBJECT_ID>/` 의 user.md·it.md 갱신 → `node scripts/help/build-help.mjs --check` 실패 0. 바뀐 화면의 도움말을 안 고쳤는지는 `--check --changed <기준>` 경고로 본다 |
 
 대상 모듈의 관례가 더 좁은 targeted test 를 제공하면 먼저 실행하고, 변경 범위가 넓으면 모듈 기본 test/build 까지 확인한다.

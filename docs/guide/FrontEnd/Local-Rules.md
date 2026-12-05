@@ -528,3 +528,9 @@ Mantine `MultiSelect` 같은 컴포넌트는 뿌리 `div` 안에 자기 input �
 - 상자 클래스·테두리·높이는 `classNames={{ input: "..." }}` 로 안쪽 input 에 준다. 뿌리 `className` 에는 폭·배치·`form-error` 같은 상태만 둔다.
 - `MultiSelectComboBox` 는 뿌리에 `.form-multiselect`, 안쪽 input 에 `.form-multiselect-box` 를 단다. 높이·테두리색은 단일 `ComboBox` 와 같다.
 - 사용 화면에서 `.form-multiselect` 를 덮어써 상자를 지우지 않는다. 겹침이 보이면 shared 를 고친다.
+
+## 51. 화면을 만들거나 고치면 도움말도 같은 작업에서 고친다 (2026-12-05)
+
+- 화면 소스·BPMN·OASIS 서비스를 새로 만들거나 고친 작업은 `help/screen/<모듈>/<OBJECT_ID>/` 의 `user.md`(사용자)·`it.md`(IT 담당자)를 함께 쓰거나 고쳐야 끝난다.
+- 절차·틀은 `help-doc` 스킬(`.claude/skills/help-doc/`)이 정본이다. 소스에서 확인한 것만 쓰고, 소스끼리 어긋난 것은 고치지 않고 `it.md` 「확인 필요」에 적는다.
+- 끝 조건: `node scripts/help/build-help.mjs --check` 실패 0, `--check --changed <기준>` 에 그 화면의 「도움말을 고치지 않았습니다」 경고 없음.
