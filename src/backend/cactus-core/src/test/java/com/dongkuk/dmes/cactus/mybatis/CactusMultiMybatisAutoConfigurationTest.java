@@ -2,8 +2,6 @@ package com.dongkuk.dmes.cactus.mybatis;
 
 import com.dongkuk.dmes.cactus.audit.CactusMybatisAuditInterceptor;
 import com.dongkuk.dmes.cactus.audit.SqlLoggingInterceptor;
-import com.dongkuk.dmes.cactus.mastercode.MasterCodeDecoder;
-import com.dongkuk.dmes.cactus.mastercode.MasterCodeMybatisInterceptor;
 import com.dongkuk.dmes.cactus.oasis.task.CactusMultiMyBatisSqlRunner;
 import com.dongkuk.oasis.executors.SqlRunner;
 import com.dongkuk.oasis.jdbc.DefaultDataSourceResolver;
@@ -91,27 +89,9 @@ class CactusMultiMybatisAutoConfigurationTest {
     }
 
     @Test
-    void 디코더가_없으면_로깅과_감사_인터셉터_2개만_붙는다() {
+    void 로깅과_감사_인터셉터_2개가_붙는다() {
         runner.withBean("dataSource", DataSource.class, () -> bizDs).run(ctx ->
                 assertThat(interceptorTypes(ctx.getBean("sqlSessionFactoryBiz", SqlSessionFactory.class)))
-                        .containsExactly(SqlLoggingInterceptor.class, CactusMybatisAuditInterceptor.class));
-    }
-
-    @Test
-    void 디코더가_있으면_마스터코드_인터셉터가_마지막에_붙는다() {
-        runner.withBean("dataSource", DataSource.class, () -> bizDs)
-                .withBean(MasterCodeDecoder.class, () -> mock(MasterCodeDecoder.class))
-                .run(ctx -> assertThat(interceptorTypes(ctx.getBean("sqlSessionFactoryBiz", SqlSessionFactory.class)))
-                        .containsExactly(SqlLoggingInterceptor.class, CactusMybatisAuditInterceptor.class,
-                                MasterCodeMybatisInterceptor.class));
-    }
-
-    @Test
-    void 디코딩을_끄면_디코더가_있어도_마스터코드_인터셉터를_붙이지_않는다() {
-        runner.withBean("dataSource", DataSource.class, () -> bizDs)
-                .withBean(MasterCodeDecoder.class, () -> mock(MasterCodeDecoder.class))
-                .withPropertyValues("cactus.mybatis.master-code-decoding.enabled=false")
-                .run(ctx -> assertThat(interceptorTypes(ctx.getBean("sqlSessionFactoryBiz", SqlSessionFactory.class)))
                         .containsExactly(SqlLoggingInterceptor.class, CactusMybatisAuditInterceptor.class));
     }
 
@@ -119,16 +99,15 @@ class CactusMultiMybatisAutoConfigurationTest {
     void extras_if_url이_있으면_if_팩토리와_템플릿을_cactusDataSourceIf로_만든다() {
         runner.withBean("dataSource", DataSource.class, () -> bizDs)
                 .withBean("cactusDataSourceIf", DataSource.class, () -> ifDs)
-                .withBean(MasterCodeDecoder.class, () -> mock(MasterCodeDecoder.class))
                 .withPropertyValues("cactus.datasource.extras.if.url=jdbc:test:if")
                 .run(ctx -> {
                     SqlSessionFactory sf = ctx.getBean("sqlSessionFactoryIf", SqlSessionFactory.class);
                     assertThat(sf.getConfiguration().getEnvironment().getDataSource()).isSameAs(ifDs);
                     assertThat(ctx.getBean("sqlSessionTemplateIf", SqlSessionTemplate.class).getSqlSessionFactory())
                             .isSameAs(sf);
-                    // if/cmn 도 같은 인터셉터 3종
+                    // if/cmn 도 같은 인터셉터
                     assertThat(interceptorTypes(sf)).containsExactly(SqlLoggingInterceptor.class,
-                            CactusMybatisAuditInterceptor.class, MasterCodeMybatisInterceptor.class);
+                            CactusMybatisAuditInterceptor.class);
                     assertThat(ctx.getBeanFactory().getBeanDefinition("sqlSessionFactoryIf").isPrimary()).isFalse();
                     assertThat(ctx).doesNotHaveBean("sqlSessionFactoryCmn");
                 });

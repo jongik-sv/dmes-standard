@@ -1,13 +1,11 @@
 package com.dongkuk.dmes.cactus.web.inbound;
 
-import com.dongkuk.dmes.cactus.mastercode.MasterCodeItemRepository;
 import com.dongkuk.dmes.cactus.oasis.OasisServiceExecutor;
 import org.apache.ibatis.session.SqlSession;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.context.annotation.Bean;
@@ -100,33 +98,15 @@ public class InboundAutoConfiguration {
     /**
      * 마스터 코드 LoV 컨트롤러 ({@code /lov/master}). 등록 조건은 옛 통합 LoV 컨트롤러와 같다
      * (SqlSession 과 OasisServiceExecutor 가 모두 있는 업무 모듈).
+     *
+     * <p>제공자는 MDM 캐시를 켠 모듈({@code cactus.mdm.enabled=true})에서 {@code MdmAutoConfiguration} 이 등록하는
+     * MDM 마루 코드 제공자다. 옛 {@code TB_SEC_CODE_ITEM} 기본 제공자는 그 표와 함께 지웠다(2026-12-05).
+     * 제공자가 없는 모듈은 이 경로가 오류로 답한다.
      */
     @Bean
     @ConditionalOnClass(SqlSession.class)
     @ConditionalOnBean({SqlSession.class, OasisServiceExecutor.class})
     public LovController cactusLovController(ObjectProvider<MasterCodeProvider> masterCodeProvider) {
         return new LovController(masterCodeProvider);
-    }
-
-    /**
-     * 마스터 코드 LoV 옛 기본 Provider. cactus-core 의 {@link MasterCodeItemRepository} 를
-     * 통해 {@code TB_SEC_CODE_ITEM} 을 JPA 로 조회.
-     *
-     * <p>MDM 캐시를 켠 모듈({@code cactus.mdm.enabled=true})은 {@code MdmAutoConfiguration} 이 먼저 MDM 마루 코드 제공자를 등록하므로
-     * 이 빈은 생기지 않는다(2026-12-05). MDM 캐시를 끈 구성의 대체용이며, {@code TB_SEC_CODE_*} 를 지울 때 함께 지운다.
-     *
-     * <p>활성 조건: {@link MasterCodeItemRepository} 빈이 있고 (= JPA + cactus-core 의 EntityScan
-     * 자동 등록 결과) , 소비 모듈이 자체 {@link MasterCodeProvider} 빈을 등록하지 않은 경우.
-     *
-     * <p>{@code @ConditionalOnMissingBean(MasterCodeProvider.class)} 로 보호하므로 소비 모듈이
-     * 특수한 마스터 코드 소스를 쓰고 싶다면 자체 빈 등록으로 본 기본 구현을 대체할 수 있다.
-     *
-     * <p>다른 모듈(mpn/mqc/mpp) 은 본 빈을 그대로 활용 — mcm 모듈을 호출하지 않음 (모듈 격리).
-     */
-    @Bean
-    @ConditionalOnBean(MasterCodeItemRepository.class)
-    @ConditionalOnMissingBean(MasterCodeProvider.class)
-    public MasterCodeProvider cactusDefaultMasterCodeProvider(MasterCodeItemRepository repository) {
-        return new DefaultMasterCodeProvider(repository);
     }
 }

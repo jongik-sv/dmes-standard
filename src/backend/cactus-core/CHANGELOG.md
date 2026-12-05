@@ -4,6 +4,26 @@
 
 **Major — multi-DS MyBatis 통합 + audit/mastercode 핵심 fix.** 정본 설계: [`docs/cactus/cactus-mybatis-multi-ds-design.md`](../../docs/cactus/cactus-mybatis-multi-ds-design.md) v3.5+, [`docs/cactus/test-scenarios.md`](../../docs/cactus/test-scenarios.md).
 
+### Removed — 옛 마스터 코드 표 TB_SEC_CODE_GROUP·ITEM 기반 코드 (2026-12-05, TB_SEC 표 정리 2b)
+
+표는 mcm-core MCMAPUSER V44 가 지운다. 내용은 mdm V15 로 MDM 마루 코드에 옮겼다.
+
+**mastercode/** (패키지 전체 삭제)
+- `MasterCodeGroupEntity`·`MasterCodeItemEntity`·`MasterCodeItemId`·`MasterCodeItemRepository`·`MasterCodeJpaAutoConfiguration` — 옛 표 JPA 매핑.
+- `MasterCodeDecoder`·`DefaultMasterCodeDecoder`·`MasterCodeMybatisInterceptor`·`MasterCodeMybatisAutoConfiguration` — MyBatis 결과의 `*_CD`·`*_STS` 칸에 이름을 붙이던 디코더. 옛 표에 그런 그룹이 없어 실제로 바꾸는 값이 없었다.
+
+**web/inbound/**
+- `DefaultMasterCodeProvider` — 옛 표 기반 `/lov/master` 기본 제공자.
+- `MasterCodeCacheAutoConfiguration`·`MasterCodeChangedEvent`·`MasterCodeChangedEventListener` — 그 제공자의 Caffeine 캐시(`mcmMasterCodeLov`)와 무효화 이벤트. 이벤트를 내는 곳은 이미 없었다.
+
+**mybatis/**
+- `CactusMybatisProperties.masterCodeDecoding`(`cactus.mybatis.master-code-decoding.enabled`) 삭제. `CactusMultiMybatisAutoConfiguration` 의 인터셉터는 로깅·감사 2개다.
+
+**동작 변경 (호스트 확인 필요)**
+- `cactus.mdm.enabled` 를 켜지 않은 모듈은 `MasterCodeProvider` 빈이 없다. 그 모듈의 `/lov/master` 는 「MasterCodeProvider 가 등록되지 않았습니다」 오류로 답한다(전에는 자기 스키마에 없는 옛 표를 읽다가 SQL 오류가 났다).
+- cactus-core 가 `CacheManager` 빈을 만들지 않고 `@EnableCaching` 도 켜지 않는다. 그 캐시를 쓰는 곳은 이 제공자뿐이었다.
+- `MasterCodeJpaAutoConfiguration` 의 `@EnableJpaRepositories` 가 없어졌다. 각 모듈 애플리케이션은 자기 `@EnableJpaRepositories` 를 그대로 둔다(`CactusAuthAutoConfiguration` 도 같은 이유로 Boot 기본 저장소 스캔을 물러나게 한다). mdm 의 `spring.autoconfigure.exclude` 도 뺐다.
+
 ### Changed — 콤보 코드 목록을 MDM 마루 코드에서 읽는다 (2026-12-05, TB_SEC 표 정리 2단계)
 
 **mdm/**
@@ -12,7 +32,7 @@
 - `MdmAutoConfiguration` — `@AutoConfiguration(before = InboundAutoConfiguration.class)`. 두 빈을 `@ConditionalOnMissingBean` 으로 등록한다.
 
 **동작 변경 (호스트 확인 필요)**
-- `cactus.mdm.enabled=true` 인 모듈의 `/lov/master` 는 `TB_SEC_CODE_ITEM` 대신 MDM 마루 코드를 준다. `group` 은 옛 `EXTRA_VAL1` 필터가 아니라 마루 코드 카테고리 ID 다. 꺼진 구성은 옛 `DefaultMasterCodeProvider` 그대로다.
+- `cactus.mdm.enabled=true` 인 모듈의 `/lov/master` 는 `TB_SEC_CODE_ITEM` 대신 MDM 마루 코드를 준다. `group` 은 옛 `EXTRA_VAL1` 필터가 아니라 마루 코드 카테고리 ID 다. 꺼진 구성은 옛 `DefaultMasterCodeProvider` 그대로다(2b 에서 삭제 — 위 Removed).
 - 옛 표의 그룹(WIDGET_CTG·USRQ_CTG)은 mdm Flyway V15 가 마루 코드로 넣는다.
 
 ### Added — 업무 예외 변환 확장점 (2026-10-16, BE 리팩토링 2회차 F2)

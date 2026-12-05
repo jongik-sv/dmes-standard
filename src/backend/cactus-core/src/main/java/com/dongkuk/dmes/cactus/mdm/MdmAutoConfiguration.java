@@ -25,8 +25,8 @@ import org.springframework.web.client.RestClient;
  *
  * <p>{@code com.dongkuk.dmes.cactus.mdm} 의 빈은 모두 여기서만 만든다(스테레오타입 어노테이션 금지 — 스캔으로 생기지 않게).
  *
- * <p>{@link InboundAutoConfiguration} 보다 먼저 돈다 — 콤보 코드 제공자({@link MdmMasterCodeProvider})가 먼저 등록되어야 그쪽의
- * 옛 {@code TB_SEC_CODE_ITEM} 기본 제공자({@code @ConditionalOnMissingBean})가 물러난다.
+ * <p>{@link InboundAutoConfiguration} 보다 먼저 돈다 — 그쪽 {@code /lov/master} 컨트롤러가 쓸 콤보 코드 제공자({@link MdmMasterCodeProvider})를
+ * 등록한다(옛 {@code TB_SEC_CODE_ITEM} 기본 제공자는 그 표와 함께 지웠다, 2026-12-05).
  */
 @AutoConfiguration(before = InboundAutoConfiguration.class)
 @ConditionalOnClass(RestClient.class)

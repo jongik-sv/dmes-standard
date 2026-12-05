@@ -4,8 +4,6 @@ import com.dongkuk.dmes.cactus.audit.CactusMybatisAuditInterceptor;
 import com.dongkuk.dmes.cactus.audit.SqlLoggingInterceptor;
 import com.dongkuk.dmes.cactus.datasource.CactusMultiDataSourceAutoConfiguration;
 import com.dongkuk.dmes.cactus.jpa.CactusMultiJpaAutoConfiguration;
-import com.dongkuk.dmes.cactus.mastercode.MasterCodeDecoder;
-import com.dongkuk.dmes.cactus.mastercode.MasterCodeMybatisInterceptor;
 import com.dongkuk.dmes.cactus.oasis.OasisAutoConfiguration;
 import com.dongkuk.dmes.cactus.oasis.task.CactusMultiMyBatisSqlRunner;
 import com.dongkuk.oasis.executors.SqlRunner;
@@ -16,7 +14,6 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.BeanFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
@@ -54,13 +51,13 @@ import java.util.List;
  * <p>인터셉터 attach (film 패턴 — setPlugins 직접 new):
  * <ul>
  *   <li>{@link SqlLoggingInterceptor} (outer)</li>
- *   <li>{@link CactusMybatisAuditInterceptor} (mid)</li>
- *   <li>{@link MasterCodeMybatisInterceptor} (inner — MasterCodeDecoder 빈 존재 시)</li>
+ *   <li>{@link CactusMybatisAuditInterceptor} (inner)</li>
  * </ul>
  *
  * <p>기존 {@code AuditAutoConfiguration.MybatisAuditAutoConfiguration} +
  * {@code MasterCodeMybatisAutoConfiguration.InterceptorRegistrar} 는 단일 SqlSessionFactory 가정 →
- * 1.0.22-SNAPSHOT 폐기. 본 클래스가 attach 책임 전담.
+ * 1.0.22-SNAPSHOT 폐기. 본 클래스가 attach 책임 전담. 마스터 코드 결과 디코딩 인터셉터는 그 원천
+ * {@code TB_SEC_CODE_ITEM} 과 함께 지웠다(2026-12-05).
  *
  * <p>AutoConfiguration order:
  * <ul>
@@ -92,10 +89,9 @@ public class CactusMultiMybatisAutoConfiguration {
     @ConditionalOnBean(name = "dataSource")
     public SqlSessionFactory sqlSessionFactoryBiz(
             @Qualifier("dataSource") DataSource ds,
-            ObjectProvider<MasterCodeDecoder> decoderProvider,
             CactusMybatisProperties props,
             ResourceLoader rl) throws Exception {
-        return build("biz", ds, decoderProvider.getIfAvailable(), props, rl);
+        return build("biz", ds, props, rl);
     }
 
     // ── if SqlSessionFactory ──
@@ -109,10 +105,9 @@ public class CactusMultiMybatisAutoConfiguration {
     @Conditional(OnIfExtrasDefined.class)
     public SqlSessionFactory sqlSessionFactoryIf(
             @Qualifier("cactusDataSourceIf") DataSource ds,
-            ObjectProvider<MasterCodeDecoder> decoderProvider,
             CactusMybatisProperties props,
             ResourceLoader rl) throws Exception {
-        return build("if", ds, decoderProvider.getIfAvailable(), props, rl);
+        return build("if", ds, props, rl);
     }
 
     // ── cmn SqlSessionFactory ──
@@ -120,10 +115,9 @@ public class CactusMultiMybatisAutoConfiguration {
     @Conditional(OnCmnExtrasDefined.class)
     public SqlSessionFactory sqlSessionFactoryCmn(
             @Qualifier("cactusDataSourceCmn") DataSource ds,
-            ObjectProvider<MasterCodeDecoder> decoderProvider,
             CactusMybatisProperties props,
             ResourceLoader rl) throws Exception {
-        return build("cmn", ds, decoderProvider.getIfAvailable(), props, rl);
+        return build("cmn", ds, props, rl);
     }
 
     /** cactus.datasource.extras.if 가 url(직결) 또는 jndi-name(WildFly) 로 정의됐는지 — 어느 쪽이든 DS 빈 존재. */
@@ -195,9 +189,9 @@ public class CactusMultiMybatisAutoConfiguration {
      *
      * <p>3개 SqlSessionFactory (biz/cmn/if) 모두 동일 인터셉터 attach. MyBatis 의 인터셉터 chain 은
      * addInterceptor 호출 역순으로 wrap → 실행 순서:
-     * SqlLoggingInterceptor (outer) → CactusMybatisAuditInterceptor (mid) → MasterCodeMybatisInterceptor (inner).
+     * SqlLoggingInterceptor (outer) → CactusMybatisAuditInterceptor (inner).
      */
-    private SqlSessionFactory build(String alias, DataSource ds, MasterCodeDecoder decoder,
+    private SqlSessionFactory build(String alias, DataSource ds,
                                      CactusMybatisProperties props, ResourceLoader rl) throws Exception {
         SqlSessionFactoryBean bean = new SqlSessionFactoryBean();
         bean.setDataSource(ds);
@@ -211,10 +205,7 @@ public class CactusMultiMybatisAutoConfiguration {
         // ── 인터셉터 직접 new + setPlugins (film 패턴) ──
         List<Interceptor> interceptors = new ArrayList<>();
         interceptors.add(new SqlLoggingInterceptor());            // outer (로깅)
-        interceptors.add(new CactusMybatisAuditInterceptor());    // mid (감사)
-        if (props.getMasterCodeDecoding().isEnabled() && decoder != null) {
-            interceptors.add(new MasterCodeMybatisInterceptor(decoder));  // inner (결과 디코딩)
-        }
+        interceptors.add(new CactusMybatisAuditInterceptor());    // inner (감사)
         bean.setPlugins(interceptors.toArray(new Interceptor[0]));
 
         SqlSessionFactory factory = bean.getObject();
