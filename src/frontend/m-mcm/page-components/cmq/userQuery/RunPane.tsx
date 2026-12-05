@@ -46,7 +46,7 @@ const NO_ROWS: Record<string, unknown>[] = [];
 /** 쿼리 이름이 없을 때 엑셀 파일 이름 — 「쿼리_{yyyyMMdd}.xlsx」. */
 const EXCEL_FALLBACK = "쿼리";
 
-/** 오른쪽 실행 자리 이름 — AI 의 조회 영역 이름(search("쿼리 결과")). 도움말 작업 순서와 같은 글이다. */
+/** 오른쪽 실행 자리 이름 — AI 의 조회 영역 이름(search("쿼리 결과")). 화면에는 보이지 않는다. */
 export const RUN_PLACE = "쿼리 결과";
 
 export interface RunPaneHandle {

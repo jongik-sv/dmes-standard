@@ -35,7 +35,7 @@ import { useUsrqCategories } from "../../_userq/use-usrq-categories";
 
 export const LIST_STYLE_HREF = "mcm-cmq-user-query";
 
-/** 왼쪽 목록 자리 이름 — AI 의 조회 영역·단추 자리(search("쿼리 목록")). 도움말 작업 순서와 같은 글이다. */
+/** 왼쪽 목록 자리 이름 — AI 의 조회 영역·단추 자리(search("쿼리 목록")). 화면에는 보이지 않는다. */
 export const LIST_PLACE = "쿼리 목록";
 
 /*

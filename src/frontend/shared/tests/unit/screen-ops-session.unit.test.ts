@@ -315,6 +315,19 @@ describe("조회 영역이 여럿 (13j J1)", () => {
     expect(s.session.describe()?.searchAreas).toBeUndefined();
   });
 
+  it("영역이 모두 숨었으면 canSearch 가 false 이고 search() 는 그 탭을 먼저 열라고 한다(13j 고침 1회 #3a)", async () => {
+    const s = twoAreas();
+    s.setEntry({ ...s.getEntry(), searches: [{ ...s.list, shown: () => false }, { ...s.result, shown: () => false }] });
+    expect(s.session.describe()?.canSearch).toBe(false);
+    await expect(s.session.search()).rejects.toThrow("조회 영역이 보이지 않습니다 — 그 탭을 먼저 여세요");
+    await expect(s.session.search("쿼리 결과")).rejects.toThrow("조회 영역이 보이지 않습니다");
+    expect(s.listRun).not.toHaveBeenCalled();
+    expect(s.resultRun).not.toHaveBeenCalled();
+    s.setEntry({ ...s.getEntry(), searches: [] });
+    expect(s.session.describe()?.canSearch).toBe(false);
+    await expect(s.session.search()).rejects.toThrow("이 화면에는 조회가 없습니다");
+  });
+
   it("영역이 하나면 그대로 — 이름이 없어도 되고 describe 에 searchAreas 가 없다", async () => {
     const s = screen();
     s.setSearch(() => s.c.after(400, () => (s.state.version += 1)));

@@ -513,8 +513,13 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
 
   /** search(이름) 의 영역. 하나면 이름 없이 그 영역. 여럿인데 이름이 없거나 없는 이름이면 영역 이름을 알리며 던진다(13j J1). */
   const pickSearchArea = (which: unknown): ScreenSearchHandle => {
-    const list = searchAreas(entry());
-    if (list.length === 0) throw new Error("이 화면에는 조회가 없습니다. 사용자가 직접 조회해야 합니다.");
+    const e = entry();
+    const list = searchAreas(e);
+    if (list.length === 0) {
+      // 조회 영역은 있는데 모두 숨은 탭 안이다 — 사람도 그 탭을 열어야 조회한다(13j 고침 1회 #3a).
+      if (e.searches.some((s) => s.canSearch())) throw new Error("조회 영역이 보이지 않습니다 — 그 탭을 먼저 여세요");
+      throw new Error("이 화면에는 조회가 없습니다. 사용자가 직접 조회해야 합니다.");
+    }
     const raw = isRecord(which) ? which.place : which;
     if (raw !== undefined && raw !== null && typeof raw !== "string") throw new Error('조회 영역은 search("이름") 이나 search({ place: "이름" }) 으로 고르세요.');
     const wanted = (raw ?? "").replace(/\s+/g, " ").trim();
@@ -707,10 +712,10 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       if (!e) return null;
       return {
         conditions: [...fieldMap().values()].map((x) => x.field),
-        canSearch: e.searches.some((s) => s.canSearch()),
+        // search() 와 같게 보이는 영역만 센다(13j 고침 1회 #3a).
         ...(() => {
           const areas = searchAreas(e);
-          return areas.length > 1 ? { searchAreas: areas.map((x) => x.name) } : {};
+          return { canSearch: areas.length > 0, ...(areas.length > 1 ? { searchAreas: areas.map((x) => x.name) } : {}) };
         })(),
         grids: listsOf(e.grids).map(([gridId, g]) => {
           // 창이 열린 동안 뒤 화면 목록은 읽기만 된다 — 값 넣기·체크·순서·설정 메뉴·놓기를 내세우지 않는다(막힘과 같게).

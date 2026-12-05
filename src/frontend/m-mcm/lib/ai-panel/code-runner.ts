@@ -549,10 +549,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   };
 
   /**
-   * 단추 자리 목록(없으면 전부)의 저장 전 변경 수 — 목록마다. 읽지 못한 목록은 null 이다.
-   * 확인받은 단추가 화면에서만 바꿨는지 누르기 전후로 견준다(최종 검토 2 G2).
-   */
-  /**
    * 저장 단추가 쓸 폼(확인 카드와 같은 boundForms 짝)에서 비어 있는 필수 칸의 이름.
    * 넣을 수 있고(editable) 보이는 필수 칸만 센다. 도구 폼·열린 건이 없는 폼은 보지 않는다(13j J2).
    */
@@ -567,6 +563,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     return [...out];
   };
 
+  /**
+   * 단추 자리 목록(없으면 전부)의 저장 전 변경 수 — 목록마다. 읽지 못한 목록은 null 이다.
+   * 확인받은 단추가 화면에서만 바꿨는지 누르기 전후로 견준다(최종 검토 2 G2).
+   */
   const placeChanges = (place: string): Map<string, number | null> => {
     const grids = session.describe()?.grids ?? [];
     const same = place ? grids.filter((g) => g.title === place || g.place === place) : [];
