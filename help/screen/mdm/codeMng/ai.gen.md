@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=d49fd4ff5f333a3e3110d7f2ff98d77a29078f4fcddd76f5e3bdd9d9bc35af92 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2e0fd9a8433dcad65aaa67e2926af1c4b00c3a46085434b1ee40f62a95f88104 -->
 # 마루 코드 (mdm:dmc/codeMng)
 하는 일: 마루 코드를 등록하고 헤더, 추가 컬럼 라벨, 버전을 관리합니다
 아닌 때: 코드값과 카테고리 고치기 → 코드 편집(codeItemEdit) / 코드 버전 확정 → 버전 확정(codeConfirm) / 여러 열로 된 기준 자료 관리 → 마루 데이터(dataMng)
@@ -18,6 +18,7 @@
 - 확정 취소하기 → codeMng#확정-취소하기
 - 마루 코드 삭제와 폐기 → codeMng#마루-코드-삭제와-폐기
 - 권한 → codeMng#권한
+- AI 도우미에게 시키기 → codeMng#ai-도우미에게-시키기
 - 자주 나는 문제 → codeMng#자주-나는-문제
 다음 화면: 코드 편집(codeItemEdit), 버전 확정(codeConfirm)
 낱말: 마루 코드 = 코드값을 모아 둔 묶음 / 미적용 버전 = 작성 중이거나 적용 시각이 오지 않은 버전 / 선점 = 내가 고치는 동안 다른 사람이 고치지 못하게 잡아 두는 일

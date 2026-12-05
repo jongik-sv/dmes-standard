@@ -1,9 +1,9 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=991289d3cd5c7d036f19264ad19259d8d4f5a7618de8967ec0d7421589fbddc3 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=36ba4664a1a1db97327c51a55328f7f82874979fb23433fb5785e6f0cff186f3 -->
 # 예약 작업 관리 (mcm:csa/jobSchedMng)
 하는 일: 서버가 정해진 시각에 할 일을 등록하고 실행 결과를 확인합니다
 아닌 때: 업무 로그 찾아보기 → 로그 뷰어(logViewer)
 목록·입력: 작업 목록 · 새 작업 · 유형 고르기
-단추: 조회 · 새 작업 · 새로 고침(확인) · 이전 회차 더 보기(확인) · 복사(확인) · 지금 실행(확인) · 삭제(확인) · 저장(확인) · 도움말 · 취소
+단추: 조회 · 새 작업 · 새로 고침(확인) · 이전 회차 더 보기(확인) · 복사(확인) · 지금 실행(확인) · 삭제(확인) · 저장(확인) · 외 2개
 절:
 - 개요 → jobSchedMng#개요
 - 한눈에 보기 → jobSchedMng#한눈에-보기
@@ -24,5 +24,5 @@
 - 여러 문장이 필요할 때 → jobSchedMng#여러-문장이-필요할-때
 - 코드 작업의 제약 → jobSchedMng#코드-작업의-제약
 - 권한 → jobSchedMng#권한
+- AI 도우미에게 시키기 → jobSchedMng#ai-도우미에게-시키기
 - 자주 묻는 질문 → jobSchedMng#자주-묻는-질문
-다음 화면: 로그 뷰어(logViewer)

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=34f607bc154e542b91478431be550c0d10230d0f530f785454e34c914b2cbbf5 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b23a3ff240816dacc49b05e040af5f0a660b44d17215647fb19be61cfe69f38a -->
 # 컬럼 사전 (mdm:dma/columnMng)
 하는 일: 컬럼의 논리명, 표준 물리명, 도메인과 시스템별 실제 이름을 관리합니다
 아닌 때: 단어 하나와 그 영문 약어 등록 → 용어 관리(termMng) / 값의 타입, 길이, 검증식 정하기 → 도메인 관리(domainMng) / 표와 관계를 그림으로 설계 → ERD 설계(erdEdit)
@@ -14,6 +14,7 @@
 - 마루 코드 컬럼 → columnMng#마루-코드-컬럼
 - 시스템별 실제 필드명 → columnMng#시스템별-실제-필드명
 - 권한 → columnMng#권한
+- AI 도우미에게 시키기 → columnMng#ai-도우미에게-시키기
 - 자주 나는 문제 → columnMng#자주-나는-문제
 다음 화면: 용어 관리(termMng), 도메인 관리(domainMng), ERD 설계(erdEdit)
 낱말: 값만 채워줘 = 새 컬럼 만들기 순서 — [신규] → 「컬럼명 자동 생성」에 논리명 → [분해] → [상세에 적용] → 필수 칸 → [저장] / 논리명 = 컬럼의 한글 이름 / 표준 물리명 = 용어의 영문 약어를 이은 컬럼 이름 / 실제 필드명 = 시스템마다 쓰는 컬럼 이름

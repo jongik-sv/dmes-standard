@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=07919cc9c6cbaa456bd5306738841194c23101783ae12f60a2cd739184a68197 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=64476ecd0573dab4b4a1a65852cc6b7ce2a0e691d28bfbba4e6a5739cd2c2351 -->
 # 메뉴 관리 (mcm:csa/commMenuMng)
 하는 일: 메뉴 폴더와 순서, 표시 여부를 관리합니다
 아닌 때: 화면 등록과 버튼 코드 정하기 → OBJECT 관리(commObjMng) / 메뉴를 볼 수 있는 역할 정하기 → 역할 관리(commRoleMng) / 사용자·그룹·역할을 한 화면에서 보고 바꾸기 → 권한 작업대(commPermBench) / 역할의 버튼 권한 켜고 끄기 → PERMISSION 관리(commPermMng)
@@ -17,6 +17,6 @@
 - 메뉴 폴더 관리하기 → commMenuMng#메뉴-폴더-관리하기
 - 저장하지 않은 변경 되돌리기 → commMenuMng#저장하지-않은-변경-되돌리기
 - 권한 → commMenuMng#권한
+- AI 도우미에게 시키기 → commMenuMng#ai-도우미에게-시키기
 - 자주 나는 문제 → commMenuMng#자주-나는-문제
 다음 화면: OBJECT 관리(commObjMng), 역할 관리(commRoleMng)
-낱말: 메뉴 셋 = 웹과 모바일 중 메뉴를 보일 곳 / 오브젝트 = 권한을 주는 화면 하나
