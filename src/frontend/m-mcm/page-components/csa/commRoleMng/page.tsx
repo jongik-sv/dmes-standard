@@ -401,7 +401,7 @@ const VIEW_OPTIONS = [
   { value: "map", label: "중복 지도" },
 ];
 
-const RoleListPanel = memo(function RoleListPanel({
+export const RoleListPanel = memo(function RoleListPanel({
   rows,
   count,
   selectedKey,
@@ -415,7 +415,8 @@ const RoleListPanel = memo(function RoleListPanel({
   mapNode,
 }: RoleListPanelProps) {
   const buttons = useMemo(
-    () => [{ id: "btn_rowCancel", label: "행취소", onClick: onRowCancel, disabled: isSearching || isSaving }],
+    // [행취소]는 체크가 아니라 고른 행(selectedKey)에 일한다 — AI 확인 카드가 그 행을 싣는다(13i).
+    () => [{ id: "btn_rowCancel", label: "행취소", onClick: onRowCancel, disabled: isSearching || isSaving, aiTarget: "selected" as const }],
     [onRowCancel, isSearching, isSaving],
   );
   const handleRowClick = useCallback((row: Record<string, unknown>) => onSelect(getRowKey(row as GridRow)), [onSelect]);

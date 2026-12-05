@@ -3116,7 +3116,7 @@ const confirmDeleteRow = () =>
 
 <GridPanel
   showAddButton
-  buttons={[{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null }]}
+  buttons={[{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null, aiTarget: "selected" }]}
   …
 >
 ```
@@ -3164,8 +3164,8 @@ const confirmDeleteRow = () =>
 
 ### 추가 버튼·도움말·머리 노드
 
-- `buttons`: 내장 버튼 뒤에 붙는 일반 버튼 배열(`GridButton`: `id`, `label`, `onClick`, `className`, `disabled`, `startsNew` — AI 도우미의 새로 쓰기 단추 판정, `aiPress` — AI 도우미가 누르는 방식, `never` 면 AI 목록에서 뺀다. [screen-ops](screen-ops.md)).
-- AI 도우미: 머리 단추(내장 행추가·행삭제·행복사와 `buttons`)를 모두 [화면 조작 등록소](screen-ops.md)에 올린다. 행추가·행복사는 저장하지 않는 새로 쓰기 단추라 AI 가 확인 없이 누른다. 내장 행삭제·행복사는 체크한 행이 아니라 `selectedRowKey` 행에 일하므로 등록소에 「고른 행에 일함」(`target: "selected"`)으로 오른다. AI 는 `openRow` 로 그 행을 고른 뒤 누르고, 고른 행이 없거나 체크한 행과 어긋나면 누르지 않는다. 확인 카드는 고른 행을 싣는다. 사람이 쓰는 동작·prop 은 그대로다. 자리 이름은 패널 `title` 이다. `loading` 중·권한 없음은 「막힘」이다. `titleExtra`·`headerExtra` 안의 공통 [Button](button.md)은 스스로 오른다.
+- `buttons`: 내장 버튼 뒤에 붙는 일반 버튼 배열(`GridButton`: `id`, `label`, `onClick`, `className`, `disabled`, `startsNew` — AI 도우미의 새로 쓰기 단추 판정, `aiPress` — AI 도우미가 누르는 방식, `never` 면 AI 목록에서 뺀다, `aiTarget` — 처리 함수가 체크한 행이 아니라 `selectedRowKey` 행에 일하면 `"selected"`. [screen-ops](screen-ops.md)).
+- AI 도우미: 머리 단추(내장 행추가·행삭제·행복사와 `buttons`)를 모두 [화면 조작 등록소](screen-ops.md)에 올린다. 행추가·행복사는 저장하지 않는 새로 쓰기 단추라 AI 가 확인 없이 누른다. 내장 행삭제·행복사는 체크한 행이 아니라 `selectedRowKey` 행에 일하므로 등록소에 「고른 행에 일함」(`target: "selected"`)으로 오른다. AI 는 `openRow` 로 그 행을 고른 뒤 누르고, 고른 행이 없거나 체크한 행과 어긋나면 누르지 않는다. 확인 카드는 고른 행을 싣는다. `buttons` 의 단추도 처리 함수가 `selectedRowKey` 행에 일하면(직접 만든 [행삭제]·[행취소]·[역할삭제] 등) `aiTarget: "selected"` 를 준다 — 같은 표시로 오르고 같은 검사를 받는다. 이때 패널의 `data`·`rowKey`·`selectedRowKey` 는 처리 함수가 보는 행·키와 같아야 한다. 체크한 행에 일하는 단추에는 주지 않는다. 사람이 쓰는 동작·prop 은 그대로다. 자리 이름은 패널 `title` 이다. `loading` 중·권한 없음은 「막힘」이다. `titleExtra`·`headerExtra` 안의 공통 [Button](button.md)은 스스로 오른다.
 - `titleExtra`: 제목·건수 오른쪽 노드(필터 칩 등). `headerExtra`: 업무 버튼 묶음 바로 뒤 노드(최대화 토글 등). 그리드 설정 아이콘은 늘 이 노드보다 오른쪽이다(§그리드 설정 메뉴의 머리줄 순서).
 - `help`: 제목 옆 "?" 버튼. 누르면 컬럼 설명 팝업이 열린다.
 
@@ -3217,7 +3217,7 @@ const confirmDeleteRow = () =>
 ## 표준값: 모든 화면 동일
 
 - 모든 목록: `<GridPanel title="<목록명>" count={rows.length}>`.
-- 행추가·행삭제·행복사는 PageLayout 상단 버튼이 아니라 GridPanel 머리에 둔다. 행추가·행복사는 `showAddButton`·`showCopyButton`(라벨 기본값 그대로), 행삭제는 `buttons` 의 확인창 버튼(`id: "btn_grid_delete"`, `label: "행삭제"`)이다.
+- 행추가·행삭제·행복사는 PageLayout 상단 버튼이 아니라 GridPanel 머리에 둔다. 행추가·행복사는 `showAddButton`·`showCopyButton`(라벨 기본값 그대로), 행삭제는 `buttons` 의 확인창 버튼(`id: "btn_grid_delete"`, `label: "행삭제"`, `aiTarget: "selected"`)이다. 고른 행에 일하므로 `aiTarget: "selected"` 를 빼지 않는다.
 - 처리 중 변수는 `isBusy` 하나로 쓴다(`loading={isBusy}`).
 
 ## 흔한 실수
@@ -3337,7 +3337,7 @@ export default function UnitMngPage() {
           <GridPanel
             title="단위 목록" count={grid.rows.length}
             showAddButton loading={isBusy}
-            buttons={[{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null }]}
+            buttons={[{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null, aiTarget: "selected" }]}
             data={grid.rows} rowKey={ROW_KEY} columns={COLUMNS}
             selectedRowKey={grid.selectedRowKey}
             defaultRowValues={grid.defaultRowValues}
@@ -5352,7 +5352,7 @@ export function MemoInput() {
 - 저장할 건이 아니라 그 자리 단추만 쓰는 도구 입력(컬럼 사전 「컬럼명 자동 생성」 의 생성 방향·바꿀 이름)은 감싸개에 `SCREEN_TOOL_AREA` 를 펼쳐 붙인다(`<div {...SCREEN_TOOL_AREA}>`). 그 안의 칸만 있는 자동 폼도 `toolbar: true` 다. AI 는 칸을 그대로 채우고, 다른 자리 단추([저장])의 확인 카드에는 실리지 않는다. 채워도 `touched` 가 아니고 「저장 안 됨」·● 표시로 세지 않는다(찾기 창 검색 줄도 이것). 칸을 아예 빼려면 `ScreenFillOff` 를 쓴다.
 - 자리 제목을 고를 때 머리줄을 스스로 그리는 그리드(`GridPanel` 밖의 제목 있는 `AgDataGrid`)의 제목은 빌리지 않는다. 그 그리드 머리줄 안 단추의 자리는 그 그리드 제목이다.
 - `session.formsAround(el)` 은 단추를 품은 가장 안쪽 자리(대화 상자·`GridPanel`·`ContentPanel`)의 폼 `gridId` 를 준다. 자리 제목이 없어도 같은 패널의 폼을 짝짓는다 — AI 확인 카드가 단추와 같은 자리의 폼을 고를 때 쓴다.
-- `GridPanel` 내장 [행삭제]·[행복사]는 `ScreenAction.target` 이 `"selected"` 다. 체크한 행이 아니라 고른 행(`selectedRowKey`)에 일한다. `selectedRow()` 가 처리 함수가 지금 일할 행의 키(rows() 의 `__key`)를 준다 — 고른 행이 없거나 data 에 없으면 `null`. `useScreenActions` 의 `target`·`selectedRow` 는 등록소 안의 값이라 단추 부품 prop 이 아니다. `session.pressTarget(b)` 가 그 행(같은 `GridPanel` 안 목록 하나의 행 복사본)을 준다. 다음이면 누르지 않고 던진다 — 고른 행이 없음(「[행삭제] 는 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.」, 막힘 글보다 먼저), 체크한 행(걸러 숨은 체크 포함)이 있는데 고른 행이 그 가운데 없음(「체크한 행과 고른 행이 다릅니다 — openRow 로 [행삭제] 가 일할 행을 고르고, 다른 행 체크는 checkRows(…, false) 로 푸세요.」). 글의 조사(은/는·이/가)는 단추 이름 끝 글자에 맞춘다(`screen-ops/josa.ts` 의 `particle`), 같은 패널의 목록을 하나로 정하지 못함, 고른 행이 목록에 보이지 않음. `findButton`·`waitButton`·`pressButton`·`newForm` 이 같은 검사를 한다. AI 확인 카드는 이 단추에 체크된 행 대신 「- 고른 행 (목록): 행 이름」 을 싣는다. 새 행이면 「(신규)」 같은 행 상태를, 이름이 같은 행(원본과 [행복사] 사본)이 있으면 「[키 …]」 를 붙인다. [계속] 뒤 누르기 바로 앞의 고른 행 키가 카드의 키와 다르면 누르지 않는다(「확인 뒤 고른 행이 바뀌어 누르지 않았습니다」).
+- `GridPanel` 내장 [행삭제]·[행복사]는 `ScreenAction.target` 이 `"selected"` 다. 체크한 행이 아니라 고른 행(`selectedRowKey`)에 일한다. `selectedRow()` 가 처리 함수가 지금 일할 행의 키(rows() 의 `__key`)를 준다 — 고른 행이 없거나 data 에 없으면 `null`. `useScreenActions` 의 `target`·`selectedRow` 는 등록소 안의 값이라 단추 부품 prop 이 아니다. `session.pressTarget(b)` 가 그 행(같은 `GridPanel` 안 목록 하나의 행 복사본)을 준다. 다음이면 누르지 않고 던진다 — 고른 행이 없음(「[행삭제] 는 목록에서 고른(연) 행에 일합니다. 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.」, 막힘 글보다 먼저), 체크한 행(걸러 숨은 체크 포함)이 있는데 고른 행이 그 가운데 없음(「체크한 행과 고른 행이 다릅니다 — openRow 로 [행삭제] 가 일할 행을 고르고, 다른 행 체크는 checkRows(…, false) 로 푸세요.」), 같은 패널의 목록을 하나로 정하지 못함, 고른 행이 목록에 보이지 않음. 글의 조사(은/는·이/가)는 단추 이름 끝 글자에 맞춘다(`screen-ops/josa.ts` 의 `particle`). `findButton`·`waitButton`·`pressButton`·`newForm` 이 같은 검사를 한다. 화면이 만든 `GridButton` 도 처리 함수가 고른 행에 일하면 `aiTarget: "selected"` 를 주어 같은 표시를 단다([행취소]·직접 만든 [행삭제] 등, [GridPanel](grid-panel.md)). AI 확인 카드는 이 단추에 체크된 행 대신 「- 고른 행 (목록): 행 이름」 을 싣는다. 새 행이면 「(신규)」 같은 행 상태를, 이름이 같은 행(원본과 [행복사] 사본)이 있으면 「[키 …]」 를 붙인다. [계속] 뒤 누르기 바로 앞의 고른 행 키가 카드의 키와 다르면 누르지 않는다(「확인 뒤 고른 행이 바뀌어 누르지 않았습니다」).
 - 공통 `Button` 단추는 `ScreenAction.source` 가 `"body"` 다(머리 단추는 없음). AI 확인 카드는 자리 없는 머리 단추만 열린 폼 전부로 넓히고, 자리 없는 본문 단추(셔틀 ◀▶ 등)는 고친 폼만 싣는다.
 - 자동 폼에서 칸 여럿이 한꺼번에 바뀌면 다른 건이 열린 것으로 보고 행 키를 바꾼다. 앞 건에 예약한 값·되돌리기는 들어가지 않는다.
 - 단, AI 가 `pressButton` 으로 바로 누르는(kind direct) 동안 바뀐 칸은 그 단추가 넣은 값이다 — 칸 수와 상관없이 고친 것(`touched`)이고 행 키는 그대로다(컬럼 사전 [상세에 적용], 찾기 창 [확인]). 확인받고 누른 단추([삭제]·[확정] 등) 뒤 값은 화면이 다시 읽은 값이라 건 열기다. 사람이 방금(1초 안) 같은 화면(`PageLayout` 틀)이나 입력 칸이 있는 대화 상자에서 누른 단추도 같다 — 조회 영역·목록 안 단추·트리 노드·탭, [저장]·[삭제]·[확정]·[승인], 입력 칸 없는 확인·알림 창 단추는 빼고. 채팅 창 등 화면 밖 단추는 아니다. 건을 여는 단추(새로 쓰기 단추, [조회]·[검색]·[새로고침]·[취소]·[초기화], action cancel — `isLoadButton`)는 전처럼 다른 건이 열린 것으로 본다.

@@ -5,7 +5,7 @@
 import { act, createElement as h, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgDataGrid, GridPanel } from "../../src/components/grid";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
@@ -151,6 +151,37 @@ describe("고른 행에 일하는 내장 단추(13i)", () => {
     const s = session();
     await run(() => s.openRow("list", "A"));
     expect(() => s.findButton("행삭제", { row: "B" })).toThrow("row 없이 press 하세요. 이 단추는 목록에서 고른(연) 행에 일합니다 — 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.");
+  });
+});
+
+describe("화면 단추 aiTarget(13i 고침 1회 #6)", () => {
+  /** 화면이 만든 [행취소] — 고른 행에 일한다. aiTarget 이 없는 [체크 지우기] 는 체크한 행에 일한다. */
+  const cancel = vi.fn();
+  const panel = {
+    showDeleteButton: false,
+    showCopyButton: false,
+    buttons: [
+      { id: "btn_rowCancel", label: "행취소", onClick: cancel, aiTarget: "selected" },
+      { id: "btn_checked", label: "체크 지우기", onClick: () => undefined },
+    ],
+  };
+
+  it("screen_button_ai_target: aiTarget 단추는 고른 행 단추로 오르고 카드 대상은 연 행이다. 체크와 어긋나면 누르지 않는다", async () => {
+    await mount(() => h(Screen, { panel }));
+    const s = session();
+    const actions = screenOpsStore.get("sr")?.actions ?? [];
+    expect(actions.find((a) => a.label === "행취소")?.target).toBe("selected");
+    expect(actions.find((a) => a.label === "체크 지우기")?.target).toBeUndefined();
+    expect(s.buttons().find((b) => b.label === "행취소")).toMatchObject({ acts: "고른 행에 일함" });
+    // 고른 행이 없으면 거절(단추는 막혀 있지 않아도).
+    expect(() => s.findButton("행취소")).toThrow("[행취소] 는 목록에서 고른(연) 행에 일합니다.");
+    await run(() => s.openRow("list", "B"));
+    expect(s.pressTarget(s.findButton("행취소"))).toMatchObject({ rowKey: "B", row: { NAME: "나" } });
+    await run(() => s.checkRows("list", ["A"], true));
+    expect(() => s.findButton("행취소")).toThrow("체크한 행과 고른 행이 다릅니다 — openRow 로 [행취소] 가 일할 행을 고르고");
+    // 사람이 누르는 것은 그대로 — 처리 함수가 불린다.
+    await act(async () => void (document.getElementById("btn_rowCancel") as HTMLButtonElement).click());
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
 

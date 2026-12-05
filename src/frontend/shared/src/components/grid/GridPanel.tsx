@@ -33,6 +33,12 @@ export interface GridButton {
   startsNew?: boolean;
   /** AI 도우미가 이 단추를 누르는 방식. 생략하면 이름으로 정한다(행추가는 바로, 모르는 이름은 확인 뒤). "never" 면 AI 목록에서 뺀다. */
   aiPress?: AiPress;
+  /**
+   * 처리 함수가 체크한 행이 아니라 목록에서 고른(연) 행(`selectedRowKey`)에 일하면 "selected" 를 준다([행취소]·직접 만든 [행삭제] 등).
+   * AI 도우미가 확인 카드에 그 행을 싣고, 고른 행이 없거나 체크한 행과 어긋나면 누르지 않는다. 내장 행삭제·행복사와 같은 표시다.
+   * 사람이 누르는 동작은 바뀌지 않는다. GridPanel 의 `selectedRowKey`·`data`·`rowKey` 가 처리 함수가 보는 행과 같아야 한다.
+   */
+  aiTarget?: "selected";
 }
 
 export interface GridPanelProps {
@@ -342,7 +348,7 @@ function GridPanelComponent({
       denied: permsLoaded && !isButtonAllowed(btn.id),
       startsNew: btn.startsNew,
       aiPress: btn.aiPress,
-      ...(selectedTargets.has(btn) ? { target: "selected" as const, selectedRow: selectedRowId } : {}),
+      ...(selectedTargets.has(btn) || btn.aiTarget === "selected" ? { target: "selected" as const, selectedRow: selectedRowId } : {}),
       el: () => (panelRef.current?.querySelector(":scope > .grid-panel-header .grid-panel-buttons")?.children[i] as HTMLElement | undefined) ?? null,
       onClick: () => btn.onClick?.(),
     })),
