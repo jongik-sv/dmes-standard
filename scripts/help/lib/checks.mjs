@@ -19,6 +19,31 @@ function proseLines(body) {
   return lines.map((l, i) => (mask[i] ? '' : l.replace(/(`+)(?:(?!\1).)*?\1/g, '')));
 }
 
+// 접는 칸 — 뷰어(shared details-blocks.ts)와 같은 줄 모양만 받는다.
+const DETAILS_OPEN = /^[ \t]{0,3}<details(?:[ \t]+open)?[ \t]*>[ \t]*(?:<summary>.*?<\/summary>[ \t]*)?$/i;
+const DETAILS_CLOSE = /^[ \t]{0,3}<\/details>[ \t]*$/i;
+const DETAILS_LIKE = /^[ \t]{0,3}<\/?details\b/i;
+
+/** 접는 칸 검사 — 짝, 줄 모양, 칸 안 #~#### 제목(서버·생성기가 제목으로 절을 나누므로 칸이 절 사이에서 끊긴다). [{line, msg}] (line 은 body 기준 0부터) */
+export function detailsProblems(body) {
+  const lines = body.split('\n');
+  const mask = fenceMask(lines);
+  const out = [];
+  const stack = [];
+  const inside = lines.map(() => false);
+  lines.forEach((l, i) => {
+    if (mask[i]) return;
+    if (DETAILS_OPEN.test(l)) stack.push(i);
+    else if (DETAILS_CLOSE.test(l)) {
+      if (!stack.length) out.push({ line: i, msg: '여는 <details> 가 없는 </details> 입니다' });
+      else for (let j = stack.pop(); j <= i; j++) inside[j] = true;
+    } else if (DETAILS_LIKE.test(l)) out.push({ line: i, msg: '<details> 줄 모양이 틀렸습니다(태그만 홀로 한 줄, 속성은 open 만)' });
+  });
+  for (const i of stack) out.push({ line: i, msg: '닫는 </details> 가 없습니다' });
+  for (const h of headingsOf(body)) if (inside[h.line]) out.push({ line: h.line, msg: `접는 칸 안에 제목 「${h.title}」이 있습니다(칸 안에서는 # 제목 대신 굵은 글을 씁니다)` });
+  return out.sort((a, b) => a.line - b.line);
+}
+
 function linksOf(body) {
   const out = [];
   proseLines(body).forEach((l, i) => {
@@ -81,6 +106,7 @@ export function runChecks(ctx) {
       if ((legacy[d.path] ?? []).includes(s.slug)) warn(d.path, `${msg} — 예외 목록에 있음`);
       else fail(d.path, msg);
     }
+    for (const p of detailsProblems(body)) fail(`${d.path}:${p.line + bodyLine + 1}`, p.msg);
     for (const l of linksOf(body)) checkLink(d, l.target, l.line + bodyLine + 1);
   }
 
