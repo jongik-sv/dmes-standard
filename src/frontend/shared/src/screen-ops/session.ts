@@ -1,4 +1,4 @@
-import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle } from "./auto-form";
+import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle, screenTitleOf } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { particle } from "./josa";
 import { screenMessages } from "./message-bus";
@@ -314,11 +314,6 @@ function optionHint(f: ScreenField): string {
   return list.join(", ");
 }
 
-/** 단추를 품은 화면(PageLayout)의 제목. 없으면 "". */
-function screenTitleOf(el: HTMLElement): string {
-  return (el.closest(".page-layout")?.querySelector(".page-layout__title")?.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
 /**
  * 화면 머리 단추(자리 밖, 행 밖)의 이름이 등록된 다른 단추와 겹치면 화면 제목을 자리로 준다 —
  * 맞춤 레포트의 머리 [조회] 와 「쿼리 목록」 [조회] 가 「조회 (맞춤 레포트 조회)」·「조회 (쿼리 목록)」 으로 갈린다(13j J1).
@@ -534,7 +529,11 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       throw new Error(`조회 영역이 둘 이상입니다: ${names} — search("<이름>") 로 고르세요`);
     }
     const hit = list.find((x) => x.name === wanted);
-    if (!hit) throw new Error(`없는 조회 영역입니다: ${wanted}. 있는 영역: ${names}`);
+    if (!hit) {
+      // 영역이 하나뿐이면 틀린 이름을 그 영역으로 받지는 않되, 이름 없이 부르라고 알린다(13k K2).
+      if (list.length === 1) throw new Error(`없는 조회 영역입니다: ${wanted}. 이 화면의 조회 영역은 「${names}」 하나뿐입니다 — 이름 없이 search() 로 부르세요.`);
+      throw new Error(`없는 조회 영역입니다: ${wanted}. 있는 영역: ${names}`);
+    }
     return hit.area;
   };
 

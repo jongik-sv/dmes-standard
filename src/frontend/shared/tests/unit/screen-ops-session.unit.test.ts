@@ -306,6 +306,13 @@ describe("조회 영역이 여럿 (13j J1)", () => {
     expect(s.resultRun).not.toHaveBeenCalled();
   });
 
+  it("영역이 하나뿐일 때 틀린 이름은 거절하되 그 영역 이름과 「이름 없이 search() 로 부르세요」 를 알린다(13k K2)", async () => {
+    const s = twoAreas();
+    s.setEntry({ ...s.getEntry(), searches: [{ ...s.list, shown: () => false }, s.result] });
+    await expect(s.session.search("termList")).rejects.toThrow("없는 조회 영역입니다: termList. 이 화면의 조회 영역은 「쿼리 결과」 하나뿐입니다 — 이름 없이 search() 로 부르세요.");
+    expect(s.resultRun).not.toHaveBeenCalled();
+  });
+
   it("checkSearch 는 조회하지 않고 search 가 거절할 일만 먼저 던진다(13k K1)", () => {
     const s = twoAreas();
     expect(() => s.session.checkSearch("결과")).toThrow("없는 조회 영역입니다: 결과");
