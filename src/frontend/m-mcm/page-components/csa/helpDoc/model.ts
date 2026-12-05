@@ -33,6 +33,8 @@ export interface HelpRow {
   desc: string;
   group: string;
   hitTitle: string | null;
+  /** 화면 하나를 대표하는 줄 — 선택 표시를 화면 단위로 맞춘다. 문서별 줄(IT 찾기 결과)은 false. */
+  whole: boolean;
 }
 
 export interface HelpRowSection {
@@ -100,12 +102,22 @@ export function subjectsOf(
 
 /* ── 목록 ── */
 
-/** 목록 줄. 사용자 목록은 화면 이름, IT 목록은 문서 이름을 보인다. */
-export function indexRows(items: readonly HelpIndexItem[], audience: HelpAudience, subjects: ReadonlyMap<string, HelpSubject>): HelpRow[] {
-  return items.map((x) => {
+const isGenRef = (ref: string): boolean => /\.gen$/.test(docRefOf(ref));
+
+/**
+ * 목록 줄 — 화면마다 한 줄. 화면의 문서가 여럿이면(IT 의 it.md·it.gen.md 등) 연 뒤 탭으로 고른다.
+ * 대표 문서는 사람이 쓴 문서가 먼저다. 이름은 화면 이름, 설명은 대표 문서의 설명이다.
+ */
+export function indexRows(items: readonly HelpIndexItem[], _audience: HelpAudience, subjects: ReadonlyMap<string, HelpSubject>): HelpRow[] {
+  const lead = new Map<string, HelpIndexItem>();
+  for (const x of items) {
     const base = baseOf(x.ref);
-    const name = audience === "user" ? subjects.get(base)?.name || x.name : x.name;
-    return { key: x.ref, base, docRef: docRefOf(x.ref), openRef: x.ref, name: name || base, desc: x.desc, group: x.group, hitTitle: null };
+    const cur = lead.get(base);
+    if (!cur || (isGenRef(cur.ref) && !isGenRef(x.ref))) lead.set(base, x);
+  }
+  return [...lead.entries()].map(([base, x]) => {
+    const name = subjects.get(base)?.name || x.name;
+    return { key: base, base, docRef: docRefOf(x.ref), openRef: x.ref, name: name || base, desc: x.desc, group: x.group, hitTitle: null, whole: true };
   });
 }
 
@@ -116,7 +128,7 @@ export function findRows(items: readonly HelpFindItem[], audience: HelpAudience,
     const s = subjects.get(base);
     const screen = s?.name || x.name || base;
     const name = audience === "user" || !x.name || x.name === screen ? screen : `${screen} · ${x.name}`;
-    return { key: x.ref, base, docRef: docRefOf(x.ref), openRef: x.hit?.ref ?? x.ref, name, desc: x.desc, group: s?.group ?? "", hitTitle: x.hit?.title ?? null };
+    return { key: x.ref, base, docRef: docRefOf(x.ref), openRef: x.hit?.ref ?? x.ref, name, desc: x.desc, group: s?.group ?? "", hitTitle: x.hit?.title ?? null, whole: audience === "user" };
   });
 }
 
@@ -147,16 +159,15 @@ function bucket(rows: readonly HelpRow[], keyOf: (r: HelpRow) => string, titleOf
   return [...map.values()];
 }
 
-/** 묶은 목록 — 사용자는 업무별, IT 는 화면별(업무 순서를 지킨다). */
-export function rowSections(rows: readonly HelpRow[], audience: HelpAudience, subjects: ReadonlyMap<string, HelpSubject>): HelpRowSection[] {
+/** 묶은 목록 — 업무별(업무 순서를 지킨다). 사용자·IT 같다. */
+export function rowSections(rows: readonly HelpRow[], _audience: HelpAudience, _subjects: ReadonlyMap<string, HelpSubject>): HelpRowSection[] {
   const sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => groupRank(a.r.group) - groupRank(b.r.group) || a.i - b.i).map((x) => x.r);
-  if (audience === "it") return bucket(sorted, (r) => r.base, (base) => subjects.get(base)?.name ?? base);
   return bucket(sorted, (r) => r.group, (group) => group);
 }
 
-/** 사용자 목록은 화면마다 한 줄이라 화면으로, IT 목록은 문서로 맞춘다. docRef 는 서버가 돌려준 정식 주소다. */
-export const isRowSelected = (row: HelpRow, audience: HelpAudience, docRef: string | null): boolean =>
-  docRef !== null && (audience === "user" ? row.base === baseOf(docRef) : row.docRef === docRef);
+/** 화면 줄은 화면으로, 문서별 줄(IT 찾기 결과)은 문서로 맞춘다. docRef 는 서버가 돌려준 정식 주소다. */
+export const isRowSelected = (row: HelpRow, _audience: HelpAudience, docRef: string | null): boolean =>
+  docRef !== null && (row.whole ? row.base === baseOf(docRef) : row.docRef === docRef);
 
 /* ── 문서 ── */
 

@@ -94,7 +94,14 @@ export function HelpListPane(p: HelpListPaneProps) {
             )}
             {p.sections.map((s) => (
               <section key={s.key} aria-label={s.title || "찾은 도움말"}>
-                {s.title && <h3 className="hd-sec">{s.title}</h3>}
+                {s.title && (
+                  <h3 className="hd-sec">
+                    <span>{s.title}</span>
+                    <span className="hd-sec__n" aria-label={`${s.rows.length}개`}>
+                      {s.rows.length}
+                    </span>
+                  </h3>
+                )}
                 <ul className="hd-rows">
                   {s.rows.map((r) => (
                     <li key={r.key}>
