@@ -43,7 +43,7 @@ MES 화면(`m-mpp`·`m-mqc`·`m-mls`·`m-mcm` 등)을 누가 만들어도, 어�
 - label 에 업무명을 붙이지 않는다("단위 등록" 이 아니라 "신규"). 업무 고유 버튼은 5번 뒤에 `btn_<동사>` 로 붙인다.
 - `type` 은 `primary`·`save` 만 적는다. F8 은 비활성이 아닌 첫 `primary` 버튼을 누른다.
 - `objId` 를 주면 `action` 이 없는 버튼은 권한 검사에서 영구 비활성이 된다. 모든 버튼에 `action` 을 준다.
-- C 유형은 상단에 신규·삭제를 두지 않는다. 행추가는 `GridPanel showAddButton`(라벨 "행추가" 그대로)이 그리드 머리에 만든다. 행삭제는 `showDeleteButton` 대신 `GridPanel buttons` 에 확인창을 거치는 버튼 `{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null }` 를 넣고, 확인하면 `grid.handleDeleteRow()` 를 부른다(내장 행삭제는 확인창을 끼울 수 없고 삭제 표시 행을 맨 뒤로 옮긴다). 요구서에 "상단 행추가·삭제"가 있어도 이 위치를 지킨다.
+- C 유형은 상단에 신규·삭제를 두지 않는다. 행추가는 `GridPanel showAddButton`(라벨 "행추가" 그대로)이 그리드 머리에 만든다. 행삭제는 `showDeleteButton` 대신 `GridPanel buttons` 에 확인창을 거치는 버튼 `{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null, aiTarget: "selected" }` 를 넣고, 확인하면 `grid.handleDeleteRow()` 를 부른다(내장 행삭제는 확인창을 끼울 수 없고 삭제 표시 행을 맨 뒤로 옮긴다). 요구서에 "상단 행추가·삭제"가 있어도 이 위치를 지킨다.
 - 처리 중 상태는 `isBusy` 하나로 쓴다. 마스터-디테일의 디테일 로딩만 `isDetailBusy` 를 따로 둔다.
 
 ### 조회조건

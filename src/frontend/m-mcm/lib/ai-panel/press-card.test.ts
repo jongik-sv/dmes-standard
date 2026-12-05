@@ -159,4 +159,19 @@ describe("pressCardText", () => {
       "- 체크된 행 (기록): 읽지 못함",
     ]);
   });
+
+  it("card_target_row_first_no_checked: 고른 행에 일하는 단추는 머리 바로 아래 고른 행을 싣고 체크된 행은 싣지 않는다(13i)", () => {
+    const text = pressCardText({
+      screen: "메뉴 관리",
+      button: { label: "행삭제", place: "메뉴 목록" },
+      forms: [],
+      aiFilled: new Set(),
+      gridEdits: [{ title: "메뉴 목록", inserted: 0, updated: 0, deleted: 1, hidden: 0, cells: ["메뉴 C · C (삭제)"] }],
+      checked: [{ title: "메뉴 목록", keys: ["메뉴 B · B"], hidden: 0 }],
+      target: { title: "메뉴 목록", name: "메뉴 A · A" },
+      why: "A 를 뺍니다.",
+      warning: "경고",
+    });
+    expect(text.split("\n")).toEqual(["메뉴 관리 › 메뉴 목록 › [행삭제]", "경고", "- 고른 행 (메뉴 목록): 메뉴 A · A", "- 목록 「메뉴 목록」 삭제 1행", "· 메뉴 C · C (삭제)", "AI 설명: A 를 뺍니다."]);
+  });
 });

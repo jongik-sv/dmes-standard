@@ -1292,6 +1292,8 @@ export default function CommUserMngPage() {
                 label: "역할삭제",
                 onClick: handleRoleDel,
                 disabled: isSaving,
+                // 처리 함수는 체크가 아니라 고른 보유 역할(selectedUrgKey)에 일한다 — AI 확인 카드가 그 행을 싣는다(13i).
+                aiTarget: "selected",
               },
               {
                 id: "btn_rolSave",

@@ -1,5 +1,5 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import { isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenSession } from "@dk-oasis/shared/screen-ops";
+import { isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenPressTarget, type ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
 import { cardValue, isAutoFormKey, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
@@ -16,6 +16,10 @@ const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "
 
 /** 확인한 카드와 누르는 순간의 카드가 다를 때 AI 와 사람에게 알리는 글. */
 export const CARD_STALE_TEXT = "확인 뒤 화면이 바뀌어 누르지 않았습니다. 다시 확인을 받으세요";
+/** [계속] 뒤 누르기 바로 앞에서 고른 행이 카드의 행과 다를 때(13i 고침 1회 #1). */
+export const TARGET_MOVED_TEXT = "확인 뒤 고른 행이 바뀌어 누르지 않았습니다";
+/** 고른 행 줄에 붙이는 행 상태 — 원본과 [행복사] 사본처럼 같은 이름의 행을 가른다. */
+const TARGET_STATUS_TEXT: Record<string, string> = { inserted: "신규", updated: "바뀜", deleted: "지움 표시" };
 /** 확인 뒤 탭이 바뀌었거나 가려졌거나 단추가 바뀌어 누르지 않았다. 코드 오류가 아니다 — 사람에게 알리고 다시 시킬지 묻게 한다. */
 const SCREEN_MOVED_TEXT = "화면이 바뀌어 멈췄습니다. 누르지 않았습니다";
 const SCREEN_MOVED_ASK = "이 사실을 사용자에게 알리고 다시 시킬지 물으세요. 같은 단추를 곧바로 다시 누르지 마세요.";
@@ -368,8 +372,12 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
    * 같은 자리의 폼이 없는 본문 단추(셔틀 ◀▶ 등)와 자리가 있는데 같은 자리의 폼이 없는 단추는 고친 폼(AI 가 넣은 칸 포함)만(#34).
    * 목록은 같은 자리의 목록(없으면 전부) 가운데 저장 전 변경이 있는 것 — 저장이 쓰는 것보다 적게 보이지 않게 걸러 숨은 행도 센다.
    * 체크된 행도 싣는다 — 체크한 행에 일하는 단추가 사람이 잊은 체크까지 처리하지 않게.
+   * 고른 행에 일하는 단추([행삭제]·[행복사])는 체크 대신 그 단추가 일할 고른 행을 싣는다. 고른 행이 없거나 체크와 어긋나면 세션이 던진다 — 카드를 띄우지 않는다(13i).
+   * 확인 뒤에도 이 카드를 다시 만들어 견주므로, 카드를 보는 사이 고른 행이 바뀌면 누르지 않는다.
    */
-  const pressCard = async (b: ScreenAction, why: string, warning?: string): Promise<string> => {
+  const pressCard = async (b: ScreenAction, why: string, warning?: string): Promise<{ text: string; targetKey: string | null }> => {
+    // 고른 행은 맨 먼저 한 번 읽는다 — 아래 await 사이에 바뀌면 카드 글이 아니라 누르기 앞 키 견주기(TARGET_MOVED_TEXT)가 잡는다.
+    const picked = session.pressTarget(b);
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
     // 창 안 목록은 창 제목(place)이 단추 자리와 같아도 같은 자리다 — 창 안 [저장] 은 그 창 목록만 싣는다(13f-C).
@@ -434,8 +442,25 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       : placeForms.length > 0
         ? placeForms
         : allForms.filter((f) => !f.toolbar && touchedForm(f));
-    // 체크가 남은 목록 — 같은 자리의 목록(없으면 체크 칸이 있는 목록 전부). 단추가 체크한 행에 일할 수 있어 싣는다.
-    const checkable = (d?.grids ?? []).filter((g) => g.checkable);
+    // 고른 행에 일하는 단추 — 그 행의 이름. 목록 설명이 없으면 행 키 그대로.
+    const pickedGrid = picked ? d?.grids.find((g) => g.gridId === picked.gridId) : undefined;
+    let target: { title: string; name: string } | undefined;
+    if (picked) {
+      const name = pickedGrid ? rowName(pickedGrid, picked.row) : picked.rowKey;
+      const status = TARGET_STATUS_TEXT[String(picked.row.__status ?? "")];
+      // 이름이 같은 다른 행(원본과 [행복사] 사본 등)이 있으면 키를 붙인다. 행을 읽지 못하면 늘 붙인다.
+      let twin = true;
+      if (pickedGrid) {
+        try {
+          twin = (await session.rows(picked.gridId)).rows.some((r) => String(r.__key ?? "") !== picked.rowKey && rowName(pickedGrid, r) === name);
+        } catch {
+          twin = true;
+        }
+      }
+      target = { title: picked.title, name: `${name}${status ? ` (${status})` : ""}${twin && pickedGrid ? ` [키 ${picked.rowKey}]` : ""}` };
+    }
+    // 체크가 남은 목록 — 같은 자리의 목록(없으면 체크 칸이 있는 목록 전부). 단추가 체크한 행에 일할 수 있어 싣는다. 고른 행에 일하는 단추는 읽지 않는다.
+    const checkable = picked ? [] : (d?.grids ?? []).filter((g) => g.checkable);
     const placeChecks = samePlace(checkable);
     const checked: PressCardChecked[] = [];
     for (const g of placeChecks.length > 0 ? placeChecks : checkable) {
@@ -450,7 +475,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
     // 자리 이름이 없는 단추는 폼 이름·건 줄로 어느 건에 일하는지 보인다.
     const heads = formHeads || (!b.place && placeForms.length > 0);
-    return pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, why, warning });
+    return { text: pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, target, why, warning }), targetKey: picked?.rowKey ?? null };
   };
 
   /**
@@ -539,6 +564,25 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       if (n !== null && was !== undefined && was !== null && n > was) return true;
     }
     return false;
+  };
+
+  /**
+   * 고른 행에 일하는 단추([행삭제]·[행복사])를 누른 뒤 그 행이 어떻게 됐는지 — 지움 표시가 붙었거나 목록에서 빠졌으면 알린다(13i I2).
+   * 지움 표시 행은 저장 전이라 목록에 남아 행 수로는 알 수 없다. 바뀌지 않았거나 읽지 못하면 null.
+   */
+  const targetNote = async (label: string, picked: ScreenPressTarget): Promise<string | null> => {
+    let rows: Record<string, unknown>[];
+    try {
+      rows = (await session.rows(picked.gridId)).rows;
+    } catch {
+      return null;
+    }
+    const g = session.describe()?.grids.find((x) => x.gridId === picked.gridId);
+    const name = g ? rowName(g, picked.row) : picked.rowKey;
+    const now = rows.find((r) => String(r.__key ?? "") === picked.rowKey);
+    if (!now) return `[${label}] 뒤 고른 행 「${name}」 이 목록에서 빠졌습니다(저장 전).`;
+    if (now.__deleted === true && picked.row.__deleted !== true) return `[${label}] 뒤 고른 행 「${name}」 에 지움 표시가 붙었습니다(rows() 의 __deleted). 저장 전이라 목록에 남아 있습니다.`;
+    return null;
   };
 
   /** 다른 건을 열면 그 탭의 ● 표시를 지운다 — 같은 칸 이름이라도 다른 건의 값이다. */
@@ -725,19 +769,23 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
         let button = found;
         let confirmedAt: Date | null = null;
+        /** [계속] 뒤 다시 만든 카드의 고른 행 키 — 누르기 바로 앞의 고른 행과 같아야 한다(13i 고침 1회 #1). */
+        let confirmedTarget: string | null = null;
         if (confirmed) {
           // 바뀐 칸이 보이지 않으면 카드에 경고를 붙이고 AI 에게도 누르기 전에 알린다(13h H2 고침 1회).
           const warning = (await nothingToSave(found)) ? SAVE_AGAIN_CARD_TEXT : undefined;
           if (warning) note.push(SAVE_AGAIN_AI_TEXT);
-          let card = await pressCard(found, why, warning);
+          let shown = await pressCard(found, why, warning);
+          let card = shown.text;
           // 이 press 가 방금 값을 넣었으면 화면이 다시 그려져 카드가 같게 읽힐 때까지 기다린다 — 사람이 본 카드와 누르기 앞 카드가 어긋나지 않게(최종 검토 2 G8).
           if (filling) {
             const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
             for (let i = 0; i < CARD_SETTLE_STEPS && running && !ended.signal.aborted; i += 1) {
               await sleep(CARD_SETTLE_MS);
               const again = await pressCard(found, why, warning);
-              if (again === card) break;
-              card = again;
+              if (again.text === card) break;
+              shown = again;
+              card = again.text;
             }
           }
           deps.onPhase?.("confirm");
@@ -760,13 +808,15 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw screenMoved();
           }
           // 사람이 본 카드가 지금도 맞아야 한다 — 카드를 보는 사이 체크·열린 건·값이 바뀌었으면 누르지 않는다.
-          if ((await pressCard(button, why, warning)) !== card) {
+          const recheck = await pressCard(button, why, warning);
+          if (recheck.text !== card || recheck.targetKey !== shown.targetKey) {
             stale = true;
             deps.onStatus?.(CARD_STALE_TEXT);
             throw new Error(`${CARD_STALE_TEXT}. 같은 단추를 다시 press 하면 바뀐 내용으로 확인 카드가 다시 뜹니다.`);
           }
           // 카드를 다시 만드는 동안(행 읽기는 조회가 끝나기를 기다린다) 탭이 바뀌었을 수 있다 — 누르기 바로 앞에서 다시 본다.
           if (!running || ended.signal.aborted || deps.targetId() !== tab || !deps.isTargetActive()) throw screenMoved();
+          confirmedTarget = recheck.targetKey;
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
         const at = { el: button.el(), place: button.place, label: button.label };
@@ -776,6 +826,14 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const applyBefore = button.kind === "direct" && !confirmed && !isLoadButton(button.label, button.startsNew, button.action) ? formValues() : null;
         // 확인받은 단추가 화면에서만 바꾸는지 보려고 그 자리 목록의 변경 수를 잡아 둔다(값을 넣은 뒤다, 최종 검토 2 G2).
         const changesBefore = confirmed && !button.label.includes("저장") ? placeChanges(at.place) : null;
+        // 고른 행에 일하는 단추가 일할 행 — 누른 뒤 그 행이 지워졌는지 알린다(13i I2). 어긋나면 여기서 던진다(누르지 않음).
+        const picked = session.pressTarget(button);
+        // 카드 글은 원본과 [행복사] 사본을 가르지 못할 수 있고, 다시 만든 카드의 await 사이에 고른 행이 바뀔 수 있다 — 키로 견준다.
+        if (confirmed && (picked?.rowKey ?? null) !== confirmedTarget) {
+          stale = true;
+          deps.onStatus?.(TARGET_MOVED_TEXT);
+          throw new Error(`${TARGET_MOVED_TEXT}. 같은 단추를 다시 press 하면 지금 고른 행으로 확인 카드가 다시 뜹니다.`);
+        }
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
@@ -783,6 +841,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
         reshaped = true;
         if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
+        if (picked) {
+          const told = await targetNote(button.label, picked);
+          if (told) note.push(told);
+        }
         // 저장 결과를 사실대로 적는다 — 「추가했습니다」 거짓 답(#4)도, 저장했는데 「저장 안 됨」(Haiku #10)도 막는다.
         const { alerts = [], ...pressResult } = pressedOut;
         const saved = pressSaved(pressResult.messages);

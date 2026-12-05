@@ -218,7 +218,7 @@ export default function DefectCodeMngPage() {
             }
             showAddButton
             buttons={[
-              { id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null },
+              { id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null, aiTarget: "selected" },
             ]}
             loading={isBusy || grid.isSaving}
             data={grid.rows}

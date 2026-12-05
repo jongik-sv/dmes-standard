@@ -30,6 +30,13 @@ export interface ScreenActionButton {
   place?: string;
   /** 이 단추의 요소. 없으면 등록한 상자를 단추로 본다. */
   el?: () => HTMLElement | null;
+  /**
+   * 「selected」 면 목록에서 고른(연) 행에 일하는 단추다(GridPanel [행삭제]·[행복사]). 체크한 행에는 일하지 않는다.
+   * 등록소 안의 값이다 — 단추 부품의 prop 이 아니다. selectedRow 가 그 행의 키(그리드 행 이름)를 준다.
+   */
+  target?: "selected";
+  /** target 이 selected 일 때 — 처리 함수가 지금 일할 행의 키(그리드 행 이름). 고른 행이 없거나 데이터에 없으면 null. */
+  selectedRow?: () => string | null;
   /** Promise 를 주면 AI 가 누른 뒤 끝날 때까지 기다린다. */
   onClick: () => unknown;
 }
@@ -110,6 +117,15 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
               startsNew: row === undefined && b.source !== "body" && (b.startsNew ?? isNewButtonLabel(label, labels)),
               ...(row === undefined ? {} : { row }),
               ...(b.action ? { action: b.action } : {}),
+              // 고른 행에 일하는 단추 — 지금 그려진 단추의 처리 함수가 일할 행을 읽는다(확인을 기다리는 사이 고른 행이 바뀔 수 있다).
+              ...(b.target === "selected"
+                ? {
+                    target: "selected" as const,
+                    selectedRow() {
+                      return latest()?.selectedRow?.() ?? null;
+                    },
+                  }
+                : {}),
               disabled: disabledOf(b, node),
               ...(b.denied && disabledOf(b, node) ? { disabledBy: "권한" as const } : {}),
               el() {

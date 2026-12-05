@@ -36,6 +36,11 @@ export interface PressCardInput {
   gridEdits: readonly PressCardGridEdit[];
   /** 체크가 남은 목록. 없으면 줄을 싣지 않는다. */
   checked?: readonly PressCardChecked[];
+  /**
+   * 고른 행에 일하는 단추([행삭제]·[행복사])가 일할 행 — 목록 제목과 행 이름(rowName). 있으면 머리 바로 아래 싣고 체크된 행은 싣지 않는다
+   * (이 단추는 체크한 행에 일하지 않는다, 13i).
+   */
+  target?: { title: string; name: string };
   /** AI 가 적은 까닭 한 줄(카드에는 「AI 설명:」 으로 나온다). 없으면 "". */
   why: string;
   /** 머리 바로 아래 싣는 경고 한 줄(저장한 단추를 바뀐 것 없이 다시 누를 때 등). 없으면 싣지 않는다. */
@@ -72,9 +77,11 @@ function formHead(f: ScreenFormDescription): string {
   return `- 입력 폼${f.title ? ` 「${f.title}」` : ""}${key}`;
 }
 
-export function pressCardText({ screen, button, forms, formHeads = false, aiFilled, gridEdits, checked = [], why, warning }: PressCardInput): string {
+export function pressCardText({ screen, button, forms, formHeads = false, aiFilled, gridEdits, checked = [], target, why, warning }: PressCardInput): string {
   const head = [screen, button.place, `[${button.label}]`].filter(Boolean).join(" › ") + (button.row === undefined ? "" : ` (행 ${button.row})`);
   const lines = warning ? [head, warning] : [head];
+  // 단추가 일할 행을 맨 먼저 보인다 — 사람이 카드에서 가장 먼저 견줄 것이다.
+  if (target) lines.push(`- 고른 행${target.title ? ` (${target.title})` : ""}: ${clip(oneLine(target.name))}`);
 
   // 칸 줄은 폼을 합쳐 12줄까지. 폼 머리 줄은 늘 싣는다.
   let shown = 0;
@@ -107,8 +114,8 @@ export function pressCardText({ screen, button, forms, formHeads = false, aiFill
     if (g.cells.length > GRID_LINES_MAX) lines.push(`· … 외 ${g.cells.length - GRID_LINES_MAX}칸`);
   }
 
-  // 체크된 행은 목록 하나에 한 줄. 행 이름은 5개까지 싣고 나머지는 센다.
-  for (const c of checked.slice(0, GRID_LINES_MAX)) {
+  // 체크된 행은 목록 하나에 한 줄. 행 이름은 5개까지 싣고 나머지는 센다. 고른 행에 일하는 단추는 체크를 싣지 않는다.
+  for (const c of target ? [] : checked.slice(0, GRID_LINES_MAX)) {
     const name = `- 체크된 행${c.title ? ` (${c.title})` : ""}`;
     if ("unreadable" in c) {
       lines.push(`${name}: 읽지 못함`);

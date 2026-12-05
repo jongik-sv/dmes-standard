@@ -139,3 +139,27 @@ describe("screenText 그리드 능력", () => {
     for (const k of ["canReorder", "checkable", "checkedHidden", "dropTo"]) expect(plain, k).not.toHaveProperty(k);
   });
 });
+
+describe("screenText 지운 행(13i I2)", () => {
+  it("저장 전 지움 표시한 행 수를 목록마다 싣는다. 없으면 싣지 않는다", () => {
+    const grid = { gridId: "list", title: "목록", rowKey: "ID", rowCount: 44, columns: [], canFill: false, canReorder: false };
+    const d: ScreenDescription = { ...base, grids: [{ ...grid, deleted: 1 }, { ...grid, gridId: "other" }] };
+    const out = JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-05", 0));
+    expect(out.grids[0]).toMatchObject({ gridId: "list", rowCount: 44, deleted: 1 });
+    expect(out.grids[1].deleted).toBeUndefined();
+  });
+});
+
+describe("screenText 고른 행에 일하는 단추(13i I3)", () => {
+  it("단추 줄에 (고른 행에 일함) 을 붙이고, 같은 이름이라도 그렇지 않은 단추와 합치지 않는다", () => {
+    const d: ScreenDescription = {
+      ...base,
+      buttons: [
+        { id: "a", label: "행삭제", place: "목록", kind: "confirm", disabled: false, acts: "고른 행에 일함" },
+        { id: "b", label: "행복사", place: "목록", kind: "direct", disabled: true, acts: "고른 행에 일함" },
+        { id: "c", label: "행삭제", place: "목록", kind: "confirm", disabled: false },
+      ],
+    };
+    expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-05", 0)).buttons).toBe("행삭제(확인)(고른 행에 일함) (목록) · 행복사(막힘)(고른 행에 일함) (목록) · 행삭제(확인) (목록)");
+  });
+});

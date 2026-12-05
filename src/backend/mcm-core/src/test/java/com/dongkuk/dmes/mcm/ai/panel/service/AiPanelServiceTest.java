@@ -888,6 +888,19 @@ class AiPanelServiceTest {
     }
 
     @Test
+    void prompt_list_buttons_act_on_opened_row() {
+        // 13i I3: [행삭제]·[행복사] 는 체크가 아니라 openRow 로 고른 행에 일한다.
+        assertThat(AiPanelPrompt.SYSTEM).contains("[행삭제]·[행복사] 같은 목록 단추는 openRow 로 고른 행에 일한다. 체크로는 고르지 못한다", "(고른 행에 일함)");
+    }
+
+    @Test
+    void prompt_deleted_rows_stay_marked() {
+        // 13i I2: 지움 표시 행은 저장 전이라 목록에 남는다 — 행 수가 아니라 __deleted 로 본다.
+        assertThat(AiPanelPrompt.SYSTEM).contains("지움 표시한 행(저장 전)은 목록에 남고 __deleted 가 true 다", "행 수로 지워졌는지 보지 않는다",
+                "화면 설명 grids 의 deleted 는 지움 표시한 행 수다(걸러 숨은 행 포함)");
+    }
+
+    @Test
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }

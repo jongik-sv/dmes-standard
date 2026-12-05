@@ -842,6 +842,8 @@ export default function CommRoleGrpMngPage() {
                     label: "행취소",
                     onClick: handleRowCancel,
                     disabled: isSearching || isSaving,
+                    // 처리 함수는 체크가 아니라 고른 행(selectedKey)에 일한다 — AI 확인 카드가 그 행을 싣고 체크와 어긋나면 누르지 않는다(13i).
+                    aiTarget: "selected",
                   },
                 ]}
                 data={rows}

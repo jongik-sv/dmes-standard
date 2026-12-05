@@ -101,7 +101,7 @@ export interface ScreenGridHandle {
   columns(): ScreenColumn[];
   /**
    * 지금 보이는 행의 복사본과 필터로 숨은 행 수. 고친 칸은 행의 `__edited` 에 열 키로 담기고, 체크한 행은 `__checked` 가 true 다.
-   * 저장 전 행 상태가 있으면 `__status`("inserted"·"updated"·"deleted")에 담긴다.
+   * 저장 전 행 상태가 있으면 `__status`("inserted"·"updated"·"deleted")에 담긴다. 지움 표시 행(저장 전이라 목록에 남음)은 `__deleted` 가 true 다.
    */
   rows(): { rows: Record<string, unknown>[]; hidden: number };
   rowCount(): number;
@@ -179,12 +179,26 @@ export interface ScreenAction {
   action?: string;
   /** 그리드 행 안의 단추면 그 행의 키(ag-row 의 row-id). */
   row?: string;
+  /** 「selected」 면 목록에서 고른(연) 행에 일하는 단추다 — 체크한 행에는 일하지 않는다(GridPanel [행삭제]·[행복사], 13i). */
+  target?: "selected";
+  /** target 이 selected 일 때 — 단추가 지금 일할 행의 키(rows() 의 __key). 고른 행이 없거나 목록 데이터에 없으면 null. */
+  selectedRow?(): string | null;
   disabled: boolean;
   /** 막힌 까닭 — 「권한」 이면 사용자에게 그 일의 권한이 없어 막혔다(값을 넣어도 풀리지 않는다). 없으면 화면이 막았거나 까닭을 모른다. */
   disabledBy?: "권한";
   el(): HTMLElement | null;
   /** 사람이 누른 것과 같다. 화면 처리 함수가 Promise 를 주면 그대로 준다. 누를 수 없으면(사라짐·숨음·막힘) 던진다. */
   run(): unknown;
+}
+
+/** 고른 행에 일하는 단추(target selected)가 지금 일할 행 — 그 행이 든 목록과 행의 복사본(rows() 의 행과 같은 모양). */
+export interface ScreenPressTarget {
+  gridId: string;
+  /** 목록 제목. */
+  title: string;
+  /** rows() 의 __key. */
+  rowKey: string;
+  row: Record<string, unknown>;
 }
 
 export interface ScreenActionHandle {
@@ -280,6 +294,8 @@ export interface ScreenGridDescription {
   canReorder: boolean;
   /** 행 체크 칸이 있는가. 체크한 행은 `rows()` 의 `__checked` 로 보인다. */
   checkable?: boolean;
+  /** 저장 전 지움 표시한 행 수(0 이면 없음) — 걸러 숨은 행 포함. 보이는 지움 표시 행은 목록에 남아 rowCount 와 `rows()`(`__deleted`)에 든다. */
+  deleted?: number;
   /** 걸러져 숨었지만 체크가 남은 행 수(0 이면 없음). 이 행에도 체크한 행에 일하는 단추가 일한다. */
   checkedHidden?: number;
   /** 설정 메뉴 명령과 지금 상태. */
@@ -312,6 +328,8 @@ export interface ScreenButtonDescription {
   /** 막힌 까닭 — 「권한」 이면 권한이 없어 막혔다. 없으면 화면이 막았거나 까닭을 모른다. */
   disabledBy?: "권한";
   row?: string;
+  /** 「고른 행에 일함」 이면 체크한 행이 아니라 openRow 로 고른 행에 일하는 단추다(GridPanel [행삭제]·[행복사], 13i). */
+  acts?: "고른 행에 일함";
 }
 
 /** 단추를 누른 결과. */
@@ -322,7 +340,8 @@ export interface ScreenPressResult {
   /** 기다린 시간(ms). */
   waited: number;
   forms: { gridId: string; key: string | null }[];
-  grids: { gridId: string; count: number }[];
+  /** 목록마다 행 수(보이는 행). deleted 는 저장 전 지움 표시한 행 수(있을 때만, 걸러 숨은 행 포함) — 보이는 지움 표시 행은 count 에 든다. */
+  grids: { gridId: string; count: number; deleted?: number }[];
   /** 누른 뒤 열려 있는 맨 위 대화 상자의 제목. 이때 buttons() 에는 그 안의 단추만 나온다. 없으면 열린 창이 없다. */
   dialog?: string;
   /**
