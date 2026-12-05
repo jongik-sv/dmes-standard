@@ -1577,6 +1577,47 @@ describe("단추 누르기", () => {
       expect(h.session.pressButton).not.toHaveBeenCalled();
     });
 
+    it("press_target_throws_in_card: findButton 은 됐지만 카드를 만들 때 pressTarget 이 던지면 카드도 누름도 없다(고침 1회 #5)", async () => {
+      const h = setup([rowA, rowB]);
+      h.session.pressTarget.mockImplementation(() => {
+        throw new Error("[행삭제] 는 목록에서 고른(연) 행에 일합니다.");
+      });
+      const r = await runScreenCode("x", h.deps);
+      expect(r.error).toBe(true);
+      expect(r.content).toContain("[행삭제] 는 목록에서 고른(연) 행에 일합니다.");
+      expect(h.deps.confirm).not.toHaveBeenCalled();
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
+    it("press_target_throws_before_press: [계속] 과 다시 만든 카드 뒤, 누르기 바로 앞 pressTarget 이 던지면 누르지 않는다(고침 1회 #5)", async () => {
+      const h = setup([rowA, rowB]);
+      const mismatch = "체크한 행과 고른 행이 다릅니다 — openRow 로 [행삭제] 가 일할 행을 고르고, 다른 행 체크는 checkRows(…, false) 로 푸세요.";
+      h.session.pressTarget
+        .mockReturnValueOnce(target(rowA))
+        .mockReturnValueOnce(target(rowA))
+        .mockImplementation(() => {
+          throw new Error(mismatch);
+        });
+      const r = await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      expect(h.session.pressTarget).toHaveBeenCalledTimes(3);
+      expect(r.error).toBe(true);
+      expect(r.content).toContain(mismatch);
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
+    it("press_target_throws_direct_copy: 카드 없이 바로 누르는 [행복사] 도 누르기 앞 pressTarget 이 던지면 누르지 않는다(고침 1회 #5)", async () => {
+      const copyBtn = { ...button("행복사", "direct", "메뉴 목록"), target: "selected" as const, startsNew: true };
+      const h = harness(async (call) => call("press", ["행복사"]), { describe: menu, buttons: [copyBtn] });
+      h.session.pressTarget.mockImplementation(() => {
+        throw new Error("[행복사] 는 목록에서 고른(연) 행에 일합니다.");
+      });
+      const r = await runScreenCode("x", h.deps);
+      expect(r.error).toBe(true);
+      expect(h.deps.confirm).not.toHaveBeenCalled();
+      expect(h.session.pressButton).not.toHaveBeenCalled();
+    });
+
     it("selection_changed_after_card: 카드를 보는 사이 고른 행이 바뀌면 누르지 않는다", async () => {
       const h = setup([{ ...rowA }, { ...rowB }]);
       h.session.pressTarget.mockReturnValueOnce(target(rowA)).mockReturnValue(target(rowB));
