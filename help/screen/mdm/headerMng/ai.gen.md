@@ -1,17 +1,17 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e69d5ea56603d487ced50c5a31fe06e9c8350d56c2ec9358050382880b218c0a -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e977b5d413b7db195da4d2c1b4b4c75c7abee542d2b7fa3af8555d6fd7d86061 -->
 # 전문 헤더 정의 (mdm:dmb/headerMng)
-하는 일: 여러 전문이 함께 쓰는 헤더의 항목과 길이를 정합니다
+하는 일: 여러 전문이 공통으로 사용하는 헤더의 항목과 길이를 정의합니다
 아닌 때: 전문 본문 항목과 그 길이·타입 보기, 송수신 시스템 정하기 → 전문 레이아웃(layoutMng) / 항목이 쓰는 도메인의 타입과 길이 바꾸기 → 도메인 관리(domainMng) / 헤더 버전 확정 → 레이아웃 확정(layoutConfirm)
 목록·입력: 헤더 목록
 단추: 조회 · 신규 · 저장(확인) · + 항목 추가(확인) · + FILLER(확인) · 삭제(확인)
-작업 순서: 새 헤더 만들고 확정하기 · 확정된 헤더 고치기 · 남의 작성 중 버전 이어받기 · 작성 중 버전 버리기
+작업 순서: 새 헤더 만들고 확정하기 · 확정된 헤더 수정하기 · 남의 작성 중 버전 이어받기 · 작성 중 버전 버리기
 절:
 - 한눈에 보기 → headerMng#한눈에-보기
 - 화면 구성 → headerMng#화면-구성
 - 작업 순서 → headerMng#작업-순서
 - 헤더 찾기 → headerMng#헤더-찾기
 - 새 헤더 만들기 → headerMng#새-헤더-만들기
-- 새 버전으로 고치기 → headerMng#새-버전으로-고치기
+- 새 버전으로 수정하기 → headerMng#새-버전으로-수정하기
 - EAI와 인코딩 정하기 → headerMng#eai와-인코딩-정하기
 - 확정 되돌리기 → headerMng#확정-되돌리기
 - 권한 → headerMng#권한

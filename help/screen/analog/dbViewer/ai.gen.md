@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=825d32e54ecec18e8ee85d1be34bdc14ee1ecbfb66f6b2d7d7e108c1d0ce0f28 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=34d0eee2fa3045201a0d987da7d24112fbf46caef294fd1e9ed42f220dcf7333 -->
 # DB 뷰어 (analog:anl/dbViewer)
-하는 일: 데이터베이스 테이블을 골라 읽기 전용으로 조회합니다
+하는 일: 데이터베이스 테이블을 선택해 읽기 전용으로 조회합니다
 아닌 때: 서버 로그 찾기 → 로그 뷰어(logViewer) / 사용자에게 나눠 줄 레포트 만들기 → 맞춤 레포트 관리(userQueryMng)
 절:
 - 한눈에 보기 → dbViewer#한눈에-보기
@@ -16,8 +16,8 @@
 - 필요한 컬럼만 보기 → dbViewer#필요한-컬럼만-보기
 - LOB 칸 내용 보기 → dbViewer#lob-칸-내용-보기
 - 테이블 조회하기 → dbViewer#테이블-조회하기
-- SELECT 문 직접 쓰기 → dbViewer#select-문-직접-쓰기
-- 값을 편집창에 넣기 → dbViewer#값을-편집창에-넣기
+- SELECT 문 직접 작성하기 → dbViewer#select-문-직접-작성하기
+- 값을 편집창에 입력하기 → dbViewer#값을-편집창에-입력하기
 - 200건 넘게 보기 → dbViewer#200건-넘게-보기
 - 권한 → dbViewer#권한
 - 자주 나는 문제 → dbViewer#자주-나는-문제

@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0c3a8f55cb7d73348066336c4ef57e4149d2159f732fb14d26287c33354156db -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=10d6eb8c47ffdee02633e8ddb5eb43404321aa26e2d015b50c73dfe063cb10f5 -->
 # MDM 캐시 관리 (mcm:csa/mdmCacheMng)
-하는 일: 모듈에 올라간 MDM 정보 사본을 살피고 지우거나 다시 올리게 합니다
+하는 일: 모듈에 적재된 MDM 정보 사본을 확인하고 삭제하거나 다시 적재합니다
 아닌 때: 룰의 내용 고치기 → 룰 화면(ruleEdit) / 코드값 고치기 → 코드 편집(codeItemEdit)
 단추: 조회 · 신규 · 삭제(확인) · 재등록(확인) · 상세 닫기(확인) · 취소 · 등록(확인)
 작업 순서: 옛 값이 나올 때 바로잡기 · 모듈이 최신을 받았는지 확인하기 · 자주 쓰는 항목을 미리 올리기

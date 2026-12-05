@@ -18,19 +18,19 @@
 | 동작 | `search` · `save` · `delete` · `compare`(유사어 추천, method `recommend`) · `execute`(재인코딩 배치, method `reencodeBatch`) |
 | BPMN | `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn` |
 | 서비스 빈 | `termMngService` → `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/termMng/service/TermMngService.java` |
-| 쓰기 도우미 | `TermWriter`(저장·삭제·임베딩·캐시 갱신) · `TermRecommendationCache`(추천 메모리 캐시). 둘 다 `mdm/dma/support/` |
+| 쓰기 도우미 | `TermWriter`(저장·삭제·임베딩·캐시 갱신) · `TermRecommendationCache`(추천 메모리 캐시). 둘 다 `mdm/dma/support/` 에 있음 |
 | 주 테이블 | `TB_MDM_TERM`(쓰기, `EMBEDDING`·`EMBEDDING_MODEL` 포함) |
-| 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번. 서비스·`TermWriter` 에 `@Transactional` 없음(:51 주석) |
+| 트랜잭션 | BPMN 1회 호출 = 트랜잭션 1개. 서비스·`TermWriter` 에 `@Transactional` 없음(:51 주석) |
 | 줄 번호 기준 | `d0f569e59` |
 
 ## 업무 목적
 
-- 데이터 표준의 바탕이 되는 용어(표기·의미 번호·정의·영문명·영문 약어)를 관리합니다.
-- 같은 표기도 뜻이 다르면 의미 번호로 나눕니다.
+- 데이터 표준의 기반인 용어(표기·의미 번호·정의·영문명·영문 약어)를 관리합니다.
+- 표기가 같아도 뜻이 다르면 의미 번호로 구분합니다.
 - 등록할 때 비슷한 용어를 추천해 중복 등록을 줄입니다. 1차는 글자 비교, 2차는 임베딩 의미 비교입니다.
-- 컬럼 사전의 「용어 인라인 등록」 팝업(`termRegPop`)도 같은 `TermWriter`·캐시를 씁니다.
+- 컬럼 사전의 「용어 인라인 등록」 팝업(`termRegPop`)도 같은 `TermWriter`·캐시를 사용합니다.
 
-| 상황 | 하는 일 | 다음 화면 |
+| 상황 | 처리 | 다음 화면 |
 |---|---|---|
 | 새 용어 | 표기 입력 → 추천 후보 확인 → 저장 | 컬럼 사전 |
 | 같은 뜻 용어 발견 | 후보의 [동의어로 확정] 으로 동의어 칸에 추가 | - |
@@ -40,13 +40,13 @@
 
 ### 저장 규칙
 
-`save` :192 가 지킵니다.
+`save` :192 에서 아래 규칙을 검사합니다.
 
 - 표기·의미 번호·정의는 필수입니다(V-001-V-003, I7).
 - (표기, 의미 번호)가 같은 다른 용어가 있으면 거절합니다(I6). DB 유일 인덱스 `UX_TB_MDM_TERM_NAME_SENSE` 도 같은 조건입니다.
-- 영문 약어가 다른 용어와 같으면(대소문자 무시) 저장은 하고 경고 `ENG_ABBR_DUP` 만 돌려줍니다(I8).
+- 영문 약어가 다른 용어와 같으면(대소문자 무시) 저장은 하고 경고 `ENG_ABBR_DUP` 만 반환합니다(I8).
 - 동의어·별칭·사용 시스템은 쉼표 문자열로 받아 JSON 배열로 저장합니다.
-- 표기·정의·영문명 중 하나라도 바뀌거나 새 용어면 임베딩을 다시 만듭니다(I12).
+- 새 용어이거나 표기·정의·영문명 중 하나라도 바뀌면 임베딩을 다시 생성합니다(I12).
 
 ### 추천 점수
 
@@ -58,24 +58,24 @@
 2차(의미)  점수 = 입력 벡터 · 후보 벡터(내적)                  mdm.embedding.min-score 미만은 버림
 ```
 
-- 단계마다 점수 내림차순, 같은 점수는 TERM_ID 순으로 상위 N건입니다. 기본 5, 1-100.
-- 1차는 표기가 2자 이상일 때만 계산합니다. 2차는 인코더가 켜졌을 때만 계산합니다.
+- 단계별로 점수 내림차순, 같은 점수는 TERM_ID 순으로 상위 N건입니다. 기본 5, 범위 1-100.
+- 1차는 표기가 2자 이상일 때만 계산합니다. 2차는 인코더가 켜져 있을 때만 계산합니다.
 - 임베딩 입력 = `{표기}: {정의} ({영문명})`(`TermWriter.buildEncodingInput` :95).
 
 ## 로직 상세
 
-- 「소스」 줄의 줄 번호만 적은 것은 `TermMngService.java` 의 줄입니다.
+- 「소스」 줄에 파일 이름 없이 줄 번호만 적은 경우는 `TermMngService.java` 의 줄입니다.
 
 ### 저장
 
 <details open>
 <summary>**P-01** 필수 값·중복 검사</summary>
 
-- **입력**: 상세 폼 값. `termId` 는 수정 때만 옵니다
+- **입력**: 상세 폼 값. `termId` 는 수정할 때만 전달됩니다
 - **처리**:
-  1. 표기·정의를 공백 정리 후 비었는지 봅니다. 의미 번호가 없으면 거절합니다
-  2. `findByTermNameAndSenseNo` 로 같은 표기·의미 번호를 찾고 자기 자신이 아니면 거절합니다
-  3. `findByEngAbbrIgnoreCase` 로 영문 약어 중복을 찾으면 경고만 모읍니다
+  1. 표기·정의의 공백을 정리한 뒤 비어 있는지 확인합니다. 의미 번호가 없으면 거절합니다
+  2. `findByTermNameAndSenseNo` 로 같은 표기·의미 번호를 조회하고, 자기 자신이 아니면 거절합니다
+  3. `findByEngAbbrIgnoreCase` 로 영문 약어 중복이 발견되면 경고만 모읍니다
 - **출력**: `warnings` 목록
 - **예외**: `저장할 값이 없습니다.` · `표기(한글)는 필수입니다.` · `의미 번호는 숫자여야 합니다.` · `정의는 필수입니다.` · `같은 표기·의미 번호의 용어가 이미 있습니다.`(DUPLICATE_DATA)
 - **소스**: `save` :192-229
@@ -84,8 +84,8 @@
 <details>
 <summary>**P-02** 길이 검사</summary>
 
-- **입력**: P-01 을 통과한 값과 JSON 으로 바꾼 동의어·별칭·사용 시스템
-- **처리**: 영문 약어는 50자(코드 포인트), 나머지 칸은 UTF-8 4000바이트로 봅니다
+- **입력**: P-01 을 통과한 값과 JSON 으로 변환한 동의어·별칭·사용 시스템
+- **처리**: 영문 약어는 50자(코드 포인트), 나머지 칸은 UTF-8 4000바이트로 검사합니다
 - **출력**: 없음(통과)
 - **예외**: `영문 약어은(는) 50자 이하여야 합니다.` · `{칸}은(는) 4000바이트(한글 약 1,333자)를 넘을 수 없습니다.`
 - **소스**: :231-245 · `maxChars` :524 · `maxBytes` :531 · `common/support/MdmTextLimits.java`
@@ -94,13 +94,13 @@
 <details>
 <summary>**P-03** 저장·임베딩·캐시 갱신</summary>
 
-- **입력**: 채운 entity, 재인코딩 여부
+- **입력**: 값을 채운 entity, 재인코딩 여부
 - **처리**:
-  1. `saveAndFlush` 로 저장합니다(뒤의 네이티브 UPDATE 가 행을 찾게)
-  2. 재인코딩이면 `EMBEDDING` 을 먼저 지우고, 인코더가 켜졌으면 벡터를 만들어 `EMBEDDING`·`EMBEDDING_MODEL` 을 씁니다
-  3. 커밋 뒤 추천 캐시에서 이 용어만 다시 읽습니다
-- **출력**: `termId`·`warnings`. 화면은 경고가 있으면 「영문 약어 `X` 이 이미 다른 용어에서 쓰이고 있습니다.」를 보이고 다시 조회합니다
-- **예외**: 임베딩 갱신 행이 1이 아니면 `IllegalStateException`(전체 롤백). 캐시 갱신 실패는 경고 로그만 남기고 저장은 성공합니다
+  1. `saveAndFlush` 로 저장합니다. 뒤에 실행하는 네이티브 UPDATE 가 행을 찾을 수 있게 하기 위해서입니다
+  2. 재인코딩 대상이면 `EMBEDDING` 을 먼저 비웁니다. 인코더가 켜져 있으면 벡터를 생성해 `EMBEDDING`·`EMBEDDING_MODEL` 에 저장합니다
+  3. 커밋 후 추천 캐시에서 이 용어만 다시 조회합니다
+- **출력**: `termId`·`warnings`. 경고가 있으면 화면이 「영문 약어 `X` 이 이미 다른 용어에서 쓰이고 있습니다.」를 표시하고 다시 조회합니다
+- **예외**: 임베딩 갱신 행이 1건이 아니면 `IllegalStateException`(전체 롤백). 캐시 갱신에 실패하면 경고 로그만 기록하고 저장은 성공합니다
 - **소스**: :247-269 · `TermWriter.save` :44 · `afterCommitOrNow` :114 · `runCacheUpdate` :141
 </details>
 
@@ -110,9 +110,9 @@
 <summary>**P-04** 삭제</summary>
 
 - **입력**: `termId`
-- **처리**: 행을 읽고 `TermWriter.delete` 로 지운 뒤 커밋 뒤 캐시에서 뺍니다
+- **처리**: 행을 조회해 `TermWriter.delete` 로 삭제하고, 커밋 후 캐시에서 제거합니다
 - **출력**: `cntMerge` = 1
-- **예외**: `삭제할 용어가 없습니다.` · `삭제 대상 용어를 찾을 수 없습니다.` 컬럼이 이 용어를 쓰는지는 보지 않습니다(:282 주석, D13)
+- **예외**: `삭제할 용어가 없습니다.` · `삭제 대상 용어를 찾을 수 없습니다.` 컬럼이 이 용어를 사용하는지는 확인하지 않습니다(:282 주석, D13)
 - **소스**: `delete` :276-289 · `TermWriter.delete` :68
 </details>
 
@@ -121,26 +121,26 @@
 
 - **입력**: `chunkSize`(화면은 500)
 - **처리**:
-  1. 인코더가 꺼져 있으면 바로 `enabled=false` 로 끝냅니다
-  2. `EMBEDDING_MODEL` 이 비었거나 지금 모델과 다른 TERM_ID 를 찾습니다
-  3. 앞에서부터 `chunkSize` 건을 다시 인코딩합니다. 사이에 지워진 행은 건너뜁니다
-  4. 화면은 `done=true` 가 올 때까지 반복해 부르고 「처리 n건, 남은 n건」을 보입니다
+  1. 인코더가 꺼져 있으면 바로 `enabled=false` 로 종료합니다
+  2. `EMBEDDING_MODEL` 이 비어 있거나 현재 모델과 다른 TERM_ID 를 조회합니다
+  3. 앞에서부터 `chunkSize` 건을 다시 인코딩합니다. 처리 도중 삭제된 행은 건너뜁니다
+  4. 화면은 `done=true` 를 받을 때까지 반복 호출하고 「처리 n건, 남은 n건」을 표시합니다
 - **출력**: `enabled`·`processed`·`remaining`·`done`
-- **예외**: 꺼진 인코더 → 화면 「임베딩 인코더가 비활성 상태입니다.」
+- **예외**: 인코더가 꺼져 있으면 화면에 「임베딩 인코더가 비활성 상태입니다.」 표시
 - **소스**: `reencodeBatch` :453-477 · `TermWriter.reencode` :79 · `TermEmbeddingRepository.findStaleTermIds` :72 · 화면 `handleReencodeBatch` :187
 </details>
 
 ## 조회 동작
 
-| action | 메서드 | 읽는 곳 | 하는 일 |
+| action | 메서드 | 조회 대상 | 처리 내용 |
 |---|---|---|---|
-| `search` | `search` :138 | TB_MDM_TERM | 조건이 없고 `limit` 이 있으면 TERM_ID 순 앞 `limit` 건과 전체 건수(`truncated`). 그 밖에는 `TermSearchPrefilter` 로 DB 에서 먼저 줄이고 Java 로 최종 판정 |
-| `compare` | `recommend` :298 | 추천 캐시(메모리) | 1차·2차 후보를 합쳐 `candidates`·`stage2Enabled` 로 돌려줍니다 |
+| `search` | `search` :138 | TB_MDM_TERM | 조건이 없고 `limit` 이 있으면 TERM_ID 순으로 앞 `limit` 건과 전체 건수(`truncated`)를 반환. 그 외에는 `TermSearchPrefilter` 로 DB 에서 먼저 좁히고 Java 에서 최종 판정 |
+| `compare` | `recommend` :298 | 추천 캐시(메모리) | 1차·2차 후보를 합쳐 `candidates`·`stage2Enabled` 로 반환합니다 |
 
-- 검색어는 표기·영문 약어·동의어·별칭에 대소문자 무시 부분 일치입니다. 사용 시스템은 원소와 대소문자 무시 같음, 맥락은 부분 일치입니다(:155-159).
-- [조회] 는 `FIRST_SEARCH_LIMIT`(1000건) 상한을 겁니다. [전체 보기] 는 상한 없이 부릅니다. 첫 진입에 자동 조회하지 않습니다.
-- 화면은 표기·정의·영문명·추천 개수가 바뀌면 300ms 뒤 `compare` 를 부르고, 앞 요청은 취소합니다. 추천 실패는 화면에 알리지 않습니다(`TermDetailPane.tsx` :110-130).
-- 2차 후보는 응답 `stage2Enabled` 가 true 일 때만 그리드에 보입니다.
+- 검색어는 표기·영문 약어·동의어·별칭에서 대소문자 무시 부분 일치로 찾습니다. 사용 시스템은 원소별 대소문자 무시 일치, 맥락은 부분 일치입니다(:155-159).
+- [조회] 는 `FIRST_SEARCH_LIMIT`(1000건) 상한을 적용합니다. [전체 보기] 는 상한 없이 호출합니다. 처음 진입할 때 자동 조회하지 않습니다.
+- 표기·정의·영문명·추천 개수가 바뀌면 화면은 300ms 후 `compare` 를 호출하고 이전 요청은 취소합니다. 추천에 실패해도 화면에 알리지 않습니다(`TermDetailPane.tsx` :110-130).
+- 2차 후보는 응답의 `stage2Enabled` 가 true 일 때만 그리드에 표시됩니다.
 
 ## 데이터
 
@@ -160,10 +160,10 @@
 
 ## 런타임
 
-1. 추천 캐시는 앱 기동 완료(`ApplicationReadyEvent`) 때 전체를 읽습니다(`TermRecommendationCache.reloadAll` :57).
-2. 저장·재인코딩은 그 용어만, 삭제는 그 용어를 빼는 식으로 커밋 뒤 갱신합니다.
-3. 캐시는 인스턴스마다 따로입니다. 다른 인스턴스의 저장은 그 인스턴스가 다시 기동할 때까지 추천에 안 보입니다.
-4. SQL 로 직접 고친 용어도 다시 기동해야 추천에 반영됩니다.
+1. 추천 캐시는 앱 기동이 끝날 때(`ApplicationReadyEvent`) 전체를 조회합니다(`TermRecommendationCache.reloadAll` :57).
+2. 커밋 후 캐시를 갱신합니다. 저장·재인코딩은 그 용어만 다시 조회하고, 삭제는 그 용어를 제거합니다.
+3. 캐시는 인스턴스별로 따로 유지됩니다. 다른 인스턴스에서 저장한 용어는 그 인스턴스를 재기동할 때까지 추천에 표시되지 않습니다.
+4. SQL 로 직접 수정한 용어도 재기동해야 추천에 반영됩니다.
 
 | 설정 키 | 뜻 | 기본 |
 |---|---|---|
@@ -172,23 +172,23 @@
 | `mdm.embedding.min-score` | 2차 최소 유사도(-1-1) | -1 |
 | `mdm.recommend.stage1-top-n` · `stage2-top-n` | 단계별 추천 건수(1-100) | 5 |
 
-- 범위를 벗어난 설정은 기동 때 `IllegalStateException` 으로 막습니다(:104-109).
+- 범위를 벗어난 설정이 있으면 기동할 때 `IllegalStateException` 을 발생시켜 기동을 거절합니다(:104-109).
 
 ## 장애 대응
 
-| 증상 | 원인 | 할 일 |
+| 증상 | 원인 | 조치 |
 |---|---|---|
-| 「같은 표기·의미 번호의 용어가 이미 있습니다.」 | I6 중복 | 의미 번호를 바꾸거나 기존 용어를 고침 |
-| 2차 후보가 안 나옴 | 인코더 꺼짐 또는 임베딩 없음 | `mdm.embedding.encoder` 확인, 재인코딩 배치 실행 |
-| 지운 용어가 추천에 남음 | 삭제 뒤 캐시 갱신 실패(경고 로그 `[termWriter] 캐시 갱신 실패`) | 앱을 다시 기동해 전체 재적재 |
+| 「같은 표기·의미 번호의 용어가 이미 있습니다.」 | I6 중복 | 의미 번호를 바꾸거나 기존 용어를 수정 |
+| 2차 후보가 나오지 않음 | 인코더가 꺼져 있거나 임베딩이 없음 | `mdm.embedding.encoder` 확인, 재인코딩 배치 실행 |
+| 삭제한 용어가 추천에 남음 | 삭제 후 캐시 갱신 실패(경고 로그 `[termWriter] 캐시 갱신 실패`) | 앱을 재기동해 전체 재적재 |
 | 다른 서버에서 저장한 용어가 추천에 없음 | 인스턴스별 캐시 | 그 인스턴스 재기동 |
-| 저장이 `EMBEDDING 갱신 대상 행이 없다` 로 실패 | 저장 뒤 임베딩 UPDATE 0건 | 서버 로그의 termId 로 행 확인 |
+| 저장이 `EMBEDDING 갱신 대상 행이 없다` 로 실패 | 저장 후 임베딩 UPDATE 0건 | 서버 로그의 termId 로 행 확인 |
 
 ## 확인 필요
 
-- **삭제 참조 검사 없음**: 컬럼(`TB_MDM_COLUMN.TERM_IDS`)이 쓰는 용어도 지웁니다(`TermMngService.java:282` 주석, TSK-04-04 인계로 남음).
-- **필수 표시와 서버 검사**: 「의미 번호」는 화면에서 숫자인지만 봅니다(`page.tsx:133`). 소수도 통과해 서버 DTO(`Integer`)로 넘어갑니다. 어떤 오류가 나는지 실측하지 않았습니다.
-- **배치 반복 멈춤 조건**: 화면은 `done` 이 올 때까지 계속 부릅니다(`page.tsx:193-202`). 갱신이 계속 실패하는 행이 있으면 `processed` 가 0 인 채로 반복할 수 있습니다(`TermMngService.java:463-474`).
+- **삭제 참조 검사 없음**: 컬럼(`TB_MDM_COLUMN.TERM_IDS`)이 사용하는 용어도 삭제합니다(`TermMngService.java:282` 주석, TSK-04-04 인계 사항).
+- **필수 표시와 서버 검사**: 화면은 「의미 번호」가 숫자인지만 확인합니다(`page.tsx:133`). 소수도 통과해 서버 DTO(`Integer`)로 전달됩니다. 어떤 오류가 나는지는 실측하지 않았습니다.
+- **배치 반복 멈춤 조건**: 화면은 `done` 을 받을 때까지 계속 호출합니다(`page.tsx:193-202`). 갱신이 계속 실패하는 행이 있으면 `processed` 가 0 인 상태로 반복할 수 있습니다(`TermMngService.java:463-474`).
 
 ## 소스 위치
 
@@ -199,7 +199,7 @@
 | 화면 | `…/termMng/api.ts` · `types.ts` | OASIS 호출, 폼 모델 |
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn` | action 분기 |
 | 서비스 | `…/mdm/dma/termMng/service/TermMngService.java` · `TermSearchPrefilter.java` | 조회·저장·추천·배치 |
-| 공용 | `…/mdm/dma/support/TermWriter.java` · `TermRecommendationCache.java` | 쓰기 한 곳, 추천 캐시 |
+| 공용 | `…/mdm/dma/support/TermWriter.java` · `TermRecommendationCache.java` | 쓰기 일원화, 추천 캐시 |
 | 임베딩 | `…/mdm/common/embedding/` | 인코더(`Noop`·`OnnxKure`·`DeterministicHash`), 벡터 저장 |
 | 모델 | `…/mdm/entity/MdmTerm.java` · `repository/MdmTermRepository.java` | 테이블 매핑 |
 | 시험 | `src/backend/mdm/api/src/test/java/com/dongkuk/dmes/mdm/dma/termMng/TermMngServiceTest.java` · `src/frontend/m-mdm/tests/dma/termMng/` | 저장·추천 규칙, 화면 |

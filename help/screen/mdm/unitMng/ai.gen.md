@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e25e4ca2f9a08fe5bda5561940cb859f7b154014790412586487f9f6009bc90e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=131ceca692434612203f7796ed460c600760e97d8ee003a31b54c75f41cf8321 -->
 # 단위 마스터 (mdm:dma/unitMng)
 하는 일: 단위와 환산 계수를 등록하고 값을 다른 단위로 환산합니다
 아닌 때: 도메인에 단위 정하기 → 도메인 관리(domainMng) / 컬럼 등록 → 컬럼 사전(columnMng)
@@ -14,8 +14,8 @@
 - 작업 순서 → unitMng#작업-순서
 - 단위 추가 → unitMng#단위-추가
 - 새 차원 만들기 → unitMng#새-차원-만들기
-- 환산 계수 고치기 → unitMng#환산-계수-고치기
-- 단위 지우기 → unitMng#단위-지우기
+- 환산 계수 수정하기 → unitMng#환산-계수-수정하기
+- 단위 삭제하기 → unitMng#단위-삭제하기
 - 단위 추가하기 → unitMng#단위-추가하기
 - 단위 수정 → unitMng#단위-수정
 - 단위 삭제 → unitMng#단위-삭제

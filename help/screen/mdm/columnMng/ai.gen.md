@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=7dd4287673665b8dd587f7780047e73653d34d83914652a90620239466762df7 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=16366237d83a6876410f7ac2684154f2fa683491478744ec5f1c5fa28f8165bb -->
 # 컬럼 사전 (mdm:dma/columnMng)
 하는 일: 컬럼의 논리명, 표준 물리명, 도메인과 시스템별 실제 이름을 관리합니다
 아닌 때: 단어 하나와 그 영문 약어 등록 → 용어 관리(termMng) / 값의 타입, 길이, 검증식 정하기 → 도메인 관리(domainMng) / 표와 관계를 그림으로 설계 → ERD 설계(erdEdit)
@@ -10,7 +10,7 @@
 - 화면 구성 → columnMng#화면-구성
 - 작업 순서 → columnMng#작업-순서
 - 새 컬럼 저장하기 → columnMng#새-컬럼-저장하기
-- 컬럼 고치기 → columnMng#컬럼-고치기
+- 컬럼 수정하기 → columnMng#컬럼-수정하기
 - 마루 코드 컬럼 → columnMng#마루-코드-컬럼
 - 시스템별 실제 필드명 → columnMng#시스템별-실제-필드명
 - 권한 → columnMng#권한

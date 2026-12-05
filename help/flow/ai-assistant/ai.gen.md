@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=388c59fd20b7dba28d45a8bccd5563a4c8fc85c811784ea811ab69417298fc22 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b78714bd4887e42c6af47b05a701e7a34e51551ce96e467f60098af3bde0d4e0 -->
 # AI 도우미 쓰는 법 (flow:ai-assistant)
 하는 일: AI 도우미에게 화면 일을 시키는 법과 확인 카드 읽는 법을 알려 줍니다
 화면 순서: 사용자 관리(commUserMng) → 컬럼 사전(columnMng) → 용어 관리(termMng) → 메뉴 관리(commMenuMng) → 역할 그룹 관리(commRoleGrpMng) → 공지사항 관리(noticeMgmt) → 예약 작업 관리(jobSchedMng) → 단위 마스터(unitMng) → 항목 편집(dataItemMng) → 화면 사용 통계(screenUsageStat) → 소모실적 조회(샘플)(subMatConsumeInq) → 맞춤 레포트 조회(userQuery) → 팀 기본 권한(commTeamStdMng) → 권한 작업대(commPermBench) → 마루 코드(codeMng) → 도움말(helpDoc)

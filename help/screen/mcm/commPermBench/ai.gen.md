@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e82fc40aa27264debe3ad101ec4b46070656f1375a0e329e8df62dd21be34ec3 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=da9cc27e2309b3e2dc94b79d46ece6b667017af25e323b1943580c5e2e9320eb -->
 # 권한 작업대 (mcm:csa/commPermBench)
-하는 일: 사람, 역할 그룹, 역할, 메뉴를 한 화면에서 보고 권한을 바꿉니다
+하는 일: 사람, 역할 그룹, 역할, 메뉴를 한 화면에서 확인하고 권한을 변경합니다
 아닌 때: 역할 하나의 내용 고치기, 역할 합치기와 나누기 → 역할 관리(commRoleMng) / 사용자 등록과 비밀번호 바꾸기 → 사용자 관리(commUserMng)
 절:
 - 이 문서를 쓰는 법 → commPermBench#이-문서를-쓰는-법

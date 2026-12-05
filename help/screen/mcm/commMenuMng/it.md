@@ -15,53 +15,53 @@
 |---|---|
 | 화면 | 메뉴 관리 · `mcm:csa/commMenuMng` · 메뉴 공통관리 > 권한관리(cmc) |
 | OASIS 서비스 | `/api/mcm/oasis/commMenuMng/{action}` |
-| 동작 | `search` · `searchMenuGrp` · `save` · `searchObj` · `commonList` · `searchUnplacedObj` · `searchCmMenuFld` · `saveCmMenuFld` · `cancel`(화면 단추 키, 서버 호출 없음) |
+| 동작 | `search` · `searchMenuGrp` · `save` · `searchObj` · `commonList` · `searchUnplacedObj` · `searchCmMenuFld` · `saveCmMenuFld` · `cancel`(화면 버튼 키, 서버 호출 없음) |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commMenuMng/commMenuMng.bpmn` |
 | 서비스 빈 | `commMenuMngService` → `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commMenuMng/service/CommMenuMngService.java` |
 | SQL | `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/repository/SecMenuNativeRepository.java`(모듈 공용 native SQL) |
-| 주 테이블(쓰기) | `MCMAPUSER.TB_MCM_SEC_MENU`(화면 메뉴 줄) · `TB_MCM_SEC_MENU_FLD`(메뉴 폴더) |
-| 함께 쓰는 테이블 | `TB_MCM_SEC_OBJ` — 읽기, 저장 때 `FORM_URL` 만 고침 |
+| 주 테이블(저장) | `MCMAPUSER.TB_MCM_SEC_MENU`(화면 메뉴 줄) · `TB_MCM_SEC_MENU_FLD`(메뉴 폴더) |
+| 함께 쓰는 테이블 | `TB_MCM_SEC_OBJ` — 조회, 저장 때 `FORM_URL` 만 수정 |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS `SpringTransactionHandler`). 서비스에 `@Transactional` 없음(:52) |
 | 줄 번호 기준 | `d0f569e59` |
 
 ## 업무 목적
 
-- 포털 사이드바 메뉴 트리를 정합니다. 폴더 구조, 화면 메뉴 줄, 순서, 이름, 표시 여부입니다.
+- 포털 사이드바 메뉴 트리를 정합니다. 대상은 폴더 구조, 화면 메뉴 줄, 순서, 이름, 표시 여부입니다.
 - 트리는 두 테이블로 나뉩니다.
   - 폴더 = `TB_MCM_SEC_MENU_FLD`. 최상위(부모 없음)가 모듈 폴더, 그 아래가 그룹 폴더입니다.
-  - 화면 메뉴 줄 = `TB_MCM_SEC_MENU`. 늘 그룹 폴더 아래에 매달립니다(`PARENT_MENU_ID`).
-- 메뉴 줄은 OBJECT 를 가리키기만 합니다. 화면 등록·허용 값은 OBJECT 관리, 볼 권한은 역할·권한 작업대가 맡습니다.
+  - 화면 메뉴 줄 = `TB_MCM_SEC_MENU`. 항상 그룹 폴더 아래에 위치합니다(`PARENT_MENU_ID`).
+- 메뉴 줄은 OBJECT 를 참조만 합니다. 화면 등록·허용 값은 OBJECT 관리가, 조회 권한은 역할·권한 작업대가 담당합니다.
 - 메뉴 셋(`MENU_TP`)으로 웹(WEB)·모바일(MOBIL) 메뉴를 나눕니다. NULL 은 WEB 입니다.
-- 한 OBJECT 를 여러 폴더·여러 셋에 놓을 수 있습니다. 같은 셋·같은 폴더에는 한 번만 됩니다.
+- 한 OBJECT 를 여러 폴더·여러 셋에 배치할 수 있습니다. 같은 셋·같은 폴더에는 한 번만 배치할 수 있습니다.
 
 ### 누가 언제 쓰나
 
-| 상황 | 하는 일 | 다음 화면 |
+| 상황 | 작업 | 다음 화면 |
 |---|---|---|
-| 새 화면 배포 | OBJECT 를 그룹 폴더에 놓기 | 권한 작업대에서 역할에 퍼미션 |
-| 메뉴 개편 | 순서·폴더 옮기기, 이름 바꾸기 | - |
+| 새 화면 배포 | OBJECT 를 그룹 폴더에 배치 | 권한 작업대에서 역할에 퍼미션 |
+| 메뉴 개편 | 순서·폴더 이동, 이름 변경 | - |
 | 화면 폐기 | 메뉴 줄 숨기기 또는 삭제 | OBJECT 관리 |
 | 새 업무 묶음 | [필드 관리]에서 폴더 추가 | - |
 
-- 권한 작업대의 「폴더 편집」 창도 이 화면의 `saveCmMenuFld` 를 부릅니다(`FolderEditModal.tsx` 공유).
+- 권한 작업대의 「폴더 편집」 창도 이 화면의 `saveCmMenuFld` 를 호출합니다(`FolderEditModal.tsx` 공유).
 
 ## 핵심 규칙
 
 ### 메뉴 줄 저장 규칙
 
-`saveCmMenu` :203 이 지킵니다.
+`saveCmMenu` :203 이 아래 규칙을 적용합니다.
 
-- 상위 폴더는 필수입니다. 빈 값이면 거절합니다. 예전에는 자기참조로 저장해 트리·화면 어디서도 못 고치는 줄이 생겼습니다(2026-09-04).
+- 상위 폴더는 필수입니다. 빈 값이면 거절합니다. 예전에는 자기참조로 저장되어 트리와 화면 어디에서도 수정할 수 없는 줄이 생겼습니다(2026-09-04).
 - 새 줄이거나 상위 폴더를 바꾼 줄은 모듈 폴더에 둘 수 없습니다.
-- 새 줄이거나 OBJECT 를 바꾼 줄은 POPUP·SUB·WIDGET 유형 OBJECT 를 가리킬 수 없습니다.
-- 저장 뒤 상태에서 같은 셋·같은 폴더·같은 OBJECT 줄이 둘이면 저장 전체를 거절합니다. DB 제약은 없고 앱만 검사합니다.
-- 새 줄의 `MENU_ID` 가 이미 있으면 거절합니다. 덮어쓰지 않습니다.
-- 이미 그렇게 놓인 옛 줄은 다른 칸을 고칠 수 있게 둡니다. 삭제도 막지 않습니다.
-- 거절 하나면 같은 요청의 다른 줄도 모두 되돌립니다.
+- 새 줄이거나 OBJECT 를 바꾼 줄은 POPUP·SUB·WIDGET 유형 OBJECT 를 참조할 수 없습니다.
+- 저장 후 상태에서 같은 셋·같은 폴더·같은 OBJECT 줄이 둘이면 저장 전체를 거절합니다. DB 제약은 없고 애플리케이션만 검사합니다.
+- 새 줄의 `MENU_ID` 가 이미 있으면 거절합니다. 기존 줄을 덮어쓰지 않습니다.
+- 이미 그렇게 배치된 옛 줄은 다른 칸을 수정할 수 있습니다. 삭제도 허용합니다.
+- 한 줄이라도 거절되면 같은 요청의 다른 줄도 모두 되돌립니다.
 
 ### 메뉴 ID 자동 부여
 
-`MENU_ID` 가 빈 새 줄은 `assignMenuId` :549 가 정합니다.
+`MENU_ID` 가 빈 새 줄은 `assignMenuId` :549 가 ID 를 결정합니다.
 
 ```text
 1순위 = OBJECT_ID
@@ -70,25 +70,25 @@
 조건  = 30자 이하 · DB 에 없음 · 같은 요청에서 안 씀
 ```
 
-- 후보가 30자를 넘거나 999를 넘으면 거절합니다. 그때만 직접 입력이 필요합니다.
+- 후보가 30자를 넘거나 999를 넘으면 거절합니다. 이 경우에만 직접 입력해야 합니다.
 
 ### 순서 규칙
 
-- 형제 순서 = 같은 부모 안 `MENU_SEQ`(숫자) → `MENU_ID` 입니다(`mcm.menu.MenuOrder`). `FULL_SEQ` 는 V23 에서 지웠습니다.
-- 서버는 `MENU_SEQ` 를 앞에 0을 채워 8자리로 저장합니다(`lpad8` :639). 숫자 검사는 화면이 합니다.
-- 화면은 끌어 놓으면 10 단위로 다시 매깁니다(`menu-order.ts` `SEQ_STEP`).
+- 형제 순서 = 같은 부모 안 `MENU_SEQ`(숫자) → `MENU_ID` 입니다(`mcm.menu.MenuOrder`). `FULL_SEQ` 는 V23 에서 삭제했습니다.
+- 서버는 `MENU_SEQ` 를 앞에 0을 채워 8자리로 저장합니다(`lpad8` :639). 숫자 검사는 화면이 담당합니다.
+- 화면에서 끌어 놓으면 순서를 10 단위로 다시 매깁니다(`menu-order.ts` `SEQ_STEP`).
 
 ### 폴더 저장 규칙
 
-`saveCmMenuFld` :445 가 지킵니다.
+`saveCmMenuFld` :445 가 아래 규칙을 적용합니다.
 
-- 화면 메뉴 줄이 남은 폴더는 지울 수 없습니다. 아무것도 쓰기 전에 검사합니다.
-- 하위 폴더가 남은 폴더는 지울 수 없습니다.
-- `MENU_VIEW_YN` 은 'N' 만 미표시입니다. NULL·빈 값·다른 값은 'Y' 로 저장합니다. 수정 때 칸이 안 실려 오면 DB 값을 둡니다.
+- 화면 메뉴 줄이 남은 폴더는 삭제할 수 없습니다. 저장을 시작하기 전에 검사합니다.
+- 하위 폴더가 남은 폴더는 삭제할 수 없습니다.
+- `MENU_VIEW_YN` 은 'N' 만 미표시입니다. NULL·빈 값·다른 값은 'Y' 로 저장합니다. 수정 요청에 칸이 없으면 DB 값을 유지합니다.
 
 ## 처리 흐름
 
-action `save` → `saveCmMenu` :203 의 흐름입니다.
+action `save` 는 `saveCmMenu` :203 을 호출하며, 흐름은 아래와 같습니다.
 
 ```mermaid
 flowchart TD
@@ -107,7 +107,7 @@ flowchart TD
   P6 -. 거절 .-> X
 ```
 
-- 폴더 저장(`saveCmMenuFld`)은 P-09-P-11 입니다.
+- 폴더 저장(`saveCmMenuFld`)은 P-09-P-11 에서 설명합니다.
 
 ## 로직 상세
 
@@ -123,7 +123,7 @@ flowchart TD
 - **처리**:
   1. 바뀐 줄이 없으면 `저장할 데이터가 없습니다.`
   2. `MENU_ID`(새 줄 제외)·`MENU_SEQ`·`MENU_NM`·`OBJECT_ID` 빈 값 → `… 는 필수 입력입니다.`
-  3. 상위 폴더 빈 값, 상위 폴더 = 자기 `MENU_ID` 면 거절
+  3. 상위 폴더가 빈 값이거나 자기 `MENU_ID` 와 같으면 거절
   4. `저장하시겠습니까?` 확인
 - **출력**: 줄마다 `rowStatus` 를 붙여 `grids.master.rows` 로 보냅니다
 - **소스**: `page.tsx` `handleSave` :1003
@@ -133,17 +133,17 @@ flowchart TD
 <summary>**P-02** OBJECT 화면 코드 경로 먼저 고정</summary>
 
 - **입력**: 없음(DB 상태)
-- **처리**: `FORM_URL` 이 비었거나 `/` 가 없는 내부 OBJECT 중 메뉴 줄이 있는 것에 `MIN(PARENT_MENU_ID || '/' || OBJECT_ID)` 를 씁니다. 외부 OBJECT 는 건드리지 않습니다
-- **왜**: 폴더를 옮기기 전에 옛 경로를 고정해야 즐겨찾기·사용 통계의 옛 키가 계속 맞고 화면이 열립니다
-- **출력**: 고친 OBJECT 수(이벤트 판정에 씀)
+- **처리**: `FORM_URL` 이 비었거나 `/` 가 없는 내부 OBJECT 중 메뉴 줄이 있는 OBJECT 에 `MIN(PARENT_MENU_ID || '/' || OBJECT_ID)` 를 저장합니다. 외부 OBJECT 는 변경하지 않습니다
+- **왜**: 폴더를 옮기기 전에 옛 경로를 고정해야 즐겨찾기·사용 통계의 옛 키가 계속 일치하고 화면이 열립니다
+- **출력**: 수정한 OBJECT 수(이벤트 판정에 사용)
 - **소스**: :205 · repo `backfillObjectFormUrl` :445
 </details>
 
 <details>
 <summary>**P-03** 같은 셋·폴더·OBJECT 중복 검사</summary>
 
-- **입력**: 추가·수정 줄의 (셋, 폴더, OBJECT_ID). 폴더·OBJECT 가 빈 줄은 보지 않습니다
-- **처리**: 자리마다 요청 안 개수 + DB 에 있는 줄 수(이 요청이 고치거나 지우는 `MENU_ID` 는 뺌)를 셉니다
+- **입력**: 추가·수정 줄의 (셋, 폴더, OBJECT_ID). 폴더·OBJECT 가 빈 줄은 검사하지 않습니다
+- **처리**: 자리마다 요청 안 개수 + DB 에 있는 줄 수(이 요청이 수정하거나 삭제하는 `MENU_ID` 는 제외)를 집계합니다
 - **예외**: 2 이상 → `DUPLICATE_DATA` `같은 폴더에 이 화면이 이미 있습니다 (메뉴 셋=…, 폴더=…, OBJECT_ID=…)`
 - **소스**: `rejectDuplicatePlaces` :585 · repo `findMenuIdsAtPlace` :401
 </details>
@@ -152,20 +152,20 @@ flowchart TD
 <summary>**P-04** 새 줄 MENU_ID 자동 부여</summary>
 
 - **입력**: 상태 `inserted`·`C` 이고 `MENU_ID` 가 빈 줄
-- **처리**: 「메뉴 ID 자동 부여」 규칙대로 정합니다
+- **처리**: 「메뉴 ID 자동 부여」 규칙대로 결정합니다
 - **예외**: OBJECT 없음 → `MENU_ID 가 비어 있고 OBJECT 도 지정되지 않아 …`. 후보 초과 → `MENU_ID 를 자동으로 정하지 못했습니다 …`
 - **예외(이어서)**: 다른 상태의 빈 `MENU_ID` 줄은 경고 로그만 남기고 건너뜁니다(:233-236)
 - **소스**: :227-231 · `assignMenuId` :549 · `isFreeMenuId` :629
 </details>
 
-### 메뉴 저장 쓰기 P-05-P-08
+### 메뉴 저장 P-05-P-08
 
 <details>
 <summary>**P-05** 메뉴 줄 삭제</summary>
 
 - **입력**: 상태 `deleted`·`D` 줄
-- **처리**: `MENU_ID` 가 있으면 지웁니다. 없으면 조용히 넘어갑니다
-- **출력**: `TB_MCM_SEC_MENU` 1행 삭제. OBJECT·퍼미션은 그대로입니다
+- **처리**: `MENU_ID` 가 있으면 삭제합니다. 없으면 오류 없이 건너뜁니다
+- **출력**: `TB_MCM_SEC_MENU` 1행 삭제. OBJECT·퍼미션은 변경하지 않습니다
 - **소스**: :238-242
 </details>
 
@@ -174,10 +174,10 @@ flowchart TD
 
 - **입력**: 상태 `inserted`·`C`·`updated`·`U` 줄
 - **처리**:
-  1. `findById` 로 읽고 없으면 새 entity. 새 줄인데 이미 있으면 거절
+  1. `findById` 로 조회하고 없으면 새 entity. 새 줄인데 이미 있으면 거절
   2. 새 줄이거나 OBJECT 를 바꿨으면 OBJECT 유형 검사
-  3. 모든 칸을 옮깁니다. `MENU_SEQ` 는 8자리 0 채움
-  4. 새 줄 유효 기간 기본값: 개시 = 지금, 기한 = 9999-12-31 00:00
+  3. 모든 칸을 복사합니다. `MENU_SEQ` 는 8자리 0 채움
+  4. 새 줄 유효 기간 기본값: 개시 = 현재 시각, 기한 = 9999-12-31 00:00
   5. 상위 폴더 필수, 새 줄이거나 폴더를 바꿨으면 모듈 폴더 검사
 - **출력**: `TB_MCM_SEC_MENU` upsert. 감사 9칸은 `McmAuditListener` 가 채웁니다
 - **예외**: `MENU_ID='…' 는 이미 존재합니다 (중복 등록 불가).` · `팝업·도구 위젯·화면 안 기능은 메뉴에 넣을 수 없습니다 (OBJECT_ID=…)` · `상위 폴더가 지정되지 않았습니다 …` · `모듈 폴더에는 메뉴를 바로 둘 수 없습니다. 아래 폴더를 고르세요 …`
@@ -187,9 +187,9 @@ flowchart TD
 <details>
 <summary>**P-07** FORM_URL 다시 고정·캐시 무효화</summary>
 
-- **입력**: 저장 행 수와 P-02 고친 수
-- **처리**: `flush` 뒤 P-02 를 한 번 더 부릅니다(새로 놓인 OBJECT). 둘 중 하나라도 0보다 크면 `MenuChangedEvent(MENU)` 를 냅니다
-- **출력**: `MenuCatalog`(메뉴·OBJECT 전수 캐시)와 `PermBenchMenuCache` 가 비워집니다. 발행 즉시 한 번, 트랜잭션이 끝난 뒤 한 번 더입니다
+- **입력**: 저장 행 수와 P-02 에서 수정한 수
+- **처리**: `flush` 후 P-02 를 한 번 더 호출합니다(새로 배치된 OBJECT 대상). 둘 중 하나라도 0보다 크면 `MenuChangedEvent(MENU)` 를 발행합니다
+- **출력**: `MenuCatalog`(메뉴·OBJECT 전수 캐시)와 `PermBenchMenuCache` 를 비웁니다. 발행 즉시 한 번, 트랜잭션이 끝난 후 한 번 더 비웁니다
 - **소스**: :314-320 · `common/event/MenuChangedEvent.java`
 </details>
 
@@ -197,9 +197,9 @@ flowchart TD
 <summary>**P-08** 다시 조회해 응답</summary>
 
 - **입력**: 없음
-- **처리**: 조건 없이 전체 메뉴 줄을 다시 읽습니다
+- **처리**: 조건 없이 전체 메뉴 줄을 다시 조회합니다
 - **출력**: `cnt_merge`(저장 행 수) · `ds_menuList`
-- **화면**: `n건 저장되었습니다.` 를 띄우고 `permChange.notify()` 로 권한 작업대·역할 관리·OBJECT 관리에 알립니다. 응답 목록은 쓰지 않고 마지막 조회조건(셋·트리 폴더)으로 다시 조회합니다
+- **화면**: `n건 저장되었습니다.` 를 표시하고 `permChange.notify()` 로 권한 작업대·역할 관리·OBJECT 관리에 알립니다. 응답 목록은 사용하지 않고 마지막 조회조건(셋·트리 폴더)으로 다시 조회합니다
 - **소스**: :323-327 · `page.tsx` `handleSave` :1063-1071
 </details>
 
@@ -209,7 +209,7 @@ flowchart TD
 <summary>**P-09** 폴더 삭제 전 검사</summary>
 
 - **입력**: `nativeeditor_status` 가 `deleted`·`D` 인 폴더 줄
-- **처리**: 폴더 바로 아래 화면 메뉴 줄 수를 셉니다. 쓰기 전에 모든 줄을 봅니다
+- **처리**: 폴더 바로 아래의 화면 메뉴 줄 수를 집계합니다. 저장을 시작하기 전에 모든 줄을 검사합니다
 - **예외**: `폴더 안에 메뉴가 n개 있어 지울 수 없습니다. 메뉴를 먼저 옮기거나 지우세요. (MENU_ID=…)`
 - **소스**: :449-458 · repo `countScreenMenusInFolder` :593
 </details>
@@ -229,31 +229,31 @@ flowchart TD
 <details>
 <summary>**P-11** 폴더 이벤트·응답</summary>
 
-- **처리**: 추가·수정·삭제 합이 0보다 크면 `MenuChangedEvent(MENU_FOLDER)` 를 냅니다
+- **처리**: 추가·수정·삭제 건수의 합이 0보다 크면 `MenuChangedEvent(MENU_FOLDER)` 를 발행합니다
 - **출력**: `cnt_insert`·`cnt_update`·`cnt_delete`·`ds_menuFldList`
-- **화면**: `저장 완료 (insert=n / update=n / delete=n)` 를 띄우고 `searchMenuGrp` 로 왼쪽 트리를 다시 그립니다. 확인 창은 없습니다
+- **화면**: `저장 완료 (insert=n / update=n / delete=n)` 를 표시하고 `searchMenuGrp` 로 왼쪽 트리를 다시 그립니다. 확인 창은 없습니다
 - **소스**: :502-515 · `page.tsx` `handleFldSave` :1244
 </details>
 
 ## 조회 동작
 
-| action | 메서드 | 읽는 곳 | 하는 일 |
+| action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `search` | `searchCmMenu` :116 | SEC_MENU, SEC_OBJ(이름), SEC_MENU_FLD | 메뉴 줄과 폴더 트리를 함께 냅니다. 트리 폴더를 고르면 하위 폴더 전체(재귀 WITH)의 줄만. 메뉴 ID 는 대소문자 무시 부분 일치, 메뉴 명은 부분 일치 |
-| `searchMenuGrp` | `searchMenuGrp` :146 | SEC_MENU_FLD | 폴더 트리(최상위부터 재귀, 경로 순). 화면 열 때·폴더 저장 뒤 |
-| `searchObj` | `searchObj` :342 | SEC_OBJ | 고른 메뉴 줄의 「오브젝트 정보」 |
-| `commonList` | `commonList` :362 | SEC_OBJ | 「OBJECT 검색」 팝업. 사용 중이고 메뉴에 넣을 수 있는 유형만 |
-| `searchUnplacedObj` | `searchUnplacedObj` :381 | SEC_OBJ, SEC_MENU | 그 셋에 아직 없는 OBJECT. `chkPLACED=Y` 면 놓인 것도 내고 `PLACE_CNT` 를 셉니다 |
+| `search` | `searchCmMenu` :116 | SEC_MENU, SEC_OBJ(이름), SEC_MENU_FLD | 메뉴 줄과 폴더 트리를 함께 반환합니다. 트리 폴더를 선택하면 하위 폴더 전체(재귀 WITH)의 줄만. 메뉴 ID 는 대소문자 무시 부분 일치, 메뉴 명은 부분 일치 |
+| `searchMenuGrp` | `searchMenuGrp` :146 | SEC_MENU_FLD | 폴더 트리(최상위부터 재귀, 경로 순). 화면을 열 때·폴더 저장 후 |
+| `searchObj` | `searchObj` :342 | SEC_OBJ | 선택한 메뉴 줄의 「오브젝트 정보」 |
+| `commonList` | `commonList` :362 | SEC_OBJ | 「OBJECT 검색」 팝업. 사용 중이고 메뉴에 배치할 수 있는 유형만 |
+| `searchUnplacedObj` | `searchUnplacedObj` :381 | SEC_OBJ, SEC_MENU | 그 셋에 아직 없는 OBJECT. `chkPLACED=Y` 이면 이미 배치된 OBJECT 도 반환하고 `PLACE_CNT` 를 집계합니다 |
 | `searchCmMenuFld` | `searchCmMenuFld` :399 | SEC_MENU_FLD | 「메뉴 필드 관리」 창. 트리 밖(부모를 못 찾은) 폴더는 맨 뒤 |
 
-- 「메뉴에 넣을 수 있는 유형」 = `OBJECT_TYPE` 이 NULL 이거나 POPUP·SUB·WIDGET 이 아닌 것(repo `MENU_PLACEABLE_OBJ` :59).
-- 화면은 메뉴 줄을 폴더 트리 순서 → `MENU_SEQ` 로 다시 정렬해 보여 줍니다(`menu-order.ts` `sortMenuRows`).
+- 「메뉴에 넣을 수 있는 유형」 = `OBJECT_TYPE` 이 NULL 이거나 POPUP·SUB·WIDGET 이 아닌 유형(repo `MENU_PLACEABLE_OBJ` :59).
+- 화면은 메뉴 줄을 폴더 트리 순서 → `MENU_SEQ` 로 다시 정렬해 표시합니다(`menu-order.ts` `sortMenuRows`).
 
 ## 데이터
 
 ### TB_MCM_SEC_MENU 컬럼
 
-| 컬럼 | 화면 칸 | DB 길이 | 화면 제한 | 쓰는 곳 |
+| 컬럼 | 화면 칸 | DB 길이 | 화면 제한 | 사용처 |
 |---|---|---|---|---|
 | `MENU_ID` PK | 메뉴 ID | 30 | 30 | 새 줄만 입력, 비우면 자동 |
 | `MENU_SEQ` | 메뉴 순서 | 30 | 숫자 8 | 형제 순서, 8자리 0 채움 |
@@ -261,7 +261,7 @@ flowchart TD
 | `MENU_DESC` | 메뉴 설명 | 1000 | 1000 | - |
 | `MENU_TP` | 메뉴 셋 | 10 | 콤보 | WEB·MOBIL, NULL = WEB |
 | `OBJECT_ID` | OBJECT ID | 50 | 50 | 권한·화면 코드 경로 |
-| `USE_TP` | 사용 구분 | 1 | 콤보 | 'Y' 만 사이드바에 나감 |
+| `USE_TP` | 사용 구분 | 1 | 콤보 | 'Y' 만 사이드바에 표시 |
 | `MENU_VIEW_YN` | 표시 여부 | 1 | 콤보 | 'N' 이면 숨김 |
 | `PARENT_MENU_ID` | 상위 폴더 | 30 | 콤보 | 그룹 폴더 ID |
 | `START_ACTIVE_DATE` · `END_ACTIVE_DATE` | 유효개시일·기한일 | timestamp(6) | 날짜 | 저장만 함(확인 필요 참고) |
@@ -271,34 +271,34 @@ flowchart TD
 
 ### TB_MCM_SEC_MENU_FLD 컬럼
 
-| 컬럼 | 화면 칸 | DB 길이 | 쓰는 곳 |
+| 컬럼 | 화면 칸 | DB 길이 | 사용처 |
 |---|---|---|---|
 | `MENU_ID` PK | MENU_ID | 30 | 폴더 ID. 새 줄만 입력 |
 | `MENU_SEQ` | MENU_SEQ | 30 | 형제 순서, 숫자 8자리 |
 | `MENU_NM` | MENU_NM | 100 | 폴더 이름 |
 | `PARENT_MENU_ID` | PARENT_MENU_ID | 30 | 비면 모듈 폴더 |
 | `MENU_VIEW_YN` | 표시 여부 | 1 | 'N' 이면 사이드바에서 숨김 |
-| `USE_TP` · `MENU_TP` · `BIZ_SYSTEM_CODE` | 없음 | 1 · 20 · 10 | 이 화면은 안 씀. 사이드바는 `USE_TP='N'` 폴더를 뺌 |
+| `USE_TP` · `MENU_TP` · `BIZ_SYSTEM_CODE` | 없음 | 1 · 20 · 10 | 이 화면은 사용하지 않음. 사이드바는 `USE_TP='N'` 폴더를 제외 |
 
-- 길이 근거: `V1__baseline.sql:1008-1019`. 폴더는 entity 없이 native SQL 로만 씁니다.
+- 길이 근거: `V1__baseline.sql:1008-1019`. 폴더는 entity 없이 native SQL 로만 저장합니다.
 
 ## 런타임
 
 1. 사이드바는 `secUser` 의 내 메뉴(`SecUserService.getMyMenus`)로 그립니다.
-2. 메뉴 줄은 `MenuCatalog` 스냅샷에서 `USE_TP='Y'` 이고 그 셋인 것만 고릅니다.
-3. 볼 수 있는 OBJECT(`ScreenVisibility`)를 가리키는 줄만 남깁니다. 메뉴에 넣어도 퍼미션이 없으면 안 보입니다.
-4. 폴더는 보이는 줄의 조상만 냅니다. `MENU_VIEW_YN='N'` 은 `hiddenYn=Y` 로 나갑니다.
-5. 화면 코드 경로는 OBJECT 의 `FORM_URL` 입니다. 비었거나 `/` 가 없으면 `PARENT_MENU_ID/OBJECT_ID` 로 물러납니다(`mcm.menu.MenuCodePath`).
+2. 메뉴 줄은 `MenuCatalog` 스냅샷에서 `USE_TP='Y'` 이고 해당 셋에 속한 줄만 선택합니다.
+3. 조회 권한이 있는 OBJECT(`ScreenVisibility`)를 참조하는 줄만 남깁니다. 메뉴에 배치해도 퍼미션이 없으면 표시되지 않습니다.
+4. 폴더는 표시되는 줄의 상위 폴더만 반환합니다. `MENU_VIEW_YN='N'` 은 `hiddenYn=Y` 로 반환합니다.
+5. 화면 코드 경로는 OBJECT 의 `FORM_URL` 입니다. 비었거나 `/` 가 없으면 `PARENT_MENU_ID/OBJECT_ID` 를 대신 사용합니다(`mcm.menu.MenuCodePath`).
 
-- 캐시 수명: `MenuCatalog`·`PermBenchMenuCache` 5분. 저장 이벤트로 바로 비워지지만 다른 인스턴스는 수명이 지나야 따라옵니다.
-- DB 를 SQL 로 직접 고치면 이벤트가 없습니다. 5분 뒤 반영됩니다.
-- 화면 단추 숨김은 `PageLayout` 의 `objId`+`action` 으로 합니다. 요청을 막는 것은 서버 필터입니다.
+- 캐시 수명: `MenuCatalog`·`PermBenchMenuCache` 5분. 저장 이벤트로 바로 비워지지만 다른 인스턴스는 수명이 지나야 반영됩니다.
+- DB 를 SQL 로 직접 수정하면 이벤트가 발행되지 않습니다. 5분 후 반영됩니다.
+- 화면 버튼 숨김은 `PageLayout` 의 `objId`+`action` 을 기준으로 합니다. 실제 요청 거절은 서버 필터가 담당합니다.
 
 ## 처음 값과 배포
 
-- 메뉴·폴더 처음 값은 기동 시더가 넣습니다: `mcm/api/…/init/seed/McmMenuSeeder.java` · `MdmMenuSeeder.java` · `ModuleMenuSeeder.java`. 끝에 `MenuFinalizer` 가 FORM_URL 을 고정하고 `DataInitializer` 가 `MenuChangedEvent(SEED)` 를 냅니다.
+- 메뉴·폴더 처음 값은 기동 시더(`mcm/api/…/init/seed/McmMenuSeeder.java` · `MdmMenuSeeder.java` · `ModuleMenuSeeder.java`)가 추가합니다. 마지막에 `MenuFinalizer` 가 FORM_URL 을 고정하고 `DataInitializer` 가 `MenuChangedEvent(SEED)` 를 발행합니다.
 - 허용 값: `scripts/perm/obj-perm.generated.json` = BPMN 분기 8개 ∪ `rest-supplement.json` 의 `cancel`.
-- 메뉴 위치를 바꾸는 배포는 Flyway 로 합니다. 예: V38 이 권한관리 폴더(cmc)를 만들고 화면 9개를 옮겼습니다.
+- 메뉴 위치를 바꾸는 배포는 Flyway 로 합니다. 예를 들어 V38 은 권한관리 폴더(cmc)를 만들고 화면 9개를 이동했습니다.
 
 ### 관련 Flyway
 
@@ -310,43 +310,43 @@ flowchart TD
 | `V22__backfill_obj_form_url.sql` | OBJECT `FORM_URL` 고정(P-02 와 같은 문장) |
 | `V23__drop_menu_full_seq.sql` | `FULL_SEQ` 칸 삭제. 앱 먼저 배포 |
 | `V38__perm_menu_folder.sql` | 권한관리 폴더 신설, 화면 9개 이동 |
-| `V35`·`V36`·`V39`·`V40` | 화면별 메뉴 줄 추가·고침 |
+| `V35`·`V36`·`V39`·`V40` | 화면별 메뉴 줄 추가·수정 |
 
 ## 장애 대응
 
 ### 메뉴가 사이드바에 안 보일 때
 
-1. 메뉴 줄의 셋이 맞는지(웹은 WEB 또는 빈 값) 보세요.
-2. 사용 구분이 사용, 표시 여부가 표시인지 보세요. 폴더의 표시 여부도 보세요.
-3. 상위 폴더가 그룹 폴더이고 트리에 걸려 있는지 보세요.
-4. 그 사람에게 OBJECT 퍼미션이 있는지 권한 작업대에서 보세요.
-5. 메뉴는 보이는데 화면이 안 열리면 OBJECT 관리에서 `FORM_URL` 을 보세요.
-6. 방금 바꿨으면 캐시를 의심하세요. 다른 인스턴스는 최대 5분입니다.
+1. 메뉴 줄의 셋이 맞는지(웹은 WEB 또는 빈 값) 확인하세요.
+2. 사용 구분이 사용, 표시 여부가 표시인지 확인하세요. 폴더의 표시 여부도 확인하세요.
+3. 상위 폴더가 그룹 폴더이고 트리에 연결되어 있는지 확인하세요.
+4. 그 사용자에게 OBJECT 퍼미션이 있는지 권한 작업대에서 확인하세요.
+5. 메뉴는 표시되는데 화면이 열리지 않으면 OBJECT 관리에서 `FORM_URL` 을 확인하세요.
+6. 방금 변경했다면 캐시를 확인하세요. 다른 인스턴스는 최대 5분이 걸립니다.
 
 ### 저장 거절 문구
 
-| 문구 | 원인 | 할 일 |
+| 문구 | 원인 | 조치 |
 |---|---|---|
-| `같은 폴더에 이 화면이 이미 있습니다` | 같은 셋·폴더·OBJECT 두 줄 | 있는 줄을 씀 |
+| `같은 폴더에 이 화면이 이미 있습니다` | 같은 셋·폴더·OBJECT 두 줄 | 기존 줄을 사용 |
 | `모듈 폴더에는 메뉴를 바로 둘 수 없습니다` | 상위 폴더가 최상위 | 그룹 폴더 선택 |
 | `팝업·도구 위젯·화면 안 기능은 메뉴에 넣을 수 없습니다` | OBJECT 유형 | SCREEN OBJECT 선택 |
 | `MENU_ID='…' 는 이미 존재합니다` | 새 줄 ID 가 DB 에 있음 | ID 를 비워 자동 부여 |
 | `MENU_ID 를 자동으로 정하지 못했습니다` | 후보 30자 초과 | ID 직접 입력 |
-| `폴더 안에 메뉴가 n개 있어 지울 수 없습니다` | 폴더에 화면 줄 | 줄을 먼저 옮김 |
+| `폴더 안에 메뉴가 n개 있어 지울 수 없습니다` | 폴더에 화면 줄 | 줄을 먼저 이동 |
 | `… 하위 폴더 n 건이 있어 삭제 불가합니다.` | 하위 폴더 | 하위 폴더 먼저 처리 |
 
-- 모든 거절은 요청 전체를 되돌립니다.
-- 화면에 아무 반응이 없으면 응답 `meta.success=false` 를 보세요. `api.ts` `unwrapPayload` 가 오류 창으로 바꿉니다.
+- 거절되면 요청 전체를 되돌립니다.
+- 화면에 아무 반응이 없으면 응답 `meta.success=false` 를 확인하세요. `api.ts` `unwrapPayload` 가 오류 창으로 바꿉니다.
 
 ## 확인 필요
 
-소스를 확인하며 찾은 어긋남입니다. 고치지 않고 적어 둡니다.
+소스를 확인하면서 찾은 불일치입니다. 수정하지 않고 기록만 해 둡니다.
 
-- **메뉴 줄 유효 기간**: 화면은 유효개시일·기한일을 받고 서버가 저장합니다(`CommMenuMngService.java:269-272`). 내 메뉴는 `USE_TP`·셋·권한만 거르고 기간을 보지 않으며 응답에도 날짜가 없습니다(`SecUserService.java:200-205`, :250-277). 기간이 지난 메뉴도 보입니다.
-- **폴더 칸 길이**: 「메뉴 필드 관리」 창 그리드는 `MENU_ID`·`MENU_NM` 길이 제한이 없습니다(`page.tsx:1710-1712`). DB 는 30·100자입니다(`V1__baseline.sql:1009-1011`). 권한 작업대 창은 이름을 100자로 막습니다(`FolderEditModal.tsx:113`). 넘으면 Oracle 오류가 `INSERT 실패: …` 로 나올 것으로 보이나 실측하지 않았습니다.
-- **폴더 상위 ID 검사 없음**: 창의 `PARENT_MENU_ID` 는 자유 입력입니다(`page.tsx:1713`). 서버는 있는 폴더인지, 자기 자신이나 순환인지 보지 않습니다(`CommMenuMngService.java:470-492`, `SecMenuNativeRepository.java:562`). 잘못 넣으면 그 폴더와 아래 메뉴가 트리에서 사라집니다(트리는 최상위부터 재귀, :205).
-- **`cancel` 보충 설명**: `rest-supplement.json:9` 의 note 는 「행 취소 버튼」이라고 합니다. 실제로는 [초기화] 단추가 씁니다(`page.tsx:1304`). [행취소]에는 action 키가 없습니다(:1440-1446).
-- **창 [저장] 권한 표시**: 「메뉴 필드 관리」 창의 [저장]에 action 키가 없어 `saveCmMenuFld` 권한이 없어도 보입니다(`page.tsx:1769`). 서버는 막습니다. 권한 작업대는 `canDoButton(…, "saveCmMenuFld")` 로 가립니다(`commPermBench/page.tsx:273`).
+- **메뉴 줄 유효 기간**: 화면은 유효개시일·기한일을 입력받고 서버가 저장합니다(`CommMenuMngService.java:269-272`). 내 메뉴는 `USE_TP`·셋·권한만 필터링하고 기간은 확인하지 않습니다. 응답에도 날짜가 없습니다(`SecUserService.java:200-205`, :250-277). 따라서 기간이 지난 메뉴도 표시됩니다.
+- **폴더 칸 길이**: 「메뉴 필드 관리」 창 그리드는 `MENU_ID`·`MENU_NM` 길이 제한이 없습니다(`page.tsx:1710-1712`). DB 는 30·100자입니다(`V1__baseline.sql:1009-1011`). 권한 작업대 창은 이름을 100자로 제한합니다(`FolderEditModal.tsx:113`). 길이를 넘으면 Oracle 오류가 `INSERT 실패: …` 로 표시될 것으로 보이나 실측하지 않았습니다.
+- **폴더 상위 ID 검사 없음**: 창의 `PARENT_MENU_ID` 는 자유 입력입니다(`page.tsx:1713`). 서버는 존재하는 폴더인지, 자기 자신이나 순환 참조인지 확인하지 않습니다(`CommMenuMngService.java:470-492`, `SecMenuNativeRepository.java:562`). 잘못 입력하면 그 폴더와 하위 메뉴가 트리에서 사라집니다(트리는 최상위부터 재귀, :205).
+- **`cancel` 보충 설명**: `rest-supplement.json:9` 의 note 는 「행 취소 버튼」이라고 설명합니다. 실제로는 [초기화] 버튼이 사용합니다(`page.tsx:1304`). [행취소]에는 action 키가 없습니다(:1440-1446).
+- **창 [저장] 권한 표시**: 「메뉴 필드 관리」 창의 [저장]에 action 키가 없어 `saveCmMenuFld` 권한이 없어도 표시됩니다(`page.tsx:1769`). 서버는 요청을 거절합니다. 권한 작업대는 `canDoButton(…, "saveCmMenuFld")` 로 버튼을 숨깁니다(`commPermBench/page.tsx:273`).
 
 ## 소스 위치
 
@@ -359,7 +359,7 @@ flowchart TD
 | 화면 | `…/commMenuMng/api.ts` | 8개 action 호출, 실패 판정 |
 | 서비스 | `src/backend/mcm/api/src/main/resources/services/csa/commMenuMng/commMenuMng.bpmn` | action 분기 |
 | 서비스 | `…/csa/commMenuMng/service/CommMenuMngService.java` | 조회·저장·검사 |
-| SQL | `…/mcm/repository/SecMenuNativeRepository.java` | 트리 재귀, 폴더 쓰기, FORM_URL 고정 |
+| SQL | `…/mcm/repository/SecMenuNativeRepository.java` | 트리 재귀, 폴더 저장, FORM_URL 고정 |
 | 모델 | `…/mcm/entity/SecMenu.java` · `MenuSet.java` · `SecObjType.java` | 메뉴 줄, 셋, OBJECT 유형 |
 | 런타임 | `…/mcm/menu/MenuCatalog.java` · `MenuCodePath.java` · `MenuOrder.java` · `security/service/SecUserService.java` | 캐시, 코드 경로, 순서, 내 메뉴 |
 | 시험 | `mcm-core/src/test/…/csa/CommMenuMngMenuSetTest.java` · `mcm/api/src/test/…/menu/CommMenuMngMenuSetOasisTest.java` | 자동 ID, 중복 자리, 모듈 폴더, 폴더 삭제 |
