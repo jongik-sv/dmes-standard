@@ -96,6 +96,14 @@ describe("MarkdownView 접는 칸", () => {
   });
   const render = (value: string) => act(() => root.render(createElement(MarkdownView, { value })));
 
+  it("접는 칸 앞뒤·안쪽 끝의 빈 줄은 빈 문단으로 그리지 않는다(칸이 없는 글의 빈 줄은 그대로)", () => {
+    render("## P2 저장\n\n<details open>\n<summary>P2</summary>\n\n- a\n\n</details>\n\n끝");
+    expect(host.querySelectorAll(".cm-md-blank").length).toBe(0);
+    expect(host.querySelector("h2")?.nextElementSibling?.tagName).toBe("DETAILS");
+    render("가\n\n\n나");
+    expect(host.querySelectorAll(".cm-md-blank").length).toBeGreaterThan(0);
+  });
+
   it("<details> 를 접힌 칸으로 그리고 제목의 인라인 서식·본문 표를 그린다", () => {
     render("<details>\n<summary>**P-01** `search`</summary>\n\n| 칸 | 뜻 |\n|---|---|\n| A | B |\n</details>");
     const d = host.querySelector<HTMLDetailsElement>('[data-testid="md-view-details-0"]')!;
