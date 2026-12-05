@@ -51,6 +51,9 @@ const CARD_SETTLE_STEPS = 10;
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
 
+/** 저장 단추가 쓸 폼에 빈 필수 칸이 있을 때 — 카드를 띄우지 않고 AI 에게 돌려준다(13j J2). */
+const EMPTY_REQUIRED_TEXT = (labels: readonly string[]) => `필수 칸이 비었습니다: ${labels.join(", ")} — 먼저 채우거나 사용자에게 물으세요`;
+
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
 
@@ -543,6 +546,21 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
    * 단추 자리 목록(없으면 전부)의 저장 전 변경 수 — 목록마다. 읽지 못한 목록은 null 이다.
    * 확인받은 단추가 화면에서만 바꿨는지 누르기 전후로 견준다(최종 검토 2 G2).
    */
+  /**
+   * 저장 단추가 쓸 폼(확인 카드와 같은 boundForms 짝)에서 비어 있는 필수 칸의 이름.
+   * 넣을 수 있고(editable) 보이는 필수 칸만 센다. 도구 폼·열린 건이 없는 폼은 보지 않는다(13j J2).
+   */
+  const emptyRequired = (b: ScreenAction): string[] => {
+    const bound = new Set(session.boundForms({ el: b.el(), place: b.place }));
+    if (bound.size === 0) return [];
+    const out = new Set<string>();
+    for (const f of session.describe()?.forms ?? []) {
+      if (!bound.has(f.gridId) || f.key === null || f.toolbar) continue;
+      for (const c of f.fields) if (c.required && c.editable !== false && !c.hidden && c.value.trim() === "") out.add(c.label || c.key);
+    }
+    return [...out];
+  };
+
   const placeChanges = (place: string): Map<string, number | null> => {
     const grids = session.describe()?.grids ?? [];
     const same = place ? grids.filter((g) => g.title === place || g.place === place) : [];
@@ -767,6 +785,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
         }
         const confirmed = found.kind === "confirm";
+        // 저장 단추는 묶인 폼의 필수 칸이 비었으면 카드를 띄우지 않는다 — 사람이 확인해도 화면 검사가 막는다(13j J2).
+        // 예약한 값을 넣은 뒤에 본다. [삭제]·[실행] 같은 다른 확인 단추는 막지 않는다.
+        if (confirmed && found.label.includes("저장")) {
+          const empty = emptyRequired(found);
+          if (empty.length > 0) {
+            // 예약한 값은 이미 들어갔다 — 다음 걸음이 새 화면 설명을 본다.
+            if (filling) reshaped = true;
+            throw new Error(EMPTY_REQUIRED_TEXT(empty));
+          }
+        }
         const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
         let button = found;
         let confirmedAt: Date | null = null;

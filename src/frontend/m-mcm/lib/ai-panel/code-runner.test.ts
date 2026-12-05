@@ -2398,3 +2398,90 @@ describe("rowName", () => {
     expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", ID: "cacheMng" })).toBe("cacheMng");
   });
 });
+
+describe("저장 앞 필수 칸 검사 (13j J2)", () => {
+  type Field = ScreenDescription["forms"][number]["fields"][number];
+  const field = (key: string, value: string, more: Partial<Field> = {}): Field => ({ key, label: key, editable: true, value, type: "text", ...more });
+  const desc = (fields: Field[], more: Partial<ScreenDescription["forms"][number]> = {}): ScreenDescription => ({
+    conditions: [],
+    canSearch: false,
+    grids: [],
+    forms: [{ gridId: "form", title: "용어 상세", key: "신규", canNew: false, fields, ...more }],
+    searchMenu: [],
+    newButtons: [],
+    buttons: [],
+    limited: false,
+    trees: [],
+  });
+  const REFUSED = "필수 칸이 비었습니다: 정의 — 먼저 채우거나 사용자에게 물으세요";
+  const setup = (label: string, d: () => ScreenDescription, script?: Script) => {
+    const h = harness(script ?? (async (call) => call("press", [label])), { buttons: [button(label, "confirm"), button("조회", "direct")], around: ["form"] });
+    h.session.describe.mockImplementation(d);
+    return h;
+  };
+
+  it("필수 칸이 빈 채 [저장] 을 누르면 카드 없이 거절하고 라벨을 알린다", async () => {
+    const h = setup("저장", () => desc([field("표기", "설비"), field("정의", "", { required: true }), field("메모", "")]));
+    const r = await runScreenCode("x", h.deps);
+    expect(r).toMatchObject({ error: true, content: expect.stringContaining(REFUSED) });
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+  });
+
+  it("필수 칸을 채우면 카드가 뜬다", async () => {
+    const h = setup("저장", () => desc([field("표기", "설비"), field("정의", "생산 설비", { required: true })]));
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+  });
+
+  it("같은 실행에서 fillCell 로 채운 필수 칸은 넣은 뒤에 보므로 카드가 뜬다", async () => {
+    let value = "";
+    const h = setup(
+      "저장",
+      () => desc([field("정의", value, { required: true })]),
+      async (call) => {
+        await call("fillCell", ["form", "신규", "정의", "생산 설비"]);
+        return call("press", ["저장"]);
+      },
+    );
+    h.session.commit.mockImplementation(() => {
+      value = "생산 설비";
+      return { applied: [{ gridId: "form", rowKey: "신규", column: "정의", columnLabel: "정의", before: "", after: "생산 설비" }], skipped: [] };
+    });
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.deps.confirm).toHaveBeenCalled();
+    expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+  });
+
+  it("막힌(읽기 전용)·숨은 필수 칸, 도구 폼, 열린 건이 없는 폼, 단추에 묶이지 않은 폼은 세지 않는다", async () => {
+    const cases: [string, () => ScreenDescription, string[]?][] = [
+      ["막힌 칸", () => desc([field("정의", "", { required: true, editable: false })])],
+      ["숨은 칸", () => desc([field("정의", "", { required: true, hidden: true })])],
+      ["도구 폼", () => desc([field("정의", "", { required: true })], { toolbar: true })],
+      ["열린 건 없음", () => desc([field("정의", "", { required: true })], { key: null })],
+      ["묶이지 않은 폼", () => desc([field("정의", "", { required: true })]), []],
+    ];
+    for (const [, d, around] of cases) {
+      const h = setup("저장", d);
+      if (around) h.session.boundForms.mockImplementation(() => around);
+      expect((await runScreenCode("x", h.deps)).error).toBe(false);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("[삭제]·[실행] 처럼 저장이 아닌 확인 단추는 막지 않는다", async () => {
+    for (const label of ["삭제", "지금 실행"]) {
+      const h = setup(label, () => desc([field("정의", "", { required: true })]));
+      expect((await runScreenCode("x", h.deps)).error).toBe(false);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("빈 필수 칸이 여럿이면 라벨을 모두 알린다", async () => {
+    const h = setup("저장", () => desc([field("정의", "  ", { required: true }), field("단위", "", { required: true, label: "단위 코드" })]));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("필수 칸이 비었습니다: 정의, 단위 코드 — 먼저 채우거나 사용자에게 물으세요");
+  });
+});
