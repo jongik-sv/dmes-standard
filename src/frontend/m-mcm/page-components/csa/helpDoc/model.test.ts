@@ -66,13 +66,19 @@ describe("helpDoc 목록", () => {
     expect(rows.find((r) => r.base === "ruleEdit")?.name).toBe("룰 화면");
   });
 
-  it("IT 목록은 문서 이름을 지키고 화면별로 묶는다", () => {
+  it("IT 목록은 화면마다 한 줄이고 사람이 쓴 문서를 연다", () => {
     const subjects = subjectsOf(USER, IT, NAMES);
     const sections = rowSections(indexRows(IT, "it", subjects), "it", subjects);
-    expect(sections.map((s) => [s.title, s.rows.map((r) => r.name)])).toEqual([
-      ["예약 작업 관리", ["처리기 만들기", "구조"]],
-      ["룰 화면", ["구조"]],
+    expect(sections.map((s) => [s.title, s.rows.map((r) => [r.name, r.openRef, r.desc])])).toEqual([
+      ["공통관리", [["예약 작업 관리", "jobSchedMng/it", "처리기 만들기 설명"]]],
+      ["마루 MDM", [["룰 화면", "ruleEdit/it.gen", "구조 설명"]]],
     ]);
+  });
+
+  it("IT 대표 문서는 생성 문서가 먼저 와도 사람이 쓴 문서다", () => {
+    const items = [item("a/it.gen", "구조", "공통관리", "mcm:x/a"), item("a/it", "흐름", "공통관리", "mcm:x/a")];
+    const [row] = indexRows(items, "it", subjectsOf([], items, NAMES));
+    expect([row.openRef, row.desc]).toEqual(["a/it", "흐름 설명"]);
   });
 
   it("read 가 없으면 IT 묶음 이름은 메뉴 이름, 없으면 OBJECT_ID 다", () => {
@@ -103,14 +109,16 @@ describe("helpDoc 목록", () => {
     expect(it1[0].name).toBe("예약 작업 관리 · 처리기 만들기");
   });
 
-  it("선택 표시 — 사용자는 화면, IT 는 문서로 맞춘다", () => {
+  it("선택 표시 — 목록 줄은 화면, IT 찾은 줄은 문서로 맞춘다", () => {
     const subjects = subjectsOf(USER, IT, NAMES);
     const user = indexRows(USER, "user", subjects).find((r) => r.base === "ruleEdit")!;
     expect(isRowSelected(user, "user", "ruleEdit/user-op")).toBe(true);
-    const [gen] = indexRows(IT, "it", subjects);
-    expect(isRowSelected(gen, "it", "ruleEdit/it.gen")).toBe(true);
-    expect(isRowSelected(gen, "it", "ruleEdit/it")).toBe(false);
-    expect(isRowSelected(gen, "it", null)).toBe(false);
+    const job = indexRows(IT, "it", subjects).find((r) => r.base === "jobSchedMng")!;
+    expect(isRowSelected(job, "it", "jobSchedMng/it.gen")).toBe(true);
+    expect(isRowSelected(job, "it", null)).toBe(false);
+    const [hit] = findRows([{ ref: "jobSchedMng/it", pageId: null, name: "처리기 만들기", desc: "", hit: null }], "it", subjects);
+    expect(isRowSelected(hit, "it", "jobSchedMng/it")).toBe(true);
+    expect(isRowSelected(hit, "it", "jobSchedMng/it.gen")).toBe(false);
   });
 });
 

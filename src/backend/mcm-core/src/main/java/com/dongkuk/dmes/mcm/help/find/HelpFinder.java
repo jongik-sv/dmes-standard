@@ -10,7 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
-/** 글자로 찾기(설계 2026-12-04-help-docs §5.2) — 낱말마다 이름 5·찾는 말 4·낱말 3·시험 질문과 설명 2·절 제목 1, 흔한 낱말은 낮춘다. */
+/** 글자로 찾기(설계 2026-12-04-help-docs §5.2) — 낱말마다 이름·화면 ID 5·찾는 말 4·낱말 3·시험 질문과 설명 2·절 제목 1, 흔한 낱말은 낮춘다. */
 public final class HelpFinder {
 
     /** 절 제목 하나에 조사가 붙어 맞은 정도(약 0.33)까지 받는다. */
@@ -56,12 +56,21 @@ public final class HelpFinder {
     }
 
     private static double score(String term, Candidate c, boolean scoreQuestions) {
-        double score = 5 * best(term, c.docs(), d -> List.of(d.searchName()));
+        double score = 5 * Math.max(idMatch(term, c.folder()), best(term, c.docs(), d -> List.of(d.searchName())));
         score += 4 * best(term, c.docs(), HelpDocument::keywords);
         score += 3 * best(term, c.docs(), HelpDocument::terms);
         score += 2 * best(term, c.docs(), d -> List.of(d.searchDesc()));
         if (scoreQuestions) score += 2 * best(term, c.docs(), HelpDocument::questions);
         return score + best(term, c.docs(), d -> d.sections().stream().map(HelpSection::title).toList());
+    }
+
+    /** 화면 ID(OBJECT_ID·폴더 이름)에 들어 있으면 1. 영문 ID 라 두 글자 겹침은 보지 않는다(3글자 이상). */
+    static double idMatch(String term, HelpFolder folder) {
+        if (folder == null || term.length() < 3) return 0;
+        for (String id : new String[] {folder.objectId(), folder.base()}) {
+            if (id != null && HelpTerms.normalize(id).contains(term)) return 1;
+        }
+        return 0;
     }
 
     private static double best(String term, List<HelpDocument> docs, Function<HelpDocument, List<String>> field) {
