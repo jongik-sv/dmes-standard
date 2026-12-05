@@ -241,6 +241,21 @@ const BUTTON_PAGE = [
   '}',
 ].join('\n');
 
+test('card_skips_ai_examples: 「AI 도우미에게 시키기」 절은 카드에 싣지 않고 다른 절과 카드 길이는 그대로다', (t) => {
+  const plain = repo(t);
+  buildHelp({ root: plain });
+  const body = '# 룰 화면\n\n## 쓰는 법\n\n[저장]을 누릅니다.\n\n### 자세히\n\n글\n\n## AI 도우미에게 시키기\n\n| 넣는 말 | 카드 |\n|---|---|\n| `저장해줘` | 1장 |\n\n### 예 하나\n\n글\n';
+  const root = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({}, body) });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.ok(!card.includes('AI 도우미에게 시키기') && !card.includes('예 하나'));
+  assert.ok(card.includes('- 쓰는 법 → ruleEdit#쓰는-법') && card.includes('- 자세히 → ruleEdit#자세히'));
+  // 생성 표시(첫 줄)의 지문만 다르다.
+  const tail = (x) => x.split('\n').slice(1).join('\n');
+  assert.equal(tail(card), tail(read(plain, 'screen/mdm/ruleEdit/ai.gen.md')));
+});
+
 test('card_has_button_line: 단추 줄이 「절:」 앞에 선다', (t) => {
   const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: BUTTON_PAGE });
   buildHelp({ root });

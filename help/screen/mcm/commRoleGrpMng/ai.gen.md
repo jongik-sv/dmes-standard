@@ -16,7 +16,6 @@
 - 그룹 사용 끄기 → commRoleGrpMng#그룹-사용-끄기
 - 역할 그룹 삭제하기 → commRoleGrpMng#역할-그룹-삭제하기
 - 권한 → commRoleGrpMng#권한
-- AI 도우미에게 시키기 → commRoleGrpMng#ai-도우미에게-시키기
 - 자주 나는 문제 → commRoleGrpMng#자주-나는-문제
 다음 화면: 사용자 관리(commUserMng), 팀 기본 권한(commTeamStdMng)
 낱말: 역할 그룹 = 역할을 묶어 사람에게 주는 단위 / 역할 = 화면별 퍼미션을 모은 것

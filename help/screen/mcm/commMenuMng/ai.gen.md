@@ -17,6 +17,6 @@
 - 메뉴 폴더 관리하기 → commMenuMng#메뉴-폴더-관리하기
 - 저장하지 않은 변경 되돌리기 → commMenuMng#저장하지-않은-변경-되돌리기
 - 권한 → commMenuMng#권한
-- AI 도우미에게 시키기 → commMenuMng#ai-도우미에게-시키기
 - 자주 나는 문제 → commMenuMng#자주-나는-문제
 다음 화면: OBJECT 관리(commObjMng), 역할 관리(commRoleMng)
+낱말: 메뉴 셋 = 웹과 모바일 중 메뉴를 보일 곳 / 오브젝트 = 권한을 주는 화면 하나

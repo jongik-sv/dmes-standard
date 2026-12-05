@@ -15,7 +15,6 @@
 - 겹치는 개인 소속 정리하기 → commTeamStdMng#겹치는-개인-소속-정리하기
 - 인사 발령 반영 내역 보기 → commTeamStdMng#인사-발령-반영-내역-보기
 - 권한 → commTeamStdMng#권한
-- AI 도우미에게 시키기 → commTeamStdMng#ai-도우미에게-시키기
 - 자주 나는 문제 → commTeamStdMng#자주-나는-문제
 다음 화면: 사용자 관리(commUserMng), 역할 그룹 관리(commRoleGrpMng), 권한 작업대(commPermBench)
-낱말: 팀 표준 = 팀 소속 모두가 자동으로 받는 역할 그룹
+낱말: 팀 표준 = 팀 소속 모두가 자동으로 받는 역할 그룹 / 역할 그룹 = 역할을 묶어 사람에게 주는 단위

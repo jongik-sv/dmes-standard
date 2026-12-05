@@ -12,7 +12,6 @@
 - 합계 보기 → subMatConsumeInq#합계-보기
 - 판정사유와 A급잔량발생사유 고치기 → subMatConsumeInq#판정사유와-a급잔량발생사유-고치기
 - 엑셀로 내려받기 → subMatConsumeInq#엑셀로-내려받기
-- AI 도우미에게 시키기 → subMatConsumeInq#ai-도우미에게-시키기
 - 자주 나는 문제 → subMatConsumeInq#자주-나는-문제
 다음 화면: 재고현황(그룹별) 조회(샘플)(subMatStockGrpInq)
 낱말: 부재료 = 도료, 필름, 화공약품처럼 생산에 쓰고 없어지는 자재 / 소모전기일 = 소모를 장부에 올린 날짜 / 총 금액 = 단가와 소모량을 곱해 더한 값

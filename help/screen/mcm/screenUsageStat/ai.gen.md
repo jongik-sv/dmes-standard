@@ -15,7 +15,6 @@
 - 안 쓰는 화면 찾기 → screenUsageStat#안-쓰는-화면-찾기
 - 이용 이력 보기 → screenUsageStat#이용-이력-보기
 - 엑셀로 받기 → screenUsageStat#엑셀로-받기
-- AI 도우미에게 시키기 → screenUsageStat#ai-도우미에게-시키기
 - 자주 나는 문제 → screenUsageStat#자주-나는-문제
 다음 화면: 메뉴 관리(commMenuMng), 로그 뷰어(logViewer)
 낱말: 열람 = 화면을 열어 쓰기 시작한 기록 / 계속 = 같은 화면을 이어서 쓴 기록 / 미사용 화면 = 기준 일수 동안 쓴 기록이 없는 화면
