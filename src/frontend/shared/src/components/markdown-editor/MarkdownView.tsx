@@ -7,11 +7,13 @@
  * GFM 표는 `<table>` 로 그린다(머리글 thead·본문 tbody, `:---:` 정렬, 칸 안 인라인 서식). 표는 이 읽기 전용 경로에서만 읽힌다 — 편집 화면은 표를 글자로 둔다(markdown.ts).
  * ```mermaid 코드 블록은 도식(MermaidDiagram)으로 그린다 — 있을 때만 mermaid 를 동적으로 불러오고, 그리기에 실패하면 코드 블록으로 남는다.
  * 편집 화면(MarkdownEditor 의 tiptap)은 이 부품이 아니라 코드 블록 그대로다. 끄려면 `mermaid={false}`.
+ * 줄 단위 `<details>`·`<summary>` 는 접는 칸으로 그린다(details-blocks.ts). 다른 HTML 은 지금처럼 글자 그대로다. 안쪽 글도 같은 규칙으로 그린다.
  */
 import { Fragment, useMemo, type ReactNode, type SyntheticEvent } from "react";
 import type { JSONContent } from "@tiptap/react";
 
 import { parseMarkdownView } from "./markdown";
+import { splitDetailsBlocks } from "./details-blocks";
 import { splitMermaidBlocks } from "./mermaid-blocks";
 import { MermaidDiagram } from "./MermaidDiagram";
 import { isSafeHref } from "./md-ops";
@@ -175,6 +177,50 @@ function renderNode(node: JSONContent, key: number, linkClass: string | undefine
   }
 }
 
+/** 그릴 조각 — 글(파싱한 문서)·도식·접는 칸(안쪽 조각). */
+type ViewPiece =
+  | { kind: "md"; doc: JSONContent }
+  | { kind: "mermaid"; code: string }
+  | { kind: "details"; summary: JSONContent[]; open: boolean; children: ViewPiece[] };
+
+/** 접는 칸 제목(한 줄 인라인 마크다운)을 인라인 노드로 읽는다. */
+function summaryInline(summary: string): JSONContent[] {
+  const first = parseMarkdownView(summary).content?.find((n) => n.type === "paragraph" || n.type === "heading");
+  return first?.content ?? [{ type: "text", text: summary }];
+}
+
+/** 접는 칸이 없고 mermaid 도 없으면 조각 하나(전체)라 예전 그리기와 같다. */
+function buildPieces(text: string, mermaid: boolean): ViewPiece[] {
+  const out: ViewPiece[] = [];
+  for (const d of splitDetailsBlocks(text)) {
+    if (d.kind === "details") {
+      out.push({ kind: "details", summary: summaryInline(d.summary), open: d.open, children: buildPieces(d.body, mermaid) });
+      continue;
+    }
+    const split = mermaid ? splitMermaidBlocks(d.text) : [];
+    if (!split.some((p) => p.kind === "mermaid")) {
+      out.push({ kind: "md", doc: parseMarkdownView(d.text) });
+      continue;
+    }
+    for (const p of split) out.push(p.kind === "md" ? { kind: "md", doc: parseMarkdownView(p.text) } : p);
+  }
+  return out;
+}
+
+function renderPieces(pieces: ViewPiece[], linkClass: string | undefined, testId: string, path: string): ReactNode[] {
+  return pieces.map((p, i) => {
+    const id = path ? `${path}-${i}` : String(i);
+    if (p.kind === "mermaid") return <MermaidDiagram key={i} code={p.code} testId={`${testId}-mermaid-${id}`} />;
+    if (p.kind === "md") return <Fragment key={i}>{renderChildren(p.doc, linkClass)}</Fragment>;
+    return (
+      <details key={i} className="cm-md-details" open={p.open || undefined} data-testid={`${testId}-details-${id}`}>
+        <summary>{p.summary.map((c, k) => renderNode(c, k, linkClass))}</summary>
+        <div className="cm-md-details-body">{renderPieces(p.children, linkClass, testId, id)}</div>
+      </details>
+    );
+  });
+}
+
 export function MarkdownView({
   value,
   className,
@@ -182,24 +228,11 @@ export function MarkdownView({
   testId = "md-view",
   mermaid = true,
 }: MarkdownViewProps) {
-  // mermaid 블록이 없으면 조각 하나(전체)라 기존 그리기와 같다.
-  const pieces = useMemo(() => {
-    const text = value ?? "";
-    const split = mermaid ? splitMermaidBlocks(text) : [];
-    if (!split.some((p) => p.kind === "mermaid")) return [{ kind: "md" as const, text }];
-    return split;
-  }, [value, mermaid]);
-  const docs = useMemo(() => pieces.map((p) => (p.kind === "md" ? parseMarkdownView(p.text) : null)), [pieces]);
+  const pieces = useMemo(() => buildPieces(value ?? "", mermaid), [value, mermaid]);
   return (
     <div className={className ? `cm-md-view ${className}` : "cm-md-view"} data-testid={testId}>
       <MarkdownEditorStyle />
-      {pieces.map((p, i) =>
-        p.kind === "mermaid" ? (
-          <MermaidDiagram key={i} code={p.code} testId={`${testId}-mermaid-${i}`} />
-        ) : (
-          <Fragment key={i}>{renderChildren(docs[i]!, linkClassName)}</Fragment>
-        )
-      )}
+      {renderPieces(pieces, linkClassName, testId, "")}
     </div>
   );
 }

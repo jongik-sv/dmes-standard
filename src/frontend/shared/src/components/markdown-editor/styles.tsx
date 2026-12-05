@@ -58,6 +58,12 @@ const CONTENT = `
   white-space: normal; overflow-wrap: break-word; color: var(--color-text);
 }
 .cm-md-view th { font-weight: 700; background: var(--color-bg-light); }
+/* 접는 칸(<details>) — 제목 줄을 누르면 펼친다. 안쪽 글은 들여 써서 어디까지가 칸인지 보이게 한다. 색은 공통 토큰. */
+.cm-md-view .cm-md-details { margin: 4px 0; border: 1px solid var(--color-border-light); border-radius: var(--radius-sm, 4px); }
+.cm-md-view .cm-md-details > summary { cursor: pointer; padding: 3px var(--spacing-sm); font-weight: 600; color: var(--color-text); }
+.cm-md-view .cm-md-details > summary:hover { background: var(--color-bg-light); }
+.cm-md-view .cm-md-details[open] > summary { border-bottom: 1px solid var(--color-border-light); }
+.cm-md-view .cm-md-details-body { padding: 2px var(--spacing-sm) 4px; }
 @media print {
   .cm-md-view .cm-md-table { overflow: visible; }
   .cm-md-view tr { break-inside: avoid; }
