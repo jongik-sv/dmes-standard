@@ -6,6 +6,8 @@
 > - **마스터 코드 엔티티/서비스**: ❌ **미구현** — `MasterCode`, `MasterCodeGroup`, `MasterCodeService`, `MasterCodeRepository` 모두 없음
 > - **`MasterCodeProvider` 인터페이스**: ✅ 정의됨 (`cactus-core/web/inbound/MasterCodeProvider.java`), 단 ObjectProvider 옵셔널 등록 → 빈 미등록 시 `/lov/master/*` 호출은 `BusinessException(UNKNOWN_ERROR)` 발생
 
+> **현재 상태(2026-12-05)**: 마스터 코드 원장은 MDM 마루 코드(`TB_MDM_CODE*`)다. `cactus.mdm.enabled=true` 인 모듈은 `MdmAutoConfiguration` 이 `MdmMasterCodeProvider` 를 등록해 `/lov/master/{코드 ID}[/{카테고리}]` 가 동작한다. 한때 있던 `TB_SEC_CODE_*` 기반 기본 제공자·디코더는 그 표와 함께 지웠다(cactus-core CHANGELOG 「Removed」). 아래 본문은 그 전 설계 기록이다.
+
 핵심 기능(마스터 코드 관리)은 미구현 상태이므로 라벨은 `_미개발` 유지하나, **라우팅 계층은 이미 작동 가능한 상태**.
 
 ---

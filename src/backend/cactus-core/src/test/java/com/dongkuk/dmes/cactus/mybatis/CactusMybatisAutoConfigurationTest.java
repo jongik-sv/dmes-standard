@@ -86,6 +86,5 @@ class CactusMybatisAutoConfigurationTest {
         assertThat(p.isEnabled()).isTrue();
         assertThat(p.getMapperLocations()).isEqualTo("classpath*:persistence/**/*.xml");
         assertThat(p.getConfigLocation()).isEqualTo("classpath:cactus-mybatis-config.xml");
-        assertThat(p.getMasterCodeDecoding().isEnabled()).isTrue();
     }
 }

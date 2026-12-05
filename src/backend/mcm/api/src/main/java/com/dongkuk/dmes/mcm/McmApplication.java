@@ -12,7 +12,6 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 // 스캔 정책 (2026-05-20):
 //   cactus 는 자체 AutoConfig (CactusAuthAutoConfiguration 등) 가 책임 — 여기서 스캔 금지.
 //     · SecUser/SecUserRepository: cactus.auth.enabled=true 일 때 CactusAuthAutoConfiguration 단일 등록
-//     · MasterCode Entity/Repository: MasterCodeJpaAutoConfiguration 책임
 //   caravan-console 는 자체 ComponentScan 이 없어 호스트가 ComponentScan 책임 (자동 설정은 JPA/Alias/CaravanHub 만)
 //     · Repository 는 ConsoleJpaAutoConfiguration 이 등록 (yml caravan-console.repository.emf-bean 명시 필수)
 //     · caravan-console 의 *AutoConfiguration 클래스들은 ComponentScan 에서 제외 — imports 메커니즘으로만 등록

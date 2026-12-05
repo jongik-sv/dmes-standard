@@ -2,6 +2,8 @@ package com.dongkuk.dmes.cactus.mdm;
 
 import java.lang.management.ManagementFactory;
 import java.net.http.HttpClient;
+import com.dongkuk.dmes.cactus.web.inbound.InboundAutoConfiguration;
+import com.dongkuk.dmes.cactus.web.inbound.MasterCodeProvider;
 import java.time.Clock;
 import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup;
 import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
@@ -22,8 +24,11 @@ import org.springframework.web.client.RestClient;
  * ({@code MdmBusinessRuleMigrationTest})에 영향이 없다. {@code CacheManager} 를 만들지 않는다.
  *
  * <p>{@code com.dongkuk.dmes.cactus.mdm} 의 빈은 모두 여기서만 만든다(스테레오타입 어노테이션 금지 — 스캔으로 생기지 않게).
+ *
+ * <p>{@link InboundAutoConfiguration} 보다 먼저 돈다 — 그쪽 {@code /lov/master} 컨트롤러가 쓸 콤보 코드 제공자({@link MdmMasterCodeProvider})를
+ * 등록한다(옛 {@code TB_SEC_CODE_ITEM} 기본 제공자는 그 표와 함께 지웠다, 2026-12-05).
  */
-@AutoConfiguration
+@AutoConfiguration(before = InboundAutoConfiguration.class)
 @ConditionalOnClass(RestClient.class)
 @ConditionalOnProperty(prefix = "cactus.mdm", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(MdmClientProperties.class)
@@ -74,6 +79,20 @@ public class MdmAutoConfiguration {
     @ConditionalOnMissingBean(DefinitionLookup.class)
     public MdmDefinitionLookup mdmDefinitionLookup(MdmMetaService service) {
         return new MdmDefinitionLookup(service);
+    }
+
+    /** 마루 코드 목록 창구 — 콤보와 맞춤 레포트·위젯 조건(codeGroup)이 쓴다. 엔진 해석기는 안에서 만들고 빈으로 내놓지 않는다. */
+    @Bean
+    @ConditionalOnMissingBean
+    public MdmMasterCodes mdmMasterCodes(MdmMetaService service) {
+        return new MdmMasterCodes(service, Clock.systemUTC());
+    }
+
+    /** 콤보 코드 목록({@code /lov/master}) — MDM 마루 코드. 모듈이 자기 제공자를 두면 물러난다. */
+    @Bean
+    @ConditionalOnMissingBean(MasterCodeProvider.class)
+    public MasterCodeProvider mdmMasterCodeProvider(MdmMasterCodes codes) {
+        return new MdmMasterCodeProvider(codes);
     }
 
     // ── 저장 검증(하위 프로젝트 C spec §6.3) — 검증기만 빈이다. 캐시 전용 엔진(MdmCachedDefinitions 위의 평가기·도메인 검증기·룰 엔진)은 검증기가

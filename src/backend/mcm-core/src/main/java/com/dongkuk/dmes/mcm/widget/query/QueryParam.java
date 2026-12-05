@@ -13,7 +13,7 @@ import java.util.Locale;
  * @param defaultValue 기본값(없으면 null — 빈 글자도 없음으로 본다). date·daterange 는 상대 날짜 낱말도 받고, multi 는 쉼표로 나눈 글자
  * @param required     true 면 값도 기본값도 없을 때 실행을 거절한다
  * @param options      select·multi 의 고정 선택지(다른 형은 빈 목록)
- * @param codeGroup    select·multi 의 공통코드 그룹({@code TB_SEC_CODE_GROUP.GROUP_CD}, 없으면 null). options 와 함께 쓸 수 없다
+ * @param codeGroup    select·multi 의 공통코드 그룹(MDM 마루 코드 ID, 없으면 null). options 와 함께 쓸 수 없다
  * @param toName       daterange 끝 날짜 바인드 이름(daterange 만)
  * @param toDefault    daterange 끝 기본값
  * @param maxSpanDays  daterange 최대 일수(1~3660, 없으면 null)

@@ -11,8 +11,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     enabled: true                                   # 디폴트 true
  *     mapper-locations: classpath*:persistence/**\/*.xml   # 디폴트 (multi-DS 공유 패턴)
  *     config-location: classpath:cactus-mybatis-config.xml  # 디폴트 (cactus 제공)
- *     master-code-decoding:
- *       enabled: true                                 # MasterCodeMybatisInterceptor 활성 여부
  * </pre>
  *
  * <p>Phase 3 (2026-05-12) — 본 클래스는 {@link CactusMybatisAutoConfiguration} 에서 바인딩.
@@ -20,6 +18,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>1.0.22-SNAPSHOT (2026-05-19) — {@link CactusMultiMybatisAutoConfiguration} 도입.
  * {@code enabled}, {@code mapper-locations}, {@code config-location} 추가.
  * 자세한 내용은 {@code docs/cactus/cactus-mybatis-multi-ds-design.md} §5-2 참고.
+ *
+ * <p>2026-12-05 — {@code master-code-decoding} 을 뺐다. 결과 디코딩 인터셉터가 읽던 {@code TB_SEC_CODE_ITEM} 을 지웠다.
  */
 @ConfigurationProperties(prefix = "cactus.mybatis")
 public class CactusMybatisProperties {
@@ -39,8 +39,6 @@ public class CactusMybatisProperties {
     /** mybatis-config.xml 위치 (cactus 제공 기본 설정). */
     private String configLocation = "classpath:cactus-mybatis-config.xml";
 
-    private final MasterCodeDecoding masterCodeDecoding = new MasterCodeDecoding();
-
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
 
@@ -49,16 +47,4 @@ public class CactusMybatisProperties {
 
     public String getConfigLocation() { return configLocation; }
     public void setConfigLocation(String configLocation) { this.configLocation = configLocation; }
-
-    public MasterCodeDecoding getMasterCodeDecoding() {
-        return masterCodeDecoding;
-    }
-
-    public static class MasterCodeDecoding {
-        /** MasterCode 디코딩 인터셉터 활성화 여부 (기본 true). */
-        private boolean enabled = true;
-
-        public boolean isEnabled() { return enabled; }
-        public void setEnabled(boolean enabled) { this.enabled = enabled; }
-    }
 }
