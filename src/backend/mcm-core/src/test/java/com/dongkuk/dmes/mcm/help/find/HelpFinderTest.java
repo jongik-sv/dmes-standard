@@ -39,6 +39,13 @@ class HelpFinderTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"ruleMng,ruleMng", "rulemng,ruleMng", "jobSchedMng,jobSchedMng", "schedmng,jobSchedMng"})
+    void 화면_ID_로도_찾는다(String q, String base) {
+        assertThat(find(q)).isNotEmpty();
+        assertThat(find(q).get(0).candidate().folder().base()).isEqualTo(base);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", "   ", "?!", "점심 뭐 먹지", "서울에서 부산까지", "날씨 알려주세요", "어떻게 하나요", "ㅁㄴㅇㄹ", "hello world"})
     void 관계없는_말은_아무것도_없다(String q) {
         assertThat(find(q)).isEmpty();
