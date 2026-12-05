@@ -91,7 +91,7 @@ export default function CommWidgetMngPage() {
         {/* 도움말은 업무 권한(PageButton action)과 무관한 안내라 페이지 버튼이 아니라 탭 줄 오른쪽에 둔다(글을 볼 수 있는지는 helpDoc 권한이 정한다). */}
         <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
           <Tabs items={TAB_ITEMS} activeKey={tab} onChange={handleTabChange} style={{ flex: 1 }} />
-          <Button size="sm" onClick={() => setHelpOpen(true)} aria-haspopup="dialog" data-testid="widget-admin-help-btn">
+          <Button size="sm" aiPress="direct" onClick={() => setHelpOpen(true)} aria-haspopup="dialog" data-testid="widget-admin-help-btn">
             도움말
           </Button>
         </div>

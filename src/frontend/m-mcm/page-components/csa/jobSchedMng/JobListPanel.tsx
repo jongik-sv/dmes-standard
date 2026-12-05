@@ -51,7 +51,7 @@ function JobListPanelImpl({ jobs, selectedId, loading, buttons, onRowClick, onHe
     () => (
       <>
         {/* 도움말은 업무 권한(메뉴 RBAC)과 무관한 안내라 권한 단추(buttons)가 아니라 머리 오른쪽에 둔다(권한 없는 사용자도 읽는다). */}
-        <Button size="sm" onClick={onHelp} aria-haspopup="dialog" data-testid="job-sched-help-btn">
+        <Button size="sm" aiPress="direct" onClick={onHelp} aria-haspopup="dialog" data-testid="job-sched-help-btn">
           도움말
         </Button>
         {MAX_HANDLE}

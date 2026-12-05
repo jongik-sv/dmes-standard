@@ -178,7 +178,7 @@ export const TermDetailPane = memo(function TermDetailPane({ ref, busy }: { ref:
         sortable: false,
         tooltip: false,
         render: (_v: unknown, r: Record<string, unknown>) => (
-          <Button size="mini" data-testid={`reco-confirm-${String(r.recoKey)}`} disabled={!hasForm} onClick={() => handleConfirmSynonym(r as unknown as RecommendCandidate)}>
+          <Button size="mini" data-testid={`reco-confirm-${String(r.recoKey)}`} aiPress="direct" disabled={!hasForm} onClick={() => handleConfirmSynonym(r as unknown as RecommendCandidate)}>
             동의어로 확정
           </Button>
         ),

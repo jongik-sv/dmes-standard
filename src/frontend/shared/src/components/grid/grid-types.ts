@@ -132,6 +132,14 @@ export interface GridRowDropZone {
   onDragLeave?: () => void;
   /** 자리 위에 놓았을 때. `rows` 는 끈 행들의 데이터(여러 행 끌기면 체크한 행 모두). */
   onDrop: (rows: Record<string, unknown>[], event: MouseEvent) => void;
+  /**
+   * 마우스 없이 트리 노드 id 로 놓는다. AI 도우미(`screen.dropRows`)가 부른다. 있는 자리만 AI 가 행을 옮길 수 있다.
+   * 놓을 수 없으면 까닭을 담은 Error 를 던진다 — AI 가 그 글을 읽는다. 마우스 `onDrop` 도 같은 함수를 부르게 두면 막는 규칙이 한 곳에 있다.
+   * 실제로 옮긴 행 수를 돌려주면 AI 결과의 `rowCount` 가 된다(돌려주지 않으면 넘긴 행 수).
+   */
+  onDropToNode?: (rows: Record<string, unknown>[], nodeId: string) => void | number | Promise<void | number>;
+  /** 놓을 트리의 이름(AI 화면 설명의 `dropTo`). 없으면 AI 화면 설명에 싣지 않는다. */
+  treeId?: string;
 }
 
 export interface AgDataGridProps {
@@ -239,7 +247,11 @@ export interface AgDataGridProps {
   /**
    * 도구 창(도크) 위젯이 보낸 값(예: 계산기 결과)을 이 그리드에 받는다. 선택 행(없으면 포커스 행)의 **편집 가능한 열** 중 field 가
    * (대소문자·밑줄 차이를 무시하고) 맞는 칸에 넣고, 편집 불가·없는 키는 건너뛴다. 사용자가 칸을 고친 것과 같은 경로(행 수정 표시·`onCellValueChanged`)를 탄다.
-   * 데이터를 바꾸므로 기본 false. 대화 상자 안 그리드는 받지 않는다. 한 화면에 여러 그리드가 켜져 있으면 마지막으로 행을 고른 그리드가 받는다.
+   * 대화 상자 안 그리드는 받지 않는다. 한 화면에 여러 그리드가 켜져 있으면 마지막으로 행을 고른 그리드가 받는다.
+   *
+   * 도우미(AI 채팅창)가 칸에 값을 넣는 일도 이 값을 따른다. 안 주면 「자동」이다 — 편집 가능한 열이 하나라도 있으면 받는다
+   * (그리드 설정 「자동 저장」은 열 배치 저장이라 무관). `true`/`false` 를 주면 그대로 따른다.
+   * 위젯 값 받기(위 설명)는 `true` 를 줬을 때만 켜진다. 칸을 고치면 바로 서버에 저장하는 화면은 `false` 를 준다.
    */
   acceptScreenApply?: boolean;
   /**

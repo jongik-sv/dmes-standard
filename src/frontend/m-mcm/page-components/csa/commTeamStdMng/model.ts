@@ -195,6 +195,38 @@ export function saveWarningText(items: readonly Pick<SaveItem, "impact">[]): str
   return hasLoss(items) ? `${base} · 화면을 잃는 사람이 있음 — 업무 담당과 확인` : base;
 }
 
+/** AI 확인 카드의 한 줄 — 화면 조작 등록소에 읽기 전용 칸으로 올린다. */
+export interface CardLine {
+  key: string;
+  label: string;
+  value: string;
+}
+
+/**
+ * AI 가 [저장]·[저장 실행] 을 누르기 전 확인 카드에 싣는 변경(#35). 맨 앞에 전원 바로 적용 안내, 이어서 팀마다 바뀌는 그룹.
+ * 영향(impact)을 아직 모르면(저장 창 전) 소속 수를 싣는다.
+ */
+export function changeCardLines(items: readonly (Pick<SaveItem, "deptCd" | "deptNm" | "changeText" | "memberCnt"> & { impact?: SaveImpactRow })[]): CardLine[] {
+  if (items.length === 0) return [];
+  const lines = items.map((x) => ({
+    key: x.deptCd,
+    label: `${x.deptNm} (${x.deptCd})`,
+    value: x.impact
+      ? `${x.changeText} · 늘어나는 사람 ${x.impact.GAIN_USER_CNT}명 · 줄어드는 사람 ${x.impact.LOSE_USER_CNT}명`
+      : `${x.changeText} · 소속 ${x.memberCnt}명`,
+  }));
+  const impacts = items.flatMap((x) => (x.impact ? [{ impact: x.impact }] : []));
+  // 적용 안내는 맨 앞 — 확인 카드가 12줄에서 자를 때 안내가 먼저 잘리면 안 된다.
+  return [{ key: "apply", label: "적용", value: saveWarningText(impacts) }, ...lines];
+}
+
+/** 카드 폼의 건 이름 — 바뀌는 팀 코드. 여럿이면 「첫 코드 외 n곳」. 맨 앞의 적용 안내 줄은 팀이 아니다. 카드에는 「(건 D7)」 로 보인다. */
+export function changeCardKey(lines: readonly CardLine[]): string {
+  const teams = lines.filter((l) => l.key !== "apply").map((l) => l.key);
+  if (teams.length === 0) return "";
+  return teams.length === 1 ? teams[0] : `${teams[0]} 외 ${teams.length - 1}곳`;
+}
+
 export const MEMO_MIN = 5;
 export const MEMO_MAX = 1000;
 

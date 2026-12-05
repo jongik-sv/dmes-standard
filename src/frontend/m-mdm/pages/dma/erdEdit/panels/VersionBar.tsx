@@ -152,7 +152,7 @@ export const VersionBar = memo(function VersionBar({ ctx, onReload, onVersion }:
       </DetailPopover>
       {s.status === "DRAFT" && (
         // 버전 숨기기(p4): 위 막대에는 이것 하나만 둔다. 이력·새 버전·선점 같은 나머지는 [버전 ▾] 안에 있다.
-        <Button size="sm" variant="primary" data-testid="erd-save-baseline" disabled={busy || !b.confirm.enabled}
+        <Button aiPress="direct" size="sm" variant="primary" data-testid="erd-save-baseline" disabled={busy || !b.confirm.enabled}
           title={b.confirm.enabled ? "검사 뒤 지금 모델을 기준본(확정본)으로 저장합니다" : b.confirm.title}
           onClick={() => setConfirmOpen(true)}>
           기준본으로 저장

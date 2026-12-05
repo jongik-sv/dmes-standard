@@ -17,8 +17,10 @@ import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode
 import type { GridColumn } from "./grid-types";
 import type { GridHelpConfig } from "./GridHelpButton";
 import { GridHeaderBar } from "./GridHeaderBar";
+import type { AiPress } from "../../screen-ops/button-kind";
 import { useScreenActions } from "../../screen-ops/useScreenActions";
 import { sameValue } from "./grid-node-equal";
+import { gridRowIdOf } from "./field-errors";
 import { GridPanelContext, type GridPanelGridControls, type GridPanelRegistry } from "./grid-panel-context";
 
 export interface GridButton {
@@ -29,6 +31,14 @@ export interface GridButton {
   disabled?: boolean;
   /** AI 도우미가 누를 수 있는 「새로 쓰기」 단추인가. 생략하면 이름(신규·추가·… 등록)으로 정한다. 누르면 바로 저장되는 단추는 false 로 둔다. */
   startsNew?: boolean;
+  /** AI 도우미가 이 단추를 누르는 방식. 생략하면 이름으로 정한다(행추가는 바로, 모르는 이름은 확인 뒤). "never" 면 AI 목록에서 뺀다. */
+  aiPress?: AiPress;
+  /**
+   * 처리 함수가 체크한 행이 아니라 목록에서 고른(연) 행(`selectedRowKey`)에 일하면 "selected" 를 준다([행취소]·직접 만든 [행삭제] 등).
+   * AI 도우미가 확인 카드에 그 행을 싣고, 고른 행이 없거나 체크한 행과 어긋나면 누르지 않는다. 내장 행삭제·행복사와 같은 표시다.
+   * 사람이 누르는 동작은 바뀌지 않는다. GridPanel 의 `selectedRowKey`·`data`·`rowKey` 가 처리 함수가 보는 행과 같아야 한다.
+   */
+  aiTarget?: "selected";
 }
 
 export interface GridPanelProps {
@@ -78,7 +88,10 @@ export interface GridPanelProps {
   columns?: GridColumn[];
   /** 현재 선택된 행 키 (행삭제 시 필요) */
   selectedRowKey?: string | number | null;
-  /** 행추가 시 기본값 (폼 기본값과 동기화용) */
+  /**
+   * 행추가 시 새 행 기본값. 열에 없는 키도 새 행에 들어간다. 기본값이 없는 열은 "".
+   * rowKey·임시 ID 는 그리드가 정하므로 여기 값은 무시한다. 참조로 비교하므로 useMemo 로 넘긴다.
+   */
   defaultRowValues?: Record<string, unknown>;
   /** 데이터 변경 콜백 (행추가/삭제 결과 전달) */
   onDataChange?: (data: Record<string, unknown>[], addedRowKey?: string) => void;
@@ -97,13 +110,17 @@ export interface GridPanelProps {
 const TEMP_ROW_PREFIX = "__new_";
 export const GRID_TEMP_ID_FIELD = "__gridTempId";
 
+/**
+ * [행추가] 새 행 — 화면이 준 기본값(열에 없는 키 포함)을 모두 넣고, 남은 열은 "" 로 채운다.
+ * 임시 ID·rowKey 는 그리드가 정하므로 기본값보다 앞선다. 기본값이 없으면 열마다 "" 인 빈 행이다.
+ */
 function createEmptyRow(columns: GridColumn[], rowKey: string, tempId: string, defaultValues?: Record<string, unknown>): Record<string, unknown> {
-  const row: Record<string, unknown> = { [GRID_TEMP_ID_FIELD]: tempId, [rowKey]: "" };
+  const row: Record<string, unknown> = { ...defaultValues };
   for (const col of columns) {
-    if (!(col.key in row)) {
-      row[col.key] = defaultValues?.[col.key] ?? "";
-    }
+    row[col.key] = row[col.key] ?? "";
   }
+  row[GRID_TEMP_ID_FIELD] = tempId;
+  row[rowKey] = "";
   return row;
 }
 
@@ -151,6 +168,8 @@ function GridPanelComponent({
   help,
 }: GridPanelProps) {
   const [allowedButtons, setAllowedButtons] = useState<string[]>([]);
+  // 권한 조회가 끝났는가 — 끝나기 전에는 막힌 까닭을 「권한」 이라 하지 않는다(13g A5).
+  const [permsLoaded, setPermsLoaded] = useState(false);
   const tempIdCounter = useRef(0);
 
   // 안쪽 AgDataGrid(컬럼 개인화가 켜졌거나 엑셀 내려받기를 켠 것)가 올려 둔 명령 — 등록 순서대로 쌓는다. 설정 메뉴 대상: 개인화가 켜진 그리드 → 엑셀이 켜진 그리드 → 먼저 등록한 그리드.
@@ -220,6 +239,7 @@ function GridPanelComponent({
     const loadPermissions = async () => {
       const res = await fetchPermissions();
       setAllowedButtons(res || []);
+      setPermsLoaded(true);
     };
     loadPermissions();
   }, [usePermission, fetchPermissions]);
@@ -269,8 +289,20 @@ function GridPanelComponent({
     onDataChange([...data, copied], tempId);
   }, [data, rowKey, selectedRowKey, onDataChange, resetQuickFilter]);
 
+  /**
+   * 내장 행삭제·행복사가 지금 일할 행의 그리드 행 이름(rows() 의 __key) — 처리 함수와 같은 규칙으로 data 에서 찾는다.
+   * 고른 행이 없거나 data 에 없으면(처리 함수가 아무것도 하지 않는다) null. AI 확인 카드가 이 행을 보인다(13i).
+   */
+  const selectedRowId = (): string | null => {
+    if (!data || selectedRowKey == null) return null;
+    const row = data.find((r) => getRowIdentifier(r, rowKey) === selectedRowKey);
+    return row ? gridRowIdOf(row, rowKey) : null;
+  };
+
   // 내장 버튼 + 커스텀 버튼 합치기
   const allButtons: GridButton[] = [];
+  /** 고른 행에 일하는 내장 단추 — 체크한 행에는 일하지 않는다. 등록소에만 알린다(GridButton prop 이 아니다). */
+  const selectedTargets = new Set<GridButton>();
 
   if (showAddButton) {
     allButtons.push({
@@ -282,32 +314,42 @@ function GridPanelComponent({
   }
 
   if (showDeleteButton) {
-    allButtons.push({
+    const btn: GridButton = {
       id: "btn_grid_delete",
       label: deleteButtonLabel,
       onClick: handleDeleteRow,
       disabled: loading || selectedRowKey == null,
-    });
+    };
+    allButtons.push(btn);
+    selectedTargets.add(btn);
   }
 
   if (showCopyButton) {
-    allButtons.push({
+    const btn: GridButton = {
       id: "btn_grid_copy",
       label: copyButtonLabel,
       onClick: handleCopyRow,
       disabled: loading || selectedRowKey == null,
-    });
+    };
+    allButtons.push(btn);
+    selectedTargets.add(btn);
   }
 
   allButtons.push(...buttons);
 
   const panelRef = useRef<HTMLDivElement>(null);
+  // 머리 단추를 모두 올린다. 단추 요소는 이 패널 머리의 단추 묶음에서 같은 순번으로 찾는다(안에 든 다른 패널의 단추가 아니다).
   useScreenActions(
     () => panelRef.current,
-    allButtons.map((btn) => ({
+    allButtons.map((btn, i) => ({
+      id: btn.id,
       label: btn.label,
       disabled: btn.disabled || loading || !isButtonAllowed(btn.id) || !btn.onClick,
+      denied: permsLoaded && !isButtonAllowed(btn.id),
       startsNew: btn.startsNew,
+      aiPress: btn.aiPress,
+      ...(selectedTargets.has(btn) || btn.aiTarget === "selected" ? { target: "selected" as const, selectedRow: selectedRowId } : {}),
+      el: () => (panelRef.current?.querySelector(":scope > .grid-panel-header .grid-panel-buttons")?.children[i] as HTMLElement | undefined) ?? null,
       onClick: () => btn.onClick?.(),
     })),
   );
@@ -323,7 +365,8 @@ function GridPanelComponent({
     const shapes = JSON.parse(buttonsSignature) as Array<[string | null, string, string, boolean]>;
     if (shapes.length === 0) return null;
     return (
-      <div className="grid-panel-buttons">
+      // data-screen-actions — 이 안의 단추는 위에서 올리므로 공통 Button 이 따로 올리지 않는다.
+      <div className="grid-panel-buttons" data-screen-actions="">
         {shapes.map(([id, label, btnClass, disabled], index) => (
           <button
             key={id || index}

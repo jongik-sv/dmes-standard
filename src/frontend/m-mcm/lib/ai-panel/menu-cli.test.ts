@@ -43,7 +43,7 @@ describe("menu_cli", () => {
 
   it("open 은 화면 설명을 함께 준다", async () => {
     const d = deps();
-    expect(await run("menu open mls:lsi/a", d)).toEqual({ content: "열었습니다: 소모실적 조회", error: false, screen: '{"pageId":"x"}' });
+    expect(await run("menu open mls:lsi/a", d)).toEqual({ content: "열었습니다: 소모실적 조회", error: false, screen: '{"pageId":"x"}', done: "열기 소모실적 조회" });
     expect(d.open).toHaveBeenCalledWith("mls:lsi/a");
     expect((await run("menu open <mls:lsi/a>", d)).error).toBe(false);
   });

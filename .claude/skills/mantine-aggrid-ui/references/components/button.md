@@ -79,9 +79,35 @@ import { CopyTextButton } from "@dk-oasis/shared/form";
 | size | `"default" \| "sm" \| "mini"` | `"default"` | 화면에서 지정하지 않는다(아래 참고). |
 | className | `string` | `""` | 추가 클래스. |
 | style | `React.CSSProperties` | 없음 | 폭 같은 배치에만 쓴다(색·글꼴 금지). |
-| ariaLabel | `string` | 없음 | `aria-label`. 아이콘만 있는 버튼에 쓴다. |
+| ariaLabel | `string` | 없음 | `aria-label`. 아이콘만 있는 버튼에 쓴다. 글이 기호뿐(◀·▶)인 버튼은 꼭 준다 — AI 도우미와 확인 카드가 이 이름을 쓴다. |
+| aiPress | `"direct" \| "confirm" \| "never"` | 이름으로 판정 | AI 도우미가 누르는 방식. `direct` 바로 누름, `confirm` 채팅창 확인 뒤 누름, `never` AI 목록에서 뺌. 아래 §AI 도우미 등록. |
 
 나머지 HTML 속성(`data-testid`, `title` 등)은 그대로 `button` 에 전달된다. `ButtonSize` 타입은 `form` 서브패스로 내보내지 않는다.
+
+## AI 도우미 등록
+
+포털 탭 안의 `Button` 은 스스로 [화면 조작 등록소](screen-ops.md)에 오른다. 화면은 아무것도 적지 않는다.
+
+- 이름: 목록을 부를 때 단추에 보이는 글(`{PLACEHOLDER} 용어 등록` → 「*** 용어 등록」). 글이 없으면 `ariaLabel`. 둘 다 없으면 오르지 않는다.
+- 글이 기호뿐(◀·▶·←·+·× 등, 한글·영문·숫자 없음)이면 `ariaLabel` → `title` → 툴팁 글(`aria-describedby`) 순서로 이름을 쓴다. 사람이 확인 카드에서 단추를 알아보게 하려는 것이다. 모두 없으면 오르지 않고 개발 모드에서 경고를 한 번 낸다. 이름은 실제 동작대로 짓는다(예: 「선택 역할 넣기」). 「… 추가」·「… 등록」으로 끝내면 머리 단추에서 새로 쓰기 단추로 보므로 피한다.
+- 자리: 놓인 대화 상자·`GridPanel`·`ContentPanel` 의 제목. 없으면 빈 글.
+- 그리드 행 안 단추는 그 행의 키(ag-row 의 `row-id`)를 함께 올린다.
+- 막힌 단추(`disabled`)는 「막힘」으로 오르고 AI 가 누르지 못한다. 숨은 단추는 오르지 않는다.
+- 오르지 않는 곳: `ScreenFillOff` 안, 포털 탭 밖, `PageLayout`·`GridPanel` 머리 단추 묶음 안(`data-screen-actions` — 그 묶음이 따로 올린다).
+- AI 가 누르면 단추를 클릭한 것과 같다. `onClick` 은 진짜 클릭 이벤트를 받는다.
+- 종류는 이름으로 정한다. 읽기만 하는 이름(조회·찾기·검색·새로고침·펼치기·접기·미리보기·닫기·취소)만 바로 누른다. 그 밖의 이름은 확인 뒤 누른다.
+- 적용·분해·추가·신규·「… 등록」 도 확인 뒤 누른다. 화면에 따라 저장일 수 있기 때문이다(예: 대화 상자의 [추가]). 머리 단추(`PageLayout`·`GridPanel`)는 따로 정한다([screen-ops](screen-ops.md)). 공통 `Button` 은 [신규] 단추(`newButtons`)로도 치지 않는다.
+- 저장하지 않는 것이 확실하면 `aiPress="direct"` 를 준다(예: 컬럼 사전 [분해]·[상세에 적용]).
+- AI 가 누를 때 단추를 다시 찾는다. 사라졌거나 숨었거나 막혔거나 이름이 바뀌었으면 누르지 않고 오류를 낸다.
+- 이름과 실제 동작이 다르면 `aiPress` 로 덮어쓴다.
+
+```tsx
+// 폼 칸만 바꾸고 저장하지 않는다 → 바로
+<Button size="mini" aiPress="direct" onClick={...}>동의어로 확정</Button>
+<Button aiPress="direct" onClick={handleApply}>상세에 적용</Button>
+// 사람만 누를 단추 → AI 목록에서 뺀다
+<Button aiPress="never" onClick={...}>비밀번호 초기화</Button>
+```
 
 ## 표준값: 모든 화면 동일
 

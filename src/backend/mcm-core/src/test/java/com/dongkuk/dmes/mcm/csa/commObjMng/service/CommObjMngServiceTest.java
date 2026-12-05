@@ -137,6 +137,37 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(roleIdsOfEvents()).containsExactly("SYSADMIN");
     }
 
+    /** 2026-12-04 — 새 행의 OBJECT ID 가 이미 있으면 덮어쓰지 않고 거절한다. 같은 묶음의 다른 행도 쓰지 않는다. */
+    @Test
+    void saveCmObj_insertExistingObjectId_rejected_writesNothing() {
+        fx.obj("csa::dup", "Y", "search", null);
+
+        // 트랜잭션 없이 부른다 — 첫 행이 남지 않아야 "모두 검사한 뒤 쓴다" 가 증명된다
+        assertThatThrownBy(() -> service.saveCmObj(List.of(
+                objRow("inserted", "csa::first", "Y", "search", null, null),
+                objRow("inserted", "csa::dup", "N", "save", null, null))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("이미 있는 OBJECT ID 입니다: csa::dup");
+
+        SecObj kept = secObjRepository.findById("csa::dup").orElseThrow();
+        assertThat(kept.getUseTp()).isEqualTo("Y");
+        assertThat(kept.getBtnPerm()).isEqualTo("search");
+        assertThat(secObjRepository.existsById("csa::first")).isFalse();
+        assertThat(events.roleEvents()).isEmpty();
+        assertThat(events.menuEvents()).isEmpty();
+    }
+
+    @Test
+    void saveCmObj_sameNewObjectIdTwiceInOneSave_rejected() {
+        assertThatThrownBy(() -> service.saveCmObj(List.of(
+                objRow("inserted", "csa::twin", "Y", null, null, null),
+                objRow("inserted", "csa::twin", "Y", null, null, null))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("이미 있는 OBJECT ID 입니다: csa::twin");
+
+        assertThat(secObjRepository.existsById("csa::twin")).isFalse();
+    }
+
     @Test
     void saveCmObj_tooLongTokensRejected() {
         String longValue = "a".repeat(1001);

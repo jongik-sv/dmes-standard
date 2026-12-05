@@ -89,7 +89,7 @@ export async function runMenuCommand(command: string, deps: MenuCliDeps): Promis
   if (!target) return fail(`없거나 볼 수 없는 화면입니다: ${arg.slice(0, 100)}. menu find 로 pageId 를 찾으세요.`);
   try {
     const screen = await deps.open(target.pageId);
-    return ok(`열었습니다: ${target.name}${screen ? "" : " (조회 조건이나 목록이 없는 화면입니다)"}`, screen);
+    return { ...ok(`열었습니다: ${target.name}${screen ? "" : " (조회 조건이나 목록이 없는 화면입니다)"}`, screen), done: `열기 ${target.name}` };
   } catch (e) {
     return fail(e instanceof Error ? e.message : "화면을 열지 못했습니다.");
   }

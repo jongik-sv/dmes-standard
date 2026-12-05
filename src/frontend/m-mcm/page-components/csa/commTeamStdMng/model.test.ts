@@ -3,6 +3,8 @@ import {
   addGroup,
   candidateGroups,
   canExecuteSave,
+  changeCardKey,
+  changeCardLines,
   changeText,
   daysLeft,
   errorText,
@@ -77,6 +79,43 @@ describe("저장 창", () => {
 
   it("변경 글은 뺌 다음 넣음", () => {
     expect(changeText({ add: ["a"], del: ["b"] }, (g) => g.toUpperCase())).toBe("− B, + A");
+  });
+});
+
+describe("AI 확인 카드에 싣는 변경(#35)", () => {
+  const item = { deptCd: "D7", deptNm: "품질팀", changeText: "+ 물류 그룹", memberCnt: 4 };
+
+  it("저장 전 — 팀마다 바뀌는 그룹과 소속 수, 그리고 전원 바로 적용 안내", () => {
+    expect(changeCardLines([item])).toEqual([
+      { key: "apply", label: "적용", value: "저장하면 소속(주 · 보조 · 이전) 전원 권한이 바로 바뀝니다" },
+      { key: "D7", label: "품질팀 (D7)", value: "+ 물류 그룹 · 소속 4명" },
+    ]);
+  });
+
+  it("팀이 13곳이어도 적용 안내가 맨 앞이라 확인 카드의 12줄 한도에 안 잘린다", () => {
+    const many = Array.from({ length: 13 }, (_, i) => ({ ...item, deptCd: `D${i}`, deptNm: `팀${i}` }));
+    const lines = changeCardLines(many);
+    expect(lines).toHaveLength(14);
+    expect(lines.slice(0, 12).map((l) => l.key)).toContain("apply");
+    expect(lines[0].key).toBe("apply");
+  });
+
+  it("저장 창 — 늘어나고 줄어드는 사람 수와 잃는 사람 경고", () => {
+    const lines = changeCardLines([{ ...item, impact: { GAIN_USER_CNT: 1, LOSE_USER_CNT: 2, SCREEN_CNT: 3 } }]);
+    expect(lines[1].value).toBe("+ 물류 그룹 · 늘어나는 사람 1명 · 줄어드는 사람 2명");
+    expect(lines[0].value).toContain("잃는 사람");
+  });
+
+  it("변경이 없으면 줄이 없다", () => {
+    expect(changeCardLines([])).toEqual([]);
+  });
+
+  it("카드 폼의 건 이름은 바뀌는 팀 코드다 — 「(건 팀 1곳)」 처럼 읽히지 않게(13e W6)", () => {
+    const one = changeCardLines([item]);
+    expect(changeCardKey(one)).toBe("D7");
+    const three = changeCardLines([item, { ...item, deptCd: "D8" }, { ...item, deptCd: "D9" }]);
+    expect(changeCardKey(three)).toBe("D7 외 2곳");
+    expect(changeCardKey([])).toBe("");
   });
 });
 

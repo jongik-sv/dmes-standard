@@ -217,7 +217,7 @@ export default function TermMngPage() {
         { id: "btn_new", label: "등록", onClick: handleNew, disabled: isBusy, action: "save" },
         { id: "btn_save", label: "저장", onClick: () => void handleSave(), type: "save" as const, disabled: isBusy || !hasForm, action: "save" },
         { id: "btn_delete", label: "삭제", onClick: () => void handleDelete(), disabled: isBusy || !selectedTermId, action: "delete" },
-        { id: "btn_reencode", label: "재인코딩 배치 실행", onClick: () => void handleReencodeBatch(), disabled: isBusy || batchRunning, action: "execute" },
+        { id: "btn_reencode", label: "재인코딩 배치 실행", onClick: () => void handleReencodeBatch(), disabled: isBusy || batchRunning, action: "execute", aiPress: "never" },
       ]}
     >
       <SearchArea onSearch={() => void handleSearch()}>

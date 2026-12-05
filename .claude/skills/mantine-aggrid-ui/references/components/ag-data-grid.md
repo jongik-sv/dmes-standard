@@ -151,6 +151,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - 행번호: `rowNumber` 는 맨 앞에 "No" 열(폭 56)을 둔다. 정렬하면 다시 매겨지는 표시 순서다.
 - 열 그룹: `GridColumn.children` 이 있으면 그 항목은 열 그룹이고 잎만 데이터 열이다. 모든 열 그룹에는 `marryChildren: true` 가 늘 붙는다 — 머리글 끌기로 잎이 그룹 밖으로 나가거나 남의 열이 그룹 사이에 끼면 ag-grid 가 거절한다. 그룹 아래 잎에는 `lockPinned: true` 가 붙어 머리글 끌기로 고정 구역에 넣을 수 없다(정의에 적은 `pinned` 는 적용된다). 둘 다 개인화 여부와 무관하고 화면이 줄 것은 없다.
 - 행 드래그: `rowDragField`(손잡이 열 key)와 `onRowOrderChange(orderedKeys)` 를 항상 함께 준다. 켜면 정렬이 꺼진다. 순서는 호출자가 `data` 를 다시 만들어 넘겨 확정한다.
+- AI 순서 바꾸기(2026-12-04): `onRowOrderChange` 를 주면 AI 채팅창이 `screen.moveRows` 로 행 순서를 바꾼다(저장 안 됨, 확인 없음). 지금 보이는 순서에서 옮길 행을 빼고 자리에 끼워 `onRowOrderChange` 를 부르니 화면은 끌기와 똑같이 `data` 를 다시 만들면 된다. 같은 순서면 부르지 않는다. 화면이 `onRowOrderChange` 를 막으면(`undefined`) AI 도 못 바꾼다.
 - 셀 툴팁(2026-12-02): 기본으로 없다. **쿼리가 툴팁 문구까지 실어 보내면 화면 코드가 필요 없다** — 행에 `{열 key}_TOOLTIP` 필드(예: `USER_ID` 열이면 `USER_ID_TOOLTIP`, 대소문자는 열 key 그대로)가 있으면 그 칸 툴팁으로 띄운다. 빈 값·null 이면 그 칸은 툴팁이 없다. `_TOOLTIP` 필드는 열로 만들지 않는다(행에만 있으면 된다). 화면이 문구를 만들면 `GridColumn.tooltip` 함수, 긴 글 칸은 `tooltip: true`.
   ```sql
   SELECT U.USER_ID,
@@ -162,6 +163,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 - 행 드래그 + 정렬(2026-12-02): `sortWithRowDrag` 를 주면 행 드래그를 켜도 머리글 정렬이 남는다. 정렬·칸별 필터가 걸린 동안은 ag-grid 가 손잡이를 숨기고(managed drag 는 정렬·필터 중 동작하지 않는다), 정렬을 풀면 다시 보인다. 정렬은 보이는 순서만 바꾸고 `data` 순서는 그대로다. 다시 열 때 정렬이 남아 손잡이가 숨지 않게 `personalize={{ sort: false }}`(모듈 상수)와 함께 쓴다 — 예: 의사결정표(`m-mdm/pages/dme/ruleEdit/decision-table/DecisionTableCard.tsx`).
 - 여러 행 끌기(2026-11-26): `multiSelect` 와 `rowDragMultiRow` 를 주면 체크한 행을 함께 끈다. 체크하지 않은 행의 손잡이를 끌면 그 행만 끈다. 끄는 글은 여러 행이면 「N건」 이다.
 - 그리드 밖에 놓기(2026-11-26): `rowDropZones` 에 놓을 자리(`getContainer`·`onDragging`·`onDragLeave`·`onDrop`)를 준다. 손잡이는 `rowDragField`. `onRowOrderChange` 와 함께 쓰면 그리드 안에서는 순서를 바꾸고, 자리 위에 놓으면 `onDrop(rows, event)` 만 부른다 — 이때 끄는 동안 행을 미리 옮기지 않고 놓을 위치만 표시한다(밖에 놓았는데 순서가 바뀌는 일을 막는다). `onRowOrderChange` 없이 주면 밖에 놓기만 한다. 트리에 놓을 때는 `onDragging`·`onDrop` 의 `event` 로 [Tree](tree.md) 의 `treeNodeIdAt(event, 트리 상자)` 를 불러 노드를 찾고 `dropTargetId` 로 강조한다. 자리 개수가 바뀔 때만 다시 등록하므로 콜백은 인라인 함수여도 된다.
+- AI 가 트리 폴더로 옮기기(2026-12-04): 놓을 자리에 `onDropToNode(rows, nodeId)` 와 `treeId` 를 주면 AI 도우미가 `screen.dropRows(gridId, [행 키], 노드 id, treeId)` 로 행을 옮긴다(화면 설명의 `dropTo` 에 `treeId` 가 실린다. `treeId` 가 없으면 싣지 않는다. AI 가 treeId 를 비우면 첫 자리). `onDropToNode` 가 실제로 옮긴 행 수를 돌려주면 AI 결과의 `rowCount` 가 된다. 행은 사람이 끈 것과 같은 행 데이터로 넘어가고, 없는 행·`isRowDraggable` 이 false 인 행이 하나라도 있으면 하나도 옮기지 않는다. 놓을 수 없으면 까닭을 담은 Error 를 던진다 — AI 가 그 글을 읽는다. 마우스 `onDrop` 은 `treeNodeIdAt` 으로 노드 id 를 구한 뒤 같은 함수를 부르게 둔다(막는 규칙을 한 곳에 둔다. 예: 메뉴 관리 `dropMenusToFolder`). AI 는 확인 없이 바로 놓으므로 놓기가 화면 값만 바꾸는 자리(저장은 [저장])에만 준다. 옮긴 행은 `nativeeditor_status`(또는 `_rowState`)를 바꿔 두어야 AI 가 저장하지 않은 변경으로 센다(다시 조회하기 전에 사용자에게 묻는다).
 
 ### MDM 캡션·머리글 툴팁(2026-10-03)
 
@@ -393,7 +395,7 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | isRowDraggable | `(row) => boolean` | - | 행별 드래그 허용 |
 | onRowOrderChange | `(orderedKeys) => void` | - | 드래그 후 새 순서의 행 키 목록. 이 prop 이 있어야 그리드 안 순서 바꾸기가 동작한다 |
 | rowDragMultiRow | `boolean` | `false` | 체크한 여러 행을 함께 끈다. `multiSelect` 와 함께 쓴다 |
-| rowDropZones | `GridRowDropZone[]` | - | 그리드 밖 놓을 자리. `{ getContainer: () => HTMLElement | null; onDragging?(rows, event); onDragLeave?(); onDrop(rows, event) }`. 손잡이는 `rowDragField` |
+| rowDropZones | `GridRowDropZone[]` | - | 그리드 밖 놓을 자리. `{ getContainer: () => HTMLElement | null; onDragging?(rows, event); onDragLeave?(); onDrop(rows, event); onDropToNode?(rows, nodeId); treeId?: string }`. 손잡이는 `rowDragField`. `onDropToNode`·`treeId` 는 AI 놓기(`screen.dropRows`)용 |
 | mdmValidate | `boolean` | `false` | 편집 가능 + MDM 연결 열의 바뀐 값을 MDM 정의로 검사해 `cell-mdm-invalid`·셀 툴팁을 단다(포털 탭 안에서만) |
 | fieldErrors | `Array<{ rowKey?; rowIndex?; field; message }>` | - | 서버 오류 칸 표시(`toFieldErrors` 결과). rowKey → rowIndex(data 자리) 순으로 행을 찾는다 |
 | excelExport | `{ title?; fallbackName?; note?; sheetName?; testId?; excludeKeys? } \| false` | 켬(메뉴 항목) | 주지 않아도 「그리드 설정」 메뉴(GridPanel 안·밖 모두 그리드 머리줄)에 「엑셀 출력」 항목이 기본으로 생긴다(아래 줄 없이 항목만). 끄려면 `false`. 객체를 주면 표 아래에 「N행」 줄을 붙이고 컬럼·행을 내려받는다(사용자가 숨긴 열은 엑셀에도 숨긴 열). [엑셀] 단추는 메뉴가 맡아 아래 줄에는 「N행」만 남는다(`settingsMenu={false}` 면 단추가 남는다; §아래 줄과 엑셀 내려받기). 상수나 `useMemo` 로 둔다 |
@@ -413,7 +415,9 @@ GridPanel 밖의 AgDataGrid 도 GridPanel 과 같은 머리줄을 스스로 그�
 | enableRowClickSelect · rowClickCheck | `boolean` | `false` | 행 클릭으로 선택·체크를 토글한다. `rowClickCheck` 는 편집 열이 있는 그리드에 쓰지 않는다 |
 | selectExcludeColumns | `string[]` | `[]` | 클릭 선택에서 뺄 열 key |
 | publishScreenContext | `boolean` | `true` | 선택 행(없으면 포커스 행)의 colDef field 값을 화면 문맥으로 자동 게시해 도구 창 위젯이 받게 한다. 화면 모양·이벤트는 그대로다. 대화 상자 안 그리드는 게시하지 않는다. 자세한 것은 [screen-context](screen-context.md) |
-| acceptScreenApply | `boolean` | `false` | 도구 창 위젯이 보낸 값을 선택 행(없으면 포커스 행)의 편집 가능한 열 중 field 가 맞는 칸에 넣는다(행 수정 표시·`onCellValueChanged` 는 사용자 편집과 같은 경로). 데이터를 바꾸므로 기본 끔. 켜면 포털 AI 도우미([screen-ops](screen-ops.md))도 보이는 행의 편집 가능한 칸에 값을 넣을 수 있다 |
+| acceptScreenApply | `boolean` | 자동 | 값을 받을지 정한다. 안 주면 「자동」 — 편집 가능한 열이 하나라도 있으면 포털 AI 도우미([screen-ops](screen-ops.md))가 보이는 행의 편집 가능한 칸에 값을 넣는다(그리드 설정 「자동 저장」은 열 배치 저장이라 무관). `true`/`false` 를 주면 그대로 따른다. **칸을 고치자마자 서버에 저장하는 그리드에는 `false` 를 준다.** 도구 창 위젯이 보낸 값(선택 행·포커스 행의 편집 가능한 열 중 field 가 맞는 칸, 행 수정 표시·`onCellValueChanged` 는 사용자 편집과 같은 경로)은 `true` 를 줬을 때만 받는다 |
+| (AI 행 체크) | — | — | `selectable` 그리드는 AI 도우미가 `screen.checkRows` 로 체크 칸을 누른 것과 같이 행을 체크한다(ag-grid 선택 → `onRowSelect`, `multiSelect` 가 아니면 한 행). 체크한 행은 AI 가 읽는 행의 `__checked` 로 보인다. 화면이 따로 할 일 없음 |
+| (AI 대화 상자 안) | — | — | 모달 창(공통 `Modal`·`LookupModal`) 안 그리드도 창이 열린 동안 AI 도우미에게 오른다(화면 설명의 `place` = 창 제목). 읽기·체크·행 누르기(`onRowClick`)·행추가·값 넣기가 화면 그리드와 같다. 창이 열린 동안 뒤 화면 그리드는 AI 가 고치지 못한다(읽기만). 창 안 [저장] 의 확인 카드에는 창 그리드의 고친 칸이 실린다. 저장 중에 `loading` 을 주어야 저장 뒤 고친 칸 기록이 지워진다 |
 | getRowHeight | `(row) => number \| undefined` | 26 | 행별 높이(여러 줄 셀) |
 | wrapHeaderText · autoHeaderHeight | `boolean` | `false` | 머리 글자 줄바꿈 · 머리 높이를 내용에 맞춤 |
 | alwaysShowHorizontalScroll | `boolean` | `false` | 가로 스크롤 막대를 항상 표시 |

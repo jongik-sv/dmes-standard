@@ -24,6 +24,14 @@ export type CategoryEditRow = CategoryDef & {
   __server: CategoryDef | null;
 };
 
+/**
+ * ID·종류는 새 행에서만 고친다. ID 는 서버 행을 찾는 키이고 종류는 서버가 바꾸지 못하게 막는다
+ * (`정의 종류는 바꿀 수 없다`). 변경 검사(`sameDefinition`)도 두 칸을 보지 않아 저장 행의 고침은 전송되지 않는다.
+ */
+export function isCategoryIdentityEditable(row: { __local: CategoryLocalState }): boolean {
+  return row.__local === "new";
+}
+
 export function toCategoryRows(defs: CategoryDef[]): CategoryEditRow[] {
   return defs.map((d) => ({ ...d, __local: "none", __server: d }));
 }

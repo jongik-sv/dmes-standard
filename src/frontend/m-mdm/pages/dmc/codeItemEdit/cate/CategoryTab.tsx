@@ -20,6 +20,7 @@ import { CategoryAddModal } from "./components/CategoryAddModal";
 import { TransferListPanel } from "./components/TransferListPanel";
 import { buildDefTargetOptions, type AttrLabel } from "./defTargetOptions";
 import { hint, issueText, toolbar } from "./components/styles";
+import { isCategoryIdentityEditable, type CategoryLocalState } from "./categories";
 import { isRegexInvalid } from "./regexInvalid";
 import { BASE_CATE_ID } from "./types";
 import { uiCols } from "@/ui-meta";
@@ -58,7 +59,7 @@ export function CategoryTab({ cate, loaded, editable, canEdit, rowVersion, lvlCn
   const categoryColumns = useMemo<GridColumn[]>(() => [
     {
       key: "cateId", header: "ID", width: 120,
-      editable: () => editable && canEdit,
+      editable: (row) => editable && canEdit && isCategoryIdentityEditable(row as { __local: CategoryLocalState }),
       cellEditor: "text",
       // `data-testid` 로 행을 집게 한다 — 목록·소속 전환 검증이 행을 "누르는" 계약을 쓴다(AgDataGrid 에 행 testid
       // prop 이 없어 ID 칸 내용에 단다).
@@ -90,7 +91,7 @@ export function CategoryTab({ cate, loaded, editable, canEdit, rowVersion, lvlCn
     },
     {
       key: "defKind", header: "종류", width: 80, align: "center",
-      editable: () => editable && canEdit,
+      editable: (row) => editable && canEdit && isCategoryIdentityEditable(row as { __local: CategoryLocalState }),
       cellEditor: "select",
       cellEditorOptionsGetter: () => [
         { value: "TABLE", label: "TABLE" },
@@ -144,7 +145,7 @@ export function CategoryTab({ cate, loaded, editable, canEdit, rowVersion, lvlCn
             {/* TABLE 은 [편집] 으로 transfer-list 를 연다. 방금 추가한 카테고리(`__local: "new"`) 도 연다 —
                 소속을 넣지 않은 새 TABLE 은 첫 저장에서 빈 카테고리로 굳기 때문이다. */}
             {r.defKind === "TABLE" && (
-              <Button size="mini" data-testid={`cate-edit-${r.cateId}`} onClick={() => setTransferOpen(true)}>
+              <Button aiPress="direct" size="mini" data-testid={`cate-edit-${r.cateId}`} onClick={() => setTransferOpen(true)}>
                 편집
               </Button>
             )}
@@ -218,7 +219,7 @@ export function CategoryTab({ cate, loaded, editable, canEdit, rowVersion, lvlCn
             title="카테고리"
             count={cate.rows.length}
             headerExtra={editable && canEdit ? (
-              <Button data-testid="cate-add" size="sm" onClick={() => setAddOpen(true)}>카테고리 추가</Button>
+              <Button aiPress="direct" data-testid="cate-add" size="sm" onClick={() => setAddOpen(true)}>카테고리 추가</Button>
             ) : undefined}
           >
             {/* `cate-list` — 카테고리 그리드 그 자체. 옛 좌측 목록 패널이 그려내던 자리를 이어받는다

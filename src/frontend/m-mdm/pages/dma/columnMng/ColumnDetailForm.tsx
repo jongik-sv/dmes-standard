@@ -47,6 +47,8 @@ export type ColumnDetailHandle = {
   /** [상세에 적용] — 자동 생성 결과로 일부 칸만 덮어쓴다. 다른 칸 입력은 그대로 둔다. */
   apply(next: { patch: Partial<ColumnForm>; domainLabel?: string; appliedPhys: string | null }): void;
   getForm(): ColumnForm;
+  /** 도메인 칸에 보이는 글자. 저장 뒤 다시 읽을 때 이름을 이어 쓰려고 읽는다. */
+  getDomainLabel(): string;
   getSystemRows(): SystemGridRow[];
 };
 
@@ -93,9 +95,10 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
         setAppliedPhys(next.appliedPhys);
       },
       getForm: () => form,
+      getDomainLabel: () => domainLabel,
       getSystemRows: () => systemRows,
     }),
-    [form, systemRows],
+    [form, systemRows, domainLabel],
   );
 
   const change = useCallback((key: keyof ColumnForm, value: string) => {

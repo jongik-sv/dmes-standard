@@ -10,12 +10,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buttonsOf, loadButtonWords, placesOf } from './lib/button-scan.mjs';
 import { labelWarnings, runChecks } from './lib/checks.mjs';
 import { createScanner } from './lib/code-scan.mjs';
 import { renderItGen } from './lib/it-gen.mjs';
 import { CARD_LIMIT, renderCard, renderIndex, renderIndexIt } from './lib/render.mjs';
 import { normalizeEol, parseSections } from './lib/sections.mjs';
-import { GEN_RE, ROOT_GEN, baseIndex, byCode, readTree, userDoc } from './lib/tree.mjs';
+import { GEN_RE, ROOT_GEN, baseIndex, byCode, pageIdOf, readTree, userDoc } from './lib/tree.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,6 +28,8 @@ export function buildHelp({ check = false, root = path.resolve(HERE, '..', '..')
   const tree = readTree(helpDir);
   const bases = baseIndex(tree.folders);
   const scan = createScanner(root);
+  const words = loadButtonWords(root);
+  const readSrc = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
 
   // 1) 있어야 할 생성 파일
   const want = new Map();
@@ -42,7 +45,10 @@ export function buildHelp({ check = false, root = path.resolve(HERE, '..', '..')
       if (f.type === 'screen' && fs.existsSync(path.join(helpDir, f.dir, 'it.gen.md'))) itGen.add(f.dir);
       continue;
     }
-    const card = renderCard(f, bases);
+    const pid = f.type === 'screen' ? pageIdOf(f) : null;
+    const page = pid && scan.scanPage(pid.slice(pid.indexOf(':') + 1));
+    const pageFiles = page ? [page.entry, ...page.files.filter((x) => x !== page.entry)] : [];
+    const card = renderCard(f, bases, page ? buttonsOf(pageFiles, readSrc, words) : [], page ? placesOf(pageFiles, readSrc) : []);
     want.set(`${f.dir}/ai.gen.md`, card.text);
     if (card.length > CARD_LIMIT) early.push(`${f.dir}/ai.gen.md: 카드가 ${card.length}자입니다(${CARD_LIMIT}자 이하). 낱말·아닌 때나 ## 제목을 줄입니다`);
     if (card.dropped.length) cardWarns.push(`${f.dir}/ai.gen.md: ${CARD_LIMIT}자에 맞추려고 카드에서 ${card.dropped.join(', ')}을 뺐습니다`);

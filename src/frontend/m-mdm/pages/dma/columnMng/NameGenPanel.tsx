@@ -13,6 +13,7 @@ import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oa
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input, Select } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
+import { SCREEN_TOOL_AREA } from "@dk-oasis/shared/screen-ops";
 import { badgeStyle } from "@/shell";
 import { uiCols } from "@/ui-meta";
 
@@ -211,9 +212,8 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
           : {}),
         ...(genDomain ? { domainId: genDomain } : {}),
       },
-      domainLabel: genDomain
-        ? (rec?.domainName ?? `도메인 ${genDomain}`)
-        : undefined,
+      // 후보에서 이름을 못 찾으면 빈 글자로 둔다 — 「도메인 N」 같은 꾸민 문구를 넣으면 뒤에서 진짜 이름을 덮는다(13g 고침 1).
+      domainLabel: genDomain ? (rec?.domainName ?? "") : undefined,
       appliedPhys: hasPlaceholder(genTokens) ? null : phys,
       terms: genTokens.map((t) =>
         t.status === "UNKNOWN" || t.status === "NO_ABBR" ? null : t.termId,
@@ -288,11 +288,14 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
   );
 
   return (
-    <div style={panelScrollStyle}>
+    // AI 도우미: 이 자리의 칸은 [분해]·[상세에 적용] 이 쓰는 도구 입력이다 — 화면 [저장] 확인 카드에 싣지 않는다(13e W4).
+    <div style={panelScrollStyle} {...SCREEN_TOOL_AREA}>
       <p style={panelTitleStyle}>컬럼명 자동 생성</p>
       <div style={rowStyle}>
+        {/* AI 도우미가 칸을 부르는 이름 — 안내 글은 방향마다 바뀌므로 이름으로 쓰지 않는다. */}
         <Select
           data-testid="gen-direction"
+          aria-label="생성 방향"
           value={direction}
           options={[
             { value: "FORWARD", label: "한국어 → 물리명" },
@@ -303,6 +306,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         />
         <Input
           data-testid="gen-input"
+          aria-label="바꿀 이름"
           value={genInput}
           placeholder={
             direction === "FORWARD"
@@ -316,9 +320,11 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
           }}
           style={{ width: 240 }}
         />
+        {/* AI 도우미: 분해는 조회(compare)만 하고 저장하지 않아 바로 누른다. */}
         <Button
           data-testid="gen-decompose"
           variant="primary"
+          aiPress="direct"
           onClick={handleDecompose}
           disabled={busy || !canCompare || !genInput.trim()}
         >
@@ -434,8 +440,10 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
             </tbody>
           </table>
           <div style={{ ...rowStyle, marginTop: "var(--spacing-sm)" }}>
+            {/* AI 도우미: 상세 폼 칸만 채우고 저장하지 않아 바로 누른다. */}
             <Button
               data-testid="gen-apply"
+              aiPress="direct"
               onClick={handleApply}
               disabled={busy}
             >
@@ -490,10 +498,12 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         return titled("약어 없음 — 용어 관리에서 약어 등록");
       case "UNKNOWN":
         return gen?.direction === "FORWARD" ? (
+          // 창만 연다 — 저장은 창의 [등록]이 한다. AI 도 확인 카드 없이 누른다(#8).
           <Button
             size="mini"
             data-testid={`token-placeholder-${t.seq}`}
             title={`${PLACEHOLDER} 용어 등록`}
+            aiPress="direct"
             onClick={() => setPopToken(t)}
           >
             {PLACEHOLDER} 용어 등록

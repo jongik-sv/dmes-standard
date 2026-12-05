@@ -49,7 +49,30 @@ class AiPanelConfigTest {
             assertThat(p.getThinkingTimeoutSec()).isEqualTo(180);
             assertThat(p.getThinkingMaxTokens()).isEqualTo(8192);
             assertThat(p.isImageInput()).isFalse();
+            assertThat(p.getThinkingStyle()).isEqualTo("chat-template");
         });
+    }
+
+    @Test
+    @DisplayName("thinking-style 은 glm 으로 바꿀 수 있고, 만든 공급자가 glm 식 칸을 보낸다")
+    void thinkingStyleGlm() {
+        runner.withPropertyValues("dmes.ai-panel.thinking-style=glm").run(ctx ->
+                assertThat(ctx.getBean(AiPanelProperties.class).getThinkingStyle()).isEqualTo("glm"));
+        AiPanelProperties p = new AiPanelProperties();
+        p.setEnabled(true);
+        p.setBaseUrl("http://ai.local/v1");
+        p.setModel("m");
+        p.setThinkingStyle("glm");
+        RestClient.Builder b = RestClient.builder();
+        org.springframework.test.web.client.MockRestServiceServer server =
+                org.springframework.test.web.client.MockRestServiceServer.bindTo(b).build();
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath("$.thinking.type").value("disabled"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(
+                        "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}",
+                        org.springframework.http.MediaType.APPLICATION_JSON));
+        AiPanelConfig.createClient(p, b, 10).chat("", java.util.List.of(com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage.user("q")),
+                java.util.List.of(), new com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions(false));
+        server.verify();
     }
 
     @Test
@@ -91,7 +114,7 @@ class AiPanelConfigTest {
     @DisplayName("지시문은 늘 같고(날짜·사용자 없음) 도구 이름·함수·저장 안내를 담는다. 도구 정의 JSON 의 칸 순서도 고정이다")
     void promptIsFixed() throws Exception {
         assertThat(AiPanelPrompt.SYSTEM).contains("menu_cli", "run_code", "screen.open", "screen.setCond", "screen.search",
-                "screen.rows", "screen.sort", "screen.moveColumns", "screen.fillCell", "변화 없음", "저장", "limited",
+                "screen.rows", "screen.sort", "screen.moveColumns", "screen.moveRows", "screen.checkRows", "screen.fillCell", "변화 없음", "저장", "limited",
                 "help find <말>", "help card <화면>", "help read <화면>#<절>", "[도움말: 이름 > 절]",
                 "<<<FOLLOWUPS>>>[\"질문1\",\"질문2\",\"질문3\"]", "<<<FOLLOWUPS>>>[]", "그림",
                 AiPanelPrompt.SCREEN_MARKER.strip()).doesNotContain("2026", "menu help");
@@ -99,5 +122,12 @@ class AiPanelConfigTest {
                 .contains("menu list", "menu find", "menu open", "help find", "help card", "help read").doesNotContain("menu help");
         assertThat(new ObjectMapper().writeValueAsString(AiPanelPrompt.TOOLS.get(1).inputSchema()))
                 .startsWith("{\"type\":\"object\",\"properties\":{\"code\":{\"type\":\"string\"").endsWith("\"required\":[\"code\"]}");
+    }
+
+    @Test
+    @DisplayName("지시문은 행을 트리 폴더로 옮기는 screen.dropRows 와 쓸 수 있는 그리드(dropTo)를 알린다")
+    void promptMentionsDropRows() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("screen.dropRows(gridId, [행 키], 노드 id, treeId)", "dropTo", "저장 안 됨",
+                "rowCount 는 실제로 옮긴 행 수다");
     }
 }

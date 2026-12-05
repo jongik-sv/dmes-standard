@@ -1,10 +1,15 @@
 "use client";
 
-import React, { memo, useMemo, useRef, useState } from "react";
+import React, { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Tree as MTree, useTree, type RenderTreeNodePayload, type TreeNodeData } from "@mantine/core";
 import { IconChevronRight } from "@tabler/icons-react";
 import clsx from "clsx";
 import { useIsomorphicLayoutEffect } from "../../hooks/use-isomorphic-layout-effect";
+import { useTabPage } from "../../portal-shell/tab-page-context";
+import { isVisible, placeTitle } from "../../screen-ops/auto-form";
+import { useScreenFillOff } from "../../screen-ops/ScreenFillOff";
+import { screenOpsStore } from "../../screen-ops/store";
+import type { ScreenTreeNode } from "../../screen-ops/types";
 import "./tree.css";
 
 export interface TreeNode {
@@ -28,6 +33,10 @@ export interface TreeProps {
   dropTargetId?: string | number | null;
   /** `dropTargetId` 노드에 놓을 수 없음을 보인다(빨간 점선). */
   dropBlocked?: boolean;
+  /** AI 도우미가 부르는 이름. 없으면 "main". 한 화면에 트리가 여럿이면 준다. */
+  treeId?: string;
+  /** AI 도우미에게 보이는 트리 제목. 없으면 놓인 자리(GridPanel·ContentPanel·대화 상자)의 제목. */
+  title?: string;
 }
 
 /**
@@ -66,6 +75,17 @@ function collectParentIds(items: TreeNode[], acc: Set<string> = new Set()): Set<
   return acc;
 }
 
+/** 노드를 부모가 먼저 오게 펼쳐 놓는다(AI 도우미용). */
+function flatNodes(items: TreeNode[], expanded: Set<string>, selected: Set<string>, depth = 0, parentId: string | null = null, acc: ScreenTreeNode[] = []): ScreenTreeNode[] {
+  for (const n of items) {
+    const id = String(n.id);
+    const hasChildren = !!n.children && n.children.length > 0;
+    acc.push({ id, label: n.label, depth, parentId, expanded: hasChildren && expanded.has(id), selected: selected.has(id), hasChildren });
+    if (n.children) flatNodes(n.children, expanded, selected, depth + 1, id, acc);
+  }
+  return acc;
+}
+
 /** 두 id 목록이 순서와 무관하게 같은 집합인지 판정한다. */
 function isSameIdSet(a: (string | number)[], b: (string | number)[]): boolean {
   if (a.length !== b.length) return false;
@@ -82,6 +102,8 @@ function TreeComponent({
   className = "",
   dropTargetId = null,
   dropBlocked = false,
+  treeId = "main",
+  title,
 }: TreeProps) {
   const dropId = dropTargetId == null ? null : String(dropTargetId);
   const [internalExpanded, setInternalExpanded] = useState<(string | number)[]>([]);
@@ -160,6 +182,43 @@ function TreeComponent({
   // `aria-level` 은 Mantine 이 `li` 에 남기는 `data-level`(루트가 1) 을 그대로 쓴다.
   const rootRef = useRef<HTMLUListElement>(null);
   const parentIds = useMemo(() => collectParentIds(items), [items]);
+
+  // AI 도우미 등록 — 렌더를 일으키지 않는다. 값은 부를 때 ref 로 읽는다.
+  const { tabId, pageId } = useTabPage();
+  const fillOff = useScreenFillOff();
+  const screenKey = fillOff ? "" : tabId || pageId;
+  const owner = useId();
+  const latest = useRef({ items, expandedItems, selectedItems, title, onSelectedItemsChange, onExpandedItemsChange });
+  latest.current = { items, expandedItems, selectedItems, title, onSelectedItemsChange, onExpandedItemsChange };
+  // 한 코드 안에서 연달아 펼치면 그 사이 다시 그려지지 않는다 — 앞서 보낸 목록을 이어 받는다. 다시 그리면 화면 값으로 돌아간다.
+  const sentExpanded = useRef<string[] | null>(null);
+  sentExpanded.current = null;
+  const canSelect = !!onSelectedItemsChange;
+  const canExpand = !!onExpandedItemsChange;
+  useEffect(() => {
+    if (!screenKey) return undefined;
+    return screenOpsStore.registerTree(screenKey, owner, {
+      treeId,
+      title: () => latest.current.title ?? (rootRef.current ? placeTitle(rootRef.current) : ""),
+      nodes: () => {
+        const cur = latest.current;
+        return flatNodes(cur.items, new Set(cur.expandedItems.map(String)), new Set(cur.selectedItems));
+      },
+      visible: () => !!rootRef.current && isVisible(rootRef.current),
+      ...(canSelect ? { select: (id: string) => latest.current.onSelectedItemsChange?.(null, id) } : {}),
+      ...(canExpand
+        ? {
+            expand: (id: string, open: boolean) => {
+              const from = sentExpanded.current ?? latest.current.expandedItems.map(String);
+              const next = open ? (from.includes(id) ? from : [...from, id]) : from.filter((x) => x !== id);
+              sentExpanded.current = next;
+              latest.current.onExpandedItemsChange?.(null, next);
+              return next;
+            },
+          }
+        : {}),
+    });
+  }, [screenKey, owner, treeId, canSelect, canExpand]);
   useIsomorphicLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;

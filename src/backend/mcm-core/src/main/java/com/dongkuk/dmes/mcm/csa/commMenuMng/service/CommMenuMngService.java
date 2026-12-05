@@ -292,6 +292,13 @@ public class CommMenuMngService {
                                 "상위 폴더가 지정되지 않았습니다 (MENU_ID=" + menuId + "). "
                                         + "좌측 메뉴 구조 트리에서 그룹 폴더를 먼저 선택한 뒤 행을 추가하세요.");
                     }
+                    // 2026-12-04 — 모듈 폴더(최상위) 바로 아래에는 메뉴를 두지 않는다(13d U). 새 행이거나 상위 폴더를 바꾼 행만 본다
+                    //   (이미 그렇게 놓인 옛 행은 다른 칸을 고칠 수 있게 둔다).
+                    if ((isNew || !rowParentMenuId.trim().equals(entity.getParentMenuId()))
+                            && secMenuNativeRepository.isModuleFolder(rowParentMenuId)) {
+                        throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                                MODULE_FOLDER_MESSAGE + " (MENU_ID=" + menuId + ", 폴더=" + rowParentMenuId.trim() + ")");
+                    }
                     entity.setParentMenuId(rowParentMenuId);
                     entity.setMenuParam1(strOf(row.get("MENU_PARAM1")));
                     entity.setMenuParam2(strOf(row.get("MENU_PARAM2")));
@@ -438,6 +445,17 @@ public class CommMenuMngService {
     public Map<String, Object> saveCmMenuFld(List<Map<String, Object>> master) {
         int cntInsert = 0, cntUpdate = 0, cntDelete = 0, cntSkip = 0;
         if (master != null) {
+            // 삭제 전 점검 — 화면 메뉴가 남은 폴더가 있으면 아무것도 바꾸기 전에 거부한다.
+            for (Map<String, Object> row : master) {
+                String st = strOf(row.get("nativeeditor_status"));
+                String id = strOf(row.get("MENU_ID"));
+                if (id == null || id.isBlank() || !("deleted".equals(st) || "D".equals(st))) continue;
+                long screens = secMenuNativeRepository.countScreenMenusInFolder(id);
+                if (screens > 0) {
+                    throw new BusinessException(ErrorCode.BUSINESS_ERROR,
+                            "폴더 안에 메뉴가 " + screens + "개 있어 지울 수 없습니다. 메뉴를 먼저 옮기거나 지우세요. (MENU_ID=" + id + ")");
+                }
+            }
             for (Map<String, Object> row : master) {
                 String status = strOf(row.get("nativeeditor_status"));
                 String menuId = strOf(row.get("MENU_ID"));
@@ -550,6 +568,9 @@ public class CommMenuMngService {
 
     /** 자동 MENU_ID 뒤 번호의 상한 — 그보다 많이 쓰이면(실제로는 없다) 직접 입력을 요구한다. */
     static final int MENU_ID_AUTO_MAX_SUFFIX = 999;
+
+    /** 모듈 폴더 바로 아래에 메뉴를 두는 저장의 거부 문구 (2026-12-04). */
+    public static final String MODULE_FOLDER_MESSAGE = "모듈 폴더에는 메뉴를 바로 둘 수 없습니다. 아래 폴더를 고르세요";
 
     /** 같은 셋·같은 폴더에 같은 OBJECT 를 두 번 놓는 저장의 거부 문구 (2026-11-28 메뉴 셋 시안 D2). */
     public static final String DUPLICATE_PLACE_MESSAGE = "같은 폴더에 이 화면이 이미 있습니다";

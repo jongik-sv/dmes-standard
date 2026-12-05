@@ -2,27 +2,71 @@
 
 import { useEffect, useId, useRef } from "react";
 import { useTabPage } from "../portal-shell/tab-page-context";
-import { isVisible } from "./auto-form";
+import { isVisible, placeTitle } from "./auto-form";
+import { buttonKind, isNewButtonLabel, isSymbolOnly, type AiPress, type ButtonSource } from "./button-kind";
 import { useScreenFillOff } from "./ScreenFillOff";
 import { screenOpsStore } from "./store";
 import type { ScreenAction } from "./types";
 
-/** 새로 쓰기를 시작하는 단추 이름인가 — 「신규」「추가」「행추가」「새 …」「… 추가」「… 등록」. 「등록」은 저장일 수 있어 같은 자리에 「저장」이 따로 있을 때만 친다. 「새 버전」은 누르면 바로 만들어져 뺀다. */
-export function isNewButtonLabel(label: string, siblings: readonly string[] = []): boolean {
-  const t = label.replace(/\s+/g, " ").replace(/^\+ ?/, "").trim();
-  if (t === "등록") return siblings.some((s) => s.trim() === "저장");
-  return !/버전/.test(t) && /^(신규|새 .+|.*추가|.+ (등록|추가))$/.test(t);
-}
+export { isNewButtonLabel } from "./button-kind";
 
 export interface ScreenActionButton {
+  /** 단추를 가리키는 값. 없으면 순번. 단추가 그려져 있는 동안 같아야 한다. */
+  id?: string;
+  /** 화면에 보이는 단추 글. 비면 목록에서 뺀다. */
   label: string;
   disabled?: boolean;
-  /** 새로 쓰기를 시작하는 단추인가. 없으면 이름으로 정한다. */
+  /** 사용자에게 이 단추의 권한이 없어 막혔다(PageLayout 의 버튼 권한, GridPanel usePermission). AI 에게 막힌 까닭으로 알린다. */
+  denied?: boolean;
+  /** 새로 쓰기를 시작하는 단추인가. 없으면 이름으로 정한다. false 면 aiPress 가 없을 때 확인 뒤 누른다. */
   startsNew?: boolean;
-  onClick: () => void;
+  /** 권한 액션 코드(search·save 등). 단추 종류를 정할 때 쓴다. */
+  action?: string;
+  /** AI 가 누르는 방식을 화면이 정한다. 없으면 이름으로 정한다. */
+  aiPress?: AiPress;
+  /** 놓인 곳. 없으면 머리 단추(header). 본문 단추(body)는 새로 쓰기 이름으로 바로 누르지 않고 새로 쓰기 단추로도 치지 않는다. */
+  source?: ButtonSource;
+  /** 놓인 자리의 이름. 없으면 단추를 감싼 대화 상자·GridPanel·ContentPanel 의 제목(탭은 탭 묶음 이름을 준다). */
+  place?: string;
+  /** 이 단추의 요소. 없으면 등록한 상자를 단추로 본다. */
+  el?: () => HTMLElement | null;
+  /**
+   * 「selected」 면 목록에서 고른(연) 행에 일하는 단추다(GridPanel [행삭제]·[행복사]). 체크한 행에는 일하지 않는다.
+   * 등록소 안의 값이다 — 단추 부품의 prop 이 아니다. selectedRow 가 그 행의 키(그리드 행 이름)를 준다.
+   */
+  target?: "selected";
+  /** target 이 selected 일 때 — 처리 함수가 지금 일할 행의 키(그리드 행 이름). 고른 행이 없거나 데이터에 없으면 null. */
+  selectedRow?: () => string | null;
+  /** Promise 를 주면 AI 가 누른 뒤 끝날 때까지 기다린다. */
+  onClick: () => unknown;
 }
 
-/** 화면 머리·목록 머리의 단추 가운데 새로 쓰기를 시작하는 것을 등록소에 올린다. 렌더를 일으키지 않는다. */
+const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
+
+/** 툴팁 글 — aria-describedby 가 가리키는 요소의 글. */
+function describedText(node: HTMLElement): string {
+  const ids = node.getAttribute("aria-describedby");
+  return ids ? clean(ids.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")) : "";
+}
+
+/**
+ * AI 에게 보일 단추 이름. 화면 글이 기호뿐(◀·▶ 등)이면 aria-label → title → 툴팁 글 순서로 쓴다.
+ * 그래도 기호뿐이면 "" 다 — 사람이 확인 카드에서 알아볼 수 없는 단추는 목록에서 뺀다.
+ */
+export function actionName(label: string, node: HTMLElement | null): string {
+  const text = clean(label);
+  if (!isSymbolOnly(text)) return text;
+  for (const alt of [node?.getAttribute("aria-label"), node?.getAttribute("title"), node ? describedText(node) : ""]) {
+    const t = clean(alt);
+    if (t && !isSymbolOnly(t)) return t;
+  }
+  return "";
+}
+
+/** 이름 없는 기호 단추를 알린 것 — 목록을 부를 때마다 알리지 않는다. */
+const warned = new Set<string>();
+
+/** 단추를 등록소에 올린다. 렌더를 일으키지 않는다. 이름·자리·막힘은 목록을 부를 때 읽는다. */
 export function useScreenActions(el: () => HTMLElement | null, buttons: readonly ScreenActionButton[]): void {
   const { tabId, pageId } = useTabPage();
   const off = useScreenFillOff();
@@ -32,14 +76,72 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
   ref.current = { el, buttons };
   useEffect(() => {
     if (!key) return undefined;
+    const nodeOf = (b: ScreenActionButton) => (b.el ? b.el() : ref.current.el());
+    const nameOf = (b: ScreenActionButton) => actionName(b.label, nodeOf(b));
+    // id 가 없으면 순번과 이름으로 가리킨다 — 앞에 단추가 끼어들어도 다른 이름의 단추를 가리키지 않는다.
+    const keyOf = (b: ScreenActionButton, i: number) => b.id ?? `${i}:${nameOf(b)}`;
+    const disabledOf = (b: ScreenActionButton, node: HTMLElement) => !!b.disabled || (node instanceof HTMLButtonElement && node.disabled);
     return screenOpsStore.registerAction(key, owner, {
       list() {
         const box = ref.current.el();
         if (!box || !isVisible(box)) return [];
-        const labels = ref.current.buttons.map((b) => b.label);
-        return ref.current.buttons
-          .filter((b) => b.startsNew ?? isNewButtonLabel(b.label, labels))
-          .map((b): ScreenAction => ({ label: b.label, disabled: !!b.disabled, run: () => b.onClick() }));
+        const all = ref.current.buttons;
+        const labels = all.map((b) => b.label);
+        return all.flatMap((b, i): ScreenAction[] => {
+          const label = nameOf(b);
+          const node = nodeOf(b);
+          if (!node || !isVisible(node)) return [];
+          if (!label) {
+            const text = clean(b.label);
+            const at = `${owner}:${b.id ?? i}:${text}`;
+            if (isSymbolOnly(text) && !warned.has(at) && process.env.NODE_ENV !== "production") {
+              warned.add(at);
+              console.warn(`[screen-ops] 단추 「${text}」는 기호뿐이라 AI 목록에서 뺐습니다. aria-label 이나 title 로 이름을 붙이세요.`);
+            }
+            return [];
+          }
+          const kind = buttonKind(label, { action: b.action, aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined), siblings: labels, source: b.source });
+          if (kind === "never") return [];
+          const row = node.closest(".ag-row")?.getAttribute("row-id") ?? undefined;
+          const at = keyOf(b, i);
+          // 지금 그려진 같은 단추 — 확인을 기다리는 동안 화면이 다시 그려져도 옛 처리기를 쓰지 않는다. 이름이 바뀌었으면 다른 단추다.
+          const latest = () => ref.current.buttons.find((x, j) => keyOf(x, j) === at && nameOf(x) === label);
+          return [
+            {
+              id: `${owner}:${at}`,
+              label,
+              place: b.place ?? placeTitle(node),
+              kind,
+              ...(b.source === "body" ? { source: "body" as const } : {}),
+              // 행 안 단추는 행마다 같은 이름이라, 본문 단추는 저장일 수 있어 새로 쓰기 단추로 치지 않는다(newForm 이 확인 없이 누른다).
+              startsNew: row === undefined && b.source !== "body" && (b.startsNew ?? isNewButtonLabel(label, labels)),
+              ...(row === undefined ? {} : { row }),
+              ...(b.action ? { action: b.action } : {}),
+              // 고른 행에 일하는 단추 — 지금 그려진 단추의 처리 함수가 일할 행을 읽는다(확인을 기다리는 사이 고른 행이 바뀔 수 있다).
+              ...(b.target === "selected"
+                ? {
+                    target: "selected" as const,
+                    selectedRow() {
+                      return latest()?.selectedRow?.() ?? null;
+                    },
+                  }
+                : {}),
+              disabled: disabledOf(b, node),
+              ...(b.denied && disabledOf(b, node) ? { disabledBy: "권한" as const } : {}),
+              el() {
+                const cur = latest();
+                return cur ? nodeOf(cur) : null;
+              },
+              // 사람이 누를 수 없는 단추(사라짐·숨음·막힘)는 누르지 않는다.
+              run() {
+                const cur = latest();
+                const now = cur && ref.current.el() ? nodeOf(cur) : null;
+                if (!cur || !now || !isVisible(now) || disabledOf(cur, now)) throw new Error("단추를 누를 수 없습니다(막힘 또는 사라짐)");
+                return cur.onClick();
+              },
+            },
+          ];
+        });
       },
     });
   }, [key, owner]);

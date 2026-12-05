@@ -43,7 +43,7 @@ import { selectedCellsText } from "./grid-copy";
 import { useGridSelection } from "./useGridSelection";
 import { useGridRowDropZones } from "./useGridRowDropZones";
 import { useGridScreenContext } from "./useGridScreenContext";
-import { useGridScreenOps } from "./useGridScreenOps";
+import { gridAcceptsValues, useGridScreenOps } from "./useGridScreenOps";
 import { useGridEditing, useGridRowClass } from "./useGridEditing";
 import { useGridAutoSize } from "./useGridAutoSize";
 import { useGridCarry } from "./useGridCarry";
@@ -132,7 +132,7 @@ function AgDataGridInner({
   enableRowClickSelect = false,
   selectExcludeColumns = EMPTY_KEYS,
   publishScreenContext = true,
-  acceptScreenApply = false,
+  acceptScreenApply,
   rowClickCheck = false,
   onCellValueChanged,
   onCellValuesChanged,
@@ -399,7 +399,7 @@ function AgDataGridInner({
   });
 
   // 화면 문맥 자동 게시(useGridScreenContext.ts) — 선택 행(없으면 포커스 행)을 도구 창 위젯에 넘긴다. 아래 이벤트 처리기에 덧붙이며, 끄면(false) 이벤트 배선이 예전과 같다.
-  const screenCtx = useGridScreenContext({ gridRef, containerRef, enabled: publishScreenContext, acceptApply: acceptScreenApply });
+  const screenCtx = useGridScreenContext({ gridRef, containerRef, enabled: publishScreenContext, acceptApply: acceptScreenApply === true });
   const gridControlsRef = useRef<GridPanelGridControls>({});
   // 화면 조작 등록(useGridScreenOps.ts) — 도우미(AI 채팅창)가 행을 읽고 값을 넣는 손잡이. 구독·상태가 없어 렌더를 늘리지 않는다.
   const recordScreenOpsEdit = useGridScreenOps({
@@ -411,7 +411,7 @@ function AgDataGridInner({
     data,
     rowKey,
     loading,
-    acceptValues: acceptScreenApply,
+    acceptValues: () => gridAcceptsValues(acceptScreenApply, columns),
     mdm,
     applyColumns: (state) => {
       const handle = personalizeHandleRef.current;
@@ -422,7 +422,12 @@ function AgDataGridInner({
     getControls: () => (settingsMenu ? gridControlsRef.current : null),
     getLocked: () => personalizeHandleRef.current.locked,
     getPaged: () => gridPanelRegistry?.isServerPaged?.() ?? false,
+    selectable,
+    multiSelect,
     openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
+    onRowOrderChange,
+    dropZones: rowDropZones,
+    isRowDraggable,
   });
   const onSelectionChangedWithCtx = useCallback(
     (event: SelectionChangedEvent) => {

@@ -39,8 +39,12 @@ function itemHtml(item: ChatPanelItem, meta: ChatItemMeta | undefined): string {
     case "assistant":
       return `<section class="a">${answerHtml(text)}${item.links?.length ? `<p class="m">근거: ${esc(item.links.map((l) => l.label).join(", "))}</p>` : ""}</section>`;
     case "changes": {
-      const rows = (item.changes ?? []).map((c) => `<li>${esc(`${c.label} ${c.before || "(빈값)"} → ${c.after || "(빈값)"}`)}</li>`).join("");
-      return `<section class="m">바꾼 값 ${item.changes?.length ?? 0}개${item.note ? ` · ${esc(item.note)}` : ""}<ul>${rows}</ul></section>`;
+      // 누른 단추처럼 되돌릴 수 없는 줄은 「되돌릴 수 없음」 을 붙이고 바꾼 값 수에 넣지 않는다(ChatPanel 과 같다).
+      const changes = item.changes ?? [];
+      const rows = changes.map((c) => `<li>${esc(c.fixed ? `${c.label} · 되돌릴 수 없음` : `${c.label} ${c.before || "(빈값)"} → ${c.after || "(빈값)"}`)}</li>`).join("");
+      const cells = changes.filter((c) => !c.fixed).length;
+      const head = [cells > 0 ? `바꾼 값 ${cells}개` : "", item.note ? esc(item.note) : ""].filter(Boolean).join(" · ");
+      return `<section class="m">${head}<ul>${rows}</ul></section>`;
     }
     case "code":
       return `<details class="m"><summary>실행한 코드</summary><pre>${esc(text)}</pre></details>`;
@@ -66,6 +70,16 @@ ${items.map((i) => itemHtml(i, meta.get(i.id))).join("\n")}
 </body></html>
 `;
 }
+
+/** 받침이 있으면 「을」, 없으면 「를」. 한글로 끝나지 않으면 「을(를)」. */
+function objectParticle(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (Number.isNaN(code) || code < 0 || code > 11_171) return "을(를)";
+  return code % 28 === 0 ? "를" : "을";
+}
+
+/** AI 가 사용자 확인을 받고 누른 단추 — 대화에 남겨 내려받기에도 들어간다. */
+export const pressedLine = (label: string, at: Date) => `AI가 [${label}]${objectParticle(label)} 눌렀습니다 — 사용자 확인 ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 
 export const chatFileName = (now: Date) => `AI대화_${day(now).replace(/-/g, "")}_${pad(now.getHours())}${pad(now.getMinutes())}.html`;
 

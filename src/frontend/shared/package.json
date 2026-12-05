@@ -226,6 +226,10 @@
       "types": "./dist/types/components/chat-panel/index.d.ts",
       "import": "./dist/chat-panel.js"
     },
+    "./voice-input": {
+      "types": "./dist/types/components/voice-input/index.d.ts",
+      "import": "./dist/voice-input.js"
+    },
     "./code-sandbox": {
       "types": "./dist/types/code-sandbox/index.d.ts",
       "import": "./dist/code-sandbox.js"

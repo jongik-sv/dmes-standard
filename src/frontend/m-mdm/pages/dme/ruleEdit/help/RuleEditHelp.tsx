@@ -22,7 +22,7 @@ export function RuleEditHelp() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" aria-haspopup="dialog" data-testid="rule-edit-help-btn" onClick={() => setOpen(true)}>
+      <Button aiPress="direct" size="sm" aria-haspopup="dialog" data-testid="rule-edit-help-btn" onClick={() => setOpen(true)}>
         도움말
       </Button>
       {open && (

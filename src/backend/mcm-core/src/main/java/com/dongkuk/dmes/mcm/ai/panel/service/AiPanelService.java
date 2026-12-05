@@ -71,7 +71,7 @@ public class AiPanelService {
     static final int QUESTION_MAX = 2000;
     static final int TOOL_RESULT_MAX = 8000;
     /** 질문 하나의 AI 호출 상한. */
-    static final int MAX_CALLS_PER_TURN = 8;
+    static final int MAX_CALLS_PER_TURN = 16;
     static final int DEFAULT_DAILY_LIMIT = 500;
     static final int MAX_QUOTA_USERS = 10_000;
     /** 생각을 켜는 연속 run_code 오류 수. */
@@ -169,7 +169,12 @@ public class AiPanelService {
                     "오늘 AI 채팅창 사용 한도(" + dailyLimit + "회)를 모두 썼습니다. 내일 다시 이용하세요.");
         }
         long startedAt = System.nanoTime();
-        LlmReply reply = callLlm(userId, request, messages, thinking, startedAt);
+        // 이번이 한 질문에서 부를 수 있는 마지막 AI 호출이면, 도구를 더 부르지 말고 한 일·못 한 일로 끝내라고 알린다.
+        // 그래도 도구를 부르거나 빈 글을 주면 그대로 돌려준다 — 마지막 답은 한 일을 정확히 아는 브라우저가 맡는다(최종 검토 2 G6).
+        // 그 뒤 요청은 parseMessages 가 상한으로 거절한다.
+        boolean lastCall = turn.stream().filter(m -> LlmMessage.ASSISTANT.equals(m.role())).count() >= MAX_CALLS_PER_TURN - 1;
+        String system = lastCall ? AiPanelPrompt.SYSTEM + AiPanelPrompt.LAST_CALL_NOTE : AiPanelPrompt.SYSTEM;
+        LlmReply reply = callLlm(userId, request, messages, thinking, startedAt, system);
         boolean truncated = reply.stopReason() != null && TRUNCATED_STOPS.contains(reply.stopReason());
         String finish = truncated ? FINISH_TRUNCATED : reply.hasToolCalls() ? FINISH_TOOL : FINISH_STOP;
         // 끊긴 답의 도구 호출은 인자가 덜 왔을 수 있어 돌려주지 않는다.
@@ -180,7 +185,8 @@ public class AiPanelService {
                 toolCalls.stream().map(c -> AiPanelPrompt.requiredArgument((String) c.get("name")) == null ? "?" : c.get("name")).toList(),
                 toolCalls.stream().filter(c -> Boolean.TRUE.equals(c.get("invalid"))).count());
         String text = withoutThoughts(reply.text(), thinking);
-        if (FINISH_STOP.equals(finish) && text.isBlank()) {
+        // 마지막 호출의 빈 답은 오류가 아니다 — 브라우저가 한 일·못 한 일로 답한다.
+        if (!lastCall && FINISH_STOP.equals(finish) && text.isBlank()) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, EMPTY_MESSAGE);
         }
 
@@ -193,17 +199,18 @@ public class AiPanelService {
         return result;
     }
 
-    private LlmReply callLlm(String userId, AiPanelRequest request, List<LlmMessage> messages, boolean thinking, long startedAt) {
+    private LlmReply callLlm(String userId, AiPanelRequest request, List<LlmMessage> messages, boolean thinking, long startedAt,
+            String system) {
         try {
             LlmClient client = thinking ? thinkingClient : llmClient;
             LlmOptions options = props.isThinkingParam() ? new LlmOptions(thinking) : null;
             try {
-                return client.chat(AiPanelPrompt.SYSTEM, messages, AiPanelPrompt.TOOLS, options);
+                return client.chat(system, messages, AiPanelPrompt.TOOLS, options);
             } catch (LlmConnectException e) {
                 // 연결이 드물게 끊긴다(실측 64번 중 2번, 21초 뒤). 답을 받지 못한 요청이라 한 번만 다시 보낸다.
                 log.info("[aiPanel] AI 연결 실패 — 다시 보냄 userId={} turnId={} stepNo={} ms={}", userId, request.getTurnId(),
                         request.getStepNo(), elapsedMs(startedAt));
-                return client.chat(AiPanelPrompt.SYSTEM, messages, AiPanelPrompt.TOOLS, options);
+                return client.chat(system, messages, AiPanelPrompt.TOOLS, options);
             }
         } catch (RuntimeException e) {
             log.warn("[aiPanel] AI 호출 실패 userId={} turnId={} stepNo={} pageId={} ms={} cause={}", userId, request.getTurnId(),

@@ -1,5 +1,5 @@
 import { createControlSet, type ScreenControlHandle, type ScreenControlSet } from "./auto-form";
-import type { ScreenActionHandle, ScreenEntry, ScreenGridHandle, ScreenSearchHandle } from "./types";
+import type { ScreenAction, ScreenActionHandle, ScreenEntry, ScreenGridHandle, ScreenSearchHandle, ScreenTreeHandle } from "./types";
 
 /**
  * 탭마다 화면이 올린 조회 조건 영역과 그리드를 보관한다. 구독이 없다 — 부를 때 읽기만 하므로 등록이 렌더를 일으키지 않는다.
@@ -16,6 +16,8 @@ export interface ScreenOpsStore {
   registerAction(key: string, owner: string, handle: ScreenActionHandle): () => void;
   /** 화면이 일부만 조회했음을 알린다. 같은 탭에서 하나라도 켜져 있으면 일부 조회다. */
   setLimited(key: string, owner: string, on: boolean): void;
+  /** 공통 트리. */
+  registerTree(key: string, owner: string, handle: ScreenTreeHandle): () => void;
   get(key: string): ScreenEntry | null;
 }
 
@@ -25,18 +27,29 @@ interface Slot {
   limited: Set<string>;
   controls: ScreenControlSet;
   actions: Map<string, ScreenActionHandle>;
+  trees: Map<string, ScreenTreeHandle>;
+}
+
+function byPlace(a: ScreenAction, b: ScreenAction): number {
+  const x = a.el();
+  const y = b.el();
+  // 요소를 못 찾은 단추는 늘 뒤로 보낸다.
+  if (x === y) return 0;
+  if (!x) return 1;
+  if (!y) return -1;
+  return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 
 export function createScreenOpsStore(): ScreenOpsStore {
   const slots = new Map<string, Slot>();
   const slotOf = (key: string): Slot => {
     let s = slots.get(key);
-    if (!s) slots.set(key, (s = { searches: new Map(), grids: new Map(), limited: new Set(), controls: createControlSet(), actions: new Map() }));
+    if (!s) slots.set(key, (s = { searches: new Map(), grids: new Map(), limited: new Set(), controls: createControlSet(), actions: new Map(), trees: new Map() }));
     return s;
   };
   const prune = (key: string) => {
     const s = slots.get(key);
-    if (s && s.searches.size === 0 && s.grids.size === 0 && s.limited.size === 0 && s.controls.size() === 0 && s.actions.size === 0) slots.delete(key);
+    if (s && s.searches.size === 0 && s.grids.size === 0 && s.limited.size === 0 && s.controls.size() === 0 && s.actions.size === 0 && s.trees.size === 0) slots.delete(key);
   };
   const add = <T>(key: string, pick: (s: Slot) => Map<string, T>, owner: string, handle: T) => {
     if (!key) return () => {};
@@ -70,12 +83,13 @@ export function createScreenOpsStore(): ScreenOpsStore {
         prune(key);
       }
     },
+    registerTree: (key, owner, handle) => add(key, (s) => s.trees, owner, handle),
     get(key) {
       const s = slots.get(key);
       if (!s) return null;
       const grids = new Map<string, ScreenGridHandle>();
-      // 화면이 폼을 직접 올렸으면 그것을 쓴다.
-      const own = [...s.grids.values()].filter((g) => g.form);
+      // 화면이 폼을 직접 올렸으면 그것을 쓴다. 고칠 칸이 없는 폼(확인 카드에 싣는 읽기 전용 줄)은 자동 폼을 밀어내지 않는다.
+      const own = [...s.grids.values()].filter((g) => g.form && g.columns().some((c) => c.editable));
       const ownPage = own.some((g) => !g.form?.dialog());
       const ownDialog = own.some((g) => g.form?.dialog() && g.form.recordKey() !== null);
       const auto = s.controls.forms().filter((g) => (g.form?.dialog() ? !ownDialog : !ownPage));
@@ -91,9 +105,18 @@ export function createScreenOpsStore(): ScreenOpsStore {
         for (let n = 2; grids.has(id); n++) id = `${base}#${n}`;
         grids.set(id, g);
       }
-      const actions = [...s.actions.values()].flatMap((a) => a.list());
-      if (s.searches.size === 0 && grids.size === 0 && actions.length === 0 && s.limited.size === 0) return null;
-      return { searches: [...s.searches.values()], grids, actions, limited: s.limited.size > 0 };
+      // 단추는 화면에 놓인 순서로 준다(등록 순서는 안쪽 부품이 먼저라 화면 순서와 다르다).
+      const actions = [...s.actions.values()].flatMap((a) => a.list()).sort(byPlace);
+      const trees = new Map<string, ScreenTreeHandle>();
+      for (const t of s.trees.values()) {
+        if (t.visible?.() === false) continue;
+        const base = t.treeId || "main";
+        let id = base;
+        for (let n = 2; trees.has(id); n++) id = `${base}#${n}`;
+        trees.set(id, t);
+      }
+      if (s.searches.size === 0 && grids.size === 0 && actions.length === 0 && s.limited.size === 0 && trees.size === 0) return null;
+      return { searches: [...s.searches.values()], grids, actions, limited: s.limited.size > 0, trees };
     },
   };
 }

@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { Button, Checkbox, Textarea } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Modal } from "@dk-oasis/shared/modal";
-import { MEMO_MAX, MEMO_MIN, canExecuteSave, hasLoss, saveWarningText, type SaveItem } from "./model";
+import { MEMO_MAX, MEMO_MIN, canExecuteSave, changeCardLines, hasLoss, saveWarningText, type SaveItem } from "./model";
+import { useChangeCard } from "./useChangeCard";
 
 const COLUMNS: GridColumn[] = [
   { key: "deptNm", header: "팀", width: 100, align: "left", meta: false },
@@ -42,6 +43,9 @@ export function SaveModal({ items, failures, saving, onClose, onExecute }: SaveM
     [items, failures],
   );
   const columns = useMemo(() => (failures.size ? COLUMNS : COLUMNS.slice(0, -1)), [failures]);
+  // [저장 실행] 확인 카드에 팀마다 늘어나고 줄어드는 사람과 전원 적용 안내를 싣는다 — 제목을 창 제목과 같게 지어 같은 자리의 폼이 된다.
+  const cardLines = useMemo(() => changeCardLines(items), [items]);
+  useChangeCard("teamStdSave", "팀 표준 저장", cardLines, true);
   const close = saving ? () => undefined : onClose;
   return (
     <Modal

@@ -94,6 +94,13 @@ describe("layoutConfirm page", () => {
     expect(calls.filter((c) => c.action === "view")).toHaveLength(0);
   });
 
+  it("희망 적용 시작 일시 칸은 이름(aria-label)이 있어 AI 가 찾아 채울 수 있다", async () => {
+    openMdmPage("dmb/layoutConfirm", { layoutId: "110", ver: "1.001" });
+    await mount();
+    const input = container.querySelector('[data-testid="lc-apply-from"]') as HTMLInputElement;
+    expect(input.getAttribute("aria-label")).toBe("희망 적용 시작 일시");
+  });
+
   it("handoff opens the minor version as a string and shows header impact with simultaneous emphasis", async () => {
     openMdmPage("dmb/layoutConfirm", { layoutId: "110", ver: "1.001" });
     await mount();

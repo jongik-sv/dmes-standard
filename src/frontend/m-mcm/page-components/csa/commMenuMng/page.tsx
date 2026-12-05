@@ -49,6 +49,7 @@ import {
 } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { Modal } from "@dk-oasis/shared/modal";
+import { SCREEN_TOOL_AREA } from "@dk-oasis/shared/screen-ops";
 import { Tree, treeNodeIdAt, type TreeNode } from "@dk-oasis/shared/tree";
 import "@dk-oasis/shared/tree.css";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -65,6 +66,7 @@ import {
   type CommMenuMngFldRow,
 } from "./api";
 import { folderRowError, folderSaveRow, normalizeViewYn } from "./menu-folder";
+import { DEFAULT_MENU_SET, emptyRow, menuRowDefaults, newMenuRow } from "./menu-new-row";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
 import type {
@@ -77,6 +79,7 @@ import type {
   RowStatus,
 } from "./types";
 import { applyReorder, folderOrder, maxSeqIn, moveToFolder, SEQ_STEP, sortMenuRows } from "./menu-order";
+import { folderDropError, parentFolderChoices, planMenuDrop, planUnplacedDrop } from "./menu-drop";
 
 interface GridRow extends Record<string, unknown> {
   __gridTempId?: string;
@@ -144,7 +147,6 @@ const MENU_SET_OPTIONS: { value: string; label: string }[] = [
   { value: "WEB", label: "웹 (WEB)" },
   { value: "MOBIL", label: "모바일 (MOBIL)" },
 ];
-const DEFAULT_MENU_SET = "WEB";
 
 const DEFAULT_FILTERS: CommMenuMngFilters = {
   cbo_MENU_TP: DEFAULT_MENU_SET,
@@ -377,39 +379,6 @@ const UNPLACED_COLUMNS: GridColumn[] = [
   { key: "FORM_URL", header: "FORM URL", width: 180, editable: false, align: "left" },
 ];
 
-/**
- * 행추가 default — As-Is V-A01~V-A07 (xfdl:679~696 fn_rowAdd + xfdl:711~731 fn_rowInsert):
- *  - MENU_ID = ds_menuTreeList.MENU_ID (선택된 트리 노드)
- *  - MENU_TP = 'WEB'
- *  - USE_TP  = 'Y'
- *  - START_ACTIVE_DATE = gfn_today() 8자
- *  - END_ACTIVE_DATE   = "99991231" (To-Be BE 정정 9999-12-31 00:00:00)
- *  - MENU_VIEW_YN = 'Y'
- */
-function emptyRow(menuIdFromTree: string, menuSet: string = DEFAULT_MENU_SET): CommMenuMngRow {
-  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  return {
-    // 2026-09-04 (TE-006) — MENU_ID 를 트리 노드로 채우지 않는다.
-    //   주석은 "PK 사용자 입력 강제" 라면서 값을 미리 넣어 두어 서로 모순이었고,
-    //   MENU_ID 와 PARENT_MENU_ID 가 같은 값으로 시작하는 탓에 사용자가 MENU_ID 만 고치면
-    //   그대로 자기참조가 됐다. 트리 노드는 상위 폴더(PARENT_MENU_ID)에만 쓴다.
-    MENU_ID: "",
-    MENU_SEQ: "",
-    MENU_NM: "",
-    MENU_DESC: "",
-    MENU_TP: menuSet, // V-A02 — 2026-11-26: 조회 조건의 메뉴 셋
-    OBJECT_ID: "",
-    USE_TP: "Y", // V-A03
-    START_ACTIVE_DATE: today, // V-A04
-    END_ACTIVE_DATE: "99991231", // V-A05 — BE 가 9999-12-31 00:00:00 정정
-    MENU_VIEW_YN: "Y", // V-A06
-    PARENT_MENU_ID: menuIdFromTree,
-    MENU_PARAM1: "",
-    MENU_PARAM2: "",
-    MENU_PARAM3: "",
-  };
-}
-
 export default function CommMenuMngPage() {
   const { showMessage } = useMessage();
 
@@ -468,6 +437,13 @@ export default function CommMenuMngPage() {
     () => buildMenuListColumns((id) => (id ? (folderNameMap.get(id) ?? id) : "")),
     [folderNameMap],
   );
+  /** [행추가] 새 행 기본값 — GridPanel 이 새 행에 넣는다(사용 구분·메뉴 셋·표시 여부·유효기한일·상위 폴더). 유효개시일은 누른 때 newMenuRow 가 정한다. */
+  const newMenuDefaults = useMemo(() => menuRowDefaults(selectedTreeMenuId, menuSet), [selectedTreeMenuId, menuSet]);
+  /** 메뉴 필드 관리 [행추가] 새 행 기본값 — 상위 폴더는 선택된 트리 폴더, 표시 여부는 표시. */
+  const newFldDefaults = useMemo(
+    () => ({ PARENT_MENU_ID: selectedTreeMenuId ?? "", MENU_VIEW_YN: "Y" }),
+    [selectedTreeMenuId],
+  );
   /** 목록은 늘 트리 순서(폴더 → 순서 번호)로 보인다. 끌어 순서를 바꾸는 계산의 「예전 순서」 도 이 순서다. */
   const displayRows = useMemo(() => sortMenuRows(rows, folders.index), [rows, folders]);
   /** 마지막으로 조회한 조건 — 검색어로 일부만 보일 때는 순서 바꾸기를 막는다(숨은 화면과 번호가 섞인다). */
@@ -484,29 +460,20 @@ export default function CommMenuMngPage() {
   const [dropTarget, setDropTarget] = useState<{ id: string; blocked: boolean } | null>(null);
   const treeBoxRef = useRef<HTMLDivElement>(null);
 
-  /**
-   * 상세 폼 "상위 폴더" Select 옵션 (2026-09-04 TE-006).
-   *
-   * 좌측 트리와 같은 원천(treeRows = TB_MCM_SEC_MENU_FLD)을 쓰므로 트리에 보이는 폴더와
-   * 목록이 어긋날 수 없다. 라벨은 `{MENU_NM} ({MENU_ID})` — 폴더명만 보여주면 같은 이름의
-   * 폴더를 구분할 수 없고, ID 만 보여주면 어느 폴더인지 알기 어렵다.
-   */
-  const parentFolderOptions = useMemo(
-    () =>
-      treeRows
-        .map((r) => ({
-          value: String(r.MENU_ID ?? ""),
-          label: `${String(r.MENU_NM ?? r.MENU_ID ?? "")} (${String(r.MENU_ID ?? "")})`,
-        }))
-        .filter((o) => o.value.length > 0)
-        .sort((a, b) => a.value.localeCompare(b.value)),
-    [treeRows],
-  );
-
   const selected = useMemo<(CommMenuMngRow & GridRow) | null>(() => {
     if (!selectedKey) return null;
     return rows.find((r) => getRowKey(r) === selectedKey) ?? null;
   }, [rows, selectedKey]);
+
+  /**
+   * 상세 폼 "상위 폴더" Select 옵션 (2026-09-04 TE-006). 좌측 트리와 같은 원천(treeRows)이라 트리와 어긋나지 않는다.
+   * 2026-12-04 — 모듈(최상위) 폴더는 뺀다(메뉴를 바로 둘 수 없다, 서버도 거부). 규칙은 menu-drop.ts parentFolderChoices.
+   */
+  const selectedParent = String(selected?.PARENT_MENU_ID ?? "");
+  const parentFolderOptions = useMemo(
+    () => parentFolderChoices(treeRows, folders, selectedParent),
+    [treeRows, folders, selectedParent],
+  );
 
   const hasAnyChanges = useMemo(
     () => rows.some((r) => r.nativeeditor_status),
@@ -728,10 +695,10 @@ export default function CommMenuMngPage() {
     [displayRows, lastQuery, menuSet, reorderBlockedReason],
   );
 
-  /** 트리 노드에 놓을 수 있는가. 모듈(최상위) 폴더에는 화면을 바로 두지 않는다. */
+  /** 트리 노드에 놓을 수 있는가(강조 표시용). 막는 규칙은 menu-drop.ts `folderDropError` 한 곳이다. */
   const dropCheck = useCallback(
     (id: string | null): { id: string; blocked: boolean } | null =>
-      id ? { id, blocked: folders.roots.has(id) || !folders.index.has(id) } : null,
+      id ? { id, blocked: folderDropError(folders, id) !== null } : null,
     [folders],
   );
 
@@ -759,34 +726,23 @@ export default function CommMenuMngPage() {
     setDropTarget(null);
   }, []);
 
-  /** 놓은 트리 노드를 확인한다. 놓을 수 없으면 이유를 보이고 null. */
-  const resolveDropFolder = useCallback(
-    (event: MouseEvent): string | null => {
-      hoverRef.current = null;
-      setDropTarget(null);
-      const target = dropCheck(treeNodeIdAt(event, treeBoxRef.current));
-      if (!target) return null;
-      if (target.blocked) {
-        setError("모듈(최상위) 폴더에는 화면을 바로 둘 수 없습니다. 그 아래 그룹 폴더에 놓으세요.");
-        return null;
-      }
-      return target.id;
-    },
-    [dropCheck],
-  );
+  /** 마우스를 놓은 트리 노드 id. 강조를 지운다. 노드 밖이면 null. */
+  const resolveDropFolder = useCallback((event: MouseEvent): string | null => {
+    hoverRef.current = null;
+    setDropTarget(null);
+    return treeNodeIdAt(event, treeBoxRef.current);
+  }, []);
 
-  /** ② 목록 행을 트리 폴더에 놓았다 — 그 폴더 맨 뒤로 옮긴다. */
-  const handleMenuDropOnTree = useCallback(
-    async (dragged: Record<string, unknown>[], event: MouseEvent) => {
-      const folderId = resolveDropFolder(event);
-      if (!folderId) return;
-      const keys = new Set(
-        dragged
-          .map((r) => r as GridRow)
-          .filter((r) => r.nativeeditor_status !== "deleted" && String(r.PARENT_MENU_ID ?? "") !== folderId)
-          .map(getRowKey),
-      );
-      if (keys.size === 0) return;
+  /**
+   * ② 메뉴 행을 폴더 맨 뒤로 옮긴다. 마우스 놓기와 AI 놓기(onDropToNode)가 같이 부른다.
+   * 놓을 수 없는 폴더면 까닭을 던진다. 옮긴 행 수를 준다(이미 그 폴더에 있으면 0).
+   */
+  const dropMenusToFolder = useCallback(
+    async (dragged: Record<string, unknown>[], folderId: string): Promise<number> => {
+      const plan = planMenuDrop(folders, dragged as GridRow[], folderId, getRowKey);
+      if ("error" in plan) throw new Error(plan.error);
+      const { keys } = plan;
+      if (keys.size === 0) return 0;
       const lastSeq = await lastSeqOf(folderId);
       setRows((prev) => moveToFolder(prev, keys, folderId, lastSeq, getRowKey, !reorderBlockedReason));
       setCheckedMenuKeys([]);
@@ -794,8 +750,23 @@ export default function CommMenuMngPage() {
         message: `${keys.size}건을 「${folderNameMap.get(folderId) ?? folderId}」 폴더로 옮겼습니다. 저장하면 반영됩니다.`,
         toast: true,
       });
+      return keys.size;
     },
-    [folderNameMap, lastSeqOf, reorderBlockedReason, resolveDropFolder, setRows, showMessage],
+    [folderNameMap, folders, lastSeqOf, reorderBlockedReason, setRows, showMessage],
+  );
+
+  /** 목록 행을 마우스로 트리 폴더에 놓았다. */
+  const handleMenuDropOnTree = useCallback(
+    async (dragged: Record<string, unknown>[], event: MouseEvent) => {
+      const folderId = resolveDropFolder(event);
+      if (!folderId) return;
+      try {
+        await dropMenusToFolder(dragged, folderId);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "폴더로 옮기지 못했습니다.");
+      }
+    },
+    [dropMenusToFolder, resolveDropFolder],
   );
 
   /** ③ 오브젝트들로 폴더 맨 뒤에 새 메뉴 행을 만든다. */
@@ -838,13 +809,24 @@ export default function CommMenuMngPage() {
     [folderNameMap, lastSeqOf, menuSet, setRows, setSelectedKey, showMessage],
   );
 
+  /** 「메뉴에 없는 오브젝트」 를 폴더에 넣는다. 마우스 놓기와 AI 놓기가 같이 부른다. 놓을 수 없는 폴더면 까닭을 던진다. 넣은 수를 준다. */
+  const dropUnplacedToFolder = useCallback(
+    async (dragged: Record<string, unknown>[], folderId: string): Promise<number> => {
+      const plan = planUnplacedDrop(folders, dragged as CommMenuMngUnplacedObjRow[], folderId);
+      if ("error" in plan) throw new Error(plan.error);
+      await addObjectsToFolder(plan.objects, folderId);
+      return plan.objects.length;
+    },
+    [addObjectsToFolder, folders],
+  );
+
   const handleUnplacedDropOnTree = useCallback(
     (dragged: Record<string, unknown>[], event: MouseEvent) => {
       const folderId = resolveDropFolder(event);
       if (!folderId) return;
-      void addObjectsToFolder(dragged as CommMenuMngUnplacedObjRow[], folderId);
+      dropUnplacedToFolder(dragged, folderId).catch((e: unknown) => setError(e instanceof Error ? e.message : "폴더에 넣지 못했습니다."));
     },
-    [addObjectsToFolder, resolveDropFolder],
+    [dropUnplacedToFolder, resolveDropFolder],
   );
 
   /** 끌지 않고 추가하기 — 체크한 오브젝트를 트리에서 고른 폴더에 넣는다. */
@@ -877,6 +859,9 @@ export default function CommMenuMngPage() {
       onDragging: (_r, e) => handleTreeDragging(e),
       onDragLeave: handleTreeDragLeave,
       onDrop: (r, e) => void handleMenuDropOnTree(r, e),
+      // AI 놓기 — 실제로 옮긴 수(이미 그 폴더에 있는 행은 빼고)를 돌려준다.
+      onDropToNode: dropMenusToFolder,
+      treeId: "menuTree",
     },
   ];
   const unplacedDropZones: GridRowDropZone[] = [
@@ -885,6 +870,8 @@ export default function CommMenuMngPage() {
       onDragging: (_r, e) => handleTreeDragging(e),
       onDragLeave: handleTreeDragLeave,
       onDrop: handleUnplacedDropOnTree,
+      onDropToNode: dropUnplacedToFolder,
+      treeId: "menuTree",
     },
   ];
 
@@ -948,21 +935,9 @@ export default function CommMenuMngPage() {
         const sourceRow = newData.find(
           (r) => (r as GridRow).__gridTempId === addedRowKey,
         ) as Partial<CommMenuMngRow> | undefined;
+        // 행추가 행은 GridPanel 이 newMenuDefaults(defaultRowValues)를 넣어 보낸다. 합치는 규칙은 menu-new-row.ts.
         setRows((prev) => {
-          const base = sourceRow ?? {};
-          // 행복사 시 sourceRow 가 PK 들고 있을 수 있으나 PK 충돌 방지 위해 항상 빈 값 (W1 패턴)
-          const newRow: CommMenuMngRow & GridRow = {
-            ...emptyRow(selectedTreeMenuId),
-            ...base,
-            // 2026-09-04 (TE-006) — base(GridPanel 빈 행)가 emptyRow 값을 덮어쓰므로 필수 2개는 뒤에서 재확정.
-            //   MENU_ID 는 사용자 입력 강제(빈 값), PARENT_MENU_ID 는 선택된 트리 폴더.
-            //   트리 미선택이면 빈 값으로 남고, 상세 폼의 "상위 폴더" Select 로 직접 고를 수 있다.
-            MENU_ID: "",
-            PARENT_MENU_ID: selectedTreeMenuId,
-            MENU_SEQ: "", // PK#2 사용자 입력 강제
-            __gridTempId: addedRowKey,
-            nativeeditor_status: "inserted" as RowStatus,
-          };
+          const newRow: CommMenuMngRow & GridRow = newMenuRow(sourceRow, selectedTreeMenuId, menuSet, addedRowKey);
           return [...prev, newRow];
         });
         setSelectedKey(addedRowKey);
@@ -979,7 +954,7 @@ export default function CommMenuMngPage() {
         });
       }
     },
-    [selectedTreeMenuId, setRows, setSelectedKey],
+    [selectedTreeMenuId, menuSet, setRows, setSelectedKey],
   );
 
   // 권한 작업대에서 열기(dmes:open-with) — 첫 조회가 끝난 뒤 받은 메뉴(또는 폴더)를 고르거나 신규 행을 연다.
@@ -1306,7 +1281,7 @@ export default function CommMenuMngPage() {
   return (
     <PageLayout
       title="메뉴 관리"
-      breadcrumb="공통관리 > 시스템관리 > 메뉴 관리"
+      breadcrumb="공통관리 > 권한관리 > 메뉴 관리"
       objId="commMenuMng"
       // 2026-06-02 iter#5 W5 패턴 E — AsIs xfdl:362 commonTop 4 버튼 정합 (조회/초기화/저장/닫기).
       // - 권한 기반 활성화는 PageLayout 의 objId+action RBAC 가 결정.
@@ -1409,8 +1384,8 @@ export default function CommMenuMngPage() {
                 <span>메뉴 구조</span>
                 <span style={{ fontWeight: 400, color: "#666" }}>{treeRows.length}건</span>
               </div>
-              <button
-                type="button"
+              <Button
+                aiPress="direct"
                 onClick={() => void openFldMng()}
                 style={{
                   border: "1px solid var(--color-primary, #337ab7)",
@@ -1418,17 +1393,22 @@ export default function CommMenuMngPage() {
                   color: "#fff",
                   padding: "2px 10px",
                   fontSize: 12,
+                  fontWeight: 400,
+                  height: "auto",
+                  minHeight: 0,
                   cursor: "pointer",
                   borderRadius: 2,
                 }}
               >
                 필드 관리
-              </button>
+              </Button>
             </div>
             {/* 2026-11-26 — 이 상자가 두 그리드의 놓을 자리다(rowDropZones). 끄는 동안 마우스 아래 폴더를 강조한다. */}
             <div ref={treeBoxRef} style={{ flex: 1, overflow: "auto", padding: "4px 0" }}>
               {tree.nodes.length > 0 ? (
                 <Tree
+                  treeId="menuTree"
+                  title="메뉴"
                   items={tree.nodes}
                   expandedItems={expandedTreeIds}
                   selectedItems={selectedTreeMenuId ? [selectedTreeMenuId] : []}
@@ -1461,6 +1441,8 @@ export default function CommMenuMngPage() {
                   label: "행취소",
                   onClick: handleRowCancel,
                   disabled: isSearching || isSaving,
+                  // 처리 함수는 체크가 아니라 고른 행(selectedKey)에 일한다 — AI 확인 카드가 그 행을 싣고 체크와 어긋나면 누르지 않는다(13i).
+                  aiTarget: "selected",
                 },
               ]}
               titleExtra={
@@ -1474,6 +1456,7 @@ export default function CommMenuMngPage() {
               rowKey="__rowId"
               columns={menuListColumns}
               selectedRowKey={selectedKey}
+              defaultRowValues={newMenuDefaults}
               onDataChange={handleDataChange}
               loading={isSaving}
             >
@@ -1640,7 +1623,8 @@ export default function CommMenuMngPage() {
           }
         `}</style>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: 420 }}>
-          <div style={{ display: "flex", gap: 8 }}>
+          {/* 검색 줄은 도구 입력이다 — AI 가 채워도 저장 안 한 값으로 세지 않는다(LookupModal 과 같다). */}
+          <div {...SCREEN_TOOL_AREA} style={{ display: "flex", gap: 8 }}>
             <Input
               value={lovQuery}
               onChange={setLovQuery}
@@ -1676,6 +1660,7 @@ export default function CommMenuMngPage() {
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <Button onClick={() => setLovOpen(false)}>취소</Button>
+            {/* AI 도우미: 고른 OBJECT 를 상세 칸에 넣기만 한다(저장은 화면 [저장]) — 확인 카드 없이 누른다(행 누르기 → [확인]). */}
             <Button
               onClick={() => {
                 const found = lovRows.find((r, i) => `${r.OBJECT_ID ?? ""}-${i}` === lovSelectedKey);
@@ -1683,6 +1668,7 @@ export default function CommMenuMngPage() {
               }}
               disabled={!lovSelectedKey}
               variant="primary"
+              aiPress="direct"
             >
               확인
             </Button>
@@ -1740,6 +1726,7 @@ export default function CommMenuMngPage() {
               },
             ]}
             selectedRowKey={fldSelectedKey}
+            defaultRowValues={newFldDefaults}
             onDataChange={handleFldDataChange}
             loading={fldSaving || fldLoading}
           >
@@ -1768,6 +1755,8 @@ export default function CommMenuMngPage() {
                 ]}
                 data={fldRows.filter((r) => r.nativeeditor_status !== "deleted") as unknown as Record<string, unknown>[]}
                 rowKey="__rowId"
+                // AI 도우미가 저장 뒤 고친 칸 기록을 지우고(「저장했습니다」), 조회 중에는 행을 읽지 않게 한다.
+                loading={fldSaving || fldLoading}
                 highlightedRowKey={fldSelectedKey}
                 onRowClick={(row) => setFldSelectedKey(getFldRowKey(row as CommMenuMngFldRow & GridRow))}
                 onCellValueChanged={handleFldCellChange}
@@ -1874,8 +1863,8 @@ function MenuDetailForm({
                   onChange={(v: string) => updateDetailField("OBJECT_ID", v)}
                 />
               </div>
-              <button
-                type="button"
+              <Button
+                aiPress="direct"
                 onClick={onObjectLovOpen}
                 style={{
                   border: "1px solid var(--color-primary, #337ab7)",
@@ -1884,11 +1873,14 @@ function MenuDetailForm({
                   padding: "2px 8px",
                   cursor: "pointer",
                   fontSize: 12,
+                  fontWeight: 400,
+                  height: "auto",
+                  minHeight: 0,
                   whiteSpace: "nowrap",
                 }}
               >
                 검색
-              </button>
+              </Button>
             </div>
           </td>
         </tr>

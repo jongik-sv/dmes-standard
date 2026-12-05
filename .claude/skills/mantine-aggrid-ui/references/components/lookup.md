@@ -115,6 +115,9 @@ LookupIconButton: `onClick`(필수), `disabled`(`false`), `ariaLabel`(`"상세 �
 - 코드 입력 + 검색은 `LookupTextField` + `LookupModal`. 선택 확정은 `onSelect` 로 `code`·`name` 을 화면에 채운다.
 - 팝업 제목은 "<대상> 검색"(예: "부서 검색"). F4 로도 열린다.
 - 팝업 footer 는 취소 → 확인이다(내장). [Modal](modal.md) 표준의 "실행 문구는 동작 그대로"와 달리 "확인"으로 고정돼 있어 문구를 바꿀 수 없다.
+- AI 도우미([screen-ops](screen-ops.md)): 팝업 목록이 창 제목 자리(`place`)로 오른다. AI 는 행 누르기(`openRow`) 뒤 [확인] 을 눌러 고른다. [확인] 은 `onSelect` 로 값만 돌려주므로 확인 카드 없이 누른다(`aiPress="direct"` 내장). 그래서 `onSelect` 에서 저장하지 않는다. 다른 창 위에 겹쳐 떠도(퇴직 처리 → 받을 사람 검색) 맨 위 팝업의 목록·단추만 쓴다. 검색어 칸(칸 이름 「검색어」)과 `filters` 칸(칸 이름 = `label`, select 는 선택지 포함)이 팝업 입력 폼으로 올라, AI 가 검색어를 넣고 [조회] 를 바로 눌러 첫 쪽에 없는 행도 찾는다.
+- onSelect 은 화면 상태만 바꾼다. 저장하면 [확인] 이 카드 없이 저장된다.
+- 검색 줄은 `SCREEN_TOOL_AREA`(도구 폼)로 감싼다 — AI 가 검색어를 채워도 「저장 안 한 값」·● 표시로 세지 않는다.
 
 ## 흔한 실수
 
@@ -123,6 +126,7 @@ LookupIconButton: `onClick`(필수), `disabled`(`false`), `ariaLabel`(`"상세 �
 | 조회가 실패했는데 빈 목록만 보인다 | `LookupModal` 은 `fetchFn` 의 오류를 `console.warn` 으로만 남기고 빈 목록을 보인다. 오류를 사용자에게 알려야 하면 `fetchFn` 안에서 `showMessage` 를 부른다 |
 | `onSelect` 안에서 팝업을 닫으려고 `setOpen(false)` 를 또 호출한다 | 확정 뒤 `onClose` 가 자동으로 불린다 |
 | 열 때마다 이전 검색어가 남기를 기대한다 | 열릴 때 상태가 초기화된다. 값은 `initialKeyword` 로 넘긴다 |
+| `onSelect` 에서 서버에 저장한다 | AI 도우미가 [확인] 을 확인 카드 없이 누른다. 고르자마자 저장해야 하면 `LookupModal` 대신 화면 창에 저장 단추를 둔다 |
 | 기본 조회 버튼을 눌러야 해서 빈 팝업이 먼저 보인다 | 바로 보여야 하면 `searchOnOpen` 을 켠다 |
 | `LookupRow` 에 없는 열을 넘긴다 | 코드·명 두 칸만 그린다. 필요한 값은 `onSelect` 뒤 화면이 별도로 조회한다 |
 | 한 화면에서 `LookupModal` 을 여럿 쓰면서 `gridId` 를 안 준다 | 모두 `"lookup"` 이라 컬럼 개인화 저장 키가 겹친다. 같은 탭에 먼저 떠 있는 그리드만 개인화되니 호출처마다 다른 `gridId` 를 준다 |

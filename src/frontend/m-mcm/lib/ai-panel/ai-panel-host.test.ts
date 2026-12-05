@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screenOpsStore, type ScreenGridHandle } from "@dk-oasis/shared/screen-ops";
+import { screenMessages, screenOpsStore, type ScreenAction, type ScreenGridHandle } from "@dk-oasis/shared/screen-ops";
 
 const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn(), access: { ready: true, read: true, readIt: false, userId: "u" }, index: vi.fn(), find: vi.fn(), card: vi.fn(), section: vi.fn(), prepare: vi.fn(), setThinking: vi.fn() }));
 vi.mock("./api", () => ({ requestStep: h.step }));
@@ -187,6 +187,23 @@ describe("AiPanelHost", () => {
     expect(el.querySelector('[data-testid="chat-undo"]')).toBeNull();
   });
 
+  it("pressed_in_changes: 확인받고 누른 단추는 「바꾼 내용」 에 「되돌릴 수 없음」 으로 남고 되돌리기 단추가 없다", async () => {
+    const run = vi.fn(() => void screenMessages.note({ type: "success", text: "저장했습니다" }));
+    const save: ScreenAction = { id: "save", label: "저장", place: "", kind: "confirm", startsNew: false, disabled: false, el: () => null, run };
+    undo.push(screenOpsStore.registerAction("t1", "page", { list: () => [save] }));
+    h.sandbox.mockImplementation(async (_c: string, o: { call: (n: string, a: unknown[]) => Promise<unknown> }) => ({ ok: true, value: await o.call("press", ["저장"]) }));
+    h.step.mockResolvedValueOnce(tool("run_code", { code: "x" })).mockResolvedValueOnce(text("저장했습니다"));
+    await ask("저장해");
+    await until(() => el.querySelector('[data-testid="chat-confirm"]'));
+    const yes = [...el.querySelectorAll('[data-testid="chat-confirm"] button')].at(-1) as HTMLElement;
+    await act(async () => yes.click());
+    await idle();
+    expect(run).toHaveBeenCalledTimes(1);
+    const card = el.querySelector('[data-testid="chat-changes"]');
+    expect(card?.textContent).toMatch(/AI가 \[저장\]을 눌렀습니다 — 사용자 확인 \d\d:\d\d · 되돌릴 수 없음/);
+    expect(el.querySelector('[data-testid="chat-undo"]')).toBeNull();
+  });
+
   it("모달이 떠 있으면 값을 넣지 않고, 20칸 넘는 확인을 눌러도 채팅창의 확인 막대에는 걸리지 않는다", async () => {
     const ids = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [String(i), ""]));
     const rows = grid("t1", ids);
@@ -216,6 +233,28 @@ describe("AiPanelHost", () => {
     await idle();
     expect(rows["1"]).toBe("");
     expect(lastTool().content).toContain("대화 상자");
+    modal.remove();
+    rects.mockRestore();
+  });
+
+  it("질문 첫머리 화면 설명 — 모달이 떠 있으면 뒤 화면 목록 칸을 editable 로 싣지 않는다(13f-C)", async () => {
+    grid("t1", { "1": "a" });
+    const rects = vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const columnsOf = () => {
+      const asked = h.step.mock.calls.at(-1)?.[0].messages.at(-1) as { text: string };
+      return asked.text;
+    };
+    h.step.mockResolvedValueOnce(text("답"));
+    await ask("질문");
+    await idle();
+    expect(columnsOf()).toContain('"editable":true');
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    document.body.append(modal);
+    h.step.mockResolvedValueOnce(text("답"));
+    await ask("또");
+    await idle();
+    expect(columnsOf()).not.toContain('"editable":true');
     modal.remove();
     rects.mockRestore();
   });
@@ -254,6 +293,54 @@ describe("AiPanelHost", () => {
     await wait(50);
     expect(h.step).toHaveBeenCalledTimes(2);
     expect(el.textContent).toContain("질문했던 화면이 닫혔습니다");
+  });
+
+  it("fresh_screen_after_new_form: 코드로 새 폼을 열면 다음 걸음이 그 폼의 필수 칸을 본다(13f A2, #1·#10·#39)", async () => {
+    // 잠긴 폼 — 새로 쓰기 전에는 칸이 잠겨 필수로 나오지 않는다(Z4).
+    let open = false;
+    let version = 1;
+    const form: ScreenGridHandle = {
+      gridId: "detail",
+      title: () => "상세",
+      rowKey: "id",
+      columns: () => [
+        { key: "이름", label: "이름", editable: open, required: true },
+        { key: "비고", label: "비고", editable: open },
+      ],
+      rows: () => ({ rows: [], hidden: 0 }),
+      rowCount: () => 0,
+      loading: () => false,
+      version: () => version,
+      editedCount: () => 0,
+      acceptsValues: () => open,
+      checkCell: () => ({ ok: false, reason: "잠김" }),
+      setCell: () => false,
+      getCell: () => "",
+      form: {
+        recordKey: () => (open ? "신규" : null),
+        canNew: () => true,
+        startNew: () => {
+          open = true;
+          version += 1;
+        },
+        dialog: () => false,
+        fieldType: () => "text",
+      },
+    };
+    undo.push(screenOpsStore.registerGrid("t1", "form", form));
+    h.sandbox.mockImplementation(async (_c: string, o: { call: (n: string, a: unknown[]) => Promise<unknown> }) => ({ ok: true, value: await o.call("newForm", ["detail"]) }));
+    h.step.mockResolvedValueOnce(tool("run_code", { code: "x" })).mockResolvedValueOnce(text("열었습니다"));
+    await ask("새로 써 줘");
+    await idle();
+    // 질문 첫머리의 화면 설명에는 필수가 없다(폼이 잠김).
+    const first = h.step.mock.calls[0][0].messages.at(-1) as { text: string };
+    expect(first.text).not.toContain('"required":true');
+    // 새 폼을 연 코드의 결과 끝에 새 화면 설명이 붙는다 — 필수 칸이 보인다.
+    const result = lastTool().content;
+    expect(result).toContain("\n\n[화면 설명]\n");
+    const screen = JSON.parse(result.split("\n\n[화면 설명]\n")[1]) as { forms: { gridId: string; key: string; fields: { key: string; required?: boolean }[] }[] };
+    expect(screen.forms[0]).toMatchObject({ gridId: "detail", key: "신규" });
+    expect(screen.forms[0].fields.filter((f) => f.required).map((f) => f.key)).toEqual(["이름"]);
   });
 
   it("화면 설명이 실패해도 잠기지 않는다", async () => {

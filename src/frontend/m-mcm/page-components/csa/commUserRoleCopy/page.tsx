@@ -74,12 +74,12 @@ import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { searchUserList as apiSearchUserList, search as apiSearch, save as apiSave } from "./api";
 import { runEntrySearch } from "./entry";
+import { savePayload, targetRows, targetTitle, type TargetRow } from "./shuttle";
 import { bizErrorText } from "@/lib/utils/biz-error";
 import type {
   CommUserRoleCopyCopyRoleGrpRow,
   CommUserRoleCopyCopyUserRow,
   CommUserRoleCopyUserFromRow,
-  CommUserRoleCopyUserToRow,
 } from "./types";
 
 /** 합성 rowKey — AgDataGrid 의 rowKey 는 단일 컬럼만 지원 + 동일 USER_ID 충돌 방지. */
@@ -145,7 +145,8 @@ export default function CommUserRoleCopyPage() {
   // 4 dataset
   const [copyUser, setCopyUser] = useCarryState<CommUserRoleCopyCopyUserRow[]>("copyUser", [], { bulky: true });
   const [copyRolegrp, setCopyRolegrp] = useCarryState<CommUserRoleCopyCopyRoleGrpRow[]>("copyRolegrp", [], { bulky: true });
-  const [userTo, setUserTo] = useCarryState<(CommUserRoleCopyUserToRow & RowWithKey)[]>("userTo", [], { bulky: true });
+  // 셔틀로 넣은 대상자는 추가 행(inserted) — AI 도우미 확인 카드가 [저장] 앞에서 이름으로 싣는다(shuttle.ts).
+  const [userTo, setUserTo] = useCarryState<TargetRow[]>("userTo", [], { bulky: true });
   const [userFrom, setUserFrom] = useCarryState<(CommUserRoleCopyUserFromRow & RowWithKey)[]>("userFrom", [], { bulky: true });
   const restored = useCarryRestored();
 
@@ -278,21 +279,7 @@ export default function CommUserRoleCopyPage() {
       setError("이미 권한 생성 대상에 추가된 사용자입니다.");
       return;
     }
-    setUserTo((prev) => [
-      ...prev,
-      ...toMove.map((r, i) =>
-        withRowId<CommUserRoleCopyUserToRow & { __rowId?: string }>(
-          {
-            USER_ID: r.USER_ID,
-            USER_EMP_NO: r.USER_EMP_NO,
-            USER_NM: r.USER_NM,
-            DEPT_NM: r.DEPT_NM,
-          },
-          "ut",
-          prev.length + i,
-        ),
-      ),
-    ]);
+    setUserTo((prev) => targetRows(prev, toMove));
     // userFrom 에서 이동된 행 제거
     const movedIds = new Set(toMove.map((r) => r.USER_ID));
     setUserFrom((prev) => prev.filter((r) => !movedIds.has(r.USER_ID)));
@@ -357,13 +344,8 @@ export default function CommUserRoleCopyPage() {
     setError(null);
     try {
       const pUserIdCopy = String(copyUser[0]?.USER_ID ?? "");
-      // userTo 전송 시 내부 keys 제거 — 서버는 USER_ID 만 사용
-      const userToPayload = userTo.map((r) => ({
-        USER_ID: r.USER_ID,
-        USER_EMP_NO: r.USER_EMP_NO,
-        USER_NM: r.USER_NM,
-        DEPT_NM: r.DEPT_NM,
-      })) as unknown as CommUserRoleCopyUserToRow[];
+      // userTo 전송 시 내부 keys·행 상태 제거 — 서버는 USER_ID 만 사용
+      const userToPayload = savePayload(userTo);
       // 2026-06-04 사용자 명시 — infReqNo / description 빈 문자열 고정 (BE 가 null/blank 처리).
       const res = await apiSave(
         {
@@ -422,7 +404,7 @@ export default function CommUserRoleCopyPage() {
   return (
     <PageLayout
       title="사용자 권한 일괄 등록"
-      breadcrumb="공통관리 > 시스템관리 > 사용자 권한 일괄 등록"
+      breadcrumb="공통관리 > 권한관리 > 사용자 권한 일괄 등록"
       objId="commUserRoleCopy"
       // 2026-06-02 iter — AsIs xfdl:268 commonTopButton ["btn_search"]["btn_save"] + basic ["btn_close"] 정합.
       // - 권한 기반 활성화는 PageLayout 의 objId+action RBAC 가 결정.
@@ -489,7 +471,8 @@ export default function CommUserRoleCopyPage() {
             정보처리의뢰서 영역 폐기 → 그리드를 위로 올림.
             우측 사용자 List 그리드와 같은 row 시작 + 같은 row 끝 = 높이 정렬 (ContentPanel flex 기본). */}
         <ContentPanel width={380}>
-          <GridPanel title="권한 복사 받을 대상자" count={userTo.length}>
+          {/* 제목에 source 사용자를 붙인다 — 누구의 권한을 받는지 화면과 AI 확인 카드에 함께 보인다. */}
+          <GridPanel title={targetTitle(copyUser)} count={userTo.length}>
             {/* 2026-06-04 fix (c) — 권한 복사 받을 대상자 그리드 체크박스 제거.
                 옮긴 사용자 전체 = 복사 대상이므로 선택 불필요 (사용자 명시).
                 selectable / multiSelect / onRowSelect 모두 제거 — selectable 기본값 false. */}
@@ -520,7 +503,8 @@ export default function CommUserRoleCopyPage() {
           <Button
             onClick={handleShuttleLeft}
             disabled={userFromSelectedKeys.length === 0}
-            ariaLabel="선택한 사용자를 권한 복사 받을 대상자로 이동 (B-003 셔틀 좌)"
+            ariaLabel="선택 사용자를 대상자로 넣기"
+            aiPress="direct"
             style={{ minWidth: 0 }}
           >
             ◀
@@ -528,7 +512,7 @@ export default function CommUserRoleCopyPage() {
           <Button
             onClick={handleShuttleRight}
             disabled={userTo.length === 0}
-            ariaLabel="권한 복사 받을 대상자 전체를 대상 List 로 복귀 (B-004 셔틀 우)"
+            ariaLabel="대상자 모두 목록으로 되돌리기"
             style={{ minWidth: 0 }}
           >
             ▶

@@ -12,6 +12,8 @@ import { useEffect, useState } from "react";
 import { Button, Checkbox } from "@dk-oasis/shared/form";
 import { Modal } from "@dk-oasis/shared/modal";
 
+import { useConfirmCard } from "@/hooks/use-confirm-card";
+
 import type { WarningLine } from "./checks";
 
 export interface ConfirmModalProps {
@@ -42,6 +44,8 @@ export function ConfirmModal({
   }, [open]);
 
   const hasWarnings = warnings.length > 0;
+  // [확인] 확인 카드에 확정 대상(버전 포함)과 적용 시작 일시를 싣는다 — 제목을 창 제목과 같게 둔다.
+  useConfirmCard("버전 확정", open, target, applyFrom);
 
   return (
     <Modal

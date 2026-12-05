@@ -1,10 +1,14 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ce92d520622c60f810468eed6bcc96fd4f808244dea2d1a577e22c2b3523aa31 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f616954137949198489e06587e3331e1b934737f0f40b9a75e6a22536cf10f60 -->
 # 사용자 관리 (mcm:csa/commUserMng)
 하는 일: 사용자 계정을 만들고 상태, 비밀번호, 역할그룹을 관리합니다
 아닌 때: 기간을 정해 역할 그룹 주기, 적용 전에 영향 보기 → 권한 작업대(commPermBench) / 그룹에 든 역할 바꾸기 → 역할 그룹 관리(commRoleGrpMng) / 부서별 기본 역할 그룹 → 팀 기본 권한(commTeamStdMng)
+목록·입력: 사용자 목록 · 보유 역할그룹 · 추가 가능 역할그룹 · ERP 인사 연동
+단추: 조회 · 저장(확인) · 외 15개
+작업 순서: 다른 사용자를 본떠 새 사용자 만들기 · 신입 계정 만들기 · 퇴직 처리와 인계
 절:
 - 한눈에 보기 → commUserMng#한눈에-보기
 - 화면 구성 → commUserMng#화면-구성
+- 작업 순서 → commUserMng#작업-순서
 - 사용자 찾기 → commUserMng#사용자-찾기
 - 새 사용자 만들기 → commUserMng#새-사용자-만들기
 - 사용자 정보 고치기 → commUserMng#사용자-정보-고치기
@@ -19,5 +23,3 @@
 - 퇴직한 계정 다시 만들기 → commUserMng#퇴직한-계정-다시-만들기
 - ERP 인사 정보 처리하기 → commUserMng#erp-인사-정보-처리하기
 - 자주 나는 문제 → commUserMng#자주-나는-문제
-다음 화면: 권한 작업대(commPermBench), 역할 그룹 관리(commRoleGrpMng), 팀 기본 권한(commTeamStdMng)
-낱말: 기한 밖 = 유효 기간이 아닌 계정 / 수동 관리 = 관리자가 직접 처리하는 계정 / 미변경 = 임시 비밀번호를 아직 바꾸지 않은 상태

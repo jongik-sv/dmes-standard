@@ -12,12 +12,13 @@ import { canDoButton, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
 import { SCREEN_ID } from "./api";
 import { HrTab } from "./HrTab";
 import { MemberTab } from "./MemberTab";
-import { candidateGroups, teamMemberCount } from "./model";
+import { candidateGroups, changeCardLines, teamMemberCount } from "./model";
 import { SaveModal } from "./SaveModal";
 import { StdPanel } from "./StdPanel";
 import { TEAM_STD_CSS, TEAM_STD_STYLE_HREF } from "./styles";
 import { TeamList } from "./TeamList";
 import { TeamSearchBar, type TeamSearchBarHandle } from "./TeamSearchBar";
+import { useChangeCard } from "./useChangeCard";
 import type { TeamSummaryRow } from "./types";
 import { EMPTY_FILTERS, openUserScreen, useTeamStd, type BottomTab, type TeamFilters } from "./useTeamStd";
 import { localDate } from "../commPermBench/draft";
@@ -47,6 +48,9 @@ export default function CommTeamStdMngPage() {
     [members, groups, change],
   );
   const fillCandidates = useCallback(() => candidates.forEach((c) => add(c.groupId)), [candidates, add]);
+  // AI 가 [저장] 을 누르기 전 확인 카드에 바뀌는 그룹과 전원 적용 안내를 싣는다.
+  const cardLines = useMemo(() => changeCardLines(st.pendingItems), [st.pendingItems]);
+  useChangeCard("teamStdChange", "저장 안 한 팀 표준 변경", cardLines);
 
   const reset = () => {
     searchBar.current?.set(EMPTY_FILTERS);
@@ -71,13 +75,13 @@ export default function CommTeamStdMngPage() {
   return (
     <PageLayout
       title="팀 기본 권한"
-      breadcrumb="공통관리 > 시스템관리 > 팀 기본 권한"
+      breadcrumb="공통관리 > 권한관리 > 팀 기본 권한"
       screenId={SCREEN_ID}
       objId={SCREEN_ID}
       buttons={[
         { id: "btn_search", label: "조회", onClick: () => void search(currentFilters()), type: "primary", action: "searchTeams", emitSearch: true, disabled: busy },
         { id: "btn_reset", label: "초기화", onClick: reset, action: "searchTeams", disabled: busy },
-        { id: "btn_save", label: "저장", onClick: () => void st.openSave(), type: "save", action: "saveTeamStd", disabled: busy },
+        { id: "btn_save", label: "저장", onClick: () => void st.openSave(), type: "save", action: "saveTeamStd", disabled: busy, aiPress: "direct" },
       ]}
     >
       <style href={TEAM_STD_STYLE_HREF} precedence="default">
@@ -90,7 +94,7 @@ export default function CommTeamStdMngPage() {
         {st.summary && <SummaryText s={st.summary} />}
         <span className="tsm-strip__sp" />
         {st.pending.size > 0 && <span className="tsm-loss">저장 안 한 변경: 팀 {st.pending.size}곳</span>}
-        <Button onClick={st.showHr}>인사 발령 반영 내역</Button>
+        <Button aiPress="direct" onClick={st.showHr}>인사 발령 반영 내역</Button>
         <Button onClick={onlyTodo} disabled={busy}>할 일 있는 팀만</Button>
       </div>
 

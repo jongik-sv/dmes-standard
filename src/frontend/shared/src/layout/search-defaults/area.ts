@@ -72,10 +72,14 @@ export interface SearchDefaultsFieldInfo {
   pair?: { role: "from" | "to"; partnerKey: string | null };
   /** 기준 칸 키(scope 접두 없음) — 그 칸 값이 바뀌면 이 칸을 비우고 기본값으로 다시 채운다. */
   dependsOn?: string;
-  /** 화면이 children 으로 직접 그린 칸인가 — 밖(화면 조작)에서 값을 넣지 않는다. */
+  /** 화면이 children 으로 직접 그린 칸인가. 화면 조작은 읽기 전용 칸(찾기 팝업 등)에 값을 넣지 않는다. */
   custom?: boolean;
+  /** 칸을 그린 요소(`.search-field`). 직접 그린 칸에 글로 넣을 수 있는지 볼 때 쓴다. */
+  root?: () => HTMLElement | null;
   /** 입력을 막은 칸인가. */
   disabled?: boolean;
+  /** ScreenFillOff 안의 칸 — 화면 조작(AI 도우미)에 올리지 않는다. 조회 기본값은 그대로 쓴다. */
+  fillOff?: boolean;
 }
 
 /** SearchField 가 등록하는 칸 하나. info·getValue·setValue 는 렌더마다 최신으로 바뀐다. */

@@ -130,7 +130,7 @@ export const TopBar = memo(function TopBar(p: TopBarProps) {
             </Button>
           )}
           {p.canReg && (
-            <Button size="sm" data-testid="erd-reg-open" title="새 모델 등록" onClick={p.onOpenRegister}>
+            <Button aiPress="direct" size="sm" data-testid="erd-reg-open" title="새 모델 등록" onClick={p.onOpenRegister}>
               + 모델
             </Button>
           )}
@@ -181,7 +181,7 @@ export const TopBar = memo(function TopBar(p: TopBarProps) {
           <span className="erd-chip__text" data-testid="erd-legend-open">범례</span>
         </DetailPopover>
         {p.onTour && (
-          <Button size="sm" data-testid="erd-tour-open" title="처음 둘러보기 다시 보기" onClick={p.onTour}>
+          <Button aiPress="direct" size="sm" data-testid="erd-tour-open" title="처음 둘러보기 다시 보기" onClick={p.onTour}>
             둘러보기
           </Button>
         )}

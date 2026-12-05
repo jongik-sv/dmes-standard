@@ -77,7 +77,8 @@ PageButton
 | action | `StandardActionCode \| (string & {})` | 없음 | RBAC 액션 코드(소문자). |
 | objId | `string` | 페이지 objId | 이 버튼만 다른 보안객체로 판정할 때. |
 | emitSearch | `boolean` | `action === "search"` | 클릭 시 최근 검색값 저장 이벤트를 낼지 여부. |
-| startsNew | `boolean` | 이름으로 판정 | AI 도우미가 누를 수 있는 새로 쓰기 단추인가. 누르면 바로 저장되는 단추는 `false`([screen-ops](screen-ops.md)). |
+| startsNew | `boolean` | 이름으로 판정 | AI 도우미가 누를 수 있는 새로 쓰기 단추인가. 누르면 바로 저장되는 단추는 `false`([screen-ops](screen-ops.md)). `false` 면 `aiPress` 가 없을 때 확인 뒤 누른다. |
+| aiPress | `"direct" \| "confirm" \| "never"` | 이름·`action` 으로 판정 | AI 도우미가 누르는 방식. `never` 면 AI 목록에서 뺀다(예: 전체 배치 실행). [Button](button.md) §AI 도우미 등록. |
 | resetsSearch | `boolean` | `id === "btn_reset"` | 조회 조건 초기화 버튼인가. true 면 onClick 직후 조회 기본값 초기화 이벤트를 내어 SearchArea 가 사용자 기본값을 다시 넣는다(「마지막 조회값」 칸 제외). onClick 은 조건을 동기로 비워야 한다. 확인 창 뒤처럼 비동기로 비우는 화면은 false 로 두고, 비운 뒤 직접 `emitSearchReset(pageId)` 를 부른다. |
 
 StandardActionCode: `search` `save` `delete` `export` `import` `print` `approve` `reject` `confirm` `cancel` `copy`. 이 타입은 `layout` 서브패스로 재노출되지 않으므로 코드는 문자열 리터럴로 쓴다.
@@ -88,6 +89,7 @@ StandardActionCode: `search` `save` `delete` `export` `import` `print` `approve`
 - 권한이 없어 꺼진 버튼에는 "권한이 없습니다" 툴팁이 붙는다.
 - F8: `type: "primary"` 이면서 비활성이 아닌 첫 버튼을 누른다. 모달이 열려 있거나 화면이 숨겨져 있으면 동작하지 않는다.
 - `action: "search"` 버튼은 클릭과 F8 모두 최근 검색값 저장 이벤트를 먼저 낸다. 액션 코드가 `searchMtrl` 처럼 다르면 `emitSearch: true` 를 명시한다.
+- AI 도우미: 머리에 그린 단추(`close` 제외)를 모두 [화면 조작 등록소](screen-ops.md)에 올린다. 이름·막힘·종류(`aiPress` → 새로 쓰기 → `action: "search"` → 이름)를 함께 올린다. 권한이 없어 꺼진 단추는 「막힘」이라 AI 도 누르지 못한다.
 
 ## 표준값: 모든 화면 동일
 

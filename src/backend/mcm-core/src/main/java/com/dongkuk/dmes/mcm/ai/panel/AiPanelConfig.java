@@ -53,7 +53,7 @@ public class AiPanelConfig {
             return null;
         }
         return new OpenAiCompatibleLlmClient(builder, new OpenAiCompatibleLlmClient.Settings(
-                props.getBaseUrl(), props.getModel(), props.getApiKey(), maxTokens));
+                props.getBaseUrl(), props.getModel(), props.getApiKey(), maxTokens, props.getThinkingStyle()));
     }
 
     private static int positive(int value, int fallback) {

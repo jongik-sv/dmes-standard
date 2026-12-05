@@ -42,8 +42,10 @@ export interface AiPanelInfo {
 export interface ToolOutcome {
   content: string;
   error: boolean;
-  /** 뒤에 붙일 새 화면 설명(JSON). 대상 화면이 바뀌었을 때만. */
+  /** 뒤에 붙일 새 화면 설명(JSON). 대상 화면이 바뀌었거나 폼·행을 열고 단추를 누르는 등 화면 모양을 바꿨을 때만. */
   screen?: string | null;
+  /** 화면에 한 일 한 줄(「[저장] 누름 · 조회 3건」). 상한에 걸렸을 때 사용자에게 알린다. 한 일이 없으면 없다. */
+  done?: string;
 }
 
 /** 질문 하나의 기록 — 다음 질문에 함께 보낸다. */
@@ -58,8 +60,8 @@ export interface TurnRecord {
 
 /** 서버 AiPanelPrompt.SCREEN_MARKER 와 같아야 한다 — 글자 수 검사가 이 표시 앞까지만 센다. */
 export const SCREEN_MARKER = "\n\n[화면 설명]\n";
-/** 질문 하나의 AI 호출 상한(서버도 같은 값을 본다). */
-export const MAX_STEPS = 8;
+/** 질문 하나의 AI 호출 상한(서버 AiPanelService.MAX_CALLS_PER_TURN 과 같아야 한다). */
+export const MAX_STEPS = 16;
 /** 질문 글자 수(서버도 같은 값을 본다). */
 export const QUESTION_MAX = 2_000;
 /** AI 에 돌려주는 도구 결과 글자 수. */

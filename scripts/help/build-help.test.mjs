@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { buildHelp } from './build-help.mjs';
+import { kindOf } from './lib/button-scan.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./build-help.mjs', import.meta.url));
 const FE = 'src/frontend';
@@ -223,4 +224,163 @@ test('legacy-long.json 은 없을 때만 만든다', (t) => {
 
 test('명령줄: 모르는 옵션은 2', () => {
   assert.throws(() => execFileSync(process.execPath, [SCRIPT, '--nope'], { stdio: 'pipe' }), (e) => e.status === 2);
+});
+
+const BUTTON_PAGE = [
+  'import { Button } from "x";',
+  'const NEW_LABEL = "***";',
+  'export default function P() {',
+  '  const buttons = [',
+  '    { id: "s", label: "조회", onClick: a, action: "search" },',
+  '    { id: "n", label: "신규", onClick: b },',
+  '    { id: "v", label: "저장", onClick: c, action: "save" },',
+  '    { id: "x", label: "배치 실행", onClick: d, aiPress: "never" },',
+  '    { value: "A", label: "옵션 글자" },',
+  '  ];',
+  '  return <Button onClick={() => go()}>열기</Button>;',
+  '}',
+].join('\n');
+
+test('card_has_button_line: 단추 줄이 「절:」 앞에 선다', (t) => {
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: BUTTON_PAGE });
+  buildHelp({ root });
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n');
+  const at = card.indexOf('절:');
+  assert.equal(card[at - 1], '단추: 조회 · 신규 · 저장(확인) · 열기(확인)');
+  assert.ok(!card.join('\n').includes('배치 실행') && !card.join('\n').includes('옵션 글자'));
+});
+
+test('button_line_kept_when_long: 카드가 넘쳐도 단추 줄은 남고 낱말·다음 화면이 먼저 빠진다', (t) => {
+  const root = repo(t, {
+    [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: BUTTON_PAGE,
+    'help/screen/mdm/ruleEdit/user.md': userMd({ 낱말: `{무관: "${'뜻'.repeat(300)}"}` }, `# 룰\n\n## 쓰는 법\n\n${Array.from({ length: 20 }, (_, i) => `## 제목 번호 ${i}\n\n글\n`).join('\n')}`),
+  });
+  const r = buildHelp({ root });
+  const text = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.match(text, /\n단추: 조회 · 신규 · 저장\(확인\) · 열기\(확인\)\n/);
+  assert.ok(!text.includes('낱말:'));
+  assert.ok(r.warns.some((w) => w.includes('낱말')));
+});
+
+test('<Button>{상수} 글</Button> 은 상수를 풀어 쓴다', (t) => {
+  const page = 'const PH = "***";\nexport default function P() { return <Button size="mini">{PH} 용어 등록</Button>; }\n';
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  buildHelp({ root });
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: \*\*\* 용어 등록\(확인\)\n/);
+});
+
+test('단추가 너무 많으면 낱말·다음 화면 다음에 뒤에서부터 뺀다', (t) => {
+  const page = `export default function P() { return <>${Array.from({ length: 60 }, (_, i) => `<Button>단추 이름 ${i}</Button>`).join('')}</>; }\n`;
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  const text = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.match(text, /\n단추: 단추 이름 0\(확인\) · 단추 이름 1\(확인\)[^\n]* · 외 \d+개\n/);
+  assert.ok(r.warns.some((w) => /단추 \d+개/.test(w)));
+});
+
+const PLACE_PAGE = [
+  'export default function P() {',
+  '  return (',
+  '    <>',
+  '      <GridPanel',
+  '        title="사용자 목록"',
+  '        right={<Badge title={err} />}',
+  '      />',
+  '      <GridPanel title="보유 역할그룹" onX={() => a > b} />',
+  '      <GridPanel title={dyn} />',
+  '      <GridPanel title="사용자 목록" />',
+  '      <Modal opened title="사용자 상세"><ModalBody title="안 센다" /></Modal>',
+  '    </>',
+  '  );',
+  '}',
+].join('\n');
+
+test('card_has_place_line: 목록·입력 줄이 단추 줄 앞에 선다(글자 title 만, 중복 없이)', (t) => {
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: `${BUTTON_PAGE}\n${PLACE_PAGE}` });
+  buildHelp({ root });
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n');
+  const at = card.indexOf('절:');
+  assert.equal(card[at - 2], '목록·입력: 사용자 목록 · 보유 역할그룹 · 사용자 상세');
+  assert.match(card[at - 1], /^단추: /);
+});
+
+test('place_line_kept_before_buttons: 넘치면 단추가 먼저 빠지고 목록·입력 줄은 남는다', (t) => {
+  const buttons = Array.from({ length: 60 }, (_, i) => `<Button>단추 이름 ${i}</Button>`).join('');
+  const page = `export default function P() { return <>${buttons}<GridPanel title="사용자 목록" /><GridPanel title="보유 역할그룹" /></>; }\n`;
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  const r = buildHelp({ root });
+  const text = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.match(text, /\n목록·입력: 사용자 목록 · 보유 역할그룹\n/);
+  assert.match(text, /\n단추: [^\n]* · 외 \d+개\n/);
+  assert.ok(!r.warns.some((w) => w.includes('목록·입력')));
+});
+
+test('place_line_trimmed_last: 목록 이름이 너무 많으면 뒤에서부터 「외 N개」', (t) => {
+  const grids = Array.from({ length: 150 }, (_, i) => `<GridPanel title="목록 이름 ${i}" />`).join('');
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: `export default function P() { return <>${grids}</>; }\n` });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n목록·입력: 목록 이름 0 · [^\n]* · 외 \d+개\n/);
+  assert.ok(r.warns.some((w) => /목록·입력 \d+개/.test(w)));
+});
+
+const FLOW_BODY = (filler) =>
+  `# 룰\n\n## 쓰는 법\n\n글\n\n## 작업 순서\n\n### 다른 룰을 본떠 만들기\n\n1. 고릅니다.\n\n### 조건 바꾸기\n\n1. 바꿉니다.\n\n## 자주 나는 문제\n\n글\n${filler}`;
+
+test('flow_line_when_subtitles_hidden: 카드가 길어 ### 제목이 빠지면 「작업 순서:」 줄로 남긴다', (t) => {
+  const filler = Array.from({ length: 12 }, (_, i) => `\n## 꽤 긴 절 제목 번호 ${i}\n\n글\n\n### 아래 제목 ${i}\n\n글\n`).join('');
+  const root = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({}, FLOW_BODY(filler)) });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n');
+  const at = card.indexOf('절:');
+  assert.equal(card[at - 1], '작업 순서: 다른 룰을 본떠 만들기 · 조건 바꾸기');
+  assert.ok(card.includes('- 작업 순서 → ruleEdit#작업-순서'));
+  assert.ok(!card.some((l) => l.startsWith('- 조건 바꾸기')));
+});
+
+test('flow_line_absent_when_subtitles_shown: ### 제목이 절 목록에 보이면 따로 적지 않는다', (t) => {
+  const root = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({}, FLOW_BODY('')) });
+  buildHelp({ root });
+  const card = read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n');
+  assert.ok(!card.some((l) => l.startsWith('작업 순서:')));
+  assert.ok(card.includes('- 조건 바꾸기 → ruleEdit#조건-바꾸기'));
+});
+
+test('flow_line_kept_over_words: 넘치면 낱말이 먼저 빠지고 「작업 순서:」 줄은 남는다', (t) => {
+  const filler = Array.from({ length: 16 }, (_, i) => `\n## 꽤 긴 절 제목 번호 ${i}\n\n글\n`).join('');
+  const root = repo(t, { 'help/screen/mdm/ruleEdit/user.md': userMd({ 낱말: `{무관: "${'뜻'.repeat(300)}"}` }, FLOW_BODY(filler)) });
+  const r = buildHelp({ root });
+  const text = read(root, 'screen/mdm/ruleEdit/ai.gen.md');
+  assert.ok(!text.includes('낱말:'));
+  assert.match(text, /\n작업 순서: 다른 룰을 본떠 만들기 · 조건 바꾸기\n/);
+  assert.ok(r.warns.some((w) => w.includes('낱말')));
+});
+
+test('body_button_kind_matches_ts: 같은 표(fixtures/button-kind.json)를 TS 시험과 나눠 쓴다', () => {
+  const table = JSON.parse(fs.readFileSync(new URL('./fixtures/button-kind.json', import.meta.url), 'utf8'));
+  const words = JSON.parse(fs.readFileSync(new URL('../../src/frontend/shared/src/screen-ops/button-words.json', import.meta.url), 'utf8'));
+  assert.ok(table.length > 20);
+  for (const { label, opts, kind } of table) assert.equal(kindOf(label, opts, words), kind, `${label} ${JSON.stringify(opts)}`);
+});
+
+test('symbol_button_named_by_aria: 기호뿐인 단추는 ariaLabel·aria-label·title 로 부르고, 이름이 없으면 뺀다', (t) => {
+  const page = 'export default function P() { const b = [{ label: "▲", onClick: a }, { label: "신규", onClick: a }]; return <><Button ariaLabel="선택 역할 넣기" onClick={x}>◀</Button><Button aria-label="선택 역할 빼기">▶</Button><Button title="목록 펼치기">›</Button><Button>×</Button></>; }\n';
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  buildHelp({ root });
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: 신규 · 선택 역할 넣기\(확인\) · 선택 역할 빼기\(확인\) · 목록 펼치기\(확인\)\n/);
+});
+
+test('본문 <Button> 은 읽기 이름만 바로, 나머지는 확인 — 머리 배열 단추는 기존 규칙', (t) => {
+  const page = 'export default function P() { const b = [{ label: "신규", onClick: a }]; return <><Button>조회</Button><Button>추가</Button><Button aiPress="direct">분해</Button></>; }\n';
+  const root = repo(t, { [`${FE}/m-mdm/pages/dme/ruleEdit/page.tsx`]: page });
+  buildHelp({ root });
+  assert.match(read(root, 'screen/mdm/ruleEdit/ai.gen.md'), /\n단추: 신규 · 조회 · 추가\(확인\) · 분해\n/);
+});
+
+test('notice_post_line_in_card: 공지사항 관리 카드에 「공지 올리기」 뜻 줄이 남는다(13d T, #19·#28)', () => {
+  const card = fs.readFileSync(new URL('../../help/screen/mcm/noticeMgmt/ai.gen.md', import.meta.url), 'utf8');
+  const words = card.split('\n').find((l) => l.startsWith('낱말: ')) ?? '';
+  assert.match(words, /공지 올리기 = [^/]*게시중[^/]*게시시작일 오늘[^/]*상단 고정/);
 });

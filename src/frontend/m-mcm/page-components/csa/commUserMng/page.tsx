@@ -1135,7 +1135,7 @@ export default function CommUserMngPage() {
   return (
     <PageLayout
       title="사용자 관리"
-      breadcrumb="공통관리 > 시스템관리 > 사용자 관리"
+      breadcrumb="공통관리 > 권한관리 > 사용자 관리"
       objId="commUserMng"
       // 2026-06-04 — 사용자 결정: 5 버튼 (조회/계정생성/수정/계정삭제/닫기) → 3 버튼 (조회/저장/닫기).
       // 계정생성 + 수정 + 계정삭제 → 단일 "저장" 1 개로 통합 + BE 가 rowStatus 별 분기 (inserted/updated/deleted).
@@ -1168,6 +1168,7 @@ export default function CommUserMngPage() {
           id: "btn_hrEvt",
           label: "ERP 인사 연동",
           onClick: () => setIsHrOpen(true),
+          aiPress: "direct", // 창만 연다 — 받은 인사 정보를 읽고, 다시 처리·계정 생성은 창 안 단추(확인 카드)가 한다
           type: "light" as const,
           disabled: isSaving,
           action: "searchHrEvt",
@@ -1291,6 +1292,8 @@ export default function CommUserMngPage() {
                 label: "역할삭제",
                 onClick: handleRoleDel,
                 disabled: isSaving,
+                // 처리 함수는 체크가 아니라 고른 보유 역할(selectedUrgKey)에 일한다 — AI 확인 카드가 그 행을 싣는다(13i).
+                aiTarget: "selected",
               },
               {
                 id: "btn_rolSave",

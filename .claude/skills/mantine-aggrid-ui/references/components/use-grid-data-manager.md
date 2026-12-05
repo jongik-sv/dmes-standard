@@ -90,7 +90,7 @@ export default function UnitMngPage() {
           <GridPanel
             title="단위 목록" count={grid.rows.length}
             showAddButton loading={isBusy}
-            buttons={[{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null }]}
+            buttons={[{ id: "btn_grid_delete", label: "행삭제", onClick: confirmDeleteRow, disabled: grid.selectedRowKey == null, aiTarget: "selected" }]}
             data={grid.rows} rowKey={ROW_KEY} columns={COLUMNS}
             selectedRowKey={grid.selectedRowKey}
             defaultRowValues={grid.defaultRowValues}

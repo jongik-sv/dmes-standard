@@ -15,7 +15,8 @@ import { fetchHelpCard, fetchHelpIndex, fetchHelpSection, findHelp, useHelpAcces
 import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-store";
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
-import { downloadChat, type ChatItemMeta } from "./chat-export";
+import { downloadChat, pressedLine, type ChatItemMeta } from "./chat-export";
+import { blockedReason } from "./dialog-block";
 import { newTurnState, runScreenCode } from "./code-runner";
 import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
@@ -34,7 +35,7 @@ const OPENS_MAX = 2;
 const SOURCES_MAX = 100;
 /** 화면에 남기는 대화 항목 수. */
 const ITEMS_MAX = 200;
-const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장은 직접 눌러 주세요.\n\n예: 11월 폐기소모만 조회해줘";
+const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장·삭제는 여기서 확인을 받고 누릅니다.\n\n예: 11월 폐기소모만 조회해줘";
 const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
@@ -55,12 +56,6 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function todayText(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/** 업무 화면 위에 확인 창 같은 모달이 떠 있으면 만지지 않는다 — 사람도 그때는 화면을 만질 수 없다. */
-function blockedReason(dialogs = 0): string | null {
-  const open = [...document.querySelectorAll('[aria-modal="true"]')].filter((el) => el.getClientRects().length > 0).length;
-  return open > dialogs ? "화면에 대화 상자가 열려 있어 조작할 수 없습니다. 사용자에게 닫아 달라고 안내하세요." : null;
 }
 
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);
@@ -86,6 +81,10 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const runRef = useRef<AbortController | null>(null);
   const historyRef = useRef<TurnRecord[]>([]);
   const undoRef = useRef(new Map<string, { tabId: string; changes: ScreenCellChange[] }>());
+  /** 이 대화에서 AI 가 넣은 칸 — 탭 id → `${gridId}|${행 키}|${column}`(폼은 그 건의 키). 확인 카드에 ● 로 보인다. */
+  const aiFilledRef = useRef(new Map<string, Set<string>>());
+  /** 이 대화에서 확인받고 누른 [저장](성공했거나 결과를 모름) — 탭 id → 단추 이름·자리. 바뀐 것 없이 다시 누르면 카드에 경고를 붙인다(13h H2 고침 1회). */
+  const savedRef = useRef(new Map<string, Set<string>>());
   const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
   /** 이 대화에서 실제로 읽은 도움말(최근 것이 앞). 지난 질문에서 읽은 것도 AI 에 함께 보내므로 대화 동안 둔다. */
@@ -138,7 +137,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const describe = (): string | null => {
     const t = tabOf(targetRef.current?.id);
     if (!t) return null;
-    const session = createScreenSession(() => screenOpsStore.get(t.id));
+    // 코드 실행과 같은 막힘 규칙 — 모달이 떠 있으면 뒤 화면 목록은 canFill false, 단추는 맨 위 창의 것만 싣는다(13f-C).
+    const session = createScreenSession(() => screenOpsStore.get(t.id), { blocked: blockedReason });
     const d = session.describe();
     return d ? screenText(d, t, todayText(), session.editedCount()) : null;
   };
@@ -289,6 +289,15 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           createSession: (getEntry) => createScreenSession(getEntry, { blocked: blockedReason }),
           getEntry: entry,
           targetId: () => targetRef.current?.id ?? "",
+          // 사람이 보고 있는 탭이어야 단추를 누른다.
+          isTargetActive: () => !!targetRef.current && targetRef.current.id === latest.current.activeTabId,
+          screenTitle: () => targetRef.current?.title ?? "",
+          // 폼을 열거나 단추를 누른 코드의 결과에 질문 첫머리와 같은 화면 설명을 다시 붙인다(13f A2).
+          describe,
+          aiFilled: aiFilledRef.current,
+          saved: savedRef.current,
+          // 누른 단추는 「바꾼 내용」 에 되돌릴 수 없는 줄로 남긴다(내려받기에도 들어간다).
+          onPressed: (label, at) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at), before: "", after: "", fixed: true }] }),
           open: (pageId, signal) => openPage(pageId, signal, opens),
           confirm: ask,
           signal: run.signal,
@@ -357,6 +366,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     runRef.current = null;
     historyRef.current = [];
     undoRef.current.clear();
+    aiFilledRef.current.clear();
+    savedRef.current.clear();
     readRef.current = [];
     sourcesRef.current.clear();
     metaRef.current.clear();
