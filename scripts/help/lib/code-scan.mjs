@@ -69,6 +69,11 @@ export function createScanner(root) {
     return null;
   }
   const registry = buildRegistry();
+  /** 화면마다의 자리(page.tsx 면 그 폴더, 파일 하나로 된 화면이면 그 파일). */
+  const screenHomes = [...new Set([...registry.values()].filter(Boolean).map((e) => (e.endsWith('/page.tsx') ? path.posix.dirname(e) : e)))];
+  /** 다른 화면의 소스이거나 만들어진 등록부(lib/generated)면 따라가지 않는다 — 그 화면의 서비스는 그 화면 것이다. */
+  const notFollowed = (file, home) =>
+    /\/lib\/generated\//.test(file) || screenHomes.some((h) => h !== home && !home.startsWith(`${h}/`) && (file === h || file.startsWith(`${h}/`)));
 
   // ── BPMN ──
   let services = null; // id → {path, module, beans[], actions[]}
@@ -185,7 +190,7 @@ export function createScanner(root) {
       if (rest) out.push({ spec: m[3], names: null, local: rest.split(/\s+/).pop() });
       else if (names.length) out.push({ spec: m[3], names: names.map((n) => n[0]), locals: names.map((n) => n[1] ?? n[0]) });
     }
-    for (const m of text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) out.push({ spec: m[1], names: null, local: null });
+    // 동적 import("…") 는 따라가지 않는다 — 화면 등록부처럼 모든 화면을 늦게 읽는 곳이라 남의 서비스까지 딸려 온다.
     return out;
   }
   function resolveImport(from, spec) {
@@ -223,7 +228,7 @@ export function createScanner(root) {
     if (!entry.endsWith('/page.tsx')) return [entry];
     return walk(path.posix.dirname(entry), (r) => /\.tsx?$/.test(r) && !r.endsWith('.d.ts') && !isTest(r)).sort(byCode);
   }
-  /** 화면 하나(한 번만 훑는다) → {folder, entry, shared:[밖의 소스], calls:[{module, service, actions}]} */
+  /** 화면 하나(한 번만 훑는다) → {folder, entry, shared:[밖의 소스], calls:[{module, service, actions, direct(화면 폴더가 바로 부름)}]} */
   const pages = new Map();
   function scanPage(key) {
     if (!pages.has(key)) pages.set(key, registry.get(key) ? scanEntry(key, registry.get(key)) : null);
@@ -231,6 +236,7 @@ export function createScanner(root) {
   }
   function scanEntry(key, entry) {
     const own = pageFiles(entry);
+    const home = entry.endsWith('/page.tsx') ? path.posix.dirname(entry) : entry;
     const inside = new Set(own);
     const folderConsts = new Map();
     const clash = new Set();
@@ -249,7 +255,7 @@ export function createScanner(root) {
     const follow = (from, whole, used) => {
       for (const im of importsOf(whole)) {
         const to = resolveImport(from, im.spec);
-        if (!to || inside.has(to)) continue;
+        if (!to || inside.has(to) || notFollowed(to, home)) continue;
         // 일부만 본 파일은 그 부분이 쓰는 이름만 따라간다.
         const names = im.names === null ? null : im.names.filter((_, i) => used === null || new RegExp(`(?<![\\w$])${im.locals[i].replaceAll('$', '\\$')}(?![\\w$])`).test(used));
         if (names !== null && names.length === 0) continue;
@@ -266,6 +272,7 @@ export function createScanner(root) {
       scanCalls(t, new Map([...folderConsts, ...constsOf(t)]), hits);
       follow(f, t, null);
     }
+    const direct = new Set(hits.keys()); // 화면 폴더의 소스가 바로 부르는 서비스
     const shared = new Set();
     while (todo.length) {
       const f = todo.pop();
@@ -279,7 +286,7 @@ export function createScanner(root) {
     }
     const leaf = key.split('/').pop();
     for (const k of hits.keys()) if (COMMON_SERVICES.has(k.split('/')[1]) && k.split('/')[1] !== leaf) hits.delete(k);
-    const calls = [...hits].map(([k, acts]) => ({ module: k.split('/')[0], service: k.split('/')[1], actions: uniq(acts) }));
+    const calls = [...hits].map(([k, acts]) => ({ module: k.split('/')[0], service: k.split('/')[1], actions: uniq(acts), direct: direct.has(k) }));
     calls.sort((a, b) => byCode(`${a.module}/${a.service}`, `${b.module}/${b.service}`));
     return { folder: path.posix.dirname(entry), entry, files: own, shared: [...shared].sort(byCode), calls };
   }

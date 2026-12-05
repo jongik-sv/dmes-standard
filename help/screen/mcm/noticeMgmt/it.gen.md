@@ -14,41 +14,16 @@
 
 ## BPMN
 
-- `src/backend/mcm/api/src/main/resources/services/csa/commRoleMng/commRoleMng.bpmn`
 - `src/backend/mcm/api/src/main/resources/services/lsh/noticeMgmt.bpmn`
 
 ## Java 서비스
 
-- `commPermBenchCleanService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermCleanBenchService.java`
-- `commPermBenchService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/CommPermBenchService.java`
-- `commPermBenchSimService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermSimBenchService.java`
-- `commRoleMngCleanService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/CommRoleMngCleanService.java`
-- `commRoleMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/CommRoleMngService.java`
 - `noticeMgmtService` — `src/backend/mcm/lib/src/main/java/com/dongkuk/dmes/mcm/notice/noticeMgmt/service/NoticeMgmtService.java`
 
 ## 테이블
 
-- `TB_MCM_DEPT_INFO`
 - `TB_MCM_NOTICE`
 - `TB_MCM_NOTICE_TARGET`
-- `TB_MCM_SEC_DEPT_ROLEGROUP`
-- `TB_MCM_SEC_HR_EVT`
-- `TB_MCM_SEC_MENU`
-- `TB_MCM_SEC_MENU_FLD`
-- `TB_MCM_SEC_OBJ`
-- `TB_MCM_SEC_PERM`
-- `TB_MCM_SEC_PERM_DRAFT`
-- `TB_MCM_SEC_PERM_HIS`
-- `TB_MCM_SEC_PERM_HIS_DTL`
-- `TB_MCM_SEC_ROLE`
-- `TB_MCM_SEC_ROLEGROUP`
-- `TB_MCM_SEC_ROLEGROUP_MAPPING`
-- `TB_MCM_SEC_ROLE_CLEAN`
-- `TB_MCM_SEC_ROLE_MAPPING`
-- `TB_MCM_SEC_ROLE_PERM`
-- `TB_MCM_SEC_USER`
-- `TB_MCM_SEC_USER_MAPPING`
-- `TB_MCM_SEC_USER_TEAM`
 
 ## 허용 동작
 

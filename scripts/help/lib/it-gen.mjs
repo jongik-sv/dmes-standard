@@ -12,7 +12,10 @@ export function renderItGen(folder, scan) {
   const page = pageId && scan.scanPage(pageId.slice(pageId.indexOf(':') + 1));
   if (!page) return null;
   const svcs = scan.bpmnServices();
-  const called = page.calls.filter((c) => svcs.has(c.service));
+  // BPMN·Java·테이블은 화면 자기 서비스만 싣는다: OBJECT_ID 와 같은 서비스, 그리고 화면 폴더가 바로 부르면서
+  // 다른 화면의 이름이 아닌 서비스. 함께 쓰는 소스로 닿은 서비스·다른 화면의 서비스는 OASIS 서비스 목록에만 남는다.
+  const screens = new Set([...scan.registry.keys()].map((k) => k.split('/').pop()));
+  const called = page.calls.filter((c) => svcs.has(c.service) && (c.service === folder.name || (c.direct && !screens.has(c.service))));
   const beans = new Map(); // 빈 이름 → 파일
   for (const c of called) for (const b of svcs.get(c.service).beans) beans.set(b, scan.beanFile(b));
   const beanRows = [...beans].sort((a, b) => (a[0] < b[0] ? -1 : 1));

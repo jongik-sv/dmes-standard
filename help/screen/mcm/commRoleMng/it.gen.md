@@ -6,25 +6,21 @@
 ## 화면 소스
 
 - `src/frontend/m-mcm/page-components/csa/commRoleMng`
-- `src/frontend/m-mcm/page-components/csa/commPermBench/api.ts` (함께 쓰는 소스)
 
 ## OASIS 서비스
 
-- `/api/mcm/oasis/commPermBench` — `apply`, `discardDraft`, `explain`, `impact`, `loadDraft`, `saveDraft`, `searchBench`, `searchHistory`, `searchHistoryDtl`, `searchMenuTree`, `searchMergePlan`, `searchObjRoles`, `searchRoleCompare`, `searchRolePerm`, `searchRoleSimilar`, `searchSplitPlan`, `searchUserTeams`
+- `/api/mcm/oasis/commPermBench` — 동작 이름을 찾지 못함
 - `/api/mcm/oasis/commRoleMng` — `applyRoleClean`, `lov`, `save`, `saveCmRoleMap`, `search`, `searchCmRoleMap`, `searchFolderObj`, `searchRoleGroups`
 
 ## BPMN
 
-- `src/backend/mcm/api/src/main/resources/services/csa/commPermBench/commPermBench.bpmn`
 - `src/backend/mcm/api/src/main/resources/services/csa/commRoleMng/commRoleMng.bpmn`
 
 ## Java 서비스
 
 - `commPermBenchCleanService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermCleanBenchService.java`
-- `commPermBenchObjRolesService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermObjRolesService.java`
 - `commPermBenchService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/CommPermBenchService.java`
 - `commPermBenchSimService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermSimBenchService.java`
-- `commPermBenchTeamService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermBench/service/PermBenchTeamService.java`
 - `commRoleMngCleanService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/CommRoleMngCleanService.java`
 - `commRoleMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/CommRoleMngService.java`
 

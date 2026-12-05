@@ -15,26 +15,19 @@
 
 ## BPMN
 
-- `src/backend/mdm/api/src/main/resources/services/dma/columnMng.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmb/headerMng.bpmn`
 
 ## Java 서비스
 
-- `columnMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/columnMng/service/ColumnMngService.java`
 - `headerMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmb/headerMng/service/HeaderMngService.java`
 
 ## 테이블
 
-- `TB_MDM_COLUMN`
-- `TB_MDM_COLUMN_SYSTEM`
-- `TB_MDM_DOMAIN`
 - `TB_MDM_EAI`
 - `TB_MDM_LAYOUT`
 - `TB_MDM_LAYOUT_HEADER`
 - `TB_MDM_LAYOUT_ITEM`
 - `TB_MDM_LAYOUT_VER`
-- `TB_MDM_SYSTEM`
-- `TB_MDM_TERM`
 
 ## 허용 동작
 

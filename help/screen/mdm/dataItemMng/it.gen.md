@@ -18,14 +18,12 @@
 ## BPMN
 
 - `src/backend/mdm/api/src/main/resources/services/dmd/dataCateEdit.bpmn`
-- `src/backend/mdm/api/src/main/resources/services/dmd/dataCsvUploadPop.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmd/dataHistory.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmd/dataItemMng.bpmn`
 
 ## Java 서비스
 
 - `dataCateEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataCateEdit/service/DataCateEditService.java`
-- `dataCsvUploadPopService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataCsvUploadPop/service/DataCsvUploadPopService.java`
 - `dataHistoryService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataHistory/service/DataHistoryService.java`
 - `dataItemMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataItemMng/service/DataItemMngService.java`
 
