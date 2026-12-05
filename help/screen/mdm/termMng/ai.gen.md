@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fef23e2f36df6274be227cf92d222e5ead71c6f43640db84eb9e70afd3b8576a -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=32e82d1fa6dd1328929b8d1ec664d4749378b8342e14d95be0ddbc16c8c1cc7a -->
 # 용어 관리 (mdm:dma/termMng)
 하는 일: 업무 용어의 정의, 영문명, 영문 약어, 동의어를 관리합니다
 아닌 때: 용어를 이어 컬럼 이름 만들기 → 컬럼 사전(columnMng) / 값의 타입, 길이, 검증식 정하기 → 도메인 관리(domainMng)
