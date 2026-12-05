@@ -36,6 +36,8 @@ export interface ScreenSearchHandle {
   menu?(): ScreenSearchMenu | null;
   /** 영역이 놓인 자리의 이름(단추 place 와 같은 규칙). 없으면 "". 조회 영역이 여럿일 때 `search(이름)` 으로 고른다. */
   place?(): string;
+  /** 화면(PageLayout) 제목. 이름표 없는 조회 영역이 화면에 하나뿐일 때 그 영역의 이름으로 쓴다. */
+  screenTitle?(): string;
   /** 사람에게 보이는가(숨은 탭 안의 영역은 아니다). 없으면 보이는 것으로 본다. */
   shown?(): boolean;
 }

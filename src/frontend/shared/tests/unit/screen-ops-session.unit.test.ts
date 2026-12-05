@@ -313,6 +313,34 @@ describe("조회 영역이 여럿 (13j J1)", () => {
     expect(s.resultRun).not.toHaveBeenCalled();
   });
 
+  it("이름표 없는 영역이 하나뿐이면 화면 제목, 둘 이상이면 「조회 영역 N」 을 쓴다(13k 고침 1회 #2)", async () => {
+    const s = twoAreas();
+    // 이름 있는 영역 하나 + 이름 없는 영역 하나 → 이름 없는 쪽만 화면 제목.
+    s.setEntry({ ...s.getEntry(), searches: [s.list, { ...s.result, place: () => "", screenTitle: () => "용어 관리" } as never] });
+    expect(s.session.describe()?.searchAreas).toEqual(["쿼리 목록", "용어 관리"]);
+    // 이름 없는 영역이 둘 이상이면 모두 「조회 영역 N」.
+    s.setEntry({ ...s.getEntry(), searches: [{ ...s.list, place: () => "", screenTitle: () => "용어 관리" } as never, { ...s.result, place: () => "", screenTitle: () => "용어 관리" } as never] });
+    expect(s.session.describe()?.searchAreas).toEqual(["조회 영역 1", "조회 영역 2"]);
+  });
+
+  it("checkSearch 는 이미 조회 중이어도 search 처럼 던진다(13k 고침 1회 #3)", () => {
+    const s = twoAreas();
+    s.state.loading = true;
+    expect(() => s.session.checkSearch("쿼리 결과")).toThrow("이미 조회 중입니다");
+  });
+
+  it("checkCond 는 setCond 가 거절할 일을 값을 넣기 전에 던진다(13k 고침 1회 #4)", () => {
+    const s = screen();
+    expect(() => s.session.checkCond({ nope: "1" })).toThrow("없는 조건입니다: nope");
+    expect(() => s.session.checkCond({ who: "1" })).toThrow("직접 골라야");
+    expect(() => s.session.checkCond({ fromDt: "2026-13-40" })).toThrow("있는 날짜");
+    expect(() => s.session.checkCond({})).toThrow("setCond({키: 값})");
+    expect(() => s.session.checkCond({ fromDt: "2026-11-02" })).not.toThrow();
+    const open = createScreenSession(s.getEntry, { sleep: async () => undefined, now: () => 0, blocked: () => "창이 열려 있어 지금은 할 수 없습니다." });
+    expect(() => open.checkCond({ fromDt: "2026-11-02" })).toThrow("창이 열려 있어");
+    expect(s.setLog).toEqual([]);
+  });
+
   it("checkSearch 는 조회하지 않고 search 가 거절할 일만 먼저 던진다(13k K1)", () => {
     const s = twoAreas();
     expect(() => s.session.checkSearch("결과")).toThrow("없는 조회 영역입니다: 결과");
@@ -713,6 +741,12 @@ describe("단추 찾기", () => {
     );
     // 같은 화면이어도 다른 자리의 단추에는 붙이지 않는다.
     expect(() => x.session.findButton("검색", { row: "U0001" })).toThrow(/^단추 「검색 \(상세 정보\)」는 행 안의 단추가 아닙니다\. row 없이 press 하세요\.$/);
+  });
+
+  it("자리 없는 머리 단추는 체크 칸 목록이 있는 화면이어도 행 안내를 붙이지 않는다(13k 고침 1회 #1)", () => {
+    const x = pressScreen([action({ id: "btn_save", label: "저장", place: "", kind: "confirm" })]);
+    x.setEntry({ ...x.getEntry(), grids: new Map([["main", { ...x.grid, title: () => "목록", checkRows: () => ({ ok: true }) } as never]]) });
+    expect(() => x.session.findButton("저장", { row: "U0001" })).toThrow(/^단추 「저장」는 행 안의 단추가 아닙니다\. row 없이 press 하세요\.$/);
   });
 
   it("press_row_number_and_bad_type: 행 키는 숫자로 줘도 맞추고, 글자·숫자가 아니면 알린다", () => {

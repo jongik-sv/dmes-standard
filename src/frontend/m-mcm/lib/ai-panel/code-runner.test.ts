@@ -22,6 +22,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     editedCount: () => edited,
     gridChanges: vi.fn((_gridId?: unknown): ScreenGridChanges | null => null),
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
+    checkCond: vi.fn((_values?: unknown): void => undefined),
     checkSearch: vi.fn((_area?: unknown): void => undefined),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
     rows: vi.fn(async (_gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }> => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
@@ -260,6 +261,19 @@ describe("runScreenCode", () => {
     expect(h.deps.confirm).not.toHaveBeenCalled();
     expect(h.session.search).not.toHaveBeenCalled();
     expect(h.session.checkSearch).toHaveBeenCalledWith("부서 검색");
+  });
+
+  it("setCond 가 거절될 일이면 저장하지 않은 변경 카드를 띄우지 않는다(13k 고침 1회 #4)", async () => {
+    const h = harness(async (call) => {
+      await call("setCond", [{ a: "1" }]);
+    }, { edited: 2 });
+    h.session.checkCond.mockImplementation(() => {
+      throw new Error("창이 열려 있어 지금은 할 수 없습니다.");
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(true);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.setCond).not.toHaveBeenCalled();
   });
 
   it("search 가 돌 수 있으면 고친 값이 있을 때 카드를 전처럼 띄운다(13k K1)", async () => {
