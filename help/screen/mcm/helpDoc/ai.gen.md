@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=984a3ab3ee167ee99292443102be5bc15e92743fd3ba8067760cd960778e61a4 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=7070004887c2e77029442417a60b057d3a173cb2d2946d072e3ac8aca34f8f0a -->
 # 도움말 (mcm:csa/helpDoc)
 하는 일: 화면과 위젯, 업무 흐름의 사용 방법을 찾아 읽을 수 있습니다
 단추: 다시 시도(확인) · 화면 열기(확인)
