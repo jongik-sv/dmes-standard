@@ -27,7 +27,6 @@
 - `TB_MDM_CODE`
 - `TB_MDM_CODE_RECV`
 - `TB_MDM_CODE_VER`
-- `TB_MDM_DATA`
 
 ## 허용 동작
 

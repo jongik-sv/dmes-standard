@@ -32,6 +32,7 @@
 - `src/frontend/m-mcm/widgets/home/quickLinks/widget.tsx` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dma/columnMng/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dma/domainMng/api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dma/domainRegPop/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dma/erdEdit/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dma/termMng/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dma/termRegPop/api.ts` (함께 쓰는 소스)
@@ -44,6 +45,7 @@
 - `src/frontend/m-mdm/pages/dmc/codeItemEdit/cate/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dmc/codeMng/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dmc/codeMng/edit-api.ts` (함께 쓰는 소스)
+- `src/frontend/m-mdm/pages/dmc/codeRegPop/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dmd/dataCsvUploadPop/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dmd/dataItemMng/api.ts` (함께 쓰는 소스)
 - `src/frontend/m-mdm/pages/dmd/dataItemMng/cate/api.ts` (함께 쓰는 소스)
@@ -88,6 +90,7 @@
 - `/api/mdm/oasis/codeEdit` — `delete`, `execute`, `reg`, `restore`, `save`, `view`
 - `/api/mdm/oasis/codeItemEdit` — `compare`, `execute`, `restore`, `save`, `search`, `validate`, `view`
 - `/api/mdm/oasis/codeMng` — `reg`, `search`
+- `/api/mdm/oasis/codeRegPop` — `search`
 - `/api/mdm/oasis/columnMng` — `compare`, `save`, `search`, `view`
 - `/api/mdm/oasis/dataCateEdit` — `compare`, `delete`, `reg`, `restore`, `save`, `search`, `view`
 - `/api/mdm/oasis/dataCsvUploadPop` — `save`, `validate`
@@ -96,6 +99,7 @@
 - `/api/mdm/oasis/dataItemMng` — `delete`, `reg`, `restore`, `save`, `search`, `view`
 - `/api/mdm/oasis/dataMng` — `reg`, `search`
 - `/api/mdm/oasis/domainMng` — `delete`, `execute`, `save`, `search`, `validate`, `view`
+- `/api/mdm/oasis/domainRegPop` — `reg`, `search`
 - `/api/mdm/oasis/erdEdit` — `compare`, `confirm`, `copy`, `delete`, `execute`, `import`, `lock`, `reg`, `restore`, `save`, `search`, `unlock`, `validate`, `view`
 - `/api/mdm/oasis/headerMng` — `save`, `search`, `view`
 - `/api/mdm/oasis/layoutConfirm` — `confirm`, `search`, `validate`, `view`
@@ -139,6 +143,7 @@
 - `src/backend/mcm/api/src/main/resources/services/security/secUser.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dma/columnMng.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dma/domainMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dma/domainRegPop.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dma/erdEdit.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dma/termRegPop.bpmn`
@@ -151,6 +156,7 @@
 - `src/backend/mdm/api/src/main/resources/services/dmc/codeEdit.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmc/codeItemEdit.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmc/codeMng.bpmn`
+- `src/backend/mdm/api/src/main/resources/services/dmc/codeRegPop.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmd/dataCateEdit.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmd/dataCsvUploadPop.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dmd/dataEdit.bpmn`
@@ -173,6 +179,7 @@
 - `codeEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeEdit/service/CodeEditService.java`
 - `codeItemEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeItemEdit/service/CodeItemEditService.java`
 - `codeMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeMng/service/CodeMngService.java`
+- `codeRegPopService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmc/codeRegPop/service/CodeRegPopService.java`
 - `columnMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/columnMng/service/ColumnMngService.java`
 - `commMenuMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commMenuMng/service/CommMenuMngService.java`
 - `commObjMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commObjMng/service/CommObjMngService.java`
@@ -198,6 +205,7 @@
 - `dataItemMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataItemMng/service/DataItemMngService.java`
 - `dataMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataMng/service/DataMngService.java`
 - `domainMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/domainMng/service/DomainMngService.java`
+- `domainRegPopService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/domainRegPop/service/DomainRegPopService.java`
 - `erdEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/erdEdit/service/ErdEditService.java`
 - `headerMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmb/headerMng/service/HeaderMngService.java`
 - `layoutConfirmService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmb/layoutConfirm/service/LayoutConfirmService.java`
