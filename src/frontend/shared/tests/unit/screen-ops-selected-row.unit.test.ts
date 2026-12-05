@@ -42,7 +42,7 @@ const run = async <T,>(p: () => Promise<T>): Promise<T> => {
 const wait = (ms: number) => run(() => new Promise((r) => setTimeout(r, ms)));
 
 /** 메뉴 관리처럼 — 행삭제로 빠진 행은 지움 표시를 달고 목록에 남는다. 행을 누르면 그 행을 고른다. */
-function Screen() {
+function Screen({ panel = {} }: { panel?: Record<string, unknown> } = {}) {
   const [rows, setRows] = useState<Row[]>(ROWS);
   const [sel, setSel] = useState<string | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
@@ -54,7 +54,7 @@ function Screen() {
     });
   return h(
     GridPanel,
-    { title: "목록", showDeleteButton: true, showCopyButton: true, data: rows, rowKey: "ID", columns: COLS, selectedRowKey: sel, onDataChange } as never,
+    { title: "목록", showDeleteButton: true, showCopyButton: true, data: rows, rowKey: "ID", columns: COLS, selectedRowKey: sel, onDataChange, ...panel } as never,
     h(AgDataGrid, {
       gridId: "list",
       columns: COLS,
@@ -151,6 +151,17 @@ describe("고른 행에 일하는 내장 단추(13i)", () => {
     const s = session();
     await run(() => s.openRow("list", "A"));
     expect(() => s.findButton("행삭제", { row: "B" })).toThrow("row 없이 press 하세요. 이 단추는 목록에서 고른(연) 행에 일합니다 — 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.");
+  });
+});
+
+describe("행 더하기는 고른 행 단추를 누르지 않는다(13i 고침 1회 #4)", () => {
+  it("add_row_skips_selected_target: 이름이 새로 쓰기 같아도([복사 추가]) 고른 행에 일하는 단추는 addRow·이름 없는 newForm 이 누르지 않는다", async () => {
+    await mount(() => h(Screen, { panel: { copyButtonLabel: "복사 추가" } }));
+    const s = session();
+    await run(() => s.openRow("list", "A"));
+    await expect(run(() => s.addRow("list"))).rejects.toThrow("행을 더하는 단추가 없습니다");
+    await expect(run(() => s.newForm())).rejects.toThrow();
+    expect((await run(() => s.rows("list"))).rows).toHaveLength(3);
   });
 });
 
