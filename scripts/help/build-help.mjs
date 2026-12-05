@@ -3,7 +3,9 @@
 //
 //   node scripts/help/build-help.mjs           # 생성 파일을 쓰고 검사한다
 //   node scripts/help/build-help.mjs --check   # 쓰지 않는다. 검사 실패나 어긋난 생성 파일이 있으면 종료 코드 1
+//   node scripts/help/build-help.mjs --check --changed origin/dev   # 기준 이후 화면 소스가 바뀌었는데 도움말이 그대로면 경고
 //   옵션: --root <저장소> · --help-dir <폴더> · --legacy <json> · --quiet(경고를 찍지 않음)
+//         --changed <git ref>(경고만, 종료 코드는 그대로. 도움말 없는 화면 목록도 찍는다)
 //
 // 만드는 것: help/index.md, help/index-it.md, 폴더마다 ai.gen.md, 화면 폴더마다 it.gen.md
 // 쓰는 쪽: 사람은 user*.md·it*.md 만 고친다. 모든 파일은 LF 로 쓰고, 내용이 같으면 다시 쓰지 않는다.
@@ -11,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buttonsOf, loadButtonWords, placesOf } from './lib/button-scan.mjs';
+import { changedReport, gitChanged, missingSummary } from './lib/changed.mjs';
 import { labelWarnings, runChecks } from './lib/checks.mjs';
 import { createScanner } from './lib/code-scan.mjs';
 import { renderItGen } from './lib/it-gen.mjs';
@@ -20,8 +23,11 @@ import { GEN_RE, ROOT_GEN, baseIndex, byCode, pageIdOf, readTree, userDoc } from
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/** 도움말을 읽어 생성 파일을 만들고 검사한다. → {fails, warns, written, removed} */
-export function buildHelp({ check = false, root = path.resolve(HERE, '..', '..'), helpDir = path.join(root, 'help'), legacyFile = path.join(root, 'scripts', 'help', 'legacy-long.json') } = {}) {
+/**
+ * 도움말을 읽어 생성 파일을 만들고 검사한다. → {fails, warns, written, removed, missing}
+ * changed: 바뀐 파일 목록(root 기준). 주면 소스만 바뀐 화면을 경고에 더한다. missing: 모듈 → {total, names}
+ */
+export function buildHelp({ check = false, changed = null, root = path.resolve(HERE, '..', '..'), helpDir = path.join(root, 'help'), legacyFile = path.join(root, 'scripts', 'help', 'legacy-long.json') } = {}) {
   if (!fs.existsSync(helpDir)) return { fails: [`${helpDir}: 도움말 폴더가 없습니다`], warns: [], written: [], removed: [] };
   if (!fs.existsSync(legacyFile) && !check && fs.existsSync(path.dirname(legacyFile))) fs.writeFileSync(legacyFile, '{}\n');
   const legacy = fs.existsSync(legacyFile) ? JSON.parse(fs.readFileSync(legacyFile, 'utf8')) : {};
@@ -102,16 +108,19 @@ export function buildHelp({ check = false, root = path.resolve(HERE, '..', '..')
   };
   const allText = new Map(tree.files.filter((r) => r.endsWith('.md') && fs.existsSync(path.join(helpDir, r))).map((r) => [r, read(r)]));
   const { fails, warns } = runChecks({ tree, bases, scan, legacy, known, slugsOf, allText });
-  return { fails: [...fails, ...early, ...diffs].sort(byCode), warns: [...warns, ...codeDiffs, ...cardWarns, ...labelWarnings(tree, scan)].sort(byCode), written, removed };
+  const report = changedReport({ scan, bases, helpRel: path.relative(root, helpDir).split(path.sep).join('/'), changed });
+  return { fails: [...fails, ...early, ...diffs].sort(byCode), warns: [...warns, ...codeDiffs, ...cardWarns, ...labelWarnings(tree, scan), ...report.warns].sort(byCode), written, removed, missing: report.missing };
 }
 
 function main(argv) {
   const opt = { check: false };
   let quiet = false;
+  let base = null;
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--check') opt.check = true;
     else if (a === '--quiet') quiet = true;
+    else if (a === '--changed' && argv[i + 1]) base = argv[(i += 1)];
     else if (['--root', '--help-dir', '--legacy'].includes(a) && argv[i + 1]) {
       i += 1;
       opt[{ '--root': 'root', '--help-dir': 'helpDir', '--legacy': 'legacyFile' }[a]] = path.resolve(argv[i]);
@@ -120,9 +129,21 @@ function main(argv) {
       return 2;
     }
   }
+  if (base !== null) {
+    try {
+      opt.changed = gitChanged(opt.root ?? path.resolve(HERE, '..', '..'), base);
+    } catch (e) {
+      console.error(`build-help: ${e.message}`);
+      return 2;
+    }
+  }
   const r = buildHelp(opt);
   if (!quiet) for (const w of r.warns) console.warn(`경고 ${w}`);
   for (const f of r.fails) console.error(`실패 ${f}`);
+  if (r.missing) {
+    console.log(missingSummary(r.missing));
+    if (base !== null) for (const [m, v] of r.missing) if (v.names.length) console.log(`  ${m}: ${v.names.join(', ')}`);
+  }
   console.log(`[build-help] ${opt.check ? '검사' : `쓴 파일 ${r.written.length}, 지운 파일 ${r.removed.length}`} — 실패 ${r.fails.length}, 경고 ${r.warns.length}`);
   return r.fails.length ? 1 : 0;
 }
