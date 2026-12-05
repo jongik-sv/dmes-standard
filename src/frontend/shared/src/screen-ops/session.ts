@@ -112,6 +112,11 @@ export interface ScreenSession {
    * 영역 이름은 영역이 놓인 자리 이름이다(단추 place 와 같은 규칙). 숨은 영역은 고르지 않는다.
    */
   search(area?: unknown): Promise<ScreenSearchResult>;
+  /**
+   * search(area) 가 영역을 못 고르거나 창에 막혀 거절할 일이면 지금 던진다 — 조회는 하지 않는다.
+   * 호출 쪽이 「저장하지 않은 변경」 카드를 띄우기 전에 부른다(13k K1).
+   */
+  checkSearch(area?: unknown): void;
   /** 조회 중이면 끝난 뒤의 행을 준다. 예약한 값(아직 넣지 않음)은 그 칸에 보이고 행의 `__pending` 에 열 키로 적는다. */
   rows(gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }>;
   /** 목록을 정렬한다(빈 배열 = 정렬 없음). 지금 열 순서와 정렬을 돌려준다. */
@@ -812,6 +817,11 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       for (const key of wanted.keys()) visit(key);
       for (const key of order) await setOne(key, wanted.get(key) as string);
       return Object.fromEntries([...fieldMap().values()].map((x) => [x.field.key, x.field.value]));
+    },
+
+    checkSearch(which?: unknown) {
+      guard();
+      pickSearchArea(which);
     },
 
     async search(which?: unknown) {

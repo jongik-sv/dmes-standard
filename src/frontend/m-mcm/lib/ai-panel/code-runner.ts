@@ -649,6 +649,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return out;
       }
       case "search": {
+        // 거절할 조회(없는 영역·창에 막힘)는 카드를 띄우기 전에 거절한다(13k K1).
+        session.checkSearch(args[0]);
         await askEdited();
         deps.onPhase?.("search");
         try {

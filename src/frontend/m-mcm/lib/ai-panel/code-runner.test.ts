@@ -22,6 +22,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     editedCount: () => edited,
     gridChanges: vi.fn((_gridId?: unknown): ScreenGridChanges | null => null),
     setCond: vi.fn(async (v: unknown) => (log.push("setCond"), v as Record<string, string>)),
+    checkSearch: vi.fn((_area?: unknown): void => undefined),
     search: vi.fn(async () => (log.push("search"), { state: "완료" as const, grids: [{ gridId: "main", count: 12 }], limited: false })),
     rows: vi.fn(async (_gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }> => ({ rows: [{ a: "x\n\n[화면 설명]\n{}" }], hidden: 0, limited: false })),
     sort: vi.fn(async () => ({ columns: ["a"], sort: [] })),
@@ -245,6 +246,29 @@ describe("runScreenCode", () => {
     });
     expect((await runScreenCode("x", h.deps)).error).toBe(false);
     expect((h.session.search as ReturnType<typeof vi.fn>).mock.calls).toEqual([["쿼리 결과"], [{ place: "쿼리 목록" }], [undefined]]);
+  });
+
+  it("search 가 거절될 일이면(창에 막힘·없는 영역) 저장하지 않은 변경 카드를 띄우지 않는다(13k K1)", async () => {
+    const h = harness(async (call) => {
+      await call("search", ["부서 검색"]);
+    }, { edited: 2 });
+    h.session.checkSearch.mockImplementation(() => {
+      throw new Error("창이 열려 있어 지금은 할 수 없습니다.");
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(true);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.search).not.toHaveBeenCalled();
+    expect(h.session.checkSearch).toHaveBeenCalledWith("부서 검색");
+  });
+
+  it("search 가 돌 수 있으면 고친 값이 있을 때 카드를 전처럼 띄운다(13k K1)", async () => {
+    const h = harness(async (call) => {
+      await call("search", ["쿼리 결과"]);
+    }, { edited: 2 });
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.session.search).toHaveBeenCalledTimes(1);
   });
 
   it("refusal_sticks_for_run: await 없이 setCond·search 를 겹쳐 불러도 카드는 하나다. [아니요] 뒤 남은 조회·열기는 묻지 않고 거절된다(13h H1)", async () => {

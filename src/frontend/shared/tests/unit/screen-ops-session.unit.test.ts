@@ -306,6 +306,20 @@ describe("조회 영역이 여럿 (13j J1)", () => {
     expect(s.resultRun).not.toHaveBeenCalled();
   });
 
+  it("checkSearch 는 조회하지 않고 search 가 거절할 일만 먼저 던진다(13k K1)", () => {
+    const s = twoAreas();
+    expect(() => s.session.checkSearch("결과")).toThrow("없는 조회 영역입니다: 결과");
+    expect(() => s.session.checkSearch()).toThrow("조회 영역이 둘 이상입니다");
+    expect(() => s.session.checkSearch("쿼리 결과")).not.toThrow();
+    expect(s.resultRun).not.toHaveBeenCalled();
+  });
+
+  it("창이 열려 있으면 checkSearch 도 search 처럼 던진다(13k K1)", () => {
+    const s = twoAreas();
+    const open = createScreenSession(s.getEntry, { sleep: async () => undefined, now: () => 0, blocked: () => "창이 열려 있어 지금은 할 수 없습니다." });
+    expect(() => open.checkSearch("쿼리 결과")).toThrow("창이 열려 있어");
+  });
+
   it("숨은 영역은 세지 않는다 — 보이는 영역이 하나면 이름 없이 그 영역", async () => {
     const s = twoAreas();
     s.setEntry({ ...s.getEntry(), searches: [{ ...s.list, shown: () => false }, s.result] });
