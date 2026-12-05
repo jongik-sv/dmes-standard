@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>2026-10-04 분할 — 이 클래스는 단계의 순서만 정하고, 시드 본문은 단계 클래스가 갖는다.
  * {@code com.dongkuk.dmes.mcm.init.seed} 의 CaravanMetaSeeder·CoreRbacSeeder·McmMenuSeeder·
- * MdmMenuSeeder·ModuleMenuSeeder·MenuFinalizer·WidgetCategoryCodeSeeder 다. 단계 클래스는 빈이 아니다. {@link #run} 이 만든
+ * MdmMenuSeeder·ModuleMenuSeeder·MenuFinalizer 등이다. 단계 클래스는 빈이 아니다. {@link #run} 이 만든
  * {@link SeedSupport} 를 받아 쓰고, 트랜잭션은 {@link #run} 의 {@code @Transactional} 하나다.
  *
  * <p>2026-10-07 oracle-1007 — 스키마는 Flyway(mcm-core {@code db/migration/oracle/<스키마>} V1, {@code McmFlywayConfig})가
@@ -213,8 +213,7 @@ public class DataInitializer implements ApplicationRunner {
         if (environment.acceptsProfiles(Profiles.of("local"))) {
             moduleMenus.seedSearchDefaultsSampleMenu();
         }
-        new com.dongkuk.dmes.mcm.init.seed.WidgetCategoryCodeSeeder(support).seedWidgetCategoryCodes();
-        new com.dongkuk.dmes.mcm.init.seed.UserQueryCategoryCodeSeeder(support).seedUserQueryCategoryCodes();
+        // 위젯·공용 쿼리 분류 코드(WIDGET_CTG·USRQ_CTG)는 MDM 마루 코드다 — mdm Flyway V15 가 넣는다(2026-12-05, 옛 TB_SEC_CODE_* 시더 삭제).
         new com.dongkuk.dmes.mcm.init.seed.UserQuerySampleSeeder(support).seedUserQuerySamples();
 
         // 확장 지점 — 신규 업무 모듈을 추가할 때 여기에 seed{Module}Menus() 를 호출한다.

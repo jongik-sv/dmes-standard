@@ -117,7 +117,6 @@ class DataInitializerSeedFingerprintTest {
         emfBean.setPersistenceUnitName("default");
         emfBean.setPackagesToScan(
                 "com.dongkuk.dmes.cactus.security.auth",
-                "com.dongkuk.dmes.cactus.mastercode",
                 "com.dongkuk.dmes.mcm");
         emfBean.setPersistenceProviderClass(org.hibernate.jpa.HibernatePersistenceProvider.class);
         emfBean.afterPropertiesSet();
