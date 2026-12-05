@@ -15,14 +15,14 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
  * 콤보 코드 제공자 선택(2026-12-05) — MDM 캐시를 켜면 MDM 마루 코드 제공자, 끄면 옛 TB_SEC_CODE_ITEM 기본 제공자.
- * 자동 설정 목록의 순서와 무관하게 MDM 쪽이 먼저 돈다({@code before = InboundAutoConfiguration}).
+ * 순서는 {@code MdmAutoConfiguration} 의 {@code before = InboundAutoConfiguration} 이 정한다. 이름 순으로도 mdm 이 web 보다 앞이라
+ * 이 시험만으로는 그 지정을 지켜 주지 못한다 — 빈 구성 결과만 확인한다.
  */
 class MdmMasterCodeAutoConfigurationTest {
 
     private static final String[] ON = {
             "cactus.mdm.enabled=true", "cactus.mdm.base-url=http://127.0.0.1:9", "cactus.mdm.connect-timeout=200ms", "cactus.mdm.client-key=k"};
 
-    /** 목록에 Inbound 를 먼저 적는다 — 순서 지정이 없으면 기본 제공자가 먼저 등록되는 배치. */
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(InboundAutoConfiguration.class, MdmAutoConfiguration.class))
             .withBean(MasterCodeItemRepository.class, () -> mock(MasterCodeItemRepository.class));
