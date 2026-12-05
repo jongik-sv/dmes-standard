@@ -26,7 +26,7 @@
 | 검사 | `common/rule/check/RuleSaveValidator`(셀·식 검사) · `RuleLimits.java`(상한) · `RuleSaveRejections.java`(MDM021) |
 | 주 테이블 | `TB_MDM_RULE_ROW` · `TB_MDM_RULE_VAR` · `TB_MDM_RULE_TEST_CASE`(쓰기) · `TB_MDM_RULE_VER`(ROW_VERSION·HIT_POLICY) |
 | 트랜잭션 | `@Transactional` 없음. 부분 서비스마다 `TransactionTemplate` 한 번 |
-| 줄 번호 기준 | `jongik-sv/help-doc-skill` `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59` |
 
 - 자바 경로 앞부분은 `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/` 입니다.
 

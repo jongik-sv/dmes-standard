@@ -25,7 +25,7 @@
 | 쓰는 테이블 | `TB_MCM_SEC_DEPT_ROLEGROUP` · 이력 `TB_MCM_SEC_PERM_HIS`·`TB_MCM_SEC_PERM_HIS_DTL` |
 | 읽는 테이블 | `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_USER` · `TB_MCM_DEPT_INFO` · `TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` · `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_HR_EVT` |
 | 트랜잭션 | process 에 `tx=txBiz`. action 한 번 = 트랜잭션 한 번. 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `jongik-sv/help-doc-skill` `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59` |
 
 - 서비스 위치: `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commTeamStdMng/`
 - 화면 위치: `src/frontend/m-mcm/page-components/csa/commTeamStdMng/`

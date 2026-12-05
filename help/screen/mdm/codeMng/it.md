@@ -27,7 +27,7 @@
 | 주 테이블 | `TB_MDM_CODE` · `TB_MDM_CODE_VER`(쓰기) |
 | 함께 쓰는 테이블 | `TB_MDM_CODE_CATE`(BASE 생성·복원) · `TB_MDM_CODE_ITEM` · `TB_MDM_CODE_CATE_ITEM`(복원, 코드 삭제) · `TB_MDM_CODE_RECV`(삭제 거절 판단) |
 | 트랜잭션 | `@Transactional` 없음. OASIS 프로세스가 action 단위로 겁니다. 공통 서비스의 `TransactionTemplate` 은 그 트랜잭션에 합류합니다(`CodeEditService.java:63`, `CodeVersionService.java:53`) |
-| 줄 번호 기준 | `jongik-sv/help-doc-skill` `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59` |
 
 - 자바 경로 앞부분은 `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/` 입니다.
 

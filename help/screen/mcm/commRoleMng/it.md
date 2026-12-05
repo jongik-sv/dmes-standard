@@ -26,7 +26,7 @@
 | 서비스 빈 | `commRoleMngService` → `CommRoleMngService.java` · `commRoleMngCleanService` → `CommRoleMngCleanService.java`. 별칭은 작업대 빈 3개 |
 | 쓰는 테이블 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_ROLE_CLEAN` · 이력 `TB_MCM_SEC_PERM_HIS`·`TB_MCM_SEC_PERM_HIS_DTL` · 합치기·나누기 때 `TB_MCM_SEC_ROLEGROUP_MAPPING` |
 | 트랜잭션 | action 한 번 = 트랜잭션 한 번(OASIS process 단위). 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `jongik-sv/help-doc-skill` `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59` |
 
 - 서비스 파일 위치: `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/`
 - 화면 파일 위치: `src/frontend/m-mcm/page-components/csa/commRoleMng/`

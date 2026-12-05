@@ -27,7 +27,7 @@
 | 주 테이블 | `TB_MDM_CODE_ITEM` · `TB_MDM_CODE_CATE` · `TB_MDM_CODE_CATE_ITEM`(쓰기) · `TB_MDM_CODE_VER`(ROW_VERSION 증가) |
 | 함께 읽는 테이블 | `TB_MDM_CODE`(계층 칸 수·라벨) |
 | 트랜잭션 | `@Transactional` 없음. OASIS 가 action 단위로 겁니다. 검사를 모두 끝낸 뒤에만 씁니다 |
-| 줄 번호 기준 | `jongik-sv/help-doc-skill` `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59` |
 
 - 자바 경로 앞부분은 `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/` 입니다.
 

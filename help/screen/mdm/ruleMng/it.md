@@ -26,7 +26,7 @@
 | 주 테이블 | `TB_MDM_RULE`(쓰기) · `TB_MDM_RULE_VER`(쓰기) |
 | 함께 쓰는 테이블 | `TB_MDM_RULE_VAR` · `TB_MDM_RULE_ROW`(새 버전 복사, DRAFT 삭제 때 FK CASCADE) |
 | 트랜잭션 | `@Transactional` 없음. 쓰기는 `TransactionTemplate`(등록·헤더·폐기) 또는 공통 서비스 안 |
-| 줄 번호 기준 | `jongik-sv/help-doc-skill` `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59` |
 
 - 자바 경로 앞부분은 `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/` 입니다.
 

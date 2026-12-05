@@ -27,7 +27,7 @@
 | 주 테이블 | `TB_MDM_CODE_VER`(쓰기: 상태·적용 구간) · `TB_MDM_CODE`(쓰기: 상태 INUSE 승격) |
 | 함께 읽는 테이블 | `TB_MDM_CODE_ITEM` · `TB_MDM_CODE_CATE` · `TB_MDM_CODE_CATE_ITEM` |
 | 트랜잭션 | `@Transactional` 없음. 확정은 공통 서비스의 `TransactionTemplate` 한 번 |
-| 줄 번호 기준 | `jongik-sv/help-doc-skill` `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59` |
 
 - 자바 경로 앞부분은 `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/` 입니다.
 
