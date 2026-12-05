@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a835bb24fa4ab4c56c1e542386304ab94a0ccf26d53d5399327fa9afccfd2209 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fa489e19794026130b545111d0c60e9855e42e916f002cfe6fc736e3f640c5f5 -->
 # 룰 세트 (mdm:dme/ruleSetMng)
-하는 일: 룰 여러 개를 이은 룰 세트를 찾고 새로 등록합니다
+하는 일: 룰 여러 개를 연결한 룰 세트를 조회하고 새로 등록합니다
 아닌 때: 룰 세트의 흐름 고치기, 실행해 보기 → 룰 세트 편집(ruleSetEdit) / 룰 하나를 찾거나 등록하기 → 룰(ruleMng) / 룰 세트 버전 확정하기 → 룰 세트 확정(ruleSetConfirm)
 목록·입력: 룰 세트 목록
 단추: 조회 · 저장(확인)
@@ -12,7 +12,7 @@
 - 「룰 세트 등록」 (입력 폼) → ruleSetMng#룰-세트-등록-입력-폼
 - 작업 순서 → ruleSetMng#작업-순서
 - 새 룰 세트를 만들어 확정하기 → ruleSetMng#새-룰-세트를-만들어-확정하기
-- 어떤 룰을 쓰는 세트를 찾아 고치기 → ruleSetMng#어떤-룰을-쓰는-세트를-찾아-고치기
+- 어떤 룰을 쓰는 세트를 찾아 수정하기 → ruleSetMng#어떤-룰을-쓰는-세트를-찾아-수정하기
 - 룰 세트 찾기 → ruleSetMng#룰-세트-찾기
 - 룰 세트 등록하기 → ruleSetMng#룰-세트-등록하기
 - 세트 검사 읽기 → ruleSetMng#세트-검사-읽기

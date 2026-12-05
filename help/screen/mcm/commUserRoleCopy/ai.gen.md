@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a16647a8b11f7d1b1019a94d589ffeb6df7b5da4dcca4b8b8a22e975929fce63 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=014b4a75af8596f092bdf0a78deee618f851a8538683acadd0fbca15927effda -->
 # 사용자 권한 일괄 등록 (mcm:csa/commUserRoleCopy)
 하는 일: 한 사용자의 역할 그룹을 여러 사용자에게 한 번에 복사합니다
 아닌 때: 새로 들어온 사람에게 부서 기본 권한 주기 → 팀 기본 권한(commTeamStdMng) / 한 사람의 역할 그룹을 더하거나 빼기 → 사용자 관리(commUserMng) / 기간을 정해 역할 그룹 주기 → 권한 작업대(commPermBench)

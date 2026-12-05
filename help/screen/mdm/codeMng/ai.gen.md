@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2e0fd9a8433dcad65aaa67e2926af1c4b00c3a46085434b1ee40f62a95f88104 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c81f0c7b429e46bbe241e236bf42f01aba6fd68523963feba16116568199c0b4 -->
 # 마루 코드 (mdm:dmc/codeMng)
 하는 일: 마루 코드를 등록하고 헤더, 추가 컬럼 라벨, 버전을 관리합니다
 아닌 때: 코드값과 카테고리 고치기 → 코드 편집(codeItemEdit) / 코드 버전 확정 → 버전 확정(codeConfirm) / 여러 열로 된 기준 자료 관리 → 마루 데이터(dataMng)
@@ -11,10 +11,10 @@
 - 작업 순서 → codeMng#작업-순서
 - 마루 코드 찾기 → codeMng#마루-코드-찾기
 - 마루 코드 등록하기 → codeMng#마루-코드-등록하기
-- 헤더와 추가 컬럼 라벨 고치기 → codeMng#헤더와-추가-컬럼-라벨-고치기
+- 헤더와 추가 컬럼 라벨 수정하기 → codeMng#헤더와-추가-컬럼-라벨-수정하기
 - 새 버전 만들기 → codeMng#새-버전-만들기
-- 작성 중 버전 잡기와 놓기 → codeMng#작성-중-버전-잡기와-놓기
-- 작성 중 버전 지우기 → codeMng#작성-중-버전-지우기
+- 작성 중 버전 선점과 해제 → codeMng#작성-중-버전-선점과-해제
+- 작성 중 버전 삭제하기 → codeMng#작성-중-버전-삭제하기
 - 확정 취소하기 → codeMng#확정-취소하기
 - 마루 코드 삭제와 폐기 → codeMng#마루-코드-삭제와-폐기
 - 권한 → codeMng#권한

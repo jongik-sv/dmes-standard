@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=1078b07c915d4dba7354803b13ec7c1b75ce335f497ca60170509c1a5af6eafd -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4352d3d6edafa0816739d8902dcee2c33d63f5ed26a7a92c772ce38d546d957b -->
 # 룰 만들기에서 버전 확정까지 (flow:rule-make)
 하는 일: 룰을 등록하고 의사결정표를 고친 뒤 버전을 확정합니다
 화면 순서: 룰(ruleMng) → 룰 화면(ruleEdit) → 버전 확정(ruleConfirm)
@@ -7,7 +7,7 @@
 - 한눈에 보기 → flow:rule-make#한눈에-보기
 - 1단계 새 룰 등록하기 → flow:rule-make#1단계-새-룰-등록하기
 - 1단계 쓰고 있는 룰의 새 버전 만들기 → flow:rule-make#1단계-쓰고-있는-룰의-새-버전-만들기
-- 2단계 열 설정과 의사결정표 고치기 → flow:rule-make#2단계-열-설정과-의사결정표-고치기
+- 2단계 열 설정과 의사결정표 수정하기 → flow:rule-make#2단계-열-설정과-의사결정표-수정하기
 - 3단계 값으로 시험하기 → flow:rule-make#3단계-값으로-시험하기
 - 4단계 버전 확정하기 → flow:rule-make#4단계-버전-확정하기
 - 확정한 뒤 되돌리기 → flow:rule-make#확정한-뒤-되돌리기

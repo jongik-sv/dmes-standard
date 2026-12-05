@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=25e9a4d30d9b1cee8b8d0e3ec66c0e45d0b17b0816b01115d3369d2ff642a9da -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=d4da9166283cc5ef1d9160bd32ee8d778c24fbf81aaec833fcad2548850b6975 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -20,11 +20,11 @@
   찾는 말: 퍼미션 저장 규칙, TB_MCM_SEC_ROLE_PERM, PERM_EMPTY_BTN, PERM_NOT_IN_OBJ, PERM_BAD_ROW, PERM_SYSADMIN, PERM_TEAM_STD_SENSITIVE, SYSADMIN_ONLY, 조회만 값, OBJ_READ_PERM, RoleChangedEvent, notifyPermChanged
 - [PERMISSION 관리 — 소스·서비스·권한](screen/mcm/commPermMng/it.gen.md)
 - [역할 그룹 관리 처리 흐름·저장 규칙](screen/mcm/commRoleGrpMng/it.md)
-  역할 그룹 저장·삭제 규칙, 역할 넣기·빼기, 장애 대응을 설명합니다
+  역할 그룹 저장·삭제 규칙, 역할 추가·제외, 장애 대응을 설명합니다
   찾는 말: 역할 그룹 저장 규칙, 역할 그룹 삭제 안 됨, 0건 저장, PERM_DUP_ID, PERM_FORBIDDEN, PERM_TEAM_STD_SENSITIVE, LAST_SYSADMIN, SYSADMIN_ONLY, PERM_BUSY, RoleChangedEvent, SysadminGuard, cnt_skip
 - [역할 그룹 관리 — 소스·서비스·권한](screen/mcm/commRoleGrpMng/it.gen.md)
 - [역할 관리 처리 흐름·비슷함 검사·정리](screen/mcm/commRoleMng/it.md)
-  역할·퍼미션 저장 규칙, 비슷한 역할 판정과 정리, 장애 대응을 설명합니다
+  역할·퍼미션 저장 규칙, 비슷한 역할 판정·정리, 장애 대응을 설명합니다
   찾는 말: 역할 저장 규칙, 퍼미션 저장 규칙, 비슷한 역할 판정, 역할 정리 상태, 권한 지문, PERM_SIM_SAME, PERM_SIM_REASON, ROLE_IN_USE, ROLE_DUP, PERM_NOT_IN_OBJ, PERM_EMPTY_BTN, PERM_CLEAN_NOT_TODO, applyRoleClean, RoleSimilarity, TB_MCM_SEC_ROLE_CLEAN
 - [역할 관리 — 소스·서비스·권한](screen/mcm/commRoleMng/it.gen.md)
 - [팀 기본 권한 처리 흐름·받는 그룹 계산](screen/mcm/commTeamStdMng/it.md)
@@ -40,7 +40,7 @@
   찾는 말: 역할 그룹 복사, RoleGroup 복사, commUserRoleCopyService, SaveRoleGroupCopy, MembershipGrants, TB_MCM_SEC_USER_ROLL_HIS, RESP_GBN, SYSADMIN_ONLY, RoleChangedEvent, cnt_save, 메뉴 사용 안 함, V36
 - [사용자 권한 일괄 등록 — 소스·서비스·권한](screen/mcm/commUserRoleCopy/it.gen.md)
 - [위젯 만드는 여러 가지 방법](screen/mcm/commWidgetMng/it.md)
-  위젯 유형별 설정 칸과 만드는 순서, 오류 문구를 설명합니다
+  위젯 유형별 설정 칸과 등록 순서, 오류 문구를 설명합니다
 - [업무 화면과 위젯 값 연결 안내](screen/mcm/commWidgetMng/it-link.md)
   값 채우기 설정과 화면·위젯의 값 연결 개발 방법을 설명합니다
 - [위젯 관리 — 화면 로직](screen/mcm/commWidgetMng/it-logic.md)
@@ -48,7 +48,7 @@
   찾는 말: 위젯 정의 저장, WidgetDefSavedEvent, 기본 배치 저장, 기본 탭 채번, def-N, 위젯 삭제 거절, 쿼리 시험, previewQuery, CommWidgetMngService, WidgetDefConfigRules
 - [위젯 관리 — 소스·서비스·권한](screen/mcm/commWidgetMng/it.gen.md)
 - [도움말 화면 서버 동작·권한·배포](screen/mcm/helpDoc/it.md)
-  도움말 읽기 서버 동작, 볼 수 있는 문서 판정, 배포와 장애 대응을 설명합니다
+  도움말 조회 서버 동작, 열람 가능 문서 판정, 배포와 장애 대응을 설명합니다
   찾는 말: 도움말 서버, helpDoc read, readIt, 도움말이 안 보임, 볼 수 있는 도움말에는 없습니다, dmes.help.dir, HELP_DIR, HelpStore, HelpScreenCheck, verifyHelpDocs, 도움말 배포
 - [도움말 — 소스·서비스·권한](screen/mcm/helpDoc/it.gen.md)
 - [예약 작업 처리기·BPMN 만들기](screen/mcm/jobSchedMng/it.md)
@@ -168,26 +168,26 @@
 ## 물류
 
 - [소모실적 조회(샘플) — IT 담당자 안내](screen/mls/subMatConsumeInq/it.md)
-  백엔드 없이 표본 자료를 거르는 샘플 화면의 동작과 소스 위치를 설명합니다
+  백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다
   찾는 말: 샘플 화면, mock data, m30-consumption-demo, M302001010, 판정사유 저장, 총 금액
 - [소모실적 조회(샘플) — 소스·서비스·권한](screen/mls/subMatConsumeInq/it.gen.md)
 - [배차정보 조회(샘플) — IT 담당자 안내](screen/mls/subMatDispatchInq/it.md)
-  백엔드 없이 표본 자료를 거르는 샘플 화면의 동작과 소스 위치를 설명합니다
+  백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다
   찾는 말: 샘플 화면, mock data, m30-mock-data, M301001010, 배차취소, 배차 상세 없음
 - [배차정보 조회(샘플) — 소스·서비스·권한](screen/mls/subMatDispatchInq/it.gen.md)
 - [수입검사대상 조회(샘플) — IT 담당자 안내](screen/mls/subMatInspTargetInq/it.md)
-  백엔드 없이 표본 자료를 거르는 샘플 화면의 동작과 소스 위치를 설명합니다
+  백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치입니다
   찾는 말: 샘플 화면, mock data, m30-mock-data, M301004020, 검사LOT판정, 성적서출력
 - [수입검사대상 조회(샘플) — 소스·서비스·권한](screen/mls/subMatInspTargetInq/it.gen.md)
 - [재고현황(그룹별) 조회(샘플) — IT 담당자 안내](screen/mls/subMatStockGrpInq/it.md)
-  백엔드 없이 표본 자료를 거르는 샘플 화면의 동작과 소스 위치를 설명합니다
+  백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다
   찾는 말: 샘플 화면, mock data, m30-mock-data, M303001010, 표본 자료, SampleNotice
 - [재고현황(그룹별) 조회(샘플) — 소스·서비스·권한](screen/mls/subMatStockGrpInq/it.gen.md)
 
 ## analog
 
 - [DB 뷰어 검사 규칙·설정·장애 대응](screen/analog/dbViewer/it.md)
-  DB 뷰어의 SQL 검사, 막는 표·칸, 설정과 장애 대응을 설명합니다
+  DB 뷰어의 SQL 검사, 차단 표·칸, 설정과 장애 대응을 설명합니다
   찾는 말: DB 뷰어 설정, ANALOG_DB_URL, ANALOG_DB_ALLOWED_SCHEMAS, 허용되지 않은 스키마, 단일 테이블 조회만, DB 뷰어가 설정되지 않았습니다, DbViewerValidator, dbViewerAudit, ADR-0002
 - [DB 뷰어 — 소스·서비스·권한](screen/analog/dbViewer/it.gen.md)
 - [로그 뷰어 구성·설정·장애 대응](screen/analog/logViewer/it.md)

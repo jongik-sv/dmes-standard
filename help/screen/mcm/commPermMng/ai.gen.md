@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6be7eb3077f5b97206bcd624d94caf0d9717944fa64304a2787b0b1b0e530f42 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c95a8b4439d221b1bbf0b26755be22da952bc2d692307057a4a1833cf6428652 -->
 # PERMISSION 관리 (mcm:csa/commPermMng)
-하는 일: 역할과 화면마다 켠 버튼과 팝업 퍼미션을 한 목록에서 관리합니다
+하는 일: 역할·화면별 버튼과 팝업 퍼미션을 한 목록에서 관리합니다
 아닌 때: 역할을 새로 만들기, 합치기, 나누기 → 역할 관리(commRoleMng) / 사용자, 그룹, 역할을 한 화면에서 함께 보고 바꾸기 → 권한 작업대(commPermBench) / 화면이 허용하는 버튼 코드 정하기 → OBJECT 관리(commObjMng)
 목록·입력: 퍼미션 목록
 단추: 빼기(확인) · 되돌리기(확인) · 만들기(확인) · 조회 · 초기화(확인) · 저장(확인) · 조회만으로 만들기(확인) · 오브젝트 값 모두로 만들기(확인) · 이 퍼미션 빼기(확인) · 권한 작업대에서 보기(확인)
@@ -12,7 +12,7 @@
 - 퍼미션 찾기 → commPermMng#퍼미션-찾기
 - 버튼과 팝업 켜고 끄기 → commPermMng#버튼과-팝업-켜고-끄기
 - 퍼미션 만들기 → commPermMng#퍼미션-만들기
-- 퍼미션 빼기 → commPermMng#퍼미션-빼기
+- 퍼미션 제외하기 → commPermMng#퍼미션-제외하기
 - 저장하기 → commPermMng#저장하기
 - 같은 화면의 다른 퍼미션 보기 → commPermMng#같은-화면의-다른-퍼미션-보기
 - 권한 작업대에서 보기 → commPermMng#권한-작업대에서-보기

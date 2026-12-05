@@ -16,27 +16,27 @@
 | 화면 | 컬럼 사전 · `mdm:dma/columnMng` |
 | OASIS 서비스 | `/api/mdm/oasis/columnMng/{action}` |
 | 동작 | `search` · `view` · `compare` · `save` |
-| 함께 부르는 서비스 | `ruleEdit/search`(도메인 칸 찾기) · `termRegPop` · `domainRegPop` · `codeRegPop`(팝업) |
+| 함께 호출하는 서비스 | `ruleEdit/search`(도메인 칸 찾기) · `termRegPop` · `domainRegPop` · `codeRegPop`(팝업) |
 | BPMN | `src/backend/mdm/api/src/main/resources/services/dma/columnMng.bpmn` |
 | 서비스 빈 | `columnMngService` → `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/columnMng/service/ColumnMngService.java` |
-| 주 테이블 | `TB_MDM_COLUMN` · `TB_MDM_COLUMN_SYSTEM`(쓰기) · `TB_MDM_META_REV`(변경 기록) |
-| 함께 읽는 테이블 | `TB_MDM_TERM` · `TB_MDM_DOMAIN` · `TB_MDM_SYSTEM` · 마루 코드 원장(`TB_MDM_CODE`·`TB_MDM_CODE_VER`) |
-| 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음. 저장 중 예외면 앞선 쓰기도 모두 롤백 |
+| 주 테이블 | `TB_MDM_COLUMN` · `TB_MDM_COLUMN_SYSTEM`(저장) · `TB_MDM_META_REV`(변경 기록) |
+| 함께 조회하는 테이블 | `TB_MDM_TERM` · `TB_MDM_DOMAIN` · `TB_MDM_SYSTEM` · 마루 코드 원장(`TB_MDM_CODE`·`TB_MDM_CODE_VER`) |
+| 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음. 저장 중 예외가 나면 앞서 저장한 내용도 모두 롤백 |
 | 줄 번호 기준 | `d0f569e59` |
 
 ## 업무 목적
 
 - 컬럼 하나의 논리명, 표준 물리명, 표시명, 도메인 또는 마루 코드 참조, 설명을 한 곳에서 관리합니다.
-- 표준 물리명은 용어 사전의 영문 약어를 밑줄로 이어 만듭니다. 분해 규칙은 서버(`compare`)만 갖고, 화면은 따로 구현하지 않습니다.
-- 시스템마다 다른 실제 필드명(시스템 별칭)을 붙입니다. 업무 모듈의 메타 캐시가 이 별칭으로도 컬럼을 찾습니다.
-- 다른 화면과 나뉘는 경계입니다.
-  - 용어(낱말·약어)는 용어 관리, 값 규칙(타입·길이·검증식)은 도메인 관리가 정합니다.
-  - 표에 컬럼을 넣는 일은 ERD 설계가 합니다.
+- 표준 물리명은 용어 사전의 영문 약어를 밑줄로 이어 만듭니다. 분해 규칙은 서버(`compare`)에만 있고, 화면은 따로 구현하지 않습니다.
+- 시스템마다 다른 실제 필드명(시스템 별칭)을 등록합니다. 업무 모듈의 메타 캐시는 이 별칭으로도 컬럼을 찾습니다.
+- 다른 화면과의 역할 구분은 다음과 같습니다.
+  - 용어(낱말·약어)는 용어 관리, 값 규칙(타입·길이·검증식)은 도메인 관리에서 정합니다.
+  - 테이블에 컬럼을 추가하는 작업은 ERD 설계에서 합니다.
   - 이 화면에는 컬럼 삭제가 없습니다.
 
 ### 누가 언제 쓰나
 
-| 상황 | 하는 일 | 다음 화면 |
+| 상황 | 작업 | 다음 화면 |
 |---|---|---|
 | 새 컬럼이 필요함 | 논리명 분해 → 상세에 적용 → 저장 | ERD 설계 |
 | 분해에 `***` 가 남음 | 용어 인라인 등록 팝업으로 용어 추가 | 용어 관리(동의어·별칭 보충) |
@@ -53,24 +53,24 @@
           | 그 밖 → 컬럼 기본 타입(DATA_TYPE·LENGTH·SCALE)
 ```
 
-- 도메인과 마루 코드 참조(CODE)는 함께 쓸 수 없습니다. 화면도 하나를 고르면 다른 하나를 비웁니다(`ColumnDetailForm.tsx` `change` :104).
+- 도메인과 마루 코드 참조(CODE)는 함께 사용할 수 없습니다. 화면에서도 하나를 선택하면 다른 하나를 비웁니다(`ColumnDetailForm.tsx` `change` :104).
 - 도메인이 있으면 기본 타입 칸은 NULL 로 저장합니다(`save` :464-467).
-- 목록·상세의 `effectiveDataType`·`typeSource` 가 이 결과입니다(`ColumnEffectiveType`).
+- 목록·상세의 `effectiveDataType`·`typeSource` 에 이 결과가 담깁니다(`ColumnEffectiveType`).
 
 ### 저장 규칙
 
-`ColumnMngService.save` 가 지킵니다.
+`ColumnMngService.save` 에서 검사합니다.
 
-- 표준 관리자(`MDM_STD_ADMIN`) 역할만 저장합니다. SYSADMIN 이나 MDM_STEWARD 만으로는 거절합니다(`MdmStdAdminGuard`).
-- 논리명을 다시 분해해 `***` 가 남으면 거절합니다. 화면이 보낸 물리명보다 서버 분해가 우선입니다.
-- 논리명과 표준 물리명은 각각 전체에서 하나입니다.
-- 한 시스템 안에서 실제 필드명 하나는 컬럼 하나에만 붙습니다. 대소문자를 무시하고 봅니다.
-- 마루 코드는 RELEASED 버전이 있거나, DRAFT 만 있으면 카테고리가 비었거나 BASE 일 때만 연결됩니다(확정 대기).
+- 표준 관리자(`MDM_STD_ADMIN`) 역할만 저장할 수 있습니다. SYSADMIN 이나 MDM_STEWARD 역할만 있으면 거절합니다(`MdmStdAdminGuard`).
+- 논리명을 다시 분해해 `***` 가 남으면 거절합니다. 화면이 보낸 물리명보다 서버 분해 결과가 우선합니다.
+- 논리명과 표준 물리명은 각각 전체에서 유일해야 합니다.
+- 한 시스템 안에서 실제 필드명 하나는 컬럼 하나에만 연결할 수 있습니다. 대소문자는 구분하지 않습니다.
+- 마루 코드는 RELEASED 버전이 있으면 연결됩니다. DRAFT 만 있으면 카테고리가 비었거나 BASE 일 때만 연결됩니다(확정 대기).
 - 한 가지라도 거절되면 아무것도 저장되지 않습니다.
 
 ## 처리 흐름
 
-action `save` → `save` :415 의 흐름입니다. P-01-P-05 는 쓰기 전 검사이고, 하나라도 걸리면 아무것도 쓰지 않습니다.
+action `save` → `save` :415 의 흐름입니다. P-01-P-05 는 저장 전 검사이며, 하나라도 걸리면 아무것도 저장하지 않습니다.
 
 ```mermaid
 flowchart TD
@@ -92,7 +92,7 @@ flowchart TD
 ## 로직 상세
 
 - 줄 번호는 `d0f569e59` 기준입니다.
-- 「소스」 줄의 줄 번호만 적은 것은 `ColumnMngService.java` 의 줄입니다.
+- 「소스」 줄에 줄 번호만 적힌 항목은 `ColumnMngService.java` 의 줄 번호입니다.
 
 ### 저장 검증 P-01-P-03
 
@@ -100,7 +100,7 @@ flowchart TD
 <summary>**P-01** 역할 검사</summary>
 
 - **입력**: 요청 사용자의 역할 목록
-- **처리**: 다른 읽기·쓰기보다 먼저 `MDM_STD_ADMIN` 이 있는지 봅니다. 화면 단추 권한(`save`)과 따로 서버가 다시 봅니다
+- **처리**: 다른 조회·저장보다 먼저 `MDM_STD_ADMIN` 이 있는지 확인합니다. 화면 버튼 권한(`save`)과 별도로 서버가 다시 확인합니다
 - **출력**: 없음(통과)
 - **예외**: `MDM016` 403 `표준 관리자 역할이 있어야 할 수 있습니다`
 - **소스**: `guard.requireStdAdmin` :418 · `common/security/MdmStdAdminGuard.java`
@@ -111,11 +111,11 @@ flowchart TD
 
 - **입력**: 논리명·표준 물리명, 그리드 `terms`(용어 ID 목록)
 - **처리**:
-  1. 화면이 같은 문구로 먼저 막습니다. `***` 검사가 필수 검사보다 먼저입니다(`save-form.ts` `saveFormError` :17)
-  2. 서버는 논리명을 정규화한 뒤 용어 사전을 새로 읽어 다시 분해합니다
+  1. 화면에서 같은 문구로 먼저 거절합니다. `***` 검사를 필수 검사보다 먼저 합니다(`save-form.ts` `saveFormError` :17)
+  2. 서버는 논리명을 정규화한 뒤 용어 사전을 새로 조회해 다시 분해합니다
   3. 물리명·논리명에 `*` 가 있거나 미등록 토큰이 있으면 거절합니다
-  4. `terms` 가 비면 분해 기본 선택을 쓰고, 있으면 모든 ID 가 DB 에 있어야 합니다
-- **출력**: 용어 ID 목록(P-06 이 `TERM_IDS` 에 JSON 배열로 씀)
+  4. `terms` 가 비어 있으면 분해 기본 선택을 사용하고, 값이 있으면 모든 ID 가 DB 에 있어야 합니다
+- **출력**: 용어 ID 목록(P-06 이 `TERM_IDS` 에 JSON 배열로 저장)
 - **예외**: `논리명·표준 물리명은 필수입니다`. `MDM017` `미등록 용어(***)가 남아 있어 저장할 수 없습니다: <토큰>`
 - **소스**: :422-436 · `resolveTermIds` :546
 </details>
@@ -127,8 +127,8 @@ flowchart TD
 - **처리**:
   1. 표준 물리명 형식 `^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$`
   2. 길이: 논리명 100, 물리명·기본값·참조 대상·참조 카테고리 50, 표시명 24·12·6, 설명·활용처 메모 20,000자
-  3. 도메인이 있으면 존재 확인. 도메인과 CODE 는 배타
-  4. 참조 종류는 비움·`MASTER`·`CODE`. CODE 는 마루 코드 판정(`checkForColumn`), MASTER 는 마루 데이터에 있는지 봅니다
+  3. 도메인이 있으면 존재 여부 확인. 도메인과 CODE 는 함께 지정 불가
+  4. 참조 종류는 빈 값·`MASTER`·`CODE`. CODE 는 마루 코드 판정(`checkForColumn`), MASTER 는 마루 데이터에 있는지 확인합니다
   5. `TERM_IDS` JSON 이 4,000바이트를 넘으면 거절
 - **예외**: `INVALID_INPUT` 문구 그대로(예: `마루 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다`)
 - **소스**: `validateFields` :576 · `validateBaseType` :641 · `common/naming/NamingRules.java` · `common/mastercode/MasterCodeRefCheck.java`
@@ -140,7 +140,7 @@ flowchart TD
 <summary>**P-04** 컬럼 유일성</summary>
 
 - **입력**: 논리명, 표준 물리명, 자기 컬럼 ID(수정일 때)
-- **처리**: 같은 논리명, 같은 물리명의 다른 컬럼을 각각 찾습니다. 자기 자신은 뺍니다
+- **처리**: 같은 논리명, 같은 물리명을 가진 다른 컬럼을 각각 조회합니다. 자기 자신은 제외합니다
 - **출력**: 없음(통과)
 - **예외**: `MDM019` 409 `같은 논리명 또는 물리명의 컬럼이 이미 있습니다: 논리명 '…', 물리명 …`
 - **소스**: :446-454 · DB 유일 제약 `UX_TB_MDM_COLUMN_NAME`·`UX_TB_MDM_COLUMN_PHYS_NAME`
@@ -151,22 +151,22 @@ flowchart TD
 
 - **입력**: 그리드 `systems` 행(시스템·실제 필드명·변환 규칙·note)
 - **처리**:
-  1. 시스템·필드명이 둘 다 빈 행은 건너뜁니다. 하나만 비면 거절합니다
+  1. 시스템·필드명이 둘 다 빈 행은 건너뜁니다. 하나만 비어 있으면 거절합니다
   2. 시스템은 `TB_MDM_SYSTEM` 의 `SELF_YN = 'N'` 목록에 있어야 합니다
   3. 필드명·변환 규칙 50자, note 4,000바이트
-  4. 요청 안의 중복, 그리고 같은 시스템에서 `UPPER(PHYS_NAME)` 이 같은 다른 컬럼의 행을 찾습니다
-- **출력**: 검사한 매핑 목록(P-08 이 씀)
-- **예외**: `MDM018` 409 `한 시스템 안에서 필드명 하나는 컬럼 하나에만 붙일 수 있습니다: <시스템>·<필드명> → 컬럼 '<논리명>'`. 이 규칙은 DB 제약이 없고 서비스만 지킵니다
+  4. 요청 안의 중복과, 같은 시스템에서 `UPPER(PHYS_NAME)` 이 같은 다른 컬럼의 행을 조회합니다
+- **출력**: 검사한 매핑 목록(P-08 에서 사용)
+- **예외**: `MDM018` 409 `한 시스템 안에서 필드명 하나는 컬럼 하나에만 붙일 수 있습니다: <시스템>·<필드명> → 컬럼 '<논리명>'`. 이 규칙은 DB 제약 없이 서비스에서만 검사합니다
 - **소스**: `validateMappings` :662 · `systems` :765 · `MdmColumnSystemRepository.findBySystemCodeAndUpperPhysNameIn`
 </details>
 
-### 저장 쓰기 P-06-P-08
+### 저장 P-06-P-08
 
 <details>
 <summary>**P-06** 컬럼 저장</summary>
 
 - **입력**: P-02-P-05 를 통과한 값
-- **처리**: 신규는 새 entity, 수정은 `findById` 로 읽고 바꾸기 전 물리명·도메인·기본 타입을 보관합니다. 기본 타입은 도메인 있음 → NULL, CODE → `STRING` + `codeLen`, 그 밖 → 요청 값입니다. 설명·활용처 메모는 HTML 이면 소독해 저장합니다(`ColumnDescriptionSanitizer`)
+- **처리**: 신규는 새 entity 를 만들고, 수정은 `findById` 로 조회해 변경 전 물리명·도메인·기본 타입을 보관합니다. 기본 타입은 도메인 있음 → NULL, CODE → `STRING` + `codeLen`, 그 밖 → 요청 값입니다. 설명·활용처 메모가 HTML 이면 소독해 저장합니다(`ColumnDescriptionSanitizer`)
 - **출력**: `TB_MDM_COLUMN` 1행 저장(`columnRepository.save`)
 - **예외**: 수정 대상이 없으면 `컬럼을 찾을 수 없습니다`
 - **소스**: :461-501 · `richText` :926 · `entity/MdmColumn.java`
@@ -176,7 +176,7 @@ flowchart TD
 <summary>**P-07** 메타 변경 기록</summary>
 
 - **입력**: 옛 물리명, 새 물리명, 바뀌기 전·뒤 시스템 별칭
-- **처리**: 두 물리명과 모든 별칭을 COLUMN 키로 모읍니다. 신규·물리명 변경·도메인 변경·기본 타입 변경이면 그 물리명을 쓰는 RELEASED 전문을 LAYOUT 키로 더합니다
+- **처리**: 두 물리명과 모든 별칭을 COLUMN 키로 모읍니다. 신규·물리명 변경·도메인 변경·기본 타입 변경이면 그 물리명을 사용하는 RELEASED 전문을 LAYOUT 키로 추가합니다
 - **출력**: `TB_MDM_META_REV` 에 INSERT 한 문장. 커밋 뒤 업무 모듈에 변경 신호(`MetaChangeSignaler`)
 - **예외**: 없음. 같은 트랜잭션이라 저장이 롤백되면 기록도 롤백됩니다
 - **소스**: :504-515 · `common/metarev/MetaRevisionRecorder.java` `column` :89
@@ -186,8 +186,8 @@ flowchart TD
 <summary>**P-08** 매핑 차분 저장과 응답</summary>
 
 - **입력**: 저장 전 매핑, P-05 의 요청 매핑
-- **처리**: 키(시스템, 필드명)가 같으면 변환 규칙·note 가 바뀐 때만 UPDATE, 새 키는 INSERT, 빠진 키는 DELETE 합니다. 같은 키를 지웠다 다시 넣지 않습니다
-- **출력**: `{ columnId }`. 화면은 「저장했습니다」 알림 뒤 지금 조건으로 목록을 다시 읽고 그 컬럼을 다시 엽니다
+- **처리**: 키(시스템, 필드명)가 같으면 변환 규칙·note 가 바뀐 경우에만 UPDATE, 새 키는 INSERT, 빠진 키는 DELETE 합니다. 같은 키를 삭제했다가 다시 추가하지 않습니다
+- **출력**: `{ columnId }`. 화면은 「저장했습니다」 알림 뒤 현재 조건으로 목록을 다시 조회하고 해당 컬럼을 다시 엽니다
 - **예외**: 없음
 - **소스**: :517-540 · 화면 `page.tsx` `handleSave` :248
 </details>
@@ -197,19 +197,19 @@ flowchart TD
 `compare` :360 은 저장하지 않는 READ 동작입니다. 서버 역할 검사가 없습니다.
 
 - 입력 `direction`(`FORWARD`·`REVERSE`, 비우면 FORWARD)과 `input`. 빈 입력은 `분해할 이름을 입력하세요`
-- 용어 사전은 요청마다 DB 에서 새로 읽습니다(`TermDictionaryLoader.load`). 캐시가 없어 용어를 등록하면 바로 반영됩니다
+- 용어 사전은 요청마다 DB 에서 새로 조회합니다(`TermDictionaryLoader.load`). 캐시가 없으므로 용어를 등록하면 바로 반영됩니다
 - `ColumnNameComposer` 가 토큰을 나누고 상태(`MATCHED`·`SYNONYM`·`AMBIGUOUS`·`NO_ABBR`·`UNKNOWN`)를 붙입니다
 - FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다
-- `DomainSuggester` 가 물리명 꼬리와 도메인 표준명을 맞춰 추천합니다
+- `DomainSuggester` 가 물리명 꼬리와 도메인 표준명을 비교해 추천합니다
 - 중복 검사(`duplicates` :823): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
-- 화면은 동음이의 선택을 기억했다가 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :117). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :194)
+- 화면은 동음이의 선택을 기억해 두고, 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :117). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :194)
 
 ### 용어 인라인 등록 termRegPop
 
-분해 토큰의 [*** 용어 등록]이 엽니다. 서비스 `termRegPopService` → `dma/termRegPop/service/TermRegPopService.java`, BPMN `services/dma/termRegPop.bpmn`.
+분해 토큰의 [*** 용어 등록]으로 엽니다. 서비스 `termRegPopService` → `dma/termRegPop/service/TermRegPopService.java`, BPMN `services/dma/termRegPop.bpmn`.
 
-- `search` :60 — 유사어(`SimilarTermFinder`), 다음 의미 번호, 영문명이 있으면 약어 제안. 열릴 때 자동으로 한 번 부릅니다
-- 화면 단추 권한은 이 팝업의 OBJECT 로 봅니다. [등록]은 `termRegPop`×`reg`, [약어 제안]은 `termRegPop`×`search` 입니다
+- `search` :60 — 유사어(`SimilarTermFinder`), 다음 의미 번호, 영문명이 있으면 약어 제안. 팝업이 열릴 때 자동으로 한 번 호출합니다
+- 화면 버튼 권한은 이 팝업의 OBJECT 로 판정합니다. [등록]은 `termRegPop`×`reg`, [약어 제안]은 `termRegPop`×`search` 입니다
 
 <details>
 <summary>**P-09** 용어 등록 reg</summary>
@@ -218,71 +218,71 @@ flowchart TD
 - **처리**:
   1. 표준 관리자 역할 검사(`MDM016`)
   2. 표기 `^[가-힣A-Za-z0-9]+$` 100자, 의미 번호 1 이상, 정의 필수·4,000바이트, 맥락·영문명 100자, 약어는 물리명과 같은 형식·50자
-  3. (표기, 의미 번호) 중복 → 약어 중복(대소문자 무시) 순서로 봅니다
+  3. (표기, 의미 번호) 중복 → 약어 중복(대소문자 무시) 순서로 검사합니다
   4. `TermWriter.save` 로 저장. 출처 `SRC_ORIGIN = MDM:columnMng`. 인코더가 켜져 있으면 임베딩을 채우고, 커밋 뒤 추천 캐시를 갱신합니다
-- **출력**: `TB_MDM_TERM` 1행. 화면은 그 토큰을 새 용어로 바꾸고 `compare` 를 다시 부릅니다(`handleTermPicked` :174)
+- **출력**: `TB_MDM_TERM` 1행. 화면은 해당 토큰을 새 용어로 바꾸고 `compare` 를 다시 호출합니다(`handleTermPicked` :174)
 - **예외**: `MDM020` `같은 표기·의미 번호 또는 영문 약어의 용어가 이미 있습니다: 약어 X 사용 중. 대안 …`
 - **소스**: `reg` :90 · `dma/support/TermWriter.java` `save` :44
 </details>
 
 ### 새 도메인 domainRegPop
 
-상세 「도메인」 옆 [+ 새 도메인], 또는 추천 도메인이 없을 때 「컬럼명 자동 생성」의 [+ 새 도메인 「꼬리 용어」]가 엽니다. 서비스 `domainRegPopService` → `dma/domainRegPop/service/DomainRegPopService.java`, BPMN `services/dma/domainRegPop.bpmn`.
+상세 「도메인」 옆 [+ 새 도메인], 또는 추천 도메인이 없을 때 「컬럼명 자동 생성」의 [+ 새 도메인 「꼬리 용어」]로 엽니다. 서비스 `domainRegPopService` → `dma/domainRegPop/service/DomainRegPopService.java`, BPMN `services/dma/domainRegPop.bpmn`.
 
 - `search` :67 — 비슷한 도메인 최대 10건. 근거 순서는 표준명 같음 → 도메인명 같음 → 표준명 꼬리 → 도메인명 부분 일치. 부모 추천은 입력 표준명의 가장 긴 꼬리와 표준명이 같은 도메인(순환 체인 제외)
-- [이 도메인 사용]은 서버를 부르지 않고 고른 도메인을 돌려줍니다
+- [이 도메인 사용]은 서버를 호출하지 않고 선택한 도메인을 반환합니다
 
 <details>
 <summary>**P-10** 새 도메인 저장 reg</summary>
 
-- **입력**: 도메인명, 표준명, 부모, 종류, 데이터 타입, 길이·소수, 단위, 표준 검증식, 정의. 부모가 있으면 단위는 비워 부모에서 받습니다
-- **처리**: `domainId` 가 오면 거절합니다. 그 밖의 검사와 쓰기는 도메인 관리 저장(`DomainMngService.save`)에 그대로 맡깁니다. 테스트 케이스·예시 값은 빈 목록입니다
-- **출력**: `TB_MDM_DOMAIN` 1행과 그 도메인의 유효 값·경고. 화면은 받은 도메인을 상세 「도메인」 칸이나 추천 목록 맨 앞에 넣습니다. 컬럼은 [저장]을 눌러야 저장됩니다
+- **입력**: 도메인명, 표준명, 부모, 종류, 데이터 타입, 길이·소수, 단위, 표준 검증식, 정의. 부모가 있으면 단위는 비우고 부모 값을 상속합니다
+- **처리**: `domainId` 가 있으면 거절합니다. 그 밖의 검사와 저장은 도메인 관리 저장(`DomainMngService.save`)에 위임합니다. 테스트 케이스·예시 값은 빈 목록입니다
+- **출력**: `TB_MDM_DOMAIN` 1행과 해당 도메인의 유효 값·경고. 화면은 받은 도메인을 상세 「도메인」 칸이나 추천 목록 맨 앞에 추가합니다. 컬럼은 [저장]을 눌러야 저장됩니다
 - **예외**: `새 도메인만 등록합니다 — 고치려면 도메인 관리에서 하세요`. 도메인 저장 거절 문구는 도메인 관리와 같습니다
-- **권한**: 서비스는 역할을 보지 않습니다. 화면 단추·BFF 의 `domainRegPop`×`reg` 권한만 봅니다
+- **권한**: 서비스는 역할을 검사하지 않습니다. 화면 버튼·BFF 의 `domainRegPop`×`reg` 권한만 검사합니다
 - **소스**: `reg` :96 · `dma/domainMng/service/DomainMngService.java` `save` :249
 </details>
 
 ### 새 마루 코드 codeRegPop
 
-참조 종류가 CODE 일 때 [+ 새 마루 코드]가 엽니다. 「마루 코드」 [찾기]는 `CodePickerModal.tsx` 를 열고, 이 팝업이 아니라 `columnMng`×`search`(`target=CODE`, 20건)를 부릅니다. 서비스 `codeRegPopService` → `dmc/codeRegPop/service/CodeRegPopService.java`, BPMN `services/dmc/codeRegPop.bpmn`.
+참조 종류가 CODE 일 때 [+ 새 마루 코드]로 엽니다. 「마루 코드」 [찾기]는 `CodePickerModal.tsx` 를 열며, 이 팝업이 아니라 `columnMng`×`search`(`target=CODE`, 20건)를 호출합니다. 서비스 `codeRegPopService` → `dmc/codeRegPop/service/CodeRegPopService.java`, BPMN `services/dmc/codeRegPop.bpmn`.
 
-- `search` :84 — ID·이름 부분 일치 최대 10건. 밑줄로 이은 ID 는 마지막 조각으로도 찾습니다. 폐기된 코드는 빠집니다
-- 단추는 권한에 따라 하나만 보입니다. `confirm` 권한이면 [만들고 확정·연결], `reg` 만 있으면 [만들고 확정 요청]입니다(`codeRegPop.tsx` :213)
+- `search` :84 — ID·이름 부분 일치 최대 10건. 밑줄로 이은 ID 는 마지막 조각으로도 찾습니다. 폐기된 코드는 제외합니다
+- 버튼은 권한에 따라 하나만 표시됩니다. `confirm` 권한이면 [만들고 확정·연결], `reg` 만 있으면 [만들고 확정 요청]입니다(`codeRegPop.tsx` :213)
 
 <details>
 <summary>**P-11** 마루 코드 등록 reg·confirm</summary>
 
 - **입력**: 마루 코드 ID, 이름, 설명, 코드 길이, 그리드 `items`(코드값·이름·약칭)
 - **처리**:
-  1. 코드값이 한 개 이상, 빈 값·중복 없음. 코드 길이는 비우면 가장 긴 코드값 길이이고, 그보다 짧으면 거절
-  2. `MasterCodeRegistrar.register` 가 머리(원천 MDM, 계층 0), v1.000 DRAFT(등록자 선점), BASE 카테고리를 씁니다. 코드값은 `CodeItemEditService.save` 로 씁니다
-  3. `confirm` 은 확정 역할이 있을 때 확정 검사를 먼저 돌려, 거부·경고가 0건일 때만 확정합니다(적용 시작 = 지금)
-- **출력**: `outcome` = `CONFIRMED`·`DRAFT`·`CHECK_FAILED`·`NOT_CONFIRMER`. 앞의 둘은 바로 컬럼에 연결하고, 뒤의 둘은 [확정 대기로 연결]을 눌러야 연결합니다
+  1. 코드값이 한 개 이상이고 빈 값·중복이 없어야 합니다. 코드 길이를 비우면 가장 긴 코드값 길이로 정하고, 그보다 짧으면 거절합니다
+  2. `MasterCodeRegistrar.register` 가 머리(원천 MDM, 계층 0), v1.000 DRAFT(등록자 선점), BASE 카테고리를 저장합니다. 코드값은 `CodeItemEditService.save` 로 저장합니다
+  3. `confirm` 은 확정 역할이 있을 때 확정 검사를 먼저 실행하고, 거부·경고가 0건일 때만 확정합니다(적용 시작 = 현재 시각)
+- **출력**: `outcome` = `CONFIRMED`·`DRAFT`·`CHECK_FAILED`·`NOT_CONFIRMER`. 앞의 두 값은 바로 컬럼에 연결하고, 뒤의 두 값은 [확정 대기로 연결]을 눌러야 연결합니다
 - **예외**: `코드값을 한 개 이상 넣으세요`, `코드 길이 n 이(가) 가장 긴 코드값 m자보다 짧습니다`, ID 겹침 `MARU_ID_NAMESPACE_CONFLICT`
 - **소스**: `register` :137 · `confirm` :109 · `common/mastercode/MasterCodeRegistrar.java`
 </details>
 
 ## 조회 동작
 
-| action | 메서드 | 읽는 곳 | 하는 일 |
+| action | 메서드 | 조회 대상 | 처리 |
 |---|---|---|---|
-| `search` (`optionsOnly`) | `search` :140 | TB_MDM_SYSTEM | 화면 진입 때 시스템 콤보만. 목록은 비움 |
-| `search` (조건 없음) | `search` :179-192 | TB_MDM_COLUMN 외 | [조회]는 `limit=1000` 을 보냅니다. 논리명·ID 순 앞 1,000건과 `totalCount`·`truncated`. [전체 보기]는 상한 없음 |
-| `search` (조건 있음) | `search` :199-221 | 위와 같음 | `ColumnSearchPrefilter` 가 DB `LIKE` 로 후보를 줄이고, 대소문자 무시 부분 일치 최종 판정은 Java 가 합니다 |
-| `search` (`target=CODE`·`CODE_CATE`) | `search` :147-161 | 마루 코드 원장 | 마루 코드 찾기 20건, 고른 코드의 카테고리(확정 대기면 BASE 만) |
-| `view` | `view` :257 | TB_MDM_COLUMN, COLUMN_SYSTEM, TERM, 도메인 체인 | 상세·매핑·구성 용어. `columnId` 또는 `physName`(없으면 대문자로 한 번 더). `refCodePending` 은 읽을 때 판정 |
+| `search` (`optionsOnly`) | `search` :140 | TB_MDM_SYSTEM | 화면 진입 시 시스템 콤보만 반환. 목록은 비움 |
+| `search` (조건 없음) | `search` :179-192 | TB_MDM_COLUMN 외 | [조회]는 `limit=1000` 을 전달합니다. 논리명·ID 순 앞 1,000건과 `totalCount`·`truncated`. [전체 보기]는 상한 없음 |
+| `search` (조건 있음) | `search` :199-221 | 위와 같음 | `ColumnSearchPrefilter` 가 DB `LIKE` 로 후보를 줄이고, 대소문자 무시 부분 일치 최종 판정은 Java 에서 합니다 |
+| `search` (`target=CODE`·`CODE_CATE`) | `search` :147-161 | 마루 코드 원장 | 마루 코드 찾기 20건, 선택한 코드의 카테고리(확정 대기면 BASE 만) |
+| `view` | `view` :257 | TB_MDM_COLUMN, COLUMN_SYSTEM, TERM, 도메인 체인 | 상세·매핑·구성 용어. `columnId` 또는 `physName`(없으면 대문자로 한 번 더 조회). `refCodePending` 은 조회 시 판정 |
 | `compare` | `compare` :360 | TB_MDM_TERM, TB_MDM_DOMAIN, TB_MDM_COLUMN | 분해·역분해, 추천 도메인, 중복 검사 |
 | `ruleEdit/search` (`target=DOMAIN`) | `RuleEditService` | TB_MDM_DOMAIN | 상세 「도메인」 칸 찾기, 8건 |
 
-- 검색어는 논리명·표준 물리명·시스템별 실제 필드명에, 도메인 조건은 도메인 ID·도메인명·표준명에 맞춥니다.
-- Oracle IN 1,000개 제한 때문에 ID 목록은 500개씩 나눠 읽습니다(`findAllInChunks` :750).
+- 검색어는 논리명·표준 물리명·시스템별 실제 필드명과, 도메인 조건은 도메인 ID·도메인명·표준명과 비교합니다.
+- Oracle IN 1,000개 제한 때문에 ID 목록은 500개씩 나눠 조회합니다(`findAllInChunks` :750).
 
 ## 데이터
 
 ### TB_MDM_COLUMN 컬럼
 
-| 컬럼 | 화면 칸 | DB 길이 | 서버 검사 | 쓰는 곳 |
+| 컬럼 | 화면 칸 | DB 길이 | 서버 검사 | 사용처 |
 |---|---|---|---|---|
 | `COLUMN_ID` PK | - | NUMBER(19) IDENTITY | - | 상세 키 |
 | `COLUMN_NAME` | 논리명 | 4000 BYTE, 유일 | 100자 | 분해 입력, 중복 검사 |
@@ -310,49 +310,49 @@ flowchart TD
 
 ## 런타임
 
-1. 화면이 `/api/mdm/oasis/columnMng/{action}` 을 부릅니다. BFF 가 `MDM_WAS_URL` 로 넘기고 인증 헤더를 붙입니다.
-2. BFF 가 화면 OBJECT × action 권한을 봅니다. 팝업은 자기 OBJECT(`termRegPop`·`domainRegPop`·`codeRegPop`) × action 입니다.
-3. 저장 계열은 서버가 역할을 한 번 더 봅니다. `columnMng/save`·`termRegPop/reg` 는 표준 관리자, `domainRegPop`·`codeRegPop` 은 역할 검사가 없습니다.
-4. 저장이 커밋되면 `TB_MDM_META_REV` 에 남은 키로 업무 모듈에 확인 신호를 보냅니다. 신호는 최선 노력이라 실패해도 저장에 영향이 없습니다.
+1. 화면이 `/api/mdm/oasis/columnMng/{action}` 을 호출합니다. BFF 가 인증 헤더를 붙여 `MDM_WAS_URL` 로 전달합니다.
+2. BFF 가 화면 OBJECT × action 권한을 검사합니다. 팝업은 자기 OBJECT(`termRegPop`·`domainRegPop`·`codeRegPop`) × action 으로 검사합니다.
+3. 저장 계열은 서버가 역할을 한 번 더 검사합니다. `columnMng/save`·`termRegPop/reg` 는 표준 관리자 역할을 검사하고, `domainRegPop`·`codeRegPop` 은 역할 검사가 없습니다.
+4. 저장이 커밋되면 `TB_MDM_META_REV` 에 기록된 키로 업무 모듈에 확인 신호를 보냅니다. 신호는 최선 노력 방식이라 실패해도 저장에 영향이 없습니다.
 
-- 업무 오류는 `meta.message` 만 화면에 옵니다. 화면은 이 문구를 오류 창에 그대로 띄웁니다.
-- 그리드 `systems`·`terms` 는 빈 목록이어도 항상 보냅니다. 빼면 OASIS 파라미터 바인딩이 실패합니다(`api.ts` `saveColumn` :126).
-- 값이 null·undefined 인 칸은 요청에서 뺍니다. OASIS 가 null 타입을 정하지 못해 요청이 실패하기 때문입니다(`api.ts` `callOasis` :42).
+- 업무 오류는 `meta.message` 만 화면에 전달됩니다. 화면은 이 문구를 오류 창에 그대로 표시합니다.
+- 그리드 `systems`·`terms` 는 빈 목록이어도 항상 전달합니다. 빠지면 OASIS 파라미터 바인딩이 실패합니다(`api.ts` `saveColumn` :126).
+- 값이 null·undefined 인 칸은 요청에서 제외합니다. OASIS 가 null 타입을 정하지 못해 요청이 실패하기 때문입니다(`api.ts` `callOasis` :42).
 
 ## 장애 대응
 
 ### 저장이 안 될 때 볼 순서
 
 1. 오류 창 문구의 코드(`MDM016`-`MDM020`)를 아래 표에서 찾으세요.
-2. `MDM016` 이면 사용자 역할에 `MDM_STD_ADMIN` 이 있는지 보세요. 단추가 보이는 것과 따로 서버가 봅니다.
-3. `MDM017` 이면 「컬럼명 자동 생성」에서 같은 논리명을 [분해]해 `***` 자리를 확인하세요. 서버는 저장 때 논리명을 다시 분해합니다.
-4. 단추 자체가 안 보이면 권한 작업대에서 `columnMng` 의 `save`·`compare`, 팝업 OBJECT 의 `reg`·`confirm` 을 보세요.
+2. `MDM016` 이면 사용자 역할에 `MDM_STD_ADMIN` 이 있는지 확인하세요. 버튼 표시 여부와 별도로 서버가 역할을 검사합니다.
+3. `MDM017` 이면 「컬럼명 자동 생성」에서 같은 논리명을 [분해]해 `***` 위치를 확인하세요. 서버는 저장 시 논리명을 다시 분해합니다.
+4. 버튼 자체가 표시되지 않으면 권한 작업대에서 `columnMng` 의 `save`·`compare`, 팝업 OBJECT 의 `reg`·`confirm` 권한을 확인하세요.
 
 ### 거절 문구
 
-| 문구 | 원인 | 할 일 |
+| 문구 | 원인 | 조치 |
 |---|---|---|
 | `표준 관리자 역할이 있어야 할 수 있습니다` (MDM016) | 역할 없음 | 표준 관리자 역할 부여 |
 | `미등록 용어(***)가 남아 있어 저장할 수 없습니다` (MDM017) | 사전에 없는 낱말·약어 없는 용어 | 용어 등록 또는 약어 보충 |
-| `한 시스템 안에서 필드명 하나는 컬럼 하나에만 붙일 수 있습니다` (MDM018) | 다른 컬럼이 같은 별칭을 씀(대소문자 무시) | 글에 나온 컬럼에서 먼저 뺌 |
-| `같은 논리명 또는 물리명의 컬럼이 이미 있습니다` (MDM019) | 중복 컬럼 | 기존 컬럼을 열어 고침 |
-| `같은 표기·의미 번호 또는 영문 약어의 용어가 이미 있습니다` (MDM020) | 팝업 용어 중복 | 의미 번호나 약어 바꿈 |
+| `한 시스템 안에서 필드명 하나는 컬럼 하나에만 붙일 수 있습니다` (MDM018) | 다른 컬럼이 같은 별칭을 사용함(대소문자 무시) | 문구에 나온 컬럼에서 먼저 별칭 제거 |
+| `같은 논리명 또는 물리명의 컬럼이 이미 있습니다` (MDM019) | 중복 컬럼 | 기존 컬럼을 열어 수정 |
+| `같은 표기·의미 번호 또는 영문 약어의 용어가 이미 있습니다` (MDM020) | 팝업 용어 중복 | 의미 번호나 약어 변경 |
 | `마루 코드 '…' 가 없거나 확정·작성 중인 버전이 없습니다` | 원장에 없거나 RELEASED·DRAFT 모두 없음 | 마루 코드 ID 확인 |
 | `카테고리 '…' 는 마루 코드 '…' 의 RELEASED 버전에서 유효하지 않습니다 …` | 확정 대기 코드에 BASE 아닌 카테고리 | 카테고리를 비움(BASE) |
 | `시스템 '…' 는 쓸 수 없습니다` | `TB_MDM_SYSTEM` 에 없거나 `SELF_YN = 'Y'` | 시스템 목록 확인 |
 
-- 모든 거절은 저장 전체를 되돌립니다. 메타 변경 기록도 남지 않습니다.
+- 거절되면 저장 전체를 롤백합니다. 메타 변경 기록도 남지 않습니다.
 
 ## 확인 필요
 
-소스를 확인하며 찾은 어긋남입니다. 고치지 않고 적어 둡니다.
+소스를 확인하며 찾은 불일치입니다. 수정하지 않고 기록만 해 둡니다.
 
-- **기본 타입이 지워질 수 있음**: 화면 저장 요청에 `dataType`·`length`·`scale` 이 없습니다(`save-form.ts:45-61`). 서버는 도메인도 CODE 도 아닌 컬럼이면 요청 값을 그대로 써서 NULL 로 저장합니다(`ColumnMngService.java:464-467`, `:487-489`). `V12__column_base_type_backfill.sql` 이 채운 기본 타입이 이 화면 저장 한 번으로 비워질 수 있습니다. 실측하지 않았습니다.
-- **도메인 칸이 다른 화면 권한을 씀**: 상세 「도메인」 찾기는 `ruleEdit/search` 를 부릅니다(`api.ts:72-79`). `ruleEdit`×`search` 권한이 없는 사용자는 찾기가 막힐 수 있습니다. 실측하지 않았습니다.
-- **사용자 문서의 확정 조건**: `user.md:242` 는 「확정(RELEASED) 버전이 있어야 저장됩니다」, `user.md:284` 는 `… RELEASED 버전이 없습니다` 라고 적었습니다. 서버는 DRAFT 만 있는 코드도 BASE 로 연결하고(`MasterCodeRefCheck.java:49-62`), 문구는 `… 확정·작성 중인 버전이 없습니다` 입니다(`ColumnMngService.java:615`).
+- **기본 타입이 지워질 수 있음**: 화면 저장 요청에 `dataType`·`length`·`scale` 이 없습니다(`save-form.ts:45-61`). 서버는 도메인도 CODE 도 아닌 컬럼이면 요청 값을 그대로 사용하므로 NULL 로 저장합니다(`ColumnMngService.java:464-467`, `:487-489`). `V12__column_base_type_backfill.sql` 이 채운 기본 타입이 이 화면 저장 한 번으로 비워질 수 있습니다. 실측하지 않았습니다.
+- **도메인 칸이 다른 화면 권한을 씀**: 상세 「도메인」 찾기는 `ruleEdit/search` 를 호출합니다(`api.ts:72-79`). `ruleEdit`×`search` 권한이 없는 사용자는 찾기가 거절될 수 있습니다. 실측하지 않았습니다.
+- **사용자 문서의 확정 조건**: `user.md:242` 는 「확정(RELEASED) 버전이 있어야 저장됩니다」, `user.md:284` 는 `… RELEASED 버전이 없습니다` 라고 적혀 있습니다. 서버는 DRAFT 만 있는 코드도 BASE 로 연결하고(`MasterCodeRefCheck.java:49-62`), 문구는 `… 확정·작성 중인 버전이 없습니다` 입니다(`ColumnMngService.java:615`).
 - **약어 사용 중 문구**: `user.md:166` 은 `약어 사용 중 — 대안: …` 입니다. 팝업 안내는 `<약어> 사용 중 — 대안: …`(`termRegPop.tsx:345`), 서버 거절은 `약어 X 사용 중. 대안 …`(`TermRegPopService.java:127-128`)입니다.
 - **시스템 필드 새 행 기본값**: 새 행 실제 필드명은 `ZZ_` + 표준 물리명입니다(`ColumnDetailForm.tsx:475`). 물리명이 48자를 넘으면 기본값이 50자를 넘어 저장이 거절됩니다(`ColumnMngService.java:686`). 그리드 칸에는 입력 길이 제한이 없습니다.
-- **DTO 주석**: `ColumnMngSaveRequest.java:28` 은 참조 종류를 「null 또는 MASTER」로 적었지만 서비스는 `CODE` 도 받습니다(`ColumnMngService.java:606`).
+- **DTO 주석**: `ColumnMngSaveRequest.java:28` 은 참조 종류를 「null 또는 MASTER」로 적었지만 서비스는 `CODE` 도 허용합니다(`ColumnMngService.java:606`).
 
 ## 소스 위치
 

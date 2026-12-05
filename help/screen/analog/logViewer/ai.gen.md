@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=1946daf7106de329ad2c9875ff56f1f12490a156836b320fc45e15c535d165c3 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6285acdb7bf8cdfd2da38a1f37f1f4711f3b1aa6035f4164e21a5bd8b697db27 -->
 # 로그 뷰어 (analog:anl/logViewer)
-하는 일: 서버의 로그를 기간과 검색어로 찾아 보고 서비스 실행을 분석합니다
+하는 일: 기간과 검색어로 서버 로그를 조회하고 서비스 실행을 분석합니다
 아닌 때: 테이블의 자료 보기 → DB 뷰어(dbViewer) / 예약 작업의 실행 결과 보기 → 예약 작업 관리(jobSchedMng) / 누가 어느 화면을 썼는지 보기 → 화면 사용 통계(screenUsageStat)
 절:
 - 한눈에 보기 → logViewer#한눈에-보기

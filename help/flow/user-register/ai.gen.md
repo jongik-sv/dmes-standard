@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=68bafa0c5a9b7f65d0a6865f9ec42892c21927d1c676a4fc546ee3b33cd8849e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3209f9b51c1ebb3f035bc9c7122852c5cae11a53b02d6825a5dc39e2eb115e29 -->
 # 새 사용자 등록 → 역할 주기 (flow:user-register)
 하는 일: 새 사람의 계정을 만들고 역할 그룹을 주고 결과를 확인합니다
 화면 순서: 사용자 관리(commUserMng) → 권한 작업대(commPermBench) → 팀 기본 권한(commTeamStdMng)
@@ -8,7 +8,7 @@
 - 미리 준비할 정보 → flow:user-register#미리-준비할-정보
 - 1단계 계정 만들기 → flow:user-register#1단계-계정-만들기
 - 2단계 팀 표준 확인하기 → flow:user-register#2단계-팀-표준-확인하기
-- 3단계 역할 그룹을 주는 방법 고르기 → flow:user-register#3단계-역할-그룹을-주는-방법-고르기
+- 3단계 역할 그룹을 주는 방법 선택하기 → flow:user-register#3단계-역할-그룹을-주는-방법-선택하기
 - 사용자 관리에서 역할 그룹 주기 → flow:user-register#사용자-관리에서-역할-그룹-주기
 - 권한 작업대에서 역할 그룹 주기 → flow:user-register#권한-작업대에서-역할-그룹-주기
 - 기간을 정해 역할 그룹 주기 → flow:user-register#기간을-정해-역할-그룹-주기

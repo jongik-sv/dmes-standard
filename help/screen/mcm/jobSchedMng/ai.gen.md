@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=36ba4664a1a1db97327c51a55328f7f82874979fb23433fb5785e6f0cff186f3 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=94497a5912d8b448442467b78b3023b3fc6d1d1181c3f14458c204b03aeff1fa -->
 # 예약 작업 관리 (mcm:csa/jobSchedMng)
-하는 일: 서버가 정해진 시각에 할 일을 등록하고 실행 결과를 확인합니다
+하는 일: 서버가 정해진 시각에 실행할 작업을 등록하고 결과를 확인합니다
 아닌 때: 업무 로그 찾아보기 → 로그 뷰어(logViewer)
 목록·입력: 작업 목록 · 새 작업 · 유형 고르기
 단추: 조회 · 새 작업 · 새로 고침(확인) · 이전 회차 더 보기(확인) · 복사(확인) · 지금 실행(확인) · 삭제(확인) · 저장(확인) · 도움말 · 취소

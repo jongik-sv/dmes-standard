@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b2b7be2f44d5a6010b139afa9dc929ae20ec51a0878cf9ddc7ca0792212fe3de -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=920e76e0c62617b0102337bfd350f4461b85904ed0968ac3d0d226d38befa295 -->
 # 사용자 관리 (mcm:csa/commUserMng)
 하는 일: 사용자 계정을 만들고 상태, 비밀번호, 역할그룹을 관리합니다
 아닌 때: 기간을 정해 역할 그룹 주기, 적용 전에 영향 보기 → 권한 작업대(commPermBench) / 그룹에 든 역할 바꾸기 → 역할 그룹 관리(commRoleGrpMng) / 부서별 기본 역할 그룹 → 팀 기본 권한(commTeamStdMng)
@@ -11,8 +11,8 @@
 - 작업 순서 → commUserMng#작업-순서
 - 사용자 찾기 → commUserMng#사용자-찾기
 - 새 사용자 만들기 → commUserMng#새-사용자-만들기
-- 사용자 정보 고치기 → commUserMng#사용자-정보-고치기
-- 역할그룹 주기와 빼기 → commUserMng#역할그룹-주기와-빼기
+- 사용자 정보 수정하기 → commUserMng#사용자-정보-수정하기
+- 역할그룹 부여와 회수 → commUserMng#역할그룹-부여와-회수
 - 다른 사용자의 역할그룹 복사하기 → commUserMng#다른-사용자의-역할그룹-복사하기
 - 비밀번호 초기화하기 → commUserMng#비밀번호-초기화하기
 - SSO 비밀번호 초기화하기 → commUserMng#sso-비밀번호-초기화하기

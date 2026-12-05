@@ -1,6 +1,6 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fc3429102c85a3f9100fd41186a037452366faa189ae8fbfdd53b4df121174fe -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e05232e3587b800c7d6e78012c555fc9f15d623aa3c7b8a7244a2bd8968dcf7e -->
 # 룰 (mdm:dme/ruleMng)
-하는 일: 룰을 찾고 등록하며 룰의 헤더와 버전을 관리합니다
+하는 일: 룰을 조회·등록하고 룰의 헤더와 버전을 관리합니다
 아닌 때: 의사결정표의 조건과 결과 고치기, 값 테스트 → 룰 화면(ruleEdit) / 적용 시작 일시를 정해 룰 버전 확정하기 → 버전 확정(ruleConfirm) / 룰 여러 개를 이은 세트 찾기와 등록 → 룰 세트(ruleSetMng) / 권한 담당자의 업무 규칙 보기 → 권한 작업대(commPermBench)
 목록·입력: 룰 목록 · 룰 등록
 단추: 조회 · 룰 등록 · 다시 불러오기(확인) · 폐기 확인(확인) · 취소 · 폐기(확인) · 헤더 저장(확인) · 내용 편집 →(확인) · 등록(확인)
@@ -9,7 +9,7 @@
 - 화면 구성 → ruleMng#화면-구성
 - 룰 조회하기 → ruleMng#룰-조회하기
 - 룰 등록하기 → ruleMng#룰-등록하기
-- 헤더 고치기 → ruleMng#헤더-고치기
+- 헤더 수정하기 → ruleMng#헤더-수정하기
 - 새 버전 만들기 → ruleMng#새-버전-만들기
 - 내용 편집으로 이동하기 → ruleMng#내용-편집으로-이동하기
 - 룰 버전 선점하고 해제하기 → ruleMng#룰-버전-선점하고-해제하기

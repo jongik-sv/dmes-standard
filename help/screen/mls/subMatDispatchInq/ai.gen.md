@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=771823b5a24df6cb71649c6a3b6545d487209e93f6cddbafcf51543f5dc0e6c4 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=49f875604b0cab2b1d0d0ed1ba27eb0a45f3953cf10609b2807ec332e7491922 -->
 # 배차정보 조회(샘플) (mls:lsi/subMatDispatchInq)
 하는 일: 부재료를 싣고 들어오고 나가는 차량의 배차를 샘플 자료로 조회합니다
 아닌 때: 입고한 부재료의 검사 결과 보기 → 수입검사대상 조회(샘플)(subMatInspTargetInq) / 지금 남은 재고 보기 → 재고현황(그룹별) 조회(샘플)(subMatStockGrpInq) / 공정에서 쓴 실적 보기 → 소모실적 조회(샘플)(subMatConsumeInq)
