@@ -35,8 +35,13 @@ export const REFUSED_LOAD_TEXT = "사용자가 거절해 이 실행에서는 조
 export const SAVE_AGAIN_CARD_TEXT = "바뀐 칸이 보이지 않습니다. 이미 저장했을 수 있습니다 — 다시 저장할 것이 없으면 [아니요]를 누르세요.";
 /** 같은 때 AI 에게 알리는 글 — 결과 끝에 붙는다. */
 export const SAVE_AGAIN_AI_TEXT = "바뀐 칸이 보이지 않아 카드에 경고를 붙였습니다. 사람이 직접 고친 것이 없으면 다시 누르지 마세요.";
-/** 저장한 단추를 알아보는 이름 — 이름과 자리. */
-const savedKey = (b: { label: string; place: string }) => `${b.label}\n${b.place}`;
+/**
+ * 단추의 본래 자리 — 화면 제목을 자리로 빌린 머리 단추(이름이 겹침)는 "" 다(13j 고침 1회 #2).
+ * 어느 건에 일하는지·저장 기억은 이 자리로 본다. 같은 이름 단추가 생기고 없어져도 바뀌지 않는다.
+ */
+const ownPlace = (b: { place: string; ownPlace?: string }): string => b.ownPlace ?? b.place;
+/** 저장한 단추를 알아보는 이름 — 이름과 본래 자리. */
+const savedKey = (b: { label: string; place: string; ownPlace?: string }) => `${b.label}\n${ownPlace(b)}`;
 
 /** 이 실행에서 [아니요] 를 누른 뒤의 불러오기·되돌리기 단추 — 단추 이름으로 알린다(action cancel 인 [주문 취소] 등, 13h 고침 1회 #4). */
 const REFUSED_PRESS_TEXT = (label: string) => `사용자가 거절해 [${label}]을 누르지 않았습니다. 다시 시도하지 말고 그대로 알리세요.`;
@@ -50,6 +55,9 @@ const CARD_SETTLE_STEPS = 10;
 
 /** 확인 카드에 싣는 까닭 글자 수. */
 const WHY_MAX = 200;
+
+/** 저장 단추가 쓸 폼에 빈 필수 칸이 있을 때 — 카드를 띄우지 않고 AI 에게 돌려준다(13j J2). */
+const EMPTY_REQUIRED_TEXT = (labels: readonly string[]) => `필수 칸이 비었습니다: ${labels.join(", ")} — 먼저 채우거나 사용자에게 물으세요`;
 
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
@@ -378,17 +386,18 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   const pressCard = async (b: ScreenAction, why: string, warning?: string): Promise<{ text: string; targetKey: string | null }> => {
     // 고른 행은 맨 먼저 한 번 읽는다 — 아래 await 사이에 바뀌면 카드 글이 아니라 누르기 앞 키 견주기(TARGET_MOVED_TEXT)가 잡는다.
     const picked = session.pressTarget(b);
+    const place = ownPlace(b);
     const d = session.describe();
     const aiFilled = deps.aiFilled?.get(deps.targetId()) ?? new Set<string>();
     // 창 안 목록은 창 제목(place)이 단추 자리와 같아도 같은 자리다 — 창 안 [저장] 은 그 창 목록만 싣는다(13f-C).
-    const samePlace = <T extends { title: string; place?: string }>(list: readonly T[]) => (b.place ? list.filter((x) => x.title === b.place || x.place === b.place) : []);
+    const samePlace = <T extends { title: string; place?: string }>(list: readonly T[]) => (place ? list.filter((x) => x.title === place || x.place === place) : []);
     const allForms = d?.forms ?? [];
     // 같은 자리 = 단추를 품은 패널·대화 상자의 폼(제목이 없어도), 그리고 제목이 같은 폼.
     const around = new Set(session.formsAround(b.el()));
-    const placeForms = allForms.filter((f) => around.has(f.gridId) || (b.place !== "" && f.title === b.place));
+    const placeForms = allForms.filter((f) => around.has(f.gridId) || (place !== "" && f.title === place));
     const touchedForm = (f: (typeof allForms)[number]) => f.edited || f.fields.some((c) => aiFilled.has(`${f.gridId}|${f.key}|${c.key}`));
     // 자리 없는 머리 단추는 어느 건에 일하는지 모른다 — 품은 자리(화면 바탕 폼 등)가 있어도 열린 건 전부에 더해 싣는다(빼지 않는다).
-    const formHeads = !b.place && b.source !== "body";
+    const formHeads = !place && b.source !== "body";
     const openRecord = (f: (typeof allForms)[number]) => f.key !== null && (!isAutoFormKey(f.key) || f.fields.some((c) => cardValue(c.value, c.options) !== ""));
     const placeGrids = samePlace(d?.grids ?? []);
     const gridEdits: PressCardGridEdit[] = [];
@@ -474,8 +483,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
     }
     // 자리 이름이 없는 단추는 폼 이름·건 줄로 어느 건에 일하는지 보인다.
-    const heads = formHeads || (!b.place && placeForms.length > 0);
-    return { text: pressCardText({ screen: deps.screenTitle?.() ?? "", button: b, forms, formHeads: heads, aiFilled, gridEdits, checked, target, why, warning }), targetKey: picked?.rowKey ?? null };
+    const heads = formHeads || (!place && placeForms.length > 0);
+    return { text: pressCardText({ screen: deps.screenTitle?.() ?? "", button: { ...b, place }, forms, formHeads: heads, aiFilled, gridEdits, checked, target, why, warning }), targetKey: picked?.rowKey ?? null };
   };
 
   /**
@@ -537,6 +546,21 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 읽지 못하면 표시를 둔다 — 다음 카드에서 사람이 본다.
       }
     }
+  };
+
+  /**
+   * 저장 단추가 쓸 폼(확인 카드와 같은 boundForms 짝)에서 비어 있는 필수 칸의 이름.
+   * 넣을 수 있고(editable) 보이는 필수 칸만 센다. 도구 폼·열린 건이 없는 폼은 보지 않는다(13j J2).
+   */
+  const emptyRequired = (b: ScreenAction): string[] => {
+    const bound = new Set(session.boundForms({ el: b.el(), place: ownPlace(b) }));
+    if (bound.size === 0) return [];
+    const out = new Set<string>();
+    for (const f of session.describe()?.forms ?? []) {
+      if (!bound.has(f.gridId) || f.key === null || f.toolbar) continue;
+      for (const c of f.fields) if (c.required && c.editable !== false && !c.hidden && c.value.trim() === "") out.add(c.label || c.key);
+    }
+    return [...out];
   };
 
   /**
@@ -628,7 +652,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         await askEdited();
         deps.onPhase?.("search");
         try {
-          const r = await session.search();
+          // 조회 영역이 여럿이면 영역 이름(글자나 {place})으로 고른다 — 고르는 규칙은 세션이 맡는다(13j J1).
+          const r = await session.search(args[0]);
           searched = `조회 ${r.grids.map((g) => `${g.count}건`).join("·") || "완료"}${r.state === "완료" ? "" : `(${r.state})`}`;
           return r;
         } finally {
@@ -766,6 +791,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
         }
         const confirmed = found.kind === "confirm";
+        // 저장 단추는 묶인 폼의 필수 칸이 비었으면 카드를 띄우지 않는다 — 사람이 확인해도 화면 검사가 막는다(13j J2).
+        // 예약한 값을 넣은 뒤에 본다. [삭제]·[실행] 같은 다른 확인 단추는 막지 않는다.
+        if (confirmed && found.label.includes("저장")) {
+          const empty = emptyRequired(found);
+          if (empty.length > 0) {
+            // 예약한 값은 이미 들어갔다 — 다음 걸음이 새 화면 설명을 본다.
+            if (filling) reshaped = true;
+            throw new Error(EMPTY_REQUIRED_TEXT(empty));
+          }
+        }
         const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
         let button = found;
         let confirmedAt: Date | null = null;
@@ -804,7 +839,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
             throw screenMoved(e instanceof Error ? e.message : String(e));
           }
           // 사용자가 확인한 단추와 같은 단추여야 한다.
-          if (button.label !== found.label || button.place !== found.place || button.row !== found.row || button.kind !== found.kind) {
+          if (button.label !== found.label || ownPlace(button) !== ownPlace(found) || button.row !== found.row || button.kind !== found.kind) {
             throw screenMoved();
           }
           // 사람이 본 카드가 지금도 맞아야 한다 — 카드를 보는 사이 체크·열린 건·값이 바뀌었으면 누르지 않는다.
@@ -819,7 +854,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           confirmedTarget = recheck.targetKey;
         }
         // 누른 뒤 단추가 사라질 수 있어(대화 상자 닫힘) 요소는 먼저 잡아 둔다.
-        const at = { el: button.el(), place: button.place, label: button.label };
+        // 본래 자리로 잡는다 — 머리 단추는 화면 제목을 빌렸어도 "" (묶인 폼·자리 목록·저장 기억이 같은 규칙, 13j 고침 1회 #2).
+        const at = { el: button.el(), place: ownPlace(button), label: button.label };
         // 단추에 묶인 폼 — markClean 과 같은 세션 규칙(머리 단추는 대화 상자가 아닌 폼 전부). 저장 뒤 사라진 폼은 이 폼일 때만 저장됐다고 한다(13h H3c).
         const bound = new Set(confirmed ? session.boundForms(at) : []);
         // 바로 누르는 단추(건을 여는 단추가 아님)가 채운 칸은 AI 가 넣은 칸이다 — 누르기 전 값과 견준다.

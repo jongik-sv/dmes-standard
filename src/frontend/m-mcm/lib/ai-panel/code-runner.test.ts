@@ -237,6 +237,16 @@ describe("runScreenCode", () => {
     expect(no.log).toEqual([]);
   });
 
+  it("search(영역 이름) 은 이름을 그대로 세션에 넘긴다(13j J1)", async () => {
+    const h = harness(async (call) => {
+      await call("search", ["쿼리 결과"]);
+      await call("search", [{ place: "쿼리 목록" }]);
+      await call("search", []);
+    });
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect((h.session.search as ReturnType<typeof vi.fn>).mock.calls).toEqual([["쿼리 결과"], [{ place: "쿼리 목록" }], [undefined]]);
+  });
+
   it("refusal_sticks_for_run: await 없이 setCond·search 를 겹쳐 불러도 카드는 하나다. [아니요] 뒤 남은 조회·열기는 묻지 않고 거절된다(13h H1)", async () => {
     const errors: string[] = [];
     const script: Script = async (call) => {
@@ -774,6 +784,29 @@ describe("단추 누르기", () => {
       return h;
     };
 
+    it("턴 사이에 같은 이름 본문 단추가 생겨 머리 [저장] 이 화면 제목을 자리로 빌려도 다시 저장 경고가 붙는다(13j 고침 1회 #2)", async () => {
+      let edited = true;
+      const buttons = [button("저장", "confirm"), button("조회", "direct")];
+      const h = harness(async (call) => call("press", ["저장"]), { buttons });
+      h.session.describe.mockImplementation(() => term(edited));
+      h.session.gridChanges.mockImplementation(() => zero);
+      h.session.rows.mockImplementation(async () => ({ rows: [{ TERM_ID: "T1", TERM_NM: "시험로" }], hidden: 0, limited: false }));
+      h.deps.saved = new Map();
+      h.session.pressButton.mockImplementation(async (b) => {
+        h.log.push(`press:${b.label}`);
+        edited = false;
+        return { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] };
+      });
+      await runScreenCode("x", h.deps);
+      expect(warned(h, 0)).toBe(false);
+      // 다음 질문 — 상세 패널의 [저장] 이 새로 그려져 머리 [저장] 이 화면 제목을 자리로 빌렸다.
+      buttons[0] = { ...button("저장", "confirm", "컬럼 사전"), ownPlace: "" };
+      buttons.push(button("저장", "confirm", "용어 상세"));
+      h.deps.turn = newTurnState();
+      await runScreenCode("x", h.deps);
+      expect(warned(h, 1)).toBe(true);
+    });
+
     it("save_twice_warns: 저장한 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드는 뜨고 맨 위에 경고 줄이 붙는다. AI 에게도 알린다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
@@ -1120,6 +1153,18 @@ describe("단추 누르기", () => {
     h.deps.screenTitle = () => "용어 관리";
     await runScreenCode("x", h.deps);
     expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
+  });
+
+  it("화면 제목을 자리로 빌린 머리 단추(같은 이름 본문 단추가 있음)도 머리 단추로 보고 열린 건을 싣는다(13j 고침 1회 #2)", async () => {
+    const term: ScreenDescription = {
+      ...detail,
+      forms: [{ gridId: "termForm", title: "용어 상세", key: "T001", canNew: true, fields: [{ key: "word", label: "표기", editable: true, value: "설비", type: "text" }] }],
+    };
+    const head: ScreenAction = { ...button("삭제", "confirm", "용어 관리"), ownPlace: "" };
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: term, buttons: [head, button("삭제", "confirm", "동의어")] });
+    h.deps.screenTitle = () => "용어 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비");
   });
 
   it("press_no_save_message_noted: 저장 글이 없는 누름은 사실대로 적는다 — 화면에만 넣은 [추가], 완료 글을 못 알아본 확인 단추(#4·X3)", async () => {
@@ -2386,5 +2431,92 @@ describe("rowName", () => {
   it("text_wins_over_number: 글 열이 있으면 숫자 값보다 글을 쓴다", () => {
     const grid = g([{ key: "SEQ", label: "순서", editable: false }, { key: "ID", label: "메뉴 ID", editable: false }]);
     expect(rowName(grid, { __rowId: "r-25-a", SEQ: "00000010", ID: "cacheMng" })).toBe("cacheMng");
+  });
+});
+
+describe("저장 앞 필수 칸 검사 (13j J2)", () => {
+  type Field = ScreenDescription["forms"][number]["fields"][number];
+  const field = (key: string, value: string, more: Partial<Field> = {}): Field => ({ key, label: key, editable: true, value, type: "text", ...more });
+  const desc = (fields: Field[], more: Partial<ScreenDescription["forms"][number]> = {}): ScreenDescription => ({
+    conditions: [],
+    canSearch: false,
+    grids: [],
+    forms: [{ gridId: "form", title: "용어 상세", key: "신규", canNew: false, fields, ...more }],
+    searchMenu: [],
+    newButtons: [],
+    buttons: [],
+    limited: false,
+    trees: [],
+  });
+  const REFUSED = "필수 칸이 비었습니다: 정의 — 먼저 채우거나 사용자에게 물으세요";
+  const setup = (label: string, d: () => ScreenDescription, script?: Script) => {
+    const h = harness(script ?? (async (call) => call("press", [label])), { buttons: [button(label, "confirm"), button("조회", "direct")], around: ["form"] });
+    h.session.describe.mockImplementation(d);
+    return h;
+  };
+
+  it("필수 칸이 빈 채 [저장] 을 누르면 카드 없이 거절하고 라벨을 알린다", async () => {
+    const h = setup("저장", () => desc([field("표기", "설비"), field("정의", "", { required: true }), field("메모", "")]));
+    const r = await runScreenCode("x", h.deps);
+    expect(r).toMatchObject({ error: true, content: expect.stringContaining(REFUSED) });
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.pressButton).not.toHaveBeenCalled();
+  });
+
+  it("필수 칸을 채우면 카드가 뜬다", async () => {
+    const h = setup("저장", () => desc([field("표기", "설비"), field("정의", "생산 설비", { required: true })]));
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+  });
+
+  it("같은 실행에서 fillCell 로 채운 필수 칸은 넣은 뒤에 보므로 카드가 뜬다", async () => {
+    let value = "";
+    const h = setup(
+      "저장",
+      () => desc([field("정의", value, { required: true })]),
+      async (call) => {
+        await call("fillCell", ["form", "신규", "정의", "생산 설비"]);
+        return call("press", ["저장"]);
+      },
+    );
+    h.session.commit.mockImplementation(() => {
+      value = "생산 설비";
+      return { applied: [{ gridId: "form", rowKey: "신규", column: "정의", columnLabel: "정의", before: "", after: "생산 설비" }], skipped: [] };
+    });
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.deps.confirm).toHaveBeenCalled();
+    expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+  });
+
+  it("막힌(읽기 전용)·숨은 필수 칸, 도구 폼, 열린 건이 없는 폼, 단추에 묶이지 않은 폼은 세지 않는다", async () => {
+    const cases: [string, () => ScreenDescription, string[]?][] = [
+      ["막힌 칸", () => desc([field("정의", "", { required: true, editable: false })])],
+      ["숨은 칸", () => desc([field("정의", "", { required: true, hidden: true })])],
+      ["도구 폼", () => desc([field("정의", "", { required: true })], { toolbar: true })],
+      ["열린 건 없음", () => desc([field("정의", "", { required: true })], { key: null })],
+      ["묶이지 않은 폼", () => desc([field("정의", "", { required: true })]), []],
+    ];
+    for (const [, d, around] of cases) {
+      const h = setup("저장", d);
+      if (around) h.session.boundForms.mockImplementation(() => around);
+      expect((await runScreenCode("x", h.deps)).error).toBe(false);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("[삭제]·[실행] 처럼 저장이 아닌 확인 단추는 막지 않는다", async () => {
+    for (const label of ["삭제", "지금 실행"]) {
+      const h = setup(label, () => desc([field("정의", "", { required: true })]));
+      expect((await runScreenCode("x", h.deps)).error).toBe(false);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+      expect(h.session.pressButton).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("빈 필수 칸이 여럿이면 라벨을 모두 알린다", async () => {
+    const h = setup("저장", () => desc([field("정의", "  ", { required: true }), field("단위", "", { required: true, label: "단위 코드" })]));
+    const r = await runScreenCode("x", h.deps);
+    expect(r.content).toContain("필수 칸이 비었습니다: 정의, 단위 코드 — 먼저 채우거나 사용자에게 물으세요");
   });
 });

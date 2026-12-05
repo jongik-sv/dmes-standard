@@ -107,7 +107,11 @@ export interface ScreenSession {
   /** 목록의 저장 전 변경(행 단위, 걸러 숨은 행 포함). 셀 수 없는 목록이면 null. */
   gridChanges(gridId: unknown): ScreenGridChanges | null;
   setCond(values: unknown): Promise<Record<string, string>>;
-  search(): Promise<ScreenSearchResult>;
+  /**
+   * 조회한다. 조회 영역이 여럿이면 이름(`"쿼리 결과"` 나 `{ place: "쿼리 결과" }`)으로 고른다 — 이름 없이 부르면 영역 이름을 알리며 던진다.
+   * 영역 이름은 영역이 놓인 자리 이름이다(단추 place 와 같은 규칙). 숨은 영역은 고르지 않는다.
+   */
+  search(area?: unknown): Promise<ScreenSearchResult>;
   /** 조회 중이면 끝난 뒤의 행을 준다. 예약한 값(아직 넣지 않음)은 그 칸에 보이고 행의 `__pending` 에 열 키로 적는다. */
   rows(gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }>;
   /** 목록을 정렬한다(빈 배열 = 정렬 없음). 지금 열 순서와 정렬을 돌려준다. */
@@ -305,11 +309,40 @@ function optionHint(f: ScreenField): string {
   return list.join(", ");
 }
 
+/** 단추를 품은 화면(PageLayout)의 제목. 없으면 "". */
+function screenTitleOf(el: HTMLElement): string {
+  return (el.closest(".page-layout")?.querySelector(".page-layout__title")?.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * 화면 머리 단추(자리 밖, 행 밖)의 이름이 등록된 다른 단추와 겹치면 화면 제목을 자리로 준다 —
+ * 맞춤 레포트의 머리 [조회] 와 「쿼리 목록」 [조회] 가 「조회 (맞춤 레포트 조회)」·「조회 (쿼리 목록)」 으로 갈린다(13j J1).
+ * 겹치지 않으면 그대로 "" 다. 겹침은 지금 그려진 단추(등록소 목록)로 센다 — 창 단추도 든다.
+ * 그래서 같은 이름의 단추가 있는 창이 열린 동안에는 머리 단추 자리가 화면 제목으로 바뀐다(그동안 머리 단추는 누를 수 없다).
+ */
+function withHeaderPlaces(actions: readonly ScreenAction[]): readonly ScreenAction[] {
+  const count = new Map<string, number>();
+  for (const a of actions) if (a.kind !== "never") count.set(a.label, (count.get(a.label) ?? 0) + 1);
+  if (![...count.values()].some((n) => n > 1)) return actions;
+  return actions.map((a) => {
+    if (a.place !== "" || a.row !== undefined || a.source === "body" || (count.get(a.label) ?? 0) < 2) return a;
+    const el = a.el();
+    const title = el && !inPlace(el) ? screenTitleOf(el) : "";
+    // 본래 자리("")는 ownPlace 로 남긴다 — 확인 카드·저장 기억은 자리 없는 머리 단추로 본다(13j 고침 1회 #2).
+    return title ? { ...a, place: title, ownPlace: "" } : a;
+  });
+}
+
 /**
  * 화면 하나를 조작한다. `getEntry` 가 지금 등록된 것을 준다(화면이 닫히면 null).
  * 던지는 오류 문구는 AI 가 읽고 고칠 수 있게 쓸 수 있는 값을 함께 알린다.
  */
-export function createScreenSession(getEntry: () => ScreenEntry | null, given: ScreenSessionDeps = {}): ScreenSession {
+export function createScreenSession(registered: () => ScreenEntry | null, given: ScreenSessionDeps = {}): ScreenSession {
+  /** 등록된 것 — 이름이 겹치는 머리 단추에는 화면 제목을 자리로 붙인다. */
+  const getEntry = (): ScreenEntry | null => {
+    const e = registered();
+    return e?.actions ? { ...e, actions: withHeaderPlaces(e.actions) } : e;
+  };
   /** 맨 위 대화 상자 안의 단추(누를 수 있는 것). 열린 창이 없으면 null. */
   const topActions = (): ScreenAction[] | null => {
     const top = openDialogs().at(-1);
@@ -464,6 +497,41 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
   };
 
   const anyLoading = () => [...(getEntry()?.grids.values() ?? [])].some((g) => g.loading());
+
+  /** 조회할 수 있는 영역과 이름 — 보이는 영역만. 이름은 자리 이름, 없으면 「조회 영역 N」, 겹치면 「이름#2」. */
+  const searchAreas = (e: ScreenEntry): { area: ScreenSearchHandle; name: string }[] => {
+    const used = new Map<string, number>();
+    return e.searches
+      .filter((s) => s.canSearch() && (s.shown?.() ?? true))
+      .map((area, i) => {
+        const base = (area.place?.() ?? "").replace(/\s+/g, " ").trim() || `조회 영역 ${i + 1}`;
+        const n = (used.get(base) ?? 0) + 1;
+        used.set(base, n);
+        return { area, name: n > 1 ? `${base}#${n}` : base };
+      });
+  };
+
+  /** search(이름) 의 영역. 하나면 이름 없이 그 영역. 여럿인데 이름이 없거나 없는 이름이면 영역 이름을 알리며 던진다(13j J1). */
+  const pickSearchArea = (which: unknown): ScreenSearchHandle => {
+    const e = entry();
+    const list = searchAreas(e);
+    if (list.length === 0) {
+      // 조회 영역은 있는데 모두 숨은 탭 안이다 — 사람도 그 탭을 열어야 조회한다(13j 고침 1회 #3a).
+      if (e.searches.some((s) => s.canSearch())) throw new Error("조회 영역이 보이지 않습니다 — 그 탭을 먼저 여세요");
+      throw new Error("이 화면에는 조회가 없습니다. 사용자가 직접 조회해야 합니다.");
+    }
+    const raw = isRecord(which) ? which.place : which;
+    if (raw !== undefined && raw !== null && typeof raw !== "string") throw new Error('조회 영역은 search("이름") 이나 search({ place: "이름" }) 으로 고르세요.');
+    const wanted = (raw ?? "").replace(/\s+/g, " ").trim();
+    const names = list.map((x) => x.name).join(", ");
+    if (!wanted) {
+      if (list.length === 1) return list[0].area;
+      throw new Error(`조회 영역이 둘 이상입니다: ${names} — search("<이름>") 로 고르세요`);
+    }
+    const hit = list.find((x) => x.name === wanted);
+    if (!hit) throw new Error(`없는 조회 영역입니다: ${wanted}. 있는 영역: ${names}`);
+    return hit.area;
+  };
 
   /** 조회 중인 목록이 끝날 때까지 기다린다. 한도를 넘으면 false. */
   const waitIdle = async (limitMs: number): Promise<boolean> => {
@@ -644,7 +712,11 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       if (!e) return null;
       return {
         conditions: [...fieldMap().values()].map((x) => x.field),
-        canSearch: e.searches.some((s) => s.canSearch()),
+        // search() 와 같게 보이는 영역만 센다(13j 고침 1회 #3a).
+        ...(() => {
+          const areas = searchAreas(e);
+          return { canSearch: areas.length > 0, ...(areas.length > 1 ? { searchAreas: areas.map((x) => x.name) } : {}) };
+        })(),
         grids: listsOf(e.grids).map(([gridId, g]) => {
           // 창이 열린 동안 뒤 화면 목록은 읽기만 된다 — 값 넣기·체크·순서·설정 메뉴·놓기를 내세우지 않는다(막힘과 같게).
           const open = !deps.blocked?.(layersOf(g));
@@ -742,10 +814,9 @@ export function createScreenSession(getEntry: () => ScreenEntry | null, given: S
       return Object.fromEntries([...fieldMap().values()].map((x) => [x.field.key, x.field.value]));
     },
 
-    async search() {
+    async search(which?: unknown) {
       guard();
-      const area = entry().searches.find((s) => s.canSearch());
-      if (!area) throw new Error("이 화면에는 조회가 없습니다. 사용자가 직접 조회해야 합니다.");
+      const area = pickSearchArea(which);
       if (anyLoading()) throw new Error("이미 조회 중입니다. 잠시 뒤 다시 하세요.");
       const versions = () => [...(getEntry()?.grids.entries() ?? [])].map(([id, g]) => `${id}:${g.version()}`).join("|");
       const before = versions();

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type RefObject } from "react";
 import { useTabPage } from "../portal-shell/tab-page-context";
+import { isVisible, placeTitle } from "../screen-ops/auto-form";
 import { screenOpsKey } from "../screen-ops/hooks";
 import { useScreenFillOff } from "../screen-ops/ScreenFillOff";
 import { screenOpsStore } from "../screen-ops/store";
@@ -78,6 +79,10 @@ export function useSearchScreenOps(opts: {
         return onSearchRef.current?.();
       },
       menu: () => menuRef.current,
+      // 조회 영역이 여럿이면 자리 이름으로 고른다(단추 place 와 같은 규칙).
+      place: () => (rootRef.current ? placeTitle(rootRef.current) : ""),
+      // 숨은 탭 안의 영역은 사람도 조회하지 못한다.
+      shown: () => !!rootRef.current && isVisible(rootRef.current),
     };
     return screenOpsStore.registerSearch(key, owner, handle);
   }, [api, key, owner, pageId, rootRef, menuRef]);

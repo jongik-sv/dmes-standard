@@ -34,6 +34,10 @@ export interface ScreenSearchHandle {
   search(): unknown;
   /** 조회 영역 설정 메뉴. 없거나 지금 보이지 않으면 null. */
   menu?(): ScreenSearchMenu | null;
+  /** 영역이 놓인 자리의 이름(단추 place 와 같은 규칙). 없으면 "". 조회 영역이 여럿일 때 `search(이름)` 으로 고른다. */
+  place?(): string;
+  /** 사람에게 보이는가(숨은 탭 안의 영역은 아니다). 없으면 보이는 것으로 본다. */
+  shown?(): boolean;
 }
 
 /** 그리드 열. */
@@ -170,6 +174,11 @@ export interface ScreenAction {
   label: string;
   /** 놓인 자리의 제목(대화 상자·GridPanel·ContentPanel). 없으면 "". */
   place: string;
+  /**
+   * 화면 제목을 자리로 빌린 머리 단추면 본래 자리 ""(13j). 자리 밖 머리 단추의 이름이 다른 단추와 겹칠 때만 붙는다.
+   * place 는 이름으로 고를 때 쓰고, 단추가 어느 건에 일하는지(머리 단추인지)는 이 값으로 본다.
+   */
+  ownPlace?: string;
   kind: AiPress;
   /** 본문 단추(공통 Button)면 "body". 없으면 화면·목록 머리 단추. */
   source?: ButtonSource;
@@ -354,6 +363,8 @@ export interface ScreenPressResult {
 export interface ScreenDescription {
   conditions: ScreenField[];
   canSearch: boolean;
+  /** 조회할 수 있는 영역이 둘 이상일 때만 — 영역 이름. `search(이름)` 으로 고른다. */
+  searchAreas?: string[];
   grids: ScreenGridDescription[];
   /** 입력 폼. 없으면 빈 배열. */
   forms: ScreenFormDescription[];

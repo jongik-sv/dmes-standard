@@ -267,6 +267,83 @@ describe("search", () => {
   });
 });
 
+describe("조회 영역이 여럿 (13j J1)", () => {
+  /** 이름(자리)이 있는 두 번째 조회 영역을 붙인다. 첫 영역(목록)은 「쿼리 목록」. */
+  const twoAreas = () => {
+    const s = screen();
+    const first = s.getEntry().searches[0];
+    const listRun = vi.fn(() => s.c.after(400, () => (s.state.version += 1)));
+    const resultRun = vi.fn(() => s.c.after(400, () => ((s.state.version += 1), (s.state.rows = [s.state.rows[0]]))));
+    const list: ScreenSearchHandle = { ...first, place: () => "쿼리 목록", search: listRun };
+    const result: ScreenSearchHandle = { ...first, fields: () => [], place: () => "쿼리 결과", search: resultRun };
+    s.setEntry({ ...s.getEntry(), searches: [list, result] });
+    return { ...s, list, result, listRun, resultRun };
+  };
+
+  it("이름 없이 부르면 거절하고 두 영역 이름을 알린다", async () => {
+    const s = twoAreas();
+    await expect(s.session.search()).rejects.toThrow('조회 영역이 둘 이상입니다: 쿼리 목록, 쿼리 결과 — search("<이름>") 로 고르세요');
+    expect(s.listRun).not.toHaveBeenCalled();
+    expect(s.resultRun).not.toHaveBeenCalled();
+    expect(s.session.describe()?.searchAreas).toEqual(["쿼리 목록", "쿼리 결과"]);
+  });
+
+  it('search("쿼리 결과") 와 search({ place }) 는 그 영역의 조회만 부른다', async () => {
+    const s = twoAreas();
+    expect(await s.session.search("쿼리 결과")).toMatchObject({ state: "완료", grids: [{ gridId: "main", count: 1 }] });
+    expect(s.resultRun).toHaveBeenCalledTimes(1);
+    expect(s.listRun).not.toHaveBeenCalled();
+    await s.session.search({ place: "쿼리 목록" });
+    expect(s.listRun).toHaveBeenCalledTimes(1);
+    expect(s.resultRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("없는 이름·글자가 아닌 값은 거절한다", async () => {
+    const s = twoAreas();
+    await expect(s.session.search("결과")).rejects.toThrow("없는 조회 영역입니다: 결과. 있는 영역: 쿼리 목록, 쿼리 결과");
+    await expect(s.session.search(3)).rejects.toThrow('search("이름")');
+    expect(s.listRun).not.toHaveBeenCalled();
+    expect(s.resultRun).not.toHaveBeenCalled();
+  });
+
+  it("숨은 영역은 세지 않는다 — 보이는 영역이 하나면 이름 없이 그 영역", async () => {
+    const s = twoAreas();
+    s.setEntry({ ...s.getEntry(), searches: [{ ...s.list, shown: () => false }, s.result] });
+    await s.session.search();
+    expect(s.resultRun).toHaveBeenCalledTimes(1);
+    expect(s.listRun).not.toHaveBeenCalled();
+    expect(s.session.describe()?.searchAreas).toBeUndefined();
+  });
+
+  it("영역이 모두 숨었으면 canSearch 가 false 이고 search() 는 그 탭을 먼저 열라고 한다(13j 고침 1회 #3a)", async () => {
+    const s = twoAreas();
+    s.setEntry({ ...s.getEntry(), searches: [{ ...s.list, shown: () => false }, { ...s.result, shown: () => false }] });
+    expect(s.session.describe()?.canSearch).toBe(false);
+    await expect(s.session.search()).rejects.toThrow("조회 영역이 보이지 않습니다 — 그 탭을 먼저 여세요");
+    await expect(s.session.search("쿼리 결과")).rejects.toThrow("조회 영역이 보이지 않습니다");
+    expect(s.listRun).not.toHaveBeenCalled();
+    expect(s.resultRun).not.toHaveBeenCalled();
+    s.setEntry({ ...s.getEntry(), searches: [] });
+    expect(s.session.describe()?.canSearch).toBe(false);
+    await expect(s.session.search()).rejects.toThrow("이 화면에는 조회가 없습니다");
+  });
+
+  it("영역이 하나면 그대로 — 이름이 없어도 되고 describe 에 searchAreas 가 없다", async () => {
+    const s = screen();
+    s.setSearch(() => s.c.after(400, () => (s.state.version += 1)));
+    expect((await s.session.search()).state).toBe("완료");
+    expect(s.session.describe()?.searchAreas).toBeUndefined();
+  });
+
+  it("이름 없는 영역은 「조회 영역 N」, 같은 이름은 「이름#2」", async () => {
+    const s = twoAreas();
+    s.setEntry({ ...s.getEntry(), searches: [{ ...s.list, place: () => "" }, s.result, { ...s.result, search: s.listRun }] });
+    expect(s.session.describe()?.searchAreas).toEqual(["조회 영역 1", "쿼리 결과", "쿼리 결과#2"]);
+    await s.session.search("쿼리 결과#2");
+    expect(s.listRun).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("막힌 화면", () => {
   it("대화 상자가 열려 있으면 조건·조회·값 넣기·되돌리기를 하지 않는다", async () => {
     const s = screen();

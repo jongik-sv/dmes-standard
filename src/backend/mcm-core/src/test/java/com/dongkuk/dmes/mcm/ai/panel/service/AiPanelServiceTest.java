@@ -904,4 +904,10 @@ class AiPanelServiceTest {
     void 지시문은_목록_입력_이름으로_그리드를_고르게_한다() {
         assertThat(AiPanelPrompt.SYSTEM).contains("목록·입력", "title 이 같은 그리드·폼", "rows() 나 필터");
     }
+
+    @Test
+    void prompt_search_picks_area_by_name() {
+        // 13j J1: 조회 영역이 둘 이상이면 search() 가 거절한다 — 영역 이름(searchAreas)으로 고른다.
+        assertThat(AiPanelPrompt.SYSTEM).contains("조회 영역이 여럿이면 search(\"<영역>\") 로 고른다", "영역 이름은 화면 설명의 searchAreas 다");
+    }
 }
