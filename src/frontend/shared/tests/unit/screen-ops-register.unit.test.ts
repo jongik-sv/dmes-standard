@@ -16,7 +16,7 @@ import { Modal } from "../../src/components/modal";
 import { PageLayout, SearchArea, SearchField } from "../../src/layout";
 import { subscribeSearch } from "../../src/layout/search-history-bus";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { ScreenFillOff, createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { ScreenFillOff, createScreenSession, screenOpsStore, screenPlace } from "../../src/screen-ops";
 import { useScreenActions } from "../../src/screen-ops/useScreenActions";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -155,6 +155,39 @@ describe("SearchArea 등록", () => {
     expect(session().describe()?.conditions.map((c) => [c.key, c.settable])).toEqual([["maruCodeId", true]]);
     await during(() => session().setCond({ maruCodeId: "CHK_CD1" }));
     expect(session().describe()?.conditions[0].value).toBe("CHK_CD1");
+  });
+
+  it("조회 영역이 둘이면 이름표(screenPlace) 자리로 고르고, 겹치는 머리 [조회] 는 화면 제목을 자리로 쓴다(13j J1)", async () => {
+    const listRun = vi.fn();
+    const resultRun = vi.fn();
+    const h = createElement;
+    await render(
+      h(PageLayout, { title: "맞춤 레포트 조회", buttons: [{ id: "btn_search", label: "조회", action: "run", type: "primary", onClick: resultRun }] } as never,
+        h("div", { className: "content-panel" },
+          h("div", screenPlace("쿼리 목록"),
+            h(SearchArea, { onSearch: () => listRun() } as never, h(SearchField, { label: "" }, h(Button, { type: "submit" }, "조회"))),
+            // 이름표 안이어도 그리드 패널 단추는 그 패널 제목을 쓴다.
+            h(GridPanel, { title: "목록 거름" } as never, h(Button, null, "거름")),
+          ),
+        ),
+        h("div", { className: "content-panel" },
+          h("div", screenPlace("쿼리 결과"), h(SearchArea, { onSearch: () => resultRun(), defaults: false } as never, h(SearchField, { label: "기간", defaultKey: "fromDt", type: "date", value: "", onChange: () => {} }))),
+        ),
+      ),
+    );
+    const s = session();
+    const d = s.describe();
+    expect(d?.searchAreas).toEqual(["쿼리 목록", "쿼리 결과"]);
+    expect(d?.buttons.filter((b) => b.label === "조회").map((b) => b.place)).toEqual(["맞춤 레포트 조회", "쿼리 목록"]);
+    expect(d?.buttons.find((b) => b.label === "거름")?.place).toBe("목록 거름");
+    await expect(during(() => s.search())).rejects.toThrow('조회 영역이 둘 이상입니다: 쿼리 목록, 쿼리 결과 — search("<이름>") 로 고르세요');
+    await during(() => s.search("쿼리 결과"));
+    expect(resultRun).toHaveBeenCalledTimes(1);
+    expect(listRun).not.toHaveBeenCalled();
+    // 이름이 겹치지 않으면 머리 단추 자리는 그대로 빈다 — 「조회 (맞춤 레포트 조회)」 로도, 「조회 (쿼리 목록)」 으로도 하나씩 고른다.
+    expect(s.findButton("조회 (맞춤 레포트 조회)").id).toContain("btn_search");
+    expect(s.findButton("조회 (쿼리 목록)").source).toBe("body");
+    expect(() => s.findButton("조회")).toThrow("2개입니다");
   });
 
   it("fill_off_search: ScreenFillOff 안의 조회 영역과 칸은 올리지 않는다(13d V4)", async () => {

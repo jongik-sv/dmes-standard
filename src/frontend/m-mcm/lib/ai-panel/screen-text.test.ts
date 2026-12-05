@@ -163,3 +163,25 @@ describe("screenText 고른 행에 일하는 단추(13i I3)", () => {
     expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-05", 0)).buttons).toBe("행삭제(확인)(고른 행에 일함) (목록) · 행복사(막힘)(고른 행에 일함) (목록) · 행삭제(확인) (목록)");
   });
 });
+
+describe("screenText 조회 영역·같은 이름 단추 (13j J1)", () => {
+  it("조회 영역이 여럿이면 이름을 싣고, 자리가 다른 [조회] 둘을 따로 적는다", () => {
+    const d: ScreenDescription = {
+      ...base,
+      canSearch: true,
+      searchAreas: ["쿼리 목록", "쿼리 결과"],
+      buttons: [
+        { id: "a", label: "조회", place: "맞춤 레포트 조회", kind: "direct", disabled: false },
+        { id: "b", label: "조회", place: "쿼리 목록", kind: "direct", disabled: false },
+      ],
+    };
+    const out = JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-05", 0));
+    expect(out.searchAreas).toEqual(["쿼리 목록", "쿼리 결과"]);
+    expect(out.buttons).toBe("조회 (맞춤 레포트 조회) · 조회 (쿼리 목록)");
+  });
+
+  it("영역이 하나면 searchAreas 를 싣지 않는다", () => {
+    const out = JSON.parse(screenText({ ...base, canSearch: true }, { pageId: "p", title: "t" }, "2026-12-05", 0));
+    expect(out.searchAreas).toBeUndefined();
+  });
+});

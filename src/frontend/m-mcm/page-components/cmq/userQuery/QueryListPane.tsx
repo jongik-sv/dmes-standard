@@ -14,6 +14,7 @@ import { AgDataGrid, GridPanel } from "@dk-oasis/shared/grid";
 import { SearchArea, SearchField } from "@dk-oasis/shared/layout";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored } from "@dk-oasis/shared/portal-shell";
+import { screenPlace } from "@dk-oasis/shared/screen-ops";
 
 import { listMyUserQueries } from "../../_userq/api";
 import {
@@ -33,6 +34,9 @@ import { USRQ_MODULES, USRQ_MODULE_LABELS } from "../../_userq/types";
 import { useUsrqCategories } from "../../_userq/use-usrq-categories";
 
 export const LIST_STYLE_HREF = "mcm-cmq-user-query";
+
+/** 왼쪽 목록 자리 이름 — AI 의 조회 영역·단추 자리(search("쿼리 목록")). 도움말 작업 순서와 같은 글이다. */
+export const LIST_PLACE = "쿼리 목록";
 
 /*
  * 왼쪽 칸은 기본 20% 라 조회 영역 기본 폭(칸 236px 이상·입력 150px)이 넘친다. 같은 변수(page-layout.css)를 이 목록 안에서만 좁혀
@@ -199,7 +203,8 @@ function QueryListPaneImpl({ selectedId, onSelect }: QueryListPaneProps) {
   const handleRowClick = useCallback((row: Record<string, unknown>) => onSelect(String(row[LIST_ROW_KEY])), [onSelect]);
 
   return (
-    <div className="uq-list" data-testid="uq-list">
+    // 자리 이름 「쿼리 목록」 — AI 가 이 조회 영역과 [조회] 를 결과 쪽과 가른다(13j J1).
+    <div className="uq-list" data-testid="uq-list" {...screenPlace(LIST_PLACE)}>
       <UserQueryStyle />
       <QuerySearch categoryOptions={categoryOptions} onSearch={handleSearch} />
       <div className="uq-list__grid">

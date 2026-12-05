@@ -34,6 +34,10 @@ export interface ScreenSearchHandle {
   search(): unknown;
   /** 조회 영역 설정 메뉴. 없거나 지금 보이지 않으면 null. */
   menu?(): ScreenSearchMenu | null;
+  /** 영역이 놓인 자리의 이름(단추 place 와 같은 규칙). 없으면 "". 조회 영역이 여럿일 때 `search(이름)` 으로 고른다. */
+  place?(): string;
+  /** 사람에게 보이는가(숨은 탭 안의 영역은 아니다). 없으면 보이는 것으로 본다. */
+  shown?(): boolean;
 }
 
 /** 그리드 열. */
@@ -354,6 +358,8 @@ export interface ScreenPressResult {
 export interface ScreenDescription {
   conditions: ScreenField[];
   canSearch: boolean;
+  /** 조회할 수 있는 영역이 둘 이상일 때만 — 영역 이름. `search(이름)` 으로 고른다. */
+  searchAreas?: string[];
   grids: ScreenGridDescription[];
   /** 입력 폼. 없으면 빈 배열. */
   forms: ScreenFormDescription[];

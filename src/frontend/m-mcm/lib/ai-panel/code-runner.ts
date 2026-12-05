@@ -628,7 +628,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         await askEdited();
         deps.onPhase?.("search");
         try {
-          const r = await session.search();
+          // 조회 영역이 여럿이면 영역 이름(글자나 {place})으로 고른다 — 고르는 규칙은 세션이 맡는다(13j J1).
+          const r = await session.search(args[0]);
           searched = `조회 ${r.grids.map((g) => `${g.count}건`).join("·") || "완료"}${r.state === "완료" ? "" : `(${r.state})`}`;
           return r;
         } finally {

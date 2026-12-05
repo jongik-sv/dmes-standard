@@ -237,6 +237,16 @@ describe("runScreenCode", () => {
     expect(no.log).toEqual([]);
   });
 
+  it("search(영역 이름) 은 이름을 그대로 세션에 넘긴다(13j J1)", async () => {
+    const h = harness(async (call) => {
+      await call("search", ["쿼리 결과"]);
+      await call("search", [{ place: "쿼리 목록" }]);
+      await call("search", []);
+    });
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect((h.session.search as ReturnType<typeof vi.fn>).mock.calls).toEqual([["쿼리 결과"], [{ place: "쿼리 목록" }], [undefined]]);
+  });
+
   it("refusal_sticks_for_run: await 없이 setCond·search 를 겹쳐 불러도 카드는 하나다. [아니요] 뒤 남은 조회·열기는 묻지 않고 거절된다(13h H1)", async () => {
     const errors: string[] = [];
     const script: Script = async (call) => {

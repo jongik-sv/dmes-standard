@@ -58,6 +58,8 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
       settable: c.settable ? undefined : false,
     })),
     canSearch: d.canSearch,
+    // 조회 영역이 여럿일 때만 — search("<영역>") 으로 고른다(13j J1).
+    searchAreas: d.searchAreas,
     searchMenu: d.searchMenu.length > 0 ? d.searchMenu : undefined,
     limited: d.limited || undefined,
     // 맨 위 창에 누를 단추가 없어 막혔다 — 앞쪽에 둬 잘리지 않게 한다(이때 buttons 는 빈다).

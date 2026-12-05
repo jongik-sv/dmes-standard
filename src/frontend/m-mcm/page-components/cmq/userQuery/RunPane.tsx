@@ -15,6 +15,7 @@ import { memo, useCallback, useEffect, useId, useImperativeHandle, useMemo, useR
 import { AgDataGrid, GridPanel } from "@dk-oasis/shared/grid";
 import { SearchArea } from "@dk-oasis/shared/layout";
 import { useMessage } from "@dk-oasis/shared/message-provider";
+import { screenPlace } from "@dk-oasis/shared/screen-ops";
 
 import { ConditionField, fieldValues } from "../../../widget-types/_query/ConditionBar";
 import { codeGroupsOf, QUERY_EMPTY, TABLE_ROW_KEY, type ParamValues } from "../../../widget-types/_query/format";
@@ -43,6 +44,9 @@ const NO_ROWS: Record<string, unknown>[] = [];
 
 /** 쿼리 이름이 없을 때 엑셀 파일 이름 — 「쿼리_{yyyyMMdd}.xlsx」. */
 const EXCEL_FALLBACK = "쿼리";
+
+/** 오른쪽 실행 자리 이름 — AI 의 조회 영역 이름(search("쿼리 결과")). 도움말 작업 순서와 같은 글이다. */
+export const RUN_PLACE = "쿼리 결과";
 
 export interface RunPaneHandle {
   /** 상단 [조회] — 필수 값을 확인하고 실행한다. 쿼리를 고르지 않았거나 실행 중이면 아무것도 하지 않는다. */
@@ -216,7 +220,8 @@ function RunPaneImpl({ ref, queryId, onBusyChange }: RunPaneProps) {
   }
 
   return (
-    <div className="uq-run" data-testid="uq-run">
+    // 자리 이름 「쿼리 결과」 — AI 는 search("쿼리 결과") 로 고른 쿼리를 실행한다(13j J1).
+    <div className="uq-run" data-testid="uq-run" {...screenPlace(RUN_PLACE)}>
       <UserQueryStyle />
       <QueryStyle />
       {def && params.length > 0 && (

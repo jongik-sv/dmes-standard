@@ -36,6 +36,14 @@ const CONTAINER = `${DIALOG}, .grid-panel, .content-panel`;
  */
 export const SCREEN_TOOL_AREA = { "data-screen-ops": "tool" } as const;
 const TOOL_AREA = '[data-screen-ops="tool"]';
+/**
+ * 제목 없는 자리의 이름표 — 화면이 감싸개에 펼쳐 붙인다(`<div {...screenPlace("쿼리 목록")}>`).
+ * 그 안의 단추·조회 영역의 자리 이름이 된다. 더 안쪽 자리(그리드 패널·대화 상자)의 단추는 그 자리 제목을 쓴다.
+ */
+export function screenPlace(name: string): { "data-screen-place": string } {
+  return { "data-screen-place": name };
+}
+const PLACE_MARK = "[data-screen-place]";
 /** 머리줄을 스스로 그리는 그리드(GridPanel 밖의 제목 있는 AgDataGrid). 그 제목은 그 그리드의 것이다. */
 const SELF_HEADED_GRID = ".cm-grid-with-header";
 const LABEL_TEXT_MAX = 60;
@@ -364,9 +372,13 @@ export function placeBox(el: HTMLElement): HTMLElement | null {
   return el.closest<HTMLElement>(CONTAINER);
 }
 
-/** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 자리 밖이거나 제목이 없으면 "". */
+/** 단추가 놓인 자리(대화 상자·그리드 패널·내용 패널)의 제목 — 입력 폼 제목과 같은 글. 더 가까운 이름표(`screenPlace`)가 있으면 그 이름. 자리 밖이거나 제목이 없으면 "". */
 export function placeTitle(el: HTMLElement): string {
   const box = el.closest<HTMLElement>(CONTAINER);
+  // 자리 안(또는 자리 밖 화면)에 붙인 이름표가 자리 제목보다 가깝다.
+  const mark = el.closest<HTMLElement>(PLACE_MARK);
+  const named = mark && (!box || box.contains(mark)) ? clean(mark.getAttribute("data-screen-place")) : "";
+  if (named) return named;
   return box ? selfHeadedTitle(el, box) || boxTitle(box) : "";
 }
 
