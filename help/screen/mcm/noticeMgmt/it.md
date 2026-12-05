@@ -1,0 +1,228 @@
+---
+이름: 공지사항 관리 처리 흐름·저장 규칙
+설명: 공지 저장 검증, 게시상태 전이, 게시 대상, 홈 노출 조건과 소스 위치를 설명합니다
+찾는 말: [공지 저장 규칙, TB_MCM_NOTICE, TB_MCM_NOTICE_TARGET, 공지번호 채번, 게시상태 전이, 허용되지 않는 상태 전이, HTML 소독, NoticeHtmlSanitizer, noticeBoard, 홈 공지 안 보임, MdmValidator]
+---
+
+# 공지사항 관리 IT 담당자 안내
+
+공지사항 관리 화면의 저장 검증, 게시상태 전이, 홈 노출 조건을 소스 위치와 함께 설명합니다.
+화면 사용법은 「사용 방법」 탭에 있습니다.
+
+## 시스템 개요
+
+| 항목 | 내용 |
+|---|---|
+| 화면 | 공지사항 관리 · `mcm:lsh/noticeMgmt` · 메뉴 공지관리 |
+| OASIS 서비스 | `/api/mcm/oasis/noticeMgmt/{action}` |
+| 동작 | `search` · `save` · `changeStatus` · `delete`([삭제] 단추 키. 서버 호출은 `save`) |
+| 함께 부르는 서비스 | `/api/mcm/oasis/commRoleMng/search`(대상 역할 고르기 목록) |
+| BPMN | `src/backend/mcm/api/src/main/resources/services/lsh/noticeMgmt.bpmn` |
+| 서비스 빈 | `noticeMgmtService` → `src/backend/mcm/lib/src/main/java/com/dongkuk/dmes/mcm/notice/noticeMgmt/service/NoticeMgmtService.java` |
+| 주 테이블 | `MCMAPUSER.TB_MCM_NOTICE`(쓰기) · `TB_MCM_NOTICE_TARGET`(쓰기, 게시 대상 역할) |
+| 읽는 쪽 | 홈 공지 위젯 `noticeBoard` 서비스(`…/notice/noticeBoard/service/NoticeBoardService.java`) |
+| 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(`SpringTransactionHandler`). 서비스에 `@Transactional` 을 붙이면 OASIS 파라미터 바인딩이 깨집니다 |
+| 줄 번호 기준 | `d0f569e59` |
+
+## 업무 목적
+
+- 홈 화면 공지를 쓰고, 게시하고, 내립니다.
+- 공지를 보는 쪽(홈 위젯)은 `noticeBoard` 서비스입니다. 이 화면은 쓰기 쪽입니다.
+- 게시 대상 역할은 mcm 역할 ID 를 씁니다. 역할을 만드는 일은 역할 관리가 맡습니다.
+- As-Is 레거시가 없는 신규 화면입니다. 설계 정본은 `docs/mcm/design/noticeMgmt/noticeMgmt_기능설계서.md` 입니다.
+
+| 상황 | 하는 일 | 다음 화면 |
+|---|---|---|
+| 점검·장애 안내 | 게시중 + 게시기간 + 상단 고정으로 저장 | - |
+| 특정 역할에만 안내 | 게시 대상 ROLE + 대상 역할 | 역할 관리 |
+| 안내 종료 | [게시중지] | - |
+
+## 핵심 규칙
+
+```text
+홈 노출 = 게시상태 POSTED
+        ∧ (시작일 없음 ∨ 시작일 ≤ 오늘) ∧ (종료일 없음 ∨ 종료일 ≥ 오늘)
+        ∧ (대상 ALL ∨ (대상 ROLE ∧ 내 역할 ∈ 대상 역할))
+홈 순서 = 상단 고정 → URGENT → 등록 시각 최신 → 공지번호 역순, 최대 50건
+공지번호 = NT + yyyyMMdd + 같은 날 마지막 번호 + 1 (4자리)
+```
+
+- 홈 조건·순서: `NoticeRepository.findBoard` · `findBoardSummary`. 50건 상한: `NoticeBoardService.MAX_ROWS`.
+- 게시상태 전이(`changeStatus`): 작성중 → 게시중, 게시중 → 게시중지, 게시중지 → 게시중. 같은 상태는 그대로 통과합니다.
+- 게시중인 공지는 삭제할 수 없습니다. 서버가 DB 값을 다시 읽어 판정합니다.
+- 본문 형식이 HTML 이면 서버가 소독해서 저장합니다(jsoup `Safelist.relaxed()`, 링크는 http·https·mailto 만). `NoticeHtmlSanitizer`.
+- 분류·형식·고정·대상 칸이 요청에 없으면 저장된 값을 지킵니다. 칸이 있는데 비면 기본값(NORMAL·TEXT·N·ALL)입니다.
+- 저장 검증은 모든 행을 다 돌고 오류를 모아 한 번에 던집니다. 오류가 하나라도 있으면 전체 롤백입니다.
+
+## 처리 흐름
+
+action `save` → `save` :200 입니다. P-01 은 화면, P-02-P-05 는 서버입니다.
+
+```mermaid
+flowchart TD
+  A["[저장]"] --> P1["P-01 화면 검사<br/>필수·길이·기간·대상·MDM"]
+  P1 --> P2["P-02 MDM 저장 검증<br/>TITLE"]
+  P2 --> P3["P-03 행 검증<br/>V-001-V-010 · XV-001-XV-002"]
+  P3 --> S{"rowStatus"}
+  S -->|C| P4["P-04 채번·저장·대상 맞추기"]
+  S -->|U| P4
+  S -->|D| P5["P-05 삭제<br/>게시중이면 거절"]
+  P4 --> R["오류 모음 확인"]
+  P5 --> R
+  R -->|없음| O["cntMerge · savedIds · 요약 목록"]
+  R -. 있음 .-> X["BusinessException<br/>errors 상세 · 전체 롤백"]
+```
+
+## 로직 상세
+
+- 「소스」 줄의 줄 번호만 적은 것은 `NoticeMgmtService.java` 의 줄입니다.
+- 화면 파일은 `src/frontend/m-mcm/page-components/lsh/noticeMgmt/` 아래입니다.
+
+### 저장 P-01-P-04
+
+<details open>
+<summary>**P-01** 화면 검사</summary>
+
+- **입력**: 상세 폼 한 건. 저장은 늘 한 행입니다
+- **처리**: 제목 필수·200자, 게시상태 필수, 본문 200,000자, ROLE 이면 역할 1개 이상, 시작일 ≤ 종료일, 게시중이면 기간 둘 다. 이어서 MDM 컬럼 사전으로 `TITLE` 을 검사합니다
+- **출력**: `grids.master.rows` 한 행. 제목은 앞뒤 공백을 자릅니다. 신규 `inserted`, 수정 `updated`
+- **예외**: 첫 오류 하나를 경고 창으로 띄우고 멈춥니다
+- **소스**: `handleSave` page.tsx:354 · `validateNotice` notice-logic.ts:145 · `formToSaveRow` notice-logic.ts:96
+</details>
+
+<details>
+<summary>**P-02** MDM 저장 검증</summary>
+
+- **입력**: C·U 행. D·미변경 행은 자리만 남기고 건너뜁니다
+- **처리**: `MdmValidator.check` 로 `TITLE` 만 봅니다. MDM 이 DB 보다 느슨한 칸만 넣는 규칙입니다
+- **출력**: 값 오류 목록(P-03 오류와 합침). 같은 칸에 P-03 오류가 있으면 MDM 오류를 뺍니다
+- **예외**: 검증 불가(MDM_UNAVAILABLE 등)는 바로 던집니다. `cactus.mdm.enabled=false` 면 이 단계가 없습니다
+- **소스**: `mdmValueErrors` :278 · `withoutShadowedMdmErrors` :315 · `MDM_COLUMNS` :101
+</details>
+
+<details>
+<summary>**P-03** 행 검증</summary>
+
+- **입력**: C·U 행
+- **처리**: 제목 필수·200자, 본문 200,000자, 게시상태 DRAFT·POSTED·STOPPED, 형식·분류·고정 코드, 대상 ALL·ROLE, 역할 ID `^[A-Z0-9_]{1,100}$`, ROLE 인데 대상 없음, 시작일 > 종료일, 게시중인데 기간 없음
+- **출력**: 행·칸 단위 `ErrorDetail`(grid `master`). 화면은 입력 칸에 붙입니다
+- **예외**: 역할이 실제로 있는지는 보지 않습니다. 형식만 봅니다
+- **소스**: `validateRow` :397 · `validateTargets` :637 · `parseRoles` :727
+</details>
+
+<details>
+<summary>**P-04** 추가·수정 저장</summary>
+
+- **입력**: 오류가 아직 없는 C·U 행
+- **처리**:
+  1. C 는 공지번호를 채번합니다. U 는 `findById` 로 읽고 없으면 `수정 대상 공지가 없습니다`
+  2. 행 값을 엔티티에 옮깁니다. 빈 게시상태는 DRAFT. HTML 이면 본문을 소독합니다
+  3. 대상이 ALL 이면 대상 행을 모두 지웁니다. ROLE 이면 빠진 역할만 지우고 새 역할만 넣습니다
+- **출력**: `TB_MCM_NOTICE` upsert, `TB_MCM_NOTICE_TARGET` 맞춤. 응답 `cntMerge` · `savedIds` · 전체 요약 목록(본문 없음)
+- **비고**: 채번은 같은 날 마지막 번호 + 1 입니다. 여러 인스턴스에서 동시에 저장하면 겹칠 수 있습니다(코드 주석)
+- **소스**: `insertRow` :446 · `updateRow` :454 · `applyRow` :490 · `nextNoticeId` :522 · `syncTargets` :684
+</details>
+
+### 삭제·게시중지 P-05-P-06
+
+<details>
+<summary>**P-05** 삭제</summary>
+
+- **입력**: [삭제] 확인 뒤 `save` 에 `rowStatus=deleted` 한 행
+- **처리**: DB 를 다시 읽어 게시중이면 거절합니다. 아니면 대상 행을 먼저 지우고 공지를 지웁니다. 이미 없으면 조용히 넘어갑니다
+- **출력**: 응답 뒤 화면이 지금 조건으로 다시 조회합니다
+- **예외**: `게시중인 공지는 삭제할 수 없습니다. 게시중지 후 삭제하세요.` 화면은 게시중이면 단추를 흐리게 둡니다
+- **소스**: `deleteRow` :465 · `handleDelete` page.tsx:407 · api.ts `deleteNotice`
+</details>
+
+<details>
+<summary>**P-06** 게시중지</summary>
+
+- **입력**: action `changeStatus`, `noticeId` · `noticeStatus=STOPPED`
+- **처리**: 화면은 고친 값이 있으면 막습니다. 서버는 DB 의 지금 상태를 다시 읽어 전이를 판정합니다. 게시중으로 바꿀 때는 기간 둘 다 있어야 합니다
+- **출력**: 상태만 바꿉니다. 응답 뒤 같은 공지를 다시 엽니다
+- **예외**: `허용되지 않는 상태 전이입니다. (현재 → 대상)` · `대상 공지를 찾을 수 없습니다.` · `게시상태 값이 올바르지 않습니다.`
+- **소스**: `changeStatus` :343 · `isTransitionAllowed` :379 · `handleStop` page.tsx:441
+</details>
+
+## 조회 동작
+
+| action | 메서드 | 읽는 곳 | 하는 일 |
+|---|---|---|---|
+| `search`(목록) | `search` :128 | NOTICE, NOTICE_TARGET | 본문 없이 요약만 읽습니다(`includeContent=false`). 공지번호 역순 |
+| `search`(상세) | `search` :128 | NOTICE, NOTICE_TARGET | `noticeId` 가 있으면 그 한 건을 본문과 함께. 행을 고를 때 부릅니다 |
+| `commRoleMng/search` | 역할 관리 서비스 | SEC_ROLE | 사용 중(`cboUSETP=Y`) 역할 목록. 실패해도 화면은 역할 ID 로 보입니다 |
+
+- 제목은 대소문자 없이 부분 일치, 게시기간은 넣은 기간과 겹치는 공지입니다. 기간이 빈 공지도 나옵니다.
+- 분류·형식 조건이 허용 코드 밖이면 0건 대신 `… 값이 올바르지 않습니다` 오류를 냅니다(`searchCode` :749).
+- 조건이 하나도 없으면 1,000건까지만 받습니다(`FIRST_SEARCH_LIMIT` types.ts:17). 잘리면 [전체 보기]로 상한 없이 다시 받습니다.
+- 조회 SQL: `src/backend/mcm/lib/…/notice/repository/NoticeRepository.java` `searchByFilter` · `searchSummaryByFilter`.
+
+## 데이터
+
+### TB_MCM_NOTICE 컬럼
+
+| 컬럼 | 화면 칸 | DB 길이 | 쓰는 곳 |
+|---|---|---|---|
+| `NOTICE_ID` PK | 공지번호 | 30 | 서버 채번 |
+| `TITLE` | 제목 | 200, NOT NULL | 화면·서버 200자 검사 |
+| `CONTENT` | 본문 | CLOB | 서버 200,000자 검사. LIKE·문자열 함수 금지(엔티티 주석) |
+| `CONTENT_FORMAT` | 본문 형식 | 10 | TEXT·MD·HTML. HTML 이면 소독 |
+| `NOTICE_CATEGORY` | 분류 | 10 | NORMAL·MAINT·URGENT. URGENT 는 홈 순서에 씀(계산) |
+| `PIN_YN` | 상단 고정 | 1 | Y 면 홈 맨 위(계산) |
+| `TARGET_SCOPE` | 게시 대상 | 10 | ALL·ROLE(계산) |
+| `NOTICE_STATUS` | 게시상태 | 10 | DRAFT·POSTED·STOPPED(계산) |
+| `POST_START_DT` · `POST_END_DT` | 게시기간 | date | 홈 노출 기간(계산) |
+
+- `TB_MCM_NOTICE_TARGET`: PK(NOTICE_ID·ROLE_ID), ROLE_ID 100자. FK 는 없습니다.
+- 코드 값은 코드 마스터가 아니라 `NoticeCodes.java` 상수입니다. 화면 `types.ts` 와 같아야 합니다.
+- 길이 근거: `V1__baseline.sql`(두 표 생성), `entity/Notice.java` · `NoticeTarget.java`.
+
+## 장애 대응
+
+### 홈에 공지가 안 보일 때
+
+1. 게시상태가 게시중(POSTED)인지 보세요.
+2. 오늘이 게시기간 안인지 보세요.
+3. 게시 대상이 ROLE 이면 보는 사람의 역할이 대상 역할에 있는지 보세요. 로그인 역할은 `ROLE_` 접두를 떼고 대문자로 맞춰 비교합니다(`NoticeBoardService.currentRoleIds`).
+4. 홈은 50건까지입니다. 고정·긴급 공지가 많으면 밀립니다.
+
+### 거절 문구
+
+| 문구 | 원인 | 할 일 |
+|---|---|---|
+| `입력값을 확인해주세요.` + 칸 오류 | P-02·P-03 검증 실패 | 칸 오류대로 고침 |
+| `게시중인 공지는 삭제할 수 없습니다…` | 게시중 삭제 | 게시중지 뒤 삭제 |
+| `허용되지 않는 상태 전이입니다.` | 다른 사람이 상태를 바꿈 | 다시 조회 |
+| `수정 대상 공지가 없습니다` | 다른 사람이 지움 | 다시 조회 |
+| `역할 목록을 불러오지 못했습니다` | `commRoleMng/search` 실패. 그 메뉴의 search 퍼미션이 없으면 403 | 역할에 `commRoleMng` search 퍼미션 확인 |
+| `이 작업을 할 권한이 없습니다.` | 403 | 아래 권한 확인 |
+
+### 권한
+
+- [삭제] 단추 키는 `delete` 지만 서버 호출은 `save` 입니다. 삭제하려면 퍼미션에 둘 다 있어야 합니다(`scripts/perm/rest-supplement.json`).
+- [게시중지] 단추 키는 `changestatus`(소문자 비교)이고 서버 action 은 `changeStatus` 입니다.
+
+## 확인 필요
+
+소스를 확인하며 찾은 어긋남입니다. 고치지 않고 적어 둡니다.
+
+- **저장으로 상태 전이 우회**: 상세 폼의 게시상태 고르기는 세 값을 모두 줍니다(`page.tsx:748`, `types.ts:130`). `save` 는 전이 규칙을 보지 않고 값을 그대로 씁니다(`NoticeMgmtService.java:492-493`). 그래서 게시중 → 작성중, 작성중 → 게시중지가 저장으로 됩니다. 전이 규칙(`isTransitionAllowed` :379)은 `changeStatus` 에만 걸립니다.
+- **대상 역할 존재 검사 주석**: 코드 주석은 역할이 「다른 DB 라 확인할 수 없다」고 적었습니다(`NoticeMgmtService.java:87`). mcm 으로 옮긴 뒤 `TB_MCM_NOTICE_TARGET` 과 `TB_MCM_SEC_ROLE` 은 같은 MCMAPUSER 스키마입니다. 지금은 없는 역할 ID 도 저장됩니다.
+- **게시상태 대소문자**: 다른 코드 칸은 대문자로 맞춰 검사합니다. 게시상태만 그대로 비교합니다(`NoticeMgmtService.java:416`). 화면은 대문자만 보내므로 지금은 문제없습니다.
+
+## 소스 위치
+
+| 층 | 경로 | 역할 |
+|---|---|---|
+| 화면 | `src/frontend/m-mcm/page-components/lsh/noticeMgmt/page.tsx` | 조회조건·목록·상세·저장·삭제·게시중지 |
+| 화면 | `…/noticeMgmt/notice-logic.ts` · `types.ts` | 검증, 폼 변환, 코드 상수 |
+| 화면 | `…/noticeMgmt/NoticeBodyEditor.tsx` · `NoticeHomePreview.tsx` | 본문 편집, 홈 미리보기 |
+| 화면 | `…/noticeMgmt/api.ts` | 호출, 역할 목록 |
+| 서비스 | `src/backend/mcm/api/src/main/resources/services/lsh/noticeMgmt.bpmn` | action 분기 |
+| 서비스 | `src/backend/mcm/lib/…/notice/noticeMgmt/service/NoticeMgmtService.java` | 조회·저장·상태 변경 |
+| 서비스 | `…/notice/common/NoticeCodes.java` · `NoticeHtmlSanitizer.java` | 코드 값, HTML 소독 |
+| 서비스 | `…/notice/noticeBoard/service/NoticeBoardService.java` | 홈 공지 읽기(50건) |
+| 모델 | `…/notice/entity/Notice.java` · `NoticeTarget.java` · `repository/NoticeRepository.java` | 매핑, 조회·홈 SQL |
+| 시험 | `src/backend/mcm/api/src/test/…/notice/noticeMgmt/NoticeMgmtServiceTest.java` · `NoticeMgmtMdmSaveTest.java` | 저장·전이·MDM 규칙 |
+| 시험 | `src/frontend/m-mcm/tests/lsh/noticeMgmt/*.test.ts` | 검증·호출·화면 |

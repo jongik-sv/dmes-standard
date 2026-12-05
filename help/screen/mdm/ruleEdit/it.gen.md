@@ -15,26 +15,20 @@
 
 ## BPMN
 
-- `src/backend/mdm/api/src/main/resources/services/dma/columnMng.bpmn`
 - `src/backend/mdm/api/src/main/resources/services/dme/ruleEdit.bpmn`
 
 ## Java 서비스
 
-- `columnMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/columnMng/service/ColumnMngService.java`
 - `ruleEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleEdit/service/RuleEditService.java`
 
 ## 테이블
 
 - `TB_MDM_COLUMN`
-- `TB_MDM_COLUMN_SYSTEM`
-- `TB_MDM_DOMAIN`
 - `TB_MDM_RULE`
 - `TB_MDM_RULE_ROW`
 - `TB_MDM_RULE_TEST_CASE`
 - `TB_MDM_RULE_VAR`
 - `TB_MDM_RULE_VER`
-- `TB_MDM_SYSTEM`
-- `TB_MDM_TERM`
 
 ## 허용 동작
 

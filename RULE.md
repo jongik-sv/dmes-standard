@@ -95,6 +95,7 @@
 | Backend 표준 통합 가이드 | [docs/guide/BackEnd/README.md](docs/guide/BackEnd/README.md) |
 | 데이터 마이그레이션 스크립트 패턴 (고객사 baseline 은 착수 시 신설) | [src/backend/data-migration/sample-migration/README.md](src/backend/data-migration/sample-migration/README.md) |
 | 보안·인증·인가 | [docs/guide/Security/README.md](docs/guide/Security/README.md) |
+| 화면 도움말(user.md·it.md) — 화면 신규·수정 때 함께 갱신 | [.claude/skills/help-doc/SKILL.md](.claude/skills/help-doc/SKILL.md) |
 
 ## RULE.md 관리 원칙
 

@@ -103,6 +103,8 @@ logs/
 # Flyway 마이그레이션 채번 스킬 (2026-07-20 추가)
 !.claude/skills/flyway-migration-add/
 !.claude/skills/flyway-migration-add/**
+!.claude/skills/help-doc/
+!.claude/skills/help-doc/**
 
 # ADR 작성 스킬 — 전 모듈 공용 (2026-07-20 추가)
 !.claude/skills/adr-write/

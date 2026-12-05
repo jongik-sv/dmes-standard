@@ -17,27 +17,17 @@
 ## BPMN
 
 - `src/backend/mcm/api/src/main/resources/services/cmq/userQueryMng.bpmn`
-- `src/backend/mcm/api/src/main/resources/services/csa/commWidgetMng.bpmn`
 
 ## Java 서비스
 
-- `commWidgetDefaultTabService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/layout/service/CommWidgetDefaultTabService.java`
-- `commWidgetLayoutService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/layout/service/CommWidgetLayoutService.java`
-- `commWidgetMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/admin/service/CommWidgetMngService.java`
 - `userQueryMngService` — `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/userq/service/UserQueryMngService.java`
 
 ## 테이블
 
 - `TB_MCM_DEPT_INFO`
 - `TB_MCM_SEC_USER`
-- `TB_MCM_SEC_USER_WIDGET`
-- `TB_MCM_SEC_USER_WIDGET_TAB`
 - `TB_MCM_USRQ_ASSIGN`
 - `TB_MCM_USRQ_DEF`
-- `TB_MCM_WIDGET_DEF`
-- `TB_MCM_WIDGET_DEFAULT_LAYOUT`
-- `TB_MCM_WIDGET_DEFAULT_TAB`
-- `TB_MCM_WIDGET_DEFAULT_TAB_ITEM`
 
 ## 허용 동작
 

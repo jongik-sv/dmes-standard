@@ -190,16 +190,23 @@ function summaryInline(summary: string): JSONContent[] {
 }
 
 /** 접는 칸이 없고 mermaid 도 없으면 조각 하나(전체)라 예전 그리기와 같다. */
-function buildPieces(text: string, mermaid: boolean): ViewPiece[] {
+/** 앞뒤 빈 줄을 뗀다 — 접는 칸 앞뒤·안쪽 끝의 빈 줄이 빈 문단(cm-md-blank)으로 그려져 틈이 벌어지지 않게. */
+const trimBlankLines = (t: string) => t.replace(/^(?:[ \t]*\n)+/, "").replace(/(?:\n[ \t]*)+$/, "");
+
+/** nested = 접는 칸 본문. 접는 칸이 없는 글(nested 아님)은 예전처럼 빈 줄까지 그대로 그린다. */
+function buildPieces(text: string, mermaid: boolean, nested = false): ViewPiece[] {
   const out: ViewPiece[] = [];
-  for (const d of splitDetailsBlocks(text)) {
+  const blocks = splitDetailsBlocks(text);
+  const trim = nested || blocks.some((d) => d.kind === "details");
+  for (const d of blocks) {
     if (d.kind === "details") {
-      out.push({ kind: "details", summary: summaryInline(d.summary), open: d.open, children: buildPieces(d.body, mermaid) });
+      out.push({ kind: "details", summary: summaryInline(d.summary), open: d.open, children: buildPieces(d.body, mermaid, true) });
       continue;
     }
-    const split = mermaid ? splitMermaidBlocks(d.text) : [];
+    const text = trim ? trimBlankLines(d.text) : d.text;
+    const split = mermaid ? splitMermaidBlocks(text) : [];
     if (!split.some((p) => p.kind === "mermaid")) {
-      out.push({ kind: "md", doc: parseMarkdownView(d.text) });
+      out.push({ kind: "md", doc: parseMarkdownView(text) });
       continue;
     }
     for (const p of split) out.push(p.kind === "md" ? { kind: "md", doc: parseMarkdownView(p.text) } : p);

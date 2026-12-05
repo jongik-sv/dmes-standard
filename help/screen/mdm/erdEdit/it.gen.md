@@ -15,12 +15,10 @@
 ## BPMN
 
 - `src/backend/mdm/api/src/main/resources/services/dma/erdEdit.bpmn`
-- `src/backend/mdm/api/src/main/resources/services/dme/ruleEdit.bpmn`
 
 ## Java 서비스
 
 - `erdEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/erdEdit/service/ErdEditService.java`
-- `ruleEditService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dme/ruleEdit/service/RuleEditService.java`
 
 ## 테이블
 
@@ -35,11 +33,6 @@
 - `TB_MDM_ERD_EDITOR`
 - `TB_MDM_ERD_MODEL`
 - `TB_MDM_ERD_MODEL_VER`
-- `TB_MDM_RULE`
-- `TB_MDM_RULE_ROW`
-- `TB_MDM_RULE_TEST_CASE`
-- `TB_MDM_RULE_VAR`
-- `TB_MDM_RULE_VER`
 - `TB_MDM_TERM`
 
 ## 허용 동작
