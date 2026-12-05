@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=991289d3cd5c7d036f19264ad19259d8d4f5a7618de8967ec0d7421589fbddc3 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=36ba4664a1a1db97327c51a55328f7f82874979fb23433fb5785e6f0cff186f3 -->
 # 예약 작업 관리 (mcm:csa/jobSchedMng)
 하는 일: 서버가 정해진 시각에 할 일을 등록하고 실행 결과를 확인합니다
 아닌 때: 업무 로그 찾아보기 → 로그 뷰어(logViewer)

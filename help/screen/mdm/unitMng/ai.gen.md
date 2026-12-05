@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=241edb7d2ad93b9b03da9d50a11c9effb60d72a28b9fac0abf93f620a7f3441c -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e25e4ca2f9a08fe5bda5561940cb859f7b154014790412586487f9f6009bc90e -->
 # 단위 마스터 (mdm:dma/unitMng)
 하는 일: 단위와 환산 계수를 등록하고 값을 다른 단위로 환산합니다
 아닌 때: 도메인에 단위 정하기 → 도메인 관리(domainMng) / 컬럼 등록 → 컬럼 사전(columnMng)

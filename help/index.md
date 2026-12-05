@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=44923a31e570be35085382d93f18fc210f99fd367979278c2fc6a7702b525232 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=90a0a633090fd5f7f6d83a9b10dafbaea1e5bf3fa94147c54cb46cb8192e84c2 -->
 # 사용자 도움말 목록
 
 ## 공통관리
@@ -150,6 +150,9 @@
 
 ## 업무 흐름
 
+- [AI 도우미 쓰는 법](flow/ai-assistant/user.md)
+  AI 도우미에게 화면 일을 시키는 법과 확인 카드 읽는 법을 알려 줍니다
+  찾는 말: AI 도우미, AI 채팅, 채팅창, 확인 카드, AI에게 저장 시키기, AI가 단추를 누름, 계속, 아니요, 이미 저장했을 수 있습니다, 되돌리기, 멈춤, AI 사용법, 도우미 예시
 - [룰 만들기에서 버전 확정까지](flow/rule-make/user.md)
   룰을 등록하고 의사결정표를 고친 뒤 버전을 확정합니다
   찾는 말: 룰 만드는 순서, 룰 작성 절차, 룰 등록부터 확정까지, 룰 고치기, 룰 적용하기, 룰 바꾸기, 룰 만들기

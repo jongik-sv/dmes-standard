@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f730322b1ba38b1eab59a9cc175d8b659ccbf1eb901a785b2da4a4a4a62300d4 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=dee459d955689e2b1c1c1ba6941300a82d4a2b7fafc4bad314b1c0ba515e2243 -->
 # 팀 기본 권한 (mcm:csa/commTeamStdMng)
 하는 일: 팀마다 소속 모두가 받는 역할 그룹(팀 표준)을 정해 저장합니다
 아닌 때: 한 사람에게만 역할 그룹 주기 → 사용자 관리(commUserMng) / 역할 그룹 만들기와 역할 넣기 → 역할 그룹 관리(commRoleGrpMng) / 사용자, 그룹, 역할을 한 화면에서 함께 보고 바꾸기 → 권한 작업대(commPermBench)

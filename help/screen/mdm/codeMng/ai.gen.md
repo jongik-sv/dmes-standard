@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=d49fd4ff5f333a3e3110d7f2ff98d77a29078f4fcddd76f5e3bdd9d9bc35af92 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2e0fd9a8433dcad65aaa67e2926af1c4b00c3a46085434b1ee40f62a95f88104 -->
 # 마루 코드 (mdm:dmc/codeMng)
 하는 일: 마루 코드를 등록하고 헤더, 추가 컬럼 라벨, 버전을 관리합니다
 아닌 때: 코드값과 카테고리 고치기 → 코드 편집(codeItemEdit) / 코드 버전 확정 → 버전 확정(codeConfirm) / 여러 열로 된 기준 자료 관리 → 마루 데이터(dataMng)

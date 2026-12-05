@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=34f607bc154e542b91478431be550c0d10230d0f530f785454e34c914b2cbbf5 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=7dd4287673665b8dd587f7780047e73653d34d83914652a90620239466762df7 -->
 # 컬럼 사전 (mdm:dma/columnMng)
 하는 일: 컬럼의 논리명, 표준 물리명, 도메인과 시스템별 실제 이름을 관리합니다
 아닌 때: 단어 하나와 그 영문 약어 등록 → 용어 관리(termMng) / 값의 타입, 길이, 검증식 정하기 → 도메인 관리(domainMng) / 표와 관계를 그림으로 설계 → ERD 설계(erdEdit)

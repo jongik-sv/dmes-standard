@@ -47,6 +47,21 @@ export function renderIndexIt(folders, itGen) {
   return out.join('\n') + '\n';
 }
 
+/** 카드의 「절:」 목록에 싣지 않는 절 제목 — 사람에게 보이는 예다. 아래 단계 제목도 함께 뺀다(AI 는 자기 쓰는 법을 이미 안다). */
+export const CARD_SKIP_TITLES = new Set(['AI 도우미에게 시키기']);
+
+/** 카드에 실을 절 — CARD_SKIP_TITLES 의 절과 그 아래 단계 절을 뺀다. */
+export function cardSections(sections) {
+  const out = [];
+  let skipLevel = 0;
+  for (const s of sections) {
+    if (skipLevel && s.level > skipLevel) continue;
+    skipLevel = CARD_SKIP_TITLES.has(plainTitle(s.title)) ? s.level : 0;
+    if (!skipLevel) out.push(s);
+  }
+  return out;
+}
+
 /** `## 작업 순서…` 절 아래 `###` 제목들 — 여러 단계 일의 이름. */
 function flowTitles(doc) {
   const out = [];
@@ -104,7 +119,7 @@ export function renderCard(folder, bases, buttons = [], places = []) {
     const lines = folder.user.flatMap((d) =>
       d !== u && subAsLine
         ? [`- 문서 「${str(d.front['이름']) || d.file}」 → ${d.ref}`]
-        : d.sections.filter((s) => s.level <= maxLevel).map((s) => `- ${plainTitle(s.title)} → ${d.ref}#${s.slug}`),
+        : cardSections(d.sections).filter((s) => s.level <= maxLevel).map((s) => `- ${plainTitle(s.title)} → ${d.ref}#${s.slug}`),
     );
     return [...top, ...(placeLine ? [placeLine] : []), ...(buttonLine ? [buttonLine] : []), ...(flowLine ? [flowLine] : []), ...(lines.length ? ['절:', ...lines] : []), ...tail].join('\n');
   };
