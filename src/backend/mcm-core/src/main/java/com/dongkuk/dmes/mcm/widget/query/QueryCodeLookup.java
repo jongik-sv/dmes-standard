@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * 입력 조건 {@code codeGroup} 이 가리키는 공통코드 그룹 조회 포트(스펙 2026-10-10-custom-report-v2-design §3.1).
- * 구현({@link MdmQueryCodeLookup})은 MDM 마루 코드(캐시)를 읽는다 — {@code codeGroup} 은 마루 코드 ID 다.
+ * 구현(mcm/lib {@code adapter.MdmQueryCodeLookup})은 MDM 마루 코드(캐시)를 읽는다 — {@code codeGroup} 은 마루 코드 ID 다.
  */
 public interface QueryCodeLookup {
 

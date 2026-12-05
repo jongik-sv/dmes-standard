@@ -1,4 +1,4 @@
-package com.dongkuk.dmes.mcm.widget.query;
+package com.dongkuk.dmes.mcm.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.dongkuk.dmes.cactus.mdm.MdmMasterCodes;
 import com.dongkuk.dmes.cactus.mdm.MdmUnavailableException;
+import com.dongkuk.dmes.mcm.widget.query.QueryCodeLookup;
 import java.util.List;
 import kr.dongkuk.maru.mdm.engine.code.CodeResolver.CodeListEntry;
 import org.junit.jupiter.api.Test;
