@@ -10,7 +10,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * {@link MasterCodeProvider} 의 기본 구현체 — JPA Repository 기반.
+ * {@link MasterCodeProvider} 의 옛 기본 구현체 — JPA Repository 기반. MDM 캐시를 켠 모듈은 {@code MdmMasterCodeProvider}(MDM 마루 코드)를
+ * 쓰고 이 클래스는 MDM 캐시를 끈 구성에서만 남는다(2026-12-05). 아래 mcm-core 쪽 설명은 옛 구조다 — 그 코드는 지웠다.
  *
  * <p>cactus-core 의 {@link MasterCodeItemRepository} 가 {@code TB_SEC_CODE_ITEM} 을
  * 조회하여 LoV 응답으로 변환한다. JdbcTemplate 의존 제거 — 순수 JPA.

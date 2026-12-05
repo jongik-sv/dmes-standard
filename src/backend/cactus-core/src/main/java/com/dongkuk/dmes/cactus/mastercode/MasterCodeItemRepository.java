@@ -16,7 +16,6 @@ import java.util.List;
  * <p><b>책임 분리:</b>
  * <ul>
  *   <li>cactus-core (본 Repository): <b>읽기 전용</b> LoV 조회 — 다른 모듈도 활용</li>
- *   <li>mcm-core ({@code SecCodeItemRepository}): <b>읽기·쓰기</b> CRUD — mcm 내부에서만 사용</li>
  * </ul>
  *
  * <p>다른 모듈이 mcm 의 Repository 를 의존하면 모듈화 이점이 깨지므로 cactus-core 가

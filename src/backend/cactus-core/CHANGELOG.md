@@ -4,6 +4,17 @@
 
 **Major — multi-DS MyBatis 통합 + audit/mastercode 핵심 fix.** 정본 설계: [`docs/cactus/cactus-mybatis-multi-ds-design.md`](../../docs/cactus/cactus-mybatis-multi-ds-design.md) v3.5+, [`docs/cactus/test-scenarios.md`](../../docs/cactus/test-scenarios.md).
 
+### Changed — 콤보 코드 목록을 MDM 마루 코드에서 읽는다 (2026-12-05, TB_SEC 표 정리 2단계)
+
+**mdm/**
+- `MdmMasterCodes` (신규, 빈) — 마루 코드 목록·사용 가능 판정 창구. `MdmMetaService` 위에 엔진 `DefaultCodeResolver` 를 안에서 만든다(엔진 형은 빈으로 내놓지 않는다). 카테고리 `ROOT`·빈 값은 BASE. 받을 수 없으면 `MdmUnavailableException` 을 던진다.
+- `MdmMasterCodeProvider` (신규, 빈 `MasterCodeProvider`) — `/lov/master/{code}[/{group}]` 를 마루 코드 ID·카테고리로 푼다. MDM 장애·해석 오류는 경고 후 빈 목록. `@Cacheable` 을 쓰지 않는다(캐시는 `MdmMetaCache`).
+- `MdmAutoConfiguration` — `@AutoConfiguration(before = InboundAutoConfiguration.class)`. 두 빈을 `@ConditionalOnMissingBean` 으로 등록한다.
+
+**동작 변경 (호스트 확인 필요)**
+- `cactus.mdm.enabled=true` 인 모듈의 `/lov/master` 는 `TB_SEC_CODE_ITEM` 대신 MDM 마루 코드를 준다. `group` 은 옛 `EXTRA_VAL1` 필터가 아니라 마루 코드 카테고리 ID 다. 꺼진 구성은 옛 `DefaultMasterCodeProvider` 그대로다.
+- 옛 표의 그룹(WIDGET_CTG·USRQ_CTG)은 mdm Flyway V15 가 마루 코드로 넣는다.
+
 ### Added — 업무 예외 변환 확장점 (2026-10-16, BE 리팩토링 2회차 F2)
 
 **common/**
