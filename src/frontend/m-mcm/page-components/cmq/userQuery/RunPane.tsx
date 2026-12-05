@@ -15,7 +15,8 @@ import { memo, useCallback, useEffect, useId, useImperativeHandle, useMemo, useR
 import { AgDataGrid, GridPanel } from "@dk-oasis/shared/grid";
 import { SearchArea } from "@dk-oasis/shared/layout";
 import { useMessage } from "@dk-oasis/shared/message-provider";
-import { screenPlace } from "@dk-oasis/shared/screen-ops";
+import { useTabPage } from "@dk-oasis/shared/portal-shell";
+import { screenOpsKey, screenOpsStore, screenPlace } from "@dk-oasis/shared/screen-ops";
 
 import { ConditionField, fieldValues } from "../../../widget-types/_query/ConditionBar";
 import { codeGroupsOf, QUERY_EMPTY, TABLE_ROW_KEY, type ParamValues } from "../../../widget-types/_query/format";
@@ -146,6 +147,33 @@ function RunPaneImpl({ ref, queryId, onBusyChange }: RunPaneProps) {
 
   useImperativeHandle(ref, () => ({ search }), [search]);
 
+  // 조건이 없는 쿼리는 조회 상자(SearchArea)를 그리지 않는다. 그래도 AI 가 「쿼리 결과」 를 조회 영역으로 고를 수 있게
+  // 실행 자리에 칸 없는 조회 영역을 직접 올린다 — 사람에게 보이는 것은 그대로다(13j 고침 1회 #1).
+  const { tabId, pageId } = useTabPage();
+  const owner = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef(search);
+  useEffect(() => {
+    searchRef.current = search;
+  }, [search]);
+  const noConditions = def !== null && params.length === 0;
+  useEffect(() => {
+    const key = screenOpsKey(tabId, pageId);
+    if (!noConditions || !key) return undefined;
+    return screenOpsStore.registerSearch(key, owner, {
+      fields: () => [],
+      getValue: () => undefined,
+      setValue: () => {},
+      canSearch: () => true,
+      search: () => searchRef.current(),
+      place: () => RUN_PLACE,
+      shown: () => {
+        const root = rootRef.current;
+        return !!root?.isConnected && (typeof root.checkVisibility !== "function" || root.checkVisibility({ visibilityProperty: true }));
+      },
+    });
+  }, [noConditions, tabId, pageId, owner]);
+
   // 정의 열은 정의(def)에서만 만든다: 조회 결과가 바뀌어도 같은 참조라 그리드가 열을 다시 계산하지 않는다(R6·R12).
   const codeLabels = useCodeLabels(useMemo(() => (def ? codeGroupsOf(def.columns) : []), [def]));
   const colOpts = useMemo(() => ({ codeLabels, renderBadge: renderCodeBadge }), [codeLabels]);
@@ -221,7 +249,7 @@ function RunPaneImpl({ ref, queryId, onBusyChange }: RunPaneProps) {
 
   return (
     // 자리 이름 「쿼리 결과」 — AI 는 search("쿼리 결과") 로 고른 쿼리를 실행한다(13j J1).
-    <div className="uq-run" data-testid="uq-run" {...screenPlace(RUN_PLACE)}>
+    <div ref={rootRef} className="uq-run" data-testid="uq-run" {...screenPlace(RUN_PLACE)}>
       <UserQueryStyle />
       <QueryStyle />
       {def && params.length > 0 && (

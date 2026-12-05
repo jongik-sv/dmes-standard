@@ -68,7 +68,7 @@ describe("맞춤 레포트 조회 — 조회 영역 둘(13j J1)", () => {
     vi.unstubAllGlobals();
   });
 
-  const render = async () => {
+  const render = async (queryId = "SAMPLE_RUN_HIST") => {
     await act(async () =>
       root!.render(
         createElement(DmesUiProvider, null, createElement(TabPageContext.Provider, { value: { pageId: "mcm:cmq/userQuery", serviceId: "", tabId: TAB } }, createElement(UserQueryPage))),
@@ -77,7 +77,7 @@ describe("맞춤 레포트 조회 — 조회 영역 둘(13j J1)", () => {
     // 목록 자동 조회 → (AI 처럼) 목록에서 쿼리를 연다 → 정의 받기.
     await act(async () => new Promise((r) => setTimeout(r, 400)));
     const s = createScreenSession(() => screenOpsStore.get(TAB));
-    await during(() => s.openRow("list", "SAMPLE_RUN_HIST"));
+    await during(() => s.openRow("list", queryId));
     await act(async () => new Promise((r) => setTimeout(r, 200)));
     return s;
   };
@@ -90,6 +90,23 @@ describe("맞춤 레포트 조회 — 조회 영역 둘(13j J1)", () => {
     const search = d?.buttons.filter((b) => b.label === "조회").map((b) => b.place);
     expect(search).toEqual(["맞춤 레포트 조회", "쿼리 목록"]);
     expect(new Set(search).size).toBe(2);
+  });
+
+  it('조건이 없는 쿼리도 「쿼리 결과」 영역이 오른다 — search() 는 거절하고 search("쿼리 결과") 가 실행한다(13j 고침 1회 #1)', async () => {
+    const mine = { ...QUERY, queryId: "SAMPLE_MY_INFO", queryNm: "[견본] 내 정보" };
+    api.listMyUserQueries.mockResolvedValue([mine]);
+    api.getUserQueryRunDef.mockResolvedValue({ ...mine, params: [], columns: [{ field: "USER_ID", header: "사용자 ID" }], maxRowCnt: 100 });
+    api.runUserQuery.mockResolvedValue({ columns: ["USER_ID"], rows: [{ USER_ID: "U1" }], truncated: false, maxRowCnt: 100 });
+    const s = await render("SAMPLE_MY_INFO");
+    // 조건 칸이 없으니 사람에게 보이는 조회 상자도 없다.
+    expect(host.querySelectorAll(".uq-run .search-area")).toHaveLength(0);
+    expect(s.describe()?.searchAreas).toEqual(["쿼리 목록", "쿼리 결과"]);
+    await expect(during(() => s.search())).rejects.toThrow('조회 영역이 둘 이상입니다: 쿼리 목록, 쿼리 결과 — search("<이름>") 로 고르세요');
+    expect(api.runUserQuery).not.toHaveBeenCalled();
+    const r = await during(() => s.search("쿼리 결과"));
+    expect(api.runUserQuery).toHaveBeenCalledTimes(1);
+    expect(api.runUserQuery.mock.calls[0][0]).toBe("SAMPLE_MY_INFO");
+    expect(r.grids).toContainEqual({ gridId: "query-SAMPLE_MY_INFO", count: 1 });
   });
 
   it('이름 없는 search() 는 거절하고, search("쿼리 결과") 는 고른 쿼리를 실행한다', async () => {
