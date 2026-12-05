@@ -328,7 +328,8 @@ function withHeaderPlaces(actions: readonly ScreenAction[]): readonly ScreenActi
     if (a.place !== "" || a.row !== undefined || a.source === "body" || (count.get(a.label) ?? 0) < 2) return a;
     const el = a.el();
     const title = el && !inPlace(el) ? screenTitleOf(el) : "";
-    return title ? { ...a, place: title } : a;
+    // 본래 자리("")는 ownPlace 로 남긴다 — 확인 카드·저장 기억은 자리 없는 머리 단추로 본다(13j 고침 1회 #2).
+    return title ? { ...a, place: title, ownPlace: "" } : a;
   });
 }
 

@@ -186,6 +186,9 @@ describe("SearchArea 등록", () => {
     expect(listRun).not.toHaveBeenCalled();
     // 이름이 겹치지 않으면 머리 단추 자리는 그대로 빈다 — 「조회 (맞춤 레포트 조회)」 로도, 「조회 (쿼리 목록)」 으로도 하나씩 고른다.
     expect(s.findButton("조회 (맞춤 레포트 조회)").id).toContain("btn_search");
+    // 빌린 자리라 본래 자리 ""(머리 단추)를 남긴다 — 확인 카드·저장 기억이 쓴다(13j 고침 1회 #2).
+    expect(s.findButton("조회 (맞춤 레포트 조회)").ownPlace).toBe("");
+    expect(s.findButton("조회 (쿼리 목록)").ownPlace).toBeUndefined();
     expect(s.findButton("조회 (쿼리 목록)").source).toBe("body");
     expect(() => s.findButton("조회")).toThrow("2개입니다");
   });

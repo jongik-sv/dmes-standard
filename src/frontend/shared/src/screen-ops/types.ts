@@ -174,6 +174,11 @@ export interface ScreenAction {
   label: string;
   /** 놓인 자리의 제목(대화 상자·GridPanel·ContentPanel). 없으면 "". */
   place: string;
+  /**
+   * 화면 제목을 자리로 빌린 머리 단추면 본래 자리 ""(13j). 자리 밖 머리 단추의 이름이 다른 단추와 겹칠 때만 붙는다.
+   * place 는 이름으로 고를 때 쓰고, 단추가 어느 건에 일하는지(머리 단추인지)는 이 값으로 본다.
+   */
+  ownPlace?: string;
   kind: AiPress;
   /** 본문 단추(공통 Button)면 "body". 없으면 화면·목록 머리 단추. */
   source?: ButtonSource;

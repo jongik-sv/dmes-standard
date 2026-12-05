@@ -784,6 +784,29 @@ describe("단추 누르기", () => {
       return h;
     };
 
+    it("턴 사이에 같은 이름 본문 단추가 생겨 머리 [저장] 이 화면 제목을 자리로 빌려도 다시 저장 경고가 붙는다(13j 고침 1회 #2)", async () => {
+      let edited = true;
+      const buttons = [button("저장", "confirm"), button("조회", "direct")];
+      const h = harness(async (call) => call("press", ["저장"]), { buttons });
+      h.session.describe.mockImplementation(() => term(edited));
+      h.session.gridChanges.mockImplementation(() => zero);
+      h.session.rows.mockImplementation(async () => ({ rows: [{ TERM_ID: "T1", TERM_NM: "시험로" }], hidden: 0, limited: false }));
+      h.deps.saved = new Map();
+      h.session.pressButton.mockImplementation(async (b) => {
+        h.log.push(`press:${b.label}`);
+        edited = false;
+        return { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] };
+      });
+      await runScreenCode("x", h.deps);
+      expect(warned(h, 0)).toBe(false);
+      // 다음 질문 — 상세 패널의 [저장] 이 새로 그려져 머리 [저장] 이 화면 제목을 자리로 빌렸다.
+      buttons[0] = { ...button("저장", "confirm", "컬럼 사전"), ownPlace: "" };
+      buttons.push(button("저장", "confirm", "용어 상세"));
+      h.deps.turn = newTurnState();
+      await runScreenCode("x", h.deps);
+      expect(warned(h, 1)).toBe(true);
+    });
+
     it("save_twice_warns: 저장한 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드는 뜨고 맨 위에 경고 줄이 붙는다. AI 에게도 알린다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
@@ -1130,6 +1153,18 @@ describe("단추 누르기", () => {
     h.deps.screenTitle = () => "용어 관리";
     await runScreenCode("x", h.deps);
     expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비\n· 의미 번호: 1\n- 입력 폼\n· 정의: 기계 장치");
+  });
+
+  it("화면 제목을 자리로 빌린 머리 단추(같은 이름 본문 단추가 있음)도 머리 단추로 보고 열린 건을 싣는다(13j 고침 1회 #2)", async () => {
+    const term: ScreenDescription = {
+      ...detail,
+      forms: [{ gridId: "termForm", title: "용어 상세", key: "T001", canNew: true, fields: [{ key: "word", label: "표기", editable: true, value: "설비", type: "text" }] }],
+    };
+    const head: ScreenAction = { ...button("삭제", "confirm", "용어 관리"), ownPlace: "" };
+    const h = harness(async (call) => call("press", ["삭제"]), { describe: term, buttons: [head, button("삭제", "confirm", "동의어")] });
+    h.deps.screenTitle = () => "용어 관리";
+    await runScreenCode("x", h.deps);
+    expect(confirmText(h)).toBe("용어 관리 › [삭제]\n- 입력 폼 「용어 상세」 (건 T001)\n· 표기: 설비");
   });
 
   it("press_no_save_message_noted: 저장 글이 없는 누름은 사실대로 적는다 — 화면에만 넣은 [추가], 완료 글을 못 알아본 확인 단추(#4·X3)", async () => {
