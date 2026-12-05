@@ -176,6 +176,10 @@ const WRONG = [
   ['화면들 없음', { 'help/flow/make/user.md': BASE['help/flow/make/user.md'].replace('ruleEdit]', 'ghostMng]') }, /화면들의 「ghostMng」/],
   ['위젯의 화면', { 'help/widget/calc/user.md': BASE['help/widget/calc/user.md'].replace('설명:', '화면: mdm:dme/ruleEdit\n설명:') }, /위젯·업무 흐름에는 「화면」을 쓰지 않습니다/],
   ['틀린 파일 이름', { 'help/screen/mdm/ruleEdit/README.md': '# x\n' }, /자리나 이름이 틀린 파일/],
+  ['닫히지 않은 접는 칸', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\n<details>\n<summary>P1</summary>\n\n글\n') }, /user\.md:\d+: 닫는 <\/details> 가 없습니다/],
+  ['여는 줄 없는 접는 칸', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\n글\n</details>\n') }, /여는 <details> 가 없는 <\/details> 입니다/],
+  ['접는 칸 줄 모양', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\n<details class="x">\n글\n</details>\n') }, /<details> 줄 모양이 틀렸습니다/],
+  ['접는 칸 안 제목', { [EDIT]: userMd({}, '# 룰\n\n## 쓰는 법\n\n<details>\n<summary>P1</summary>\n\n#### 안쪽\n\n글\n</details>\n') }, /접는 칸 안에 제목 「안쪽」이 있습니다/],
 ];
 for (const [name, over, expected] of WRONG) {
   test(`잘못: ${name}`, (t) => {
@@ -214,6 +218,22 @@ test('경고: 찾는 말 없음, 화면 소스에 없는 이름, 예외 목록�
   assert.match(all, /찾지 못한 이름 1개 — 「없는 단추」/);
   assert.match(all, /예외 목록에 있음/);
   assert.match(all, /user\.md#낡은-절 는 예외가 필요 없습니다/);
+});
+
+test('접는 칸: 짝 맞고 칸 안에 #~#### 제목이 없으면 통과한다(코드 칸 안 태그는 보지 않는다)', (t) => {
+  const body = [
+    '# 룰', '', '## 쓰는 법', '',
+    '<details open>', '<summary>**P1** 조회</summary>', '',
+    '| 칸 | 뜻 |', '|---|---|', '| a | b |', '',
+    '##### 작은 제목은 절이 아니다', '',
+    '<details>', '<summary>안쪽</summary>', '', '글', '</details>',
+    '</details>', '',
+    '```md', '<details>', '## 코드 칸 안', '```', '',
+  ].join('\n');
+  const root = repo(t, { [EDIT]: userMd({}, body) });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  assert.equal(run(root, '--check').status, 0);
 });
 
 test('legacy-long.json 은 없을 때만 만든다', (t) => {
