@@ -642,6 +642,10 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
     return { gridId, title: g.title(), rowKey: key, row: { __key: key, ...row } };
   };
 
+  /** 단추가 체크 칸이 있는 목록 자리에 놓였는가 — 자리 없는 머리 단추는 체크 칸이 있는 목록이 하나라도 있으면. */
+  const onCheckableList = (a: ScreenAction): boolean =>
+    [...(getEntry()?.grids.values() ?? [])].some((g) => !!g.checkRows && (a.place === "" || g.title() === a.place || g.place?.() === a.place));
+
   /** 이름·id·행으로 단추 하나를 고른다(findButton). 막힘은 disabledOk 가 아니면 던진다. */
   const pickButton = (name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction => {
     const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
@@ -668,8 +672,9 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       if (found.length > 0 && inRows.length === 0) {
         const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
         // 고른 행에 일하는 단추([행삭제]·[행복사])는 체크로 고르지 못한다 — openRow 만 알린다(13i).
-        const how = found.every((a) => a.target === "selected") ? pickRowText : "이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.";
-        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. ${how}`);
+        // 행에 일하는 단추만 행 안내를 붙인다 — 체크 칸이 있는 목록 자리의 단추. 폼·창의 [검색] 같은 단추는 까닭만 알린다(13k K3).
+        const how = found.every((a) => a.target === "selected") ? ` ${pickRowText}` : found.some(onCheckableList) ? " 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요." : "";
+        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요.${how}`);
       }
       found = inRows.filter((a) => a.row === String(row));
       if (found.length === 0 && inRows.length > 0) {

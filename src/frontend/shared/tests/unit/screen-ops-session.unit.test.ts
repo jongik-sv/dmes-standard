@@ -698,12 +698,21 @@ describe("단추 찾기", () => {
     expect(() => session.findButton("열기", { row: "T9" })).toThrow("없습니다");
   });
 
-  it("press_row_on_header_button: 행 안 단추가 아닌데 row 를 주면 row 없이 부르라고 알린다(#4)", () => {
-    const { session } = pressScreen([action({ id: "btn_rolAdd", label: "역할추가", place: "추가 가능 역할그룹", kind: "confirm" })]);
-    expect(() => session.findButton("역할추가", { row: "U0001" })).toThrow(
+  it("press_row_on_header_button: 행 안 단추가 아닌데 row 를 주면 row 없이 부르라고 알린다(#4) — 행에 일하는 단추가 아니면 행 안내를 붙이지 않는다(13k K3)", () => {
+    const { session } = pressScreen([action({ id: "btn_search", label: "검색", place: "상세 정보", kind: "confirm" })]);
+    expect(() => session.findButton("검색", { row: "U0001" })).toThrow("단추 「검색 (상세 정보)」는 행 안의 단추가 아닙니다. row 없이 press 하세요.");
+    expect(() => session.findButton("검색", { row: "U0001" })).not.toThrow("체크하거나 고른 행");
+    expect(session.findButton("검색").id).toBe("btn_search");
+  });
+
+  it("체크 칸이 있는 목록 자리의 단추면 체크하거나 고른 행 안내를 붙인다(13k K3)", () => {
+    const x = pressScreen([action({ id: "btn_rolAdd", label: "역할추가", place: "추가 가능 역할그룹", kind: "confirm" }), action({ id: "btn_search", label: "검색", place: "상세 정보", kind: "confirm" })]);
+    x.setEntry({ ...x.getEntry(), grids: new Map([["main", { ...x.grid, title: () => "추가 가능 역할그룹", checkRows: () => ({ ok: true }) } as never]]) });
+    expect(() => x.session.findButton("역할추가", { row: "U0001" })).toThrow(
       "단추 「역할추가 (추가 가능 역할그룹)」는 행 안의 단추가 아닙니다. row 없이 press 하세요. 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.",
     );
-    expect(session.findButton("역할추가").id).toBe("btn_rolAdd");
+    // 같은 화면이어도 다른 자리의 단추에는 붙이지 않는다.
+    expect(() => x.session.findButton("검색", { row: "U0001" })).toThrow(/^단추 「검색 \(상세 정보\)」는 행 안의 단추가 아닙니다\. row 없이 press 하세요\.$/);
   });
 
   it("press_row_number_and_bad_type: 행 키는 숫자로 줘도 맞추고, 글자·숫자가 아니면 알린다", () => {
