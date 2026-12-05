@@ -193,6 +193,20 @@ describe("SearchArea 등록", () => {
     expect(() => s.findButton("조회")).toThrow("2개입니다");
   });
 
+  it("자리 이름표가 없는 조회 영역은 화면 제목을 이름으로 쓰고, 제목도 없으면 「조회 영역 N」 이다(13k K2)", async () => {
+    const h = createElement;
+    const run = vi.fn();
+    await render(h(PageLayout, { title: "용어 관리" } as never, h(SearchArea, { onSearch: () => run(), defaults: false } as never, h(SearchField, { label: "용어", defaultKey: "term", value: "", onChange: () => {} }))));
+    const s = session();
+    // 영역이 하나뿐이라 이름 없이 부르면 된다 — 틀린 이름은 거절하고 그 영역 이름을 알린다.
+    await expect(during(() => s.search("termList"))).rejects.toThrow("없는 조회 영역입니다: termList. 이 화면의 조회 영역은 「용어 관리」 하나뿐입니다 — 이름 없이 search() 로 부르세요.");
+    expect(run).not.toHaveBeenCalled();
+    await during(() => s.search("용어 관리"));
+    expect(run).toHaveBeenCalledTimes(1);
+    await render(h(SearchArea, { onSearch: () => run(), defaults: false } as never, h(SearchField, { label: "용어", defaultKey: "term", value: "", onChange: () => {} })));
+    await expect(during(() => session().search("termList"))).rejects.toThrow("「조회 영역 1」 하나뿐입니다");
+  });
+
   it("fill_off_search: ScreenFillOff 안의 조회 영역과 칸은 올리지 않는다(13d V4)", async () => {
     function Off() {
       const [a, setA] = useState("");

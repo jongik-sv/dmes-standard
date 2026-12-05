@@ -642,6 +642,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return screen ? JSON.parse(screen) : "조회 조건이나 목록이 없는 화면입니다.";
       }
       case "setCond": {
+        // 거절할 값(창에 막힘·없는 조건)은 카드를 띄우기 전에 거절한다(13k 고침 1회 #4).
+        session.checkCond(args[0]);
         // 조건을 바꾸면 상세를 다시 불러오는 화면이 있다(코드 편집의 마루 코드·버전) — 조회처럼 묻는다.
         await askEdited();
         const out = await session.setCond(args[0]);
@@ -649,6 +651,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         return out;
       }
       case "search": {
+        // 거절할 조회(없는 영역·창에 막힘)는 카드를 띄우기 전에 거절한다(13k K1).
+        session.checkSearch(args[0]);
         await askEdited();
         deps.onPhase?.("search");
         try {

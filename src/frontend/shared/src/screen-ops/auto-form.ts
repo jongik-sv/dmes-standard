@@ -382,6 +382,11 @@ export function placeTitle(el: HTMLElement): string {
   return box ? selfHeadedTitle(el, box) || boxTitle(box) : "";
 }
 
+/** 요소를 품은 화면(PageLayout)의 제목. 없으면 "". */
+export function screenTitleOf(el: HTMLElement): string {
+  return clean(el.closest(".page-layout")?.querySelector(".page-layout__title")?.textContent);
+}
+
 /** 탭 하나의 입력 부품들. */
 export interface ScreenControlSet {
   add(owner: string, handle: ScreenControlHandle): () => void;

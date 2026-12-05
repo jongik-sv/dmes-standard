@@ -1,4 +1,4 @@
-import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle } from "./auto-form";
+import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle, screenTitleOf } from "./auto-form";
 import { isCopyButtonLabel } from "./button-kind";
 import { particle } from "./josa";
 import { screenMessages } from "./message-bus";
@@ -112,6 +112,13 @@ export interface ScreenSession {
    * 영역 이름은 영역이 놓인 자리 이름이다(단추 place 와 같은 규칙). 숨은 영역은 고르지 않는다.
    */
   search(area?: unknown): Promise<ScreenSearchResult>;
+  /**
+   * search(area) 가 영역을 못 고르거나 창에 막혀 거절할 일이면 지금 던진다 — 조회는 하지 않는다.
+   * 호출 쪽이 「저장하지 않은 변경」 카드를 띄우기 전에 부른다(13k K1).
+   */
+  checkSearch(area?: unknown): void;
+  /** setCond 가 값을 넣기 전에 거절할 일(창에 막힘·없는 조건·읽기만 되는 칸·값 모양·날짜)이면 지금 던진다. 값은 넣지 않는다(13k 고침 1회 #4). */
+  checkCond(values?: unknown): void;
   /** 조회 중이면 끝난 뒤의 행을 준다. 예약한 값(아직 넣지 않음)은 그 칸에 보이고 행의 `__pending` 에 열 키로 적는다. */
   rows(gridId?: unknown): Promise<{ rows: Record<string, unknown>[]; hidden: number; limited: boolean }>;
   /** 목록을 정렬한다(빈 배열 = 정렬 없음). 지금 열 순서와 정렬을 돌려준다. */
@@ -309,11 +316,6 @@ function optionHint(f: ScreenField): string {
   return list.join(", ");
 }
 
-/** 단추를 품은 화면(PageLayout)의 제목. 없으면 "". */
-function screenTitleOf(el: HTMLElement): string {
-  return (el.closest(".page-layout")?.querySelector(".page-layout__title")?.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
 /**
  * 화면 머리 단추(자리 밖, 행 밖)의 이름이 등록된 다른 단추와 겹치면 화면 제목을 자리로 준다 —
  * 맞춤 레포트의 머리 [조회] 와 「쿼리 목록」 [조회] 가 「조회 (맞춤 레포트 조회)」·「조회 (쿼리 목록)」 으로 갈린다(13j J1).
@@ -501,14 +503,17 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
   /** 조회할 수 있는 영역과 이름 — 보이는 영역만. 이름은 자리 이름, 없으면 「조회 영역 N」, 겹치면 「이름#2」. */
   const searchAreas = (e: ScreenEntry): { area: ScreenSearchHandle; name: string }[] => {
     const used = new Map<string, number>();
-    return e.searches
-      .filter((s) => s.canSearch() && (s.shown?.() ?? true))
-      .map((area, i) => {
-        const base = (area.place?.() ?? "").replace(/\s+/g, " ").trim() || `조회 영역 ${i + 1}`;
-        const n = (used.get(base) ?? 0) + 1;
-        used.set(base, n);
-        return { area, name: n > 1 ? `${base}#${n}` : base };
-      });
+    const shown = e.searches.filter((s) => s.canSearch() && (s.shown?.() ?? true));
+    const named = (s: ScreenSearchHandle) => (s.place?.() ?? "").replace(/\s+/g, " ").trim();
+    // 이름표 없는 영역이 하나뿐일 때만 화면 제목을 이름으로 쓴다 — 둘 이상이면 같은 제목이 겹치므로 「조회 영역 N」 이다(13k).
+    const single = shown.filter((s) => !named(s)).length === 1;
+    return shown.map((area, i) => {
+      const title = single ? (area.screenTitle?.() ?? "").replace(/\s+/g, " ").trim() : "";
+      const base = named(area) || title || `조회 영역 ${i + 1}`;
+      const n = (used.get(base) ?? 0) + 1;
+      used.set(base, n);
+      return { area, name: n > 1 ? `${base}#${n}` : base };
+    });
   };
 
   /** search(이름) 의 영역. 하나면 이름 없이 그 영역. 여럿인데 이름이 없거나 없는 이름이면 영역 이름을 알리며 던진다(13j J1). */
@@ -529,8 +534,33 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       throw new Error(`조회 영역이 둘 이상입니다: ${names} — search("<이름>") 로 고르세요`);
     }
     const hit = list.find((x) => x.name === wanted);
-    if (!hit) throw new Error(`없는 조회 영역입니다: ${wanted}. 있는 영역: ${names}`);
+    if (!hit) {
+      // 영역이 하나뿐이면 틀린 이름을 그 영역으로 받지는 않되, 이름 없이 부르라고 알린다(13k K2).
+      if (list.length === 1) throw new Error(`없는 조회 영역입니다: ${wanted}. 이 화면의 조회 영역은 「${names}」 하나뿐입니다 — 이름 없이 search() 로 부르세요.`);
+      throw new Error(`없는 조회 영역입니다: ${wanted}. 있는 영역: ${names}`);
+    }
     return hit.area;
+  };
+
+  /** setCond 의 값 검사 — 값을 넣지 않고 거절할 일만 던진다. */
+  const validateCond = (values: unknown): { map: ReturnType<typeof fieldMap>; wanted: Map<string, string> } => {
+    if (!isRecord(values) || Object.keys(values).length === 0) throw new Error("setCond({키: 값}) 모양으로 부르세요.");
+    const map = fieldMap();
+    const wanted = new Map<string, string>();
+    for (const [key, raw] of Object.entries(values)) {
+    const f = map.get(key)?.field;
+    if (!f) throw new Error(`없는 조건입니다: ${key}. 쓸 수 있는 조건: ${[...map.values()].map((x) => `${x.field.key}(${x.field.label})`).join(", ")}`);
+    if (!f.settable) throw new Error(`조건 ${key}(${f.label})는 사용자가 직접 골라야 하는 칸입니다. 사용자에게 안내하세요.`);
+    if (raw !== null && raw !== undefined && typeof raw !== "string" && typeof raw !== "number") {
+      throw new Error(`조건 ${key} 의 값은 글자여야 합니다.`);
+    }
+    const value = raw === null || raw === undefined ? "" : String(raw);
+    if (f.valueType === "date" && value !== "" && !isRealDate(value)) {
+      throw new Error(`조건 ${key}(${f.label})는 있는 날짜를 YYYY-MM-DD 로 적으세요: ${JSON.stringify(value)}`);
+    }
+    wanted.set(key, value);
+    }
+    return { map, wanted };
   };
 
   /** 조회 중인 목록이 끝날 때까지 기다린다. 한도를 넘으면 false. */
@@ -638,6 +668,10 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
     return { gridId, title: g.title(), rowKey: key, row: { __key: key, ...row } };
   };
 
+  /** 단추가 체크 칸이 있는 목록 자리에 놓였는가 — 자리 없는 머리 단추는 아니다. */
+  const onCheckableList = (a: ScreenAction): boolean =>
+    [...(getEntry()?.grids.values() ?? [])].some((g) => !!g.checkRows && a.place !== "" && (g.title() === a.place || g.place?.() === a.place));
+
   /** 이름·id·행으로 단추 하나를 고른다(findButton). 막힘은 disabledOk 가 아니면 던진다. */
   const pickButton = (name: unknown, opts?: { row?: unknown; disabledOk?: boolean }): ScreenAction => {
     const wanted = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
@@ -664,8 +698,9 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       if (found.length > 0 && inRows.length === 0) {
         const names = [...new Set(found.map(fullName))].map((x) => `「${x}」`).join(", ");
         // 고른 행에 일하는 단추([행삭제]·[행복사])는 체크로 고르지 못한다 — openRow 만 알린다(13i).
-        const how = found.every((a) => a.target === "selected") ? pickRowText : "이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요.";
-        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요. ${how}`);
+        // 행에 일하는 단추만 행 안내를 붙인다 — 체크 칸이 있는 목록 자리의 단추. 폼·창의 [검색] 같은 단추는 까닭만 알린다(13k K3).
+        const how = found.every((a) => a.target === "selected") ? ` ${pickRowText}` : found.some(onCheckableList) ? " 이 단추는 목록에서 체크하거나 고른 행에 일합니다 — 먼저 checkRows·openRow 로 행을 고르세요." : "";
+        throw new Error(`단추 ${names}는 행 안의 단추가 아닙니다. row 없이 press 하세요.${how}`);
       }
       found = inRows.filter((a) => a.row === String(row));
       if (found.length === 0 && inRows.length > 0) {
@@ -783,22 +818,7 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
 
     async setCond(values) {
       guard();
-      if (!isRecord(values) || Object.keys(values).length === 0) throw new Error("setCond({키: 값}) 모양으로 부르세요.");
-      const map = fieldMap();
-      const wanted = new Map<string, string>();
-      for (const [key, raw] of Object.entries(values)) {
-        const f = map.get(key)?.field;
-        if (!f) throw new Error(`없는 조건입니다: ${key}. 쓸 수 있는 조건: ${[...map.values()].map((x) => `${x.field.key}(${x.field.label})`).join(", ")}`);
-        if (!f.settable) throw new Error(`조건 ${key}(${f.label})는 사용자가 직접 골라야 하는 칸입니다. 사용자에게 안내하세요.`);
-        if (raw !== null && raw !== undefined && typeof raw !== "string" && typeof raw !== "number") {
-          throw new Error(`조건 ${key} 의 값은 글자여야 합니다.`);
-        }
-        const value = raw === null || raw === undefined ? "" : String(raw);
-        if (f.valueType === "date" && value !== "" && !isRealDate(value)) {
-          throw new Error(`조건 ${key}(${f.label})는 있는 날짜를 YYYY-MM-DD 로 적으세요: ${JSON.stringify(value)}`);
-        }
-        wanted.set(key, value);
-      }
+      const { map, wanted } = validateCond(values);
       // 기준 칸을 먼저 넣는다(기준 칸이 바뀌면 의존 칸이 비워진다).
       const done = new Set<string>();
       const order: string[] = [];
@@ -812,6 +832,17 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       for (const key of wanted.keys()) visit(key);
       for (const key of order) await setOne(key, wanted.get(key) as string);
       return Object.fromEntries([...fieldMap().values()].map((x) => [x.field.key, x.field.value]));
+    },
+
+    checkSearch(which?: unknown) {
+      guard();
+      pickSearchArea(which);
+      if (anyLoading()) throw new Error("이미 조회 중입니다. 잠시 뒤 다시 하세요.");
+    },
+
+    checkCond(values?: unknown) {
+      guard();
+      validateCond(values);
     },
 
     async search(which?: unknown) {

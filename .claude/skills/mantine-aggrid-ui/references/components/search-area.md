@@ -99,7 +99,7 @@ const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v }));
 
 기본값 대상 칸은 AI 도우미(`setCond`)도 같은 `onChange` 로 넣는다. children 칸은 날짜 칸, 선택지가 있고 막히지 않은·읽기 전용이 아닌 고르는 요소(select·입력·콤보·체크·라디오)가 있는 선택 칸(찾기 단추만 살아 있으면 아님), 막히지 않은 글 입력이 하나뿐인 글 칸만 넣는다. 읽기 전용 칸(찾기 팝업 등)은 읽기만 한다([screen-ops](screen-ops.md)).
 
-한 화면에 조회 영역이 둘 이상이고 놓인 자리에 제목이 없으면, 각 영역을 감싼 요소에 `screenPlace("이름")`(`@dk-oasis/shared/screen-ops`)을 펼쳐 붙인다. AI 도우미는 그 이름으로 영역을 고른다(`search("이름")`). 이름이 없으면 「조회 영역 N」 으로 불린다([screen-ops](screen-ops.md)).
+한 화면에 조회 영역이 둘 이상이고 놓인 자리에 제목이 없으면, 각 영역을 감싼 요소에 `screenPlace("이름")`(`@dk-oasis/shared/screen-ops`)을 펼쳐 붙인다. AI 도우미는 그 이름으로 영역을 고른다(`search("이름")`). 이름표가 없으면 「조회 영역 N」 으로 불린다(이름 없는 영역이 화면에 하나뿐이면 `PageLayout` 제목)([screen-ops](screen-ops.md)).
 
 칸 키는 `defaultKey ?? name` 이다. `label` 은 키로 쓰지 않는다(문구가 바뀌면 저장값이 끊기고, `~` 처럼 한 화면에서 겹친다).
 
