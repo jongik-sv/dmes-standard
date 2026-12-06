@@ -62,6 +62,25 @@ export function SampleHelp() {
 
 `DocHelpDoc` — `key`·`tab`(탭 글자)·`title`(창 제목)·`ariaLabel`·`markdown`·`testId`(문서 영역, 목차는 `<testId>-toc`).
 
+## DocHelpWindow — 창 틀만 쓰기
+
+문서 보기를 앱이 따로 그릴 때(문서 주소로 서버에서 받아 여는 창, 링크 이동 기록 등) 창 틀만 쓴다. DocHelpModal 도 이 틀을 쓴다.
+
+- import: `import { DocHelpWindow, type DocHelpWindowProps } from "@dk-oasis/shared/doc-help-modal";`
+- 소스: `src/frontend/shared/src/components/doc-help-modal/DocHelpWindow.tsx`
+- 쓰는 곳: m-mcm `HelpRefModal`(AI 채팅창 근거·「도움말」 화면), `RulesHelpModal`(권한 작업대 「업무 규칙」).
+- children 은 세로 flex 칸(높이 = 창 본문)에 들어간다. 문서 보기 칸에 `flex: "1 1 0", minHeight: 0` 을 줘 남은 높이를 채운다. `calc(92dvh - …)` 같은 화면 높이 계산을 쓰지 않는다.
+- 상수: `DOC_HELP_Z_INDEX`(250), `DOC_HELP_STORAGE_KEY`(`"doc-help"`).
+
+| prop | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `title` | `string` | — | 창 막대 제목 |
+| `open` | `boolean` | — | 열림 |
+| `onClose` | `() => void` | — | 닫기(✕, 창 안의 Esc) |
+| `className` | `string` | — | 창 최상위 클래스 |
+| `testId` | `string` | - | 창 `data-testid` |
+| `children` | `ReactNode` | — | 창 안 내용 |
+
 ## 흔한 실수
 
 | 실수 | 바로잡기 |

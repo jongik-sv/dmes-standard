@@ -2,7 +2,7 @@
 
 /**
  * 도움말 문서 한 칸과 이동 기록 — 문서 안 링크를 같은 자리에서 열고 「이전 도움말」로 돌아간다.
- * 모달 본문 높이(92dvh 에서 머리·여백을 뺀 값)도 여기서 정해 본문만 스크롤한다.
+ * 도움말 창(DocHelpWindow)의 세로 flex 칸 안에서 남은 높이를 채워 본문만 스크롤한다(2026-12-07, 모달 높이 계산에서 바꿈).
  */
 import { useState } from "react";
 import { Button } from "@dk-oasis/shared/form";
@@ -36,13 +36,13 @@ export function HelpDocStack({ refId, audience, testId, ariaLabel, onName }: Hel
   return (
     <>
       {deep ? (
-        <div style={{ marginBottom: 8 }}>
+        <div style={{ flex: "0 0 auto" }}>
           <Button size="sm" data-testid={`${testId}-back`} onClick={() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s))}>
             이전 도움말
           </Button>
         </div>
       ) : null}
-      <div style={{ height: `calc(92dvh - ${deep ? 176 : 140}px)`, minHeight: 320 }} data-testid={`${testId}-body-box`}>
+      <div style={{ flex: "1 1 0", minHeight: 0 }} data-testid={`${testId}-body-box`}>
         <HelpDocPane
           key={`${now.audience}\n${now.ref}`}
           refId={now.ref}
