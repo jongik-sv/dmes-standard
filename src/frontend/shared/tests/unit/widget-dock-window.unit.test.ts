@@ -163,6 +163,41 @@ describe("FloatingWindow", () => {
     expect(p.onToggleCollapse).not.toHaveBeenCalled();
   });
 
+  it("edgeResize 가 없으면 가장자리 손잡이가 없다", () => {
+    renderWindow();
+    expect(document.querySelector(".cm-float-win__edge")).toBeNull();
+  });
+
+  it("edgeResize 면 왼쪽 가장자리를 끌어 폭과 x 를 함께 바꾸고, 오른쪽 끝은 그대로 둔다", () => {
+    const p = renderWindow({ edgeResize: true });
+    const section = q(".cm-float-win");
+    const left = q('.cm-float-win__edge[data-edge="w"]');
+    pointer(left, "pointerdown", 100, 150);
+    pointer(left, "pointermove", 40, 150);
+    expect(section.style.left).toBe("40px");
+    expect(section.style.width).toBe("360px");
+    pointer(left, "pointerup", 40, 150);
+    expect(p.onResize).toHaveBeenCalledWith(360, 240, 40);
+  });
+
+  it("왼쪽 가장자리는 최소 폭과 화면 왼쪽 끝에서 멈춘다", () => {
+    const p = renderWindow({ edgeResize: true });
+    const left = q('.cm-float-win__edge[data-edge="w"]');
+    drag(left, [100, 150], [350, 150]); // 오른쪽 끝 400 - 최소 220 = x 180
+    expect(p.onResize).toHaveBeenLastCalledWith(220, 240, 180);
+    drag(left, [100, 150], [-300, 150]); // 화면 왼쪽 0 까지
+    expect(p.onResize).toHaveBeenLastCalledWith(400, 240, 0);
+  });
+
+  it("edgeResize 면 오른쪽 가장자리를 끌어 폭만 바꾼다(x 는 넘기지 않는다)", () => {
+    const p = renderWindow({ edgeResize: true });
+    const right = q('.cm-float-win__edge[data-edge="e"]');
+    drag(right, [400, 150], [500, 170]);
+    expect(p.onResize).toHaveBeenCalledWith(400, 240);
+    drag(right, [400, 150], [1400, 150]); // 화면 오른쪽 끝(1000 - x 100)에서 자른다
+    expect(p.onResize).toHaveBeenLastCalledWith(900, 240);
+  });
+
   it("4px 미만 움직임은 끌기가 아니다", () => {
     const p = renderWindow();
     drag(q(".cm-float-win__bar"), [200, 90], [203, 92]);

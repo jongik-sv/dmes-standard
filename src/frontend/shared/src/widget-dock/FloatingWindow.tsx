@@ -3,6 +3,7 @@
 /**
  * 떠 있는 창 — 업무 도메인과 무관한 범용 부품(Part B §18). 위에 얇은 창 막대(끌기 손잡이·제목·접기·닫기), 아래에 본문.
  * - 막대를 끌어 옮기고 오른쪽 아래 손잡이로 크기를 바꾼다(포인터 이벤트·포인터 캡처). 끄는 동안은 창 안에서만 그리고, 놓을 때 onMove·onResize 를 한 번 부른다.
+ * - `edgeResize` 를 켜면 왼쪽·오른쪽 가장자리(창 높이 전체)를 끌어 폭을 바꾼다. 왼쪽을 끌면 x 도 같이 바뀌므로 놓을 때 onResize(폭, 높이, x) 로 x 를 함께 넘긴다.
  * - 접으면 같은 자리에 둥근 아이콘 버튼(기본: 제목 첫 글자)만 남는다. 아이콘은 누르면 펼치고, 4px 넘게 끌면 옮기기만 한다.
  * - 접혀도 본문은 마운트한 채 숨긴다 — 계산기 값·편집 중인 글이 사라지지 않게.
  * - 창 안을 누르거나 포커스가 들어오면 onFocus(맨 앞으로 가져오기)를 부른다.
@@ -43,12 +44,15 @@ export interface FloatingWindowProps {
   minWidth?: number;
   /** 기본 160. */
   minHeight?: number;
+  /** 켜면 왼쪽·오른쪽 가장자리를 끌어 폭을 바꾼다(기본 false — 오른쪽 아래 손잡이만). */
+  edgeResize?: boolean;
   /** 접힌 아이콘 한 변(px, 기본 44). */
   iconSize?: number;
   /** 접힌 아이콘 내용(기본: 제목 첫 글자). */
   icon?: ReactNode;
   onMove: (x: number, y: number) => void;
-  onResize: (width: number, height: number) => void;
+  /** 크기 조절을 놓을 때. 왼쪽 가장자리로 줄이거나 늘리면 바뀐 x 가 세 번째 인자로 온다(그 밖에는 undefined). */
+  onResize: (width: number, height: number, x?: number) => void;
   onToggleCollapse: () => void;
   onClose: () => void;
   /** 창을 누르거나 포커스가 들어올 때(맨 앞으로 가져오기). */
@@ -58,8 +62,12 @@ export interface FloatingWindowProps {
   className?: string;
 }
 
+/** 크기 조절 손잡이: 오른쪽 아래 모서리, 오른쪽 가장자리, 왼쪽 가장자리. */
+type ResizeEdge = "se" | "e" | "w";
+
 interface Gesture {
   kind: "move" | "resize" | "icon";
+  edge: ResizeEdge;
   pointerId: number;
   startX: number;
   startY: number;
@@ -91,6 +99,7 @@ export function FloatingWindow({
   bounds,
   minWidth = 220,
   minHeight = 160,
+  edgeResize = false,
   iconSize = 44,
   icon,
   onMove,
@@ -124,13 +133,14 @@ export function FloatingWindow({
     setLive(rect);
   };
 
-  const begin = (kind: Gesture["kind"], e: ReactPointerEvent<HTMLElement>) => {
+  const begin = (kind: Gesture["kind"], e: ReactPointerEvent<HTMLElement>, edge: ResizeEdge = "se") => {
     if (e.button !== 0) return;
     if (kind === "move" && (e.target as Element).closest("button")) return;
     suppressClickRef.current = false;
     if (kind === "icon") onFocus?.(); // 펼친 창은 section 의 onPointerDownCapture 가 이미 불렀다
     gestureRef.current = {
       kind,
+      edge,
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
@@ -160,6 +170,17 @@ export function FloatingWindow({
     if (g.kind === "resize") {
       const minW = Math.min(minWidth, bounds.width);
       const minH = Math.min(minHeight, bounds.height);
+      if (g.edge === "w") {
+        // 오른쪽 끝을 그대로 두고 왼쪽 끝만 옮긴다 — 화면 왼쪽(0)과 최소 폭 사이로 자른다.
+        const right = g.origX + g.origW;
+        const nx = Math.round(clamp(g.origX + dx, 0, right - minW));
+        setLiveRect({ x: nx, y: g.origY, w: right - nx, h: g.origH });
+        return;
+      }
+      if (g.edge === "e") {
+        setLiveRect({ x: g.origX, y: g.origY, w: Math.round(clamp(g.origW + dx, minW, bounds.width - g.origX)), h: g.origH });
+        return;
+      }
       setLiveRect({
         x: g.origX,
         y: g.origY,
@@ -189,12 +210,15 @@ export function FloatingWindow({
     if (!g.moved) return;
     if (g.kind === "icon") suppressClickRef.current = true;
     if (!commit || !rect) return;
-    if (g.kind === "resize") onResize(rect.w, rect.h);
+    if (g.kind === "resize") {
+      if (g.edge === "w") onResize(rect.w, rect.h, rect.x);
+      else onResize(rect.w, rect.h);
+    }
     else onMove(rect.x, rect.y);
   };
 
-  const gestureHandlers = (kind: Gesture["kind"]) => ({
-    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => begin(kind, e),
+  const gestureHandlers = (kind: Gesture["kind"], edge: ResizeEdge = "se") => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => begin(kind, e, edge),
     onPointerMove,
     onPointerUp: (e: ReactPointerEvent<HTMLElement>) => finish(e, true),
     onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => finish(e, false),
@@ -292,6 +316,12 @@ export function FloatingWindow({
           data-resize-handle="true"
           {...gestureHandlers("resize")}
         />
+        {edgeResize && (
+          <>
+            <div className="cm-float-win__edge" data-edge="w" aria-hidden="true" data-resize-handle="w" {...gestureHandlers("resize", "w")} />
+            <div className="cm-float-win__edge" data-edge="e" aria-hidden="true" data-resize-handle="e" {...gestureHandlers("resize", "e")} />
+          </>
+        )}
       </section>
     </>
   );

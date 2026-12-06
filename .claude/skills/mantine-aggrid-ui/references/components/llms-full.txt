@@ -106,7 +106,7 @@
 - [LookupModal (LookupTextField · LookupIconButton)](lookup.md): 코드(품목·부서 등)를 직접 입력하거나, 돋보기 버튼·F4 로 검색 팝업을 열어 코드·명 한 행을 골라 채울 때 쓴다.
 - [LookupMultiModal](lookup-multi-modal.md): 검색어로 찾아 여러 개(사람·부서 등 `{ code, name }`)를 한 번에 골라 넘길 때 쓰는 팝업이다. 결과 목록에서 체크하고, 고른 것은 아래 칩으로 보이며 × 로 뺀다.
 - [MarkdownEditor](markdown-editor.md): 메모·설명처럼 서식(제목·굵게·목록·할 일·인용·링크)이 있는 글을 마크다운 문자열로 편집하고 보여 줄 때 쓴다. 서식 모드와 MD(원문) 모드를 오가며 고친다. 도움말·가이드 같은 긴 문서는 목차가 붙은 `MarkdownDocViewer` 로 읽기만 보여 준다.
-- [DocHelpModal](doc-help-modal.md): 화면 「도움말」 처럼 목차가 있는 긴 마크다운 문서를 큰 모달로 보여 줄 때 쓴다. 문서가 둘 이상이면 위에 탭 줄이 생긴다.
+- [DocHelpModal](doc-help-modal.md): 화면 「도움말」 처럼 목차가 있는 긴 마크다운 문서를 떠 있는 창(비모달)으로 보여 줄 때 쓴다. 문서가 둘 이상이면 위에 탭 줄이 생긴다. 도움말을 보면서 화면을 같이 조작할 수 있게 배경을 막지 않는다(2026-12-07, 큰 모달에서 바꿈). 이름은 부르는 쪽이 많아 `DocHelpModal` 그대로다.
 - [HtmlEditor](html-editor.md): 설명·안내 글처럼 서식이 있는 글을 HTML 문자열로 편집할 때 쓴다. 서식 모드(도구 막대)와 HTML 원문 모드를 [HTML] 단추로 오가며 고친다. 같은 칸에 일반 글과 HTML 을 함께 받으면 형식 전환 칸 `HtmlFormatField` 를 쓴다.
 - [NoticeBodyView](notice-body-view.md): 공지 본문을 일반 글(TEXT)·마크다운(MD)·HTML 세 형식으로 읽기 전용으로 보여 줄 때 쓴다. 세 형식 모두 같은 문서 서식(제목·목록·인용·코드·표·링크)으로 보인다.
 - [SqlCodeEditor](code-editor.md): SQL 을 입력하는 칸(쿼리 정의·예약 작업 SQL·DB 뷰어 편집창)에 쓰는 공용 Monaco 편집기다. SQL 색 강조, 키워드·후보 자동 완성, `:이름` 바인드 강조, 선택할 수 있는 큰 팝업 편집을 한 부품으로 준다. Monaco 를 불러오는 동안과 불러오기에 실패했을 때는 같은 testId·aria-label 의 `Textarea` 로 대신한다.
@@ -5994,6 +5994,8 @@ export function ServiceListButton({ rows }: { rows: ServiceRow[] }) {
 | defaultRect | `Partial<{ x; y; width; height }>` | 480×360, 화면 오른쪽 위 | 저장값이 없을 때의 위치·크기(px). 일부만 줘도 된다 |
 | minWidth, minHeight | `number` | `240`, `160` | 크기 조절 최소값(화면이 더 작으면 화면) |
 | zIndex | `number` | `160` | 창 층 z-index. 화면 머리·사이드바 위, 모달(Mantine 200·공용 Modal 9999) 아래 |
+| edgeResize | `boolean` | `false` | 켜면 왼쪽·오른쪽 가장자리(창 높이 전체)를 끌어 폭을 바꾼다. 왼쪽을 끌면 x 도 함께 바뀐다. 오른쪽 아래 손잡이는 그대로 있다 |
+| className | `string` | - | 창(`section.cm-float-win`)에 더할 클래스. 창 안 요소를 찾는 선택자의 기준 |
 | testId | `string` | - | 창 `data-testid`, 접힌 아이콘은 `{testId}-icon` |
 | children | `ReactNode` | 필수 | 본문(창 높이를 채우려면 `height: 100%`) |
 
@@ -7102,7 +7104,7 @@ export function SendButton({ selfUserId }: { selfUserId: string }) {
 
 - 쓴다: 서식이 필요한 메모·설명·안내 글. 폼·패널 칸은 `MarkdownField`(고칠 수 있으면 처음부터 도구 막대 + 편집 칸), 여닫기를 화면이 정하는 편집기(캔버스 노드 등)는 `MarkdownEditor`, 읽기만 하면 `MarkdownView`.
 - 쓰지 않는다: 서식 없는 여러 줄 입력(비고·사유·검증식) → [Textarea](textarea.md). 한 줄 입력 → [Input](input.md). 저장 형식이 HTML 인 글 → [HtmlEditor](html-editor.md).
-- 저장 형식: **마크다운 문자열**이다. HTML 은 받지 않는다(`<b>` 같은 태그는 글자 그대로 보인다). 그림·HTML 문법은 글자로 남는다. **표(GFM)** 는 읽기 전용 `MarkdownView`·`MarkdownDocViewer` 만 `<table>` 로 그린다(머리글 thead·본문 tbody, `:---:` 정렬, 칸 안 굵게·기울임·코드·링크·취소선, `\|`, 가로로 넘치면 표 틀 안 스크롤). 편집기(`MarkdownEditor`)·`MarkdownField` 의 편집 칸에는 표 노드가 없어 표가 글자로 남고 저장 때 그대로 돌아간다. 링크는 `http://`·`https://` 만 링크가 된다(`javascript:` 등은 글자). 열기만 해서는 `onChange` 가 불리지 않는다.
+- 저장 형식: **마크다운 문자열**이다. HTML 은 받지 않는다(`<b>` 같은 태그는 글자 그대로 보인다). 예외는 읽기 전용의 줄 단위 `<details>`·`<summary>` 접는 칸 하나다(아래 「접는 칸」). 그림·HTML 문법은 글자로 남는다. **표(GFM)** 는 읽기 전용 `MarkdownView`·`MarkdownDocViewer` 만 `<table>` 로 그린다(머리글 thead·본문 tbody, `:---:` 정렬, 칸 안 굵게·기울임·코드·링크·취소선, `\|`, 가로로 넘치면 표 틀 안 스크롤). 편집기(`MarkdownEditor`)·`MarkdownField` 의 편집 칸에는 표 노드가 없어 표가 글자로 남고 저장 때 그대로 돌아간다. 링크는 `http://`·`https://` 만 링크가 된다(`javascript:` 등은 글자). 열기만 해서는 `onChange` 가 불리지 않는다.
 - 번들 크기: Tiptap·ProseMirror·marked 가 약 1MB 다. 이 서브패스를 import 한 화면 모듈만 그 크기를 진다(다른 shared 서브패스와 섞지 않는다). 글자 몇 줄이면 Textarea 로 충분하다.
 
 ## 표준 사용
@@ -7194,6 +7196,21 @@ import { MarkdownDocViewer } from "@dk-oasis/shared/markdown-editor";
 - 문서 규칙: 제목은 `#`(문서 제목) + `##`(장) + `###`(절)까지만 목차가 된다. 코드 블록 안의 `#` 줄은 제목이 아니다. GFM 표는 `MarkdownView` 가 `<table>` 로 그리므로 써도 된다(문서 읽기 간격 안에서 위아래 여백 12px). 그림·HTML 은 그리지 않으므로 쓰지 않는다.
 - 도식: ` ```mermaid ` 코드 블록은 mermaid 도식(SVG)으로 그린다(공통 `MarkdownView` 가 그림 — `MermaidDiagram`, 도식이 있는 문서에서만 mermaid 를 동적으로 불러온다). 구문 오류면 원래 코드를 그대로 보인다. 기본(맞춤)은 자연 크기 100% 이고 본문 폭을 넘을 때만 폭에 맞춰 줄이며(작은 도식은 키우지 않고 높이로는 줄이지 않음), 글자는 모든 도식 14px 로 같다. 세로로 긴 도식은 틀(최대 높이 480px·60vh 중 작은 값) 안에서 세로 스크롤한다. 도식마다 [−] [배율] [+] [맞춤] 도구 막대(aria-label 「도식 축소」·「도식 확대」·「도식 크기 맞춤」, 25·50·75·100·125·150·200%, 배율 표시는 실제 적용 배율)로 조절하고 틀보다 커지면 가로·세로 스크롤한다. 어두운 모드면 테마를 맞춰 다시 그리고 인쇄 때는 도구 막대를 숨기고 폭에 맞춘다.
 - 도식 크게 보기: 도구 막대 [크게 보기](aria-label·title 「도식 크게 보기」)나 도식 더블클릭으로 화면 거의 전체(96vw × 92dvh) 오버레이 창(`MermaidViewer`, `document.body` 포털·z-index 9000 이라 Mantine 모달·팝오버 위, 위젯 도움말 같은 모달 안 도식에서도 위에 뜸)에 같은 도식을 연다. 기본은 가로·세로가 모두 창 안에 들어오는 맞춤(작은 도식은 100% 를 넘겨 키우지 않음)이고 창 안에도 [−] [배율] [+] [맞춤]·닫기(10~400%)가 있다. 넘치면 창 안에서 스크롤하고, 끌어서 이동(pan)·Ctrl/⌘+휠 확대 축소를 지원한다. Esc·닫기·어두운 배경 누름으로 닫히고 Tab 초점은 창 안에서만 돌며 닫으면 [크게 보기] 단추로 초점이 돌아온다. Esc·클릭·휠 이벤트는 바깥 모달로 새지 않는다. 창 쪽 svg 의 id·marker 이름은 `-zoom` 을 붙여 본문과 겹치지 않게 하고(`retargetSvgIds`), 인쇄 때는 창을 숨긴다. 크기 계산 순수 함수는 `mermaid-zoom.ts`(`naturalSizeOf`·`fitScaleOf`·`fitBoxScaleOf`·`nextZoom`·`retargetSvgIds`).
+- 접는 칸: 줄 단위 `<details>`·`<summary>` 는 접는 칸(HTML `<details>`, 클래스 `cm-md-details`, 본문 `cm-md-details-body`)으로 그린다(`MarkdownView` 가 그림 — `MarkdownDocViewer`·`MarkdownField` 읽기 상자도 같다). 순수 함수는 `details-blocks.ts`(`splitDetailsBlocks`·`detailsLineMask`).
+
+  ```md
+  <details>                   ← 여는 줄. `<details open>` 이면 처음부터 펼친다
+  <summary>**P1** 조회</summary> ← 여는 줄 바로 뒤 글 줄(여는 줄 끝에 붙여도 된다). 없으면 제목 「자세히」
+  본문 — 표·mermaid·목록·안쪽 접는 칸 가능
+  </details>                  ← 닫는 줄
+  ```
+
+  - 태그는 줄 첫머리(들여쓰기 3칸 이하)에 홀로 둔다. 속성은 `open` 만 받는다. 줄 가운데 태그·다른 속성·다른 HTML 은 글자 그대로 보인다.
+  - `<summary>` 는 한 줄 인라인 마크다운이다(굵게·기울임·코드·링크).
+  - 코드 블록 안의 태그는 보지 않는다. 짝이 없는(닫히지 않은) `<details>` 는 글자 그대로 보인다.
+  - 칸 안의 `#` 제목은 목차·절이 되지 않는다(칸이 절 사이에서 끊기지 않게). 칸 안 소제목은 굵은 글로 쓴다. 도움말 문서는 칸 안 `#`~`####` 제목이 생성기 검사에서 실패한다.
+  - 편집기(`MarkdownEditor`·`MarkdownField` 편집 칸)는 바뀌지 않는다. 태그가 글자로 보이고 저장 때 그대로 돌아간다.
+  - 시험용 `data-testid`: `<testId>-details-<경로>`(예: `md-view-details-0`, 안쪽 칸은 `md-view-details-0-1`).
 - 절을 직접 나눠야 하면 `splitMarkdownSections(markdown)`(순수 함수, `DocSection[]`)과 `tocOf(sections)` 를 쓴다.
 
 ## Props
@@ -7246,6 +7263,8 @@ import { MarkdownDocViewer } from "@dk-oasis/shared/markdown-editor";
 | 화면 CSS 로 `ul { list-style: none }` 을 되돌리거나 목록 기호를 다시 그린다 | 컴포넌트가 이미 명시한다. 화면에서 덮지 않는다 |
 | `onChange` 가 열기만 해도 불릴 거라 보고 저장 안 됨 표시를 따로 끈다 | 열기·밖에서 바뀐 값 맞추기에는 `onChange` 가 불리지 않는다 |
 | `MarkdownDocViewer` 를 높이 없는 부모에 넣어 본문이 안 접히고 목차만 길어진다 | 부모에 높이(예: 모달 본문 `calc(100vh - …)`)를 준다. 뿌리가 `height:100%` 라 그 높이 안에서 목차·본문이 따로 스크롤된다 |
+| 접는 칸 여는 줄에 다른 글이나 속성을 붙인다(`<details class="x">`, `글 <details>`) | 태그만 홀로 한 줄. 속성은 `open` 만. 아니면 글자 그대로 보인다 |
+| 접는 칸 안에 `##` 제목을 넣고 목차에 나올 거라 본다 | 칸 안 제목은 목차·절이 아니다. 칸을 제목 아래에 두고 칸 안 소제목은 굵은 글로 쓴다 |
 | 표가 들어간 마크다운을 `MarkdownEditor`·`MarkdownField` 편집 칸에서 고치면 표가 그려질 거라 본다 | 표는 읽기 전용(`MarkdownView`·`MarkdownDocViewer`)에서만 그려진다. 편집 칸에서는 표가 글자 그대로 보인다(저장 때도 그대로) |
 
 ## 실제 사용 예
@@ -7259,11 +7278,17 @@ import { MarkdownDocViewer } from "@dk-oasis/shared/markdown-editor";
 
 # DocHelpModal
 
-화면 「도움말」 처럼 목차가 있는 긴 마크다운 문서를 큰 모달로 보여 줄 때 쓴다. 문서가 둘 이상이면 위에 탭 줄이 생긴다.
+화면 「도움말」 처럼 목차가 있는 긴 마크다운 문서를 떠 있는 창(비모달)으로 보여 줄 때 쓴다. 문서가 둘 이상이면 위에 탭 줄이 생긴다. 도움말을 보면서 화면을 같이 조작할 수 있게 배경을 막지 않는다(2026-12-07, 큰 모달에서 바꿈). 이름은 부르는 쪽이 많아 `DocHelpModal` 그대로다.
 
 - import: `import { DocHelpModal, type DocHelpDoc, type DocHelpModalProps } from "@dk-oasis/shared/doc-help-modal";` (CSS import 없음 — 컴포넌트가 자기 `<style>` 을 넣는다)
 - 소스: `src/frontend/shared/src/components/doc-help-modal/DocHelpModal.tsx`
-- 내부 구현: [Modal](modal.md)(`size="xl"`, 폭 92vw·최대 1600px, 높이 92dvh) + [MarkdownDocViewer](markdown-editor.md)(`skipTitle` — 문서의 `#` 제목은 모달 제목으로 보인다).
+- 내부 구현: [FloatingPanel](floating-panel.md)(`edgeResize`, `storageKey="doc-help"`, z-index 250) + [MarkdownDocViewer](markdown-editor.md)(`skipTitle` — 문서의 `#` 제목은 창 제목으로 보인다).
+- 창 동작:
+  - 막대를 끌어 옮긴다. 왼쪽·오른쪽 가장자리나 오른쪽 아래 손잡이를 끌어 크기를 바꾼다. `−` 로 접으면 아이콘만 남는다.
+  - 위치·크기는 모든 도움말 창이 함께 기억한다(localStorage `dmes:floating-panel:doc-help`). 처음에는 화면 오른쪽에 화면 높이로 붙여 연다(폭 = 화면의 42%, 480~900px).
+  - 창 폭이 600px 아래면 목차를 숨긴다.
+  - 층은 Mantine Modal(200) 위, 드롭다운(300) 아래다. 화면에서 등록 팝업을 열어도 도움말이 그 위에 보인다. 알림(10000)·도식 확대(9000)는 도움말 위다.
+  - 팝업이 열려 있어도 도움말 본문은 휠로 스크롤된다. 창 안의 Esc 는 도움말만 닫고 아래 팝업은 닫지 않는다(공용 Modal 이 `.cm-float-win` 안의 Esc 를 건너뛴다).
 - Part B 허용 목록(§1): `doc-help-modal` SHOULD.
 
 ## 언제 쓰나
@@ -7308,12 +7333,12 @@ export function SampleHelp() {
 | prop | 타입 | 기본 | 설명 |
 |---|---|---|---|
 | `open` | `boolean` | — | 열림 |
-| `onClose` | `() => void` | — | 닫기(✕·Esc·바깥 누름) |
+| `onClose` | `() => void` | — | 닫기(✕, 창 안의 Esc). 바깥을 눌러도 닫히지 않는다 |
 | `docs` | `readonly DocHelpDoc[]` | — | 문서 목록. 1개면 탭 줄이 없고, 비면 아무것도 그리지 않는다 |
-| `className` | `string` | `"cm-doc-help-modal"` | 모달 최상위 클래스. 한 화면에 이 모달이 둘이면 다르게 준다 |
-| `testIdPrefix` | `string` | `"doc-help"` | `{접두}-tabs`·`{접두}-tab-{key}`·`{접두}-body` |
+| `className` | `string` | `"cm-doc-help-modal"` | 창 최상위 클래스. 한 화면에 이 창이 둘이면 다르게 준다 |
+| `testIdPrefix` | `string` | `"doc-help"` | `{접두}-window`(창)·`{접두}-tabs`·`{접두}-tab-{key}`·`{접두}-body` |
 
-`DocHelpDoc` — `key`·`tab`(탭 글자)·`title`(모달 제목)·`ariaLabel`·`markdown`·`testId`(문서 영역, 목차는 `<testId>-toc`).
+`DocHelpDoc` — `key`·`tab`(탭 글자)·`title`(창 제목)·`ariaLabel`·`markdown`·`testId`(문서 영역, 목차는 `<testId>-toc`).
 
 ## 흔한 실수
 

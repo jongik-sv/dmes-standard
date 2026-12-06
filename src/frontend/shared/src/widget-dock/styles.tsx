@@ -17,6 +17,10 @@ export const FLOATING_WINDOW_CSS = `
 .cm-float-win__resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: se-resize; touch-action: none; z-index: 6; }
 .cm-float-win__resize::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-right: 2px solid var(--color-border); border-bottom: 2px solid var(--color-border); }
 .cm-float-win:hover .cm-float-win__resize::after { border-color: var(--color-primary); }
+.cm-float-win__edge { position: absolute; top: 0; bottom: 14px; width: 7px; cursor: ew-resize; touch-action: none; z-index: 5; }
+.cm-float-win__edge[data-edge="w"] { left: 0; }
+.cm-float-win__edge[data-edge="e"] { right: 0; }
+.cm-float-win__edge:hover, .cm-float-win[data-dragging="true"] .cm-float-win__edge:active { background: color-mix(in srgb, var(--color-primary) 22%, transparent); }
 .cm-float-win__icon { position: absolute; display: grid; place-items: center; padding: 0; box-sizing: border-box; border: 1px solid var(--color-primary); border-radius: 50%; background: var(--color-primary); color: var(--color-on-primary); font-size: var(--font-size-lg); font-weight: 700; box-shadow: var(--shadow-dropdown); cursor: pointer; pointer-events: auto; user-select: none; touch-action: none; }
 .cm-float-win__icon:hover { background: var(--color-primary-hover); }
 .cm-float-win__icon:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
