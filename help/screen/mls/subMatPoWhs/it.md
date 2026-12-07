@@ -1,0 +1,82 @@
+---
+이름: PO기준 입고(샘플) — IT 담당자 안내
+설명: 서버 호출 없이 PO 붙이기·분할 입고·저장 검사를 재현한 입고 샘플 화면을 설명합니다
+찾는 말: [샘플 화면, mock data, m30-po-whs-rules, m30-po-whs-demo, M301002040, applyPo, calcRemain, validateWhsSave, 복사본, PO잔량, pickPoRowId]
+---
+
+# PO기준 입고(샘플) IT 담당자 안내
+
+서버 호출 없음(샘플). 배차 표본에 지어 붙인 PO·계량 정보로 현행 입고 규칙만 재현합니다. [저장]·[입고종료]는 확인 후 처리하지 않았다고 안내합니다.
+
+## 시스템 개요
+
+| 항목 | 내용 |
+|---|---|
+| 화면 | PO기준 입고 · `mls:lsi/subMatPoWhs` · 메뉴 부재료관리(lsi) |
+| 현행 화면 | 현행 MES `M301002040`(+ 배차 선택 팝업 `M301002040pop01`)을 옮긴 샘플 |
+| OASIS 서비스 | 없음. 서버 호출 없음(샘플) |
+| BPMN · 서비스 빈 · 테이블 | 없음. 표본 `pages/lsi/_data/m30-po-whs-demo.ts` |
+| 동작 | 화면 버튼 `search`(조회) · [배차 선택] · `save`(저장). 목록 버튼 [행 복사] · [복사본 삭제] (`aiTarget: "selected"`) · [입고종료] (`aiPress: "never"`) |
+| 규칙 | `pages/lsi/_shared/m30-po-whs-rules.ts`(시험 `tests/m30-po-whs-rules.test.ts`) |
+| 줄 번호 기준 | `39940f0b6` |
+
+- 파일 이름 없이 줄 번호만 적은 경우는 `subMatPoWhs/page.tsx` 의 줄입니다.
+
+## 업무 목적
+
+- 반입이 끝난 배차를 골라, 줄마다 PO를 붙이고 입고수량·입고전기일·적재위치를 정해 입고하는 화면의 형태를 보여 줍니다.
+- 앞 단계는 [상하차실적처리](../subMatLoadRslt/it.md), 입고 뒤 소모는 [소모보고](../subMatConsumeRpt/it.md) 입니다.
+
+## 핵심 규칙
+
+- PO 잔량: `잔량 = 원본 잔량 − 입고대상 줄 중 같은 PO 의 입고수량 합`(`m30-po-whs-rules.ts` `calcRemain` :21). 줄을 고칠 때마다 다시 계산합니다(`remain` :187).
+- PO 선택 검사(`m30-po-whs-rules.ts` `validatePoPick` :28): 입고 가능 줄 → 무상입고 아님 → 부재료코드 같음 → 잔량 > 0.
+- PO 붙이기(`m30-po-whs-rules.ts` `applyPo` :40): `잔량 ≥ 입고수량` 이면 그 줄에 PO 를 붙입니다. 아니면 원본 = 잔량, 바로 아래 복사본(「복」, PO 없음) = 나머지로 나누고 둘 다 체크, 강조를 복사본으로 옮깁니다(`handlePoPick` :216).
+- 도금 기본 입고개수(`m30-po-whs-rules.ts` `DEFAULT_WHS_CNT` :12)는 PO 를 붙일 때 채웁니다.
+- 복사본은 체크 해제를 막습니다(`handleRowSelect` :257). 원본은 삭제할 수 없고, 복사본을 삭제해도 원본 수량은 되돌리지 않습니다(`m30-po-whs-rules.ts` `removeCopy` :80 — 현행과 같음).
+- 아연 `S1000006` 적재위치는 2-5CGL 만(`m30-po-whs-rules.ts` `validateWhsLoc` :87).
+- 저장 검사(`m30-po-whs-rules.ts` `validateWhsSave` :95): 복사본 체크 → 체크한 입고 가능 줄마다 입고량·정수·입고전기일(YYYY-MM-DD)·적재위치·B동 번지·도금 개수·PO번호(입고유형 A)·수량=개수(지정 코드) → 체크 없음. 메시지 끝에 `[ n번째 행 ]`.
+
+## 화면 동작
+
+| 동작 | 메서드 | 처리 내용 |
+|---|---|---|
+| 화면 열기 | `pickOpen` :145 | 불러온 배차가 없으면 배차 선택 팝업을 엽니다 |
+| [조회] | `handleSearch` :162 | 두 칸이 비면 팝업. 아니면 배차번호·계량요청번호 일치로 배차를 찾아 `load` |
+| 배차 불러오기 | `load` :150 | 입고 가능 줄에 입고전기일 = `지금 − 7시간` 날짜. 첫 입고 가능 줄을 강조 |
+| 팝업 선택 | `handlePick` :177 | 조회조건을 채우고 `load` |
+| PO 더블클릭 | `handlePoPick` :216 | `validatePoPick` → `applyPo` |
+| [행 복사] / [복사본 삭제] | `handleCopy` :268 / `handleRemove` :280 | 강조된 줄 기준 |
+| [입고종료] | `handleClose` :292 | 확인 후 `SAMPLE_ACTION_MESSAGE` |
+| [저장] | `handleSave` :302 | `validateWhsSave` → `입고처리 하시겠습니까?` → 샘플 안내 |
+
+## 데이터
+
+- 배차 5건(`m30-po-whs-demo.ts` `PLANS` :17): 계량 미완료 1건, 반입 전 줄·무상입고 줄이 있는 배차 1건을 섞었습니다.
+- PO 는 부재료코드별로 지어 붙였습니다(`m30-po-whs-demo.ts` `PO_PLANS` :26). 분할 입고와 잔량 0 PO 를 보이도록 정했습니다.
+- 기본 적재위치: 포장재(Steel) `P001`, 일부 화공약품 `X001`, 그 밖은 배차 공정의 위치(`m30-po-whs-demo.ts` `defaultWhsLoc` :51).
+- 「PO정보조회」는 강조된 줄과 부재료코드·공급업체가 같은 PO 입니다(`pos` :194).
+
+## 장애 대응
+
+| 증상 | 원인 | 조치 |
+|---|---|---|
+| PO 를 더블클릭해도 붙지 않음 | 선택 검사 실패 | 경고 문구로 확인 |
+| [저장] 비활성화 | 배차를 불러오지 않음(:324) | 정상 |
+
+## 확인 필요
+
+- **첫 PO 자동 강조**: 「PO정보조회」에서 첫 PO 를 강조하고 사용자가 고른 PO 를 유지하는 변경(`pickPoRowId`)은 브랜치 `jongik-sv/po-first` 에 있고 기준 커밋에는 없습니다. 머지 후 이 문서의 「PO정보조회」 설명과 줄 번호를 고칩니다. user.md 에는 「준비 중」으로 적었습니다.
+- **PO 붙이기 대상**: 더블클릭은 AI 화면 조작으로 할 수 없습니다(행 열기·체크·칸 입력만 지원). PO 붙이기는 사람이 해야 합니다.
+- **쓰이지 않는 문구**: `입고대상 줄을 먼저 고르세요.`(`handlePoPick` :221)는 표시되지 않습니다. 줄이 없으면 `validatePoPick` 이 `입고가능한 상태가 아닙니다. …` 를 먼저 반환합니다.
+- **입고전기일 칸**: 날짜 편집기 없는 글자 칸이라 저장 때만 형식을 검사합니다(`m30-po-whs-rules.ts` `validateWhsSave` :106).
+
+## 소스 위치
+
+| 층 | 경로 | 역할 |
+|---|---|---|
+| 화면 | `src/frontend/m-mls/pages/lsi/subMatPoWhs/page.tsx` | 배차 불러오기·PO 붙이기·복사·저장 |
+| 팝업 | `subMatPoWhs/dispatch-pick-modal.tsx` | 배차 선택(공급업체로 좁히기) |
+| 규칙 | `src/frontend/m-mls/pages/lsi/_shared/m30-po-whs-rules.ts` | 잔량·PO 선택·분할·복사·저장 검사 |
+| 표본 | `src/frontend/m-mls/pages/lsi/_data/m30-po-whs-demo.ts` | 배차 5건·입고 줄·계량·PO |
+| 시험 | `src/frontend/m-mls/tests/m30-po-whs-rules.test.ts` | 규칙 함수 시험 |
