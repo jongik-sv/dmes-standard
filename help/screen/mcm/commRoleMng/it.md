@@ -80,6 +80,7 @@ MERGE 조건 = BTN ≠ 빈 값  AND  BTN ⊆ 오브젝트.BTN  AND  POPUP ⊆ �
 - SYSADMIN 역할은 퍼미션 행 없이 모든 권한을 가집니다(D13). 퍼미션 저장을 거절합니다.
 - SYSADMIN 전용 오브젝트(`dbViewer`) 퍼미션은 SYSADMIN 만 부여·회수합니다. 팀 표준 그룹에 포함된 역할에는 부여할 수 없습니다.
 - 옛 `TB_MCM_SEC_ROLE_MAPPING` 에는 저장하지 않습니다(D10).
+- AI 권한(`AI_PERM`, D48): 이 화면은 AI 칸을 보내지 않습니다. 서버는 새 줄 = BTN ∪ POPUP, 있던 줄 = 이전 AI 중 남은 값 + 새로 켠 값으로 저장합니다(`PermAiRules.follow`). 권한 작업대·PERMISSION 관리에서 좁힌 AI 를 되살리지 않습니다. 규칙은 [PERMISSION 관리 AI 권한](../commPermMng/it.md#ai-권한)을 참고하세요.
 
 ### 비슷함 판정
 
@@ -313,8 +314,9 @@ flowchart TD
   1. kind 가 MERGE·SPLIT·OFF 가 아니거나 targetRoleId 빔 → `PERM_BAD_VALUE`, 대상이 SYSADMIN → `PERM_SYSADMIN`, 사유 5-1,000자 아님 → `PERM_CLEAN_REASON`
   2. `checkKinds`: ROLE UPD, ROLE ADD(SPLIT 만), ROLE_OBJ ADD·UPD, GRP_ROLE ADD·DEL 만 허용합니다
   3. `checkShape`: 대상 ROLE UPD 한 줄이 MERGE = 사용 안 함 + `retireTp` MERGE + 대신 역할 1개, SPLIT = `retireTp` SPLIT + 대신 역할 2개 이상, OFF = 그 한 줄만
-  4. 적용 엔진 `PermApplyService.applyChanges`(사유 = 메모 = 비슷함 사유)
-  5. 사용 안 함으로 바꾼 역할마다 `TB_MCM_SEC_ROLE_CLEAN` DONE 행(적용 뒤 지문, APPLY_ID)
+  4. AI 값이 없는 ROLE_OBJ 줄에 AI 권한을 채웁니다(`CommRoleMngCleanService.withAi`). 합치기 = A ∪ B 의 AI, 나누기 = 원래 역할의 AI 중 그 조각 안 값입니다
+  5. 적용 엔진 `PermApplyService.applyChanges`(사유 = 메모 = 비슷함 사유)
+  6. 사용 안 함으로 바꾼 역할마다 `TB_MCM_SEC_ROLE_CLEAN` DONE 행(적용 뒤 지문, APPLY_ID)
 - **출력**: `result`(APPLY_ID · CHANGE_CNT)
 - **예외**: 엔진 코드 그대로(`PERM_NEED_CONFIRM` · `PERM_SIM_SAME` · `PERM_SPLIT_LOSS` · `PERM_CONFLICT` · `PERM_BUSY` 등). 전체 롤백
 - **소스**: `applyRoleClean` :661 · `checkKinds` :703 · `checkShape` :722 · `markDone` :756

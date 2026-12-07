@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c95a8b4439d221b1bbf0b26755be22da952bc2d692307057a4a1833cf6428652 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6d4105752c69ad977c012948cb68999ef65ae7d61158974b638fd85110386c24 -->
 # PERMISSION 관리 (mcm:csa/commPermMng)
 하는 일: 역할·화면별 버튼과 팝업 퍼미션을 한 목록에서 관리합니다
 아닌 때: 역할을 새로 만들기, 합치기, 나누기 → 역할 관리(commRoleMng) / 사용자, 그룹, 역할을 한 화면에서 함께 보고 바꾸기 → 권한 작업대(commPermBench) / 화면이 허용하는 버튼 코드 정하기 → OBJECT 관리(commObjMng)
@@ -12,6 +12,7 @@
 - 퍼미션 찾기 → commPermMng#퍼미션-찾기
 - 버튼과 팝업 켜고 끄기 → commPermMng#버튼과-팝업-켜고-끄기
 - 퍼미션 만들기 → commPermMng#퍼미션-만들기
+- AI 권한 정하기 → commPermMng#ai-권한-정하기
 - 퍼미션 제외하기 → commPermMng#퍼미션-제외하기
 - 저장하기 → commPermMng#저장하기
 - 같은 화면의 다른 퍼미션 보기 → commPermMng#같은-화면의-다른-퍼미션-보기

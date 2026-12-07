@@ -1,7 +1,7 @@
 ---
 이름: 권한 작업대 처리 흐름·적용 검사
 설명: 초안 저장·적용 검사, 영향·비슷함 계산, 장애 대응을 설명합니다
-찾는 말: [초안 적용 순서, 기준 지문, PERM_CONFLICT, PERM_NEED_CONFIRM, PERM_SIM_SAME, PERM_SIM_REASON, PERM_SPLIT_LOSS, PERM_BUSY, PERM_DRAFT_CORRUPT, PERM_FORBIDDEN, RoleSimilarity, PermApplyService, 만료 소속 정리]
+찾는 말: [초안 적용 순서, 기준 지문, PERM_CONFLICT, PERM_NEED_CONFIRM, PERM_SIM_SAME, PERM_SIM_REASON, PERM_SPLIT_LOSS, PERM_BUSY, PERM_DRAFT_CORRUPT, PERM_FORBIDDEN, RoleSimilarity, PermApplyService, 만료 소속 정리, AI_PERM, PermAiRules]
 ---
 
 # 권한 작업대 IT 담당자 안내
@@ -27,7 +27,7 @@
 | 조회 | `searchBench` · `searchHistory` · `searchHistoryDtl` · `searchUserTeams` |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commPermBench/commPermBench.bpmn` |
 | 트랜잭션 | BPMN process 속성 `tx=txBiz`. 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `7976f0f79` |
 
 ### 서비스 빈
 
@@ -64,6 +64,7 @@
 - 초안은 관리자마다 1건입니다. 키 = 로그인 사용자(`TB_MCM_SEC_PERM_DRAFT.OWNER_USER_ID`). 요청의 `meta.userId` 는 신뢰하지 않습니다.
 - 저장은 전체 교체입니다. 변경 0건을 저장하면 초안 행을 삭제합니다.
 - 변경 한 줄 = `TP`·`KEY1`·`KEY2`·`OP` + 값. 종류는 7개입니다.
+- `ROLE_OBJ` ADD·UPD 줄은 `BTN_PERM`·`POPUP_PERM` 옆에 `AI_PERM`(AI 권한, D48)을 싣습니다. 칸이 없으면(이전 초안) 처음 값 BTN ∪ POPUP 입니다. AI 값 규칙은 [PERMISSION 관리 AI 권한](../commPermMng/it.md#ai-권한)과 같습니다.
 
 | TP | KEY1 · KEY2 | OP | 저장 표 |
 |---|---|---|---|
@@ -108,7 +109,7 @@ OK       NONE        그 밖
 
 ## 적용 흐름
 
-action `apply` → `PermApplyService.apply` :244 → `run` :331 의 흐름입니다.
+action `apply` → `PermApplyService.apply` :246 → `run` :333 의 흐름입니다.
 
 - 어느 단계에서 실패해도 txBiz 가 전체를 롤백합니다. 초안은 유지됩니다.
 - `apply` 는 초안을 저장하지 않습니다. 화면이 남은 저장을 먼저 완료한 뒤 요청합니다.
@@ -133,7 +134,7 @@ flowchart TD
 
 ## 로직 상세
 
-- 줄 번호는 `d0f569e59` 기준입니다.
+- 줄 번호는 `7976f0f79` 기준입니다.
 - 「소스」 줄의 파일은 `csa/commPermBench/service/` 아래에 있습니다. 다른 위치는 경로를 함께 적었습니다.
 
 ### 초안·적용
@@ -173,7 +174,7 @@ flowchart TD
 - **처리**: 초안 행을 `FOR UPDATE WAIT 5` 로 잠그고 조회합니다. 메모 길이를 확인합니다. 변경의 범위 키가 모두 기준 지문에 있는지 확인합니다
 - **출력**: 변경 목록 · 기준 지문
 - **예외**: 0건 → `VALIDATION_ERROR: 적용할 초안이 없습니다.` · 메모 1000자 초과 → `VALIDATION_ERROR: 메모는 1,000자 이하로 입력하세요.` · 지문에 없는 범위 → `PERM_DRAFT_CORRUPT: 기준 지문에 없는 범위가 있습니다 (…). 초안을 다시 저장하세요`
-- **소스**: `PermApplyService.apply` :244-272 · `checkMemo` :324 · 화면 `useBenchDraft.ts` `apply` :342
+- **소스**: `PermApplyService.apply` :246-274 · `checkMemo` :326 · 화면 `useBenchDraft.ts` `apply` :342
 </details>
 
 <details>
@@ -186,7 +187,7 @@ flowchart TD
   3. 키 하나의 정렬 집합으로 `SELECT … FOR UPDATE WAIT 5`(500개씩)
 - **출력**: 잠근 상태. 이후 검사에서 조회하는 행을 다른 적용이 변경할 수 없습니다
 - **예외**: 5초 초과·교착(ORA-30006·ORA-00060·ORA-00054) → `PERM_BUSY`
-- **소스**: `run` :339-347 · `lockOnlyKeys` :599 · `repository/PermApplyRepository.java` `LOCK_WAIT_SEC` :67
+- **소스**: `run` :341-349 · `lockOnlyKeys` :601 · `repository/PermApplyRepository.java` `LOCK_WAIT_SEC` :67
 </details>
 
 #### 변경 검사·지문 비교 P-05-P-06
@@ -204,7 +205,8 @@ flowchart TD
   6. 소속 기간(종료일은 오늘부터 3개월 뒤까지, 종료일이 있거나 UPD 면 사유 필수) → `PERM_PERIOD`
   7. 빈 BTN → `PERM_EMPTY_BTN` · 허용 값 밖 → `PERM_NOT_IN_OBJ: R/OBJ/코드`
   8. BTN·POPUP 1000자 초과 → `PERM_BAD_VALUE`
-- **소스**: `PermChangeValidator.check` :221 · `checkSysadmin` :667 · `checkMasterValues` :458 · `checkPeriods` :539 · `checkRoleObjValues` :780 · `PermApplyService.checkLengths` :868
+  9. `AI_PERM`: 그 줄 BTN ∪ POPUP 밖 값은 오류 없이 제외합니다(`parse` 단계). 1000자 초과 → `PERM_BAD_VALUE: AI 값은 1,000자 이하여야 합니다`
+- **소스**: `PermChangeValidator.check` :235 · `checkSysadmin` :681 · `checkMasterValues` :472 · `checkPeriods` :553 · `checkRoleObjValues` :794 · `aiAttrs` :214 · `PermApplyService.checkLengths` :882 · `PermAiRules.java`
 </details>
 
 <details>
@@ -215,7 +217,7 @@ flowchart TD
 - **출력**: 없음(통과)
 - **예외**: `PERM_CONFLICT: user:u1,role:R2`. 화면은 범위를 이름으로 바꿔 표시하고 「현재 값 다시 읽기」를 안내합니다
 - **비고**: 초안 없이 바로 적용하는 경로(`applyChanges`, 팀 기본 권한·역할 관리)는 지문이 없어 이 단계를 건너뜁니다
-- **소스**: `run` :353-358 · 화면 `api.ts` `scopesOfDetail` :76
+- **소스**: `run` :355-360 · 화면 `api.ts` `scopesOfDetail` :76
 </details>
 
 #### 비슷함·잃는 사람 판정 P-07-P-08
@@ -231,7 +233,7 @@ flowchart TD
   4. WARN·예외(권한이 기존 그룹과 같은 새 그룹)가 있으면 사유를 요구하고 메모 앞에 추가합니다
 - **출력**: 메모 = `[유사] R≈S 92.0% · [예외] G=H · 사유: …` + 원래 메모
 - **예외**: `PERM_SIM_SAME: R1=S1` · `PERM_SPLIT_LOSS: role:R`(confirmLoss 로도 통과 불가) · `PERM_BAD_VALUE: role:R group|into|dataPerm` · 사유 5자 미만 → `PERM_SIM_REASON: R1,…` · 합친 메모 1000자 초과 → `VALIDATION_ERROR`
-- **소스**: `run` :360-372 · `rejectSame` :458 · `rejectRetire` :474 · `simMemo` :497 · `exceptions` :449
+- **소스**: `run` :362-374 · `rejectSame` :460 · `rejectRetire` :476 · `simMemo` :499 · `exceptions` :451
 </details>
 
 <details>
@@ -241,10 +243,10 @@ flowchart TD
 - **처리**: 잃는 사람이 1명 이상이고 `confirmLoss ≠ Y` 이면 중단합니다
 - **출력**: 없음(통과)
 - **예외**: `PERM_NEED_CONFIRM: {잃는 사람 수}`. 화면은 「잃는 사람이 있어도 적용」 버튼을 표시하고 `confirmLoss=Y` 로 다시 요청합니다
-- **소스**: `run` :373-375 · 화면 `DraftModals.tsx` `ApplyModal` :28
+- **소스**: `run` :375-377 · 화면 `DraftModals.tsx` `ApplyModal` :28
 </details>
 
-#### 저장·이력·이벤트 P-09-P-12
+#### 저장·보유자 검사 P-09-P-10
 
 <details>
 <summary>**P-09** 쓰기</summary>
@@ -254,10 +256,11 @@ flowchart TD
 - **저장 규칙**:
   - 실제 변화가 없는 변경(이미 있는 ADD, 없는 DEL, 같은 값)은 이력 줄도 없습니다
   - ROLE_OBJ ADD·UPD 는 upsert 입니다. DATA_PERM 은 유지하고, 이력 OP 에는 실제 수행한 작업을 기록합니다
+  - ROLE_OBJ 의 `AI_PERM` = 변경의 AI 값(없으면 BTN ∪ POPUP), 그 줄 밖 값 제외, 빈 목록은 NULL 입니다. AI 만 바뀌어도 UPD 입니다
   - USER_GRP ADD 인데 행이 있으면 기간이 다를 때만 덮어씁니다(이력 UPD)
   - 이전 `TB_MCM_SEC_PERM`·`TB_MCM_SEC_ROLE_MAPPING` 은 사용하지 않습니다
 - **예외**: 제약 위반(잠금을 사용하지 않는 이전 화면과 충돌, 같은 새 ID) → `PERM_CONFLICT: {범위}` · 없는 UPD 대상 → `NOT_FOUND`
-- **소스**: `write` :644 · `writeRoleObj` :796 · `writeUserGroup` :709 · `conflictOnWrite` :635
+- **소스**: `write` :646 · `writeRoleObj` :798 · `writeUserGroup` :711 · `conflictOnWrite` :637 · `PermAiRules.resolve`
 </details>
 
 <details>
@@ -266,17 +269,19 @@ flowchart TD
 - **입력**: P-04 에서 준비한 SYSADMIN 검사(있을 때만)
 - **처리**: 저장 후 활성 SYSADMIN 보유자 수와 본인 보유 여부를 확인합니다. SYSADMIN 그룹 소속에 종료일을 지정한 경우 그 다음 날 기준으로도 확인합니다
 - **예외**: `PERM_LAST_SYSADMIN` `적용하면 사용 중인 시스템관리자가 0명이 됩니다. 초안은 그대로 남습니다` · `PERM_SELF_LOCKOUT` `본인 계정의 시스템관리자 권한은 뺄 수 없습니다. 초안은 그대로 남습니다`
-- **소스**: `run` :388-393 · `csa/commPerm/SysadminGuard.java`
+- **소스**: `run` :390-395 · `csa/commPerm/SysadminGuard.java`
 </details>
+
+#### 이력·이벤트 P-11-P-12
 
 <details>
 <summary>**P-11** 이력·초안 삭제</summary>
 
 - **입력**: 실제로 저장한 변경(`Applied`)
 - **처리**: 머리 1줄 + 저장한 변경마다 줄 1개를 기록합니다. 저장한 줄이 0건이어도 머리는 기록하고 초안을 삭제합니다
-- **출력**: `APPLY_ID` = `PA` + KST `yyyyMMddHHmmssSSS` + 일련 3자리. 값 형식 예 `BTN=find,save|POPUP=`, `NM=…|DESC=…|USE=Y`. 2000자를 넘으면 1999자 + `…`
+- **출력**: `APPLY_ID` = `PA` + KST `yyyyMMddHHmmssSSS` + 일련 3자리. 값 형식 예 `BTN=find,save|POPUP=|AI=find`(D48 전 이력에는 `|AI=` 가 없음), `NM=…|DESC=…|USE=Y`. 2000자를 넘으면 1999자 + `…`
 - **예외**: 머리 PK 중복(여러 노드가 같은 밀리초·같은 일련) → `PERM_BUSY: 다른 적용과 겹쳤습니다. 다시 시도해 주세요`
-- **소스**: `run` :395-435 · `nextApplyId` :951 · `permVal` :852
+- **소스**: `run` :397-437 · `nextApplyId` :970 · `permVal` :861
 </details>
 
 <details>
@@ -286,7 +291,7 @@ flowchart TD
 - **처리**: 저장한 줄이 있으면 커밋 후(`afterCommit`) `RoleChangedEvent(roleIds)` 1건을 발행합니다. 롤백이면 발행하지 않습니다. 팀 변경만 있고 관련 역할이 없으면 발행하지 않습니다
 - **출력**: `UserPermCache` 전체 무효화, BFF 역할 캐시 무효화(`RoleChangedEventListener`)
 - **응답**: `result` 한 줄(`APPLY_ID`·`CHANGE_CNT`). 화면은 초안을 비우고 `초안 N건을 적용했습니다.` 를 표시합니다
-- **소스**: `run` :437-445 · `roleIdsOf` :886 · `publishAfterCommit` :922
+- **소스**: `run` :439-447 · `roleIdsOf` :905 · `publishAfterCommit` :941
 </details>
 
 ### 영향·설명
@@ -317,7 +322,7 @@ flowchart TD
 ### 비교·병합·분할
 
 - 이 묶음은 모두 조회 전용입니다. 그래프 = 현재 DB 값(초안 없음). SYSADMIN 은 어느 목록에도 없습니다.
-- 합치기·나누기 실행은 역할 관리 `applyRoleClean` 이 `PermApplyService.applyChanges` :288 로 처리합니다. P-04-P-12 와 같은 `run` 을 사용하고 지문 비교만 건너뜁니다.
+- 합치기·나누기 실행은 역할 관리 `applyRoleClean` 이 `PermApplyService.applyChanges` :290 로 처리합니다. P-04-P-12 와 같은 `run` 을 사용하고 지문 비교만 건너뜁니다.
 
 #### 비슷한 역할 보고서·비교 P-15
 
@@ -338,11 +343,11 @@ flowchart TD
 <summary>**P-16** 합치기·나누기 계획</summary>
 
 - **입력**: 합치기 `keepRoleId`·`retireRoleId`. 나누기 `roleId`·`splitTp`(FOLDER·SCREEN·READEDIT·PLUS)·`screenParts`(`OBJ:0|1|2,…`)
-- **처리**: `RoleCleanPlan` 이 계산합니다. 대상은 사용 중인 역할이어야 합니다
+- **처리**: `RoleCleanPlan` 이 계산합니다. 대상은 사용 중인 역할이어야 합니다. AI 권한은 합치기 = A ∪ B(`onlyRetire` 에 B 의 `AI_PERM`), 나누기 = 조각의 BTN ∪ POPUP 안 값만 유지합니다
 - **출력(합치기)**: `summary` · `groups`(없앨 역할을 가진 그룹) · `onlyRetire`(없앨 역할에만 있는 화면, 추가·제외 시 얻는·잃는 사람 수)
 - **출력(나누기)**: `summary`(`BLOCK_CD` = SPLIT_TOO_MANY·ONE_PART·DATA_PERM·LOSS) · `parts` · `partPerms` · `screens` · `groups`. 거절 사유는 오류가 아니라 summary 로 반환합니다
 - **예외**: SYSADMIN·민감한 역할 → `PERM_FORBIDDEN: role:R` · keep = retire, 사용 안 함 → `PERM_BAD_VALUE: role:R` · 값 형식 → `PERM_BAD_VALUE: role:R splitTp|screenParts`
-- **소스**: `PermCleanBenchService.searchMergePlan` :93 · `searchSplitPlan` :136 · `similar/RoleCleanPlan.java` `merge` :82 · `split` :167 · `checkRetire` :287
+- **소스**: `PermCleanBenchService.searchMergePlan` :93 · `searchSplitPlan` :140 · `similar/RoleCleanPlan.java` `merge` :82 · `split` :167 · `checkRetire` :287
 </details>
 
 #### 이 화면을 가진 역할 P-17
@@ -363,7 +368,7 @@ flowchart TD
 |---|---|---|---|
 | `searchBench` | `CommPermBenchService.searchBench` :170 | SEC_USER·USER_MAPPING·ROLEGROUP·ROLE·ROLEGROUP_MAPPING | 사람(앞 200명, USER_ID 순)·그룹·역할·연결, 로그인 사용자 `ME_SYSADMIN`. 현재 DB 값만 반환, 초안은 화면이 겹쳐 표시 |
 | `searchMenuTree` | `searchMenuTree` :218 | 메뉴 캐시 + 그래프 | 사람·역할 기준 보임(P-14) |
-| `searchRolePerm` | `searchRolePerm` :429 | 그래프 + 메뉴 캐시 | 역할(쉼표로 여럿) × 오브젝트 퍼미션. `menuFolderId` 가 있으면 폴더 아래 화면 전부(퍼미션 없는 줄 포함) |
+| `searchRolePerm` | `searchRolePerm` :430 | 그래프 + 메뉴 캐시 | 역할(쉼표로 여럿) × 오브젝트 퍼미션. `menuFolderId` 가 있으면 폴더 아래 화면 전부(퍼미션 없는 줄 포함) |
 | `searchHistory` | `PermHistoryService.searchHistory` :76 | SEC_PERM_HIS | 기본 최근 30일, 최대 366일, 앞 500건 |
 | `searchHistoryDtl` | `searchHistoryDtl` :105 | SEC_PERM_HIS_DTL | 적용 1건의 줄(전·후 값) |
 | `searchUserTeams` | `PermBenchTeamService.searchUserTeams` :50 | SEC_USER_TEAM·DEPT_INFO·SEC_DEPT_ROLEGROUP·SEC_USER | 사람의 팀 소속·팀 표준 그룹·인사 상태(`HR_ST`). 1000명까지 |
@@ -387,7 +392,7 @@ flowchart TD
 
 - `TB_MCM_SEC_USER_MAPPING`: 사람 ↔ 그룹 소속. 시작·종료일·사유(기간 소속, 최장 3개월)
 - `TB_MCM_SEC_ROLEGROUP_MAPPING`: 그룹 ↔ 역할
-- `TB_MCM_SEC_ROLE_PERM`: 역할 × 오브젝트 퍼미션(BTN·POPUP·DATA)
+- `TB_MCM_SEC_ROLE_PERM`: 역할 × 오브젝트 퍼미션(BTN·POPUP·AI·DATA). `AI_PERM` 은 `V45__role_perm_ai_perm.sql` 에서 추가
 - `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_ROLEGROUP`: 역할·그룹 정보. 이름 100자, 설명 300자, ID 30자(검사 기준)
 - `TB_MCM_SEC_DEPT_ROLEGROUP` · `TB_MCM_SEC_USER_TEAM`: 팀 표준 그룹, 사람의 팀 소속(사유 300자)
 
@@ -430,6 +435,7 @@ flowchart TD
 | `V32__perm_bench_clean_actions.sql` | 합치기·나누기 계획 action 2개 허용 값 |
 | `V34__perm_team_std.sql` | 팀 소속·팀 표준, 이력 대상 7종 |
 | `V38__perm_menu_folder.sql` | 메뉴를 권한관리(cmc) 폴더로 이동 |
+| `V45__role_perm_ai_perm.sql` | 역할 퍼미션 `AI_PERM` 추가, 기존 행은 BTN + POPUP 으로 채움 |
 
 ## 장애 대응
 
@@ -474,7 +480,7 @@ flowchart TD
 
 소스 확인 중 발견한 불일치입니다. 수정하지 않고 기록만 합니다.
 
-- **그룹 설명 길이**: 화면은 100자입니다(`groupForm.ts:10` `GROUP_DESC_MAX`, 옛 화면 상한을 따른다는 주석). 서버 검사와 DB 는 300자입니다(`PermChangeValidator.java:484` `DESC_MAX`, `V1__baseline.sql:344`, `SecRoleGroup.java:58`). 101-300자 설명은 다른 화면에서만 입력할 수 있습니다.
+- **그룹 설명 길이**: 화면은 100자입니다(`groupForm.ts:10` `GROUP_DESC_MAX`, 옛 화면 상한을 따른다는 주석). 서버 검사와 DB 는 300자입니다(`PermChangeValidator.java:498` `DESC_MAX`, `V1__baseline.sql:344`, `SecRoleGroup.java:58`). 101-300자 설명은 다른 화면에서만 입력할 수 있습니다.
 - **작업대에서 호출하지 않는 action**: `searchMergePlan`·`searchSplitPlan`(`commPermBench.bpmn:317-347`)은 작업대 화면이 호출하지 않습니다. 역할 관리가 자체 별칭 action(`commRoleMng.bpmn:339-352`)으로 호출합니다(`commRoleMng/clean-api.ts:48` 에서 URL 변경). 작업대 `clean.ts` 의 `mergeDraft`·`splitDraft` 도 `commRoleMng/clean-change.ts` 에서만 사용합니다.
 - **오래된 주석**: `CommPermBenchService.java:4`·`:61` 에는 「11 action」으로 적혀 있지만 BPMN 분기는 17개입니다.
 
@@ -484,7 +490,8 @@ flowchart TD
 |---|---|---|
 | 화면 | `src/frontend/m-mcm/page-components/csa/commPermBench/page.tsx` | 네 칸(사람·그룹·역할·메뉴)·미리보기 배치 |
 | 화면 | `…/commPermBench/api.ts` · `types.ts` | 호출, 오류 코드 해석 |
-| 화면 | `…/commPermBench/useBenchDraft.ts` · `draft.ts` | 자동 저장·적용·초안 줄 생성 |
+| 화면 | `…/commPermBench/useBenchDraft.ts` · `draft.ts` | 자동 저장·적용·초안 줄 생성. AI 연동 `setPerm`·`linkAi` |
+| 화면 | `…/commPermBench/PermCol.tsx` | 퍼미션 칸(버튼·팝업·AI 권한 칩) |
 | 화면 | `…/commPermBench/useBenchData.ts` · `useBenchState.ts` · `model.ts` | 조회·선택 상태·현재 값 색인 |
 | 화면 | `…/commPermBench/DraftModals.tsx` · `DraftParts.tsx` · `similar.ts` | 적용 창·영향·사유·이력 |
 | 화면 | `…/commPermBench/SimilarReportModal.tsx` · `CompareModal.tsx` · `ObjRolesPanel.tsx` | 보고서·비교·이 화면을 가진 역할 |
