@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6d4105752c69ad977c012948cb68999ef65ae7d61158974b638fd85110386c24 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a65bd6ded50eb83500b6e0868d1fc0ebb7da90d7b9357698a9a58645dc75db6e -->
 # PERMISSION 관리 (mcm:csa/commPermMng)
 하는 일: 역할·화면별 버튼과 팝업 퍼미션을 한 목록에서 관리합니다
 아닌 때: 역할을 새로 만들기, 합치기, 나누기 → 역할 관리(commRoleMng) / 사용자, 그룹, 역할을 한 화면에서 함께 보고 바꾸기 → 권한 작업대(commPermBench) / 화면이 허용하는 버튼 코드 정하기 → OBJECT 관리(commObjMng)

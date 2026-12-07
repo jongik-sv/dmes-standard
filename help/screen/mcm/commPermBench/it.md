@@ -95,7 +95,7 @@
 검사 대상 = 초안의 `ROLE_OBJ` KEY1 역할. 비교 대상 = 사용 중·기간 안·SYSADMIN 아닌 역할.
 
 ```text
-낱개      = 오브젝트|B|버튼 · 오브젝트|P|팝업 · 오브젝트|-| (DATA_PERM 제외)
+낱개      = 오브젝트|B|버튼 · 오브젝트|P|팝업 · 오브젝트|-| (DATA_PERM·AI_PERM 제외)
 일치율    = 겹친 낱개 ÷ 합집합
 BLOCK    SAME        차이 0 (일치율 100%)
 WARN     NEAR        일치율 ≥ 90%
@@ -347,7 +347,7 @@ flowchart TD
 - **출력(합치기)**: `summary` · `groups`(없앨 역할을 가진 그룹) · `onlyRetire`(없앨 역할에만 있는 화면, 추가·제외 시 얻는·잃는 사람 수)
 - **출력(나누기)**: `summary`(`BLOCK_CD` = SPLIT_TOO_MANY·ONE_PART·DATA_PERM·LOSS) · `parts` · `partPerms` · `screens` · `groups`. 거절 사유는 오류가 아니라 summary 로 반환합니다
 - **예외**: SYSADMIN·민감한 역할 → `PERM_FORBIDDEN: role:R` · keep = retire, 사용 안 함 → `PERM_BAD_VALUE: role:R` · 값 형식 → `PERM_BAD_VALUE: role:R splitTp|screenParts`
-- **소스**: `PermCleanBenchService.searchMergePlan` :93 · `searchSplitPlan` :140 · `similar/RoleCleanPlan.java` `merge` :82 · `split` :167 · `checkRetire` :287
+- **소스**: `PermCleanBenchService.searchMergePlan` :93 · `searchSplitPlan` :140 · `similar/RoleCleanPlan.java` `merge` :82 · `split` :157 · `checkRetire` :287
 </details>
 
 #### 이 화면을 가진 역할 P-17
@@ -482,6 +482,7 @@ flowchart TD
 
 - **그룹 설명 길이**: 화면은 100자입니다(`groupForm.ts:10` `GROUP_DESC_MAX`, 옛 화면 상한을 따른다는 주석). 서버 검사와 DB 는 300자입니다(`PermChangeValidator.java:498` `DESC_MAX`, `V1__baseline.sql:344`, `SecRoleGroup.java:58`). 101-300자 설명은 다른 화면에서만 입력할 수 있습니다.
 - **작업대에서 호출하지 않는 action**: `searchMergePlan`·`searchSplitPlan`(`commPermBench.bpmn:317-347`)은 작업대 화면이 호출하지 않습니다. 역할 관리가 자체 별칭 action(`commRoleMng.bpmn:339-352`)으로 호출합니다(`commRoleMng/clean-api.ts:48` 에서 URL 변경). 작업대 `clean.ts` 의 `mergeDraft`·`splitDraft` 도 `commRoleMng/clean-change.ts` 에서만 사용합니다.
+- **AI 권한만 다른 역할**: 비슷함 낱개(`RoleSimilarity.tokens` :55)는 AI_PERM 을 포함하지 않습니다. AI 권한만 다른 두 역할은 낱개가 같아 `SAME`(BLOCK)으로 판정됩니다. 「AI 만 좁힌 역할」을 따로 만드는 운영이 필요한지 설계 확인이 필요합니다.
 - **오래된 주석**: `CommPermBenchService.java:4`·`:61` 에는 「11 action」으로 적혀 있지만 BPMN 분기는 17개입니다.
 
 ## 소스 위치
