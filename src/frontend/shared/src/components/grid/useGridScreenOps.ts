@@ -45,6 +45,8 @@ export interface UseGridScreenOpsOptions {
   multiSelect?: boolean;
   /** 행을 누른 것과 같은 일(체크·포커스는 건드리지 않는다). 행을 눌러 여는 그리드가 아니면 없다. */
   openRow?: (row: Record<string, unknown>) => void;
+  /** 행을 더블클릭한 것과 같은 일(prop `onRowDoubleClick`). 더블클릭 처리가 없거나 화면이 `aiDoubleClick: "never"` 로 막았으면 없다. */
+  doubleClickRow?: (row: Record<string, unknown>) => void;
   /** 행 순서를 바꾸는 화면 함수(prop `onRowOrderChange`). 없으면 AI 가 순서를 바꿀 수 없다. */
   onRowOrderChange?: (orderedKeys: (string | number)[]) => void;
   /** 그리드 밖 놓을 자리(prop `rowDropZones`). `onDropToNode` 가 있는 자리만 AI 가 쓴다. */
@@ -402,15 +404,34 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
         const col = a && columnOf(a, column);
         return a && node && col ? a.getCellValue({ rowNode: node, colKey: col }) : undefined;
       },
-      openRow(rowKey) {
-        const { openRow } = optsRef.current;
-        const a = api();
-        if (!a || !openRow) return fail("행을 눌러 여는 목록이 아닙니다.");
-        const node = nodeOf(a, rowKey);
-        if (!node) return fail("없는 행이거나 지금 보이지 않는 행입니다.");
-        a.ensureIndexVisible(node.rowIndex as number);
-        openRow(node.data as Record<string, unknown>);
-        return { ok: true };
+      // 행을 눌러 여는 목록이 아니면 없다 — 더블클릭 앞의 누르기(session.doubleClickRow)도 이것으로 가른다.
+      get openRow() {
+        if (!optsRef.current.openRow) return undefined;
+        return (rowKey: string): ScreenArrangeResult => {
+          const { openRow } = optsRef.current;
+          const a = api();
+          if (!a || !openRow) return fail("행을 눌러 여는 목록이 아닙니다.");
+          const node = nodeOf(a, rowKey);
+          if (!node) return fail("없는 행이거나 지금 보이지 않는 행입니다.");
+          a.ensureIndexVisible(node.rowIndex as number);
+          openRow(node.data as Record<string, unknown>);
+          return { ok: true };
+        };
+      },
+      get doubleClickRow() {
+        if (!optsRef.current.doubleClickRow) return undefined;
+        return (rowKey: string): ScreenArrangeResult => {
+          const run = optsRef.current.doubleClickRow;
+          const a = api();
+          if (!a || !run) return fail("행을 더블클릭해 일하는 목록이 아닙니다.");
+          if (optsRef.current.loading) return fail("조회 중인 목록입니다.");
+          const node = nodeOf(a, rowKey);
+          if (!node) return fail("없는 행이거나 지금 보이지 않는 행입니다.");
+          a.ensureIndexVisible(node.rowIndex as number);
+          // 사람이 더블클릭할 때와 같이 행 데이터를 그대로 넘긴다(row-cursor 의 onRowDoubleClicked 와 같음).
+          run(node.data as Record<string, unknown>);
+          return { ok: true };
+        };
       },
       get moveRows() {
         if (!optsRef.current.onRowOrderChange) return undefined;

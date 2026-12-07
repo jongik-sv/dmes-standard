@@ -131,6 +131,11 @@ export interface ScreenGridHandle {
   moveRows?(rowKeys: readonly string[], place: ScreenRowPlace): ScreenArrangeResult;
   /** 행을 누른 것과 같다(체크는 바꾸지 않는다). 없으면 행을 눌러 여는 목록이 아니다. */
   openRow?(rowKey: string): ScreenArrangeResult;
+  /**
+   * 행을 더블클릭한 것과 같다 — 그리드의 `onRowDoubleClick` 을 그 행으로 부른다(체크·커서는 바꾸지 않는다).
+   * 없으면 더블클릭해 일하는 목록이 아니거나 화면이 `aiDoubleClick: "never"` 로 막았다.
+   */
+  doubleClickRow?(rowKey: string): ScreenArrangeResult;
   /** 행 체크 칸을 누른 것과 같다(ag-grid 선택 → 그리드의 onRowSelect). `only` 면 나머지 체크를 푼다. 없으면 체크 칸이 없는 목록이다. */
   checkRows?(rowKeys: readonly string[], on: boolean, only?: boolean): ScreenArrangeResult;
   /** 걸러져 숨었지만 체크가 남은 행 수. `rows()` 에는 보이지 않는다. 체크 칸이 없으면 없다. */
@@ -305,6 +310,8 @@ export interface ScreenGridDescription {
   canReorder: boolean;
   /** 행 체크 칸이 있는가. 체크한 행은 `rows()` 의 `__checked` 로 보인다. */
   checkable?: boolean;
+  /** 행을 더블클릭해 일하는 목록인가(`screen.doubleClickRow`). 화면이 막았거나(`aiDoubleClick: "never"`) 더블클릭 처리가 없으면 없다. */
+  canDoubleClick?: boolean;
   /** 저장 전 지움 표시한 행 수(0 이면 없음) — 걸러 숨은 행 포함. 보이는 지움 표시 행은 목록에 남아 rowCount 와 `rows()`(`__deleted`)에 든다. */
   deleted?: number;
   /** 걸러져 숨었지만 체크가 남은 행 수(0 이면 없음). 이 행에도 체크한 행에 일하는 단추가 일한다. */

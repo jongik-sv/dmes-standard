@@ -17,6 +17,7 @@ import { PageLayout, SearchArea, SearchField } from "../../src/layout";
 import { subscribeSearch } from "../../src/layout/search-history-bus";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
 import { ScreenFillOff, createScreenSession, screenOpsStore, screenPlace } from "../../src/screen-ops";
+import { screenMessages } from "../../src/screen-ops/message-bus";
 import { useScreenActions } from "../../src/screen-ops/useScreenActions";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -349,6 +350,62 @@ describe("AgDataGrid 등록", () => {
     expect(rows.every((r) => typeof r.__key === "string" && r.__key !== "")).toBe(true);
     await during(() => s.openRow("main", String(rows[1].__key)));
     expect(clicked.mock.calls[0][0]).toMatchObject({ name: "나" });
+  });
+
+  it("double_click_row: onRowDoubleClick 이 있는 목록은 canDoubleClick 을 내고, 행을 누른 뒤 더블클릭 처리 함수를 그 행으로 부른다. 체크는 바꾸지 않는다", async () => {
+    await render(createElement(Grid));
+    expect(session().describe()?.grids[0].canDoubleClick).toBeUndefined();
+    await expect(session().doubleClickRow("main", "2")).rejects.toThrow("더블클릭해 일하는 목록이 아닙니다");
+    const order: string[] = [];
+    const clicked = vi.fn((row: Record<string, unknown>) => void order.push(`click:${String(row.id)}`));
+    const doubled = vi.fn((row: Record<string, unknown>) => void order.push(`double:${String(row.id)}`));
+    const picked = vi.fn();
+    await render(createElement(Grid, { onRowClick: clicked, onRowDoubleClick: doubled, selectable: true, onRowSelect: picked }));
+    const s = session();
+    expect(s.describe()?.grids[0].canDoubleClick).toBe(true);
+    const out = await during(() => s.doubleClickRow("main", "2"));
+    expect(doubled).toHaveBeenCalledTimes(1);
+    expect(doubled.mock.calls[0][0]).toMatchObject({ id: 2, name: "나" });
+    expect(order).toEqual(["click:2", "double:2"]);
+    expect(picked).not.toHaveBeenCalled();
+    expect(out.grids).toEqual([{ gridId: "main", count: 3 }]);
+    expect(out.messages).toBeUndefined();
+    await expect(s.doubleClickRow("main", "9")).rejects.toThrow("없는 행");
+  });
+
+  it("double_click_row_by_key: 키 칸 값이 없는 행도 rows() 의 __key 로 더블클릭한다", async () => {
+    const doubled = vi.fn();
+    await render(createElement(Grid, { rowKey: "CODE", onRowDoubleClick: doubled }));
+    const s = session();
+    const rows = (await s.rows("main")).rows;
+    await during(() => s.doubleClickRow("main", String(rows[2].__key)));
+    expect(doubled.mock.calls[0][0]).toMatchObject({ name: "다" });
+  });
+
+  it("double_click_never: aiDoubleClick 「never」 면 사람 더블클릭은 그대로지만 도우미에게는 내세우지도 받지도 않는다", async () => {
+    const doubled = vi.fn();
+    await render(createElement(Grid, { onRowDoubleClick: doubled, aiDoubleClick: "never" }));
+    const s = session();
+    expect(s.describe()?.grids[0].canDoubleClick).toBeUndefined();
+    await expect(s.doubleClickRow("main", "1")).rejects.toThrow("더블클릭해 일하는 목록이 아닙니다");
+    expect(doubled).not.toHaveBeenCalled();
+  });
+
+  it("double_click_messages: 처리 함수가 띄운 경고 글을 결과 messages 로 돌려준다(창 대신 알림으로 뜬다)", async () => {
+    const doubled = vi.fn(() => void screenMessages.note({ type: "warning", text: "잔량이 없습니다.", tabId: "t1" }));
+    await render(createElement(Grid, { onRowDoubleClick: doubled }));
+    const out = await during(() => session().doubleClickRow("main", "1", { tabId: "t1", stillValid: () => true }));
+    expect(out.messages).toEqual([{ type: "warning", text: "잔량이 없습니다." }]);
+  });
+
+  it("double_click_after_reserve: 예약한 값이 있으면 더블클릭하지 않는다 — 값 넣기와 더블클릭은 코드를 나눈다", async () => {
+    const doubled = vi.fn();
+    await render(createElement(Grid, { onRowDoubleClick: doubled }));
+    const s = session();
+    s.fillCell("main", 1, "memo", "확인");
+    await expect(s.doubleClickRow("main", "2")).rejects.toThrow("코드를 나누어");
+    expect(doubled).not.toHaveBeenCalled();
+    s.discard();
   });
 
   it("check_rows_calls_on_row_select: 체크하면 그리드의 onRowSelect 가 불리고 rows 에 __checked 가 붙는다", async () => {
