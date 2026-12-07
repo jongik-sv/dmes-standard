@@ -10,6 +10,7 @@ import {
   applyPo,
   calcRemain,
   copyLine,
+  pickPoRowId,
   poKey,
   removeCopy,
   validatePoPick,
@@ -113,5 +114,25 @@ describe("PO기준 입고 — 저장 검사", () => {
     const base = paint().map((r, i) => (i === 0 ? { ...r, smtlPoNo: "4500000001", smtlPoLn: "10" } : r));
     const lines = copyLine(base, String(base[0].rowId), "c1").lines;
     expect(validateWhsSave(lines, new Set([String(lines[0].rowId)]))).toBe("복사본은 반드시 선택되어야 합니다.  [2번째 행]");
+  });
+});
+
+describe("PO기준 입고 — PO정보 기본 선택", () => {
+  const rows = [{ rowId: "p1" }, { rowId: "p2" }, { rowId: "p3" }] as M30Row[];
+
+  it("고른 것이 없으면 첫 PO 를 고른다", () => {
+    expect(pickPoRowId(rows, null)).toBe("p1");
+  });
+
+  it("목록에 없는 PO 를 고르고 있었으면(입고 줄을 바꿈) 첫 PO 로 바꾼다", () => {
+    expect(pickPoRowId(rows, "old")).toBe("p1");
+  });
+
+  it("목록 안에서 직접 고른 PO 는 그대로 둔다", () => {
+    expect(pickPoRowId(rows, "p2")).toBe("p2");
+  });
+
+  it("PO 가 없으면 고르지 않는다", () => {
+    expect(pickPoRowId([], "p1")).toBeNull();
   });
 });

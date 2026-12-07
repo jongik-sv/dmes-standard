@@ -17,6 +17,17 @@ export const ZINC_CGL_LOCS = ["8200", "8300", "8400", "8500"];
 
 export const isPlating = (row: M30Row) => ["S10", "S20"].includes(str(row.smtlKndTp));
 
+/**
+ * PO정보조회 목록에서 고를 PO(2026-12-07 사용자 요청: 첫 PO 를 늘 고른다).
+ * 같은 입고 줄에서 직접 고른 PO 는 그대로 두고, 고른 것이 없거나 목록에 없으면 첫 PO 를 고른다.
+ * 입고 줄을 바꾸면 화면이 current 를 비워 넘겨 다시 첫 PO 가 된다.
+ */
+export function pickPoRowId(pos: readonly M30Row[], current: string | null): string | null {
+  if (pos.length === 0) return null;
+  if (current != null && pos.some((p) => String(p.rowId) === current)) return current;
+  return String(pos[0].rowId);
+}
+
 /** PO 별 남은 양(현행 calcRemainQty): 원본 잔량 − 입고대상 줄 중 같은 PO 의 입고수량 합. */
 export function calcRemain(lines: readonly M30Row[], pos: readonly M30Row[]): Record<string, number> {
   const used: Record<string, number> = {};
