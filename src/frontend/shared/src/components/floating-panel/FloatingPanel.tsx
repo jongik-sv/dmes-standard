@@ -55,6 +55,10 @@ export interface FloatingPanelProps {
   minHeight?: number;
   /** 층의 z-index(기본 160 — 모달 아래). */
   zIndex?: number;
+  /** 켜면 왼쪽·오른쪽 가장자리를 끌어 폭을 바꾼다(기본 false — 오른쪽 아래 손잡이만). */
+  edgeResize?: boolean;
+  /** 창(section) 에 더할 클래스 — 창 안 요소를 찾는 선택자의 기준. */
+  className?: string;
   testId?: string;
   children: ReactNode;
 }
@@ -104,6 +108,8 @@ function FloatingPanelBody({
   minWidth = FLOATING_PANEL_MIN_WIDTH,
   minHeight = FLOATING_PANEL_MIN_HEIGHT,
   zIndex = FLOATING_PANEL_Z_INDEX,
+  edgeResize = false,
+  className,
   testId,
   children,
 }: PanelBodyProps) {
@@ -130,8 +136,9 @@ function FloatingPanelBody({
   );
   // 화면이 줄어 그릴 때만 잘려 있던 창을 끌면, 보이던 자리를 기준으로 저장한다(shown 은 클로저 값 — 끌기를 놓는 순간의 것).
   const onMove = useCallback((x: number, y: number) => commit({ x, y }), [commit]);
+  // 왼쪽 가장자리로 크기를 바꾸면 x 가 함께 온다.
   const onResize = useCallback(
-    (width: number, height: number) => commit({ x: shown.x, y: shown.y, width, height }),
+    (width: number, height: number, x?: number) => commit({ x: x ?? shown.x, y: shown.y, width, height }),
     [commit, shown.x, shown.y],
   );
   const onToggleCollapse = useCallback(
@@ -160,6 +167,8 @@ function FloatingPanelBody({
         bounds={viewport}
         minWidth={minWidth}
         minHeight={minHeight}
+        edgeResize={edgeResize}
+        className={className}
         onMove={onMove}
         onResize={onResize}
         onToggleCollapse={onToggleCollapse}

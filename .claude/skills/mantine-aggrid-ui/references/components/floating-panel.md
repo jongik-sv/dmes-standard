@@ -70,6 +70,8 @@ export function ServiceListButton({ rows }: { rows: ServiceRow[] }) {
 | defaultRect | `Partial<{ x; y; width; height }>` | 480×360, 화면 오른쪽 위 | 저장값이 없을 때의 위치·크기(px). 일부만 줘도 된다 |
 | minWidth, minHeight | `number` | `240`, `160` | 크기 조절 최소값(화면이 더 작으면 화면) |
 | zIndex | `number` | `160` | 창 층 z-index. 화면 머리·사이드바 위, 모달(Mantine 200·공용 Modal 9999) 아래 |
+| edgeResize | `boolean` | `false` | 켜면 왼쪽·오른쪽 가장자리(창 높이 전체)를 끌어 폭을 바꾼다. 왼쪽을 끌면 x 도 함께 바뀐다. 오른쪽 아래 손잡이는 그대로 있다 |
+| className | `string` | - | 창(`section.cm-float-win`)에 더할 클래스. 창 안 요소를 찾는 선택자의 기준 |
 | testId | `string` | - | 창 `data-testid`, 접힌 아이콘은 `{testId}-icon` |
 | children | `ReactNode` | 필수 | 본문(창 높이를 채우려면 `height: 100%`) |
 
