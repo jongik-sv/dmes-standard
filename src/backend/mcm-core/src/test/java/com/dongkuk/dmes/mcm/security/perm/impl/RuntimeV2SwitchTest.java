@@ -124,6 +124,24 @@ class RuntimeV2SwitchTest {
     }
 
     @Test
+    @DisplayName("버튼 목록 aiYn: 역할 AI 권한 ∩ 그 줄 효과면 Y, 아니면 N(D48)")
+    void buttonsAiYn() {
+        when(identity.requireUserId()).thenReturn("u1");
+        PermGraph g = graph().user("u1", "G1").group("G1", "R1", "R2")
+                .obj("objA", "search,save,delete", "openPop")
+                .obj("objB", "search,save", "")
+                .perm("R1", "objA", "search,save,delete", "openPop", "search,openPop")
+                .perm("R2", "objA", "save", "", "")
+                .perm("R1", "objB", "search,save", "", "").build();
+
+        List<Map<String, Object>> rows = svc(new Loader(g), "v2").getMyButtonEndpoints(null);
+
+        assertThat(rows).extracting(r -> r.get("objId") + "/" + r.get("action") + "/" + r.get("aiYn"))
+                .containsExactlyInAnyOrder("objA/search/Y", "objA/save/N", "objA/delete/N", "objA/openPop/Y",
+                        "objB/search/N", "objB/save/N");
+    }
+
+    @Test
     @DisplayName("메뉴: 퍼미션 행이 있는 쓰는 오브젝트(빈 효과 포함) — 사용 안 함 오브젝트는 이제 빠진다(D35), 조상 폴더 규칙은 그대로")
     void menus() {
         when(identity.requireUserId()).thenReturn("u1");

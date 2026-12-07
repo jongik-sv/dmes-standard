@@ -340,6 +340,9 @@ public class SecUserService {
      *
      * <p>endpoint / httpMethod 는 PermKey 기반 RBAC 로 별도 매핑되므로 FE 호환을 위해 "*" 통일.
      *
+     * <p>행마다 {@code aiYn} = AI 도우미가 이 버튼을 눌러도 되는가("Y"|"N", D48). v2 = {@link PermResolver#aiActionsOf} 에 있으면 Y.
+     * 옛 계산·와일드카드 행 = 늘 Y.
+     *
      * <p>SYSADMIN 와일드카드 마커 1 행 ({objId:"*", action:"*"}) 은 브레이크글라스
      * ({@code mcm.security.sysadmin-freepass=true}) 시에만 — 평시엔 실 매핑 행 반환 (2026-07-30 순수 RBAC).
      *
@@ -357,6 +360,7 @@ public class SecUserService {
             wildcard.put("action", "*");
             wildcard.put("endpoint", "*");
             wildcard.put("httpMethod", "*");
+            wildcard.put("aiYn", "Y");
             return List.of(wildcard);
         }
 
@@ -364,13 +368,16 @@ public class SecUserService {
             // perm-bench r3 — v2: 오브젝트마다 효과 action 한 줄씩(줄 사이 중복 없음)
             PermGraph graph = permGraphLoader.loadForUsers(Set.of(userId));
             List<Map<String, Object>> rows = new ArrayList<>();
+            Map<String, Set<String>> aiActions = permResolver.aiActionsOf(graph, userId);
             permResolver.actionsOf(graph, userId).forEach((objId, actions) -> {
+                Set<String> ai = aiActions.getOrDefault(objId, Set.of());
                 for (String action : actions) {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("objId", objId);
                     row.put("action", action);
                     row.put("endpoint", "*");
                     row.put("httpMethod", "*");
+                    row.put("aiYn", ai.contains(action) ? "Y" : "N");
                     rows.add(row);
                 }
             });
@@ -406,6 +413,7 @@ public class SecUserService {
                 row.put("action", action);
                 row.put("endpoint", "*");
                 row.put("httpMethod", "*");
+                row.put("aiYn", "Y"); // 옛 계산엔 AI 권한이 없다 — 사람 권한과 같게 본다
                 result.add(row);
             }
         }

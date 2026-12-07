@@ -238,6 +238,7 @@ class SecUserServiceCurrentRuleTest {
         assertThat(rows).allSatisfy(r -> {
             assertThat(r.get("endpoint")).isEqualTo("*");
             assertThat(r.get("httpMethod")).isEqualTo("*");
+            assertThat(r.get("aiYn")).isEqualTo("Y"); // 옛 계산엔 AI 권한이 없다(D48)
         });
     }
 
@@ -263,7 +264,7 @@ class SecUserServiceCurrentRuleTest {
         List<Map<String, Object>> rows = service(true).getMyButtonEndpoints(null);
 
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)).containsEntry("objId", "*").containsEntry("action", "*");
+        assertThat(rows.get(0)).containsEntry("objId", "*").containsEntry("action", "*").containsEntry("aiYn", "Y");
     }
 
     @Test
