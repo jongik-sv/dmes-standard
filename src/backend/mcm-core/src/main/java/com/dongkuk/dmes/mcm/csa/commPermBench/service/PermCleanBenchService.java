@@ -116,10 +116,14 @@ public class PermCleanBenchService {
         out.put("groups", plan.groupIds().stream()
                 .map(id -> row("ROLE_GROUP_ID", id, "HAS_KEEP_YN", yn(haveKeep.contains(id)), "ROLE_GROUP_NM", groupNms.get(id)))
                 .toList());
+        // AI_PERM(D48) = B 의 그 화면 AI 권한 전부 — 화면이 A 줄 AI 를 A ∪ B(그 줄 BTN ∪ POPUP 안)로 만든다
+        Map<String, RolePerm> retirePerms = g.rolePerms().getOrDefault(retire, Map.of());
         out.put("onlyRetire", plan.onlyRetire().stream()
                 .map(i -> row("OBJECT_ID", i.objectId(), "OBJECT_NM", objectNames.get(i.objectId()),
                         "FOLDER_PATH", folders.pathOfObject(i.objectId()),
-                        "BTN_PERM", join(i.btn()), "POPUP_PERM", join(i.popup()), "REGISTER_YN", yn(i.register()),
+                        "BTN_PERM", join(i.btn()), "POPUP_PERM", join(i.popup()),
+                        "AI_PERM", retirePerms.containsKey(i.objectId()) ? join(retirePerms.get(i.objectId()).aiPerm()) : null,
+                        "REGISTER_YN", yn(i.register()),
                         "ADD_GAIN_USER_CNT", i.addGainUserCnt(), "DROP_LOSE_USER_CNT", i.dropLoseUserCnt()))
                 .toList());
         return out;
@@ -167,7 +171,8 @@ public class PermCleanBenchService {
                     "STANDARD_ROLE_ID", standardRoleId(g, metas, folders, roleId, part)));
             for (Map.Entry<String, RolePerm> e : new TreeMap<>(part.perms()).entrySet()) {
                 partPerms.add(row("PART_NO", no, "OBJECT_ID", e.getKey(), "OBJECT_NM", objectNames.get(e.getKey()),
-                        "BTN_PERM", join(e.getValue().btnPerm()), "POPUP_PERM", join(e.getValue().popupPerm())));
+                        "BTN_PERM", join(e.getValue().btnPerm()), "POPUP_PERM", join(e.getValue().popupPerm()),
+                        "AI_PERM", join(e.getValue().aiPerm())));
             }
         }
 

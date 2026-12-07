@@ -7,6 +7,7 @@ package com.dongkuk.dmes.mcm.csa.commPermBench.repository;
 
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermDraftFingerprint;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermScopeRowSource;
+import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
@@ -72,9 +73,9 @@ public class PermScopeRowRepository implements PermScopeRowSource {
             }
         }
         for (List<String> ids : chunks(roles)) {
-            for (Object[] r : query("SELECT ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM FROM " + S
+            for (Object[] r : query("SELECT ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM, AI_PERM FROM " + S
                     + "TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID IN (:ids)", ids)) {
-                put(out, PermDraftFingerprint.ROLE + str(r[0]), roleLine(str(r[1]), str(r[2]), str(r[3]), str(r[4])));
+                put(out, PermDraftFingerprint.ROLE + str(r[0]), roleLine(str(r[1]), str(r[2]), str(r[3]), str(r[4]), str(r[5])));
             }
             for (Object[] r : query("SELECT ROLE_ID, ROLE_NM, ROLE_DESC, ROLE_KIND_TP, USE_TP, EXCEPT_RSN FROM " + S
                     + "TB_MCM_SEC_ROLE WHERE ROLE_ID IN (:ids)", ids)) {
@@ -98,6 +99,16 @@ public class PermScopeRowRepository implements PermScopeRowSource {
     static String roleLine(String objectId, String btn, String popup, String data) {
         char sep = PermScopeRowSource.FIELD_SEP;
         return objectId + sep + btn + sep + popup + sep + data;
+    }
+
+    /**
+     * AI 권한(D48)까지 본 역할 범위 한 줄. AI 가 처음 값(V45 복사 값 = BTN,POPUP)과 같으면 {@link #roleLine(String, String, String, String)}
+     * 그대로 — D48 전에 저장한 초안의 기준 지문이 어긋나지 않는다. 다르면 끝에 {@code US AI} 를 붙인다(AI 만 바뀐 것도 충돌로 잡는다).
+     */
+    static String roleLine(String objectId, String btn, String popup, String data, String ai) {
+        String line = roleLine(objectId, btn, popup, data);
+        String first = SecRolePerm.defaultAiPerm(btn, popup);
+        return ai.equals(first == null ? "" : first) ? line : line + PermScopeRowSource.FIELD_SEP + ai;
     }
 
     /** 사람 범위 한 줄. 상시(시작·종료·사유가 모두 빔)는 그룹 ID 그대로 — 기간이 없던 때의 지문과 같게 둔다. */

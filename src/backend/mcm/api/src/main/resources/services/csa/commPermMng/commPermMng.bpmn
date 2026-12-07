@@ -12,7 +12,8 @@
                         → grids perms + TOTAL_CNT
       - searchPermOne — params roleId·objectId (dto CommPermMngPermOneRequest)
                         → grids others · groups + USER_CNT
-      - save          — grids.perms.rows → method param `perms`(ROLE_ID·OBJECT_ID·BTN_PERM·POPUP_PERM·DATA_PERM·OP_TP MERGE|DEL)
+      - save          — grids.perms.rows → method param `perms`(ROLE_ID·OBJECT_ID·BTN_PERM·POPUP_PERM·AI_PERM·DATA_PERM·OP_TP MERGE|DEL)
+                        AI_PERM(D48) 없음·null = BTN∪POPUP, 빈 글 = 없음, 줄 밖 값은 버림. 조회 줄에도 AI_PERM
                         → cnt_merge · cnt_delete. 거절 = UserException(메시지 앞 코드)
                         PERM_EMPTY_BTN · PERM_NOT_IN_OBJ · PERM_SYSADMIN · PERM_NO_ROLE · PERM_NO_OBJ · PERM_TOO_LONG · PERM_BAD_ROW
                         전부 검사 뒤 쓰기. 쓴 역할이 있으면 RoleChangedEvent(D30)

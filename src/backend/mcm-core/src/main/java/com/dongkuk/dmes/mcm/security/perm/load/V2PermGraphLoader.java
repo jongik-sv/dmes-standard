@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 새 모델 로더 — 퍼미션 = TB_MCM_SEC_ROLE_PERM, 오브젝트 허용 값 = TB_MCM_SEC_OBJ.BTN_PERM·POPUP_PERM.
+ * 새 모델 로더 — 퍼미션 = TB_MCM_SEC_ROLE_PERM(AI_PERM 포함, V45), 오브젝트 허용 값 = TB_MCM_SEC_OBJ.BTN_PERM·POPUP_PERM.
  *
  * <p>작성자: @jongik-sv
  * <p>작성일: 2026-11-27
@@ -24,12 +24,13 @@ public class V2PermGraphLoader extends AbstractPermGraphLoader {
     @Override
     protected Map<String, Map<String, RolePerm>> loadRolePerms(Set<String> roleIds) {
         Map<String, Map<String, RolePerm>> out = new LinkedHashMap<>();
-        for (Object[] r : rows("SELECT ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM FROM " + S + "TB_MCM_SEC_ROLE_PERM"
+        for (Object[] r : rows("SELECT ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, AI_PERM, DATA_PERM FROM " + S + "TB_MCM_SEC_ROLE_PERM"
                 + (roleIds == null ? "" : " WHERE ROLE_ID IN (:ids)") + " ORDER BY ROLE_ID, OBJECT_ID", roleIds)) {
             String roleId = str(r[0]);
             String objectId = str(r[1]);
             out.computeIfAbsent(roleId, k -> new LinkedHashMap<>()).put(objectId, new RolePerm(roleId, objectId,
-                    PermTokens.parse(str(r[2])), PermTokens.parse(str(r[3])), str(r[4])));
+                    PermTokens.parse(str(r[2])), PermTokens.parse(str(r[3])),
+                    PermTokens.parse(str(r[4])) /* AI_PERM NULL = 빈 목록 = AI 못 누름(D48) */, str(r[5])));
         }
         return out;
     }

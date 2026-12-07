@@ -30,14 +30,14 @@ public class CommRoleMngQuery {
      * 역할 한 개의 퍼미션 행과 오브젝트 허용 값. 정렬 없음(서비스가 메뉴 순서로 정렬한다).
      *
      * @param roleId 역할 ID
-     * @return 칸 = ROLE_ID · OBJECT_ID · OBJECT_NM · OBJ_BTN_PERM · OBJ_POPUP_PERM · BTN_PERM · POPUP_PERM · DATA_PERM
+     * @return 칸 = ROLE_ID · OBJECT_ID · OBJECT_NM · OBJ_BTN_PERM · OBJ_POPUP_PERM · BTN_PERM · POPUP_PERM · DATA_PERM · AI_PERM
      */
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> rolePerms(String roleId) {
         if (roleId == null || roleId.isBlank()) return new ArrayList<>();
         String sql =
                 "SELECT RP.ROLE_ID, RP.OBJECT_ID, O.OBJECT_NM, O.BTN_PERM, O.POPUP_PERM, " +
-                "       RP.BTN_PERM, RP.POPUP_PERM, RP.DATA_PERM " +
+                "       RP.BTN_PERM, RP.POPUP_PERM, RP.DATA_PERM, RP.AI_PERM " +
                 "  FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM RP " +
                 "  JOIN MCMAPUSER.TB_MCM_SEC_OBJ O ON O.OBJECT_ID = RP.OBJECT_ID " +
                 " WHERE RP.ROLE_ID = :roleId";
@@ -53,6 +53,7 @@ public class CommRoleMngQuery {
             m.put("BTN_PERM", r[5]);
             m.put("POPUP_PERM", r[6]);
             m.put("DATA_PERM", r[7]);
+            m.put("AI_PERM", r[8]);
             out.add(m);
         }
         return out;

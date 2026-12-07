@@ -88,8 +88,12 @@ function keepBaseOf(row: MergeOnlyRow, keepRow: RolePermRow | undefined): PermBa
     const b = permBaseOf(keepRow);
     return { ...b, allowedBtn: union(b.allowedBtn, parseTokens(row.BTN_PERM)), allowedPopup: union(b.allowedPopup, parseTokens(row.POPUP_PERM)) };
   }
-  return { has: false, btn: [], popup: [], allowedBtn: parseTokens(row.BTN_PERM), allowedPopup: parseTokens(row.POPUP_PERM), readBtn: [] };
+  return { has: false, btn: [], popup: [], allowedBtn: parseTokens(row.BTN_PERM), allowedPopup: parseTokens(row.POPUP_PERM), readBtn: [], ai: [] };
 }
+
+/** B 쪽 그 화면의 AI 값(D48). 옛 서버(칸 없음)는 B 의 BTN ∪ POPUP 으로 본다(서버 처음 값과 같음). */
+const retireAiOf = (row: MergeOnlyRow): string[] =>
+  row.AI_PERM != null ? parseTokens(row.AI_PERM) : union(parseTokens(row.BTN_PERM), parseTokens(row.POPUP_PERM));
 
 /**
  * 합치기 초안 — 그룹마다 GRP_ROLE DEL B(+ A 없으면 ADD A), 「A 에 더함」 화면은 A 에 ROLE_OBJ ADD(A 에 없음)·UPD(A 값 ∪ B 값),
@@ -109,7 +113,8 @@ export function mergeDraft(d: DraftMap, plan: MergePlanResult, choice: ReadonlyM
     if (choice.get(r.OBJECT_ID) !== "ADD") continue;
     const cur = keepPerms.get(r.OBJECT_ID);
     const base = keepBaseOf(r, cur);
-    out = setPerm(out, a, r.OBJECT_ID, union(base.btn, parseTokens(r.BTN_PERM)), union(base.popup, parseTokens(r.POPUP_PERM)), base);
+    // AI 권한 = A 의 AI ∪ B 의 AI(서버 합치기와 같다) — 켬 연동(link) 없이 그대로 싣는다
+    out = setPerm(out, a, r.OBJECT_ID, union(base.btn, parseTokens(r.BTN_PERM)), union(base.popup, parseTokens(r.POPUP_PERM)), union(base.ai, retireAiOf(r)), base, { link: false });
   }
   return putChange(out, retireRow(b, "MERGE", [a]));
 }
@@ -209,7 +214,10 @@ export function splitDraft(d: DraftMap, plan: SplitPlanResult, parts: readonly S
     out = putChange(out, roleAddRow(p.roleId, { roleNm: p.roleNm, roleDesc: p.roleDesc }));
     for (const q of p.perms) {
       if (!parseTokens(q.BTN_PERM).length) continue;
-      out = putChange(out, { TP: "ROLE_OBJ", KEY1: p.roleId, KEY2: q.OBJECT_ID, OP: "ADD", BTN_PERM: q.BTN_PERM ?? "", POPUP_PERM: q.POPUP_PERM ?? "" });
+      // AI 권한: 나눌 역할의 값이 오면 그 줄 BTN ∪ POPUP 안만 싣고, 없으면(옛 서버) 싣지 않아 서버 처음 값(BTN ∪ POPUP)이 된다
+      const on = union(parseTokens(q.BTN_PERM), parseTokens(q.POPUP_PERM));
+      const ai = q.AI_PERM != null ? { AI_PERM: parseTokens(q.AI_PERM).filter((x) => on.includes(x)).join(",") } : {};
+      out = putChange(out, { TP: "ROLE_OBJ", KEY1: p.roleId, KEY2: q.OBJECT_ID, OP: "ADD", BTN_PERM: q.BTN_PERM ?? "", POPUP_PERM: q.POPUP_PERM ?? "", ...ai });
     }
   }
   for (const g of plan.groups) {

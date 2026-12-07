@@ -13,7 +13,7 @@ import java.util.Map;
  * <ul>
  *   <li>USER_GRP: key1=userId, key2=groupId</li>
  *   <li>GRP_ROLE: key1=groupId, key2=roleId</li>
- *   <li>ROLE_OBJ: key1=roleId, key2=objectId, btnPerm·popupPerm = 쉼표 구분 코드</li>
+ *   <li>ROLE_OBJ: key1=roleId, key2=objectId, btnPerm·popupPerm = 쉼표 구분 코드, attrs aiPerm = AI 권한({@link #ATTR_AI_PERM})</li>
  *   <li>ROLE: key1=roleId, key2="", 값은 attrs(roleNm·roleDesc·roleKindTp·exceptRsn·useTp)</li>
  *   <li>ROLEGROUP: key1=groupId, key2="", 값은 attrs(roleGroupNm·roleGroupDesc, UPD 는 useTp 도). UPD 는 보낸 칸만 바꾼다</li>
  *   <li>DEPT_GRP: key1=deptCd, key2=groupId(팀 표준, ADD · DEL)</li>
@@ -41,6 +41,11 @@ public record PermChange(String tp, String key1, String key2, String op,
     /** ROLE UPD attrs retireTp — 합치기·나누기. */
     public static final String RETIRE_MERGE = "MERGE";
     public static final String RETIRE_SPLIT = "SPLIT";
+    /**
+     * ROLE_OBJ ADD·UPD attrs — AI 권한(쉼표 구분 action 코드, D48). 키가 없으면 처음 값 = btnPerm ∪ popupPerm,
+     * 빈 글자면 AI 는 못 누른다. 값은 그 줄의 btnPerm ∪ popupPerm 안만 남긴다.
+     */
+    public static final String ATTR_AI_PERM = "aiPerm";
     /** 소속 종료일을 둘 수 있는 가장 먼 개월 수(오늘 기준). */
     public static final int MAX_PERIOD_MONTHS = 3;
 

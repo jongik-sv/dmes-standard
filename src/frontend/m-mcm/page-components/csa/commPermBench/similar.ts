@@ -155,7 +155,8 @@ export function applyNewAddon(d: DraftMap, cur: BenchIndex, addon: NewAddonRow, 
   for (const oid of splitIds(addon.ADDED_OBJECT_IDS)) {
     const row = byObject.get(oid);
     const from = permBaseOf(row);
-    const added = setPerm(next, roleId, oid, from.btn, from.popup, { ...from, has: false, btn: [], popup: [] });
+    // 판정 역할 값을 그대로 옮긴다 — AI 권한도 그 역할 값(켬 연동 없음)
+    const added = setPerm(next, roleId, oid, from.btn, from.popup, from.ai, { ...from, has: false, btn: [], popup: [], ai: [] }, { link: false });
     if (added === next) return null;
     next = added;
   }

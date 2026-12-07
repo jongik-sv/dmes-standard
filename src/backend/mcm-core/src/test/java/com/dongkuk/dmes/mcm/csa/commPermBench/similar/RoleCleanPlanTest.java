@@ -197,6 +197,19 @@ class RoleCleanPlanTest {
     }
 
     @Test
+    void split_readEdit_aiPermStaysWithinEachPart() {
+        G b = splitGraph();
+        // X 의 O1 AI = searchA·pp 만(save 는 AI 에서 뺐다, D48)
+        b.perms.get("X").put("O1", new RolePerm("X", "O1", List.of("searchA", "save"), List.of("pp"), List.of("searchA", "pp"), null));
+        SplitPlan p = RoleCleanPlan.split(b.build(), "X", "영업", SplitTp.READEDIT, null, null, null);
+        RoleCleanPlan.Part view = p.parts().get(0);
+        RoleCleanPlan.Part edit = p.parts().get(1);
+        assertThat(view.perms().get("O1").aiPerm()).containsExactly("searchA", "pp");
+        assertThat(edit.perms().get("O1").aiPerm()).isEmpty();               // save 는 X 에서도 AI 밖
+        assertThat(view.perms().get("O2").aiPerm()).containsExactly("searchB"); // 처음 값 그대로 이어받음
+    }
+
+    @Test
     void split_readEdit_reusesEqualRoleAndBumpsTakenId() {
         PermGraph g = splitGraph()
                 .obj("Y", "O1", "searchA", "pp").obj("Y", "O2", "searchB", null).obj("Y", "O3", "searchC", null)

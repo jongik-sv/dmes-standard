@@ -8,6 +8,7 @@
  * - 왼쪽 목록 칩으로 바로 켜고 끈다. 오른쪽 「퍼미션 한 건」 에서 값을 적어 고치고, 퍼미션 없는 오브젝트는 만든다.
  * - 바뀐 값은 화면이 들고 있다가(키 ROLE_ID|OBJECT_ID) [저장] 때 바뀐 건만 보낸다(MERGE·DEL, grids.perms — D36).
  * - 마지막 버튼을 끄면 퍼미션 빼기(D14). 「조회만」 = 서버 OBJ_READ_PERM(D18). DATA_PERM 은 보기·통과만(D21).
+ * - AI 권한(AI_PERM, D48): 「버튼 권한」 오른쪽 열. 그 줄에서 켠 버튼·팝업 안에서만 고르고, 버튼·팝업을 켜고 끄면 AI 도 같이 켜고 꺼진다.
  *
  * 렌더 구조(화면 성능 가이드 R7·R12): 열 정의는 한 번만 만들고 동작은 고정 묶음(actions)으로 넘긴다.
  * 바뀐 건이 없는 줄은 조회 줄 객체를 그대로(보기 줄 캐시) 두어 그리드가 바뀐 줄만 다시 그린다.
@@ -25,6 +26,7 @@ import { PermChips } from "./PermChips";
 import { PermOnePane, type PermActions, type PermOneInfo } from "./PermOnePane";
 import {
   NO_PERM,
+  aiOptionsOf,
   allowedOf,
   baseValue,
   entryOf,
@@ -159,6 +161,27 @@ function buildColumns(actions: PermActions): GridColumn[] {
               {v.__btnOut}
             </span>
           </span>
+        );
+      },
+    },
+    {
+      // 칸 키 = __aiCell(AI 값 + 켰는데 AI 는 끈 값) — AI 값이 같아도 버튼·팝업을 켜고 끄면 칸 값이 바뀌어 AI 칩이 다시 그려진다
+      key: "__aiCell",
+      meta: false,
+      header: "AI 권한",
+      width: 220,
+      minWidth: 160,
+      align: "left",
+      tooltip: false,
+      render: (_v, r) => {
+        const v = r as PermViewRow;
+        return (
+          <PermChips
+            chips={v.__aiChips}
+            onChange={(next) => actions.set(v.__key, "ai", next)}
+            ariaLabel={`${v.ROLE_ID} × ${v.OBJECT_ID} AI 권한`}
+            line
+          />
         );
       },
     },
@@ -506,7 +529,11 @@ export default function CommPermMngPage() {
     },
     set: (key, kind: PermKind, next) => {
       if (busy) return;
-      const r = updateCur(key, (cur, row) => setCodes(cur, kind, next, allowedOf(row)[kind]));
+      // AI 는 그 줄에서 켠 버튼·팝업 안에서만 고른다. 버튼·팝업은 조회 때 값(base)을 넘겨 껐다 켜면 AI 도 조회 때 상태로 돌린다
+      const r = updateCur(key, (cur, row) => {
+        const a = allowedOf(row);
+        return setCodes(cur, kind, next, kind === "ai" ? aiOptionsOf(cur, a) : a[kind], baseValue(row));
+      });
       if (r && r.prev.has && !r.next.has) {
         showMessage({
           message: "버튼 권한을 모두 꺼서 이 퍼미션을 뺍니다. 저장하기 전에는 [되돌리기]로 되돌릴 수 있습니다.",

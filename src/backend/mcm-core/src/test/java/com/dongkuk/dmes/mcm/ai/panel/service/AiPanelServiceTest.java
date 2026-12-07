@@ -176,6 +176,13 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("시스템 지시문: (막힘: AI 권한) 단추는 누르지도 확인 카드를 띄우지도 않고 직접 눌러 달라고 알린다(D48)")
+    void promptGuardsAiPermButtons() {
+        assertThat(AiPanelPrompt.SYSTEM).contains("(막힘: AI 권한) 단추는", "screen.press 로 누르지 않고 확인 카드도 띄우지 않는다",
+                "칸·폼에 넣은 값은 화면에 그대로 둔다", "AI 권한이 없어 [단추 이름] 단추를 누르지 않았습니다. 직접 눌러 주세요.");
+    }
+
+    @Test
     @DisplayName("시스템 지시문이 저장 전 필수 칸 확인·삭제 뒤 재조회·복사한 개인 칸 비우기를 알린다")
     void promptGuardsSaveSteps() {
         assertThat(AiPanelPrompt.SYSTEM).contains("저장 전에 필수(*) 칸이 모두 찼는지 화면 설명의 forms 칸 required 로 본다", "다만 사용자가 값을 말했으면 그대로 넣는다",

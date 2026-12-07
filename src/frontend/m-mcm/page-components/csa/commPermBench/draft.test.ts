@@ -36,24 +36,24 @@ describe("draft — 초안 차이", () => {
 
   it("퍼미션: 없던 줄에 켜면 ADD, 마지막 칩을 끄면 DEL(현재 있음) 또는 줄 지움(현재 없음)", () => {
     const none = permBaseOf(row({}));
-    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search"], [], none);
+    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search"], [], none.ai, none);
     expect(d1.get(changeKey("ROLE_OBJ", "R1", "o1"))).toMatchObject({ OP: "ADD", BTN_PERM: "search", POPUP_PERM: "" });
-    expect(setPerm(d1, "R1", "o1", [], [], none).size).toBe(0);
+    expect(setPerm(d1, "R1", "o1", [], [], none.ai, none).size).toBe(0);
     const has = permBaseOf(row({ BTN_PERM: "search,save", POPUP_PERM: "" }));
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], ["itemPop"], has).get(changeKey("ROLE_OBJ", "R1", "o1"))).toMatchObject({ OP: "DEL", BTN_PERM: null });
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], ["itemPop"], has.ai, has).get(changeKey("ROLE_OBJ", "R1", "o1"))).toMatchObject({ OP: "DEL", BTN_PERM: null });
   });
 
   it("오브젝트 밖 값은 고친 줄에서만 빠진다 — 허용 값이 현재와 같으면 줄을 만들지 않는다", () => {
     const base = permBaseOf(row({ BTN_PERM: "search,print", POPUP_PERM: "" }));
     // print 는 오브젝트에 없다. 칩은 print 를 그대로 되붙여 보내도 저장 줄에서는 빠진다
-    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "save", "print"], [], base);
+    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "save", "print"], [], base.ai, base);
     expect(d1.get(changeKey("ROLE_OBJ", "R1", "o1"))).toMatchObject({ OP: "UPD", BTN_PERM: "search,save" });
     // 다시 search 만(현재 허용 값과 같음) → 줄 지움(print 를 말없이 빼지 않는다)
-    expect(setPerm(d1, "R1", "o1", ["search", "print"], [], base).size).toBe(0);
+    expect(setPerm(d1, "R1", "o1", ["search", "print"], [], base.ai, base).size).toBe(0);
   });
 
   it("SYSADMIN 퍼미션은 만들지 않는다", () => {
-    expect(setPerm(EMPTY_DRAFT, "SYSADMIN", "o1", ["search"], [], permBaseOf(row({}))).size).toBe(0);
+    expect(setPerm(EMPTY_DRAFT, "SYSADMIN", "o1", ["search"], [], [], permBaseOf(row({}))).size).toBe(0);
   });
 
   it("폴더 체크: 미등록 화면만 처음 값(search · 없으면 첫 버튼)으로 등록, 버튼 없는 화면은 건너뜀, 해제는 DEL", () => {
@@ -90,7 +90,7 @@ describe("draft — 초안 차이", () => {
     // 퍼미션 없는 오브젝트 줄은 menuFolderId 를 줄 때만 온다(bench-be #13, z2 F5) — 그 오브젝트의 폴더로 읽는다
     const perms = toRolePermMap((await api.searchRolePerm({ roleId: "ROLE_VIEWER", menuFolderId: g.objects.get(oid)!.folder, source: "CUR" })).perms);
     const base = permBaseOf(perms.get(oid));
-    const d2 = setPerm(EMPTY_DRAFT, "ROLE_VIEWER", oid, base.allowedBtn, [], base);
+    const d2 = setPerm(EMPTY_DRAFT, "ROLE_VIEWER", oid, base.allowedBtn, [], base.ai, base);
     const view = overlayRolePerm(perms, "ROLE_VIEWER", d2);
     expect(view).not.toBe(perms);
     expect(permDiffKind(perms.get(oid), view.get(oid))).toBe(base.has ? "mod" : "add");

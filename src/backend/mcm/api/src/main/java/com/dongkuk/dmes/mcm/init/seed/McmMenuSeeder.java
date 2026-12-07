@@ -490,8 +490,8 @@ public final class McmMenuSeeder extends SeedSupport {
      * @return 넣은 퍼미션 행 수
      */
     public int grantHelpDocRead() {
-        int n = nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM" + AUDIT_COLS + ") " +
-                "SELECT R.ROLE_ID, 'helpDoc', 'read'" + AUDIT_VALS + " " +
+        int n = nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, AI_PERM" + AUDIT_COLS + ") " +
+                "SELECT R.ROLE_ID, 'helpDoc', 'read', 'read'" + AUDIT_VALS + " " +
                 "  FROM MCMAPUSER.TB_MCM_SEC_ROLE R " +
                 " WHERE R.USE_TP = 'Y' " +
                 "   AND UPPER(R.ROLE_ID) NOT IN ('SYSADMIN', 'ROLE_SYSADMIN') " +

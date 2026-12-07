@@ -25,6 +25,7 @@ import java.util.Set;
  * <ul>
  *   <li>역할×오브젝트 효과 = {@code (perm.BTN ∩ obj.BTN) ∪ (perm.POPUP ∩ obj.POPUP)}</li>
  *   <li>SYSADMIN 역할 = 쓰는 오브젝트 전부 × {@code (obj.BTN ∪ obj.POPUP)}. 퍼미션 행을 보지 않는다</li>
+ *   <li>역할×오브젝트 AI 효과 = {@code perm.AI ∩ 그 줄 효과}(D48). SYSADMIN = 그 줄 효과 전부</li>
  *   <li>그룹·역할·오브젝트가 USE_TP≠Y 이거나 유효 기간 밖이면 빠진다. 끝 값이 자정이면 그날 끝까지 포함한다. 메타가 없으면(그래프에 안 실림) 쓰는 것으로 본다</li>
  *   <li>퍼미션 행이 있으면 효과가 비어도 오브젝트는 「보임」(D14 「행 있음 = 메뉴 보임」)</li>
  * </ul>
@@ -41,6 +42,8 @@ final class PermEvaluator {
     /** roleId → (objectId → 효과 action). 행 있음 = 키 있음(값이 비어도). 쓰지 않는 역할 = 빈 맵. */
     private final Map<String, Map<String, Set<String>>> roleEffect = new ConcurrentHashMap<>();
     private volatile Map<String, Set<String>> sysadminEffect;
+    /** roleId → (objectId → AI 효과 action). 빈 값 오브젝트는 키 없음. */
+    private final Map<String, Map<String, Set<String>>> roleAiEffect = new ConcurrentHashMap<>();
 
     PermEvaluator(PermGraph graph, LocalDateTime now) {
         this.graph = graph;
@@ -185,6 +188,42 @@ final class PermEvaluator {
             }
         }
         if (copied != null) for (String k : copied) out.put(k, Collections.unmodifiableSet(out.get(k)));
+        return Collections.unmodifiableMap(out);
+    }
+
+    /** 역할 하나의 AI 효과(오브젝트 → action, 빈 값 오브젝트 없음). 쓰지 않는 역할이면 빈 맵. SYSADMIN = 효과 전부. */
+    Map<String, Set<String>> aiEffectOfRole(String roleId) {
+        if (!roleActive(roleId)) return Map.of();
+        if (isSysadmin(roleId)) return sysadminEffect();
+        return roleAiEffect.computeIfAbsent(roleId, this::computeRoleAiEffect);
+    }
+
+    /** 그 줄 효과(행 BTN·POPUP ∩ 오브젝트 허용 값) 중 행 AI 값에 있는 것만. */
+    private Map<String, Set<String>> computeRoleAiEffect(String roleId) {
+        Map<String, Set<String>> eff = effectOfRole(roleId);
+        if (eff.isEmpty()) return Map.of();
+        Map<String, RolePerm> rows = nz(graph.rolePerms()).get(roleId);
+        Map<String, Set<String>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Set<String>> e : eff.entrySet()) {
+            RolePerm perm = rows == null ? null : rows.get(e.getKey());
+            if (perm == null || perm.aiPerm().isEmpty() || e.getValue().isEmpty()) continue;
+            Set<String> ai = new LinkedHashSet<>();
+            for (String t : e.getValue()) if (perm.aiPerm().contains(t)) ai.add(t);
+            if (!ai.isEmpty()) out.put(e.getKey(), Collections.unmodifiableSet(ai));
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    /** 사람의 AI 허용 action = 쓰는 역할 AI 효과의 합집합(빈 값 오브젝트 없음, 불변) — aiActionsOf 용. */
+    Map<String, Set<String>> aiActionsOfUser(String userId) {
+        Map<String, Set<String>> out = new LinkedHashMap<>();
+        for (String roleId : roleCombo(userId)) {
+            for (Map.Entry<String, Set<String>> e : aiEffectOfRole(roleId).entrySet()) {
+                if (e.getValue().isEmpty()) continue;
+                out.computeIfAbsent(e.getKey(), k -> new LinkedHashSet<>()).addAll(e.getValue());
+            }
+        }
+        out.replaceAll((k, v) -> Collections.unmodifiableSet(v));
         return Collections.unmodifiableMap(out);
     }
 

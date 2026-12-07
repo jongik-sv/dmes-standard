@@ -95,6 +95,11 @@ public class DefaultPermResolver implements PermResolver {
     }
 
     @Override
+    public Map<String, Set<String>> aiActionsOf(PermGraph graph, String userId) {
+        return evaluator(graph).aiActionsOfUser(userId);
+    }
+
+    @Override
     public Set<String> visibleObjects(PermGraph graph, String userId) {
         return evaluator(graph).visibleOfUser(userId);
     }

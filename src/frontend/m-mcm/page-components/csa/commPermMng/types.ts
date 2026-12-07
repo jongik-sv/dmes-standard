@@ -10,6 +10,7 @@
  *   - search       — params PermSearchParams → grids `perms`(PermRow) · data `TOTAL_CNT`
  *   - searchPermOne — params { roleId, objectId } → grids `others`(PermOtherRow) · `groups`(PermRoleGroupRow) · data `USER_CNT`
  *   - save         — grids `perms`(PermSaveRow, D36 목록 입력 = grids) → data `cnt_merge`·`cnt_delete`
+ *   AI 권한(AI_PERM, D48): 조회 줄·저장 줄 모두 BTN_PERM 옆 쉼표 글자. 조회 null = AI 못 누름. 저장은 그 줄 BTN ∪ POPUP 안만 보낸다.
  *   (action 이름 = 기존 BPMN 분기 search·save 그대로. 새 이름은 lov·searchPermOne 만 — perm-core 시드 등록 대상)
  *     실패 = UserException PERM_NOT_IN_OBJ(오브젝트 밖 값) · PERM_EMPTY_BTN(빈 BTN, D14)
  */
@@ -52,6 +53,8 @@ export interface PermRow extends Record<string, unknown> {
   /** 퍼미션 버튼(없는 줄 = 빈 값). 오브젝트 밖 값이 남아 있을 수 있다(D15 — 계산에서만 빠짐). */
   BTN_PERM?: string;
   POPUP_PERM?: string;
+  /** AI 권한(D48, 콤마). 없음·null = AI 가 아무 버튼도 못 누름. 그 줄 BTN ∪ POPUP 안의 값만 쓴다. */
+  AI_PERM?: string | null;
   /** 데이터 권한 — 조회·저장 통과만, 편집 UI 없음(D21). */
   DATA_PERM?: string;
   /** Y = 퍼미션 행 있음, N = showEmpty 로 낸 빈 줄. */
@@ -79,6 +82,8 @@ export interface PermSaveRow extends Record<string, unknown> {
   OBJECT_ID: string;
   BTN_PERM: string;
   POPUP_PERM: string;
+  /** AI 권한(D48) — MERGE 는 그 줄 BTN ∪ POPUP 안만. "" = 없음. */
+  AI_PERM: string;
   DATA_PERM: string;
   OP_TP: "MERGE" | "DEL";
 }

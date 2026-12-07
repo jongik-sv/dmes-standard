@@ -14,6 +14,7 @@ import java.util.Set;
  * <ul>
  *   <li>역할×오브젝트 효과 = (perm.BTN ∩ obj.BTN) ∪ (perm.POPUP ∩ obj.POPUP)</li>
  *   <li>SYSADMIN 역할 = 모든 사용 오브젝트 × (obj.BTN ∪ obj.POPUP). 퍼미션 행 없음(D13)</li>
+ *   <li>역할×오브젝트 AI 효과 = perm.AI ∩ 그 줄 효과(D48). SYSADMIN = 그 줄 효과 전부</li>
  *   <li>사용 안 함(USE_TP≠Y 이거나 유효 기간 밖)인 역할·그룹·오브젝트는 계산에서 뺀다</li>
  *   <li>런타임 키 = lower(SYSTEM_CODE ?: "mcm")/lower(OBJECT_ID)/action (D26)</li>
  * </ul>
@@ -27,6 +28,15 @@ public interface PermResolver {
 
     /** OBJECT_ID → 허용 action 집합. */
     Map<String, Set<String>> actionsOf(PermGraph g, String userId);
+
+    /**
+     * OBJECT_ID → AI 도우미가 누를 수 있는 action 집합(D48). 사람 = ∪ 역할 (역할 AI_PERM ∩ 그 줄 효과).
+     * {@link #actionsOf} 와 같은 역할·오브젝트 사용 규칙을 쓰고, 빈 값 오브젝트는 뺀다.
+     * 기본 구현 = AI 권한을 모르는 계산기 — 사람 권한과 같게 본다.
+     */
+    default Map<String, Set<String>> aiActionsOf(PermGraph g, String userId) {
+        return actionsOf(g, userId);
+    }
 
     /** 사용자×오브젝트 한 쌍의 허용·거부 설명. */
     Explain explain(PermGraph g, String userId, String objectId);

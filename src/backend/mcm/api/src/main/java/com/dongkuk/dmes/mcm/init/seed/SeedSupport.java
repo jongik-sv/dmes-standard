@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.init.seed;
 
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules;
 import com.dongkuk.dmes.mcm.entity.SecObjType;
 import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
@@ -408,7 +409,7 @@ public class SeedSupport {
         }
         @SuppressWarnings("unchecked")
         List<Object[]> rows = nq(
-                "SELECT BTN_PERM, POPUP_PERM FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = :r AND OBJECT_ID = :o")
+                "SELECT BTN_PERM, POPUP_PERM, AI_PERM FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = :r AND OBJECT_ID = :o")
                 .setParameter("r", roleId)
                 .setParameter("o", objectId)
                 .getResultList();
@@ -419,9 +420,11 @@ public class SeedSupport {
             }
             String popupLit = popup.isEmpty() ? "NULL"
                     : "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(popup)) + "'";
-            nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM" + AUDIT_COLS + ") " +
+            // AI 권한(D48) 처음 값 = BTN ∪ POPUP
+            String aiLit = "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(PermAiRules.allowed(btn, popup))) + "'";
+            nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, AI_PERM" + AUDIT_COLS + ") " +
                "VALUES ('" + escapeSql(roleId) + "', '" + escapeSql(objectId) + "', " +
-               "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(btn)) + "', " + popupLit + AUDIT_VALS + ")")
+               "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(btn)) + "', " + popupLit + ", " + aiLit + AUDIT_VALS + ")")
                     .executeUpdate();
             log.info("[DataInitializer] SEED INSERT: TB_MCM_SEC_ROLE_PERM composite PK={}/{}", roleId, objectId);
             return 1;
@@ -439,7 +442,14 @@ public class SeedSupport {
             return 0;
         }
         String popupLit = newPopup == null ? "NULL" : "'" + escapeSql(newPopup) + "'";
+        // AI(D48) — 옛 AI 는 두고 이번에 새로 켠 값만 더한다(관리자가 AI 에서 뺀 값을 되살리지 않는다)
+        String curAi = cur[2] == null ? null : cur[2].toString();
+        String newAi = PermAiRules.toDb(PermAiRules.follow(
+                com.dongkuk.dmes.mcm.security.perm.PermTokens.parse(curBtn), com.dongkuk.dmes.mcm.security.perm.PermTokens.parse(curPopup),
+                com.dongkuk.dmes.mcm.security.perm.PermTokens.parse(curAi), mergedBtn, mergedPopup));
+        String aiLit = newAi == null ? "NULL" : "'" + escapeSql(newAi) + "'";
         int n = nq("UPDATE MCMAPUSER.TB_MCM_SEC_ROLE_PERM SET BTN_PERM = '" + escapeSql(newBtn) + "', POPUP_PERM = " + popupLit +
+                   ", AI_PERM = " + aiLit +
                    ", U_USR_ID = 'admin', U_AT = SYSTIMESTAMP WHERE ROLE_ID = :r AND OBJECT_ID = :o")
                 .setParameter("r", roleId)
                 .setParameter("o", objectId)

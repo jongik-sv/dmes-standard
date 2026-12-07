@@ -151,7 +151,8 @@ describe("팀 표준 → 퍼미션 · 메뉴 · 버튼", () => {
     expect([...r.btn]).toEqual([["search", ["R1", "R2"]], ["save", ["R2"]], ["delete", []]]);
     expect(r.popup.get("itemPop")).toEqual(["R2"]);
     expect(teamPermOf(idx, ["R1", "R2"], perms, "OBJ_A", allowed, true).btn.get("search")).toEqual([]);
-    const d = setPerm(new Map(), "R1", "OBJ_A", ["search", "delete"], [], permBaseOf(perms.get("R1")?.get("OBJ_A")));
+    const base = permBaseOf(perms.get("R1")?.get("OBJ_A"));
+    const d = setPerm(new Map(), "R1", "OBJ_A", ["search", "delete"], [], base.ai, base);
     const view = overlayRolePerms(perms, [...d.values()]);
     expect(teamPermOf(idx, ["R1", "R2"], view, "OBJ_A", allowed, false).btn.get("delete")).toEqual(["R1"]);
   });

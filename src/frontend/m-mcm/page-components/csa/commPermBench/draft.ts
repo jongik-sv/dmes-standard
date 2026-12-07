@@ -4,6 +4,7 @@
  * 초안 = 현재(CUR) 값과 다른 것만 담은 변경 목록(PermChangeRow). 키 `TP|KEY1|KEY2` 마다 한 줄.
  *   - 체크를 현재 값으로 되돌리면 그 줄을 지운다(되돌리기 = 줄 지우기).
  *   - 퍼미션(ROLE_OBJ): 현재 행 없음 → ADD, 버튼이 비면 DEL(D14 마지막 칩 끄기 = 퍼미션 빼기), 값이 다르면 UPD.
+ *   - AI 권한(AI_PERM, D48): 버튼·팝업을 새로 켜면 AI 도 켜고, 끄면 AI 도 끈다. AI ⊆ 그 줄 BTN ∪ POPUP. AI 만 바꿔도 UPD.
  *   - 오브젝트 밖 값(D15, 서버 ⊆ 검사): 사용자가 고친 줄만 저장 값에서 뺀다. 고친 값이 현재 값과 같으면 줄을 지워
  *     오브젝트 밖 값이 말없이 빠지지 않게 한다.
  * 화면 값 = 서버 현재 값 + 초안(overlayBench·overlayRolePerm). 서버의 DRAFT source 는 저장한 초안만 안다.
@@ -325,6 +326,8 @@ export interface PermBase {
   allowedPopup: string[];
   /** 「조회만」 값(서버 OBJ_READ_PERM, D18). */
   readBtn: string[];
+  /** AI 권한(D48). 현재 행의 AI_PERM — null = 없음([]). */
+  ai: string[];
 }
 
 export function permBaseOf(row: RolePermRow | undefined): PermBase {
@@ -336,6 +339,7 @@ export function permBaseOf(row: RolePermRow | undefined): PermBase {
     allowedBtn,
     allowedPopup: parseTokens(row?.OBJ_POPUP_PERM),
     readBtn: parseTokens(row?.OBJ_READ_PERM).filter((x) => allowedBtn.includes(x)),
+    ai: hasPerm(row) ? parseTokens(row.AI_PERM) : [],
   };
 }
 
@@ -344,29 +348,81 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.l
 /** 허용 값 안만 남긴다(허용 값 순서). */
 const keepAllowed = (list: readonly string[], allowed: readonly string[]) => allowed.filter((x) => list.includes(x));
 
+/**
+ * 초안 줄의 AI 값. AI_PERM 이 없으면(옛 초안) 서버 처음 값 = BTN ∪ POPUP. DEL 은 [].
+ */
+export const aiOfChange = (c: PermChangeRow): string[] =>
+  c.OP === "DEL" ? [] : c.AI_PERM != null ? parseTokens(c.AI_PERM) : [...new Set([...parseTokens(c.BTN_PERM), ...parseTokens(c.POPUP_PERM)])];
+
+/** 현재 값의 AI(허용 값 안 BTN ∪ POPUP 안만, 그 순서). 같음 비교에 쓴다. */
+const baseAiOf = (b: PermBase): string[] => keepAllowed(b.ai, [...keepAllowed(b.btn, b.allowedBtn), ...keepAllowed(b.popup, b.allowedPopup)]);
+
+/** 지금 보이는 퍼미션 값(초안 줄이 있으면 그 줄, 없으면 현재 값). */
+function viewPermOf(d: DraftMap, k: string, base: PermBase): { btn: string[]; popup: string[]; ai: string[] } {
+  const c = d.get(k);
+  if (c) return c.OP === "DEL" ? { btn: [], popup: [], ai: [] } : { btn: parseTokens(c.BTN_PERM), popup: parseTokens(c.POPUP_PERM), ai: aiOfChange(c) };
+  return base.has ? { btn: base.btn, popup: base.popup, ai: base.ai } : { btn: [], popup: [], ai: [] };
+}
+
+/** 지금 보이는 AI 값(초안 얹음). 호출자가 AI 를 따로 고르지 않을 때 쓴다. */
+export const permAiOf = (d: DraftMap, roleId: string, objectId: string, base: PermBase): string[] =>
+  viewPermOf(d, changeKey("ROLE_OBJ", roleId, objectId), base).ai;
+
+/**
+ * 버튼·팝업 켜고 끄기를 AI 에 잇는다(D48 결정 ③).
+ * - 끈 값(prev 에 있고 지금 없음)은 AI 에서 뺀다 — AI ⊆ 지금 BTN ∪ POPUP.
+ * - 새로 켠 값은 AI 에 더한다. 단 현재 값(base)에 원래 있던 값을 다시 켜면 현재 AI 상태로 돌린다(껐다 켜기 = 되돌리기).
+ */
+function linkAi(ai: readonly string[], prev: { btn: readonly string[]; popup: readonly string[] }, btn: readonly string[], popup: readonly string[], base: PermBase): string[] {
+  const before = new Set([...prev.btn, ...prev.popup]);
+  const now = [...btn, ...popup];
+  const baseOn = new Set(base.has ? [...base.btn, ...base.popup] : []);
+  const out = new Set(ai.filter((x) => now.includes(x)));
+  for (const v of now) {
+    if (before.has(v)) continue;
+    if (!baseOn.has(v) || base.ai.includes(v)) out.add(v);
+    else out.delete(v);
+  }
+  return [...out];
+}
+
 /** 오브젝트 밖 값(현재 줄에 있지만 허용 값에 없는 값). */
 export const outsideOf = (b: PermBase): string[] => [...b.btn.filter((x) => !b.allowedBtn.includes(x)), ...b.popup.filter((x) => !b.allowedPopup.includes(x))];
 
 /**
  * 퍼미션 값을 바꾼다. btn·popup 에 오브젝트 밖 값이 있어도 저장 줄에서는 뺀다(D15).
  * - 버튼이 비면: 현재 행이 있으면 DEL, 없으면 줄 지움(D14)
- * - 허용 값 안의 값이 현재와 같으면 줄 지움(오브젝트 밖 값을 말없이 빼지 않는다)
+ * - 허용 값 안의 값(AI 포함)이 현재와 같으면 줄 지움(오브젝트 밖 값을 말없이 빼지 않는다)
  * - 그 밖: 현재 행이 있으면 UPD, 없으면 ADD
+ * ai = 바꾼 뒤 AI 값(보통 지금 보이는 AI). opts.link(기본 true) 면 지금 보이는 값(초안 줄 또는 현재 값)과 견줘
+ * 새로 켠 버튼·팝업은 AI 에 더하고 끈 것은 뺀다(linkAi). 다른 역할 값을 그대로 옮길 때만 link: false.
+ * AI 는 늘 그 줄 BTN ∪ POPUP 안만 남는다.
  */
-export function setPerm(d: DraftMap, roleId: string, objectId: string, btn: readonly string[], popup: readonly string[], base: PermBase): DraftMap {
+export function setPerm(
+  d: DraftMap,
+  roleId: string,
+  objectId: string,
+  btn: readonly string[],
+  popup: readonly string[],
+  ai: readonly string[],
+  base: PermBase,
+  opts: { link?: boolean } = {},
+): DraftMap {
   if (roleId === PERM_SYSADMIN_ROLE_ID) return d;
   const k = changeKey("ROLE_OBJ", roleId, objectId);
-  const row = permRowOf(roleId, objectId, btn, popup, base);
+  const a = opts.link === false ? ai : linkAi(ai, viewPermOf(d, k, base), btn, popup, base);
+  const row = permRowOf(roleId, objectId, btn, popup, a, base);
   return row ? withSet(d, k, row) : withDelete(d, k);
 }
 
-/** setPerm 의 줄 계산. null = 그 키의 줄을 지운다(현재 값과 같음·현재 행 없이 버튼이 빔). */
-function permRowOf(roleId: string, objectId: string, btn: readonly string[], popup: readonly string[], base: PermBase): PermChangeRow | null {
+/** setPerm 의 줄 계산. null = 그 키의 줄을 지운다(현재 값과 같음·현재 행 없이 버튼이 빔). AI 는 받은 값을 BTN ∪ POPUP 안으로 좁힌다. */
+function permRowOf(roleId: string, objectId: string, btn: readonly string[], popup: readonly string[], ai: readonly string[], base: PermBase): PermChangeRow | null {
   const b = keepAllowed(btn, base.allowedBtn);
   const p = b.length ? keepAllowed(popup, base.allowedPopup) : [];
   if (!b.length) return base.has ? { TP: "ROLE_OBJ", KEY1: roleId, KEY2: objectId, OP: "DEL", BTN_PERM: null, POPUP_PERM: null } : null;
-  if (base.has && sameSet(b, keepAllowed(base.btn, base.allowedBtn)) && sameSet(p, keepAllowed(base.popup, base.allowedPopup))) return null;
-  return { TP: "ROLE_OBJ", KEY1: roleId, KEY2: objectId, OP: base.has ? "UPD" : "ADD", BTN_PERM: b.join(","), POPUP_PERM: p.join(",") };
+  const a = keepAllowed(ai, [...b, ...p]);
+  if (base.has && sameSet(b, keepAllowed(base.btn, base.allowedBtn)) && sameSet(p, keepAllowed(base.popup, base.allowedPopup)) && sameSet(a, baseAiOf(base))) return null;
+  return { TP: "ROLE_OBJ", KEY1: roleId, KEY2: objectId, OP: base.has ? "UPD" : "ADD", BTN_PERM: b.join(","), POPUP_PERM: p.join(","), AI_PERM: a.join(",") };
 }
 
 /** 메뉴 체크로 등록할 때 처음 값 = search 가 있으면 search, 없으면 첫 버튼(시안 reg). 버튼이 없으면 빈 목록(등록할 수 없다). */
@@ -406,8 +462,9 @@ export function setRegister(
         skipped += 1;
         continue;
       }
-      row = permRowOf(roleId, oid, v, [], b);
-    } else row = permRowOf(roleId, oid, [], [], b);
+      // 새로 등록한 버튼 = AI 도 켬(D48 ③)
+      row = permRowOf(roleId, oid, v, [], v, b);
+    } else row = permRowOf(roleId, oid, [], [], [], b);
     const cur: DraftMap = next ?? d;
     if (!row) {
       if (cur.has(k)) own().delete(k);
@@ -426,7 +483,7 @@ export function setRegister(
  * - 소속 줄(USER_GRP·GRP_ROLE): 이제 현재 값과 같으면(ADD 인데 이미 있음·DEL 인데 이미 없음) 줄을 지운다.
  * - 퍼미션 줄(ROLE_OBJ): 현재 행 여부에 맞춰 ADD ↔ UPD 를 바꾸고, 현재 값과 같아졌거나 지울 행이 없으면(DEL) 줄을 지운다.
  *   그 역할 퍼미션을 아직 읽지 않았거나 그 오브젝트 줄이 없으면 그대로 둔다(모르는 채로 지우지 않는다 — 서버가 판정한다).
- *   저장 값(BTN_PERM·POPUP_PERM)은 고치지 않는다.
+ *   저장 값(BTN_PERM·POPUP_PERM·AI_PERM)은 고치지 않는다. 같음 비교에는 AI 도 넣는다(AI 만 바꾼 줄을 지우지 않게).
  * 바뀐 것이 없으면 같은 객체.
  */
 export function rebaseDraft(d: DraftMap, idx: BenchIndex, perms: ReadonlyMap<string, RolePermMap>): DraftMap {
@@ -467,7 +524,12 @@ export function rebaseDraft(d: DraftMap, idx: BenchIndex, perms: ReadonlyMap<str
       if (!b.has) own().delete(k);
       continue;
     }
-    if (b.has && sameSet(parseTokens(c.BTN_PERM), keepAllowed(b.btn, b.allowedBtn)) && sameSet(parseTokens(c.POPUP_PERM), keepAllowed(b.popup, b.allowedPopup))) {
+    if (
+      b.has &&
+      sameSet(parseTokens(c.BTN_PERM), keepAllowed(b.btn, b.allowedBtn)) &&
+      sameSet(parseTokens(c.POPUP_PERM), keepAllowed(b.popup, b.allowedPopup)) &&
+      sameSet(aiOfChange(c), baseAiOf(b))
+    ) {
       own().delete(k);
       continue;
     }
@@ -485,9 +547,14 @@ export function overlayRolePerm(map: RolePermMap, roleId: string, d: DraftMap | 
   for (const c of rows) {
     const row: RolePermRow = next.get(c.KEY2) ?? {
       ROLE_ID: roleId, OBJECT_ID: c.KEY2, OBJECT_NM: c.KEY2, MENU_PATH: "", OBJ_BTN_PERM: null, OBJ_POPUP_PERM: null, OBJ_READ_PERM: null,
-      BTN_PERM: null, POPUP_PERM: null, DATA_PERM: null,
+      BTN_PERM: null, POPUP_PERM: null, AI_PERM: null, DATA_PERM: null,
     };
-    next.set(c.KEY2, c.OP === "DEL" ? { ...row, BTN_PERM: null, POPUP_PERM: null } : { ...row, BTN_PERM: c.BTN_PERM ?? "", POPUP_PERM: c.POPUP_PERM ?? "" });
+    next.set(
+      c.KEY2,
+      c.OP === "DEL"
+        ? { ...row, BTN_PERM: null, POPUP_PERM: null, AI_PERM: null }
+        : { ...row, BTN_PERM: c.BTN_PERM ?? "", POPUP_PERM: c.POPUP_PERM ?? "", AI_PERM: aiOfChange(c).join(",") },
+    );
   }
   return next;
 }
@@ -513,7 +580,11 @@ export function permDiffKind(base: RolePermRow | undefined, view: RolePermRow | 
   if (!a && !b) return null;
   if (!a) return "add";
   if (!b) return "del";
-  return sameSet(parseTokens(base.BTN_PERM), parseTokens(view.BTN_PERM)) && sameSet(parseTokens(base.POPUP_PERM), parseTokens(view.POPUP_PERM)) ? null : "mod";
+  return sameSet(parseTokens(base.BTN_PERM), parseTokens(view.BTN_PERM)) &&
+    sameSet(parseTokens(base.POPUP_PERM), parseTokens(view.POPUP_PERM)) &&
+    sameSet(parseTokens(base.AI_PERM), parseTokens(view.AI_PERM))
+    ? null
+    : "mod";
 }
 
 /** 소속 체크 차이. */
@@ -566,10 +637,22 @@ export function changeText(c: PermChangeRow, n: ChangeNames, base?: PermBase): s
   if (c.OP === "DEL") return `${head} 등록 해제`;
   const after = [...parseTokens(c.BTN_PERM), ...parseTokens(c.POPUP_PERM)];
   const before = base ? [...base.btn, ...base.popup] : [];
-  const plus = after.filter((x) => !before.includes(x)).map((x) => `+${x}`);
-  const minus = before.filter((x) => !after.includes(x)).map((x) => `−${x}`);
-  const diff = [...plus, ...minus].join(" ");
-  return `${head} ${c.OP === "ADD" ? "등록" : "버튼"}${diff ? ` ${diff}` : ""}`;
+  const diffOf = (a: readonly string[], b: readonly string[]) =>
+    [...a.filter((x) => !b.includes(x)).map((x) => `+${x}`), ...b.filter((x) => !a.includes(x)).map((x) => `−${x}`)].join(" ");
+  const diff = diffOf(after, before);
+  // AI 권한(D48): 값을 실은 줄만 말한다. 등록은 켠 값과 다를 때만 AI 값을, 바꿈은 현재 AI 와의 차이를
+  let ai = "";
+  if (typeof c.AI_PERM === "string") {
+    const aiAfter = parseTokens(c.AI_PERM);
+    if (c.OP === "ADD") ai = sameSet(aiAfter, after) ? "" : `AI ${aiAfter.join(",") || "없음"}`;
+    else if (base) {
+      const d = diffOf(aiAfter, base.ai);
+      ai = d ? `AI ${d}` : "";
+    }
+  }
+  if (c.OP === "ADD") return `${head} 등록${diff ? ` ${diff}` : ""}${ai ? ` · ${ai}` : ""}`;
+  if (ai && !diff) return `${head} ${ai}`;
+  return `${head} 버튼${diff ? ` ${diff}` : ""}${ai ? ` · ${ai}` : ""}`;
 }
 
 // ── 영향(impact) ─────────────────────────────────────────────

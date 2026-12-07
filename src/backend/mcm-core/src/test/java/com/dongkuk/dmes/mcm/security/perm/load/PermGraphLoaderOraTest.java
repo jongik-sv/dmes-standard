@@ -100,8 +100,13 @@ class PermGraphLoaderOraTest {
     }
 
     private void perm(String role, String obj, String btn, String popup) {
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM) VALUES (?, ?, ?, ?, 'd1')",
-                role, obj, btn, popup);
+        perm(role, obj, btn, popup, null);
+    }
+
+    /** ai = AI_PERM(D48). null = DB NULL(AI 못 누름). */
+    private void perm(String role, String obj, String btn, String popup, String ai) {
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, AI_PERM, DATA_PERM) VALUES (?, ?, ?, ?, ?, 'd1')",
+                role, obj, btn, popup, ai);
     }
 
     private void oldPerm(String id, String common, String custom, String action, String popup) {
@@ -136,7 +141,7 @@ class PermGraphLoaderOraTest {
         group("G2", "N", "R3");
         user("u1", "G1");
         user("u2", "G2");
-        perm("R1", "objA", " search , save,", "openPop");
+        perm("R1", "objA", " search , save,", "openPop", " search ,openPop");
         perm("R2", "objB", "search", null);
         perm("R3", "objB", "search", null);
         perm("R4", "objA", "save", null);
@@ -164,6 +169,9 @@ class PermGraphLoaderOraTest {
         assertThat(p.btnPerm()).containsExactly("search", "save");
         assertThat(p.popupPerm()).containsExactly("openPop");
         assertThat(p.dataPerm()).isEqualTo("d1");
+        assertThat(p.aiPerm()).containsExactly("search", "openPop");
+        // AI_PERM NULL = 빈 목록(처음 값 btn ∪ popup 으로 채우지 않는다, D48)
+        assertThat(g.rolePerms().get("R2").get("objB").aiPerm()).isEmpty();
         ObjMeta a = g.objects().get("objA");
         assertThat(a.systemCode()).isEqualTo("mcm");
         assertThat(a.btnPerm()).containsExactly("search", "save");
@@ -178,6 +186,7 @@ class PermGraphLoaderOraTest {
 
         // resolver 와 이어 본다: R2 사용 안 함 → objB 빠짐
         assertThat(new DefaultPermResolver().actionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search", "save", "openPop")));
+        assertThat(new DefaultPermResolver().aiActionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search", "openPop")));
     }
 
     @Test

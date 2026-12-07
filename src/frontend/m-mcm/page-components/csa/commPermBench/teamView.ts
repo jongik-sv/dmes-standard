@@ -152,12 +152,13 @@ export function unionRolePerm(roleIds: readonly string[], perms: ReadonlyMap<str
       }
       if (!had || had.BTN_PERM === null) {
         // 빈 줄(퍼미션 없음)은 퍼미션 줄이 덮는다 — 오브젝트 칸은 먼저 나온 줄 그대로
-        out.set(row.OBJECT_ID, had ? { ...had, BTN_PERM: row.BTN_PERM, POPUP_PERM: row.POPUP_PERM } : row);
+        out.set(row.OBJECT_ID, had ? { ...had, BTN_PERM: row.BTN_PERM, POPUP_PERM: row.POPUP_PERM, AI_PERM: row.AI_PERM ?? null } : row);
         continue;
       }
       const btn = [...new Set([...parseTokens(had.BTN_PERM), ...parseTokens(row.BTN_PERM)])].join(",");
       const pop = [...new Set([...parseTokens(had.POPUP_PERM), ...parseTokens(row.POPUP_PERM)])].join(",");
-      out.set(row.OBJECT_ID, { ...had, BTN_PERM: btn, POPUP_PERM: pop || null });
+      const ai = [...new Set([...parseTokens(had.AI_PERM), ...parseTokens(row.AI_PERM)])].join(",");
+      out.set(row.OBJECT_ID, { ...had, BTN_PERM: btn, POPUP_PERM: pop || null, AI_PERM: ai || null });
     }
   }
   return out;

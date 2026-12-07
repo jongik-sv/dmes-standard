@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3653cdb2a1ab3d0a414bb70c55084616e51fa3cf986074d90b6d7907c8708fdf -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4a20a4ffabdc46481893b70a38e869061a583d3e0c5f3b43065b6746144c7c09 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -13,11 +13,11 @@
 - [OBJECT 관리 — 소스·서비스·권한](screen/mcm/commObjMng/it.gen.md)
 - [권한 작업대 처리 흐름·적용 검사](screen/mcm/commPermBench/it.md)
   초안 저장·적용 검사, 영향·비슷함 계산, 장애 대응을 설명합니다
-  찾는 말: 초안 적용 순서, 기준 지문, PERM_CONFLICT, PERM_NEED_CONFIRM, PERM_SIM_SAME, PERM_SIM_REASON, PERM_SPLIT_LOSS, PERM_BUSY, PERM_DRAFT_CORRUPT, PERM_FORBIDDEN, RoleSimilarity, PermApplyService, 만료 소속 정리
+  찾는 말: 초안 적용 순서, 기준 지문, PERM_CONFLICT, PERM_NEED_CONFIRM, PERM_SIM_SAME, PERM_SIM_REASON, PERM_SPLIT_LOSS, PERM_BUSY, PERM_DRAFT_CORRUPT, PERM_FORBIDDEN, RoleSimilarity, PermApplyService, 만료 소속 정리, AI_PERM, PermAiRules
 - [권한 작업대 — 소스·서비스·권한](screen/mcm/commPermBench/it.gen.md)
 - [PERMISSION 관리 처리 흐름·저장 규칙](screen/mcm/commPermMng/it.md)
   퍼미션 저장 검사, 허용 값 교집합, 거절 코드와 소스 위치를 설명합니다
-  찾는 말: 퍼미션 저장 규칙, TB_MCM_SEC_ROLE_PERM, PERM_EMPTY_BTN, PERM_NOT_IN_OBJ, PERM_BAD_ROW, PERM_SYSADMIN, PERM_TEAM_STD_SENSITIVE, SYSADMIN_ONLY, 조회만 값, OBJ_READ_PERM, RoleChangedEvent, notifyPermChanged
+  찾는 말: 퍼미션 저장 규칙, TB_MCM_SEC_ROLE_PERM, PERM_EMPTY_BTN, PERM_NOT_IN_OBJ, PERM_BAD_ROW, PERM_SYSADMIN, PERM_TEAM_STD_SENSITIVE, SYSADMIN_ONLY, 조회만 값, OBJ_READ_PERM, RoleChangedEvent, notifyPermChanged, AI_PERM, AI 권한, aiYn, canDoAiButton, 막힘 AI 권한, D48
 - [PERMISSION 관리 — 소스·서비스·권한](screen/mcm/commPermMng/it.gen.md)
 - [역할 그룹 관리 처리 흐름·저장 규칙](screen/mcm/commRoleGrpMng/it.md)
   역할 그룹 저장·삭제 규칙, 역할 추가·제외, 장애 대응을 설명합니다

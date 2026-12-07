@@ -3,7 +3,7 @@
  *
  * 정본: docs/perm-bench/decompose.md §0.3 「작업대 API」 — 칸 이름을 그대로(UPPER_SNAKE) 쓴다.
  * 결정 D36(win30): 목록 입력은 OASIS params 배열이 아니라 grids 로 보낸다.
- *   → saveDraft 요청 = `grids.changes.rows`(칸 TP·KEY1·KEY2·OP·BTN_PERM·POPUP_PERM), 응답 = `grids.draft`.
+ *   → saveDraft 요청 = `grids.changes.rows`(칸 TP·KEY1·KEY2·OP·BTN_PERM·POPUP_PERM·AI_PERM), 응답 = `grids.draft`.
  *
  * 호출 = POST /api/mcm/oasis/commPermBench/{action}. 시험은 bench.fixture.ts 의 가짜 API 가 같은 모양으로 답한다.
  */
@@ -291,6 +291,8 @@ export interface RolePermRow {
   OBJ_READ_PERM: string | null;
   BTN_PERM: string | null;
   POPUP_PERM: string | null;
+  /** AI 권한(D48, 쉼표). null·없음 = AI 가 아무 버튼도 못 누름. 그 줄 BTN ∪ POPUP 안의 값만 쓴다. */
+  AI_PERM?: string | null;
   DATA_PERM: string | null;
   /** 그 오브젝트를 건 메뉴 줄 수(모든 셋 합, 메뉴에 없으면 0). 2 이상이면 화면이 「외 N곳」을 붙인다(m23 D10). 옛 서버는 칸이 없다. */
   MENU_CNT?: number | null;
@@ -328,6 +330,8 @@ export interface PermChangeAttrs {
   retireTp?: RetireTp;
   /** 대신 들어가는 역할(쉼표 ID 목록). */
   intoRoleIds?: string;
+  /** ROLE_OBJ ADD·UPD 의 AI 권한(D48, 쉼표). 키 없음 = 처음 값(BTN ∪ POPUP), "" = 없음. */
+  aiPerm?: string;
 }
 
 export type PermChangeOp = "ADD" | "DEL" | "UPD";
@@ -341,6 +345,11 @@ export interface PermChangeRow {
   /** ROLE_OBJ 의 ADD·UPD 만 값. 그 밖은 null. */
   BTN_PERM: string | null;
   POPUP_PERM: string | null;
+  /**
+   * ROLE_OBJ ADD·UPD 의 AI 권한(D48, 쉼표 — 서버 attrs aiPerm). "" = AI 못 누름. 화면이 만드는 ADD·UPD 줄은 늘 글자를 싣는다.
+   * 없음(옛 초안) = 서버 처음 값(BTN ∪ POPUP). DEL 은 싣지 않는다.
+   */
+  AI_PERM?: string | null;
   // 2단계 평평한 칸 — grid 행 안 객체 값은 OASIS 를 통과한다고 확인되지 않아 attrs 대신 칸으로 보낸다(서버 parse 가 값 있는 칸만 attrs 로 모음).
   ROLE_NM?: string | null;
   ROLE_DESC?: string | null;
@@ -382,6 +391,7 @@ export const ATTR_FIELDS: ReadonlyArray<readonly [keyof PermChangeRow, keyof Per
   ["ROLE_GROUP_NM", "roleGroupNm"], ["ROLE_GROUP_DESC", "roleGroupDesc"],
   ["START_DATE", "startDate"], ["END_DATE", "endDate"], ["PERIOD_RSN", "periodRsn"],
   ["RETIRE_TP", "retireTp"], ["INTO_ROLE_IDS", "intoRoleIds"],
+  ["AI_PERM", "aiPerm"],
 ];
 
 /** 요청 행 → attrs. 값이 있는 칸만(빈 글 ""도 값 — END_DATE "" = 상시), null·undefined 는 뺀다. */
@@ -491,6 +501,8 @@ export interface MergeOnlyRow {
   FOLDER_PATH: string | null;
   BTN_PERM: string | null;
   POPUP_PERM: string | null;
+  /** 없앨 역할(B)의 AI 권한(D48). 옛 서버는 칸이 없다 — 그때는 B 의 BTN ∪ POPUP 으로 본다. */
+  AI_PERM?: string | null;
   REGISTER_YN: YN;
   ADD_GAIN_USER_CNT: number;
   DROP_LOSE_USER_CNT: number;
@@ -533,6 +545,8 @@ export interface SplitPartPermRow {
   OBJECT_NM: string | null;
   BTN_PERM: string | null;
   POPUP_PERM: string | null;
+  /** 나눌 역할의 AI 권한(D48). 없으면 초안 줄에 싣지 않는다(서버 처음 값 = BTN ∪ POPUP). */
+  AI_PERM?: string | null;
 }
 
 export interface SplitPlanResult {

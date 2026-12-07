@@ -17,6 +17,7 @@ import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRoleMapRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.query.CommRoleMngQuery;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
@@ -347,7 +348,7 @@ public class CommRoleMngService {
      * action {@code searchCmRoleMap} 진입점. params {@code roleId}(옛 키 {@code ROLE_ID} 도 받는다).
      *
      * <p>응답: grids {@code perms} — ROLE_ID · OBJECT_ID · OBJECT_NM · MENU_FOLDER_ID · MENU_PATH · MENU_NM · MENU_CNT(메뉴 수, 「외 N곳」) ·
-     * OBJ_BTN_PERM · OBJ_POPUP_PERM · OBJ_READ_PERM · BTN_PERM · POPUP_PERM · DATA_PERM.
+     * OBJ_BTN_PERM · OBJ_POPUP_PERM · OBJ_READ_PERM · BTN_PERM · POPUP_PERM · AI_PERM(D48) · DATA_PERM.
      * MENU_* = 오브젝트의 대표 메뉴({@link CommPermQueryRepository#objMenus()}). 정렬 = 메뉴 트리 순서(메뉴 없는 것 끝) → OBJECT_ID.
      * 옛 {@code ds_roleMap} 은 더 내지 않는다. SYSADMIN 은 퍼미션 행이 없어 빈 목록이다(D13).
      */
@@ -364,7 +365,7 @@ public class CommRoleMngService {
 
     /**
      * action {@code saveCmRoleMap} 진입점. params {@code roleId} + grids {@code perms}
-     * (ROLE_ID · OBJECT_ID · BTN_PERM · POPUP_PERM · DATA_PERM · OP_TP MERGE|DEL, D36).
+     * (ROLE_ID · OBJECT_ID · BTN_PERM · POPUP_PERM · DATA_PERM · OP_TP MERGE|DEL, D36. AI_PERM 은 선택).
      *
      * <p>모든 줄을 먼저 검사하고, 하나라도 틀리면 아무것도 쓰지 않고 {@link BusinessException} 을 던진다.
      * BusinessException 은 메시지만 받으므로 메시지가 오류 코드로 시작한다.
@@ -377,6 +378,8 @@ public class CommRoleMngService {
      *   <li>BTN ⊄ 오브젝트 BTN 허용 값 · POPUP ⊄ 오브젝트 POPUP 허용 값 → {@code PERM_NOT_IN_OBJ}(D15)</li>
      *   <li>값 1000자 초과 → {@code PERM_TOO_LONG}</li>
      * </ul>
+     * AI 권한(D48): 줄에 AI_PERM 이 있으면 그 값(그 줄 BTN ∪ POPUP 밖 값은 버림, 빈 글 = 없음). 없으면(이 화면은 AI 칸을 보내지 않는다)
+     * 새 줄 = BTN ∪ POPUP, 있던 줄 = 옛 AI 중 남은 값 + 새로 켠 값({@link PermAiRules#follow}) — 작업대에서 좁힌 AI 를 되살리지 않는다.
      * ROLE_ID·OBJECT_ID 는 앞뒤 공백을 지운다. MERGE = PK(ROLE_ID, OBJECT_ID) upsert, DEL = 있으면 지움. 옛 {@code TB_MCM_SEC_ROLE_MAPPING} 에는 쓰지 않는다(D10).
      *
      * <p>비슷함 검사(5단계 S1, 계약 §3.3): 줄 검사 뒤 쓰기 전에 저장 뒤 퍼미션(DB + 이번 MERGE · DEL)을
@@ -416,6 +419,7 @@ public class CommRoleMngService {
 
         // 1) 검사 — 쓰기 전에 모든 줄을 본다. 값 null = DEL, 아니면 MERGE 할 줄. 같은 PK 두 줄 = PERM_BAD_ROW
         Map<SecRolePermId, SecRolePerm> ops = new LinkedHashMap<>();
+        Set<SecRolePermId> aiSent = new HashSet<>(); // AI_PERM 을 보낸 줄(나머지는 있던 줄이면 옛 AI 를 따라간다)
         Map<String, SecObj> objCache = new HashMap<>();
         if (perms != null) {
             for (Map<String, Object> row : perms) {
@@ -457,8 +461,12 @@ public class CommRoleMngService {
                     String btnStr = checkLength(key, "BTN_PERM", PermTokens.join(btn));
                     String popupStr = checkLength(key, "POPUP_PERM", PermTokens.join(popup));
                     String dataStr = checkLength(key, "DATA_PERM", PermTokens.join(data));
+                    Object aiRaw = row.get("AI_PERM");
+                    if (aiRaw != null) aiSent.add(pk);
+                    String aiStr = PermAiRules.toDb(PermAiRules.resolve(aiRaw == null ? null : strOf(aiRaw).trim(), btn, popup));
+                    if (aiStr != null) checkLength(key, "AI_PERM", aiStr);
                     ops.put(pk, new SecRolePerm(roleId, objectId, btnStr,
-                            popupStr.isEmpty() ? null : popupStr, dataStr.isEmpty() ? null : dataStr));
+                            popupStr.isEmpty() ? null : popupStr, aiStr, dataStr.isEmpty() ? null : dataStr));
                 } else {
                     throw new BusinessException(ErrorCode.BUSINESS_ERROR, "PERM_BAD_ROW: " + key + " OP_TP=" + opTp + " (MERGE|DEL)");
                 }
@@ -496,8 +504,7 @@ public class CommRoleMngService {
                     secRolePermRepository.deleteById(e.getKey());
                     cntDelete++;
                     changed = true;
-                    his.add(hisRow(roleId, e.getKey().getObjectId(), PermChange.DEL,
-                            PermApplyService.permVal(gone.getBtnPerm(), gone.getPopupPerm()), null));
+                    his.add(hisRow(roleId, e.getKey().getObjectId(), PermChange.DEL, permVal(gone), null));
                 }
                 continue;
             }
@@ -505,19 +512,23 @@ public class CommRoleMngService {
             if (entity == null) {
                 secRolePermRepository.save(m);
                 changed = true;
-                his.add(hisRow(roleId, m.getObjectId(), PermChange.ADD, null,
-                        PermApplyService.permVal(m.getBtnPerm(), m.getPopupPerm())));
+                his.add(hisRow(roleId, m.getObjectId(), PermChange.ADD, null, permVal(m)));
             } else {
+                if (!aiSent.contains(e.getKey())) {
+                    m.setAiPerm(PermAiRules.toDb(PermAiRules.follow(PermTokens.parse(entity.getBtnPerm()),
+                            PermTokens.parse(entity.getPopupPerm()), PermTokens.parse(entity.getAiPerm()),
+                            PermTokens.parse(m.getBtnPerm()), PermTokens.parse(m.getPopupPerm()))));
+                }
                 if (!Objects.equals(entity.getBtnPerm(), m.getBtnPerm())
                     || !Objects.equals(entity.getPopupPerm(), m.getPopupPerm())
+                    || !Objects.equals(entity.getAiPerm(), m.getAiPerm())
                     || !Objects.equals(entity.getDataPerm(), m.getDataPerm())) {
                     changed = true;
-                    his.add(hisRow(roleId, m.getObjectId(), PermChange.UPD,
-                            PermApplyService.permVal(entity.getBtnPerm(), entity.getPopupPerm()),
-                            PermApplyService.permVal(m.getBtnPerm(), m.getPopupPerm())));
+                    his.add(hisRow(roleId, m.getObjectId(), PermChange.UPD, permVal(entity), permVal(m)));
                 }
                 entity.setBtnPerm(m.getBtnPerm());
                 entity.setPopupPerm(m.getPopupPerm());
+                entity.setAiPerm(m.getAiPerm());
                 entity.setDataPerm(m.getDataPerm());
                 secRolePermRepository.save(entity);
             }
@@ -571,9 +582,15 @@ public class CommRoleMngService {
         return RoleSimilarity.checkPerms(g, roleId, after);
     }
 
+    /** DB 행 → RolePerm. AI_PERM NULL = 빈 목록(AI 못 누름, D48). */
     private static RolePerm rolePerm(SecRolePerm p) {
         return new RolePerm(p.getRoleId(), p.getObjectId(), PermTokens.parse(p.getBtnPerm()),
-                PermTokens.parse(p.getPopupPerm()), p.getDataPerm());
+                PermTokens.parse(p.getPopupPerm()), PermTokens.parse(p.getAiPerm()), p.getDataPerm());
+    }
+
+    /** ROLE_OBJ 이력 값({@link PermApplyService#permVal}, AI 포함). */
+    private static String permVal(SecRolePerm p) {
+        return PermApplyService.permVal(p.getBtnPerm(), p.getPopupPerm(), p.getAiPerm());
     }
 
     /** 판정 상대 역할 — SUBSET = 이 권한을 모두 가진 역할, PLUS = 기존 역할, 그 밖 = best. */
@@ -824,6 +841,7 @@ public class CommRoleMngService {
             m.put("OBJ_READ_PERM", readPreset(objBtn));
             m.put("BTN_PERM", norm(strOf(r.get("BTN_PERM"))));
             m.put("POPUP_PERM", norm(strOf(r.get("POPUP_PERM"))));
+            m.put("AI_PERM", norm(strOf(r.get("AI_PERM"))));
             m.put("DATA_PERM", norm(strOf(r.get("DATA_PERM"))));
             out.add(m);
         }

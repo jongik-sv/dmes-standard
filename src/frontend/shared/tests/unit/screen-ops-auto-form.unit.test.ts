@@ -18,7 +18,7 @@ const handOf = (tab: string, title?: string) =>
   [...(screenOpsStore.get(tab)?.grids.values() ?? [])].find((g) => g.form && (title === undefined || g.title() === title))?.form?.handTouched?.();
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
-vi.mock("../../src/portal-shell/use-user-button-rbac", () => ({ useUserButtonRbac: () => ({}), canDoButton: () => true }));
+vi.mock("../../src/portal-shell/use-user-button-rbac", () => ({ useUserButtonRbac: () => ({}), canDoButton: () => true, canDoAiButton: () => true }));
 
 type F = { code: string; name: string; dim: string; base: string; use: boolean; kind: string; day: string; tags: string[]; memo: string; pw: string };
 const A: F = { code: "A", name: "가", dim: "", base: "", use: true, kind: "1", day: "", tags: [], memo: "", pw: "비밀" };

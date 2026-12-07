@@ -55,4 +55,17 @@ class PermScopeRowRepositoryTest {
         assertThat(PermScopeRowRepository.roleLine("OBJ", "find", "pop1", "d"))
                 .isEqualTo("OBJ\u001Ffind\u001Fpop1\u001Fd");
     }
+
+    @Test
+    @DisplayName("roleLine + AI(D48): 처음 값(BTN,POPUP)이면 옛 줄 그대로, 다르면(빈 값 포함) 끝에 US AI")
+    void roleLineWithAi() {
+        assertThat(PermScopeRowRepository.roleLine("OBJ", "find", "pop1", "d", "find,pop1"))
+                .isEqualTo(PermScopeRowRepository.roleLine("OBJ", "find", "pop1", "d"));
+        assertThat(PermScopeRowRepository.roleLine("OBJ", "find,save", "", "", "find,save"))
+                .isEqualTo("OBJ\u001Ffind,save\u001F\u001F");
+        assertThat(PermScopeRowRepository.roleLine("OBJ", "find,save", "", "", "find"))
+                .isEqualTo("OBJ\u001Ffind,save\u001F\u001F\u001Ffind");
+        assertThat(PermScopeRowRepository.roleLine("OBJ", "find", "", "", ""))
+                .isEqualTo("OBJ\u001Ffind\u001F\u001F\u001F");
+    }
 }

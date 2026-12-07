@@ -77,6 +77,14 @@ final class GraphFixture {
         return this;
     }
 
+    /** AI 권한까지 주는 퍼미션 행. ai null = 처음 값(btn ∪ popup), "" = 없음(DB NULL 과 같음). */
+    GraphFixture perm(String roleId, String objectId, String btn, String popup, String ai) {
+        rolePerms.computeIfAbsent(roleId, k -> new LinkedHashMap<>())
+                .put(objectId, new RolePerm(roleId, objectId, PermTokens.parse(btn), PermTokens.parse(popup),
+                        ai == null ? null : PermTokens.parse(ai), null));
+        return this;
+    }
+
     PermGraph build() {
         return new PermGraph(userGroups, groupRoles, roles, groups, objects, rolePerms, menus);
     }

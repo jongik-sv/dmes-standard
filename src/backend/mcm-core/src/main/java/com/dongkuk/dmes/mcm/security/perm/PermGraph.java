@@ -193,8 +193,10 @@ public record PermGraph(
                         } else if (add || PermChange.UPD.equals(c.op())) {
                             Map<String, RolePerm> m = rp.computeIfAbsent(c.key1(), k -> new LinkedHashMap<>());
                             RolePerm old = m.get(c.key2());
+                            String ai = c.attr(PermChange.ATTR_AI_PERM);
                             m.put(c.key2(), new RolePerm(c.key1(), c.key2(),
                                     PermTokens.parse(c.btnPerm()), PermTokens.parse(c.popupPerm()),
+                                    ai == null ? null : PermTokens.parse(ai),
                                     old == null ? null : old.dataPerm()));
                         }
                     }

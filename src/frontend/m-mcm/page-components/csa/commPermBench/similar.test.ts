@@ -91,8 +91,8 @@ describe("similar", () => {
   });
 
   it("권장안은 그 역할의 초안 퍼미션 줄을 되돌려 similar 대상(ROLE_OBJ KEY1)에서 빠진다", () => {
-    const base = { has: false, btn: [], popup: [], allowedBtn: ["search"], allowedPopup: [], readBtn: [] };
-    const edited = setPerm(setPerm(EMPTY_DRAFT, "R_NEW", "O1", ["search"], [], base), "R_OTHER", "O1", ["search"], [], base);
+    const base = { has: false, btn: [], popup: [], allowedBtn: ["search"], allowedPopup: [], readBtn: [], ai: [] };
+    const edited = setPerm(setPerm(EMPTY_DRAFT, "R_NEW", "O1", ["search"], [], [], base), "R_OTHER", "O1", ["search"], [], [], base);
     const d = applyRecommend(edited, cur, row({}));
     expect(draftRoleIds(d)).toEqual(["R_OTHER"]);
   });

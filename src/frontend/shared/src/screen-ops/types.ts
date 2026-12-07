@@ -173,6 +173,9 @@ export interface ScreenSearchMenu {
   run(command: string): ScreenArrangeResult;
 }
 
+/** 단추가 막힌 까닭 — 「권한」 = 사용자 권한 없음, 「AI 권한」 = 도우미가 누를 권한 없음(사람은 누를 수 있다). */
+export type ScreenDisabledBy = "권한" | "AI 권한";
+
 /** 화면의 단추 — 화면 머리·목록 머리 단추와 공통 Button. 숨은 단추와 aiPress 「never」 단추는 오르지 않는다. */
 export interface ScreenAction {
   /** 탭 안에서 겹치지 않는 이름. 단추가 그려져 있는 동안 바뀌지 않는다. */
@@ -199,9 +202,14 @@ export interface ScreenAction {
   target?: "selected";
   /** target 이 selected 일 때 — 단추가 지금 일할 행의 키(rows() 의 __key). 고른 행이 없거나 목록 데이터에 없으면 null. */
   selectedRow?(): string | null;
+  /** 도우미가 누를 수 없다. 사람은 누를 수 있어도 AI 권한이 없으면 참이다(disabledBy 「AI 권한」). */
   disabled: boolean;
-  /** 막힌 까닭 — 「권한」 이면 사용자에게 그 일의 권한이 없어 막혔다(값을 넣어도 풀리지 않는다). 없으면 화면이 막았거나 까닭을 모른다. */
-  disabledBy?: "권한";
+  /**
+   * 막힌 까닭 — 「권한」 이면 사용자에게 그 일의 권한이 없어 막혔다(값을 넣어도 풀리지 않는다).
+   * 「AI 권한」 이면 사람은 누를 수 있지만 도우미에게 누를 권한이 없다(D48, 역할 퍼미션 AI_PERM). 사람 권한 막힘이 먼저다.
+   * 없으면 화면이 막았거나 까닭을 모른다.
+   */
+  disabledBy?: ScreenDisabledBy;
   el(): HTMLElement | null;
   /** 사람이 누른 것과 같다. 화면 처리 함수가 Promise 를 주면 그대로 준다. 누를 수 없으면(사라짐·숨음·막힘) 던진다. */
   run(): unknown;
@@ -343,8 +351,8 @@ export interface ScreenButtonDescription {
   place: string;
   kind: "direct" | "confirm";
   disabled: boolean;
-  /** 막힌 까닭 — 「권한」 이면 권한이 없어 막혔다. 없으면 화면이 막았거나 까닭을 모른다. */
-  disabledBy?: "권한";
+  /** 막힌 까닭 — 「권한」 이면 권한이 없어 막혔다. 「AI 권한」 이면 사람만 누를 수 있다(도우미는 누르지 않는다). 없으면 화면이 막았거나 까닭을 모른다. */
+  disabledBy?: ScreenDisabledBy;
   row?: string;
   /** 「고른 행에 일함」 이면 체크한 행이 아니라 openRow 로 고른 행에 일하는 단추다(GridPanel [행삭제]·[행복사], 13i). */
   acts?: "고른 행에 일함";

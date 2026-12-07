@@ -5,6 +5,8 @@
  * 2단계부터 칩을 켜고 끄면 초안에 담긴다(ToggleChipGroup, baseValue = 현재 값 → 추가·제거 모양).
  *   - 마지막 버튼 칩을 끄면 퍼미션 줄을 뺀다(D14). 팝업 칩은 버튼이 하나라도 있어야 고른다.
  *   - 「모두 · 조회만 · 없음 · 현재 값으로」 일괄 단추(조회만 = 서버 OBJ_READ_PERM, D18).
+ *   - AI 권한(AI_PERM, D48): 이 줄에서 켠 버튼·팝업 안에서만 고른다(꺼진 값 칩은 누를 수 없음). 버튼·팝업을 켜고 끄면
+ *     AI 도 같이 켜고 꺼진다(draft.setPerm). SYSADMIN = AI 도 전부(고칠 수 없음).
  *   - 오브젝트 밖 값(D15): 고친 줄은 저장 때 빠진다 — 그 줄에 한 줄로 알린다.
  *   - 「이 화면을 가진 역할」(role-dedup F4, D13): 받지 않은 역할까지 — ObjRolesPanel(SimApiContext 있을 때만).
  *   - 메뉴 위치(m23 D10): 대표 경로 MENU_PATH 뒤에 「 외 N곳」(MENU_CNT 2 이상). 줄의 ROLE_ID 별 값만 보므로 한 응답에 역할 여러 개의 줄이 와도 같다.
@@ -53,8 +55,8 @@ export interface PermColProps {
   basePerms: ReadonlyMap<string, RolePermMap>;
   canEdit: boolean;
   onGoRole: (roleId: string, groupId: string) => void;
-  /** 퍼미션 버튼·팝업 칩(초안). 버튼이 비면 등록 해제. */
-  onSetPerm: (btn: readonly string[], popup: readonly string[]) => void;
+  /** 퍼미션 버튼·팝업·AI 칩(초안). 버튼이 비면 등록 해제. ai 를 안 주면 지금 보이는 AI 값(켬·끔 연동은 draft.setPerm). */
+  onSetPerm: (btn: readonly string[], popup: readonly string[], ai?: readonly string[]) => void;
   /** 현재 값으로. */
   onResetPerm: () => void;
   /** 팀 모드: 「이 팀 표준만 받은 사람」 — 받은 역할 = 팀 표준 역할(볼 쪽 값). 사람 대신 이것을 본다. */
@@ -78,6 +80,7 @@ function heldRoles(p: Pick<PermColProps, "userId" | "team">, bench: BenchIndex):
 const noop = () => undefined;
 const OPEN_TAG: Record<ChangeKind, string> = { add: "새로 엶", del: "닫음", mod: "버튼 바뀜" };
 const DIFF_TITLES = { added: "초안에서 켬", removed: "초안에서 끔" };
+const AI_OFF_TITLE = "버튼 권한이 꺼져 있음";
 
 export const PermCol = memo(function PermCol(p: PermColProps) {
   const { bench } = useBench();
@@ -100,6 +103,13 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
   const rawPop = locked ? allowed?.popup ?? [] : hasRow ? parseTokens(row.POPUP_PERM) : [];
   const baseBtn = hasPerm(baseRow) ? parseTokens(baseRow.BTN_PERM) : [];
   const basePop = hasPerm(baseRow) ? parseTokens(baseRow.POPUP_PERM) : [];
+  // AI 권한(D48): 옵션 = 오브젝트 버튼 + 팝업, 이 줄에서 꺼진 값은 누를 수 없다. SYSADMIN = 전부
+  const rawAi = locked ? [...rawBtn, ...rawPop] : hasRow ? parseTokens(row.AI_PERM) : [];
+  const baseAi = hasPerm(baseRow) ? parseTokens(baseRow.AI_PERM) : [];
+  const aiOptions: ToggleChipOption[] = [
+    ...(allowed?.btn ?? []).map((v) => ({ value: v, title: btnLabel(v), on: rawBtn.includes(v) })),
+    ...(allowed?.popup ?? []).map((v) => ({ value: v, title: popLabel(v), on: rawPop.includes(v) })),
+  ].map(({ on, ...o }) => (on || locked ? o : { ...o, disabled: true, title: `${o.title} · ${AI_OFF_TITLE}` }));
   // 오브젝트 밖 값: 고치지 않은 줄은 그대로 남아 있다(계산에서 빠짐). 고친 줄은 저장 때 빠진다(draft.setPerm)
   const orphan = orphanTokens(row, allowed);
   const baseOrphan = orphanTokens(baseRow, allowed);
@@ -152,7 +162,7 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
               value={rawBtn}
               baseValue={p.canEdit && !locked ? baseBtn : undefined}
               diffTitles={DIFF_TITLES}
-              onChange={editable ? (v) => p.onSetPerm(v, rawPop) : noop}
+              onChange={editable ? (v) => p.onSetPerm(v, rawPop, rawAi) : noop}
               readOnly={!editable}
             />
           ) : (
@@ -173,11 +183,27 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
               value={rawPop}
               baseValue={p.canEdit && !locked ? basePop : undefined}
               diffTitles={DIFF_TITLES}
-              onChange={editable ? (v) => p.onSetPerm(rawBtn, v) : noop}
+              onChange={editable ? (v) => p.onSetPerm(rawBtn, v, rawAi) : noop}
               readOnly={!editable}
             />
           ) : (
             <span className="pb-small pb-faint">오브젝트에 팝업 권한이 없습니다</span>
+          )}
+          <h5 className="pb-psub">
+            AI 권한 <span className="pb-small pb-muted">AI_PERM · 켠 버튼·팝업 안에서</span>
+          </h5>
+          {allowed && aiOptions.length ? (
+            <ToggleChipGroup
+              aria-label="AI 권한"
+              options={aiOptions}
+              value={rawAi}
+              baseValue={p.canEdit && !locked ? baseAi : undefined}
+              diffTitles={DIFF_TITLES}
+              onChange={editable ? (v) => p.onSetPerm(rawBtn, rawPop, v) : noop}
+              readOnly={!editable}
+            />
+          ) : (
+            <span className="pb-small pb-faint">{allowed ? "오브젝트에 버튼 권한이 없습니다" : "오브젝트 버튼을 읽는 중입니다."}</span>
           )}
           {dropped.length > 0 ? (
             <div className="pb-small pb-warn" role="note">
@@ -198,34 +224,37 @@ export const PermCol = memo(function PermCol(p: PermColProps) {
           )}
           <div className="pb-small pb-muted">
             {locked
-              ? "시스템 관리자는 퍼미션 행 없이 오브젝트의 모든 버튼·팝업을 씁니다. 바꿀 수 없습니다."
+              ? "시스템 관리자는 퍼미션 행 없이 오브젝트의 모든 버튼·팝업을 씁니다. AI 도 모두 누릅니다. 바꿀 수 없습니다."
               : hasRow
-                ? `버튼 = "${row.BTN_PERM ?? ""}" · 팝업 = "${row.POPUP_PERM ?? ""}"`
+                ? `버튼 = "${row.BTN_PERM ?? ""}" · 팝업 = "${row.POPUP_PERM ?? ""}" · AI = "${row.AI_PERM ?? ""}"`
                 : editable
                   ? "퍼미션 행 없음 — 버튼 칩을 하나 켜면 등록됩니다."
                   : "퍼미션 행 없음 — 이 역할로는 이 화면이 메뉴에 나오지 않습니다."}
             {chg && (
               <>
                 <br />
-                현재 값: {hasPerm(baseRow) ? `"${baseRow.BTN_PERM ?? ""}"${baseRow.POPUP_PERM ? ` · 팝업 "${baseRow.POPUP_PERM}"` : ""}` : "행 없음"}
+                현재 값:{" "}
+                {hasPerm(baseRow)
+                  ? `"${baseRow.BTN_PERM ?? ""}"${baseRow.POPUP_PERM ? ` · 팝업 "${baseRow.POPUP_PERM}"` : ""} · AI "${baseRow.AI_PERM ?? ""}"`
+                  : "행 없음"}
               </>
             )}
           </div>
           <div className="pb-ripple">↔ 이 역할을 받은 사람 {fmtNum(role?.USER_CNT ?? 0)}명에게 함께 적용됩니다.</div>
           {p.canEdit && !locked && (
             <div className="pb-toolbar" role="group" aria-label="퍼미션 한꺼번에 고르기">
-              <Button size="mini" disabled={!editable || !allowed?.btn.length} onClick={() => p.onSetPerm(allowed?.btn ?? [], rawPop)}>
+              <Button size="mini" disabled={!editable || !allowed?.btn.length} onClick={() => p.onSetPerm(allowed?.btn ?? [], rawPop, rawAi)}>
                 모두
               </Button>
               <Button
                 size="mini"
                 disabled={!editable || !readBtn.length}
                 title={readBtn.length ? `조회만: ${readBtn.join(", ")}` : "이 오브젝트에는 조회 버튼이 없습니다"}
-                onClick={() => p.onSetPerm(readBtn, rawPop)}
+                onClick={() => p.onSetPerm(readBtn, rawPop, rawAi)}
               >
                 조회만
               </Button>
-              <Button size="mini" disabled={!editable || !hasRow} title="퍼미션 줄을 뺍니다(등록 해제)" onClick={() => p.onSetPerm([], [])}>
+              <Button size="mini" disabled={!editable || !hasRow} title="퍼미션 줄을 뺍니다(등록 해제)" onClick={() => p.onSetPerm([], [], [])}>
                 없음
               </Button>
               {chg && (

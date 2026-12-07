@@ -440,4 +440,84 @@ class DefaultPermResolverTest {
             assertThat(resolver.explain(g, "u1", "objA").visible()).isTrue();
         }
     }
+
+    @Nested
+    @DisplayName("AI 효과(D48) = ∪ 역할 (perm.AI ∩ 그 줄 효과)")
+    class AiEffect {
+        @Test
+        @DisplayName("역할 둘 = 합집합, 사람 권한은 그대로")
+        void twoRolesUnion() {
+            PermGraph g = graph().user("u1", "G1").group("G1", "R1", "R2")
+                    .obj("objA", "search,save,delete", "openPop")
+                    .perm("R1", "objA", "search,save", "", "search")
+                    .perm("R2", "objA", "save", "openPop", "save,openPop").build();
+
+            assertThat(resolver.aiActionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search", "save", "openPop")));
+            assertThat(resolver.actionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search", "save", "openPop")));
+        }
+
+        @Test
+        @DisplayName("한 역할에서 AI 만 끈 값은 빠진다")
+        void aiNarrowerThanButtons() {
+            PermGraph g = graph().user("u1", "G1").group("G1", "R1")
+                    .obj("objA", "search,save,delete", "")
+                    .perm("R1", "objA", "search,save,delete", "", "search").build();
+
+            assertThat(resolver.aiActionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search")));
+            assertThat(resolver.actionsOf(g, "u1").get("objA")).containsExactlyInAnyOrder("search", "save", "delete");
+        }
+
+        @Test
+        @DisplayName("SYSADMIN = 쓰는 오브젝트 허용 값 전부(행 없이)")
+        void sysadmin() {
+            PermGraph g = graph().user("adm", "GA").group("GA", "SYSADMIN")
+                    .obj("objA", "search,save", "openPop")
+                    .obj("objOff", "mcm", "N", null, null, "search", "").build();
+
+            assertThat(resolver.aiActionsOf(g, "adm")).isEqualTo(Map.of("objA", Set.of("search", "save", "openPop")));
+        }
+
+        @Test
+        @DisplayName("그 줄 BTN·POPUP 밖이거나 오브젝트 허용 값 밖인 AI 값은 무시")
+        void aiOutsideRowIgnored() {
+            PermGraph g = graph().user("u1", "G1").group("G1", "R1")
+                    .obj("objA", "search,save", "openPop")
+                    .perm("R1", "objA", "search,gone", "", "search,save,openPop,gone").build();
+
+            assertThat(resolver.aiActionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search")));
+        }
+
+        @Test
+        @DisplayName("AI_PERM 없음(DB NULL → 빈 목록) = AI 효과 없음, 오브젝트 키도 없음")
+        void nullAi() {
+            PermGraph g = graph().user("u1", "G1").group("G1", "R1")
+                    .obj("objA", "search,save", "")
+                    .perm("R1", "objA", "search,save", "", "").build();
+
+            assertThat(resolver.aiActionsOf(g, "u1")).isEmpty();
+            assertThat(resolver.actionsOf(g, "u1")).containsKey("objA");
+        }
+
+        @Test
+        @DisplayName("AI 값을 따로 안 준 행 = 처음 값(BTN ∪ POPUP)")
+        void defaultAi() {
+            PermGraph g = graph().user("u1", "G1").group("G1", "R1")
+                    .obj("objA", "search,save", "openPop")
+                    .perm("R1", "objA", "search", "openPop").build();
+
+            assertThat(resolver.aiActionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search", "openPop")));
+        }
+
+        @Test
+        @DisplayName("쓰지 않는 역할의 AI 값은 빠진다")
+        void unusedRole() {
+            PermGraph g = graph().user("u1", "G1").group("G1", "R1", "R2")
+                    .roleMeta("R2", "N", null, null)
+                    .obj("objA", "search,save", "")
+                    .perm("R1", "objA", "search,save", "", "search")
+                    .perm("R2", "objA", "search,save", "", "save").build();
+
+            assertThat(resolver.aiActionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search")));
+        }
+    }
 }

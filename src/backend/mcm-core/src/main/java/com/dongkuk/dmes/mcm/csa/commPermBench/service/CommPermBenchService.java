@@ -417,7 +417,8 @@ public class CommPermBenchService {
      *       역할마다 묶어 내린다(각 줄 ROLE_ID). roleId 하나도 그대로 받는다(둘 다 오면 합친다). 둘 다 없으면 PERM_REQUIRED</li>
      *   <li>없는 roleId·menuFolderId = PERM_BAD_VALUE — 역할 여럿 중 하나라도 없으면 전체가 오류</li>
      *   <li>menuFolderId 가 있으면 그 폴더 아래(후손 전부) 화면의 오브젝트를 메뉴 순서로 모두 준다 —
-     *       퍼미션이 없는 오브젝트도 행이 있고 BTN_PERM·POPUP_PERM·DATA_PERM 이 null(퍼미션 편집에서 새로 켤 수 있게)</li>
+     *       퍼미션이 없는 오브젝트도 행이 있고 BTN_PERM·POPUP_PERM·AI_PERM·DATA_PERM 이 null(퍼미션 편집에서 새로 켤 수 있게)</li>
+     *   <li>AI_PERM(D48) = 그 역할의 AI 권한, 없으면 null. source=DRAFT 면 초안 attrs aiPerm(없으면 BTN ∪ POPUP)</li>
      *   <li>menuFolderId 가 없으면 그 역할의 퍼미션이 있는 오브젝트만 준다(메뉴 순서, 메뉴에 없는 것은 끝에 OBJECT_ID 순)</li>
      *   <li>OBJ_* = 그래프의 오브젝트 허용 값, OBJ_READ_PERM = {@code PermTokens.readPreset(OBJ.BTN_PERM)}(D18)</li>
      *   <li>코드 목록 칸은 쉼표 구분, 값이 없으면 null</li>
@@ -478,6 +479,7 @@ public class CommPermBenchService {
                         om == null ? null : joinOrNull(PermTokens.readPreset(om.btnPerm())),
                         rp == null ? null : joinOrNull(rp.btnPerm()),
                         rp == null ? null : joinOrNull(rp.popupPerm()),
+                        rp == null ? null : joinOrNull(rp.aiPerm()),
                         rp == null ? null : blankToNull(rp.dataPerm()),
                         at == null ? 0 : at.size()).toRow());
             }

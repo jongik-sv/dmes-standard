@@ -6,16 +6,20 @@
  * - 마지막 버튼을 끄면 퍼미션을 뺀다(D14 — 버튼 없는 퍼미션 금지).
  * - 「조회만」 = 서버가 내려준 OBJ_READ_PERM(D18). 화면이 규칙을 따로 두지 않는다.
  * - 저장 줄에는 밖 값을 넣지 않는다(서버 ⊆ 검사 PERM_NOT_IN_OBJ). DATA_PERM 은 받은 그대로 넘긴다(D21).
+ * - AI 권한(AI_PERM, D48): 그 줄에서 켠 버튼·팝업 안에서만 고른다. 버튼·팝업을 새로 켜면 AI 도 켜고, 끄면 AI 도 끈다.
+ *   조회 때 있던 값을 껐다 다시 켜면 조회 때 AI 상태로 돌아간다.
  */
 import type { PermRow, PermSaveRow } from "./types";
 
-export type PermKind = "btn" | "pop";
+export type PermKind = "btn" | "pop" | "ai";
 
-/** 퍼미션 한 건의 값. has=false 면 퍼미션 행이 없다(btn·pop 은 빈 배열). */
+/** 퍼미션 한 건의 값. has=false 면 퍼미션 행이 없다(btn·pop·ai 는 빈 배열). */
 export interface PermValue {
   has: boolean;
   btn: string[];
   pop: string[];
+  /** AI 권한(D48). btn ∪ pop 안의 값만 의미가 있다(밖 값은 저장 때 빠짐). */
+  ai: string[];
 }
 
 /** 화면이 들고 있는 바뀐 퍼미션 한 건(키 ROLE_ID|OBJECT_ID). */
@@ -50,7 +54,7 @@ export interface ChipState {
   disabled: boolean;
 }
 
-export const NO_PERM: PermValue = Object.freeze({ has: false, btn: [], pop: [] }) as PermValue;
+export const NO_PERM: PermValue = Object.freeze({ has: false, btn: [], pop: [], ai: [] }) as PermValue;
 
 export const permKey = (roleId: string, objectId: string): string => `${roleId}|${objectId}`;
 
@@ -88,7 +92,7 @@ export function sameSet(a: readonly string[], b: readonly string[]): boolean {
 /** 조회 줄 → 조회 때 값. */
 export function baseValue(row: PermRow): PermValue {
   if (row.HAS_PERM !== "Y") return NO_PERM;
-  return { has: true, btn: splitCodes(row.BTN_PERM), pop: splitCodes(row.POPUP_PERM) };
+  return { has: true, btn: splitCodes(row.BTN_PERM), pop: splitCodes(row.POPUP_PERM), ai: splitCodes(row.AI_PERM) };
 }
 
 export interface ObjAllowed {
@@ -107,7 +111,28 @@ export function allowedOf(row: PermRow): ObjAllowed {
 export function isDirty(base: PermValue, cur: PermValue): boolean {
   if (base.has !== cur.has) return true;
   if (!cur.has) return false;
-  return !sameSet(base.btn, cur.btn) || !sameSet(base.pop, cur.pop);
+  return !sameSet(base.btn, cur.btn) || !sameSet(base.pop, cur.pop) || !sameSet(base.ai, cur.ai);
+}
+
+/** AI 칩 옵션 = 지금 켠 버튼·팝업(오브젝트 허용 값 안, 버튼 → 팝업 순서). */
+export function aiOptionsOf(cur: PermValue, a: Pick<ObjAllowed, "btn" | "pop">): string[] {
+  return cur.has ? [...effective(cur.btn, a.btn), ...effective(cur.pop, a.pop)] : [];
+}
+
+/**
+ * 버튼·팝업 켬·끔을 AI 에 잇는다. 끈 값은 AI 에서 빼고, 새로 켠 값은 AI 에 더한다.
+ * 단 조회 때(base) 그 칸에 있던 값을 다시 켜면 조회 때 AI 상태로 돌린다(껐다 켜기 = 되돌리기).
+ */
+function linkAi(ai: readonly string[], before: readonly string[], after: readonly string[], kind: "btn" | "pop", base?: PermValue): string[] {
+  const out = ai.filter((x) => !before.includes(x) || after.includes(x));
+  for (const v of after) {
+    if (before.includes(v)) continue;
+    const restore = !!base?.has && base[kind].includes(v);
+    if (!restore || base!.ai.includes(v)) {
+      if (!out.includes(v)) out.push(v);
+    }
+  }
+  return out;
 }
 
 export function rowState(base: PermValue, cur: PermValue): PermRowState {
@@ -145,28 +170,30 @@ export function chipStates(
 /**
  * 칩 묶음·토큰 입력이 준 켜진 값으로 바꾼다. 허용 밖 값은 받지 않고, 퍼미션에 원래 있던 밖 값은 그대로 남긴다.
  * 버튼이 하나도 안 남으면 퍼미션 빼기(D14 — 마지막 칩 끄기·「모두 지우기」). 퍼미션이 없으면 그대로.
+ * kind = "ai" 면 allowed = 지금 켠 버튼·팝업(aiOptionsOf). 버튼·팝업을 바꾸면 AI 도 잇는다(linkAi, base = 조회 때 값).
  */
-export function setCodes(cur: PermValue, kind: PermKind, next: readonly string[], allowed: readonly string[]): PermValue {
+export function setCodes(cur: PermValue, kind: PermKind, next: readonly string[], allowed: readonly string[], base?: PermValue): PermValue {
   if (!cur.has) return cur;
   const kept = effective(next, allowed);
   if (kind === "btn" && kept.length === 0) return NO_PERM;
   const keptOut = outOfObject(cur[kind], allowed);
   const merged = [...kept, ...keptOut];
   if (sameSet(merged, cur[kind]) && merged.length === cur[kind].length) return cur;
-  return { ...cur, [kind]: merged };
+  if (kind === "ai") return { ...cur, ai: merged };
+  return { ...cur, [kind]: merged, ai: linkAi(cur.ai, effective(cur[kind], allowed), kept, kind, base) };
 }
 
 /** 칩 하나 켜고 끄기(setCodes 를 거친다). */
-export function toggleCode(cur: PermValue, kind: PermKind, code: string, allowed: readonly string[]): PermValue {
+export function toggleCode(cur: PermValue, kind: PermKind, code: string, allowed: readonly string[], base?: PermValue): PermValue {
   if (!cur.has || !allowed.includes(code)) return cur;
   const eff = effective(cur[kind], allowed);
-  return setCodes(cur, kind, eff.includes(code) ? eff.filter((x) => x !== code) : [...eff, code], allowed);
+  return setCodes(cur, kind, eff.includes(code) ? eff.filter((x) => x !== code) : [...eff, code], allowed, base);
 }
 
-/** 퍼미션 만들기. read = 「조회만」, all = 오브젝트 값 모두(버튼·팝업). 만들 수 없으면 null. */
+/** 퍼미션 만들기. read = 「조회만」, all = 오브젝트 값 모두(버튼·팝업). AI = 켠 버튼·팝업. 만들 수 없으면 null. */
 export function makeValue(level: "read" | "all", a: ObjAllowed): PermValue | null {
-  if (level === "read") return a.read.length ? { has: true, btn: [...a.read], pop: [] } : null;
-  return a.btn.length ? { has: true, btn: [...a.btn], pop: [...a.pop] } : null;
+  if (level === "read") return a.read.length ? { has: true, btn: [...a.read], pop: [], ai: [...a.read] } : null;
+  return a.btn.length ? { has: true, btn: [...a.btn], pop: [...a.pop], ai: [...a.btn, ...a.pop] } : null;
 }
 
 /** 버튼 값이 「모두」·「조회만」 과 같은가(밖 값은 보지 않는다). */
@@ -200,11 +227,15 @@ export function toSaveRows(entries: Iterable<PermEntry>): PermSaveRow[] {
   for (const e of entries) {
     if (!isDirty(e.base, e.cur)) continue;
     if (e.cur.has) {
+      const btn = effective(e.cur.btn, e.allowedBtn);
+      const pop = effective(e.cur.pop, e.allowedPop);
       out.push({
         ROLE_ID: e.roleId,
         OBJECT_ID: e.objectId,
-        BTN_PERM: joinCodes(effective(e.cur.btn, e.allowedBtn)),
-        POPUP_PERM: joinCodes(effective(e.cur.pop, e.allowedPop)),
+        BTN_PERM: joinCodes(btn),
+        POPUP_PERM: joinCodes(pop),
+        // AI 권한 = 그 줄 BTN ∪ POPUP 안만(D48)
+        AI_PERM: joinCodes(effective(e.cur.ai, [...btn, ...pop])),
         DATA_PERM: e.dataPerm,
         OP_TP: "MERGE",
       });
@@ -214,6 +245,7 @@ export function toSaveRows(entries: Iterable<PermEntry>): PermSaveRow[] {
         OBJECT_ID: e.objectId,
         BTN_PERM: joinCodes(e.base.btn),
         POPUP_PERM: joinCodes(e.base.pop),
+        AI_PERM: joinCodes(e.base.ai),
         DATA_PERM: e.dataPerm,
         OP_TP: "DEL",
       });
@@ -265,12 +297,15 @@ export function foldSaved(rows: readonly PermRow[], pending: ReadonlyMap<string,
   return rows.map((r) => {
     const e = pending.get(permKey(r.ROLE_ID, r.OBJECT_ID));
     if (!e || !isDirty(e.base, e.cur)) return r;
-    if (!e.cur.has) return { ...r, HAS_PERM: "N", BTN_PERM: "", POPUP_PERM: "" };
+    if (!e.cur.has) return { ...r, HAS_PERM: "N", BTN_PERM: "", POPUP_PERM: "", AI_PERM: "" };
+    const btn = effective(e.cur.btn, e.allowedBtn);
+    const pop = effective(e.cur.pop, e.allowedPop);
     return {
       ...r,
       HAS_PERM: "Y",
-      BTN_PERM: joinCodes(effective(e.cur.btn, e.allowedBtn)),
-      POPUP_PERM: joinCodes(effective(e.cur.pop, e.allowedPop)),
+      BTN_PERM: joinCodes(btn),
+      POPUP_PERM: joinCodes(pop),
+      AI_PERM: joinCodes(effective(e.cur.ai, [...btn, ...pop])),
     };
   });
 }
@@ -294,6 +329,13 @@ export interface PermViewRow extends PermRow {
   __allowed: ObjAllowed;
   __btnChips: ChipState[];
   __popChips: ChipState[];
+  /** AI 권한 칩(D48) — 옵션 = 지금 켠 버튼·팝업. */
+  __aiChips: ChipState[];
+  /**
+   * 「AI 권한」 열 칸 값 — AI 에 켠 값과 켰는데 AI 는 끈 값(예: "find,send (AI 끔: save)"). AG Grid 는 칸 값이 바뀔 때만 칸을
+   * 다시 그리므로, AI 값이 같아도 옵션(켠 버튼·팝업)이 바뀌면 값이 바뀌게 둘 다 싣는다. 엑셀·빠른 검색도 이 글을 본다.
+   */
+  __aiCell: string;
   /** 오브젝트 밖 값 안내(없으면 null). */
   __btnOut: string | null;
   __popOut: string | null;
@@ -309,6 +351,20 @@ const GRID_ROW_STATE: Record<PermRowState, PermViewRow["_rowState"]> = {
   gone: "deleted",
 };
 
+/** AI 칩 — 옵션 = 지금 켠 버튼·팝업(밖 값 칩은 두지 않는다 — 저장 때 빠짐). */
+function aiChipsOf(cur: PermValue, base: PermValue, a: ObjAllowed, codeQ: string): ChipState[] {
+  const opts = aiOptionsOf(cur, a);
+  return chipStates(opts, effective(cur.ai, opts), base.ai, cur.has, codeQ);
+}
+
+/** 「AI 권한」 열 칸 글(PermViewRow.__aiCell). */
+export function aiCellText(cur: PermValue, a: Pick<ObjAllowed, "btn" | "pop">): string {
+  const opts = aiOptionsOf(cur, a);
+  const on = effective(cur.ai, opts);
+  const off = opts.filter((x) => !on.includes(x));
+  return `${joinCodes(on)}${off.length ? `${on.length ? " " : ""}(AI 끔: ${joinCodes(off)})` : ""}`;
+}
+
 /** 조회 줄 + 바뀐 건(없으면 조회 때 값) → 보기 줄. */
 export function toViewRow(row: PermRow, entry: PermEntry | undefined, codeQ: string): PermViewRow {
   const base = entry?.base ?? baseValue(row);
@@ -321,6 +377,8 @@ export function toViewRow(row: PermRow, entry: PermEntry | undefined, codeQ: str
     // 조회 때 문자열을 두면 같은 줄을 두 번째로 고칠 때부터 칩이 낡는다. 엑셀·빠른 검색도 지금 값을 본다.
     BTN_PERM: joinCodes(cur.btn),
     POPUP_PERM: joinCodes(cur.pop),
+    // AI 칸 값도 지금 값 — 버튼을 켜고 끄면 AI 칸이 다시 그려지게(D48)
+    AI_PERM: joinCodes(cur.ai),
     __key: permKey(row.ROLE_ID, row.OBJECT_ID),
     __state: state,
     _rowState: GRID_ROW_STATE[state],
@@ -329,6 +387,8 @@ export function toViewRow(row: PermRow, entry: PermEntry | undefined, codeQ: str
     __allowed: a,
     __btnChips: chipStates(a.btn, cur.btn, base.btn, cur.has, codeQ),
     __popChips: chipStates(a.pop, cur.pop, base.pop, cur.has, codeQ),
+    __aiChips: aiChipsOf(cur, base, a, codeQ),
+    __aiCell: aiCellText(cur, a),
     __btnOut: cur.has ? outNotice(cur.btn, a.btn) : null,
     __popOut: cur.has ? outNotice(cur.pop, a.pop) : null,
   };
