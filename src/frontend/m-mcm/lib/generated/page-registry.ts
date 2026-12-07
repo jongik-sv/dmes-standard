@@ -55,6 +55,7 @@ export const PAGE_REGISTRY: Record<string, () => Promise<{ default: unknown }>> 
   "dme/ruleSetMng": () => import("@dk-oasis/m-mdm/pages/dme/ruleSetMng/page"),
   "home": () => import("@/page-components/home/page"),
   "lsh/noticeMgmt": () => import("@/page-components/lsh/noticeMgmt/page"),
+  "lsi/subMatConsumeCnl": () => import("@dk-oasis/m-mls/pages/lsi/subMatConsumeCnl/page"),
   "lsi/subMatConsumeInq": () => import("@dk-oasis/m-mls/pages/lsi/subMatConsumeInq/page"),
   "lsi/subMatConsumeRpt": () => import("@dk-oasis/m-mls/pages/lsi/subMatConsumeRpt/page"),
   "lsi/subMatDispatchInq": () => import("@dk-oasis/m-mls/pages/lsi/subMatDispatchInq/page"),
