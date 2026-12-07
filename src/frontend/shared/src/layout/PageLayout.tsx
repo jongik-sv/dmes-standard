@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Button, Group, Title } from "@mantine/core";
 import "./page-layout.css";
-import { canDoButton, useUserButtonRbac } from "../portal-shell/use-user-button-rbac";
+import { canDoAiButton, canDoButton, useUserButtonRbac } from "../portal-shell/use-user-button-rbac";
 import type { AiPress } from "../screen-ops/button-kind";
 import { useScreenActions } from "../screen-ops/useScreenActions";
 import { useTabPage } from "../portal-shell/tab-page-context";
@@ -164,6 +164,9 @@ export function PageLayout({
       // 권한이 없어 막힌 단추 — AI 가 막힌 까닭을 짐작하지 않게 알린다(13g A5).
       // 권한 답을 아는 때만(불러오는 중·조회 오류가 아니고 objId·action 이 있음). 툴팁 「권한이 없습니다」 와 같은 조건이다.
       denied: !btn.hasAccess && rbacKnown && Boolean(btn.objId ?? objId) && Boolean(btn.action),
+      // 사람은 누를 수 있지만 AI 권한이 없는 단추(D48) — 도우미만 누르지 않는다. 사람 단추 모양·막힘은 그대로다.
+      // 사람 권한이 있고 권한 답을 아는 때만 — 불러오는 중·조회 오류면 사람 막힘이 이미 막는다.
+      aiDenied: btn.hasAccess && rbacKnown && !canDoAiButton(rbacState, btn.objId ?? objId, btn.action),
       startsNew: btn.startsNew,
       action: btn.action,
       aiPress: btn.aiPress,

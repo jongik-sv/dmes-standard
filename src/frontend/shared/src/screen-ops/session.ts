@@ -1,4 +1,5 @@
 import { dialogLayer, inPlace, isVisible, markPress, openDialogs, placeBox, placeTitle, screenTitleOf } from "./auto-form";
+import { aiDeniedText } from "./ai-denied";
 import { isCopyButtonLabel } from "./button-kind";
 import { particle } from "./josa";
 import { screenMessages } from "./message-bus";
@@ -647,9 +648,17 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
     }
   };
 
-  /** 막힌 단추를 고르면 던지는 글. 권한 때문이면 그렇게 알린다(13g A5). */
+  /** 막힌 단추를 고르면 던지는 글. 권한 때문이면 그렇게 알린다(13g A5). AI 권한 때문이면 사람에게 직접 누르라고 알린다(D48). */
   const blockedError = (name: string, by?: ScreenAction["disabledBy"]) =>
-    new Error(by === "권한" ? `단추 「${name}」는 권한이 없어 누를 수 없습니다(막힘: 권한). 사용자에게 권한 때문에 누를 수 없다고 알리세요.` : `단추 「${name}」는 지금 누를 수 없습니다(막힘).`);
+    new Error(
+      by === "권한"
+        ? `단추 「${name}」는 권한이 없어 누를 수 없습니다(막힘: 권한). 사용자에게 권한 때문에 누를 수 없다고 알리세요.`
+        : by === "AI 권한"
+          ? aiDeniedText(name)
+          : `단추 「${name}」는 지금 누를 수 없습니다(막힘).`,
+    );
+  /** 권한 막힘(사람·AI) — 예약한 값을 넣어도, 다시 그려지기를 기다려도 풀리지 않는다. */
+  const permBlocked = (b: ScreenAction): boolean => b.disabled && (b.disabledBy === "권한" || b.disabledBy === "AI 권한");
 
   /** 고른 행에 일하는 단추의 안내 — 체크로는 고르지 못한다. */
   const pickRowText = "이 단추는 목록에서 고른(연) 행에 일합니다 — 먼저 openRow 로 그 행을 고르세요. 체크는 이 단추에 쓰이지 않습니다.";
@@ -725,8 +734,8 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       throw new Error(`단추 「${wanted}」가 ${found.length}개입니다: ${names} 중 하나로 부르세요.${rowHint}`);
     }
     const b = found[0];
-    // 권한 막힘은 예약한 값을 넣어도 풀리지 않는다 — disabledOk 여도 바로 알린다.
-    if (b.disabled && b.disabledBy === "권한") throw blockedError(wanted, b.disabledBy);
+    // 권한 막힘(사람 권한이 먼저, 그다음 AI 권한)은 예약한 값을 넣어도 풀리지 않는다 — disabledOk 여도 바로 알린다.
+    if (permBlocked(b)) throw blockedError(wanted, b.disabledBy);
     // 고른 행에 일하는 단추는 고른 행이 없어 막힌 것도 openRow 로 고르라고 알린다. 체크와 어긋나면 고르지 않는다(13i).
     selectedTarget(b);
     if (b.disabled && !opts?.disabledOk) throw blockedError(wanted, b.disabledBy);
@@ -1053,6 +1062,11 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       const names = [...starters.map(([id]) => id), ...button.map((a) => a.label)];
       const found = name === "" ? (forms.length === 1 && starters.length === 1 ? forms[0] : undefined) : forms.find(([id]) => id === name);
       if (!found || !found[1].form?.canNew()) {
+        // 고를 새로 쓰기 단추가 AI 권한이 없어 빠졌으면 그렇게 알린다 — 막힌 단추라 위 목록에 없다(D48).
+        const aiBlocked = (entry().actions ?? []).filter(
+          (a) => a.startsNew && a.disabledBy === "AI 권한" && (name === "" ? !isCopyButtonLabel(a.label) && a.target !== "selected" : a.label === name),
+        );
+        if (aiBlocked.length === 1) throw blockedError(fullName(aiBlocked[0]), aiBlocked[0].disabledBy);
         throw new Error(names.length > 0 ? `누를 단추나 폼 이름을 적으세요: ${names.join(", ")}` : "지금은 새로 쓸 수 없습니다(누를 수 있는 [신규]·[추가] 단추가 없거나 권한이 없음).");
       }
       const [id, g] = found;
@@ -1285,6 +1299,7 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
     async pressButton(button, { confirmed, stillValid, waitMs, tabId }) {
       if (button.kind === "never") throw new Error(`단추 「${fullName(button)}」는 도우미가 누를 수 없습니다.`);
       if (button.kind === "confirm" && !confirmed) throw new Error(`단추 「${fullName(button)}」는 사용자 확인 뒤에만 누를 수 있습니다.`);
+      if (permBlocked(button)) throw blockedError(fullName(button), button.disabledBy);
       startPress();
       // 누르는 동안 폼 칸이 바뀌면 이 단추가 넣은 값이다(바로 누르는 단추이고 건을 여는 단추가 아니면) — 자동 폼이 고친 것으로 본다(13g A1).
       // 확인받고 누르는 단추([삭제]·[확정] 등) 뒤에 바뀐 값은 화면이 다시 읽은 값이라 전처럼 건 열기로 본다.
@@ -1379,6 +1394,8 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
           : [];
         const usable = starters.filter((a) => !a.disabled);
         if (usable.length === 0) {
+          const aiBlocked = starters.find((a) => a.disabledBy === "AI 권한");
+          if (aiBlocked) throw blockedError(fullName(aiBlocked), aiBlocked.disabledBy);
           throw new Error(starters.length > 0 ? `목록 ${id} 의 [${starters[0].label}] 단추가 지금 막혀 있습니다.` : `목록 ${id} 에는 행을 더하는 단추가 없습니다. buttons() 로 단추를 보세요.`);
         }
         if (usable.length > 1) throw new Error(`목록 ${id} 에 행을 더하는 단추가 여럿입니다: ${usable.map((a) => `「${a.label}」`).join(", ")}. press 로 하나를 누르세요.`);

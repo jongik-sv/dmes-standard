@@ -5,6 +5,7 @@ import { useTabPage } from "../portal-shell/tab-page-context";
 import { isVisible, placeTitle } from "./auto-form";
 import { buttonKind, isNewButtonLabel, isSymbolOnly, type AiPress, type ButtonSource } from "./button-kind";
 import { useScreenFillOff } from "./ScreenFillOff";
+import { AI_DENIED_TEXT } from "./ai-denied";
 import { screenOpsStore } from "./store";
 import type { ScreenAction } from "./types";
 
@@ -18,6 +19,11 @@ export interface ScreenActionButton {
   disabled?: boolean;
   /** 사용자에게 이 단추의 권한이 없어 막혔다(PageLayout 의 버튼 권한, GridPanel usePermission). AI 에게 막힌 까닭으로 알린다. */
   denied?: boolean;
+  /**
+   * 사람은 누를 수 있지만 AI 도우미에게 누를 권한이 없다(D48, 역할 퍼미션 AI_PERM). 등록소 안의 값이다 — 단추 부품의 prop 이 아니다.
+   * 도우미에게는 막힌 단추(disabledBy 「AI 권한」)로 보이고 누르지 않는다. 사람 권한 막힘(denied)이 먼저다.
+   */
+  aiDenied?: boolean;
   /** 새로 쓰기를 시작하는 단추인가. 없으면 이름으로 정한다. false 면 aiPress 가 없을 때 확인 뒤 누른다. */
   startsNew?: boolean;
   /** 권한 액션 코드(search·save 등). 단추 종류를 정할 때 쓴다. */
@@ -126,8 +132,9 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
                     },
                   }
                 : {}),
-              disabled: disabledOf(b, node),
-              ...(b.denied && disabledOf(b, node) ? { disabledBy: "권한" as const } : {}),
+              // AI 권한이 없는 단추는 도우미에게 막힌 단추다 — 새로 쓰기·행 추가·누르기가 모두 막힘으로 거른다. 사람 권한 막힘이 먼저다.
+              disabled: disabledOf(b, node) || !!b.aiDenied,
+              ...(b.denied && disabledOf(b, node) ? { disabledBy: "권한" as const } : b.aiDenied ? { disabledBy: "AI 권한" as const } : {}),
               el() {
                 const cur = latest();
                 return cur ? nodeOf(cur) : null;
@@ -137,6 +144,8 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
                 const cur = latest();
                 const now = cur && ref.current.el() ? nodeOf(cur) : null;
                 if (!cur || !now || !isVisible(now) || disabledOf(cur, now)) throw new Error("단추를 누를 수 없습니다(막힘 또는 사라짐)");
+                // 확인 카드를 보는 사이 AI 권한이 꺼졌을 수 있다 — 누르기 바로 앞에서 다시 본다(마지막 방어, D48).
+                if (cur.aiDenied) throw new Error(AI_DENIED_TEXT);
                 return cur.onClick();
               },
             },
