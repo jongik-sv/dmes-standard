@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GridPanel } from "../../src/components/grid";
 import { PageLayout } from "../../src/layout";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
+import { createScreenSession, screenOpsStore, useFormScreenOps } from "../../src/screen-ops";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 // 저장 권한만 없는 사용자. rbac.state 로 불러오는 중·조회 오류를 흉내 낸다. rbac.aiOff 는 AI 권한만 없는 액션(D48).
@@ -59,6 +59,12 @@ function AiNotice() {
     } as never,
     h(GridPanel, { title: "첨부", buttons: [{ id: "btn_up", label: "올리기", onClick: () => {} }] } as never, h("div", null, "표")),
   );
+}
+
+// 입력 폼이 있는 AI 권한 시험 화면 — newForm 이 [신규] 대신 폼의 새로 쓰기를 부르는 길.
+function AiFormNotice() {
+  useFormScreenOps({ formId: "noticeForm", title: "공지 입력", fields: [], values: null, recordKey: "신규", dirty: false, onChange: () => undefined, onNew: () => undefined });
+  return h(AiNotice);
 }
 
 async function mount(view: () => ReturnType<typeof h> = Notice) {
@@ -174,6 +180,13 @@ describe("AI 권한 막힘(D48)", () => {
     await mount(AiNotice);
     await expect(session().newForm(undefined)).rejects.toThrow(AI_TEXT);
     await expect(session().newForm("신규")).rejects.toThrow(AI_TEXT);
+  });
+
+  it("ai_denied_new_form_via_form: 입력 폼이 있어도 AI 권한 없는 [신규] 면 폼 새로 쓰기를 시작하지 않는다", async () => {
+    rbac.aiOff = ["new"];
+    await mount(AiFormNotice);
+    await expect(session().newForm(undefined)).rejects.toThrow(AI_TEXT);
+    await expect(session().newForm("noticeForm")).rejects.toThrow(AI_TEXT);
   });
 
   it("ai_denied_unknown_while_loading: 권한을 모르면(불러오는 중) AI 권한 막힘이라 하지 않는다", async () => {

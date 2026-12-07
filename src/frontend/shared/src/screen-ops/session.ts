@@ -1069,6 +1069,9 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
         if (aiBlocked.length === 1) throw blockedError(fullName(aiBlocked[0]), aiBlocked[0].disabledBy);
         throw new Error(names.length > 0 ? `누를 단추나 폼 이름을 적으세요: ${names.join(", ")}` : "지금은 새로 쓸 수 없습니다(누를 수 있는 [신규]·[추가] 단추가 없거나 권한이 없음).");
       }
+      // 폼 새로 쓰기는 [신규] 를 거치지 않는다 — 빈 새로 쓰기 단추가 AI 권한으로만 막혔고 누를 수 있는 것이 없으면 시작하지 않는다(D48).
+      const aiNew = (entry().actions ?? []).filter((a) => a.startsNew && a.disabledBy === "AI 권한" && !isCopyButtonLabel(a.label) && a.target !== "selected");
+      if (aiNew.length > 0 && blank.length === 0) throw blockedError(fullName(aiNew[0]), aiNew[0].disabledBy);
       const [id, g] = found;
       const form = g.form as ScreenFormOps;
       const before = g.version();
