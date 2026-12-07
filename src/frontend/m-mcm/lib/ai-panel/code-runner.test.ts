@@ -1166,6 +1166,24 @@ describe("단추 누르기", () => {
     expect(r.content).not.toContain("이미 같은 값");
   });
 
+  it("press_ai_denied: AI 권한 막힘 단추는 확인 카드 없이 거절하고 누르지 않는다 — 예약한 값은 권한 막힘처럼 넣고 다시 누르라 하지 않는다(D48)", async () => {
+    const excel: ScreenAction = { ...button("엑셀", "confirm"), disabled: true, disabledBy: "AI 권한" };
+    // 세션이 disabledOk 로 단추를 주어도(값 예약 뒤) code-runner 가 카드 앞에서 거절한다.
+    const plain = harness(async (call) => call("press", ["엑셀"]), { buttons: [excel] });
+    plain.session.findButton.mockImplementationOnce(() => excel);
+    const r = await runScreenCode("x", plain.deps);
+    expect(r.error).toBe(true);
+    expect(r.content).toContain("AI 권한이 없어 누를 수 없습니다. 직접 눌러 주세요.");
+    expect(plain.deps.confirm).not.toHaveBeenCalled();
+    expect(plain.session.pressButton).not.toHaveBeenCalled();
+    const filling = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["엑셀"])), { buttons: [excel] });
+    const f = await runScreenCode("x", filling.deps);
+    expect(f.content).toContain("(막힘: AI 권한)");
+    expect(f.content).toContain("예약한 칸은 넣었습니다(저장 안 됨)");
+    expect(f.content).not.toContain("press 만 다시 하세요");
+    expect(filling.session.pressButton).not.toHaveBeenCalled();
+  });
+
   it("press_blocked_fills_message: 권한 막힘·대화 상자 뒤 단추면 다시 누르라 하지 않고, 넣지 못한 칸이 있으면 그대로 알린다(13g A2·A5)", async () => {
     const denied = harness(async (call) => (await call("fillCell", ["main", "1", "c", "a"]), call("press", ["저장"])));
     denied.session.findButton.mockImplementationOnce(() => {

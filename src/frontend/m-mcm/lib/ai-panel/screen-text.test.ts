@@ -84,6 +84,24 @@ describe("screenText 단추", () => {
     expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-04", 0)).buttons).toBe("조회 · 저장(확인)(막힘: 권한) · 삭제(확인)(막힘)");
   });
 
+  it("ai_denied_button_reason: AI 권한이 없는 단추는 (막힘: AI 권한) — 사람 권한 막힘이 먼저, 행마다 까닭이 섞이면 (막힘)(D48)", () => {
+    const d: ScreenDescription = {
+      ...base,
+      buttons: [
+        b("조회", "direct"),
+        { ...b("엑셀", "confirm", { disabled: true }), disabledBy: "AI 권한" as const },
+        { ...b("저장", "confirm", { disabled: true }), disabledBy: "권한" as const },
+        { ...b("용어 등록", "confirm", { place: "분해 결과", row: "1", disabled: true }), disabledBy: "AI 권한" as const },
+        { ...b("용어 등록", "confirm", { place: "분해 결과", row: "2", disabled: true }), disabledBy: "AI 권한" as const },
+        { ...b("확정", "confirm", { place: "분해 결과", row: "1", disabled: true }), disabledBy: "AI 권한" as const },
+        { ...b("확정", "confirm", { place: "분해 결과", row: "2", disabled: true }), disabledBy: "권한" as const },
+      ],
+    };
+    expect(JSON.parse(screenText(d, { pageId: "p", title: "t" }, "2026-12-07", 0)).buttons).toBe(
+      "조회 · 엑셀(확인)(막힘: AI 권한) · 저장(확인)(막힘: 권한) · 용어 등록(확인)(막힘: AI 권한) (분해 결과, 행마다) · 확정(확인)(막힘) (분해 결과, 행마다)",
+    );
+  });
+
   it("단추가 없으면 싣지 않는다", () => {
     expect(JSON.parse(screenText(base, { pageId: "p", title: "t" }, "2026-12-04", 0)).buttons).toBeUndefined();
   });

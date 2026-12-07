@@ -1,5 +1,5 @@
 import type { RunInSandboxOptions, SandboxResult } from "@dk-oasis/shared/code-sandbox";
-import { isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenPressTarget, type ScreenSession } from "@dk-oasis/shared/screen-ops";
+import { aiDeniedText, isLoadButton, type ScreenAction, type ScreenCellChange, type ScreenEntry, type ScreenGridDescription, type ScreenPressTarget, type ScreenSession } from "@dk-oasis/shared/screen-ops";
 import { clipText } from "./agent-loop";
 import { cardValue, isAutoFormKey, pressCardText, type PressCardChecked, type PressCardGridEdit } from "./press-card";
 import { RESULT_MAX, type ToolOutcome } from "./types";
@@ -818,6 +818,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         let found: ScreenAction;
         try {
           found = session.findButton(args[0], { row: opts.row, ...(filling ? { disabledOk: true } : {}) });
+          // AI 권한이 없는 단추는 확인 카드를 띄우기 전에 거절한다(D48) — 세션도 막지만 여기서 한 번 더 본다.
+          if (found.disabledBy === "AI 권한") throw new Error(aiDeniedText(found.place ? `${found.label} (${found.place})` : found.label));
         } catch (e) {
           if (!filling) throw e;
           // 이름이 틀렸거나 고를 수 없는 단추여도 예약한 값은 버리지 않고 넣는다 — 넣은 칸은 「저장 안 됨」 으로 알린다(13g A2, #31).
