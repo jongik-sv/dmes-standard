@@ -72,6 +72,7 @@ describe("tsup entries ↔ pages/**/page.tsx 정합", () => {
         "lsi/subMatConsumeInq",
         "lsi/subMatStockGrpInq",
         "lsi/subMatConsumeRpt",
+        "lsi/subMatLoadRslt",
         "lsi/subMatConsumeCnl",
       ]),
     );
