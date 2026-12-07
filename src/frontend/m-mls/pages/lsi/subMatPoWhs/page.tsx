@@ -31,6 +31,7 @@ import {
   calcRemain,
   copyLine,
   isPlating,
+  pickPoRowId,
   poKey,
   removeCopy,
   validatePoPick,
@@ -201,6 +202,9 @@ export default function SubMatPoWhsPage() {
         : [],
     [target, remain],
   );
+  // PO정보조회는 늘 PO 하나를 고른 상태로 둔다 — 입고 줄을 바꾸면 첫 PO, 같은 줄에서 직접 고른 PO 는 그대로.
+  const [poPick, setPoPick] = useState<{ targetId: string | null; rowId: string | null }>({ targetId: null, rowId: null });
+  const shownPoRowId = pickPoRowId(pos, poPick.targetId === targetId ? poPick.rowId : null);
   const measures = alcCarNo ? (M30_PO_WHS_MEASURES[alcCarNo] ?? []) : [];
   const columns = lines.some((l) => isPlating(l)) ? LINE_COLUMNS.cnt : LINE_COLUMNS.plain;
   const totals = useMemo(
@@ -390,6 +394,8 @@ export default function SubMatPoWhsPage() {
                   data={pos}
                   rowKey="rowId"
                   columnSizing="fixed"
+                  highlightedRowKey={shownPoRowId}
+                  onRowClick={(row) => setPoPick({ targetId, rowId: String(row.rowId) })}
                   onRowDoubleClick={handlePoPick}
                   emptyMessage={target ? "이 부재료의 PO 가 없습니다." : "위 목록에서 입고할 줄을 고르세요."}
                 />
