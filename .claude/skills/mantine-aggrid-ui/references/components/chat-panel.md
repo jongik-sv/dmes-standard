@@ -1,6 +1,6 @@
 # ChatPanel
 
-도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각 선택, 음성 입력)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
+도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각·자동 선택, 음성 입력)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
 
 - import: `import { ChatPanel, type ChatPanelItem, type ChatPanelProps, type ChatPanelChange, type ChatPanelConfirm, type ChatPanelImage, type ChatPanelImages, type ChatPanelThinking, type ChatPanelLink, ChatText, parseChatText, type ChatBlock, type ChatInline, clampChatPanelWidth, CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MIN_WIDTH, CHAT_PANEL_MAX_WIDTH } from "@dk-oasis/shared/chat-panel";` (CSS import 없음 — 컴포넌트가 자기 `<style>` 을 넣는다)
 - 소스: `src/frontend/shared/src/components/chat-panel/ChatPanel.tsx`, `ChatText.tsx`, `chat-text.ts`
@@ -24,7 +24,8 @@
 - 그림은 `images` 를 줄 때만 받는다. 붙여넣기는 그림 파일만, 끌어 놓기는 모든 파일을 `onAdd` 로 넘긴다. 줄이기·수 제한·오류 문구는 호출부가 맡는다. 글이 함께 있는 붙여넣기(엑셀·워드)는 글로 붙는다.
 - 그림만으로는 보내지 않는다. 글이 있어야 한다. `onSend(text)` 뒤 그림 목록을 비우는 것도 호출부다.
 - 그림 `url` 은 `data:image/…`·`blob:` 만 그린다. 바깥 주소는 그리지 않는다.
-- 진행 중(`busyText`)에는 그림 넣기·빼기와 「생각」 단추를 막는다.
+- 진행 중(`busyText`)에는 그림 넣기·빼기와 「생각」 단추를 막는다. 「자동」 단추는 진행 중에도 바꿀 수 있다(떠 있는 확인 카드는 그대로다).
+- 「자동」 은 켠 동안 경고 색이다. 확인 카드를 건너뛰는 일은 호출부가 한다 — 채팅창은 값만 넘긴다.
 - 추천 질문(`suggestions`)은 마지막 답에만 3개까지 보인다. 진행 중이거나 그 답 뒤에 새 질문이 있으면 감춘다.
 - 입력 칸 아래 [보내기] 왼쪽에 음성 입력 단추([VoiceInputButton](voice-input-button.md))가 있다. 브라우저 음성 인식이 없으면 보이지 않는다. `voiceInput={false}` 면 끈다.
   - 말하는 중 글은 듣기 시작 때 쓴 글 뒤에 붙는다(빈칸 한 칸). 쓴 글을 바꾸지 않는다.
@@ -67,13 +68,14 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `items` | `readonly ChatPanelItem[]` | — | 대화. `kind`: `user`·`assistant`·`status`(한 일 한 줄)·`error`·`changes`(바꾼 값)·`code`(접은 코드) |
 | `emptyText` | `string` | — | 대화가 없을 때 안내 |
 | `busyText` | `string \| null` | — | 진행 중 한 줄. 있으면 보내기를 막는다 |
-| `confirm` | `ChatPanelConfirm \| null` = `{ text; onYes; onNo }` | — | 진행 중 묻는 확인 카드 |
+| `confirm` | `ChatPanelConfirm \| null` = `{ text; note?; onYes; onNo }` | — | 진행 중 묻는 확인 카드. `note` 는 글 아래 흐린 안내 한 줄(예: 같은 작업은 다시 묻지 않음) |
 | `width` / `onWidthChange` | `number` / `(w) => void` | — | 폭(px). 저장값은 `clampChatPanelWidth` 로 맞춘다 |
 | `onSend` / `onStop` / `onNew` / `onClose` | 함수 | — | 보내기(앞뒤 빈칸 없는 글)·멈춤·새 대화·닫기 |
 | `onUndo` | `(id) => void` | — | 바꾼 값 되돌리기. 끝나면 그 항목에 `undone: true`(와 `note`)를 준다 |
 | `onRetry` | `() => void` | — | 마지막 항목이 오류일 때 [다시] |
 | `images` | `ChatPanelImages` = `{ max; items; onAdd(files); onRemove(id); error? }` | — | 질문에 붙일 그림(제어형). `items` 는 `ChatPanelImage` = `{ id; url; name }`. `max` 는 안내용이다. 넘는 파일도 `onAdd` 로 온다 |
 | `thinking` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 입력 칸 아래 왼쪽 「생각」 단추 |
+| `autoRun` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 「생각」 옆 「자동」 단추. 켜면 호출부가 확인 카드 없이 처리한다 |
 | `onSuggest` | `(text) => void` | — | 추천 질문을 눌렀을 때. 호출부가 바로 보낸다. 없으면 추천 질문을 그리지 않는다 |
 | `onLink` | `(itemId, linkId) => void` | — | 답 아래 「근거」 단추를 눌렀을 때. 없으면 그리지 않는다 |
 | `onDownload` | `() => void` | — | 머리의 [내려받기]. 없으면 그리지 않는다. 파일은 호출부가 만든다. 진행 중이거나 대화가 없으면 막는다 |

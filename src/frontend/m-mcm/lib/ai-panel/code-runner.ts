@@ -148,6 +148,26 @@ export function rowName(g: ScreenGridDescription, r: Record<string, unknown>): s
   return first || numeric || key;
 }
 
+/**
+ * 확인 카드를 건너뛰는 규칙 — 대화(채팅창) 하나 동안 이어진다.
+ * 같은 작업 = 같은 화면(screenId)에서 같은 이름·본래 자리의 확인 단추 누르기, 또는 같은 화면에서 20칸 넘게 값 넣기.
+ * 단추가 일할 행·건·값은 보지 않는다 — 같은 단추로 여러 건을 차례로 처리하는 반복을 한 번만 묻는다.
+ * 저장하지 않은 변경이 사라지는 조회 확인은 기억하지 않는다(자동 처리만 건너뛴다). 다시 저장 경고가 붙는 카드는 건너뛰지 않는다.
+ */
+export interface ConfirmPolicy {
+  /** [계속] 한 작업 열쇠. [아니요] 는 넣지 않는다. 새 대화에서 비운다. */
+  approved: Set<string>;
+  /** 자동 처리 — 확인 카드를 띄우지 않고 [계속] 한 것으로 한다. 기억에는 넣지 않는다. */
+  auto: () => boolean;
+  /** 묻지 않고 진행했다 — head 는 카드 첫 줄. */
+  onSkipped?: (head: string, by: "auto" | "again") => void;
+}
+
+/** 확인 없이 진행한 까닭 — AI 에게 알리는 글. */
+const SKIPPED_TEXT = { auto: "자동 처리", again: "이 대화에서 사용자가 확인한 같은 작업" } as const;
+/** 자동 처리에서 다시 저장 경고가 붙을 [저장] — 묻지도 누르지도 않는다. */
+const AUTO_SAVE_AGAIN_TEXT = (label: string) => `바뀐 칸이 보이지 않아 자동 처리라 누르지 않았습니다([${label}]). 이미 저장했을 수 있습니다 — 다시 누르지 말고 사용자에게 알리세요.`;
+
 /** 질문 하나 동안 이어지는 것. */
 export interface TurnState {
   /** 「고친 값」 확인을 받은 탭 — 탭마다 한 번만 묻는다. */
@@ -190,8 +210,8 @@ export interface CodeRunnerDeps {
    * 없으면 경고 없이 카드를 띄운다.
    */
   saved?: Map<string, Set<string>>;
-  /** 사용자가 확인 카드에서 [계속] 한 단추를 눌렀다. at 은 확인한 시각. */
-  onPressed?: (label: string, at: Date) => void;
+  /** 사용자가 확인 카드에서 [계속] 한 단추를 눌렀다. at 은 확인한 시각. skipped 면 묻지 않고 누른 까닭이다. */
+  onPressed?: (label: string, at: Date, skipped?: "auto" | "again") => void;
   /**
    * 지금 대상 화면의 설명(JSON) — 질문 첫머리에 붙는 것과 같은 글. 폼·행을 열거나 단추를 누른 코드의 결과에 다시 붙인다(13f A2).
    * 없으면 붙이지 않는다.
@@ -201,8 +221,15 @@ export interface CodeRunnerDeps {
   sleep?: (ms: number) => Promise<void>;
   /** 화면을 열고 대상을 바꾼 뒤 화면 설명(JSON)을 준다. 실행이 끝나면 signal 로 멈춘다. */
   open: (pageId: string, signal: AbortSignal) => Promise<string | null>;
-  /** 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다. */
-  confirm: (text: string, signal: AbortSignal) => Promise<boolean>;
+  /**
+   * 사용자에게 묻는다. [멈춤]·실행 종료 때는 false 로 끝난다.
+   * opts.remember 면 [계속] 한 작업을 이 대화에서 다시 묻지 않는다 — 카드에 그 안내를 붙인다.
+   */
+  confirm: (text: string, signal: AbortSignal, opts?: { remember: true }) => Promise<boolean>;
+  /** 확인을 건너뛰는 규칙(같은 작업 한 번만·자동 처리). 없으면 늘 묻는다. */
+  confirmPolicy?: ConfirmPolicy;
+  /** 같은 작업을 알아보는 화면 이름 — 탭을 닫고 다시 열어도 같게 pageId 를 준다. 없으면 탭 id. */
+  screenId?: () => string;
   signal: AbortSignal;
   turn: TurnState;
   onPhase?: (phase: "code" | "search" | "confirm") => void;
@@ -278,8 +305,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         : n > 0
           ? `저장하지 않은 변경이 ${n}개 있습니다. 조회하면 고친 값이 사라질 수 있습니다. 계속할까요?`
           : "입력 폼에 저장하지 않은 값이 있으면 사라질 수 있습니다. 계속할까요?";
-    deps.onPhase?.("confirm");
-    const yes = await deps.confirm(text, ended.signal);
+    // 저장하지 않은 값이 사라지는 일이라 같은 작업으로 기억하지 않는다 — 자동 처리만 건너뛴다.
+    const yes = await askUser(text, null);
     deps.onPhase?.("code");
     if (!yes) {
       refused = true;
@@ -299,6 +326,31 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 결과 끝에 붙이는 알림 — 실패한 코드에도 붙는다(누르기 앞에서 넣은 값). */
   const note: string[] = [];
+
+  const screenKey = () => deps.screenId?.() ?? deps.targetId();
+  /** 마지막 askUser 가 묻지 않고 넘긴 까닭 — 물었으면 null. */
+  let lastSkipped: "auto" | "again" | null = null;
+  /**
+   * 확인 카드로 묻는다. 자동 처리이거나 이 대화에서 [계속] 한 같은 작업(key)이면 묻지 않고 진행한 것으로 하고 채팅·AI 에 알린다.
+   * key 가 null 이면 기억하지 않는 확인이다(자동 처리만 건너뛴다). [계속] 한 key 는 기억한다 — [아니요]·멈춤은 기억하지 않는다.
+   */
+  const askUser = async (text: string, key: string | null): Promise<boolean> => {
+    const policy = deps.confirmPolicy;
+    const by = policy?.auto() ? "auto" : key !== null && policy?.approved.has(key) ? "again" : null;
+    lastSkipped = policy ? by : null;
+    if (policy && by) {
+      const head = text.split("\n")[0];
+      policy.onSkipped?.(head, by);
+      const told = `확인 카드 없이 진행했습니다(${SKIPPED_TEXT[by]}): ${head}`;
+      if (!note.includes(told)) note.push(told);
+      return true;
+    }
+    deps.onPhase?.("confirm");
+    if (!policy || key === null) return deps.confirm(text, ended.signal);
+    const yes = await deps.confirm(text, ended.signal, { remember: true });
+    if (yes && !ended.signal.aborted) policy.approved.add(key);
+    return yes;
+  };
   /** 「칸 N개를 바꿨습니다(저장 안 됨)」 줄 — 뒤이은 확인 단추가 저장하면 고쳐 쓴다. cells 는 폼·목록으로 나눈 칸 수. */
   const unsavedFills: { at: number; n: number; cells: UnsavedCells }[] = [];
   /** 넣은 칸 가운데 뒤이은 저장이 저장한 칸 수·저장 단추를 눌렀지만 완료 글이 없던 칸 수 — 한 일에 적는다. */
@@ -318,8 +370,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     const ask = total > FILL_CONFIRM_OVER;
     let allowed = true;
     if (ask) {
-      deps.onPhase?.("confirm");
-      allowed = await deps.confirm(`칸 ${n}개의 값을 바꿉니다${total > n ? `(묻지 않고 바꾼 ${total - n}개에 더해)` : ""}. 계속할까요?`, ended.signal);
+      allowed = await askUser(`칸 ${n}개의 값을 바꿉니다${total > n ? `(묻지 않고 바꾼 ${total - n}개에 더해)` : ""}. 계속할까요?`, `fill\n${screenKey()}`);
       if (running) deps.onPhase?.("code");
     }
     if (deps.signal.aborted || ended.signal.aborted || !allowed) {
@@ -808,12 +859,16 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         const why = typeof opts.why === "string" ? oneLine(opts.why).slice(0, WHY_MAX) : "";
         let button = found;
         let confirmedAt: Date | null = null;
+        /** 묻지 않고 누른 까닭 — 누른 단추 줄에 적는다. */
+        let skipped: "auto" | "again" | null = null;
         /** [계속] 뒤 다시 만든 카드의 고른 행 키 — 누르기 바로 앞의 고른 행과 같아야 한다(13i 고침 1회 #1). */
         let confirmedTarget: string | null = null;
         if (confirmed) {
           // 바뀐 칸이 보이지 않으면 카드에 경고를 붙이고 AI 에게도 누르기 전에 알린다(13h H2 고침 1회).
           const warning = (await nothingToSave(found)) ? SAVE_AGAIN_CARD_TEXT : undefined;
           if (warning) note.push(SAVE_AGAIN_AI_TEXT);
+          // 자동 처리는 묻지 않으니 이미 저장한 것으로 보이는 [저장] 은 누르지 않는다.
+          if (warning && deps.confirmPolicy?.auto()) throw new Error(AUTO_SAVE_AGAIN_TEXT(found.label));
           let shown = await pressCard(found, why, warning);
           let card = shown.text;
           // 이 press 가 방금 값을 넣었으면 화면이 다시 그려져 카드가 같게 읽힐 때까지 기다린다 — 사람이 본 카드와 누르기 앞 카드가 어긋나지 않게(최종 검토 2 G8).
@@ -827,8 +882,9 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
               card = again.text;
             }
           }
-          deps.onPhase?.("confirm");
-          const yes = await deps.confirm(card, ended.signal);
+          // 다시 저장 경고가 붙은 카드는 확인한 작업이어도 다시 묻고, 그 [계속] 은 기억하지 않는다.
+          const yes = await askUser(card, warning ? null : `press\n${screenKey()}\n${savedKey(found)}`);
+          skipped = lastSkipped;
           deps.onPhase?.("code");
           if (!yes) {
             refused = true;
@@ -880,7 +936,10 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         if (applyBefore) markApplied(applyBefore);
         // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
         reshaped = true;
-        if (confirmedAt) deps.onPressed?.(button.label, confirmedAt);
+        if (confirmedAt) {
+          if (skipped) deps.onPressed?.(button.label, confirmedAt, skipped);
+          else deps.onPressed?.(button.label, confirmedAt);
+        }
         if (picked) {
           const told = await targetNote(button.label, picked);
           if (told) note.push(told);

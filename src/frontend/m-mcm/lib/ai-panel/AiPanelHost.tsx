@@ -36,6 +36,8 @@ const SOURCES_MAX = 100;
 /** 화면에 남기는 대화 항목 수. */
 const ITEMS_MAX = 200;
 const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장·삭제는 여기서 확인을 받고 누릅니다.\n\n예: 11월 폐기소모만 조회해줘";
+/** 기억하는 확인 카드에 붙는 안내 줄. */
+const ONCE_NOTE = "[계속] 하면 이 대화에서 같은 작업은 다시 묻지 않습니다.";
 const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
@@ -46,6 +48,8 @@ export interface AiPanelHostProps {
   imageInput?: boolean;
   /** 「생각」 켜고 끄기. 고를 수 없으면 주지 않는다. */
   thinking?: ChatPanelThinking;
+  /** 「자동」 켜고 끄기 — 켜면 확인 카드 없이 처리한다. 없으면 늘 묻는다(같은 작업은 한 번만). */
+  autoRun?: ChatPanelThinking;
   width: number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
@@ -60,7 +64,7 @@ function todayText(): string {
 
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);
 
-export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, thinking, width, onWidthChange, onClose }: AiPanelHostProps) {
+export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, thinking, autoRun, width, onWidthChange, onClose }: AiPanelHostProps) {
   const menuItems = usePortalMenuItems();
   const menuPageIds = usePortalMenuPageIds();
   const [items, setItems] = useState<ChatPanelItem[]>([]);
@@ -75,8 +79,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const [opened, setOpened] = useState<HelpSource | null>(null);
 
   // 진행 중인 질문이 늘 최신 탭·메뉴·권한을 보게 ref 로 읽는다.
-  const latest = useRef({ activeTabId, tabs, menuItems, menuPageIds, helpAccess, thinking: thinking?.value === true });
-  latest.current = { activeTabId, tabs, menuItems, menuPageIds, helpAccess, thinking: thinking?.value === true };
+  const latest = useRef({ activeTabId, tabs, menuItems, menuPageIds, helpAccess, thinking: thinking?.value === true, autoRun: autoRun?.value === true });
+  latest.current = { activeTabId, tabs, menuItems, menuPageIds, helpAccess, thinking: thinking?.value === true, autoRun: autoRun?.value === true };
   const targetRef = useRef<{ id: string; title: string } | null>(null);
   const runRef = useRef<AbortController | null>(null);
   const historyRef = useRef<TurnRecord[]>([]);
@@ -85,6 +89,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const aiFilledRef = useRef(new Map<string, Set<string>>());
   /** 이 대화에서 확인받고 누른 [저장](성공했거나 결과를 모름) — 탭 id → 단추 이름·자리. 바뀐 것 없이 다시 누르면 카드에 경고를 붙인다(13h H2 고침 1회). */
   const savedRef = useRef(new Map<string, Set<string>>());
+  /** 이 대화에서 [계속] 한 작업(화면·단추) — 같은 작업은 다시 묻지 않는다. [새 대화]·새로 고침에서 사라진다. */
+  const approvedRef = useRef(new Set<string>());
   const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
   /** 이 대화에서 실제로 읽은 도움말(최근 것이 앞). 지난 질문에서 읽은 것도 AI 에 함께 보내므로 대화 동안 둔다. */
@@ -143,7 +149,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     return d ? screenText(d, t, todayText(), session.editedCount()) : null;
   };
 
-  const ask = (text: string, signal: AbortSignal) =>
+  const ask = (text: string, signal: AbortSignal, opts?: { remember: true }) =>
     new Promise<boolean>((resolve) => {
       if (signal.aborted) return resolve(false);
       const done = (v: boolean) => {
@@ -153,7 +159,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
       };
       const onAbort = () => done(false);
       signal.addEventListener("abort", onAbort, { once: true });
-      setConfirm({ text, onYes: () => done(true), onNo: () => done(false) });
+      setConfirm({ text, ...(opts?.remember ? { note: ONCE_NOTE } : {}), onYes: () => done(true), onNo: () => done(false) });
     });
 
   const openPage = async (pageId: string, signal: AbortSignal, opens: { n: number }): Promise<string | null> => {
@@ -297,9 +303,16 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           aiFilled: aiFilledRef.current,
           saved: savedRef.current,
           // 누른 단추는 「바꾼 내용」 에 되돌릴 수 없는 줄로 남긴다(내려받기에도 들어간다).
-          onPressed: (label, at) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at), before: "", after: "", fixed: true }] }),
+          onPressed: (label, at, skipped) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at, skipped), before: "", after: "", fixed: true }] }),
           open: (pageId, signal) => openPage(pageId, signal, opens),
           confirm: ask,
+          // 같은 작업은 한 번만 묻고, 「자동」 이면 묻지 않는다. 권한·탭 확인·열기 상한은 그대로다.
+          confirmPolicy: {
+            approved: approvedRef.current,
+            auto: () => latest.current.autoRun,
+            onSkipped: (head, by) => void note({ kind: "status", text: by === "auto" ? `자동 처리: ${head}` : `확인한 작업이라 묻지 않고 진행: ${head}` }),
+          },
+          screenId: () => tabOf(targetRef.current?.id)?.pageId ?? targetRef.current?.id ?? "",
           signal: run.signal,
           turn,
           onPhase: phase,
@@ -368,6 +381,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     undoRef.current.clear();
     aiFilledRef.current.clear();
     savedRef.current.clear();
+    approvedRef.current.clear();
     readRef.current = [];
     sourcesRef.current.clear();
     metaRef.current.clear();
@@ -400,6 +414,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         onUndo={undo}
         onRetry={() => void send(lastRef.current.question, { retryTabId: lastRef.current.tabId, images: lastRef.current.images })}
         thinking={thinking}
+        autoRun={autoRun}
         images={
           imageInput
             ? {

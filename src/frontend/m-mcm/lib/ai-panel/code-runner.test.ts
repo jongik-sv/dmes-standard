@@ -845,6 +845,35 @@ describe("단추 누르기", () => {
       expect(warned(h, 1)).toBe(true);
     });
 
+    it("save_again_beats_policy: 다시 저장 경고가 붙을 때는 확인한 작업이어도 다시 묻고, 자동 처리면 누르지 않고 AI 에게 알린다", async () => {
+      let edited = true;
+      const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
+      h.session.pressButton.mockImplementation(async (b) => {
+        h.log.push(`press:${b.label}`);
+        edited = false;
+        return { pressed: true, messages: [{ type: "success", text: "1건 저장 되었습니다." }], waited: 10, forms: [], grids: [] };
+      });
+      let auto = false;
+      const onSkipped = vi.fn();
+      h.deps.confirmPolicy = { approved: new Set(), auto: () => auto, onSkipped };
+      await runScreenCode("x", h.deps);
+      expect(h.deps.confirmPolicy.approved.size).toBe(1);
+      // 바뀐 것 없이 또 — 확인한 작업이어도 경고 카드를 띄운다. 이때 [계속] 은 다음에도 묻지 않게 하지 않는다(안내 줄 없음).
+      h.deps.turn = newTurnState();
+      await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+      expect(warned(h, 1)).toBe(true);
+      expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[1][2]).toBeUndefined();
+      // 자동 처리 — 묻지도 누르지도 않는다.
+      auto = true;
+      h.deps.turn = newTurnState();
+      const r = await runScreenCode("x", h.deps);
+      expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+      expect(h.log.filter((x) => x === "press:저장")).toHaveLength(2);
+      expect(r.content).toContain("자동 처리라 누르지 않았습니다");
+      expect(onSkipped).not.toHaveBeenCalled();
+    });
+
     it("save_twice_warns: 저장한 뒤 바뀐 것 없이 [저장] 을 또 누르면 카드는 뜨고 맨 위에 경고 줄이 붙는다. AI 에게도 알린다", async () => {
       let edited = true;
       const h = setup(async (call) => call("press", ["저장"]), () => term(edited));
@@ -2556,5 +2585,110 @@ describe("저장 앞 필수 칸 검사 (13j J2)", () => {
     const h = setup("저장", () => desc([field("정의", "  ", { required: true }), field("단위", "", { required: true, label: "단위 코드" })]));
     const r = await runScreenCode("x", h.deps);
     expect(r.content).toContain("필수 칸이 비었습니다: 정의, 단위 코드 — 먼저 채우거나 사용자에게 물으세요");
+  });
+});
+
+describe("confirm_policy — 같은 작업 한 번만 확인·자동 처리", () => {
+  const pressSave: Script = async (call) => call("press", ["저장"]);
+  const policy = (auto = false) => ({ approved: new Set<string>(), auto: () => auto, onSkipped: vi.fn() });
+
+  it("once_per_action: 같은 화면·같은 단추는 처음 한 번만 묻고, 다음부터는 묻지 않고 누른다(다음 질문에도)", async () => {
+    const h = harness(pressSave);
+    const p = policy();
+    h.deps.confirmPolicy = p;
+    h.deps.screenId = () => "mdm/columnMng";
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    // 카드에 「다시 묻지 않음」 안내를 붙이라고 알린다.
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][2]).toEqual({ remember: true });
+    expect([...p.approved]).toEqual(["press\nmdm/columnMng\n저장\n컬럼 상세"]);
+    h.deps.turn = newTurnState();
+    const r = await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.log.filter((x) => x === "press:저장")).toHaveLength(2);
+    expect(p.onSkipped).toHaveBeenCalledWith("컬럼 사전 › 컬럼 상세 › [저장]", "again");
+    // 누른 단추 줄은 묻지 않았어도 남는다.
+    expect(h.deps.onPressed).toHaveBeenCalledTimes(2);
+    expect(h.deps.onPressed).toHaveBeenLastCalledWith("저장", expect.any(Date), "again");
+    expect(r.content).toContain("확인 카드 없이 진행했습니다(이 대화에서 사용자가 확인한 같은 작업)");
+  });
+
+  it("refusal_not_remembered: [아니요] 는 기억하지 않아 다음에 또 묻는다", async () => {
+    const h = harness(pressSave, { confirm: false });
+    const p = policy();
+    h.deps.confirmPolicy = p;
+    await runScreenCode("x", h.deps);
+    expect(p.approved.size).toBe(0);
+    h.deps.turn = newTurnState();
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+    expect(h.log).not.toContain("press:저장");
+  });
+
+  it("different_action_asks: 다른 단추·다른 화면은 따로 묻는다", async () => {
+    const h = harness(async (call) => call("press", ["삭제"]), { buttons: [button("저장", "confirm", "컬럼 상세"), button("삭제", "confirm", "컬럼 상세")] });
+    const p = policy();
+    p.approved.add("press\nt1\n저장\n컬럼 상세");
+    h.deps.confirmPolicy = p;
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    const other = harness(pressSave);
+    other.deps.confirmPolicy = p;
+    other.deps.screenId = () => "mcm/menuMng";
+    await runScreenCode("x", other.deps);
+    expect(other.deps.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("no_policy_always_asks: 규칙이 없으면 전처럼 늘 묻고 안내 줄도 없다", async () => {
+    const h = harness(pressSave);
+    await runScreenCode("x", h.deps);
+    h.deps.turn = newTurnState();
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(2);
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][2]).toBeUndefined();
+  });
+
+  it("fill_once: 20칸 넘는 값 넣기도 같은 화면에서 한 번만 묻는다", async () => {
+    const fill: Script = async (call) => {
+      for (let i = 0; i < 21; i++) await call("fillCell", ["main", i, "c", "v"]);
+    };
+    const h = harness(fill);
+    const p = policy();
+    h.deps.confirmPolicy = p;
+    await runScreenCode("x", h.deps);
+    h.deps.turn = newTurnState();
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.session.commit).toHaveBeenCalledTimes(2);
+    expect(p.onSkipped).toHaveBeenCalledWith("칸 21개의 값을 바꿉니다. 계속할까요?", "again");
+  });
+
+  it("auto_skips_all_cards: 자동 처리면 저장 단추·많은 칸·조회 전 확인을 묻지 않고 하고 채팅·AI 에 알린다", async () => {
+    const h = harness(
+      async (call) => {
+        for (let i = 0; i < 21; i++) await call("fillCell", ["main", i, "c", "v"]);
+        await call("search", []);
+        await call("press", ["저장"]);
+      },
+      { edited: 1 },
+    );
+    const p = policy(true);
+    h.deps.confirmPolicy = p;
+    const r = await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.log).toEqual(expect.arrayContaining(["search", "press:저장"]));
+    expect(p.onSkipped).toHaveBeenCalledWith("컬럼 사전 › 컬럼 상세 › [저장]", "auto");
+    expect(p.onSkipped.mock.calls.every((c) => c[1] === "auto")).toBe(true);
+    // 자동 처리는 확인을 기억하지 않는다 — 끄면 다시 묻는다.
+    expect(p.approved.size).toBe(0);
+    expect(r.content).toContain("확인 카드 없이 진행했습니다(자동 처리)");
+  });
+
+  it("auto_keeps_safety: 자동 처리여도 보이지 않는 탭의 단추는 누르지 않는다", async () => {
+    const h = harness(pressSave);
+    h.h.active = false;
+    h.deps.confirmPolicy = policy(true);
+    await runScreenCode("x", h.deps);
+    expect(h.log).not.toContain("press:저장");
   });
 });

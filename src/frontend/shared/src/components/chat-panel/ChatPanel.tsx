@@ -18,6 +18,7 @@ const KEY_STEP = 16;
 /** 답 아래 추천 질문 수. */
 const SUGGESTIONS_MAX = 3;
 const THINKING_TIP = "답하기 전에 더 생각합니다. 답이 늦어집니다";
+const AUTO_RUN_TIP = "켜면 저장·삭제·실행도 확인 카드 없이 바로 처리합니다. 권한·제한은 그대로입니다";
 
 /** 음성 글을 듣기 전 글 뒤에 붙인다. 앞 글이 빈칸으로 끝나지 않으면 한 칸 띄운다. */
 function appendSpokenText(base: string, spoken: string, maxLength: number): string {
@@ -91,6 +92,8 @@ export interface ChatPanelItem {
 
 export interface ChatPanelConfirm {
   text: string;
+  /** 글 아래 흐린 안내 한 줄(예: [계속] 하면 같은 작업은 다시 묻지 않음). 없으면 그리지 않는다. */
+  note?: string;
   onYes: () => void;
   onNo: () => void;
 }
@@ -119,6 +122,11 @@ export interface ChatPanelProps {
   images?: ChatPanelImages;
   /** 「생각」 켜고 끄기. 없으면 단추를 그리지 않는다. */
   thinking?: ChatPanelThinking;
+  /**
+   * 「자동」 켜고 끄기 — 켜면 호출부가 확인 카드 없이 처리한다. 없으면 단추를 그리지 않는다.
+   * 진행 중에도 바꿀 수 있다(떠 있는 카드는 그대로 둔다). 켜진 동안 경고 색으로 보인다.
+   */
+  autoRun?: ChatPanelThinking;
   /** 추천 질문을 눌렀을 때(바로 보낸다). 없으면 추천 질문을 그리지 않는다. */
   onSuggest?: (text: string) => void;
   /** 답 아래 링크 단추를 눌렀을 때. */
@@ -290,6 +298,7 @@ export function ChatPanel({
   onRetry,
   images,
   thinking,
+  autoRun,
   onSuggest,
   onLink,
   voiceInput = true,
@@ -467,6 +476,11 @@ export function ChatPanel({
         {confirm && (
           <div className="cm-chat__card cm-chat__card--ask" role="alertdialog" aria-label="확인" data-testid="chat-confirm">
             {confirm.text}
+            {confirm.note && (
+              <div className="cm-chat__muted cm-chat__confirm-note" data-testid="chat-confirm-note">
+                {confirm.note}
+              </div>
+            )}
             <div className="cm-chat__row cm-chat__row--end">
               <Button size="mini" onClick={confirm.onNo}>
                 아니요
@@ -531,6 +545,18 @@ export function ChatPanel({
               data-testid="chat-thinking"
             >
               생각
+            </button>
+          )}
+          {autoRun && (
+            <button
+              type="button"
+              className={`cm-chat__toggle${autoRun.value ? " cm-chat__toggle--warn" : ""}`}
+              aria-pressed={autoRun.value}
+              title={AUTO_RUN_TIP}
+              onClick={() => autoRun.onChange(!autoRun.value)}
+              data-testid="chat-auto-run"
+            >
+              자동
             </button>
           )}
           <span className="cm-chat__muted">{draft.length > maxLength * 0.9 ? `${maxLength - draft.length}자 남음` : ""}</span>
