@@ -93,6 +93,12 @@ describe("AI 권한 — 칩 계산", () => {
       ["save", false, false],
       ["send", true, true],
     ]);
+    expect(v.__aiCell).toBe("find,send (AI 끔: save)");
+    // AI 값은 같고 옵션만 바뀌어도(AI 에 없던 save 를 끔) 칸 값이 바뀐다 — 그리드가 AI 칩을 다시 그린다
+    const off = toggleCode(cur, "btn", "save", a.btn, base);
+    expect(off.ai).toEqual(cur.ai);
+    expect(toViewRow(ROW, entryOf(ROW, off)!, "").__aiCell).toBe("find,send");
+    expect(toViewRow(ROW, entryOf(ROW, NO_PERM)!, "").__aiCell).toBe("");
     const [folded] = foldSaved([ROW], new Map([["R1|o1", entryOf(ROW, cur)!]]));
     expect(folded).toMatchObject({ BTN_PERM: "find,save,send", AI_PERM: "find,send" });
   });

@@ -331,6 +331,11 @@ export interface PermViewRow extends PermRow {
   __popChips: ChipState[];
   /** AI 권한 칩(D48) — 옵션 = 지금 켠 버튼·팝업. */
   __aiChips: ChipState[];
+  /**
+   * 「AI 권한」 열 칸 값 — AI 에 켠 값과 켰는데 AI 는 끈 값(예: "find,send (AI 끔: save)"). AG Grid 는 칸 값이 바뀔 때만 칸을
+   * 다시 그리므로, AI 값이 같아도 옵션(켠 버튼·팝업)이 바뀌면 값이 바뀌게 둘 다 싣는다. 엑셀·빠른 검색도 이 글을 본다.
+   */
+  __aiCell: string;
   /** 오브젝트 밖 값 안내(없으면 null). */
   __btnOut: string | null;
   __popOut: string | null;
@@ -350,6 +355,14 @@ const GRID_ROW_STATE: Record<PermRowState, PermViewRow["_rowState"]> = {
 function aiChipsOf(cur: PermValue, base: PermValue, a: ObjAllowed, codeQ: string): ChipState[] {
   const opts = aiOptionsOf(cur, a);
   return chipStates(opts, effective(cur.ai, opts), base.ai, cur.has, codeQ);
+}
+
+/** 「AI 권한」 열 칸 글(PermViewRow.__aiCell). */
+export function aiCellText(cur: PermValue, a: Pick<ObjAllowed, "btn" | "pop">): string {
+  const opts = aiOptionsOf(cur, a);
+  const on = effective(cur.ai, opts);
+  const off = opts.filter((x) => !on.includes(x));
+  return `${joinCodes(on)}${off.length ? `${on.length ? " " : ""}(AI 끔: ${joinCodes(off)})` : ""}`;
 }
 
 /** 조회 줄 + 바뀐 건(없으면 조회 때 값) → 보기 줄. */
@@ -375,6 +388,7 @@ export function toViewRow(row: PermRow, entry: PermEntry | undefined, codeQ: str
     __btnChips: chipStates(a.btn, cur.btn, base.btn, cur.has, codeQ),
     __popChips: chipStates(a.pop, cur.pop, base.pop, cur.has, codeQ),
     __aiChips: aiChipsOf(cur, base, a, codeQ),
+    __aiCell: aiCellText(cur, a),
     __btnOut: cur.has ? outNotice(cur.btn, a.btn) : null,
     __popOut: cur.has ? outNotice(cur.pop, a.pop) : null,
   };

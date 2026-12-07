@@ -165,8 +165,9 @@ function buildColumns(actions: PermActions): GridColumn[] {
       },
     },
     {
-      // 칸 키 = AI_PERM(지금 값) — 버튼을 켜고 끄면 칸 값이 바뀌어 AI 칩이 다시 그려진다
-      key: "AI_PERM",
+      // 칸 키 = __aiCell(AI 값 + 켰는데 AI 는 끈 값) — AI 값이 같아도 버튼·팝업을 켜고 끄면 칸 값이 바뀌어 AI 칩이 다시 그려진다
+      key: "__aiCell",
+      meta: false,
       header: "AI 권한",
       width: 220,
       minWidth: 160,
