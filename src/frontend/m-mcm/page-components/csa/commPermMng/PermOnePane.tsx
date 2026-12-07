@@ -79,6 +79,7 @@ export const PermOnePane = memo(function PermOnePane({ row, one, loadedKeys, act
   const dirty = row.__state !== "" && row.__state !== "empty";
   const onBtn = busy ? undefined : (next: string[]) => actions.set(key, "btn", next);
   const onPop = busy ? undefined : (next: string[]) => actions.set(key, "pop", next);
+  const onAi = busy ? undefined : (next: string[]) => actions.set(key, "ai", next);
 
   return (
     <table style={DETAIL_TABLE_STYLE} data-testid="perm-one">
@@ -185,6 +186,23 @@ export const PermOnePane = memo(function PermOnePane({ row, one, loadedKeys, act
                   testId="perm-one-pop-input"
                 />
               )}
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <th style={DETAIL_LABEL_CELL}>AI 권한</th>
+          <td style={DETAIL_VALUE_CELL}>
+            <div className="cpm-stack">
+              <PermChips
+                chips={row.__aiChips}
+                onChange={onAi}
+                ariaLabel="퍼미션 AI 권한"
+                emptyText={has ? "켠 버튼 · 팝업이 없습니다" : "퍼미션이 없습니다"}
+              />
+              <span className="cpm-hint">
+                AI 도우미가 누를 수 있는 버튼입니다. 위에서 켠 버튼 · 팝업 안에서만 고릅니다. 버튼을 켜면 AI 도 같이 켜지고, 끄면 같이
+                꺼집니다.
+              </span>
             </div>
           </td>
         </tr>

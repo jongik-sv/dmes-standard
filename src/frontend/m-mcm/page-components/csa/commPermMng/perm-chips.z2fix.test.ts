@@ -29,7 +29,7 @@ describe("z2 F2 — 마지막 칩 끄기는 저장 전에 확인을 묻는다", 
 
   it("버튼이 남는 변경·새로 만든 퍼미션은 묻지 않는다", () => {
     const kept = entryOf(ROW, setCodes(baseValue(ROW), "btn", ["search", "export"], allowedOf(ROW).btn))!;
-    const made = entryOf(NEW_ROW, { has: true, btn: ["search"], pop: [] })!;
+    const made = entryOf(NEW_ROW, { has: true, btn: ["search"], pop: [], ai: ["search"] })!;
     expect(findDeleted([kept, made])).toEqual([]);
     expect(deleteConfirmText([kept, made])).toBeNull();
   });

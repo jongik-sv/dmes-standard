@@ -79,26 +79,27 @@ describe("chipStates", () => {
 
 describe("toggleCode (D14)", () => {
   it("버튼을 켜고 끈다. 밖 값·퍼미션 없음은 그대로", () => {
-    const cur = { has: true, btn: ["find"], pop: [] };
+    const cur = { has: true, btn: ["find"], pop: [], ai: ["find"] };
     expect(toggleCode(cur, "btn", "send", ["find", "send"]).btn).toEqual(["find", "send"]);
     expect(toggleCode(cur, "btn", "print", ["find", "send"])).toBe(cur);
     expect(toggleCode(NO_PERM, "btn", "find", ["find"])).toBe(NO_PERM);
   });
   it("마지막 버튼을 끄면 퍼미션이 빠진다(밖 값·팝업이 남아도)", () => {
-    const cur = { has: true, btn: ["find", "print"], pop: ["orderPop"] };
+    const cur = { has: true, btn: ["find", "print"], pop: ["orderPop"], ai: ["find", "orderPop"] };
     expect(toggleCode(cur, "btn", "find", ["find", "send"])).toEqual(NO_PERM);
   });
   it("팝업은 모두 꺼도 퍼미션이 남는다", () => {
-    const cur = { has: true, btn: ["find"], pop: ["orderPop"] };
-    expect(toggleCode(cur, "pop", "orderPop", ["orderPop"])).toEqual({ has: true, btn: ["find"], pop: [] });
+    const cur = { has: true, btn: ["find"], pop: ["orderPop"], ai: ["find", "orderPop"] };
+    // 끈 팝업은 AI 에서도 빠진다(D48)
+    expect(toggleCode(cur, "pop", "orderPop", ["orderPop"])).toEqual({ has: true, btn: ["find"], pop: [], ai: ["find"] });
   });
 });
 
 describe("makeValue · presetMatch (D18)", () => {
   it("조회만 = OBJ_READ_PERM, 모두 = 버튼·팝업 전부", () => {
     const a = allowedOf(EMPTY_ROW);
-    expect(makeValue("read", a)).toEqual({ has: true, btn: ["find"], pop: [] });
-    expect(makeValue("all", a)).toEqual({ has: true, btn: a.btn, pop: ["orderPop", "lineSelPop"] });
+    expect(makeValue("read", a)).toEqual({ has: true, btn: ["find"], pop: [], ai: ["find"] });
+    expect(makeValue("all", a)).toEqual({ has: true, btn: a.btn, pop: ["orderPop", "lineSelPop"], ai: [...a.btn, "orderPop", "lineSelPop"] });
   });
   it("조회만 값이 없거나 버튼 허용 값이 없으면 만들 수 없다", () => {
     expect(makeValue("read", { btn: ["save"], pop: [], read: [] })).toBeNull();
@@ -114,19 +115,20 @@ describe("makeValue · presetMatch (D18)", () => {
 describe("setCodes (칩 묶음·토큰 입력 결과)", () => {
   it("허용 밖 값은 받지 않고 원래 있던 밖 값은 남긴다. 순서는 오브젝트 순서", () => {
     const next = setCodes(baseValue(VIEW_ROW), "btn", ["export", "nope"], ["search", "export"]);
-    expect(next).toEqual({ has: true, btn: ["export", "print"], pop: ["lotPop"] });
+    // 끈 search 는 AI 에서도 빠진다(VIEW_ROW 는 AI_PERM 없음 = [])
+    expect(next).toEqual({ has: true, btn: ["export", "print"], pop: ["lotPop"], ai: [] });
   });
   it("「모두」 프리셋 = 허용 값 전부를 준다. 밖 값은 그대로", () => {
     const a = allowedOf(VIEW_ROW);
-    expect(setCodes({ has: true, btn: ["print"], pop: [] }, "btn", a.btn, a.btn).btn).toEqual(["search", "export", "print"]);
+    expect(setCodes({ has: true, btn: ["print"], pop: [], ai: [] }, "btn", a.btn, a.btn).btn).toEqual(["search", "export", "print"]);
   });
   it("버튼이 하나도 안 남으면 퍼미션 빼기, 팝업은 비워도 남는다", () => {
-    const cur = { has: true, btn: ["find"], pop: ["orderPop"] };
+    const cur = { has: true, btn: ["find"], pop: ["orderPop"], ai: ["find"] };
     expect(setCodes(cur, "btn", [], ["find"])).toEqual(NO_PERM);
-    expect(setCodes(cur, "pop", [], ["orderPop"])).toEqual({ has: true, btn: ["find"], pop: [] });
+    expect(setCodes(cur, "pop", [], ["orderPop"])).toEqual({ has: true, btn: ["find"], pop: [], ai: ["find"] });
   });
   it("같은 값이면 원래 객체를 돌려주고, 퍼미션이 없으면 바꾸지 않는다", () => {
-    const cur = { has: true, btn: ["find", "send"], pop: [] };
+    const cur = { has: true, btn: ["find", "send"], pop: [], ai: [] };
     expect(setCodes(cur, "btn", ["send", "find"], ["find", "send"])).toBe(cur);
     expect(setCodes(NO_PERM, "btn", ["find"], ["find"])).toBe(NO_PERM);
   });
@@ -134,14 +136,15 @@ describe("setCodes (칩 묶음·토큰 입력 결과)", () => {
 
 describe("isDirty · rowState · entryOf", () => {
   it("순서만 바뀌면 바뀐 것이 아니다. 껐다 다시 켜면 같다", () => {
-    const base = { has: true, btn: ["a", "b"], pop: [] };
-    expect(isDirty(base, { has: true, btn: ["b", "a"], pop: [] })).toBe(false);
+    const base = { has: true, btn: ["a", "b"], pop: [], ai: [] };
+    expect(isDirty(base, { has: true, btn: ["b", "a"], pop: [], ai: [] })).toBe(false);
     const a = ["a", "b"];
-    const back = toggleCode(toggleCode(base, "btn", "b", a), "btn", "b", a);
+    // 조회 때 값(base)을 넘기면 다시 켠 b 의 AI 도 조회 때 상태(꺼짐)로 돌아간다
+    const back = toggleCode(toggleCode(base, "btn", "b", a, base), "btn", "b", a, base);
     expect(entryOf({ ...EMPTY_ROW, HAS_PERM: "Y", BTN_PERM: "a,b", OBJ_BTN_PERM: "a,b" }, back)).toBeNull();
   });
   it("줄 상태: new · gone · empty · changed", () => {
-    const has = { has: true, btn: ["a"], pop: [] };
+    const has = { has: true, btn: ["a"], pop: [], ai: [] };
     expect(rowState(NO_PERM, has)).toBe("new");
     expect(rowState(has, NO_PERM)).toBe("gone");
     expect(rowState(NO_PERM, NO_PERM)).toBe("empty");
@@ -161,6 +164,7 @@ describe("toSaveRows", () => {
         OBJECT_ID: "mppWorkView",
         BTN_PERM: "search",
         POPUP_PERM: "lotPop",
+        AI_PERM: "",
         DATA_PERM: "DP1",
         OP_TP: "MERGE",
       },
@@ -176,6 +180,7 @@ describe("toSaveRows", () => {
         OBJECT_ID: "mppWorkView",
         BTN_PERM: "search,export",
         POPUP_PERM: "",
+        AI_PERM: "",
         DATA_PERM: "DP1",
         OP_TP: "MERGE",
       },
