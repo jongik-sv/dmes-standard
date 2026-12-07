@@ -202,6 +202,31 @@ class CommPermMngServiceTest extends CommSecMngJpaTestBase {
     }
 
     @Test
+    void save_aiPerm_sentValueKeptWithinRow_missingDefaults_blankIsNone() {
+        Map<String, Object> out = inTx(() -> service.saveCmPerm(List.of(
+                // 보낸 값 — 그 줄 BTN ∪ POPUP 밖(delete) 은 버린다
+                row("ROLE_ID", "R_B", "OBJECT_ID", O1, "BTN_PERM", "search,save", "POPUP_PERM", "popA",
+                        "AI_PERM", " popA, delete ,search", "OP_TP", "MERGE"),
+                // 칸 없음 = 처음 값 BTN ∪ POPUP
+                row("ROLE_ID", "R_A", "OBJECT_ID", O1, "BTN_PERM", "search,save", "POPUP_PERM", "popA", "OP_TP", "MERGE"),
+                // 빈 글 = AI 못 누름(NULL)
+                row("ROLE_ID", "R_A", "OBJECT_ID", O2, "BTN_PERM", "search", "AI_PERM", "", "OP_TP", "MERGE"))));
+        assertThat(out).containsEntry("cnt_merge", 3);
+        assertThat(secRolePermRepository.findById(new SecRolePermId("R_B", O1)).orElseThrow().getAiPerm()).isEqualTo("popA,search");
+        assertThat(secRolePermRepository.findById(new SecRolePermId("R_A", O1)).orElseThrow().getAiPerm()).isEqualTo("search,save,popA");
+        assertThat(secRolePermRepository.findById(new SecRolePermId("R_A", O2)).orElseThrow().getAiPerm()).isNull();
+
+        // 조회 줄에 AI_PERM(쉼표 글, 없으면 "")
+        List<Map<String, Object>> rows = grid(inTx(() -> service.searchCmPerm(req("R_A", null, null, null, "Y"))), "perms");
+        assertThat(rows).filteredOn(r -> O1.equals(r.get("OBJECT_ID"))).singleElement()
+                .satisfies(r -> assertThat(r).containsEntry("AI_PERM", "search,save,popA"));
+        assertThat(rows).filteredOn(r -> O2.equals(r.get("OBJECT_ID"))).singleElement()
+                .satisfies(r -> assertThat(r).containsEntry("AI_PERM", ""));
+        assertThat(rows).filteredOn(r -> "N".equals(r.get("HAS_PERM")))
+                .allSatisfy(r -> assertThat(r).containsEntry("AI_PERM", ""));
+    }
+
+    @Test
     void save_del_removesExistingRow_andCountsOnlyExisting() {
         Map<String, Object> out = inTx(() -> service.saveCmPerm(List.of(
                 row("ROLE_ID", "R_A", "OBJECT_ID", O2, "OP_TP", "DEL"),
