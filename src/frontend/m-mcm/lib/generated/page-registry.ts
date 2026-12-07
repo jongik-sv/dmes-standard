@@ -61,6 +61,7 @@ export const PAGE_REGISTRY: Record<string, () => Promise<{ default: unknown }>> 
   "lsi/subMatDispatchInq": () => import("@dk-oasis/m-mls/pages/lsi/subMatDispatchInq/page"),
   "lsi/subMatInspTargetInq": () => import("@dk-oasis/m-mls/pages/lsi/subMatInspTargetInq/page"),
   "lsi/subMatLoadRslt": () => import("@dk-oasis/m-mls/pages/lsi/subMatLoadRslt/page"),
+  "lsi/subMatPoWhs": () => import("@dk-oasis/m-mls/pages/lsi/subMatPoWhs/page"),
   "lsi/subMatStockGrpInq": () => import("@dk-oasis/m-mls/pages/lsi/subMatStockGrpInq/page"),
   "operations-queue": () => import("@/page-components/operations-queue/page"),
 };
