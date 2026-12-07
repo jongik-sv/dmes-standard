@@ -454,7 +454,8 @@ class PermApplyConcurrencyOraTest {
                 + "FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS_DTL WHERE APPLY_ID = ? ORDER BY SEQ_NO", applyId);
         assertThat(dtl).extracting(r -> r.get("TARGET_TP") + "/" + r.get("OP_TP") + "/" + r.get("BEFORE_VAL") + "/" + r.get("AFTER_VAL"))
                 .containsExactly("USER_GRP/ADD/N/Y", "GRP_ROLE/DEL/Y/N", "GRP_ROLE/ADD/N/Y",
-                        "ROLE_OBJ/ADD/null/BTN=find,save|POPUP=pop1", "ROLE_OBJ/DEL/BTN=find|POPUP=/null");
+                        "ROLE_OBJ/ADD/null/BTN=find,save|POPUP=pop1|AI=find,save,pop1",
+                        "ROLE_OBJ/DEL/BTN=find|POPUP=|AI=/null"); // 시드 행은 AI_PERM 없이 넣어 NULL(D48)
         // GRP_ROLE KEY2(R1·R2) ∪ ROLE_OBJ KEY1(R2·R1) ∪ USER_GRP 그룹 G1 의 역할(전 R1, 후 R2)
         assertThat(EVENTS).singleElement().isInstanceOfSatisfying(RoleChangedEvent.class,
                 e -> assertThat(e.getRoleIds()).containsExactly(R1, R2));
