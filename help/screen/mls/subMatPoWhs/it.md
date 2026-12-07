@@ -29,46 +29,46 @@
 
 ## 핵심 규칙
 
-- PO 잔량: `잔량 = 원본 잔량 − 입고대상 줄 중 같은 PO 의 입고수량 합`(`m30-po-whs-rules.ts` `calcRemain` :21). 줄을 고칠 때마다 다시 계산합니다(`remain` :187).
-- PO 선택 검사(`m30-po-whs-rules.ts` `validatePoPick` :28): 입고 가능 줄 → 무상입고 아님 → 부재료코드 같음 → 잔량 > 0.
-- PO 붙이기(`m30-po-whs-rules.ts` `applyPo` :40): `잔량 ≥ 입고수량` 이면 그 줄에 PO 를 붙입니다. 아니면 원본 = 잔량, 바로 아래 복사본(「복」, PO 없음) = 나머지로 나누고 둘 다 체크, 강조를 복사본으로 옮깁니다(`handlePoPick` :216).
+- PO 잔량: `잔량 = 원본 잔량 − 입고대상 줄 중 같은 PO 의 입고수량 합`(`m30-po-whs-rules.ts` `calcRemain` :32). 줄을 고칠 때마다 다시 계산합니다(`remain` :188).
+- PO 선택 검사(`m30-po-whs-rules.ts` `validatePoPick` :39): 입고 가능 줄 → 무상입고 아님 → 부재료코드 같음 → 잔량 > 0.
+- PO 붙이기(`m30-po-whs-rules.ts` `applyPo` :51): `잔량 ≥ 입고수량` 이면 그 줄에 PO 를 붙입니다. 아니면 원본 = 잔량, 바로 아래 복사본(「복」, PO 없음) = 나머지로 나누고 둘 다 체크, 강조를 복사본으로 옮깁니다(`handlePoPick` :220).
 - 도금 기본 입고개수(`m30-po-whs-rules.ts` `DEFAULT_WHS_CNT` :12)는 PO 를 붙일 때 채웁니다.
-- 복사본은 체크 해제를 막습니다(`handleRowSelect` :257). 원본은 삭제할 수 없고, 복사본을 삭제해도 원본 수량은 되돌리지 않습니다(`m30-po-whs-rules.ts` `removeCopy` :80 — 현행과 같음).
-- 아연 `S1000006` 적재위치는 2-5CGL 만(`m30-po-whs-rules.ts` `validateWhsLoc` :87).
-- 저장 검사(`m30-po-whs-rules.ts` `validateWhsSave` :95): 복사본 체크 → 체크한 입고 가능 줄마다 입고량·정수·입고전기일(YYYY-MM-DD)·적재위치·B동 번지·도금 개수·PO번호(입고유형 A)·수량=개수(지정 코드) → 체크 없음. 메시지 끝에 `[ n번째 행 ]`.
+- 복사본은 체크 해제를 막습니다(`handleRowSelect` :261). 원본은 삭제할 수 없고, 복사본을 삭제해도 원본 수량은 되돌리지 않습니다(`m30-po-whs-rules.ts` `removeCopy` :91 — 현행과 같음).
+- 아연 `S1000006` 적재위치는 2-5CGL 만(`m30-po-whs-rules.ts` `validateWhsLoc` :98).
+- 저장 검사(`m30-po-whs-rules.ts` `validateWhsSave` :106): 복사본 체크 → 체크한 입고 가능 줄마다 입고량·정수·입고전기일(YYYY-MM-DD)·적재위치·B동 번지·도금 개수·PO번호(입고유형 A)·수량=개수(지정 코드) → 체크 없음. 메시지 끝에 `[ n번째 행 ]`.
 
 ## 화면 동작
 
 | 동작 | 메서드 | 처리 내용 |
 |---|---|---|
-| 화면 열기 | `pickOpen` :145 | 불러온 배차가 없으면 배차 선택 팝업을 엽니다 |
-| [조회] | `handleSearch` :162 | 두 칸이 비면 팝업. 아니면 배차번호·계량요청번호 일치로 배차를 찾아 `load` |
-| 배차 불러오기 | `load` :150 | 입고 가능 줄에 입고전기일 = `지금 − 7시간` 날짜. 첫 입고 가능 줄을 강조 |
-| 팝업 선택 | `handlePick` :177 | 조회조건을 채우고 `load` |
-| PO 더블클릭 | `handlePoPick` :216 | `validatePoPick` → `applyPo` |
-| [행 복사] / [복사본 삭제] | `handleCopy` :268 / `handleRemove` :280 | 강조된 줄 기준 |
-| [입고종료] | `handleClose` :292 | 확인 후 `SAMPLE_ACTION_MESSAGE` |
-| [저장] | `handleSave` :302 | `validateWhsSave` → `입고처리 하시겠습니까?` → 샘플 안내 |
+| 화면 열기 | `pickOpen` :146 | 불러온 배차가 없으면 배차 선택 팝업을 엽니다 |
+| [조회] | `handleSearch` :163 | 두 칸이 비면 팝업. 아니면 배차번호·계량요청번호 일치로 배차를 찾아 `load` |
+| 배차 불러오기 | `load` :151 | 입고 가능 줄에 입고전기일 = `지금 − 7시간` 날짜. 첫 입고 가능 줄을 강조 |
+| 팝업 선택 | `handlePick` :178 | 조회조건을 채우고 `load` |
+| PO 더블클릭 | `handlePoPick` :220 | `validatePoPick` → `applyPo` |
+| [행 복사] / [복사본 삭제] | `handleCopy` :272 / `handleRemove` :284 | 강조된 줄 기준 |
+| [입고종료] | `handleClose` :296 | 확인 후 `SAMPLE_ACTION_MESSAGE` |
+| [저장] | `handleSave` :306 | `validateWhsSave` → `입고처리 하시겠습니까?` → 샘플 안내 |
 
 ## 데이터
 
 - 배차 5건(`m30-po-whs-demo.ts` `PLANS` :17): 계량 미완료 1건, 반입 전 줄·무상입고 줄이 있는 배차 1건을 섞었습니다.
 - PO 는 부재료코드별로 지어 붙였습니다(`m30-po-whs-demo.ts` `PO_PLANS` :26). 분할 입고와 잔량 0 PO 를 보이도록 정했습니다.
 - 기본 적재위치: 포장재(Steel) `P001`, 일부 화공약품 `X001`, 그 밖은 배차 공정의 위치(`m30-po-whs-demo.ts` `defaultWhsLoc` :51).
-- 「PO정보조회」는 강조된 줄과 부재료코드·공급업체가 같은 PO 입니다(`pos` :194).
+- 「PO정보조회」는 강조된 줄과 부재료코드·공급업체가 같은 PO 입니다(`pos` :195).
+- 「PO정보조회」는 늘 PO 하나를 강조합니다(`m30-po-whs-rules.ts` `pickPoRowId` :25, `shownPoRowId` :207). 고른 PO 를 입고 줄(`targetId`)에 묶어, 줄을 바꾸면 첫 PO, 같은 줄에서 누른 PO 는 그대로입니다. 강조만 할 뿐 PO 를 붙이려면 더블클릭해야 합니다.
 
 ## 장애 대응
 
 | 증상 | 원인 | 조치 |
 |---|---|---|
 | PO 를 더블클릭해도 붙지 않음 | 선택 검사 실패 | 경고 문구로 확인 |
-| [저장] 비활성화 | 배차를 불러오지 않음(:324) | 정상 |
+| [저장] 비활성화 | 배차를 불러오지 않음(:328) | 정상 |
 
 ## 확인 필요
 
-- **첫 PO 자동 강조**: 「PO정보조회」에서 첫 PO 를 강조하고 사용자가 고른 PO 를 유지하는 변경(`pickPoRowId`)은 브랜치 `jongik-sv/po-first` 에 있고 기준 커밋에는 없습니다. 머지 후 이 문서의 「PO정보조회」 설명과 줄 번호를 고칩니다. user.md 에는 「준비 중」으로 적었습니다.
 - **PO 붙이기 대상**: 더블클릭은 AI 화면 조작으로 할 수 없습니다(행 열기·체크·칸 입력만 지원). PO 붙이기는 사람이 해야 합니다.
-- **쓰이지 않는 문구**: `입고대상 줄을 먼저 고르세요.`(`handlePoPick` :221)는 표시되지 않습니다. 줄이 없으면 `validatePoPick` 이 `입고가능한 상태가 아닙니다. …` 를 먼저 반환합니다.
+- **쓰이지 않는 문구**: `입고대상 줄을 먼저 고르세요.`(`handlePoPick` :225)는 표시되지 않습니다. 줄이 없으면 `validatePoPick` 이 `입고가능한 상태가 아닙니다. …` 를 먼저 반환합니다.
 - **입고전기일 칸**: 날짜 편집기 없는 글자 칸이라 저장 때만 형식을 검사합니다(`m30-po-whs-rules.ts` `validateWhsSave` :106).
 
 ## 소스 위치
