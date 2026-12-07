@@ -52,6 +52,7 @@ export default defineConfig([
       "pages/lsi/subMatStockGrpInq/page":
         "pages/lsi/subMatStockGrpInq/page.tsx",
       "pages/lsi/subMatConsumeRpt/page": "pages/lsi/subMatConsumeRpt/page.tsx",
+      "pages/lsi/subMatDispatchReg/page": "pages/lsi/subMatDispatchReg/page.tsx",
       "pages/lsi/subMatPoWhs/page": "pages/lsi/subMatPoWhs/page.tsx",
       "pages/lsi/subMatLoadRslt/page": "pages/lsi/subMatLoadRslt/page.tsx",
       "pages/lsi/subMatConsumeCnl/page": "pages/lsi/subMatConsumeCnl/page.tsx",

@@ -27,6 +27,7 @@ tests/                          vitest — page.tsx 와 tsup entry 정합
 | `lsi/subMatConsumeCnl` | 소모취소처리 | 샘플(현행 M302001090), mock data. 고른 소모문서를 취소하지 않는다 |
 | `lsi/subMatLoadRslt` | 상하차실적처리 | 샘플(현행 M301002020), mock data. 하(상)차 실적을 저장하지 않는다 |
 | `lsi/subMatPoWhs` | PO기준 입고 | 샘플(현행 M301002040), mock data. 입고를 저장하지 않는다 |
+| `lsi/subMatDispatchReg` | 배차등록(일반) | 샘플(현행 M301001020), mock data. 배차를 저장하지 않는다 |
 
 `lsi` 화면의 표본 데이터는 `pages/lsi/_data/m30-mock-data.ts`(처리 화면은 `_data/m30-*-demo.ts`), 공통 도우미는 `pages/lsi/_shared/m30-common.tsx` 에 있다. 처리 화면의 현행 검사 규칙은 `pages/lsi/_shared/m30-*-rules.ts` 순수 함수로 두고 `tests/` 가 시험한다.
 
