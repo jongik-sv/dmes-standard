@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ba33c29b984483bf93595ec96b9509b727907b37917106bc8eca70f218136095 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ad216063805fed54e80c5d68a40a404105a9869b390e3e6dac620b4c04451c0e -->
 # 소모취소처리(샘플) (mls:lsi/subMatConsumeCnl)
 하는 일: 보고한 부재료 소모를 소모문서 단위로 취소하는 샘플 화면입니다
 아닌 때: 소모를 새로 보고하기 → 소모보고(샘플)(subMatConsumeRpt) / 소모 실적을 기간으로 조회만 하기 → 소모실적 조회(샘플)(subMatConsumeInq)

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9a6aefd7df3c0c25fea5dc8717ffb3d477b4e770014815e6de0e2af0fdddb7a8 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=d8dfc8706d041d80aa46c525084aed273892ee9a456cb7b7240ca88eb0975361 -->
 # PO기준 입고(샘플) (mls:lsi/subMatPoWhs)
 하는 일: 반입한 배차의 부재료에 PO를 붙여 입고 처리하는 샘플 화면입니다
 아닌 때: 포장ID별 하차위치 정하기 → 상하차실적처리(샘플)(subMatLoadRslt) / 입고한 부재료의 수입검사 결과 보기 → 수입검사대상 조회(샘플)(subMatInspTargetInq) / 지금 남은 재고 보기 → 재고현황(그룹별) 조회(샘플)(subMatStockGrpInq)

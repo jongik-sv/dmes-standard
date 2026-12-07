@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c0972499e4cd556d77ee2acb946c3a247ed1e5e2fcf6a5c89ffb4ca5093751a6 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=55d108b668910eac302487257306c0bb66257df3b6259556c49f3f9f50ba7a67 -->
 # 상하차실적처리(샘플) (mls:lsi/subMatLoadRslt)
 하는 일: 배차한 부재료의 포장ID별 하차위치를 정해 상하차 실적을 처리하는 샘플 화면입니다
 아닌 때: 배차를 새로 등록하기 → 배차등록(일반)(샘플)(subMatDispatchReg) / 하차한 부재료를 PO로 입고하기 → PO기준 입고(샘플)(subMatPoWhs) / 배차 내역만 조회하기 → 배차정보 조회(샘플)(subMatDispatchInq)

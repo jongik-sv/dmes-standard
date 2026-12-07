@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=569c7521ba484644967befdd464b1b368120800ac1361b152052d260a03ed0fe -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f5c26636f739a16e025b85565cc74ef1406492f11a16f046dac9131357cc06f2 -->
 # 배차등록(일반)(샘플) (mls:lsi/subMatDispatchReg)
 하는 일: 공급업체의 부재료를 실어 올 차량의 배차를 등록하는 샘플 화면입니다
 아닌 때: 등록한 배차를 조회만 하기 → 배차정보 조회(샘플)(subMatDispatchInq) / 도착한 배차의 하차위치 정하기 → 상하차실적처리(샘플)(subMatLoadRslt)

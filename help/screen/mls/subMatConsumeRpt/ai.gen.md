@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9c3e741407f98a22e3a6b2acb8d52db8b946c41558ea62fb755c85164b09111f -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a011f60c601b480e791a0db4e278ab209d6e87c1aee9f39562f8edfa9ef43298 -->
 # 소모보고(샘플) (mls:lsi/subMatConsumeRpt)
 하는 일: 부재료 재고의 소모처리량을 입력해 소모를 보고하는 샘플 화면입니다
 아닌 때: 이미 보고한 소모를 취소하기 → 소모취소처리(샘플)(subMatConsumeCnl) / 보고한 소모 실적을 기간으로 조회하기 → 소모실적 조회(샘플)(subMatConsumeInq) / 지금 남은 재고 보기 → 재고현황(그룹별) 조회(샘플)(subMatStockGrpInq)
