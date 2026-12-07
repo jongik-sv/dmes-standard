@@ -64,13 +64,14 @@ describe("tsup entries ↔ pages/**/page.tsx 정합", () => {
     });
   });
 
-  it("부재료관리(lsi) 샘플 4종이 page.tsx 로 있다", () => {
+  it("부재료관리(lsi) 샘플 화면이 page.tsx 로 있다", () => {
     expect(collectPageKeys(PAGES_ROOT)).toEqual(
       expect.arrayContaining([
         "lsi/subMatDispatchInq",
         "lsi/subMatInspTargetInq",
         "lsi/subMatConsumeInq",
         "lsi/subMatStockGrpInq",
+        "lsi/subMatConsumeRpt",
       ]),
     );
   });

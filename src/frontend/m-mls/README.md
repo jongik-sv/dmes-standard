@@ -23,8 +23,9 @@ tests/                          vitest — page.tsx 와 tsup entry 정합
 | `lsi/subMatInspTargetInq` | 수입검사대상 조회 | 샘플(현행 M301004020), mock data |
 | `lsi/subMatConsumeInq` | 소모실적 조회 | 샘플(현행 M302001010), mock data |
 | `lsi/subMatStockGrpInq` | 재고현황(그룹별) 조회 | 샘플(현행 M303001010), mock data |
+| `lsi/subMatConsumeRpt` | 소모보고 | 샘플(현행 M302001050·QR 팝업 pop01), mock data. 저장하지 않는다 |
 
-`lsi` 화면의 표본 데이터는 `pages/lsi/_data/m30-mock-data.ts`, 공통 도우미는 `pages/lsi/_shared/m30-common.tsx` 에 있다.
+`lsi` 화면의 표본 데이터는 `pages/lsi/_data/m30-mock-data.ts`(처리 화면은 `_data/m30-*-demo.ts`), 공통 도우미는 `pages/lsi/_shared/m30-common.tsx` 에 있다. 처리 화면의 현행 검사 규칙은 `pages/lsi/_shared/m30-*-rules.ts` 순수 함수로 두고 `tests/` 가 시험한다.
 
 ## 화면 추가 절차
 

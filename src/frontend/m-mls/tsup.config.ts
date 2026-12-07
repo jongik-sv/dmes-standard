@@ -43,7 +43,7 @@ export default defineConfig([
       "pages/sample": "pages/sample/index.tsx",
       // 새 화면은 호스트 codegen 이 `{pkg}/pages/{group}/{leaf}/page` 로 import 하므로 entry key 도 `page` 로 끝나야 한다.
       // (공지사항 관리 lsh/noticeMgmt 는 2026-10-07 m-mcm page-components 로 옮겼다 — DEC-001.)
-      // 부재료관리(lsi) 샘플 4종 — 표본 데이터만 쓴다(pages/lsi/_data). tests/page-entries.test.ts 가 빠진 진입점을 잡는다.
+      // 부재료관리(lsi) 샘플 — 표본 데이터만 쓴다(pages/lsi/_data). tests/page-entries.test.ts 가 빠진 진입점을 잡는다.
       "pages/lsi/subMatDispatchInq/page":
         "pages/lsi/subMatDispatchInq/page.tsx",
       "pages/lsi/subMatInspTargetInq/page":
@@ -51,6 +51,7 @@ export default defineConfig([
       "pages/lsi/subMatConsumeInq/page": "pages/lsi/subMatConsumeInq/page.tsx",
       "pages/lsi/subMatStockGrpInq/page":
         "pages/lsi/subMatStockGrpInq/page.tsx",
+      "pages/lsi/subMatConsumeRpt/page": "pages/lsi/subMatConsumeRpt/page.tsx",
     },
   },
 ]);
