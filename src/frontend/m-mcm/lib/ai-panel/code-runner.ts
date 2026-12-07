@@ -10,9 +10,9 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, checkRows: 20, fillCell: 500, tree: 10, selectNode: 10, expandNode: 30, dropRows: 20, buttons: 10, press: 5, addRow: 20 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, doubleClickRow: 20, checkRows: 20, fillCell: 500, tree: 10, selectNode: 10, expandNode: 30, dropRows: 20, buttons: 10, press: 5, addRow: 20 };
 
-const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "checkRows", "fillCell", "tree", "selectNode", "expandNode", "dropRows", "buttons", "press", "addRow"] as const;
+const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "doubleClickRow", "checkRows", "fillCell", "tree", "selectNode", "expandNode", "dropRows", "buttons", "press", "addRow"] as const;
 
 /** 확인한 카드와 누르는 순간의 카드가 다를 때 AI 와 사람에게 알리는 글. */
 export const CARD_STALE_TEXT = "확인 뒤 화면이 바뀌어 누르지 않았습니다. 다시 확인을 받으세요";
@@ -268,6 +268,8 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
   let moved = false;
   let rowsMoved = false;
   let checked = false;
+  /** 이번 코드로 더블클릭한 행 수. */
+  let doubleClicked = 0;
   let started = false;
   let dropped = false;
   const menus: string[] = [];
@@ -762,6 +764,21 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         reshaped = true;
         return out;
       }
+      case "doubleClickRow": {
+        // 사람이 행을 더블클릭한 것과 같다 — 확인 카드 없이 한다(화면이 aiDoubleClick "never" 로 막은 목록은 세션이 거절한다).
+        // 보이지 않는 탭의 처리 함수는 부르지 않는다. 처리 함수가 띄운 글은 그 탭이 보이는 동안만 듣는다.
+        if (!deps.isTargetActive()) throw new Error("대상 탭이 보이지 않아 더블클릭하지 않았습니다. 사용자에게 그 화면 탭을 열어 달라고 하세요.");
+        // 다른 건을 여는 더블클릭일 수 있다 — openRow 처럼 고친 입력 폼이 있으면 한 번 묻는다(찾기 창 목록은 그 창에서 고를 뿐이라 묻지 않는다).
+        const d = args[0] !== undefined && args[0] !== null && args[0] !== "" ? session.describe() : null;
+        const place = d?.grids.find((g) => g.gridId === String(args[0]))?.place;
+        const picking = !!place && !d!.forms.some((f) => !f.toolbar && f.edited && f.title === place);
+        if (!picking) await askTouched();
+        const tab = deps.targetId();
+        const out = await session.doubleClickRow(args[0], args[1], { tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
+        doubleClicked += 1;
+        reshaped = true;
+        return out;
+      }
       case "checkRows": {
         const out = await session.checkRows(args[0], args[1], args[2], args[3]);
         checked = true;
@@ -1072,7 +1089,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
 
   /** 이번 코드로 화면에 한 일. */
   const didList = () =>
-    [...fillsDone(), condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressedList(pressed)].filter(
+    [...fillsDone(), condCount > 0 ? `조건 ${condCount}개` : null, searched, sorted ? "정렬" : null, moved ? "열 이동" : null, rowsMoved ? "행 순서" : null, checked ? "행 체크" : null, doubleClicked > 0 ? `행 더블클릭 ${doubleClicked}` : null, ...new Set(menus), started ? "신규 작성" : null, dropped ? "폴더 이동" : null, rowsAdded > 0 ? `행 추가 ${rowsAdded}` : null, ...pressedList(pressed)].filter(
       (x): x is string => !!x,
     );
   const doneOf = (did: string[]) => (did.length > 0 ? { done: did.join(" · ") } : {});

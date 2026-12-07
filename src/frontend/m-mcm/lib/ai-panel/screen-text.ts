@@ -70,7 +70,7 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
       title: g.title || undefined,
       // 창 안 목록이면 창 제목 — 그 창이 열린 동안만 오른다.
       place: g.place,
-      // 행 키는 rows() 의 행마다 붙는 __key 다 — openRow·checkRows·moveRows·dropRows·fillCell 이 받는 값(13h H5).
+      // 행 키는 rows() 의 행마다 붙는 __key 다 — openRow·doubleClickRow·checkRows·moveRows·dropRows·fillCell 이 받는 값(13h H5).
       rowKey: "__key",
       // 행 키가 든 실제 열 — 정렬·필터(sort·columnFilter)는 이 이름을 쓴다. 화면이 만든 키(__rowId 등)는 싣지 않는다(13h 고침 1회 #5).
       keyColumn: g.rowKey.startsWith("__") ? undefined : g.rowKey,
@@ -88,9 +88,11 @@ export function screenText(d: ScreenDescription, page: { pageId: string; title: 
         pinned: c.pinned,
         meaning: c.meaning,
       })),
-      // 지시문이 가리키는 능력 — 참일 때만 싣는다(moveRows·checkRows·dropRows).
+      // 지시문이 가리키는 능력 — 참일 때만 싣는다(moveRows·checkRows·doubleClickRow·dropRows).
       canReorder: g.canReorder || undefined,
       checkable: g.checkable || undefined,
+      // 행을 더블클릭해 일하는 목록(doubleClickRow) — 찾기 창 고르기·PO 붙이기 등.
+      canDoubleClick: g.canDoubleClick || undefined,
       checkedHidden: g.checkedHidden || undefined,
       dropTo: g.dropTo && g.dropTo.length > 0 ? g.dropTo : undefined,
       menu: g.menu?.items,
