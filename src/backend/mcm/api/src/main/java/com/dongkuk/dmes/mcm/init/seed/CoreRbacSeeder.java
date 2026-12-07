@@ -499,9 +499,12 @@ public final class CoreRbacSeeder extends SeedSupport {
         }
         String popupLit = popup.isEmpty() ? "NULL"
                 : "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(popup)) + "'";
-        nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM" + AUDIT_COLS + ") " +
+        // AI 권한(D48) 처음 값 = BTN ∪ POPUP
+        String aiLit = "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(
+                com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules.allowed(btn, popup))) + "'";
+        nq("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, AI_PERM" + AUDIT_COLS + ") " +
            "VALUES ('" + escapeSql(roleId) + "', '" + escapeSql(objectId) + "', " +
-           "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(btn)) + "', " + popupLit + AUDIT_VALS + ")")
+           "'" + escapeSql(com.dongkuk.dmes.mcm.security.perm.PermTokens.join(btn)) + "', " + popupLit + ", " + aiLit + AUDIT_VALS + ")")
                 .executeUpdate();
         log.info("[DataInitializer] SEED INSERT: TB_MCM_SEC_ROLE_PERM composite PK={}/{}", roleId, objectId);
         return 1;

@@ -258,6 +258,9 @@ class DataInitializerSeedFingerprintTest {
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE TRIM(BTN_PERM) IS NULL", Integer.class))
                 .as("빈 BTN 퍼미션 없음(D14)").isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE AI_PERM IS NULL", Integer.class))
+                .as("시드 퍼미션의 AI 권한 처음 값 = BTN ∪ POPUP(D48 — NULL 이면 AI 가 못 누른다)").isZero();
         // BTN = 옛 권한 세트 COMMON ∪ CUSTOM ∪ ACTION(D11) 중 그 화면 허용 값(ObjPermCatalog) 안 토큰, 묶음 순서 그대로(m10).
         // MDM 세트는 ACTION 칸만 쓴다. headerMng 담당자 = dmb 매트릭스 CONFIRM(D-144).
         String stewardHeader = jdbc.queryForObject(
