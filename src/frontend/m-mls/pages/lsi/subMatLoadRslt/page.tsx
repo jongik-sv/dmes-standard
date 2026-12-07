@@ -270,19 +270,25 @@ export default function SubMatLoadRsltPage() {
         return;
       }
       if (field !== "smtlLoc") return;
-      const apply = (loc: string) => {
+      const setLoc = (loc: string) =>
         setEdits((prev) => ({ ...prev, [id]: { ...prev[id], smtlLoc: loc, ...(loc === "B001" ? {} : { smtlLocAdr: "" }) } }));
-        setCheck(id, loc !== String(detail.smtlLocOrg));
-      };
-      apply(value);
-      if (isProcMismatch(detail, value)) {
-        showMessage({
-          title: "하차위치 확인",
-          message: `배차한 공정(${String(detail.procCd)})과 상이합니다. 계속 하시겠습니까?`,
-          alertType: "confirm",
-          onCancel: () => apply(fallbackLoc(String(detail.smtlCd))),
-        });
+      setLoc(value);
+      if (!isProcMismatch(detail, value)) {
+        setCheck(id, value !== String(detail.smtlLocOrg));
+        return;
       }
+      // 현행: 공정과 다르면 [확인] 때만 체크하고, [취소] 면 위치를 비우거나 FCL(FL00)로 되돌리고 체크하지 않는다.
+      setCheck(id, false);
+      showMessage({
+        title: "하차위치 확인",
+        message: `배차한 공정(${String(detail.procCd)})과 상이합니다. 계속 하시겠습니까?`,
+        alertType: "confirm",
+        onConfirm: () => setCheck(id, true),
+        onCancel: () => {
+          setLoc(fallbackLoc(String(detail.smtlCd)));
+          setCheck(id, false);
+        },
+      });
     },
     [setEdits, setCheck, showMessage],
   );
