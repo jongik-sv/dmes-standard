@@ -60,7 +60,8 @@
 
 ## AI 도우미 동작
 
-- 「PO정보조회」·배차 선택 팝업 목록은 `onRowDoubleClick` 이 있고 `aiDoubleClick` 을 주지 않아(기본 `"allow"`) AI 화면 설명에 `canDoubleClick: true` 가 붙습니다.
+- 「PO정보조회」 목록은 `onRowDoubleClick` 이 있고 `aiDoubleClick` 을 주지 않아(기본 `"allow"`) AI 화면 설명에 `canDoubleClick: true` 가 붙습니다.
+- 배차 선택 팝업 목록은 `aiDoubleClick="never"`(`dispatch-pick-modal.tsx`)입니다. 더블클릭은 배차를 다시 불러와 입력 중인 입고 줄을 바꾸므로, AI 는 행을 누른 뒤 확인 카드가 뜨는 [선택] 단추로 고릅니다.
 - AI 더블클릭(`screen.doubleClickRow`)은 행 누르기(`onRowClick` — PO 강조)를 먼저 호출하고, 다시 그려진 뒤 `handlePoPick` :220 을 호출합니다. 확인 카드는 없습니다.
 - `handlePoPick` 은 강조된 입고 줄(`target`)에 PO 를 붙입니다. 그래서 AI 는 `screen.openRow("lines", …)` 로 줄을 먼저 고른 뒤 「PO정보조회」를 다시 조회합니다.
 - 검사 실패 경고(`showMessage` warning)는 AI 가 더블클릭하는 동안 창 대신 알림으로 표시되고, 결과 `messages` 로 AI 에 전달됩니다.
