@@ -27,6 +27,11 @@ export interface ButtonRbacRow {
   action: string;
   endpoint: string;
   httpMethod: string;
+  /**
+   * AI 도우미가 이 버튼을 누를 수 있는가(역할 퍼미션 AI_PERM, D48). "N" 이면 사람만 누른다.
+   * 없으면 "Y" 로 본다 — 옛 서버 호환. break-glass `{*,*}` 행은 "Y".
+   */
+  aiYn?: "Y" | "N";
 }
 
 export interface ButtonRbacState {
@@ -254,5 +259,30 @@ export function canDoButton(
   const want = action.toLowerCase();
   return state.rows.some(
     (r) => r.objId === objId && (r.action.toLowerCase() === want || r.action === "*")
+  );
+}
+
+/**
+ * AI 도우미가 그 (objId, action) 버튼을 누를 수 있는가(D48). 사람 권한({@link canDoButton})과 따로 본다.
+ *  - objId 미지정 → true (권한 코드 없는 단추는 지금처럼 허용)
+ *  - objId 지정 + action 미지정 → false (canDoButton 과 같은 보안 default)
+ *  - SYSADMIN → true
+ *  - 로딩 중 → false
+ *  - 일치 row(같은 objId 의 그 action 또는 `*`)가 있고 그 row 의 aiYn 이 "N" 이 아님 → true. aiYn 이 없으면 "Y" 로 본다.
+ *
+ * 사람이 못 누르는 단추는 AI 도 못 누른다 — 이 함수는 사람 권한을 따로 보지 않으므로 부르는 쪽이 canDoButton 과 함께 쓴다.
+ */
+export function canDoAiButton(
+  state: ButtonRbacState,
+  objId: string | null | undefined,
+  action: string | null | undefined
+): boolean {
+  if (!objId) return true;
+  if (!action) return false;
+  if (state.isSysadmin) return true;
+  if (state.isLoading) return false;
+  const want = action.toLowerCase();
+  return state.rows.some(
+    (r) => r.objId === objId && (r.action.toLowerCase() === want || r.action === "*") && r.aiYn !== "N"
   );
 }
