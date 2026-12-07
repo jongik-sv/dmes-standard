@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b0d71c9d8fffcf9480fed1d0ce8a4fbfe8baad413de99cd19ecc8d8d2f88302f -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a82b72cb9d168c6f7a1c029b6ca7adeef3648b9261c6825744d88e3ff74f584e -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -167,18 +167,38 @@
 
 ## 물류
 
+- [소모취소처리(샘플) — IT 담당자 안내](screen/mls/subMatConsumeCnl/it.md)
+  서버 호출 없이 소모실적 표본을 문서로 묶어 취소 검사를 재현한 샘플 화면을 설명합니다
+  찾는 말: 샘플 화면, mock data, m30-consume-cancel-rules, buildConsumeDocs, validateCancel, M302001090, 취소가능, 불량판정
+- [소모취소처리(샘플) — 소스·서비스·권한](screen/mls/subMatConsumeCnl/it.gen.md)
 - [소모실적 조회(샘플) — IT 담당자 안내](screen/mls/subMatConsumeInq/it.md)
   백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다
   찾는 말: 샘플 화면, mock data, m30-consumption-demo, M302001010, 판정사유 저장, 총 금액
 - [소모실적 조회(샘플) — 소스·서비스·권한](screen/mls/subMatConsumeInq/it.gen.md)
+- [소모보고(샘플) — IT 담당자 안내](screen/mls/subMatConsumeRpt/it.md)
+  서버 호출 없이 소모 검사 규칙만 재현한 샘플 화면의 동작과 소스 위치를 설명합니다
+  찾는 말: 샘플 화면, mock data, m30-consume-rules, m30-consume-report-demo, M302001050, validateCheckedRow, findEarlierStock, 특채판정, QR 소모
+- [소모보고(샘플) — 소스·서비스·권한](screen/mls/subMatConsumeRpt/it.gen.md)
 - [배차정보 조회(샘플) — IT 담당자 안내](screen/mls/subMatDispatchInq/it.md)
   백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다
   찾는 말: 샘플 화면, mock data, m30-mock-data, M301001010, 배차취소, 배차 상세 없음
 - [배차정보 조회(샘플) — 소스·서비스·권한](screen/mls/subMatDispatchInq/it.gen.md)
+- [배차등록(일반)(샘플) — IT 담당자 안내](screen/mls/subMatDispatchReg/it.md)
+  서버 호출 없이 배차 임시저장 검사를 재현한 배차등록 샘플 화면을 설명합니다
+  찾는 말: 샘플 화면, mock data, m30-dispatch-reg-rules, m30-dispatch-reg-demo, M301001020, validateDispatch, validateAlcTotal, byteLength, RFID, 배차총량
+- [배차등록(일반)(샘플) — 소스·서비스·권한](screen/mls/subMatDispatchReg/it.gen.md)
 - [수입검사대상 조회(샘플) — IT 담당자 안내](screen/mls/subMatInspTargetInq/it.md)
   백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치입니다
   찾는 말: 샘플 화면, mock data, m30-mock-data, M301004020, 검사LOT판정, 성적서출력
 - [수입검사대상 조회(샘플) — 소스·서비스·권한](screen/mls/subMatInspTargetInq/it.gen.md)
+- [상하차실적처리(샘플) — IT 담당자 안내](screen/mls/subMatLoadRslt/it.md)
+  서버 호출 없이 하차위치·번지·입문 검사를 재현한 상하차 샘플 화면을 설명합니다
+  찾는 말: 샘플 화면, mock data, m30-load-rules, m30-load-demo, M301002020, isProcMismatch, validateAddress, serverCheckError, 하차위치
+- [상하차실적처리(샘플) — 소스·서비스·권한](screen/mls/subMatLoadRslt/it.gen.md)
+- [PO기준 입고(샘플) — IT 담당자 안내](screen/mls/subMatPoWhs/it.md)
+  서버 호출 없이 PO 붙이기·분할 입고·저장 검사를 재현한 입고 샘플 화면을 설명합니다
+  찾는 말: 샘플 화면, mock data, m30-po-whs-rules, m30-po-whs-demo, M301002040, applyPo, calcRemain, validateWhsSave, 복사본, PO잔량, pickPoRowId
+- [PO기준 입고(샘플) — 소스·서비스·권한](screen/mls/subMatPoWhs/it.gen.md)
 - [재고현황(그룹별) 조회(샘플) — IT 담당자 안내](screen/mls/subMatStockGrpInq/it.md)
   백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다
   찾는 말: 샘플 화면, mock data, m30-mock-data, M303001010, 표본 자료, SampleNotice
