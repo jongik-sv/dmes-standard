@@ -70,7 +70,7 @@ describe("초안 영향 ②④", () => {
 
   it("되돌릴 초안 퍼미션 줄이 있으면 줄 수를 보이고 확인한 뒤에 넘긴다", async () => {
     const onRecommend = vi.fn();
-    const changes = setPerm(EMPTY_DRAFT, "R_NEW", "O1", ["search"], [], { has: false, btn: [], popup: [], allowedBtn: ["search"], allowedPopup: [], readBtn: [] });
+    const changes = setPerm(EMPTY_DRAFT, "R_NEW", "O1", ["search"], [], [], { has: false, btn: [], popup: [], allowedBtn: ["search"], allowedPopup: [], readBtn: [], ai: [] });
     await render(createElement(ImpactBlock, {
       changes, impact: impactOf([row({})]), impactLoading: false, pending: false, canEdit: true,
       basePerms: new Map(), userId: null, onRevert: () => {}, onSelectUser: () => {}, onRecommend,

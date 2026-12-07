@@ -46,6 +46,7 @@ import {
   overlayBench,
   overlayRolePerm,
   overlayRolePerms,
+  permAiOf,
   permBaseOf,
   permSig,
   rebaseDraft,
@@ -251,7 +252,8 @@ export interface BenchEditActions {
   /** 메뉴 칸 체크 = 퍼미션 줄 등록·해제(ROLE_OBJ). 모듈·폴더 체크는 아래 화면 전부. */
   toggleRegister: (objectIds: readonly string[], on: boolean) => void;
   /** 퍼미션 버튼·팝업 칩(ROLE_OBJ). 버튼이 비면 등록 해제(D14). */
-  setPermValues: (btn: readonly string[], popup: readonly string[]) => void;
+  /** ai = 바꾼 뒤 AI 권한(D48). 없으면 지금 보이는 AI 값 — 새로 켠 버튼·팝업은 AI 에 더하고 끈 것은 뺀다(draft.setPerm). */
+  setPermValues: (btn: readonly string[], popup: readonly string[], ai?: readonly string[]) => void;
   /** 고른 역할 × 화면 퍼미션을 현재 값으로 되돌린다. */
   resetPerm: () => void;
   /** 바꾼 것 한 줄 되돌리기(키 = TP|KEY1|KEY2). */
@@ -685,13 +687,13 @@ export function useBenchState(api: PermBenchApi, opts: BenchStateOptions = {}): 
           applyRegister(rid, objectIds, on, merged);
         });
       },
-      setPermValues: (btn, popup) => {
+      setPermValues: (btn, popup, ai) => {
         const { roleId: rid, objectId: oid } = selRef.current;
         if (!canEditRef.current || !rid || !oid || rid === PERM_SYSADMIN_ROLE_ID) return;
         const cur = curPermsRef.current.get(rid);
         if (!cur) return;
         const base = permBaseOf(cur.get(oid));
-        mutate((x) => setPerm(x, rid, oid, btn, popup, base));
+        mutate((x) => setPerm(x, rid, oid, btn, popup, ai ?? permAiOf(x, rid, oid, base), base));
       },
       resetPerm: () => {
         const { roleId: rid, objectId: oid } = selRef.current;

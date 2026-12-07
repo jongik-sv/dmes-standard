@@ -328,7 +328,7 @@ export function createPermBenchApi(fetchImpl: typeof fetch = (...a) => fetch(...
  * 그 밖의 호출은 그대로 넘긴다.
  */
 export function withNewRoleSource(api: PermBenchApi, isNewRole: (roleId: string) => boolean, beforeNew: () => Promise<unknown> = async () => undefined): PermBenchApi {
-  const blank = (r: SearchRolePermResult): SearchRolePermResult => ({ perms: r.perms.map((p) => ({ ...p, BTN_PERM: null, POPUP_PERM: null })) });
+  const blank = (r: SearchRolePermResult): SearchRolePermResult => ({ perms: r.perms.map((p) => ({ ...p, BTN_PERM: null, POPUP_PERM: null, AI_PERM: null })) });
   return {
     ...api,
     async searchRolePerm(p) {

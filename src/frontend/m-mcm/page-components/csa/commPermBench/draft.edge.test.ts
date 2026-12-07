@@ -66,22 +66,23 @@ describe("draft — 변경 줄 만들기 (UPD · 되돌리기)", () => {
   it("값이 다르면 UPD, 현재 값으로 되돌리면(순서 달라도) 줄이 지워진다", () => {
     const base = permBaseOf(row({ BTN_PERM: "search,save", POPUP_PERM: "itemPop" }));
     const k = changeKey("ROLE_OBJ", "R1", "o1");
-    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "save", "export"], ["itemPop"], base);
+    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "save", "export"], ["itemPop"], base.ai, base);
     expect(d1.get(k)).toMatchObject({ OP: "UPD", BTN_PERM: "search,save,export", POPUP_PERM: "itemPop" });
-    expect(setPerm(d1, "R1", "o1", ["save", "search"], ["itemPop"], base).size).toBe(0);
+    expect(setPerm(d1, "R1", "o1", ["save", "search"], ["itemPop"], base.ai, base).size).toBe(0);
   });
 
   it("버튼이 비면 팝업도 함께 비워 저장 줄에는 팝업이 없다", () => {
     const base = permBaseOf(row({ BTN_PERM: "search", POPUP_PERM: "itemPop" }));
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], ["itemPop"], base).get(changeKey("ROLE_OBJ", "R1", "o1"))).toEqual({
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], ["itemPop"], base.ai, base).get(changeKey("ROLE_OBJ", "R1", "o1"))).toEqual({
       TP: "ROLE_OBJ", KEY1: "R1", KEY2: "o1", OP: "DEL", BTN_PERM: null, POPUP_PERM: null,
     });
   });
 
   it("같은 값으로 다시 부르면 같은 초안 객체를 돌려준다(불필요한 새 객체 없음)", () => {
     const base = permBaseOf(row());
-    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search"], [], base);
-    expect(setPerm(d1, "R1", "o1", ["search"], [], base)).toBe(d1);
+    const d1 = setPerm(EMPTY_DRAFT, "R1", "o1", ["search"], [], base.ai, base);
+    // 화면은 지금 보이는 AI(새로 켠 search 가 AI 에도 켜짐)를 넘긴다
+    expect(setPerm(d1, "R1", "o1", ["search"], [], ["search"], base)).toBe(d1);
     const l1 = setLink(EMPTY_DRAFT, "GRP_ROLE", "G1", "R1", false, true);
     expect(setLink(l1, "GRP_ROLE", "G1", "R1", false, true)).toBe(l1);
   });
@@ -98,7 +99,7 @@ describe("draft — 변경 줄 만들기 (UPD · 되돌리기)", () => {
     const base = permBaseOf(row());
     let d = setLink(EMPTY_DRAFT, "USER_GRP", "u1", "G1", false, true);
     const sig0 = linkSig(d);
-    d = setPerm(d, "R1", "o1", ["search"], [], base);
+    d = setPerm(d, "R1", "o1", ["search"], [], base.ai, base);
     expect(linkSig(d)).toBe(sig0);
     expect(roleSig(d, "R1")).toContain("o1");
     expect(roleSig(d, "R2")).toBe("[]");
@@ -165,7 +166,7 @@ describe("draft — CHANGES_JSON(camelCase) ↔ 변경 줄(SNAKE)", () => {
 
   it("초안 → JSON → parseChangesJson 로 같은 초안이 돌아온다", () => {
     const d = setLink(EMPTY_DRAFT, "USER_GRP", "u1", "G1", true, false);
-    const d2 = setPerm(d, "R1", "o1", ["search", "save"], ["itemPop"], permBaseOf(row()));
+    const d2 = setPerm(d, "R1", "o1", ["search", "save"], ["itemPop"], [], permBaseOf(row()));
     const json = JSON.stringify(draftRows(d2).map(toDraftChange));
     expect(draftSig(parseChangesJson(json))).toBe(draftSig(d2));
   });
@@ -211,33 +212,33 @@ describe("draft — 칩 상태 · 오브젝트 밖 값(D15) · 프리셋", () =>
   it("오브젝트 밖 값: 줄에 있어도 outsideOf 로 보이고, 고친 줄 저장 값에서는 빠진다", () => {
     const base = permBaseOf(row({ BTN_PERM: "search,print", POPUP_PERM: "oldPop" }));
     expect(outsideOf(base)).toEqual(["print", "oldPop"]);
-    const d = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "save", "print"], ["itemPop", "oldPop"], base);
+    const d = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "save", "print"], ["itemPop", "oldPop"], base.ai, base);
     expect(d.get(changeKey("ROLE_OBJ", "R1", "o1"))).toMatchObject({ OP: "UPD", BTN_PERM: "search,save", POPUP_PERM: "itemPop" });
   });
 
   it("고치지 않은 줄은 초안에 없으므로 오브젝트 밖 값이 말없이 빠지지 않는다", () => {
     const base = permBaseOf(row({ BTN_PERM: "search,print", POPUP_PERM: "" }));
     // 칩을 건드렸다가 허용 값 기준으로 같은 값으로 돌려 놓으면 줄이 없다(= 저장 때 print 도 그대로)
-    const d = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "print"], [], base);
+    const d = setPerm(EMPTY_DRAFT, "R1", "o1", ["search", "print"], [], base.ai, base);
     expect(d.size).toBe(0);
   });
 
   it("「모두」 = 허용 값 전부, 「조회만」 = readBtn, 「없음」 = 등록 해제", () => {
     const base = permBaseOf(row({ BTN_PERM: "search,save", POPUP_PERM: "" }));
     const k = changeKey("ROLE_OBJ", "R1", "o1");
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", base.allowedBtn, base.allowedPopup, base).get(k)).toMatchObject({ OP: "UPD", BTN_PERM: "search,save,export", POPUP_PERM: "itemPop,lotPop" });
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", base.readBtn, [], base).get(k)).toMatchObject({ OP: "UPD", BTN_PERM: "search", POPUP_PERM: "" });
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], [], base).get(k)).toMatchObject({ OP: "DEL" });
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", base.allowedBtn, base.allowedPopup, base.ai, base).get(k)).toMatchObject({ OP: "UPD", BTN_PERM: "search,save,export", POPUP_PERM: "itemPop,lotPop" });
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", base.readBtn, [], base.ai, base).get(k)).toMatchObject({ OP: "UPD", BTN_PERM: "search", POPUP_PERM: "" });
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], [], base.ai, base).get(k)).toMatchObject({ OP: "DEL" });
     // 등록 안 된 줄의 「없음」 = 줄 없음, 조회만이 이미 같은 값이면 줄 없음
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], [], permBaseOf(row())).size).toBe(0);
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", [], [], [], permBaseOf(row())).size).toBe(0);
     const readOnly = permBaseOf(row({ BTN_PERM: "search", POPUP_PERM: "" }));
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", readOnly.readBtn, [], readOnly).size).toBe(0);
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", readOnly.readBtn, [], readOnly.ai, readOnly).size).toBe(0);
   });
 
   it("조회만 값이 하나도 없으면 setPerm 은 빈 버튼으로 보고 등록 해제로 읽는다(화면이 막아야 한다)", () => {
     const base = permBaseOf(row({ OBJ_READ_PERM: "", BTN_PERM: "search", POPUP_PERM: "" }));
     expect(base.readBtn).toEqual([]);
-    expect(setPerm(EMPTY_DRAFT, "R1", "o1", base.readBtn, [], base).get(changeKey("ROLE_OBJ", "R1", "o1"))?.OP).toBe("DEL");
+    expect(setPerm(EMPTY_DRAFT, "R1", "o1", base.readBtn, [], base.ai, base).get(changeKey("ROLE_OBJ", "R1", "o1"))?.OP).toBe("DEL");
   });
 
   it("permDiffKind(on/off/new/lost 의 바탕): 등록·해제·값 바뀜·같음", () => {
@@ -258,7 +259,7 @@ describe("draft — 칩 상태 · 오브젝트 밖 값(D15) · 프리셋", () =>
 describe("draft — 초안을 얹는 함수", () => {
   it("overlayRolePerm: 없던 화면 ADD 는 줄을 새로 만들고, DEL 은 값을 비운다", () => {
     const map = new Map([["o1", row({ BTN_PERM: "search", POPUP_PERM: "" })]]);
-    const d = setPerm(setPerm(EMPTY_DRAFT, "R1", "o1", [], [], permBaseOf(map.get("o1"))), "R1", "o9", ["search"], [], permBaseOf(undefined));
+    const d = setPerm(setPerm(EMPTY_DRAFT, "R1", "o1", [], [], [], permBaseOf(map.get("o1"))), "R1", "o9", ["search"], [], [], permBaseOf(undefined));
     // o9 는 허용 값을 모르는 줄이라 버튼이 걸러진다 → 줄 없음. 허용 값을 아는 줄로 다시 시험한다
     expect(d.size).toBe(1);
     const view = overlayRolePerm(map, "R1", [{ TP: "ROLE_OBJ", KEY1: "R1", KEY2: "o9", OP: "ADD", BTN_PERM: "search", POPUP_PERM: "" }, ...draftRows(d)]);
@@ -308,8 +309,8 @@ describe("draft — SYSADMIN 잠금", () => {
 
   it("SYSADMIN 역할의 퍼미션은 setPerm·setRegister 모두 막는다(버튼·팝업 무엇이든)", () => {
     const base = permBaseOf(row({ BTN_PERM: "search", POPUP_PERM: "" }));
-    expect(setPerm(EMPTY_DRAFT, "SYSADMIN", "o1", [], [], base)).toBe(EMPTY_DRAFT);
-    expect(setPerm(EMPTY_DRAFT, "SYSADMIN", "o1", ["save"], ["itemPop"], base)).toBe(EMPTY_DRAFT);
+    expect(setPerm(EMPTY_DRAFT, "SYSADMIN", "o1", [], [], base.ai, base)).toBe(EMPTY_DRAFT);
+    expect(setPerm(EMPTY_DRAFT, "SYSADMIN", "o1", ["save"], ["itemPop"], base.ai, base)).toBe(EMPTY_DRAFT);
   });
 });
 

@@ -31,9 +31,10 @@ const link = (TP: "USER_GRP" | "GRP_ROLE", KEY1: string, KEY2: string, OP: "ADD"
 const perm = (KEY1: string, KEY2: string, OP: "ADD" | "UPD" | "DEL", BTN_PERM: string | null = "search", POPUP_PERM: string | null = ""): PermChangeRow => ({
   TP: "ROLE_OBJ", KEY1, KEY2, OP, BTN_PERM, POPUP_PERM,
 });
+// AI_PERM = V45 처음 값처럼 BTN ∪ POPUP 복사(초안 줄에 AI_PERM 이 없으면 서버 처음 값 BTN ∪ POPUP 으로 보므로 「같음」이다)
 const permRow = (OBJECT_ID: string, BTN_PERM: string | null, POPUP_PERM: string | null = null): RolePermRow => ({
   ROLE_ID: "R1", OBJECT_ID, OBJECT_NM: OBJECT_ID, MENU_PATH: "", OBJ_BTN_PERM: "search,save,delete", OBJ_POPUP_PERM: "pop1", OBJ_READ_PERM: "search",
-  BTN_PERM, POPUP_PERM, DATA_PERM: null,
+  BTN_PERM, POPUP_PERM, AI_PERM: BTN_PERM === null ? null : [BTN_PERM, POPUP_PERM].filter(Boolean).join(","), DATA_PERM: null,
 });
 
 const bench = indexBench({
