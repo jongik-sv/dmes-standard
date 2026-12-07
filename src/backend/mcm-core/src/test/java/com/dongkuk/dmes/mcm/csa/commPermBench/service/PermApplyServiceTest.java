@@ -72,8 +72,13 @@ class PermApplyServiceTest {
     private final Map<String, ObjMeta> objects = new LinkedHashMap<>();
     private final Map<String, Set<String>> userGroups = new TreeMap<>();
     private final Map<String, Set<String>> groupRoles = new TreeMap<>();
-    /** 키 = ROLE|OBJECT, 값 = [BTN, POPUP, DATA]. */
+    /** 키 = ROLE|OBJECT, 값 = [BTN, POPUP, DATA, AI]. AI 칸이 없는 줄(3칸)은 V45 처럼 BTN+POPUP 으로 본다({@link #aiOf}). */
     private final Map<String, String[]> rolePerms = new TreeMap<>();
+
+    /** 줄의 AI 값 — 4번째 칸, 없으면 V45 복사 값(BTN+POPUP). */
+    private static String aiOf(String[] v) {
+        return v.length > 3 ? v[3] : com.dongkuk.dmes.mcm.entity.SecRolePerm.defaultAiPerm(v[0], v[1]);
+    }
     private final Map<String, SecPermDraft> draftRows = new LinkedHashMap<>();
     private final List<SecPermHis> hisRows = new ArrayList<>();
     private final List<SecPermHisDtl> dtlRows = new ArrayList<>();
@@ -208,23 +213,23 @@ class PermApplyServiceTest {
         }
         @Override public Optional<PermRow> findRolePerm(String r, String o) {
             String[] v = rolePerms.get(r + "|" + o);
-            return v == null ? Optional.empty() : Optional.of(new PermRow(v[0], v[1], v[2]));
+            return v == null ? Optional.empty() : Optional.of(new PermRow(v[0], v[1], aiOf(v), v[2]));
         }
-        @Override public void insertRolePerm(String r, String o, String btn, String popup) {
+        @Override public void insertRolePerm(String r, String o, String btn, String popup, String ai) {
             calls.add("write");
             if (rolePerms.containsKey(r + "|" + o)) throw new IllegalStateException("PK 중복");
-            rolePerms.put(r + "|" + o, new String[]{btn, popup, null});
+            rolePerms.put(r + "|" + o, new String[]{btn, popup, null, ai});
         }
-        @Override public void updateRolePerm(String r, String o, String btn, String popup) {
+        @Override public void updateRolePerm(String r, String o, String btn, String popup, String ai) {
             calls.add("write");
             String[] v = rolePerms.get(r + "|" + o);
-            rolePerms.put(r + "|" + o, new String[]{btn, popup, v[2]});
+            rolePerms.put(r + "|" + o, new String[]{btn, popup, v[2], ai});
         }
         @Override public Optional<PermRow> deleteRolePerm(String r, String o) {
             String[] v = rolePerms.remove(r + "|" + o);
             if (v == null) return Optional.empty();
             calls.add("write");
-            return Optional.of(new PermRow(v[0], v[1], v[2]));
+            return Optional.of(new PermRow(v[0], v[1], aiOf(v), v[2]));
         }
         @Override public boolean deptGroupExists(String d, String g) { return deptGroups.getOrDefault(d, Set.of()).contains(g); }
         @Override public void insertDeptGroup(String d, String g) { calls.add("write"); deptGroups.computeIfAbsent(d, k -> new TreeSet<>()).add(g); }
@@ -320,7 +325,7 @@ class PermApplyServiceTest {
             rolePerms.forEach((pk, v) -> {
                 String[] ro = pk.split("\\|");
                 rp.computeIfAbsent(ro[0], k -> new LinkedHashMap<>()).put(ro[1],
-                        new RolePerm(ro[0], ro[1], PermTokens.parse(v[0]), PermTokens.parse(v[1]), v[2]));
+                        new RolePerm(ro[0], ro[1], PermTokens.parse(v[0]), PermTokens.parse(v[1]), PermTokens.parse(aiOf(v)), v[2]));
             });
             // 팀 소속 = 종료가 없거나 오늘 이후인 줄(로더의 살아 있음 판정 흉내)
             Map<String, List<PermGraph.TeamLink>> ut = new LinkedHashMap<>();
@@ -471,7 +476,7 @@ class PermApplyServiceTest {
         draft(upd("R1", "O1", "find,delete", ""));
         List<Map<String, Object>> out = svc.apply(req("Y", "  분기 정리  "));
 
-        assertThat(rolePerms.get("R1|O1")).containsExactly("find,delete", null, "D1");
+        assertThat(rolePerms.get("R1|O1")).containsExactly("find,delete", null, "D1", "find,delete");
         assertThat(out).hasSize(1);
         assertThat((String) out.get(0).get("APPLY_ID")).matches("PA20261127100203456\\d{3}");
         assertThat(out.get(0)).containsEntry("CHANGE_CNT", 1);
@@ -492,8 +497,8 @@ class PermApplyServiceTest {
             assertThat(d.getKey1()).isEqualTo("R1");
             assertThat(d.getKey2()).isEqualTo("O1");
             assertThat(d.getOpTp()).isEqualTo("UPD");
-            assertThat(d.getBeforeVal()).isEqualTo("BTN=find,save|POPUP=");
-            assertThat(d.getAfterVal()).isEqualTo("BTN=find,delete|POPUP=");
+            assertThat(d.getBeforeVal()).isEqualTo("BTN=find,save|POPUP=|AI=find,save");
+            assertThat(d.getAfterVal()).isEqualTo("BTN=find,delete|POPUP=|AI=find,delete");
         });
         assertThat(draftRows).doesNotContainKey("admin1");
         assertThat(events).singleElement().isInstanceOfSatisfying(RoleChangedEvent.class,
@@ -553,12 +558,12 @@ class PermApplyServiceTest {
                 PermChange.roleObj("R1", "O1", PermChange.DEL, null, null));
         svc.apply(req("Y", null));
 
-        assertThat(rolePerms.get("R2|O1")).containsExactly("save,find", "pop1", null);
+        assertThat(rolePerms.get("R2|O1")).containsExactly("save,find", "pop1", null, "save,find,pop1");
         assertThat(rolePerms).doesNotContainKey("R1|O1");
         assertThat(dtlRows).extracting(SecPermHisDtl::getOpTp, SecPermHisDtl::getBeforeVal, SecPermHisDtl::getAfterVal)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("ADD", null, "BTN=save,find|POPUP=pop1"),
-                        org.assertj.core.groups.Tuple.tuple("DEL", "BTN=find,save|POPUP=", null));
+                        org.assertj.core.groups.Tuple.tuple("ADD", null, "BTN=save,find|POPUP=pop1|AI=save,find,pop1"),
+                        org.assertj.core.groups.Tuple.tuple("DEL", "BTN=find,save|POPUP=|AI=find,save", null));
         assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("R1", "R2");
     }
 
@@ -567,8 +572,45 @@ class PermApplyServiceTest {
     void roleObjAddOnExisting() throws Exception {
         draft(PermChange.roleObj("R1", "O1", PermChange.ADD, "find,save,delete", ""));
         svc.apply(req("N", null));
-        assertThat(rolePerms.get("R1|O1")).containsExactly("find,save,delete", null, "D1");
+        assertThat(rolePerms.get("R1|O1")).containsExactly("find,save,delete", null, "D1", "find,save,delete");
         assertThat(dtlRows).singleElement().extracting(SecPermHisDtl::getOpTp).isEqualTo("UPD");
+    }
+
+    @Test
+    @DisplayName("AI_PERM(D48): attrs aiPerm 이 AI 칸에 쓰이고 줄 밖 값은 버림, 빈 글 = NULL, 이력 값에 |AI=")
+    void roleObjAiPerm() throws Exception {
+        draft(new PermChange(PermChange.ROLE_OBJ, "R2", "O1", PermChange.ADD, "find,save", "pop1",
+                        Map.of(PermChange.ATTR_AI_PERM, "save,delete,pop1")),   // delete = 그 줄 BTN 밖
+                new PermChange(PermChange.ROLE_OBJ, "R2", "O2", PermChange.UPD, "find", "",
+                        Map.of(PermChange.ATTR_AI_PERM, "")));
+        simResult = List.of(); // 비슷함 점검은 다른 시험이 본다
+        svc.apply(req("Y", null));
+
+        assertThat(rolePerms.get("R2|O1")).containsExactly("find,save", "pop1", null, "save,pop1");
+        assertThat(rolePerms.get("R2|O2")).containsExactly("find", null, null, null);
+        assertThat(dtlRows).extracting(d -> d.getKey2() + "/" + d.getOpTp() + "/" + d.getBeforeVal() + "/" + d.getAfterVal())
+                .containsExactly("O1/ADD/null/BTN=find,save|POPUP=pop1|AI=save,pop1",
+                        "O2/UPD/BTN=find|POPUP=|AI=find/BTN=find|POPUP=|AI=");
+    }
+
+    @Test
+    @DisplayName("AI_PERM: BTN·POPUP 이 같아도 AI 만 바뀌면 UPD(이력 남음), attrs 없으면 처음 값 BTN ∪ POPUP 으로 되돌림")
+    void roleObjAiOnlyChange() throws Exception {
+        rolePerms.put("R1|O1", new String[]{"find,save", null, "D1", "find"});
+        draft(upd("R1", "O1", "find,save", ""));                      // AI 칸 없음 = 처음 값
+        svc.apply(req("Y", null));
+        assertThat(rolePerms.get("R1|O1")).containsExactly("find,save", null, "D1", "find,save");
+        assertThat(dtlRows).singleElement().satisfies(d -> {
+            assertThat(d.getOpTp()).isEqualTo("UPD");
+            assertThat(d.getBeforeVal()).isEqualTo("BTN=find,save|POPUP=|AI=find");
+            assertThat(d.getAfterVal()).isEqualTo("BTN=find,save|POPUP=|AI=find,save");
+        });
+
+        dtlRows.clear();
+        draft(new PermChange(PermChange.ROLE_OBJ, "R1", "O1", PermChange.UPD, "find,save", "",
+                Map.of(PermChange.ATTR_AI_PERM, "save,find")));               // 같은 집합 = no-op
+        svc.apply(req("Y", null));
+        assertThat(dtlRows).isEmpty();
     }
 
     @Test
@@ -835,8 +877,9 @@ class PermApplyServiceTest {
     @Test
     @DisplayName("ROLE_OBJ 이력 값: 정리된 목록, 2,000자 넘으면 자름, APPLY_ID 는 이미 있으면 다음 일련")
     void formats() throws Exception {
-        assertThat(PermApplyService.permVal(" a , b,a", null)).isEqualTo("BTN=a,b|POPUP=");
-        String v = PermApplyService.permVal("x".repeat(1000), "y".repeat(1000));
+        assertThat(PermApplyService.permVal(" a , b,a", null, "b")).isEqualTo("BTN=a,b|POPUP=|AI=b");
+        assertThat(PermApplyService.permVal("a", null, null)).isEqualTo("BTN=a|POPUP=|AI=");
+        String v = PermApplyService.permVal("x".repeat(1000), "y".repeat(1000), null);
         assertThat(v).hasSize(2000).endsWith("…");
 
         LocalDateTime at = LocalDateTime.of(2026, 11, 27, 10, 2, 3, 456_000_000);
@@ -995,7 +1038,7 @@ class PermApplyServiceTest {
     @DisplayName("N4: 이력 값 자르기는 코드 포인트 기준(서로게이트 쌍을 가르지 않는다)")
     void truncateByCodePoint() {
         String emoji = new String(Character.toChars(0x1F600));
-        String v = PermApplyService.permVal(emoji.repeat(1000), emoji.repeat(1000));
+        String v = PermApplyService.permVal(emoji.repeat(1000), emoji.repeat(1000), null);
         assertThat(v.codePointCount(0, v.length())).isEqualTo(2000);
         assertThat(v).endsWith("…");
         assertThat(Character.isHighSurrogate(v.charAt(v.length() - 2))).isFalse();
@@ -1023,7 +1066,7 @@ class PermApplyServiceTest {
         assertThat(dtlRows).extracting(d -> d.getTargetTp() + "/" + d.getOpTp() + "/" + d.getBeforeVal() + "/" + d.getAfterVal())
                 .containsExactly("ROLEGROUP/ADD/null/NM=새 그룹|DESC=",
                         "ROLE/ADD/null/NM=새 역할|DESC=조회 전용으로 새로 만든 역할|KIND=B|USE=Y|EXC=",
-                        "USER_GRP/ADD/N/Y", "GRP_ROLE/ADD/N/Y", "ROLE_OBJ/ADD/null/BTN=find|POPUP=");
+                        "USER_GRP/ADD/N/Y", "GRP_ROLE/ADD/N/Y", "ROLE_OBJ/ADD/null/BTN=find|POPUP=|AI=find");
         assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("R9");
     }
 

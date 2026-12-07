@@ -102,7 +102,8 @@ public class PermChangeValidator {
 
     /**
      * 요청 행 → PermChange. TP·OP 는 trim·대문자, 요청 행 키는 대소문자 무시. ROLE_OBJ ADD·UPD 의 BTN·POPUP 은 쉼표 목록을
-     * {@link PermTokens} 로 정리하고, 링크 변경과 ROLE_OBJ DEL 의 BTN·POPUP 은 버린다.
+     * {@link PermTokens} 로 정리하고, 링크 변경과 ROLE_OBJ DEL 의 BTN·POPUP 은 버린다. ROLE_OBJ ADD·UPD 의 AI_PERM 은
+     * attrs {@code aiPerm} 으로 싣는다({@link #aiAttrs} — 줄 밖 값은 버림).
      * 허용 OP = USER_GRP ADD·DEL·UPD, GRP_ROLE ADD·DEL, ROLE_OBJ 전부, ROLE ADD·UPD, ROLEGROUP ADD·UPD.
      * ROLE·ROLEGROUP 은 KEY2 가 비어야 하고 나머지는 채워야 한다. 평평한 칸은 {@link #attrs} 가 모은다.
      */
@@ -153,9 +154,9 @@ public class PermChangeValidator {
             } else if (PermChange.DEL.equals(op)) {
                 out.add(PermChange.roleObj(key1, key2, op, null, null));
             } else {
-                out.add(PermChange.roleObj(key1, key2, op,
-                        PermTokens.join(PermTokens.parse(text(r.get("BTN_PERM")))),
-                        PermTokens.join(PermTokens.parse(text(r.get("POPUP_PERM"))))));
+                List<String> btn = PermTokens.parse(text(r.get("BTN_PERM")));
+                List<String> popup = PermTokens.parse(text(r.get("POPUP_PERM")));
+                out.add(new PermChange(tp, key1, key2, op, PermTokens.join(btn), PermTokens.join(popup), aiAttrs(r, btn, popup)));
             }
         }
         return out;
@@ -204,6 +205,19 @@ public class PermChangeValidator {
             default -> { }
         }
         return out;
+    }
+
+    /**
+     * ROLE_OBJ ADD·UPD 의 AI 권한(D48) — 칸 {@code AI_PERM}. 없거나 null = attrs 없음(처음 값 BTN ∪ POPUP),
+     * 빈 글 = 없음(""), 그 밖 = 그 줄의 BTN ∪ POPUP 밖 값을 버린 목록. 밖 값은 오류가 아니다(버튼을 끄면 AI 도 꺼진다).
+     */
+    private static Map<String, String> aiAttrs(Map<String, Object> r, List<String> btn, List<String> popup) {
+        Object raw = r.get("AI_PERM");
+        if (raw == null) {
+            return Map.of();
+        }
+        return Map.of(PermChange.ATTR_AI_PERM,
+                PermTokens.join(PermAiRules.keepWithin(PermTokens.parse(text(raw)), btn, popup)));
     }
 
     private static void put(Map<String, String> out, Map<String, Object> r, String column, String key, boolean keepBlank) {

@@ -432,13 +432,14 @@ public final class RoleCleanPlan {
         return f.size() == 1 && !f.contains("") ? f.iterator().next() : null;
     }
 
-    /** 조회(view=true: 조회 낱개·팝업·화면 등록) 또는 편집(view=false: 그 밖 낱개·화면 등록) 쪽 값만 가진 사본. */
+    /** 조회(view=true: 조회 낱개·팝업·화면 등록) 또는 편집(view=false: 그 밖 낱개·화면 등록) 쪽 값만 가진 사본. AI 는 그 사본 값 안만(D48). */
     private static Map<String, RolePerm> subset(Map<String, RolePerm> src, boolean view) {
         Map<String, RolePerm> out = new TreeMap<>();
         src.forEach((obj, p) -> {
             Predicate<String> keep = t -> isReadToken(obj + SEP + "B" + SEP + t) == view;
-            out.put(obj, new RolePerm(p.roleId(), obj, filter(p.btnPerm(), keep),
-                    view ? p.popupPerm() : List.of(), null));
+            List<String> btn = filter(p.btnPerm(), keep);
+            List<String> popup = view ? p.popupPerm() : List.of();
+            out.put(obj, new RolePerm(p.roleId(), obj, btn, popup, aiWithin(p.aiPerm(), btn, popup), null));
         });
         return out;
     }
@@ -451,16 +452,27 @@ public final class RoleCleanPlan {
             List<String> btn = minus(p.btnPerm(), a == null ? List.of() : a.btnPerm());
             List<String> popup = minus(p.popupPerm(), a == null ? List.of() : a.popupPerm());
             if (a == null || !btn.isEmpty() || !popup.isEmpty()) {
-                out.put(obj, new RolePerm(p.roleId(), obj, btn, popup, null));
+                out.put(obj, new RolePerm(p.roleId(), obj, btn, popup, aiWithin(p.aiPerm(), btn, popup), null));
             }
         });
         return out;
     }
 
-    /** 새 역할 ID 로 줄 사본을 만든다(DATA_PERM 은 새 줄에 못 싣는다). */
+    /** 새 역할 ID 로 줄 사본을 만든다(DATA_PERM 은 새 줄에 못 싣는다, AI 는 이어받는다). */
     private static Map<String, RolePerm> rebrand(Map<String, RolePerm> src, String roleId) {
         Map<String, RolePerm> out = new TreeMap<>();
-        src.forEach((obj, p) -> out.put(obj, new RolePerm(roleId, obj, p.btnPerm(), p.popupPerm(), null)));
+        src.forEach((obj, p) -> out.put(obj, new RolePerm(roleId, obj, p.btnPerm(), p.popupPerm(), p.aiPerm(), null)));
+        return out;
+    }
+
+    /** AI 값 중 그 줄 BTN ∪ POPUP 안 값만(나누기 조각, D48). */
+    private static List<String> aiWithin(List<String> ai, List<String> btn, List<String> popup) {
+        List<String> out = new ArrayList<>();
+        for (String t : ai) {
+            if ((btn.contains(t) || popup.contains(t)) && !out.contains(t)) {
+                out.add(t);
+            }
+        }
         return out;
     }
 

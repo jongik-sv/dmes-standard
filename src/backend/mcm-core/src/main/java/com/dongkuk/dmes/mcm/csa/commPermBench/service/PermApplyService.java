@@ -119,7 +119,8 @@ import java.util.function.BiFunction;
  *   <li>ROLE ADD = 종류 기본 B, 예외 사유 빈 글 = null. ROLE UPD = 보낸 칸만, 바뀌는 것이 없으면 no-op.
  *       ROLEGROUP ADD = USE_TP Y. ROLEGROUP UPD = 보낸 칸(이름·설명·사용 여부)만, 기간은 그대로, 바뀌는 것이 없으면 no-op.
  *       행이 없으면 {@code NOT_FOUND}. 사용 안 함 그룹은 역할을 주지 않으므로 useTp=N 은 잃는 사람 확인·SYSADMIN 보유자 확인을 거친다</li>
- *   <li>ROLE_OBJ ADD·UPD = 행이 없으면 넣고(이력 OP_TP=ADD), 있으면 BTN·POPUP 을 바꾸고 DATA_PERM 은 그대로(OP_TP=UPD).
+ *   <li>ROLE_OBJ ADD·UPD = 행이 없으면 넣고(이력 OP_TP=ADD), 있으면 BTN·POPUP·AI 를 바꾸고 DATA_PERM 은 그대로(OP_TP=UPD).
+ *       AI(D48) = attrs aiPerm(없으면 BTN ∪ POPUP), 그 줄 BTN ∪ POPUP 밖 값은 버리고 빈 목록은 NULL.
  *       값이 같으면(토큰 집합 비교) 아무 일도 없다. 영향 계산의 {@code PermGraph.applyChanges} 가 ADD·UPD 를 같은 upsert 로
  *       다루므로 쓰기도 같게 둔다. 이력의 OP_TP 는 요청 OP 가 아니라 실제로 한 일이다. UPD 는 편집한 값만 쓴다 — 오브젝트 밖 옛 값은 버려진다(Q-033)</li>
  *   <li>ROLE_OBJ DEL = native DELETE 의 지운 행 수로 판정(이력 전 값은 지우기 직전에 읽은 값)</li>
@@ -135,7 +136,8 @@ import java.util.function.BiFunction;
  *       {@code START=2026-12-01|END=2027-02-28|RSN=…}(없는 날 = 빈 값, 상시 = {@code END=})</li>
  *   <li>ROLE: {@code NM=…|DESC=…|KIND=B|USE=Y|EXC=…}(ADD 전 = null). retireTp 가 있는 UPD 후 값에는 {@code |RETIRE=SPLIT>R_1,R_2}. ROLEGROUP ADD 후 값 = {@code NM=…|DESC=…}(전 = null),
  *       ROLEGROUP UPD 전·후 = {@code NM=…|DESC=…|USE=Y}(없는 설명 = 빈 값). 2,000자 규칙은 ROLE_OBJ 와 같다</li>
- *   <li>ROLE_OBJ: {@code BTN=find,save|POPUP=lotPop}(정리된 쉼표 목록, POPUP 이 비면 {@code BTN=find|POPUP=}). 행이 없으면 null.
+ *   <li>ROLE_OBJ: {@code BTN=find,save|POPUP=lotPop|AI=find,lotPop}(정리된 쉼표 목록, 빈 칸은 {@code POPUP=}·{@code AI=}). 행이 없으면 null.
+ *       D48 전에 쓴 이력에는 {@code |AI=} 가 없다.
  *       2,000자(코드 포인트)를 넘으면 앞 1,999자 + {@code …}</li>
  *   <li>KEY1·KEY2 = PermChange 의 key1·key2, SEQ_NO = 1부터 쓴 순서(종류 순, 같은 종류 안은 초안 순서)</li>
  *   <li>CHANGE_CNT = 실제로 쓴 줄 수(이력 줄 수). GAIN_USER_CNT·LOSE_USER_CNT = 6번의 다시 계산한 값</li>
@@ -796,18 +798,22 @@ public class PermApplyService {
     private void writeRoleObj(PermChange c, List<Applied> out) {
         if (PermChange.DEL.equals(c.op())) {
             store.deleteRolePerm(c.key1(), c.key2()).ifPresent(gone ->
-                    out.add(new Applied(c, PermChange.DEL, permVal(gone.btnPerm(), gone.popupPerm()), null)));
+                    out.add(new Applied(c, PermChange.DEL, permVal(gone), null)));
             return;
         }
         String btn = PermTokens.join(PermTokens.parse(c.btnPerm()));
         String popup = emptyToNull(PermTokens.join(PermTokens.parse(c.popupPerm())));
+        // AI(D48) — attrs 없음 = 처음 값 BTN ∪ POPUP(PermGraph 영향 계산과 같은 규칙), 줄 밖 값은 버림, 빈 목록 = NULL
+        String ai = PermAiRules.toDb(PermAiRules.resolve(c.attr(PermChange.ATTR_AI_PERM),
+                PermTokens.parse(btn), PermTokens.parse(popup)));
         Optional<PermApplyStore.PermRow> row = store.findRolePerm(c.key1(), c.key2());
         if (row.isEmpty()) {
-            store.insertRolePerm(c.key1(), c.key2(), btn, popup);
-            out.add(new Applied(c, PermChange.ADD, null, permVal(btn, popup)));
-        } else if (!sameTokens(row.get().btnPerm(), btn) || !sameTokens(row.get().popupPerm(), popup)) {
-            store.updateRolePerm(c.key1(), c.key2(), btn, popup);
-            out.add(new Applied(c, PermChange.UPD, permVal(row.get().btnPerm(), row.get().popupPerm()), permVal(btn, popup)));
+            store.insertRolePerm(c.key1(), c.key2(), btn, popup, ai);
+            out.add(new Applied(c, PermChange.ADD, null, permVal(btn, popup, ai)));
+        } else if (!sameTokens(row.get().btnPerm(), btn) || !sameTokens(row.get().popupPerm(), popup)
+                || !sameTokens(row.get().aiPerm(), ai)) {
+            store.updateRolePerm(c.key1(), c.key2(), btn, popup, ai);
+            out.add(new Applied(c, PermChange.UPD, permVal(row.get()), permVal(btn, popup, ai)));
         }
     }
 
@@ -848,9 +854,17 @@ public class PermApplyService {
         return clip("NM=" + orEmpty(g.roleGroupNm()) + "|DESC=" + orEmpty(g.roleGroupDesc()) + "|USE=" + orEmpty(g.useTp()));
     }
 
-    /** ROLE_OBJ 이력 값 {@code BTN=a,b|POPUP=c}. 2,000자(코드 포인트)를 넘으면 자른다. 역할 관리 saveCmRoleMap 이력도 같은 형식(5단계 S1). */
-    public static String permVal(String btn, String popup) {
-        return clip("BTN=" + PermTokens.join(PermTokens.parse(btn)) + "|POPUP=" + PermTokens.join(PermTokens.parse(popup)));
+    /**
+     * ROLE_OBJ 이력 값 {@code BTN=a,b|POPUP=c|AI=a,c}. AI 칸은 늘 붙인다(빈 값 = AI 못 누름) — D48 전 이력({@code |AI=} 없음)과 구분된다.
+     * 2,000자(코드 포인트)를 넘으면 자른다. 역할 관리 saveCmRoleMap 이력도 같은 형식(5단계 S1).
+     */
+    public static String permVal(String btn, String popup, String ai) {
+        return clip("BTN=" + PermTokens.join(PermTokens.parse(btn)) + "|POPUP=" + PermTokens.join(PermTokens.parse(popup))
+                + "|AI=" + PermTokens.join(PermTokens.parse(ai)));
+    }
+
+    private static String permVal(PermApplyStore.PermRow r) {
+        return permVal(r.btnPerm(), r.popupPerm(), r.aiPerm());
     }
 
     private static String clip(String v) {
@@ -870,10 +884,15 @@ public class PermApplyService {
             if (!PermChange.ROLE_OBJ.equals(c.tp()) || PermChange.DEL.equals(c.op())) {
                 continue;
             }
-            if (PermTokens.join(PermTokens.parse(c.btnPerm())).length() > PERM_MAX
-                    || PermTokens.join(PermTokens.parse(c.popupPerm())).length() > PERM_MAX) {
+            List<String> btn = PermTokens.parse(c.btnPerm());
+            List<String> popup = PermTokens.parse(c.popupPerm());
+            if (PermTokens.join(btn).length() > PERM_MAX || PermTokens.join(popup).length() > PERM_MAX) {
                 throw new BusinessException(ErrorCode.INVALID_VALUE,
                         BAD_VALUE + ": 버튼·팝업 값은 1,000자 이하여야 합니다 (" + c.key1() + "/" + c.key2() + ")");
+            }
+            if (PermTokens.join(PermAiRules.resolve(c.attr(PermChange.ATTR_AI_PERM), btn, popup)).length() > PERM_MAX) {
+                throw new BusinessException(ErrorCode.INVALID_VALUE,
+                        BAD_VALUE + ": AI 값은 1,000자 이하여야 합니다 (" + c.key1() + "/" + c.key2() + ")");
             }
         }
     }

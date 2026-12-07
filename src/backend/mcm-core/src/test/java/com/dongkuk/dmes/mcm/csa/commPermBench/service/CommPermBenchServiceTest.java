@@ -665,8 +665,10 @@ class CommPermBenchServiceTest {
                     Map.entry("OBJECT_NM", "오브젝트A"), Map.entry("MENU_PATH", "모듈 › 폴더 › 화면A"),
                     Map.entry("OBJ_BTN_PERM", "search,save,excelDown"), Map.entry("OBJ_POPUP_PERM", "popUser"),
                     Map.entry("OBJ_READ_PERM", "search"), Map.entry("BTN_PERM", "search,save"),
-                    Map.entry("POPUP_PERM", "popUser"), Map.entry("DATA_PERM", "D1"), Map.entry("MENU_CNT", 2));
+                    Map.entry("POPUP_PERM", "popUser"), Map.entry("AI_PERM", "search,save,popUser"),
+                    Map.entry("DATA_PERM", "D1"), Map.entry("MENU_CNT", 2));
             assertThat(perms.get(1)).containsEntry("BTN_PERM", null).containsEntry("POPUP_PERM", null).containsEntry("DATA_PERM", null)
+                    .containsEntry("AI_PERM", null)
                     .containsEntry("OBJ_POPUP_PERM", null);
             assertThat(perms.get(2)).containsEntry("OBJ_READ_PERM", "list").containsEntry("MENU_PATH", "모듈 › 빈 폴더 › 화면C");
             assertThat(loader.forRolesCalls).containsExactly(Set.of("R1"));
@@ -701,6 +703,30 @@ class CommPermBenchServiceTest {
             assertThat(loader.forRolesCalls).isEmpty();
             assertThat(rowOf(perms, "OBJECT_ID", "objB")).containsEntry("BTN_PERM", "search,save").containsEntry("POPUP_PERM", null);
             assertThat(rowOf(perms, "OBJECT_ID", "objA")).containsEntry("BTN_PERM", null);
+        }
+
+        @Test
+        @DisplayName("AI_PERM(D48) — 그래프 값 그대로(빈 목록 = null), DRAFT 는 attrs aiPerm(없으면 BTN ∪ POPUP)")
+        void aiPerm() {
+            PermGraph g = graph();
+            Map<String, Map<String, RolePerm>> perms = new LinkedHashMap<>(g.rolePerms());
+            Map<String, RolePerm> r1 = new LinkedHashMap<>(perms.get("R1"));
+            r1.put("objA", new RolePerm("R1", "objA", List.of("search", "save"), List.of("popUser"), List.of("search"), "D1"));
+            r1.put("objZ", new RolePerm("R1", "objZ", List.of("search"), List.of(), List.of(), null)); // DB NULL
+            perms.put("R1", r1);
+            base = new PermGraph(g.userGroups(), g.groupRoles(), g.roles(), g.groups(), g.objects(), perms, List.of());
+            List<Map<String, Object>> cur = service().searchRolePerm(req("R1", null, null));
+            assertThat(rowOf(cur, "OBJECT_ID", "objA")).containsEntry("AI_PERM", "search");
+            assertThat(rowOf(cur, "OBJECT_ID", "objZ")).containsEntry("AI_PERM", null);
+
+            draft = List.of(new PermChange(PermChange.ROLE_OBJ, "R1", "objB", PermChange.ADD, "search,save", null,
+                            Map.of(PermChange.ATTR_AI_PERM, "save")),
+                    PermChange.roleObj("R1", "objZ", PermChange.UPD, "search", null));
+            List<Map<String, Object>> drafted = service().searchRolePerm(req("R1", "FLD", "DRAFT"));
+            assertThat(rowOf(drafted, "OBJECT_ID", "objB")).containsEntry("AI_PERM", "save");
+            assertThat(service().searchRolePerm(req("R1", null, "DRAFT")))
+                    .filteredOn(m -> "objZ".equals(m.get("OBJECT_ID"))).singleElement()
+                    .satisfies(m -> assertThat(m).containsEntry("AI_PERM", "search"));
         }
 
         CommPermBenchSearchRolePermRequest batch(String roleIds, String folder) {

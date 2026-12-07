@@ -10,6 +10,7 @@ import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermChangeValidator;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermImpactService;
@@ -677,6 +678,9 @@ public class CommRoleMngCleanService {
         List<PermChange> list = PermChangeValidator.parse(changes);
         checkKinds(list, kind);
         checkShape(list, kind, target);
+        if (list.stream().anyMatch(CommRoleMngCleanService::roleObjWithoutAi)) {
+            list = withAi(list, target, loadGraph());
+        }
 
         PermApplyService applier = appliers.getIfAvailable();
         if (applier == null) {
@@ -696,6 +700,51 @@ public class CommRoleMngCleanService {
         markDone(list, reason, applyId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("result", result);
+        return out;
+    }
+
+    private static boolean roleObjWithoutAi(PermChange c) {
+        return PermChange.ROLE_OBJ.equals(c.tp()) && !PermChange.DEL.equals(c.op())
+                && c.attr(PermChange.ATTR_AI_PERM) == null;
+    }
+
+    /**
+     * AI 권한(D48)을 보내지 않은 ROLE_OBJ 줄에 AI 값을 채운다 — 이 화면은 AI 칸을 보내지 않는다.
+     * 값의 출처 = 그 줄 역할의 지금 행 + 정리 대상 역할(target)의 같은 화면 행.
+     * AI = 줄의 BTN ∪ POPUP 중 (출처 AI 에 있던 값 ∪ 출처 어디에도 없던 새 값). 합치기 = A ∪ B 의 AI, 나누기 = X 의 AI 중 그 조각 안 값.
+     * 출처 행이 없으면 그대로 둔다(처음 값 BTN ∪ POPUP).
+     */
+    static List<PermChange> withAi(List<PermChange> list, String target, PermGraph g) {
+        List<PermChange> out = new ArrayList<>(list.size());
+        for (PermChange c : list) {
+            if (!roleObjWithoutAi(c)) {
+                out.add(c);
+                continue;
+            }
+            List<RolePerm> src = new ArrayList<>();
+            RolePerm own = g.rolePerms().getOrDefault(c.key1(), Map.of()).get(c.key2());
+            if (own != null) src.add(own);
+            RolePerm from = c.key1().equals(target) ? null : g.rolePerms().getOrDefault(target, Map.of()).get(c.key2());
+            if (from != null) src.add(from);
+            if (src.isEmpty()) {
+                out.add(c);
+                continue;
+            }
+            Set<String> srcAi = new HashSet<>();
+            Set<String> srcVals = new HashSet<>();
+            for (RolePerm p : src) {
+                srcAi.addAll(p.aiPerm());
+                srcVals.addAll(p.btnPerm());
+                srcVals.addAll(p.popupPerm());
+            }
+            List<String> ai = new ArrayList<>();
+            for (String t : PermAiRules.allowed(PermTokens.parse(c.btnPerm()), PermTokens.parse(c.popupPerm()))) {
+                if (srcAi.contains(t) || !srcVals.contains(t)) ai.add(t);
+            }
+            Map<String, String> attrs = new LinkedHashMap<>(c.attrs());
+            attrs.put(PermChange.ATTR_AI_PERM, PermTokens.join(ai));
+            out.add(new PermChange(c.tp(), c.key1(), c.key2(), c.op(), c.btnPerm(), c.popupPerm(), attrs));
+        }
         return out;
     }
 

@@ -27,8 +27,8 @@ import java.util.Set;
  */
 public interface PermApplyStore {
 
-    /** 퍼미션 한 행의 값(TB_MCM_SEC_ROLE_PERM). null 칸은 null 그대로. */
-    record PermRow(String btnPerm, String popupPerm, String dataPerm) {
+    /** 퍼미션 한 행의 값(TB_MCM_SEC_ROLE_PERM). null 칸은 null 그대로. aiPerm = AI_PERM(D48, NULL = AI 못 누름). */
+    record PermRow(String btnPerm, String popupPerm, String aiPerm, String dataPerm) {
     }
 
     /** 내 초안 행(TB_MCM_SEC_PERM_DRAFT)을 {@code SELECT … FOR UPDATE WAIT 5} 로 잠근다. 행이 없으면 아무것도 잠그지 않는다. */
@@ -120,10 +120,10 @@ public interface PermApplyStore {
     // ── ROLE_OBJ (TB_MCM_SEC_ROLE_PERM) ──
     Optional<PermRow> findRolePerm(String roleId, String objectId);
 
-    void insertRolePerm(String roleId, String objectId, String btnPerm, String popupPerm);
+    void insertRolePerm(String roleId, String objectId, String btnPerm, String popupPerm, String aiPerm);
 
-    /** BTN·POPUP 만 바꾼다. DATA_PERM 은 그대로 둔다(D21). */
-    void updateRolePerm(String roleId, String objectId, String btnPerm, String popupPerm);
+    /** BTN·POPUP·AI 만 바꾼다. DATA_PERM 은 그대로 둔다(D21). */
+    void updateRolePerm(String roleId, String objectId, String btnPerm, String popupPerm, String aiPerm);
 
     /** native DELETE. 지웠으면 지우기 직전의 값, 지운 행이 없으면 empty. */
     Optional<PermRow> deleteRolePerm(String roleId, String objectId);

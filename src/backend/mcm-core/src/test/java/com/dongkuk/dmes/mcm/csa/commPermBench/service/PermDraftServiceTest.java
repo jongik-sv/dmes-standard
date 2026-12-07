@@ -188,6 +188,32 @@ class PermDraftServiceTest {
     }
 
     @Test
+    @DisplayName("saveDraft: AI_PERM(D48) — 보낸 값은 attrs aiPerm 으로 왕복, 줄 밖 값은 버림, 빈 글 = 없음, 칸 없음·null = attrs 없음(처음 값)")
+    void aiPermRoundTrip() {
+        Map<String, Object> narrowed = row("ROLE_OBJ", "R1", "OBJ1", "UPD", "find,save", "pop1");
+        narrowed.put("AI_PERM", " save , delete,pop1,save");   // delete = 그 줄 BTN 밖 → 버림
+        Map<String, Object> none = row("ROLE_OBJ", "R1", "OBJ2", "ADD", "find", null);
+        none.put("ai_perm", "");                               // 키 대소문자 무시, 빈 글 = AI 못 누름
+        Map<String, Object> nul = row("ROLE_OBJ", "R2", "OBJ1", "ADD", "find", null);
+        nul.put("AI_PERM", null);                              // null = 보내지 않음
+        Map<String, Object> absent = row("ROLE_OBJ", "R2", "OBJ2", "ADD", "find", "pop2");
+        Map<String, Object> del = row("ROLE_OBJ", "R3", "OBJ1", "DEL", null, null);
+        del.put("AI_PERM", "find");                            // DEL 은 값을 버린다
+        svc.saveDraft(List.of(narrowed, none, nul, absent, del));
+
+        assertThat(svc.myChanges()).containsExactly(
+                new PermChange("ROLE_OBJ", "R1", "OBJ1", "UPD", "find,save", "pop1", Map.of(PermChange.ATTR_AI_PERM, "save,pop1")),
+                new PermChange("ROLE_OBJ", "R1", "OBJ2", "ADD", "find", "", Map.of(PermChange.ATTR_AI_PERM, "")),
+                PermChange.roleObj("R2", "OBJ1", "ADD", "find", ""),
+                PermChange.roleObj("R2", "OBJ2", "ADD", "find", "pop2"),
+                PermChange.roleObj("R3", "OBJ1", "DEL", null, null));
+        // CHANGES_JSON(camelCase) 에 attrs.aiPerm 으로 실린다 — 화면 fromDraftChange 가 AI_PERM 으로 되돌린다
+        String json = (String) only(svc.loadDraft()).get("CHANGES_JSON");
+        assertThat(json).contains("\"attrs\":{\"aiPerm\":\"save,pop1\"}").contains("\"attrs\":{\"aiPerm\":\"\"}");
+        assertThat(PermDraftService.parseChanges(json)).isEqualTo(svc.myChanges());
+    }
+
+    @Test
     @DisplayName("saveDraft: V-004 — TP·OP·KEY 가 틀리면 PERM_BAD_VALUE, 한 줄이라도 틀리면 전체 거절(기존 초안 유지)")
     void rejectBad() {
         svc.saveDraft(List.of(row("USER_GRP", "u1", "G1", "ADD", null, null)));

@@ -20,7 +20,8 @@ import java.util.Map;
  *   <li>{@code group:G} — 그 그룹의 역할 ID 한 줄씩(TB_MCM_SEC_ROLEGROUP_MAPPING)과, 그룹 행이 있으면
  *       {@code US GROUP US NM US DESC US USE_TP US START US END} 한 줄(TB_MCM_SEC_ROLEGROUP)</li>
  *   <li>{@code role:R} — 그 역할의 퍼미션 한 줄씩 {@code OBJECT_ID US BTN_PERM US POPUP_PERM US DATA_PERM}
- *       (US = U+001F, null = 빈 문자열, 값은 DB 에 저장된 글자 그대로)(TB_MCM_SEC_ROLE_PERM)과, 역할 행이 있으면
+ *       (US = U+001F, null = 빈 문자열, 값은 DB 에 저장된 글자 그대로)(TB_MCM_SEC_ROLE_PERM). AI_PERM 이 처음 값(BTN,POPUP)과
+ *       다르면 끝에 {@code US AI_PERM}(D48 — 처음 값이면 붙이지 않아 옛 지문과 같다). 역할 행이 있으면
  *       {@code US ROLE US NM US DESC US KIND US USE_TP US EXCEPT_RSN} 한 줄(TB_MCM_SEC_ROLE)</li>
  * </ul>
  * 행(마스터) 줄은 US 로 시작해 연결·퍼미션 줄과 겹치지 않는다.

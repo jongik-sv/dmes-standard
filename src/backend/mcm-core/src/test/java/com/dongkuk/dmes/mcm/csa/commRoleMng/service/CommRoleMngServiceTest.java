@@ -263,7 +263,7 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         List<Map<String, Object>> perms = grid(out, "perms");
         assertThat(perms).extracting(p -> p.get("OBJECT_ID")).containsExactly("csa::a", "csa::b", "csa::c");
         assertThat(perms.get(0)).containsOnlyKeys("ROLE_ID", "OBJECT_ID", "OBJECT_NM", "MENU_FOLDER_ID", "MENU_PATH", "MENU_NM", "MENU_CNT",
-                        "OBJ_BTN_PERM", "OBJ_POPUP_PERM", "OBJ_READ_PERM", "BTN_PERM", "POPUP_PERM", "DATA_PERM")
+                        "OBJ_BTN_PERM", "OBJ_POPUP_PERM", "OBJ_READ_PERM", "BTN_PERM", "POPUP_PERM", "AI_PERM", "DATA_PERM")
                 .containsEntry("ROLE_ID", "R1")
                 .containsEntry("MENU_CNT", 2)
                 .containsEntry("MENU_FOLDER_ID", "F1")
@@ -317,6 +317,34 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(rolePermRepo.existsById(new SecRolePermId("R1", "csa::c"))).isFalse();
         assertThat(legacyMappingRepo.count()).isZero();
         assertThat(events.roleEvents()).extracting(RoleChangedEvent::getRoleIds).containsExactly(Set.of("R1"));
+    }
+
+    @Test
+    void saveCmRoleMap_aiPerm_newRowDefault_existingFollows_sentValueWins() {
+        fx.role("R1", "Y");
+        fx.obj("csa::a", "Y", "search,save,delete", "pop1");
+        fx.obj("csa::b", "Y", "search,save,delete", "pop1");
+        fx.obj("csa::c", "Y", "search,save", null);
+        SecRolePerm b = fx.rolePerm("R1", "csa::b", "search,save,delete", null);
+        b.setAiPerm("search,delete");                       // 작업대에서 save 를 AI 에서 뺐다
+        rolePermRepo.save(b);
+        fx.rolePerm("R1", "csa::c", "search", null);
+
+        Map<String, Object> cRow = permRow("R1", "csa::c", "search,save", "", "", "MERGE");
+        cRow.put("AI_PERM", "save,delete");                   // 보낸 값 — 줄 밖 delete 는 버림
+        inTx(() -> service.saveCmRoleMap(roleReq("R1", null), List.of(
+                permRow("R1", "csa::a", "search", "pop1", "", "MERGE"),        // 새 줄 = BTN ∪ POPUP
+                permRow("R1", "csa::b", "search,save", "pop1", "", "MERGE"),   // delete 끔·pop1 켬, save 는 계속 AI 밖
+                cRow)));
+
+        assertThat(rolePermRepo.findById(new SecRolePermId("R1", "csa::a")).orElseThrow().getAiPerm()).isEqualTo("search,pop1");
+        assertThat(rolePermRepo.findById(new SecRolePermId("R1", "csa::b")).orElseThrow().getAiPerm()).isEqualTo("search,pop1");
+        assertThat(rolePermRepo.findById(new SecRolePermId("R1", "csa::c")).orElseThrow().getAiPerm()).isEqualTo("save");
+        // 조회 줄에 AI_PERM
+        CommRoleMngSearchRoleMapRequest req = new CommRoleMngSearchRoleMapRequest();
+        req.setRoleId("R1");
+        List<Map<String, Object>> perms = grid(inTx(() -> service.searchCmRoleMap(req)), "perms");
+        assertThat(byKey(perms, "OBJECT_ID").get("csa::b")).containsEntry("AI_PERM", "search,pop1");
     }
 
     // 거절 시험은 inTx 없이 부른다. 저장소 호출마다 바로 커밋되므로, 서비스가 검사 전에 앞 줄을 썼다면 DB 에 남는다
@@ -474,7 +502,7 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(rows.get(0).getKey1()).isEqualTo("R2");
         assertThat(rows.get(0).getKey2()).isEqualTo("csa::a");
         assertThat(rows.get(0).getOpTp()).isEqualTo("ADD");
-        assertThat(rows.get(0).getAfterVal()).isEqualTo("BTN=search|POPUP=");
+        assertThat(rows.get(0).getAfterVal()).isEqualTo("BTN=search|POPUP=|AI=search");
         assertThat(rolePermRepo.findByRoleId("R2")).hasSize(2);
     }
 

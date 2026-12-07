@@ -313,27 +313,28 @@ public class PermApplyRepository implements PermApplyStore {
     @Override
     public Optional<PermRow> findRolePerm(String roleId, String objectId) {
         return run(() -> rolePerms.findById(new SecRolePermId(roleId, objectId))
-                .map(p -> new PermRow(p.getBtnPerm(), p.getPopupPerm(), p.getDataPerm())));
+                .map(p -> new PermRow(p.getBtnPerm(), p.getPopupPerm(), p.getAiPerm(), p.getDataPerm())));
     }
 
     @Override
-    public void insertRolePerm(String roleId, String objectId, String btnPerm, String popupPerm) {
-        entityManager.persist(new SecRolePerm(roleId, objectId, btnPerm, popupPerm, null));
+    public void insertRolePerm(String roleId, String objectId, String btnPerm, String popupPerm, String aiPerm) {
+        entityManager.persist(new SecRolePerm(roleId, objectId, btnPerm, popupPerm, aiPerm, null));
     }
 
     @Override
-    public void updateRolePerm(String roleId, String objectId, String btnPerm, String popupPerm) {
+    public void updateRolePerm(String roleId, String objectId, String btnPerm, String popupPerm, String aiPerm) {
         SecRolePerm p = run(() -> rolePerms.findById(new SecRolePermId(roleId, objectId)))
                 .orElseThrow(() -> new IllegalStateException("퍼미션 행이 없습니다: " + roleId + "/" + objectId));
         p.setBtnPerm(btnPerm);
-        p.setPopupPerm(popupPerm); // DATA_PERM 은 그대로(관리 엔티티라 flush 때 UPDATE)
+        p.setPopupPerm(popupPerm);
+        p.setAiPerm(aiPerm); // DATA_PERM 은 그대로(관리 엔티티라 flush 때 UPDATE)
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public Optional<PermRow> deleteRolePerm(String roleId, String objectId) {
         // 역할 행이 잠겨 있으므로 읽은 값과 지운 행은 같다(잠그지 않는 옛 화면 저장은 클래스 주석 S10-1 한계)
-        List<Object[]> before = run(() -> entityManager.createNativeQuery("SELECT BTN_PERM, POPUP_PERM, DATA_PERM FROM " + S
+        List<Object[]> before = run(() -> entityManager.createNativeQuery("SELECT BTN_PERM, POPUP_PERM, AI_PERM, DATA_PERM FROM " + S
                         + "TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = :r AND OBJECT_ID = :o")
                 .setParameter("r", roleId).setParameter("o", objectId)
                 .getResultList());
@@ -344,8 +345,8 @@ public class PermApplyRepository implements PermApplyStore {
         if (n == 0) {
             return Optional.empty();
         }
-        Object[] v = before.isEmpty() ? new Object[3] : before.get(0);
-        return Optional.of(new PermRow(str(v[0]), str(v[1]), str(v[2])));
+        Object[] v = before.isEmpty() ? new Object[4] : before.get(0);
+        return Optional.of(new PermRow(str(v[0]), str(v[1]), str(v[2]), str(v[3])));
     }
 
     // ── DEPT_GRP ──

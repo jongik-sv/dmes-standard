@@ -124,7 +124,8 @@ class PermCleanBenchServiceTest {
         assertThat(only).extracting(r -> r.get("OBJECT_ID")).containsExactly("O1", "O3");
         assertThat(only.get(0)).containsEntry("OBJECT_NM", "화면1").containsEntry("FOLDER_PATH", "공통 › 하나")
                 .containsEntry("BTN_PERM", "save").containsEntry("POPUP_PERM", null).containsEntry("REGISTER_YN", "N")
-                .containsEntry("ADD_GAIN_USER_CNT", 1).containsEntry("DROP_LOSE_USER_CNT", 1);
+                .containsEntry("ADD_GAIN_USER_CNT", 1).containsEntry("DROP_LOSE_USER_CNT", 1)
+                .containsEntry("AI_PERM", "search,save"); // D48 — B 의 그 화면 AI 전부(화면이 A ∪ B 로 합친다)
         assertThat(only.get(1)).containsEntry("BTN_PERM", "search").containsEntry("REGISTER_YN", "Y");
     }
 
@@ -147,9 +148,10 @@ class PermCleanBenchServiceTest {
         // 두 번째 부분은 조회 값만 → 「둘 조회」 역할이 후보
         assertThat(parts.get(1)).containsEntry("SUGGEST_NM", "둘 담당").containsEntry("REUSE_ROLE_ID", null)
                 .containsEntry("STANDARD_ROLE_ID", "R_STD");
-        assertThat(rows(out, "partPerms")).extracting(r -> r.get("PART_NO"), r -> r.get("OBJECT_ID"), r -> r.get("BTN_PERM"))
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(1, "O1", "search,save"),
-                        org.assertj.core.groups.Tuple.tuple(2, "O3", "search"));
+        assertThat(rows(out, "partPerms")).extracting(r -> r.get("PART_NO"), r -> r.get("OBJECT_ID"), r -> r.get("BTN_PERM"),
+                        r -> r.get("AI_PERM"))
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(1, "O1", "search,save", "search,save"),
+                        org.assertj.core.groups.Tuple.tuple(2, "O3", "search", "search"));
         assertThat(rows(out, "screens")).extracting(r -> r.get("OBJECT_ID")).containsExactly("O1", "O3");
         assertThat(rows(out, "groups")).singleElement().satisfies(g -> assertThat(g)
                 .containsOnlyKeys("ROLE_GROUP_ID", "ROLE_GROUP_NM").containsEntry("ROLE_GROUP_ID", "G1").containsEntry("ROLE_GROUP_NM", null));
