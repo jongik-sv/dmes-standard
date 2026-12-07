@@ -42,6 +42,8 @@ const CHAT_PANEL_CSS = `
 .cm-chat__toggle { flex: 0 0 auto; height: 24px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
 .cm-chat__toggle:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-text); }
 .cm-chat__toggle[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+.cm-chat__toggle--warn[aria-pressed="true"] { border-color: var(--color-warning); background: var(--color-warning-soft); color: var(--color-text); }
+.cm-chat__confirm-note { margin-top: 4px; white-space: normal; }
 :is(.cm-chat__thumb button, .cm-chat__toggle):disabled { cursor: not-allowed; opacity: 0.5; }
 :is(.cm-chat__thumb button, .cm-chat__link, .cm-chat__chip, .cm-chat__toggle):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 .cm-chat__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm); margin-top: 6px; }

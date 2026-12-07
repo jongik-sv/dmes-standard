@@ -105,6 +105,13 @@ describe("ChatPanel 항목", () => {
     expect([onNo.mock.calls.length, onYes.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it("확인 카드 안내 줄(note) — 있으면 글 아래 보이고, 없으면 그리지 않는다", () => {
+    show(props({ busyText: "확인 기다리는 중", confirm: { text: "계속할까요?", note: "같은 작업은 다시 묻지 않습니다.", onYes: vi.fn(), onNo: vi.fn() } }));
+    expect(tid("chat-confirm-note")!.textContent).toBe("같은 작업은 다시 묻지 않습니다.");
+    show(props({ busyText: "확인 기다리는 중", confirm: { text: "계속할까요?", onYes: vi.fn(), onNo: vi.fn() } }));
+    expect(tid("chat-confirm-note")).toBeNull();
+  });
+
   it("[다시] 는 마지막 오류에만", () => {
     const onRetry = vi.fn();
     show(props({ onRetry, items: [{ id: "1", kind: "error", text: "a" }, { id: "2", kind: "error", text: "b" }] }));
@@ -255,6 +262,21 @@ describe("ChatPanel 생각·추천 질문·근거", () => {
     expect(onChange).toHaveBeenCalledWith(true);
     show(props({ thinking: { value: true, onChange } }));
     expect(tid("chat-thinking")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("자동 처리 단추 — 없으면 그리지 않고, 켜면 눌림 표시·경고 모양, 진행 중에도 바꿀 수 있다", () => {
+    show(props());
+    expect(tid("chat-auto-run")).toBeNull();
+    const onChange = vi.fn();
+    show(props({ autoRun: { value: false, onChange }, busyText: "확인을 기다리는 중" }));
+    const b = tid("chat-auto-run") as HTMLButtonElement;
+    expect([b.textContent, b.getAttribute("aria-pressed"), b.disabled]).toEqual(["자동", "false", false]);
+    expect(b.title).toContain("확인 카드 없이");
+    click(b);
+    expect(onChange).toHaveBeenCalledWith(true);
+    show(props({ autoRun: { value: true, onChange } }));
+    const on = tid("chat-auto-run")!;
+    expect([on.getAttribute("aria-pressed"), on.classList.contains("cm-chat__toggle--warn")]).toEqual(["true", true]);
   });
 
   it("추천 질문은 마지막 답에만 3개까지, 누르면 바로 넘긴다", () => {
