@@ -42,6 +42,9 @@ describe("대화 내려받기", () => {
     expect(pressedLine("저장", at)).toBe("AI가 [저장]을 눌렀습니다 — 사용자 확인 12:01");
     expect(pressedLine("삭제", new Date(2026, 11, 4, 9, 5))).toBe("AI가 [삭제]를 눌렀습니다 — 사용자 확인 09:05");
     expect(pressedLine("Save", at)).toBe("AI가 [Save]을(를) 눌렀습니다 — 사용자 확인 12:01");
+    // 묻지 않고 누른 단추 — 까닭을 적는다.
+    expect(pressedLine("저장", at, "auto")).toBe("AI가 [저장]을 눌렀습니다 — 자동 처리 12:01");
+    expect(pressedLine("저장", at, "again")).toBe("AI가 [저장]을 눌렀습니다 — 확인한 같은 작업 12:01");
     const d = doc([
       { id: "q", kind: "user", text: "저장해 줘" },
       { id: "p", kind: "status", text: pressedLine("저장", at) },

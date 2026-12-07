@@ -855,6 +855,14 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 같은 작업을 확인했거나 「자동」 이면 카드 없이 눌린다는 것과 그 결과 글을 알려 준다")
+    void prompt_tells_confirm_skip() {
+        assertThat(AiPanelPrompt.SYSTEM)
+                .contains("같은 작업(같은 화면의 같은 단추)을 이미 확인했거나 「자동」 을 켰으면 카드 없이 바로 눌린다",
+                        "「확인 카드 없이 진행했습니다」", "부탁받지 않은 kind confirm 단추는 누르지 않는다");
+    }
+
+    @Test
     @DisplayName("지시문 — 확인 카드의 단추는 [계속]·[아니요] 다. 화면 확인 창의 [확인] 과 헷갈리지 않는다(최종 검토 2 G3)")
     void prompt_card_button_names() {
         assertThat(AiPanelPrompt.SYSTEM)

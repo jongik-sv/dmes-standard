@@ -42,7 +42,7 @@ let root: Root;
 let el: HTMLElement;
 let tabs: Tab[];
 let active: string | null;
-let extra: { imageInput?: boolean; thinking?: { value: boolean; onChange: (v: boolean) => void } };
+let extra: { imageInput?: boolean; thinking?: { value: boolean; onChange: (v: boolean) => void }; autoRun?: { value: boolean; onChange: (v: boolean) => void } };
 let undo: (() => void)[] = [];
 
 const draw = () =>
@@ -202,6 +202,52 @@ describe("AiPanelHost", () => {
     const card = el.querySelector('[data-testid="chat-changes"]');
     expect(card?.textContent).toMatch(/AI가 \[저장\]을 눌렀습니다 — 사용자 확인 \d\d:\d\d · 되돌릴 수 없음/);
     expect(el.querySelector('[data-testid="chat-undo"]')).toBeNull();
+  });
+
+  describe("같은 작업 한 번만 확인·자동 처리", () => {
+    const setupSave = () => {
+      const run = vi.fn(() => void screenMessages.note({ type: "success", text: "저장했습니다" }));
+      const save: ScreenAction = { id: "save", label: "저장", place: "", kind: "confirm", startsNew: false, disabled: false, el: () => null, run };
+      undo.push(screenOpsStore.registerAction("t1", "page", { list: () => [save] }));
+      h.sandbox.mockImplementation(async (_c: string, o: { call: (n: string, a: unknown[]) => Promise<unknown> }) => ({ ok: true, value: await o.call("press", ["저장"]) }));
+      return run;
+    };
+    const saveTurn = () => h.step.mockResolvedValueOnce(tool("run_code", { code: "x" })).mockResolvedValueOnce(text("저장했습니다"));
+    const statuses = () => [...el.querySelectorAll(".cm-chat__status")].map((x) => x.textContent ?? "");
+
+    it("confirm_once_in_chat: 카드에 안내 줄이 있고, [계속] 한 같은 단추는 다음 질문에서 묻지 않고 누르며 채팅에 적는다. 새 대화면 다시 묻는다", async () => {
+      const run = setupSave();
+      saveTurn();
+      await ask("저장해");
+      await until(() => el.querySelector('[data-testid="chat-confirm"]'));
+      expect(el.querySelector('[data-testid="chat-confirm-note"]')?.textContent).toBe("[계속] 하면 이 대화에서 같은 작업은 다시 묻지 않습니다.");
+      await act(async () => ([...el.querySelectorAll('[data-testid="chat-confirm"] button')].at(-1) as HTMLElement).click());
+      await idle();
+      saveTurn();
+      await ask("또 저장해");
+      await idle();
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(statuses().some((s) => s.includes("확인한 작업이라 묻지 않고 진행: 가 화면 › [저장]"))).toBe(true);
+      await click("chat-new");
+      saveTurn();
+      await ask("저장해");
+      await until(() => el.querySelector('[data-testid="chat-confirm"]'));
+    });
+
+    it("auto_run_toggle: 자동을 켜면 카드 없이 누르고 채팅에 「자동 처리」 로 적는다", async () => {
+      const setAuto = vi.fn();
+      extra = { autoRun: { value: true, onChange: setAuto } };
+      await render();
+      const run = setupSave();
+      saveTurn();
+      await ask("저장해");
+      await idle();
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(el.querySelector('[data-testid="chat-confirm"]')).toBeNull();
+      expect(statuses().some((s) => s.includes("자동 처리: 가 화면 › [저장]"))).toBe(true);
+      await click("chat-auto-run");
+      expect(setAuto).toHaveBeenCalledWith(false);
+    });
   });
 
   it("모달이 떠 있으면 값을 넣지 않고, 20칸 넘는 확인을 눌러도 채팅창의 확인 막대에는 걸리지 않는다", async () => {
