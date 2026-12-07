@@ -1,7 +1,7 @@
 ---
 이름: PO기준 입고(샘플) — IT 담당자 안내
 설명: 서버 호출 없이 PO 붙이기·분할 입고·저장 검사를 재현한 입고 샘플 화면을 설명합니다
-찾는 말: [샘플 화면, mock data, m30-po-whs-rules, m30-po-whs-demo, M301002040, applyPo, calcRemain, validateWhsSave, 복사본, PO잔량, pickPoRowId]
+찾는 말: [샘플 화면, mock data, m30-po-whs-rules, m30-po-whs-demo, M301002040, applyPo, calcRemain, validateWhsSave, 복사본, PO잔량, pickPoRowId, doubleClickRow, aiDoubleClick]
 ---
 
 # PO기준 입고(샘플) IT 담당자 안내
@@ -45,7 +45,7 @@
 | [조회] | `handleSearch` :163 | 두 칸이 비면 팝업. 아니면 배차번호·계량요청번호 일치로 배차를 찾아 `load` |
 | 배차 불러오기 | `load` :151 | 입고 가능 줄에 입고전기일 = `지금 − 7시간` 날짜. 첫 입고 가능 줄을 강조 |
 | 팝업 선택 | `handlePick` :178 | 조회조건을 채우고 `load` |
-| PO 더블클릭 | `handlePoPick` :220 | `validatePoPick` → `applyPo` |
+| PO 더블클릭 | `handlePoPick` :220 | `validatePoPick` → `applyPo`. AI 도우미도 `screen.doubleClickRow("po", …)` 로 같은 처리 함수를 호출합니다 |
 | [행 복사] / [복사본 삭제] | `handleCopy` :272 / `handleRemove` :284 | 강조된 줄 기준 |
 | [입고종료] | `handleClose` :296 | 확인 후 `SAMPLE_ACTION_MESSAGE` |
 | [저장] | `handleSave` :306 | `validateWhsSave` → `입고처리 하시겠습니까?` → 샘플 안내 |
@@ -58,6 +58,15 @@
 - 「PO정보조회」는 강조된 줄과 부재료코드·공급업체가 같은 PO 입니다(`pos` :195).
 - 「PO정보조회」는 늘 PO 하나를 강조합니다(`m30-po-whs-rules.ts` `pickPoRowId` :25, `shownPoRowId` :207). 고른 PO 를 입고 줄(`targetId`)에 묶어, 줄을 바꾸면 첫 PO, 같은 줄에서 누른 PO 는 그대로입니다. 강조만 할 뿐 PO 를 붙이려면 더블클릭해야 합니다.
 
+## AI 도우미 동작
+
+- 「PO정보조회」 목록은 `onRowDoubleClick` 이 있고 `aiDoubleClick` 을 주지 않아(기본 `"allow"`) AI 화면 설명에 `canDoubleClick: true` 가 붙습니다.
+- 배차 선택 팝업 목록은 `aiDoubleClick="never"`(`dispatch-pick-modal.tsx`)입니다. 더블클릭은 배차를 다시 불러와 입력 중인 입고 줄을 바꾸므로, AI 는 행을 누른 뒤 확인 카드가 뜨는 [선택] 단추로 고릅니다.
+- AI 더블클릭(`screen.doubleClickRow`)은 행 누르기(`onRowClick` — PO 강조)를 먼저 호출하고, 다시 그려진 뒤 `handlePoPick` :220 을 호출합니다. 확인 카드는 없습니다.
+- `handlePoPick` 은 강조된 입고 줄(`target`)에 PO 를 붙입니다. 그래서 AI 는 `screen.openRow("lines", …)` 로 줄을 먼저 고른 뒤 「PO정보조회」를 다시 조회합니다.
+- 검사 실패 경고(`showMessage` warning)는 AI 가 더블클릭하는 동안 창 대신 알림으로 표시되고, 결과 `messages` 로 AI 에 전달됩니다.
+- 예약한 칸 값이 남아 있으면 더블클릭을 거절합니다. 입고수량을 바꾼 뒤 PO 를 붙이려면 값 입력과 더블클릭을 다른 코드 실행으로 나눕니다.
+
 ## 장애 대응
 
 | 증상 | 원인 | 조치 |
@@ -67,7 +76,6 @@
 
 ## 확인 필요
 
-- **PO 붙이기 대상**: 더블클릭은 AI 화면 조작으로 할 수 없습니다(행 열기·체크·칸 입력만 지원). PO 붙이기는 사람이 해야 합니다.
 - **쓰이지 않는 문구**: `입고대상 줄을 먼저 고르세요.`(`handlePoPick` :225)는 표시되지 않습니다. 줄이 없으면 `validatePoPick` 이 `입고가능한 상태가 아닙니다. …` 를 먼저 반환합니다.
 - **입고전기일 칸**: 날짜 편집기 없는 글자 칸이라 저장 때만 형식을 검사합니다(`m30-po-whs-rules.ts` `validateWhsSave` :106).
 

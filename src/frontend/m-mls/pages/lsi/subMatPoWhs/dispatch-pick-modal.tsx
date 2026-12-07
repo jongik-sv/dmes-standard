@@ -58,6 +58,8 @@ export function DispatchPickModal({ open, onClose, onPick }: Props) {
         highlightedRowKey={picked}
         onRowClick={(row) => setPicked(String(row.alcCarNo))}
         onRowDoubleClick={(row) => onPick(String(row.alcCarNo))}
+        // 더블클릭은 배차를 다시 불러와 입력 중인 입고 줄을 바꾼다 — AI 는 확인 카드가 뜨는 [선택] 단추로만 고른다.
+        aiDoubleClick="never"
       />
     </Modal>
   );

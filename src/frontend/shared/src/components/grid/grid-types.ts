@@ -173,6 +173,11 @@ export interface AgDataGridProps {
   onRowClick?: (row: Record<string, unknown>, event: Event) => void;
   onRowDoubleClick?: (row: Record<string, unknown>, event: Event) => void;
   /**
+   * AI 도우미가 이 그리드의 행을 더블클릭(`onRowDoubleClick`)할 수 있는가. 기본 "allow" — 확인 카드 없이 사람이 더블클릭한 것처럼 처리 함수를 부른다.
+   * 더블클릭이 바로 저장·삭제·서버 처리를 하는 그리드는 "never" 로 둔다(GridButton `aiPress: "never"` 와 같은 뜻). 사람이 더블클릭하는 동작은 바뀌지 않는다.
+   */
+  aiDoubleClick?: "allow" | "never";
+  /**
    * 칸 포커스가 옮겨 간 행(편집 그리드에서 ↑/↓·Tab·클릭으로 포커스 칸이 바뀔 때). 편집 컬럼이 있으면 ag-grid 가 화살표를
    * 먼저 처리해 컨테이너 ↑/↓(onRowClick) 가 돌지 않으므로, 커서 행을 따라가야 하는 화면이 이것으로 받는다. 같은 행이어도 부를 수 있다.
    */

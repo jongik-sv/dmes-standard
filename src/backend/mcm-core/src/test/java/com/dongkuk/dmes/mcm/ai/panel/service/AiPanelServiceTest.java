@@ -194,7 +194,7 @@ class AiPanelServiceTest {
         // 코드 격리 실행에는 screen.describe 가 없다 — 지시문이 그 이름을 쓰면 AI 가 부르다 TypeError 가 난다(#6·#35).
         assertThat(AiPanelPrompt.SYSTEM).doesNotContain("describe");
         assertThat(AiPanelPrompt.SYSTEM).contains(
-                "폼·행을 열거나(newForm·openRow·selectNode) 행을 더하거나 단추를 누른 코드는 결과 끝에 그 뒤의 화면 설명이 새로 붙는다",
+                "폼·행을 열거나(newForm·openRow·doubleClickRow·selectNode) 행을 더하거나 단추를 누른 코드는 결과 끝에 그 뒤의 화면 설명이 새로 붙는다",
                 "required 가 true 인 칸은 필수다",
                 "새 건을 저장까지 할 때는 newForm·openRow 만 한 코드로 먼저 열고, 결과 끝 화면 설명에서 required 칸을 본 뒤 다음 코드에서 채우고 저장한다",
                 "화면 설명의 checkable 이 true 인 목록만 된다");
@@ -783,11 +783,22 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — doubleClickRow 는 canDoubleClick 목록의 행을 카드 없이 더블클릭하고, 다른 목록의 고른 행에 일하면 openRow 로 먼저 고른다")
+    void prompt_double_click_row() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "screen.doubleClickRow(gridId, 행 키 값): 사람이 목록의 행을 더블클릭한 것과 같다",
+                "화면 설명의 canDoubleClick 이 true 인 목록만 된다",
+                "확인 카드 없이 하고 {grids, forms, messages} 를 돌려준다",
+                "그때는 먼저 openRow 로 그 행을 고르고 rows() 를 다시 읽은 뒤 더블클릭한다",
+                "값 넣기 코드를 먼저 끝내고 다음 코드에서 더블클릭한다");
+    }
+
+    @Test
     @DisplayName("지시문 — rows() 의 행마다 __key 가 있고 그 값을 openRow·checkRows 등에 쓴다(13h H5)")
     void prompt_rows_always_carry_key() {
         assertThat(AiPanelPrompt.SYSTEM)
                 // 세션이 키 칸이 빈 행에는 __key 를 달지 못할 수 있다 — 「행마다」 라고 하지 않는다(최종 검토 2 G7).
-                .contains("행 키 값은 행의 __key 에 있다(openRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다). __key 가 없는 행은 키로 고를 수 없다",
+                .contains("행 키 값은 행의 __key 에 있다(openRow·doubleClickRow·checkRows·moveRows·dropRows·fillCell 에 그대로 쓴다). __key 가 없는 행은 키로 고를 수 없다",
                         "keyColumn 은 행 키가 든 실제 열이다. 정렬·필터(sort·columnFilter)는 __key 가 아니라 실제 열 key 를 쓴다")
                 .doesNotContain("행에 __key 가 있으면", "행마다 __key 가 있고");
     }

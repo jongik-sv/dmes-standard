@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9b98a5268a9763666fef07d7618701def42da1b7ac96754f4680638f0cbc448d -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3653cdb2a1ab3d0a414bb70c55084616e51fa3cf986074d90b6d7907c8708fdf -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -197,7 +197,7 @@
 - [상하차실적처리(샘플) — 소스·서비스·권한](screen/mls/subMatLoadRslt/it.gen.md)
 - [PO기준 입고(샘플) — IT 담당자 안내](screen/mls/subMatPoWhs/it.md)
   서버 호출 없이 PO 붙이기·분할 입고·저장 검사를 재현한 입고 샘플 화면을 설명합니다
-  찾는 말: 샘플 화면, mock data, m30-po-whs-rules, m30-po-whs-demo, M301002040, applyPo, calcRemain, validateWhsSave, 복사본, PO잔량, pickPoRowId
+  찾는 말: 샘플 화면, mock data, m30-po-whs-rules, m30-po-whs-demo, M301002040, applyPo, calcRemain, validateWhsSave, 복사본, PO잔량, pickPoRowId, doubleClickRow, aiDoubleClick
 - [PO기준 입고(샘플) — 소스·서비스·권한](screen/mls/subMatPoWhs/it.gen.md)
 - [재고현황(그룹별) 조회(샘플) — IT 담당자 안내](screen/mls/subMatStockGrpInq/it.md)
   백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다

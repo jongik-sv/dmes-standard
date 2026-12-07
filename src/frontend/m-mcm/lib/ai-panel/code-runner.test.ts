@@ -30,6 +30,7 @@ function harness(script: Script, over: { edited?: number; confirm?: boolean; tou
     moveColumns: vi.fn(async () => ({ columns: ["a"], sort: [] })),
     moveRows: vi.fn(async () => ({ order: ["2", "1"] })),
     openRow: vi.fn(async () => ({ grids: [], forms: [] })),
+    doubleClickRow: vi.fn(async (_gridId: unknown, _rowKey: unknown, _opts?: { tabId?: string; stillValid?: () => boolean }): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[]; messages?: { type: string; text: string }[] }> => ({ grids: [{ gridId: "lines", count: 3 }], forms: [] })),
     checkRows: vi.fn(async () => ({ checked: ["1"], hiddenChecked: 0 })),
     dropRows: vi.fn(async () => ({ rowCount: 2 })),
     newForm: vi.fn(async () => ({ key: "신규", grids: [], forms: [] })),
@@ -125,11 +126,60 @@ describe("runScreenCode", () => {
     expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 순서"));
   });
 
+  it("double_click_row: 행 더블클릭은 확인 카드 없이 세션에 넘기고, 같은 탭이 보이는 동안만 글을 듣게 한다. 한 일에 「행 더블클릭」 을 적는다", async () => {
+    const h = harness(async (call) => {
+      await call("doubleClickRow", ["po", "PO-2"]);
+      return call("doubleClickRow", ["po", "PO-3"]);
+    });
+    const valid: boolean[] = [];
+    h.session.doubleClickRow.mockImplementationOnce(async (_g, _k, o) => {
+      valid.push(!!o?.stillValid?.());
+      h.h.active = false;
+      valid.push(!!o?.stillValid?.());
+      h.h.active = true;
+      return { grids: [], forms: [] };
+    });
+    const r = await runScreenCode("x", h.deps);
+    expect(r.error).toBe(false);
+    expect(h.deps.confirm).not.toHaveBeenCalled();
+    expect(h.session.doubleClickRow).toHaveBeenCalledTimes(2);
+    const [gridId, rowKey, opts] = h.session.doubleClickRow.mock.calls[0];
+    expect([gridId, rowKey]).toEqual(["po", "PO-2"]);
+    expect(opts?.tabId).toBe("t1");
+    expect(valid).toEqual([true, false]);
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 더블클릭 2"));
+  });
+
+  it("double_click_hidden_tab: 대상 탭이 보이지 않으면 더블클릭하지 않는다", async () => {
+    const errors: string[] = [];
+    const h = harness(async (call) => call("doubleClickRow", ["po", "PO-2"]).catch((e: Error) => void errors.push(e.message)));
+    h.h.active = false;
+    await runScreenCode("x", h.deps);
+    expect(h.session.doubleClickRow).not.toHaveBeenCalled();
+    expect(errors[0]).toContain("보이지 않아 더블클릭하지 않았습니다");
+  });
+
+  it("double_click_touched_form_asks: 입력 폼에 고친 값이 남았으면 openRow 처럼 한 번 묻고, [아니요] 면 더블클릭하지 않는다", async () => {
+    const no = harness(async (call) => call("doubleClickRow", ["main", "1"]), { touched: true, confirm: false });
+    await runScreenCode("x", no.deps);
+    expect(no.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(no.session.doubleClickRow).not.toHaveBeenCalled();
+  });
+
+  it("double_click_limit: 격리 실행에 doubleClickRow 를 내고 한 실행에 20번까지로 막는다", async () => {
+    const h = harness(async (call) => call("doubleClickRow", ["po", "1"]));
+    await runScreenCode("x", h.deps);
+    const opts = (h.deps.runInSandbox as ReturnType<typeof vi.fn>).mock.calls[0][1] as RunInSandboxOptions;
+    expect(opts.functions).toContain("doubleClickRow");
+    expect(opts.limits?.maxCallsByName).toMatchObject({ doubleClickRow: 20 });
+  });
+
   it("fresh_screen_after_reshape: 폼·행을 열거나 단추를 누른 코드는 결과에 새 화면 설명을 싣는다. 읽기만 한 코드는 싣지 않는다(13f A2)", async () => {
     const describe = vi.fn(() => '{"forms":[{"gridId":"detail","fields":[{"key":"이름","required":true}]}]}');
     for (const [name, args] of [
       ["newForm", ["detail"]],
       ["openRow", ["main", "1"]],
+      ["doubleClickRow", ["po", "1"]],
       ["selectNode", ["tree", "n1"]],
       ["addRow", ["main"]],
       ["press", ["조회"]],

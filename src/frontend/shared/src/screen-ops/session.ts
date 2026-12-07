@@ -131,6 +131,16 @@ export interface ScreenSession {
   newForm(name?: unknown): Promise<{ key: string | null; forms: { gridId: string; key: string | null }[]; grids: { gridId: string; count: number }[] }>;
   /** 목록의 행을 눌러 연다(상세가 있는 화면). 바뀐 목록 건수와 폼의 행 키를 준다. */
   openRow(gridId: unknown, rowKey: unknown): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[] }>;
+  /**
+   * 목록의 행을 더블클릭한다 — 사람처럼 행을 누른 뒤(누르는 처리가 있으면) 더블클릭 처리 함수를 부른다. 확인 카드 없이 한다.
+   * 처리 함수가 띄운 글(경고 등)은 `messages` 로 준다. 듣는 동안 경고·안내는 창 대신 알림으로 뜬다. 확인 창은 답하지 않는다(사람 몫).
+   * `stillValid`·`tabId` 는 글을 들을 탭이다(press 와 같다). 바뀐 목록 건수와 폼의 행 키를 준다.
+   */
+  doubleClickRow(
+    gridId: unknown,
+    rowKey: unknown,
+    opts?: { tabId?: string; stillValid?: () => boolean },
+  ): Promise<{ grids: { gridId: string; count: number }[]; forms: { gridId: string; key: string | null }[]; messages?: { type: string; text: string }[] }>;
   /** 목록의 행을 체크·체크 해제한다(저장 안 됨). `only` 면 나머지 체크를 푼다. 지금 체크한 행 키(최대 50)와 걸러져 숨은 체크 수를 준다. */
   checkRows(gridId: unknown, rowKeys: unknown, on: unknown, only?: unknown): Promise<{ checked: string[]; hiddenChecked: number; limited?: true }>;
   /**
@@ -765,6 +775,7 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
             canFill: open && g.acceptsValues(),
             canReorder: open && !!g.moveRows,
             checkable: open && g.checkRows ? true : undefined,
+            canDoubleClick: open && g.doubleClickRow ? true : undefined,
             checkedHidden: g.checkedHidden?.() || undefined,
             ...deletedOf(g),
             menu: open && g.menu ? { items: g.menu.items(), filters: g.menu.filters(), ...g.menu.state() } : undefined,
@@ -1080,6 +1091,43 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
       if (!r.ok) throw new Error(r.reason);
       await settle(before, id);
       return places();
+    },
+
+    async doubleClickRow(gridId, rowKey, opts) {
+      gridGuard(gridId);
+      if (reserved.length > 0) throw new Error("값을 예약한 뒤에는 행을 더블클릭할 수 없습니다. 코드를 나누어 실행하세요 — 이 코드는 값 넣기로 끝내고, 다음 코드에서 doubleClickRow 를 부르세요.");
+      if (!(await waitIdle(SEARCH_WAIT_MS))) throw new Error("조회가 끝나지 않아 행을 더블클릭할 수 없습니다.");
+      gridGuard(gridId);
+      const [id, g] = gridOf(gridId);
+      if (!g.doubleClickRow) throw new Error("행을 더블클릭해 일하는 목록이 아닙니다.");
+      const key = String(rowKey);
+      const before = stateOf();
+      // 처리 함수가 띄운 경고를 듣는다 — 듣는 동안 경고·안내는 창이 아니라 알림으로 떠 다음 단계를 막지 않는다. 확인 창에는 답하지 않는다.
+      const listener = screenMessages.listen({ confirm: false, until: Date.now() + SEARCH_WAIT_MS, stillValid: opts?.stillValid ?? (() => true), tabId: opts?.tabId });
+      const heard = () => listener.take().map((m) => ({ type: m.type, text: m.text }));
+      try {
+        // 사람은 더블클릭 전에 행을 누른다(커서·강조가 그 행으로 옮겨 간다). 누른 뒤 화면이 다시 그려진 처리 함수로 더블클릭한다.
+        if (g.openRow) {
+          const clicked = g.openRow(key);
+          if (!clicked.ok) throw new Error(clicked.reason);
+          await sleep(STEP_MS * 2);
+          gridGuard(gridId);
+        }
+        const cur = getEntry()?.grids.get(id);
+        if (!cur?.doubleClickRow) throw new Error("행을 더블클릭해 일하는 목록이 아닙니다.");
+        const r = cur.doubleClickRow(key);
+        if (!r.ok) throw new Error(r.reason);
+        try {
+          await settle(before);
+        } catch (e) {
+          const said = heard().map((m) => m.text).join(" / ");
+          throw new Error(said ? `${errorText(e)} 화면 글: ${said}` : errorText(e));
+        }
+        const messages = heard();
+        return { ...places(), ...(messages.length > 0 ? { messages } : {}) };
+      } finally {
+        listener.stop();
+      }
     },
 
     async checkRows(gridId, rowKeys, on, only) {

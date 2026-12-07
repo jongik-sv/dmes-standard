@@ -110,6 +110,7 @@ function AgDataGridInner({
   onRowSelect,
   onRowClick,
   onRowDoubleClick,
+  aiDoubleClick = "allow",
   onFocusedRowChange,
   editArrowNavigation = false,
   sortable = true,
@@ -425,6 +426,8 @@ function AgDataGridInner({
     selectable,
     multiSelect,
     openRow: onRowClick && ((row) => notifyRowClick(row, new MouseEvent("click"))),
+    // 도우미 더블클릭 — 사람이 더블클릭한 것처럼 처리 함수를 그 행으로 부른다. 화면이 "never" 로 막으면 도우미에게 내세우지 않는다.
+    doubleClickRow: onRowDoubleClick && aiDoubleClick !== "never" ? (row) => onRowDoubleClick(row, new MouseEvent("dblclick")) : undefined,
     onRowOrderChange,
     dropZones: rowDropZones,
     isRowDraggable,

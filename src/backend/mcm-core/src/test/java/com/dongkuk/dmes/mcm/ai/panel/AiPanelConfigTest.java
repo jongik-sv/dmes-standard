@@ -114,7 +114,7 @@ class AiPanelConfigTest {
     @DisplayName("지시문은 늘 같고(날짜·사용자 없음) 도구 이름·함수·저장 안내를 담는다. 도구 정의 JSON 의 칸 순서도 고정이다")
     void promptIsFixed() throws Exception {
         assertThat(AiPanelPrompt.SYSTEM).contains("menu_cli", "run_code", "screen.open", "screen.setCond", "screen.search",
-                "screen.rows", "screen.sort", "screen.moveColumns", "screen.moveRows", "screen.checkRows", "screen.fillCell", "변화 없음", "저장", "limited",
+                "screen.rows", "screen.sort", "screen.moveColumns", "screen.moveRows", "screen.doubleClickRow", "screen.checkRows", "screen.fillCell", "변화 없음", "저장", "limited",
                 "help find <말>", "help card <화면>", "help read <화면>#<절>", "[도움말: 이름 > 절]",
                 "<<<FOLLOWUPS>>>[\"질문1\",\"질문2\",\"질문3\"]", "<<<FOLLOWUPS>>>[]", "그림",
                 AiPanelPrompt.SCREEN_MARKER.strip()).doesNotContain("2026", "menu help");
