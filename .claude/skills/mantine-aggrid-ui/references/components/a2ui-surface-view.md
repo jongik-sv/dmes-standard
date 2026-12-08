@@ -56,6 +56,20 @@ export function UiPreview({ payload, onPick }: { payload: unknown; onPick: (text
 | `answerText` | `string` | — | 같은 답 글. 화면 첫 글이 이것과 같으면 숨긴다 |
 | `busy` | `boolean` | `false` | 진행 중. 단추만 막는다 |
 | `onAction` | `(action: A2uiAction) => void` | — | 단추를 눌렀을 때. `A2uiAction` = `{ surfaceId; name; context; userMessage }`. `context` 는 지금 데이터로 푼 값이다 |
+| `ref` | `Ref<A2uiSurfaceHandle>` | — | `{ applySpoken(text): boolean }`. 말·글을 화면에 맞춘다(아래 「말·글 답 맞추기」). 맞는 것이 없거나 잠겼으면 `false` |
+
+## 말·글 답 맞추기 (`applySpoken`)
+
+순수 함수 `matchSpoken(surface, model, text)`(`a2ui/spoken.ts`)가 맞추고, 화면은 값을 넣은 뒤 단추를 클릭과 같은 검사로 누른다. 바꾼 칸·누른 단추는 1.2초 보라 테두리로 밝힌다(prefers-reduced-motion 이면 움직이지 않는 테두리).
+
+| 말 | 하는 일 |
+|---|---|
+| 단추 글(「지우기」「그대로 두기로 해줘」) | 그 단추를 누른다 |
+| 선택지 글·자리(「고장이요」「두 번째」「2번」「마지막」), 겹치는 글 하나(「자재」→「자재 부족」) | ChoicePicker·PickList·FormCard select 에서 고른다. 고르는 것 하나로 끝나는 화면(단일 고르기 + 단추 하나, 단일 PickList)은 검사를 통과하면 바로 누른다 |
+| 「칸 이름 값」(「수량은 5개 사유는 설비 고장」) | 칸마다 넣는다. 조사 은·는·이·가·을·를·: 를 받는다. 숫자(「5개」「삼십오」), 날짜(「오늘」「내일」「12월 9일」), 시각(「오후 2시 반」)은 꼴을 바꿔 넣는다 |
+| 칸 이름 없는 값 | 칸이 하나뿐이거나 빈 필수 칸이 하나뿐이면 그 칸에 넣는다 |
+| 끝에 보내기 말(보내기·등록·확인·완료·적용·이걸로) | 값을 넣고 검사를 통과하면 그 부품 단추를 누른다. 칸 하나짜리 화면은 보내기 말 없이도 누른다. 「저장」 은 보내기 말이 아니다 |
+| 묻는 말(「?」 로 끝남, 뭐야·왜·어떻게·알려줘·설명) · 맞는 것 없음 | `false` — 채팅창이 AI 에 보낸다 |
 
 ## 흔한 실수
 

@@ -1,13 +1,14 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent, type Ref } from "react";
 import { IconX } from "@tabler/icons-react";
 import { Button } from "../form/Button";
 import { Input } from "../form/Input";
 import { Textarea } from "../form/Textarea";
 import { VoiceInputButton, type VoiceInputButtonHandle } from "../voice-input";
 import { ChatText } from "./ChatText";
-import { A2uiSurfaceView } from "./a2ui/A2uiSurfaceView";
+import { A2uiSurfaceView, type A2uiSurfaceHandle } from "./a2ui/A2uiSurfaceView";
+import { confirmAnswer } from "./a2ui/spoken";
 import type { A2uiAction, A2uiSurface } from "./a2ui/surface";
 import { ChatPanelStyle } from "./styles";
 
@@ -21,6 +22,7 @@ const KEY_STEP = 16;
 /** 답 아래 추천 질문 수. */
 const SUGGESTIONS_MAX = 3;
 const THINKING_TIP = "답하기 전에 더 생각합니다. 답이 늦어집니다";
+const CONFIRM_HINT = "확인 카드는 「계속」 또는 「아니요」로 답합니다";
 /** 만족도 점수(5 가 가장 좋음). 이 값 이하면 아쉬운 점을 묻는다. */
 const FEEDBACK_SCORES = [1, 2, 3, 4, 5] as const;
 const FEEDBACK_ASK_COMMENT_MAX_SCORE = 3;
@@ -306,9 +308,11 @@ interface AssistantViewProps {
   onUiAction?: (itemId: string, action: A2uiAction) => void;
   onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   busy?: boolean;
+  /** 말·글 답을 받을 작은 화면 손잡이 — 마지막 열린 화면에만 단다. */
+  surfaceRef?: Ref<A2uiSurfaceHandle>;
 }
 
-function AssistantView({ item, onSuggest, onLink, onUiAction, onFeedback, busy }: AssistantViewProps) {
+function AssistantView({ item, onSuggest, onLink, onUiAction, onFeedback, busy, surfaceRef }: AssistantViewProps) {
   const links = onLink ? (item.links ?? []) : [];
   const suggestions = onSuggest ? (item.suggestions ?? []).slice(0, SUGGESTIONS_MAX) : [];
   return (
@@ -321,6 +325,7 @@ function AssistantView({ item, onSuggest, onLink, onUiAction, onFeedback, busy }
           lockedNote={item.uiNote}
           answerText={item.text}
           busy={busy}
+          ref={surfaceRef}
           onAction={onUiAction ? (a) => onUiAction(item.id, a) : undefined}
         />
       )}
@@ -392,9 +397,10 @@ interface ItemViewProps {
   onUiAction?: (itemId: string, action: A2uiAction) => void;
   onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   busy?: boolean;
+  surfaceRef?: Ref<A2uiSurfaceHandle>;
 }
 
-const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink, onUiAction, onFeedback, busy }: ItemViewProps) {
+const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink, onUiAction, onFeedback, busy, surfaceRef }: ItemViewProps) {
   switch (item.kind) {
     case "user":
       return (
@@ -404,7 +410,7 @@ const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLi
         </div>
       );
     case "assistant":
-      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} onUiAction={onUiAction} onFeedback={onFeedback} busy={busy} />;
+      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} onUiAction={onUiAction} onFeedback={onFeedback} busy={busy} surfaceRef={surfaceRef} />;
     case "status":
       return <div className="cm-chat__status">{item.text}</div>;
     case "error":
@@ -499,6 +505,10 @@ export function ChatPanel({
   /** 조용해져 끝난 듣기 — 끝 알림에서 보낸다. */
   const silenceRef = useRef(false);
   const [listening, setListening] = useState(false);
+  /** 확인 카드에 「계속」·「아니요」 가 아닌 글로 답했다. */
+  const [confirmHint, setConfirmHint] = useState(false);
+  /** 마지막 열린 작은 화면 — 말·글 답을 먼저 여기에 맞춘다. */
+  const surfaceRef = useRef<A2uiSurfaceHandle>(null);
   useEffect(() => {
     if (voiceToggleSignal > 0) voiceRef.current?.toggle();
   }, [voiceToggleSignal]);
@@ -525,13 +535,34 @@ export function ChatPanel({
     };
   }, []);
 
-  /** 글 보내기 — 입력 칸 Enter·[보내기]·음성 자동 보내기가 같이 쓴다. */
+  /**
+   * 글 보내기 — 입력 칸 Enter·[보내기]·음성 자동 보내기가 같이 쓴다.
+   * 1) 확인 카드가 떠 있으면 「계속」·「아니요」 로만 답한다(진행 중이어도). 다른 글은 칸에 두고 안내한다.
+   * 2) 마지막 답의 작은 화면이 열려 있으면 그 화면에 먼저 맞춘다(단추·고르기·값). 맞으면 AI 에 보내지 않는다.
+   * 3) 아니면 AI 에 보낸다.
+   */
   const submit = (raw: string) => {
     const text = raw.trim();
-    if (!text || busy) return;
+    if (!text) return;
+    if (confirm) {
+      cutVoice();
+      const answer = confirmAnswer(text);
+      if (!answer) {
+        setConfirmHint(true);
+        return;
+      }
+      setVoiceError(null);
+      setConfirmHint(false);
+      setDraft("");
+      if (answer === "yes") confirm.onYes();
+      else confirm.onNo();
+      return;
+    }
+    if (busy) return;
     cutVoice();
     setVoiceError(null);
     setDraft("");
+    if (surfaceRef.current?.applySpoken(text)) return;
     onSend(text);
   };
   const trySend = () => submit(draft);
@@ -548,6 +579,7 @@ export function ChatPanel({
     e.key.length === 1 || e.key === "Backspace" || e.key === "Delete" || e.key === "Enter" || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
   const onType = (value: string) => {
     cutVoice();
+    setConfirmHint(false);
     setDraft(value);
   };
   const putSpoken = (spoken: string) => {
@@ -616,6 +648,8 @@ export function ChatPanel({
   // 추천 질문은 마지막 답에만 — 그 뒤에 새 질문이 있으면(답을 못 받은 질문) 낡은 추천이라 감춘다.
   const lastTalk = [...items].reverse().find((i) => i.kind === "assistant" || i.kind === "user");
   const suggestId = onSuggest && !busy && lastTalk?.kind === "assistant" ? lastTalk.id : null;
+  const liveUiId = onUiAction && lastTalk?.kind === "assistant" && lastTalk.ui && !lastTalk.uiLocked ? lastTalk.id : null;
+  if (!confirm && confirmHint) setConfirmHint(false);
   return (
     <section ref={rootRef} className="cm-chat" style={{ width }} aria-label={title} data-testid="chat-panel">
       <ChatPanelStyle />
@@ -669,6 +703,7 @@ export function ChatPanel({
             onUiAction={item.ui ? onUiAction : undefined}
             onFeedback={item.feedback ? onFeedback : undefined}
             busy={item.ui ? busy : undefined}
+            surfaceRef={item.id === liveUiId ? surfaceRef : undefined}
           />
         ))}
         {busy && !confirm && (
@@ -732,6 +767,11 @@ export function ChatPanel({
         {voiceError && (
           <div className="cm-chat__image-error" role="alert" data-testid="chat-voice-error">
             {voiceError}
+          </div>
+        )}
+        {confirm && confirmHint && (
+          <div className="cm-chat__image-error" role="alert" data-testid="chat-confirm-hint">
+            {CONFIRM_HINT}
           </div>
         )}
         <Textarea
@@ -812,7 +852,7 @@ export function ChatPanel({
               onError={setVoiceError}
             />
           )}
-          <Button variant="primary" onClick={trySend} disabled={busy || !draft.trim()} data-testid="chat-send">
+          <Button variant="primary" onClick={trySend} disabled={(busy && !confirm) || !draft.trim()} data-testid="chat-send">
             보내기
           </Button>
         </div>

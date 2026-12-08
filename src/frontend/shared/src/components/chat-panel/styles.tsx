@@ -102,6 +102,9 @@ const CHAT_PANEL_CSS = `
 .cm-a2ui__pick-title { font-weight: 500; overflow-wrap: anywhere; }
 .cm-a2ui__pick-sub { font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .cm-a2ui__more { align-self: flex-start; padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
+@keyframes cm-a2ui-flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ai, #8b5cf6) 45%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
+.cm-a2ui [data-flash] { border-radius: var(--radius-sm); animation: cm-a2ui-flash 1.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .cm-a2ui [data-flash] { animation: none; outline: 2px solid var(--color-ai, #8b5cf6); outline-offset: 1px; } }
 .cm-a2ui__example { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; text-decoration: underline; }
 .cm-chat__card--ask .cm-a2ui { margin: 4px 0; white-space: normal; }
 .cm-a2ui--plain { padding: 0; border: 0; background: transparent; }

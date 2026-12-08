@@ -5,7 +5,7 @@
  * 단추는 값을 AI 에 돌려줄 뿐이다(onAction). 저장은 지금처럼 화면 단추·확인 카드로 한다.
  * 보라 점선 테두리와 「AI 작성」 표시로 시스템 화면과 구분한다. 보낸 뒤(locked)에는 흐리게 하고 바꾸지 못한다.
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "../../form/Button";
 import { Checkbox } from "../../form/Checkbox";
 import { DatePicker } from "../../form/DatePicker";
@@ -31,6 +31,7 @@ import {
   type A2uiComponent,
   type A2uiSurface,
 } from "./surface";
+import { matchSpoken } from "./spoken";
 
 export interface A2uiSurfaceViewProps {
   surface: A2uiSurface;
@@ -45,14 +46,25 @@ export interface A2uiSurfaceViewProps {
   onAction?: (action: A2uiAction) => void;
   /** 코드가 만든 화면(확인 카드 등) — 「AI 작성」 테두리·표시 없이 그린다. */
   plain?: boolean;
+  /** 말·글 답을 이 화면에 넣는 손잡이 — 채팅창이 마지막 열린 화면에 단다. */
+  ref?: Ref<A2uiSurfaceHandle>;
 }
+
+/** 채팅창이 쓰는 손잡이. */
+export interface A2uiSurfaceHandle {
+  /** 말·글을 화면에 맞춰 값을 넣거나 단추를 누른다. 맞는 것이 없으면 false(글은 AI 로 간다). */
+  applySpoken: (text: string) => boolean;
+}
+
+/** 말로 바꾼 칸·누른 단추를 잠깐 밝히는 시간(ms). */
+const FLASH_MS = 1200;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const bindingPath = (v: unknown, scope: string): string | null => (isRecord(v) && typeof v["@path"] === "string" ? absolutePath(v["@path"], scope) : null);
 
 const norm = (t: string) => t.replace(/[\s*.。]/g, "");
 
-export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction, plain = false }: A2uiSurfaceViewProps) {
+export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction, plain = false, ref }: A2uiSurfaceViewProps) {
   const [model, setModel] = useState<unknown>(surface.dataModel);
   /** 건드린 입력 칸(경로) — 검사 글은 건드린 뒤에만 보인다. */
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -63,30 +75,64 @@ export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedN
     setTouched((t) => (t.has(path) ? t : new Set(t).add(path)));
   };
 
-  const press = (button: A2uiComponent, scope: string, label: string) => {
+  const press = (button: A2uiComponent, scope: string, label: string, m: unknown = model) => {
     if (locked || busy || !onAction) return;
     let failed = false;
-    visitSurface(surface, model, (c, sc) => {
-      if (isA2uiInput(c) && firstFailedCheck(c, model, sc)) failed = true;
+    visitSurface(surface, m, (c, sc) => {
+      if (isA2uiInput(c) && firstFailedCheck(c, m, sc)) failed = true;
     });
-    if (failed || firstFailedCheck(button, model, scope)) {
+    if (failed || firstFailedCheck(button, m, scope)) {
       setShowAll(true);
       return;
     }
-    const action = resolveAction(surface, button, model, scope, label);
+    const action = resolveAction(surface, button, m, scope, label);
     if (action) onAction(action);
   };
 
   /** 큰 부품의 단추 — 그 부품의 칸만 검사한다. */
-  const pressComposite = (c: A2uiComponent, scope: string) => {
+  const pressComposite = (c: A2uiComponent, scope: string, m: unknown = model) => {
     if (locked || busy || !onAction) return;
-    if (Object.keys(componentErrors(c, model, scope)).length > 0) {
+    if (Object.keys(componentErrors(c, m, scope)).length > 0) {
       setShowAll(true);
       return;
     }
-    const action = resolveCompositeAction(surface, c, model, scope);
+    const action = resolveCompositeAction(surface, c, m, scope);
     if (action) onAction(action);
   };
+
+  /** 말로 바꾼 칸(경로)·누른 단추(「btn:id@scope」) — 잠깐 밝힌다. */
+  const [flash, setFlash] = useState<ReadonlySet<string>>(new Set());
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      applySpoken: (text: string) => {
+        if (locked || !onAction) return false;
+        const hit = matchSpoken(surface, model, text);
+        if (!hit) return false;
+        if (hit.changed.length > 0) {
+          setModel(hit.model);
+          setTouched((t) => new Set([...t, ...hit.changed]));
+        }
+        const keys = [...hit.changed];
+        if (hit.press) {
+          const c = surface.components[hit.press.id];
+          keys.push(`btn:${hit.press.id}@${hit.press.scope}`);
+          if (c && hit.press.kind === "button") press(c, hit.press.scope, hit.press.label, hit.model);
+          else if (c) pressComposite(c, hit.press.scope, hit.model);
+        }
+        setFlash(new Set(keys));
+        if (flashTimer.current) clearTimeout(flashTimer.current);
+        flashTimer.current = setTimeout(() => setFlash(new Set()), FLASH_MS);
+        return true;
+      },
+    }),
+    [surface, model, locked, busy, onAction],
+  );
 
   /** 화면 첫 글(root Column 의 첫 Text) — 제목 모양으로 그리고, 답 글과 같으면 숨긴다. */
   const root = surface.components.root;
@@ -95,7 +141,7 @@ export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedN
   const titleId = first?.component === "Text" && first.variant !== "caption" ? firstId : null;
   const hiddenId = titleId && answerText && norm(resolveText(first?.text, model)) === norm(answerText) ? titleId : null;
 
-  const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press, pressComposite, titleId, hiddenId };
+  const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press, pressComposite, titleId, hiddenId, flash };
   return (
     <div className={plain ? "cm-a2ui cm-a2ui--plain" : "cm-a2ui"} data-locked={locked || undefined} data-testid="chat-ui" aria-label={plain ? undefined : "AI 작성 화면"}>
       {!plain && <span className="cm-a2ui__tag">AI 작성</span>}
@@ -117,6 +163,8 @@ interface Ctx {
   pressComposite: (c: A2uiComponent, scope: string) => void;
   titleId: string | null;
   hiddenId: string | null;
+  /** 말로 바꾼 칸·누른 단추 — 잠깐 밝힌다. */
+  flash: ReadonlySet<string>;
 }
 
 function children(c: A2uiComponent, scope: string, ctx: Ctx): ReactNode[] {
@@ -188,7 +236,7 @@ function Node({ id, scope, ctx }: { id: string; scope: string; ctx: Ctx }): Reac
     case "Button": {
       const label = typeof c.child === "string" ? text(ctx.surface.components[c.child]?.text) : "";
       return (
-        <Button size="sm" variant={c.variant === "primary" ? "primary" : "default"} disabled={ctx.locked || ctx.busy} onClick={() => ctx.press(c, scope, label)}>
+        <Button size="sm" variant={c.variant === "primary" ? "primary" : "default"} disabled={ctx.locked || ctx.busy} data-flash={ctx.flash.has(`btn:${c.id}@${scope}`) || undefined} onClick={() => ctx.press(c, scope, label)}>
           {label || c.id}
         </Button>
       );
@@ -220,9 +268,9 @@ function Node({ id, scope, ctx }: { id: string; scope: string; ctx: Ctx }): Reac
   }
 }
 
-function Field({ label, error, children: child }: { label?: string; error?: string; children: ReactNode }) {
+function Field({ label, error, flash, children: child }: { label?: string; error?: string; flash?: boolean; children: ReactNode }) {
   return (
-    <div className="cm-a2ui__field">
+    <div className="cm-a2ui__field" data-flash={flash || undefined}>
       {label && <div className="cm-a2ui__label">{label}</div>}
       {child}
       {error && (
@@ -244,7 +292,7 @@ function TextField({ c, scope, ctx, error }: { c: A2uiComponent; scope: string; 
   const placeholder = c.placeholder === undefined ? undefined : resolveText(c.placeholder, ctx.model, scope);
   const onChange = (v: string) => path && ctx.set(path, c.variant === "number" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : v);
   return (
-    <Field label={labelOf(c, label)} error={error}>
+    <Field label={labelOf(c, label)} error={error} flash={!!path && ctx.flash.has(path)}>
       {c.variant === "longText" ? (
         <Textarea aria-label={label} value={value} placeholder={placeholder} disabled={ctx.locked} rows={3} onChange={onChange} />
       ) : (
@@ -262,7 +310,7 @@ function DateTimeField({ c, scope, ctx, error }: { c: A2uiComponent; scope: stri
   const date = c.enableDate === true;
   const time = c.enableTime === true;
   return (
-    <Field label={labelOf(c, label)} error={error}>
+    <Field label={labelOf(c, label)} error={error} flash={!!path && ctx.flash.has(path)}>
       {date && !time ? (
         <DatePicker aria-label={label || "날짜"} value={value} disabled={ctx.locked} onChange={onChange} />
       ) : (
@@ -281,7 +329,7 @@ function ChoiceField({ c, scope, ctx, error }: { c: A2uiComponent; scope: string
   if (c.variant === "multipleSelection") {
     const toggle = (v: string, on: boolean) => path && ctx.set(path, on ? [...picked.filter((p) => p !== v), v] : picked.filter((p) => p !== v));
     return (
-      <Field label={labelOf(c, label)} error={error}>
+      <Field label={labelOf(c, label)} error={error} flash={!!path && ctx.flash.has(path)}>
         <div className="cm-a2ui__choices" role="group" aria-label={label || undefined}>
           {options.map((o) => (
             <Checkbox key={o.value} label={o.label} checked={picked.includes(o.value)} disabled={ctx.locked} onChange={(on) => toggle(o.value, on)} />
@@ -291,7 +339,7 @@ function ChoiceField({ c, scope, ctx, error }: { c: A2uiComponent; scope: string
     );
   }
   return (
-    <Field label={labelOf(c, label)} error={error}>
+    <Field label={labelOf(c, label)} error={error} flash={!!path && ctx.flash.has(path)}>
       <div className="cm-a2ui__choices">
         <Radio aria-label={label || "고르기"} name={`${c.id}${scope}`} value={picked[0] ?? ""} options={options} disabled={ctx.locked} onChange={(v) => path && ctx.set(path, [v])} />
       </div>
@@ -359,7 +407,7 @@ function Actions({ c, ctx, scope, fallback }: { c: A2uiComponent; ctx: Ctx; scop
   const label = typeof c.actionLabel === "string" && c.actionLabel ? c.actionLabel : fallback;
   return (
     <div className="cm-a2ui__actions">
-      <Button size="sm" variant="primary" disabled={ctx.locked || ctx.busy} onClick={() => ctx.pressComposite(c, scope)}>
+      <Button size="sm" variant="primary" disabled={ctx.locked || ctx.busy} data-flash={ctx.flash.has(`btn:${c.id}@${scope}`) || undefined} onClick={() => ctx.pressComposite(c, scope)}>
         {label}
       </Button>
     </div>
@@ -378,7 +426,7 @@ function PickListView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx:
   return (
     <div className="cm-a2ui__col">
       {label && <div className="cm-a2ui__label">{label}</div>}
-      <div className="cm-a2ui__picks" role={multiple ? "group" : "radiogroup"} aria-label={label || "고르기"}>
+      <div className="cm-a2ui__picks" role={multiple ? "group" : "radiogroup"} aria-label={label || "고르기"} data-flash={ctx.flash.has(path) || undefined}>
         {options.map((o) => {
           const v = String(o.value);
           const on = picked.includes(v);
@@ -443,13 +491,13 @@ function FormCardView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx:
         const example = text === "" && !ctx.locked && FILLABLE.has(type) ? placeholderExample(placeholder) : null;
         if (type === "checkbox")
           return (
-            <Field key={key} error={error}>
+            <Field key={key} error={error} flash={ctx.flash.has(path)}>
               <Checkbox label={label} checked={value === true} disabled={ctx.locked} onChange={on} />
             </Field>
           );
         const opts = (Array.isArray(f.options) ? f.options : []).map((o) => (isRecord(o) ? { value: String(o.value), label: String(o.label ?? o.value) } : { value: String(o), label: String(o) }));
         return (
-          <Field key={key} label={shown} error={error}>
+          <Field key={key} label={shown} error={error} flash={ctx.flash.has(path)}>
             {type === "longText" ? (
               <Textarea aria-label={label} value={text} placeholder={placeholder} disabled={ctx.locked} rows={3} onChange={on} />
             ) : type === "date" ? (
