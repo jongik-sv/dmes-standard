@@ -19,7 +19,7 @@ public final class ColumnNameComposer {
 
     /**
      * 정방향 분해. 덩어리마다 왼쪽부터 최장 일치(불변 규칙 I2)로 자르고, 일치가 없으면 다음에 사전 표면형이
-     * 시작되는 위치 직전까지를 미등록 토큰 하나로 묶는다(I3).
+     * 시작되는 위치 직전까지를 미등록 토큰 하나로 묶는다(I3). 한 글자 미등록 조각은 붙은 한 글자 용어와 묶는다(I3b).
      */
     public NameComposition forward(String input) {
         String normalized = NamingRules.normalizeLogicalName(input);
@@ -91,12 +91,13 @@ public final class ColumnNameComposer {
 
     private void splitChunk(String chunk, List<NameToken> tokens) {
         String key = chunk.toUpperCase(Locale.ROOT);
+        // [시작, 끝, 사전 일치 1/0] 조각 — 먼저 최장 일치로 자른 뒤 한 글자 미등록 조각을 이웃과 묶는다.
+        List<int[]> parts = new ArrayList<>();
         int i = 0;
         while (i < key.length()) {
             int length = longestMatchAt(key, i);
             if (length > 0) {
-                tokens.add(resolved(tokens.size() + 1, chunk.substring(i, i + length),
-                        dict.candidatesByKey(key.substring(i, i + length))));
+                parts.add(new int[] {i, i + length, 1});
                 i += length;
                 continue;
             }
@@ -104,10 +105,63 @@ public final class ColumnNameComposer {
             while (j < key.length() && longestMatchAt(key, j) == 0) {
                 j++;
             }
-            tokens.add(new NameToken(tokens.size() + 1, chunk.substring(i, j), TokenStatus.UNKNOWN, null,
-                    NamingRules.PLACEHOLDER, List.of()));
+            parts.add(new int[] {i, j, 0});
             i = j;
         }
+        for (int[] p : mergeSingleCharUnknown(parts)) {
+            if (p[2] == 1) {
+                tokens.add(resolved(tokens.size() + 1, chunk.substring(p[0], p[1]),
+                        dict.candidatesByKey(key.substring(p[0], p[1]))));
+            } else {
+                tokens.add(new NameToken(tokens.size() + 1, chunk.substring(p[0], p[1]), TokenStatus.UNKNOWN, null,
+                        NamingRules.PLACEHOLDER, List.of()));
+            }
+        }
+    }
+
+    /**
+     * 한 글자 미등록 조각은 바로 붙은 한 글자 용어 조각과 묶어 미등록 하나로 둔다(불변 규칙 I3b).
+     * 「근접」(사전에 근만 있음) 을 근·접 으로, 「편차」(차만 있음) 를 편·차 로 쪼개지 않는다 — 한 글자 미등록 조각은 거의 낱말이 아니다.
+     * 두 글자 넘는 용어는 묶지 않는다(원재료·두께 같은 용어는 그대로 맞춘다).
+     */
+    static List<int[]> mergeSingleCharUnknown(List<int[]> parts) {
+        List<int[]> out = new ArrayList<>(parts.size());
+        for (int[] p : parts) {
+            out.add(p.clone());
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (int k = 0; k < out.size(); k++) {
+                int[] p = out.get(k);
+                if (p[2] != 0 || p[1] - p[0] != 1) {
+                    continue;
+                }
+                if (k > 0 && out.get(k - 1)[1] - out.get(k - 1)[0] == 1) {
+                    out.set(k - 1, new int[] {out.get(k - 1)[0], p[1], 0});
+                    out.remove(k);
+                    changed = true;
+                    break;
+                }
+                if (k + 1 < out.size() && out.get(k + 1)[1] - out.get(k + 1)[0] == 1) {
+                    out.set(k, new int[] {p[0], out.get(k + 1)[1], 0});
+                    out.remove(k + 1);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        // 이어진 미등록 조각은 하나로 잇는다.
+        List<int[]> joined = new ArrayList<>(out.size());
+        for (int[] p : out) {
+            int[] last = joined.isEmpty() ? null : joined.get(joined.size() - 1);
+            if (last != null && last[2] == 0 && p[2] == 0 && last[1] == p[0]) {
+                last[1] = p[1];
+            } else {
+                joined.add(p);
+            }
+        }
+        return joined;
     }
 
     private int longestMatchAt(String key, int start) {

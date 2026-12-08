@@ -117,13 +117,39 @@ class ColumnNameComposerTest {
     }
 
     @Test
-    void F8b_사전에_차가_있으면_편만_미등록() {
+    void F8b_사전에_차만_있어도_한_글자_미등록은_붙은_한_글자_용어와_묶는다() {
         NameComposition c = new ColumnNameComposer(NamingFixtures.withCha()).forward("편차두께");
 
-        assertEquals(List.of("편", "차", "두께"), surfaces(c));
-        assertEquals(List.of(TokenStatus.UNKNOWN, TokenStatus.MATCHED, TokenStatus.MATCHED),
+        assertEquals(List.of("편차", "두께"), surfaces(c));
+        assertEquals(List.of(TokenStatus.UNKNOWN, TokenStatus.MATCHED),
                 c.tokens().stream().map(NameToken::status).toList());
-        assertEquals("***_CHA_THK", c.physName());
+        assertEquals("***_THK", c.physName());
+        assertEquals(List.of(1, 2), c.tokens().stream().map(NameToken::seq).toList());
+    }
+
+    @Test
+    void F8c_근접_조도는_근_접으로_쪼개지_않는다() {
+        NameComposition c = new ColumnNameComposer(NamingFixtures.withCha()).forward("두께차 근접 차");
+
+        // 「두께차」 는 두께(두 글자)·차(한 글자) 모두 등록이라 그대로 둔다. 「근접」 은 근·접 모두 없어 한 덩어리, 홀로 선 「차」 는 등록.
+        assertEquals(List.of("두께", "차", "근접", "차"), surfaces(c));
+        assertEquals("THK_CHA_***_CHA", c.physName());
+    }
+
+    @Test
+    void F8d_두_글자_넘는_용어에는_한_글자_미등록을_붙이지_않는다() {
+        NameComposition c = composer.forward("두께편");
+
+        assertEquals(List.of("두께", "편"), surfaces(c));
+        assertEquals("THK_***", c.physName());
+    }
+
+    @Test
+    void F8e_한_글자_용어_사이의_한_글자_미등록은_왼쪽과_묶는다() {
+        List<int[]> merged = ColumnNameComposer.mergeSingleCharUnknown(
+                List.of(new int[] {0, 1, 1}, new int[] {1, 2, 0}, new int[] {2, 3, 1}, new int[] {3, 5, 1}));
+
+        assertEquals(List.of("0-2-0", "2-3-1", "3-5-1"), merged.stream().map(p -> p[0] + "-" + p[1] + "-" + p[2]).toList());
     }
 
     @Test
