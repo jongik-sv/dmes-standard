@@ -175,8 +175,13 @@ export interface ChatPanelProps {
   onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   /** 대화 내려받기. 없으면 단추를 그리지 않는다. */
   onDownload?: () => void;
-  /** 입력 칸 옆 음성 입력 단추(브라우저 음성 인식이 있을 때만 보인다). 들은 글은 입력 칸에 넣고 보내지 않는다. */
+  /** 입력 칸 옆 음성 입력 단추(브라우저 음성 인식이 있을 때만 보인다). 들은 글은 입력 칸에 넣는다. */
   voiceInput?: boolean;
+  /**
+   * 음성 자동 보내기 — 말을 멈추고 이만큼(ms) 조용하면 듣기를 끝내고 들은 글을 보낸다(쉬는 동안은 이어 듣는다).
+   * 없으면 보내지 않는다(사람이 [보내기]). 사람이 마이크를 눌러 멈추거나 입력 칸에 쓰면 보내지 않는다.
+   */
+  voiceAutoSendMs?: number;
   maxLength?: number;
 }
 
@@ -469,6 +474,7 @@ export function ChatPanel({
   onUiAction,
   onFeedback,
   voiceInput = true,
+  voiceAutoSendMs,
   maxLength = 2000,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
@@ -482,6 +488,11 @@ export function ChatPanel({
   const voiceBaseRef = useRef<string | null>(null);
   const voiceRef = useRef<VoiceInputButtonHandle>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  /** 들은 글을 넣은 입력 칸 글 — 끝 알림이 그리기보다 먼저 와도 보낼 글을 안다. */
+  const spokenRef = useRef<string | null>(null);
+  /** 조용해져 끝난 듣기 — 끝 알림에서 보낸다. */
+  const silenceRef = useRef(false);
+  const [listening, setListening] = useState(false);
   const busy = busyText != null;
   const busySec = useBusySeconds(busy);
 
@@ -505,16 +516,20 @@ export function ChatPanel({
     };
   }, []);
 
-  const trySend = () => {
-    const text = draft.trim();
+  /** 글 보내기 — 입력 칸 Enter·[보내기]·음성 자동 보내기가 같이 쓴다. */
+  const submit = (raw: string) => {
+    const text = raw.trim();
     if (!text || busy) return;
     cutVoice();
     setVoiceError(null);
     setDraft("");
     onSend(text);
   };
+  const trySend = () => submit(draft);
   /** 사람이 직접 쓰거나 보내면 듣기를 멈추고, 그 뒤에 오는 글은 버린다 — 사람이 쓴 글을 덮지 않는다. */
   function cutVoice() {
+    silenceRef.current = false;
+    spokenRef.current = null;
     if (voiceBaseRef.current == null) return;
     voiceBaseRef.current = null;
     voiceRef.current?.stop();
@@ -528,7 +543,10 @@ export function ChatPanel({
   };
   const putSpoken = (spoken: string) => {
     const base = voiceBaseRef.current;
-    if (base != null) setDraft(appendSpokenText(base, spoken, maxLength));
+    if (base == null) return;
+    const next = appendSpokenText(base, spoken, maxLength);
+    spokenRef.current = next;
+    setDraft(next);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (isTypingKey(e)) cutVoice();
@@ -745,14 +763,27 @@ export function ChatPanel({
               자동
             </button>
           )}
-          <span className="cm-chat__muted">{draft.length > maxLength * 0.9 ? `${maxLength - draft.length}자 남음` : ""}</span>
+          <span className="cm-chat__muted" data-testid="chat-composer-note">
+            {draft.length > maxLength * 0.9
+              ? `${maxLength - draft.length}자 남음`
+              : listening && voiceAutoSendMs
+                ? `듣는 중 · ${Math.round(voiceAutoSendMs / 1000)}초 쉬면 보냅니다`
+                : ""}
+          </span>
           {voiceInput && (
             <VoiceInputButton
               ref={voiceRef}
               size="sm"
               testId="chat-voice"
+              silenceMs={voiceAutoSendMs}
+              onSilence={() => {
+                silenceRef.current = true;
+              }}
               onStart={() => {
                 voiceBaseRef.current = draft;
+                spokenRef.current = null;
+                silenceRef.current = false;
+                setListening(true);
                 setVoiceError(null);
               }}
               onInterim={putSpoken}
@@ -762,6 +793,11 @@ export function ChatPanel({
               }}
               onEnd={() => {
                 voiceBaseRef.current = null;
+                setListening(false);
+                const send = silenceRef.current ? spokenRef.current : null;
+                silenceRef.current = false;
+                spokenRef.current = null;
+                if (send) submit(send);
               }}
               onError={setVoiceError}
             />

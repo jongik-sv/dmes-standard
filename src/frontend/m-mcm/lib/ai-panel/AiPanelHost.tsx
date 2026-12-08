@@ -40,6 +40,8 @@ const ITEMS_MAX = 200;
 const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장·삭제는 여기서 확인을 받고 누릅니다.\n\n예: 11월 폐기소모만 조회해줘";
 /** 기억하는 확인 카드에 붙는 안내 줄. */
 const ONCE_NOTE = "[계속] 하면 이 대화에서 같은 작업은 다시 묻지 않습니다.";
+/** 음성 입력 — 말을 멈추고 3초 조용하면 보낸다(사용자 요청 2026-12-09). */
+const VOICE_AUTO_SEND_MS = 3000;
 const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
@@ -457,6 +459,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         items={items}
         emptyText={EMPTY_TEXT}
         busyText={busyText}
+        voiceAutoSendMs={VOICE_AUTO_SEND_MS}
         confirm={confirm}
         width={clampChatPanelWidth(width)}
         onWidthChange={onWidthChange}

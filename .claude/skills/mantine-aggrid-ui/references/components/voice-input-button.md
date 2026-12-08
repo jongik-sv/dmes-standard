@@ -100,6 +100,8 @@ export function MemoInput() {
 | `ref` | `Ref<VoiceInputButtonHandle>` | — | `ref.current.stop()` 으로 밖에서 멈춘다 |
 | `onError` | `(message) => void` | — | 오류 한 줄(한국어). 없으면 단추 말풍선 |
 | `lang` | `string` | `"ko-KR"` | 인식 언어 |
+| `silenceMs` | `number` | 없음 | 말이 멈춘 뒤 이만큼 조용하면 듣기를 끝낸다. 주면 쉬어도 이어 듣는다(continuous). 없으면 한 번 말하면 브라우저가 끝낸다 |
+| `onSilence` | `() => void` | 없음 | silenceMs 로 끝날 때. onFinal·onEnd 보다 먼저 온다 |
 | `disabled` | `boolean` | `false` | 막기. 듣는 중에 막히면 멈춘다 |
 | `size` | `MantineSize` | `"md"` | 단추 크기 |
 | `className` / `style` / `testId` | | `testId="voice-input-button"` | |

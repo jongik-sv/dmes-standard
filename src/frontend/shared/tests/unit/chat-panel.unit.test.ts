@@ -373,6 +373,54 @@ describe("ChatPanel 음성 입력", () => {
   });
   const support = () => Object.assign(window, { webkitSpeechRecognition: FakeRecognition });
 
+  it("voiceAutoSendMs — 쉬는 동안 이어 듣고, 말이 멈춘 뒤 3초 조용하면 끝내고 보낸다", () => {
+    vi.useFakeTimers();
+    try {
+      support();
+      const p = props({ voiceAutoSendMs: 3000 });
+      show(p);
+      click(mic());
+      expect(rec().continuous).toBe(true);
+      expect(tid("chat-composer-note")?.textContent).toBe("듣는 중 · 3초 쉬면 보냅니다");
+      rec().say("정보기술팀", false);
+      act(() => void vi.advanceTimersByTime(2000));
+      rec().say("정보기술팀 사용자 조회해줘", false);
+      act(() => void vi.advanceTimersByTime(2999));
+      expect(rec().stop).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(rec().stop).toHaveBeenCalledTimes(1);
+      act(() => rec().onend?.());
+      expect(p.onSend).toHaveBeenCalledWith("정보기술팀 사용자 조회해줘");
+      expect(input().value).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("voiceAutoSendMs — 사람이 마이크로 멈추거나 입력 칸에 쓰면 보내지 않는다", () => {
+    vi.useFakeTimers();
+    try {
+      support();
+      const p = props({ voiceAutoSendMs: 3000 });
+      show(p);
+      click(mic());
+      rec().say("조회해줘", false);
+      click(mic());
+      act(() => rec().onend?.());
+      expect(p.onSend).not.toHaveBeenCalled();
+      expect(input().value).toBe("조회해줘");
+      click(mic());
+      rec().say("다음", false);
+      type("내가 쓴 글");
+      act(() => void vi.advanceTimersByTime(5000));
+      act(() => rec().onend?.());
+      expect(p.onSend).not.toHaveBeenCalled();
+      expect(input().value).toBe("내가 쓴 글");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("음성 인식이 없거나 voiceInput={false} 면 단추가 없다", () => {
     show(props());
     expect(mic()).toBeNull();

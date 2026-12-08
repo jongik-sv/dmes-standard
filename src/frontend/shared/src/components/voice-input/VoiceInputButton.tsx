@@ -44,6 +44,10 @@ export interface VoiceInputButtonProps {
   onError?: (message: string) => void;
   /** 인식 언어. */
   lang?: string;
+  /** 말이 멈춘 뒤 이만큼(ms) 조용하면 듣기를 끝낸다(그동안은 쉬어도 이어 듣는다). 없으면 한 번 말하면 끝난다. */
+  silenceMs?: number;
+  /** silenceMs 로 끝날 때 — onFinal·onEnd 앞에 온다. */
+  onSilence?: () => void;
   /** 막기. 듣는 중에 막히면 멈춘다. */
   disabled?: boolean;
   size?: MantineSize;
@@ -64,6 +68,8 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, VoiceInputBut
   onEnd,
   onError,
   lang = "ko-KR",
+  silenceMs,
+  onSilence,
   disabled = false,
   size = "md",
   className = "",
@@ -84,6 +90,8 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, VoiceInputBut
 
   const voice = useSpeechRecognition({
     lang,
+    silenceMs,
+    onSilence,
     onInterim,
     onFinal,
     onStart: () => {

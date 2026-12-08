@@ -64,6 +64,13 @@ export interface UseSpeechRecognitionOptions {
   onError?: (message: string, code: string) => void;
   /** 듣기 끝(확정·오류·멈춤 모두). */
   onEnd?: () => void;
+  /**
+   * 말이 멈춘 뒤 이만큼(ms) 아무 말이 없으면 듣기를 끝낸다. 주면 쉬어도 끊지 않고 이어 듣는다(continuous).
+   * 첫 말을 하기 전에는 세지 않는다. 없으면 브라우저가 한 번 말한 뒤 스스로 끝낸다.
+   */
+  silenceMs?: number;
+  /** silenceMs 로 끝낼 때 — 끝 알림(onFinal·onEnd) 앞에 부른다. 사람이 멈춘 것과 가를 때 쓴다. */
+  onSilence?: () => void;
 }
 
 export interface SpeechRecognitionState {
@@ -80,7 +87,7 @@ export interface SpeechRecognitionState {
  * 콜백은 늘 마지막 것을 부른다. 언마운트하면 인식을 버리고 더는 부르지 않는다.
  */
 export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}): SpeechRecognitionState {
-  const { lang = "ko-KR" } = options;
+  const { lang = "ko-KR", silenceMs } = options;
   const cbRef = useRef(options);
   cbRef.current = options;
   const recRef = useRef<SpeechRecognitionLike | null>(null);
@@ -109,11 +116,32 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     const rec = new Ctor();
     rec.lang = lang;
     rec.interimResults = true;
-    rec.continuous = false;
+    const quietMs = silenceMs && silenceMs > 0 ? silenceMs : 0;
+    rec.continuous = quietMs > 0;
     rec.maxAlternatives = 1;
     let pending = ""; // 아직 확정되지 않은 마지막 글
     let done = false; // 확정 글을 넘겼다
     let failed = false; // 인식이 깨졌다(네트워크·권한 등) — 남은 중간 글을 확정하지 않는다
+    let quiet: ReturnType<typeof setTimeout> | null = null; // 말이 멈춘 뒤 끝내기
+    const clearQuiet = () => {
+      if (quiet) clearTimeout(quiet);
+      quiet = null;
+    };
+    const armQuiet = () => {
+      if (!quietMs) return;
+      clearQuiet();
+      quiet = setTimeout(() => {
+        quiet = null;
+        if (recRef.current !== rec || stoppingRef.current) return;
+        cbRef.current.onSilence?.();
+        stoppingRef.current = true;
+        try {
+          rec.stop();
+        } catch {
+          // 이미 끝난 인식 — onend 가 정리한다.
+        }
+      }, quietMs);
+    };
     rec.onresult = (e) => {
       let fin = "";
       let mid = "";
@@ -125,6 +153,13 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
       }
       const text = (fin + mid).trim();
       if (!text) return;
+      armQuiet();
+      if (quietMs) {
+        // 이어 듣는 동안은 확정 글도 중간 글로 넘기고, 끝날 때 한 번 확정한다.
+        pending = text;
+        cbRef.current.onInterim?.(text);
+        return;
+      }
       if (mid) {
         pending = text;
         cbRef.current.onInterim?.(text);
@@ -140,6 +175,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
       cbRef.current.onError?.(speechErrorText(e.error), e.error);
     };
     rec.onend = () => {
+      clearQuiet();
       if (recRef.current === rec) {
         recRef.current = null;
         stoppingRef.current = false;
@@ -160,7 +196,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     }
     setListening(true);
     cbRef.current.onStart?.();
-  }, [lang]);
+  }, [lang, silenceMs]);
 
   /** 멈춘다. 브라우저가 들은 데까지 확정해 onFinal·onEnd 를 부른다. 멈추는 중이면 아무 일도 하지 않는다. */
   const stop = useCallback(() => {
