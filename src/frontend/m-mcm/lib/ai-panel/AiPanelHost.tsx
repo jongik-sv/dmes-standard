@@ -16,9 +16,9 @@ import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-stor
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
 import { downloadChat, pressedLine, type ChatItemMeta } from "./chat-export";
-import { uiActionLine, uiActionQuestion } from "./ui-action";
+import { uiActionLine, uiActionQuestion, uiActionValues } from "./ui-action";
 import { blockedReason } from "./dialog-block";
-import { newTurnState, runScreenCode } from "./code-runner";
+import { newTurnState, runScreenCode, type ConfirmOptions } from "./code-runner";
 import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
 import { runMenuCommand } from "./menu-cli";
@@ -150,7 +150,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     return d ? screenText(d, t, todayText(), session.editedCount()) : null;
   };
 
-  const ask = (text: string, signal: AbortSignal, opts?: { remember: true }) =>
+  const ask = (text: string, signal: AbortSignal, opts?: ConfirmOptions) =>
     new Promise<boolean>((resolve) => {
       if (signal.aborted) return resolve(false);
       const done = (v: boolean) => {
@@ -160,7 +160,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
       };
       const onAbort = () => done(false);
       signal.addEventListener("abort", onAbort, { once: true });
-      setConfirm({ text, ...(opts?.remember ? { note: ONCE_NOTE } : {}), onYes: () => done(true), onNo: () => done(false) });
+      setConfirm({ text, ...(opts?.surface ? { surface: opts.surface } : {}), ...(opts?.remember ? { note: ONCE_NOTE } : {}), onYes: () => done(true), onNo: () => done(false) });
     });
 
   const openPage = async (pageId: string, signal: AbortSignal, opens: { n: number }): Promise<string | null> => {
@@ -241,8 +241,13 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   };
 
   /** shown = 채팅에 보일 질문(작은 화면 단추). 없으면 question 그대로. */
-  const send = async (question: string, { retryTabId, images = [], shown }: { retryTabId?: string | null; images?: readonly PreparedImage[]; shown?: string } = {}) => {
+  const send = async (
+    question: string,
+    { retryTabId, images = [], shown, picked }: { retryTabId?: string | null; images?: readonly PreparedImage[]; shown?: string; picked?: readonly string[] } = {},
+  ) => {
     if (runRef.current) return;
+    // 작은 화면 답이면 고른 값을 이 실행 동안 둔다 — 그 값만 넣은 확인 단추는 한 번 묻지 않는다.
+    const pickedNow = picked && picked.length > 0 ? { values: new Set(picked), used: false } : undefined;
     // 새 질문이 시작되면 지난 작은 화면은 모두 잠근다 — 나중에 눌러 맥락 없는 값이 가지 않게 한다.
     setItems((p) => (p.some((x) => x.ui && !x.uiLocked) ? p.map((x) => (x.ui && !x.uiLocked ? { ...x, uiLocked: true } : x)) : p));
     // [다시] 는 처음 물은 화면에서 한다.
@@ -310,11 +315,13 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           onPressed: (label, at, skipped) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at, skipped), before: "", after: "", fixed: true }] }),
           open: (pageId, signal) => openPage(pageId, signal, opens),
           confirm: ask,
+          ...(pickedNow ? { picked: pickedNow } : {}),
           // 같은 작업은 한 번만 묻고, 「자동」 이면 묻지 않는다. 권한·탭 확인·열기 상한은 그대로다.
           confirmPolicy: {
             approved: approvedRef.current,
             auto: () => latest.current.autoRun,
-            onSkipped: (head, by) => void note({ kind: "status", text: by === "auto" ? `자동 처리: ${head}` : `확인한 작업이라 묻지 않고 진행: ${head}` }),
+            onSkipped: (head, by) =>
+              void note({ kind: "status", text: by === "auto" ? `자동 처리: ${head}` : by === "picked" ? `작은 화면에서 고른 값이라 묻지 않고 진행: ${head}` : `확인한 작업이라 묻지 않고 진행: ${head}` }),
           },
           screenId: () => tabOf(targetRef.current?.id)?.pageId ?? targetRef.current?.id ?? "",
           signal: run.signal,
@@ -442,7 +449,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           if (runRef.current) return;
           const line = uiActionLine(action, items.find((x) => x.id === itemId)?.ui);
           setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: `보냄: ${line}` } : x)));
-          void send(uiActionQuestion(action), { shown: line });
+          void send(uiActionQuestion(action), { shown: line, picked: uiActionValues(action, items.find((x) => x.id === itemId)?.ui) });
         }}
       />
       {opened && <HelpRefModal open onClose={() => setOpened(null)} refId={opened.ref} audience={opened.audience} />}

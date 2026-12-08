@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenFormDescription } from "@dk-oasis/shared/screen-ops";
-import { pressCardText } from "./press-card";
+import { AI_MARK, pressCardModel, pressCardSurface, pressCardText } from "./press-card";
+import { pickCoversCard } from "./code-runner";
 
 const field = (key: string, value: string, label = key): ScreenFormDescription["fields"][number] => ({ key, label, editable: true, value, type: "text" });
 const form = (gridId: string, fields: ReturnType<typeof field>[], title = "컬럼 상세"): ScreenFormDescription => ({ gridId, title, key: "k", canNew: false, fields });
@@ -173,5 +174,61 @@ describe("pressCardText", () => {
       warning: "경고",
     });
     expect(text.split("\n")).toEqual(["메뉴 관리 › 메뉴 목록 › [행삭제]", "경고", "- 고른 행 (메뉴 목록): 메뉴 A · A", "- 목록 「메뉴 목록」 삭제 1행", "· 메뉴 C · C (삭제)", "AI 설명: A 를 뺍니다."]);
+  });
+});
+
+describe("pressCardSurface·pickCoversCard", () => {
+  const input = (over: Partial<Parameters<typeof pressCardModel>[0]> = {}) => ({
+    screen: "사용자 관리",
+    button: { label: "비활성화", place: "비활성화 · 김해동" },
+    forms: [form("dialog", [field("reason", "업체 요청", "사유"), field("no", "41000132", "사번")], "비활성화")],
+    aiFilled: new Set(["dialog|k|reason"]),
+    gridEdits: [],
+    why: "김해동 비활성화",
+    ...over,
+  });
+
+  it("card_surface_table: 폼은 표로, AI 가 넣은 칸을 먼저, 값은 글자 그대로 싣고 단추는 없다", () => {
+    const s = pressCardSurface(pressCardModel(input()));
+    const root = s.components.root;
+    expect(root.component).toBe("Column");
+    expect(root.children).toEqual(["head", "form0", "why"]);
+    expect(s.components.head.text).toBe("사용자 관리 › 비활성화 · 김해동 › [비활성화]");
+    const table = s.components.form0;
+    expect(table.component).toBe("ResultTable");
+    expect(table.rows).toEqual([
+      { label: "사유", value: "업체 요청", ai: AI_MARK },
+      { label: "사번", value: "41000132", ai: "" },
+    ]);
+    expect((table.columns as { format: string }[]).every((c) => c.format === "text")).toBe(true);
+    expect(Object.values(s.components).some((c) => c.component === "Button")).toBe(false);
+  });
+
+  it("card_surface_keeps_lines: 경고·고른 행·목록·체크 줄을 빼지 않는다", () => {
+    const s = pressCardSurface(
+      pressCardModel(
+        input({
+          warning: "바뀐 칸이 보이지 않습니다",
+          gridEdits: [{ title: "사용자 목록", inserted: 1, updated: 0, deleted: 0, hidden: 0, cells: ["김해동 사용자명: 김해동"] }, { title: "역할", unreadable: true }],
+          checked: [{ title: "사용자 목록", keys: ["a"], hidden: 0 }],
+        }),
+      ),
+    );
+    expect(s.components.root.children).toEqual(["head", "warning", "form0", "grid0", "grid1", "checked0", "why"]);
+    expect(s.components.grid0.title).toBe("목록 「사용자 목록」 추가 1행");
+    expect(s.components.grid1.text).toBe("목록 「역할」: 바뀐 내용을 읽지 못함");
+    expect(s.components.checked0.text).toBe("체크된 행 (사용자 목록) 1개: a");
+  });
+
+  it("pick_covers_card: AI 가 넣은 칸이 모두 고른 값이고 다른 변경이 없을 때만 참", () => {
+    expect(pickCoversCard(pressCardModel(input()), new Set(["업체 요청"]))).toBe(true);
+    expect(pickCoversCard(pressCardModel(input()), new Set(["보안 점검"]))).toBe(false);
+    expect(pickCoversCard(pressCardModel(input({ aiFilled: new Set() })), new Set(["업체 요청"]))).toBe(false);
+    expect(pickCoversCard(pressCardModel(input({ warning: "경고" })), new Set(["업체 요청"]))).toBe(false);
+    expect(pickCoversCard(pressCardModel(input({ target: { title: "목록", name: "김해동" } })), new Set(["업체 요청"]))).toBe(false);
+    expect(
+      pickCoversCard(pressCardModel(input({ gridEdits: [{ title: "목록", inserted: 1, updated: 0, deleted: 0, hidden: 0, cells: [] }] })), new Set(["업체 요청"])),
+    ).toBe(false);
+    expect(pickCoversCard(pressCardModel(input({ aiFilled: new Set(["dialog|k|reason", "dialog|k|no"]) })), new Set(["업체 요청"]))).toBe(false);
   });
 });

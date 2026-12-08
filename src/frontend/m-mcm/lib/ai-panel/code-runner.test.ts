@@ -818,6 +818,33 @@ describe("단추 누르기", () => {
     expect(h.deps.onPressed).not.toHaveBeenCalled();
   });
 
+  it("pick_skips_card_once: 작은 화면에서 고른 값만 AI 가 넣은 단추는 한 번 묻지 않고 누른다", async () => {
+    const h = harness(async (call) => {
+      await call("press", ["저장", { why: "저장" }]);
+      return call("press", ["저장", { why: "다시" }]);
+    }, { describe: detail });
+    h.deps.aiFilled?.set("t1", new Set(["form|신규|logical"]));
+    const onSkipped = vi.fn();
+    h.deps.confirmPolicy = { approved: new Set(), auto: () => false, onSkipped };
+    h.deps.picked = { values: new Set(["설비 상태 코드"]), used: false };
+    const r = await runScreenCode("x", h.deps);
+    // 첫 [저장] 은 묻지 않고, 두 번째는 고르기를 이미 써서 묻는다.
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.deps.picked.used).toBe(true);
+    expect(onSkipped).toHaveBeenCalledWith("컬럼 사전 › 컬럼 상세 › [저장]", "picked");
+    expect(h.deps.onPressed).toHaveBeenCalledWith("저장", expect.any(Date), "picked");
+    expect(r.content).toContain("확인 카드 없이 진행했습니다(사용자가 작은 화면에서 고른 값)");
+  });
+
+  it("pick_other_value_asks: 고른 값과 다른 값이 들어 있으면 카드로 묻는다", async () => {
+    const h = harness(async (call) => call("press", ["저장"]), { describe: detail });
+    h.deps.aiFilled?.set("t1", new Set(["form|신규|logical"]));
+    h.deps.picked = { values: new Set(["다른 값"]), used: false };
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(h.deps.picked.used).toBe(false);
+  });
+
   it("press_confirm_asks_then_presses: 확인 카드에서 [계속] 뒤 다시 찾아 누르고, 같은 탭이 보이는 동안만 확인 창 답을 허락한다", async () => {
     const h = harness(async (call) => call("press", ["저장", { why: "새 컬럼을\n저장합니다" }]), { describe: detail });
     h.deps.aiFilled?.set("t1", new Set(["form|신규|logical"]));
@@ -913,7 +940,7 @@ describe("단추 누르기", () => {
       await runScreenCode("x", h.deps);
       expect(h.deps.confirm).toHaveBeenCalledTimes(2);
       expect(warned(h, 1)).toBe(true);
-      expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[1][2]).toBeUndefined();
+      expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[1][2]?.remember).toBeUndefined();
       // 자동 처리 — 묻지도 누르지도 않는다.
       auto = true;
       h.deps.turn = newTurnState();
@@ -2668,7 +2695,7 @@ describe("confirm_policy — 같은 작업 한 번만 확인·자동 처리", ()
     await runScreenCode("x", h.deps);
     expect(h.deps.confirm).toHaveBeenCalledTimes(1);
     // 카드에 「다시 묻지 않음」 안내를 붙이라고 알린다.
-    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][2]).toEqual({ remember: true });
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][2]).toEqual({ remember: true, surface: expect.objectContaining({ surfaceId: "press_card" }) });
     expect([...p.approved]).toEqual(["press\nmdm/columnMng\n저장\n컬럼 상세"]);
     h.deps.turn = newTurnState();
     const r = await runScreenCode("x", h.deps);
@@ -2713,7 +2740,8 @@ describe("confirm_policy — 같은 작업 한 번만 확인·자동 처리", ()
     h.deps.turn = newTurnState();
     await runScreenCode("x", h.deps);
     expect(h.deps.confirm).toHaveBeenCalledTimes(2);
-    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][2]).toBeUndefined();
+    // 기억 안내(remember)는 없고, 카드 화면만 넘긴다.
+    expect((h.deps.confirm as ReturnType<typeof vi.fn>).mock.calls[0][2]).toEqual({ surface: expect.objectContaining({ surfaceId: "press_card" }) });
   });
 
   it("fill_once: 20칸 넘는 값 넣기도 같은 화면에서 한 번만 묻는다", async () => {

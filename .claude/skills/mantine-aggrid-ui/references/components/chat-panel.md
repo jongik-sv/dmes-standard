@@ -69,7 +69,7 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `items` | `readonly ChatPanelItem[]` | — | 대화. `kind`: `user`·`assistant`·`status`(한 일 한 줄)·`error`·`changes`(바꾼 값)·`code`(접은 코드) |
 | `emptyText` | `string` | — | 대화가 없을 때 안내 |
 | `busyText` | `string \| null` | — | 진행 중 한 줄. 있으면 보내기를 막는다 |
-| `confirm` | `ChatPanelConfirm \| null` = `{ text; note?; onYes; onNo }` | — | 진행 중 묻는 확인 카드. `note` 는 글 아래 흐린 안내 한 줄(예: 같은 작업은 다시 묻지 않음) |
+| `confirm` | `ChatPanelConfirm \| null` = `{ text; surface?; note?; onYes; onNo }` | — | 진행 중 묻는 확인 카드. `surface`(A2uiSurface) 가 있으면 글 대신 그 작은 화면을 보이기 전용으로 그린다(단추는 카드의 [아니요]·[계속]). AI 출력이 아니라 코드가 만든 화면을 준다. `note` 는 글 아래 흐린 안내 한 줄(예: 같은 작업은 다시 묻지 않음) |
 | `width` / `onWidthChange` | `number` / `(w) => void` | — | 폭(px). 저장값은 `clampChatPanelWidth` 로 맞춘다 |
 | `onSend` / `onStop` / `onNew` / `onClose` | 함수 | — | 보내기(앞뒤 빈칸 없는 글)·멈춤·새 대화·닫기 |
 | `onUndo` | `(id) => void` | — | 바꾼 값 되돌리기. 끝나면 그 항목에 `undone: true`(와 `note`)를 준다 |

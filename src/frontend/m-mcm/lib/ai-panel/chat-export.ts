@@ -80,8 +80,8 @@ function objectParticle(word: string): string {
 
 /** AI 가 사용자 확인을 받고 누른 단추 — 대화에 남겨 내려받기에도 들어간다. */
 /** 누른 단추 한 줄. skipped 는 묻지 않고 누른 까닭(자동 처리·이 대화에서 확인한 같은 작업). */
-export const pressedLine = (label: string, at: Date, skipped?: "auto" | "again") =>
-  `AI가 [${label}]${objectParticle(label)} 눌렀습니다 — ${skipped === "auto" ? "자동 처리" : skipped === "again" ? "확인한 같은 작업" : "사용자 확인"} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+export const pressedLine = (label: string, at: Date, skipped?: "auto" | "again" | "picked") =>
+  `AI가 [${label}]${objectParticle(label)} 눌렀습니다 — ${skipped === "auto" ? "자동 처리" : skipped === "again" ? "확인한 같은 작업" : skipped === "picked" ? "작은 화면에서 고름" : "사용자 확인"} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 
 export const chatFileName = (now: Date) => `AI대화_${day(now).replace(/-/g, "")}_${pad(now.getHours())}${pad(now.getMinutes())}.html`;
 

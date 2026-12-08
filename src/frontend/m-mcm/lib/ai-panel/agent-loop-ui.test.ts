@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { historyMessages, runTurn, type TurnDeps } from "./agent-loop";
 import { parseA2uiSurface } from "@dk-oasis/shared/chat-panel";
-import { uiActionLine, uiActionQuestion } from "./ui-action";
+import { uiActionLine, uiActionQuestion, uiActionValues } from "./ui-action";
 import { QUESTION_MAX, type AiMessage, type AiStepReply, type AiToolCall, type TurnRecord } from "./types";
 
 const text = (t: string): AiStepReply => ({ text: t, toolCalls: [], finish: "stop", thinking: false, remainingToday: 1 });
@@ -155,5 +155,19 @@ describe("ui-action", () => {
     const q = uiActionQuestion({ ...a, context: { body: "가".repeat(5000) } });
     expect(q.length).toBeLessThanOrEqual(QUESTION_MAX);
     expect(q.endsWith("…(잘림)")).toBe(true);
+  });
+});
+
+describe("uiActionValues", () => {
+  it("picked_values: 고른 값과 보인 이름을 모두 싣고 빈 값·참거짓은 뺀다", () => {
+    const surface = {
+      surfaceId: "why",
+      dataModel: {},
+      components: {
+        root: { id: "root", component: "PickList" as const, options: [{ value: "vendor", title: "업체 요청" }], action: { event: { name: "why" } } },
+      },
+    };
+    const values = uiActionValues({ surfaceId: "why", name: "why", userMessage: "이 사유로", context: { value: "vendor", note: "", notify: true, ids: ["A1", 7] } }, surface);
+    expect(values).toEqual(["vendor", "업체 요청", "A1", "7"]);
   });
 });
