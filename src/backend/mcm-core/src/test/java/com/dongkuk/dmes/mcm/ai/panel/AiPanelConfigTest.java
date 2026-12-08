@@ -126,7 +126,7 @@ class AiPanelConfigTest {
         assertThat(new ObjectMapper().writeValueAsString(AiPanelPrompt.TOOLS.get(2).inputSchema()))
                 .startsWith("{\"type\":\"object\",\"properties\":{\"ui\":{\"type\":\"array\"").endsWith("\"required\":[\"ui\"]}");
         assertThat(AiPanelPrompt.TOOLS).extracting(t -> t.name()).containsExactly("menu_cli", "run_code", "show_ui");
-        assertThat(AiPanelPrompt.SYSTEM).contains("[show_ui]", "dmes-chat/v1", "단추로 저장하지 않는다", "다른 도구와 같은 답에서 부르지 않는다", "고친 이야기는 답에 쓰지 않는다");
+        assertThat(AiPanelPrompt.SYSTEM).contains("[show_ui]", "dmes-chat/v1", "단추로 저장하지 않는다", "다른 도구와 같은 답에서 부르지 않는다", "고친 이야기는 답에 쓰지 않는다", "PickList", "FormCard", "ResultTable");
     }
 
     @Test

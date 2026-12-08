@@ -224,3 +224,128 @@ describe("A2uiSurfaceView", () => {
     expect(document.querySelector("th:last-child")?.getAttribute("style")).toContain("right");
   });
 });
+
+describe("큰 부품·자동 고침", () => {
+  let r: Rendered | null = null;
+  afterEach(() => {
+    r?.unmount();
+    r = null;
+  });
+  const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  const btn = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text) as HTMLButtonElement;
+
+  const pick = one([
+    { id: "root", component: "Column", children: ["t", "p"] },
+    { id: "t", component: "Text", text: "누구를 퇴직 처리할까요?" },
+    {
+      id: "p",
+      component: "PickList",
+      options: [
+        { value: "41000205", title: "정시우 (41000205)", sub: "영업1팀 · 2021 입사" },
+        { value: "41000207", title: "조예준 (41000207)", sub: "영업1팀 · 2023 입사" },
+      ],
+      actionLabel: "선택 후 알려 주세요",
+      action: { event: { name: "pick_user" } },
+    },
+  ]);
+
+  it("PickList — 세로 카드, 고르지 않으면 안 보냄, 고르면 value 를 담아 보냄. 애매한 단추 글은 「적용」", () => {
+    const onAction = vi.fn();
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: surfaceOf(pick), onAction, answerText: "누구를 퇴직 처리할까요?" }));
+    // 답 글과 같은 첫 글은 숨긴다.
+    expect(document.querySelector('[data-testid="chat-ui"]')?.textContent).not.toContain("누구를 퇴직");
+    expect(document.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(document.body.textContent).toContain("영업1팀 · 2023 입사");
+    click(btn("적용"));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe("하나를 고르세요");
+    click(document.querySelectorAll('[role="radio"]')[1]);
+    expect(document.querySelectorAll('[role="radio"]')[1].getAttribute("aria-checked")).toBe("true");
+    click(btn("적용"));
+    expect(onAction).toHaveBeenCalledWith({ surfaceId: "s1", name: "pick_user", context: { value: "41000207" }, userMessage: "적용" });
+  });
+
+  it("FormCard — 처음 값, 필수·숫자 검사, 넣은 값을 key 로 보냄(숫자는 숫자로)", () => {
+    const form = one([
+      {
+        id: "root",
+        component: "FormCard",
+        title: "새 단위",
+        fields: [
+          { key: "code", label: "기호", required: true, placeholder: "예: LB" },
+          { key: "rate", label: "kg 환산 배수", type: "number" },
+          { key: "use", label: "사용", type: "checkbox", value: true },
+        ],
+        actionLabel: "등록 요청",
+        action: { event: { name: "add_unit", context: { screen: "unit" } } },
+      },
+    ]);
+    const s = surfaceOf(form);
+    expect(s.dataModel).toEqual({ __form: { root: { code: "", rate: "", use: true } } });
+    const onAction = vi.fn();
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s, onAction }));
+    expect(document.body.textContent).toContain("기호 *");
+    click(btn("등록 요청"));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe("꼭 넣어야 합니다");
+    const inputs = document.querySelectorAll("input:not([type=checkbox])");
+    const type = (el: Element, v: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    type(inputs[0], "LB");
+    type(inputs[1], "0.4536");
+    click(btn("등록 요청"));
+    expect(onAction).toHaveBeenCalledWith({ surfaceId: "s1", name: "add_unit", context: { screen: "unit", code: "LB", rate: 0.4536, use: true }, userMessage: "등록 요청" });
+  });
+
+  it("FormCard·PickList 검사 — 겹친 key·없는 type·action 없음", () => {
+    expect(errorsOf(one([{ id: "root", component: "FormCard", fields: [{ key: "a", label: "A" }, { key: "a", label: "B", type: "color" }], action: {} }]))).toEqual([
+      "root.fields[1]: key a 가 겹칩니다.",
+      "root.fields[1].type 은 text·longText·number·date·time·checkbox·select 중 하나입니다.",
+      'root(FormCard): action 은 {"event":{"name":"영문 이름"}} 입니다. 고른 값·넣은 값은 화면이 context 에 담는다.',
+    ]);
+    expect(errorsOf(one([{ id: "root", component: "PickList", options: [], action: { event: { name: "x" } } }]))[0]).toContain("하나 이상");
+  });
+
+  it("큰 부품 action 이 빠지면 surfaceId, 글·{name} 도 받는다", () => {
+    const opts = [{ value: "A", title: "가" }];
+    const of = (action: unknown) => surfaceOf(one([{ id: "root", component: "PickList", options: opts, ...(action === undefined ? {} : { action }) }])).components.root.action;
+    expect(of(undefined)).toEqual({ event: { name: "s1" } });
+    expect(of("pick")).toEqual({ event: { name: "pick" } });
+    expect(of({ name: "pick" })).toEqual({ event: { name: "pick", context: undefined } });
+  });
+
+  it("ResultTable — 단위는 머리글, 숫자 열은 오른쪽·쉼표, sum 열 합계, 10행 넘으면 접기", () => {
+    const rows = Array.from({ length: 12 }, (_, i) => ({ eq: `CGL${i + 1}`, qty: 1000 + i }));
+    const s = surfaceOf(one([{ id: "root", component: "ResultTable", title: "설비별 소비", columns: [{ key: "eq", label: "설비" }, { key: "qty", label: "수량", unit: "kg", sum: true }], rows }]));
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s }));
+    expect([...document.querySelectorAll("th")].map((t) => t.textContent)).toEqual(["설비", "수량(kg)"]);
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(10);
+    expect([...document.querySelectorAll("tfoot td")].map((t) => t.textContent)).toEqual(["합계", "12,066"]);
+    expect(document.querySelector("tbody td:last-child")?.getAttribute("style")).toContain("right");
+    click(btn("모두 보기 (12건)"));
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(12);
+  });
+
+  it("label 끝 * 는 지우고 필수 검사를 붙인다. Column 끝 단추는 오른쪽 한 줄", () => {
+    const s = surfaceOf(
+      one(
+        [
+          { id: "root", component: "Column", children: ["f", "b"] },
+          { id: "f", component: "TextField", label: "제목 *", value: { "@path": "/t" } },
+          { id: "b", component: "Button", child: "bt", action: { event: { name: "ok" } } },
+          { id: "bt", component: "Text", text: "입력 후 눌러 주세요" },
+        ],
+        { t: "" },
+      ),
+    );
+    expect(s.components.f.label).toBe("제목");
+    expect(s.components.bt.text).toBe("적용");
+    expect(firstFailedCheck(s.components.f, s.dataModel)).toBe("꼭 넣어야 합니다");
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s, onAction: vi.fn() }));
+    expect(document.querySelector(".cm-a2ui__actions button")?.textContent).toBe("적용");
+    expect(summarizeSurface(s)).toBe("작은 화면 s1(입력 칸 1개, 단추 ok)");
+  });
+});

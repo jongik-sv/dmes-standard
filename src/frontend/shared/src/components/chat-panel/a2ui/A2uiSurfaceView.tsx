@@ -15,10 +15,13 @@ import { Textarea } from "../../form/Textarea";
 import { ChatText } from "../ChatText";
 import {
   absolutePath,
+  componentErrors,
+  compositePath,
   firstFailedCheck,
   getAtPath,
   isA2uiInput,
   resolveAction,
+  resolveCompositeAction,
   resolveText,
   resolveValue,
   setAtPath,
@@ -36,13 +39,17 @@ export interface A2uiSurfaceViewProps {
   busy?: boolean;
   /** 잠긴 화면 아래 한 줄(예: 「보냄: HONG01」). */
   lockedNote?: string;
+  /** 답 글 — 화면 첫 글이 이것과 같으면 다시 보이지 않는다. */
+  answerText?: string;
   onAction?: (action: A2uiAction) => void;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const bindingPath = (v: unknown, scope: string): string | null => (isRecord(v) && typeof v["@path"] === "string" ? absolutePath(v["@path"], scope) : null);
 
-export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, onAction }: A2uiSurfaceViewProps) {
+const norm = (t: string) => t.replace(/[\s*.。]/g, "");
+
+export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction }: A2uiSurfaceViewProps) {
   const [model, setModel] = useState<unknown>(surface.dataModel);
   /** 건드린 입력 칸(경로) — 검사 글은 건드린 뒤에만 보인다. */
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -67,7 +74,25 @@ export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedN
     if (action) onAction(action);
   };
 
-  const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press };
+  /** 큰 부품의 단추 — 그 부품의 칸만 검사한다. */
+  const pressComposite = (c: A2uiComponent, scope: string) => {
+    if (locked || busy || !onAction) return;
+    if (Object.keys(componentErrors(c, model, scope)).length > 0) {
+      setShowAll(true);
+      return;
+    }
+    const action = resolveCompositeAction(surface, c, model, scope);
+    if (action) onAction(action);
+  };
+
+  /** 화면 첫 글(root Column 의 첫 Text) — 제목 모양으로 그리고, 답 글과 같으면 숨긴다. */
+  const root = surface.components.root;
+  const firstId = root?.component === "Column" && Array.isArray(root.children) && typeof root.children[0] === "string" ? root.children[0] : null;
+  const first = firstId ? surface.components[firstId] : undefined;
+  const titleId = first?.component === "Text" && first.variant !== "caption" ? firstId : null;
+  const hiddenId = titleId && answerText && norm(resolveText(first?.text, model)) === norm(answerText) ? titleId : null;
+
+  const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press, pressComposite, titleId, hiddenId };
   return (
     <div className="cm-a2ui" data-locked={locked || undefined} data-testid="chat-ui" aria-label="AI 작성 화면">
       <span className="cm-a2ui__tag">AI 작성</span>
@@ -86,6 +111,9 @@ interface Ctx {
   showAll: boolean;
   set: (path: string, value: unknown) => void;
   press: (button: A2uiComponent, scope: string, label: string) => void;
+  pressComposite: (c: A2uiComponent, scope: string) => void;
+  titleId: string | null;
+  hiddenId: string | null;
 }
 
 function children(c: A2uiComponent, scope: string, ctx: Ctx): ReactNode[] {
@@ -114,12 +142,40 @@ function Node({ id, scope, ctx }: { id: string; scope: string; ctx: Ctx }): Reac
   switch (c.component) {
     case "Text": {
       const t = text(c.text);
-      return c.variant === "caption" ? <div className="cm-a2ui__caption">{t}</div> : <ChatText text={t} />;
+      if (c.variant === "caption") return <div className="cm-a2ui__caption">{t}</div>;
+      return id === ctx.titleId ? (
+        <div className="cm-a2ui__title">
+          <ChatText text={t} />
+        </div>
+      ) : (
+        <ChatText text={t} />
+      );
     }
     case "Row":
       return <div className={`cm-a2ui__row cm-a2ui__row--${typeof c.justify === "string" ? c.justify : "start"}`}>{children(c, scope, ctx)}</div>;
-    case "Column":
-      return <div className="cm-a2ui__col">{children(c, scope, ctx)}</div>;
+    case "Column": {
+      // 끝에 모인 단추는 오른쪽 한 줄로 모은다.
+      const ids = Array.isArray(c.children) ? c.children.filter((x): x is string => typeof x === "string") : null;
+      if (!ids) return <div className="cm-a2ui__col">{children(c, scope, ctx)}</div>;
+      let cut = ids.length;
+      while (cut > 0 && ctx.surface.components[ids[cut - 1]]?.component === "Button") cut -= 1;
+      const body = ids.slice(0, cut).filter((x) => x !== ctx.hiddenId);
+      const buttons = ids.slice(cut);
+      return (
+        <div className="cm-a2ui__col">
+          {body.map((x) => (
+            <Node key={x} id={x} scope={scope} ctx={ctx} />
+          ))}
+          {buttons.length > 0 && (
+            <div className="cm-a2ui__actions">
+              {buttons.map((x) => (
+                <Node key={x} id={x} scope={scope} ctx={ctx} />
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
     case "List":
       return <div className={c.direction === "horizontal" ? "cm-a2ui__row" : "cm-a2ui__col"}>{children(c, scope, ctx)}</div>;
     case "Card":
@@ -150,6 +206,12 @@ function Node({ id, scope, ctx }: { id: string; scope: string; ctx: Ctx }): Reac
       return <ChoiceField c={c} scope={scope} ctx={ctx} error={err()} />;
     case "Table":
       return <TableView c={c} scope={scope} ctx={ctx} />;
+    case "ResultTable":
+      return <ResultTableView c={c} scope={scope} ctx={ctx} />;
+    case "PickList":
+      return <PickListView c={c} scope={scope} ctx={ctx} />;
+    case "FormCard":
+      return <FormCardView c={c} scope={scope} ctx={ctx} />;
     default:
       return null;
   }
@@ -283,6 +345,187 @@ function TableView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx: Ct
           </tfoot>
         )}
       </table>
+    </div>
+  );
+}
+
+const fieldError = (ctx: Ctx, c: A2uiComponent, scope: string, key: string, path: string) =>
+  ctx.showAll || ctx.touched.has(path) ? componentErrors(c, ctx.model, scope)[key] : undefined;
+
+function Actions({ c, ctx, scope, fallback }: { c: A2uiComponent; ctx: Ctx; scope: string; fallback: string }) {
+  const label = typeof c.actionLabel === "string" && c.actionLabel ? c.actionLabel : fallback;
+  return (
+    <div className="cm-a2ui__actions">
+      <Button size="sm" variant="primary" disabled={ctx.locked || ctx.busy} onClick={() => ctx.pressComposite(c, scope)}>
+        {label}
+      </Button>
+    </div>
+  );
+}
+
+/** 후보 고르기 — 세로 카드, 이름과 부가 정보. */
+function PickListView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx: Ctx }) {
+  const path = compositePath(c);
+  const multiple = c.multiple === true;
+  const picked = (getAtPath(ctx.model, path) as string[] | undefined) ?? [];
+  const options = (Array.isArray(c.options) ? c.options : []).filter(isRecord);
+  const toggle = (v: string) => ctx.set(path, multiple ? (picked.includes(v) ? picked.filter((p) => p !== v) : [...picked, v]) : [v]);
+  const label = c.label === undefined ? "" : resolveText(c.label, ctx.model, scope);
+  const error = ctx.showAll || ctx.touched.has(path) ? componentErrors(c, ctx.model, scope)[""] : undefined;
+  return (
+    <div className="cm-a2ui__col">
+      {label && <div className="cm-a2ui__label">{label}</div>}
+      <div className="cm-a2ui__picks" role={multiple ? "group" : "radiogroup"} aria-label={label || "고르기"}>
+        {options.map((o) => {
+          const v = String(o.value);
+          const on = picked.includes(v);
+          return (
+            <button
+              key={v}
+              type="button"
+              role={multiple ? "checkbox" : "radio"}
+              aria-checked={on}
+              className="cm-a2ui__pick"
+              data-on={on || undefined}
+              disabled={ctx.locked}
+              onClick={() => toggle(v)}
+            >
+              <span className="cm-a2ui__pick-mark" aria-hidden />
+              <span className="cm-a2ui__pick-text">
+                <span className="cm-a2ui__pick-title">{resolveText(o.title, ctx.model, scope)}</span>
+                {o.sub !== undefined && <span className="cm-a2ui__pick-sub">{resolveText(o.sub, ctx.model, scope)}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {error && (
+        <div className="cm-a2ui__error" role="alert">
+          {error}
+        </div>
+      )}
+      <Actions c={c} ctx={ctx} scope={scope} fallback="이것으로" />
+    </div>
+  );
+}
+
+/** 빠진 값 받기 — 제목, 칸 목록, 오른쪽 아래 단추. */
+function FormCardView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx: Ctx }) {
+  const fields = (Array.isArray(c.fields) ? c.fields : []).filter(isRecord);
+  const title = c.title === undefined ? "" : resolveText(c.title, ctx.model, scope);
+  return (
+    <div className="cm-a2ui__col">
+      {title && <div className="cm-a2ui__title">{title}</div>}
+      {fields.map((f) => {
+        const key = String(f.key);
+        const path = compositePath(c, key);
+        const value = getAtPath(ctx.model, path);
+        const text = value == null ? "" : String(value);
+        const label = resolveText(f.label, ctx.model, scope);
+        const shown = f.required === true ? `${label} *` : label;
+        const error = fieldError(ctx, c, scope, key, path);
+        const on = (v: unknown) => ctx.set(path, v);
+        const type = typeof f.type === "string" ? f.type : "text";
+        const placeholder = typeof f.placeholder === "string" ? f.placeholder : undefined;
+        if (type === "checkbox")
+          return (
+            <Field key={key} error={error}>
+              <Checkbox label={label} checked={value === true} disabled={ctx.locked} onChange={on} />
+            </Field>
+          );
+        const opts = (Array.isArray(f.options) ? f.options : []).map((o) => (isRecord(o) ? { value: String(o.value), label: String(o.label ?? o.value) } : { value: String(o), label: String(o) }));
+        return (
+          <Field key={key} label={shown} error={error}>
+            {type === "longText" ? (
+              <Textarea aria-label={label} value={text} placeholder={placeholder} disabled={ctx.locked} rows={3} onChange={on} />
+            ) : type === "date" ? (
+              <DatePicker aria-label={label} value={text} disabled={ctx.locked} onChange={on} />
+            ) : type === "select" ? (
+              <div className="cm-a2ui__choices">
+                <Radio aria-label={label} name={`${c.id}-${key}`} value={text} options={opts} disabled={ctx.locked} onChange={on} />
+              </div>
+            ) : (
+              <Input aria-label={label} value={text} placeholder={placeholder} disabled={ctx.locked} type={type === "number" ? "number" : type === "time" ? "time" : "text"} onChange={on} />
+            )}
+          </Field>
+        );
+      })}
+      <Actions c={c} ctx={ctx} scope={scope} fallback="적용" />
+    </div>
+  );
+}
+
+const ROWS_SHOWN = 10;
+const isNum = (v: unknown) => typeof v === "number" || (typeof v === "string" && v.trim() !== "" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()));
+const toNum = (v: unknown) => (typeof v === "number" ? v : Number(String(v).replace(/,/g, "")));
+
+/** 결과 표 — 단위는 머리글에, 숫자는 오른쪽·쉼표, sum 열은 합계 줄, 10행 넘으면 접는다. */
+function ResultTableView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx: Ctx }) {
+  const [all, setAll] = useState(false);
+  const rows = resolveValue(c.rows, ctx.model, scope);
+  const list = Array.isArray(rows) ? rows.filter(isRecord) : [];
+  const columns = (Array.isArray(c.columns) ? c.columns : []).filter(isRecord).map((col) => {
+    const key = String(col.key);
+    const numeric = list.length > 0 && list.every((r) => r[key] == null || r[key] === "" || isNum(r[key]));
+    return {
+      key,
+      label: `${String(col.label)}${typeof col.unit === "string" && col.unit ? `(${col.unit})` : ""}`,
+      align: col.align === "start" || col.align === "center" || col.align === "end" ? col.align : numeric ? "end" : "start",
+      sum: col.sum === true && numeric,
+      decimals: typeof col.decimals === "number" && col.decimals >= 0 && col.decimals <= 6 ? col.decimals : undefined,
+    };
+  });
+  const fmt = (v: unknown, decimals?: number) =>
+    isNum(v) ? toNum(v).toLocaleString("ko-KR", decimals === undefined ? undefined : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : resolveText(v, ctx.model, scope);
+  const align = (a: string) => ({ textAlign: (a === "end" ? "right" : a === "center" ? "center" : "left") as "left" | "right" | "center" });
+  const hasSum = columns.some((col) => col.sum);
+  const shown = all ? list : list.slice(0, ROWS_SHOWN);
+  const title = c.title === undefined ? "" : resolveText(c.title, ctx.model, scope);
+  const note = c.note === undefined ? "" : resolveText(c.note, ctx.model, scope);
+  return (
+    <div className="cm-a2ui__col">
+      {title && <div className="cm-a2ui__title">{title}</div>}
+      <div className="cm-a2ui__table">
+        <table>
+          <thead>
+            <tr>
+              {columns.map((col) => (
+                <th key={col.key} style={align(col.align)}>
+                  {col.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={i}>
+                {columns.map((col) => (
+                  <td key={col.key} style={align(col.align)}>
+                    {fmt(r[col.key], col.decimals)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          {hasSum && (
+            <tfoot>
+              <tr>
+                {columns.map((col, i) => (
+                  <td key={col.key} style={align(col.align)}>
+                    {col.sum ? fmt(list.reduce((n, r) => n + (isNum(r[col.key]) ? toNum(r[col.key]) : 0), 0), col.decimals) : i === 0 ? "합계" : ""}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {list.length > ROWS_SHOWN && (
+        <button type="button" className="cm-a2ui__more" onClick={() => setAll((v) => !v)}>
+          {all ? "접기" : `모두 보기 (${list.length}건)`}
+        </button>
+      )}
+      {note && <div className="cm-a2ui__caption">{note}</div>}
     </div>
   );
 }

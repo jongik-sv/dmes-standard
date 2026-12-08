@@ -195,6 +195,7 @@ function AssistantView({ item, onSuggest, onLink, onUiAction, busy }: AssistantV
           surface={item.ui}
           locked={item.uiLocked || !onUiAction}
           lockedNote={item.uiNote}
+          answerText={item.text}
           busy={busy}
           onAction={onUiAction ? (a) => onUiAction(item.id, a) : undefined}
         />

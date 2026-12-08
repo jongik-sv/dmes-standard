@@ -8,8 +8,11 @@ const VALUE_MAX = 60;
 function optionLabels(surface: A2uiSurface | undefined): Map<string, string> {
   const map = new Map<string, string>();
   for (const c of Object.values(surface?.components ?? {})) {
-    if (c.component !== "ChoicePicker" || !Array.isArray(c.options)) continue;
-    for (const o of c.options as { label?: unknown; value?: unknown }[]) if (typeof o?.value === "string" && typeof o.label === "string") map.set(o.value, o.label);
+    if ((c.component !== "ChoicePicker" && c.component !== "PickList") || !Array.isArray(c.options)) continue;
+    for (const o of c.options as { label?: unknown; title?: unknown; value?: unknown }[]) {
+      const shown = c.component === "PickList" ? o?.title : o?.label;
+      if (typeof o?.value === "string" && typeof shown === "string") map.set(o.value, shown);
+    }
   }
   return map;
 }

@@ -35,7 +35,12 @@ export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; 
 /** 작은 화면 도구. 부르면 이번 질문이 끝난다. */
 export const TOOL_UI = "show_ui";
 /** 작은 화면만 오고 글이 없을 때의 답 — 단추가 있으면 고르기, 없으면(표 등) 보기. */
-const uiAnswer = (s: A2uiSurface) => (Object.values(s.components).some((c) => c.component === "Button") ? "아래 화면에서 골라 주세요." : "아래 화면을 확인해 주세요.");
+const uiAnswer = (s: A2uiSurface) => {
+  const kinds = new Set(Object.values(s.components).map((c) => c.component));
+  if (kinds.has("PickList")) return "아래에서 골라 주세요.";
+  if (kinds.has("FormCard")) return "아래 칸을 채워 주세요.";
+  return kinds.has("Button") ? "아래 화면에서 골라 주세요." : "아래 화면을 확인해 주세요.";
+};
 /** 지난 질문의 작은 화면 인자 — 화면 JSON 은 다시 보내지 않는다. */
 const PAST_UI_INPUT = { ui: "(지난 작은 화면 — 생략)" };
 
