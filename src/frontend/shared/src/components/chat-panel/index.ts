@@ -5,5 +5,5 @@ export { parseChatText } from "./chat-text";
 export type { ChatBlock, ChatInline } from "./chat-text";
 export { A2uiSurfaceView } from "./a2ui/A2uiSurfaceView";
 export type { A2uiSurfaceViewProps } from "./a2ui/A2uiSurfaceView";
-export { A2UI_CATALOG_ID, A2UI_COMPONENTS, parseA2uiSurface, summarizeSurface } from "./a2ui/surface";
+export { A2UI_CATALOG_ID, A2UI_COMPONENTS, normalizeSurface, parseA2uiSurface, summarizeSurface } from "./a2ui/surface";
 export type { A2uiAction, A2uiComponent, A2uiParseResult, A2uiSurface } from "./a2ui/surface";

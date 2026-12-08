@@ -9,14 +9,25 @@
 export const A2UI_VERSION = "1.0";
 export const A2UI_CATALOG_ID = "dmes-chat/v1";
 
-/** 받는 부품. Table 은 DMES 가 더한 읽기 전용 표다. */
-export const A2UI_COMPONENTS = ["Text", "Row", "Column", "Card", "Divider", "List", "Button", "TextField", "DateTimeInput", "ChoicePicker", "CheckBox", "Table"] as const;
+/**
+ * 받는 부품. Table 은 DMES 가 더한 읽기 전용 표다.
+ * PickList·FormCard·ResultTable 은 DMES 큰 부품이다 — 모델은 값만 채우고 배치·단추·검사·합계는 화면이 맡는다(작은 모델이 조립하다 틀리지 않게).
+ */
+export const A2UI_COMPONENTS = ["Text", "Row", "Column", "Card", "Divider", "List", "Button", "TextField", "DateTimeInput", "ChoicePicker", "CheckBox", "Table", "PickList", "FormCard", "ResultTable"] as const;
+/** 큰 부품 — 자기 상태와 단추를 갖는다. */
+export const A2UI_COMPOSITES = new Set<string>(["PickList", "FormCard"]);
+export const FORM_FIELD_TYPES = ["text", "longText", "number", "date", "time", "checkbox", "select"] as const;
 export type A2uiComponentName = (typeof A2UI_COMPONENTS)[number];
 
 /** 검사 함수(@checks)와 글 함수. */
 export const A2UI_FUNCTIONS = ["required", "numeric", "length", "formatNumber"] as const;
 
-const LIMITS = { components: 80, jsonChars: 24_000, tableRows: 100, tableColumns: 12, options: 50, text: 2_000, errors: 8, depth: 12 };
+const LIMITS = { components: 80, jsonChars: 24_000, tableRows: 100, tableColumns: 12, options: 50, text: 2_000, errors: 8, depth: 12, pickOptions: 30, formFields: 20 };
+/** 할 일이 아닌 단추 글 — 「적용」 으로 바꾼다. */
+const VAGUE_LABEL = /알려\s*주|선택\s*후|눌러\s*주|골라\s*주/;
+/** 큰 부품의 상태는 데이터 모델의 이 아래에 둔다. */
+export const compositePath = (c: { id: string; component: string }, key?: string) =>
+  `/__${c.component === "PickList" ? "pick" : "form"}/${c.id}${key === undefined ? "" : `/${key}`}`;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const INPUTS = new Set<string>(["TextField", "DateTimeInput", "ChoicePicker", "CheckBox"]);
 /** 값 연결을 글로 쓴 흔적 — 「$/x」 「${x}」 「{{x}}」. 사용자에게 그대로 보이므로 막는다. */
@@ -310,7 +321,7 @@ export function parseA2uiSurface(input: unknown): A2uiParseResult {
 
   const surface: A2uiSurface = { surfaceId, components, dataModel };
   if (errors.length === 0) checkTree(surface, err);
-  return errors.length > 0 ? { ok: false, errors: errors.slice(0, LIMITS.errors) } : { ok: true, surface };
+  return errors.length > 0 ? { ok: false, errors: errors.slice(0, LIMITS.errors) } : { ok: true, surface: normalizeSurface(surface) };
 }
 
 /** root 에서 내려가며 부품마다 검사한다. 목록 틀 안은 첫 행 기준으로 경로를 본다. */
@@ -433,6 +444,49 @@ function checkComponent(s: A2uiSurface, c: A2uiComponent, scope: string, err: (m
     case "Table":
       checkTable(s, c, scope, err);
       break;
+    case "ResultTable":
+      checkTable(s, c, scope, err);
+      if (Array.isArray(c.columns))
+        c.columns.forEach((col, i) => {
+          if (isRecord(col) && col.unit !== undefined && typeof col.unit !== "string") err(`${at}.columns[${i}].unit 은 글자입니다(예: "kg").`);
+        });
+      break;
+    case "PickList": {
+      const opts = c.options;
+      if (!Array.isArray(opts) || opts.length === 0) err(`${at}(PickList): options 에 [{"value":"키","title":"보일 이름","sub":"부가 정보"}] 를 하나 이상 넣습니다.`);
+      else if (opts.length > LIMITS.pickOptions) err(`${at}(PickList): options 는 ${LIMITS.pickOptions}개까지입니다.`);
+      else {
+        const seen = new Set<string>();
+        opts.forEach((o, i) => {
+          if (!isRecord(o) || typeof o.value !== "string" || typeof o.title !== "string") return err(`${at}.options[${i}]: 글자 value 와 title 이 필요합니다.`);
+          if (seen.has(o.value)) err(`${at}.options[${i}]: value ${JSON.stringify(o.value)} 가 겹칩니다.`);
+          seen.add(o.value);
+          checkShown(s, o.title, scope, `${at}.options[${i}].title`, err);
+          if (o.sub !== undefined) checkShown(s, o.sub, scope, `${at}.options[${i}].sub`, err);
+        });
+      }
+      checkCompositeAction(s, c, scope, err);
+      break;
+    }
+    case "FormCard": {
+      const fields = c.fields;
+      if (!Array.isArray(fields) || fields.length === 0) err(`${at}(FormCard): fields 에 [{"key":"영문 키","label":"이름","type":"text","required":true}] 를 하나 이상 넣습니다.`);
+      else if (fields.length > LIMITS.formFields) err(`${at}(FormCard): fields 는 ${LIMITS.formFields}개까지입니다.`);
+      else {
+        const seen = new Set<string>();
+        fields.forEach((f, i) => {
+          if (!isRecord(f) || typeof f.key !== "string" || !/^[A-Za-z0-9_]{1,40}$/.test(f.key) || typeof f.label !== "string") return err(`${at}.fields[${i}]: 영문 key 와 label 이 필요합니다.`);
+          if (seen.has(f.key)) err(`${at}.fields[${i}]: key ${f.key} 가 겹칩니다.`);
+          seen.add(f.key);
+          checkShown(s, f.label, scope, `${at}.fields[${i}].label`, err);
+          const type = f.type ?? "text";
+          if (!(FORM_FIELD_TYPES as readonly unknown[]).includes(type)) err(`${at}.fields[${i}].type 은 ${FORM_FIELD_TYPES.join("·")} 중 하나입니다.`);
+          if (type === "select" && (!Array.isArray(f.options) || f.options.length === 0)) err(`${at}.fields[${i}]: select 는 options 가 필요합니다.`);
+        });
+      }
+      checkCompositeAction(s, c, scope, err);
+      break;
+    }
   }
   if (c["@checks"] !== undefined) {
     if (!Array.isArray(c["@checks"])) err(`${at}: @checks 는 배열입니다.`);
@@ -443,6 +497,22 @@ function checkComponent(s: A2uiSurface, c: A2uiComponent, scope: string, err: (m
         else if (isCall(cond)) checkCall(cond, `${at}.@checks`, err);
       }
   }
+}
+
+/** 큰 부품의 action 은 빠지거나(→ surfaceId) 이름 글·{name} 으로 와도 받는다 — 작은 모델이 자주 빠뜨린다. */
+function compositeAction(s: { surfaceId: string }, a: unknown): unknown {
+  if (a === undefined) return { event: { name: s.surfaceId } };
+  if (typeof a === "string") return { event: { name: a } };
+  if (isRecord(a) && !isRecord(a.event) && typeof a.name === "string") return { event: { name: a.name, context: a.context } };
+  return a;
+}
+
+function checkCompositeAction(s: A2uiSurface, c: A2uiComponent, scope: string, err: (m: string) => void): void {
+  const a = compositeAction(s, c.action);
+  if (!isRecord(a) || !isRecord(a.event) || typeof a.event.name !== "string" || !/^[A-Za-z0-9_.-]{1,64}$/.test(a.event.name))
+    return err(`${c.id}(${c.component}): action 은 {"event":{"name":"영문 이름"}} 입니다. 고른 값·넣은 값은 화면이 context 에 담는다.`);
+  for (const [k, v] of Object.entries(isRecord(a.event.context) ? a.event.context : {})) checkContextValue(s, v, scope, `${c.id}.context.${k}`, err);
+  if (c.actionLabel !== undefined && typeof c.actionLabel !== "string") err(`${c.id}: actionLabel 은 단추 글(글자)입니다.`);
 }
 
 function checkTable(s: A2uiSurface, c: A2uiComponent, scope: string, err: (m: string) => void): void {
@@ -505,7 +575,10 @@ export function summarizeSurface(s: A2uiSurface): string {
       const a = isRecord(c.action) && isRecord(c.action.event) ? c.action.event.name : "?";
       return String(a);
     });
-  const parts = [`입력 칸 ${all.filter((c) => INPUTS.has(c.component)).length}개`, count("Table") ? `표 ${count("Table")}개` : "", buttons.length ? `단추 ${buttons.join("·")}` : ""].filter(Boolean);
+  const inputs = all.reduce((n, c) => n + (INPUTS.has(c.component) || c.component === "PickList" ? 1 : c.component === "FormCard" && Array.isArray(c.fields) ? c.fields.length : 0), 0);
+  for (const c of all) if (A2UI_COMPOSITES.has(c.component) && isRecord(c.action) && isRecord(c.action.event)) buttons.push(String(c.action.event.name));
+  const tables = count("Table") + count("ResultTable");
+  const parts = [`입력 칸 ${inputs}개`, tables ? `표 ${tables}개` : "", buttons.length ? `단추 ${buttons.join("·")}` : ""].filter(Boolean);
   return `작은 화면 ${s.surfaceId}(${parts.join(", ")})`;
 }
 
@@ -533,3 +606,81 @@ export function visitSurface(s: A2uiSurface, model: unknown, fn: (c: A2uiCompone
 
 /** 입력 부품인가. */
 export const isA2uiInput = (c: A2uiComponent) => INPUTS.has(c.component);
+
+/**
+ * 받은 화면의 뻔한 실수를 그 자리에서 고친다(다시 묻지 않는다).
+ * - 할 일이 아닌 단추 글(「선택 후 알려 주세요」)은 「적용」.
+ * - label 끝의 「*」 는 지우고 필수 검사를 붙인다.
+ * - 큰 부품의 처음 값을 데이터 모델에 둔다.
+ */
+export function normalizeSurface(s: A2uiSurface): A2uiSurface {
+  const out: Record<string, A2uiComponent> = { ...s.components };
+  let model: Record<string, A2uiJson> = s.dataModel;
+  for (const id of Object.keys(out)) {
+    let c = out[id];
+    if (c.component === "Button" && typeof c.child === "string") {
+      const t = out[c.child];
+      if (t?.component === "Text" && typeof t.text === "string" && VAGUE_LABEL.test(t.text)) out[c.child] = { ...t, text: "적용" };
+    }
+    if (A2UI_COMPOSITES.has(c.component)) {
+      const action = compositeAction(s, c.action);
+      if (action !== c.action) c = { ...c, action: action as A2uiJson };
+      if (typeof c.actionLabel === "string" && VAGUE_LABEL.test(c.actionLabel)) c = { ...c, actionLabel: "적용" };
+    }
+    if (INPUTS.has(c.component) && typeof c.label === "string" && /\s*\*$/.test(c.label)) {
+      const has = Array.isArray(c["@checks"]) && c["@checks"].some((k) => isRecord(k) && isRecord(k.condition) && k.condition["@call"] === "required");
+      c = { ...c, label: c.label.replace(/\s*\*$/, "") };
+      if (!has && isBinding(c.value)) c["@checks"] = [...(Array.isArray(c["@checks"]) ? c["@checks"] : []), { condition: { "@call": "required", args: { value: c.value } }, message: "꼭 넣어야 합니다" }];
+    }
+    if (c.component === "FormCard" && Array.isArray(c.fields)) {
+      for (const f of c.fields as Record<string, unknown>[]) {
+        const init = f.value !== undefined ? f.value : f.type === "checkbox" ? false : "";
+        model = setAtPath(model, compositePath(c, String(f.key)), init) as Record<string, A2uiJson>;
+      }
+    }
+    if (c.component === "PickList") {
+      const v = c.value;
+      model = setAtPath(model, compositePath(c), Array.isArray(v) ? v.filter((x) => typeof x === "string") : typeof v === "string" ? [v] : []) as Record<string, A2uiJson>;
+    }
+    out[id] = c;
+  }
+  return { ...s, components: out, dataModel: model };
+}
+
+/** 큰 부품과 입력 칸의 지금 오류 — 칸 key("" 은 부품 전체) → 글. 없으면 빈 객체. */
+export function componentErrors(c: A2uiComponent, model: unknown, scope = ""): Record<string, string> {
+  if (c.component === "PickList") {
+    const picked = getAtPath(model, compositePath(c));
+    return Array.isArray(picked) && picked.length > 0 ? {} : { "": "하나를 고르세요" };
+  }
+  if (c.component === "FormCard") {
+    const out: Record<string, string> = {};
+    for (const f of (Array.isArray(c.fields) ? c.fields : []) as Record<string, unknown>[]) {
+      const v = getAtPath(model, compositePath(c, String(f.key)));
+      if (f.required === true && (isEmpty(v) || v === false)) out[String(f.key)] = "꼭 넣어야 합니다";
+      else if (f.type === "number" && !isEmpty(v) && !Number.isFinite(Number(v))) out[String(f.key)] = "숫자만 넣습니다";
+    }
+    return out;
+  }
+  if (INPUTS.has(c.component)) {
+    const m = firstFailedCheck(c, model, scope);
+    return m ? { "": m } : {};
+  }
+  return {};
+}
+
+/** 큰 부품의 단추 — 고른 값·넣은 값을 context 에 담는다. */
+export function resolveCompositeAction(s: A2uiSurface, c: A2uiComponent, model: unknown, scope = ""): A2uiAction | null {
+  const base = resolveAction(s, c, model, scope, typeof c.actionLabel === "string" && c.actionLabel ? c.actionLabel : c.component === "PickList" ? "이것으로" : "적용");
+  if (!base) return null;
+  if (c.component === "PickList") {
+    const picked = (getAtPath(model, compositePath(c)) as A2uiJson[] | undefined) ?? [];
+    return { ...base, context: { ...base.context, value: c.multiple === true ? picked : (picked[0] ?? null) } };
+  }
+  const values: Record<string, A2uiJson> = {};
+  for (const f of (Array.isArray(c.fields) ? c.fields : []) as Record<string, unknown>[]) {
+    const v = getAtPath(model, compositePath(c, String(f.key))) as A2uiJson | undefined;
+    values[String(f.key)] = f.type === "number" && typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : (v ?? null);
+  }
+  return { ...base, context: { ...base.context, ...values } };
+}

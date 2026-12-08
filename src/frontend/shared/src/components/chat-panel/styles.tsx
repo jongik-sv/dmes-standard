@@ -64,6 +64,23 @@ const CHAT_PANEL_CSS = `
 .cm-a2ui__error { font-size: var(--font-size-sm); color: var(--color-danger); }
 .cm-a2ui__choices { display: flex; flex-direction: column; gap: 4px; }
 .cm-a2ui__note { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.cm-a2ui__title { font-weight: 600; }
+.cm-a2ui__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+.cm-a2ui .cm-a2ui__choices .form-radio-group { height: auto; align-items: flex-start; padding: 0; }
+.cm-a2ui__choices .mantine-Group-root { flex-direction: column; align-items: flex-start; gap: 8px; }
+.cm-a2ui__picks { display: flex; flex-direction: column; gap: 4px; }
+.cm-a2ui__pick { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 10px; border: 1px solid var(--color-border-light); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.cm-a2ui__pick:hover:not(:disabled) { border-color: var(--color-ai, #8b5cf6); }
+.cm-a2ui__pick[data-on] { border-color: var(--color-ai, #8b5cf6); background: color-mix(in srgb, var(--color-ai, #8b5cf6) 10%, var(--color-bg)); }
+.cm-a2ui__pick:disabled { cursor: default; }
+.cm-a2ui__pick:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.cm-a2ui__pick-mark { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 3px; border: 1.5px solid var(--color-border); border-radius: 50%; box-sizing: border-box; }
+.cm-a2ui__pick[role="checkbox"] .cm-a2ui__pick-mark { border-radius: 3px; }
+.cm-a2ui__pick[data-on] .cm-a2ui__pick-mark { border: 4px solid var(--color-ai, #8b5cf6); }
+.cm-a2ui__pick-text { display: flex; flex-direction: column; min-width: 0; }
+.cm-a2ui__pick-title { font-weight: 500; overflow-wrap: anywhere; }
+.cm-a2ui__pick-sub { font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.cm-a2ui__more { align-self: flex-start; padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
 .cm-a2ui__table { overflow-x: auto; }
 .cm-a2ui__table table { border-collapse: collapse; width: 100%; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .cm-a2ui__table th, .cm-a2ui__table td { padding: 3px 8px; border: 1px solid var(--color-border-light); white-space: nowrap; }
