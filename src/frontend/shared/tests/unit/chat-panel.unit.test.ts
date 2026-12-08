@@ -457,3 +457,73 @@ describe("parseChatText", () => {
     expect(parseChatText("-\n*\n|---|\n#").length).toBeGreaterThan(0);
   });
 });
+
+describe("만족도(설계 2026-12-08-ai-feedback)", () => {
+  const answer = (feedback?: NonNullable<ChatPanelProps["items"][number]["feedback"]>) => ({ id: "a1", kind: "assistant" as const, text: "조회했습니다", ...(feedback ? { feedback } : {}) });
+  const scoreBtn = (n: number) => tid("chat-feedback")?.querySelectorAll<HTMLButtonElement>(".cm-chat__score")[n - 1] ?? null;
+  const commentInput = () => tid("chat-feedback")?.querySelector("input") as HTMLInputElement | null;
+  function typeComment(text: string) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(commentInput(), text);
+      commentInput()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("onFeedback 이나 item.feedback 이 없으면 그리지 않는다", () => {
+    show(props({ items: [answer({})] }));
+    expect(tid("chat-feedback-open")).toBeNull();
+    r?.unmount();
+    r = null;
+    show(props({ items: [answer()], onFeedback: vi.fn() }));
+    expect(tid("chat-feedback-open")).toBeNull();
+  });
+
+  it("「의견」 을 누르면 1~5 줄이 펼쳐지고, 4~5 점은 바로 보낸다", () => {
+    const p = props({ items: [answer({})], onFeedback: vi.fn() });
+    show(p);
+    expect(tid("chat-feedback")).toBeNull();
+    click(tid("chat-feedback-open"));
+    expect(tid("chat-feedback")?.textContent).toContain("이 답 어땠나요?");
+    click(scoreBtn(5));
+    expect(p.onFeedback).toHaveBeenCalledWith("a1", { score: 5 });
+    expect(commentInput()).toBeNull();
+  });
+
+  it("asked 면 처음부터 펼쳐져 있고, 1~3 점은 아쉬운 점을 받아(비워도 됨) [보내기] 로 보낸다", () => {
+    const p = props({ items: [answer({ asked: true })], onFeedback: vi.fn() });
+    show(p);
+    click(scoreBtn(2));
+    expect(p.onFeedback).not.toHaveBeenCalled();
+    expect(commentInput()?.maxLength).toBe(500);
+    click(tid("chat-feedback-send"));
+    expect(p.onFeedback).toHaveBeenLastCalledWith("a1", { score: 2, comment: "" });
+    typeComment("엉뚱한 화면");
+    click(tid("chat-feedback-send"));
+    expect(p.onFeedback).toHaveBeenLastCalledWith("a1", { score: 2, comment: "엉뚱한 화면" });
+  });
+
+  it("닫으면 null 로 알리고 「의견」 으로 접힌다", () => {
+    const p = props({ items: [answer({ asked: true })], onFeedback: vi.fn() });
+    show(p);
+    click(tid("chat-feedback")!.querySelector(".cm-chat__feedback-close"));
+    expect(p.onFeedback).toHaveBeenCalledWith("a1", null);
+    expect(tid("chat-feedback")).toBeNull();
+    expect(tid("chat-feedback-open")).not.toBeNull();
+  });
+
+  it("보내는 중엔 막고, 보낸 뒤엔 「의견 보냄 · 고맙습니다」(1~3 점은 대화 저장 안내), 실패면 다시 고를 수 있다", () => {
+    const onFeedback = vi.fn();
+    show(props({ items: [answer({ asked: true, status: "sending" })], onFeedback }));
+    expect(scoreBtn(1)?.disabled).toBe(true);
+    show(props({ items: [answer({ asked: true, status: "failed", error: "서버 오류" })], onFeedback }));
+    expect(tid("chat-feedback")?.textContent).toContain("서버 오류");
+    expect(scoreBtn(4)?.disabled).toBe(false);
+    click(scoreBtn(4));
+    expect(onFeedback).toHaveBeenCalledWith("a1", { score: 4 });
+    show(props({ items: [answer({ status: "sent", conversationSaved: true })], onFeedback }));
+    expect(tid("chat-feedback-sent")?.textContent).toBe("의견 보냄 · 고맙습니다. 대화를 저장했습니다.");
+    expect(tid("chat-feedback-open")).toBeNull();
+    show(props({ items: [answer({ status: "sent" })], onFeedback }));
+    expect(tid("chat-feedback-sent")?.textContent).toBe("의견 보냄 · 고맙습니다.");
+  });
+});

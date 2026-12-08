@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { IconX } from "@tabler/icons-react";
 import { Button } from "../form/Button";
+import { Input } from "../form/Input";
 import { Textarea } from "../form/Textarea";
 import { VoiceInputButton, type VoiceInputButtonHandle } from "../voice-input";
 import { ChatText } from "./ChatText";
@@ -20,6 +21,10 @@ const KEY_STEP = 16;
 /** 답 아래 추천 질문 수. */
 const SUGGESTIONS_MAX = 3;
 const THINKING_TIP = "답하기 전에 더 생각합니다. 답이 늦어집니다";
+/** 만족도 점수(5 가 가장 좋음). 이 값 이하면 아쉬운 점을 묻는다. */
+const FEEDBACK_SCORES = [1, 2, 3, 4, 5] as const;
+const FEEDBACK_ASK_COMMENT_MAX_SCORE = 3;
+const FEEDBACK_COMMENT_MAX = 500;
 const AUTO_RUN_TIP = "켜면 저장·삭제·실행도 확인 카드 없이 바로 처리합니다. 권한·제한은 그대로입니다";
 
 /** 음성 글을 듣기 전 글 뒤에 붙인다. 앞 글이 빈칸으로 끝나지 않으면 한 칸 띄운다. */
@@ -56,6 +61,27 @@ export interface ChatPanelImage {
 export interface ChatPanelLink {
   id: string;
   label: string;
+}
+
+/**
+ * 답 하나의 만족도 상태(assistant). 있으면 답 아래 흐린 「의견」 단추가 생기고, 누르면 1~5 점 줄이 펼쳐진다.
+ * 상태는 호출부가 갖는다 — 점수를 고르면 `onFeedback` 을 부르고, 호출부가 보내는 동안·보낸 뒤 status 를 바꾼다.
+ */
+export interface ChatPanelFeedback {
+  /** 처음부터 「이 답 어땠나요?」 줄을 펼쳐 둔다(가끔 묻기). 사용자가 닫으면 접힌다. */
+  asked?: boolean;
+  /** sending=보내는 중, sent=보냄(다시 고를 수 없음), failed=보내지 못함(다시 고를 수 있다). 없으면 아직 안 보냄. */
+  status?: "sending" | "sent" | "failed";
+  /** sent 일 때 대화를 함께 남겼는가 — 「대화를 저장했습니다」 를 붙인다. */
+  conversationSaved?: boolean;
+  /** failed 일 때 한 줄. */
+  error?: string;
+}
+
+/** 사용자가 고른 만족도. comment 는 1~3 점일 때만(비어 있을 수 있다). */
+export interface ChatPanelRating {
+  score: number;
+  comment?: string;
 }
 
 /** 질문에 붙일 그림 — 목록은 호출부가 갖는다. 보낸 뒤 비우는 것도 호출부가 한다. */
@@ -96,6 +122,8 @@ export interface ChatPanelItem {
   uiLocked?: boolean;
   /** 잠긴 작은 화면 아래 한 줄(예: 보냄: HONG01). */
   uiNote?: string;
+  /** 답의 만족도(assistant). `onFeedback` 이 있고 이 값이 있을 때만 「의견」 을 그린다. */
+  feedback?: ChatPanelFeedback;
 }
 
 export interface ChatPanelConfirm {
@@ -143,6 +171,8 @@ export interface ChatPanelProps {
   onLink?: (itemId: string, linkId: string) => void;
   /** 작은 화면의 단추를 눌렀을 때 — 호출부가 값을 다음 질문으로 보낸다. 없으면 작은 화면은 잠긴 채 보인다. */
   onUiAction?: (itemId: string, action: A2uiAction) => void;
+  /** 답의 만족도를 골랐을 때(rating) 또는 펼친 줄을 닫았을 때(null). 없으면 만족도를 그리지 않는다. */
+  onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   /** 대화 내려받기. 없으면 단추를 그리지 않는다. */
   onDownload?: () => void;
   /** 입력 칸 옆 음성 입력 단추(브라우저 음성 인식이 있을 때만 보인다). 들은 글은 입력 칸에 넣고 보내지 않는다. */
@@ -178,15 +208,98 @@ function Thumbs({ images, onRemove, disabled }: { images: readonly ChatPanelImag
   );
 }
 
+/** 답 아래 만족도 — 접힘(「의견」) → 1~5 점 → (1~3 점) 아쉬운 점 한 줄 → 보냄. */
+function FeedbackRow({ itemId, feedback, onFeedback }: { itemId: string; feedback: ChatPanelFeedback; onFeedback: (itemId: string, rating: ChatPanelRating | null) => void }) {
+  const [open, setOpen] = useState(feedback.asked === true);
+  const [score, setScore] = useState<number | null>(null);
+  const [comment, setComment] = useState("");
+  const status = feedback.status;
+  if (status === "sent") {
+    return (
+      <div className="cm-chat__feedback" data-testid="chat-feedback-sent">
+        <span className="cm-chat__muted">{feedback.conversationSaved ? "의견 보냄 · 고맙습니다. 대화를 저장했습니다." : "의견 보냄 · 고맙습니다."}</span>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div className="cm-chat__feedback">
+        <button type="button" className="cm-chat__feedback-open" onClick={() => setOpen(true)} data-testid="chat-feedback-open">
+          의견
+        </button>
+      </div>
+    );
+  }
+  const sending = status === "sending";
+  const pick = (s: number) => {
+    setScore(s);
+    if (s > FEEDBACK_ASK_COMMENT_MAX_SCORE) onFeedback(itemId, { score: s });
+  };
+  const close = () => {
+    setOpen(false);
+    setScore(null);
+    setComment("");
+    onFeedback(itemId, null);
+  };
+  const askComment = score != null && score <= FEEDBACK_ASK_COMMENT_MAX_SCORE;
+  const send = () => {
+    if (score != null) onFeedback(itemId, { score, comment });
+  };
+  return (
+    <div className="cm-chat__feedback cm-chat__feedback--open" role="group" aria-label="이 답 어땠나요?" data-testid="chat-feedback">
+      <div className="cm-chat__row">
+        <span className="cm-chat__muted">이 답 어땠나요?</span>
+        {FEEDBACK_SCORES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className="cm-chat__score"
+            aria-pressed={score === s}
+            aria-label={`${s}점${s === 5 ? "(가장 좋음)" : s === 1 ? "(가장 나쁨)" : ""}`}
+            disabled={sending}
+            onClick={() => pick(s)}
+          >
+            {s}
+          </button>
+        ))}
+        <button type="button" className="cm-chat__feedback-close" aria-label="닫기" disabled={sending} onClick={close}>
+          <IconX size={12} />
+        </button>
+      </div>
+      {askComment && (
+        <div className="cm-chat__row cm-chat__feedback-comment">
+          <Input
+            value={comment}
+            onChange={setComment}
+            placeholder="무엇이 아쉬웠나요? (선택)"
+            aria-label="무엇이 아쉬웠나요?"
+            maxLength={FEEDBACK_COMMENT_MAX}
+            disabled={sending}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
+            }}
+          />
+          <Button size="mini" variant="primary" disabled={sending} onClick={send} data-testid="chat-feedback-send">
+            보내기
+          </Button>
+        </div>
+      )}
+      {sending && <span className="cm-chat__muted">보내는 중</span>}
+      {status === "failed" && <span className="cm-chat__muted" role="alert">{feedback.error || "보내지 못했습니다. 다시 골라 주세요."}</span>}
+    </div>
+  );
+}
+
 interface AssistantViewProps {
   item: ChatPanelItem;
   onSuggest?: (text: string) => void;
   onLink?: (itemId: string, linkId: string) => void;
   onUiAction?: (itemId: string, action: A2uiAction) => void;
+  onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   busy?: boolean;
 }
 
-function AssistantView({ item, onSuggest, onLink, onUiAction, busy }: AssistantViewProps) {
+function AssistantView({ item, onSuggest, onLink, onUiAction, onFeedback, busy }: AssistantViewProps) {
   const links = onLink ? (item.links ?? []) : [];
   const suggestions = onSuggest ? (item.suggestions ?? []).slice(0, SUGGESTIONS_MAX) : [];
   return (
@@ -221,6 +334,7 @@ function AssistantView({ item, onSuggest, onLink, onUiAction, busy }: AssistantV
           ))}
         </div>
       )}
+      {onFeedback && item.feedback && <FeedbackRow itemId={item.id} feedback={item.feedback} onFeedback={onFeedback} />}
     </div>
   );
 }
@@ -267,10 +381,11 @@ interface ItemViewProps {
   onSuggest?: (text: string) => void;
   onLink?: (itemId: string, linkId: string) => void;
   onUiAction?: (itemId: string, action: A2uiAction) => void;
+  onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   busy?: boolean;
 }
 
-const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink, onUiAction, busy }: ItemViewProps) {
+const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink, onUiAction, onFeedback, busy }: ItemViewProps) {
   switch (item.kind) {
     case "user":
       return (
@@ -280,7 +395,7 @@ const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLi
         </div>
       );
     case "assistant":
-      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} onUiAction={onUiAction} busy={busy} />;
+      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} onUiAction={onUiAction} onFeedback={onFeedback} busy={busy} />;
     case "status":
       return <div className="cm-chat__status">{item.text}</div>;
     case "error":
@@ -334,6 +449,7 @@ export function ChatPanel({
   onSuggest,
   onLink,
   onUiAction,
+  onFeedback,
   voiceInput = true,
   maxLength = 2000,
 }: ChatPanelProps) {
@@ -505,6 +621,7 @@ export function ChatPanel({
             onSuggest={item.id === suggestId ? suggest : undefined}
             onLink={onLink}
             onUiAction={item.ui ? onUiAction : undefined}
+            onFeedback={item.feedback ? onFeedback : undefined}
             busy={item.ui ? busy : undefined}
           />
         ))}
