@@ -23,8 +23,12 @@ import {
   PLACEHOLDER,
   composeLogicalName,
   composePhysName,
+  contiguousRange,
   hasPlaceholder,
+  inputFromTokens,
+  mergeTokensInInput,
   replaceToken,
+  splitTokenInInput,
   TOKEN_COLUMN_SIZES,
 } from "./tokens";
 import type { ColumnForm, CompareResult, Direction, NameToken, PickedTerm } from "./types";
@@ -80,6 +84,10 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
   const [genDomain, setGenDomain] = useState("");
   const [picks, setPicks] = useState<Picks>({});
   const [popToken, setPopToken] = useState<NameToken | null>(null);
+  /** 분해 토큰 표에서 체크한 순번 — [합치기]·[나누기] 가 쓴다. */
+  const [tokenChecked, setTokenChecked] = useState<number[]>([]);
+  /** [나누기] 자리 — 앞쪽 글자 수(문자열). */
+  const [splitAt, setSplitAt] = useState("1");
   /** D-168 — 추천 도메인이 없을 때 꼬리 용어로 여는 새 도메인 팝업. */
   const [domainPop, setDomainPop] = useState(false);
   const closeDomainPop = useCallback(() => setDomainPop(false), []);
@@ -109,6 +117,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         setGenInput("");
         setGenDomain("");
         setPicks({});
+        setTokenChecked([]);
       },
     }),
     [],
@@ -130,6 +139,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
           }
           setGen(result);
           setGenTokens(tokens);
+          setTokenChecked([]);
           setGenDomain(
             result.recommendedDomainId != null
               ? String(result.recommendedDomainId)
@@ -175,13 +185,52 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     (term: PickedTerm) => {
       if (!popToken) return;
       const replaced = replaceToken(genTokens, popToken.seq, term);
-      const logical = composeLogicalName(replaced);
+      const logical = inputFromTokens(replaced);
       setPopToken(null);
       setGenInput(logical);
       void runCompare("FORWARD", logical, picks);
     },
     [genTokens, picks, popToken, runCompare],
   );
+
+  // ── 토큰 합치기·나누기(I3c) — 입력 글자를 따옴표·띄어쓰기로 고쳐 다시 분해한다. 고친 입력이 칸에 남아 쓰는 법이 보인다.
+  const mergeRange = gen?.direction === "FORWARD" ? contiguousRange(genTokens, tokenChecked) : null;
+  const splitToken =
+    gen?.direction === "FORWARD" && tokenChecked.length === 1
+      ? (genTokens.find((t) => t.seq === tokenChecked[0]) ?? null)
+      : null;
+  const splitOptions = useMemo(
+    () =>
+      splitToken && splitToken.surface.length >= 2
+        ? Array.from({ length: splitToken.surface.length - 1 }, (_, k) => ({
+            value: String(k + 1),
+            label: `${splitToken.surface.slice(0, k + 1)}|${splitToken.surface.slice(k + 1)}`,
+          }))
+        : [],
+    [splitToken],
+  );
+  const splitValue = splitOptions.some((o) => o.value === splitAt) ? splitAt : (splitOptions[0]?.value ?? "");
+
+  const rerunWith = useCallback(
+    (next: string | null) => {
+      if (next == null) return;
+      setGenInput(next);
+      void runCompare("FORWARD", next, picks);
+    },
+    [picks, runCompare],
+  );
+  const handleMerge = useCallback(() => {
+    if (!gen || !mergeRange) return;
+    rerunWith(mergeTokensInInput(gen.input ?? genInput, genTokens, mergeRange[0], mergeRange[1]));
+  }, [gen, genInput, genTokens, mergeRange, rerunWith]);
+  const handleSplit = useCallback(() => {
+    if (!gen || !splitToken || !splitValue) return;
+    const index = genTokens.findIndex((t) => t.seq === splitToken.seq);
+    rerunWith(splitTokenInInput(gen.input ?? genInput, genTokens, index, Number(splitValue)));
+  }, [gen, genInput, genTokens, rerunWith, splitToken, splitValue]);
+  const handleTokenSelect = useCallback((ids: (string | number)[]) => {
+    setTokenChecked(ids.map(Number));
+  }, []);
 
   /** 꼬리 용어 — 새 도메인 팝업의 처음 이름·표준명(D-168). */
   const tailToken = genTokens.length > 0 ? genTokens[genTokens.length - 1] : null;
@@ -331,6 +380,11 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
           분해
         </Button>
       </div>
+      {direction === "FORWARD" ? (
+        <p style={{ ...mutedText, margin: "var(--spacing-xs) 0 0" }} data-testid="gen-quote-hint">
+          {'"…"로 묶으면 나누지 않고 한 토큰으로 분해합니다. 예: "근접" 조도'}
+        </p>
+      ) : null}
 
       {gen ? (
         <>
@@ -342,6 +396,47 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
               data={tokenRows}
               rowKey="seq"
               height="auto"
+              selectable={gen.direction === "FORWARD"}
+              multiSelect
+              selectedRows={tokenChecked}
+              onRowSelect={handleTokenSelect}
+              titleExtra={
+                gen.direction === "FORWARD" ? (
+                  <div style={rowStyle}>
+                    {/* AI 도우미: 입력 글자만 고치고 다시 분해(조회)해 저장하지 않으므로 바로 누른다. */}
+                    <Button
+                      size="mini"
+                      data-testid="token-merge"
+                      aiPress="direct"
+                      title="체크한 이어진 토큰을 한 토큰으로"
+                      onClick={handleMerge}
+                      disabled={busy || !canCompare || !mergeRange}
+                    >
+                      합치기
+                    </Button>
+                    {splitOptions.length > 0 ? (
+                      <Select
+                        data-testid="token-split-at"
+                        aria-label="나눌 자리"
+                        value={splitValue}
+                        options={splitOptions}
+                        onChange={setSplitAt}
+                        style={{ width: 120 }}
+                      />
+                    ) : null}
+                    <Button
+                      size="mini"
+                      data-testid="token-split"
+                      aiPress="direct"
+                      title="체크한 토큰 하나를 고른 자리에서 둘로"
+                      onClick={handleSplit}
+                      disabled={busy || !canCompare || splitOptions.length === 0}
+                    >
+                      나누기
+                    </Button>
+                  </div>
+                ) : undefined
+              }
               singleClickEdit
               stopEditingWhenCellsLoseFocus
               onCellValueChanged={handleTokenCellChange}

@@ -153,6 +153,47 @@ class ColumnNameComposerTest {
     }
 
     @Test
+    void F10a_따옴표로_묶은_구간은_쪼개지_않고_미등록_하나다() {
+        List<TermEntry> terms = new java.util.ArrayList<>(NamingFixtures.defaultTerms());
+        terms.add(NamingFixtures.term(10L, "근", "SHF", null, null, null));
+        NameComposition c = new ColumnNameComposer(TermDictionary.of(terms)).forward("\"근접\" 두께");
+
+        assertEquals(List.of("근접", "두께"), surfaces(c));
+        assertEquals(TokenStatus.UNKNOWN, c.tokens().get(0).status());
+        assertEquals("***_THK", c.physName());
+        assertEquals("근접 두께", c.logicalName());
+    }
+
+    @Test
+    void F10b_사전_낱말을_이어_붙여도_따옴표_안이면_한_토큰() {
+        NameComposition c = composer.forward("\"원재료코일\"두께");
+
+        assertEquals(List.of("원재료코일", "두께"), surfaces(c));
+        assertEquals(List.of(TokenStatus.UNKNOWN, TokenStatus.MATCHED),
+                c.tokens().stream().map(NameToken::status).toList());
+        assertEquals("***_THK", c.physName());
+        assertEquals(List.of(1, 2), c.tokens().stream().map(NameToken::seq).toList());
+    }
+
+    @Test
+    void F10c_따옴표_안이_사전_표면형이면_동의어도_찾는다() {
+        NameComposition c = composer.forward("「원자재」 '두께'");
+
+        assertEquals(List.of("원자재", "두께"), surfaces(c));
+        assertEquals(TokenStatus.SYNONYM, c.tokens().get(0).status());
+        assertEquals("원재료 두께", c.logicalName());
+        assertEquals("RMTL_THK", c.physName());
+    }
+
+    @Test
+    void F10d_닫히지_않은_따옴표와_빈_따옴표는_보통_글자처럼() {
+        NameComposition c = composer.forward("\"\" 원재료 \"코일두께");
+
+        assertEquals(List.of("원재료", "코일", "두께"), surfaces(c));
+        assertEquals("RMTL_COIL_THK", c.physName());
+    }
+
+    @Test
     void F9_약어_없는_용어는_NO_ABBR_이고_자리_표시자() {
         NameComposition c = composer.forward("편성 두께");
 

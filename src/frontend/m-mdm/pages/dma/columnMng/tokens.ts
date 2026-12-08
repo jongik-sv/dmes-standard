@@ -51,17 +51,125 @@ export function replaceToken(
   });
 }
 
+// ── 토큰 합치기·나누기(I3c) ──────────────────────────────────────────────
+// 분해 규칙은 서버에 둔다. 화면은 입력 글자만 고쳐(따옴표로 묶거나 띄어 써서) 다시 [분해] 한다 — 사람이 고친 입력이 칸에 남아
+// 따옴표 쓰는 법도 함께 보인다. 따옴표("…"·'…'·「…」)로 묶은 구간은 서버가 나누지 않는다.
+
+const WORD = /[가-힣A-Za-z0-9]/;
+const QUOTE_OPEN = `"'「`;
+const QUOTE_CLOSE = `"'」`;
+const isWord = (c: string | undefined) => c !== undefined && WORD.test(c);
+
+/** 토큰마다 입력 안의 자리 [start, end). 토큰 글자를 차례로 찾지 못하면 null. 따옴표 안 구분자(공백 등)는 건너뛴다. */
+export function locateTokens(input: string, tokens: readonly Pick<NameToken, "surface">[]): { start: number; end: number }[] | null {
+  const out: { start: number; end: number }[] = [];
+  let i = 0;
+  for (const t of tokens) {
+    if (!t.surface) return null;
+    while (i < input.length && !isWord(input[i])) i += 1;
+    const start = i;
+    for (const ch of t.surface) {
+      while (i < input.length && i > start && !isWord(input[i])) i += 1;
+      if (i >= input.length || input[i].toUpperCase() !== ch.toUpperCase()) return null;
+      i += 1;
+    }
+    out.push({ start, end: i });
+  }
+  return out;
+}
+
+/** 토큰을 감싼 따옴표 쌍(사이 공백 허용)이 있으면 그 바깥 자리. 없으면 그대로. */
+function quotedRange(input: string, start: number, end: number): { start: number; end: number } {
+  let l = start - 1;
+  while (l >= 0 && input[l] === " ") l -= 1;
+  let r = end;
+  while (r < input.length && input[r] === " ") r += 1;
+  const q = l >= 0 ? QUOTE_OPEN.indexOf(input[l]) : -1;
+  return q >= 0 && input[r] === QUOTE_CLOSE[q] ? { start: l, end: r + 1 } : { start, end };
+}
+
+/** [start, end) 를 text 로 바꾼다. 앞뒤 글자와 붙지 않게 띄운다. */
+function splice(input: string, start: number, end: number, text: string): string {
+  const before = input.slice(0, start);
+  const after = input.slice(end);
+  const lead = before && !before.endsWith(" ") ? " " : "";
+  const tail = after && !after.startsWith(" ") ? " " : "";
+  return `${before}${lead}${text}${tail}${after}`.trim();
+}
+
+/** 두 글자 이상이면 따옴표로 묶는다 — 다시 분해해도 사전이 나누거나 붙이지 못하게. */
+const pin = (s: string) => (s.length >= 2 ? `"${s}"` : s);
+
+/** 입력 자리를 못 찾았을 때 — 토큰을 띄어 써서 입력을 다시 만든다(미등록 두 글자 이상은 묶어 그대로 남게). */
+function rebuild(tokens: readonly NameToken[], replace: (i: number) => string | null): string {
+  return tokens
+    .map((t, i) => replace(i) ?? (t.status === "UNKNOWN" ? pin(t.surface) : t.surface))
+    .filter((s) => s !== "")
+    .join(" ");
+}
+
+/**
+ * 이어진 토큰 from~to(배열 자리, 둘 다 포함)를 한 토큰으로 — 입력에서 그 구간을 따옴표로 묶는다.
+ * 예: 「근 접 조도」, 0~1 → 「"근접" 조도」. 한 개 이하면 null.
+ */
+export function mergeTokensInInput(input: string, tokens: readonly NameToken[], from: number, to: number): string | null {
+  if (from < 0 || to >= tokens.length || to <= from) return null;
+  const merged = `"${tokens.slice(from, to + 1).map((t) => t.surface).join("")}"`;
+  const loc = locateTokens(input, tokens);
+  if (!loc) return rebuild(tokens, (i) => (i === from ? merged : i > from && i <= to ? "" : null));
+  const start = quotedRange(input, loc[from].start, loc[from].end).start;
+  const end = quotedRange(input, loc[to].start, loc[to].end).end;
+  return splice(input, start, end, merged);
+}
+
+/**
+ * 토큰 하나를 at 글자 뒤에서 둘로 — 입력에서 그 토큰을 띄어 쓰고, 두 글자 이상인 쪽은 따옴표로 묶는다.
+ * 예: 「"근접" 조도」, 0, 1 → 「근 접 조도」. 나눌 수 없으면 null.
+ */
+export function splitTokenInInput(input: string, tokens: readonly NameToken[], index: number, at: number): string | null {
+  const t = tokens[index];
+  if (!t || at < 1 || at >= t.surface.length) return null;
+  const text = `${pin(t.surface.slice(0, at))} ${pin(t.surface.slice(at))}`;
+  const loc = locateTokens(input, tokens);
+  if (!loc) return rebuild(tokens, (i) => (i === index ? text : null));
+  const r = quotedRange(input, loc[index].start, loc[index].end);
+  return splice(input, r.start, r.end, text);
+}
+
+/**
+ * 토큰으로 다시 분해할 입력을 만든다 — 용어가 정해진 자리는 용어 이름, 미등록 두 글자 이상은 따옴표로 묶어
+ * [합치기]·[나누기] 로 정한 경계가 다시 분해해도 유지되게 한다. 예: `"근접" "조도센서"` 에서 근접을 등록한 뒤 → `근접 "조도센서"`.
+ */
+export function inputFromTokens(tokens: readonly NameToken[]): string {
+  return tokens
+    .map((t) => (t.termId != null && t.termName ? t.termName : t.status === "UNKNOWN" ? pin(t.surface) : t.surface))
+    .join(" ");
+}
+
+/** 고른 순번(seq)들이 이어진 두 개 이상이면 배열 자리 [from, to], 아니면 null. */
+export function contiguousRange(tokens: readonly NameToken[], seqs: readonly number[]): [number, number] | null {
+  if (seqs.length < 2) return null;
+  const idx = seqs.map((s) => tokens.findIndex((t) => t.seq === s)).sort((a, b) => a - b);
+  if (idx[0] < 0) return null;
+  for (let k = 1; k < idx.length; k += 1) if (idx[k] !== idx[k - 1] + 1) return null;
+  return [idx[0], idx[idx.length - 1]];
+}
+
 /**
  * 분해 토큰 표의 열 폭(`columnSizing="fit"` — `width` 는 비율, 칸이 좁으면 `minWidth`(없으면 `width`)까지 줄고 그 합이
  * 표 폭보다 넓으면 가로 스크롤이 생긴다. Local-Rules §30).
  */
 export const TOKEN_COLUMN_SIZES = {
-  // 최소 폭 합 518px — 1280 폭에서 이 표가 받는 565px(e2e 실측)에서 세로 스크롤바 몫 17px 을 뺀 548px 안에 든다.
-  seq: { width: 50, minWidth: 44 },
+  // 최소 폭 합 498px + 체크 칸(TOKEN_CHECK_COLUMN_WIDTH) 50px = 548px — 1280 폭에서 이 표가 받는 565px(e2e 실측)에서
+  // 세로 스크롤바 몫 17px 을 뺀 548px 안에 든다. 체크 칸은 [합치기]·[나누기] 가 쓴다.
+  seq: { width: 50, minWidth: 40 },
   // 토큰·매칭·약어는 말줄임돼도 셀 툴팁(값)으로 다 볼 수 있어 줄인다.
-  surface: { width: 120, minWidth: 90 },
-  MATCH_TEXT: { width: 140, minWidth: 100 },
+  surface: { width: 120, minWidth: 80 },
+  MATCH_TEXT: { width: 140, minWidth: 94 },
   ABBR_TEXT: { width: 90, minWidth: 64 },
   // 처리 칸은 버튼·긴 안내 문구(「약어 없음 — 용어 관리에서 약어 등록」)를 그리고 툴팁이 없어(tooltip:false) 덜 줄인다.
   ACTION: { width: 240, minWidth: 220 },
 } as const satisfies Record<string, { width: number; minWidth?: number }>;
+
+/** 분해 토큰 표의 체크 칸 폭(ag-grid 선택 열 기본 폭) — 최소 폭 합 계산에 넣는다. */
+export const TOKEN_CHECK_COLUMN_WIDTH = 50;

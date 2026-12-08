@@ -5,6 +5,7 @@ import {
   composePhysName,
   hasPlaceholder,
   replaceToken,
+  TOKEN_CHECK_COLUMN_WIDTH,
   TOKEN_COLUMN_SIZES,
 } from "../../../pages/dma/columnMng/tokens";
 import type { NameToken } from "../../../pages/dma/columnMng/types";
@@ -104,7 +105,7 @@ describe("분해 토큰 표 열 폭", () => {
   it("열 최소 폭 합이 1280 폭에서 표가 받는 폭(세로 스크롤바 몫 제외 548px) 안에 든다", () => {
     const sizes = Object.values(TOKEN_COLUMN_SIZES) as Array<{ width: number; minWidth?: number }>;
     const minSum = sizes.reduce((sum, c) => sum + (c.minWidth ?? c.width), 0);
-    expect(minSum).toBeLessThanOrEqual(548);
+    expect(minSum + TOKEN_CHECK_COLUMN_WIDTH).toBeLessThanOrEqual(548);
   });
 
   it("처리 칸은 줄이지 않는다 — 버튼·긴 안내 문구를 그리고 제목(title)이 없다", () => {

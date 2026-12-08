@@ -20,15 +20,22 @@ public final class ColumnNameComposer {
     /**
      * 정방향 분해. 덩어리마다 왼쪽부터 최장 일치(불변 규칙 I2)로 자르고, 일치가 없으면 다음에 사전 표면형이
      * 시작되는 위치 직전까지를 미등록 토큰 하나로 묶는다(I3). 한 글자 미등록 조각은 붙은 한 글자 용어와 묶는다(I3b).
+     * 따옴표("…"·'…'·「…」)로 묶은 구간은 나누지 않고 토큰 하나로 둔다(I3c) — 사람이 분해를 바로잡는 길이다.
      */
     public NameComposition forward(String input) {
         String normalized = NamingRules.normalizeLogicalName(input);
         List<NameToken> tokens = new ArrayList<>();
-        for (String chunk : NamingRules.CHUNK_SEPARATOR.split(normalized)) {
-            if (chunk.isEmpty()) {
+        for (Segment seg : segments(normalized)) {
+            if (seg.quoted()) {
+                forcedToken(seg.text(), tokens);
                 continue;
             }
-            splitChunk(chunk, tokens);
+            for (String chunk : NamingRules.CHUNK_SEPARATOR.split(seg.text())) {
+                if (chunk.isEmpty()) {
+                    continue;
+                }
+                splitChunk(chunk, tokens);
+            }
         }
         List<String> logical = new ArrayList<>(tokens.size());
         List<String> phys = new ArrayList<>(tokens.size());
@@ -87,6 +94,55 @@ public final class ColumnNameComposer {
     /** UNKNOWN·NO_ABBR 은 물리명에서 {@code ***} 자리다(불변 규칙 I1). */
     public static boolean isPlaceholder(TokenStatus status) {
         return status == TokenStatus.UNKNOWN || status == TokenStatus.NO_ABBR;
+    }
+
+    /** 따옴표 쌍 — 여는 글자와 닫는 글자. 닫는 글자가 없으면 여는 글자부터 보통 글자로 다룬다. */
+    private static final String QUOTE_OPEN = "\"'「";
+    private static final String QUOTE_CLOSE = "\"'」";
+
+    /** 입력의 한 구간 — 따옴표 밖(보통)이거나 따옴표 안(묶음). 따옴표 글자는 넣지 않는다. */
+    record Segment(String text, boolean quoted) {
+    }
+
+    /** 입력을 따옴표 밖·안 구간으로 나눈다(I3c). */
+    static List<Segment> segments(String s) {
+        List<Segment> out = new ArrayList<>();
+        StringBuilder plain = new StringBuilder();
+        int i = 0;
+        while (i < s.length()) {
+            int q = QUOTE_OPEN.indexOf(s.charAt(i));
+            int close = q < 0 ? -1 : s.indexOf(QUOTE_CLOSE.charAt(q), i + 1);
+            if (close < 0) {
+                plain.append(s.charAt(i));
+                i++;
+                continue;
+            }
+            if (!plain.isEmpty()) {
+                out.add(new Segment(plain.toString(), false));
+                plain.setLength(0);
+            }
+            out.add(new Segment(s.substring(i + 1, close), true));
+            i = close + 1;
+        }
+        if (!plain.isEmpty()) {
+            out.add(new Segment(plain.toString(), false));
+        }
+        return out;
+    }
+
+    /** 따옴표로 묶은 구간 — 구분자를 빼고 통째로 사전을 찾는다. 없으면 미등록 토큰 하나, 비었으면 버린다. */
+    private void forcedToken(String quoted, List<NameToken> tokens) {
+        String surface = NamingRules.CHUNK_SEPARATOR.matcher(quoted).replaceAll("");
+        if (surface.isEmpty()) {
+            return;
+        }
+        String key = surface.toUpperCase(Locale.ROOT);
+        if (dict.hasKey(key)) {
+            tokens.add(resolved(tokens.size() + 1, surface, dict.candidatesByKey(key)));
+        } else {
+            tokens.add(new NameToken(tokens.size() + 1, surface, TokenStatus.UNKNOWN, null,
+                    NamingRules.PLACEHOLDER, List.of()));
+        }
     }
 
     private void splitChunk(String chunk, List<NameToken> tokens) {
