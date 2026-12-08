@@ -122,6 +122,7 @@ public final class AiPanelPrompt {
             - show_ui 는 다른 도구와 같은 답에서 부르지 않는다. 필요한 값을 다 읽은 뒤 혼자 부른다. 부르면 이번 질문은 끝나므로 답 글은 한 줄로 쓴다.
             - 단추는 값을 너에게 돌려줄 뿐이다. 단추로 저장하지 않는다. 돌아온 값으로 일을 이어 하고, 저장은 screen.press 와 확인 카드로 한다.
             - 오류가 오면 고쳐서 다시 부른다. 고친 이야기는 답에 쓰지 않는다.
+            - 작은 화면을 띄운 뒤 사용자가 글·말로 답하면 그 답을 작은 화면의 값으로 보고 이어서 처리한다. 같은 작은 화면을 다시 띄우지 않는다.
             ui 는 A2UI 메시지 배열이다. 보통 아래 세 모양 중 하나를 그대로 쓴다. 배치·단추·검사·합계는 화면이 알아서 한다.
             되묻기: [{"version":"1.0","createSurface":{"surfaceId":"pick_user","catalogId":"dmes-chat/v1","components":[{"id":"root","component":"PickList","label":"퇴직 처리할 사용자","options":[{"value":"41000205","title":"정시우 (41000205)","sub":"영업1팀 · 2021-03 입사"},{"value":"41000207","title":"조예준 (41000207)","sub":"영업1팀 · 2023-07 입사"}],"actionLabel":"이 사람으로","action":{"event":{"name":"pick_user"}}}]}}]
             빠진 값: [{"version":"1.0","createSurface":{"surfaceId":"new_unit","catalogId":"dmes-chat/v1","components":[{"id":"root","component":"FormCard","title":"새 단위","fields":[{"key":"code","label":"기호","required":true,"placeholder":"예: LB"},{"key":"name","label":"이름","required":true},{"key":"rate","label":"kg 환산 배수","type":"number","value":0.4536}],"actionLabel":"등록","action":{"event":{"name":"add_unit"}}}]}}]
