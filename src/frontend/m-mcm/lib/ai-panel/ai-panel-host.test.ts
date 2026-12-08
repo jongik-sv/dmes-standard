@@ -574,4 +574,44 @@ describe("AiPanelHost", () => {
     await idle();
     expect(lastUser().images).toEqual(["data:image/png;base64,A"]);
   });
+  it("작은 화면 — 답 아래 그리고, 단추를 누르면 값을 다음 질문으로 보낸다. 보낸 화면과 지난 화면은 잠근다", async () => {
+    const ui = (id: string) => [
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: id,
+          dataModel: { sel: ["HONG01"] },
+          components: [
+            { id: "root", component: "Column", children: ["p", "b"] },
+            { id: "p", component: "ChoicePicker", label: "사용자", options: [{ label: "HONG01", value: "HONG01" }, { label: "HONG77", value: "HONG77" }], value: { "@path": "/sel" } },
+            { id: "b", component: "Button", child: "bt", action: { event: { name: "pick_user", context: { userId: { "@path": "/sel" } } } } },
+            { id: "bt", component: "Text", text: "이 사람으로" },
+          ],
+        },
+      },
+    ];
+    const show = (id: string) => ({ text: "누구인가요?", toolCalls: [{ id: `u${id}`, name: "show_ui", input: { ui: ui(id) }, invalid: false }], finish: "tool", thinking: false, remainingToday: 1 });
+    h.step.mockResolvedValueOnce(show("a")).mockResolvedValueOnce(show("b")).mockResolvedValueOnce(text("HONG01 로 진행합니다"));
+    await ask("홍길동 퇴직");
+    await idle();
+    await ask("다시 골라");
+    await idle();
+    const boxes = () => [...el.querySelectorAll('[data-testid="chat-ui"]')];
+    const pick = (box: Element) => [...box.querySelectorAll("button")].find((b) => b.textContent === "이 사람으로") as HTMLButtonElement;
+    expect(boxes()).toHaveLength(2);
+    // 앞의 화면은 다음 질문이 시작될 때 잠겼다.
+    expect(pick(boxes()[0]).disabled).toBe(true);
+    await act(async () => pick(boxes()[1]).click());
+    await idle();
+    expect(h.step).toHaveBeenCalledTimes(3);
+    const sentQ = h.step.mock.calls[2][0].messages.at(-1).text as string;
+    expect(sentQ).toContain('[작은 화면 답] 사용자가 작은 화면 b 에서 「이 사람으로」(pick_user) 단추를 눌렀다');
+    expect(sentQ).toContain('값: {"userId":["HONG01"]}');
+    // 채팅에는 짧은 한 줄만 보인다.
+    expect([...el.querySelectorAll(".cm-chat__user")].at(-1)?.textContent).toBe("이 사람으로 · HONG01");
+    expect(pick(boxes()[1]).disabled).toBe(true);
+    expect(boxes()[1].textContent).toContain("보냄: 이 사람으로 · HONG01");
+    // 지난 질문의 화면 JSON 은 다시 보내지 않는다.
+    expect(JSON.stringify(h.step.mock.calls[2][0].messages)).not.toContain("ChoicePicker");
+  });
 });

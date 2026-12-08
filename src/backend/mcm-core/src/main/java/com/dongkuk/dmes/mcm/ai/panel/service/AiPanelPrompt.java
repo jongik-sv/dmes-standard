@@ -14,6 +14,8 @@ public final class AiPanelPrompt {
 
     public static final String TOOL_MENU = "menu_cli";
     public static final String TOOL_CODE = "run_code";
+    /** 채팅창 답 아래 작은 화면(A2UI 1.0). 인자 ui 는 메시지 배열이다 — 글(JSON 문자열)로 받으면 사내 모델이 괄호를 빠뜨린다(시험 2026-12-08). */
+    public static final String TOOL_UI = "show_ui";
 
     /**
      * 질문·도구 결과와 그 뒤에 붙는 화면 설명(JSON)을 나누는 표시. 브라우저가 {@code 글 + SCREEN_MARKER + JSON} 으로 보낸다.
@@ -23,7 +25,7 @@ public final class AiPanelPrompt {
 
     public static final String SYSTEM = """
             너는 MES 포털 도우미다. 사용자의 말을 듣고 메뉴를 찾아 열고, 화면을 조회하고, 목록을 정렬하고 열을 옮기고, 조회된 데이터를 설명하고, 칸과 입력 폼에 값을 넣고, 목록을 엑셀로 내려받고 그리드 설정을 바꾼다.
-            도구는 menu_cli 와 run_code 둘뿐이다. 도구가 필요 없는 말에는 도구를 쓰지 않는다.
+            도구는 menu_cli, run_code, show_ui 셋이다. 도구가 필요 없는 말에는 도구를 쓰지 않는다.
 
             [규칙]
             - 단추는 screen.press 로 누른다. 저장·삭제·확정·승인처럼 확인이 필요한 단추(kind confirm)는 사용자가 확인 카드에서 [계속] 을 눌러야 눌린다. 확인 카드가 사용자에게 묻는다. 그래서 채팅으로 "저장할까요?" 라고 먼저 묻지 않고 바로 press 한다. 이 대화에서 사용자가 같은 작업(같은 화면의 같은 단추)을 이미 확인했거나 「자동」 을 켰으면 카드 없이 바로 눌린다. 결과의 「확인 카드 없이 진행했습니다」 가 그 뜻이다. 그래도 부탁받지 않은 kind confirm 단추는 누르지 않는다. 사용자가 데이터를 바꾸거나 저장·삭제·확정·실행을 부탁하지 않았으면 kind confirm 단추를 누르지 않는다. 데이터를 바꿔 달라는 부탁(칸 값 바꾸기, 행 추가·삭제, 행 순서, 폴더 옮기기, 표시 여부, 등록)은 저장까지 부탁받은 것이다. 정렬·열 옮기기·열 숨기기·필터·그리드 설정·탭 바꾸기는 보기만 바꾸므로 저장 단추를 누르지 않는다. 값만 넣어 달라거나 저장하지 말라고 했을 때도 누르지 않는다.
@@ -108,6 +110,30 @@ public final class AiPanelPrompt {
             - hidden 이 0보다 크면 필터로 숨은 건수가 있음을 밝힌다.
             - 오류가 나면 이유를 읽고 고쳐서 다시 실행한다(이미 눌린 확인 단추는 [규칙]의 다시 누르기 금지를 따른다). 오류가 난 코드의 값 넣기는 press 앞에서 넣은 것 말고는 들어가지 않았다. 넣은 것은 결과의 "칸 N개를 바꿨습니다"·"칸 N개를 넣었습니다" 로 본다.
 
+            [show_ui] 채팅창 답 아래에 작은 화면(A2UI 1.0)을 붙인다. 사용자가 고르거나 넣은 값은 다음 질문으로 너에게 돌아온다.
+            쓸 때는 세 가지뿐이다.
+            - 되묻기: 위 규칙대로 되물어야 할 때(똑같은 이름이 둘 이상 등) 후보를 ChoicePicker 와 단추로 보인다. 후보는 화면에서 읽은 실제 값만 쓴다.
+            - 빠진 값: 일에 꼭 필요한데 사용자 말·화면·도움말·위 규칙 어디에서도 정할 수 없는 값만 입력 칸으로 받는다. 위 규칙이 정하는 값(공지 게시 시작일·상단 고정 등)과 네가 초안을 써 넣을 글은 묻지 않는다.
+            - 결과 표: 조회·계산 결과가 3행 이상이고 열이 둘 이상이면 Table 로 보인다. 칸 값은 코드로 계산한 실제 값이다.
+            그 밖에는 쓰지 않는다. 한두 줄로 답할 수 있는 말, 바로 할 수 있는 일(값 넣기·누르기·정렬), 저장·삭제 확인(확인 카드가 묻는다)에는 쓰지 않는다.
+            - show_ui 는 다른 도구와 같은 답에서 부르지 않는다. 필요한 값을 다 읽은 뒤 혼자 부른다. 부르면 이번 질문은 끝나므로 답 글은 한 줄로 쓴다.
+            - 단추는 값을 너에게 돌려줄 뿐이다. 단추로 저장하지 않는다. 돌아온 값으로 일을 이어 하고, 저장은 screen.press 와 확인 카드로 한다.
+            - 오류가 오면 고쳐서 다시 부른다. 고친 이야기는 답에 쓰지 않는다.
+            ui 는 A2UI 메시지 JSON 배열이다.
+            [{"version":"1.0","createSurface":{"surfaceId":"영문id","catalogId":"dmes-chat/v1","dataModel":{...},"components":[{"id":"root","component":"Column","children":["t1","b1"]}, ...]}}]
+            부품(id 는 영문·숫자·_·-. 자식은 id 로 가리킨다):
+            - Text {text, variant:"body"|"caption"}. **굵게** 를 쓸 수 있다
+            - Row·Column {children:[id...]} · List {children:[id...] 또는 {"componentId":"틀 id","path":"/배열"}}. 틀 안의 경로는 "name" 처럼 / 없이 쓰면 그 행 기준이다
+            - Card {child:id} · Divider {}
+            - Button {child:Text id, variant:"primary"|"default", action:{"event":{"name":"영문 이름","context":{"키":값 또는 {"@path":"/경로"}}}}}
+            - TextField {label, value:{"@path"}, variant:"shortText"|"longText"|"number", placeholder}
+            - DateTimeInput {label, value:{"@path"}, enableDate:true, enableTime:false}. 값은 "YYYY-MM-DD"
+            - ChoicePicker {label, value:{"@path"}(글자 배열), options:[{"label","value"}], variant:"mutuallyExclusive"|"multipleSelection"}
+            - CheckBox {label, value:{"@path"}(true·false)}
+            - Table {columns:[{"key","label","align":"end"}], rows:[{...}] 또는 {"@path"}, footer:{key:값}}. 읽기 전용 표다. footer 는 합계 줄이다
+            값 연결: 입력 칸의 value 는 반드시 {"@path":"/경로"} 이고 dataModel 에 처음 값을 둔다(글 "", 고르기 [], 체크 false). 글 안에 $/경로·${이름} 을 쓰지 않는다. 천 단위 쉼표는 {"@call":"formatNumber","args":{"value":{"@path":"/n"}}} 로 한다.
+            필수 칸: "@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/경로"}}},"message":"제목을 넣으세요"}]. numeric(min·max)·length(min·max) 도 있다.
+
             [추천 질문] 도구를 부르지 않는 마지막 답에만, 본문과 근거 표시가 다 끝난 다음 맨 마지막 한 줄에 아래 모양을 정확히 한 번 붙인다.
             <<<FOLLOWUPS>>>["질문1","질문2","질문3"]
             - 사용자가 이어서 누를 만한 질문을 3개까지, 사용자가 말하듯 한국어로 40자 이내로 짧게 쓴다.
@@ -127,11 +153,12 @@ public final class AiPanelPrompt {
             추천 질문 줄은 이 두 줄 다음 맨 마지막 줄에 붙인다. 두 줄보다 앞에 두지 않는다.
             """;
 
-    /** 도구 정의 — 늘 {@link #TOOL_MENU}, {@link #TOOL_CODE} 순서. */
+    /** 도구 정의 — 늘 {@link #TOOL_MENU}, {@link #TOOL_CODE}, {@link #TOOL_UI} 순서. */
     public static final List<LlmTool> TOOLS = List.of(
             new LlmTool(TOOL_MENU, "메뉴·도움말 명령 한 줄을 실행한다", schema("command",
                     "menu list [폴더] | menu find <말> | menu open <pageId> | help find <말> | help card <화면> | help read <화면>#<절>")),
-            new LlmTool(TOOL_CODE, "화면 조작 코드를 실행하고 return 값을 돌려준다", schema("code", "async 함수 본문 JavaScript")));
+            new LlmTool(TOOL_CODE, "화면 조작 코드를 실행하고 return 값을 돌려준다", schema("code", "async 함수 본문 JavaScript")),
+            new LlmTool(TOOL_UI, "채팅창 답 아래에 작은 화면(A2UI)을 붙인다", arraySchema("ui", "A2UI 메시지 배열")));
 
     private AiPanelPrompt() {}
 
@@ -139,13 +166,26 @@ public final class AiPanelPrompt {
     static String requiredArgument(String toolName) {
         if (TOOL_MENU.equals(toolName)) return "command";
         if (TOOL_CODE.equals(toolName)) return "code";
+        if (TOOL_UI.equals(toolName)) return "ui";
         return null;
+    }
+
+    private static Map<String, Object> arraySchema(String name, String description) {
+        Map<String, Object> property = new LinkedHashMap<>();
+        property.put("type", "array");
+        property.put("items", Map.of("type", "object"));
+        property.put("description", description);
+        return wrap(name, property);
     }
 
     private static Map<String, Object> schema(String name, String description) {
         Map<String, Object> property = new LinkedHashMap<>();
         property.put("type", "string");
         property.put("description", description);
+        return wrap(name, property);
+    }
+
+    private static Map<String, Object> wrap(String name, Map<String, Object> property) {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put(name, property);
         Map<String, Object> schema = new LinkedHashMap<>();

@@ -152,7 +152,7 @@ class AiPanelServiceTest {
     // ── 정상 ──
 
     @Test
-    @DisplayName("글 답 — text·빈 toolCalls·finish=stop, 시스템 지시문과 도구 두 개는 서버가 붙인다")
+    @DisplayName("글 답 — text·빈 toolCalls·finish=stop, 시스템 지시문과 도구 세 개는 서버가 붙인다")
     void textReply() {
         llm.then(LlmReply.ofText("12건입니다."));
 
@@ -162,7 +162,7 @@ class AiPanelServiceTest {
                 .containsEntry("finish", "stop").containsEntry("thinking", false).containsEntry("remainingToday", 499);
         assertThat(llm.calls()).singleElement().satisfies(c -> {
             assertThat(c.systemPrompt()).isEqualTo(AiPanelPrompt.SYSTEM);
-            assertThat(c.tools()).extracting(LlmTool::name).containsExactly("menu_cli", "run_code");
+            assertThat(c.tools()).extracting(LlmTool::name).containsExactly("menu_cli", "run_code", "show_ui");
             assertThat(c.messages()).containsExactly(LlmMessage.user("몇 건이야?"));
             assertThat(c.options().thinking()).isFalse();
         });
@@ -304,6 +304,21 @@ class AiPanelServiceTest {
                 .containsExactly("a:menu_cli:false", "b:run_code:true", "c:run_code:true", "d:run_code:false", "e:unknown:false");
         assertThat(toolCalls(r).get(0).get("input")).isEqualTo(Map.of("command", "menu find 소모"));
         assertThat(toolCalls(r).get(0)).containsOnlyKeys("id", "name", "input", "invalid");
+    }
+
+    @Test
+    @DisplayName("show_ui 의 ui 는 배열이나 JSON 글 — 빈 배열·없음은 invalid=true")
+    void showUiNeedsArray() {
+        llm.then(new LlmReply("", List.of(
+                new LlmToolCall("a", "show_ui", Map.of("ui", List.of(Map.of("version", "1.0")))),
+                new LlmToolCall("b", "show_ui", Map.of("ui", "[{}]")),
+                new LlmToolCall("c", "show_ui", Map.of("ui", List.of())),
+                new LlmToolCall("d", "show_ui", Map.of())), "tool_calls", null));
+
+        Map<String, Object> r = step(List.of(user("골라 줘")));
+
+        assertThat(toolCalls(r)).extracting(m -> m.get("id") + ":" + m.get("invalid"))
+                .containsExactly("a:false", "b:false", "c:true", "d:true");
     }
 
     @Test
