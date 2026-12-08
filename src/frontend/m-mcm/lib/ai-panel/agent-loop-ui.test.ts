@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { historyMessages, runTurn, type TurnDeps } from "./agent-loop";
+import { parseA2uiSurface } from "@dk-oasis/shared/chat-panel";
 import { uiActionLine, uiActionQuestion } from "./ui-action";
 import { QUESTION_MAX, type AiMessage, type AiStepReply, type AiToolCall, type TurnRecord } from "./types";
 
@@ -120,6 +121,34 @@ describe("ui-action", () => {
     expect(uiActionLine({ ...a, context: { userId: ["HONG01"] } }, r.ui)).toBe("이 사람으로 · HONG01");
     const named = { ...r.ui!, components: { ...r.ui!.components, p: { ...r.ui!.components.p, options: [{ label: "홍길동 (HONG01)", value: "HONG01" }] } } };
     expect(uiActionLine({ ...a, context: { userId: ["HONG01"] } }, named)).toBe("이 사람으로 · 홍길동 (HONG01)");
+  });
+
+  it("FormCard 는 「칸 이름 값」, select 값은 보이던 글, 빈 칸은 뺀다", () => {
+    const form = parseA2uiSurface([
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: "retire",
+          catalogId: "dmes-chat/v1",
+          components: [
+            {
+              id: "root",
+              component: "FormCard",
+              fields: [
+                { key: "reason", label: "사유", type: "select", options: [{ value: "RESIGN", label: "퇴사" }, "계약 종료"], required: true },
+                { key: "memo", label: "메모" },
+                { key: "notify", label: "본인에게 알림", type: "checkbox" },
+              ],
+              actionLabel: "사유 넣기",
+            },
+          ],
+        },
+      },
+    ]);
+    if (!form.ok) throw new Error(form.errors.join());
+    const act = { surfaceId: "retire", name: "retire", context: { reason: "RESIGN", memo: "", notify: true }, userMessage: "사유 넣기" };
+    expect(uiActionLine(act, form.surface)).toBe("사유 넣기 · 사유 퇴사 · 본인에게 알림 예");
+    expect(uiActionLine({ ...act, context: { reason: "계약 종료", memo: "인사팀 통보", notify: false } }, form.surface)).toBe("사유 넣기 · 사유 계약 종료 · 메모 인사팀 통보 · 본인에게 알림 아니오");
   });
 
   it("값이 길면 질문 글자 수 안으로 자른다", () => {

@@ -4,16 +4,35 @@ import { QUESTION_MAX } from "./types";
 
 const VALUE_MAX = 60;
 
-/** 고르기 칸의 값 → 보일 글(그대로 글인 label 만). */
+type Option = { label?: unknown; title?: unknown; value?: unknown };
+type Field = { key?: unknown; label?: unknown; options?: unknown };
+
+function addOptions(map: Map<string, string>, options: unknown, shownKey: "label" | "title"): void {
+  if (!Array.isArray(options)) return;
+  for (const o of options as Option[]) {
+    if (typeof o === "string") continue;
+    const shown = o?.[shownKey];
+    if (typeof o?.value === "string" && typeof shown === "string") map.set(o.value, shown);
+  }
+}
+
+/** 고르기 칸의 값 → 보일 글(그대로 글인 label 만). FormCard select 도 본다. */
 function optionLabels(surface: A2uiSurface | undefined): Map<string, string> {
   const map = new Map<string, string>();
   for (const c of Object.values(surface?.components ?? {})) {
-    if ((c.component !== "ChoicePicker" && c.component !== "PickList") || !Array.isArray(c.options)) continue;
-    for (const o of c.options as { label?: unknown; title?: unknown; value?: unknown }[]) {
-      const shown = c.component === "PickList" ? o?.title : o?.label;
-      if (typeof o?.value === "string" && typeof shown === "string") map.set(o.value, shown);
-    }
+    if (c.component === "ChoicePicker") addOptions(map, c.options, "label");
+    else if (c.component === "PickList") addOptions(map, c.options, "title");
+    else if (c.component === "FormCard" && Array.isArray(c.fields)) for (const f of c.fields as Field[]) addOptions(map, f?.options, "label");
   }
+  return map;
+}
+
+/** FormCard 칸 key → 칸 이름. */
+function fieldLabels(surface: A2uiSurface | undefined): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const c of Object.values(surface?.components ?? {}))
+    if (c.component === "FormCard" && Array.isArray(c.fields))
+      for (const f of c.fields as Field[]) if (typeof f?.key === "string" && typeof f.label === "string") map.set(f.key, f.label);
   return map;
 }
 
@@ -26,10 +45,16 @@ function valueText(v: unknown, labels: Map<string, string> = new Map()): string 
   return s.length > VALUE_MAX ? `${s.slice(0, VALUE_MAX)}…` : s;
 }
 
-/** 채팅에 보일 한 줄 — 「이 사람으로 · 홍길동 (HONG01)」. 고르기 칸의 값은 보이던 글로 바꾼다. */
+/** 채팅에 보일 한 줄 — 「이 사람으로 · 홍길동 (HONG01)」·「사유 넣기 · 사유 퇴사」. 고르기 칸의 값은 보이던 글로 바꾼다. */
 export function uiActionLine(a: A2uiAction, surface?: A2uiSurface): string {
   const labels = optionLabels(surface);
-  const values = Object.values(a.context).map((v) => valueText(v, labels));
+  const fields = fieldLabels(surface);
+  const values = Object.entries(a.context).flatMap(([k, v]) => {
+    const name = fields.get(k);
+    if (!name) return [valueText(v, labels)];
+    // 입력 칸은 「칸 이름 값」, 빈 칸은 뺀다.
+    return v == null || v === "" ? [] : [`${name} ${valueText(v, labels)}`];
+  });
   return [a.userMessage, ...values].filter(Boolean).join(" · ").slice(0, QUESTION_MAX);
 }
 
