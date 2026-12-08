@@ -485,6 +485,8 @@ const FILLABLE = new Set(["text", "longText", "number", "time"]);
 const ROWS_SHOWN = 10;
 const isNum = (v: unknown) => typeof v === "number" || (typeof v === "string" && v.trim() !== "" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()));
 const toNum = (v: unknown) => (typeof v === "number" ? v : Number(String(v).replace(/,/g, "")));
+/** 이름이 식별 번호인 열 — format 이 없어도 숫자 꼴로 바꾸지 않는다(모델이 format "text" 를 빠뜨려도 전화 1,001 이 되지 않게). */
+const ID_LIKE = /(전화|번호|사번|내선|코드|아이디|우편|^id$|_id$|Id$|phone|tel|code|zip)/i;
 
 /** 결과 표 — 단위는 머리글에, 숫자는 오른쪽·쉼표, sum 열은 합계 줄, 10행 넘으면 접는다. */
 function ResultTableView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx: Ctx }) {
@@ -494,7 +496,7 @@ function ResultTableView({ c, scope, ctx }: { c: A2uiComponent; scope: string; c
   const columns = (Array.isArray(c.columns) ? c.columns : []).filter(isRecord).map((col) => {
     const key = String(col.key);
     // format "text" 열은 숫자 꼴(쉼표·오른쪽 맞춤·합계)로 바꾸지 않는다 — 사번·코드·전화 번호.
-    const plain = col.format === "text";
+    const plain = col.format === "text" || ID_LIKE.test(key) || ID_LIKE.test(String(col.label ?? ""));
     const numeric = !plain && list.length > 0 && list.every((r) => r[key] == null || r[key] === "" || isNum(r[key]));
     return {
       key,

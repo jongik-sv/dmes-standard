@@ -5216,7 +5216,7 @@ AI 가 만든 작은 화면(A2UI 1.0)을 채팅창 답 아래에 그린다(`A2ui
   - 큰 부품(DMES, 먼저 쓴다): 모델은 값만 채우고 배치·단추·검사·합계는 화면이 한다.
     - `PickList {label, options:[{value,title,sub}], multiple, actionLabel, action}`: 세로 카드 후보. 돌려주는 값은 `context.value`(여럿이면 배열).
     - `FormCard {title, fields:[{key,label,type,options,required,placeholder,value}], actionLabel, action}`: `type` = text·longText·number·date·time·checkbox·select. 돌려주는 값은 `context` 의 `key` 마다(number 는 숫자). 추천 값은 `value` 로 미리 채운다. 빈 글 칸의 `placeholder` 가 「예: 값」 꼴이면 칸 아래 「「값」 넣기」 단추가, 그런 칸이 둘 이상이면 「예시 모두 넣기」 단추가 나온다.
-    - `ResultTable {title, columns:[{key,label,unit,sum,align,decimals,format}], rows, note}`: 숫자 열은 오른쪽·쉼표, `unit` 은 머리글 「수량(kg)」, `sum:true` 열은 합계 줄, 10행 넘으면 「모두 보기」. `format:"text"` 열은 숫자 꼴이어도 글자 그대로 보인다(사번·코드·전화 번호).
+    - `ResultTable {title, columns:[{key,label,unit,sum,align,decimals,format}], rows, note}`: 숫자 열은 오른쪽·쉼표, `unit` 은 머리글 「수량(kg)」, `sum:true` 열은 합계 줄, 10행 넘으면 「모두 보기」. `format:"text"` 열은 숫자 꼴이어도 글자 그대로 보인다(사번·코드·전화 번호). key·label 에 전화·번호·사번·내선·코드·아이디·우편·id·phone·tel·code·zip 이 들어간 열도 format 없이 글자 그대로 보인다.
     - 큰 부품의 `action` 은 빠지면 `surfaceId`, 이름 글·`{name}` 도 받는다.
   - 기본 부품: `Text`(굵게·목록 등 `ChatText`), `Row`·`Column`·`List`(목록 틀 포함), `Card`, `Divider`, `Button`, `TextField`, `DateTimeInput`, `ChoicePicker`, `CheckBox`, `Table`(읽기 전용 표, `footer` 합계 줄).
   - 검사 함수 `required`·`numeric`·`length`, 글 함수 `formatNumber`.

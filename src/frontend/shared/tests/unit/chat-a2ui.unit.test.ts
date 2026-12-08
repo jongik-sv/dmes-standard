@@ -419,4 +419,29 @@ describe("FormCard 예시 넣기·ResultTable 글자 열", () => {
     const cells = [...document.querySelectorAll(".cm-a2ui__table td")].map((td) => td.textContent);
     expect(cells).toEqual(["사번", "41000132", "코드", "0012"]);
   });
+
+  it("전화·사번·코드 같은 이름의 열은 format 이 없어도 쉼표를 붙이지 않는다", () => {
+    const s: A2uiSurface = {
+      surfaceId: "t",
+      dataModel: {},
+      components: {
+        root: {
+          id: "root",
+          component: "ResultTable",
+          columns: [
+            { key: "name", label: "이름" },
+            { key: "phone", label: "전화" },
+            { key: "qty", label: "수량" },
+          ],
+          rows: [
+            { name: "홍길동", phone: "1001", qty: 1200 },
+            { name: "김공통", phone: 1002, qty: 3400 },
+          ],
+        },
+      },
+    };
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s }));
+    const cells = [...document.querySelectorAll(".cm-a2ui__table tbody td")].map((td) => td.textContent);
+    expect(cells).toEqual(["홍길동", "1001", "1,200", "김공통", "1002", "3,400"]);
+  });
 });
