@@ -1,9 +1,9 @@
 # ChatPanel
 
-도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각·자동 선택, 음성 입력)과 답 아래 추천 질문·근거 단추를 그린다. 대화와 실행 상태는 호출부가 갖는다.
+도우미 채팅창이다(`ChatPanel`). 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸(그림·생각·자동 선택, 음성 입력)과 답 아래 추천 질문·근거 단추·AI 작은 화면을 그린다. 대화와 실행 상태는 호출부가 갖는다.
 
-- import: `import { ChatPanel, type ChatPanelItem, type ChatPanelProps, type ChatPanelChange, type ChatPanelConfirm, type ChatPanelImage, type ChatPanelImages, type ChatPanelThinking, type ChatPanelLink, ChatText, parseChatText, type ChatBlock, type ChatInline, clampChatPanelWidth, CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MIN_WIDTH, CHAT_PANEL_MAX_WIDTH } from "@dk-oasis/shared/chat-panel";` (CSS import 없음 — 컴포넌트가 자기 `<style>` 을 넣는다)
-- 소스: `src/frontend/shared/src/components/chat-panel/ChatPanel.tsx`, `ChatText.tsx`, `chat-text.ts`
+- import: `import { ChatPanel, type ChatPanelItem, type ChatPanelProps, type ChatPanelChange, type ChatPanelConfirm, type ChatPanelImage, type ChatPanelImages, type ChatPanelThinking, type ChatPanelLink, ChatText, A2uiSurfaceView, parseA2uiSurface, summarizeSurface, type A2uiSurface, type A2uiAction, parseChatText, type ChatBlock, type ChatInline, clampChatPanelWidth, CHAT_PANEL_DEFAULT_WIDTH, CHAT_PANEL_MIN_WIDTH, CHAT_PANEL_MAX_WIDTH } from "@dk-oasis/shared/chat-panel";` (CSS import 없음 — 컴포넌트가 자기 `<style>` 을 넣는다)
+- 소스: `src/frontend/shared/src/components/chat-panel/ChatPanel.tsx`, `ChatText.tsx`, `chat-text.ts`, `a2ui/`(작은 화면 — [A2uiSurfaceView](a2ui-surface-view.md))
 - Part B 허용 목록(§1): `chat-panel` OPTIONAL (Part B §18 로 등록).
 
 ## 언제 쓰나
@@ -26,6 +26,7 @@
 - 그림 `url` 은 `data:image/…`·`blob:` 만 그린다. 바깥 주소는 그리지 않는다.
 - 진행 중(`busyText`)에는 그림 넣기·빼기와 「생각」 단추를 막는다. 「자동」 단추는 진행 중에도 바꿀 수 있다(떠 있는 확인 카드는 그대로다).
 - 「자동」 은 켠 동안 경고 색이다. 확인 카드를 건너뛰는 일은 호출부가 한다 — 채팅창은 값만 넘긴다.
+- 답 아래 작은 화면(`ui`)은 [A2uiSurfaceView](a2ui-surface-view.md) 로 그린다. 단추를 누르면 `onUiAction(itemId, action)` 이 온다. 값을 다음 질문으로 보내고 그 항목에 `uiLocked: true`·`uiNote` 를 주는 것은 호출부다. `onUiAction` 이 없거나 진행 중이면 단추가 막힌다.
 - 추천 질문(`suggestions`)은 마지막 답에만 3개까지 보인다. 진행 중이거나 그 답 뒤에 새 질문이 있으면 감춘다.
 - 입력 칸 아래 [보내기] 왼쪽에 음성 입력 단추([VoiceInputButton](voice-input-button.md))가 있다. 브라우저 음성 인식이 없으면 보이지 않는다. `voiceInput={false}` 면 끈다.
   - 말하는 중 글은 듣기 시작 때 쓴 글 뒤에 붙는다(빈칸 한 칸). 쓴 글을 바꾸지 않는다.
@@ -78,11 +79,12 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `autoRun` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 「생각」 옆 「자동」 단추. 켜면 호출부가 확인 카드 없이 처리한다 |
 | `onSuggest` | `(text) => void` | — | 추천 질문을 눌렀을 때. 호출부가 바로 보낸다. 없으면 추천 질문을 그리지 않는다 |
 | `onLink` | `(itemId, linkId) => void` | — | 답 아래 「근거」 단추를 눌렀을 때. 없으면 그리지 않는다 |
+| `onUiAction` | `(itemId, action: A2uiAction) => void` | — | 답 아래 작은 화면의 단추를 눌렀을 때. 없으면 작은 화면은 잠긴 채 보인다 |
 | `onDownload` | `() => void` | — | 머리의 [내려받기]. 없으면 그리지 않는다. 파일은 호출부가 만든다. 진행 중이거나 대화가 없으면 막는다 |
 | `voiceInput` | `boolean` | `true` | 음성 입력 단추. 음성 인식이 없는 브라우저에서는 `true` 여도 보이지 않는다 |
 | `maxLength` | `number` | `2000` | 질문 글자 수. 들은 글도 여기서 자른다 |
 
-`ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `changes`·`undone`·`note`(changes).
+`ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `ui`·`uiLocked`·`uiNote`(assistant, 작은 화면과 잠금·「보냄」 한 줄), `changes`·`undone`·`note`(changes).
 `ChatPanelChange` = `{ label; before; after; fixed? }`. `fixed: true` 는 되돌릴 수 없는 일(AI 가 누른 단추 등)이다. 「label · 되돌릴 수 없음」 한 줄로 보이고 칸 수와 [되돌리기]에 들지 않는다. 그런 줄만 있는 항목에는 [되돌리기] 단추가 없다.
 
 ## 흔한 실수
@@ -92,4 +94,6 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | 답을 `MarkdownView` 로 그림 | `ChatText`(`kind: "assistant"`)를 쓴다. 링크·그림이 바깥 주소를 부르지 않는다 |
 | 확인을 `showMessage` 로 띄움 | `confirm` 을 준다. 대화 흐름 안에서 묻고 업무 화면을 가리지 않는다 |
 | `onSuggest` 에서 글을 입력 칸에만 넣음 | 바로 보낸다. 입력 중인 글은 `ChatPanel` 안에 있어 밖에서 바꿀 수 없다 |
+| 모델이 준 화면 JSON 을 그대로 `ui` 에 넣음 | `parseA2uiSurface` 로 검사한 `surface` 만 넣는다. 틀리면 `errors` 를 AI 에 돌려 고쳐 쓰게 한다 |
+| 새 질문을 보내도 지난 작은 화면을 그대로 둠 | 질문이 시작될 때 모든 `ui` 항목에 `uiLocked: true` 를 준다. 나중에 눌러 맥락 없는 값이 가지 않게 한다 |
 | 받은 파일을 그대로 `items` 에 넣음 | 호출부가 종류·크기·수를 확인하고 줄인 뒤 넣는다. 거른 까닭은 `error` 로 보인다 |

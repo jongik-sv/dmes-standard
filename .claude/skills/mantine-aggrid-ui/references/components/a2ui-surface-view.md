@@ -1,0 +1,53 @@
+# A2uiSurfaceView
+
+AI 가 만든 작은 화면(A2UI 1.0)을 채팅창 답 아래에 그린다(`A2uiSurfaceView`). 고르기·빠진 값 입력·결과 표를 공통 입력 부품으로 그린다. 단추는 고른 값을 AI 에 돌려줄 뿐이다. 보라 점선 테두리와 「AI 작성」 표시로 시스템 화면과 나눈다.
+
+- import: `import { A2uiSurfaceView, parseA2uiSurface, summarizeSurface, A2UI_CATALOG_ID, A2UI_COMPONENTS, type A2uiSurface, type A2uiAction, type A2uiComponent, type A2uiParseResult, type A2uiSurfaceViewProps } from "@dk-oasis/shared/chat-panel";`
+- 소스: `src/frontend/shared/src/components/chat-panel/a2ui/A2uiSurfaceView.tsx`, `surface.ts`
+- Part B 허용 목록(§1): `chat-panel` 에 함께 든다.
+
+## 언제 쓰나
+
+- 쓴다: AI 가 도구(`show_ui`)로 보낸 화면을 그릴 때. 보통 직접 쓰지 않고 `ChatPanelItem.ui` 로 넘긴다([ChatPanel](chat-panel.md)).
+- 쓰지 않는다:
+  - 저장·삭제 확인 → `ChatPanel` 의 `confirm` 카드.
+  - 사람이 짠 업무 화면 → 일반 `form`·`grid` 부품.
+- 받는 것: A2UI 1.0 메시지 `createSurface`(하나)·`updateComponents`·`updateDataModel`. 「DMES 채팅 카탈로그」(`dmes-chat/v1`) 부품만 그린다.
+  - `Text`(굵게·목록 등 `ChatText`), `Row`·`Column`·`List`(목록 틀 포함), `Card`, `Divider`, `Button`, `TextField`, `DateTimeInput`, `ChoicePicker`, `CheckBox`, `Table`(DMES 가 더한 읽기 전용 표, `footer` 합계 줄).
+  - 검사 함수 `required`·`numeric`·`length`, 글 함수 `formatNumber`.
+  - 단추의 `functionCall`(링크 열기 등)은 받지 않는다.
+- 그리기 전에 `parseA2uiSurface(input)` 로 검사한다. 배열·`{messages}`·JSON 글을 받고, JSON 글의 빠진 닫는 괄호는 맞춰 읽는다. 틀리면 AI 가 고칠 수 있는 오류 글(최대 8개)을 준다.
+  - 글 안의 `$/경로`·`${이름}`·`{{이름}}` 은 오류다(사용자에게 그대로 보인다).
+  - 입력 칸 `value` 는 `{"@path":"/경로"}` 여야 한다.
+- 데이터 모델은 이 부품 안에 있다. 검사 글은 칸을 건드린 뒤에, 또는 단추를 눌렀을 때 보인다. 검사가 틀리면 단추를 눌러도 `onAction` 이 오지 않는다.
+- 입력 칸은 shared `Input`·`Textarea`·`DatePicker`·`Radio`·`Checkbox` 로 그린다.
+
+## 표준 사용
+
+```tsx
+import { A2uiSurfaceView, parseA2uiSurface } from "@dk-oasis/shared/chat-panel";
+
+export function UiPreview({ payload, onPick }: { payload: unknown; onPick: (text: string) => void }) {
+  const r = parseA2uiSurface(payload);
+  if (!r.ok) return <pre>{r.errors.join("\n")}</pre>;
+  return <A2uiSurfaceView surface={r.surface} onAction={(a) => onPick(`${a.userMessage} ${JSON.stringify(a.context)}`)} />;
+}
+```
+
+## Props
+
+| prop | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `surface` | `A2uiSurface` | — | `parseA2uiSurface` 가 돌려준 화면 |
+| `locked` | `boolean` | `false` | 보냈거나 지난 화면. 흐리게 하고 입력·단추를 막는다 |
+| `lockedNote` | `string` | — | 잠긴 화면 아래 한 줄(예: 보냄: HONG01) |
+| `busy` | `boolean` | `false` | 진행 중. 단추만 막는다 |
+| `onAction` | `(action: A2uiAction) => void` | — | 단추를 눌렀을 때. `A2uiAction` = `{ surfaceId; name; context; userMessage }`. `context` 는 지금 데이터로 푼 값이다 |
+
+## 흔한 실수
+
+| 실수 | 바로잡기 |
+|---|---|
+| 단추로 저장을 부름 | 단추는 값만 AI 에 돌려준다. 저장은 화면 단추·확인 카드·AI 권한을 거친다 |
+| 검사 없이 모델 JSON 을 그림 | `parseA2uiSurface` 의 `ok` 일 때만 그린다 |
+| 지난 질문에 화면 JSON 을 다시 보냄 | `summarizeSurface` 한 줄로 바꿔 보낸다. JSON 은 몇 KB 다 |
