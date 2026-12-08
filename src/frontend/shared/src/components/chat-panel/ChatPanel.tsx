@@ -6,6 +6,8 @@ import { Button } from "../form/Button";
 import { Textarea } from "../form/Textarea";
 import { VoiceInputButton, type VoiceInputButtonHandle } from "../voice-input";
 import { ChatText } from "./ChatText";
+import { A2uiSurfaceView } from "./a2ui/A2uiSurfaceView";
+import type { A2uiAction, A2uiSurface } from "./a2ui/surface";
 import { ChatPanelStyle } from "./styles";
 
 /** 채팅창 폭 범위(px). */
@@ -88,6 +90,12 @@ export interface ChatPanelItem {
   suggestions?: readonly string[];
   /** 답 아래 링크 단추(assistant). `onLink` 가 있을 때 보인다. */
   links?: readonly ChatPanelLink[];
+  /** 답 아래 AI 가 만든 작은 화면(assistant, A2UI). */
+  ui?: A2uiSurface;
+  /** 작은 화면을 잠갔는가 — 값을 보냈거나 다음 질문이 시작됐다. */
+  uiLocked?: boolean;
+  /** 잠긴 작은 화면 아래 한 줄(예: 보냄: HONG01). */
+  uiNote?: string;
 }
 
 export interface ChatPanelConfirm {
@@ -131,6 +139,8 @@ export interface ChatPanelProps {
   onSuggest?: (text: string) => void;
   /** 답 아래 링크 단추를 눌렀을 때. */
   onLink?: (itemId: string, linkId: string) => void;
+  /** 작은 화면의 단추를 눌렀을 때 — 호출부가 값을 다음 질문으로 보낸다. 없으면 작은 화면은 잠긴 채 보인다. */
+  onUiAction?: (itemId: string, action: A2uiAction) => void;
   /** 대화 내려받기. 없으면 단추를 그리지 않는다. */
   onDownload?: () => void;
   /** 입력 칸 옆 음성 입력 단추(브라우저 음성 인식이 있을 때만 보인다). 들은 글은 입력 칸에 넣고 보내지 않는다. */
@@ -166,12 +176,29 @@ function Thumbs({ images, onRemove, disabled }: { images: readonly ChatPanelImag
   );
 }
 
-function AssistantView({ item, onSuggest, onLink }: { item: ChatPanelItem; onSuggest?: (text: string) => void; onLink?: (itemId: string, linkId: string) => void }) {
+interface AssistantViewProps {
+  item: ChatPanelItem;
+  onSuggest?: (text: string) => void;
+  onLink?: (itemId: string, linkId: string) => void;
+  onUiAction?: (itemId: string, action: A2uiAction) => void;
+  busy?: boolean;
+}
+
+function AssistantView({ item, onSuggest, onLink, onUiAction, busy }: AssistantViewProps) {
   const links = onLink ? (item.links ?? []) : [];
   const suggestions = onSuggest ? (item.suggestions ?? []).slice(0, SUGGESTIONS_MAX) : [];
   return (
     <div className="cm-chat__assistant">
       <ChatText text={item.text ?? ""} />
+      {item.ui && (
+        <A2uiSurfaceView
+          surface={item.ui}
+          locked={item.uiLocked || !onUiAction}
+          lockedNote={item.uiNote}
+          busy={busy}
+          onAction={onUiAction ? (a) => onUiAction(item.id, a) : undefined}
+        />
+      )}
       {links.length > 0 && (
         <div className="cm-chat__links" role="group" aria-label="근거" data-testid="chat-links">
           <span className="cm-chat__muted">근거</span>
@@ -236,9 +263,11 @@ interface ItemViewProps {
   onRetry?: () => void;
   onSuggest?: (text: string) => void;
   onLink?: (itemId: string, linkId: string) => void;
+  onUiAction?: (itemId: string, action: A2uiAction) => void;
+  busy?: boolean;
 }
 
-const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink }: ItemViewProps) {
+const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink, onUiAction, busy }: ItemViewProps) {
   switch (item.kind) {
     case "user":
       return (
@@ -248,7 +277,7 @@ const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLi
         </div>
       );
     case "assistant":
-      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} />;
+      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} onUiAction={onUiAction} busy={busy} />;
     case "status":
       return <div className="cm-chat__status">{item.text}</div>;
     case "error":
@@ -301,6 +330,7 @@ export function ChatPanel({
   autoRun,
   onSuggest,
   onLink,
+  onUiAction,
   voiceInput = true,
   maxLength = 2000,
 }: ChatPanelProps) {
@@ -471,6 +501,8 @@ export function ChatPanel({
             onRetry={item.id === lastId && !busy ? onRetry : undefined}
             onSuggest={item.id === suggestId ? suggest : undefined}
             onLink={onLink}
+            onUiAction={item.ui ? onUiAction : undefined}
+            busy={item.ui ? busy : undefined}
           />
         ))}
         {confirm && (

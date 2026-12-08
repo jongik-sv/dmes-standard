@@ -16,6 +16,7 @@ import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-stor
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep } from "./api";
 import { downloadChat, pressedLine, type ChatItemMeta } from "./chat-export";
+import { uiActionLine, uiActionQuestion } from "./ui-action";
 import { blockedReason } from "./dialog-block";
 import { newTurnState, runScreenCode } from "./code-runner";
 import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
@@ -91,7 +92,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const savedRef = useRef(new Map<string, Set<string>>());
   /** 이 대화에서 [계속] 한 작업(화면·단추) — 같은 작업은 다시 묻지 않는다. [새 대화]·새로 고침에서 사라진다. */
   const approvedRef = useRef(new Set<string>());
-  const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[] }>({ question: "", tabId: null, images: [] });
+  const lastRef = useRef<{ question: string; tabId: string | null; images: readonly PreparedImage[]; shown?: string }>({ question: "", tabId: null, images: [] });
   const seqRef = useRef(0);
   /** 이 대화에서 실제로 읽은 도움말(최근 것이 앞). 지난 질문에서 읽은 것도 AI 에 함께 보내므로 대화 동안 둔다. */
   const readRef = useRef<HelpSource[]>([]);
@@ -239,8 +240,11 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     await send(question, { images });
   };
 
-  const send = async (question: string, { retryTabId, images = [] }: { retryTabId?: string | null; images?: readonly PreparedImage[] } = {}) => {
+  /** shown = 채팅에 보일 질문(작은 화면 단추). 없으면 question 그대로. */
+  const send = async (question: string, { retryTabId, images = [], shown }: { retryTabId?: string | null; images?: readonly PreparedImage[]; shown?: string } = {}) => {
     if (runRef.current) return;
+    // 새 질문이 시작되면 지난 작은 화면은 모두 잠근다 — 나중에 눌러 맥락 없는 값이 가지 않게 한다.
+    setItems((p) => (p.some((x) => x.ui && !x.uiLocked) ? p.map((x) => (x.ui && !x.uiLocked ? { ...x, uiLocked: true } : x)) : p));
     // [다시] 는 처음 물은 화면에서 한다.
     if (retryTabId != null && !tabOf(retryTabId)) {
       push({ kind: "status", text: "질문했던 화면이 닫혔습니다. 다시 입력해 주세요." });
@@ -249,10 +253,10 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     const run = new AbortController();
     runRef.current = run;
     const active = tabOf(retryTabId === undefined ? latest.current.activeTabId : retryTabId);
-    lastRef.current = { question, tabId: active?.id ?? null, images };
+    lastRef.current = { question, tabId: active?.id ?? null, images, shown };
     const think = latest.current.thinking;
     setTargetTab(active ? { id: active.id, title: active.title } : null);
-    const questionId = push({ kind: "user", text: question, ...(images.length > 0 ? { images: images.map((i) => ({ id: i.id, url: i.dataUrl, name: i.name })) } : {}) });
+    const questionId = push({ kind: "user", text: shown ?? question, ...(images.length > 0 ? { images: images.map((i) => ({ id: i.id, url: i.dataUrl, name: i.name })) } : {}) });
     metaRef.current.set(questionId, { at: new Date(), screen: active?.title ?? null });
     const turnId = `t${Date.now().toString(36)}${(seqRef.current += 1)}`;
     const turn = newTurnState();
@@ -346,6 +350,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         // 근거 표시만 온 답은 비지 않게 원문을 둔다.
         text: displayAnswer(outcome.text) || outcome.text,
         suggestions: outcome.suggestions,
+        ...(outcome.ui ? { ui: outcome.ui } : {}),
         links: sources.map((s, i) => ({ id: String(i), label: s.title ? `${s.name} > ${s.title}` : s.name })),
       });
       if (sources.length > 0) sourcesRef.current.set(id, sources);
@@ -412,7 +417,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         onDownload={() => downloadChat(items, metaRef.current, items.length >= ITEMS_MAX)}
         onClose={onClose}
         onUndo={undo}
-        onRetry={() => void send(lastRef.current.question, { retryTabId: lastRef.current.tabId, images: lastRef.current.images })}
+        onRetry={() => void send(lastRef.current.question, { retryTabId: lastRef.current.tabId, images: lastRef.current.images, shown: lastRef.current.shown })}
         thinking={thinking}
         autoRun={autoRun}
         images={
@@ -432,6 +437,13 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         // 추천 질문은 붙여 둔 그림을 보내지 않는다.
         onSuggest={(text) => void send(text)}
         onLink={(itemId, linkId) => setOpened(sourcesRef.current.get(itemId)?.[Number(linkId)] ?? null)}
+        // 작은 화면 단추 — 값을 다음 질문으로 보낸다. 보낸 화면은 「보냄」 한 줄과 함께 잠긴다.
+        onUiAction={(itemId, action) => {
+          if (runRef.current) return;
+          const line = uiActionLine(action, items.find((x) => x.id === itemId)?.ui);
+          setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: `보냄: ${line}` } : x)));
+          void send(uiActionQuestion(action), { shown: line });
+        }}
       />
       {opened && <HelpRefModal open onClose={() => setOpened(null)} refId={opened.ref} audience={opened.audience} />}
     </>

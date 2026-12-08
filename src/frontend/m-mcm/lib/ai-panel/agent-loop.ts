@@ -1,3 +1,4 @@
+import { parseA2uiSurface, summarizeSurface, type A2uiSurface } from "@dk-oasis/shared/chat-panel";
 import { splitFollowups } from "./followups";
 import { MAX_STEPS, QUESTION_MAX, RESULT_MAX, SCREEN_MARKER, type AiMessage, type AiStepReply, type AiToolCall, type ToolOutcome, type TurnRecord } from "./types";
 
@@ -28,7 +29,15 @@ export interface TurnDeps {
   onPhase?: (phase: "ai" | "menu" | "code") => void;
 }
 
-export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; record: TurnRecord; suggestions?: string[] };
+/** ui = AI 가 show_ui 로 만든 작은 화면 — 답 아래에 붙는다. */
+export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; record: TurnRecord; suggestions?: string[]; ui?: A2uiSurface };
+
+/** 작은 화면 도구. 부르면 이번 질문이 끝난다. */
+export const TOOL_UI = "show_ui";
+/** 작은 화면만 오고 글이 없을 때의 답 — 단추가 있으면 고르기, 없으면(표 등) 보기. */
+const uiAnswer = (s: A2uiSurface) => (Object.values(s.components).some((c) => c.component === "Button") ? "아래 화면에서 골라 주세요." : "아래 화면을 확인해 주세요.");
+/** 지난 질문의 작은 화면 인자 — 화면 JSON 은 다시 보내지 않는다. */
+const PAST_UI_INPUT = { ui: "(지난 작은 화면 — 생략)" };
 
 export function clipText(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}…(잘림: 전체 ${text.length}자 중 ${max}자)`;
@@ -73,7 +82,9 @@ export function historyMessages(history: readonly TurnRecord[], maxBytes: number
         (m): AiMessage =>
           m.role === "tool"
             ? { role: "tool", toolResults: m.toolResults.map((r) => ({ ...r, content: clipText(r.content.split(SCREEN_MARKER)[0], HISTORY_RESULT_MAX) })) }
-            : m,
+            : m.role === "assistant" && m.toolCalls?.some((c) => c.name === TOOL_UI)
+              ? { ...m, toolCalls: m.toolCalls.map((c) => (c.name === TOOL_UI ? { ...c, input: PAST_UI_INPUT } : c)) }
+              : m,
       ),
       { role: "assistant", text: t.answer },
     ];
@@ -127,14 +138,28 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
       if (text) return { ...end("answer", text), suggestions: split.suggestions };
       return end("answer", last ? limitAnswer([...done], "") : "답이 비어 있습니다. 다시 물어 주세요.");
     }
+    const calls = normalizeCalls(reply.toolCalls, stepNo);
+    // 작은 화면 하나만 불렀으면 검사해 붙이고 끝낸다 — 실행하는 일이 없으므로 마지막 호출이어도 된다.
+    const ui = calls.length === 1 && calls[0].name === TOOL_UI ? showUi(calls[0]) : null;
+    if (ui?.surface) {
+      record.messages.push(
+        { role: "assistant", text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
+        { role: "tool", toolResults: [{ toolCallId: calls[0].id, content: ui.out.content, error: false }] },
+      );
+      return { ...end("answer", text || uiAnswer(ui.surface)), suggestions: split.suggestions, ui: ui.surface };
+    }
     // 마지막 호출에서도 도구를 불렀다 — 실행하지 않고 한 일·못 한 일 답으로 끝낸다(빈 답 금지, Haiku-2 #1).
     if (last) return end("answer", limitAnswer([...done], text));
 
-    const calls = normalizeCalls(reply.toolCalls, stepNo);
     const outs: { call: AiToolCall; out: ToolOutcome }[] = [];
     for (const call of calls) {
       // 멈춘 뒤 남은 호출은 실행하지 않되 짝을 맞춰 적는다 — 앞서 칸을 바꿨다면 다음 질문이 그 사실을 안다.
-      const out: ToolOutcome = aborted() ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true } : await runTool(call, deps);
+      const out: ToolOutcome = aborted()
+        ? { content: "사용자가 멈춰 실행하지 않았습니다.", error: true }
+        : call.name === TOOL_UI
+          ? // 다른 도구와 함께 부른 화면은 그 결과를 보기 전에 쓴 값이다 — 그리지 않고 다시 부르게 한다.
+            (ui?.out ?? { content: "show_ui 는 다른 도구와 함께 부르지 않습니다. 다른 도구의 결과를 읽은 뒤 show_ui 만 다시 부르세요.", error: true })
+          : await runTool(call, deps);
       for (const d of out.done?.split(" · ") ?? []) if (d.trim()) addDone(done, d.trim());
       outs.push({ call, out });
     }
@@ -211,8 +236,18 @@ function safeDescribe(deps: TurnDeps): string | null {
   }
 }
 
+/** 작은 화면을 검사한다. 맞으면 surface, 틀리면 AI 가 고칠 오류 결과. */
+function showUi(call: AiToolCall): { surface?: A2uiSurface; out: ToolOutcome } {
+  // 배열로 정했지만 사내 모델이 JSON 글로 줄 때가 있다 — 글도 읽는다(괄호 짝은 검사기가 맞춘다).
+  const ui = call.input.ui;
+  if (call.invalid || !(Array.isArray(ui) || (typeof ui === "string" && ui.trim()))) return { out: { content: "ui 는 A2UI 메시지 배열이어야 합니다. 고쳐서 다시 부르세요.", error: true } };
+  const r = parseA2uiSurface(ui);
+  if (!r.ok) return { out: { content: `작은 화면을 그리지 못했습니다. 고쳐서 show_ui 를 다시 부르세요. 고친 이야기는 답에 쓰지 않습니다.\n- ${r.errors.join("\n- ")}`, error: true } };
+  return { surface: r.surface, out: { content: `사용자에게 보였습니다: ${summarizeSurface(r.surface)}. 사용자의 답은 다음 질문으로 옵니다.`, error: false } };
+}
+
 async function runTool(call: AiToolCall, deps: TurnDeps): Promise<ToolOutcome> {
-  if (call.name !== "menu_cli" && call.name !== "run_code") return { content: "없는 도구입니다. menu_cli 와 run_code 만 있습니다.", error: true };
+  if (call.name !== "menu_cli" && call.name !== "run_code") return { content: "없는 도구입니다. menu_cli, run_code, show_ui 만 있습니다.", error: true };
   if (call.invalid) return { content: "인자를 읽을 수 없습니다. 도구 정의대로 다시 부르세요.", error: true };
   const value = call.input[call.name === "menu_cli" ? "command" : "code"];
   if (typeof value !== "string" || !value.trim()) return { content: "인자가 비었습니다.", error: true };

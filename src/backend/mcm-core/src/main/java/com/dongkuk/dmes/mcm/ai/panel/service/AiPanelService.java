@@ -224,7 +224,12 @@ public class AiPanelService {
     /** invalid = 인자를 읽지 못했거나 필수 인자가 비었다 — 브라우저는 실행하지 않고 오류 결과를 돌려준다. */
     private static Map<String, Object> view(LlmToolCall call) {
         String required = AiPanelPrompt.requiredArgument(call.name());
-        boolean missing = required != null && !(call.input().get(required) instanceof String s && !s.isBlank());
+        Object value = required == null ? null : call.input().get(required);
+        // show_ui 의 ui 는 배열로 정했지만 사내 모델이 JSON 글로 줄 때가 있다 — 빈 배열·빈 글만 막고 검사는 브라우저가 한다.
+        boolean nonBlank = value instanceof String s && !s.isBlank();
+        boolean missing = required != null && !(AiPanelPrompt.TOOL_UI.equals(call.name())
+                ? nonBlank || value instanceof List<?> list && !list.isEmpty()
+                : nonBlank);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", call.id());
         // 빈 이름은 다음 요청의 이름 검사를 통과하지 못하므로 바꿔 둔다(브라우저는 모르는 도구로 오류를 돌려준다).

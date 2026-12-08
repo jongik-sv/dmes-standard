@@ -48,6 +48,27 @@ const CHAT_PANEL_CSS = `
 :is(.cm-chat__thumb button, .cm-chat__link, .cm-chat__chip, .cm-chat__toggle):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 .cm-chat__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm); margin-top: 6px; }
 .cm-chat__bar > .cm-chat__muted { flex: 1 1 auto; }
+.cm-a2ui { position: relative; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 14px 10px 10px; border: 1.5px dashed var(--color-ai, #8b5cf6); border-radius: var(--radius-md); background: var(--color-bg); }
+.cm-a2ui[data-locked] { opacity: 0.6; }
+.cm-a2ui__tag { position: absolute; top: -9px; left: 8px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-ai, #8b5cf6); font-size: var(--font-size-xs, 11px); font-weight: 600; }
+.cm-a2ui__col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cm-a2ui__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.cm-a2ui__row--end { justify-content: flex-end; }
+.cm-a2ui__row--center { justify-content: center; }
+.cm-a2ui__row--spaceBetween { justify-content: space-between; }
+.cm-a2ui__card { padding: 8px 10px; border: 1px solid var(--color-border-light); border-radius: var(--radius-sm); background: var(--color-bg-light); }
+.cm-a2ui__divider { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--color-border-light); }
+.cm-a2ui__caption { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.cm-a2ui__field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cm-a2ui__label { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.cm-a2ui__error { font-size: var(--font-size-sm); color: var(--color-danger); }
+.cm-a2ui__choices { display: flex; flex-direction: column; gap: 4px; }
+.cm-a2ui__note { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.cm-a2ui__table { overflow-x: auto; }
+.cm-a2ui__table table { border-collapse: collapse; width: 100%; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.cm-a2ui__table th, .cm-a2ui__table td { padding: 3px 8px; border: 1px solid var(--color-border-light); white-space: nowrap; }
+.cm-a2ui__table th { background: var(--color-bg-grid-header); font-weight: 600; }
+.cm-a2ui__table tfoot td { font-weight: 600; background: var(--color-bg-light); }
 .cm-chat-text > :first-child { margin-top: 0; }
 .cm-chat-text > :last-child { margin-bottom: 0; }
 .cm-chat-text p, .cm-chat-text ul, .cm-chat-text ol, .cm-chat-text pre { margin: 6px 0; }
