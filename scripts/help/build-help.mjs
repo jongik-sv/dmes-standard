@@ -17,7 +17,7 @@ import { buttonsOf, loadButtonWords, placesOf } from './lib/button-scan.mjs';
 import { changedReport, gitChanged, missingSummary } from './lib/changed.mjs';
 import { labelWarnings, runChecks } from './lib/checks.mjs';
 import { createScanner } from './lib/code-scan.mjs';
-import { CONTACTS_FILE, CONTACTS_FLOW_DIR, contactListLines, contactsOf, readContactBook } from './lib/contacts.mjs';
+import { CONTACTS_FILE, CONTACTS_FLOW_DIR, contactListLines, contactRows, contactTable, contactsOf, readContactBook, spliceContactTable } from './lib/contacts.mjs';
 import { renderItGen } from './lib/it-gen.mjs';
 import { CARD_LIMIT, CONTACT_LIMIT, renderCard, renderIndex, renderIndexIt } from './lib/render.mjs';
 import { normalizeEol, parseSections } from './lib/sections.mjs';
@@ -33,8 +33,23 @@ export function buildHelp({ check = false, changed = null, root = path.resolve(H
   if (!fs.existsSync(helpDir)) return { fails: [`${helpDir}: 도움말 폴더가 없습니다`], warns: [], written: [], removed: [] };
   if (!fs.existsSync(legacyFile) && !check && fs.existsSync(path.dirname(legacyFile))) fs.writeFileSync(legacyFile, '{}\n');
   const legacy = fs.existsSync(legacyFile) ? JSON.parse(fs.readFileSync(legacyFile, 'utf8')) : {};
-  const tree = readTree(helpDir);
+  let tree = readTree(helpDir);
   const contacts = readContactBook(helpDir);
+  // 담당자 목록 문서(user.md)의 표 자리를 채운다 — 카드 지문이 user.md 를 보므로 카드보다 먼저 한다.
+  const tableFails = [];
+  const listUser = path.join(helpDir, CONTACTS_FLOW_DIR, 'user.md');
+  if (fs.existsSync(listUser)) {
+    const cur = normalizeEol(fs.readFileSync(listUser, 'utf8'));
+    const next = spliceContactTable(cur, contactTable(contactRows(tree.folders, contacts.book, MODULE_NAMES, nameOf)));
+    if (next === null) tableFails.push(`${CONTACTS_FLOW_DIR}/user.md: 담당자 표 자리(<!-- 담당자 표 … --> … <!-- /담당자 표 -->)가 없습니다`);
+    else if (next !== cur) {
+      if (check) tableFails.push(`${CONTACTS_FLOW_DIR}/user.md: 담당자 표가 contacts.md·화면 담당자와 다릅니다. node scripts/help/build-help.mjs 를 돌립니다`);
+      else {
+        fs.writeFileSync(listUser, next);
+        tree = readTree(helpDir);
+      }
+    }
+  }
   const bases = baseIndex(tree.folders);
   const scan = createScanner(root);
   const words = loadButtonWords(root);
@@ -116,7 +131,7 @@ export function buildHelp({ check = false, changed = null, root = path.resolve(H
   const { fails, warns } = runChecks({ tree, bases, scan, legacy, known, slugsOf, allText });
   for (const p of contacts.problems) fails.push(`${CONTACTS_FILE}: ${p}`);
   const report = changedReport({ scan, bases, helpRel: path.relative(root, helpDir).split(path.sep).join('/'), changed });
-  return { fails: [...fails, ...early, ...diffs].sort(byCode), warns: [...warns, ...codeDiffs, ...cardWarns, ...labelWarnings(tree, scan), ...report.warns].sort(byCode), written, removed, missing: report.missing };
+  return { fails: [...fails, ...tableFails, ...early, ...diffs].sort(byCode), warns: [...warns, ...codeDiffs, ...cardWarns, ...labelWarnings(tree, scan), ...report.warns].sort(byCode), written, removed, missing: report.missing };
 }
 
 function main(argv) {

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=608b481c93c3a3c2738d01ef3a94e5290b6fe3fd4b6b03e8edaa178d709c1457 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8b7d648aab2b984f20b992fbb820a0965f19eb728beb68762fe27ee521b5bfb1 -->
 # 담당자 목록 (flow:contacts)
 하는 일: 화면별 문의 담당자와 전화번호를 찾는 법을 알려 줍니다
 담당자 목록(찾는 순서: 화면 → 모듈 → 기본):
@@ -11,5 +11,6 @@
 - 마루 코드 화면(codeMng): 정코드(샘플) · MDM 운영팀 · ☎ 2002 · sample@example.com
 절:
 - 개요 → flow:contacts#개요
+- 전체 담당자 → flow:contacts#전체-담당자
 - 화면 담당자 찾는 순서 → flow:contacts#화면-담당자-찾는-순서
 - AI 도우미에게 묻기 → flow:contacts#ai-도우미에게-묻기

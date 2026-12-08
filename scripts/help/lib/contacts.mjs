@@ -95,22 +95,49 @@ const KIND = { screen: '화면', widget: '위젯', flow: '업무 흐름' };
  * folders: readTree 의 폴더들, moduleNames: 모듈 → 이름(앞 모듈이 먼저), nameOf: 폴더 → 이름. 담당자가 하나도 없으면 [].
  */
 export function contactListLines(folders, book, moduleNames, nameOf) {
+  const rows = contactRows(folders, book, moduleNames, nameOf);
+  const out = rows.map((r) => `- ${r.scope}: ${who(r.list)}${r.inherited ? ' (기본과 같음)' : ''}`);
+  return out.length ? ['담당자 목록(찾는 순서: 화면 → 모듈 → 기본):', ...out] : [];
+}
+
+/** 목록 줄의 원본 — {scope, list, inherited}. contactListLines(카드)와 contactTable(문서 표)이 같이 쓴다. */
+export function contactRows(folders, book, moduleNames, nameOf) {
   const names = { ...LIST_MODULE_NAMES, ...moduleNames };
   const all = [...folders.values()];
-  const out = [];
+  const rows = [];
   const base = clean(book.get(DEFAULT_KEY));
-  if (base.length) out.push(`- 기본(모든 화면): ${who(base)}`);
+  if (base.length) rows.push({ scope: '기본(모든 화면)', list: base, inherited: false });
   const modules = [...new Set(all.filter((f) => f.type === 'screen').map((f) => f.module))];
   const order = [...Object.keys(moduleNames).filter((m) => modules.includes(m)), ...modules.filter((m) => !(m in moduleNames)).sort()];
   for (const m of order) {
     const list = clean(book.get(m));
-    const label = `${names[m] ?? m}(${m}) 화면 전체`;
-    if (list.length) out.push(`- ${label}: ${who(list)}`);
-    else if (base.length) out.push(`- ${label}: ${who(base)} (기본과 같음)`);
+    const scope = `${names[m] ?? m}(${m}) 화면 전체`;
+    if (list.length) rows.push({ scope, list, inherited: false });
+    else if (base.length) rows.push({ scope, list: base, inherited: true });
   }
-  for (const f of all.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0))) {
+  for (const f of [...all].sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0))) {
     const own = clean(userDoc(f)?.front[CONTACT_KEY]);
-    if (own.length) out.push(`- ${nameOf(f)} ${KIND[f.type]}(${f.base}): ${who(own)}`);
+    if (own.length) rows.push({ scope: `${nameOf(f)} ${KIND[f.type]}(${f.base})`, list: own, inherited: false });
   }
-  return out.length ? ['담당자 목록(찾는 순서: 화면 → 모듈 → 기본):', ...out] : [];
+  return rows;
+}
+
+const cellOf = (v) => String(v ?? '').replace(/\|/g, '\\|');
+/** 문서 표(markdown). 담당자가 없으면 「등록된 담당자가 없습니다.」 */
+export function contactTable(rows) {
+  if (!rows.length) return '등록된 담당자가 없습니다.';
+  const lines = ['| 범위 | 이름 | 부서 | 전화 | 메일 |', '|---|---|---|---|---|'];
+  for (const r of rows) for (const c of r.list) lines.push(`| ${cellOf(r.scope + (r.inherited ? ' (기본과 같음)' : ''))} | ${cellOf(c['이름'])} | ${cellOf(c['부서'])} | ${cellOf(c['전화'])} | ${cellOf(c['메일'])} |`);
+  return lines.join('\n');
+}
+
+/** 담당자 목록 문서(user.md)의 표 자리 — 이 두 줄 사이를 build-help 가 채운다. */
+export const TABLE_START = '<!-- 담당자 표: build-help 가 채운다. 직접 고치지 않는다 -->';
+export const TABLE_END = '<!-- /담당자 표 -->';
+/** text 의 표 자리를 table 로 바꾼 글. 자리가 없으면 null. */
+export function spliceContactTable(text, table) {
+  const a = text.indexOf(TABLE_START);
+  const b = text.indexOf(TABLE_END);
+  if (a < 0 || b < a) return null;
+  return `${text.slice(0, a + TABLE_START.length)}\n${table}\n${text.slice(b)}`;
 }
