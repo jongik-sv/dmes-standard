@@ -32,7 +32,7 @@ function load(userId: string): Saved {
 }
 
 export function useAiPanel(): PortalShellSidePanel | undefined {
-  const [ready, setReady] = useState<{ userId: string; modelLabel: string; thinkingSelectable: boolean; imageInput: boolean } | null>(null);
+  const [ready, setReady] = useState<{ userId: string; modelLabel: string; thinkingSelectable: boolean; imageInput: boolean; feedbackRate: number } | null>(null);
   const [saved, setSaved] = useState<Saved>(DEFAULT);
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
         const [info, me] = await Promise.all([fetchAiPanelInfo(), getCurrentUser()]);
         if (!alive || !info.enabled || !me.ok) return;
         setSaved(load(me.user.id));
-        setReady({ userId: me.user.id, modelLabel: info.modelLabel, thinkingSelectable: info.thinkingSelectable, imageInput: info.imageInput });
+        setReady({ userId: me.user.id, modelLabel: info.modelLabel, thinkingSelectable: info.thinkingSelectable, imageInput: info.imageInput, feedbackRate: info.feedbackRate });
       } catch {
         // 확인하지 못하면 단추를 그리지 않는다.
       }
@@ -82,6 +82,7 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
           tabs={tabs}
           modelLabel={ready.modelLabel}
           imageInput={ready.imageInput}
+          feedbackRate={ready.feedbackRate}
           thinking={ready.thinkingSelectable ? { value: saved.thinking, onChange: setThinking } : undefined}
           autoRun={{ value: saved.autoRun, onChange: setAutoRun }}
           width={saved.width}

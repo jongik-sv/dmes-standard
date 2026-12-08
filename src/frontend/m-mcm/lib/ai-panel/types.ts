@@ -36,6 +36,8 @@ export interface AiPanelInfo {
   thinkingSelectable: boolean;
   /** 질문에 그림을 붙일 수 있는가. */
   imageInput: boolean;
+  /** 일을 한 답에서 만족도를 물을 비율(0~1, 0 이면 묻지 않음). 「의견」 단추는 늘 있다. */
+  feedbackRate: number;
 }
 
 /** 도구 하나를 실행한 결과 — `content` 는 AI 에 돌려줄 글. */

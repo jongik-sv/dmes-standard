@@ -39,7 +39,7 @@ import org.w3c.dom.NodeList;
 
 /**
  * {@code services/roleManagement/aiPanel.bpmn} 의 OASIS 계약(설계 2026-12-03-ai-chat-panel §7) — 스프링 없이 XML 만 파싱한다.
- * 두 action 모두 dto(params) 하나를 받고 output=result(Map). 요청 본문이 DTO 로 옮겨지는 실제 경로와 application.yml 묶기도 고정한다.
+ * 세 action(info·step·feedback) 모두 dto(params) 하나를 받고 output=result(Map). 요청 본문이 DTO 로 옮겨지는 실제 경로와 application.yml 묶기도 고정한다.
  */
 class AiPanelBpmnActionTest {
 
@@ -49,7 +49,7 @@ class AiPanelBpmnActionTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void aiPanel_은_두_분기이고_서비스_메서드와_대응한다() throws Exception {
+    void aiPanel_은_세_분기이고_서비스_메서드와_대응한다() throws Exception {
         Document doc = parse("services/roleManagement/aiPanel.bpmn");
 
         assertEquals("aiPanel", processId(doc));
@@ -58,8 +58,8 @@ class AiPanelBpmnActionTest {
         assertEquals("action", properties(gateway).get("input"), "게이트웨이는 params.action 으로 분기");
 
         Map<String, Element> byAction = tasksByAction(doc);
-        assertEquals(List.of("info", "step"), List.copyOf(byAction.keySet()));
-        assertEquals(2, doc.getElementsByTagNameNS(BPMN, "serviceTask").getLength());
+        assertEquals(List.of("feedback", "info", "step"), List.copyOf(byAction.keySet()));
+        assertEquals(3, doc.getElementsByTagNameNS(BPMN, "serviceTask").getLength());
         for (Map.Entry<String, Element> e : byAction.entrySet()) {
             Element task = e.getValue();
             Map<String, String> props = properties(task);
@@ -103,6 +103,17 @@ class AiPanelBpmnActionTest {
         assertNull(toDto(Map.of("turnId", "t-1")).getThinking());
     }
 
+    /** 만족도 — 점수는 정수로, 긴 대화 JSON 은 글자열 원문으로 도착한다. */
+    @Test
+    void feedback_본문의_점수와_대화가_그대로_도착한다() throws Exception {
+        String conv = "{\"items\":[{\"kind\":\"user\",\"text\":\"<b>&'\\n\"}]," + "\"x\":\"" + "a".repeat(500_000) + "\"}";
+        AiPanelRequest dto = toDto(Map.of("turnId", "t-1", "score", 2, "source", "USER", "question", "q", "commentTxt", "별로", "convJson", conv));
+        assertEquals(2, dto.getScore());
+        assertEquals("USER", dto.getSource());
+        assertEquals("별로", dto.getCommentTxt());
+        assertTrue(conv.equals(dto.getConvJson()), "글자열 그대로");
+    }
+
     @Test
     void 본문_action_으로_info_경로에서_step_을_실행할_수_없다() {
         assertThrows(BusinessException.class, () -> new CactusRequestConverter()
@@ -123,6 +134,8 @@ class AiPanelBpmnActionTest {
         assertEquals(8192, off.getThinkingMaxTokens());
         assertFalse(off.isImageInput());
         assertTrue(bind(Map.of("AI_PANEL_IMAGE_INPUT", "true")).isImageInput());
+        assertEquals(0.2, off.getFeedbackRate());
+        assertEquals(0.0, bind(Map.of("AI_PANEL_FEEDBACK_RATE", "0")).getFeedbackRate());
 
         AiPanelProperties on = bind(Map.of("AI_PANEL_ENABLED", "true", "AI_PANEL_BASE_URL", "http://ai.local/v1",
                 "AI_PANEL_MODEL", "m", "AI_PANEL_ALLOWED_USERS", "u1,u2"));

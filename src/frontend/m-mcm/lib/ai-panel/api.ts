@@ -1,4 +1,4 @@
-/** aiPanel/info·step 호출. */
+/** aiPanel/info·step·feedback 호출. */
 import { createJsonApiClient } from "@/lib/http/json-api-client";
 import type { AiMessage, AiPanelInfo, AiStepReply, AiToolCall } from "./types";
 
@@ -33,7 +33,7 @@ export function parseStepReply(out: Record<string, unknown>): AiStepReply {
   };
 }
 
-async function call(action: "info" | "step", params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+async function call(action: "info" | "step" | "feedback", params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
   return unwrapAiPanel(await api.request<unknown>(`/api/mcm/oasis/aiPanel/${action}`, { method: "POST", body: { meta: { menuId: MENU_ID }, params }, signal }));
 }
 
@@ -46,6 +46,7 @@ export async function fetchAiPanelInfo(): Promise<AiPanelInfo> {
     remainingToday: typeof out.remainingToday === "number" ? out.remainingToday : 0,
     thinkingSelectable: out.thinkingSelectable === true,
     imageInput: out.imageInput === true,
+    feedbackRate: typeof out.feedbackRate === "number" && Number.isFinite(out.feedbackRate) ? Math.min(1, Math.max(0, out.feedbackRate)) : 0,
   };
 }
 
@@ -54,4 +55,10 @@ export async function requestStep(req: { turnId: string; stepNo: number; pageId:
   if (req.pageId && PAGE_ID.test(req.pageId)) params.pageId = req.pageId;
   if (req.thinking) params.thinking = true;
   return parseStepReply(await call("step", params, signal));
+}
+
+/** 만족도 한 건을 보낸다 — params 는 feedback.ts 의 buildFeedbackParams. 대화를 함께 남겼는지 돌려준다. */
+export async function sendFeedback(params: Record<string, unknown>): Promise<{ conversationSaved: boolean }> {
+  const out = await call("feedback", params);
+  return { conversationSaved: out.conversationSaved === true };
 }
