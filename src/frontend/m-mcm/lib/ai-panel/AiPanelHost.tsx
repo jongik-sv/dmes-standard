@@ -440,7 +440,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         // 작은 화면 단추 — 값을 다음 질문으로 보낸다. 보낸 화면은 「보냄」 한 줄과 함께 잠긴다.
         onUiAction={(itemId, action) => {
           if (runRef.current) return;
-          const line = uiActionLine(action);
+          const line = uiActionLine(action, items.find((x) => x.id === itemId)?.ui);
           setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: `보냄: ${line}` } : x)));
           void send(uiActionQuestion(action), { shown: line });
         }}

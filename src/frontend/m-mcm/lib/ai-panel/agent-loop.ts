@@ -34,8 +34,8 @@ export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; 
 
 /** 작은 화면 도구. 부르면 이번 질문이 끝난다. */
 export const TOOL_UI = "show_ui";
-/** 작은 화면만 오고 글이 없을 때의 답. */
-const UI_ANSWER = "아래 화면에서 골라 주세요.";
+/** 작은 화면만 오고 글이 없을 때의 답 — 단추가 있으면 고르기, 없으면(표 등) 보기. */
+const uiAnswer = (s: A2uiSurface) => (Object.values(s.components).some((c) => c.component === "Button") ? "아래 화면에서 골라 주세요." : "아래 화면을 확인해 주세요.");
 /** 지난 질문의 작은 화면 인자 — 화면 JSON 은 다시 보내지 않는다. */
 const PAST_UI_INPUT = { ui: "(지난 작은 화면 — 생략)" };
 
@@ -146,7 +146,7 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
         { role: "assistant", text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
         { role: "tool", toolResults: [{ toolCallId: calls[0].id, content: ui.out.content, error: false }] },
       );
-      return { ...end("answer", text || UI_ANSWER), suggestions: split.suggestions, ui: ui.surface };
+      return { ...end("answer", text || uiAnswer(ui.surface)), suggestions: split.suggestions, ui: ui.surface };
     }
     // 마지막 호출에서도 도구를 불렀다 — 실행하지 않고 한 일·못 한 일 답으로 끝낸다(빈 답 금지, Haiku-2 #1).
     if (last) return end("answer", limitAnswer([...done], text));

@@ -78,6 +78,12 @@ describe("runTurn — show_ui", () => {
     expect(res.role === "tool" && res.toolResults[1].content).toContain("함께 부르지 않습니다");
   });
 
+  it("단추 없는 화면(표)만 오면 「확인해 주세요」", async () => {
+    const table = [{ version: "1.0", createSurface: { surfaceId: "t", components: [{ id: "root", component: "Table", columns: [{ key: "a", label: "A" }], rows: [{ a: 1 }] }] } }];
+    const r = await runTurn("q", harness([calls("", { name: "show_ui", input: { ui: table } })]).deps);
+    expect(r.text).toBe("아래 화면을 확인해 주세요.");
+  });
+
   it("인자가 없거나 비면 실행하지 않는다", async () => {
     const h = harness([calls("", { name: "show_ui", input: {}, invalid: true }), text("죄송")]);
     const r = await runTurn("q", h.deps);
@@ -109,6 +115,13 @@ describe("ui-action", () => {
     expect(uiActionLine(a)).toBe("이 사람으로 · HONG01 · 예 · (빈값)");
     expect(uiActionQuestion(a)).toBe('[작은 화면 답] 사용자가 작은 화면 pick 에서 「이 사람으로」(pick_user) 단추를 눌렀다. 이 값으로 하던 일을 이어 한다.\n값: {"userId":["HONG01"],"top":true,"memo":null}');
   });
+  it("고르기 칸의 값은 보이던 글로 바꿔 보인다(AI 글은 값 그대로)", async () => {
+    const r = await runTurn("q", harness([calls("", { name: "show_ui", input: { ui } })]).deps);
+    expect(uiActionLine({ ...a, context: { userId: ["HONG01"] } }, r.ui)).toBe("이 사람으로 · HONG01");
+    const named = { ...r.ui!, components: { ...r.ui!.components, p: { ...r.ui!.components.p, options: [{ label: "홍길동 (HONG01)", value: "HONG01" }] } } };
+    expect(uiActionLine({ ...a, context: { userId: ["HONG01"] } }, named)).toBe("이 사람으로 · 홍길동 (HONG01)");
+  });
+
   it("값이 길면 질문 글자 수 안으로 자른다", () => {
     const q = uiActionQuestion({ ...a, context: { body: "가".repeat(5000) } });
     expect(q.length).toBeLessThanOrEqual(QUESTION_MAX);
