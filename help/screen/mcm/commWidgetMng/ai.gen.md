@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ba339a5b0c0f1fb24effdfe19123277973963afc3271e4c9f5969bbcca6b2208 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e67f92d528414f17e3a7fc8b9bf8c7c935e056bb6fb7815c9b00d52e3bc83b97 -->
 # 위젯 관리 (mcm:csa/commWidgetMng)
 하는 일: 위젯을 등록·수정하고 홈 화면의 기본 배치를 정합니다
+담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
 아닌 때: 공지사항 올리기 → 공지사항 관리(noticeMgmt)
 목록·입력: 배치 목록 · 위젯 목록
 단추: 조회 · 도움말 · 다시 시도(확인) · 부서 추가 · 복사(확인) · 저장(확인)

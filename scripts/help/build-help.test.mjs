@@ -419,3 +419,69 @@ test('notice_post_line_in_card: 공지사항 관리 카드에 「공지 올리�
   const words = card.split('\n').find((l) => l.startsWith('낱말: ')) ?? '';
   assert.match(words, /공지 올리기 = [^/]*게시중[^/]*게시시작일 오늘[^/]*상단 고정/);
 });
+
+// ── 담당자(help/contacts.md · user.md 「담당자」) ──────────────────────────
+const CONTACTS = '---\n기본:\n  - {이름: 기본(샘플), 부서: 정보기술팀, 전화: "1001"}\nmdm:\n  - {이름: 기준(샘플), 부서: MDM 운영팀, 전화: "2001", 메일: sample@example.com}\n---\n# 담당자\n';
+const contactOf = (root, p) => read(root, p).split('\n').find((l) => l.startsWith('담당자: ')) ?? null;
+
+test('contact_inherit: 화면 user.md → 모듈 → 기본 순서로 찾아 카드 「하는 일」 다음 줄에 싣는다', (t) => {
+  const root = repo(t, {
+    'help/contacts.md': CONTACTS,
+    [EDIT]: userMd({ 담당자: '\n  - {이름: 화면(샘플), 부서: 룰팀, 전화: "내선 2002"}\n  - {이름: 부(샘플), 전화: "02-123-4567"}' }),
+  });
+  const r = run(root);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(run(root, '--check').status, 0);
+  assert.equal(read(root, 'screen/mdm/ruleEdit/ai.gen.md').split('\n')[3], '담당자: 화면(샘플) · 룰팀 · ☎ 내선 2002 / 부(샘플) · ☎ 02-123-4567');
+  assert.equal(contactOf(root, 'screen/mdm/ruleMng/ai.gen.md'), '담당자: 기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com');
+  assert.equal(contactOf(root, 'widget/calc/ai.gen.md'), '담당자: 기본(샘플) · 정보기술팀 · ☎ 1001');
+  assert.equal(contactOf(root, 'flow/make/ai.gen.md'), '담당자: 기본(샘플) · 정보기술팀 · ☎ 1001');
+  // 지문에 contacts.md 가 든다 — 담당자만 고쳐도 카드가 어긋난다
+  fs.writeFileSync(path.join(root, 'help/contacts.md'), CONTACTS.replace('"1001"', '"1009"'));
+  assert.ok(buildHelp({ root, check: true }).fails.some((f) => f.startsWith('widget/calc/ai.gen.md')));
+});
+
+test('contact_empty: 담당자 원문이 없으면 카드에 담당자 줄이 없고, 모듈이 없으면 기본을 쓴다', (t) => {
+  const root = repo(t);
+  buildHelp({ root });
+  assert.equal(contactOf(root, 'screen/mdm/ruleEdit/ai.gen.md'), null);
+  const root2 = repo(t, { 'help/contacts.md': '---\n기본:\n  - {이름: 기본(샘플), 전화: "1001"}\nmls:\n  - {이름: 물류(샘플), 전화: "3001"}\n---\n' });
+  buildHelp({ root: root2 });
+  assert.equal(contactOf(root2, 'screen/mdm/ruleMng/ai.gen.md'), '담당자: 기본(샘플) · ☎ 1001');
+  // 빈 목록은 위 단계를 쓴다
+  const root3 = repo(t, { 'help/contacts.md': '---\n기본: []\n---\n', [EDIT]: userMd({ 담당자: '[]' }) });
+  const r3 = buildHelp({ root: root3 });
+  assert.deepEqual(r3.fails, []);
+  assert.equal(contactOf(root3, 'screen/mdm/ruleEdit/ai.gen.md'), null);
+});
+
+test('contact_not_in_card_budget: 담당자 줄은 카드 1,000자에 세지 않는다', (t) => {
+  const root = repo(t, { 'help/contacts.md': CONTACTS });
+  const plain = repo(t);
+  buildHelp({ root });
+  buildHelp({ root: plain });
+  const body = (r) => read(r, 'screen/mdm/ruleEdit/ai.gen.md').split('\n').slice(1).filter((l) => !l.startsWith('담당자: ')).join('\n');
+  assert.equal(body(root), body(plain));
+});
+
+const WRONG_CONTACT = [
+  ['전화 모양', { [EDIT]: userMd({ 담당자: '\n  - {이름: 가(샘플), 전화: "곧 알림"}' }) }, /user\.md: 「담당자」 1째 줄: 전화 「곧 알림」 모양이 틀렸습니다/],
+  ['이름 없음', { [EDIT]: userMd({ 담당자: '\n  - {부서: 팀, 전화: "1001"}' }) }, /「담당자」 1째 줄: 「이름」이 없습니다/],
+  ['전화 없음', { [EDIT]: userMd({ 담당자: '\n  - {이름: 가(샘플)}' }) }, /「담당자」 1째 줄: 「전화」가 없습니다/],
+  ['모르는 칸', { [EDIT]: userMd({ 담당자: '\n  - {이름: 가(샘플), 전화: "1001", 사번: "9"}' }) }, /모르는 칸 「사번」/],
+  ['메일 모양', { [EDIT]: userMd({ 담당자: '\n  - {이름: 가(샘플), 전화: "1001", 메일: 없음}' }) }, /메일 「없음」 모양이 틀렸습니다/],
+  ['목록 아님', { [EDIT]: userMd({ 담당자: '가(샘플)' }) }, /「담당자」은 - \{이름/],
+  ['따옴표 없는 4자리', { [EDIT]: userMd({ 담당자: '\n  - {이름: 가(샘플), 전화: 1001}' }) }, /「1001」는 글자로 읽히지 않습니다/],
+  ['contacts.md 키', { 'help/contacts.md': '---\n공통:\n  - {이름: 가(샘플), 전화: "1001"}\n---\n' }, /contacts\.md: 키 「공통」는/],
+  ['contacts.md 전화', { 'help/contacts.md': '---\nmdm:\n  - {이름: 가(샘플), 전화: "x"}\n---\n' }, /contacts\.md: 「mdm」 1째 줄: 전화 「x」/],
+];
+for (const [name, over, expected] of WRONG_CONTACT) {
+  test(`잘못(담당자): ${name}`, (t) => {
+    const root = repo(t, over);
+    buildHelp({ root });
+    const r = run(root, '--check');
+    assert.equal(r.status, 1, r.stderr);
+    const lines = r.stderr.split('\n').filter((l) => l.startsWith('실패'));
+    assert.ok(lines.some((l) => expected.test(l)), lines.join('\n'));
+  });
+}

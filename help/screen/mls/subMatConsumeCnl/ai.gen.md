@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ad216063805fed54e80c5d68a40a404105a9869b390e3e6dac620b4c04451c0e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f5257e7cefb094d0468a80fd1824ff2cbc5e191aa086e50128ce5c9ca4317714 -->
 # 소모취소처리(샘플) (mls:lsi/subMatConsumeCnl)
 하는 일: 보고한 부재료 소모를 소모문서 단위로 취소하는 샘플 화면입니다
+담당자: 박물류(샘플) · 물류운영팀 · ☎ 3001 · sample@example.com
 아닌 때: 소모를 새로 보고하기 → 소모보고(샘플)(subMatConsumeRpt) / 소모 실적을 기간으로 조회만 하기 → 소모실적 조회(샘플)(subMatConsumeInq)
 목록·입력: 소모문서 · 소모실적 상세정보
 단추: 조회 · 저장(확인)

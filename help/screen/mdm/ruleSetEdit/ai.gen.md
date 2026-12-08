@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=bafaa5c9024414263faf20e22e70a5ffdd4de14159198bb6af935544b1cbf455 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=eb75e03d47031e4890249635b2981f58817c12822f9cb4ccf9bd84e682599b0a -->
 # 룰 세트 편집 (mdm:dme/ruleSetEdit)
 하는 일: 룰 세트의 흐름을 그려 수정하고 값을 입력해 시험 실행합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 룰 하나의 의사결정표 고치기 → 룰 화면(ruleEdit) / 룰 세트 찾기와 새로 등록하기 → 룰 세트(ruleSetMng) / 룰 세트 버전을 검사하고 확정하기 → 룰 세트 확정(ruleSetConfirm)
 목록·입력: 부를 룰 세트 고르기
 단추: 찾기 · 지정(확인) · 닫기 · 이 순서로 한 줄 흐름 만들기(확인) · 취소 · 저장(확인) · 폼으로 가져오기(확인) · 지금 입력 저장(확인) · 불러오기(확인) · 디버그로 열기(확인) · 고치기(확인) · 지우기(확인) · 삭제(확인) · 안으로 들어가기(확인) · 고침 취소(확인) · 넣기(확인) · 기본 크기(확인) · 외관 초기화(확인) · 빼기(확인)

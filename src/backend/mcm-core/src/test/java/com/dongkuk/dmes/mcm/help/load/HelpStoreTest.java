@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.dongkuk.dmes.mcm.help.HelpProperties;
 import com.dongkuk.dmes.mcm.help.model.HelpAudience;
+import com.dongkuk.dmes.mcm.help.model.HelpContact;
 import com.dongkuk.dmes.mcm.help.model.HelpDocument;
 import com.dongkuk.dmes.mcm.help.model.HelpFolder;
 import com.dongkuk.dmes.mcm.help.model.HelpLibrary;
@@ -72,6 +73,29 @@ class HelpStoreTest {
         HelpLibrary lib = HelpLibraryBuilder.build(Map.of("screen/mcm/a/it.gen.md", "<!-- AUTO-GENERATED x -->\n# 가 소스\n## 테이블\n"));
         assertThat(lib.find("a", HelpAudience.IT).ref()).isEqualTo("a/it.gen");
         assertThat(lib.find("a", HelpAudience.IT).doc().name()).isEqualTo("가 소스");
+    }
+
+    @Test
+    void 담당자_원문을_읽고_잘못되면_담당자만_뺀다() {
+        String md = "---\n화면: m:x\n이름: 가\n설명: 나\n---\n";
+        HelpLibrary lib = HelpLibraryBuilder.build(Map.of("screen/mcm/a/user.md", md, "screen/mls/b/user.md", md,
+                "contacts.md", "---\n기본:\n  - {이름: 기본(샘플), 전화: \"1001\"}\nmls:\n  - {이름: 물류(샘플), 전화: \"3001\"}\n---\n"));
+        assertThat(lib.contactsOf(lib.find("a", HelpAudience.USER).folder())).extracting(HelpContact::name).containsExactly("기본(샘플)");
+        assertThat(lib.contactsOf(lib.find("b", HelpAudience.USER).folder())).extracting(HelpContact::phone).containsExactly("3001");
+
+        HelpLibrary broken = HelpLibraryBuilder.build(Map.of("screen/mcm/a/user.md", md, "contacts.md", "---\n기본: [가\n---\n"));
+        assertThat(broken.folders()).hasSize(1);
+        assertThat(broken.contactsOf(broken.folders().get(0))).isEmpty();
+    }
+
+    @Test
+    void 폴더_설정이면_담당자_원문도_읽는다(@TempDir Path dir) throws IOException {
+        Path user = dir.resolve("screen/mcm/a/user.md");
+        Files.createDirectories(user.getParent());
+        Files.writeString(user, "---\n화면: m:x\n이름: 가\n설명: 나\n---\n");
+        Files.writeString(dir.resolve("contacts.md"), "---\nmcm:\n  - {이름: 공통(샘플), 전화: \"1002\"}\n---\n");
+        HelpLibrary lib = store(dir.toString()).library();
+        assertThat(lib.contactsOf(lib.folders().get(0))).extracting(HelpContact::name).containsExactly("공통(샘플)");
     }
 
     @Test

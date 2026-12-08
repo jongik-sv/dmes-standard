@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8624b10a0708ebfcff5f0ff3468cb7780d96c548a3e28ed019b671a6eedbbd76 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9a3e5811e58e5f98274f68ae4fbe2a82c6c61158e58a4da6f731c8004dacfcb1 -->
 # 룰 계산기 (widget:rule-calc)
 하는 일: 업무 화면에서 고른 행의 값으로 계산하고 결과를 화면에 넣습니다
+담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com
 절:
 - 개요 → widget:rule-calc#개요
 - 한눈에 보기 → widget:rule-calc#한눈에-보기

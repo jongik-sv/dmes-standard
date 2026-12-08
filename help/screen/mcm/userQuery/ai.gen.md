@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=29076865a3c7ddc0c48ea49129bfd594f1d85fad046c339ea0754b1245437da1 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=06b30513507066dbee5a21b29974195e64459bcd56cbdf48b4a9b4fc12911e67 -->
 # 맞춤 레포트 조회 (mcm:cmq/userQuery)
 하는 일: 나에게 할당된 레포트를 선택해 조건을 입력하고 조회합니다
+담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
 아닌 때: 레포트를 만들거나 고치기, 사람에게 할당하기 → 맞춤 레포트 관리(userQueryMng) / 테이블 자료를 바로 조회하기 → DB 뷰어(dbViewer)
 목록·입력: 쿼리 목록
 단추: 조회

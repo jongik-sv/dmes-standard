@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6ce32d9e8b64b5a3758cf9c06f431c709e70eee235aa7d45116db11569800c85 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8b9394cb264309e0ac6dde3e1cb00b24c4a8cefbfcebace5ebc8d35b7b54ce69 -->
 # 도움말 (mcm:csa/helpDoc)
 하는 일: 화면과 위젯, 업무 흐름의 사용 방법을 찾아 읽을 수 있습니다
+담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
 단추: 다시 시도(확인) · 화면 열기(확인)
 절:
 - 한눈에 보기 → helpDoc#한눈에-보기

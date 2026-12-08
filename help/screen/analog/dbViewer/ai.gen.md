@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=34d0eee2fa3045201a0d987da7d24112fbf46caef294fd1e9ed42f220dcf7333 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2ec0dd4ed2d1cf21378ce6a020d3b9aaabb8207bf6ea001cc6c6e68a7d43e254 -->
 # DB 뷰어 (analog:anl/dbViewer)
 하는 일: 데이터베이스 테이블을 선택해 읽기 전용으로 조회합니다
+담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com
 아닌 때: 서버 로그 찾기 → 로그 뷰어(logViewer) / 사용자에게 나눠 줄 레포트 만들기 → 맞춤 레포트 관리(userQueryMng)
 절:
 - 한눈에 보기 → dbViewer#한눈에-보기

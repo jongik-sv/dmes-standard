@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=cfab15332ca7af523c4af09e02bc3a556c785d6c5ebdcb02c2218e99c040b95a -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=cd36d44d18aa0e863e0aaacf36a504b91a6d6940d1c463283d41c9731f5d9011 -->
 # 레이아웃 확정 (mdm:dmb/layoutConfirm)
 하는 일: 전문과 전문 헤더의 작성 중 버전을 검사하고 확정합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 마루 코드 버전 확정 → 버전 확정(codeConfirm) / 룰 버전 확정 → 버전 확정(ruleConfirm) / 룰 세트 버전 확정 → 룰 세트 확정(ruleSetConfirm) / 전문 내용 고치기 → 전문 레이아웃(layoutMng) / 확정 되돌리기 → 전문 레이아웃(layoutMng)
 단추: 조회 · 검사 · 확정(확인)
 작업 순서: 전문 버전 확정하기 · 헤더 버전 확정하기 · 적용 시각을 바꿔 다시 확정하기

@@ -12,9 +12,20 @@ import java.util.List;
  * @param userCard    {@code ai.gen.md} 글. 없으면 null
  * @param userDocs    user, user-* 순서
  * @param itDocs      it, it-*, it.gen 순서
+ * @param contacts    user.md 머리 정보 「담당자」. 없으면 빈 목록 — 모듈·기본 담당자는 {@link HelpLibrary#contactsOf} 가 찾는다
  */
 public record HelpFolder(HelpType type, String module, String base, String objectId, String pageId, List<String> flowScreens,
-                         String userCard, List<HelpDocument> userDocs, List<HelpDocument> itDocs) {
+                         String userCard, List<HelpDocument> userDocs, List<HelpDocument> itDocs, List<HelpContact> contacts) {
+
+    public HelpFolder {
+        contacts = contacts == null ? List.of() : List.copyOf(contacts);
+    }
+
+    /** 담당자 없는 폴더(시험·이전 호출용). */
+    public HelpFolder(HelpType type, String module, String base, String objectId, String pageId, List<String> flowScreens,
+                      String userCard, List<HelpDocument> userDocs, List<HelpDocument> itDocs) {
+        this(type, module, base, objectId, pageId, flowScreens, userCard, userDocs, itDocs, List.of());
+    }
 
     public List<HelpDocument> docs(HelpAudience audience) {
         return audience == HelpAudience.USER ? userDocs : itDocs;

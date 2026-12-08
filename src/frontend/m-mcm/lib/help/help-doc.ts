@@ -26,11 +26,20 @@ export interface HelpFindItem {
   desc: string;
   hit: { ref: string; title: string } | null;
 }
+/** 도움말 담당자 — 화면 user.md 「담당자」 → help/contacts.md 모듈 → 「기본」 순서로 서버가 찾는다. */
+export interface HelpContact {
+  name: string;
+  dept?: string;
+  phone: string;
+  mail?: string;
+}
 export interface HelpCard {
   ref: string;
   name: string;
   pageId: string | null;
   text: string;
+  /** 없으면 빈 목록(예전 서버는 칸이 없다). */
+  contacts?: HelpContact[];
 }
 export interface HelpSection {
   ref: string;
@@ -80,6 +89,26 @@ export async function fetchHelpSection(ref: string, audience: HelpAudience, sign
   return (await call(audience, { kind: "section", ref }, signal)) as HelpSection | null;
 }
 
+/** 담당자 한 줄 — 「홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com」. 여럿이면 「 / 」로 잇는다. 없으면 "". */
+export function contactText(contacts: readonly HelpContact[] | undefined): string {
+  const valid = (contacts ?? []).filter((c) => c && typeof c.name === "string" && c.name.trim() && typeof c.phone === "string" && c.phone.trim());
+  return valid.map((c) => [c.name, c.dept, `☎ ${c.phone}`, c.mail].filter((x) => typeof x === "string" && x.trim()).join(" · ")).join(" / ");
+}
+
+/**
+ * 문서 글 맨 위(# 제목 바로 아래)에 담당자 줄을 인용 칸으로 넣는다 — 모든 도움말 보기(모달·「도움말」 화면·위젯 「?」)가 같은 글을 쓴다.
+ * 담당자가 없으면 글을 그대로 둔다(아무것도 보이지 않는다). 마크다운 기호는 글자로 바꿔 서식이 생기지 않게 한다.
+ */
+export function withContacts(text: string, contacts: readonly HelpContact[] | undefined): string {
+  const who = contactText(contacts).replace(/([\\`*_[\]<>#|~])/g, "\\$1");
+  if (!who) return text;
+  const line = `> **담당자** ${who}`;
+  const head = /^(\uFEFF?\s*(?:<!--[\s\S]*?-->[ \t]*\n)?\s*#[ \t]+[^\n]*)(?:\n|$)/.exec(text);
+  if (!head) return `${line}\n\n${text}`;
+  const rest = text.slice(head[0].length).replace(/^\n+/, "");
+  return `${head[1]}\n\n${line}\n\n${rest}`;
+}
+
 /** 문서 전체 — 탭을 닫을 때까지 기억한다(사용자별). 실패는 기억하지 않는다. */
 const docCache = new Map<string, Promise<HelpDocument | null>>();
 
@@ -87,7 +116,9 @@ export function loadHelpDoc(ref: string, audience: HelpAudience, userId = ""): P
   const key = `${userId}\n${audience}\n${ref}`;
   const hit = docCache.get(key);
   if (hit) return hit;
-  const p = call(audience, { kind: "doc", ref }) as Promise<HelpDocument | null>;
+  const p = (call(audience, { kind: "doc", ref }) as Promise<HelpDocument | null>).then((doc) =>
+    doc ? { ...doc, text: withContacts(doc.text, doc.contacts) } : null
+  );
   docCache.set(key, p);
   p.then((doc) => { if (!doc) docCache.delete(key); }, () => docCache.delete(key));
   return p;

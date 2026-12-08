@@ -3,6 +3,7 @@ package com.dongkuk.dmes.mcm.help.parse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dongkuk.dmes.mcm.help.model.HelpContact;
 import com.dongkuk.dmes.mcm.help.model.HelpType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,26 @@ class HelpFrontMatterTest {
     })
     void 잘못된_머리_정보는_거절한다(String raw) {
         assertThatThrownBy(() -> HelpDocParser.parse(HelpType.SCREEN, "a", "user", raw)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 담당자는_user_md_에서만_읽고_이름_전화_없는_줄은_뺀다() {
+        String raw = "---\n화면: m:a\n이름: 가\n설명: 나\n담당자:\n  - {이름: 홍길동(샘플), 부서: 정보기술팀, 전화: \"1001\", 메일: sample@example.com}\n"
+                + "  - {이름: 전화없음}\n  - {이름: 둘째(샘플), 전화: 1002}\n---\n# 가\n";
+        HelpDocParser.Parsed p = HelpDocParser.parse(HelpType.SCREEN, "a", "user", raw);
+        assertThat(p.contacts()).containsExactly(new HelpContact("홍길동(샘플)", "정보기술팀", "1001", "sample@example.com"),
+                new HelpContact("둘째(샘플)", null, "1002", null));
+        assertThat(HelpDocParser.parse(HelpType.SCREEN, "a", "user-more", raw.replace("화면: m:a\n", "")).contacts()).isEmpty();
+        assertThat(HelpDocParser.parse(HelpType.SCREEN, "a", "user", "---\n화면: m:a\n이름: 가\n설명: 나\n담당자: []\n---\n").contacts()).isEmpty();
+        assertThatThrownBy(() -> HelpDocParser.parse(HelpType.SCREEN, "a", "user", "---\n화면: m:a\n이름: 가\n설명: 나\n담당자: 홍길동\n---\n"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 담당자_원문은_키별로_읽고_빈_목록은_뺀다() {
+        assertThat(HelpDocParser.contactBook("---\n기본:\n  - {이름: 가(샘플), 전화: \"1001\"}\nmdm: []\nmls:\n  - {이름: 나(샘플), 전화: \"3001\"}\n---\n# 담당자\n"))
+                .containsOnlyKeys("기본", "mls")
+                .containsEntry("mls", List.of(new HelpContact("나(샘플)", null, "3001", null)));
     }
 
     @Test

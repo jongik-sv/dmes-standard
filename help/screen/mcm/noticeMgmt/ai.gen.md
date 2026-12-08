@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=d768f4dff39c720226670b9f3783835b1bf4ce153afcef1b5cc0e52065c8042c -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=04c005a5d9df1831b965c60fee799a549c86de41dc10db8edfd27c02885656f7 -->
 # 공지사항 관리 (mcm:lsh/noticeMgmt)
 하는 일: 홈 화면 공지를 작성·게시하고 게시중지합니다
+담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
 아닌 때: 공지 대상으로 쓸 역할 만들기 → 역할 관리(commRoleMng) / 홈 화면의 위젯 배치 정하기 → 위젯 관리(commWidgetMng)
 목록·입력: 공지사항 목록 · 홈 화면 표시 미리보기
 단추: 조회 · 신규 · 저장(확인) · 삭제(확인) · 게시중지(확인) · 미리보기

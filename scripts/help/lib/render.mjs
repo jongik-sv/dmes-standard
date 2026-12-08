@@ -1,7 +1,10 @@
 // 생성 파일의 글 — index.md, index-it.md, ai.gen.md
+import { contactLine } from './contacts.mjs';
 import { groupsOf, nameOf, pageIdOf, srcSha256, userDoc } from './tree.mjs';
 
 export const CARD_LIMIT = 1000;
+/** 카드의 담당자 줄 — CARD_LIMIT 밖에 따로 둔다(서버·채팅창은 CARD_LIMIT + CONTACT_LIMIT 까지 받는다). */
+export const CONTACT_LIMIT = 200;
 
 export function header(sha) {
   return `<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다.${sha ? ` src-sha256=${sha}` : ''} -->`;
@@ -78,8 +81,9 @@ function flowTitles(doc) {
  * 끝으로 낱말(뒤에서부터)과 다음 화면을 뺀다. 그다음 단추 줄(buttons)을, 그다음 목록·입력 줄(places)을 뒤에서부터 뺀다. 뺀 것은 원문과 검색(머리 정보)에 남아 있고, dropped 로 알린다.
  * ### 제목이 빠지면 「작업 순서」 절 아래 제목을 「작업 순서:」 줄로 남긴다(여러 단계 일은 이 절을 먼저 읽는다). 이 줄은 맨 끝에 뺀다.
  * 길이에는 첫 줄(생성 표시)을 넣지 않는다.
+ * contacts: 이 폴더의 담당자(lib/contacts.mjs contactsOf). 「하는 일」 다음 줄에 싣고 빼지 않는다. 이 줄은 length 에 넣지 않는다(CONTACT_LIMIT 따로). contactsDoc: help/contacts.md 원문 — 있으면 지문에 넣는다(help-docs.gradle 과 같은 규칙).
  */
-export function renderCard(folder, bases, buttons = [], places = []) {
+export function renderCard(folder, bases, buttons = [], places = [], contacts = [], contactsDoc = null) {
   const u = userDoc(folder);
   const fm = u.front;
   const named = (id) => {
@@ -87,6 +91,7 @@ export function renderCard(folder, bases, buttons = [], places = []) {
     return f ? `${nameOf(f)}(${f.base})` : id;
   };
   const top = [`# ${nameOf(folder)} (${pageIdOf(folder) ?? folder.base})`, `하는 일: ${str(fm['설명'])}`];
+  const who = contactLine(contacts);
   const screens = list(fm['화면들']);
   if (screens.length) top.push(`화면 순서: ${screens.map(named).join(' → ')}`);
   const nots = (Array.isArray(fm['아닌 때']) ? fm['아닌 때'] : []).filter((x) => x && typeof x === 'object');
@@ -152,6 +157,13 @@ export function renderCard(folder, bases, buttons = [], places = []) {
   let fl = flows.length;
   while (fl > 0 && text.length > CARD_LIMIT) text = build(level, sub, n, keepNext, b, pl, (fl -= 1));
   if (fl < flows.length) dropped.push(`작업 순서 ${flows.length - fl}개`);
-  return { text: `${header(srcSha256(folder.user))}\n${text}\n`, length: text.length, dropped };
+  const length = text.length;
+  if (who) {
+    const lines = text.split('\n');
+    lines.splice(2, 0, who);
+    text = lines.join('\n');
+  }
+  const src = contactsDoc ? [...folder.user, contactsDoc] : folder.user;
+  return { text: `${header(srcSha256(src))}\n${text}\n`, length, contactLength: who.length, dropped };
 }
 

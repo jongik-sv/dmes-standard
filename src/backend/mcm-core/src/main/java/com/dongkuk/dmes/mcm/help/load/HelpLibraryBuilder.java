@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mcm.help.load;
 
 import com.dongkuk.dmes.mcm.help.model.HelpAudience;
+import com.dongkuk.dmes.mcm.help.model.HelpContact;
 import com.dongkuk.dmes.mcm.help.model.HelpDocument;
 import com.dongkuk.dmes.mcm.help.model.HelpFolder;
 import com.dongkuk.dmes.mcm.help.model.HelpLibrary;
@@ -34,6 +35,15 @@ final class HelpLibraryBuilder {
     private HelpLibraryBuilder() {}
 
     static HelpLibrary build(Map<String, String> files) {
+        Map<String, List<HelpContact>> contactBook = Map.of();
+        String contacts = files.get(HelpPaths.CONTACTS);
+        if (contacts != null) {
+            try {
+                contactBook = HelpDocParser.contactBook(contacts);
+            } catch (RuntimeException e) {
+                log.warn("[helpDoc] 담당자 파일이 잘못되어 뺍니다 file={} cause={}", HelpPaths.CONTACTS, e.getMessage());
+            }
+        }
         Map<String, Draft> drafts = new LinkedHashMap<>();
         new TreeMap<>(files).forEach((path, raw) -> {
             Matcher m = HelpPaths.DOC.matcher(path);
@@ -48,7 +58,7 @@ final class HelpLibraryBuilder {
         });
         List<HelpFolder> folders = byBase.values().stream()
                 .filter(f -> !f.userDocs().isEmpty() || !f.itDocs().isEmpty()).sorted(ORDER).toList();
-        return new HelpLibrary(folders);
+        return new HelpLibrary(folders, contactBook);
     }
 
     /** 만드는 중인 폴더. */
@@ -62,6 +72,7 @@ final class HelpLibraryBuilder {
         private String pageId;
         private List<String> flowScreens = List.of();
         private String card;
+        private List<HelpContact> contacts = List.of();
 
         private Draft(HelpType type, String module, String id) {
             this.type = type;
@@ -85,6 +96,7 @@ final class HelpLibraryBuilder {
                 (parsed.document().audience() == HelpAudience.USER ? userDocs : itDocs).add(parsed.document());
                 if (parsed.pageId() != null) pageId = parsed.pageId();
                 if (!parsed.flowScreens().isEmpty()) flowScreens = parsed.flowScreens();
+                if (!parsed.contacts().isEmpty()) contacts = parsed.contacts();
             } catch (RuntimeException e) {
                 log.warn("[helpDoc] 문서가 잘못되어 뺍니다 file={} cause={}", path, e.getMessage());
             }
@@ -96,7 +108,7 @@ final class HelpLibraryBuilder {
                     .ifPresent(user -> itDocs.replaceAll(d -> d.generated() ? d.generatedFor(user.name()) : d));
             itDocs.sort(DOC_ORDER);
             return new HelpFolder(type, module, base, type == HelpType.SCREEN ? id : null, pageId, flowScreens, card,
-                    List.copyOf(userDocs), List.copyOf(itDocs));
+                    List.copyOf(userDocs), List.copyOf(itDocs), contacts);
         }
     }
 }

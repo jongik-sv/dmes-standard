@@ -44,11 +44,12 @@ def verifyHelpDocs = tasks.register('verifyHelpDocs') {
         check('index.md', isUser)
         check('index-it.md', isIt)
         // 카드는 user.md 가 있는 폴더마다 하나. 원문 없이 남은 카드도 잡는다.
+        // 카드에는 담당자 줄이 있어 contacts.md(담당자 원문)가 있으면 지문에 함께 넣는다(scripts/help/lib/render.mjs 와 같다).
         def folders = new TreeSet<String>()
         docs.keySet().each { if (it.endsWith('/user.md') || it.endsWith('/ai.gen.md')) folders << it.substring(0, it.lastIndexOf('/') + 1) }
         folders.each { String folder ->
             if (!docs.containsKey(folder + 'user.md')) errors << "${folder}ai.gen.md: user.md 가 없습니다"
-            else check(folder + 'ai.gen.md', { String p -> p.startsWith(folder) && p.indexOf('/', folder.length()) < 0 && isUser(p) })
+            else check(folder + 'ai.gen.md', { String p -> p == 'contacts.md' || (p.startsWith(folder) && p.indexOf('/', folder.length()) < 0 && isUser(p)) })
         }
         if (errors) {
             throw new GradleException("도움말 생성 파일이 원문과 맞지 않습니다(${errors.size()}건). node scripts/help/build-help.mjs 를 돌리고 다시 빌드합니다.\n  "

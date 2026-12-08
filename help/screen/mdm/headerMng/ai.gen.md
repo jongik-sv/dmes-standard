@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e977b5d413b7db195da4d2c1b4b4c75c7abee542d2b7fa3af8555d6fd7d86061 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c2907d52be01a3e0ad8e84e786ce90018636ccdaac9c348146282202d2ee31ca -->
 # 전문 헤더 정의 (mdm:dmb/headerMng)
 하는 일: 여러 전문이 공통으로 사용하는 헤더의 항목과 길이를 정의합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 전문 본문 항목과 그 길이·타입 보기, 송수신 시스템 정하기 → 전문 레이아웃(layoutMng) / 항목이 쓰는 도메인의 타입과 길이 바꾸기 → 도메인 관리(domainMng) / 헤더 버전 확정 → 레이아웃 확정(layoutConfirm)
 목록·입력: 헤더 목록
 단추: 조회 · 신규 · 저장(확인) · + 항목 추가(확인) · + FILLER(확인) · 삭제(확인)

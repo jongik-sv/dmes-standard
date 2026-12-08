@@ -8,6 +8,7 @@ import com.dongkuk.dmes.mcm.help.dto.HelpDocRequest;
 import com.dongkuk.dmes.mcm.help.find.HelpFinder;
 import com.dongkuk.dmes.mcm.help.load.HelpStore;
 import com.dongkuk.dmes.mcm.help.model.HelpAudience;
+import com.dongkuk.dmes.mcm.help.model.HelpContact;
 import com.dongkuk.dmes.mcm.help.model.HelpDocument;
 import com.dongkuk.dmes.mcm.help.model.HelpFolder;
 import com.dongkuk.dmes.mcm.help.model.HelpLibrary;
@@ -40,6 +41,8 @@ public class HelpDocService {
     static final int QUERY_MAX = 200;
     static final int FIND_MAX = 5;
     static final int CARD_MAX = 1000;
+    /** 카드의 담당자 줄 몫(build-help CONTACT_LIMIT). */
+    static final int CONTACT_MAX = 200;
     static final int SECTION_MAX = 2000;
     static final String NOT_FOUND_MESSAGE = "볼 수 있는 도움말에는 없습니다. IT 담당자에게 문의하세요.";
 
@@ -157,7 +160,9 @@ public class HelpDocService {
         if (text == null || text.isBlank()) text = composeCard(folder.docs(audience));
         String more = audience == HelpAudience.IT && gen != null ? gen.ref() : doc.ref();
         Map<String, Object> m = head(doc.ref(), doc.name(), folder);
-        m.put("text", HelpParts.clip(text, more, CARD_MAX));
+        // 사용자 카드(ai.gen.md)의 「담당자:」 줄은 CARD_MAX 밖이다(build-help CONTACT_LIMIT).
+        m.put("text", HelpParts.clip(text, more, CARD_MAX + CONTACT_MAX));
+        m.put("contacts", contacts(folder));
         return m;
     }
 
@@ -191,6 +196,7 @@ public class HelpDocService {
         HelpDocument doc = target.doc();
         Map<String, Object> m = head(doc.ref(), doc.name(), target.folder());
         m.put("text", doc.body());
+        m.put("contacts", contacts(target.folder()));
         List<Map<String, Object>> docs = new ArrayList<>();
         for (HelpDocument d : target.folder().docs(audience)) {
             Map<String, Object> row = new LinkedHashMap<>();
@@ -239,6 +245,11 @@ public class HelpDocService {
         m.put("name", name);
         m.put("pageId", folder.pageId());
         return m;
+    }
+
+    /** 폴더의 담당자(화면 → 모듈 → 기본). 없으면 빈 목록 — 화면은 아무것도 보이지 않는다. */
+    private List<Map<String, Object>> contacts(HelpFolder folder) {
+        return store.library().contactsOf(folder).stream().map(HelpContact::toMap).toList();
     }
 
     private static Map<String, Object> link(String ref, String title) {

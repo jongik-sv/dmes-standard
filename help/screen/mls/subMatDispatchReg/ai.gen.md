@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f5c26636f739a16e025b85565cc74ef1406492f11a16f046dac9131357cc06f2 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ee55b89fd072e833528d2e2de02e21fdafd83e42d8a994a0ccfaaaa56b0e4159 -->
 # 배차등록(일반)(샘플) (mls:lsi/subMatDispatchReg)
 하는 일: 공급업체의 부재료를 실어 올 차량의 배차를 등록하는 샘플 화면입니다
+담당자: 박물류(샘플) · 물류운영팀 · ☎ 3001 · sample@example.com
 아닌 때: 등록한 배차를 조회만 하기 → 배차정보 조회(샘플)(subMatDispatchInq) / 도착한 배차의 하차위치 정하기 → 상하차실적처리(샘플)(subMatLoadRslt)
 목록·입력: 배차 상세 품목 · 배차 품목별 수량 합계 · 부재료 선택
 단추: 조회 · 초기화(확인) · 임시저장(확인) · 품목 추가 · 품목 복사(확인) · 품목 삭제(확인) · 수량 합계(확인) · 닫기 · 추가(확인)

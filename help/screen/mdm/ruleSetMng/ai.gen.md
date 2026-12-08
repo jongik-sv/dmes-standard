@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fa489e19794026130b545111d0c60e9855e42e916f002cfe6fc736e3f640c5f5 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=164642e79e8fd7f69e6aaec97d9711f960a713fe07ce10a863b31e2d955127e3 -->
 # 룰 세트 (mdm:dme/ruleSetMng)
 하는 일: 룰 여러 개를 연결한 룰 세트를 조회하고 새로 등록합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 룰 세트의 흐름 고치기, 실행해 보기 → 룰 세트 편집(ruleSetEdit) / 룰 하나를 찾거나 등록하기 → 룰(ruleMng) / 룰 세트 버전 확정하기 → 룰 세트 확정(ruleSetConfirm)
 목록·입력: 룰 세트 목록
 단추: 조회 · 저장(확인)

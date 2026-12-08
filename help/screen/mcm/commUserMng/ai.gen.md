@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=920e76e0c62617b0102337bfd350f4461b85904ed0968ac3d0d226d38befa295 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=85a975e5819dd6a02595e105c89909a456ac5ef5ec8634b50739d7e3a942750a -->
 # 사용자 관리 (mcm:csa/commUserMng)
 하는 일: 사용자 계정을 만들고 상태, 비밀번호, 역할그룹을 관리합니다
+담당자: 최계정(샘플) · 정보기술팀 · ☎ 1003 · sample@example.com
 아닌 때: 기간을 정해 역할 그룹 주기, 적용 전에 영향 보기 → 권한 작업대(commPermBench) / 그룹에 든 역할 바꾸기 → 역할 그룹 관리(commRoleGrpMng) / 부서별 기본 역할 그룹 → 팀 기본 권한(commTeamStdMng)
 목록·입력: 사용자 목록 · 보유 역할그룹 · 추가 가능 역할그룹 · ERP 인사 연동
 단추: 조회 · 저장(확인) · 외 15개

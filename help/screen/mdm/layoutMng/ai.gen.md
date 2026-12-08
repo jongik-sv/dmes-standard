@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2f1269fb8fc398daa56855b92475d90e9d32be04ea35f6a283d74f2d59bbe1c0 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b75b51c471b68cfe1ad0e9e4796b177497bd972dd1f9413745488f66c832f2db -->
 # 전문 레이아웃 (mdm:dmb/layoutMng)
 하는 일: 전문의 헤더 구성, 본문 항목, 송수신 시스템을 정의하고 검사합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 헤더 안 항목의 구성과 길이 바꾸기 → 전문 헤더 정의(headerMng) / 전문 버전 확정 → 레이아웃 확정(layoutConfirm) / 항목이 쓰는 도메인의 타입과 길이 바꾸기 → 도메인 관리(domainMng)
 목록·입력: 헤더 추가 · 전문 목록
 단추: 조회 · 신규 · 저장(확인) · + 항목 추가(확인) · + FILLER(확인) · 삭제(확인) · 닫기 · 상수 편집(확인) · 빼기(확인) · + 헤더 추가(확인) · 검증 실행(확인) · 렌더(확인) · JSON 내려받기(확인) · 엑셀 내려받기(확인)

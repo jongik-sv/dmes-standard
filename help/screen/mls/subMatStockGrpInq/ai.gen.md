@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=573a5bb1b8fa4c3890a68e7650b0018e850e0896a4c4b2bc21cb378aed1ced28 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e10e7c82fbcfb8ab38359f07b7c54171b4a4f142e0ea50b1f9885f1998fc1cc5 -->
 # 재고현황(그룹별) 조회(샘플) (mls:lsi/subMatStockGrpInq)
 하는 일: 부재료의 현재고를 그룹과 포장ID로 나누어 샘플 자료로 조회합니다
+담당자: 박물류(샘플) · 물류운영팀 · ☎ 3001 · sample@example.com
 아닌 때: 이미 쓴 실적과 소모량 보기 → 소모실적 조회(샘플)(subMatConsumeInq) / 입고 차량과 배차 내역 보기 → 배차정보 조회(샘플)(subMatDispatchInq) / 수입검사 결과 보기 → 수입검사대상 조회(샘플)(subMatInspTargetInq)
 목록·입력: 그룹별 현재고현황 · ID별 현재고현황
 단추: 조회
