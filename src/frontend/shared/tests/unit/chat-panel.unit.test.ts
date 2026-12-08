@@ -63,6 +63,29 @@ describe("ChatPanel 보내기", () => {
   });
 });
 
+describe("ChatPanel 진행 표시", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("답을 만드는 동안 대화 끝에 움직이는 줄과 지난 시간을 보이고, 끝나면 없앤다", () => {
+    vi.useFakeTimers();
+    show(props({ items: [{ id: "u", kind: "user", text: "조회해줘" }], busyText: "코드 실행 중" }));
+    expect(tid("chat-pending")?.textContent).toBe("코드 실행 중");
+    expect(document.querySelectorAll(".cm-chat__dots i")).toHaveLength(3);
+    expect(document.querySelector(".cm-chat__busy .cm-chat__spinner")).not.toBeNull();
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(tid("chat-pending")?.textContent).toBe("코드 실행 중5초");
+    act(() => void vi.advanceTimersByTime(60000));
+    expect(document.querySelector(".cm-chat__busy .cm-chat__elapsed")?.textContent).toBe("1분 5초");
+    show(props({ items: [{ id: "u", kind: "user", text: "조회해줘" }], busyText: null }));
+    expect(tid("chat-pending")).toBeNull();
+  });
+
+  it("확인 카드가 떠 있으면 움직이는 줄을 보이지 않는다", () => {
+    show(props({ busyText: "확인을 기다리는 중", confirm: { text: "계속할까요?", onYes: vi.fn(), onNo: vi.fn() } }));
+    expect(tid("chat-pending")).toBeNull();
+  });
+});
+
 describe("ChatPanel 항목", () => {
   it("바꾼 값 카드는 5줄만 보이고 펼치고 되돌린다", () => {
     const changes = Array.from({ length: 7 }, (_, i) => ({ label: `행${i}`, before: "", after: "검토중" }));

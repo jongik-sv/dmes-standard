@@ -427,6 +427,24 @@ const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLi
  * 도우미 채팅창 — 대화 목록, 진행 한 줄과 [멈춤], 확인 카드, 바꾼 값 되돌리기, 입력 칸. 보이기만 하고 대화·실행 상태는 호출부가 갖는다.
  * 왼쪽 끝을 끌어 폭을 바꾼다(제어형). 답은 글자로만 그린다({@link ChatText}).
  */
+/** busy 가 켜진 뒤 지난 초 — 꺼지면 0. 답을 만드는 동안 1초마다 바뀌어 멈춘 것이 아님을 보인다. */
+function useBusySeconds(busy: boolean): number {
+  const [sec, setSec] = useState(0);
+  useEffect(() => {
+    if (!busy) {
+      setSec(0);
+      return undefined;
+    }
+    const start = Date.now();
+    const t = setInterval(() => setSec(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
+  return sec;
+}
+
+/** 지난 시간 글 — 3초 전에는 비운다(바로 끝나는 답에 깜빡이지 않게). */
+const elapsedText = (sec: number) => (sec < 3 ? "" : sec < 60 ? `${sec}초` : `${Math.floor(sec / 60)}분 ${sec % 60}초`);
+
 export function ChatPanel({
   title,
   subtitle,
@@ -465,6 +483,7 @@ export function ChatPanel({
   const voiceRef = useRef<VoiceInputButtonHandle>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const busy = busyText != null;
+  const busySec = useBusySeconds(busy);
 
   useEffect(() => {
     const el = listRef.current;
@@ -625,6 +644,17 @@ export function ChatPanel({
             busy={item.ui ? busy : undefined}
           />
         ))}
+        {busy && !confirm && (
+          <div className="cm-chat__pending" aria-hidden="true" data-testid="chat-pending">
+            <span className="cm-chat__dots">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span>{busyText}</span>
+            {elapsedText(busySec) && <span className="cm-chat__elapsed">{elapsedText(busySec)}</span>}
+          </div>
+        )}
         {confirm && (
           <div className="cm-chat__card cm-chat__card--ask" role="alertdialog" aria-label="확인" data-testid="chat-confirm">
             {confirm.surface ? <A2uiSurfaceView key={confirm.text} surface={confirm.surface} plain /> : confirm.text}
@@ -646,7 +676,11 @@ export function ChatPanel({
       </div>
       {busy && (
         <div className="cm-chat__busy">
-          <span role="status">{busyText}</span>
+          <span className="cm-chat__busy-text">
+            <span className="cm-chat__spinner" aria-hidden="true" />
+            <span role="status">{busyText}</span>
+            {elapsedText(busySec) && <span className="cm-chat__elapsed">{elapsedText(busySec)}</span>}
+          </span>
           <Button size="mini" onClick={onStop} data-testid="chat-stop">
             멈춤
           </Button>

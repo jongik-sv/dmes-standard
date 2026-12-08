@@ -5105,7 +5105,7 @@ useScreenApplyHandler(async (values) => {
   - 짧은 알림·확인 → `message-provider`.
 - 제어형이다. `items`·`busyText`·`confirm`·`width` 를 부모가 쥔다. 입력 중인 글만 안에 둔다.
 - 답(`kind: "assistant"`)은 `ChatText` 로 그린다. 굵게·목록·표·코드만 알고, HTML·링크·그림은 글자로 보인다. 믿지 않는 글에도 쓸 수 있다.
-- `busyText` 가 있으면 보내기를 막고 [멈춤] 을 보인다. 쓰던 글은 남는다.
+- `busyText` 가 있으면 보내기를 막고 [멈춤] 을 보인다. 쓰던 글은 남는다. 대화 끝에 움직이는 점 세 개와 `busyText`, 아래 줄에 도는 표시를 보이고, 3초가 지나면 지난 시간(「12초」「1분 5초」)을 붙인다. 확인 카드가 떠 있으면 대화 끝 줄은 보이지 않는다. 움직임은 prefers-reduced-motion 이면 멈춘다.
 - Enter 는 보내기, Shift+Enter 는 줄바꿈이다. 한글 조합 중 Enter 는 무시한다.
 - 왼쪽 끝을 끌거나 방향 키로 폭을 320~640px 안에서 바꾼다.
 - 대화 상자(Modal)가 열려 있어도 쓴다. AI 가 창을 연 채 사람에게 물으면 사람은 여기서 답한다.
