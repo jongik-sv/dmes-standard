@@ -2,12 +2,13 @@
 import path from 'node:path';
 import { plainTitle } from './render.mjs';
 import { SECTION_LIMIT, fenceMask, headingsOf, splitFrontMatter } from './sections.mjs';
+import { contactProblems } from './contacts.mjs';
 import { findSecrets } from './secrets.mjs';
 import { pageIdOf, userDoc } from './tree.mjs';
 
 export const DESC_LIMIT = 60;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-const KNOWN = new Set(['화면', '화면들', '이름', '설명', '찾는 말', '다음 화면', '아닌 때', '낱말', '시험 질문']);
+const KNOWN = new Set(['화면', '화면들', '이름', '설명', '찾는 말', '다음 화면', '아닌 때', '낱말', '시험 질문', '담당자']);
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isTextList = (v) => Array.isArray(v) && v.every(isText);
@@ -140,6 +141,8 @@ export function runChecks(ctx) {
       if (!Array.isArray(v) || !v.every((x) => isMap(x) && isText(x['일']) && isText(x['화면']))) fail(d.path, '「아닌 때」는 - {일: "…", 화면: …} 모양입니다');
       else for (const x of v) if (!bases.has(x['화면'])) fail(d.path, `아닌 때의 화면 「${x['화면']}」 도움말 폴더가 없습니다`);
     }
+    for (const p of contactProblems(fm['담당자'])) fail(d.path, p);
+    if (fm['담당자'] !== undefined && d.file !== 'user.md') warn(d.path, '「담당자」는 user.md 에만 씁니다(다른 문서의 값은 쓰지 않습니다)');
     if (fm['낱말'] !== undefined && !(isMap(fm['낱말']) && Object.values(fm['낱말']).every(isText))) fail(d.path, '「낱말」은 {낱말: "뜻"} 모양입니다');
     if (fm['시험 질문'] !== undefined) {
       const v = fm['시험 질문'];

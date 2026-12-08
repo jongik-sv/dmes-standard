@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4352d3d6edafa0816739d8902dcee2c33d63f5ed26a7a92c772ce38d546d957b -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8fb40dc227c8adfaa560adfc6dc7f7598502124eb18da975d5ac3fec42e16c18 -->
 # 룰 만들기에서 버전 확정까지 (flow:rule-make)
 하는 일: 룰을 등록하고 의사결정표를 고친 뒤 버전을 확정합니다
+담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com
 화면 순서: 룰(ruleMng) → 룰 화면(ruleEdit) → 버전 확정(ruleConfirm)
 아닌 때: 룰 여러 개를 이어 세트로 만들기 → 룰 세트(ruleSetMng) / 마루 코드를 고치고 확정하기 → 마루 코드(codeMng)
 절:

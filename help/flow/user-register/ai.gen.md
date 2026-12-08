@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3209f9b51c1ebb3f035bc9c7122852c5cae11a53b02d6825a5dc39e2eb115e29 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=d8f288aeebd99c027e54b5ccdaba4820bf55a63496681bfaf172e84f459e0bef -->
 # 새 사용자 등록 → 역할 주기 (flow:user-register)
 하는 일: 새 사람의 계정을 만들고 역할 그룹을 주고 결과를 확인합니다
+담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com
 화면 순서: 사용자 관리(commUserMng) → 권한 작업대(commPermBench) → 팀 기본 권한(commTeamStdMng)
 아닌 때: 역할 그룹에 든 역할 바꾸기 → 역할 그룹 관리(commRoleGrpMng) / 퇴직하거나 비활성인 계정 처리 → 사용자 관리(commUserMng)
 절:

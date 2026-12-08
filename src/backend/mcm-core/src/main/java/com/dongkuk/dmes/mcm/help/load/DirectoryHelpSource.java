@@ -54,7 +54,7 @@ final class DirectoryHelpSource implements HelpSource {
     private static List<Path> files(Path root) throws IOException {
         try (Stream<Path> walk = Files.walk(root, DEPTH)) {
             return walk.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
-                    .filter(p -> HelpPaths.DOC.matcher(relative(root, p)).matches()).toList();
+                    .filter(p -> HelpPaths.wanted(relative(root, p))).toList();
         }
     }
 

@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=57e8b0c25cd0e8e422ceb9a06d274bf5684b3adf581bec661467b10b8f517550 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a3b59f19ff4bfe0f8c25fe2ce411ff517f35229ab5eb8c370edc0c63739ce9d1 -->
 # MDM 샘플 (mdm:dma/mdmSample)
 하는 일: 상태 배지와 잠금 배지의 모양만 표시하는 빈 샘플 화면입니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 용어 등록 → 용어 관리(termMng) / 도메인 등록 → 도메인 관리(domainMng)
 절:
 - 한눈에 보기 → mdmSample#한눈에-보기

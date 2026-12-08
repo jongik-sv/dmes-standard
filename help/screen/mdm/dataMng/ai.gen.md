@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2a9ce64711c10c1933dffbc504deb29289b872b7f44756f00b9ea5d9793f1055 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=78fb072e3661d9a510860806e6ae7fc7e553d05cbaa7dfb496d6ef8766a0f164 -->
 # 마루 데이터 (mdm:dmd/dataMng)
 하는 일: 마루 데이터를 조회·등록하고 이름, 키 패턴, 계층 칸 수를 수정합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 마루 데이터 안의 항목 추가, 고치기, 닫기, CSV 올리기 → 항목 편집(dataItemMng) / 버전으로 관리하는 마루 코드 찾기와 등록 → 마루 코드(codeMng)
 목록·입력: 마루 데이터 목록 · 마루 데이터 등록
 단추: 조회 · 데이터 등록 · 헤더 저장(확인) · 폐기(확인) · 항목 편집 →(확인) · 취소 · 등록(확인)

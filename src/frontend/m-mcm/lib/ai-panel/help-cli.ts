@@ -32,6 +32,10 @@ const FIND_IT_ITEMS = 2;
 /** 메뉴 설명을 기다리는 시간 — 늦으면 설명 없이 목록을 낸다. */
 const INDEX_WAIT_MS = 5_000;
 
+/** 카드의 「담당자:」 줄 — 1,000자 밖에 따로 둔다(build-help CONTACT_LIMIT). 「이 화면 담당자 전화번호」 질문에 이 줄로 답한다. */
+const CONTACT_LINE = /^담당자: [^\n]{1,200}$/m;
+const cardMax = (text: string) => CARD_MAX + (CONTACT_LINE.exec(text)?.[0].length ?? -1) + 1;
+
 const ok = (content: string): ToolOutcome => ({ content, error: false });
 const fail = (content: string): ToolOutcome => ({ content, error: true });
 /** 이름·설명은 한 줄 글자로만 낸다. */
@@ -109,10 +113,11 @@ async function card(arg: string, deps: HelpCliDeps, list: readonly HelpAudience[
   for (const { audience, value } of got) deps.onRead?.({ ref: value.ref, name: line(value.name), title: null, audience });
   const first = body(got[0].value.text);
   const it = got[1]?.value;
-  if (!it) return ok(clip(first, CARD_MAX, `help find ${line(got[0].value.name)}`));
+  const max = cardMax(first);
+  if (!it) return ok(clip(first, max, `help find ${line(got[0].value.name)}`));
   // 두 카드가 함께 들어가지 않으면 IT 카드는 다음 명령으로 넘긴다.
   const both = `${first}\n\n[IT 담당자용]\n${body(it.text)}`;
-  return ok(both.length <= CARD_MAX ? both : withNext(first, CARD_MAX, `help card ${it.ref}`));
+  return ok(both.length <= max ? both : withNext(first, max, `help card ${it.ref}`));
 }
 
 async function read(arg: string, deps: HelpCliDeps, list: readonly HelpAudience[]): Promise<ToolOutcome> {

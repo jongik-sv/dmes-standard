@@ -9,15 +9,24 @@ import java.util.Map;
 public final class HelpLibrary {
 
     public static final HelpLibrary EMPTY = new HelpLibrary(List.of());
+    /** {@code help/contacts.md} 의 전체 기본 키. */
+    public static final String DEFAULT_CONTACT_KEY = "기본";
 
     private static final int REF_MAX = 300;
 
     private final List<HelpFolder> folders;
     /** base 또는 pageId → 폴더. */
     private final Map<String, HelpFolder> byKey;
+    /** {@code help/contacts.md} — 「기본」·모듈 이름 → 담당자. */
+    private final Map<String, List<HelpContact>> contactBook;
 
     public HelpLibrary(List<HelpFolder> folders) {
+        this(folders, Map.of());
+    }
+
+    public HelpLibrary(List<HelpFolder> folders, Map<String, List<HelpContact>> contactBook) {
         this.folders = List.copyOf(folders);
+        this.contactBook = Map.copyOf(contactBook);
         Map<String, HelpFolder> keys = new LinkedHashMap<>();
         for (HelpFolder f : folders) keys.putIfAbsent(f.base(), f);
         for (HelpFolder f : folders) {
@@ -31,6 +40,19 @@ public final class HelpLibrary {
 
     public List<HelpFolder> folders() {
         return folders;
+    }
+
+    /**
+     * 폴더의 담당자 — 화면 user.md 「담당자」 → contacts.md 의 모듈 → 「기본」(build-help 의 lib/contacts.mjs 와 같은 순서).
+     * 위젯·업무 흐름은 모듈이 없어 user.md → 기본. 없으면 빈 목록.
+     */
+    public List<HelpContact> contactsOf(HelpFolder folder) {
+        if (!folder.contacts().isEmpty()) return folder.contacts();
+        if (folder.type() == HelpType.SCREEN && folder.module() != null) {
+            List<HelpContact> mod = contactBook.get(folder.module());
+            if (mod != null && !mod.isEmpty()) return mod;
+        }
+        return contactBook.getOrDefault(DEFAULT_CONTACT_KEY, List.of());
     }
 
     /** 주소를 찾는다. 없거나 모양이 틀리면 null. 글자를 풀거나(%2F) 경로로 정리하지 않는다. */

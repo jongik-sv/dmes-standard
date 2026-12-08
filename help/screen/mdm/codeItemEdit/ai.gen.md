@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c9ad4caba4f1b69acf9652ab3f4e18463ac9a52be82caeae693f594be17ebeb4 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c4d654aa8f2d6e30a80c2d265ea5f47a48269de926b462fb728492553585d395 -->
 # 코드 편집 (mdm:dmc/codeItemEdit)
 하는 일: 마루 코드 한 버전의 코드값과 카테고리를 편집합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 마루 코드를 새로 등록, 새 버전, 선점 → 마루 코드(codeMng) / 코드 버전 확정 → 버전 확정(codeConfirm) / 마루 데이터의 항목 값 고치기 → 항목 편집(dataItemMng)
 목록·입력: 코드 · 카테고리 · 카테고리 추가
 단추: 되돌리기(확인) · 취소 · 삭제(확인) · 조회 · 저장(확인) · ✕ 거르기 풀기(확인) · 코드 추가 · 이 노드로 편집(확인) · 모두 펴기(확인) · 모두 접기(확인) · 편집 · 닫기 · 카테고리 추가 · 추가(확인) · 경미 수정 저장(확인)

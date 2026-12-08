@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.help.parse;
 
+import com.dongkuk.dmes.mcm.help.model.HelpContact;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -95,6 +96,36 @@ final class HelpFrontMatter {
             if (m.get(field) != null) out.add(m.get(field).toString());
         }
         return List.copyOf(out);
+    }
+
+    /** 머리 정보의 키 전부(쓴 순서). */
+    List<String> keys() {
+        return List.copyOf(values.keySet());
+    }
+
+    /**
+     * 담당자 목록 — {@code - {이름: …, 부서: …, 전화: "1001", 메일: …}}. 없거나 빈 목록이면 빈 목록(위 단계를 쓴다).
+     * 이름·전화가 없는 줄은 뺀다(검사 build-help --check 가 막는 모양이다). 목록이 아니면 오류.
+     */
+    List<HelpContact> contacts(String key) {
+        Object v = values.get(key);
+        if (v == null || "".equals(v)) return List.of();
+        if (!(v instanceof Collection<?> list)) throw new IllegalArgumentException("머리 정보 「" + key + "」는 담당자 목록이어야 합니다");
+        List<HelpContact> out = new ArrayList<>();
+        for (Object o : list) {
+            if (!(o instanceof Map<?, ?> m)) throw new IllegalArgumentException("머리 정보 「" + key + "」의 줄은 {이름: …, 전화: …} 이어야 합니다");
+            String name = cell(m, "이름");
+            String phone = cell(m, "전화");
+            if (name != null && phone != null) out.add(new HelpContact(name, cell(m, "부서"), phone, cell(m, "메일")));
+        }
+        return List.copyOf(out);
+    }
+
+    private static String cell(Map<?, ?> m, String field) {
+        Object v = m.get(field);
+        if (v == null || v instanceof Map || v instanceof Collection) return null;
+        String s = v.toString().trim();
+        return s.isEmpty() ? null : s;
     }
 
     private static Map<String, Object> load(String yaml) {

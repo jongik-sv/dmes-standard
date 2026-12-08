@@ -186,6 +186,21 @@ class HelpDocServiceTest {
                 .containsExactly("jobSchedMng/it", "jobSchedMng/it-ops", "jobSchedMng/it.gen");
     }
 
+    @Test
+    void 담당자는_화면_모듈_기본_순서로_찾는다() {
+        // 화면 user.md 의 「담당자」
+        assertThat(list(read("doc", "ruleEdit"), "contacts")).containsExactly(Map.of("name", "화면(샘플)", "dept", "룰팀", "phone", "내선 2002"));
+        assertThat(list(read("card", "ruleEdit"), "contacts")).extracting(c -> c.get("phone")).containsExactly("내선 2002");
+        // contacts.md 의 mdm
+        assertThat(list(read("doc", "ruleMng"), "contacts"))
+                .containsExactly(Map.of("name", "기준(샘플)", "dept", "MDM 운영팀", "phone", "2001", "mail", "sample@example.com"));
+        // mcm 은 contacts.md 에 없어 「기본」. IT 문서도 같은 폴더의 담당자를 준다
+        assertThat(list(readIt("doc", "jobSchedMng"), "contacts")).containsExactly(Map.of("name", "기본(샘플)", "phone", "1001"));
+        // 위젯·업무 흐름은 모듈이 없어 「기본」
+        assertThat(list(read("doc", "widget:rule-calc"), "contacts")).extracting(c -> c.get("name")).containsExactly("기본(샘플)");
+        assertThat(list(read("doc", "flow:rule-make"), "contacts")).extracting(c -> c.get("name")).containsExactly("기본(샘플)");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"../ruleEdit", "/ruleEdit", "ruleEdit%2Fuser", "ruleEdit/../jobSchedMng", "C:\\help", "없음"})
     void 경로_모양의_주소는_없음(String ref) {

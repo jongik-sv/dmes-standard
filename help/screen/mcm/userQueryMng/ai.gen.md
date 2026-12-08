@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=25e9cbf9ce81756615b65b7c14799cded79157abda63b1c259e205e3d4b415f6 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8df7f501f717b12c4687256751c4d5903ebce315aa37eac2348903dd52364d6e -->
 # 맞춤 레포트 관리 (mcm:cmq/userQueryMng)
 하는 일: 맞춤 레포트의 조회문, 입력·출력 정의, 조회 대상자를 관리합니다
+담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
 아닌 때: 레포트를 조회하고 내려받기 → 맞춤 레포트 조회(userQuery) / 테이블 자료를 바로 조회하기 → DB 뷰어(dbViewer)
 목록·입력: 쿼리 목록
 단추: 조회 · 신규 · 저장(확인) · 삭제(확인) · 할당 저장(확인) · 선택 · 지움(확인)

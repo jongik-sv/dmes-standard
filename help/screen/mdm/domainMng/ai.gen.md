@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c498a858575f2903b79e615ae1ba6793b4ec5bcfcd5b44c94821d6a5efaa64e9 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=5c6b8f851b051094aacb77e0dc8cc258941f07789bc8ac22adf84488e8f8ba27 -->
 # 도메인 관리 (mdm:dma/domainMng)
 하는 일: 값의 종류, 타입, 길이, 단위, 검증식을 도메인으로 정의합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 업무 용어와 영문 약어 등록 → 용어 관리(termMng) / 컬럼의 논리명과 물리명 만들기 → 컬럼 사전(columnMng) / 단위와 환산 계수 등록 → 단위 마스터(unitMng)
 목록·입력: 도메인 목록
 단추: 조회 · 도메인 등록 · 하위 도메인 등록 · 부모 연결(확인) · 연결 제거(확인) · 도메인 삭제(확인) · 도메인검증(확인) · 저장(확인) · 삭제(확인) · 케이스 추가(확인) · 취소

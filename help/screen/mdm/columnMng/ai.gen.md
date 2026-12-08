@@ -1,6 +1,7 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=16366237d83a6876410f7ac2684154f2fa683491478744ec5f1c5fa28f8165bb -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2c61fdf06261f6c00c1e0caafcc3539a11dc502d0156838bca9bee7ba72fc602 -->
 # 컬럼 사전 (mdm:dma/columnMng)
 하는 일: 컬럼의 논리명, 표준 물리명, 도메인과 시스템별 실제 이름을 관리합니다
+담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 단어 하나와 그 영문 약어 등록 → 용어 관리(termMng) / 값의 타입, 길이, 검증식 정하기 → 도메인 관리(domainMng) / 표와 관계를 그림으로 설계 → ERD 설계(erdEdit)
 목록·입력: 컬럼 목록 · 마루 코드 찾기 · 시스템별 실제 필드명
 단추: 조회 · 신규 · 저장(확인) · + 새 마루 코드(확인) · 닫기 · 찾기 · + 새 도메인(확인) · 분해 · 열기(확인) · 상세에 적용 · *** 용어 등록

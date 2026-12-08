@@ -8,6 +8,7 @@
 //         --changed <git ref>(경고만, 종료 코드는 그대로. 도움말 없는 화면 목록도 찍는다)
 //
 // 만드는 것: help/index.md, help/index-it.md, 폴더마다 ai.gen.md, 화면 폴더마다 it.gen.md
+// 담당자: 화면 user.md 「담당자」 → help/contacts.md 모듈 → 「기본」 순서로 찾아 카드에 싣는다(lib/contacts.mjs)
 // 쓰는 쪽: 사람은 user*.md·it*.md 만 고친다. 모든 파일은 LF 로 쓰고, 내용이 같으면 다시 쓰지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,8 +17,9 @@ import { buttonsOf, loadButtonWords, placesOf } from './lib/button-scan.mjs';
 import { changedReport, gitChanged, missingSummary } from './lib/changed.mjs';
 import { labelWarnings, runChecks } from './lib/checks.mjs';
 import { createScanner } from './lib/code-scan.mjs';
+import { CONTACTS_FILE, contactsOf, readContactBook } from './lib/contacts.mjs';
 import { renderItGen } from './lib/it-gen.mjs';
-import { CARD_LIMIT, renderCard, renderIndex, renderIndexIt } from './lib/render.mjs';
+import { CARD_LIMIT, CONTACT_LIMIT, renderCard, renderIndex, renderIndexIt } from './lib/render.mjs';
 import { normalizeEol, parseSections } from './lib/sections.mjs';
 import { GEN_RE, ROOT_GEN, baseIndex, byCode, pageIdOf, readTree, userDoc } from './lib/tree.mjs';
 
@@ -32,6 +34,7 @@ export function buildHelp({ check = false, changed = null, root = path.resolve(H
   if (!fs.existsSync(legacyFile) && !check && fs.existsSync(path.dirname(legacyFile))) fs.writeFileSync(legacyFile, '{}\n');
   const legacy = fs.existsSync(legacyFile) ? JSON.parse(fs.readFileSync(legacyFile, 'utf8')) : {};
   const tree = readTree(helpDir);
+  const contacts = readContactBook(helpDir);
   const bases = baseIndex(tree.folders);
   const scan = createScanner(root);
   const words = loadButtonWords(root);
@@ -54,9 +57,10 @@ export function buildHelp({ check = false, changed = null, root = path.resolve(H
     const pid = f.type === 'screen' ? pageIdOf(f) : null;
     const page = pid && scan.scanPage(pid.slice(pid.indexOf(':') + 1));
     const pageFiles = page ? [page.entry, ...page.files.filter((x) => x !== page.entry)] : [];
-    const card = renderCard(f, bases, page ? buttonsOf(pageFiles, readSrc, words) : [], page ? placesOf(pageFiles, readSrc) : []);
+    const card = renderCard(f, bases, page ? buttonsOf(pageFiles, readSrc, words) : [], page ? placesOf(pageFiles, readSrc) : [], contactsOf(f, contacts.book), contacts.doc);
     want.set(`${f.dir}/ai.gen.md`, card.text);
     if (card.length > CARD_LIMIT) early.push(`${f.dir}/ai.gen.md: 카드가 ${card.length}자입니다(${CARD_LIMIT}자 이하). 낱말·아닌 때나 ## 제목을 줄입니다`);
+    if (card.contactLength > CONTACT_LIMIT) early.push(`${f.dir}/ai.gen.md: 담당자 줄이 ${card.contactLength}자입니다(${CONTACT_LIMIT}자 이하). 담당자 수나 칸을 줄입니다`);
     if (card.dropped.length) cardWarns.push(`${f.dir}/ai.gen.md: ${CARD_LIMIT}자에 맞추려고 카드에서 ${card.dropped.join(', ')}을 뺐습니다`);
     if (f.type === 'screen') {
       const t = renderItGen(f, scan);
@@ -108,6 +112,7 @@ export function buildHelp({ check = false, changed = null, root = path.resolve(H
   };
   const allText = new Map(tree.files.filter((r) => r.endsWith('.md') && fs.existsSync(path.join(helpDir, r))).map((r) => [r, read(r)]));
   const { fails, warns } = runChecks({ tree, bases, scan, legacy, known, slugsOf, allText });
+  for (const p of contacts.problems) fails.push(`${CONTACTS_FILE}: ${p}`);
   const report = changedReport({ scan, bases, helpRel: path.relative(root, helpDir).split(path.sep).join('/'), changed });
   return { fails: [...fails, ...early, ...diffs].sort(byCode), warns: [...warns, ...codeDiffs, ...cardWarns, ...labelWarnings(tree, scan), ...report.warns].sort(byCode), written, removed, missing: report.missing };
 }

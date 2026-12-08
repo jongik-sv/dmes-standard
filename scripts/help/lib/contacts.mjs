@@ -1,0 +1,83 @@
+// 담당자 — 화면 user.md 의 「담당자」 → help/contacts.md 의 모듈 → 「기본」 순서로 찾는다.
+// 서버(HelpLibrary.contactsOf)와 같은 순서다. 카드(ai.gen.md)에 「담당자:」 줄로 싣는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseFrontMatter } from './front-matter.mjs';
+import { normalizeEol, splitFrontMatter } from './sections.mjs';
+import { userDoc } from './tree.mjs';
+
+export const CONTACTS_FILE = 'contacts.md';
+export const CONTACT_KEY = '담당자';
+/** 전체 기본 담당자 키(contacts.md). 나머지 키는 모듈 폴더 이름(mcm·mdm·mls …)이다. */
+export const DEFAULT_KEY = '기본';
+const FIELDS = new Set(['이름', '부서', '전화', '메일']);
+/** 전화: 숫자·-·빈칸·+·괄호, 「내선」. 숫자가 하나는 있어야 한다(예: 1001, 내선 1001, 02-1234-5678). */
+const PHONE_RE = /^(?=.*\d)[\d\s()+-]*(?:내선[\d\s()+-]*)?$/;
+const MAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const isText = (v) => typeof v === 'string' && v.trim() !== '';
+const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** 담당자 목록 값의 문제 → [글]. 없음(undefined)·빈 목록은 문제가 아니다(위 단계를 쓴다). */
+export function contactProblems(value, label = CONTACT_KEY) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return [`「${label}」은 - {이름: …, 부서: …, 전화: "1001", 메일: …} 목록입니다`];
+  const out = [];
+  value.forEach((c, i) => {
+    const at = `「${label}」 ${i + 1}째 줄`;
+    if (!isMap(c)) {
+      out.push(`${at}: {이름: …, 전화: "1001"} 모양입니다`);
+      return;
+    }
+    for (const k of Object.keys(c)) if (!FIELDS.has(k)) out.push(`${at}: 모르는 칸 「${k}」(이름·부서·전화·메일만 씁니다)`);
+    for (const k of Object.keys(c)) if (FIELDS.has(k) && !isText(c[k])) out.push(`${at}: 「${k}」은 글이어야 합니다`);
+    if (!isText(c['이름'])) out.push(`${at}: 「이름」이 없습니다`);
+    if (!isText(c['전화'])) out.push(`${at}: 「전화」가 없습니다`);
+    else if (!PHONE_RE.test(c['전화'].trim())) out.push(`${at}: 전화 「${c['전화']}」 모양이 틀렸습니다(숫자·-·빈칸·+·괄호·내선만)`);
+    if (isText(c['메일']) && !MAIL_RE.test(c['메일'].trim())) out.push(`${at}: 메일 「${c['메일']}」 모양이 틀렸습니다`);
+  });
+  return out;
+}
+
+const clean = (list) =>
+  (Array.isArray(list) ? list : [])
+    .filter((c) => isMap(c) && isText(c['이름']) && isText(c['전화']))
+    .map((c) => Object.fromEntries([...FIELDS].filter((k) => isText(c[k])).map((k) => [k, c[k].trim()])));
+
+/**
+ * help/contacts.md 읽기 → {doc, book: Map(키 → [담당자]), problems:[글]}. 파일이 없으면 doc=null, 빈 book.
+ * doc 은 srcSha256 에 넣을 {path, text}.
+ */
+export function readContactBook(helpDir) {
+  const file = path.join(helpDir, CONTACTS_FILE);
+  if (!fs.existsSync(file)) return { doc: null, book: new Map(), problems: [] };
+  const text = normalizeEol(fs.readFileSync(file, 'utf8'));
+  const { front, unclosed } = splitFrontMatter(text);
+  const problems = [];
+  if (front === null) problems.push('머리 정보(--- … ---)가 없습니다');
+  if (unclosed) problems.push('머리 정보가 --- 로 닫히지 않았습니다');
+  const parsed = front === null ? { data: {}, errors: [] } : parseFrontMatter(front);
+  problems.push(...parsed.errors);
+  const book = new Map();
+  for (const [k, v] of Object.entries(parsed.data)) {
+    if (k !== DEFAULT_KEY && !/^[a-z][a-z0-9]*$/.test(k)) problems.push(`키 「${k}」는 「${DEFAULT_KEY}」나 모듈 이름(mcm·mdm·mls …)이어야 합니다`);
+    problems.push(...contactProblems(v, k));
+    book.set(k, clean(v));
+  }
+  return { doc: { path: CONTACTS_FILE, text }, book, problems };
+}
+
+/** 폴더의 담당자 — 화면 user.md → 모듈 → 기본. 위젯·업무 흐름은 user.md → 기본. 없으면 []. */
+export function contactsOf(folder, book) {
+  const own = clean(userDoc(folder)?.front[CONTACT_KEY]);
+  if (own.length) return own;
+  const mod = folder.type === 'screen' ? clean(book.get(folder.module)) : [];
+  if (mod.length) return mod;
+  return clean(book.get(DEFAULT_KEY));
+}
+
+/** 카드 줄. 담당자가 없으면 ''. 예: 「담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com」 */
+export function contactLine(list) {
+  if (!list.length) return '';
+  return `담당자: ${list.map((c) => [c['이름'], c['부서'], `☎ ${c['전화']}`, c['메일']].filter(Boolean).join(' · ')).join(' / ')}`;
+}

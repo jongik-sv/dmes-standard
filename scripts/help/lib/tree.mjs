@@ -9,6 +9,8 @@ export const MODULE_NAMES = { mcm: '공통관리', mdm: '마루 MDM', mls: '물�
 const MODULE_ORDER = ['mcm', 'mdm', 'mls'];
 export const GEN_RE = /\.gen\.md$/;
 export const ROOT_GEN = ['index.md', 'index-it.md'];
+/** 폴더 밖의 원문 — 담당자 목록(lib/contacts.mjs). */
+export const ROOT_SRC = ['contacts.md'];
 
 /** 코드 단위 순서(운영체제·로캘과 무관). */
 export const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -65,7 +67,7 @@ export function readTree(helpDir) {
   const folders = new Map();
   const strays = [];
   for (const rel of files) {
-    if (ROOT_GEN.includes(rel)) continue;
+    if (ROOT_GEN.includes(rel) || ROOT_SRC.includes(rel)) continue;
     const f = folderOf(rel);
     if (!f) {
       strays.push(rel);
