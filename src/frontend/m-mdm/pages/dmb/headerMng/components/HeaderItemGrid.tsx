@@ -31,7 +31,7 @@ export function HeaderItemGrid(props: HeaderItemGridProps) {
   const cols = useMemo(() => columns(readOnly), [readOnly]);
   const data = useMemo(() => displayRows(rows), [rows]);
   return (
-    <div>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--spacing-sm)", marginBottom: "var(--spacing-xs)" }}>
         {!readOnly && (
           <>
@@ -42,14 +42,14 @@ export function HeaderItemGrid(props: HeaderItemGridProps) {
         )}
         <span style={hint}>오프셋은 이 헤더 안에서 0부터 셉니다. 행을 끌어 순서를 바꿉니다.</span>
       </div>
-      <div data-testid="header-items">
+      <div data-testid="header-items" style={{ flex: "1 1 auto", minHeight: 0 }}>
         <AgDataGrid gridId="headerItems"
           title="헤더 항목"
           columnSizing="fit"
           columns={cols}
           data={data}
           rowKey="KEY"
-          height={260}
+          height="100%"
           highlightedRowKey={selectedKey}
           emptyMessage="헤더 항목이 없습니다"
           onRowClick={(r) => props.onSelect(String(r.KEY))}

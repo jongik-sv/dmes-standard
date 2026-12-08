@@ -271,7 +271,8 @@ export default function HeaderMngPage() {
             )} />
         </ContentPanel>
         <ContentPanel>
-          <div style={{ overflowY: "auto", height: "100%" }}>
+          {/* 세로 flex — 헤더 항목 표가 남은 높이를 채운다(최소 320px, 넘치면 패널이 스크롤). */}
+          <div style={{ overflowY: "auto", height: "100%", display: "flex", flexDirection: "column" }}>
             {mode === "none" ? (
               <p style={{ ...hint, padding: "var(--spacing-md)" }}>목록에서 헤더를 선택하거나 [신규] 를 누르세요.</p>
             ) : (
@@ -330,7 +331,7 @@ export default function HeaderMngPage() {
                 <div style={sectionBody}>
                   <HeaderUsagePanel rows={usedBy} />
                 </div>
-                <div style={sectionBody}>
+                <div style={{ ...sectionBody, flex: "1 0 320px", display: "flex", flexDirection: "column", minHeight: 320 }}>
                   <HeaderItemGrid rows={placed.rows} selectedKey={selectedKey} readOnly={readOnly} onSelect={setSelectedKey}
                     onAddColumn={() => setPicking(true)} onAddFiller={addFiller}
                     onDelete={() => {
