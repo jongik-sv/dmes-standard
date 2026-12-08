@@ -25,6 +25,7 @@ import {
   composePhysName,
   contiguousRange,
   hasPlaceholder,
+  inputFromTokens,
   mergeTokensInInput,
   replaceToken,
   splitTokenInInput,
@@ -184,7 +185,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     (term: PickedTerm) => {
       if (!popToken) return;
       const replaced = replaceToken(genTokens, popToken.seq, term);
-      const logical = composeLogicalName(replaced);
+      const logical = inputFromTokens(replaced);
       setPopToken(null);
       setGenInput(logical);
       void runCompare("FORWARD", logical, picks);
@@ -214,10 +215,9 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     (next: string | null) => {
       if (next == null) return;
       setGenInput(next);
-      setPicks({});
-      void runCompare("FORWARD", next, {});
+      void runCompare("FORWARD", next, picks);
     },
-    [runCompare],
+    [picks, runCompare],
   );
   const handleMerge = useCallback(() => {
     if (!gen || !mergeRange) return;

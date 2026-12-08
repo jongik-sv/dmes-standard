@@ -202,7 +202,7 @@ flowchart TD
 - FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다
 - `DomainSuggester` 가 물리명 꼬리와 도메인 표준명을 비교해 추천합니다
 - 중복 검사(`duplicates` :823): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
-- 화면은 동음이의 선택을 기억해 두고, 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :125). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :243)
+- 화면은 동음이의 선택을 기억해 두고, 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :126). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :243)
 
 ### 따옴표 묶음과 토큰 합치기·나누기
 

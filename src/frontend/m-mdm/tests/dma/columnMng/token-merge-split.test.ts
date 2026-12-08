@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   contiguousRange,
+  inputFromTokens,
   locateTokens,
   mergeTokensInInput,
   splitTokenInInput,
@@ -76,6 +77,18 @@ describe("splitTokenInInput", () => {
   it("나눌 자리가 끝이거나 0 이면 null", () => {
     expect(splitTokenInInput("원재료", tokens("원재료"), 0, 3)).toBeNull();
     expect(splitTokenInInput("원재료", tokens("원재료"), 0, 0)).toBeNull();
+  });
+});
+
+describe("inputFromTokens", () => {
+  it("용어 자리는 용어 이름, 미등록 두 글자 이상은 따옴표로 묶어 [합치기] 경계를 지킨다", () => {
+    const ts = [
+      { ...tk(1, "근접"), termName: "근접" },
+      tk(2, "조도센서", "UNKNOWN"),
+      tk(3, "편", "UNKNOWN"),
+      { ...tk(4, "원자재", "SYNONYM"), termName: "원재료" },
+    ];
+    expect(inputFromTokens(ts)).toBe('근접 "조도센서" 편 원재료');
   });
 });
 

@@ -136,6 +136,16 @@ export function splitTokenInInput(input: string, tokens: readonly NameToken[], i
   return splice(input, r.start, r.end, text);
 }
 
+/**
+ * 토큰으로 다시 분해할 입력을 만든다 — 용어가 정해진 자리는 용어 이름, 미등록 두 글자 이상은 따옴표로 묶어
+ * [합치기]·[나누기] 로 정한 경계가 다시 분해해도 유지되게 한다. 예: `"근접" "조도센서"` 에서 근접을 등록한 뒤 → `근접 "조도센서"`.
+ */
+export function inputFromTokens(tokens: readonly NameToken[]): string {
+  return tokens
+    .map((t) => (t.termId != null && t.termName ? t.termName : t.status === "UNKNOWN" ? pin(t.surface) : t.surface))
+    .join(" ");
+}
+
 /** 고른 순번(seq)들이 이어진 두 개 이상이면 배열 자리 [from, to], 아니면 null. */
 export function contiguousRange(tokens: readonly NameToken[], seqs: readonly number[]): [number, number] | null {
   if (seqs.length < 2) return null;
