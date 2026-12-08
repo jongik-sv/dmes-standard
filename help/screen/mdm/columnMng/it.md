@@ -202,7 +202,14 @@ flowchart TD
 - FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다
 - `DomainSuggester` 가 물리명 꼬리와 도메인 표준명을 비교해 추천합니다
 - 중복 검사(`duplicates` :823): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
-- 화면은 동음이의 선택을 기억해 두고, 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :117). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :194)
+- 화면은 동음이의 선택을 기억해 두고, 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :125). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :243)
+
+### 따옴표 묶음과 토큰 합치기·나누기
+
+- 따옴표(`"…"`·`'…'`·`「…」`)로 묶은 구간은 나누지 않고 토큰 하나로 처리합니다(불변 규칙 I3c, `ColumnNameComposer.java` `segments` :108). 구간 안 구분자를 뺀 글자를 통째로 사전에서 조회하고, 없으면 `UNKNOWN` 하나입니다
+- 따옴표는 논리명에 남지 않습니다. 닫히지 않은 따옴표는 구분자로, 빈 따옴표는 무시합니다
+- 화면 [합치기]·[나누기]는 서버를 따로 호출하지 않습니다. 입력 글자를 따옴표·띄어쓰기로 수정하고 `compare` 를 다시 호출합니다(`handleMerge` :222, `handleSplit` :226, 입력 수정 규칙은 `tokens.ts` `mergeTokensInInput`·`splitTokenInInput`)
+- 저장 때 서버는 논리명(토큰을 공백으로 이은 값)을 다시 분해합니다. 묶은 토큰은 논리명에서 덩어리 하나가 되므로 사전에 있으면 같은 토큰으로, 없으면 `***` 로 다시 나옵니다
 
 ### 용어 인라인 등록 termRegPop
 

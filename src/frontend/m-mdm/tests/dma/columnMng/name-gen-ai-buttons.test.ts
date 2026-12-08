@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 // 컬럼 사전 [분해]·[상세에 적용]은 저장하지 않으므로 AI 도우미 단추 목록에 「바로」로 오른다(aiPress="direct").
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TabPageContext } from "@dk-oasis/shared";
@@ -19,7 +19,8 @@ vi.mock("@dk-oasis/shared/grid", async (importOriginal) => {
     ...actual,
     AgDataGrid: (props: Record<string, unknown>) => {
       if (props.rowKey === "seq") mocks.tokenGrid.current = props;
-      return null;
+      // 머리줄 [합치기]·[나누기] 는 그린다.
+      return props.rowKey === "seq" ? ((props.titleExtra as ReactNode) ?? null) : null;
     },
   };
 });
@@ -120,6 +121,50 @@ describe("컬럼 사전 AI 단추", () => {
     const gen = forms.find((f) => f.fields.some((c) => c.key === "바꿀 이름"));
     expect([gen?.title, gen?.toolbar]).toEqual(["컬럼명 자동 생성", true]);
     expect(forms.filter((f) => f !== gen).every((f) => !f.toolbar)).toBe(true);
+  });
+
+  it("[합치기] 는 체크한 이어진 토큰을 입력에서 따옴표로 묶어 다시 분해한다(I3c) — AI 는 바로 누른다", async () => {
+    const inputs: string[] = [];
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/oasis/columnMng/compare")) {
+        const sent = JSON.parse(String(init?.body)).params.input as string;
+        inputs.push(sent);
+        const tokens = sent.startsWith('"')
+          ? [token(1, "UNKNOWN", { surface: "근접" }), token(2, "UNKNOWN", { surface: "조도" })]
+          : [
+              token(1, "MATCHED", { surface: "근", termId: 1, termName: "근", abbr: "SHF" }),
+              token(2, "UNKNOWN", { surface: "접" }),
+              token(3, "UNKNOWN", { surface: "조도" }),
+            ];
+        return jsonResponse({ meta: { success: true }, data: { result: {
+          direction: "FORWARD", input: sent, tokens, logicalName: "", physName: "", placeholder: true,
+          domains: [], recommendedDomainId: null, duplicates: [],
+        } } });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    await act(async () => {
+      root!.render(createElement(DmesUiProvider, null, createElement(TabPageContext.Provider, { value: TAB }, createElement(ColumnMngPage))));
+    });
+    await flush();
+    await flush();
+    await typeInto(document.querySelector('[data-testid="gen-input"]') as HTMLInputElement, "근접 조도");
+    await act(async () => findButton(document.body, "분해").click());
+    await flush();
+    await flush();
+    const merge = () => document.querySelector('[data-testid="token-merge"]') as HTMLButtonElement;
+    expect(merge().disabled).toBe(true);
+    await act(async () => (mocks.tokenGrid.current!.onRowSelect as (ids: number[]) => void)([1, 2]));
+    expect(merge().disabled).toBe(false);
+    const list = createScreenSession(() => screenOpsStore.get("t1")).describe()?.buttons ?? [];
+    expect(list.filter((b) => b.label === "합치기" || b.label === "나누기").map((b) => b.kind)).toEqual(["direct", "direct"]);
+    await act(async () => merge().click());
+    await flush();
+    await flush();
+    expect(inputs).toEqual(["근접 조도", '"근접" 조도']);
+    expect((document.querySelector('[data-testid="gen-input"]') as HTMLInputElement).value).toBe('"근접" 조도');
+    expect(mocks.tokenGrid.current!.selectedRows).toEqual([]);
   });
 
   it("컬럼명 자동 생성 칸은 방향과 상관없이 같은 이름으로 폼에 오른다(#6·#8·#40)", async () => {
