@@ -39,9 +39,16 @@ export interface HelpRow {
 
 export interface HelpRowSection {
   key: string;
+  /** 비면 제목 줄 없이 줄만 보인다(찾기 결과·맨 위 고정 줄). */
   title: string;
   rows: HelpRow[];
+  /** 화면 읽기용 이름 — 제목이 없을 때 쓴다. */
+  label?: string;
 }
+
+/** 묶음 폴더보다 위에 고정해 보이는 문서 — 담당자 목록. */
+export const PINNED_BASES: readonly string[] = ["flow:contacts"];
+export const PINNED_SECTION = "pinned";
 
 /* ── 주소 ── */
 
@@ -161,8 +168,11 @@ function bucket(rows: readonly HelpRow[], keyOf: (r: HelpRow) => string, titleOf
 
 /** 묶은 목록 — 업무별(업무 순서를 지킨다). 사용자·IT 같다. */
 export function rowSections(rows: readonly HelpRow[], _audience: HelpAudience, _subjects: ReadonlyMap<string, HelpSubject>): HelpRowSection[] {
-  const sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => groupRank(a.r.group) - groupRank(b.r.group) || a.i - b.i).map((x) => x.r);
-  return bucket(sorted, (r) => r.group, (group) => group);
+  const pinned = PINNED_BASES.flatMap((b) => rows.filter((r) => r.base === b));
+  const rest = rows.filter((r) => !PINNED_BASES.includes(r.base));
+  const sorted = rest.map((r, i) => ({ r, i })).sort((a, b) => groupRank(a.r.group) - groupRank(b.r.group) || a.i - b.i).map((x) => x.r);
+  const top: HelpRowSection[] = pinned.length ? [{ key: PINNED_SECTION, title: "", label: "자주 찾는 도움말", rows: pinned }] : [];
+  return [...top, ...bucket(sorted, (r) => r.group, (group) => group)];
 }
 
 /** 화면 줄은 화면으로, 문서별 줄(IT 찾기 결과)은 문서로 맞춘다. docRef 는 서버가 돌려준 정식 주소다. */

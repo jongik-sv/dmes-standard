@@ -95,6 +95,16 @@ describe("helpDoc 목록", () => {
     expect(filterByGroup(rows, "위젯").map((r) => r.base)).toEqual(["widget:calc"]);
   });
 
+  it("담당자 목록은 묶음 폴더보다 위에 제목 없이 고정한다", () => {
+    const items = [...USER, item("flow:contacts", "담당자 목록", "업무 흐름")];
+    const subjects = subjectsOf(items, [], NAMES);
+    const sections = rowSections(indexRows(items, "user", subjects), "user", subjects);
+    expect(sections[0]).toMatchObject({ key: "pinned", title: "" });
+    expect(sections[0].rows.map((r) => r.base)).toEqual(["flow:contacts"]);
+    const flow = sections.find((s) => s.title === "업무 흐름");
+    expect(flow?.rows.some((r) => r.base === "flow:contacts")).toBe(false);
+  });
+
   it("찾은 줄은 서버 순서를 지키고 절과 묶음을 붙인다", () => {
     const found: HelpFindItem[] = [
       { ref: "ruleEdit", pageId: "mdm:dme/ruleEdit", name: "룰 화면", desc: "d", hit: { ref: "ruleEdit#저장", title: "저장" } },

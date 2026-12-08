@@ -6,7 +6,7 @@ import { useState, type KeyboardEvent } from "react";
 import { Button, Input, NoticeBox, Spinner } from "@dk-oasis/shared/form";
 import type { HelpAudience } from "@/lib/help/help-doc";
 
-import { isRowSelected, type HelpRow, type HelpRowSection } from "./model";
+import { isRowSelected, PINNED_SECTION, type HelpRow, type HelpRowSection } from "./model";
 
 export interface HelpListPaneProps {
   audience: HelpAudience;
@@ -109,7 +109,7 @@ export function HelpListPane(p: HelpListPaneProps) {
               </div>
             )}
             {p.sections.map((s) => (
-              <section key={s.key} aria-label={s.title || "찾은 도움말"}>
+              <section key={s.key} aria-label={s.title || s.label || "찾은 도움말"} className={s.key === PINNED_SECTION ? "hd-pinned" : undefined}>
                 {s.title && (
                   <h3 className="hd-sec">
                     <button

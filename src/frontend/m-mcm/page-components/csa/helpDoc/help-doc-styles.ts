@@ -21,6 +21,7 @@ export const HELP_DOC_CSS = `
 .hd-row:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .hd-row[aria-current="true"] { background: var(--color-selection); box-shadow: inset 3px 0 0 var(--color-primary); }
 .hd-list > section:not(:has(.hd-sec)) .hd-row { padding-left: 10px; }
+.hd-pinned { border-bottom: 2px solid var(--color-border); }
 .hd-row__name { display: block; font-weight: 600; }
 .hd-row__desc { display: block; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 .hd-row__hit { display: block; font-size: var(--font-size-sm); color: var(--color-primary); }
