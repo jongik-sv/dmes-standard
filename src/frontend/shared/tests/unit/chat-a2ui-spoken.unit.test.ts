@@ -112,7 +112,7 @@ describe("말 풀기 낱말", () => {
   it("확인 카드 답 — 계속 쪽·아니요 쪽·모름", () => {
     for (const t of ["계속", "네", "예", "응", "그래", "진행해", "확인", "좋아", "OK", "yes", "계속해 주세요", "네 계속해"]) expect(confirmAnswer(t)).toBe("yes");
     for (const t of ["아니요", "아니", "아니오", "취소", "그만", "멈춰", "no", "아니 취소"]) expect(confirmAnswer(t)).toBe("no");
-    for (const t of ["수량 5", "왜 묻는 거야", ""]) expect(confirmAnswer(t)).toBeNull();
+    for (const t of ["수량 5", "왜 묻는 거야", "", "어", "네?", "계속?"]) expect(confirmAnswer(t)).toBeNull();
   });
 });
 
@@ -121,6 +121,14 @@ describe("matchSpoken", () => {
     const s = twoButtons();
     expect(matchSpoken(s, s.dataModel, "지우기")?.press).toEqual({ kind: "button", id: "b", scope: "", label: "지우기" });
     expect(matchSpoken(s, s.dataModel, "그대로 두기로 해줘")?.press).toMatchObject({ id: "a" });
+    const yn = surfaceOf([
+      { id: "root", component: "Row", children: ["y", "n"] },
+      { id: "y", component: "Button", child: "yt", action: { event: { name: "yes" } } },
+      { id: "yt", component: "Text", text: "예" },
+      { id: "n", component: "Button", child: "nt", action: { event: { name: "no" } } },
+      { id: "nt", component: "Text", text: "아니요" },
+    ]);
+    expect(matchSpoken(yn, yn.dataModel, "아니요")?.press).toMatchObject({ id: "n" });
   });
 
   it("고르기 — 글 그대로, 자리, 겹치는 글 하나. 고르는 것만 있는 화면은 바로 누른다", () => {
@@ -177,6 +185,10 @@ describe("matchSpoken", () => {
     expect(matchSpoken(twoButtons(), twoButtons().dataModel, "지우기 하면 어떻게 돼")).toBeNull();
     const f = form();
     expect(matchSpoken(f, f.dataModel, "이 화면 설명해줘")).toBeNull();
+    // 아니라는 말 — 거꾸로 누르지 않게 AI 로 보낸다.
+    expect(matchSpoken(twoButtons(), twoButtons().dataModel, "지우기 하지마")).toBeNull();
+    expect(matchSpoken(s, s.dataModel, "고장 아니야")).toBeNull();
+    expect(matchSpoken(s, s.dataModel, "고장 말고 다른 거")).toBeNull();
   });
 });
 
@@ -216,6 +228,9 @@ describe("ChatPanel 말·글로 답하기", () => {
     expect(input().value).toBe("수량 5");
     expect(tid("chat-confirm-hint")?.textContent).toBe("확인 카드는 「계속」 또는 「아니요」로 답합니다");
     expect((tid("chat-send") as HTMLButtonElement).disabled).toBe(false);
+    say("어");
+    say("네?");
+    expect(onYes).not.toHaveBeenCalled();
     say("네 계속해");
     expect(onYes).toHaveBeenCalledTimes(1);
     expect(input().value).toBe("");

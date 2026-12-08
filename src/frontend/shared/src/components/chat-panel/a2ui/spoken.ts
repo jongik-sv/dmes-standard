@@ -48,9 +48,11 @@ export function core(t: string): string {
 }
 
 /** 확인 카드 답 — 「계속」 쪽이면 yes, 「아니요」 쪽이면 no, 아니면 null. */
-const YES = new Set(["계속", "계속해", "네", "넵", "예", "응", "어", "그래", "진행", "진행해", "확인", "좋아", "좋아요", "ok", "okay", "yes", "오케이"]);
+const YES = new Set(["계속", "계속해", "네", "넵", "예", "응", "그래", "진행", "진행해", "확인", "좋아", "좋아요", "ok", "okay", "yes", "오케이"]);
 const NO = new Set(["아니요", "아니오", "아니", "아뇨", "취소", "그만", "멈춰", "하지마", "안해", "no"]);
 export function confirmAnswer(text: string): "yes" | "no" | null {
+  // 「네?」 는 되묻는 말이다 — 답으로 보지 않는다.
+  if (/[?？]/.test(text)) return null;
   const s = squash(text);
   const c = core(text);
   if (NO.has(s) || NO.has(c)) return "no";
@@ -63,6 +65,8 @@ export function confirmAnswer(text: string): "yes" | "no" | null {
 }
 
 /** 묻는 말 — 작은 화면 값이 아니라 AI 에 보낼 질문이다. */
+/** 아니라는 말(「고장 말고」「지우기 하지마」) — 맞추면 거꾸로 누르므로 AI 에 보낸다. */
+const isNegation = (t: string) => /(말고|말구|아니|하지\s*마|빼고|안\s*해|안\s*할|싫어)/.test(t);
 const isQuestion = (t: string) => /[?？]\s*$/.test(t) || /(뭐야|뭔가요|뭐예요|무엇|왜|어떻게|알려\s*줘|알려\s*주세요|설명)/.test(t);
 
 /** 보내기 말 — 값을 넣고 바로 단추까지 누르라는 뜻. 저장은 없다(작은 화면 단추는 값을 AI 에 돌려줄 뿐이다). */
@@ -346,6 +350,8 @@ export function matchSpoken(surface: A2uiSurface, model: unknown, text: string, 
   const byLabel = buttons.filter((b) => b.label && core(b.label) === t);
   const btnHit = byLabel.length === 1 ? byLabel[0] : null;
   if (btnHit && !groups.some((g) => g.options.some((o) => core(o.label) === t))) return { model, changed: [], press: btnHit.press };
+  // 단추 글 그대로(「아니요」 단추)가 아니면서 아니라는 말이면 AI 로.
+  if (isNegation(raw)) return null;
 
   // 2) 고르기 — 고르는 자리가 하나면 자리(첫 번째…)도 받는다.
   const target = body || raw;
