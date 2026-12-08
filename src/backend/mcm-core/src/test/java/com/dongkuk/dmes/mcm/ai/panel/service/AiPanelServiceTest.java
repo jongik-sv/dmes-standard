@@ -70,6 +70,8 @@ class AiPanelServiceTest {
     /** 생각용 공급자 — 보통은 같은 가짜를 쓴다. */
     private FakeLlmClient thinkingLlm;
     private AiPanelService service;
+    /** 만족도 저장소 대역 — 넣은 행을 모은다. */
+    private final List<AiFeedbackStore.Row> feedbacks = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -84,7 +86,7 @@ class AiPanelServiceTest {
     }
 
     private AiPanelService newService(Instant now) {
-        return new AiPanelService(props, identity, tx, llm, thinkingLlm, Clock.fixed(now, SEOUL));
+        return new AiPanelService(props, identity, tx, llm, thinkingLlm, Clock.fixed(now, SEOUL), feedbacks::add);
     }
 
     // ── 요청 만들기 ──
@@ -659,6 +661,9 @@ class AiPanelServiceTest {
         assertThatThrownBy(() -> step(List.of(user("q")))).as(why).isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.ACCESS_DENIED);
         assertThat(llm.calls()).isEmpty();
+        assertThatThrownBy(() -> service.feedback(feedbackReq(2, "ASKED"))).as(why).isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.ACCESS_DENIED);
+        assertThat(feedbacks).isEmpty();
     }
 
     @Test
@@ -676,7 +681,7 @@ class AiPanelServiceTest {
         }
 
         props.setAllowedUsers(List.of("*"));
-        service = new AiPanelService(props, identity, tx, null, null, Clock.fixed(NOW, SEOUL));
+        service = new AiPanelService(props, identity, tx, null, null, Clock.fixed(NOW, SEOUL), feedbacks::add);
         disabledFor("AI 연결 없음");
     }
 
@@ -688,7 +693,7 @@ class AiPanelServiceTest {
             service = newService(NOW);
             assertThat(service.info(null)).isEqualTo(new LinkedHashMap<>(
                     Map.of("enabled", true, "modelLabel", "qwen-test", "remainingToday", 500,
-                            "thinkingSelectable", true, "imageInput", false)));
+                            "thinkingSelectable", true, "imageInput", false, "feedbackRate", 0.2)));
         }
     }
 
@@ -710,7 +715,7 @@ class AiPanelServiceTest {
         Clock clock = mock(Clock.class);
         when(clock.getZone()).thenReturn(SEOUL);
         when(clock.instant()).thenReturn(NOW);
-        service = new AiPanelService(props, identity, tx, llm, null, clock);
+        service = new AiPanelService(props, identity, tx, llm, null, clock, feedbacks::add);
 
         assertThatThrownBy(() -> step(List.of())).isInstanceOf(BusinessException.class);
         assertThat(service.info(null)).containsEntry("remainingToday", 2);
@@ -950,5 +955,122 @@ class AiPanelServiceTest {
     void prompt_search_picks_area_by_name() {
         // 13j J1: 조회 영역이 둘 이상이면 search() 가 거절한다 — 영역 이름(searchAreas)으로 고른다.
         assertThat(AiPanelPrompt.SYSTEM).contains("조회 영역이 여럿이면 search(\"<영역>\") 로 고른다", "영역 이름은 화면 설명의 searchAreas 다");
+    }
+
+    // ── 만족도(설계 2026-12-08-ai-feedback) ──
+
+    private static AiPanelRequest feedbackReq(Integer score, String source) {
+        AiPanelRequest r = new AiPanelRequest();
+        r.setTurnId("t-9");
+        r.setPageId("mcm/roleMng");
+        r.setScore(score);
+        r.setSource(source);
+        r.setQuestion("역할 복사해줘");
+        r.setCommentTxt("  엉뚱한 역할을 골랐다 ");
+        r.setConvJson("{\"items\":[{\"kind\":\"user\",\"text\":\"q\"}],\"transcript\":[]}");
+        return r;
+    }
+
+    @Test
+    @DisplayName("만족도 1~3 점은 아쉬운 점과 대화 전체를 남기고, 사용자·모델은 서버 값이다")
+    void feedback_low_score_keeps_conversation() {
+        assertThat(service.feedback(feedbackReq(2, "ASKED"))).containsEntry("saved", true).containsEntry("conversationSaved", true);
+        assertThat(feedbacks).hasSize(1);
+        AiFeedbackStore.Row row = feedbacks.get(0);
+        assertThat(row.userId()).isEqualTo("userA");
+        assertThat(row.score()).isEqualTo(2);
+        assertThat(row.source()).isEqualTo("ASKED");
+        assertThat(row.modelNm()).isEqualTo("qwen-test");
+        assertThat(row.pageId()).isEqualTo("mcm/roleMng");
+        assertThat(row.turnId()).isEqualTo("t-9");
+        assertThat(row.question()).isEqualTo("역할 복사해줘");
+        assertThat(row.commentTxt()).isEqualTo("엉뚱한 역할을 골랐다");
+        assertThat(row.convJson()).contains("transcript");
+        assertThat(row.feedbackId()).hasSize(36);
+        assertThat(row.at()).isEqualTo(java.time.LocalDateTime.ofInstant(NOW, SEOUL));
+        assertThat(llm.calls()).as("AI 를 부르지 않는다").isEmpty();
+        assertThat(service.info(null)).as("하루 한도를 세지 않는다").containsEntry("remainingToday", 500);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {4, 5})
+    @DisplayName("만족도 4~5 점은 점수만 남긴다(대화·아쉬운 점 버림)")
+    void feedback_high_score_drops_conversation(int score) {
+        assertThat(service.feedback(feedbackReq(score, "USER"))).containsEntry("conversationSaved", false);
+        AiFeedbackStore.Row row = feedbacks.get(0);
+        assertThat(row.score()).isEqualTo(score);
+        assertThat(row.source()).isEqualTo("USER");
+        assertThat(row.convJson()).isNull();
+        assertThat(row.commentTxt()).isNull();
+    }
+
+    @Test
+    @DisplayName("만족도 1~3 점이라도 대화·아쉬운 점은 비워 보낼 수 있다")
+    void feedback_optional_parts() {
+        AiPanelRequest r = feedbackReq(1, "USER");
+        r.setCommentTxt(" ");
+        r.setConvJson(null);
+        assertThat(service.feedback(r)).containsEntry("conversationSaved", false);
+        assertThat(feedbacks.get(0).commentTxt()).isNull();
+        assertThat(feedbacks.get(0).convJson()).isNull();
+    }
+
+    @Test
+    @DisplayName("만족도 검사 — 점수 1~5, 경로 ASKED·USER, turnId·pageId 모양, 아쉬운 점 500자, 대화 1MB·JSON 객체")
+    void feedback_validation() {
+        for (Integer bad : Arrays.asList(null, 0, 6, -1)) {
+            assertThatThrownBy(() -> service.feedback(feedbackReq(bad, "ASKED"))).as("score=" + bad).isInstanceOf(BusinessException.class);
+        }
+        for (String bad : Arrays.asList(null, "", "asked", "AUTO")) {
+            assertThatThrownBy(() -> service.feedback(feedbackReq(3, bad))).as("source=" + bad).isInstanceOf(BusinessException.class);
+        }
+        AiPanelRequest noTurn = feedbackReq(3, "ASKED");
+        noTurn.setTurnId("a b");
+        assertThatThrownBy(() -> service.feedback(noTurn)).isInstanceOf(BusinessException.class);
+        AiPanelRequest badPage = feedbackReq(3, "ASKED");
+        badPage.setPageId("<script>");
+        assertThatThrownBy(() -> service.feedback(badPage)).isInstanceOf(BusinessException.class);
+
+        AiPanelRequest longComment = feedbackReq(3, "ASKED");
+        longComment.setCommentTxt("가".repeat(AiPanelService.FEEDBACK_COMMENT_MAX + 1));
+        assertThatThrownBy(() -> service.feedback(longComment)).isInstanceOf(BusinessException.class);
+        longComment.setCommentTxt("가".repeat(AiPanelService.FEEDBACK_COMMENT_MAX));
+        assertThatCode(() -> service.feedback(longComment)).doesNotThrowAnyException();
+
+        AiPanelRequest bigConv = feedbackReq(3, "ASKED");
+        bigConv.setConvJson("{\"x\":\"" + "a".repeat(AiPanelService.FEEDBACK_CONV_MAX) + "\"}");
+        assertThatThrownBy(() -> service.feedback(bigConv)).isInstanceOf(BusinessException.class);
+        for (String bad : List.of("[1]", "{broken", "\"text\"")) {
+            AiPanelRequest r = feedbackReq(3, "ASKED");
+            r.setConvJson(bad);
+            assertThatThrownBy(() -> service.feedback(r)).as(bad).isInstanceOf(BusinessException.class);
+        }
+        AiPanelRequest brokenButHigh = feedbackReq(5, "ASKED");
+        brokenButHigh.setConvJson("{broken");
+        assertThatCode(() -> service.feedback(brokenButHigh)).as("4~5 점은 대화를 보지 않는다").doesNotThrowAnyException();
+
+        AiPanelRequest longQ = feedbackReq(5, "USER");
+        longQ.setQuestion("q".repeat(AiPanelService.QUESTION_MAX + 10));
+        service.feedback(longQ);
+        assertThat(feedbacks.get(feedbacks.size() - 1).question()).hasSize(AiPanelService.QUESTION_MAX);
+    }
+
+    @Test
+    @DisplayName("로그인 정보가 없으면 만족도도 거절")
+    void feedback_requires_login() {
+        when(identity.currentUserId()).thenReturn(" ");
+        assertThatThrownBy(() -> service.feedback(feedbackReq(2, "ASKED"))).isInstanceOf(BusinessException.class);
+        assertThat(feedbacks).isEmpty();
+    }
+
+    @Test
+    @DisplayName("info.feedbackRate 는 설정 값이고 0~1 로 자른다")
+    void feedback_rate_in_info() {
+        props.setFeedbackRate(0);
+        assertThat(newService(NOW).info(null)).containsEntry("feedbackRate", 0.0);
+        props.setFeedbackRate(1.7);
+        assertThat(newService(NOW).info(null)).containsEntry("feedbackRate", 1.0);
+        props.setFeedbackRate(-3);
+        assertThat(newService(NOW).info(null)).containsEntry("feedbackRate", 0.0);
     }
 }

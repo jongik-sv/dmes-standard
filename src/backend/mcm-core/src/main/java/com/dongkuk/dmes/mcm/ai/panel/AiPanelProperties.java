@@ -22,6 +22,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     thinking-timeout-sec: 180  # 생각을 켠 호출의 읽기 시간 제한
  *     thinking-max-tokens: 8192  # 생각을 켠 호출의 최대 토큰(생각 글도 센다)
  *     image-input: false         # 그림 붙여넣기. 그림을 읽는 모델일 때만 켠다
+ *     feedback-rate: 0.2         # 일을 한 답에서 만족도를 물을 비율(0=안 물음, 1=늘). 한 대화 한 번까지
  * }</pre>
  * 키는 환경 변수로만 넣는다. {@link #toString()} 은 키를 보이지 않는다(로그 유출 방지).
  */
@@ -63,6 +64,9 @@ public class AiPanelProperties {
     /** 질문에 그림을 붙일 수 있는지 — 그림을 읽지 못하는 모델이면 false. */
     private boolean imageInput = false;
 
+    /** 일을 한 답에서 만족도를 물을 비율(0~1, 설계 2026-12-08-ai-feedback). 0 이면 묻지 않는다. 범위 밖 값은 0·1 로 자른다. */
+    private double feedbackRate = 0.2;
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public String getBaseUrl() { return baseUrl; }
@@ -89,6 +93,10 @@ public class AiPanelProperties {
     public void setThinkingMaxTokens(int thinkingMaxTokens) { this.thinkingMaxTokens = thinkingMaxTokens; }
     public boolean isImageInput() { return imageInput; }
     public void setImageInput(boolean imageInput) { this.imageInput = imageInput; }
+    public double getFeedbackRate() { return feedbackRate; }
+    public void setFeedbackRate(double feedbackRate) {
+        this.feedbackRate = Double.isNaN(feedbackRate) ? 0 : Math.max(0, Math.min(1, feedbackRate));
+    }
 
     @Override
     public String toString() {
@@ -96,6 +104,6 @@ public class AiPanelProperties {
                 + ", apiKey=" + (apiKey == null || apiKey.isBlank() ? "(없음)" : "(설정됨)")
                 + ", maxTokens=" + maxTokens + ", timeoutSec=" + timeoutSec + ", allowedUsers=" + allowedUsers
                 + ", dailyLimit=" + dailyLimit + ", thinkingParam=" + thinkingParam + ", thinkingStyle=" + thinkingStyle + ", thinkingTimeoutSec=" + thinkingTimeoutSec
-                + ", thinkingMaxTokens=" + thinkingMaxTokens + ", imageInput=" + imageInput + "}";
+                + ", thinkingMaxTokens=" + thinkingMaxTokens + ", imageInput=" + imageInput + ", feedbackRate=" + feedbackRate + "}";
     }
 }

@@ -27,6 +27,10 @@
 - 진행 중(`busyText`)에는 그림 넣기·빼기와 「생각」 단추를 막는다. 「자동」 단추는 진행 중에도 바꿀 수 있다(떠 있는 확인 카드는 그대로다).
 - 「자동」 은 켠 동안 경고 색이다. 확인 카드를 건너뛰는 일은 호출부가 한다 — 채팅창은 값만 넘긴다.
 - 답 아래 작은 화면(`ui`)은 [A2uiSurfaceView](a2ui-surface-view.md) 로 그린다. 단추를 누르면 `onUiAction(itemId, action)` 이 온다. 값을 다음 질문으로 보내고 그 항목에 `uiLocked: true`·`uiNote` 를 주는 것은 호출부다. `onUiAction` 이 없거나 진행 중이면 단추가 막힌다.
+- 만족도: 답 항목에 `feedback` 을 주고 `onFeedback` 을 주면 답 아래 흐린 「의견」 단추가 생긴다. 누르면 「이 답 어땠나요?」 1~5 점 줄이 펼쳐진다(5 가 가장 좋음).
+  - `feedback.asked: true` 면 처음부터 펼쳐 둔다(가끔 묻기). × 로 닫으면 `onFeedback(itemId, null)` 이 온다.
+  - 4~5 점은 고르면 바로 `onFeedback(itemId, { score })`. 1~3 점은 「무엇이 아쉬웠나요?」 한 줄(500자, 비워도 됨)과 [보내기]가 나오고 `{ score, comment }` 가 온다.
+  - 보내는 일과 상태(`status`: `sending`·`sent`·`failed`, `conversationSaved`, `error`)는 호출부가 갖는다. `sent` 면 「의견 보냄 · 고맙습니다」(대화를 남겼으면 「대화를 저장했습니다」 를 붙임)로 바뀌고 다시 고를 수 없다. `failed` 면 다시 고를 수 있다.
 - 추천 질문(`suggestions`)은 마지막 답에만 3개까지 보인다. 진행 중이거나 그 답 뒤에 새 질문이 있으면 감춘다.
 - 입력 칸 아래 [보내기] 왼쪽에 음성 입력 단추([VoiceInputButton](voice-input-button.md))가 있다. 브라우저 음성 인식이 없으면 보이지 않는다. `voiceInput={false}` 면 끈다.
   - 말하는 중 글은 듣기 시작 때 쓴 글 뒤에 붙는다(빈칸 한 칸). 쓴 글을 바꾸지 않는다.
@@ -80,11 +84,12 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `onSuggest` | `(text) => void` | — | 추천 질문을 눌렀을 때. 호출부가 바로 보낸다. 없으면 추천 질문을 그리지 않는다 |
 | `onLink` | `(itemId, linkId) => void` | — | 답 아래 「근거」 단추를 눌렀을 때. 없으면 그리지 않는다 |
 | `onUiAction` | `(itemId, action: A2uiAction) => void` | — | 답 아래 작은 화면의 단추를 눌렀을 때. 없으면 작은 화면은 잠긴 채 보인다 |
+| `onFeedback` | `(itemId, rating: ChatPanelRating \| null) => void` | — | 답의 만족도를 골랐을 때(`{ score; comment? }`) 또는 펼친 줄을 닫았을 때(`null`). 없으면 그리지 않는다 |
 | `onDownload` | `() => void` | — | 머리의 [내려받기]. 없으면 그리지 않는다. 파일은 호출부가 만든다. 진행 중이거나 대화가 없으면 막는다 |
 | `voiceInput` | `boolean` | `true` | 음성 입력 단추. 음성 인식이 없는 브라우저에서는 `true` 여도 보이지 않는다 |
 | `maxLength` | `number` | `2000` | 질문 글자 수. 들은 글도 여기서 자른다 |
 
-`ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `ui`·`uiLocked`·`uiNote`(assistant, 작은 화면과 잠금·「보냄」 한 줄), `changes`·`undone`·`note`(changes).
+`ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `ui`·`uiLocked`·`uiNote`(assistant, 작은 화면과 잠금·「보냄」 한 줄), `feedback`(assistant, `ChatPanelFeedback` = `{ asked?; status?; conversationSaved?; error? }`), `changes`·`undone`·`note`(changes).
 `ChatPanelChange` = `{ label; before; after; fixed? }`. `fixed: true` 는 되돌릴 수 없는 일(AI 가 누른 단추 등)이다. 「label · 되돌릴 수 없음」 한 줄로 보이고 칸 수와 [되돌리기]에 들지 않는다. 그런 줄만 있는 항목에는 [되돌리기] 단추가 없다.
 
 ## 흔한 실수
@@ -96,4 +101,5 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `onSuggest` 에서 글을 입력 칸에만 넣음 | 바로 보낸다. 입력 중인 글은 `ChatPanel` 안에 있어 밖에서 바꿀 수 없다 |
 | 모델이 준 화면 JSON 을 그대로 `ui` 에 넣음 | `parseA2uiSurface` 로 검사한 `surface` 만 넣는다. 틀리면 `errors` 를 AI 에 돌려 고쳐 쓰게 한다 |
 | 새 질문을 보내도 지난 작은 화면을 그대로 둠 | 질문이 시작될 때 모든 `ui` 항목에 `uiLocked: true` 를 준다. 나중에 눌러 맥락 없는 값이 가지 않게 한다 |
+| 만족도를 모든 답에서 펼쳐 둠(`asked: true`) | 묻기는 가끔만 한다. 늘 있는 것은 접힌 「의견」(`feedback: {}`)이다 |
 | 받은 파일을 그대로 `items` 에 넣음 | 호출부가 종류·크기·수를 확인하고 줄인 뒤 넣는다. 거른 까닭은 `error` 로 보인다 |

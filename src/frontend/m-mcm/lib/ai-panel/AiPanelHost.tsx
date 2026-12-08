@@ -5,7 +5,7 @@
  * 대화는 이 컴포넌트에만 있다(새로 고침하면 사라진다). 대상 화면은 질문을 보낼 때의 탭으로 고정되고, AI 가 화면을 열면 그 탭으로 바뀐다.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChatPanel, clampChatPanelWidth, type ChatPanelConfirm, type ChatPanelItem, type ChatPanelThinking } from "@dk-oasis/shared/chat-panel";
+import { ChatPanel, clampChatPanelWidth, type ChatPanelConfirm, type ChatPanelFeedback, type ChatPanelItem, type ChatPanelRating, type ChatPanelThinking } from "@dk-oasis/shared/chat-panel";
 import { runInSandbox } from "@dk-oasis/shared/code-sandbox";
 import type { PortalShellSidePanelTab } from "@dk-oasis/shared/portal-shell";
 import { createScreenSession, screenOpsStore, type ScreenCellChange } from "@dk-oasis/shared/screen-ops";
@@ -14,10 +14,11 @@ import { HelpRefModal } from "@/lib/help/HelpRefModal";
 import { fetchHelpCard, fetchHelpIndex, fetchHelpSection, findHelp, useHelpAccess, type HelpIndexItem } from "@/lib/help/help-doc";
 import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-store";
 import { runTurn, type TurnOutcome } from "./agent-loop";
-import { requestStep } from "./api";
+import { requestStep, sendFeedback } from "./api";
 import { downloadChat, pressedLine, type ChatItemMeta } from "./chat-export";
 import { uiActionLine, uiActionQuestion, uiActionValues } from "./ui-action";
 import { blockedReason } from "./dialog-block";
+import { buildFeedbackParams, didWork, shouldAskFeedback } from "./feedback";
 import { newTurnState, runScreenCode, type ConfirmOptions } from "./code-runner";
 import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
@@ -47,6 +48,8 @@ export interface AiPanelHostProps {
   modelLabel: string;
   /** 질문에 그림을 붙일 수 있는가. */
   imageInput?: boolean;
+  /** 일을 한 답에서 만족도를 물을 비율(0~1, 설계 2026-12-08-ai-feedback). 없으면 묻지 않는다. 「의견」 은 늘 있다. */
+  feedbackRate?: number;
   /** 「생각」 켜고 끄기. 고를 수 없으면 주지 않는다. */
   thinking?: ChatPanelThinking;
   /** 「자동」 켜고 끄기 — 켜면 확인 카드 없이 처리한다. 없으면 늘 묻는다(같은 작업은 한 번만). */
@@ -65,7 +68,7 @@ function todayText(): string {
 
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);
 
-export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, thinking, autoRun, width, onWidthChange, onClose }: AiPanelHostProps) {
+export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, feedbackRate = 0, thinking, autoRun, width, onWidthChange, onClose }: AiPanelHostProps) {
   const menuItems = usePortalMenuItems();
   const menuPageIds = usePortalMenuPageIds();
   const [items, setItems] = useState<ChatPanelItem[]>([]);
@@ -106,6 +109,11 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   const draftRef = useRef<PreparedImage[]>([]);
   /** 그림 줄이기 줄 — 하나씩 해야 장수를 맞게 센다. */
   const preparingRef = useRef<{ queue: Promise<void>; count: number; gen: number }>({ queue: Promise.resolve(), count: 0, gen: 0 });
+
+  /** 답(항목)마다 만족도에 쓸 질문 정보. */
+  const rateRef = useRef(new Map<string, { turnId: string; pageId: string | null; question: string }>());
+  /** 이 대화에서 만족도를 물었는가 — 가끔 묻기는 한 대화 한 번까지. 사용자가 「의견」 으로 준 점수는 세지 않는다. */
+  const askedRef = useRef(false);
 
   /** 그림을 기다리는 질문 — [멈춤] 으로 거둔다. */
   const waitRef = useRef<AbortController | null>(null);
@@ -352,6 +360,9 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     historyRef.current = [...historyRef.current, outcome.record].slice(-10);
     if (outcome.kind === "answer") {
       const sources = citedSources(outcome.text, readRef.current);
+      // 일을 한 답이면 가끔(설정 비율, 한 대화 한 번) 「이 답 어땠나요?」 를 펼쳐 둔다. 모든 답에 「의견」 은 있다.
+      const asked = shouldAskFeedback({ didWork: didWork(outcome.record), askedThisConversation: askedRef.current, rate: feedbackRate, random: Math.random() });
+      if (asked) askedRef.current = true;
       const id = push({
         kind: "assistant",
         // 근거 표시만 온 답은 비지 않게 원문을 둔다.
@@ -359,7 +370,9 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         suggestions: outcome.suggestions,
         ...(outcome.ui ? { ui: outcome.ui } : {}),
         links: sources.map((s, i) => ({ id: String(i), label: s.title ? `${s.name} > ${s.title}` : s.name })),
+        feedback: asked ? { asked: true } : {},
       });
+      rateRef.current.set(id, { turnId, pageId: tabOf(targetRef.current?.id)?.pageId ?? null, question });
       if (sources.length > 0) sourcesRef.current.set(id, sources);
     } else if (outcome.kind === "error") push({ kind: "error", text: outcome.text });
     else push({ kind: "status", text: "멈췄습니다" });
@@ -386,6 +399,33 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     setItems((p) => p.map((x) => (x.id === id ? { ...x, undone: all, note } : x)));
   };
 
+  const setFeedback = (id: string, f: ChatPanelFeedback) => setItems((p) => p.map((x) => (x.id === id ? { ...x, feedback: f } : x)));
+  /** 만족도 — 닫으면(null) 접기만 하고 아무것도 보내지 않는다. 1~3 점은 대화 전체를 함께 보낸다. */
+  const rate = (id: string, rating: ChatPanelRating | null) => {
+    const item = items.find((x) => x.id === id);
+    const info = rateRef.current.get(id);
+    if (!item?.feedback || !info || item.feedback.status === "sending" || item.feedback.status === "sent") return;
+    if (!rating) {
+      setFeedback(id, {});
+      return;
+    }
+    const params = buildFeedbackParams({
+      ...info,
+      score: rating.score,
+      source: item.feedback.asked ? "ASKED" : "USER",
+      comment: rating.comment,
+      ratedItemId: id,
+      items,
+      history: historyRef.current,
+    });
+    const asked = item.feedback.asked;
+    setFeedback(id, { asked, status: "sending" });
+    sendFeedback(params).then(
+      (r) => setFeedback(id, { asked, status: "sent", conversationSaved: r.conversationSaved }),
+      (e: unknown) => setFeedback(id, { asked, status: "failed", error: e instanceof Error && e.message ? e.message : "보내지 못했습니다. 다시 골라 주세요." }),
+    );
+  };
+
   const reset = () => {
     runRef.current?.abort();
     runRef.current = null;
@@ -397,6 +437,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     readRef.current = [];
     sourcesRef.current.clear();
     metaRef.current.clear();
+    rateRef.current.clear();
+    askedRef.current = false;
     preparingRef.current.gen += 1;
     lastRef.current = { question: "", tabId: null, images: [] };
     setDraft([]);
@@ -444,6 +486,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         // 추천 질문은 붙여 둔 그림을 보내지 않는다.
         onSuggest={(text) => void send(text)}
         onLink={(itemId, linkId) => setOpened(sourcesRef.current.get(itemId)?.[Number(linkId)] ?? null)}
+        onFeedback={rate}
         // 작은 화면 단추 — 값을 다음 질문으로 보낸다. 보낸 화면은 「보냄」 한 줄과 함께 잠긴다.
         onUiAction={(itemId, action) => {
           if (runRef.current) return;

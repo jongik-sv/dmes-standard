@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.dongkuk.dmes.mcm.ai.panel.service.AiPanelPrompt;
+import com.dongkuk.dmes.mcm.ai.panel.service.AiFeedbackStore;
 import com.dongkuk.dmes.mcm.ai.panel.service.AiPanelService;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.widget.chat.WidgetChatConfig;
@@ -23,7 +24,8 @@ class AiPanelConfigTest {
             .withUserConfiguration(WidgetChatConfig.class, AiPanelConfig.class)
             .withBean(AiPanelService.class)
             .withBean(SecurityIdentity.class, () -> mock(SecurityIdentity.class))
-            .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
+            .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
+            .withBean(AiFeedbackStore.class, () -> mock(AiFeedbackStore.class));
 
     @Test
     @DisplayName("LlmClient 빈은 여전히 widgetLlmClient 하나(WidgetChatService 가 형으로 주입받는다)")

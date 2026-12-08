@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -33,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +45,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 포털 AI 채팅창 — OASIS {@code aiPanel}(설계 2026-12-03-ai-chat-panel §7). action info·step.
+ * 포털 AI 채팅창 — OASIS {@code aiPanel}(설계 2026-12-03-ai-chat-panel §7). action info·step·feedback.
  * <ul>
  *   <li>step 은 상태 없는 호출이다. 브라우저가 이번까지의 대화 전체를 보내면 AI 를 <b>한 번</b> 부르고 글 또는 도구 호출을 돌려준다.
  *       도구 실행과 반복은 브라우저가 한다. 시스템 지시문과 도구 정의는 서버가 붙인다({@link AiPanelPrompt}).</li>
@@ -54,7 +56,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>질문·코드·데이터는 로그와 오류 문구에 남기지 않는다(오류 문구는 전역 처리기가 로그로 찍는다).</li>
  * </ul>
  * <b>트랜잭션</b>: {@code WidgetChatService} 와 같은 이유로 바깥(OASIS txBiz)을 {@code NOT_SUPPORTED} 로 내려놓고 돈다 — AI 를 기다리는 동안
- * DB 트랜잭션을 잡지 않는다. DB 를 쓰지 않는다. 이 클래스에는 {@code @Transactional} 을 붙이지 않는다(BackEnd 표준 §6-B-1).
+ * DB 트랜잭션을 잡지 않는다. step 은 DB 를 쓰지 않는다. feedback 만 만족도 한 행을 넣는다({@link AiFeedbackStore}, 바깥 트랜잭션 안). 이 클래스에는 {@code @Transactional} 을 붙이지 않는다(BackEnd 표준 §6-B-1).
  */
 @Service("aiPanelService")
 public class AiPanelService {
@@ -77,6 +79,13 @@ public class AiPanelService {
     /** 생각을 켜는 연속 run_code 오류 수. */
     static final int THINKING_AFTER_FAILURES = 2;
     private static final int NAME_MAX = 100;
+    /** 만족도 아쉬운 점 상한(글자). */
+    static final int FEEDBACK_COMMENT_MAX = 500;
+    /** 만족도와 함께 남기는 대화 JSON 상한(글자) — 브라우저가 이 안으로 줄여 보낸다. */
+    static final int FEEDBACK_CONV_MAX = 1024 * 1024;
+    /** 이 점수 이하면 대화 전체를 남긴다. */
+    static final int FEEDBACK_KEEP_CONV_MAX_SCORE = 3;
+    static final Set<String> FEEDBACK_SOURCES = Set.of("ASKED", "USER");
 
     static final String FINISH_STOP = "stop";
     static final String FINISH_TOOL = "tool";
@@ -106,6 +115,7 @@ public class AiPanelService {
     /** 생각을 켠 호출용(시간·토큰 한도가 다르다). 없으면 {@link #llmClient}. */
     private final LlmClient thinkingClient;
     private final TransactionTemplate outsideTx;
+    private final AiFeedbackStore feedbackStore;
     private final Clock clock;
     private final int dailyLimit;
     private final boolean everyone;
@@ -114,14 +124,16 @@ public class AiPanelService {
     private final WidgetUserQuota quota = new WidgetUserQuota(MAX_QUOTA_USERS);
 
     @Autowired
-    public AiPanelService(AiPanelProperties props, SecurityIdentity securityIdentity, PlatformTransactionManager transactionManager) {
+    public AiPanelService(AiPanelProperties props, SecurityIdentity securityIdentity, PlatformTransactionManager transactionManager,
+                          AiFeedbackStore feedbackStore) {
         this(props, securityIdentity, transactionManager, AiPanelConfig.createClient(props),
-                AiPanelConfig.createThinkingClient(props), Clock.system(ZoneId.of("Asia/Seoul")));
+                AiPanelConfig.createThinkingClient(props), Clock.system(ZoneId.of("Asia/Seoul")), feedbackStore);
     }
 
     AiPanelService(AiPanelProperties props, SecurityIdentity securityIdentity, PlatformTransactionManager transactionManager,
-                   LlmClient llmClient, LlmClient thinkingClient, Clock clock) {
+                   LlmClient llmClient, LlmClient thinkingClient, Clock clock, AiFeedbackStore feedbackStore) {
         this.props = props;
+        this.feedbackStore = feedbackStore;
         this.securityIdentity = securityIdentity;
         this.llmClient = llmClient;
         this.thinkingClient = thinkingClient == null ? llmClient : thinkingClient;
@@ -137,7 +149,7 @@ public class AiPanelService {
         this.outsideTx = outside;
     }
 
-    /** 이 사용자가 쓸 수 있는지 — {@code { enabled, modelLabel, remainingToday, thinkingSelectable, imageInput }}. 못 쓰면 모두 거짓·빈 값. */
+    /** 이 사용자가 쓸 수 있는지 — {@code { enabled, modelLabel, remainingToday, thinkingSelectable, imageInput, feedbackRate }}. 못 쓰면 모두 거짓·빈 값·0. */
     public Map<String, Object> info(AiPanelRequest request) {
         String userId = requireUser();
         boolean usable = usable(userId);
@@ -147,7 +159,57 @@ public class AiPanelService {
         result.put("remainingToday", usable ? remaining(userId) : 0);
         result.put("thinkingSelectable", usable && props.isThinkingParam());
         result.put("imageInput", usable && props.isImageInput());
+        result.put("feedbackRate", usable ? props.getFeedbackRate() : 0.0);
         return result;
+    }
+
+    /**
+     * 만족도 한 건을 남긴다(설계 2026-12-08-ai-feedback) — {@code { saved:true, conversationSaved }}.
+     * 사용자는 인증 컨텍스트에서만 받는다. 1~3 점이면 아쉬운 점과 대화 전체(convJson)도 남기고, 4~5 점이면 둘 다 버린다.
+     * 모델 이름은 서버 설정 값을 쓴다. AI 를 부르지 않으므로 하루 한도를 세지 않는다.
+     */
+    public Map<String, Object> feedback(AiPanelRequest request) {
+        String userId = requireUser();
+        if (!usable(userId)) throw new BusinessException(ErrorCode.ACCESS_DENIED, NOT_ALLOWED_MESSAGE);
+        if (request == null) throw badRequest();
+        if (request.getTurnId() == null || !TURN_ID.matcher(request.getTurnId()).matches()) throw invalid("turnId 가 올바르지 않습니다.");
+        if (request.getPageId() != null && !PAGE_ID.matcher(request.getPageId()).matches()) throw invalid("pageId 가 올바르지 않습니다.");
+        Integer score = request.getScore();
+        if (score == null || score < 1 || score > 5) throw invalid("만족도는 1~5 사이여야 합니다.");
+        String source = request.getSource();
+        if (source == null || !FEEDBACK_SOURCES.contains(source)) throw invalid("만족도 경로가 올바르지 않습니다.");
+
+        boolean keep = score <= FEEDBACK_KEEP_CONV_MAX_SCORE;
+        String comment = keep ? blankToNull(request.getCommentTxt()) : null;
+        if (comment != null && comment.length() > FEEDBACK_COMMENT_MAX) {
+            throw invalid("아쉬운 점은 " + FEEDBACK_COMMENT_MAX + "자까지 쓸 수 있습니다.");
+        }
+        String conv = keep ? blankToNull(request.getConvJson()) : null;
+        if (conv != null) {
+            if (conv.length() > FEEDBACK_CONV_MAX) throw invalid("저장할 대화가 너무 큽니다.");
+            try {
+                if (!JSON.readTree(conv).isObject()) throw badRequest();
+            } catch (JsonProcessingException e) {
+                throw badRequest(); // 원인 예외는 본문 조각을 담고 있어 잇지 않는다
+            }
+        }
+        String question = blankToNull(request.getQuestion());
+        if (question != null && question.length() > QUESTION_MAX) question = question.substring(0, QUESTION_MAX);
+
+        feedbackStore.insert(new AiFeedbackStore.Row(UUID.randomUUID().toString(), userId, score, source, request.getPageId(),
+                request.getTurnId(), blankToNull(props.getModel()), question, comment, conv, LocalDateTime.now(clock)));
+        log.info("[aiPanel] 만족도 userId={} turnId={} pageId={} score={} source={} conv={}", userId, request.getTurnId(),
+                pageIdForLog(request), score, source, conv == null ? 0 : conv.length());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("saved", true);
+        result.put("conversationSaved", conv != null);
+        return result;
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) return null;
+        String v = value.trim();
+        return v.isEmpty() ? null : v;
     }
 
     /** AI 를 한 번 부른다 — {@code { text, toolCalls:[{id,name,input,invalid}], finish, thinking, remainingToday }}. */
