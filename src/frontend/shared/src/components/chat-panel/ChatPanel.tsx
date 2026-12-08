@@ -510,7 +510,7 @@ export function ChatPanel({
         ))}
         {confirm && (
           <div className="cm-chat__card cm-chat__card--ask" role="alertdialog" aria-label="확인" data-testid="chat-confirm">
-            {confirm.surface ? <A2uiSurfaceView key={confirm.text} surface={confirm.surface} /> : confirm.text}
+            {confirm.surface ? <A2uiSurfaceView key={confirm.text} surface={confirm.surface} plain /> : confirm.text}
             {confirm.note && (
               <div className="cm-chat__muted cm-chat__confirm-note" data-testid="chat-confirm-note">
                 {confirm.note}

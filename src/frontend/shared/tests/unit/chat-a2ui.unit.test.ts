@@ -389,6 +389,13 @@ describe("FormCard 예시 넣기·ResultTable 글자 열", () => {
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ context: { id: "siwon.kim", mail: "siwon.kim@dongkuk.com" } }));
   });
 
+  it("plain 이면 「AI 작성」 표시 없이 그린다(코드가 만든 확인 카드)", () => {
+    const s: A2uiSurface = { surfaceId: "c", dataModel: {}, components: { root: { id: "root", component: "Text", text: "사용자 관리 › [저장]" } } };
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s, plain: true }));
+    expect(document.querySelector(".cm-a2ui__tag")).toBeNull();
+    expect(document.querySelector(".cm-a2ui--plain")).not.toBeNull();
+  });
+
   it("format text 열은 숫자도 쉼표 없이 그대로 보인다", () => {
     const s: A2uiSurface = {
       surfaceId: "t",
