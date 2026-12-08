@@ -88,6 +88,8 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `onDownload` | `() => void` | — | 머리의 [내려받기]. 없으면 그리지 않는다. 파일은 호출부가 만든다. 진행 중이거나 대화가 없으면 막는다 |
 | `voiceInput` | `boolean` | `true` | 음성 입력 단추. 음성 인식이 없는 브라우저에서는 `true` 여도 보이지 않는다 |
 | `voiceAutoSendMs` | `number` | 없음 | 말을 멈추고 이만큼 조용하면 듣기를 끝내고 들은 글을 보낸다. 쉬는 동안은 이어 듣는다. 사람이 마이크로 멈추거나 입력 칸에 쓰면 보내지 않는다. 듣는 동안 입력 칸 아래에 「듣는 중 · N초 쉬면 보냅니다」 |
+| `voiceToggleSignal` | `number` | `0` | 값이 바뀔 때마다(0 제외) 마이크 단추를 누른 것처럼 켜고 끈다. 단축키를 부모가 듣고 넘긴다. 칸을 닫을 때 0 으로 되돌려야 다시 열 때 저절로 켜지지 않는다 |
+| `voiceShortcutLabel` | `string` | 없음 | 마이크 말풍선에 붙일 단축키 글(예: `Ctrl+Shift+Space`) |
 | `maxLength` | `number` | `2000` | 질문 글자 수. 들은 글도 여기서 자른다 |
 
 `ChatPanelItem` 의 선택 칸: `images`(user, 작은 그림), `suggestions`(assistant, 추천 질문), `links`(assistant, `ChatPanelLink` = `{ id; label }`), `ui`·`uiLocked`·`uiNote`(assistant, 작은 화면과 잠금·「보냄」 한 줄), `feedback`(assistant, `ChatPanelFeedback` = `{ asked?; status?; conversationSaved?; error? }`), `changes`·`undone`·`note`(changes).

@@ -42,6 +42,8 @@ const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하
 const ONCE_NOTE = "[계속] 하면 이 대화에서 같은 작업은 다시 묻지 않습니다.";
 /** 음성 입력 — 말을 멈추고 3초 조용하면 보낸다(사용자 요청 2026-12-09). */
 const VOICE_AUTO_SEND_MS = 3000;
+/** 음성 입력 단축키(use-ai-panel 이 듣는다). */
+export const VOICE_SHORTCUT_LABEL = "Ctrl+Shift+Space";
 const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
@@ -59,6 +61,8 @@ export interface AiPanelHostProps {
   width: number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
+  /** 음성 입력 단축키를 누른 횟수 — 바뀔 때마다 마이크를 켜고 끈다. */
+  voiceToggleSignal?: number;
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -70,7 +74,7 @@ function todayText(): string {
 
 const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);
 
-export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, feedbackRate = 0, thinking, autoRun, width, onWidthChange, onClose }: AiPanelHostProps) {
+export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, feedbackRate = 0, thinking, autoRun, width, onWidthChange, onClose, voiceToggleSignal = 0 }: AiPanelHostProps) {
   const menuItems = usePortalMenuItems();
   const menuPageIds = usePortalMenuPageIds();
   const [items, setItems] = useState<ChatPanelItem[]>([]);
@@ -460,6 +464,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         emptyText={EMPTY_TEXT}
         busyText={busyText}
         voiceAutoSendMs={VOICE_AUTO_SEND_MS}
+        voiceToggleSignal={voiceToggleSignal}
+        voiceShortcutLabel={VOICE_SHORTCUT_LABEL}
         confirm={confirm}
         width={clampChatPanelWidth(width)}
         onWidthChange={onWidthChange}

@@ -31,6 +31,11 @@ function load(userId: string): Saved {
   }
 }
 
+/** 음성 입력 단축키 — Ctrl+Shift+Space(맥도 Ctrl). Alt·⌘ 가 같이 눌리면 아니다. */
+export function isVoiceShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "shiftKey" | "altKey" | "metaKey" | "code">): boolean {
+  return e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.code === "Space";
+}
+
 export function useAiPanel(): PortalShellSidePanel | undefined {
   const [ready, setReady] = useState<{ userId: string; modelLabel: string; thinkingSelectable: boolean; imageInput: boolean; feedbackRate: number } | null>(null);
   const [saved, setSaved] = useState<Saved>(DEFAULT);
@@ -66,6 +71,25 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
   }, [ready, saved]);
 
   const toggle = useCallback(() => setSaved((p) => ({ ...p, open: !p.open })), []);
+
+  // 음성 입력 단축키 — 어디서 눌러도 AI 칸을 열고 마이크를 켠다(다시 누르면 끈다). 2026-12-09 사용자 결정(호출어 대신 단축키).
+  const [voiceSignal, setVoiceSignal] = useState(0);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isVoiceShortcut(e) || e.repeat) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setSaved((p) => (p.open ? p : { ...p, open: true }));
+      setVoiceSignal((n) => n + 1);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [ready]);
+  // 칸을 닫으면 신호를 0 으로 — 나중에 단추로 다시 열 때 마이크가 저절로 켜지지 않게 한다.
+  useEffect(() => {
+    if (!saved.open) setVoiceSignal(0);
+  }, [saved.open]);
   const setWidth = useCallback((width: number) => setSaved((p) => ({ ...p, width })), []);
   const setThinking = useCallback((thinking: boolean) => setSaved((p) => ({ ...p, thinking })), []);
   const setAutoRun = useCallback((autoRun: boolean) => setSaved((p) => ({ ...p, autoRun })), []);
@@ -88,8 +112,9 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
           width={saved.width}
           onWidthChange={setWidth}
           onClose={toggle}
+          voiceToggleSignal={voiceSignal}
         />
       ),
     };
-  }, [ready, saved, toggle, setWidth, setThinking, setAutoRun]);
+  }, [ready, saved, toggle, setWidth, setThinking, setAutoRun, voiceSignal]);
 }

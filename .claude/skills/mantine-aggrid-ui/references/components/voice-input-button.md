@@ -124,3 +124,5 @@ export function MemoInput() {
 | 듣는 중 사람이 친 글을 다음 중간 글이 덮음 | 입력 칸 `onChange`·`onCompositionStart`·글 넣는 키에서 앞 글을 놓고 `ref.current.stop()` 한다 |
 | 서버 그리기에서 `window.webkitSpeechRecognition` 을 봄 | 부품·훅이 마운트 뒤에 본다. 화면이 따로 보지 않는다 |
 | 공통 `Button` 으로 마이크 단추를 만듦 | `VoiceInputButton` 을 쓴다. 공통 `Button` 은 AI 단추 목록에 오른다 |
+
+- 손잡이(ref)는 `stop()` 과 `toggle()`(단추를 누른 것과 같다, 막혔으면 아무 일도 없음)을 준다. `shortcutLabel` 을 주면 말풍선에 「음성으로 입력 (Ctrl+Shift+Space)」처럼 붙인다. 키는 호출부가 듣는다.

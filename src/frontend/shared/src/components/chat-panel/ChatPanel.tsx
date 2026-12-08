@@ -182,6 +182,10 @@ export interface ChatPanelProps {
    * 없으면 보내지 않는다(사람이 [보내기]). 사람이 마이크를 눌러 멈추거나 입력 칸에 쓰면 보내지 않는다.
    */
   voiceAutoSendMs?: number;
+  /** 음성 입력 켜고 끄기 신호 — 값이 바뀔 때마다(0 제외) 마이크 단추를 누른 것처럼 한다(단축키). */
+  voiceToggleSignal?: number;
+  /** 음성 입력 단축키 글 — 마이크 말풍선에 붙인다. */
+  voiceShortcutLabel?: string;
   maxLength?: number;
 }
 
@@ -475,6 +479,8 @@ export function ChatPanel({
   onFeedback,
   voiceInput = true,
   voiceAutoSendMs,
+  voiceToggleSignal = 0,
+  voiceShortcutLabel,
   maxLength = 2000,
 }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
@@ -493,6 +499,9 @@ export function ChatPanel({
   /** 조용해져 끝난 듣기 — 끝 알림에서 보낸다. */
   const silenceRef = useRef(false);
   const [listening, setListening] = useState(false);
+  useEffect(() => {
+    if (voiceToggleSignal > 0) voiceRef.current?.toggle();
+  }, [voiceToggleSignal]);
   const busy = busyText != null;
   const busySec = useBusySeconds(busy);
 
@@ -776,6 +785,7 @@ export function ChatPanel({
               size="sm"
               testId="chat-voice"
               silenceMs={voiceAutoSendMs}
+              shortcutLabel={voiceShortcutLabel}
               onSilence={() => {
                 silenceRef.current = true;
               }}

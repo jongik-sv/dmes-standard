@@ -421,6 +421,18 @@ describe("ChatPanel 음성 입력", () => {
     }
   });
 
+  it("voiceToggleSignal — 값이 바뀌면 마이크를 켜고, 다시 바뀌면 끈다. 0 이면 아무 일도 없다", () => {
+    support();
+    const p = props({ voiceToggleSignal: 0, voiceShortcutLabel: "Ctrl+Shift+Space" });
+    show(p);
+    expect(FakeRecognition.last).toBeNull();
+    expect(mic()?.getAttribute("title")).toBe("음성으로 입력 (Ctrl+Shift+Space)");
+    show({ ...p, voiceToggleSignal: 1 });
+    expect(rec().start).toHaveBeenCalledTimes(1);
+    show({ ...p, voiceToggleSignal: 2 });
+    expect(rec().stop).toHaveBeenCalledTimes(1);
+  });
+
   it("음성 인식이 없거나 voiceInput={false} 면 단추가 없다", () => {
     show(props());
     expect(mic()).toBeNull();

@@ -29,6 +29,8 @@ const VOICE_INPUT_CSS = `
 export interface VoiceInputButtonHandle {
   /** 듣는 중이면 멈춘다. 들은 데까지 onFinal·onEnd 가 온다. 아니면 아무 일도 하지 않는다. */
   stop: () => void;
+  /** 듣지 않으면 시작, 듣는 중이면 멈춘다(단추를 누른 것과 같다). 단축키에서 쓴다. 막혔으면 아무 일도 하지 않는다. */
+  toggle: () => void;
 }
 
 export interface VoiceInputButtonProps {
@@ -48,6 +50,8 @@ export interface VoiceInputButtonProps {
   silenceMs?: number;
   /** silenceMs 로 끝날 때 — onFinal·onEnd 앞에 온다. */
   onSilence?: () => void;
+  /** 단축키 글(예: "Ctrl+Shift+Space"). 주면 말풍선에 붙인다. 키는 호출부가 듣는다. */
+  shortcutLabel?: string;
   /** 막기. 듣는 중에 막히면 멈춘다. */
   disabled?: boolean;
   size?: MantineSize;
@@ -70,6 +74,7 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, VoiceInputBut
   lang = "ko-KR",
   silenceMs,
   onSilence,
+  shortcutLabel,
   disabled = false,
   size = "md",
   className = "",
@@ -102,8 +107,8 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, VoiceInputBut
     onError: (message) => (onError ? onError(message) : showTip(message)),
   });
 
-  const { listening, stop } = voice;
-  useImperativeHandle(ref, () => ({ stop }), [stop]);
+  const { listening, stop, toggle } = voice;
+  useImperativeHandle(ref, () => ({ stop, toggle: () => !disabled && toggle() }), [stop, toggle, disabled]);
   useEffect(() => {
     if (disabled && listening) stop();
   }, [disabled, listening, stop]);
@@ -118,7 +123,7 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, VoiceInputBut
       disabled={disabled}
       aria-label={LABEL}
       aria-pressed={listening}
-      title={tip ? undefined : listening ? TIP_LISTENING : LABEL}
+      title={tip ? undefined : `${listening ? TIP_LISTENING : LABEL}${shortcutLabel ? ` (${shortcutLabel})` : ""}`}
       className={`cm-voice-input ${className}`.trim()}
       style={style}
       data-listening={listening || undefined}
