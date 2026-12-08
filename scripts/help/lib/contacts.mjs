@@ -106,7 +106,7 @@ export function contactListLines(folders, book, moduleNames, nameOf) {
     const list = clean(book.get(m));
     const label = `${names[m] ?? m}(${m}) 화면 전체`;
     if (list.length) out.push(`- ${label}: ${who(list)}`);
-    else if (base.length) out.push(`- ${label}: 기본과 같음`);
+    else if (base.length) out.push(`- ${label}: ${who(base)} (기본과 같음)`);
   }
   for (const f of all.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0))) {
     const own = clean(userDoc(f)?.front[CONTACT_KEY]);

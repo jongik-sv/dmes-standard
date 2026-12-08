@@ -6,7 +6,7 @@
 - 공통관리(mcm) 화면 전체: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
 - 마루 MDM(mdm) 화면 전체: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 - 물류(mls) 화면 전체: 박물류(샘플) · 물류운영팀 · ☎ 3001 · sample@example.com
-- 로그 분석(analog) 화면 전체: 기본과 같음
+- 로그 분석(analog) 화면 전체: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com (기본과 같음)
 - 사용자 관리 화면(commUserMng): 최계정(샘플) · 정보기술팀 · ☎ 1003 · sample@example.com
 - 마루 코드 화면(codeMng): 정코드(샘플) · MDM 운영팀 · ☎ 2002 · sample@example.com
 절:
