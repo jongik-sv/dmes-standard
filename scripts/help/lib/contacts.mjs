@@ -131,13 +131,16 @@ export function contactTable(rows) {
   return lines.join('\n');
 }
 
-/** 담당자 목록 문서(user.md)의 표 자리 — 이 두 줄 사이를 build-help 가 채운다. */
-export const TABLE_START = '<!-- 담당자 표: build-help 가 채운다. 직접 고치지 않는다 -->';
-export const TABLE_END = '<!-- /담당자 표 -->';
-/** text 의 표 자리를 table 로 바꾼 글. 자리가 없으면 null. */
+/** 담당자 목록 문서(user.md)의 표 절 — 이 제목의 절 본문을 build-help 가 통째로 채운다(뷰어가 HTML 주석을 글자로 보여 표시 줄을 쓰지 않는다). */
+export const TABLE_HEADING = '## 전체 담당자';
+const TABLE_NOTE = '- 이 표는 도움말을 만들 때 자동으로 채웁니다. 담당자를 바꾸려면 `help/contacts.md`(기본·모듈)나 화면 `user.md` 의 「담당자」를 고칩니다.';
+/** text 의 표 절 본문을 table 로 바꾼 글. 절이 없으면 null. */
 export function spliceContactTable(text, table) {
-  const a = text.indexOf(TABLE_START);
-  const b = text.indexOf(TABLE_END);
-  if (a < 0 || b < a) return null;
-  return `${text.slice(0, a + TABLE_START.length)}\n${table}\n${text.slice(b)}`;
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => l.trim() === TABLE_HEADING);
+  if (at < 0) return null;
+  let end = lines.findIndex((l, i) => i > at && /^#{1,2} /.test(l));
+  if (end < 0) end = lines.length;
+  const tail = lines.slice(end);
+  return [...lines.slice(0, at + 1), '', table, '', TABLE_NOTE, '', ...tail].join('\n').replace(/\n+$/, '\n');
 }

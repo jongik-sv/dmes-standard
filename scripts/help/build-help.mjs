@@ -41,7 +41,7 @@ export function buildHelp({ check = false, changed = null, root = path.resolve(H
   if (fs.existsSync(listUser)) {
     const cur = normalizeEol(fs.readFileSync(listUser, 'utf8'));
     const next = spliceContactTable(cur, contactTable(contactRows(tree.folders, contacts.book, MODULE_NAMES, nameOf)));
-    if (next === null) tableFails.push(`${CONTACTS_FLOW_DIR}/user.md: 담당자 표 자리(<!-- 담당자 표 … --> … <!-- /담당자 표 -->)가 없습니다`);
+    if (next === null) tableFails.push(`${CONTACTS_FLOW_DIR}/user.md: 「## 전체 담당자」 절이 없습니다(담당자 표 자리)`);
     else if (next !== cur) {
       if (check) tableFails.push(`${CONTACTS_FLOW_DIR}/user.md: 담당자 표가 contacts.md·화면 담당자와 다릅니다. node scripts/help/build-help.mjs 를 돌립니다`);
       else {

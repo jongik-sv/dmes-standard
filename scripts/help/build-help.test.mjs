@@ -465,7 +465,7 @@ test('contact_not_in_card_budget: 담당자 줄은 카드 1,000자에 세지 않
 });
 
 test('contact_list: flow/contacts 카드에 기본 → 모듈 전체 → 자기 담당자가 있는 화면 순서로 모든 담당자를 싣는다', (t) => {
-  const FLOW = '---\n화면들: [ruleMng]\n이름: 담당자 목록\n설명: 담당자를 찾습니다\n찾는 말: [담당자, 연락처, 전화번호]\n---\n# 담당자 목록\n\n## 전체 담당자\n\n<!-- 담당자 표: build-help 가 채운다. 직접 고치지 않는다 -->\n<!-- /담당자 표 -->\n\n## 찾는 순서\n\n글\n';
+  const FLOW = '---\n화면들: [ruleMng]\n이름: 담당자 목록\n설명: 담당자를 찾습니다\n찾는 말: [담당자, 연락처, 전화번호]\n---\n# 담당자 목록\n\n## 전체 담당자\n\n## 찾는 순서\n\n글\n';
   const root = repo(t, {
     'help/contacts.md': CONTACTS,
     'help/flow/contacts/user.md': FLOW,
@@ -496,8 +496,8 @@ test('contact_list: flow/contacts 카드에 기본 → 모듈 전체 → 자기 
   buildHelp({ root: plain });
   assert.ok(read(plain, 'flow/contacts/ai.gen.md').includes('화면 순서: 룰(ruleMng)'));
   // 표 자리가 없으면 실패로 알린다
-  const bare = repo(t, { 'help/contacts.md': CONTACTS, 'help/flow/contacts/user.md': FLOW.replace(/<!--[^\n]*-->\n/g, '') });
-  assert.ok(buildHelp({ root: bare }).fails.some((f) => f.includes('담당자 표 자리')));
+  const bare = repo(t, { 'help/contacts.md': CONTACTS, 'help/flow/contacts/user.md': FLOW.replace('## 전체 담당자\n\n', '') });
+  assert.ok(buildHelp({ root: bare }).fails.some((f) => f.includes('「## 전체 담당자」 절이 없습니다')));
 });
 
 const WRONG_CONTACT = [

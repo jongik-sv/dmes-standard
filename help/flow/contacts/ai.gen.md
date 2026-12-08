@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8b7d648aab2b984f20b992fbb820a0965f19eb728beb68762fe27ee521b5bfb1 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3ac0e1475d87666da9015c8d9e2219e3231b70063ae1602814b510442dd85a41 -->
 # 담당자 목록 (flow:contacts)
 하는 일: 화면별 문의 담당자와 전화번호를 찾는 법을 알려 줍니다
 담당자 목록(찾는 순서: 화면 → 모듈 → 기본):
