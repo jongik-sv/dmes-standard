@@ -83,7 +83,7 @@ function flowTitles(doc) {
  * 길이에는 첫 줄(생성 표시)을 넣지 않는다.
  * contacts: 이 폴더의 담당자(lib/contacts.mjs contactsOf). 「하는 일」 다음 줄에 싣고 빼지 않는다. 이 줄은 length 에 넣지 않는다(CONTACT_LIMIT 따로). contactsDoc: help/contacts.md 원문 — 있으면 지문에 넣는다(help-docs.gradle 과 같은 규칙).
  */
-export function renderCard(folder, bases, buttons = [], places = [], contacts = [], contactsDoc = null) {
+export function renderCard(folder, bases, buttons = [], places = [], contacts = [], contactsDoc = null, contactList = []) {
   const u = userDoc(folder);
   const fm = u.front;
   const named = (id) => {
@@ -93,7 +93,9 @@ export function renderCard(folder, bases, buttons = [], places = [], contacts = 
   const top = [`# ${nameOf(folder)} (${pageIdOf(folder) ?? folder.base})`, `하는 일: ${str(fm['설명'])}`];
   const who = contactLine(contacts);
   const screens = list(fm['화면들']);
-  if (screens.length) top.push(`화면 순서: ${screens.map(named).join(' → ')}`);
+  // 담당자 목록 문서(contactList 가 있는 카드)는 화면 순서 대신 목록을 싣는다 — 「화면들」은 폴더 규칙 때문에 둔 값이다.
+  if (contactList.length) top.push(...contactList);
+  else if (screens.length) top.push(`화면 순서: ${screens.map(named).join(' → ')}`);
   const nots = (Array.isArray(fm['아닌 때']) ? fm['아닌 때'] : []).filter((x) => x && typeof x === 'object');
   if (nots.length) top.push(`아닌 때: ${nots.map((x) => `${str(x['일'])} → ${named(str(x['화면']))}`).join(' / ')}`);
   const tailHead = [];

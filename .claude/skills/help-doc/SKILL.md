@@ -51,6 +51,7 @@ description: "화면 도움말(help/ 폴더의 user.md 사용자 문서, it.md I
 - 화면 담당자가 모듈 담당자와 다를 때만 `user.md` 에 쓴다. 모양: `담당자:` 다음 줄에 `  - {이름: …, 부서: …, 전화: "1001", 메일: …}`. 이름·전화 필수.
 - 전화는 숫자·-·빈칸·+·괄호·「내선」만. 4자리 내선은 따옴표로 감싼다(검사가 모양을 막는다).
 - 실명·번호를 짐작해 쓰지 않는다. 사용자가 준 값만 쓴다.
+- 전체 담당자 목록은 `help/flow/contacts/ai.gen.md`(생성) 카드에 저절로 모인다. 담당자를 바꾸면 `build-help` 를 다시 돌려 이 카드도 함께 커밋한다.
 - **지금(2026-12-08) 값은 모두 샘플이다.** 이름 끝 「(샘플)」, 내선 1001·1002·1003·2001·2002·3001. 실제 담당자로 바꿀 곳: `help/contacts.md`(기본·모듈), `help/screen/mcm/commUserMng/user.md`·`help/screen/mdm/codeMng/user.md` 의 `담당자`. 바꾼 뒤 `node scripts/help/build-help.mjs` 로 카드를 다시 만든다.
 - 정본: [설계서 §4.2.1](../../../docs/superpowers/specs/2026-12-04-help-docs-design.md#421-담당자-2026-12-08).
 

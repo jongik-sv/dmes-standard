@@ -79,5 +79,38 @@ export function contactsOf(folder, book) {
 /** 카드 줄. 담당자가 없으면 ''. 예: 「담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com」 */
 export function contactLine(list) {
   if (!list.length) return '';
-  return `담당자: ${list.map((c) => [c['이름'], c['부서'], `☎ ${c['전화']}`, c['메일']].filter(Boolean).join(' · ')).join(' / ')}`;
+  return `담당자: ${who(list)}`;
+}
+
+const who = (list) => list.map((c) => [c['이름'], c['부서'], `☎ ${c['전화']}`, c['메일']].filter(Boolean).join(' · ')).join(' / ');
+
+/** 담당자 목록 문서 폴더 — 카드(ai.gen.md)에 모든 담당자를 싣는다(contactListLines). */
+export const CONTACTS_FLOW_DIR = 'flow/contacts';
+/** 목록에 쓸 모듈 이름 — moduleNames(tree.mjs MODULE_NAMES)에 없는 모듈을 더한다. */
+const LIST_MODULE_NAMES = { analog: '로그 분석' };
+const KIND = { screen: '화면', widget: '위젯', flow: '업무 흐름' };
+
+/**
+ * 모든 담당자 줄 — 기본(모든 화면) → 모듈 전체 → 자기 담당자가 있는 화면·위젯·업무 흐름.
+ * folders: readTree 의 폴더들, moduleNames: 모듈 → 이름(앞 모듈이 먼저), nameOf: 폴더 → 이름. 담당자가 하나도 없으면 [].
+ */
+export function contactListLines(folders, book, moduleNames, nameOf) {
+  const names = { ...LIST_MODULE_NAMES, ...moduleNames };
+  const all = [...folders.values()];
+  const out = [];
+  const base = clean(book.get(DEFAULT_KEY));
+  if (base.length) out.push(`- 기본(모든 화면): ${who(base)}`);
+  const modules = [...new Set(all.filter((f) => f.type === 'screen').map((f) => f.module))];
+  const order = [...Object.keys(moduleNames).filter((m) => modules.includes(m)), ...modules.filter((m) => !(m in moduleNames)).sort()];
+  for (const m of order) {
+    const list = clean(book.get(m));
+    const label = `${names[m] ?? m}(${m}) 화면 전체`;
+    if (list.length) out.push(`- ${label}: ${who(list)}`);
+    else if (base.length) out.push(`- ${label}: 기본과 같음`);
+  }
+  for (const f of all.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0))) {
+    const own = clean(userDoc(f)?.front[CONTACT_KEY]);
+    if (own.length) out.push(`- ${nameOf(f)} ${KIND[f.type]}(${f.base}): ${who(own)}`);
+  }
+  return out.length ? ['담당자 목록(찾는 순서: 화면 → 모듈 → 기본):', ...out] : [];
 }
