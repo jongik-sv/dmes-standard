@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 채팅창 작은 화면 시안</title>
+<meta name="claude:search" content="DMES AI 도우미 채팅창 안에 AI가 만든 작은 화면(A2UI)을 붙이는 시안. 되묻기 고르기, 빠진 값 받기, 결과 표 세 가지 채팅창을 직접 눌러 볼 수 있고, 처리 흐름 그림과 결정할 것 표가 있다. 생성형 UI, 채팅 위젯 목업.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work — 사내 검토용 시안, 짧은 불릿
+   IDEA 실제 DMES 채팅창 3개를 나란히 놓은 제품 목업
+   PICTURE 눌러 볼 수 있는 채팅창 3개(첫 화면), 그 아래 흐름 그림
+   COLOUR 흰 바탕, DMES 파랑 #1c7ed6, AI 작성 표시 보라 #7048e8, 확인 카드 주황 #f08c00
+   TYPE Noto Sans KR
+   LAYOUT 노트북: 채팅창 3열 → 흐름 그림 → 결정 표 / 폰: 한 열 */
+:root{color-scheme:light dark;--bg:light-dark(#f1f3f5,#141517);--card:light-dark(#fff,#1f2023);--ink:light-dark(#212529,#e9ecef);--mute:light-dark(#6b7280,#9ca3af);--line:light-dark(#dee2e6,#373a40);--blue:light-dark(#1c7ed6,#4dabf7);--blueSoft:light-dark(#e7f5ff,#1b2b3a);--ai:light-dark(#7048e8,#9775fa);--aiSoft:light-dark(#f3f0ff,#221d33);--warn:light-dark(#f08c00,#ffa94d);--warnSoft:light-dark(#fff9db,#2b2614);--ok:light-dark(#2f9e44,#69db7c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(26px,3.4vw,38px);line-height:1.1;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+h2{font-size:22px;margin:0 0 12px;letter-spacing:-.01em}
+.lead{max-width:880px;margin:0 0 6px}
+.lead b{color:var(--blue)}
+.note{color:var(--mute);font-size:13px;margin:0}
+.chats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.col h3{font-size:15px;margin:0 0 6px}
+.col p.why{font-size:13px;color:var(--mute);margin:0 0 8px;min-height:40px}
+.chat{background:var(--card);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;height:640px;box-shadow:0 1px 2px rgb(0 0 0/.05)}
+.head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.head b{font-weight:700}
+.head span{color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.head button{margin-left:auto}
+.body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.user{align-self:flex-end;max-width:88%;padding:6px 10px;border-radius:10px;background:var(--blue);color:#fff}
+.ai{max-width:100%}
+.status{font-size:13px;color:var(--mute)}
+.status::before{content:"· "}
+.surf{border:1.5px dashed var(--ai);background:var(--aiSoft);border-radius:8px;padding:10px;position:relative}
+.surf .tag{position:absolute;top:-9px;left:10px;background:var(--card);color:var(--ai);font-size:12px;padding:0 6px;border-radius:6px;font-weight:500}
+.surf.done{opacity:.6}
+.surf.done .tag::after{content:" · 보냄"}
+.surf label.f{display:block;font-size:13px;color:var(--mute);margin:6px 0 2px}
+.surf input[type=text],.surf input[type=datetime-local]{width:100%;font:inherit;font-size:15px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.opt{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);margin-top:6px;cursor:pointer}
+.opt small{display:block;color:var(--mute)}
+.chk{display:flex;gap:6px;align-items:center;margin-top:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;min-height:34px;padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--blue);border-color:var(--blue);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+table.t{width:100%;border-collapse:collapse;background:var(--card);font-size:14px}
+.t th,.t td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
+.t th{font-weight:500;color:var(--mute);font-size:13px}
+.t td.n,.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t tr.sum td{font-weight:700;border-bottom:0}
+.confirm{border:1px solid var(--warn);background:var(--warnSoft);border-radius:8px;padding:8px 10px}
+.confirm .h{font-weight:700}
+.confirm ul{margin:4px 0 6px;padding-left:18px;font-size:14px}
+.confirm .sys{font-size:12px;color:var(--warn)}
+.comp{border-top:1px solid var(--line);padding:8px 12px}
+.comp div{border:1px solid var(--line);border-radius:6px;padding:6px 8px;color:var(--mute);font-size:14px}
+.fig{position:relative;min-height:300px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.flowtext{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.flowtext li::before{content:"– ";color:var(--mute)}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table.d{width:100%;border-collapse:collapse;font-size:14px}
+.d th,.d td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.d th{background:light-dark(#f8f9fa,#25262b);font-weight:500}
+.d td:first-child{white-space:nowrap;font-weight:500}
+.rec{color:var(--blue);font-weight:500}
+.fix{color:var(--mute)}
+@media(max-width:900px){.chats{grid-template-columns:minmax(0,1fr)}.chat{height:560px}.col p.why{min-height:0}.flowtext{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table.d{font-size:13px}.d thead{display:none}.d tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.d td{border:0;padding:3px 10px}.d td::before{content:attr(data-l);display:block;color:var(--mute);font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.new{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style>
+</head>
+<body>
+<section class="band">
+<div class="wrap">
+<h1>AI 채팅창 안 작은 화면(A2UI) 시안</h1>
+<p class="lead">AI 가 답 아래에 <b>고르기·입력 칸·표</b>를 그려 줍니다. 사용자가 고르거나 넣은 값은 AI 에게만 돌아가고, <b>저장은 지금처럼 화면 단추와 확인 카드</b>로만 합니다.</p>
+<p class="note">세 채팅창은 눌러 볼 수 있습니다. 이름·사번·수량은 예시입니다. 보라 점선 = AI 가 만든 화면, 주황 = 시스템 확인 카드.</p>
+<div class="chats" id="chats"></div>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="wrap">
+<h2>처리 흐름 — 값은 AI 로, 저장은 확인 카드로</h2>
+<div class="fig"><svg id="flow" role="img" aria-label="AI 작은 화면 처리 흐름"></svg></div>
+<ul class="flowtext">
+<li>AI 는 <code>show_ui</code> 도구로 A2UI 메시지(JSON)를 보냅니다.</li>
+<li>채팅창이 카탈로그 규칙으로 검사합니다. 틀리면 오류 글을 AI 에게 돌려줘 다시 쓰게 합니다(12-08 시험: qwen 10/10).</li>
+<li>사용자가 단추를 누르면 고른 값(action)이 다음 질문으로 AI 에게 갑니다.</li>
+<li>화면을 바꾸는 일은 지금 경로 그대로입니다: 화면 단추 → AI 권한 확인 → 확인 카드 → 누름.</li>
+</ul>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="wrap">
+<h2>정할 것</h2>
+<div class="scroll">
+<table class="d">
+<thead><tr><th>항목</th><th>권장안</th><th>다른 안</th><th>까닭</th></tr></thead>
+<tbody id="dec"></tbody>
+</table>
+</div>
+<p class="note" style="margin-top:8px">근거: <code>docs/superpowers/specs/2026-12-08-a2ui-spike-result.md</code> (요청 10건, 모델·형식별 1회).</p>
+</div>
+</section>
+
+<script>
+{
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const SC = [
+  {id: "ask", title: "① 되묻기 — 후보 고르기", why: "이름이 같은 사람이 여럿일 때. 지금은 글로 되묻고 사용자가 다시 칩니다.", screen: "사용자 관리",
+   q: "홍길동 퇴직 처리해줘",
+   a: "「홍길동」이 2명입니다. 퇴직 처리할 사람을 골라 주세요.",
+   surf: () => `<div class="surf"><span class="tag">AI 작성</span>
+      <div class="f" style="font-size:13px;color:var(--mute)">퇴직 처리 대상</div>
+      <label class="opt"><input type="radio" name="u" value="HONG01"><span>HONG01 홍길동<small>생산팀 · 2019 입사</small></span></label>
+      <label class="opt"><input type="radio" name="u" value="HONG77"><span>HONG77 홍길동<small>품질팀 · 2024 입사</small></span></label>
+      <div class="row"><button class="p" data-go disabled>이 사람으로</button></div></div>`,
+   wire: (s, go) => s.querySelectorAll("input[name=u]").forEach((r) => r.addEventListener("change", () => (go.disabled = false))),
+   sent: (s) => { const v = s.querySelector("input[name=u]:checked").value; return {status: `고른 값 → AI: ${v}`, a: `${v} 홍길동을 퇴직 처리하려면 [퇴직] 단추를 눌러야 합니다.`,
+     confirm: {h: "사용자 관리 · [퇴직] 누름", items: [`대상: ${v} 홍길동`, "퇴직일: 2026-12-08"]}}; }},
+  {id: "fill", title: "② 빠진 값 받기 — 입력 칸", why: "AI 가 모르는 값(기간·여부)이 있을 때. 지금은 AI 가 짐작하거나 글로 여러 번 묻습니다.", screen: "공지 관리",
+   q: "내일 서버 업그레이드로 MES 못 쓴다는 공지 올려줘",
+   a: "제목과 본문은 채웠습니다. 게시 기간과 중요 공지 여부를 정해 주세요.",
+   surf: () => `<div class="surf"><span class="tag">AI 작성</span>
+      <label class="f" for="n-t">제목</label><input id="n-t" type="text" value="12/9(수) 서버 업그레이드로 MES 사용 중지">
+      <label class="f" for="n-s">게시 시작</label><input id="n-s" type="datetime-local" value="2026-12-08T18:00">
+      <label class="f" for="n-e">게시 끝</label><input id="n-e" type="datetime-local" value="2026-12-09T09:00">
+      <label class="chk"><input id="n-i" type="checkbox" checked> 중요 공지(맨 위 고정)</label>
+      <div class="row"><button class="p" data-go>화면에 채우기</button></div></div>`,
+   wire: () => {},
+   sent: (s) => { const g = (i) => s.querySelector(i); const t = (v) => v.replace("T", " ");
+     const imp = g("#n-i").checked ? "중요 공지" : "일반 공지";
+     return {status: `받은 값 → AI: ${t(g("#n-s").value)} ~ ${t(g("#n-e").value)}, ${imp}`, a: "공지 관리 입력 폼에 채웠습니다. 저장하려면 확인해 주세요.",
+       confirm: {h: "공지 관리 · [저장] 누름", items: [`제목: ${g("#n-t").value}`, `게시: ${t(g("#n-s").value)} ~ ${t(g("#n-e").value)}`, imp]}}; }},
+  {id: "table", title: "③ 결과 표 — 조회 결과 정리", why: "조회 결과를 숫자로 답할 때. 지금은 글 한 줄이라 비교가 어렵습니다.", screen: "부자재 소비 조회",
+   q: "어제 설비별 부자재 소비 합계 알려줘",
+   a: "어제(12-07) 합계는 2,262kg 입니다. CGL1 아연이 가장 많습니다.",
+   surf: () => `<div class="surf"><span class="tag">AI 작성</span>
+      <table class="t"><thead><tr><th>설비</th><th>부자재</th><th class="n">소비량(kg)</th></tr></thead><tbody>
+      <tr><td>CGL1</td><td>아연</td><td class="n">1,250</td></tr><tr><td>CGL1</td><td>크롬</td><td class="n">32</td></tr>
+      <tr><td>CGL2</td><td>아연</td><td class="n">980</td></tr><tr class="sum"><td colspan="2">합계</td><td class="n">2,262</td></tr></tbody></table>
+      <div class="row"><button data-go data-v="CGL1">CGL1 만 보기</button><button class="p" data-go data-v="open">화면에서 열기</button></div></div>`,
+   wire: () => {},
+   sent: (s, btn) => btn.dataset.v === "open"
+     ? {status: "누른 단추 → AI: 화면에서 열기", a: "부자재 소비 조회 화면을 열고 2026-12-07 로 조회했습니다. 조회라 확인 카드는 없습니다."}
+     : {status: "누른 단추 → AI: CGL1 만 보기", a: "CGL1 은 2종 1,282kg 입니다(아연 1,250 · 크롬 32)."}},
+];
+
+const chats = document.getElementById("chats");
+chats.innerHTML = SC.map((c) => `<div class="col"><h3>${esc(c.title)}</h3><p class="why">${esc(c.why)}</p>
+  <div class="chat" id="c-${c.id}"><div class="head"><b>AI 도우미</b><span>화면: ${esc(c.screen)}</span><button data-reset>처음부터</button></div>
+  <div class="body"></div><div class="comp"><div>질문을 입력하세요</div></div></div></div>`).join("");
+
+function play(c) {
+  const box = document.getElementById("c-" + c.id);
+  const body = box.querySelector(".body");
+  const add = (html) => { body.insertAdjacentHTML("beforeend", html); const el = body.lastElementChild; el.classList.add("new"); body.scrollTop = body.scrollHeight; return el; };
+  body.innerHTML = "";
+  add(`<div class="user">${esc(c.q)}</div>`);
+  add(`<div class="ai">${esc(c.a)}</div>`);
+  const s = add(c.surf());
+  const go = s.querySelector("[data-go]");
+  c.wire(s, go);
+  s.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => {
+    const r = c.sent(s, b);
+    s.classList.add("done");
+    s.querySelectorAll("input,button").forEach((x) => (x.disabled = true));
+    add(`<div class="status">${esc(r.status)}</div>`);
+    add(`<div class="ai">${esc(r.a)}</div>`);
+    if (r.confirm) {
+      const cf = add(`<div class="confirm"><div class="sys">시스템 확인 카드</div><div class="h">${esc(r.confirm.h)}</div><ul>${r.confirm.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul><div class="row"><button class="p" data-y>예, 누르세요</button><button data-n>아니요</button></div></div>`);
+      const end = (t) => { cf.querySelectorAll("button").forEach((x) => (x.disabled = true)); add(`<div class="status">${esc(t)}</div>`); };
+      cf.querySelector("[data-y]").addEventListener("click", () => end("AI 권한 확인 → 단추 누름 · 저장 끝(시안)"));
+      cf.querySelector("[data-n]").addEventListener("click", () => end("아니요 — 아무것도 바꾸지 않음"));
+    }
+  }));
+}
+SC.forEach((c) => { play(c); document.querySelector(`#c-${c.id} [data-reset]`).addEventListener("click", () => play(c)); });
+
+const DEC = [
+  ["넣는 방법", "AI 도구 <code>show_ui</code> 하나 추가", "답 글 안에 <code>&lt;a2ui&gt;</code> 블록", "검사 오류를 도구 결과로 돌려주기 쉽고, 지금 run_code·menu 와 같은 길"],
+  ["AI 가 쓰는 형식", "JSON 그대로(Direct JSON)", "짧은 표기(Express)", "qwen 내용 10/10 대 7/10. 대신 한 번에 약 10초"],
+  ["부품", "기본 11개를 Mantine 으로 다시 만들고 읽기 전용 표 추가", "A2UI 기본 부품(Lit) 그대로", "DMES 화면과 모양이 같아야 함. 공통 ChatPanel 에 넣어 모든 화면에서 됨"],
+  ["단추가 하는 일", "고른 값만 AI 에게 보냄", "—", "<span class='fix'>고정</span>: 저장·삭제는 화면 단추 + AI 권한 + 확인 카드"],
+  ["AI 작성 표시", "보라 점선 테두리 + 「AI 작성」 글자", "표시 없음", "확인 카드(시스템)와 헷갈리지 않게"],
+  ["보낸 뒤 화면", "흐리게 하고 잠금", "계속 바꿀 수 있음", "지난 값이 바뀌면 대화 기록과 어긋남"],
+  ["링크 열기(openUrl)", "뺌", "허용", "AI 가 만든 링크로 밖으로 나가는 일 막음"],
+];
+document.getElementById("dec").innerHTML = DEC.map(([a, b, c, d]) =>
+  `<tr><td data-l="항목">${a}</td><td data-l="권장안" class="rec">${b}</td><td data-l="다른 안">${c}</td><td data-l="까닭">${d}</td></tr>`).join("");
+
+const s = document.getElementById("flow");
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || "#888";
+const draw = () => {
+  const W = s.clientWidth, H = s.clientHeight, narrow = W < 640;
+  const ink = css("--ink"), line = css("--line"), ai = css("--ai"), warn = css("--warn"), blue = css("--blue"), mute = css("--mute");
+  const nodes = [
+    ["모델(qwen)", "show_ui 호출", ai], ["채팅창 검사", "카탈로그 규칙", blue], ["작은 화면", "고르기·입력·표", ai], ["사용자", "고르고 누름", ink], ["다음 질문", "action 값", blue],
+  ];
+  const cols = narrow ? 3 : 5;
+  const bw = Math.min(170, (W - 40) / cols - 22), bh = 52;
+  const pos = nodes.map((_, i) => {
+    const r = narrow ? Math.floor(i / 3) : 0, c = narrow ? i % 3 : i;
+    return [20 + c * ((W - 40) / cols) + ((W - 40) / cols - bw) / 2, 30 + r * 80];
+  });
+  let o = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${mute}"/></marker></defs>`;
+  for (let i = 0; i < pos.length - 1; i++) {
+    const [x1, y1] = pos[i], [x2, y2] = pos[i + 1];
+    if (y1 === y2) o += `<line x1="${x1 + bw}" y1="${y1 + bh / 2}" x2="${x2 - 4}" y2="${y2 + bh / 2}" stroke="${mute}" stroke-width="1.5" marker-end="url(#ar)"/>`;
+    else o += `<path d="M${x1 + bw / 2} ${y1 + bh} V${y1 + bh + 14} H${x2 + bw / 2} V${y2 - 4}" fill="none" stroke="${mute}" stroke-width="1.5" marker-end="url(#ar)"/>`;
+  }
+  const [lx, ly] = pos[4], [fx, fy] = pos[0];
+  const loopY = (narrow ? ly : fy) + bh + 22;
+  o += `<path d="M${lx + bw / 2} ${ly + bh} V${loopY} H${fx + bw / 2} V${fy + bh + 4}" fill="none" stroke="${mute}" stroke-dasharray="4 4" stroke-width="1.5" marker-end="url(#ar)"/>`;
+  o += `<text x="${(lx + fx + bw) / 2}" y="${loopY + 18}" text-anchor="middle" font-size="13" fill="${mute}">틀리면 오류 글 → 다시 쓰기 / 값은 다음 질문으로</text>`;
+  nodes.forEach(([t, sub, col], i) => {
+    const [x, y] = pos[i];
+    o += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="8" fill="none" stroke="${col}" stroke-width="1.5" ${col === ai ? 'stroke-dasharray="5 3"' : ""}/>`;
+    o += `<text x="${x + bw / 2}" y="${y + 22}" text-anchor="middle" font-size="14" font-weight="700" fill="${ink}">${t}</text>`;
+    o += `<text x="${x + bw / 2}" y="${y + 40}" text-anchor="middle" font-size="13" fill="${mute}">${sub}</text>`;
+  });
+  const gy = loopY + 40, gw = Math.min(W - 40, 820), gx = (W - gw) / 2, gh = 56;
+  o += `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" rx="8" fill="none" stroke="${warn}" stroke-width="1.5"/>`;
+  o += `<text x="${gx + 14}" y="${gy + 22}" font-size="14" font-weight="700" fill="${ink}">화면 바꾸기(지금 그대로)</text>`;
+  o += `<text x="${gx + 14}" y="${gy + 42}" font-size="13" fill="${mute}">${narrow ? "화면 단추 → AI 권한 → 확인 카드 → 누름" : "run_code 로 화면 단추 → AI 권한(AI_PERM) 확인 → 시스템 확인 카드 [예] → 누름 · 작은 화면 단추는 여기를 건너뛰지 못함"}</text>`;
+  s.parentElement.style.minHeight = (gy + gh + 20) + "px";
+  s.innerHTML = o;
+};
+const ro = new ResizeObserver(draw); ro.observe(s);
+}
+</script>
+</body>
+</html>
