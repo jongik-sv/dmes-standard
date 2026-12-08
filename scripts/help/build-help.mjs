@@ -17,11 +17,11 @@ import { buttonsOf, loadButtonWords, placesOf } from './lib/button-scan.mjs';
 import { changedReport, gitChanged, missingSummary } from './lib/changed.mjs';
 import { labelWarnings, runChecks } from './lib/checks.mjs';
 import { createScanner } from './lib/code-scan.mjs';
-import { CONTACTS_FILE, contactsOf, readContactBook } from './lib/contacts.mjs';
+import { CONTACTS_FILE, CONTACTS_FLOW_DIR, contactListLines, contactsOf, readContactBook } from './lib/contacts.mjs';
 import { renderItGen } from './lib/it-gen.mjs';
 import { CARD_LIMIT, CONTACT_LIMIT, renderCard, renderIndex, renderIndexIt } from './lib/render.mjs';
 import { normalizeEol, parseSections } from './lib/sections.mjs';
-import { GEN_RE, ROOT_GEN, baseIndex, byCode, pageIdOf, readTree, userDoc } from './lib/tree.mjs';
+import { GEN_RE, MODULE_NAMES, ROOT_GEN, baseIndex, byCode, nameOf, pageIdOf, readTree, userDoc } from './lib/tree.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -57,7 +57,9 @@ export function buildHelp({ check = false, changed = null, root = path.resolve(H
     const pid = f.type === 'screen' ? pageIdOf(f) : null;
     const page = pid && scan.scanPage(pid.slice(pid.indexOf(':') + 1));
     const pageFiles = page ? [page.entry, ...page.files.filter((x) => x !== page.entry)] : [];
-    const card = renderCard(f, bases, page ? buttonsOf(pageFiles, readSrc, words) : [], page ? placesOf(pageFiles, readSrc) : [], contactsOf(f, contacts.book), contacts.doc);
+    // 담당자 목록 문서는 자기 담당자 줄 대신 모든 담당자를 싣는다.
+    const list = f.dir === CONTACTS_FLOW_DIR ? contactListLines(tree.folders, contacts.book, MODULE_NAMES, nameOf) : [];
+    const card = renderCard(f, bases, page ? buttonsOf(pageFiles, readSrc, words) : [], page ? placesOf(pageFiles, readSrc) : [], list.length ? [] : contactsOf(f, contacts.book), contacts.doc, list);
     want.set(`${f.dir}/ai.gen.md`, card.text);
     if (card.length > CARD_LIMIT) early.push(`${f.dir}/ai.gen.md: 카드가 ${card.length}자입니다(${CARD_LIMIT}자 이하). 낱말·아닌 때나 ## 제목을 줄입니다`);
     if (card.contactLength > CONTACT_LIMIT) early.push(`${f.dir}/ai.gen.md: 담당자 줄이 ${card.contactLength}자입니다(${CONTACT_LIMIT}자 이하). 담당자 수나 칸을 줄입니다`);

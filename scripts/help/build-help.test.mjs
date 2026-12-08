@@ -464,6 +464,33 @@ test('contact_not_in_card_budget: 담당자 줄은 카드 1,000자에 세지 않
   assert.equal(body(root), body(plain));
 });
 
+test('contact_list: flow/contacts 카드에 기본 → 모듈 전체 → 자기 담당자가 있는 화면 순서로 모든 담당자를 싣는다', (t) => {
+  const FLOW = '---\n화면들: [ruleMng]\n이름: 담당자 목록\n설명: 담당자를 찾습니다\n찾는 말: [담당자, 연락처, 전화번호]\n---\n# 담당자 목록\n\n## 찾는 순서\n\n글\n';
+  const root = repo(t, {
+    'help/contacts.md': CONTACTS,
+    'help/flow/contacts/user.md': FLOW,
+    [EDIT]: userMd({ 담당자: '\n  - {이름: 화면(샘플), 전화: "2002"}' }),
+  });
+  const r = buildHelp({ root });
+  assert.deepEqual(r.fails, []);
+  const card = read(root, 'flow/contacts/ai.gen.md').split('\n');
+  assert.deepEqual(card.slice(3, 7), [
+    '담당자 목록(찾는 순서: 화면 → 모듈 → 기본):',
+    '- 기본(모든 화면): 기본(샘플) · 정보기술팀 · ☎ 1001',
+    '- 마루 MDM(mdm) 화면 전체: 기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com',
+    '- 룰 화면 화면(ruleEdit): 화면(샘플) · ☎ 2002',
+  ]);
+  // 목록 카드는 화면 순서 줄·자기 담당자 줄을 싣지 않는다(범위가 헷갈린다)
+  assert.ok(!card.some((l) => l.startsWith('화면 순서: ') || l.startsWith('담당자: ')));
+  // 다른 화면의 담당자만 바꿔도 목록 카드가 어긋난 것으로 잡힌다
+  fs.writeFileSync(path.join(root, 'help', EDIT.replace(/^help\//, '')), userMd({ 담당자: '\n  - {이름: 화면(샘플), 전화: "2009"}' }));
+  assert.ok(buildHelp({ root, check: true }).fails.some((f) => f.startsWith('flow/contacts/ai.gen.md')));
+  // 담당자 원문이 없으면 목록 줄도 없고 화면 순서 줄을 싣는다
+  const plain = repo(t, { 'help/flow/contacts/user.md': FLOW });
+  buildHelp({ root: plain });
+  assert.ok(read(plain, 'flow/contacts/ai.gen.md').includes('화면 순서: 룰(ruleMng)'));
+});
+
 const WRONG_CONTACT = [
   ['전화 모양', { [EDIT]: userMd({ 담당자: '\n  - {이름: 가(샘플), 전화: "곧 알림"}' }) }, /user\.md: 「담당자」 1째 줄: 전화 「곧 알림」 모양이 틀렸습니다/],
   ['이름 없음', { [EDIT]: userMd({ 담당자: '\n  - {부서: 팀, 전화: "1001"}' }) }, /「담당자」 1째 줄: 「이름」이 없습니다/],
