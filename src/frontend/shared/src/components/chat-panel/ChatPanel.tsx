@@ -100,6 +100,8 @@ export interface ChatPanelItem {
 
 export interface ChatPanelConfirm {
   text: string;
+  /** 글 대신 보일 작은 화면(보이기만 함). 단추는 카드의 [아니요]·[계속] 이다. 없으면 글을 보인다. */
+  surface?: A2uiSurface;
   /** 글 아래 흐린 안내 한 줄(예: [계속] 하면 같은 작업은 다시 묻지 않음). 없으면 그리지 않는다. */
   note?: string;
   onYes: () => void;
@@ -508,7 +510,7 @@ export function ChatPanel({
         ))}
         {confirm && (
           <div className="cm-chat__card cm-chat__card--ask" role="alertdialog" aria-label="확인" data-testid="chat-confirm">
-            {confirm.text}
+            {confirm.surface ? <A2uiSurfaceView key={confirm.text} surface={confirm.surface} /> : confirm.text}
             {confirm.note && (
               <div className="cm-chat__muted cm-chat__confirm-note" data-testid="chat-confirm-note">
                 {confirm.note}

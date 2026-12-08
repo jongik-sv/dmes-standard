@@ -5160,7 +5160,7 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `items` | `readonly ChatPanelItem[]` | — | 대화. `kind`: `user`·`assistant`·`status`(한 일 한 줄)·`error`·`changes`(바꾼 값)·`code`(접은 코드) |
 | `emptyText` | `string` | — | 대화가 없을 때 안내 |
 | `busyText` | `string \| null` | — | 진행 중 한 줄. 있으면 보내기를 막는다 |
-| `confirm` | `ChatPanelConfirm \| null` = `{ text; note?; onYes; onNo }` | — | 진행 중 묻는 확인 카드. `note` 는 글 아래 흐린 안내 한 줄(예: 같은 작업은 다시 묻지 않음) |
+| `confirm` | `ChatPanelConfirm \| null` = `{ text; surface?; note?; onYes; onNo }` | — | 진행 중 묻는 확인 카드. `surface`(A2uiSurface) 가 있으면 글 대신 그 작은 화면을 보이기 전용으로 그린다(단추는 카드의 [아니요]·[계속]). AI 출력이 아니라 코드가 만든 화면을 준다. `note` 는 글 아래 흐린 안내 한 줄(예: 같은 작업은 다시 묻지 않음) |
 | `width` / `onWidthChange` | `number` / `(w) => void` | — | 폭(px). 저장값은 `clampChatPanelWidth` 로 맞춘다 |
 | `onSend` / `onStop` / `onNew` / `onClose` | 함수 | — | 보내기(앞뒤 빈칸 없는 글)·멈춤·새 대화·닫기 |
 | `onUndo` | `(id) => void` | — | 바꾼 값 되돌리기. 끝나면 그 항목에 `undone: true`(와 `note`)를 준다 |
@@ -5204,13 +5204,13 @@ AI 가 만든 작은 화면(A2UI 1.0)을 채팅창 답 아래에 그린다(`A2ui
 
 - 쓴다: AI 가 도구(`show_ui`)로 보낸 화면을 그릴 때. 보통 직접 쓰지 않고 `ChatPanelItem.ui` 로 넘긴다([ChatPanel](chat-panel.md)).
 - 쓰지 않는다:
-  - 저장·삭제 확인 → `ChatPanel` 의 `confirm` 카드.
+  - 저장·삭제 확인 → `ChatPanel` 의 `confirm` 카드. 카드 내용은 `confirm.surface` 로 이 부품을 빌려 그린다(코드가 화면 값으로 만든 보이기 전용 화면, 단추 없음).
   - 사람이 짠 업무 화면 → 일반 `form`·`grid` 부품.
 - 받는 것: A2UI 1.0 메시지 `createSurface`(하나)·`updateComponents`·`updateDataModel`. 「DMES 채팅 카탈로그」(`dmes-chat/v1`) 부품만 그린다.
   - 큰 부품(DMES, 먼저 쓴다): 모델은 값만 채우고 배치·단추·검사·합계는 화면이 한다.
     - `PickList {label, options:[{value,title,sub}], multiple, actionLabel, action}`: 세로 카드 후보. 돌려주는 값은 `context.value`(여럿이면 배열).
-    - `FormCard {title, fields:[{key,label,type,options,required,placeholder,value}], actionLabel, action}`: `type` = text·longText·number·date·time·checkbox·select. 돌려주는 값은 `context` 의 `key` 마다(number 는 숫자).
-    - `ResultTable {title, columns:[{key,label,unit,sum,align,decimals}], rows, note}`: 숫자 열은 오른쪽·쉼표, `unit` 은 머리글 「수량(kg)」, `sum:true` 열은 합계 줄, 10행 넘으면 「모두 보기」.
+    - `FormCard {title, fields:[{key,label,type,options,required,placeholder,value}], actionLabel, action}`: `type` = text·longText·number·date·time·checkbox·select. 돌려주는 값은 `context` 의 `key` 마다(number 는 숫자). 추천 값은 `value` 로 미리 채운다. 빈 글 칸의 `placeholder` 가 「예: 값」 꼴이면 칸 아래 「「값」 넣기」 단추가, 그런 칸이 둘 이상이면 「예시 모두 넣기」 단추가 나온다.
+    - `ResultTable {title, columns:[{key,label,unit,sum,align,decimals,format}], rows, note}`: 숫자 열은 오른쪽·쉼표, `unit` 은 머리글 「수량(kg)」, `sum:true` 열은 합계 줄, 10행 넘으면 「모두 보기」. `format:"text"` 열은 숫자 꼴이어도 글자 그대로 보인다(사번·코드·전화 번호).
     - 큰 부품의 `action` 은 빠지면 `surfaceId`, 이름 글·`{name}` 도 받는다.
   - 기본 부품: `Text`(굵게·목록 등 `ChatText`), `Row`·`Column`·`List`(목록 틀 포함), `Card`, `Divider`, `Button`, `TextField`, `DateTimeInput`, `ChoicePicker`, `CheckBox`, `Table`(읽기 전용 표, `footer` 합계 줄).
   - 검사 함수 `required`·`numeric`·`length`, 글 함수 `formatNumber`.

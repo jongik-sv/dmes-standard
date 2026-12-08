@@ -17,6 +17,7 @@ import {
   absolutePath,
   componentErrors,
   compositePath,
+  placeholderExample,
   firstFailedCheck,
   getAtPath,
   isA2uiInput,
@@ -412,6 +413,15 @@ function PickListView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx:
 /** 빠진 값 받기 — 제목, 칸 목록, 오른쪽 아래 단추. */
 function FormCardView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx: Ctx }) {
   const fields = (Array.isArray(c.fields) ? c.fields : []).filter(isRecord);
+  // 「예:」 가 있는 빈 칸 — 둘 이상이면 한꺼번에 넣는 단추를 보인다.
+  const examples = ctx.locked
+    ? []
+    : fields.flatMap((f) => {
+        const path = compositePath(c, String(f.key));
+        const value = getAtPath(ctx.model, path);
+        const example = FILLABLE.has(typeof f.type === "string" ? f.type : "text") && (value == null || value === "") ? placeholderExample(f.placeholder) : null;
+        return example ? [{ path, value: example }] : [];
+      });
   const title = c.title === undefined ? "" : resolveText(c.title, ctx.model, scope);
   return (
     <div className="cm-a2ui__col">
@@ -427,6 +437,8 @@ function FormCardView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx:
         const on = (v: unknown) => ctx.set(path, v);
         const type = typeof f.type === "string" ? f.type : "text";
         const placeholder = typeof f.placeholder === "string" ? f.placeholder : undefined;
+        // 빈 칸의 「예: …」 는 한 번 눌러 넣는다 — 추천이 마음에 들면 다시 치지 않게.
+        const example = text === "" && !ctx.locked && FILLABLE.has(type) ? placeholderExample(placeholder) : null;
         if (type === "checkbox")
           return (
             <Field key={key} error={error}>
@@ -447,13 +459,26 @@ function FormCardView({ c, scope, ctx }: { c: A2uiComponent; scope: string; ctx:
             ) : (
               <Input aria-label={label} value={text} placeholder={placeholder} disabled={ctx.locked} type={type === "number" ? "number" : type === "time" ? "time" : "text"} onChange={on} />
             )}
+            {example && (
+              <button type="button" className="cm-a2ui__example" onClick={() => on(example)}>
+                「{example}」 넣기
+              </button>
+            )}
           </Field>
         );
       })}
+      {examples.length >= 2 && (
+        <button type="button" className="cm-a2ui__example" onClick={() => examples.forEach((e) => ctx.set(e.path, e.value))}>
+          예시 모두 넣기
+        </button>
+      )}
       <Actions c={c} ctx={ctx} scope={scope} fallback="적용" />
     </div>
   );
 }
+
+/** 「예:」 넣기 단추를 보이는 칸 종류 — 글로 넣는 칸만. */
+const FILLABLE = new Set(["text", "longText", "number", "time"]);
 
 const ROWS_SHOWN = 10;
 const isNum = (v: unknown) => typeof v === "number" || (typeof v === "string" && v.trim() !== "" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()));
@@ -466,17 +491,20 @@ function ResultTableView({ c, scope, ctx }: { c: A2uiComponent; scope: string; c
   const list = Array.isArray(rows) ? rows.filter(isRecord) : [];
   const columns = (Array.isArray(c.columns) ? c.columns : []).filter(isRecord).map((col) => {
     const key = String(col.key);
-    const numeric = list.length > 0 && list.every((r) => r[key] == null || r[key] === "" || isNum(r[key]));
+    // format "text" 열은 숫자 꼴(쉼표·오른쪽 맞춤·합계)로 바꾸지 않는다 — 사번·코드·전화 번호.
+    const plain = col.format === "text";
+    const numeric = !plain && list.length > 0 && list.every((r) => r[key] == null || r[key] === "" || isNum(r[key]));
     return {
       key,
       label: `${String(col.label)}${typeof col.unit === "string" && col.unit ? `(${col.unit})` : ""}`,
       align: col.align === "start" || col.align === "center" || col.align === "end" ? col.align : numeric ? "end" : "start",
       sum: col.sum === true && numeric,
       decimals: typeof col.decimals === "number" && col.decimals >= 0 && col.decimals <= 6 ? col.decimals : undefined,
+      plain,
     };
   });
-  const fmt = (v: unknown, decimals?: number) =>
-    isNum(v) ? toNum(v).toLocaleString("ko-KR", decimals === undefined ? undefined : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : resolveText(v, ctx.model, scope);
+  const fmt = (v: unknown, decimals?: number, plain = false) =>
+    !plain && isNum(v) ? toNum(v).toLocaleString("ko-KR", decimals === undefined ? undefined : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : resolveText(v, ctx.model, scope);
   const align = (a: string) => ({ textAlign: (a === "end" ? "right" : a === "center" ? "center" : "left") as "left" | "right" | "center" });
   const hasSum = columns.some((col) => col.sum);
   const shown = all ? list : list.slice(0, ROWS_SHOWN);
@@ -501,7 +529,7 @@ function ResultTableView({ c, scope, ctx }: { c: A2uiComponent; scope: string; c
               <tr key={i}>
                 {columns.map((col) => (
                   <td key={col.key} style={align(col.align)}>
-                    {fmt(r[col.key], col.decimals)}
+                    {fmt(r[col.key], col.decimals, col.plain)}
                   </td>
                 ))}
               </tr>

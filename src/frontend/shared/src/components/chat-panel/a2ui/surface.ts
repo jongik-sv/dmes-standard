@@ -684,3 +684,10 @@ export function resolveCompositeAction(s: A2uiSurface, c: A2uiComponent, model: 
   }
   return { ...base, context: { ...base.context, ...values } };
 }
+
+/** 「예: siwon.kim」 꼴 안내 글의 예시 값. 아니면 null. FormCard 빈 칸에 「넣기」 단추를 보일 때 쓴다. */
+export function placeholderExample(placeholder: unknown): string | null {
+  if (typeof placeholder !== "string") return null;
+  const m = /^\s*(?:예시?|e\.?g\.?|ex)\s*[:：)]\s*(.+?)\s*$/i.exec(placeholder);
+  return m && m[1] ? m[1] : null;
+}

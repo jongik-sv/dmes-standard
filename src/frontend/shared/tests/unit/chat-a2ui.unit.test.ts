@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { A2uiSurfaceView, parseA2uiSurface, summarizeSurface, type A2uiSurface } from "../../src/components/chat-panel";
-import { balanceBrackets, firstFailedCheck, getAtPath, resolveAction, resolveText, setAtPath } from "../../src/components/chat-panel/a2ui/surface";
+import { balanceBrackets, firstFailedCheck, getAtPath, placeholderExample, resolveAction, resolveText, setAtPath } from "../../src/components/chat-panel/a2ui/surface";
 import { renderWithMantine, type Rendered } from "./mantine-test-utils";
 
 /** 사내 qwen 이 시험(2026-12-08)에서 실제로 쓴 동명이인 고르기 화면 + 필수 검사. */
@@ -347,5 +347,69 @@ describe("큰 부품·자동 고침", () => {
     r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s, onAction: vi.fn() }));
     expect(document.querySelector(".cm-a2ui__actions button")?.textContent).toBe("적용");
     expect(summarizeSurface(s)).toBe("작은 화면 s1(입력 칸 1개, 단추 ok)");
+  });
+});
+
+describe("FormCard 예시 넣기·ResultTable 글자 열", () => {
+  let r: Rendered | undefined;
+  afterEach(() => r?.unmount());
+
+  it("placeholderExample: 「예: 값」 꼴만 값을 꺼낸다", () => {
+    expect(placeholderExample("예: siwon.kim")).toBe("siwon.kim");
+    expect(placeholderExample("예시: LB")).toBe("LB");
+    expect(placeholderExample("사유를 적으세요")).toBeNull();
+    expect(placeholderExample(undefined)).toBeNull();
+  });
+
+  it("빈 칸의 「예:」 는 단추 한 번으로 넣고, 둘 이상이면 모두 넣기 단추가 있다", () => {
+    const onAction = vi.fn();
+    const s: A2uiSurface = {
+      surfaceId: "acct",
+      dataModel: {},
+      components: {
+        root: {
+          id: "root",
+          component: "FormCard",
+          title: "계정 정보",
+          fields: [
+            { key: "id", label: "사용자ID", required: true, placeholder: "예: siwon.kim" },
+            { key: "mail", label: "이메일", required: true, placeholder: "예: siwon.kim@dongkuk.com" },
+          ],
+          actionLabel: "입력 완료",
+          action: { event: { name: "acct" } },
+        },
+      },
+    };
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s, onAction }));
+    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(".cm-a2ui__example")];
+    expect(buttons().map((b) => b.textContent)).toEqual(["「siwon.kim」 넣기", "「siwon.kim@dongkuk.com」 넣기", "예시 모두 넣기"]);
+    act(() => buttons()[2].click());
+    expect(buttons()).toHaveLength(0);
+    act(() => document.querySelector<HTMLButtonElement>(".cm-a2ui__actions button")?.click());
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ context: { id: "siwon.kim", mail: "siwon.kim@dongkuk.com" } }));
+  });
+
+  it("format text 열은 숫자도 쉼표 없이 그대로 보인다", () => {
+    const s: A2uiSurface = {
+      surfaceId: "t",
+      dataModel: {},
+      components: {
+        root: {
+          id: "root",
+          component: "ResultTable",
+          columns: [
+            { key: "label", label: "칸", format: "text" },
+            { key: "value", label: "값", format: "text" },
+          ],
+          rows: [
+            { label: "사번", value: "41000132" },
+            { label: "코드", value: "0012" },
+          ],
+        },
+      },
+    };
+    r = renderWithMantine(createElement(A2uiSurfaceView, { surface: s }));
+    const cells = [...document.querySelectorAll(".cm-a2ui__table td")].map((td) => td.textContent);
+    expect(cells).toEqual(["사번", "41000132", "코드", "0012"]);
   });
 });
