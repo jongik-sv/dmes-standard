@@ -38,7 +38,7 @@ export function BodyItemGrid(props: BodyItemGridProps) {
   const columns = useMemo(() => itemColumns(readOnly), [readOnly]);
   const data = useMemo(() => displayRows(rows), [rows]);
   return (
-    <div>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--spacing-sm)", marginBottom: "var(--spacing-xs)" }}>
         <span data-testid="layout-body-summary">{`헤더 ${lengthText(headerLength)} — 본문 첫 오프셋 ${lengthText(headerLength)}`}</span>
         {!readOnly && (
@@ -50,14 +50,14 @@ export function BodyItemGrid(props: BodyItemGridProps) {
         )}
         <span style={hint}>행을 끌어 순서를 바꿉니다. 오프셋·총 길이는 바로 다시 계산됩니다.</span>
       </div>
-      <div data-testid="layout-items">
+      <div data-testid="layout-items" style={{ flex: "1 1 auto", minHeight: 0 }}>
         <AgDataGrid gridId="bodyItems"
           title="본문 항목"
           columnSizing="fit"
           columns={columns}
           data={data}
           rowKey="KEY"
-          height={220}
+          height="100%"
           highlightedRowKey={selectedKey}
           emptyMessage="본문 항목이 없습니다"
           onRowClick={(r) => props.onSelect(String(r.KEY))}

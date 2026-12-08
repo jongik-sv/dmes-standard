@@ -496,7 +496,8 @@ export default function LayoutMngPage() {
             )} />
         </ContentPanel>
         <ContentPanel>
-          <div style={{ overflowY: "auto", height: "100%" }}>
+          {/* 세로 flex — 편집 탭의 본문 항목 표가 남은 높이를 채운다(최소 320px, 넘치면 패널이 스크롤). */}
+          <div style={{ overflowY: "auto", height: "100%", display: "flex", flexDirection: "column" }}>
             <Tabs items={TAB_ITEMS} activeKey={tab} onChange={(k) => setTab(k as Tab)} style={{ padding: "0 var(--spacing-md)" }} />
             {tab === "check" && (mode === "none" ? (
               <p style={{ ...hint, padding: "var(--spacing-md)" }}>전문을 고르거나 [신규] 를 누르세요.</p>
@@ -588,7 +589,7 @@ export default function LayoutMngPage() {
                     onReorder={(keys) => setStack((s) => withSeq(keys.map((k) => s.find((h) => h.KEY === k)).filter(
                       (h): h is HeaderStackRow => h != null)))} />
                 </div>
-                <div style={sectionBody}>
+                <div style={{ ...sectionBody, flex: "1 0 320px", display: "flex", flexDirection: "column", minHeight: 320 }}>
                   <BodyItemGrid rows={placed.rows} headerLength={placed.headerLength} selectedKey={selectedKey} readOnly={readOnly}
                     onSelect={setSelectedKey} onAddColumn={() => setPicker("column")} onAddFiller={addFiller}
                     onDelete={() => {
