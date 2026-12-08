@@ -83,6 +83,8 @@ const CHAT_PANEL_CSS = `
 .cm-a2ui__more { align-self: flex-start; padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
 .cm-a2ui__example { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; text-decoration: underline; }
 .cm-chat__card--ask .cm-a2ui { margin: 4px 0; white-space: normal; }
+.cm-a2ui--plain { padding: 0; border: 0; background: transparent; }
+.cm-a2ui--plain .cm-a2ui__table td { white-space: normal; overflow-wrap: anywhere; }
 .cm-a2ui__table { overflow-x: auto; }
 .cm-a2ui__table table { border-collapse: collapse; width: 100%; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .cm-a2ui__table th, .cm-a2ui__table td { padding: 3px 8px; border: 1px solid var(--color-border-light); white-space: nowrap; }

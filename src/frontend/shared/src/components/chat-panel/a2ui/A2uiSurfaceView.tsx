@@ -43,6 +43,8 @@ export interface A2uiSurfaceViewProps {
   /** 답 글 — 화면 첫 글이 이것과 같으면 다시 보이지 않는다. */
   answerText?: string;
   onAction?: (action: A2uiAction) => void;
+  /** 코드가 만든 화면(확인 카드 등) — 「AI 작성」 테두리·표시 없이 그린다. */
+  plain?: boolean;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -50,7 +52,7 @@ const bindingPath = (v: unknown, scope: string): string | null => (isRecord(v) &
 
 const norm = (t: string) => t.replace(/[\s*.。]/g, "");
 
-export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction }: A2uiSurfaceViewProps) {
+export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction, plain = false }: A2uiSurfaceViewProps) {
   const [model, setModel] = useState<unknown>(surface.dataModel);
   /** 건드린 입력 칸(경로) — 검사 글은 건드린 뒤에만 보인다. */
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -95,8 +97,8 @@ export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedN
 
   const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press, pressComposite, titleId, hiddenId };
   return (
-    <div className="cm-a2ui" data-locked={locked || undefined} data-testid="chat-ui" aria-label="AI 작성 화면">
-      <span className="cm-a2ui__tag">AI 작성</span>
+    <div className={plain ? "cm-a2ui cm-a2ui--plain" : "cm-a2ui"} data-locked={locked || undefined} data-testid="chat-ui" aria-label={plain ? undefined : "AI 작성 화면"}>
+      {!plain && <span className="cm-a2ui__tag">AI 작성</span>}
       <Node id="root" scope="" ctx={ctx} />
       {locked && lockedNote && <div className="cm-a2ui__note">{lockedNote}</div>}
     </div>
