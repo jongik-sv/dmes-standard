@@ -10,7 +10,7 @@ AI 가 만든 작은 화면(A2UI 1.0)을 채팅창 답 아래에 그린다(`A2ui
 
 - 쓴다: AI 가 도구(`show_ui`)로 보낸 화면을 그릴 때. 보통 직접 쓰지 않고 `ChatPanelItem.ui` 로 넘긴다([ChatPanel](chat-panel.md)).
 - 쓰지 않는다:
-  - 저장·삭제 확인 → `ChatPanel` 의 `confirm` 카드. 카드 내용은 `confirm.surface` 로 이 부품을 빌려 그린다(코드가 화면 값으로 만든 보이기 전용 화면, 단추 없음). 코드가 만든 화면은 `plain` 으로 「AI 작성」 테두리·표시를 뺀다.
+  - 저장·삭제 확인 → `ChatPanel` 의 `confirm` 카드. 카드 전체를 이 부품으로 그린다 — `confirmSurface({ text, surface?, note? })` 가 글 줄(또는 `confirm.surface` 내용)·안내 줄·[아니요]·[계속] 단추를 한 화면으로 만들고 `tone="ask"` 로 실선 테두리와 「확인 필요」 표시를 단다. 코드가 만든 화면을 테두리 없이 끼워 넣을 때는 `plain` 으로 「AI 작성」 테두리·표시를 뺀다.
   - 사람이 짠 업무 화면 → 일반 `form`·`grid` 부품.
 - 받는 것: A2UI 1.0 메시지 `createSurface`(하나)·`updateComponents`·`updateDataModel`. 「DMES 채팅 카탈로그」(`dmes-chat/v1`) 부품만 그린다.
   - 큰 부품(DMES, 먼저 쓴다): 모델은 값만 채우고 배치·단추·검사·합계는 화면이 한다.
@@ -56,6 +56,8 @@ export function UiPreview({ payload, onPick }: { payload: unknown; onPick: (text
 | `answerText` | `string` | — | 같은 답 글. 화면 첫 글이 이것과 같으면 숨긴다 |
 | `busy` | `boolean` | `false` | 진행 중. 단추만 막는다 |
 | `onAction` | `(action: A2uiAction) => void` | — | 단추를 눌렀을 때. `A2uiAction` = `{ surfaceId; name; context; userMessage }`. `context` 는 지금 데이터로 푼 값이다 |
+| `plain` | `boolean` | `false` | 코드가 만든 화면 — 「AI 작성」 테두리·표시 없이 그린다 |
+| `tone` | `"ask"` | — | 확인 카드 모양 — 실선 테두리와 「확인 필요」 표시. `ChatPanel` 확인 카드가 쓴다 |
 | `ref` | `Ref<A2uiSurfaceHandle>` | — | `{ applySpoken(text): boolean }`. 말·글을 화면에 맞춘다(아래 「말·글 답 맞추기」). 맞는 것이 없거나 잠겼으면 `false` |
 
 ## 말·글 답 맞추기 (`applySpoken`)

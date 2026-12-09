@@ -135,6 +135,39 @@ describe("ChatPanel 항목", () => {
     expect(tid("chat-confirm-note")).toBeNull();
   });
 
+  it("확인 카드는 작은 화면(A2UI) 모양 — 「확인 필요」 표시, 첫 줄 제목, 「AI 설명」 흐린 줄, [아니요]·[계속]", () => {
+    const onYes = vi.fn();
+    show(props({ busyText: "확인 기다리는 중", confirm: { text: "로그 뷰어 › [다운로드]\nAI 설명: 서비스 목록을 엑셀로", note: "다시 묻지 않습니다.", onYes, onNo: vi.fn() } }));
+    const card = tid("chat-confirm")!;
+    expect(card.querySelector(".cm-a2ui--ask")).not.toBeNull();
+    expect(card.querySelector(".cm-a2ui__tag")?.textContent).toBe("확인 필요");
+    expect(card.querySelector(".cm-a2ui__title")?.textContent).toBe("로그 뷰어 › [다운로드]");
+    expect([...card.querySelectorAll(".cm-a2ui__caption")].map((e) => e.textContent)).toEqual(["AI 설명: 서비스 목록을 엑셀로", "다시 묻지 않습니다."]);
+    const buttons = [...card.querySelectorAll(".cm-a2ui__actions button")].map((b) => b.textContent);
+    expect(buttons).toEqual(["아니요", "계속"]);
+    click([...card.querySelectorAll("button")].at(-1)!);
+    expect(onYes).toHaveBeenCalledTimes(1);
+  });
+
+  it("확인 카드에 작은 화면을 주면 그 내용을 카드 안에 그대로 싣는다(바뀐 값 표 등)", () => {
+    const surface = {
+      surfaceId: "press_card",
+      dataModel: {},
+      components: {
+        root: { id: "root", component: "Column", children: ["head", "why"] },
+        head: { id: "head", component: "Text", text: "용어 › [저장]" },
+        why: { id: "why", component: "Text", text: "AI 설명: 저장", variant: "caption" },
+      },
+    } as const;
+    const onNo = vi.fn();
+    show(props({ busyText: "확인 기다리는 중", confirm: { text: "글은 안 보임", surface: surface as never, onYes: vi.fn(), onNo } }));
+    const card = tid("chat-confirm")!;
+    expect(card.querySelector(".cm-a2ui__title")?.textContent).toBe("용어 › [저장]");
+    expect(card.textContent).not.toContain("글은 안 보임");
+    click(card.querySelectorAll("button")[0]!);
+    expect(onNo).toHaveBeenCalledTimes(1);
+  });
+
   it("[다시] 는 마지막 오류에만", () => {
     const onRetry = vi.fn();
     show(props({ onRetry, items: [{ id: "1", kind: "error", text: "a" }, { id: "2", kind: "error", text: "b" }] }));

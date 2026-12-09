@@ -107,6 +107,10 @@ const CHAT_PANEL_CSS = `
 @media (prefers-reduced-motion: reduce) { .cm-a2ui [data-flash] { animation: none; outline: 2px solid var(--color-ai, #8b5cf6); outline-offset: 1px; } }
 .cm-a2ui__example { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; text-decoration: underline; }
 .cm-chat__card--ask .cm-a2ui { margin: 4px 0; white-space: normal; }
+.cm-chat__ask > .cm-a2ui { margin-top: 10px; }
+.cm-a2ui--ask { border-style: solid; }
+.cm-a2ui--ask .cm-a2ui__table td { white-space: normal; overflow-wrap: anywhere; }
+.cm-a2ui--ask .cm-a2ui--plain { margin-top: 0; }
 .cm-a2ui--plain { padding: 0; border: 0; background: transparent; }
 .cm-a2ui--plain .cm-a2ui__table td { white-space: normal; overflow-wrap: anywhere; }
 .cm-a2ui__table { overflow-x: auto; }

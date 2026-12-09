@@ -44,8 +44,10 @@ export interface A2uiSurfaceViewProps {
   /** 답 글 — 화면 첫 글이 이것과 같으면 다시 보이지 않는다. */
   answerText?: string;
   onAction?: (action: A2uiAction) => void;
-  /** 코드가 만든 화면(확인 카드 등) — 「AI 작성」 테두리·표시 없이 그린다. */
+  /** 코드가 만든 화면(확인 카드 안 내용 등) — 「AI 작성」 테두리·표시 없이 그린다. */
   plain?: boolean;
+  /** "ask" 면 확인 카드 모양 — 실선 테두리와 「확인 필요」 표시(코드가 만든 화면이라 「AI 작성」 이 아니다). */
+  tone?: "ask";
   /** 말·글 답을 이 화면에 넣는 손잡이 — 채팅창이 마지막 열린 화면에 단다. */
   ref?: Ref<A2uiSurfaceHandle>;
 }
@@ -64,7 +66,7 @@ const bindingPath = (v: unknown, scope: string): string | null => (isRecord(v) &
 
 const norm = (t: string) => t.replace(/[\s*.。]/g, "");
 
-export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction, plain = false, ref }: A2uiSurfaceViewProps) {
+export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction, plain = false, tone, ref }: A2uiSurfaceViewProps) {
   const [model, setModel] = useState<unknown>(surface.dataModel);
   /** 건드린 입력 칸(경로) — 검사 글은 건드린 뒤에만 보인다. */
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -143,8 +145,13 @@ export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedN
 
   const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press, pressComposite, titleId, hiddenId, flash };
   return (
-    <div className={plain ? "cm-a2ui cm-a2ui--plain" : "cm-a2ui"} data-locked={locked || undefined} data-testid="chat-ui" aria-label={plain ? undefined : "AI 작성 화면"}>
-      {!plain && <span className="cm-a2ui__tag">AI 작성</span>}
+    <div
+      className={plain ? "cm-a2ui cm-a2ui--plain" : tone === "ask" ? "cm-a2ui cm-a2ui--ask" : "cm-a2ui"}
+      data-locked={locked || undefined}
+      data-testid="chat-ui"
+      aria-label={plain || tone === "ask" ? undefined : "AI 작성 화면"}
+    >
+      {!plain && <span className="cm-a2ui__tag">{tone === "ask" ? "확인 필요" : "AI 작성"}</span>}
       <Node id="root" scope="" ctx={ctx} />
       {locked && lockedNote && <div className="cm-a2ui__note">{lockedNote}</div>}
     </div>
@@ -193,7 +200,12 @@ function Node({ id, scope, ctx }: { id: string; scope: string; ctx: Ctx }): Reac
   switch (c.component) {
     case "Text": {
       const t = text(c.text);
-      if (c.variant === "caption") return <div className="cm-a2ui__caption">{t}</div>;
+      if (c.variant === "caption")
+        return (
+          <div className="cm-a2ui__caption" data-testid={typeof c.testId === "string" ? c.testId : undefined}>
+            {t}
+          </div>
+        );
       return id === ctx.titleId ? (
         <div className="cm-a2ui__title">
           <ChatText text={t} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent, type Ref } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent, type Ref } from "react";
 import { IconX } from "@tabler/icons-react";
 import { Button } from "../form/Button";
 import { Input } from "../form/Input";
@@ -9,6 +9,7 @@ import { VoiceInputButton, type VoiceInputButtonHandle } from "../voice-input";
 import { ChatText } from "./ChatText";
 import { A2uiSurfaceView, type A2uiSurfaceHandle } from "./a2ui/A2uiSurfaceView";
 import { confirmAnswer } from "./a2ui/spoken";
+import { CONFIRM_YES, confirmSurface } from "./a2ui/confirm-surface";
 import type { A2uiAction, A2uiSurface } from "./a2ui/surface";
 import { ChatPanelStyle } from "./styles";
 
@@ -507,6 +508,8 @@ export function ChatPanel({
   const [listening, setListening] = useState(false);
   /** 확인 카드에 「계속」·「아니요」 가 아닌 글로 답했다. */
   const [confirmHint, setConfirmHint] = useState(false);
+  // 확인 카드의 작은 화면 — 같은 카드면 다시 만들지 않는다.
+  const confirmUi = useMemo(() => (confirm ? confirmSurface({ text: confirm.text, surface: confirm.surface, note: confirm.note }) : null), [confirm]);
   /** 마지막 열린 작은 화면 — 말·글 답을 먼저 여기에 맞춘다. */
   const surfaceRef = useRef<A2uiSurfaceHandle>(null);
   useEffect(() => {
@@ -717,22 +720,10 @@ export function ChatPanel({
             {elapsedText(busySec) && <span className="cm-chat__elapsed">{elapsedText(busySec)}</span>}
           </div>
         )}
-        {confirm && (
-          <div className="cm-chat__card cm-chat__card--ask" role="alertdialog" aria-label="확인" data-testid="chat-confirm">
-            {confirm.surface ? <A2uiSurfaceView key={confirm.text} surface={confirm.surface} plain /> : confirm.text}
-            {confirm.note && (
-              <div className="cm-chat__muted cm-chat__confirm-note" data-testid="chat-confirm-note">
-                {confirm.note}
-              </div>
-            )}
-            <div className="cm-chat__row cm-chat__row--end">
-              <Button size="mini" onClick={confirm.onNo}>
-                아니요
-              </Button>
-              <Button size="mini" variant="primary" onClick={confirm.onYes}>
-                계속
-              </Button>
-            </div>
+        {confirm && confirmUi && (
+          // 확인 카드도 작은 화면(A2UI)으로 그린다 — 단추는 [아니요]·[계속](2026-12-09 사용자 요청).
+          <div className="cm-chat__ask" role="alertdialog" aria-label="확인" data-testid="chat-confirm">
+            <A2uiSurfaceView key={confirm.text} surface={confirmUi} tone="ask" onAction={(a) => (a.name === CONFIRM_YES ? confirm.onYes() : confirm.onNo())} />
           </div>
         )}
       </div>
