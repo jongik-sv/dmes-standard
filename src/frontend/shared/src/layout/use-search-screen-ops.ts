@@ -55,10 +55,13 @@ export function useSearchScreenOps(opts: {
 
   useEffect(() => {
     if (!key || rootRef.current?.closest('[role="dialog"]')) return undefined;
+    const listAll = () => api.listScreenFields?.() ?? api.listFields();
+    const readAll = () => api.readScreenValues?.() ?? api.readValues();
     const handle: ScreenSearchHandle = {
       fields() {
-        const values = api.readValues();
-        return api.listFields().filter((f) => !f.fillOff).map((f) => ({
+        // 기본값 대상이 아닌 칸(시작·종료 일시처럼 defaultable={false})도 화면에 보이는 칸이라 도우미가 넣을 수 있다.
+        const values = readAll();
+        return listAll().filter((f) => !f.fillOff).map((f) => ({
           key: f.storageKey,
           // 기간 끝 칸의 이름은 "~" 뿐이라 뜻을 풀어 준다.
           label: f.label === "~" ? "(앞 칸의) 끝" : f.label,
@@ -70,7 +73,7 @@ export function useSearchScreenOps(opts: {
           value: values[f.storageKey] ?? "",
         }));
       },
-      getValue: (k) => api.readValues()[k],
+      getValue: (k) => readAll()[k],
       setValue: (k, v) => api.setFieldValue(k, v),
       canSearch: () => !!onSearchRef.current,
       search() {

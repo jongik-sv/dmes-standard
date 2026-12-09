@@ -97,9 +97,18 @@ export interface SearchDefaultsAreaApi {
   register: (handle: SearchDefaultsFieldHandle) => () => void;
   /** 등록된 칸 정보(저장 키는 scope 접두 포함). 설정 창이 쓴다. */
   listFields: () => Array<SearchDefaultsFieldInfo & { storageKey: string }>;
+  /**
+   * 조회 기본값 대상이 아닌 칸(`defaultable={false}`·키 없는 칸)을 화면 조작(AI 도우미)에만 올린다.
+   * 기본값 저장·넣기·설정 창은 이 칸을 보지 않는다. 같은 키가 기본값 칸에 있으면 올리지 않는다.
+   */
+  registerScreenOnly?: (handle: SearchDefaultsFieldHandle) => () => void;
+  /** 화면 조작이 보는 칸 — 기본값 칸과 registerScreenOnly 칸(저장 키는 scope 접두 포함). */
+  listScreenFields?: () => Array<SearchDefaultsFieldInfo & { storageKey: string }>;
+  /** listScreenFields 칸의 지금 값(저장 키별). */
+  readScreenValues?: () => Record<string, string>;
   /** 등록된 칸의 지금 값(저장 키별). 「지금 조건을 기본값으로」 가 쓴다. */
   readValues: () => Record<string, string>;
-  /** 칸 하나에 값을 넣는다(저장 키). 사용자가 고친 칸으로 본다 — 늦게 오는 기본값이 덮지 않는다. 화면 조작(screen-ops)이 쓴다. */
+  /** 칸 하나에 값을 넣는다(저장 키). 사용자가 고친 칸으로 본다 — 늦게 오는 기본값이 덮지 않는다. 화면 조작(screen-ops)이 쓴다. registerScreenOnly 칸도 받는다. */
   setFieldValue: (key: string, value: string) => void;
   /**
    * 지금 저장된 규칙을 다시 넣는다(설정 저장 직후). 조회는 하지 않는다. keys(저장 키)를 주면 그 칸과 기간 짝 상대 칸만 넣는다 —
@@ -173,6 +182,8 @@ export function useSearchDefaultsController(opts: UseSearchDefaultsControllerOpt
   const restored = useCarryRestored();
 
   const handlesRef = useRef(new Map<string, SearchDefaultsFieldHandle>());
+  /** 화면 조작에만 올린 칸(기본값 대상 아님). */
+  const screenOnlyRef = useRef(new Map<string, SearchDefaultsFieldHandle>());
   const phaseRef = useRef<Phase>("pending");
   /** 대화 상자 안 등 — 넣기·기록을 모두 하지 않는다(마운트 때 정한다). */
   const offRef = useRef(false);
@@ -616,6 +627,26 @@ export function useSearchDefaultsController(opts: UseSearchDefaultsControllerOpt
       listFields() {
         return [...handlesRef.current.entries()].map(([storageKey, h]) => ({ ...h.info, storageKey }));
       },
+      registerScreenOnly(handle) {
+        const key = storageKey(handle.info.fieldKey);
+        const map = screenOnlyRef.current;
+        if (handlesRef.current.has(key) || (map.has(key) && map.get(key) !== handle)) return () => {};
+        map.set(key, handle);
+        return () => {
+          if (map.get(key) === handle) map.delete(key);
+        };
+      },
+      listScreenFields() {
+        const out = [...handlesRef.current.entries()].map(([storageKey, h]) => ({ ...h.info, storageKey }));
+        for (const [storageKey, h] of screenOnlyRef.current) if (!handlesRef.current.has(storageKey)) out.push({ ...h.info, storageKey });
+        return out;
+      },
+      readScreenValues() {
+        const out: Record<string, string> = {};
+        for (const [key, h] of screenOnlyRef.current) out[key] = h.getValue();
+        for (const [key, h] of handlesRef.current) out[key] = h.getValue();
+        return out;
+      },
       readValues() {
         const out: Record<string, string> = {};
         for (const [key, h] of handlesRef.current) out[key] = h.getValue();
@@ -623,7 +654,10 @@ export function useSearchDefaultsController(opts: UseSearchDefaultsControllerOpt
       },
       setFieldValue(key, value) {
         const h = handlesRef.current.get(key);
-        if (!h) return;
+        if (!h) {
+          screenOnlyRef.current.get(key)?.setValue(value);
+          return;
+        }
         h.touched = true;
         h.setValue(value);
       },

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ade8f686613aa45a542635b1a7f386c09836b864acfdfce9dd88309493e2a683 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2b8be8dfb1dc1cf3163fe9f9a8a2f4cf39df27c4aba1708c337f69ac1765a0dc -->
 # 로그 뷰어 (analog:anl/logViewer)
 하는 일: 기간과 검색어로 서버 로그를 조회하고 서비스 실행을 분석합니다
 담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com

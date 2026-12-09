@@ -139,6 +139,31 @@ function useSearchDefaultsRegistration(props: {
     return api.register(handleRef.current);
   }, [api, registrable, fieldKey]);
 
+  // 기본값 대상이 아닌 칸(defaultable={false}·키 없는 칸)도 화면 조작(AI 도우미)에는 올린다 — 사람에게 보이는 칸이면
+  // 도우미도 넣을 수 있어야 한다(2026-12-09 로그 뷰어 시작·종료 일시). 키가 없으면 라벨을 키로 쓴다(기본값 저장에는 쓰지 않음).
+  const screenKey = fieldKey ?? (label && label !== "~" ? label : null);
+  const screenOnly = !!api && !registrable && bound && !!screenKey;
+  const screenRef = useRef<SearchDefaultsFieldHandle | null>(null);
+  if (screenOnly) {
+    const info = {
+      fieldKey: screenKey as string,
+      valueType: type,
+      label,
+      meta: typeof meta === "string" ? meta : name,
+      options: type === "select" || type === "radio" ? options : undefined,
+      custom: hasChildren,
+      root,
+      disabled,
+      ...(fillOff ? { fillOff: true } : {}),
+    };
+    if (!screenRef.current) screenRef.current = { info, getValue: () => valueRef.current, setValue: (v) => onChangeRef.current?.(v), touched: false };
+    else screenRef.current.info = info;
+  }
+  useIsomorphicLayoutEffect(() => {
+    if (!screenOnly || !api?.registerScreenOnly || !screenRef.current) return undefined;
+    return api.registerScreenOnly(screenRef.current);
+  }, [api, screenOnly, screenKey]);
+
   if (!onChange) return undefined;
   if (!registrable || hasChildren) return onChange;
   return (v: string) => {
