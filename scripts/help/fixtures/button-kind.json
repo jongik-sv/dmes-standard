@@ -42,7 +42,10 @@
   {"label": "취소", "opts": {"source": "header"}, "kind": "direct"},
   {"label": "적용", "opts": {"aiPress": "direct"}, "kind": "direct"},
   {"label": "서비스 목록 닫기 (29건)", "opts": {"source": "body"}, "kind": "never"},
-  {"label": "서비스 목록 보기 (29건)", "opts": {"source": "body"}, "kind": "confirm"},
+  {"label": "서비스 목록 보기 (29건)", "opts": {"source": "body"}, "kind": "direct"},
+  {"label": "다운로드", "opts": {}, "kind": "direct"},
+  {"label": "엑셀 내려받기", "opts": {"source": "body"}, "kind": "direct"},
+  {"label": "다운로드", "opts": {"aiPress": "confirm"}, "kind": "confirm"},
   {"label": "위젯 숨기기", "opts": {}, "kind": "never"},
   {"label": "닫기", "opts": {"source": "body"}, "kind": "direct"},
   {"label": "창 닫기", "opts": {"source": "body", "aiPress": "direct"}, "kind": "direct"}

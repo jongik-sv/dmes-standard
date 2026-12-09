@@ -1,5 +1,5 @@
 // 화면 소스에서 단추를 찾아 AI 가 누르는 방식을 붙인다 — 글자 찾기라서 빠지는 것이 있을 수 있다.
-// 분류 순서는 src/frontend/shared/src/screen-ops/button-kind.ts 와 같다:
+// 분류 순서는 src/frontend/shared/src/screen-ops/button-kind.ts 와 같다(닫기 금지 → 보기·내려받기 바로 → …):
 //   aiPress 표시 → (본문 단추는 bodyDirect 이름만 바로, 나머지 확인) → 새로 쓰기 단추(isNewButtonLabel) → action "search" → 바로 누르는 이름 → 확인.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +37,8 @@ export function kindOf(label, { action, aiPress, siblings = [], source = 'header
   const bare = name.replace(/\s*\([^)]*\)$/, '');
   const sp = bare.lastIndexOf(' ');
   if (sp > 0 && (words.neverEndings ?? []).includes(bare.slice(sp + 1))) return 'never';
+  // 보기·내려받기만 하는 단추(「서비스 목록 보기 (15건)」「다운로드」) — 바로 누른다(button-kind.ts isViewOnlyLabel).
+  if ((words.directEndings ?? []).includes(bare.slice(sp + 1))) return 'direct';
   if (source === 'body') return (words.bodyDirect ?? []).includes(name) ? 'direct' : 'confirm';
   if (isNewButtonLabel(label, siblings, words)) return 'direct';
   if (action && (words.directActions ?? []).includes(action)) return 'direct';

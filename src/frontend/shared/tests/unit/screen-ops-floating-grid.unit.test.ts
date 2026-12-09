@@ -98,16 +98,16 @@ describe("떠 있는 창(FloatingPanel) 안 목록", () => {
     expect(exportToExcel).toHaveBeenCalledTimes(1);
   });
 
-  it("「서비스 목록 닫기 (2건)」 은 도우미 단추 목록에 없다 — 「… 보기」 는 확인 뒤 누른다", async () => {
+  it("「서비스 목록 닫기 (2건)」 은 도우미 단추 목록에 없다 — 「… 보기」 는 바로 누른다", async () => {
     await render(h(Screen));
     expect(session().buttons().map((b) => b.label)).not.toContain("서비스 목록 닫기 (2건)");
     expect(() => session().findButton("서비스 목록 닫기 (2건)")).toThrow();
-    // 사람이 닫으면 「보기」 가 보인다 — 여는 단추는 사람이 말하면 확인 뒤 누를 수 있다.
+    // 사람이 닫으면 「보기」 가 보인다 — 여는 단추는 보기만 하므로 확인 없이 누른다.
     await act(async () => {
       [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("서비스 목록 닫기"))?.click();
     });
     await settle();
     const open = session().buttons().find((b) => b.label === "서비스 목록 보기 (2건)");
-    expect(open?.kind).toBe("confirm");
+    expect(open?.kind).toBe("direct");
   });
 });
