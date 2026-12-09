@@ -106,7 +106,14 @@ export function useScreenActions(el: () => HTMLElement | null, buttons: readonly
             }
             return [];
           }
-          const kind = buttonKind(label, { action: b.action, aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined), siblings: labels, source: b.source });
+          const kind = buttonKind(label, {
+            action: b.action,
+            aiPress: b.aiPress ?? (b.startsNew === false ? "confirm" : undefined),
+            siblings: labels,
+            source: b.source,
+            // 모달 대화 상자 안 「… 닫기」 는 그 창을 닫는 단추다 — 창·목록 닫기 금지에서 뺀다.
+            inDialog: !!node.closest('[aria-modal="true"]'),
+          });
           if (kind === "never") return [];
           const row = node.closest(".ag-row")?.getAttribute("row-id") ?? undefined;
           const at = keyOf(b, i);

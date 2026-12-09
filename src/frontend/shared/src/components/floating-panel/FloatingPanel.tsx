@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from "react-dom";
 
 import { GridPanelBoundary } from "../grid/grid-panel-context";
+import { SCREEN_WINDOW_ATTR } from "../../screen-ops/auto-form";
 import { useTabPage } from "../../portal-shell/tab-page-context";
 import { FloatingWindow } from "../../widget-dock/FloatingWindow";
 import { readDockViewport, useDockViewport } from "../../widget-dock/use-dock-viewport";
@@ -149,6 +150,8 @@ function FloatingPanelBody({
   return (
     <div
       className="cm-floating-panel-layer"
+      // 화면의 떠 있는 창 — 안의 목록(엑셀 내려받기 등)을 도우미가 화면 것처럼 본다(screen-ops SCREEN_WINDOW_ATTR).
+      {...{ [SCREEN_WINDOW_ATTR]: title }}
       style={{
         position: "fixed",
         inset: 0,

@@ -33,6 +33,10 @@ function isNewButtonLabel(label, siblings, words) {
 export function kindOf(label, { action, aiPress, siblings = [], source = 'header' } = {}, words = {}) {
   if (aiPress) return aiPress;
   const name = label.replace(/\s+/g, ' ').replace(/^\+ ?/, '').trim();
+  // 창·목록 닫기·숨기기(「서비스 목록 닫기 (29건)」) — 도우미가 누르지 않는다(button-kind.ts isCloseViewLabel).
+  const bare = name.replace(/\s*\([^)]*\)$/, '');
+  const sp = bare.lastIndexOf(' ');
+  if (sp > 0 && (words.neverEndings ?? []).includes(bare.slice(sp + 1))) return 'never';
   if (source === 'body') return (words.bodyDirect ?? []).includes(name) ? 'direct' : 'confirm';
   if (isNewButtonLabel(label, siblings, words)) return 'direct';
   if (action && (words.directActions ?? []).includes(action)) return 'direct';

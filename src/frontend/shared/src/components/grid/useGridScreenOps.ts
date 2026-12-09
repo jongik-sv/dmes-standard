@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, type RefObject 
 import type { AgGridReact } from "ag-grid-react";
 import type { CellValueChangedEvent, Column, ColumnState, GridApi, IRowNode } from "ag-grid-community";
 import { useTabPage } from "../../portal-shell/tab-page-context";
-import { dialogLayer, dialogTitle } from "../../screen-ops/auto-form";
+import { dialogLayer, dialogTitle, SCREEN_WINDOW_ATTR, screenWindowTitle } from "../../screen-ops/auto-form";
 import { screenOpsKey } from "../../screen-ops/hooks";
 import { placeRows } from "../../screen-ops/row-order";
 import { sameCellValue } from "../../screen-ops/session";
@@ -164,7 +164,9 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
 
   useEffect(() => {
     const dialog = containerRef.current?.closest('[role="dialog"]');
-    if (!key || (dialog && dialog.getAttribute("aria-modal") !== "true")) return undefined;
+    // 모달이 아닌 대화 상자(펼친 목록 등) 안은 올리지 않는다 — 화면이 띄운 떠 있는 창(FloatingPanel) 안 목록은 화면 것이라 올린다.
+    const screenWindow = !!dialog?.closest(`[${SCREEN_WINDOW_ATTR}]`);
+    if (!key || (dialog && dialog.getAttribute("aria-modal") !== "true" && !screenWindow)) return undefined;
     const api = (): GridApi | null => {
       const a = gridRef.current?.api;
       return a && !a.isDestroyed() ? a : null;
@@ -224,7 +226,7 @@ export function useGridScreenOps(opts: UseGridScreenOpsOptions): (event: CellVal
     const handle: ScreenGridHandle = {
       el: () => containerRef.current,
       layers: () => dialogLayer(containerRef.current),
-      place: () => dialogTitle(containerRef.current),
+      place: () => dialogTitle(containerRef.current) || screenWindowTitle(containerRef.current),
       get menu() {
         return optsRef.current.getControls() ? menu : undefined;
       },

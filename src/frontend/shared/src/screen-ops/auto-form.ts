@@ -367,6 +367,18 @@ export function dialogTitle(el: Element | null | undefined): string {
   return box ? boxTitle(box) : "";
 }
 
+/**
+ * 화면이 띄운 떠 있는 창(공통 FloatingPanel) 표시 — 그 창은 비모달 대화 상자(role dialog, aria-modal false)지만 화면의 일부다.
+ * 안의 목록·단추는 화면 것처럼 도우미에게 보인다(위젯 도크 창 같은 다른 비모달 창은 아니다).
+ */
+export const SCREEN_WINDOW_ATTR = "data-screen-window";
+
+/** 요소를 품은 화면의 떠 있는 창(FloatingPanel)의 제목. 그 창 밖이면 "". */
+export function screenWindowTitle(el: Element | null | undefined): string {
+  const box = el?.closest<HTMLElement>(`[${SCREEN_WINDOW_ATTR}]`);
+  return box ? clean(box.getAttribute(SCREEN_WINDOW_ATTR)) : "";
+}
+
 /** 요소가 놓인 가장 안쪽 자리(대화 상자·그리드 패널·내용 패널). 자리 밖이면 null. */
 export function placeBox(el: HTMLElement): HTMLElement | null {
   return el.closest<HTMLElement>(CONTAINER);

@@ -3,5 +3,6 @@
   "directActions": ["search"],
   "newWords": ["신규", "추가", "행추가", "행복사"],
   "copyWords": ["행복사"],
+  "neverEndings": ["닫기", "숨기기"],
   "bodyDirect": ["조회", "찾기", "검색", "새로고침", "펼치기", "접기", "미리보기", "닫기", "취소"]
 }

@@ -2734,6 +2734,19 @@ describe("confirm_policy — 같은 작업 한 번만 확인·자동 처리", ()
     expect(other.deps.confirm).toHaveBeenCalledTimes(1);
   });
 
+  it("exact_button: 글이 바뀌는 단추(「… 닫기 (29건)」 ↔ 「… 보기 (29건)」)는 다른 작업이라 따로 묻는다(2026-12-09)", async () => {
+    const h = harness(async (call) => call("press", ["서비스 목록 보기 (29건)"]), {
+      buttons: [button("서비스 목록 보기 (29건)", "confirm", "")],
+    });
+    const p = policy();
+    // 앞서 확인한 것은 「닫기」 — 「보기」 를 건너뛰지 않는다.
+    p.approved.add("press\nt1\n서비스 목록 닫기 (29건)\n");
+    h.deps.confirmPolicy = p;
+    await runScreenCode("x", h.deps);
+    expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+    expect(p.onSkipped).not.toHaveBeenCalled();
+  });
+
   it("no_policy_always_asks: 규칙이 없으면 전처럼 늘 묻고 안내 줄도 없다", async () => {
     const h = harness(pressSave);
     await runScreenCode("x", h.deps);

@@ -94,3 +94,10 @@ export function ServiceListButton({ rows }: { rows: ServiceRow[] }) {
 | 같은 화면을 탭 여러 개로 열 수 있는데 `storageKey` 를 하나로 씀 | 탭이 달라도 창 위치는 같은 키를 공유한다(마지막 저장이 이김). 탭별로 다르게 하려면 키에 탭 구분자를 붙인다 |
 | `storageKey` 를 화면마다 같은 값으로 씀 | 창 종류마다 다른 키(`dmes:floating-panel:` 뒤에 붙는다) |
 | `defaultRect` 를 렌더마다 새 객체로 넘기고 위치가 바뀐다고 기대 | 기본값은 창을 **열 때 한 번** 쓴다. 열린 뒤에는 사용자가 정한 위치가 우선 |
+
+## AI 도우미
+
+- 창 층에 `data-screen-window={title}` 을 붙인다. 창은 비모달 대화 상자(`role="dialog"`, `aria-modal="false"`)지만 화면의 일부로 본다.
+- 창 안 `AgDataGrid` 는 화면 목록처럼 도우미에게 오른다. 자리(`place`)는 창 제목이고, 제목 없는 그리드는 `ariaLabel` 을 제목으로 쓴다.
+- 그래서 「서비스 목록 엑셀로 받아줘」 같은 요청에 도우미가 그 목록의 설정 메뉴 `excel` 을 부를 수 있다. 다른 비모달 창(위젯 도크 창 등) 안 목록은 오르지 않는다.
+- 창을 여닫는 단추는 화면이 그린다. 「… 닫기」 이름은 도우미가 누르지 않는다([Button](button.md) §AI 도우미 등록).

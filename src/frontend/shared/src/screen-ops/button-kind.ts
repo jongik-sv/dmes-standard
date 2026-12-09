@@ -24,6 +24,17 @@ export function isCopyButtonLabel(label: string): boolean {
   return words.copyWords.includes(cleanLabel(label));
 }
 
+/**
+ * 창·목록을 닫거나 숨기는 단추인가 — 「서비스 목록 닫기 (29건)」「위젯 숨기기」. 이름 앞에 무엇을 닫는지가 붙고 neverEndings 로 끝난다(뒤 「(N건)」 은 뗀다).
+ * 한 낱말 「닫기」(대화 상자 닫기)는 아니다. 사람이 보던 창을 치우는 일이라 도우미가 누르지 않는다(2026-12-09, 로그 뷰어 서비스 목록을 닫은 일).
+ * 모달 대화 상자 안 단추(inDialog)는 뺀다 — 그 창을 닫아야 뒤 화면으로 돌아가므로 이름대로 다룬다.
+ */
+export function isCloseViewLabel(label: string): boolean {
+  const t = cleanLabel(label).replace(/\s*\([^)]*\)$/, "");
+  const sp = t.lastIndexOf(" ");
+  return sp > 0 && words.neverEndings.includes(t.slice(sp + 1));
+}
+
 /** AI 가 단추를 누르는 방식 — 바로 / 채팅창 확인 뒤 / 금지. */
 export type AiPress = "direct" | "confirm" | "never";
 
@@ -31,16 +42,17 @@ export type AiPress = "direct" | "confirm" | "never";
 export type ButtonSource = "header" | "body";
 
 /**
- * 단추 종류를 정한다. 순서: 화면이 정한 aiPress → 새로 쓰기 단추 → 바로 누르는 action → 바로 누르는 이름 → 확인.
+ * 단추 종류를 정한다. 순서: 화면이 정한 aiPress → 창·목록 닫기(금지) → 새로 쓰기 단추 → 바로 누르는 action → 바로 누르는 이름 → 확인.
  * 이름은 똑같을 때만 맞춘다(「승인 취소」는 「취소」로 끝나도 확인). 모르는 이름은 확인(안전 쪽).
  * 본문 단추(source body)는 읽기만 하는 이름(bodyDirect)만 바로 누른다. 적용·분해·추가처럼 화면마다 저장일 수 있는 이름은
  * 확인 뒤 누른다. 저장하지 않는 것이 확실하면 화면이 aiPress="direct" 를 준다.
  */
 export function buttonKind(
   label: string,
-  opts: { action?: string; aiPress?: AiPress; siblings?: readonly string[]; source?: ButtonSource } = {},
+  opts: { action?: string; aiPress?: AiPress; siblings?: readonly string[]; source?: ButtonSource; inDialog?: boolean } = {},
 ): AiPress {
   if (opts.aiPress) return opts.aiPress;
+  if (!opts.inDialog && isCloseViewLabel(label)) return "never";
   const name = cleanLabel(label);
   if (opts.source === "body") return words.bodyDirect.includes(name) ? "direct" : "confirm";
   if (isNewButtonLabel(label, opts.siblings)) return "direct";

@@ -75,7 +75,9 @@ describe("ChatPanel — 대화 상자가 열려 있을 때", () => {
       input().dispatchEvent(new Event("input", { bubbles: true }));
     });
     click(tid("chat-send"));
-    expect(p.onSend).toHaveBeenCalledWith("사유는 퇴사");
+    // 확인 카드가 떠 있는 동안 글은 「계속」·「아니요」 로만 답한다 — 다른 글은 보내지 않고 칸에 남긴다(말로 답하기, 8bb6b7849).
+    expect(p.onSend).not.toHaveBeenCalled();
+    expect(input().value).toBe("사유는 퇴사");
     const [no, yes] = [...tid("chat-confirm").querySelectorAll("button")];
     click(yes);
     click(no);

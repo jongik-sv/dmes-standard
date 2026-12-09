@@ -40,5 +40,10 @@
   {"label": "적용", "opts": {"source": "header"}, "kind": "confirm"},
   {"label": "상세에 적용", "opts": {"source": "header"}, "kind": "direct"},
   {"label": "취소", "opts": {"source": "header"}, "kind": "direct"},
-  {"label": "적용", "opts": {"aiPress": "direct"}, "kind": "direct"}
+  {"label": "적용", "opts": {"aiPress": "direct"}, "kind": "direct"},
+  {"label": "서비스 목록 닫기 (29건)", "opts": {"source": "body"}, "kind": "never"},
+  {"label": "서비스 목록 보기 (29건)", "opts": {"source": "body"}, "kind": "confirm"},
+  {"label": "위젯 숨기기", "opts": {}, "kind": "never"},
+  {"label": "닫기", "opts": {"source": "body"}, "kind": "direct"},
+  {"label": "창 닫기", "opts": {"source": "body", "aiPress": "direct"}, "kind": "direct"}
 ]

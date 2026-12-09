@@ -114,6 +114,9 @@ describe("말 풀기 낱말", () => {
     for (const t of ["아니요", "아니", "아니오", "취소", "그만", "멈춰", "no", "아니 취소"]) expect(confirmAnswer(t)).toBe("no");
     for (const t of ["수량 5", "왜 묻는 거야", "", "어", "네?", "계속?"]) expect(confirmAnswer(t)).toBeNull();
   });
+  it("문장으로 된 말은 확인 카드 답이 아니다 — 2026-12-09 「서비스 목록 닫기」 는 이 길로 눌리지 않았다", () => {
+    for (const t of ["서비스 목록에는 그리드 설정에서 엑셀 내려 받을 수 있는데", "서비스 목록을 엑셀로 내려받을 수 있어?", "엑셀로 받아줘"]) expect(confirmAnswer(t)).toBeNull();
+  });
 });
 
 describe("matchSpoken", () => {

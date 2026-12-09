@@ -987,6 +987,7 @@ import { CopyTextButton } from "@dk-oasis/shared/form";
 - 종류는 이름으로 정한다. 읽기만 하는 이름(조회·찾기·검색·새로고침·펼치기·접기·미리보기·닫기·취소)만 바로 누른다. 그 밖의 이름은 확인 뒤 누른다.
 - 적용·분해·추가·신규·「… 등록」 도 확인 뒤 누른다. 화면에 따라 저장일 수 있기 때문이다(예: 대화 상자의 [추가]). 머리 단추(`PageLayout`·`GridPanel`)는 따로 정한다([screen-ops](screen-ops.md)). 공통 `Button` 은 [신규] 단추(`newButtons`)로도 치지 않는다.
 - 저장하지 않는 것이 확실하면 `aiPress="direct"` 를 준다(예: 컬럼 사전 [분해]·[상세에 적용]).
+- 창·목록을 닫거나 숨기는 이름(「… 닫기」「… 숨기기」, 뒤 「(N건)」 포함 — 예: 「서비스 목록 닫기 (29건)」)은 AI 목록에서 뺀다(`never`). 사람이 보던 창을 도우미가 치우지 않게 하려는 것이다(2026-12-09). 한 낱말 [닫기]와 모달 대화 상자 안 단추는 이름대로 다룬다. 여는 쪽(「… 보기」)은 확인 뒤 누른다.
 - AI 가 누를 때 단추를 다시 찾는다. 사라졌거나 숨었거나 막혔거나 이름이 바뀌었으면 누르지 않고 오류를 낸다.
 - 이름과 실제 동작이 다르면 `aiPress` 로 덮어쓴다.
 
@@ -2561,6 +2562,7 @@ const save = () => run("save", () => api.save(formRef.current!.getDraft()!));
 - 쓴다: 조회 결과 목록, 편집 가능한 목록, 팝업·카드 안의 작은 목록(`height="auto"`).
 - 쓰지 않는다: 라벨-값 짝의 상세 폼 표 → [detail-form](detail-form.md). 비교 매트릭스(피벗) 표 → [matrix-table](matrix-table.md).
 - 행추가 등 업무 버튼 막대가 필요하면 [GridPanel](grid-panel.md) 안에 넣는다. GridPanel 밖이어도 그리드는 늘 머리줄(그리드명·건수·설정 메뉴)을 스스로 그리므로 `title` 로 그리드명을 준다(§머리줄: title·header). 저장형 화면의 행 상태는 [use-grid-data-manager](use-grid-data-manager.md) 가 맡는다.
+- 모든 그리드는 「그리드 설정」(톱니) 메뉴에서 엑셀로 내려받는다(`excelExport={false}`·`settingsMenu={false}` 만 없다). AI 도우미도 그 목록의 `gridMenu(gridId, "excel")` 로 같은 일을 한다. 떠 있는 창(`FloatingPanel`) 안 그리드도 오른다.
 - 카드·위젯 안의 표처럼 상단 버튼 막대가 없는 자리에서 표 아래에 「N행」과 [엑셀] 단추를 붙이려면 `excelExport` 속성을 준다(아래 §아래 줄과 엑셀 내려받기). [엑셀] 은 「그리드 설정」 메뉴(GridPanel 안·밖 모두 그리드 머리줄)로 옮겨 가고 아래 줄에는 「N행」만 남는다. 메뉴의 「엑셀 출력」 은 `excelExport` 를 주지 않아도 기본으로 켜진다(끄려면 `excelExport={false}`, 메뉴를 통째로 끄려면 `settingsMenu={false}`).
 
 ## 표준 사용
@@ -6131,6 +6133,13 @@ export function ServiceListButton({ rows }: { rows: ServiceRow[] }) {
 | 같은 화면을 탭 여러 개로 열 수 있는데 `storageKey` 를 하나로 씀 | 탭이 달라도 창 위치는 같은 키를 공유한다(마지막 저장이 이김). 탭별로 다르게 하려면 키에 탭 구분자를 붙인다 |
 | `storageKey` 를 화면마다 같은 값으로 씀 | 창 종류마다 다른 키(`dmes:floating-panel:` 뒤에 붙는다) |
 | `defaultRect` 를 렌더마다 새 객체로 넘기고 위치가 바뀐다고 기대 | 기본값은 창을 **열 때 한 번** 쓴다. 열린 뒤에는 사용자가 정한 위치가 우선 |
+
+## AI 도우미
+
+- 창 층에 `data-screen-window={title}` 을 붙인다. 창은 비모달 대화 상자(`role="dialog"`, `aria-modal="false"`)지만 화면의 일부로 본다.
+- 창 안 `AgDataGrid` 는 화면 목록처럼 도우미에게 오른다. 자리(`place`)는 창 제목이고, 제목 없는 그리드는 `ariaLabel` 을 제목으로 쓴다.
+- 그래서 「서비스 목록 엑셀로 받아줘」 같은 요청에 도우미가 그 목록의 설정 메뉴 `excel` 을 부를 수 있다. 다른 비모달 창(위젯 도크 창 등) 안 목록은 오르지 않는다.
+- 창을 여닫는 단추는 화면이 그린다. 「… 닫기」 이름은 도우미가 누르지 않는다([Button](button.md) §AI 도우미 등록).
 
 
 <!-- ===== tour.md ===== -->

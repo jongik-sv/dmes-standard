@@ -407,7 +407,8 @@ function AgDataGridInner({
     gridRef,
     containerRef,
     gridId,
-    title: title ?? gridPanelRegistry?.getTitle,
+    // 제목 없는 목록(떠 있는 창 안 등)은 화면 읽기 이름을 도우미에게 제목으로 보인다.
+    title: title ?? gridPanelRegistry?.getTitle ?? ariaLabel,
     columns,
     data,
     rowKey,
