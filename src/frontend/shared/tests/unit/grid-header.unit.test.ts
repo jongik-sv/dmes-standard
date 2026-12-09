@@ -172,22 +172,22 @@ describe("머리줄 — GridPanel 안은 하나뿐, 밖은 스스로", () => {
     expect(gridBox().parentElement).toBe(r!.host);
   });
 
-  it("대화 상자 안 그리드는 머리줄은 있고 검색 칸은 없으며 메뉴는 엑셀식 복사·붙여넣기와 엑셀 출력만 있다", async () => {
+  it("대화 상자 안 그리드는 머리줄에 검색 칸이 있고 메뉴는 칸별 필터·엑셀식 복사·붙여넣기·엑셀 출력만 있다(2026-12-09 걸러 보기 기본)", async () => {
     await show(dialog(gridEl({ title: "대화 상자 목록" })));
     expect(tid("grid-with-header")).not.toBeNull();
     expect(tid("grid-panel-title")!.textContent).toBe("대화 상자 목록");
     expect(tid("grid-panel-count")!.textContent).toBe("3건");
-    expect(tid("grid-quick-filter")).toBeNull();
+    expect(tid("grid-quick-filter")).not.toBeNull();
     expect(tid("grid-panel-settings-slot")!.contains(tid("grid-settings-menu"))).toBe(true);
     expect(tid("grid-settings-overlay")).toBeNull();
     await openMenu();
-    expect(menuItems()).toEqual(["엑셀식 복사·붙여넣기", "엑셀 출력"]);
+    expect(menuItems()).toEqual(["칸별 필터 보기", "엑셀식 복사·붙여넣기", "엑셀 출력"]);
   });
 
-  it("대화 상자 안 filter={true} 그리드도 검색 칸이 없다", async () => {
+  it("대화 상자 안 filter={true} 그리드도 검색 칸이 있고, 조건이 없으면 칩 줄은 없다", async () => {
     await show(dialog(gridEl({ filter: true })));
     expect(tid("grid-with-header")).not.toBeNull();
-    expect(tid("grid-quick-filter")).toBeNull();
+    expect(tid("grid-quick-filter")).not.toBeNull();
     expect(tid("grid-filter-chips")).toBeNull();
   });
 
@@ -331,12 +331,12 @@ describe("GridPanel 안에서 띄운 포털 부품 속 그리드 — 등록부�
   async function expectIsolated(partSelector: string) {
     const part = portalRoot(partSelector);
     expect(part).not.toBeNull();
-    // 부품 속 그리드: 스스로 그린 머리줄(제목·건수·엑셀 메뉴)이 있고, 대화 상자 판정(host=dialog)이 살아 있어 검색 칸·칩은 없다
+    // 부품 속 그리드: 스스로 그린 머리줄(제목·건수·메뉴)과 자기 검색 칸이 있다(2026-12-09 — 대화 상자·떠 있는 창 안도 걸러 보기). 조건이 없으니 칩은 없다
     const inner = part.querySelector<HTMLElement>('[data-testid="grid-with-header"]');
     expect(inner).not.toBeNull();
     expect(inner!.querySelector('[data-testid="grid-panel-title"]')!.textContent).toBe("부품 속 목록");
     expect(inner!.querySelector('[data-testid="grid-panel-count"]')!.textContent).toBe("2건");
-    expect(inner!.querySelector('[data-testid="grid-quick-filter"]')).toBeNull();
+    expect(inner!.querySelector('[data-testid="grid-quick-filter"]')).not.toBeNull();
     expect(inner!.querySelector('[data-testid="grid-settings-menu"]')).not.toBeNull();
     // 바깥 GridPanel 은 하나뿐인 자기 머리줄을 그대로 가진다 — 건수 3건, 설정 메뉴 하나(부품 속 그리드는 메뉴 대상으로 등록되지 않았다)
     const outerPanel = document.querySelector<HTMLElement>(".grid-panel")!;
@@ -373,6 +373,24 @@ describe("GridPanel 안에서 띄운 포털 부품 속 그리드 — 등록부�
     await show(panel(createElement("div", { style: { height: 200 } }, outerGrid(), createElement(FloatingPanel, { open: true, title: "떠 있는 창", testId: "fp" }, innerGrid()))));
     await wait(200);
     await expectIsolated('[data-testid="fp"]');
+  });
+
+  it("떠 있는 창(FloatingPanel) 안 그리드는 대화 상자로 치지 않는다 — 메뉴가 화면 그리드와 같다([컬럼 원래대로] 가 있다, Modal 은 없다)", async () => {
+    const innerMenuItems = async (sel: string) => {
+      const btn = portalRoot(sel).querySelector<HTMLElement>('[data-testid="grid-settings-menu"]')!;
+      await click(btn);
+      await wait(60);
+      return menuItems();
+    };
+    await show(createElement(FloatingPanel, { open: true, title: "떠 있는 창", testId: "fp" }, innerGrid()));
+    await wait(200);
+    expect(await innerMenuItems('[data-testid="fp"]')).toContain("컬럼 원래대로");
+    await reset();
+    await show(createElement(Modal, { open: true, title: "대화 상자" }, innerGrid()));
+    await wait(300);
+    const items = await innerMenuItems('[role="dialog"]');
+    expect(items).toContain("칸별 필터 보기");
+    expect(items).not.toContain("컬럼 원래대로");
   });
 
   it("DetailPopover — 같다", async () => {
@@ -549,7 +567,7 @@ describe("렌더 수·열 정의 — 머리줄을 달아도 header={false}(= 예
   const scenarios: Array<[string, (props: Partial<AgDataGridProps>) => ReactElement, boolean]> = [
     ["GridPanel 밖 일반 그리드", (p) => gridEl({ title: "목록", ...p }), true],
     ["GridPanel 밖 height=auto 작은 목록", (p) => gridEl({ height: "auto", ...p }), true],
-    ["대화 상자 안 그리드", (p) => dialog(gridEl(p)), false],
+    ["대화 상자 안 그리드", (p) => dialog(gridEl(p)), true],
     ["GridPanel 안 그리드(header 는 무시된다)", (p) => panel(gridEl(p)), true],
   ];
   for (const [label, make, hasSearch] of scenarios) {
@@ -578,7 +596,7 @@ describe("렌더 수·열 정의 — 머리줄을 달아도 header={false}(= 예
       expect(head.box).toBe(base.box);
       expect(head.used).toBe(0);
       expect(base.used).toBe(0);
-      // 검색 칸은 GridPanel 안·스스로 그리는 머리줄에만 있다(header={false}·대화 상자 안은 없다). 칩 줄도 그 머리줄에만 있다.
+      // 검색 칸은 GridPanel 안·스스로 그리는 머리줄(대화 상자 안 포함)에만 있다(header={false} 는 없다). 칩 줄도 그 머리줄에만 있다.
       expect(head.quick).toBe(hasSearch);
       expect(head.chips).toBe(hasSearch ? 2 : 0);
       expect(base.quick).toBe(label.startsWith("GridPanel 안"));

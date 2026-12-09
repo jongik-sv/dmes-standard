@@ -5,9 +5,11 @@
  *
  * 세 상태(AgDataGrid `filter`)
  * - `true`(always): 빠른 검색 칸이 처음부터 늘 보이고, 「칸별 필터 보기」 는 입력 줄만 펴고 접는다. 끄면 칸별 조건만 지운다(검색어는 그대로).
- * - 생략(optional): GridPanel 안(대화 상자 밖)이거나 스스로 머리줄을 그리는(AgDataGrid `header`, 대화 상자 밖) 그리드 중 설정 메뉴가 있는 것만 대상이다. 빠른 검색 칸은 기본으로 늘 보이고(`quickVisible`),
- *   「칸별 필터 보기」 는 칸별 입력 줄만 펴고 접는다(처음에는 접힘). 끄면 칸별 조건만 지우고 검색어는 그대로다. `header={false}` GridPanel 밖·대화 상자 안이면 아무것도 생기지 않는다(host 가 정해진 뒤에 판정).
- *   스스로 머리줄을 그리는 그리드는 host 를 panel 로, 걸러 보기 대상을 자기 자신으로 본다(AgDataGrid 가 넘긴다) — 그래서 GridPanel 안 그리드와 같은 규칙이 된다.
+ * - 생략(optional): 설정 메뉴가 있는 그리드는 놓인 자리와 상관없이 걸러 보기를 갖는다(2026-12-09 사용자 결정 「특별히 쓰지 마라 하기 전에는 필터가 있게」 — 막으려면 `filter={false}`).
+ *   GridPanel 안·스스로 머리줄을 그리는 그리드(대화 상자·떠 있는 창 안 포함)는 머리줄에 빠른 검색 칸이 기본으로 늘 보이고(`quickVisible`),
+ *   머리줄이 없는 그리드(`header={false}` 등, 머리글 줄 설정 아이콘)는 검색 칸을 둘 자리가 없어 「칸별 필터 보기」 항목만 갖는다(`searchBox` 거짓).
+ *   「칸별 필터 보기」 는 칸별 입력 줄만 펴고 접는다(처음에는 접힘 — 대화 상자 높이를 늘리지 않는다). 끄면 칸별 조건만 지우고 검색어는 그대로다. host 가 정해진 뒤에 켜진다.
+ *   GridPanel 그리드 영역(host panel)이 아닌 그리드는 걸러 보기 대상을 자기 자신으로 본다.
  *   한 GridPanel 에 그리드가 여럿이면 GridPanel 이 정한 「걸러 보기 대상」(filter={true} 그리드 우선, 없으면 메뉴 대상)만 켜질 수 있다 — 그 밖의 생략 그리드는
  *   저장된 켜짐을 무시하고 꺼진 채 시작한다(끌 메뉴 항목이 그 그리드를 가리키지 않으므로).
  *   예외 — 서버 페이징 GridPanel(`serverPaged`): 지금 쪽 안에서만 걸러져 오해를 주므로 검색 칸이 기본으로 없고, 「필터 창 보기」 를 켜면 검색 칸과 입력 줄이 함께 나타난다.
@@ -108,7 +110,7 @@ type FilterControls = Pick<
   | "clearFilterChip"
 >;
 
-/** `always`: `filter={true}`, `optional`: `filter` 생략 + GridPanel 안 + 설정 메뉴, `off`: 그 밖. */
+/** `always`: `filter={true}`, `optional`: `filter` 생략 + 설정 메뉴, `off`: `filter={false}` 이거나 설정 메뉴가 없다. */
 export type GridFilterMode = "always" | "optional" | "off";
 
 /** 이 그리드가 놓인 자리(AgDataGrid 가 DOM 으로 정한다). 정해지기 전에는 null. */
@@ -120,7 +122,7 @@ export interface GridFilterState {
   filterColumns: boolean;
   /** GridPanel 에 올릴 명령. 필터가 없는 그리드는 빈 객체. */
   controls: FilterControls;
-  /** 머리글 줄 설정 아이콘(overlay, `header={false}` 인 GridPanel 밖 그리드)에 보일 명령 — always 만 채운다(optional 은 머리줄이 있는 그리드 전용). */
+  /** 머리글 줄 설정 아이콘(overlay, `header={false}` 인 GridPanel 밖 그리드)에 보일 명령 — 걸러 보기가 있으면(always·optional) 채운다. */
   overlayControls: FilterControls;
   /** 입력 줄이 펼쳐져 있는가. */
   rowOpen: boolean;
@@ -138,11 +140,11 @@ export interface UseGridFilterOptions {
   filter: boolean | undefined;
   /** 설정 메뉴가 있는 그리드인가(입력 줄 펴기·접기 명령과 optional 모드의 조건). */
   settingsMenu: boolean;
-  /** GridPanel 안에서 그려지는가(등록부 context 가 있는가). */
-  inPanel: boolean;
   host: GridFilterHost;
-  /** GridPanel 이 정한 걸러 보기 대상인가(`filter` 생략 그리드는 이것일 때만 켜진다). GridPanel 밖이면 쓰이지 않는다. */
+  /** GridPanel 이 정한 걸러 보기 대상인가(host panel 의 `filter` 생략 그리드는 이것일 때만 켜진다). 그 밖의 자리는 쓰이지 않는다(자기 자신이 대상). */
   isFilterTarget: boolean;
+  /** 빠른 검색 칸을 그릴 자리(GridPanel 머리줄·스스로 그린 머리줄)가 있는가. 없으면 optional 은 검색 칸 없이 「칸별 필터 보기」 만 둔다. 생략하면 있음. */
+  searchBox?: boolean;
   gridRef: RefObject<AgGridReact | null>;
   gridId?: string;
   /** 편집 칸이 있는 그리드인가 — 검색 안내 글에 쓴다. */
@@ -151,19 +153,20 @@ export interface UseGridFilterOptions {
   serverPaged?: boolean;
 }
 
-export function resolveGridFilterMode(filter: boolean | undefined, settingsMenu: boolean, inPanel: boolean): GridFilterMode {
+export function resolveGridFilterMode(filter: boolean | undefined, settingsMenu: boolean): GridFilterMode {
   if (filter === true) return "always";
-  if (filter === undefined && settingsMenu && inPanel) return "optional";
+  if (filter === undefined && settingsMenu) return "optional";
   return "off";
 }
 
 export function useGridFilter(opts: UseGridFilterOptions): GridFilterState {
-  const { filter, settingsMenu, inPanel, host, isFilterTarget, gridRef, editable } = opts;
+  const { filter, settingsMenu, host, isFilterTarget, gridRef, editable } = opts;
   const serverPaged = opts.serverPaged ?? false;
-  const mode = resolveGridFilterMode(filter, settingsMenu, inPanel);
-  // 설정 메뉴가 없으면 입력 줄을 펴고 접을 수 없다. optional 은 host 가 panel 로 정해진 뒤에야 켜진다.
+  const searchBox = opts.searchBox ?? true;
+  const mode = resolveGridFilterMode(filter, settingsMenu);
+  // 설정 메뉴가 없으면 입력 줄을 펴고 접을 수 없다. optional 은 host 가 정해진 뒤에야 켜진다 — GridPanel 그리드 영역이면 그 패널의 걸러 보기 대상일 때만.
   const withRowToggle = settingsMenu && mode !== "off";
-  const live = mode === "always" || (mode === "optional" && host === "panel" && isFilterTarget);
+  const live = mode === "always" || (mode === "optional" && host !== null && (host !== "panel" || isFilterTarget));
 
   // 입력 줄 펼침 — 늘 접힌 채 시작하고, 사용자가 이번 마운트에서 바꾼 값만 상태에 둔다. 화면(탭 페이지)·그리드가 바뀌면 그 값은 버린다(저장하지 않는다).
   const { pageId } = useTabPage();
@@ -177,7 +180,7 @@ export function useGridFilter(opts: UseGridFilterOptions): GridFilterState {
   rowOpenRef.current = rowOpen;
   // 빠른 검색 칸을 보일 것인가 — always 는 늘, optional 은 걸러 보기 대상이면 기본으로 보인다. 서버 페이징 optional 만 입력 줄을 켠 동안에 한한다.
   const searchTiedToRow = mode === "optional" && serverPaged;
-  const quickVisible = mode === "always" || (live && (!searchTiedToRow || chosen));
+  const quickVisible = mode === "always" || (live && searchBox && (!searchTiedToRow || chosen));
   const quickVisibleRef = useRef(quickVisible);
   quickVisibleRef.current = quickVisible;
   const memoryKeyRef = useRef(memoryKey);
@@ -365,7 +368,7 @@ export function useGridFilter(opts: UseGridFilterOptions): GridFilterState {
     };
   }, [mode, withRowToggle, gridRef, notify, clearConditions, clearQuick, computeChips]);
 
-  const overlayControls = useMemo<FilterControls>(() => (mode === "always" ? controls : {}), [mode, controls]);
+  const overlayControls = controls;
 
   const gridProps = useMemo<GridFilterState["gridProps"]>(() => {
     // 검색 칸이 없는 동안에는 검색어도 없다 — 사라지는 렌더에 옛 검색어가 prop 으로 실려 미뤄진 적용이 지운 뒤에 되살리지 않게.

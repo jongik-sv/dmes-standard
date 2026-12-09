@@ -173,11 +173,11 @@ describe("예외 — 검색 칸을 기본으로 두지 않는 경우", () => {
     expect(tid("grid-quick-filter")).toBeNull();
   });
 
-  it("header={false} 인 GridPanel 밖 그리드는 검색 칸을 새로 만들지 않고 메뉴 항목도 없다(filter 생략)", async () => {
+  it("header={false} 인 GridPanel 밖 그리드는 검색 칸을 새로 만들지 않고 메뉴 항목 「칸별 필터 보기」 만 있다(filter 생략 — 2026-12-09 걸러 보기 기본)", async () => {
     await show(gridEl({ excelExport: undefined, header: false }));
     expect(tid("grid-quick-filter")).toBeNull();
     await openMenu();
-    expect(tid("grid-filter-row-item")).toBeNull();
+    expect(tid("grid-filter-row-item")!.textContent).toBe("칸별 필터 보기");
   });
 
   it("header={false} 인 GridPanel 밖 filter={true} 그리드는 메뉴 항목만 있다(검색 칸 없음)", async () => {

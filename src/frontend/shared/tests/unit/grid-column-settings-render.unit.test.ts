@@ -269,11 +269,15 @@ describe("GridPanel 「그리드 설정」 메뉴의 [컬럼 설정…]", () => 
     expect(document.querySelectorAll("[data-testid='grid-settings-overlay']")).toHaveLength(1);
   });
 
-  it("대화 상자 안의 GridPanel·그리드는 등록하지 않는다(설정 창을 겹쳐 띄우지 않는다)", async () => {
+  it("대화 상자 안의 GridPanel·그리드는 등록하지 않는다(설정 창을 겹쳐 띄우지 않는다) — 머리글 줄 아이콘에 걸러 보기·엑셀만 있다", async () => {
     await stubUser("u1");
     await show(tab(createElement("div", { role: "dialog" }, panel(gridEl()))));
     expect(api().getAllGridColumns().length).toBeGreaterThan(0);
-    expect(settingsMenuButton()).toBeNull();
+    // GridPanel 머리줄에는 메뉴가 없고(등록하지 않음), 그리드 자기 아이콘에는 [컬럼 설정…] 이 없다(2026-12-09 걸러 보기 기본).
+    expect(document.querySelector(".grid-panel-header [data-testid='grid-settings-menu']")).toBeNull();
+    expect(settingsMenuButton()!.closest("[data-testid='grid-settings-overlay']")).not.toBeNull();
+    expect(await menuItem("btn_grid_columns")).toBeNull();
+    expect(tid("grid-filter-row-item")).not.toBeNull();
   });
 
   it("GridPanel 없이 쓰는 그리드는 등록할 곳이 없어 자기 머리줄의 설정 메뉴로 같은 메뉴를 단다(머리글 줄 아이콘과 겹치지 않는다)", async () => {

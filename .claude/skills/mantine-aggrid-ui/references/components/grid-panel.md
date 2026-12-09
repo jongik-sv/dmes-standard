@@ -86,11 +86,11 @@ const confirmDeleteRow = () =>
 
 머리줄(그리드명·건수 배지·도움말·빠른 검색 칸·업무 버튼·설정 메뉴)은 내부 공통 부품 `GridHeaderBar` 가 그린다. GridPanel 은 안쪽 그리드를 위해, GridPanel 밖 [AgDataGrid](ag-data-grid.md) 는 스스로 같은 부품으로 같은 머리줄을 그린다(클래스·`data-testid` 는 `grid-panel-header`·`grid-panel-title`·`grid-panel-count` 그대로). GridPanel 안의 AgDataGrid 는 머리줄을 그리지 않아 겹치지 않는다.
 
-머리줄 아래에는 검색어와 칸별 필터가 걸려 있을 때만 「걸린 조건」 칩 줄이 붙는다. 칩의 × 는 그 조건만 지우고(검색어 칩이면 검색 칸 입력도 비운다), 조건이 없으면 줄 자체가 없다. 대화 상자 안에는 칩도 검색 칸도 없다.
+머리줄 아래에는 검색어와 칸별 필터가 걸려 있을 때만 「걸린 조건」 칩 줄이 붙는다. 칩의 × 는 그 조건만 지우고(검색어 칩이면 검색 칸 입력도 비운다), 조건이 없으면 줄 자체가 없다.
 
 ### 빠른 검색 칸과 거른 건수
 
-안쪽 그리드가 `filter={true}` 이거나 `filter` 를 생략한 그리드(대화 상자 안과 `settingsMenu={false}` 제외)이면 머리줄 업무 버튼 앞에 빠른 검색 칸(`data-testid="grid-quick-filter-input"`)이 기본으로 늘 있다. 검색어는 저장하지 않고 데이터가 바뀌어도 유지되며, 내장 행추가·행복사 단추는 누를 때 검색어를 비운다. 단 `serverPaged` 의 `filter` 생략 그리드는 검색 칸이 기본으로 없고 사용자가 「그리드 설정」 > 「필터 창 보기」 를 켠 동안만 생긴다(끄면 사라지고 검색어·칸별 조건을 지운다). 거른 동안 제목 옆 건수가 「보이는 행 / 전체 행」(`grid-panel-filter-count`)으로 바뀌고, 거르지 않으면 `count` 그대로다. 검색 칸의 툴팁(title)과 안내 글은 「받아 둔 행 안에서만 찾습니다.」 이고, GridPanel 의 `serverPaged` 면 「지금 쪽에서만 찾습니다.」, 안쪽 그리드에 편집 칸이 있으면 「새로 넣은 행도 조건에 맞지 않으면 숨습니다.」 가 덧붙는다. GridPanel 에 줄 걸러 보기 prop 은 없다(`serverPaged` 만 안내 글에 쓰인다). 규칙은 [AgDataGrid](ag-data-grid.md) §걸러 보기: filter. 한 GridPanel 에 `filter={true}` 그리드가 여럿이면 먼저 등록한 그리드가 걸러 보기 대상(검색 칸·건수·메뉴의 「칸별 필터 보기」)이고, 없으면 설정 메뉴의 대상 그리드가 대상이다. 다시 마운트되는 검색 칸은 그리드에 걸린 검색어로 시작한다.
+안쪽 그리드가 `filter={true}` 이거나 `filter` 를 생략한 그리드(`settingsMenu={false}` 제외)이면 머리줄 업무 버튼 앞에 빠른 검색 칸(`data-testid="grid-quick-filter-input"`)이 기본으로 늘 있다. 검색어는 저장하지 않고 데이터가 바뀌어도 유지되며, 내장 행추가·행복사 단추는 누를 때 검색어를 비운다. 단 `serverPaged` 의 `filter` 생략 그리드는 검색 칸이 기본으로 없고 사용자가 「그리드 설정」 > 「필터 창 보기」 를 켠 동안만 생긴다(끄면 사라지고 검색어·칸별 조건을 지운다). 거른 동안 제목 옆 건수가 「보이는 행 / 전체 행」(`grid-panel-filter-count`)으로 바뀌고, 거르지 않으면 `count` 그대로다. 검색 칸의 툴팁(title)과 안내 글은 「받아 둔 행 안에서만 찾습니다.」 이고, GridPanel 의 `serverPaged` 면 「지금 쪽에서만 찾습니다.」, 안쪽 그리드에 편집 칸이 있으면 「새로 넣은 행도 조건에 맞지 않으면 숨습니다.」 가 덧붙는다. GridPanel 에 줄 걸러 보기 prop 은 없다(`serverPaged` 만 안내 글에 쓰인다). 규칙은 [AgDataGrid](ag-data-grid.md) §걸러 보기: filter. 한 GridPanel 에 `filter={true}` 그리드가 여럿이면 먼저 등록한 그리드가 걸러 보기 대상(검색 칸·건수·메뉴의 「칸별 필터 보기」)이고, 없으면 설정 메뉴의 대상 그리드가 대상이다. 다시 마운트되는 검색 칸은 그리드에 걸린 검색어로 시작한다.
 
 ### 추가 버튼·도움말·머리 노드
 

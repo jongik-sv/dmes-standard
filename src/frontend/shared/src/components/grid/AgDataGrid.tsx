@@ -44,6 +44,7 @@ import { useGridSelection } from "./useGridSelection";
 import { useGridRowDropZones } from "./useGridRowDropZones";
 import { useGridScreenContext } from "./useGridScreenContext";
 import { gridAcceptsValues, useGridScreenOps } from "./useGridScreenOps";
+import { SCREEN_WINDOW_ATTR } from "../../screen-ops/auto-form";
 import { useGridEditing, useGridRowClass } from "./useGridEditing";
 import { useGridAutoSize } from "./useGridAutoSize";
 import { useGridCarry } from "./useGridCarry";
@@ -83,9 +84,14 @@ interface GridPlacement {
 }
 const INITIAL_PLACEMENT: GridPlacement = { host: null, isMenuTarget: false, isFilterTarget: false };
 
-/** 요소가 대화 상자(Mantine Modal 등 role="dialog") 안에 있는가. */
+/**
+ * 요소가 대화 상자(Mantine Modal 등 role="dialog") 안에 있는가.
+ * 떠 있는 창(FloatingPanel — 바깥 층에 `data-screen-window`)은 화면의 한 자리라 대화 상자로 치지 않는다 — 그 안 그리드는 화면 그리드처럼
+ * 개인화·엑셀·걸러 보기 메뉴를 다 갖는다(2026-12-09, 로그 뷰어 「서비스 목록」).
+ */
 function isInDialog(el: Element): boolean {
-  return el.closest('[role="dialog"]') != null;
+  const dialog = el.closest('[role="dialog"]');
+  return dialog != null && dialog.closest(`[${SCREEN_WINDOW_ATTR}]`) == null;
 }
 export { GRID_TOOLTIP_SHOW_DELAY_MS };
 
@@ -175,7 +181,7 @@ function AgDataGridInner({
   // 툴팁은 그리드 밖(body)에 띄워 좁은 그리드에서 잘리지 않게 한다 — 툴팁이 뜰 수 있는 동안에만 popupParent 를 바꾼다.
   useGridTooltipOutside(containerRef, gridRef);
   const hasEditableColumns = useMemo(() => hasEditableColumn(columns), [columns]);
-  // 이 그리드가 놓인 자리 — panel(GridPanel 그리드 영역: 메뉴는 GridPanel 머리줄), dialog(대화 상자 안: 엑셀만 있는 머리글 줄 아이콘), standalone(그 밖: 이 그리드의 머리글 줄 아이콘).
+  // 이 그리드가 놓인 자리 — panel(GridPanel 그리드 영역: 메뉴는 GridPanel 머리줄), dialog(대화 상자 안: 엑셀·걸러 보기만 있는 메뉴), standalone(그 밖: 이 그리드의 머리글 줄 아이콘).
   // DOM 을 봐야 알 수 있어 페인트 전에 한 번 정한다(null 인 첫 렌더에는 아이콘을 그리지 않아 깜빡이지 않는다).
   const gridPanelRegistry = useGridPanelRegistry();
   // 스스로 머리줄을 그리는가 — GridPanel 등록부(context)가 없고 header={false} 가 아닐 때. 렌더 중에 정해지고 마운트 뒤 바뀌지 않아(바깥 상자가 처음부터 있다) 그리드가 다시 마운트되지 않는다.
@@ -195,13 +201,14 @@ function AgDataGridInner({
     setPlacement((prev) => (prev.host === nextHost ? prev : { ...prev, host: nextHost }));
   }, [gridPanelRegistry]);
   // 걸러 보기(빠른 검색 + 칸별 입력 줄) — filter 세 상태(true·false·생략)와 꺼진 동안의 비용은 useGridFilter.ts 머리 주석.
+  // filter 를 생략하면 자리와 상관없이 걸러 보기가 있다(막으려면 filter={false}). GridPanel 그리드 영역 밖이면 걸러 보기 대상은 자기 자신이다.
+  // 빠른 검색 칸은 머리줄(GridPanel·스스로 그린 머리줄)이 있을 때만 — 머리글 줄 아이콘 그리드는 「칸별 필터 보기」 만 둔다.
   const gridFilter = useGridFilter({
     filter,
     settingsMenu,
-    // 스스로 머리줄을 그리는 그리드는 GridPanel 안 그리드와 같은 규칙으로 걸러 보기를 준다 — 대화 상자 밖(standalone)이면 host 를 panel 처럼 다루고 걸러 보기 대상은 자기 자신이다.
-    inPanel: gridPanelRegistry !== null || (selfHeader && host !== "dialog"),
-    host: selfHeader && host === "standalone" ? "panel" : host,
+    host,
     isFilterTarget: selfHeader ? true : isFilterTarget,
+    searchBox: selfHeader || host === "panel",
     gridRef,
     gridId,
     editable: hasEditableColumns,
@@ -863,36 +870,39 @@ function AgDataGridInner({
 
   // 머리줄이 없는 GridPanel 밖 그리드(header={false} 등)의 설정 아이콘 — 항목(개인화·엑셀)이 하나라도 있을 때만. 있으면 아래 줄 [엑셀] 단추는 메뉴가 맡는다.
   // 스스로 머리줄을 그리는 그리드(selfHeader)는 이 아이콘 없이 머리줄 settings-slot 의 메뉴가 같은 일을 한다(아래 headerMenuControls).
-  // 대화 상자 안 그리드는 엑셀 항목만 둔다 — 컬럼 설정·초기화는 모달을 하나 더 띄우는데, 겹친 모달에서는 Esc 한 번에 바깥 창까지 닫히고 Tab 이 갇힌다(머리글 우클릭 메뉴를 뺀 이유와 같다).
+  // 대화 상자 안 그리드는 걸러 보기·엑셀 항목만 둔다 — 컬럼 설정·초기화는 모달을 하나 더 띄우는데, 겹친 모달에서는 Esc 한 번에 바깥 창까지 닫히고 Tab 이 갇힌다(머리글 우클릭 메뉴를 뺀 이유와 같다).
   // MantineProvider 밖(Mantine Menu 을 못 쓰는 자리)이면 아이콘을 그리지 않는다 — 아래 줄 [엑셀] 단추도 그대로 둔다.
   const hasMantine = useContext(MantineContext) !== null;
   hasMantineRef.current = hasMantine;
+  // 대화 상자 안 메뉴 — 걸러 보기(검색·칸별 입력 줄은 모달을 더 띄우지 않는다)·엑셀·칸 범위. 컬럼 설정·초기화(모달)는 뺀다.
   const dialogControls = useMemo<GridPanelGridControls>(
     () => ({
+      ...gridFilter.controls,
       exportExcel: gridControls.exportExcel,
       canExportExcel: gridControls.canExportExcel,
       getRangeMode: gridControls.getRangeMode,
       setRangeMode: gridControls.setRangeMode,
       subscribeRangeMode: gridControls.subscribeRangeMode,
     }),
-    [gridControls],
+    [gridControls, gridFilter.controls],
   );
+  const hasFilterMenu = gridFilter.mode !== "off";
   const showSettingsOverlay =
     !selfHeader &&
     settingsMenu &&
     hasMantine &&
-    ((host === "standalone" && (personalizeEnabled || hasExcel || filter === true)) || (host === "dialog" && hasExcel));
-  // 스스로 그리는 머리줄의 메뉴·검색 칸 — host 가 정해진 뒤에 켠다(첫 렌더에 깜빡이지 않게). 대화 상자 안은 엑셀 출력 항목만 있는 메뉴이고 검색 칸·칩은 없다.
+    ((host === "standalone" && (personalizeEnabled || hasExcel || hasFilterMenu)) || (host === "dialog" && (hasExcel || hasFilterMenu)));
+  // 스스로 그리는 머리줄의 메뉴·검색 칸 — host 가 정해진 뒤에 켠다(첫 렌더에 깜빡이지 않게). 대화 상자 안은 엑셀·걸러 보기만 있는 메뉴다.
   const headerMenuControls =
     selfHeader && settingsMenu && hasMantine
       ? host === "standalone"
         ? gridControls
-        : host === "dialog" && hasExcel
+        : host === "dialog" && (hasExcel || hasFilterMenu)
           ? dialogControls
           : null
       : null;
   // 검색 명령이 없는 그리드(filter={false}·settingsMenu={false})는 걸러 보기 대상이 아니다 — GridPanel 의 걸러 보기 대상과 같은 기준.
-  const headerFilterControls = selfHeader && host === "standalone" && gridControls.setQuickFilter ? gridControls : null;
+  const headerFilterControls = selfHeader && (host === "standalone" || host === "dialog") && gridControls.setQuickFilter ? gridControls : null;
 
   // 행 선택 — 머리글 전체 선택은 보이는 행(걸러진 결과)만 고른다(selectAll "filtered"). 거르지 않을 때는 모든 행이라 전과 같다.
   // 걸러져 숨은 행의 선택은 필터가 바뀔 때 풀린다(useGridFilter 의 handleFilterChanged).

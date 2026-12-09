@@ -404,14 +404,17 @@ describe("AgDataGrid filter 생략 — GridPanel 안", () => {
     expect((tid("grid-quick-filter-input") as HTMLInputElement).value).toBe("창고");
   });
 
-  it("대화 상자 안 그리드는 생략이면 GridPanel 에 올라가지 않아 검색 칸·항목이 없다", async () => {
+  it("대화 상자 안 그리드는 생략이면 GridPanel 에 올라가지 않는다 — 자기 아이콘 메뉴에 「칸별 필터 보기」 가 있고 검색 칸은 없으며, 켜기 전에는 필터 열 정의가 없다", async () => {
     await show(panel(createElement("div", { role: "dialog" }, gridEl({ excelExport: undefined }))));
     expect(tid("grid-quick-filter")).toBeNull();
-    // GridPanel 머리줄에는 설정 메뉴가 없다(대화 상자 안 그리드는 올라가지 않는다). 있는 것은 그 그리드 자신의 엑셀 아이콘뿐이다.
+    // GridPanel 머리줄에는 설정 메뉴가 없다(대화 상자 안 그리드는 올라가지 않는다). 있는 것은 그 그리드 자신의 아이콘이다.
     expect(tid("grid-panel-settings-slot")).toBeNull();
-    await openMenu();
-    expect(tid("grid-filter-row-item")).toBeNull();
     expect(floatingCells()).toBe(0);
+    await openMenu();
+    expect(tid("grid-filter-row-item")).not.toBeNull();
+    await click(tid("grid-filter-row-item"));
+    await wait(60);
+    expect(floatingCells()).toBeGreaterThan(0);
   });
 
   it("검색 칸 안내 글 — 받아 둔 행 안에서만, 서버 페이징이면 지금 쪽에서만, 편집 칸이 있으면 새 행도 숨는다", async () => {
@@ -450,13 +453,19 @@ describe("AgDataGrid filter 생략 — GridPanel 밖", () => {
     expect(tid("grid-filter-row-item")).not.toBeNull();
   });
 
-  it("header={false} 면 예전처럼 검색 칸도 「칸별 필터 보기」 도 없고 필터 열 정의도 없다", async () => {
+  it("header={false} 면 검색 칸은 없고 「칸별 필터 보기」 만 있으며, 켜기 전에는 필터 열 정의가 없다(2026-12-09 걸러 보기 기본)", async () => {
     await show(gridEl({ excelExport: undefined, header: false }));
     expect(tid("grid-quick-filter")).toBeNull();
-    await openMenu();
-    expect(tid("grid-filter-row-item")).toBeNull();
     expect(floatingCells()).toBe(0);
     expect(api().getGridOption("floatingFiltersHeight")).toBeUndefined();
+    await openMenu();
+    expect(tid("grid-filter-row-item")).not.toBeNull();
+  });
+
+  it("filter={false} 면 header={false} 그리드에도 「칸별 필터 보기」 가 없다", async () => {
+    await show(gridEl({ excelExport: undefined, header: false, filter: false }));
+    await openMenu();
+    expect(tid("grid-filter-row-item")).toBeNull();
   });
 });
 

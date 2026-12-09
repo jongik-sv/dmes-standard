@@ -98,6 +98,7 @@ export function ServiceListButton({ rows }: { rows: ServiceRow[] }) {
 ## AI 도우미
 
 - 창 층에 `data-screen-window={title}` 을 붙인다. 창은 비모달 대화 상자(`role="dialog"`, `aria-modal="false"`)지만 화면의 일부로 본다.
+- 창 안 `AgDataGrid` 는 대화 상자 안 그리드가 아니라 화면 그리드로 다룬다 — 「그리드 설정」 메뉴(컬럼 설정·칸별 필터 보기·엑셀 출력)와 빠른 검색 칸이 화면 그리드와 같다(2026-12-09).
 - 창 안 `AgDataGrid` 는 화면 목록처럼 도우미에게 오른다. 자리(`place`)는 창 제목이고, 제목 없는 그리드는 `ariaLabel` 을 제목으로 쓴다.
 - 그래서 「서비스 목록 엑셀로 받아줘」 같은 요청에 도우미가 그 목록의 설정 메뉴 `excel` 을 부를 수 있다. 다른 비모달 창(위젯 도크 창 등) 안 목록은 오르지 않는다.
 - 창을 여닫는 단추는 화면이 그린다. 「… 닫기」 이름은 도우미가 누르지 않는다([Button](button.md) §AI 도우미 등록).
