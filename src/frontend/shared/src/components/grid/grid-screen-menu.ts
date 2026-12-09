@@ -1,5 +1,5 @@
 import type { Column, ColumnState, GridApi } from "ag-grid-community";
-import type { ScreenArrangeResult, ScreenGridMenu } from "../../screen-ops/types";
+import type { ScreenArrangeResult, ScreenGridMenu, ScreenGridMenuRunResult } from "../../screen-ops/types";
 import type { GridPanelGridControls } from "./grid-panel-context";
 
 const FILTER_WAIT_MS = 1_500;
@@ -48,13 +48,20 @@ export function createGridScreenMenu({ api, controls, locked, paged, applyState 
     return OK;
   };
 
-  const runs: Record<string, { can: (c: GridPanelGridControls) => boolean; run: (a: GridApi, c: GridPanelGridControls, arg: unknown) => ScreenArrangeResult | Promise<ScreenArrangeResult> }> = {
+  const runs: Record<string, { can: (c: GridPanelGridControls) => boolean; run: (a: GridApi, c: GridPanelGridControls, arg: unknown) => ScreenGridMenuRunResult | Promise<ScreenGridMenuRunResult> }> = {
     excel: {
       can: (c) => !!c.exportExcel,
-      run: (_a, c) => {
+      // 인자가 있으면 엑셀 작업 지시서(피벗·필터·수식, utils/excel-work) — 틀리면 파일을 만들지 않고 까닭을 돌려준다.
+      async run(_a, c, arg) {
         if (c.canExportExcel && !c.canExportExcel()) return fail("내보낼 행이 없습니다. 먼저 조회하세요.");
-        c.exportExcel?.();
-        return OK;
+        if (arg === undefined || arg === null) {
+          c.exportExcel?.();
+          return OK;
+        }
+        if (!isRecord(arg)) return fail("엑셀 작업 지시서는 {formulas, filters, sort, totalRow, pivots} 모양의 객체로 적으세요.");
+        const r = await c.exportExcel?.(arg);
+        if (!r) return OK;
+        return r.ok ? { ok: true, work: r.summary } : fail(r.reason);
       },
     },
     hideColumns: {

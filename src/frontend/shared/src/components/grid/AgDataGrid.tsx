@@ -24,7 +24,7 @@ import { GRID_TEMP_ID_FIELD } from "./GridPanel";
 import { shallowEqualObject, useStableArray } from "./grid-stable-input";
 import { GRID_TOOLTIP_SHOW_DELAY_MS } from "./grid-tooltip";
 import { useGridTooltipOutside } from "./grid-tooltip-parent";
-import { AgDataGridExcelFrame, useGridExcelExport } from "./AgDataGridExcel";
+import { AgDataGridExcelFrame, useGridExcelExport, type GridExcelExport } from "./AgDataGridExcel";
 import type { GridColumn, AgDataGridProps } from "./grid-types";
 import { useGridPersonalize, type GridPersonalizeColumn } from "./grid-personalize-hook";
 import { useGridPanelRegistry, type GridPanelGridControls } from "./grid-panel-context";
@@ -601,7 +601,7 @@ function AgDataGridInner({
   // 메뉴는 GridPanel 안이면 GridPanel 머리줄이, 밖이면 이 그리드 머리글 줄의 아이콘(GridSettingsOverlay)이 맡는다.
   const excelOptions = excelExport || undefined;
   const hasExcel = excelExport !== false && settingsMenu;
-  const exportExcelRef = useRef<() => void>(() => {});
+  const exportExcelRef = useRef<GridExcelExport>(() => undefined);
   const rowCountRef = useRef(0);
   // 「엑셀식 칸 선택」 스위치 명령 — 설정 메뉴가 있는 그리드는 모두 가진다(읽기 전용 그리드도 범위를 엑셀로 복사할 수 있다).
   const rangeModeControls = useMemo<GridPanelGridControls>(
@@ -636,7 +636,7 @@ function AgDataGridInner({
       ...(!personalizeEnabled && settingsMenu && resetColumnsMenu ? { resetColumns } : {}),
       ...(settingsMenu ? rangeModeControls : {}),
       ...(hasExcel
-        ? { exportExcel: () => exportExcelRef.current(), canExportExcel: () => rowCountRef.current > 0 }
+        ? { exportExcel: (order?: unknown) => exportExcelRef.current(order), canExportExcel: () => rowCountRef.current > 0 }
         : {}),
     }),
     [personalizeEnabled, settingsMenu, resetColumnsMenu, hasExcel, openSettings, requestReset, resetColumns, rangeModeControls],
@@ -1040,7 +1040,7 @@ function AgDataGridInner({
     <AgDataGridExcelFrame
       options={excelOptions}
       data={data}
-      onExcel={exportExcel}
+      onExcel={() => void exportExcel()}
       height={fillsParent ? undefined : tableHeight}
       fill={fillsParent}
       hideButton={isMenuTarget || showSettingsOverlay || headerMenuControls !== null}
@@ -1091,7 +1091,7 @@ function AgDataGridInner({
           pasteAvailable={canReadClipboard()}
           onClear={() => rangeActionsRef.current?.clear()}
           onTurnOffRangeMode={settingsMenu ? () => setRangeMode(false) : undefined}
-          onExportExcel={gridControls.exportExcel}
+          onExportExcel={gridControls.exportExcel ? () => void gridControls.exportExcel?.() : undefined}
           excelDisabled={!(gridControls.canExportExcel?.() ?? true)}
           onClose={closeCellMenu}
         />

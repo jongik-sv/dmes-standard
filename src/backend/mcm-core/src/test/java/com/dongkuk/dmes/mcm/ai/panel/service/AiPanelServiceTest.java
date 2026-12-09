@@ -923,6 +923,17 @@ class AiPanelServiceTest {
     }
 
     @Test
+    @DisplayName("지시문 — 엑셀 작업 지시서(피벗·필터·계산 열)는 gridMenu excel 의 인자로, 셀 주소 대신 열 key, 일부 피벗은 columnFilter 먼저")
+    void prompt_excel_work_order() {
+        assertThat(AiPanelPrompt.SYSTEM).contains(
+                "excel(파일 내려받기, 인자는 없거나 아래 「엑셀 작업 지시서」)",
+                "gridMenu(gridId, \"excel\", 지시서) 로 한 파일에 담는다. 시키지 않은 작업은 넣지 않는다",
+                "(A1 같은 셀 주소는 안 된다)",
+                "일부 행만 피벗하려면 먼저 columnFilter 로 목록을 거른 뒤 내려받는다",
+                "thisPageOnly·limited 면 일부 행만 담겼다고 말한다");
+    }
+
+    @Test
     @DisplayName("지시문 — press 로 연 창은 AI 가 이어서 하고, 도움말의 「누르세요」 는 press 로 한다. 사용자에게 넘기는 것은 설정 창뿐(13e #2)")
     void prompt_continue_in_opened_dialog() {
         assertThat(AiPanelPrompt.SYSTEM).contains(

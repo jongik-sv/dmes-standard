@@ -14,6 +14,7 @@ import { useCallback, type ReactNode } from "react";
 
 import { today } from "../../utils/libDate";
 import { excelFileName, exportToExcel, toExcelColumns } from "../../utils/libExcel";
+import { exportExcelWork, type ExcelWorkColumn, type ExcelWorkResult } from "../../utils/excel-work";
 import type { GridColumn } from "./grid-types";
 import { GridExcelFoot } from "./GridExcelFoot";
 
@@ -121,25 +122,58 @@ export function useGridExcelExport(
   fallbackRows: readonly Record<string, unknown>[],
   getApi: () => ExcelGridApi | null | undefined,
   getDefaultTitle?: () => string | undefined,
-): () => void {
+): GridExcelExport {
   const title = options?.title;
   const fallbackName = options?.fallbackName;
   const sheetName = options?.sheetName;
   const excludeKeys = options?.excludeKeys;
-  return useCallback(() => {
-    const api = getApi();
-    const rows = displayedExcelRows(api, fallbackRows);
-    if (rows.length === 0) return;
-    const cols =
-      api && !api.isDestroyed() ? gridExcelColumns(api, definitionHiddenKeys(columns)) : propsExcelColumns(columns);
-    void exportToExcel(
-      rows,
-      excelFileName(title?.trim() || getDefaultTitle?.(), today(), fallbackName),
-      sheetName,
-      toExcelColumns(cols, rows, excludeKeys),
-    );
-  }, [getApi, getDefaultTitle, fallbackRows, columns, title, fallbackName, sheetName, excludeKeys]);
+  return useCallback(
+    (order?: unknown) => {
+      const api = getApi();
+      const rows = displayedExcelRows(api, fallbackRows);
+      const cols =
+        api && !api.isDestroyed() ? gridExcelColumns(api, definitionHiddenKeys(columns)) : propsExcelColumns(columns);
+      const fileName = excelFileName(title?.trim() || getDefaultTitle?.(), today(), fallbackName);
+      const excelCols = toExcelColumns(cols, rows, excludeKeys);
+      // 지시서가 없으면 지금까지와 같은 길(SheetJS). 있을 때만 엑셀 작업(피벗·필터·수식) 작성기를 쓴다.
+      // 단추 onClick 에 바로 이어도 되게 — 클릭 이벤트 등 평범한 객체가 아닌 인자는 지시서로 보지 않는다.
+      if (!isPlainObject(order)) {
+        if (rows.length === 0) return undefined;
+        void exportToExcel(rows, fileName, sheetName, excelCols);
+        return undefined;
+      }
+      const leaves = new Map<string, GridColumn>();
+      const walk = (list: readonly GridColumn[]) => {
+        for (const c of list) {
+          if (c.children && c.children.length > 0) walk(c.children);
+          else leaves.set(c.key, c);
+        }
+      };
+      walk(columns);
+      const workCols: ExcelWorkColumn[] = excelCols.map((c) => {
+        const def = leaves.get(c.key);
+        const col: ExcelWorkColumn = { key: c.key, header: c.header, width: c.width };
+        if (c.hidden) col.hidden = true;
+        if (def?.type === "number") col.number = true;
+        if (def?.cellEditorValueLabels) col.labels = def.cellEditorValueLabels;
+        return col;
+      });
+      // 데이터 시트 이름 — 정한 것이 없으면 「Sheet1」 대신 목록 제목(피벗 시트가 이 이름으로 원본을 가리킨다).
+      const dataSheet = sheetName || title?.trim() || getDefaultTitle?.()?.trim() || fallbackName || "목록";
+      return exportExcelWork({ order, columns: workCols, rows, fileName, sheetName: dataSheet });
+    },
+    [getApi, getDefaultTitle, fallbackRows, columns, title, fallbackName, sheetName, excludeKeys],
+  );
 }
+
+/**
+ * 엑셀 내려받기 함수 — 인자 없이 부르면 지금 그리드 그대로(단추·메뉴), 엑셀 작업 지시서를 주면 피벗·필터·수식까지 한 파일(AI 도우미).
+ * 지시서를 주면 결과(요약 또는 무엇이 틀렸는지)를 돌려준다.
+ */
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+
+export type GridExcelExport = (order?: unknown) => Promise<ExcelWorkResult> | undefined;
 
 interface AgDataGridExcelFrameProps {
   options: AgDataGridExcelExport;

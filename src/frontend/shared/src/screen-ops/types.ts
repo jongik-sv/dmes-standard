@@ -77,6 +77,21 @@ export type ScreenRowPlace = ScreenColumnPlace;
 
 export type ScreenArrangeResult = { ok: true } | { ok: false; reason: string };
 
+/** 엑셀 작업 지시서로 내려받은 파일의 요약(utils/excel-work ExcelWorkSummary 와 같은 모양). */
+export interface ScreenExcelWork {
+  fileName: string;
+  rows: number;
+  shownRows: number;
+  formulas: number;
+  filters: number;
+  sorted: boolean;
+  totalRow: boolean;
+  pivots: { sheet: string; rowItems: number; columnItems: number }[];
+}
+
+/** 그리드 메뉴 명령 결과 — 엑셀 작업 지시서로 내려받았으면 `work` 요약이 붙는다. */
+export type ScreenGridMenuRunResult = { ok: true; work?: ScreenExcelWork } | { ok: false; reason: string };
+
 /** 행을 트리에 놓은 결과. `rowCount` 는 화면이 알려 준 실제로 옮긴 행 수(모르면 없음). */
 export type ScreenDropResult = { ok: true; rowCount?: number } | { ok: false; reason: string };
 
@@ -160,7 +175,7 @@ export interface ScreenGridHandle {
 export interface ScreenGridMenu {
   /** 지금 쓸 수 있는 명령. */
   items(): string[];
-  run(command: string, arg: unknown): ScreenArrangeResult | Promise<ScreenArrangeResult>;
+  run(command: string, arg: unknown): ScreenGridMenuRunResult | Promise<ScreenGridMenuRunResult>;
   /** 걸린 검색어·칸별 조건. */
   filters(): string[];
   /** 스위치의 지금 값(없는 스위치는 undefined). 쪽으로 나눠 받는 목록이면 thisPageOnly — 엑셀·필터가 지금 쪽에만 걸린다. */

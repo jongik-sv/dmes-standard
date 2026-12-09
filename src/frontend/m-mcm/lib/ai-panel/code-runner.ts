@@ -62,6 +62,11 @@ const EMPTY_REQUIRED_TEXT = (labels: readonly string[]) => `필수 칸이 비었
 
 /** 그리드 설정 메뉴로 한 일을 보이는 글. */
 const MENU_STATUS: Record<string, string> = { excel: "엑셀 출력", openSettings: "컬럼 설정 열기", reset: "설정 초기화" };
+/** 엑셀 작업 지시서로 내려받은 결과 줄 — 「엑셀 출력(피벗 1·필터 1·수식 1)」. */
+function excelWorkStatus(w: { pivots: unknown[]; filters: number; formulas: number; sorted: boolean; totalRow: boolean }): string {
+  const parts = [w.pivots.length ? `피벗 ${w.pivots.length}` : "", w.filters ? `필터 ${w.filters}` : "", w.formulas ? `수식 ${w.formulas}` : "", w.sorted ? "정렬" : "", w.totalRow ? "합계 행" : ""].filter(Boolean);
+  return parts.length ? `엑셀 출력(${parts.join("·")})` : "엑셀 출력";
+}
 
 /** 화면에만 넣는 단추([추가] 등)를 누른 뒤 결과에 붙이는 말. */
 const ONLY_SCREEN_NOTE = (label: string) => `[${label}] 는 화면에만 넣는 단추입니다. 아직 저장하지 않았습니다. 저장까지 부탁받았으면 저장 단추를 누르세요.`;
@@ -780,7 +785,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
       }
       case "gridMenu": {
         const out = await session.gridMenu(args[0], args[1], args[2]);
-        menus.push(MENU_STATUS[String(args[1])] ?? "그리드 설정 변경");
+        menus.push(out.work ? excelWorkStatus(out.work) : (MENU_STATUS[String(args[1])] ?? "그리드 설정 변경"));
         return out;
       }
       case "searchMenu": {

@@ -668,6 +668,18 @@ describe("runScreenCode", () => {
     expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("엑셀 출력"));
   });
 
+  it("엑셀 작업 지시서로 내려받으면 결과 줄에 한 일을 적는다", async () => {
+    const order = { totalRow: true, pivots: [{ rows: ["a"], values: [{ column: "b" }] }] };
+    const h = harness((call) => call("gridMenu", ["main", "excel", order]));
+    (h.session.gridMenu as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      gridId: "main", shown: [], hidden: [], filters: [], rowCount: 3,
+      work: { fileName: "f.xlsx", rows: 3, shownRows: 3, formulas: 1, filters: 0, sorted: false, totalRow: true, pivots: [{ sheet: "피벗1", rowItems: 3, columnItems: 1 }] },
+    });
+    expect((await runScreenCode("x", h.deps)).error).toBe(false);
+    expect(h.session.gridMenu).toHaveBeenCalledWith("main", "excel", order);
+    expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("엑셀 출력(피벗 1·수식 1·합계 행)"));
+  });
+
   it("AI 가 값을 넣은 뒤 다시 조회하면 다시 묻는다", async () => {
     let n = 0;
     const h = harness(async (call) => ((n += 1) === 1 ? call("fillCell", ["main", 1, "c", "v"]) : call("search", [])));

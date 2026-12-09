@@ -7,6 +7,7 @@
  * - tsup 여러 entry 에서 Context 가 둘로 갈리지 않게 globalThis 에 캐시한다(portal-shell/tab-page-context.ts 와 같은 방식).
  */
 import { createContext, createElement, useContext, type Context, type ReactNode } from "react";
+import type { ExcelWorkResult } from "../../utils/excel-work";
 
 /**
  * 개인화가 켜졌거나 엑셀 출력이 켜진 그리드가 GridPanel 에 내주는 명령. 객체는 그리드가 사는 동안(켜짐 상태가 같은 동안)
@@ -25,8 +26,11 @@ export interface GridPanelGridControls {
   setAutoSave?(next: boolean): void;
   /** 스위치 값이 바뀔 때 알린다(`useSyncExternalStore` 의 subscribe). 돌려주는 함수로 해제한다. */
   subscribeAutoSave?(listener: () => void): () => void;
-  /** 엑셀 파일을 내려받는다 — `excelExport` 를 준 그리드는 아래 줄 [엑셀] 단추와 같은 로직(컬럼 순서·숨긴 열·정렬·필터 반영). */
-  exportExcel?(): void;
+  /**
+   * 엑셀 파일을 내려받는다 — `excelExport` 를 준 그리드는 아래 줄 [엑셀] 단추와 같은 로직(컬럼 순서·숨긴 열·정렬·필터 반영).
+   * AI 도우미는 엑셀 작업 지시서(`order`, utils/excel-work)를 줄 수 있다 — 그때만 피벗·필터·수식을 넣고 결과(요약 또는 틀린 까닭)를 돌려준다.
+   */
+  exportExcel?(order?: unknown): Promise<ExcelWorkResult> | void;
   /** 내려받을 수 있는가 — 행이 0 이면 false. 메뉴를 열 때와 GridPanel 이 그릴 때 읽는다. */
   canExportExcel?(): boolean;
   /**

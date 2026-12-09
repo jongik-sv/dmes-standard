@@ -11,6 +11,8 @@ export type {
   ScreenAction,
   ScreenActionHandle,
   ScreenArrangeResult,
+  ScreenExcelWork,
+  ScreenGridMenuRunResult,
   ScreenButtonDescription,
   ScreenCellChange,
   ScreenCellCheck,

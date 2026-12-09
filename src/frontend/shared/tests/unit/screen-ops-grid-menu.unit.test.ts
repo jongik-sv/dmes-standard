@@ -12,6 +12,19 @@ import { createScreenSession, screenOpsStore } from "../../src/screen-ops";
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 const excel = vi.hoisted(() => vi.fn());
 vi.mock("../../src/utils/libExcel", async (orig) => ({ ...(await orig<object>()), exportToExcel: excel }));
+const work = vi.hoisted(() => vi.fn());
+// 엑셀 작업 지시서 — 파일은 실제로 만들되(검사·집계까지) 브라우저 내려받기만 뺀다.
+vi.mock("../../src/utils/excel-work", async (orig) => {
+  const m = await orig<typeof import("../../src/utils/excel-work")>();
+  return {
+    ...m,
+    exportExcelWork: async (input: Parameters<typeof m.buildExcelWork>[0]) => {
+      work(input);
+      const b = await m.buildExcelWork(input);
+      return b.ok ? b.result : b;
+    },
+  };
+});
 
 const COLS = [
   { key: "ID", header: "번호" },
@@ -39,6 +52,7 @@ const run = async <T,>(p: () => Promise<T>): Promise<T> => {
 
 beforeEach(async () => {
   excel.mockReset();
+  work.mockReset();
   box = document.createElement("div");
   document.body.appendChild(box);
   root = createRoot(box);
@@ -98,5 +112,23 @@ describe("그리드 설정 메뉴", () => {
     expect(excel).toHaveBeenCalledTimes(1);
     expect(excel.mock.calls[0][0]).toHaveLength(2);
     await expect(run(() => s.gridMenu("main", "columnFilter", { column: "QTY", op: "like", value: 1 }))).rejects.toThrow("쓸 수 있는 비교");
+  });
+
+  it("엑셀 작업 지시서를 주면 피벗·합계 행을 넣은 파일을 만들고 요약을 돌려준다", async () => {
+    const s = session();
+    const r = await run(() => s.gridMenu("main", "excel", { totalRow: true, pivots: [{ rows: ["NAME"], values: [{ column: "QTY" }] }] }));
+    expect(excel).not.toHaveBeenCalled();
+    expect(work).toHaveBeenCalledTimes(1);
+    const input = work.mock.calls[0][0] as { columns: { key: string; number?: boolean }[]; rows: unknown[] };
+    expect(input.rows).toHaveLength(3);
+    expect(input.columns.find((c) => c.key === "QTY")?.number).toBe(true);
+    expect(r.work).toMatchObject({ rows: 3, totalRow: true, pivots: [{ sheet: "피벗1", rowItems: 3 }] });
+  });
+
+  it("틀린 지시서는 파일을 만들지 않고 까닭으로 던진다", async () => {
+    const s = session();
+    await expect(run(() => s.gridMenu("main", "excel", { pivot: [] }))).rejects.toThrow("모르는 항목");
+    await expect(run(() => s.gridMenu("main", "excel", { formulas: [{ key: "x", label: "x", expr: "A1*2" }] }))).rejects.toThrow("셀 주소");
+    expect(excel).not.toHaveBeenCalled();
   });
 });

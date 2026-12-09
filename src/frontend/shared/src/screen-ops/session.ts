@@ -4,6 +4,7 @@ import { isCopyButtonLabel } from "./button-kind";
 import { particle } from "./josa";
 import { screenMessages } from "./message-bus";
 import type {
+  ScreenExcelWork,
   ScreenAction,
   ScreenArrangeResult,
   ScreenButtonDescription,
@@ -99,6 +100,8 @@ export interface ScreenGridMenuResult {
   autoSave?: boolean;
   rangeMode?: boolean;
   thisPageOnly?: boolean;
+  /** 엑셀 작업 지시서로 내려받은 파일의 요약. */
+  work?: ScreenExcelWork;
 }
 
 export interface ScreenSession {
@@ -1024,6 +1027,7 @@ export function createScreenSession(registered: () => ScreenEntry | null, given:
         rowCount: g.rowCount(),
         ...(entry().limited ? { limited: true } : {}),
         ...g.menu?.state(),
+        ...(r.ok && r.work ? { work: r.work } : {}),
       };
     },
 
