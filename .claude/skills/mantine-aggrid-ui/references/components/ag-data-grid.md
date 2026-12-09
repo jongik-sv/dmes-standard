@@ -12,7 +12,7 @@
 - 쓴다: 조회 결과 목록, 편집 가능한 목록, 팝업·카드 안의 작은 목록(`height="auto"`).
 - 쓰지 않는다: 라벨-값 짝의 상세 폼 표 → [detail-form](detail-form.md). 비교 매트릭스(피벗) 표 → [matrix-table](matrix-table.md).
 - 행추가 등 업무 버튼 막대가 필요하면 [GridPanel](grid-panel.md) 안에 넣는다. GridPanel 밖이어도 그리드는 늘 머리줄(그리드명·건수·설정 메뉴)을 스스로 그리므로 `title` 로 그리드명을 준다(§머리줄: title·header). 저장형 화면의 행 상태는 [use-grid-data-manager](use-grid-data-manager.md) 가 맡는다.
-- 모든 그리드는 「그리드 설정」(톱니) 메뉴에서 엑셀로 내려받는다(`excelExport={false}`·`settingsMenu={false}` 만 없다). AI 도우미도 그 목록의 `gridMenu(gridId, "excel")` 로 같은 일을 한다. 떠 있는 창(`FloatingPanel`) 안 그리드도 오른다.
+- 모든 그리드는 「그리드 설정」(톱니) 메뉴에서 엑셀로 내려받는다(`excelExport={false}`·`settingsMenu={false}` 만 없다). AI 도우미도 그 목록의 `gridMenu(gridId, "excel")` 로 같은 일을 한다. 세 번째 인자로 엑셀 작업 지시서(`ExcelWorkOrder` — 계산 열·필터·정렬·합계 행·피벗, `utils/excel-work`)를 주면 그것까지 넣은 xlsx 를 만들고 요약(`work`)을 돌려준다. 지시서 없는 내려받기는 예전과 같다(SheetJS). 떠 있는 창(`FloatingPanel`) 안 그리드도 오른다.
 - 카드·위젯 안의 표처럼 상단 버튼 막대가 없는 자리에서 표 아래에 「N행」과 [엑셀] 단추를 붙이려면 `excelExport` 속성을 준다(아래 §아래 줄과 엑셀 내려받기). [엑셀] 은 「그리드 설정」 메뉴(GridPanel 안·밖 모두 그리드 머리줄)로 옮겨 가고 아래 줄에는 「N행」만 남는다. 메뉴의 「엑셀 출력」 은 `excelExport` 를 주지 않아도 기본으로 켜진다(끄려면 `excelExport={false}`, 메뉴를 통째로 끄려면 `settingsMenu={false}`).
 
 ## 표준 사용

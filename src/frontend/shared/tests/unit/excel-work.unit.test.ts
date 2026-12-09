@@ -110,14 +110,15 @@ describe("파일", () => {
     const sheet = files.get("xl/worksheets/sheet1.xml")!;
     expect(sheet).toContain('<autoFilter ref="A1:G21"><filterColumn colId="3"><customFilters><customFilter operator="greaterThanOrEqual" val="100"/>');
     expect((sheet.match(/hidden="1"/g) ?? []).length).toBe(9); // 10~90 숨김
-    expect(ws.G22.f).toBe("SUBTOTAL(109,G2:G21)");
+    expect(ws.G22).toBeUndefined(); // 필터 범위가 늘지 않게 빈 줄
+    expect(ws.G23.f).toBe("SUBTOTAL(109,G2:G21)");
   });
   it("합계 행은 고른 숫자 열만 더한다", async () => {
     const { wb } = await readBack({ totalRow: ["qty"] });
     const ws = wb.Sheets["소모실적"];
-    expect(ws.D22.f).toBe("SUBTOTAL(109,D2:D21)");
-    expect(ws.E22).toBeUndefined();
-    expect(ws.A22.v).toBe("합계");
+    expect(ws.D23.f).toBe("SUBTOTAL(109,D2:D21)");
+    expect(ws.E23).toBeUndefined();
+    expect(ws.A23.v).toBe("합계");
     expect(() => run({ totalRow: ["kind"] })).toThrow(/숫자 열이 아니라/);
   });
 

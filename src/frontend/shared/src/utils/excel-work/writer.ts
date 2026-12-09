@@ -96,7 +96,8 @@ function dataSheetXml(t: Table, selected: boolean): string {
     rows.push(`<row r="${rn}"${t.hidden[ri] ? ' hidden="1"' : ""}>${cells}</row>`);
   });
   if (t.totalRow) {
-    const rn = n + 2;
+    // 데이터 바로 밑에 붙이면 엑셀이 열 때 필터 범위를 합계 행까지 늘린다 — 빈 줄 하나를 둔다.
+    const rn = n + 3;
     const labelAt = t.cols.findIndex((_c, i) => !t.totalCols.has(i));
     const cells = t.cols
       .map((c, ci) => {
@@ -125,7 +126,7 @@ function dataSheetXml(t: Table, selected: boolean): string {
     .join("");
   const autoFilter = `<autoFilter ref="A1:${lastCol}${n + 1}">${filterCols}</autoFilter>`;
   const view = `<sheetViews><sheetView workbookViewId="0"${selected ? ' tabSelected="1"' : ""}><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`;
-  const dim = `<dimension ref="A1:${lastCol}${n + (t.totalRow ? 2 : 1)}"/>`;
+  const dim = `<dimension ref="A1:${lastCol}${n + (t.totalRow ? 3 : 1)}"/>`;
   return `${HEAD}<worksheet xmlns="${NS}" xmlns:r="${NS_R}">${dim}${view}<sheetFormatPr defaultRowHeight="16.5"/>${colsXml(t.cols)}<sheetData>${rows.join("")}</sheetData>${autoFilter}</worksheet>`;
 }
 
