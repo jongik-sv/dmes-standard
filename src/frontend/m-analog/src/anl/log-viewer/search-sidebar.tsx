@@ -8,6 +8,7 @@
  *  - 조회 조건 칸(모듈·시각·검색어·옵션)은 shared SearchArea·SearchField 로 그려 「조회 기본값」 대상이 된다.
  *    사용자별 고정 값·마지막 조회값 저장은 SearchArea 가 맡고, 이 화면은 칸 선언만 한다.
  *    시작·종료 일시는 고정 값이 곧 낡은 시각이 되므로 `defaultable={false}` 로 대상에서 뺀다(기본은 최근 1분).
+ *    기본값 대상이 아니어도 AI 도우미는 키(from·to)로 값을 넣는다(「최근 1시간」 등).
  *  - 검색 버튼은 SearchArea 안의 submit 단추라 Enter 와 같은 경로(조회 신호)를 타고 「마지막 조회값」 이 저장된다.
  *  - 사장된 serviceLogOnly 토글은 이식하지 않음.
  */
@@ -108,6 +109,7 @@ function SearchSidebarComponent({
           />
           <SearchField
             label="시작일시"
+            defaultKey="from"
             defaultable={false}
             placeholder="YYYY-MM-DD HH:mm:ss"
             value={cond.from}
@@ -115,6 +117,7 @@ function SearchSidebarComponent({
           />
           <SearchField
             label="종료일시"
+            defaultKey="to"
             defaultable={false}
             placeholder="YYYY-MM-DD HH:mm:ss"
             value={cond.to}
@@ -127,6 +130,7 @@ function SearchSidebarComponent({
                 key={minute}
                 size="mini"
                 title={`최근 ${minute}분`}
+                aiPress="direct"
                 onClick={() =>
                   onCondChange({
                     from: timeGenerator(minute),

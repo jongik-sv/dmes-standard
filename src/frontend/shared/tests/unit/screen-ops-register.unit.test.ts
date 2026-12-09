@@ -61,6 +61,38 @@ afterEach(async () => {
   container.remove();
 });
 
+describe("조회 기본값 대상이 아닌 칸(defaultable={false})", () => {
+  const searched = vi.fn();
+  function LogScreen() {
+    const [f, setF] = useState({ module: "mcm", from: "2026-12-09 09:51:33", to: "2026-12-09 10:11:33" });
+    return createElement(
+      SearchArea,
+      { onSearch: () => searched(f) } as never,
+      createElement(SearchField, { label: "모듈", defaultKey: "module", type: "select", options: [{ value: "mcm", label: "mcm" }, { value: "mdm", label: "mdm" }], value: f.module, onChange: (v: string) => setF((p) => ({ ...p, module: v })) }),
+      createElement(SearchField, { label: "시작일시", defaultKey: "from", defaultable: false, value: f.from, onChange: (v: string) => setF((p) => ({ ...p, from: v })) }),
+      createElement(SearchField, { label: "종료일시", defaultable: false, value: f.to, onChange: (v: string) => setF((p) => ({ ...p, to: v })) }),
+    );
+  }
+
+  it("도우미에게 보이고 값을 넣어 조회한다 — 키가 없으면 라벨이 키다(로그 뷰어 시작·종료 일시, 2026-12-09)", async () => {
+    searched.mockReset();
+    await render(createElement(LogScreen));
+    const d = session().describe();
+    expect(d?.conditions.map((c) => [c.key, c.settable, c.value])).toEqual([
+      ["module", true, "mcm"],
+      ["from", true, "2026-12-09 09:51:33"],
+      ["종료일시", true, "2026-12-09 10:11:33"],
+    ]);
+    await during(() => session().setCond({ from: "2026-12-09 09:00:00", 종료일시: "2026-12-09 10:00:00" }));
+    await settle();
+    await during(async () => {
+      await session().search();
+    });
+    await settle();
+    expect(searched).toHaveBeenLastCalledWith({ module: "mcm", from: "2026-12-09 09:00:00", to: "2026-12-09 10:00:00" });
+  });
+});
+
 describe("SearchArea 등록", () => {
   const searched = vi.fn();
   let renders = 0;
@@ -113,6 +145,8 @@ describe("SearchArea 등록", () => {
       ["closed", "select", true, "N"],
       ["none", "select", false, ""],
       ["lockedSel", "select", false, ""],
+      // 키 없는 칸도 사람에게 보이는 칸이라 도우미에게 올린다 — 라벨이 키다(조회 기본값 대상은 아니다).
+      ["키 없음", "text", true, ""],
     ]);
     expect(d?.conditions[2].options).toEqual([{ value: "", label: "전체" }, { value: "S", label: "도료" }]);
   });
