@@ -57,6 +57,9 @@
   - 2단계(운영 전): 「현재 키 + 이전 키」 두 개를 받는다(`JWT_SECRET`·`JWT_SECRET_PREV`, 토큰 머리에 kid). 새 토큰은 현재 키로 서명하고 검증은 두 키 모두 허용, 7일(refresh 만료) 뒤 이전 키를 뺀다. 고칠 곳: `cactus-core` `JwtTokenProvider`, `mcm/api` `RevokedTokenFilter`, `mcm/lib` `McmAuthController`.
   - 보류: DB 키 저장소 방식(옛 `TB_SEC_KEY_STORE`, V43 에서 미사용으로 폐기). 자동 회전·공개키 배포(RS256)가 필요해질 때 다시 본다. 이때 개인키 보관 위치(DB·비밀 저장소·KMS)도 정한다.
   - 참고: `docs/common/diagrams/jwt-token-flow.drawio` 위험 메모 ③, `README.md` 시작 체크리스트 4번.
+- **로그아웃해도 복사된 세션 쿠키는 만료까지 산다 — MES 운영 전 검토** (2026-12-10 정리)
+  - 현재: 로그아웃은 브라우저 쿠키를 지우고 BE `/api/auth/logout` 을 부른다(LOGOUT 이력·권한 캐시 비우기·BE 토큰 회수, 2026-12-10 연결). 그러나 BFF→BE 는 `X-Client-Key`+`X-Authenticated-*` 헤더로 가고 사용자 BE 토큰을 넘기지 않으므로 `RevokedTokenFilter` 는 평소 요청을 보지 않는다. 누가 NextAuth 세션 쿠키를 복사해 두면 로그아웃 뒤에도 세션 만료(기본 30일, 사용하면 연장)까지 쓸 수 있다.
+  - 할 일: BFF(`proxy.ts`·oasis-proxy) 쪽에서 세션을 끊는 확인을 둔다. 예: 세션 JWT 에 세션 ID 를 넣고 로그아웃 때 BE 에 적은 뒤, BFF 가 요청마다(캐시 두고) 회수 여부를 본다. 세션 최대 시간(`maxAge`)을 업무 시간에 맞게 줄이는 것도 함께 정한다.
 
 
 

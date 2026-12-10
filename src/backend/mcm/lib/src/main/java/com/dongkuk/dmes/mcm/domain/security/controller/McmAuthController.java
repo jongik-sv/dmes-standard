@@ -20,6 +20,7 @@ import com.dongkuk.dmes.mcm.security.account.McmAccount;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
 import com.dongkuk.dmes.mcm.security.password.PasswordPolicyEvaluator;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -209,37 +210,63 @@ public class McmAuthController {
         return ResponseEntity.ok(ApiResponse.ok(out));
     }
 
+    /**
+     * 로그아웃. BFF(NextAuth signOut 이벤트)가 사용자 BE 토큰을 Authorization 에 실어 부른다(2026-12-10 연결).
+     *
+     * <p>사용자 ID 는 서명을 확인한 토큰의 sub 를 먼저 쓴다. 이 경로는 인증 필터를 건너뛰므로 본문 userId 만
+     * 믿으면 남의 LOGOUT 이력을 만들거나 권한 캐시를 비울 수 있다. 세션(30일)이 BE 토큰(8시간)보다 길어
+     * 로그아웃 때 토큰이 만료돼 있는 일이 흔하다 — 만료 토큰도 서명은 확인됐으므로 sub 를 쓰고, 회수는 하지 않는다
+     * (만료 토큰은 이미 거절된다). 토큰이 없거나 서명이 틀리면 아무것도 남기지 않는다 — 본문 userId 는 쓰지 않는다
+     * (BFF 는 항상 토큰을 싣는다. 본문 userId 만으로 LOGOUT 이력이 남던 구멍을 실측으로 확인해 막았다).
+     */
     @PostMapping("/logout")
-    public ApiResponse<?> logout(@RequestBody Map<String, Object> request, HttpServletRequest httpRequest) {
-        String userId = (String) request.get("userId");
+    public ApiResponse<?> logout(@RequestBody(required = false) Map<String, Object> request,
+                                 HttpServletRequest httpRequest) {
+        LogoutToken logoutToken = readLogoutToken(httpRequest);
+        String userId = logoutToken != null ? logoutToken.claims().getSubject() : null;
         if (userId != null) {
             authService.logout(userId);
             recordLoginEvent(userId, "LOGOUT", httpRequest);
             try { userPermCache.invalidate(userId); } catch (Exception ignore) {}
         }
 
-        // 갭 #12 — Authorization 헤더의 access 토큰 jti 를 RevokedToken 에 적재
-        revokeAccessToken(userId, httpRequest);
+        // 갭 #12 — 아직 유효한 access 토큰의 jti 를 RevokedToken 에 적재
+        if (logoutToken != null && !logoutToken.expired()) {
+            revokeAccessToken(userId, logoutToken.claims());
+        }
 
         return ApiResponse.ok(Map.of("ok", true));
     }
 
-    /**
-     * Authorization 헤더에서 Bearer 토큰을 추출해 jti / exp 를 파싱한 뒤
-     * RevokedToken 에 적재. 이후 같은 jti 의 요청은 RevokedTokenFilter 가 401 처리.
-     * 실패 시 swallow (로그아웃 자체를 막지 않음).
-     */
-    private void revokeAccessToken(String userId, HttpServletRequest httpRequest) {
-        try {
-            String header = httpRequest.getHeader("Authorization");
-            if (header == null || !header.startsWith("Bearer ")) return;
-            String token = header.substring(7);
+    /** 로그아웃 요청의 Bearer 토큰. 서명이 확인된 것만 담는다. expired = 만료됐지만 서명은 맞음. */
+    record LogoutToken(Claims claims, boolean expired) {}
 
+    /** Authorization 헤더의 Bearer 토큰을 서명 확인해 읽는다. 없거나 서명이 틀리면 null. */
+    LogoutToken readLogoutToken(HttpServletRequest httpRequest) {
+        String header = httpRequest != null ? httpRequest.getHeader("Authorization") : null;
+        if (header == null || !header.startsWith("Bearer ")) return null;
+        String token = header.substring(7);
+        try {
             Claims claims = Jwts.parser()
                     .verifyWith(jwtSigningKey)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
+            return new LogoutToken(claims, false);
+        } catch (ExpiredJwtException e) {
+            // jjwt 는 서명을 확인한 뒤 만료를 검사하므로 여기 claims 는 믿을 수 있다.
+            return new LogoutToken(e.getClaims(), true);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 토큰 jti / exp 를 RevokedToken 에 적재. 이후 같은 jti 의 요청은 RevokedTokenFilter 가 401 처리.
+     * 실패 시 swallow (로그아웃 자체를 막지 않음).
+     */
+    private void revokeAccessToken(String userId, Claims claims) {
+        try {
             String jti = claims.getId();
             Instant exp = claims.getExpiration() != null ? claims.getExpiration().toInstant() : null;
             if (jti == null || jti.isBlank()) return;

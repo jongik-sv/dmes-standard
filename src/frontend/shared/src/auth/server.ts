@@ -75,6 +75,8 @@ const DEFAULT_CALLBACK_URL = "/portal";
 const DEFAULT_OIDC_SCOPE = "openid profile";
 const DEFAULT_OIDC_AUDIENCE = "oasis-ui-portal";
 const DEFAULT_OIDC_TTL_SECONDS = 60 * 60;
+/** 로그아웃 때 BE `/api/auth/logout` 응답을 기다리는 최대 시간(ms). 넘기면 기다리지 않고 로그아웃을 마친다. */
+const BACKEND_LOGOUT_TIMEOUT_MS = 3000;
 
 function isRecoverableSessionError(error: unknown): boolean {
   if (!(error instanceof Error)) {
@@ -712,7 +714,41 @@ export function createPortalAuthKit(options: CreatePortalAuthKitOptions): Portal
         return session;
       },
     },
+    events: {
+      // 2026-12-10 — 화면 로그아웃(signOut)이 BE 로그아웃을 부르지 않아 LOGOUT 이력·권한 캐시 비우기·
+      // 토큰 회수(TB_MCM_SEC_REVOKED_TOKEN)가 한 번도 안 됐다. signOut 라우트가 이 이벤트를 기다린 뒤
+      // 이동하므로 시간 제한을 두고, 실패해도 로그아웃을 막지 않는다.
+      async signOut({ token }) {
+        await notifyBackendLogout(token);
+      },
+    },
   };
+
+  async function notifyBackendLogout(token: unknown): Promise<void> {
+    if (!resolvedBackendApiUrl || !isObjectRecord(token)) return;
+    const userId = getObjectStringField(token, "sub");
+    const backendAccessToken = getObjectStringField(token, "backendAccessToken");
+    if (!userId && !backendAccessToken) return;
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (resolvedBackendClientKey) headers["X-Client-Key"] = resolvedBackendClientKey;
+      if (backendAccessToken) headers.Authorization = `Bearer ${backendAccessToken}`;
+      const response = await fetch(`${resolvedBackendApiUrl}/api/auth/logout`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(userId ? { userId } : {}),
+        signal: AbortSignal.timeout(BACKEND_LOGOUT_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        logAuthFailure("backend_logout_failed", { userId, status: response.status });
+      }
+    } catch (error) {
+      logAuthFailure("backend_logout_error", {
+        userId,
+        error: error instanceof Error ? error.message : "unknown",
+      });
+    }
+  }
 
   async function getAuthSession() {
     try {
