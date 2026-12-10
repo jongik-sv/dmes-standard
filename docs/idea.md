@@ -51,6 +51,12 @@
 ### 버그·기술 부채
 
 - 로그인 잠금과 계정 삭제가 둘 다 `USE_TP='N'` 이라 구분되지 않는다. 잠긴 계정 로그인 응답도 ACCOUNT_LOCKED 가 아니라 ACCOUNT_DISABLED 로 나가고, 잠금을 푸는 길은 비밀번호까지 초기화하는 '계정 재생성'뿐이다(관리자 비밀번호 초기화는 잠금·실패 횟수를 풀지 않고, `unlockUser` 는 부르는 곳이 없다). 잠금 전용 표시 칸과 비밀번호를 건드리지 않는 잠금 해제 경로(화면·API)를 설계하자(2026-10-03 로그인 잠금 롤백 수정 중 발견).
+- **로그인 토큰(JWT) 서명 키 교체 — MES 운영 전 필수** (2026-12-10 정리)
+  - 현재: 서명 키가 `cactus.jwt.secret` 하나뿐이다. 바꾸면 전원이 다시 로그인해야 하고, 키가 새도 끊김 없이 바꿀 방법이 없다.
+  - 1단계(먼저): `application.yml`·`application-dev.yml` 에 적힌 기본 키를 빼서 키를 안 넣으면 서버가 안 뜨게 한다. u12 에는 리포와 다른 키를 넣는다(u12 재시작 때 전원 재로그인).
+  - 2단계(운영 전): 「현재 키 + 이전 키」 두 개를 받는다(`JWT_SECRET`·`JWT_SECRET_PREV`, 토큰 머리에 kid). 새 토큰은 현재 키로 서명하고 검증은 두 키 모두 허용, 7일(refresh 만료) 뒤 이전 키를 뺀다. 고칠 곳: `cactus-core` `JwtTokenProvider`, `mcm/api` `RevokedTokenFilter`, `mcm/lib` `McmAuthController`.
+  - 보류: DB 키 저장소 방식(옛 `TB_SEC_KEY_STORE`, V43 에서 미사용으로 폐기). 자동 회전·공개키 배포(RS256)가 필요해질 때 다시 본다. 이때 개인키 보관 위치(DB·비밀 저장소·KMS)도 정한다.
+  - 참고: `docs/common/diagrams/jwt-token-flow.drawio` 위험 메모 ③, `README.md` 시작 체크리스트 4번.
 
 
 
