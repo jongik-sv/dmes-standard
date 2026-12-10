@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * {@code TB_SEC_SCREEN_USAGE_DAY} 저장소. GROUP BY·SUM·COUNT(DISTINCT)·MAX 와 범위 파라미터만 쓰는 이식 가능한 JPQL
+ * {@code TB_MCM_SEC_SCREEN_USAGE_DAY} 저장소. GROUP BY·SUM·COUNT(DISTINCT)·MAX 와 범위 파라미터만 쓰는 이식 가능한 JPQL
  * (USAGE_DT 는 yyyyMMdd 문자열이라 문자열 비교가 곧 날짜 비교다).
  */
 public interface ScreenUsageDayRepository extends JpaRepository<ScreenUsageDay, ScreenUsageDayId> {

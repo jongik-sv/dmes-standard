@@ -246,7 +246,7 @@ public class CommUserMngQueryService {
         };
     }
 
-    /** 마지막 로그인 일시(로그인 이력 TB_SEC_LOGIN_LOG 의 LOGIN_SUCCESS) — D13 「오래 안 쓴 외부 계정」 찾기. */
+    /** 마지막 로그인 일시(로그인 이력 TB_MCM_SEC_LOGIN_LOG 의 LOGIN_SUCCESS) — D13 「오래 안 쓴 외부 계정」 찾기. */
     @SuppressWarnings("unchecked")
     private Map<String, LocalDateTime> lastLoginOf(List<SecUser> rows) {
         Map<String, LocalDateTime> out = new HashMap<>();

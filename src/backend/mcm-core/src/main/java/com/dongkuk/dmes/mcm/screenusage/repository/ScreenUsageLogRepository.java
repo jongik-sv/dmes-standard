@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
-/** {@code TB_SEC_SCREEN_USAGE_LOG} 저장소. 방언 함수 없이 범위 파라미터만 쓰는 JPQL. */
+/** {@code TB_MCM_SEC_SCREEN_USAGE_LOG} 저장소. 방언 함수 없이 범위 파라미터만 쓰는 JPQL. */
 public interface ScreenUsageLogRepository extends JpaRepository<ScreenUsageLog, String> {
 
     /** 재전송 중복 사전 조회 — 고유 제약 위반을 catch 하면 트랜잭션이 rollback-only 가 되므로 저장 전에 거른다. */

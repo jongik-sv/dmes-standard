@@ -19,7 +19,7 @@ import java.io.IOException;
 
 /**
  * JWT 회수 토큰 필터 (갭 #12). cactus {@code JwtAuthenticationFilter} 가 통과시킨 토큰의 jti 가
- * {@code TB_SEC_REVOKED_TOKEN} 에 있으면 SecurityContext 를 비우고 401 처리.
+ * {@code TB_MCM_SEC_REVOKED_TOKEN} 에 있으면 SecurityContext 를 비우고 401 처리.
  *
  * <p>cactus-core 수정 없이 사이트 슬라이스에 추가. SecurityFilterChain 에서
  * {@code addFilterAfter(revokedTokenFilter, JwtAuthenticationFilter.class)} 로 등록.

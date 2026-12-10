@@ -28,7 +28,7 @@ pnpm test:e2e:mdm-user --project=dmc    # 한 그룹만(setup 이 먼저 돈다)
   EAI `GLUE`, 이미 전문에 쌓인 헤더를 단언에 쓴다. dme TC-DME-RO-01 은 세트에 샘플의 확정 룰 `WID_CHK` 를 담는다(세트에는
   확정된 룰만 담을 수 있다 — D-144). 샘플 SQL·적재 스냅샷을 바꾸면 이 단언이 깨질 수 있다.
 - 새 mcm 을 띄운 뒤 첫 만료 토큰 정리(`RevokedTokenPurger`, 기동 60초 뒤)가 지나간 다음에 시작하기를 권한다(필수 아님). 정리와 로그인·다른 mcm 쓰기가 겹치면
-  행 잠금 대기로 느려질 수 있다(옛 SQLite 의 SQLITE_BUSY 500 은 Oracle 에 없다). be-mcm 로그에 `scheduling-1` 의 `TB_SEC_REVOKED_TOKEN` 삭제가 찍히면 지나간 것이다.
+  행 잠금 대기로 느려질 수 있다(옛 SQLite 의 SQLITE_BUSY 500 은 Oracle 에 없다). be-mcm 로그에 `scheduling-1` 의 `TB_MCM_SEC_REVOKED_TOKEN` 삭제가 찍히면 지나간 것이다.
 - 로그인 상태(`.out/auth/*.json`)가 이미 있으면 `--project=dme --no-deps` 처럼 setup 을 건너뛸 수 있다. dme 는 장별로 `-g "A 룰 등록"`·`"B 새 버전"`·`"C 룰 세트"`·`"D 화면 연결"` 로 나눠 돌릴 수 있다.
 - 결과물: `e2e/mdm-user/.out/` (git 제외) — `screens/`(사람이 보는 스크린샷), `results/`(실패 스크린샷·trace), `report/`(HTML 보고서).
 - 공유 PDB 한 벌에 로그인·쓰기가 겹치지 않고 setup 이 만든 사용자·로그인 상태를 쓰도록 한 줄(workers 1)로 돈다. 다른 세션이 m-mdm 코드를 고치는 중이면 개발 서버 Fast Refresh 로 화면이 다시 적재되어 실패할 수 있다.

@@ -13,13 +13,13 @@ import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 /**
- * 화면 사용 일별 집계 — {@code TB_SEC_SCREEN_USAGE_DAY} (영구 보관, 설계 4.2).
+ * 화면 사용 일별 집계 — {@code TB_MCM_SEC_SCREEN_USAGE_DAY} (영구 보관, 설계 4.2).
  *
  * <p>키 (USAGE_DT yyyyMMdd Asia/Seoul, PAGE_ID, USER_ID, DEPT_CD — 없으면 '-'). 사용자 단위로 남겨
  * 화면별·부서별·사용자별·이용자 수 통계를 이 테이블 하나로 계산한다. schema 접두 없음.
  */
 @Entity
-@Table(name = "TB_SEC_SCREEN_USAGE_DAY")
+@Table(name = "TB_MCM_SEC_SCREEN_USAGE_DAY")
 @IdClass(ScreenUsageDayId.class)
 public class ScreenUsageDay implements Persistable<ScreenUsageDayId> {
 

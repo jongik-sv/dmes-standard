@@ -14,22 +14,22 @@ import org.springframework.data.domain.Persistable;
 import java.time.LocalDateTime;
 
 /**
- * 화면 사용 구간 원본 — {@code TB_SEC_SCREEN_USAGE_LOG} (1년 보관, 설계 4.1).
+ * 화면 사용 구간 원본 — {@code TB_MCM_SEC_SCREEN_USAGE_LOG} (1년 보관, 설계 4.1).
  *
- * <p>로그인 기록({@code TB_SEC_LOGIN_LOG})처럼 schema 접두를 두지 않는다. 표 정본은 Oracle Flyway 기준선
- * {@code db/migration/oracle/mcmapuser/V1__baseline.sql} 이며 제약·인덱스 이름이 이 매핑과 같다.
+ * <p>표 정본은 Oracle Flyway {@code db/migration/oracle/mcmapuser/V1__baseline.sql} 이고,
+ * V47 에서 TB_MCM_SEC_ 이름으로 바꿨다. 제약·인덱스 이름이 이 매핑과 같다.
  * 시각은 Asia/Seoul 벽시계(LocalDateTime) — USAGE_DT 일자 귀속 비교를 단순하게 한다.
  *
  * <p>{@link Persistable} — 키(UUID)를 직접 넣으므로 Spring Data 가 merge(선 SELECT)로 가지 않고 바로 INSERT 하게 한다.
  */
 @Entity
-@Table(name = "TB_SEC_SCREEN_USAGE_LOG",
-        uniqueConstraints = @UniqueConstraint(name = "UK_SEC_SCREEN_USAGE_LOG_SEG",
+@Table(name = "TB_MCM_SEC_SCREEN_USAGE_LOG",
+        uniqueConstraints = @UniqueConstraint(name = "UK_MCM_SEC_SCREEN_USAGE_LOG_SEG",
                 columnNames = {"USER_ID", "CLIENT_SEG_ID"}),
         indexes = {
-                @Index(name = "IX_SEC_SCREEN_USAGE_LOG_STARTED", columnList = "STARTED_AT"),
-                @Index(name = "IX_SEC_SCREEN_USAGE_LOG_USER", columnList = "USER_ID, STARTED_AT"),
-                @Index(name = "IX_SEC_SCREEN_USAGE_LOG_PAGE", columnList = "PAGE_ID, STARTED_AT")
+                @Index(name = "IX_MCM_SEC_SCREEN_USAGE_LOG_STARTED", columnList = "STARTED_AT"),
+                @Index(name = "IX_MCM_SEC_SCREEN_USAGE_LOG_USER", columnList = "USER_ID, STARTED_AT"),
+                @Index(name = "IX_MCM_SEC_SCREEN_USAGE_LOG_PAGE", columnList = "PAGE_ID, STARTED_AT")
         })
 public class ScreenUsageLog implements Persistable<String> {
 

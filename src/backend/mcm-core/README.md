@@ -84,8 +84,8 @@ Oracle 단일화(oracle-1007, 2026-10-07)부터 mcm 스키마의 정본은 `src/
 옛 `db/migration/sqlite/`(V1~V18, 실행되지 않던 이력)·`db/migration/mcm-core/`(샘플 플레이스홀더)·`db/seed/oasis/`
 (옛 `TB_SEC_OBJ` 대상 시드), SQLite 치환기 `McmSqliteMybatisInterceptor`(`archive/main/audit/`), SQLite 날짜 변환기 `SqliteTemporalConverterContributor`·`LocalDate(Time)AttributeConverter`(`archive/main/persistence/`, ③e)는 `archive/` 로 옮겼다. 빌드·시험 대상이 아니다.
 
-화면 사용 통계 테이블(`TB_SEC_SCREEN_USAGE_LOG`·`TB_SEC_SCREEN_USAGE_DAY`)은 감사 계열처럼 schema 접두가 없다.
-Oracle DDL 은 `oracle/mcmapuser/V1__baseline.sql` 에 있다. dmes-ksm 이관 시절의 MSSQL 판 `ScreenUsageMssqlDdl` 은
+화면 사용 통계 테이블(`TB_MCM_SEC_SCREEN_USAGE_LOG`·`TB_MCM_SEC_SCREEN_USAGE_DAY`)과 로그인·토큰 표(`TB_MCM_SEC_LOGIN_LOG`·`TB_MCM_SEC_REVOKED_TOKEN`)는
+옛 `TB_SEC_` 이름을 V47 에서 `TB_MCM_SEC_` 로 바꿨다. Oracle DDL 은 `oracle/mcmapuser/V1__baseline.sql`(옛 이름)과 V47(이름 변경)에 있다. dmes-ksm 이관 시절의 MSSQL 판 `ScreenUsageMssqlDdl` 은
 `archive/main/screenusage/` 로 옮겼다(oracle-1007 ③b).
 
 ## 새 도메인을 추가할 때

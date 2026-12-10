@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e2d379026a0c5be48abe2b9246771b7dbd53aa9de294cfe646f6c8821aa6363e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=cff4e7d8fd13273968d04103a63dcdf03b2144bb49f42bbbf6281075e4955451 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -67,7 +67,7 @@
 - [공지사항 관리 — 소스·서비스·권한](screen/mcm/noticeMgmt/it.gen.md)
 - [화면 사용 통계 집계 방식·조회 동작](screen/mcm/screenUsageStat/it.md)
   사용 기록 수집, 일별 집계, 탭별 조회 규칙과 소스 위치를 설명합니다
-  찾는 말: 화면 사용 기록, TB_SEC_SCREEN_USAGE_LOG, TB_SEC_SCREEN_USAGE_DAY, 일별 집계, screenUsageRollup, screenUsage/record, 미사용 화면 판정, 이용 이력 31일, 10000건, 열람 계산
+  찾는 말: 화면 사용 기록, TB_MCM_SEC_SCREEN_USAGE_LOG, TB_MCM_SEC_SCREEN_USAGE_DAY, 일별 집계, screenUsageRollup, screenUsage/record, 미사용 화면 판정, 이용 이력 31일, 10000건, 열람 계산
 - [화면 사용 통계 — 소스·서비스·권한](screen/mcm/screenUsageStat/it.gen.md)
 - [조회 기본값 샘플 구성·저장 경로](screen/mcm/searchDefaultsSample/it.md)
   조회 기본값 샘플 화면의 구성, 저장 서비스와 테이블, 장애 대응을 설명합니다

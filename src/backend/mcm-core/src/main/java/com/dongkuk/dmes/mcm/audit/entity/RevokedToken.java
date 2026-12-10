@@ -11,7 +11,7 @@ import java.time.Instant;
  * mcm-core 가 저장소만 제공, 실제 hook 은 사이트의 cactus 인프라가 호출.
  */
 @Entity
-@Table(name = "TB_SEC_REVOKED_TOKEN")
+@Table(name = "TB_MCM_SEC_REVOKED_TOKEN")
 public class RevokedToken {
 
     @Id @Column(name = "JTI", length = 100)

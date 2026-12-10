@@ -25,18 +25,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 화면 사용 표 {@code TB_SEC_SCREEN_USAGE_LOG}·{@code TB_SEC_SCREEN_USAGE_DAY} 의 Oracle 기준선(V1) 확인.
+ * 화면 사용 표 {@code TB_MCM_SEC_SCREEN_USAGE_LOG}·{@code TB_MCM_SEC_SCREEN_USAGE_DAY} 의 Oracle 기준선(V1 + V47 이름 변경) 확인.
  * 예전 MSSQL DDL 을 H2 MSSQLServer 모드로 돌리던 {@code ScreenUsageMssqlDdlTest}(archive/test/screenusage)를 대체한다.
  *
  * <p>확인: 유일 제약 이름·칸, 색인 이름·칸·순서(USER_CONSTRAINTS·USER_CONS_COLUMNS·USER_INDEXES·USER_IND_COLUMNS),
  * 같은 (USER_ID, CLIENT_SEG_ID) 두 번째 INSERT 거절(ORA-00001), 엔티티 저장·조회 왕복.
- * 이름·칸은 {@code db/migration/oracle/mcmapuser/V1__baseline.sql} 과 엔티티 {@code @Table} 선언에 맞춘다.
+ * 이름·칸은 {@code V1__baseline.sql}(칸)·{@code V47__rename_sec_tables_to_mcm.sql}(이름) 과 엔티티 {@code @Table} 선언에 맞춘다.
  * 앱 사용자(MCMAPUSER) 접속에서 보므로 {@code USER_*} 사전이 MCMAPUSER 소유 표를 보여 준다.
  */
 class ScreenUsageBaselineOraTest {
 
-    private static final String LOG = "TB_SEC_SCREEN_USAGE_LOG";
-    private static final String DAY = "TB_SEC_SCREEN_USAGE_DAY";
+    private static final String LOG = "TB_MCM_SEC_SCREEN_USAGE_LOG";
+    private static final String DAY = "TB_MCM_SEC_SCREEN_USAGE_DAY";
 
     private static HikariDataSource ds;
     private static JdbcTemplate jdbc;
@@ -71,14 +71,14 @@ class ScreenUsageBaselineOraTest {
                 String.class, indexName);
     }
 
-    /** 기준선: UK_SEC_SCREEN_USAGE_LOG_SEG 가 (USER_ID, CLIENT_SEG_ID) 순서의 유일 제약이다. */
+    /** 기준선: UK_MCM_SEC_SCREEN_USAGE_LOG_SEG 가 (USER_ID, CLIENT_SEG_ID) 순서의 유일 제약이다. */
     @Test
-    @DisplayName("LOG 표: UK_SEC_SCREEN_USAGE_LOG_SEG 가 (USER_ID, CLIENT_SEG_ID) 유일 제약이고, 받쳐 주는 색인도 유일하다")
+    @DisplayName("LOG 표: UK_MCM_SEC_SCREEN_USAGE_LOG_SEG 가 (USER_ID, CLIENT_SEG_ID) 유일 제약이고, 받쳐 주는 색인도 유일하다")
     void uniqueConstraint() {
-        assertThat(constraintColumns("U", "UK_SEC_SCREEN_USAGE_LOG_SEG")).containsExactly("USER_ID", "CLIENT_SEG_ID");
-        assertThat(jdbc.queryForObject("SELECT TABLE_NAME FROM USER_CONSTRAINTS WHERE CONSTRAINT_NAME = 'UK_SEC_SCREEN_USAGE_LOG_SEG'", String.class))
+        assertThat(constraintColumns("U", "UK_MCM_SEC_SCREEN_USAGE_LOG_SEG")).containsExactly("USER_ID", "CLIENT_SEG_ID");
+        assertThat(jdbc.queryForObject("SELECT TABLE_NAME FROM USER_CONSTRAINTS WHERE CONSTRAINT_NAME = 'UK_MCM_SEC_SCREEN_USAGE_LOG_SEG'", String.class))
                 .isEqualTo(LOG);
-        assertThat(jdbc.queryForObject("SELECT UNIQUENESS FROM USER_INDEXES WHERE INDEX_NAME = 'UK_SEC_SCREEN_USAGE_LOG_SEG'", String.class))
+        assertThat(jdbc.queryForObject("SELECT UNIQUENESS FROM USER_INDEXES WHERE INDEX_NAME = 'UK_MCM_SEC_SCREEN_USAGE_LOG_SEG'", String.class))
                 .isEqualTo("UNIQUE");
     }
 
@@ -86,18 +86,18 @@ class ScreenUsageBaselineOraTest {
     @Test
     @DisplayName("기본 키: LOG 는 (USAGE_ID), DAY 는 (USAGE_DT, DEPT_CD, USER_ID, PAGE_ID)")
     void primaryKeys() {
-        assertThat(constraintColumns("P", "PK_TB_SEC_SCREEN_USAGE_LOG")).containsExactly("USAGE_ID");
-        assertThat(constraintColumns("P", "PK_TB_SEC_SCREEN_USAGE_DAY")).containsExactly("USAGE_DT", "DEPT_CD", "USER_ID", "PAGE_ID");
+        assertThat(constraintColumns("P", "PK_TB_MCM_SEC_SCREEN_USAGE_LOG")).containsExactly("USAGE_ID");
+        assertThat(constraintColumns("P", "PK_TB_MCM_SEC_SCREEN_USAGE_DAY")).containsExactly("USAGE_DT", "DEPT_CD", "USER_ID", "PAGE_ID");
     }
 
     /** 기준선: LOG 의 보조 색인 3개 이름·칸·순서(엔티티 {@code @Index} 와 같다)와 비유일. */
     @Test
     @DisplayName("LOG 표 색인 3개: IX_…_STARTED(STARTED_AT)·IX_…_USER(USER_ID, STARTED_AT)·IX_…_PAGE(PAGE_ID, STARTED_AT), 모두 비유일")
     void secondaryIndexes() {
-        assertThat(indexColumns("IX_SEC_SCREEN_USAGE_LOG_STARTED")).containsExactly("STARTED_AT");
-        assertThat(indexColumns("IX_SEC_SCREEN_USAGE_LOG_USER")).containsExactly("USER_ID", "STARTED_AT");
-        assertThat(indexColumns("IX_SEC_SCREEN_USAGE_LOG_PAGE")).containsExactly("PAGE_ID", "STARTED_AT");
-        for (String name : List.of("IX_SEC_SCREEN_USAGE_LOG_STARTED", "IX_SEC_SCREEN_USAGE_LOG_USER", "IX_SEC_SCREEN_USAGE_LOG_PAGE")) {
+        assertThat(indexColumns("IX_MCM_SEC_SCREEN_USAGE_LOG_STARTED")).containsExactly("STARTED_AT");
+        assertThat(indexColumns("IX_MCM_SEC_SCREEN_USAGE_LOG_USER")).containsExactly("USER_ID", "STARTED_AT");
+        assertThat(indexColumns("IX_MCM_SEC_SCREEN_USAGE_LOG_PAGE")).containsExactly("PAGE_ID", "STARTED_AT");
+        for (String name : List.of("IX_MCM_SEC_SCREEN_USAGE_LOG_STARTED", "IX_MCM_SEC_SCREEN_USAGE_LOG_USER", "IX_MCM_SEC_SCREEN_USAGE_LOG_PAGE")) {
             assertThat(jdbc.queryForObject("SELECT TABLE_NAME || ':' || UNIQUENESS FROM USER_INDEXES WHERE INDEX_NAME = ?", String.class, name))
                     .as(name).isEqualTo(LOG + ":NONUNIQUE");
         }
@@ -122,7 +122,7 @@ class ScreenUsageBaselineOraTest {
                     }
                     assertThat((Object) sql).as("원인 사슬의 SQLException").isNotNull();
                     assertThat(sql.getErrorCode()).as("ORA-00001 unique constraint violated").isEqualTo(1);
-                    assertThat(sql.getMessage()).contains("UK_SEC_SCREEN_USAGE_LOG_SEG");
+                    assertThat(sql.getMessage()).contains("UK_MCM_SEC_SCREEN_USAGE_LOG_SEG");
                 });
 
         jdbc.update(INSERT_LOG, "u-3", "otherUser", "dup-seg");

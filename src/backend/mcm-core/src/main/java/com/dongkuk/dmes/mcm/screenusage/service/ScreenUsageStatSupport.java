@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 /**
  * 화면 사용 통계 탭 쿼리들이 함께 쓰는 헬퍼 (설계 4.5, 계약 C4).
  *
- * <p>출처 분할: 집계 테이블 최대 일자(MAX USAGE_DT)까지는 {@code TB_SEC_SCREEN_USAGE_DAY} 를 JPQL GROUP BY 로,
+ * <p>출처 분할: 집계 테이블 최대 일자(MAX USAGE_DT)까지는 {@code TB_MCM_SEC_SCREEN_USAGE_DAY} 를 JPQL GROUP BY 로,
  * 그 다음 날부터 조회 종료일까지(오늘 포함)는 원본을 같은 키로 Java 합산해 더한다. 두 구간은 겹치지 않아 이중 집계가 없고,
  * 02:00 집계 전(00:00~02:00)에도 어제분이 빠지지 않는다.
  *

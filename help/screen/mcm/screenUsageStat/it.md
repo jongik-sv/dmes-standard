@@ -1,7 +1,7 @@
 ---
 이름: 화면 사용 통계 집계 방식·조회 동작
 설명: 사용 기록 수집, 일별 집계, 탭별 조회 규칙과 소스 위치를 설명합니다
-찾는 말: [화면 사용 기록, TB_SEC_SCREEN_USAGE_LOG, TB_SEC_SCREEN_USAGE_DAY, 일별 집계, screenUsageRollup, screenUsage/record, 미사용 화면 판정, 이용 이력 31일, 10000건, 열람 계산]
+찾는 말: [화면 사용 기록, TB_MCM_SEC_SCREEN_USAGE_LOG, TB_MCM_SEC_SCREEN_USAGE_DAY, 일별 집계, screenUsageRollup, screenUsage/record, 미사용 화면 판정, 이용 이력 31일, 10000건, 열람 계산]
 ---
 
 # 화면 사용 통계 IT 담당자 안내
@@ -21,7 +21,7 @@
 | 동작 | `overview` · `byScreen` · `byDept` · `byUser` · `unused` · `history`(탭마다 하나). 화면 버튼 키 `search`([조회]) · `export`([엑셀], 서버 호출 없음) |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/screenUsageStat.bpmn` |
 | 서비스 빈 | `screenUsageStatService` → `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/screenusage/service/ScreenUsageStatService.java`(퍼사드, 탭별 `ScreenUsage*Query` 에 위임) |
-| 조회 테이블 | `TB_SEC_SCREEN_USAGE_DAY`(일별 집계) · `TB_SEC_SCREEN_USAGE_LOG`(원본 구간) · 이름용 `TB_MCM_SEC_USER` · `TB_MCM_DEPT_INFO` · 메뉴용 `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` · `TB_MCM_SEC_OBJ` |
+| 조회 테이블 | `TB_MCM_SEC_SCREEN_USAGE_DAY`(일별 집계) · `TB_MCM_SEC_SCREEN_USAGE_LOG`(원본 구간) · 이름용 `TB_MCM_SEC_USER` · `TB_MCM_DEPT_INFO` · 메뉴용 `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` · `TB_MCM_SEC_OBJ` |
 | 줄 번호 기준 | `d0f569e59` |
 
 ## 업무 목적
@@ -59,8 +59,8 @@
 
 ```mermaid
 flowchart LR
-  A["포털 화면 사용<br/>usage-sender"] -->|screenUsage/record| L["TB_SEC_SCREEN_USAGE_LOG<br/>원본 1년 보관"]
-  L -->|매일 02:00<br/>mcm.screenUsageRollup| D["TB_SEC_SCREEN_USAGE_DAY<br/>일자·화면·사용자·부서"]
+  A["포털 화면 사용<br/>usage-sender"] -->|screenUsage/record| L["TB_MCM_SEC_SCREEN_USAGE_LOG<br/>원본 1년 보관"]
+  L -->|매일 02:00<br/>mcm.screenUsageRollup| D["TB_MCM_SEC_SCREEN_USAGE_DAY<br/>일자·화면·사용자·부서"]
   D --> S["screenUsageStat<br/>탭 조회"]
   L -->|미집계 일자·이력| S
 ```
@@ -83,7 +83,7 @@ flowchart LR
 
 ## 데이터
 
-### TB_SEC_SCREEN_USAGE_LOG(원본)
+### TB_MCM_SEC_SCREEN_USAGE_LOG(원본)
 
 | 컬럼 | DB 길이 | 사용처 |
 |---|---|---|
@@ -95,7 +95,7 @@ flowchart LR
 | `CLIENT_SEG_ID` | 36 | 사용자별 중복 제거 |
 | `CLIENT_IP` · `RECEIVED_AT` | 45 · timestamp | 이력 탭 IP |
 
-### TB_SEC_SCREEN_USAGE_DAY(일별 집계)
+### TB_MCM_SEC_SCREEN_USAGE_DAY(일별 집계)
 
 - 키: `USAGE_DT`(char 8) · `PAGE_ID` · `USER_ID` · `DEPT_CD`(부서 없음 `-`).
 - 값: `OPEN_CNT` · `SEG_CNT` · `DURATION_MS`.

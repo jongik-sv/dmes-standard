@@ -84,18 +84,18 @@ python3 scripts/db-snapshot/snapshot.py import --pdb L_MAIN --replace --keep-e2e
 | 표 | 이유 |
 |---|---|
 | mcm `TB_MCM_SEC_USER_PWD` | 비밀번호 해시 |
-| mcm `TB_SEC_REVOKED_TOKEN` | 폐기된 JWT 식별자 |
+| mcm `TB_MCM_SEC_REVOKED_TOKEN` | 폐기된 JWT 식별자 |
 | mcm `TB_MCM_SEC_USER_HIS`, `TB_MCM_SEC_USER_ROLL_HIS` | 사용자·권한 변경 이력 |
 | mcm `TB_SEC_KEY_STORE` | JWT 서명 키(`PRIVATE_KEY`·`SECRET` 칸) |
 | mcm `TB_SEC_USER` | `USER_PASS`(비밀번호) 칸 |
-| mcm `TB_SEC_LOGIN_LOG` | 로그인 기록(IP·UA), 계속 쌓여 diff 가 흔들림 |
+| mcm `TB_MCM_SEC_LOGIN_LOG` | 로그인 기록(IP·UA), 계속 쌓여 diff 가 흔들림 |
 | mcm `TB_SEC_AUDIT_LOG` | 감사 로그 |
 
 제외 목록·NULL 처리 칸·사용자 행 필터는 `snapshot.py` 맨 위의 `DATA_EXCLUDE`·`NULLIFY`·`ROW_FILTER` 에 있다.
 
 ## 사용자 관련 표는 admin 행만 내보낸다
 
-사용자별 표는 `USER_ID='admin'` 행만 내보낸다(`ROW_FILTER`). 대상은 mcm 의 `TB_MCM_SEC_USER`, `_USER_MAPPING`, `_USER_FAVORITE`, `_USER_FAVORITE_FOLD`, `_USER_START_PGM`, `_USER_WIDGET`, `_USER_WIDGET_TAB`, `_USER_WIDGET_CHAT`, `_USER_WIDGET_MEMO`, `TB_SEC_SCREEN_USAGE_DAY`, `TB_SEC_SCREEN_USAGE_LOG` 이다. 그래서 다른 사용자의 이름·이메일·전화는 스냅샷에 남지 않는다. C_USR_ID·U_USR_ID 같은 작성자 감사 칸과 `OWNER_ID`·`*_OWNER_EMP_NO`(소유자 사번 속성)는 거르지 않는다.
+사용자별 표는 `USER_ID='admin'` 행만 내보낸다(`ROW_FILTER`). 대상은 mcm 의 `TB_MCM_SEC_USER`, `_USER_MAPPING`, `_USER_FAVORITE`, `_USER_FAVORITE_FOLD`, `_USER_START_PGM`, `_USER_WIDGET`, `_USER_WIDGET_TAB`, `_USER_WIDGET_CHAT`, `_USER_WIDGET_MEMO`, `TB_MCM_SEC_SCREEN_USAGE_DAY`, `TB_MCM_SEC_SCREEN_USAGE_LOG` 이다. 그래서 다른 사용자의 이름·이메일·전화는 스냅샷에 남지 않는다. C_USR_ID·U_USR_ID 같은 작성자 감사 칸과 `OWNER_ID`·`*_OWNER_EMP_NO`(소유자 사번 속성)는 거르지 않는다.
 
 ## 적재 뒤 admin 비밀번호
 

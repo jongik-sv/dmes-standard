@@ -20,7 +20,7 @@ import javax.sql.DataSource;
  *
  * <p>mcm-core 에는 {@code @DataJpaTest} 선례가 없고 Boot 4 슬라이스 모듈도 의존성에 없어,
  * spring-test + 이미 있는 data-jpa 테스트 의존성만으로 EMF·트랜잭션·저장소를 직접 올린다.
- * 엔티티는 {@code screenusage.entity} 만 매핑한다. 표(TB_SEC_SCREEN_USAGE_LOG·DAY)는 기준선이 만들고,
+ * 엔티티는 {@code screenusage.entity} 만 매핑한다. 표(TB_MCM_SEC_SCREEN_USAGE_LOG·DAY)는 기준선이 만들고,
  * 컨텍스트가 뜰 때 네 스키마의 행을 지운다.
  * 서비스는 빈으로 두지 않고 테스트에서 고정 Clock 과 mock 으로 직접 만든다.
  */

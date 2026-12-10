@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 @Entity
-@Table(name = "TB_SEC_LOGIN_LOG")
+@Table(name = "TB_MCM_SEC_LOGIN_LOG")
 public class LoginLog {
 
     @Id @Column(name = "LOG_ID", length = 100)

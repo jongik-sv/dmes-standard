@@ -24,7 +24,7 @@ import java.util.Locale;
  * SYSADMIN 잠금 알림 — SYSADMIN 역할 대상 긴급 공지를 오늘·내일 이틀 게시한다.
  *
  * <p>포털 실시간 알림(WebSocket)은 아직 없어 홈 공지 목록을 화면 알림으로 쓴다. 실패한 접속 IP 는 로그인 이력
- * ({@code TB_SEC_LOGIN_LOG}, LOGIN_FAIL)에 이미 남는다 — 공지 본문에는 마지막 IP 만 적는다.
+ * ({@code TB_MCM_SEC_LOGIN_LOG}, LOGIN_FAIL)에 이미 남는다 — 공지 본문에는 마지막 IP 만 적는다.
  *
  * <p>로그인 트랜잭션과 떼어 쓴다(REQUIRES_NEW). 알림이 실패해도 잠금과 로그인 응답은 그대로다.
  */

@@ -264,7 +264,7 @@ python3 tools/oracle-free/load_snapshot.py mdm --drop      # 하나만, 스키�
 * 스키마가 이미 있는데 `--drop` 이 없으면 아무것도 하지 않고 멈춘다. 끝에 스키마별 표 수·행수 일치 여부를 요약한다.
 * 스냅샷을 최신으로 바꾸는 쪽은 `scripts/db-snapshot/export.sh`(로컬 SQLite -> `db-snapshot/`)다. 스냅샷에 없는 것은 Oracle 에도 없다.
 * 용어 임베딩(`TB_MDM_TERM.EMBEDDING`)은 스냅샷에서 NULL 이라 Oracle 에서도 NULL 이다. 다시 계산하는 법은 `db-snapshot/README.md` 참고.
-* 비밀번호·키·로그 표(`TB_MCM_SEC_USER_PWD`·`TB_SEC_KEY_STORE`·`TB_SEC_LOGIN_LOG` 등)는 스키마만 있고 비어 있으며, 사용자 표는 `admin` 행만 있다. admin 비밀번호는 mcm 서버를 기동할 때 `admin123` 으로 채워진다.
+* 비밀번호·키·로그 표(`TB_MCM_SEC_USER_PWD`·`TB_SEC_KEY_STORE`·`TB_MCM_SEC_LOGIN_LOG` 등)는 스키마만 있고 비어 있으며, 사용자 표는 `admin` 행만 있다. admin 비밀번호는 mcm 서버를 기동할 때 `admin123` 으로 채워진다.
 
 ### 7.0.1. 로컬 SQLite 를 직접 옮길 때
 

@@ -410,7 +410,7 @@ class SqlGuardTest {
                 arguments("SELECT COALESCE(o.OBJECT_NM, l.PAGE_ID) AS SCREEN_NM,\n"
                         + "       ROUND(SUM(l.DURATION_MS) / 60000.0, 1) AS USE_MIN,\n"
                         + "       COUNT(*) AS OPEN_CNT\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG l\n"
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG l\n"
                         + "  LEFT JOIN TB_MCM_SEC_OBJ o\n"
                         + "    ON o.OBJECT_ID = SUBSTR(l.PAGE_ID, INSTR(l.PAGE_ID, '/') + 1)\n"
                         + " WHERE l.STARTED_AT >= DATE('now', 'localtime', '-6 day')\n"
@@ -419,21 +419,21 @@ class SqlGuardTest {
                         + " LIMIT 10"),
                 // def.fpkt65d4
                 arguments("SELECT '사용 시간' AS LABEL, ROUND(COALESCE(SUM(DURATION_MS), 0) / 60000.0, 1) AS VAL, '분' AS UNIT\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')\n"
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')\n"
                         + "UNION ALL\n"
                         + "SELECT '사용자', COUNT(DISTINCT USER_ID), '명'\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')\n"
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')\n"
                         + "UNION ALL\n"
                         + "SELECT '연 화면', COUNT(DISTINCT PAGE_ID), '개'\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')\n"
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')\n"
                         + "UNION ALL\n"
                         + "SELECT '열람 횟수', COUNT(*), '회'\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')"),
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG WHERE STARTED_AT >= DATE('now', 'localtime')"),
                 // def.ldj2hpgw
                 arguments("SELECT SUBSTR(l.STARTED_AT, 1, 16) AS STARTED,\n"
                         + "       COALESCE(o.OBJECT_NM, l.PAGE_ID) AS SCREEN_NM,\n"
                         + "       ROUND(l.DURATION_MS / 1000.0) AS SEC\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG l\n"
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG l\n"
                         + "  LEFT JOIN TB_MCM_SEC_OBJ o\n"
                         + "    ON o.OBJECT_ID = SUBSTR(l.PAGE_ID, INSTR(l.PAGE_ID, '/') + 1)\n"
                         + " WHERE l.USER_ID = :userId\n"
@@ -442,14 +442,14 @@ class SqlGuardTest {
                 // def.ubb8dih0
                 arguments("SELECT SUBSTR(STARTED_AT, 6, 5) AS DAY,\n"
                         + "       ROUND(SUM(DURATION_MS) / 60000.0, 1) AS USE_MIN\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG\n"
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG\n"
                         + " WHERE STARTED_AT >= DATE('now', 'localtime', '-13 day')\n"
                         + " GROUP BY SUBSTR(STARTED_AT, 1, 10)\n"
                         + " ORDER BY SUBSTR(STARTED_AT, 1, 10)"),
                 // def.spzufhgo
                 arguments("SELECT CASE o.SYSTEM_CODE WHEN 'mcm' THEN '공통관리' WHEN 'mdm' THEN '마루 MDM' ELSE COALESCE(o.SYSTEM_CODE, '기타') END AS AREA,\n"
                         + "       ROUND(SUM(l.DURATION_MS) / 60000.0, 1) AS USE_MIN\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_LOG l\n"
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_LOG l\n"
                         + "  LEFT JOIN TB_MCM_SEC_OBJ o\n"
                         + "    ON o.OBJECT_ID = SUBSTR(l.PAGE_ID, INSTR(l.PAGE_ID, '/') + 1)\n"
                         + " WHERE l.STARTED_AT >= DATE('now', 'localtime', '-29 day')\n"
@@ -458,13 +458,13 @@ class SqlGuardTest {
                 // 방언별 집계·서식 함수를 섞은 사례
                 arguments("SELECT PAGE_ID, COUNT(DISTINCT USER_ID) AS USER_CNT, SUM(OPEN_CNT) AS OPEN_CNT,\n"
                         + "       ROUND(SUM(DURATION_MS) / 60000.0, 1) AS \"사용 시간(분)\"\n"
-                        + "  FROM MCMAPUSER.TB_SEC_SCREEN_USAGE_DAY\n"
+                        + "  FROM MCMAPUSER.TB_MCM_SEC_SCREEN_USAGE_DAY\n"
                         + " WHERE USAGE_DT >= :monthStart AND USAGE_DT <= :today\n"
                         + " GROUP BY PAGE_ID\n"
                         + " ORDER BY OPEN_CNT DESC"),
                 arguments("WITH d AS (\n"
                         + "  SELECT USAGE_DT, COALESCE(NULLIF(DEPT_CD, ''), '-') AS DEPT_CD, SUM(SEG_CNT) AS SEG_CNT, SUM(DURATION_MS) AS MS\n"
-                        + "    FROM TB_SEC_SCREEN_USAGE_DAY WHERE USAGE_DT BETWEEN :monthStart AND :yesterday GROUP BY USAGE_DT, DEPT_CD)\n"
+                        + "    FROM TB_MCM_SEC_SCREEN_USAGE_DAY WHERE USAGE_DT BETWEEN :monthStart AND :yesterday GROUP BY USAGE_DT, DEPT_CD)\n"
                         + "SELECT TO_CHAR(TO_DATE(USAGE_DT, 'YYYYMMDD'), 'MM-DD') AS \"일자\", DEPT_CD,\n"
                         + "       CASE WHEN SEG_CNT = 0 THEN 0 ELSE ROUND(MS / SEG_CNT / 1000.0, 1) END AS AVG_SEC,\n"
                         + "       ROW_NUMBER() OVER (PARTITION BY USAGE_DT ORDER BY MS DESC) AS RN,\n"
@@ -474,11 +474,11 @@ class SqlGuardTest {
                         + "       LISTAGG(PAGE_ID, ',') WITHIN GROUP (ORDER BY PAGE_ID) PAGES, TRUNC(SYSDATE) - 1 BASE_DT,\n"
                         + "       RTRIM(XMLAGG(XMLELEMENT(E, USER_ID || ',')).EXTRACT('//text()'), ',') USERS,\n"
                         + "       DBMS_LOB.SUBSTR(MAX(NOTE), 100, 1) NOTE\n"
-                        + "  FROM MCMAPUSER.TB_SEC_SCREEN_USAGE_DAY WHERE USER_ID = :userId AND DEPT_CD = :deptCd\n"
+                        + "  FROM MCMAPUSER.TB_MCM_SEC_SCREEN_USAGE_DAY WHERE USER_ID = :userId AND DEPT_CD = :deptCd\n"
                         + " GROUP BY DEPT_CD"),
                 arguments("SELECT STRING_AGG(PAGE_ID, ',' ORDER BY PAGE_ID) AS PAGES, EXTRACT(DOW FROM CURRENT_DATE) AS DOW,\n"
                         + "       DATE_TRUNC('day', :now) AS BASE_TS, SUBSTR(MAX(USAGE_DT), 1, 6) AS YM, COUNT(*) FILTER (WHERE OPEN_CNT > 0) AS N\n"
-                        + "  FROM TB_SEC_SCREEN_USAGE_DAY"));
+                        + "  FROM TB_MCM_SEC_SCREEN_USAGE_DAY"));
     }
 
     @ParameterizedTest(name = "[{index}]")
