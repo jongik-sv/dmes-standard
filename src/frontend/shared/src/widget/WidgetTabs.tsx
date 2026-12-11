@@ -14,6 +14,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useScreenActions } from "../screen-ops/useScreenActions";
+import { useScreenControl } from "../screen-ops/useScreenControl";
 import { HOME_TAB_ID, MAX_TABS, TAB_NAME_MAX } from "./constants";
 import { WidgetStyle } from "./styles";
 import type { WidgetTab } from "./types";
@@ -69,6 +71,8 @@ function RenameInput({ tab, onCommit, onCancel }: { tab: WidgetTab; onCommit: (n
     ref.current?.focus();
     ref.current?.select();
   }, []);
+  // AI 도우미 등록 — 「탭 이름」 칸으로 오른다. 도우미가 값을 넣으면 칸을 벗어난 것(focusout → onBlur)으로 확정된다.
+  useScreenControl({ el: () => ref.current, ownLabel: "탭 이름", value, maxLength: TAB_NAME_MAX, set: setValue });
   const commit = () => {
     if (doneRef.current) return;
     const message = onCommit(value);
@@ -107,6 +111,33 @@ export function WidgetTabs(props: WidgetTabsProps) {
   const counted = countedTabCount(tabs);
   const [menu, setMenu] = useState<{ tabId: string; left: number; top: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // AI 도우미 등록 — 탭과 (+) 새 탭. 둘 다 저장하지 않아 바로 누른다((+)는 편집 모드로 들어갈 뿐 [완료] 가 저장한다).
+  // 막힘은 단추의 disabled 를 그대로 읽는다. 탭 메뉴(⋯)·가져오기는 올리지 않는다.
+  const inList = (sel: string) => () => listRef.current?.querySelector<HTMLElement>(sel) ?? null;
+  useScreenActions(
+    () => listRef.current,
+    [
+      ...tabs.map((t) => ({
+        id: `tab:${t.tabId}`,
+        label: t.name,
+        aiPress: "direct" as const,
+        startsNew: false,
+        place: "위젯 탭",
+        el: inList(`[data-tab-id="${t.tabId}"]`),
+        onClick: () => props.onSelect(t.tabId),
+      })),
+      {
+        id: "add-tab",
+        label: "새 탭",
+        aiPress: "direct" as const,
+        startsNew: false,
+        place: "위젯 탭",
+        el: inList('[data-action="add-tab"]'),
+        onClick: () => props.onAdd(),
+      },
+    ],
+  );
   // 관리자 화면의 「홈」은 메뉴 항목이 하나도 없다(잠그기·되돌리기 숨김, 이름·지우기 불가).
   // 관리자 고정 탭은 공유·내보내기만 있으므로 그 핸들러가 없으면 메뉴도 없다.
   const hasMenu = (t: WidgetTab) => !(admin && t.tabId === HOME_TAB_ID) && !(t.fixed && (admin || (!props.onShare && !props.onExport)));
@@ -155,7 +186,7 @@ export function WidgetTabs(props: WidgetTabsProps) {
     );
 
   return (
-    <div className="cm-widget-tabs" role="tablist" aria-label="위젯 탭">
+    <div ref={listRef} className="cm-widget-tabs" role="tablist" aria-label="위젯 탭">
       <WidgetStyle />
       {tabs.map((t) => (
         <div

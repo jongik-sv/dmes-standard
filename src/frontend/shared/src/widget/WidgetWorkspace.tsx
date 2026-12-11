@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useVisibleContainerWidth } from "./use-visible-container-width";
 
 import { useMessage } from "../components/message-provider";
+import { useScreenActions } from "../screen-ops/useScreenActions";
 import { today } from "../utils/libDate";
 import { printElementAsPage } from "../utils/libPrint";
 import { HOME_TAB_ID, HOME_TAB_NAME, MAX_DEFAULT_TABS, MAX_TABS, WIDGET_COLS } from "./constants";
@@ -31,6 +32,8 @@ import { WidgetPicker } from "./WidgetPicker";
 import { WidgetShareDialog } from "./WidgetShareDialog";
 import { WidgetStyle } from "./styles";
 import { WidgetTabs } from "./WidgetTabs";
+import { resolveWidgetPlacement } from "./widget-placement";
+import { useBoardScreenOps } from "./use-board-screen-ops";
 import type { WidgetItem, WidgetRegistry, WidgetStore, WidgetTab } from "./types";
 import { readFileText, saveJsonFile } from "./widget-file";
 import {
@@ -554,6 +557,9 @@ export function WidgetWorkspace({
   // Escape — 편집 취소(입력 칸·메뉴 안에서 누른 Escape 는 그쪽이 처리한다).
   const cancelRef = useRef(cancelEdit);
   cancelRef.current = cancelEdit;
+  /** AI 도우미가 [완료]를 누를 때 지금 그려진 저장 함수를 부른다 — 저장이 끝날 때까지 기다린다. */
+  const doneRef = useRef(doneEdit);
+  doneRef.current = doneEdit;
   useEffect(() => {
     if (!editing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -767,6 +773,42 @@ export function WidgetWorkspace({
     // 미리 보인 자리(첫 빈 자리)에 그대로 놓는다.
     setActiveItems(addItem(active.items, widgetId, meta, instId, firstFreeSpot(active.items, placedSizeOf(meta))));
   };
+
+  // AI 도우미 등록(2026-12-11) — 도구 줄 단추가 맨 <button> 이라 도우미 단추 목록에 오르지 않았다.
+  // 그려진 단추만 오르고(편집 중이면 [취소]·[완료], 아니면 [배치 편집]) 막힘은 단추의 disabled 를 그대로 읽는다.
+  // [배치 편집]·[취소]는 저장하지 않아 바로 누른다([취소]는 바꾼 것이 있으면 스스로 묻는다). [완료]는 저장이라 확인 뒤 누른다 — 관리자 화면에서는 모든 사용자 홈에 보이는 배치다.
+  // [PDF] 는 인쇄 창을 띄워 도우미가 누르지 않는다.
+  // 위젯 추가 — 서랍 항목을 누른 것(첫 빈 자리에 추가)과 같다. 저장은 [완료] 가 하므로 바로 누른다. 이름은 위젯 제목, 자리는 「위젯 추가」.
+  // 서랍은 넓은 화면(24칸)에서만 보이지만(좁은 화면은 끌어 옮기기가 칸을 줄인 배치를 저장할 수 있어서) 첫 빈 자리 추가는 늘 24칸 배치로 놓아 폭과 상관없다.
+  // AI 창을 열면 화면이 좁아져 서랍이 숨으므로 도우미에게는 편집 중이면 폭과 상관없이 올린다. 비공개·업무 화면 전용·사용 중지 위젯은 서랍처럼 뺀다.
+  const aiCanAdd = editing && !saving && active != null && !active.locked && !active.fixed;
+  const aiWidgets = aiCanAdd
+    ? Object.values(registry)
+        .map((e) => e.meta)
+        .filter((m) => !m.disabled && !m.private && resolveWidgetPlacement(m).board)
+        .sort((a, b) => a.title.localeCompare(b.title, "ko"))
+    : [];
+  const toolButton = (action: string) => () => outer.containerRef.current?.querySelector<HTMLElement>(`[data-action="${action}"]`) ?? null;
+  useScreenActions(
+    () => outer.containerRef.current,
+    [
+      { id: "start-edit", label: "배치 편집", aiPress: "direct", startsNew: false, el: toolButton("start-edit"), onClick: () => toolButton("start-edit")()?.click() },
+      { id: "cancel-edit", label: "취소", aiPress: "direct", startsNew: false, el: toolButton("cancel-edit"), onClick: () => cancelRef.current() },
+      { id: "done-edit", label: "완료", aiPress: "confirm", startsNew: false, el: toolButton("done-edit"), onClick: () => doneRef.current() },
+      ...aiWidgets.map((m) => ({
+        id: `widget:${m.id}`,
+        label: m.title,
+        aiPress: "direct" as const,
+        startsNew: false,
+        place: "위젯 추가",
+        disabled: !canAddWidget(active?.items ?? [], m),
+        onClick: () => addFromPicker(m.id),
+      })),
+    ],
+  );
+
+  // 보드에 놓인 위젯 — 도우미가 넣은 것을 읽어 확인한다(읽기 전용 목록 「배치한 위젯」).
+  useBoardScreenOps({ tabName: status === "ready" && active ? active.name : null, items: active?.items ?? [], registry, el: () => outer.containerRef.current });
 
   if (status === "loading" || !active) {
     return (

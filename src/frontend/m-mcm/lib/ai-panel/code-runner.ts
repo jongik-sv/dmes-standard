@@ -11,7 +11,7 @@ export const FILL_CONFIRM_OVER = 20;
 const CODE_MAX = 20_000;
 
 /** 이름별 호출 상한(격리 실행). */
-const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, doubleClickRow: 20, checkRows: 20, fillCell: 500, tree: 10, selectNode: 10, expandNode: 30, dropRows: 20, buttons: 10, press: 5, addRow: 20 };
+const CALL_LIMITS = { search: 5, open: 2, sort: 10, moveColumns: 20, moveRows: 20, gridMenu: 20, searchMenu: 1, newForm: 3, openRow: 5, doubleClickRow: 20, checkRows: 20, fillCell: 500, tree: 10, selectNode: 10, expandNode: 30, dropRows: 20, buttons: 10, press: 20, addRow: 20 };
 
 const FUNCTIONS = ["open", "setCond", "search", "rows", "sort", "moveColumns", "moveRows", "gridMenu", "searchMenu", "newForm", "openRow", "doubleClickRow", "checkRows", "fillCell", "tree", "selectNode", "expandNode", "dropRows", "buttons", "press", "addRow"] as const;
 

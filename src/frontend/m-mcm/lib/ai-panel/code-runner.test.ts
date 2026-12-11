@@ -2555,10 +2555,10 @@ describe("단추 누르기", () => {
     expect(h.deps.onStatus).toHaveBeenCalledWith(expect.stringContaining("행 추가 1"));
     const opts = (h.deps.runInSandbox as ReturnType<typeof vi.fn>).mock.calls[0][1] as RunInSandboxOptions;
     expect(opts.functions).toEqual(expect.arrayContaining(["buttons", "press", "addRow"]));
-    expect(opts.limits?.maxCallsByName).toMatchObject({ buttons: 10, press: 5, addRow: 20 });
+    expect(opts.limits?.maxCallsByName).toMatchObject({ buttons: 10, press: 20, addRow: 20 });
   });
 
-  it("press_limit_5: 여섯 번째 press 는 격리 실행이 끊고 누르지 않는다", async () => {
+  it("press_limit_20: 스물한 번째 press 는 격리 실행이 끊고 누르지 않는다(위젯 여러 개 넣기, 2026-12-11 5→20)", async () => {
     const h = harness(async () => undefined);
     // 실제 runInSandbox 에 가짜 통로를 단다 — 코드 대신 press 를 한 번씩 부르고 답을 받으면 다음을 부른다.
     let emit: (m: unknown) => void = () => {};
@@ -2574,8 +2574,8 @@ describe("단추 누르기", () => {
     };
     h.deps.runInSandbox = (code, opts) => runInSandbox(code, { ...opts, openChannel: async () => channel });
     const r = await runScreenCode("x", h.deps);
-    expect(h.session.pressButton).toHaveBeenCalledTimes(5);
-    expect(r).toMatchObject({ error: true, content: expect.stringContaining("screen.press 을 5번 넘게 불렀습니다") });
+    expect(h.session.pressButton).toHaveBeenCalledTimes(20);
+    expect(r).toMatchObject({ error: true, content: expect.stringContaining("screen.press 을 20번 넘게 불렀습니다") });
   });
 });
 
