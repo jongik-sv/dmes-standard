@@ -13,7 +13,8 @@ import org.springframework.stereotype.Component;
  * ({@code CodeEditService})가 정하고, 이 부품은 사실만 돌려준다.
  *
  * <p>지우는 표(FK 안전 순서): TB_MDM_CODE_CATE_ITEM → TB_MDM_CODE_CATE → TB_MDM_CODE_ITEM → TB_MDM_CODE_VER →
- * TB_MDM_CODE_SYSTEM. TB_MDM_CODE 는 호출자가 엔티티 경로로 지운다(TB_MDM_CODE 쓰기는 엔티티 경로 하나, CodeEditService
+ * TB_MDM_CODE_SYSTEM → TB_MDM_CODE_FIXED(V16 고정 값 — 보호 코드는 삭제 전에 거부되지만, 보호 아닌 코드에 남은 행이
+ * FK 를 막지 않게 지운다). TB_MDM_CODE 는 호출자가 엔티티 경로로 지운다(TB_MDM_CODE 쓰기는 엔티티 경로 하나, CodeEditService
  * 관례). DRAFT 선점(OWNER_ID)·편집 이력(선분)은 VER·선분 행에 있어 함께 사라진다. 수신 로그(TB_MDM_CODE_RECV)는 감사 성격이라
  * 지우지 않고 행이 있으면 호출자가 삭제를 거부한다. 배포 순번은 TB_MDM_CODE.LAST_CHG_SEQ(행과 함께 사라짐)와 사전 종류별
  * TB_MDM_DICT_SEQ(코드별 행이 아님)라 따로 지울 것이 없다.
@@ -28,7 +29,7 @@ public class MasterCodeRemoval {
 
     /** 행 삭제 순서 — 자식 → 부모(CASCADE 를 쓰지 않는다, V9 불변 규칙 8). */
     static final List<String> CHILD_TABLES = List.of("TB_MDM_CODE_CATE_ITEM", "TB_MDM_CODE_CATE", "TB_MDM_CODE_ITEM",
-            "TB_MDM_CODE_VER", "TB_MDM_CODE_SYSTEM");
+            "TB_MDM_CODE_VER", "TB_MDM_CODE_SYSTEM", "TB_MDM_CODE_FIXED");
 
     /** 식 참조를 찾는 곳: 표, 행 표시 머리, 행을 가리키는 칼럼들, 식 칼럼들. */
     private record ExprSource(String table, String label, List<String> keys, List<String> columns, String exclude) {

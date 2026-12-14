@@ -46,9 +46,12 @@ public class MasterCodeLedgerQueries {
         this.temporal = temporal;
     }
 
-    /** TB_MDM_CODE 한 행. {@code attrNames} 는 ATTR01_NAME~ATTR10_NAME(길이 10). {@code auditVer} 는 감사 카운터 VER. */
+    /**
+     * TB_MDM_CODE 한 행. {@code attrNames} 는 ATTR01_NAME~ATTR10_NAME(길이 10). {@code auditVer} 는 감사 카운터 VER.
+     * {@code protectedCode} 는 PROTECT_YN = 'Y'(V16, 보호 코드 — Flyway 로만 바뀐다).
+     */
     public record Header(String maruCodeId, String maruCodeName, String status, String sourceKind, String description,
-                         int lvlCnt, List<String> attrNames, Long auditVer) {
+                         int lvlCnt, List<String> attrNames, Long auditVer, boolean protectedCode) {
     }
 
     /** keyword 가 비면 전체. ID 는 대소문자 무시, 이름은 부분 일치. ID 오름차순. */
@@ -100,6 +103,20 @@ public class MasterCodeLedgerQueries {
 
     public List<VerRow> versions(String maruCodeId) {
         return versions(List.of(maruCodeId)).getOrDefault(maruCodeId, List.of());
+    }
+
+    /**
+     * 고정 값(TB_MDM_CODE_FIXED, V16) — 프로그램이 값 자체를 읽어 새 버전에서 뺄 수 없는 코드 값. 코드 값 오름차순. 없으면 빈 목록.
+     * 버전과 무관한 사실이라 버전 칸이 없다. 이 표는 Flyway 파일로만 쓴다.
+     */
+    public List<String> fixedCodes(String maruCodeId) {
+        List<?> rows = query("SELECT CODE FROM TB_MDM_CODE_FIXED WHERE MARU_CODE_ID = :id ORDER BY CODE")
+                .setParameter("id", maruCodeId).getResultList();
+        List<String> out = new ArrayList<>(rows.size());
+        for (Object row : rows) {
+            out.add((String) row);
+        }
+        return out;
     }
 
     /**
@@ -211,7 +228,8 @@ public class MasterCodeLedgerQueries {
         for (int i = 1; i <= ATTR_SLOTS; i++) {
             sb.append(", ATTR").append(i < 10 ? "0" : "").append(i).append("_NAME");
         }
-        return sb.append(", VER FROM TB_MDM_CODE").toString();
+        // PROTECT_YN 은 VER 뒤에 둔다 — 앞 칸의 위치 번호(toHeader)를 바꾸지 않는다.
+        return sb.append(", VER, PROTECT_YN FROM TB_MDM_CODE").toString();
     }
 
     private static String versionSelect() {
@@ -227,7 +245,7 @@ public class MasterCodeLedgerQueries {
         Object audit = r[6 + ATTR_SLOTS];
         return new Header((String) r[0], (String) r[1], (String) r[2], (String) r[3], (String) r[4],
                 ((Number) r[5]).intValue(), Collections.unmodifiableList(attrs),
-                audit == null ? null : ((Number) audit).longValue());
+                audit == null ? null : ((Number) audit).longValue(), "Y".equals(String.valueOf(r[7 + ATTR_SLOTS])));
     }
 
     private VerRow toVerRow(Object[] r) {

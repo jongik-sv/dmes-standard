@@ -31,5 +31,7 @@ public enum MasterCodeItemIssueCode {
     /** 경미 수정 대상 행의 from_ver 버전이 RELEASED 가 아니다(04:541-542). */
     PATCH_NOT_RELEASED,
     /** 확정 전 버전이 같은 키를 이미 고쳤다 — DRAFT 에서 고친다(04:544, D8). */
-    PATCH_KEY_CHANGED_IN_UNAPPLIED
+    PATCH_KEY_CHANGED_IN_UNAPPLIED,
+    /** 고정 값(TB_MDM_CODE_FIXED, V16)을 이 버전에서 뺐다 — 이름은 바꿀 수 있지만 값은 남겨야 한다. */
+    FIXED_CODE_REMOVED
 }

@@ -45,6 +45,7 @@ public final class MasterCodeSeeds {
 
     /** 04 표를 FK 역순으로 비운다(CATE_ITEM → ITEM → CATE → VER → CODE), TB_MDM_DATA 도. */
     public void clear() {
+        jdbc.update("DELETE FROM TB_MDM_CODE_FIXED"); // V16 고정 값 — TB_MDM_CODE FK
         jdbc.update("DELETE FROM TB_MDM_CODE_CATE_ITEM");
         jdbc.update("DELETE FROM TB_MDM_CODE_ITEM");
         jdbc.update("DELETE FROM TB_MDM_CODE_CATE");

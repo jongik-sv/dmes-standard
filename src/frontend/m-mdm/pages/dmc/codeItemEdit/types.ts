@@ -16,6 +16,10 @@ export interface SearchResult {
 
 export interface CodeHeader extends CodeSummary {
   attrLabels: { no: number; label: string }[];
+  /** 보호 코드(V16) — 「보호」 배지. */
+  protectedCode?: boolean;
+  /** 고정 값(V16) — 뺄 수 없는 코드 값. 행에는 `fixed` 로도 온다. */
+  fixedCodes?: string[];
 }
 
 export interface VersionInfo {

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a4ffb51604b85150b2288149de1c08142997057b75cb0126f77e03198b90b15c -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=77bfb5c6c7a39c0578fbb02b88732e5b6cead665a4ed5b6dd9c1edf7b486e54c -->
 # 마루 코드 (mdm:dmc/codeMng)
 하는 일: 마루 코드를 등록하고 헤더, 추가 컬럼 라벨, 버전을 관리합니다
 담당자: 정코드(샘플) · MDM 운영팀 · ☎ 2002 · sample@example.com
@@ -18,7 +18,8 @@
 - 작성 중 버전 삭제하기 → codeMng#작성-중-버전-삭제하기
 - 확정 취소하기 → codeMng#확정-취소하기
 - 마루 코드 삭제와 폐기 → codeMng#마루-코드-삭제와-폐기
+- 보호 코드와 고정 값 → codeMng#보호-코드와-고정-값
 - 권한 → codeMng#권한
 - 자주 나는 문제 → codeMng#자주-나는-문제
 다음 화면: 코드 편집(codeItemEdit), 버전 확정(codeConfirm)
-낱말: 마루 코드 = 코드값을 모아 둔 묶음 / 미적용 버전 = 작성 중이거나 적용 시각이 오지 않은 버전 / 선점 = 내가 고치는 동안 다른 사람이 고치지 못하게 잡아 두는 일
+낱말: 마루 코드 = 코드값을 모아 둔 묶음 / 미적용 버전 = 작성 중이거나 적용 시각이 오지 않은 버전

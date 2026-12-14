@@ -16,6 +16,7 @@ import com.dongkuk.dmes.mdm.contract.version.VersionRef;
 import com.dongkuk.dmes.mdm.contract.version.VersionStatus;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -42,6 +43,16 @@ public final class MasterCodeConfirmChecks {
     public static MasterCodeConfirmCheckReport report(VersionRef draft, boolean firstVersion,
                                                       MasterCodeItemChecks.Header header, MasterCodeVersionView view,
                                                       List<VersionDiffEntry> diff) {
+        return report(draft, firstVersion, header, view, diff, List.of());
+    }
+
+    /**
+     * 고정 값(V16)까지 보는 보고서. {@code fixedCodes} 가 V 의 코드 행에 모두 있어야 9항이 통과한다 — 코드 편집 저장 검사가 이미 막지만
+     * (FIXED_CODE_REMOVED), V16 전에 만든 DRAFT·다른 쓰기 경로를 확정 때 한 번 더 막는다.
+     */
+    public static MasterCodeConfirmCheckReport report(VersionRef draft, boolean firstVersion,
+                                                      MasterCodeItemChecks.Header header, MasterCodeVersionView view,
+                                                      List<VersionDiffEntry> diff, Collection<String> fixedCodes) {
         Map<MasterCodeConfirmCheckItem, List<MdmCheckIssue>> issues = new EnumMap<>(MasterCodeConfirmCheckItem.class);
         for (MasterCodeConfirmCheckItem item : MasterCodeConfirmCheckItem.values()) {
             issues.put(item, new ArrayList<>());
@@ -85,6 +96,12 @@ public final class MasterCodeConfirmChecks {
                     default -> throw new IllegalStateException("확정 검사에 매핑되지 않은 카테고리 경고: " + warning.code());
                 }
             }
+        }
+
+        // 9항 — 고정 값이 V 에 모두 남아 있다(V16)
+        for (MdmCheckIssue issue : MasterCodeProtection.fixedIssues(fixedCodes, codes)) {
+            issues.get(MasterCodeConfirmCheckItem.FIXED_CODES_KEPT).add(
+                    rekey(MasterCodeConfirmCheckItem.FIXED_CODES_KEPT, issue, MasterCodeVersionDiffs.itemKey(issue.itemKey())));
         }
 
         // 4항 — 최초 버전이 아니면 diff 가 하나라도 있어야 한다(D2)

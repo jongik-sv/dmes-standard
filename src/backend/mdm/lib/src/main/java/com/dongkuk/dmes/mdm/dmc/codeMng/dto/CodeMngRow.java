@@ -18,6 +18,8 @@ public class CodeMngRow {
     /** "없음" / "v1.000 DRAFT" … */
     private String unappliedLabel;
     private int unappliedCount;
+    /** 보호 코드(PROTECT_YN = 'Y', V16) — 목록에 「보호」 배지를 그린다. */
+    private boolean protectedCode;
 
     public String getMaruCodeId() { return maruCodeId; }
     public String getMaruCodeName() { return maruCodeName; }
@@ -29,6 +31,7 @@ public class CodeMngRow {
     public boolean isPending() { return pending; }
     public String getUnappliedLabel() { return unappliedLabel; }
     public int getUnappliedCount() { return unappliedCount; }
+    public boolean isProtectedCode() { return protectedCode; }
 
     public void setMaruCodeId(String v) { this.maruCodeId = v; }
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
@@ -40,4 +43,5 @@ public class CodeMngRow {
     public void setPending(boolean v) { this.pending = v; }
     public void setUnappliedLabel(String v) { this.unappliedLabel = v; }
     public void setUnappliedCount(int v) { this.unappliedCount = v; }
+    public void setProtectedCode(boolean v) { this.protectedCode = v; }
 }

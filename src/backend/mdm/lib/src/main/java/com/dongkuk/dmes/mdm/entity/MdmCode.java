@@ -67,6 +67,13 @@ public class MdmCode extends CactusAuditEntity {
     @Column(name = "CODE_LEN")
     private Integer codeLen;
 
+    /**
+     * 보호 코드 여부(V16) — 'Y' 면 삭제·폐기·하나뿐인 확정 버전의 확정 취소를 막는다. Flyway 파일로만 바꾼다.
+     * {@code updatable = false} 라 화면 저장(엔티티 flush)이 이 칸을 쓰지 않는다. 새 코드는 필드 초기값 'N' 으로 들어간다.
+     */
+    @Column(name = "PROTECT_YN", length = 1, nullable = false, updatable = false)
+    private String protectYn = "N";
+
     protected MdmCode() {
         // JPA 기본 생성자
     }
@@ -95,6 +102,9 @@ public class MdmCode extends CactusAuditEntity {
     public String getAttr10Name() { return attr10Name; }
     public int getLvlCnt() { return lvlCnt; }
     public Integer getCodeLen() { return codeLen; }
+    public String getProtectYn() { return protectYn; }
+    /** 보호 코드인가(PROTECT_YN = 'Y'). 설정자는 두지 않는다 — Flyway 만 바꾼다. */
+    public boolean isProtectedCode() { return "Y".equals(protectYn); }
 
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
     public void setStatus(String v) { this.status = v; }

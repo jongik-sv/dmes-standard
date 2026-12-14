@@ -40,7 +40,8 @@ describe("checkTitle", () => {
   it("검사 번호의 설명을 돌려주고, 모르는 번호는 서버 item 을 그대로 쓴다", () => {
     expect(checkTitle("3", "APPLY_FROM_ORDER")).toBe("apply_from 이 직전 RELEASED 보다 뒤");
     expect(checkTitle("2-2", "CATEGORY_EMPTY")).toBe("해석 결과가 빈 카테고리");
-    expect(checkTitle("9", "NEW_ITEM")).toBe("NEW_ITEM");
+    expect(checkTitle("9", "FIXED_CODES_KEPT")).toBe("고정 값이 모두 남아 있다");
+    expect(checkTitle("99", "NEW_ITEM")).toBe("NEW_ITEM");
   });
 });
 

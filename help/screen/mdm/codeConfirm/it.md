@@ -1,6 +1,6 @@
 ---
 이름: 마루 코드 버전 확정 처리 흐름·검사 규칙
-설명: 마루 코드 DRAFT 확정 검사 10행, 확정 트랜잭션, 거절 대응을 설명합니다
+설명: 마루 코드 DRAFT 확정 검사 11행, 확정 트랜잭션, 거절 대응을 설명합니다
 찾는 말: [코드 확정 검사, 확정 거부, MDM008, MDM010, MDM014, HAS_CHANGES, 바뀐 행이 없습니다, 카테고리 해석, 보류, 공통 검사, MasterCodeConfirmChecks]
 ---
 
@@ -22,7 +22,7 @@
 | 동작 | `search` · `view` · `validate` · `confirm` |
 | BPMN | `src/backend/mdm/api/src/main/resources/services/dmc/codeConfirm.bpmn` |
 | 서비스 빈 | `codeConfirmService` → `dmc/codeConfirm/service/CodeConfirmService.java` |
-| 검사 | `common/mastercode/MasterCodeConfirmCheck.java`(확정 검사 SPI) · `MasterCodeConfirmChecks.java`(10행 판정) · `MasterCodeConfirmReport.java`(화면 보고) |
+| 검사 | `common/mastercode/MasterCodeConfirmCheck.java`(확정 검사 SPI) · `MasterCodeConfirmChecks.java`(11행 판정) · `MasterCodeConfirmReport.java`(화면 보고) |
 | 확정 | `common/version/DefaultVersionStateService.java` `confirm` |
 | 주 테이블 | `TB_MDM_CODE_VER`(저장: 상태·적용 구간) · `TB_MDM_CODE`(저장: 상태 INUSE 승격) |
 | 함께 조회하는 테이블 | `TB_MDM_CODE_ITEM` · `TB_MDM_CODE_CATE` · `TB_MDM_CODE_CATE_ITEM` |
@@ -34,7 +34,7 @@
 ## 업무 목적
 
 - 코드 편집 화면에서 수정한 DRAFT 는 확정하기 전까지 업무 화면의 콤보·검증에 사용되지 않습니다.
-- 이 화면은 확정 전 검사 10행을 한 곳에 표시합니다. 직전 확정 버전과 비교한 코드 행·카테고리 변경도 표시합니다.
+- 이 화면은 확정 전 검사 11행을 한 곳에 표시합니다. 직전 확정 버전과 비교한 코드 행·카테고리 변경도 표시합니다.
 - 버전 만들기·선점·확정 취소는 마루 코드 화면(`codeMng`)에서 처리합니다. 이 화면은 확정만 담당합니다.
 
 ### 버전 수명 주기(룰·코드 공통)
@@ -68,9 +68,9 @@
 - 검사 SPI 에 ERROR 가 있으면 `MDM010`. WARNING 이 있는데 확인 표시가 없으면 `MDM014`.
 - 하나라도 걸리면 전체를 롤백합니다.
 
-### 검사 10행
+### 검사 11행
 
-행 상태는 아래 순서로 결정합니다(`MasterCodeConfirmChecks.status` :148).
+행 상태는 아래 순서로 결정합니다(`MasterCodeConfirmChecks.status` :165).
 
 ```text
 범위 밖 → DEFERRED(보류) → 최초 버전 면제 항목 → EXEMPT
@@ -90,9 +90,11 @@
 | 6 | `LVL_HIERARCHY` | 거부 | 계층 칸 중간 빈 칸·앞 칸 불일치 |
 | 7 | `ATTR_WITHOUT_LABEL` | 거부 | 라벨 없는 추가 컬럼에 값 |
 | 8 | `LVL_BEYOND_CNT` | 거부 | 계층 칸 수 뒤 칸에 값 |
+| 9 | `FIXED_CODES_KEPT` | 거부 | 고정 값(`TB_MDM_CODE_FIXED`, V16)이 모두 이 버전에 있음. 최초 버전도 검사 |
 
 - 항목 정의: `contract/mastercode/MasterCodeConfirmCheckItem.java`. 1·6·7·8항은 코드 편집 저장 검사(`MasterCodeItemChecks`)를 재사용합니다.
 - 4항 문구: `직전 RELEASED 대비 바뀐 행이 없습니다. 이름·설명만 고치려면 경미 수정을 쓰세요`.
+- 9항은 코드 편집 저장 검사(`FIXED_CODE_REMOVED`)가 먼저 거절합니다. V16 전에 만든 DRAFT 처럼 저장 검사를 거치지 않은 행을 위한 안전망입니다. 문구: `고정 값이라 뺄 수 없습니다(이름은 바꿀 수 있습니다)`. 고정 값은 `MasterCodeConfirmCheck.check` 가 `ledger.fixedCodes` 로 조회합니다.
 
 ## 확정 흐름
 
@@ -154,14 +156,14 @@ flowchart TD
 ### 검사와 쓰기 P-04-P-06
 
 <details>
-<summary>**P-04** 확정 검사 SPI(10행)</summary>
+<summary>**P-04** 확정 검사 SPI(11행)</summary>
 
 - **입력**: DRAFT 참조, 직전 적용 일시(없으면 최초 버전)
 - **처리**: `MasterCodeConfirmCheck` 가 원장과 버전 V 시점의 데이터(`viewAt`)를 조회해 `MasterCodeConfirmChecks.report` 에 전달합니다. REJECTED 행 이슈는 ERROR, WARNED 행 이슈는 WARNING 이 됩니다
 - **출력**: ERROR 목록·WARNING 목록
 - **예외**: ERROR 있음 → `확정 검사를 통과하지 못했습니다`(MDM010). WARNING 있는데 확인 없음 → `확정 검사 경고를 확인한 뒤 다시 확정하세요`(MDM014)
 - **비고**: 검사 단계에서는 데이터를 저장하지 않습니다. 화면에서 [검사]한 뒤 원장이 바뀌었으면 이 단계에서 다시 거절됩니다
-- **소스**: `MasterCodeConfirmCheck.check` :60 · `MasterCodeConfirmChecks.report` :42 · `flatten` :107
+- **소스**: `MasterCodeConfirmCheck.check` :60 · `MasterCodeConfirmChecks.report` :53 · `flatten` :124
 </details>
 
 <details>
@@ -192,7 +194,7 @@ flowchart TD
 |---|---|---|---|
 | `search` | `search` :98 | CODE·CODE_VER | 원천 MDM 코드의 DRAFT 마다 한 행. 검색어는 ID·이름 부분 일치. 상한 없음 |
 | `view` | `view` :129 · `buildView` :221 | CODE·CODE_VER·선분 표 | 헤더, 대상 버전, 직전 RELEASED, 코드 행 비교(`diff`), 카테고리 변경(`categoryChanges`·`unchangedCategories`). ver 가 비어 있으면 가장 작은 DRAFT |
-| `validate` | `validate` :138 | 위와 같음 | 10행 보고(`rows`)·`rejectedCount`·`warnedCount`·`futureApplyFrom`. 저장하지 않습니다 |
+| `validate` | `validate` :138 | 위와 같음 | 11행 보고(`rows`)·`rejectedCount`·`warnedCount`·`futureApplyFrom`. 저장하지 않습니다 |
 
 - 화면 [확정] 활성 = DRAFT && 소유자 = 나 && `confirm` 권한 && 검사 결과 있음 && REJECTED 0건 && 검사한 일시 = 지금 입력 일시(`checks.ts` `canConfirm` :58). 서버가 다시 검사합니다.
 
@@ -244,7 +246,7 @@ flowchart TD
 | 화면 | `…/codeConfirm/checks.ts` · `ConfirmModal.tsx` · `api.ts` | 버튼 판정, 경고 확인 창, API 호출 |
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dmc/codeConfirm.bpmn` | action 분기 |
 | 서비스 | `…/mdm/dmc/codeConfirm/service/CodeConfirmService.java` | 조회·검사·확정 진입 |
-| 검사 | `…/mdm/common/mastercode/MasterCodeConfirmCheck.java` · `MasterCodeConfirmChecks.java` · `MasterCodeConfirmReport.java` | SPI, 10행 판정, 화면 보고 |
+| 검사 | `…/mdm/common/mastercode/MasterCodeConfirmCheck.java` · `MasterCodeConfirmChecks.java` · `MasterCodeConfirmReport.java` | SPI, 11행 판정, 화면 보고 |
 | 버전 공통 | `…/mdm/common/version/DefaultVersionStateService.java` · `VersionPreconditions.java` · `VersionRowStore.java` | 확정 트랜잭션, 사전 조건, 조건 UPDATE |
 | 모델 | `…/mdm/entity/MdmCodeVer.java` · `MdmCode.java` | 테이블 매핑 |
-| 시험 | `src/backend/mdm/lib/src/test/java/…/common/mastercode/MasterCodeConfirmChecksTest.java` · `src/frontend/m-mdm/tests/dmc/codeConfirm/checks.test.ts` | 10행 판정, 버튼 판정 |
+| 시험 | `src/backend/mdm/lib/src/test/java/…/common/mastercode/MasterCodeConfirmChecksTest.java` · `src/frontend/m-mdm/tests/dmc/codeConfirm/checks.test.ts` | 11행 판정, 버튼 판정 |

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c4d654aa8f2d6e30a80c2d265ea5f47a48269de926b462fb728492553585d395 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=cd837ddbde20c38704dfc048bc345324db720d9c827270a2069eb32754c167b9 -->
 # 코드 편집 (mdm:dmc/codeItemEdit)
 하는 일: 마루 코드 한 버전의 코드값과 카테고리를 편집합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { Button, Checkbox, Select } from "@dk-oasis/shared/form";
+import { Badge, Button, Checkbox, Select } from "@dk-oasis/shared/form";
 import { AgDataGrid, GridBadge, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import {
   ContentBody, ContentPanel, ErrorModal, SearchArea, SearchField, canDoButton, useUserButtonRbac,
@@ -28,7 +28,7 @@ import {
 } from "./api";
 import { allNodeValues, buildCodeTree, LVL_KEYS, toTreeItems, type HierRow } from "@/hier-tree";
 import {
-  addRow, changesOf, filterByNode, isCellEditable, pathOf, removeRow, reorderRows, toEditRows, undoLocal,
+  addRow, changesOf, filterByNode, isCellEditable, isFixedRow, pathOf, removeRow, reorderRows, toEditRows, undoLocal,
   type EditRow, type ServerRow,
 } from "./grid-state";
 import { useEditRows } from "./useEditRows";
@@ -72,6 +72,9 @@ function tabLabel(testId: string, text: string, hasIssue = false): ReactNode {
 
 const blank = (v: unknown) => v === null || v === undefined || v === "";
 const same = (a: unknown, b: unknown) => (blank(a) ? "" : String(a)) === (blank(b) ? "" : String(b));
+
+/** 고정 값 표시 설명 — 「고정」 배지와 꺼진 [삭제] 에 쓴다. */
+const FIXED_TITLE = "고정 값: 프로그램이 쓰는 값이라 뺄 수 없습니다(이름은 바꿀 수 있습니다)";
 
 function badgeOf(row: EditRow): { label: string; bg: string; color: string } | null {
   const local = row.__local;
@@ -393,6 +396,7 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
           const rowIssues = issues[r.code] ?? [];
           return (
             <span>
+              {isFixedRow(r) && <GridBadge label="고정" title={FIXED_TITLE} strong />}
               {badge && <GridBadge label={badge.label} bg={badge.bg} color={badge.color} />}
               {rowIssues.length > 0 && (
                 <span data-testid={`code-row-issue-${r.code}`} style={issueText}
@@ -416,10 +420,20 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
           if (r.__local !== "none") {
             return <Button size="mini" onClick={() => setRows((rs) => undoLocal(rs, r.__key))}>취소</Button>;
           }
+          // 고정 값(V16)은 빼지 못한다 — 이 DRAFT 에서 넣은 행의 되돌리기(행이 빠진다)와 [삭제] 를 끈다.
+          const fixed = isFixedRow(r);
           if (r.change === "ADDED" || r.change === "CHANGED") {
-            return canRestore ? <Button size="mini" onClick={() => void handleRevert(r.code)}>되돌리기</Button> : null;
+            if (!canRestore) return null;
+            const removes = r.change === "ADDED" && fixed;
+            return (
+              <Button size="mini" disabled={removes} title={removes ? FIXED_TITLE : undefined}
+                onClick={() => void handleRevert(r.code)}>되돌리기</Button>
+            );
           }
-          return <Button size="mini" onClick={() => handleDelete(r)}>삭제</Button>;
+          return (
+            <Button size="mini" disabled={fixed} title={fixed ? FIXED_TITLE : undefined}
+              onClick={() => handleDelete(r)}>삭제</Button>
+          );
         },
       });
     }
@@ -473,6 +487,9 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
             <span data-testid="code-current" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
               {`${header.maruCodeId} ${header.maruCodeName}`}
             </span>
+          )}
+          {header?.protectedCode && (
+            <Badge label="보호" tone="warning" testId="code-protected" title="보호 코드: 프로그램이 쓰는 코드라 삭제·폐기할 수 없습니다" />
           )}
         </SearchField>
         <SearchField label="버전" defaultKey="ver" type="select" value={selected?.ver ?? ""} onChange={chooseVer}

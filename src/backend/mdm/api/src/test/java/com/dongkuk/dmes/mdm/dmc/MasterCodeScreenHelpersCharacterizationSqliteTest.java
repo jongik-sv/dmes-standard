@@ -229,7 +229,7 @@ class MasterCodeScreenHelpersCharacterizationSqliteTest extends AbstractMdmShare
 
         Map<String, Object> itemHeader = map(item.view(itemView("L", null)), "header");
         assertThat(itemHeader.keySet()).containsExactly("maruCodeId", "maruCodeName", "sourceKind", "status", "lvlCnt",
-                "attrLabels");
+                "attrLabels", "protectedCode", "fixedCodes"); // V16 보호 표시·고정 값
         assertThat(itemHeader).containsEntry("maruCodeId", "L").containsEntry("maruCodeName", "라벨 코드")
                 .containsEntry("sourceKind", "MDM").containsEntry("status", "INUSE").containsEntry("lvlCnt", 2);
         List<Map<String, Object>> labels = list(itemHeader, "attrLabels");

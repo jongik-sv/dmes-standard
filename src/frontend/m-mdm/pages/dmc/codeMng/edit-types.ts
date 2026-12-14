@@ -29,6 +29,10 @@ export interface CodeHeaderView extends Partial<Record<AttrKey, string | null>> 
   auditVer: number | null;
   currentVerLabel: string;
   unappliedLabel: string;
+  /** 보호 코드(V16) — 「보호」 배지. 보호 여부는 Flyway 파일로만 바뀐다. */
+  protectedCode?: boolean;
+  /** 고정 값(V16) — 새 버전에서 뺄 수 없는 코드 값(이름은 바꿀 수 있다). */
+  fixedCodes?: string[];
 }
 
 export interface CodeVersionRow {
@@ -65,6 +69,8 @@ export interface CodeEditFlags {
   neverReleased?: boolean;
   /** [삭제] 버튼 활성화(neverReleased 와 별개 서버 판정, 예: 담당자 여부). 없으면 false 로 본다. */
   canDeleteCode?: boolean;
+  /** 보호 코드(V16) — 참이면 헤더에 [삭제]·[폐기] 를 그리지 않는다. 서버가 실행 때 다시 막는다. */
+  protectedCode?: boolean;
 }
 
 export interface CodeEditView {

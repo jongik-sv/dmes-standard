@@ -24,6 +24,10 @@ export interface ConfirmHeader {
   maruCodeName: string;
   status: string;
   sourceKind: string;
+  /** 보호 코드(V16) — 「보호」 배지. */
+  protectedCode?: boolean;
+  /** 고정 값(V16) — 검사 9항이 이 값이 모두 남았는지 본다. */
+  fixedCodes?: string[];
 }
 
 export interface ConfirmVersion {

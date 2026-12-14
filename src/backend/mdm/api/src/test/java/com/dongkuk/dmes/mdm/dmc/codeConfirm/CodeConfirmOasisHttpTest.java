@@ -114,7 +114,7 @@ class CodeConfirmOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("1.001", view.path("data").path("result").path("version").path("ver").asText());
         assertEquals("ITEM:B", view.path("data").path("result").path("diff").path(0).path("key").asText());
         assertTrue(validate.path("meta").path("success").asBoolean(false), validate.toString());
-        assertEquals(10, validate.path("data").path("result").path("rows").size());
+        assertEquals(11, validate.path("data").path("result").path("rows").size()); // V16 9항(고정 값) 포함
         assertEquals(1, validate.path("data").path("result").path("warnedCount").asInt(), validate.toString());
 
         JsonNode unacked = post("confirm", confirmBody("W", false));

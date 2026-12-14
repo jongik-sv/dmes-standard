@@ -16,7 +16,7 @@ const searchButton = () =>
   Array.from(document.querySelectorAll(".page-layout__header-buttons button")).find((b) => b.textContent === "조회") as HTMLElement;
 
 const RBAC_STORE_KEY = "__dkOasisButtonRbacStore__";
-const CHECK_NOS = ["1", "2", "2-1", "2-2", "3", "4", "5", "6", "7", "8"];
+const CHECK_NOS = ["1", "2", "2-1", "2-2", "3", "4", "5", "6", "7", "8", "9"];
 
 let container: HTMLDivElement;
 let root: Root | null = null;

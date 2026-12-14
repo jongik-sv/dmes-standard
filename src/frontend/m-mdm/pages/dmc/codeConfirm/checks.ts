@@ -29,6 +29,7 @@ const CHECK_TITLES: Record<string, string> = {
   "6": "계층 칸: 빈 중간 칸·앞 칸 불일치",
   "7": "추가 컬럼: 라벨 없는 번호에 값",
   "8": "계층 칸: lvl_cnt 뒤 칸에 값",
+  "9": "고정 값이 모두 남아 있다",
 };
 
 export function checkTitle(no: string, item: string): string {

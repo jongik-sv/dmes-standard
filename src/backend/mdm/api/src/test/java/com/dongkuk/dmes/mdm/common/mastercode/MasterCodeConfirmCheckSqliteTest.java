@@ -108,7 +108,7 @@ class MasterCodeConfirmCheckSqliteTest extends AbstractMdmSharedDbTest {
         MasterCodeConfirmCheckReport report = spi.report(request);
 
         assertEquals(List.of("1=PASSED", "2=PASSED", "2-1=PASSED", "2-2=WARNED", "3=DELEGATED", "4=PASSED",
-                "5=DEFERRED", "6=PASSED", "7=PASSED", "8=PASSED"), statuses(report));
+                "5=DEFERRED", "6=PASSED", "7=PASSED", "8=PASSED", "9=PASSED"), statuses(report));
         ConfirmCheckResult result = spi.check(request);
         assertEquals(List.of(), result.errors());
         assertEquals(List.of("CATEGORY_EMPTY CATE:COATING"), codeAndKey(result.warnings()));

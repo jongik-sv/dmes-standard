@@ -34,7 +34,7 @@ import {
   canDoButton,
   useUserButtonRbac,
 } from "@dk-oasis/shared/layout";
-import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
+import { AgDataGrid, GridBadge, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { Input, LinkButton, Select } from "@dk-oasis/shared/form";
 import { Modal } from "@dk-oasis/shared/modal";
 import { useMessage } from "@dk-oasis/shared/message-provider";
@@ -44,7 +44,7 @@ import { MdmPageLayout, VEIL_FRESH, VEIL_STALE, openMdmPage, peekMdmPageParams, 
 import { registerCode, searchCodes } from "./api";
 import { versionButtons } from "./buttons";
 import { CodeRegisterForm } from "./CodeRegisterForm";
-import { CodeHeaderCard, CodeLabelsCard, CodeVersionCard } from "./CodeDetail";
+import { CodeHeaderCard, CodeLabelsCard, CodeVersionCard, PROTECTED_TITLE } from "./CodeDetail";
 import {
   createVersion,
   cancelConfirm,
@@ -414,13 +414,22 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
         header: "마루 코드 ID",
         width: 150,
         align: "left",
-        render: (value) => (
-          <LinkButton
-            data-testid={`code-edit-link-${String(value)}`}
-            onClick={() => openMdmPage("dmc/codeItemEdit", { maruCodeId: String(value) })}
-          >
-            {String(value)}
-          </LinkButton>
+        // 보호 코드(V16)는 ID 뒤에 「보호」 배지를 붙인다 — 삭제·폐기를 서버가 막는다.
+        render: (value, row) => (
+          <>
+            <LinkButton
+              data-testid={`code-edit-link-${String(value)}`}
+              onClick={() => openMdmPage("dmc/codeItemEdit", { maruCodeId: String(value) })}
+            >
+              {String(value)}
+            </LinkButton>
+            {row.protectedCode ? (
+              <>
+                {" "}
+                <GridBadge label="보호" title={PROTECTED_TITLE} bg="var(--color-warning-soft)" color="var(--color-warning)" />
+              </>
+            ) : null}
+          </>
         ),
       },
       { key: "maruCodeName", header: "이름", width: 150, align: "left" },

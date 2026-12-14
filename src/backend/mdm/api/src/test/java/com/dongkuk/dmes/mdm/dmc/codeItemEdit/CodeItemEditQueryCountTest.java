@@ -104,10 +104,11 @@ class CodeItemEditQueryCountTest extends AbstractMdmSharedDbTest {
         }
         // 고친 뒤: 변경 10+3n(merge 확인 SELECT·닫기 UPDATE·새 구간 INSERT), 추가 10+2n(merge 확인 SELECT·INSERT),
         // 삭제 11+n+소속 연쇄(닫기 UPDATE, 그 코드의 열린 소속마다 UPDATE 1). 행마다 버전·코드 행 재조회가 없다.
+        // V16 부터 고정 값 조회(TB_MDM_CODE_FIXED) 1문이 저장마다 한 번 더 든다 — 행 수와 무관하다.
         assertEquals(3 * 15, counts.get("changed20") - counts.get("changed5"), "변경: 행마다 3문");
         assertEquals(2 * 15, counts.get("added20") - counts.get("added5"), "추가: 행마다 2문");
         assertEquals(15 + 5, counts.get("deleted20") - counts.get("deleted5"), "삭제: 행마다 1문 + 소속 연쇄 5건");
-        assertTrue(counts.get("changed5") <= 25 && counts.get("added5") <= 20 && counts.get("deleted5") <= 17, counts::toString);
+        assertTrue(counts.get("changed5") <= 26 && counts.get("added5") <= 21 && counts.get("deleted5") <= 18, counts::toString);
     }
 
     // ── 시드 ────────────────────────────────────────────────────────────

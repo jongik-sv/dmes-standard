@@ -352,14 +352,14 @@ class ContractStubCompileTest {
     }
 
     @Test
-    void 마스터코드_확정_검사_보고는_10행이고_면제_위임_보류를_구분하며_check_는_report_를_편_것이다() {
+    void 마스터코드_확정_검사_보고는_11행이고_면제_위임_보류를_구분하며_check_는_report_를_편_것이다() {
         MasterCodeConfirmCheckSpi spi = (MasterCodeConfirmCheckSpi) byTarget(VersionTarget.MASTER_CODE);
         VersionRef draft = new VersionRef(VersionTarget.MASTER_CODE, "PROC_CD", new BigDecimal("1.001"));
         LocalDateTime now = LocalDateTime.of(2026, 9, 24, 10, 0, 0);
 
         MasterCodeConfirmCheckReport firstReport = spi.report(new ConfirmCheckRequest(draft, now, null, "s", now));
         assertEquals(Arrays.asList(MasterCodeConfirmCheckItem.values()),
-                firstReport.results().stream().map(MasterCodeCheckItemResult::item).toList(), "항목 순서대로 10행");
+                firstReport.results().stream().map(MasterCodeCheckItemResult::item).toList(), "항목 순서대로 11행");
         assertEquals(MasterCodeCheckStatus.EXEMPT, statusOf(firstReport, MasterCodeConfirmCheckItem.APPLY_FROM_ORDER));
         assertEquals(MasterCodeCheckStatus.EXEMPT, statusOf(firstReport, MasterCodeConfirmCheckItem.HAS_CHANGES));
         assertEquals(MasterCodeCheckStatus.DEFERRED, statusOf(firstReport, MasterCodeConfirmCheckItem.DEPLOY_TARGET_EXISTS));

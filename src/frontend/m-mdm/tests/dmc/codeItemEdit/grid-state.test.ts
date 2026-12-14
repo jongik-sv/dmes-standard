@@ -2,7 +2,7 @@
 // 거르기·경로, 버전 표시(소수 세 자리), 칸 잠김(불변 규칙 39·40).
 import { describe, expect, it } from "vitest";
 import {
-  addRow, changesOf, editCell, filterByNode, fmtVer, isCellEditable, pathOf, removeRow, reorderRows, toEditRows,
+  addRow, changesOf, editCell, filterByNode, fmtVer, isCellEditable, isFixedRow, pathOf, removeRow, reorderRows, toEditRows,
   type ServerRow,
 } from "../../../pages/dmc/codeItemEdit/grid-state";
 import { STEEL_STD } from "./sim-fixtures";
@@ -161,5 +161,14 @@ describe("버전 표시(불변 규칙 40)", () => {
     expect(fmtVer("2")).toBe("v2.000");
     expect(fmtVer("2.000")).toBe("v2.000");
     expect(fmtVer("1.1")).toBe("v1.100");
+  });
+});
+
+describe("고정 값 행(V16)", () => {
+  it("서버가 fixed 로 준 행만 고정으로 본다 — 새 행·fixed 없는 행은 아니다", () => {
+    const rows = toEditRows([server("A", "에이", { fixed: true }), server("B", "비")]);
+    expect(isFixedRow(rows[0])).toBe(true);
+    expect(isFixedRow(rows[1])).toBe(false);
+    expect(isFixedRow(addRow(rows, {})[2])).toBe(false);
   });
 });

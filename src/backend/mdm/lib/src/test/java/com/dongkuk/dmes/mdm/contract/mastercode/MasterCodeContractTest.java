@@ -52,13 +52,14 @@ class MasterCodeContractTest {
     // ── 1: 확정 검사 8항 표(04:405-416, PRD FR-C5) ──
 
     @Test
-    void 확정_검사_8항은_10행이고_번호_심각도_면제_위임_보류가_원천과_같다() {
+    void 확정_검사_9항은_11행이고_번호_심각도_면제_위임_보류가_원천과_같다() {
         MasterCodeConfirmCheckItem[] items = MasterCodeConfirmCheckItem.values();
-        assertEquals(List.of("1", "2", "2-1", "2-2", "3", "4", "5", "6", "7", "8"),
+        assertEquals(List.of("1", "2", "2-1", "2-2", "3", "4", "5", "6", "7", "8", "9"),
                 Arrays.stream(items).map(MasterCodeConfirmCheckItem::no).toList());
         assertEquals(Set.of("2-1", "2-2", "5"), noWhere(i -> i.severity() == MasterCodeCheckSeverity.WARNING),
                 "경고는 2-1·2-2·5, 나머지는 거부");
-        assertEquals(Set.of("1", "2", "3", "4", "6", "7", "8"), noWhere(i -> i.severity() == MasterCodeCheckSeverity.REJECT));
+        assertEquals(Set.of("1", "2", "3", "4", "6", "7", "8", "9"), noWhere(i -> i.severity() == MasterCodeCheckSeverity.REJECT),
+                "9항(고정 값, V16)은 거부");
         assertEquals(Set.of("3", "4"), noWhere(MasterCodeConfirmCheckItem::firstVersionExempt), "최초 버전 면제(04:411-412)");
         assertEquals(Set.of("3"), noWhere(MasterCodeConfirmCheckItem::sharedCheck), "3항은 공통 서비스가 검사(F18)");
         assertEquals(Set.of("5"), noWhere(i -> !i.inScope()), "5항(배포 대상)은 보류(D9)");

@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mdm.dmc.codeEdit.dto;
 
+import java.util.List;
+
 /** 마루 코드 헤더 — 이름·설명·계층 칸 수·라벨은 버전 밖 값이다(04 「경미 수정」). 상태·현재 버전·미적용은 계산값. */
 public class CodeHeaderView {
 
@@ -26,6 +28,10 @@ public class CodeHeaderView {
     private String attr10Name;
     private String currentVerLabel;
     private String unappliedLabel;
+    /** 보호 코드(PROTECT_YN = 'Y', V16). */
+    private boolean protectedCode;
+    /** 고정 값(TB_MDM_CODE_FIXED, V16) — 새 버전에서 뺄 수 없는 코드 값. 코드 값 오름차순. */
+    private List<String> fixedCodes = List.of();
 
     public String getMaruCodeId() { return maruCodeId; }
     public String getMaruCodeName() { return maruCodeName; }
@@ -47,6 +53,8 @@ public class CodeHeaderView {
     public String getAttr10Name() { return attr10Name; }
     public String getCurrentVerLabel() { return currentVerLabel; }
     public String getUnappliedLabel() { return unappliedLabel; }
+    public boolean isProtectedCode() { return protectedCode; }
+    public List<String> getFixedCodes() { return fixedCodes; }
 
     public void setMaruCodeId(String v) { this.maruCodeId = v; }
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
@@ -68,4 +76,6 @@ public class CodeHeaderView {
     public void setAttr10Name(String v) { this.attr10Name = v; }
     public void setCurrentVerLabel(String v) { this.currentVerLabel = v; }
     public void setUnappliedLabel(String v) { this.unappliedLabel = v; }
+    public void setProtectedCode(boolean v) { this.protectedCode = v; }
+    public void setFixedCodes(List<String> v) { this.fixedCodes = v == null ? List.of() : v; }
 }

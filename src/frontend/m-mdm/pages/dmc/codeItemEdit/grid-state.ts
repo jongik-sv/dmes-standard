@@ -45,6 +45,8 @@ export interface ServerRow {
   prev?: Record<string, unknown> | null;
   tableCategories?: string[];
   patchBlocked?: boolean;
+  /** 고정 값(V16 TB_MDM_CODE_FIXED) — 프로그램이 쓰는 값이라 뺄 수 없다(이름은 바꿀 수 있다). 서버 저장이 다시 막는다. */
+  fixed?: boolean;
 }
 
 /** 화면의 편집 상태 — none(서버 그대로)·edited·deleted·new. */
@@ -251,6 +253,11 @@ export function changesOf(rows: EditRow[]): Record<string, unknown>[] {
     else if (r.__local === "new") out.push({ rowStatus: "ADDED", code: r.code, ...payloadValues(r) });
   }
   return out;
+}
+
+/** 고정 값 행은 [삭제]·되돌리기(이 DRAFT 에서 넣은 행을 빼는 일)를 막는다 — 서버(FIXED_CODE_REMOVED)와 같은 판정. */
+export function isFixedRow(row: EditRow): boolean {
+  return row.fixed === true;
 }
 
 /** 칸 잠김(불변 규칙 39) — 편집 가능한 DRAFT 에서만, 삭제 표시한 행은 잠그고, 코드 칸은 새 행만 연다. */

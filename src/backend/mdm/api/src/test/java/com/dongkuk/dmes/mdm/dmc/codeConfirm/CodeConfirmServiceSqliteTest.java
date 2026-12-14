@@ -259,14 +259,14 @@ class CodeConfirmServiceSqliteTest extends AbstractMdmSharedDbTest {
     // ── S3 validate ──────────────────────────────────────────────────────
 
     @Test
-    void S3_validate_는_10행이고_3항은_직전_apply_from_보다_엄격히_뒤여야_통과() {
+    void S3_validate_는_11행이고_3항은_직전_apply_from_보다_엄격히_뒤여야_통과() {
         seedM();
 
         Map<String, Object> same = service.validate(validate("M", "1.001", PREV_FROM));
         Map<String, Object> after = service.validate(validate("M", "1.001", "2026-01-01 00:00:01"));
 
-        assertEquals(10, list(after, "rows").size());
-        assertEquals(List.of("1", "2", "2-1", "2-2", "3", "4", "5", "6", "7", "8"),
+        assertEquals(11, list(after, "rows").size());
+        assertEquals(List.of("1", "2", "2-1", "2-2", "3", "4", "5", "6", "7", "8", "9"),
                 list(after, "rows").stream().map(r -> r.get("no")).toList());
         assertEquals("REJECTED", status(same, "3"));
         assertEquals("MDM008", ((List<Map<String, Object>>) checkRow(same, "3").get("issues")).get(0).get("code"));

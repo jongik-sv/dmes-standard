@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6f506d747c3d0fdfb286562a7a1450910a86cccd1085fc64030532e620badfc3 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=654ee55f79d944e471ee24a74d0c5273f9dfa9d405771cfeecaff4853a2665bc -->
 # 버전 확정 (mdm:dmc/codeConfirm)
 하는 일: 마루 코드의 작성 중 버전을 검사하고 적용 시각을 지정해 확정합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

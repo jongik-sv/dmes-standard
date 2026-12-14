@@ -22,6 +22,8 @@ import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeItemIssueCode;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeItemProjection;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeItemProjection.Change;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeItemSegmentOps;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeProtection;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRejections;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRows;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeScreenSupport;
@@ -102,11 +104,12 @@ public class CodeItemEditService {
     private final MdmCodeItemRepository itemRepository;
     private final MasterCodeScreenSupport support;
     private final MetaRevisionRecorder recorder;
+    private final MasterCodeLedgerQueries ledger;
 
     public CodeItemEditService(MasterCodeRows rows, MasterCodeSegmentService segments, MasterCodeItemSegmentOps itemOps,
                                VersionWriteGuard versionWriteGuard, MdmCurrentUser currentUser,
                                MdmCodeItemRepository itemRepository, MasterCodeScreenSupport support,
-                               MetaRevisionRecorder recorder) {
+                               MetaRevisionRecorder recorder, MasterCodeLedgerQueries ledger) {
         this.rows = rows;
         this.segments = segments;
         this.itemOps = itemOps;
@@ -115,6 +118,7 @@ public class CodeItemEditService {
         this.itemRepository = itemRepository;
         this.support = support;
         this.recorder = recorder;
+        this.ledger = ledger;
     }
 
     // ── action: search ────────────────────────────────────────────────────
@@ -147,7 +151,11 @@ public class CodeItemEditService {
         List<MdmCodeVer> versions = rows.versions(code.getMaruCodeId()).stream()
                 .sorted(Comparator.comparing(MdmCodeVer::getVer).reversed()).toList();
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("header", headerMap(code));
+        Set<String> fixed = new LinkedHashSet<>(ledger.fixedCodes(code.getMaruCodeId()));
+        Map<String, Object> header = headerMap(code);
+        header.put("protectedCode", code.isProtectedCode()); // V16 — 「보호」 배지
+        header.put("fixedCodes", List.copyOf(fixed));         // V16 — 뺄 수 없는 코드 값
+        result.put("header", header);
         result.put("versions", versions.stream().map(MasterCodeScreenSupport::versionMap).toList());
 
         Optional<MdmCodeVer> chosen = isBlank(request.getVer()) ? defaultVersion(versions)
@@ -205,6 +213,7 @@ public class CodeItemEditService {
                     boolean fromReleased = VersionStatus.RELEASED.name().equals(statusByVer.get(verText(r.fromVer())));
                     m.put("patchBlocked", fromReleased && items.stream().anyMatch(e -> e.getCode().equals(r.code())
                             && blockingVers.stream().anyMatch(b -> same(b, e.getFromVer()))));
+                    m.put("fixed", fixed.contains(r.code())); // V16 — 화면은 이 행의 삭제를 막는다(서버가 저장 때 다시 본다)
                     rowMaps.add(m);
                 });
         result.put("rows", rowMaps);
@@ -216,6 +225,7 @@ public class CodeItemEditService {
                 .forEach(r -> {
                     Map<String, Object> m = rowMap(r);
                     m.put("change", "REMOVED");
+                    m.put("fixed", fixed.contains(r.code()));
                     m.put("tableCategories", cateItems.stream()
                             .filter(ci -> ci.getCode().equals(r.code()) && same(ci.getToVer(), v))
                             .map(MdmCodeCateItem::getCateId).sorted().toList());
@@ -363,6 +373,13 @@ public class CodeItemEditService {
         long rowVersion = versionWriteGuard.beginDraftWrite(ref, request.getRowVersion(), currentUser.userId());
         segments.revert(ref, new MasterCodeSegmentKey(MasterCodeSegmentTable.ITEM, null, request.getCode()));
         List<MasterCodeItemEntry> after = entries(segments.viewAt(ref));
+        // V16 — 되돌리기로 고정 값이 빠지면(이 DRAFT 에서 넣은 고정 값 행을 되돌림) 거부한다. 앞선 쓰기는 OASIS 트랜잭션과 함께 되돌아간다.
+        List<MdmCheckIssue> fixedIssues = MasterCodeProtection.fixedIssues(
+                ledger.fixedCodes(code.getMaruCodeId()).stream().filter(c -> c.equals(request.getCode())).toList(),
+                after.stream().map(MasterCodeItemEntry::code).toList());
+        if (!fixedIssues.isEmpty()) {
+            throw MasterCodeRejections.saveRejected(fixedIssues);
+        }
         if (after.stream().anyMatch(e -> e.code().equals(request.getCode()))) {
             List<MdmCheckIssue> issues = MasterCodeItemChecks.check(checkHeader(code), after, Set.of(request.getCode()));
             if (!issues.isEmpty()) {
@@ -453,6 +470,11 @@ public class CodeItemEditService {
         issues.addAll(MasterCodeItemChecks.check(checkHeader(code), applied.viewAfter(), applied.touched()));
         Set<String> codesAfter = new LinkedHashSet<>();
         applied.viewAfter().forEach(e -> codesAfter.add(e.code()));
+        // V16 — 이 저장이 빼는 고정 값(V 에 있었고 적용 뒤 없는 값). 같은 저장에서 지우고 다시 넣는 것은 남으므로 통과한다.
+        Set<String> codesAtV = new HashSet<>();
+        view.items().forEach(r -> codesAtV.add(r.code()));
+        issues.addAll(MasterCodeProtection.fixedIssues(
+                ledger.fixedCodes(code.getMaruCodeId()).stream().filter(codesAtV::contains).toList(), codesAfter));
         MasterCodeCateSaves.Plan cate = MasterCodeCateSaves.project(
                 view.categories().stream().map(MasterCodeCateRow::definition).toList(), codesAfter, categoryRows,
                 memberRows);

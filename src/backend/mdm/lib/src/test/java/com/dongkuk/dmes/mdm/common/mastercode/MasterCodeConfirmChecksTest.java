@@ -37,7 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** TSK-06-05 design.md §3.1 CK1~CK8 — 확정 검사 10행 보고서(§6.3, 불변 규칙 I1~I11). */
+/** TSK-06-05 design.md §3.1 CK1~CK8 — 확정 검사 11행 보고서(V16 9항 포함)(§6.3, 불변 규칙 I1~I11). */
 class MasterCodeConfirmChecksTest {
 
     private static final BigDecimal V1_000 = new BigDecimal("1.000");
@@ -49,14 +49,14 @@ class MasterCodeConfirmChecksTest {
             List.of(new VersionDiffEntry("ITEM:A", DiffKind.ADDED, null, Map.of()));
     private static final MasterCodeCateRow BASE = cate("BASE", CategoryKind.REGEX, ".*", CategoryDefTarget.CODE);
 
-    // ── CK1 10행·순서 ───────────────────────────────────────────────────
+    // ── CK1 11행·순서 ───────────────────────────────────────────────────
 
     @Test
-    void CK1_report_는_항목_enum_순서대로_10행() {
+    void CK1_report_는_항목_enum_순서대로_11행() {
         MasterCodeConfirmCheckReport report = report(false, FLAT, clean(), SOME_DIFF);
 
         assertEquals(DRAFT, report.draft());
-        assertEquals(10, report.results().size());
+        assertEquals(11, report.results().size());
         assertEquals(Arrays.asList(MasterCodeConfirmCheckItem.values()),
                 report.results().stream().map(MasterCodeCheckItemResult::item).toList());
     }
@@ -68,7 +68,7 @@ class MasterCodeConfirmChecksTest {
         MasterCodeConfirmCheckReport report = report(false, FLAT, clean(), SOME_DIFF);
 
         assertEquals(List.of("1=PASSED", "2=PASSED", "2-1=PASSED", "2-2=PASSED", "3=DELEGATED", "4=PASSED",
-                "5=DEFERRED", "6=PASSED", "7=PASSED", "8=PASSED"), statuses(report));
+                "5=DEFERRED", "6=PASSED", "7=PASSED", "8=PASSED", "9=PASSED"), statuses(report));
         assertTrue(report.results().stream().allMatch(r -> r.issues().isEmpty()));
     }
 
@@ -220,6 +220,22 @@ class MasterCodeConfirmChecksTest {
     }
 
     @Test
+    void CK2_9항_고정_값이_빠지면_최초_버전이어도_거부하고_남아_있으면_통과() {
+        MasterCodeVersionView view = view(List.of(item("A", values("에이", 1, null))), List.of(BASE), List.of());
+
+        MasterCodeConfirmCheckReport missing = MasterCodeConfirmChecks.report(DRAFT, true, FLAT, view, List.of(),
+                List.of("A", "URGENT"));
+        assertEquals(MasterCodeCheckStatus.REJECTED, status(missing, "9"));
+        assertEquals(List.of("ITEM:URGENT code"), keyAndField(issues(missing, "9")));
+        assertEquals("FIXED_CODES_KEPT", issues(missing, "9").get(0).code());
+        assertEquals(List.of("FIXED_CODES_KEPT ITEM:URGENT"),
+                codeAndKey(MasterCodeConfirmChecks.flatten(missing).errors()));
+
+        MasterCodeConfirmCheckReport kept = MasterCodeConfirmChecks.report(DRAFT, true, FLAT, view, List.of(), List.of("A"));
+        assertEquals(MasterCodeCheckStatus.PASSED, status(kept, "9"));
+    }
+
+    @Test
     void CK2_I7_diff_에_없는_바뀌지_않은_옛_행의_위반도_잡는다() {
         MasterCodeVersionView view = view(List.of(item("OLD", values("옛", 1, "270")),
                 item("NEW", values("새", 2, null))), List.of(BASE), List.of());
@@ -237,7 +253,7 @@ class MasterCodeConfirmChecksTest {
         MasterCodeConfirmCheckReport report = report(true, FLAT, clean(), List.of());
 
         assertEquals(List.of("1=PASSED", "2=PASSED", "2-1=PASSED", "2-2=PASSED", "3=EXEMPT", "4=EXEMPT",
-                "5=DEFERRED", "6=PASSED", "7=PASSED", "8=PASSED"), statuses(report));
+                "5=DEFERRED", "6=PASSED", "7=PASSED", "8=PASSED", "9=PASSED"), statuses(report));
         assertEquals(List.of(), issues(report, "4"));
     }
 

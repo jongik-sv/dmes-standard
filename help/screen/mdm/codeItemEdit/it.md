@@ -75,9 +75,12 @@ patchable = 원천 MDM && 상태 RELEASED
 | `ATTR_WITHOUT_LABEL` | 라벨 없는 추가 컬럼에 값 |
 | `TEXT_TOO_LONG` | 이름·약칭·설명·추가 컬럼 4000바이트 초과 |
 | `SEGMENT_OVERLAP` · `CODE_NOT_FOUND` · `SOURCE_EXTERNAL` | 구간 겹침, V 에 없는 코드, EXTERNAL 원천 |
+| `FIXED_CODE_REMOVED` | 저장 전 V 에 있던 고정 값(`TB_MDM_CODE_FIXED`, V16)이 저장 뒤 V 에 없음. 같은 저장에서 지우고 다시 추가하면 통과 |
 
 - 카테고리·소속 이슈(`MasterCodeCateIssueCode`): ID 필수·콤마 공백·길이, 이름 필수, 잘못된 정규식, 대상 칸 불가, 종류 변경 불가, ID 겹침, V 에 없는 카테고리·코드.
 - 예약 카테고리 `BASE` 를 변경하면 `MDM012` `예약 카테고리 BASE 는 편집·삭제할 수 없습니다`.
+- 고정 값 검사는 저장(`project` :465)과 행 되돌리기(`revert` :362)에서 합니다. 확정 검사 9항이 한 번 더 확인합니다(codeConfirm).
+- 조회 응답 머리에 `protectedCode`·`fixedCodes`, 행마다 `fixed` 를 싣습니다(`view` :154·:216). 화면은 `fixed` 행의 [삭제]를 비활성화합니다(`grid-state.ts` `isFixedRow`).
 
 ## 저장 흐름
 
@@ -109,7 +112,7 @@ flowchart TD
 - **입력**: `maruCodeId`·`ver`·`rowVersion` + 그리드 `rows`·`categories`·`members`(빈 배열이라도 셋 다)
 - **처리**: 코드 헤더 조회 → 버전 존재 확인 → 원천 EXTERNAL 거절 → 세 그리드가 모두 비어 있으면 거절 → rowVersion 필수
 - **예외**: `SOURCE_EXTERNAL`(MDM022) · `저장할 변경이 없습니다` · `rowVersion 이 없습니다`
-- **소스**: `save` :315-327
+- **소스**: `save` :325-327
 </details>
 
 <details>
@@ -122,7 +125,7 @@ flowchart TD
 - **출력**: 바뀐 코드 행 목록과 카테고리 계획
 - **예외**: 이슈 1건 이상 → `코드 저장 검사를 통과하지 못했습니다`(MDM022, 이슈 목록 동봉)
 - **비고**: `validate` 는 같은 코드로 검사만 하고 이슈를 성공 응답으로 반환합니다
-- **소스**: `project` :448 · `validate` :284 · `MasterCodeItemChecks.check` :31
+- **소스**: `project` :465 · `validate` :294 · `MasterCodeItemChecks.check` :31
 </details>
 
 <details>
@@ -131,7 +134,7 @@ flowchart TD
 - **입력**: 카테고리 계획
 - **처리**: 계획에 `BASE` 카테고리 변경이 있으면 거절합니다
 - **예외**: `예약 카테고리 BASE 는 편집·삭제할 수 없습니다`(MDM012)
-- **소스**: `save` :335-337
+- **소스**: `save` :345-337
 </details>
 
 <details>
@@ -142,7 +145,7 @@ flowchart TD
 - **출력**: 새 rowVersion
 - **예외**: `DRAFT 소유자만 할 수 있습니다`(MDM003) · MDM001 · MDM002 · MDM007
 - **비고**: P-01-P-03 에서 거절되면 이 단계를 실행하지 않으므로 ROW_VERSION 은 변경되지 않습니다
-- **소스**: `save` :340 · `common/version/DefaultVersionWriteGuard.beginDraftWrite`
+- **소스**: `save` :350 · `common/version/DefaultVersionWriteGuard.beginDraftWrite`
 </details>
 
 <details>
@@ -152,7 +155,7 @@ flowchart TD
 - **처리**: 코드 행 추가·수정·삭제를 선분으로 저장합니다(V 에서 시작하는 새 선분을 만들고 앞 선분은 V 에서 닫음). 이어서 카테고리, 소속 순서로 저장합니다
 - **출력**: `rowVersion` · `closedCategories`(코드 삭제로 함께 닫힌 소속)
 - **예외**: 저장 중 예외가 발생하면 OASIS 트랜잭션이 ROW_VERSION 증가분까지 롤백합니다
-- **소스**: `save` :342-347 · `common/mastercode/MasterCodeItemSegmentOps.java` `applyItems` · `MasterCodeCateSaves.apply`
+- **소스**: `save` :352-347 · `common/mastercode/MasterCodeItemSegmentOps.java` `applyItems` · `MasterCodeCateSaves.apply`
 </details>
 
 ### 되돌리기·경미 수정 P-06-P-07
@@ -162,9 +165,9 @@ flowchart TD
 
 - **입력**: 코드 행은 `code`, 카테고리는 `table`(CATE·CATE_ITEM)·`cateId`·`code`
 - **처리**: 원천 EXTERNAL 거절(코드 행) → `beginDraftWrite` → 그 키의 V 선분 변경을 되돌립니다. 코드 행은 되돌린 뒤 V 모습을 다시 검사합니다
-- **예외**: `rowVersion·code 가 필요합니다` · `rowVersion·table·cateId 가 필요합니다` · 되돌린 행이 검사에 걸리면 MDM022(롤백)
+- **예외**: `rowVersion·code 가 필요합니다` · `rowVersion·table·cateId 가 필요합니다` · 되돌린 행이 검사에 걸리면 MDM022(롤백) · 이 DRAFT 에서 추가한 고정 값 행을 되돌리면 `FIXED_CODE_REMOVED`(MDM022, 롤백)
 - **비고**: 되돌리기는 저장과 달리 `beginDraftWrite` 를 먼저 실행합니다. 거절되면 트랜잭션을 롤백합니다
-- **소스**: `revert` :352 · `CodeCateEditService.revert` :243
+- **소스**: `revert` :362 · `CodeCateEditService.revert` :243
 </details>
 
 <details>
@@ -178,16 +181,16 @@ flowchart TD
   4. 이름·약칭·설명 4000바이트 검사 → 그 행을 제자리에서 수정합니다 → 메타 캐시 기록
 - **예외**: MDM013 · `확정된 버전의 행만 경미 수정한다`(PATCH_NOT_RELEASED, MDM023) · `DRAFT에서 고치세요`(PATCH_KEY_CHANGED_IN_UNAPPLIED, MDM023) · `경미 수정할 행이 없습니다: <code>@<ver>`
 - **비고**: `beginDraftWrite` 를 거치지 않으므로 ROW_VERSION 을 증가시키지 않습니다. 확정 검사 4항(바뀐 행 없음)에 걸리지 않고 이름만 수정하는 방법입니다
-- **소스**: `patch` :381 · `PATCH_BLOCKING` :94 · `requireSteward` :432 · `MasterCodeItemChecks.checkPatchText` :110
+- **소스**: `patch` :398 · `PATCH_BLOCKING` :96 · `requireSteward` :449 · `MasterCodeItemChecks.checkPatchText` :110
 </details>
 
 ## 조회 동작
 
 | 서비스·action | 메서드 | 조회 대상 | 처리 내용 |
 |---|---|---|---|
-| `codeItemEdit` `search` | `search` :123 | CODE | 코드 선택 목록 |
-| `codeItemEdit` `view` | `view` :145 | CODE·CODE_VER·선분 표 | 헤더, 버전 목록, 선택 버전(`editable`·`patchable`·`warning`), V 모습 행과 직전 대비 `change`(ADDED·CHANGED·NONE·REMOVED), 닫힌 코드 |
-| `codeItemEdit` `compare` | `preview` :241 | 선분 표 | 카테고리 하나의 해석 결과(해당 코드·이유·건수) |
+| `codeItemEdit` `search` | `search` :127 | CODE | 코드 선택 목록 |
+| `codeItemEdit` `view` | `view` :149 | CODE·CODE_VER·선분 표 | 헤더, 버전 목록, 선택 버전(`editable`·`patchable`·`warning`), V 모습 행과 직전 대비 `change`(ADDED·CHANGED·NONE·REMOVED), 닫힌 코드 |
+| `codeItemEdit` `compare` | `preview` :251 | 선분 표 | 카테고리 하나의 해석 결과(해당 코드·이유·건수) |
 | `codeCateEdit` `view` | `CodeCateEditService.view` :117 | CATE·CATE_ITEM | 카테고리 목록·매칭 건수 |
 | `codeCateEdit` `compare` | `CodeCateEditService.preview` :163 | 선분 표 | 저장 전 정규식으로 미리보기. 정규식은 서버 `Pattern` 으로만 해석 |
 
@@ -210,6 +213,7 @@ flowchart TD
 
 - `TB_MDM_CODE_CATE`: 카테고리 정의. `DEF_KIND` REGEX 면 `DEF_EXPR`·`DEF_TARGET` 필수, TABLE 이면 둘 다 NULL(DB CHECK). PK 에 `FROM_VER` 포함.
 - `TB_MDM_CODE_CATE_ITEM`: TABLE 카테고리 소속 코드. 선분.
+- `TB_MDM_CODE_FIXED`(V16): 고정 값. 선분이 아닌 `(MARU_CODE_ID, CODE)` 한 행이라 코드 행이 바뀌어도 유지됩니다.
 - 근거: `V1__baseline.sql`(TB_MDM_CODE_ITEM·CATE·CATE_ITEM), `entity/MdmCodeItem.java`. Flyway 위치는 `src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle`.
 
 ## 장애 대응
@@ -226,6 +230,7 @@ flowchart TD
 |---|---|---|
 | `코드 저장 검사를 통과하지 못했습니다` | P-02 이슈 | 행에 표시된 이슈를 수정 |
 | `예약 카테고리 BASE 는 편집·삭제할 수 없습니다` | BASE 변경 | BASE 는 변경하지 않음 |
+| `… 고정 값이라 뺄 수 없습니다(이름은 바꿀 수 있습니다)` | 고정 값 행 삭제(`FIXED_CODE_REMOVED`) | 삭제 표시 취소. 고정 값을 풀려면 새 Flyway 파일 |
 | `DRAFT 소유자만 할 수 있습니다` | 소유자 아님 | 선점 |
 | `다른 사용자가 수정했습니다. 다시 불러오세요` | row_version 어긋남 | [조회] 후 다시 |
 | `경미 수정을 할 수 없습니다` + `DRAFT에서 고치세요` | 미확정 버전에서 같은 코드를 수정함 | DRAFT 에서 수정 |
@@ -234,7 +239,7 @@ flowchart TD
 ## 확인 필요
 
 - **카테고리 탭 권한**: 탭의 조회·미리보기·되돌리기는 `codeCateEdit` 서비스를 호출하지만(`cate/api.ts:18`), 편집 버튼 판정은 `codeItemEdit` 의 `save` 권한을 기준으로 합니다(`cate/CategoryTab.tsx:35`). `codeItemEdit` 퍼미션만 받은 역할이 카테고리 탭에서 403 을 받는지 실측하지 않았습니다.
-- **경미 수정 담당자 가드**: 공용 `MdmStewardGuard` 대신 서비스 안에 별도로 구현한 검사가 「06-02 머지 뒤 연결」 주석과 함께 남아 있습니다(`CodeItemEditService.java:432-436`). 동작은 같습니다.
+- **경미 수정 담당자 가드**: 공용 `MdmStewardGuard` 대신 서비스 안에 별도로 구현한 검사가 「06-02 머지 뒤 연결」 주석과 함께 남아 있습니다(`CodeItemEditService.java:449-453`). 동작은 같습니다.
 
 ## 소스 위치
 

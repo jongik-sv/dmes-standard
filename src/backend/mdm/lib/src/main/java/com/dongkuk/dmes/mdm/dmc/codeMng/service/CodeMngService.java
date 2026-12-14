@@ -81,6 +81,7 @@ public class CodeMngService {
             row.setPending(s.pending());
             row.setUnappliedLabel(s.unappliedLabel());
             row.setUnappliedCount(s.unapplied().size());
+            row.setProtectedCode(h.protectedCode());
             rows.add(row);
         }
         CodeMngSearchResult result = new CodeMngSearchResult();

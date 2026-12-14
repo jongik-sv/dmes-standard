@@ -53,7 +53,7 @@ public class MasterCodeConfirmCheck implements MasterCodeConfirmCheckSpi {
                 .orElseThrow(() -> new IllegalStateException("마루 코드가 없습니다: " + draft.objectId()));
         return MasterCodeConfirmChecks.report(draft, request.previousReleasedApplyFrom() == null,
                 new MasterCodeItemChecks.Header(header.lvlCnt(), header.attrNames()), segments.viewAt(draft),
-                entries(draft));
+                entries(draft), ledger.fixedCodes(draft.objectId()));
     }
 
     @Override

@@ -15,12 +15,13 @@
  * `buttons`(versionButtons 결과)·`allowed`(busy·권한 판정)는 page.tsx 가 한 번만 계산해 내려준다.
  * [코드 편집] 하나로 줄인 버튼(D-101)은 버전을 하나 고르면 늘 켠다 — 읽기 전용 여부는 codeItemEdit 이 판단하므로
  * 권한도 쓰기 액션이 아닌 `view` 로 본다. 헤더의 [폐기]/[삭제] 전환(D-102)은 `flags.neverReleased` 로 고른다.
+ * 보호 코드(`flags.protectedCode`, V16)는 [폐기]·[삭제] 를 그리지 않고 「보호」 배지와 고정 값을 보인다 — 서버가 실행 때 다시 막는다.
  */
 import { useCallback, useMemo } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Button, Input, Select, Textarea } from "@dk-oasis/shared/form";
+import { Badge, Button, Input, Select, Textarea } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { DraftLockBadge, VersionActionBar, VersionStatusBadge, type MdmVersionStatus } from "@/shell";
@@ -34,6 +35,9 @@ export const mutedText = { color: "var(--color-text-muted)", fontSize: "var(--fo
 const cardTitle = { padding: "var(--spacing-sm) var(--spacing-md) 0", fontWeight: 600 } as const;
 
 const VERSION_GRID_HEIGHT = 240;
+
+/** 「보호」 배지 설명 — 목록(page.tsx)도 같은 문구를 쓴다. */
+export const PROTECTED_TITLE = "보호 코드: 프로그램이 쓰는 코드라 삭제·폐기할 수 없습니다";
 
 // 버전 목록 열. 행 원본(VersionView)을 render 로 받아 배지·조합 문구를 그린다.
 function versionColumns(currentUserId: string | null): GridColumn[] {
@@ -102,6 +106,8 @@ export function CodeHeaderCard({
 }: CodeHeaderCardProps) {
   const { showMessage } = useMessage();
   const neverReleased = !!flags.neverReleased;
+  const protectedCode = !!flags.protectedCode;
+  const fixedCodes = header.fixedCodes ?? [];
   const canSaveHeader = allowed(buttons.headerSave.enabled, "save");
   const canDeprecate = allowed(buttons.deprecate.enabled, "execute");
   const canDeleteCodeBtn = allowed(!!flags.canDeleteCode, "delete");
@@ -131,7 +137,15 @@ export function CodeHeaderCard({
         <tbody>
           <tr>
             <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="마루 코드 ID" /></th>
-            <td style={DETAIL_VALUE_CELL} data-testid="header-code-id">{header.maruCodeId}</td>
+            <td style={DETAIL_VALUE_CELL}>
+              <span data-testid="header-code-id">{header.maruCodeId}</span>
+              {protectedCode && (
+                <>
+                  {" "}
+                  <Badge label="보호" tone="warning" testId="header-protected" title={PROTECTED_TITLE} />
+                </>
+              )}
+            </td>
             <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="sourceKind" label="원천" /></th>
             <td style={DETAIL_VALUE_CELL}>{header.sourceKind}</td>
           </tr>
@@ -145,6 +159,15 @@ export function CodeHeaderCard({
               {header.currentVerLabel} · 미적용 {header.unappliedLabel}
             </td>
           </tr>
+          {fixedCodes.length > 0 && (
+            <tr>
+              <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="fixedCodes" meta={false} label="고정 값" /></th>
+              <td style={DETAIL_VALUE_CELL} colSpan={3}>
+                <span data-testid="header-fixed-codes">{fixedCodes.join(", ")}</span>
+                <span style={mutedText}> — 새 버전에서 뺄 수 없습니다(이름은 바꿀 수 있습니다)</span>
+              </td>
+            </tr>
+          )}
           <tr>
             <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeName" label="이름" required /></th>
             <td style={DETAIL_VALUE_CELL} colSpan={3}>
@@ -189,7 +212,7 @@ export function CodeHeaderCard({
         <Button data-testid="header-save" variant="primary" disabled={!canSaveHeader} onClick={onSaveHeader}>
           저장
         </Button>
-        {neverReleased ? (
+        {protectedCode ? null : neverReleased ? (
           <Button data-testid="header-delete-code" variant="danger" disabled={!canDeleteCodeBtn} onClick={handleDeleteCode}>
             삭제
           </Button>

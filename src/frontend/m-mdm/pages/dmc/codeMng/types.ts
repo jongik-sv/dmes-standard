@@ -14,6 +14,8 @@ export interface CodeMngRow {
   pending: boolean;
   unappliedLabel: string;
   unappliedCount: number;
+  /** 보호 코드(서버 PROTECT_YN = 'Y', V16) — 삭제·폐기를 서버가 막는다. 목록에 「보호」 배지를 그린다. */
+  protectedCode?: boolean;
 }
 
 export interface CodeMngSearchResult {

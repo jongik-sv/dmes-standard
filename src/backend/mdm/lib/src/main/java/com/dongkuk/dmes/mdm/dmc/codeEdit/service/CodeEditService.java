@@ -5,6 +5,7 @@ import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries.Header;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeProtection;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRemoval;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary.Summary;
@@ -193,6 +194,9 @@ public class CodeEditService {
 
     public CodeEditView deprecate(CodeDeprecateRequest request) {
         MdmCode code = requireWritable(request == null ? null : request.getMaruCodeId());
+        if (code.isProtectedCode()) {
+            throw MasterCodeProtection.rejected(MasterCodeProtection.DEPRECATE_REJECTED); // V16 — 보호 코드는 폐기하지 않는다
+        }
         if (MaruObjectStatus.DEPRECATED.name().equals(code.getStatus())) {
             throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED, "이미 폐기된 마루 코드입니다", List.of());
         }
@@ -259,7 +263,8 @@ public class CodeEditService {
     /**
      * 확정 취소 — 아직 적용 시각이 오지 않은 확정 버전을 작성 중으로 되돌린다(ADR-0002 D8, TSK-02-01 D4-1).
      *
-     * <p>판정·구간 복구·상위 상태는 공용 버전 상태 서비스가 한다. 여기서는 담당자 가드(I12)와 요청 조립만 맡는다.
+     * <p>판정·구간 복구·상위 상태는 공용 버전 상태 서비스가 한다. 여기서는 담당자 가드(I12)와 요청 조립만 맡는다. 보호 코드의 하나뿐인
+     * 확정 버전 취소는 공용 서비스가 부르는 확정 취소 검사({@code MasterCodeConfirmCancelGuard}, V16)가 거부한다.
      */
     public CodeEditView cancelConfirm(CodeDraftRequest request) {
         stewardGuard.requireSteward(); // I12
@@ -279,6 +284,9 @@ public class CodeEditService {
      */
     private Map<String, Object> deleteCode(CodeDraftRequest request) {
         MdmCode code = requireWritable(request.getMaruCodeId());
+        if (code.isProtectedCode()) {
+            throw MasterCodeProtection.rejected(MasterCodeProtection.DELETE_REJECTED); // V16 — 보호 코드는 지우지 않는다
+        }
         String id = code.getMaruCodeId();
         List<VerRow> versions = ledger.versions(id);
         if (!neverReleased(versions)) {
@@ -493,6 +501,8 @@ public class CodeEditService {
         boolean steward = currentUser.roleIds().contains(MdmRoles.STEWARD);
         boolean sourceMdm = MasterCodeSourceKind.MDM.name().equals(h.sourceKind());
         boolean deprecated = MaruObjectStatus.DEPRECATED.name().equals(h.status());
+        boolean protectedCode = h.protectedCode();
+        long releasedCount = versions.stream().filter(v -> VersionStatus.RELEASED.name().equals(v.status())).count();
 
         CodeHeaderView header = new CodeHeaderView();
         header.setMaruCodeId(h.maruCodeId());
@@ -516,6 +526,8 @@ public class CodeEditService {
         header.setAttr10Name(a.get(9));
         header.setCurrentVerLabel(s.currentVerLabel());
         header.setUnappliedLabel(s.unappliedLabel());
+        header.setProtectedCode(protectedCode);
+        header.setFixedCodes(ledger.fixedCodes(id));
 
         List<CodeVersionRow> rows = new ArrayList<>(versions.size());
         List<String> restoreSources = new ArrayList<>();
@@ -542,7 +554,8 @@ public class CodeEditService {
             boolean cancelConfirmable = VersionStatus.RELEASED.name().equals(v.status())
                     && v.applyFrom() != null && v.applyFrom().isAfter(now())
                     && ownedBy(v, currentUser.userId())
-                    && s.unapplied().size() == 1;
+                    && s.unapplied().size() == 1
+                    && !(protectedCode && releasedCount == 1); // V16 — 보호 코드의 하나뿐인 확정 버전은 취소하지 않는다
             row.setCancelConfirmable(cancelConfirmable);
         }
 
@@ -556,11 +569,13 @@ public class CodeEditService {
         flags.setNextMajor(nv.nextMajor());
         flags.setNextMinor(nv.nextMinor());
         flags.setMinorLimit(max != null && !VersionNumbers.canMinor(max));
-        flags.setCanDeprecate(!deprecated && s.unapplied().isEmpty() && sourceMdm);
+        flags.setCanDeprecate(!deprecated && s.unapplied().isEmpty() && sourceMdm && !protectedCode);
         flags.setEditable(sourceMdm && steward);
         boolean never = neverReleased(versions);
         flags.setNeverReleased(never);
-        flags.setCanDeleteCode(never && sourceMdm && steward && versions.stream().noneMatch(this::ownedByOther));
+        flags.setCanDeleteCode(never && sourceMdm && steward && !protectedCode
+                && versions.stream().noneMatch(this::ownedByOther));
+        flags.setProtectedCode(protectedCode);
 
         CodeEditView view = new CodeEditView();
         view.setHeader(header);

@@ -4,7 +4,7 @@ import static com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeCheckSeverity.R
 import static com.dongkuk.dmes.mdm.contract.mastercode.MasterCodeCheckSeverity.WARNING;
 
 /**
- * 확정 검사 8항(원천 「상신 시 검사」 04:405-416, PRD FR-C5). 순서는 화면 표 순서다(1·2·2-1·2-2·3~8, 10행).
+ * 확정 검사 9항(원천 「상신 시 검사」 04:405-416, PRD FR-C5 + V16 고정 값 9항). 순서는 화면 표 순서다(1·2·2-1·2-2·3~9, 11행).
  *
  * <p>{@code firstVersionExempt} 는 최초 버전(직전 RELEASED 없음)에서 면제(3·4항), {@code sharedCheck} 는 공통 서비스가
  * {@code ApplyFromOrderCheck} 로 이미 검사해 SPI 가 반복하지 않음(3항, 규칙 7 로 "직전 RELEASED apply_from 보다 뒤"),
@@ -30,7 +30,9 @@ public enum MasterCodeConfirmCheckItem {
     /** 이름 없는 속성 칸에 값. */
     ATTR_WITHOUT_LABEL("7", REJECT, false, false, true),
     /** lvl_cnt 를 넘는 계층 칸에 값. */
-    LVL_BEYOND_CNT("8", REJECT, false, false, true);
+    LVL_BEYOND_CNT("8", REJECT, false, false, true),
+    /** 고정 값(TB_MDM_CODE_FIXED, V16)이 이 버전에 모두 남아 있다 — 코드 편집 저장 검사의 안전망. 최초 버전도 본다. */
+    FIXED_CODES_KEPT("9", REJECT, false, false, true);
 
     private final String no;
     private final MasterCodeCheckSeverity severity;

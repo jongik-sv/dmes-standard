@@ -32,11 +32,22 @@ public final class MasterCodeFixtures {
 
     /** FK 역순(F16). */
     public void clear() {
+        jdbc.update("DELETE FROM TB_MDM_CODE_FIXED"); // V16 고정 값 — TB_MDM_CODE FK
         jdbc.update("DELETE FROM TB_MDM_CODE_CATE_ITEM");
         jdbc.update("DELETE FROM TB_MDM_CODE_CATE");
         jdbc.update("DELETE FROM TB_MDM_CODE_ITEM");
         jdbc.update("DELETE FROM TB_MDM_CODE_VER");
         jdbc.update("DELETE FROM TB_MDM_CODE");
+    }
+
+    /** 보호 코드로 만든다(V16 — 운영은 Flyway 파일만 바꾼다). */
+    public void protect(String id) {
+        jdbc.update("UPDATE TB_MDM_CODE SET PROTECT_YN = 'Y' WHERE MARU_CODE_ID = ?", id);
+    }
+
+    /** 고정 값 한 건(V16 TB_MDM_CODE_FIXED). */
+    public void fixed(String id, String code) {
+        jdbc.update("INSERT INTO TB_MDM_CODE_FIXED (MARU_CODE_ID, CODE, VER) VALUES (?, ?, 0)", id, code);
     }
 
     /** attrNames 는 attr01_name 부터 차례로. */

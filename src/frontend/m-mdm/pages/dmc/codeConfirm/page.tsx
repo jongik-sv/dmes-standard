@@ -18,7 +18,7 @@ import {
   ContentBody, ContentPanel, SearchArea, SearchField, canDoButton, useUserButtonRbac,
 } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Button, DateTimePicker, Input } from "@dk-oasis/shared/form";
+import { Badge, Button, DateTimePicker, Input } from "@dk-oasis/shared/form";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { DraftLockBadge, MdmPageLayout, VEIL_FRESH, VEIL_STALE, VersionStatusBadge, useMdmPageParams } from "@/shell";
@@ -317,6 +317,10 @@ export default function CodeConfirmPage({ tabId }: CodeConfirmPageProps) {
                   <div style={{ ...section, ...rowFlex }}>
                     <strong data-testid="cf-target">{`${view.header.maruCodeId} ${version.verLabel} ${version.verKind}`}</strong>
                     <span style={mutedText}>{view.header.maruCodeName}</span>
+                    {view.header.protectedCode && (
+                      <Badge label="보호" tone="warning" testId="cf-protected"
+                        title={`보호 코드: 고정 값 ${(view.header.fixedCodes ?? []).join(", ") || "없음"} 을 뺄 수 없습니다`} />
+                    )}
                     <VersionStatusBadge status={version.status} applyFrom={version.applyFrom} />
                     <DraftLockBadge status={version.status} ownerId={version.ownerId} currentUserId={rbac.userId} />
                   </div>

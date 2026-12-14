@@ -228,6 +228,8 @@ public class CodeConfirmService {
         header.put("maruCodeName", t.header().maruCodeName());
         header.put("status", MasterCodeVersionSummary.summarize(t.versions(), t.header().status(), now).effectiveStatus());
         header.put("sourceKind", t.header().sourceKind());
+        header.put("protectedCode", t.header().protectedCode());              // V16 — 「보호」 배지
+        header.put("fixedCodes", ledger.fixedCodes(t.header().maruCodeId())); // V16 — 확정 검사 9항이 보는 고정 값
 
         Map<String, Object> version = new LinkedHashMap<>();
         version.put("ver", v.ver().toPlainString());
