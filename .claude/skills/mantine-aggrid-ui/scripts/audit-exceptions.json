@@ -3,7 +3,7 @@
   {"rule": "P-R1", "path": "m-mcm/page-components/cmq/userQueryMng/page.tsx", "call": "searchUserQueries", "level": "exempt", "reason": "TB_MCM_USRQ_DEF 는 관리자가 등록하는 맞춤 레포트 정의 등록부로 수백 건 규모이고 목록에 SQL·JSON 을 싣지 않는다(설계서 2026-10-10 §4, 행당 약 250B)"},
   {"rule": "P-R1", "path": "m-mdm/pages/dma/columnMng/CodePickerModal.tsx", "call": "searchCodes", "level": "exempt", "reason": "columnMng search target=CODE 를 서버가 20건으로 자른다(ColumnMngService.CODE_PICK_LIMIT)"},
   {"rule": "P-R1", "path": "m-mdm/pages/dma/domainMng/page.tsx", "call": "searchDomains", "level": "exempt", "reason": "트리(일치 행+조상) 목록이고 부모 후보·부모 연결이 전체 rows 를 쓴다. 서버는 상한과 무관하게 스냅샷 전체를 읽는다. 마스터 정의(가이드 R1 2회차 오탐 판정)"},
-  {"rule": "P-R1", "path": "m-mdm/pages/dmc/codeMng/page.tsx", "call": "searchCodes", "level": "exempt", "reason": "마루 코드 정의 마스터, 로컬 19건(가이드 R1 2회차 오탐 판정, 운영 건수 미확인)"},
+  {"rule": "P-R1", "path": "m-mdm/pages/dmc/codeMng/page.tsx", "call": "searchCodes", "level": "exempt", "reason": "마스터 코드 정의 마스터, 로컬 19건(가이드 R1 2회차 오탐 판정, 운영 건수 미확인)"},
   {"rule": "P-R1", "path": "m-mdm/pages/dmd/dataMng/page.tsx", "call": "searchDataMng", "level": "exempt", "reason": "마루 데이터 정의 마스터, 로컬 20건(가이드 R1 2회차 오탐 판정, 운영 건수 미확인)"},
   {"rule": "P-R1", "path": "m-mdm/pages/dma/domainRegPop/domainRegPop.tsx", "call": "searchSimilarDomains", "level": "exempt", "reason": "서버가 비슷한 도메인을 SIMILAR_LIMIT 건으로 자른다(DomainRegPopService)"},
   {"rule": "P-S2", "path": "m-mdm/pages/dma/erdEdit/panels/ChangeLog.tsx", "level": "exempt", "reason": "ERD 검토 패널 「변경 기록」 탭 본문 — 탭 이름이 그리드명"},

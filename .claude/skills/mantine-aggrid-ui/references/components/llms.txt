@@ -104,7 +104,7 @@
 
 ## 마스터 코드 선택지·이름 (`@dk-oasis/shared/master-code`)
 
-- [useMasterCode](use-master-code.md): 마스터 코드(MDM 「마루 코드」)의 항목을 받아 선택 칸 선택지와 코드 → 이름 표시에 쓸 때 쓴다. 조회는 한 번만 돌고 같은 코드를 쓰는 칸들이 결과를 함께 쓴다.
+- [useMasterCode](use-master-code.md): MDM 마스터 코드의 항목을 받아 선택 칸 선택지와 코드 → 이름 표시에 쓸 때 쓴다. 조회는 한 번만 돌고 같은 코드를 쓰는 칸들이 결과를 함께 쓴다.
 
 ## 탭·트리·룩업·기타
 

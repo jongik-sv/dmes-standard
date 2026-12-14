@@ -258,7 +258,7 @@ flowchart TD
 - **입력**: `ver`·`rowVersion`·`applyFrom`(`yyyy-MM-dd HH:mm:ss`)·`warningsAcknowledged`
 - **처리**:
   1. 역할 `MDM_STEWARD`, 소유자, `ROW_VERSION`, DRAFT 상태, 미적용 버전을 확인합니다
-  2. 모델 행을 잠근 뒤 확정 검사(`ErdConfirmCheck.check` :83)를 실행합니다. 확정 대기 마루 코드를 참조하는 컬럼(`CODE_PENDING`)은 첫 버전이어도 거절합니다
+  2. 모델 행을 잠근 뒤 확정 검사(`ErdConfirmCheck.check` :83)를 실행합니다. 확정 대기 마스터 코드를 참조하는 컬럼(`CODE_PENDING`)은 첫 버전이어도 거절합니다
   3. 직전 RELEASED 의 `APPLY_TO` 를 닫고 이 버전을 RELEASED 로 바꿉니다
 - **출력**: SSE `version`(CONFIRM)
 - **예외**: MDM013(역할) · MDM003 · MDM001 · MDM008(적용 시작 순서) · MDM010(문제 있음) · MDM014(경고 미확인)

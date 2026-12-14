@@ -6,7 +6,7 @@
 다음 화면: [ruleSetEdit, ruleSetMng, ruleConfirm]
 아닌 때:
   - {일: "룰 하나의 버전 확정하기", 화면: ruleConfirm}
-  - {일: "마루 코드의 버전 확정하기", 화면: codeConfirm}
+  - {일: "마스터 코드의 버전 확정하기", 화면: codeConfirm}
   - {일: "확정한 세트 버전을 취소하기, 흐름 고치기", 화면: ruleSetEdit}
 낱말: {DRAFT: "작성 중인 버전", RELEASED: "확정한 버전", 흐름 구조: "노드와 선이 바르게 이어졌는지 보는 검사", 참조 룰: "세트의 흐름에 놓인 룰"}
 시험 질문:

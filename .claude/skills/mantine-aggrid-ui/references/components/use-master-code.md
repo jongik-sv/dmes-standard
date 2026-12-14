@@ -1,6 +1,6 @@
 # useMasterCode
 
-마스터 코드(MDM 「마루 코드」)의 항목을 받아 선택 칸 선택지와 코드 → 이름 표시에 쓸 때 쓴다. 조회는 한 번만 돌고 같은 코드를 쓰는 칸들이 결과를 함께 쓴다.
+MDM 마스터 코드의 항목을 받아 선택 칸 선택지와 코드 → 이름 표시에 쓸 때 쓴다. 조회는 한 번만 돌고 같은 코드를 쓰는 칸들이 결과를 함께 쓴다.
 
 - import: `import { useMasterCode, fetchMasterCode, masterCodeLabels, resetMasterCodeCache, MASTER_CODE_TIMEOUT_MS, type MasterCodeOption, type MasterCodeFallback } from "@dk-oasis/shared/master-code";`
 - 소스: `src/frontend/shared/src/master-code/use-master-code.ts`

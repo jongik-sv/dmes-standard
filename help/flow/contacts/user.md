@@ -22,7 +22,7 @@
 | 물류(mls) 화면 전체 | 박물류(샘플) | 물류운영팀 | 3001 | sample@example.com |
 | 로그 분석(analog) 화면 전체 (기본과 같음) | 홍길동(샘플) | 정보기술팀 | 1001 | sample@example.com |
 | 사용자 관리 화면(commUserMng) | 최계정(샘플) | 정보기술팀 | 1003 | sample@example.com |
-| 마루 코드 화면(codeMng) | 정코드(샘플) | MDM 운영팀 | 2002 | sample@example.com |
+| 마스터 코드 화면(codeMng) | 정코드(샘플) | MDM 운영팀 | 2002 | sample@example.com |
 
 - 이 표는 도움말을 만들 때 자동으로 채웁니다. 담당자를 바꾸려면 `help/contacts.md`(기본·모듈)나 화면 `user.md` 의 「담당자」를 고칩니다.
 
