@@ -1,6 +1,11 @@
 [
   {"rule": "P-R1", "path": "m-mcm/page-components/csa/commObjMng/page.tsx", "call": "searchCommObjMng", "level": "exempt", "reason": "TB_MCM_SEC_OBJ 는 화면·프로그램 등록부라 화면 수에 묶인 수십~수백 건 고정 마스터(triage #4)"},
   {"rule": "P-R1", "path": "m-mcm/page-components/cmq/userQueryMng/page.tsx", "call": "searchUserQueries", "level": "exempt", "reason": "TB_MCM_USRQ_DEF 는 관리자가 등록하는 맞춤 레포트 정의 등록부로 수백 건 규모이고 목록에 SQL·JSON 을 싣지 않는다(설계서 2026-10-10 §4, 행당 약 250B)"},
+  {"rule": "P-R1", "path": "m-mdm/pages/dma/columnMng/CodePickerModal.tsx", "call": "searchCodes", "level": "exempt", "reason": "columnMng search target=CODE 를 서버가 20건으로 자른다(ColumnMngService.CODE_PICK_LIMIT)"},
+  {"rule": "P-R1", "path": "m-mdm/pages/dma/domainMng/page.tsx", "call": "searchDomains", "level": "exempt", "reason": "트리(일치 행+조상) 목록이고 부모 후보·부모 연결이 전체 rows 를 쓴다. 서버는 상한과 무관하게 스냅샷 전체를 읽는다. 마스터 정의(가이드 R1 2회차 오탐 판정)"},
+  {"rule": "P-R1", "path": "m-mdm/pages/dmc/codeMng/page.tsx", "call": "searchCodes", "level": "exempt", "reason": "마루 코드 정의 마스터, 로컬 19건(가이드 R1 2회차 오탐 판정, 운영 건수 미확인)"},
+  {"rule": "P-R1", "path": "m-mdm/pages/dmd/dataMng/page.tsx", "call": "searchDataMng", "level": "exempt", "reason": "마루 데이터 정의 마스터, 로컬 20건(가이드 R1 2회차 오탐 판정, 운영 건수 미확인)"},
+  {"rule": "P-R1", "path": "m-mdm/pages/dma/domainRegPop/domainRegPop.tsx", "call": "searchSimilarDomains", "level": "exempt", "reason": "서버가 비슷한 도메인을 SIMILAR_LIMIT 건으로 자른다(DomainRegPopService)"},
   {"rule": "P-R1", "path": "m-mcm/page-components/csa/commPermMng/page.tsx", "call": "searchCommPermMng", "level": "exempt", "reason": "TB_MCM_SEC_PERM 은 권한 정의 마스터로 수십 건 이하(triage #5)"},
   {"rule": "P-R1", "path": "m-mcm/page-components/csa/commWidgetMng/LayoutTab.tsx", "call": "searchLayouts", "level": "exempt", "reason": "키별 개수만 모은 3컬럼 집계 목록으로 부서 수가 상한(triage #6)"},
   {"rule": "P-R1", "path": "m-mcm/page-components/csa/commWidgetMng/WidgetListTab.tsx", "call": "searchWidgetDefs", "level": "exempt", "reason": "위젯 정의는 등록부 크기에 묶인 수십 건 이하이고 클라이언트 필터가 설계 의도(triage #7·#8)"},
