@@ -26,14 +26,14 @@
 | ID | 항목 | 대상 | 작업량 | 위험 | 검증 | 상태 |
 |---|---|---|---|---|---|---|
 | R1 | 쓰지 않는 폴더·개발용 화면 보관: `page-components/access-management/`(가져다 쓰는 곳 없음), `app/oasis-test`(로그인 없이 열리는 옛 시험 화면, 기본값 admin/admin) | m-mcm | S | L | 확인 | 완료 |
-| R2 | 규칙 흐름 편집기 캔버스의 shared `react-flow` 사본 8개 정리 — 같은 것 2개는 바로 교체, 갈라진 6개는 차이를 shared 로 올리거나 화면 전용으로 남김 | m-mdm ruleSetEdit | M | M | 확인 | 일부 완료 — `snap`·`viewport-guard` 바로 교체, `ToolButton`·`ViewportGuard` 는 shared 부품을 `rsf` 접두로 감쌈. 남은 4개(`ContextMenu`·`FindWidget`·`shortcuts`·`context-menu`)는 메뉴 자료 모양·testid 규칙이 달라 보류 |
+| R2 | 규칙 흐름 편집기 캔버스의 shared `react-flow` 사본 8개 정리 — 같은 것 2개는 바로 교체, 갈라진 6개는 차이를 shared 로 올리거나 화면 전용으로 남김 | m-mdm ruleSetEdit | M | M | 확인 | 완료 — 1회차 4개에 이어 ContextMenu·FindWidget·shortcuts 를 shared 감싸개·키 표로 바꿈(25526c763). context-menu.ts 는 사본이 아니라 화면 메뉴 모델이라 남김. 룰·룰 세트 편집기의 window.confirm 3곳도 useConfirm 으로(83ff577f6), 탭 닫기 문구를 「변경을 버리고 닫을까요?」 로 바꿔 AI 자동 확인에서 빠지게 함 |
 | R3 | 새 shared 부품: 아이콘 단추·링크 모양 단추(`IconButton`·`LinkButton` 가칭) — 원시 `<button>` 83곳의 주된 이유 | shared | M | L | 확인 | 완료(부품만 — 화면 교체는 R6·R7) |
 | R4 | 새 shared 훅: 기다릴 수 있는 확인 창(`await confirm(...)` 모양) — `window.confirm` 12곳 교체용 | shared | S | L | 확인 | 완료(`useConfirm`) |
 | R5 | 옛 관리 화면 5개 정리: `window.confirm` → 공통 확인 창, 손으로 그린 「상세 정보」 상자(색 값 직접) → `CardFrame`·`ContentPanel`, 2천 줄 파일 나누기 | m-mcm csa: commMenuMng·commRoleMng·commUserMng·commRoleGrpMng·commUserRoleCopy | L | M | 확인 | 일부 완료 — `window.confirm` 9곳 → `useConfirm`, 「메뉴 구조」·「상세 정보」 상자 3개 → 새 `PanelFrame`. 남음: 파일 나누기·T2. m-mdm 동기 확인 3곳은 시험 10개 파일이 `window.confirm` 을 흉내 내고 AI 는 기본 창 다리로 이미 답하므로 보류 |
 | R6 | 권한 작업대 원시 단추 20곳 → R3 부품 | m-mcm commPermBench | M | L | 확인 | 완료 — 비교 링크 → `LinkButton`, 칸 접기·변경 되돌리기 → `IconButton`(c9504d302, 접기 단추 색이 주 색 → 흐린 글자색, 사용자 승인). 눈(세 상태 색)·폴더 연필(↗ 표시)은 작업대 고유 모양이라 그대로 |
-| R7 | 로그 뷰어·DB 뷰어의 손으로 만든 탭·트리·`<select>`·칸 나누기·아이콘 단추 → `closable-tabs`·`tree`·`Select`·`ContentBody resizable`·R3 | m-analog | L | M | 확인(위치), 미확인(대체 가능성) | 대기 |
+| R7 | 로그 뷰어·DB 뷰어의 손으로 만든 탭·트리·`<select>`·칸 나누기·아이콘 단추 → `closable-tabs`·`tree`·`Select`·`ContentBody resizable`·R3 | m-analog | L | M | 확인(위치), 미확인(대체 가능성) | 완료(34fe7491f) — 문서 탭·요청 선택·검색 칸 접기·DB 접기 단추·LOB [보기] 를 Tabs·Select·IconButton·LinkButton 으로. 작업 공간 탭 줄·실행 트리·DB 테이블 트리·칸 나누기·접힌 옆 막대는 shared 에 없는 기능이 필요해 그대로(머리만 그리는 탭, 여러 열 트리, 검색 강조 트리, PageLayout 밖 분할) |
 | R8 | m-mcm `app/page-layout.css`(973줄)가 shared `page-layout.css` 사본이다. 차이 303줄이 화면 전체에 덧씌워진다. 진짜 차이만 남기고 사본을 없앤다 | m-mcm, shared | M | H | 확인 | 완료(5ffdce2ff) — shared 정본 하나로 합치고 포털은 `@dk-oasis/shared/layout.css` 를 싣는다. 포털이 그리던 모양을 기준으로 합쳐 운영 빌드 전후 캡처 15장이 같다. 바뀐 곳은 마루 데이터 항목 편집 조회 칸 폭 하나(그 화면용 규칙이 사본에 빠져 있었음) |
-| R9 | 그리드 머리줄 이름 없음(audit P-S2) 29곳 — 카드 틀·대화 상자 안은 제외하고 나머지에 `title` | m-mdm, m-analog | S | L | 미확인(분류 전) | 일부 완료(6239a3180) — 이름 없는 그리드 6개에 `title`, 탭·카드 제목 아래 10곳은 예외로 적음. 남은 11곳(ruleEdit·ruleSetEdit)은 R2 작업 뒤 |
+| R9 | 그리드 머리줄 이름 없음(audit P-S2) 29곳 — 카드 틀·대화 상자 안은 제외하고 나머지에 `title` | m-mdm, m-analog | S | L | 미확인(분류 전) | 완료 — 이름 없는 그리드 6개에 title(6239a3180), 탭·카드·창·소제목이 이름을 대신하는 23곳은 audit 예외로 적음. 전체 audit P- 경고 0(정보 2건) |
 
 ### T — 화면 튜닝(빠르게 뜨고 덜 다시 그리기)
 
@@ -80,3 +80,4 @@
 | 2026-12-14 | T2: 역할그룹 관리(ca209e526)·메뉴 관리(72509338e) 상세 입력을 폼 안 초안으로. 5190 에서 칸 벗어날 때 반영·저장 확인·행취소·오브젝트 고르기 확인. T1 은 서버 변경 필요로 보류 |
 | 2026-12-14 | 링크 단추 → `LinkButton`(2c1f53ee5): 룰·마루 코드·마루 데이터 ID 링크, 로그 뷰어 서비스 목록, 권한 작업대 보고서. MDM 백엔드가 꺼져 있고 로컬 로그가 0건이라 화면에서 링크 모양은 못 봄(CSS 로드·시험 통과만 확인) |
 | 2026-12-14 | dev 로 합치고 push(e9b7996eb). 이어서 R6 완료·R8 완료·T1 오탐 판정·R9 일부. 위젯 관리 입력: 목록 패널·미리보기 틀 memo(19525ba30), 한 글자당 주 스레드 23.2ms → 20.6ms(메뉴 관리 1.5ms), 남은 비용은 폼 입력 칸 전체 다시 그리기·GC |
+| 2026-12-14 | R2·R7·R9 마감. 컬럼 사전 연결 고정 기록(ui-meta-lock)이 12월 화면 추가 뒤 갱신되지 않아 실패하던 것을 지금 소스로 다시 씀(33a0963cc). 시험: shared 3880·m-mcm 2941·m-mdm 4608·m-analog 53 모두 통과 |
