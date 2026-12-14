@@ -4,7 +4,7 @@
  */
 import {
   CONTENT_MAX,
-  NOTICE_CATEGORY_LABEL,
+  NOTICE_CATEGORY_DEFAULT,
   NOTICE_STATUS,
   TITLE_MAX,
   type ContentFormat,
@@ -25,11 +25,12 @@ export function toContentFormat(v: unknown): ContentFormat {
   return s === "MD" || s === "HTML" ? s : "TEXT";
 }
 
+/** 분류 코드 정규화 — 빈 값만 기본값(NORMAL)으로 본다. MDM 마스터코드 NOTICE_CTG 에서 더한 코드는 그대로 둔다(서버가 확인). */
 export function toCategory(v: unknown): NoticeCategory {
   const s = String(v ?? "")
     .trim()
     .toUpperCase();
-  return s in NOTICE_CATEGORY_LABEL ? (s as NoticeCategory) : "NORMAL";
+  return s || NOTICE_CATEGORY_DEFAULT;
 }
 
 export function toTargetScope(v: unknown): TargetScope {

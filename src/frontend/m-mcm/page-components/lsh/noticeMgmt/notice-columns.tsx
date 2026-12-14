@@ -10,6 +10,7 @@ import { GridBadge, type GridColumn } from "@dk-oasis/shared/grid";
 import { formatPeriodShort } from "./notice-logic";
 import { NOTICE_STATUS } from "./types";
 
+/** 분류 배지 색 — 코드로 정한다. MDM 에서 더한 코드(모르는 코드)는 일반(NORMAL)처럼 흐리게 보인다. */
 const CATEGORY_BADGE: Record<
   string,
   { bg?: string; color?: string; muted?: boolean }
@@ -53,7 +54,7 @@ export const NOTICE_COLUMNS: GridColumn[] = [
     render: (v, row) => (
       <GridBadge
         label={String(v ?? "")}
-        {...CATEGORY_BADGE[String(row.NOTICE_CATEGORY_CODE)]}
+        {...(CATEGORY_BADGE[String(row.NOTICE_CATEGORY_CODE)] ?? CATEGORY_BADGE.NORMAL)}
       />
     ),
   },

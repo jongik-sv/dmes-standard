@@ -39,6 +39,16 @@ vi.mock("@dk-oasis/shared/notice-body-view", async () => {
   };
 });
 
+// 분류 이름 = MDM 마스터코드 NOTICE_CTG. 조회 결과(이름을 바꾼 MAINT)를 바로 돌려준다 — 네트워크 없이, 받은 이름이 상수보다 이긴다.
+const masterCodeCalls: string[] = [];
+vi.mock("@dk-oasis/shared/master-code", () => ({
+  useMasterCode: (_module: string, code: string, opts?: { fallback?: Record<string, string> }) => {
+    masterCodeCalls.push(code);
+    const labels: Record<string, string> = { ...(opts?.fallback ?? {}), MAINT: "정기 점검" };
+    return { labelOf: (v: string | null | undefined) => (v ? (labels[v] ?? v) : "") };
+  },
+}));
+
 import { NoticeCard } from "./NoticeCard";
 import { NOTICE_NARROW_HYSTERESIS, NOTICE_NARROW_WIDTH, NOTICE_SPLIT_STORAGE_KEY, type NoticeDetailState } from "./types";
 
@@ -72,6 +82,14 @@ function render(detail: NoticeDetailState | undefined, onRetryDetail = () => {})
     );
   });
 }
+
+describe("NoticeCard 분류 배지", () => {
+  it("분류 이름은 마스터코드 NOTICE_CTG 에서 받는다", () => {
+    render({ status: "ok", content: "본문", format: null });
+    expect(masterCodeCalls).toContain("NOTICE_CTG");
+    expect(host.textContent).toContain("정기 점검");
+  });
+});
 
 describe("NoticeCard 본문", () => {
   it("본문이 도착하면 본문 형식 그대로 보인다", () => {

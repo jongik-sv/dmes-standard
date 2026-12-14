@@ -12,11 +12,11 @@ import { NoticeBodyView } from "@dk-oasis/shared/notice-body-view";
 import { formatPeriod, toLocalDateTime } from "./notice-logic";
 import {
   CONTENT_FORMAT_SHORT,
-  NOTICE_CATEGORY_LABEL,
-  NOTICE_CATEGORY_TONE,
   TARGET_SCOPE_LABEL,
+  noticeCategoryTone,
   type NoticeForm,
 } from "./types";
+import { useNoticeCategories } from "./use-notice-categories";
 
 export interface NoticeHomePreviewProps {
   open: boolean;
@@ -32,6 +32,7 @@ export function NoticeHomePreview({
   targetText,
   onClose,
 }: NoticeHomePreviewProps) {
+  const { labelOf: categoryLabel } = useNoticeCategories();
   if (!form) return null;
 
   const author = form.C_USR_ID.trim();
@@ -52,8 +53,8 @@ export function NoticeHomePreview({
             {form.TITLE.trim() || "(제목 없음)"}
           </h4>
           <Badge
-            tone={NOTICE_CATEGORY_TONE[form.NOTICE_CATEGORY]}
-            label={NOTICE_CATEGORY_LABEL[form.NOTICE_CATEGORY]}
+            tone={noticeCategoryTone(form.NOTICE_CATEGORY)}
+            label={categoryLabel(form.NOTICE_CATEGORY)}
           />
           <Badge
             variant="outline"

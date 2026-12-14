@@ -8,7 +8,8 @@ package com.dongkuk.dmes.mcm.notice.common;
 import java.util.Set;
 
 /**
- * 공지 코드값 도메인 (기능설계서 §10). 코드 마스터에 등재하지 않은 화면 인라인 상수다.
+ * 공지 코드값 도메인 (기능설계서 §10). 코드 마스터에 등재하지 않은 화면 인라인 상수다. 공지 분류(LV-003)만 2026-12-15 부터
+ * MDM 마스터코드 {@code NOTICE_CTG} 가 허용 값을 정한다.
  *
  * <p>FE 의 콤보·뱃지가 같은 문자열을 쓰므로 값을 바꾸면 FE({@code m-mcm/page-components/lsh/noticeMgmt/types.ts})와 함께 바꾼다.
  */
@@ -30,10 +31,13 @@ public final class NoticeCodes {
     public static final Set<String> FORMAT_DOMAIN = Set.of(FORMAT_TEXT, FORMAT_MD, FORMAT_HTML);
 
     // ── LV-003 공지 분류 ────────────────────────────────────────────
+    // 2026-12-15 — 허용 값은 MDM 마스터코드 NOTICE_CTG(mdm V18)가 정한다. 아래 상수는 프로그램이 읽는 값만 둔다
+    // (NORMAL = 저장 기본값, URGENT = 홈 정렬·관리자 잠금 알림). 둘은 MDM 고정 값이라 빠지지 않는다.
+    /** 공지 분류 마루 코드 ID(MDM V18). */
+    public static final String CATEGORY_CODE = "NOTICE_CTG";
     public static final String CATEGORY_NORMAL = "NORMAL";
     public static final String CATEGORY_MAINT = "MAINT";
     public static final String CATEGORY_URGENT = "URGENT";
-    public static final Set<String> CATEGORY_DOMAIN = Set.of(CATEGORY_NORMAL, CATEGORY_MAINT, CATEGORY_URGENT);
 
     // ── LV-004 게시 대상 범위 (V4) ───────────────────────────────────
     public static final String SCOPE_ALL = "ALL";

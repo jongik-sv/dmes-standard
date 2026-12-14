@@ -72,10 +72,19 @@ public abstract class McmNoticeTestDb {
             return new JpaTransactionManager(emf);
         }
 
+        /** 공지 분류 마루 코드 NOTICE_CTG 대역 — 운영은 mcm/lib MdmMasterCodeLookup. */
+        @Bean
+        NoticeCategoryLookupStub noticeCategoryLookup() {
+            return new NoticeCategoryLookupStub();
+        }
+
         @Bean(name = "noticeMgmtService")
         NoticeMgmtService noticeMgmtService(NoticeRepository notices, NoticeTargetRepository targets,
-                                            ObjectProvider<MdmValidator> mdmValidator) {
-            return new NoticeMgmtService(notices, targets, mdmValidator);
+                                            ObjectProvider<MdmValidator> mdmValidator,
+                                            NoticeCategoryLookupStub noticeCategoryLookup) {
+            NoticeMgmtService service = new NoticeMgmtService(notices, targets, mdmValidator);
+            service.setMasterCodeLookup(noticeCategoryLookup);
+            return service;
         }
 
         @Bean(name = "noticeBoardService")

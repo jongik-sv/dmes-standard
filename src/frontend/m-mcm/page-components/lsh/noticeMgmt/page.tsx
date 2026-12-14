@@ -79,9 +79,6 @@ import {
   FIRST_SEARCH_LIMIT,
   CONTENT_FORMAT_OPTIONS,
   CONTENT_FORMAT_SEGMENTS,
-  NOTICE_CATEGORY_FORM_OPTIONS,
-  NOTICE_CATEGORY_LABEL,
-  NOTICE_CATEGORY_OPTIONS,
   NOTICE_STATUS,
   NOTICE_STATUS_FORM_OPTIONS,
   NOTICE_STATUS_LABEL,
@@ -98,6 +95,7 @@ import {
   type RoleOption,
   type TargetScope,
 } from "./types";
+import { useNoticeCategories } from "./use-notice-categories";
 
 /**
  * 화면 진입점. MDM 표준 캡션(`captionPriority="mdm"`)은 제목에만 적용한다: 목록 TITLE 열(`MdmMetaProvider` 로 그리드를 감싼다)과 상세 제목 줄(`NoticeTitleRow` 를 감싼다).
@@ -106,6 +104,8 @@ import {
  */
 export default function NoticeMgmtScreen() {
   const { showMessage } = useMessage();
+  // 공지 분류 선택지·이름 — MDM 마스터코드 NOTICE_CTG(받지 못하면 일반·점검·긴급).
+  const categories = useNoticeCategories();
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·조회 결과(bulky)·건수·전체 보기 여부.
   // 선택 공지(selectedRow)·상세 폼(form·baseline)은 이어받지 않는다 — 편집 중인 폼은 새 창에서 다시 공지를 골라 읽는다.
   const [filters, setFilters] = useCarryState<NoticeMgmtFilters>("filters", emptyFilters);
@@ -155,7 +155,7 @@ export default function NoticeMgmtScreen() {
         return {
           ...r,
           NOTICE_CATEGORY_CODE: category,
-          CATEGORY_LABEL: NOTICE_CATEGORY_LABEL[category],
+          CATEGORY_LABEL: categories.labelOf(category),
           FORMAT_LABEL: CONTENT_FORMAT_SHORT[toContentFormat(r.CONTENT_FORMAT)],
           STATUS_LABEL: NOTICE_STATUS_LABEL[r.NOTICE_STATUS] ?? r.NOTICE_STATUS,
           POST_PERIOD: formatPeriod(r.POST_START_DT, r.POST_END_DT),
@@ -164,7 +164,7 @@ export default function NoticeMgmtScreen() {
           TARGET_SHORT: target.short,
         };
       }),
-    [rows, names],
+    [rows, names, categories],
   );
 
   const roleOptions = useMemo(
@@ -486,9 +486,13 @@ export default function NoticeMgmtScreen() {
   const formFields = useMemo(
     () =>
       NOTICE_FORM_FIELDS.map((f) =>
-        f.key === "TARGET_ROLES" ? { ...f, options: roleOptions } : f,
+        f.key === "TARGET_ROLES"
+          ? { ...f, options: roleOptions }
+          : f.key === "NOTICE_CATEGORY"
+            ? { ...f, options: categories.formOptions }
+            : f,
       ),
-    [roleOptions],
+    [roleOptions, categories.formOptions],
   );
   useFormScreenOps({
     formId: "notice",
@@ -586,7 +590,7 @@ export default function NoticeMgmtScreen() {
           label="분류"
           name="noticeCategory"
           type="select"
-          options={NOTICE_CATEGORY_OPTIONS}
+          options={categories.filterOptions}
           value={filters.noticeCategory}
           onChange={(v) => setFilter("noticeCategory", v)}
         />
@@ -711,7 +715,7 @@ export default function NoticeMgmtScreen() {
                   </th>
                   <td style={DETAIL_VALUE_CELL}>
                     <Select
-                      options={NOTICE_CATEGORY_FORM_OPTIONS}
+                      options={categories.formOptions}
                       value={form?.NOTICE_CATEGORY ?? ""}
                       disabled={formDisabled}
                       onChange={(v) =>

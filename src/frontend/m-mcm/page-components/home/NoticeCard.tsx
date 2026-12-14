@@ -10,10 +10,11 @@ import { ContentBody, ContentPanel } from "@dk-oasis/shared/layout";
 import { Badge, Button } from "@dk-oasis/shared/form";
 import { WidgetHeaderActions, WidgetTitleExtra } from "@dk-oasis/shared/widget";
 import { NoticeBodyView } from "@dk-oasis/shared/notice-body-view";
+import { useMasterCode } from "@dk-oasis/shared/master-code";
 
 import {
+  NOTICE_CATEGORY_CODE,
   NOTICE_CATEGORY_LABEL,
-  NOTICE_CATEGORY_TONE,
   NOTICE_FORMAT_LABEL,
   NOTICE_LOAD_ERROR,
   NOTICE_MGMT_PAGE_ID,
@@ -22,6 +23,7 @@ import {
   NOTICE_SPLIT_STORAGE_KEY,
   noticeAuthor,
   noticeCategory,
+  noticeCategoryTone,
   noticeFormat,
   noticeKey,
   openPortalTab,
@@ -45,9 +47,12 @@ export interface NoticeCardProps {
   canManage: boolean;
 }
 
-function CategoryBadge({ row }: { row: NoticeBoardRow }) {
+/** 분류 코드 → 이름(MDM 마스터코드 NOTICE_CTG). */
+type CategoryLabelOf = (code: string) => string;
+
+function CategoryBadge({ row, labelOf }: { row: NoticeBoardRow; labelOf: CategoryLabelOf }) {
   const cat = noticeCategory(row.NOTICE_CATEGORY);
-  return <Badge tone={NOTICE_CATEGORY_TONE[cat]} label={NOTICE_CATEGORY_LABEL[cat]} />;
+  return <Badge tone={noticeCategoryTone(cat)} label={labelOf(cat)} />;
 }
 
 function FormatBadge({ row }: { row: NoticeBoardRow }) {
@@ -60,10 +65,12 @@ function NoticeViewer({
   row,
   detail,
   onRetryDetail,
+  categoryLabel,
 }: {
   row: NoticeBoardRow;
   detail?: NoticeDetailState;
   onRetryDetail?: () => void;
+  categoryLabel: CategoryLabelOf;
 }) {
   const author = noticeAuthor(row);
   const createdAt = toLocalDateTime(row.C_AT);
@@ -74,7 +81,7 @@ function NoticeViewer({
         <h4 className="mcm-home-viewer__title" data-testid="home-notice-viewer-title">
           {row.TITLE || "(제목 없음)"}
         </h4>
-        <CategoryBadge row={row} />
+        <CategoryBadge row={row} labelOf={categoryLabel} />
         <FormatBadge row={row} />
         {(author || createdAt) && (
           <span className="mcm-home-viewer__meta">
@@ -124,6 +131,8 @@ export function NoticeCard({
   const [narrow, setNarrow] = useState(false);
   const rows = state.status === "ok" ? state.rows : [];
   const selected = rows.find((r) => noticeKey(r) === selectedId) ?? null;
+  // 분류 이름 — MDM 마스터코드 NOTICE_CTG(받지 못하면 일반·점검·긴급).
+  const { labelOf: categoryLabel } = useMasterCode("mcm", NOTICE_CATEGORY_CODE, { fallback: NOTICE_CATEGORY_LABEL });
 
   // 폭 0(아직 배치 전·숨김)은 알 수 없음으로 보고 가로를 유지한다. ResizeObserver 가 없는 환경은 처음 잰 폭만 쓴다.
   useLayoutEffect(() => {
@@ -223,7 +232,7 @@ export function NoticeCard({
                     data-notice-id={id}
                     onClick={() => onSelect(id)}
                   >
-                    <CategoryBadge row={row} />
+                    <CategoryBadge row={row} labelOf={categoryLabel} />
                     <span className="mcm-home-nlist__title" title={row.TITLE}>
                       {row.TITLE}
                     </span>
@@ -242,7 +251,7 @@ export function NoticeCard({
         <ContentPanel key="viewer" flex={7} minSize={narrow ? 100 : 240}>
           <div className="mcm-home-scroll" ref={viewerRef} data-testid="home-notice-viewer">
             {selected ? (
-              <NoticeViewer row={selected} detail={detail} onRetryDetail={onRetryDetail} />
+              <NoticeViewer row={selected} detail={detail} onRetryDetail={onRetryDetail} categoryLabel={categoryLabel} />
             ) : (
               <div className="mcm-home-state">선택한 공지가 없습니다.</div>
             )}

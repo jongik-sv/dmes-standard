@@ -5,6 +5,7 @@
  * 수정: 2026-10-02 — 본문 형식(CONTENT_FORMAT)·공지 분류(NOTICE_CATEGORY)·상단 고정(PIN_YN) 추가, HTML 소독, 본문 상한 4000자 → 20만 자
  * 수정: 2026-10-02 — 게시 대상(TARGET_SCOPE ALL/ROLE + TB_MCM_NOTICE_TARGET 역할 목록) 추가
  * 수정: 2026-10-03 — save 에 MDM 저장 검증(MdmValidator.check, TITLE) 연결 — 컬럼 사전 정의로 값을 한 번 더 본다
+ * 수정: 2026-12-15 — 공지 분류(NOTICE_CATEGORY) 허용 값을 MDM 마스터코드 NOTICE_CTG 로 확인한다(화면 인라인 상수 대신)
  */
 package com.dongkuk.dmes.mcm.notice.noticeMgmt.service;
 
@@ -13,6 +14,8 @@ import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.cactus.mdm.MdmValidationRequest;
 import com.dongkuk.dmes.cactus.mdm.MdmValidator;
 import com.dongkuk.dmes.cactus.web.response.ErrorDetail;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeCheck;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeLookup;
 import com.dongkuk.dmes.mcm.notice.entity.Notice;
 import com.dongkuk.dmes.mcm.notice.entity.NoticeTarget;
 import com.dongkuk.dmes.mcm.notice.common.NoticeCodes;
@@ -24,6 +27,7 @@ import com.dongkuk.dmes.mcm.notice.repository.NoticeTargetRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
@@ -104,6 +108,16 @@ public class NoticeMgmtService {
     private final NoticeTargetRepository noticeTargetRepository;
     /** {@code cactus.mdm.enabled=false} 면 빈이 없다 — 그때는 MDM 검증 없이 저장한다. */
     private final ObjectProvider<MdmValidator> mdmValidator;
+    /**
+     * 공지 분류(NOTICE_CATEGORY) 확인 — MDM 마스터코드 {@code NOTICE_CTG}. 운영은 mcm/lib {@code MdmMasterCodeLookup}.
+     * 없거나 MDM 을 받을 수 없으면 분류가 있는 저장은 거절한다(실패 닫힘). 조회 조건은 확인하지 않고 그대로 쓴다.
+     */
+    private MasterCodeLookup masterCodeLookup;
+
+    @Autowired(required = false)
+    public void setMasterCodeLookup(MasterCodeLookup masterCodeLookup) {
+        this.masterCodeLookup = masterCodeLookup;
+    }
 
     public NoticeMgmtService(NoticeRepository noticeRepository, NoticeTargetRepository noticeTargetRepository,
                              ObjectProvider<MdmValidator> mdmValidator) {
@@ -121,6 +135,7 @@ public class NoticeMgmtService {
      *
      * <p>S-005 공지 분류·S-006 본문 형식은 빈 값이면 전체이고, 값이 있으면 허용 코드(LV-002·LV-003)인지 먼저 본다.
      * 허용 밖 값을 조용히 0건으로 돌려주면 화면 오타가 "공지 없음" 으로 보이므로 오류로 알린다.
+     * 공지 분류는 MDM 마스터코드 {@code NOTICE_CTG} 로 본다. MDM 을 받을 수 없으면 조회는 막지 않고 값 그대로 찾는다(읽기만 한다).
      *
      * @param request S-001~S-006. null 이면 전건 조회 (화면 최초 진입 시 FE 가 빈 봉투를 보낸다).
      * @return {@code {"list": [...]}} — BPMN {@code output="result"} 로 {@code data.result.list} 에 실린다.
@@ -130,8 +145,7 @@ public class NoticeMgmtService {
         String status = request != null ? request.getNoticeStatus() : null;
         LocalDate fromDt = parseDate(request != null ? request.getPostStartDt() : null);
         LocalDate toDt = parseDate(request != null ? request.getPostEndDt() : null);
-        String category = searchCode(request != null ? request.getNoticeCategory() : null,
-                NoticeCodes.CATEGORY_DOMAIN, "공지 분류");
+        String category = searchCategory(request != null ? request.getNoticeCategory() : null);
         String format = searchCode(request != null ? request.getContentFormat() : null,
                 NoticeCodes.FORMAT_DOMAIN, "본문 형식");
 
@@ -205,6 +219,8 @@ public class NoticeMgmtService {
         // 쓴다) 수작업 검증 오류와 한 응답으로 내려간다. 검증 불가(MDM_UNAVAILABLE)는 여기서 그대로 던진다.
         List<ErrorDetail> mdmErrors = mdmValueErrors(master);
         List<ErrorDetail> errors = new ArrayList<>(mdmErrors);
+        // 공지 분류 허용 값 — 확인할 행이 있을 때만 MDM 마스터코드 NOTICE_CTG 를 한 번 조회한다(받을 수 없으면 여기서 던진다).
+        Set<String> categories = needsCategoryCheck(master) ? noticeCategories() : Set.of();
         List<String> savedIds = new ArrayList<>();
 
         if (master != null) {
@@ -218,7 +234,7 @@ public class NoticeMgmtService {
 
                 switch (rowStatus) {
                     case "C" -> {
-                        validateRow(row, i, noticeId, null, errors);
+                        validateRow(row, i, noticeId, null, categories, errors);
                         if (errors.isEmpty()) {
                             savedIds.add(insertRow(row));
                             cntInsert++;
@@ -230,7 +246,7 @@ public class NoticeMgmtService {
                                     ErrorCode.REQUIRED_VALUE.getCode(), "수정 대상 공지번호가 없습니다."));
                             continue;
                         }
-                        validateRow(row, i, noticeId, noticeId, errors);
+                        validateRow(row, i, noticeId, noticeId, categories, errors);
                         if (errors.isEmpty()) {
                             updateRow(noticeId, row, i);
                             savedIds.add(noticeId);
@@ -395,7 +411,7 @@ public class NoticeMgmtService {
      * 빈 값·키 없음은 {@link #applyRow} 가 기본값·기존값으로 처리한다.
      */
     private void validateRow(Map<String, Object> row, int idx, String rowKey, String storedNoticeId,
-                             List<ErrorDetail> errors) {
+                             Set<String> categories, List<ErrorDetail> errors) {
         String title = str(row.get("TITLE"));
         String content = str(row.get("CONTENT"));
         String status = str(row.get("NOTICE_STATUS"));
@@ -421,9 +437,9 @@ public class NoticeMgmtService {
             errors.add(ErrorDetail.ofGrid(GRID_MASTER, rowKey, idx, "CONTENT_FORMAT",
                     ErrorCode.INVALID_VALUE.getCode(), "본문 형식은 TEXT·MD·HTML 중 하나여야 합니다."));      // V-005
         }
-        if (!isAllowedOrBlank(row.get("NOTICE_CATEGORY"), NoticeCodes.CATEGORY_DOMAIN)) {
+        if (categoryToCheck(row, storedNoticeId) != null && !isAllowedOrBlank(row.get("NOTICE_CATEGORY"), categories)) {
             errors.add(ErrorDetail.ofGrid(GRID_MASTER, rowKey, idx, "NOTICE_CATEGORY",
-                    ErrorCode.INVALID_VALUE.getCode(), "공지 분류는 NORMAL·MAINT·URGENT 중 하나여야 합니다.")); // V-006
+                    ErrorCode.INVALID_VALUE.getCode(), "공지 분류 코드가 올바르지 않습니다.")); // V-006
         }
         if (!isAllowedOrBlank(yn(row.get("PIN_YN")), NoticeCodes.YN_DOMAIN)) {
             errors.add(ErrorDetail.ofGrid(GRID_MASTER, rowKey, idx, "PIN_YN",
@@ -746,6 +762,85 @@ public class NoticeMgmtService {
      *
      * @throws BusinessException 허용 코드 밖의 값
      */
+    /**
+     * 확인할 공지 분류 — 저장 행에 값이 있고, 새 공지이거나 저장된 분류와 다를 때만 정규화한 값을 돌려준다(아니면 null).
+     * 저장된 분류를 그대로 둔 수정은 확인하지 않는다. MDM 에서 그 분류가 빠졌거나 MDM 장애여도 다른 칸을 고칠 수 있다.
+     */
+    private String categoryToCheck(Map<String, Object> row, String storedNoticeId) {
+        String v = str(row.get("NOTICE_CATEGORY"));
+        if (isBlank(v)) {
+            return null;
+        }
+        String code = v.trim().toUpperCase(Locale.ROOT);
+        if (!isBlank(storedNoticeId)) {
+            String stored = noticeRepository.findById(storedNoticeId).map(Notice::getNoticeCategory).orElse(null);
+            if (code.equals(stored)) {
+                return null;
+            }
+        }
+        return code;
+    }
+
+    /** 저장할 행(C·U) 가운데 공지 분류를 확인할 행이 있는가. */
+    private boolean needsCategoryCheck(List<Map<String, Object>> master) {
+        if (master == null) {
+            return false;
+        }
+        for (Map<String, Object> row : master) {
+            if (row == null) {
+                continue;
+            }
+            String status = normalizeRowStatus(str(row.get("rowStatus")));
+            String noticeId = str(row.get("NOTICE_ID"));
+            if ("C".equals(status) && categoryToCheck(row, null) != null) {
+                return true;
+            }
+            if ("U".equals(status) && !isBlank(noticeId) && categoryToCheck(row, noticeId) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * MDM 마스터코드 {@code NOTICE_CTG} 의 지금 쓰는 값. 포트가 없거나 조회가 던지면 저장하지 않는다
+     * ({@link MasterCodeCheck#MSG_UNAVAILABLE}) — 장애를 「없는 분류」로 보이지 않게 한다.
+     */
+    private Set<String> noticeCategories() {
+        if (masterCodeLookup == null) {
+            log.warn("[noticeMgmt] 마루 코드 확인 포트가 없음 code={}", NoticeCodes.CATEGORY_CODE);
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, MasterCodeCheck.MSG_UNAVAILABLE);
+        }
+        try {
+            return masterCodeLookup.items(NoticeCodes.CATEGORY_CODE);
+        } catch (RuntimeException e) {
+            log.warn("[noticeMgmt] 마루 코드 확인 실패 code={} 원인={}", NoticeCodes.CATEGORY_CODE, e.toString());
+            throw new BusinessException(ErrorCode.BUSINESS_ERROR, MasterCodeCheck.MSG_UNAVAILABLE);
+        }
+    }
+
+    /**
+     * 조회 조건 공지 분류 — 빈 값은 전체(null). 값이 있으면 MDM 마스터코드 {@code NOTICE_CTG} 에 있는지 본다.
+     * MDM 을 받을 수 없거나 코드가 비어 있으면 확인하지 않고 그대로 찾는다(조회는 쓰지 않으므로 막지 않는다).
+     */
+    private String searchCategory(String raw) {
+        if (isBlank(raw)) {
+            return null;
+        }
+        String v = raw.trim().toUpperCase(Locale.ROOT);
+        Set<String> allowed;
+        try {
+            allowed = masterCodeLookup == null ? null : masterCodeLookup.items(NoticeCodes.CATEGORY_CODE);
+        } catch (RuntimeException e) {
+            log.warn("[noticeMgmt] 조회 조건 분류 확인 건너뜀 code={} 원인={}", NoticeCodes.CATEGORY_CODE, e.toString());
+            allowed = null;
+        }
+        if (allowed != null && !allowed.isEmpty() && !allowed.contains(v)) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, "공지 분류 값이 올바르지 않습니다: " + raw);
+        }
+        return v;
+    }
+
     private static String searchCode(String raw, Set<String> domain, String label) {
         if (isBlank(raw)) {
             return null;

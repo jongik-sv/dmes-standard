@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
+import com.dongkuk.dmes.cactus.common.ErrorCode;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeCheck;
 import com.dongkuk.dmes.cactus.web.response.ErrorDetail;
 import com.dongkuk.dmes.mcm.notice.entity.Notice;
 import com.dongkuk.dmes.mcm.notice.noticeMgmt.dto.NoticeMgmtSearchRequest;
@@ -11,6 +13,7 @@ import com.dongkuk.dmes.mcm.notice.noticeMgmt.service.NoticeMgmtService;
 import com.dongkuk.dmes.mcm.notice.repository.NoticeRepository;
 import com.dongkuk.dmes.mcm.notice.repository.NoticeTargetRepository;
 import com.dongkuk.dmes.mcm.notice.McmNoticeTestDb;
+import com.dongkuk.dmes.mcm.notice.NoticeCategoryLookupStub;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -36,6 +39,8 @@ class NoticeMgmtServiceTest extends McmNoticeTestDb {
     EntityManager em;
     @Autowired
     NoticeTargetRepository targetRepository;
+    @Autowired
+    NoticeCategoryLookupStub categoryLookup;
 
     private static final String START = LocalDate.now().minusDays(1).toString();
     private static final String END = LocalDate.now().plusDays(30).toString();
@@ -146,6 +151,51 @@ class NoticeMgmtServiceTest extends McmNoticeTestDb {
         assertThat(errorFields(ex)).containsExactlyInAnyOrder("CONTENT_FORMAT", "NOTICE_CATEGORY", "PIN_YN");
         assertThat(ex.getErrors()).allMatch(e -> "master".equals(e.grid()) && Integer.valueOf(0).equals(e.rowIndex()));
         assertThat(repository.count()).isEqualTo(before);
+    }
+
+    // ── save·search — 공지 분류는 MDM 마스터코드 NOTICE_CTG (2026-12-15) ──────────
+
+    @Test
+    @DisplayName("MDM 에서 더한 분류(화면 상수 밖)도 NOTICE_CTG 에 있으면 저장한다")
+    void categoryAddedInMdmAccepted() {
+        Map<String, Object> row = newRow("새 분류 공지");
+        row.put("NOTICE_CATEGORY", NoticeCategoryLookupStub.ADDED);
+
+        assertThat(create(row).getNoticeCategory()).isEqualTo(NoticeCategoryLookupStub.ADDED);
+    }
+
+    @Test
+    @DisplayName("MDM 을 받을 수 없으면 분류가 있는 새 공지는 저장하지 않고, 분류를 그대로 둔 수정·분류 없는 저장은 진행한다")
+    void categoryCheckFailsClosedOnlyWhenNeeded() {
+        Map<String, Object> first = newRow("장애 전 공지");
+        first.put("NOTICE_CATEGORY", "MAINT");
+        Notice n = create(first);
+        long before = repository.count();
+
+        categoryLookup.down(true);
+        try {
+            Map<String, Object> withCategory = newRow("장애 중 새 공지");
+            withCategory.put("NOTICE_CATEGORY", "URGENT");
+            BusinessException ex = assertThrows(BusinessException.class, () -> service.save(List.of(withCategory)));
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.BUSINESS_ERROR);
+            assertThat(ex.getMessage()).isEqualTo(MasterCodeCheck.MSG_UNAVAILABLE);
+            assertThat(repository.count()).isEqualTo(before);
+
+            Map<String, Object> keep = updateRow(n);
+            keep.put("TITLE", "장애 중 수정");
+            keep.put("NOTICE_CATEGORY", "MAINT");
+            service.save(List.of(keep, newRow("분류 없는 새 공지")));
+            em.flush();
+            em.clear();
+            assertThat(repository.findById(n.getNoticeId()).orElseThrow().getTitle()).isEqualTo("장애 중 수정");
+
+            // 조회 조건은 확인하지 않고 그대로 찾는다
+            NoticeMgmtSearchRequest req = new NoticeMgmtSearchRequest();
+            req.setNoticeCategory("MAINT");
+            assertThat(service.search(req)).containsKey("list");
+        } finally {
+            categoryLookup.down(false);
+        }
     }
 
     @Test
