@@ -22,7 +22,7 @@ export interface CommMenuMngFilters {
   edt_MENU_ID: string;
   /** S-003 — 메뉴 명 LIKE 부분 일치. */
   edt_MENU_NM: string;
-  /** S-004 — 사용 유무 (Y/N 일치 / 빈 값 = 전체). */
+  /** S-004 — 사용 여부 (Y/N 일치 / 빈 값 = 전체). */
   cbo_USE_TP: string;
 }
 

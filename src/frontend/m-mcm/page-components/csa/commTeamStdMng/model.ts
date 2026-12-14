@@ -7,7 +7,6 @@
 import type {
   HrAlertCd,
   HrApplyRow,
-  HrEvtTp,
   PersonalGroup,
   SaveImpactRow,
   StdGroupRow,
@@ -15,6 +14,7 @@ import type {
   TeamRow,
   TeamTp,
 } from "./types";
+import { HR_EVT_TP_LABEL } from "@/page-components/_common/code-labels";
 
 /** 칩 색 뜻. ok=초록, warn=주황, bad=빨강, edit=보라, line=윤곽. */
 export type ChipTone = "ok" | "warn" | "bad" | "edit" | "line";
@@ -346,13 +346,8 @@ export const endsSoon = (m: Pick<TeamMemberRow, "TEAM_TP">, left: number | null)
 
 // ── 인사 발령 반영 내역 ─────────────────────────────────
 
-export const HR_EVT_LABEL: Readonly<Record<HrEvtTp, string>> = {
-  HIRE: "입사",
-  MOVE: "부서 이동",
-  LEAVE: "휴직",
-  RETURN: "복직",
-  RETIRE: "퇴직",
-};
+/** 인사 정보 구분 이름 — 사용자 관리와 같은 6종 공통 표(_common/code-labels HR_EVT_TP_LABEL, 2026-12-15). 모르는 값은 화면이 코드 그대로 보인다. */
+export const HR_EVT_LABEL: Readonly<Record<string, string>> = HR_EVT_TP_LABEL;
 
 export function hrAlertChip(h: Pick<HrApplyRow, "ALERT_CD" | "TO_DEPT_CD">): Chip | null {
   const code: HrAlertCd = h.ALERT_CD;

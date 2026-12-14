@@ -33,7 +33,7 @@ describe("toGridRows·formatDateTime", () => {
       ],
       { ETC: "기타" }
     );
-    expect(rows[0]).toMatchObject({ categoryNm: "기타", moduleNm: "MPP 생산", ownerDeptNm: "D1", uAt: "2026-10-10 13:05", assignCnt: 3 });
+    expect(rows[0]).toMatchObject({ categoryNm: "기타", moduleNm: "생산", ownerDeptNm: "D1", uAt: "2026-10-10 13:05", assignCnt: 3 });
     expect(formatDateTime(null)).toBe("");
   });
 });

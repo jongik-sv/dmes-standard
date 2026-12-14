@@ -19,12 +19,14 @@ export interface RegisterModalProps {
   open: boolean;
   /** 적재할 모듈(위 그리드에서 고른 행). */
   module: string;
+  /** 제목에 보일 모듈 이름(마스터 코드 MODULE). 없으면 모듈 값 그대로. */
+  moduleNm?: string;
   onClose: () => void;
   /** 등록이 끝나면 부모가 항목을 다시 조회한다. */
   onRegistered: () => void;
 }
 
-export function RegisterModal({ open, module, onClose, onRegistered }: RegisterModalProps) {
+export function RegisterModal({ open, module, moduleNm, onClose, onRegistered }: RegisterModalProps) {
   const { showMessage } = useMessage();
   const [type, setType] = useState<MdmTargetType>("COLUMN");
   const [keysText, setKeysText] = useState("");
@@ -66,7 +68,7 @@ export function RegisterModal({ open, module, onClose, onRegistered }: RegisterM
   return (
     <Modal
       open={open}
-      title={`캐시 등록 — ${module}`}
+      title={`캐시 등록 — ${moduleNm || module}`}
       size="md"
       onClose={onClose}
       footer={

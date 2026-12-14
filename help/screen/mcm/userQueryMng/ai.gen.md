@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8df7f501f717b12c4687256751c4d5903ebce315aa37eac2348903dd52364d6e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4a40dcd006ddc77c7c9d65b92dd675cb73beaa0e995de9130b14d505e2110679 -->
 # 맞춤 레포트 관리 (mcm:cmq/userQueryMng)
 하는 일: 맞춤 레포트의 조회문, 입력·출력 정의, 조회 대상자를 관리합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

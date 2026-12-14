@@ -72,7 +72,7 @@ describe("역할 그룹 편집", () => {
     const o = overlayBench(idx(), [row]);
     expect(o.groupById.get("G_QC")).toMatchObject({ ROLE_GROUP_NM: "품질1팀", ROLE_GROUP_DESC: "검사·시험", USE_TP: "N" });
     expect(changeText(row, names)).toBe("역할 그룹 「품질팀」 정보 고침(사용 안 함)");
-    expect(historyValText("ROLEGROUP", "UPD", "NM=품질1팀|DESC=검사|USE=N")).toBe("이름 품질1팀 · 설명 검사 · 사용 N");
+    expect(historyValText("ROLEGROUP", "UPD", "NM=품질1팀|DESC=검사|USE=N")).toBe("이름 품질1팀 · 설명 검사 · 미사용");
   });
 
   it("저장한 초안(CHANGES_JSON)을 다시 읽어도 ROLEGROUP UPD 줄이 그대로다", () => {

@@ -21,7 +21,7 @@
 | 주 테이블(저장) | `MCMAPUSER.TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` |
 | 함께 조회하는 테이블 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_DEPT_ROLEGROUP` · `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_ROLE_PERM` |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS `SpringTransactionHandler`). 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `f33407534` |
 
 ## 업무 목적
 
@@ -95,7 +95,7 @@ flowchart TD
 
 ## 로직 상세
 
-- 줄 번호는 `d0f569e59` 기준입니다.
+- 줄 번호는 `f33407534` 기준입니다.
 - 「소스」 줄에 줄 번호만 적은 것은 `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleGrpMng/service/CommRoleGrpMngService.java` 의 줄입니다.
 - 화면 파일은 `src/frontend/m-mcm/page-components/csa/commRoleGrpMng/` 아래에 있습니다.
 
@@ -112,7 +112,7 @@ flowchart TD
   4. 변경 행에만 `rowStatus` 를 붙여 `master` 그리드로 전송합니다
 - **출력**: `save` 요청
 - **예외**: `저장할 데이터가 없습니다.` · `ROLE_GROUP_ID 는 필수 입력 항목 입니다.`
-- **소스**: `page.tsx` `handleSave` :636 · `doSave` :604 · `rolegrp-edit.ts` `lossTargets` :44 · `lossMessage` :59
+- **소스**: `page.tsx` `handleSave` :699 · `doSave` :668 · `rolegrp-edit.ts` `lossTargets` :44 · `lossMessage` :59
 </details>
 
 <details>
@@ -188,7 +188,7 @@ flowchart TD
 - **처리**: 선택한 그룹 ID 와 역할 ID 에 `rowStatus` `inserted`(◀)·`deleted`(▶)를 붙여 `saveCmRoleGrpMap` 을 바로 호출합니다. 확인 창은 없습니다
 - **출력**: 응답 후 아래 두 그리드를 다시 조회하고, 그룹 행의 저장하지 않은 변경을 다시 반영합니다(`keepDirtyRows`)
 - **예외**: `선택된 Role 그룹 ID가 없습니다.` · `추가할 역할을 선택하세요.` · `제외할 역할을 선택하세요.`
-- **소스**: `page.tsx` `handleShuttleAdd` :704 · `handleShuttleRemove` :668 · `saveResultMessage` :273
+- **소스**: `page.tsx` `handleShuttleAdd` :771 · `handleShuttleRemove` :735 · `saveResultMessage` :267
 </details>
 
 <details>
@@ -232,8 +232,8 @@ flowchart TD
 | `searchCmRole` | `searchCmRole` :495 | SEC_ROLE | `USE_TP = 'Y'` 이고 그룹에 아직 없는 역할 |
 | `searchCmRoleGrpMenu` | `searchCmRoleGrpMenu` :516 | SEC_ROLE_PERM, 메뉴·폴더 | 그룹 역할의 메뉴 트리. 화면에서는 호출하지 않습니다 |
 
-- 그룹 행을 선택하면 화면이 `searchCmRoleGrpMap`·`searchCmRole` 을 함께 호출합니다(`page.tsx` `loadSubGrids` :347). 새 행에서는 호출하지 않습니다.
-- 「전체 역할」 위 「Role」 칸은 서버를 호출하지 않고 화면에서 역할 ID 로만 필터링합니다(`filteredRoleRows` :340).
+- 그룹 행을 선택하면 화면이 `searchCmRoleGrpMap`·`searchCmRole` 을 함께 호출합니다(`page.tsx` `loadSubGrids` :430). 새 행에서는 호출하지 않습니다.
+- 「전체 역할」 위 「Role」 칸은 서버를 호출하지 않고 화면에서 역할 ID 로만 필터링합니다(`filteredRoleRows` :423).
 - 부여받은 사람 수: `GroupUsageQuery.byGroup` :33 = 개인 소속(기간 안) ∪ 팀 표준, 인사 제외, 서로 다른 사람.
 - 삭제 거절 판단용 `USER_ID`: `SecRoleGroupRepository.findOneUserIdByRoleGroupId` :85 = 개인 소속(기간 무관) 한 명, 없으면 팀 표준으로 부여받은 한 명.
 - SQL: `SecRoleGroupRepository.searchByFilter` :60 · `SecRoleGroupMappingNativeRepository` `searchCmRoleGrpMap` :70 · `searchCmRole` :113.
@@ -247,10 +247,10 @@ flowchart TD
 | `ROLE_GROUP_ID` PK | 역할 그룹 ID | 30 | 100 | 소속·연결의 키. `UPPER` 유니크 인덱스(V33) |
 | `ROLE_GROUP_NM` | 역할 그룹명 | 100 | 100 | 화면 이름 |
 | `ROLE_GROUP_DESC` | 역할 그룹 설명 | 300 | 100 | 설명 |
-| `USE_TP` | 사용 여부 | 1 | Y·N | N 이면 권한 계산에서 제외(계산) |
+| `USE_TP` | 사용 여부 | 1 | Y·N | N 이면 권한 계산에서 제외(계산). 화면 이름은 MDM 마스터코드 `USE_YN`(기본 사용·미사용) |
 | `START_ACTIVE_DATE` · `END_ACTIVE_DATE` | 유효 개시일·기한일 | timestamp(6) | 날짜 | 기간 밖이면 권한 계산에서 제외(계산). 날짜는 0시로 저장 |
 
-- 길이 근거: `V1__baseline.sql` :341-358 · `entity/SecRoleGroup.java` :50-79 · 화면 `RoleGrpDetailFields.tsx` :22-24.
+- 길이 근거: `V1__baseline.sql` :341-358 · `entity/SecRoleGroup.java` :50-79 · 화면 `RoleGrpDetailFields.tsx` :24-26.
 
 ### TB_MCM_SEC_ROLEGROUP_MAPPING
 
@@ -270,13 +270,13 @@ flowchart TD
 2. 이벤트가 없는 변경(SQL 직접 수정)은 캐시 수명 10분이 지나야 반영됩니다.
 3. 캐시는 인스턴스마다 별도입니다. 다른 인스턴스에는 반영까지 최대 10분 걸립니다.
 4. 화면은 저장 후 `permChange.notify()` 로 같은 브라우저의 다른 권한 화면에 알립니다. 알림을 받은 화면은 다시 표시될 때 한 번 다시 조회합니다(`m-mcm/lib/perm-change-signal.ts`).
-5. 이 화면도 다른 화면의 알림을 받습니다. 저장하지 않은 그룹 변경이 있으면 다시 조회하지 않고 보류합니다(`page.tsx` :433).
+5. 이 화면도 다른 화면의 알림을 받습니다. 저장하지 않은 그룹 변경이 있으면 다시 조회하지 않고 보류합니다(`page.tsx` :516).
 6. 권한 작업대에서 「열기」로 진입하면 해당 그룹을 선택하거나 새 행을 엽니다(`useOpenWith`).
 
 ## 처음 값과 배포
 
 - 허용 값(`obj-perm.generated.json`)은 `cancel` · `save` · `saveCmRoleGrpMap` · `search` · `searchCmRole` · `searchCmRoleGrpMap` · `searchCmRoleGrpMenu` 입니다.
-- `cancel` 은 BPMN 에 없는 화면 버튼 키입니다. `scripts/perm/rest-supplement.json` 에 정의되어 있습니다. 이 화면에서는 [초기화] 버튼(`page.tsx` :772)가 사용합니다.
+- `cancel` 은 BPMN 에 없는 화면 버튼 키입니다. `scripts/perm/rest-supplement.json` 에 정의되어 있습니다. 이 화면에서는 [초기화] 버튼(`page.tsx` :833)이 사용합니다.
 - [행추가]·[행복사]·[행삭제]·[행취소]는 서버를 호출하지 않습니다.
 
 ### 관련 Flyway
@@ -317,11 +317,11 @@ flowchart TD
 
 소스 확인 중 발견한 불일치입니다. 수정하지 않고 기록만 합니다.
 
-- **역할 그룹 ID 길이**: 화면 입력은 100자입니다(`RoleGrpDetailFields.tsx:22`, `user.md` 도 「100자까지」). DB·entity 는 30자입니다(`V1__baseline.sql:342`, `SecRoleGroup.java:50`). 같은 파일 :70 주석은 「maxlength=90」 입니다. 31자 이상 저장 시 오류 여부는 실측하지 않았습니다.
-- **역할 그룹 설명 길이**: 화면은 100자(`RoleGrpDetailFields.tsx:24`), DB·entity 는 300자(`V1__baseline.sql:344`, `SecRoleGroup.java:58`)입니다.
-- **`cancel` 키 설명**: `rest-supplement.json:25` 에는 「행 취소 버튼」 으로 기록되어 있습니다. 화면에서는 [초기화]가 `cancel` 을 사용합니다(`page.tsx:772`). [행취소] 버튼(`page.tsx:841`)에는 action 키가 없습니다.
+- **역할 그룹 ID 길이**: 화면 입력은 100자입니다(`RoleGrpDetailFields.tsx:24`, `user.md` 도 「100자까지」). DB·entity 는 30자입니다(`V1__baseline.sql:342`, `SecRoleGroup.java:50`). 같은 파일 :69 주석은 「maxlength=90」 입니다. 31자 이상 저장 시 오류 여부는 실측하지 않았습니다.
+- **역할 그룹 설명 길이**: 화면은 100자(`RoleGrpDetailFields.tsx:26`), DB·entity 는 300자(`V1__baseline.sql:344`, `SecRoleGroup.java:58`)입니다.
+- **`cancel` 키 설명**: `rest-supplement.json:25` 에는 「행 취소 버튼」 으로 기록되어 있습니다. 화면에서는 [초기화]가 `cancel` 을 사용합니다(`page.tsx:833`). [행취소] 버튼(`page.tsx:902`)에는 action 키가 없습니다.
 - **사용하지 않는 action**: `searchCmRoleGrpMenu` 는 BPMN·서비스(:516)·`api.ts:177`·허용 값에 있지만 화면에서 호출하지 않습니다(`page.tsx:33` 주석).
-- **새 행 유효 개시일**: `emptyRow`(`page.tsx:287`)는 UTC 날짜(`toISOString`)를 사용합니다. 한국 시각 0-9시에 행을 추가하면 전날 날짜가 입력됩니다. 비활성화 판정은 KST(`rolegrp-edit.ts:108`) 기준입니다.
+- **새 행 유효 개시일**: `emptyRow`(`page.tsx:281`)는 UTC 날짜(`toISOString`)를 사용합니다. 한국 시각 0-9시에 행을 추가하면 전날 날짜가 입력됩니다. 비활성화 판정은 KST(`rolegrp-edit.ts:108`) 기준입니다.
 - **삭제 거절 방식이 두 가지**: 팀 표준은 오류로 알리지만(:274-277) 개인 소속·역할 연결은 오류 없이 건너뜁니다(:281-285). 화면 선검사(`deleteBlockReason`)에서 거절하지 못한 경우 `0건 저장되었습니다.` 만 표시됩니다.
 
 ## 소스 위치
@@ -331,6 +331,7 @@ flowchart TD
 | 화면 | `src/frontend/m-mcm/page-components/csa/commRoleGrpMng/page.tsx` | 조회·저장·◀▶·행 편집 |
 | 화면 | `…/commRoleGrpMng/rolegrp-edit.ts` | 비활성화 확인, 삭제 선검사, 변경 행 보존 |
 | 화면 | `…/commRoleGrpMng/RoleGrpDetailFields.tsx` | 상세 칸·글자 수(권한 작업대와 공유) |
+| 공용 화면 | `src/frontend/m-mcm/page-components/_common/use-yn.ts` · `code-labels.ts` | 「사용 여부」 이름(`useUseYnOptions`, `USE_YN_HEADER`). 조회조건·세 목록·상세 칸이 함께 사용 |
 | 화면 | `…/commRoleGrpMng/api.ts` · `types.ts` | 호출, 행 모델 |
 | 서비스 | `src/backend/mcm/api/src/main/resources/services/csa/commRoleGrpMng/commRoleGrpMng.bpmn` | action 분기 |
 | 서비스 | `src/backend/mcm-core/…/csa/commRoleGrpMng/service/CommRoleGrpMngService.java` | 조회·저장·검사 |

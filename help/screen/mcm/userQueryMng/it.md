@@ -23,7 +23,7 @@
 | 주 테이블 | `MCMAPUSER.TB_MCM_USRQ_DEF`(정의) · `TB_MCM_USRQ_ASSIGN`(할당) |
 | 함께 조회하는 테이블 | `TB_MCM_SEC_USER`(할당 후보) · MDM 마스터코드 `DEPT`(담당 부서 이름, 없으면 코드) |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `47cd17abc` |
+| 줄 번호 기준 | `47cd17abc`. 화면 `page.tsx`·`DefTab.tsx`·`form-model.ts` 줄 번호만 `f33407534` |
 
 ## 업무 목적
 
@@ -100,7 +100,7 @@ flowchart TD
 - **처리**: 새 정의일 때만 쿼리 ID 형식을 검사합니다. 이어서 이름 1-100자, 모듈, 설명 500자, 최대 행 1-5000 정수, SQL, 입력 정의, 출력 정의 빈 필드를 차례로 검사합니다
 - **출력**: 첫 오류 문구. 오류가 없으면 서버 호출
 - **예외**: 경고 창만 띄우고 서버를 호출하지 않습니다
-- **소스**: `validateDef` :117 · `form-model.ts` · `handleSave` :175 · `page.tsx`
+- **소스**: `validateDef` :112 · `form-model.ts` · `handleSave` :182 · `page.tsx`
 </details>
 
 <details>
@@ -147,7 +147,7 @@ flowchart TD
 - **처리**: 모든 칸을 덮어쓰고 `saveAndFlush` 를 호출합니다. VER·감사 칸은 `McmAuditListener` 가 채웁니다
 - **출력**: `queryId` · `ver`. 화면은 `get` 으로 다시 열어 새 ver 를 받고 목록을 다시 조회합니다
 - **예외**: 다시 열기에 실패해도 저장 응답의 ver 로 폼을 엽니다. 따라서 이어서 저장해도 충돌하지 않습니다
-- **소스**: :205-218 · 화면 `handleSave` :175-204
+- **소스**: :205-218 · 화면 `handleSave` :182-211
 </details>
 
 ### 삭제·할당
@@ -159,7 +159,7 @@ flowchart TD
 - **처리**: VER 를 비교한 뒤 `deleteByQueryId` 로 할당을 삭제하고 정의를 삭제합니다
 - **출력**: `deleted` · `assignDeleted`
 - **예외**: ver 없음·다름 → `다른 사람이 먼저 고쳤습니다. 다시 조회하세요`
-- **소스**: `delete` :222 · 화면 `handleDelete` :206
+- **소스**: `delete` :222 · 화면 `handleDelete` :213
 </details>
 
 <details>
@@ -189,8 +189,8 @@ flowchart TD
 | `searchDepts` | `searchDepts` :329 | MDM `DEPT` | 담당 부서 선택. 코드·이름 앞 일치 50건. MDM 을 조회할 수 없으면 오류 |
 
 - 목록·할당 SQL 은 `userq/repository/UserQueryStore.java` 에 있습니다(`search` :46, `searchAssign` :119, `activeUsers` :136).
-- [SQL 검증]은 SQL 에 있지만 선언하지 않은 `:이름` 을 글자 조건으로 먼저 추가한 뒤 `validate` 를 호출합니다(`DefTab.tsx` `handleValidate` :124).
-- [쿼리 시험]이 성공하면 결과 열 중 출력 정의에 없는 열만 추가합니다(`DefTab.tsx` :111).
+- [SQL 검증]은 SQL 에 있지만 선언하지 않은 `:이름` 을 글자 조건으로 먼저 추가한 뒤 `validate` 를 호출합니다(`DefTab.tsx` `handleValidate` :132).
+- [쿼리 시험]이 성공하면 결과 열 중 출력 정의에 없는 열만 추가합니다(`DefTab.tsx` `handlePreview` :116).
 
 ## 데이터
 
@@ -200,14 +200,14 @@ flowchart TD
 |---|---|---|---|
 | `QUERY_ID` PK | 쿼리 ID | 40 | 형식 `^[A-Z][A-Z0-9_]{2,39}$` |
 | `QUERY_NM` | 쿼리 이름 | 100 | 목록·조회 화면 이름 |
-| `CATEGORY_CD` | 분류 | 20 | 공통코드 `USRQ_CTG` |
-| `MODULE_CD` | 모듈 | 10 | CHECK 6개 값, 기본 MCM(V14) |
+| `CATEGORY_CD` | 분류 | 20 | 공통코드 `USRQ_CTG`. 비어 있으면 화면에 「미분류」 |
+| `MODULE_CD` | 모듈 | 10 | CHECK 6개 값, 기본 MCM(V14). 화면은 MDM 마스터 코드 `MODULE` 이름(공통·기준정보 …)으로 표시 |
 | `QUERY_DESC` | 설명 | 500 | 조회 화면 설명 |
 | `OWNER_DEPT_CD` | 담당 부서 | 10 | 외래 키 없음 |
 | `SQL_TEXT` | SQL | CLOB | 실행 SQL(조회 화면에는 전달하지 않음) |
 | `PARAMS_JSON` · `COLUMNS_JSON` | 입력 정의 · 출력 정의 | CLOB | 위젯 `QueryParam` · `TableColumnConfig` 형식 |
 | `MAX_ROW_CNT` | 최대 행 | number(6) | CHECK 1-5000, 기본 1000 |
-| `USE_YN` | 사용 여부 | char(1) | N 이면 조회 화면에서 제외 |
+| `USE_YN` | 사용 여부 | char(1) | N 이면 조회 화면에서 제외. 화면 이름은 MDM 마스터 코드 `USE_YN`(사용·미사용) |
 
 - `TB_MCM_USRQ_ASSIGN`: 키 (QUERY_ID, USER_ID). USER_ID 30자. 외래 키 없음. 사용자별 인덱스 `IX_TB_MCM_USRQ_ASSIGN_USER`.
 - 길이 근거: `V13__user_query.sql`, `V14__user_query_module.sql`, `userq/entity/UserQueryDef.java`.

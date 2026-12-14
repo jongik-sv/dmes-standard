@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e67f92d528414f17e3a7fc8b9bf8c7c935e056bb6fb7815c9b00d52e3bc83b97 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=759ac5c04407320d89a084c3bdd32afab6b7ce5708e81839e5a49f5c51b6bded -->
 # 위젯 관리 (mcm:csa/commWidgetMng)
 하는 일: 위젯을 등록·수정하고 홈 화면의 기본 배치를 정합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

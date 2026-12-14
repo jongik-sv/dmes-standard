@@ -15,6 +15,7 @@
  * - D36 저장 줄은 grids.perms.rows 로 보낸다(MERGE = 추가·변경, DEL = 빼기).
  */
 import { stripBizCode } from "@/lib/utils/biz-error";
+import { btnPermLabel } from "@/page-components/_common/code-labels";
 import type { FolderObjRow, RoleMenuLov, RolePermRow, RolePermSaveRow, RoleRow } from "./types";
 
 // ── 값 다루기 ─────────────────────────────────────────────────────────────────
@@ -522,24 +523,9 @@ export function roleOffMessage(roleNm: string, userCnt: number, permCnt: number)
 
 // ── 버튼·팝업 이름 ────────────────────────────────────────────────────────────
 
-/** 자주 쓰는 action 코드의 쉬운 이름. 없으면 코드 그대로(칩 title 에는 늘 코드). */
-const CODE_LABEL: Record<string, string> = {
-  search: "조회",
-  find: "찾기",
-  save: "저장",
-  delete: "삭제",
-  export: "엑셀",
-  import: "올리기",
-  print: "인쇄",
-  copy: "복사",
-  confirm: "확정",
-  cancel: "취소",
-  approve: "승인",
-  reject: "반려",
-};
-
+/** 자주 쓰는 action 코드의 쉬운 이름 — 퍼미션 관리·권한 작업대와 같은 공통 표(_common/code-labels BTN_PERM_LABEL). 없으면 코드 그대로(칩 title 에는 늘 코드). */
 export function codeLabel(code: string): string {
-  return CODE_LABEL[code] ?? code;
+  return btnPermLabel(code);
 }
 
 // ── 권한 작업대에서 열기(dmes:open-with, f7) ─────────────────────────────────

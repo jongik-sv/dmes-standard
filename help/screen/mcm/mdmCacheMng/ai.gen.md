@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3dbda6634df34fb34eccefef9fef4b4e26204d6af98b26b5097995a259bb62d5 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=7b673a42573917b2c880cd6f9af78efa3bf0538e56ff9770a72a1da4342dca80 -->
 # MDM 캐시 관리 (mcm:csa/mdmCacheMng)
 하는 일: 모듈에 적재된 MDM 정보 사본을 확인하고 삭제하거나 다시 적재합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

@@ -5,7 +5,8 @@
 import type { TransferListItem } from "@dk-oasis/shared/transfer-list";
 
 import { validateColumns, validateParams } from "../../../widget-types/_query/format";
-import { DEFAULT_MODULE, USRQ_MODULES, USRQ_MODULE_LABELS } from "../../_userq/types";
+import { DEFAULT_MODULE, USRQ_MODULES } from "../../_userq/types";
+import { MODULE_NAME_FALLBACK, UNCATEGORIZED_LABEL, moduleNameOf } from "../../_common/code-labels";
 import type {
   UserQueryAssignRow,
   UserQueryCandidate,
@@ -36,17 +37,6 @@ export interface SearchFilters {
 
 export const emptyFilters = (): SearchFilters => ({ categoryCd: "", moduleCd: "", keyword: "", useYn: "", ownerDept: "", assignUser: "" });
 
-export const USE_FILTER_OPTIONS = [
-  { value: "", label: "전체" },
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
-
-export const USE_YN_OPTIONS = [
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
-
 /** 빈 칸은 뺀다(서버가 null 로 읽는다). 글자 칸은 앞뒤 공백을 자른다. */
 export function toSearchCond(f: SearchFilters): UserQuerySearchCond {
   const cond: UserQuerySearchCond = {};
@@ -72,12 +62,17 @@ export interface QueryGridRow extends Record<string, unknown> {
   uAt: string;
 }
 
-export function toGridRows(rows: readonly UserQueryListRow[], categoryTitles: Readonly<Record<string, string>>): QueryGridRow[] {
+/** 목록 행 → 그리드 행. 모듈 이름은 마스터 코드 MODULE 이름표(useModuleNames().labels), 없으면 기본 이름. */
+export function toGridRows(
+  rows: readonly UserQueryListRow[],
+  categoryTitles: Readonly<Record<string, string>>,
+  moduleNames: Readonly<Record<string, string>> = MODULE_NAME_FALLBACK
+): QueryGridRow[] {
   return rows.map((r) => ({
     queryId: r.queryId,
     queryNm: r.queryNm,
-    categoryNm: r.categoryCd ? (categoryTitles[r.categoryCd] ?? r.categoryCd) : "",
-    moduleNm: r.moduleCd ? `${r.moduleCd} ${USRQ_MODULE_LABELS[r.moduleCd]}` : "",
+    categoryNm: r.categoryCd ? (categoryTitles[r.categoryCd] ?? r.categoryCd) : UNCATEGORIZED_LABEL,
+    moduleNm: moduleNameOf(moduleNames, r.moduleCd),
     ownerDeptNm: r.ownerDeptNm ?? r.ownerDeptCd ?? "",
     useYn: r.useYn,
     maxRowCnt: r.maxRowCnt,

@@ -22,7 +22,7 @@
 | SQL 실행기 | `WidgetQueryRunner.run` → `mcm/widget/query/WidgetQueryExecutor.java` :222 |
 | 조회 테이블 | `MCMAPUSER.TB_MCM_USRQ_DEF` · `TB_MCM_USRQ_ASSIGN`. 저장 테이블 없음 |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). SQL 은 실행기가 별도로 얻은 읽기 전용 연결에서 실행하고 항상 롤백 |
-| 줄 번호 기준 | `47cd17abc` |
+| 줄 번호 기준 | `f33407534` |
 
 ## 업무 목적
 
@@ -55,7 +55,7 @@
 - **처리**: 필수 조건이 비었는지 확인합니다
 - **출력**: 서버로 보낼 값
 - **예외**: 비어 있으면 서버를 호출하지 않고 `조건을 입력하고 조회하세요` 를 표시합니다. 그리드는 유지하고 행만 비웁니다
-- **소스**: `decideRun` :131 · `run-model.ts` · `search` :121 · `RunPane.tsx`
+- **소스**: `decideRun` :147 · `run-model.ts` · `search` :121 · `RunPane.tsx`
 </details>
 
 <details>
@@ -102,9 +102,9 @@
 | `run` | `run` :111 | 정의의 SQL | 위 P-02-P-04 |
 
 - `myList` SQL 은 `userq/repository/UserQueryStore.java` `myList` :96 에 있습니다.
-- 왼쪽 목록의 모듈·분류·이름 필터는 서버를 다시 호출하지 않고 화면에서 처리합니다(`filterQueryList` :45).
+- 왼쪽 목록의 모듈·분류·이름 필터는 서버를 다시 호출하지 않고 화면에서 처리합니다(`filterQueryList` :46). 모듈 칸은 코드(`moduleCd`)로 거르고, 목록 「모듈」 열은 MDM 마스터 코드 `MODULE` 이름(`moduleNm`, `toListRows`)을 표시합니다.
 - 마지막에 선택한 레포트는 브라우저 localStorage `mcm.cmq.userQuery.lastQueryId` 에 저장합니다. 화면을 다시 열면 그 레포트를 선택만 하고 자동 조회는 하지 않습니다.
-- 합계 행은 출력 정의의 `sum` 열을 화면에서 더합니다. 잘린 결과이면 「표시한 행 합계」로 표시합니다(`resultSumRows` :168).
+- 합계 행은 출력 정의의 `sum` 열을 화면에서 더합니다. 잘린 결과이면 「표시한 행 합계」로 표시합니다(`resultSumRows` :184).
 - 입력 정의가 깨져 있으면 `getDef` 에서도 같은 안전 문구로 거절하고, 원인은 로그에 기록합니다(`parseParams` :182).
 
 ## 데이터

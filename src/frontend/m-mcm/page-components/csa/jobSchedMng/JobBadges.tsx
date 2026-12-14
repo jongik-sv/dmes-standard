@@ -20,11 +20,12 @@ export function RunStatusBadge({ status }: { status: string }) {
   return <GridBadge label={RUN_STATUS_LABEL[key]} bg={style.bg} color={style.color} muted={style.muted} />;
 }
 
-export function UseBadge({ useYn }: { useYn: string }) {
+/** 사용 여부 배지 — 색은 Y/N 으로 고르고, 글자는 마스터 코드 USE_YN 이름(목록 패널이 한 번 불러 넘긴다). */
+export function UseBadge({ useYn, label }: { useYn: string; label: string }) {
   return useYn === "N" ? (
-    <GridBadge label="중지" muted />
+    <GridBadge label={label} muted />
   ) : (
-    <GridBadge label="사용" bg="var(--color-success-soft)" color="var(--color-success)" />
+    <GridBadge label={label} bg="var(--color-success-soft)" color="var(--color-success)" />
   );
 }
 

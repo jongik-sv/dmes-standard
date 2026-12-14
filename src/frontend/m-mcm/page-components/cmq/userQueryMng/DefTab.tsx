@@ -13,7 +13,7 @@ import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oa
 import { useMessage } from "@dk-oasis/shared/message-provider";
 
 import { previewUserQuery, searchUserQueryDepts, validateUserQuery } from "../../_userq/api";
-import { USRQ_MODULE_OPTIONS, type UserQueryDef, type UsrqModule } from "../../_userq/types";
+import { USRQ_MODULES, type UserQueryDef, type UsrqModule } from "../../_userq/types";
 import type { UsrqCategoryOption } from "../../_userq/use-usrq-categories";
 import { ColumnsEditor } from "../../../widget-types/_query/ColumnsEditor";
 import { appendMissingFields, appendUndeclaredParams, type QueryParam, type QueryResult } from "../../../widget-types/_query/format";
@@ -21,8 +21,11 @@ import { ParamsEditor } from "../../../widget-types/_query/ParamsEditor";
 import { QueryStyle } from "../../../widget-types/_query/parts";
 import { SqlEditor } from "../../../widget-types/_query/SqlEditor";
 import { DeptPicker } from "../../_common/DeptPicker";
+import { UNCATEGORIZED_LABEL, USE_YN_HEADER, moduleOptions } from "../../_common/code-labels";
+import { useModuleNames } from "../../_common/use-module-names";
+import { useUseYnOptions } from "../../_common/use-yn";
 
-import { DEFAULT_MAX_ROW, MAX_ROW_LIMIT, USE_YN_OPTIONS, isDefDirty } from "./form-model";
+import { DEFAULT_MAX_ROW, MAX_ROW_LIMIT, isDefDirty } from "./form-model";
 import { PreviewGrid } from "./PreviewGrid";
 
 /** [쿼리 시험] 을 userQueryMng/previewQuery 로 보낸다(SqlEditor 기본은 위젯 관리 commWidgetMng/previewQuery). */
@@ -99,6 +102,11 @@ export const DefTab = memo(function DefTab({ ref, isNew, disabled, categoryOptio
   const patch = useCallback((p: Partial<UserQueryDef>) => setForm((prev) => (prev ? { ...prev, ...p } : prev)), []);
 
   const off = disabled || !form;
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용).
+  const { options: useYnOptions } = useUseYnOptions();
+  // 모듈 이름 = 마스터 코드 MODULE(값은 USRQ_MODULES 그대로).
+  const { nameOf: moduleNameOf } = useModuleNames();
+  const moduleSelectOptions = useMemo(() => moduleOptions(USRQ_MODULES, moduleNameOf), [moduleNameOf]);
 
   const handleSqlChange = useCallback((sql: string) => patch({ sqlText: sql }), [patch]);
   const handleParamsChange = useCallback((params: QueryParam[]) => patch({ params }), [patch]);
@@ -193,7 +201,7 @@ export const DefTab = memo(function DefTab({ ref, isNew, disabled, categoryOptio
             <td style={DETAIL_VALUE_CELL}>
               <Select
                 value={form?.categoryCd ?? ""}
-                options={[{ value: "", label: "없음" }, ...categoryOptions]}
+                options={[{ value: "", label: UNCATEGORIZED_LABEL }, ...categoryOptions]}
                 disabled={off}
                 aria-label="분류"
                 data-testid="userq-admin-category"
@@ -206,7 +214,7 @@ export const DefTab = memo(function DefTab({ ref, isNew, disabled, categoryOptio
             <td style={DETAIL_VALUE_CELL}>
               <Select
                 value={form?.moduleCd ?? ""}
-                options={USRQ_MODULE_OPTIONS}
+                options={moduleSelectOptions}
                 disabled={off}
                 aria-label="모듈"
                 data-testid="userq-admin-module"
@@ -269,11 +277,11 @@ export const DefTab = memo(function DefTab({ ref, isNew, disabled, categoryOptio
             </td>
           </tr>
           <tr>
-            <th style={DETAIL_LABEL_CELL}>사용 여부</th>
+            <th style={DETAIL_LABEL_CELL}>{USE_YN_HEADER}</th>
             <td style={DETAIL_VALUE_CELL}>
               <Radio
                 name="userq-use-yn"
-                options={USE_YN_OPTIONS}
+                options={useYnOptions}
                 value={form?.useYn ?? "Y"}
                 disabled={off}
                 onChange={(v) => patch({ useYn: v === "N" ? "N" : "Y" })}

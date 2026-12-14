@@ -22,7 +22,7 @@
 | 주 테이블(저장) | `MCMAPUSER.TB_MCM_SEC_MENU`(화면 메뉴 줄) · `TB_MCM_SEC_MENU_FLD`(메뉴 폴더) |
 | 함께 쓰는 테이블 | `TB_MCM_SEC_OBJ` — 조회, 저장 때 `FORM_URL` 만 수정 |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS `SpringTransactionHandler`). 서비스에 `@Transactional` 없음(:52) |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `f33407534` |
 
 ## 업무 목적
 
@@ -111,7 +111,7 @@ flowchart TD
 
 ## 로직 상세
 
-- 줄 번호는 `d0f569e59` 기준입니다.
+- 줄 번호는 `f33407534` 기준입니다.
 - 「소스」 줄의 줄 번호만 적은 것은 `CommMenuMngService.java` 의 줄입니다. 「repo」 는 `SecMenuNativeRepository.java` 입니다.
 
 ### 메뉴 저장 검사 P-01-P-04
@@ -126,7 +126,7 @@ flowchart TD
   3. 상위 폴더가 빈 값이거나 자기 `MENU_ID` 와 같으면 거절
   4. `저장하시겠습니까?` 확인
 - **출력**: 줄마다 `rowStatus` 를 붙여 `grids.master.rows` 로 보냅니다
-- **소스**: `page.tsx` `handleSave` :1003
+- **소스**: `page.tsx` `handleSave` :1089
 </details>
 
 <details open>
@@ -200,7 +200,7 @@ flowchart TD
 - **처리**: 조건 없이 전체 메뉴 줄을 다시 조회합니다
 - **출력**: `cnt_merge`(저장 행 수) · `ds_menuList`
 - **화면**: `n건 저장되었습니다.` 를 표시하고 `permChange.notify()` 로 권한 작업대·역할 관리·OBJECT 관리에 알립니다. 응답 목록은 사용하지 않고 마지막 조회조건(셋·트리 폴더)으로 다시 조회합니다
-- **소스**: :323-327 · `page.tsx` `handleSave` :1063-1071
+- **소스**: :323-327 · `page.tsx` `handleSave` :1151-1159
 </details>
 
 ### 폴더 저장 P-09-P-11
@@ -232,7 +232,7 @@ flowchart TD
 - **처리**: 추가·수정·삭제 건수의 합이 0보다 크면 `MenuChangedEvent(MENU_FOLDER)` 를 발행합니다
 - **출력**: `cnt_insert`·`cnt_update`·`cnt_delete`·`ds_menuFldList`
 - **화면**: `저장 완료 (insert=n / update=n / delete=n)` 를 표시하고 `searchMenuGrp` 로 왼쪽 트리를 다시 그립니다. 확인 창은 없습니다
-- **소스**: :502-515 · `page.tsx` `handleFldSave` :1244
+- **소스**: :502-515 · `page.tsx` `handleFldSave` :1327
 </details>
 
 ## 조회 동작
@@ -261,13 +261,16 @@ flowchart TD
 | `MENU_DESC` | 메뉴 설명 | 1000 | 1000 | - |
 | `MENU_TP` | 메뉴 셋 | 10 | 콤보 | WEB·MOBIL, NULL = WEB |
 | `OBJECT_ID` | OBJECT ID | 50 | 50 | 권한·화면 코드 경로 |
-| `USE_TP` | 사용 구분 | 1 | 콤보 | 'Y' 만 사이드바에 표시 |
+| `USE_TP` | 사용 여부 | 1 | 콤보 | 'Y' 만 사이드바에 표시 |
 | `MENU_VIEW_YN` | 표시 여부 | 1 | 콤보 | 'N' 이면 숨김 |
 | `PARENT_MENU_ID` | 상위 폴더 | 30 | 콤보 | 그룹 폴더 ID |
 | `START_ACTIVE_DATE` · `END_ACTIVE_DATE` | 유효개시일·기한일 | timestamp(6) | 날짜 | 저장만 함(확인 필요 참고) |
 | `MENU_PARAM1`-`3` | PARAM1-3 | 300 | 300 | 메뉴 추가 값 |
 
-- 길이 근거: `V1__baseline.sql:227-253`, `entity/SecMenu.java`. 화면 제한은 `page.tsx` 상세 폼(:1819-1999).
+- 길이 근거: `V1__baseline.sql:227-253`, `entity/SecMenu.java`. 화면 제한은 `page.tsx` 상세 폼(:1817-1982).
+- 화면은 저장 값 대신 이름을 표시합니다. 저장 값(Y·N, WEB·MOBIL, SCREEN 등)은 바뀌지 않습니다.
+  - 사용 여부: MDM 마스터 코드 `USE_YN` 의 이름. 조회 중이거나 실패하면 사용·미사용(`m-mcm/page-components/_common/use-yn.ts` `useUseYnOptions`, `code-labels.ts` `USE_YN_FALLBACK`)
+  - 메뉴 셋·표시 여부·OBJECT TYPE: `_common/code-labels.ts` 공통 상수(`MENU_SET_OPTIONS`·`MENU_VIEW_YN_LABEL`·`objectTypeLabel`). OBJECT 관리와 같은 이름입니다
 
 ### TB_MCM_SEC_MENU_FLD 컬럼
 
@@ -317,7 +320,7 @@ flowchart TD
 ### 메뉴가 사이드바에 안 보일 때
 
 1. 메뉴 줄의 셋이 맞는지(웹은 WEB 또는 빈 값) 확인하세요.
-2. 사용 구분이 사용, 표시 여부가 표시인지 확인하세요. 폴더의 표시 여부도 확인하세요.
+2. 사용 여부가 사용, 표시 여부가 표시인지 확인하세요. 폴더의 표시 여부도 확인하세요.
 3. 상위 폴더가 그룹 폴더이고 트리에 연결되어 있는지 확인하세요.
 4. 그 사용자에게 OBJECT 퍼미션이 있는지 권한 작업대에서 확인하세요.
 5. 메뉴는 표시되는데 화면이 열리지 않으면 OBJECT 관리에서 `FORM_URL` 을 확인하세요.
@@ -343,10 +346,10 @@ flowchart TD
 소스를 확인하면서 찾은 불일치입니다. 수정하지 않고 기록만 해 둡니다.
 
 - **메뉴 줄 유효 기간**: 화면은 유효개시일·기한일을 입력받고 서버가 저장합니다(`CommMenuMngService.java:269-272`). 내 메뉴는 `USE_TP`·셋·권한만 필터링하고 기간은 확인하지 않습니다. 응답에도 날짜가 없습니다(`SecUserService.java:200-205`, :250-277). 따라서 기간이 지난 메뉴도 표시됩니다.
-- **폴더 칸 길이**: 「메뉴 필드 관리」 창 그리드는 `MENU_ID`·`MENU_NM` 길이 제한이 없습니다(`page.tsx:1710-1712`). DB 는 30·100자입니다(`V1__baseline.sql:1009-1011`). 권한 작업대 창은 이름을 100자로 제한합니다(`FolderEditModal.tsx:113`). 길이를 넘으면 Oracle 오류가 `INSERT 실패: …` 로 표시될 것으로 보이나 실측하지 않았습니다.
-- **폴더 상위 ID 검사 없음**: 창의 `PARENT_MENU_ID` 는 자유 입력입니다(`page.tsx:1713`). 서버는 존재하는 폴더인지, 자기 자신이나 순환 참조인지 확인하지 않습니다(`CommMenuMngService.java:470-492`, `SecMenuNativeRepository.java:562`). 잘못 입력하면 그 폴더와 하위 메뉴가 트리에서 사라집니다(트리는 최상위부터 재귀, :205).
-- **`cancel` 보충 설명**: `rest-supplement.json:9` 의 note 는 「행 취소 버튼」이라고 설명합니다. 실제로는 [초기화] 버튼이 사용합니다(`page.tsx:1304`). [행취소]에는 action 키가 없습니다(:1440-1446).
-- **창 [저장] 권한 표시**: 「메뉴 필드 관리」 창의 [저장]에 action 키가 없어 `saveCmMenuFld` 권한이 없어도 표시됩니다(`page.tsx:1769`). 서버는 요청을 거절합니다. 권한 작업대는 `canDoButton(…, "saveCmMenuFld")` 로 버튼을 숨깁니다(`commPermBench/page.tsx:273`).
+- **폴더 칸 길이**: 「메뉴 필드 관리」 창 그리드는 `MENU_ID`·`MENU_NM` 길이 제한이 없습니다(`page.tsx:1706-1708`). DB 는 30·100자입니다(`V1__baseline.sql:1009-1011`). 권한 작업대 창은 이름을 100자로 제한합니다(`FolderEditModal.tsx:110`). 길이를 넘으면 Oracle 오류가 `INSERT 실패: …` 로 표시될 것으로 보이나 실측하지 않았습니다.
+- **폴더 상위 ID 검사 없음**: 창의 `PARENT_MENU_ID` 는 자유 입력입니다(`page.tsx:1709`). 서버는 존재하는 폴더인지, 자기 자신이나 순환 참조인지 확인하지 않습니다(`CommMenuMngService.java:470-492`, `SecMenuNativeRepository.java:562`). 잘못 입력하면 그 폴더와 하위 메뉴가 트리에서 사라집니다(트리는 최상위부터 재귀, :205).
+- **`cancel` 보충 설명**: `rest-supplement.json:9` 의 note 는 「행 취소 버튼」이라고 설명합니다. 실제로는 [초기화] 버튼이 사용합니다(`page.tsx:1387`). [행취소]에는 action 키가 없습니다(:1483-1489).
+- **창 [저장] 권한 표시**: 「메뉴 필드 관리」 창의 [저장]에 action 키가 없어 `saveCmMenuFld` 권한이 없어도 표시됩니다(`page.tsx:1765`). 서버는 요청을 거절합니다. 권한 작업대는 `canDoButton(…, "saveCmMenuFld")` 로 버튼을 숨깁니다(`commPermBench/page.tsx:273`).
 
 ## 소스 위치
 
@@ -357,6 +360,7 @@ flowchart TD
 | 화면 | `…/commMenuMng/menu-new-row.ts` · `menu-folder.ts` | 새 줄 기본값, 폴더 저장 줄·검사 |
 | 화면 | `…/commMenuMng/FolderEditModal.tsx` | 권한 작업대 「폴더 편집」 창(공유) |
 | 화면 | `…/commMenuMng/api.ts` | 8개 action 호출, 실패 판정 |
+| 화면 | `src/frontend/m-mcm/page-components/_common/code-labels.ts` · `use-yn.ts` | 사용 여부·메뉴 셋·표시 여부·OBJECT TYPE 이름(OBJECT 관리와 공유) |
 | 서비스 | `src/backend/mcm/api/src/main/resources/services/csa/commMenuMng/commMenuMng.bpmn` | action 분기 |
 | 서비스 | `…/csa/commMenuMng/service/CommMenuMngService.java` | 조회·저장·검사 |
 | SQL | `…/mcm/repository/SecMenuNativeRepository.java` | 트리 재귀, 폴더 저장, FORM_URL 고정 |

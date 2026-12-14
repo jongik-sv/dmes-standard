@@ -19,12 +19,12 @@ MDM 캐시 관리 화면이 호출하는 두 갈래 서비스, 캐시 반영 방
 | 항목 | 내용 |
 |---|---|
 | 화면 | MDM 캐시 관리 · `mcm:csa/mdmCacheMng` · 메뉴 시스템관리(csa) |
-| 대상 모듈 | `mcm` · `mls` · `mqc` · `mpp` · `mpn`(`MDM_CACHE_MODULES` types.ts:4) |
+| 대상 모듈 | `mcm` · `mls` · `mqc` · `mpp` · `mpn`(`MDM_CACHE_MODULES` types.ts:4). 값은 소문자 그대로 행 키·REST 경로에 사용합니다. 화면 표시 이름(「모듈」 열, 「캐시 항목 — 이름」 제목, 「캐시 등록 — 이름」 팝업 제목)은 MDM 마스터 코드 `MODULE` 이름입니다(대문자로 맞춰 찾음, 조회 실패 때 공통·물류·품질·생산·APS, `useModuleNames`) |
 | 모듈 REST | `GET status` · `GET entries` · `GET entry` · `POST load` → `src/backend/cactus-core/src/main/java/com/dongkuk/dmes/cactus/mdm/MdmMetaController.java` |
 | MDM OASIS | `/api/mdm/oasis/metaFeed/save` → BPMN `src/backend/mdm/api/src/main/resources/services/feed/metaFeed.bpmn` → `metaFeedService` `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/feed/metaFeed/service/MetaFeedService.java` |
 | 버튼 키 | `search` · `save`([신규]) · `delete`([삭제]) · `reload`([재등록]). BPMN 동작이 아니라 화면 버튼 키입니다(`scripts/perm/rest-supplement.json`) |
 | 쓰는 테이블 | `TB_MDM_META_REV`(MDM 스키마, 강제 기록 행 추가) |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `f33407534` |
 
 ## 업무 목적
 
@@ -58,7 +58,7 @@ MDM 최신 순번 = 응답한 모듈들이 마지막 확인 때 받은 latestSeq
 
 ## 처리 흐름
 
-[삭제]·[재등록]을 누르면 `runForce` page.tsx:367 이 아래 흐름으로 처리합니다.
+[삭제]·[재등록]을 누르면 `runForce` page.tsx:372 이 아래 흐름으로 처리합니다.
 
 ```mermaid
 flowchart TD
@@ -83,7 +83,7 @@ flowchart TD
 - **입력**: 「캐시 항목」에서 체크한 행
 - **처리**: 선택한 건수와 영향 범위(모든 모듈, 신호를 놓치면 최대 5분)를 표시합니다. 버전 대상이 섞여 있으면 목차와 모든 버전 본문이 함께 처리된다는 안내를 덧붙입니다
 - **출력**: 확인하면 P-02
-- **소스**: `confirmForce` page.tsx:428
+- **소스**: `confirmForce` page.tsx:433
 </details>
 
 <details>

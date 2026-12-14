@@ -157,6 +157,9 @@ describe("목록", () => {
     expect(ids("MQC", "PRD")).toEqual([]);
     expect(ids("", "", "생산")).toEqual(["A1", "A2"]);
     expect(toListRows(mixed, {}).map((r) => r.moduleCd)).toEqual(["MPP", "MCM", "MQC"]);
+    // 모듈 칸은 이름(마스터 코드 MODULE) — 이름표가 없으면 기본 이름, 주면 그 이름.
+    expect(toListRows(mixed, {}).map((r) => r.moduleNm)).toEqual(["생산", "공통", "품질"]);
+    expect(toListRows(mixed, {}, { MPP: "생산관리" }).map((r) => r.moduleNm)).toEqual(["생산관리", "MCM", "MQC"]);
   });
 
   it("목록 행은 분류 이름을 풀고, 모르는 코드는 코드 그대로, 분류가 없으면 미분류", () => {
@@ -176,7 +179,7 @@ describe("목록", () => {
   });
 
   it("목록 그리드 열의 최소 폭 합이 기본 20% 칸(1280 폭 약 200px − 스크롤바 17px)에 든다", () => {
-    expect(LIST_COLUMNS.map((c) => c.key)).toEqual(["queryNm", "categoryNm", "queryId", "moduleCd"]);
+    expect(LIST_COLUMNS.map((c) => c.key)).toEqual(["queryNm", "categoryNm", "queryId", "moduleNm"]);
     expect(LIST_COLUMNS.reduce((sum, c) => sum + (c.minWidth ?? 50), 0)).toBeLessThanOrEqual(190);
   });
 

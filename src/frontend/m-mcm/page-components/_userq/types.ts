@@ -4,22 +4,13 @@
  */
 import type { QueryParam, QueryResult, TableColumnConfig } from "../../widget-types/_query/format";
 
-/** 모듈 코드 — 예약 작업의 JOB_MODULES 와 같은 집합(금지 경로를 건너지 않게 여기에 따로 둔다). 스펙 2차 §4. */
+/**
+ * 모듈 코드 — 예약 작업의 JOB_MODULES 와 같은 집합(금지 경로를 건너지 않게 여기에 따로 둔다). 스펙 2차 §4.
+ * 이름은 마스터 코드 MODULE(_common/use-module-names, 기본 이름 MODULE_NAME_FALLBACK)에서 받는다 — 값 목록·서버 검사는 그대로(2026-12-15).
+ */
 export const USRQ_MODULES = ["MCM", "MDM", "MPP", "MLS", "MQC", "MPN"] as const;
 export type UsrqModule = (typeof USRQ_MODULES)[number];
-export const USRQ_MODULE_LABELS: Readonly<Record<UsrqModule, string>> = {
-  MCM: "공통",
-  MDM: "기준정보",
-  MPP: "생산",
-  MLS: "물류",
-  MQC: "품질",
-  MPN: "APS",
-};
 export const DEFAULT_MODULE: UsrqModule = "MCM";
-/** 「전체」 없는 선택지(정의 폼). */
-export const USRQ_MODULE_OPTIONS = USRQ_MODULES.map((m) => ({ value: m, label: `${m} ${USRQ_MODULE_LABELS[m]}` }));
-/** 「전체」 포함 선택지(조회조건). */
-export const USRQ_MODULE_FILTER_OPTIONS = [{ value: "", label: "전체" }, ...USRQ_MODULE_OPTIONS];
 
 /** 모듈 코드 정리 — 알려진 값만, 그 밖은 null. */
 export function moduleOf(v: unknown): UsrqModule | null {
