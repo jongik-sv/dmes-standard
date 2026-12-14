@@ -25,7 +25,7 @@
  *   - G BE: END_OF_TIME = 9999-12-31 00:00:00 (W5 정합, AsIs Mapper #{} 직접 바인딩 결과 정합).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import {
   PageLayout,
   SearchArea,
@@ -47,6 +47,8 @@ import {
   Textarea,
   Button,
   Checkbox,
+  useDetailDraft,
+  type DetailDraftHandle,
 } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { Modal } from "@dk-oasis/shared/modal";
@@ -380,6 +382,51 @@ const UNPLACED_COLUMNS: GridColumn[] = [
   { key: "FORM_URL", header: "FORM URL", width: 180, editable: false, align: "left" },
 ];
 
+type MenuRow = CommMenuMngRow & GridRow;
+
+/**
+ * 상세 폼 — 성능(화면 성능 가이드 R12): 입력 초안은 이 폼 안(useDetailDraft)에만 둔다.
+ * 예전에는 한 글자마다 목록 행을 새로 만들어 트리·두 그리드가 다시 그려졌다(글자당 커밋 51·부품 약 4만 5천, 2026-12-14 측정).
+ * 포커스가 폼 밖으로 나갈 때·행을 바꿀 때·저장 직전에만 목록 행에 반영한다(2026-12-14 화면 리팩토링 T2).
+ */
+const MenuDetailPanel = memo(function MenuDetailPanel({
+  ref,
+  row,
+  onCommit,
+  onObjectLovOpen,
+  parentFolderOptions,
+  obj,
+}: {
+  ref?: Ref<DetailDraftHandle<MenuRow>>;
+  row: MenuRow | null;
+  onCommit: (draft: MenuRow, base: MenuRow) => void;
+  onObjectLovOpen: () => void;
+  parentFolderOptions: { value: string; label: string }[];
+  obj: CommMenuMngObjRow | null;
+}) {
+  const { draft, setField, containerProps, handle } = useDetailDraft<MenuRow>(row, { onCommit, rowKey: getRowKey });
+  useImperativeHandle(ref, () => handle, [handle]);
+  const onField = useCallback(
+    (field: keyof CommMenuMngRow, v: string) => setField(field, v as MenuRow[typeof field]),
+    [setField],
+  );
+  if (!draft) {
+    return <div style={{ padding: 16, color: "var(--color-text-muted)" }}>행을 선택하거나 행을 추가하세요.</div>;
+  }
+  return (
+    <div {...containerProps}>
+      <MenuDetailForm
+        selected={draft}
+        isNewRow={draft.nativeeditor_status === "inserted"}
+        updateDetailField={onField}
+        onObjectLovOpen={onObjectLovOpen}
+        parentFolderOptions={parentFolderOptions}
+        obj={obj}
+      />
+    </div>
+  );
+});
+
 export default function CommMenuMngPage() {
   const { showMessage } = useMessage();
   const confirm = useConfirm();
@@ -480,6 +527,56 @@ export default function CommMenuMngPage() {
   const hasAnyChanges = useMemo(
     () => rows.some((r) => r.nativeeditor_status),
     [rows],
+  );
+
+  // ── 상세 폼 초안 반영 (R12) — 폼이 초안을 들고, blur·행 전환·저장 직전에만 rows 에 얹는다. ──
+  const detailRef = useRef<DetailDraftHandle<MenuRow>>(null);
+  /** 행 변경 또는 반영 전 상세 입력이 있는가. */
+  const dirtyNow = () => hasAnyChanges || !!detailRef.current?.isDirty();
+
+  /** 초안에서 바뀐 칸만 행에 얹는다. PK(MENU_ID)는 신규 행만. 바뀐 칸이 없으면 같은 행. */
+  const applyDraft = useCallback((r: MenuRow, draft: MenuRow, base: MenuRow): MenuRow => {
+    const patch: Record<string, unknown> = {};
+    for (const f of Object.keys(draft) as (keyof MenuRow)[]) {
+      if (f === "nativeeditor_status" || f === "__rowId" || f === "__gridTempId") continue;
+      if (Object.is(draft[f], base[f])) continue;
+      if (f === "MENU_ID" && r.nativeeditor_status !== "inserted") continue;
+      patch[f as string] = draft[f];
+    }
+    if (Object.keys(patch).length === 0) return r;
+    return { ...r, ...patch, nativeeditor_status: r.nativeeditor_status === "inserted" ? "inserted" : "updated" } as MenuRow;
+  }, []);
+
+  const handleDetailCommit = useCallback(
+    (draft: MenuRow, base: MenuRow) => {
+      const key = getRowKey(draft);
+      setRows((prev) => {
+        let changed = false;
+        const next = prev.map((r) => {
+          if (getRowKey(r) !== key) return r;
+          const merged = applyDraft(r, draft, base);
+          if (merged !== r) changed = true;
+          return merged;
+        });
+        return changed ? next : prev;
+      });
+    },
+    [setRows, applyDraft],
+  );
+
+  /** 저장·행취소·오브젝트 고르기 직전에 반영 전 초안을 행에 확정하고 그 초안(없으면 null)을 돌려준다. */
+  const flushPending = useCallback((): MenuRow | null => {
+    const h = detailRef.current;
+    if (!h || !h.isDirty()) return null;
+    const draft = h.getDraft();
+    h.commit();
+    return draft;
+  }, []);
+
+  const withPending = useCallback(
+    (r: MenuRow, pending: MenuRow | null): MenuRow =>
+      pending && getRowKey(pending) === getRowKey(r) ? applyDraft(r, pending, r) : r,
+    [applyDraft],
   );
 
   const visibleCount = rows.filter((r) => r.nativeeditor_status !== "deleted").length;
@@ -638,7 +735,7 @@ export default function CommMenuMngPage() {
   /** 저장하지 않은 변경이 있으면 버릴지 묻는다(확인 창). 없으면 바로 true. */
   const confirmDiscard = useCallback(
     async () =>
-      !rows.some((r) => r.nativeeditor_status) ||
+      !(rows.some((r) => r.nativeeditor_status) || detailRef.current?.isDirty()) ||
       confirm("저장하지 않은 변경이 있습니다. 변경을 버리고 계속할까요?"),
     [rows, confirm],
   );
@@ -906,6 +1003,7 @@ export default function CommMenuMngPage() {
       setError("취소할 행을 선택하세요.");
       return;
     }
+    flushPending(); // 반영 전 상세 입력을 먼저 행에 얹는다 — 아래 updater 가 그 결과를 본다.
     setRows((prev) => {
       const target = prev.find((r) => getRowKey(r) === selectedKey);
       if (!target?.nativeeditor_status) {
@@ -922,7 +1020,7 @@ export default function CommMenuMngPage() {
       );
     });
     setSelectedKey(null);
-  }, [selectedKey, setRows, setSelectedKey]);
+  }, [selectedKey, setRows, setSelectedKey, flushPending]);
 
   /**
    * 행추가 / 행복사 / 행삭제 통합 핸들러 (W1 commObjMng 패턴).
@@ -965,7 +1063,7 @@ export default function CommMenuMngPage() {
     const hit = rows.find((r) => r.nativeeditor_status !== "deleted" && String(r.MENU_ID ?? "") === ow.id);
     if (hit) return void handleListRowClick(hit);
     if (treeRows.some((t) => String(t.MENU_ID ?? "") === ow.id)) return void handleTreeSelect(null, String(ow.id));
-    if (!ow.id || attempt > 0 || hasAnyChanges) return;
+    if (!ow.id || attempt > 0 || dirtyNow()) return;
     const f = { ...filters, edt_MENU_ID: ow.id, cbo_USE_TP: "" };
     setFilters(f);
     void loadList(f);
@@ -1003,13 +1101,15 @@ export default function CommMenuMngPage() {
    * V-003 — confirm "저장하시겠습니까?" (To-Be 등가: 즉시 저장, M-009 info 후속)
    */
   const handleSave = useCallback(async () => {
+    const pending = flushPending();
+    const live = rows.map((r) => withPending(r, pending));
     // V-001
-    if (!hasAnyChanges) {
+    if (!live.some((r) => r.nativeeditor_status)) {
       setError("저장할 데이터가 없습니다.");
       return;
     }
     // V-002 — 4 필수 컬럼 (MENU_ID / MENU_SEQ / MENU_NM / OBJECT_ID)
-    for (const r of rows) {
+    for (const r of live) {
       if (!r.nativeeditor_status) continue;
       if (r.nativeeditor_status === "deleted") continue;
       // 2026-11-26 — 신규 행은 MENU_ID 를 비워도 된다: 저장 때 BE 가 OBJECT_ID(겹치면 OBJECT_ID_메뉴셋)로 정한다.
@@ -1056,7 +1156,7 @@ export default function CommMenuMngPage() {
     setIsSaving(true);
     setError(null);
     try {
-      const payload = rows
+      const payload = live
         .filter((r) => r.nativeeditor_status)
         .map((r) => ({
           ...stripInternal(r),
@@ -1077,15 +1177,8 @@ export default function CommMenuMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [rows, hasAnyChanges, showMessage, setSelectedKey, lastQuery, filters, menuSet, selectedTreeMenuId, loadList, permChange, confirm]);
+  }, [rows, showMessage, setSelectedKey, lastQuery, filters, menuSet, selectedTreeMenuId, loadList, permChange, confirm, flushPending, withPending]);
 
-  /** Detail 필드 변경 — handleCellChange 위임. */
-  const updateDetailField = (field: keyof CommMenuMngRow, value: string) => {
-    if (!selected) return;
-    handleCellChange({ rowKey: getRowKey(selected), field: String(field), newValue: value });
-  };
-
-  const isNewRow = selected?.nativeeditor_status === "inserted";
 
   // ── OBJECT_ID LoV (AsIs commonDynamic.xfdl / div_object_id) ──
   // AsIs CommMenuMng_onload (xfdl:385~399):
@@ -1128,15 +1221,17 @@ export default function CommMenuMngPage() {
   const handleLovPick = useCallback(
     (row: CommMenuMngObjLovRow) => {
       if (selected) {
-        updateDetailField("OBJECT_ID", String(row.OBJECT_ID ?? ""));
+        // 반영 전 상세 입력을 먼저 행에 얹고(초안이 비면 폼이 아래 새 값을 받는다), 그 값 위에 오브젝트를 세트한다.
+        const cur = withPending(selected, flushPending());
+        const rowKey = getRowKey(selected);
+        handleCellChange({ rowKey, field: "OBJECT_ID", newValue: String(row.OBJECT_ID ?? "") });
         // 2026-11-26 — 오브젝트는 메뉴 정보를 갖지 않는다. 오브젝트를 골라도 상위 폴더는 바꾸지 않는다
         //   (예전에는 같은 오브젝트를 가리키는 다른 메뉴의 폴더를 거꾸로 읽어 넣었다). 메뉴명이 비었으면 오브젝트 명으로 채운다.
-        if (!String(selected.MENU_NM ?? "").trim() && row.OBJECT_NM) updateDetailField("MENU_NM", String(row.OBJECT_NM));
+        if (!String(cur.MENU_NM ?? "").trim() && row.OBJECT_NM) handleCellChange({ rowKey, field: "MENU_NM", newValue: String(row.OBJECT_NM) });
       }
       setLovOpen(false);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selected],
+    [selected, withPending, flushPending, handleCellChange],
   );
 
   // ── 2026-06-04 사용자 지시 — "메뉴 필드 관리" 팝업 핸들러 (그리드 batch) ──
@@ -1508,18 +1603,14 @@ export default function CommMenuMngPage() {
           {/* 윗여백 32 — 가운데 그리드 머리줄 아래 열 머리글 줄과 맞춘다. */}
           <div style={{ marginTop: 32 }}>
             <PanelFrame title="상세 정보" fill={false} testId="menu-detail">
-              {selected ? (
-                <MenuDetailForm
-                  selected={selected}
-                  isNewRow={!!isNewRow}
-                  updateDetailField={updateDetailField}
-                  onObjectLovOpen={openObjectLov}
-                  parentFolderOptions={parentFolderOptions}
-                  obj={objRows[0] ?? null}
-                />
-              ) : (
-                <div style={{ padding: 16, color: "var(--color-text-muted)" }}>행을 선택하거나 행을 추가하세요.</div>
-              )}
+              <MenuDetailPanel
+                ref={detailRef}
+                row={selected}
+                onCommit={handleDetailCommit}
+                onObjectLovOpen={openObjectLov}
+                parentFolderOptions={parentFolderOptions}
+                obj={objRows[0] ?? null}
+              />
             </PanelFrame>
           </div>
         </ContentPanel>

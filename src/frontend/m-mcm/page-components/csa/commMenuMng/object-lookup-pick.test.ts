@@ -23,8 +23,10 @@ describe("OBJECT 검색 창 고르기", () => {
 
   it("고르기 처리기(handleLovPick)는 상세 칸만 바꾸고 서버를 부르지 않는다", () => {
     const start = src.indexOf("const handleLovPick = useCallback(");
-    const body = src.slice(start, src.indexOf("[selected],", start));
-    expect(body).toContain("updateDetailField(");
+    const body = src.slice(start, src.indexOf("[selected, withPending, flushPending, handleCellChange],", start));
+    // 2026-12-14 — 상세 입력이 폼 안 초안(useDetailDraft)이 되어, 반영 전 초안을 먼저 얹고(flushPending) 행 칸을 바꾼다.
+    expect(body).toContain("flushPending()");
+    expect(body).toContain('handleCellChange({ rowKey, field: "OBJECT_ID"');
     expect(body).not.toMatch(/\bapi[A-Z]\w*\(/);
   });
 });
