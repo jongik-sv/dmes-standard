@@ -143,6 +143,7 @@ import {
   SearchField,
   ContentBody,
   ContentPanel,
+  PanelFrame,
   ErrorModal,
 } from "@dk-oasis/shared/layout";
 import "@dk-oasis/shared/layout.css";
@@ -150,6 +151,7 @@ import "@dk-oasis/shared/layout.css";
 
 - MUST: 페이지 상단 타이틀·버튼바·검색 영역·본문은 위 구성으로만 작성한다.
 - MUST: 화면을 좌우 또는 상하로 분할하는 경우(§4-3)는 리사이즈 가능하게 만든다.
+- 그리드가 아닌 패널(트리·상세 폼)에 제목·건수 머리줄이 필요하면 `PanelFrame` 을 쓴다. 머리줄을 화면에서 직접 그리지 않는다(2026-12-14 화면 리팩토링 R3).
 
 ### 4-1. 공통 디자인 토큰 `/variables.css`
 
@@ -326,7 +328,7 @@ import "@dk-oasis/shared/form.css";
 ```
 
 - MUST: 모든 입력 컨트롤은 본 모듈에서 가져온다.
-- 단추는 글자가 있으면 `Button`, 아이콘만 있으면 `IconButton`(`label` 필수), 글자 링크 모양이면 `LinkButton` 이다. 화면에서 원시 `<button>` 을 만들지 않는다(2026-12-14 화면 리팩토링 R3).
+- 단추는 글자가 있으면 `Button`, 아이콘만 있으면 `IconButton`(`label` 필수), 글자 링크 모양이면 `LinkButton` 을 쓴다(2026-12-14 화면 리팩토링 R3). 목록 행 고르기·접기 막대처럼 화면 고유 부품 안의 단추는 이 안내의 대상이 아니다.
 - 날짜·시각은 `DatePicker`(날짜)·`DateTimePicker`(날짜 + 시각) 래퍼를 쓴다. 두 값 모두 문자열이다.
   `DateTimePicker` 는 `yyyy-MM-dd HH:mm:ss` 를 주고받으며 24시간제·초까지 입력한다(브라우저 기본
   `datetime-local` 은 OS 지역 설정과 브라우저마다 달라 보이므로 쓰지 않는다).
