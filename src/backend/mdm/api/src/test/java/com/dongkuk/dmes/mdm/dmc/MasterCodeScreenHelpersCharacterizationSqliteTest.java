@@ -119,7 +119,7 @@ class MasterCodeScreenHelpersCharacterizationSqliteTest extends AbstractMdmShare
     void 없는_마루_코드면_두_서비스_모든_진입점이_MDM021_마루_코드가_없습니다() {
         seedM();
         entryPoints("NOPE", "1.001").forEach((name, call) ->
-                assertInvalid(name, "마루 코드가 없습니다: NOPE", call));
+                assertInvalid(name, "마스터 코드가 없습니다: NOPE", call));
     }
 
     @Test
@@ -333,7 +333,7 @@ class MasterCodeScreenHelpersCharacterizationSqliteTest extends AbstractMdmShare
         fx.seedEqpCd();
         Map<String, Object> external = item.validate(itemSave("EQP_CD", "2.000", null), List.of(), List.of(), List.of());
         assertThat(list(external, "issues")).singleElement().satisfies(i -> assertThat(i).containsExactly(
-                entry("code", "SOURCE_EXTERNAL"), entry("message", "원천이 EXTERNAL 인 마루 코드는 MDM 화면에서 저장하지 않는다"),
+                entry("code", "SOURCE_EXTERNAL"), entry("message", "원천이 EXTERNAL 인 마스터 코드는 MDM 화면에서 저장하지 않는다"),
                 entry("field", null), entry("itemKey", "EQP_CD")));
         assertThat(list(external, "cateIssues")).isEmpty();
     }

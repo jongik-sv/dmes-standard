@@ -26,7 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * BE 리팩토링 2회차 C7 특성 시험 — 마루 데이터 등록({@code DataMngService.register})의 헤더 검사 문구·오류 코드·검사 순서를 글자
- * 그대로 고정한다. 문구는 마루 코드 등록과 명사(「마루 데이터」)만 다르다.
+ * 그대로 고정한다. 문구는 마스터 코드 등록과 명사(「마루 데이터」)만 다르다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @ActiveProfiles("local")
@@ -141,7 +141,7 @@ class DataMngHeaderRulesCharacterizationSqliteTest extends AbstractMdmSharedDbTe
         assertInvalid(LVL_CNT, req("DUP_CD", "이름", null, PATTERN, 9)); // 계층 칸 수가 ID 충돌보다 먼저
         for (String id : new String[] {"DUP_CD", "DUP_DATA"}) {
             BusinessException e = reject(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT, req(id, "이름", null, PATTERN, 0));
-            assertEquals("마루 코드·마루 데이터에 같은 ID 가 있습니다", e.getMessage());
+            assertEquals("마스터 코드·마루 데이터에 같은 ID 가 있습니다", e.getMessage());
         }
     }
 

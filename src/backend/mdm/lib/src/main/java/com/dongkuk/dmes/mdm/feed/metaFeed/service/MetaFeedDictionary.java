@@ -124,7 +124,7 @@ public class MetaFeedDictionary {
         return new MetaFeedResult(ordered, Map.of());
     }
 
-    /** 코드 컬럼(REF_KIND='CODE', D-162)이 가리키는 마루 코드의 CODE_LEN — 한 문장으로 모아 읽는다. CODE_LEN 이 없는 코드는 빠진다. */
+    /** 코드 컬럼(REF_KIND='CODE', D-162)이 가리키는 마스터 코드의 CODE_LEN — 한 문장으로 모아 읽는다. CODE_LEN 이 없는 코드는 빠진다. */
     private Map<String, Integer> codeLens(Collection<MdmColumn> cols) {
         List<String> ids = cols.stream().filter(MetaFeedDictionary::isCodeRef).map(c -> c.getRefTarget().trim()).distinct().toList();
         Map<String, Integer> out = new HashMap<>();
@@ -139,7 +139,7 @@ public class MetaFeedDictionary {
     }
 
     /**
-     * 확정 대기 마루 코드(RELEASED 버전 없음, D-168)를 가리키는 코드 컬럼을 뺀다 — 코드가 확정된 뒤에만 내보낸다. 확정은 그 코드를 가리키는
+     * 확정 대기 마스터 코드(RELEASED 버전 없음, D-168)를 가리키는 코드 컬럼을 뺀다 — 코드가 확정된 뒤에만 내보낸다. 확정은 그 코드를 가리키는
      * 컬럼까지 메타 변경으로 기록하므로({@code MetaRevisionRecorder} 마스터코드) 확정 뒤 캐시가 새로 읽는다. 빠진 컬럼은 없는 컬럼과 같다.
      */
     private List<MdmColumn> withoutPendingCode(Iterable<MdmColumn> found) {
@@ -150,7 +150,7 @@ public class MetaFeedDictionary {
         if (pending.isEmpty()) {
             return all;
         }
-        log.info("[metaFeed] 확정 대기 마루 코드 {} 를 가리키는 컬럼은 내보내지 않는다", pending);
+        log.info("[metaFeed] 확정 대기 마스터 코드 {} 를 가리키는 컬럼은 내보내지 않는다", pending);
         return all.stream().filter(c -> !isCodeRef(c) || !pending.contains(c.getRefTarget().trim())).toList();
     }
 
@@ -257,8 +257,8 @@ public class MetaFeedDictionary {
     }
 
     /**
-     * 코드 컬럼(D-162)은 코드 참조({@code codeRef})가 컬럼의 참조 칸에서 온다 — 마루 코드 = REF_TARGET, 카테고리 = REF_CATE_ID(비면 BASE).
-     * 길이는 마루 코드의 CODE_LEN({@code codeLens})이 있으면 그 값이다(저장 때의 길이가 낡았을 수 있다). 도메인 칸은 비어 있다.
+     * 코드 컬럼(D-162)은 코드 참조({@code codeRef})가 컬럼의 참조 칸에서 온다 — 마스터 코드 = REF_TARGET, 카테고리 = REF_CATE_ID(비면 BASE).
+     * 길이는 마스터 코드의 CODE_LEN({@code codeLens})이 있으면 그 값이다(저장 때의 길이가 낡았을 수 있다). 도메인 칸은 비어 있다.
      */
     static ColumnMeta columnMeta(MdmColumn c, Chain chain, String matchedSystem, String systemPhysName, Map<String, Integer> codeLens) {
         EffectiveDomainView v = chain == null ? null : chain.view();

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_codeRegPop" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-tool" exporterVersion="1.2.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
-  <bpmn:process id="codeRegPop" name="새 마루 코드 팝업" isExecutable="true">
-    <bpmn:documentation>codeRegPop — 새 마루 코드 팝업 (columnMng 에서 호출, 메뉴 leaf 없음, D-168).
+  <bpmn:process id="codeRegPop" name="새 마스터 코드 팝업" isExecutable="true">
+    <bpmn:documentation>codeRegPop — 새 마스터 코드 팝업 (columnMng 에서 호출, 메뉴 leaf 없음, D-168).
 
-action=search  -&gt; searchTask  (codeRegPopService.search)  비슷한 마루 코드
+action=search  -&gt; searchTask  (codeRegPopService.search)  비슷한 마스터 코드
 action=reg     -&gt; regTask     (codeRegPopService.reg)     머리 + v1.000 DRAFT + BASE 코드값 + 코드 길이
 action=confirm -&gt; confirmTask (codeRegPopService.confirm) reg 뒤 확정 검사, 거부·경고 0 건이면 확정(적용 시작 = 지금), 아니면 DRAFT 로 남긴다
 권한은 BFF 가 이 팝업 OBJECT_ID × 동작으로 본다. 확정 자체는 공통 VersionStateService 규칙(담당자·소유자)을 따른다.</bpmn:documentation>
@@ -21,8 +21,8 @@ action=confirm -&gt; confirmTask (codeRegPopService.confirm) reg 뒤 확정 검�
       <bpmn:outgoing>flow_reg</bpmn:outgoing>
       <bpmn:outgoing>flow_confirm</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="searchTask" name="비슷한 마루 코드" camunda:class="codeRegPopService">
-      <bpmn:documentation>D-168 — ID·이름 키워드로 비슷한 마루 코드.</bpmn:documentation>
+    <bpmn:serviceTask id="searchTask" name="비슷한 마스터 코드" camunda:class="codeRegPopService">
+      <bpmn:documentation>D-168 — ID·이름 키워드로 비슷한 마스터 코드.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="search" />
@@ -36,7 +36,7 @@ action=confirm -&gt; confirmTask (codeRegPopService.confirm) reg 뒤 확정 검�
     <bpmn:endEvent id="endSearch" name="조회 완료">
       <bpmn:incoming>flow_search_end</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:serviceTask id="regTask" name="마루 코드 등록" camunda:class="codeRegPopService">
+    <bpmn:serviceTask id="regTask" name="마스터 코드 등록" camunda:class="codeRegPopService">
       <bpmn:documentation>D-168 — 머리·DRAFT·BASE·코드값을 한 액션에서. items 그리드.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:properties>

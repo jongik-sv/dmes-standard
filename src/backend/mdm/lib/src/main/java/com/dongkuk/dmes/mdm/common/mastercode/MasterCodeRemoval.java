@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
- * 한 번도 RELEASED 되지 않은 마루 코드 통째 삭제의 참조 조회·행 삭제(2026-09-28 사용자 결정 — "릴리즈된 적이 없다면 폐기
- * 버튼이 삭제가 되도록"). 원천 명세 04 에 마루 코드 물리 삭제 규정이 없어 새로 둔 부품이다. 판정·거부 문구는 호출자
+ * 한 번도 RELEASED 되지 않은 마스터 코드 통째 삭제의 참조 조회·행 삭제(2026-09-28 사용자 결정 — "릴리즈된 적이 없다면 폐기
+ * 버튼이 삭제가 되도록"). 원천 명세 04 에 마스터 코드 물리 삭제 규정이 없어 새로 둔 부품이다. 판정·거부 문구는 호출자
  * ({@code CodeEditService})가 정하고, 이 부품은 사실만 돌려준다.
  *
  * <p>지우는 표(FK 안전 순서): TB_MDM_CODE_CATE_ITEM → TB_MDM_CODE_CATE → TB_MDM_CODE_ITEM → TB_MDM_CODE_VER →
@@ -42,7 +42,7 @@ public class MasterCodeRemoval {
                     List.of("VAR_AST", "GRP_COND", "GRP_COND_AST"), null),
             new ExprSource("TB_MDM_RULE_ROW", "룰 행", List.of("MARU_RULE_ID", "VER", "ROW_ID"),
                     List.of("CELLS"), null),
-            new ExprSource("TB_MDM_CODE_CATE", "마루 코드 카테고리", List.of("MARU_CODE_ID", "CATE_ID"),
+            new ExprSource("TB_MDM_CODE_CATE", "마스터 코드 카테고리", List.of("MARU_CODE_ID", "CATE_ID"),
                     List.of("DEF_EXPR"), "MARU_CODE_ID"),
             new ExprSource("TB_MDM_DATA_CATE", "마루 데이터 카테고리", List.of("MARU_DATA_ID", "CATE_ID"),
                     List.of("DEF_EXPR"), null));

@@ -82,7 +82,7 @@ import org.springframework.stereotype.Service;
 public class ColumnMngService {
 
     private static final String REF_KIND_MASTER = "MASTER";
-    /** 상세 마루 코드 칸 찾기 최대 행 수(D-168). */
+    /** 상세 마스터 코드 칸 찾기 최대 행 수(D-168). */
     static final int CODE_PICK_LIMIT = 20;
     /** 컬럼 기본 타입 값 — 룰 엔진 DataType 4종({@code MdmDataType}, V11 CHECK {@code CK_TB_MDM_COLUMN_DTYPE}). */
     private static final List<String> BASE_TYPES = Arrays.stream(MdmDataType.values()).map(Enum::name).toList();
@@ -143,7 +143,7 @@ public class ColumnMngService {
         String domainNeedle = request == null || request.getDomainKeyword() == null ? ""
                 : request.getDomainKeyword().trim().toLowerCase(Locale.ROOT);
 
-        // 상세 마루 코드 칸(D-168) — 코드 찾기·카테고리 콤보. 컬럼 목록 조회를 하지 않는다
+        // 상세 마스터 코드 칸(D-168) — 코드 찾기·카테고리 콤보. 컬럼 목록 조회를 하지 않는다
         String target = request == null ? null : trimToNull(request.getTarget());
         if ("CODE".equals(target)) {
             Map<String, Object> out = new LinkedHashMap<>();
@@ -153,7 +153,7 @@ public class ColumnMngService {
         if ("CODE_CATE".equals(target)) {
             String id = trimToNull(request.getMaruCodeId());
             if (id == null) {
-                throw invalid("마루 코드를 고르세요");
+                throw invalid("마스터 코드를 고르세요");
             }
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("rows", codePicker.categories(id));
@@ -288,7 +288,7 @@ public class ColumnMngService {
         detail.put("refKind", column.getRefKind());
         detail.put("refTarget", column.getRefTarget());
         detail.put("refCateId", column.getRefCateId());
-        // 확정 대기(D-168) — 코드 컬럼이 가리키는 마루 코드에 RELEASED 버전이 아직 없다. 읽을 때 판정해 확정되면 저절로 풀린다
+        // 확정 대기(D-168) — 코드 컬럼이 가리키는 마스터 코드에 RELEASED 버전이 아직 없다. 읽을 때 판정해 확정되면 저절로 풀린다
         detail.put("refCodePending", MasterCodeRefCheck.KIND.equals(column.getRefKind()) && column.getRefTarget() != null
                 && !codeRef.pendingCodes(List.of(column.getRefTarget())).isEmpty());
         detail.put("usageNote", ColumnDescriptionSanitizer.normalize(column.getUsageNote()));
@@ -460,7 +460,7 @@ public class ColumnMngService {
         // 기본 타입 — 도메인을 고른 컬럼은 도메인 값만 쓴다(기본 칸은 저장하지 않는다, NULL). 검사는 4 에서 끝났다
         boolean hasDomain = req.getDomainId() != null;
         boolean codeColumn = MasterCodeRefCheck.KIND.equals(trimToNull(req.getRefKind()));
-        // 코드 컬럼(D-162) — 도메인 대신 마루 코드를 가리킨다. 물리 타입은 문자, 길이는 마루 코드의 CODE_LEN
+        // 코드 컬럼(D-162) — 도메인 대신 마스터 코드를 가리킨다. 물리 타입은 문자, 길이는 마스터 코드의 CODE_LEN
         String baseType = hasDomain ? null : codeColumn ? MdmDataType.STRING.name() : trimToNull(req.getDataType());
         Integer baseLength = hasDomain ? null : codeColumn
                 ? codeRef.codeLen(trimToNull(req.getRefTarget())).orElse(req.getLength()) : req.getLength();
@@ -592,10 +592,10 @@ public class ColumnMngService {
         }
         boolean codeColumn = MasterCodeRefCheck.KIND.equals(trimToNull(req.getRefKind()));
         if (codeColumn && req.getDomainId() != null) {
-            throw invalid("마루 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다");
+            throw invalid("마스터 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다");
         }
         if (codeColumn) {
-            // 길이는 마루 코드의 CODE_LEN 이 정한다 — 그 값이 없을 때만 쓰는 요청 길이도 음수는 안 된다
+            // 길이는 마스터 코드의 CODE_LEN 이 정한다 — 그 값이 없을 때만 쓰는 요청 길이도 음수는 안 된다
             validateBaseType(MdmDataType.STRING.name(), req.getLength(), null);
         }
         if (req.getDomainId() == null && !codeColumn) {
@@ -608,13 +608,13 @@ public class ColumnMngService {
         }
         if (MasterCodeRefCheck.KIND.equals(refKind)) {
             if (refTarget == null) {
-                throw invalid("참조 대상(마루 코드)은 참조 종류가 CODE 일 때 필수입니다");
+                throw invalid("참조 대상(마스터 코드)은 참조 종류가 CODE 일 때 필수입니다");
             }
             // 확정 대기(DRAFT 만 있는 코드, D-168)는 BASE 로만 연결된다 — 메타 피드·레이아웃·ERD 확정은 코드가 확정된 뒤에 내보낸다
             switch (codeRef.checkForColumn(refTarget, trimToNull(req.getRefCateId()))) {
-                case INVALID_CODE -> throw invalid("마루 코드 '" + refTarget + "' 가 없거나 확정·작성 중인 버전이 없습니다");
+                case INVALID_CODE -> throw invalid("마스터 코드 '" + refTarget + "' 가 없거나 확정·작성 중인 버전이 없습니다");
                 case INVALID_CATEGORY -> throw invalid("카테고리 '" + trimToNull(req.getRefCateId())
-                        + "' 는 마루 코드 '" + refTarget + "' 의 RELEASED 버전에서 유효하지 않습니다"
+                        + "' 는 마스터 코드 '" + refTarget + "' 의 RELEASED 버전에서 유효하지 않습니다"
                         + " (확정 대기 코드는 BASE 로만 연결합니다)");
                 default -> { }
             }

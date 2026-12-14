@@ -39,7 +39,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 2026-09-28 사용자 결정 — "릴리즈된 적이 없다면 폐기 버튼이 삭제가 되도록". 한 번도 RELEASED 되지 않은 마루 코드는
+ * 2026-09-28 사용자 결정 — "릴리즈된 적이 없다면 폐기 버튼이 삭제가 되도록". 한 번도 RELEASED 되지 않은 마스터 코드는
  * {@code delete}(target=CODE)로 행째 지운다. 판정은 TB_MDM_CODE_VER 의 RELEASED·CANCELLED 행 유무이고, 실행 때 서버가
  * 담당자·원천·다른 사용자 DRAFT·auditVer·컬럼·룰 변수·수신 로그·MASTER 식 참조를 다시 본다. target 이 없으면 기존 DRAFT 삭제다.
  *
@@ -169,7 +169,7 @@ class CodeEditDeleteCodeSqliteTest extends AbstractMdmSharedDbTest {
 
         CodeEditView view = assertInstanceOf(CodeEditView.class, result);
         assertEquals(0, view.getVersions().size());
-        assertEquals(1, seeds.count("TB_MDM_CODE", ID), "마루 코드는 남는다");
+        assertEquals(1, seeds.count("TB_MDM_CODE", ID), "마스터 코드는 남는다");
         assertEquals(0, seeds.count("TB_MDM_CODE_VER", ID));
         assertEquals(0, seeds.count("TB_MDM_CODE_ITEM", ID), "DRAFT 삭제 훅이 1.000 선분을 지웠다");
     }

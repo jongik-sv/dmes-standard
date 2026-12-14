@@ -135,13 +135,13 @@ public final class MdmMenuSeeder extends SeedSupport {
         seedMdmLayoutConfirmMenu();
         log.info("[DataInitializer] TSK-05-02 MDM 레이아웃 메뉴 시드 — headerMng·layoutMng");
 
-        // ── TSK-06-02 — 마루 코드 조회·등록(codeMng) + 마루 코드 수정(codeEdit), 폴더 dmc. DRAFT 소유권 액션
+        // ── TSK-06-02 — 마스터 코드 조회·등록(codeMng) + 마스터 코드 수정(codeEdit), 폴더 dmc. DRAFT 소유권 액션
         //    (lock·unlock·handover) 권한은 여기서 더하지 않는다 — TSK-08-02 몫(D-075).
         //    D-101(2026-09-28): codeEdit 는 codeMng 화면에 합쳐 메뉴 leaf 가 없다. 합친 화면이 codeEdit 서비스를
         //    그대로 부르므로 OBJECT·권한은 남긴다(메뉴 없는 OBJECT 도 권한 키를 받는다 — dataCsvUploadPop 과 같다).
-        insertMcmSecObjIfAbsent("codeMng", "마루 코드", "mdm");
-        insertMcmSecObjIfAbsent("codeEdit", "마루 코드 수정", "mdm", SecObjType.SUB);
-        insertMcmSecMenuIfAbsent("codeMng", "001", "마루 코드", "dmc", "codeMng");
+        insertMcmSecObjIfAbsent("codeMng", "마스터 코드", "mdm");
+        insertMcmSecObjIfAbsent("codeEdit", "마스터 코드 수정", "mdm", SecObjType.SUB);
+        insertMcmSecMenuIfAbsent("codeMng", "001", "마스터 코드", "dmc", "codeMng");
         removeMergedMdmCodeMenus();
         for (String objectId : new String[]{"codeMng", "codeEdit"}) {
             insertIfAbsentComposite(
@@ -152,7 +152,7 @@ public final class MdmMenuSeeder extends SeedSupport {
                     "VALUES ('SYSADMIN', '" + objectId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
             seedMdmObjectRbac(objectId, "dmc");
         }
-        log.info("[DataInitializer] TSK-06-02 MDM 마루 코드 시드 — OBJECT 2 + 메뉴 leaf 1 + RBAC(SYSADMIN 2 + MDM 역할 4)");
+        log.info("[DataInitializer] TSK-06-02 MDM 마스터 코드 시드 — OBJECT 2 + 메뉴 leaf 1 + RBAC(SYSADMIN 2 + MDM 역할 4)");
         seedMdmDataMngMenus();
         seedMdmDataItemMenus();
         seedMdmDataCsvUploadPopObject();
@@ -439,13 +439,13 @@ public final class MdmMenuSeeder extends SeedSupport {
      * @param groupCode 메뉴 그룹 코드 dma~dme. 모르는 값이면 기동 실패
      */
     /**
-     * D-168 — 컬럼 사전의 새 도메인(domainRegPop)·새 마루 코드(codeRegPop) 팝업. 메뉴 leaf 없이 OBJECT·권한만 둔다(termRegPop 과 같은
-     * 모양). 처음 배정: 새 도메인은 dma 매트릭스(컬럼 사전과 같다), 새 마루 코드는 dmb 매트릭스(표준 관리자 등록, 담당자 등록·확정).
+     * D-168 — 컬럼 사전의 새 도메인(domainRegPop)·새 마스터 코드(codeRegPop) 팝업. 메뉴 leaf 없이 OBJECT·권한만 둔다(termRegPop 과 같은
+     * 모양). 처음 배정: 새 도메인은 dma 매트릭스(컬럼 사전과 같다), 새 마스터 코드는 dmb 매트릭스(표준 관리자 등록, 담당자 등록·확정).
      * 권한은 나중에 다시 정한다 — 서비스는 역할을 보지 않고 이 OBJECT × 동작만 본다. 기존 DB 는 Flyway V42 가 같은 값을 넣는다.
      */
     private void seedMdmInlineRegPopups() {
         insertMcmSecObjIfAbsent("domainRegPop", "새 도메인 등록", "mdm", SecObjType.POPUP);
-        insertMcmSecObjIfAbsent("codeRegPop", "새 마루 코드 등록", "mdm", SecObjType.POPUP);
+        insertMcmSecObjIfAbsent("codeRegPop", "새 마스터 코드 등록", "mdm", SecObjType.POPUP);
         for (String popupId : new String[]{"domainRegPop", "codeRegPop"}) {
             insertIfAbsentComposite(
                     "TB_MCM_SEC_ROLE_MAPPING",
@@ -557,7 +557,7 @@ public final class MdmMenuSeeder extends SeedSupport {
     }
 
     /**
-     * D-101(2026-09-28) — 마루 코드 화면 4개를 2개로 합치며 없앤 메뉴 leaf(codeEdit·codeCateEdit)를 잔존 DB 에서 지운다.
+     * D-101(2026-09-28) — 마스터 코드 화면 4개를 2개로 합치며 없앤 메뉴 leaf(codeEdit·codeCateEdit)를 잔존 DB 에서 지운다.
      * 메뉴 행만 지운다. OBJECT·역할 매핑은 합친 화면이 두 서비스를 계속 부르므로 남긴다. 멱등(없으면 0행).
      */
     private void removeMergedMdmCodeMenus() {

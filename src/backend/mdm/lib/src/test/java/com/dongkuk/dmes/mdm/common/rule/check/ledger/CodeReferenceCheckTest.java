@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 /**
  * 코드 참조 검사(D-164) — 어느 RELEASED 버전에도 없는 값은 오류, 있지만 등록 시각 버전에 없는 값은 경고, 결과 Value 칸도 본다.
  *
- * <p>마루 코드 PROC_CD: 1.000 RELEASED(2024-01-01 ~ 2026-07-01)·1.001 RELEASED(2026-07-01 ~)·2.000 DRAFT. 코드 1P·82(1.000~),
+ * <p>마스터 코드 PROC_CD: 1.000 RELEASED(2024-01-01 ~ 2026-07-01)·1.001 RELEASED(2026-07-01 ~)·2.000 DRAFT. 코드 1P·82(1.000~),
  * OLD(1.000 만), 2P(1.001~), DR(2.000 DRAFT 만). 카테고리 BASE(REGEX .*)·MAJOR(TABLE: 1P 1.000~, 2P 1.001~).
  */
 class CodeReferenceCheckTest {
@@ -133,7 +133,7 @@ class CodeReferenceCheckTest {
 
         assertEquals(List.of("CODE_VALUE_UNKNOWN ERROR [1]", "CODE_VALUE_MISSING WARNING [2]", "CODE_VALUE_UNKNOWN ERROR [3]"), lines(issues),
                 "ZZ(없음)·DR(DRAFT 에만) 오류, 2P(1.001 부터) 경고, 1P·82 통과");
-        assertTrue(String.valueOf(issues.get(0).get("message")).contains("값 ZZ 이(가) 마루 코드 PROC_CD 에 없다"), issues.toString());
+        assertTrue(String.valueOf(issues.get(0).get("message")).contains("값 ZZ 이(가) 마스터 코드 PROC_CD 에 없다"), issues.toString());
         assertTrue(String.valueOf(issues.get(1).get("message")).contains("적용 중인 버전에는 없다"), issues.toString());
     }
 

@@ -27,7 +27,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/** {@link UserQueryMngService#save} 의 분류(categoryCd) 검사 — 마루 코드 USRQ_CTG 항목만, 빈 값 통과, 확인할 수 없으면 거절. */
+/** {@link UserQueryMngService#save} 의 분류(categoryCd) 검사 — 마스터 코드 USRQ_CTG 항목만, 빈 값 통과, 확인할 수 없으면 거절. */
 @ExtendWith(MockitoExtension.class)
 class UserQueryMngServiceCategoryTest {
 
@@ -73,7 +73,7 @@ class UserQueryMngServiceCategoryTest {
     }
 
     @Test
-    @DisplayName("마루 코드 항목인 분류는 저장된다")
+    @DisplayName("마스터 코드 항목인 분류는 저장된다")
     void validCategorySaves() {
         assertThat(saveAndCapture(req(" QUAL ")).getCategoryCd()).isEqualTo("QUAL");
     }

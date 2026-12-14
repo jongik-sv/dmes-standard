@@ -135,14 +135,14 @@ public final class MdmCachedDefinitions implements DefinitionLookup, CodeLookup,
             // off: 캐시의 전 이력 값을 그대로 준다(지금 동작). 부재 기록 `CODE:id`·예외 규칙도 그대로 — 아래 목차 경로와 같은 기록 키다.
             Read r = read(MdmTargetType.CODE, maruCodeId);
             if (!r.cached()) {
-                throw new MdmUnavailableException("캐시에 없는 마루 코드입니다(평가 중에는 MDM 을 부르지 않습니다): " + maruCodeId);
+                throw new MdmUnavailableException("캐시에 없는 마스터 코드입니다(평가 중에는 MDM 을 부르지 않습니다): " + maruCodeId);
             }
             return r.map(rows -> Optional.of((CodeRows) rows));
         }
         MdmMetaService.CachedRead toc = service.cachedToc(MdmTargetType.CODE, maruCodeId);
         if (!toc.cached()) {
             miss(MdmTargetType.CODE, maruCodeId);
-            throw new MdmUnavailableException("캐시에 없는 마루 코드입니다(평가 중에는 MDM 을 부르지 않습니다): " + maruCodeId);
+            throw new MdmUnavailableException("캐시에 없는 마스터 코드입니다(평가 중에는 MDM 을 부르지 않습니다): " + maruCodeId);
         }
         return Optional.ofNullable((MdmToc) toc.value()).map(MdmToc::codeRows);
     }

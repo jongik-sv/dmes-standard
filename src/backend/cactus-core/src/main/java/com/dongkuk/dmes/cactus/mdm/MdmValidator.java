@@ -212,7 +212,7 @@ public class MdmValidator {
         Set<String> unavailable = new LinkedHashSet<>();
         Set<String> missing = new LinkedHashSet<>();
         Set<String> skipped = new LinkedHashSet<>();
-        Map<String, Set<String>> codesByItem = new LinkedHashMap<>(); // 항목 → 그 항목이 참조하는 마루 코드 ID
+        Map<String, Set<String>> codesByItem = new LinkedHashMap<>(); // 항목 → 그 항목이 참조하는 마스터 코드 ID
         Map<String, Set<MdmExprRefs.MasterAtRef>> atByItem = new LinkedHashMap<>(); // 항목 → 그 항목의 MASTER_AT 기준 시각
 
         // 컬럼
@@ -274,7 +274,7 @@ public class MdmValidator {
             }
         }
 
-        // 식이 참조하는 마루 코드 — 목차 + 판정 시각 본문
+        // 식이 참조하는 마스터 코드 — 목차 + 판정 시각 본문
         Set<String> codeIds = new LinkedHashSet<>();
         codesByItem.forEach((itemKey, ids) -> {
             if (!skipped.contains(itemKey)) {
@@ -288,7 +288,7 @@ public class MdmValidator {
                     if (codes.unavailable().contains(id)) {
                         skip(itemKey, item(MdmTargetType.CODE, id), skipped, unavailable);
                     } else if (codes.missing().contains(id)) {
-                        // 마루 코드가 아니면 마루 데이터 대상 MASTER — 지원하지 않는다(§6.4, MasterLookup.NONE)
+                        // 마스터 코드가 아니면 마루 데이터 대상 MASTER — 지원하지 않는다(§6.4, MasterLookup.NONE)
                         skip(itemKey, "MASTER:" + id, skipped, unavailable);
                     }
                 }
