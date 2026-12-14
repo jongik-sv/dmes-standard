@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 예약 작업 상세 — 공통 칸 → 일정(CronInput) → 유형별 입력 → 변수 표 → 고급(접힘). 아래 줄에 복사·사용/중지·지금 실행·삭제·저장.
+ * 예약 작업 상세 — 공통 칸 → 일정(CronInput) → 유형별 입력 → 변수 표 → 고급(접힘). 아래 줄에 복사·사용으로/미사용으로·지금 실행·삭제·저장.
  * 입력 state 는 이 컴포넌트에만 있다(화면 성능 가이드 R12). 루트는 ref 핸들(load·getForm·isDirty)로 대화하고, 단추를 누르면 onAction 으로 알린다.
  * 서버 호출은 하지 않는다. 일정 미리보기(cronPreview)만 이 안에서 부른다.
  */
@@ -12,6 +12,8 @@ import { CronInput, formatWithDow, validateCron, type CronPreview } from "@dk-oa
 import { Badge, Button, Checkbox, Input, Radio, Select, Textarea } from "@dk-oasis/shared/form";
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { VariableTable, type JobVarRow } from "@dk-oasis/shared/variable-table";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 import { jobSchedApi } from "./api";
 import {
@@ -64,10 +66,6 @@ export interface JobDetailFormProps {
 
 const REQUIRED_MARK = <span style={{ color: "var(--color-danger)" }}> *</span>;
 
-const USE_OPTIONS = [
-  { value: "Y", label: "사용" },
-  { value: "N", label: "중지" },
-];
 const MODULE_OPTIONS = JOB_MODULES.map((m) => ({ value: m, label: m }));
 const KIND_OPTIONS = NEW_JOB_KINDS.map((k) => ({ value: k, label: JOB_KIND_INFO[k].label }));
 
@@ -192,6 +190,8 @@ function JobDetailFormImpl({ ref, handlers, busy, permissions, lastFailure, onAc
   const [preview, setPreview] = useState<CronPreview | null>(null);
   /** 폼을 열 때마다 올린다 — CronInput 을 새로 마운트해 같은 식이어도 서버 미리보기를 다시 받는다. */
   const [openSeq, setOpenSeq] = useState(0);
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용, 옛 사용 · 중지).
+  const { options: useYnOptions } = useUseYnOptions();
 
   const formRef = useRef<JobForm | null>(null);
   formRef.current = form;
@@ -339,8 +339,8 @@ function JobDetailFormImpl({ ref, handlers, busy, permissions, lastFailure, onAc
                 <Row label="설명">
                   <Textarea rows={2} value={form.jobDesc} disabled={disabled} maxLength={500} onChange={(v) => patch({ jobDesc: v })} />
                 </Row>
-                <Row label="사용">
-                  <Radio name="jobUseYn" options={USE_OPTIONS} value={form.useYn} disabled={disabled} onChange={(v) => patch({ useYn: v === "N" ? "N" : "Y" })} />
+                <Row label={USE_YN_HEADER}>
+                  <Radio name="jobUseYn" options={useYnOptions} value={form.useYn} disabled={disabled} onChange={(v) => patch({ useYn: v === "N" ? "N" : "Y" })} />
                 </Row>
               </tbody>
             </table>
@@ -394,7 +394,7 @@ function JobDetailFormImpl({ ref, handlers, busy, permissions, lastFailure, onAc
           복사
         </Button>
         <Button disabled={!useEnabled} data-testid="job-use" onClick={() => onAction("toggleUse")}>
-          {form.useYn === "N" ? "사용으로" : "중지로"}
+          {form.useYn === "N" ? "사용으로" : "미사용으로"}
         </Button>
         <Button
           disabled={!runEnabled}

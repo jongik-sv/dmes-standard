@@ -48,17 +48,6 @@ export const KIND_OPTIONS = [
   { value: "def", label: "정의" },
 ];
 
-export const USE_FILTER_OPTIONS = [
-  { value: "", label: "전체" },
-  { value: "Y", label: "사용" },
-  { value: "N", label: "중지" },
-];
-
-export const USE_YN_OPTIONS = [
-  { value: "Y", label: "사용" },
-  { value: "N", label: "중지" },
-];
-
 /** 배치 선택지 — 「유형 기본」("")은 코드 위젯이면 코드 값, 정의 위젯이면 유형 floatable 을 따른다. */
 export const PLACE_OPTIONS = [
   { value: "", label: "유형 기본" },

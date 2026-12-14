@@ -53,7 +53,7 @@ export function menuRowDefaults(menuIdFromTree: string, menuSet: string): CommMe
 
 /**
  * GridPanel 이 [행추가]·[행복사] 로 보낸 행(sourceRow)을 신규 메뉴 행으로 만든다.
- *  - 행추가: GridPanel 이 defaultRowValues(= menuRowDefaults)를 넣어 보내므로 사용 구분·메뉴 셋·표시 여부·유효 기간이 그대로 남는다.
+ *  - 행추가: GridPanel 이 defaultRowValues(= menuRowDefaults)를 넣어 보내므로 사용 여부·메뉴 셋·표시 여부·유효 기간이 그대로 남는다.
  *  - 행복사: 원본 값을 이어받는다.
  *  - 유효개시일이 비어 있으면 지금(행추가한 때) 브라우저 기준 오늘로 채운다. 행복사는 원본 날짜를 지킨다.
  *  - MENU_ID·MENU_SEQ 는 PK 충돌을 막으려고 늘 비운다. PARENT_MENU_ID 는 선택된 트리 폴더(미선택이면 빈 값 → 상세 폼에서 고른다).

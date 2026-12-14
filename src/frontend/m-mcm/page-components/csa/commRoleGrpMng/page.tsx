@@ -74,6 +74,8 @@ import { RoleGrpDetailFields, type RoleGrpFieldKey } from "./RoleGrpDetailFields
 import { deleteBlockReason, keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt } from "./rolegrp-edit";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 import type {
   CommRoleGrpMngFilters,
   CommRoleGrpMngRoleMapRow,
@@ -132,18 +134,6 @@ const DEFAULT_FILTERS: CommRoleGrpMngFilters = {
   cbo_USE_TP: "",
 };
 
-/** S-004 검색 Combo — As-Is xfdl displaynulltext="전체" + 정적 Y/Y, N/N (xfdl:24~42). */
-const USE_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "전체" },
-  { value: "Y", label: "Y" },
-  { value: "N", label: "N" },
-];
-
-const USE_TP_LABEL: Record<string, string> = {
-  Y: "Y",
-  N: "N",
-};
-
 /** As-Is `yyyyMMdd` (8자) → `yyyy-MM-dd` 변환 (G-007/G-008 displaytype=date / GE1/GE2 동일). */
 function formatDateCell(raw: unknown): string {
   if (raw == null) return "";
@@ -163,9 +153,12 @@ function fromIsoDate(iso: string): string {
   return iso;
 }
 
+/** 사용 여부 코드 → 이름(마스터 코드 USE_YN). 화면 루트가 한 번 불러 세 그리드 열에 넘긴다. */
+type UseYnOf = (v: string) => string;
+
 /** 메인 역할 그룹 그리드 컬럼 — 분석 §3.3 G-002~G-008 (To-Be 7 컬럼 / G-005 BIZ_SYSTEM_CODE 제외).
  *  editable: false (AsIs 행 클릭 → Detail 폼에서 수정 — xfdl ds_main_onrowposchanged → BindItem). */
-const ROLEGRP_COLUMNS: GridColumn[] = [
+const rolegrpColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
   {
     key: "ROLE_GROUP_ID",
     header: "역할 그룹 ID *",
@@ -177,11 +170,11 @@ const ROLEGRP_COLUMNS: GridColumn[] = [
   { key: "ROLE_GROUP_DESC", header: "역할 그룹 설명", width: 240, editable: false, align: "left" },
   {
     key: "USE_TP",
-    header: "사용구분",
+    header: USE_YN_HEADER,
     width: 80,
     editable: false,
     align: "center",
-    render: (v) => USE_TP_LABEL[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => ynLabelOf(String(v ?? "")),
   },
   {
     key: "START_ACTIVE_DATE",
@@ -202,17 +195,17 @@ const ROLEGRP_COLUMNS: GridColumn[] = [
 ];
 
 /** sub1 — 현재 매핑 역할 그리드 (ds_roleGrpMap). xfdl:54~93 grd_sub1 8 col (CHK 컬럼은 셔틀용 selectable). */
-const ROLEMAP_COLUMNS: GridColumn[] = [
+const rolemapColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
   { key: "ROLE_ID", header: "역할 ID", width: 110, editable: false, align: "left" },
   { key: "ROLE_NM", header: "역할명", width: 140, editable: false, align: "left" },
   { key: "PARENT_ROLE_ID", header: "부모역할 ID", width: 110, editable: false, align: "left" },
   {
     key: "USE_TP",
-    header: "사용 여부",
+    header: USE_YN_HEADER,
     width: 70,
     editable: false,
     align: "center",
-    render: (v) => USE_TP_LABEL[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => ynLabelOf(String(v ?? "")),
   },
   {
     key: "START_ACTIVE_DATE",
@@ -234,17 +227,17 @@ const ROLEMAP_COLUMNS: GridColumn[] = [
 ];
 
 /** sub2 — 미매핑 전체 역할 그리드 (ds_role). xfdl:177~213 grd_sub2 7 col (CHK 컬럼은 셔틀용 selectable). */
-const ROLE_COLUMNS: GridColumn[] = [
+const roleColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
   { key: "ROLE_ID", header: "역할 ID", width: 110, editable: false, align: "left" },
   { key: "ROLE_NM", header: "역할명", width: 140, editable: false, align: "left" },
   { key: "PARENT_ROLE_ID", header: "부모역할 ID", width: 100, editable: false, align: "left" },
   {
     key: "USE_TP",
-    header: "사용여부",
+    header: USE_YN_HEADER,
     width: 70,
     editable: false,
     align: "center",
-    render: (v) => USE_TP_LABEL[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => ynLabelOf(String(v ?? "")),
   },
   {
     key: "START_ACTIVE_DATE",
@@ -332,6 +325,11 @@ const RoleGrpDetailPanel = memo(function RoleGrpDetailPanel({
 export default function CommRoleGrpMngPage() {
   const { showMessage } = useMessage();
   const confirm = useConfirm();
+  // 사용 여부 이름(마스터 코드 USE_YN) — 한 번 불러 조회 조건과 세 그리드 열이 함께 쓴다. 열은 이름이 바뀔 때만 다시 만든다.
+  const useYn = useUseYnOptions();
+  const rolegrpCols = useMemo(() => rolegrpColumns(useYn.labelOf), [useYn.labelOf]);
+  const rolemapCols = useMemo(() => rolemapColumns(useYn.labelOf), [useYn.labelOf]);
+  const roleCols = useMemo(() => roleColumns(useYn.labelOf), [useYn.labelOf]);
 
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·선택 키·필터는 가볍게, 조회 결과 행은 bulky.
   // 하위 그리드(역할 매핑·역할 목록)와 체크 선택은 선택 키가 바뀔 때 다시 조회하므로 이어받지 않는다(useState).
@@ -864,7 +862,7 @@ export default function CommRoleGrpMngPage() {
           label="사용 여부"
           name="USE_TP"
           type="select"
-          options={USE_TP_SEARCH_OPTIONS}
+          options={useYn.filterOptions}
           value={filters.cbo_USE_TP}
           onChange={(v) => handleFilterChange("cbo_USE_TP", v)}
         />
@@ -911,7 +909,7 @@ export default function CommRoleGrpMngPage() {
                 ]}
                 data={rows}
                 rowKey="__rowId"
-                columns={ROLEGRP_COLUMNS}
+                columns={rolegrpCols}
                 selectedRowKey={selectedKey}
                 onDataChange={handleDataChange}
                 loading={isSaving}
@@ -919,7 +917,7 @@ export default function CommRoleGrpMngPage() {
                 <AgDataGrid
                   gridId="roleGrpList"
                   columnSizing="fit"
-                  columns={ROLEGRP_COLUMNS}
+                  columns={rolegrpCols}
                   data={rows}
                   rowKey="__rowId"
                   sortable
@@ -962,12 +960,12 @@ export default function CommRoleGrpMngPage() {
                 count={roleMapRows.length}
                 data={roleMapRows}
                 rowKey="__rmId"
-                columns={ROLEMAP_COLUMNS}
+                columns={rolemapCols}
               >
                 <AgDataGrid
                   gridId="currentRole"
                   columnSizing="fit"
-                  columns={ROLEMAP_COLUMNS}
+                  columns={rolemapCols}
                   data={roleMapRows}
                   rowKey="__rmId"
                   selectable
@@ -1017,7 +1015,7 @@ export default function CommRoleGrpMngPage() {
                 count={filteredRoleRows.length}
                 data={filteredRoleRows}
                 rowKey="__rId"
-                columns={ROLE_COLUMNS}
+                columns={roleCols}
               >
                 <div style={{ display: "flex", gap: 8, padding: 4, alignItems: "center", justifyContent: "flex-end" }}>
                   <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)" }}>Role</span>
@@ -1032,7 +1030,7 @@ export default function CommRoleGrpMngPage() {
                 <AgDataGrid
                   gridId="allRole"
                   columnSizing="fit"
-                  columns={ROLE_COLUMNS}
+                  columns={roleCols}
                   data={filteredRoleRows}
                   rowKey="__rId"
                   selectable

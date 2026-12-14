@@ -36,17 +36,6 @@ export interface SearchFilters {
 
 export const emptyFilters = (): SearchFilters => ({ categoryCd: "", moduleCd: "", keyword: "", useYn: "", ownerDept: "", assignUser: "" });
 
-export const USE_FILTER_OPTIONS = [
-  { value: "", label: "전체" },
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
-
-export const USE_YN_OPTIONS = [
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
-
 /** 빈 칸은 뺀다(서버가 null 로 읽는다). 글자 칸은 앞뒤 공백을 자른다. */
 export function toSearchCond(f: SearchFilters): UserQuerySearchCond {
   const cond: UserQuerySearchCond = {};

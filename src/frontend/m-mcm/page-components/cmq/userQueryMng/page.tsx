@@ -18,12 +18,13 @@ import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
 import { deleteUserQuery, getUserQueryDef, saveUserQuery, searchUserQueries } from "../../_userq/api";
 import { USRQ_MODULE_FILTER_OPTIONS, type UserQueryListRow } from "../../_userq/types";
 import { useUsrqCategories } from "../../_userq/use-usrq-categories";
+import { USE_YN_HEADER } from "../../_common/code-labels";
+import { useUseYnOptions } from "../../_common/use-yn";
 
 import { AssignTab } from "./AssignTab";
 import { DefTab, type DefTabHandle } from "./DefTab";
 import {
   SCREEN_ID,
-  USE_FILTER_OPTIONS,
   emptyDef,
   emptyFilters,
   toGridRows,
@@ -46,6 +47,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function UserQueryMngPage() {
   const { showMessage } = useMessage();
+  // 사용 여부 이름(마스터 코드 USE_YN) — 조회 조건 선택지.
+  const useYn = useUseYnOptions();
   const rbac = useUserButtonRbac();
   const canSave = canDoButton(rbac, SCREEN_ID, "save");
   const canSaveAssign = canDoButton(rbac, SCREEN_ID, "saveAssign");
@@ -275,11 +278,11 @@ export default function UserQueryMngPage() {
           historyKey="userQueryMng.keyword"
         />
         <SearchField
-          label="사용 여부"
+          label={USE_YN_HEADER}
           name="useYn"
           meta={false}
           type="select"
-          options={USE_FILTER_OPTIONS}
+          options={useYn.filterOptions}
           value={filters.useYn}
           onChange={(v) => setFilter("useYn", v as SearchFilters["useYn"])}
         />

@@ -24,7 +24,9 @@ import {
 import { WIDGET_TYPE_REGISTRY } from "@/lib/generated/widget-type-registry";
 
 import { REFRESH_MIN_SEC, refreshSecFieldError } from "./form-model";
-import { MULTIPLE_OPTIONS, PLACE_OPTIONS, USE_YN_OPTIONS, type DefForm } from "./types";
+import { MULTIPLE_OPTIONS, PLACE_OPTIONS, type DefForm } from "./types";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 function lazyEditor(type: WidgetTypeRegistryEntry): LazyExoticComponent<WidgetTypeEditorComponent> {
   return lazy(async () => {
@@ -124,6 +126,8 @@ export function WidgetDetailForm({
   onConfigChange,
   onEditorValidate,
 }: WidgetDetailFormProps) {
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용, 옛 사용 · 중지).
+  const { options: useYnOptions } = useUseYnOptions();
   const isDef = form?.srcTp === "D";
   const ph = placeholdersOf(isDef ? undefined : codeMeta, isDef ? typeEntry : undefined, categoryOptions);
   const off = disabled || !form;
@@ -285,11 +289,11 @@ export function WidgetDetailForm({
           </td>
         </tr>
         <tr>
-          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="useYn" meta="WIDGET_USE_YN" label="사용" /></th>
+          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="useYn" meta="WIDGET_USE_YN" label={USE_YN_HEADER} /></th>
           <td style={DETAIL_VALUE_CELL} colSpan={2}>
             <Radio
               name="useYn"
-              options={USE_YN_OPTIONS}
+              options={useYnOptions}
               value={form?.useYn ?? "Y"}
               disabled={off}
               onChange={(v) => onChange({ useYn: v === "N" ? "N" : "Y" })}

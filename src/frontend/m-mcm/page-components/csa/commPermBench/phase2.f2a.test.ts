@@ -67,7 +67,7 @@ describe("이름표·글", () => {
     expect(historyValText("USER_GRP", "UPD", "END=2027-02-28|RSN=팀 이동")).toBe("종료일 2027-02-28 · 사유 팀 이동");
     expect(historyValText("USER_GRP", "UPD", "END=|RSN=복귀")).toBe("상시 · 사유 복귀");
     // 역할 종류(KIND)는 2026-12-01 없앤 칸이라 옛 이력에 있어도 보이지 않는다
-    expect(historyValText("ROLE", "ADD", "NM=가|DESC=목적|KIND=A|USE=Y|EXC=")).toBe("이름 가 · 목적 목적 · 사용 Y");
+    expect(historyValText("ROLE", "ADD", "NM=가|DESC=목적|KIND=A|USE=Y|EXC=")).toBe("이름 가 · 목적 목적 · 사용");
     expect(historyValText("GRP_ROLE", "DEL", "Y")).toBe("Y");
     expect(historyValText("ROLE", "ADD", null)).toBe("");
   });

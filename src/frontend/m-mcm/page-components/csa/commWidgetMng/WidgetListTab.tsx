@@ -45,7 +45,6 @@ import {
 import {
   KIND_OPTIONS,
   SCREEN_ID,
-  USE_FILTER_OPTIONS,
   emptyAdminFilters,
   type AdminFilters,
   type AdminRow,
@@ -55,8 +54,11 @@ import {
 import { WidgetDetailForm } from "./WidgetDetailForm";
 import { WidgetPreview } from "./WidgetPreview";
 import { useWidgetCategories } from "./use-widget-categories";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
-const COLUMNS: GridColumn[] = uiCols([
+/** 열 정의 — 사용 여부 이름(마스터 코드 USE_YN)이 바뀔 때만 다시 만든다. 목록 패널이 한 번 불러 넘긴다. */
+const widgetColumns = (ynLabelOf: (v: string) => string): GridColumn[] => uiCols([
   { key: "widgetId", header: "ID", meta: "WIDGET_ID", width: 3, minWidth: 120, align: "left" },
   { key: "title", header: "이름", meta: "WIDGET_TITLE", width: 4, minWidth: 120, align: "left" },
   {
@@ -97,16 +99,16 @@ const COLUMNS: GridColumn[] = uiCols([
   },
   {
     key: "useYn",
-    header: "사용",
+    header: USE_YN_HEADER,
     meta: "WIDGET_USE_YN",
     width: 1,
-    minWidth: 56,
+    minWidth: 72,
     align: "center",
     render: (v) =>
       v === "N" ? (
-        <GridBadge label="중지" muted />
+        <GridBadge label={ynLabelOf("N")} muted />
       ) : (
-        <GridBadge label="사용" bg="var(--color-success-soft)" color="var(--color-success)" />
+        <GridBadge label={ynLabelOf("Y")} bg="var(--color-success-soft)" color="var(--color-success)" />
       ),
   },
   { key: "defaultSize", header: "기본 크기", meta: "WIDGET_DEFAULT_SIZE", width: 1, minWidth: 72, align: "center" },
@@ -160,6 +162,8 @@ const WidgetListPanel = memo(function WidgetListPanel({
   onNew: (typeId: string) => void;
   onRowClick: (r: Record<string, unknown>) => void;
 }) {
+  const { labelOf: ynLabelOf } = useUseYnOptions();
+  const columns = useMemo(() => widgetColumns(ynLabelOf), [ynLabelOf]);
   return (
     <GridPanel
       title="위젯 목록"
@@ -186,7 +190,7 @@ const WidgetListPanel = memo(function WidgetListPanel({
       <AgDataGrid
         gridId="widgetList"
         rowKey="widgetId"
-        columns={COLUMNS}
+        columns={columns}
         data={rows}
         columnSizing="fit"
         highlightedRowKey={selectedId || null}
@@ -204,6 +208,8 @@ export function WidgetListTab({ reloadSignal, onDirtyChange, onBusyChange }: Wid
   const canDelete = canDoButton(rbac, SCREEN_ID, "delete");
   // 분류(WIDGET_CTG) — 목록 칸 이름·상세 선택지가 함께 쓴다.
   const { options: categoryOptions, titles: categoryTitles } = useWidgetCategories();
+  // 사용 여부(마스터 코드 USE_YN) — 조회 조건 선택지.
+  const useYn = useUseYnOptions();
 
   const [defs, setDefs] = useState<WidgetDefRow[]>([]);
   const [usage, setUsage] = useState<Record<string, number>>({});
@@ -520,11 +526,11 @@ export function WidgetListTab({ reloadSignal, onDirtyChange, onBusyChange }: Wid
           onChange={(v) => setFilter("kind", v as AdminFilters["kind"])}
         />
         <SearchField
-          label="사용"
+          label={USE_YN_HEADER}
           name="useYn"
           meta="WIDGET_USE_YN"
           type="select"
-          options={USE_FILTER_OPTIONS}
+          options={useYn.filterOptions}
           value={filters.useYn}
           onChange={(v) => setFilter("useYn", v as AdminFilters["useYn"])}
         />

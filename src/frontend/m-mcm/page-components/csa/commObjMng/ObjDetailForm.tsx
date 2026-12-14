@@ -17,6 +17,8 @@ import { useMessage } from "@dk-oasis/shared/message-provider";
 import { TokenChipInput, joinTokens, parseTokens } from "@dk-oasis/shared/token-chip-input";
 import { countByToken, removalImpacts, removalMessage, type PermKind } from "./perm-impact";
 import { PAGE_REGISTRY_KEYS, resolveRegistryPath } from "@/lib/generated/page-registry";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 import { OBJECT_TYPE_OPTIONS, getRowKey, objectTypeValue, toCount, withField, type ObjRow } from "./row-model";
 import type { ObjPermRow } from "./types";
 
@@ -25,12 +27,6 @@ import type { ObjPermRow } from "./types";
  * FORM URL 은 오브젝트의 값이다. 메뉴 폴더로 계산하지 않는다 — 메뉴는 오브젝트를 가리킬 뿐이고, 한 오브젝트가 여러 메뉴 셋·폴더에 들어간다.
  */
 const FORM_URL_OPTIONS = [...PAGE_REGISTRY_KEYS].sort().map((k) => ({ value: k, label: k }));
-
-/** S-003 / D-013 / G-009 — Y/N (LV-002 정적 — 분석 §3.8 DS-005). */
-const USE_TP_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "Yes" },
-  { value: "N", label: "No" },
-];
 
 /**
  * D-010 / G-015 — 접속 경로. 2026-06-03 사용자 명시 변경 — As-Is 3 enum → To-Be 2 enum ("내부" / "외부").
@@ -84,6 +80,8 @@ export interface ObjDetailFormProps {
  */
 export const ObjDetailForm = memo(function ObjDetailForm({ ref, row, onCommit, systemOptions, perm, disabled = false }: ObjDetailFormProps) {
   const { showMessage } = useMessage();
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용, 옛 Yes/No).
+  const { options: useYnOptions } = useUseYnOptions();
   const { draft, setDraft, containerProps, handle } = useDetailDraft<ObjRow>(row, {
     onCommit: (d) => onCommit(d),
     rowKey: getRowKey,
@@ -261,9 +259,9 @@ export const ObjDetailForm = memo(function ObjDetailForm({ ref, row, onCommit, s
             </td>
           </tr>
           <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label="사용 여부" /></th>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label={USE_YN_HEADER} /></th>
             <td style={DETAIL_VALUE_CELL}>
-              <Radio name="USE_TP" aria-label="사용 여부" value={String(draft.USE_TP ?? "Y")} options={USE_TP_OPTIONS} onChange={changeUseTp} />
+              <Radio name="USE_TP" aria-label={USE_YN_HEADER} value={String(draft.USE_TP ?? "Y")} options={useYnOptions} onChange={changeUseTp} />
             </td>
           </tr>
           <tr>

@@ -9,10 +9,14 @@ import { Button } from "@dk-oasis/shared/form";
 import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { MaxHandle } from "@dk-oasis/shared/layout";
 
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
+
 import { KindBadges, RunStatusBadge, UseBadge } from "./JobBadges";
 import type { JobGridRow } from "./types";
 
-const JOB_COLUMNS: GridColumn[] = [
+/** 열 정의 — 사용 여부 이름(마스터 코드 USE_YN)이 바뀔 때만 다시 만든다. 이름은 패널이 한 번 불러 넘긴다(칸마다 부르지 않는다). */
+const jobColumns = (ynLabelOf: (v: string) => string): GridColumn[] => [
   { key: "moduleCd", header: "모듈", width: 1, minWidth: 64, align: "center", meta: false },
   { key: "jobId", header: "작업 ID", width: 3, minWidth: 150, align: "left", meta: false },
   { key: "jobNm", header: "작업명", width: 100, minWidth: 150, align: "left", meta: false },
@@ -27,7 +31,15 @@ const JOB_COLUMNS: GridColumn[] = [
   },
   { key: "cronExpr", header: "crontab 식", width: 2, minWidth: 110, align: "left", meta: false },
   { key: "cronDesc", header: "일정 설명", width: 3, minWidth: 130, align: "left", meta: false },
-  { key: "useYn", header: "사용", width: 1, minWidth: 64, align: "center", meta: false, render: (v) => <UseBadge useYn={String(v ?? "")} /> },
+  {
+    key: "useYn",
+    header: USE_YN_HEADER,
+    width: 1,
+    minWidth: 72,
+    align: "center",
+    meta: false,
+    render: (v) => <UseBadge useYn={String(v ?? "")} label={ynLabelOf(String(v ?? "") === "N" ? "N" : "Y")} />,
+  },
   { key: "nextRun", header: "다음 예정", width: 2, minWidth: 130, align: "center", meta: false },
   { key: "lastStatus", header: "최근 결과", width: 1, minWidth: 86, align: "center", meta: false, render: (v) => <RunStatusBadge status={String(v ?? "")} /> },
   { key: "lastServerNm", header: "최근 실행 서버", width: 3, minWidth: 150, align: "left", meta: false },
@@ -47,6 +59,8 @@ export interface JobListPanelProps {
 }
 
 function JobListPanelImpl({ jobs, selectedId, loading, buttons, onRowClick, onHelp }: JobListPanelProps) {
+  const { labelOf: ynLabelOf } = useUseYnOptions();
+  const columns = useMemo(() => jobColumns(ynLabelOf), [ynLabelOf]);
   const headerExtra = useMemo(
     () => (
       <>
@@ -64,7 +78,7 @@ function JobListPanelImpl({ jobs, selectedId, loading, buttons, onRowClick, onHe
       <AgDataGrid
         gridId="jobList"
         rowKey="jobId"
-        columns={JOB_COLUMNS}
+        columns={columns}
         data={jobs as JobGridRow[]}
         columnSizing="fixed"
         highlightedRowKey={selectedId || null}

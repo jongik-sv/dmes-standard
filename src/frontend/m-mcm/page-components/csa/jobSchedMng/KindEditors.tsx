@@ -74,7 +74,7 @@ function CodeEditor({ form, handlers, disabled, onPickHandler }: KindEditorProps
       </Hint>
       {form.codeMissing ? (
         <span className="form-error-message" role="alert">
-          코드 없음: 이 처리기가 최근 7일 동안 기동한 앱에서 확인되지 않아 실행되지 않습니다. 코드를 다시 배포하거나 [사용/중지]로 멈추세요.
+          코드 없음: 이 처리기가 최근 7일 동안 기동한 앱에서 확인되지 않아 실행되지 않습니다. 코드를 다시 배포하거나 [미사용으로]로 멈추세요.
         </span>
       ) : null}
     </div>

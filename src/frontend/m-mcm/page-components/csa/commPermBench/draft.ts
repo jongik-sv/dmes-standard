@@ -26,6 +26,7 @@ import {
 import { fmtNum, hasPerm, periodKey, type BenchIndex, type RolePermMap } from "./model";
 import { PERIOD_MAX_MONTHS, ymdOf } from "./roleRules";
 import { endTeamRow, indexTeams, type TeamData } from "./team";
+import { USE_YN_FALLBACK, USE_YN_HEADER } from "@/page-components/_common/code-labels";
 
 /** 초안 = 키 → 변경 한 줄(넣은 순서 유지). */
 export type DraftMap = ReadonlyMap<string, PermChangeRow>;
@@ -873,7 +874,7 @@ export const historyTpLabel = (tp: string): string => HISTORY_TP_LABEL[tp] ?? tp
 
 /**
  * 이력 값(전·후) 글. USER_GRP UPD 의 `START=2026-12-01|END=2027-02-28|RSN=…` → 「시작일 2026-12-01 · 종료일 2027-02-28 · 사유 …」
- * (`END=` = 상시, 빈 시작일은 안 보임). ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 …」
+ * (`END=` = 상시, 빈 시작일은 안 보임). ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 … · 사용」(USE 는 값 이름만)
  * (KIND = 역할 종류는 2026-12-01 없앤 칸이라 보이지 않는다),
  * `RETIRE=MERGE>A` → 「합침 → A」, `RETIRE=SPLIT>R_1,R_2` → 「나눔 → R_1, R_2」. 그 밖·null 은 그대로(null → "").
  */
@@ -894,14 +895,15 @@ export function historyValText(tp: string, op: string, val: string | null | unde
     return `${start ? `시작일 ${start} · ` : ""}${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
   }
   if (tp === "ROLE" || tp === "ROLEGROUP") {
-    const KEY: Record<string, string> = { NM: "이름", DESC: tp === "ROLEGROUP" ? "설명" : "목적", USE: "사용", EXC: "예외 사유" };
+    const KEY: Record<string, string> = { NM: "이름", DESC: tp === "ROLEGROUP" ? "설명" : "목적", USE: USE_YN_HEADER, EXC: "예외 사유" };
     const retire = (v: string) => {
       const [how, ids = ""] = v.split(">");
       return `${how === "MERGE" ? "합침" : "나눔"} → ${ids.split(",").join(", ")}`;
     };
     return pairs()
       .filter(([k, v]) => v !== "" && k !== "KIND")
-      .map(([k, v]) => (k === "RETIRE" ? retire(v) : `${KEY[k] ?? k} ${v}`))
+      // 사용 여부는 칸 이름 없이 값 이름만(사용 · 미사용 — 마스터 코드 USE_YN 기본 이름).
+      .map(([k, v]) => (k === "RETIRE" ? retire(v) : k === "USE" && USE_YN_FALLBACK[v] ? USE_YN_FALLBACK[v] : `${KEY[k] ?? k} ${v}`))
       .join(" · ");
   }
   return val;

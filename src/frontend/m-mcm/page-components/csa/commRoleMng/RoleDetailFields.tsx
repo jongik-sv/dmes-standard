@@ -15,6 +15,8 @@ import { memo, type ReactNode } from "react";
 import { DETAIL_TABLE_STYLE, DETAIL_LABEL_CELL, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { DatePicker, Input, Radio, Textarea } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 export type RoleFieldKey =
   | "ROLE_ID"
@@ -26,11 +28,6 @@ export type RoleFieldKey =
   | "END_ACTIVE_DATE";
 
 export type RoleFieldValues = Partial<Record<RoleFieldKey, unknown>>;
-
-export const ROLE_USE_TP_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
 
 /** 역할 이름 최대 길이(역할 관리·작업대 공통). */
 export const ROLE_NM_MAX = 100;
@@ -86,6 +83,8 @@ export const RoleDetailFields = memo(function RoleDetailFields({
 }: RoleDetailFieldsProps) {
   const bench = variant === "bench";
   const roleId = str(value.ROLE_ID);
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용).
+  const { options: useYnOptions } = useUseYnOptions();
   return (
     <table style={DETAIL_TABLE_STYLE}>
       <tbody>
@@ -173,12 +172,12 @@ export const RoleDetailFields = memo(function RoleDetailFields({
         </tr>
 
         <tr>
-          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label="사용 여부" /></th>
+          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label={USE_YN_HEADER} /></th>
           <td style={DETAIL_VALUE_CELL}>
             <Radio
               name="USE_TP"
               value={str(value.USE_TP) || "Y"}
-              options={ROLE_USE_TP_OPTIONS}
+              options={useYnOptions}
               disabled={disabled || bench}
               onChange={onUseChange ?? ((v) => onField("USE_TP", v))}
             />

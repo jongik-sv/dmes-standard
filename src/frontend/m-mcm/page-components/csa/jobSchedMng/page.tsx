@@ -20,6 +20,8 @@ import {
   type PageButton,
 } from "@dk-oasis/shared/layout";
 import { useMessage } from "@dk-oasis/shared/message-provider";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 import { jobSchedApi } from "./api";
 import { copyForm, emptyForm, formatTimestamp, isJobListTruncated, JOB_LIST_MAX, toForm, toJobGridRow, toRunGridRow, toSaveRequest, type JobForm } from "./form-model";
@@ -51,7 +53,6 @@ const JobSchedHelpModal = dynamic(() => import("./help/JobSchedHelpModal").then(
 const ALL = { value: "", label: "전체" };
 const MODULE_FILTER_OPTIONS = [ALL, ...JOB_MODULES.map((m) => ({ value: m, label: m }))];
 const KIND_FILTER_OPTIONS = [ALL, ...JOB_KINDS.map((k) => ({ value: k, label: kindLabel(k) }))];
-const USE_FILTER_OPTIONS = [ALL, { value: "Y", label: "사용" }, { value: "N", label: "중지" }];
 const STATUS_FILTER_OPTIONS = [
   ALL,
   ...(["OK", "FAIL", "RUN", "SKIP", "TIMEOUT"] as RunStatus[]).map((s) => ({ value: s, label: RUN_STATUS_LABEL[s] })),
@@ -61,6 +62,8 @@ const errorText = (e: unknown): string => (e instanceof Error && e.message ? e.m
 
 export default function JobSchedMngPage() {
   const { showMessage } = useMessage();
+  // 사용 여부 이름(마스터 코드 USE_YN) — 조회 조건 선택지.
+  const useYn = useUseYnOptions();
   const rbac = useUserButtonRbac();
   const permissions = useMemo(
     () => ({
@@ -462,7 +465,7 @@ export default function JobSchedMngPage() {
       <SearchArea onSearch={handleSearchClick} autoSearch>
         <SearchField label="모듈" name="moduleCd" type="select" options={MODULE_FILTER_OPTIONS} value={filters.moduleCd} onChange={(v) => setFilter("moduleCd", v)} />
         <SearchField label="유형" name="jobKind" type="select" options={KIND_FILTER_OPTIONS} value={filters.jobKind} onChange={(v) => setFilter("jobKind", v)} />
-        <SearchField label="사용" name="useYn" type="select" options={USE_FILTER_OPTIONS} value={filters.useYn} onChange={(v) => setFilter("useYn", v)} />
+        <SearchField label={USE_YN_HEADER} name="useYn" type="select" options={useYn.filterOptions} value={filters.useYn} onChange={(v) => setFilter("useYn", v)} />
         <SearchField label="최근 결과" defaultKey="lastStatus" type="select" options={STATUS_FILTER_OPTIONS} value={filters.lastStatus} onChange={(v) => setFilter("lastStatus", v)} />
         <SearchField label="이름/ID" defaultKey="keyword" placeholder="작업명·작업 ID" value={filters.keyword} onChange={(v) => setFilter("keyword", v)} />
       </SearchArea>

@@ -47,6 +47,8 @@ import { bizErrorText } from "@/lib/utils/biz-error";
 import { canDoButton, useCarryRestored, useCarryState, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
 import { openBench, useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 import {
   searchCmRole as apiSearchCmRole,
   saveCmRole as apiSaveCmRole,
@@ -186,22 +188,6 @@ const DEFAULT_FILTERS: CommRoleMngFilters = {
   cbo_USE_TP: "",
 };
 
-/** S-004 / G-007 / D-007 — LV-002 정적 Y/N (xfdl ds_useTp). */
-const USE_TP_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
-
-/** S-004 검색 — Combo 정적 옵션 "전체" + Y/N (AsIs xfdl displaynulltext="전체"). */
-const USE_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "전체" },
-  ...USE_TP_OPTIONS,
-];
-
-const USE_TP_LABEL_MAP: Record<string, string> = Object.fromEntries(
-  USE_TP_OPTIONS.map((o) => [o.value, o.label]),
-);
-
 /**
  * BE LocalDateTime ISO / "yyyyMMdd" 8자 / "yyyy-MM-dd" / null → "yyyy-MM-dd" 정규화 (W5 정본).
  */
@@ -225,17 +211,18 @@ function numLabel(v: unknown): string {
  * 역할 목록 열 — 옛 6칸(AsIs grd_main 에서 MENU 칸을 뺐다, 2026-11-28) + 집계 3칸 + 점검 3칸(가장 비슷한 역할 · 점검 · 정리 — 5단계 D37).
  * 모두 계산 값(DB 칼럼 아님 — MDM 연결 끔). 9칸 이상이라 columnSizing="fixed".
  */
-const ROLE_COLUMNS: GridColumn[] = [
+/** 사용 여부 이름은 마스터 코드 USE_YN(useUseYnOptions)에서 받는다 — 목록 패널이 한 번 불러 `labelOf` 를 넘긴다. */
+const roleColumns = (ynLabelOf: (v: string) => string): GridColumn[] => [
   { key: "ROLE_ID", header: "ROLE ID", width: 190, editable: false, align: "left" },
   { key: "ROLE_NM", header: "ROLE 이름", width: 130, editable: false, align: "left" },
   { key: "ROLE_DESC", header: "ROLE 설명", width: 160, editable: false, align: "left" },
   {
     key: "USE_TP",
-    header: "사용구분",
+    header: USE_YN_HEADER,
     width: 70,
     editable: false,
     align: "center",
-    render: (v) => USE_TP_LABEL_MAP[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => ynLabelOf(String(v ?? "")),
   },
   {
     key: "START_ACTIVE_DATE",
@@ -420,6 +407,8 @@ export const RoleListPanel = memo(function RoleListPanel({
     [onRowCancel, isSearching, isSaving],
   );
   const handleRowClick = useCallback((row: Record<string, unknown>) => onSelect(getRowKey(row as GridRow)), [onSelect]);
+  const { labelOf: ynLabelOf } = useUseYnOptions();
+  const columns = useMemo(() => roleColumns(ynLabelOf), [ynLabelOf]);
   return (
     <GridPanel
       title="역할 목록"
@@ -430,7 +419,7 @@ export const RoleListPanel = memo(function RoleListPanel({
       buttons={buttons}
       data={rows}
       rowKey="__rowId"
-      columns={ROLE_COLUMNS}
+      columns={columns}
       selectedRowKey={selectedKey}
       onDataChange={onDataChange}
       loading={isSaving}
@@ -442,7 +431,7 @@ export const RoleListPanel = memo(function RoleListPanel({
         <AgDataGrid
           gridId="roleList"
           columnSizing="fixed"
-          columns={ROLE_COLUMNS}
+          columns={columns}
           data={rows}
           rowKey="__rowId"
           sortable
@@ -689,6 +678,7 @@ const NEW_COMPARE_MSG = "저장한 뒤 비교할 수 있습니다."
 
 export default function CommRoleMngPage() {
   const { showMessage } = useMessage();
+  const useYn = useUseYnOptions();
 
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·선택 키는 가볍게, 조회 결과 행은 bulky.
   // 퍼미션·그룹·폴더 오브젝트는 고른 역할이 정해지면 다시 조회하므로 이어받지 않는다(useState).
@@ -1720,7 +1710,7 @@ export default function CommRoleMngPage() {
           label="사용 여부"
           name="USE_TP"
           type="select"
-          options={USE_TP_SEARCH_OPTIONS}
+          options={useYn.filterOptions}
           value={filters.cbo_USE_TP}
           onChange={(v) => handleFilterChange("cbo_USE_TP", v)}
         />
