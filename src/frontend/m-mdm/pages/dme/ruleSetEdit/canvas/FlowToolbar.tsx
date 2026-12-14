@@ -24,7 +24,8 @@
  * 부르는 세트 링크(하위 세트 spec §10.4): 메시지 문구(저장·폐기 거부의 CALLER_BROKEN)와 경고 줄(저장의 CALLER_BROKEN 사본·CALLER_WARN)에서 세트 ID 를 뽑아
  * 메시지 아래에 링크 단추(`set-message-caller-{id}`)로 보인다 — 누르면 그 세트를 같은 화면의 탭으로 연다. 문구 안을 링크로 바꾸지 않는다(문구는 서버가 정한다).
  */
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { keepFocusOffButtons } from "@dk-oasis/shared/react-flow";
 
 import {
   IconArchive,
@@ -112,10 +113,8 @@ export interface FlowToolbarProps {
   onOpenSet?: (setId: string) => void;
 }
 
-/** 단추 위 mousedown 의 기본 동작(초점 옮기기)을 막는다. 누르기(click)는 그대로 온다. */
-export function keepFocusOffButtons(e: MouseEvent<HTMLElement>): void {
-  if ((e.target as Element | null)?.closest?.("button")) e.preventDefault();
-}
+/** 단추 위 mousedown 의 기본 동작(초점 옮기기)을 막는다 — shared react-flow 것을 그대로 내보낸다(화면 리팩토링 2026-12 R2). */
+export { keepFocusOffButtons };
 
 export function FlowToolbar(props: FlowToolbarProps) {
   const { state, canDo, canEdit, mode, onMode, varDisplay, onToggleVars, onAutoLayout, onFit, showMiniMap, onToggleMiniMap } = props;

@@ -26,8 +26,7 @@ import { SET_CSS } from "./styles/set";
 import { SPACE_CSS } from "./styles/space";
 import { TASK_CSS } from "./styles/task";
 import { TOOLBOX_CSS } from "./styles/toolbox";
-import { VIEWPORT_CSS } from "./styles/viewport";
 
 export const RSF_STYLE_HREF = "rsf-flow-styles";
 
-export const RSF_CSS = [BASE_CSS, DRAG_CSS, MENU_CSS, PROPS_CSS, DEBUG_CSS, COLLAPSE_CSS, ROUTE_CSS, SPACE_CSS, LABEL_CSS, SNAP_CSS, CONNECT_CSS, TOOLBOX_CSS, TASK_CSS, SET_CSS, NODE_STYLE_CSS, NOTE_EDITOR_CSS, VIEWPORT_CSS, CATCH_CSS].join("\n");
+export const RSF_CSS = [BASE_CSS, DRAG_CSS, MENU_CSS, PROPS_CSS, DEBUG_CSS, COLLAPSE_CSS, ROUTE_CSS, SPACE_CSS, LABEL_CSS, SNAP_CSS, CONNECT_CSS, TOOLBOX_CSS, TASK_CSS, SET_CSS, NODE_STYLE_CSS, NOTE_EDITOR_CSS, CATCH_CSS].join("\n");

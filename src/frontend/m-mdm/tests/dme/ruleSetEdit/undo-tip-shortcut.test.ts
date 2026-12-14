@@ -112,16 +112,20 @@ describe("툴바 — 되돌리기·다시 하기 즉시 툴팁", () => {
     expect(RSF_CSS).not.toMatch(/button\[data-tip\]|\.form-button\[data-tip\]/);
   });
 
-  it("CSS — 래퍼 툴팁 규칙: hover·focus-within, 아래쪽, 꺼진 단추도 뜸, 16진수 색 없음", () => {
-    const css = (RSF_CSS.match(/\.rsf-tip[^{]*\{[^}]*\}/g) ?? []).join("\n");
+  it("CSS — 래퍼 툴팁 규칙: hover·focus-within, 아래쪽, 꺼진 단추도 뜸, 16진수 색 없음", async () => {
+    // 규칙은 shared react-flow ToolButton 이 toolCss("rsf") 로 문서에 넣는다(화면 리팩토링 2026-12 R2). 화면 CSS 묶음과 합쳐 본다.
+    await openSet("UT_TIP5", viewOf("UT_TIP5"));
+    const injected = Array.from(document.querySelectorAll("style")).map((s) => s.textContent ?? "").join("\n");
+    const all = `${RSF_CSS}\n${injected}`;
+    const css = (all.match(/\.rsf-tip[^{]*\{[^}]*\}/g) ?? []).join("\n");
     expect(css).toMatch(/\.rsf-tip:hover::after/);
     expect(css).toMatch(/\.rsf-tip:focus-within::after/);
     expect(css).toMatch(/top:\s*calc\(100% \+/);
     expect(css).toMatch(/content:\s*attr\(data-tip\)/);
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(/);
-    expect(RSF_CSS).toMatch(/\.rsf-tip\s*\{[^}]*position:\s*relative/);
-    expect(RSF_CSS).toMatch(/\.rsf-tip\[data-tip-off\]::after\s*\{\s*display:\s*none/);
-    expect(RSF_CSS).not.toMatch(/\.rsf-tip[^{]*:not\(:disabled\)/);
+    expect(all).toMatch(/\.rsf-tip\s*\{[^}]*position:\s*relative/);
+    expect(all).toMatch(/\.rsf-tip\[data-tip-off\]::after\s*\{\s*display:\s*none/);
+    expect(all).not.toMatch(/\.rsf-tip[^{]*:not\(:disabled\)/);
   });
 });
 

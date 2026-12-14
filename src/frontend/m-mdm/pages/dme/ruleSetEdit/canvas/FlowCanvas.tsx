@@ -91,7 +91,7 @@ import { blockDragPositions, dropTargetAt, edgeChips, edgeMarks, nodeAtPoint, no
 import type { FlowMode } from "../state/useRuleSetEdit";
 import type { RuleIoMap, RuleSetCheck, SetCallIoMap, VarDisplay } from "../types";
 import { FOLD_EDGE_PREFIX, collapseView } from "./collapse";
-import { boundsOf, snapHitIn, snapIndex, snapThreshold, type Box, type Guide, type SnapIndex } from "./snap";
+import { boundsOf, snapHitIn, snapIndex, snapThreshold, type SnapBox as Box, type Guide, type SnapIndex } from "@dk-oasis/shared/react-flow";
 import {
   ROUTE_RADIUS, autoRoute, clampSegmentDelta, finishRoute, insertRoutePoint, isClear, moveSegment, roundPoint, routeMidpoint, routePath, segmentAxis,
   segmentHandles, snapRoutePoint, snapSegmentDelta, type SegmentHandle,
