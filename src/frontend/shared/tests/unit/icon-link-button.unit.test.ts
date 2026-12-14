@@ -91,3 +91,13 @@ describe("LinkButton", () => {
     unmount();
   });
 });
+
+describe("LinkButton — 등록소", () => {
+  it("aiPress 가 없으면 화면 조작 등록소에 등록하지 않는다", () => {
+    const spy = vi.spyOn(screenOpsStore, "registerAction");
+    const { unmount } = renderWithMantine(inTab(createElement(LinkButton, { onClick: () => {} }, "R1")));
+    expect(spy).not.toHaveBeenCalled();
+    unmount();
+    spy.mockRestore();
+  });
+});
