@@ -32,7 +32,7 @@ import {
   useUserButtonRbac,
 } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
-import { Input } from "@dk-oasis/shared/form";
+import { Input, LinkButton } from "@dk-oasis/shared/form";
 import { Modal } from "@dk-oasis/shared/modal";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { MdmPageLayout, badgeStyle, fmtVer } from "@/shell";
@@ -180,23 +180,12 @@ export default function RuleMngPage() {
         width: 170,
         minWidth: 110,
         render: (value) => (
-          <button
-            type="button"
-            className="mdm-rule-link"
+          <LinkButton
             data-testid={`rule-link-${String(value)}`}
-            style={{
-              border: "none",
-              background: "none",
-              padding: 0,
-              cursor: "pointer",
-              color: "var(--color-primary)",
-              textDecoration: "underline",
-              font: "inherit",
-            }}
             onClick={() => openRuleEdit(String(value))}
           >
             {String(value)}
-          </button>
+          </LinkButton>
         ),
       },
       { key: "maruRuleName", header: "룰명", width: 180, minWidth: 90 },

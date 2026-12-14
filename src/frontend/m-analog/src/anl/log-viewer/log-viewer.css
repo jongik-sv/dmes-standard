@@ -382,18 +382,7 @@
 
 /* 로그/JSON 드릴다운 링크 버튼 (원본 .linkButton) */
 :is(.anl-log-viewer, .anl-service-popup) .anl-link-button {
-  background-color: transparent;
-  border: none;
-  padding: 0;
   margin-right: 5px;
-  text-decoration-line: underline;
-  color: var(--color-primary);
-  font-size: inherit;
-  cursor: pointer;
-}
-
-:is(.anl-log-viewer, .anl-service-popup) .anl-link-button:hover {
-  font-weight: bolder;
 }
 
 /* 오류 행 — 빨간 글씨 */

@@ -14,6 +14,7 @@
  */
 
 import { memo, useMemo } from "react";
+import { LinkButton } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import type { ServiceItem } from "./types";
 
@@ -80,14 +81,13 @@ function ServiceListPanelComponent({
         header: "서비스명",
         width: 180,
         render: (value, row) => (
-          <button
-            type="button"
+          <LinkButton
             className="anl-link-button"
             title="Tree 탭으로 열기"
             onClick={() => onTreeClick(...toHandlerArgs(row))}
           >
             {String(value ?? "")}
-          </button>
+          </LinkButton>
         ),
       },
       { key: "action", header: "Action", width: 120 },
@@ -115,20 +115,18 @@ function ServiceListPanelComponent({
         sortable: false,
         render: (_value, row) => (
           <span>
-            <button
-              type="button"
+            <LinkButton
               className="anl-link-button"
               onClick={() => onLogClick(...toHandlerArgs(row))}
             >
               로그
-            </button>
-            <button
-              type="button"
+            </LinkButton>
+            <LinkButton
               className="anl-link-button"
               onClick={() => onJsonClick(...toHandlerArgs(row))}
             >
               JSON
-            </button>
+            </LinkButton>
           </span>
         ),
       },

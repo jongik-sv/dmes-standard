@@ -157,7 +157,6 @@ export const REPORT_CSS = `
 .pbr-note{font-size:12px;color:var(--color-text-muted)}.pbr-empty{padding:6px 2px;font-size:12px;color:var(--color-text-muted)}
 .pbr-t{width:100%;border-collapse:collapse;font-size:12px}.pbr-t th,.pbr-t td{padding:4px 6px;border-bottom:1px solid var(--color-border-light);text-align:left;vertical-align:top}
 .pbr-t .n{text-align:right;font-variant-numeric:tabular-nums}
-.pbr-link{border:0;background:none;padding:0;font:inherit;color:var(--color-primary);cursor:pointer;text-decoration:underline}
 .pbr-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 8px}
 .pbr-tiles>div{border:1px solid var(--color-border-light);border-radius:var(--radius-md);padding:6px 8px;display:flex;flex-direction:column}
 .pbr-tiles b{font-size:16px}.pbr-tiles span{font-size:11px;color:var(--color-text-muted)}

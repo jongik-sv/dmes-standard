@@ -35,7 +35,7 @@ import {
   useUserButtonRbac,
 } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
-import { Input, Select } from "@dk-oasis/shared/form";
+import { Input, LinkButton, Select } from "@dk-oasis/shared/form";
 import { Modal } from "@dk-oasis/shared/modal";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
@@ -415,23 +415,12 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
         width: 150,
         align: "left",
         render: (value) => (
-          <button
-            type="button"
-            className="mdm-code-edit-link"
+          <LinkButton
             data-testid={`code-edit-link-${String(value)}`}
-            style={{
-              border: "none",
-              background: "none",
-              padding: 0,
-              cursor: "pointer",
-              color: "var(--color-primary)",
-              textDecoration: "underline",
-              font: "inherit",
-            }}
             onClick={() => openMdmPage("dmc/codeItemEdit", { maruCodeId: String(value) })}
           >
             {String(value)}
-          </button>
+          </LinkButton>
         ),
       },
       { key: "maruCodeName", header: "이름", width: 150, align: "left" },

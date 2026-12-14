@@ -7,7 +7,7 @@
  */
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Modal } from "@dk-oasis/shared/modal";
-import { Button } from "@dk-oasis/shared/form";
+import { Button, LinkButton } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { benchErrorText } from "./draft";
 import { pickKeep } from "./clean";
@@ -59,9 +59,7 @@ export const SimilarReportModal = memo(function SimilarReportModal({ api, opened
   const sections = useMemo(() => (data ? buildReport(data) : null), [data]);
   const lbl = (id: string) => roleLabel(id, roleName);
   const link = (a: string, b?: string, text = lbl(a)) => (
-    <button type="button" className="pbr-link" onClick={() => onCompare(a, b)}>
-      {text}
-    </button>
+    <LinkButton onClick={() => onCompare(a, b)}>{text}</LinkButton>
   );
 
   const grid = <R extends object>(s: ReportSection, columns: GridColumn[], rows: R[], rowKey: (r: R) => string) => (

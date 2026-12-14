@@ -1,5 +1,6 @@
 /** dataMng 목록 열 — ID·이름·원천·상태 네 열(D2). ID 는 편집 링크로 항목 편집 화면으로 이동. */
 import { openMdmPage } from "@/shell";
+import { LinkButton } from "@dk-oasis/shared/form";
 import type { GridColumn } from "@dk-oasis/shared/grid";
 
 export function buildDataMngColumns(): GridColumn[] {
@@ -10,23 +11,12 @@ export function buildDataMngColumns(): GridColumn[] {
       width: 150,
       align: "left",
       render: (value) => (
-        <button
-          type="button"
-          className="mdm-data-edit-link"
+        <LinkButton
           data-testid={`data-edit-link-${String(value)}`}
-          style={{
-            border: "none",
-            background: "none",
-            padding: 0,
-            cursor: "pointer",
-            color: "var(--color-primary)",
-            textDecoration: "underline",
-            font: "inherit",
-          }}
           onClick={() => openMdmPage("dmd/dataItemMng", { maruDataId: String(value) })}
         >
           {String(value)}
-        </button>
+        </LinkButton>
       ),
     },
     { key: "maruDataName", header: "이름", width: 150, align: "left" },
