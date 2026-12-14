@@ -141,6 +141,45 @@
 /* form-button-danger/form-button-sm/form-button-mini — Mantine Button 이
    color="danger"/size 매핑으로 자체 렌더링을 맡으므로 외형 규칙 없음. */
 
+/* 아이콘 단추(IconButton) — 글자 없는 도구 단추. Mantine ActionIcon subtle 위에 흐린 글색·hover 배경을 토큰으로 맞춘다(화면 리팩토링 2026-12 R3). */
+.form-icon-button {
+  color: var(--color-text-muted);
+  border-radius: var(--radius-sm);
+}
+
+.form-icon-button:hover:not(:disabled) {
+  background-color: var(--color-bg-hover);
+  color: var(--color-text);
+}
+
+.form-icon-button-danger:hover:not(:disabled) {
+  color: var(--color-danger);
+}
+
+.form-icon-button.is-pressed {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+/* 링크 모양 단추(LinkButton) — 그리드 셀·안내 글 속 「누르면 연다」 글자. */
+.form-link-button {
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.form-link-button:hover:not(:disabled) {
+  text-decoration-thickness: 2px;
+}
+
+.form-link-button:disabled {
+  color: var(--color-text-muted);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
 /* ============================================================
    Search field combination
    ============================================================ */

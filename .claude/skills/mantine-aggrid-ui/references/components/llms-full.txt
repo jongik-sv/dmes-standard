@@ -20,6 +20,8 @@
 ## 입력 (`@dk-oasis/shared/form`)
 
 - [Button](button.md): 팝업 footer, 상세 폼 안, 패널 머리처럼 PageLayout 상단 버튼이 아닌 자리에서 동작을 실행하는 버튼이 필요할 때 쓴다.
+- [IconButton](icon-button.md): 글자 없이 아이콘만 있는 작은 도구 단추(닫기 ×·연필·눈·새로 고침·접기)를 그릴 때 쓴다. 이름(`label`)이 화면 읽기 이름·툴팁·AI 도우미 단추 이름이 된다.
+- [LinkButton](link-button.md): 글자 링크 모양의 단추를 그릴 때 쓴다. 그리드 셀의 「ID 를 누르면 상세·편집 화면을 연다」, 안내 글 속 「다시 시도」 같은 곳이다. 주소로 가는 링크가 아니라 처리 함수를 부르는 단추다.
 - [Input](input.md): 한 줄 텍스트나 숫자를 입력받거나 읽기전용 값을 보여 줄 때 쓴다.
 - [Select](select.md): 정해진 선택지 중 하나를 드롭다운으로 고를 때 쓴다.
 - [ComboBox](combo-box.md): 선택지가 많거나 검색해서 고르고 싶을 때, 또는 목록에 없는 값을 새로 만들 수 있게 할 때 쓴다.
@@ -1024,6 +1026,111 @@ import { CopyTextButton } from "@dk-oasis/shared/form";
 - `src/frontend/m-mdm/pages/dme/ruleConfirm/page.tsx:324` 옆의 "검사"·"확정"(`variant="primary"`) 버튼. m-mdm 화면이다.
 - `src/frontend/m-mdm/pages/dmc/codeMng/NewVersionModal.tsx:55` 팝업 footer 의 취소 → 실행 쌍(m-mdm 화면).
 - 표준 예제: `.claude/skills/mantine-aggrid-ui/references/examples/master-detail/RegisterModal.tsx`.
+
+
+<!-- ===== icon-button.md ===== -->
+
+# IconButton
+
+글자 없이 아이콘만 있는 작은 도구 단추(닫기 ×·연필·눈·새로 고침·접기)를 그릴 때 쓴다. 이름(`label`)이 화면 읽기 이름·툴팁·AI 도우미 단추 이름이 된다.
+
+- import: `import { IconButton } from "@dk-oasis/shared/form";` (CSS 는 `form.css` 에 있다)
+- 소스: `src/frontend/shared/src/components/form/IconButton.tsx`
+- 내부 구현: Mantine `ActionIcon` `variant="subtle"`. 색·hover·켜짐 모양은 `form.css` 의 `.form-icon-button` 이 토큰으로 정한다
+- 화면 리팩토링 2026-12 R3 에서 등록했다. 화면이 원시 `<button>` 과 화면 CSS(`anl-db-icon-btn`·`pb-hicon` 등)로 만들던 것을 대신한다.
+
+## 언제 쓰나
+
+- 쓴다: 트리 줄·칩·패널 머리·탭 머리 안의 아이콘 단추, 켜고 끄는 아이콘(`pressed`).
+- 쓰지 않는다: 글자가 있는 단추 → [button](button.md). 글자 링크 모양 → [link-button](link-button.md). 룩업 칸 옆 「상세 검색」 → [lookup](lookup.md) 의 `LookupIconButton`. React Flow 캔버스 도구 막대 → [react-flow](react-flow.md) 의 `ToolButton`.
+
+## 표준 사용
+
+```tsx
+import { IconButton } from "@dk-oasis/shared/form";
+import { IconPencil, IconX } from "@tabler/icons-react";
+
+export function ChipActions({ onEdit, onRemove }: { onEdit: () => void; onRemove: () => void }) {
+  return (
+    <>
+      <IconButton icon={<IconPencil size={14} />} label="이름 바꾸기" size="sm" onClick={onEdit} />
+      <IconButton icon={<IconX size={14} />} label="빼기" size="sm" tone="danger" onClick={onRemove} />
+    </>
+  );
+}
+```
+
+## Props
+
+| 이름 | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `icon` | `ReactNode` | 필수 | 단추 안 아이콘 |
+| `label` | `string` | 필수 | 화면 읽기 이름(`aria-label`)·기본 툴팁·AI 단추 이름 |
+| `title` | `string` | `label` | 툴팁만 다르게(단축키 안내 등) |
+| `tone` | `"default" \| "danger"` | `"default"` | `danger` 면 hover 때 위험 색 |
+| `size` | `"default" \| "sm"` | `"default"` | 24px / 20px |
+| `pressed` | `boolean` | — | 켜고 끄는 단추의 현재 값. `aria-pressed` 와 켜진 모양 |
+| `aiPress` | `AiPress` | 이름으로 정함 | AI 도우미가 누르는 방식. `"never"` 면 목록에서 뺀다 |
+| `disabled`·`onClick`·`className`·`data-*` | | | 단추에 그대로 |
+
+## 흔한 실수
+
+| 실수 | 바로잡기 |
+|---|---|
+| 원시 `<button className="…-icon-btn">` + 화면 CSS | `IconButton` 을 쓰고 화면 CSS 를 지운다 |
+| `label` 없이 `title` 만 줌 | `label` 은 필수다. AI 도우미와 화면 읽기가 이 이름을 쓴다 |
+| `size`·색을 인라인 스타일로 바꿈 | `size`·`tone` prop 으로만 고른다 |
+
+
+<!-- ===== link-button.md ===== -->
+
+# LinkButton
+
+글자 링크 모양의 단추를 그릴 때 쓴다. 그리드 셀의 「ID 를 누르면 상세·편집 화면을 연다」, 안내 글 속 「다시 시도」 같은 곳이다. 주소로 가는 링크가 아니라 처리 함수를 부르는 단추다.
+
+- import: `import { LinkButton } from "@dk-oasis/shared/form";` (CSS 는 `form.css` 에 있다)
+- 소스: `src/frontend/shared/src/components/form/LinkButton.tsx`
+- 내부 구현: Mantine `UnstyledButton`. 색·밑줄은 `form.css` 의 `.form-link-button`(`--color-primary`)
+- 화면 리팩토링 2026-12 R3 에서 등록했다. 화면이 원시 `<button>` 에 인라인 스타일로 밑줄을 그리던 것(`mdm-rule-link`·`anl-link-button` 등)을 대신한다.
+
+## 언제 쓰나
+
+- 쓴다: 그리드 `GridColumn.render` 안의 「눌러서 연다」 글자, 안내 문구 속 동작 글자.
+- 쓰지 않는다: 다른 주소로 가는 진짜 링크(`<a href>`), 도구 단추 → [icon-button](icon-button.md), 일반 단추 → [button](button.md).
+
+## 표준 사용
+
+```tsx
+import { LinkButton } from "@dk-oasis/shared/form";
+import type { GridColumn } from "@dk-oasis/shared/grid";
+
+type Row = { RULE_ID: string };
+
+export const ruleIdColumn = (open: (id: string) => void): GridColumn<Row> => ({
+  field: "RULE_ID",
+  render: (value) => (
+    <LinkButton data-testid={`rule-link-${String(value)}`} onClick={() => open(String(value))}>
+      {String(value)}
+    </LinkButton>
+  ),
+});
+```
+
+## Props
+
+| 이름 | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `children` | `ReactNode` | — | 보이는 글자 |
+| `aiPress` | `AiPress` | 없음 | 주면 AI 도우미 단추 목록에 오른다. 생략하면 오르지 않는다(그리드 행마다 단추가 늘지 않게) |
+| `disabled`·`onClick`·`className`·`title`·`data-*` | | | 단추에 그대로 |
+
+## 흔한 실수
+
+| 실수 | 바로잡기 |
+|---|---|
+| 원시 `<button style={{ border: "none", textDecoration: "underline" … }}>` | `LinkButton` |
+| 페이지 이동인데 `LinkButton` | 주소가 있으면 `<a href>` |
+| 그리드 셀 링크에 `aiPress` 를 줌 | 행 수만큼 AI 단추가 생긴다. 행 열기는 그리드의 행 동작으로 둔다 |
 
 
 <!-- ===== input.md ===== -->

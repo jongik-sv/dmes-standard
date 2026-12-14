@@ -52,7 +52,7 @@ const DATA_OVERRIDE = process.env.UI_DOCS_DATA ? JSON.parse(fs.readFileSync(proc
 export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['화면 골격 (`@dk-oasis/shared/layout`)', ['page-layout', 'search-area', 'search-settings-menu', 'content-body', 'detail-form']],
   ['입력 (`@dk-oasis/shared/form`)', [
-    'button', 'input', 'select', 'combo-box', 'multi-select-combo-box', 'date-picker', 'date-range-picker', 'date-time-picker',
+    'button', 'icon-button', 'link-button', 'input', 'select', 'combo-box', 'multi-select-combo-box', 'date-picker', 'date-range-picker', 'date-time-picker',
     'checkbox', 'radio', 'segmented-control', 'textarea', 'form-group', 'loading', 'badge', 'notice-box', 'select-or-input',
     'use-detail-draft', 'use-busy',
   ]],

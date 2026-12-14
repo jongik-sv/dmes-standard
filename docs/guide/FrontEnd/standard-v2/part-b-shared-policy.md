@@ -309,6 +309,8 @@ import { ColorSchemeScript, DmesUiProvider, dmesTheme } from "@dk-oasis/shared/u
 ```ts
 import {
   Button,
+  IconButton,
+  LinkButton,
   Input,
   Select,
   Checkbox,
@@ -324,6 +326,7 @@ import "@dk-oasis/shared/form.css";
 ```
 
 - MUST: 모든 입력 컨트롤은 본 모듈에서 가져온다.
+- 단추는 글자가 있으면 `Button`, 아이콘만 있으면 `IconButton`(`label` 필수), 글자 링크 모양이면 `LinkButton` 이다. 화면에서 원시 `<button>` 을 만들지 않는다(2026-12-14 화면 리팩토링 R3).
 - 날짜·시각은 `DatePicker`(날짜)·`DateTimePicker`(날짜 + 시각) 래퍼를 쓴다. 두 값 모두 문자열이다.
   `DateTimePicker` 는 `yyyy-MM-dd HH:mm:ss` 를 주고받으며 24시간제·초까지 입력한다(브라우저 기본
   `datetime-local` 은 OS 지역 설정과 브라우저마다 달라 보이므로 쓰지 않는다).
