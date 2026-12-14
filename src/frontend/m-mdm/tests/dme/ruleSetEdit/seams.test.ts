@@ -32,7 +32,7 @@ import { FlowCanvas, PALETTE_MIME, type FlowCanvasProps } from "../../../pages/d
 import { useRuleSetEdit, type RuleSetEditState } from "../../../pages/dme/ruleSetEdit/state/useRuleSetEdit";
 import { addNote, toEditFlow } from "../../../pages/dme/ruleSetEdit/flow-edit";
 import type { RuleIo, RuleSetView } from "../../../pages/dme/ruleSetEdit/types";
-import { flush, typeInto, visibleText } from "../helpers/render";
+import { answerConfirm, flush, typeInto, visibleText } from "../helpers/render";
 import { byTestId, calls, canvasNodeIds, click, hoverEdge, installServer, ok, openSet, q, settle, srv, uninstallServer } from "../helpers/rule-set-page";
 import { pickInActive } from "./set-tabs-helpers";
 
@@ -194,9 +194,8 @@ describe("룰 세트 편집 이음새(3단계 Task 0)", () => {
 
     // dirty — 이 탭에서 다른 세트를 열려 하면(툴바 세트 고르기) 확인을 받는다.
     // 세트 탭(하위 세트 spec §10.3, ui:7) 뒤로 포털 넘김은 새 탭으로 열므로 이 탭에서 바꾸는 길은 고르기다.
-    window.confirm = vi.fn(() => false);
     await pickInActive("E2S_OTHER");
-    expect(window.confirm).toHaveBeenCalledWith("저장하지 않은 변경이 있습니다. 버리고 이동할까요?");
+    await answerConfirm("저장하지 않은 변경이 있습니다. 버리고 이동할까요?", false); // 공통 확인 창(useConfirm)에서 [취소]
   });
 
   it("6. 팔레트 [IF] 를 선에서 먼 빈 곳에 떨어뜨리면 흐름은 그대로이고 '선 위에 놓아야 한다'", async () => {

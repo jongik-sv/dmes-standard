@@ -8,7 +8,7 @@ import { sameVer } from "@/shell/version-format";
 
 export const MAX_SET_TABS = 8;
 export const TAB_LIMIT_MESSAGE = "세트 탭은 8개까지 연다. 다른 탭을 닫고 다시 연다";
-export const CLOSE_CONFIRM = "저장하지 않은 변경이 있다. 닫으면 변경을 버린다.";
+export const CLOSE_CONFIRM = "저장하지 않은 변경이 있습니다. 변경을 버리고 닫을까요?";
 
 export interface OpenRequest {
   setId: string;

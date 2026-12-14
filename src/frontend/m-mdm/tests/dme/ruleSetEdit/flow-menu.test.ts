@@ -24,7 +24,7 @@ vi.mock("../../../pages/dme/ruleSetEdit/state/useCollapse", () => {
 
 import { NODE_LIMIT_MESSAGE, insertRule, insertSplit, toEditFlow, type EditFlow } from "../../../pages/dme/ruleSetEdit/flow-edit";
 import type { RuleIo, RuleSetView } from "../../../pages/dme/ruleSetEdit/types";
-import { flush, typeInto, visibleText } from "../helpers/render";
+import { answerConfirm, flush, typeInto, visibleText } from "../helpers/render";
 import { byTestId, canvasNodeIds, click, hoverEdge, inDoc, installServer, ok, openSet, q, settle, srv, uninstallServer } from "../helpers/rule-set-page";
 import { pickInActive } from "./set-tabs-helpers";
 
@@ -193,8 +193,9 @@ describe("흐름 우클릭 메뉴·편집(3단계 Task 8)", () => {
     expect(canvasNodeIds()).toContain("r4");
 
     // 이 탭에서 다른 세트를 연다(툴바 세트 고르기) — 클립보드는 탭(편집기)마다 있다. 세트 탭(하위 세트 spec §10.3, ui:7) 뒤로 포털 넘김은 새 탭으로 연다.
-    window.confirm = vi.fn(() => true);
     await pickInActive("E2S_OTHER");
+    await answerConfirm("저장하지 않은 변경이 있습니다. 버리고 이동할까요?", true); // 공통 확인 창(useConfirm)에서 [확인]
+    await settle();
     expect(byTestId("set-edit-current").textContent).toContain("E2S_OTHER");
     await click("flow-mode-edit");
     await ctxEdge("e2");

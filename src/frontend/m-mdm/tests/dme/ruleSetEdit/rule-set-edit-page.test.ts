@@ -43,7 +43,7 @@ import { setPositions, insertSplit } from "../../../pages/dme/ruleSetEdit/flow-e
 import type { CondIo, RuleIo, RuleSetView } from "../../../pages/dme/ruleSetEdit/types";
 import type { RuleSetFlow } from "../../../src/contract/engine-contract.generated";
 
-import { findButton, flush, typeInto, visibleText } from "../helpers/render";
+import { answerConfirm, confirmBox, findButton, flush, typeInto, visibleText } from "../helpers/render";
 import {
   byTestId,
   calls,
@@ -404,7 +404,6 @@ describe("RuleSetEditPage", () => {
     expect(q("flow-prop-rule")).toBeNull();
     expect(saveButton().disabled).toBe(false);
 
-    window.confirm = vi.fn(() => false);
     await typeInto(byTestId<HTMLInputElement>("set-pick-keyword"), "E2S_O");
     await act(async () => {
       findButton(pageContainer(), "찾기").click();
@@ -412,7 +411,9 @@ describe("RuleSetEditPage", () => {
     await flush();
     await click("set-pick-E2S_OTHER");
     await settle();
-    expect(window.confirm).toHaveBeenCalledWith("저장하지 않은 변경이 있습니다. 버리고 이동할까요?");
+    // 공통 확인 창(useConfirm)에서 [취소] — 이동하지 않는다.
+    await answerConfirm("저장하지 않은 변경이 있습니다. 버리고 이동할까요?", false);
+    await settle();
     expect(calls("view")).toHaveLength(1);
     expect(byTestId("set-edit-current").textContent).toContain("E2S_CHAIN");
 
@@ -652,10 +653,9 @@ describe("RuleSetEditPage", () => {
     await click("flow-mode-edit");
     await typeInto(byTestId<HTMLInputElement>("set-name"), "사슬(고침)");
 
-    window.confirm = vi.fn(() => false);
     handoff("E2S_OTHER");
     await activateTab("tab-9");
-    expect(window.confirm).not.toHaveBeenCalled();
+    expect(confirmBox("저장하지 않은 변경이 있습니다")).toBeNull(); // 새 탭으로 열므로 묻지 않는다
     expect(calls("view").map((r) => r.body.params)).toEqual([{ setId: "E2S_CHAIN" }, { setId: "E2S_OTHER" }]);
     const second = activeKey();
     expect(tabKeys()).toEqual(["t1", second]);
@@ -672,7 +672,7 @@ describe("RuleSetEditPage", () => {
     expect(activeKey()).toBe("t1");
     expect(tabKeys()).toHaveLength(2);
     expect(calls("view")).toHaveLength(2);
-    expect(window.confirm).not.toHaveBeenCalled();
+    expect(confirmBox("저장하지 않은 변경이 있습니다")).toBeNull();
   });
 
   it("서버가 저장을 거부하면 meta.message 를 보이고 편집 중 흐름을 그대로 둔다", async () => {

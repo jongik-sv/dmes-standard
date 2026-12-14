@@ -17,7 +17,7 @@ vi.mock("@/shell", async (importOriginal) => ({
 }));
 
 import type { RuleIo, RuleSetVersionRow, RuleSetView } from "../../../pages/dme/ruleSetEdit/types";
-import { flush, selectValue, typeInto, visibleText } from "../helpers/render";
+import { answerConfirm, flush, selectValue, typeInto, visibleText } from "../helpers/render";
 import { byTestId, calls, click, installServer, ok, openSet, q, renderPage, settle, srv, uninstallServer, unmountPage } from "../helpers/rule-set-page";
 
 const ioName = (n: string) => ({ name: n, source: "DICT" as const, label: null, dataType: null, scale: null, dateString: false, maruCodeId: null });
@@ -89,10 +89,9 @@ describe("세트 버전 줄", () => {
     await openSet("E2S_CHAIN", draftView());
     await click("flow-mode-edit");
     await typeInto(byTestId<HTMLInputElement>("set-name"), "사슬(고침)");
-    window.confirm = vi.fn(() => false);
     const before = calls("view").length;
     await chooseVer("1.000");
-    expect(window.confirm).toHaveBeenCalled();
+    await answerConfirm("저장하지 않은 변경이 있습니다. 버리고 이동할까요?", false); // 공통 확인 창(useConfirm)에서 [취소]
     expect(calls("view")).toHaveLength(before);
   });
 

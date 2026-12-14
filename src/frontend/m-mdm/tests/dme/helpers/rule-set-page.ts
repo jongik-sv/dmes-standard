@@ -40,7 +40,10 @@ const originalConfirm = typeof window === "undefined" ? undefined : window.confi
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-/** 저장소·목 서버를 새로 깐다(응답·요청·권한을 비우고 confirm 은 늘 true). */
+/**
+ * 저장소·목 서버를 새로 깐다(응답·요청·권한을 비우고 브라우저 confirm 은 늘 true).
+ * 화면의 저장 안 한 변경 확인은 공통 확인 창(useConfirm)이라 이 값을 보지 않는다 — `answerConfirm`(render.ts)으로 답한다.
+ */
 export function installServer(): void {
   installDomStorage();
   srv.requests = [];

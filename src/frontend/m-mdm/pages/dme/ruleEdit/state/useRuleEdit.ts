@@ -12,6 +12,7 @@
  */
 import { useCallback, useRef, useState } from "react";
 
+import { useConfirm } from "@dk-oasis/shared/message-provider";
 import { writeFailure } from "@/dme/oasis-call";
 import { sameVer } from "@/shell/version-format";
 
@@ -98,14 +99,17 @@ export function useRuleEdit(): RuleEditState {
     [fail],
   );
 
-  const confirmLeave = useCallback(() => {
-    if (dirtyCards.current.size === 0) return true;
-    return typeof window === "undefined" || window.confirm(DIRTY_CONFIRM);
-  }, []);
+  const confirm = useConfirm();
+  /**
+   * 저장 안 한 카드가 있으면 공통 확인 창으로 묻고 답을 기다린다(취소면 false). 없으면 묻지 않고 곧바로 true —
+   * 이때는 기다림(await) 없이 이어 가도록 boolean 을 그대로 돌려준다. 문구의 「버리고」 때문에 AI 도우미가 대신 답하지 않는다.
+   */
+  const confirmLeave = useCallback((): boolean | Promise<boolean> => (dirtyCards.current.size === 0 ? true : confirm(DIRTY_CONFIRM)), [confirm]);
 
   const open = useCallback(
     async (id: string, ver?: string | null) => {
-      if (!confirmLeave()) return;
+      const leave = confirmLeave();
+      if (!(leave === true || (await leave))) return;
       setNotice(null);
       await load(id, ver);
     },
@@ -115,7 +119,10 @@ export function useRuleEdit(): RuleEditState {
   const selectVer = useCallback(
     async (ver: string) => {
       const id = ruleIdRef.current;
-      if (!id || !confirmLeave()) return;
+      if (!id) return;
+      const leave = confirmLeave();
+      if (!(leave === true || (await leave))) return;
+      if (ruleIdRef.current !== id) return; // 답하는 사이 다른 룰을 열었다
       await load(id, ver);
     },
     [confirmLeave, load],

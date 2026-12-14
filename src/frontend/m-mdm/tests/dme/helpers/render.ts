@@ -84,6 +84,27 @@ export async function flush(): Promise<void> {
 }
 
 /**
+ * 공통 확인 창(shared `useConfirm` — `MessageProvider` 의 확인 모달) 중 그 문구가 든 창. 없으면 null.
+ * 화면은 `window.confirm` 대신 이 창을 띄우고 답을 기다린다(화면 리팩토링 2026-12 R4).
+ */
+export function confirmBox(text: string): HTMLElement | null {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).find((d) => d.textContent?.includes(text)) ?? null;
+}
+
+/** 그 문구의 확인 창에 [확인](yes)·[취소] 로 답하고, 답을 기다리던 처리가 이어질 시간을 준다. 창이 없으면 던진다. */
+export async function answerConfirm(text: string, yes: boolean): Promise<void> {
+  await flush();
+  const box = confirmBox(text);
+  if (!box) throw new Error(`확인 창 없음: ${text}`);
+  const label = yes ? "확인" : "취소";
+  const btn = Array.from(box.querySelectorAll("button")).find((b) => b.textContent?.trim() === label);
+  if (!btn) throw new Error(`확인 창 [${label}] 없음: ${text}`);
+  await act(async () => btn.click());
+  await flush();
+  await flush();
+}
+
+/**
  * AgDataGrid 가 준비를 마칠 때까지 기다린다 — 행(또는 빈 표 안내)이 보인 뒤, flush 한 번 동안 그리드 DOM 이 바뀌지 않을 때까지.
  *
  * ag-grid 는 행을 그린 뒤 `onGridReady` 를 비동기 이벤트 큐(`setTimeout 0`)로 보내고, AgDataGrid 는 그때 켜지는 효과에서 보이는 행을 한 번

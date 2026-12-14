@@ -5,6 +5,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DmesUiProvider } from "@dk-oasis/shared/ui-provider";
 
 const api = vi.hoisted(() => ({
   viewSet: vi.fn(),
@@ -96,7 +97,8 @@ async function mount() {
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(createElement(ProbeView));
+    // 저장 안 한 변경 확인(useConfirm)이 MessageProvider 를 쓴다.
+    root!.render(createElement(DmesUiProvider, null, createElement(ProbeView)));
   });
 }
 async function run(fn: (p: Probe) => unknown) {

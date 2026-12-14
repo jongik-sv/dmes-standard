@@ -19,6 +19,8 @@ import { clearDebugPrefill } from "../../../pages/dme/ruleEdit/value-test/debug-
 import type { RuleEditView } from "../../../pages/dme/ruleEdit/types";
 import {
   RBAC_STORE_KEY,
+  answerConfirm,
+  confirmBox,
   findButton,
   flush,
   installDomStorage,
@@ -366,6 +368,37 @@ describe("RuleEditPage", () => {
       sel.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await flush();
+    expect(params("view")).toEqual({ maruRuleId: "QLTY_GRD_JDG", ver: "1.000" });
+  });
+
+  it("저장하지 않은 카드가 있으면 버전을 바꾸기 전에 공통 확인 창으로 묻고, [취소] 면 부르지 않고 [확인] 이면 부른다", async () => {
+    const DIRTY = "저장하지 않은 변경이 있습니다. 버리고 이동할까요?";
+    await openByHandoff();
+    await clickTestId("dt-open-columns");
+    await act(async () => {
+      findButton(byTestId<HTMLElement>("rule-section-columns")!, "조건 열 추가")!.click();
+    });
+    await flush();
+    await closePopup("rule-section-columns");
+    expect(byTestId("dt-open-columns")!.textContent).toBe("열 설정 · 초안 있음");
+    const views = () => requests.filter((r) => r.action === "view").length;
+    const before = views();
+    const choose = async (ver: string) => {
+      const sel = byTestId<HTMLSelectElement>("rule-ver-select")!;
+      await act(async () => {
+        sel.value = ver;
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await flush();
+    };
+    await choose("1.000");
+    expect(confirmBox(DIRTY)).not.toBeNull(); // 답하기 전에는 부르지 않는다
+    expect(views()).toBe(before);
+    await answerConfirm(DIRTY, false);
+    expect(views()).toBe(before);
+    await choose("1.000");
+    await answerConfirm(DIRTY, true);
+    expect(views()).toBe(before + 1);
     expect(params("view")).toEqual({ maruRuleId: "QLTY_GRD_JDG", ver: "1.000" });
   });
 

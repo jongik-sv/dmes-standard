@@ -34,6 +34,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useConfirm } from "@dk-oasis/shared/message-provider";
 import { CONFLICT_MESSAGE, isDraftGone, isRowVersionConflict } from "@/dme/oasis-call";
 import { fmtVer, sameVer } from "@/shell";
 
@@ -508,14 +509,17 @@ export function useRuleSetEdit(opts: RuleSetEditOptions = {}): RuleSetEditState 
     [cancelCondIo, replaceFlow, bumpHist],
   );
 
-  const confirmLeave = useCallback(() => {
-    if (!dirtyRef.current) return true;
-    return typeof window === "undefined" || window.confirm(DIRTY_CONFIRM);
-  }, []);
+  const confirm = useConfirm();
+  /**
+   * 저장 안 한 변경이 있으면 공통 확인 창으로 묻고 답을 기다린다(취소면 false). 변경이 없으면 묻지 않고 곧바로 true —
+   * 이때는 기다림(await) 없이 이어 가도록 boolean 을 그대로 돌려준다. 문구의 「버리고」 때문에 AI 도우미가 대신 답하지 않는다.
+   */
+  const confirmLeave = useCallback((): boolean | Promise<boolean> => (dirtyRef.current ? confirm(DIRTY_CONFIRM) : true), [confirm]);
 
   const open = useCallback(
     async (setId: string, ver?: string | null) => {
-      if (!confirmLeave()) return;
+      const leave = confirmLeave();
+      if (!(leave === true || (await leave))) return;
       setMessage(null);
       await load(setId, { keepHistory: false, ver });
     },
@@ -532,7 +536,10 @@ export function useRuleSetEdit(opts: RuleSetEditOptions = {}): RuleSetEditState 
   const selectVer = useCallback(
     async (ver: string) => {
       const id = setIdRef.current;
-      if (!id || sameVer(ver, verRef.current) || !confirmLeave()) return;
+      if (!id || sameVer(ver, verRef.current)) return;
+      const leave = confirmLeave();
+      if (!(leave === true || (await leave))) return;
+      if (setIdRef.current !== id) return; // 답하는 사이 다른 세트를 열었다
       setMessage(null);
       await load(id, { keepHistory: false, ver });
     },

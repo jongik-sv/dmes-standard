@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { ClosableTabs, type ClosableTabItem } from "@dk-oasis/shared/closable-tabs";
+import { useConfirm } from "@dk-oasis/shared/message-provider";
 import { MdmPageLayout, normVer, useMdmPageParams } from "@/shell";
 
 import { loadFlag, loadVarDisplay, storeKeys } from "./debugger/local-store";
@@ -72,13 +73,16 @@ export function RuleSetTabs({ tabId }: { tabId?: string }) {
     });
   }, []);
   const onSelect = useCallback((key: string) => apply({ state: selectTab(tabsRef.current, key), message: null }), [apply]);
+  const confirm = useConfirm();
+  // 저장 안 한 탭은 공통 확인 창의 답을 기다린 뒤 닫는다(취소면 그대로). 답하는 사이 탭이 이미 닫혔으면 아무 일도 하지 않는다.
   const onClose = useCallback(
-    (key: string) => {
+    async (key: string) => {
       const t = tabsRef.current.tabs.find((x) => x.key === key);
-      if (t?.dirty && typeof window !== "undefined" && !window.confirm(CLOSE_CONFIRM)) return;
+      if (t?.dirty && !(await confirm(CLOSE_CONFIRM))) return;
+      if (!tabsRef.current.tabs.some((x) => x.key === key)) return;
       apply({ state: closeTab(tabsRef.current, key), message: null });
     },
-    [apply],
+    [apply, confirm],
   );
 
   const dirty = useMemo(() => dirtySetIds(tabs), [tabs]);

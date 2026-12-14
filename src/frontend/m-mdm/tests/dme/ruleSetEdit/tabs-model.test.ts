@@ -21,7 +21,7 @@ describe("tabs-model", () => {
     expect(s.tabs[0].draft).toBe(false);
     expect(MAX_SET_TABS).toBe(8);
     expect(TAB_LIMIT_MESSAGE).toBe("세트 탭은 8개까지 연다. 다른 탭을 닫고 다시 연다");
-    expect(CLOSE_CONFIRM).toBe("저장하지 않은 변경이 있다. 닫으면 변경을 버린다.");
+    expect(CLOSE_CONFIRM).toBe("저장하지 않은 변경이 있습니다. 변경을 버리고 닫을까요?");
   });
 
   it("지금 탭에서 열기는 매번 새 요청 번호를 주고 버전을 싣는다(없으면 null)", () => {

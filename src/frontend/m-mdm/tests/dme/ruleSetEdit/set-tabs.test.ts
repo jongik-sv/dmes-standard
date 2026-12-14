@@ -38,7 +38,7 @@ vi.mock("@/shell", async (importOriginal) => ({
 import { AUTO_SAVE_DELAY_MS } from "../../../pages/dme/ruleSetEdit/state/useAutoSave";
 import { useRuleSetEdit, type RuleSetEditState } from "../../../pages/dme/ruleSetEdit/state/useRuleSetEdit";
 import type { RuleIo, RuleSetVersionRow, RuleSetView } from "../../../pages/dme/ruleSetEdit/types";
-import { flush, typeInto } from "../helpers/render";
+import { answerConfirm, confirmBox, flush, typeInto } from "../helpers/render";
 import { byTestId, calls, click, handoff, installServer, ok, openSet, q, renderPage, settle, srv, uninstallServer } from "../helpers/rule-set-page";
 import { activateTab, activeKey, clickIn, inPanel, pickInActive, qPanel, tabKeys } from "./set-tabs-helpers";
 
@@ -166,20 +166,20 @@ describe("세트 탭", () => {
     await typeInto(inPanel<HTMLInputElement>("t1", "set-name"), "S1 고침");
     expect(q("set-tab-dirty-t1")).not.toBeNull();
     expect(q(`set-tab-dirty-${second}`)).toBeNull();
-    window.confirm = vi.fn(() => false);
+    // 공통 확인 창(useConfirm) — [취소] 면 닫지 않고, [확인] 이면 닫는다.
     await click("set-tab-close-t1");
-    expect(window.confirm).toHaveBeenCalledWith("저장하지 않은 변경이 있다. 닫으면 변경을 버린다.");
+    expect(q("set-tab-t1")).not.toBeNull(); // 답하기 전에는 닫지 않는다
+    await answerConfirm("저장하지 않은 변경이 있습니다. 변경을 버리고 닫을까요?", false);
     expect(q("set-tab-t1")).not.toBeNull();
-    window.confirm = vi.fn(() => true);
     await click("set-tab-close-t1");
+    await answerConfirm("저장하지 않은 변경이 있습니다. 변경을 버리고 닫을까요?", true);
     expect(q("set-tab-t1")).toBeNull();
     expect(activeKey()).toBe(second);
     expect(q(`set-tab-close-${second}`)).toBeNull();
     // 저장하지 않은 변경이 없는 탭은 묻지 않고 닫는다
     await openLink("S3");
-    window.confirm = vi.fn(() => true);
     await click(`set-tab-close-${second}`);
-    expect(window.confirm).not.toHaveBeenCalled();
+    expect(confirmBox("저장하지 않은 변경이 있다")).toBeNull();
     expect(tabKeys()).toHaveLength(1);
   });
 

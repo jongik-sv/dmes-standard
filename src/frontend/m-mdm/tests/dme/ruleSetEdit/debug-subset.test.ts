@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/dme/rule-handoff", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/dme/rule-handoff")>()) }));
 
 import type { RuleSetView } from "../../../pages/dme/ruleSetEdit/types";
-import { flush, typeInto } from "../helpers/render";
+import { answerConfirm, flush, typeInto } from "../helpers/render";
 import { byTestId, calls, canvasNodeIds, click, handoff, installServer, ok, openSet, q, settle, srv, uninstallServer } from "../helpers/rule-set-page";
 import { activateTab, clickIn, inPanel, qPanel, tabKeys } from "./set-tabs-helpers";
 
@@ -351,8 +351,8 @@ describe("디버거 하위 세트 — 확정하지 않은 변경 경고", () => 
     await click("flow-mode-debug");
     expect(qPanel("t1", "dbg-subset-unconfirmed")).not.toBeNull();
 
-    window.confirm = vi.fn(() => true);
     await click(`set-tab-close-${child}`);
+    await answerConfirm("저장하지 않은 변경이 있습니다. 변경을 버리고 닫을까요?", true); // 공통 확인 창(useConfirm)에서 [확인]
     expect(tabKeys()).toEqual(["t1"]);
     expect(qPanel("t1", "dbg-subset-unconfirmed")).toBeNull();
   });
