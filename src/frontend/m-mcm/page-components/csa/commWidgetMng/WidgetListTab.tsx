@@ -11,7 +11,7 @@
  * - 첫 조회가 실패하면(목록을 한 번도 못 받으면) 목록을 비우고 편집을 막는다(계획 Review Focus 1 과 같은 부류). [조회]로 다시 받는다.
  * - 상세 안 실행 버튼은 PageLayout 을 거치지 않으므로 canDoButton 으로 직접 권한을 본다(서버도 메뉴 RBAC 로 막는다).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { canDoButton, ContentBody, ContentPanel, SearchArea, SearchField, useUserButtonRbac } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridBadge, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
@@ -142,6 +142,61 @@ export interface WidgetListTabProps {
   onBusyChange?: (busy: boolean) => void;
 }
 
+/** 위젯 목록 패널 — 오른쪽 상세 입력 때마다 목록 그리드까지 다시 그리지 않게 memo 로 둔다(가이드 R12). */
+const WidgetListPanel = memo(function WidgetListPanel({
+  rows,
+  loadFailed,
+  newDisabled,
+  selectedId,
+  isBusy,
+  onNew,
+  onRowClick,
+}: {
+  rows: AdminRow[];
+  loadFailed: boolean;
+  newDisabled: boolean;
+  selectedId: string;
+  isBusy: boolean;
+  onNew: (typeId: string) => void;
+  onRowClick: (r: Record<string, unknown>) => void;
+}) {
+  return (
+    <GridPanel
+      title="위젯 목록"
+      count={rows.length}
+      titleExtra={
+        loadFailed ? (
+          <span className="form-error-message" role="alert" data-testid="widget-admin-load-error">
+            위젯 목록을 불러오지 못했습니다. [조회]로 다시 시도하세요.
+          </span>
+        ) : null
+      }
+      headerExtra={
+        <Select
+          value=""
+          options={TYPE_OPTIONS}
+          placeholder="새 위젯(유형 고르기)"
+          disabled={newDisabled}
+          aria-label="새 위젯 유형"
+          data-testid="widget-admin-new"
+          onChange={onNew}
+        />
+      }
+    >
+      <AgDataGrid
+        gridId="widgetList"
+        rowKey="widgetId"
+        columns={COLUMNS}
+        data={rows}
+        columnSizing="fit"
+        highlightedRowKey={selectedId || null}
+        onRowClick={onRowClick}
+        loading={isBusy}
+      />
+    </GridPanel>
+  );
+});
+
 export function WidgetListTab({ reloadSignal, onDirtyChange, onBusyChange }: WidgetListTabProps) {
   const { showMessage } = useMessage();
   const rbac = useUserButtonRbac();
@@ -187,6 +242,11 @@ export function WidgetListTab({ reloadSignal, onDirtyChange, onBusyChange }: Wid
   const visibleRows = useMemo(() => filterAdminRows(rows, filters), [rows, filters]);
   const selectedRow = useMemo(() => (selectedId ? (rows.find((r) => r.widgetId === selectedId) ?? null) : null), [rows, selectedId]);
   const dirty = isFormDirty(baseline, form);
+  // 행 클릭 콜백이 입력 때마다 새로 만들어지지 않게 현재 폼은 ref 로 읽는다.
+  const formRef = useRef(form);
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
   const formErrors = useMemo(() => (form ? validateDefForm(form) : []), [form]);
 
   useEffect(() => {
@@ -316,10 +376,10 @@ export function WidgetListTab({ reloadSignal, onDirtyChange, onBusyChange }: Wid
   const handleRowClick = useCallback(
     (r: Record<string, unknown>) => {
       const row = r as AdminRow;
-      if (isBusy || (row.widgetId === selectedId && form)) return;
+      if (isBusy || (row.widgetId === selectedId && formRef.current)) return;
       guard("저장하지 않은 변경을 버릴까요?", () => void openRowForm(row));
     },
-    [isBusy, selectedId, form, guard, openRowForm]
+    [isBusy, selectedId, guard, openRowForm]
   );
 
   const handleNew = useCallback(
@@ -474,39 +534,15 @@ export function WidgetListTab({ reloadSignal, onDirtyChange, onBusyChange }: Wid
         <ContentPanel>
           {/* data-testid 를 받지 않는 래퍼라 레이아웃에 끼지 않는 display:contents 로 감싼다. */}
           <div data-testid="widget-admin-grid" style={{ display: "contents" }}>
-            <GridPanel
-              title="위젯 목록"
-              count={visibleRows.length}
-              titleExtra={
-                loadFailed ? (
-                  <span className="form-error-message" role="alert" data-testid="widget-admin-load-error">
-                    위젯 목록을 불러오지 못했습니다. [조회]로 다시 시도하세요.
-                  </span>
-                ) : null
-              }
-              headerExtra={
-                <Select
-                  value=""
-                  options={TYPE_OPTIONS}
-                  placeholder="새 위젯(유형 고르기)"
-                  disabled={!editable || !canSave || TYPE_OPTIONS.length === 0}
-                  aria-label="새 위젯 유형"
-                  data-testid="widget-admin-new"
-                  onChange={handleNew}
-                />
-              }
-            >
-              <AgDataGrid
-                gridId="widgetList"
-                rowKey="widgetId"
-                columns={COLUMNS}
-                data={visibleRows}
-                columnSizing="fit"
-                highlightedRowKey={selectedId || null}
-                onRowClick={handleRowClick}
-                loading={isBusy}
-              />
-            </GridPanel>
+            <WidgetListPanel
+              rows={visibleRows}
+              loadFailed={loadFailed}
+              newDisabled={!editable || !canSave || TYPE_OPTIONS.length === 0}
+              selectedId={selectedId}
+              isBusy={isBusy}
+              onNew={handleNew}
+              onRowClick={handleRowClick}
+            />
           </div>
         </ContentPanel>
 

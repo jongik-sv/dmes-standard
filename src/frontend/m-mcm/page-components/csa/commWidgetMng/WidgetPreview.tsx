@@ -11,7 +11,7 @@
  * - 크기 조절: 위의 「기본/최소/최대」 로 대상을 고르면 그 크기로 그리고, 공통 GridResizeBox 의 손잡이를 끌어 격자 단위로 바꾼다.
  *   놓으면 onSizeChange 로 대상의 가로·세로 입력 칸 값을 넘긴다. 나머지 두 크기는 점선 틀로 겹쳐 보인다(입력 칸을 고치면 바로 반영).
  */
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { SegmentedControl } from "@dk-oasis/shared/form";
 import { GridResizeBox, type GridSize } from "@dk-oasis/shared/grid-resize-box";
@@ -42,6 +42,11 @@ const DEBOUNCE_MS = 300;
 /** 아직 저장 전인 정의 위젯의 미리보기용 ID. */
 const PREVIEW_WIDGET_ID = "def.preview";
 const noop = () => {};
+
+/** 미리보기 위젯 틀 — 입력 칸을 칠 때마다 위젯 본문까지 다시 그리지 않게 item·entry 가 바뀔 때만 그린다(가이드 R12). */
+const PreviewFrame = memo(function PreviewFrame({ item, entry }: { item: WidgetItem; entry: WidgetRegistryEntry }) {
+  return <WidgetFrame item={item} entry={entry} editing={false} onToggleLock={noop} onRemove={noop} />;
+});
 
 /** 폼 값으로 미리보기 entry 를 만든다. 코드 본체·유형이 없으면 null(미리보기 없음). */
 function buildPreviewEntry(
@@ -128,7 +133,7 @@ export function WidgetPreview({
     previewBox(areaWidth, shown).height,
     ...others.map((o) => previewBox(areaWidth, o.size).height)
   );
-  const item: WidgetItem = {
+  const item: WidgetItem = useMemo(() => ({
     instId: "preview",
     // 저장 전 정의 위젯은 "" — 쿼리 위젯이 자리 표시 ID(def.preview)로 서버 실행을 부르지 않게 한다(meta.id 는 자리 표시 그대로).
     widgetId: form.widgetId,
@@ -138,7 +143,7 @@ export function WidgetPreview({
     h: shown.h,
     locked: false,
     config: null,
-  };
+  }), [form.widgetId, shown.w, shown.h]);
 
   return (
     // 미리보기 크기는 영역 폭에 따라 계산되는 값이라 인라인 style 로 준다(색은 토큰).
@@ -195,7 +200,7 @@ export function WidgetPreview({
             onResize={setLiveSize}
             onResizeEnd={(next) => onSizeChange(sizePatch(target, next))}
           >
-            <WidgetFrame item={item} entry={entry} editing={false} onToggleLock={noop} onRemove={noop} />
+            <PreviewFrame item={item} entry={entry} />
           </GridResizeBox>
         </div>
       ) : (
