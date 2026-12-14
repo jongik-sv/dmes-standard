@@ -26,7 +26,7 @@ PERMISSION 관리 화면의 저장 규칙, 조회 방식, 장애 대응을 소�
 | 주 테이블 | `MCMAPUSER.TB_MCM_SEC_ROLE_PERM`(저장) |
 | 함께 조회하는 테이블 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_OBJ` · `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` · 받는 사람 계산용 `TB_MCM_SEC_ROLEGROUP(_MAPPING)` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_DEPT_ROLEGROUP` · `TB_MCM_SEC_USER` |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `7976f0f79` |
+| 줄 번호 기준 | `f33407534` |
 
 ## 업무 목적
 
@@ -53,6 +53,7 @@ AI 효과(역할×오브젝트) = 퍼미션.AI ∩ 효과        SYSADMIN = 효�
 
 - 버튼 값이 빈 퍼미션은 허용하지 않습니다(D14). 마지막 버튼을 끄면 그 퍼미션을 삭제합니다.
 - 오브젝트에서 제외된 값은 퍼미션에 남아 있어도 계산에서 제외합니다. 화면에는 취소선 칩으로 표시합니다. 그 퍼미션을 수정해 저장하면 그 값을 제거합니다(D15).
+- 칩 글자: 「버튼 권한」·「AI 권한」 칩은 버튼 이름(`btnPermLabel`, 예 `search` = 조회, `export` = 엑셀)으로 표시하고, 칩 title 에 코드를 둡니다. 이름 표는 역할 관리·권한 작업대와 같은 `BTN_PERM_LABEL` 입니다. 「팝업 권한」 칩과 표에 없는 코드는 코드 그대로 표시합니다(`PermChips` `labelOf`). 저장 값·검색·입력 칸은 코드 그대로입니다.
 - `DATA_PERM` 은 표시만 합니다. 저장 시 조회한 값을 그대로 다시 전송합니다(D21).
 - AI 권한은 [AI 권한](#ai-권한) 절에 따로 정리했습니다.
 - 서버는 모든 줄을 먼저 검사합니다. 한 줄이라도 거절되면 아무것도 저장하지 않습니다.
@@ -91,7 +92,7 @@ flowchart TD
   3. 전송할 줄이 없으면 `변경된 데이터가 없습니다.` 를 표시합니다
 - **출력**: 통과하면 P-02
 - **예외**: `버튼 권한이 하나도 남지 않는 퍼미션이 있어 저장하지 않았습니다: …`
-- **소스**: `handleSave` page.tsx:470 · `findEmptyBtn` perm-chips.ts:261
+- **소스**: `handleSave` page.tsx:473 · `findEmptyBtn` perm-chips.ts:261
 </details>
 
 <details>
@@ -158,7 +159,7 @@ flowchart TD
   3. 마지막 조회 조건으로 다시 조회합니다. 마지막 페이지가 비면 남은 마지막 페이지로 이동합니다
   4. 선택한 줄의 부가 정보(`searchPermOne`)를 다시 조회합니다
 - **예외**: `PERM_NOT_IN_OBJ`·`PERM_EMPTY_BTN` 은 이해하기 쉬운 문구를 앞에 붙여 표시합니다. 나머지는 코드 접두어를 뗀 문구만 표시합니다
-- **소스**: `runSave` page.tsx:445 · `saveErrorText` :80 · `foldSaved` perm-chips.ts:296 · `src/frontend/m-mcm/lib/perm-change-signal.ts`
+- **소스**: `runSave` page.tsx:448 · `saveErrorText` :81 · `foldSaved` perm-chips.ts:296 · `src/frontend/m-mcm/lib/perm-change-signal.ts`
 </details>
 
 ## 조회 동작
@@ -175,7 +176,7 @@ flowchart TD
 2. 메뉴 조건은 폴더 하위 트리에 메뉴가 있는 오브젝트만 남깁니다(`CommPermMngQuery.objectIdsUnderFolder` :32).
 3. 오브젝트 조건은 ID·이름, 코드 조건은 BTN·POPUP 토큰에 부분 일치합니다. 대소문자는 무시합니다.
 4. `showEmpty=Y` 이고 역할이 있으면 퍼미션 없는 오브젝트를 `HAS_PERM=N` 줄로 추가합니다. 이때 코드 조건은 오브젝트 허용 값에서 찾습니다.
-5. 정렬 = ROLE_ID → 메뉴 트리 순서(메뉴 없는 오브젝트는 뒤) → OBJECT_ID. 화면은 한 페이지 200줄(`PAGE_SIZE` page.tsx:55), 서버 상한은 1000줄입니다.
+5. 정렬 = ROLE_ID → 메뉴 트리 순서(메뉴 없는 오브젝트는 뒤) → OBJECT_ID. 화면은 한 페이지 200줄(`PAGE_SIZE` page.tsx:56), 서버 상한은 1000줄입니다.
 
 - 받는 사람 수는 사용 중인 그룹·역할만 집계합니다. 개인 소속(기간 안)과 팀 표준 소속을 합치고 휴직·퇴직자는 제외합니다(`CommPermQueryRepository.RECIPIENTS_SQL`).
 
@@ -254,7 +255,7 @@ AI 도우미가 사용자 대신 누를 수 있는 버튼을 역할 × 오브젝
 소스 확인 중 발견한 불일치입니다. 수정하지 않고 기록만 합니다.
 
 - **「조회만」 규칙 설명**: 서버는 `Lov` 로 끝나는 코드도 조회로 판정합니다(`PermTokens.java:86`). 사용자 도움말(`user.md:204`)은 이 경우를 설명하지 않습니다.
-- **빈 목록 문구**: 역할을 선택하면 「퍼미션 없는 오브젝트도」를 이미 켰어도 `…를 켜면 만들 수 있습니다.` 가 표시됩니다(`page.tsx:696` 는 `showEmpty` 를 확인하지 않음).
+- **빈 목록 문구**: 역할을 선택하면 「퍼미션 없는 오브젝트도」를 이미 켰어도 `…를 켜면 만들 수 있습니다.` 가 표시됩니다(`page.tsx:699` 는 `showEmpty` 를 확인하지 않음).
 
 ## 소스 위치
 
@@ -262,6 +263,7 @@ AI 도우미가 사용자 대신 누를 수 있는 버튼을 역할 × 오브젝
 |---|---|---|
 | 화면 | `src/frontend/m-mcm/page-components/csa/commPermMng/page.tsx` | 조회조건·목록·저장 |
 | 화면 | `…/commPermMng/PermOnePane.tsx` · `PermChips.tsx` | 오른쪽 상세, 칩, 코드 입력 검사 |
+| 공용 화면 | `src/frontend/m-mcm/page-components/_common/code-labels.ts` | 버튼 권한 이름(`BTN_PERM_LABEL`·`btnPermLabel`) |
 | 화면 | `…/commPermMng/perm-chips.ts` | 변경 건·저장 줄·삭제 확인 계산 |
 | 화면 | `…/commPermMng/api.ts` · `types.ts` · `role-filter.ts` | 호출, 계약, 역할 선택 |
 | 서비스 | `src/backend/mcm/api/src/main/resources/services/csa/commPermMng/commPermMng.bpmn` | action 분기 |

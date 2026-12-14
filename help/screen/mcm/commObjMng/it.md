@@ -25,7 +25,7 @@ OBJECT 관리 화면의 저장 규칙, 권한 계산, 장애 대응을 소스 �
 | 주 테이블 | `MCMAPUSER.TB_MCM_SEC_OBJ`(쓰기) |
 | 함께 읽는 테이블 | `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` · `TB_MCM_SEC_ROLE_MAPPING`(삭제 때 SYSADMIN 행 동반 삭제) |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS `SpringTransactionHandler`). 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | dev `44f10f213` |
+| 줄 번호 기준 | `f33407534` |
 
 ## 업무 목적
 
@@ -108,7 +108,7 @@ flowchart TD
 
 ## 로직 상세
 
-- 줄 번호는 dev `44f10f213` 기준입니다.
+- 줄 번호는 `f33407534` 기준입니다.
 - 「소스」 줄의 줄 번호만 적은 것은 `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commObjMng/service/CommObjMngService.java` 의 줄입니다.
 
 ### 검증 P-01-P-03
@@ -206,7 +206,7 @@ flowchart TD
 - **처리**: 조회조건 없이 `findAll` 로 전체 OBJECT 를 다시 조회합니다
 - **출력**: `cnt_merge`(저장 행 수) · `ds_main`(전체 OBJECT) · `impacts`
 - **화면**: 응답을 받으면 현재 조회조건으로 다시 조회하고, 선택했던 OBJECT 를 다시 선택합니다. `impacts` 가 있으면 「저장 영향」 창을 표시합니다
-- **소스**: :285-291 · 화면 `page.tsx` `handleSave` :498
+- **소스**: :285-291 · 화면 `page.tsx` `handleSave` :505
 </details>
 
 ## 조회 동작
@@ -220,6 +220,10 @@ flowchart TD
 | `searchSystemLov` | `searchSystemLov` :395 | SEC_MENU_FLD(부모 없음) | SYSTEM 콤보 = 최상위 폴더(모듈) |
 
 - 폴더·퍼미션·메뉴 SQL 은 `CommObjMngQuery.java` 에 있습니다(`objectIdsUnderFolder` :35, `rolePermsOfObject` :60, `menusOfObject` :90).
+- 「OBJECT TYPE」 조회 조건은 유형 이름을 선택하는 콤보입니다(2026-12-15, 이전에는 자유 입력). 화면은 코드(SCREEN·POPUP·SUB·WIDGET)를 보내고, 서버는 그대로 대소문자 무시 부분 일치로 비교합니다(`SecObjRepository.java:53-54`). `OBJECT_TYPE` 이 NULL 인 행은 화면에 「메뉴 화면」으로 표시되지만 이 조건으로는 조회되지 않습니다. DB 기본값이 SCREEN 이라(V29) 보통 NULL 행은 없습니다.
+- 화면은 저장 값 대신 이름을 표시합니다. 저장 값은 바뀌지 않습니다.
+  - 사용 여부(목록·상세·아래 두 칸): MDM 마스터 코드 `USE_YN` 의 이름. 조회 중이거나 실패하면 사용·미사용(`m-mcm/page-components/_common/use-yn.ts` `useUseYnOptions`). 이전에는 Yes·No 였습니다
+  - 메뉴 셋(「셋」)·표시 여부·OBJECT TYPE: `_common/code-labels.ts` 공통 상수(`menuSetLabel`·`menuViewYnLabel`·`OBJECT_TYPE_OPTIONS`). 메뉴 관리와 같은 이름입니다
 
 ## 데이터
 
@@ -269,7 +273,7 @@ flowchart TD
 - 허용 값 처음 값은 `ObjPermCatalog.java`(생성 파일)에 있습니다. 값 = BPMN 분기 이름 ∪ `scripts/perm/rest-supplement.json`.
 - 다시 생성하려면 `node scripts/perm/gen-obj-perm.mjs --write` 를 실행하세요. 생성 파일을 직접 수정하지 마세요.
 - 기동 시더는 칸이 비어 있을 때만 값을 채웁니다(`SeedSupport.fillObjPermIfNull`). 이미 값이 있는 DB 는 이 화면이나 Flyway 로 수정합니다.
-- `cancel` 은 BPMN 에 없는 화면 버튼 키입니다. 이 화면에서는 「초기화」 버튼(`page.tsx` :582)가 사용합니다. 이 키는 보충 파일에 정의돼 있습니다.
+- `cancel` 은 BPMN 에 없는 화면 버튼 키입니다. 이 화면에서는 「초기화」 버튼(`page.tsx` :589)가 사용합니다. 이 키는 보충 파일에 정의돼 있습니다.
 - BPMN 에 action 을 추가했는데 허용 값에 없으면 SYSADMIN 도 403 을 받습니다. 기본 설정 `mcm.security.sysadmin-freepass: false` 기준입니다.
 
 배포 순서는 아래와 같습니다.
@@ -297,7 +301,7 @@ flowchart TD
 ### 403 이 날 때 볼 순서
 
 1. OBJECT 가 있는지 이 화면에서 OBJECT ID 로 조회하세요.
-2. 사용 여부가 Yes 이고 오늘이 유효 기간 안인지 확인하세요.
+2. 사용 여부가 사용(Y)이고 오늘이 유효 기간 안인지 확인하세요.
 3. SYSTEM_CODE 가 URL 의 모듈(`/api/mcm/oasis/…` 의 `mcm`)과 같은지 확인하세요.
 4. action 이 허용 값(BTN 또는 POPUP)에 있는지 확인하세요.
 5. 그 사용자의 역할 퍼미션에 action 이 켜져 있는지 권한 작업대에서 확인하세요.
@@ -320,9 +324,9 @@ flowchart TD
 
 소스를 확인하면서 찾은 불일치입니다. 수정하지 않고 기록만 해 둡니다.
 
-- **OBJECT ID 길이**: 화면 입력은 100자입니다(`ObjDetailForm.tsx:170`, 사용자 도움말 `user.md:87` 도 「100자까지」). DB·entity 는 50자입니다(`V1__baseline.sql:256`, `SecObj.java:50`). 51-100자를 입력하면 DB 칸 길이를 넘습니다. 저장할 때 어떤 오류가 발생하는지는 실측하지 않았습니다.
-- **버튼 권한 길이**: 화면은 500자입니다(`ObjDetailForm.tsx:52`, `user.md:101`). 서버·DB 는 1000자입니다(`CommObjMngService.java:96`, `SecObj.java:109`, `V20__perm_model.sql:44`). `ObjDetailForm.tsx:44` 주석은 「최대 글자 수는 BE 와 같다」고 적었지만 :52 와 맞지 않습니다.
-- **「ID」 칸**: 필수 표시가 있습니다(`ObjDetailForm.tsx:189`). 저장 전 검사(`page.tsx:510-526`)는 OBJECT_ID·ACCESS_TP·USE_TP 만 확인합니다. 서버 저장(`CommObjMngService.java:244-262`)은 ID 를 사용하지 않고, `SecObj` 에 ID 컬럼이 없습니다. 이 칸의 값은 OBJECT_ID 의 `::` 뒷부분을 잘라 표시하기만 합니다(:661, :676).
+- **OBJECT ID 길이**: 화면 입력은 100자입니다(`ObjDetailForm.tsx:168`, 사용자 도움말 `user.md:87` 도 「100자까지」). DB·entity 는 50자입니다(`V1__baseline.sql:256`, `SecObj.java:50`). 51-100자를 입력하면 DB 칸 길이를 넘습니다. 저장할 때 어떤 오류가 발생하는지는 실측하지 않았습니다.
+- **버튼 권한 길이**: 화면은 500자입니다(`ObjDetailForm.tsx:48`, `user.md:101`). 서버·DB 는 1000자입니다(`CommObjMngService.java:96`, `SecObj.java:109`, `V20__perm_model.sql:44`). `ObjDetailForm.tsx:40` 주석은 「최대 글자 수는 BE 와 같다」고 적었지만 :48 과 맞지 않습니다.
+- **「ID」 칸**: 필수 표시가 있습니다(`ObjDetailForm.tsx:187`). 저장 전 검사(`page.tsx:517-533`)는 OBJECT_ID·ACCESS_TP·USE_TP 만 확인합니다. 서버 저장(`CommObjMngService.java:244-262`)은 ID 를 사용하지 않고, `SecObj` 에 ID 컬럼이 없습니다. 이 칸의 값은 OBJECT_ID 의 `::` 뒷부분을 잘라 표시하기만 합니다(:661, :676).
 
 ## 소스 위치
 
@@ -332,6 +336,7 @@ flowchart TD
 | 화면 | `…/commObjMng/ObjDetailForm.tsx` | 상세 폼, 허용 값 칩, FORM_URL 목록 |
 | 화면 | `…/commObjMng/perm-impact.ts` | 코드를 제거할 때 영향 미리 계산 |
 | 화면 | `…/commObjMng/api.ts` · `row-model.ts` · `useObjPanels.ts` | 호출, 행 모델, 아래 두 칸 조회 |
+| 화면 | `src/frontend/m-mcm/page-components/_common/code-labels.ts` · `use-yn.ts` | 사용 여부·메뉴 셋·표시 여부·OBJECT TYPE 이름(메뉴 관리와 공유) |
 | 서비스 | `src/backend/mcm/api/src/main/resources/services/csa/commObjMng/commObjMng.bpmn` | action 분기 |
 | 서비스 | `src/backend/mcm-core/…/csa/commObjMng/service/CommObjMngService.java` | 조회·저장·검증·영향 |
 | 서비스 | `src/backend/mcm-core/…/csa/commObjMng/query/CommObjMngQuery.java` | 폴더·퍼미션·메뉴 SQL |

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=06b30513507066dbee5a21b29974195e64459bcd56cbdf48b4a9b4fc12911e67 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a60dcbd90136ef97b18c2f3b2b968fb08ea9a1490de8955db8dffd7523cb08bb -->
 # 맞춤 레포트 조회 (mcm:cmq/userQuery)
 하는 일: 나에게 할당된 레포트를 선택해 조건을 입력하고 조회합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

@@ -25,7 +25,7 @@
 | 저장 테이블 | `TB_MCM_SEC_DEPT_ROLEGROUP` · 이력 `TB_MCM_SEC_PERM_HIS`·`TB_MCM_SEC_PERM_HIS_DTL` |
 | 조회 테이블 | `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_USER` · MDM 마스터코드 `DEPT` · `TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` · `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_HR_EVT` |
 | 트랜잭션 | process 에 `tx=txBiz`. action 한 번 = 트랜잭션 한 번. 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `f33407534` |
 
 - 서비스 위치: `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commTeamStdMng/`
 - 화면 위치: `src/frontend/m-mcm/page-components/csa/commTeamStdMng/`
@@ -102,7 +102,7 @@ flowchart TD
 
 ## 로직 상세
 
-- 줄 번호는 `d0f569e59` 기준입니다.
+- 줄 번호는 `f33407534` 기준입니다.
 - 「소스」 줄에 파일 이름 없이 적힌 줄 번호는 `CommTeamStdMngService.java` 의 줄 번호입니다.
 
 ### 저장 P-01-P-03
@@ -137,7 +137,7 @@ flowchart TD
 - **입력**: 팀별 성공·실패
 - **처리**: 성공한 팀은 저장하지 않은 변경 목록에서 삭제합니다. 실패하면 그 자리에서 중단하고, 실패 사유를 창의 「저장 실패 사유」 칸에 표시합니다. `PERM_NEED_CONFIRM` 이면 잃는 사람 확인 칸을 다시 표시합니다
 - **출력**: 모두 성공 → 「n건 저장」. 한 건이라도 저장했으면 `permChange.notify()` 를 호출합니다. 끝나면 목록을 다시 조회합니다
-- **소스**: `executeSave` :233-277 · `model.ts` `errorText` :382
+- **소스**: `executeSave` :233-277 · `model.ts` `errorText` :377
 </details>
 
 ### 겹치는 개인 소속 정리 P-04
@@ -166,6 +166,7 @@ flowchart TD
 - 팀 코드·팀명 필터는 화면에서 처리합니다(Q-004). 서버는 `KEYWORD` 를 받을 수 있지만 화면이 보내지 않습니다.
 - 반영 글의 이전 팀은 부서 이동 시 그 사람의 PREV 줄 중 종료일이 발령일 ~ 발령일 + 1개월인 다른 팀입니다.
 - 알림: 입사·부서 이동의 새 팀이 기준 정보에 없으면 `NOMASTER`, 팀 표준이 없으면 `NOBASE`.
+- 「종류」 이름은 공통 표 `HR_EVT_TP_LABEL`(`_common/code-labels.ts`, 사용자 관리와 같은 6종)을 사용합니다. 6번째 INFO(「이름·연락처 변경」)는 서버 SQL 이 제외하므로(`doneHrEvents` :234 `EVT_TP <> 'INFO'`) 이 목록에 표시되지 않습니다. 모르는 값은 코드 그대로 표시합니다(`HrTab.tsx` :21).
 - SQL: `repository/CommTeamStdMngQueryRepository.java`(`liveTeams` :85, `deptGroups` :139, `groups` :164, `groupScreens` :183, `personalOf` :197, `doneHrEvents` :229).
 
 ## 데이터
@@ -240,7 +241,7 @@ flowchart TD
 | `PERM_NEED_CONFIRM` | 잃는 사람 있음(미리보기 이후 생긴 경우 포함) | 확인 칸 체크 후 저장 |
 | `PERM_BUSY` | 다른 적용과 잠금 충돌 | 잠시 뒤 다시 저장 |
 
-- 화면 문구 변경 위치: `model.ts` `errorText` :382.
+- 화면 문구 변경 위치: `model.ts` `errorText` :377.
 
 ## 확인 필요
 
@@ -256,6 +257,7 @@ flowchart TD
 | 화면 | `…/commTeamStdMng/useTeamStd.ts` | 서버 호출, 저장 안 한 변경, 저장 창 상태 |
 | 화면 | `…/commTeamStdMng/model.ts` | 칩·필터·후보·저장 조건·오류 문구 |
 | 화면 | `…/commTeamStdMng/StdPanel.tsx` · `MemberTab.tsx` · `HrTab.tsx` · `SaveModal.tsx` · `cleanup.ts` | 팀 표준, 소속, 인사 내역, 저장 창, 겹침 정리 |
+| 공용 화면 | `src/frontend/m-mcm/page-components/_common/code-labels.ts` | 인사 발령 「종류」 이름(`HR_EVT_TP_LABEL`) |
 | 서비스 | `…/services/csa/commTeamStdMng/commTeamStdMng.bpmn` | action 분기 |
 | 서비스 | `…/csa/commTeamStdMng/service/CommTeamStdMngService.java` | 조회 집계, 저장 위임 |
 | 서비스 | `…/csa/commTeamStdMng/repository/CommTeamStdMngQueryRepository.java` | 소속·팀 표준·그룹·인사 SQL |

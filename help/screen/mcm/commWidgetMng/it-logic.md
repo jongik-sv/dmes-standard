@@ -24,7 +24,7 @@
 | 주 테이블 | `MCMAPUSER.TB_MCM_WIDGET_DEF` · `TB_MCM_WIDGET_DEFAULT_LAYOUT` · `TB_MCM_WIDGET_DEFAULT_TAB` · `TB_MCM_WIDGET_DEFAULT_TAB_ITEM`(저장) |
 | 함께 조회하는 테이블 | `TB_MCM_SEC_USER_WIDGET`(사용자 수) · `TB_MCM_SEC_USER_WIDGET_TAB`(탭 번호 채번) · MDM 마스터코드 `DEPT`(부서) |
 | 트랜잭션 | 서비스 빈 3개에는 `@Transactional` 이 없습니다. 정의 저장·삭제는 저장소를 한 번 호출합니다. 배치·탭 저장은 `WidgetLayoutWriter`·`WidgetDefaultTabWriter` 의 `@Transactional` 메서드가 한 트랜잭션으로 묶습니다 |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `d0f569e59`. 화면 `WidgetListTab.tsx` 줄 번호만 `f33407534` |
 
 - 경로 줄임: 서버 `…/widget/` = `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/widget/`. 화면 `…/commWidgetMng/` = `src/frontend/m-mcm/page-components/csa/commWidgetMng/`.
 
@@ -155,7 +155,7 @@ flowchart TD
 - **처리**: 모든 칸을 요청 값으로 바꿉니다. useYn 이 비어 있으면 Y 입니다. 코드 위젯은 TYPE_ID·DATA_SRC·CONFIG_JSON 이 NULL 입니다
 - **출력**: upsert 1행. 감사 칸(C_·U_·VER)은 `McmAuditEntity` 에서 채웁니다
 - **화면**: 성공하면 받은 ID 를 먼저 폼에 반영하고 다시 조회합니다. 다시 조회가 실패해도 [저장] 으로 행이 하나 더 생기지 않게 하기 위해서입니다
-- **소스**: :171-192 · 화면 `handleSave` `…/commWidgetMng/WidgetListTab.tsx:365`
+- **소스**: :171-192 · 화면 `handleSave` `…/commWidgetMng/WidgetListTab.tsx:431`
 </details>
 
 <details>
@@ -183,7 +183,7 @@ flowchart TD
 - **출력**: `deleted`(widgetId)
 - **화면**: [삭제] 는 정의 위젯이면 사용자 수가 0일 때, 코드 위젯이면 덮어쓴 행이 있을 때만 활성화됩니다
 - **예외**: `위젯 ID 가 없습니다.` · `위젯 정의를 찾을 수 없습니다` · `사용 중인 위젯은 지울 수 없습니다. 사용 중지하세요`
-- **소스**: `delete` :204 · `…/widget/admin/repository/WidgetUsageRepository.java:21` · 화면 `handleDelete` `WidgetListTab.tsx:391` · `deleteEnabled` :428
+- **소스**: `delete` :204 · `…/widget/admin/repository/WidgetUsageRepository.java:21` · 화면 `handleDelete` `WidgetListTab.tsx:457` · `deleteEnabled` :494
 </details>
 
 <details>
@@ -284,7 +284,7 @@ flowchart TD
 | `searchDepts` | `searchDepts` :168 | MDM `DEPT` | 마스터코드 지금 버전의 부서 중 코드·이름이 입력 글자로 시작하는 부서, 마스터코드 순서로 50건까지 |
 | `loadDefaultTabs` | `CommWidgetDefaultTabService.loadDefaultTabs` :49 | DEFAULT_TAB, DEFAULT_TAB_ITEM | 그 키의 기본 탭과 위젯. 상위 부서 대체는 하지 않습니다 |
 
-- 화면 목록은 코드 등록부(`WIDGET_REGISTRY`)와 DB 행을 합쳐 구성합니다(`buildAdminRows` `form-model.ts:56`). 정의 위젯은 행을 선택하면 `search`(widgetId)로 설정을 조회한 뒤에 폼을 엽니다(`openRowForm` `WidgetListTab.tsx:220`).
+- 화면 목록은 코드 등록부(`WIDGET_REGISTRY`)와 DB 행을 합쳐 구성합니다(`buildAdminRows` `form-model.ts:56`). 정의 위젯은 행을 선택하면 `search`(widgetId)로 설정을 조회한 뒤에 폼을 엽니다(`openRowForm` `WidgetListTab.tsx:286`).
 
 ## 데이터
 
@@ -299,10 +299,10 @@ flowchart TD
 | `DEF_W`·`DEF_H`·`MIN_W`·`MIN_H`·`MAX_W`·`MAX_H` | 크기 | number | 1 이상, 순서, 폭 24 |
 | `REFRESH_SEC` | 새로 고침(초) | number | 600-86400 |
 | `LINK_PAGE_ID` | 화면 열기 pageId | 200 | 200 |
-| `MULTIPLE_YN` · `PRIVATE_YN` · `USE_YN` | 여러 번 놓기 · 비공개 · 사용 | 1 | Y/N. USE_YN 이 비면 Y |
+| `MULTIPLE_YN` · `PRIVATE_YN` · `USE_YN` | 여러 번 놓기 · 비공개 · 사용 여부 | 1 | Y/N. USE_YN 이 비면 Y |
 | `CATEGORY_CD` | 분류(코드 그룹 WIDGET_CTG) | 20 | 길이만 |
 | `PLACE_TP` | 배치 | 1 | W·B·A·NULL |
-| `DATA_SRC` | 실행 모듈 | 20 | 쿼리 유형만 `mcm` |
+| `DATA_SRC` | 실행 모듈 | 20 | 쿼리 유형만 `mcm`(화면 이름 「공통」) |
 | `CONFIG_JSON` | 유형 설정 | clob | 200KB, 유형별 모양 |
 
 - 길이 근거: `V1__baseline.sql` :675(테이블 생성) · `…/widget/def/entity/WidgetDef.java`.
@@ -321,7 +321,7 @@ flowchart TD
 ## 런타임
 
 1. 화면이 `/api/mcm/oasis/commWidgetMng/{action}` 을 호출합니다. 메뉴 권한(버튼 허용 값)이 없으면 거절합니다.
-2. 화면 [저장]·[삭제] 는 `save`·`delete` 버튼 권한이 있을 때만 활성화됩니다(`WidgetListTab.tsx:148`).
+2. 화면 [저장]·[삭제] 는 `save`·`delete` 버튼 권한이 있을 때만 활성화됩니다(`canSave`·`canDelete` `WidgetListTab.tsx:207`).
 3. 사용자 홈은 `widgetDef/list` 로 정의와 전사 「홈」 배치를 조회합니다. 쿼리 `sql`, 챗봇 `systemPrompt`·`dataQueryDefIds` 는 제거한 뒤 응답합니다(`…/widget/def/service/WidgetDefMaps.java` :22-23).
 4. 쿼리 위젯 실행 결과 캐시는 30초입니다. 전체 1000개, 정의 하나당 50개까지입니다(`WidgetQueryExecutor.java` :94-98).
 5. 환율 허용 목록 캐시는 60초입니다(`ExchangeAllowList.java` :41).

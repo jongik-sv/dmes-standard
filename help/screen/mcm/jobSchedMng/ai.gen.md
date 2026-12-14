@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9f275f97f648e0565b1962dc1833fede089c7ba0a3d892f2e86763ef61edf642 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=07be314ce147673a611b7ec90400f729734002b0517b372767f9758a708ae419 -->
 # 예약 작업 관리 (mcm:csa/jobSchedMng)
 하는 일: 서버가 정해진 시각에 실행할 작업을 등록하고 결과를 확인합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
@@ -18,7 +18,7 @@
 - 쿼리 실행 작업 설정하기 → jobSchedMng#쿼리-실행-작업-설정하기
 - 수집 작업 설정하기 → jobSchedMng#수집-작업-설정하기
 - 수집 일시 오류 때 다시 시도하기 → jobSchedMng#수집-일시-오류-때-다시-시도하기
-- 사용·중지와 지금 실행 → jobSchedMng#사용중지와-지금-실행
+- 사용 여부와 지금 실행 → jobSchedMng#사용-여부와-지금-실행
 - 시간 초과와 재시도 → jobSchedMng#시간-초과와-재시도
 - 실행 이력 읽기 → jobSchedMng#실행-이력-읽기
 - 놓친 회차와 겹침 → jobSchedMng#놓친-회차와-겹침
