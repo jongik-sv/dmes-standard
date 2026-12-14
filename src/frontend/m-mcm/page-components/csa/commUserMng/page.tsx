@@ -52,7 +52,7 @@ import {
 } from "@dk-oasis/shared/layout";
 import { GridPanel, AgDataGrid, GridBadge, GridBadgeCell, GridBadgeGroup, type GridColumn } from "@dk-oasis/shared/grid";
 import { Modal } from "@dk-oasis/shared/modal";
-import { useMessage } from "@dk-oasis/shared/message-provider";
+import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored, useCarryState, useCurrentUserId } from "@dk-oasis/shared/portal-shell";
 import { Badge, Button, Checkbox, useBusy } from "@dk-oasis/shared/form";
 import type { LookupRow } from "@dk-oasis/shared/lookup";
@@ -318,6 +318,7 @@ function receiverName(r: LookupRow): string {
 
 export default function CommUserMngPage() {
   const { showMessage } = useMessage();
+  const confirm = useConfirm();
   const me = useCurrentUserId(); // c5 a — 본인 계정 잠금 막기
 
   // 상태 단추 권한 — PageLayout 상단 단추와 같은 판정(canDoButton, objId × action). 화면 루트 한 곳에서만 묻는다(R9).
@@ -732,7 +733,7 @@ export default function CommUserMngPage() {
       setError(invalid);
       return;
     }
-    if (typeof window !== "undefined" && !window.confirm("저장하시겠습니까?")) return;
+    if (!(await confirm("저장하시겠습니까?"))) return;
 
     await runBusy("save", async () => {
       setError(null);
@@ -747,7 +748,7 @@ export default function CommUserMngPage() {
         setError(bizErrorText(e, "저장 실패 하였습니다."));
       }
     });
-  }, [rows, me, filters, selected, loadList, showMessage, runBusy, flushPending, withPending, permChange]);
+  }, [rows, me, filters, selected, loadList, showMessage, runBusy, flushPending, withPending, permChange, confirm]);
 
   // 2026-06-04 — As-Is regCmUser / deleteCmUser 핸들러 제거.
   //   master grid 의 +(추가) 버튼이 row 의 nativeeditor_status 를 inserted 로 마킹 후
@@ -924,7 +925,7 @@ export default function CommUserMngPage() {
     const confirmMsg = sso
       ? "전체 사용자의 SSO 비밀번호를 초기화 하시겠습니까?"
       : "비밀번호를 초기화 하시겠습니까?";
-    if (typeof window !== "undefined" && !window.confirm(confirmMsg)) {
+    if (!(await confirm(confirmMsg))) {
       // 취소 시 Radio 도 N 으로 복귀 (As-Is xfdl:1390 / 1413)
       return true;
     }
@@ -963,7 +964,7 @@ export default function CommUserMngPage() {
     });
     // As-Is xfdl:1395 / 1418 — 처리 후 Radio 강제 N 복귀
     return true;
-  }, [selected, rows, showMessage, runBusy, flushPending, withPending]);
+  }, [selected, rows, showMessage, runBusy, flushPending, withPending, confirm]);
 
   // ── 초기 비밀번호 팝업 — 복사 (2026-09-28) ──
   const handleCopyInitPwd = useCallback(async () => {
@@ -998,8 +999,7 @@ export default function CommUserMngPage() {
       setError("복사 출처 USER_ID 를 입력하세요.");
       return;
     }
-    if (typeof window !== "undefined"
-        && !window.confirm(`${sourceUserId} 사용자의 역할그룹을 등록 하시겠습니까?`)) return;
+    if (!(await confirm(`${sourceUserId} 사용자의 역할그룹을 등록 하시겠습니까?`))) return;
 
     await runBusy("save", async () => {
       setError(null);
@@ -1016,7 +1016,7 @@ export default function CommUserMngPage() {
         setError(bizErrorText(e, "역할 복사 실패"));
       }
     });
-  }, [selected, loadRoleGrids, showMessage, runBusy, flushPending, withPending, permChange]);
+  }, [selected, loadRoleGrids, showMessage, runBusy, flushPending, withPending, permChange, confirm]);
 
   // ── B-011 역할추가 (셔틀 → ds_userRolegrp 추가, "inserted" 마킹) ──
   const handleRoleAdd = useCallback(() => {
@@ -1072,7 +1072,7 @@ export default function CommUserMngPage() {
       setError("변경된 역할이 없습니다.");
       return;
     }
-    if (typeof window !== "undefined" && !window.confirm("저장하시겠습니까?")) return;
+    if (!(await confirm("저장하시겠습니까?"))) return;
     const live = withPending(selected, flushPending());
 
     await runBusy("save", async () => {
@@ -1093,7 +1093,7 @@ export default function CommUserMngPage() {
         setError(bizErrorText(e, "저장 실패 하였습니다."));
       }
     });
-  }, [selected, userRoleGrpRows, loadRoleGrids, showMessage, runBusy, flushPending, withPending, permChange]);
+  }, [selected, userRoleGrpRows, loadRoleGrids, showMessage, runBusy, flushPending, withPending, permChange, confirm]);
 
   // ── B-012 역할조회 (선택 사용자의 추가 가능 역할 새로고침) ──
   const handleRoleSearch = useCallback(async () => {
@@ -1103,13 +1103,12 @@ export default function CommUserMngPage() {
     const pending = userRoleGrpRows.some((r) => r.nativeeditor_status);
     if (
       pending
-      && typeof window !== "undefined"
-      && !window.confirm("저장하지 않은 역할 변경이 있습니다. 버리고 다시 조회할까요?")
+      && !(await confirm("저장하지 않은 역할 변경이 있습니다. 버리고 다시 조회할까요?"))
     ) {
       return;
     }
     await loadRoleGrids(String(withPending(selected, flushPending()).USER_ID));
-  }, [selected, userRoleGrpRows, loadRoleGrids, flushPending, withPending]);
+  }, [selected, userRoleGrpRows, loadRoleGrids, flushPending, withPending, confirm]);
 
   // 보유 역할그룹 그리드 표시 행(삭제 표시 제외) — 매 렌더 새 배열이 되지 않게 메모한다(R7).
   const visibleUserRoleGrpRows = useMemo(

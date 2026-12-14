@@ -59,7 +59,7 @@ import {
 } from "@dk-oasis/shared/layout";
 import { GridPanel, AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input } from "@dk-oasis/shared/form";
-import { useMessage } from "@dk-oasis/shared/message-provider";
+import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { bizErrorText } from "@/lib/utils/biz-error";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import {
@@ -297,6 +297,7 @@ function emptyRow(): CommRoleGrpMngRow {
 
 export default function CommRoleGrpMngPage() {
   const { showMessage } = useMessage();
+  const confirm = useConfirm();
 
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·선택 키·필터는 가볍게, 조회 결과 행은 bulky.
   // 하위 그리드(역할 매핑·역할 목록)와 체크 선택은 선택 키가 바뀔 때 다시 조회하므로 이어받지 않는다(useState).
@@ -633,7 +634,7 @@ export default function CommRoleGrpMngPage() {
    *   대신 그룹을 끄거나 종료일을 오늘 이전으로 바꿔 받은 사람이 역할을 잃으면 저장 전에 묻는다. 삭제 막기는 그대로(행삭제·서버).
    * V-004 — gfn_cpRequired("ROLE_GROUP_ID") 필수.
    */
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (!hasAnyChanges) {
       setError("저장할 데이터가 없습니다.");
       return;
@@ -656,11 +657,11 @@ export default function CommRoleGrpMngPage() {
       });
       return;
     }
-    if (typeof window !== "undefined" && !window.confirm("저장하시겠습니까?")) {
+    if (!(await confirm("저장하시겠습니까?"))) {
       return;
     }
     void doSave();
-  }, [rows, hasAnyChanges, doSave, showMessage]);
+  }, [rows, hasAnyChanges, doSave, showMessage, confirm]);
 
   // ── shuttle (div_buttonGrp xfdl:116~123) ──
 

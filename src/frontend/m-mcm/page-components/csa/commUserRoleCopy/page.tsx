@@ -70,7 +70,7 @@ import {
 } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input } from "@dk-oasis/shared/form";
-import { useMessage } from "@dk-oasis/shared/message-provider";
+import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { searchUserList as apiSearchUserList, search as apiSearch, save as apiSave } from "./api";
 import { runEntrySearch } from "./entry";
@@ -132,6 +132,7 @@ const USER_FROM_COLUMNS: GridColumn[] = [
 
 export default function CommUserRoleCopyPage() {
   const { showMessage } = useMessage();
+  const confirm = useConfirm();
 
   // 조회조건
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·필터·선택 키는 가볍게, 조회 결과·셔틀 목록(4 dataset)은 bulky.
@@ -395,11 +396,11 @@ export default function CommUserRoleCopyPage() {
     }
     // 2026-06-04 사용자 명시 — V-003 infReqNoFlag confirm 분기 제거.
     //   정보처리의뢰서/처리사유 기능 자체 폐기 → 단일 confirm 만.
-    if (typeof window !== "undefined" && !window.confirm("권한을 복사 하시겠습니까?")) {
+    if (!(await confirm("권한을 복사 하시겠습니까?"))) {
       return;
     }
     await performSave();
-  }, [copyUser, userTo, performSave]);
+  }, [copyUser, userTo, performSave, confirm]);
 
   return (
     <PageLayout

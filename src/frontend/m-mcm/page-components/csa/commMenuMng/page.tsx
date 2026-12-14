@@ -52,7 +52,7 @@ import { Modal } from "@dk-oasis/shared/modal";
 import { SCREEN_TOOL_AREA } from "@dk-oasis/shared/screen-ops";
 import { Tree, treeNodeIdAt, type TreeNode } from "@dk-oasis/shared/tree";
 import "@dk-oasis/shared/tree.css";
-import { useMessage } from "@dk-oasis/shared/message-provider";
+import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import {
   searchCmMenu as apiSearchCmMenu,
@@ -381,6 +381,7 @@ const UNPLACED_COLUMNS: GridColumn[] = [
 
 export default function CommMenuMngPage() {
   const { showMessage } = useMessage();
+  const confirm = useConfirm();
 
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·선택 키는 가볍게, 조회 결과(메뉴 행·OBJECT 행)는 bulky.
   // 좌측 메뉴 트리(treeRows)·펼침 상태는 마운트 때 다시 받는 목록이라 이어받지 않는다(useState).
@@ -633,20 +634,20 @@ export default function CommMenuMngPage() {
   //   순서 번호(MENU_SEQ)는 화면이 10 간격으로 다시 매긴다. 저장 전까지는 되돌릴 수 있다(행취소·조회).
   // ────────────────────────────────────────────────────────────────
 
-  /** 저장하지 않은 변경이 있으면 버릴지 묻는다. 없으면 true. */
+  /** 저장하지 않은 변경이 있으면 버릴지 묻는다(확인 창). 없으면 바로 true. */
   const confirmDiscard = useCallback(
-    () =>
+    async () =>
       !rows.some((r) => r.nativeeditor_status) ||
-      (typeof window !== "undefined" && window.confirm("저장하지 않은 변경이 있습니다. 변경을 버리고 계속할까요?")),
-    [rows],
+      confirm("저장하지 않은 변경이 있습니다. 변경을 버리고 계속할까요?"),
+    [rows, confirm],
   );
 
   /** 메뉴 셋을 바꾸면 그 셋으로 바로 다시 조회한다(트리 선택은 지킨다). */
   const handleMenuSetChange = useCallback(
-    (v: string) => {
+    async (v: string) => {
       const set = v || DEFAULT_MENU_SET;
       if (set === menuSet) return;
-      if (!confirmDiscard()) return;
+      if (!(await confirmDiscard())) return;
       const next = { ...filters, cbo_MENU_TP: set };
       setFilters(next);
       void loadList(next, selectedTreeMenuId || undefined);
@@ -1049,7 +1050,7 @@ export default function CommMenuMngPage() {
       }
     }
 
-    if (typeof window !== "undefined" && !window.confirm("저장하시겠습니까?")) return;
+    if (!(await confirm("저장하시겠습니까?"))) return;
 
     setIsSaving(true);
     setError(null);
@@ -1075,7 +1076,7 @@ export default function CommMenuMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [rows, hasAnyChanges, showMessage, setSelectedKey, lastQuery, filters, menuSet, selectedTreeMenuId, loadList, permChange]);
+  }, [rows, hasAnyChanges, showMessage, setSelectedKey, lastQuery, filters, menuSet, selectedTreeMenuId, loadList, permChange, confirm]);
 
   /** Detail 필드 변경 — handleCellChange 위임. */
   const updateDetailField = (field: keyof CommMenuMngRow, value: string) => {
