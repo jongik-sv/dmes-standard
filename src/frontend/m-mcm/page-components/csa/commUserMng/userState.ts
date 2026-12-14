@@ -304,15 +304,8 @@ export function reasonOptions(options: readonly { value: string; label: string }
   return options.map((o) => (o.value === REASON_ETC ? { value: o.value, label: `${o.label}(직접 입력)` } : o));
 }
 
-/** ERP 인사 정보 구분 이름. */
-export const HR_EVT_TP_LABEL: Record<string, string> = {
-  HIRE: "입사",
-  LEAVE: "휴직",
-  RETURN: "복직",
-  RETIRE: "퇴직",
-  MOVE: "부서 이동",
-  INFO: "이름·연락처 변경",
-};
+/** ERP 인사 정보 구분 이름 — 공통관리 공통 상수 하나를 쓴다(팀 기본 권한과 같은 표). */
+export { HR_EVT_TP_LABEL } from "../../_common/code-labels";
 
 /** ERP 인사 정보 처리 상태 이름. */
 export const HR_PROC_ST_LABEL: Record<string, string> = {

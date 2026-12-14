@@ -10,6 +10,7 @@
  */
 
 import type { FormScreenField } from "@dk-oasis/shared/screen-ops";
+import { BODY_FORMAT_LABEL } from "../../_common/code-labels";
 
 /** 화면 ID — PageLayout screenId·objId, 요청 meta.menuId 공용. */
 export const SCREEN_ID = "noticeMgmt";
@@ -49,11 +50,8 @@ export type ContentFormat = "TEXT" | "MD" | "HTML";
 
 export const CONTENT_FORMATS: ContentFormat[] = ["TEXT", "MD", "HTML"];
 
-export const CONTENT_FORMAT_LABEL: Record<ContentFormat, string> = {
-  TEXT: "텍스트",
-  MD: "마크다운",
-  HTML: "HTML",
-};
+/** 본문 형식 이름 — 메모 위젯과 같은 공통 상수(_common/code-labels BODY_FORMAT_LABEL). */
+export const CONTENT_FORMAT_LABEL: Readonly<Record<ContentFormat, string>> = BODY_FORMAT_LABEL;
 
 /** 홈 공지 뷰어의 형식 표지와 같은 글자(m-mcm home NOTICE_FORMAT_LABEL). */
 export const CONTENT_FORMAT_SHORT: Record<ContentFormat, string> = {
