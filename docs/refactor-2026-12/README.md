@@ -26,10 +26,10 @@
 | ID | 항목 | 대상 | 작업량 | 위험 | 검증 | 상태 |
 |---|---|---|---|---|---|---|
 | R1 | 쓰지 않는 폴더·개발용 화면 보관: `page-components/access-management/`(가져다 쓰는 곳 없음), `app/oasis-test`(로그인 없이 열리는 옛 시험 화면, 기본값 admin/admin) | m-mcm | S | L | 확인 | 완료 |
-| R2 | 규칙 흐름 편집기 캔버스의 shared `react-flow` 사본 8개 정리 — 같은 것 2개는 바로 교체, 갈라진 6개는 차이를 shared 로 올리거나 화면 전용으로 남김 | m-mdm ruleSetEdit | M | M | 확인(사본), 미확인(차이 분류) | 대기(바로 교체분), 결정 필요(shared 변경분) |
-| R3 | 새 shared 부품: 아이콘 단추·링크 모양 단추(`IconButton`·`LinkButton` 가칭) — 원시 `<button>` 83곳의 주된 이유 | shared | M | L | 확인 | 대기 |
+| R2 | 규칙 흐름 편집기 캔버스의 shared `react-flow` 사본 8개 정리 — 같은 것 2개는 바로 교체, 갈라진 6개는 차이를 shared 로 올리거나 화면 전용으로 남김 | m-mdm ruleSetEdit | M | M | 확인 | 일부 완료 — `snap`·`viewport-guard` 바로 교체, `ToolButton`·`ViewportGuard` 는 shared 부품을 `rsf` 접두로 감쌈. 남은 4개(`ContextMenu`·`FindWidget`·`shortcuts`·`context-menu`)는 메뉴 자료 모양·testid 규칙이 달라 보류 |
+| R3 | 새 shared 부품: 아이콘 단추·링크 모양 단추(`IconButton`·`LinkButton` 가칭) — 원시 `<button>` 83곳의 주된 이유 | shared | M | L | 확인 | 완료(부품만 — 화면 교체는 R6·R7) |
 | R4 | 새 shared 훅: 기다릴 수 있는 확인 창(`await confirm(...)` 모양) — `window.confirm` 12곳 교체용 | shared | S | L | 확인 | 완료(`useConfirm`) |
-| R5 | 옛 관리 화면 5개 정리: `window.confirm` → 공통 확인 창, 손으로 그린 「상세 정보」 상자(색 값 직접) → `CardFrame`·`ContentPanel`, 2천 줄 파일 나누기 | m-mcm csa: commMenuMng·commRoleMng·commUserMng·commRoleGrpMng·commUserRoleCopy | L | M | 확인 | 대기(R4 뒤) |
+| R5 | 옛 관리 화면 5개 정리: `window.confirm` → 공통 확인 창, 손으로 그린 「상세 정보」 상자(색 값 직접) → `CardFrame`·`ContentPanel`, 2천 줄 파일 나누기 | m-mcm csa: commMenuMng·commRoleMng·commUserMng·commRoleGrpMng·commUserRoleCopy | L | M | 확인 | 일부 완료 — `window.confirm` 9곳 → `useConfirm`, 「메뉴 구조」·「상세 정보」 상자 3개 → 새 `PanelFrame`. 남음: 파일 나누기·T2. m-mdm 동기 확인 3곳은 시험 10개 파일이 `window.confirm` 을 흉내 내고 AI 는 기본 창 다리로 이미 답하므로 보류 |
 | R6 | 권한 작업대 원시 단추 20곳 → R3 부품 | m-mcm commPermBench | M | L | 확인 | 대기(R3 뒤) |
 | R7 | 로그 뷰어·DB 뷰어의 손으로 만든 탭·트리·`<select>`·칸 나누기·아이콘 단추 → `closable-tabs`·`tree`·`Select`·`ContentBody resizable`·R3 | m-analog | L | M | 확인(위치), 미확인(대체 가능성) | 대기 |
 | R8 | m-mcm `app/page-layout.css`(973줄)가 shared `page-layout.css` 사본이다. 차이 303줄이 화면 전체에 덧씌워진다. 진짜 차이만 남기고 사본을 없앤다 | m-mcm, shared | M | H | 확인 | 결정 필요(모습이 바뀔 수 있음) |
@@ -74,3 +74,6 @@
 |---|---|
 | 2026-12-14 | 점검(읽기 전용) 끝, 이 문서·findings.md 작성 |
 | 2026-12-14 | 기준 태그 `refactor-2026-12-base`(=33cbef6bc, 위젯 AI 수정 로컬 dev 머지 뒤). R1 보관, R4 `useConfirm`, T0 기준 수치 |
+| 2026-12-14 | R3 `IconButton`·`LinkButton`(580250f8d), R2 일부(c65ba00da), R5 확인 창(3554265c5)·`PanelFrame`(27f17e66a·b73f2b7d4). 5190 운영 빌드로 메뉴·역할그룹 관리 화면과 확인 창 확인. 룰 세트 편집기는 MDM 백엔드가 꺼져 있어 화면 확인 못 함(시험 1,939건 통과) |
+| 2026-12-14 | 변경 뒤 수치(after-R5): 6화면 모두 JS 양·호출 수·그린 부품 수가 기준과 같은 범위. 첫 API 끝 시간은 바꾸지 않은 화면도 50~80ms 늘어 백엔드 상태 차이로 봄 |
+| 2026-12-14 | 원래 있던 실패: m-mdm `tests/ui-meta-lock.test.ts` 가 m-mcm `commObjMng`·`commPermBench` 기록 갱신을 요구한다(dev 그대로에서도 실패). shared `ui_docs coverage` 의 `placeRows` 미등재 1건도 dev 그대로 |
