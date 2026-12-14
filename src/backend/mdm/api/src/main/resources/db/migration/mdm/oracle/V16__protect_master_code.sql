@@ -128,7 +128,18 @@ FROM   (SELECT 'WIDGET_CTG' AS MARU_CODE_ID, 'COMMON' AS CODE, '화면 코드 �
         UNION ALL SELECT 'WIDGET_CTG', 'QUAL', '화면 코드 위젯 메타가 쓴다'   FROM DUAL
         UNION ALL SELECT 'WIDGET_CTG', 'LOGI', '화면 코드 위젯 메타가 쓴다'   FROM DUAL
         UNION ALL SELECT 'USRQ_CTG',   'SAMPLE', 'MCM 견본 쿼리 시드가 쓴다' FROM DUAL) S
-WHERE  EXISTS (SELECT 1 FROM TB_MDM_CODE_ITEM B WHERE B.MARU_CODE_ID = S.MARU_CODE_ID AND B.CODE = S.CODE)
+-- 지금 확정(RELEASED) 버전에 살아 있는 값만 고정한다. 이미 빠진 값을 고정하면 확정 검사 9 가 그 코드의 다음 확정을 모두 막는다
+WHERE  EXISTS (SELECT 1
+               FROM   TB_MDM_CODE_ITEM B
+                    , (SELECT V.MARU_CODE_ID, MAX(V.VER) AS VER
+                       FROM   TB_MDM_CODE_VER V
+                       WHERE  V.STATUS = 'RELEASED'
+                       GROUP  BY V.MARU_CODE_ID) R
+               WHERE  B.MARU_CODE_ID = S.MARU_CODE_ID
+               AND    B.CODE         = S.CODE
+               AND    R.MARU_CODE_ID = B.MARU_CODE_ID
+               AND    B.FROM_VER    <= R.VER
+               AND    B.TO_VER       > R.VER)
 AND    NOT EXISTS (SELECT 1 FROM TB_MDM_CODE_FIXED C WHERE C.MARU_CODE_ID = S.MARU_CODE_ID AND C.CODE = S.CODE);
 
 -- ── 5. 캐시 무효화 기록 ─────────────────────────────────────────
