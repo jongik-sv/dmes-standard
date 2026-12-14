@@ -183,7 +183,7 @@ describe("SearchArea 등록", () => {
       return createElement(
         SearchArea,
         { onSearch: () => {}, defaults: false } as never,
-        createElement(SearchField, { label: "마루 코드", defaultKey: "maruCodeId", value: code, onChange: setCode }, createElement(Input, { value: code, onChange: setCode, placeholder: "코드 ID·코드명" })),
+        createElement(SearchField, { label: "마스터 코드", defaultKey: "maruCodeId", value: code, onChange: setCode }, createElement(Input, { value: code, onChange: setCode, placeholder: "코드 ID·코드명" })),
       );
     }
     await render(createElement(Handed));

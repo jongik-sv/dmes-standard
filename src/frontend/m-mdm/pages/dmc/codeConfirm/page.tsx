@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * codeConfirm — 마루 코드 버전 확정(검사 8항·적용시점·diff)(TSK-06-05).
+ * codeConfirm — 마스터 코드 버전 확정(검사 8항·적용시점·diff)(TSK-06-05).
  *
  * 정본: docs/mdm/screens/codeConfirm/codeConfirm_기능설계서.md, TSK-06-05 design.md §6.7.
  * 왼쪽은 확정 대기 DRAFT 목록, 오른쪽은 확정 폼·검사 결과 표·diff·바뀐 카테고리 요약이다. 진입 코드·버전은
@@ -291,7 +291,7 @@ export default function CodeConfirmPage({ tabId }: CodeConfirmPageProps) {
     >
       <SearchArea onSearch={() => void refreshList(keyword)} autoSearch>
         <SearchField label="검색어" defaultKey="keyword" value={keyword} onChange={setKeyword}>
-          <Input data-testid="cf-keyword" value={keyword} placeholder="마루 코드 ID·이름" onChange={setKeyword} />
+          <Input data-testid="cf-keyword" value={keyword} placeholder="마스터 코드 ID·이름" onChange={setKeyword} />
         </SearchField>
       </SearchArea>
       <ContentBody root resizable storageKey="mdm.dmc.codeConfirm">

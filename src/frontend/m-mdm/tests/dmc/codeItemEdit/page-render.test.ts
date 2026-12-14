@@ -333,11 +333,11 @@ describe("codeItemEdit page", () => {
     expect(cursorRow()).toBe("KS-9");
   });
 
-  it("⑧ 마루 코드를 고르기 전 카테고리 탭은 빈 상태 문구", async () => {
+  it("⑧ 마스터 코드를 고르기 전 카테고리 탭은 빈 상태 문구", async () => {
     stubFetch(viewOf("DRAFT", { editable: true, patchable: false }, []));
     await render(createElement(CodeItemEditPage));
     await openCateTab();
-    expect(testId("cate-empty")?.textContent).toBe("마루 코드를 고르세요");
+    expect(testId("cate-empty")?.textContent).toBe("마스터 코드를 고르세요");
   });
 
   it("⑨ 카테고리 탭 — DRAFT 는 추가 폼이 있고 BASE 행에는 닫기 버튼이 없다, 카테고리 조회는 codeCateEdit 서비스", async () => {
