@@ -197,16 +197,31 @@ describe("메뉴 그리기 — 색상 격자", () => {
     }
   });
 
-  it("CSS — 견본은 노드 색 토큰으로 칠하고(기본은 --color-bg·--color-border-strong) 16진수·rgb() 가 없다", () => {
-    const css = MENU_CSS.replace(/\s+/g, " ");
+  it("견본 칠 — 노드 색 토큰으로 칠하고(기본은 --color-bg, 테두리는 shared 기본 규칙) 16진수·rgb() 가 없다", async () => {
+    // 칸 모양·고른 칸 규칙은 shared menuCss("rsf") 가 넣는다(화면 리팩토링 2026-12 R2). 색 칸은 칠한 색 토큰을 인라인으로 받는다.
+    const m = await mount([{ id: "color", label: "색상", icon: "brush", swatches: SWATCHES(vi.fn()) }]);
+    await act(async () => el(m.host, "flow-menu-item-color")!.click());
     for (const c of ["blue", "orange", "green", "red", "purple"]) {
-      expect(css).toMatch(new RegExp(`\\.rsf-menu-swatch\\[data-color="${c}"\\] \\{[^}]*background: var\\(--rsf-c-${c}-bg\\)[^}]*border-color: var\\(--rsf-c-${c}-border\\)`));
+      const sw = el(m.host, `flow-menu-swatch-${c}`)!;
+      expect(sw.className).toBe("rsf-menu-swatch");
+      expect(sw.style.backgroundColor).toBe(`var(--rsf-c-${c}-bg)`);
+      expect(sw.style.borderColor).toBe(`var(--rsf-c-${c}-border)`);
     }
-    expect(css).toMatch(/\.rsf-menu-swatch \{[^}]*background: var\(--color-bg\)[^}]*border: 2px solid var\(--color-border-strong\)/); // 기본 견본
-    expect(css).not.toContain('.rsf-menu-swatch[data-color="default"]');
-    expect(css).toMatch(/\.rsf-menu-swatch\[aria-pressed="true"\] \{[^}]*var\(--color-border-light\)[^}]*var\(--color-border-strong\)/); // 고른 칸
-    expect(css).toMatch(/\.rsf-menu-swatches \{[^}]*grid-template-columns: repeat\(3,/);
-    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    const def = el(m.host, "flow-menu-swatch-default")!;
+    expect(def.style.backgroundColor).toBe("var(--color-bg)");
+    expect(def.style.borderColor).toBe("");
+    const styles = [...m.host.querySelectorAll('[role="group"] button')].map((b) => b.getAttribute("style") ?? "").join(" ");
+    expect(styles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expect(MENU_CSS).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    m.done();
+  });
+
+  it("붓 아이콘은 아이콘 요소로 그린다 — 아이콘 키 글자(brush)가 보이지 않는다", async () => {
+    const m = await mount([{ id: "color", label: "색상", icon: "brush", swatches: SWATCHES(vi.fn()) }]);
+    const head = el(m.host, "flow-menu-item-color")!;
+    expect(head.textContent).toBe("색상");
+    expect(head.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    m.done();
   });
 });
 

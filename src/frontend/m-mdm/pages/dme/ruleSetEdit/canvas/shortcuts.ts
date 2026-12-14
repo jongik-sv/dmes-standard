@@ -2,83 +2,63 @@
  * 캔버스 단축키 디스패처(3단계 계획 P3) — 캔버스에 초점이 있을 때 page 가 onKeyDown 에서 한 번 부른다. 입력 칸이면 무시하고,
  * 그 모드에 손잡이가 있는 키만 preventDefault·stopPropagation 한다(나머지는 브라우저·포털 동작 그대로, 스펙 §2).
  * Ctrl/Cmd+F(`find`)는 찾기 위젯을 연다. 위젯 안의 Enter·Shift+Enter·Esc·Ctrl/Cmd+F 는 위젯(`FindWidget`)이 받고 여기로 오지 않는다(도움말 표에만 있다).
+ * 판정은 shared `react-flow` 의 표 방식 `shortcutOf`·`dispatchShortcut` 이 한다(화면 리팩토링 2026-12 R2 — 예전 사본을 걷어 냄).
+ * 이 파일은 키 표(공통 `CANVAS_SHORTCUTS` + 디버그·정렬·이동 키)와 도움말 표만 둔다. 키 동작은 예전과 같다.
  */
+import {
+  CANVAS_SHORTCUTS,
+  dispatchShortcut as sharedDispatch,
+  shortcutOf as sharedShortcutOf,
+  type CanvasShortcutId,
+  type KeyLike,
+  type ShortcutBinding,
+  type ShortcutHandlers as SharedShortcutHandlers,
+} from "@dk-oasis/shared/react-flow";
+
 import type { FlowMode } from "../state/useRuleSetEdit";
 
+// UNHANDLED 는 shared 디스패처가 같은 Symbol 로 비교하므로 반드시 shared 것을 다시 내보낸다.
+export { UNHANDLED, isMacPlatform, isShown, isTypingTarget } from "@dk-oasis/shared/react-flow";
+export type { KeyLike } from "@dk-oasis/shared/react-flow";
+
 export type ShortcutId =
-  | "undo" | "redo" | "delete" | "escape" | "copy" | "paste" | "duplicate" | "find" | "fitView" | "fitSelection"
+  | CanvasShortcutId
   | "continue" | "stop" | "step" | "stepBack" | "breakpoint"
   | "alignLeft" | "alignHCenter" | "alignRight" | "alignTop" | "alignVCenter" | "alignBottom" | "distributeH" | "distributeV"
   | "nudgeLeft" | "nudgeRight" | "nudgeUp" | "nudgeDown" | "nudgeLeftBig" | "nudgeRightBig" | "nudgeUpBig" | "nudgeDownBig";
-/** `code` 는 물리 키(Mac Option+글자는 e.key 가 'å' 처럼 바뀌므로 Alt 조합은 code 로 판정한다). */
-export interface KeyLike { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; target: EventTarget | null }
-/** 핸들러가 할 일이 없어 키를 쓰지 않았다는 표시 — 디스패처가 preventDefault·stopPropagation 을 하지 않고 브라우저 기본 동작에 맡긴다. */
-export const UNHANDLED = Symbol("shortcut-unhandled");
-export type ShortcutHandlers = Partial<Record<ShortcutId, () => unknown>>;
-
-/** Alt(⌥)+물리 키 → 정렬·간격 단축키(Figma 와 같다). */
-const ALT_CODES: Readonly<Record<string, ShortcutId>> = {
-  KeyA: "alignLeft", KeyD: "alignRight", KeyW: "alignTop", KeyS: "alignBottom", KeyH: "alignHCenter", KeyV: "alignVCenter",
-};
-const NUDGE_KEYS: Readonly<Record<string, readonly [ShortcutId, ShortcutId]>> = {
-  ArrowLeft: ["nudgeLeft", "nudgeLeftBig"], ArrowRight: ["nudgeRight", "nudgeRightBig"],
-  ArrowUp: ["nudgeUp", "nudgeUpBig"], ArrowDown: ["nudgeDown", "nudgeDownBig"],
-};
-
-export function isMacPlatform(nav: { platform?: string; userAgent?: string } | undefined = typeof navigator === "undefined" ? undefined : navigator): boolean {
-  if (!nav) return false;
-  return /Mac|iPhone|iPad/i.test(nav.platform ?? "") || /Macintosh|Mac OS X/i.test(nav.userAgent ?? "");
-}
-
-export function isTypingTarget(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null;
-  if (!el || typeof el.tagName !== "string") return false;
-  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || el.getAttribute?.("contenteditable") === "true";
-}
+export type ShortcutHandlers = SharedShortcutHandlers<ShortcutId>;
 
 /**
- * 요소가 화면에 보이는지 — 조상 중 display:none 이 있으면(포털이 고르지 않은 탭을 숨긴 경우) 보이지 않는다.
- * `checkVisibility` 가 있으면 그것(조상의 계산된 display 를 본다), 없는 옛 브라우저는 `offsetParent` 로 본다(셸 F8 처리와 같은 판정).
+ * 룰 세트 편집기 키 표 — 공통 키(되돌리기·복사·찾기·화면 맞춤·삭제·Esc …) 뒤에 디버그·정렬·이동 키를 잇는다.
+ * Alt(⌥)+물리 키 → 정렬·간격(Figma 와 같다, Mac Option+글자는 e.key 가 바뀌므로 code 로 본다). 화살표 → 1px, Shift+화살표 → 10px.
  */
-export function isShown(el: HTMLElement | null | undefined): boolean {
-  if (!el || !el.isConnected) return false;
-  if (typeof el.checkVisibility === "function") return el.checkVisibility();
-  return el.offsetParent !== null;
-}
+export const RULE_SET_SHORTCUTS: readonly ShortcutBinding<ShortcutId>[] = [
+  ...CANVAS_SHORTCUTS,
+  { id: "alignLeft", code: "KeyA", alt: true },
+  { id: "alignRight", code: "KeyD", alt: true },
+  { id: "alignTop", code: "KeyW", alt: true },
+  { id: "alignBottom", code: "KeyS", alt: true },
+  { id: "alignHCenter", code: "KeyH", alt: true },
+  { id: "alignVCenter", code: "KeyV", alt: true },
+  { id: "distributeH", code: "KeyH", alt: true, shift: true },
+  { id: "distributeV", code: "KeyV", alt: true, shift: true },
+  { id: "nudgeLeft", key: "ArrowLeft" },
+  { id: "nudgeLeftBig", key: "ArrowLeft", shift: true },
+  { id: "nudgeRight", key: "ArrowRight" },
+  { id: "nudgeRightBig", key: "ArrowRight", shift: true },
+  { id: "nudgeUp", key: "ArrowUp" },
+  { id: "nudgeUpBig", key: "ArrowUp", shift: true },
+  { id: "nudgeDown", key: "ArrowDown" },
+  { id: "nudgeDownBig", key: "ArrowDown", shift: true },
+  { id: "continue", key: "F5" },
+  { id: "stop", key: "F5", shift: true },
+  { id: "step", key: "F10" },
+  { id: "stepBack", key: "F10", shift: true },
+  { id: "breakpoint", key: "F9" },
+];
 
 export function shortcutOf(e: KeyLike, mac: boolean): ShortcutId | null {
-  if (isTypingTarget(e.target)) return null;
-  if (e.altKey) {
-    if (e.ctrlKey || e.metaKey || !e.code) return null; // Alt 는 Ctrl·Meta 없이 정렬 글쇠에만 쓴다(Windows 의 AltGr 은 Ctrl+Alt)
-    if (e.code === "KeyH" && e.shiftKey) return "distributeH";
-    if (e.code === "KeyV" && e.shiftKey) return "distributeV";
-    return e.shiftKey ? null : (ALT_CODES[e.code] ?? null);
-  }
-  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  const anyMod = e.ctrlKey || e.metaKey;
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (mod) {
-    if (key === "z") return e.shiftKey ? "redo" : "undo";
-    if (e.shiftKey) return null;
-    if (key === "y") return "redo";
-    if (key === "c") return "copy";
-    if (key === "v") return "paste";
-    if (key === "d") return "duplicate";
-    if (key === "f") return "find";
-    return null;
-  }
-  if (anyMod) return null;
-  // 화면 맞춤·고른 것으로 이동(Figma 와 같다) — Shift+숫자는 e.key 가 자판마다 다르므로('!'·'@') 물리 키로 본다.
-  if (e.shiftKey && e.code === "Digit1") return "fitView";
-  if (e.shiftKey && e.code === "Digit2") return "fitSelection";
-  const nudge = NUDGE_KEYS[key];
-  if (nudge) return e.shiftKey ? nudge[1] : nudge[0];
-  if (key === "Delete" || key === "Backspace") return e.shiftKey ? null : "delete";
-  if (key === "Escape") return "escape";
-  if (key === "F5") return e.shiftKey ? "stop" : "continue";
-  if (key === "F10") return e.shiftKey ? "stepBack" : "step";
-  if (key === "F9") return e.shiftKey ? null : "breakpoint";
-  return null;
+  return sharedShortcutOf(e, mac, RULE_SET_SHORTCUTS);
 }
 
 export function dispatchShortcut(
@@ -86,14 +66,7 @@ export function dispatchShortcut(
   handlers: ShortcutHandlers,
   mac: boolean,
 ): boolean {
-  const id = shortcutOf(e, mac);
-  const run = id ? handlers[id] : undefined;
-  if (!run) return false;
-  const result = run();
-  if (result === UNHANDLED) return false;
-  e.preventDefault();
-  e.stopPropagation();
-  return true;
+  return sharedDispatch(e, handlers, mac, RULE_SET_SHORTCUTS);
 }
 
 /**
