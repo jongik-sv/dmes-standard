@@ -12,7 +12,8 @@ import { CronInput, formatWithDow, validateCron, type CronPreview } from "@dk-oa
 import { Badge, Button, Checkbox, Input, Radio, Select, Textarea } from "@dk-oasis/shared/form";
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { VariableTable, type JobVarRow } from "@dk-oasis/shared/variable-table";
-import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { USE_YN_HEADER, moduleOptions } from "@/page-components/_common/code-labels";
+import { useModuleNames } from "@/page-components/_common/use-module-names";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 import { jobSchedApi } from "./api";
@@ -66,7 +67,6 @@ export interface JobDetailFormProps {
 
 const REQUIRED_MARK = <span style={{ color: "var(--color-danger)" }}> *</span>;
 
-const MODULE_OPTIONS = JOB_MODULES.map((m) => ({ value: m, label: m }));
 const KIND_OPTIONS = NEW_JOB_KINDS.map((k) => ({ value: k, label: JOB_KIND_INFO[k].label }));
 
 const STACK: CSSProperties = { display: "flex", flexDirection: "column", gap: "var(--spacing-sm)", padding: "var(--spacing-sm)" };
@@ -192,6 +192,9 @@ function JobDetailFormImpl({ ref, handlers, busy, permissions, lastFailure, onAc
   const [openSeq, setOpenSeq] = useState(0);
   // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용, 옛 사용 · 중지).
   const { options: useYnOptions } = useUseYnOptions();
+  // 모듈 이름 = 마스터 코드 MODULE(값은 JOB_MODULES 그대로).
+  const { nameOf: moduleNameOf } = useModuleNames();
+  const moduleSelectOptions = useMemo(() => moduleOptions(JOB_MODULES, moduleNameOf), [moduleNameOf]);
 
   const formRef = useRef<JobForm | null>(null);
   formRef.current = form;
@@ -296,7 +299,7 @@ function JobDetailFormImpl({ ref, handlers, busy, permissions, lastFailure, onAc
                 <Row label="실행 모듈" required>
                   <Select
                     value={form.moduleCd}
-                    options={MODULE_OPTIONS}
+                    options={moduleSelectOptions}
                     disabled={disabled || saved}
                     aria-label="실행 모듈"
                     data-testid="job-module"

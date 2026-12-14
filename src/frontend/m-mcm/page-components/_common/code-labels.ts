@@ -13,3 +13,32 @@ export const USE_YN_HEADER = "사용 여부";
 
 /** 마스터 코드 USE_YN 조회 실패 때 쓸 이름. 모듈 상수로 둔다(useMasterCode fallback 규칙). */
 export const USE_YN_FALLBACK: Readonly<Record<string, string>> = { Y: "사용", N: "미사용" };
+
+// ── 모듈(MODULE) ──────────────────────────────────────────────────
+
+/**
+ * 마스터 코드 MODULE 조회 실패 때 쓸 이름 — 값은 대문자 모듈 코드.
+ * 화면마다 MCM · MCM 공통 · 공통 · mcm (공통관리)로 달랐던 표시를 이 이름 하나로 맞춘다.
+ */
+export const MODULE_NAME_FALLBACK: Readonly<Record<string, string>> = {
+  MCM: "공통",
+  MDM: "기준정보",
+  MPP: "생산",
+  MLS: "물류",
+  MQC: "품질",
+  MPN: "APS",
+};
+
+/** 모듈 코드 → 이름. 대소문자를 맞춰 찾고(위젯·MDM 캐시는 소문자 값), 모르는 코드는 그대로, 빈 값은 빈 문자열. */
+export function moduleNameOf(labels: Readonly<Record<string, string>>, code: string | null | undefined): string {
+  if (!code) return "";
+  return labels[code.toUpperCase()] ?? code;
+}
+
+/**
+ * 모듈 값 목록 → 선택지. 값은 화면 상수 그대로(작업 경로·URL 이 값을 쓴다 — 소문자 값도 그대로), 이름만 `nameOf` 로 고른다.
+ * `nameOf` 는 useModuleNames 가 준다.
+ */
+export function moduleOptions(codes: readonly string[], nameOf: (code: string) => string): { value: string; label: string }[] {
+  return codes.map((value) => ({ value, label: nameOf(value) }));
+}

@@ -5,7 +5,8 @@
 import type { TransferListItem } from "@dk-oasis/shared/transfer-list";
 
 import { validateColumns, validateParams } from "../../../widget-types/_query/format";
-import { DEFAULT_MODULE, USRQ_MODULES, USRQ_MODULE_LABELS } from "../../_userq/types";
+import { DEFAULT_MODULE, USRQ_MODULES } from "../../_userq/types";
+import { MODULE_NAME_FALLBACK, moduleNameOf } from "../../_common/code-labels";
 import type {
   UserQueryAssignRow,
   UserQueryCandidate,
@@ -61,12 +62,17 @@ export interface QueryGridRow extends Record<string, unknown> {
   uAt: string;
 }
 
-export function toGridRows(rows: readonly UserQueryListRow[], categoryTitles: Readonly<Record<string, string>>): QueryGridRow[] {
+/** 목록 행 → 그리드 행. 모듈 이름은 마스터 코드 MODULE 이름표(useModuleNames().labels), 없으면 기본 이름. */
+export function toGridRows(
+  rows: readonly UserQueryListRow[],
+  categoryTitles: Readonly<Record<string, string>>,
+  moduleNames: Readonly<Record<string, string>> = MODULE_NAME_FALLBACK
+): QueryGridRow[] {
   return rows.map((r) => ({
     queryId: r.queryId,
     queryNm: r.queryNm,
     categoryNm: r.categoryCd ? (categoryTitles[r.categoryCd] ?? r.categoryCd) : "",
-    moduleNm: r.moduleCd ? `${r.moduleCd} ${USRQ_MODULE_LABELS[r.moduleCd]}` : "",
+    moduleNm: moduleNameOf(moduleNames, r.moduleCd),
     ownerDeptNm: r.ownerDeptNm ?? r.ownerDeptCd ?? "",
     useYn: r.useYn,
     maxRowCnt: r.maxRowCnt,

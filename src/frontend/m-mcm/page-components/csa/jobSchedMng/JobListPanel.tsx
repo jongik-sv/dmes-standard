@@ -10,14 +10,18 @@ import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { MaxHandle } from "@dk-oasis/shared/layout";
 
 import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useModuleNames } from "@/page-components/_common/use-module-names";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 import { KindBadges, RunStatusBadge, UseBadge } from "./JobBadges";
 import type { JobGridRow } from "./types";
 
-/** 열 정의 — 사용 여부 이름(마스터 코드 USE_YN)이 바뀔 때만 다시 만든다. 이름은 패널이 한 번 불러 넘긴다(칸마다 부르지 않는다). */
-const jobColumns = (ynLabelOf: (v: string) => string): GridColumn[] => [
-  { key: "moduleCd", header: "모듈", width: 1, minWidth: 64, align: "center", meta: false },
+/**
+ * 열 정의 — 사용 여부(마스터 코드 USE_YN)·모듈(MODULE) 이름이 바뀔 때만 다시 만든다. 이름은 패널이 한 번 불러 넘긴다(칸마다 부르지 않는다).
+ * 모듈 칸 값은 코드 그대로(정렬·빠른 찾기), 보이는 글은 이름.
+ */
+const jobColumns = (ynLabelOf: (v: string) => string, moduleNameOf: (v: string) => string): GridColumn[] => [
+  { key: "moduleCd", header: "모듈", width: 1, minWidth: 72, align: "center", meta: false, render: (v) => moduleNameOf(String(v ?? "")) },
   { key: "jobId", header: "작업 ID", width: 3, minWidth: 150, align: "left", meta: false },
   { key: "jobNm", header: "작업명", width: 100, minWidth: 150, align: "left", meta: false },
   {
@@ -60,7 +64,8 @@ export interface JobListPanelProps {
 
 function JobListPanelImpl({ jobs, selectedId, loading, buttons, onRowClick, onHelp }: JobListPanelProps) {
   const { labelOf: ynLabelOf } = useUseYnOptions();
-  const columns = useMemo(() => jobColumns(ynLabelOf), [ynLabelOf]);
+  const { nameOf: moduleNameOf } = useModuleNames();
+  const columns = useMemo(() => jobColumns(ynLabelOf, moduleNameOf), [ynLabelOf, moduleNameOf]);
   const headerExtra = useMemo(
     () => (
       <>

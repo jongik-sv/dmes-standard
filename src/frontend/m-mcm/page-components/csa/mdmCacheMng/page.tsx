@@ -30,6 +30,7 @@ import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { describeForceFailure, fetchAllStatus, fetchAppliedSeq, fetchEntries, fetchEntry, forceByType, groupByType } from "./api";
 import { runForceWait } from "./forceWait";
 import { RegisterModal } from "./RegisterModal";
+import { useModuleNames } from "@/page-components/_common/use-module-names";
 import {
   ESTIMATED_SIZE_HELP,
   FORCE_WAIT_KEYS_NOTICE,
@@ -70,8 +71,9 @@ const STATE_BADGE: Record<ModuleState, { bg?: string; color?: string; muted?: bo
   DOWN: { muted: true },
 };
 
-const MODULE_COLUMNS: GridColumn[] = uiCols([
-  { key: "module", header: "모듈", width: 80, align: "left" },
+/** 모듈 상태 열 — 모듈 칸 값은 소문자 코드 그대로(행 키·URL), 보이는 글은 마스터 코드 MODULE 이름. 이름이 바뀔 때만 다시 만든다. */
+const moduleColumns = (moduleNameOf: (code: string) => string): GridColumn[] => uiCols([
+  { key: "module", header: "모듈", width: 80, align: "left", render: (v) => moduleNameOf(String(v ?? "")) },
   {
     key: "state",
     header: "상태",
@@ -171,6 +173,9 @@ function DetailStateBadge({ busy, error, lookup }: { busy: boolean; error: strin
 
 export default function MdmCacheMngPage() {
   const { showMessage } = useMessage();
+  // 모듈 이름(마스터 코드 MODULE). 값(MDM_CACHE_MODULES 소문자)은 그대로 — 값이 /api/{module} 경로를 정한다.
+  const { nameOf: moduleNameOf } = useModuleNames();
+  const moduleCols = useMemo(() => moduleColumns(moduleNameOf), [moduleNameOf]);
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·선택 키·순번은 가볍게, 조회 결과(모듈 상태·항목 행)는 bulky.
   // 상세 패널(detailTarget·detailLookup)·진행 중 표시는 이어받지 않는다(useState) — 새 창에서 항목을 다시 누르면 상세를 받는다.
   const [filters, setFilters] = useCarryState<EntryFilters>("filters", emptyFilters);
@@ -466,7 +471,7 @@ export default function MdmCacheMngPage() {
             <AgDataGrid
               gridId="moduleStatus"
               rowKey="module"
-              columns={MODULE_COLUMNS}
+              columns={moduleCols}
               data={modules}
               columnSizing="fit"
               highlightedRowKey={selectedModule}
@@ -478,7 +483,7 @@ export default function MdmCacheMngPage() {
         <ContentBody height="40%" resizable storageKey="mcm.csa.mdmCacheMng.entries">
           <ContentPanel>
             <GridPanel
-              title={selectedModule ? `캐시 항목 — ${selectedModule}${waitingModule === selectedModule ? " (반영 기다리는 중)" : ""}` : "캐시 항목"}
+              title={selectedModule ? `캐시 항목 — ${moduleNameOf(selectedModule)}${waitingModule === selectedModule ? " (반영 기다리는 중)" : ""}` : "캐시 항목"}
               count={entries.length}
               buttons={[{ id: "btn_grid_detail_close", label: "상세 닫기", onClick: closeDetail, disabled: !detailTarget }]}
             >
@@ -554,6 +559,7 @@ export default function MdmCacheMngPage() {
       <RegisterModal
         open={registerOpen}
         module={selectedModule}
+        moduleNm={moduleNameOf(selectedModule)}
         onClose={() => setRegisterOpen(false)}
         onRegistered={() => {
           void loadEntries(selectedModule, filters);

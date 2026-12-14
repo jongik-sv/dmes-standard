@@ -20,7 +20,8 @@ import {
   type PageButton,
 } from "@dk-oasis/shared/layout";
 import { useMessage } from "@dk-oasis/shared/message-provider";
-import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { USE_YN_HEADER, moduleOptions } from "@/page-components/_common/code-labels";
+import { useModuleNames } from "@/page-components/_common/use-module-names";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 import { jobSchedApi } from "./api";
@@ -51,7 +52,6 @@ import {
 const JobSchedHelpModal = dynamic(() => import("./help/JobSchedHelpModal").then((m) => m.JobSchedHelpModal), { ssr: false });
 
 const ALL = { value: "", label: "전체" };
-const MODULE_FILTER_OPTIONS = [ALL, ...JOB_MODULES.map((m) => ({ value: m, label: m }))];
 const KIND_FILTER_OPTIONS = [ALL, ...JOB_KINDS.map((k) => ({ value: k, label: kindLabel(k) }))];
 const STATUS_FILTER_OPTIONS = [
   ALL,
@@ -64,6 +64,9 @@ export default function JobSchedMngPage() {
   const { showMessage } = useMessage();
   // 사용 여부 이름(마스터 코드 USE_YN) — 조회 조건 선택지.
   const useYn = useUseYnOptions();
+  // 모듈 이름(마스터 코드 MODULE). 값 목록(JOB_MODULES)은 그대로 — 값이 처리기 경로를 정한다.
+  const { nameOf: moduleNameOf } = useModuleNames();
+  const moduleFilterOptions = useMemo(() => [ALL, ...moduleOptions(JOB_MODULES, moduleNameOf)], [moduleNameOf]);
   const rbac = useUserButtonRbac();
   const permissions = useMemo(
     () => ({
@@ -463,7 +466,7 @@ export default function JobSchedMngPage() {
   return (
     <PageLayout title="예약 작업 관리" breadcrumb="공통관리 > 시스템관리 > 예약 작업 관리" screenId={SCREEN_ID} objId={SCREEN_ID} buttons={pageButtons}>
       <SearchArea onSearch={handleSearchClick} autoSearch>
-        <SearchField label="모듈" name="moduleCd" type="select" options={MODULE_FILTER_OPTIONS} value={filters.moduleCd} onChange={(v) => setFilter("moduleCd", v)} />
+        <SearchField label="모듈" name="moduleCd" type="select" options={moduleFilterOptions} value={filters.moduleCd} onChange={(v) => setFilter("moduleCd", v)} />
         <SearchField label="유형" name="jobKind" type="select" options={KIND_FILTER_OPTIONS} value={filters.jobKind} onChange={(v) => setFilter("jobKind", v)} />
         <SearchField label={USE_YN_HEADER} name="useYn" type="select" options={useYn.filterOptions} value={filters.useYn} onChange={(v) => setFilter("useYn", v)} />
         <SearchField label="최근 결과" defaultKey="lastStatus" type="select" options={STATUS_FILTER_OPTIONS} value={filters.lastStatus} onChange={(v) => setFilter("lastStatus", v)} />

@@ -19,6 +19,7 @@ import {
   type ParamValues,
 } from "../../../widget-types/_query/format";
 import type { UserQueryColumn, UserQueryParam, UserQueryRunResult, UserQuerySummary } from "../../_userq/types";
+import { MODULE_NAME_FALLBACK, moduleNameOf } from "../../_common/code-labels";
 
 export const NO_ASSIGNED_QUERY = "할당된 쿼리가 없습니다. 관리자에게 요청하세요";
 export const NEED_INPUT_MESSAGE = "조건을 입력하고 조회하세요";
@@ -58,13 +59,28 @@ export type QueryListRow = {
   queryNm: string;
   categoryNm: string;
   moduleCd: string;
+  /** 모듈 이름(마스터 코드 MODULE). */
+  moduleNm: string;
 };
 
-/** 분류 이름을 풀어 그리드 행으로 바꾼다. 분류 이름을 모르는 코드는 코드 그대로, 분류가 없으면 「미분류」. */
-export function toListRows(list: readonly UserQuerySummary[], categoryNames: Readonly<Record<string, string>>): QueryListRow[] {
+/**
+ * 분류·모듈 이름을 풀어 그리드 행으로 바꾼다. 분류 이름을 모르는 코드는 코드 그대로, 분류가 없으면 「미분류」.
+ * 모듈 이름표는 useModuleNames().labels(없으면 기본 이름).
+ */
+export function toListRows(
+  list: readonly UserQuerySummary[],
+  categoryNames: Readonly<Record<string, string>>,
+  moduleNames: Readonly<Record<string, string>> = MODULE_NAME_FALLBACK
+): QueryListRow[] {
   return list.map((q) => {
     const cd = q.categoryCd ?? "";
-    return { queryId: q.queryId, queryNm: q.queryNm, categoryNm: cd === "" ? UNCATEGORIZED_LABEL : (categoryNames[cd] ?? cd), moduleCd: q.moduleCd ?? "" };
+    return {
+      queryId: q.queryId,
+      queryNm: q.queryNm,
+      categoryNm: cd === "" ? UNCATEGORIZED_LABEL : (categoryNames[cd] ?? cd),
+      moduleCd: q.moduleCd ?? "",
+      moduleNm: moduleNameOf(moduleNames, q.moduleCd),
+    };
   });
 }
 
@@ -86,7 +102,7 @@ export const LIST_COLUMNS: GridColumn[] = [
   { key: "queryNm", header: "이름", width: 6, minWidth: 64, align: "left" },
   { key: "categoryNm", header: "분류", width: 4, minWidth: 44, align: "left" },
   { key: "queryId", header: "쿼리 ID", width: 3, minWidth: 48, align: "left" },
-  { key: "moduleCd", header: "모듈", width: 1, minWidth: 34, align: "left" },
+  { key: "moduleNm", header: "모듈", width: 1, minWidth: 34, align: "left" },
 ];
 
 /** 처음 고를 쿼리 — 마지막에 고른 것이 아직 목록에 있으면 그것, 없으면 고르지 않는다(자동 조회도 하지 않는다). */
