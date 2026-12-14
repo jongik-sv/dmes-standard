@@ -279,7 +279,7 @@ describe("codeMng — 오른쪽 상세(옛 codeEdit)", () => {
     await render();
     // 첫 진입은 목록을 자동 조회하지 않는다 — [조회] 를 눌러야 불러온다(cf4fbb05).
     expect(actions("search")).toHaveLength(0);
-    expect(visibleText(container)).toContain("목록에서 마루 코드를 고르거나");
+    expect(visibleText(container)).toContain("목록에서 마스터 코드를 고르거나");
     expect(actions("view")).toHaveLength(0);
     expect(byTestId("version-list")).toBeNull();
   });
@@ -463,7 +463,7 @@ describe("codeMng — 오른쪽 상세(옛 codeEdit)", () => {
     expect(actions("delete")[0].params).toEqual({ maruCodeId: "PROC_CD", auditVer: 0, target: "CODE" });
     expect(visibleText(document.body)).toContain("삭제했습니다");
     expect(byTestId("header-name")).toBeNull();
-    expect(visibleText(container)).toContain("목록에서 마루 코드를 고르거나");
+    expect(visibleText(container)).toContain("목록에서 마스터 코드를 고르거나");
     expect(actions("search").length).toBeGreaterThan(searchCountBefore);
   });
 

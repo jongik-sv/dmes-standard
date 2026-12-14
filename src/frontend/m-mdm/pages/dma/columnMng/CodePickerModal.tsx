@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 컬럼 상세 마루 코드 칸의 찾기 팝업(D-168). ID·이름으로 찾아 고르고, 맞는 코드가 없으면 [+ 새 마루 코드]로 넘어간다.
+ * 컬럼 상세 마스터 코드 칸의 찾기 팝업(D-168). ID·이름으로 찾아 고르고, 맞는 코드가 없으면 [+ 새 마스터 코드]로 넘어간다.
  * 서버는 columnMng search target=CODE(컬럼 화면 권한)다. 대화 상자 안의 빠른 찾기 칸이라 SearchArea 를 쓰지 않는다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +15,7 @@ export interface CodePickerModalProps {
   open: boolean;
   initialKeyword: string;
   onPick: (row: CodePickRow) => void;
-  /** [+ 새 마루 코드] — 찾던 글자를 넘긴다. 권한이 없으면 undefined(단추를 숨긴다). */
+  /** [+ 새 마스터 코드] — 찾던 글자를 넘긴다. 권한이 없으면 undefined(단추를 숨긴다). */
   onCreate?: (keyword: string) => void;
   onClose: () => void;
 }
@@ -53,7 +53,7 @@ export function CodePickerModal({ open, initialKeyword, onPick, onCreate, onClos
 
   const columns = useMemo<GridColumn[]>(
     () => [
-      { key: "maruCodeId", header: "마루 코드", width: 140 },
+      { key: "maruCodeId", header: "마스터 코드", width: 140 },
       { key: "maruCodeName", header: "이름", width: 140 },
       { key: "verLabel", header: "현재 버전", meta: false, width: 100 },
       { key: "samples", header: "코드값", meta: false, width: 160 },
@@ -73,14 +73,14 @@ export function CodePickerModal({ open, initialKeyword, onPick, onCreate, onClos
   return (
     <Modal
       open={open}
-      title="마루 코드 찾기"
+      title="마스터 코드 찾기"
       onClose={onClose}
       size="md"
       footer={
         <>
           {onCreate ? (
             <Button data-testid="code-picker-create" onClick={() => onCreate(keyword.trim())}>
-              + 새 마루 코드
+              + 새 마스터 코드
             </Button>
           ) : null}
           <Button onClick={onClose}>닫기</Button>
@@ -94,9 +94,9 @@ export function CodePickerModal({ open, initialKeyword, onPick, onCreate, onClos
         <div style={{ display: "flex", gap: "var(--spacing-xs)", alignItems: "center" }}>
           <Input
             data-testid="code-picker-keyword"
-            aria-label="마루 코드 ID·이름"
+            aria-label="마스터 코드 ID·이름"
             value={keyword}
-            placeholder="마루 코드 ID·이름"
+            placeholder="마스터 코드 ID·이름"
             onChange={setKeyword}
             onKeyDown={(e) => {
               if (e.key === "Enter") void run(keyword);
@@ -110,13 +110,13 @@ export function CodePickerModal({ open, initialKeyword, onPick, onCreate, onClos
           <div style={{ position: "absolute", inset: 0 }}>
             <AgDataGrid
               gridId="modal-codePicker"
-              title="마루 코드"
+              title="마스터 코드"
               columnSizing="fit"
               columns={columns}
               data={data}
               rowKey="maruCodeId"
               onRowClick={(row) => onPick(row as unknown as CodePickRow)}
-              emptyMessage={searched ? "찾은 마루 코드가 없습니다. [+ 새 마루 코드]로 만드세요." : "찾는 중입니다."}
+              emptyMessage={searched ? "찾은 마스터 코드가 없습니다. [+ 새 마스터 코드]로 만드세요." : "찾는 중입니다."}
             />
           </div>
         </div>

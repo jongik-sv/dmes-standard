@@ -33,7 +33,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * BE 리팩토링 2회차 C3 특성 시험 — 마루 코드 새 버전({@code createVersion})·복원({@code restoreVersion})의 번호 규칙과 검사 순서를
+ * BE 리팩토링 2회차 C3 특성 시험 — 마스터 코드 새 버전({@code createVersion})·복원({@code restoreVersion})의 번호 규칙과 검사 순서를
  * 문구까지 고정한다. 버전 없음·원본 검사가 모두 MDM021 이고 번호 상한도 C3 fix 전에는 MDM021 이었다. 오류 코드만으로는 순서가 안
  * 보여서 문구 전체를 본다. 번호 상한은 C3 fix 로 공통 {@code VersionRules.nextNumber} 의 MDM009 문구가 됐다.
  *
@@ -52,7 +52,7 @@ class CodeEditVersionNumberCharacterizationSqliteTest extends AbstractMdmSharedD
     private static final String KIND = "버전 종류는 MAJOR 또는 MINOR 여야 합니다";
     private static final String SOURCE = "복원 원본은 확정(RELEASED)된 버전이어야 합니다";
     private static final String NO_SOURCE = "버전 번호가 없습니다";
-    private static final String DEPRECATED = "폐기된 마루 코드는 새 버전을 만들 수 없습니다";
+    private static final String DEPRECATED = "폐기된 마스터 코드는 새 버전을 만들 수 없습니다";
 
     @Autowired
     CodeEditService service;

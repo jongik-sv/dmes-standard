@@ -56,7 +56,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * 마루 코드 수정({@code codeEdit}) OASIS 진입 서비스 — TSK-06-02 design.md §6.8.
+ * 마스터 코드 수정({@code codeEdit}) OASIS 진입 서비스 — TSK-06-02 design.md §6.8.
  *
  * <p>정본: {@code docs/mdm/screens/codeEdit/codeEdit_기능설계서.md}. BPMN {@code services/dmc/codeEdit.bpmn} 의
  * {@code actionGateway} 분기와 1:1 이다(design §6.1 표).
@@ -67,7 +67,7 @@ import org.springframework.stereotype.Service;
  * 쓰기는 {@link MdmCode} 엔티티 경로 하나로 한다(네이티브 UPDATE 와 섞으면 flush 때 옛 감사 카운터로 덮어쓴다). 응답은 flush
  * 뒤 네이티브 조회 모델로 만든다(I23).
  *
- * <p>2026-09-28 사용자 결정: 한 번도 RELEASED 된 적 없는 마루 코드는 [폐기] 대신 [삭제] 로 행째 지운다. 새 action 을 만들지
+ * <p>2026-09-28 사용자 결정: 한 번도 RELEASED 된 적 없는 마스터 코드는 [폐기] 대신 [삭제] 로 행째 지운다. 새 action 을 만들지
  * 않고 기존 {@code delete} 에 {@code target: "CODE"} 를 실어 {@link #delete} 안에서 가른다(action 어휘는 MdmActions 16개로
  * 닫혀 있다). 버튼 판정은 {@link CodeEditFlags#isNeverReleased()}·{@link CodeEditFlags#isCanDeleteCode()} 다.
  */
@@ -134,7 +134,7 @@ public class CodeEditService {
     public CodeEditView view(CodeEditViewRequest request) {
         String id = request == null ? null : trimToNull(request.getMaruCodeId());
         if (id == null) {
-            throw invalid("마루 코드를 고르세요");
+            throw invalid("마스터 코드를 고르세요");
         }
         return buildView(id);
     }
@@ -198,7 +198,7 @@ public class CodeEditService {
             throw MasterCodeProtection.rejected(MasterCodeProtection.DEPRECATE_REJECTED); // V16 — 보호 코드는 폐기하지 않는다
         }
         if (MaruObjectStatus.DEPRECATED.name().equals(code.getStatus())) {
-            throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED, "이미 폐기된 마루 코드입니다", List.of());
+            throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED, "이미 폐기된 마스터 코드입니다", List.of());
         }
         int unapplied = summary(code).unapplied().size();
         if (unapplied >= 2) {
@@ -208,7 +208,7 @@ public class CodeEditService {
             throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED, "미적용 버전이 있어 폐기할 수 없습니다", List.of());
         }
         MaruHeaderRules.requireAuditVer(code.getVersion(), request.getAuditVer());
-        // 행(VER·ITEM·CATE)은 지우지 않는다 — 과거 기준일 판정이 계속된다(04 「코드 삭제와 마루 코드 폐기」).
+        // 행(VER·ITEM·CATE)은 지우지 않는다 — 과거 기준일 판정이 계속된다(04 「코드 삭제와 마스터 코드 폐기」).
         code.setStatus(MaruObjectStatus.DEPRECATED.name());
         recorder.code(code.getMaruCodeId()); // 메타 캐시 무효화(spec 2026-10-02 §3.3)
         log.info("[codeEdit] execute(deprecate) — id={}", code.getMaruCodeId());
@@ -237,12 +237,12 @@ public class CodeEditService {
     }
 
     // ────────────────────────────────────────────────────────────────
-    // action: delete(method=delete) — target 으로 가른다: 비면 DRAFT 삭제, "CODE" 면 마루 코드 통째 삭제
+    // action: delete(method=delete) — target 으로 가른다: 비면 DRAFT 삭제, "CODE" 면 마스터 코드 통째 삭제
     // ────────────────────────────────────────────────────────────────
 
     /**
      * BPMN 게이트웨이는 action 으로만 가르므로 delete 한 분기 안에서 {@code target} 으로 가른다({@code RuleEditService.delete}
-     * 선례). 응답은 DRAFT 삭제면 {@link CodeEditView}, 마루 코드 삭제면 {@code {deleted: "CODE", maruCodeId}} 다.
+     * 선례). 응답은 DRAFT 삭제면 {@link CodeEditView}, 마스터 코드 삭제면 {@code {deleted: "CODE", maruCodeId}} 다.
      *
      * <p>{@code target="CONFIRM"} 는 확정 취소다(D8) — 같은 delete 분기를 쓰되 의미가 다르므로 값을 분리했다.
      */
@@ -275,7 +275,7 @@ public class CodeEditService {
     }
 
     /**
-     * 한 번도 RELEASED 된 적 없는 마루 코드를 행째 지운다(2026-09-28 사용자 결정 — 원천 04 에 물리 삭제 규정이 없어 새로 둔 규칙).
+     * 한 번도 RELEASED 된 적 없는 마스터 코드를 행째 지운다(2026-09-28 사용자 결정 — 원천 04 에 물리 삭제 규정이 없어 새로 둔 규칙).
      * 판정 "RELEASED 된 적 없음" 은 TB_MDM_CODE_VER 의 RELEASED·CANCELLED 행 유무와 RELEASED_AT 값으로 한다
      * (TB_MDM_CODE.STATUS 는 늦게 INUSE 로 올라 기준이 못 된다). {@code RELEASED_AT} 도 보는 이유: 확정 취소(D8)가
      * 되돌린 행의 STATUS 를 DRAFT 로 만들므로, 상태만 보면 "확정한 적 없는 코드"가 되어 이력째 지워 버린다(D8-9).
@@ -291,7 +291,7 @@ public class CodeEditService {
         List<VerRow> versions = ledger.versions(id);
         if (!neverReleased(versions)) {
             throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED,
-                    "확정(RELEASED)된 적이 있는 마루 코드는 삭제할 수 없습니다. 폐기하세요", List.of());
+                    "확정(RELEASED)된 적이 있는 마스터 코드는 삭제할 수 없습니다. 폐기하세요", List.of());
         }
         for (VerRow v : versions) {
             if (ownedByOther(v)) {
@@ -306,17 +306,17 @@ public class CodeEditService {
         removal.referencingRuleVars(id).forEach(v -> refs.add("룰 변수 " + v));
         if (!refs.isEmpty()) {
             throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED,
-                    "이 마루 코드를 참조하는 컬럼·룰 변수가 있어 삭제할 수 없습니다(" + String.join(", ", refs) + ")",
+                    "이 마스터 코드를 참조하는 컬럼·룰 변수가 있어 삭제할 수 없습니다(" + String.join(", ", refs) + ")",
                     List.of());
         }
         if (removal.receiptCount(id) > 0) {
             throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED,
-                    "수신 이력(TB_MDM_CODE_RECV)이 있는 마루 코드는 삭제할 수 없습니다", List.of());
+                    "수신 이력(TB_MDM_CODE_RECV)이 있는 마스터 코드는 삭제할 수 없습니다", List.of());
         }
         List<String> exprRefs = removal.expressionReferences(id);
         if (!exprRefs.isEmpty()) {
             throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED,
-                    "이 마루 코드를 MASTER 식으로 참조하는 곳이 있어 삭제할 수 없습니다(" + summarize(exprRefs) + ")", List.of());
+                    "이 마스터 코드를 MASTER 식으로 참조하는 곳이 있어 삭제할 수 없습니다(" + summarize(exprRefs) + ")", List.of());
         }
         removal.deleteChildRows(id);
         codes.delete(code);
@@ -441,7 +441,7 @@ public class CodeEditService {
     private VersionRef draftRef(CodeDraftRequest request) {
         String id = request == null ? null : trimToNull(request.getMaruCodeId());
         if (id == null) {
-            throw invalid("마루 코드를 고르세요");
+            throw invalid("마스터 코드를 고르세요");
         }
         return new VersionRef(VersionTarget.MASTER_CODE, id, parseVer(request.getVer()));
     }
@@ -455,7 +455,7 @@ public class CodeEditService {
 
     private static void requireNotDeprecated(MdmCode code) {
         if (MaruObjectStatus.DEPRECATED.name().equals(code.getStatus())) {
-            throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED, "폐기된 마루 코드는 새 버전을 만들 수 없습니다", List.of());
+            throw MdmErrors.of(MdmErrorCode.TRANSITION_NOT_ALLOWED, "폐기된 마스터 코드는 새 버전을 만들 수 없습니다", List.of());
         }
     }
 
@@ -482,10 +482,10 @@ public class CodeEditService {
         String id = trimToNull(maruCodeId);
         MdmCode code = id == null ? null : codes.findById(id).orElse(null);
         if (code == null) {
-            throw invalid("마루 코드가 없습니다");
+            throw invalid("마스터 코드가 없습니다");
         }
         if (!MasterCodeSourceKind.MDM.name().equals(code.getSourceKind())) {
-            throw invalid("원천이 MDM 이 아닌 마루 코드는 이 화면에서 고칠 수 없습니다");
+            throw invalid("원천이 MDM 이 아닌 마스터 코드는 이 화면에서 고칠 수 없습니다");
         }
         return code;
     }
@@ -495,7 +495,7 @@ public class CodeEditService {
     }
 
     CodeEditView buildView(String id) {
-        Header h = ledger.header(id).orElseThrow(() -> invalid("마루 코드가 없습니다"));
+        Header h = ledger.header(id).orElseThrow(() -> invalid("마스터 코드가 없습니다"));
         List<VerRow> versions = ledger.versions(id);
         Summary s = MasterCodeVersionSummary.summarize(versions, h.status(), now());
         boolean steward = currentUser.roleIds().contains(MdmRoles.STEWARD);

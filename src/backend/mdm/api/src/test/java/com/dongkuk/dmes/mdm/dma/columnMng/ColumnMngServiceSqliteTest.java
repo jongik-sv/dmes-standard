@@ -373,7 +373,7 @@ class ColumnMngServiceSqliteTest extends AbstractMdmSharedDbTest {
         Long columnId = save(ok, List.of(), List.of());
         Map<String, Object> column = map(service.view(view(columnId)).get("column"));
         assertEquals(Boolean.TRUE, column.get("refCodePending"));
-        assertEquals(1, ((Number) column.get("length")).intValue(), "길이 = 마루 코드 CODE_LEN");
+        assertEquals(1, ((Number) column.get("length")).intValue(), "길이 = 마스터 코드 CODE_LEN");
 
         jdbc.update("UPDATE TB_MDM_CODE_VER SET STATUS = 'RELEASED', APPLY_FROM = ?, APPLY_TO = ? WHERE MARU_CODE_ID = 'NEW_GRD'",
                 java.sql.Timestamp.valueOf("2024-01-01 00:00:00"), java.sql.Timestamp.valueOf(MasterCodeFixtures.OPEN_END));

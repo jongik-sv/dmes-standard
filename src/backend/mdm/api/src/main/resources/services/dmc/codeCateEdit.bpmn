@@ -27,8 +27,8 @@ action=restore  -&gt; restoreTask  (codeCateEditService.revert)    EDIT — 카�
       <bpmn:outgoing>flow_save</bpmn:outgoing>
       <bpmn:outgoing>flow_restore</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="searchTask" name="마루 코드 목록 조회" camunda:class="codeCateEditService">
-      <bpmn:documentation>design.md §2 — 마루 코드 목록(ID 순). READ.</bpmn:documentation>
+    <bpmn:serviceTask id="searchTask" name="마스터 코드 목록 조회" camunda:class="codeCateEditService">
+      <bpmn:documentation>design.md §2 — 마스터 코드 목록(ID 순). READ.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="search" />

@@ -84,7 +84,7 @@ class CommTeamStdMngOasisServiceTest {
 
     private static final String SVC = "commTeamStdMng";
 
-    /** 부서 대역의 목록(MDM 마루 코드 DEPT 흉내). */
+    /** 부서 대역의 목록(MDM 마스터 코드 DEPT 흉내). */
     static final List<Depts.Dept> DEPTS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private static AnnotationConfigApplicationContext ctx;
@@ -120,7 +120,7 @@ class CommTeamStdMngOasisServiceTest {
             jdbc.update("DELETE FROM " + t);
         }
         DEPTS.clear();
-        DEPTS.add(new Depts.Dept("D1", "생산팀", null, null)); // 부서 = MDM 마루 코드 DEPT 대역(Config.deptLookup)
+        DEPTS.add(new Depts.Dept("D1", "생산팀", null, null)); // 부서 = MDM 마스터 코드 DEPT 대역(Config.deptLookup)
         user("admin", "관리자", "Y");
         user("u1", "홍길동", "Y");
         user("u_off", "퇴사자", "N");
@@ -497,7 +497,7 @@ class CommTeamStdMngOasisServiceTest {
             return new TestIdentity();
         }
 
-        /** 부서 = MDM 마루 코드 DEPT 대역 — 시험마다 {@link #DEPTS} 를 채운다(운영은 mcm/lib MdmDeptLookup). */
+        /** 부서 = MDM 마스터 코드 DEPT 대역 — 시험마다 {@link #DEPTS} 를 채운다(운영은 mcm/lib MdmDeptLookup). */
         @Bean
         DeptLookup deptLookup() {
             return () -> new Depts(List.copyOf(DEPTS));

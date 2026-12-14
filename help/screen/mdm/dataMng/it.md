@@ -30,7 +30,7 @@
 
 - 마루 데이터는 버전 없이 항목(키·이름·계층·추가 칸)을 모아 두는 기준 데이터입니다. 이 화면은 그 머리(헤더)를 관리합니다.
 - 항목 값은 [항목 편집](../dataItemMng/user.md) 화면이 담당합니다. 이 화면은 항목을 저장하지 않습니다.
-- 버전으로 관리하는 코드 목록은 마루 코드(`codeMng`)가 담당합니다. 두 화면은 ID 를 함께 사용하므로 같은 ID 를 중복해 만들 수 없습니다.
+- 버전으로 관리하는 코드 목록은 마스터 코드(`codeMng`)가 담당합니다. 두 화면은 ID 를 함께 사용하므로 같은 ID 를 중복해 만들 수 없습니다.
 
 | 상황 | 처리 | 다음 화면 |
 |---|---|---|
@@ -108,7 +108,7 @@ flowchart TD
   3. 계층 칸 수: 비어 있으면 0, 0-5 범위 밖이면 거절
   4. ID 가 `TB_MDM_DATA`·`TB_MDM_CODE` 에 있는지 확인
 - **출력**: 없음(통과)
-- **예외**: `마루 데이터 ID 는 영문 대문자로 시작하고 …` · `키 패턴 정규식이 올바르지 않습니다: …` · `계층 칸 수는 0~5 이어야 합니다` · MDM011 `마루 코드·마루 데이터에 같은 ID 가 있습니다`
+- **예외**: `마루 데이터 ID 는 영문 대문자로 시작하고 …` · `키 패턴 정규식이 올바르지 않습니다: …` · `계층 칸 수는 0~5 이어야 합니다` · MDM011 `마스터 코드·마루 데이터에 같은 ID 가 있습니다`
 - **소스**: `register` :101-117 · `common/support/MaruHeaderRules.java`
 </details>
 
@@ -237,7 +237,7 @@ flowchart TD
 
 - `TB_MDM_DATA_CATE`: 카테고리 선분. 이 화면은 등록할 때 BASE 1행만 저장합니다. 나머지 편집은 항목 편집 화면(`dataCateEdit`)이 담당합니다
 - `TB_MDM_DATA_ITEM`: 항목 선분. 이 화면은 조회만 합니다
-- `TB_MDM_CODE`: 마루 코드. ID 중복 검사에만 사용합니다
+- `TB_MDM_CODE`: 마스터 코드. ID 중복 검사에만 사용합니다
 
 ## 처음 값과 권한
 
@@ -259,7 +259,7 @@ flowchart TD
 
 | 문구 | 원인 | 조치 |
 |---|---|---|
-| `마루 코드·마루 데이터에 같은 ID 가 있습니다` | MDM011. 같은 ID 가 마루 코드나 마루 데이터에 있음 | 다른 ID 사용 |
+| `마스터 코드·마루 데이터에 같은 ID 가 있습니다` | MDM011. 같은 ID 가 마스터 코드나 마루 데이터에 있음 | 다른 ID 사용 |
 | `마루 데이터 ID 는 …` | ID 규칙 위반 | 대문자 스네이크로 입력 |
 | `키 패턴 정규식이 올바르지 않습니다: …` | Java 정규식 컴파일 실패 | 정규식 수정 |
 | `LVL<n> 에 값이 있는 코드가 있어 …` | 줄이는 칸에 값이 있는 항목(닫힌 항목 포함) | 항목 편집에서 값을 삭제한 후 저장 |
@@ -275,7 +275,7 @@ flowchart TD
 
 - **원천 검사가 화면에만 있음**: `save`·`deprecate` 는 `DEPRECATED` 만 거절하고 원천(`SOURCE_KIND = 'MDM'`)은 확인하지 않습니다(`DataEditService.java:83-84`, `:128-129`). 원천 조건은 응답 `editable`(`:209-210`)로 화면 칸·버튼만 비활성화합니다. API 를 직접 호출하면 `EXTERNAL` 데이터의 헤더도 변경됩니다. 항목 저장은 `DataItemChecks.requireSourcePath`(`DataItemChecks.java:54`)로 거절합니다.
 - **설명·키 패턴 입력 제한 없음**: 화면 칸에 길이 제한이 없습니다(`DataDetail.tsx:78-94`, `DataRegisterForm.tsx:62-79`). 서버만 4000바이트 기준으로 거절합니다(`MaruHeaderRules.java:73`, `:85`).
-- **ID 중복 검사 위치**: ID 중복 검사(`DataMngService.java:115`)가 쓰기 트랜잭션(`:119`) 밖에 있습니다. 같은 ID 를 마루 코드와 마루 데이터에 거의 동시에 등록하면 둘 다 통과할 수 있습니다. 같은 테이블 안의 중복은 PK 가 거절합니다.
+- **ID 중복 검사 위치**: ID 중복 검사(`DataMngService.java:115`)가 쓰기 트랜잭션(`:119`) 밖에 있습니다. 같은 ID 를 마스터 코드와 마루 데이터에 거의 동시에 등록하면 둘 다 통과할 수 있습니다. 같은 테이블 안의 중복은 PK 가 거절합니다.
 
 ## 소스 위치
 
@@ -288,7 +288,7 @@ flowchart TD
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dmd/dataMng.bpmn` · `dataEdit.bpmn` | action 분기 |
 | 서비스 | `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataMng/service/DataMngService.java` | 조회·등록 |
 | 서비스 | `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dmd/dataEdit/service/DataEditService.java` | 상세·헤더 저장·폐기 |
-| 공통 | `…/mdm/common/support/MaruHeaderRules.java` | ID·이름·설명·키 패턴·라벨·auditVer 검사(마루 코드와 공용) |
+| 공통 | `…/mdm/common/support/MaruHeaderRules.java` | ID·이름·설명·키 패턴·라벨·auditVer 검사(마스터 코드와 공용) |
 | 공통 | `…/mdm/common/segment/DataSegmentLock.java` · `DataItemChecks.java` · `DataSegmentRowStore.java` | 행 잠금, 폐기 검사, 항목·카테고리 조회 |
 | 모델 | `…/mdm/entity/MdmData.java` · `contract/common/MdmErrorCode.java` | 테이블 매핑, 오류 코드 |
 | 처음 값 | `src/backend/mcm/api/src/main/java/com/dongkuk/dmes/mcm/init/seed/MdmMenuSeeder.java` · `ObjPermCatalog.java` | OBJECT·메뉴·허용 값 |

@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * codeRegPop — 새 마루 코드 팝업(D-168). 컬럼 사전 상세의 마루 코드 칸에서 맞는 코드가 없을 때 연다.
+ * codeRegPop — 새 마스터 코드 팝업(D-168). 컬럼 사전 상세의 마스터 코드 칸에서 맞는 코드가 없을 때 연다.
  *
- * 1단 "비슷한 마루 코드 먼저 확인": ID·이름(밑줄 꼬리 포함)으로 찾은 기존 코드. 고르면 서버 호출 없이 돌려준다.
- * 2단 "머리": 마루 코드 ID·이름·설명(원천 MDM·계층 0 고정). 3단 "코드값": 코드값·이름·약칭과 코드 길이(비우면 가장 긴 코드값).
- * 카테고리는 BASE 만 — 추가 컬럼·계층·다른 카테고리는 마루 코드 관리에서 한다.
+ * 1단 "비슷한 마스터 코드 먼저 확인": ID·이름(밑줄 꼬리 포함)으로 찾은 기존 코드. 고르면 서버 호출 없이 돌려준다.
+ * 2단 "머리": 마스터 코드 ID·이름·설명(원천 MDM·계층 0 고정). 3단 "코드값": 코드값·이름·약칭과 코드 길이(비우면 가장 긴 코드값).
+ * 카테고리는 BASE 만 — 추가 컬럼·계층·다른 카테고리는 마스터 코드 관리에서 한다.
  *
  * 단추는 권한에 맞는 것 하나만 보인다: `confirm` 이 있으면 [만들고 확정·연결](검사가 모두 통과하면 바로 확정, 아니면 DRAFT 로 남기고
  * 검사 결과를 보인다), 없고 `reg` 만 있으면 [만들고 확정 요청](DRAFT 로 등록 — 컬럼에는 「확정 대기」로 연결된다).
@@ -40,7 +40,7 @@ const ITEM_ROW_KEY = "__rowId";
 
 export interface CodeRegPopModalProps {
   open: boolean;
-  /** 마루 코드 ID 칸에 미리 채울 값(컬럼 물리명 등). */
+  /** 마스터 코드 ID 칸에 미리 채울 값(컬럼 물리명 등). */
   initialId: string;
   /** 이름 칸에 미리 채울 값(컬럼 논리명 등). */
   initialName: string;
@@ -156,7 +156,7 @@ export function CodeRegPopModal({ open, initialId, initialName, onSelect, onClos
 
   const similarColumns = useMemo<GridColumn[]>(
     () => [
-      { key: "maruCodeId", header: "마루 코드", width: 130 },
+      { key: "maruCodeId", header: "마스터 코드", width: 130 },
       { key: "maruCodeName", header: "이름", width: 130 },
       { key: "verLabel", header: "현재 버전", meta: false, width: 100 },
       { key: "samples", header: "코드값", meta: false, width: 140 },
@@ -217,7 +217,7 @@ export function CodeRegPopModal({ open, initialId, initialName, onSelect, onClos
   return (
     <Modal
       open={open}
-      title={`새 마루 코드${initialName ? ` — ${initialName}` : ""}`}
+      title={`새 마스터 코드${initialName ? ` — ${initialName}` : ""}`}
       onClose={onClose}
       size="lg"
       footer={
@@ -261,12 +261,12 @@ export function CodeRegPopModal({ open, initialId, initialName, onSelect, onClos
           <div style={{ position: "absolute", inset: 0 }}>
             <AgDataGrid
               gridId="modal-similarCodes"
-              title="1. 비슷한 마루 코드 먼저 확인"
+              title="1. 비슷한 마스터 코드 먼저 확인"
               columnSizing="fit"
               columns={similarColumns}
               data={similarRows}
               rowKey="maruCodeId"
-              emptyMessage="비슷한 마루 코드가 없습니다. 아래에서 새로 만드세요."
+              emptyMessage="비슷한 마스터 코드가 없습니다. 아래에서 새로 만드세요."
             />
           </div>
         </div>
@@ -275,7 +275,7 @@ export function CodeRegPopModal({ open, initialId, initialName, onSelect, onClos
         <table style={DETAIL_TABLE_STYLE}>
           <tbody>
             <tr>
-              <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="마루 코드 ID" required /></th>
+              <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="마스터 코드 ID" required /></th>
               <td style={DETAIL_VALUE_CELL}>
                 <div style={{ display: "flex", gap: "var(--spacing-xs)", alignItems: "center" }}>
                   <Input
@@ -321,7 +321,7 @@ export function CodeRegPopModal({ open, initialId, initialName, onSelect, onClos
           </tbody>
         </table>
 
-        <p style={sectionTitleStyle}>3. 코드값 — 카테고리는 BASE 만(나머지는 마루 코드 관리에서)</p>
+        <p style={sectionTitleStyle}>3. 코드값 — 카테고리는 BASE 만(나머지는 마스터 코드 관리에서)</p>
         <div data-testid="code-pop-items" style={{ height: 200 }}>
           <GridPanel
             title="코드값"
@@ -384,7 +384,7 @@ export function CodeRegPopModal({ open, initialId, initialName, onSelect, onClos
         ) : null}
         {action === null && !rbac.isLoading ? (
           <p data-testid="code-pop-no-permission" style={{ color: "var(--color-text-secondary)", margin: 0 }}>
-            새 마루 코드를 만들 권한이 없습니다. 권한 관리자에게 요청하세요
+            새 마스터 코드를 만들 권한이 없습니다. 권한 관리자에게 요청하세요
           </p>
         ) : null}
         {leftDraft && result ? (

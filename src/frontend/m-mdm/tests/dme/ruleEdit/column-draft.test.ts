@@ -572,7 +572,7 @@ const SERVER_ONLY_MESSAGES = [
   "결과 열의 값 타입을 확인할 수 없습니다",
   "식을 파싱할 수 없습니다",
   "검사 실패(",
-  "없는 마루 코드입니다",
+  "없는 마스터 코드입니다",
   "에 없는 카테고리입니다",
 ];
 
@@ -615,7 +615,7 @@ describe("허용 값(2026-12-02)", () => {
 
 
 describe("코드 참조(D-162)", () => {
-  it("마루 코드·카테고리를 요청에 싣고 varMeta 에서 초안을 되살린다", () => {
+  it("마스터 코드·카테고리를 요청에 싣고 varMeta 에서 초안을 되살린다", () => {
     const v = view();
     const q4 = v.vars.find((x) => x.varName === "QLTY_GRD")!.varId;
     v.varMeta = [{ varId: q4, dataType: "STRING", refCodeId: "PROC_CD", refCateId: "COATING" }];
@@ -641,7 +641,7 @@ describe("코드 참조(D-162)", () => {
     expect(codes(edit(rows, q, { refCateId: "COATING" }), ctx)).toContain("CODE_CATE_ONLY");
     const exprCol = [...rows, { ...rows.find((r) => r.key === q)!, key: "n9", varId: null, varKind: "COND" as const, dispType: "Expression" as const, varName: "", label: "식", refCodeId: "PROC_CD", dataType: null }];
     expect(codes(exprCol, ctx)).toContain("CODE_EXPR");
-    // 결과 열은 마루 코드만으로 값 타입을 선언한 것으로 본다
+    // 결과 열은 마스터 코드만으로 값 타입을 선언한 것으로 본다
     expect(codes(edit(rows, q, { refCodeId: "PROC_CD", dataType: null }), ctx)).toEqual([]);
   });
 });

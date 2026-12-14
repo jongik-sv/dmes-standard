@@ -32,7 +32,7 @@ export interface ColumnDraftRow {
   domainType: DataTypeCode | null;
   /** 도메인 이름 — 도메인 칸 표시용(화면 전용, 저장하지 않는다). */
   domainName: string | null;
-  /** 코드 참조 마루 코드 ID(D-162, 저장 원값) — 비면 ""(코드 변수 아님). 도메인·허용 값과 배타, 값 타입은 STRING. */
+  /** 코드 참조 마스터 코드 ID(D-162, 저장 원값) — 비면 ""(코드 변수 아님). 도메인·허용 값과 배타, 값 타입은 STRING. */
   refCodeId: string;
   /** 코드 참조 카테고리(저장 원값) — 비면 ""(BASE). */
   refCateId: string;
@@ -119,11 +119,11 @@ export const COLUMN_RULES: readonly ColumnRule[] = [
   { code: "ALLOW_NUMBER", serverMessage: "허용 값이 숫자가 아닙니다" },
   { code: "ALLOW_PATTERN", serverMessage: "허용 값에는 % · _ 를 쓸 수 없습니다" },
   { code: "ALLOW_DUP", serverMessage: "허용 값이 겹칩니다" },
-  { code: "CODE_CATE_ONLY", serverMessage: "카테고리는 마루 코드와 함께 둡니다" },
-  { code: "CODE_EXPR", serverMessage: "Expression 조건 열에는 마루 코드를 둘 수 없습니다" },
-  { code: "CODE_DOMAIN", serverMessage: "마루 코드와 도메인은 함께 둘 수 없습니다" },
-  { code: "CODE_TYPE", serverMessage: "마루 코드가 있는 열의 값 타입은 STRING 입니다" },
-  { code: "ALLOW_CODE", serverMessage: "마루 코드가 있는 열에는 허용 값을 둘 수 없습니다" },
+  { code: "CODE_CATE_ONLY", serverMessage: "카테고리는 마스터 코드와 함께 둡니다" },
+  { code: "CODE_EXPR", serverMessage: "Expression 조건 열에는 마스터 코드를 둘 수 없습니다" },
+  { code: "CODE_DOMAIN", serverMessage: "마스터 코드와 도메인은 함께 둘 수 없습니다" },
+  { code: "CODE_TYPE", serverMessage: "마스터 코드가 있는 열의 값 타입은 STRING 입니다" },
+  { code: "ALLOW_CODE", serverMessage: "마스터 코드가 있는 열에는 허용 값을 둘 수 없습니다" },
 ];
 
 const MESSAGE = Object.fromEntries(COLUMN_RULES.map((r) => [r.code, r.serverMessage])) as Record<string, string>;
@@ -306,18 +306,18 @@ function isReservedName(name: string): boolean {
   return RESERVED_UPPER.has(upper) || upper === EVAL_TS || name.startsWith(RESERVED_PREFIX);
 }
 
-/** 도메인·마루 코드(STRING) 또는 기본 타입으로 선언한 값 타입. */
+/** 도메인·마스터 코드(STRING) 또는 기본 타입으로 선언한 값 타입. */
 function declaredType(row: ColumnDraftRow): DataTypeCode | null {
   if (row.domainId != null) return row.domainType;
   return hasCodeRef(row) ? "STRING" : row.dataType;
 }
 
-/** 코드 변수(D-162) — 마루 코드를 적은 열. */
+/** 코드 변수(D-162) — 마스터 코드를 적은 열. */
 export function hasCodeRef(row: Pick<ColumnDraftRow, "refCodeId">): boolean {
   return nonEmpty(row.refCodeId) != null;
 }
 
-/** 값 타입을 선언했는가 — 도메인·기본 타입·마루 코드(서버 `domainId·dataType·refCodeId` 중 하나). */
+/** 값 타입을 선언했는가 — 도메인·기본 타입·마스터 코드(서버 `domainId·dataType·refCodeId` 중 하나). */
 function typed(row: ColumnDraftRow): boolean {
   return row.domainId != null || row.dataType != null || hasCodeRef(row);
 }
@@ -392,13 +392,13 @@ function checkRow(row: ColumnDraftRow, ctx: ColumnDraftContext, out: (code: stri
   if (cond && !exprColumn && varName != null && isReservedName(varName)) out("RESERVED_NAME", `쓸 수 없는 변수명입니다(EvalEx 상수·예약어): ${name}`);
   // 코드 참조 모양(D-162) — 서버 checkCodeRefShape 와 같은 순서·문구. 원장 존재는 서버만 본다.
   if (!hasCodeRef(row)) {
-    if (nonEmpty(row.refCateId) != null) out("CODE_CATE_ONLY", `카테고리는 마루 코드와 함께 둡니다: ${name}`);
+    if (nonEmpty(row.refCateId) != null) out("CODE_CATE_ONLY", `카테고리는 마스터 코드와 함께 둡니다: ${name}`);
   } else if (exprColumn) {
-    out("CODE_EXPR", `Expression 조건 열에는 마루 코드를 둘 수 없습니다: ${name}`);
+    out("CODE_EXPR", `Expression 조건 열에는 마스터 코드를 둘 수 없습니다: ${name}`);
   } else if (row.domainId != null) {
-    out("CODE_DOMAIN", `마루 코드와 도메인은 함께 둘 수 없습니다: ${name}`);
+    out("CODE_DOMAIN", `마스터 코드와 도메인은 함께 둘 수 없습니다: ${name}`);
   } else if (row.dataType != null && row.dataType !== "STRING") {
-    out("CODE_TYPE", `마루 코드가 있는 열의 값 타입은 STRING 입니다: ${name}`);
+    out("CODE_TYPE", `마스터 코드가 있는 열의 값 타입은 STRING 입니다: ${name}`);
   }
 }
 
@@ -473,7 +473,7 @@ export function allowCheckedValues(cell: Record<string, unknown> | undefined, va
 }
 
 /**
- * 허용 값 검사 — 서버 `checkAllowLists` 와 같은 거부(Expression·도메인·마루 코드·BOOLEAN·숫자 아님·패턴 글자·겹침). 사전 컬럼의 도메인·코드 참조는 서버만 안다.
+ * 허용 값 검사 — 서버 `checkAllowLists` 와 같은 거부(Expression·도메인·마스터 코드·BOOLEAN·숫자 아님·패턴 글자·겹침). 사전 컬럼의 도메인·코드 참조는 서버만 안다.
  * 저장된 행에 목록 밖 값이 있으면 경고만 한다 — 열 설정은 저장되고 표 저장이 그 칸을 막는다(AllowListCheck).
  */
 function checkAllowList(row: ColumnDraftRow, ctx: ColumnDraftContext, push: Push): void {
@@ -481,7 +481,7 @@ function checkAllowList(row: ColumnDraftRow, ctx: ColumnDraftContext, push: Push
   const name = columnTitle(row);
   if (row.dispType === "Expression") return push(row.key, "ALLOW_EXPR", `Expression 열에는 허용 값을 둘 수 없습니다: ${name}`);
   if (row.domainId != null) return push(row.key, "ALLOW_DOMAIN", `도메인이 있는 열에는 허용 값을 둘 수 없습니다(도메인 값을 씁니다): ${name}`);
-  if (hasCodeRef(row)) return push(row.key, "ALLOW_CODE", `마루 코드가 있는 열에는 허용 값을 둘 수 없습니다(코드 목록을 씁니다): ${name}`);
+  if (hasCodeRef(row)) return push(row.key, "ALLOW_CODE", `마스터 코드가 있는 열에는 허용 값을 둘 수 없습니다(코드 목록을 씁니다): ${name}`);
   const dataType = row.dataType ?? "STRING";
   if (dataType === "BOOLEAN") return push(row.key, "ALLOW_BOOLEAN", `BOOLEAN 열은 TRUE·FALSE 만 고르므로 허용 값을 두지 않습니다: ${name}`);
   const seen: string[] = [];

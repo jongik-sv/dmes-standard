@@ -29,8 +29,8 @@ action=execute  -&gt; executeTask  (codeItemEditService.patch)     EDIT — RELE
       <bpmn:outgoing>flow_restore</bpmn:outgoing>
       <bpmn:outgoing>flow_execute</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="searchTask" name="마루 코드 목록 조회" camunda:class="codeItemEditService">
-      <bpmn:documentation>design.md §6.6 — 마루 코드 목록(ID 순). READ.</bpmn:documentation>
+    <bpmn:serviceTask id="searchTask" name="마스터 코드 목록 조회" camunda:class="codeItemEditService">
+      <bpmn:documentation>design.md §6.6 — 마스터 코드 목록(ID 순). READ.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="search" />

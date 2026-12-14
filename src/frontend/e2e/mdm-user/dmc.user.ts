@@ -36,8 +36,8 @@ import { fillDateTime } from "../support/mdm-e2e";
 /**
  * 마루 MDM > 마스터코드(dmc) 사용자 여정 E2E.
  *
- * 담당자(stw)가 화면만으로 마루 코드 하나의 일생을 끝까지 다룬다. 2026-09-28 D-101 로 화면은 셋이다.
- *   마루 코드(codeMng) — 왼쪽 목록, 오른쪽 고른 코드의 상세(등록은 목록 헤더 [코드 등록] 팝업)(헤더·라벨·버전 카드, 옛 codeEdit).
+ * 담당자(stw)가 화면만으로 마스터 코드 하나의 일생을 끝까지 다룬다. 2026-09-28 D-101 로 화면은 셋이다.
+ *   마스터 코드(codeMng) — 왼쪽 목록, 오른쪽 고른 코드의 상세(등록은 목록 헤더 [코드 등록] 팝업)(헤더·라벨·버전 카드, 옛 codeEdit).
  *     등록 → 조회 → 목록 행으로 상세 열기 → 헤더·라벨 수정, 해제·선점, 두 사용자 잠금·충돌
  *   → 코드 편집(codeItemEdit) [코드]·[트리] 탭 — 코드 행 입력·수정·되돌리기
  *   → 같은 화면 [카테고리] 탭 — 카테고리 추가·소속·정규식(저장은 머리 [저장] 하나, 옛 codeCateEdit)
@@ -53,7 +53,7 @@ import { fillDateTime } from "../support/mdm-e2e";
 
 const TRAIL = (leaf: string) => ["마루 MDM", "마스터코드", leaf];
 const MENU = {
-  codeMng: "마루 코드",
+  codeMng: "마스터 코드",
   codeItemEdit: "코드 편집",
   codeConfirm: "버전 확정",
 } as const;
@@ -64,7 +64,7 @@ const STW2 = USERS.stw2.id;
 /** D2 보류: [넘기기]는 담당자 조회 수단이 생길 때까지 꺼져 있고 이 문구로 이유를 알린다(m-mdm src/shell/handover.ts). */
 const HANDOVER_PENDING = "넘기기는 준비 중입니다. 넘겨받는 사람의 담당자 여부를 확인할 수단이 아직 없습니다.";
 /** codeMng 오른쪽에 아무것도 고르지 않았을 때의 안내. */
-const DETAIL_GUIDE = "목록에서 마루 코드를 고르거나 [코드 등록] 을 누르세요";
+const DETAIL_GUIDE = "목록에서 마스터 코드를 고르거나 [코드 등록] 을 누르세요";
 
 // ─────────────────────────── 지역 부품 ───────────────────────────
 
@@ -103,7 +103,7 @@ async function choose(page: Page, testId: string, value: string) {
   await waitIdle(page);
 }
 
-/** 코드 편집 조회칸의 마루 코드 고르기 — 칸에 넣고 Enter 로 찾아 드롭다운의 그 코드를 누른다. */
+/** 코드 편집 조회칸의 마스터 코드 고르기 — 칸에 넣고 Enter 로 찾아 드롭다운의 그 코드를 누른다. */
 async function pickCode(page: Page, id: string) {
   await tid(page, "code-pick-keyword").fill(id);
   await tid(page, "code-pick-keyword").press("Enter");
@@ -156,7 +156,7 @@ async function selectVersion(page: Page, ver: string) {
   await expect(versionRow(page, ver)).toHaveClass(/ag-row-highlighted/);
 }
 
-/** codeMng [코드 등록] 팝업으로 마루 코드를 등록한다. 등록 뒤 같은 화면 오른쪽에 뜨는 상세까지 기다린다. */
+/** codeMng [코드 등록] 팝업으로 마스터 코드를 등록한다. 등록 뒤 같은 화면 오른쪽에 뜨는 상세까지 기다린다. */
 async function registerCode(page: Page, id: string, name: string, lvl = "0", desc = "") {
   await go(page, "codeMng");
   await openCodeRegister(page);
@@ -369,12 +369,12 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await page?.context().close();
   });
 
-  // ─────────── codeMng — 마루 코드(목록·등록) ───────────
+  // ─────────── codeMng — 마스터 코드(목록·등록) ───────────
 
-  test("TC-DMC-MNG-01 마루 코드 화면 배치 — 메뉴로 열면 검색영역·목록·[코드 등록]이 보이고 오른쪽은 안내만 있다", async () => {
+  test("TC-DMC-MNG-01 마스터 코드 화면 배치 — 메뉴로 열면 검색영역·목록·[코드 등록]이 보이고 오른쪽은 안내만 있다", async () => {
     await go(page, "codeMng");
     await resetClicks(page); // 이 화면 버튼 커버리지를 여기서부터 센다
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 마루 코드");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 마스터 코드");
     await expect(tid(page, "code-search-keyword")).toBeVisible();
     await expect(tid(page, "code-search-status")).toHaveValue("");
     await expect(tid(page, "code-list")).toBeVisible();
@@ -400,7 +400,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await layout(page, "codeMng 등록 팝업");
 
     await tid(page, "code-reg-save").click();
-    await expectErrorModal(page, "마루 코드 ID 와 이름을 입력하세요.", "dmc-codeMng-02-required");
+    await expectErrorModal(page, "마스터 코드 ID 와 이름을 입력하세요.", "dmc-codeMng-02-required");
 
     await tid(page, "code-reg-id").fill("e2e usr.bad");
     await tid(page, "code-reg-name").fill(NAME);
@@ -454,7 +454,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     // 상태 INUSE 로 좁히면 빠진다.
     await tid(page, "code-search-status").selectOption("INUSE");
     await button(page, "조회").click();
-    await expect(tid(page, "code-list-empty")).toHaveText("조회된 마루 코드가 없습니다", { timeout: T.UI });
+    await expect(tid(page, "code-list-empty")).toHaveText("조회된 마스터 코드가 없습니다", { timeout: T.UI });
     await snap(page, "dmc-codeMng-04-empty");
 
     // DEPRECATED 도 빠진다.
@@ -497,7 +497,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await tid(page, "code-reg-id").fill(CODE);
     await tid(page, "code-reg-name").fill("중복 등록");
     await tid(page, "code-reg-save").click();
-    await expectErrorModal(page, "마루 코드·마루 데이터에 같은 ID 가 있습니다", "dmc-codeMng-05-dup");
+    await expectErrorModal(page, "마스터 코드·마루 데이터에 같은 ID 가 있습니다", "dmc-codeMng-05-dup");
     await tid(page, "code-reg-id").fill("");
     await tid(page, "code-reg-name").fill("");
     // [취소]는 팝업만 닫는다(고른 코드의 상세는 그대로). 다시 열면 칸이 비어 있다.
@@ -522,13 +522,13 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await expect(tid(page, "header-name")).toHaveValue(NAME, { timeout: T.LONG });
     await expect(tid(page, "code-reg-id")).toHaveCount(0);
     await expect(footerScreenId(page)).toHaveText("codeMng");
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 마루 코드");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 마스터 코드");
     watcher.assertClean("codeMng");
   });
 
   // ─────────── codeMng — 오른쪽 상세(옛 codeEdit) ───────────
 
-  test("TC-DMC-EDT-01 마루 코드 상세 배치 — 오른쪽에 헤더·라벨·버전 카드가 보인다", async () => {
+  test("TC-DMC-EDT-01 마스터 코드 상세 배치 — 오른쪽에 헤더·라벨·버전 카드가 보인다", async () => {
     await resetClicks(page);
     await expect(tid(page, "header-status")).toHaveText("CREATED");
     for (let i = 1; i <= 10; i++) await expect(tid(page, `label-attr${String(i).padStart(2, "0")}`)).toBeVisible();
@@ -593,7 +593,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await openCode(page, CODE);
     await expect(tid(page, "header-name")).toHaveValue("");
     // 거부된 값은 저장되지 않았다 — 화면을 닫고 메뉴로 다시 열면 서버 값(NAME2)이 보인다.
-    await closeScreenTab(page, "마루 코드");
+    await closeScreenTab(page, "마스터 코드");
     await go(page, "codeMng");
     await openCode(page, CODE);
     await expect(tid(page, "header-name")).toHaveValue(NAME2, { timeout: T.UI });
@@ -711,7 +711,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
 
   // ─────────── codeItemEdit [코드]·[트리] 탭 — 코드 편집(v1.000) ───────────
 
-  test("TC-DMC-ITM-01 [코드 편집]으로 코드 편집 화면을 열고 마루 코드·버전을 고르면 빈 DRAFT 가 보인다", async () => {
+  test("TC-DMC-ITM-01 [코드 편집]으로 코드 편집 화면을 열고 마스터 코드·버전을 고르면 빈 DRAFT 가 보인다", async () => {
     await selectVersion(page, "1.000");
     await tid(page, "ver-item-edit").click();
     await expect(footerScreenId(page)).toHaveText("codeItemEdit", { timeout: T.SLOW });
@@ -719,7 +719,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     // 여기부터 카테고리 탭(TC-DMC-CAT-05)까지 한 화면이라 버튼 커버리지를 한 번에 센다.
     await resetClicks(page);
     await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 코드 편집");
-    // [코드 편집]은 마루 코드·버전을 넘겨 이 화면이 그 코드를 연다(화면 인계는 TC-DMC-LNK-01 에서 따로 본다). 인계가 끝나 위 칸이
+    // [코드 편집]은 마스터 코드·버전을 넘겨 이 화면이 그 코드를 연다(화면 인계는 TC-DMC-LNK-01 에서 따로 본다). 인계가 끝나 위 칸이
     // 그 코드를 보인 뒤 사용자가 [찾기]로 다시 고른다 — IdPicker 는 인계 때 아직 오지 않은 찾기는 살리지만 이미 열린 찾기 목록은
     // 닫는다(3ee724b4, Local-Rules §34 설계). 여기서는 칸에 넣고 [찾기] 로 찾는다 — Enter 로 찾는 길은 pickCode 가 쓴다.
     await expect(tid(page, "code-current")).toContainText(CODE, { timeout: T.UI });
@@ -886,9 +886,9 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
 
   // ─────────── codeItemEdit [카테고리] 탭 — 카테고리 편집(v1.000, 옛 codeCateEdit) ───────────
 
-  test("TC-DMC-CAT-01 [카테고리] 탭을 열면 위의 마루 코드·버전 그대로 BASE 만 있다", async () => {
+  test("TC-DMC-CAT-01 [카테고리] 탭을 열면 위의 마스터 코드·버전 그대로 BASE 만 있다", async () => {
     await openTab(page, "cate");
-    // 카테고리 탭은 자체 마루 코드·버전 Select 없이 화면 위의 것을 쓴다.
+    // 카테고리 탭은 자체 마스터 코드·버전 Select 없이 화면 위의 것을 쓴다.
     await expect(tid(page, "code-current")).toContainText(CODE);
     await expect(tid(page, "code-ver-select")).toHaveValue("1.000");
     await expect(tid(page, "cate-tab")).toContainText("카테고리·소속 변경은 코드 변경과 함께 상단 [저장] 한 번으로 저장합니다");
@@ -1198,7 +1198,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     // 같은 행을 다시 골라도 저장하지 않은 입력(1)은 남는다(a4f0e79d). 거부된 값은 저장되지 않았다 — 화면을 닫고 다시 열면 2 다.
     await openCode(page, CODE);
     await expect(tid(page, "header-lvl")).toHaveValue("1");
-    await closeScreenTab(page, "마루 코드");
+    await closeScreenTab(page, "마스터 코드");
     await go(page, "codeMng");
     await openCode(page, CODE);
     await expect(tid(page, "header-lvl")).toHaveValue("2", { timeout: T.UI });
@@ -1335,7 +1335,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await openTab(page, "test");
     await openTab(page, "cate");
     await assertAllButtonsPressed(page, "codeItemEdit(RELEASED)", {
-      찾기: "마루 코드 [찾기] 는 TC-DMC-ITM-01 에서 누른다(이 구간은 ITM-07 에서 누름 기록을 비웠다)",
+      찾기: "마스터 코드 [찾기] 는 TC-DMC-ITM-01 에서 누른다(이 구간은 ITM-07 에서 누름 기록을 비웠다)",
     });
     watcher.assertClean("codeItemEdit");
   });
@@ -1483,7 +1483,7 @@ test.describe("dmc 화면 연결·넘기기·코드 삭제·읽기 전용", () =
   // 서로 기대지 않는다 — 하나가 실패해도 나머지는 돈다. 테스트마다 스스로 코드를 등록한다.
   test.describe.configure({ mode: "default" });
 
-  test("TC-DMC-LNK-01 [코드 편집]으로 열면 코드 편집 화면에 그 마루 코드·버전이 골라져 있다", async ({ browser }, testInfo) => {
+  test("TC-DMC-LNK-01 [코드 편집]으로 열면 코드 편집 화면에 그 마스터 코드·버전이 골라져 있다", async ({ browser }, testInfo) => {
     const { page, watcher } = await openAs(browser, "stw", testInfo);
     try {
       const id = uid("LK1");
@@ -1493,7 +1493,7 @@ test.describe("dmc 화면 연결·넘기기·코드 삭제·읽기 전용", () =
       await expect(footerScreenId(page)).toHaveText("codeItemEdit", { timeout: T.SLOW });
       await waitIdle(page);
       await snap(page, "dmc-link-01-codeItemEdit");
-      await expect(tid(page, "code-current"), "넘겨받은 마루 코드").toContainText(id, { timeout: T.UI });
+      await expect(tid(page, "code-current"), "넘겨받은 마스터 코드").toContainText(id, { timeout: T.UI });
       await expect(tid(page, "code-ver-select"), "넘겨받은 버전").toHaveValue("1.000");
       watcher.assertClean("codeMng→codeItemEdit");
     } finally {
@@ -1501,7 +1501,7 @@ test.describe("dmc 화면 연결·넘기기·코드 삭제·읽기 전용", () =
     }
   });
 
-  test("TC-DMC-LNK-02 [코드 편집]으로 연 화면의 [카테고리] 탭은 넘겨받은 마루 코드·버전의 카테고리를 보인다", async ({ browser }, testInfo) => {
+  test("TC-DMC-LNK-02 [코드 편집]으로 연 화면의 [카테고리] 탭은 넘겨받은 마스터 코드·버전의 카테고리를 보인다", async ({ browser }, testInfo) => {
     const { page, watcher } = await openAs(browser, "stw", testInfo);
     try {
       const id = uid("LK2");
@@ -1512,7 +1512,7 @@ test.describe("dmc 화면 연결·넘기기·코드 삭제·읽기 전용", () =
       await waitIdle(page);
       await openTab(page, "cate");
       await snap(page, "dmc-link-02-codeItemEdit-cate");
-      await expect(tid(page, "code-current"), "넘겨받은 마루 코드").toContainText(id, { timeout: T.UI });
+      await expect(tid(page, "code-current"), "넘겨받은 마스터 코드").toContainText(id, { timeout: T.UI });
       await expect(tid(page, "code-ver-select"), "넘겨받은 버전").toHaveValue("1.000");
       await expect(tid(page, "cate-row-BASE"), "넘겨받은 코드의 BASE").toBeVisible({ timeout: T.UI });
       await expect(tid(page, "cate-row-version")).toHaveText(/^row_version = \d+$/);
@@ -1584,7 +1584,7 @@ test.describe("dmc 화면 연결·넘기기·코드 삭제·읽기 전용", () =
 
       // [취소]하면 아무것도 바뀌지 않는다.
       await tid(page, "header-delete-code").click();
-      await expect(modal(page)).toContainText("이 마루 코드를 삭제하면 되돌릴 수 없습니다. 삭제할까요?");
+      await expect(modal(page)).toContainText("이 마스터 코드를 삭제하면 되돌릴 수 없습니다. 삭제할까요?");
       await snapModal(page, "dmc-codeMng-delete-code-confirm");
       await answerConfirm(page, "취소");
       await expect(tid(page, "header-name")).toBeVisible();

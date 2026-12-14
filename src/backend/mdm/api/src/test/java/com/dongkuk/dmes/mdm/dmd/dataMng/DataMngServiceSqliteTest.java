@@ -140,7 +140,7 @@ class DataMngServiceSqliteTest extends AbstractMdmSharedDbTest {
         DmdSegmentTestSupport.insertMdm(jdbc, "DUPID", 0); // 마루 데이터로 먼저 존재 → 등록은 dataRepo.existsById 로 걸린다
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.register(regRequest("DUPID", "중복", "^[0-9A-Z]{1,20}$", 0)));
-        assertTrue(ex.getMessage().contains("마루 코드·마루 데이터에 같은 ID 가 있습니다"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("마스터 코드·마루 데이터에 같은 ID 가 있습니다"), ex.getMessage());
     }
 
     // ── 키 패턴 정규식 — 헤더 저장(dataEdit save)과 같은 검사 ─────────────────────

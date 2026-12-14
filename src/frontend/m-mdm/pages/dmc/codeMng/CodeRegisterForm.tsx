@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 마루 코드 등록 팝업 본문. 목록 헤더의 [코드 등록]이 여는 팝업 안에 들어간다 — 팝업을 열 때마다 새로 마운트되어
+ * 마스터 코드 등록 팝업 본문. 목록 헤더의 [코드 등록]이 여는 팝업 안에 들어간다 — 팝업을 열 때마다 새로 마운트되어
  * 칸이 빈 채로 시작한다. 등록에 실패해도 팝업은 닫히지 않으므로 입력값이 그대로 남는다(닫기는 부모가 정한다).
  * 버튼은 팝업 footer 가 아니라 이 틀 안에 둔다 — e2e 가 `code-register-form` 안에서 [등록]을 찾는다.
  */
@@ -34,7 +34,7 @@ export function CodeRegisterForm({ canRegister, busy, onSubmit, onCancel }: Code
       <table style={DETAIL_TABLE_STYLE}>
         <tbody>
           <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="마루 코드 ID" required /></th>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="마스터 코드 ID" required /></th>
             <td style={DETAIL_VALUE_CELL}>
               <Input
                 data-testid="code-reg-id"

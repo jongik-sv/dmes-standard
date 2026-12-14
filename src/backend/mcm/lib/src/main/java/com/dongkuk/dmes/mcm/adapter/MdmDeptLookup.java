@@ -24,7 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * 부서 조회({@link DeptLookup})를 MDM 마루 코드 {@code DEPT} 로 구현한다(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체).
+ * 부서 조회({@link DeptLookup})를 MDM 마스터 코드 {@code DEPT} 로 구현한다(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체).
  *
  * <ul>
  *   <li>목록·순서·이름·영문 이름: {@link MdmMasterCodes#list}(지금 적용 버전, BASE 카테고리, SEQ → 코드 순) — 콤보(/lov/master)와 같은 규칙.</li>
@@ -79,7 +79,7 @@ public class MdmDeptLookup implements DeptLookup {
         } catch (DeptUnavailableException e) {
             throw e;
         } catch (RuntimeException e) {
-            log.warn("[MdmDeptLookup] 부서 마루 코드 {} 를 읽을 수 없다: {}", CODE_ID, e.toString());
+            log.warn("[MdmDeptLookup] 부서 마스터 코드 {} 를 읽을 수 없다: {}", CODE_ID, e.toString());
             throw new DeptUnavailableException(e);
         }
     }

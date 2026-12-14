@@ -23,14 +23,14 @@ export const RESULT_DISPS = ["Value", "Expression"];
 /** 값 타입 고르기 — DATE 는 고르지 않는다(2026-12-02 사용자 결정). 이미 DATE 로 저장된 열은 칸에 그대로 보인다. */
 export const DATA_TYPES = ["", "BOOLEAN", "NUMBER", "STRING"];
 
-/** 허용 값을 둘 수 없는 열 — Expression(자유식·결과 식)·도메인·마루 코드·BOOLEAN(TRUE·FALSE 뿐). 이미 적힌 목록은 칸 검사가 거부한다. */
+/** 허용 값을 둘 수 없는 열 — Expression(자유식·결과 식)·도메인·마스터 코드·BOOLEAN(TRUE·FALSE 뿐). 이미 적힌 목록은 칸 검사가 거부한다. */
 function noAllow(r: ColumnDraftRow): boolean {
   if (r.allowList.length > 0) return r.dispType === "Expression";
   return r.dispType === "Expression" || r.domainId != null || hasCodeRef(r) || r.dataType === "BOOLEAN";
 }
 
 /**
- * 마루 코드 칸을 쓸 수 없는 열(D-162) — Expression 조건 열·도메인·허용 값·STRING 이 아닌 기본 타입. 이미 적힌 코드는 칸 검사가 거부하고
+ * 마스터 코드 칸을 쓸 수 없는 열(D-162) — Expression 조건 열·도메인·허용 값·STRING 이 아닌 기본 타입. 이미 적힌 코드는 칸 검사가 거부하고
  * 칸은 지울 수 있게 열어 둔다.
  */
 function noCodeRef(r: ColumnDraftRow): boolean {
@@ -69,7 +69,7 @@ export interface ColumnGridRow extends Record<string, unknown> {
   description: string;
   /** 도메인 이름 칸(직접 입력) — 편집기는 이 값을 처음 글자로 쓴다. 도메인이 없으면 빈 글자. */
   domain: string;
-  /** 코드 참조 마루 코드 ID(D-162) — 비면 빈 글자. */
+  /** 코드 참조 마스터 코드 ID(D-162) — 비면 빈 글자. */
   refCode: string;
   /** 코드 참조 카테고리 — 비면 빈 글자(BASE). */
   refCate: string;
@@ -513,18 +513,18 @@ export function buildColumnGridColumns(opts: ColumnGridOptions): GridColumn[] {
       },
     },
     {
-      // 마루 코드(D-162) — 코드 변수의 마루 코드 ID 를 적는다(컬럼 관리 화면과 같은 글자 입력). 도메인·허용 값과 배타, 값 타입은 STRING.
+      // 마스터 코드(D-162) — 코드 변수의 마스터 코드 ID 를 적는다(컬럼 관리 화면과 같은 글자 입력). 도메인·허용 값과 배타, 값 타입은 STRING.
       // 사전 컬럼의 코드 참조로 코드 변수가 된 열은 서버 해석값(`maruCodeId`)이라 여기 적지 않는다.
       key: "refCode",
       meta: false,
-      header: "마루 코드",
+      header: "마스터 코드",
       width: 130,
       editable: (row) => can(row) && !noCodeRef(g(row).__row),
       cellClassRules: edited("refCode"),
-      render: (v, row) => (noCodeRef(g(row).__row) ? <span style={MUTED}>-</span> : textCell("col-refcode", "마루 코드 ID")(v, row)),
+      render: (v, row) => (noCodeRef(g(row).__row) ? <span style={MUTED}>-</span> : textCell("col-refcode", "마스터 코드 ID")(v, row)),
     },
     {
-      // 카테고리 — 마루 코드가 있을 때만 적는다. 비우면 BASE.
+      // 카테고리 — 마스터 코드가 있을 때만 적는다. 비우면 BASE.
       key: "refCate",
       meta: false,
       header: "카테고리",

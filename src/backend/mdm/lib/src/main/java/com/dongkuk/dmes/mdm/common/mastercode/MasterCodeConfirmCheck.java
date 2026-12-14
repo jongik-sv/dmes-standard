@@ -50,7 +50,7 @@ public class MasterCodeConfirmCheck implements MasterCodeConfirmCheckSpi {
     public MasterCodeConfirmCheckReport report(ConfirmCheckRequest request) {
         VersionRef draft = request.draft();
         Header header = ledger.header(draft.objectId())
-                .orElseThrow(() -> new IllegalStateException("마루 코드가 없습니다: " + draft.objectId()));
+                .orElseThrow(() -> new IllegalStateException("마스터 코드가 없습니다: " + draft.objectId()));
         return MasterCodeConfirmChecks.report(draft, request.previousReleasedApplyFrom() == null,
                 new MasterCodeItemChecks.Header(header.lvlCnt(), header.attrNames()), segments.viewAt(draft),
                 entries(draft), ledger.fixedCodes(draft.objectId()));

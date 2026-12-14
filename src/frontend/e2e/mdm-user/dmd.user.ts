@@ -48,7 +48,7 @@ import {
  *   D 계층 칸 수 축소 거부 → 폐기(취소 → 확인) → 목록 상태 필터 → 항목 편집 조회 전용
  *   E 표준관리자(std)는 읽기 전용 — 등록·저장·폐기·닫기·CSV 가 막힌다
  *
- * 마루 데이터는 마루 코드(dmc)를 참조하지 않으므로 dmc 화면 선행 작업이 없다. dmd 에는 편집 잠금이 없고,
+ * 마루 데이터는 마스터 코드(dmc)를 참조하지 않으므로 dmc 화면 선행 작업이 없다. dmd 에는 편집 잠금이 없고,
  * 두 번째 담당자(stw2)는 행 버전·감사 버전 충돌 시험에 쓴다.
  */
 
@@ -58,7 +58,7 @@ const FOLDER = ["마루 MDM", "마스터데이터"];
 /**
  * 마루 데이터 ID — 실행마다 접미를 붙인다. 마루 데이터는 화면에서 지울 수 없고(폐기만 가능) 정리 스크립트도
  * 없어, 고정 ID 로 두면 두 번째 실행부터 [등록] 이 중복(MDM011)으로 막힌다.
- * dmc 는 마루 코드 삭제(D-102)가 있어 고정 ID 를 쓰지만 dmd 는 그럴 수 없다.
+ * dmc 는 마스터 코드 삭제(D-102)가 있어 고정 ID 를 쓰지만 dmd 는 그럴 수 없다.
  */
 const DM_RUN = Date.now().toString(36).toUpperCase();
 const mdId = (tag: string) => `${uid(tag)}_${DM_RUN}`;
@@ -475,7 +475,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await tid(page, "data-mng-reg-name").fill("중복 시도");
     await tid(page, "data-mng-reg-pattern").fill(KEY_PATTERN);
     await tid(page, "data-mng-reg-save").click();
-    await expectErrorModal(page, "마루 코드·마루 데이터에 같은 ID 가 있습니다", "dmd-dataMng-05-duplicate");
+    await expectErrorModal(page, "마스터 코드·마루 데이터에 같은 ID 가 있습니다", "dmd-dataMng-05-duplicate");
     expectOnly4xx(watcher, "dataMng 중복");
     // 거부된 등록은 팝업이 입력값을 유지한 채 열려 있다. (오류창이 팝업 위에 떴다 닫히므로, 오류창 본문이
     // 사라졌는지는 `expectErrorModal` 이 오류창 본문 기준으로 이미 확인했다.)
@@ -1231,7 +1231,7 @@ test.describe("C 카테고리 탭·이력", () => {
     await closeDialog(page);
 
     // 닫힌 카테고리 ID 로 다시 등록하면 다시 열기로 안내한다. 이미 있는 ID 는 중복으로 거부된다.
-    // 거부되면 [카테고리 추가] 팝업은 입력을 남긴 채 열려 있어 같은 팝업에서 고쳐 다시 보낸다(dfb2b5d2 — 룰·마루 코드 등록 팝업과 같은 관례).
+    // 거부되면 [카테고리 추가] 팝업은 입력을 남긴 채 열려 있어 같은 팝업에서 고쳐 다시 보낸다(dfb2b5d2 — 룰·마스터 코드 등록 팝업과 같은 관례).
     await tid(page, "cate-add").click();
     await tid(page, "cate-add-id").fill("MAJOR");
     await tid(page, "cate-add-name").fill("다시 등록");

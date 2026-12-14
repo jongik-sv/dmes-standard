@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_codeConfirm" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-tool" exporterVersion="1.3.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
   <bpmn:process id="codeConfirm" name="버전 확정" isExecutable="true">
-    <bpmn:documentation>codeConfirm — 마루 코드 버전 확정 (To-Be only 신규 화면. As-Is 레거시 없음).
+    <bpmn:documentation>codeConfirm — 마스터 코드 버전 확정 (To-Be only 신규 화면. As-Is 레거시 없음).
 정본: docs/mdm/tasks/TSK-06-05/design.md §6.5·§6.6
 
 action=search   -&gt; searchTask   (codeConfirmService.search)    READ
@@ -24,7 +24,7 @@ action=confirm  -&gt; confirmTask  (codeConfirmService.confirm)   CONFIRM — DR
       <bpmn:outgoing>flow_confirm</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:serviceTask id="searchTask" name="확정 대기 목록 조회" camunda:class="codeConfirmService">
-      <bpmn:documentation>design.md §6.5 — MDM 원천이고 DRAFT 가 있는 마루 코드의 DRAFT 목록(ID·ver 순). READ.</bpmn:documentation>
+      <bpmn:documentation>design.md §6.5 — MDM 원천이고 DRAFT 가 있는 마스터 코드의 DRAFT 목록(ID·ver 순). READ.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="search" />

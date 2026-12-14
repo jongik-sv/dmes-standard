@@ -123,7 +123,7 @@ public class CodeItemEditService {
 
     // ── action: search ────────────────────────────────────────────────────
 
-    /** 마루 코드 목록(ID 순). 방언별 LIKE 차이를 피하려고 Java 에서 거른다(ID·이름 부분 일치, 대소문자 무시). */
+    /** 마스터 코드 목록(ID 순). 방언별 LIKE 차이를 피하려고 Java 에서 거른다(ID·이름 부분 일치, 대소문자 무시). */
     public Map<String, Object> search(CodeItemSearchRequest request) {
         String keyword = request == null || request.getKeyword() == null ? ""
                 : request.getKeyword().trim().toLowerCase(Locale.ROOT);
@@ -443,7 +443,7 @@ public class CodeItemEditService {
     // ── 공통 ────────────────────────────────────────────────────────────
 
     /**
-     * 경미 수정은 마루 코드 담당자(MDM_STEWARD)만 한다(04:546) — 없으면 MDM013. 범용 가드 {@code MdmStewardGuard} 는
+     * 경미 수정은 마스터 코드 담당자(MDM_STEWARD)만 한다(04:546) — 없으면 MDM013. 범용 가드 {@code MdmStewardGuard} 는
      * TSK-06-02 가 만든다(팀장 지시). 이 Task 는 같은 부품을 새로 만들지 않고 이 서비스 안에 최소로 둔다.
      */
     private void requireSteward() {
@@ -501,7 +501,7 @@ public class CodeItemEditService {
 
     private static MdmCheckIssue externalIssue(MdmCode code) {
         return new MdmCheckIssue(MasterCodeItemIssueCode.SOURCE_EXTERNAL.name(),
-                "원천이 EXTERNAL 인 마루 코드는 MDM 화면에서 저장하지 않는다", null, code.getMaruCodeId());
+                "원천이 EXTERNAL 인 마스터 코드는 MDM 화면에서 저장하지 않는다", null, code.getMaruCodeId());
     }
 
     /** 헤더 응답 — 공용 5키({@link MasterCodeScreenSupport#headerMap}) 뒤에 비어 있지 않은 속성 라벨 {@code {no, label}} 을 더한다. */

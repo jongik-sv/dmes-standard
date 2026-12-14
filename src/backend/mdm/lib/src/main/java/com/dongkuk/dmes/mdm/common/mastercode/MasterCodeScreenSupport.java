@@ -24,11 +24,11 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * 마스터코드 편집 화면 서비스 공용 — 마루 코드 헤더 읽기·버전 고르기·응답 map·버전 문자열(BE 리팩토링 2회차 C6). 업무 규칙은 두지
+ * 마스터코드 편집 화면 서비스 공용 — 마스터 코드 헤더 읽기·버전 고르기·응답 map·버전 문자열(BE 리팩토링 2회차 C6). 업무 규칙은 두지
  * 않는다.
  *
  * <p>카테고리 편집({@code codeCateEdit})과 코드 항목 편집({@code codeItemEdit})이 같은 private 사본을 따로 두던 것을 모았다.
- * 본보기는 {@code common/rule/RuleScreenSupport} 다. 마루 코드 수정({@code codeEdit})·확정({@code codeConfirm})의 {@code parseVer} 는
+ * 본보기는 {@code common/rule/RuleScreenSupport} 다. 마스터 코드 수정({@code codeEdit})·확정({@code codeConfirm})의 {@code parseVer} 는
  * 입력의 공백을 자르고 오류 문구도 달라 합치지 않는다.
  */
 @Component
@@ -45,12 +45,12 @@ public class MasterCodeScreenSupport {
         this.clock = clock;
     }
 
-    /** 마루 코드 헤더 행. id 가 비었거나 행이 없으면 INVALID 다. */
+    /** 마스터 코드 헤더 행. id 가 비었거나 행이 없으면 INVALID 다. */
     public MdmCode header(String maruCodeId) {
         if (isBlank(maruCodeId)) {
             throw invalid("maruCodeId 가 필요합니다");
         }
-        return rows.code(maruCodeId).orElseThrow(() -> invalid("마루 코드가 없습니다: " + maruCodeId));
+        return rows.code(maruCodeId).orElseThrow(() -> invalid("마스터 코드가 없습니다: " + maruCodeId));
     }
 
     /** 쓰기 대상 버전 행이 없으면 MDM001(ROW_VERSION_CONFLICT)이다. */

@@ -27,7 +27,7 @@ import { uiCols } from "@/ui-meta";
 
 export interface CategoryTabProps {
   cate: CategoryEditState;
-  /** 코드 편집 view 를 읽었는지 — 아니면 "마루 코드를 고르세요". */
+  /** 코드 편집 view 를 읽었는지 — 아니면 "마스터 코드를 고르세요". */
   loaded: boolean;
   editable: boolean;
   /**
@@ -38,7 +38,7 @@ export interface CategoryTabProps {
   canEdit: boolean;
   rowVersion: number | null;
   /**
-   * 마루 코드의 정의 칸 — `codeCateEdit view` 의 headerMap 은 attrLabels 를 주지 않으므로, 같은 view 를 함께 읽는
+   * 마스터 코드의 정의 칸 — `codeCateEdit view` 의 headerMap 은 attrLabels 를 주지 않으므로, 같은 view 를 함께 읽는
    * 코드 편집 화면(`CodeItemEditService.headerMap`)이 가진 값을 내려준다. 대상 칸 후보를 이걸로 만든다.
    */
   lvlCnt: number;
@@ -188,7 +188,7 @@ export function CategoryTab({ cate, loaded, editable, canEdit, rowVersion, lvlCn
   }, [selectedRow, cate.preview, cate.membersByCate, cate.candidates]);
 
   if (!loaded) {
-    return <p data-testid="cate-empty" style={{ ...hint, padding: "var(--spacing-sm)" }}>마루 코드를 고르세요</p>;
+    return <p data-testid="cate-empty" style={{ ...hint, padding: "var(--spacing-sm)" }}>마스터 코드를 고르세요</p>;
   }
   if (cate.loadError) {
     return (

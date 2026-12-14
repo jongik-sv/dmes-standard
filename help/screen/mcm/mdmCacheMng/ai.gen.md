@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=7b673a42573917b2c880cd6f9af78efa3bf0538e56ff9770a72a1da4342dca80 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f118e6e71ce2d253b2b5a55d0d3195c86b0ca2c1d25b770415c1e52c40beed7a -->
 # MDM 캐시 관리 (mcm:csa/mdmCacheMng)
 하는 일: 모듈에 적재된 MDM 정보 사본을 확인하고 삭제하거나 다시 적재합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com
@@ -18,5 +18,5 @@
 - 신규로 미리 올리기 → mdmCacheMng#신규로-미리-올리기
 - 권한 → mdmCacheMng#권한
 - 자주 나는 문제 → mdmCacheMng#자주-나는-문제
-다음 화면: 룰(ruleMng), 마루 코드(codeMng)
+다음 화면: 룰(ruleMng), 마스터 코드(codeMng)
 낱말: 캐시 = 모듈이 빠르게 쓰려고 들고 있는 MDM 정보의 사본 / 목차 = 버전 목록 / 본문 = 버전 하나의 내용 / 적용 순번 = 모듈이 반영한 MDM 변경의 번호

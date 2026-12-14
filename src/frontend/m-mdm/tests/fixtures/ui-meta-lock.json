@@ -500,7 +500,7 @@
   "label|physName|표준 물리명|-",
   "label|refCateId|참조 카테고리|-",
   "label|refKind|참조 종류|-",
-  "label|refTarget|(식:isCodeRef ? \"마루 코드\" : \"참조 대상\")|-",
+  "label|refTarget|(식:isCodeRef ? \"마스터 코드\" : \"참조 대상\")|-",
   "label|required|필수|-",
   "label|usageNote|활용처 메모|-"
  ],
@@ -908,8 +908,9 @@
   "label|(식:key)|(식:`attr${no}`)|false",
   "label|currentVerLabel|현재 버전|false",
   "label|description|설명|false",
+  "label|fixedCodes|고정 값|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruCodeId|마루 코드 ID|-",
+  "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-",
   "label|sourceKind|원천|-",
   "label|status|상태|false"
@@ -917,7 +918,7 @@
  "m-mdm/pages/dmc/codeMng/CodeRegisterForm.tsx": [
   "label|description|설명|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruCodeId|마루 코드 ID|-",
+  "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-",
   "label|source|원천|false"
  ],
@@ -940,7 +941,7 @@
   "col|verLabel|false",
   "label|codeLen|코드 길이|-",
   "label|description|설명|-",
-  "label|maruCodeId|마루 코드 ID|-",
+  "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-"
  ],
  "m-mdm/pages/dmd/dataCsvUploadPop/dataCsvUploadPop.tsx": [

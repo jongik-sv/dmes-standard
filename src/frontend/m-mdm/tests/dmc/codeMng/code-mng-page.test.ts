@@ -192,17 +192,17 @@ describe("CodeMngPage", () => {
     expect(calls.filter((c) => c.url.includes("/oasis/codeMng/search"))).toHaveLength(0);
     await search();
     expect(calls.some((c) => c.url.includes("/api/mdm/oasis/codeMng/search"))).toBe(true);
-    expect(visibleText(container)).toContain("마루 코드");
+    expect(visibleText(container)).toContain("마스터 코드");
     expect(visibleText(container)).toContain("1건");
     expect(container.querySelector('[data-testid="code-list-empty"]')).toBeNull();
-    expect(visibleText(container)).toContain("목록에서 마루 코드를 고르거나");
+    expect(visibleText(container)).toContain("목록에서 마스터 코드를 고르거나");
     expect(container.querySelector('[data-testid="header-name"]')).toBeNull();
   });
 
   it("0건이면 빈 상태 문구를 보인다", async () => {
     await render();
     await vi.waitFor(() =>
-      expect(container.querySelector('[data-testid="code-list-empty"]')?.textContent).toContain("조회된 마루 코드가 없습니다"));
+      expect(container.querySelector('[data-testid="code-list-empty"]')?.textContent).toContain("조회된 마스터 코드가 없습니다"));
   });
 
   it("목록 행을 클릭하면 그 코드의 상세를 오른쪽에 보인다(탭을 새로 열지 않는다)", async () => {
@@ -275,13 +275,13 @@ describe("CodeMngPage", () => {
   });
 
   it("서버가 거부하면 오류 모달에 문구를 보인다", async () => {
-    regResponse = { meta: { success: false, message: "마루 코드·마루 데이터에 같은 ID 가 있습니다" } };
+    regResponse = { meta: { success: false, message: "마스터 코드·마루 데이터에 같은 ID 가 있습니다" } };
     await render();
     await openRegPopup();
     await typeInto("code-reg-id", "PROC_CD");
     await typeInto("code-reg-name", "공정 코드");
     await click("code-reg-save");
-    expect(visibleText(document.body)).toContain("마루 코드·마루 데이터에 같은 ID 가 있습니다");
+    expect(visibleText(document.body)).toContain("마스터 코드·마루 데이터에 같은 ID 가 있습니다");
   });
 
   it("원천은 MDM 읽기 전용으로만 보인다(선택 없음)", async () => {

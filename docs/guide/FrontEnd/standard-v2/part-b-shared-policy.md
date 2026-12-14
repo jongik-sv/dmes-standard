@@ -61,7 +61,7 @@ UI(폼·모달·메시지·탭·트리·레이아웃·portal-shell·로그인 �
 | `@dk-oasis/shared/closable-tabs`              | SHOULD                 | 닫을 수 있는 탭 머리 + 마운트 유지 패널 | §18              |
 | `@dk-oasis/shared/widget`                     | SHOULD                 | 위젯 자유 배치(탭·보드·틀·서랍·작업 공간) | §18              |
 | `@dk-oasis/shared/mdm-meta`                   | MAY                    | MDM 컬럼 사전 캡션·툴팁 메타(포털 탭이 공급자를 자동으로 씌운다), th/td 상세 표 라벨 `MdmFieldLabel`, 화면 값 검증 `useMdmValidation`·`validateMdmValue` | §18              |
-| `@dk-oasis/shared/master-code`                | SHOULD                 | 마스터 코드(MDM 「마루 코드」) 항목을 선택지·코드 → 이름으로(`useMasterCode`·`fetchMasterCode`, (module, code, group) 단위 보관·8초 상한·실패/빈 결과 미보관·`fallback` 이름) | §18              |
+| `@dk-oasis/shared/master-code`                | SHOULD                 | MDM 마스터 코드 항목을 선택지·코드 → 이름으로(`useMasterCode`·`fetchMasterCode`, (module, code, group) 단위 보관·8초 상한·실패/빈 결과 미보관·`fallback` 이름) | §18              |
 | `@dk-oasis/shared/modal`                      | MUST (모달 페이지)     | Modal 시스템                         | §11 E            |
 | `@dk-oasis/shared/message-provider`           | MUST                   | 사용자 메시지                        | §8               |
 | `@dk-oasis/shared/use-api-call`               | SHOULD                 | API 호출 + 메시지                    | §8               |

@@ -182,7 +182,7 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
         DmeTestSupport.ruleSet(jdbc, setId, setId, DomainJson.write(List.of(ruleIds)), status, 0);
     }
 
-    /** 표면등급 조건 변수(var 3)를 마루 코드 PROC_CD 의 코드 변수로 바꾼다(변수 코드 참조, D-162). */
+    /** 표면등급 조건 변수(var 3)를 마스터 코드 PROC_CD 의 코드 변수로 바꾼다(변수 코드 참조, D-162). */
     private void codeVarOnSurfGrd() {
         new MasterCodeFixtures(jdbc).seedProcCdBeforeDraftEdits();
         jdbc.update("UPDATE TB_MDM_RULE_VAR SET REF_CODE_ID = 'PROC_CD' WHERE MARU_RULE_ID = 'QLTY_GRD_JDG' AND VAR_ID = 3");
@@ -257,7 +257,7 @@ class RuleLedgerChecksTest extends AbstractMdmSharedDbTest {
                 row(3, "NORMAL", withCell(Q_ROW3, 3, Map.of("op", "NOT_IN", "list", List.of("83"))), null),
                 sample().get(3)))));
         assertEquals(List.of("CODE_VALUE_UNKNOWN"), codes(e), e.getMessage());
-        assertTrue(e.getMessage().contains("룰 저장 거부: CODE_VALUE_UNKNOWN 행 1·") && e.getMessage().contains("값 ZZ 이(가) 마루 코드 PROC_CD 에 없다"),
+        assertTrue(e.getMessage().contains("룰 저장 거부: CODE_VALUE_UNKNOWN 행 1·") && e.getMessage().contains("값 ZZ 이(가) 마스터 코드 PROC_CD 에 없다"),
                 e.getMessage());
     }
 

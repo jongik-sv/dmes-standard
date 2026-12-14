@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 마스터 코드(MDM 「마루 코드」) 항목 조회 훅 — 조회 칸·입력 칸 선택지와 표 열의 코드 → 이름 표시가 함께 쓴다.
+ * MDM 마스터 코드 항목 조회 훅 — 조회 칸·입력 칸 선택지와 표 열의 코드 → 이름 표시가 함께 쓴다.
  *
  * - 조회: `apiLovMaster(module, code, group?)` → `GET /api/{module}/lov/master/{code}[/{group}]`.
  *   응답은 REST 봉투 `{ data: [{ value, displayValue }] }`.

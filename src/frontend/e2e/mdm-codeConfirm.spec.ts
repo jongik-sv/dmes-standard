@@ -6,7 +6,7 @@ import { fillDateTime, loadMdmFixture } from "./support/mdm-e2e";
 import { gridRowById } from "./support/grid";
 
 /**
- * 마루 코드 버전 확정(codeConfirm) — TSK-06-05 design.md §3.4 화면 스모크 넷 + 수용 기준.
+ * 마스터 코드 버전 확정(codeConfirm) — TSK-06-05 design.md §3.4 화면 스모크 넷 + 수용 기준.
  *
  *   T1 담당자: 메뉴(마루 MDM > 마스터코드 > 버전 확정)로 화면이 열린다(스모크 넷 1, 수용 기준 5).
  *   T2 담당자: 확정 대기 목록이 서버 데이터(E2E_CF_OK·NOCHG·RACE)로 채워지고, keyword NO_SUCH 면 빈 상태(스모크 넷 2).
@@ -62,7 +62,7 @@ async function validate(page: Page, applyFrom: string) {
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("mdm codeConfirm — 마루 코드 버전 확정", () => {
+test.describe("mdm codeConfirm — 마스터 코드 버전 확정", () => {
   test.setTimeout(150_000);
 
   test.beforeAll(() => loadMdmFixture("mdm-codeConfirm.sql"));

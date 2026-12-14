@@ -97,13 +97,13 @@ public class DataMngService {
 
     // ── action: reg ──────────────────────────────────────────────────────────
 
-    /** 등록 — MDM 원천만(R10). ID 는 마루 코드·마루 데이터와 한 이름 공간이다(F15, MDM011). */
+    /** 등록 — MDM 원천만(R10). ID 는 마스터 코드·마루 데이터와 한 이름 공간이다(F15, MDM011). */
     public DataMngRegResult register(DataMngRegRequest request) {
         if (request == null) {
             throw invalid("등록할 값이 없습니다");
         }
         String id = trimToNull(request.getMaruDataId());
-        MaruHeaderRules.requireValidId(id, MaruHeaderRules.DATA); // F15 — 마루 코드와 같은 규칙
+        MaruHeaderRules.requireValidId(id, MaruHeaderRules.DATA); // F15 — 마스터 코드와 같은 규칙
         String name = MaruHeaderRules.requireName(request.getMaruDataName());
         String description = MaruHeaderRules.requireDescription(request.getDescription());
         String codePattern = MaruHeaderRules.requireCodePattern(request.getCodePattern());
