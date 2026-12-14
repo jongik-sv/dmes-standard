@@ -40,10 +40,11 @@
   "col|BTN_PERM|false",
   "col|EFF_BTN_PERM|false",
   "col|EFF_POPUP_PERM|false",
-  "col|MENU_CNT|false",
   "col|MENU_ID|false",
   "col|MENU_NM|false",
   "col|MENU_PATH|false",
+  "col|MENU_SETS|false",
+  "col|MENU_TP|false",
   "col|MENU_VIEW_YN|false",
   "col|OBJECT_ID|-",
   "col|OBJECT_NM|-",
@@ -55,6 +56,12 @@
   "col|USE_TP|-",
   "col|USE_TP|false",
   "col|__go|false"
+ ],
+ "m-mcm/page-components/csa/commPermBench/CompareModal.tsx": [
+  "col|objectName|false",
+  "col|sideA|false",
+  "col|sideB|false",
+  "col|status|false"
  ],
  "m-mcm/page-components/csa/commPermBench/DraftModals.tsx": [
   "col|AFTER_VAL|false",
@@ -83,6 +90,17 @@
   "col|REG|false",
   "col|STATE|false"
  ],
+ "m-mcm/page-components/csa/commPermBench/SimilarReportModal.tsx": [
+  "col|ADDED_OBJECT_IDS|false",
+  "col|ADDED_ROLE_ID|false",
+  "col|ALT_ROLE_IDS|false",
+  "col|BASE_GROUP_ID|false",
+  "col|BASE_ROLE_ID|false",
+  "col|FOLDER_PATHS|false",
+  "col|ROLE_GROUP_ID|false",
+  "col|ROLE_NM|false",
+  "col|_act|false"
+ ],
  "m-mcm/page-components/csa/commPermBench/model.ts": [
   "col|id|-"
  ],
@@ -93,7 +111,8 @@
   "col|OBJECT_ID|-",
   "col|POPUP_PERM|-",
   "col|ROLE_ID|-",
-  "col|__act|false"
+  "col|__act|false",
+  "col|__aiCell|false"
  ],
  "m-mcm/page-components/csa/commRoleGrpMng/page.tsx": [
   "col|END_ACTIVE_DATE|-",
@@ -114,18 +133,34 @@
   "col|START_ACTIVE_DATE|-",
   "col|USE_TP|-",
   "col|USE_TP|-",
-  "col|USE_TP|-",
-  "label|END_ACTIVE_DATE|유효 기한일|-",
-  "label|ROLE_GROUP_DESC|역할 그룹 설명|-",
-  "label|ROLE_GROUP_ID|역할 그룹 ID|-",
-  "label|ROLE_GROUP_NM|역할 그룹명|-",
-  "label|START_ACTIVE_DATE|유효 개시일|-",
-  "label|USE_TP|사용 여부|-"
+  "col|USE_TP|-"
  ],
  "m-mcm/page-components/csa/commRoleMng/RoleAddObjPanel.tsx": [
   "col|MENU_PATH|false",
   "col|OBJECT_ID|-",
   "col|OBJECT_NM|-"
+ ],
+ "m-mcm/page-components/csa/commRoleMng/RoleCheckPanel.tsx": [
+  "col|IN_PCT|false",
+  "col|ROLE_ID|false",
+  "col|SAME_PCT|false",
+  "col|__cmp|false"
+ ],
+ "m-mcm/page-components/csa/commRoleMng/RoleComparePanel.tsx": [
+  "col|objectName|false",
+  "col|sideA|false",
+  "col|sideB|false",
+  "col|status|false"
+ ],
+ "m-mcm/page-components/csa/commRoleMng/RoleDetailFields.tsx": [
+  "label|END_ACTIVE_DATE|유효 기한일|-",
+  "label|ID|ID|false",
+  "label|ROLE_DESC|역할 설명|-",
+  "label|ROLE_ID|역할 ID|-",
+  "label|ROLE_ID|역할 ID|-",
+  "label|ROLE_NM|역할명|-",
+  "label|START_ACTIVE_DATE|유효 개시일|-",
+  "label|USE_TP|사용 여부|-"
  ],
  "m-mcm/page-components/csa/commRoleMng/RolePermPanel.tsx": [
   "col|DATA_PERM|-",
@@ -136,24 +171,60 @@
   "col|__pop|false"
  ],
  "m-mcm/page-components/csa/commRoleMng/page.tsx": [
+  "col|CHIPS|false",
+  "col|CLEAN_ST|false",
   "col|END_ACTIVE_DATE|-",
   "col|GROUP_CNT|false",
   "col|PERM_CNT|false",
   "col|ROLE_DESC|-",
   "col|ROLE_ID|-",
   "col|ROLE_NM|-",
+  "col|SIM_ROLE_ID|false",
   "col|START_ACTIVE_DATE|-",
   "col|USER_CNT|false",
   "col|USE_TP|-",
-  "label|END_ACTIVE_DATE|유효 기한일|-",
-  "label|ID|ID|false",
-  "label|ROLE_DESC|역할 설명|-",
+  "col||-",
   "label|ROLE_GROUPS|들어 있는 그룹|false",
-  "label|ROLE_ID|역할 ID|-",
-  "label|ROLE_NM|역할명|-",
-  "label|START_ACTIVE_DATE|유효 개시일|-",
-  "label|USER_CNT|받은 사람|false",
-  "label|USE_TP|사용 여부|-"
+  "label|USER_CNT|받은 사람|false"
+ ],
+ "m-mcm/page-components/csa/commTeamStdMng/HrTab.tsx": [
+  "col|ALERT_CD|false",
+  "col|APPLY_DESC|false",
+  "col|EVT_DT|false",
+  "col|EVT_TP|false",
+  "col|ORDER_NO|false",
+  "col|USER_NM|false"
+ ],
+ "m-mcm/page-components/csa/commTeamStdMng/MemberTab.tsx": [
+  "col|PERIOD_VIEW|false",
+  "col|PERSONAL_GRPS_JSON|false",
+  "col|RECEIVE_VIEW|false",
+  "col|SCREEN_CNT|false",
+  "col|ST_CD|false",
+  "col|TEAM_TP|false",
+  "col|USER_ID|false",
+  "col|USER_NM|false"
+ ],
+ "m-mcm/page-components/csa/commTeamStdMng/SaveModal.tsx": [
+  "col|changeText|false",
+  "col|deptNm|false",
+  "col|fail|false",
+  "col|gain|false",
+  "col|lose|false",
+  "col|memberCnt|false"
+ ],
+ "m-mcm/page-components/csa/commTeamStdMng/TeamList.tsx": [
+  "col|DEPT_CD|false",
+  "col|DUP_CNT|false",
+  "col|MAIN_CNT|false",
+  "col|NM_VIEW|false",
+  "col|SCREEN_VIEW|false",
+  "col|STD_GRP_NMS|false",
+  "col|ST_VIEW|false",
+  "col|SUBPREV_VIEW|false"
+ ],
+ "m-mcm/page-components/csa/commTeamStdMng/model.ts": [
+  "col|apply|-"
  ],
  "m-mcm/page-components/csa/commUserMng/CommUserDetailForm.tsx": [
   "label|(식:labelName)|(식:label)|false",
@@ -459,7 +530,6 @@
   "label|domainName|도메인명|-",
   "label|examplesText|예시 값|false",
   "label|length|길이 / 소수 자리|false",
-  "label|maruCodeId|코드 참조|-",
   "label|parentDomainId|부모 도메인|-",
   "label|stdName|표준명|-",
   "label|unitCode|단위|-"
@@ -1007,8 +1077,6 @@
   "col|left|-",
   "col|left|-",
   "col|left|-",
-  "col|na|-",
-  "col|na|-",
   "col|note|false",
   "col|op|-",
   "col|op|-",
@@ -1016,6 +1084,7 @@
   "col|val|-"
  ],
  "m-mdm/pages/dme/ruleEdit/sections/columns/column-grid.tsx": [
+  "col|allow|-",
   "col|check|false",
   "col|collectAgg|-",
   "col|dataType|-",
@@ -1029,6 +1098,8 @@
   "col|label|false",
   "col|order|false",
   "col|prio|-",
+  "col|refCate|false",
+  "col|refCode|false",
   "col|resGrp|-",
   "col|varId|-",
   "col|varKind|-",
@@ -1189,6 +1260,28 @@
   "col|filler|-",
   "col|h1|-",
   "col|h2|-"
+ ],
+ "m-mls/pages/lsi/subMatDispatchReg/page.tsx": [
+  "col|alcCarTp|-",
+  "col|alcCarUnt|-",
+  "col|deGroup|-",
+  "col|deTp|-",
+  "col|group|-",
+  "col|name|-",
+  "col|no|-",
+  "col|pltGroup|-",
+  "col|pltTp|-",
+  "col|procCd|-",
+  "col|sampleYn|-",
+  "col|smtlCd|-",
+  "col|smtlCharNo|-",
+  "col|smtlCusCd|-",
+  "col|smtlFlowChl|-",
+  "col|smtlId|-",
+  "col|smtlLotNo|-",
+  "col|smtlPrNo|-",
+  "col|smtlSpc|-",
+  "col|unt|-"
  ],
  "m-mls/src/sample/SampleInventoryPanel.tsx": [
   "col|code|false",
