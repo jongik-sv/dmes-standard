@@ -65,6 +65,49 @@ export function useMessage(): MessageContextValue {
   return useMemo(() => ({ showMessage: (params: ShowMessageParams) => showMessage(params, tabId) }), [showMessage, tabId]);
 }
 
+export interface ConfirmOptions {
+  /** 창 제목. 기본 "확인". */
+  title?: string;
+}
+
+/**
+ * 확인 창을 띄우고 사람의 답을 기다린다 — [확인] 이면 true, [취소]·닫기면 false.
+ * `window.confirm` 대신 쓴다(화면 리팩토링 2026-12 R4): 모습이 공통 확인 창과 같고, AI 도우미가 채팅에서 확인받은 누름이면 창 없이 true 다.
+ *
+ * 같은 훅으로 앞 질문에 답하기 전에 다시 물으면 앞 질문은 false 로 끝낸다(창은 하나만 뜨므로 답할 수 없는 Promise 를 남기지 않는다).
+ *
+ * ```ts
+ * const confirm = useConfirm();
+ * if (!(await confirm("저장하시겠습니까?"))) return;
+ * ```
+ */
+export function useConfirm(): (message: string, options?: ConfirmOptions) => Promise<boolean> {
+  const { showMessage } = useMessage();
+  const pending = useRef<((answer: boolean) => void) | null>(null);
+  return useCallback(
+    (message: string, options?: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        pending.current?.(false);
+        let done = false;
+        const finish = (answer: boolean) => {
+          if (done) return;
+          done = true;
+          if (pending.current === finish) pending.current = null;
+          resolve(answer);
+        };
+        pending.current = finish;
+        showMessage({
+          title: options?.title ?? "확인",
+          message,
+          alertType: "confirm",
+          onConfirm: () => finish(true),
+          onCancel: () => finish(false),
+        });
+      }),
+    [showMessage],
+  );
+}
+
 export function useGfnMessage() {
   const { showMessage } = useMessage();
 

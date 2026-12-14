@@ -1,8 +1,8 @@
-# 메시지 (useMessage · useGfnMessage · MessageProvider · useApiCall · ErrorModal)
+# 메시지 (useMessage · useConfirm · useGfnMessage · MessageProvider · useApiCall · ErrorModal)
 
 저장·삭제 결과 토스트, 입력 검증 경고, 삭제 확인, 오류 모달 같은 사용자 메시지를 모든 화면에서 같은 방식으로 띄울 때 쓴다.
 
-- import: `import { useMessage, useGfnMessage, MessageProvider } from "@dk-oasis/shared/message-provider";` / `import { useApiCall, type ApiCallOptions } from "@dk-oasis/shared/use-api-call";` / `import { ErrorModal } from "@dk-oasis/shared/layout";`
+- import: `import { useMessage, useConfirm, useGfnMessage, MessageProvider } from "@dk-oasis/shared/message-provider";` / `import { useApiCall, type ApiCallOptions } from "@dk-oasis/shared/use-api-call";` / `import { ErrorModal } from "@dk-oasis/shared/layout";`
 - 소스: `src/frontend/shared/src/components/message-provider.tsx`, `src/frontend/shared/src/hooks/use-api-call.ts`, `src/frontend/shared/src/layout/ErrorModal.tsx`
 - 내부 구현: 모달은 shared `MessageModal`, 토스트는 Mantine `notifications`. `MessageProvider` 는 호스트의 `DmesUiProvider`(`src/frontend/shared/src/ui-provider/index.tsx:26`)가 이미 감싸므로 화면은 직접 감싸지 않는다
 
@@ -10,7 +10,7 @@
 
 - 쓴다: 모든 사용자 메시지. 화면은 `const { showMessage } = useMessage();` 를 쓴다. 객체 인자라 위치 인자인 `useGfnMessage` 보다 명확하다.
 - 쓴다: 오류 자동 표시가 필요한 API 호출에 한해 `useApiCall`.
-- 쓰지 않는다: `alert`·`window.confirm`·`console.error`·자작 토스트. `ErrorModal` 은 기존 화면 유지용이며 새 화면은 `showMessage` 를 쓴다.
+- 쓰지 않는다: `alert`·`window.confirm`(→ `useConfirm`)·`console.error`·자작 토스트. `ErrorModal` 은 기존 화면 유지용이며 새 화면은 `showMessage` 를 쓴다.
 - 팝업 창 자체는 [modal](modal.md).
 
 ## 표준 사용
@@ -36,6 +36,22 @@ export function useUnitMessages() {
 ```
 
 ## 변형
+
+### useConfirm (답을 기다리는 확인)
+
+확인 창의 답을 `Promise<boolean>` 으로 받는다. [확인] 이면 `true`, [취소]·닫기면 `false` 다. 「저장하지 않은 변경을 버릴까요?」 처럼 다음 줄이 답에 따라 갈리는 흐름에서 `window.confirm` 대신 쓴다. 안에서는 `showMessage({ alertType: "confirm" })` 를 부르므로 모습과 AI 자동 답 규칙(아래)이 같다.
+
+```tsx
+const confirm = useConfirm();
+const onSave = async () => {
+  if (!(await confirm("저장하시겠습니까?"))) return;
+  await save();
+};
+```
+
+- 제목은 `confirm(문구, { title })` 로 준다. 기본 「확인」.
+- 같은 훅으로 앞 질문에 답하기 전에 다시 물으면 앞 질문은 `false` 로 끝난다(창은 하나뿐이다).
+- 동기로 `boolean` 을 돌려줘야 하는 자리(`return window.confirm(...)`)는 부르는 쪽을 `async` 로 바꿔서 쓴다.
 
 ### useGfnMessage (위치 인자)
 
@@ -125,7 +141,7 @@ AI 가 단추를 누르고 결과를 듣는 동안(`screenMessages.pressing()`) 
 | confirm 에 `toast: true` 를 준다 | 무시된다(선택이 필요하므로 모달) |
 | 모달을 연 직후 다른 `showMessage` 를 또 부른다 | 모달은 한 번에 하나만 있어 뒤 호출이 앞 모달을 덮는다. 앞 모달의 콜백도 사라진다. 토스트는 영향이 없다 |
 | `message` 에 JSX 를 넘긴다 | `showMessage` 는 문자열만 받는다 |
-| `alert`·`window.confirm`·`console.error` 를 쓴다 | `showMessage` 로 바꾼다 |
+| `alert`·`window.confirm`·`console.error` 를 쓴다 | `showMessage` 로 바꾼다. 답을 기다려야 하면 `useConfirm` |
 | 새 화면에 `ErrorModal` 과 `errorMessage` 상태를 만든다 | `showMessage({ alertType: "error" })` 로 바꾼다 |
 | 새 화면에서 `useGfnMessage` 위치 인자로 메시지를 띄운다 | `showMessage` 객체 인자를 쓴다(Part B §9). `useGfnMessage` 는 기존 화면 호환용이다 |
 
