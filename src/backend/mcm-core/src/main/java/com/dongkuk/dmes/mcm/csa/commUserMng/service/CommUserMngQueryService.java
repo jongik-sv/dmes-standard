@@ -76,7 +76,7 @@ public class CommUserMngQueryService {
      * <p>처리:
      * <ol>
      *   <li>{@link SecUserRepository#searchByFilter(String, String, String)} — 본 18 컬럼 검색</li>
-     *   <li>각 row 의 DEPT_NM 부착 — 부서 마스터 코드 DEPT 스냅샷 하나로 이름을 붙인다(2026-12-14, DEPT 에 없으면 코드 그대로)</li>
+     *   <li>각 row 의 DEPT_NM 부착 — 부서 마루 코드 DEPT 스냅샷 하나로 이름을 붙인다(2026-12-14, DEPT 에 없으면 코드 그대로)</li>
      *   <li>{@link SecUserRepository#findAllUserIdEmpNo()} — ds_mainAll 적재 (V-004 / V-006 중복 검증용)</li>
      *   <li>{@code ds_main} + {@code ds_mainAll} 두 grid 반환</li>
      * </ol>
@@ -313,7 +313,7 @@ public class CommUserMngQueryService {
     }
 
     /**
-     * 조회 행들이 쓰는 부서코드의 부서명 — 부서 마스터 코드 DEPT(MDM) 스냅샷 하나로 붙인다(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체).
+     * 조회 행들이 쓰는 부서코드의 부서명 — 부서 마루 코드 DEPT(MDM) 스냅샷 하나로 붙인다(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체).
      *
      * <ul>
      *   <li>null·공백 부서코드는 맵에 없다 → DEPT_NM null.</li>
@@ -356,7 +356,7 @@ public class CommUserMngQueryService {
         row.put("GROUP_ID1", u.getGroupId1());
         row.put("GROUP_ID2", u.getGroupId2());
         row.put("GROUP_ID3", u.getGroupId3());
-        row.put("DEPT_NM", deptNm); // 부서 마스터 코드 DEPT 이름(없으면 코드)
+        row.put("DEPT_NM", deptNm); // 부서 마루 코드 DEPT 이름(없으면 코드)
         return row;
     }
 
@@ -453,7 +453,7 @@ public class CommUserMngQueryService {
     /**
      * action {@code commonUserDept} 본문. As-Is {@code selectCommDept} (xml:251~263 To-Be 갱신).
      *
-     * <p>부서 원장 = MDM 마스터 코드 DEPT(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체). 코드 앞부분 · 이름 포함 일치(대소문자 무시).
+     * <p>부서 원장 = MDM 마루 코드 DEPT(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체). 코드 앞부분 · 이름 포함 일치(대소문자 무시).
      * MDM 을 읽을 수 없으면 업무 오류(빈 목록으로 바꾸지 않는다 — 「부서 없음」으로 보이면 안 된다).
      *
      * <p>응답: {@code ds_userDept} (As-Is dataset 이름 보존 / 분석 §3.9 FX-006 commonDynamic 정합).
@@ -474,7 +474,7 @@ public class CommUserMngQueryService {
      * action {@code searchDeptLov} 본문 (2026-06-04 신설 / 사용자 결정).
      *
      * <p>Detail 영역 부서코드를 직접 타이핑하지 않고 검색 모달로 선택.
-     * 모달 그리드: DEPT_CD / DEPT_NM (부서 마스터 코드 DEPT, 2026-12-14).
+     * 모달 그리드: DEPT_CD / DEPT_NM (부서 마루 코드 DEPT, 2026-12-14).
      *
      * <p>처리: {@link Depts#search(String, int)} — keyword 를 코드 앞부분 또는 이름 포함 일치(대소문자 무시)로 찾는다.
      * 지금 적용 버전의 항목만 나온다(옛 USE_TP='Y' 거르기 대체). MDM 을 읽을 수 없으면 업무 오류.
