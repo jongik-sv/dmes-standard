@@ -1,0 +1,76 @@
+# 화면 리팩토링·튜닝 2026-12 (3회차) — 작업 관리
+
+작성일 2026-12-14. 대상은 화면(`src/frontend`)이다. 1·2회차는 백엔드만 다뤘다([1회차](../refactor-2026-10/README.md), [2회차](../refactor-be-2026-10/README.md)).
+항목별 근거는 [findings.md](./findings.md) 에 있다.
+
+- 사용자 결정(2026-12-14): 범위는 화면 중심. 특히 **공통 컴포넌트(`@dk-oasis/shared`)를 쓰지 않는 곳**을 확인한다. 진행은 한 세션에서 차례대로 한다(병렬 레인 없음).
+- 백엔드 이월 항목(2회차 F8 보안·S1~S9)은 이번 범위 밖이다.
+- 기준 커밋: 착수할 때 `dev` 에 태그 `refactor-2026-12-base` 를 단다.
+
+## 1. 진행 규칙
+
+- 동작과 모습은 그대로 둔다. 바꾸기 전에 지금 동작을 고정하는 시험을 먼저 둔다. 동작이 바뀌는 수정은 `fix(...)` 커밋으로 따로 둔다.
+- 지우지 않는다. 쓰지 않는 코드는 `git mv` 로 archive 에 옮긴다.
+- **새 shared 컴포넌트 등록**은 묻지 않고 한다(CLAUDE.md). **기존 shared 컴포넌트의 props·동작·모습을 바꾸는 일**은 사용자 승인 뒤에 한다. 이런 항목은 상태를 「결정 필요」 로 둔다.
+- 화면을 고치면 `A audit`·`M audit`(mantine-aggrid-ui 스킬), 대상 앱 tsc·vitest, ego-browser 화면 확인을 한다. 화면 문서가 있으면 help-doc 스킬로 갱신한다.
+- 한 항목 = 한 브랜치·한 커밋 묶음. dev 머지·push·u12 반영은 그때마다 사용자에게 묻는다.
+
+## 2. 상태 값
+
+대기 · 결정 필요 · 진행 · 완료(커밋) · 보류. 작업량 S·M·L, 위험 L·M·H. 검증 = `확인`(코드로 확인) 또는 `미확인`.
+
+## 3. 항목
+
+### R — 리팩토링(공통 부품 미사용)
+
+| ID | 항목 | 대상 | 작업량 | 위험 | 검증 | 상태 |
+|---|---|---|---|---|---|---|
+| R1 | 쓰지 않는 폴더·개발용 화면 보관: `page-components/access-management/`(가져다 쓰는 곳 없음), `app/oasis-test`(로그인 없이 열리는 옛 시험 화면, 기본값 admin/admin) | m-mcm | S | L | 확인 | 완료 |
+| R2 | 규칙 흐름 편집기 캔버스의 shared `react-flow` 사본 8개 정리 — 같은 것 2개는 바로 교체, 갈라진 6개는 차이를 shared 로 올리거나 화면 전용으로 남김 | m-mdm ruleSetEdit | M | M | 확인(사본), 미확인(차이 분류) | 대기(바로 교체분), 결정 필요(shared 변경분) |
+| R3 | 새 shared 부품: 아이콘 단추·링크 모양 단추(`IconButton`·`LinkButton` 가칭) — 원시 `<button>` 83곳의 주된 이유 | shared | M | L | 확인 | 대기 |
+| R4 | 새 shared 훅: 기다릴 수 있는 확인 창(`await confirm(...)` 모양) — `window.confirm` 12곳 교체용 | shared | S | L | 확인 | 완료(`useConfirm`) |
+| R5 | 옛 관리 화면 5개 정리: `window.confirm` → 공통 확인 창, 손으로 그린 「상세 정보」 상자(색 값 직접) → `CardFrame`·`ContentPanel`, 2천 줄 파일 나누기 | m-mcm csa: commMenuMng·commRoleMng·commUserMng·commRoleGrpMng·commUserRoleCopy | L | M | 확인 | 대기(R4 뒤) |
+| R6 | 권한 작업대 원시 단추 20곳 → R3 부품 | m-mcm commPermBench | M | L | 확인 | 대기(R3 뒤) |
+| R7 | 로그 뷰어·DB 뷰어의 손으로 만든 탭·트리·`<select>`·칸 나누기·아이콘 단추 → `closable-tabs`·`tree`·`Select`·`ContentBody resizable`·R3 | m-analog | L | M | 확인(위치), 미확인(대체 가능성) | 대기 |
+| R8 | m-mcm `app/page-layout.css`(973줄)가 shared `page-layout.css` 사본이다. 차이 303줄이 화면 전체에 덧씌워진다. 진짜 차이만 남기고 사본을 없앤다 | m-mcm, shared | M | H | 확인 | 결정 필요(모습이 바뀔 수 있음) |
+| R9 | 그리드 머리줄 이름 없음(audit P-S2) 29곳 — 카드 틀·대화 상자 안은 제외하고 나머지에 `title` | m-mdm, m-analog | S | L | 미확인(분류 전) | 대기 |
+
+### T — 화면 튜닝(빠르게 뜨고 덜 다시 그리기)
+
+| ID | 항목 | 대상 | 작업량 | 위험 | 검증 | 상태 |
+|---|---|---|---|---|---|---|
+| T0 | 기준 수치 재기: 화면 첫 로딩 시간·내려받는 JS 양·뜨는 동안 다시 그린 부품 수(§6) | m-mcm | S | L | — | 완료(옛 관리 화면 5개·포털) |
+| T1 | 첫 조회 상한 없음(audit P-R1) 6곳 — 조건 없이 누르면 전체 행을 받는다 | userQueryMng·CodePickerModal·domainMng·domainRegPop·codeMng·dataMng | M | M | 확인 | 대기 |
+| T2 | 큰 관리 화면의 상세 폼이 화면 맨 위에 상태를 두는지(한 글자마다 화면 전체 다시 그림, 가이드 R12) — T0 측정 뒤 해당 화면만 고침 | R5 화면들, 규칙 화면 | M | M | 미확인 | 대기 |
+| T3 | m-mls 샘플 화면이 1만 줄 가짜 데이터(`m30-mock-data.ts`)를 그대로 묶음에 넣음 | m-mls | S | L | 확인 | 보류(샘플 단계) |
+
+이미 잘 되어 있는 것: 포털 화면은 화면마다 따로 불러온다(`lib/generated/page-registry.ts` 의 `import()`). 금지 라이브러리(`@mantine/*`·`ag-grid-*`) 직접 사용은 0건이다.
+
+## 4. 순서(제안)
+
+1. T0 기준 수치 → R1 보관(oasis-test 는 결정 뒤)
+2. R3·R4 새 shared 부품 → R2 바로 교체분
+3. R5 옛 관리 화면(한 화면씩) + T2
+4. T1 → R6 → R9
+5. R7 analog, R8 CSS 사본(결정 뒤)
+
+## 5. 기준 수치(T0)
+
+측정 방법: m-mcm 운영 빌드(`next start -H 127.0.0.1 -p 5190`), ego-browser, 캐시 끔, 화면마다 3번 열어 가운데 값. 화면은 단독 창 경로(`/popup/mcm/…`)로 연다.
+「그린 부품 수」 는 React DevTools 자리(`__REACT_DEVTOOLS_GLOBAL_HOOK__`)에 넣은 집계 스크립트가 화면이 뜨고 2.5초 동안 실제로 다시 실행된 함수·클래스 부품 수를 센 값이다(AG Grid 셀 부품 포함). 스크립트: 세션 scratchpad `r3/measure/`.
+
+| 화면 | 첫 API 끝(ms) | JS(KB, 개) | API 호출 | 커밋 | 그린 부품 수 |
+|---|---|---|---|---|---|
+| 포털 홈 | 415 | 3,686 / 43 | 16 | 207 | 17,272 |
+| 메뉴 관리 commMenuMng | 357 | 2,607 / 28 | 11 | 81 | 51,023 |
+| 역할 관리 commRoleMng | 260 | 2,672 / 28 | 11 | 56 | 18,204 |
+| 사용자 관리 commUserMng | 270 | 2,829 / 29 | 10 | 74 | 37,421 |
+| 역할그룹 관리 commRoleGrpMng | 236 | 2,499 / 25 | 9 | 53 | 13,202 |
+| 사용자 권한 복사 commUserRoleCopy | 135 | 958 / 16 | 2 | 8 | 242 |
+
+## 6. 기록
+
+| 날짜 | 내용 |
+|---|---|
+| 2026-12-14 | 점검(읽기 전용) 끝, 이 문서·findings.md 작성 |
+| 2026-12-14 | 기준 태그 `refactor-2026-12-base`(=33cbef6bc, 위젯 AI 수정 로컬 dev 머지 뒤). R1 보관, R4 `useConfirm`, T0 기준 수치 |
