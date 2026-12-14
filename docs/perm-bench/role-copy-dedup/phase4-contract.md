@@ -205,10 +205,10 @@ Optional<LocalDateTime> nextChange(String userId);        // 개인 · 팀 소�
 
 | TP | OP | KEY1 | KEY2 | 속성 | 검사 |
 |---|---|---|---|---|---|
-| `DEPT_GRP` | ADD · DEL | DEPT_CD | ROLE_GROUP_ID | - | 팀 코드 `TB_MCM_DEPT_INFO` 에 있음, 그룹 사용 중, SYSADMIN · 민감 그룹 금지(`PERM_TEAM_STD_SENSITIVE`) |
+| `DEPT_GRP` | ADD · DEL | DEPT_CD | ROLE_GROUP_ID | - | 팀 코드가 MDM 마스터코드 `DEPT` 에 있음(2026-12-14 전환), 그룹 사용 중, SYSADMIN · 민감 그룹 금지(`PERM_TEAM_STD_SENSITIVE`) |
 | `USER_TEAM` | UPD | USER_TEAM_ID | - | `endDate`(필수) | 행이 PREV, 새 종료일 ≤ 지금 종료일 · ≥ 오늘 - 1일. 사유 필수 |
 
-- 잠금 = `dept:{DEPT_CD}`(`TB_MCM_DEPT_INFO.DEPT_CD` FOR UPDATE), `user:{USER_ID}`(USER_TEAM UPD). 지문 범위 `dept:` = 그 팀 DEPT_ROLEGROUP 행.
+- 잠금 = `dept:{DEPT_CD}`(`TB_MCM_SEC_TEAM_LOCK.DEPT_CD` FOR UPDATE, 행이 없으면 먼저 추가 — 2026-12-14 `TB_MCM_DEPT_INFO` 삭제로 바뀜), `user:{USER_ID}`(USER_TEAM UPD). 지문 범위 `dept:` = 그 팀 DEPT_ROLEGROUP 행.
 - 영향 대상 사람 = 그 팀 살아 있는 소속 사람. 잃는 사람 ≥ 1 → 기존 `PERM_NEED_CONFIRM` 흐름.
 - 이력 = `PERM_HIS_DTL` TARGET_TP `DEPT_GRP` · `USER_TEAM`. 쓰기 순서 = ROLE · ROLEGROUP 다음, USER_GRP 앞.
 

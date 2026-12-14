@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.userq.dto.UserQueryMngRequest;
 import com.dongkuk.dmes.mcm.userq.dto.UserQueryRequest;
 import com.dongkuk.dmes.mcm.userq.entity.UserQueryDef;
@@ -16,6 +17,7 @@ import com.dongkuk.dmes.mcm.userq.service.UserQueryService;
 import com.dongkuk.dmes.mcm.widget.common.WidgetUserContext;
 import com.dongkuk.dmes.mcm.widget.common.WidgetUserContextResolver;
 import com.dongkuk.dmes.mcm.widget.def.repository.WidgetDefRepository;
+import com.dongkuk.dmes.mcm.common.code.FakeMasterCodeLookup;
 import com.dongkuk.dmes.mcm.widget.query.QueryCodeLookup;
 import com.dongkuk.dmes.mcm.widget.query.WidgetQueryDataSource;
 import com.dongkuk.dmes.mcm.widget.query.WidgetQueryExecutor;
@@ -53,7 +55,6 @@ class UserQuerySamplesOraTest {
     @Autowired UserQueryDefRepository defRepository;
     @Autowired UserQueryAssignRepository assignRepository;
     @Autowired UserQueryStore store;
-    @Autowired DeptInfoRepository deptRepository;
     private UserQueryMngService mng;
     private UserQueryService user;
 
@@ -69,8 +70,9 @@ class UserQuerySamplesOraTest {
             public boolean groupExists(String groupCd) { return true; } // 견본이 쓰는 그룹은 시더가 넣는다 — 여기서는 있다고 본다
         };
         executor.setCodeLookup(lookup);
-        mng = new UserQueryMngService(defRepository, assignRepository, store, executor, deptRepository);
+        mng = new UserQueryMngService(defRepository, assignRepository, store, executor, DeptLookup.of(Depts.EMPTY));
         mng.setCodeLookup(lookup);
+        mng.setMasterCodeLookup(new FakeMasterCodeLookup().with("USRQ_CTG", "SAMPLE")); // 견본 분류(MDM V15)
         user = new UserQueryService(defRepository, assignRepository, store, executor, resolver);
         insertSamples();
     }
@@ -85,7 +87,7 @@ class UserQuerySamplesOraTest {
     /**
      * V15 문장(주석 제외, 「;」 줄바꿈으로 나눔)을 실행한다. 두 번 실행해도 중복이 없는지(멱등)도 함께 본다.
      * 이어서 뒤 V 파일이 견본을 고친 문장(V23 — 견본 SQL 의 ORDER BY FULL_SEQ 를 MENU_SEQ 로,
-     * V47 — 화면 사용 표 이름을 TB_MCM_SEC_ 로)도 같은 순서로 두 번 실행한다.
+     * V47 — 화면 사용 표 이름을 TB_MCM_SEC_ 로, V48 — SAMPLE_USER_FIND 의 부서 표 조인을 뺀다)도 같은 순서로 두 번 실행한다.
      * 칸을 지우는 PL/SQL 블록 등 견본 표가 아닌 문장은 건너뛴다(시험 PDB 는 Flyway 가 이미 적용했다).
      */
     private void insertSamples() {
@@ -95,6 +97,9 @@ class UserQuerySamplesOraTest {
                 if (statement.stripLeading().startsWith("UPDATE TB_MCM_USRQ_DEF")) jdbc.execute(statement);
             }
             for (String statement : statementsOf("V47__rename_sec_tables_to_mcm.sql")) {
+                if (statement.stripLeading().startsWith("UPDATE TB_MCM_USRQ_DEF")) jdbc.execute(statement);
+            }
+            for (String statement : statementsOf("V48__drop_dept_info.sql")) {
                 if (statement.stripLeading().startsWith("UPDATE TB_MCM_USRQ_DEF")) jdbc.execute(statement);
             }
         }
@@ -124,6 +129,7 @@ class UserQuerySamplesOraTest {
             assertThat(d.getCategoryCd()).isEqualTo("SAMPLE");
             assertThat(d.getModuleCd()).isEqualTo("MCM");
             assertThat(d.getSqlText()).doesNotContain("SQL_TEXT"); // 견본이 SQL 본문 열을 고르지 않는다
+            assertThat(d.getSqlText()).doesNotContain("TB_MCM_DEPT_INFO"); // V48 — 부서는 MDM 마루 코드 DEPT
         }
     }
 

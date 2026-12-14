@@ -12,7 +12,6 @@ import {
   layoutDisplayName,
   layoutItemsFromRows,
   layoutItemsToRows,
-  pageDeptLookupRows,
   prunePending,
   tabsFromLayout,
   type DeptRow,
@@ -95,26 +94,6 @@ describe("addPendingDept · prunePending", () => {
       { layoutKey: "D300", deptNm: "설비팀" },
     ];
     expect(prunePending(pending, [S("D100", "생산팀", 4)])).toEqual([{ layoutKey: "D300", deptNm: "설비팀" }]);
-  });
-});
-
-describe("pageDeptLookupRows — 부서 검색 팝업 한 페이지", () => {
-  const depts = [DEPT("D1", "가"), DEPT("D2", "나"), DEPT("D3", "다")];
-
-  it("부서코드·부서명을 code·name 으로 바꾸고 전체 건수를 알린다", () => {
-    expect(pageDeptLookupRows(depts, 0, 2)).toEqual({
-      rows: [
-        { code: "D1", name: "가" },
-        { code: "D2", name: "나" },
-      ],
-      totalElements: 3,
-    });
-  });
-
-  it("다음 페이지·범위를 넘은 페이지·빈 목록", () => {
-    expect(pageDeptLookupRows(depts, 1, 2).rows).toEqual([{ code: "D3", name: "다" }]);
-    expect(pageDeptLookupRows(depts, 5, 2)).toEqual({ rows: [], totalElements: 3 });
-    expect(pageDeptLookupRows([], 0, 10)).toEqual({ rows: [], totalElements: 0 });
   });
 });
 

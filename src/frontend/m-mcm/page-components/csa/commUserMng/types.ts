@@ -50,9 +50,9 @@ export interface CommUserMngRow extends Record<string, unknown> {
   START_ACTIVE_DATE?: string | null;
   /** D-006 / G-007 — 유효기한일 / 논리삭제 마감일. rowAdd 기본값 = "99991231" → To-Be 9999-12-31. */
   END_ACTIVE_DATE?: string | null;
-  /** D-007 / G-008 — 부서코드 (LV-005 TB_MCM_DEPT_INFO / V-102 필수). */
+  /** D-007 / G-008 — 부서코드 (LV-005 MDM 마스터코드 DEPT / V-102 필수). */
   DEPT_CD?: string;
-  /** 부속 — DEPT_INFO 부착 표시명 (정책 #2 / T-008 — As-Is EAI scalar subquery 대체). */
+  /** 부속 — MDM DEPT 부착 표시명, DEPT 에 없으면 코드 (정책 #2 / T-008). */
   DEPT_NM?: string | null;
   /** D-008 / G-009 — 사용자분류코드. */
   USER_CATEGORY_CD?: string;
@@ -216,7 +216,7 @@ export interface CommUserMngRoleGrpListRow extends Record<string, unknown> {
   ROLE_GROUP_NM?: string;
 }
 
-/** 부서 LoV row (ds_userDept) — D-007 commonDynamic 부서 팝업 (정책 #2 TB_MCM_DEPT_INFO). */
+/** 부서 LoV row (ds_userDept) — D-007 commonDynamic 부서 팝업 (정책 #2 MDM 마스터코드 DEPT). */
 export interface CommUserMngDeptRow extends Record<string, unknown> {
   DEPT_CD: string;
   DEPT_NM?: string;

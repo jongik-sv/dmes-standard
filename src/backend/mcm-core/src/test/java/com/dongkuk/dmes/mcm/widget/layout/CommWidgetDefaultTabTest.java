@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.widget.layout.dto.CommWidgetDefaultTabRequest;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultTab;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultTabItem;
@@ -32,6 +32,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /** {@link CommWidgetDefaultTabService} — 기본 탭 불러오기·저장 검사(키당 5개·이름 중복·빈 목록 허용·새 ID)·지우기·순서(§3.2). */
@@ -41,7 +42,7 @@ class CommWidgetDefaultTabTest {
     @Mock WidgetDefaultTabRepository tabRepository;
     @Mock WidgetDefaultTabItemRepository itemRepository;
     @Mock WidgetDefaultTabWriter writer;
-    @Mock DeptInfoRepository deptRepository;
+    @Spy FakeDeptLookup deptLookup = new FakeDeptLookup();
 
     @InjectMocks CommWidgetDefaultTabService service;
 
@@ -119,7 +120,7 @@ class CommWidgetDefaultTabTest {
     @Test
     @DisplayName("기존 기본 탭 저장 — 같은 ID 로 바꾸고 순서는 요청 값(없으면 그대로), 위젯 검사는 「홈」 기본 배치와 같다")
     void saveExisting() {
-        when(deptRepository.existsById("D100")).thenReturn(true);
+        deptLookup.with("D100", "생산팀");
         when(tabRepository.findByLayoutKeyOrderByTabSeqAscTabIdAsc("D100"))
                 .thenReturn(List.of(tab("D100", "def-1", "a", 1), tab("D100", "def-3", "b", 2)));
         when(writer.save(eq("D100"), eq("def-3"), eq("b2"), eq(2), anyList())).thenReturn("def-3");
@@ -153,7 +154,7 @@ class CommWidgetDefaultTabTest {
         when(writer.save(eq("*"), eq("def-2"), eq("t2"), eq(2), anyList())).thenReturn("def-2");
         service.saveDefaultTab(req("*", "def-2", "t2", null), List.of());
 
-        when(deptRepository.existsById("X999")).thenReturn(false);
+        deptLookup.with("D100", "생산팀"); // X999 는 DEPT 에 없다
         assertThatThrownBy(() -> service.saveDefaultTab(req("X999", null, "a", null), List.of()))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("부서");
     }

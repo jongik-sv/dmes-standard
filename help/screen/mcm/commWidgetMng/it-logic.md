@@ -22,7 +22,7 @@
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commWidgetMng.bpmn` |
 | 서비스 빈 | `commWidgetMngService` → `CommWidgetMngService.java`(정의) · `commWidgetLayoutService` → `CommWidgetLayoutService.java`(홈 배치) · `commWidgetDefaultTabService` → `CommWidgetDefaultTabService.java`(기본 탭) |
 | 주 테이블 | `MCMAPUSER.TB_MCM_WIDGET_DEF` · `TB_MCM_WIDGET_DEFAULT_LAYOUT` · `TB_MCM_WIDGET_DEFAULT_TAB` · `TB_MCM_WIDGET_DEFAULT_TAB_ITEM`(저장) |
-| 함께 조회하는 테이블 | `TB_MCM_SEC_USER_WIDGET`(사용자 수) · `TB_MCM_SEC_USER_WIDGET_TAB`(탭 번호 채번) · `TB_MCM_DEPT_INFO`(부서) |
+| 함께 조회하는 테이블 | `TB_MCM_SEC_USER_WIDGET`(사용자 수) · `TB_MCM_SEC_USER_WIDGET_TAB`(탭 번호 채번) · MDM 마스터코드 `DEPT`(부서) |
 | 트랜잭션 | 서비스 빈 3개에는 `@Transactional` 이 없습니다. 정의 저장·삭제는 저장소를 한 번 호출합니다. 배치·탭 저장은 `WidgetLayoutWriter`·`WidgetDefaultTabWriter` 의 `@Transactional` 메서드가 한 트랜잭션으로 묶습니다 |
 | 줄 번호 기준 | `d0f569e59` |
 
@@ -74,7 +74,7 @@
 
 ## 저장 흐름
 
-action `save` 는 `CommWidgetMngService.save` :117 에서 아래 순서로 처리합니다.
+action `save` 는 `CommWidgetMngService.save` :129 에서 아래 순서로 처리합니다.
 
 - P-01-P-03 은 저장 전 검사입니다. 하나라도 걸리면 아무것도 저장하지 않습니다.
 - P-04 에서 행 하나를 저장하고, P-05 에서 이벤트를 발행합니다.
@@ -215,7 +215,7 @@ flowchart TD
 
 - **입력**: layoutKey(`*` 또는 부서 코드), `grids.widgets.rows`
 - **처리**:
-  1. layoutKey 필수, 30자 이하. `*` 가 아니면 `TB_MCM_DEPT_INFO` 에 있어야 합니다
+  1. layoutKey 필수, 30자 이하. `*` 가 아니면 MDM 마스터코드 `DEPT` 에 있어야 합니다(`requireDeptKey`). 없으면 `부서 기준 정보(MDM 마스터코드 DEPT)에 없는 부서입니다: …`, MDM 을 조회할 수 없으면 `부서 기준 정보(MDM 마스터코드 DEPT)를 읽을 수 없습니다. …`
   2. 위젯 0개는 거절, 30개 초과도 거절
   3. 행마다 `toItem` 으로 자리·크기·잠금을 검사하고 instId 중복을 확인합니다
   4. `WidgetLayoutWriter.replace` 가 한 트랜잭션에서 그 키의 행을 삭제하고 다시 추가합니다
@@ -278,11 +278,11 @@ flowchart TD
 
 | action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `search` | `CommWidgetMngService.search` :77 | WIDGET_DEF, SEC_USER_WIDGET | widgetId 가 있으면 그 행 하나(설정 포함). 없으면 전체 행 + 위젯별 사용자 수(`usage`). 화면 목록은 `includeConfig=false` 로 설정 칸을 조회하지 않습니다 |
-| `searchLayouts` | `CommWidgetLayoutService.searchLayouts` :67 | DEFAULT_LAYOUT, DEFAULT_TAB, DEPT_INFO | 배치나 기본 탭이 있는 키 목록. 전사 먼저, 그다음 부서 이름 순 |
+| `search` | `CommWidgetMngService.search` :89 | WIDGET_DEF, SEC_USER_WIDGET | widgetId 가 있으면 그 행 하나(설정 포함). 없으면 전체 행 + 위젯별 사용자 수(`usage`). 화면 목록은 `includeConfig=false` 로 설정 칸을 조회하지 않습니다 |
+| `searchLayouts` | `CommWidgetLayoutService.searchLayouts` :66 | DEFAULT_LAYOUT, DEFAULT_TAB, MDM `DEPT` | 배치나 기본 탭이 있는 키 목록. 전사 먼저, 그다음 부서 이름 순 |
 | `loadLayout` | `loadLayout` :106 | DEFAULT_LAYOUT | 그 키의 「홈」 배치. `effective=Y` 이면 상위 부서 → 전사 순으로 대신 찾습니다. 화면은 항상 `N` 을 전송합니다 |
-| `searchDepts` | `searchDepts` :169 | DEPT_INFO | 사용 중인 부서 중 코드·이름이 입력 글자로 시작하는 부서, 50건까지 |
-| `loadDefaultTabs` | `CommWidgetDefaultTabService.loadDefaultTabs` :50 | DEFAULT_TAB, DEFAULT_TAB_ITEM | 그 키의 기본 탭과 위젯. 상위 부서 대체는 하지 않습니다 |
+| `searchDepts` | `searchDepts` :168 | MDM `DEPT` | 마스터코드 지금 버전의 부서 중 코드·이름이 입력 글자로 시작하는 부서, 마스터코드 순서로 50건까지 |
+| `loadDefaultTabs` | `CommWidgetDefaultTabService.loadDefaultTabs` :49 | DEFAULT_TAB, DEFAULT_TAB_ITEM | 그 키의 기본 탭과 위젯. 상위 부서 대체는 하지 않습니다 |
 
 - 화면 목록은 코드 등록부(`WIDGET_REGISTRY`)와 DB 행을 합쳐 구성합니다(`buildAdminRows` `form-model.ts:56`). 정의 위젯은 행을 선택하면 `search`(widgetId)로 설정을 조회한 뒤에 폼을 엽니다(`openRowForm` `WidgetListTab.tsx:220`).
 
@@ -360,11 +360,11 @@ flowchart TD
 
 소스를 확인하면서 찾은 불일치입니다. 수정하지 않고 기록만 합니다.
 
-- **기본 배치에 놓인 정의 위젯 삭제**: 삭제 검사는 `TB_MCM_SEC_USER_WIDGET` 의 사용자 수만 집계합니다(`CommWidgetMngService.java:208`, `WidgetUsageRepository.java:20-21`). `TB_MCM_WIDGET_DEFAULT_LAYOUT`·`TB_MCM_WIDGET_DEFAULT_TAB_ITEM` 에만 배치된 정의 위젯은 삭제됩니다. 기본 배치 저장도 widgetId 가 있는지 확인하지 않습니다(`CommWidgetLayoutService.java:237`). 삭제 뒤 고정 탭에 어떻게 표시되는지는 실측하지 않았습니다.
-- **빈 코드 위젯 덮어쓰기 행**: 화면은 칸을 모두 비운 코드 위젯 저장을 허용하지 않습니다(`form-model.ts:417-439`). 서버는 거절하지 않으므로 API 로 호출하면 덮어쓰기 칸이 모두 NULL 인(사용 Y) C 행이 생깁니다(`CommWidgetMngService.java:163-169`).
+- **기본 배치에 놓인 정의 위젯 삭제**: 삭제 검사는 `TB_MCM_SEC_USER_WIDGET` 의 사용자 수만 집계합니다(`CommWidgetMngService.java:221`, `WidgetUsageRepository.java:20-21`). `TB_MCM_WIDGET_DEFAULT_LAYOUT`·`TB_MCM_WIDGET_DEFAULT_TAB_ITEM` 에만 배치된 정의 위젯은 삭제됩니다. 기본 배치 저장도 widgetId 가 있는지 확인하지 않습니다(`CommWidgetLayoutService.java:229`). 삭제 뒤 고정 탭에 어떻게 표시되는지는 실측하지 않았습니다.
+- **빈 코드 위젯 덮어쓰기 행**: 화면은 칸을 모두 비운 코드 위젯 저장을 허용하지 않습니다(`form-model.ts:417-439`). 서버는 거절하지 않으므로 API 로 호출하면 덮어쓰기 칸이 모두 NULL 인(사용 Y) C 행이 생깁니다(`CommWidgetMngService.java:176-182`).
 - **코드에서 사라진 위젯의 덮어쓰기 행**: 관리 목록은 코드 등록부에 있는 위젯만 C 행과 합칩니다(`form-model.ts:67-88`). 코드에서 삭제한 위젯의 C 행은 목록에 보이지 않으므로 화면에서 삭제할 수 없습니다.
-- **쓰지 않는 코드**: `WidgetLayoutWriter.delete`(`WidgetLayoutWriter.java:49`)를 호출하는 곳이 없습니다. `deleteLayout` 은 `WidgetDefaultTabWriter.deleteKey` 를 사용합니다(`CommWidgetLayoutService.java:159`). `loadLayout` 의 `effective=Y` 대체 경로(`CommWidgetLayoutService.java:108-115`)도 화면에서 호출하지 않습니다(`LayoutTab.tsx:112`, `layout-store.ts:64` 모두 `N`).
-- **길이 한도 차이(서버가 더 좁음)**: 이름은 서버·화면 50자, DB 100자입니다(`CommWidgetMngService.java:38`, `V1__baseline.sql:679`). 기본 탭 이름은 서버 20자, DB 60자입니다(`CommWidgetDefaultTabService.java:31`, `V1__baseline.sql:733`). 현재는 문제가 없지만, DB 에 직접 입력한 값은 화면에서 다시 저장할 때 거절됩니다.
+- **쓰지 않는 코드**: `WidgetLayoutWriter.delete`(`WidgetLayoutWriter.java:49`)를 호출하는 곳이 없습니다. `deleteLayout` 은 `WidgetDefaultTabWriter.deleteKey` 를 사용합니다(`CommWidgetLayoutService.java:158`). `loadLayout` 의 `effective=Y` 대체 경로(`CommWidgetLayoutService.java:109-116`)도 화면에서 호출하지 않습니다(`LayoutTab.tsx:112`, `layout-store.ts:64` 모두 `N`).
+- **길이 한도 차이(서버가 더 좁음)**: 이름은 서버·화면 50자, DB 100자입니다(`CommWidgetMngService.java:40`, `V1__baseline.sql:679`). 기본 탭 이름은 서버 20자, DB 60자입니다(`CommWidgetDefaultTabService.java:30`, `V1__baseline.sql:733`). 현재는 문제가 없지만, DB 에 직접 입력한 값은 화면에서 다시 저장할 때 거절됩니다.
 
 ## 소스 위치
 

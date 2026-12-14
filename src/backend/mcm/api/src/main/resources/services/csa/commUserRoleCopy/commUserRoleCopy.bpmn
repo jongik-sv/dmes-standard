@@ -20,7 +20,7 @@
       - #1 / Q-001 — As-Is 외부 namespace CommUserMngMapper.selectRoleMergeObject 결함 정정 →
                      본 화면 namespace 정본 → JPA findRoleGroupIdsToCopy 흡수
       - #2 / Q-004 — As-Is EAI scalar subquery (EAIUSER.IF_GW01MMFSHD01/02) 폐기 →
-                     DMES 자체 TB_MCM_DEPT_INFO LEFT JOIN
+                     부서 이름 = MDM 마스터코드 DEPT (2026-12-14, 옛 TB_MCM_DEPT_INFO 조인 대체)
       - #3 / Q-003 — BPMN save flow 후속 task 미연결 = As-Is 의도된 분리 (FE 콜백 재조회 패턴) 보존
                      save 분기는 EndEvent 직진 — FE 가 별도 fn_searchUserList() 호출로 ds_userFrom 새로고침
       - #5 — Q-005 RESP_GBN='A' 추가 / Q-008 WORKS_CODE='P' Permission 하드코딩 보존
@@ -59,11 +59,11 @@
       <bpmn:outgoing>flow_save</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <!-- ─────────── action: searchUserList — 전체 사용자 List 조회 (selectUserList + DEPT_INFO LEFT JOIN) ─────────── -->
+    <!-- ─────────── action: searchUserList — 전체 사용자 List 조회 (selectUserList + 부서 이름 MDM DEPT) ─────────── -->
     <!-- 2026-06-04 fix (a) — dto 추가 (CommUserRoleCopySearchRequest) 로 optional pUserIdCopy 전달
          (Copy 대상 = 본인 응답 제외). pUserIdCopy 가 null/blank 이면 종전과 동일하게 전체 사용자 반환. -->
     <bpmn:sequenceFlow id="flow_searchUserList" name="searchUserList" sourceRef="actionGateway" targetRef="searchUserListTask" />
-    <bpmn:serviceTask id="searchUserListTask" name="전체 사용자 조회 (TB_MCM_SEC_USER + DEPT_INFO LEFT JOIN)" camunda:class="commUserRoleCopyService">
+    <bpmn:serviceTask id="searchUserListTask" name="전체 사용자 조회 (TB_MCM_SEC_USER + 부서 이름 MDM DEPT)" camunda:class="commUserRoleCopyService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="searchUserList" />

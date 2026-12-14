@@ -10,6 +10,8 @@ import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.csa.commPerm.MembershipGrants;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.dto.CommUserRoleCopySaveRequest;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.dto.CommUserRoleCopySearchRequest;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.entity.SecUserRollHis;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
@@ -26,6 +28,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,7 +58,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.blankToNull;
  * <ul>
  *   <li>{@code SecUserMapping}·{@code SecUserMappingRepository} (W5 owner) / {@code MembershipGrants} 재사용</li>
  *   <li>{@code SecUserRollHis} (W5 owner) / {@code SecUserRollHisRepository#save} 재사용</li>
- *   <li>SecUser / DeptInfo (W5 owner) — EntityManager native query 직접 (W6 패턴 정합)</li>
+ *   <li>SecUser (W5 owner) — EntityManager native query 직접 (W6 패턴 정합). 부서 이름 = 부서 마루 코드 DEPT(DeptLookup)</li>
  * </ul>
  *
  * <p>To-Be 정책 (분석 §11 + Q-001~Q-006 해소 2026-05-31):
@@ -63,7 +66,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.blankToNull;
  *   <li>#1 / Q-001 — As-Is 외부 namespace {@code CommUserMngMapper.selectRoleMergeObject} 결함 정정 →
  *       본 화면 namespace 정본 → JPA ({@code MembershipGrants#activeMappingsToCopy}, 지금 유효한 소속만 D26)</li>
  *   <li>#2 / Q-004 — As-Is EAI scalar subquery (EAIUSER.IF_GW01MMFSHD01/02) 폐기 →
- *       DMES 자체 {@code TB_MCM_DEPT_INFO LEFT JOIN}</li>
+ *       DMES 자체 부서 이름(2026-12-14 부터 MDM 부서 마루 코드 DEPT — 옛 TB_MCM_DEPT_INFO 조인 대체)</li>
  *   <li>#3 / Q-003 — BPMN save flow 후속 task 미연결 = As-Is 의도된 분리 (FE 콜백 재조회 패턴) 보존</li>
  *   <li>#5 — Q-005 RESP_GBN='A' 추가 / Q-008 WORKS_CODE='P' Permission 하드코딩 보존</li>
  *   <li>#6 / Q-002 / Q-006 — As-Is 외부 namespace {@code TB_MCM_SEC_USER_ROLL_HIS_Mapper.mergePK} 폐기 →
@@ -105,6 +108,14 @@ public class CommUserRoleCopyService {
     private final ApplicationEventPublisher eventPublisher;
     private final com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard;
 
+    /** 부서 이름(부서 마루 코드 DEPT). 없는 구성(시험)·MDM 장애·DEPT 에 없는 부서는 코드 그대로. */
+    private DeptLookup deptLookup;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDeptLookup(DeptLookup deptLookup) {
+        this.deptLookup = deptLookup;
+    }
+
     public CommUserRoleCopyService(SecUserMappingRepository secUserMappingRepository,
                                    SecUserRollHisRepository secUserRollHisRepository,
                                    SecRoleGroupMappingRepository secRoleGroupMappingRepository,
@@ -124,15 +135,13 @@ public class CommUserRoleCopyService {
     /**
      * action {@code searchUserList} 진입점. As-Is {@code selectUserList} (xml:7~19) 변환.
      *
-     * <p>To-Be SQL (Q-004 해소 정책 #2 — EAI 폐기 + DEPT_INFO JOIN):
+     * <p>To-Be SQL (Q-004 해소 정책 #2 — EAI 폐기). 부서 이름은 2026-12-14 부터 MDM 부서 마루 코드 DEPT 에서 붙인다
+     * (옛 TB_MCM_DEPT_INFO 조인 대체 — DEPT 에 없으면 코드 그대로). 정렬(부서 이름 → 이름)은 이름을 붙인 뒤 Java 에서 한다.
      * <pre>{@code
-     * SELECT S.USER_ID, S.USER_EMP_NO, S.USER_NM, D.DEPT_NM
+     * SELECT S.USER_ID, S.USER_EMP_NO, S.USER_NM, S.DEPT_CD
      *   FROM MCMAPUSER.TB_MCM_SEC_USER S
-     *   LEFT JOIN MCMAPUSER.TB_MCM_DEPT_INFO D
-     *     ON D.DEPT_CD = S.DEPT_CD AND D.USE_TP = 'Y'
      *  WHERE S.END_ACTIVE_DATE > CURRENT_TIMESTAMP AND S.USE_TP = 'Y'
      *    AND (:pUserIdCopy IS NULL OR (S.USER_ID <> :pUserIdCopy AND S.USER_EMP_NO <> :pUserIdCopy))
-     *  ORDER BY D.DEPT_NM, S.USER_NM ASC
      * }</pre>
      *
      * <p>2026-06-04 사용자 명시 fix (a) — {@code pUserIdCopy} 가 전달되면 본인(Copy 대상) row 를 응답에서 제외.
@@ -146,10 +155,8 @@ public class CommUserRoleCopyService {
         boolean excludeSelf = pUserIdCopy != null && !pUserIdCopy.isBlank();
 
         StringBuilder sql = new StringBuilder()
-                .append("SELECT S.USER_ID, S.USER_EMP_NO, S.USER_NM, D.DEPT_NM ")
+                .append("SELECT S.USER_ID, S.USER_EMP_NO, S.USER_NM, S.DEPT_CD ")
                 .append("  FROM MCMAPUSER.TB_MCM_SEC_USER S ")
-                .append("  LEFT JOIN MCMAPUSER.TB_MCM_DEPT_INFO D ")
-                .append("    ON D.DEPT_CD = S.DEPT_CD AND D.USE_TP = 'Y' ")
                 // Oracle 단일화(oracle-1007) — 방언 분기 없이 ANSI CURRENT_TIMESTAMP 를 쓴다.
                 .append(" WHERE S.END_ACTIVE_DATE > CURRENT_TIMESTAMP AND S.USE_TP = 'Y' ")
                 // 2026-11-28 — 사람 고르는 팝업에서 퇴직자를 뺀다. ERP 퇴직(HR_ST='RETIRED')은 USE_TP 가 'Y' 로 남을 수 있다
@@ -163,22 +170,26 @@ public class CommUserRoleCopyService {
             sql.append("   AND S.USER_ID <> :pUserIdCopy ")
                .append("   AND (S.USER_EMP_NO IS NULL OR S.USER_EMP_NO <> :pUserIdCopy) ");
         }
-        sql.append(" ORDER BY D.DEPT_NM, S.USER_NM ASC");
 
         var q = entityManager.createNativeQuery(sql.toString());
         if (excludeSelf) {
             q.setParameter("pUserIdCopy", pUserIdCopy);
         }
         List<Object[]> rows = q.getResultList();
+        Depts depts = deptLookup == null || rows.isEmpty() ? Depts.EMPTY : deptLookup.snapshotOrEmpty();
         List<Map<String, Object>> outRows = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("USER_ID", row[0]);
             r.put("USER_EMP_NO", row[1]);
             r.put("USER_NM", row[2]);
-            r.put("DEPT_NM", row[3]);
+            r.put("DEPT_NM", depts.nameOrCode(row[3] == null ? null : row[3].toString()));
             outRows.add(r);
         }
+        // 옛 ORDER BY D.DEPT_NM, S.USER_NM — 빈 값은 뒤(Oracle 오름차순 NULLS LAST 와 같다)
+        Comparator<Object> nullsLast = Comparator.nullsLast(Comparator.comparing(Object::toString));
+        outRows.sort(Comparator.<Map<String, Object>, Object>comparing(r -> r.get("DEPT_NM"), nullsLast)
+                .thenComparing(r -> r.get("USER_NM"), nullsLast));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ds_userFrom", outRows);
         return out;

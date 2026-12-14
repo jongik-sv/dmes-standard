@@ -12,6 +12,7 @@ import com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecHrEvtRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserTeamRepository;
 import com.dongkuk.dmes.mcm.security.service.UserTeamPeriod;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,14 @@ class CommUserMngUserTeamTest extends CommUserMngJpaTestBase {
     @Autowired SecUserTeamRepository teams;
     @Autowired SecDeptRoleGroupRepository deptGroups;
     @Autowired UserTeamSync teamSync;
+
+    /** 사용자 화면 저장은 DEPT 마스터코드에 있는 부서만 받는다 — 시험 팀 A·B·C 를 대역에 넣는다(인사 연동은 검사하지 않는다). */
+    @BeforeEach
+    void depts() {
+        fx.dept("A", "팀A", "Y");
+        fx.dept("B", "팀B", "Y");
+        fx.dept("C", "팀C", "Y");
+    }
 
     static LocalDate today() {
         return LocalDate.now(UserTeamPeriod.KST);

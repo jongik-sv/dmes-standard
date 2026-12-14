@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * {@link CommUserMngService} 조회 묶음 특성 테스트 — searchCmUser · searchUserRoleGrp · searchRoleGrp · commonUserDept · searchDeptLov.
@@ -55,10 +56,10 @@ class CommUserMngServiceSearchTest extends CommUserMngJpaTestBase {
     class SearchCmUser {
 
         @Test
-        @DisplayName("부서명 부착 — null·공백 부서는 null, 없는 부서는 null, 비활성(USE_TP=N) 부서도 이름이 붙고, 같은 부서 여러 행에 모두 붙는다")
+        @DisplayName("부서명 부착 — null·공백 부서는 null, DEPT 마스터코드에 없는 부서(사용 안 함 포함)는 코드 그대로, 같은 부서 여러 행에 모두 붙는다")
         void deptNameAttachment() {
             fx.dept("D01", "생산팀", "Y");
-            fx.dept("D02", "폐지팀", "N"); // 비활성 부서
+            fx.dept("D02", "폐지팀", "N"); // 사용 안 함 → DEPT 에 없다
             fx.dept("D03", "안쓰는팀", "Y"); // 아무도 안 쓰는 부서
             // 정렬은 START_ACTIVE_DATE, USER_ID — userId 순서와 일부러 다르게 둔다.
             fx.user("U30", "D01", day(1, 1));
@@ -73,7 +74,7 @@ class CommUserMngServiceSearchTest extends CommUserMngJpaTestBase {
 
             List<Map<String, Object>> main = grid(out, "ds_main");
             assertThat(col(main, "USER_ID")).containsExactly("U30", "U10", "U20", "U05", "U40", "U01", "U41");
-            assertThat(col(main, "DEPT_NM")).containsExactly("생산팀", "생산팀", null, null, null, "폐지팀", null);
+            assertThat(col(main, "DEPT_NM")).containsExactly("생산팀", "생산팀", null, null, "D99", "D02", "D99");
             assertThat(col(main, "DEPT_CD")).containsExactly("D01", "D01", null, "  ", "D99", "D02", "D99");
             // DEPT_NM 키는 이름이 없을 때도 null 값으로 들어 있다.
             assertThat(main).allSatisfy(r -> assertThat(r).containsKey("DEPT_NM"));
@@ -195,7 +196,7 @@ class CommUserMngServiceSearchTest extends CommUserMngJpaTestBase {
             fx.user("u1", "D01", day(1, 1));
             Map<String, Object> out = inTx(() -> service.searchCmUser(null));
             assertThat(col(grid(out, "ds_main"), "USER_ID")).containsExactly("u1");
-            assertThat(col(grid(out, "ds_main"), "DEPT_NM")).containsExactly((Object) null);
+            assertThat(col(grid(out, "ds_main"), "DEPT_NM")).containsExactly("D01"); // DEPT 마스터코드에 없는 부서 = 코드 그대로
         }
     }
 
@@ -296,9 +297,9 @@ class CommUserMngServiceSearchTest extends CommUserMngJpaTestBase {
 
         @BeforeEach
         void depts() {
-            fx.dept("D20", "품질관리팀", "Y");
+            fx.dept("D20", "품질관리팀", "Y"); // 마스터코드 순서 = 넣은 순서(코드 순과 일부러 다르게)
             fx.dept("D10", "생산팀", "Y");
-            fx.dept("D11", "생산관리팀", "N"); // 비활성 → 안 나온다
+            fx.dept("D11", "생산관리팀", "N"); // 사용 안 함(DEPT 에 없음) → 안 나온다
             fx.dept("X01", "QA Lab", "Y");
         }
 
@@ -315,23 +316,31 @@ class CommUserMngServiceSearchTest extends CommUserMngJpaTestBase {
         }
 
         @Test
-        @DisplayName("commonUserDept — 사용중 부서만, 코드 앞부분 또는 이름 포함(대소문자 무시), DEPT_CD 순")
+        @DisplayName("commonUserDept — DEPT 마스터코드 지금 버전만, 코드 앞부분 또는 이름 포함(대소문자 무시), 마스터코드 순서(SEQ)")
         void commonUserDept() {
             Map<String, Object> all = inTx(() -> service.commonUserDept(deptReq(null)));
             assertThat(all.keySet()).containsExactly("ds_userDept");
             List<Map<String, Object>> rows = grid(all, "ds_userDept");
-            assertThat(col(rows, "DEPT_CD")).containsExactly("D10", "D20", "X01");
+            assertThat(col(rows, "DEPT_CD")).containsExactly("D20", "D10", "X01");
             assertThat(rows.get(0).keySet()).containsExactly("DEPT_CD", "DEPT_NM");
-            assertThat(rows.get(0).values()).containsExactly("D10", "생산팀");
+            assertThat(rows.get(1).values()).containsExactly("D10", "생산팀");
 
             assertThat(col(grid(inTx(() -> service.commonUserDept(deptReq("d"))), "ds_userDept"), "DEPT_CD"))
-                    .containsExactly("D10", "D20");
+                    .containsExactly("D20", "D10");
             assertThat(col(grid(inTx(() -> service.commonUserDept(deptReq("관리"))), "ds_userDept"), "DEPT_CD"))
                     .containsExactly("D20");
             assertThat(col(grid(inTx(() -> service.commonUserDept(deptReq("qa l"))), "ds_userDept"), "DEPT_CD"))
                     .containsExactly("X01");
             assertThat(col(grid(inTx(() -> service.commonUserDept(null)), "ds_userDept"), "DEPT_CD"))
-                    .containsExactly("D10", "D20", "X01");
+                    .containsExactly("D20", "D10", "X01");
+        }
+
+        @Test
+        @DisplayName("MDM 을 읽을 수 없으면 부서 고르기는 알 수 있는 오류로 막힌다")
+        void mdmDown() {
+            fx.depts().down();
+            assertThatThrownBy(() -> inTx(() -> service.searchDeptLov(lovReq(null))))
+                    .hasMessageContaining("부서 기준 정보");
         }
 
         @Test
@@ -345,9 +354,9 @@ class CommUserMngServiceSearchTest extends CommUserMngJpaTestBase {
             assertThat(rows.get(0).values()).containsExactly("D10", "생산팀");
 
             assertThat(col(grid(inTx(() -> service.searchDeptLov(lovReq(""))), "ds_deptLov"), "DEPT_CD"))
-                    .containsExactly("D10", "D20", "X01");
+                    .containsExactly("D20", "D10", "X01");
             assertThat(col(grid(inTx(() -> service.searchDeptLov(null)), "ds_deptLov"), "DEPT_CD"))
-                    .containsExactly("D10", "D20", "X01");
+                    .containsExactly("D20", "D10", "X01");
             assertThat(grid(inTx(() -> service.searchDeptLov(lovReq("없음"))), "ds_deptLov")).isEmpty();
         }
     }

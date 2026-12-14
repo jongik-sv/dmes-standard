@@ -36,7 +36,7 @@ public class UserQueryDef extends McmAuditEntity {
     @Column(name = "MODULE_CD", length = 10, nullable = false)
     private String moduleCd = "MCM";
 
-    /** 담당 부서 — TB_MCM_DEPT_INFO.DEPT_CD 와 같은 길이. 외래 키 없음. */
+    /** 담당 부서 — MDM 마루 코드 DEPT 의 코드(길이 10). 외래 키 없음. */
     @Column(name = "OWNER_DEPT_CD", length = 10)
     private String ownerDeptCd;
 

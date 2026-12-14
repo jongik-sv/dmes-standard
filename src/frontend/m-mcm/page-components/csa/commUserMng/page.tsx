@@ -14,7 +14,7 @@
  * 호출: POST /api/mcm/oasis/commUserMng/{action} (OASIS only — mcm 모듈 SqlSession 미등록).
  *
  * To-Be 정책 (분석 §11.0):
- *   - #2 / Q-002 — 부서코드 LoV = TB_MCM_DEPT_INFO (commonUserDept action)
+ *   - #2 / Q-002 — 부서코드 LoV = MDM 마스터코드 DEPT (commonUserDept action)
  *   - #3 (B) / Q-003 / Q-009 — 미사용 SQL 5종 폐기, SaveCommUserMng inserted/deleted 별도 분리
  *   - #3 (C) / Q-004 — TB_MCM_SEC_USER_HIS / ROLL_HIS JPA Entity 흡수
  *   - #3 (D) / Q-005 — D-013~015 GROUP_ID 콤보 UI 미반영

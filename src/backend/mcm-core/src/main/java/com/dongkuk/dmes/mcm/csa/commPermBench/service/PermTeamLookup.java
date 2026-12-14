@@ -18,7 +18,7 @@ public interface PermTeamLookup {
                    LocalDateTime end, String rsn) {
     }
 
-    /** 주어진 팀 코드 가운데 TB_MCM_DEPT_INFO 에 있는 것. */
+    /** 주어진 팀 코드 가운데 부서 마루 코드 DEPT(MDM)에 있는 것. 읽을 수 없으면 업무 예외(실패 닫힘). */
     Set<String> existingDepts(Collection<String> deptCds);
 
     /** 주어진 그룹 가운데 사용 중(USE_TP='Y')인 것. */

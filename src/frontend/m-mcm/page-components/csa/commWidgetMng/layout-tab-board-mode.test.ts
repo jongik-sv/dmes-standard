@@ -73,7 +73,7 @@ vi.mock("@dk-oasis/shared/widget", async () => {
 vi.mock("@/lib/generated/widget-registry", () => ({ WIDGET_REGISTRY: {} }));
 vi.mock("@/lib/generated/widget-type-registry", () => ({ WIDGET_TYPE_REGISTRY: {} }));
 vi.mock("@/page-components/home/home-layout", () => ({ HOME_DEFAULT_LAYOUT: [{ instId: "code-const" }] }));
-vi.mock("./DeptPicker", () => ({ DeptPicker: () => null }));
+vi.mock("../../_common/DeptPicker", () => ({ DeptPicker: () => null }));
 vi.mock("./layout-api", () => ({
   searchLayouts: h.searchLayouts,
   loadLayout: h.loadLayout,

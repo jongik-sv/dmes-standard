@@ -10,7 +10,7 @@ package com.dongkuk.dmes.mcm.csa.commUserMng.dto;
  *
  * <p>As-Is FX-006 commonDynamic — cond=edt_DEPT_CD 단일 파라미터 전달.
  * To-Be 정책 #2 / Q-002 해소 — As-Is {@code EAIUSER.IF_DSHRMMCMHD02} 외부 EAI 폐기 →
- * DMES 자체 부서 마스터 {@code MCMAPUSER.TB_MCM_DEPT_INFO} 단독 조회.
+ * 부서 원장 = MDM 마루 코드 DEPT(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체).
  *
  * <p>BPMN serviceTask {@code commonUserDeptTask} 의 dto property — OASIS executor 가 변환.
  *

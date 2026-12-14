@@ -21,7 +21,6 @@
 
 ## 테이블
 
-- `TB_MCM_DEPT_INFO`
 - `TB_MCM_SEC_MENU`
 - `TB_MCM_SEC_MENU_FLD`
 - `TB_MCM_SEC_OBJ`

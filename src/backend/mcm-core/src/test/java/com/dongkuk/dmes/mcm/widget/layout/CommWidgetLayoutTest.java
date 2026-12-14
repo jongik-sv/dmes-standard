@@ -13,8 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.widget.common.WidgetUserContextResolver;
 import com.dongkuk.dmes.mcm.widget.layout.dto.CommWidgetLayoutRequest;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultLayout;
@@ -34,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /** {@link CommWidgetLayoutService} — 기본 배치 저장 검사(A 와 같음)·상위 부서 대체(§5.2)·배치 목록·부서 고르기. */
@@ -42,7 +42,8 @@ class CommWidgetLayoutTest {
 
     @Mock WidgetDefaultLayoutRepository layoutRepository;
     @Mock WidgetLayoutWriter writer;
-    @Mock DeptInfoRepository deptRepository;
+    /** 부서 = MDM 마루 코드 DEPT 대신 고정 목록(시험마다 with 로 채운다). */
+    @Spy FakeDeptLookup deptLookup = new FakeDeptLookup();
     @Mock WidgetUserContextResolver userContextResolver;
     @Mock WidgetDefaultTabRepository tabRepository;
     @Mock WidgetDefaultTabWriter tabWriter;
@@ -86,15 +87,6 @@ class CommWidgetLayoutTest {
         return l;
     }
 
-    private static DeptInfo dept(String cd, String nm, String upper) {
-        DeptInfo d = new DeptInfo();
-        d.setDeptCd(cd);
-        d.setDeptNm(nm);
-        d.setUpperDeptCd(upper);
-        d.setUseTp("Y");
-        return d;
-    }
-
     /** 키별 배치 — 없는 키는 빈 목록(strict stub 이 다른 인자 호출을 문제로 보지 않게 인자로 답한다). */
     private void layouts(Map<String, List<WidgetDefaultLayout>> byKey) {
         when(layoutRepository.findByLayoutKeyOrderByPosYAscPosXAsc(anyString()))
@@ -113,7 +105,7 @@ class CommWidgetLayoutTest {
     @Test
     @DisplayName("부서 배치 저장은 그 부서 키로 통째로 바꾸고 위젯 수를 돌려준다(lockYn 없으면 N)")
     void saveDeptLayout() {
-        when(deptRepository.existsById("D100")).thenReturn(true);
+        deptLookup.with("D100", "생산팀");
         Map<String, Object> locked = widget("w2", "12", 0, 12, 6);
         locked.put("lockYn", "Y");
         Map<String, Object> noLock = widget("w1", 0, 0, 12, 6);
@@ -136,13 +128,13 @@ class CommWidgetLayoutTest {
         service.saveLayout(key("*"), List.of(widget("w1", 0, 0, 24, 4)));
 
         verify(writer).replace(eq("*"), anyList());
-        verifyNoInteractions(deptRepository);
+        verifyNoInteractions(deptLookup);
     }
 
     @Test
     @DisplayName("없는 부서 키는 거절")
     void unknownDeptRejected() {
-        when(deptRepository.existsById("X999")).thenReturn(false);
+        deptLookup.with("D100", "생산팀"); // X999 는 DEPT 에 없다
         assertSaveRejected("X999", List.of(widget("w1", 0, 0, 6, 6)), "부서");
         assertSaveRejected(" ", List.of(widget("w1", 0, 0, 6, 6)), "배치 키");
     }
@@ -254,8 +246,7 @@ class CommWidgetLayoutTest {
         counts.add(new Object[] {"D100", 1L});
         counts.add(new Object[] {"*", 2L});
         when(layoutRepository.countGroupByLayoutKey()).thenReturn(counts);
-        when(deptRepository.findAllById(anyList()))
-                .thenReturn(List.of(dept("D100", "생산팀", "D10"), dept("D200", "가공팀", "D10")));
+        deptLookup.with("D100", "생산팀", "D10").with("D200", "가공팀", "D10");
 
         Map<String, Object> result = service.searchLayouts(new CommWidgetLayoutRequest());
 
@@ -277,7 +268,7 @@ class CommWidgetLayoutTest {
         tabCounts.add(new Object[] {"*", 1L});
         tabCounts.add(new Object[] {"D300", 2L});
         when(tabRepository.countGroupByLayoutKey()).thenReturn(tabCounts);
-        when(deptRepository.findAllById(List.of("D300"))).thenReturn(List.of(dept("D300", "품질팀", null)));
+        deptLookup.with("D300", "품질팀");
 
         Map<String, Object> result = service.searchLayouts(new CommWidgetLayoutRequest());
 
@@ -301,8 +292,7 @@ class CommWidgetLayoutTest {
     @Test
     @DisplayName("부서 고르기는 코드·이름 앞부분 일치(대소문자 무시)만 남긴다")
     void searchDeptsPrefix() {
-        when(deptRepository.searchByDeptKey("d1")).thenReturn(List.of(
-                dept("D100", "생산팀", "D10"), dept("X200", "d1 연구팀", null), dept("X300", "품질d1", null)));
+        deptLookup.with("D100", "생산팀", "D10").with("X200", "d1 연구팀").with("X300", "품질d1");
 
         CommWidgetLayoutRequest r = new CommWidgetLayoutRequest();
         r.setKeyword(" d1 ");
@@ -315,11 +305,9 @@ class CommWidgetLayoutTest {
     }
 
     @Test
-    @DisplayName("검색어가 없으면 전체(사용 중 부서) 중 최대 50개")
+    @DisplayName("검색어가 없으면 전체(DEPT 지금 적용 버전) 중 최대 50개")
     void searchDeptsAllLimited() {
-        List<DeptInfo> all = new ArrayList<>();
-        for (int i = 0; i < 60; i++) all.add(dept(String.format("D%03d", i), "부서" + i, null));
-        when(deptRepository.searchByDeptKey(null)).thenReturn(all);
+        for (int i = 0; i < 60; i++) deptLookup.with(String.format("D%03d", i), "부서" + i);
 
         Map<String, Object> result = service.searchDepts(new CommWidgetLayoutRequest());
 

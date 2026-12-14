@@ -192,7 +192,7 @@
       <bpmn:incoming>flow_saveUserRoleGrpCopy_end</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_commonUserDept" name="commonUserDept" sourceRef="actionGateway" targetRef="commonUserDeptTask" />
-    <bpmn:serviceTask id="commonUserDeptTask" name="부서 조회 (TB_MCM_DEPT_INFO)" camunda:class="commUserMngService">
+    <bpmn:serviceTask id="commonUserDeptTask" name="부서 조회 (MDM 마스터코드 DEPT)" camunda:class="commUserMngService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="commonUserDept" />
@@ -208,7 +208,7 @@
       <bpmn:incoming>flow_commonUserDept_end</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_searchDeptLov" name="searchDeptLov" sourceRef="actionGateway" targetRef="searchDeptLovTask" />
-    <bpmn:serviceTask id="searchDeptLovTask" name="부서 LoV 조회 (TB_MCM_DEPT_INFO / Detail 모달)" camunda:class="commUserMngService">
+    <bpmn:serviceTask id="searchDeptLovTask" name="부서 LoV 조회 (MDM 마스터코드 DEPT / Detail 모달)" camunda:class="commUserMngService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="searchDeptLov" />

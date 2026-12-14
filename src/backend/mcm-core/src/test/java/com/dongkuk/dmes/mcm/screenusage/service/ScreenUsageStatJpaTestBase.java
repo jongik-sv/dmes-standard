@@ -1,8 +1,7 @@
 package com.dongkuk.dmes.mcm.screenusage.service;
 
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
 import com.dongkuk.dmes.mcm.entity.SecUser;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.screenusage.dto.ScreenUsageStatRequest;
 import com.dongkuk.dmes.mcm.screenusage.entity.ScreenUsageLog;
@@ -50,7 +49,8 @@ abstract class ScreenUsageStatJpaTestBase {
 
     final ScreenMenuCatalog menuCatalog = mock(ScreenMenuCatalog.class);
     final SecUserRepository secUserRepository = mock(SecUserRepository.class);
-    final DeptInfoRepository deptInfoRepository = mock(DeptInfoRepository.class);
+    /** 부서 = MDM 마루 코드 DEPT 대역(D100 = 생산관리팀). */
+    final FakeDeptLookup deptLookup = new FakeDeptLookup().with("D100", "생산관리팀");
     final Map<String, MenuInfo> menus = new LinkedHashMap<>();
     ScreenUsageStatSupport support;
 
@@ -65,9 +65,8 @@ abstract class ScreenUsageStatJpaTestBase {
         addMenu(HIDDEN, "숨김 화면", false);
         when(menuCatalog.load()).thenReturn(menus);
         when(secUserRepository.findAllById(any())).thenReturn(List.of(user("userA", "김철수"), user("userB", "이영희")));
-        when(deptInfoRepository.findAllById(any())).thenReturn(List.of(dept("D100", "생산관리팀")));
         support = new ScreenUsageStatSupport(dayRepository, logRepository, menuCatalog, secUserRepository,
-                deptInfoRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                deptLookup, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
     }
 
     /** menuCatalog.load() 가 돌려주는 가변 맵에 메뉴를 더한다(같은 맵 참조라 다시 스텁하지 않아도 된다). */
@@ -80,13 +79,6 @@ abstract class ScreenUsageStatJpaTestBase {
         u.setUserId(id);
         u.setUserNm(nm);
         return u;
-    }
-
-    static DeptInfo dept(String cd, String nm) {
-        DeptInfo d = new DeptInfo();
-        d.setDeptCd(cd);
-        d.setDeptNm(nm);
-        return d;
     }
 
     static ScreenUsageStatRequest req(String fromDt, String toDt) {

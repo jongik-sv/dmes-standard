@@ -12,7 +12,7 @@
  *   - searchRoleGrp         — 추가 가능 역할그룹 (ds_rolegrpList)
  *   - pwdinit               — 비밀번호 / SSO 비밀번호 초기화
  *   - saveUserRoleGrpCopy   — 역할그룹 복사
- *   - commonUserDept        — 부서 팝업 조회 (To-Be TB_MCM_DEPT_INFO)
+ *   - commonUserDept        — 부서 팝업 조회 (MDM 마스터코드 DEPT)
  *
  * 2026-11-28 시안 「사용자 비활성화·퇴직 처리」 — 계정 상태 action (본문 DTO = CommUserMngStateRequest):
  *   - unlock · suspend · resume · retire · handover · searchOwned · searchRetirePreview · searchActiveUserLov
@@ -264,7 +264,7 @@ export async function saveUserRoleGrpCopy(
   });
 }
 
-/** action=commonUserDept — 부서 팝업 조회 (To-Be TB_MCM_DEPT_INFO). */
+/** action=commonUserDept — 부서 팝업 조회 (MDM 마스터코드 DEPT). */
 export async function commonUserDept(deptKey: string): Promise<CommonUserDeptPayload> {
   return callAction<CommonUserDeptPayload>("commonUserDept", { edt_DEPT_CD: deptKey });
 }

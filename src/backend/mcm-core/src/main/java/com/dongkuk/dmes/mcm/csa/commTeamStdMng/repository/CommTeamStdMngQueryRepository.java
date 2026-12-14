@@ -5,8 +5,11 @@
  */
 package com.dongkuk.dmes.mcm.csa.commTeamStdMng.repository;
 
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.DeptUnavailableException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
@@ -35,6 +38,14 @@ public class CommTeamStdMngQueryRepository {
     @PersistenceContext(unitName = "default")
     private EntityManager entityManager;
 
+    /** 부서 기준 정보 = 부서 마루 코드 DEPT(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체). */
+    private DeptLookup deptLookup;
+
+    @Autowired(required = false)
+    public void setDeptLookup(DeptLookup deptLookup) {
+        this.deptLookup = deptLookup;
+    }
+
     /** 소속 줄 + 사람 이름 · 인사 상태. live = 그 줄이 지금 살아 있는가. */
     public record TeamRow(String userTeamId, String userId, String userNm, String hrSt, String deptCd, String teamTp,
                           LocalDateTime start, LocalDateTime end, String rsn, boolean live) {
@@ -52,15 +63,21 @@ public class CommTeamStdMngQueryRepository {
     public record HrEvtRow(String evtId, String evtTp, String evtDt, String orderNo, String userId, String userNm, String deptCd) {
     }
 
-    /** 부서 기준 정보 전체: DEPT_CD → DEPT_NM(이름 없으면 빈 글). */
-    @SuppressWarnings("unchecked")
+    /**
+     * 부서 기준 정보 전체: DEPT_CD → DEPT_NM(이름 없으면 빈 글). 부서 마루 코드 DEPT 지금 적용 버전의 항목이다.
+     * 키에 없는 팀 = 「부서 기준 정보에 없음」(NOMASTER). MDM 을 읽을 수 없으면 {@link DeptUnavailableException} —
+     * 빈 맵으로 바꾸면 모든 팀이 NOMASTER 로 보이므로 실패로 닫는다.
+     */
     public Map<String, String> deptNames() {
-        Map<String, String> out = new LinkedHashMap<>();
-        for (Object[] r : (List<Object[]>) entityManager.createNativeQuery(
-                "SELECT DEPT_CD, DEPT_NM FROM " + S + "TB_MCM_DEPT_INFO ORDER BY DEPT_CD").getResultList()) {
-            out.put(str(r[0]), r[1] == null ? "" : str(r[1]));
+        if (deptLookup == null) {
+            throw new DeptUnavailableException(new IllegalStateException("DeptLookup 빈이 없다"));
         }
-        return out;
+        return deptLookup.snapshot().names();
+    }
+
+    /** {@link #deptNames()} 와 같되 이름 표시 전용 — MDM 을 읽을 수 없거나 빈이 없으면 빈 맵(화면은 코드를 보인다). */
+    public Map<String, String> deptNamesOrEmpty() {
+        return deptLookup == null ? Map.of() : deptLookup.snapshotOrEmpty().names();
     }
 
     /** 살아 있는 소속 줄 전체(deptCd null) 또는 한 팀. 정렬 = DEPT_CD, USER_ID, 시작. */

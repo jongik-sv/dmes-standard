@@ -68,11 +68,11 @@ class ScreenUsageByDeptQueryJpaTest extends ScreenUsageStatJpaTestBase {
     }
 
     @Test
-    @DisplayName("부서 마스터에 없는 부서코드는 부서명 null")
+    @DisplayName("부서 마스터코드(DEPT)에 없는 부서코드는 부서명 자리에 코드 그대로")
     void unknownDeptName() {
         save("userA", "D999", USER, "OPEN", LocalDateTime.of(2026, 10, 3, 9, 0), 1_000);
 
         assertThat(query.byDept(req("20261003", "20261003"))).singleElement()
-                .satisfies(row -> assertThat(row).containsEntry("deptCd", "D999").containsEntry("deptNm", null));
+                .satisfies(row -> assertThat(row).containsEntry("deptCd", "D999").containsEntry("deptNm", "D999"));
     }
 }

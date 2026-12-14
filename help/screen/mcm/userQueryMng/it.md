@@ -21,7 +21,7 @@
 | 서비스 빈 | `userQueryMngService` → `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/userq/service/UserQueryMngService.java` |
 | SQL 실행기 | `WidgetQueryRunner` → `mcm/widget/query/WidgetQueryExecutor.java`(위젯 관리와 같은 실행기) |
 | 주 테이블 | `MCMAPUSER.TB_MCM_USRQ_DEF`(정의) · `TB_MCM_USRQ_ASSIGN`(할당) |
-| 함께 조회하는 테이블 | `TB_MCM_SEC_USER`(할당 후보) · `TB_MCM_DEPT_INFO`(담당 부서 이름) |
+| 함께 조회하는 테이블 | `TB_MCM_SEC_USER`(할당 후보) · MDM 마스터코드 `DEPT`(담당 부서 이름, 없으면 코드) |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음 |
 | 줄 번호 기준 | `47cd17abc` |
 
@@ -54,10 +54,11 @@
 
 ### 저장 규칙
 
-`UserQueryMngService.save` :164 에서 검사합니다.
+`UserQueryMngService.save` :181 에서 검사합니다.
 
 - 저장은 전체 교체 방식입니다. 선택 칸(분류·설명·담당 부서·입력 정의·출력 정의)이 요청에 없으면 NULL 로 저장합니다.
 - 화면은 빈 칸을 요청에서 제외합니다(`_userq/api.ts` `cleanParams` :45). 따라서 칸을 비우고 저장하면 NULL 이 됩니다.
+- 분류는 마루 코드 USRQ_CTG 항목만 저장합니다(`MasterCodeCheck`). 없는 값이면 「쿼리 분류 코드가 올바르지 않습니다: 값」, MDM 에 연결할 수 없으면 「마루 코드를 확인할 수 없어 저장하지 않았습니다. 잠시 뒤 다시 시도하세요」 로 거절합니다. 비우면 확인하지 않습니다.
 - `ver` 가 없으면 새 정의입니다. 같은 ID 가 있으면 덮어쓰지 않고 거절합니다.
 - `ver` 가 있으면 수정입니다. DB 의 VER 와 다르면 거절합니다(낙관적 잠금).
 - 삭제는 할당을 먼저 삭제한 뒤 정의를 삭제합니다. 외래 키는 없습니다.
@@ -179,15 +180,15 @@ flowchart TD
 
 | action | 메서드 | 조회 대상 | 처리 |
 |---|---|---|---|
-| `search` | `search` :92 | USRQ_DEF, DEPT_INFO, USRQ_ASSIGN, SEC_USER | 조건 6개로 목록. 이름·ID 는 부분 일치, 할당 사용자는 ID·이름 앞 일치. LIKE 값의 `%` `_` 는 이스케이프(`escapeLike` :472). 할당 수를 함께 반환 |
+| `search` | `search` :108 | USRQ_DEF, MDM `DEPT`, USRQ_ASSIGN, SEC_USER | 조건 6개로 목록. 이름·ID 는 부분 일치, 할당 사용자는 ID·이름 앞 일치. LIKE 값의 `%` `_` 는 이스케이프(`escapeLike` :480). 할당 수를 함께 반환 |
 | `get` | `get` :117 | USRQ_DEF | SQL 원문·입력 정의·출력 정의·ver 전체 |
 | `previewQuery` | `previewQuery` :141 | 실행기 | 50행 시험 실행. 조건은 기본값, 값 없는 필수 조건은 NULL. DB 오류는 `쿼리 오류: …` 로 그대로 표시 |
 | `validate` | `validate` :152 | 실행기 | SQL 검사만 수행. 사용자 바인드 이름 목록을 반환 |
 | `searchAssign` | `searchAssign` :236 | USRQ_ASSIGN, SEC_USER | 할당된 사용자. 사용자 테이블에 없으면 `missingYn=Y` |
 | `searchUserList` | `searchUserList` :285 | SEC_USER | 할당 후보. 사용 중·기한 이내·퇴직 아님, 최대 5000명(`truncated`) |
-| `searchDepts` | `searchDepts` :305 | DEPT_INFO | 담당 부서 선택. 코드·이름 앞 일치 50건 |
+| `searchDepts` | `searchDepts` :329 | MDM `DEPT` | 담당 부서 선택. 코드·이름 앞 일치 50건. MDM 을 조회할 수 없으면 오류 |
 
-- 목록·할당 SQL 은 `userq/repository/UserQueryStore.java` 에 있습니다(`search` :46, `searchAssign` :122, `activeUsers` :142).
+- 목록·할당 SQL 은 `userq/repository/UserQueryStore.java` 에 있습니다(`search` :46, `searchAssign` :119, `activeUsers` :136).
 - [SQL 검증]은 SQL 에 있지만 선언하지 않은 `:이름` 을 글자 조건으로 먼저 추가한 뒤 `validate` 를 호출합니다(`DefTab.tsx` `handleValidate` :124).
 - [쿼리 시험]이 성공하면 결과 열 중 출력 정의에 없는 열만 추가합니다(`DefTab.tsx` :111).
 
@@ -248,8 +249,8 @@ flowchart TD
 소스를 확인하며 찾은 불일치입니다. 수정하지 않고 기록만 해 둡니다.
 
 - **안 쓰는 저장소 메서드**: `UserQueryDefRepository.findAllSummary` :22, `findByQueryId` :25 는 main 코드에서 호출하는 곳이 없습니다. :24 주석은 「getDef·run 용」이지만 두 서비스는 `findById` 를 사용합니다(`UserQueryService.java:167`).
-- **조회조건 수 주석**: 조건은 6개입니다(`UserQueryMngService.java:91`). 그러나 `page.tsx:5`, `_userq/api.ts:115`, `UserQueryStore.java:11` 주석에는 5개로 적혀 있습니다.
-- **호출 권한 주석**: `UserQueryMngService.java:38` 주석에는 「SYSADMIN 만 호출한다」고 적혀 있습니다. 실제로는 권한 키(`mcm/userquerymng/<action>`)로 제어하므로, 이 동작을 부여받은 역할이면 누구나 호출할 수 있습니다.
+- **조회조건 수 주석**: 조건은 6개입니다(`UserQueryMngService.java:104`). 그러나 `page.tsx:5`, `_userq/api.ts:115`, `UserQueryStore.java:11` 주석에는 5개로 적혀 있습니다.
+- **호출 권한 주석**: `UserQueryMngService.java:40` 주석에는 「SYSADMIN 만 호출한다」고 적혀 있습니다. 실제로는 권한 키(`mcm/userquerymng/<action>`)로 제어하므로, 이 동작을 부여받은 역할이면 누구나 호출할 수 있습니다.
 
 ## 소스 위치
 

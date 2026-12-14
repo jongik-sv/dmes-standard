@@ -1,51 +1,37 @@
 package com.dongkuk.dmes.mcm.widget.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.entity.SecUser;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/** {@link WidgetUserContextResolver} — 인증 사용자, 이름 대체, 상위 부서 탐색(순환·상한). */
+/** {@link WidgetUserContextResolver} — 인증 사용자, 이름 대체, 상위 부서 탐색(순환·상한), MDM 장애·DEPT 에 없는 부서. */
 @ExtendWith(MockitoExtension.class)
 class WidgetUserContextResolverTest {
 
     @Mock SecurityIdentity securityIdentity;
     @Mock SecUserRepository userRepository;
-    @Mock DeptInfoRepository deptRepository;
+    /** 부서 = MDM 마루 코드 DEPT 대신 고정 목록. */
+    @Spy FakeDeptLookup deptLookup = new FakeDeptLookup();
 
     @InjectMocks WidgetUserContextResolver resolver;
 
-    private final Map<String, DeptInfo> depts = new HashMap<>();
-
     private void dept(String cd, String nm, String upper) {
-        DeptInfo d = mock(DeptInfo.class);
-        lenient().when(d.getDeptNm()).thenReturn(nm);
-        lenient().when(d.getUpperDeptCd()).thenReturn(upper);
-        depts.put(cd, d);
-    }
-
-    @BeforeEach
-    void setUp() {
-        lenient().when(deptRepository.findById(anyString()))
-                .thenAnswer(inv -> Optional.ofNullable(depts.get(inv.getArgument(0, String.class))));
+        deptLookup.with(cd, nm, upper);
     }
 
     private void user(String id, String nm, String deptCd) {
@@ -109,5 +95,26 @@ class WidgetUserContextResolverTest {
         WidgetUserContext ctx = resolver.current();
         assertThat(ctx.userNm()).isEqualTo("ghost");
         assertThat(ctx.deptChain()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("DEPT 에 없는 부서(인사 연동 코드)는 이름 없이 자기 부서만 사슬에 든다")
+    void deptNotInMaster() {
+        dept("D100", "생산1팀", null);
+        user("u3", "김시험", "IT");
+        WidgetUserContext ctx = resolver.current();
+        assertThat(ctx.deptCd()).isEqualTo("IT");
+        assertThat(ctx.deptNm()).isNull();
+        assertThat(ctx.deptChain()).containsExactly("IT");
+    }
+
+    @Test
+    @DisplayName("MDM 을 읽을 수 없으면 홈 위젯을 막지 않는다 — 이름 없이 자기 부서만")
+    void mdmDown() {
+        deptLookup.down();
+        user("u1", "홍길동", "D100");
+        WidgetUserContext ctx = resolver.current();
+        assertThat(ctx.deptNm()).isNull();
+        assertThat(ctx.deptChain()).containsExactly("D100");
     }
 }

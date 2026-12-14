@@ -6,6 +6,7 @@ import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserHis;
 import com.dongkuk.dmes.mcm.entity.SecUserPwd;
 import com.dongkuk.dmes.mcm.entity.SecUserRollHis;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * {@link CommUserMngService} 저장 묶음 특성 테스트 — saveCmUser · regCmUser · deleteCmUser · reRegCmUser ·
@@ -28,6 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
 
     static final LocalDateTime END_OF_TIME = LocalDateTime.of(9999, 12, 31, 0, 0);
+
+    /** 부서 = MDM 마루 코드 DEPT 대역(D01·D02). 저장은 대역에 있는 부서만 받는다. */
+    @BeforeEach
+    void depts() {
+        fx.dept("D01", "생산팀", "Y");
+        fx.dept("D02", "품질팀", "Y");
+    }
 
     SecUser userOf(String userId) {
         return secUserRepository.findById(userId).orElse(null);
@@ -229,6 +238,66 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
             assertThat(userOf("upd2").getStartActiveDate()).isEqualTo(LocalDateTime.of(2026, 2, 1, 0, 0));
             assertThat(userOf("upd2").getEndActiveDate()).isEqualTo(LocalDateTime.of(2027, 1, 1, 0, 0));
             assertThat(userOf("ghost")).isNull();
+        }
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // saveCmUser — 부서는 DEPT 마스터코드에 있어야 한다(2026-12-14)
+    // ────────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("saveCmUser — 부서 확인(MDM 마스터코드 DEPT)")
+    class DeptInMaster {
+
+        @Test
+        @DisplayName("신규 행의 부서가 DEPT 에 없으면 거절하고 아무것도 넣지 않는다")
+        void insertUnknownDeptRejected() {
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(row(
+                    "rowStatus", "inserted", "USER_ID", "nodept", "USER_EMP_NO", "2009", "USER_NM", "부서없음",
+                    "START_ACTIVE_DATE", "2026-05-01", "DEPT_CD", "D99")))))
+                    .hasMessageContaining("부서 기준 정보(MDM 마스터코드 DEPT)에 없는 부서입니다: D99");
+            assertThat(userOf("nodept")).isNull();
+        }
+
+        @Test
+        @DisplayName("부서를 DEPT 에 없는 코드로 바꾸면 거절한다")
+        void updateToUnknownDeptRejected() {
+            fx.user("mv1", "D01", LocalDateTime.of(2026, 1, 1, 0, 0));
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "updated", "USER_ID", "mv1", "USER_NM", "이름mv1", "DEPT_CD", "D99")))))
+                    .hasMessageContaining("D99");
+            assertThat(userOf("mv1").getDeptCd()).isEqualTo("D01");
+        }
+
+        @Test
+        @DisplayName("이미 DEPT 에 없는 부서(IT)를 가진 사용자는 부서를 그대로 두면 다른 칸을 고칠 수 있다")
+        void unknownDeptKeptOnUpdate() {
+            fx.user("ituser", "IT", LocalDateTime.of(2026, 1, 1, 0, 0));
+            Map<String, Object> out = inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "updated", "USER_ID", "ituser", "USER_NM", "새 이름", "DEPT_CD", "IT"))));
+            assertThat(out).containsExactly(Map.entry("cnt_save", 1));
+            assertThat(userOf("ituser").getUserNm()).isEqualTo("새 이름");
+            assertThat(userOf("ituser").getDeptCd()).isEqualTo("IT");
+        }
+
+        @Test
+        @DisplayName("부서를 비우는 저장은 확인하지 않는다")
+        void blankDeptAllowed() {
+            Map<String, Object> out = inTx(() -> service.saveCmUser(List.of(row(
+                    "rowStatus", "inserted", "USER_ID", "blankd", "USER_EMP_NO", "2010", "USER_NM", "부서빈칸",
+                    "START_ACTIVE_DATE", "2026-05-01", "DEPT_CD", ""))));
+            assertThat(out).containsExactly(Map.entry("cnt_save", 1));
+        }
+
+        @Test
+        @DisplayName("MDM 을 읽을 수 없으면 부서를 고른 저장은 알 수 있는 오류로 막힌다")
+        void mdmDownRejectsDeptSave() {
+            fx.depts().down();
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(row(
+                    "rowStatus", "inserted", "USER_ID", "down1", "USER_EMP_NO", "2011", "USER_NM", "장애",
+                    "START_ACTIVE_DATE", "2026-05-01", "DEPT_CD", "D01")))))
+                    .hasMessageContaining("부서 기준 정보(MDM 마스터코드 DEPT)를 읽을 수 없습니다");
+            assertThat(userOf("down1")).isNull();
         }
     }
 

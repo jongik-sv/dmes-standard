@@ -1,7 +1,8 @@
 package com.dongkuk.dmes.mcm.init.seed;
 
 /**
- * mcm 메뉴 트리(TB_MCM_SEC_MENU / TB_MCM_SEC_MENU_FLD)와 부서 LoV(TB_MCM_DEPT_INFO) 시드 (2026-10-04 DataInitializer 분할).
+ * mcm 메뉴 트리(TB_MCM_SEC_MENU / TB_MCM_SEC_MENU_FLD) 시드 (2026-10-04 DataInitializer 분할).
+ * 부서는 MDM 마루 코드 DEPT 로 옮겼다(2026-12-14, mdm V17) — 옛 부서 표 시드(seedMcmDeptInfo)는 지웠다.
  */
 public final class McmMenuSeeder extends SeedSupport {
 
@@ -301,85 +302,6 @@ public final class McmMenuSeeder extends SeedSupport {
         if (n > 0) {
             log.info("[DataInitializer] SEC_MENU 코드컬럼 빈 문자열 정규화 — {} 행 보정 (Character 변환 오류 예방)", n);
         }
-    }
-
-    /**
-     * TB_MCM_DEPT_INFO 시드 — 부서 마스터 3 row (정책 #2 / Q-002 — EAI 폐기 대체).
-     *
-     * <p>commUserMng 화면 (W5) 의 부서 LoV 가 본 시드를 read → admin 사용자의 DEPT_CD='IT' 값과
-     * 일치하는 부서가 없으면 화면 표기 부서명이 공란. 본 시드는 admin / commUserMng / commUserRoleCopy
-     * 화면이 기본 LoV 로 표시할 최소 부서 3 행 (경영지원본부 / 정보기술팀 / 생산관리팀) 만 제공.
-     *
-     * <p>관련 화면:
-     * <ul>
-     *   <li>commUserMng — selectUserList JOIN DEPT_NM (정책 #2 Q-004)</li>
-     *   <li>commUserRoleCopy — selectUserList JOIN DEPT_NM (정책 #2 Q-004)</li>
-     * </ul>
-     *
-     * <p>{@code DEPT_001} (경영지원본부 — root) / {@code DEPT_002} (정보기술팀 — UPPER=DEPT_001) /
-     * {@code DEPT_003} (생산관리팀 — UPPER=DEPT_001). admin 사용자의 DEPT_CD='IT' 와는 일치하지 않으나,
-     * LoV 표기는 표시되며 admin DEPT_CD 의 별도 정정은 후속 운영 시드에서 처리.
-     */
-    public void seedMcmDeptInfo() {
-        // DEPT_001 — 경영지원본부 (root, UPPER_DEPT_CD = NULL)
-        insertIfAbsent(
-                "TB_MCM_DEPT_INFO", "DEPT_CD", "DEPT_001",
-                "INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO " +
-                "(DEPT_CD, DEPT_NM, DEPT_NM_EN, UPPER_DEPT_CD, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('DEPT_001', N'경영지원본부', 'Management Support HQ', NULL, 'Y', " +
-                "SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-
-        // DEPT_002 — 정보기술팀 (UPPER = DEPT_001)
-        insertIfAbsent(
-                "TB_MCM_DEPT_INFO", "DEPT_CD", "DEPT_002",
-                "INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO " +
-                "(DEPT_CD, DEPT_NM, DEPT_NM_EN, UPPER_DEPT_CD, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('DEPT_002', N'정보기술팀', 'IT Team', 'DEPT_001', 'Y', " +
-                "SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-
-        // DEPT_003 — 생산관리팀 (UPPER = DEPT_001)
-        insertIfAbsent(
-                "TB_MCM_DEPT_INFO", "DEPT_CD", "DEPT_003",
-                "INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO " +
-                "(DEPT_CD, DEPT_NM, DEPT_NM_EN, UPPER_DEPT_CD, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('DEPT_003', N'생산관리팀', 'Production Mgmt Team', 'DEPT_001', 'Y', " +
-                "SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-
-        // 2026-06-04 — 사용자 결정: Detail LoV 모달 확인을 위해 추가 부서 4 row 시드.
-        // DEPT_004 ~ DEPT_007 — 인사팀 / 재무팀 / 영업1팀 / 영업2팀 / 품질관리팀.
-        // UPPER_DEPT_CD = DEPT_001 (경영지원본부 산하 가정 — 후속 운영 조직개편 시 정정).
-
-        // DEPT_004 — 인사팀
-        insertIfAbsent(
-                "TB_MCM_DEPT_INFO", "DEPT_CD", "DEPT_004",
-                "INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO " +
-                "(DEPT_CD, DEPT_NM, DEPT_NM_EN, UPPER_DEPT_CD, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('DEPT_004', N'인사팀', 'HR Team', 'DEPT_001', 'Y', " +
-                "SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-
-        // DEPT_005 — 재무팀
-        insertIfAbsent(
-                "TB_MCM_DEPT_INFO", "DEPT_CD", "DEPT_005",
-                "INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO " +
-                "(DEPT_CD, DEPT_NM, DEPT_NM_EN, UPPER_DEPT_CD, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('DEPT_005', N'재무팀', 'Finance Team', 'DEPT_001', 'Y', " +
-                "SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-
-        // DEPT_006 — 영업1팀
-        insertIfAbsent(
-                "TB_MCM_DEPT_INFO", "DEPT_CD", "DEPT_006",
-                "INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO " +
-                "(DEPT_CD, DEPT_NM, DEPT_NM_EN, UPPER_DEPT_CD, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('DEPT_006', N'영업1팀', 'Sales Team 1', 'DEPT_001', 'Y', " +
-                "SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-
-        // DEPT_007 — 품질관리팀
-        insertIfAbsent(
-                "TB_MCM_DEPT_INFO", "DEPT_CD", "DEPT_007",
-                "INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO " +
-                "(DEPT_CD, DEPT_NM, DEPT_NM_EN, UPPER_DEPT_CD, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('DEPT_007', N'품질관리팀', 'Quality Mgmt Team', 'DEPT_001', 'Y', " +
-                "SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
     }
 
     /**

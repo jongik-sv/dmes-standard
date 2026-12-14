@@ -76,7 +76,7 @@ public class SecUser extends McmAuditEntity {
     @Column(name = "END_ACTIVE_DATE")
     private LocalDateTime endActiveDate;
 
-    /** 부서 코드 (D-007 / G-008 / 분석 §9.1.1 #7 — LV-005 commonUserDept / FK to TB_MCM_DEPT_INFO). VARCHAR(10). */
+    /** 부서 코드 (D-007 / G-008 / 분석 §9.1.1 #7 — LV-005 commonUserDept / MDM 마루 코드 DEPT 값, FK 없음). VARCHAR(10). */
     @Column(name = "DEPT_CD", length = 10)
     private String deptCd;
 

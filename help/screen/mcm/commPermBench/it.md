@@ -109,7 +109,7 @@ OK       NONE        그 밖
 
 ## 적용 흐름
 
-action `apply` → `PermApplyService.apply` :246 → `run` :333 의 흐름입니다.
+action `apply` → `PermApplyService.apply` :247 → `run` :334 의 흐름입니다.
 
 - 어느 단계에서 실패해도 txBiz 가 전체를 롤백합니다. 초안은 유지됩니다.
 - `apply` 는 초안을 저장하지 않습니다. 화면이 남은 저장을 먼저 완료한 뒤 요청합니다.
@@ -174,7 +174,7 @@ flowchart TD
 - **처리**: 초안 행을 `FOR UPDATE WAIT 5` 로 잠그고 조회합니다. 메모 길이를 확인합니다. 변경의 범위 키가 모두 기준 지문에 있는지 확인합니다
 - **출력**: 변경 목록 · 기준 지문
 - **예외**: 0건 → `VALIDATION_ERROR: 적용할 초안이 없습니다.` · 메모 1000자 초과 → `VALIDATION_ERROR: 메모는 1,000자 이하로 입력하세요.` · 지문에 없는 범위 → `PERM_DRAFT_CORRUPT: 기준 지문에 없는 범위가 있습니다 (…). 초안을 다시 저장하세요`
-- **소스**: `PermApplyService.apply` :246-274 · `checkMemo` :326 · 화면 `useBenchDraft.ts` `apply` :342
+- **소스**: `PermApplyService.apply` :247-275 · `checkMemo` :327 · 화면 `useBenchDraft.ts` `apply` :342
 </details>
 
 <details>
@@ -187,7 +187,7 @@ flowchart TD
   3. 키 하나의 정렬 집합으로 `SELECT … FOR UPDATE WAIT 5`(500개씩)
 - **출력**: 잠근 상태. 이후 검사에서 조회하는 행을 다른 적용이 변경할 수 없습니다
 - **예외**: 5초 초과·교착(ORA-30006·ORA-00060·ORA-00054) → `PERM_BUSY`
-- **소스**: `run` :341-349 · `lockOnlyKeys` :601 · `repository/PermApplyRepository.java` `LOCK_WAIT_SEC` :67
+- **소스**: `run` :342-350 · `lockOnlyKeys` :602 · `repository/PermApplyRepository.java` `LOCK_WAIT_SEC` :77
 </details>
 
 #### 변경 검사·지문 비교 P-05-P-06
@@ -206,7 +206,7 @@ flowchart TD
   7. 빈 BTN → `PERM_EMPTY_BTN` · 허용 값 밖 → `PERM_NOT_IN_OBJ: R/OBJ/코드`
   8. BTN·POPUP 1000자 초과 → `PERM_BAD_VALUE`
   9. `AI_PERM`: 그 줄 BTN ∪ POPUP 밖 값은 오류 없이 제외합니다(`parse` 단계). 1000자 초과 → `PERM_BAD_VALUE: AI 값은 1,000자 이하여야 합니다`
-- **소스**: `PermChangeValidator.check` :235 · `checkSysadmin` :681 · `checkMasterValues` :472 · `checkPeriods` :553 · `checkRoleObjValues` :794 · `aiAttrs` :214 · `PermApplyService.checkLengths` :882 · `PermAiRules.java`
+- **소스**: `PermChangeValidator.check` :235 · `checkSysadmin` :681 · `checkMasterValues` :472 · `checkPeriods` :553 · `checkRoleObjValues` :794 · `aiAttrs` :214 · `PermApplyService.checkLengths` :883 · `PermAiRules.java`
 </details>
 
 <details>
@@ -316,13 +316,13 @@ flowchart TD
   3. 사용 안 함 사용자면 계산하지 않고 모두 잠김·`NO_ROLE` 입니다
 - **출력**: `explain` = `buttons`(ALLOWED·GRANTED·REASON) · `paths`(그룹 → 역할). `searchMenuTree` = `menus`(VISIBLE·REASON)
 - **예외**: 없는 사람·역할·오브젝트 → `PERM_BAD_VALUE` · userId·roleId 둘 다 → `PERM_BAD_VALUE` · 둘 다 없음 → `PERM_REQUIRED` · source 값 → `PERM_BAD_SOURCE`
-- **소스**: `CommPermBenchService.explain` :355 · `searchMenuTree` :218 · `withSim` :290 · `security/perm/PermExplainService.java` :68
+- **소스**: `CommPermBenchService.explain` :365 · `searchMenuTree` :228 · `withSim` :300 · `security/perm/PermExplainService.java` :78
 </details>
 
 ### 비교·병합·분할
 
 - 이 묶음은 모두 조회 전용입니다. 그래프 = 현재 DB 값(초안 없음). SYSADMIN 은 어느 목록에도 없습니다.
-- 합치기·나누기 실행은 역할 관리 `applyRoleClean` 이 `PermApplyService.applyChanges` :290 로 처리합니다. P-04-P-12 와 같은 `run` 을 사용하고 지문 비교만 건너뜁니다.
+- 합치기·나누기 실행은 역할 관리 `applyRoleClean` 이 `PermApplyService.applyChanges` :291 로 처리합니다. P-04-P-12 와 같은 `run` 을 사용하고 지문 비교만 건너뜁니다.
 
 #### 비슷한 역할 보고서·비교 P-15
 
@@ -366,14 +366,14 @@ flowchart TD
 
 | action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `searchBench` | `CommPermBenchService.searchBench` :170 | SEC_USER·USER_MAPPING·ROLEGROUP·ROLE·ROLEGROUP_MAPPING | 사람(앞 200명, USER_ID 순)·그룹·역할·연결, 로그인 사용자 `ME_SYSADMIN`. 현재 DB 값만 반환, 초안은 화면이 겹쳐 표시 |
+| `searchBench` | `CommPermBenchService.searchBench` :178 | SEC_USER·USER_MAPPING·ROLEGROUP·ROLE·ROLEGROUP_MAPPING | 사람(앞 200명, USER_ID 순)·그룹·역할·연결, 로그인 사용자 `ME_SYSADMIN`. 현재 DB 값만 반환, 초안은 화면이 겹쳐 표시 |
 | `searchMenuTree` | `searchMenuTree` :218 | 메뉴 캐시 + 그래프 | 사람·역할 기준 보임(P-14) |
 | `searchRolePerm` | `searchRolePerm` :430 | 그래프 + 메뉴 캐시 | 역할(쉼표로 여럿) × 오브젝트 퍼미션. `menuFolderId` 가 있으면 폴더 아래 화면 전부(퍼미션 없는 줄 포함) |
 | `searchHistory` | `PermHistoryService.searchHistory` :76 | SEC_PERM_HIS | 기본 최근 30일, 최대 366일, 앞 500건 |
 | `searchHistoryDtl` | `searchHistoryDtl` :105 | SEC_PERM_HIS_DTL | 적용 1건의 줄(전·후 값) |
-| `searchUserTeams` | `PermBenchTeamService.searchUserTeams` :50 | SEC_USER_TEAM·DEPT_INFO·SEC_DEPT_ROLEGROUP·SEC_USER | 사람의 팀 소속·팀 표준 그룹·인사 상태(`HR_ST`). 1000명까지 |
+| `searchUserTeams` | `PermBenchTeamService.searchUserTeams` :50 | SEC_USER_TEAM·MDM `DEPT`·SEC_DEPT_ROLEGROUP·SEC_USER | 사람의 팀 소속·팀 표준 그룹·인사 상태(`HR_ST`). 1000명까지 |
 
-- 사람 SQL 은 `repository/CommPermBenchQueryRepository.java` `searchUsers` :124 에 있습니다. 찾기 글은 대문자 LIKE(이스케이프 `\`)입니다.
+- 사람 SQL 은 `repository/CommPermBenchQueryRepository.java` `searchUsers` :141 에 있습니다. 찾기 글은 대문자 LIKE(이스케이프 `\`)입니다.
 - 사람이 200명이면 화면에 `앞 200명만 보입니다. 찾기로 좁히세요` 가 표시됩니다(`model.ts` :251).
 
 ## 데이터
@@ -400,7 +400,9 @@ flowchart TD
 
 - `TB_MCM_SEC_OBJ`: 허용 값(`PERM_NOT_IN_OBJ` 판정), 이름·사용 여부
 - `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD`: 메뉴 트리·폴더 경로
-- `TB_MCM_SEC_USER` · `TB_MCM_DEPT_INFO`: 사람 상태·인사 상태(`HR_ST`), 팀 이름
+- `TB_MCM_SEC_USER`: 사람 상태·인사 상태(`HR_ST`)
+- MDM 마스터코드 `DEPT`: 팀 이름(없으면 코드). 옛 `TB_MCM_DEPT_INFO` 대체
+- `TB_MCM_SEC_TEAM_LOCK`: 팀 표준(`DEPT_GRP`) 적용 때 잠그는 팀 행. 없으면 적용이 추가합니다
 
 ## 런타임
 
@@ -418,7 +420,7 @@ flowchart TD
 - 이전 화면의 저장은 범위 행을 잠그지 않습니다. 지문 비교 후 커밋 전에 같은 행을 저장하면 나중 저장이 반영됩니다. 같은 키를 동시에 추가할 때만 `PERM_CONFLICT` 로 검출됩니다.
 - 범위가 겹치지 않는 두 적용은 순서를 보장하지 않습니다. 효과가 겹치면 이력의 얻는·잃는 사람 수가 두 적용이 모두 끝난 상태와 다를 수 있습니다.
 - 여러 노드가 같은 밀리초에 같은 일련번호를 선택하면 `PERM_BUSY` 가 발생합니다. 다시 적용하면 됩니다.
-- 소스: `PermApplyService.java` 머리 주석 :105-111 · `PermMembershipPurger.java`
+- 소스: `PermApplyService.java` 머리 주석 :106-112 · `PermMembershipPurger.java`
 
 ## 처음 값과 배포
 
@@ -483,7 +485,7 @@ flowchart TD
 - **그룹 설명 길이**: 화면은 100자입니다(`groupForm.ts:10` `GROUP_DESC_MAX`, 옛 화면 상한을 따른다는 주석). 서버 검사와 DB 는 300자입니다(`PermChangeValidator.java:498` `DESC_MAX`, `V1__baseline.sql:344`, `SecRoleGroup.java:58`). 101-300자 설명은 다른 화면에서만 입력할 수 있습니다.
 - **작업대에서 호출하지 않는 action**: `searchMergePlan`·`searchSplitPlan`(`commPermBench.bpmn:317-347`)은 작업대 화면이 호출하지 않습니다. 역할 관리가 자체 별칭 action(`commRoleMng.bpmn:339-352`)으로 호출합니다(`commRoleMng/clean-api.ts:48` 에서 URL 변경). 작업대 `clean.ts` 의 `mergeDraft`·`splitDraft` 도 `commRoleMng/clean-change.ts` 에서만 사용합니다.
 - **AI 권한만 다른 역할**: 비슷함 낱개(`RoleSimilarity.tokens` :55)는 AI_PERM 을 포함하지 않습니다. AI 권한만 다른 두 역할은 낱개가 같아 `SAME`(BLOCK)으로 판정됩니다. 「AI 만 좁힌 역할」을 따로 만드는 운영이 필요한지 설계 확인이 필요합니다.
-- **오래된 주석**: `CommPermBenchService.java:4`·`:61` 에는 「11 action」으로 적혀 있지만 BPMN 분기는 17개입니다.
+- **오래된 주석**: `CommPermBenchService.java:4`·`:62` 에는 「11 action」으로 적혀 있지만 BPMN 분기는 17개입니다.
 
 ## 소스 위치
 

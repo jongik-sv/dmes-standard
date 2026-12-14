@@ -130,21 +130,6 @@ export function addPendingDept(
   return [...pending, { layoutKey: key, deptNm: dept.deptNm }];
 }
 
-/**
- * 부서 검색 결과 → shared LookupModal 한 페이지({code=부서코드, name=부서명}). 서버는 페이지를 모르고 최대 50건만 주므로 화면에서 자른다.
- */
-export function pageDeptLookupRows(
-  depts: readonly DeptRow[],
-  page: number,
-  size: number
-): { rows: { code: string; name: string }[]; totalElements: number } {
-  const start = Math.max(0, page) * Math.max(1, size);
-  return {
-    rows: depts.slice(start, start + Math.max(1, size)).map((d) => ({ code: d.deptCd, name: d.deptNm })),
-    totalElements: depts.length,
-  };
-}
-
 /** 목록을 새로 받아 서버에 생긴 부서는 저장 전 목록에서 뺀다(나중에 지워져도 저장 전 줄로 되살아나지 않게). */
 export function prunePending(pending: readonly PendingDept[], summaries: readonly LayoutSummary[]): PendingDept[] {
   return pending.filter((p) => !summaries.some((s) => s.layoutKey === p.layoutKey));

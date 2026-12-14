@@ -22,7 +22,6 @@
 
 ## 테이블
 
-- `TB_MCM_DEPT_INFO`
 - `TB_MCM_SEC_USER`
 - `TB_MCM_USRQ_ASSIGN`
 - `TB_MCM_USRQ_DEF`

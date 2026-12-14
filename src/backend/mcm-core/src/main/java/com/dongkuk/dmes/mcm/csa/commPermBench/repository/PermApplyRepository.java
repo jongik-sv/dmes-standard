@@ -48,7 +48,17 @@ import java.util.function.Supplier;
 
 /**
  * 잠금 SQL = 종류마다 {@code SELECT 키 FROM 표 WHERE 키 IN (:ids) ORDER BY 키 FOR UPDATE WAIT 5}, 500개씩 끊는다(Oracle IN 1,000 한도).
- * 종류 순서 = 키 정렬 순(group → object → role → user). 같은 키를 건드린 두 적용은 같은 순서로 기다리므로 교착 없이 줄을 선다.
+ * 종류 순서 = 키 정렬 순(dept → group → object → role → user). 같은 키를 건드린 두 적용은 같은 순서로 기다리므로 교착 없이 줄을 선다.
+ *
+ * <p><b>팀 범위({@code dept:팀})</b> — 막는 경합: 같은 팀의 팀 표준(TB_MCM_SEC_DEPT_ROLEGROUP)을 바꾸는 두 적용이 동시에 지문 비교(XV-002)를
+ * 통과하면, 먼저 커밋한 쪽의 변경을 늦은 쪽이 모른 채 덮는다(늦은 쪽은 PERM_CONFLICT 를 받아야 한다). 그래서 지문 비교 전에 팀마다 한 행을 잠근다.
+ * 옛 잠금 행은 부서 표 TB_MCM_DEPT_INFO 의 그 부서 행이었다. 부서 원장이 MDM 마루 코드 DEPT 로 옮겨 가며(2026-12-14) 그 표를 지웠고,
+ * DEPT_ROLEGROUP 행은 팀 표준이 아직 없는 팀(첫 ADD)에 없어 잠글 수 없다. 그래서 잠금 전용 표 {@code TB_MCM_SEC_TEAM_LOCK}(팀 코드 한 칸,
+ * mcmapuser V48)을 쓴다. 잠그기 전에 그 팀의 행이 없으면 같은 트랜잭션에서 넣는다({@link #ensureTeamLockRows}). 넣은 행은 커밋 전까지 그
+ * 트랜잭션이 쥐고 있으므로 그것으로 잠금이 된다. 두 적용이 같은 새 팀을 동시에 처음 넣으면 늦은 쪽의 INSERT 가 앞 트랜잭션이 끝날 때까지
+ * 기다렸다가(이 대기에는 WAIT 5 가 걸리지 않는다 — 적용은 짧은 한 트랜잭션이다) ORA-00001 을 받고 {@code PERM_BUSY} 로 끝난다(다시 하면 된다).
+ * 앞 트랜잭션이 롤백하면 늦은 쪽의 INSERT 가 그대로 성공한다. 행은 지우지 않는다(팀 하나에 한 행, MDM 에 없는 팀이면 검사에서 거절되어 롤백된다).
+ * DBMS_LOCK 은 운영 계정에 권한이 없을 수 있어 쓰지 않는다.
  *
  * <p>사람 범위는 설계 §2.5 7번대로 TB_MCM_SEC_USER 행을 잠근다. 알려진 한계(BPMN설계서 §4.3 S10-2): 그 행을 갱신하는
  * 다른 경로(로그인 시각 등)는 적용이 끝날 때까지 기다린다. 적용은 짧은 한 트랜잭션이라 기본안 그대로 둔다.
@@ -67,11 +77,14 @@ public class PermApplyRepository implements PermApplyStore {
     static final int LOCK_WAIT_SEC = 5;
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
+    /** 팀 범위 잠금 전용 표(mcmapuser V48) — 위 클래스 주석의 「팀 범위」. */
+    static final String TEAM_LOCK_TABLE = "TB_MCM_SEC_TEAM_LOCK";
+
     /** 잠금 키 접두 → (표, 키 칸). */
     private static final Map<String, String[]> LOCK_TABLES = new LinkedHashMap<>();
 
     static {
-        LOCK_TABLES.put(PermDraftFingerprint.DEPT, new String[]{"TB_MCM_DEPT_INFO", "DEPT_CD"});
+        LOCK_TABLES.put(PermDraftFingerprint.DEPT, new String[]{TEAM_LOCK_TABLE, "DEPT_CD"});
         LOCK_TABLES.put(PermDraftFingerprint.GROUP, new String[]{"TB_MCM_SEC_ROLEGROUP", "ROLE_GROUP_ID"});
         LOCK_TABLES.put(PermApplyService.OBJECT, new String[]{"TB_MCM_SEC_OBJ", "OBJECT_ID"});
         LOCK_TABLES.put(PermDraftFingerprint.ROLE, new String[]{"TB_MCM_SEC_ROLE", "ROLE_ID"});
@@ -119,6 +132,9 @@ public class PermApplyRepository implements PermApplyStore {
         Set<String> locked = new LinkedHashSet<>();
         byKind.forEach((prefix, ids) -> {
             String[] t = LOCK_TABLES.get(prefix);
+            if (PermDraftFingerprint.DEPT.equals(prefix)) {
+                ensureTeamLockRows(ids);
+            }
             for (List<String> chunk : PermScopeRowRepository.chunks(ids)) {
                 List<?> rows = run(() -> entityManager.createNativeQuery("SELECT " + t[1] + " FROM " + S + t[0]
                                 + " WHERE " + t[1] + " IN (:ids) ORDER BY " + t[1] + " FOR UPDATE WAIT " + LOCK_WAIT_SEC)
@@ -130,6 +146,28 @@ public class PermApplyRepository implements PermApplyStore {
             }
         });
         return locked;
+    }
+
+    /**
+     * 팀 잠금 행이 없으면 넣는다(같은 트랜잭션). 이미 있으면 아무것도 하지 않는다 — 있는지는 잠그지 않고 읽으므로 다른 적용이 쥔 행에서
+     * 기다리지 않고, 기다림은 뒤따르는 {@code FOR UPDATE WAIT 5} 가 맡는다. 다른 적용이 같은 팀 행을 막 넣고 아직 커밋하지 않았으면 INSERT 가
+     * 그 끝을 기다리고, 커밋했으면 ORA-00001 → {@code PERM_BUSY}.
+     */
+    private void ensureTeamLockRows(List<String> deptCds) {
+        for (String d : deptCds) {
+            try {
+                entityManager.createNativeQuery("INSERT INTO " + S + TEAM_LOCK_TABLE + " (DEPT_CD) SELECT :d FROM DUAL "
+                                + "WHERE NOT EXISTS (SELECT 1 FROM " + S + TEAM_LOCK_TABLE + " WHERE DEPT_CD = :d)")
+                        .setParameter("d", d)
+                        .executeUpdate();
+            } catch (RuntimeException e) {
+                RuntimeException t = translate(e);
+                if (t instanceof DataIntegrityViolationException) {
+                    throw new BusinessException(ErrorCode.BUSINESS_ERROR, "PERM_BUSY: 다른 적용이 진행 중입니다");
+                }
+                throw t;
+            }
+        }
     }
 
     // ── ROLEGROUP ──

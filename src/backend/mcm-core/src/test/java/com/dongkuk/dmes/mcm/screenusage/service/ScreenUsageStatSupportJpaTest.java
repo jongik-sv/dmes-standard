@@ -131,13 +131,13 @@ class ScreenUsageStatSupportJpaTest extends ScreenUsageStatJpaTestBase {
     }
 
     @Test
-    @DisplayName("이름 해석 — 메뉴 없음·부서 없음 문구, 부서 '-' 는 조회하지 않음, 기준 일수 기본 90")
+    @DisplayName("이름 해석 — 메뉴 없음·부서 없음 문구, 부서 '-' 는 조회하지 않음, DEPT 에 없는 부서는 코드 그대로, 기준 일수 기본 90")
     void namesAndMissing() {
         Map<String, String> deptNames = support.deptNames(Set.of("-", "D100"));
 
         assertThat(deptNames).containsExactly(Map.entry("D100", "생산관리팀"));
         assertThat(ScreenUsageStatSupport.deptName("-", deptNames)).isEqualTo("(부서 없음)");
-        assertThat(ScreenUsageStatSupport.deptName("D999", deptNames)).isNull();
+        assertThat(ScreenUsageStatSupport.deptName("D999", deptNames)).isEqualTo("D999"); // DEPT 마스터코드에 없으면 코드 그대로
         assertThat(ScreenUsageStatSupport.menuNm("old/removedScreen", support.menus())).isEqualTo("(메뉴 없음)");
         assertThat(ScreenUsageStatSupport.menuNm(USER, support.menus())).isEqualTo("사용자 관리");
         assertThat(support.userNames(Set.of("userA"))).containsEntry("userA", "김철수");

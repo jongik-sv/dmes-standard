@@ -10,6 +10,7 @@ import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.csa.commPerm.MembershipGrants;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngRoleCopyRequest;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserHis;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
@@ -80,6 +81,7 @@ public class CommUserMngSaveService {
     private final CommUserMngHisWriter hisWriter;
     private final UserLifecycleCore lifecycle;
     private final UserTeamSync teamSync;
+    private final DeptLookup deptLookup;
 
     /** 본인 계정 삭제·끄기·기한 지난 날짜 막기(perm-crudfix c5 a). */
     static final String SELF_ACCOUNT_MSG = "본인 계정은 삭제하거나 끌 수 없습니다";
@@ -97,7 +99,8 @@ public class CommUserMngSaveService {
                            SysadminGuard sysadminGuard,
                            CommUserMngHisWriter hisWriter,
                            UserLifecycleCore lifecycle,
-                           UserTeamSync teamSync) {
+                           UserTeamSync teamSync,
+                           DeptLookup deptLookup) {
         this.secUserRepository = secUserRepository;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secUserHisRepository = secUserHisRepository;
@@ -109,6 +112,22 @@ public class CommUserMngSaveService {
         this.hisWriter = hisWriter;
         this.lifecycle = lifecycle;
         this.teamSync = teamSync;
+        this.deptLookup = deptLookup;
+    }
+
+    /** 부서 마루 코드 DEPT 에 없는 부서로 저장하려 할 때의 문구 앞부분. */
+    static final String DEPT_NOT_IN_MASTER_MSG = "부서 기준 정보(MDM 마스터코드 DEPT)에 없는 부서입니다";
+
+    /**
+     * 화면에서 고른 부서가 DEPT 에 있는지 본다(2026-12-14). 빈 부서(부서 비우기)는 통과한다.
+     * MDM 을 읽을 수 없으면 {@link com.dongkuk.dmes.mcm.dept.DeptUnavailableException}(저장하지 않는다).
+     * 인사 연동(HR)은 이 검사를 거치지 않는다 — DEPT 에 없는 코드도 그대로 받는다.
+     */
+    private void requireDeptInMaster(String deptCd) {
+        if (deptCd == null || deptCd.isBlank()) return;
+        if (!deptLookup.snapshot().exists(deptCd)) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, DEPT_NOT_IN_MASTER_MSG + ": " + deptCd);
+        }
     }
 
     /** 마지막 시스템관리자·본인 SYSADMIN 해제 거절(c5 b) — {@link SysadminGuard.Check#verify}. */
@@ -249,6 +268,7 @@ public class CommUserMngSaveService {
             log.warn("[commUserMng.saveCmUser/insert] blocked — duplicate USER_ID={} (silent skip)", userId);
             return false;
         }
+        requireDeptInMaster(strOf(row.get("DEPT_CD")));
         SecUser u = new SecUser();
         u.setUserId(userId);
         u.setUserEmpNo(userEmpNo);
@@ -291,6 +311,11 @@ public class CommUserMngSaveService {
         if (entity == null) {
             log.warn("[commUserMng.saveCmUser/update] skip — USER_ID={} not found", userId);
             return false;
+        }
+        // 부서를 바꿀 때만 DEPT 에 있는지 본다 — DEPT 에 없는 부서(인사 연동이 넣은 코드)를 가진 사람도 다른 칸은 고칠 수 있다
+        String deptAfter = strOf(row.get("DEPT_CD"));
+        if (!Objects.equals(blankToNull(entity.getDeptCd()), blankToNull(deptAfter))) {
+            requireDeptInMaster(deptAfter);
         }
         entity.setUserEmpNo(strOf(row.get("USER_EMP_NO")));
         entity.setUserNm(strOf(row.get("USER_NM")));

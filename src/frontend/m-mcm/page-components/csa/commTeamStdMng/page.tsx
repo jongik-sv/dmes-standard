@@ -27,7 +27,7 @@ function SummaryText({ s }: { s: TeamSummaryRow }) {
   return (
     <span>
       팀 표준 없는 팀 <b>{s.NOBASE_TEAM_CNT}</b>곳(소속 {s.NOBASE_MEMBER_CNT}명) · 팀 표준과 겹치는 개인 소속 <b>{s.DUP_CNT}</b>건 · 이전 팀 7일 안에 끝남{" "}
-      <b>{s.PREV_SOON_CNT}</b>명 · 부서 기준 정보에 없는 코드 <b>{s.NOMASTER_CNT}</b>곳(ERP 확인){" "}
+      <b>{s.PREV_SOON_CNT}</b>명 · 부서 기준 정보에 없는 코드 <b>{s.NOMASTER_CNT}</b>곳(MDM 마스터코드 DEPT 확인){" "}
       <span className="tsm-faint">· 최근 7일 인사 발령 {s.RECENT_HR_CNT}건 반영함</span>
     </span>
   );

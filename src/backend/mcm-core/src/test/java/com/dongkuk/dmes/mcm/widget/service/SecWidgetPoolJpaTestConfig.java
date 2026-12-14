@@ -1,9 +1,8 @@
 package com.dongkuk.dmes.mcm.widget.service;
 
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.entity.SecUser;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import com.dongkuk.dmes.mcm.widget.chat.entity.WidgetChatMessage;
@@ -31,9 +30,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.mockito.Mockito;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -45,14 +42,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 연결 풀 고갈 재현 시험용 JPA 구성(oracle-1007 ③c) — {@code WidgetTabsJpaTestConfig} 와 같은 엔티티에, 앱처럼 풀 상한 3·쉬는 연결 0 과
- * 짧은 connectionTimeout({@value #CONNECTION_TIMEOUT_MS}ms)을 둔다. 부서 사슬·부서 이름은 대역이 아니라 실제 {@link DeptInfoRepository}
- * (Spring Data 기본 {@code findById} = readOnly 트랜잭션)로 읽어 운영의 연결 사용을 그대로 탄다. 사용자는 스레드마다 {@link #CURRENT_USER}.
+ * 짧은 connectionTimeout({@value #CONNECTION_TIMEOUT_MS}ms)을 둔다. 부서 사슬·부서 이름은 MDM 마루 코드 DEPT 로 옮겨(2026-12-14)
+ * 이 DB 연결을 쓰지 않으므로 고정 목록 대역(D100 = 생산1팀)으로 둔다. 사용자는 스레드마다 {@link #CURRENT_USER}.
  */
 @Configuration
 @EnableTransactionManagement
 @EnableJpaRepositories(basePackageClasses = {WidgetDefaultLayoutRepository.class, SecUserWidgetRepository.class,
         WidgetMemoRepository.class, WidgetChatMessageRepository.class})
-@Import(SecWidgetPoolJpaTestConfig.DeptRepositoryConfig.class)
 public class SecWidgetPoolJpaTestConfig {
 
     /** 앱 로컬 풀 상한(JpaConfig·application-local.yml)과 같다. */
@@ -78,12 +74,8 @@ public class SecWidgetPoolJpaTestConfig {
         }
     }
 
-    /** 공통 저장소 패키지에서는 부서 저장소만 올린다(그 패키지의 다른 엔티티는 이 EMF 에 없다). */
-    @Configuration
-    @EnableJpaRepositories(basePackageClasses = DeptInfoRepository.class,
-            includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = DeptInfoRepository.class))
-    static class DeptRepositoryConfig {
-    }
+    /** 부서 = MDM 마루 코드 DEPT 대역. */
+    static final FakeDeptLookup DEPTS = new FakeDeptLookup().with("D100", "생산1팀");
 
     @Bean(destroyMethod = "close")
     public HikariDataSource dataSource() {
@@ -107,8 +99,7 @@ public class SecWidgetPoolJpaTestConfig {
                 SecUserWidget.class.getName(),
                 WidgetMemo.class.getName(),
                 WidgetChatMessage.class.getName(),
-                SecUser.class.getName(),
-                DeptInfo.class.getName()), List.of()));
+                SecUser.class.getName()), List.of()));
         return em;
     }
 
@@ -126,8 +117,8 @@ public class SecWidgetPoolJpaTestConfig {
     }
 
     @Bean
-    public WidgetUserContextResolver widgetUserContextResolver(SecurityIdentity securityIdentity, DeptInfoRepository deptRepository) {
-        return new WidgetUserContextResolver(securityIdentity, Mockito.mock(SecUserRepository.class), deptRepository);
+    public WidgetUserContextResolver widgetUserContextResolver(SecurityIdentity securityIdentity) {
+        return new WidgetUserContextResolver(securityIdentity, Mockito.mock(SecUserRepository.class), DEPTS);
     }
 
     @Bean
@@ -138,8 +129,8 @@ public class SecWidgetPoolJpaTestConfig {
 
     @Bean
     public WidgetFixedTabs widgetFixedTabs(WidgetDefaultTabRepository tabRepository, WidgetDefaultTabs defaultTabs,
-                                           WidgetDefaultLayoutRepository layoutRepository, DeptInfoRepository deptRepository) {
-        return new WidgetFixedTabs(tabRepository, defaultTabs, layoutRepository, deptRepository);
+                                           WidgetDefaultLayoutRepository layoutRepository) {
+        return new WidgetFixedTabs(tabRepository, defaultTabs, layoutRepository, DEPTS);
     }
 
     @Bean
@@ -156,7 +147,7 @@ public class SecWidgetPoolJpaTestConfig {
 
     @Bean
     public WidgetUserLookupRepository widgetUserLookupRepository() {
-        return new WidgetUserLookupRepository();
+        return new WidgetUserLookupRepository(DEPTS);
     }
 
     @Bean

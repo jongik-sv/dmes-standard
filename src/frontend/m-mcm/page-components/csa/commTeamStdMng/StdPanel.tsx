@@ -45,8 +45,8 @@ export const StdPanel = memo(function StdPanel(p: StdPanelProps) {
         <div className="tsm-box tsm-box--bad">
           <strong>부서 기준 정보에 없는 팀 코드</strong>
           <span>이 코드로 소속된 사람 {memberCnt}명</span>
-          <span>팀 표준을 등록할 수 없음. 부서 기준 정보는 ERP 결과다</span>
-          <span>ERP 에 부서 등록 확인 요청. 발령은 받은 대로 반영됨</span>
+          <span>팀 표준을 등록할 수 없음. 부서 기준 정보는 MDM 마스터코드 DEPT 다</span>
+          <span>MDM 마스터코드 화면에서 DEPT 에 부서를 더한다. 발령은 받은 대로 반영됨</span>
         </div>
         <div className="tsm-row">
           <Button onClick={p.onOpenUsers}>사용자 관리에서 보기</Button>

@@ -6,8 +6,12 @@
 package com.dongkuk.dmes.mcm.csa.commPermBench.repository;
 
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermTeamLookup;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.DeptUnavailableException;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
@@ -29,9 +33,24 @@ public class PermTeamLookupRepository implements PermTeamLookup {
     @PersistenceContext(unitName = "default")
     private EntityManager entityManager;
 
+    /** 팀 = 부서 마루 코드 DEPT 의 코드(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체). */
+    @Autowired(required = false)
+    private DeptLookup deptLookup;
+
+    /**
+     * DEPT 지금 적용 버전에 있는 팀 코드. MDM 을 읽을 수 없으면 {@link DeptUnavailableException} — 「없는 팀」(NOT_FOUND)으로 바꾸지 않는다.
+     */
     @Override
     public Set<String> existingDepts(Collection<String> deptCds) {
-        return ids("SELECT DEPT_CD FROM " + S + "TB_MCM_DEPT_INFO WHERE DEPT_CD IN (:ids)", deptCds);
+        if (deptLookup == null) {
+            throw new DeptUnavailableException(new IllegalStateException("DeptLookup 빈이 없다"));
+        }
+        Depts depts = deptLookup.snapshot();
+        Set<String> out = new LinkedHashSet<>();
+        for (String d : deptCds) {
+            if (depts.exists(d)) out.add(d);
+        }
+        return out;
     }
 
     @Override

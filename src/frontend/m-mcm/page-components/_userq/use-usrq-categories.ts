@@ -2,7 +2,7 @@
 
 /**
  * 공용 쿼리 분류(USRQ_CTG) LoV — 관리 화면 조회조건·상세·목록 칸과 사용자 화면 목록 묶음이 함께 쓴다.
- * 조회·보관 규칙은 widget-types/_query/use-code-options.ts 가 그룹 단위로 맡는다.
+ * 조회·보관 규칙은 widget-types/_query/use-code-options.ts(안은 shared `@dk-oasis/shared/master-code`)가 그룹 단위로 맡는다.
  */
 import { useMemo } from "react";
 

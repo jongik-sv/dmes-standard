@@ -12,6 +12,8 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchRolesRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchUserGroupsRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.PermBenchUsersRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.RolePerm;
@@ -57,8 +59,23 @@ public class CommPermBenchQueryRepository {
     @Autowired
     private SysadminGuard sysadminGuard;
 
-    /** 사람 목록 조건. 빈 값은 조건 없음. q 는 이미 대문자·LIKE 이스케이프·앞뒤 % 를 붙인 값. */
-    public record UserFilter(String likeQ, String roleGroupId, String roleId) {
+    /** 사람 이름 옆 부서 이름 = 부서 마루 코드 DEPT(2026-12-14). 없는 구성(시험)·MDM 장애·DEPT 에 없는 부서는 코드 그대로. */
+    @Autowired(required = false)
+    private DeptLookup deptLookup;
+
+    /**
+     * 사람 목록 조건. 빈 값은 조건 없음. q 는 이미 대문자·LIKE 이스케이프·앞뒤 % 를 붙인 값.
+     * qDeptCodes = 이름에 검색어가 든 부서 코드(서비스가 부서 마루 코드 DEPT 에서 찾은 것) — q 가 있을 때만 쓰고, 비면 부서 이름으로 찾지 않는다.
+     */
+    public record UserFilter(String likeQ, String roleGroupId, String roleId, Set<String> qDeptCodes) {
+        public UserFilter {
+            qDeptCodes = qDeptCodes == null ? Set.of() : Set.copyOf(qDeptCodes);
+        }
+
+        /** 부서 이름 조건 없음. */
+        public UserFilter(String likeQ, String roleGroupId, String roleId) {
+            this(likeQ, roleGroupId, roleId, Set.of());
+        }
     }
 
     /** 메뉴 트리 한 줄. folder = TB_MCM_SEC_MENU_FLD 행, 아니면 TB_MCM_SEC_MENU 행. */
@@ -122,7 +139,7 @@ public class CommPermBenchQueryRepository {
     /** 조건에 맞는 사람 앞 limit 명(USER_ID 순). */
     @SuppressWarnings("unchecked")
     public List<PermBenchUsersRow> searchUsers(UserFilter f, int limit) {
-        StringBuilder sql = new StringBuilder("SELECT U.USER_ID, U.USER_NM, D.DEPT_NM, U.USE_TP, U.HR_ST ");
+        StringBuilder sql = new StringBuilder("SELECT U.USER_ID, U.USER_NM, U.DEPT_CD, U.USE_TP, U.HR_ST ");
         appendUserFrom(sql, f);
         sql.append(" ORDER BY U.USER_ID FETCH FIRST :maxRows ROWS ONLY");
         Query q = entityManager.createNativeQuery(sql.toString());
@@ -130,19 +147,23 @@ public class CommPermBenchQueryRepository {
         q.setParameter("maxRows", limit);
         List<Object[]> rows = q.getResultList();
         List<PermBenchUsersRow> out = new ArrayList<>(rows.size());
+        Depts depts = deptLookup == null || rows.isEmpty() ? Depts.EMPTY : deptLookup.snapshotOrEmpty();
         for (Object[] r : rows) {
-            out.add(new PermBenchUsersRow(str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4])));
+            out.add(new PermBenchUsersRow(str(r[0]), str(r[1]), depts.nameOrCode(str(r[2])), str(r[3]), str(r[4])));
         }
         return out;
     }
 
     private static void appendUserFrom(StringBuilder sql, UserFilter f) {
         sql.append("FROM ").append(S).append("TB_MCM_SEC_USER U ")
-           .append("LEFT JOIN ").append(S).append("TB_MCM_DEPT_INFO D ON D.DEPT_CD = U.DEPT_CD ")
            .append("WHERE 1 = 1 ");
         if (f.likeQ() != null) {
-            sql.append("AND (UPPER(U.USER_ID) LIKE :q ESCAPE '\\' OR UPPER(U.USER_NM) LIKE :q ESCAPE '\\' ")
-               .append("OR UPPER(D.DEPT_NM) LIKE :q ESCAPE '\\') ");
+            // 부서 이름은 MDM 에 있어 조인할 수 없다 — 이름이 맞는 부서 코드를 IN 으로 넣는다(FETCH FIRST 앞에서 걸러야 한도 안에 든다)
+            sql.append("AND (UPPER(U.USER_ID) LIKE :q ESCAPE '\\' OR UPPER(U.USER_NM) LIKE :q ESCAPE '\\'");
+            if (!f.qDeptCodes().isEmpty()) {
+                sql.append(" OR U.DEPT_CD IN (:qDepts)");
+            }
+            sql.append(") ");
         }
         // 개인 소속 줄(기간 밖도 — 화면에서 고치려면 보여야 한다) 또는 팀 표준으로 지금 받는 사람(4단계)
         if (f.roleGroupId() != null) {
@@ -164,6 +185,9 @@ public class CommPermBenchQueryRepository {
     private static void bindUserFilter(Query q, UserFilter f) {
         if (f.likeQ() != null) {
             q.setParameter("q", f.likeQ());
+            if (!f.qDeptCodes().isEmpty()) {
+                q.setParameter("qDepts", f.qDeptCodes());
+            }
         }
         if (f.roleGroupId() != null) {
             q.setParameter("roleGroupId", f.roleGroupId());

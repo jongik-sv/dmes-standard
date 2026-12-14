@@ -2,8 +2,8 @@ package com.dongkuk.dmes.mcm.widget.layout.service;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.widget.common.WidgetUserContextResolver;
 import com.dongkuk.dmes.mcm.widget.layout.dto.CommWidgetLayoutRequest;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultLayout;
@@ -16,7 +16,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -40,7 +39,7 @@ public class CommWidgetLayoutService {
 
     private final WidgetDefaultLayoutRepository layoutRepository;
     private final WidgetLayoutWriter writer;
-    private final DeptInfoRepository deptRepository;
+    private final DeptLookup deptLookup;
     private final WidgetUserContextResolver userContextResolver;
     private final WidgetDefaultTabRepository tabRepository;
     private final WidgetDefaultTabWriter tabWriter;
@@ -48,13 +47,13 @@ public class CommWidgetLayoutService {
     @Autowired
     public CommWidgetLayoutService(WidgetDefaultLayoutRepository layoutRepository,
                                    WidgetLayoutWriter writer,
-                                   DeptInfoRepository deptRepository,
+                                   DeptLookup deptLookup,
                                    WidgetUserContextResolver userContextResolver,
                                    WidgetDefaultTabRepository tabRepository,
                                    WidgetDefaultTabWriter tabWriter) {
         this.layoutRepository = layoutRepository;
         this.writer = writer;
-        this.deptRepository = deptRepository;
+        this.deptLookup = deptLookup;
         this.userContextResolver = userContextResolver;
         this.tabRepository = tabRepository;
         this.tabWriter = tabWriter;
@@ -76,9 +75,11 @@ public class CommWidgetLayoutService {
             counts.putIfAbsent(key, 0L);
         }
         List<String> deptKeys = counts.keySet().stream().filter(k -> !WidgetDefaultLayout.COMPANY_KEY.equals(k)).toList();
+        // 부서 이름은 MDM 마루 코드 DEPT — 읽을 수 없거나 DEPT 에 없으면 코드 그대로(목록은 보인다)
         Map<String, String> deptNames = new HashMap<>();
         if (!deptKeys.isEmpty()) {
-            for (DeptInfo d : deptRepository.findAllById(deptKeys)) deptNames.put(d.getDeptCd(), d.getDeptNm());
+            Depts depts = deptLookup.snapshotOrEmpty();
+            for (String k : deptKeys) deptNames.put(k, depts.nameOrCode(k));
         }
         List<Map<String, Object>> layouts = new ArrayList<>();
         for (Map.Entry<String, Long> e : counts.entrySet()) {
@@ -123,9 +124,7 @@ public class CommWidgetLayoutService {
     /** 그 키의 배치를 통째로 바꾼다(지우고 다시 넣기, 한 트랜잭션). 위젯 목록은 grids.widgets.rows. 검사는 A 의 탭 저장과 같다. */
     public Map<String, Object> saveLayout(CommWidgetLayoutRequest request, List<Map<String, Object>> widgets) {
         String layoutKey = requireLayoutKey(request.getLayoutKey());
-        if (!WidgetDefaultLayout.COMPANY_KEY.equals(layoutKey) && !deptRepository.existsById(layoutKey)) {
-            throw new BusinessException(ErrorCode.INVALID_VALUE, "없는 부서입니다: " + layoutKey);
-        }
+        requireDeptKey(deptLookup, layoutKey);
         List<Map<String, Object>> rows = widgets == null ? List.of() : widgets;
         if (rows.isEmpty()) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR,
@@ -163,33 +162,26 @@ public class CommWidgetLayoutService {
     }
 
     /**
-     * 부서 고르기 — 사용 중(USE_TP='Y') 부서 중 코드·이름이 keyword 로 시작하는 것(대소문자 무시), 최대 50개.
-     * 기존 부서 조회({@code DeptInfoRepository.searchByDeptKey}, 이름은 포함 일치)를 재사용하고 앞부분 일치로 한 번 더 거른다.
+     * 부서 고르기 — 부서 마루 코드 DEPT(지금 적용 버전) 중 코드·이름이 keyword 로 시작하는 것(대소문자 무시), 최대 50개.
+     * MDM 을 읽을 수 없으면 업무 오류(빈 목록으로 바꾸지 않는다).
      */
     public Map<String, Object> searchDepts(CommWidgetLayoutRequest request) {
-        String keyword = trim(request.getKeyword());
-        String kw = keyword == null || keyword.isEmpty() ? null : keyword;
-        String upper = kw == null ? null : kw.toUpperCase(Locale.ROOT);
-        List<Map<String, Object>> depts = new ArrayList<>();
-        for (DeptInfo d : deptRepository.searchByDeptKey(kw)) {
-            if (upper != null && !startsWith(d.getDeptCd(), upper) && !startsWith(d.getDeptNm(), upper)) continue;
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("deptCd", d.getDeptCd());
-            m.put("deptNm", d.getDeptNm());
-            m.put("upperDeptCd", d.getUpperDeptCd());
-            depts.add(m);
-            if (depts.size() >= MAX_DEPTS) break;
-        }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("depts", depts);
+        result.put("depts", Depts.pickerRows(deptLookup.snapshot().searchPrefix(trim(request.getKeyword()), MAX_DEPTS)));
         return result;
     }
 
-    // ── helpers ─────────────────────────────────────────────────────────
-
-    private static boolean startsWith(String value, String upperPrefix) {
-        return value != null && value.toUpperCase(Locale.ROOT).startsWith(upperPrefix);
+    /**
+     * 기본 배치·기본 탭 저장의 키 검사 — 전사({@code *})가 아니면 부서 마루 코드 DEPT 에 있어야 한다(2026-12-14).
+     * MDM 을 읽을 수 없으면 {@link com.dongkuk.dmes.mcm.dept.DeptUnavailableException}(저장하지 않는다).
+     */
+    static void requireDeptKey(DeptLookup deptLookup, String layoutKey) {
+        if (!WidgetDefaultLayout.COMPANY_KEY.equals(layoutKey) && !deptLookup.snapshot().exists(layoutKey)) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, "부서 기준 정보(MDM 마스터코드 DEPT)에 없는 부서입니다: " + layoutKey);
+        }
     }
+
+    // ── helpers ─────────────────────────────────────────────────────────
 
     /** 기본 탭 action({@link CommWidgetDefaultTabService})도 같은 키 검사를 쓴다. */
     static String requireLayoutKey(String raw) {

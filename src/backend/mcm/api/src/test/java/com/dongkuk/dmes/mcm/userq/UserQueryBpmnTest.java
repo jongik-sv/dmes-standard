@@ -13,9 +13,10 @@ import com.dongkuk.dmes.cactus.tx.CactusTxProperties;
 import com.dongkuk.dmes.cactus.web.request.CactusRequest;
 import com.dongkuk.dmes.cactus.web.request.RequestMeta;
 import com.dongkuk.dmes.cactus.web.response.CactusResponse;
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeLookup;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.entity.SecUser;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.testdb.McmOraTestDb;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryDefRepository;
@@ -31,6 +32,7 @@ import jakarta.persistence.EntityManagerFactory;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
@@ -236,11 +238,10 @@ class UserQueryBpmnTest {
     @Configuration
     @EnableTransactionManagement
     @EnableJpaRepositories(
-            basePackageClasses = {UserQueryDefRepository.class, DeptInfoRepository.class},
+            basePackageClasses = {UserQueryDefRepository.class},
             includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
                     UserQueryDefRepository.class,
-                    UserQueryAssignRepository.class,
-                    DeptInfoRepository.class
+                    UserQueryAssignRepository.class
             }),
             transactionManagerRef = "transactionManager")
     static class Config {
@@ -253,7 +254,7 @@ class UserQueryBpmnTest {
         @Bean
         LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
             return McmOraTestDb.entityManagerFactory(dataSource, "default",
-                    SecUser.class.getName(), DeptInfo.class.getName(),
+                    SecUser.class.getName(),
                     com.dongkuk.dmes.mcm.userq.entity.UserQueryDef.class.getName(),
                     com.dongkuk.dmes.mcm.userq.entity.UserQueryAssign.class.getName());
         }
@@ -285,10 +286,32 @@ class UserQueryBpmnTest {
                     WidgetQueryDataSource.shared(dataSource));
         }
 
+        /** 분류(categoryCd) 검사 대역 — 운영은 mcm/lib MdmMasterCodeLookup(MDM). 시험이 쓰는 분류만 둔다. */
+        @Bean
+        MasterCodeLookup masterCodeLookup() {
+            return new MasterCodeLookup() {
+                @Override
+                public boolean isValid(String codeId, String value) {
+                    return items(codeId).contains(value);
+                }
+
+                @Override
+                public Set<String> items(String codeId) {
+                    return "USRQ_CTG".equals(codeId) ? Set.of("ETC") : Set.of();
+                }
+            };
+        }
+
+        /** 부서 = MDM 마루 코드 DEPT 대역(빈 목록) — 운영은 mcm/lib MdmDeptLookup. */
+        @Bean
+        DeptLookup deptLookup() {
+            return DeptLookup.of(Depts.EMPTY);
+        }
+
         @Bean(name = "userQueryMngService")
         UserQueryMngService userQueryMngService(UserQueryDefRepository defs, UserQueryAssignRepository assigns,
                                                 UserQueryStore store, WidgetQueryExecutor executor,
-                                                DeptInfoRepository depts) {
+                                                DeptLookup depts) {
             return new UserQueryMngService(defs, assigns, store, executor, depts);
         }
 

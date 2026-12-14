@@ -63,7 +63,7 @@ public class PermBenchTeamService {
         }
         LocalDateTime now = UserTeamPeriod.now();
         List<TeamRow> rows = query.teamsOfUsers(userIds, now);
-        Map<String, String> names = query.deptNames();
+        Map<String, String> names = query.deptNamesOrEmpty(); // 이름 표시 전용 — DEPT 에 없거나 MDM 장애면 DEPT_NM 은 null
         Set<String> depts = new LinkedHashSet<>();
         List<Map<String, Object>> teams = new ArrayList<>(rows.size());
         for (TeamRow t : rows) {

@@ -23,7 +23,7 @@
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commTeamStdMng/commTeamStdMng.bpmn` |
 | 서비스 빈 | `commTeamStdMngService` → `CommTeamStdMngService.java` |
 | 저장 테이블 | `TB_MCM_SEC_DEPT_ROLEGROUP` · 이력 `TB_MCM_SEC_PERM_HIS`·`TB_MCM_SEC_PERM_HIS_DTL` |
-| 조회 테이블 | `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_USER` · `TB_MCM_DEPT_INFO` · `TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` · `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_HR_EVT` |
+| 조회 테이블 | `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_USER` · MDM 마스터코드 `DEPT` · `TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` · `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_HR_EVT` |
 | 트랜잭션 | process 에 `tx=txBiz`. action 한 번 = 트랜잭션 한 번. 서비스에 `@Transactional` 없음 |
 | 줄 번호 기준 | `d0f569e59` |
 
@@ -66,7 +66,7 @@
 
 | 팀 상태 `ST_CD` | 조건 |
 |---|---|
-| `NOMASTER` | 부서 코드가 `TB_MCM_DEPT_INFO` 에 없음 |
+| `NOMASTER` | 부서 코드가 MDM 마스터코드 `DEPT` 에 없음. MDM 을 조회할 수 없으면 판정하지 않고 오류를 반환합니다 |
 | `NOBASE` | 팀 표준 그룹 0개 |
 | `DUP` | 소속원의 개인 소속 중 팀 표준과 같은 그룹이 있음(인사 제외 대상자는 빼고) |
 | `OK` | 그 밖 |
@@ -166,7 +166,7 @@ flowchart TD
 - 팀 코드·팀명 필터는 화면에서 처리합니다(Q-004). 서버는 `KEYWORD` 를 받을 수 있지만 화면이 보내지 않습니다.
 - 반영 글의 이전 팀은 부서 이동 시 그 사람의 PREV 줄 중 종료일이 발령일 ~ 발령일 + 1개월인 다른 팀입니다.
 - 알림: 입사·부서 이동의 새 팀이 기준 정보에 없으면 `NOMASTER`, 팀 표준이 없으면 `NOBASE`.
-- SQL: `repository/CommTeamStdMngQueryRepository.java`(`liveTeams` :68, `deptGroups` :122, `groups` :147, `groupScreens` :166, `personalOf` :180, `doneHrEvents` :212).
+- SQL: `repository/CommTeamStdMngQueryRepository.java`(`liveTeams` :85, `deptGroups` :139, `groups` :164, `groupScreens` :183, `personalOf` :197, `doneHrEvents` :229).
 
 ## 데이터
 
@@ -195,7 +195,8 @@ flowchart TD
 ### 함께 보는 테이블
 
 - `TB_MCM_SEC_USER.HR_ST`: `LEAVE`·`RETIRED` 이면 팀 경로를 제외합니다. 빈 값·`ACTIVE` 는 포함합니다
-- `TB_MCM_DEPT_INFO`: 팀 이름. 없으면 NOMASTER
+- MDM 마스터코드 `DEPT`: 팀 이름. 없으면 NOMASTER(옛 `TB_MCM_DEPT_INFO` 는 mcmapuser V48 에서 삭제)
+- `TB_MCM_SEC_TEAM_LOCK`: 팀 잠금 행(팀 코드 하나). 같은 팀 팀 표준을 동시에 저장하지 못하게 적용이 잠급니다. 행이 없으면 적용이 추가합니다. 첫 등록이 겹치면 늦은 쪽은 `PERM_BUSY`
 - `TB_MCM_SEC_USER_MAPPING`: 개인 소속(겹침 판정)
 - `TB_MCM_SEC_HR_EVT`: 인사 사건(`V24__user_lifecycle.sql`)
 

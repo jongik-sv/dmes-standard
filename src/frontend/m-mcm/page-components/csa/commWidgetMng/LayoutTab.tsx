@@ -35,8 +35,8 @@ import { notifyWidgetDefsChanged } from "@/lib/widget-defs-events";
 import { WidgetBoardModeContext } from "@/lib/widget-board-mode";
 import { HOME_DEFAULT_LAYOUT } from "@/page-components/home/home-layout";
 
-import { DeptPicker } from "./DeptPicker";
-import { deleteLayout, fetchWidgetDefRows, loadLayout, searchLayouts } from "./layout-api";
+import { DeptPicker } from "../../_common/DeptPicker";
+import { deleteLayout, fetchWidgetDefRows, loadLayout, searchDepts, searchLayouts } from "./layout-api";
 import {
   COMPANY_LAYOUT_KEY,
   addPendingDept,
@@ -379,7 +379,13 @@ export function LayoutTab() {
         </ContentPanel>
       </ContentBody>
 
-      <DeptPicker open={pickerOpen} onPick={handlePickDept} onClose={() => setPickerOpen(false)} />
+      <DeptPicker
+        open={pickerOpen}
+        search={searchDepts}
+        gridId="modal-deptPicker"
+        onPick={handlePickDept}
+        onClose={() => setPickerOpen(false)}
+      />
     </>
   );
 }

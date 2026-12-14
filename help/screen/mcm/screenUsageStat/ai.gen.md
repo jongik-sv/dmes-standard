@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=18b01674eb7cbb4e06f2d9be0f2f9a8b17ecb74eae501275b345f679515ea1fc -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=aa132fe2e95ae6990d3169f7f403c3706a96f55a137ecb0021f1f6a753c15652 -->
 # 화면 사용 통계 (mcm:csa/screenUsageStat)
 하는 일: 어느 화면을 누가 얼마나 사용했는지 기간별로 조회합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

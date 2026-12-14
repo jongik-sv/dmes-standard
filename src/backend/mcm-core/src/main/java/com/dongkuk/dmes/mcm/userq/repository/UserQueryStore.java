@@ -27,30 +27,25 @@ public class UserQueryStore {
     }
 
     /**
-     * 관리 목록(§4.1 search). 열 순서: QUERY_ID, QUERY_NM, CATEGORY_CD, OWNER_DEPT_CD, OWNER_DEPT_NM, USE_YN,
-     * MAX_ROW_CNT, ASSIGN_CNT, U_AT, U_USR_ID. 빈 조건은 null 로 바인드한다.
+     * 관리 목록(§4.1 search). 열 순서: QUERY_ID, QUERY_NM, CATEGORY_CD, OWNER_DEPT_CD, USE_YN,
+     * MAX_ROW_CNT, ASSIGN_CNT, U_AT, U_USR_ID, MODULE_CD. 빈 조건은 null 로 바인드한다.
+     * 담당 부서 이름은 서비스가 부서 마루 코드 DEPT 로 붙인다(2026-12-14, 옛 TB_MCM_DEPT_INFO 조인 대체).
      *
-     * @param keyword     부분 일치(이스케이프 마친 값) — ID·이름
-     * @param ownerDept   부서 이름 부분 일치(이스케이프 마친 값)
-     * @param assignUser  할당 사용자 ID·이름 앞 일치(이스케이프 마친 값)
-     * @param ownerDeptCd {@code ownerDept} 원래 값 — 부서 코드 같음 조건에 쓴다
+     * @param keyword        부분 일치(이스케이프 마친 값) — ID·이름
+     * @param ownerDeptCd    담당 부서 조건 원래 값 — null 이면 담당 부서로 거르지 않는다(담당 부서가 빈 정의도 나온다).
+     *                       있으면 부서 코드 같음(대문자) 또는 ownerDeptCodes 안
+     * @param ownerDeptCodes 이름에 조건 글이 든 부서 코드(서비스가 DEPT 에서 찾은 것). 비면 코드 같음만 본다
+     * @param assignUser     할당 사용자 ID·이름 앞 일치(이스케이프 마친 값)
      */
     @SuppressWarnings("unchecked")
-    public List<Object[]> search(String categoryCd, String keyword, String useYn, String ownerDept, String assignUser,
-                                 String ownerDeptCd) {
-        return search(categoryCd, null, keyword, useYn, ownerDept, assignUser, ownerDeptCd);
-    }
-
-    /** {@link #search(String, String, String, String, String, String)} + 모듈 같음 조건(moduleCd). 열 끝에 MODULE_CD 가 더해진다. */
-    @SuppressWarnings("unchecked")
-    public List<Object[]> search(String categoryCd, String moduleCd, String keyword, String useYn, String ownerDept,
-                                 String assignUser, String ownerDeptCd) {
-        return em.createNativeQuery("""
+    public List<Object[]> search(String categoryCd, String moduleCd, String keyword, String useYn, String ownerDeptCd,
+                                 Collection<String> ownerDeptCodes, String assignUser) {
+        boolean byName = ownerDeptCd != null && ownerDeptCodes != null && !ownerDeptCodes.isEmpty();
+        String sql = """
                         SELECT A.QUERY_ID
                              , A.QUERY_NM
                              , A.CATEGORY_CD
                              , A.OWNER_DEPT_CD
-                             , B.DEPT_NM OWNER_DEPT_NM
                              , A.USE_YN
                              , A.MAX_ROW_CNT
                              , (SELECT COUNT(*)
@@ -60,18 +55,16 @@ public class UserQueryStore {
                              , A.U_USR_ID
                              , A.MODULE_CD
                         FROM   MCMAPUSER.TB_MCM_USRQ_DEF A
-                             , MCMAPUSER.TB_MCM_DEPT_INFO B
-                        WHERE  B.DEPT_CD(+) = A.OWNER_DEPT_CD
-                        AND    (:categoryCd IS NULL OR A.CATEGORY_CD = :categoryCd)
+                        WHERE  (:categoryCd IS NULL OR A.CATEGORY_CD = :categoryCd)
                         AND    (:moduleCd IS NULL OR A.MODULE_CD = :moduleCd)
                         AND    (:useYn IS NULL OR A.USE_YN = :useYn)
                         AND    (:keyword IS NULL
                                 OR UPPER(A.QUERY_ID) LIKE '%' || UPPER(:keyword) || '%' ESCAPE '\\'
                                 OR UPPER(A.QUERY_NM) LIKE '%' || UPPER(:keyword) || '%' ESCAPE '\\')
-                        -- 담당 부서 이름 조건은 외부 조인 뒤에 일부러 거른다((+) 없음)
-                        AND    (:ownerDept IS NULL
+                        AND    (:ownerDeptCd IS NULL
                                 OR A.OWNER_DEPT_CD = UPPER(:ownerDeptCd)
-                                OR B.DEPT_NM LIKE '%' || :ownerDept || '%' ESCAPE '\\')
+                        """ + (byName ? "        OR A.OWNER_DEPT_CD IN (:ownerDeptCodes)\n" : "") + """
+                               )
                         AND    (:assignUser IS NULL OR EXISTS
                                (SELECT 1
                                 FROM   MCMAPUSER.TB_MCM_USRQ_ASSIGN C
@@ -82,15 +75,18 @@ public class UserQueryStore {
                                 AND    (UPPER(C.USER_ID) LIKE UPPER(:assignUser) || '%' ESCAPE '\\'
                                         OR UPPER(D.USER_NM) LIKE UPPER(:assignUser) || '%' ESCAPE '\\')))
                         ORDER BY A.CATEGORY_CD, A.QUERY_NM, A.QUERY_ID
-                        """)
+                        """;
+        var q = em.createNativeQuery(sql)
                 .setParameter("categoryCd", categoryCd)
                 .setParameter("moduleCd", moduleCd)
                 .setParameter("keyword", keyword)
                 .setParameter("useYn", useYn)
-                .setParameter("ownerDept", ownerDept)
                 .setParameter("ownerDeptCd", ownerDeptCd)
-                .setParameter("assignUser", assignUser)
-                .getResultList();
+                .setParameter("assignUser", assignUser);
+        if (byName) {
+            q.setParameter("ownerDeptCodes", ownerDeptCodes);
+        }
+        return q.getResultList();
     }
 
     /**
@@ -116,7 +112,8 @@ public class UserQueryStore {
     }
 
     /**
-     * 한 정의의 할당(§4.1 searchAssign). 열 순서: USER_ID, USER_NM, DEPT_CD, DEPT_NM, MISSING_YN('Y'=TB_MCM_SEC_USER 에 없는 사용자).
+     * 한 정의의 할당(§4.1 searchAssign). 열 순서: USER_ID, USER_NM, DEPT_CD, MISSING_YN('Y'=TB_MCM_SEC_USER 에 없는 사용자).
+     * 부서 이름은 서비스가 붙인다.
      */
     @SuppressWarnings("unchecked")
     public List<Object[]> searchAssign(String queryId) {
@@ -124,25 +121,22 @@ public class UserQueryStore {
                         SELECT C.USER_ID
                              , U.USER_NM
                              , U.DEPT_CD
-                             , D.DEPT_NM
                              , CASE WHEN U.USER_ID IS NULL THEN 'Y' ELSE 'N' END MISSING_YN
                         FROM   MCMAPUSER.TB_MCM_USRQ_ASSIGN C
                              , MCMAPUSER.TB_MCM_SEC_USER U
-                             , MCMAPUSER.TB_MCM_DEPT_INFO D
                         WHERE  C.QUERY_ID = :queryId
                         AND    U.USER_ID(+) = C.USER_ID
-                        AND    D.DEPT_CD(+) = U.DEPT_CD
                         ORDER BY C.USER_ID
                         """)
                 .setParameter("queryId", queryId)
                 .getResultList();
     }
 
-    /** 사용 중 사용자(§4.1 searchUserList). 열 순서: userId, userNm, deptCd, deptNm. 최대 maxRows+1 행을 읽어 잘림을 정한다. */
+    /** 사용 중 사용자(§4.1 searchUserList). 열 순서: userId, userNm, deptCd. 최대 maxRows+1 행을 읽어 잘림을 정한다. 부서 이름은 서비스가 붙인다. */
     public List<Object[]> activeUsers(LocalDateTime now, int maxRows) {
         return em.createQuery("""
-                        select u.userId, u.userNm, u.deptCd, d.deptNm
-                        from McmSecUser u left join DeptInfo d on d.deptCd = u.deptCd
+                        select u.userId, u.userNm, u.deptCd
+                        from McmSecUser u
                         where u.useTp = 'Y'
                           and (u.endActiveDate is null or u.endActiveDate > :now)
                           and (u.hrSt is null or u.hrSt <> 'RETIRED')
@@ -158,13 +152,5 @@ public class UserQueryStore {
         return em.createQuery("select u.userId from McmSecUser u where u.userId in :ids", String.class)
                 .setParameter("ids", userIds)
                 .getResultList();
-    }
-
-    /** 부서 이름(없으면 null) — get 의 ownerDeptNm. */
-    public String deptNm(String deptCd) {
-        List<String> rows = em.createQuery("select d.deptNm from DeptInfo d where d.deptCd = :cd", String.class)
-                .setParameter("cd", deptCd)
-                .getResultList();
-        return rows.isEmpty() || rows.get(0) == null ? null : rows.get(0);
     }
 }

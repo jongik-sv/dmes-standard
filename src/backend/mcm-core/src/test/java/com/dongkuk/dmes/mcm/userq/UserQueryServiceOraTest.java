@@ -49,7 +49,6 @@ class UserQueryServiceOraTest {
     @BeforeEach
     void setUp() {
         clean();
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO (DEPT_CD, DEPT_NM, USE_TP) VALUES ('D100', '생산팀', 'Y')");
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USER_NM, DEPT_CD, USE_TP) VALUES ('userA', '사용자A', 'D100', 'Y')");
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USER_NM, DEPT_CD, USE_TP) VALUES ('userB', '사용자B', 'D200', 'Y')");
         resolver = mock(WidgetUserContextResolver.class);
@@ -64,7 +63,6 @@ class UserQueryServiceOraTest {
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_USRQ_ASSIGN");
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_USRQ_DEF");
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_USER WHERE USER_ID IN ('userA','userB')");
-        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_DEPT_INFO WHERE DEPT_CD IN ('D100')");
     }
 
     private void insertDef(String id, String nm, String category, String useYn, int maxRows, String sql, String paramsJson) {

@@ -165,7 +165,7 @@ POST /oasis/commTeamStdMng/searchTeams (API-001)  { ST: all }
 
 ```
 searchTeams
-  1. 팀 집합 = TB_MCM_DEPT_INFO ∪ (살아 있는 TB_MCM_SEC_USER_TEAM 의 DEPT_CD)
+  1. 팀 집합 = MDM 마스터코드 DEPT 항목 ∪ (살아 있는 TB_MCM_SEC_USER_TEAM 의 DEPT_CD) (2026-12-14, 옛 TB_MCM_DEPT_INFO 대체. MDM 을 조회할 수 없으면 오류)
   2. 팀마다 센다
        MAIN_CNT, SUB_CNT, PREV_CNT = 살아 있는 소속 행 수 (휴직 포함)
        LEAVE_CNT = 그중 HR_ST = LEAVE
@@ -245,7 +245,7 @@ POST /oasis/commTeamStdMng/saveTeamStd (API-005)  { DEPT_CD, APPLY_MEMO, CONFIRM
     ▼
 서버 (process 수준 tx=txBiz 한 트랜잭션, 팀 하나)
     1. 입력 검사: V-003, V-001, V-002, V-004, V-005, V-006, V-007 (VALIDATION_ERROR 와 NOT_FOUND 는 잠금 전에 돌려준다)
-    2. 잠금: TB_MCM_DEPT_INFO 의 DEPT_CD 행 FOR UPDATE WAIT 5 (`dept:{DEPT_CD}`). 시간 초과나 교착이면 PERM_BUSY
+    2. 잠금: TB_MCM_SEC_TEAM_LOCK 의 DEPT_CD 행 FOR UPDATE WAIT 5 (`dept:{DEPT_CD}`). 행이 없으면 같은 트랜잭션에서 먼저 추가한다. 첫 추가가 겹치면(ORA-00001), 시간 초과나 교착이면 PERM_BUSY
     3. 잠근 뒤 다시 읽는다. 이미 팀 표준인 그룹 ADD 와 팀 표준이 아닌 그룹 DEL 은 아무 일도 하지 않는다
     4. 영향을 §2.5 와 같은 규칙으로 계산한다
     5. 확인: LOSE_USER_CNT ≥ 1 이고 CONFIRM_LOSS ≠ Y 이면 PERM_NEED_CONFIRM
@@ -325,7 +325,7 @@ OASIS 실행기는 비즈니스 거부(mcm 공통 `BusinessException`)를 HTTP 2
 
 | 관계 | 제약 | 위반 시 |
 |---|---|---|
-| DEPT_ROLEGROUP.DEPT_CD → TB_MCM_DEPT_INFO | DB 외래 키 없음. 저장 때 V-005 로 확인 | 「부서 기준 정보에 없는 팀은 …」 |
+| DEPT_ROLEGROUP.DEPT_CD → MDM 마스터코드 DEPT | DB 외래 키 없음(스키마가 다름). 저장 때 V-005 로 확인 | 「부서 기준 정보에 없는 팀은 …」 |
 | DEPT_ROLEGROUP.ROLE_GROUP_ID → TB_MCM_SEC_ROLEGROUP | DB 외래 키 없음. 저장 때 V-006 으로 확인 | 「사용 중인 역할 그룹만 …」 |
 | 역할 그룹 삭제 | 팀 표준에 쓰인 그룹은 삭제를 막는다(Q4). 이 화면과 별개로 역할 그룹 화면이 검사한다 | 「팀 표준 n곳에서 쓰는 그룹」 |
 | PERM_HIS_DTL.APPLY_ID → PERM_HIS | FK | 이력 머리 없이 줄을 넣을 수 없다 |
@@ -334,7 +334,7 @@ OASIS 실행기는 비즈니스 거부(mcm 공통 `BusinessException`)를 HTTP 2
 
 ```
 이 화면은 초안이 없어 범위 지문을 쓰지 않는다.
-saveTeamStd:  TB_MCM_DEPT_INFO 의 DEPT_CD 행을 FOR UPDATE WAIT 5 로 잠근다(`dept:{DEPT_CD}`).
+saveTeamStd:  TB_MCM_SEC_TEAM_LOCK 의 DEPT_CD 행을 FOR UPDATE WAIT 5 로 잠근다(`dept:{DEPT_CD}`, 행이 없으면 먼저 추가).
               잠근 뒤 팀 표준을 다시 읽고 ADD 가 이미 있거나 DEL 이 없으면 아무 일도 하지 않는다.
               두 관리자가 같은 팀을 동시에 저장하면 잠금으로 직렬화되고, 늦은 쪽은 앞선 결과 위에 자기 변경을 더한다.
               대기 5초를 넘으면 PERM_BUSY 다.

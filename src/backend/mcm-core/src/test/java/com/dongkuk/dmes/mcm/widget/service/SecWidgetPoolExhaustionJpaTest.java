@@ -2,7 +2,6 @@ package com.dongkuk.dmes.mcm.widget.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.widget.dto.SecWidgetSearchRequest;
 import com.dongkuk.dmes.mcm.widget.entity.SecUserWidget;
@@ -67,12 +66,7 @@ class SecWidgetPoolExhaustionJpaTest {
         userTabRepository.deleteAllInBatch();
         new TransactionTemplate(txManager).executeWithoutResult(s -> {
             em.createQuery("delete from McmSecUser").executeUpdate();
-            em.createQuery("delete from DeptInfo").executeUpdate();
-            DeptInfo d = new DeptInfo();
-            d.setDeptCd(DEPT);
-            d.setDeptNm("생산1팀");
-            d.setUseTp("Y");
-            em.persist(d);
+            // 부서 DEPT(D100 = 생산1팀)는 SecWidgetPoolJpaTestConfig.DEPTS 대역 — MDM 마루 코드라 이 DB 에 없다.
         });
     }
 

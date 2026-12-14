@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.widget.common.WidgetUserContextResolver;
 import com.dongkuk.dmes.mcm.widget.dto.SecWidgetSearchRequest;
@@ -76,7 +75,6 @@ class WidgetDefaultTabJpaTest {
         userTabRepository.deleteAllInBatch();
         new TransactionTemplate(txManager).executeWithoutResult(s -> {
             em.createQuery("delete from McmSecUser").executeUpdate();
-            em.createQuery("delete from DeptInfo").executeUpdate();
         });
     }
 
@@ -393,21 +391,11 @@ class WidgetDefaultTabJpaTest {
         });
     }
 
-    private void dept(String deptCd, String deptNm) {
-        new TransactionTemplate(txManager).executeWithoutResult(st -> {
-            DeptInfo d = new DeptInfo();
-            d.setDeptCd(deptCd);
-            d.setDeptNm(deptNm);
-            d.setUseTp("Y");
-            em.persist(d);
-        });
-    }
-
     @Test
     @DisplayName("searchActive — 아이디·이름 포함(대소문자 무시), %·_ 는 글자로, 사용 중(USE_TP=Y·마감 전)만, 본인 제외, 부서 이름")
     void searchActiveUsers() {
         LocalDateTime now = LocalDateTime.now();
-        dept("D100", "생산팀");
+        // D100 = 생산팀 — WidgetTabsJpaTestConfig 의 부서 고정 목록(MDM 마루 코드 DEPT 대역)
         user("u1", "김철수", "D100", "Y", null);
         user("u2", "김철호", "D100", "N", null);
         user("u3", "김%희", null, "Y", now.plusDays(3));

@@ -21,7 +21,7 @@
 | 동작 | `overview` · `byScreen` · `byDept` · `byUser` · `unused` · `history`(탭마다 하나). 화면 버튼 키 `search`([조회]) · `export`([엑셀], 서버 호출 없음) |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/screenUsageStat.bpmn` |
 | 서비스 빈 | `screenUsageStatService` → `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/screenusage/service/ScreenUsageStatService.java`(퍼사드, 탭별 `ScreenUsage*Query` 에 위임) |
-| 조회 테이블 | `TB_MCM_SEC_SCREEN_USAGE_DAY`(일별 집계) · `TB_MCM_SEC_SCREEN_USAGE_LOG`(원본 구간) · 이름용 `TB_MCM_SEC_USER` · `TB_MCM_DEPT_INFO` · 메뉴용 `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` · `TB_MCM_SEC_OBJ` |
+| 조회 테이블 | `TB_MCM_SEC_SCREEN_USAGE_DAY`(일별 집계) · `TB_MCM_SEC_SCREEN_USAGE_LOG`(원본 구간) · 이름용 `TB_MCM_SEC_USER` · MDM 마스터코드 `DEPT`(부서 이름, 없으면 코드) · 메뉴용 `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` · `TB_MCM_SEC_OBJ` |
 | 줄 번호 기준 | `d0f569e59` |
 
 ## 업무 목적
@@ -48,7 +48,7 @@
 미사용 = 표시 메뉴(MENU_VIEW_YN=Y ∧ USE_TP=Y) 중 마지막 이용일 < 오늘 − (N − 1)
 ```
 
-- 두 구간이 겹치지 않으므로 이중 집계가 없습니다. 오늘 기록과 02:00 집계 전의 어제 기록도 원본에서 합산합니다(`split` ScreenUsageStatSupport.java:135).
+- 두 구간이 겹치지 않으므로 이중 집계가 없습니다. 오늘 기록과 02:00 집계 전의 어제 기록도 원본에서 합산합니다(`split` ScreenUsageStatSupport.java:134).
 - 자정을 넘긴 구간은 시작 일자에 집계합니다. 부서가 없으면 `-`(화면 `(부서 없음)`)입니다(`ScreenUsageAggregator`).
 - 부서는 기록 시점의 부서 스냅숏입니다. 부서를 옮겨도 이전 기록은 바뀌지 않습니다.
 - 사용자별 탭의 부서는 기간 안 마지막 이용일의 부서입니다. 그날 부서가 둘 이상이면 원본에서 가장 늦게 시작한 구간의 부서로 정합니다(`lastSegmentDept` ScreenUsageByUserQuery.java:68).
@@ -76,7 +76,7 @@ flowchart LR
 | `unused` | `ScreenUsageUnusedQuery.unused` :25 | 메뉴, DAY, LOG | 기간 조건은 무시합니다. 정렬 = 메뉴 경로 → 화면 ID |
 | `history` | `ScreenUsageHistoryQuery.history` :49 | LOG | 최신순 최대 10,000행. 시작·종료일 포함 31일까지 |
 
-- 모든 action 에서 `fromDt`·`toDt`(yyyyMMdd)는 필수입니다. 값이 없거나 앞뒤가 바뀌면 거절합니다(`Range.of` ScreenUsageStatSupport.java:263).
+- 모든 action 에서 `fromDt`·`toDt`(yyyyMMdd)는 필수입니다. 값이 없거나 앞뒤가 바뀌면 거절합니다(`Range.of` ScreenUsageStatSupport.java:262).
 - [조회]를 누르면 화면은 현재 탭만 호출합니다. 탭을 바꾸면 마지막 [조회] 조건으로 그 탭을 호출합니다. 조건이 같으면 다시 호출하지 않습니다(`statQueryKey` api.ts:113).
 - 화면 검사: 시작·종료일 필수, 시작일 ≤ 종료일, 미사용 기준 1-3650(개요·미사용 탭만), 이용 이력 31일(`checkFilters` format.ts:105 · `checkHistoryPeriod` :121).
 - [엑셀]은 화면에 표시된 행만 내보냅니다. 서버를 호출하지 않습니다.
@@ -128,7 +128,7 @@ flowchart LR
 
 소스를 확인하며 찾은 불일치입니다. 수정하지 않고 기록만 합니다.
 
-- **미사용 기준 일수 범위**: 화면은 1-3650 정수만 받습니다(`format.ts:96-102`). 서버는 값이 비었거나 0 이하면 별도 오류 없이 90 으로 바꾸고, 상한은 확인하지 않습니다(`ScreenUsageStatSupport.java:103-106`).
+- **미사용 기준 일수 범위**: 화면은 1-3650 정수만 받습니다(`format.ts:96-102`). 서버는 값이 비었거나 0 이하면 별도 오류 없이 90 으로 바꾸고, 상한은 확인하지 않습니다(`ScreenUsageStatSupport.java:102-105`).
 
 ## 소스 위치
 

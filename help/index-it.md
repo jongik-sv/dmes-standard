@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=cff4e7d8fd13273968d04103a63dcdf03b2144bb49f42bbbf6281075e4955451 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=138fe92ece02b89434c9c94f0860bd78e3b017a978840083340b8c600c8cc443 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -85,7 +85,7 @@
 ## 마루 MDM
 
 - [마루 코드 버전 확정 처리 흐름·검사 규칙](screen/mdm/codeConfirm/it.md)
-  마루 코드 DRAFT 확정 검사 10행, 확정 트랜잭션, 거절 대응을 설명합니다
+  마루 코드 DRAFT 확정 검사 11행, 확정 트랜잭션, 거절 대응을 설명합니다
   찾는 말: 코드 확정 검사, 확정 거부, MDM008, MDM010, MDM014, HAS_CHANGES, 바뀐 행이 없습니다, 카테고리 해석, 보류, 공통 검사, MasterCodeConfirmChecks
 - [버전 확정 — 소스·서비스·권한](screen/mdm/codeConfirm/it.gen.md)
 - [코드 편집 처리 흐름·저장 검사](screen/mdm/codeItemEdit/it.md)

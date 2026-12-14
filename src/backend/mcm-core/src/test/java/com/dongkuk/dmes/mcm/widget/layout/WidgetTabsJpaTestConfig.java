@@ -1,6 +1,6 @@
 package com.dongkuk.dmes.mcm.widget.layout;
 
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.zaxxer.hikari.HikariDataSource;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import com.dongkuk.dmes.mcm.entity.SecUser;
@@ -17,9 +17,6 @@ import com.dongkuk.dmes.mcm.widget.layout.repository.WidgetDefaultTabRepository;
 import com.dongkuk.dmes.mcm.widget.layout.service.WidgetDefaultTabWriter;
 import com.dongkuk.dmes.mcm.widget.layout.service.WidgetDefaultTabs;
 import com.dongkuk.dmes.mcm.widget.layout.service.WidgetFixedTabs;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
-import java.util.Optional;
-import org.mockito.Mockito;
 import com.dongkuk.dmes.mcm.widget.memo.entity.WidgetMemo;
 import com.dongkuk.dmes.mcm.widget.memo.repository.WidgetMemoRepository;
 import com.dongkuk.dmes.mcm.widget.repository.SecUserWidgetRepository;
@@ -74,8 +71,7 @@ public class WidgetTabsJpaTestConfig {
                 SecUserWidget.class.getName(),
                 WidgetMemo.class.getName(),
                 WidgetChatMessage.class.getName(),
-                SecUser.class.getName(),
-                DeptInfo.class.getName()), List.of()));
+                SecUser.class.getName()), List.of()));
         return em;
     }
 
@@ -85,17 +81,11 @@ public class WidgetTabsJpaTestConfig {
         return new WidgetDefaultTabs(tabRepository, itemRepository);
     }
 
-    /** 고정 탭 해석 — 부서 저장소는 시험 패키지 밖이라 이름만 돌려주는 대역을 쓴다(D100 = 생산1팀, 그 밖은 없음). */
+    /** 고정 탭 해석 — 부서는 MDM 마루 코드 DEPT 대신 고정 목록(D100 = 생산1팀, 그 밖은 없음). */
     @Bean
     public WidgetFixedTabs widgetFixedTabs(WidgetDefaultTabRepository tabRepository, WidgetDefaultTabs defaultTabs,
                                            WidgetDefaultLayoutRepository layoutRepository) {
-        DeptInfoRepository depts = Mockito.mock(DeptInfoRepository.class);
-        DeptInfo d100 = new DeptInfo();
-        d100.setDeptCd("D100");
-        d100.setDeptNm("생산1팀");
-        Mockito.when(depts.findById(Mockito.anyString()))
-                .thenAnswer(inv -> "D100".equals(inv.getArgument(0)) ? Optional.of(d100) : Optional.empty());
-        return new WidgetFixedTabs(tabRepository, defaultTabs, layoutRepository, depts);
+        return new WidgetFixedTabs(tabRepository, defaultTabs, layoutRepository, new FakeDeptLookup().with("D100", "생산1팀"));
     }
 
     /** 탭 단위 지우고 다시 넣기·채번 트랜잭션 — @Transactional 프록시가 걸리도록 빈으로 등록한다. */
@@ -121,9 +111,10 @@ public class WidgetTabsJpaTestConfig {
         return new SecWidgetInstSplitWriter(widgetRepository, memoRepository, chatRepository);
     }
 
+    /** 사용자 찾기 — 부서 이름은 고정 목록(D100 = 생산팀). */
     @Bean
     public WidgetUserLookupRepository widgetUserLookupRepository() {
-        return new WidgetUserLookupRepository();
+        return new WidgetUserLookupRepository(new FakeDeptLookup().with("D100", "생산팀"));
     }
 
     @Bean

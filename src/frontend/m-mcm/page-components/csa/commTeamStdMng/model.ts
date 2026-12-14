@@ -254,7 +254,7 @@ export function memberChip(m: Pick<TeamMemberRow, "ST_CD">): Chip {
     case "LEAVE":
       return { tone: "line", label: "휴직 · 계산 제외" };
     case "NOMASTER":
-      return { tone: "bad", label: "부서 코드 ERP 확인" };
+      return { tone: "bad", label: "부서 코드 MDM 확인" };
     case "NOBASE":
       return { tone: "warn", label: "팀 표준 없음" };
     case "SOON":
@@ -356,7 +356,7 @@ export const HR_EVT_LABEL: Readonly<Record<HrEvtTp, string>> = {
 
 export function hrAlertChip(h: Pick<HrApplyRow, "ALERT_CD" | "TO_DEPT_CD">): Chip | null {
   const code: HrAlertCd = h.ALERT_CD;
-  if (code === "NOMASTER") return { tone: "bad", label: `부서 코드 ${h.TO_DEPT_CD ?? ""} 가 기준 정보에 없음 — ERP 확인` };
+  if (code === "NOMASTER") return { tone: "bad", label: `부서 코드 ${h.TO_DEPT_CD ?? ""} 가 기준 정보에 없음 — MDM 마스터코드 DEPT 확인` };
   if (code === "NOBASE") return { tone: "warn", label: "팀 표준 미등록 — 등록하면 바로 받음" };
   return null;
 }

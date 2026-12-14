@@ -2,9 +2,8 @@ package com.dongkuk.dmes.mcm.screenusage.service;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.entity.SecUser;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.screenusage.dto.ScreenUsageStatRequest;
 import com.dongkuk.dmes.mcm.screenusage.entity.ScreenUsageDay;
@@ -55,7 +54,7 @@ public class ScreenUsageStatSupport {
     private final ScreenUsageLogRepository logRepository;
     private final ScreenMenuCatalog menuCatalog;
     private final SecUserRepository secUserRepository;
-    private final DeptInfoRepository deptInfoRepository;
+    private final DeptLookup deptLookup;
     private final Clock clock;
 
     @Autowired
@@ -63,8 +62,8 @@ public class ScreenUsageStatSupport {
                                   ScreenUsageLogRepository logRepository,
                                   ScreenMenuCatalog menuCatalog,
                                   SecUserRepository secUserRepository,
-                                  DeptInfoRepository deptInfoRepository) {
-        this(dayRepository, logRepository, menuCatalog, secUserRepository, deptInfoRepository,
+                                  DeptLookup deptLookup) {
+        this(dayRepository, logRepository, menuCatalog, secUserRepository, deptLookup,
                 Clock.system(ScreenUsageDates.ZONE));
     }
 
@@ -72,13 +71,13 @@ public class ScreenUsageStatSupport {
                            ScreenUsageLogRepository logRepository,
                            ScreenMenuCatalog menuCatalog,
                            SecUserRepository secUserRepository,
-                           DeptInfoRepository deptInfoRepository,
+                           DeptLookup deptLookup,
                            Clock clock) {
         this.dayRepository = dayRepository;
         this.logRepository = logRepository;
         this.menuCatalog = menuCatalog;
         this.secUserRepository = secUserRepository;
-        this.deptInfoRepository = deptInfoRepository;
+        this.deptLookup = deptLookup;
         this.clock = clock;
     }
 
@@ -219,23 +218,23 @@ public class ScreenUsageStatSupport {
         return out;
     }
 
-    /** 부서코드 → 부서명. '-'(부서 없음)·null 은 조회하지 않는다. */
+    /**
+     * 부서코드 → 부서명(부서 마루 코드 DEPT, 2026-12-14). '-'(부서 없음)·null 은 찾지 않는다. DEPT 에 없는 코드는 맵에 없다.
+     * MDM 을 읽을 수 없으면 빈 맵 — 통계는 보이고 부서 이름 자리에 코드가 나온다({@link #deptName}).
+     */
     Map<String, String> deptNames(Set<String> deptCds) {
         Set<String> codes = deptCds.stream()
                 .filter(c -> c != null && !ScreenUsageAggregator.NO_DEPT.equals(c))
                 .collect(Collectors.toSet());
-        Map<String, String> out = new HashMap<>();
         if (codes.isEmpty()) {
-            return out;
+            return new HashMap<>();
         }
-        for (DeptInfo d : deptInfoRepository.findAllById(codes)) {
-            out.put(d.getDeptCd(), d.getDeptNm());
-        }
-        return out;
+        return new HashMap<>(deptLookup.snapshotOrEmpty().names(codes));
     }
 
+    /** 부서 이름 — 부서 없음 '-' 는 「(부서 없음)」, DEPT 에 없는 코드는 코드 그대로. */
     static String deptName(String deptCd, Map<String, String> names) {
-        return ScreenUsageAggregator.NO_DEPT.equals(deptCd) ? NO_DEPT_NM : names.get(deptCd);
+        return ScreenUsageAggregator.NO_DEPT.equals(deptCd) ? NO_DEPT_NM : names.getOrDefault(deptCd, deptCd);
     }
 
     static String menuNm(String pageId, Map<String, MenuInfo> menus) {

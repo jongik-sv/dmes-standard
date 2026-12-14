@@ -1,8 +1,11 @@
 package com.dongkuk.dmes.mcm.userq.service;
 
+import com.dongkuk.dmes.mcm.common.code.MasterCodeCheck;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeLookup;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.userq.dto.UserQueryMngRequest;
 import com.dongkuk.dmes.mcm.userq.entity.UserQueryAssign;
 import com.dongkuk.dmes.mcm.userq.entity.UserQueryDef;
@@ -26,7 +29,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -62,52 +64,67 @@ public class UserQueryMngService {
     private static final ObjectMapper JSON = new ObjectMapper();
     /** LIKE 이스케이프 문자 — 스펙 §4.1 SQL 의 ESCAPE '\\' 와 같다. */
     private static final char ESCAPE = '\\';
+    /** 쿼리 분류 마루 코드 ID(MDM V15). */
+    static final String CATEGORY_CODE = "USRQ_CTG";
 
     private final UserQueryDefRepository defRepository;
     private final UserQueryAssignRepository assignRepository;
     private final UserQueryStore store;
     private final WidgetQueryRunner queryRunner;
-    private final DeptInfoRepository deptRepository;
+    private final DeptLookup deptLookup;
     /** 코드 그룹 조건의 그룹·기본값 확인(저장 때) — 없으면 codeGroup 이 있는 정의는 저장할 수 없다. */
     private QueryCodeLookup codeLookup;
+
+    /** 분류(categoryCd) 저장 검사 — 없으면 분류가 있는 정의는 저장할 수 없다(실패 닫힘). */
+    private MasterCodeLookup masterCodeLookup;
 
     @Autowired(required = false)
     public void setCodeLookup(QueryCodeLookup codeLookup) {
         this.codeLookup = codeLookup;
     }
 
+    @Autowired(required = false)
+    public void setMasterCodeLookup(MasterCodeLookup masterCodeLookup) {
+        this.masterCodeLookup = masterCodeLookup;
+    }
+
     @Autowired
     public UserQueryMngService(UserQueryDefRepository defRepository, UserQueryAssignRepository assignRepository,
-                               UserQueryStore store, WidgetQueryRunner queryRunner, DeptInfoRepository deptRepository) {
+                               UserQueryStore store, WidgetQueryRunner queryRunner, DeptLookup deptLookup) {
         this.defRepository = defRepository;
         this.assignRepository = assignRepository;
         this.store = store;
         this.queryRunner = queryRunner;
-        this.deptRepository = deptRepository;
+        this.deptLookup = deptLookup;
     }
 
     // ── 조회 ─────────────────────────────────────────────────────────
 
-    /** 관리 목록 — 조회조건 6개(분류·모듈·이름/ID·사용 여부·담당 부서·할당 사용자). LIKE 값은 여기서 이스케이프한다. */
+    /**
+     * 관리 목록 — 조회조건 6개(분류·모듈·이름/ID·사용 여부·담당 부서·할당 사용자). LIKE 값은 여기서 이스케이프한다.
+     * 담당 부서 조건은 코드 같음 또는 이름 부분 일치다 — 이름은 부서 마루 코드 DEPT 에서 찾아 코드 목록으로 넘긴다(2026-12-14).
+     * 담당 부서 이름은 DEPT 이름, 없으면 코드 그대로. MDM 을 읽을 수 없으면 이름 조건은 빠지고(코드 같음만) 이름 칸에 코드가 나온다.
+     */
     public Map<String, Object> search(UserQueryMngRequest req) {
         String keyword = escapeLike(blankToNull(req.getKeyword()));
-        String ownerDept = escapeLike(blankToNull(req.getOwnerDept()));
+        String ownerDept = blankToNull(req.getOwnerDept());
         String assignUser = escapeLike(blankToNull(req.getAssignUser()));
+        Depts depts = deptLookup.snapshotOrEmpty();
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Object[] r : store.search(blankToNull(req.getCategoryCd()), blankToNull(req.getModuleCd()), keyword,
-                blankToNull(req.getUseYn()), ownerDept, assignUser, blankToNull(req.getOwnerDept()))) {
+                blankToNull(req.getUseYn()), ownerDept, depts.codesWhoseNameContains(ownerDept), assignUser)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("queryId", r[0]);
             m.put("queryNm", r[1]);
             m.put("categoryCd", r[2]);
             m.put("ownerDeptCd", r[3]);
-            m.put("ownerDeptNm", r[4]);
-            m.put("useYn", String.valueOf(r[5])); // Oracle CHAR 가 Character 로 올 수 있어 글자로 고정한다
-            m.put("maxRowCnt", r[6] == null ? null : ((Number) r[6]).intValue());
-            m.put("assignCnt", r[7] == null ? 0 : ((Number) r[7]).intValue());
-            m.put("uAt", iso(r[8]));
-            m.put("uUsrId", r[9]);
-            m.put("moduleCd", r[10]);
+            m.put("ownerDeptNm", depts.nameOrCode((String) r[3]));
+            m.put("useYn", String.valueOf(r[4])); // Oracle CHAR 가 Character 로 올 수 있어 글자로 고정한다
+            m.put("maxRowCnt", r[5] == null ? null : ((Number) r[5]).intValue());
+            m.put("assignCnt", r[6] == null ? 0 : ((Number) r[6]).intValue());
+            m.put("uAt", iso(r[7]));
+            m.put("uUsrId", r[8]);
+            m.put("moduleCd", r[9]);
             rows.add(m);
         }
         return Map.of("rows", rows);
@@ -123,7 +140,7 @@ public class UserQueryMngService {
         view.put("moduleCd", def.getModuleCd());
         view.put("queryDesc", def.getQueryDesc());
         view.put("ownerDeptCd", def.getOwnerDeptCd());
-        view.put("ownerDeptNm", def.getOwnerDeptCd() == null ? null : store.deptNm(def.getOwnerDeptCd()));
+        view.put("ownerDeptNm", def.getOwnerDeptCd() == null ? null : deptLookup.snapshotOrEmpty().nameOrCode(def.getOwnerDeptCd()));
         view.put("sqlText", def.getSqlText());
         view.put("paramsJson", def.getParamsJson());
         view.put("columnsJson", def.getColumnsJson());
@@ -178,6 +195,8 @@ public class UserQueryMngService {
             throw new BusinessException(ErrorCode.INVALID_VALUE, "사용 여부는 Y·N 이어야 합니다");
         }
         String categoryCd = optional(req.getCategoryCd(), 20, "분류");
+        // 분류 — 마루 코드 USRQ_CTG 값. 비우면 검사하지 않고, 값이 있으면 MDM 항목인지 본다(확인할 수 없으면 저장하지 않는다).
+        MasterCodeCheck.require(masterCodeLookup, CATEGORY_CODE, "쿼리 분류", categoryCd);
         String moduleCd = blankToNull(req.getModuleCd());
         if (moduleCd == null) throw new BusinessException(ErrorCode.REQUIRED_VALUE, "모듈 이(가) 없습니다");
         if (!MODULES.contains(moduleCd)) {
@@ -236,13 +255,14 @@ public class UserQueryMngService {
     public Map<String, Object> searchAssign(UserQueryMngRequest req) {
         String queryId = requireQueryId(req.getQueryId());
         List<Map<String, Object>> rows = new ArrayList<>();
+        Depts depts = deptLookup.snapshotOrEmpty(); // 부서 이름 표시 전용 — 읽을 수 없으면 코드 그대로
         for (Object[] r : store.searchAssign(queryId)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("userId", r[0]);
             m.put("userNm", r[1]);
             m.put("deptCd", r[2]);
-            m.put("deptNm", r[3]);
-            m.put("missingYn", String.valueOf(r[4])); // Oracle CHAR 가 Character 로 올 수 있어 글자로 고정한다
+            m.put("deptNm", depts.nameOrCode((String) r[2]));
+            m.put("missingYn", String.valueOf(r[3])); // Oracle CHAR 가 Character 로 올 수 있어 글자로 고정한다
             rows.add(m);
         }
         return Map.of("rows", rows);
@@ -287,12 +307,13 @@ public class UserQueryMngService {
         boolean truncated = rows.size() > MAX_USERS;
         if (truncated) rows = rows.subList(0, MAX_USERS);
         List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        Depts depts = rows.isEmpty() ? Depts.EMPTY : deptLookup.snapshotOrEmpty(); // 부서 이름 표시 전용
         for (Object[] r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("userId", r[0]);
             m.put("userNm", r[1]);
             m.put("deptCd", r[2]);
-            m.put("deptNm", r[3]);
+            m.put("deptNm", depts.nameOrCode((String) r[2]));
             out.add(m);
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -301,21 +322,12 @@ public class UserQueryMngService {
         return result;
     }
 
-    /** 담당 부서 고르기 — commWidgetMng/searchDepts 와 같은 모양({@code depts}: deptCd·deptNm·upperDeptCd, 최대 50). */
+    /**
+     * 담당 부서 고르기 — commWidgetMng/searchDepts 와 같은 모양({@code depts}: deptCd·deptNm·upperDeptCd, 최대 50).
+     * 부서 마루 코드 DEPT 중 코드·이름이 keyword 로 시작하는 것. MDM 을 읽을 수 없으면 업무 오류.
+     */
     public Map<String, Object> searchDepts(UserQueryMngRequest req) {
-        String keyword = blankToNull(req.getKeyword());
-        String upper = keyword == null ? null : keyword.toUpperCase(Locale.ROOT);
-        List<Map<String, Object>> depts = new ArrayList<>();
-        for (var d : deptRepository.searchByDeptKey(keyword)) {
-            if (upper != null && !startsWith(d.getDeptCd(), upper) && !startsWith(d.getDeptNm(), upper)) continue;
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("deptCd", d.getDeptCd());
-            m.put("deptNm", d.getDeptNm());
-            m.put("upperDeptCd", d.getUpperDeptCd());
-            depts.add(m);
-            if (depts.size() >= MAX_DEPTS) break;
-        }
-        return Map.of("depts", depts);
+        return Map.of("depts", Depts.pickerRows(deptLookup.snapshot().searchPrefix(blankToNull(req.getKeyword()), MAX_DEPTS)));
     }
 
     // ── 검사 도우미 ───────────────────────────────────────────────────
@@ -462,10 +474,6 @@ public class UserQueryMngService {
         if (raw == null) return null;
         String value = raw.strip();
         return value.isEmpty() ? null : value;
-    }
-
-    private static boolean startsWith(String value, String upperPrefix) {
-        return value != null && value.toUpperCase(Locale.ROOT).startsWith(upperPrefix);
     }
 
     /** LIKE 와일드카드({@code %}·{@code _})와 이스케이프 문자 앞에 {@code \} 를 붙인다(§4.1). null 은 그대로. */

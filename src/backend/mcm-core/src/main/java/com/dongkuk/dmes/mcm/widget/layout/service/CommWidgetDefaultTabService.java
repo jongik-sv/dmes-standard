@@ -2,9 +2,8 @@ package com.dongkuk.dmes.mcm.widget.layout.service;
 
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.widget.layout.dto.CommWidgetDefaultTabRequest;
-import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultLayout;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultTab;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultTabItem;
 import com.dongkuk.dmes.mcm.widget.layout.repository.WidgetDefaultTabItemRepository;
@@ -33,17 +32,17 @@ public class CommWidgetDefaultTabService {
     private final WidgetDefaultTabRepository tabRepository;
     private final WidgetDefaultTabItemRepository itemRepository;
     private final WidgetDefaultTabWriter writer;
-    private final DeptInfoRepository deptRepository;
+    private final DeptLookup deptLookup;
 
     @Autowired
     public CommWidgetDefaultTabService(WidgetDefaultTabRepository tabRepository,
                                        WidgetDefaultTabItemRepository itemRepository,
                                        WidgetDefaultTabWriter writer,
-                                       DeptInfoRepository deptRepository) {
+                                       DeptLookup deptLookup) {
         this.tabRepository = tabRepository;
         this.itemRepository = itemRepository;
         this.writer = writer;
-        this.deptRepository = deptRepository;
+        this.deptLookup = deptLookup;
     }
 
     /** 그 키의 기본 탭 {@code {layoutKey, tabs:[{tabId, tabNm, tabSeq, items}]}} — 관리자 순서. 상위 부서 대체는 하지 않는다. */
@@ -74,9 +73,7 @@ public class CommWidgetDefaultTabService {
      */
     public Map<String, Object> saveDefaultTab(CommWidgetDefaultTabRequest request, List<Map<String, Object>> widgets) {
         String layoutKey = CommWidgetLayoutService.requireLayoutKey(request.getLayoutKey());
-        if (!WidgetDefaultLayout.COMPANY_KEY.equals(layoutKey) && !deptRepository.existsById(layoutKey)) {
-            throw new BusinessException(ErrorCode.INVALID_VALUE, "없는 부서입니다: " + layoutKey);
-        }
+        CommWidgetLayoutService.requireDeptKey(deptLookup, layoutKey);
         String tabNm = trim(request.getTabNm());
         if (tabNm == null || tabNm.isEmpty()) {
             throw new BusinessException(ErrorCode.REQUIRED_VALUE, "탭 이름을 입력해 주세요.");

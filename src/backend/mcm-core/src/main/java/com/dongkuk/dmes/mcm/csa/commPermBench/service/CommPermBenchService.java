@@ -28,6 +28,7 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.repository.CommPermBenchQueryRepos
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.CommPermBenchQueryRepository.ObjRow;
 import com.dongkuk.dmes.mcm.csa.commPermBench.repository.CommPermBenchQueryRepository.UserFilter;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermBenchGraphSource.Source;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.security.perm.ButtonVerdict;
 import com.dongkuk.dmes.mcm.security.perm.DenyReason;
@@ -97,6 +98,13 @@ public class CommPermBenchService {
     private final PermChangeLookup lookup;
     /** 메뉴 줄·오브젝트 이름·사용 여부 전수 목록(m25 F2). 요청마다 다시 읽지 않는다. */
     private final PermBenchMenuCache menuCache;
+    /** 사람 찾기의 부서 이름 조건(부서 마루 코드 DEPT). 없는 구성(시험)은 부서 이름으로 찾지 않는다. */
+    private DeptLookup deptLookup;
+
+    @Autowired(required = false)
+    public void setDeptLookup(DeptLookup deptLookup) {
+        this.deptLookup = deptLookup;
+    }
 
     /** 1단계만 쓰는 구성(시험용). 초안 action 은 {@code PERM_NOT_READY} 로 거절된다. */
     public CommPermBenchService(CommPermBenchQueryRepository query, PermBenchGraphSource graphs) {
@@ -170,10 +178,12 @@ public class CommPermBenchService {
     public Map<String, Object> searchBench(CommPermBenchSearchBenchRequest request) {
         CommPermBenchSearchBenchRequest r = request != null ? request : new CommPermBenchSearchBenchRequest();
         String q = trimToNull(r.getUserQ());
+        // 부서 이름은 MDM 부서 마루 코드 DEPT 에서 찾아 코드로 넘긴다. MDM 을 읽을 수 없으면 아이디·이름으로만 찾는다
         UserFilter filter = new UserFilter(
                 q == null ? null : "%" + escapeLike(q.toUpperCase(Locale.ROOT)) + "%",
                 trimToNull(r.getRoleGroupId()),
-                trimToNull(r.getRoleId()));
+                trimToNull(r.getRoleId()),
+                q == null || deptLookup == null ? Set.of() : deptLookup.snapshotOrEmpty().codesWhoseNameContains(q));
 
         List<PermBenchUsersRow> users = query.searchUsers(filter, USER_LIMIT);
         List<String> userIds = new ArrayList<>(users.size());

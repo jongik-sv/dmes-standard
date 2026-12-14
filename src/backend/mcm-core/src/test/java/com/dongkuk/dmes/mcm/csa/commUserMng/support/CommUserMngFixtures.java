@@ -1,12 +1,11 @@
 package com.dongkuk.dmes.mcm.csa.commUserMng.support;
 
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroup;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.entity.SecUserPwd;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
@@ -33,7 +32,7 @@ public class CommUserMngFixtures {
     private final SecUserPwdRepository secUserPwdRepository;
     private final SecUserHisRepository secUserHisRepository;
     private final SecUserRollHisRepository secUserRollHisRepository;
-    private final DeptInfoRepository deptInfoRepository;
+    private final FakeDeptLookup deptLookup;
     private final SecRoleGroupRepository secRoleGroupRepository;
     private final SecRoleGroupMappingRepository secRoleGroupMappingRepository;
 
@@ -53,7 +52,7 @@ public class CommUserMngFixtures {
                                SecUserPwdRepository secUserPwdRepository,
                                SecUserHisRepository secUserHisRepository,
                                SecUserRollHisRepository secUserRollHisRepository,
-                               DeptInfoRepository deptInfoRepository,
+                               FakeDeptLookup deptLookup,
                                SecRoleGroupRepository secRoleGroupRepository,
                                SecRoleGroupMappingRepository secRoleGroupMappingRepository) {
         this.secUserRepository = secUserRepository;
@@ -61,7 +60,7 @@ public class CommUserMngFixtures {
         this.secUserPwdRepository = secUserPwdRepository;
         this.secUserHisRepository = secUserHisRepository;
         this.secUserRollHisRepository = secUserRollHisRepository;
-        this.deptInfoRepository = deptInfoRepository;
+        this.deptLookup = deptLookup;
         this.secRoleGroupRepository = secRoleGroupRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
     }
@@ -79,7 +78,7 @@ public class CommUserMngFixtures {
         secUserHisRepository.deleteAllInBatch();
         secUserPwdRepository.deleteAllInBatch();
         secUserRepository.deleteAllInBatch();
-        deptInfoRepository.deleteAllInBatch();
+        deptLookup.clear();
         secRoleGroupMappingRepository.deleteAllInBatch();
         secRoleGroupRepository.deleteAllInBatch();
     }
@@ -102,12 +101,17 @@ public class CommUserMngFixtures {
         return secUserRepository.save(u);
     }
 
-    public DeptInfo dept(String deptCd, String deptNm, String useTp) {
-        DeptInfo d = new DeptInfo();
-        d.setDeptCd(deptCd);
-        d.setDeptNm(deptNm);
-        d.setUseTp(useTp);
-        return deptInfoRepository.save(d);
+    /**
+     * 부서 한 개 — MDM 마루 코드 DEPT 대역에 넣는다(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체). 사용 안 함(useTp≠Y)은 넣지 않는다 —
+     * MDM 에서 쓰지 않는 부서는 지금 적용 버전에 없는 항목이다.
+     */
+    public void dept(String deptCd, String deptNm, String useTp) {
+        if ("Y".equals(useTp)) deptLookup.with(deptCd, deptNm);
+    }
+
+    /** 부서 대역(호출 수·장애 흉내). */
+    public FakeDeptLookup depts() {
+        return deptLookup;
     }
 
     public SecRoleGroup roleGroup(String roleGroupId, String roleGroupNm, String useTp,

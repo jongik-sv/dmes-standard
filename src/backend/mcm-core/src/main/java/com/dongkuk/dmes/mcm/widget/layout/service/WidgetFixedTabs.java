@@ -1,7 +1,7 @@
 package com.dongkuk.dmes.mcm.widget.layout.service;
 
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultLayout;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultTab;
 import com.dongkuk.dmes.mcm.widget.layout.entity.WidgetDefaultTabItem;
@@ -42,17 +42,17 @@ public class WidgetFixedTabs {
     private final WidgetDefaultTabRepository tabRepository;
     private final WidgetDefaultTabs defaultTabs;
     private final WidgetDefaultLayoutRepository layoutRepository;
-    private final DeptInfoRepository deptRepository;
+    private final DeptLookup deptLookup;
 
     @Autowired
     public WidgetFixedTabs(WidgetDefaultTabRepository tabRepository,
                            WidgetDefaultTabs defaultTabs,
                            WidgetDefaultLayoutRepository layoutRepository,
-                           DeptInfoRepository deptRepository) {
+                           DeptLookup deptLookup) {
         this.tabRepository = tabRepository;
         this.defaultTabs = defaultTabs;
         this.layoutRepository = layoutRepository;
-        this.deptRepository = deptRepository;
+        this.deptLookup = deptLookup;
     }
 
     /** 고정 탭 ID 인가 — {@code home}·{@code def-*}·{@code dept-*}. 형식은 보지 않는다. */
@@ -68,9 +68,11 @@ public class WidgetFixedTabs {
         Set<String> chain = new LinkedHashSet<>(deptChain == null ? List.of() : deptChain);
         chain.remove(WidgetDefaultLayout.COMPANY_KEY);
         int step = 0;
+        // 부서 이름은 MDM 마루 코드 DEPT — 읽을 수 없거나 DEPT 에 없으면 코드 그대로(홈 화면을 막지 않는다)
+        Depts depts = chain.isEmpty() ? Depts.EMPTY : deptLookup.snapshotOrEmpty();
         for (String deptCd : chain) {
             int base = DEPT_SEQ_BASE + step++ * DEPT_SEQ_STEP;
-            String deptNm = deptName(deptCd);
+            String deptNm = depts.nameOrCode(deptCd);
             String origin = deptNm + " 부서 탭";
             List<WidgetDefaultLayout> main = layoutRepository.findByLayoutKeyOrderByPosYAscPosXAsc(deptCd);
             if (main != null && !main.isEmpty()) {
@@ -105,9 +107,5 @@ public class WidgetFixedTabs {
             int seq = seqBase + (++index);
             out.add(new FixedTab(d.getTabId(), d.getTabNm(), seq, origin, rows));
         }
-    }
-
-    private String deptName(String deptCd) {
-        return deptRepository.findById(deptCd).map(DeptInfo::getDeptNm).filter(s -> !s.isBlank()).orElse(deptCd);
     }
 }

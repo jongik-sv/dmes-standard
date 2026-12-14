@@ -1,6 +1,6 @@
 package com.dongkuk.dmes.mcm.csa.commUserMng.support;
 
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
@@ -53,7 +53,6 @@ import java.util.Map;
                 SecUserPwdRepository.class,
                 SecUserHisRepository.class,
                 SecUserRollHisRepository.class,
-                DeptInfoRepository.class,
                 SecRoleGroupMappingRepository.class,
                 SecRoleGroupRepository.class,
                 // 2026-11-28 — 계정 상태(시안 「사용자 비활성화·퇴직 처리」)
@@ -84,6 +83,12 @@ public class CommUserMngJpaTestConfig {
         em.setJpaProperties(McmCoreOraTestDb.jpaProperties(Map.<String, Object>of(
                 "hibernate.session_factory.statement_inspector", SqlStatementCounter.INSTANCE)));
         return em;
+    }
+
+    /** 부서 = MDM 마루 코드 DEPT 대역 — {@link CommUserMngFixtures#dept} 가 채우고 clearAll 이 비운다. */
+    @Bean
+    public FakeDeptLookup deptLookup() {
+        return new FakeDeptLookup();
     }
 
     @Bean

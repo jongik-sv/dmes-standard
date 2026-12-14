@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mcm.widget.admin.service;
 
+import com.dongkuk.dmes.mcm.common.code.MasterCodeCheck;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeLookup;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.widget.admin.dto.CommWidgetMngRequest;
@@ -45,6 +47,8 @@ public class CommWidgetMngService {
     private static final String DEF_PREFIX = "def.";
     private static final String LOWER = "abcdefghijklmnopqrstuvwxyz";
     private static final String LOWER_DIGIT = LOWER + "0123456789";
+    /** 위젯 분류 마루 코드 ID(MDM V15). */
+    static final String CATEGORY_CODE = "WIDGET_CTG";
 
     private final WidgetDefRepository defRepository;
     private final WidgetUsageRepository usageRepository;
@@ -54,9 +58,17 @@ public class CommWidgetMngService {
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom random = new SecureRandom();
 
+    /** 분류(categoryCd) 저장 검사 — 없으면 분류가 있는 위젯은 저장할 수 없다(실패 닫힘). */
+    private MasterCodeLookup masterCodeLookup;
+
     @Autowired(required = false)
     public void setCodeLookup(QueryCodeLookup codeLookup) {
         this.codeLookup = codeLookup;
+    }
+
+    @Autowired(required = false)
+    public void setMasterCodeLookup(MasterCodeLookup masterCodeLookup) {
+        this.masterCodeLookup = masterCodeLookup;
     }
 
     @Autowired
@@ -132,8 +144,9 @@ public class CommWidgetMngService {
             throw invalid("새로 고침 주기는 " + REFRESH_MIN + "~" + REFRESH_MAX + "초로 정합니다(비우면 없음).");
         }
         String multipleYn = yn(request.getMultipleYn(), "여러 번 허용(multipleYn)");
-        // 분류 — 공통코드 그룹 WIDGET_CTG 값. 화면이 옵션을 내려주므로 여기서는 길이만 본다.
+        // 분류 — 마루 코드 WIDGET_CTG 값. 비우면 검사하지 않고, 값이 있으면 MDM 항목인지 본다(확인할 수 없으면 저장하지 않는다).
         String categoryCd = text(request.getCategoryCd(), "분류(categoryCd)", 20, false);
+        MasterCodeCheck.require(masterCodeLookup, CATEGORY_CODE, "위젯 분류", categoryCd);
         // 비공개 — Y 면 서랍에 안 보인다(2026-10-05 위젯 개선 §10).
         String privateYn = yn(request.getPrivateYn(), "비공개(privateYn)");
         // 배치 — W=위젯 화면만 / B=업무 화면만 / A=둘 다 / 비움=유형 floatable (2026-10-06).

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=5a0a5c295e7f947b5034c3fab94258a4224eb1eae99806806f2c7825d8329e97 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e4860ef8b7c8e8ae46579360ee8a2c5572a9e95afd95052ff769fbb9ccbabacb -->
 # 팀 기본 권한 (mcm:csa/commTeamStdMng)
 하는 일: 팀 소속 전원이 받는 역할 그룹(팀 표준)을 팀별로 정해 저장합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

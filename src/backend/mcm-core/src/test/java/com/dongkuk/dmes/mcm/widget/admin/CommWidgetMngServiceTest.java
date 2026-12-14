@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.dongkuk.dmes.mcm.common.code.FakeMasterCodeLookup;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeCheck;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.widget.admin.dto.CommWidgetMngRequest;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,6 +49,12 @@ class CommWidgetMngServiceTest {
     @Mock ApplicationEventPublisher eventPublisher;
 
     @InjectMocks CommWidgetMngService service;
+
+    /** @InjectMocks 는 생성자 주입만 하므로 분류 검사 포트는 직접 넣는다. */
+    @BeforeEach
+    void wireMasterCodes() {
+        service.setMasterCodeLookup(new FakeMasterCodeLookup().with("WIDGET_CTG", "COMMON", "PROD", "QUAL"));
+    }
 
     private static WidgetDefSaveRequest defReq(String typeId, String configJson) {
         WidgetDefSaveRequest r = new WidgetDefSaveRequest();
@@ -259,6 +268,43 @@ class CommWidgetMngServiceTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> savedBlank = (Map<String, Object>) service.save(blank).get("def");
         assertThat(savedBlank).containsEntry("categoryCd", null);
+    }
+
+    @Test
+    @DisplayName("분류(categoryCd)는 마루 코드 WIDGET_CTG 항목만 — 없는 값은 거절, 코드 위젯 덮어쓰기도 같다")
+    void categoryCdMustBeMasterCodeItem() {
+        WidgetDefSaveRequest unknown = defReq("markdown", "{}");
+        unknown.setCategoryCd("NOPE");
+        assertRejected(unknown, "위젯 분류 코드가 올바르지 않습니다: NOPE");
+        WidgetDefSaveRequest unknownCode = codeReq("notice.board");
+        unknownCode.setCategoryCd("NOPE");
+        assertRejected(unknownCode, "위젯 분류 코드가 올바르지 않습니다");
+
+        when(defRepository.findById("notice.board")).thenReturn(Optional.empty());
+        WidgetDefSaveRequest ok = codeReq("notice.board");
+        ok.setCategoryCd("QUAL");
+        service.save(ok);
+        assertThat(savedRow().getCategoryCd()).isEqualTo("QUAL");
+    }
+
+    @Test
+    @DisplayName("분류를 확인할 수 없으면(MDM 장애·포트 없음) 저장하지 않는다 — 빈 분류는 그래도 저장된다")
+    void categoryCdFailsClosedWhenMasterCodesUnavailable() {
+        service.setMasterCodeLookup(new FakeMasterCodeLookup().down());
+        WidgetDefSaveRequest down = defReq("markdown", "{}");
+        down.setCategoryCd("PROD");
+        assertRejected(down, MasterCodeCheck.MSG_UNAVAILABLE);
+
+        service.setMasterCodeLookup(null);
+        WidgetDefSaveRequest unwired = defReq("markdown", "{}");
+        unwired.setCategoryCd("PROD");
+        assertRejected(unwired, MasterCodeCheck.MSG_UNAVAILABLE);
+
+        when(defRepository.existsById(anyString())).thenReturn(false);
+        WidgetDefSaveRequest blank = defReq("markdown", "{}");
+        blank.setCategoryCd(" ");
+        service.save(blank);
+        assertThat(savedRow().getCategoryCd()).isNull();
     }
 
     @Test

@@ -101,7 +101,7 @@
 | `getDef` | `getDef` :93 | USRQ_DEF, USRQ_ASSIGN | 이름·분류·모듈·설명·조건 정의·출력 열·최대 행. SQL 은 포함하지 않음 |
 | `run` | `run` :111 | 정의의 SQL | 위 P-02-P-04 |
 
-- `myList` SQL 은 `userq/repository/UserQueryStore.java` `myList` :100 에 있습니다.
+- `myList` SQL 은 `userq/repository/UserQueryStore.java` `myList` :96 에 있습니다.
 - 왼쪽 목록의 모듈·분류·이름 필터는 서버를 다시 호출하지 않고 화면에서 처리합니다(`filterQueryList` :45).
 - 마지막에 선택한 레포트는 브라우저 localStorage `mcm.cmq.userQuery.lastQueryId` 에 저장합니다. 화면을 다시 열면 그 레포트를 선택만 하고 자동 조회는 하지 않습니다.
 - 합계 행은 출력 정의의 `sum` 열을 화면에서 더합니다. 잘린 결과이면 「표시한 행 합계」로 표시합니다(`resultSumRows` :168).

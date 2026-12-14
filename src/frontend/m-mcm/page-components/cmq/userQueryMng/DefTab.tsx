@@ -12,7 +12,7 @@ import { Button, Input, Radio, Select, Textarea } from "@dk-oasis/shared/form";
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 
-import { previewUserQuery, validateUserQuery } from "../../_userq/api";
+import { previewUserQuery, searchUserQueryDepts, validateUserQuery } from "../../_userq/api";
 import { USRQ_MODULE_OPTIONS, type UserQueryDef, type UsrqModule } from "../../_userq/types";
 import type { UsrqCategoryOption } from "../../_userq/use-usrq-categories";
 import { ColumnsEditor } from "../../../widget-types/_query/ColumnsEditor";
@@ -20,7 +20,7 @@ import { appendMissingFields, appendUndeclaredParams, type QueryParam, type Quer
 import { ParamsEditor } from "../../../widget-types/_query/ParamsEditor";
 import { QueryStyle } from "../../../widget-types/_query/parts";
 import { SqlEditor } from "../../../widget-types/_query/SqlEditor";
-import { DeptPicker } from "./DeptPicker";
+import { DeptPicker } from "../../_common/DeptPicker";
 
 import { DEFAULT_MAX_ROW, MAX_ROW_LIMIT, USE_YN_OPTIONS, isDefDirty } from "./form-model";
 import { PreviewGrid } from "./PreviewGrid";
@@ -326,6 +326,8 @@ export const DefTab = memo(function DefTab({ ref, isNew, disabled, categoryOptio
       {deptOpen ? (
         <DeptPicker
           open
+          search={searchUserQueryDepts}
+          gridId="modal-userQueryDeptPicker"
           onClose={() => setDeptOpen(false)}
           onPick={(d) => {
             patch({ ownerDeptCd: d.deptCd, ownerDeptNm: d.deptNm });

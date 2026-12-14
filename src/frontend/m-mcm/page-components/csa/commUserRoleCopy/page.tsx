@@ -14,7 +14,7 @@
  *
  * To-Be 정책 (분석 §11.0 + Q-001~Q-006 해소 2026-05-31):
  *   - #1 / Q-001 — As-Is CommUserMngMapper.selectRoleMergeObject 외부 호출 결함 정정 → 본 namespace 정본
- *   - #2 / Q-004 — As-Is EAI 폐기 → TB_MCM_DEPT_INFO LEFT JOIN
+ *   - #2 / Q-004 — As-Is EAI 폐기 → 부서 이름은 MDM 마스터코드 DEPT (서버가 채움)
  *   - #3 / Q-003 — save flow 후속 task 미연결 = 의도된 분리 (save 완료 후 FE 가 searchUserList 별도 호출)
  *   - #5 — Q-005 RESP_GBN='A' / Q-008 WORKS_CODE='P' 하드코딩 보존
  *   - #6 / Q-002/Q-006 — JPA SecUserRollHis.saveAll 흡수

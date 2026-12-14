@@ -1,6 +1,5 @@
 package com.dongkuk.dmes.mcm.userq;
 
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryDefRepository;
@@ -29,11 +28,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration
 @EnableTransactionManagement
 @EnableJpaRepositories(
-        basePackageClasses = {UserQueryDefRepository.class, DeptInfoRepository.class},
+        basePackageClasses = {UserQueryDefRepository.class},
         includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
                 UserQueryDefRepository.class,
-                UserQueryAssignRepository.class,
-                DeptInfoRepository.class
+                UserQueryAssignRepository.class
         }))
 public class UserQueryOraConfig {
 

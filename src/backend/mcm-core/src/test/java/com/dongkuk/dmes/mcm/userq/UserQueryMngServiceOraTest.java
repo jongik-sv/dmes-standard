@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.dongkuk.dmes.mcm.common.code.FakeMasterCodeLookup;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.userq.dto.UserQueryMngRequest;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryDefRepository;
@@ -43,14 +44,13 @@ class UserQueryMngServiceOraTest {
     @Autowired UserQueryDefRepository defRepository;
     @Autowired UserQueryAssignRepository assignRepository;
     @Autowired UserQueryStore store;
-    @Autowired DeptInfoRepository deptRepository;
+    /** 부서 = MDM 마루 코드 DEPT 대역(D100 = 생산팀, D200 = 품질팀). */
+    private final FakeDeptLookup depts = new FakeDeptLookup().with("D100", "생산팀").with("D200", "품질팀");
     private UserQueryMngService service;
 
     @BeforeEach
     void setUp() {
         clean();
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO (DEPT_CD, DEPT_NM, USE_TP) VALUES ('D100', '생산팀', 'Y')");
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO (DEPT_CD, DEPT_NM, USE_TP) VALUES ('D200', '품질팀', 'Y')");
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USER_NM, DEPT_CD, USE_TP) VALUES ('userA', '사용자A', 'D100', 'Y')");
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USER_NM, DEPT_CD, USE_TP) VALUES ('userB', '사용자B', 'D200', 'Y')");
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USER_NM, DEPT_CD, USE_TP) VALUES ('userX', '퇴사자', 'D100', 'N')");
@@ -58,7 +58,8 @@ class UserQueryMngServiceOraTest {
         when(resolver.current()).thenReturn(new WidgetUserContext("admin", "admin", null, null, List.of()));
         WidgetQueryExecutor executor = new WidgetQueryExecutor(mock(WidgetDefRepository.class), resolver,
                 WidgetQueryDataSource.shared(dataSource));
-        service = new UserQueryMngService(defRepository, assignRepository, store, executor, deptRepository);
+        service = new UserQueryMngService(defRepository, assignRepository, store, executor, depts);
+        service.setMasterCodeLookup(new FakeMasterCodeLookup().with("USRQ_CTG", "PRD", "QLT")); // 분류 검사는 UserQueryMngServiceCategoryTest
     }
 
     @AfterEach
@@ -66,7 +67,6 @@ class UserQueryMngServiceOraTest {
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_USRQ_ASSIGN");
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_USRQ_DEF");
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_USER WHERE USER_ID IN ('userA','userB','userX')");
-        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_DEPT_INFO WHERE DEPT_CD IN ('D100','D200')");
     }
 
     // ── helpers ──────────────────────────────────────────────────────
@@ -132,6 +132,21 @@ class UserQueryMngServiceOraTest {
         assertThat(first).containsEntry("queryNm", "일일 생산").containsEntry("ownerDeptNm", "생산팀")
                 .containsEntry("assignCnt", 1).containsEntry("useYn", "Y").containsEntry("maxRowCnt", 1000);
         assertThat(first.get("uAt")).isNull(); // 직접 넣은 행 — 감사 칸은 JPA 저장 때만 채워진다
+    }
+
+    @Test
+    @DisplayName("담당 부서가 비었거나 DEPT 마스터코드에 없는 코드(IT)인 쿼리도 목록에 나오고, 이름은 비움·코드 그대로다")
+    void searchKeepsNullAndUnknownOwnerDept() {
+        insertDef("PRD_NODEPT", "부서 없음", "PRD", null, "Y", 1000);
+        insertDef("PRD_ITDEPT", "옛 부서", "PRD", "IT", "Y", 1000);
+
+        List<Map<String, Object>> rows = searchRows();
+        assertThat(rows).extracting(r -> r.get("queryId")).containsExactlyInAnyOrder("PRD_NODEPT", "PRD_ITDEPT");
+        Map<String, Object> none = rows.stream().filter(r -> "PRD_NODEPT".equals(r.get("queryId"))).findFirst().orElseThrow();
+        Map<String, Object> it = rows.stream().filter(r -> "PRD_ITDEPT".equals(r.get("queryId"))).findFirst().orElseThrow();
+        assertThat(none.get("ownerDeptNm")).isNull();
+        assertThat(it).containsEntry("ownerDeptCd", "IT").containsEntry("ownerDeptNm", "IT");
+        assertThat(searchRows("ownerDept", "it")).extracting(r -> r.get("queryId")).containsExactly("PRD_ITDEPT"); // 코드 같음(대소문자 무시)
     }
 
     // ── 저장·조회·삭제 ────────────────────────────────────────────────

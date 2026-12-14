@@ -153,10 +153,7 @@ public class DataInitializer implements ApplicationRunner {
         // 표시 순서는 같은 부모 안의 MENU_SEQ 로 정한다(숫자 비교, 같으면 MENU_ID). 2026-11-27 FULL_SEQ 컬럼은 없앴다.
         mcmMenu.seedMcmSecMenu();
 
-        // TB_MCM_DEPT_INFO — 부서 LoV 시드 3 row (정책 #2 / Q-002 — EAI 폐기 대체).
-        // commUserMng 화면이 부서 LoV (DEPT_CD / DEPT_NM JOIN) 를 표시하려면 본 시드가 필요.
-        // 빈 테이블이면 화면 LoV 가 비어 admin 사용자의 DEPT_CD='IT' 값도 미해소.
-        mcmMenu.seedMcmDeptInfo();
+        // 부서는 MDM 마루 코드 DEPT(mdm V17)다 — 옛 TB_MCM_DEPT_INFO 시드는 지웠다(2026-12-14).
 
         // TB_MCM_SEC_MENU_FLD — 메뉴 폴더 트리 시드 4 row (2026-06-01 cycle 2 결함 fix).
         // commMenuMng 분석 §9.3 정합 — 트리 안 폴더 (디렉토리) 4 row (root mcm + group cma/csa/cme).

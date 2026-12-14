@@ -15,7 +15,7 @@
 | 동작 | `searchUserList`, `search`, `save` |
 | BPMN | `services/csa/commUserRoleCopy/commUserRoleCopy.bpmn` (process `commUserRoleCopy`) |
 | 서비스 빈 | `commUserRoleCopyService` (`CommUserRoleCopyService`) |
-| 주 테이블 | `TB_MCM_SEC_USER_MAPPING`(저장), `TB_MCM_SEC_USER_ROLL_HIS`(저장), `TB_MCM_SEC_USER`·`TB_MCM_DEPT_INFO`·`TB_MCM_SEC_ROLEGROUP`(조회) |
+| 주 테이블 | `TB_MCM_SEC_USER_MAPPING`(저장), `TB_MCM_SEC_USER_ROLL_HIS`(저장), `TB_MCM_SEC_USER`·`TB_MCM_SEC_ROLEGROUP`(조회), 부서 이름은 MDM 마스터코드 `DEPT` |
 | 트랜잭션 | 서비스에 `@Transactional` 없음. OASIS 실행기가 BPMN 호출 하나를 트랜잭션 하나로 처리합니다. `save` 한 번에서 대상자 전원을 한 트랜잭션으로 처리합니다 |
 | base commit | `44f10f213` (아래 줄 번호의 기준) |
 
@@ -75,10 +75,10 @@ flowchart TD
 <summary>**P-01** 사용자 목록 조회 (searchUserList)</summary>
 
 - **입력**: `pUserIdCopy`. 화면을 열 때와 저장 뒤에는 빈 문자열, 조회 뒤에는 찾은 source 의 `USER_ID`
-- **처리**: `TB_MCM_SEC_USER` 에 `TB_MCM_DEPT_INFO`(USE_TP='Y')를 LEFT JOIN 합니다. `END_ACTIVE_DATE > CURRENT_TIMESTAMP`, `USE_TP='Y'`, `HR_ST` 가 `RETIRED` 가 아닌 사람만 조회합니다. `pUserIdCopy` 가 있으면 `USER_ID`·`USER_EMP_NO` 가 그 값인 사람을 제외합니다. 정렬은 `DEPT_NM, USER_NM`
+- **처리**: `TB_MCM_SEC_USER` 를 조회하고 부서 이름은 MDM 마스터코드 `DEPT` 로 채웁니다(`DEPT` 에 없거나 MDM 을 조회할 수 없으면 부서코드 그대로). 정렬은 이름을 채운 뒤 Java 에서 합니다. `END_ACTIVE_DATE > CURRENT_TIMESTAMP`, `USE_TP='Y'`, `HR_ST` 가 `RETIRED` 가 아닌 사람만 조회합니다. `pUserIdCopy` 가 있으면 `USER_ID`·`USER_EMP_NO` 가 그 값인 사람을 제외합니다. 정렬은 `DEPT_NM, USER_NM`
 - **출력**: `ds_userFrom` (`USER_ID`, `USER_EMP_NO`, `USER_NM`, `DEPT_NM`)
 - **예외**: 없음. 빈 값을 `null` 로 전송하면 OASIS 요청 변환에서 거절됩니다. 그래서 화면은 빈 문자열을 전송합니다
-- **소스**: `searchUserList` :144 · `CommUserRoleCopyService.java`, `loadUserList` :170 · `page.tsx`
+- **소스**: `searchUserList` :153 · `CommUserRoleCopyService.java`, `loadUserList` :170 · `page.tsx`
 </details>
 
 <details>
@@ -88,7 +88,7 @@ flowchart TD
 - **처리**: `USER_ID = :p OR USER_EMP_NO = :p` 로 source 를 조회합니다. `TB_MCM_SEC_USER_MAPPING` 에서 그 사람의 소속을 모두 조회하고 그룹명을 붙입니다. 기간·사용 여부는 확인하지 않습니다
 - **출력**: `ds_copyUser`, `ds_copyRolegrp`. 1건 이상이면 화면이 `ds_copyUser[0].USER_ID` 로 P-01 을 다시 호출합니다
 - **예외**: 칸이 비어 있으면 화면이 서버를 호출하지 않고 오류 창을 엽니다
-- **소스**: `search` :203 · `CommUserRoleCopyService.java`, `handleSearch` :204 · `page.tsx`
+- **소스**: `search` :214 · `CommUserRoleCopyService.java`, `handleSearch` :204 · `page.tsx`
 </details>
 
 ### 저장 단계 — 검사
@@ -113,7 +113,7 @@ flowchart TD
 - **처리**: `pUserIdCopy` 나 `master` 가 비어 있으면 WARN 로그를 남기고 `cnt_save=0` 으로 끝냅니다. 빈 `pInfReqNo`·`pDescription` 은 `null` 로 바꿉니다
 - **출력**: 다음 단계로 진행
 - **예외**: 없음(오류 대신 0건)
-- **소스**: `save` :286, 검사 :294, :300 · `CommUserRoleCopyService.java`
+- **소스**: `save` :297, 검사 :305, :311 · `CommUserRoleCopyService.java`
 </details>
 
 <details>
@@ -123,7 +123,7 @@ flowchart TD
 - **처리**: 로그인 사용자가 있을 때만 검사합니다. target 마다 복사할 소속(P-06 과 같은 규칙)을 모아 `sensitiveGroups` 로 검사합니다. 하나라도 있으면 `requireSysadmin` 을 호출합니다
 - **출력**: 통과하면 P-06
 - **예외**: `SYSADMIN_ONLY: 시스템관리자만 시스템관리자 권한을 바꿀 수 있습니다`. 화면은 코드를 빼고 문구만 표시합니다
-- **소스**: 검사 :316 · `CommUserRoleCopyService.java`, `requireSysadmin()` :441(문구를 받는 본체 :435), `sensitiveGroups` :547 · `SysadminGuard.java`
+- **소스**: 검사 :327 · `CommUserRoleCopyService.java`, `requireSysadmin()` :441(문구를 받는 본체 :435), `sensitiveGroups` :547 · `SysadminGuard.java`
 </details>
 
 ### 저장 단계 — 쓰기
@@ -135,7 +135,7 @@ flowchart TD
 - **처리**: `USER_ID` 가 비었거나 source 와 같으면 건너뜁니다. `activeMappingsToCopy` 로 source 의 유효 소속 중 target 에 없거나 끝난 그룹을 선택합니다. 그룹마다 `grant` 를 호출합니다. 줄이 없으면 추가하고(ADDED), 끝난 줄이면 덮어씁니다(REPLACED)
 - **출력**: `TB_MCM_SEC_USER_MAPPING` 행. target 하나를 처리할 때마다 건수에 1을 더합니다
 - **예외**: DB 오류가 나면 저장 전체가 롤백됩니다
-- **소스**: 바깥 반복 :330, 고르기 :347, `grant` :363 · `CommUserRoleCopyService.java`, `activeMappingsToCopy` :44, `grant` :59 · `MembershipGrants.java`
+- **소스**: 바깥 반복 :341, 고르기 :358, `grant` :374 · `CommUserRoleCopyService.java`, `activeMappingsToCopy` :44, `grant` :59 · `MembershipGrants.java`
 </details>
 
 <details>
@@ -145,7 +145,7 @@ flowchart TD
 - **처리**: `OP_SUMUP_DT`(오늘 yyyyMMdd), `WORKS_CODE='P'`, `RESP_GBN`(REPLACED 면 `U`, 아니면 `A`), 그룹명, `INF_REQ_NO`·`DESCRIPTION`(현재는 `null`)으로 저장합니다. 그룹명은 `TB_MCM_SEC_ROLEGROUP` 에서 조회하고, 조회하지 못하면 `null` 입니다
 - **출력**: `TB_MCM_SEC_USER_ROLL_HIS` 행. PK 가 같으면(같은 날 같은 사람·그룹·구분) 덮어씁니다. 엔티티에 `@Version` 이 없고 `@IdClass` 키가 차 있어 `save` 가 merge 로 동작합니다
 - **예외**: DB 오류는 롤백
-- **소스**: `secUserRollHisRepository.save` :380, `lookupRoleGroupNm` :415 · `CommUserRoleCopyService.java`
+- **소스**: `secUserRollHisRepository.save` :391, `lookupRoleGroupNm` :426 · `CommUserRoleCopyService.java`
 </details>
 
 <details>
@@ -155,7 +155,7 @@ flowchart TD
 - **처리**: `flush` 한 뒤 그룹의 역할 ID 로 `RoleChangedEvent` 를 발행합니다. 화면은 알림을 표시하고 `notifyPermChanged("commUserRoleCopy")` 를 호출합니다. 그 뒤 목록·칸을 비우고 P-01 을 다시 호출합니다
 - **출력**: `cnt_save`, 알림 `N건 조회 되었습니다.`
 - **예외**: 바뀐 그룹이 없으면 이벤트를 발행하지 않습니다
-- **소스**: `flush` :389, `publishEvent` :397 · `CommUserRoleCopyService.java`, `performSave` :342 · `page.tsx`
+- **소스**: `flush` :400, `publishEvent` :408 · `CommUserRoleCopyService.java`, `performSave` :342 · `page.tsx`
 </details>
 
 ## 조회 동작
@@ -177,7 +177,7 @@ flowchart TD
 | `TB_MCM_SEC_USER.USER_EMP_NO` | 조회 | VARCHAR2(10 CHAR) |
 | `TB_MCM_SEC_USER.USER_NM` | 조회 | VARCHAR2(30 CHAR) |
 | `TB_MCM_SEC_USER.DEPT_CD`, `USE_TP`, `END_ACTIVE_DATE`, `HR_ST` | 목록 조건 | 10, 1 CHAR, TIMESTAMP(6), 10 CHAR |
-| `TB_MCM_DEPT_INFO.DEPT_NM` | 목록 표시 | VARCHAR2(100 CHAR) |
+| MDM `DEPT` 항목 이름 | 목록 표시(`DEPT_NM`) | MDM 항목 이름 |
 | `TB_MCM_SEC_ROLEGROUP.ROLE_GROUP_NM` | 조회, 이력 | VARCHAR2(100 CHAR) |
 | `TB_MCM_SEC_USER_MAPPING.USER_ID` | 저장(PK) | VARCHAR2(100 CHAR) |
 | `TB_MCM_SEC_USER_MAPPING.ROLE_GROUP_ID` | 저장(PK) | VARCHAR2(30 CHAR) |
@@ -247,7 +247,7 @@ flowchart TD
 | 대상자 행·저장 값 | `…/commUserRoleCopy/shuttle.ts` | `targetRows` :23, `savePayload` :38, `targetTitle` :43 |
 | API 호출 | `…/commUserRoleCopy/api.ts` | `searchUserList` :105, `search` :112, `save` :124 |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commUserRoleCopy/commUserRoleCopy.bpmn` | `actionGateway` :50 |
-| 서비스 | `src/backend/mcm-core/…/csa/commUserRoleCopy/service/CommUserRoleCopyService.java` | `searchUserList` :144, `search` :203, `save` :286 |
+| 서비스 | `src/backend/mcm-core/…/csa/commUserRoleCopy/service/CommUserRoleCopyService.java` | `searchUserList` :153, `search` :214, `save` :297 |
 | 소속 규칙 | `src/backend/mcm-core/…/csa/commPerm/MembershipGrants.java` | `activeMappingsToCopy` :44, `grant` :59 |
 | 유효 소속 | `src/backend/mcm-core/…/security/service/ActiveMemberships.java` | `of` :28 |
 | 기간 판정 | `src/backend/mcm-core/…/security/perm/UserGroupPeriod.java` | `active` :16 |

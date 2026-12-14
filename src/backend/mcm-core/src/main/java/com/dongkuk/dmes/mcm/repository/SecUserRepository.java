@@ -21,7 +21,7 @@ import java.util.List;
  * <p>인용 SQL (분석리포트 §6):
  * <ul>
  *   <li>{@link #searchByFilter(String, String, String)} = As-Is {@code selectCommUser} (xml:7~40) 의
- *       SecUser 본 부분 — DEPT_NM JOIN 은 Service 레이어에서 후처리 (DeptInfoRepository 별도 조회).</li>
+ *       SecUser 본 부분 — DEPT_NM JOIN 은 Service 레이어에서 후처리 (부서 마루 코드 DEPT 이름).</li>
  *   <li>{@link #findAllUserIdEmpNo()} = As-Is {@code selectCommUserAll} (xml:42~46) — USER_ID / USER_EMP_NO 만</li>
  *   <li>{@link #updateEndActiveDate(String, LocalDateTime, String)} = As-Is {@code deleteCmUser} (xml:130~134) 논리삭제
  *       (2026-09-04 — USE_TP='N' 동시 SET)</li>
@@ -51,8 +51,8 @@ public interface SecUserRepository extends JpaRepository<SecUser, String> {
      *
      * <p>ORDER BY START_ACTIVE_DATE, USER_ID (xml:38 보존).
      *
-     * <p>DEPT_NM 은 Service 가 DeptInfoRepository.findById(deptCd).deptNm 으로 별도 조회 후 row 에 부착
-     * (As-Is EAI scalar subquery → To-Be DEPT_INFO LEFT JOIN 등가 / 정책 #2 / T-008).
+     * <p>DEPT_NM 은 Service 가 부서 마루 코드 DEPT(DeptLookup)로 이름을 붙인다
+     * (As-Is EAI scalar subquery 대체 / 2026-12-14 TB_MCM_DEPT_INFO 폐기).
      */
     default List<SecUser> searchByFilter(String pUserKey, String pUseTp, String pInOutEmpTp) {
         // 검색어가 있으면 가드(:k IS NULL OR …) 없는 쿼리를 쓴다 — 가드가 있으면 옵티마이저가 OR 의 세 UPPER 칼럼에

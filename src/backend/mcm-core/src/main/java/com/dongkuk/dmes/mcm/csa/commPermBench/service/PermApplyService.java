@@ -67,10 +67,11 @@ import java.util.function.BiFunction;
  * <ol>
  *   <li>내 초안 행 잠금({@link PermApplyStore#lockDraft}, WAIT 5) → 초안 읽기. 변경 0건 = {@code VALIDATION_ERROR}(V-005)</li>
  *   <li>메모 1,000자 이하(V-006, {@code VALIDATION_ERROR}). 변경의 범위가 기준 지문에 없으면 {@code PERM_DRAFT_CORRUPT}</li>
- *   <li>잠금({@link PermApplyStore#lockScopes}, WAIT 5) — 키 하나의 TreeSet(종류·키 오름차순: group → object → role → user).
+ *   <li>잠금({@link PermApplyStore#lockScopes}, WAIT 5) — 키 하나의 TreeSet(종류·키 오름차순: dept → group → object → role → user).
  *       <ul>
  *         <li>지문 범위(기준 지문 키 = 변경 범위): USER_GRP → {@code user:KEY1}, GRP_ROLE → {@code group:KEY1}, ROLE_OBJ → {@code role:KEY1},
- *             ROLE → {@code role:KEY1}, ROLEGROUP → {@code group:KEY1}, DEPT_GRP → {@code dept:KEY1}(TB_MCM_DEPT_INFO)</li>
+ *             ROLE → {@code role:KEY1}, ROLEGROUP → {@code group:KEY1}, DEPT_GRP → {@code dept:KEY1}(잠금 전용 표 TB_MCM_SEC_TEAM_LOCK —
+ *             팀 표준이 아직 없는 팀도 잠근다. 이유는 PermApplyRepository 클래스 주석)</li>
  *         <li>잠금 전용 키(지문 비교에는 쓰지 않는다): USER_GRP · DEPT_GRP → {@code group:KEY2}, GRP_ROLE → {@code role:KEY2},
  *             USER_TEAM → {@code user:소속 줄의 USER_ID},
  *             ROLE UPD(retireTp) → {@code role:intoRoleIds}(없앤 역할 검사가 읽는 대신 역할), ROLE_OBJ ADD·UPD → {@code object:KEY2}(TB_MCM_SEC_OBJ). 검사(SYSADMIN 을 가진 그룹인가 V-009, 오브젝트 허용 값 V-002)가

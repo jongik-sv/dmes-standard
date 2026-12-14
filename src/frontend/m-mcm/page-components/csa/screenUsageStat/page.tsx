@@ -11,11 +11,14 @@ import { useCallback, useMemo, useState } from "react";
 
 import { DatePicker } from "@dk-oasis/shared/form";
 import { PageLayout, SearchArea, SearchField } from "@dk-oasis/shared/layout";
+import { LookupTextField } from "@dk-oasis/shared/lookup";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { useCarryRefetch, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { Tabs } from "@dk-oasis/shared/tabs";
 import { exportToExcel, today } from "@dk-oasis/shared/utils";
 
+import { DeptPicker } from "../../_common/DeptPicker";
+import { searchMasterDepts } from "../../_common/dept-picker";
 import { createTabRequestTracker, statQueryKey } from "./api";
 import { DEFAULT_UNUSED_DAYS, toExportRows } from "./format";
 import DeptTab from "./tabs/DeptTab";
@@ -50,6 +53,7 @@ export default function ScreenUsageStatPage() {
   const [tab, setTab] = useCarryState<StatTab>("tab", "overview");
   const [data, setData] = useCarryState<StatData>("data", emptyStatData, { bulky: true });
   const [isBusy, setIsBusy] = useState(false);
+  const [deptOpen, setDeptOpen] = useState(false);
   // 요청 조정기는 렌더마다 새로 만들지 않도록 초기화 함수로 한 번만 만든다(렌더 중에는 읽지 않는다).
   const [tracker] = useState(() => createTabRequestTracker<StatTab>());
 
@@ -156,13 +160,17 @@ export default function ScreenUsageStatPage() {
         <SearchField label="~" type="date" value={filters.toDt} onChange={(v) => setFilter("toDt", v)}>
           <DatePicker value={filters.toDt} onChange={(v) => setFilter("toDt", v)} />
         </SearchField>
-        <SearchField
-          label="부서코드"
-          name="deptCd"
-          value={filters.deptCd}
-          onChange={(v) => setFilter("deptCd", v)}
-          placeholder="정확히 입력 (부서 없음: -)"
-        />
+        {/* 부서 = MDM 마스터코드 DEPT. 🔍(F4)로 공용 부서 팝업에서 고르고, 부서 없음은 「-」 를 직접 넣는다. */}
+        <SearchField label="부서코드" name="deptCd" value={filters.deptCd} onChange={(v) => setFilter("deptCd", v)}>
+          <LookupTextField
+            value={filters.deptCd}
+            onChange={(v) => setFilter("deptCd", v)}
+            onSearch={handleSearch}
+            onOpenPopup={() => setDeptOpen(true)}
+            placeholder="부서 고르기 (부서 없음: -)"
+            buttonAriaLabel="부서 검색"
+          />
+        </SearchField>
         <SearchField
           label="사용자"
           name="userId"
@@ -197,6 +205,14 @@ export default function ScreenUsageStatPage() {
       {tab === "user" && <UserTab {...viewProps} />}
       {tab === "unused" && <UnusedTab {...viewProps} />}
       {tab === "history" && <HistoryTab {...viewProps} />}
+
+      <DeptPicker
+        gridId="modal-screenUsageDeptPicker"
+        open={deptOpen}
+        search={searchMasterDepts}
+        onPick={(d) => setFilter("deptCd", d.deptCd)}
+        onClose={() => setDeptOpen(false)}
+      />
     </PageLayout>
   );
 }

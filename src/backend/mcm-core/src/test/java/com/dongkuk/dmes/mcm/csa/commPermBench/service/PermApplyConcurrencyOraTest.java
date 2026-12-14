@@ -8,6 +8,7 @@ package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
+import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.csa.commPermBench.dto.CommPermBenchApplyRequest;
@@ -160,7 +161,7 @@ class PermApplyConcurrencyOraTest {
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_USER_MAPPING WHERE USER_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_USER_TEAM WHERE USER_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD" + like);
-        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_DEPT_INFO WHERE DEPT_CD" + like);
+        jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_TEAM_LOCK WHERE DEPT_CD" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_GROUP_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID" + like);
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID" + like);
@@ -593,9 +594,7 @@ class PermApplyConcurrencyOraTest {
         String d1 = "T_B4_D1";
         String prev = "T_B4_UTP";
         LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
-        for (String d : List.of(d0, d1)) {
-            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_DEPT_INFO (DEPT_CD) VALUES (?)", d);
-        }
+        // 팀 d0·d1 은 OraConfig 의 부서 대역(MDM 마루 코드 DEPT)에 있다. 잠금 행(TB_MCM_SEC_TEAM_LOCK)은 적용이 처음 넣는다.
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_A);
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_TEAM (USER_TEAM_ID, USER_ID, DEPT_CD, TEAM_TP, START_ACTIVE_DATE, END_ACTIVE_DATE, RSN) "
                 + "VALUES (?, ?, ?, 'PREV', ?, ?, '발령')", prev, U1, d0,
@@ -632,6 +631,92 @@ class PermApplyConcurrencyOraTest {
         assertThat(dtl).extracting(m -> m.get("TARGET_TP") + "|" + m.get("KEY1") + "|" + m.get("OP_TP"))
                 .containsExactly("DEPT_GRP|" + d1 + "|ADD", "USER_TEAM|" + prev + "|UPD");
         assertThat(EVENTS).hasSize(1);
+        assertThat(count("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_TEAM_LOCK WHERE DEPT_CD = ?", d1))
+                .as("팀 잠금 행을 적용이 넣었다").isEqualTo(1);
+    }
+
+    /** applyChanges 를 마치고 커밋 전에 멈춘 적용(팀 표준 — 초안 없이 바로 적용). */
+    private Held applyChangesAndHold(String admin, List<PermChange> changes) throws InterruptedException {
+        CountDownLatch applied = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<List<Map<String, Object>>> done = CompletableFuture.supplyAsync(() -> {
+            CURRENT.set(admin);
+            try {
+                return tx.execute(s -> {
+                    List<Map<String, Object>> out = service.applyChanges(changes, admin, true);
+                    applied.countDown();
+                    try {
+                        if (!release.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("release 시간 초과");
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                    }
+                    return out;
+                });
+            } finally {
+                applied.countDown();
+                CURRENT.remove();
+            }
+        }, pool);
+        assertThat(applied.await(60, TimeUnit.SECONDS)).as(admin + " 가 적용 본문을 마쳤다(커밋 전)").isTrue();
+        assertThat(done).as(admin + " 는 커밋 전에 멈춰 있다").isNotDone();
+        return new Held(done, release);
+    }
+
+    @Test
+    @DisplayName("팀 첫 ADD 경합: 팀 표준·잠금 행이 아직 없는 팀에 둘이 동시에 넣으면 늦은 쪽은 A 커밋까지 기다렸다가 PERM_BUSY, 팀 표준은 A 것 하나")
+    void teamFirstAddRace() throws Exception {
+        String d2 = "T_B4_D2"; // 부서 대역에 있고 DEPT_ROLEGROUP·TEAM_LOCK 행은 없다
+        assertThat(count("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_TEAM_LOCK WHERE DEPT_CD = ?", d2)).isZero();
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_A);
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_B);
+
+        Held a = applyChangesAndHold(ADMIN_A, List.of(PermChange.link(PermChange.DEPT_GRP, d2, G1, PermChange.ADD)));
+        CompletableFuture<List<Map<String, Object>>> b = CompletableFuture.supplyAsync(() -> {
+            CURRENT.set(ADMIN_B);
+            try {
+                return tx.execute(s -> service.applyChanges(
+                        List.of(PermChange.link(PermChange.DEPT_GRP, d2, G2, PermChange.ADD)), ADMIN_B, true));
+            } finally {
+                CURRENT.remove();
+            }
+        }, pool);
+        assertBlocked(b);
+        a.release().countDown();
+        a.done().get(60, TimeUnit.SECONDS);
+        assertFailsWith(b, "PERM_BUSY: 다른 적용이 진행 중입니다");
+
+        assertThat(jdbc.queryForList("SELECT ROLE_GROUP_ID FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD = ?", String.class, d2))
+                .containsExactly(G1);
+        assertThat(count("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_TEAM_LOCK WHERE DEPT_CD = ?", d2)).isEqualTo(1);
+        assertThat(hisCount(ADMIN_B)).isZero();
+    }
+
+    @Test
+    @DisplayName("팀 잠금 행이 이미 있으면 같은 팀 두 적용은 FOR UPDATE 에서 줄을 선다(늦은 쪽은 기다렸다가 성공)")
+    void teamLockRowQueues() throws Exception {
+        String d2 = "T_B4_D2";
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_TEAM_LOCK (DEPT_CD) VALUES (?)", d2);
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_A);
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER (USER_ID, USE_TP) VALUES (?, 'Y')", ADMIN_B);
+
+        Held a = applyChangesAndHold(ADMIN_A, List.of(PermChange.link(PermChange.DEPT_GRP, d2, G1, PermChange.ADD)));
+        CompletableFuture<List<Map<String, Object>>> b = CompletableFuture.supplyAsync(() -> {
+            CURRENT.set(ADMIN_B);
+            try {
+                return tx.execute(s -> service.applyChanges(
+                        List.of(PermChange.link(PermChange.DEPT_GRP, d2, G2, PermChange.ADD)), ADMIN_B, true));
+            } finally {
+                CURRENT.remove();
+            }
+        }, pool);
+        assertBlocked(b);
+        a.release().countDown();
+        a.done().get(60, TimeUnit.SECONDS);
+        b.get(60, TimeUnit.SECONDS);
+
+        assertThat(jdbc.queryForList("SELECT ROLE_GROUP_ID FROM MCMAPUSER.TB_MCM_SEC_DEPT_ROLEGROUP WHERE DEPT_CD = ? ORDER BY ROLE_GROUP_ID",
+                String.class, d2)).containsExactly(G1, G2);
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -701,6 +786,11 @@ class PermApplyConcurrencyOraTest {
                                                  SecUserRepository users, SecRoleGroupRepository groups, SecRoleRepository roles,
                                                  SysadminGuard guard) {
             return new DefaultPermChangeLookup(objects, groupRoles, userGroups, identity, users, groups, roles, guard);
+        }
+
+        /** 부서 = MDM 마루 코드 DEPT 대역 — 팀 검사(PermTeamLookupRepository)가 읽는다. */
+        @Bean FakeDeptLookup deptLookup() {
+            return new FakeDeptLookup().with("T_B4_D0", "시험팀0").with("T_B4_D1", "시험팀1").with("T_B4_D2", "시험팀2");
         }
 
         @Bean PermTeamLookupRepository permTeamLookupRepository() { return new PermTeamLookupRepository(); }

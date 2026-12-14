@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mcm.widget.repository;
 
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.LocalDateTime;
@@ -7,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -14,6 +18,8 @@ import org.springframework.stereotype.Repository;
  * {@code USE_TP='Y'} 이고 마감일(END_ACTIVE_DATE)이 없거나 아직 오지 않은 사용자({@code SecUserRepository.findActiveUserIds} 와 같은 판정).
  * <p>Spring Data 인터페이스가 아니라 EntityManager 클래스다 — 이 패키지를 저장소 스캔하는 위젯 시험 구성이 사용자 엔티티를 올리지 않아도
  * 컨텍스트가 뜨게 한다. 돌려주는 칸은 userId·userNm·deptNm 뿐이다.
+ * <p>부서 이름은 MDM 마루 코드 DEPT 에서 붙인다(2026-12-14, 옛 TB_MCM_DEPT_INFO 조인 대체). 읽을 수 없거나 DEPT 에 없으면 코드 그대로,
+ * 부서 조회 빈이 없는 구성(위젯 시험)은 코드 그대로다.
  */
 @Repository
 public class WidgetUserLookupRepository {
@@ -27,11 +33,27 @@ public class WidgetUserLookupRepository {
     @PersistenceContext(unitName = "default")
     private EntityManager em;
 
-    public WidgetUserLookupRepository() {}
+    private final DeptLookup deptLookup;
 
-    /** 시험용 — EntityManager 를 직접 넣는다. */
+    @Autowired
+    public WidgetUserLookupRepository(ObjectProvider<DeptLookup> deptLookup) {
+        this.deptLookup = deptLookup.getIfAvailable(() -> DeptLookup.of(Depts.EMPTY));
+    }
+
+    /** 시험용 — 부서 이름은 코드 그대로(EntityManager 는 주입). */
+    public WidgetUserLookupRepository() {
+        this(DeptLookup.of(Depts.EMPTY));
+    }
+
+    /** 시험용 — 부서 조회를 직접 넣는다(EntityManager 는 주입). */
+    public WidgetUserLookupRepository(DeptLookup deptLookup) {
+        this.deptLookup = deptLookup;
+    }
+
+    /** 시험용 — EntityManager 를 직접 넣는다. 부서 이름은 코드 그대로. */
     public WidgetUserLookupRepository(EntityManager em) {
         this.em = em;
+        this.deptLookup = DeptLookup.of(Depts.EMPTY);
     }
 
     /**
@@ -41,8 +63,8 @@ public class WidgetUserLookupRepository {
     public List<UserRow> searchActive(String keyword, String excludeUserId, LocalDateTime now, int limit) {
         String pattern = "%" + escapeLike(keyword.toUpperCase(Locale.ROOT)) + "%";
         List<Object[]> rows = em.createQuery("""
-                        select u.userId, u.userNm, d.deptNm
-                        from McmSecUser u left join DeptInfo d on d.deptCd = u.deptCd
+                        select u.userId, u.userNm, u.deptCd
+                        from McmSecUser u
                         where u.useTp = 'Y'
                           and (u.endActiveDate is null or u.endActiveDate > :now)
                           and u.userId <> :me
@@ -55,7 +77,8 @@ public class WidgetUserLookupRepository {
                 .setMaxResults(limit)
                 .getResultList();
         List<UserRow> out = new ArrayList<>(rows.size());
-        for (Object[] r : rows) out.add(new UserRow((String) r[0], (String) r[1], (String) r[2]));
+        Depts depts = rows.isEmpty() ? Depts.EMPTY : deptLookup.snapshotOrEmpty();
+        for (Object[] r : rows) out.add(new UserRow((String) r[0], (String) r[1], depts.nameOrCode((String) r[2])));
         return out;
     }
 

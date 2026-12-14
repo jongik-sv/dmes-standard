@@ -5,6 +5,8 @@
  */
 package com.dongkuk.dmes.mcm.csa.commTeamStdMng;
 
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.cactus.oasis.CactusRequestConverter;
 import com.dongkuk.dmes.cactus.oasis.CactusResponseConverter;
 import com.dongkuk.dmes.cactus.oasis.OasisAutoConfiguration;
@@ -82,6 +84,9 @@ class CommTeamStdMngOasisServiceTest {
 
     private static final String SVC = "commTeamStdMng";
 
+    /** 부서 대역의 목록(MDM 마루 코드 DEPT 흉내). */
+    static final List<Depts.Dept> DEPTS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private static AnnotationConfigApplicationContext ctx;
     private static OasisServiceExecutor executor;
     private static TransactionTemplate tx;
@@ -111,10 +116,11 @@ class CommTeamStdMngOasisServiceTest {
                 "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_USER_MAPPING", "TB_MCM_SEC_ROLEGROUP_MAPPING",
                 "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP",
                 "TB_MCM_SEC_MENU", "TB_MCM_SEC_MENU_FLD", "TB_MCM_SEC_OBJ", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_ROLEGROUP",
-                "TB_MCM_SEC_USER", "TB_MCM_DEPT_INFO")) {
+                "TB_MCM_SEC_USER", "TB_MCM_SEC_TEAM_LOCK")) {
             jdbc.update("DELETE FROM " + t);
         }
-        jdbc.update("INSERT INTO TB_MCM_DEPT_INFO (DEPT_CD, DEPT_NM, USE_TP) VALUES ('D1', '생산팀', 'Y')");
+        DEPTS.clear();
+        DEPTS.add(new Depts.Dept("D1", "생산팀", null, null)); // 부서 = MDM 마루 코드 DEPT 대역(Config.deptLookup)
         user("admin", "관리자", "Y");
         user("u1", "홍길동", "Y");
         user("u_off", "퇴사자", "N");
@@ -489,6 +495,12 @@ class CommTeamStdMngOasisServiceTest {
         @Bean
         SecurityIdentity securityIdentity() {
             return new TestIdentity();
+        }
+
+        /** 부서 = MDM 마루 코드 DEPT 대역 — 시험마다 {@link #DEPTS} 를 채운다(운영은 mcm/lib MdmDeptLookup). */
+        @Bean
+        DeptLookup deptLookup() {
+            return () -> new Depts(List.copyOf(DEPTS));
         }
     }
 }

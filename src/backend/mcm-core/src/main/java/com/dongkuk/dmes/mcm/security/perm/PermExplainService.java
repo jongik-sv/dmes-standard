@@ -1,8 +1,10 @@
 package com.dongkuk.dmes.mcm.security.perm;
 
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.entity.MenuSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,7 +27,7 @@ import java.util.Set;
  *   <li>CUR 범위 = 사람 기준 {@code loadForUsers}, 역할 기준 {@code loadForRoles}. DRAFT = {@code loadAll}
  *       (초안이 새로 붙인 그룹·역할의 연결이 좁힌 범위 밖일 수 있어서)</li>
  *   <li>허용 경로의 받은 길(via) = 개인 소속 · 팀 표준(2026-12-01 4단계). 팀이면 「팀 {팀 이름} 표준(주 · 보조 · 이전 ~MM/DD)」.
- *       팀 이름 = TB_MCM_DEPT_INFO.DEPT_NM(없으면 DEPT_CD)</li>
+ *       팀 이름 = 부서 마루 코드 DEPT 의 이름(없으면 DEPT_CD, 2026-12-14 TB_MCM_DEPT_INFO 대체)</li>
  *   <li>메뉴 트리 = 지금 런타임 {@code SecUserService.getMyMenus} 규칙과 같다(순서는 {@code tree} 주석).
  *       숨김(hidden) = 그 줄 자신의 MENU_VIEW_YN='N'(보이는 줄도 숨김 표시로 내려간다, SHOW_TP)</li>
  * </ul>
@@ -59,9 +61,17 @@ public class PermExplainService {
     @PersistenceContext(unitName = "default")
     private EntityManager em;
 
+    /** 팀 이름 조회(부서 마루 코드 DEPT). 없는 구성(시험)이면 팀 이름 대신 코드. */
+    private DeptLookup deptLookup;
+
     public PermExplainService(PermGraphLoader loader, PermResolver resolver) {
         this.loader = loader;
         this.resolver = resolver;
+    }
+
+    @Autowired(required = false)
+    public void setDeptLookup(DeptLookup deptLookup) {
+        this.deptLookup = deptLookup;
     }
 
     /** 사람×오브젝트 설명. */
@@ -275,20 +285,13 @@ public class PermExplainService {
         return out;
     }
 
-    /** 팀 코드 → 팀 이름(TB_MCM_DEPT_INFO.DEPT_NM). 이름이 없는 팀은 빠진다. 시험에서 바꿔 끼울 수 있게 열어 둔다. */
-    @SuppressWarnings("unchecked")
+    /**
+     * 팀 코드 → 팀 이름(부서 마루 코드 DEPT). 이름이 없는 팀은 빠진다(호출자가 코드를 보인다). MDM 을 읽을 수 없으면 빈 맵 —
+     * 설명은 막지 않는다. 시험에서 바꿔 끼울 수 있게 열어 둔다.
+     */
     protected Map<String, String> deptNames(Set<String> deptCds) {
-        Map<String, String> out = new HashMap<>();
-        List<String> ids = new ArrayList<>(deptCds);
-        for (int i = 0; i < ids.size(); i += 900) {
-            List<Object[]> rows = em.createNativeQuery("SELECT DEPT_CD, DEPT_NM FROM MCMAPUSER.TB_MCM_DEPT_INFO WHERE DEPT_CD IN (:ids)")
-                    .setParameter("ids", ids.subList(i, Math.min(i + 900, ids.size())))
-                    .getResultList();
-            for (Object[] r : rows) {
-                if (r[0] != null && r[1] != null) out.put(r[0].toString(), r[1].toString());
-            }
-        }
-        return out;
+        if (deptLookup == null || deptCds.isEmpty()) return new HashMap<>();
+        return new HashMap<>(deptLookup.snapshotOrEmpty().names(deptCds));
     }
 
     private static String str(Object o) {

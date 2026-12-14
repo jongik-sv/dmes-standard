@@ -2,7 +2,8 @@ package com.dongkuk.dmes.mcm.csa.commUserMng.service;
 
 import com.dongkuk.dmes.mcm.common.audit.McmAuditStatementInspector;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngUserIdRequest;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
@@ -213,7 +214,7 @@ class CommUserMngServiceSearchRoleGrpOraTest {
         @Bean SecUserPwdRepository secUserPwdRepository() { return mock(SecUserPwdRepository.class); }
         @Bean SecUserHisRepository secUserHisRepository() { return mock(SecUserHisRepository.class); }
         @Bean SecUserRollHisRepository secUserRollHisRepository() { return mock(SecUserRollHisRepository.class); }
-        @Bean DeptInfoRepository deptInfoRepository() { return mock(DeptInfoRepository.class); }
+        @Bean DeptLookup deptLookup() { return DeptLookup.of(Depts.EMPTY); }
         @Bean SecRoleGroupMappingRepository secRoleGroupMappingRepository() { return mock(SecRoleGroupMappingRepository.class); }
         @Bean com.dongkuk.dmes.mcm.repository.SecUserTeamRepository secUserTeamRepository() {
             return mock(com.dongkuk.dmes.mcm.repository.SecUserTeamRepository.class);

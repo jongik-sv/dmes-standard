@@ -77,6 +77,8 @@ LOCK_YN = Y                                  → 잠금(LOCKED)
 - 새 계정은 `USE_TP = Y`, 잠금 없음, 임시 비밀번호(7일 뒤 23:59:59 까지), 역할그룹 없음으로 생성합니다.
 - 이미 있는 사용자ID 로 새 행을 저장하면 오류 없이 건너뜁니다. 응답 건수만 줄어듭니다.
 - 부서코드를 변경해 저장하면 팀 소속 줄을 오늘 날짜로 이동합니다.
+- 부서코드는 MDM 마스터코드 `DEPT` 에 있어야 합니다. 새 행과 부서코드를 바꾼 행만 확인합니다(`requireDeptInMaster` :126). 부서코드를 그대로 두면 `DEPT` 에 없는 옛 코드(예: 인사 연동이 넣은 코드)도 다른 칸을 수정할 수 있습니다. 빈 부서코드는 확인하지 않습니다.
+- 인사 연동은 `DEPT` 에 없는 부서코드도 받습니다. 화면은 이름 대신 코드를 표시합니다.
 - 본인 계정은 퇴직·비활성으로 변경하거나 유효 기간 밖으로 수정할 수 없습니다(`SELF_LOCKOUT`).
 - 시스템관리자가 0명이 되는 저장은 거절합니다(`LAST_SYSADMIN`).
 - 한 행이라도 거절되면 같은 요청의 모든 저장을 롤백합니다.
@@ -87,7 +89,7 @@ LOCK_YN = Y                                  → 잠금(LOCKED)
 - 민감한 그룹에 속한 계정의 수정·비밀번호 초기화·비활성·다시 사용·퇴직·재생성은 SYSADMIN 만 할 수 있습니다. 거절 문구는 `SYSADMIN_ONLY: …` 입니다.
 - 민감한 그룹의 부여·회수·복사도 SYSADMIN 만 할 수 있습니다.
 - 잠금 해제·담당 데이터 인계·인사 처리에는 이 검사를 적용하지 않습니다.
-- 소스: `CommUserMngService.java` `requireSysadminForHolders` :322 · `CommUserMngSaveService.java` `requireSysadminForGroups` :609 · `csa/commPerm/SysadminGuard.java`
+- 소스: `CommUserMngService.java` `requireSysadminForHolders` :322 · `CommUserMngSaveService.java` `requireSysadminForGroups` :634 · `csa/commPerm/SysadminGuard.java`
 
 ## 처리 흐름
 
@@ -143,7 +145,7 @@ flowchart TD
   3. 수정·삭제 행이 있으면 `SysadminGuard.begin` 으로 SYSADMIN 행을 잠그고 저장 전 보유자를 조회합니다
 - **출력**: 없음(통과)
 - **예외**: `SYSADMIN_ONLY: 시스템관리자 권한(…)이 있는 계정의 …`, `SELF_LOCKOUT: 본인 계정은 삭제하거나 끌 수 없습니다`, 잠금 대기 초과 → `PERM_BUSY`
-- **소스**: `CommUserMngService.java` `saveCmUser` :122 · `CommUserMngSaveService.java` `requireNotSelfLockout` :139 · 화면에도 같은 검사 `userSave.ts` `userSaveError`
+- **소스**: `CommUserMngService.java` `saveCmUser` :122 · `CommUserMngSaveService.java` `requireNotSelfLockout` :158 · 화면에도 같은 검사 `userSave.ts` `userSaveError`
 </details>
 
 <details>
@@ -398,11 +400,11 @@ flowchart TD
 
 | action | 메서드(`CommUserMngQueryService.java`) | 조회 대상 | 처리 내용 |
 |---|---|---|---|
-| `search` | `searchCmUser` :84 | SEC_USER, DEPT_INFO, USER_PWD, 로그인 이력, USER_HIS | 검색어(사용자ID·사번·이름 앞부분 일치)로 조회한 뒤 상태·관리 구분·비밀번호 미변경·퇴직자 담당 데이터로 필터링합니다. 목록 칸만 반환합니다 |
+| `search` | `searchCmUser` :84 | SEC_USER, MDM `DEPT`, USER_PWD, 로그인 이력, USER_HIS | 검색어(사용자ID·사번·이름 앞부분 일치)로 조회한 뒤 상태·관리 구분·비밀번호 미변경·퇴직자 담당 데이터로 필터링합니다. 목록 칸만 반환합니다 |
 | `search`(`detailUSERID`) | `searchCmUserDetail` :148 | 같음 | 한 사람의 모든 칸. 행을 선택할 때 상세 폼이 호출합니다 |
 | `searchUserRoleGrp` | `searchUserRoleGrp` :385 | USER_MAPPING, ROLEGROUP | 직접 부여받은 역할그룹. 기간으로 필터링하지 않습니다. 팀 표준 소속은 조회되지 않습니다 |
 | `searchRoleGrp` | `searchRoleGrp` :424 | ROLEGROUP, USER_MAPPING | 사용 중이고 기간 안이며 아직 소속이 없는 역할그룹 |
-| `searchDeptLov` | `searchDeptLov` :494 | DEPT_INFO | 부서 찾기 창 |
+| `searchDeptLov` | `searchDeptLov` :486 | MDM `DEPT` | 부서 찾기 창. 코드 앞부분·이름 포함 일치, 마스터코드 순서. MDM 을 조회할 수 없으면 오류 |
 | `searchActiveUserLov` | `searchActiveUserLov` :519 | SEC_USER | 받을 사람 찾기. 활성·잠금만, 앞부분 일치, 200건 넘으면 `LOV_TRUNCATED = Y` |
 | `searchOwned` | `CommUserMngLifecycleService.searchOwned` :88 | MDM | 한 사람의 담당 데이터 건수(`ds_owned`) |
 | `searchRetirePreview` | `CommUserMngLifecycleService.retirePreview` :103 | USER_MAPPING, USRQ_ASSIGN, MDM | 퇴직 창의 회수·해제 건수. 데이터를 변경하지 않습니다 |
@@ -444,7 +446,7 @@ flowchart TD
 - `TB_MCM_SEC_USER_ROLL_HIS`: 역할그룹 이력. RESP_GBN = A 추가 · U 덮어씀 · D 회수
 - `TB_MCM_SEC_USER_PWD_HIS`: 비밀번호 이력(INIT)
 - `TB_MCM_USRQ_ASSIGN`: 사용자 쿼리 배정. 퇴직 시 삭제합니다
-- `TB_MCM_DEPT_INFO`: 부서 이름·찾기
+- 부서 이름·찾기: MDM 마스터코드 `DEPT`(mdm V17, 상위 부서 = ATTR01). 옛 `TB_MCM_DEPT_INFO` 는 mcmapuser V48 에서 삭제했습니다. `DEPT` 에 없는 부서코드는 이름 대신 코드를 표시합니다
 
 ## 런타임
 
@@ -498,6 +500,8 @@ flowchart TD
 | `0건 저장 되었습니다.` | 새 행의 사용자ID 가 이미 있음 | 그 ID 를 조회해 확인. 다른 ID 사용 |
 | `SYSADMIN_ONLY: …` | 민감한 그룹 보유자·그룹을 변경하려 함 | 시스템관리자에게 요청 |
 | `SELF_LOCKOUT: …` | 본인 계정을 비활성화하거나 기간 밖으로 수정 | 다른 관리자에게 요청 |
+| `부서 기준 정보(MDM 마스터코드 DEPT)에 없는 부서입니다: …` | 새 부서코드가 `DEPT` 에 없음 | MDM 마스터코드 화면에서 `DEPT` 에 부서를 추가 |
+| `부서 기준 정보(MDM 마스터코드 DEPT)를 읽을 수 없습니다. 잠시 뒤 다시 하세요.` | MDM 연결 장애·캐시 꺼짐 | MDM 상태를 확인하고 다시 저장 |
 | `LAST_SYSADMIN: …` | 마지막 시스템관리자를 제거 | 다른 시스템관리자를 먼저 지정 |
 | `PERM_BUSY` | 다른 권한 저장과 겹쳐 잠금 대기 초과 | 잠시 후 다시 저장 |
 | `HR_RETIRED: …` | 인사 퇴직자를 재생성하려 함 | 인사 입사 정보로 처리 |
@@ -522,11 +526,11 @@ flowchart TD
 소스 확인 중 발견한 불일치입니다. 수정하지 않고 기록만 합니다.
 
 - **입력 길이**: 화면 입력 제한이 DB(char 단위)보다 깁니다. 사용자ID 90 ↔ 30(`CommUserDetailForm.tsx:386`, `V1__baseline.sql:376`), SSO ID 90 ↔ 30(:411, :378), 사용자명 90 ↔ 30(:424, :379), 사용자분류코드 20 ↔ 10(:492, :383), 이메일 300 ↔ 30(:504, :385), 전화·모바일 90 ↔ 15(:516·:528, :386-387). 초과하면 저장 시 DB 오류가 발생할 수 있습니다. 실측하지 않았습니다.
-- **부서코드 필수**: 상세 폼은 필수 표시입니다(`CommUserDetailForm.tsx:454`, `user.md` 「부서코드는 꼭 넣습니다」). 저장 전 검사(`userSave.ts` `USER_REQUIRED`)와 서버(`CommUserMngSaveService.java:259`)는 부서를 검사하지 않습니다.
-- **중복 사용자ID**: 서버는 오류 없이 건너뜁니다(`CommUserMngSaveService.java:248-251`). 화면에는 `0건 저장 되었습니다.` 만 표시되어 원인을 알기 어렵습니다.
-- **중복 사번**: 저장 시 사번 중복을 검사하지 않습니다(`applyInsert` :245, `applyUpdate` :288). 중복이 생기면 인사 연동이 그 사번 건을 FAIL 로 기록합니다(`HrEventProcessor.java:110`). `ds_mainAll`(중복 검증용, `CommUserMngQueryService.java:129-135`)은 화면에서 사용하지 않습니다.
-- **재생성 상태 검사**: 화면은 퇴직 상태에서만 [계정 재생성]을 표시합니다(`userState.ts:113-117`). 서버 `reRegCmUser`(`CommUserMngSaveService.java:390`)는 인사 퇴직만 거절하고 다른 상태는 거절하지 않습니다. 활성 계정에 직접 호출하면 역할그룹이 모두 회수됩니다.
-- **재생성 실패를 알리지 않음**: 수정 행이 0건이면 오류 로그만 남기고 `cnt_save = 0` 입니다(`CommUserMngSaveService.java:407-409`). 주석의 「사용자 정보 업데이트에 실패했습니다」는 화면에 표시되지 않습니다.
+- **부서코드 필수**: 상세 폼은 필수 표시입니다(`CommUserDetailForm.tsx:451`, `user.md` 「부서코드는 반드시 입력합니다」). 저장 전 검사(`userSave.ts` `USER_REQUIRED`)는 부서를 검사하지 않습니다. 서버는 값이 있을 때 `DEPT` 에 있는지만 확인하고(`requireDeptInMaster` :126) 빈 부서는 허용합니다(`CommUserMngSaveService.java:279`).
+- **중복 사용자ID**: 서버는 오류 없이 건너뜁니다(`CommUserMngSaveService.java:267-270`). 화면에는 `0건 저장 되었습니다.` 만 표시되어 원인을 알기 어렵습니다.
+- **중복 사번**: 저장 시 사번 중복을 검사하지 않습니다(`applyInsert` :264, `applyUpdate` :308). 중복이 생기면 인사 연동이 그 사번 건을 FAIL 로 기록합니다(`HrEventProcessor.java:110`). `ds_mainAll`(중복 검증용, `CommUserMngQueryService.java:129-135`)은 화면에서 사용하지 않습니다.
+- **재생성 상태 검사**: 화면은 퇴직 상태에서만 [계정 재생성]을 표시합니다(`userState.ts:113-117`). 서버 `reRegCmUser`(`CommUserMngSaveService.java:415`)는 인사 퇴직만 거절하고 다른 상태는 거절하지 않습니다. 활성 계정에 직접 호출하면 역할그룹이 모두 회수됩니다.
+- **재생성 실패를 알리지 않음**: 수정 행이 0건이면 오류 로그만 남기고 `cnt_save = 0` 입니다(`CommUserMngSaveService.java:432-434`). 주석의 「사용자 정보 업데이트에 실패했습니다」는 화면에 표시되지 않습니다.
 - **계정 상태 캐시**: `AccountStatusCache` 주석에는 재생성도 캐시를 비운다고 기록되어 있습니다(`security/account/AccountStatusCache.java` 클래스 주석). `CommUserMngSaveService` 는 이 캐시를 사용하지 않으므로, 재생성·유효 기간 수정 후 같은 서버에서도 최대 10분간 이전 상태가 남을 수 있습니다.
 - **SSO 확인 문구**: `전체 사용자의 SSO 비밀번호를 …`(`page.tsx:925`)로 확인을 받지만, 실제 대상은 목록에 조회된 행입니다(`page.tsx:935`).
 - **옛 코드**: 화면 `api.ts` 의 `regCmUser`(:191)는 호출하는 곳이 없습니다. BPMN 의 `regCmUser`·`deleteCmUser`·`commonUserDept` 분기는 화면에서 호출하지 않지만 허용 값에 남아 있습니다(`obj-perm.generated.json:186-`).

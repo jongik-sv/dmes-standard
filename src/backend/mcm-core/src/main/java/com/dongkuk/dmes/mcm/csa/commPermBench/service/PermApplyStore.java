@@ -35,7 +35,8 @@ public interface PermApplyStore {
     void lockDraft(String ownerUserId);
 
     /**
-     * 잠금 키의 행을 {@code SELECT … FOR UPDATE WAIT 5} 로 잠근다. 키 = {@code group:}(TB_MCM_SEC_ROLEGROUP)·{@code object:}(TB_MCM_SEC_OBJ)·
+     * 잠금 키의 행을 {@code SELECT … FOR UPDATE WAIT 5} 로 잠근다. 키 = {@code dept:}(TB_MCM_SEC_TEAM_LOCK, 없으면 넣고 잠근다)·
+     * {@code group:}(TB_MCM_SEC_ROLEGROUP)·{@code object:}(TB_MCM_SEC_OBJ)·
      * {@code role:}(TB_MCM_SEC_ROLE)·{@code user:}(TB_MCM_SEC_USER). 순서 = 키 정렬 순(종류 → 키) — 두 관리자가 같은 순서로 잠가 교착을 피한다.
      *
      * @return 잠근(= 지금 있는) 키

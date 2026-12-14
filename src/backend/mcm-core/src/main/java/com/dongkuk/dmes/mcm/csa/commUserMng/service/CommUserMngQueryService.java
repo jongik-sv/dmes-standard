@@ -9,9 +9,9 @@ import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngSearchDeptLovRequest;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngSearchUserLovRequest;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngUserIdRequest;
-import com.dongkuk.dmes.mcm.entity.DeptInfo;
+import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.entity.SecUser;
-import com.dongkuk.dmes.mcm.repository.DeptInfoRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.entity.SecUserHis;
 import com.dongkuk.dmes.mcm.entity.SecUserPwd;
@@ -48,7 +48,7 @@ public class CommUserMngQueryService {
     private static final DateTimeFormatter LOCK_AT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final SecUserRepository secUserRepository;
-    private final DeptInfoRepository deptInfoRepository;
+    private final DeptLookup deptLookup;
     private final SecUserPwdRepository secUserPwdRepository;
     private final ObjectProvider<UserOwnershipClient> ownershipClient;
 
@@ -56,11 +56,11 @@ public class CommUserMngQueryService {
     private EntityManager entityManager;
 
     public CommUserMngQueryService(SecUserRepository secUserRepository,
-                                   DeptInfoRepository deptInfoRepository,
+                                   DeptLookup deptLookup,
                                    SecUserPwdRepository secUserPwdRepository,
                                    ObjectProvider<UserOwnershipClient> ownershipClient) {
         this.secUserRepository = secUserRepository;
-        this.deptInfoRepository = deptInfoRepository;
+        this.deptLookup = deptLookup;
         this.secUserPwdRepository = secUserPwdRepository;
         this.ownershipClient = ownershipClient;
     }
@@ -76,7 +76,7 @@ public class CommUserMngQueryService {
      * <p>처리:
      * <ol>
      *   <li>{@link SecUserRepository#searchByFilter(String, String, String)} — 본 18 컬럼 검색</li>
-     *   <li>각 row 의 DEPT_NM 부착 — distinct DEPT_CD 를 DeptInfoRepository.findAllById 1회로 조회 (정책 #2 / T-008)</li>
+     *   <li>각 row 의 DEPT_NM 부착 — 부서 마루 코드 DEPT 스냅샷 하나로 이름을 붙인다(2026-12-14, DEPT 에 없으면 코드 그대로)</li>
      *   <li>{@link SecUserRepository#findAllUserIdEmpNo()} — ds_mainAll 적재 (V-004 / V-006 중복 검증용)</li>
      *   <li>{@code ds_main} + {@code ds_mainAll} 두 grid 반환</li>
      * </ol>
@@ -313,31 +313,22 @@ public class CommUserMngQueryService {
     }
 
     /**
-     * 조회 행들이 쓰는 부서코드의 부서명 — distinct DEPT_CD 를 모아 {@code findAllById} 1회로 읽는다.
+     * 조회 행들이 쓰는 부서코드의 부서명 — 부서 마루 코드 DEPT(MDM) 스냅샷 하나로 붙인다(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체).
      *
-     * <p>의미(이전 findById 루프와 같다):
      * <ul>
-     *   <li>null·공백 부서코드는 조회 대상에서 뺀다 → DEPT_NM null.</li>
-     *   <li>없는 부서는 맵에 없다 → DEPT_NM null.</li>
-     *   <li>USE_TP 를 거르지 않는다 → 비활성 부서도 이름이 붙는다({@code searchByDeptKey} 와 다르다).</li>
-     *   <li>키는 DB 가 돌려준 DEPT_CD 그대로다(정확 일치). 행 순서는 호출측이 {@code rows} 순서로 만든다.</li>
-     *   <li>알려진 차이 — MSSQL 의 대소문자·뒤 공백 무시 비교에서만 생긴다: 사용자 DEPT_CD 가 부서 마스터와 대소문자·뒤 공백만
-     *       다르면 전(요청 키로 부착)에는 이름이 붙었고 지금은 null 이다. Oracle·PostgreSQL·SQLite·H2 에서는 같다(perf-mcm.md P1).</li>
-     *   <li>전제 — distinct 부서코드 수 ≲ 2000(MSSQL 바인드 파라미터 한도 2100). Oracle 의 IN 1000 한도는 Hibernate dialect 가 나눈다.</li>
+     *   <li>null·공백 부서코드는 맵에 없다 → DEPT_NM null.</li>
+     *   <li>DEPT 에 없는 부서(예: 인사 연동이 넣은 코드)는 이름 대신 코드 그대로를 붙인다.</li>
+     *   <li>MDM 을 읽을 수 없으면 목록은 그대로 보이고 이름 칸에 코드가 들어간다(이름 표시 전용 — 조회를 막지 않는다).</li>
      * </ul>
      */
     private Map<String, String> deptNamesOf(List<SecUser> rows) {
-        Set<String> deptCds = new LinkedHashSet<>();
+        Map<String, String> deptNms = new HashMap<>();
+        Depts depts = null;
         for (SecUser u : rows) {
             String deptCd = u.getDeptCd();
-            if (deptCd != null && !deptCd.isBlank()) {
-                deptCds.add(deptCd);
-            }
-        }
-        Map<String, String> deptNms = new HashMap<>();
-        if (deptCds.isEmpty()) return deptNms;
-        for (DeptInfo d : deptInfoRepository.findAllById(deptCds)) {
-            deptNms.put(d.getDeptCd(), d.getDeptNm());
+            if (deptCd == null || deptCd.isBlank() || deptNms.containsKey(deptCd)) continue;
+            if (depts == null) depts = deptLookup.snapshotOrEmpty();
+            deptNms.put(deptCd, depts.nameOrCode(deptCd));
         }
         return deptNms;
     }
@@ -365,7 +356,7 @@ public class CommUserMngQueryService {
         row.put("GROUP_ID1", u.getGroupId1());
         row.put("GROUP_ID2", u.getGroupId2());
         row.put("GROUP_ID3", u.getGroupId3());
-        row.put("DEPT_NM", deptNm); // 정책 #2 — DeptInfo 별도 조회 부착 (As-Is EAI scalar subquery 대체)
+        row.put("DEPT_NM", deptNm); // 부서 마루 코드 DEPT 이름(없으면 코드)
         return row;
     }
 
@@ -462,14 +453,15 @@ public class CommUserMngQueryService {
     /**
      * action {@code commonUserDept} 본문. As-Is {@code selectCommDept} (xml:251~263 To-Be 갱신).
      *
-     * <p>정책 #2 / Q-002 해소 — EAI 폐기, DMES 자체 {@code TB_MCM_DEPT_INFO} 단독 조회.
+     * <p>부서 원장 = MDM 마루 코드 DEPT(2026-12-14, 옛 TB_MCM_DEPT_INFO 대체). 코드 앞부분 · 이름 포함 일치(대소문자 무시).
+     * MDM 을 읽을 수 없으면 업무 오류(빈 목록으로 바꾸지 않는다 — 「부서 없음」으로 보이면 안 된다).
      *
      * <p>응답: {@code ds_userDept} (As-Is dataset 이름 보존 / 분석 §3.9 FX-006 commonDynamic 정합).
      */
     public Map<String, Object> commonUserDept(CommUserMngDeptRequest request) {
         String pDeptKey = request != null ? request.getEdt_DEPT_CD() : null;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ds_userDept", deptRows(deptInfoRepository.searchByDeptKey(pDeptKey)));
+        out.put("ds_userDept", deptRows(deptLookup.snapshot().search(pDeptKey, 0)));
         return out;
     }
 
@@ -482,10 +474,10 @@ public class CommUserMngQueryService {
      * action {@code searchDeptLov} 본문 (2026-06-04 신설 / 사용자 결정).
      *
      * <p>Detail 영역 부서코드를 직접 타이핑하지 않고 검색 모달로 선택.
-     * 모달 그리드: DEPT_CD / DEPT_NM (TB_MCM_DEPT_INFO 조회).
+     * 모달 그리드: DEPT_CD / DEPT_NM (부서 마루 코드 DEPT, 2026-12-14).
      *
-     * <p>처리: {@link DeptInfoRepository#searchByDeptKey(String)} 재사용 — keyword 를
-     * DEPT_CD prefix LIKE 또는 DEPT_NM 부분 LIKE (UPPER) 로 검색 (USE_TP='Y' 강제).
+     * <p>처리: {@link Depts#search(String, int)} — keyword 를 코드 앞부분 또는 이름 포함 일치(대소문자 무시)로 찾는다.
+     * 지금 적용 버전의 항목만 나온다(옛 USE_TP='Y' 거르기 대체). MDM 을 읽을 수 없으면 업무 오류.
      *
      * <p>응답: {@code ds_deptLov} key 의 {@code List<Map>} (2 컬럼 DEPT_CD / DEPT_NM).
      *
@@ -494,7 +486,7 @@ public class CommUserMngQueryService {
     public Map<String, Object> searchDeptLov(CommUserMngSearchDeptLovRequest request) {
         String keyword = request != null ? request.getKeyword() : null;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ds_deptLov", deptRows(deptInfoRepository.searchByDeptKey(keyword)));
+        out.put("ds_deptLov", deptRows(deptLookup.snapshot().search(keyword, 0)));
         return out;
     }
 
@@ -564,12 +556,12 @@ public class CommUserMngQueryService {
     }
 
     /** 부서 팝업·LoV 공통 행 — DEPT_CD / DEPT_NM 2 컬럼, 저장소가 돌려준 순서 그대로. */
-    private static List<Map<String, Object>> deptRows(List<DeptInfo> rows) {
+    private static List<Map<String, Object>> deptRows(List<Depts.Dept> rows) {
         List<Map<String, Object>> outRows = new ArrayList<>(rows.size());
-        for (DeptInfo d : rows) {
+        for (Depts.Dept d : rows) {
             Map<String, Object> r = new LinkedHashMap<>();
-            r.put("DEPT_CD", d.getDeptCd());
-            r.put("DEPT_NM", d.getDeptNm());
+            r.put("DEPT_CD", d.code());
+            r.put("DEPT_NM", d.name());
             outRows.add(r);
         }
         return outRows;

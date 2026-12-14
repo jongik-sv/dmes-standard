@@ -48,7 +48,7 @@ public class PermDraftFingerprint {
     public static final String USER = "user:";
     public static final String GROUP = "group:";
     public static final String ROLE = "role:";
-    /** 팀 범위(TB_MCM_DEPT_INFO 행 잠금 · DEPT_ROLEGROUP 행 지문). */
+    /** 팀 범위(TB_MCM_SEC_TEAM_LOCK 행 잠금 — 2026-12-14 TB_MCM_DEPT_INFO 대체 · DEPT_ROLEGROUP 행 지문). */
     public static final String DEPT = "dept:";
 
     private static final ObjectMapper JSON = new ObjectMapper();

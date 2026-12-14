@@ -18,7 +18,6 @@ import { memo, useCallback, useImperativeHandle, useState, type Ref } from "reac
 
 import { ScreenFillOff } from "@dk-oasis/shared/screen-ops";
 import { DETAIL_TABLE_STYLE, DETAIL_LABEL_CELL, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
-import { LookupModal, type LookupRow, type LookupFetchFn } from "@dk-oasis/shared/lookup";
 import {
   Badge,
   Button,
@@ -33,6 +32,8 @@ import {
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 
 import { searchDeptLov as apiSearchDeptLov } from "./api";
+import { DeptPicker } from "../../_common/DeptPicker";
+import type { DeptOption, DeptSearchFn } from "../../_common/dept-picker";
 import { IN_OUT_OPTIONS, getRowKey, toDateInputValue } from "./detailUtils";
 import type { CommUserMngGridRow } from "./types";
 import {
@@ -71,14 +72,10 @@ type Props = {
   ownedError: string | null;
 };
 
-/** 부서 LoV 조회 — shared LookupFetchFn 계약({keyword,page,size}→LookupPageResult). DEPT LoV 는 client-side 페이징(slice). */
-const fetchDeptLov: LookupFetchFn = async ({ keyword, page, size }) => {
+/** 부서 LoV 조회(searchDeptLov — MDM 마스터코드 DEPT). 페이지 나누기는 공용 부서 팝업이 화면에서 자른다. */
+const searchDeptLov: DeptSearchFn = async (keyword) => {
   const res = await apiSearchDeptLov(keyword);
-  const all: LookupRow[] = (res.ds_deptLov ?? []).map((r) => ({
-    code: String(r.DEPT_CD ?? ""),
-    name: String(r.DEPT_NM ?? ""),
-  }));
-  return { rows: all.slice(page * size, page * size + size), totalElements: all.length };
+  return (res.ds_deptLov ?? []).map((r) => ({ deptCd: String(r.DEPT_CD ?? ""), deptNm: String(r.DEPT_NM ?? "") }));
 };
 
 const PANEL_STYLE = {
@@ -333,9 +330,9 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
 
   // 선택 시 DEPT_CD + DEPT_NM 두 컬럼을 동시에 세트하고, 목록 그리드의 부서 칸이 바로 바뀌도록 곧장 반영한다.
   const handleDeptLovPick = useCallback(
-    (picked: LookupRow) => {
-      setField("DEPT_CD", picked.code);
-      setField("DEPT_NM", picked.name);
+    (picked: DeptOption) => {
+      setField("DEPT_CD", picked.deptCd);
+      setField("DEPT_NM", picked.deptNm);
       handle.commit();
     },
     [setField, handle],
@@ -572,18 +569,14 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
         </div>
       </div>
 
-      {/* 2026-06-04 — Detail 부서 LoV 모달 (사용자 결정).
-          shared LookupModal {code, name} 표준 사용 → fetchDeptLov 이 DEPT_CD/DEPT_NM 매핑.
+      {/* 2026-06-04 — Detail 부서 LoV 모달 (사용자 결정). 2026-12-14 — m-mcm 공용 부서 팝업(_common/DeptPicker), 부서 = MDM 마스터코드 DEPT.
           선택 확정 시 handleDeptLovPick 이 DEPT_CD + DEPT_NM 두 컬럼 동시 set. 폼 래퍼 밖에 둬 모달 안 포커스 이동이 blur 반영을 일으키지 않게 한다. */}
-      <LookupModal
+      <DeptPicker
         gridId="modal-deptLookup"
         open={isDeptLovOpen}
-        title="부서 검색"
-        fetchFn={fetchDeptLov}
-        onSelect={handleDeptLovPick}
+        search={searchDeptLov}
+        onPick={handleDeptLovPick}
         onClose={closeDeptLov}
-        placeholder="부서코드 또는 부서명 입력"
-        searchOnOpen
       />
     </>
   );
