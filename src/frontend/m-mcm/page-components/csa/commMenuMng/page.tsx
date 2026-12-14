@@ -72,7 +72,15 @@ import { folderRowError, folderSaveRow, normalizeViewYn } from "./menu-folder";
 import { DEFAULT_MENU_SET, emptyRow, menuRowDefaults, newMenuRow } from "./menu-new-row";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
-import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import {
+  MENU_SET_OPTIONS,
+  MENU_VIEW_YN_LABEL,
+  MENU_VIEW_YN_OPTIONS,
+  USE_YN_HEADER,
+  menuSetLabel,
+  menuViewYnLabel,
+  objectTypeLabel,
+} from "@/page-components/_common/code-labels";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
 import type {
   CommMenuMngFilters,
@@ -144,14 +152,10 @@ function fromIsoDate(iso: string): string {
   return iso;
 }
 
-/**
- * 메뉴 셋 (2026-11-26) — 지금은 메뉴의 MENU_TP 값이다. 사용자별·외부 사용자용 셋이 생기면 여기에 더한다.
+/*
+ * 메뉴 셋 (2026-11-26) — 지금은 메뉴의 MENU_TP 값이다. 선택지·이름은 공통 상수(_common/code-labels MENU_SET_OPTIONS — OBJECT 관리·권한 작업대와 같은 글자).
  * 조회 조건 맨 앞에 두고 비우지 않는다(목록·순서·「메뉴에 없는 오브젝트」 는 한 셋 안에서만 맞다).
  */
-const MENU_SET_OPTIONS: { value: string; label: string }[] = [
-  { value: "WEB", label: "웹 (WEB)" },
-  { value: "MOBIL", label: "모바일 (MOBIL)" },
-];
 
 const DEFAULT_FILTERS: CommMenuMngFilters = {
   cbo_MENU_TP: DEFAULT_MENU_SET,
@@ -160,18 +164,8 @@ const DEFAULT_FILTERS: CommMenuMngFilters = {
   cbo_USE_TP: "",
 };
 
-/** G-011 / D-014 — LV-002 정적 Y/N (xfdl ds_menuViewYn) — label 포함. */
-const MENU_VIEW_YN_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "표시" },
-  { value: "N", label: "미표시" },
-];
-
-/** D-011 — 메뉴 셋 (상세 폼). 조회 조건과 같은 목록이다. */
+/** D-011 — 메뉴 셋 (상세 폼). 조회 조건과 같은 목록이다. G-011 / D-014 표시 여부(표시 · 미표시)도 공통 상수다(MENU_VIEW_YN_OPTIONS·MENU_VIEW_YN_LABEL). */
 const MENU_TP_OPTIONS = MENU_SET_OPTIONS;
-const MENU_SET_LABEL_MAP: Record<string, string> = Object.fromEntries(MENU_SET_OPTIONS.map((o) => [o.value, o.label]));
-
-// 2026-06-02 W5 패턴 D — LABEL_MAP 통일 (Object.fromEntries 대신 명시 Record).
-const MENU_VIEW_YN_LABEL_MAP: Record<string, string> = { Y: "표시", N: "미표시" };
 
 /**
  * 메뉴 리스트 그리드 컬럼 — 분석 §3.3 G-001~G-012 / 디자인 §4.1 (12 컬럼).
@@ -239,7 +233,7 @@ const MENU_LIST_COLUMNS_REST: GridColumn[] = [
     width: 90,
     editable: false,
     align: "center",
-    render: (v) => MENU_SET_LABEL_MAP[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => menuSetLabel(v),
   },
   {
     key: "START_ACTIVE_DATE",
@@ -263,7 +257,7 @@ const MENU_LIST_COLUMNS_REST: GridColumn[] = [
     width: 80,
     editable: false,
     align: "center",
-    render: (v) => MENU_VIEW_YN_LABEL_MAP[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => (String(v ?? "") === "" ? "" : menuViewYnLabel(v)),
   },
   { key: "MENU_DESC", header: "메뉴설명", width: 140, editable: false, align: "left" },
 ];
@@ -367,7 +361,8 @@ const UNPLACED_COLUMNS: GridColumn[] = [
   // 2026-11-28 메뉴 셋 시안 D7 — 지금 셋에서 놓인 곳 수. 「이미 놓인 것도 보기」 를 켜야 0 이 아닌 값이 보인다.
   { key: "PLACE_CNT", header: "놓인 곳", width: 72, editable: false, align: "right", type: "number" },
   { key: "SYSTEM_CODE", header: "SYSTEM", width: 80, editable: false, align: "center" },
-  { key: "OBJECT_TYPE", header: "OBJECT TYPE", width: 92, editable: false, align: "center" },
+  // 유형은 이름으로 보인다(OBJECT 관리와 같은 글자 — 공통 OBJECT_TYPE_OPTIONS).
+  { key: "OBJECT_TYPE", header: "OBJECT TYPE", width: 100, editable: false, align: "center", render: (v) => objectTypeLabel(v) },
   { key: "FORM_URL", header: "FORM URL", width: 180, editable: false, align: "left" },
 ];
 
@@ -1547,7 +1542,7 @@ export default function CommMenuMngPage() {
               titleExtra={
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
                   <span style={{ fontWeight: 400, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
-                    {MENU_SET_LABEL_MAP[menuSet] ?? menuSet} 셋 기준 · 끌어서 트리 폴더에 놓으면 추가
+                    {menuSetLabel(menuSet)} 셋 기준 · 끌어서 트리 폴더에 놓으면 추가
                   </span>
                   <Checkbox
                     checked={showPlaced}
@@ -1722,8 +1717,8 @@ export default function CommMenuMngPage() {
                 align: "center",
                 cellEditor: "select",
                 cellEditorValues: ["Y", "N"],
-                cellEditorValueLabels: MENU_VIEW_YN_LABEL_MAP,
-                render: (v) => MENU_VIEW_YN_LABEL_MAP[normalizeViewYn(v)],
+                cellEditorValueLabels: MENU_VIEW_YN_LABEL,
+                render: (v) => MENU_VIEW_YN_LABEL[normalizeViewYn(v)],
               },
             ]}
             selectedRowKey={fldSelectedKey}
@@ -1750,8 +1745,8 @@ export default function CommMenuMngPage() {
                     align: "center",
                     cellEditor: "select",
                     cellEditorValues: ["Y", "N"],
-                    cellEditorValueLabels: MENU_VIEW_YN_LABEL_MAP,
-                    render: (v) => MENU_VIEW_YN_LABEL_MAP[normalizeViewYn(v)],
+                    cellEditorValueLabels: MENU_VIEW_YN_LABEL,
+                    render: (v) => MENU_VIEW_YN_LABEL[normalizeViewYn(v)],
                   },
                 ]}
                 data={fldRows.filter((r) => r.nativeeditor_status !== "deleted") as unknown as Record<string, unknown>[]}
@@ -2015,7 +2010,7 @@ function MenuDetailForm({
             [
               ["FORM_URL", "FORM URL", String(obj.FORM_URL ?? "")],
               ["SYSTEM_CODE", "SYSTEM", String(obj.SYSTEM_CODE ?? "")],
-              ["OBJECT_TYPE", "OBJECT TYPE", String(obj.OBJECT_TYPE ?? "")],
+              ["OBJECT_TYPE", "OBJECT TYPE", objectTypeLabel(obj.OBJECT_TYPE)],
               ["USE_TP", USE_YN_HEADER, ynLabelOf(String(obj.USE_TP ?? ""))],
               ["START_ACTIVE_DATE", "유효 기간", `${toDateInputValue(obj.START_ACTIVE_DATE)} ~ ${toDateInputValue(obj.END_ACTIVE_DATE)}`],
             ] as const

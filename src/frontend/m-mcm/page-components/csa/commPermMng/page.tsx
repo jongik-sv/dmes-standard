@@ -49,6 +49,7 @@ import { RoleFilterCombo } from "./RoleFilterCombo";
 import type { PermMenuLov, PermRoleLov, PermRow, PermSaveRow, PermSearchParams } from "./types";
 import { stripBizCode } from "@/lib/utils/biz-error";
 import { morePlacesSuffix } from "@/lib/utils/menu-places";
+import { btnPermLabel } from "@/page-components/_common/code-labels";
 
 const SCREEN_ID = "commPermMng";
 /** 한 쪽 줄 수(서버 페이지). */
@@ -147,6 +148,7 @@ function buildColumns(actions: PermActions): GridColumn[] {
         const chips = (
           <PermChips
             chips={v.__btnChips}
+            labelOf={btnPermLabel}
             onChange={(next) => actions.set(v.__key, "btn", next)}
             ariaLabel={`${v.ROLE_ID} × ${v.OBJECT_ID} 버튼 권한`}
             line
@@ -178,6 +180,7 @@ function buildColumns(actions: PermActions): GridColumn[] {
         return (
           <PermChips
             chips={v.__aiChips}
+            labelOf={btnPermLabel}
             onChange={(next) => actions.set(v.__key, "ai", next)}
             ariaLabel={`${v.ROLE_ID} × ${v.OBJECT_ID} AI 권한`}
             line

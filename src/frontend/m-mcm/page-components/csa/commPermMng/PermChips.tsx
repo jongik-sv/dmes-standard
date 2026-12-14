@@ -13,9 +13,12 @@ import { ToggleChipGroup, type ToggleChipOption, type ToggleChipPreset } from "@
 import type { ChipState } from "./perm-chips";
 
 const OUT_TITLE = "오브젝트에서 빠진 값 — 계산에서 빠집니다";
+const codeAsLabel = (code: string): string => code;
 
 export interface PermChipsProps {
   chips: readonly ChipState[];
+  /** 칩 글자 — 코드 → 이름(버튼 권한은 btnPermLabel). 없으면 코드 그대로. 칩 title 에는 늘 코드를 둔다. */
+  labelOf?: (code: string) => string;
   /** 켜진 허용 값 목록(오브젝트 순서). 없으면 읽기 전용. */
   onChange?: (next: string[]) => void;
   presets?: readonly ToggleChipPreset[];
@@ -28,6 +31,7 @@ export interface PermChipsProps {
 
 export const PermChips = memo(function PermChips({
   chips,
+  labelOf = codeAsLabel,
   onChange,
   presets,
   ariaLabel,
@@ -41,18 +45,18 @@ export const PermChips = memo(function PermChips({
       // 줄 긋기·굵게는 눈으로만 보이므로 화면 읽기 프로그램용 숨은 글을 함께 둔다.
       label: c.out ? (
         <>
-          <s>{c.code}</s>
+          <s>{labelOf(c.code)}</s>
           <span className="cpm-sr"> (오브젝트에서 빠진 값)</span>
         </>
       ) : c.hit ? (
         <>
-          <b className="cpm-hit">{c.code}</b>
+          <b className="cpm-hit">{labelOf(c.code)}</b>
           <span className="cpm-sr"> (조건에 맞음)</span>
         </>
       ) : (
-        c.code
+        labelOf(c.code)
       ),
-      title: c.out ? OUT_TITLE : c.code,
+      title: c.out ? `${c.code} — ${OUT_TITLE}` : c.code,
       disabled: c.out,
     }));
     return {
@@ -62,7 +66,7 @@ export const PermChips = memo(function PermChips({
       base: chips.filter((c) => !c.out && c.on !== c.changed).map((c) => c.code),
       readOnly: chips.every((c) => c.disabled),
     };
-  }, [chips]);
+  }, [chips, labelOf]);
 
   if (chips.length === 0) return <span className="cpm-none">{emptyText}</span>;
   const group = (

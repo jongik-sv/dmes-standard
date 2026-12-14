@@ -30,6 +30,7 @@ import {
 } from "./model";
 import { FolderPen, LegacyIconButton, Panel, StatusTag, useBench } from "./parts";
 import { permDiffKind } from "./draft";
+import { MENU_SET_OPTIONS, menuSetLabel } from "@/page-components/_common/code-labels";
 
 const CHG_TEXT = { add: "등록", del: "해제", mod: "바뀜" } as const;
 const CHG_TIP = { add: "초안에서 새로 등록", del: "초안에서 등록 해제", mod: "초안에서 버튼·팝업이 바뀜" } as const;
@@ -39,12 +40,8 @@ const FILTER_OPTIONS = [
   { value: "all", label: "모두" },
 ];
 
-/** 메뉴 셋(m23 D4). 서버 MENU_TP 값 그대로, 전체 = ALL(빈 menuTp). */
-const MENU_SET_OPTIONS = [
-  { value: "WEB", label: "WEB" },
-  { value: "MOBIL", label: "MOBIL" },
-  { value: "ALL", label: "전체" },
-];
+/** 메뉴 셋(m23 D4). 서버 MENU_TP 값 그대로, 전체 = ALL(빈 menuTp). 이름은 메뉴 관리와 같은 공통 상수(웹 (WEB) · 모바일 (MOBIL), 2026-12-15). */
+const MENU_SET_CHOICE_OPTIONS = [...MENU_SET_OPTIONS, { value: "ALL", label: "전체" }];
 
 /** 모듈·폴더 칸 체크(모두·일부·없음). 공용 Checkbox 에 「일부」 모양이 없어 기본 입력을 쓴다. */
 function TriCheck({ state, label, disabled, onChange }: { state: "Y" | "P" | "N"; label: string; disabled: boolean; onChange: (on: boolean) => void }) {
@@ -178,7 +175,7 @@ export const MenuCol = memo(function MenuCol({
               {!row.OBJECT_ID && <span className="pb-tw" aria-hidden>{row.OPEN ? "▾" : "▸"}</span>}
               <span className="pb-nmt" title={row.DESC ?? undefined}>{row.NAME}</span>
               {row.OBJECT_ID && <span className="pb-mono pb-faint">{row.OBJECT_ID}</span>}
-              {row.SHOW_SET && row.MENU_TP && <span className={`pb-mset is-${row.MENU_TP.toLowerCase()}`}>{row.MENU_TP}</span>}
+              {row.SHOW_SET && row.MENU_TP && <span className={`pb-mset is-${row.MENU_TP.toLowerCase()}`} title={menuSetLabel(row.MENU_TP)}>{row.MENU_TP}</span>}
               {row.OBJECT_ID && menuPlacesBadge(row.MENU_CNT) && (
                 <span className="pb-mcnt" title={row.MENU_PLACES ?? undefined}>
                   {menuPlacesBadge(row.MENU_CNT)}
@@ -294,7 +291,7 @@ export const MenuCol = memo(function MenuCol({
           )}
           <div className="pb-toolbar">
             <Input className="pb-grow" value={q} onChange={setQ} placeholder="메뉴·오브젝트 이름, OBJECT_ID 찾기" aria-label="메뉴·오브젝트 찾기" autoComplete="off" />
-            <SegmentedControl value={menuSet} onChange={(v) => onMenuSet(v as MenuSetChoice)} options={MENU_SET_OPTIONS} ariaLabel="메뉴 셋" testId="pb-menu-set" />
+            <SegmentedControl value={menuSet} onChange={(v) => onMenuSet(v as MenuSetChoice)} options={MENU_SET_CHOICE_OPTIONS} ariaLabel="메뉴 셋" testId="pb-menu-set" />
             <SegmentedControl value={mfilter} onChange={(v) => onFilter(v as MenuFilter)} options={FILTER_OPTIONS} ariaLabel="보기" />
             <Button size="mini" ariaLabel="모두 펼치기" title="모두 펼치기" onClick={onExpandAll}>
               <IconSelector size={16} />

@@ -6,7 +6,7 @@ import type { TransferListItem } from "@dk-oasis/shared/transfer-list";
 
 import { validateColumns, validateParams } from "../../../widget-types/_query/format";
 import { DEFAULT_MODULE, USRQ_MODULES } from "../../_userq/types";
-import { MODULE_NAME_FALLBACK, moduleNameOf } from "../../_common/code-labels";
+import { MODULE_NAME_FALLBACK, UNCATEGORIZED_LABEL, moduleNameOf } from "../../_common/code-labels";
 import type {
   UserQueryAssignRow,
   UserQueryCandidate,
@@ -71,7 +71,7 @@ export function toGridRows(
   return rows.map((r) => ({
     queryId: r.queryId,
     queryNm: r.queryNm,
-    categoryNm: r.categoryCd ? (categoryTitles[r.categoryCd] ?? r.categoryCd) : "",
+    categoryNm: r.categoryCd ? (categoryTitles[r.categoryCd] ?? r.categoryCd) : UNCATEGORIZED_LABEL,
     moduleNm: moduleNameOf(moduleNames, r.moduleCd),
     ownerDeptNm: r.ownerDeptNm ?? r.ownerDeptCd ?? "",
     useYn: r.useYn,

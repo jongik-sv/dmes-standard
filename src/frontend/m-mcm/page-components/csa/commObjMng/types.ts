@@ -21,7 +21,7 @@ export interface CommObjMngFilters {
 
   /** 2026-11-26 — SYSTEM_CODE 일치 (빈 값 = 전체). */
   cbo_SYSTEM_CODE: string;
-  /** 2026-11-26 — OBJECT_TYPE 부분 일치 (대소문자 무시 / 빈 값 = 전체). */
+  /** 2026-11-26 — OBJECT_TYPE 부분 일치 (대소문자 무시 / 빈 값 = 전체). 2026-12-15 화면은 유형 고르기(값 = 코드)로 바꿨다. */
   edt_OBJECT_TYPE: string;
   /** 2026-11-26 — 접속 경로 ACCESS_TP 일치 ("내부"/"외부" / 빈 값 = 전체). */
   cbo_ACCESS_TP: string;

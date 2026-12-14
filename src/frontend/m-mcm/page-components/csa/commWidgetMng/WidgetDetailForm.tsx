@@ -25,7 +25,7 @@ import { WIDGET_TYPE_REGISTRY } from "@/lib/generated/widget-type-registry";
 
 import { REFRESH_MIN_SEC, refreshSecFieldError } from "./form-model";
 import { MULTIPLE_OPTIONS, PLACE_OPTIONS, type DefForm } from "./types";
-import { USE_YN_HEADER, moduleOptions } from "@/page-components/_common/code-labels";
+import { UNCATEGORIZED_LABEL, USE_YN_HEADER, moduleOptions } from "@/page-components/_common/code-labels";
 import { useModuleNames } from "@/page-components/_common/use-module-names";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
@@ -273,8 +273,9 @@ export function WidgetDetailForm({
           <td style={DETAIL_VALUE_CELL} colSpan={2}>
             <Select
               value={form?.categoryCd ?? ""}
-              options={[{ value: "", label: isDef ? "없음" : "코드 값" }, ...(categoryOptions ?? [])]}
-              placeholder={isDef || !form ? undefined : ph.category || "코드 값(없음)"}
+              // 빈 값: 정의 위젯 = 분류 없음(미분류), 코드 위젯 = 덮어쓰지 않고 코드 값을 따른다(「코드 값」 — 뜻이 달라 이름을 남긴다).
+              options={[{ value: "", label: isDef ? UNCATEGORIZED_LABEL : "코드 값" }, ...(categoryOptions ?? [])]}
+              placeholder={isDef || !form ? undefined : ph.category || `코드 값(${UNCATEGORIZED_LABEL})`}
               disabled={off}
               data-testid="widget-admin-category"
               onChange={(v) => onChange({ categoryCd: v })}

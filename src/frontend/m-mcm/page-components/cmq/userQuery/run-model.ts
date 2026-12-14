@@ -19,12 +19,12 @@ import {
   type ParamValues,
 } from "../../../widget-types/_query/format";
 import type { UserQueryColumn, UserQueryParam, UserQueryRunResult, UserQuerySummary } from "../../_userq/types";
-import { MODULE_NAME_FALLBACK, moduleNameOf } from "../../_common/code-labels";
+import { MODULE_NAME_FALLBACK, UNCATEGORIZED_LABEL, moduleNameOf } from "../../_common/code-labels";
 
 export const NO_ASSIGNED_QUERY = "할당된 쿼리가 없습니다. 관리자에게 요청하세요";
 export const NEED_INPUT_MESSAGE = "조건을 입력하고 조회하세요";
 export const READY_MESSAGE = "조건을 확인하고 조회하세요";
-export const UNCATEGORIZED_LABEL = "미분류";
+export { UNCATEGORIZED_LABEL };
 export const LAST_QUERY_STORAGE_KEY = "mcm.cmq.userQuery.lastQueryId";
 
 /* ── 목록 ── */

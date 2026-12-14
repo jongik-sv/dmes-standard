@@ -21,7 +21,7 @@ import { ParamsEditor } from "../../../widget-types/_query/ParamsEditor";
 import { QueryStyle } from "../../../widget-types/_query/parts";
 import { SqlEditor } from "../../../widget-types/_query/SqlEditor";
 import { DeptPicker } from "../../_common/DeptPicker";
-import { USE_YN_HEADER, moduleOptions } from "../../_common/code-labels";
+import { UNCATEGORIZED_LABEL, USE_YN_HEADER, moduleOptions } from "../../_common/code-labels";
 import { useModuleNames } from "../../_common/use-module-names";
 import { useUseYnOptions } from "../../_common/use-yn";
 
@@ -201,7 +201,7 @@ export const DefTab = memo(function DefTab({ ref, isNew, disabled, categoryOptio
             <td style={DETAIL_VALUE_CELL}>
               <Select
                 value={form?.categoryCd ?? ""}
-                options={[{ value: "", label: "없음" }, ...categoryOptions]}
+                options={[{ value: "", label: UNCATEGORIZED_LABEL }, ...categoryOptions]}
                 disabled={off}
                 aria-label="분류"
                 data-testid="userq-admin-category"

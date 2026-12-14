@@ -54,7 +54,7 @@ import {
 import { WidgetDetailForm } from "./WidgetDetailForm";
 import { WidgetPreview } from "./WidgetPreview";
 import { useWidgetCategories } from "./use-widget-categories";
-import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { UNCATEGORIZED_LABEL, USE_YN_HEADER } from "@/page-components/_common/code-labels";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 /** 열 정의 — 사용 여부 이름(마스터 코드 USE_YN)이 바뀔 때만 다시 만든다. 목록 패널이 한 번 불러 넘긴다. */
@@ -239,10 +239,10 @@ export function WidgetListTab({ reloadSignal, onDirtyChange, onBusyChange }: Wid
 
   const rows = useMemo(() => {
     if (!loaded) return [];
-    // 분류 칸 표시값 — LoV 이름(없으면 코드 그대로).
+    // 분류 칸 표시값 — LoV 이름(없으면 코드 그대로), 분류가 없으면 「미분류」(맞춤 레포트와 같은 글자).
     return buildAdminRows(WIDGET_REGISTRY, WIDGET_TYPE_REGISTRY, defs, usage).map((r) => ({
       ...r,
-      category: categoryTitles[r.categoryCd] ?? r.categoryCd,
+      category: r.categoryCd ? (categoryTitles[r.categoryCd] ?? r.categoryCd) : UNCATEGORIZED_LABEL,
     }));
   }, [loaded, defs, usage, categoryTitles]);
   const visibleRows = useMemo(() => filterAdminRows(rows, filters), [rows, filters]);

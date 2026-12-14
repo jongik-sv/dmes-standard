@@ -4,6 +4,7 @@
  * 렌더러(renderer.tsx)·편집기(editor.tsx)·호출(api.ts)이 이 파일만 부른다. @dk-oasis/shared 런타임을 import 하지 않아
  * m-mcm vitest(node 환경)가 shared dist 없이 시험한다.
  */
+import { BODY_FORMAT_LABEL } from "@/page-components/_common/code-labels";
 
 /* ------------------------------------------------------------------ 상수 */
 
@@ -41,10 +42,11 @@ export const MEMO_SCOPES: readonly { value: MemoScope; label: string }[] = [
   { value: "personal", label: "개인 메모" },
 ];
 
+/** 형식 선택지 — 값(text·md·html)은 그대로, 이름은 공지 본문 형식과 같은 공통 표(텍스트 · 마크다운 · HTML, 2026-12-15 — 옛 텍스트 · md · html). */
 export const MEMO_FORMATS: readonly { value: MemoFormat; label: string }[] = [
-  { value: "text", label: "텍스트" },
-  { value: "md", label: "md" },
-  { value: "html", label: "html" },
+  { value: "text", label: BODY_FORMAT_LABEL.TEXT },
+  { value: "md", label: BODY_FORMAT_LABEL.MD },
+  { value: "html", label: BODY_FORMAT_LABEL.HTML },
 ];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

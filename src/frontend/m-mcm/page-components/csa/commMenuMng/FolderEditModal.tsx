@@ -13,11 +13,8 @@ import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { bizErrorText } from "@/lib/utils/biz-error";
 import { searchCmMenuFld, saveCmMenuFld, type CommMenuMngFldRow } from "./api";
 import { FOLDER_NM_MAX, folderRowError, folderSaveRow, normalizeViewYn } from "./menu-folder";
+import { MENU_VIEW_YN_OPTIONS } from "@/page-components/_common/code-labels";
 
-const VIEW_OPTIONS = [
-  { value: "Y", label: "표시" },
-  { value: "N", label: "미표시" },
-];
 
 export interface FolderEditModalProps {
   folderId: string;
@@ -119,7 +116,7 @@ export const FolderEditModal = memo(function FolderEditModal({ folderId, onSaved
               <Radio
                 name="MENU_VIEW_YN"
                 value={view}
-                options={VIEW_OPTIONS}
+                options={MENU_VIEW_YN_OPTIONS}
                 disabled={loading || saving || !row}
                 onChange={(v) => setView(v === "N" ? "N" : "Y")}
               />

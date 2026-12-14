@@ -17,6 +17,7 @@ import { openBench } from "@/page-components/csa/commPermBench/nav";
 import { effective, permKey, presetMatch, shortSummary, type PermKind, type PermViewRow } from "./perm-chips";
 import type { PermOtherRow, PermRoleGroupRow } from "./types";
 import { morePlacesSuffix } from "@/lib/utils/menu-places";
+import { btnPermLabel } from "@/page-components/_common/code-labels";
 
 /** 화면 루트가 한 번 만들어 넘기는 동작 묶음(참조가 바뀌지 않는다). */
 export interface PermActions {
@@ -137,6 +138,7 @@ export const PermOnePane = memo(function PermOnePane({ row, one, loadedKeys, act
             <div className="cpm-stack">
               <PermChips
                 chips={row.__btnChips}
+                labelOf={btnPermLabel}
                 onChange={onBtn}
                 presets={has ? presets : undefined}
                 ariaLabel="퍼미션 버튼 권한"
@@ -195,6 +197,7 @@ export const PermOnePane = memo(function PermOnePane({ row, one, loadedKeys, act
             <div className="cpm-stack">
               <PermChips
                 chips={row.__aiChips}
+                labelOf={btnPermLabel}
                 onChange={onAi}
                 ariaLabel="퍼미션 AI 권한"
                 emptyText={has ? "켠 버튼 · 팝업이 없습니다" : "퍼미션이 없습니다"}

@@ -85,7 +85,7 @@ export default function MemoTypeEditor({ value, onChange, onValidate }: WidgetTy
               value={cfg.content}
               onChange={setContent}
               editable
-              ariaLabel="메모 내용(md)"
+              ariaLabel="메모 내용(마크다운)"
               testId="widget-memo-content-md"
             />
           ) : (
@@ -95,7 +95,7 @@ export default function MemoTypeEditor({ value, onChange, onValidate }: WidgetTy
               rows={cfg.format === "html" ? 12 : 8}
               spellCheck={cfg.format === "text"}
               placeholder={cfg.format === "html" ? "<h3>안내</h3><p>내용</p>" : "모두에게 보일 안내를 쓰세요"}
-              aria-label={cfg.format === "html" ? "메모 내용(html)" : "메모 내용(텍스트)"}
+              aria-label={cfg.format === "html" ? "메모 내용(HTML)" : "메모 내용(텍스트)"}
               className={cfg.format === "html" ? "mcm-wt-code" : undefined}
               data-testid="widget-memo-content"
             />

@@ -56,7 +56,7 @@ import {
   type ObjRow,
 } from "./row-model";
 import { useObjPanels } from "./useObjPanels";
-import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { OBJECT_TYPE_OPTIONS, USE_YN_HEADER, menuSetLabel, menuViewYnLabel } from "@/page-components/_common/code-labels";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
 import type {
   CommObjMngFilters,
@@ -82,6 +82,9 @@ const ACCESS_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
   { value: "내부", label: "내부" },
   { value: "외부", label: "외부" },
 ];
+
+/** 조회조건 OBJECT TYPE — 「전체」 + 유형 이름(2026-12-15, 옛 자유 입력). 값은 코드라 서버의 부분 일치 조건에도 그대로 맞는다. */
+const OBJECT_TYPE_SEARCH_OPTIONS: { value: string; label: string }[] = [{ value: "", label: "전체" }, ...OBJECT_TYPE_OPTIONS];
 
 /** 사용 여부 코드 → 이름(마스터 코드 USE_YN, 2026-12-15 — 옛 Yes/No). 화면·패널이 useUseYnOptions 로 한 번 불러 열 정의에 넘긴다. */
 type UseYnOf = (v: string) => string;
@@ -152,17 +155,18 @@ const permColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
 /** 「이 오브젝트를 가리키는 메뉴」 열. */
 const menuColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
   // 2026-11-28 메뉴 셋 시안 — 한 오브젝트가 여러 셋·여러 폴더에 놓인다. 셋을 맨 앞에, 줄마다 폴더 경로.
-  { key: "MENU_TP", header: "셋", meta: false, width: 70, align: "center", render: (v) => String(v ?? "") || "WEB" },
+  { key: "MENU_TP", header: "셋", meta: false, width: 100, align: "center", render: (v) => menuSetLabel(String(v ?? "") || "WEB") },
   { key: "MENU_PATH", header: "폴더", meta: false, width: 200, align: "left" },
   { key: "MENU_NM", header: "메뉴 명칭", meta: false, width: 160, align: "left" },
   { key: "MENU_ID", header: "MENU_ID", meta: false, width: 160, align: "left" },
   {
     key: "MENU_VIEW_YN",
-    header: "표시",
+    header: "표시 여부",
     meta: false,
-    width: 70,
+    width: 80,
     align: "center",
-    render: (v) => (String(v ?? "") === "N" ? "숨김" : "보임"),
+    // 표시 · 미표시(메뉴 관리와 같은 글자, 옛 보임 · 숨김).
+    render: (v) => menuViewYnLabel(v),
   },
   { key: "USE_TP", header: USE_YN_HEADER, meta: false, width: 80, align: "center", render: (v) => ynLabelOf(String(v ?? "")) },
 ];
@@ -641,6 +645,8 @@ export default function CommObjMngPage() {
         <SearchField
           label="OBJECT TYPE"
           name="OBJECT_TYPE"
+          type="select"
+          options={OBJECT_TYPE_SEARCH_OPTIONS}
           value={filters.edt_OBJECT_TYPE ?? ""}
           onChange={(v) => handleFilterChange("edt_OBJECT_TYPE", v)}
         />
