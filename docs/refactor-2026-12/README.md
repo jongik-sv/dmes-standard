@@ -30,17 +30,17 @@
 | R3 | 새 shared 부품: 아이콘 단추·링크 모양 단추(`IconButton`·`LinkButton` 가칭) — 원시 `<button>` 83곳의 주된 이유 | shared | M | L | 확인 | 완료(부품만 — 화면 교체는 R6·R7) |
 | R4 | 새 shared 훅: 기다릴 수 있는 확인 창(`await confirm(...)` 모양) — `window.confirm` 12곳 교체용 | shared | S | L | 확인 | 완료(`useConfirm`) |
 | R5 | 옛 관리 화면 5개 정리: `window.confirm` → 공통 확인 창, 손으로 그린 「상세 정보」 상자(색 값 직접) → `CardFrame`·`ContentPanel`, 2천 줄 파일 나누기 | m-mcm csa: commMenuMng·commRoleMng·commUserMng·commRoleGrpMng·commUserRoleCopy | L | M | 확인 | 일부 완료 — `window.confirm` 9곳 → `useConfirm`, 「메뉴 구조」·「상세 정보」 상자 3개 → 새 `PanelFrame`. 남음: 파일 나누기·T2. m-mdm 동기 확인 3곳은 시험 10개 파일이 `window.confirm` 을 흉내 내고 AI 는 기본 창 다리로 이미 답하므로 보류 |
-| R6 | 권한 작업대 원시 단추 20곳 → R3 부품 | m-mcm commPermBench | M | L | 확인 | 일부 완료 — 비교 링크 `pbr-link` → `LinkButton`(같은 모양). 나머지 대부분은 목록 행 고르기(`pb-pick__nm`)·접기 막대·미리보기 메뉴 같은 작업대 고유 목록 부품이라 대상 아님. 아이콘 단추(`pb-hicon`·`pb-x`·`pb-eye`·`pb-pen`)는 `IconButton` 으로 바꾸면 색이 시안(주 색)과 달라져 결정 필요 |
+| R6 | 권한 작업대 원시 단추 20곳 → R3 부품 | m-mcm commPermBench | M | L | 확인 | 완료 — 비교 링크 → `LinkButton`, 칸 접기·변경 되돌리기 → `IconButton`(c9504d302, 접기 단추 색이 주 색 → 흐린 글자색, 사용자 승인). 눈(세 상태 색)·폴더 연필(↗ 표시)은 작업대 고유 모양이라 그대로 |
 | R7 | 로그 뷰어·DB 뷰어의 손으로 만든 탭·트리·`<select>`·칸 나누기·아이콘 단추 → `closable-tabs`·`tree`·`Select`·`ContentBody resizable`·R3 | m-analog | L | M | 확인(위치), 미확인(대체 가능성) | 대기 |
-| R8 | m-mcm `app/page-layout.css`(973줄)가 shared `page-layout.css` 사본이다. 차이 303줄이 화면 전체에 덧씌워진다. 진짜 차이만 남기고 사본을 없앤다 | m-mcm, shared | M | H | 확인 | 결정 필요(모습이 바뀔 수 있음) |
-| R9 | 그리드 머리줄 이름 없음(audit P-S2) 29곳 — 카드 틀·대화 상자 안은 제외하고 나머지에 `title` | m-mdm, m-analog | S | L | 미확인(분류 전) | 대기 |
+| R8 | m-mcm `app/page-layout.css`(973줄)가 shared `page-layout.css` 사본이다. 차이 303줄이 화면 전체에 덧씌워진다. 진짜 차이만 남기고 사본을 없앤다 | m-mcm, shared | M | H | 확인 | 완료(5ffdce2ff) — shared 정본 하나로 합치고 포털은 `@dk-oasis/shared/layout.css` 를 싣는다. 포털이 그리던 모양을 기준으로 합쳐 운영 빌드 전후 캡처 15장이 같다. 바뀐 곳은 마루 데이터 항목 편집 조회 칸 폭 하나(그 화면용 규칙이 사본에 빠져 있었음) |
+| R9 | 그리드 머리줄 이름 없음(audit P-S2) 29곳 — 카드 틀·대화 상자 안은 제외하고 나머지에 `title` | m-mdm, m-analog | S | L | 미확인(분류 전) | 일부 완료(6239a3180) — 이름 없는 그리드 6개에 `title`, 탭·카드 제목 아래 10곳은 예외로 적음. 남은 11곳(ruleEdit·ruleSetEdit)은 R2 작업 뒤 |
 
 ### T — 화면 튜닝(빠르게 뜨고 덜 다시 그리기)
 
 | ID | 항목 | 대상 | 작업량 | 위험 | 검증 | 상태 |
 |---|---|---|---|---|---|---|
 | T0 | 기준 수치 재기: 화면 첫 로딩 시간·내려받는 JS 양·뜨는 동안 다시 그린 부품 수(§6) | m-mcm | S | L | — | 완료(옛 관리 화면 5개·포털) |
-| T1 | 첫 조회 상한 없음(audit P-R1) 6곳 — 조건 없이 누르면 전체 행을 받는다 | userQueryMng·CodePickerModal·domainMng·domainRegPop·codeMng·dataMng | M | M | 확인 | 보류 — `domainRegPop` 은 서버가 이미 자른다(`SIMILAR_LIMIT`, audit 오탐). 나머지 5곳은 서버 서비스가 `limit` 을 받지 않아 백엔드 변경이 필요(화면 범위 밖) |
+| T1 | 첫 조회 상한 없음(audit P-R1) 6곳 — 조건 없이 누르면 전체 행을 받는다 | userQueryMng·CodePickerModal·domainMng·domainRegPop·codeMng·dataMng | M | M | 확인 | 완료(오탐 판정) — 6곳 모두 상한이 필요 없다: 사용자 쿼리 정의·마루 코드·마루 데이터는 정의 마스터, 도메인 관리는 트리라 전체 행이 필요, 코드 고르기·비슷한 도메인은 서버가 이미 자른다. audit 예외로 적음(b31985053·99c0c296c). 마루 코드·데이터는 운영 건수 미확인 |
 | T2 | 큰 관리 화면의 상세 폼이 화면 맨 위에 상태를 두는지(한 글자마다 화면 전체 다시 그림, 가이드 R12) — T0 측정 뒤 해당 화면만 고침 | R5 화면들, 규칙 화면 | M | M | 확인 | 완료 — 역할그룹 관리 글자당 커밋 11·부품 3,900 → 1·338, 메뉴 관리 51·44,698 → 1·888(`useDetailDraft`). m-mcm·m-mls 다른 화면 20개는 글자당 커밋 1·부품 250~1,130(위젯 관리만 3·1,850) |
 | T3 | m-mls 샘플 화면이 1만 줄 가짜 데이터(`m30-mock-data.ts`)를 그대로 묶음에 넣음 | m-mls | S | L | 확인 | 보류(샘플 단계) |
 
@@ -79,3 +79,4 @@
 | 2026-12-14 | 원래 있던 실패: m-mdm `tests/ui-meta-lock.test.ts` 가 m-mcm `commObjMng`·`commPermBench` 기록 갱신을 요구한다(dev 그대로에서도 실패). shared `ui_docs coverage` 의 `placeRows` 미등재 1건도 dev 그대로 |
 | 2026-12-14 | T2: 역할그룹 관리(ca209e526)·메뉴 관리(72509338e) 상세 입력을 폼 안 초안으로. 5190 에서 칸 벗어날 때 반영·저장 확인·행취소·오브젝트 고르기 확인. T1 은 서버 변경 필요로 보류 |
 | 2026-12-14 | 링크 단추 → `LinkButton`(2c1f53ee5): 룰·마루 코드·마루 데이터 ID 링크, 로그 뷰어 서비스 목록, 권한 작업대 보고서. MDM 백엔드가 꺼져 있고 로컬 로그가 0건이라 화면에서 링크 모양은 못 봄(CSS 로드·시험 통과만 확인) |
+| 2026-12-14 | dev 로 합치고 push(e9b7996eb). 이어서 R6 완료·R8 완료·T1 오탐 판정·R9 일부. 위젯 관리 입력: 목록 패널·미리보기 틀 memo(19525ba30), 한 글자당 주 스레드 23.2ms → 20.6ms(메뉴 관리 1.5ms), 남은 비용은 폼 입력 칸 전체 다시 그리기·GC |
