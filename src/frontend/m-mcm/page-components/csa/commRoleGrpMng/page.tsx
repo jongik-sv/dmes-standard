@@ -667,7 +667,7 @@ export default function CommRoleGrpMngPage() {
 
 
   /** 저장 본문 — 확인을 마친 뒤 부른다. */
-  const doSave = useCallback(async (liveRows: RoleGrpRow[]) => {
+  const doSave = useCallback(async (liveRows: RoleGrpRow[], keepGroupId: string) => {
     setIsSaving(true);
     setError(null);
     try {
@@ -677,7 +677,6 @@ export default function CommRoleGrpMngPage() {
           ...stripInternal(r),
           rowStatus: r.nativeeditor_status,
         })) as unknown as CommRoleGrpMngRow[];
-      const keepGroupId = String(selected?.ROLE_GROUP_ID ?? "");
       const res = await apiSaveCmRoleGrp(payload);
       showMessage({ message: `${res.cnt_merge ?? 0}건 저장되었습니다.` });
       permChange.notify();
@@ -690,7 +689,7 @@ export default function CommRoleGrpMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [selected, filters, loadList, showMessage, permChange]);
+  }, [filters, loadList, showMessage, permChange]);
 
   /**
    * EX-003 저장 (fn_save / xfdl:674~685).
@@ -702,6 +701,8 @@ export default function CommRoleGrpMngPage() {
   const handleSave = useCallback(async () => {
     const pending = flushPending();
     const live = rows.map((r) => withPending(r, pending));
+    // 저장 뒤 다시 고를 그룹 — 반영 전 초안(새 그룹 ID 입력 등)까지 본다.
+    const keepGroupId = String((selected ? withPending(selected, pending) : null)?.ROLE_GROUP_ID ?? "");
     if (!live.some((r) => r.nativeeditor_status)) {
       setError("저장할 데이터가 없습니다.");
       return;
@@ -720,15 +721,15 @@ export default function CommRoleGrpMngPage() {
         alertType: "confirm",
         title: "그룹 끄기 확인",
         message: lossMessage(losing),
-        onConfirm: () => void doSave(live),
+        onConfirm: () => void doSave(live, keepGroupId),
       });
       return;
     }
     if (!(await confirm("저장하시겠습니까?"))) {
       return;
     }
-    void doSave(live);
-  }, [rows, doSave, showMessage, confirm, flushPending, withPending]);
+    void doSave(live, keepGroupId);
+  }, [rows, selected, doSave, showMessage, confirm, flushPending, withPending]);
 
   // ── shuttle (div_buttonGrp xfdl:116~123) ──
 
