@@ -30,11 +30,12 @@ import {
   type DetailDraftHandle,
 } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
+import { useMasterCode } from "@dk-oasis/shared/master-code";
 
 import { searchDeptLov as apiSearchDeptLov } from "./api";
 import { DeptPicker } from "../../_common/DeptPicker";
 import type { DeptOption, DeptSearchFn } from "../../_common/dept-picker";
-import { IN_OUT_OPTIONS, getRowKey, toDateInputValue } from "./detailUtils";
+import { IN_OUT_CODE, IN_OUT_FALLBACK, getRowKey, toDateInputValue } from "./detailUtils";
 import type { CommUserMngGridRow } from "./types";
 import {
   STATE_ACTION_LABEL,
@@ -326,6 +327,9 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
   });
   useImperativeHandle(ref, () => handle, [handle]);
 
+  // 내부/외부 구분 선택지 — MDM 마스터코드 IN_OUT_EMP_TP(받지 못하면 내부·외부 기본 이름).
+  const { options: inOutOptions } = useMasterCode("mcm", IN_OUT_CODE, { fallback: IN_OUT_FALLBACK });
+
   const [isDeptLovOpen, setIsDeptLovOpen] = useState(false);
 
   // 선택 시 DEPT_CD + DEPT_NM 두 컬럼을 동시에 세트하고, 목록 그리드의 부서 칸이 바로 바뀌도록 곧장 반영한다.
@@ -486,7 +490,7 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
                   <Input
                     type="text"
                     value={draft.USER_CATEGORY_CD ?? ""}
-                    maxLength={20}
+                    maxLength={10}
                     onChange={(v) => setField("USER_CATEGORY_CD", v)}
                   />
                 </td>
@@ -527,14 +531,14 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
                   />
                 </td>
               </tr>
-              {/* D-012 내부 외부 구분 (Essential, Combo ds_inOutEmpTp) */}
+              {/* D-012 내부 외부 구분 (Essential, MDM 마스터코드 IN_OUT_EMP_TP) */}
               <tr>
                 <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="IN_OUT_EMP_TP" label="내부 외부 구분" required /></th>
                 <td style={DETAIL_VALUE_CELL}>
                   <Select
                     value={draft.IN_OUT_EMP_TP ?? ""}
                     onChange={(v) => setField("IN_OUT_EMP_TP", v)}
-                    options={IN_OUT_OPTIONS}
+                    options={inOutOptions}
                     placeholder="선택"
                   />
                 </td>

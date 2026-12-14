@@ -267,18 +267,42 @@ export function retireText(userNm: string, res: RetireResult, toLabel: string | 
   return { text: parts.join(" "), level };
 }
 
-/** 사유 + 메모 → 서버 REASON(이력 DESCRIPTION 300자 안). 「기타」 는 메모가 곧 사유다. */
-export function joinReason(reason: string, memo: string, etc = "기타"): string {
-  const r = reason.trim();
+/**
+ * 사유 이름 + 메모 → 서버 REASON(이력 DESCRIPTION 300자 안). 「기타」(코드 ETC) 는 메모가 곧 사유다.
+ * 서버에는 사유 코드가 아니라 이름 글자를 보낸다 — 이력에 글자로 남기고, 옛 이력 행도 글자다.
+ */
+export function joinReason(reasonName: string, memo: string, isEtc = false): string {
+  const r = reasonName.trim();
   const m = memo.trim();
-  if (r === etc) return m;
+  if (isEtc) return m;
   return m ? `${r} · ${m}` : r;
 }
 
-/** 퇴직 사유(시안). */
-export const RETIRE_REASONS = ["퇴사", "계약 종료", "타 법인 전출", "기타"] as const;
-/** 비활성 사유(시안·서버 DTO 주석). 휴직은 ERP 인사에서 받으므로 여기 없다(D5). */
-export const SUSPEND_REASONS = ["장기 출장", "보안 점검", "업체 요청", "기타"] as const;
+/** 퇴직 사유 마루 코드(MDM V18 RETIRE_RSN). */
+export const RETIRE_REASON_CODE = "RETIRE_RSN";
+/** 비활성 사유 마루 코드(MDM V18 SUSPEND_RSN). 휴직은 ERP 인사에서 받으므로 여기 없다(D5). */
+export const SUSPEND_REASON_CODE = "SUSPEND_RSN";
+/** 두 사유 코드의 「기타」 값 — 고르면 사유 입력 칸을 연다. MDM 고정 값이라 빠지지 않는다(이름은 바뀔 수 있다). */
+export const REASON_ETC = "ETC";
+/** 퇴직 사유 — 마스터코드를 받지 못할 때 보일 이름(V18 과 같은 값). */
+export const RETIRE_REASON_FALLBACK: Readonly<Record<string, string>> = {
+  RESIGN: "퇴사",
+  CONTRACT_END: "계약 종료",
+  TRANSFER: "타 법인 전출",
+  ETC: "기타",
+};
+/** 비활성 사유 — 마스터코드를 받지 못할 때 보일 이름(V18 과 같은 값). */
+export const SUSPEND_REASON_FALLBACK: Readonly<Record<string, string>> = {
+  BIZ_TRIP: "장기 출장",
+  SEC_CHECK: "보안 점검",
+  VENDOR_REQ: "업체 요청",
+  ETC: "기타",
+};
+
+/** 사유 선택지 — 「기타」 는 직접 입력임을 이름 뒤에 붙인다. */
+export function reasonOptions(options: readonly { value: string; label: string }[]): { value: string; label: string }[] {
+  return options.map((o) => (o.value === REASON_ETC ? { value: o.value, label: `${o.label}(직접 입력)` } : o));
+}
 
 /** ERP 인사 정보 구분 이름. */
 export const HR_EVT_TP_LABEL: Record<string, string> = {

@@ -4,6 +4,8 @@
  */
 package com.dongkuk.dmes.mcm.csa.commUserMng.service;
 
+import com.dongkuk.dmes.mcm.common.code.MasterCodeCheck;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeLookup;
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
@@ -26,6 +28,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -83,6 +86,12 @@ public class CommUserMngSaveService {
     private final UserTeamSync teamSync;
     private final DeptLookup deptLookup;
 
+    /** 내부/외부 구분 마루 코드 ID(MDM V18). */
+    static final String IN_OUT_CODE = "IN_OUT_EMP_TP";
+
+    /** 내부/외부 구분(IN_OUT_EMP_TP) 저장 검사 — 없으면 구분이 있는 행은 저장할 수 없다(실패 닫힘). */
+    private MasterCodeLookup masterCodeLookup;
+
     /** 본인 계정 삭제·끄기·기한 지난 날짜 막기(perm-crudfix c5 a). */
     static final String SELF_ACCOUNT_MSG = "본인 계정은 삭제하거나 끌 수 없습니다";
 
@@ -113,6 +122,19 @@ public class CommUserMngSaveService {
         this.lifecycle = lifecycle;
         this.teamSync = teamSync;
         this.deptLookup = deptLookup;
+    }
+
+    @Autowired(required = false)
+    public void setMasterCodeLookup(MasterCodeLookup masterCodeLookup) {
+        this.masterCodeLookup = masterCodeLookup;
+    }
+
+    /**
+     * 내부/외부 구분이 마루 코드 IN_OUT_EMP_TP 의 값인지 본다(2026-12-15). 빈 값은 통과한다(필수 검사는 화면이 한다).
+     * MDM 을 읽을 수 없으면 저장하지 않는다({@link MasterCodeCheck}). 인사 연동(HR)·계정 재생성은 이 검사를 거치지 않는다.
+     */
+    private void requireInOutInMaster(String inOutEmpTp) {
+        MasterCodeCheck.require(masterCodeLookup, IN_OUT_CODE, "내부 외부 구분", blankToNull(inOutEmpTp));
     }
 
     /** 부서 마루 코드 DEPT 에 없는 부서로 저장하려 할 때의 문구 앞부분. */
@@ -269,6 +291,7 @@ public class CommUserMngSaveService {
             return false;
         }
         requireDeptInMaster(strOf(row.get("DEPT_CD")));
+        requireInOutInMaster(strOf(row.get("IN_OUT_EMP_TP")));
         SecUser u = new SecUser();
         u.setUserId(userId);
         u.setUserEmpNo(userEmpNo);
@@ -316,6 +339,11 @@ public class CommUserMngSaveService {
         String deptAfter = strOf(row.get("DEPT_CD"));
         if (!Objects.equals(blankToNull(entity.getDeptCd()), blankToNull(deptAfter))) {
             requireDeptInMaster(deptAfter);
+        }
+        // 내부/외부 구분도 바꿀 때만 본다 — 저장된 값을 그대로 두는 수정은 MDM 장애에 묶이지 않는다
+        String inOutAfter = strOf(row.get("IN_OUT_EMP_TP"));
+        if (!Objects.equals(blankToNull(entity.getInOutEmpTp()), blankToNull(inOutAfter))) {
+            requireInOutInMaster(inOutAfter);
         }
         entity.setUserEmpNo(strOf(row.get("USER_EMP_NO")));
         entity.setUserNm(strOf(row.get("USER_NM")));
