@@ -55,6 +55,7 @@ import {
   SearchField,
   ContentBody,
   ContentPanel,
+  PanelFrame,
   ErrorModal,
 } from "@dk-oasis/shared/layout";
 import { GridPanel, AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
@@ -872,29 +873,10 @@ export default function CommRoleGrpMngPage() {
 
             {/* W5 A + B: Detail width=430 (AsIs xfdl:220 div_mainDetail width=430 정합). */}
             <ContentPanel width={430}>
-              {selected ? (
-                <div style={{
-                  marginTop: 32,
-                  display: "flex",
-                  flexDirection: "column",
-                  border: "1px solid #d4dae0",
-                  background: "#fff",
-                }}>
-                  <div style={{
-                    height: 28,
-                    background: "#f4f6f8",
-                    borderBottom: "1px solid #d4dae0",
-                    padding: "0 10px",
-                    display: "flex",
-                    alignItems: "center",
-                    fontWeight: 600,
-                    fontSize: 13,
-                    color: "#333",
-                    flexShrink: 0,
-                  }}>
-                    상세 정보
-                  </div>
-                  <div style={{ padding: 0, background: "#fff" }}>
+              {/* 윗여백 32 — 왼쪽 그리드 머리줄 아래 첫 행과 맞춘다(AsIs 배치). */}
+              <div style={{ marginTop: 32 }}>
+                <PanelFrame title="상세 정보" fill={false} testId="role-grp-detail">
+                  {selected ? (
                     <RoleGrpDetailFields
                       variant="screen"
                       value={selected}
@@ -903,34 +885,11 @@ export default function CommRoleGrpMngPage() {
                         updateDetailField(field, field === "START_ACTIVE_DATE" || field === "END_ACTIVE_DATE" ? fromIsoDate(v) : v)
                       }
                     />
-                  </div>
-                </div>
-              ) : (
-                <div style={{
-                  marginTop: 32,
-                  display: "flex",
-                  flexDirection: "column",
-                  border: "1px solid #d4dae0",
-                  background: "#fff",
-                }}>
-                  <div style={{
-                    height: 28,
-                    background: "#f4f6f8",
-                    borderBottom: "1px solid #d4dae0",
-                    padding: "0 10px",
-                    display: "flex",
-                    alignItems: "center",
-                    fontWeight: 600,
-                    fontSize: 13,
-                    color: "#333",
-                  }}>
-                    상세 정보
-                  </div>
-                  <div style={{ padding: 16, color: "#888", background: "#fff" }}>
-                    역할 그룹을 선택하거나 행을 추가하세요.
-                  </div>
-                </div>
-              )}
+                  ) : (
+                    <div style={{ padding: 16, color: "var(--color-text-muted)" }}>역할 그룹을 선택하거나 행을 추가하세요.</div>
+                  )}
+                </PanelFrame>
+              </div>
             </ContentPanel>
           </div>
 
@@ -1011,7 +970,7 @@ export default function CommRoleGrpMngPage() {
                 columns={ROLE_COLUMNS}
               >
                 <div style={{ display: "flex", gap: 8, padding: 4, alignItems: "center", justifyContent: "flex-end" }}>
-                  <span style={{ fontSize: 12, color: "#555" }}>Role</span>
+                  <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)" }}>Role</span>
                   <div style={{ width: 160 }}>
                     <Input
                       value={roleFilter}

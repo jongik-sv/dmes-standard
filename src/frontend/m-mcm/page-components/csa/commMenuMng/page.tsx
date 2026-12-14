@@ -17,7 +17,7 @@
  *
  * 2026-06-02 iter#5 — W5 (commUserMng) A~G 패턴 전파:
  *   - A Layout: Detail 패널 narrow (width=420), 좌측 트리/리스트 flex:1. 메인 그리드 wider.
- *   - B Detail wrapper: marginTop:32 + height:auto + border #d4dae0 + bg #fff + 28px 회색 헤더 "상세 정보".
+ *   - B Detail wrapper: marginTop:32 + 공통 PanelFrame「상세 정보」(2026-12-14 화면 리팩토링).
  *   - C Form row: commMenuMng Detail 은 multi-component row 없음 (역할복사 / pwd reset 버튼 ✗) — N/A.
  *   - D Grid: 모든 컬럼 editable:false (행 클릭 → Detail 폼 수정 패턴). Date toDateInputValue 통일. LABEL_MAP 통일.
  *   - E Buttons: AsIs xfdl:362 ["btn_search","btn_reset","btn_save","btn_close"] 정합. !hasAnyChanges 사전 disabled 제거.
@@ -32,6 +32,7 @@ import {
   SearchField,
   ContentBody,
   ContentPanel,
+  PanelFrame,
   ErrorModal,
   DETAIL_TABLE_STYLE,
   DETAIL_LABEL_CELL,
@@ -1354,58 +1355,18 @@ export default function CommMenuMngPage() {
               treeinitstatus="expand,all" edittype="tree" 등가.
               ToBe: shared Tree (TreeNode nested + expand/collapse + 키보드 ArrowDown/Up/Left/Right). */}
         <ContentPanel width={260}>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              border: "1px solid #d4dae0",
-              background: "#fff",
-              height: "100%",
-              overflow: "hidden",
-            }}
-          >
-            {/* 트리 패널 헤더 — GridPanel 동등 표시 + 2026-06-04 사용자 지시 "필드 추가" 버튼 */}
-            <div
-              style={{
-                height: 32,
-                background: "#f4f6f8",
-                borderBottom: "1px solid #d4dae0",
-                padding: "0 8px 0 10px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                fontWeight: 600,
-                fontSize: 13,
-                color: "#333",
-                flexShrink: 0,
-                gap: 6,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span>메뉴 구조</span>
-                <span style={{ fontWeight: 400, color: "#666" }}>{treeRows.length}건</span>
-              </div>
-              <Button
-                aiPress="direct"
-                onClick={() => void openFldMng()}
-                style={{
-                  border: "1px solid var(--color-primary, #337ab7)",
-                  background: "var(--color-primary, #337ab7)",
-                  color: "#fff",
-                  padding: "2px 10px",
-                  fontSize: 12,
-                  fontWeight: 400,
-                  height: "auto",
-                  minHeight: 0,
-                  cursor: "pointer",
-                  borderRadius: 2,
-                }}
-              >
+          <PanelFrame
+            title="메뉴 구조"
+            count={treeRows.length}
+            testId="menu-tree-panel"
+            right={
+              <Button size="sm" variant="primary" aiPress="direct" onClick={() => void openFldMng()}>
                 필드 관리
               </Button>
-            </div>
+            }
+          >
             {/* 2026-11-26 — 이 상자가 두 그리드의 놓을 자리다(rowDropZones). 끄는 동안 마우스 아래 폴더를 강조한다. */}
-            <div ref={treeBoxRef} style={{ flex: 1, overflow: "auto", padding: "4px 0" }}>
+            <div ref={treeBoxRef} style={{ height: "100%", overflow: "auto", padding: "4px 0", boxSizing: "border-box" }}>
               {tree.nodes.length > 0 ? (
                 <Tree
                   treeId="menuTree"
@@ -1419,10 +1380,10 @@ export default function CommMenuMngPage() {
                   dropBlocked={dropTarget?.blocked ?? false}
                 />
               ) : (
-                <div style={{ padding: 16, color: "#888", fontSize: 12 }}>메뉴 트리가 없습니다.</div>
+                <div style={{ padding: 16, color: "var(--color-text-muted)", fontSize: "var(--font-size-sm)" }}>메뉴 트리가 없습니다.</div>
               )}
             </div>
-          </div>
+          </PanelFrame>
         </ContentPanel>
 
         {/* 중앙(2026-11-26): 위 메뉴 목록 / 아래 「메뉴 셋에 없는 오브젝트」 상하 분할.
@@ -1541,33 +1502,13 @@ export default function CommMenuMngPage() {
 
         {/* 우: 상세 폼 (A-MAIN-DETAIL / D-001~D-018) — 2026-06-02 iter#5 W5 패턴 A/B:
               - Detail narrow (width=420 — W5 commUserMng width=480 보다 좁게: commMenuMng 은 메인 그리드 + OBJECT 가 중앙에 더 많은 공간 필요).
-              - B Detail wrapper: marginTop:32 (panel-header 자리 비움) + height:auto + border #d4dae0 + bg #fff
-              - 28px 회색 헤더 "상세 정보" — 양 그리드의 column-header (메뉴순서|...) 라인과 정렬.
+              - B Detail wrapper: marginTop:32 (panel-header 자리 비움) + 공통 PanelFrame(상세 정보 머리줄, 2026-12-14 화면 리팩토링).
               - 폼 본문 padding:0 + height:auto — 내용물 크기에 맞춤. */}
         <ContentPanel width={420}>
-          {selected ? (
-            <div style={{
-              marginTop: 32,
-              display: "flex",
-              flexDirection: "column",
-              border: "1px solid #d4dae0",
-              background: "#fff",
-            }}>
-              <div style={{
-                height: 28,
-                background: "#f4f6f8",
-                borderBottom: "1px solid #d4dae0",
-                padding: "0 10px",
-                display: "flex",
-                alignItems: "center",
-                fontWeight: 600,
-                fontSize: 13,
-                color: "#333",
-                flexShrink: 0,
-              }}>
-                상세 정보
-              </div>
-              <div style={{ padding: 0, background: "#fff" }}>
+          {/* 윗여백 32 — 가운데 그리드 머리줄 아래 열 머리글 줄과 맞춘다. */}
+          <div style={{ marginTop: 32 }}>
+            <PanelFrame title="상세 정보" fill={false} testId="menu-detail">
+              {selected ? (
                 <MenuDetailForm
                   selected={selected}
                   isNewRow={!!isNewRow}
@@ -1576,34 +1517,11 @@ export default function CommMenuMngPage() {
                   parentFolderOptions={parentFolderOptions}
                   obj={objRows[0] ?? null}
                 />
-              </div>
-            </div>
-          ) : (
-            <div style={{
-              marginTop: 32,
-              display: "flex",
-              flexDirection: "column",
-              border: "1px solid #d4dae0",
-              background: "#fff",
-            }}>
-              <div style={{
-                height: 28,
-                background: "#f4f6f8",
-                borderBottom: "1px solid #d4dae0",
-                padding: "0 10px",
-                display: "flex",
-                alignItems: "center",
-                fontWeight: 600,
-                fontSize: 13,
-                color: "#333",
-              }}>
-                상세 정보
-              </div>
-              <div style={{ padding: 16, color: "#888", background: "#fff" }}>
-                행을 선택하거나 행을 추가하세요.
-              </div>
-            </div>
-          )}
+              ) : (
+                <div style={{ padding: 16, color: "var(--color-text-muted)" }}>행을 선택하거나 행을 추가하세요.</div>
+              )}
+            </PanelFrame>
+          </div>
         </ContentPanel>
       </ContentBody>
 
@@ -1864,22 +1782,7 @@ function MenuDetailForm({
                   onChange={(v: string) => updateDetailField("OBJECT_ID", v)}
                 />
               </div>
-              <Button
-                aiPress="direct"
-                onClick={onObjectLovOpen}
-                style={{
-                  border: "1px solid var(--color-primary, #337ab7)",
-                  background: "#fff",
-                  color: "var(--color-primary, #337ab7)",
-                  padding: "2px 8px",
-                  cursor: "pointer",
-                  fontSize: 12,
-                  fontWeight: 400,
-                  height: "auto",
-                  minHeight: 0,
-                  whiteSpace: "nowrap",
-                }}
-              >
+              <Button size="sm" aiPress="direct" onClick={onObjectLovOpen}>
                 검색
               </Button>
             </div>
