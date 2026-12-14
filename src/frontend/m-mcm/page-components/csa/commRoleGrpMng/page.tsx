@@ -48,7 +48,7 @@
  *   ContentBody root → 명시적 column stacker div → Row1 row + Row2 row.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import {
   PageLayout,
   SearchArea,
@@ -59,7 +59,7 @@ import {
   ErrorModal,
 } from "@dk-oasis/shared/layout";
 import { GridPanel, AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Button, Input } from "@dk-oasis/shared/form";
+import { Button, Input, useDetailDraft, type DetailDraftHandle } from "@dk-oasis/shared/form";
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { bizErrorText } from "@/lib/utils/biz-error";
 import { useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
@@ -70,7 +70,7 @@ import {
   saveCmRoleGrpMap as apiSaveCmRoleGrpMap,
   searchCmRole as apiSearchCmRole,
 } from "./api";
-import { RoleGrpDetailFields } from "./RoleGrpDetailFields";
+import { RoleGrpDetailFields, type RoleGrpFieldKey } from "./RoleGrpDetailFields";
 import { deleteBlockReason, keepDirtyRows, lossMessage, lossTargets, todayYmd, withRoleCnt } from "./rolegrp-edit";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
@@ -296,6 +296,39 @@ function emptyRow(): CommRoleGrpMngRow {
   };
 }
 
+type RoleGrpRow = CommRoleGrpMngRow & GridRow;
+
+const isDateField = (f: RoleGrpFieldKey) => f === "START_ACTIVE_DATE" || f === "END_ACTIVE_DATE";
+
+/**
+ * 상세 정보 폼 — 성능(화면 성능 가이드 R12): 입력 초안은 이 폼 안(useDetailDraft)에만 둔다.
+ * 한 글자 입력은 이 폼만 다시 그리고, 포커스가 폼 밖으로 나갈 때·행을 바꿀 때·저장 직전에만 목록 행에 반영한다(2026-12-14 화면 리팩토링 T2).
+ */
+const RoleGrpDetailPanel = memo(function RoleGrpDetailPanel({
+  ref,
+  row,
+  onCommit,
+}: {
+  ref?: Ref<DetailDraftHandle<RoleGrpRow>>;
+  row: RoleGrpRow | null;
+  onCommit: (draft: RoleGrpRow, base: RoleGrpRow) => void;
+}) {
+  const { draft, setField, containerProps, handle } = useDetailDraft<RoleGrpRow>(row, { onCommit, rowKey: getRowKey });
+  useImperativeHandle(ref, () => handle, [handle]);
+  const onField = useCallback(
+    (field: RoleGrpFieldKey, v: string) => setField(field, (isDateField(field) ? fromIsoDate(v) : v) as RoleGrpRow[typeof field]),
+    [setField],
+  );
+  if (!draft) {
+    return <div style={{ padding: 16, color: "var(--color-text-muted)" }}>역할 그룹을 선택하거나 행을 추가하세요.</div>;
+  }
+  return (
+    <div {...containerProps}>
+      <RoleGrpDetailFields variant="screen" value={draft} isNew={draft.nativeeditor_status === "inserted"} onField={onField} />
+    </div>
+  );
+});
+
 export default function CommRoleGrpMngPage() {
   const { showMessage } = useMessage();
   const confirm = useConfirm();
@@ -334,6 +367,56 @@ export default function CommRoleGrpMngPage() {
   const hasAnyChanges = useMemo(
     () => rows.some((r) => r.nativeeditor_status),
     [rows],
+  );
+
+  // ── 상세 폼 초안 반영 (R12) — 폼이 초안을 들고, blur·행 전환·저장 직전에만 rows 에 얹는다. ──
+  const detailRef = useRef<DetailDraftHandle<RoleGrpRow>>(null);
+  /** 행 변경 또는 반영 전 상세 입력이 있는가. */
+  const dirtyNow = () => hasAnyChanges || !!detailRef.current?.isDirty();
+
+  /** 초안에서 바뀐 칸만 행에 얹는다. PK(ROLE_GROUP_ID)는 신규 행만. 바뀐 칸이 없으면 같은 행. */
+  const applyDraft = useCallback((r: RoleGrpRow, draft: RoleGrpRow, base: RoleGrpRow): RoleGrpRow => {
+    const patch: Record<string, unknown> = {};
+    for (const f of Object.keys(draft) as (keyof RoleGrpRow)[]) {
+      if (f === "nativeeditor_status" || f === "__rowId" || f === "__gridTempId") continue;
+      if (Object.is(draft[f], base[f])) continue;
+      if (f === "ROLE_GROUP_ID" && r.nativeeditor_status !== "inserted") continue;
+      patch[f as string] = draft[f];
+    }
+    if (Object.keys(patch).length === 0) return r;
+    return { ...r, ...patch, nativeeditor_status: r.nativeeditor_status === "inserted" ? "inserted" : "updated" } as RoleGrpRow;
+  }, []);
+
+  const handleDetailCommit = useCallback(
+    (draft: RoleGrpRow, base: RoleGrpRow) => {
+      const key = getRowKey(draft);
+      setRows((prev) => {
+        let changed = false;
+        const next = prev.map((r) => {
+          if (getRowKey(r) !== key) return r;
+          const merged = applyDraft(r, draft, base);
+          if (merged !== r) changed = true;
+          return merged;
+        });
+        return changed ? next : prev;
+      });
+    },
+    [setRows, applyDraft],
+  );
+
+  /** 저장·행취소 직전에 반영 전 초안을 행에 확정하고 그 초안(없으면 null)을 돌려준다. 이번 호출의 읽기는 withPending 으로 덧입힌다. */
+  const flushPending = useCallback((): RoleGrpRow | null => {
+    const h = detailRef.current;
+    if (!h || !h.isDirty()) return null;
+    const draft = h.getDraft();
+    h.commit();
+    return draft;
+  }, []);
+
+  const withPending = useCallback(
+    (r: RoleGrpRow, pending: RoleGrpRow | null): RoleGrpRow =>
+      pending && getRowKey(pending) === getRowKey(r) ? applyDraft(r, pending, r) : r,
+    [applyDraft],
   );
 
   const visibleCount = rows.filter((r) => r.nativeeditor_status !== "deleted").length;
@@ -434,13 +517,13 @@ export default function CommRoleGrpMngPage() {
   // 저장하지 않은 그룹 변경이 있으면 덮지 않고 미룬다(false).
   const permChange = usePermChangeRefresh("commRoleGrpMng", () => {
     if (rows.length === 0) return;
-    if (isSearching || isSaving || hasAnyChanges) return false;
+    if (isSearching || isSaving || dirtyNow()) return false;
     void loadList(filters, { preferGroupId: String(selected?.ROLE_GROUP_ID ?? "") || undefined, silent: true });
   });
 
   const handleSearch = (trigger?: "auto") => {
     // c2 — 자동 조회(조회 기본값 적용 등)가 저장 안 한 그룹 변경을 덮지 않게 한다. 버튼·F8 조회는 그대로 다시 읽는다.
-    if (trigger === "auto" && hasAnyChanges) return;
+    if (trigger === "auto" && dirtyNow()) return;
     permChange.markFresh();
     void loadList(filters, { preferGroupId: String(selected?.ROLE_GROUP_ID ?? "") || undefined });
   };
@@ -495,7 +578,9 @@ export default function CommRoleGrpMngPage() {
     // 2026-09-04 fix — 취소 대상 판정을 setRows updater 안에서 하고 그 밖에서 무조건
     // setSelectedKey(null) 하던 구조라, "변경된 행이 아닙니다" 로 거부해 놓고도 선택이 풀렸다.
     // (updater 안 setError 는 React StrictMode 이중 호출 대상이기도 하다.)
-    const target = rows.find((r) => getRowKey(r) === selectedKey);
+    const pending = flushPending();
+    const found = rows.find((r) => getRowKey(r) === selectedKey);
+    const target = found ? withPending(found, pending) : undefined;
     if (!target?.nativeeditor_status) {
       setError("변경된 행이 아닙니다.");
       return;
@@ -512,7 +597,7 @@ export default function CommRoleGrpMngPage() {
           : r,
       ),
     );
-  }, [rows, selectedKey, setRows, setSelectedKey]);
+  }, [rows, selectedKey, setRows, setSelectedKey, flushPending, withPending]);
 
   /** 행추가 / 행복사 / 행삭제 통합 (GridPanel showAddButton/showCopyButton/showDeleteButton onDataChange). */
   const handleDataChange = useCallback(
@@ -573,41 +658,20 @@ export default function CommRoleGrpMngPage() {
     if (ow.mode === "new") return void handleDataChange([{ __gridTempId: `__new_ow_${ow.at}`, __rowId: "" }], `__new_ow_${ow.at}`);
     const hit = rows.find((r) => r.nativeeditor_status !== "deleted" && String(r.ROLE_GROUP_ID ?? "") === ow.id);
     if (hit) return void setSelectedKey(getRowKey(hit));
-    if (!ow.id || attempt > 0 || hasAnyChanges) return;
+    if (!ow.id || attempt > 0 || dirtyNow()) return;
     const f = { ...filters, edt_ROLE_GROUP_ID: ow.id, cbo_USE_TP: "" };
     setFilters(f);
     void loadList(f, { preferGroupId: ow.id, silent: true });
     return "wait";
   }, !isSearching && rows.length > 0);
 
-  const handleCellChange = useCallback(
-    (p: { rowKey: string | number; field: string; newValue: unknown }) => {
-      setRows((prev) =>
-        prev.map((r) => {
-          if (getRowKey(r) !== String(p.rowKey)) return r;
-          const fieldName = String(p.field);
-          if (fieldName === "ROLE_GROUP_ID" && r.nativeeditor_status !== "inserted") {
-            return r;
-          }
-          const updated: CommRoleGrpMngRow & GridRow = {
-            ...r,
-            [fieldName]: p.newValue,
-          };
-          updated.nativeeditor_status =
-            r.nativeeditor_status === "inserted" ? "inserted" : "updated";
-          return updated;
-        }),
-      );
-    },
-    [setRows],
-  );
 
   /** 저장 본문 — 확인을 마친 뒤 부른다. */
-  const doSave = useCallback(async () => {
+  const doSave = useCallback(async (liveRows: RoleGrpRow[]) => {
     setIsSaving(true);
     setError(null);
     try {
-      const payload = rows
+      const payload = liveRows
         .filter((r) => r.nativeeditor_status)
         .map((r) => ({
           ...stripInternal(r),
@@ -626,7 +690,7 @@ export default function CommRoleGrpMngPage() {
     } finally {
       setIsSaving(false);
     }
-  }, [rows, selected, filters, loadList, showMessage, permChange]);
+  }, [selected, filters, loadList, showMessage, permChange]);
 
   /**
    * EX-003 저장 (fn_save / xfdl:674~685).
@@ -636,11 +700,13 @@ export default function CommRoleGrpMngPage() {
    * V-004 — gfn_cpRequired("ROLE_GROUP_ID") 필수.
    */
   const handleSave = useCallback(async () => {
-    if (!hasAnyChanges) {
+    const pending = flushPending();
+    const live = rows.map((r) => withPending(r, pending));
+    if (!live.some((r) => r.nativeeditor_status)) {
       setError("저장할 데이터가 없습니다.");
       return;
     }
-    for (const r of rows) {
+    for (const r of live) {
       if (!r.nativeeditor_status) continue;
       if (r.nativeeditor_status === "deleted") continue;
       if (!r.ROLE_GROUP_ID || String(r.ROLE_GROUP_ID).trim().length === 0) {
@@ -648,21 +714,21 @@ export default function CommRoleGrpMngPage() {
         return;
       }
     }
-    const losing = lossTargets(rows, todayYmd());
+    const losing = lossTargets(live, todayYmd());
     if (losing.length > 0) {
       showMessage({
         alertType: "confirm",
         title: "그룹 끄기 확인",
         message: lossMessage(losing),
-        onConfirm: () => void doSave(),
+        onConfirm: () => void doSave(live),
       });
       return;
     }
     if (!(await confirm("저장하시겠습니까?"))) {
       return;
     }
-    void doSave();
-  }, [rows, hasAnyChanges, doSave, showMessage, confirm]);
+    void doSave(live);
+  }, [rows, doSave, showMessage, confirm, flushPending, withPending]);
 
   // ── shuttle (div_buttonGrp xfdl:116~123) ──
 
@@ -744,12 +810,6 @@ export default function CommRoleGrpMngPage() {
   }, [rows, selected, roleRows, roleSelectedKeys, loadSubGrids, showMessage, setRows, permChange]);
 
   // ── Detail (D-NNN) ──
-  const updateDetailField = (field: keyof CommRoleGrpMngRow, value: string) => {
-    if (!selected) return;
-    handleCellChange({ rowKey: getRowKey(selected), field: String(field), newValue: value });
-  };
-
-  const isNewRow = selected?.nativeeditor_status === "inserted";
 
   return (
     <PageLayout
@@ -876,18 +936,7 @@ export default function CommRoleGrpMngPage() {
               {/* 윗여백 32 — 왼쪽 그리드 머리줄 아래 첫 행과 맞춘다(AsIs 배치). */}
               <div style={{ marginTop: 32 }}>
                 <PanelFrame title="상세 정보" fill={false} testId="role-grp-detail">
-                  {selected ? (
-                    <RoleGrpDetailFields
-                      variant="screen"
-                      value={selected}
-                      isNew={isNewRow}
-                      onField={(field, v) =>
-                        updateDetailField(field, field === "START_ACTIVE_DATE" || field === "END_ACTIVE_DATE" ? fromIsoDate(v) : v)
-                      }
-                    />
-                  ) : (
-                    <div style={{ padding: 16, color: "var(--color-text-muted)" }}>역할 그룹을 선택하거나 행을 추가하세요.</div>
-                  )}
+                  <RoleGrpDetailPanel ref={detailRef} row={selected} onCommit={handleDetailCommit} />
                 </PanelFrame>
               </div>
             </ContentPanel>
