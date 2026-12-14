@@ -8,7 +8,7 @@
  */
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, copyText } from "@dk-oasis/shared/form";
+import { Button, Input, Select, copyText, type SelectOption } from "@dk-oasis/shared/form";
 import { FloatingPanel } from "@dk-oasis/shared/floating-panel";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { SqlCodeEditor } from "@dk-oasis/shared/code-editor";
@@ -193,6 +193,14 @@ function writeTreeCols(cols: TreeCols) {
 function TreeTabComponent({ data, active, onSendToBinder }: TreeTabProps) {
   const requests = useMemo(() => toTreeRequests(data), [data]);
   const [requestIdx, setRequestIdx] = useState(0);
+  const requestOptions = useMemo<SelectOption[]>(
+    () =>
+      requests.map((r, i) => ({
+        value: String(i),
+        label: `${i + 1}/${requests.length} ${r.name} ${r.serviceTag}`.trim(),
+      })),
+    [requests],
+  );
   const request = requests[Math.min(requestIdx, requests.length - 1)];
   const root = request?.root;
 
@@ -412,18 +420,12 @@ function TreeTabComponent({ data, active, onSendToBinder }: TreeTabProps) {
         </span>
         {request.errorCount > 0 ? <span className="anl-tree-chip anl-tree-chip-error">오류 {request.errorCount}</span> : null}
         {requests.length > 1 ? (
-          <select
-            className="anl-tree-request-select"
+          <Select
             aria-label="Request 선택"
             value={requestIdx}
-            onChange={(e) => setRequestIdx(Number(e.target.value))}
-          >
-            {requests.map((r, i) => (
-              <option key={r.root.id} value={i}>
-                {`${i + 1}/${requests.length} ${r.name} ${r.serviceTag}`.trim()}
-              </option>
-            ))}
-          </select>
+            options={requestOptions}
+            onChange={(v) => setRequestIdx(Number(v))}
+          />
         ) : null}
       </div>
       <div ref={splitRef} className="anl-tree-split">

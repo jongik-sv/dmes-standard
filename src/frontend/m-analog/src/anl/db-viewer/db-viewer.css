@@ -240,25 +240,6 @@
   text-overflow: ellipsis;
 }
 
-.anl-db-viewer .anl-db-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.anl-db-viewer .anl-db-icon-btn:hover {
-  background-color: var(--color-bg-hover);
-  color: var(--color-text);
-}
-
 /* 접힌 사이드바 — 세로 막대. 누르면 다시 펼친다. */
 .anl-db-viewer .anl-db-rail {
   display: flex;
@@ -335,22 +316,9 @@
   white-space: nowrap;
 }
 
-.anl-db-lob-btn {
+/* 「보기」 링크 단추(LinkButton)를 감싼 칸 — 줄지 않게 둔다. 단추 모습은 shared 가 정한다. */
+.anl-db-lob-open {
   flex: 0 0 auto;
-  height: 20px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg);
-  color: var(--color-primary);
-  font: inherit;
-  font-size: var(--font-size-xs);
-  line-height: 1;
-  cursor: pointer;
-}
-
-.anl-db-lob-btn:hover {
-  background-color: var(--color-primary-soft);
 }
 
 /* 팝업 높이 채움(2026-11-26) — xl 팝업의 최소 높이(80vh)에서 남는 세로 공간을 채운다(고정 60vh 는 아래가 빈다).

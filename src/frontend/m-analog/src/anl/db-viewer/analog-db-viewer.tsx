@@ -30,7 +30,7 @@ import {
   PageLayout,
   type PageButton,
 } from "@dk-oasis/shared/layout";
-import { Button, Spinner } from "@dk-oasis/shared/form";
+import { Button, IconButton, Spinner } from "@dk-oasis/shared/form";
 import { useGfnMessage } from "@dk-oasis/shared/message-provider";
 import { requestColumns } from "@dk-oasis/shared/mdm-meta";
 import {
@@ -618,16 +618,13 @@ export function AnalogDbViewer() {
                 {!tablesLoading && !tablesError && (
                   <span className="anl-db-panel-count">{tableCount}</span>
                 )}
-                <button
-                  type="button"
-                  className="anl-db-icon-btn anl-db-panel-head-end"
-                  onClick={toggleTree}
-                  title="테이블 접기"
-                  aria-label="테이블 접기"
+                <IconButton
+                  className="anl-db-panel-head-end"
+                  icon={<SidebarIcon collapse side="left" />}
+                  label="테이블 접기"
                   aria-expanded
-                >
-                  <SidebarIcon collapse side="left" />
-                </button>
+                  onClick={toggleTree}
+                />
               </div>
               {tablesLoading ? (
                 <div className="anl-db-panel-state">
@@ -766,16 +763,12 @@ export function AnalogDbViewer() {
                 ) : undefined
               }
               headerExtra={
-                <button
-                  type="button"
-                  className="anl-db-icon-btn"
-                  onClick={toggleProps}
-                  title="컬럼 속성 접기"
-                  aria-label="컬럼 속성 접기"
+                <IconButton
+                  icon={<SidebarIcon collapse />}
+                  label="컬럼 속성 접기"
                   aria-expanded
-                >
-                  <SidebarIcon collapse />
-                </button>
+                  onClick={toggleProps}
+                />
               }
             >
               <AgDataGrid

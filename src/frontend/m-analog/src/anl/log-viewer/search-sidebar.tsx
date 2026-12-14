@@ -14,7 +14,7 @@
  */
 
 import { memo, useState } from "react";
-import { Button, Checkbox } from "@dk-oasis/shared/form";
+import { Button, Checkbox, IconButton } from "@dk-oasis/shared/form";
 import { SearchArea, SearchField } from "@dk-oasis/shared/layout";
 import { timeGenerator } from "./time-util";
 import type { LovItem, SearchCond } from "./types";
@@ -235,15 +235,13 @@ function SearchSidebarComponent({
 
       <div className="anl-sidebar-spacer" />
 
-      <button
-        type="button"
+      <IconButton
         className="anl-sidebar-toggle"
-        aria-label={expand ? "사이드바 접기" : "사이드바 펼치기"}
-        title={expand ? "사이드바 접기" : "사이드바 펼치기"}
+        icon={expand ? "◀" : "▶"}
+        label={expand ? "사이드바 접기" : "사이드바 펼치기"}
+        aria-expanded={expand}
         onClick={() => setExpand((prev) => !prev)}
-      >
-        {expand ? "◀" : "▶"}
-      </button>
+      />
     </aside>
   );
 }

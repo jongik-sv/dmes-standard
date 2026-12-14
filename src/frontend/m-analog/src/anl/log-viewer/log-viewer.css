@@ -273,18 +273,9 @@
   flex: 1;
 }
 
+/* 사이드바 접기 단추(IconButton) — 사이드바 오른쪽 아래 끝에 둔다. */
 .anl-log-viewer .anl-sidebar-toggle {
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  text-align: right;
-  padding: var(--spacing-xs);
-  font-size: var(--font-size-md);
-  color: var(--color-text-muted);
-}
-
-.anl-log-viewer .anl-sidebar-toggle:hover {
-  color: var(--color-primary);
+  align-self: flex-end;
 }
 
 /* ============================================================
@@ -344,31 +335,10 @@
   font-size: var(--font-size-sm);
 }
 
-/* 하단 문서 탭 바 (작은 글씨, 첫 아이템 왼쪽 여백 — 원본 docTypeTab) */
+/* 하단 문서 탭 바 — 탭 머리 모습은 shared Tabs 가 정한다. 여기서는 본문과 나누는 윗선만 둔다. */
 .anl-log-viewer .anl-doc-tab-bar {
-  display: flex;
-  padding-left: 64px;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg-header);
   flex-shrink: 0;
-}
-
-.anl-log-viewer .anl-doc-tab {
-  padding: 3px 10px;
-  font-size: var(--font-size-xs);
-  border: 1px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.anl-log-viewer .anl-doc-tab-active {
-  background: var(--color-bg);
-  border-color: var(--color-border);
-  border-top-color: var(--color-bg);
-  color: var(--color-primary);
-  font-weight: 600;
+  border-top: 1px solid var(--color-border);
 }
 
 /* ============================================================
@@ -467,14 +437,6 @@
 .anl-log-viewer .anl-tree-chip-error {
   background: var(--color-danger);
   color: var(--color-on-primary);
-}
-
-.anl-log-viewer .anl-tree-request-select {
-  height: 26px;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  background: var(--color-bg);
-  color: var(--color-text);
 }
 
 .anl-log-viewer .anl-tree-split {
