@@ -48,6 +48,7 @@ export {
 } from "./search-defaults/area";
 export { ContentBody, LayoutContextBoundary, useContentMaximize, type ContentBodyProps } from "./ContentBody";
 export { ContentPanel, type ContentPanelProps } from "./ContentPanel";
+export { PanelFrame, type PanelFrameProps } from "./PanelFrame";
 export { ResizableFormPanel, type ResizableFormPanelProps } from "./ResizableFormPanel";
 export { MaxHandle, type MaxHandleProps } from "./MaxHandle";
 export { ErrorModal, type ErrorModalProps } from "./ErrorModal";
