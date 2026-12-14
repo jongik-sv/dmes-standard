@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 보관한 옛 코드(빌드·시험 대상 아님)
+    "archive/**",
   ]),
 ]);
 
