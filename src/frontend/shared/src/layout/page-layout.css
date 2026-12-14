@@ -1,6 +1,8 @@
 /* ========================================
-   user-management-page.css
-   dmes_react 스타일 페이지 레이아웃
+   page-layout.css — 화면 골격(PageLayout·SearchArea·ContentBody·GridPanel·폼) 레이아웃
+   정본 하나(2026-12-14 화면 리팩토링 R8). 포털(m-mcm)도 globals.css 에서 `@dk-oasis/shared/layout.css` 로 읽는다.
+   예전 m-mcm/app/page-layout.css 사본과 합칠 때 포털이 그리던 모양(그리드·폼 패널 테두리 없음, 내용 패널 안쪽 여백 0,
+   모달 안 GridPanel 은 modal.css 규칙만)을 지켰다.
    ======================================== */
 
 /* ========================================
@@ -402,6 +404,7 @@ button {
   min-height: 0;
   height: 100%;
   overflow: hidden;
+  padding: 0;
   /* ContentPanel(Mantine Paper withBorder) = C 톤 흰 카드 */
   background-color: var(--color-bg);
   border: 1px solid var(--color-border);
@@ -412,22 +415,19 @@ button {
 /* ========================================
    그리드 패널
    ======================================== */
-.page-layout .grid-panel,
-.cm-modal-body .grid-panel {
+.page-layout .grid-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
+  border: none;
   border-radius: var(--radius-sm);
   overflow: hidden;
   flex: 1 1 0;
-  box-sizing: border-box;
 }
 
-.page-layout .grid-panel-header,
-.cm-modal-body .grid-panel-header {
+.page-layout .grid-panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -443,8 +443,9 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  /* 좁은 패널에서도 제목·건수는 남기고 버튼 영역이 줄어든다. 아주 좁으면(카드·위젯 약 260px 미만) 제목도 말줄임으로 함께 줄어 설정 메뉴 칸이 잘리지 않는다. */
-  flex: 0 1 auto;
+  /* 업무 화면에서는 제목·건수를 줄이지 않고 빠른 검색 칸·버튼 영역이 줄어든다(포털이 그려 온 모양, 2026-12-14 사본 정리 때 확인).
+     화면 밖 GridPanel(카드·위젯)의 아주 좁은 폭 말줄임은 grid.css 규칙이 맡는다. */
+  flex: 0 0 auto;
   max-width: 60%;
   min-width: 0;
 }
@@ -479,82 +480,7 @@ button {
   white-space: nowrap;
 }
 
-.page-layout .grid-panel-help-button {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-primary);
-  cursor: pointer;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.55;
-  transition:
-    opacity var(--transition-fast),
-    color var(--transition-fast),
-    background-color var(--transition-fast);
-}
-
-.page-layout .grid-panel-help-button:hover,
-.page-layout .grid-panel-help-button:focus-visible {
-  opacity: 1;
-  color: var(--color-primary-hover);
-  background-color: color-mix(in srgb, var(--color-primary) 8%, transparent);
-}
-
-.page-layout .grid-panel-help-button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
-  outline-offset: 1px;
-}
-
-.page-layout .grid-panel-help-button svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-
-.page-layout .grid-max-handle {
-  margin-left: auto;
-  width: 22px;
-  height: 22px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.62;
-  transition:
-    opacity var(--transition-fast),
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    background-color var(--transition-fast);
-}
-
-.page-layout .grid-max-handle:hover,
-.page-layout .grid-max-handle:focus-visible {
-  opacity: 1;
-  border-color: var(--color-border-strong);
-  background-color: var(--color-bg-hover);
-}
-
-.page-layout .grid-max-handle:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
-  outline-offset: 1px;
-}
-
-.page-layout .grid-max-handle svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-
+/* 그리드 머리줄 도움말·최대화 단추는 grid.css 규칙 하나를 쓴다(2026-12-14 사본 정리 — 포털이 그려 온 모양). */
 .page-layout .grid-panel-buttons {
   display: flex;
   gap: 3px;
@@ -563,21 +489,13 @@ button {
 .page-layout .grid-panel-header-actions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   margin-left: auto;
   /* 좁은 폭에서는 빠른 검색 칸만 줄어든다(grid.css 참고) — 단추·설정 메뉴 칸은 줄지 않는다. */
   flex: 0 1 auto;
   min-width: 0;
 }
 
-.page-layout .grid-panel-header-extra {
-  display: inline-flex;
-  align-items: center;
-}
-
-.page-layout .grid-panel-header-extra .grid-max-handle {
-  margin-left: 0;
-}
 
 .page-layout .grid-btn {
   height: 24px;
@@ -693,7 +611,7 @@ button {
   height: 100%;
   min-height: 0;
   background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
+  border: none;
   border-radius: var(--radius-sm);
   overflow: hidden;
   flex: 1 1 0;
@@ -946,31 +864,10 @@ button {
   color: var(--color-text-muted);
 }
 
-.page-layout__footer .page-layout__footer-right {
-  display: inline-flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  align-items: center;
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.page-layout__footer .page-layout__footer-screen-id {
-  display: inline-block;
-  box-sizing: border-box;
-  flex: 0 0 300px;
-  width: 300px;
-  min-width: 300px;
-  max-width: 300px;
-  text-align: left;
-  padding-right: 10px;
+.page-layout__footer-screen-id {
   color: var(--color-text-muted);
   font-family: var(--font-family-mono);
   font-size: 11.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
 }
 
 /* ========================================

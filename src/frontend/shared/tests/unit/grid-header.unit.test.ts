@@ -856,9 +856,10 @@ describe("머리줄 CSS — 문자열 검사", () => {
     // 업무 화면 레이아웃(.page-layout)의 단추 묶음도 줄어들 수 있어야 검색 칸이 줄어든다
     const layout = rules(read("src/layout/page-layout.css")).find((r) => r.selectors.includes(".page-layout .grid-panel-header-actions"));
     expect(layout?.body).not.toMatch(/flex-shrink:\s*0/);
-    // .page-layout 의 제목도 아주 좁으면 줄어든다(60% 상한 + 말줄임) — 설정 메뉴 칸이 밀려 잘리지 않게
+    // 업무 화면(.page-layout)의 제목은 줄이지 않는다(포털이 그려 온 모양) — 60% 상한만 둔다
     const layoutTitle = rules(read("src/layout/page-layout.css")).find((r) => r.selectors.includes(".page-layout .grid-panel-title"));
-    expect(layoutTitle?.body).toMatch(/flex:\s*0 1 auto/);
+    expect(layoutTitle?.body).toMatch(/flex:\s*0 0 auto/);
+    expect(layoutTitle?.body).toMatch(/max-width:\s*60%/);
     expect(layoutTitle?.body).toMatch(/min-width:\s*0/);
   });
 
