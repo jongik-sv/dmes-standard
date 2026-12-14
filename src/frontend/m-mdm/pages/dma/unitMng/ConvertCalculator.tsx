@@ -127,6 +127,7 @@ export function ConvertCalculator({ unitOptions, selectedUnitCode, onError }: Co
       </table>
       {targets.length > 0 && (
         <AgDataGrid gridId="convertResult"
+          title="변환 결과"
           height="auto"
           columnSizing="fit"
           columns={RESULT_COLUMNS}

@@ -49,7 +49,7 @@ export function DomainCheckList({ validated, ok, issues, descendantResults, pend
         {issues.filter((i) => i.LEVEL === "WARN").length}건
       </p>
       {issues.length > 0 && (
-        <AgDataGrid gridId={`${gridId}Issues`} columnSizing="fit" columns={ISSUE_COLUMNS} data={issueData} rowKey="ROW_KEY"
+        <AgDataGrid gridId={`${gridId}Issues`} title="검사 오류·경고" columnSizing="fit" columns={ISSUE_COLUMNS} data={issueData} rowKey="ROW_KEY"
           height={160} />
       )}
       {descendantResults.length > 0 && (

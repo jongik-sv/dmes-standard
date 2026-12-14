@@ -6,7 +6,7 @@
  */
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { lengthText } from "@/layout/layout-calc";
-import { hint, sectionTitle } from "@/layout/styles";
+import { hint } from "@/layout/styles";
 import { versionStateLabel } from "@/layout/version-rows";
 import { fmtVer, normVer } from "@/shell";
 import type { UsedByRow } from "../types";
@@ -25,12 +25,10 @@ export function HeaderUsagePanel({ rows }: { rows: UsedByRow[] }) {
   const keyed = rows.map((r) => ({ ...r, ROW_KEY: `${r.LAYOUT_ID}-${normVer(r.VER) ?? r.VER}` }));
   return (
     <div data-testid="header-usage">
-      <p style={{ ...sectionTitle, padding: "var(--spacing-xs) 0" }}>
-        사용 전문(헤더 변경 영향도)
-        <span style={{ ...hint, fontWeight: "normal" }}> · 헤더 변경은 확정 apply_from 부터 사용 전문에 반영됩니다(전문 버전은 생기지 않음)</span>
-      </p>
+      <p style={{ ...hint, padding: "var(--spacing-xs) 0" }}>헤더 변경은 확정 apply_from 부터 사용 전문에 반영됩니다(전문 버전은 생기지 않음)</p>
       <div>
         <AgDataGrid gridId="headerUsage"
+          title="사용 전문(헤더 변경 영향도)"
           columnSizing="fit"
           columns={COLUMNS}
           data={keyed as unknown as Record<string, unknown>[]}

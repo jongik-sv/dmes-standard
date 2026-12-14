@@ -76,6 +76,7 @@ export function DomainTestCaseGrid({ cases, results, readOnly, showVars, onChang
   return (
     <div>
       <AgDataGrid gridId="testCases"
+        title="테스트 케이스"
         columnSizing="fit"
         columns={columns}
         data={rows}
