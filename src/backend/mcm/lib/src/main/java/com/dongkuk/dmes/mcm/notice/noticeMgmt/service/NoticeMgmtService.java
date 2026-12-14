@@ -808,13 +808,13 @@ public class NoticeMgmtService {
      */
     private Set<String> noticeCategories() {
         if (masterCodeLookup == null) {
-            log.warn("[noticeMgmt] 마루 코드 확인 포트가 없음 code={}", NoticeCodes.CATEGORY_CODE);
+            log.warn("[noticeMgmt] 마스터 코드 확인 포트가 없음 code={}", NoticeCodes.CATEGORY_CODE);
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, MasterCodeCheck.MSG_UNAVAILABLE);
         }
         try {
             return masterCodeLookup.items(NoticeCodes.CATEGORY_CODE);
         } catch (RuntimeException e) {
-            log.warn("[noticeMgmt] 마루 코드 확인 실패 code={} 원인={}", NoticeCodes.CATEGORY_CODE, e.toString());
+            log.warn("[noticeMgmt] 마스터 코드 확인 실패 code={} 원인={}", NoticeCodes.CATEGORY_CODE, e.toString());
             throw new BusinessException(ErrorCode.BUSINESS_ERROR, MasterCodeCheck.MSG_UNAVAILABLE);
         }
     }
