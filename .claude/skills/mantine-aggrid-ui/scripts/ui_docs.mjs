@@ -70,6 +70,7 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['처음 둘러보기 — 말풍선 안내 (`@dk-oasis/shared/tour`)', ['tour']],
   ['React Flow 캔버스 (`@dk-oasis/shared/react-flow`)', ['react-flow']],
   ['MDM 화면 메타 (`@dk-oasis/shared/mdm-meta`)', ['mdm-meta']],
+  ['마스터 코드 선택지·이름 (`@dk-oasis/shared/master-code`)', ['use-master-code']],
   ['탭·트리·룩업·기타', [
     'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'doc-help-modal', 'html-editor',
     'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'transfer-list', 'matrix-table',
@@ -175,6 +176,7 @@ export const EXPORT_FILES = DATA_OVERRIDE?.exportFiles ?? [
   'screen-ops/index.ts',
   'code-sandbox/index.ts',
   'mdm-meta/index.ts',
+  'master-code/index.ts',
   'components/matrix-table/index.ts',
   'components/charts/index.ts',
   'components/modal.tsx',

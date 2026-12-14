@@ -261,6 +261,10 @@
     "./evalex": {
       "types": "./dist/types/evalex/index.d.ts",
       "import": "./dist/evalex.js"
+    },
+    "./master-code": {
+      "types": "./dist/types/master-code/index.d.ts",
+      "import": "./dist/master-code.js"
     }
   },
   "files": [

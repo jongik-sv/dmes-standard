@@ -102,6 +102,10 @@
 
 - [MDM 화면 메타 (MdmMetaProvider · useMdmColumn · MdmMetaCard · MdmFieldLabel · useMdmValidation)](mdm-meta.md): 그리드 머리글·폼 라벨·상세 표(th) 라벨의 캡션과 툴팁을 MDM 컬럼 사전에서 가져오고, 입력값을 MDM 정의(필수·형식·길이·허용 코드·표준식)로 즉시 검사할 때 쓴다. 포털 탭이 공급자를 자동으로 씌우므로 캡션·툴팁은 화면이 아무것도 하지 않아도 붙는다. 값 검사는 화면이 켠다.
 
+## 마스터 코드 선택지·이름 (`@dk-oasis/shared/master-code`)
+
+- [useMasterCode](use-master-code.md): 마스터 코드(MDM 「마루 코드」)의 항목을 받아 선택 칸 선택지와 코드 → 이름 표시에 쓸 때 쓴다. 조회는 한 번만 돌고 같은 코드를 쓰는 칸들이 결과를 함께 쓴다.
+
 ## 탭·트리·룩업·기타
 
 - [Tabs](tabs.md): 한 영역 안에서 내용을 밑줄형 탭으로 나눠 보여 줄 때 쓴다. 탭 머리줄만 그리므로 본문 전환은 화면이 직접 한다. 포털 탭 안의 탭은 AI 도우미 단추 목록에 스스로 오른다(자리 `title`, 없으면 「탭」).

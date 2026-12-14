@@ -65,6 +65,7 @@ export default defineConfig((options) => ({
     lib: "src/lib/index.ts",
     "mdm-meta": "src/mdm-meta/index.ts",
     evalex: "src/evalex/index.ts",
+    "master-code": "src/master-code/index.ts",
   },
   format: ["esm"],
   target: "es2022",
