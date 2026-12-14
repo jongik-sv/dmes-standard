@@ -2,6 +2,7 @@
 /** 칸 머리 아이콘 단추로 칸을 접고 편다(2026-12-01). 접으면 칸 내용 대신 칸 아이콘만 있는 좁은 띠를 그린다. */
 import { act, createElement, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { FoldContext, Panel } from "./parts";
@@ -42,7 +43,7 @@ const click = async (el: Element | null) => {
 
 describe("칸 접기", () => {
   it("눈 단추를 누르면 띠로 접히고, 띠를 누르면 다시 펴진다", async () => {
-    await act(async () => root!.render(createElement(Harness)));
+    await act(async () => root!.render(createElement(MantineProvider, null, createElement(Harness))));
     expect(host.querySelector("#body")).not.toBeNull();
     // fold 를 주지 않은 칸에는 눈 단추가 없다
     expect(host.querySelectorAll('[data-testid^="pb-foldbtn-"]').length).toBe(1);

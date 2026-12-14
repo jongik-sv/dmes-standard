@@ -6,7 +6,7 @@
  */
 import { createContext, memo, useContext, type ReactNode } from "react";
 import { IconChevronsLeft, IconEye, IconEyeOff, IconPencil } from "@tabler/icons-react";
-import { Button } from "@dk-oasis/shared/form";
+import { Button, IconButton } from "@dk-oasis/shared/form";
 import { SortToggle, type SortState } from "@dk-oasis/shared/sort-toggle";
 import { legacyTip, openLegacy, type LegacyMode, type LegacyTarget } from "./nav";
 import { COL_SORT_OPTIONS, roleColorIndex, roleInitial, type BenchIndex, type ColSortKey } from "./model";
@@ -96,17 +96,13 @@ export function Panel({ title, icon, count, icons, hint, children, bodyClassName
       {head ?? (
         <div className="pb-panel-head">
           {foldKey && foldCtx ? (
-            <button
-              type="button"
-              className="pb-hicon"
-              title={`「${name}」 칸 접기`}
-              aria-label={`「${name}」 칸 접기`}
+            <IconButton
+              icon={icon ?? <IconChevronsLeft size={16} stroke={2} aria-hidden />}
+              label={`「${name}」 칸 접기`}
               aria-expanded
               data-testid={`pb-foldbtn-${foldKey}`}
               onClick={() => foldCtx.toggle(foldKey)}
-            >
-              {icon ?? <IconChevronsLeft size={16} stroke={2} aria-hidden />}
-            </button>
+            />
           ) : (
             icon && (
               <span className="pb-hicon" aria-hidden>

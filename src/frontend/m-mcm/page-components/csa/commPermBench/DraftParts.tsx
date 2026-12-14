@@ -8,7 +8,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { IconHistory, IconX } from "@tabler/icons-react";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Button } from "@dk-oasis/shared/form";
+import { Button, IconButton } from "@dk-oasis/shared/form";
 import { ModalFill } from "@dk-oasis/shared/modal";
 import type { GroupSameRow, ImpactResult, NewAddonRow, PermChangeOp, PermChangeRow, RetireRow, RoleWarnRow, SimCheckRow } from "./types";
 import { retireText } from "./clean";
@@ -424,9 +424,7 @@ const ChangeList = memo(function ChangeList({ list, canEdit, onRevert }: { list:
         <li key={c.key}>
           <span className={`pb-st ${c.op === "ADD" ? "add" : c.op === "DEL" ? "del" : "mod"}`}>{c.op === "ADD" ? "더함" : c.op === "DEL" ? "뺌" : "바꿈"}</span>
           <span>{c.text}</span>
-          <button type="button" className="pb-x" aria-label={`되돌리기: ${c.text}`} title="되돌리기" disabled={!canEdit} onClick={() => onRevert(c.key)}>
-            <IconX size={14} aria-hidden />
-          </button>
+          <IconButton icon={<IconX size={14} aria-hidden />} label={`되돌리기: ${c.text}`} title="되돌리기" tone="danger" size="sm" disabled={!canEdit} onClick={() => onRevert(c.key)} />
         </li>
       ))}
     </ul>
