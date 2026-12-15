@@ -16,6 +16,7 @@ import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -165,5 +166,22 @@ class CommRoleGrpMngSaveGuardTest extends CommSecMngJpaTestBase {
         assertThatThrownBy(() -> inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "inserted",
                 "ROLE_ID", "r1", "ROLE_NM", "x", "USE_TP", "Y")))))
                 .hasMessageStartingWith("PERM_DUP_ID: role:r1");
+    }
+
+    @Test
+    @DisplayName("새 역할·역할 그룹 ID 는 30자까지(DB 칸 길이). 31자는 DB 오류 대신 안내 문구로 거절, 한글도 글자 수로 센다")
+    void idLengthLimit() {
+        String id30 = "R".repeat(30);
+        String ko30 = "가".repeat(30);
+        assertThatThrownBy(() -> inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "inserted",
+                "ROLE_ID", id30 + "X", "ROLE_NM", "x", "USE_TP", "Y")))))
+                .hasMessageStartingWith("ROLE_ID_TOO_LONG: ");
+        assertThatThrownBy(() -> inTx(() -> service.saveCmRoleGrp(List.of(row("rowStatus", "inserted",
+                "ROLE_GROUP_ID", ko30 + "나", "ROLE_GROUP_NM", "x", "USE_TP", "Y")))))
+                .hasMessageStartingWith("ROLE_GROUP_ID_TOO_LONG: ");
+
+        inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "inserted", "ROLE_ID", id30, "ROLE_NM", "x", "USE_TP", "Y"))));
+        inTx(() -> service.saveCmRoleGrp(List.of(row("rowStatus", "inserted", "ROLE_GROUP_ID", ko30, "ROLE_GROUP_NM", "x", "USE_TP", "Y"))));
+        assertThat(groupRepo.existsById(ko30)).isTrue();
     }
 }

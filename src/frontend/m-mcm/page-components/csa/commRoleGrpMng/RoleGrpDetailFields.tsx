@@ -15,13 +15,15 @@ import { DatePicker, Input, Radio } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
+import { ROLE_ID_MAX } from "../commPermBench/roleRules";
 
 export type RoleGrpFieldKey = "ROLE_GROUP_ID" | "ROLE_GROUP_NM" | "ROLE_GROUP_DESC" | "USE_TP" | "START_ACTIVE_DATE" | "END_ACTIVE_DATE";
 
 export type RoleGrpFieldValues = Partial<Record<RoleGrpFieldKey, unknown>>;
 
-/** 역할 그룹 ID·이름·설명 최대 길이(AsIs xfdl maxlength, 역할 그룹 관리·작업대 공통). */
-export const ROLE_GROUP_ID_MAX = 100;
+/** 역할 그룹 ID 최대 길이 = DB 칸 길이(역할 ID 와 같은 30자, 서버도 같은 값으로 거절). */
+export const ROLE_GROUP_ID_MAX = ROLE_ID_MAX;
+/** 역할 그룹 이름·설명 최대 길이(AsIs xfdl maxlength, 역할 그룹 관리·작업대 공통). */
 export const ROLE_GROUP_NM_MAX = 100;
 export const ROLE_GROUP_DESC_MAX = 100;
 
@@ -66,7 +68,7 @@ export const RoleGrpDetailFields = memo(function RoleGrpDetailFields({
   return (
     <table style={DETAIL_TABLE_STYLE}>
       <tbody>
-        {/* D-001 역할 그룹 ID — 신규 행만 편집 (PK / V-004 필수 / xfdl:238 maxlength=90) */}
+        {/* D-001 역할 그룹 ID — 신규 행만 편집 (PK / V-004 필수) */}
         <tr>
           <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_GROUP_ID" label="역할 그룹 ID" required /></th>
           <td style={DETAIL_VALUE_CELL}>

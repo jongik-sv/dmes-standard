@@ -13,6 +13,7 @@ import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.dto.CommRoleGrpMngSearchMapReques
 import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.dto.CommRoleGrpMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commPerm.GroupUsageQuery;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroup;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
@@ -293,6 +294,11 @@ public class CommRoleGrpMngService {
                         log.warn("[commRoleGrpMng.saveCmRoleGrp] insert blocked — duplicate PK ROLE_GROUP_ID={} (silent skip)",
                                  roleGroupId);
                         continue;
+                    }
+                    // 새 ID 는 DB 칸 길이(30자)까지 — 넘으면 DB 오류 대신 안내 문구로 거절한다(권한 작업대와 같은 상한)
+                    if (roleGroupId.codePointCount(0, roleGroupId.length()) > RoleCleanPlan.ROLE_ID_MAX) {
+                        throw new BusinessException(ErrorCode.INVALID_VALUE, "ROLE_GROUP_ID_TOO_LONG: 역할 그룹 ID 는 "
+                                + RoleCleanPlan.ROLE_ID_MAX + "자까지 입력할 수 있습니다 (" + roleGroupId + ")");
                     }
                     requireNoCaseVariant(roleGroupId);
                     SecRoleGroup entity = new SecRoleGroup();

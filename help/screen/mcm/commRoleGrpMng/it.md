@@ -40,9 +40,10 @@
 
 ### 저장 규칙
 
-`saveCmRoleGrp` :249 가 아래 규칙을 검사합니다.
+`saveCmRoleGrp` :250 가 아래 규칙을 검사합니다.
 
 - 같은 ID 의 새 행은 오류 없이 건너뜁니다(`cnt_merge` 0). 대소문자만 다른 ID 는 `PERM_DUP_ID` 로 거절합니다.
+- 새 ID 는 30자까지입니다(DB 컬럼 길이, 글자 수 기준). 넘으면 `ROLE_GROUP_ID_TOO_LONG` 으로 거절합니다. 화면 입력도 30자입니다.
 - 삭제는 세 가지를 확인합니다.
   - 팀 표준(`TB_MCM_SEC_DEPT_ROLEGROUP`)에 사용 중이면 거절합니다.
   - 개인 소속(`TB_MCM_SEC_USER_MAPPING`)이나 역할 연결이 1건이라도 있으면 오류 없이 건너뜁니다.
@@ -54,7 +55,7 @@
 
 ### 역할 추가·제외 규칙
 
-`saveCmRoleGrpMap` :401 이 아래 규칙을 검사합니다.
+`saveCmRoleGrpMap` :407 이 아래 규칙을 검사합니다.
 
 - 이미 있는 연결 추가, 없는 연결 제외, 빈 키 행은 건너뛰고 `cnt_skip` 에 집계합니다.
 - 시스템관리자 역할(`SYSADMIN`, `ROLE_SYSADMIN`)은 기한 있는 소속이 남은 그룹에 추가할 수 없습니다.
@@ -124,7 +125,7 @@ flowchart TD
   2. 추가·수정·삭제 행이 있으면 `TB_MCM_SEC_ROLE` 의 시스템관리자 역할 행을 `FOR UPDATE WAIT 10` 으로 잠그고, 저장 전 보유자를 조회합니다
 - **출력**: 저장 전 보유자(P-06 에서 사용)
 - **예외**: `SYSADMIN_ONLY: 시스템관리자만 시스템관리자 권한을 바꿀 수 있습니다` · 잠금 대기 초과 `PERM_BUSY: 다른 권한 저장이 진행 중입니다. 잠시 뒤 다시 저장하세요`
-- **소스**: `requireSysadminFor` :557 · `beginSysadminCheck` :116 · `csa/commPerm/SysadminGuard.java` `begin` :257
+- **소스**: `requireSysadminFor` :563 · `beginSysadminCheck` :117 · `csa/commPerm/SysadminGuard.java` `begin` :257
 </details>
 
 ### 저장 P-03-P-06
@@ -140,7 +141,7 @@ flowchart TD
 - **출력**: `TB_MCM_SEC_ROLEGROUP` 1행 삭제
 - **예외**: `팀 표준 n곳에서 쓰는 그룹이라 삭제할 수 없습니다 (<ID>)`
 - **화면 선검사**: [행삭제] 때 `deleteBlockReason`(`rolegrp-edit.ts` :72)이 부여받은 사람(`USER_ID`)·연결 역할 수(`ROLE_CNT`)로 먼저 거절합니다
-- **소스**: 분기 :271-289 · `SecRoleGroupRepository` `countDeptRoleGroupByRoleGroupId` :112
+- **소스**: 분기 :272-290 · `SecRoleGroupRepository` `countDeptRoleGroupByRoleGroupId` :112
 </details>
 
 <details>
@@ -149,11 +150,12 @@ flowchart TD
 - **입력**: 상태 `inserted`·`C` 행
 - **처리**:
   1. 같은 ID 가 있으면 경고 로그만 남기고 건너뜁니다
-  2. 대소문자만 다른 ID 가 있으면 거절합니다(V33 유니크 인덱스 위반 전에 검사)
-  3. 시작일 빈 값 = 지금, 기한일 빈 값 = 9999-12-31 00:00
+  2. ID 가 30자를 넘으면 거절합니다
+  3. 대소문자만 다른 ID 가 있으면 거절합니다(V33 유니크 인덱스 위반 전에 검사)
+  4. 시작일 빈 값 = 지금, 기한일 빈 값 = 9999-12-31 00:00
 - **출력**: `TB_MCM_SEC_ROLEGROUP` 1행. 감사 9칸은 `McmAuditListener` 가 입력합니다
-- **예외**: `PERM_DUP_ID: group:<ID>`
-- **소스**: 분기 :290-306 · `requireNoCaseVariant` :163 · `END_OF_TIME` :84
+- **예외**: `ROLE_GROUP_ID_TOO_LONG: …` · `PERM_DUP_ID: group:<ID>`
+- **소스**: 분기 :291-312 · `requireNoCaseVariant` :164 · `END_OF_TIME` :85
 </details>
 
 <details>
@@ -163,7 +165,7 @@ flowchart TD
 - **처리**: 이름·설명·사용 여부·기간을 행 값으로 수정합니다. 사용 여부나 기간이 바뀐 그룹 ID 를 수집합니다
 - **출력**: `TB_MCM_SEC_ROLEGROUP` update
 - **예외**: DB 에 없는 ID 는 경고 로그만 남기고 건너뜁니다
-- **소스**: 분기 :307-328
+- **소스**: 분기 :313-334
 </details>
 
 <details>
@@ -176,7 +178,7 @@ flowchart TD
   3. `findAll` 로 전체 그룹을 다시 조회해 `USER_CNT`·`ROLE_CNT` 를 붙입니다
 - **출력**: `cnt_merge` · `ds_main`. 화면은 `ds_main` 을 사용하지 않고, 현재 조건으로 다시 조회한 뒤 선택했던 그룹을 다시 선택합니다
 - **예외**: `SELF_LOCKOUT: 본인 계정의 시스템관리자 권한은 뺄 수 없습니다` · `LAST_SYSADMIN: 마지막 시스템관리자는 …`
-- **소스**: `verifySysadmin` :120 · 이벤트 :336-341 · 응답 :343-352 · `SysadminGuard` `verify` :351
+- **소스**: `verifySysadmin` :121 · 이벤트 :342-347 · 응답 :349-358 · `SysadminGuard` `verify` :351
 </details>
 
 ### 역할 추가·제외 P-07-P-10
@@ -197,7 +199,7 @@ flowchart TD
 - **입력**: 요청 행의 그룹 ID·역할 ID
 - **처리**: 민감 역할이나 민감 그룹이 있으면 시스템관리자만 통과합니다. 제외 행이 있거나 시스템관리자 역할을 추가하면 P-02 와 같이 잠급니다
 - **예외**: `SYSADMIN_ONLY: …` · `PERM_BUSY: …`
-- **소스**: :410-412 · `addsSysadminRole` :128
+- **소스**: :416-418 · `addsSysadminRole` :129
 </details>
 
 <details>
@@ -211,7 +213,7 @@ flowchart TD
   4. 그 밖의 상태는 건너뜀
 - **출력**: `TB_MCM_SEC_ROLEGROUP_MAPPING` insert·delete
 - **예외**: `PERM_FORBIDDEN: group:<ID> 기한 있는 소속이 있는 그룹에는 시스템관리자 역할을 줄 수 없습니다` · `PERM_TEAM_STD_SENSITIVE: 팀 표준에 쓰는 그룹에는 시스템관리자 · 민감 권한 역할을 더할 수 없습니다 (<ID>)`
-- **소스**: 루프 :413-464 · `requireNoDatedMember` :144 · `requireNotSensitiveForTeamStd` :155
+- **소스**: 루프 :419-470 · `requireNoDatedMember` :145 · `requireNotSensitiveForTeamStd` :156
 </details>
 
 <details>
@@ -220,17 +222,17 @@ flowchart TD
 - **처리**: P-06 과 같은 시스템관리자 검증. 추가하거나 제외한 역할이 있으면 `RoleChangedEvent` 1건을 발행합니다
 - **출력**: `cnt_merge` · `cnt_skip` · `ds_roleGrpMap`(마지막 행 그룹의 연결)
 - **화면 문구**: `n건 저장되었습니다.` 건너뛴 행이 있으면 `(n건은 이미 연결됐거나 대상이 없어 처리되지 않았습니다)` 가 붙습니다
-- **소스**: :465-479
+- **소스**: :471-485
 </details>
 
 ## 조회 동작
 
 | action | 메서드 | 조회 대상 | 처리 내용 |
 |---|---|---|---|
-| `search` | `searchCmRoleGrp` :204 | SEC_ROLEGROUP, USER_MAPPING, DEPT_ROLEGROUP·USER_TEAM, ROLEGROUP_MAPPING | ID·이름 대소문자 무시 부분 일치, 사용 여부 일치. 시작일 순. 행마다 `USER_ID`(삭제 거절 판단용 한 명)·`USER_CNT`·`ROLE_CNT` 를 붙입니다 |
-| `searchCmRoleGrpMap` | `searchCmRoleGrpMap` :366 | ROLEGROUP_MAPPING ⋈ SEC_ROLE | 그룹에 포함된 역할. 역할 ID 순 |
-| `searchCmRole` | `searchCmRole` :495 | SEC_ROLE | `USE_TP = 'Y'` 이고 그룹에 아직 없는 역할 |
-| `searchCmRoleGrpMenu` | `searchCmRoleGrpMenu` :516 | SEC_ROLE_PERM, 메뉴·폴더 | 그룹 역할의 메뉴 트리. 화면에서는 호출하지 않습니다 |
+| `search` | `searchCmRoleGrp` :205 | SEC_ROLEGROUP, USER_MAPPING, DEPT_ROLEGROUP·USER_TEAM, ROLEGROUP_MAPPING | ID·이름 대소문자 무시 부분 일치, 사용 여부 일치. 시작일 순. 행마다 `USER_ID`(삭제 거절 판단용 한 명)·`USER_CNT`·`ROLE_CNT` 를 붙입니다 |
+| `searchCmRoleGrpMap` | `searchCmRoleGrpMap` :372 | ROLEGROUP_MAPPING ⋈ SEC_ROLE | 그룹에 포함된 역할. 역할 ID 순 |
+| `searchCmRole` | `searchCmRole` :501 | SEC_ROLE | `USE_TP = 'Y'` 이고 그룹에 아직 없는 역할 |
+| `searchCmRoleGrpMenu` | `searchCmRoleGrpMenu` :522 | SEC_ROLE_PERM, 메뉴·폴더 | 그룹 역할의 메뉴 트리. 화면에서는 호출하지 않습니다 |
 
 - 그룹 행을 선택하면 화면이 `searchCmRoleGrpMap`·`searchCmRole` 을 함께 호출합니다(`page.tsx` `loadSubGrids` :430). 새 행에서는 호출하지 않습니다.
 - 「전체 역할」 위 「Role」 칸은 서버를 호출하지 않고 화면에서 역할 ID 로만 필터링합니다(`filteredRoleRows` :423).
@@ -244,13 +246,13 @@ flowchart TD
 
 | 컬럼 | 화면 칸 | DB 길이 | 화면 입력 제한 | 사용처 |
 |---|---|---|---|---|
-| `ROLE_GROUP_ID` PK | 역할 그룹 ID | 30 | 100 | 소속·연결의 키. `UPPER` 유니크 인덱스(V33) |
+| `ROLE_GROUP_ID` PK | 역할 그룹 ID | 30 | 30 | 소속·연결의 키. `UPPER` 유니크 인덱스(V33) |
 | `ROLE_GROUP_NM` | 역할 그룹명 | 100 | 100 | 화면 이름 |
 | `ROLE_GROUP_DESC` | 역할 그룹 설명 | 300 | 100 | 설명 |
 | `USE_TP` | 사용 여부 | 1 | Y·N | N 이면 권한 계산에서 제외(계산). 화면 이름은 MDM 마스터코드 `USE_YN`(기본 사용·미사용) |
 | `START_ACTIVE_DATE` · `END_ACTIVE_DATE` | 유효 개시일·기한일 | timestamp(6) | 날짜 | 기간 밖이면 권한 계산에서 제외(계산). 날짜는 0시로 저장 |
 
-- 길이 근거: `V1__baseline.sql` :341-358 · `entity/SecRoleGroup.java` :50-79 · 화면 `RoleGrpDetailFields.tsx` :24-26.
+- 길이 근거: `V1__baseline.sql` :341-358 · `entity/SecRoleGroup.java` :50-79 · 화면 `RoleGrpDetailFields.tsx` :25-28.
 
 ### TB_MCM_SEC_ROLEGROUP_MAPPING
 
@@ -303,6 +305,7 @@ flowchart TD
 | 문구 | 원인 | 조치 |
 |---|---|---|
 | `0건 저장되었습니다.` | 같은 ID 새 행, 또는 소속·연결이 남은 그룹 삭제 | 조회로 확인. 소속은 사용자 관리에서, 연결은 ▶ 로 먼저 제외 |
+| `ROLE_GROUP_ID_TOO_LONG: …` | 새 ID 가 30자 초과 | 30자 이하로 입력 |
 | `PERM_DUP_ID: group:<ID>` | 대소문자만 다른 ID 가 있음 | 기존 그룹을 사용 |
 | `팀 표준 n곳에서 쓰는 그룹이라 삭제할 수 없습니다` | 팀 표준에 사용 중 | 팀 기본 권한에서 제외 |
 | `PERM_FORBIDDEN: … 기한 있는 소속이 있는 그룹에는 …` | 기한 있는 소속이 남은 그룹에 시스템관리자 역할 추가 | 기한 없는 소속만 있는 그룹을 사용 |
@@ -317,12 +320,11 @@ flowchart TD
 
 소스 확인 중 발견한 불일치입니다. 수정하지 않고 기록만 합니다.
 
-- **역할 그룹 ID 길이**: 화면 입력은 100자입니다(`RoleGrpDetailFields.tsx:24`, `user.md` 도 「100자까지」). DB·entity 는 30자입니다(`V1__baseline.sql:342`, `SecRoleGroup.java:50`). 같은 파일 :69 주석은 「maxlength=90」 입니다. 31자 이상 저장 시 오류 여부는 실측하지 않았습니다.
-- **역할 그룹 설명 길이**: 화면은 100자(`RoleGrpDetailFields.tsx:26`), DB·entity 는 300자(`V1__baseline.sql:344`, `SecRoleGroup.java:58`)입니다.
+- **역할 그룹 설명 길이**: 화면은 100자(`RoleGrpDetailFields.tsx:28`), DB·entity 는 300자(`V1__baseline.sql:344`, `SecRoleGroup.java:58`)입니다.
 - **`cancel` 키 설명**: `rest-supplement.json:25` 에는 「행 취소 버튼」 으로 기록되어 있습니다. 화면에서는 [초기화]가 `cancel` 을 사용합니다(`page.tsx:833`). [행취소] 버튼(`page.tsx:902`)에는 action 키가 없습니다.
-- **사용하지 않는 action**: `searchCmRoleGrpMenu` 는 BPMN·서비스(:516)·`api.ts:177`·허용 값에 있지만 화면에서 호출하지 않습니다(`page.tsx:33` 주석).
+- **사용하지 않는 action**: `searchCmRoleGrpMenu` 는 BPMN·서비스(:522)·`api.ts:177`·허용 값에 있지만 화면에서 호출하지 않습니다(`page.tsx:33` 주석).
 - **새 행 유효 개시일**: `emptyRow`(`page.tsx:281`)는 UTC 날짜(`toISOString`)를 사용합니다. 한국 시각 0-9시에 행을 추가하면 전날 날짜가 입력됩니다. 비활성화 판정은 KST(`rolegrp-edit.ts:108`) 기준입니다.
-- **삭제 거절 방식이 두 가지**: 팀 표준은 오류로 알리지만(:274-277) 개인 소속·역할 연결은 오류 없이 건너뜁니다(:281-285). 화면 선검사(`deleteBlockReason`)에서 거절하지 못한 경우 `0건 저장되었습니다.` 만 표시됩니다.
+- **삭제 거절 방식이 두 가지**: 팀 표준은 오류로 알리지만(:275-278) 개인 소속·역할 연결은 오류 없이 건너뜁니다(:282-286). 화면 선검사(`deleteBlockReason`)에서 거절하지 못한 경우 `0건 저장되었습니다.` 만 표시됩니다.
 
 ## 소스 위치
 
