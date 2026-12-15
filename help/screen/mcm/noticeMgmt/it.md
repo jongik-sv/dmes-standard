@@ -22,7 +22,7 @@
 | 주 테이블 | `MCMAPUSER.TB_MCM_NOTICE`(저장) · `TB_MCM_NOTICE_TARGET`(저장, 게시 대상 역할) |
 | 조회하는 쪽 | 홈 공지 위젯 `noticeBoard` 서비스(`…/notice/noticeBoard/service/NoticeBoardService.java`) |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(`SpringTransactionHandler`). 서비스에 `@Transactional` 을 붙이면 OASIS 파라미터 바인딩이 깨집니다 |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `f103067ce` |
 
 ## 업무 목적
 
