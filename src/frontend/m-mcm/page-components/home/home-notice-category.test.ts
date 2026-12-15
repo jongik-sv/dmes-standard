@@ -22,9 +22,24 @@ describe("홈 공지 분류 — MDM 마스터코드 NOTICE_CTG", () => {
     expect(noticeCategory("NEWS")).toBe("NEWS");
   });
 
-  it("배지 색은 코드로 정하고 모르는 코드는 neutral", () => {
+  it("배지 색은 MDM 「배지 색」(ATTR01)을 받지 못하면 코드로 정하고 모르는 코드는 neutral", () => {
     expect(noticeCategoryTone("URGENT")).toBe("danger");
     expect(noticeCategoryTone("NEWS")).toBe("neutral");
+    expect(noticeCategoryTone("MAINT", undefined)).toBe("warning");
+  });
+
+  it("배지 색은 MDM 「배지 색」(ATTR01) 값이 neutral·warning·danger 면 그 값을 쓴다", () => {
+    expect(noticeCategoryTone("MAINT", "danger")).toBe("danger");
+    expect(noticeCategoryTone("NEWS", " warning ")).toBe("warning");
+    expect(noticeCategoryTone("URGENT", "neutral")).toBe("neutral");
+  });
+
+  it("MDM 값이 비었거나 모르는 값이면 코드 기본 색으로 돌아간다", () => {
+    expect(noticeCategoryTone("URGENT", "")).toBe("danger");
+    expect(noticeCategoryTone("URGENT", "red")).toBe("danger");
+    expect(noticeCategoryTone("URGENT", "success")).toBe("danger");
+    expect(noticeCategoryTone("NEWS", "red")).toBe("neutral");
+    expect(noticeCategoryTone("MAINT", null)).toBe("warning");
   });
 
   it("긴급 띠는 URGENT 코드만 고른다", () => {

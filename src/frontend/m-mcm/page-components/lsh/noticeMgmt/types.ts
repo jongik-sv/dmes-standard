@@ -85,18 +85,31 @@ export const NOTICE_CATEGORY_LABEL: Readonly<Record<string, string>> = {
   URGENT: "긴급",
 };
 
+/** 분류 배지 색 이름 — shared Badge tone 중 공지 분류가 쓰는 셋. */
+export type NoticeCategoryTone = "neutral" | "warning" | "danger";
+
+/** 분류 배지 색을 담은 마스터 코드 속성 칸 — NOTICE_CTG 의 ATTR01(「배지 색」, mdm V18). */
+export const NOTICE_CATEGORY_TONE_ATTR = "ATTR01";
+
+const NOTICE_TONES: ReadonlySet<string> = new Set<NoticeCategoryTone>(["neutral", "warning", "danger"]);
+
 /**
- * 분류 배지 색 — 홈 공지 카드(m-mcm home NOTICE_CATEGORY_TONE)와 같은 뜻. 색은 코드로 정한다.
- * MDM 의 ATTR01(배지 색)과 같은 값이지만 useMasterCode 가 속성을 주지 않아 여기 둔다. 모르는 코드는 neutral.
+ * 분류 배지 색 — MDM 속성을 받지 못할 때 쓸 값(V18 ATTR01 과 같다). 홈 공지 카드(m-mcm home NOTICE_CATEGORY_TONE)와 같은 뜻.
+ * 모르는 코드는 neutral(noticeCategoryTone).
  */
-export const NOTICE_CATEGORY_TONE: Readonly<Record<string, "neutral" | "warning" | "danger">> = {
+export const NOTICE_CATEGORY_TONE: Readonly<Record<string, NoticeCategoryTone>> = {
   NORMAL: "neutral",
   MAINT: "warning",
   URGENT: "danger",
 };
 
-/** 분류 코드 → 배지 색. 모르는 코드는 neutral. */
-export function noticeCategoryTone(code: string): "neutral" | "warning" | "danger" {
+/**
+ * 분류 코드 → 배지 색. 마스터 코드 NOTICE_CTG 「배지 색」(ATTR01) 값 `attr` 이 neutral·warning·danger 중 하나면 그 값,
+ * 아니면(받지 못함·빈 칸·다른 값) NOTICE_CATEGORY_TONE, 거기도 없으면 neutral.
+ */
+export function noticeCategoryTone(code: string, attr?: string | null): NoticeCategoryTone {
+  const fromMdm = attr?.trim();
+  if (fromMdm && NOTICE_TONES.has(fromMdm)) return fromMdm as NoticeCategoryTone;
   return NOTICE_CATEGORY_TONE[code] ?? "neutral";
 }
 

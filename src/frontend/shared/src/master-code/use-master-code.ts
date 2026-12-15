@@ -4,7 +4,8 @@
  * MDM 마스터 코드 항목 조회 훅 — 조회 칸·입력 칸 선택지와 표 열의 코드 → 이름 표시가 함께 쓴다.
  *
  * - 조회: `apiLovMaster(module, code, group?)` → `GET /api/{module}/lov/master/{code}[/{group}]`.
- *   응답은 REST 봉투 `{ data: [{ value, displayValue }] }`.
+ *   응답은 REST 봉투 `{ data: [{ value, displayValue, alterName?, attrs? }] }`. `attrs` 는 MDM 항목의 값이 있는 속성 칸
+ *   (`{ ATTR01: "danger" }`)이다(2026-12-15). 선택지에는 값이 있을 때만 `alterName`·`attrs` 를 싣고, `attrOf(값, "ATTR01")` 로 읽는다.
  * - 보관: (module, code, group) 마다 모듈 수준에서 약속 하나를 둔다. 같은 키를 동시에 부르면 그 약속을 함께 본다.
  * - 시간 상한 `MASTER_CODE_TIMEOUT_MS`(8초). 실패·시간 초과·빈 결과는 보관하지 않아 다음 마운트에서 다시 조회한다
  *   (시드 전에 한 번 비어 돌아온 결과가 화면을 닫을 때까지 「없음」 으로 굳는 일을 막는다).
@@ -21,6 +22,10 @@ import { apiLovMaster } from "../http";
 export interface MasterCodeOption {
   value: string;
   label: string;
+  /** 다른 이름(영문 이름 등). 조회 결과에 값이 있을 때만 있다. */
+  alterName?: string;
+  /** 속성 칸 이름(`ATTR01`~`ATTR10`) → 값. 조회 결과에 값이 있는 칸이 있을 때만 있다. */
+  attrs?: Readonly<Record<string, string>>;
 }
 
 /** 조회가 비었을 때 쓸 이름 — `{ 코드: 이름 }` 표 또는 선택지 배열. 모듈 상수로 둔다. */
@@ -29,9 +34,27 @@ export type MasterCodeFallback = Readonly<Record<string, string>> | readonly Mas
 /** 응답이 이 시간 안에 오지 않으면 포기하고 다음 마운트에서 다시 조회한다. */
 export const MASTER_CODE_TIMEOUT_MS = 8000;
 
-/** REST ApiResponse 봉투({success, data, …}) — data 가 Lov[{value, displayValue}] 행. */
+/** REST ApiResponse 봉투({success, data, …}) — data 가 Lov[{value, displayValue, alterName?, attrs?}] 행. */
+interface LovRow {
+  value: string;
+  displayValue: string;
+  alterName?: string | null;
+  attrs?: Record<string, unknown> | null;
+}
 interface LovResponse {
-  data?: { value: string; displayValue: string }[] | null;
+  data?: LovRow[] | null;
+}
+
+/** 행 → 선택지. 다른 이름·속성은 값이 있을 때만 싣는다(옛 모양 `{ value, label }` 그대로 두려고). */
+function toOption(d: LovRow): MasterCodeOption {
+  const o: MasterCodeOption = { value: d.value, label: d.displayValue || d.value };
+  if (typeof d.alterName === "string" && d.alterName.trim()) o.alterName = d.alterName;
+  if (d.attrs && typeof d.attrs === "object") {
+    const attrs: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.attrs)) if (typeof v === "string" && v.trim()) attrs[k] = v;
+    if (Object.keys(attrs).length > 0) o.attrs = attrs;
+  }
+  return o;
 }
 
 const NO_OPTIONS: MasterCodeOption[] = [];
@@ -69,7 +92,7 @@ export function fetchMasterCode(module: string, code: string, group?: string): P
   if (current) return current;
   const mine: Promise<MasterCodeOption[]> = withTimeout(apiLovMaster<LovResponse>(module, code, group || undefined), MASTER_CODE_TIMEOUT_MS)
     .then((res) => {
-      const rows = (res?.data ?? []).filter((d) => d && d.value).map((d) => ({ value: d.value, label: d.displayValue || d.value }));
+      const rows = (res?.data ?? []).filter((d) => d && d.value).map(toOption);
       // 빈 결과는 보관하지 않는다 — 다음 마운트에서 다시 조회한다.
       if (rows.length === 0 && fetching.get(key) === mine) fetching.delete(key);
       return rows;
@@ -95,6 +118,13 @@ export function masterCodeLabels(options: readonly MasterCodeOption[]): Record<s
   return m;
 }
 
+/** 선택지 → `{ 코드: { 속성 칸: 값 } }` 표. 속성이 없는 코드는 싣지 않는다. */
+function masterCodeAttrs(options: readonly MasterCodeOption[]): Record<string, Readonly<Record<string, string>>> {
+  const m: Record<string, Readonly<Record<string, string>>> = {};
+  for (const o of options) if (o.attrs) m[o.value] = o.attrs;
+  return m;
+}
+
 function normalizeFallback(fallback: MasterCodeFallback | undefined): MasterCodeOption[] {
   if (!fallback) return NO_OPTIONS;
   if (Array.isArray(fallback)) return (fallback as readonly MasterCodeOption[]).filter((o) => o && o.value).map((o) => ({ value: o.value, label: o.label || o.value }));
@@ -117,6 +147,11 @@ export interface MasterCodeState {
   labels: Record<string, string>;
   /** 코드 → 이름. 모르는 코드는 코드 그대로, 빈 값은 빈 문자열. */
   labelOf: (value: string | null | undefined) => string;
+  /**
+   * 코드의 속성 값(예: `attrOf("URGENT", "ATTR01")` → `"danger"`). 조회 결과에만 있다 — 조회 중·실패·빈 결과(fallback)·모르는 코드·빈 칸은
+   * `undefined`. 화면은 `undefined` 일 때 쓸 값을 직접 정한다.
+   */
+  attrOf: (value: string | null | undefined, attr: string) => string | undefined;
   /** 조회가 아직 끝나지 않았다(code 가 비면 false). */
   loading: boolean;
   /** 조회 결과가 비어 fallback 을 보여 주고 있다. */
@@ -159,6 +194,15 @@ export function useMasterCode(module: string, code: string | null | undefined, o
 
   const labelOf = useCallback((value: string | null | undefined) => (value ? (labels[value] ?? value) : ""), [labels]);
 
+  const attrs = useMemo(() => masterCodeAttrs(fetched), [fetched]);
+  const attrOf = useCallback(
+    (value: string | null | undefined, attr: string) => (value ? attrs[value]?.[attr] : undefined),
+    [attrs],
+  );
+
   const loading = key !== "" && loaded?.key !== key;
-  return useMemo(() => ({ options, labels, labelOf, loading, fromFallback }), [options, labels, labelOf, loading, fromFallback]);
+  return useMemo(
+    () => ({ options, labels, labelOf, attrOf, loading, fromFallback }),
+    [options, labels, labelOf, attrOf, loading, fromFallback],
+  );
 }

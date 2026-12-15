@@ -13,7 +13,6 @@ import { formatPeriod, toLocalDateTime } from "./notice-logic";
 import {
   CONTENT_FORMAT_SHORT,
   TARGET_SCOPE_LABEL,
-  noticeCategoryTone,
   type NoticeForm,
 } from "./types";
 import { useNoticeCategories } from "./use-notice-categories";
@@ -32,7 +31,7 @@ export function NoticeHomePreview({
   targetText,
   onClose,
 }: NoticeHomePreviewProps) {
-  const { labelOf: categoryLabel } = useNoticeCategories();
+  const { labelOf: categoryLabel, toneOf: categoryTone } = useNoticeCategories();
   if (!form) return null;
 
   const author = form.C_USR_ID.trim();
@@ -53,7 +52,7 @@ export function NoticeHomePreview({
             {form.TITLE.trim() || "(제목 없음)"}
           </h4>
           <Badge
-            tone={noticeCategoryTone(form.NOTICE_CATEGORY)}
+            tone={categoryTone(form.NOTICE_CATEGORY)}
             label={categoryLabel(form.NOTICE_CATEGORY)}
           />
           <Badge

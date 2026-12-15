@@ -5,7 +5,7 @@
  * (ContentBody resizable, 크기는 사용자별로 "mcm.home.notice" 에 저장). 목록·본문은 각자 스크롤하므로
  * 고른 공지의 본문 길이가 홈 전체 배치를 움직이지 않는다.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ContentBody, ContentPanel } from "@dk-oasis/shared/layout";
 import { Badge, Button } from "@dk-oasis/shared/form";
 import { WidgetHeaderActions, WidgetTitleExtra } from "@dk-oasis/shared/widget";
@@ -15,6 +15,7 @@ import { useMasterCode } from "@dk-oasis/shared/master-code";
 import {
   NOTICE_CATEGORY_CODE,
   NOTICE_CATEGORY_LABEL,
+  NOTICE_CATEGORY_TONE_ATTR,
   NOTICE_FORMAT_LABEL,
   NOTICE_LOAD_ERROR,
   NOTICE_MGMT_PAGE_ID,
@@ -49,10 +50,12 @@ export interface NoticeCardProps {
 
 /** 분류 코드 → 이름(MDM 마스터코드 NOTICE_CTG). */
 type CategoryLabelOf = (code: string) => string;
+/** 분류 코드 → 「배지 색」 속성 값(MDM 마스터코드 NOTICE_CTG ATTR01). 받지 못하면 undefined. */
+type CategoryToneAttrOf = (code: string) => string | undefined;
 
-function CategoryBadge({ row, labelOf }: { row: NoticeBoardRow; labelOf: CategoryLabelOf }) {
+function CategoryBadge({ row, labelOf, toneAttrOf }: { row: NoticeBoardRow; labelOf: CategoryLabelOf; toneAttrOf: CategoryToneAttrOf }) {
   const cat = noticeCategory(row.NOTICE_CATEGORY);
-  return <Badge tone={noticeCategoryTone(cat)} label={labelOf(cat)} />;
+  return <Badge tone={noticeCategoryTone(cat, toneAttrOf(cat))} label={labelOf(cat)} />;
 }
 
 function FormatBadge({ row }: { row: NoticeBoardRow }) {
@@ -66,11 +69,13 @@ function NoticeViewer({
   detail,
   onRetryDetail,
   categoryLabel,
+  categoryToneAttr,
 }: {
   row: NoticeBoardRow;
   detail?: NoticeDetailState;
   onRetryDetail?: () => void;
   categoryLabel: CategoryLabelOf;
+  categoryToneAttr: CategoryToneAttrOf;
 }) {
   const author = noticeAuthor(row);
   const createdAt = toLocalDateTime(row.C_AT);
@@ -81,7 +86,7 @@ function NoticeViewer({
         <h4 className="mcm-home-viewer__title" data-testid="home-notice-viewer-title">
           {row.TITLE || "(제목 없음)"}
         </h4>
-        <CategoryBadge row={row} labelOf={categoryLabel} />
+        <CategoryBadge row={row} labelOf={categoryLabel} toneAttrOf={categoryToneAttr} />
         <FormatBadge row={row} />
         {(author || createdAt) && (
           <span className="mcm-home-viewer__meta">
@@ -131,8 +136,9 @@ export function NoticeCard({
   const [narrow, setNarrow] = useState(false);
   const rows = state.status === "ok" ? state.rows : [];
   const selected = rows.find((r) => noticeKey(r) === selectedId) ?? null;
-  // 분류 이름 — MDM 마스터코드 NOTICE_CTG(받지 못하면 일반·점검·긴급).
-  const { labelOf: categoryLabel } = useMasterCode("mcm", NOTICE_CATEGORY_CODE, { fallback: NOTICE_CATEGORY_LABEL });
+  // 분류 이름·배지 색 — MDM 마스터코드 NOTICE_CTG 이름·ATTR01(받지 못하면 일반·점검·긴급, 색은 NOTICE_CATEGORY_TONE).
+  const { labelOf: categoryLabel, attrOf } = useMasterCode("mcm", NOTICE_CATEGORY_CODE, { fallback: NOTICE_CATEGORY_LABEL });
+  const categoryToneAttr = useCallback((code: string) => attrOf(code, NOTICE_CATEGORY_TONE_ATTR), [attrOf]);
 
   // 폭 0(아직 배치 전·숨김)은 알 수 없음으로 보고 가로를 유지한다. ResizeObserver 가 없는 환경은 처음 잰 폭만 쓴다.
   useLayoutEffect(() => {
@@ -232,7 +238,7 @@ export function NoticeCard({
                     data-notice-id={id}
                     onClick={() => onSelect(id)}
                   >
-                    <CategoryBadge row={row} labelOf={categoryLabel} />
+                    <CategoryBadge row={row} labelOf={categoryLabel} toneAttrOf={categoryToneAttr} />
                     <span className="mcm-home-nlist__title" title={row.TITLE}>
                       {row.TITLE}
                     </span>
@@ -251,7 +257,7 @@ export function NoticeCard({
         <ContentPanel key="viewer" flex={7} minSize={narrow ? 100 : 240}>
           <div className="mcm-home-scroll" ref={viewerRef} data-testid="home-notice-viewer">
             {selected ? (
-              <NoticeViewer row={selected} detail={detail} onRetryDetail={onRetryDetail} categoryLabel={categoryLabel} />
+              <NoticeViewer row={selected} detail={detail} onRetryDetail={onRetryDetail} categoryLabel={categoryLabel} categoryToneAttr={categoryToneAttr} />
             ) : (
               <div className="mcm-home-state">선택한 공지가 없습니다.</div>
             )}
