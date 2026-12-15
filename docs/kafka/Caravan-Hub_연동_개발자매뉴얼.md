@@ -153,6 +153,7 @@ caravan-hub가 Kafka에서 꺼내 **모듈의 `POST /dmomApi/v1/receive`** 를 �
   - `X-Client-Key`: 공유키. cactus `ClientKeyFilter`가 확인
   - `X-Authenticated-User`: 모듈 설정 `cactus.dmom.receive-callers`에 있는 이름(기본 `SERAI`, `CARAVANHUB`)
   - `X-Authenticated-Role`: `SYSTEM` (2026-12-15부터 **필수**. 로그인한 일반 사용자의 요청과 구분)
+  - ⚠️ **mcm으로는 아직 수신할 수 없다.** mcm의 계정 상태 필터(`AccountStatusFilter`)가 사용자 표에 없는 이름을 **401 A006**으로 거절한다(2026-12-15 확인). mcm 수신을 시작하기 전에 시스템 호출자 예외를 정해야 한다. 다른 모듈은 해당 없음.
 - 성공/실패는 **HTTP status**로만 판정(2xx=성공). 필수값 누락 = **400**(재시도 안 함), 처리 실패 = **5xx**(caravan 재시도).
 
 ### 3.2 디스패치 규칙
