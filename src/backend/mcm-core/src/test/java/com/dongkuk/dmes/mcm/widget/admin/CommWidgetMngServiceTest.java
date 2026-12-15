@@ -271,7 +271,7 @@ class CommWidgetMngServiceTest {
     }
 
     @Test
-    @DisplayName("분류(categoryCd)는 마루 코드 WIDGET_CTG 항목만 — 없는 값은 거절, 코드 위젯 덮어쓰기도 같다")
+    @DisplayName("분류(categoryCd)는 마스터 코드 WIDGET_CTG 항목만 — 없는 값은 거절, 코드 위젯 덮어쓰기도 같다")
     void categoryCdMustBeMasterCodeItem() {
         WidgetDefSaveRequest unknown = defReq("markdown", "{}");
         unknown.setCategoryCd("NOPE");

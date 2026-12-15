@@ -129,7 +129,7 @@ class UserQuerySamplesOraTest {
             assertThat(d.getCategoryCd()).isEqualTo("SAMPLE");
             assertThat(d.getModuleCd()).isEqualTo("MCM");
             assertThat(d.getSqlText()).doesNotContain("SQL_TEXT"); // 견본이 SQL 본문 열을 고르지 않는다
-            assertThat(d.getSqlText()).doesNotContain("TB_MCM_DEPT_INFO"); // V48 — 부서는 MDM 마루 코드 DEPT
+            assertThat(d.getSqlText()).doesNotContain("TB_MCM_DEPT_INFO"); // V48 — 부서는 MDM 마스터 코드 DEPT
         }
     }
 

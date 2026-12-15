@@ -20,7 +20,7 @@ export function readonlyNotice(header: Pick<DataItemHeader, "sourceKind" | "sour
   if (header.sourceKind !== "MDM") {
     // 원천 시스템 이름이 MDM 자신이면(환율 FX_RATE 등) 「외부(MDM)」 처럼 읽혀 헷갈리므로 이름을 붙이지 않는다.
     const system = header.sourceSystem && header.sourceSystem !== "MDM" ? ` 시스템(${header.sourceSystem})` : "";
-    return `이 마루 데이터는 외부${system}에서 받아 온 값이라 여기서 고칠 수 없습니다.`;
+    return `이 마스터 데이터는 외부${system}에서 받아 온 값이라 여기서 고칠 수 없습니다.`;
   }
-  return `이 마루 데이터는 사용 중이 아닌 상태(${header.status})라 여기서 고칠 수 없습니다.`;
+  return `이 마스터 데이터는 사용 중이 아닌 상태(${header.status})라 여기서 고칠 수 없습니다.`;
 }

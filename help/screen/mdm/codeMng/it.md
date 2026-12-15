@@ -1,23 +1,23 @@
 ---
-이름: 마루 코드 관리 처리 흐름·버전 규칙
-설명: 마루 코드 등록, 헤더 저장, 버전 수명 주기와 삭제·폐기 규칙을 설명합니다
-찾는 말: [마루 코드 등록 규칙, 계층 칸 수 줄이기, 코드 삭제 거절, 폐기, 새 버전, 복원, 확정 취소, 선점, 해제, MDM006, MDM007, MDM011, MDM013, codeEdit 권한, CodeEditService]
+이름: 마스터 코드 관리 처리 흐름·버전 규칙
+설명: 마스터 코드 등록, 헤더 저장, 버전 수명 주기와 삭제·폐기 규칙을 설명합니다
+찾는 말: [마스터 코드 등록 규칙, 계층 칸 수 줄이기, 코드 삭제 거절, 폐기, 새 버전, 복원, 확정 취소, 선점, 해제, MDM006, MDM007, MDM011, MDM013, codeEdit 권한, CodeEditService]
 ---
 
-# 마루 코드 관리 IT 담당자 안내
+# 마스터 코드 관리 IT 담당자 안내
 
-마루 코드 화면의 등록·헤더 저장·버전 관리 규칙과 장애 대응을 소스 위치와 함께 설명합니다.
+마스터 코드 화면의 등록·헤더 저장·버전 관리 규칙과 장애 대응을 소스 위치와 함께 설명합니다.
 화면 사용법은 「사용 방법」 탭을 참고하세요.
 
 ## 시스템 개요
 
-- 마루 코드의 헤더(이름·설명·계층 칸 수·추가 컬럼 라벨)와 버전 목록을 관리합니다. 코드값은 코드 편집 화면(`codeItemEdit`)이 담당합니다.
+- 마스터 코드의 헤더(이름·설명·계층 칸 수·추가 컬럼 라벨)와 버전 목록을 관리합니다. 코드값은 코드 편집 화면(`codeItemEdit`)이 담당합니다.
 - 한 화면이 서비스 두 개를 호출합니다. 목록·등록은 `codeMng`, 오른쪽 상세의 모든 조회·저장은 `codeEdit` 입니다.
 - 버전 상태 변경은 공통 버전 서비스가 처리합니다. 코드 쪽은 그 전에 담당자 가드를 추가로 적용합니다.
 
 | 항목 | 내용 |
 |---|---|
-| 화면 | 마루 코드 · `mdm:dmc/codeMng` |
+| 화면 | 마스터 코드 · `mdm:dmc/codeMng` |
 | OASIS 서비스 | `/api/mdm/oasis/codeMng/{action}` · `/api/mdm/oasis/codeEdit/{action}` |
 | 동작(codeMng) | `search` · `reg` |
 | 동작(codeEdit) | `search`(→`searchCodes`) · `view` · `save`(→`saveHeader`) · `execute`(→`deprecate`) · `reg`(→`createVersion`) · `restore`(→`restoreVersion`) · `delete`(target 없음·CODE·CONFIRM) · `lock`(→`acquire`) · `unlock`(→`release`) · `handover` |
@@ -33,7 +33,7 @@
 
 ## 업무 목적
 
-- 업무 화면 콤보·검증이 사용하는 코드 묶음(마루 코드)을 MDM 원천으로 등록합니다. EXTERNAL 원천은 조회만 합니다.
+- 업무 화면 콤보·검증이 사용하는 코드 묶음(마스터 코드)을 MDM 원천으로 등록합니다. EXTERNAL 원천은 조회만 합니다.
 - 코드마다 미적용 버전을 하나만 두고, 소유자만 수정할 수 있게 합니다.
 - 버전 확정은 버전 확정 화면(`codeConfirm`)이, 코드값 편집은 코드 편집 화면이 담당합니다. 이 화면의 [확정]·[코드 편집]은 그 화면을 열기만 합니다.
 
@@ -61,7 +61,7 @@
 
 | 일 | 역할 | 소유자 | 추가 조건 | 담당 메서드 |
 |---|---|---|---|---|
-| 등록 | 담당자 | - | ID 가 코드·마루 데이터 모두에 없음 | `CodeMngService.register` |
+| 등록 | 담당자 | - | ID 가 코드·마스터 데이터 모두에 없음 | `CodeMngService.register` |
 | 헤더 저장 | 담당자 | - | MDM 원천, 미적용 2개 미만, auditVer 같음 | `saveHeader` |
 | 새 버전·복원 | 담당자 | - | MDM 원천, 폐기 아님, 미적용 0개 | `createVersion`·`restoreVersion` |
 | DRAFT 삭제 | 담당자 | 소유자 | 마지막 DRAFT 를 컬럼이 참조하면 거절 | `deleteDraft` |
@@ -87,7 +87,7 @@ max   = 상태와 무관하게 그 코드의 모든 버전(CANCELLED·DRAFT 포�
 
 ### 헤더 규칙
 
-- ID: 1-50자, 영문 대문자로 시작, 대문자·숫자·`_` 만, 점·콤마·공백 금지. 마루 데이터 ID 와도 중복되면 안 됩니다(`MDM011`).
+- ID: 1-50자, 영문 대문자로 시작, 대문자·숫자·`_` 만, 점·콤마·공백 금지. 마스터 데이터 ID 와도 중복되면 안 됩니다(`MDM011`).
 - 이름 1-100자, 설명 4000바이트 이하, 추가 컬럼 라벨 10개 각 100자 이하.
 - 계층 칸 수 0-5(DB CHECK 도 같음).
 - 계층 칸 수를 줄일 때, 현재 적용 버전 이후 열린 코드 행의 뒤 칸에 값이 있으면 거절합니다.
@@ -119,12 +119,12 @@ flowchart TD
 ### 등록·헤더 P-00-P-02
 
 <details open>
-<summary>**P-00** 마루 코드 등록(codeMng reg)</summary>
+<summary>**P-00** 마스터 코드 등록(codeMng reg)</summary>
 
 - **입력**: ID·이름·설명·계층 칸 수(비우면 0)
-- **처리**: 담당자 가드 → ID·이름·설명 형식 → 계층 칸 수 0-5 → 원천은 비우거나 MDM → 코드·마루 데이터 ID 중복 확인 → `TB_MDM_CODE`(CREATED) + `TB_MDM_CODE_VER`(1.000 MAJOR DRAFT, 소유자 = 요청 사용자) + BASE 카테고리를 한 action 에서 저장합니다
+- **처리**: 담당자 가드 → ID·이름·설명 형식 → 계층 칸 수 0-5 → 원천은 비우거나 MDM → 코드·마스터 데이터 ID 중복 확인 → `TB_MDM_CODE`(CREATED) + `TB_MDM_CODE_VER`(1.000 MAJOR DRAFT, 소유자 = 요청 사용자) + BASE 카테고리를 한 action 에서 저장합니다
 - **출력**: ID·ver·rowVersion·ownerId
-- **예외**: `마루 코드 ID 는 영문 대문자로 시작하고 …` · `이름은 1~100자여야 합니다` · `계층 칸 수는 0~5 이어야 합니다` · `마루 코드·마루 데이터에 같은 ID 가 있습니다`(MDM011) · MDM013
+- **예외**: `마스터 코드 ID 는 영문 대문자로 시작하고 …` · `이름은 1~100자여야 합니다` · `계층 칸 수는 0~5 이어야 합니다` · `마스터 코드·마스터 데이터에 같은 ID 가 있습니다`(MDM011) · MDM013
 - **소스**: `CodeMngService.register` :97 · `MasterCodeRegistrar.register` :54 · `common/support/MaruHeaderRules.java` `requireValidId` :51
 </details>
 
@@ -133,7 +133,7 @@ flowchart TD
 
 - **입력**: `maruCodeId`
 - **처리**: 담당자 가드 → 코드 조회 → 원천 MDM 확인. 해제(`release`)는 이 머리를 사용하지 않고 미적용 2개 여부만 확인합니다
-- **예외**: MDM013 · `마루 코드가 없습니다` · `원천이 MDM 이 아닌 마루 코드는 이 화면에서 고칠 수 없습니다`
+- **예외**: MDM013 · `마스터 코드가 없습니다` · `원천이 MDM 이 아닌 마스터 코드는 이 화면에서 고칠 수 없습니다`
 - **소스**: `requireWritable` :480 · `releaseTarget` :430
 </details>
 
@@ -156,7 +156,7 @@ flowchart TD
   1. 폐기 아님 → 버전 종류 해석
   2. 공통 훅 한 트랜잭션: 미적용 가드(MDM006) → 번호 → 버전 행 저장(1.000 이면 BASE 생성) → 적용된 RELEASED 가 있으면 코드 INUSE 승격
   3. 복원: 버전 행 저장 전에 원본이 RELEASED 이고 새 번호보다 작은지 확인합니다. 저장 뒤 원본 선분으로 채웁니다(`RESTORED_FROM` 기록)
-- **예외**: `폐기된 마루 코드는 새 버전을 만들 수 없습니다` · `미적용 버전이 있어 새 버전을 만들 수 없습니다`(MDM006) · `복원 원본은 확정(RELEASED)된 버전이어야 합니다` · `minor 를 더 올릴 수 없습니다. major 를 올리십시오`
+- **예외**: `폐기된 마스터 코드는 새 버전을 만들 수 없습니다` · `미적용 버전이 있어 새 버전을 만들 수 없습니다`(MDM006) · `복원 원본은 확정(RELEASED)된 버전이어야 합니다` · `minor 를 더 올릴 수 없습니다. major 를 올리십시오`
 - **소스**: `createVersion` :223 · `restoreVersion` :231 · `CodeVersionService.create` :85 · `restore` :97 · `writeRestored` :113 · `insertDraft` :125
 </details>
 
@@ -179,14 +179,14 @@ flowchart TD
 
 - **입력**: `maruCodeId`·`auditVer`
 - **처리**: 이미 폐기면 거절 → 미적용 2개면 MDM007, 1개면 거절 → auditVer 비교 → `STATUS = DEPRECATED` → 메타 캐시 기록
-- **예외**: `이미 폐기된 마루 코드입니다` · `미적용 버전이 있어 폐기할 수 없습니다`
+- **예외**: `이미 폐기된 마스터 코드입니다` · `미적용 버전이 있어 폐기할 수 없습니다`
 - **비고**: 버전·코드 행·카테고리는 삭제하지 않습니다. 과거 기준일 판정은 계속 동작합니다
 - **보호 코드**: `PROTECT_YN = 'Y'` 이면 맨 먼저 `보호 코드라 폐기할 수 없습니다`(MDM009)로 거절합니다. 화면의 `flags.canDeprecate` 도 false 입니다
 - **소스**: `deprecate` :195
 </details>
 
 <details>
-<summary>**P-06** 마루 코드 삭제(codeEdit delete, target CODE)</summary>
+<summary>**P-06** 마스터 코드 삭제(codeEdit delete, target CODE)</summary>
 
 - **입력**: `maruCodeId`·`auditVer`
 - **처리**:
@@ -195,7 +195,7 @@ flowchart TD
   2. 남의 DRAFT 없음 → auditVer → 컬럼·룰 변수 참조 없음 → 수신 이력(`TB_MDM_CODE_RECV`) 없음 → MASTER 식 참조 없음
   3. 모두 통과하면 자식 표 → `TB_MDM_CODE` 순으로 삭제하고 메타 캐시를 기록합니다
 - **출력**: `{deleted: "CODE", maruCodeId}`
-- **예외**: `확정(RELEASED)된 적이 있는 마루 코드는 삭제할 수 없습니다. 폐기하세요` · `… 을(를) <사용자> 이(가) 편집 중이라 삭제할 수 없습니다` · `이 마루 코드를 참조하는 컬럼·룰 변수가 있어 …` · `수신 이력(TB_MDM_CODE_RECV)이 있는 …` · `… MASTER 식으로 참조하는 곳이 있어 …`(앞 5건만 표시)
+- **예외**: `확정(RELEASED)된 적이 있는 마스터 코드는 삭제할 수 없습니다. 폐기하세요` · `… 을(를) <사용자> 이(가) 편집 중이라 삭제할 수 없습니다` · `이 마스터 코드를 참조하는 컬럼·룰 변수가 있어 …` · `수신 이력(TB_MDM_CODE_RECV)이 있는 …` · `… MASTER 식으로 참조하는 곳이 있어 …`(앞 5건만 표시)
 - **소스**: `deleteCode` :285 · `neverReleased` :339 · `common/mastercode/MasterCodeRemoval.java`(자식 표에 `TB_MDM_CODE_FIXED` 포함)
 </details>
 
@@ -216,7 +216,7 @@ flowchart TD
 
 | 컬럼 | 화면 칸 | DB 길이 | 사용처 |
 |---|---|---|---|
-| `MARU_CODE_ID` PK | 마루 코드 ID | 50 | 등록 때만. 화면 maxLength 50 |
+| `MARU_CODE_ID` PK | 마스터 코드 ID | 50 | 등록 때만. 화면 maxLength 50 |
 | `MARU_CODE_NAME` | 이름 | 4000바이트 | 서버·화면 100자 |
 | `STATUS` | 상태 | 20 | CREATED·INUSE·DEPRECATED(계산) |
 | `SOURCE_KIND`·`SOURCE_SYSTEM` | 원천 | 20 · 20 | MDM 이면 시스템 NULL(CHECK) |
@@ -245,7 +245,7 @@ flowchart TD
 
 | 문구 | 원인 | 조치 |
 |---|---|---|
-| `마루 코드·마루 데이터에 같은 ID 가 있습니다` | 마루 데이터에 같은 ID | 다른 ID |
+| `마스터 코드·마스터 데이터에 같은 ID 가 있습니다` | 마스터 데이터에 같은 ID | 다른 ID |
 | `미적용 버전이 있어 새 버전을 만들 수 없습니다` | 미적용 버전 있음 | 이어서 수정하거나 확정·삭제 |
 | `미적용 버전이 2개입니다. 하나를 삭제하세요` | 데이터 이상(미적용 둘) | DRAFT 하나 삭제 |
 | `LVL<n> 에 값이 있는 코드가 있어 …` | 계층 칸 줄이기 | 코드 행 뒤 칸을 먼저 비움 |

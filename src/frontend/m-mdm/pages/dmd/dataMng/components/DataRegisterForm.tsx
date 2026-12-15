@@ -32,7 +32,7 @@ export function DataRegisterForm({ busy, canRegister, onSubmit, onCancel }: Data
       <table style={DETAIL_TABLE_STYLE}>
         <tbody>
           <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruDataId" label="마루 데이터 ID" required /></th>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruDataId" label="마스터 데이터 ID" required /></th>
             <td style={DETAIL_VALUE_CELL}>
               <Input
                 data-testid="data-mng-reg-id"
@@ -41,7 +41,7 @@ export function DataRegisterForm({ busy, canRegister, onSubmit, onCancel }: Data
                 disabled={busy}
                 onChange={(v) => set("maruDataId", v)}
               />
-              <span style={mutedText}>영문 대문자·숫자·_ 만. 점·공백·콤마 불가. 마루 코드 ID 와 한 이름 공간</span>
+              <span style={mutedText}>영문 대문자·숫자·_ 만. 점·공백·콤마 불가. 마스터 코드 ID 와 한 이름 공간</span>
             </td>
           </tr>
           <tr>

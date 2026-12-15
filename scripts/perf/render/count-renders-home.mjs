@@ -114,11 +114,15 @@ const HOOK_SCRIPT = `
 const menuItem = (page, re) => page.locator(".tree-item .item-name:visible").filter({ hasText: re }).first();
 
 async function clickTrail(page, screen) {
+  // 다음 항목은 지금 항목의 하위 목록 안에서만 찾는다 — 폴더와 잎 이름이 같아도(마스터 코드 > 마스터 코드) 폴더를 다시 누르지 않게.
+  let scope = page;
   for (let i = 0; i < screen.trail.length; i++) {
-    const item = menuItem(page, screen.trail[i]);
+    const item = menuItem(scope, screen.trail[i]);
     await item.waitFor({ state: "visible", timeout: TIMEOUT });
     if (i === screen.trail.length - 1) return item.click();
-    const child = menuItem(page, screen.trail[i + 1]);
+    const sub = item.locator("xpath=ancestor::li[1]/ul");
+    const child = menuItem(sub, screen.trail[i + 1]);
+    scope = sub;
     if (await child.isVisible().catch(() => false)) continue;
     await item.click();
     await child.waitFor({ state: "visible", timeout: TIMEOUT });

@@ -2,17 +2,21 @@
 
 /**
  * 쿼리 정의 목록(왼쪽 패널) — 스펙 2026-10-10-user-query-program-design §8.2.
- * 열: 쿼리 ID, 이름, 분류, 담당 부서, 사용, 최대 행, 할당 수, 수정일시. 열 정의는 모듈 상수(화면 성능 가이드 R5).
+ * 열: 쿼리 ID, 이름, 분류, 모듈, 담당 부서, 사용 여부, 최대 행, 할당 수, 수정일시.
+ * 열 정의는 사용 여부 이름(마스터 코드 USE_YN)이 바뀔 때만 다시 만든다(화면 성능 가이드 R5·R7).
  */
-import { memo } from "react";
+import { memo, useMemo } from "react";
 
 import { AgDataGrid, GridBadge, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 
 import { uiCols } from "@/lib/ui-meta";
 
+import { USE_YN_HEADER } from "../../_common/code-labels";
+import { useUseYnOptions } from "../../_common/use-yn";
+
 import type { QueryGridRow } from "./form-model";
 
-const COLUMNS: GridColumn[] = uiCols([
+const queryColumns = (ynLabelOf: (v: string) => string): GridColumn[] => uiCols([
   { key: "queryId", header: "쿼리 ID", width: 3, minWidth: 100, align: "left" },
   { key: "queryNm", header: "이름", width: 4, minWidth: 100, align: "left" },
   { key: "categoryNm", header: "분류", width: 2, minWidth: 56, align: "center" },
@@ -20,15 +24,15 @@ const COLUMNS: GridColumn[] = uiCols([
   { key: "ownerDeptNm", header: "담당 부서", width: 2, minWidth: 80, align: "left" },
   {
     key: "useYn",
-    header: "사용",
+    header: USE_YN_HEADER,
     width: 1,
-    minWidth: 56,
+    minWidth: 72,
     align: "center",
     render: (v) =>
       v === "N" ? (
-        <GridBadge label="미사용" muted />
+        <GridBadge label={ynLabelOf("N")} muted />
       ) : (
-        <GridBadge label="사용" bg="var(--color-success-soft)" color="var(--color-success)" />
+        <GridBadge label={ynLabelOf("Y")} bg="var(--color-success-soft)" color="var(--color-success)" />
       ),
   },
   { key: "maxRowCnt", header: "최대 행", width: 1, minWidth: 60, align: "right", type: "number" },
@@ -45,6 +49,8 @@ export interface QueryListPanelProps {
 }
 
 export const QueryListPanel = memo(function QueryListPanel({ rows, selectedId, loading, loadFailed, onSelect }: QueryListPanelProps) {
+  const { labelOf: ynLabelOf } = useUseYnOptions();
+  const columns = useMemo(() => queryColumns(ynLabelOf), [ynLabelOf]);
   return (
     <GridPanel
       title="쿼리 목록"
@@ -60,7 +66,7 @@ export const QueryListPanel = memo(function QueryListPanel({ rows, selectedId, l
       <AgDataGrid
         gridId="userQueryList"
         rowKey="queryId"
-        columns={COLUMNS}
+        columns={columns}
         data={rows as QueryGridRow[]}
         columnSizing="fit"
         highlightedRowKey={selectedId || null}

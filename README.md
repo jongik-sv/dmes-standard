@@ -221,7 +221,7 @@ JAVA_HOME=<JDK 21 경로> PATH="$JAVA_HOME/bin:$PATH" ./be-run.sh --mcm --mdm --
 | 관리자 계정·메뉴·권한·OBJECT·마스터 시드 (MDM 메뉴 포함) | mcm `DataInitializer` (멱등) |
 
 - 머지된 `V` 파일은 고치지 않고 `V2` 이상을 새로 추가한다. 번호 채번·스캐폴딩은 [`flyway-migration-add` 스킬](.claude/skills/flyway-migration-add/SKILL.md) 을 쓴다. 스키마 소유·연결 규약은 [`schema-owners.md`](docs/oracle-1007/schema-owners.md) 를 본다.
-- MDM 화면 확인용 데이터(용어·도메인·컬럼·레이아웃·마루 코드·마루 데이터·업무 룰)는 기동 때 자동으로 넣지 않는다. 위 4번의 CSV 적재나 `TPL_DATA` 복제로 넣는다.
+- MDM 화면 확인용 데이터(용어·도메인·컬럼·레이아웃·마스터 코드·마스터 데이터·업무 룰)는 기동 때 자동으로 넣지 않는다. 위 4번의 CSV 적재나 `TPL_DATA` 복제로 넣는다.
 
 #### DB 를 처음 상태로 되돌리기
 

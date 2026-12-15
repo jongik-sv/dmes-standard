@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=138fe92ece02b89434c9c94f0860bd78e3b017a978840083340b8c600c8cc443 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f79ea00e49fe3ae1ef4ecec2f1e7ad23171cc51da0ddc9b398956e3b87300dc7 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -84,18 +84,18 @@
 
 ## 마루 MDM
 
-- [마루 코드 버전 확정 처리 흐름·검사 규칙](screen/mdm/codeConfirm/it.md)
-  마루 코드 DRAFT 확정 검사 11행, 확정 트랜잭션, 거절 대응을 설명합니다
+- [마스터 코드 버전 확정 처리 흐름·검사 규칙](screen/mdm/codeConfirm/it.md)
+  마스터 코드 DRAFT 확정 검사 11행, 확정 트랜잭션, 거절 대응을 설명합니다
   찾는 말: 코드 확정 검사, 확정 거부, MDM008, MDM010, MDM014, HAS_CHANGES, 바뀐 행이 없습니다, 카테고리 해석, 보류, 공통 검사, MasterCodeConfirmChecks
 - [버전 확정 — 소스·서비스·권한](screen/mdm/codeConfirm/it.gen.md)
 - [코드 편집 처리 흐름·저장 검사](screen/mdm/codeItemEdit/it.md)
-  마루 코드 한 버전의 코드 행·카테고리 저장 규칙과 경미 수정을 설명합니다
+  마스터 코드 한 버전의 코드 행·카테고리 저장 규칙과 경미 수정을 설명합니다
   찾는 말: 코드 저장 거부, MDM022, MDM023, MDM012, 경미 수정, 코드 되돌리기, 선분, FROM_VER, TO_VER, 계층 칸, LVL_GAP, ATTR_WITHOUT_LABEL, 카테고리 소속, REGEX 카테고리, codeCateEdit, CodeItemEditService
 - [코드 편집 — 소스·서비스·권한](screen/mdm/codeItemEdit/it.gen.md)
-- [마루 코드 관리 처리 흐름·버전 규칙](screen/mdm/codeMng/it.md)
-  마루 코드 등록, 헤더 저장, 버전 수명 주기와 삭제·폐기 규칙을 설명합니다
-  찾는 말: 마루 코드 등록 규칙, 계층 칸 수 줄이기, 코드 삭제 거절, 폐기, 새 버전, 복원, 확정 취소, 선점, 해제, MDM006, MDM007, MDM011, MDM013, codeEdit 권한, CodeEditService
-- [마루 코드 — 소스·서비스·권한](screen/mdm/codeMng/it.gen.md)
+- [마스터 코드 관리 처리 흐름·버전 규칙](screen/mdm/codeMng/it.md)
+  마스터 코드 등록, 헤더 저장, 버전 수명 주기와 삭제·폐기 규칙을 설명합니다
+  찾는 말: 마스터 코드 등록 규칙, 계층 칸 수 줄이기, 코드 삭제 거절, 폐기, 새 버전, 복원, 확정 취소, 선점, 해제, MDM006, MDM007, MDM011, MDM013, codeEdit 권한, CodeEditService
+- [마스터 코드 — 소스·서비스·권한](screen/mdm/codeMng/it.gen.md)
 - [컬럼 사전 처리 흐름·저장 규칙](screen/mdm/columnMng/it.md)
   컬럼 저장 규칙, 분해·팝업 처리, 장애 대응과 소스 위치를 설명합니다
   찾는 말: 컬럼 저장 규칙, 컬럼 분해, compare, MDM016, MDM017, MDM018, MDM019, MDM020, 표준 관리자, MDM_STD_ADMIN, 시스템 별칭, TB_MDM_COLUMN_SYSTEM, 확정 대기, termRegPop, domainRegPop, codeRegPop, TB_MDM_META_REV
@@ -104,10 +104,10 @@
   항목 선분 저장 규칙, 카테고리·CSV·이력 처리와 장애 대응을 설명합니다
   찾는 말: 선분 저장, row_version, ROW_VERSION_CONFLICT, 닫힌 키, CHK3, CHK5-1, 계층 대조, CSV 20열, dryRun, BASE 카테고리, RESERVED_CATEGORY, REGEX 카테고리, TABLE 소속, truncated, DataItemSaveCore, dataCateEdit, dataHistory, dataCsvUploadPop
 - [항목 편집 — 소스·서비스·권한](screen/mdm/dataItemMng/it.gen.md)
-- [마루 데이터 — IT 담당자 안내](screen/mdm/dataMng/it.md)
-  마루 데이터 등록·헤더 저장·폐기 규칙, 잠금과 충돌 대응, 소스 위치를 설명합니다
-  찾는 말: 마루 데이터 등록 규칙, MDM011, MDM001, ROW_VERSION_CONFLICT, 이름 공간 충돌, 계층 칸 수 줄이기, 키 패턴 정규식, BASE 카테고리, dataEdit, 폐기된 마루 데이터, auditVer
-- [마루 데이터 — 소스·서비스·권한](screen/mdm/dataMng/it.gen.md)
+- [마스터 데이터 — IT 담당자 안내](screen/mdm/dataMng/it.md)
+  마스터 데이터 등록·헤더 저장·폐기 규칙, 잠금과 충돌 대응, 소스 위치를 설명합니다
+  찾는 말: 마스터 데이터 등록 규칙, 마루 데이터, MDM011, MDM001, ROW_VERSION_CONFLICT, 이름 공간 충돌, 계층 칸 수 줄이기, 키 패턴 정규식, BASE 카테고리, dataEdit, 폐기된 마스터 데이터, auditVer
+- [마스터 데이터 — 소스·서비스·권한](screen/mdm/dataMng/it.gen.md)
 - [도메인 관리 — IT 담당자 안내](screen/mdm/domainMng/it.md)
   도메인 저장 검사, 상속 규칙, 하위 재검사, 삭제 이관과 소스 위치를 설명합니다
   찾는 말: 도메인 저장 거부, MDM015, ROW_VERSION_CONFLICT, R06, S01, S02, W01, 부모 연결 제거, 하위 재검사, 도메인 삭제, structure-change-allowed, DomainRuleChecker

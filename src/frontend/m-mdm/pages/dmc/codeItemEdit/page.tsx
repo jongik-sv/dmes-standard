@@ -4,7 +4,7 @@
  * codeItemEdit — 코드 편집(TSK-06-03, 카테고리 편집 TSK-06-04 를 합침 D-101). 정본:
  * docs/mdm/screens/codeItemEdit/codeItemEdit_기능설계서.md, design.md §6.8.
  *
- * 마루 코드 하나의 버전 V 모습을 [코드]·[트리]·[카테고리] 탭과 오른쪽 카테고리 미리보기로 보인다. DRAFT(소유자·편집
+ * 마스터 코드 하나의 버전 V 모습을 [코드]·[트리]·[카테고리] 탭과 오른쪽 카테고리 미리보기로 보인다. DRAFT(소유자·편집
  * 가능)에서는 코드 행을 추가·수정·삭제·되돌리고 카테고리(REGEX·TABLE)·소속을 편집하며, RELEASED 에서는 이름·약칭·순서·
  * 설명만 경미 수정한다. [저장] 은 하나다 — 코드 행·카테고리·소속 세 그리드를 codeItemEdit `save` 한 번으로 보낸다. 저장
  * 판정(저장 검사)은 서버가 하고, 거부되면 같은 세 그리드로 validate 를 불러 코드 행 이슈는 그리드에, 카테고리 이슈는
@@ -42,10 +42,10 @@ import type { Issue, PreviewResult, ViewResult } from "./types";
 const SCREEN_ID = "codeItemEdit";
 const COMPONENT_PATH = "dmc/codeItemEdit";
 const EMPTY_TEXT = "보일 코드가 없습니다";
-/** 마루 코드 고르기 후보 건수 — 서버 search 는 한도 없이 주므로 화면에서 자른다(룰·세트 고르기와 같은 20건). */
+/** 마스터 코드 고르기 후보 건수 — 서버 search 는 한도 없이 주므로 화면에서 자른다(룰·세트 고르기와 같은 20건). */
 const CODE_PICK_LIMIT = 20;
 
-/** 마루 코드 고르기 — 서버 search(ID·이름 부분 일치)를 `IdPicker` 줄로 바꾼다. */
+/** 마스터 코드 고르기 — 서버 search(ID·이름 부분 일치)를 `IdPicker` 줄로 바꾼다. */
 async function searchCodePicks(keyword: string): Promise<IdPickRow[]> {
   const out = await searchCodes(keyword);
   return (out.codes ?? []).slice(0, CODE_PICK_LIMIT).map((c) => ({
@@ -104,7 +104,7 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
   const { rows, setRows, editCellNow } = useEditRows();
   const [issues, setIssues] = useState<Record<string, Issue[]>>({});
   const [showClosed, setShowClosed] = useState(false);
-  /** 다른 화면이 마루 코드를 넘겨 열었으면 조회 기본값이 그 코드를 덮지 않게 끈다. */
+  /** 다른 화면이 마스터 코드를 넘겨 열었으면 조회 기본값이 그 코드를 덮지 않게 끈다. */
   const [handedOff] = useState(() => !!peekMdmPageParams(COMPONENT_PATH)?.maruCodeId);
   const [tab, setTab] = useState<Tab>("grid");
   const [rightTab, setRightTab] = useState<RightTab>("cateEdit");
@@ -141,8 +141,8 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
 
   // ── 조회 ──
   // 요청 순번(Local-Rules §11·§15). loadSeq — view, 다른 코드·버전으로 옮긴 뒤 늦게 온 옛 view 가 그리드·버전 Select 를
-  // 덮지 않게. selectSeq — 고른 마루 코드·버전이 바뀐 횟수, 쓰기·검사 응답을 기다리는 사이 바뀌었으면 옛 코드·버전으로
-  // 다시 부르거나 이슈를 붙이지 않는다. 마루 코드는 조회칸의 고르기(`IdPicker`)가 그때그때 서버에서 찾는다.
+  // 덮지 않게. selectSeq — 고른 마스터 코드·버전이 바뀐 횟수, 쓰기·검사 응답을 기다리는 사이 바뀌었으면 옛 코드·버전으로
+  // 다시 부르거나 이슈를 붙이지 않는다. 마스터 코드는 조회칸의 고르기(`IdPicker`)가 그때그때 서버에서 찾는다.
   const loadSeq = useRef(0);
   const selectSeq = useRef(0);
   const load = useCallback(async (id: string, ver?: string | null, keepKey?: string | null) => {
@@ -199,7 +199,7 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
     };
   }, [view, maruCodeId, cateId, rightTab]);
 
-  // 마루 코드 화면이 [코드 편집]으로 넘긴 마루 코드·버전(openMdmPage)을 받는다(§6.10). RELEASED 도 열린다(읽기 전용).
+  // 마스터 코드 화면이 [코드 편집]으로 넘긴 마스터 코드·버전(openMdmPage)을 받는다(§6.10). RELEASED 도 열린다(읽기 전용).
   useMdmPageParams(COMPONENT_PATH, tabId, (params) => {
     if (!params.maruCodeId) return;
     selectSeq.current++;
@@ -480,8 +480,8 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
       ]}
     >
       <SearchArea onSearch={() => void load(maruCodeId, selected?.ver)} defaults={!handedOff}>
-        <SearchField label="마루 코드" defaultKey="maruCodeId" className="span-2" value={maruCodeId} onChange={chooseCode}>
-          <IdPicker placeholder="코드 ID·코드명" noun="마루 코드" testId="code-pick" search={searchCodePicks}
+        <SearchField label="마스터 코드" defaultKey="maruCodeId" className="span-2" value={maruCodeId} onChange={chooseCode}>
+          <IdPicker placeholder="코드 ID·코드명" noun="마스터 코드" testId="code-pick" search={searchCodePicks}
             limit={CODE_PICK_LIMIT} currentId={header?.maruCodeId ?? null} onPick={chooseCode} onError={(message) => setErrorMessage(message)} inputWidth={150} />
           {header && (
             <span data-testid="code-current" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
@@ -590,7 +590,7 @@ export default function CodeItemEditPage({ tabId }: { tabId?: string }) {
                   <Button size="sm" onClick={() => setExpanded(allNodeValues(treeNodes))}>모두 펴기</Button>
                   <Button size="sm" onClick={() => setExpanded([])}>모두 접기</Button>
                 </div>
-                {lvlCnt === 0 && <p style={hint}>계층을 쓰지 않는 마루 코드라 모든 코드가 한 단계에 순서(seq)대로 보입니다.</p>}
+                {lvlCnt === 0 && <p style={hint}>계층을 쓰지 않는 마스터 코드라 모든 코드가 한 단계에 순서(seq)대로 보입니다.</p>}
                 <div data-testid="code-tree">
                   <Tree items={treeItems} expandedItems={expanded} selectedItems={treeSel ? [treeSel] : []}
                     onExpandedItemsChange={(_e, next) => setExpanded(next.map(String))}

@@ -178,7 +178,7 @@ UNIQUE 룰에서 계산하지 못하는 칸은 저장할 때 경고만 나옵니
 | PATTERN_DATE_WILDCARD, TEXT_DATE_DOMAIN | 일자 열에 패턴, CONTAINS, INSTR, 정규식을 씀 | 구간이나 대소 비교를 씁니다 |
 | REGEXP_INVALID | 쓸 수 없는 정규식 | 위 「쓸 수 없는 문법」을 봅니다 |
 | TEXT_EMPTY, TEXT_TOO_LONG | 값이 비었거나 너무 김 | 값을 고칩니다 |
-| CODE_VALUE_UNKNOWN | 마루 코드의 어느 확정 버전에도 없는 코드 | 코드를 고치거나 코드를 먼저 확정합니다 |
+| CODE_VALUE_UNKNOWN | 마스터 코드의 어느 확정 버전에도 없는 코드 | 코드를 고치거나 코드를 먼저 확정합니다 |
 | ALLOW_LIST_VALUE | 허용 값 밖의 값 | 목록에서 고릅니다 |
 | INCOMPLETE_RESULT | 결과 값이 없음 | 결과 칸을 채웁니다 |
 | EXPR_PARSE, EXPR_UNKNOWN_VAR | 식 문법 오류, 모르는 변수 | 식을 고칩니다 |

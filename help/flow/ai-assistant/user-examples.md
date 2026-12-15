@@ -248,9 +248,9 @@
 - 카드: 1장([지금 실행]). [계속]을 누르세요.
 - 결과: 바로 한 번 실행되고 「실행 이력」에 수동 실행이 보입니다. 일정은 바뀌지 않습니다.
 
-## 마루 코드
+## 마스터 코드
 
-화면: [마루 코드](../../screen/mdm/codeMng/user.md), [코드 편집](../../screen/mdm/codeItemEdit/user.md)
+화면: [마스터 코드](../../screen/mdm/codeMng/user.md), [코드 편집](../../screen/mdm/codeItemEdit/user.md)
 
 ### #41 코드 그룹에 코드 추가하기
 

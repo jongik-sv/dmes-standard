@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_dataMng" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-tool" exporterVersion="1.3.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
-  <bpmn:process id="dataMng" name="마루 데이터" isExecutable="true">
+  <bpmn:process id="dataMng" name="마스터 데이터" isExecutable="true">
     <bpmn:documentation>dataMng — 마루 데이터 조회·등록(05 「화면」 마루 데이터 조회·등록, TSK-07-02 design.md §1·§2).
 
 action=search -&gt; searchTask (dataMngService.search)   — ID·이름·상태 조회(D2)
@@ -21,7 +21,7 @@ action(RBAC 키)은 MdmActions 16종 안에서만 고른다(D9). reg 는 EDIT �
       <bpmn:outgoing>flow_search</bpmn:outgoing>
       <bpmn:outgoing>flow_reg</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="searchTask" name="마루 데이터 목록 조회" camunda:class="dataMngService">
+    <bpmn:serviceTask id="searchTask" name="마스터 데이터 목록 조회" camunda:class="dataMngService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="search" />
@@ -35,7 +35,7 @@ action(RBAC 키)은 MdmActions 16종 안에서만 고른다(D9). reg 는 EDIT �
     <bpmn:endEvent id="end_search" name="목록 조회 완료">
       <bpmn:incoming>flow_search_end</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:serviceTask id="regTask" name="마루 데이터 등록" camunda:class="dataMngService">
+    <bpmn:serviceTask id="regTask" name="마스터 데이터 등록" camunda:class="dataMngService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="register" />

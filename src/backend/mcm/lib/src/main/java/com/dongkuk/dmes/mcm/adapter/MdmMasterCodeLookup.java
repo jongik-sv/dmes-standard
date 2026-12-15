@@ -9,7 +9,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
- * 마루 코드 칸(위젯 분류 {@code WIDGET_CTG}·맞춤 레포트 분류 {@code USRQ_CTG} 등)의 저장 값을 MDM 마루 코드로 확인한다(2026-12-14).
+ * 마스터 코드 칸(위젯 분류 {@code WIDGET_CTG}·맞춤 레포트 분류 {@code USRQ_CTG} 등)의 저장 값을 MDM 마스터 코드로 확인한다(2026-12-14).
  * 목록은 {@link MdmMasterCodes}(MDM 캐시)가 주고 따로 보관하지 않는다. 포트({@link MasterCodeLookup})는 mcm-core 에 있다.
  *
  * <p>실패 닫힘: MDM 을 받을 수 없으면({@code MdmUnavailableException}) 그대로 던지고, MDM 캐시가 꺼져 있으면({@code cactus.mdm.enabled=false})
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class MdmMasterCodeLookup implements MasterCodeLookup {
 
-    /** 마루 코드 ID 길이 상한(TB_MDM_CODE.MARU_CODE_ID). 넘으면 MDM 에 묻지 않는다. */
+    /** 마스터 코드 ID 길이 상한(TB_MDM_CODE.MARU_CODE_ID). 넘으면 MDM 에 묻지 않는다. */
     static final int MAX_ID_LEN = 50;
 
     private final ObjectProvider<MdmMasterCodes> codes;
@@ -49,7 +49,7 @@ public class MdmMasterCodeLookup implements MasterCodeLookup {
 
     private MdmMasterCodes codes() {
         MdmMasterCodes c = codes.getIfAvailable();
-        if (c == null) throw new IllegalStateException("MDM 캐시가 꺼져 있어 마루 코드를 확인할 수 없다(cactus.mdm.enabled=false)");
+        if (c == null) throw new IllegalStateException("MDM 캐시가 꺼져 있어 마스터 코드를 확인할 수 없다(cactus.mdm.enabled=false)");
         return c;
     }
 }

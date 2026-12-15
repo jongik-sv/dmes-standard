@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. -->
-# 마루 데이터 소스·서비스·권한 (mdm:dmd/dataMng)
+# 마스터 데이터 소스·서비스·권한 (mdm:dmd/dataMng)
 
 자동으로 찾은 것입니다. 빠진 것이 있을 수 있습니다.
 

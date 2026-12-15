@@ -30,19 +30,19 @@
 
 ## 업무 목적
 
-- 마루 데이터(기준정보 묶음) 하나의 항목을 추가·수정·닫기·다시 열기합니다. 항목은 삭제하지 않고 기간(선분)으로 유지합니다.
-- 마루 데이터 자체(키 패턴·계층 칸 수·추가 컬럼 라벨·폐기)는 마루 데이터 화면(dataMng)에서 정합니다. 이 화면은 그 값을 조회만 합니다.
-- 원천이 MDM 이고 상태가 INUSE 인 마루 데이터만 수정할 수 있습니다. EXTERNAL 원천은 외부 시스템이 API 경로로 등록합니다.
-- 카테고리로 항목을 묶습니다. REGEX 는 정규식으로, TABLE 은 소속을 직접 선택해 묶습니다. BASE(전체)는 마루 데이터를 등록할 때 생성됩니다.
+- 마스터 데이터(기준정보 묶음) 하나의 항목을 추가·수정·닫기·다시 열기합니다. 항목은 삭제하지 않고 기간(선분)으로 유지합니다.
+- 마스터 데이터 자체(키 패턴·계층 칸 수·추가 컬럼 라벨·폐기)는 마스터 데이터 화면(dataMng)에서 정합니다. 이 화면은 그 값을 조회만 합니다.
+- 원천이 MDM 이고 상태가 INUSE 인 마스터 데이터만 수정할 수 있습니다. EXTERNAL 원천은 외부 시스템이 API 경로로 등록합니다.
+- 카테고리로 항목을 묶습니다. REGEX 는 정규식으로, TABLE 은 소속을 직접 선택해 묶습니다. BASE(전체)는 마스터 데이터를 등록할 때 생성됩니다.
 
 ### 누가 언제 쓰나
 
 | 상황 | 처리 | 다음 화면 |
 |---|---|---|
-| 새 마루 데이터 등록 직후 | 항목 입력(한 건씩 또는 CSV) | - |
+| 새 마스터 데이터 등록 직후 | 항목 입력(한 건씩 또는 CSV) | - |
 | 값 변경 | 행에서 수정하고 행 [저장]. 옛 값은 이력에 남음 | - |
 | 더 이상 사용하지 않는 항목 | [닫기]. 다시 사용하려면 [다시 열기] | - |
-| 키 패턴·라벨 변경 필요 | 이 화면에서는 할 수 없음 | 마루 데이터 |
+| 키 패턴·라벨 변경 필요 | 이 화면에서는 할 수 없음 | 마스터 데이터 |
 
 ## 핵심 규칙
 
@@ -59,7 +59,7 @@
 at        = 초 단위 지금. 그 키의 최대 경계 이상이면 최대 경계 + 1초
 ```
 
-- 마루 데이터 한 건에 대한 쓰기는 `TB_MDM_DATA` 행 잠금으로 순서대로 처리합니다. 잠금 문은 `LAST_CHG_SEQ = LAST_CHG_SEQ` 자기 대입 UPDATE 입니다(`DataSegmentLock` :27).
+- 마스터 데이터 한 건에 대한 쓰기는 `TB_MDM_DATA` 행 잠금으로 순서대로 처리합니다. 잠금 문은 `LAST_CHG_SEQ = LAST_CHG_SEQ` 자기 대입 UPDATE 입니다(`DataSegmentLock` :27).
 - 잠근 뒤 머리(상태·원천·키 패턴·계층 칸 수·라벨)를 다시 조회하고, 그 값으로 검사합니다.
 - 수정·닫기·다시 열기는 화면이 보낸 `expectedRowVersion` 이 그 키 마지막 행의 `ROW_VERSION` 과 같아야 합니다. 다르면 `다른 사용자가 수정했습니다. 다시 불러오세요`(MDM001).
 - 경계 계산: `SegmentBoundary.next` :17 · 쓰기: `DataItemSegmentStore.modifyOpen` :53
@@ -70,7 +70,7 @@ at        = 초 단위 지금. 그 키의 최대 경계 이상이면 최대 경�
 
 | 번호 | 검사 | 문구(접두) |
 |---|---|---|
-| 1 | 상태가 DEPRECATED 면 모든 쓰기 거절 | `폐기된 마루 데이터입니다` |
+| 1 | 상태가 DEPRECATED 면 모든 쓰기 거절 | `폐기된 마스터 데이터입니다` |
 | 2 | SCREEN·CSV 는 원천 MDM 만 허용 | `원천이 맞지 않아 저장할 수 없습니다` |
 | 3 | 새 키는 키 패턴(`CODE_PATTERN`)에 맞아야 함 | `키를 입력하세요` · `키가 키 패턴에 맞지 않습니다(패턴): 키` |
 | 4 | 이름 필수 | `이름을 입력하세요` |
@@ -85,7 +85,7 @@ at        = 초 단위 지금. 그 키의 최대 경계 이상이면 최대 경�
 
 ### 카테고리 규칙
 
-- BASE 는 예약 카테고리입니다. 마루 데이터를 등록할 때 REGEX `.*`·대상 KEY·이름 「전체」로 생성합니다(`DataMngService.java` :125-128). 수정하거나 닫으면 `예약 카테고리 BASE 는 편집·삭제할 수 없습니다`(MDM012).
+- BASE 는 예약 카테고리입니다. 마스터 데이터를 등록할 때 REGEX `.*`·대상 KEY·이름 「전체」로 생성합니다(`DataMngService.java` :125-128). 수정하거나 닫으면 `예약 카테고리 BASE 는 편집·삭제할 수 없습니다`(MDM012).
 - REGEX 는 식과 대상이 모두 있어야 하고, 대상은 KEY·LVL1-5·ATTR01-10 중 하나입니다. TABLE 은 식·대상이 없어야 합니다(`cateDefIssues` :173, DB 제약 `CK_TB_MDM_DATA_CATE_DEF`).
 - REGEX 소속 = 열린 항목 중 대상 칸 값이 정규식 전체와 일치하는 항목. 대상 칸이 NULL 이면 일치하지 않습니다(`DataCategoryResolver.matches` :84).
 - TABLE 소속은 열린 항목 × 열린 TABLE 카테고리 조합만 등록할 수 있습니다(검사 7, `membershipIssues` :157).
@@ -98,7 +98,7 @@ at        = 초 단위 지금. 그 키의 최대 경계 이상이면 최대 경�
 
 ```mermaid
 flowchart TD
-  A["행 저장 요청<br/>값 + expectedRowVersion"] --> P1["P-01 마루 데이터 행 잠금<br/>머리 다시 읽기"]
+  A["행 저장 요청<br/>값 + expectedRowVersion"] --> P1["P-01 마스터 데이터 행 잠금<br/>머리 다시 읽기"]
   P1 --> P2["P-02 검사 1·2<br/>DEPRECATED·원천"]
   P2 --> P3["P-03 내용 검사 3-5-2·LEN<br/>열린 행 확인"]
   P3 --> P4["P-04 row_version 비교<br/>경계 at 계산·선분 쓰기"]
@@ -116,7 +116,7 @@ flowchart TD
 ### 항목 쓰기 P-01-P-02
 
 <details open>
-<summary>**P-01** 마루 데이터 잠금·머리 다시 조회</summary>
+<summary>**P-01** 마스터 데이터 잠금·머리 다시 조회</summary>
 
 - **입력**: `maruDataId`, `code`, 값(이름·약칭·순서·설명·계층 5칸·추가 컬럼 10칸)
 - **처리**:
@@ -125,7 +125,7 @@ flowchart TD
   3. 같은 행을 다시 조회해 상태·원천·키 패턴·계층 칸 수·라벨을 가져옵니다
   4. 그 키의 모든 선분 행을 조회합니다
 - **출력**: `LockedMaruData`, 그 키의 행 목록
-- **예외**: 잠금 0행 → `없는 마루 데이터입니다: <ID>`
+- **예외**: 잠금 0행 → `없는 마스터 데이터입니다: <ID>`
 - **소스**: `DataSegmentLock.lock` :36 · `DataItemSaveCore.register` :53 · `modify` :77
 </details>
 
@@ -135,7 +135,7 @@ flowchart TD
 - **입력**: P-01 의 머리
 - **처리**: 상태가 DEPRECATED 면 거절합니다. 화면 경로는 원천이 MDM 이어야 합니다
 - **출력**: 없음(통과)
-- **예외**: `폐기된 마루 데이터입니다: <ID>` · `원천이 맞지 않아 저장할 수 없습니다: <ID> 원천 EXTERNAL(<시스템>), 경로 SCREEN`
+- **예외**: `폐기된 마스터 데이터입니다: <ID>` · `원천이 맞지 않아 저장할 수 없습니다: <ID> 원천 EXTERNAL(<시스템>), 경로 SCREEN`
 - **참고**: 머리의 `editable`(MDM·INUSE) 이 false 면 화면이 편집 칸·버튼을 미리 비활성화하고 안내 문구를 표시합니다(`readonlyNotice`, `messages.ts` :19)
 - **소스**: `DataItemChecks.requireActive` :46 · `requireSourcePath` :54 · `DataItemListQuery.header` :91
 </details>
@@ -145,7 +145,7 @@ flowchart TD
 <details>
 <summary>**P-03** 내용 검사·열린 행 확인</summary>
 
-- **입력**: 값, 새 키 여부, 마루 데이터의 키별 마지막 행으로 만든 계층 색인
+- **입력**: 값, 새 키 여부, 마스터 데이터의 키별 마지막 행으로 만든 계층 색인
 - **처리**:
   1. 검사 3-5-2 와 LEN 을 모두 실행해 이슈를 모읍니다
   2. 등록: 그 키의 행이 하나라도 있으면 검사 6(열린 행이면 `이미 있는 키입니다`, 닫힌 행이면 `닫힌 키입니다…`)
@@ -196,7 +196,7 @@ flowchart TD
 - **입력**: 쓰기 응답 또는 오류 문구
 - **처리**:
   1. 성공: 알림(`저장했습니다`·`닫았습니다`·`다시 열었습니다`·`등록했습니다`) → 카테고리 캐시 무효화 → 현재 조건으로 목록 다시 조회
-  2. 이력 칸에 같은 키가 표시되어 있으면 이력을, 트리 탭이면 트리를 다시 조회합니다. 그 사이 마루 데이터를 바꿨으면 건너뜁니다
+  2. 이력 칸에 같은 키가 표시되어 있으면 이력을, 트리 탭이면 트리를 다시 조회합니다. 그 사이 마스터 데이터를 바꿨으면 건너뜁니다
   3. 실패: 오류 창. 문구가 `다른 사용자가 수정했습니다` 로 시작하면 목록을 다시 조회합니다
 - **출력**: 목록을 다시 조회하므로 다른 행에서 저장하지 않은 수정(drafts)은 사라집니다
 - **소스**: `afterWrite` :287 · `handleWriteError` :271 · `isRowVersionConflict`(`columns.tsx` :99)
@@ -270,7 +270,7 @@ flowchart TD
 
 | action | 메서드 | 조회 대상 | 처리 내용 |
 |---|---|---|---|
-| dataItemMng `view` | `view` :71 | TB_MDM_DATA, 열린 카테고리 | 마루 데이터 선택 목록(전체) + 선택한 데이터의 머리(계층 칸 수, 라벨 있는 추가 컬럼, 카테고리, editable) |
+| dataItemMng `view` | `view` :71 | TB_MDM_DATA, 열린 카테고리 | 마스터 데이터 선택 목록(전체) + 선택한 데이터의 머리(계층 칸 수, 라벨 있는 추가 컬럼, 카테고리, editable) |
 | dataItemMng `search` | `search` :79 | TB_MDM_DATA_ITEM(+CATE_ITEM) | 키별 마지막 행. 닫힌 항목은 「보기」일 때만 포함. 정렬은 SEQ(NULL 은 뒤) → CODE |
 | 같은 `search` + `withTree` | `treeRows` :152 | TB_MDM_DATA_ITEM | 트리 탭용 열린 행만, 최대 2,000건 |
 
@@ -292,7 +292,7 @@ flowchart TD
 
 - 이력 사건은 서버가 판정합니다. 첫 행 = 생성, 앞 행 VALID_TO = 이 행 VALID_FROM 이면 변경, 앞 행 VALID_TO 가 더 이르면 다시 열기와 그 사이 빈 구간입니다(`build` :98).
 - 행 [이력]은 `target=ITEM` 으로, 카테고리 목록 아래 이력 칸은 `target=CATE` 로 호출합니다(`CategoryHistoryPanel.tsx`). `CATE_ITEM` 대상은 서버에만 있고 이 화면은 사용하지 않습니다.
-- 마루 데이터가 편집 불가이고 「닫힌 항목」이 숨김이면 카테고리 목록에 열린 카테고리만 표시됩니다(`visibleCateRows`, `CategoryTab.tsx` :64).
+- 마스터 데이터가 편집 불가이고 「닫힌 항목」이 숨김이면 카테고리 목록에 열린 카테고리만 표시됩니다(`visibleCateRows`, `CategoryTab.tsx` :64).
 
 ## 데이터
 
@@ -306,7 +306,7 @@ flowchart TD
 | `ALTER_NAME` · `DESCRIPTION` | 약칭 · 설명 | 4000 BYTE | 설명은 목록 칸 없음(등록 폼·CSV 만) |
 | `SEQ` | 순서 | NUMBER(10) | 정렬. 정수가 아니면 화면이 `순서는 정수여야 합니다.` 표시 |
 | `LVL1`-`LVL5` | 1차-5차 | 50 CHAR | 계층 대조(계산). `LVL_CNT` 칸까지만 |
-| `ATTR01`-`ATTR10` | 마루 데이터 라벨 | 4000 BYTE | 라벨 있는 칸만. REGEX 대상 가능 |
+| `ATTR01`-`ATTR10` | 마스터 데이터 라벨 | 4000 BYTE | 라벨 있는 칸만. REGEX 대상 가능 |
 | `ROW_VERSION` | - | NUMBER(10) | 충돌 검사(계산) |
 | `CHG_SEQ`·`VER`·감사 8칸 | - | - | 감사 칸은 서버가 채움 |
 
@@ -314,9 +314,9 @@ flowchart TD
 
 ### 함께 보는 테이블
 
-- `TB_MDM_DATA`: 마루 데이터 머리. `STATUS`(INUSE·DEPRECATED), `SOURCE_KIND`(MDM·EXTERNAL), `CODE_PATTERN`(기본 `^[0-9A-Z]{1,20}$`), `LVL_CNT`(0-5), `ATTR01_NAME`-`ATTR10_NAME`. 쓰기 때 잠금 대상입니다(V1 :255)
+- `TB_MDM_DATA`: 마스터 데이터 머리. `STATUS`(INUSE·DEPRECATED), `SOURCE_KIND`(MDM·EXTERNAL), `CODE_PATTERN`(기본 `^[0-9A-Z]{1,20}$`), `LVL_CNT`(0-5), `ATTR01_NAME`-`ATTR10_NAME`. 쓰기 때 잠금 대상입니다(V1 :255)
 - `TB_MDM_DATA_CATE`: 카테고리 선분. `DEF_KIND`(REGEX·TABLE), `DEF_EXPR` 4000 BYTE, `DEF_TARGET`(KEY·LVL1-5·ATTR01-10), `CATE_ID` 50 CHAR(V1 :293)
-- `TB_MDM_DATA_CATE_ITEM`: TABLE 소속 선분. PK = 마루 데이터·카테고리·키·VALID_FROM(V1 :319)
+- `TB_MDM_DATA_CATE_ITEM`: TABLE 소속 선분. PK = 마스터 데이터·카테고리·키·VALID_FROM(V1 :319)
 - `V10__column_order.sql` 은 컬럼 순서만 바꿉니다. 타입·제약은 그대로입니다.
 
 ## 런타임
@@ -329,8 +329,8 @@ flowchart TD
    - [CSV 업로드]: `dataCsvUploadPop` 의 save. 팝업 안 [검증]은 validate, [저장]은 save
    - 카테고리 쓰기: `dataCateEdit` 의 save(추가·편집·닫기·다시 열기를 모두 이 권한 하나로 활성화)
    - 이력 [이력]은 화면 버튼 권한을 확인하지 않습니다. 서버 필터는 `dataHistory/search` 키를 확인합니다
-- CSV [검증]도 `upsert` 안에서 마루 데이터 행 잠금(자기 대입 UPDATE)을 획득합니다. 값은 바꾸지 않지만 같은 마루 데이터의 다른 저장과 순서를 기다립니다(`DataItemSaveCore.upsert` :158).
-- REGEX 카테고리로 조회하면 그 마루 데이터의 후보를 모두 메모리로 조회합니다. 항목이 많으면 느릴 수 있습니다.
+- CSV [검증]도 `upsert` 안에서 마스터 데이터 행 잠금(자기 대입 UPDATE)을 획득합니다. 값은 바꾸지 않지만 같은 마스터 데이터의 다른 저장과 순서를 기다립니다(`DataItemSaveCore.upsert` :158).
+- REGEX 카테고리로 조회하면 그 마스터 데이터의 후보를 모두 메모리로 조회합니다. 항목이 많으면 느릴 수 있습니다.
 
 ## 처음 값과 배포
 
@@ -339,7 +339,7 @@ flowchart TD
   - `dataCateEdit`(SUB) :194 · `dataCsvUploadPop`(POPUP) :265
   - 통합된 옛 메뉴 dataCateEdit·dataHistory 의 메뉴 행과 즐겨찾기는 `removeMergedMdmDataMenus` 가 삭제합니다. OBJECT·권한은 유지합니다
 - 허용 값의 처음 값은 `scripts/perm/obj-perm.generated.json`(BPMN 분기 이름)입니다. BPMN 에 action 을 추가하면 생성기를 다시 실행하고 OBJECT 관리에서 허용 값을 추가하세요.
-- 테이블은 MDM Flyway `V1__baseline.sql` 이 생성합니다. BASE 카테고리는 마루 데이터 화면의 등록(`DataMngService`)이 같은 트랜잭션에서 생성합니다. SQL 로 마루 데이터를 직접 추가하면 BASE 행도 함께 추가해야 카테고리 목록에 「전체」가 생깁니다.
+- 테이블은 MDM Flyway `V1__baseline.sql` 이 생성합니다. BASE 카테고리는 마스터 데이터 화면의 등록(`DataMngService`)이 같은 트랜잭션에서 생성합니다. SQL 로 마스터 데이터를 직접 추가하면 BASE 행도 함께 추가해야 카테고리 목록에 「전체」가 생깁니다.
 
 ## 장애 대응
 
@@ -356,9 +356,9 @@ flowchart TD
 |---|---|---|
 | `다른 사용자가 수정했습니다. 다시 불러오세요` | ROW_VERSION 다름 | 화면이 다시 조회함. 값 확인 후 다시 수정 |
 | `닫힌 키입니다. 새로 등록할 수 없으니 다시 여세요` | 닫힌 키로 등록·CSV | 닫힌 항목 보기 → [다시 열기] |
-| `키가 키 패턴에 맞지 않습니다(…)` | `CODE_PATTERN` 불일치 | 키 수정. 패턴은 마루 데이터 화면에서 확인 |
+| `키가 키 패턴에 맞지 않습니다(…)` | `CODE_PATTERN` 불일치 | 키 수정. 패턴은 마스터 데이터 화면에서 확인 |
 | `원천이 맞지 않아 저장할 수 없습니다` | EXTERNAL 원천 | 원천 시스템에서 수정 |
-| `폐기된 마루 데이터입니다` | DEPRECATED | 사용 중인 마루 데이터 선택 |
+| `폐기된 마스터 데이터입니다` | DEPRECATED | 사용 중인 마스터 데이터 선택 |
 | `같은 계층 값이 다른 상위 아래에 있습니다: …` | 같은 계층 값의 앞 칸이 다름(닫힌 키 포함) | 문구에 나온 키와 앞 칸을 일치시킴 |
 | `라벨이 없는 추가 컬럼에는 값을 넣을 수 없습니다` | CSV 에 라벨 없는 attr 값 | 값을 비우거나 라벨 추가 |
 | `헤더가 … 20열 고정 순서와 다릅니다` | CSV 머리 줄 | 창에 표시된 20열 순서로 수정 |
@@ -371,7 +371,7 @@ flowchart TD
 
 소스를 확인하면서 발견한 불일치입니다. 수정하지 않고 기록만 해 둡니다.
 
-- **카테고리 쓰기와 원천**: 서버 코어는 카테고리·소속 쓰기에 원천 검사(검사 2)를 실행하지 않습니다(`DataCategorySegmentCore.java:23`). 화면은 EXTERNAL·DEPRECATED 면 카테고리 편집을 허용하지 않습니다(`page.tsx:12`, `CategoryTab.tsx:70` `canEdit = editable && canSave`). API 로 직접 호출하면 EXTERNAL 마루 데이터의 카테고리를 수정할 수 있습니다. 의도한 동작인지 확인이 필요합니다.
+- **카테고리 쓰기와 원천**: 서버 코어는 카테고리·소속 쓰기에 원천 검사(검사 2)를 실행하지 않습니다(`DataCategorySegmentCore.java:23`). 화면은 EXTERNAL·DEPRECATED 면 카테고리 편집을 허용하지 않습니다(`page.tsx:12`, `CategoryTab.tsx:70` `canEdit = editable && canSave`). API 로 직접 호출하면 EXTERNAL 마스터 데이터의 카테고리를 수정할 수 있습니다. 의도한 동작인지 확인이 필요합니다.
 - **LIKE 이스케이프 설명**: 클래스 설명에는 `[` 도 이스케이프한다고 적혀 있지만(`DataItemListQuery.java:31`), `escapeLike` 는 `\`·`%`·`_` 만 이스케이프합니다(`DataItemListQuery.java:194-196`, 메서드 주석에는 Oracle 때문에 `[` 를 뺐다고 적혀 있음).
 - **화면 주석의 탭 이름**: `page.tsx:7` 은 왼쪽 탭을 「항목·트리·카테고리」로 적었지만, 실제 왼쪽 탭은 항목·트리(:684-685)이고 카테고리는 오른쪽 「카테고리 편집」 탭(:777)입니다.
 

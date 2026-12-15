@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.csa.commUserMng.support;
 
+import com.dongkuk.dmes.mcm.common.code.FakeMasterCodeLookup;
 import com.dongkuk.dmes.mcm.dept.FakeDeptLookup;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
@@ -89,6 +90,12 @@ public class CommUserMngJpaTestConfig {
     @Bean
     public FakeDeptLookup deptLookup() {
         return new FakeDeptLookup();
+    }
+
+    /** 내부/외부 구분 = MDM 마루 코드 IN_OUT_EMP_TP 대역(V18 과 같은 I·O). */
+    @Bean
+    public FakeMasterCodeLookup masterCodeLookup() {
+        return new FakeMasterCodeLookup().with("IN_OUT_EMP_TP", "I", "O");
     }
 
     @Bean

@@ -66,7 +66,7 @@ public class DataHistoryService {
     public DataHistoryResult search(DataHistoryRequest request) {
         String md = blankToNull(request == null ? null : request.getMaruDataId());
         if (md == null) {
-            throw invalid("마루 데이터를 고르세요");
+            throw invalid("마스터 데이터를 고르세요");
         }
         String key = blankToNull(request.getKey());
         if (key == null) {
@@ -166,7 +166,7 @@ public class DataHistoryService {
     private DataItemHeader header(String md) {
         DataItemHeader header = query.header(md);
         if (header == null) {
-            throw invalid("없는 마루 데이터입니다: " + md);
+            throw invalid("없는 마스터 데이터입니다: " + md);
         }
         return header;
     }

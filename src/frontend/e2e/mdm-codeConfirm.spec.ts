@@ -6,7 +6,7 @@ import { fillDateTime, loadMdmFixture } from "./support/mdm-e2e";
 import { gridRowById } from "./support/grid";
 
 /**
- * 마루 코드 버전 확정(codeConfirm) — TSK-06-05 design.md §3.4 화면 스모크 넷 + 수용 기준.
+ * 마스터 코드 버전 확정(codeConfirm) — TSK-06-05 design.md §3.4 화면 스모크 넷 + 수용 기준.
  *
  *   T1 담당자: 메뉴(마루 MDM > 마스터코드 > 버전 확정)로 화면이 열린다(스모크 넷 1, 수용 기준 5).
  *   T2 담당자: 확정 대기 목록이 서버 데이터(E2E_CF_OK·NOCHG·RACE)로 채워지고, keyword NO_SUCH 면 빈 상태(스모크 넷 2).
@@ -24,7 +24,7 @@ import { gridRowById } from "./support/grid";
 const STEWARD = process.env.SMOKE_MDM_STEWARD_USER ?? "e2e_mdm_steward";
 const STD_ADMIN = process.env.SMOKE_MDM_STDADMIN_USER ?? "e2e_mdm_stdadmin";
 
-const BREADCRUMB = "마루 MDM > 마스터코드 > 버전 확정";
+const BREADCRUMB = "마루 MDM > 마스터 코드 > 버전 확정";
 const RACE_REJECTED = /DRAFT 상태에서만 할 수 있습니다|다른 사용자가 수정했습니다/;
 
 // __dirname = src/frontend/e2e → repo root 까지 3단계 위.
@@ -42,7 +42,7 @@ const listRow = (page: Page, id: string, ver: string) => gridRow(page, "cf-list"
 const checkRow = (page: Page, no: string) => gridRow(page, "cf-checks", no);
 
 async function openCodeConfirm(page: Page) {
-  await clickMenuPath(page, [/^마루 MDM$/, /^마스터코드$/, /^버전 확정$/]);
+  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/, /^버전 확정$/]);
   await expect(tid(page, "cf-list")).toBeVisible({ timeout: T.SLOW });
 }
 
@@ -62,7 +62,7 @@ async function validate(page: Page, applyFrom: string) {
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("mdm codeConfirm — 마루 코드 버전 확정", () => {
+test.describe("mdm codeConfirm — 마스터 코드 버전 확정", () => {
   test.setTimeout(150_000);
 
   test.beforeAll(() => loadMdmFixture("mdm-codeConfirm.sql"));

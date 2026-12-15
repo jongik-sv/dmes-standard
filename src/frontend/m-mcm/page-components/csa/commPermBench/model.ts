@@ -24,6 +24,7 @@ import {
 } from "./types";
 import { ymdOf } from "./roleRules";
 import { morePlacesSuffix } from "@/lib/utils/menu-places";
+import { BTN_PERM_LABEL, btnPermLabel } from "@/page-components/_common/code-labels";
 import { effectiveGroupsOf, indexTeams, type TeamData } from "./team";
 
 export { parseTokens };
@@ -41,12 +42,8 @@ export type MenuFilter = "granted" | "all";
 
 // ── 표시 이름 ─────────────────────────────────────────────────
 
-/** 버튼 코드 → 화면 표시 이름(시안 BTNS·BTN_LABEL). 모르는 코드는 코드 그대로. */
-export const BTN_LABEL: Readonly<Record<string, string>> = {
-  search: "조회", save: "저장", delete: "삭제", import: "가져오기", export: "내보내기", confirm: "확정", cancel: "취소",
-  find: "찾기", order: "생산지시", send: "전송", print: "출력", approve: "승인", reject: "반려", close: "마감", copy: "복사",
-  read: "사용자 도움말 보기", readIt: "IT 도움말 보기",
-};
+/** 버튼 코드 → 화면 표시 이름. 역할 관리·퍼미션 관리와 같은 공통 표(_common/code-labels BTN_PERM_LABEL, 2026-12-15). 모르는 코드는 코드 그대로. */
+export const BTN_LABEL: Readonly<Record<string, string>> = BTN_PERM_LABEL;
 
 /** 팝업 코드 → 표시 이름(시안 POPS). */
 export const POP_LABEL: Readonly<Record<string, string>> = {
@@ -54,7 +51,7 @@ export const POP_LABEL: Readonly<Record<string, string>> = {
   orderPop: "지시 찾기", lineSelPop: "라인 선택", ifLogPop: "전송 이력",
 };
 
-export const btnLabel = (code: string): string => BTN_LABEL[code] ?? code;
+export const btnLabel = btnPermLabel;
 export const popLabel = (code: string): string => POP_LABEL[code] ?? code;
 
 export const fmtNum = (n: number): string => n.toLocaleString("ko-KR");

@@ -10,12 +10,12 @@ import { gridRowByIndex, gridRows } from "./support/grid";
  * 2026-09-28 카테고리 편집 화면을 합침 D-101 — 옛 mdm-codeCateEdit.spec.ts T1~T4 를 T7~T10 으로 옮겼다).
  *
  *   T1 담당자: 메뉴(마루 MDM > 마스터코드 > 코드 편집)로 화면이 열린다(스모크 넷 1, 수용 기준 3).
- *   T2 담당자: 빈 마루 코드는 빈 상태, E2E_PROC 는 서버 데이터와 기본 버전 v2.000 DRAFT(스모크 넷 2).
+ *   T2 담당자: 빈 마스터 코드는 빈 상태, E2E_PROC 는 서버 데이터와 기본 버전 v2.000 DRAFT(스모크 넷 2).
  *   T3 담당자: 코드 추가 → 저장 → 다시 읽은 그리드에 새 행·추가 배지·row_version 1(스모크 넷 3).
  *   T4 담당자: 코드 `A B` 저장 → 서버 거부 오류 모달 + 행 이슈(스모크 넷 4).
  *   T5 담당자: v1.000 RELEASED 는 읽기 전용 + 경미 수정(83 통과, 82 는 DRAFT에서 고치세요)(수용 기준 2·5·6).
  *   T6 담당자: E2E_STEEL 트리 보기 → KS-3 노드 → 이 노드로 편집 → 5행 거르기(수용 기준 4 화면).
- *   T7 담당자: 왼쪽 탭은 코드·트리, 오른쪽 탭은 카테고리 편집·코드 테스트이고, 마루 코드를 고르기 전 카테고리 편집은 빈 상태다.
+ *   T7 담당자: 왼쪽 탭은 코드·트리, 오른쪽 탭은 카테고리 편집·코드 테스트이고, 마스터 코드를 고르기 전 카테고리 편집은 빈 상태다.
  *   T8 담당자: 카테고리 편집 — E2E_CATE 는 카테고리 표(REGEX 1개·TABLE 1개)가 서버 데이터로 채워지고, E2E_CATE_EMPTY 는
  *              BASE 뿐인 빈 상태다. BASE 행에는 편집·닫기 버튼이 없다(06-04 수용 기준 2).
  *   T9 담당자: TABLE 카테고리 [편집] 팝업에서 코드 1건을 `>` 로 옮기고 상단 [저장] 한 번 → 소속 목록 갱신.
@@ -35,7 +35,7 @@ import { gridRowByIndex, gridRows } from "./support/grid";
 const STEWARD = process.env.SMOKE_MDM_STEWARD_USER ?? "e2e_mdm_steward";
 const SUFFIX = Date.now().toString(36).toUpperCase();
 
-const BREADCRUMB = "마루 MDM > 마스터코드 > 코드 편집";
+const BREADCRUMB = "마루 MDM > 마스터 코드 > 코드 편집";
 const SAVE_REJECTED = "코드 저장 검사를 통과하지 못했습니다";
 
 // __dirname = src/frontend/e2e → repo root 까지 3단계 위.
@@ -43,7 +43,7 @@ const screenshot = (name: string) => path.resolve(__dirname, "../../..", "docs/m
 const cateScreenshot = (name: string) => path.resolve(__dirname, "../../..", "docs/mdm/tasks/TSK-06-04/screens", name);
 
 async function openCodeItemEdit(page: Page) {
-  await clickMenuPath(page, [/^마루 MDM$/, /^마스터코드$/, /^코드 편집$/]);
+  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/, /^코드 편집$/]);
   await expect(page.getByTestId("code-pick-keyword")).toBeVisible({ timeout: T.SLOW });
 }
 
@@ -225,7 +225,7 @@ test.describe("mdm codeItemEdit — 코드 편집", () => {
     await expect(page.getByTestId("code-filter-chip")).toContainText("KS-3 아래");
     await expect(gridRows(grid(page))).toHaveCount(5, { timeout: T.UI });
   });
-  test("T7 담당자: 왼쪽 탭은 코드·트리, 오른쪽 탭은 카테고리 편집·코드 테스트이고 마루 코드를 고르기 전 카테고리 편집은 빈 상태다", async ({ page }) => {
+  test("T7 담당자: 왼쪽 탭은 코드·트리, 오른쪽 탭은 카테고리 편집·코드 테스트이고 마스터 코드를 고르기 전 카테고리 편집은 빈 상태다", async ({ page }) => {
     await login(page, STEWARD);
     await openCodeItemEdit(page);
 
@@ -234,7 +234,7 @@ test.describe("mdm codeItemEdit — 코드 편집", () => {
     await expect(page.getByTestId("code-right-tab-cate")).toHaveText("카테고리 편집");
     await expect(page.getByTestId("code-right-tab-test")).toHaveText("코드 테스트");
     await page.getByTestId("code-right-tab-cate").click();
-    await expect(page.getByTestId("cate-empty")).toHaveText("마루 코드를 고르세요");
+    await expect(page.getByTestId("cate-empty")).toHaveText("마스터 코드를 고르세요");
     await page.screenshot({ path: cateScreenshot("dmc-codeItemEdit-cate-open.png"), fullPage: true });
   });
 

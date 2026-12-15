@@ -1,7 +1,7 @@
 {
  "m-mcm/page-components/cmq/userQuery/run-model.ts": [
   "col|categoryNm|-",
-  "col|moduleCd|-",
+  "col|moduleNm|-",
   "col|queryId|-",
   "col|queryNm|-"
  ],
@@ -20,6 +20,53 @@
   "col|assign|-",
   "col|def|-"
  ],
+ "m-mcm/page-components/csa/commMenuMng/page.tsx": [
+  "col|END_ACTIVE_DATE|-",
+  "col|FORM_URL|-",
+  "col|FORM_URL|-",
+  "col|MENU_DESC|-",
+  "col|MENU_ID|-",
+  "col|MENU_ID|-",
+  "col|MENU_ID|-",
+  "col|MENU_NM|-",
+  "col|MENU_NM|-",
+  "col|MENU_NM|-",
+  "col|MENU_SEQ|-",
+  "col|MENU_SEQ|-",
+  "col|MENU_SEQ|-",
+  "col|MENU_TP|-",
+  "col|MENU_VIEW_YN|-",
+  "col|MENU_VIEW_YN|-",
+  "col|MENU_VIEW_YN|-",
+  "col|OBJECT_ID|-",
+  "col|OBJECT_ID|-",
+  "col|OBJECT_ID|-",
+  "col|OBJECT_NM|-",
+  "col|OBJECT_NM|-",
+  "col|OBJECT_TYPE|-",
+  "col|PARENT_MENU_ID|-",
+  "col|PARENT_MENU_ID|-",
+  "col|PARENT_MENU_ID|-",
+  "col|PLACE_CNT|-",
+  "col|START_ACTIVE_DATE|-",
+  "col|SYSTEM_CODE|-",
+  "col|USE_TP|-",
+  "label|(식:name)|(식:label)|-",
+  "label|END_ACTIVE_DATE|유효기한일|-",
+  "label|MENU_DESC|메뉴 설명|-",
+  "label|MENU_ID|메뉴 ID|-",
+  "label|MENU_NM|메뉴명|-",
+  "label|MENU_PARAM1|PARAM1|-",
+  "label|MENU_PARAM2|PARAM2|-",
+  "label|MENU_PARAM3|PARAM3|-",
+  "label|MENU_SEQ|메뉴 순서|-",
+  "label|MENU_TP|메뉴 셋|-",
+  "label|MENU_VIEW_YN|표시 여부|-",
+  "label|OBJECT_ID|OBJECT ID|-",
+  "label|PARENT_MENU_ID|상위 폴더|-",
+  "label|START_ACTIVE_DATE|유효개시일|-",
+  "label|USE_TP|(식:USE_YN_HEADER)|-"
+ ],
  "m-mcm/page-components/csa/commObjMng/ObjDetailForm.tsx": [
   "label|ACCESS_TP|접속 경로|-",
   "label|END_ACTIVE_DATE|유효 기한일|-",
@@ -34,7 +81,7 @@
   "label|SERVICE|SERVICE|false",
   "label|START_ACTIVE_DATE|유효 개시일|-",
   "label|SYSTEM_CODE|SYSTEM|-",
-  "label|USE_TP|사용 여부|-"
+  "label|USE_TP|(식:USE_YN_HEADER)|-"
  ],
  "m-mcm/page-components/csa/commObjMng/page.tsx": [
   "col|BTN_PERM|false",
@@ -160,7 +207,7 @@
   "label|ROLE_ID|역할 ID|-",
   "label|ROLE_NM|역할명|-",
   "label|START_ACTIVE_DATE|유효 개시일|-",
-  "label|USE_TP|사용 여부|-"
+  "label|USE_TP|(식:USE_YN_HEADER)|-"
  ],
  "m-mcm/page-components/csa/commRoleMng/RolePermPanel.tsx": [
   "col|DATA_PERM|-",
@@ -260,7 +307,7 @@
   "col|USER_NM|-"
  ],
  "m-mcm/page-components/csa/commUserMng/UserStateModals.tsx": [
-  "label|retireMemo|(식:reason === \"기타\" ? \"사유 입력\" : \"메모\")|false",
+  "label|retireMemo|(식:isEtc ? \"사유 입력\" : \"메모\")|false",
   "label|retireReason|사유|false",
   "label|suspendReasonEtc|사유 입력|false",
   "label|suspendReason|사유|false",
@@ -321,7 +368,7 @@
   "label|subtitle|부제|\"WIDGET_SUBTITLE\"",
   "label|title|이름|\"WIDGET_TITLE\"",
   "label|typeConfig|유형 설정|\"WIDGET_TYPE_CONFIG\"",
-  "label|useYn|사용|\"WIDGET_USE_YN\"",
+  "label|useYn|(식:USE_YN_HEADER)|\"WIDGET_USE_YN\"",
   "label|widgetId|ID|-",
   "label|widgetKind|구분|\"WIDGET_KIND\""
  ],
@@ -500,7 +547,7 @@
   "label|physName|표준 물리명|-",
   "label|refCateId|참조 카테고리|-",
   "label|refKind|참조 종류|-",
-  "label|refTarget|(식:isCodeRef ? \"마루 코드\" : \"참조 대상\")|-",
+  "label|refTarget|(식:isCodeRef ? \"마스터 코드\" : \"참조 대상\")|-",
   "label|required|필수|-",
   "label|usageNote|활용처 메모|-"
  ],
@@ -908,8 +955,9 @@
   "label|(식:key)|(식:`attr${no}`)|false",
   "label|currentVerLabel|현재 버전|false",
   "label|description|설명|false",
+  "label|fixedCodes|고정 값|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruCodeId|마루 코드 ID|-",
+  "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-",
   "label|sourceKind|원천|-",
   "label|status|상태|false"
@@ -917,7 +965,7 @@
  "m-mdm/pages/dmc/codeMng/CodeRegisterForm.tsx": [
   "label|description|설명|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruCodeId|마루 코드 ID|-",
+  "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-",
   "label|source|원천|false"
  ],
@@ -940,7 +988,7 @@
   "col|verLabel|false",
   "label|codeLen|코드 길이|-",
   "label|description|설명|-",
-  "label|maruCodeId|마루 코드 ID|-",
+  "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-"
  ],
  "m-mdm/pages/dmd/dataCsvUploadPop/dataCsvUploadPop.tsx": [
@@ -992,7 +1040,7 @@
   "label|codePattern|키 패턴|-",
   "label|description|설명|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruDataId|마루 데이터 ID|-",
+  "label|maruDataId|마스터 데이터 ID|-",
   "label|maruDataName|이름|-",
   "label|sourceKind|원천|-",
   "label|status|상태|false"
@@ -1007,7 +1055,7 @@
   "label|codePattern|키 패턴|-",
   "label|description|설명|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruDataId|마루 데이터 ID|-",
+  "label|maruDataId|마스터 데이터 ID|-",
   "label|maruDataName|이름|-",
   "label|source|원천|false"
  ],

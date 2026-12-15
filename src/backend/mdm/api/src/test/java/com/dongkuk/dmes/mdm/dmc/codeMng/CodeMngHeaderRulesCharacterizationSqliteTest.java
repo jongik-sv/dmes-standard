@@ -28,7 +28,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * BE 리팩토링 2회차 C7 특성 시험 — 마루 코드 등록({@code CodeMngService.register})의 헤더 검사 문구·오류 코드·검사 순서를 글자 그대로
+ * BE 리팩토링 2회차 C7 특성 시험 — 마스터 코드 등록({@code CodeMngService.register})의 헤더 검사 문구·오류 코드·검사 순서를 글자 그대로
  * 고정한다. 헤더 규칙을 공통으로 옮겨도 같은 결과가 나와야 한다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
@@ -37,9 +37,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class CodeMngHeaderRulesCharacterizationSqliteTest extends AbstractMdmSharedDbTest {
 
     private static final String INVALID = "입력값이 올바르지 않습니다: ";
-    private static final String ID_LENGTH = "마루 코드 ID 는 1~50자여야 합니다";
-    private static final String ID_FORBIDDEN = "마루 코드 ID 에 점·콤마·공백을 쓸 수 없습니다";
-    private static final String ID_FORMAT = "마루 코드 ID 는 영문 대문자로 시작하고 영문 대문자·숫자·_ 만 쓸 수 있습니다";
+    private static final String ID_LENGTH = "마스터 코드 ID 는 1~50자여야 합니다";
+    private static final String ID_FORBIDDEN = "마스터 코드 ID 에 점·콤마·공백을 쓸 수 없습니다";
+    private static final String ID_FORMAT = "마스터 코드 ID 는 영문 대문자로 시작하고 영문 대문자·숫자·_ 만 쓸 수 있습니다";
     private static final String NAME = "이름은 1~100자여야 합니다";
     private static final String DESCRIPTION = "설명은 4000바이트(한글 약 1,333자)를 넘을 수 없습니다";
     private static final String LVL_CNT = "계층 칸 수는 0~5 이어야 합니다";
@@ -146,7 +146,7 @@ class CodeMngHeaderRulesCharacterizationSqliteTest extends AbstractMdmSharedDbTe
         for (String id : new String[] {"DUP_CD", "DUP_DATA"}) {
             BusinessException e = reject(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT, req(id, "이름", null, 0));
             assertEquals(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT.defaultMessage(), e.getMessage());
-            assertEquals("마루 코드·마루 데이터에 같은 ID 가 있습니다", e.getMessage());
+            assertEquals("마스터 코드·마스터 데이터에 같은 ID 가 있습니다", e.getMessage());
         }
     }
 

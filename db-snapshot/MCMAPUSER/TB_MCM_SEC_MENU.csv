@@ -1,7 +1,7 @@
 MENU_ID,C_AT,C_USR_ID,C_PGM_ID,C_SVC_ID,U_AT,U_USR_ID,U_PGM_ID,U_SVC_ID,VER,END_ACTIVE_DATE,MENU_DESC,MENU_NM,MENU_PARAM1,MENU_PARAM2,MENU_PARAM3,MENU_SEQ,MENU_TP,MENU_VIEW_YN,OBJECT_ID,PARENT_MENU_ID,START_ACTIVE_DATE,USE_TP
 codeConfirm,2026-09-26 10:21:13,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,85,9999-12-31 23:59:59,\N,버전 확정,\N,\N,\N,00000005,WEB,Y,codeConfirm,dmc,2026-09-26 10:21:13,Y
 codeItemEdit,2026-09-24 10:49:41,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,89,9999-12-31 23:59:59,\N,코드 편집,\N,\N,\N,00000003,WEB,Y,codeItemEdit,dmc,2026-09-24 10:49:41,Y
-codeMng,2026-09-24 10:49:41,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,89,9999-12-31 23:59:59,\N,마루 코드,\N,\N,\N,00000001,WEB,Y,codeMng,dmc,2026-09-24 10:49:41,Y
+codeMng,2026-09-24 10:49:41,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,89,9999-12-31 23:59:59,\N,마스터 코드,\N,\N,\N,00000001,WEB,Y,codeMng,dmc,2026-09-24 10:49:41,Y
 columnMng,2026-09-24 10:49:41,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,89,9999-12-31 23:59:59,\N,컬럼 사전,\N,\N,\N,00000004,WEB,Y,columnMng,dma,2026-09-24 10:49:41,Y
 commMenuMng,2026-09-23 05:21:19,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,91,9999-12-31 23:59:59,\N,메뉴 관리,\N,\N,\N,00000001,WEB,Y,commMenuMng,csa,2026-09-23 05:21:19,Y
 commObjMng,2026-09-23 05:21:19,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,91,9999-12-31 23:59:59,\N,OBJECT 관리,\N,\N,\N,00000001,WEB,Y,commObjMng,csa,2026-09-23 05:21:19,Y
@@ -12,7 +12,7 @@ commUserMng,2026-09-23 05:21:19,admin,DataInitializer,DataInitializer,2026-10-07
 commUserRoleCopy,2026-09-23 05:21:19,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,91,9999-12-31 23:59:59,\N,사용자 권한 일괄 등록,\N,\N,\N,00000001,WEB,Y,commUserRoleCopy,csa,2026-09-23 05:21:19,Y
 commWidgetMng,2026-10-02 16:49:01,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,35,9999-12-31 23:59:59,\N,위젯 관리,\N,\N,\N,00000001,WEB,Y,commWidgetMng,csa,2026-10-02 16:49:01,Y
 dataItemMng,2026-09-24 10:49:41,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,89,9999-12-31 23:59:59,\N,항목 편집,\N,\N,\N,00000004,WEB,Y,dataItemMng,dmd,2026-09-24 10:49:41,Y
-dataMng,2026-09-26 10:21:13,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,85,9999-12-31 23:59:59,\N,마루 데이터,\N,\N,\N,00000001,WEB,Y,dataMng,dmd,2026-09-26 10:21:13,Y
+dataMng,2026-09-26 10:21:13,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,85,9999-12-31 23:59:59,\N,마스터 데이터,\N,\N,\N,00000001,WEB,Y,dataMng,dmd,2026-09-26 10:21:13,Y
 domainMng,2026-09-24 10:49:41,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,89,9999-12-31 23:59:59,\N,도메인 관리,\N,\N,\N,00000001,WEB,Y,domainMng,dma,2026-09-24 10:49:41,Y
 headerMng,2026-09-24 10:49:41,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,89,9999-12-31 23:59:59,\N,전문 헤더 정의,\N,\N,\N,00000001,WEB,Y,headerMng,dmb,2026-09-24 10:49:41,Y
 layoutConfirm,2026-10-02 16:53:09,admin,DataInitializer,DataInitializer,2026-10-07 03:31:34,system,mcm,mcm,34,9999-12-31 23:59:59,\N,레이아웃 확정,\N,\N,\N,00000003,WEB,Y,layoutConfirm,dmb,2026-10-02 16:53:09,Y

@@ -72,6 +72,16 @@ import { folderRowError, folderSaveRow, normalizeViewYn } from "./menu-folder";
 import { DEFAULT_MENU_SET, emptyRow, menuRowDefaults, newMenuRow } from "./menu-new-row";
 import { useOpenWith } from "@/page-components/csa/commPermBench/nav";
 import { usePermChangeRefresh } from "@/lib/perm-change-signal";
+import {
+  MENU_SET_OPTIONS,
+  MENU_VIEW_YN_LABEL,
+  MENU_VIEW_YN_OPTIONS,
+  USE_YN_HEADER,
+  menuSetLabel,
+  menuViewYnLabel,
+  objectTypeLabel,
+} from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 import type {
   CommMenuMngFilters,
   CommMenuMngObjLovRow,
@@ -142,14 +152,10 @@ function fromIsoDate(iso: string): string {
   return iso;
 }
 
-/**
- * 메뉴 셋 (2026-11-26) — 지금은 메뉴의 MENU_TP 값이다. 사용자별·외부 사용자용 셋이 생기면 여기에 더한다.
+/*
+ * 메뉴 셋 (2026-11-26) — 지금은 메뉴의 MENU_TP 값이다. 선택지·이름은 공통 상수(_common/code-labels MENU_SET_OPTIONS — OBJECT 관리·권한 작업대와 같은 글자).
  * 조회 조건 맨 앞에 두고 비우지 않는다(목록·순서·「메뉴에 없는 오브젝트」 는 한 셋 안에서만 맞다).
  */
-const MENU_SET_OPTIONS: { value: string; label: string }[] = [
-  { value: "WEB", label: "웹 (WEB)" },
-  { value: "MOBIL", label: "모바일 (MOBIL)" },
-];
 
 const DEFAULT_FILTERS: CommMenuMngFilters = {
   cbo_MENU_TP: DEFAULT_MENU_SET,
@@ -158,32 +164,8 @@ const DEFAULT_FILTERS: CommMenuMngFilters = {
   cbo_USE_TP: "",
 };
 
-/** S-004 / G-007 / D-010 — LV-001 정적 Y/N (xfdl ds_cboUseYn) — label 포함. */
-const USE_TP_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
-
-/** S-004 검색 — Combo 정적 옵션 "전체" + Y/N (As-Is xfdl displaynulltext="전체" 가정). */
-const USE_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "전체" },
-  { value: "Y", label: "사용" },
-  { value: "N", label: "미사용" },
-];
-
-/** G-011 / D-014 — LV-002 정적 Y/N (xfdl ds_menuViewYn) — label 포함. */
-const MENU_VIEW_YN_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "표시" },
-  { value: "N", label: "미표시" },
-];
-
-/** D-011 — 메뉴 셋 (상세 폼). 조회 조건과 같은 목록이다. */
+/** D-011 — 메뉴 셋 (상세 폼). 조회 조건과 같은 목록이다. G-011 / D-014 표시 여부(표시 · 미표시)도 공통 상수다(MENU_VIEW_YN_OPTIONS·MENU_VIEW_YN_LABEL). */
 const MENU_TP_OPTIONS = MENU_SET_OPTIONS;
-const MENU_SET_LABEL_MAP: Record<string, string> = Object.fromEntries(MENU_SET_OPTIONS.map((o) => [o.value, o.label]));
-
-// 2026-06-02 W5 패턴 D — LABEL_MAP 통일 (Object.fromEntries 대신 명시 Record).
-const USE_TP_LABEL_MAP: Record<string, string> = { Y: "사용", N: "미사용" };
-const MENU_VIEW_YN_LABEL_MAP: Record<string, string> = { Y: "표시", N: "미표시" };
 
 /**
  * 메뉴 리스트 그리드 컬럼 — 분석 §3.3 G-001~G-012 / 디자인 §4.1 (12 컬럼).
@@ -199,7 +181,8 @@ const MENU_VIEW_YN_LABEL_MAP: Record<string, string> = { Y: "표시", N: "미표
  */
 const MENU_DRAG_FIELD = "MENU_SEQ";
 
-function buildMenuListColumns(folderNameOf: (id: string) => string): GridColumn[] {
+/** 사용 여부 이름은 마스터 코드 USE_YN(useUseYnOptions) — 화면 루트가 한 번 불러 `ynLabelOf` 로 넘긴다. */
+function buildMenuListColumns(folderNameOf: (id: string) => string, ynLabelOf: (v: string) => string): GridColumn[] {
   return [
     {
       key: "MENU_SEQ",
@@ -230,27 +213,27 @@ function buildMenuListColumns(folderNameOf: (id: string) => string): GridColumn[
       align: "left",
       render: (v) => folderNameOf(String(v ?? "")),
     },
+    { key: "OBJECT_ID", header: "OBJECT ID *", width: 140, editable: false, align: "left" },
+    {
+      key: "USE_TP",
+      header: USE_YN_HEADER,
+      width: 80,
+      editable: false,
+      align: "center",
+      render: (v) => ynLabelOf(String(v ?? "")),
+    },
     ...MENU_LIST_COLUMNS_REST,
   ];
 }
 
 const MENU_LIST_COLUMNS_REST: GridColumn[] = [
-  { key: "OBJECT_ID", header: "OBJECT ID *", width: 140, editable: false, align: "left" },
-  {
-    key: "USE_TP",
-    header: "사용구분",
-    width: 76,
-    editable: false,
-    align: "center",
-    render: (v) => USE_TP_LABEL_MAP[String(v ?? "")] ?? String(v ?? ""),
-  },
   {
     key: "MENU_TP",
     header: "메뉴 셋",
     width: 90,
     editable: false,
     align: "center",
-    render: (v) => MENU_SET_LABEL_MAP[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => menuSetLabel(v),
   },
   {
     key: "START_ACTIVE_DATE",
@@ -274,7 +257,7 @@ const MENU_LIST_COLUMNS_REST: GridColumn[] = [
     width: 80,
     editable: false,
     align: "center",
-    render: (v) => MENU_VIEW_YN_LABEL_MAP[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => (String(v ?? "") === "" ? "" : menuViewYnLabel(v)),
   },
   { key: "MENU_DESC", header: "메뉴설명", width: 140, editable: false, align: "left" },
 ];
@@ -378,7 +361,8 @@ const UNPLACED_COLUMNS: GridColumn[] = [
   // 2026-11-28 메뉴 셋 시안 D7 — 지금 셋에서 놓인 곳 수. 「이미 놓인 것도 보기」 를 켜야 0 이 아닌 값이 보인다.
   { key: "PLACE_CNT", header: "놓인 곳", width: 72, editable: false, align: "right", type: "number" },
   { key: "SYSTEM_CODE", header: "SYSTEM", width: 80, editable: false, align: "center" },
-  { key: "OBJECT_TYPE", header: "OBJECT TYPE", width: 92, editable: false, align: "center" },
+  // 유형은 이름으로 보인다(OBJECT 관리와 같은 글자 — 공통 OBJECT_TYPE_OPTIONS).
+  { key: "OBJECT_TYPE", header: "OBJECT TYPE", width: 100, editable: false, align: "center", render: (v) => objectTypeLabel(v) },
   { key: "FORM_URL", header: "FORM URL", width: 180, editable: false, align: "left" },
 ];
 
@@ -430,6 +414,8 @@ const MenuDetailPanel = memo(function MenuDetailPanel({
 export default function CommMenuMngPage() {
   const { showMessage } = useMessage();
   const confirm = useConfirm();
+  // 사용 여부 이름(마스터 코드 USE_YN) — 조회 조건과 목록 열이 함께 쓴다.
+  const useYn = useUseYnOptions();
 
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·선택 키는 가볍게, 조회 결과(메뉴 행·OBJECT 행)는 bulky.
   // 좌측 메뉴 트리(treeRows)·펼침 상태는 마운트 때 다시 받는 목록이라 이어받지 않는다(useState).
@@ -483,10 +469,10 @@ export default function CommMenuMngPage() {
     [treeRows],
   );
   const menuListColumns = useMemo(
-    () => buildMenuListColumns((id) => (id ? (folderNameMap.get(id) ?? id) : "")),
-    [folderNameMap],
+    () => buildMenuListColumns((id) => (id ? (folderNameMap.get(id) ?? id) : ""), useYn.labelOf),
+    [folderNameMap, useYn.labelOf],
   );
-  /** [행추가] 새 행 기본값 — GridPanel 이 새 행에 넣는다(사용 구분·메뉴 셋·표시 여부·유효기한일·상위 폴더). 유효개시일은 누른 때 newMenuRow 가 정한다. */
+  /** [행추가] 새 행 기본값 — GridPanel 이 새 행에 넣는다(사용 여부·메뉴 셋·표시 여부·유효기한일·상위 폴더). 유효개시일은 누른 때 newMenuRow 가 정한다. */
   const newMenuDefaults = useMemo(() => menuRowDefaults(selectedTreeMenuId, menuSet), [selectedTreeMenuId, menuSet]);
   /** 메뉴 필드 관리 [행추가] 새 행 기본값 — 상위 폴더는 선택된 트리 폴더, 표시 여부는 표시. */
   const newFldDefaults = useMemo(
@@ -753,12 +739,12 @@ export default function CommMenuMngPage() {
     [confirmDiscard, filters, loadList, menuSet, selectedTreeMenuId, setFilters],
   );
 
-  /** 목록 안 순서 바꾸기를 막는 이유. 검색어·사용 유무로 일부만 조회했으면 숨은 화면과 순서 번호가 섞인다. */
+  /** 목록 안 순서 바꾸기를 막는 이유. 검색어·사용 여부로 일부만 조회했으면 숨은 화면과 순서 번호가 섞인다. */
   const reorderBlockedReason = useMemo(() => {
     const f = lastQuery?.filters;
     if (!f) return null;
     if (f.edt_MENU_ID.trim() || f.edt_MENU_NM.trim() || f.cbo_USE_TP) {
-      return "메뉴 ID·메뉴 명·사용 유무로 일부만 조회하면 목록 안에서 순서를 바꿀 수 없습니다. 조건을 비우고 조회하세요. 트리 폴더로 옮기기는 됩니다.";
+      return "메뉴 ID·메뉴 명·사용 여부로 일부만 조회하면 목록 안에서 순서를 바꿀 수 없습니다. 조건을 비우고 조회하세요. 트리 폴더로 옮기기는 됩니다.";
     }
     return null;
   }, [lastQuery]);
@@ -1433,10 +1419,10 @@ export default function CommMenuMngPage() {
           onChange={(v) => handleFilterChange("edt_MENU_NM", v)}
         />
         <SearchField
-          label="사용 유무"
+          label={USE_YN_HEADER}
           name="USE_TP"
           type="select"
-          options={USE_TP_SEARCH_OPTIONS}
+          options={useYn.filterOptions}
           value={filters.cbo_USE_TP}
           onChange={(v) => handleFilterChange("cbo_USE_TP", v)}
         />
@@ -1556,7 +1542,7 @@ export default function CommMenuMngPage() {
               titleExtra={
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
                   <span style={{ fontWeight: 400, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
-                    {MENU_SET_LABEL_MAP[menuSet] ?? menuSet} 셋 기준 · 끌어서 트리 폴더에 놓으면 추가
+                    {menuSetLabel(menuSet)} 셋 기준 · 끌어서 트리 폴더에 놓으면 추가
                   </span>
                   <Checkbox
                     checked={showPlaced}
@@ -1731,8 +1717,8 @@ export default function CommMenuMngPage() {
                 align: "center",
                 cellEditor: "select",
                 cellEditorValues: ["Y", "N"],
-                cellEditorValueLabels: MENU_VIEW_YN_LABEL_MAP,
-                render: (v) => MENU_VIEW_YN_LABEL_MAP[normalizeViewYn(v)],
+                cellEditorValueLabels: MENU_VIEW_YN_LABEL,
+                render: (v) => MENU_VIEW_YN_LABEL[normalizeViewYn(v)],
               },
             ]}
             selectedRowKey={fldSelectedKey}
@@ -1759,8 +1745,8 @@ export default function CommMenuMngPage() {
                     align: "center",
                     cellEditor: "select",
                     cellEditorValues: ["Y", "N"],
-                    cellEditorValueLabels: MENU_VIEW_YN_LABEL_MAP,
-                    render: (v) => MENU_VIEW_YN_LABEL_MAP[normalizeViewYn(v)],
+                    cellEditorValueLabels: MENU_VIEW_YN_LABEL,
+                    render: (v) => MENU_VIEW_YN_LABEL[normalizeViewYn(v)],
                   },
                 ]}
                 data={fldRows.filter((r) => r.nativeeditor_status !== "deleted") as unknown as Record<string, unknown>[]}
@@ -1792,7 +1778,7 @@ export default function CommMenuMngPage() {
  * shared 컴포넌트 적용:
  *   - Input    : 메뉴 ID / 메뉴 순서 / 메뉴명 / OBJECT ID / 상위 폴더 / FULL SEQ / PARAM1~3
  *   - Select   : 메뉴 타입 (D-011 cbo_menu_tp — WEB/MOBIL)
- *   - Radio    : 사용 구분 / 표시 여부 (D-010 / D-014)
+ *   - Radio    : 사용 여부 / 표시 여부 (D-010 / D-014)
  *   - DatePicker: 유효개시일 / 유효기한일 (D-012 / D-013)
  *   - Textarea : 메뉴 설명 (D-015)
  *
@@ -1816,6 +1802,8 @@ function MenuDetailForm({
   /** 고른 메뉴가 가리키는 오브젝트(읽기 전용). 2026-11-26 — 예전 가운데 「OBJECT 정보」 그리드를 여기로 옮겼다. */
   obj: CommMenuMngObjRow | null;
 }) {
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용). 상세 칸과 오브젝트 정보가 함께 쓴다.
+  const { options: useYnOptions, labelOf: ynLabelOf } = useUseYnOptions();
   return (
     <>
     <table style={DETAIL_TABLE_STYLE}>
@@ -1895,14 +1883,14 @@ function MenuDetailForm({
             />
           </td>
         </tr>
-        {/* D-010 사용 구분 (Radio Y/N) */}
+        {/* D-010 사용 여부 (Radio Y/N, 이름 = 마스터 코드 USE_YN) */}
         <tr>
-          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label="사용 구분" /></th>
+          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label={USE_YN_HEADER} /></th>
           <td style={DETAIL_VALUE_CELL}>
             <Radio
               name="USE_TP"
               value={String(selected.USE_TP ?? "Y")}
-              options={USE_TP_OPTIONS}
+              options={useYnOptions}
               onChange={(v: string) => updateDetailField("USE_TP", v)}
             />
           </td>
@@ -2022,8 +2010,8 @@ function MenuDetailForm({
             [
               ["FORM_URL", "FORM URL", String(obj.FORM_URL ?? "")],
               ["SYSTEM_CODE", "SYSTEM", String(obj.SYSTEM_CODE ?? "")],
-              ["OBJECT_TYPE", "OBJECT TYPE", String(obj.OBJECT_TYPE ?? "")],
-              ["USE_TP", "사용 유무", USE_TP_LABEL_MAP[String(obj.USE_TP ?? "")] ?? String(obj.USE_TP ?? "")],
+              ["OBJECT_TYPE", "OBJECT TYPE", objectTypeLabel(obj.OBJECT_TYPE)],
+              ["USE_TP", USE_YN_HEADER, ynLabelOf(String(obj.USE_TP ?? ""))],
               ["START_ACTIVE_DATE", "유효 기간", `${toDateInputValue(obj.START_ACTIVE_DATE)} ~ ${toDateInputValue(obj.END_ACTIVE_DATE)}`],
             ] as const
           ).map(([name, label, value]) => (

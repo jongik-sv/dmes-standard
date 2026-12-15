@@ -64,7 +64,7 @@ class RuleGenerateTryTest {
 
     @Test
     void 생성기가_막는_값은_셀_단위로_거부한다() {
-        assertTrue(run(code(3, "1", "STL_GRD", null), op("CODE_IN", "PLATING")).isPresent(), "마루 코드 없음");
+        assertTrue(run(code(3, "1", "STL_GRD", null), op("CODE_IN", "PLATING")).isPresent(), "마스터 코드 없음");
         assertTrue(run(STR1, op("EQ", "A\\B%")).isPresent(), "홀로 선 백슬래시");
         assertTrue(run(STR1, op("NE", "A%\\")).isPresent(), "<> 의 홀로 선 백슬래시");
         assertTrue(run(STR1, op("NE", "A\u0001")).isPresent(), "제어문자");

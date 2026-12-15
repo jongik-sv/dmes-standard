@@ -50,7 +50,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * 마루 코드 버전 확정({@code codeConfirm}) OASIS 진입 서비스 — TSK-06-05 design.md §6.5.
+ * 마스터 코드 버전 확정({@code codeConfirm}) OASIS 진입 서비스 — TSK-06-05 design.md §6.5.
  *
  * <p>BPMN {@code services/dmc/codeConfirm.bpmn} 의 {@code actionGateway} 분기(search·view·validate·confirm)와 1:1 이다.
  * <b>{@code @Transactional} 을 붙이지 않는다(MUST, F9)</b> — 트랜잭션은 OASIS 프로세스와 공통 서비스의
@@ -166,7 +166,7 @@ public class CodeConfirmService {
         stewardGuard.requireSteward(); // I20 — 입력을 보기 전에
         String id = request == null ? null : trimToNull(request.getMaruCodeId());
         if (id == null) {
-            throw invalid("마루 코드를 고르세요");
+            throw invalid("마스터 코드를 고르세요");
         }
         VersionRef ref = new VersionRef(VersionTarget.MASTER_CODE, id, parseVer(request.getVer()));
         if (request.getRowVersion() == null) {
@@ -202,9 +202,9 @@ public class CodeConfirmService {
     private Target target(String maruCodeId, String ver) {
         String id = trimToNull(maruCodeId);
         if (id == null) {
-            throw invalid("마루 코드를 고르세요");
+            throw invalid("마스터 코드를 고르세요");
         }
-        Header header = ledger.header(id).orElseThrow(() -> invalid("마루 코드가 없습니다"));
+        Header header = ledger.header(id).orElseThrow(() -> invalid("마스터 코드가 없습니다"));
         List<VerRow> versions = ledger.versions(id);
         VerRow version;
         if (trimToNull(ver) == null) {

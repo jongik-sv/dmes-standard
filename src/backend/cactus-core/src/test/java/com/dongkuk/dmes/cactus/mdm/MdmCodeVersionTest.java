@@ -77,4 +77,21 @@ class MdmCodeVersionTest {
         assertThat(json).contains("\"maruCodeId\":\"MC_CD\"").contains("\"categories\"").doesNotContain("cateItems");
         assertThat(MdmJson.MAPPER.writeValueAsString(MdmCodeVersion.full(rows()))).contains("\"cateItems\"");
     }
+
+    @Test
+    void 본문_JSON_왕복에도_항목_속성_칸이_남는다() throws Exception {
+        String[] attrs = new String[10];
+        attrs[0] = "danger";
+        CodeRows withAttr = new CodeRows(new CodeHeader("NOTICE_CTG", "INUSE"), rows().versions(),
+                List.of(new CodeItemRow("URGENT", V1, OPEN, "긴급", "Urgent", 30, Arrays.asList(new String[5]), Arrays.asList(attrs))),
+                List.of(new CodeCateRow("BASE", V1, OPEN, "REGEX", ".*", "CODE")), List.of());
+        CodeVersionSlice slice = CodeVersionSlicer.slice(CodeRowsProjection.releasedOnly(withAttr), V1);
+
+        // MDM 이 보낸 본문 → 업무 모듈 MdmMetaClient 가 읽는 길(MdmJson.MAPPER.treeToValue)
+        CodeVersionSlice back = MdmJson.MAPPER.treeToValue(MdmJson.MAPPER.valueToTree(slice), CodeVersionSlice.class);
+        assertThat(back.items()).singleElement().satisfies(i -> {
+            assertThat(i.attrs().get(0)).isEqualTo("danger");
+            assertThat(i.alterName()).isEqualTo("Urgent");
+        });
+    }
 }

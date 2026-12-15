@@ -3,12 +3,14 @@
  *
  * 정본: docs/mcm/design/noticeMgmt/noticeMgmt_기능설계서.md §3 / §3.2 / §4 / §10
  * 코드값 정본: mcm lib `NoticeCodes.java` (LV-001~LV-004 는 코드 마스터가 아닌 화면 인라인 상수 — §10).
+ * 단 LV-003 공지 분류는 2026-12-15 부터 MDM 마스터코드 `NOTICE_CTG`(mdm V18)가 정본이다. 이 파일의 분류 이름은 받지 못할 때 쓸 값이다.
  *
  * DB 컬럼은 SNAKE_CASE 대문자, 조회조건 DTO 키는 camelCase 다(식별자 사전 A.4).
  * 그리드 행은 BE 가 DB 컬럼명 그대로 내려주므로 행 타입만 SNAKE_CASE 를 유지한다.
  */
 
 import type { FormScreenField } from "@dk-oasis/shared/screen-ops";
+import { BODY_FORMAT_LABEL } from "../../_common/code-labels";
 
 /** 화면 ID — PageLayout screenId·objId, 요청 meta.menuId 공용. */
 export const SCREEN_ID = "noticeMgmt";
@@ -48,11 +50,8 @@ export type ContentFormat = "TEXT" | "MD" | "HTML";
 
 export const CONTENT_FORMATS: ContentFormat[] = ["TEXT", "MD", "HTML"];
 
-export const CONTENT_FORMAT_LABEL: Record<ContentFormat, string> = {
-  TEXT: "텍스트",
-  MD: "마크다운",
-  HTML: "HTML",
-};
+/** 본문 형식 이름 — 메모 위젯과 같은 공통 상수(_common/code-labels BODY_FORMAT_LABEL). */
+export const CONTENT_FORMAT_LABEL: Readonly<Record<ContentFormat, string>> = BODY_FORMAT_LABEL;
 
 /** 홈 공지 뷰어의 형식 표지와 같은 글자(m-mcm home NOTICE_FORMAT_LABEL). */
 export const CONTENT_FORMAT_SHORT: Record<ContentFormat, string> = {
@@ -68,25 +67,51 @@ export const CONTENT_FORMAT_HINT: Record<ContentFormat, string> = {
   HTML: "스크립트·이벤트 속성·인라인 style 은 저장 시 제거됩니다. 상대 경로·#anchor 링크도 지워집니다.",
 };
 
-// ── LV-003 공지 분류 ────────────────────────────────────────────
+// ── LV-003 공지 분류 (MDM 마스터코드 NOTICE_CTG) ─────────────────
 
-export type NoticeCategory = "NORMAL" | "MAINT" | "URGENT";
+/** 공지 분류 코드 — MDM 마스터코드 NOTICE_CTG 의 값. MDM 에서 값을 더할 수 있어 문자열로 둔다. */
+export type NoticeCategory = string;
 
-export const NOTICE_CATEGORY_LABEL: Record<NoticeCategory, string> = {
+/** 공지 분류 마루 코드(MDM V18). 선택지·이름은 useNoticeCategories 가 받는다. */
+export const NOTICE_CATEGORY_CODE = "NOTICE_CTG";
+
+/** 빈 분류의 기본값 — 서버 저장 기본값과 같다(MDM 고정 값). */
+export const NOTICE_CATEGORY_DEFAULT = "NORMAL";
+
+/** 분류 이름 — 마스터코드를 받지 못할 때 쓸 값(V18 과 같다). */
+export const NOTICE_CATEGORY_LABEL: Readonly<Record<string, string>> = {
   NORMAL: "일반",
   MAINT: "점검",
   URGENT: "긴급",
 };
 
-/** 분류 배지 색 — 홈 공지 카드(m-mcm home NOTICE_CATEGORY_TONE)와 같은 뜻. */
-export const NOTICE_CATEGORY_TONE: Record<
-  NoticeCategory,
-  "neutral" | "warning" | "danger"
-> = {
+/** 분류 배지 색 이름 — shared Badge tone 중 공지 분류가 쓰는 셋. */
+export type NoticeCategoryTone = "neutral" | "warning" | "danger";
+
+/** 분류 배지 색을 담은 마스터 코드 속성 칸 — NOTICE_CTG 의 ATTR01(「배지 색」, mdm V18). */
+export const NOTICE_CATEGORY_TONE_ATTR = "ATTR01";
+
+const NOTICE_TONES: ReadonlySet<string> = new Set<NoticeCategoryTone>(["neutral", "warning", "danger"]);
+
+/**
+ * 분류 배지 색 — MDM 속성을 받지 못할 때 쓸 값(V18 ATTR01 과 같다). 홈 공지 카드(m-mcm home NOTICE_CATEGORY_TONE)와 같은 뜻.
+ * 모르는 코드는 neutral(noticeCategoryTone).
+ */
+export const NOTICE_CATEGORY_TONE: Readonly<Record<string, NoticeCategoryTone>> = {
   NORMAL: "neutral",
   MAINT: "warning",
   URGENT: "danger",
 };
+
+/**
+ * 분류 코드 → 배지 색. 마스터 코드 NOTICE_CTG 「배지 색」(ATTR01) 값 `attr` 이 neutral·warning·danger 중 하나면 그 값,
+ * 아니면(받지 못함·빈 칸·다른 값) NOTICE_CATEGORY_TONE, 거기도 없으면 neutral.
+ */
+export function noticeCategoryTone(code: string, attr?: string | null): NoticeCategoryTone {
+  const fromMdm = attr?.trim();
+  if (fromMdm && NOTICE_TONES.has(fromMdm)) return fromMdm as NoticeCategoryTone;
+  return NOTICE_CATEGORY_TONE[code] ?? "neutral";
+}
 
 // ── LV-004 게시 대상 ────────────────────────────────────────────
 
@@ -111,13 +136,8 @@ export const NOTICE_STATUS_OPTIONS: Option[] = [
     label,
   })),
 ];
-export const NOTICE_CATEGORY_OPTIONS: Option[] = [
-  ALL_OPTION,
-  ...(Object.keys(NOTICE_CATEGORY_LABEL) as NoticeCategory[]).map((value) => ({
-    value,
-    label: NOTICE_CATEGORY_LABEL[value],
-  })),
-];
+/** 조회조건 맨 앞 "전체" — 분류 콤보는 useNoticeCategories 가 이 뒤에 마스터코드 선택지를 붙인다. */
+export const NOTICE_ALL_OPTION: Option = ALL_OPTION;
 export const CONTENT_FORMAT_OPTIONS: Option[] = [
   ALL_OPTION,
   ...CONTENT_FORMATS.map((value) => ({
@@ -126,9 +146,8 @@ export const CONTENT_FORMAT_OPTIONS: Option[] = [
   })),
 ];
 
-/** 상세 폼 콤보(D-004·D-008) — "전체" 가 없다. */
+/** 상세 폼 콤보(D-004) — "전체" 가 없다. 분류(D-008)는 useNoticeCategories().formOptions. */
 export const NOTICE_STATUS_FORM_OPTIONS = NOTICE_STATUS_OPTIONS.slice(1);
-export const NOTICE_CATEGORY_FORM_OPTIONS = NOTICE_CATEGORY_OPTIONS.slice(1);
 
 /** 본문 형식 세그먼트(D-007). */
 export const CONTENT_FORMAT_SEGMENTS = CONTENT_FORMATS.map((value) => ({
@@ -144,10 +163,10 @@ export const TARGET_SCOPE_RADIO = (
   label: TARGET_SCOPE_LABEL[value],
 }));
 
-/** AI 도우미가 채울 수 있는 상세 칸(screen-ops). 대상 역할의 선택지는 화면이 넣는다. */
+/** AI 도우미가 채울 수 있는 상세 칸(screen-ops). 분류(마스터코드 NOTICE_CTG)·대상 역할의 선택지는 화면이 넣는다. */
 export const NOTICE_FORM_FIELDS: FormScreenField[] = [
   { key: "TITLE", label: "제목", maxLength: TITLE_MAX },
-  { key: "NOTICE_CATEGORY", label: "분류", type: "select", options: NOTICE_CATEGORY_FORM_OPTIONS },
+  { key: "NOTICE_CATEGORY", label: "분류", type: "select" },
   {
     key: "PIN_YN",
     label: "상단 고정",

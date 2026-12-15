@@ -15,6 +15,7 @@ import { Modal } from "@dk-oasis/shared/modal";
 import { Badge, Button, Checkbox, Input, Select, Textarea } from "@dk-oasis/shared/form";
 import { LookupModal, type LookupFetchFn, type LookupRow } from "@dk-oasis/shared/lookup";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
+import { useMasterCode } from "@dk-oasis/shared/master-code";
 
 import {
   searchActiveUserLov as apiSearchActiveUserLov,
@@ -24,7 +25,19 @@ import {
 import { todayYmd } from "./detailUtils";
 import type { OwnedRow } from "./types";
 import { bizErrorText } from "@/lib/utils/biz-error";
-import { RETIRE_REASONS, SUSPEND_REASONS, fmtYmd, joinReason, lovRowToLookup, ownedTotal, splitOwned } from "./userState";
+import {
+  REASON_ETC,
+  RETIRE_REASON_CODE,
+  RETIRE_REASON_FALLBACK,
+  SUSPEND_REASON_CODE,
+  SUSPEND_REASON_FALLBACK,
+  fmtYmd,
+  joinReason,
+  lovRowToLookup,
+  ownedTotal,
+  reasonOptions,
+  splitOwned,
+} from "./userState";
 
 /** 바뀌는 내용 한 줄 — do: 바뀜, ask: 확인할 것, keep: 그대로 둠. */
 export interface ImpactLine {
@@ -316,6 +329,8 @@ export function RetireModal({
   onSubmit: (v: RetireSubmit) => void;
   onClose: () => void;
 }) {
+  // 사유 선택 값은 마스터코드 RETIRE_RSN 의 코드다. 서버에는 이름 글자를 보낸다(joinReason).
+  const reasons = useMasterCode("mcm", RETIRE_REASON_CODE, { fallback: RETIRE_REASON_FALLBACK });
   const [reason, setReason] = useState("");
   const [memo, setMemo] = useState("");
   const [receiver, setReceiver] = useState<LookupRow | null>(null);
@@ -324,7 +339,8 @@ export function RetireModal({
   const owned = preview.owned;
   const total = ownedTotal(owned.rows);
   const needPick = !owned.loading && !owned.error && total > 0;
-  const reasonOk = !!reason && (reason !== "기타" || memo.trim().length > 0);
+  const isEtc = reason === REASON_ETC;
+  const reasonOk = !!reason && (!isEtc || memo.trim().length > 0);
   const canSave = reasonOk && !owned.loading && (!needPick || !!receiver || later) && !busy;
 
   const lines: ImpactLine[] = [
@@ -365,7 +381,7 @@ export function RetireModal({
           <Button
             variant="danger"
             disabled={!canSave}
-            onClick={() => onSubmit({ reason: joinReason(reason, memo), receiver: later ? null : receiver, hadOwned: total > 0 })}
+            onClick={() => onSubmit({ reason: joinReason(reasons.labelOf(reason), memo, isEtc), receiver: later ? null : receiver, hadOwned: total > 0 })}
             data-testid="retire-ok"
           >
             퇴직 처리
@@ -385,14 +401,14 @@ export function RetireModal({
                 value={reason}
                 onChange={setReason}
                 placeholder="고르세요"
-                options={RETIRE_REASONS.map((r) => ({ value: r, label: r === "기타" ? "기타(직접 입력)" : r }))}
+                options={reasonOptions(reasons.options)}
                 aria-label="퇴직 사유"
               />
             </td>
           </tr>
           <tr>
             <th style={DETAIL_LABEL_CELL}>
-              <MdmFieldLabel name="retireMemo" meta={false} label={reason === "기타" ? "사유 입력" : "메모"} required={reason === "기타"} />
+              <MdmFieldLabel name="retireMemo" meta={false} label={isEtc ? "사유 입력" : "메모"} required={isEtc} />
             </th>
             <td style={DETAIL_VALUE_CELL}>
               <Textarea
@@ -451,9 +467,12 @@ export function SuspendModal({
   onSubmit: (reason: string) => void;
   onClose: () => void;
 }) {
+  // 사유 선택 값은 마스터코드 SUSPEND_RSN 의 코드다. 서버에는 이름 글자(기타는 입력 글자)를 보낸다.
+  const reasons = useMasterCode("mcm", SUSPEND_REASON_CODE, { fallback: SUSPEND_REASON_FALLBACK });
   const [reason, setReason] = useState("");
   const [etc, setEtc] = useState("");
-  const value = reason === "기타" ? etc.trim() : reason;
+  const isEtc = reason === REASON_ETC;
+  const value = isEtc ? etc.trim() : reasons.labelOf(reason);
   const lines: ImpactLine[] = [
     { kind: "do", text: "로그인을 막고, 쓰던 세션을 바로 끊습니다." },
     { kind: "do", text: "ERD 편집 점유를 풉니다." },
@@ -489,12 +508,12 @@ export function SuspendModal({
                 value={reason}
                 onChange={setReason}
                 placeholder="고르세요"
-                options={SUSPEND_REASONS.map((r) => ({ value: r, label: r === "기타" ? "기타(직접 입력)" : r }))}
+                options={reasonOptions(reasons.options)}
                 aria-label="비활성 사유"
               />
             </td>
           </tr>
-          {reason === "기타" && (
+          {isEtc && (
             <tr>
               <th style={DETAIL_LABEL_CELL}>
                 <MdmFieldLabel name="suspendReasonEtc" meta={false} label="사유 입력" required />

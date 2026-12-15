@@ -107,6 +107,25 @@ describe("fetchMasterCode", () => {
     expect(MASTER_CODE_TIMEOUT_MS).toBe(8000);
   });
 
+  it("다른 이름·속성은 값이 있을 때만 선택지에 싣는다(빈 칸·문자열이 아닌 값은 버린다)", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: [
+          { value: "NORMAL", displayValue: "일반", attrs: { ATTR01: "neutral", ATTR02: " ", ATTR03: 3 } },
+          { value: "URGENT", displayValue: "긴급", alterName: "Urgent", attrs: { ATTR01: "danger" } },
+          { value: "MAINT", displayValue: "점검", alterName: " ", attrs: {} },
+          { value: "ETC", displayValue: "기타", attrs: null },
+        ],
+      }),
+    );
+    expect(await fetchMasterCode("mcm", "NOTICE_CTG")).toEqual([
+      { value: "NORMAL", label: "일반", attrs: { ATTR01: "neutral" } },
+      { value: "URGENT", label: "긴급", alterName: "Urgent", attrs: { ATTR01: "danger" } },
+      { value: "MAINT", label: "점검" },
+      { value: "ETC", label: "기타" },
+    ]);
+  });
+
   it("masterCodeLabels 는 선택지를 코드 → 이름 표로 바꾼다", () => {
     expect(masterCodeLabels([{ value: "A", label: "가" }])).toEqual({ A: "가" });
   });
@@ -211,5 +230,28 @@ describe("useMasterCode", () => {
     await render({ module: "mdm", code: "DEPT", opts: { group: "B" } });
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(["/api/mdm/lov/master/DEPT/A", "/api/mdm/lov/master/DEPT/B"]);
     expect(last().options).toEqual([{ value: "X", label: "엑스" }]);
+  });
+
+  it("attrOf 는 조회 결과의 속성을 주고, 모르는 코드·빈 칸·fallback 은 undefined 다", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ data: [{ value: "URGENT", displayValue: "긴급", attrs: { ATTR01: "danger" } }, { value: "MAINT", displayValue: "점검" }] }),
+    );
+    await render({ module: "mcm", code: "NOTICE_CTG", opts: { fallback: { URGENT: "긴급" } } });
+    expect(last().attrOf("URGENT", "ATTR01")).toBe("danger");
+    expect(last().attrOf("URGENT", "ATTR02")).toBeUndefined();
+    expect(last().attrOf("MAINT", "ATTR01")).toBeUndefined();
+    expect(last().attrOf("NONE", "ATTR01")).toBeUndefined();
+    expect(last().attrOf(null, "ATTR01")).toBeUndefined();
+
+    // 조회 실패 — fallback 이름은 보이지만 속성은 없다(화면이 기본 값을 정한다).
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+    resetMasterCodeCache();
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await render({ module: "mcm", code: "NOTICE_CTG", opts: { fallback: { URGENT: "긴급" } } });
+    expect(last().fromFallback).toBe(true);
+    expect(last().labelOf("URGENT")).toBe("긴급");
+    expect(last().attrOf("URGENT", "ATTR01")).toBeUndefined();
   });
 });

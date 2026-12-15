@@ -16,14 +16,16 @@ import { useMessage } from "@dk-oasis/shared/message-provider";
 import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
 
 import { deleteUserQuery, getUserQueryDef, saveUserQuery, searchUserQueries } from "../../_userq/api";
-import { USRQ_MODULE_FILTER_OPTIONS, type UserQueryListRow } from "../../_userq/types";
+import { USRQ_MODULES, type UserQueryListRow } from "../../_userq/types";
 import { useUsrqCategories } from "../../_userq/use-usrq-categories";
+import { USE_YN_HEADER, moduleOptions } from "../../_common/code-labels";
+import { useModuleNames } from "../../_common/use-module-names";
+import { useUseYnOptions } from "../../_common/use-yn";
 
 import { AssignTab } from "./AssignTab";
 import { DefTab, type DefTabHandle } from "./DefTab";
 import {
   SCREEN_ID,
-  USE_FILTER_OPTIONS,
   emptyDef,
   emptyFilters,
   toGridRows,
@@ -46,6 +48,11 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function UserQueryMngPage() {
   const { showMessage } = useMessage();
+  // 사용 여부 이름(마스터 코드 USE_YN) — 조회 조건 선택지.
+  const useYn = useUseYnOptions();
+  // 모듈 이름(마스터 코드 MODULE) — 조회 조건 선택지와 목록 「모듈」 칸. 값 목록(USRQ_MODULES)은 그대로.
+  const moduleNames = useModuleNames();
+  const moduleFilterOptions = useMemo(() => [{ value: "", label: "전체" }, ...moduleOptions(USRQ_MODULES, moduleNames.nameOf)], [moduleNames.nameOf]);
   const rbac = useUserButtonRbac();
   const canSave = canDoButton(rbac, SCREEN_ID, "save");
   const canSaveAssign = canDoButton(rbac, SCREEN_ID, "saveAssign");
@@ -90,7 +97,7 @@ export default function UserQueryMngPage() {
   const listInFlight = useRef(false);
 
   const isBusy = listBusy || detailBusy;
-  const gridRows = useMemo<QueryGridRow[]>(() => toGridRows(rows, categoryTitles), [rows, categoryTitles]);
+  const gridRows = useMemo<QueryGridRow[]>(() => toGridRows(rows, categoryTitles, moduleNames.labels), [rows, categoryTitles, moduleNames.labels]);
 
   const showError = useCallback(
     (e: unknown) => showMessage({ title: "오류", message: errorText(e), alertType: "error" }),
@@ -261,7 +268,7 @@ export default function UserQueryMngPage() {
           name="moduleCd"
           meta={false}
           type="select"
-          options={USRQ_MODULE_FILTER_OPTIONS}
+          options={moduleFilterOptions}
           value={filters.moduleCd}
           onChange={(v) => setFilter("moduleCd", v)}
         />
@@ -275,11 +282,11 @@ export default function UserQueryMngPage() {
           historyKey="userQueryMng.keyword"
         />
         <SearchField
-          label="사용 여부"
+          label={USE_YN_HEADER}
           name="useYn"
           meta={false}
           type="select"
-          options={USE_FILTER_OPTIONS}
+          options={useYn.filterOptions}
           value={filters.useYn}
           onChange={(v) => setFilter("useYn", v as SearchFilters["useYn"])}
         />

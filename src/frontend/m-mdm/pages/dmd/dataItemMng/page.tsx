@@ -592,7 +592,7 @@ export default function DataItemMngPage({ tabId, snapshot, onSnapshotChange }: D
     >
       <SearchArea onSearch={handleSearch}>
         <SearchField
-          label="마루 데이터"
+          label="마스터 데이터"
           className="span-2"
           defaultKey="maruDataId"
           value={filters.maruDataId}
@@ -600,7 +600,7 @@ export default function DataItemMngPage({ tabId, snapshot, onSnapshotChange }: D
         >
           <IdPicker
             placeholder="데이터 ID·데이터명"
-            noun="마루 데이터"
+            noun="마스터 데이터"
             testId="item-pick"
             search={searchMaruPicks}
             limit={MARU_PICK_LIMIT}

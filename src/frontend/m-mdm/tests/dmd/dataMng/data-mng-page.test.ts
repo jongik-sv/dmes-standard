@@ -319,7 +319,7 @@ describe("DataMngPage(dataEdit 통합)", () => {
     await openRegister();
     await click(byTestId("data-mng-reg-save"));
     expect(actions("dataMng", "reg")).toHaveLength(0);
-    expect(visibleText(document.body)).toContain("마루 데이터 ID·이름·키 패턴을 입력하세요.");
+    expect(visibleText(document.body)).toContain("마스터 데이터 ID·이름·키 패턴을 입력하세요.");
     expect(byTestId("data-mng-register-form")).toBeTruthy(); // 팝업은 열린 채 오류창이 위에 뜬다
   });
 

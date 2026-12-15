@@ -32,10 +32,10 @@ describe("blockedReason — 대화 상자가 막을 때 AI 가 읽는 글", () =
   });
 
   it("맨 위 창의 제목과 본문 글을 싣고, 창의 단추는 press 로 닫거나 이어서 하라고 알린다(#22)", () => {
-    dialog("오류", "입력값이 올바르지 않습니다: 없는 마루 데이터입니다: CHK_CD1");
+    dialog("오류", "입력값이 올바르지 않습니다: 없는 마스터 데이터입니다: CHK_CD1");
     const why = blockedReason(0) ?? "";
     expect(why).toContain("「오류」");
-    expect(why).toContain("없는 마루 데이터입니다: CHK_CD1");
+    expect(why).toContain("없는 마스터 데이터입니다: CHK_CD1");
     expect(why).not.toContain("바닥단추");
     expect(why).toContain("buttons()");
     expect(why).toContain("press");

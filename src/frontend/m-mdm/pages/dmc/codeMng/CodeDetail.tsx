@@ -124,7 +124,7 @@ export function CodeHeaderCard({
   const handleDeleteCode = useCallback(() => {
     showMessage({
       title: "확인",
-      message: "이 마루 코드를 삭제하면 되돌릴 수 없습니다. 삭제할까요?",
+      message: "이 마스터 코드를 삭제하면 되돌릴 수 없습니다. 삭제할까요?",
       alertType: "confirm",
       onConfirm: onDeleteCode,
     });
@@ -136,7 +136,7 @@ export function CodeHeaderCard({
       <table style={DETAIL_TABLE_STYLE}>
         <tbody>
           <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="마루 코드 ID" /></th>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruCodeId" label="마스터 코드 ID" /></th>
             <td style={DETAIL_VALUE_CELL}>
               <span data-testid="header-code-id">{header.maruCodeId}</span>
               {protectedCode && (

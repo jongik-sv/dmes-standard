@@ -13,6 +13,8 @@ import { memo } from "react";
 import { DETAIL_TABLE_STYLE, DETAIL_LABEL_CELL, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { DatePicker, Input, Radio } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
+import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 export type RoleGrpFieldKey = "ROLE_GROUP_ID" | "ROLE_GROUP_NM" | "ROLE_GROUP_DESC" | "USE_TP" | "START_ACTIVE_DATE" | "END_ACTIVE_DATE";
 
@@ -23,11 +25,6 @@ export const ROLE_GROUP_ID_MAX = 100;
 export const ROLE_GROUP_NM_MAX = 100;
 export const ROLE_GROUP_DESC_MAX = 100;
 
-/** D-005 사용 여부 — LV-003 라디오 Y=Yes / N=No(디자인 §3.3 §4.1). */
-export const ROLE_GROUP_USE_TP_OPTIONS: { value: string; label: string }[] = [
-  { value: "Y", label: "Yes" },
-  { value: "N", label: "No" },
-];
 
 /** As-Is `yyyyMMdd`(8자)·ISO → `yyyy-MM-dd`. */
 export function toRoleGrpDateValue(raw: unknown): string {
@@ -64,6 +61,8 @@ export const RoleGrpDetailFields = memo(function RoleGrpDetailFields({
   useEditable = true,
 }: RoleGrpDetailFieldsProps) {
   const bench = variant === "bench";
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용).
+  const { options: useYnOptions } = useUseYnOptions();
   return (
     <table style={DETAIL_TABLE_STYLE}>
       <tbody>
@@ -113,14 +112,14 @@ export const RoleGrpDetailFields = memo(function RoleGrpDetailFields({
             />
           </td>
         </tr>
-        {/* D-005 사용 여부 — Radio (xfdl:241~258 Y=Yes / N=No / direction=vertical) */}
+        {/* D-005 사용 여부 — Radio. 이름은 마스터 코드 USE_YN(2026-12-15, 옛 Yes/No) */}
         <tr>
-          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label="사용 여부" /></th>
+          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="USE_TP" label={USE_YN_HEADER} /></th>
           <td style={DETAIL_VALUE_CELL}>
             <Radio
               name="USE_TP"
               value={str(value.USE_TP) || "Y"}
-              options={ROLE_GROUP_USE_TP_OPTIONS}
+              options={useYnOptions}
               disabled={disabled || (bench && (isNew || !useEditable))}
               onChange={(v) => onField("USE_TP", v)}
             />

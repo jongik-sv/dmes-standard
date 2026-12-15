@@ -6,7 +6,7 @@
 
 # 컬럼 사전 IT 담당자 안내
 
-컬럼 사전 화면과 이 화면이 여는 팝업 3개(용어 인라인 등록, 새 도메인, 새 마루 코드)의 저장 규칙, 처리 흐름, 장애 대응을 소스 위치와 함께 설명합니다.
+컬럼 사전 화면과 이 화면이 여는 팝업 3개(용어 인라인 등록, 새 도메인, 새 마스터 코드)의 저장 규칙, 처리 흐름, 장애 대응을 소스 위치와 함께 설명합니다.
 화면 사용법은 「사용 방법」 탭에 있습니다.
 
 ## 시스템 개요
@@ -20,13 +20,13 @@
 | BPMN | `src/backend/mdm/api/src/main/resources/services/dma/columnMng.bpmn` |
 | 서비스 빈 | `columnMngService` → `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/columnMng/service/ColumnMngService.java` |
 | 주 테이블 | `TB_MDM_COLUMN` · `TB_MDM_COLUMN_SYSTEM`(저장) · `TB_MDM_META_REV`(변경 기록) |
-| 함께 조회하는 테이블 | `TB_MDM_TERM` · `TB_MDM_DOMAIN` · `TB_MDM_SYSTEM` · 마루 코드 원장(`TB_MDM_CODE`·`TB_MDM_CODE_VER`) |
+| 함께 조회하는 테이블 | `TB_MDM_TERM` · `TB_MDM_DOMAIN` · `TB_MDM_SYSTEM` · 마스터 코드 원장(`TB_MDM_CODE`·`TB_MDM_CODE_VER`) |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음. 저장 중 예외가 나면 앞서 저장한 내용도 모두 롤백 |
 | 줄 번호 기준 | `d0f569e59` |
 
 ## 업무 목적
 
-- 컬럼 하나의 논리명, 표준 물리명, 표시명, 도메인 또는 마루 코드 참조, 설명을 한 곳에서 관리합니다.
+- 컬럼 하나의 논리명, 표준 물리명, 표시명, 도메인 또는 마스터 코드 참조, 설명을 한 곳에서 관리합니다.
 - 표준 물리명은 용어 사전의 영문 약어를 밑줄로 이어 만듭니다. 분해 규칙은 서버(`compare`)에만 있고, 화면은 따로 구현하지 않습니다.
 - 시스템마다 다른 실제 필드명(시스템 별칭)을 등록합니다. 업무 모듈의 메타 캐시는 이 별칭으로도 컬럼을 찾습니다.
 - 다른 화면과의 역할 구분은 다음과 같습니다.
@@ -41,7 +41,7 @@
 | 새 컬럼이 필요함 | 논리명 분해 → 상세에 적용 → 저장 | ERD 설계 |
 | 분해에 `***` 가 남음 | 용어 인라인 등록 팝업으로 용어 추가 | 용어 관리(동의어·별칭 보충) |
 | 맞는 도메인이 없음 | 새 도메인 팝업으로 한 행 등록 | 도메인 관리(테스트 케이스 보충) |
-| 코드 값 컬럼 | 참조 종류 CODE, 마루 코드 연결 또는 새 마루 코드 등록 | 마루 코드 확정 |
+| 코드 값 컬럼 | 참조 종류 CODE, 마스터 코드 연결 또는 새 마스터 코드 등록 | 마스터 코드 확정 |
 
 ## 핵심 규칙
 
@@ -49,11 +49,11 @@
 
 ```text
 유효 타입 = 도메인 있음 → 도메인(부모 체인 포함) 유효 값
-          | 참조 종류 CODE → STRING + 마루 코드 CODE_LEN
+          | 참조 종류 CODE → STRING + 마스터 코드 CODE_LEN
           | 그 밖 → 컬럼 기본 타입(DATA_TYPE·LENGTH·SCALE)
 ```
 
-- 도메인과 마루 코드 참조(CODE)는 함께 사용할 수 없습니다. 화면에서도 하나를 선택하면 다른 하나를 비웁니다(`ColumnDetailForm.tsx` `change` :104).
+- 도메인과 마스터 코드 참조(CODE)는 함께 사용할 수 없습니다. 화면에서도 하나를 선택하면 다른 하나를 비웁니다(`ColumnDetailForm.tsx` `change` :104).
 - 도메인이 있으면 기본 타입 칸은 NULL 로 저장합니다(`save` :464-467).
 - 목록·상세의 `effectiveDataType`·`typeSource` 에 이 결과가 담깁니다(`ColumnEffectiveType`).
 
@@ -65,7 +65,7 @@
 - 논리명을 다시 분해해 `***` 가 남으면 거절합니다. 화면이 보낸 물리명보다 서버 분해 결과가 우선합니다.
 - 논리명과 표준 물리명은 각각 전체에서 유일해야 합니다.
 - 한 시스템 안에서 실제 필드명 하나는 컬럼 하나에만 연결할 수 있습니다. 대소문자는 구분하지 않습니다.
-- 마루 코드는 RELEASED 버전이 있으면 연결됩니다. DRAFT 만 있으면 카테고리가 비었거나 BASE 일 때만 연결됩니다(확정 대기).
+- 마스터 코드는 RELEASED 버전이 있으면 연결됩니다. DRAFT 만 있으면 카테고리가 비었거나 BASE 일 때만 연결됩니다(확정 대기).
 - 한 가지라도 거절되면 아무것도 저장되지 않습니다.
 
 ## 처리 흐름
@@ -128,9 +128,9 @@ flowchart TD
   1. 표준 물리명 형식 `^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$`
   2. 길이: 논리명 100, 물리명·기본값·참조 대상·참조 카테고리 50, 표시명 24·12·6, 설명·활용처 메모 20,000자
   3. 도메인이 있으면 존재 여부 확인. 도메인과 CODE 는 함께 지정 불가
-  4. 참조 종류는 빈 값·`MASTER`·`CODE`. CODE 는 마루 코드 판정(`checkForColumn`), MASTER 는 마루 데이터에 있는지 확인합니다
+  4. 참조 종류는 빈 값·`MASTER`·`CODE`. CODE 는 마스터 코드 판정(`checkForColumn`), MASTER 는 마스터 데이터에 있는지 확인합니다
   5. `TERM_IDS` JSON 이 4,000바이트를 넘으면 거절
-- **예외**: `INVALID_INPUT` 문구 그대로(예: `마루 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다`)
+- **예외**: `INVALID_INPUT` 문구 그대로(예: `마스터 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다`)
 - **소스**: `validateFields` :576 · `validateBaseType` :641 · `common/naming/NamingRules.java` · `common/mastercode/MasterCodeRefCheck.java`
 </details>
 
@@ -250,17 +250,17 @@ flowchart TD
 - **소스**: `reg` :96 · `dma/domainMng/service/DomainMngService.java` `save` :249
 </details>
 
-### 새 마루 코드 codeRegPop
+### 새 마스터 코드 codeRegPop
 
-참조 종류가 CODE 일 때 [+ 새 마루 코드]로 엽니다. 「마루 코드」 [찾기]는 `CodePickerModal.tsx` 를 열며, 이 팝업이 아니라 `columnMng`×`search`(`target=CODE`, 20건)를 호출합니다. 서비스 `codeRegPopService` → `dmc/codeRegPop/service/CodeRegPopService.java`, BPMN `services/dmc/codeRegPop.bpmn`.
+참조 종류가 CODE 일 때 [+ 새 마스터 코드]로 엽니다. 「마스터 코드」 [찾기]는 `CodePickerModal.tsx` 를 열며, 이 팝업이 아니라 `columnMng`×`search`(`target=CODE`, 20건)를 호출합니다. 서비스 `codeRegPopService` → `dmc/codeRegPop/service/CodeRegPopService.java`, BPMN `services/dmc/codeRegPop.bpmn`.
 
 - `search` :84 — ID·이름 부분 일치 최대 10건. 밑줄로 이은 ID 는 마지막 조각으로도 찾습니다. 폐기된 코드는 제외합니다
 - 버튼은 권한에 따라 하나만 표시됩니다. `confirm` 권한이면 [만들고 확정·연결], `reg` 만 있으면 [만들고 확정 요청]입니다(`codeRegPop.tsx` :213)
 
 <details>
-<summary>**P-11** 마루 코드 등록 reg·confirm</summary>
+<summary>**P-11** 마스터 코드 등록 reg·confirm</summary>
 
-- **입력**: 마루 코드 ID, 이름, 설명, 코드 길이, 그리드 `items`(코드값·이름·약칭)
+- **입력**: 마스터 코드 ID, 이름, 설명, 코드 길이, 그리드 `items`(코드값·이름·약칭)
 - **처리**:
   1. 코드값이 한 개 이상이고 빈 값·중복이 없어야 합니다. 코드 길이를 비우면 가장 긴 코드값 길이로 정하고, 그보다 짧으면 거절합니다
   2. `MasterCodeRegistrar.register` 가 머리(원천 MDM, 계층 0), v1.000 DRAFT(등록자 선점), BASE 카테고리를 저장합니다. 코드값은 `CodeItemEditService.save` 로 저장합니다
@@ -277,7 +277,7 @@ flowchart TD
 | `search` (`optionsOnly`) | `search` :140 | TB_MDM_SYSTEM | 화면 진입 시 시스템 콤보만 반환. 목록은 비움 |
 | `search` (조건 없음) | `search` :179-192 | TB_MDM_COLUMN 외 | [조회]는 `limit=1000` 을 전달합니다. 논리명·ID 순 앞 1,000건과 `totalCount`·`truncated`. [전체 보기]는 상한 없음 |
 | `search` (조건 있음) | `search` :199-221 | 위와 같음 | `ColumnSearchPrefilter` 가 DB `LIKE` 로 후보를 줄이고, 대소문자 무시 부분 일치 최종 판정은 Java 에서 합니다 |
-| `search` (`target=CODE`·`CODE_CATE`) | `search` :147-161 | 마루 코드 원장 | 마루 코드 찾기 20건, 선택한 코드의 카테고리(확정 대기면 BASE 만) |
+| `search` (`target=CODE`·`CODE_CATE`) | `search` :147-161 | 마스터 코드 원장 | 마스터 코드 찾기 20건, 선택한 코드의 카테고리(확정 대기면 BASE 만) |
 | `view` | `view` :257 | TB_MDM_COLUMN, COLUMN_SYSTEM, TERM, 도메인 체인 | 상세·매핑·구성 용어. `columnId` 또는 `physName`(없으면 대문자로 한 번 더 조회). `refCodePending` 은 조회 시 판정 |
 | `compare` | `compare` :360 | TB_MDM_TERM, TB_MDM_DOMAIN, TB_MDM_COLUMN | 분해·역분해, 추천 도메인, 중복 검사 |
 | `ruleEdit/search` (`target=DOMAIN`) | `RuleEditService` | TB_MDM_DOMAIN | 상세 「도메인」 칸 찾기, 8건 |
@@ -344,8 +344,8 @@ flowchart TD
 | `한 시스템 안에서 필드명 하나는 컬럼 하나에만 붙일 수 있습니다` (MDM018) | 다른 컬럼이 같은 별칭을 사용함(대소문자 무시) | 문구에 나온 컬럼에서 먼저 별칭 제거 |
 | `같은 논리명 또는 물리명의 컬럼이 이미 있습니다` (MDM019) | 중복 컬럼 | 기존 컬럼을 열어 수정 |
 | `같은 표기·의미 번호 또는 영문 약어의 용어가 이미 있습니다` (MDM020) | 팝업 용어 중복 | 의미 번호나 약어 변경 |
-| `마루 코드 '…' 가 없거나 확정·작성 중인 버전이 없습니다` | 원장에 없거나 RELEASED·DRAFT 모두 없음 | 마루 코드 ID 확인 |
-| `카테고리 '…' 는 마루 코드 '…' 의 RELEASED 버전에서 유효하지 않습니다 …` | 확정 대기 코드에 BASE 아닌 카테고리 | 카테고리를 비움(BASE) |
+| `마스터 코드 '…' 가 없거나 확정·작성 중인 버전이 없습니다` | 원장에 없거나 RELEASED·DRAFT 모두 없음 | 마스터 코드 ID 확인 |
+| `카테고리 '…' 는 마스터 코드 '…' 의 RELEASED 버전에서 유효하지 않습니다 …` | 확정 대기 코드에 BASE 아닌 카테고리 | 카테고리를 비움(BASE) |
 | `시스템 '…' 는 쓸 수 없습니다` | `TB_MDM_SYSTEM` 에 없거나 `SELF_YN = 'Y'` | 시스템 목록 확인 |
 
 - 거절되면 저장 전체를 롤백합니다. 메타 변경 기록도 남지 않습니다.
@@ -367,14 +367,14 @@ flowchart TD
 |---|---|---|
 | 화면 | `src/frontend/m-mdm/pages/dma/columnMng/page.tsx` | 조회조건·목록·저장·권한 판정 |
 | 화면 | `…/columnMng/NameGenPanel.tsx` · `tokens.ts` | 분해 결과, 토큰 조합, 상세에 적용 |
-| 화면 | `…/columnMng/ColumnDetailForm.tsx` · `CodePickerModal.tsx` · `DescriptionField.tsx` | 상세 폼, 시스템 필드 그리드, 마루 코드 찾기 |
+| 화면 | `…/columnMng/ColumnDetailForm.tsx` · `CodePickerModal.tsx` · `DescriptionField.tsx` | 상세 폼, 시스템 필드 그리드, 마스터 코드 찾기 |
 | 화면 | `…/columnMng/api.ts` · `save-form.ts` · `types.ts` | 호출, 저장 선검사, 형식 |
-| 팝업 | `…/pages/dma/termRegPop/` · `…/pages/dma/domainRegPop/` · `…/pages/dmc/codeRegPop/` | 용어·도메인·마루 코드 등록 |
+| 팝업 | `…/pages/dma/termRegPop/` · `…/pages/dma/domainRegPop/` · `…/pages/dmc/codeRegPop/` | 용어·도메인·마스터 코드 등록 |
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dma/columnMng.bpmn` | action 분기 4개 |
 | 서비스 | `src/backend/mdm/lib/…/dma/columnMng/service/ColumnMngService.java` · `ColumnSearchPrefilter.java` · `ColumnDomainDetailReader.java` | 조회·분해·저장 |
 | 서비스 | `…/dma/termRegPop/service/TermRegPopService.java` · `…/dma/domainRegPop/service/DomainRegPopService.java` · `…/dmc/codeRegPop/service/CodeRegPopService.java` | 팝업 서비스 |
 | 규칙 | `…/dma/naming/*` · `…/common/naming/NamingRules.java` | 분해·약어·형식·길이 |
-| 규칙 | `…/common/mastercode/MasterCodeRefCheck.java` · `MasterCodePicker.java` · `…/common/metarev/MetaRevisionRecorder.java` | 마루 코드 판정·찾기, 메타 기록 |
+| 규칙 | `…/common/mastercode/MasterCodeRefCheck.java` · `MasterCodePicker.java` · `…/common/metarev/MetaRevisionRecorder.java` | 마스터 코드 판정·찾기, 메타 기록 |
 | 모델 | `…/entity/MdmColumn.java` · `MdmColumnSystem.java` · Flyway `src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle/` | 테이블 매핑 |
 | 시험 | `src/backend/mdm/api/src/test/java/com/dongkuk/dmes/mdm/dma/columnMng/*` · `…/termRegPop/*` · `…/domainRegPop/*` · `…/dmc/codeRegPop/*` | 저장 규칙·조회·팝업 |
 | 시험 | `src/frontend/m-mdm/tests/dma/columnMng/*` · `tests/dma/domainRegPop/*` · `tests/dmc/codeRegPop/*` | 화면 선검사·토큰·폼 |

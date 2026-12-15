@@ -8,7 +8,7 @@ public enum MdmScreenGroup {
 
     DMA("dma", "용어·도메인"),
     DMB("dmb", "레이아웃"),
-    DMC("dmc", "마스터코드"),
+    DMC("dmc", "마스터 코드"),
     DMD("dmd", "마스터데이터"),
     DME("dme", "업무기준");
 

@@ -30,7 +30,9 @@ import {
   type QueryListFilter,
 } from "./run-model";
 import type { UserQuerySummary } from "../../_userq/types";
-import { USRQ_MODULES, USRQ_MODULE_LABELS } from "../../_userq/types";
+import { USRQ_MODULES } from "../../_userq/types";
+import { moduleOptions } from "../../_common/code-labels";
+import { useModuleNames } from "../../_common/use-module-names";
 import { useUsrqCategories } from "../../_userq/use-usrq-categories";
 
 export const LIST_STYLE_HREF = "mcm-cmq-user-query";
@@ -70,11 +72,6 @@ export function UserQueryStyle() {
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const ALL_CATEGORIES = { value: "", label: "전체" } as const;
-/** 왼쪽 칸이 좁아 짧은 이름(공통·기준정보·생산 …)만 보인다. 값은 코드 그대로. */
-const USRQ_MODULE_FILTER_OPTIONS_SHORT = [
-  { value: "", label: "전체" },
-  ...USRQ_MODULES.map((m) => ({ value: m, label: USRQ_MODULE_LABELS[m] })),
-];
 
 /* ── 조회조건 ── */
 
@@ -89,6 +86,9 @@ interface QuerySearchProps {
 const QuerySearch = memo(function QuerySearch({ categoryOptions, onSearch }: QuerySearchProps) {
   const [filter, setFilter] = useState<QueryListFilter>(EMPTY_LIST_FILTER);
   const setField = (key: keyof QueryListFilter, value: string) => setFilter((p) => ({ ...p, [key]: value }));
+  // 모듈 이름(공통·기준정보·생산 …) = 마스터 코드 MODULE. 값은 코드 그대로.
+  const { nameOf: moduleNameOf } = useModuleNames();
+  const moduleFilterOptions = useMemo(() => [{ value: "", label: "전체" }, ...moduleOptions(USRQ_MODULES, moduleNameOf)], [moduleNameOf]);
 
   return (
     <SearchArea onSearch={() => onSearch(filter)} autoSearch>
@@ -96,7 +96,7 @@ const QuerySearch = memo(function QuerySearch({ categoryOptions, onSearch }: Que
         label="모듈"
         defaultKey="moduleCd"
         type="select"
-        options={USRQ_MODULE_FILTER_OPTIONS_SHORT}
+        options={moduleFilterOptions}
         value={filter.moduleCd}
         onChange={(v) => setField("moduleCd", v)}
       />
@@ -198,7 +198,8 @@ function QueryListPaneImpl({ selectedId, onSelect }: QueryListPaneProps) {
     if (restored) handleSearch(EMPTY_LIST_FILTER);
   }, [restored, handleSearch]);
 
-  const rows = useMemo(() => toListRows(filterQueryList(queries, applied), categoryNames), [queries, applied, categoryNames]);
+  const { labels: moduleNames } = useModuleNames();
+  const rows = useMemo(() => toListRows(filterQueryList(queries, applied), categoryNames, moduleNames), [queries, applied, categoryNames, moduleNames]);
 
   const handleRowClick = useCallback((row: Record<string, unknown>) => onSelect(String(row[LIST_ROW_KEY])), [onSelect]);
 

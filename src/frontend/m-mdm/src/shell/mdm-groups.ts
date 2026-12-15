@@ -7,7 +7,7 @@
 export const MDM_GROUPS = {
   dma: "용어·도메인",
   dmb: "레이아웃",
-  dmc: "마스터코드",
+  dmc: "마스터 코드",
   dmd: "마스터데이터",
   dme: "업무기준",
 } as const;

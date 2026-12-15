@@ -6,7 +6,7 @@ import { MDM_GROUPS, MDM_MENU_ROOT_NAME } from "@/shell";
 describe("MDM_GROUPS", () => {
   it("그룹 코드 순서와 폴더 이름", () => {
     expect(Object.keys(MDM_GROUPS)).toEqual(["dma", "dmb", "dmc", "dmd", "dme"]);
-    expect(Object.values(MDM_GROUPS)).toEqual(["용어·도메인", "레이아웃", "마스터코드", "마스터데이터", "업무기준"]);
+    expect(Object.values(MDM_GROUPS)).toEqual(["용어·도메인", "레이아웃", "마스터 코드", "마스터데이터", "업무기준"]);
   });
 
   it("루트 메뉴 이름", () => {

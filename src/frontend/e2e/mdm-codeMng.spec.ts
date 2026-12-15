@@ -5,11 +5,11 @@ import { BASE_URL, T, clickMenuPath, login } from "./support/common";
 import { gridRowById, gridRows } from "./support/grid";
 
 /**
- * 마루 코드(codeMng) — TSK-06-02 design.md §3.4 화면 스모크(2026-09-28 통합 D-101·D-102: codeMng+codeEdit → codeMng
- * 하나. 옛 mdm-codeEdit.spec.ts 의 시나리오는 여기로 옮겼고, 없어진 메뉴("마루 코드 수정")를 찾던 그 파일은 지웠다).
+ * 마스터 코드(codeMng) — TSK-06-02 design.md §3.4 화면 스모크(2026-09-28 통합 D-101·D-102: codeMng+codeEdit → codeMng
+ * 하나. 옛 mdm-codeEdit.spec.ts 의 시나리오는 여기로 옮겼고, 없어진 메뉴("마스터 코드 수정")를 찾던 그 파일은 지웠다).
  *
- *   M1 메뉴 이동: 마루 MDM > 마스터코드 > 마루 코드, breadcrumb·목록·오른쪽 안내(스모크 1).
- *   M2 목록·빈 상태: SUFFIX 로 좁혀 0건 → "조회된 마루 코드가 없습니다"(스모크 2).
+ *   M1 메뉴 이동: 마루 MDM > 마스터코드 > 마스터 코드, breadcrumb·목록·오른쪽 안내(스모크 1).
+ *   M2 목록·빈 상태: SUFFIX 로 좁혀 0건 → "조회된 마스터 코드가 없습니다"(스모크 2).
  *   M3 등록: [코드 등록] 팝업 → 화면 조작만으로 등록 → 토스트 → 같은 화면 오른쪽에 v1.000 DRAFT "편집 중(나)"(탭을 새로 열지
  *      않는다) → 목록도 같은 조건으로 다시 조회돼 1건(상태 CREATED·현재 버전 "미확정"·미적용 "v1.000 DRAFT")(스모크 3).
  *   M4 서버 오류: 같은 ID 로 다시 등록 → MDM011 오류 모달 → 닫는다(스모크 4).
@@ -32,8 +32,8 @@ const STEWARD = process.env.SMOKE_MDM_STEWARD_USER ?? "e2e_mdm_steward";
 const SUFFIX = Date.now().toString(36).toUpperCase();
 const CODE_ID = `E2E_CM_${SUFFIX}`;
 const CODE_B = `E2E_CM_B_${SUFFIX}`;
-const BREADCRUMB = "마루 MDM > 마스터코드 > 마루 코드";
-const DUP_ERROR = "마루 코드·마루 데이터에 같은 ID 가 있습니다";
+const BREADCRUMB = "마루 MDM > 마스터 코드 > 마스터 코드";
+const DUP_ERROR = "마스터 코드·마스터 데이터에 같은 ID 가 있습니다";
 const CONFLICT = "다른 사용자가 수정했습니다";
 
 // __dirname = src/frontend/e2e → repo root 까지 3단계 위.
@@ -45,7 +45,15 @@ function tid(page: Page, id: string): Locator {
 }
 
 async function openCodeMng(page: Page) {
-  await clickMenuPath(page, [/^마루 MDM$/, /^마스터코드$/, /^마루 코드$/]);
+  // 폴더 dmc 와 잎 codeMng 의 이름이 같다(마스터 코드). 잎은 그 폴더의 하위 목록 안에서 찾는다.
+  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/]);
+  await page
+    .locator(
+      'xpath=//li[./div[contains(@class,"tree-item")]/span[contains(@class,"item-name") and normalize-space()="마스터 코드"]]' +
+        '/ul/li/div[contains(@class,"tree-item")]/span[contains(@class,"item-name") and normalize-space()="마스터 코드"]',
+    )
+    .first()
+    .click({ timeout: T.UI });
   await expect(tid(page, "code-list")).toBeVisible({ timeout: T.SLOW });
 }
 
@@ -108,7 +116,7 @@ async function api(page: Page, action: string, params: Record<string, unknown>, 
 
 test.describe.configure({ mode: "serial" });
 
-test.describe("mdm codeMng — 마루 코드(조회·등록·수정 통합)", () => {
+test.describe("mdm codeMng — 마스터 코드(조회·등록·수정 통합)", () => {
   let page: Page;
 
   test.beforeAll(async ({ browser }) => {
@@ -120,20 +128,20 @@ test.describe("mdm codeMng — 마루 코드(조회·등록·수정 통합)", ()
     await page.close();
   });
 
-  test("M1 메뉴에서 마루 코드 화면이 열리고, 고르기 전에는 안내만 보인다", async () => {
+  test("M1 메뉴에서 마스터 코드 화면이 열리고, 고르기 전에는 안내만 보인다", async () => {
     await openCodeMng(page);
     await expect(page.getByText(BREADCRUMB).first()).toBeVisible();
-    await expect(page.getByText("목록에서 마루 코드를 고르거나").first()).toBeVisible();
+    await expect(page.getByText("목록에서 마스터 코드를 고르거나").first()).toBeVisible();
     await page.screenshot({ path: screenshot("dmc-codeMng-list.png"), fullPage: true });
   });
 
   test("M2 조건에 맞는 코드가 없으면 빈 상태가 보인다", async () => {
     await search(page, CODE_ID);
-    await expect(tid(page, "code-list-empty")).toHaveText(/조회된 마루 코드가 없습니다/, { timeout: T.UI });
+    await expect(tid(page, "code-list-empty")).toHaveText(/조회된 마스터 코드가 없습니다/, { timeout: T.UI });
   });
 
   test("M3 등록하면 같은 화면 오른쪽에 상세가 보이고 목록에도 반영된다(탭을 새로 열지 않는다)", async () => {
-    await register(page, CODE_ID, "E2E 마루 코드", "2");
+    await register(page, CODE_ID, "E2E 마스터 코드", "2");
     await expect(page.getByText("등록했습니다").first()).toBeVisible({ timeout: T.UI });
 
     // 등록 트랜잭션의 자동 선점(편집 중(나)) — 같은 탭 오른쪽에 바로 보인다.
@@ -211,10 +219,10 @@ test.describe("mdm codeMng — 마루 코드(조회·등록·수정 통합)", ()
     await tid(page, "header-delete-code").click();
     await confirmDialog(page);
     await expect(page.getByText("삭제했습니다").first()).toBeVisible({ timeout: T.UI });
-    await expect(page.getByText("목록에서 마루 코드를 고르거나").first()).toBeVisible({ timeout: T.UI });
+    await expect(page.getByText("목록에서 마스터 코드를 고르거나").first()).toBeVisible({ timeout: T.UI });
 
     await search(page, CODE_B);
-    await expect(tid(page, "code-list-empty")).toHaveText(/조회된 마루 코드가 없습니다/, { timeout: T.UI });
+    await expect(tid(page, "code-list-empty")).toHaveText(/조회된 마스터 코드가 없습니다/, { timeout: T.UI });
   });
 
   test("M7 다른 사용자가 먼저 저장하면 오류가 보이고 닫으면 다시 불러온다", async () => {

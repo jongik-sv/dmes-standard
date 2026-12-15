@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_dataEdit" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-tool" exporterVersion="1.3.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
-  <bpmn:process id="dataEdit" name="마루 데이터 수정" isExecutable="true">
+  <bpmn:process id="dataEdit" name="마스터 데이터 수정" isExecutable="true">
     <bpmn:documentation>dataEdit — 마루 데이터 수정(05 「화면」 마루 데이터 수정, TSK-07-02 design.md §1·§2).
 
 action=view   -&gt; viewTask   (dataEditService.view)      — 머리·카테고리 요약 카드 조회(잠금 없음, 05 문서)
@@ -23,7 +23,7 @@ action=delete -&gt; deleteTask (dataEditService.deprecate) — 폐기. 자기 �
       <bpmn:outgoing>flow_save</bpmn:outgoing>
       <bpmn:outgoing>flow_delete</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:serviceTask id="viewTask" name="마루 데이터 수정 머리 조회" camunda:class="dataEditService">
+    <bpmn:serviceTask id="viewTask" name="마스터 데이터 수정 머리 조회" camunda:class="dataEditService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="view" />
@@ -37,7 +37,7 @@ action=delete -&gt; deleteTask (dataEditService.deprecate) — 폐기. 자기 �
     <bpmn:endEvent id="end_view" name="머리 조회 완료">
       <bpmn:incoming>flow_view_end</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:serviceTask id="saveTask" name="마루 데이터 헤더 저장" camunda:class="dataEditService">
+    <bpmn:serviceTask id="saveTask" name="마스터 데이터 헤더 저장" camunda:class="dataEditService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="save" />
@@ -51,7 +51,7 @@ action=delete -&gt; deleteTask (dataEditService.deprecate) — 폐기. 자기 �
     <bpmn:endEvent id="end_save" name="저장 완료">
       <bpmn:incoming>flow_save_end</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:serviceTask id="deleteTask" name="마루 데이터 폐기" camunda:class="dataEditService">
+    <bpmn:serviceTask id="deleteTask" name="마스터 데이터 폐기" camunda:class="dataEditService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="deprecate" />

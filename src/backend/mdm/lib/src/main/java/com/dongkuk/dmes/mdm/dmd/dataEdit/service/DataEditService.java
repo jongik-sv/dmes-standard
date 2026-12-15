@@ -214,13 +214,13 @@ public class DataEditService {
     }
 
     private static RuntimeException noMaruData() {
-        return invalid("없는 마루 데이터입니다");
+        return invalid("없는 마스터 데이터입니다");
     }
 
     private static String requireMaruData(String maruDataId) {
         String id = trimToNull(maruDataId);
         if (id == null) {
-            throw invalid("마루 데이터를 고르세요");
+            throw invalid("마스터 데이터를 고르세요");
         }
         return id;
     }

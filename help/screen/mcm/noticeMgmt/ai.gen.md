@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=04c005a5d9df1831b965c60fee799a549c86de41dc10db8edfd27c02885656f7 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0e394b621a44bc4f24322c33bf7a74701bd0739d1628d3414ddb14242b11309b -->
 # 공지사항 관리 (mcm:lsh/noticeMgmt)
 하는 일: 홈 화면 공지를 작성·게시하고 게시중지합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

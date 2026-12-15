@@ -8,7 +8,7 @@
  *   (렌더마다 lazy 를 새로 만들면 편집기가 다시 마운트돼 입력 중 상태를 잃는다).
  * - 크기 칸은 가로·세로 두 칸이라 표를 세 열(라벨 | 값 | 값)로 두고 한 칸짜리 값은 colSpan=2 로 둔다.
  */
-import { lazy, Suspense, type LazyExoticComponent, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, type LazyExoticComponent, type ReactNode } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { Checkbox, Input, Radio, Select, Textarea } from "@dk-oasis/shared/form";
@@ -24,7 +24,10 @@ import {
 import { WIDGET_TYPE_REGISTRY } from "@/lib/generated/widget-type-registry";
 
 import { REFRESH_MIN_SEC, refreshSecFieldError } from "./form-model";
-import { MULTIPLE_OPTIONS, PLACE_OPTIONS, USE_YN_OPTIONS, type DefForm } from "./types";
+import { MULTIPLE_OPTIONS, PLACE_OPTIONS, type DefForm } from "./types";
+import { UNCATEGORIZED_LABEL, USE_YN_HEADER, moduleOptions } from "@/page-components/_common/code-labels";
+import { useModuleNames } from "@/page-components/_common/use-module-names";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 
 function lazyEditor(type: WidgetTypeRegistryEntry): LazyExoticComponent<WidgetTypeEditorComponent> {
   return lazy(async () => {
@@ -42,7 +45,8 @@ const EDITORS: Readonly<Record<string, LazyExoticComponent<WidgetTypeEditorCompo
 /** 크기 칸 라벨의 사전 키 — 가로·세로 두 칸이 한 라벨을 쓴다. */
 const sizeMeta = { defW: "WIDGET_DEFAULT_SIZE", minW: "WIDGET_MIN_SIZE", maxW: "WIDGET_MAX_SIZE" } as const;
 
-const DATA_SRC_OPTIONS = [{ value: "mcm", label: "mcm (공통관리)" }];
+/** 실행 모듈 값 — 지금은 mcm 하나(값은 소문자 그대로 저장). 이름은 마스터 코드 MODULE(2026-12-15, 옛 「mcm (공통관리)」). */
+const DATA_SRC_VALUES = ["mcm"] as const;
 
 /** 자리 표시 — 비운 칸이 무엇이 되는지(코드 위젯은 코드 값, 정의 위젯은 유형 값). */
 interface Placeholders {
@@ -124,6 +128,11 @@ export function WidgetDetailForm({
   onConfigChange,
   onEditorValidate,
 }: WidgetDetailFormProps) {
+  // 사용 여부 이름 = 마스터 코드 USE_YN(조회 실패 때 사용 · 미사용, 옛 사용 · 중지).
+  const { options: useYnOptions } = useUseYnOptions();
+  // 실행 모듈 이름 = 마스터 코드 MODULE.
+  const { nameOf: moduleNameOf } = useModuleNames();
+  const dataSrcOptions = useMemo(() => moduleOptions(DATA_SRC_VALUES, moduleNameOf), [moduleNameOf]);
   const isDef = form?.srcTp === "D";
   const ph = placeholdersOf(isDef ? undefined : codeMeta, isDef ? typeEntry : undefined, categoryOptions);
   const off = disabled || !form;
@@ -264,8 +273,9 @@ export function WidgetDetailForm({
           <td style={DETAIL_VALUE_CELL} colSpan={2}>
             <Select
               value={form?.categoryCd ?? ""}
-              options={[{ value: "", label: isDef ? "없음" : "코드 값" }, ...(categoryOptions ?? [])]}
-              placeholder={isDef || !form ? undefined : ph.category || "코드 값(없음)"}
+              // 빈 값: 정의 위젯 = 분류 없음(미분류), 코드 위젯 = 덮어쓰지 않고 코드 값을 따른다(「코드 값」 — 뜻이 달라 이름을 남긴다).
+              options={[{ value: "", label: isDef ? UNCATEGORIZED_LABEL : "코드 값" }, ...(categoryOptions ?? [])]}
+              placeholder={isDef || !form ? undefined : ph.category || `코드 값(${UNCATEGORIZED_LABEL})`}
               disabled={off}
               data-testid="widget-admin-category"
               onChange={(v) => onChange({ categoryCd: v })}
@@ -285,11 +295,11 @@ export function WidgetDetailForm({
           </td>
         </tr>
         <tr>
-          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="useYn" meta="WIDGET_USE_YN" label="사용" /></th>
+          <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="useYn" meta="WIDGET_USE_YN" label={USE_YN_HEADER} /></th>
           <td style={DETAIL_VALUE_CELL} colSpan={2}>
             <Radio
               name="useYn"
-              options={USE_YN_OPTIONS}
+              options={useYnOptions}
               value={form?.useYn ?? "Y"}
               disabled={off}
               onChange={(v) => onChange({ useYn: v === "N" ? "N" : "Y" })}
@@ -315,7 +325,7 @@ export function WidgetDetailForm({
             <td style={DETAIL_VALUE_CELL} colSpan={2}>
               <Select
                 value={form?.dataSrc || "mcm"}
-                options={DATA_SRC_OPTIONS}
+                options={dataSrcOptions}
                 disabled={off}
                 onChange={(v) => onChange({ dataSrc: v })}
               />

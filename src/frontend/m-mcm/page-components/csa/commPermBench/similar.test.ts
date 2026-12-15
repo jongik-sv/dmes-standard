@@ -38,7 +38,7 @@ describe("similar", () => {
     const r = { ROLE_ID: "X", RETIRE_TP: "SPLIT" as const, INTO_ROLE_IDS: "X_1", GROUP_CNT: 1, GAIN_USER_CNT: 0, LOSE_USER_CNT: 1, FAIL_CD: "LOSS" as const };
     const warnOnly = { ...r, ROLE_ID: "Y", RETIRE_TP: null, FAIL_CD: "GROUP_LEFT" as const };
     expect(retireBlocked({ summary: [], impacts: [], retire: [r, warnOnly, { ...r, FAIL_CD: null }] })).toEqual([r]);
-    expect(historyValText("ROLE", "UPD", "NM=가|USE=N|RETIRE=SPLIT>R_1,R_2")).toBe("이름 가 · 사용 N · 나눔 → R_1, R_2");
+    expect(historyValText("ROLE", "UPD", "NM=가|USE=N|RETIRE=SPLIT>R_1,R_2")).toBe("이름 가 · 미사용 · 나눔 → R_1, R_2");
     expect(historyValText("ROLE", "UPD", "RETIRE=MERGE>A")).toBe("합침 → A");
     expect(historyValText("USER_GRP", "UPD", "START=2026-12-01|END=|RSN=지원")).toBe("시작일 2026-12-01 · 상시 · 사유 지원");
   });

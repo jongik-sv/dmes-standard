@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=91165be860afa3575f0dfd7a6269c28987dc09f93aff8818d5a68a7bd4366709 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=908c8970f5cf895b2272e2ca2916f7569c43a94b8f299c0627c0f0af09069282 -->
 # 메뉴 관리 (mcm:csa/commMenuMng)
 하는 일: 메뉴 폴더와 순서, 표시 여부를 관리합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

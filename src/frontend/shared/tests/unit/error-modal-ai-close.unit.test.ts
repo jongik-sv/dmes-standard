@@ -47,7 +47,7 @@ it("오류 창 [확인] 이 바로 누르는 단추로 오르고, 누르면 창�
   const blocked = (dialogs: number) => (document.querySelectorAll('[aria-modal="true"]').length > dialogs ? "대화 상자가 열려 있습니다" : null);
   const s = () => createScreenSession(() => screenOpsStore.get("t1"), { blocked });
   function Screen() {
-    const [err, setErr] = useState<string | null>("입력값이 올바르지 않습니다: 없는 마루 데이터입니다: X");
+    const [err, setErr] = useState<string | null>("입력값이 올바르지 않습니다: 없는 마스터 데이터입니다: X");
     return createElement("div", null, createElement(Button, { onClick: () => {} }, "항목 추가"), createElement(ErrorModal, { message: err, onClose: () => setErr(null) }));
   }
   await act(async () => {

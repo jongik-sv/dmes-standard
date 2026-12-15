@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * 마루 코드({@code TB_MDM_CODE})·마루 데이터({@code TB_MDM_DATA}) 헤더 검사의 공용 정본. 코드 등록·헤더 저장과 데이터 등록·헤더
+ * 마스터 코드({@code TB_MDM_CODE})·마루 데이터({@code TB_MDM_DATA}) 헤더 검사의 공용 정본. 코드 등록·헤더 저장과 데이터 등록·헤더
  * 저장이 따로 두던 사본을 모았다(BE 리팩토링 2회차 C7).
  *
  * <p>검사를 하나씩 둔다. 검사 순서는 호출자가 정한다. 코드 헤더 저장은 auditVer 를 이름보다 먼저 보고, 데이터 헤더 저장은 맨 끝에
@@ -21,11 +21,11 @@ import java.util.regex.PatternSyntaxException;
  */
 public final class MaruHeaderRules {
 
-    /** ID 문구의 명사 — 마루 코드. */
-    public static final String CODE = "마루 코드";
+    /** ID 문구의 명사 — 마스터 코드. */
+    public static final String CODE = "마스터 코드";
 
     /** ID 문구의 명사 — 마루 데이터. */
-    public static final String DATA = "마루 데이터";
+    public static final String DATA = "마스터 데이터";
 
     /** 마루 ID 글자 상한. */
     private static final int ID_MAX = 50;

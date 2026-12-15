@@ -54,7 +54,7 @@ class MaruDataHeaderReadsCharacterizationSqliteTest extends AbstractMdmSharedDbT
 
     private static final String WIDE_SPACE = "　";
     private static final String[] RAW_LABELS = {" 국가 ", "  ", WIDE_SPACE, null, "항구", null, null, " \t", null, "비고"};
-    private static final String NO_DATA = "입력값이 올바르지 않습니다: 없는 마루 데이터입니다: NOPE";
+    private static final String NO_DATA = "입력값이 올바르지 않습니다: 없는 마스터 데이터입니다: NOPE";
 
     @Autowired
     DataSegmentLock lock;

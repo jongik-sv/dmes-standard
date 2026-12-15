@@ -116,8 +116,8 @@
 | 1 | `termMng` | 용어 관리 | 마루 MDM > 용어·도메인 > 용어 관리 |
 | 2 | `columnMng` | 컬럼 사전 | 마루 MDM > 용어·도메인 > 컬럼 사전 |
 | 3 | `layoutConfirm` | 레이아웃 확정 | 마루 MDM > 레이아웃 > 레이아웃 확정 |
-| 4 | `dataMng` | 마루 데이터 | 마루 MDM > 마스터데이터 > 마루 데이터 |
-| 5 | `codeMng` | 마루 코드 | 마루 MDM > 마스터코드 > 마루 코드 |
+| 4 | `dataMng` | 마스터 데이터 | 마루 MDM > 마스터데이터 > 마스터 데이터 |
+| 5 | `codeMng` | 마스터 코드 | 마루 MDM > 마스터 코드 > 마스터 코드 |
 | 6 | `headerMng` | 전문 헤더 정의 | 마루 MDM > 레이아웃 > 전문 헤더 정의 |
 
 「전문 헤더 정의」는 headerMng 메뉴다. layoutConfirm 은 별도 메뉴 「레이아웃 확정」이다(`MdmMenuSeeder.java:589`, findings §4.9). headerMng 는 경로 정정 과정에서 6번째 대상으로 남았다.

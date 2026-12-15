@@ -94,7 +94,7 @@ class CodeDataRuleLedgerChainTest extends AbstractMdmSharedDbTest {
     @Disabled("D-162: CODE 종류 도메인 폐지 — 도메인 관리 소유자(win30)")
     @Test
     void CODE_참조_코드확정_데이터등록_룰_MASTER_확정_판정이_한_흐름으로_이어진다() throws Exception {
-        // ── 1) dmc/codeMng.reg — 마루 코드 헤더(CREATED) + VER 1.000 DRAFT + BASE 카테고리 ──
+        // ── 1) dmc/codeMng.reg — 마스터 코드 헤더(CREATED) + VER 1.000 DRAFT + BASE 카테고리 ──
         JsonNode reg = post("codeMng", "reg", STEWARD,
                 envelope("codeMng", json.createObjectNode().put("maruCodeId", "CHAIN_CD").put("maruCodeName", "체인 코드")));
         assertSuccess(reg);
@@ -112,7 +112,7 @@ class CodeDataRuleLedgerChainTest extends AbstractMdmSharedDbTest {
         assertSuccess(itemSaved);
         long codeRowVersionAfterItem = itemSaved.path("data").path("result").path("rowVersion").asLong();
 
-        // ── 2) dma/domainMng.save — CODE 종류 도메인이 1번 마루 코드(BASE 카테고리)를 참조한다("CODE 참조"). 운영
+        // ── 2) dma/domainMng.save — CODE 종류 도메인이 1번 마스터 코드(BASE 카테고리)를 참조한다("CODE 참조"). 운영
         //     CodeLookup 빈이 없어(D-077) 판정 불가 경고(W02)만 나고 저장은 된다 — 이 시험이 그 경고를 재확인한다.
         ObjectNode domainParams = json.createObjectNode().put("domainName", "체인 코드 참조 도메인").put("stdName", "CHAIN_CODE_REF_D")
                 .put("domainKind", "CODE").put("dataType", "STRING").put("maruCodeId", "CHAIN_CD").put("cateId", "BASE");
@@ -134,12 +134,12 @@ class CodeDataRuleLedgerChainTest extends AbstractMdmSharedDbTest {
         // ── 4) 원장에서 실제로 확정된 값을 읽는다("원장 기준" — 하드코딩이 아니라 MdmCodeLookup SPI 로 직접 읽는다) ──
         MdmCodeLookup codeLookup = new MdmCodeLookup(ledger);
         Optional<CodeLookup.CodeRows> chainCode = codeLookup.code("CHAIN_CD");
-        assertTrue(chainCode.isPresent(), "확정 뒤에도 마루 코드 원장을 못 읽는다");
+        assertTrue(chainCode.isPresent(), "확정 뒤에도 마스터 코드 원장을 못 읽는다");
         assertEquals(1, chainCode.get().items().size(), chainCode.get().items().toString());
         String ledgerItemCode = chainCode.get().items().get(0).code();
         assertEquals("A1", ledgerItemCode, "원장에서 읽은 값이 실제로 저장한 값과 다르다");
 
-        // ── 5) dmd/dataMng.reg + dataItemMng.reg — 2번 마루 코드 값을 참조하는 마스터데이터 항목을 등록한다 ──
+        // ── 5) dmd/dataMng.reg + dataItemMng.reg — 2번 마스터 코드 값을 참조하는 마스터데이터 항목을 등록한다 ──
         JsonNode dataReg = post("dataMng", "reg", STEWARD, envelope("dataMng",
                 json.createObjectNode().put("maruDataId", "CHAIN_DATA").put("maruDataName", "체인 데이터")
                         .put("codePattern", "^[0-9A-Z]{1,20}$").put("lvlCnt", 1)));

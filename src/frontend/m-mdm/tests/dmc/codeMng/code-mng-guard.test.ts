@@ -14,7 +14,7 @@ import CodeMngPage from "../../../pages/dmc/codeMng/page";
 
 const RBAC_STORE_KEY = "__dkOasisButtonRbacStore__";
 const WILDCARD = [{ objId: "*", action: "*", endpoint: "*", httpMethod: "*" }];
-const GUIDE = "목록에서 마루 코드를 고르거나";
+const GUIDE = "목록에서 마스터 코드를 고르거나";
 
 let container: HTMLDivElement;
 let root: Root | null = null;

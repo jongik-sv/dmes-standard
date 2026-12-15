@@ -79,7 +79,7 @@ public class DataItemMngService {
     public DataItemSearchResult search(DataItemSearchRequest request) {
         String md = request == null ? null : blankToNull(request.getMaruDataId());
         if (md == null) {
-            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "마루 데이터를 고르세요", List.of());
+            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "마스터 데이터를 고르세요", List.of());
         }
         int page = Math.max(0, request.getPage() == null ? 0 : request.getPage());
         int size = request.getSize() == null ? DEFAULT_SIZE : Math.max(1, Math.min(ITEMS_MAX, request.getSize()));
@@ -142,7 +142,7 @@ public class DataItemMngService {
     static DataItemHeader requireHeader(DataItemListQuery query, String md) {
         DataItemHeader header = query.header(md);
         if (header == null) {
-            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "없는 마루 데이터입니다: " + md, List.of());
+            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "없는 마스터 데이터입니다: " + md, List.of());
         }
         return header;
     }
@@ -156,7 +156,7 @@ public class DataItemMngService {
     private static String requireMaruData(String md) {
         String id = blankToNull(md);
         if (id == null) {
-            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "마루 데이터를 고르세요", List.of());
+            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "마스터 데이터를 고르세요", List.of());
         }
         return id;
     }

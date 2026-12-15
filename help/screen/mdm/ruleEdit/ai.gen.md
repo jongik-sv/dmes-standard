@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=1099c7308478b76938a0ed110ed4677e973e75dc05a5fafb019731d8cd2d02e7 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=cdcd334b978dbf27fdf70eee59a881ff2e6db9d7094f5a851f8227fc107e7dbf -->
 # 룰 화면 (mdm:dme/ruleEdit)
 하는 일: 룰의 의사결정표와 열 설정을 수정하고 값으로 시험합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

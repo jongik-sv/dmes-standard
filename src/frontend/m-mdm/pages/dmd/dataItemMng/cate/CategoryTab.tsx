@@ -163,7 +163,7 @@ export function CategoryTab({ cate, loaded, editable, showClosed = false, canSav
   const regexInvalid = selectedRow?.defKind === "REGEX" && cate.preview?.invalid === true;
 
   if (!loaded) {
-    return <p data-testid="cate-empty" style={hint}>마루 데이터를 고르세요</p>;
+    return <p data-testid="cate-empty" style={hint}>마스터 데이터를 고르세요</p>;
   }
 
   return (
@@ -175,7 +175,7 @@ export function CategoryTab({ cate, loaded, editable, showClosed = false, canSav
       </div>
       {!editable && (
         <p data-testid="cate-readonly" style={{ ...hint, paddingTop: 0 }}>
-          조회 전용 마루 데이터라 카테고리를 편집할 수 없습니다.
+          조회 전용 마스터 데이터라 카테고리를 편집할 수 없습니다.
         </p>
       )}
       {/* 세로 2분할 — 위: 카테고리 섹션, 아래: 소속.

@@ -24,7 +24,7 @@
 | 주 테이블 | `TB_MCM_JOB_DEF`(저장) · `TB_MCM_JOB_RUN`(지금 실행 INSERT, 삭제) · `TB_MCM_JOB_COLLECT_DATA`(삭제) |
 | 함께 조회하는 테이블 | `TB_MCM_JOB_HANDLER`(코드 처리기 등록부) |
 | 트랜잭션 | 서비스에 `@Transactional` 이 없습니다. 클래스 주석에 따르면 OASIS 가 서비스마다 트랜잭션을 시작합니다. 지금 실행의 RUN 행만 `REQUIRES_NEW` 로 별도 커밋합니다 |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `f33407534` |
 
 - 경로 줄임: 서버 `…/job/` = `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/job/`. 화면 `…/jobSchedMng/` = `src/frontend/m-mcm/page-components/csa/jobSchedMng/`.
 - 「소스」 줄에 줄 번호만 있는 항목은 `…/job/server/JobSchedMngService.java` 의 줄 번호입니다.
@@ -38,8 +38,8 @@
 | 상황 | 작업 | 다음 화면 |
 |---|---|---|
 | 새 작업 | 유형(코드·서비스·쿼리·수집)을 선택해 저장 | - |
-| 코드 작업 조정 | 일정·사용·시간 초과·변수 값만 변경 | - |
-| 잠시 멈춤 | 사용 중지(`setUse`) | - |
+| 코드 작업 조정 | 일정·사용 여부·시간 초과·변수 값만 변경 | - |
+| 잠시 멈춤 | [미사용으로] 로 사용 여부를 N 으로 변경(`setUse`) | - |
 | 바로 확인 | 지금 실행 후 실행 이력 확인 | 로그 뷰어(서비스 태그) |
 
 ## 핵심 규칙
@@ -56,7 +56,7 @@ BPMN    → 입력한 serviceId/svcAction  (jobCode·jobQuery·jobCollect·jobDi
 ```
 
 - 수정 시에는 VER 로 낙관 잠금을 적용합니다. 화면이 전송한 VER 이 다르거나 UPDATE 결과가 0행이면 거절합니다.
-- 일정이 바뀌었거나 중지에서 사용으로 바뀌면 NEXT_RUN_AT 을 현재 시각 기준으로 다시 계산합니다. 이전 시각이 남아 밀린 회차가 한꺼번에 실행되는 것을 막기 위해서입니다.
+- 일정이 바뀌었거나 미사용(N)에서 사용(Y)으로 바뀌면 NEXT_RUN_AT 을 현재 시각 기준으로 다시 계산합니다. 이전 시각이 남아 밀린 회차가 한꺼번에 실행되는 것을 막기 위해서입니다.
 - `misfireRunYn` 이 없으면 새 작업은 N 으로 저장하고, 수정하는 작업은 현재 값을 유지합니다.
 - 코드로 생성한 작업(`OWNER_TP=CODE`)은 이름·유형·모듈·처리기 설정·변수 이름과 형식을 변경할 수 없습니다([사용 방법](user.md#코드-작업의-제약)).
 
@@ -148,7 +148,7 @@ flowchart TD
 - **출력**: 다시 조회한 `def`
 - **화면**: 응답으로 폼을 먼저 갱신하고 목록·이력을 다시 조회합니다. 재조회가 실패해도 이전 VER 이 남지 않습니다
 - **예외**: `다른 사용자가 먼저 고쳤습니다. 다시 불러온 뒤 저장해 주세요` · `코드 작업은 이름을 바꿀 수 없습니다` · `코드 작업은 유형·모듈을 바꿀 수 없습니다` · `코드 작업은 처리기를 바꿀 수 없습니다` · `코드 작업의 변수는 값만 바꿀 수 있습니다(이름·형식은 코드가 정합니다)`
-- **소스**: :295-312 · `checkCodeOwnedEdit` :370 · `…/job/server/JobDefStore.java` `insert` :85 · `update` :101 · 화면 `doSave` `…/jobSchedMng/page.tsx:273`
+- **소스**: :295-312 · `checkCodeOwnedEdit` :370 · `…/job/server/JobDefStore.java` `insert` :85 · `update` :101 · 화면 `doSave` `…/jobSchedMng/page.tsx:279`
 </details>
 
 ### 사용 변경·삭제 P-05-P-06
@@ -157,11 +157,11 @@ flowchart TD
 <summary>**P-05** 사용 여부 변경(setUse)</summary>
 
 - **입력**: jobId, useYn
-- **처리**: N 이 아니면 Y. 중지에서 사용으로 변경할 때만 NEXT_RUN_AT 을 현재 시각 기준으로 다시 계산합니다. VER + 1
+- **처리**: N 이 아니면 Y. 미사용(N)에서 사용(Y)으로 변경할 때만 NEXT_RUN_AT 을 현재 시각 기준으로 다시 계산합니다. VER + 1
 - **출력**: 다시 조회한 `def`
 - **화면**: 저장하지 않은 변경이 있으면 먼저 저장하도록 안내하고 진행하지 않습니다. 응답으로 폼을 갱신해 새 VER 을 받습니다
 - **비고**: VER 을 비교하지 않습니다. 코드 작업도 변경할 수 있습니다
-- **소스**: `setUse` :315 · `JobDefStore.setUse` :117 · 화면 `doToggleUse` `page.tsx:310`
+- **소스**: `setUse` :315 · `JobDefStore.setUse` :117 · 화면 `doToggleUse` `page.tsx:316`
 </details>
 
 <details>
@@ -174,7 +174,7 @@ flowchart TD
   3. `TB_MCM_JOB_COLLECT_DATA` → `TB_MCM_JOB_RUN` → `TB_MCM_JOB_DEF` 순서로 삭제합니다
 - **출력**: `deleted`(jobId)
 - **예외**: `코드 작업은 삭제할 수 없습니다 — 사용 안 함으로 바꾸세요` · `실행 중인 작업은 삭제할 수 없습니다`
-- **소스**: `delete` :326 · `JobDefStore.hasLiveRun` :126 · `JobDefStore.delete` :137 · 화면 `doDelete` `page.tsx:401`
+- **소스**: `delete` :326 · `JobDefStore.hasLiveRun` :126 · `JobDefStore.delete` :137 · 화면 `doDelete` `page.tsx:407`
 </details>
 
 ### 지금 실행 P-07-P-08
@@ -202,7 +202,7 @@ flowchart TD
   2. `awaitDecision` 이 최대 8초 동안 150ms 마다 RUN 행을 다시 조회합니다
 - **출력**: `accepted` · `message` · `runId`. 문구는 접수(`접수되었습니다(서버)`), 이미 끝남, 실행 안 됨(사유), 모름(`… 실행 이력을 확인하세요`) 네 가지 중 하나입니다
 - **화면**: 요청 후 목록·이력을 다시 조회합니다. 최근 상태가 RUN 이면 2-10초 간격으로 6번(합계 약 33초)까지 다시 조회합니다
-- **소스**: :350-365 · `JobDefStore.awaitDecision` :199 · `…/job/server/JobCaller.java` `submit` :71 · 대기 8초 `…/job/server/JobServerConfig.java:102` · 화면 `doRunNow` `page.tsx:367` · `run-watch.ts`
+- **소스**: :350-365 · `JobDefStore.awaitDecision` :199 · `…/job/server/JobCaller.java` `submit` :71 · 대기 8초 `…/job/server/JobServerConfig.java:102` · 화면 `doRunNow` `page.tsx:373` · `run-watch.ts`
 </details>
 
 ## 조회 동작
@@ -274,8 +274,8 @@ flowchart TD
 | 문구 | 원인 | 조치 |
 |---|---|---|
 | `다른 사용자가 먼저 고쳤습니다. 다시 불러온 뒤 저장해 주세요` | VER 불일치. 다른 사람의 저장·사용 변경, 또는 매 회차 판정이 NEXT_RUN_AT 을 갱신하며 VER 을 올림 | 작업을 다시 열고 저장 |
-| `코드 작업은 삭제할 수 없습니다 — 사용 안 함으로 바꾸세요` | OWNER_TP=CODE | 사용 중지 |
-| `코드 작업은 … 바꿀 수 없습니다` | 코드 작업의 이름·유형·모듈·처리기 변경 | 일정·사용·변수 값만 수정 |
+| `코드 작업은 삭제할 수 없습니다 — 사용 안 함으로 바꾸세요` | OWNER_TP=CODE | [미사용으로] 로 실행을 멈춤 |
+| `코드 작업은 … 바꿀 수 없습니다` | 코드 작업의 이름·유형·모듈·처리기 변경 | 일정·사용 여부·변수 값만 수정 |
 | `수집 간격은 5분 이상이어야 합니다(지금 최소 n분)` | COLLECT 일정 간격이 5분보다 짧음 | 일정 간격을 늘림 |
 | `판정 서비스(jobDispatch)는 예약 작업으로 등록할 수 없습니다` | BPMN 유형에 판정 서비스 입력 | 다른 서비스 ID |
 | `수집 작업이 아닙니다.` · `beforeSlot 은 yyyyMMddHHmm(숫자 12자)여야 합니다` | `collectData` 를 COLLECT 가 아닌 작업이나 잘못된 페이지 값으로 호출함 | 화면 새로 고침 |
@@ -293,7 +293,7 @@ flowchart TD
 
 - **일정 식 길이**: DB 는 100자입니다(`V3__job_scheduler.sql:25`). 서버 `CronSpec.parse`(`CronSpec.java:43-67`)와 `save`(:235-240)는 길이를 검사하지 않습니다. 100자를 넘는 목록식(예: 분 칸에 값 수십 개)을 입력하면 DB 오류가 발생할 것으로 추정합니다. 실측하지 않았습니다.
 - **검색어의 `_`**: 목록 검색은 검색어에서 `%` 와 `_` 를 제거합니다(`JobDefStore.java:69`). `mcm_job` 처럼 `_` 를 포함해 검색하면 `MCMJOB` 으로 검색되어 `_` 가 포함된 ID 가 조회되지 않습니다. LIKE 이스케이프 대신 문자를 제거한 것으로 추정합니다.
-- **변수 덮어쓰기**: 서버 `runNow` 는 `varOverridesJson` 을 받습니다(:342, `JobDispatchService.java:240`). 화면은 항상 빈 값으로 호출합니다(`page.tsx:382` → `api.ts:153-156`). 화면에서는 사용하지 않는 기능입니다.
+- **변수 덮어쓰기**: 서버 `runNow` 는 `varOverridesJson` 을 받습니다(:342, `JobDispatchService.java:240`). 화면은 항상 빈 값으로 호출합니다(`page.tsx:388` → `api.ts:153-156`). 화면에서는 사용하지 않는 기능입니다.
 - **판정이 VER 을 올림**: 매 회차 판정이 NEXT_RUN_AT 을 갱신하면서 `VER = VER + 1` 을 실행합니다(`JobDispatchService.java:125-133`). 저장은 VER 이 같아야 성공합니다(:301-303, `JobDefStore.java:109`). 매분 실행되는 작업을 열어 두고 1분 넘게 수정하면, 다른 사람이 수정하지 않아도 「다른 사용자가 먼저 고쳤습니다」가 발생할 것으로 추정합니다. 실측하지 않았습니다.
 - **로그 분석자의 수집 값 보기**: 시더가 로그 분석자에게 부여하는 값은 `search,list,get,history,handlers,cronPreview` 입니다(`CoreRbacSeeder.java:424`). 조회 전용인 `collectData` 가 빠져 있어 수집 값 칸에서 403 이 발생할 것으로 추정합니다. 사용 방법에는 로그 분석자가 「조회만」 한다고 적혀 있습니다(`user.md:32`). 서비스 주석에는 SYSADMIN 만 호출한다고 적혀 있습니다(:33).
 

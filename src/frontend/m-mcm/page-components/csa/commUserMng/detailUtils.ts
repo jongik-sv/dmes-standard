@@ -12,11 +12,10 @@ export function getRowKey(row: GridRow): string {
   );
 }
 
-/** 내부/외부 코드 ↔ 한글 표시 (xfdl ds_inOutEmpTp 정적 매핑 보존, LV-002 IN_OUT_EMP_TP: I=내부 / O=외부). */
-export const IN_OUT_OPTIONS: { value: string; label: string }[] = [
-  { value: "I", label: "내부" },
-  { value: "O", label: "외부" },
-];
+/** 내부/외부 구분 마루 코드(MDM V18 IN_OUT_EMP_TP). 선택지는 useMasterCode 로 받는다. */
+export const IN_OUT_CODE = "IN_OUT_EMP_TP";
+/** 내부/외부 구분 — 마스터코드를 받지 못할 때 보일 이름(As-Is ds_inOutEmpTp·V18 과 같은 I=내부 / O=외부). */
+export const IN_OUT_FALLBACK: Readonly<Record<string, string>> = { I: "내부", O: "외부" };
 
 /**
  * BE LocalDateTime ISO / "yyyyMMdd" 8자 / "yyyy-MM-dd" / null → DatePicker (`<input type="date">`)

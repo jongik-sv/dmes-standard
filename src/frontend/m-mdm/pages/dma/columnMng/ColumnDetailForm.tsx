@@ -60,7 +60,7 @@ type Props = {
   confirm: (message: string) => Promise<boolean>;
   /** [+ 새 도메인] 단추를 보일지 — 새 도메인 팝업(domainRegPop) reg 권한. 권한 훅은 화면 루트 한 곳(R9). */
   canNewDomain: boolean;
-  /** [+ 새 마루 코드] 단추를 보일지 — 새 마루 코드 팝업(codeRegPop) reg 또는 confirm 권한. */
+  /** [+ 새 마스터 코드] 단추를 보일지 — 새 마스터 코드 팝업(codeRegPop) reg 또는 confirm 권한. */
   canNewCode: boolean;
 };
 
@@ -73,7 +73,7 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
   const [appliedPhys, setAppliedPhys] = useState<string | null>(null);
   const [systemRows, setSystemRows] = useState<SystemGridRow[]>([]);
   const [selectedSystemKey, setSelectedSystemKey] = useState<string | number | null>(null);
-  /** D-168 인라인 등록 팝업 — 새 도메인·마루 코드 찾기·새 마루 코드. */
+  /** D-168 인라인 등록 팝업 — 새 도메인·마스터 코드 찾기·새 마스터 코드. */
   const [domainPop, setDomainPop] = useState(false);
   const [codePicker, setCodePicker] = useState<string | null>(null);
   const [codePop, setCodePop] = useState<string | null>(null);
@@ -105,17 +105,17 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
     setForm((prev) => ({
       ...prev,
       [key]: key === "physName" ? value.toUpperCase() : value,
-      // 마루 코드 참조(CODE)와 도메인은 함께 쓰지 않는다(D-162) — 하나를 고르면 다른 하나를 비운다
+      // 마스터 코드 참조(CODE)와 도메인은 함께 쓰지 않는다(D-162) — 하나를 고르면 다른 하나를 비운다
       ...(key === "refKind" && value === "CODE" ? { domainId: "" } : {}),
       ...(key === "domainId" && value !== "" && prev.refKind === "CODE" ? { refKind: "", refTarget: "", refCateId: "", refCodePending: false } : {}),
-      // 마루 코드를 손으로 바꾸면 확정 대기 표시는 칸을 떠날 때 다시 본다
+      // 마스터 코드를 손으로 바꾸면 확정 대기 표시는 칸을 떠날 때 다시 본다
       ...(key === "refTarget" ? { refCodePending: false } : {}),
     }));
     if (key === "refKind" && value === "CODE") setDomainLabel("");
   }, []);
   const isCodeRef = form.refKind === "CODE";
 
-  // 코드 컬럼이면 고른 마루 코드의 카테고리를 받는다(입력이 멈춘 뒤 한 번). 순번으로 늦은 응답은 버린다.
+  // 코드 컬럼이면 고른 마스터 코드의 카테고리를 받는다(입력이 멈춘 뒤 한 번). 순번으로 늦은 응답은 버린다.
   const [cateOptions, setCateOptions] = useState<Array<{ cateId: string; cateName: string | null }>>([]);
   const cateSeq = useRef(0);
   const codeId = isCodeRef ? form.refTarget.trim() : "";
@@ -316,20 +316,20 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
                   options={[
                     { value: "", label: "없음" },
                     { value: "MASTER", label: "MASTER" },
-                    { value: "CODE", label: "CODE 마루 코드" },
+                    { value: "CODE", label: "CODE 마스터 코드" },
                   ]}
                   onChange={(v) => change("refKind", v)}
                 />
               </td>
             </tr>
             <tr>
-              <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="refTarget" label={isCodeRef ? "마루 코드" : "참조 대상"} /></th>
+              <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="refTarget" label={isCodeRef ? "마스터 코드" : "참조 대상"} /></th>
               <td style={DETAIL_VALUE_CELL}>
                 <div style={rowStyle}>
                   <Input
                     data-testid="form-ref-target"
                     value={form.refTarget}
-                    placeholder={isCodeRef ? "마루 코드 ID" : undefined}
+                    placeholder={isCodeRef ? "마스터 코드 ID" : undefined}
                     maxLength={50}
                     onChange={(v) => change("refTarget", isCodeRef ? v.toUpperCase() : v)}
                     onBlur={isCodeRef ? () => void checkTypedCode() : undefined}
@@ -341,7 +341,7 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
                       </Button>
                       {canNewCode ? (
                         <Button size="mini" data-testid="form-code-new" onClick={() => openCodePop(form.refTarget.trim())}>
-                          + 새 마루 코드
+                          + 새 마스터 코드
                         </Button>
                       ) : null}
                     </>
@@ -366,7 +366,7 @@ export const ColumnDetailForm = memo(function ColumnDetailForm({ ref, systems, c
                 ) : (
                   <Input value={form.refCateId} maxLength={50} onChange={(v) => change("refCateId", v)} />
                 )}
-                {isCodeRef ? <span style={mutedText}>물리 타입은 문자, 길이는 마루 코드의 코드 길이를 따릅니다.</span> : null}
+                {isCodeRef ? <span style={mutedText}>물리 타입은 문자, 길이는 마스터 코드의 코드 길이를 따릅니다.</span> : null}
               </td>
             </tr>
             <tr>

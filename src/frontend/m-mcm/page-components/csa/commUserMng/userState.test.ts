@@ -8,6 +8,10 @@ import {
   isSelf,
   joinReason,
   lovRowToLookup,
+  REASON_ETC,
+  reasonOptions,
+  RETIRE_REASON_FALLBACK,
+  SUSPEND_REASON_FALLBACK,
   ownedSummary,
   ownedTotal,
   retireText,
@@ -146,7 +150,24 @@ describe("작은 값 함수", () => {
   it("사유 + 메모", () => {
     expect(joinReason("퇴사", "")).toBe("퇴사");
     expect(joinReason("퇴사", " 인사팀 통보 ")).toBe("퇴사 · 인사팀 통보");
-    expect(joinReason("기타", "업체 교체")).toBe("업체 교체");
+    // 「기타」(코드 ETC)는 이름이 바뀌어도 코드로 가린다 — 메모가 곧 사유
+    expect(joinReason("기타", "업체 교체", true)).toBe("업체 교체");
+    expect(joinReason("그 밖의 사유", "업체 교체", true)).toBe("업체 교체");
+  });
+
+  it("사유 선택지 — 값은 마스터코드 코드, 기타만 직접 입력 표시", () => {
+    const opts = reasonOptions([
+      { value: "RESIGN", label: "퇴사" },
+      { value: REASON_ETC, label: "기타" },
+    ]);
+    expect(opts).toEqual([
+      { value: "RESIGN", label: "퇴사" },
+      { value: "ETC", label: "기타(직접 입력)" },
+    ]);
+    // 받지 못할 때 쓸 이름은 V18 과 같은 코드·이름이고, 둘 다 기타(ETC)를 가진다
+    expect(Object.keys(RETIRE_REASON_FALLBACK)).toEqual(["RESIGN", "CONTRACT_END", "TRANSFER", "ETC"]);
+    expect(Object.keys(SUSPEND_REASON_FALLBACK)).toEqual(["BIZ_TRIP", "SEC_CHECK", "VENDOR_REQ", "ETC"]);
+    expect(RETIRE_REASON_FALLBACK.TRANSFER).toBe("타 법인 전출");
   });
 
   it("날짜·시각 표시", () => {

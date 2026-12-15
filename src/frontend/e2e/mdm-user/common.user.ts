@@ -9,7 +9,7 @@ import { openAs, openMenu, screen } from "./support";
 
 test("TC-COM-LAY-01 화면 머리 버튼(조회·저장 등) 높이가 26px 이다 — UI-Visual-Standard §4", async ({ browser }, testInfo) => {
   const { page, watcher } = await openAs(browser, "stw", testInfo);
-  await openMenu(page, ["마루 MDM", "마스터코드", "마루 코드"], "codeMng");
+  await openMenu(page, ["마루 MDM", "마스터 코드", "마스터 코드"], "codeMng");
   const buttons = screen(page).locator(".page-layout__header-buttons button:visible");
   await expect(buttons.first()).toBeVisible();
   const heights = await buttons.evaluateAll((els) =>

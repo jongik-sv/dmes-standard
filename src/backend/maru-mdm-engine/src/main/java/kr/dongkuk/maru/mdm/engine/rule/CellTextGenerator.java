@@ -65,7 +65,7 @@ public final class CellTextGenerator {
 
     /**
      * 조건 셀 텍스트. NA → {@link #NA_TEXT}, Expression 셀(op 없음, expr 있음) → expr 그대로.
-     * {@code maruCodeId} 는 코드 변수의 마루 코드다(코드 변수가 아니면 null). CODE_IN 은 이것이 있어야 하고, 코드 변수의 EQ·NE 는 값을
+     * {@code maruCodeId} 는 코드 변수의 마스터 코드다(코드 변수가 아니면 null). CODE_IN 은 이것이 있어야 하고, 코드 변수의 EQ·NE 는 값을
      * 글자 그대로 견준다(패턴·이스케이프 없음, D-165). 코드 변수가 아닌 STRING 의 EQ·NE 는 Oracle 과 같은 결과를 낸다 — 값에 {@code %}·{@code _}
      * 가 있으면 {@code [NOT] LIKE 값 ESCAPE '\'}, 없으면 {@code =}·{@code <>} 다. STRING 의 EQ·NE 는 빈 문자열을 NULL 로 본다(셀 값·입력 모두).
      */
@@ -118,7 +118,7 @@ public final class CellTextGenerator {
             }
             case "CODE_IN":
                 if (maruCodeId == null || maruCodeId.isEmpty()) {
-                    throw new IllegalArgumentException("CODE_IN 에 마루 코드가 없다");
+                    throw new IllegalArgumentException("CODE_IN 에 마스터 코드가 없다");
                 }
                 return guard + "MASTER(" + stringLiteral(maruCodeId) + ", " + stringLiteral(required(cell.left(), op))
                         + ", " + v + ")";

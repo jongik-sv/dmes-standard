@@ -8,7 +8,7 @@ import { gridRowById } from "./support/grid";
 /**
  * mdm dmd/dataMng(마루 데이터) smoke — TSK-07-02 design.md §3.3 스모크 넷(2026-09-29 통합 D-104: dataMng+dataEdit
  * → dataMng 하나. 옛 mdm-dataEdit.spec.ts 의 시나리오는 여기로 옮겼고, 없어진 메뉴("마루 데이터 수정")를 찾던 그 파일은
- * 지웠다. 선례: 마루 코드 D-101 커밋 325ccf9c 의 mdm-codeMng.spec.ts).
+ * 지웠다. 선례: 마스터 코드 D-101 커밋 325ccf9c 의 mdm-codeMng.spec.ts).
  *
  *   M1 메뉴 이동 — 담당자(e2e_mdm_steward)로 로그인해 사이드바에서 화면을 연다(dmd 쓰기는 EDIT 세트라 담당자만, F2).
  *      고르기 전에는 오른쪽에 안내만 보인다.
@@ -36,7 +36,7 @@ const screenshot = (name: string) => path.resolve(__dirname, "mdm-user/.out/scre
 const LOGIN_OPTS: LoginOptions = { portalTimeout: T.SLOW };
 
 async function openScreen(page: Page) {
-  await walkMenuPath(page, [/^마루 MDM$/, /^마스터데이터$/, /^마루 데이터$/]);
+  await walkMenuPath(page, [/^마루 MDM$/, /^마스터데이터$/, /^마스터 데이터$/]);
   await expect(page.getByTestId("data-mng-list")).toBeVisible({ timeout: T.SLOW });
 }
 
@@ -84,7 +84,7 @@ async function register(page: Page, id: string, name: string) {
   await page.getByTestId("data-mng-reg-save").click();
 }
 
-test.describe("mdm dmd/dataMng — 마루 데이터(조회·등록·수정 통합)", () => {
+test.describe("mdm dmd/dataMng — 마스터 데이터(조회·등록·수정 통합)", () => {
   test.setTimeout(120_000);
 
   test.beforeAll(() => loadMdmFixture("mdm-dataMng.sql"));
@@ -93,9 +93,9 @@ test.describe("mdm dmd/dataMng — 마루 데이터(조회·등록·수정 통�
     await openScreen(page);
   });
 
-  test("M1 메뉴 이동: 마루 데이터 화면이 열리고, 고르기 전에는 안내만 보인다", async ({ page }) => {
+  test("M1 메뉴 이동: 마스터 데이터 화면이 열리고, 고르기 전에는 안내만 보인다", async ({ page }) => {
     await expect(page).toHaveURL(/\/portal/);
-    await expect(page.locator(".page-layout__footer-breadcrumb").filter({ hasText: "마루 MDM > 마스터데이터 > 마루 데이터" })).toBeVisible();
+    await expect(page.locator(".page-layout__footer-breadcrumb").filter({ hasText: "마루 MDM > 마스터데이터 > 마스터 데이터" })).toBeVisible();
     await expect(page.getByTestId("data-mng-empty")).toBeVisible();
     await expect(page.getByTestId("data-edit-id")).toHaveCount(0);
   });
@@ -152,7 +152,7 @@ test.describe("mdm dmd/dataMng — 마루 데이터(조회·등록·수정 통�
   test("M4 중복 ID 재등록은 MDM011 문구로 거부된다", async ({ page }) => {
     await register(page, "E2E_DM_PORT", "중복 시도");
 
-    await expect(page.getByText("마루 코드·마루 데이터에 같은 ID 가 있습니다")).toBeVisible({ timeout: T.UI });
+    await expect(page.getByText("마스터 코드·마스터 데이터에 같은 ID 가 있습니다")).toBeVisible({ timeout: T.UI });
     await page.screenshot({ path: screenshot("dmd-dataMng-duplicate-id.png") });
   });
 
@@ -183,7 +183,7 @@ test.describe("mdm dmd/dataMng — 마루 데이터(조회·등록·수정 통�
     await page.screenshot({ path: screenshot("dmd-dataMng-invalid-pattern.png") });
   });
 
-  test("M7 [항목 편집 →] 을 누르면 항목 편집(dataItemMng)이 그 마루 데이터로 열린다", async ({ page }) => {
+  test("M7 [항목 편집 →] 을 누르면 항목 편집(dataItemMng)이 그 마스터 데이터로 열린다", async ({ page }) => {
     await search(page, "E2E_DM_PORT");
     await selectRow(page, "E2E_DM_PORT");
 

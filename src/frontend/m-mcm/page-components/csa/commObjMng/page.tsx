@@ -56,6 +56,8 @@ import {
   type ObjRow,
 } from "./row-model";
 import { useObjPanels } from "./useObjPanels";
+import { OBJECT_TYPE_OPTIONS, USE_YN_HEADER, menuSetLabel, menuViewYnLabel } from "@/page-components/_common/code-labels";
+import { useUseYnOptions } from "@/page-components/_common/use-yn";
 import type {
   CommObjMngFilters,
   CommObjMngRow,
@@ -81,30 +83,27 @@ const ACCESS_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
   { value: "외부", label: "외부" },
 ];
 
-/** S-003 (검색) — Combo 정적 옵션 "전체" + Y/N (xfdl:161 displaynulltext="전체"). */
-const USE_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "전체" },
-  { value: "Y", label: "Yes" },
-  { value: "N", label: "No" },
-];
+/** 조회조건 OBJECT TYPE — 「전체」 + 유형 이름(2026-12-15, 옛 자유 입력). 값은 코드라 서버의 부분 일치 조건에도 그대로 맞는다. */
+const OBJECT_TYPE_SEARCH_OPTIONS: { value: string; label: string }[] = [{ value: "", label: "전체" }, ...OBJECT_TYPE_OPTIONS];
 
-const USE_TP_LABEL: Record<string, string> = { Y: "Yes", N: "No" };
+/** 사용 여부 코드 → 이름(마스터 코드 USE_YN, 2026-12-15 — 옛 Yes/No). 화면·패널이 useUseYnOptions 로 한 번 불러 열 정의에 넘긴다. */
+type UseYnOf = (v: string) => string;
 
 /**
  * OBJECT 목록 열 — 시안 「새 설계」 6칸. 나머지 옛 칸은 오른쪽 상세에서 보고 고친다(행 클릭 → 상세 수정 패턴).
- * 모듈 상수: 렌더마다 새 참조를 만들지 않는다(R7).
+ * 사용 여부 이름이 바뀔 때만 다시 만든다(useMemo([labelOf]) — R7).
  */
-const MASTER_COLUMNS: GridColumn[] = [
+const masterColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
   { key: "OBJECT_ID", header: "OBJECT ID", width: 200, editable: false, align: "left" },
   { key: "OBJECT_NM", header: "OBJECT 명", width: 200, editable: false, align: "left" },
   {
     key: "USE_TP",
-    header: "사용",
-    width: 70,
+    header: USE_YN_HEADER,
+    width: 80,
     editable: false,
     align: "center",
-    // As-Is G-009 displaytype="combotext" 정합 — code(Y/N) 저장, label(Yes/No) 표시.
-    render: (v) => USE_TP_LABEL[String(v ?? "")] ?? String(v ?? ""),
+    // code(Y/N) 저장, 이름(마스터 코드 USE_YN) 표시.
+    render: (v) => ynLabelOf(String(v ?? "")),
   },
   { key: "BTN_PERM", header: "버튼 권한", meta: false, width: 220, editable: false, align: "left" },
   // 2026-11-28 메뉴 셋 시안 — 셋별 놓인 곳 수(예 「WEB 2 · MOBIL 1」). 서버가 MENU_SETS 로 낸다. 행삭제 차단은 MENU_CNT 를 쓴다.
@@ -121,16 +120,16 @@ const MASTER_COLUMNS: GridColumn[] = [
 ];
 
 /** 「이 오브젝트의 퍼미션」 열 — 읽기 전용. 버튼·팝업은 오브젝트 허용 값 안에서 실제로 켜진 값(효과 값). */
-const PERM_COLUMNS: GridColumn[] = [
+const permColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
   { key: "ROLE_ID", header: "역할 ID", meta: false, width: 180, align: "left" },
   { key: "ROLE_NM", header: "역할명", meta: false, width: 160, align: "left" },
   {
     key: "ROLE_USE_TP",
-    header: "사용",
+    header: USE_YN_HEADER,
     meta: false,
-    width: 60,
+    width: 80,
     align: "center",
-    render: (v) => USE_TP_LABEL[String(v ?? "")] ?? String(v ?? ""),
+    render: (v) => ynLabelOf(String(v ?? "")),
   },
   { key: "EFF_BTN_PERM", header: "버튼 권한", meta: false, width: 180, align: "left" },
   { key: "EFF_POPUP_PERM", header: "팝업 권한", meta: false, width: 140, align: "left" },
@@ -154,21 +153,22 @@ const PERM_COLUMNS: GridColumn[] = [
 ];
 
 /** 「이 오브젝트를 가리키는 메뉴」 열. */
-const MENU_COLUMNS: GridColumn[] = [
+const menuColumns = (ynLabelOf: UseYnOf): GridColumn[] => [
   // 2026-11-28 메뉴 셋 시안 — 한 오브젝트가 여러 셋·여러 폴더에 놓인다. 셋을 맨 앞에, 줄마다 폴더 경로.
-  { key: "MENU_TP", header: "셋", meta: false, width: 70, align: "center", render: (v) => String(v ?? "") || "WEB" },
+  { key: "MENU_TP", header: "셋", meta: false, width: 100, align: "center", render: (v) => menuSetLabel(String(v ?? "") || "WEB") },
   { key: "MENU_PATH", header: "폴더", meta: false, width: 200, align: "left" },
   { key: "MENU_NM", header: "메뉴 명칭", meta: false, width: 160, align: "left" },
   { key: "MENU_ID", header: "MENU_ID", meta: false, width: 160, align: "left" },
   {
     key: "MENU_VIEW_YN",
-    header: "표시",
+    header: "표시 여부",
     meta: false,
-    width: 70,
+    width: 80,
     align: "center",
-    render: (v) => (String(v ?? "") === "N" ? "숨김" : "보임"),
+    // 표시 · 미표시(메뉴 관리와 같은 글자, 옛 보임 · 숨김).
+    render: (v) => menuViewYnLabel(v),
   },
-  { key: "USE_TP", header: "사용", meta: false, width: 60, align: "center", render: (v) => USE_TP_LABEL[String(v ?? "")] ?? String(v ?? "") },
+  { key: "USE_TP", header: USE_YN_HEADER, meta: false, width: 80, align: "center", render: (v) => ynLabelOf(String(v ?? "")) },
 ];
 
 const PermPanel = memo(function PermPanel({
@@ -180,6 +180,8 @@ const PermPanel = memo(function PermPanel({
   loading: boolean;
   error: string | null;
 }) {
+  const { labelOf } = useUseYnOptions();
+  const columns = useMemo(() => permColumns(labelOf), [labelOf]);
   return (
     <GridPanel
       title="이 오브젝트의 퍼미션"
@@ -189,7 +191,7 @@ const PermPanel = memo(function PermPanel({
       <AgDataGrid
         gridId="objPerm"
         columnSizing="fit"
-        columns={PERM_COLUMNS}
+        columns={columns}
         data={rows}
         rowKey="ROLE_ID"
         sortable
@@ -210,6 +212,8 @@ const MenuPanel = memo(function MenuPanel({
   loading: boolean;
   error: string | null;
 }) {
+  const { labelOf } = useUseYnOptions();
+  const columns = useMemo(() => menuColumns(labelOf), [labelOf]);
   return (
     <GridPanel
       title="이 오브젝트를 가리키는 메뉴"
@@ -219,7 +223,7 @@ const MenuPanel = memo(function MenuPanel({
       <AgDataGrid
         gridId="objMenu"
         columnSizing="fit"
-        columns={MENU_COLUMNS}
+        columns={columns}
         data={rows}
         rowKey="MENU_ID"
         sortable
@@ -235,6 +239,9 @@ const NOTE_STYLE = { fontSize: "var(--font-size-xs)", color: "var(--color-text-m
 
 export default function CommObjMngPage() {
   const { showMessage } = useMessage();
+  // 사용 여부 이름(마스터 코드 USE_YN) — 조회 조건과 목록 열이 함께 쓴다.
+  const useYn = useUseYnOptions();
+  const masterCols = useMemo(() => masterColumns(useYn.labelOf), [useYn.labelOf]);
 
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·선택 키는 가볍게, 조회 결과 행은 bulky.
   // 메뉴·SYSTEM LoV 는 마운트 때 다시 받는 목록이라 이어받지 않는다(useState).
@@ -520,7 +527,7 @@ export default function CommObjMngPage() {
         return;
       }
       if (!r.USE_TP || String(r.USE_TP).trim().length === 0) {
-        setError("사용여부(USE_TP) 는 필수 입력입니다.");
+        setError("사용 여부(USE_TP) 는 필수 입력입니다.");
         return;
       }
     }
@@ -623,7 +630,7 @@ export default function CommObjMngPage() {
           label="사용 여부"
           name="USE_TP"
           type="select"
-          options={USE_TP_SEARCH_OPTIONS}
+          options={useYn.filterOptions}
           value={filters.cbo_USE_TP}
           onChange={(v) => handleFilterChange("cbo_USE_TP", v)}
         />
@@ -638,6 +645,8 @@ export default function CommObjMngPage() {
         <SearchField
           label="OBJECT TYPE"
           name="OBJECT_TYPE"
+          type="select"
+          options={OBJECT_TYPE_SEARCH_OPTIONS}
           value={filters.edt_OBJECT_TYPE ?? ""}
           onChange={(v) => handleFilterChange("edt_OBJECT_TYPE", v)}
         />
@@ -664,7 +673,7 @@ export default function CommObjMngPage() {
               buttons={gridButtons}
               data={rows}
               rowKey="__rowId"
-              columns={MASTER_COLUMNS}
+              columns={masterCols}
               selectedRowKey={selectedKey}
               onDataChange={handleDataChange}
               loading={isSaving}
@@ -672,7 +681,7 @@ export default function CommObjMngPage() {
               <AgDataGrid
                 gridId="main"
                 columnSizing="fit"
-                columns={MASTER_COLUMNS}
+                columns={masterCols}
                 data={rows}
                 rowKey="__rowId"
                 sortable

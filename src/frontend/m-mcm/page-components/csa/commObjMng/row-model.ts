@@ -94,22 +94,10 @@ export function applyDraft(prev: ObjRow[], draft: ObjRow): ObjRow[] {
 }
 
 /**
- * 오브젝트 유형 (2026-11-28) — BE `SecObjType`(SCREEN·POPUP·SUB·WIDGET)과 같다. 값을 바꾸면 BE 도 함께 고친다.
- * 메뉴 화면 코드는 V29 에서 WEB → SCREEN(메뉴 셋 WEB 과 이름이 겹쳐서). 옛 값 WEB 은 SCREEN 으로 읽는다.
+ * 오브젝트 유형 — 선택지·값 정리는 공통 상수(_common/code-labels)로 옮겼다(메뉴 관리도 같은 이름을 보인다, 2026-12-15).
  * 팝업·화면 안 기능·도구 위젯은 메뉴 관리의 「놓이지 않은 오브젝트」에 안 나오고 메뉴에 넣을 수 없다.
  */
-export const OBJECT_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: "SCREEN", label: "메뉴 화면" },
-  { value: "POPUP", label: "팝업" },
-  { value: "SUB", label: "화면 안 기능" },
-  { value: "WIDGET", label: "도구 위젯" },
-];
-
-/** 저장된 유형을 선택 값으로 — 빈 값과 옛 값 WEB 은 SCREEN(BE 와 같다), 대소문자는 맞춘다. 목록에 없는 값은 그대로 둔다. */
-export function objectTypeValue(raw: unknown): string {
-  const v = String(raw ?? "").trim().toUpperCase();
-  return v === "" || v === "WEB" ? "SCREEN" : v;
-}
+export { OBJECT_TYPE_OPTIONS, objectTypeValue } from "../../_common/code-labels";
 
 /**
  * 행추가 default (V-301 / xfdl:414~429 + To-Be END_ACTIVE_DATE 정정 9999-12-31).

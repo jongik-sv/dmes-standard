@@ -298,7 +298,7 @@ describe("evaluateApiPolicy 매트릭스 (방식 C — perms 는 로더로 lazy 
 
 describe("cactus 직접 실행 경로 거부 (2026-10-07 보안 지적, notice-fill2 route-guard)", () => {
   const DIRECT = [
-    "/api/mdm/service/codeEdit", // codeEdit execute = 마루 코드 폐기
+    "/api/mdm/service/codeEdit", // codeEdit execute = 마스터 코드 폐기
     "/api/mdm/query/service/domainMng",
     "/api/mdm/lov/service/termMng",
     "/api/mcm/query/DmomMapper.insertTcError",

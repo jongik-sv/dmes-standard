@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * codeMng — 마루 코드 조회·등록·수정 화면(2026-09-28 사용자 결정: codeMng+codeEdit 통합, D-101·D-102).
+ * codeMng — 마스터 코드 조회·등록·수정 화면(2026-09-28 사용자 결정: codeMng+codeEdit 통합, D-101·D-102).
  *
  * 정본: docs/mdm/screens/codeMng/codeMng_기능설계서.md, TSK-06-02 design.md §6.7·§6.8·§6.11·§6.12.
  * 왼쪽은 목록(조회·행 클릭으로 선택), 오른쪽은 선택한 코드의 상세(헤더·라벨·버전 목록, 옛 codeEdit 본문 — `CodeDetail.tsx`)
@@ -385,7 +385,7 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
   const handleRegister = useCallback(
     async (regForm: CodeRegForm) => {
       if (!regForm.maruCodeId.trim() || !regForm.maruCodeName.trim()) {
-        setError({ message: "마루 코드 ID 와 이름을 입력하세요.", reload: false });
+        setError({ message: "마스터 코드 ID 와 이름을 입력하세요.", reload: false });
         return;
       }
       writing.current += 1;
@@ -411,7 +411,7 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
     () => [
       {
         key: "maruCodeId",
-        header: "마루 코드 ID",
+        header: "마스터 코드 ID",
         width: 150,
         align: "left",
         // 보호 코드(V16)는 ID 뒤에 「보호」 배지를 붙인다 — 삭제·폐기를 서버가 막는다.
@@ -452,13 +452,13 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
     <MdmPageLayout
       group="dmc"
       screenId="codeMng"
-      title="마루 코드"
+      title="마스터 코드"
       buttons={[
         { id: "btn_search", label: "조회", onClick: handleSearch, type: "primary" as const, disabled: listLoading, action: "search" },
       ]}
     >
       <SearchArea onSearch={handleSearch} defaults={!handoffActive}>
-        <SearchField label="마루 코드" name="keyword" meta={false} type="text" value={keyword} onChange={setKeyword}>
+        <SearchField label="마스터 코드" name="keyword" meta={false} type="text" value={keyword} onChange={setKeyword}>
           <Input
             data-testid="code-search-keyword"
             value={keyword}
@@ -479,7 +479,7 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
           <div data-testid="code-list" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
             <div style={{ flex: 1, minHeight: 0 }}>
               <GridPanel
-                title="마루 코드 목록"
+                title="마스터 코드 목록"
                 count={rows.length}
                 buttons={[
                   // 권한이 없으면 숨기지 않고 비활성으로 둔다.
@@ -494,7 +494,7 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
                   sortable
                   loading={listLoading}
                   loadingMessage="조회 중..."
-                  emptyMessage="조회된 마루 코드가 없습니다"
+                  emptyMessage="조회된 마스터 코드가 없습니다"
                   emptyTestId="code-list-empty"
                   highlightedRowKey={selectedId}
                   onRowClick={(r) => handleRowClick(String(r.maruCodeId))}
@@ -558,7 +558,7 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
           </ContentPanel>
         ) : (
           <ContentPanel key="right" flex="1 1 0">
-            <p style={{ padding: "var(--spacing-md)", ...mutedText }}>목록에서 마루 코드를 고르거나 [코드 등록] 을 누르세요</p>
+            <p style={{ padding: "var(--spacing-md)", ...mutedText }}>목록에서 마스터 코드를 고르거나 [코드 등록] 을 누르세요</p>
           </ContentPanel>
         )}
       </ContentBody>
@@ -589,7 +589,7 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
       {isRegOpen && (
         <Modal
           open
-          title="마루 코드 등록"
+          title="마스터 코드 등록"
           size="md"
           onClose={() => {
             if (!error) setIsRegOpen(false);

@@ -25,4 +25,17 @@ describe("noticeMgmt 목록 열 × MDM 캡션", () => {
       expect(col(key)?.meta, key).toBe(false);
     }
   });
+
+  it("분류 배지 모양은 행의 배지 색(CATEGORY_TONE)으로 정하고, 모르는 값은 흐리게(neutral) 보인다", () => {
+    const render = col("CATEGORY_LABEL")?.render;
+    expect(render).toBeDefined();
+    const props = (tone: unknown) =>
+      (render!("분류", { NOTICE_CATEGORY_CODE: "URGENT", CATEGORY_TONE: tone } as never) as { props: Record<string, unknown> }).props;
+    expect(props("danger")).toMatchObject({ label: "분류", bg: "var(--color-danger-soft)", color: "var(--color-danger)" });
+    expect(props("warning")).toMatchObject({ bg: "var(--color-warning-soft)", color: "var(--color-warning)" });
+    expect(props("neutral")).toMatchObject({ muted: true });
+    // 코드가 URGENT 여도 색은 CATEGORY_TONE 을 따른다(화면이 마스터 코드 「배지 색」으로 정해 넣는다).
+    expect(props(undefined)).toMatchObject({ muted: true });
+    expect(props(undefined).bg).toBeUndefined();
+  });
 });

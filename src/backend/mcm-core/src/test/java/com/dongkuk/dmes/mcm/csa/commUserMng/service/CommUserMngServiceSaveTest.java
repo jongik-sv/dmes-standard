@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mcm.csa.commUserMng.service;
 
+import com.dongkuk.dmes.mcm.common.code.FakeMasterCodeLookup;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeCheck;
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngRoleCopyRequest;
 import com.dongkuk.dmes.mcm.entity.SecUser;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -298,6 +301,64 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
                     "START_ACTIVE_DATE", "2026-05-01", "DEPT_CD", "D01")))))
                     .hasMessageContaining("부서 기준 정보(MDM 마스터코드 DEPT)를 읽을 수 없습니다");
             assertThat(userOf("down1")).isNull();
+        }
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // saveCmUser — 내부/외부 구분은 IN_OUT_EMP_TP 마스터코드에 있어야 한다(2026-12-15)
+    // ────────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("saveCmUser — 내부/외부 구분 확인(MDM 마스터코드 IN_OUT_EMP_TP)")
+    class InOutInMaster {
+
+        @Autowired CommUserMngSaveService saveService;
+        @Autowired FakeMasterCodeLookup masterCodes;
+
+        @Test
+        @DisplayName("신규 행의 구분이 IN_OUT_EMP_TP 에 없으면 거절하고 아무것도 넣지 않는다")
+        void insertUnknownInOutRejected() {
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(row(
+                    "rowStatus", "inserted", "USER_ID", "inoutx", "USER_EMP_NO", "2012", "USER_NM", "구분틀림",
+                    "START_ACTIVE_DATE", "2026-05-01", "DEPT_CD", "D01", "IN_OUT_EMP_TP", "X")))))
+                    .hasMessageContaining("내부 외부 구분 코드가 올바르지 않습니다: X");
+            assertThat(userOf("inoutx")).isNull();
+        }
+
+        @Test
+        @DisplayName("구분을 없는 코드로 바꾸면 거절하고, 있는 코드(O)로 바꾸면 저장한다")
+        void updateInOutChecked() {
+            fx.user("io1", "D01", LocalDateTime.of(2026, 1, 1, 0, 0));
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "updated", "USER_ID", "io1", "USER_NM", "이름io1", "IN_OUT_EMP_TP", "Z")))))
+                    .hasMessageContaining("Z");
+            assertThat(userOf("io1").getInOutEmpTp()).isEqualTo("I");
+
+            inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "updated", "USER_ID", "io1", "USER_NM", "이름io1", "IN_OUT_EMP_TP", "O"))));
+            assertThat(userOf("io1").getInOutEmpTp()).isEqualTo("O");
+        }
+
+        @Test
+        @DisplayName("MDM 을 읽을 수 없으면 구분을 고른 신규 저장은 막히고, 구분을 그대로 둔 수정은 저장된다")
+        void mdmDown() {
+            fx.user("io2", "D01", LocalDateTime.of(2026, 1, 1, 0, 0));
+            FakeMasterCodeLookup down = new FakeMasterCodeLookup().down();
+            saveService.setMasterCodeLookup(down);
+            try {
+                assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(row(
+                        "rowStatus", "inserted", "USER_ID", "iodown", "USER_EMP_NO", "2013", "USER_NM", "장애",
+                        "START_ACTIVE_DATE", "2026-05-01", "DEPT_CD", "D01", "IN_OUT_EMP_TP", "I")))))
+                        .hasMessage(MasterCodeCheck.MSG_UNAVAILABLE);
+                assertThat(userOf("iodown")).isNull();
+
+                Map<String, Object> out = inTx(() -> service.saveCmUser(List.of(
+                        row("rowStatus", "updated", "USER_ID", "io2", "USER_NM", "새 이름", "IN_OUT_EMP_TP", "I"))));
+                assertThat(out).containsExactly(Map.entry("cnt_save", 1));
+                assertThat(userOf("io2").getUserNm()).isEqualTo("새 이름");
+            } finally {
+                saveService.setMasterCodeLookup(masterCodes);
+            }
         }
     }
 

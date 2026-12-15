@@ -67,7 +67,7 @@ editable = 원천 MDM && 선택 버전 DRAFT && OWNER_ID = 나   (view 가 계�
 | part | 버전 검사 | 역할 | 주요 거절 |
 |---|---|---|---|
 | TABLE | beginDraftWrite | 확인 안 함 | 행 종류, 기본 행, 상한, 셀·식 검사, 정책-열 충돌 |
-| COLUMNS | beginDraftWrite | 확인 안 함 | 열 구분·타입·도메인·마루 코드·허용 값·그룹·식 참조 |
+| COLUMNS | beginDraftWrite | 확인 안 함 | 열 구분·타입·도메인·마스터 코드·허용 값·그룹·식 참조 |
 | CASE | 없음 | 담당자 | 폐기 룰, 이름 필수·100자, 룰마다 100건 |
 
 - 적중 정책은 TABLE 에서만 받습니다. 다른 part 로 들어오면 `적중 정책은 표 저장(part TABLE)에서만 받습니다: part …` 로 거절합니다.
@@ -174,10 +174,10 @@ flowchart TD
 <details>
 <summary>**P-07** 열 설정 저장(part COLUMNS)</summary>
 
-- **입력**: 열 목록(구분 COND·RESULT, 표시 방식, 변수명, 도메인·기본 타입, 마루 코드, 허용 값, 집계, 순위, 그룹, 계산식)
+- **입력**: 열 목록(구분 COND·RESULT, 표시 방식, 변수명, 도메인·기본 타입, 마스터 코드, 허용 값, 집계, 순위, 그룹, 계산식)
 - **처리**:
   1. `beginDraftWrite` 를 실행합니다. 적중 정책은 요청 값이 아니라 저장된 값으로 검사합니다
-  2. 열 검사: 산출 룰은 조건 열 불가·결과는 식, 값 타입 선언, 마루 코드와 도메인 동시 지정 불가, 허용 값 규칙, 결과 변수명 중복, 그룹 규칙, 식의 참조 변수
+  2. 열 검사: 산출 룰은 조건 열 불가·결과는 식, 값 타입 선언, 마스터 코드와 도메인 동시 지정 불가, 허용 값 규칙, 결과 변수명 중복, 그룹 규칙, 식의 참조 변수
   3. 변수를 모두 삭제하고 다시 추가합니다(새 열은 VAR 번호 발급). 삭제한 열의 셀은 행에서 비웁니다
   4. 저장 결과를 적용 지점 COLUMNS 로 다시 검사합니다
 - **예외**: 열 검사는 문구 하나로 거절합니다(`산출 룰에는 조건 열을 둘 수 없습니다: …` 등). 4단계 오류는 MDM021
@@ -229,7 +229,7 @@ flowchart TD
 | `TB_MDM_RULE_TEST_CASE` | 룰·CASE_ID | `CASE_NAME`·`INPUT_JSON`·`EXPECTED_JSON`·`ROW_VERSION` | 버전 무관 |
 | `TB_MDM_RULE_VER` | 룰·VER | `HIT_POLICY`·`ROW_VERSION` | 정책은 표 저장에서만 저장 |
 
-- 허용 값(V13)·마루 코드 연결(V14)은 `TB_MDM_RULE_VAR` 에 나중에 추가한 컬럼입니다.
+- 허용 값(V13)·마스터 코드 연결(V14)은 `TB_MDM_RULE_VAR` 에 나중에 추가한 컬럼입니다.
 - 근거: `V1__baseline.sql`, `V13__rule_var_allow_list.sql`, `V14__master_code_as_enum.sql`. Flyway 위치는 `src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle`.
 
 ## 장애 대응
