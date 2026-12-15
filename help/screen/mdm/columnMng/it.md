@@ -128,7 +128,7 @@ flowchart TD
   1. 표준 물리명 형식 `^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$`
   2. 길이: 논리명 100, 물리명·기본값·참조 대상·참조 카테고리 50, 표시명 24·12·6, 설명·활용처 메모 20,000자
   3. 도메인이 있으면 존재 여부 확인. 도메인과 CODE 는 함께 지정 불가
-  4. 참조 종류는 빈 값·`MASTER`·`CODE`. CODE 는 마스터 코드 판정(`checkForColumn`), MASTER 는 마루 데이터에 있는지 확인합니다
+  4. 참조 종류는 빈 값·`MASTER`·`CODE`. CODE 는 마스터 코드 판정(`checkForColumn`), MASTER 는 마스터 데이터에 있는지 확인합니다
   5. `TERM_IDS` JSON 이 4,000바이트를 넘으면 거절
 - **예외**: `INVALID_INPUT` 문구 그대로(예: `마스터 코드를 참조하는 컬럼은 도메인을 함께 고를 수 없습니다`)
 - **소스**: `validateFields` :576 · `validateBaseType` :641 · `common/naming/NamingRules.java` · `common/mastercode/MasterCodeRefCheck.java`

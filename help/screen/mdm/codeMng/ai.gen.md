@@ -1,8 +1,8 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=566a7d7ceecd4784db26f23b57011e4ac7149188809ee3b88abe535fa3818b8a -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=690b8a6ab67420b2289c2df04e63387423828e87b8df890e08b5ed3c81b55a79 -->
 # 마스터 코드 (mdm:dmc/codeMng)
 하는 일: 마스터 코드를 등록하고 헤더, 추가 컬럼 라벨, 버전을 관리합니다
 담당자: 정코드(샘플) · MDM 운영팀 · ☎ 2002 · sample@example.com
-아닌 때: 코드값과 카테고리 고치기 → 코드 편집(codeItemEdit) / 코드 버전 확정 → 버전 확정(codeConfirm) / 여러 열로 된 기준 자료 관리 → 마루 데이터(dataMng)
+아닌 때: 코드값과 카테고리 고치기 → 코드 편집(codeItemEdit) / 코드 버전 확정 → 버전 확정(codeConfirm) / 여러 열로 된 기준 자료 관리 → 마스터 데이터(dataMng)
 목록·입력: 마스터 코드 목록 · 마스터 코드 등록 · DRAFT 넘기기 · 새 버전
 단추: 조회 · 코드 등록 · 저장(확인) · 삭제(확인) · 폐기(확인) · 코드 편집(확인) · 취소 · 등록(확인) · 넘기기(확인) · 확인(확인)
 작업 순서: 새 코드 만들어 첫 버전 확정하기 · 코드 하나 추가하기 · 확정을 적용 전에 되돌리기 · 옛 확정 버전 내용으로 되돌리기 · 쓰지 않는 마스터 코드 정리하기

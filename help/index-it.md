@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4df24f4de54780b18f329822266018e7c86075378c63f399c19dd30dc79ce473 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8c59c6f4d9af75149b0269d6b6eb607a9c7d7a0c2a5f7be44697bd61b98ccf39 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -104,10 +104,10 @@
   항목 선분 저장 규칙, 카테고리·CSV·이력 처리와 장애 대응을 설명합니다
   찾는 말: 선분 저장, row_version, ROW_VERSION_CONFLICT, 닫힌 키, CHK3, CHK5-1, 계층 대조, CSV 20열, dryRun, BASE 카테고리, RESERVED_CATEGORY, REGEX 카테고리, TABLE 소속, truncated, DataItemSaveCore, dataCateEdit, dataHistory, dataCsvUploadPop
 - [항목 편집 — 소스·서비스·권한](screen/mdm/dataItemMng/it.gen.md)
-- [마루 데이터 — IT 담당자 안내](screen/mdm/dataMng/it.md)
-  마루 데이터 등록·헤더 저장·폐기 규칙, 잠금과 충돌 대응, 소스 위치를 설명합니다
-  찾는 말: 마루 데이터 등록 규칙, MDM011, MDM001, ROW_VERSION_CONFLICT, 이름 공간 충돌, 계층 칸 수 줄이기, 키 패턴 정규식, BASE 카테고리, dataEdit, 폐기된 마루 데이터, auditVer
-- [마루 데이터 — 소스·서비스·권한](screen/mdm/dataMng/it.gen.md)
+- [마스터 데이터 — IT 담당자 안내](screen/mdm/dataMng/it.md)
+  마스터 데이터 등록·헤더 저장·폐기 규칙, 잠금과 충돌 대응, 소스 위치를 설명합니다
+  찾는 말: 마스터 데이터 등록 규칙, 마루 데이터, MDM011, MDM001, ROW_VERSION_CONFLICT, 이름 공간 충돌, 계층 칸 수 줄이기, 키 패턴 정규식, BASE 카테고리, dataEdit, 폐기된 마스터 데이터, auditVer
+- [마스터 데이터 — 소스·서비스·권한](screen/mdm/dataMng/it.gen.md)
 - [도메인 관리 — IT 담당자 안내](screen/mdm/domainMng/it.md)
   도메인 저장 검사, 상속 규칙, 하위 재검사, 삭제 이관과 소스 위치를 설명합니다
   찾는 말: 도메인 저장 거부, MDM015, ROW_VERSION_CONFLICT, R06, S01, S02, W01, 부모 연결 제거, 하위 재검사, 도메인 삭제, structure-change-allowed, DomainRuleChecker
