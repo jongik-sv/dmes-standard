@@ -29,7 +29,7 @@ import org.springframework.core.env.Environment;
  * <p>트랜잭션 모드는 {@code cactus.oasis.transactional: true} 로 켠다. 설계 §4.4 는 대상 서비스가 CoreServiceStarter 의 자기 트랜잭션에서 돈다고 전제하므로
  * (jobQuery DML 실패·시간 초과 시 롤백), 꺼져 있으면 NonTransactionHandler 가 붙은 채 트랜잭션 없이 돈다.
  */
-@SpringBootTest
+@SpringBootTest(properties = {"BACKEND_CLIENT_KEY=job-wiring-test-key", "CACTUS_JWT_SECRET=am9iLXdpcmluZy10ZXN0LXNlY3JldC0wMTIzNDU2Nzg5YWJjZGVm"})
 class JobAgentWiringTest extends MlsTestDb {
 
     @Autowired

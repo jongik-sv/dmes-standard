@@ -149,7 +149,11 @@ caravan-hub가 Kafka에서 꺼내 **모듈의 `POST /dmomApi/v1/receive`** 를 �
 | `INTERFACE_MSG` | ✔(non-null, `""`은 OK) | 파이프 구분 raw 전문 |
 | `INTERFACE_PROTOCOL` | 선택 | 송신 프로토콜(예 `IF_KAFKA`) |
 | `KAFKA_KEYDATA` | 선택 | Kafka 키 |
-- 인증: caravan-hub가 `X-Client-Key`(공유키) + `X-Authenticated-User` 헤더 부착 → cactus `ClientKeyFilter` 통과.
+- 인증: caravan-hub가 아래 세 헤더를 부착한다(`HTTP_HEADERS` 설정). 하나라도 다르면 **403**.
+  - `X-Client-Key`: 공유키. cactus `ClientKeyFilter`가 확인
+  - `X-Authenticated-User`: 모듈 설정 `cactus.dmom.receive-callers`에 있는 이름(기본 `SERAI`, `CARAVANHUB`)
+  - `X-Authenticated-Role`: `SYSTEM` (2026-12-15부터 **필수**. 로그인한 일반 사용자의 요청과 구분)
+  - ⚠️ **mcm으로는 아직 수신할 수 없다.** mcm의 계정 상태 필터(`AccountStatusFilter`)가 사용자 표에 없는 이름을 **401 A006**으로 거절한다(2026-12-15 확인). mcm 수신을 시작하기 전에 시스템 호출자 예외를 정해야 한다. 다른 모듈은 해당 없음.
 - 성공/실패는 **HTTP status**로만 판정(2xx=성공). 필수값 누락 = **400**(재시도 안 함), 처리 실패 = **5xx**(caravan 재시도).
 
 ### 3.2 디스패치 규칙
@@ -274,7 +278,7 @@ public class LotResultReceiveService {
 
 ### 5.5 알아둘 미해결 (설계 주의)
 - **멱등성 없음(C-2)**: `KAFKA_KEYDATA`가 중복제거에 안 쓰인다. 크래시/리밸런스/부분성공 재전달 시 **타깃 중복 INSERT/POST** 가능 → **수신 처리를 upsert/멱등하게** 짜는 걸 권장.
-- **/dmomApi 보안(C-4)**: 공유키만 있으면 TRANSACTION_CODE로 임의 OASIS 서비스 기동 가능 → **내부망 채널 전용**. 외부 노출 금지.
+- **/dmomApi 보안(C-4)**: 공유키와 호출자 헤더(§3.1)를 아는 쪽은 TRANSACTION_CODE로 임의 OASIS 서비스 기동 가능 → **내부망 채널 전용**. 외부 노출 금지. 포털(BFF)을 거친 요청은 BFF와 모듈 양쪽에서 거절한다(2026-12-15).
 - **단일 파티션 전제(H-13)**: offset/skip 로직이 파티션 0 가정. 토픽은 단일 파티션으로 운영.
 
 ---

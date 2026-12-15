@@ -126,4 +126,28 @@ class CommSecSysadminOnlyTest extends CommSecMngJpaTestBase {
         CommSecMngJpaTestConfig.CURRENT_USER.set("GUARD_ADM");
         inTx(() -> permService.saveCmPerm(List.of(row("ROLE_ID", "R1", "OBJECT_ID", "dbViewer", "OP_TP", "MERGE", "BTN_PERM", "query"))));
     }
+
+    @Test
+    @DisplayName("dbViewer 퍼미션이 든 역할 고치기·끄기·기간 늘리기 = SYSADMIN_ONLY. 일반 역할은 통과")
+    void sensitiveRoleMaster() {
+        assertOnly(() -> inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "updated", "ROLE_ID", "R_DB", "ROLE_NM", "R_DB", "USE_TP", "N")))));
+        assertOnly(() -> inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "updated", "ROLE_ID", "R_DB", "ROLE_NM", "R_DB", "USE_TP", "Y",
+                "END_ACTIVE_DATE", "2099-12-31")))));
+        // 지우기는 퍼미션이 남아 있어 누구에게나 ROLE_IN_USE 로 먼저 거절된다
+        assertThatThrownBy(() -> inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "deleted", "ROLE_ID", "R_DB")))))
+                .isInstanceOf(BusinessException.class).hasMessageStartingWith("ROLE_IN_USE: ");
+        // 일반 역할과 섞어 보내도 모두 거절한다
+        assertOnly(() -> inTx(() -> roleService.saveCmRole(List.of(
+                row("rowStatus", "updated", "ROLE_ID", "R1", "ROLE_NM", "바뀜", "USE_TP", "Y"),
+                row("rowStatus", "updated", "ROLE_ID", "R_DB", "ROLE_NM", "R_DB", "USE_TP", "N")))));
+        assertThat(roleRepo.findById("R_DB")).get().extracting(r -> r.getUseTp()).isEqualTo("Y");
+        assertThat(roleRepo.findById("R1")).get().extracting(r -> r.getRoleNm()).isNotEqualTo("바뀜");
+
+        inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "updated", "ROLE_ID", "R1", "ROLE_NM", "바뀜", "USE_TP", "Y"))));
+        assertThat(roleRepo.findById("R1")).get().extracting(r -> r.getRoleNm()).isEqualTo("바뀜");
+
+        CommSecMngJpaTestConfig.CURRENT_USER.set("GUARD_ADM");
+        inTx(() -> roleService.saveCmRole(List.of(row("rowStatus", "updated", "ROLE_ID", "R_DB", "ROLE_NM", "R_DB", "USE_TP", "N"))));
+        assertThat(roleRepo.findById("R_DB")).get().extracting(r -> r.getUseTp()).isEqualTo("N");
+    }
 }

@@ -5,13 +5,13 @@
  */
 package com.dongkuk.dmes.mcm.domain.security.controller;
 
-import com.dongkuk.dmes.cactus.security.auth.AuthService;
 import com.dongkuk.dmes.cactus.security.auth.PasswordEncoder;
 import com.dongkuk.dmes.cactus.security.auth.SecUserRepository;
 import com.dongkuk.dmes.mcm.audit.entity.LoginLog;
 import com.dongkuk.dmes.mcm.audit.entity.RevokedToken;
 import com.dongkuk.dmes.mcm.audit.repository.LoginLogRepository;
 import com.dongkuk.dmes.mcm.audit.repository.RevokedTokenRepository;
+import com.dongkuk.dmes.mcm.domain.security.service.McmAuthService;
 import com.dongkuk.dmes.mcm.domain.security.service.McmSecUserRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserPwdHisRepository;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
@@ -52,7 +52,7 @@ class McmAuthLogoutTest {
 
     private McmAuthController controller() {
         when(revoked.findById(anyString())).thenReturn(Optional.empty());
-        return new McmAuthController(mock(AuthService.class), loginLogs, mock(SecUserRepository.class),
+        return new McmAuthController(mock(McmAuthService.class), loginLogs, mock(SecUserRepository.class),
                 mock(PasswordPolicyEvaluator.class), revoked, permCache, mock(PasswordEncoder.class),
                 mock(McmSecUserRepository.class), mock(SecUserPwdHisRepository.class), SECRET);
     }

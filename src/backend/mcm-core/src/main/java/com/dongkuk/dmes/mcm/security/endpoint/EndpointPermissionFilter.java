@@ -179,6 +179,23 @@ public class EndpointPermissionFilter extends OncePerRequestFilter {
     }
 
     /**
+     * 문맥 경로를 뺀 경로의 권한키. 원래 URI 를 쓰면 문맥 경로가 있는 배포(WildFly {@code /mcm})에서 {@code /mcm/api/…}·
+     * {@code /mcm/mcm/oasis/…} 의 키를 뽑지 못해 검사 없이 통과한다(2026-12-15 권한관리 검토 M2).
+     * Spring MVC 는 조각을 디코드해 매핑하므로 {@code /%6fasis/…} 처럼 원래 글자로 못 뽑으면 디코드한 경로로 한 번 더 본다
+     * (디코드할 수 없는 경로는 {@link #isDirectRoute} 가 먼저 막는다).
+     */
+    private PermKey permKeyOf(String path) {
+        PermKey key = parsePath(path);
+        if (key != null || path.indexOf('%') < 0) return key;
+        return parsePath(UriUtils.decode(path, StandardCharsets.UTF_8));
+    }
+
+    private PermKey parsePath(String path) {
+        PermKey key = PermKey.parseUrl(path);
+        return key != null ? key : PermKey.parseBackendOasisUrl(path, oasisServiceGroup);
+    }
+
+    /**
      * ASYNC dispatch (예: Servlet 3.0+ 비동기 요청, OASIS BPMN executor 의 내부 dispatch) 시에는
      * 본 필터를 다시 실행하지 않는다. 본 필터가 chain 의 후미에 위치 (revokedToken 뒤) 한 상태에서
      * 후속 필터 또는 비즈니스 로직이 ASYNC re-dispatch 를 트리거하면 동일 chain 이 재진입되어
@@ -241,17 +258,14 @@ public class EndpointPermissionFilter extends OncePerRequestFilter {
         String userId = securityIdentity.currentUserId();
 
         // AUTH_ONLY REST — 미디어 파일 내려받기(GET·HEAD + 정확한 모양만). PermKey 로는 4-segment 라 판정할 수 없다.
-        if (isAuthOnlyMediaFile(request.getMethod(), uri)) {
+        if (isAuthOnlyMediaFile(request.getMethod(), path)) {
             filterChain.doFilter(request, response);
             return;
         }
 
         // PermKey 추출 — FE 컨벤션(/api/{module}/{objId}/{action}) 또는
         // BFF→BE OASIS 실제 경로(/oasis/{serviceId}/{action}, /{module}/oasis/{serviceId}/{action}).
-        PermKey requested = PermKey.parseUrl(uri);
-        if (requested == null) {
-            requested = PermKey.parseBackendOasisUrl(uri, oasisServiceGroup);
-        }
+        PermKey requested = permKeyOf(path);
         if (requested == null) {
             // RBAC 대상 ✗ (PermKey 추출 불가) — 통과
             filterChain.doFilter(request, response);

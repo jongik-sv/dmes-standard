@@ -191,6 +191,72 @@ class McmLoginLockoutDbTest {
         }
     }
 
+    /** 로그인 화면의 「비밀번호 변경」 — 로그인 없이 부르므로 기존 비밀번호 확인이 로그인과 같은 횟수·잠금을 써야 한다(2026-12-15 검토 ③). */
+    @Nested
+    @DisplayName("비밀번호 변경의 기존 비밀번호 확인")
+    class PasswordChangeCheck {
+
+        private void assertCheckFails(String userId, String pwd) {
+            assertThatThrownBy(() -> authService.verifyCurrentPassword(userId, pwd))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> {
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.AUTH_FAILED);
+                        assertThat(e.getMessage()).isEqualTo("기존 비밀번호가 올바르지 않습니다.");
+                    });
+        }
+
+        @Test
+        @DisplayName("틀리면 PWD_FAIL_COUNT 가 오른 채 DB 에 남고, 최대 횟수에 닿으면 잠긴다")
+        void wrongCountsAndLocks() {
+            seed("u_chg1", 0, "Y");
+            for (int i = 1; i < MAX; i++) {
+                assertCheckFails("u_chg1", "bad" + i);
+                assertThat(failCount("u_chg1")).isEqualTo(i);
+                assertThat(col("u_chg1", "LOCK_YN")).isEqualTo("N");
+            }
+            assertCheckFails("u_chg1", "bad-last");
+            assertThat(failCount("u_chg1")).isEqualTo(MAX);
+            assertThat(col("u_chg1", "LOCK_YN")).isEqualTo("Y");
+        }
+
+        @Test
+        @DisplayName("잠긴 뒤에는 맞는 비밀번호도 같은 문구로 거절하고 횟수를 더 세지 않는다")
+        void lockedRejectsEvenCorrectPassword() {
+            seed("u_chg2", 0, "Y");
+            for (int i = 0; i < MAX; i++) assertCheckFails("u_chg2", "bad" + i);
+
+            assertCheckFails("u_chg2", RAW_PWD);
+            assertCheckFails("u_chg2", "bad-more");
+            assertThat(failCount("u_chg2")).isEqualTo(MAX);
+            assertThat(col("u_chg2", "LOCK_CNT")).isEqualTo("1");
+        }
+
+        @Test
+        @DisplayName("로그인 실패와 횟수를 함께 센다")
+        void sharesCountWithLogin() {
+            seed("u_chg3", 0, "Y");
+            for (int i = 0; i < MAX - 1; i++) assertLoginFails("u_chg3", "bad" + i, ErrorCode.AUTH_FAILED);
+            assertCheckFails("u_chg3", "bad-last");
+            assertLoginFails("u_chg3", RAW_PWD, ErrorCode.ACCOUNT_LOCKED);
+        }
+
+        @Test
+        @DisplayName("맞으면 계정을 돌려주고 횟수는 그대로 둔다 — 비밀번호를 실제로 바꿀 때 0 이 된다")
+        void correctPasswordPasses() {
+            seed("u_chg4", 2, "Y");
+            assertThat(authService.verifyCurrentPassword("u_chg4", RAW_PWD).userId()).isEqualTo("u_chg4");
+            assertThat(failCount("u_chg4")).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("사용 중지 계정 — 맞는 비밀번호도 같은 문구로 거절하고 횟수는 세지 않는다. 없는 계정도 같은 문구")
+        void disabledOrMissingAccountLooksTheSame() {
+            seed("u_chg5", 0, "N");
+            assertCheckFails("u_chg5", RAW_PWD);
+            assertThat(failCount("u_chg5")).isZero();
+            assertCheckFails("u_chg_none", "bad");
+        }
+    }
+
     @Nested
     @DisplayName("SYSADMIN 시간 잠금(D15)")
     class SysadminTimedLock {
@@ -228,6 +294,20 @@ class McmLoginLockoutDbTest {
             assertThat(authService.login(new LoginRequest("u_sa", RAW_PWD))).containsKey("accessToken");
             assertThat(col("u_sa", "LOCK_YN")).isEqualTo("N");
             assertThat(col("u_sa", "LOCK_CNT")).isEqualTo("0");
+        }
+
+        @Test
+        @DisplayName("비밀번호 변경의 기존 비밀번호 확인도 시간 잠금을 따른다 — 5분은 거절, 16분 뒤는 풀려 통과")
+        void passwordChangeFollowsTimedLock() {
+            seed("u_sa", MAX, "Y");
+            admin.update("UPDATE TB_MCM_SEC_USER SET LOCK_YN = 'Y', LOCK_CNT = 1, LOCK_AT = ? WHERE USER_ID = 'u_sa'",
+                    Timestamp.valueOf(LocalDateTime.now().minusMinutes(5)));
+            assertThatThrownBy(() -> authService.verifyCurrentPassword("u_sa", RAW_PWD)).isInstanceOf(BusinessException.class);
+
+            admin.update("UPDATE TB_MCM_SEC_USER SET LOCK_AT = ? WHERE USER_ID = 'u_sa'",
+                    Timestamp.valueOf(LocalDateTime.now().minusMinutes(16)));
+            assertThat(authService.verifyCurrentPassword("u_sa", RAW_PWD).userId()).isEqualTo("u_sa");
+            assertThat(col("u_sa", "LOCK_YN")).isEqualTo("N");
         }
 
         @Test

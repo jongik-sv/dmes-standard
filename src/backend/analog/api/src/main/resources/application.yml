@@ -38,11 +38,11 @@ logging:
 # BFF 신뢰 채널 — X-Client-Key 검증 (cactus ClientKeyFilter 로컬 미러)
 # ---------------------------------------------------------------------------
 # BFF(be-proxy) 가 부착하는 X-Client-Key 헤더를 검증한다. 키 우선순위는
-# env BACKEND_CLIENT_KEY > 본 값 (mpn/mcm 과 동일 관례). 로컬 기본 키는 BFF 로컬 키와 일치.
+# env BACKEND_CLIENT_KEY > 본 값 (mpn/mcm 과 동일 관례). 기본값 없음 — 로컬 키(BFF 로컬 키와 일치)는 application-local.yml.
 # skip: /auth/, /api/auth/, /actuator/ — 나머지(/api/meta, /log/**) 전부 키 필수.
 cactus:
   security:
-    client-key: ${BACKEND_CLIENT_KEY:dmes-bff-local-client-key-2026}
+    client-key: ${BACKEND_CLIENT_KEY}
 
 # ---------------------------------------------------------------------------
 # 로그 검색 엔진 (analog-express-core) 설정

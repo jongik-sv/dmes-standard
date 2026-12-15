@@ -32,7 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "analog-express.client_types=app",
         "analog-express.stage=DEV",
         "analog-express.minimum_minutes_for_binary_search=99999",
-        "analog-express.minimum_mega_bytes_for_multi_thread=99999"
+        "analog-express.minimum_mega_bytes_for_multi_thread=99999",
+        "cactus.security.client-key=test-analog-client-key"
 })
 class LogSearchControllerMultilineTest {
 

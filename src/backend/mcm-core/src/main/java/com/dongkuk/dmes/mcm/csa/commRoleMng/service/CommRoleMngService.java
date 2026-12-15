@@ -17,6 +17,7 @@ import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRoleMapRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.query.CommRoleMngQuery;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
@@ -235,14 +236,9 @@ public class CommRoleMngService {
         requireDeletableRoles(master);
         // m19 — SYSADMIN 역할(별칭 ROLE_SYSADMIN 포함, 대소문자 무시) 넣기·고치기·지우기는 SYSADMIN 만(잠금 전에 거절).
         //   SYSADMIN 이 아닌 운영자가 별칭 ID 로 새 역할을 만들어 자기 그룹에 넣으면 시스템관리자가 되기 때문이다.
-        if (master != null) {
-            for (Map<String, Object> row : master) {
-                if (row != null && SysadminGuard.isSysadminRoleId(strOf(row.get("ROLE_ID")))) {
-                    sysadminGuard.requireSysadmin();
-                    break;
-                }
-            }
-        }
+        // 2026-12-15 — SYSADMIN 전용 화면(dbViewer 등) 권한이 든 역할도 같다. 꺼 둔 역할을 켜거나 기간을 늘리면 그 권한이 다시 살아난다
+        //   (역할 그룹 화면의 requireSysadminFor 와 같은 기준 — SysadminGuard.sensitiveRoles).
+        requireSysadminForSensitive(master);
         // c5 d — SYSADMIN 역할 끄기·기간 줄이기가 마지막 시스템관리자를 없애면 거절. 쓰기 전에 잠근다.
         SysadminGuard.Check sysadminCheck = touchesSysadminRole(master) ? sysadminGuard.begin(SysadminGuard.PERM_BUSY) : null;
         int cnt = 0;
@@ -980,6 +976,11 @@ public class CommRoleMngService {
             String roleId = strOf(row.get("ROLE_ID"));
             if (roleId == null || roleId.isBlank()) continue;
             boolean exists = secRoleRepository.existsById(roleId);
+            // 새 ID 는 DB 칸 길이(30자)까지 — 넘으면 DB 오류 대신 안내 문구로 거절한다(권한 작업대와 같은 상한)
+            if (!exists && roleId.codePointCount(0, roleId.length()) > RoleCleanPlan.ROLE_ID_MAX) {
+                throw new BusinessException(ErrorCode.INVALID_VALUE,
+                        "ROLE_ID_TOO_LONG: 역할 ID 는 " + RoleCleanPlan.ROLE_ID_MAX + "자까지 입력할 수 있습니다 (" + roleId + ")");
+            }
             if (insert && (!seen.add(roleId) || exists)) {
                 throw new BusinessException(ErrorCode.BUSINESS_ERROR, "ROLE_DUP: " + roleId + " 이미 있는 역할 ID 입니다");
             }
@@ -988,6 +989,17 @@ public class CommRoleMngService {
                 throw new BusinessException(ErrorCode.INVALID_VALUE, "PERM_DUP_ID: role:" + roleId);
             }
         }
+    }
+
+    /** 민감한 역할({@link SysadminGuard#sensitiveRoles} — SYSADMIN 역할·SYSADMIN 전용 화면 권한이 든 역할)이 하나라도 있으면 SYSADMIN 만. 시스템 호출은 통과. */
+    private void requireSysadminForSensitive(List<Map<String, Object>> master) {
+        if (master == null || sysadminGuard.currentUserId() == null) return;
+        List<String> roleIds = new ArrayList<>();
+        for (Map<String, Object> row : master) {
+            String roleId = row == null ? null : strOf(row.get("ROLE_ID"));
+            if (roleId != null && !roleId.isBlank()) roleIds.add(roleId);
+        }
+        if (!sysadminGuard.sensitiveRoles(roleIds).isEmpty()) sysadminGuard.requireSysadmin();
     }
 
     /** searchByFilter 는 대소문자 무시 부분 일치라서 같은 ID 만 다시 거른다. */

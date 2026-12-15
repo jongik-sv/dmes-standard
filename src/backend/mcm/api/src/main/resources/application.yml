@@ -59,13 +59,13 @@ cactus:
   auth:
     enabled: true
   jwt:
-    secret: Y2FjdHVzLXNhbXBsZS1zZWNyZXQta2V5LWZvci10ZXN0aW5nLW9ubHktMjAyNg==
+    secret: ${CACTUS_JWT_SECRET}   # 기본값 없음 — 로컬 값은 application-local.yml, 서버는 환경 변수(없으면 기동 실패)
     issuer: mcm
     access-token-expiry: 28800   # 8h
     refresh-token-expiry: 604800 # 7d
   security:
     max-login-failures: 5
-    client-key: dmes-bff-local-client-key-2026
+    client-key: ${BACKEND_CLIENT_KEY}   # 기본값 없음(위와 같다). BFF 의 BACKEND_CLIENT_KEY 와 같은 값
     # WS 핸드셰이크는 브라우저 직결(X-Client-Key 없음) — ClientKeyFilter skip (설계 §4.2).
     # ⚠️ override 시 default 3종이 통째로 대체되므로 전부 나열 (ClientKeyFilter.java:85-87).
     # ⚠️ @Value 플레이스홀더 바인딩이라 YAML 리스트 불가 — 콤마 문자열로 기재.
@@ -84,7 +84,7 @@ cactus:
     module: mcm
     system-code: MES,MDM  # 컬럼 별칭 매칭에 쓰는 MDM 시스템 코드 목록(표준 물리명으로 못 찾으면 앞 코드부터 그 시스템의 별칭으로 찾는다). MDM 은 MDM 화면 키용(2026-10-05)
     base-url: ${MDM_WAS_URL:http://localhost:8096}
-    client-key: ${BACKEND_CLIENT_KEY:dmes-bff-local-client-key-2026}
+    client-key: ${BACKEND_CLIENT_KEY}
     poll-interval: ${MDM_POLL_INTERVAL:5m}  # 안전망 정기 확인 — 변경은 MDM 신호(POST /internal/mdm/metaSignal)로 곧바로 확인한다(mdm ADR-0007 D2 개정)
     max-entries: 20000
     max-age: 24h         # 적재 뒤 절대 상한 — 조회가 많아도 이 시간 뒤에는 MDM 에서 다시 받는다
@@ -97,7 +97,7 @@ cactus:
   caravan-hub:
     base-url: ${CARAVAN_HUB_BASE_URL:http://localhost:8200}
     auth:
-      client-key: ${CARAVAN_HUB_CLIENT_KEY:dmes-bff-local-client-key-2026}
+      client-key: ${CARAVAN_HUB_CLIENT_KEY:}
   # ── 1.0.21 multi-tx (옵션 β + δ) ──
   datasource:
     primary-alias: biz         # Spring Boot dataSource 빈을 'biz' alias (옵션 β)
@@ -274,7 +274,7 @@ caravan-console:
   caravanhub:
     base-url: ${CARAVAN_HUB_BASE_URL:http://localhost:8200}
     auth:
-      client-key: ${CARAVAN_HUB_CLIENT_KEY:dmes-bff-local-client-key-2026}
+      client-key: ${CARAVAN_HUB_CLIENT_KEY:}
   works-code: ${CARAVAN_CONSOLE_WORKS_CODE:p}        # caravan-console 인스턴스의 공장 식별자 (TB_CARAVAN_APPHOST.WORKS_CD 필터)
   message:
     max-browse-count: 200                 # 메시지 검색 1회 최대 행 수

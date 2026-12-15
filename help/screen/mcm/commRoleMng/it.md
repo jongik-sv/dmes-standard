@@ -58,9 +58,11 @@
 
 - 새 행의 ROLE_ID = 입력한 ID(앞뒤 공백 제거)입니다. 2026-11-28 전의 `role_<메뉴ID>_` 접두는 없앴습니다. 기존 ID 는 그대로입니다.
 - 새 ID 가 이미 있으면 `ROLE_DUP`, 대소문자만 다르면 `PERM_DUP_ID` 로 거절합니다. 덮어쓰지 않습니다.
+- 새 ID 는 30자까지입니다(DB 컬럼 길이, 글자 수 기준). 넘으면 `ROLE_ID_TOO_LONG` 으로 거절합니다. 화면 입력도 30자입니다.
 - 역할명은 필수입니다(`ROLE_NM_REQUIRED`).
 - 그룹 연결이나 퍼미션이 1건이라도 있으면 삭제를 거절합니다(`ROLE_IN_USE`). SYSADMIN 역할은 삭제할 수 없습니다.
 - SYSADMIN 역할(별칭 `ROLE_SYSADMIN`, 대소문자 무시)의 추가·수정·삭제는 SYSADMIN 만 할 수 있습니다.
+- 시스템관리자 전용 OBJECT(`dbViewer`) 퍼미션이 있는 역할의 수정도 SYSADMIN 만 할 수 있습니다(`SysadminGuard.sensitiveRoles`). 사용 안 함이던 역할을 다시 켜거나 기간을 늘리면 그 권한이 되살아나기 때문입니다.
 - SYSADMIN 역할을 사용 안 함으로 바꾸거나 기간을 줄이는 저장은 다음 때 거절합니다.
   - 시스템관리자가 0명이 되는 경우
   - 본인이 시스템관리자 권한을 잃는 경우
@@ -199,12 +201,12 @@ flowchart TD
 - **입력**: `grids.master.rows`(변경 행, `rowStatus` = inserted·updated·deleted 또는 C·U·D)
 - **처리**:
   1. 추가·수정 행 역할명 빔 → `ROLE_NM_REQUIRED`
-  2. 새 행 ID 가 DB·같은 요청에 있음 → `ROLE_DUP`, 대소문자만 다름 → `PERM_DUP_ID: role:<ID>`
+  2. 새 행 ID 가 DB·같은 요청에 있음 → `ROLE_DUP`, 30자 초과 → `ROLE_ID_TOO_LONG`, 대소문자만 다름 → `PERM_DUP_ID: role:<ID>`
   3. 삭제 행: SYSADMIN 이거나 그룹 연결·퍼미션 있음 → `ROLE_IN_USE`
-  4. SYSADMIN 역할 행이 있으면 로그인한 사용자가 SYSADMIN 인지 확인합니다
+  4. SYSADMIN 역할이나 `dbViewer` 퍼미션이 있는 역할 행이 있으면 로그인한 사용자가 SYSADMIN 인지 확인합니다(`SYSADMIN_ONLY`)
 - **출력**: 없음(통과)
 - **예외**: 한 행이라도 실패하면 아무 행도 저장하지 않습니다
-- **소스**: `saveCmRole` :232 · `requireRoleNames` :999 · `requireNewRoleIdsFree` :970 · `requireDeletableRoles` :926 · SYSADMIN :237-245
+- **소스**: `saveCmRole` :233 · `requireRoleNames` :1011 · `requireNewRoleIdsFree` :966 · `requireDeletableRoles` :922 · `requireSysadminForSensitive` :995
 </details>
 
 <details>
@@ -214,7 +216,7 @@ flowchart TD
 - **처리**: 삭제 = 연결 수를 다시 집계한 뒤 `deleteById`. 추가·수정 = `findById` 후 upsert. 기존 행의 USE_TP·유효 기간이 바뀌었는지 확인합니다
 - **출력**: `TB_MCM_SEC_ROLE` 저장. 감사 9칸은 `McmAuditListener` 가 채웁니다
 - **예외**: ROLE_ID 가 빈 행·알 수 없는 상태는 로그만 남기고 건너뜁니다
-- **소스**: :249-307 · `entity/SecRole.java`
+- **소스**: :245-303 · `entity/SecRole.java`
 </details>
 
 <details>
@@ -225,7 +227,7 @@ flowchart TD
 - **출력**: `cnt_merge` · `ds_main`(조건 없이 전체 역할)
 - **예외**: 마지막 시스템관리자 → `마지막 시스템관리자는 …`, 본인 → `본인 계정의 시스템관리자 권한은 …`. 트랜잭션 전체 롤백
 - **비고**: 이름·설명만 바꾸면 이벤트를 발행하지 않습니다
-- **소스**: `touchesSysadminRole` :952 · :247 · :308-321
+- **소스**: `touchesSysadminRole` :948 · :243 · :304-317
 </details>
 
 ### 퍼미션 저장 P-06-P-08
@@ -240,7 +242,7 @@ flowchart TD
   3. MERGE: 없는 오브젝트 `PERM_NO_OBJ`, 빈 BTN `PERM_EMPTY_BTN`, 허용 값 밖 `PERM_NOT_IN_OBJ`, 1000자 초과 `PERM_TOO_LONG`
   4. `dbViewer` 줄: SYSADMIN 확인, 팀 표준 그룹의 역할이면 `PERM_TEAM_STD_SENSITIVE`
 - **출력**: PK → 저장할 값(DEL 은 빈 값). 값은 `PermTokens` 로 정규화합니다
-- **소스**: `saveCmRoleMap` :399 · :420-474 · `requireNotTeamStdRole` :868 · `checkLength` :884
+- **소스**: `saveCmRoleMap` :395 · :416-470 · `requireNotTeamStdRole` :864 · `checkLength` :880
 </details>
 
 <details>
@@ -250,7 +252,7 @@ flowchart TD
 - **처리**: 저장 전·후 낱개가 같으면(DATA_PERM 만 수정한 경우 포함) 건너뜁니다. 다르면 `PermGraphLoader.loadAll` 로 전체 그래프를 조회해 판정합니다
 - **출력**: 판정, 사유가 조건을 충족하면 이력 메모
 - **예외**: BLOCK → `PERM_SIM_SAME: R=S`. 사유 필요한데 5자 미만 → `PERM_SIM_REASON: R`. 메모 1,000자 초과 → `PERM_SIM_REASON: 사유가 깁니다`. 아무것도 저장하지 않습니다
-- **소스**: `simCheck` :560 · :477-492 · `simMemo` :619
+- **소스**: `simCheck` :556 · :473-488 · `simMemo` :615
 </details>
 
 <details>
@@ -261,7 +263,7 @@ flowchart TD
 - **출력**: `TB_MCM_SEC_ROLE_PERM`. 사유를 받은 저장만 `TB_MCM_SEC_PERM_HIS`(APPLY_ID `PA…`)·`TB_MCM_SEC_PERM_HIS_DTL`(ROLE_OBJ) 에 기록합니다
 - **응답**: `cnt_merge` · `cnt_delete` · `SIM_VERDICT` · `SIM_REASON_CD` · `SIM_ROLE_ID` · `SIM_PCT` · `APPLY_ID`
 - **예외**: 로그인 사용자를 알 수 없으면 `PERM_NO_USER`
-- **소스**: :494-551 · `writeHistory` :648
+- **소스**: :490-547 · `writeHistory` :644
 </details>
 
 ### 그대로 둠 P-09
@@ -328,11 +330,11 @@ flowchart TD
 
 | action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `search` | `searchCmRole` :192 | SEC_ROLE | ID·이름 대소문자 무시 부분 일치, 사용 여부. 개시일 순. 그룹 수·받은 사람 수·퍼미션 수(SYSADMIN = -1) |
-| `searchCmRoleMap` | `searchCmRoleMap` :355 | SEC_ROLE_PERM, SEC_OBJ, 메뉴 | 퍼미션 + 오브젝트 허용 값 + 대표 메뉴 경로·메뉴 수. 메뉴 트리 순 |
-| `searchRoleGroups` | `searchRoleGroups` :334 | 그룹 연결, 소속 | 포함된 그룹, 겹침을 뺀 받은 사람 수 |
-| `searchFolderObj` | `searchFolderObj` :686 | SEC_MENU_FLD(재귀 `LV < 32`), SEC_MENU, SEC_OBJ | 폴더와 하위 폴더 화면 메뉴의 오브젝트(WEB 먼저). `HAS_PERM` = 이미 있음 |
-| `lov` | `lov` :764 | SEC_MENU_FLD | 메뉴 폴더 목록 |
+| `search` | `searchCmRole` :193 | SEC_ROLE | ID·이름 대소문자 무시 부분 일치, 사용 여부. 개시일 순. 그룹 수·받은 사람 수·퍼미션 수(SYSADMIN = -1) |
+| `searchCmRoleMap` | `searchCmRoleMap` :351 | SEC_ROLE_PERM, SEC_OBJ, 메뉴 | 퍼미션 + 오브젝트 허용 값 + 대표 메뉴 경로·메뉴 수. 메뉴 트리 순 |
+| `searchRoleGroups` | `searchRoleGroups` :330 | 그룹 연결, 소속 | 포함된 그룹, 겹침을 뺀 받은 사람 수 |
+| `searchFolderObj` | `searchFolderObj` :682 | SEC_MENU_FLD(재귀 `LV < 32`), SEC_MENU, SEC_OBJ | 폴더와 하위 폴더 화면 메뉴의 오브젝트(WEB 먼저). `HAS_PERM` = 이미 있음 |
+| `lov` | `lov` :760 | SEC_MENU_FLD | 메뉴 폴더 목록 |
 
 - SQL: `query/CommRoleMngQuery.java`(`rolePerms`, `folderObjects`), 공용 `repository/CommPermQueryRepository.java`.
 
@@ -435,6 +437,7 @@ flowchart TD
 | 코드 | 원인 | 조치 |
 |---|---|---|
 | `ROLE_DUP` · `PERM_DUP_ID` | 새 ID 가 있음, 또는 대소문자만 다름 | 다른 ID |
+| `ROLE_ID_TOO_LONG` | 새 ID 가 30자 초과 | 30자 이하로 입력 |
 | `ROLE_NM_REQUIRED` | 역할명 빔 | 이름 입력 |
 | `ROLE_IN_USE` | 퍼미션·그룹 연결이 남음, 또는 SYSADMIN | 퍼미션 빼기, 역할 그룹 관리에서 연결 빼기 |
 | `PERM_NOT_IN_OBJ` | 오브젝트 허용 값 밖 버튼·팝업 | OBJECT 관리에서 허용 값 확인 |
@@ -443,7 +446,7 @@ flowchart TD
 | `PERM_SIM_SAME` | 같은 권한의 역할이 있음 | 그 역할을 사용 |
 | `PERM_SIM_REASON` | 비슷한 역할이 있는데 사유 없음·김 | 사유 5자 이상, 1,000자 안 |
 | `PERM_TEAM_STD_SENSITIVE` | 팀 표준 그룹의 역할에 `dbViewer` | 다른 역할에 부여 |
-| `SYSADMIN_ONLY` · 마지막 시스템관리자 | SYSADMIN 아닌 사람이 SYSADMIN 관련을 바꿈, 0명이 됨 | SYSADMIN 이 처리 |
+| `SYSADMIN_ONLY` · 마지막 시스템관리자 | SYSADMIN 아닌 사람이 SYSADMIN 역할·`dbViewer` 권한이 있는 역할을 바꿈, 0명이 됨 | SYSADMIN 이 처리 |
 
 - 거절하면 그 action 의 트랜잭션 전체를 롤백합니다.
 
@@ -465,9 +468,8 @@ flowchart TD
 
 소스를 확인하며 찾은 불일치입니다. 수정하지 않고 기록해 둡니다.
 
-- **ID 길이**: 화면 「ID」 입력은 100자입니다(`RoleDetailFields.tsx:122`, :38 주석 「역할 관리는 100」, 사용자 도움말 `user.md:117`). DB·entity 는 30자입니다(`V1__baseline.sql:305`, `SecRole.java:56`). 서버 `saveCmRole` 은 길이를 검사하지 않습니다. 31-100자를 입력하면 어떤 오류가 나는지는 실측하지 않았습니다.
-- **역할 설명 길이**: 화면은 100자(`RoleDetailFields.tsx:35`), DB 는 300자(`V1__baseline.sql:307`)입니다. 화면이 더 좁아 오류는 없지만 작업대(300자)와 다릅니다.
-- **삭제 조용히 건너뛰기**: `CommRoleMngService.java:223-226` 주석과 :264-273 분기는 연결이 있으면 「조용히 건너뜀」이라고 적혀 있습니다. 실제로는 앞의 `requireDeletableRoles`(:235, :926)가 `ROLE_IN_USE` 로 먼저 거절해 이 분기에 닿지 않습니다.
+- **역할 설명 길이**: 화면은 100자(`RoleDetailFields.tsx:36`), DB 는 300자(`V1__baseline.sql:307`)입니다. 화면이 더 좁아 오류는 없지만 작업대(300자)와 다릅니다.
+- **삭제 조용히 건너뛰기**: `CommRoleMngService.java:224-227` 주석과 :260-269 분기는 연결이 있으면 「조용히 건너뜀」이라고 적혀 있습니다. 실제로는 앞의 `requireDeletableRoles`(:236, :922)가 `ROLE_IN_USE` 로 먼저 거절해 이 분기에 닿지 않습니다.
 - **쓰지 않는 동작**: BPMN 분기 `searchCmPerm`(`commRoleMng.bpmn:160`)·`searchObjectLov`(:195)는 화면이 호출하지 않습니다(`types.ts:14`, :96). `searchCmPerm` 은 옛 `TB_MCM_SEC_PERM`·`TB_MCM_SEC_ROLE_MAPPING` 을 조회합니다(`SecRoleMappingNativeRepository.java:127-132`). 허용 값 목록에는 아직 있습니다.
 
 ## 소스 위치

@@ -17,6 +17,7 @@ import { DatePicker, Input, Radio, Textarea } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { USE_YN_HEADER } from "@/page-components/_common/code-labels";
 import { useUseYnOptions } from "@/page-components/_common/use-yn";
+import { ROLE_ID_MAX } from "../commPermBench/roleRules";
 
 export type RoleFieldKey =
   | "ROLE_ID"
@@ -35,8 +36,6 @@ export const ROLE_NM_MAX = 100;
 export const ROLE_DESC_SCREEN_MAX = 100;
 /** 작업대 목적 상한(서버 V2). */
 export const ROLE_TEXT_MAX = 300;
-/** 작업대 역할 ID 상한(서버 V2). 역할 관리는 100. */
-export const ROLE_ID_BENCH_MAX = 30;
 
 /**
  * BE LocalDateTime ISO / "yyyyMMdd" 8자 / "yyyy-MM-dd" / null → "yyyy-MM-dd" (W5 정본).
@@ -94,7 +93,7 @@ export const RoleDetailFields = memo(function RoleDetailFields({
             <td style={DETAIL_VALUE_CELL}>
               <Input
                 value={roleId}
-                maxLength={ROLE_ID_BENCH_MAX}
+                maxLength={ROLE_ID_MAX}
                 readOnly={!isNew}
                 disabled={disabled}
                 error={errors.ROLE_ID}
@@ -110,7 +109,7 @@ export const RoleDetailFields = memo(function RoleDetailFields({
               <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="ROLE_ID" label="역할 ID" required /></th>
               <td style={DETAIL_VALUE_CELL}>
                 {/* 읽기만 — 새 역할은 아래 ID 를 그대로 ROLE_ID 로 쓰고(앞뒤 공백 제거), 기존 역할은 ROLE_ID 가 바뀌지 않는다. */}
-                <Input value={roleId} maxLength={100} readOnly placeholder="ID 를 입력하면 같은 값으로 채워진다" />
+                <Input value={roleId} maxLength={ROLE_ID_MAX} readOnly placeholder="ID 를 입력하면 같은 값으로 채워진다" />
               </td>
             </tr>
             <tr>
@@ -119,7 +118,7 @@ export const RoleDetailFields = memo(function RoleDetailFields({
                 {/* 기존 역할 = ROLE_ID 전체(읽기만). 새 역할 = 입력한 ID — 그대로 ROLE_ID 가 된다. */}
                 <Input
                   value={isNew ? str(value.ID) : roleId}
-                  maxLength={100}
+                  maxLength={ROLE_ID_MAX}
                   readOnly={!isNew}
                   disabled={disabled}
                   error={errors.ID}

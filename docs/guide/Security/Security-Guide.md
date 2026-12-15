@@ -54,8 +54,8 @@
 - 신뢰 가능한 BFF/서버에서 백엔드를 호출할 때 첨부하는 사전 공유 키.
 - 키 우선순위 (`ClientKeyFilter`)
   1. 환경 변수 `BACKEND_CLIENT_KEY` (운영 권장)
-  2. `application.yml` 의 `cactus.security.client-key` (개발 default)
-  - 두 값이 모두 비어 있으면 검증 스킵 (개발 편의).
+  2. `cactus.security.client-key` (`application.yml` 은 `${BACKEND_CLIENT_KEY}` 만 두고, 로컬 개발용 값은 `application-local.yml` 에만 있다)
+  - 값이 없거나 비어 있으면 기동이 실패한다. 저장소에 공개된 로컬 개발용 값은 `local` 프로파일에서만 허용한다 (2026-12-15, cactus `SharedSecretCheck`).
 - skip path default: `/auth/`, `/api/auth/`, `/actuator/` (prefix 매칭, `cactus.security.client-key-skip-paths` 로 override 가능).
 - 검증 성공 시 동작
   - `X-Authenticated-User` 헤더 값을 principal 로 `UsernamePasswordAuthenticationToken` 을 생성해 `SecurityContextHolder` 에 set.
@@ -176,7 +176,8 @@
 | `AUTH_SECRET` | BFF env | NextAuth 세션 서명/검증 비밀키 | 배포 파이프라인으로 안전하게 관리 |
 | `{MODULE}_WAS_URL` (예: `MCM_WAS_URL`, `MPN_WAS_URL`) | BFF env | 개발용 모듈 → WAS URL 매핑. 비어 있으면 `BACKEND_API_URL` fallback | 운영은 Nginx 단일 게이트웨이 |
 | `BACKEND_CLIENT_KEY` | BE env | `ClientKeyFilter` 검증 키 (우선) | env 우선, yml fallback |
-| `cactus.security.client-key` | BE yml | `ClientKeyFilter` 검증 키 (개발 default) | 미설정 시 `ClientKeyFilter` 빈 자체가 등록 안 됨 |
+| `CACTUS_JWT_SECRET` | BE env | 토큰 서명 키 `cactus.jwt.secret` (base64) | 저장소 기본값 없음. mcm `dev`·`prod` 는 `JWT_SECRET` 도 받음 |
+| `cactus.security.client-key` | BE yml | `ClientKeyFilter` 검증 키 | 값은 `${BACKEND_CLIENT_KEY}`. 로컬 값은 `application-local.yml` 에만 둠 |
 | `cactus.security.client-key-skip-paths` | BE yml | skip path 확장 (override) | 미설정 시 default 3종 적용 |
 | `cactus.auth.enabled` | BE yml | `CactusAuthAutoConfiguration` 활성화 — `AuthService`, `SecUser` 엔터티 등 등록 | default `false`. mcm 만 `true` 사용 |
 

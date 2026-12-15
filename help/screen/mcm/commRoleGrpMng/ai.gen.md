@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2e3aae9394b26cb1f8654921529457558675d20c2eed448cad0c123b39ea7052 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=db3ec1f4e4f08cb702109e3989c452a18123ad8670278a9d9955308bd1e6ceb1 -->
 # 역할 그룹 관리 (mcm:csa/commRoleGrpMng)
 하는 일: 역할 그룹을 만들고 그룹에 역할을 추가·제외합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

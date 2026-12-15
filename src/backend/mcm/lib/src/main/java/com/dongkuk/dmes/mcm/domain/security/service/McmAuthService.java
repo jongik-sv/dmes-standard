@@ -198,12 +198,7 @@ public class McmAuthService extends AuthService {
         boolean sysadmin = isSysadmin(roles);
 
         // 1. 잠금 — SYSADMIN 시간 잠금이 지났으면 저절로 푼다
-        boolean locked = acc.locked();
-        if (locked && sysadmin && lockRemaining(acc, now).isZero()) {
-            accounts.releaseTimedLock(userId);
-            locked = false;
-            log.info("[McmAuthService] SYSADMIN 시간 잠금 만료로 해제 — user={}", userId);
-        }
+        boolean locked = stillLocked(acc, sysadmin, now);
 
         boolean passwordOk = acc.userEncPwd() != null && passwordEncoder.matches(request.password(), acc.userEncPwd());
 
@@ -215,13 +210,7 @@ public class McmAuthService extends AuthService {
 
         // 3. 비밀번호 틀림
         if (!passwordOk) {
-            accounts.incrementTryCnt(userId);
-            if (acc.pwdFailCount() + 1 >= maxLoginFailures) {
-                accounts.lockUser(userId);
-                if (sysadmin) {
-                    alertSysadminLocked(userId, minutesFor(acc.lockCnt() + 1));
-                }
-            }
+            recordWrongPassword(acc, sysadmin);
             throw new BusinessException(ErrorCode.AUTH_FAILED);
         }
 
@@ -262,6 +251,51 @@ public class McmAuthService extends AuthService {
             result.put("passwordExpiresInDays", daysLeft);
         }
         return result;
+    }
+
+    /**
+     * 비밀번호 변경의 기존 비밀번호 확인. 로그인 화면에서 로그인 없이 부르므로 로그인과 같은 실패 횟수·잠금을 쓴다
+     * (2026-12-15 검토 ③ — 전에는 횟수를 세지 않아 비밀번호를 끝없이 넣어 볼 수 있었다).
+     *
+     * <p>계정 없음·비밀번호 틀림·잠김·사용 중지·퇴직·기한 밖은 모두 같은 {@code AUTH_FAILED} 문구로 거절한다(계정 상태를 드러내지 않는다).
+     * 잠긴 동안과 비밀번호가 맞은 때는 횟수를 세지 않는다. 맞아도 횟수를 0 으로 되돌리지 않는다 — 실제로 바꿀 때
+     * {@link McmSecUserRepository#updatePassword} 가 되돌린다. 실패 기록은 {@code noRollbackFor} 로 커밋한다(로그인과 같다).
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public McmAccount verifyCurrentPassword(String userId, String currentPassword) {
+        McmAccount acc = accounts.findAccount(userId).orElseThrow(McmAuthService::wrongCurrentPassword);
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean sysadmin = isSysadmin(loadUserRoles(userId));
+        if (stillLocked(acc, sysadmin, now)) throw wrongCurrentPassword();
+        if (acc.userEncPwd() == null || !passwordEncoder.matches(currentPassword, acc.userEncPwd())) {
+            recordWrongPassword(acc, sysadmin);
+            throw wrongCurrentPassword();
+        }
+        if (acc.state(now.toLocalDate()).cutsSession()) throw wrongCurrentPassword();
+        return acc;
+    }
+
+    private static BusinessException wrongCurrentPassword() {
+        return new BusinessException(ErrorCode.AUTH_FAILED, "기존 비밀번호가 올바르지 않습니다.");
+    }
+
+    /** 지금 잠겨 있는가. SYSADMIN 시간 잠금이 지났으면 저절로 풀고 false. */
+    private boolean stillLocked(McmAccount acc, boolean sysadmin, LocalDateTime now) {
+        if (!acc.locked()) return false;
+        if (!sysadmin || !lockRemaining(acc, now).isZero()) return true;
+        accounts.releaseTimedLock(acc.userId());
+        log.info("[McmAuthService] SYSADMIN 시간 잠금 만료로 해제 — user={}", acc.userId());
+        return false;
+    }
+
+    /** 비밀번호 틀림 — 실패 횟수 +1, 최대에 닿으면 잠금(SYSADMIN 은 시간 잠금 + 다른 SYSADMIN 알림). */
+    private void recordWrongPassword(McmAccount acc, boolean sysadmin) {
+        accounts.incrementTryCnt(acc.userId());
+        if (acc.pwdFailCount() + 1 < maxLoginFailures) return;
+        accounts.lockUser(acc.userId());
+        if (sysadmin) {
+            alertSysadminLocked(acc.userId(), minutesFor(acc.lockCnt() + 1));
+        }
     }
 
     /**

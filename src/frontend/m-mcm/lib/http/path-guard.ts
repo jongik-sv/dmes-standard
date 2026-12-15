@@ -42,13 +42,15 @@ export function isUnsafeApiPath(pathname: string): boolean {
  *       mcm EndpointPermissionFilter.isDirectRoute 와 동기화.</li>
  *   <li>OASIS 실행 경로 `/oasis/…`·`/{m}/oasis/…`·`/api/{m}/oasis/…`(cactus OasisController) — OASIS 는 전용 라우트
  *       (`/api/{m}/oasis/{svc}/{act}`, 권한키 `{m}/{svc}/{act}`)로만 간다.</li>
+ *   <li>서버끼리만 부르는 경로 `/dmomApi/…`(전문 수신 — 요청이 고른 OASIS 서비스를 바로 실행)·`/internal/…`·`/actuator/…`,
+ *       로그인 경로 `/auth/…`·`/api/auth/…`(BFF 는 전용 라우트로만 부른다) — 화면이 부를 일이 없다(2026-12-15).</li>
  * </ul>
  * proxy.ts 는 브라우저 경로로 권한을 보는데, REST 신경로는 `/api/{m}/rest/{objId}/{action}/` 뒤 꼬리를 그대로 BE 경로로 보내
  * `/api/mdm/rest/codeEdit/save/service/codeEdit`·`…/save/oasis/termMng/save` 처럼 한 화면 권한으로 다른 BPMN 에 닿을 수 있었다.
  * 빈 조각(`//`)은 Tomcat 이 합쳐 읽으므로 합친 뒤 판정하고, 조각마다 디코드한 경로도 본다(디코드 실패는 막는다).
  */
 const BLOCKED_BACKEND_PATH =
-  /^\/(?:service|query|lov\/(?:query|service)|(?:api\/[^/]+\/|[^/]+\/)?oasis)(?:\/|$)/;
+  /^\/(?:service|query|lov\/(?:query|service)|(?:api\/[^/]+\/|[^/]+\/)?oasis|dmomApi|internal|actuator|(?:api\/)?auth)(?:\/|$)/;
 
 /** BE 로 보낼 경로(조회 문자열 제외)가 BFF 가 보내면 안 되는 경로면 참. */
 export function isBlockedBackendPath(backendPath: string): boolean {
