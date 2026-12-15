@@ -18,6 +18,8 @@ vi.mock("@dk-oasis/shared/form", async () => {
   return {
     Badge: (p: { label?: string }) => el("span", { "data-testid": "mock-badge" }, p.label),
     Button: (p: { children?: unknown; onClick?: () => void }) => el("button", { type: "button", onClick: p.onClick }, p.children as never),
+    IconButton: (p: { label: string; onClick?: () => void; "data-testid"?: string }) =>
+      el("button", { type: "button", "aria-label": p.label, onClick: p.onClick, "data-testid": p["data-testid"] }),
   };
 });
 vi.mock("@dk-oasis/shared/widget", async () => {
@@ -26,7 +28,17 @@ vi.mock("@dk-oasis/shared/widget", async () => {
 });
 vi.mock("@dk-oasis/shared/markdown-editor", async () => {
   const { createElement: el } = await import("react");
-  return { MarkdownView: (p: { value: string; testId?: string }) => el("div", { "data-testid": p.testId }, p.value) };
+  return {
+    MarkdownView: (p: { value: string; testId?: string }) => el("div", { "data-testid": p.testId }, p.value),
+    MarkdownDocViewer: (p: { markdown: string; testId?: string }) => el("div", { "data-testid": p.testId }, p.markdown),
+  };
+});
+vi.mock("@dk-oasis/shared/modal", async () => {
+  const { createElement: el } = await import("react");
+  return {
+    Modal: (p: { open: boolean; title?: string; children?: unknown }) =>
+      p.open ? el("div", { "data-testid": "mock-modal", "data-title": p.title }, p.children as never) : null,
+  };
 });
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
@@ -99,6 +111,14 @@ describe("MeetingCard", () => {
   it("요약이 없으면 안내", () => {
     render({ status: "ok", rows }, { status: "ok", id: 313, markdown: "", empty: true });
     expect(q("home-meeting-summary-empty")).not.toBeNull();
+    expect(q("home-meeting-large")).toBeNull();
+  });
+  it("[크게 보기] 는 요약을 큰 창의 문서 보기로 연다", () => {
+    render({ status: "ok", rows }, { status: "ok", id: 313, markdown: "## 핵심 요약" });
+    expect(q("mock-modal")).toBeNull();
+    act(() => (q("home-meeting-large") as HTMLButtonElement).click());
+    expect(q("mock-modal")?.getAttribute("data-title")).toBe("등외품");
+    expect(q("home-meeting-doc")?.textContent).toBe("## 핵심 요약");
   });
 });
 

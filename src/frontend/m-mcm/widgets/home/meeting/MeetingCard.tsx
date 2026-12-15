@@ -9,9 +9,11 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ContentBody, ContentPanel } from "@dk-oasis/shared/layout";
-import { Badge, Button } from "@dk-oasis/shared/form";
+import { Badge, Button, IconButton } from "@dk-oasis/shared/form";
+import { Modal } from "@dk-oasis/shared/modal";
 import { WidgetTitleExtra } from "@dk-oasis/shared/widget";
-import { MarkdownView } from "@dk-oasis/shared/markdown-editor";
+import { MarkdownDocViewer, MarkdownView } from "@dk-oasis/shared/markdown-editor";
+import { IconArrowsMaximize } from "@tabler/icons-react";
 
 import { meetingStatusLabel, type MeetingList, type MeetingRow, type MeetingSummary } from "./api";
 
@@ -55,6 +57,9 @@ function SummaryBody({ summary, onRetry }: { summary?: MeetingSummaryState; onRe
 function MeetingViewer({ row, summary, onRetry }: { row: MeetingRow; summary?: MeetingSummaryState; onRetry: () => void }) {
   const status = meetingStatusLabel(row.status);
   const live = summary?.status === "ok" && summary.summaryType && summary.summaryType !== "final";
+  // 크게 보기: 요약이 있을 때만. 모달 안은 목차(##·###)가 붙은 문서 보기로 그린다.
+  const markdown = summary?.status === "ok" && !summary.empty && !summary.notFound && !summary.unavailable ? summary.markdown : "";
+  const [large, setLarge] = useState(false);
   return (
     <div className="mcm-home-viewer">
       <div className="mcm-home-viewer__head">
@@ -66,8 +71,32 @@ function MeetingViewer({ row, summary, onRetry }: { row: MeetingRow; summary?: M
         {summary?.status === "ok" && summary.stale && <Badge tone="neutral" label="지난 값" />}
         {row.createdAt && <span className="mcm-home-viewer__meta">{row.createdAt}</span>}
         <span className="mcm-home-viewer__meta">#{row.id}</span>
+        {markdown && (
+          <IconButton
+            className="mcm-home-viewer__large"
+            icon={<IconArrowsMaximize size={16} />}
+            label="크게 보기"
+            onClick={() => setLarge(true)}
+            data-testid="home-meeting-large"
+          />
+        )}
       </div>
       <SummaryBody summary={summary} onRetry={onRetry} />
+      {markdown && (
+        <Modal
+          open={large}
+          title={row.title || "(제목 없음)"}
+          size="xl"
+          resizeStorageKey="mcm.home.meeting.large"
+          closeOnClickOutside
+          onClose={() => setLarge(false)}
+          footer={<Button onClick={() => setLarge(false)}>닫기</Button>}
+        >
+          <div className="mcm-home-meeting-large" data-testid="home-meeting-large-view">
+            <MarkdownDocViewer markdown={markdown} skipTitle ariaLabel="회의 요약" testId="home-meeting-doc" />
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
