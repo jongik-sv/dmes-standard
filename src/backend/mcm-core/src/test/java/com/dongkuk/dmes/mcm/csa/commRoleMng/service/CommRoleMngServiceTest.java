@@ -507,7 +507,7 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
     }
 
     @Test
-    void saveCmRoleMap_tokensUnchanged_notChecked_noHistory() {
+    void saveCmRoleMap_tokensUnchanged_notChecked_historyForDataPerm() {
         fx.role("R1", "Y");
         fx.role("R2", "Y");
         fx.obj("csa::a", "Y", "search", null);
@@ -517,9 +517,10 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         Map<String, Object> out = inTx(() -> service.saveCmRoleMap(roleReq("R2", null), List.of(
                 permRow("R2", "csa::a", "search", null, "D1", "MERGE")))); // DATA_PERM 만 고침
 
-        assertThat(out).containsEntry("cnt_merge", 1).containsEntry("SIM_VERDICT", null).containsEntry("APPLY_ID", null);
+        assertThat(out).containsEntry("cnt_merge", 1).containsEntry("SIM_VERDICT", null);
         assertThat(rolePermRepo.findById(new SecRolePermId("R2", "csa::a")).orElseThrow().getDataPerm()).isEqualTo("D1");
-        assertThat(hisRepo.count()).isZero();
+        assertThat(hisRepo.findById((String) out.get("APPLY_ID")).orElseThrow().getApplyMemo()).isEqualTo("[역할 관리] 퍼미션 저장");
+        assertThat(hisRepo.count()).isEqualTo(1);
     }
 
     // ── searchFolderObj ──

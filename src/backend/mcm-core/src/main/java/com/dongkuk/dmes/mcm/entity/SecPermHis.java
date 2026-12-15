@@ -15,7 +15,8 @@ import java.time.LocalDateTime;
 
 /**
  * 권한 작업대 적용 이력 머리 — {@code TB_MCM_SEC_PERM_HIS}(V20, D23). 줄은 {@link SecPermHisDtl}.
- * 「누가·언제·몇 건·몇 명에게」를 이 표 한 줄로 답한다. 작업대 적용만 기록한다.
+ * 「누가·언제·몇 건·몇 명에게」를 이 표 한 줄로 답한다.
+ * 작업대 적용 · 역할 관리 · 역할 그룹 관리 · 퍼미션 관리 저장 · 만료 정리를 기록한다.
  */
 @Entity
 @Table(name = "TB_MCM_SEC_PERM_HIS", schema = "MCMAPUSER")
@@ -38,11 +39,11 @@ public class SecPermHis extends McmAuditEntity {
     @Column(name = "CHANGE_CNT", nullable = false)
     private Integer changeCnt = 0;
 
-    /** 권한을 얻은 사용자 수. */
+    /** 권한을 얻은 사용자 수. -1 = 세지 않음(작업대 밖 저장). */
     @Column(name = "GAIN_USER_CNT", nullable = false)
     private Integer gainUserCnt = 0;
 
-    /** 권한을 잃은 사용자 수. */
+    /** 권한을 잃은 사용자 수. -1 = 세지 않음(작업대 밖 저장). */
     @Column(name = "LOSE_USER_CNT", nullable = false)
     private Integer loseUserCnt = 0;
 

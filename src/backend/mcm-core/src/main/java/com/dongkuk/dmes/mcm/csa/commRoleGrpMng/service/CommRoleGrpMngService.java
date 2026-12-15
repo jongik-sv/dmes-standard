@@ -12,8 +12,10 @@ import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.dto.CommRoleGrpMngSearchMapRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleGrpMng.dto.CommRoleGrpMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commPerm.GroupUsageQuery;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroup;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
@@ -21,6 +23,7 @@ import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
+import com.dongkuk.dmes.mcm.security.perm.PermChange;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -94,6 +97,11 @@ public class CommRoleGrpMngService {
     private final SecUserMappingRepository secUserMappingRepository;
 
     private final ApplicationEventPublisher eventPublisher;
+    private final PermHistoryWriter historyWriter;
+
+    /** 이력 메모 — 어느 화면의 어느 저장인지. */
+    static final String HIS_GROUP = "[역할 그룹 관리] 그룹 저장";
+    static final String HIS_GROUP_ROLE = "[역할 그룹 관리] 그룹의 역할 저장";
 
     public CommRoleGrpMngService(SecRoleGroupRepository secRoleGroupRepository,
                                  SecRoleGroupMappingRepository secRoleGroupMappingRepository,
@@ -102,7 +110,9 @@ public class CommRoleGrpMngService {
                                  GroupUsageQuery groupUsageQuery,
                                  SysadminGuard sysadminGuard,
                                  SecUserMappingRepository secUserMappingRepository,
-                                 ApplicationEventPublisher eventPublisher) {
+                                 ApplicationEventPublisher eventPublisher,
+                                 PermHistoryWriter historyWriter) {
+        this.historyWriter = historyWriter;
         this.secRoleGroupRepository = secRoleGroupRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
         this.secRoleGroupMappingNativeRepository = secRoleGroupMappingNativeRepository;
@@ -254,6 +264,7 @@ public class CommRoleGrpMngService {
         // m19 — 시스템관리자 권한·SYSADMIN 전용 화면 권한이 든 그룹을 고치거나 지우는 일은 SYSADMIN 만(잠금 전에 거절)
         requireSysadminFor(colOf(master, "ROLE_GROUP_ID"), List.of());
         SysadminGuard.Check sysadminCheck = beginSysadminCheck(anyStatus(master, "updated", "U", "deleted", "D", "inserted", "C"));
+        List<SecPermHisDtl> his = new ArrayList<>(); // 실제로 바뀐 그룹(이력용)
         Set<String> changedGroupIds = new LinkedHashSet<>(); // USE_TP·유효 기간이 바뀐 그룹(캐시 무효화 대상)
         if (master != null) {
             for (Map<String, Object> row : master) {
@@ -284,7 +295,9 @@ public class CommRoleGrpMngService {
                                  roleGroupId, userMapCnt, grpMapCnt);
                         continue;
                     }
-                    if (secRoleGroupRepository.existsById(roleGroupId)) {
+                    SecRoleGroup gone = secRoleGroupRepository.findById(roleGroupId).orElse(null);
+                    if (gone != null) {
+                        his.add(PermHistoryWriter.row(PermChange.ROLEGROUP, roleGroupId, null, PermHistoryWriter.groupVal(gone), null));
                         secRoleGroupRepository.deleteById(roleGroupId);
                         cnt++;
                     }
@@ -309,6 +322,7 @@ public class CommRoleGrpMngService {
                     entity.setStartActiveDate(parseLocalDateTime(row.get("START_ACTIVE_DATE"), LocalDateTime.now()));
                     entity.setEndActiveDate(parseLocalDateTime(row.get("END_ACTIVE_DATE"), END_OF_TIME));
                     secRoleGroupRepository.save(entity);
+                    his.add(PermHistoryWriter.row(PermChange.ROLEGROUP, roleGroupId, null, null, PermHistoryWriter.groupVal(entity)));
                     cnt++;
                 } else if ("updated".equals(status) || "U".equals(status)) {
                     SecRoleGroup entity = secRoleGroupRepository.findById(roleGroupId).orElse(null);
@@ -320,12 +334,14 @@ public class CommRoleGrpMngService {
                     String oldUseTp = entity.getUseTp();
                     LocalDateTime oldStart = entity.getStartActiveDate();
                     LocalDateTime oldEnd = entity.getEndActiveDate();
+                    String beforeVal = PermHistoryWriter.groupVal(entity);
                     entity.setRoleGroupNm(strOf(row.get("ROLE_GROUP_NM")));
                     entity.setRoleGroupDesc(strOf(row.get("ROLE_GROUP_DESC")));
                     entity.setUseTp(strOf(row.get("USE_TP")));
                     entity.setStartActiveDate(parseLocalDateTime(row.get("START_ACTIVE_DATE"), entity.getStartActiveDate()));
                     entity.setEndActiveDate(parseLocalDateTime(row.get("END_ACTIVE_DATE"), entity.getEndActiveDate()));
                     secRoleGroupRepository.save(entity);
+                    his.add(PermHistoryWriter.row(PermChange.ROLEGROUP, roleGroupId, null, beforeVal, PermHistoryWriter.groupVal(entity)));
                     cnt++;
                     if (!Objects.equals(oldUseTp, entity.getUseTp())
                         || !Objects.equals(oldStart, entity.getStartActiveDate())
@@ -338,6 +354,7 @@ public class CommRoleGrpMngService {
             }
         }
         verifySysadmin(sysadminCheck);
+        historyWriter.write(HIS_GROUP, his);
         // 그룹의 사용 여부·기간이 바뀌면 그 그룹이 가진 역할로 캐시를 비운다(역할이 연결된 그룹도 고칠 수 있게 된 뒤 필요 — c1)
         if (!changedGroupIds.isEmpty()) {
             List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(new ArrayList<>(changedGroupIds));
@@ -407,6 +424,7 @@ public class CommRoleGrpMngService {
     public Map<String, Object> saveCmRoleGrpMap(List<Map<String, Object>> master) {
         int cnt = 0;
         int skipped = 0;                                  // 서버가 조용히 건너뛴 행 수 (FE 가 사유를 알 수 있게 응답에 실어 보낸다)
+        List<SecPermHisDtl> his = new ArrayList<>(); // 실제로 넣거나 뺀 연결(이력용)
         Set<String> touchedRoleIds = new LinkedHashSet<>(); // 캐시 무효화 대상
         String lastRoleGroupId = null; // 후속 재조회용 ROLE_GROUP_ID 추출
         // c5 d — 그룹에서 역할(SYSADMIN 포함)을 빼면 보유자가 줄 수 있다
@@ -439,6 +457,7 @@ public class CommRoleGrpMngService {
                 if ("deleted".equals(status) || "D".equals(status)) {
                     if (secRoleGroupMappingRepository.existsById(pk)) {
                         secRoleGroupMappingRepository.deleteById(pk);
+                        his.add(PermHistoryWriter.groupRoleRow(roleGroupId, roleId, false));
                         cnt++;
                         touchedRoleIds.add(roleId);
                     } else {
@@ -459,6 +478,7 @@ public class CommRoleGrpMngService {
                     entity.setRoleGroupId(roleGroupId);
                     entity.setRoleId(roleId);
                     secRoleGroupMappingRepository.save(entity);
+                    his.add(PermHistoryWriter.groupRoleRow(roleGroupId, roleId, true));
                     cnt++;
                     touchedRoleIds.add(roleId);
                 } else {
@@ -469,6 +489,7 @@ public class CommRoleGrpMngService {
             }
         }
         verifySysadmin(sysadminCheck);
+        historyWriter.write(HIS_GROUP_ROLE, his);
         // 2026-09-04 fix — 역할그룹↔역할 매핑이 바뀌면 UserPermCache(TTL 10분)를 즉시 비운다.
         // 이 이벤트가 없어 "그룹에 역할을 붙였는데 최대 10분간 403" 이 발생했다.
         if (!touchedRoleIds.isEmpty()) {

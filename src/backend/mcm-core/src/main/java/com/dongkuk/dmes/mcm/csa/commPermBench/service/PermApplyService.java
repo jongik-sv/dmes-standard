@@ -178,8 +178,8 @@ public class PermApplyService {
     /** TB_MCM_SEC_USER_TEAM.RSN 칸 길이. */
     static final int TEAM_RSN_MAX = 300;
 
-    static final String LINK_ON = "Y";
-    static final String LINK_OFF = "N";
+    public static final String LINK_ON = "Y";
+    public static final String LINK_OFF = "N";
 
     /** 쓰기 순서 — 연결·퍼미션이 가리키는 그룹·역할이 먼저. */
     private static final List<String> WRITE_ORDER = List.of(PermChange.ROLEGROUP, PermChange.ROLE, PermChange.DEPT_GRP,
@@ -868,7 +868,8 @@ public class PermApplyService {
         return permVal(r.btnPerm(), r.popupPerm(), r.aiPerm());
     }
 
-    private static String clip(String v) {
+    /** 이력 값 칸(2,000자) 안으로 자른다. */
+    public static String clip(String v) {
         if (v.codePointCount(0, v.length()) <= VAL_MAX) {
             return v;
         }
