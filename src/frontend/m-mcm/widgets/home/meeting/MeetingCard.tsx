@@ -48,7 +48,8 @@ function SummaryBody({ summary, onRetry }: { summary?: MeetingSummaryState; onRe
   }
   if (summary.notFound) return <div className="mcm-home-state">목록에 없는 회의입니다. 목록을 새로 고쳐 주세요.</div>;
   if (summary.empty) return <div className="mcm-home-state" data-testid="home-meeting-summary-empty">아직 요약이 없습니다.</div>;
-  return <MarkdownView value={summary.markdown} testId="home-meeting-summary" mermaid={false} />;
+  // 또박또박 요약에는 ```mermaid 도식(간트 차트·흐름도 등)이 들어 있어 도식으로 그린다(MarkdownView 기본).
+  return <MarkdownView value={summary.markdown} testId="home-meeting-summary" />;
 }
 
 function MeetingViewer({ row, summary, onRetry }: { row: MeetingRow; summary?: MeetingSummaryState; onRetry: () => void }) {
