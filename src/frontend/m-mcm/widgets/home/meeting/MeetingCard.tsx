@@ -92,9 +92,8 @@ function MeetingViewer({ row, summary, onRetry }: { row: MeetingRow; summary?: M
           onClose={() => setLarge(false)}
           footer={<Button onClick={() => setLarge(false)}>닫기</Button>}
         >
-          <div className="mcm-home-meeting-large" data-testid="home-meeting-large-view">
-            <MarkdownDocViewer markdown={markdown} skipTitle ariaLabel="회의 요약" testId="home-meeting-doc" />
-          </div>
+          {/* 창 본문 바로 안의 문서 보기는 남는 높이를 채운다(크기를 바꾸면 따라 늘고 준다). */}
+          <MarkdownDocViewer markdown={markdown} skipTitle ariaLabel="회의 요약" testId="home-meeting-doc" />
         </Modal>
       )}
     </div>

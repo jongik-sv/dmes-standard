@@ -39,7 +39,6 @@ export const HOME_CSS = `
 .mcm-home-mlist__item { grid-template-columns: minmax(0, 1fr) auto; }
 .mcm-home-mlist__item > .mcm-home-nlist__meta { grid-column: 1 / -1; }
 .mcm-home-viewer__large { margin-left: auto; }
-.mcm-home-meeting-large { height: min(72dvh, 760px); min-height: 240px; }
 
 .mcm-home-viewer { box-sizing: border-box; min-width: 0; max-width: 100%; padding: var(--spacing-md) 14px; }
 .mcm-home-viewer__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-bottom: var(--spacing-sm); margin-bottom: var(--spacing-md); border-bottom: 1px solid var(--color-border-light); }
