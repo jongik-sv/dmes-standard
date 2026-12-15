@@ -694,7 +694,7 @@ caravan.kafka.bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
 
 | 환경 | 옵션 |
 |------|------|
-| dev | `-Dspring.profiles.active=dev` (+ 개발 JWT/클라이언트키 기본값 사용 가능) |
+| dev | `-Dspring.profiles.active=dev -DJWT_SECRET=<키> -DBACKEND_CLIENT_KEY=<키>` (2026-12-15 부터 기본값 없음 — 빠지면 기동 실패) |
 | prod | `-Dspring.profiles.active=prod -DJWT_SECRET=<실키> -DBACKEND_CLIENT_KEY=<키>` (셋 다 필수) |
 | 공통 선택 | `-Ddmes.init.enabled=true`(시드 일시), `-DJNDI_DS_BIZ/CMN/IF`(이름 불일치 시), `-DCARAVAN_HUB_BASE_URL` |
 

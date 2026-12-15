@@ -10,7 +10,7 @@ spring:
 
 cactus:
   jwt:
-    secret: ${JWT_SECRET}                    # 운영 env var 의무 — 기본값 없음(미주입 시 fail-fast)
+    secret: ${JWT_SECRET:${CACTUS_JWT_SECRET}}   # 운영 env var 의무 — 기본값 없음(미주입 시 fail-fast). 이름은 둘 중 하나
   security:
     client-key: ${BACKEND_CLIENT_KEY}        # 운영 env var 의무
 

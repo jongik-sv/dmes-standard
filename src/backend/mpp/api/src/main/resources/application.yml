@@ -49,10 +49,10 @@ spring:
 #  끄려면 MDM_CACHE_ENABLED=false. client-key 는 MDM 이 받는 BACKEND_CLIENT_KEY 와 같아야 한다.
 cactus:
   jwt:
-    secret: ${CACTUS_JWT_SECRET:Y2FjdHVzLXNhbXBsZS1zZWNyZXQta2V5LWZvci10ZXN0aW5nLW9ubHktMjAyNg==}
+    secret: ${CACTUS_JWT_SECRET}
     issuer: mpp
   security:
-    client-key: ${BACKEND_CLIENT_KEY:dmes-bff-local-client-key-2026}
+    client-key: ${BACKEND_CLIENT_KEY}
     # ⚠️ override 시 default 3종이 통째로 대체되므로 전부 나열한다 (ClientKeyFilter.java:85-87).
     # @Value 플레이스홀더 바인딩이라 YAML 리스트 불가 — 콤마 문자열로 기재.
     client-key-skip-paths: /auth/,/api/auth/,/actuator/
@@ -65,7 +65,7 @@ cactus:
     module: mpp
     system-code: MES      # 컬럼 별칭 매칭에 쓰는 MDM 시스템 코드(표준 물리명으로 못 찾으면 이 시스템의 별칭으로 찾는다)
     base-url: ${MDM_WAS_URL:http://localhost:8096}
-    client-key: ${BACKEND_CLIENT_KEY:dmes-bff-local-client-key-2026}
+    client-key: ${BACKEND_CLIENT_KEY}
     poll-interval: ${MDM_POLL_INTERVAL:5m}  # 안전망 정기 확인 — 변경은 MDM 신호(POST /internal/mdm/metaSignal)로 곧바로 확인한다(mdm ADR-0007 D2 개정)
     max-entries: 20000
     max-age: 24h         # 적재 뒤 절대 상한 — 조회가 많아도 이 시간 뒤에는 MDM 에서 다시 받는다

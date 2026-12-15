@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.cactus.autoconfigure;
 
+import com.dongkuk.dmes.cactus.security.SharedSecretCheck;
 import com.dongkuk.dmes.cactus.security.filter.ClientKeyFilter;
 import com.dongkuk.dmes.cactus.security.jwt.JwtAuthenticationFilter;
 import com.dongkuk.dmes.cactus.security.jwt.JwtTokenProvider;
@@ -15,6 +16,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import org.springframework.core.Ordered;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -85,7 +87,12 @@ public class CactusWebSecurityAutoConfiguration {
     @ConditionalOnProperty(prefix = "cactus.security", name = "client-key")
     public ClientKeyFilter cactusClientKeyFilter(
             @Value("${cactus.security.client-key:}") String configClientKey,
-            @Value("${cactus.security.client-key-skip-paths:}") List<String> skipPaths) {
+            @Value("${cactus.security.client-key-skip-paths:}") List<String> skipPaths,
+            Environment environment) {
+        // 실제로 쓰는 키(환경 변수 > yml)를 본다 — ClientKeyFilter 생성자와 같은 우선순위
+        String envKey = System.getenv("BACKEND_CLIENT_KEY");
+        SharedSecretCheck.require(environment, "BACKEND_CLIENT_KEY",
+                envKey != null && !envKey.isBlank() ? envKey : configClientKey);
         return new ClientKeyFilter(configClientKey, skipPaths);
     }
 

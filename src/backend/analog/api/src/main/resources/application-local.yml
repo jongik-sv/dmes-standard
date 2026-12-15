@@ -1,3 +1,8 @@
+# ── 로컬 개발용 공유 키 ──
+# 저장소에 공개된 값이라 local 프로파일에만 둔다. 같은 이름의 환경 변수가 있으면 그 값이 이긴다.
+# application.yml 에는 기본값이 없어, local 이 아닌 기동은 환경 변수가 없으면 실패한다.
+BACKEND_CLIENT_KEY: dmes-bff-local-client-key-2026
+
 # ── local: DB 뷰어(ADR-0002) 로컬 기본값 ──
 # be-run 은 모든 모듈을 local 프로파일로 띄운다. ANALOG_DB_* env 를 주지 않아도 DB 뷰어가 켜지게 로컬 PDB 를 기본으로 둔다.
 #   url      ANALOG_DB_URL → be-run --pdb=<PDB> 가 내보내는 DMES_ORA_URL → localhost:1521/L_MAIN(메인 서버 PDB)

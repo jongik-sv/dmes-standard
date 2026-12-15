@@ -1,7 +1,7 @@
 """p2 공통 보조 — 요청, 스레드 수·CPU 시간 읽기."""
 import base64, hashlib, subprocess, threading, time, urllib.request, urllib.error, urllib.parse
 
-CLIENT_KEY = "dmes-bff-local-client-key-2026"   # application.yml 기본값(BACKEND_CLIENT_KEY 미설정 시)
+CLIENT_KEY = "dmes-bff-local-client-key-2026"   # application-local.yml 기본값(BACKEND_CLIENT_KEY 미설정 시)
 KEYWORD = base64.b64encode(b"PERFKEY").decode()
 QUERY = {"from": "20261001000000", "to": "20261001235959", "keyword": KEYWORD,
          "serverType": "perf", "clientType": "app", "ignoreCase": "false", "byThread": "false"}

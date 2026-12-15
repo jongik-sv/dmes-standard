@@ -403,7 +403,7 @@ MDM(8096)의 컬럼 사전·도메인·룰·룰 세트·마스터코드·전문 
       module: mls                       # /api/{module}/mdmMeta 의 module. 비면 cactus.oasis.service-group
       system-code: MES                  # 컬럼 별칭 매칭 시스템. 표준 물리명으로 못 찾는 이름을 이 시스템의 별칭(TB_MDM_COLUMN_SYSTEM)으로 찾는다. 비우면 끔
       base-url: ${MDM_WAS_URL:http://localhost:8096}
-      client-key: ${BACKEND_CLIENT_KEY:dmes-bff-local-client-key-2026}   # MDM 이 받는 키와 같아야 한다. 기본값은 로컬 개발용
+      client-key: ${BACKEND_CLIENT_KEY}   # MDM 이 받는 키와 같아야 한다. 기본값을 적지 않는다(로컬 값은 application-local.yml)
       poll-interval: 5m                 # 안전망 정기 확인. 변경은 MDM 신호(POST /internal/mdm/metaSignal)로 곧바로 확인한다(mdm ADR-0007 D2 개정)
       page-limit: 1000                  # 폴 요청 한 번에 최대 응답 행 수. revision-lookback 이 0 보다 크면 page-limit 은 revision-lookback 보다 커야 한다(아니면 기동 시 예외)
       revision-lookback: 100            # 늦게 커밋된 기록 재처리 구간. 0 이면 끔(보강 안 함)
@@ -487,14 +487,17 @@ MDM(8096)의 컬럼 사전·도메인·룰·룰 세트·마스터코드·전문 
    ```yaml
    cactus:
      jwt:
-       secret: ${CACTUS_JWT_SECRET:Y2FjdHVzLXNhbXBsZS1zZWNyZXQta2V5LWZvci10ZXN0aW5nLW9ubHktMjAyNg==}
+       secret: ${CACTUS_JWT_SECRET}         # 기본값을 적지 않는다 — 서버에서 환경 변수를 빠뜨리면 기동이 실패해야 한다
        issuer: {m}
      security:
-       client-key: ${BACKEND_CLIENT_KEY:dmes-bff-local-client-key-2026}
+       client-key: ${BACKEND_CLIENT_KEY}
        client-key-skip-paths: /auth/,/api/auth/,/actuator/   # override 시 기본 3종이 통째로 대체되므로 전부 나열
      oasis:
        service-group: {m}
    ```
+
+   로컬 개발용 값은 `application-local.yml` 맨 위에 `BACKEND_CLIENT_KEY`·`CACTUS_JWT_SECRET` 이름으로 둔다(mls 선례). `local` 프로파일 없이 띄우면
+   `Could not resolve placeholder` 로 멈춘다 — IDE 에서는 `--spring.profiles.active=local` 을 준다.
 
    > ⚠️ 이것이 없으면 `cactus.jwt.secret` 조건이 꺼져 Spring Security 기본 체인(Basic)이 모든 요청을 **401** 로 막는다. 포털 `apiRequest` 는
    > 401 이면 로그인 화면으로 보내므로, 예전에는 캐시 관리 화면을 여는 순간 **관리자가 로그아웃**됐다(2026-10-02 mqc·mpp·mpn 에서 실측).

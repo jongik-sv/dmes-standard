@@ -1,11 +1,13 @@
 package com.dongkuk.dmes.cactus.autoconfigure;
 
+import com.dongkuk.dmes.cactus.security.SharedSecretCheck;
 import com.dongkuk.dmes.cactus.security.context.UserContext;
 import com.dongkuk.dmes.cactus.security.jwt.JwtTokenProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 
 /**
  * Cactus JWT 핵심 빈 자동 구성.
@@ -28,12 +30,14 @@ public class SecurityAutoConfiguration {
     /**
      * JWT 토큰 프로바이더 빈을 생성한다.
      *
-     * @param properties Cactus 설정 프로퍼티
+     * @param properties  Cactus 설정 프로퍼티
+     * @param environment 프로파일 확인용(저장소 공개 키 사용 검사)
      * @return JwtTokenProvider 인스턴스
      */
     @Bean
     @ConditionalOnMissingBean
-    public JwtTokenProvider jwtTokenProvider(CactusProperties properties) {
+    public JwtTokenProvider jwtTokenProvider(CactusProperties properties, Environment environment) {
+        SharedSecretCheck.require(environment, "CACTUS_JWT_SECRET", properties.getJwt().getSecret());
         return new JwtTokenProvider(properties);
     }
 

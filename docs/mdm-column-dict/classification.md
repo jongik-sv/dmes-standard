@@ -38,7 +38,7 @@ m-mcm·m-mls·m-mdm 화면이 MDM 메타(머리글 툴팁)를 찾는 키를 모�
 ### 2.2 메타 확인 — mcm 8100 직접 호출
 
 - 포털 5100 은 로그인 쿠키가 필요해 BE 를 직접 부른다. `POST http://localhost:8100/api/mcm/mdmMeta/columns`, 헤더 `X-Client-Key`(로컬 기본 `dmes-bff-local-client-key-2026`), `X-Authenticated-User`, `X-Authenticated-Role: USER`.
-- 주의: `src/frontend/m-mcm/.env` 의 `BACKEND_CLIENT_KEY` 는 지금 실행 중인 mcm(local 프로필, application.yml 고정값)과 맞지 않아 A001 이 난다. 로컬 기본값을 쓴다.
+- 주의: `src/frontend/m-mcm/.env` 의 `BACKEND_CLIENT_KEY` 는 지금 실행 중인 mcm(local 프로필, application-local.yml 기본값)과 맞지 않아 A001 이 난다. 로컬 기본값을 쓴다.
 - mcm 은 `cactus.mdm.system-code: MES` 하나로 별칭을 찾는다(`MdmMetaClient` 가 `params.systemCode` 하나만 싣는다). 그래서 **MDM·APS 시스템 별칭만 있는 키는 missing** 이다.
 
 ### 2.3 판정 근거 — MDM `columnMng/compare`(읽기 전용)

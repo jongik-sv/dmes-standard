@@ -9,9 +9,9 @@ spring:
 
 cactus:
   jwt:
-    secret: ${JWT_SECRET:Y2FjdHVzLXNhbXBsZS1zZWNyZXQta2V5LWZvci10ZXN0aW5nLW9ubHktMjAyNg==}
+    secret: ${JWT_SECRET:${CACTUS_JWT_SECRET}}   # 개발계도 값을 주입한다 — 없으면 기동 실패
   security:
-    client-key: ${BACKEND_CLIENT_KEY:dmes-bff-local-client-key-2026}
+    client-key: ${BACKEND_CLIENT_KEY}
 
 # ── DataInitializer — WildFly 계열은 명시적으로 끔 (영향도 분석 2026-07-07) ──
 # 미명시 시 기본 true 로 WildFly JNDI 계정에 시드가 실행되는 사고 위험(스키마는 DBA 가 V 파일로 적용 — DataInitializer 는 DDL 을 돌리지 않는다).
