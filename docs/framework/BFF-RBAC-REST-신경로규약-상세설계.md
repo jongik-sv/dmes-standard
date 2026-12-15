@@ -50,8 +50,18 @@ URL 만으로 `module/objId/action` permKey 를 만들어 수행한다. 구 rest
 | `GET /api/mpn/rest/plannedOrderMng/search/api/planned-orders?page=0` | `mpn/plannedOrderMng/search` | `/api/planned-orders?page=0` |
 | `PATCH /api/mpn/rest/plannedOrderMng/split/api/planned-orders/123/split` | `mpn/plannedOrderMng/split` | `/api/planned-orders/123/split` |
 
+**허용 목록(2026-12-15)**: 권한은 `{module}/{objId}/{action}` 으로 보는데 BE 로는 backendPath 만 간다. 둘을 묶지 않으면 권한 하나로
+그 모듈의 모든 REST 컨트롤러를 부를 수 있다(로그 조회 권한으로 DB 조회 `/db/query` 까지 닿았다). 그래서
+[`m-mcm/lib/http/rest-routes.ts`](../../src/frontend/m-mcm/lib/http/rest-routes.ts) 에 권한키마다 부를 수 있는 메서드와 backendPath 를 적고,
+적지 않은 호출은 권한이 있어도 403 이다.
+
+- **새 REST 호출을 만들면 `rest-routes.ts` 에 한 줄을 더한다.** 빠뜨리면 `tests/http/rest-routes.test.ts` 가 화면 소스의 호출부를 찾아 실패한다.
+- 받는 모듈의 `application.yml` `cactus.security.permission-check.routes` 에도 같은 주소와 권한키를 적는다(mcm 제외). 다르면 `tests/http/backend-permission-sync.test.ts` 가 실패한다.
+- 서버 로그 `[RBAC] 403 허용 목록 밖 REST` 가 보이면 이 목록을 확인한다.
+
 **fail-closed 특성**: 신규 경로는 항상 permKey 로 파싱되므로 권한 미보유 시 즉시 403.
 `RBAC_DEFAULT_DENY` 전역 전환 없이도 rest 구간은 자체 fail-closed 가 된다.
+2026-12-15 부터는 권한키를 만들 수 없는 그 밖 경로도 기본으로 403 이다(`RBAC_DEFAULT_DENY=false` 일 때만 통과).
 
 ---
 
@@ -243,7 +253,7 @@ rest 언급은 주석 잔재 2곳뿐:
 3. **권한 데이터**: 화면별 롤 매핑(SecPerm/RoleMapping) 등록 후 배포 — 매핑 없이 이행하면 전원 403.
 4. **PlantApiController PoC 경로**(`/api/mpn/plant/{action}`, 3-seg)는 본 규약과 무관하게 계속 동작 —
    시드 objId(`plantMng`)와의 불일치는 이행 시 함께 정리.
-5. 전 모듈 이행 완료 후 `RBAC_DEFAULT_DENY=true` 전환 검토.
+5. ~~전 모듈 이행 완료 후 `RBAC_DEFAULT_DENY=true` 전환 검토.~~ 2026-12-15 끝 — 화면이 부르는 경로 중 미매칭 0건을 확인하고 기본값을 차단으로 바꿨다.
 
 ---
 
@@ -257,3 +267,18 @@ rest 언급은 주석 잔재 2곳뿐:
 | 롤백 | 신규 라우트 삭제 + 구 라우트 파일 복원(1커밋 revert) — 파서 분기는 잔존해도 무해(구 경로 미사용) |
 
 — 끝 —
+
+---
+
+## 미등록 경로 조사 (2026-12-15)
+
+기본 차단으로 바꾸기 전에 화면 소스의 API 호출 전부(104가지 메서드·경로)를 실제 정책 코드로 판정했다. 화면이 부르는 경로 중 미등록은 0건이다.
+아래는 그때까지 로그인만 하면 BE 까지 갔고 부르는 화면이 없는 경로다. 지금은 모두 403 이다.
+
+| 경로 | BE 에서 닿던 곳 | 조치 |
+|---|---|---|
+| `GET /api/mdm/erd/stream/{modelId}` | ERD 편집 실시간 반영(`mdm/erdEdit/view` 확인을 건너뜀) | 차단. 화면은 REST 신경로를 쓴다 |
+| `/api/{mls·mpn·mpp·mqc}/sample-*` (조회·등록) | 모듈별 샘플 컨트롤러 | 차단. 컨트롤러는 남아 있다 |
+| `GET /api/mcm/widgetMedia/file/{fileId}` | 위젯 이미지·동영상 | 차단. 화면은 REST 신경로를 쓴다 |
+| `GET /api/sec/perm-keys` | BFF 가 BE 로 직접 부르는 주소 | 차단 |
+| `/api/mcm/auth/*` | 없음(로그인 없이 통과하던 옛 예외) | 예외 삭제 |

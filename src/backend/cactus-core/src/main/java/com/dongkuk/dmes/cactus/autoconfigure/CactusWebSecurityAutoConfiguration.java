@@ -4,6 +4,7 @@ import com.dongkuk.dmes.cactus.security.SharedSecretCheck;
 import com.dongkuk.dmes.cactus.security.filter.ClientKeyFilter;
 import com.dongkuk.dmes.cactus.security.jwt.JwtAuthenticationFilter;
 import com.dongkuk.dmes.cactus.security.jwt.JwtTokenProvider;
+import com.dongkuk.dmes.cactus.security.permission.EndpointPermissionCheckFilter;
 import com.dongkuk.dmes.cactus.web.filter.RequestIdFilter;
 import com.dongkuk.dmes.cactus.web.filter.TxIdFilter;
 import org.springframework.beans.factory.ObjectProvider;
@@ -44,6 +45,8 @@ import java.util.List;
  *         체인 안에는 등록하지 않는다.</li>
  *     <li>{@link RequestIdFilter} — cactus 표준 필터(항상 등록)</li>
  *     <li>{@link ClientKeyFilter} — {@code cactus.security.client-key} 가 정의된 경우만 등록</li>
+ *     <li>{@link EndpointPermissionCheckFilter} — {@code cactus.security.permission-check.enabled=true} 인 모듈만
+ *         ({@link PermissionCheckAutoConfiguration}). 위 default 체인에만 들어간다.</li>
  *     <li>{@link TxIdFilter} 를 제외한 각 필터의 {@link FilterRegistrationBean} ({@code setEnabled(false)}) —
  *         servlet 측 자동 등록 차단(이중 등록 방지)</li>
  * </ul>
@@ -105,7 +108,8 @@ public class CactusWebSecurityAutoConfiguration {
             HttpSecurity http,
             JwtTokenProvider tokenProvider,
             ObjectProvider<ClientKeyFilter> clientKeyFilterProvider,
-            RequestIdFilter requestIdFilter) throws Exception {
+            RequestIdFilter requestIdFilter,
+            ObjectProvider<EndpointPermissionCheckFilter> permissionCheckFilterProvider) throws Exception {
 
         JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(tokenProvider);
 
@@ -136,6 +140,12 @@ public class CactusWebSecurityAutoConfiguration {
         } else {
             // clientKey 가 없으면 requestId 가 jwt 직전
             http.addFilterBefore(requestIdFilter, JwtAuthenticationFilter.class);
+        }
+
+        // 화면 권한 검사 — 사용자가 정해진 뒤(jwt 다음)에 본다. cactus.security.permission-check.enabled 가 true 인 모듈만.
+        EndpointPermissionCheckFilter permissionCheckFilter = permissionCheckFilterProvider.getIfAvailable();
+        if (permissionCheckFilter != null) {
+            http.addFilterAfter(permissionCheckFilter, JwtAuthenticationFilter.class);
         }
 
         // TxIdFilter 는 체인 안이 아니라 servlet 필터로 등록한다 (txIdFilterRegistration 참고).

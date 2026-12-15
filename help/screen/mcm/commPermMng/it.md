@@ -23,7 +23,7 @@ PERMISSION 관리 화면의 저장 규칙, 조회 방식, 장애 대응을 소�
 | 동작 | `lov` · `search` · `searchPermOne` · `save` · `cancel`(「초기화」 버튼 키, 서버 호출 없음) |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commPermMng/commPermMng.bpmn` |
 | 서비스 빈 | `commPermMngService` → `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commPermMng/service/CommPermMngService.java` |
-| 주 테이블 | `MCMAPUSER.TB_MCM_SEC_ROLE_PERM`(저장) |
+| 주 테이블 | `MCMAPUSER.TB_MCM_SEC_ROLE_PERM`(저장) · 이력 `TB_MCM_SEC_PERM_HIS` · `TB_MCM_SEC_PERM_HIS_DTL`(저장) |
 | 함께 조회하는 테이블 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_OBJ` · `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` · 받는 사람 계산용 `TB_MCM_SEC_ROLEGROUP(_MAPPING)` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_DEPT_ROLEGROUP` · `TB_MCM_SEC_USER` |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음 |
 | 줄 번호 기준 | `f33407534` |
@@ -134,8 +134,9 @@ flowchart TD
 - **입력**: P-03 을 통과한 목록
 - **처리**: MERGE 는 `findById` 로 조회한 뒤 BTN·POPUP·AI·DATA 를 덮어쓰고 저장합니다. 빈 팝업·AI·데이터는 NULL 로 저장합니다. DEL 은 행이 있을 때만 삭제합니다
 - **출력**: `cnt_merge` · `cnt_delete`. 없는 행의 DEL 은 집계하지 않습니다
+- **이력**: 실제로 바뀐 줄만 `TB_MCM_SEC_PERM_HIS`(메모 `[퍼미션 관리] 퍼미션 저장`)·`TB_MCM_SEC_PERM_HIS_DTL`(`ROLE_OBJ`) 에 기록합니다. 사람 수는 계산하지 않습니다(`-1`). 권한 작업대 [이력]에서 조회합니다
 - **비고**: 감사 칸은 `McmAuditListener` 가 채웁니다
-- **소스**: :330-349
+- **소스**: :330-349 · `csa/commPerm/PermHistoryWriter.java`
 </details>
 
 <details>

@@ -492,6 +492,9 @@ MDM(8096)의 컬럼 사전·도메인·룰·룰 세트·마스터코드·전문 
      security:
        client-key: ${BACKEND_CLIENT_KEY}
        client-key-skip-paths: /auth/,/api/auth/,/actuator/   # override 시 기본 3종이 통째로 대체되므로 전부 나열
+       permission-check:                    # 화면 권한 검사(Security-Guide §6.1)
+         enabled: ${PERMISSION_CHECK_ENABLED:true}
+         mcm-base-url: ${MCM_WAS_URL:http://localhost:8100}
      oasis:
        service-group: {m}
    ```
@@ -504,6 +507,7 @@ MDM(8096)의 컬럼 사전·도메인·룰·룰 세트·마스터코드·전문 
    > 지금 화면은 모듈 상태를 로그인 이동 없이 「인증 실패」 로 보여 주지만, 그 모듈은 여전히 쓸 수 없다.
 
 3. **MDM 캐시(yml)** — 위 절의 `cactus.mdm` 블록(`enabled`·`module: {m}`·`base-url`·`client-key` 등)을 같은 `cactus:` 아래에 둔다.
+   **mdm 의 `application.yml` `permission-check.callers` 에도 `system:{m}` 을 더한다** — 빠지면 mdm 이 메타 요청을 403 으로 거절한다.
 4. **포털 `.env`** — `src/frontend/m-mcm/.env` 에 `{M}_WAS_URL`(대문자 모듈 이름, 예 `MMM_WAS_URL=http://localhost:80xx`)을 둔다. BFF 가 이 값으로
    `/api/{m}/...` 를 넘긴다. `proxy.ts` 는 고치지 않는다(mdmMeta 규칙이 모듈 이름과 무관하다).
 5. **화면 목록** — `src/frontend/m-mcm/page-components/csa/mdmCacheMng/types.ts` 의 `MDM_CACHE_MODULES` 에 `{m}` 을 더한다.

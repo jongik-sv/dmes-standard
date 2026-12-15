@@ -15,7 +15,7 @@ import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, DateRangePicker, Textarea } from "@dk-oasis/shared/form";
 import type { HistoryDtlRow, HistoryRow, ImpactResult, PermBenchApi, YN } from "./types";
 import { fmtNum, type BenchIndex } from "./model";
-import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, historyTpLabel, historyValText, impactPeople, type ApplyOutcome } from "./draft";
+import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, historyTpLabel, historyUserCnt, historyValText, impactPeople, type ApplyOutcome } from "./draft";
 import { fmtTime } from "./DraftParts";
 import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, exceptionTexts, retireBlocked, similarRows, simPrefixRoom, verdictText } from "./similar";
 import { retireText } from "./clean";
@@ -203,8 +203,8 @@ const HIS_COLUMNS: GridColumn[] = [
   { key: "APPLY_USER_ID", header: "적용한 사람", width: 100, meta: false },
   { key: "APPLY_AT", header: "적용 시각", width: 120, meta: false, render: (v) => fmtTime(v == null ? null : String(v)) },
   { key: "CHANGE_CNT", header: "바꾼 것", width: 70, align: "right", meta: false },
-  { key: "GAIN_USER_CNT", header: "얻는 사람", width: 80, align: "right", meta: false },
-  { key: "LOSE_USER_CNT", header: "잃는 사람", width: 80, align: "right", meta: false },
+  { key: "GAIN_USER_CNT", header: "얻는 사람", width: 80, align: "right", meta: false, render: historyUserCnt },
+  { key: "LOSE_USER_CNT", header: "잃는 사람", width: 80, align: "right", meta: false, render: historyUserCnt },
   { key: "APPLY_MEMO", header: "메모", width: 220, meta: false },
 ];
 

@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -223,8 +224,8 @@ public class CommUserMngSaveService {
      * <p>FE 의 단일 "저장" 버튼이 master rows 의 변경된 모든 row 를 일괄 전송.
      * 본 메서드가 row 별 {@code rowStatus} 를 보고 분기 처리:
      * <ul>
-     *   <li>{@code "inserted"} / {@code "C"} → {@link #applyInsert(Map)} (As-Is regCmUser — TB_MCM_SEC_USER + PWD + HIS)</li>
-     *   <li>{@code "updated"}  / {@code "U"} → {@link #applyUpdate(Map)} (As-Is saveCmUser — 12 컬럼 UPDATE)</li>
+     *   <li>{@code "inserted"} / {@code "C"} → {@link #applyInsert(Map, Set)} (As-Is regCmUser — TB_MCM_SEC_USER + PWD + HIS)</li>
+     *   <li>{@code "updated"}  / {@code "U"} → {@link #applyUpdate(Map, Set)} (As-Is saveCmUser — 12 컬럼 UPDATE)</li>
      *   <li>{@code "deleted"}  / {@code "D"} → {@link #applyDelete(Map)} (As-Is deleteCmUser — 논리삭제 + HIS)</li>
      * </ul>
      *
@@ -239,6 +240,7 @@ public class CommUserMngSaveService {
         SysadminGuard.Check sysadminCheck = anyStatus(master, "updated", "U", "deleted", "D")
                 ? sysadminGuard.begin(SysadminGuard.PERM_BUSY) : null;
         int cnt = 0;
+        Set<String> newEmpNos = new LinkedHashSet<>(); // 이번에 새로 넣거나 바꾼 사번(중복 확인 대상)
         List<LocalDate> sysadminEnds = new ArrayList<>(); // SYSADMIN 보유자에게 넣은 미래 기한일(D15)
         if (master != null) {
             for (Map<String, Object> row : master) {
@@ -255,9 +257,9 @@ public class CommUserMngSaveService {
                     if (end != null) sysadminEnds.add(end.toLocalDate());
                 }
                 if ("inserted".equals(status) || "C".equals(status)) {
-                    if (applyInsert(row)) cnt++;
+                    if (applyInsert(row, newEmpNos)) cnt++;
                 } else if ("updated".equals(status) || "U".equals(status)) {
-                    if (applyUpdate(row)) cnt++;
+                    if (applyUpdate(row, newEmpNos)) cnt++;
                 } else if ("deleted".equals(status) || "D".equals(status)) {
                     if (applyDelete(row)) cnt++;
                 } else {
@@ -265,11 +267,33 @@ public class CommUserMngSaveService {
                 }
             }
         }
+        requireEmpNoUnique(newEmpNos);
         verifySysadmin(sysadminCheck);
         if (sysadminCheck != null) sysadminGuard.verifyFutureEnd(sysadminEnds, SysadminGuard.LAST_SYSADMIN);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("cnt_save", cnt);
         return out;
+    }
+
+    /**
+     * 사번 중복 거절(2026-12-15). 모든 줄을 쓴 뒤에 보므로 같이 저장한 줄끼리의 중복도 잡고, 두 사람의 사번을 한 번에 맞바꾸는 저장은 통과한다.
+     * 거절하면 저장 전체가 되돌아간다. 퇴직자의 사번도 쓰는 중으로 본다 — 인사 연동이 사번으로 계정을 찾고, 둘 이상이면 처리하지 못한다.
+     * 사번을 바꾸지 않은 줄은 보지 않는다 — 전부터 겹쳐 있던 사람도 다른 칸은 고칠 수 있어야 한다.
+     */
+    private void requireEmpNoUnique(Set<String> empNos) {
+        for (String empNo : empNos) {
+            List<String> users = secUserRepository.findUserIdsByEmpNoKey(empNo);
+            if (users.size() > 1) {
+                throw new BusinessException(ErrorCode.DUPLICATE_DATA,
+                        "사번이 중복되었습니다: " + empNo + " (사용자ID " + String.join(", ", users) + ")");
+            }
+        }
+    }
+
+    /** 사번 비교 값 — 앞뒤 공백·대소문자를 무시한다. 빈 사번은 null(중복으로 보지 않는다). */
+    private static String empNoKey(String empNo) {
+        String v = blankToNull(empNo);
+        return v == null ? null : v.toUpperCase(Locale.ROOT);
     }
 
     private static boolean containsIgnoreCase(Set<String> ids, String id) {
@@ -283,7 +307,7 @@ public class CommUserMngSaveService {
      * inserted 분기 — As-Is regCmUser 로직 흡수 (insertCommUser + mergeCommonPwdInit + TB_MCM_SEC_USER_HIS).
      * INF_REQ_NO / DESCRIPTION 은 null 로 적재 (정책 제거).
      */
-    private boolean applyInsert(Map<String, Object> row) {
+    private boolean applyInsert(Map<String, Object> row, Set<String> newEmpNos) {
         String userId = strOf(row.get("USER_ID"));
         String userEmpNo = strOf(row.get("USER_EMP_NO"));
         if (secUserRepository.existsById(userId)) {
@@ -315,6 +339,7 @@ public class CommUserMngSaveService {
         u.setPwdFailCount(0L);
         u.setPwdExpiryExemptYn(yn(row.get("PWD_EXPIRY_EXEMPT_YN")));
         secUserRepository.save(u);
+        if (empNoKey(userEmpNo) != null) newEmpNos.add(empNoKey(userEmpNo));
 
         // 임시 비밀번호(D9) — 마지막 변경일 빈칸, 신규 계정은 7일 뒤 23:59:59 까지(D10)
         pwdWriter.resetToInitial(userId, userEmpNo, true);
@@ -328,7 +353,7 @@ public class CommUserMngSaveService {
     }
 
     /** updated 분기 — As-Is updateCommUser (xml:110~128) 12 컬럼 UPDATE. */
-    private boolean applyUpdate(Map<String, Object> row) {
+    private boolean applyUpdate(Map<String, Object> row, Set<String> newEmpNos) {
         String userId = strOf(row.get("USER_ID"));
         SecUser entity = secUserRepository.findById(userId).orElse(null);
         if (entity == null) {
@@ -345,6 +370,8 @@ public class CommUserMngSaveService {
         if (!Objects.equals(blankToNull(entity.getInOutEmpTp()), blankToNull(inOutAfter))) {
             requireInOutInMaster(inOutAfter);
         }
+        String empNoAfter = empNoKey(strOf(row.get("USER_EMP_NO")));
+        if (empNoAfter != null && !empNoAfter.equals(empNoKey(entity.getUserEmpNo()))) newEmpNos.add(empNoAfter);
         entity.setUserEmpNo(strOf(row.get("USER_EMP_NO")));
         entity.setUserNm(strOf(row.get("USER_NM")));
         entity.setStartActiveDate(parseLocalDateTime(row.get("START_ACTIVE_DATE"), entity.getStartActiveDate()));

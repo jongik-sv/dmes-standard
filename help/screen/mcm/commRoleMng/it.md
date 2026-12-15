@@ -106,7 +106,7 @@ MERGE 조건 = BTN ≠ 빈 값  AND  BTN ⊆ 오브젝트.BTN  AND  POPUP ⊆ �
 
 - 비교 대상 = 사용 중이고 유효 기간 안인 역할, SYSADMIN 제외. 기준값과는 반올림 전 값으로 비교합니다.
 - 사유는 5자 이상(코드 포인트)입니다.
-- 이력 메모 = `[유사] R≈S 92.0% · 사유: …`, SUBSET 은 `[포함] R⊂S · 사유: …` 이고 1,000자 이하입니다.
+- 사유를 받은 저장의 이력 메모 = `[유사] R≈S 92.0% · 사유: …`, SUBSET 은 `[포함] R⊂S · 사유: …` 이고 1,000자 이하입니다.
 - 기준값: `RoleSimilarity.java` :42-43.
 
 ### 점검 칩과 정리 상태
@@ -214,6 +214,7 @@ flowchart TD
 
 - **입력**: 검사를 지난 행
 - **처리**: 삭제 = 연결 수를 다시 집계한 뒤 `deleteById`. 추가·수정 = `findById` 후 upsert. 기존 행의 USE_TP·유효 기간이 바뀌었는지 확인합니다
+- **이력**: 실제로 바뀐 역할만 이력 줄(`ROLE`)로 모읍니다. 값은 이름·목적·사용 여부·시작일·종료일입니다
 - **출력**: `TB_MCM_SEC_ROLE` 저장. 감사 9칸은 `McmAuditListener` 가 채웁니다
 - **예외**: ROLE_ID 가 빈 행·알 수 없는 상태는 로그만 남기고 건너뜁니다
 - **소스**: :245-303 · `entity/SecRole.java`
@@ -223,7 +224,7 @@ flowchart TD
 <summary>**P-05** SYSADMIN 확인·이벤트·응답</summary>
 
 - **입력**: 바뀐 역할 ID(USE_TP·유효 기간 변경, 삭제)
-- **처리**: SYSADMIN 역할을 수정했으면 저장 전에 잡은 잠금으로 0명·본인 해제 여부를 확인합니다. 바뀐 역할이 있으면 `RoleChangedEvent` 를 발행합니다
+- **처리**: SYSADMIN 역할을 수정했으면 저장 전에 잡은 잠금으로 0명·본인 해제 여부를 확인합니다. 이력을 기록한 뒤, 바뀐 역할이 있으면 `RoleChangedEvent` 를 발행합니다
 - **출력**: `cnt_merge` · `ds_main`(조건 없이 전체 역할)
 - **예외**: 마지막 시스템관리자 → `마지막 시스템관리자는 …`, 본인 → `본인 계정의 시스템관리자 권한은 …`. 트랜잭션 전체 롤백
 - **비고**: 이름·설명만 바꾸면 이벤트를 발행하지 않습니다
@@ -260,10 +261,10 @@ flowchart TD
 
 - **입력**: P-06 결과, P-07 메모
 - **처리**: DEL = 있으면 삭제. MERGE = 없으면 추가하고 있으면 BTN·POPUP·DATA 를 수정합니다. 실제로 바뀐 줄만 이력 줄로 모읍니다
-- **출력**: `TB_MCM_SEC_ROLE_PERM`. 사유를 받은 저장만 `TB_MCM_SEC_PERM_HIS`(APPLY_ID `PA…`)·`TB_MCM_SEC_PERM_HIS_DTL`(ROLE_OBJ) 에 기록합니다
+- **출력**: `TB_MCM_SEC_ROLE_PERM`. 바뀐 줄이 있으면 `TB_MCM_SEC_PERM_HIS`(APPLY_ID `PA…`)·`TB_MCM_SEC_PERM_HIS_DTL`(ROLE_OBJ) 에 기록합니다. 데이터 권한만 바꿔도 기록합니다(`|DATA=…`). 메모는 사유를 받았으면 P-07 메모, 아니면 `[역할 관리] 퍼미션 저장` 입니다
 - **응답**: `cnt_merge` · `cnt_delete` · `SIM_VERDICT` · `SIM_REASON_CD` · `SIM_ROLE_ID` · `SIM_PCT` · `APPLY_ID`
-- **예외**: 로그인 사용자를 알 수 없으면 `PERM_NO_USER`
-- **소스**: :490-547 · `writeHistory` :644
+- **비고**: 로그인 사용자를 알 수 없는 호출은 적용자를 `SYSTEM` 으로 기록합니다
+- **소스**: :490-547 · `csa/commPerm/PermHistoryWriter.java` `write`
 </details>
 
 ### 그대로 둠 P-09
@@ -396,7 +397,7 @@ flowchart TD
 - `TB_MCM_SEC_OBJ`: 오브젝트 허용 값. 퍼미션 검사의 상한입니다
 - `TB_MCM_SEC_ROLEGROUP_MAPPING`: 그룹-역할 연결. 삭제 검사·그룹 수에 사용하고, 합치기·나누기가 수정합니다
 - `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD`: 대표 메뉴 경로, 폴더 오브젝트, 「폴더 여러 곳」 판정
-- `TB_MCM_SEC_PERM_HIS` · `TB_MCM_SEC_PERM_HIS_DTL`: 사유를 받은 저장·정리 적용의 이력
+- `TB_MCM_SEC_PERM_HIS` · `TB_MCM_SEC_PERM_HIS_DTL`: 역할 저장·퍼미션 저장·정리 적용의 이력. 권한 작업대 [이력]에서 조회합니다
 
 ## 런타임
 

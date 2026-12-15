@@ -15,7 +15,8 @@
  *   5) LoV              → 인증만 (마스터 코드 콤보 /api/{m}/lov/master/* 만)
  *   6) RBAC 3패턴       → 서버캐시 권한키 멤버십 검증 (미보유 403) — SYSADMIN 프리패스 제거
  *                         (2026-07-30, 롤 무관 멤버십. BE 브레이크글라스 시 perm-keys=["*"] 로 전면 통과)
- *   7) 미매칭           → RBAC_DEFAULT_DENY=true 면 403, 아니면 통과 (aps/mpn/kmc rest 등)
+ *   7) 미매칭           → 403(권한키를 만들 수 없는 경로). 급할 때만 RBAC_DEFAULT_DENY=false 로 임시로 연다(2026-12-15 기본값을 차단으로 바꿈)
+ *   8) REST 허용 목록   → 위를 통과한 REST 신경로도 권한키에 적힌 BE 경로·메서드만(lib/http/rest-routes.ts, 2026-12-15)
  *   (예외) /api/mcm/internal/cache/invalidate-role → 서버 간 호출 전용. 세션·RBAC 대신 BE → BFF 전용 비밀(X-Bff-Internal-Secret =
  *         BFF_INTERNAL_SECRET)만 본다(lib/http/internal-call.ts). BFF → BE 마스터 비밀(BACKEND_CLIENT_KEY·X-Client-Key)은 여기서 받지
  *         않는다. /api/mcm/internal/ 아래 다른 경로는 404.
@@ -42,6 +43,7 @@ import {
   isTrustedInternalCall,
 } from "@/lib/http/internal-call";
 import { isUnsafeApiPath } from "@/lib/http/path-guard";
+import { isUnlistedRestCall } from "@/lib/http/rest-routes";
 
 const AUTH_SECRET = process.env.AUTH_SECRET;
 
@@ -55,10 +57,11 @@ const AUTH_SECRET = process.env.AUTH_SECRET;
  *    BE 는 cactus.inbound.service-routes·query-routes(기본 꺼짐)와 mcm EndpointPermissionFilter.isDirectRoute 가 같은 경로를 막는다.
  *    경로를 켜는 회차에서 이 자리를 권한키 판정으로 바꾼다(query-route 설계 §4 S2: /query/{objId}.{action} → module/objId/action).
  *  - LoV: 모듈 무관 `/lov/master/*` — cross-domain 마스터 코드 콤보 옵션(인증만).
- *  - unmatchedDeny: 지금 false(rest 는 신경로 규약 `/rest/{objId}/{action}/**` 로 RBAC 편입, 2026-07-28). 마이그레이션 후 `RBAC_DEFAULT_DENY=true` 로 전면차단.
+ *  - unmatchedDeny: 권한키를 만들 수 없는 경로는 403(2026-12-15). 화면이 부르는 경로는 모두 위 종류 안에 있다 — 새 호출은 OASIS·REST 신경로
+ *    규약을 따르면 된다. 막혀서 업무가 멈추면 환경변수 `RBAC_DEFAULT_DENY=false` 로 잠시 열고 원인 경로를 규약에 맞춘다.
  */
 const RBAC_POLICY: RbacPolicyConfig = {
-  publicPrefixes: ["/api/auth/", "/api/mcm/auth/"],
+  publicPrefixes: ["/api/auth/"],
   authOnlyPrefixes: [
     "/api/mcm/oasis/secUser/myMenus", // myMenus, myMenusTree
     "/api/mcm/oasis/secUser/myPermissions",
@@ -109,7 +112,7 @@ const RBAC_POLICY: RbacPolicyConfig = {
   authOnlyReadPatterns: [/^\/api\/mcm\/rest\/widgetMedia\/file\/api\/mcm\/widgetMedia\/file\/[0-9a-f]{32}$/],
   denyPatterns: [/^\/api\/[^/]+\/(?:service|query|lov\/(?:query|service))(?:\/|$)/],
   lovPattern: /^\/api\/[^/]+\/lov\/master\//,
-  unmatchedDeny: process.env.RBAC_DEFAULT_DENY === "true",
+  unmatchedDeny: process.env.RBAC_DEFAULT_DENY !== "false",
 };
 
 // 포탈 페이지 인증 보호 (shared 제공)
@@ -213,6 +216,11 @@ export async function guardApiRequest(req: NextRequest): Promise<NextResponse | 
       console.warn(`[RBAC] 403 막힌 경로 — user=${userId} ${req.method} ${path}`);
       return jsonError("FORBIDDEN", "허용되지 않는 경로입니다.", 403);
     case "pass":
+      // 권한이 있어도 REST 신경로는 그 권한에 적힌 BE 경로만 — 로그 조회 권한으로 DB 조회까지 닿던 길을 막는다.
+      if (isUnlistedRestCall(req.method, path)) {
+        console.warn(`[RBAC] 403 허용 목록 밖 REST — user=${userId} ${req.method} ${path} (lib/http/rest-routes.ts)`);
+        return jsonError("FORBIDDEN", "허용되지 않는 경로입니다.", 403);
+      }
       return null;
     default:
       // 모르는 판정은 막는다(fail-closed) — 판정 종류를 더하고 여기를 빠뜨려도 통과하지 않게.

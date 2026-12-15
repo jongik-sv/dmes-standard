@@ -161,10 +161,7 @@ describe("proxy — 경로 모양 검사는 권한 판정보다 먼저", () => {
       await callProxy(`/api/mcm/rest/widgetMedia/file/api/mcm/widgetMedia/file/${FILE_ID}`, "GET")
     ).toEqual({ status: 200, passed: true });
     getUserPerms.mockResolvedValue(["mcm/x/download", "analog/logviewer/search"]);
-    expect(await callProxy("/api/mcm/rest/x/download/api/files/report.v2.xlsx", "GET")).toEqual({
-      status: 200,
-      passed: true,
-    });
+    expect(await callProxy("/api/mcm/oasis/x/download?file=report.v2.xlsx", "GET")).toEqual({ status: 200, passed: true });
     expect(
       await callProxy("/api/analog/rest/logViewer/search/log/range/time?from=1;to=2", "GET")
     ).toEqual({ status: 200, passed: true });
@@ -243,9 +240,9 @@ describe("cactus 직접 실행 경로 — proxy·forwardToBackend 두 곳에서 
     expect(await callProxy("/api/mdm/oasis/query/search")).toEqual({ status: 200, passed: true });
   });
 
-  it("rest 신경로 꼬리로 BE 직접 실행 경로에 닿으면 — proxy 는 화면 권한키로 통과해도 rest 라우트가 403, BE 를 부르지 않는다", async () => {
+  it("rest 신경로 꼬리로 BE 직접 실행 경로에 닿으면 — proxy 허용 목록(rest-routes.ts)이 403, rest 라우트도 따로 403 이고 BE 를 부르지 않는다", async () => {
     getUserPerms.mockResolvedValue(["mdm/codeedit/save"]);
-    expect(await callProxy("/api/mdm/rest/codeEdit/save/service/codeEdit")).toEqual({ status: 200, passed: true });
+    expect(await callProxy("/api/mdm/rest/codeEdit/save/service/codeEdit")).toEqual({ status: 403, passed: false });
     for (const tail of [
       ["service", "codeEdit"],
       ["query", "service", "codeEdit"],
