@@ -28,6 +28,9 @@ export interface MarkdownDocViewerProps {
  * 절 사이 여백은 절(section) 위 padding 으로 준다: 절마다 MarkdownView 가 따로라 첫 요소 위 여백이 0 으로 접히기 때문이다.
  */
 const DOC_STYLE = `
+.cm-doc-viewer { display: flex; height: 100%; min-height: 0; border: 1px solid var(--color-border); }
+/* 창(Modal) 본문·ModalFill 바로 안이면 높이를 따로 주지 않아도 남는 높이를 채우고, 창 크기를 바꾸면 따라 늘고 준다(2026-12-15). */
+.cm-modal-body > .cm-doc-viewer, .cm-modal-fill > .cm-doc-viewer, .cm-modal-fill-part > .cm-doc-viewer { flex: 1 1 0; height: auto; min-height: 240px; }
 .cm-doc-body { line-height: 1.7; }
 .cm-doc-body-inner { max-width: 820px; }
 .cm-doc-body .cm-md-view { line-height: 1.7; }
@@ -112,7 +115,7 @@ export function MarkdownDocViewer({
   return (
     <div
       data-testid={testId}
-      style={{ display: "flex", height: "100%", minHeight: 0, border: "1px solid var(--color-border)" }}
+      className="cm-doc-viewer"
     >
       <nav
         ref={tocRef}

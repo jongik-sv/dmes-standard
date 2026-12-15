@@ -63,6 +63,11 @@ export function UnitRegModal({ open, isBusy, onClose, onSubmit }: {
 </Modal>
 ```
 
+### footer 위치
+
+footer 는 본문 맨 아래에 붙는다(`margin-top: auto`). 내용이 창보다 짧거나 창을 키워도 단추 아래에 빈 공간이 남지 않는다. 내용이 길면 본문과 함께 스크롤된다.
+본문을 채워야 하는 내용(그리드·문서 보기)은 고정 높이 상자로 감싸지 말고 `ModalFill`·`ModalFillPart` 에 넣는다. `MarkdownDocViewer` 는 본문 바로 안에 두면 스스로 채운다.
+
 ### footer 버튼 순서
 
 취소(왼쪽, 기본 variant) → 실행(오른쪽, `variant="primary"`). 실행 문구는 동작 그대로("저장"·"적용"·"선택")다. footer 는 오른쪽 정렬이라 DOM 순서가 그대로 왼쪽에서 오른쪽 순서가 된다.

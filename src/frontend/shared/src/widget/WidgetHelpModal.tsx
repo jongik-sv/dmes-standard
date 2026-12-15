@@ -17,7 +17,7 @@ const MarkdownDocViewer = lazy(() => import("@dk-oasis/shared/markdown-editor").
 
 /** 모달을 화면 거의 전체로 키우고 본문 줄 길이를 제한한다(선택자를 한 단계 높여 shared 기본값을 덮어쓴다). */
 const HELP_MODAL_STYLE = `
-.cm-modal.cm-widget-help-modal { --modal-size: min(92vw, 1600px); --modal-y-offset: 4dvh; min-height: 0; }
+.cm-modal.cm-widget-help-modal { --modal-size: min(92vw, 1600px); --modal-y-offset: 4dvh; min-height: min(92dvh, calc(100dvh - 32px)); }
 .mantine-Modal-inner:has(.cm-widget-help-modal) { --modal-inner-x-offset: 4vw; --modal-inner-y-offset: 4dvh; }
 .cm-widget-help-modal .cm-doc-body-inner { max-width: 960px; }
 `;
@@ -52,7 +52,7 @@ export default function WidgetHelpModal({ help, onClose }: WidgetHelpModalProps)
   return (
     <Modal open onClose={onClose} title={help.title} size="xl" className="cm-widget-help-modal">
       <style>{HELP_MODAL_STYLE}</style>
-      <div style={{ height: "calc(92dvh - 140px)", minHeight: 320 }} data-testid="widget-help-body">
+      <div className="cm-modal-fill" style={{ minHeight: 320 }} data-testid="widget-help-body">
         {state.status === "ready" ? (
           <Suspense
             fallback={

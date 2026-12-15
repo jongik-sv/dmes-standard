@@ -4311,6 +4311,11 @@ export function UnitRegModal({ open, isBusy, onClose, onSubmit }: {
 </Modal>
 ```
 
+### footer 위치
+
+footer 는 본문 맨 아래에 붙는다(`margin-top: auto`). 내용이 창보다 짧거나 창을 키워도 단추 아래에 빈 공간이 남지 않는다. 내용이 길면 본문과 함께 스크롤된다.
+본문을 채워야 하는 내용(그리드·문서 보기)은 고정 높이 상자로 감싸지 말고 `ModalFill`·`ModalFillPart` 에 넣는다. `MarkdownDocViewer` 는 본문 바로 안에 두면 스스로 채운다.
+
 ### footer 버튼 순서
 
 취소(왼쪽, 기본 variant) → 실행(오른쪽, `variant="primary"`). 실행 문구는 동작 그대로("저장"·"적용"·"선택")다. footer 는 오른쪽 정렬이라 DOM 순서가 그대로 왼쪽에서 오른쪽 순서가 된다.
@@ -7620,11 +7625,14 @@ import { MarkdownView } from "@dk-oasis/shared/markdown-editor";
 ```tsx
 import { MarkdownDocViewer } from "@dk-oasis/shared/markdown-editor";
 
-// 모달·서랍 안에서 높이를 채운다(뿌리가 height:100% 이므로 부모가 높이를 가져야 한다).
-<div style={{ height: "calc(100vh - 120px)" }}>
-  <MarkdownDocViewer markdown={GUIDE_MARKDOWN} />
-</div>
+// 창(Modal) 본문 바로 안에 둔다 — 높이를 따로 주지 않아도 창의 남는 높이를 채우고, 창 크기를 바꾸면 따라 늘고 준다.
+<Modal open={open} title="가이드" size="xl" onClose={onClose} footer={<Button onClick={onClose}>닫기</Button>}>
+  <MarkdownDocViewer markdown={GUIDE_MARKDOWN} skipTitle />
+</Modal>
 ```
+
+- 높이: 창 본문(`.cm-modal-body`)·`ModalFill`·`ModalFillPart` 바로 안이면 남는 높이를 채운다(최소 240px). 그 밖(서랍·패널)에서는 뿌리가 `height:100%` 라 부모가 높이를 가져야 한다.
+- 창 안에서 `calc(…vh - …px)` 같은 고정 높이 상자로 감싸지 않는다. 창을 키워도 문서가 따라 커지지 않고 아래가 비어 보인다(2026-12-15 회의 위젯 크게 보기 지적).
 
 - Props: `markdown`(원문, 필수), `testId`(기본 `md-doc-viewer`), `tocWidth`(목차 폭 px, 기본 220), `skipTitle`(문서 제목 `#` 절을 그리지 않음, 모달 제목에 이미 보일 때), `ariaLabel`(본문·목차 영역 접근 이름, 기본 `문서`).
 - 접근성: 본문은 `role=region`·`tabIndex=0` 이고 목차를 누르면 그 절로 초점이 옮겨진다. `prefers-reduced-motion` 이면 부드러운 이동을 끈다. 색·글자 크기는 `--color-*`·`--font-size-*` 토큰만 쓴다.

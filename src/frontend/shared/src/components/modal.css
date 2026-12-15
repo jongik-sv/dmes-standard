@@ -63,7 +63,10 @@
   background-color: var(--color-bg-light);
 }
 
+/* 본문(flex column) 안 마지막 줄 — margin-top:auto 로 내용이 창보다 짧아도 창 맨 아래에 붙는다(2026-12-15, 단추 아래 빈 공간이 남던 문제). */
 .cm-modal-footer {
+  margin-top: auto;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
