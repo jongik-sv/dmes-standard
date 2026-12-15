@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f79ea00e49fe3ae1ef4ecec2f1e7ad23171cc51da0ddc9b398956e3b87300dc7 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4ad85038163f97656be34e027bd73b57b768072cd1e748afd40ff10862056f92 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -214,3 +214,9 @@
   로그 뷰어의 요청 경로, 로그 파일 설정, 상한과 장애 대응을 설명합니다
   찾는 말: 로그 뷰어 설정, analog-express, ANALOG_LOG_BASE_DIR, ANALOG_MODULES, 허용되지 않은 module, 로그 트리 분석 요청이 많습니다, 로그 동기화 실패, LogSearchController, analog 서버
 - [로그 뷰어 — 소스·서비스·권한](screen/analog/logViewer/it.gen.md)
+
+## 위젯
+
+- [최근 회의 위젯 — IT 담당자 안내](widget/meeting/it.md)
+  또박또박 대리 호출, 설정, 시험판 한계와 사용자별 전환 할 일을 설명합니다
+  찾는 말: widgetExt, meetings, meetingSummary, MeetingService, WIDGET_MEETING_TOKEN, 또박또박, 협업자

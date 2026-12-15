@@ -200,6 +200,15 @@ dmes:
         mdm-schema: ${WIDGET_EXCHANGE_MDM_SCHEMA:MDMAPUSER}   # 마스터 표가 있는 스키마(영문 대문자·숫자·밑줄, 30자 이내)
       weather:
         base-url: https://api.open-meteo.com/v1/forecast
+      # 최근 회의 위젯(또박또박 회의 API, 2026-12-15). 시험판 — 공용 토큰 하나로 정해 둔 프로젝트의 회의를 모두에게 보인다.
+      # TODO ②안: 또박또박 협업자로 등록된 사용자만 그 회의를 보게 바꾼다(MeetingService 주석). 토큰·주소가 비면 위젯은 「설정되지 않음」.
+      meeting:
+        base-url: ${WIDGET_MEETING_BASE_URL:}          # https 주소
+        token: ${WIDGET_MEETING_TOKEN:}                # ddbk_… — 환경변수로만 넣는다(로그에는 「설정됨」만)
+        project-id: ${WIDGET_MEETING_PROJECT_ID:0}     # 보여 줄 또박또박 프로젝트 ID
+        cert-sha256: ${WIDGET_MEETING_CERT_SHA256:}    # 자체 서명 인증서면 그 SHA-256 지문(이 인증서만 믿는다)
+        limit: ${WIDGET_MEETING_LIMIT:20}
+        cache-sec: 120
     # AI 챗봇 위젯(§9). provider 가 빈 값이면 가짜 공급자(정해진 답)로 동작한다.
     llm:
       provider: ${WIDGET_LLM_PROVIDER:}      # "" (가짜) | anthropic | openai(OpenAI 호환 — Ollama·vLLM 등 포함)

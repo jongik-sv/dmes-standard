@@ -20,7 +20,7 @@ public final class ObjPermCatalog {
     private static final Set<String> IDS;
 
     static {
-        BTN.put("aiPanel", "info,step");
+        BTN.put("aiPanel", "feedback,info,step");
         BTN.put("codeCateEdit", "compare,restore,save,search,validate,view");
         BTN.put("codeConfirm", "confirm,search,validate,view");
         BTN.put("codeEdit", "confirm,delete,execute,handover,lock,reg,restore,save,search,unlock,view");
@@ -82,7 +82,7 @@ public final class ObjPermCatalog {
         BTN.put("widgetChat", "history,reset,send");
         BTN.put("widgetData", "run");
         BTN.put("widgetDef", "list");
-        BTN.put("widgetExt", "exchange,options,weather");
+        BTN.put("widgetExt", "exchange,meetingSummary,meetings,options,weather");
         BTN.put("widgetMemo", "load,save");
         Set<String> ids = new TreeSet<>(BTN.keySet());
         ids.addAll(POPUP.keySet());

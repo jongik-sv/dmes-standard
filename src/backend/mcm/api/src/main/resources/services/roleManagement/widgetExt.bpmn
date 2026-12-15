@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="widgetExtDefinitions" targetNamespace="http://dongkuk.com/dmes/mcm" exporter="bpmn-tool" exporterVersion="1.2.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
   <bpmn:process id="widgetExt" name="환율·날씨 위젯 서비스" isExecutable="true">
-    <bpmn:documentation>환율·날씨 위젯(서버 대리 호출·캐시) — 스펙 2026-10-02-widget-admin-generic §5.1·§8. 공용 정보라 AUTH_ONLY. options = 위젯 편집기 선택지(환율 마스터 통화·날씨 수집 지점).</bpmn:documentation>
+    <bpmn:documentation>환율·날씨 위젯(서버 대리 호출·캐시) — 스펙 2026-10-02-widget-admin-generic §5.1·§8. 공용 정보라 AUTH_ONLY. options = 위젯 편집기 선택지(환율 마스터 통화·날씨 수집 지점).
+meetings·meetingSummary = 최근 회의 위젯(또박또박 회의 API 대리 호출, 2026-12-15). 시험판: 공용 토큰 + 정해 둔 프로젝트. TODO ②안 — 또박또박 협업자로 등록된 사용자만 그 회의를 보게 바꾼다(MeetingService 주석).</bpmn:documentation>
     <bpmn:startEvent id="start">
       <bpmn:outgoing>flow_to_gw</bpmn:outgoing>
     </bpmn:startEvent>
@@ -15,6 +16,8 @@
       <bpmn:outgoing>flow_exchange</bpmn:outgoing>
       <bpmn:outgoing>flow_weather</bpmn:outgoing>
       <bpmn:outgoing>flow_options</bpmn:outgoing>
+      <bpmn:outgoing>flow_meetings</bpmn:outgoing>
+      <bpmn:outgoing>flow_meetingSummary</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:serviceTask id="exchangeTask" name="환율 조회" camunda:class="widgetExtService">
       <bpmn:extensionElements>
@@ -57,6 +60,33 @@
     <bpmn:endEvent id="endOptions">
       <bpmn:incoming>flow_options_end</bpmn:incoming>
     </bpmn:endEvent>
+    <bpmn:serviceTask id="meetingsTask" name="최근 회의 목록" camunda:class="widgetMeetingService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="meetings" />
+          <camunda:property name="output" value="result" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_meetings</bpmn:incoming>
+      <bpmn:outgoing>flow_meetings_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="endMeetings">
+      <bpmn:incoming>flow_meetings_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="meetingSummaryTask" name="회의 요약" camunda:class="widgetMeetingService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="meetingSummary" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.widget.ext.dto.WidgetExtMeetingRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_meetingSummary</bpmn:incoming>
+      <bpmn:outgoing>flow_meetingSummary_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="endMeetingSummary">
+      <bpmn:incoming>flow_meetingSummary_end</bpmn:incoming>
+    </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_to_gw" sourceRef="start" targetRef="actionGateway" />
     <bpmn:sequenceFlow id="flow_exchange" name="exchange" sourceRef="actionGateway" targetRef="exchangeTask" />
     <bpmn:sequenceFlow id="flow_exchange_end" sourceRef="exchangeTask" targetRef="endExchange" />
@@ -64,6 +94,10 @@
     <bpmn:sequenceFlow id="flow_weather_end" sourceRef="weatherTask" targetRef="endWeather" />
     <bpmn:sequenceFlow id="flow_options" name="options" sourceRef="actionGateway" targetRef="optionsTask" />
     <bpmn:sequenceFlow id="flow_options_end" sourceRef="optionsTask" targetRef="endOptions" />
+    <bpmn:sequenceFlow id="flow_meetings" name="meetings" sourceRef="actionGateway" targetRef="meetingsTask" />
+    <bpmn:sequenceFlow id="flow_meetings_end" sourceRef="meetingsTask" targetRef="endMeetings" />
+    <bpmn:sequenceFlow id="flow_meetingSummary" name="meetingSummary" sourceRef="actionGateway" targetRef="meetingSummaryTask" />
+    <bpmn:sequenceFlow id="flow_meetingSummary_end" sourceRef="meetingSummaryTask" targetRef="endMeetingSummary" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="widgetExt">
@@ -130,6 +164,42 @@
       <bpmndi:BPMNEdge id="flow_weather_end_di" bpmnElement="flow_weather_end">
         <di:waypoint x="500" y="350" />
         <di:waypoint x="582" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="meetingsTask_di" bpmnElement="meetingsTask">
+        <dc:Bounds x="400" y="590" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endMeetings_di" bpmnElement="endMeetings">
+        <dc:Bounds x="582" y="612" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="meetingSummaryTask_di" bpmnElement="meetingSummaryTask">
+        <dc:Bounds x="400" y="730" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endMeetingSummary_di" bpmnElement="endMeetingSummary">
+        <dc:Bounds x="582" y="752" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_meetings_di" bpmnElement="flow_meetings">
+        <di:waypoint x="295" y="275" />
+        <di:waypoint x="295" y="630" />
+        <di:waypoint x="400" y="630" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="327.5" y="613" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_meetings_end_di" bpmnElement="flow_meetings_end">
+        <di:waypoint x="500" y="630" />
+        <di:waypoint x="582" y="630" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_meetingSummary_di" bpmnElement="flow_meetingSummary">
+        <di:waypoint x="295" y="275" />
+        <di:waypoint x="295" y="770" />
+        <di:waypoint x="400" y="770" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="310" y="753" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_meetingSummary_end_di" bpmnElement="flow_meetingSummary_end">
+        <di:waypoint x="500" y="770" />
+        <di:waypoint x="582" y="770" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

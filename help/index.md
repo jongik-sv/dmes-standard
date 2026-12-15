@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ce346f097251e63850a412fa7d6b6c57aafa25dd5357bfb6e8f2a008d7c03e61 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=880de58adb2a723bc14eb81905d877c9c6bf2e1a11863d4e8d549304e6c5e608 -->
 # 사용자 도움말 목록
 
 ## 공통관리
@@ -162,6 +162,9 @@
 
 ## 위젯
 
+- [최근 회의 위젯](widget/meeting/user.md)
+  또박또박 회의 목록과 고른 회의의 요약을 홈에서 확인합니다
+  찾는 말: 회의, 회의록, 또박또박, 회의 요약, 최근 회의, 홈 위젯
 - [룰 계산기](widget/rule-calc/user.md)
   업무 화면에서 고른 행의 값으로 계산하고 결과를 화면에 넣습니다
   찾는 말: 계산기, 도구, 도구 창, 화면 값 채우기, 화면에 넣기, 원판 중량, 코팅중량, 룰 계산, 자동 계산, 값 가져오기

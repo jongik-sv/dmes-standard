@@ -31,9 +31,62 @@ public class WidgetExtProperties {
 
     private final Exchange exchange = new Exchange();
 
+    private final Meeting meeting = new Meeting();
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public Exchange getExchange() { return exchange; }
+    public Meeting getMeeting() { return meeting; }
+
+    /**
+     * 최근 회의 위젯(또박또박 회의 API, 2026-12-15). <b>시험판</b> — 서버의 공용 토큰 하나로 정해 둔 프로젝트의 회의만 보인다.
+     *
+     * <p>TODO(회의 위젯 ②안): 사용자마다 자기 회의를 보게 바꾼다. 또박또박에서 그 회의의 협업자로 등록된 사용자만 보이게 하고,
+     * 공용 토큰·{@link #projectId} 고정을 없앤다. {@link MeetingService} 머리 주석 참고.
+     */
+    public static class Meeting {
+
+        /** 또박또박 주소(https 주소). 비우거나 토큰이 없으면 위젯은 「설정되지 않음」으로 답한다. */
+        private String baseUrl = "";
+
+        /** 또박또박 API 토큰(ddbk_…). 환경변수로만 넣는다. 로그·toString 에 남기지 않는다. */
+        private String token = "";
+
+        /** 보여 줄 또박또박 프로젝트 ID. 0 이하면 「설정되지 않음」. */
+        private long projectId;
+
+        /**
+         * 자체 서명 인증서를 믿을 때 그 인증서의 SHA-256 지문(콜론·공백 무시, 대소문자 무시). 값이 있으면 이 지문의 인증서만 믿고
+         * 주소 이름 검사는 하지 않는다(지문이 서버를 가린다). 비우면 JVM 기본 신뢰 저장소로 검사한다.
+         */
+        private String certSha256 = "";
+
+        /** 목록 건수(기본 20, 1~50). */
+        private int limit = 20;
+
+        /** 목록·요약을 메모리에 두는 시간(초, 기본 120). 0 이하면 기본값. */
+        private int cacheSec = 120;
+
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public String getToken() { return token; }
+        public void setToken(String token) { this.token = token; }
+        public long getProjectId() { return projectId; }
+        public void setProjectId(long projectId) { this.projectId = projectId; }
+        public String getCertSha256() { return certSha256; }
+        public void setCertSha256(String certSha256) { this.certSha256 = certSha256; }
+        public int getLimit() { return limit; }
+        public void setLimit(int limit) { this.limit = limit; }
+        public int getCacheSec() { return cacheSec; }
+        public void setCacheSec(int cacheSec) { this.cacheSec = cacheSec; }
+
+        @Override
+        public String toString() {
+            return "Meeting{baseUrl=" + baseUrl + ", token=" + (token == null || token.isBlank() ? "없음" : "설정됨")
+                    + ", projectId=" + projectId + ", certSha256=" + (certSha256 == null || certSha256.isBlank() ? "없음" : "설정됨")
+                    + ", limit=" + limit + ", cacheSec=" + cacheSec + "}";
+        }
+    }
 
     /** 환율 제공자 설정. */
     public static class Exchange {

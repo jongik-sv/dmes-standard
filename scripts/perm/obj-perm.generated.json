@@ -1,6 +1,7 @@
 {
   "aiPanel": {
     "btn": [
+      "feedback",
       "info",
       "step"
     ],
@@ -661,6 +662,8 @@
   "widgetExt": {
     "btn": [
       "exchange",
+      "meetingSummary",
+      "meetings",
       "options",
       "weather"
     ],

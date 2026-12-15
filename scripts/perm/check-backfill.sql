@@ -15,7 +15,7 @@
 --   OBJ_NO_VALUE              채울 값이 없어 NULL 로 남을 오브젝트 수(SYSADMIN 이 이 화면의 버튼을 못 쓰므로 보충 파일 점검)
 
 WITH CAT AS (
-    SELECT 'aiPanel' AS OBJECT_ID, 'info,step' AS BTN_CSV, CAST(NULL AS VARCHAR2(1000 CHAR)) AS POP_CSV FROM DUAL
+    SELECT 'aiPanel' AS OBJECT_ID, 'feedback,info,step' AS BTN_CSV, CAST(NULL AS VARCHAR2(1000 CHAR)) AS POP_CSV FROM DUAL
     UNION ALL
     SELECT 'codeCateEdit', 'compare,restore,save,search,validate,view', NULL FROM DUAL
     UNION ALL
@@ -139,7 +139,7 @@ WITH CAT AS (
     UNION ALL
     SELECT 'widgetDef', 'list', NULL FROM DUAL
     UNION ALL
-    SELECT 'widgetExt', 'exchange,options,weather', NULL FROM DUAL
+    SELECT 'widgetExt', 'exchange,meetingSummary,meetings,options,weather', NULL FROM DUAL
     UNION ALL
     SELECT 'widgetMemo', 'load,save', NULL FROM DUAL
 )
