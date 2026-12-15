@@ -60,6 +60,13 @@ class MdmMasterCodesTest {
         return new CodeItemRow(code, V1, OPEN, name, null, seq, Arrays.asList(new String[5]), Arrays.asList(new String[10]));
     }
 
+    /** 속성 칸(attr01~)을 앞에서부터 채운 항목. */
+    private static CodeItemRow item(String code, String name, int seq, String alterName, BigDecimal from, BigDecimal to, String... attrs) {
+        String[] a = new String[10];
+        System.arraycopy(attrs, 0, a, 0, attrs.length);
+        return new CodeItemRow(code, from, to, name, alterName, seq, Arrays.asList(new String[5]), Arrays.asList(a));
+    }
+
     private static CodeRows code(String id, String status, List<CodeVersionRow> versions, CodeItemRow... items) {
         List<CodeCateRow> cates = new ArrayList<>();
         cates.add(new CodeCateRow("BASE", V1, OPEN, "REGEX", ".*", "CODE"));
@@ -137,5 +144,52 @@ class MdmMasterCodesTest {
         CodeResolver failing = mock(CodeResolver.class);
         when(failing.codeList(anyString(), any(), any())).thenThrow(new IllegalStateException("x"));
         assertThat(new MdmMasterCodeProvider(new MdmMasterCodes(fake, failing, CLOCK)).findMasterCodeLov("WIDGET_CTG", null)).isEmpty();
+    }
+
+    @Test
+    void 항목_목록은_목록과_같은_순서에_값이_있는_속성_칸만_싣는다() {
+        fake.rows.put("NOTICE_CTG", code("NOTICE_CTG", "INUSE", released(),
+                item("URGENT", "긴급", 30, "Urgent", V1, OPEN, "danger"),
+                item("NORMAL", "일반", 10, null, V1, OPEN, "neutral", " ", null, "x4"),
+                item("MAINT", "점검", 20, null, V1, OPEN)));
+
+        List<MdmMasterCodes.Item> items = codes.items("NOTICE_CTG", null);
+        assertThat(items).extracting(MdmMasterCodes.Item::code).containsExactly("NORMAL", "MAINT", "URGENT");
+        assertThat(items.get(0).attrs()).containsExactly(Map.entry("ATTR01", "neutral"), Map.entry("ATTR04", "x4"));
+        assertThat(items.get(1).attrs()).isEmpty();
+        assertThat(items.get(2).attrs()).containsExactly(Map.entry("ATTR01", "danger"));
+        assertThat(items.get(2).alterName()).isEqualTo("Urgent");
+        assertThat(codes.items("NOPE", null)).isEmpty();
+        assertThat(codes.items(" ", null)).isEmpty();
+    }
+
+    @Test
+    void 항목_속성은_지금_적용_버전의_행에서_읽는다() {
+        BigDecimal v2 = new BigDecimal("2.000");
+        List<CodeVersionRow> versions = List.of(
+                new CodeVersionRow(V1, "RELEASED", LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2026, 12, 1, 0, 0)),
+                new CodeVersionRow(v2, "RELEASED", LocalDateTime.of(2026, 12, 1, 0, 0), LocalDateTime.of(9999, 12, 31, 0, 0)));
+        fake.rows.put("NOTICE_CTG", code("NOTICE_CTG", "INUSE", versions,
+                item("MAINT", "점검", 20, null, V1, v2, "neutral"),
+                item("MAINT", "점검", 20, null, v2, OPEN, "warning")));
+
+        assertThat(codes.items("NOTICE_CTG", null)).singleElement()
+                .satisfies(i -> assertThat(i.attrs()).containsExactly(Map.entry("ATTR01", "warning")));
+    }
+
+    @Test
+    void 콤보_제공자는_다른_이름과_속성을_LoV_에_싣는다() {
+        fake.rows.put("NOTICE_CTG", code("NOTICE_CTG", "INUSE", released(),
+                item("NORMAL", "일반", 10, null, V1, OPEN, "neutral"),
+                item("URGENT", "긴급", 30, "Urgent", V1, OPEN, "danger")));
+
+        List<Lov> rows = new MdmMasterCodeProvider(codes).findMasterCodeLov("NOTICE_CTG", "ROOT");
+        assertThat(rows).extracting(Lov::getValue).containsExactly("NORMAL", "URGENT");
+        assertThat(rows).extracting(Lov::getAttrs)
+                .containsExactly(Map.of("ATTR01", "neutral"), Map.of("ATTR01", "danger"));
+        assertThat(rows).extracting(Lov::getAlterName).containsExactly(null, "Urgent");
+        // 속성이 없는 코드는 빈 맵 — JSON 에 싣지 않는다
+        assertThat(new MdmMasterCodeProvider(codes).findMasterCodeLov("WIDGET_CTG", null))
+                .allSatisfy(l -> assertThat(l.getAttrs()).isEmpty());
     }
 }
