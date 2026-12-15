@@ -45,7 +45,15 @@ function tid(page: Page, id: string): Locator {
 }
 
 async function openCodeMng(page: Page) {
-  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/, /^마스터 코드$/]);
+  // 폴더 dmc 와 잎 codeMng 의 이름이 같다(마스터 코드). 잎은 그 폴더의 하위 목록 안에서 찾는다.
+  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/]);
+  await page
+    .locator(
+      'xpath=//li[./div[contains(@class,"tree-item")]/span[contains(@class,"item-name") and normalize-space()="마스터 코드"]]' +
+        '/ul/li/div[contains(@class,"tree-item")]/span[contains(@class,"item-name") and normalize-space()="마스터 코드"]',
+    )
+    .first()
+    .click({ timeout: T.UI });
   await expect(tid(page, "code-list")).toBeVisible({ timeout: T.SLOW });
 }
 
