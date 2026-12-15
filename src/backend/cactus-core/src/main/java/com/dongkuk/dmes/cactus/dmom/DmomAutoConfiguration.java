@@ -144,8 +144,8 @@ public class DmomAutoConfiguration {
     @Bean
     @ConditionalOnBean(DmomReceiveDispatcher.class)
     @ConditionalOnMissingBean
-    public DmomReceiveController dmomReceiveController(DmomReceiveDispatcher dispatcher) {
-        return new DmomReceiveController(dispatcher);
+    public DmomReceiveController dmomReceiveController(DmomReceiveDispatcher dispatcher, DmomProperties props) {
+        return new DmomReceiveController(dispatcher, props.getReceiveCallers());
     }
 
     private static SqlSessionTemplate bizTemplate(BeanFactory beanFactory, DmomProperties props) {

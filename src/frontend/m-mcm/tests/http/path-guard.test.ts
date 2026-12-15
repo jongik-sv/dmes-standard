@@ -277,6 +277,24 @@ describe("cactus 직접 실행 경로 — proxy·forwardToBackend 두 곳에서 
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("rest 신경로 꼬리로 서버끼리만 부르는 경로(/dmomApi·/internal·/actuator)·인증 경로에 닿아도 403(2026-12-15)", async () => {
+    for (const tail of [
+      ["dmomApi", "v1", "receive"], // TRANSACTION_CODE 이름의 OASIS 서비스를 바로 실행한다
+      ["internal", "job", "run"],
+      ["internal", "mdm", "userOwnership", "transfer"],
+      ["actuator", "env"],
+      ["auth", "login"],
+      ["api", "auth", "login"],
+      ["", "dmomApi", "v1", "receive"],
+    ]) {
+      const res = await restGet(new NextRequest(`${BFF}/api/mcm/rest/domainMng/search/x`), {
+        params: Promise.resolve({ module: "mcm", objId: "domainMng", action: "search", path: tail }),
+      });
+      expect(res.status, tail.join("/")).toBe(403);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("정상 BE 경로는 그대로 보낸다 — LoV master·rest 꼬리 /api/…", async () => {
     beOk();
     const res = await forwardToBackend(new NextRequest(`${BFF}/api/mcm/lov/master/UNIT/KG`), "mcm", "/lov/master/UNIT/KG");
@@ -304,12 +322,15 @@ describe("cactus 직접 실행 경로 — proxy·forwardToBackend 두 곳에서 
       "/%73ervice/x", "/service/x?y=1", "/q%ZZ", "//service/x", "/%2F/service/x",
       "/oasis/termMng/save", "/mdm/oasis/termMng/save", "/api/mdm/oasis/termMng/save", "/oasis",
       "/api//mdm//oasis/a/b", "/%6Fasis/a/b", "/api/mdm/%6Fasis/a/b",
+      "/dmomApi/v1/receive", "/%64momApi/v1/receive", "/internal/job/run", "/internal", "/actuator/env", "/actuator",
+      "/auth/login", "/api/auth/change-password", "/api//auth/login",
     ]) {
       expect(isBlockedBackendPath(p), p).toBe(true);
     }
     for (const p of [
       "/api/mcm/commWidgetMng/upload", "/api/planned-orders", "/lov/master/UNIT", "/services/x", "/api/service/x",
       "/queryx/a", "/Service/x", "/%2573ervice/x", "/api/mcm/mdmMeta/columns", "/api/mcm/oasisx/a/b", "/api/mpn/x/oasis/a/b",
+      "/internals/x", "/api/internal/x", "/api/mcm/auth/x", "/authx/a", "/log/range/time", "/db/tables",
     ]) {
       expect(isBlockedBackendPath(p), p).toBe(false);
     }

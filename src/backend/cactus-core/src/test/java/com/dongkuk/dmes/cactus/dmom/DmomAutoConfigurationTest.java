@@ -86,6 +86,14 @@ class DmomAutoConfigurationTest {
     }
 
     @Test
+    void 수신_호출자_목록은_설정으로_바꾼다() {
+        runner.run(ctx -> assertThat(ctx.getBean(DmomProperties.class).getReceiveCallers())
+                .containsExactly("SERAI", "CARAVANHUB"));
+        runner.withPropertyValues("cactus.dmom.receive-callers=HUB2")
+                .run(ctx -> assertThat(ctx.getBean(DmomProperties.class).getReceiveCallers()).containsExactly("HUB2"));
+    }
+
+    @Test
     void autoconfig_after에_OasisAutoConfiguration_명시됨() {
         // 회귀 가드(버그#1): 수신 빈의 @ConditionalOnBean(ServiceStarter) 가 ServiceStarter 등록 후 평가되도록
         // OasisAutoConfiguration 이 after 에 있어야 한다. 제거 시 실모듈에서 수신 컨트롤러 미등록(500) 재발.
