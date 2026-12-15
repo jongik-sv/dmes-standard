@@ -78,7 +78,7 @@ public final class MdmMenuSeeder extends SeedSupport {
         insertMpnFld("dma", "00000100", "용어·도메인", "mdm");
         // ── TSK-01-03 — 나머지 메뉴 그룹 4개(MdmScreenGroup·screens/README §2 와 같은 이름) ──
         insertMpnFld("dmb", "00000200", "레이아웃",     "mdm");
-        insertMpnFld("dmc", "00000300", "마스터코드",   "mdm");
+        insertMpnFld("dmc", "00000300", "마스터 코드",  "mdm");
         insertMpnFld("dmd", "00000400", "마스터데이터", "mdm");
         insertMpnFld("dme", "00000500", "업무기준",     "mdm");
 
@@ -189,10 +189,10 @@ public final class MdmMenuSeeder extends SeedSupport {
      * 서비스를 그대로 부르므로 OBJECT·권한은 남기고, 이미 있는 메뉴 행은 {@link #removeMergedMdmDataMenus()} 가 지운다.
      */
     private void seedMdmDataMngMenus() {
-        insertMcmSecObjIfAbsent("dataMng", "마루 데이터", "mdm");
-        insertMcmSecObjIfAbsent("dataEdit", "마루 데이터 수정", "mdm", SecObjType.SUB);
+        insertMcmSecObjIfAbsent("dataMng", "마스터 데이터", "mdm");
+        insertMcmSecObjIfAbsent("dataEdit", "마스터 데이터 수정", "mdm", SecObjType.SUB);
         insertMcmSecObjIfAbsent("dataCateEdit", "카테고리 편집", "mdm", SecObjType.SUB);
-        insertMcmSecMenuIfAbsent("dataMng", "001", "마루 데이터", "dmd", "dataMng");
+        insertMcmSecMenuIfAbsent("dataMng", "001", "마스터 데이터", "dmd", "dataMng");
         removeMergedMdmDataMenus();
         for (String objectId : new String[]{"dataMng", "dataEdit", "dataCateEdit"}) {
             insertIfAbsentComposite(
@@ -203,7 +203,7 @@ public final class MdmMenuSeeder extends SeedSupport {
                     "VALUES ('SYSADMIN', '" + objectId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
             seedMdmObjectRbac(objectId, "dmd");
         }
-        log.info("[DataInitializer] TSK-07-02 MDM 마루 데이터 조회·등록·수정·카테고리 편집 시드 — OBJECT 3 + 메뉴 leaf 1 "
+        log.info("[DataInitializer] TSK-07-02 MDM 마스터 데이터 조회·등록·수정·카테고리 편집 시드 — OBJECT 3 + 메뉴 leaf 1 "
                 + "+ RBAC(SYSADMIN 3 + MDM 역할 6)");
     }
 
