@@ -35,6 +35,9 @@ export const HOME_CSS = `
 .mcm-home-nlist__pin { color: var(--color-primary); font-weight: 600; }
 .mcm-home-nlist__meta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcm-home-nlist__meta > span:last-child, .mcm-home-nlist__pin { flex-shrink: 0; }
+/* 최근 회의 목록: 앞 분류 배지가 없어 2열(제목·상태 배지), 시각은 제목 아래 줄 전체 */
+.mcm-home-mlist__item { grid-template-columns: minmax(0, 1fr) auto; }
+.mcm-home-mlist__item > .mcm-home-nlist__meta { grid-column: 1 / -1; }
 
 .mcm-home-viewer { box-sizing: border-box; min-width: 0; max-width: 100%; padding: var(--spacing-md) 14px; }
 .mcm-home-viewer__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-bottom: var(--spacing-sm); margin-bottom: var(--spacing-md); border-bottom: 1px solid var(--color-border-light); }

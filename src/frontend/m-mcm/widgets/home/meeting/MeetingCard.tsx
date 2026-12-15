@@ -176,7 +176,7 @@ export function MeetingCard({ state, selectedId, onSelect, onRetry, summary, onR
                     <span className="mcm-home-nlist__title" title={row.title}>
                       {row.title || "(제목 없음)"}
                     </span>
-                    {status ? <Badge tone="warning" label={status} /> : <span />}
+                    {status ? <Badge tone="warning" label={status} /> : null}
                     <span className="mcm-home-nlist__meta">
                       <span>{row.createdAt}</span>
                     </span>
