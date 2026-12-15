@@ -8,7 +8,7 @@ import type { WidgetMeta } from "@dk-oasis/shared/widget";
 export const meta: WidgetMeta = {
   id: "home.meeting",
   title: "최근 회의",
-  description: "또박또박 최근 회의 목록과 요약(시험판: 정해 둔 프로젝트의 회의만)",
+  description: "또박또박 최근 회의 목록과 요약 — 시험판: 정해 둔 프로젝트의 회의만(협업자 기준 ②안으로 바꿀 예정)",
   category: "COMMON",
   defaultSize: { w: 10, h: 16 },
   minSize: { w: 6, h: 10 },
