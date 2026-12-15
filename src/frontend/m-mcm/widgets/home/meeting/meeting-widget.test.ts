@@ -107,6 +107,7 @@ describe("MeetingCard", () => {
     expect(q("home-meeting-viewer-title")?.textContent).toBe("등외품");
     expect(q("home-meeting-summary")?.textContent).toBe("# 요약");
     expect(host.querySelector("[data-storage-key]")?.getAttribute("data-storage-key")).toBe("mcm.home.meeting");
+    expect(q("home-meeting-trial")?.textContent).toContain("협업자 기준으로 바꿀 예정");
   });
   it("요약이 없으면 안내", () => {
     render({ status: "ok", rows }, { status: "ok", id: 313, markdown: "", empty: true });

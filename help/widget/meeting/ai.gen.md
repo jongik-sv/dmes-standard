@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=38039881de45b5799d62f19d200860d66e5e7a30f98abeb8fe4dc90563a77ede -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=24a39afe6ad4ea5ef696cb5d0237d63ca73b8f3a61dff866e863f5bef576d4dd -->
 # 최근 회의 위젯 (widget:meeting)
 하는 일: 또박또박 회의 목록과 고른 회의의 요약을 홈에서 확인합니다
 담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com

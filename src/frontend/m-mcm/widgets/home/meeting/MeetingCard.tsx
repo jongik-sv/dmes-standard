@@ -18,6 +18,9 @@ import { IconArrowsMaximize } from "@tabler/icons-react";
 import { meetingStatusLabel, type MeetingList, type MeetingRow, type MeetingSummary } from "./api";
 
 export const MEETING_SPLIT_STORAGE_KEY = "mcm.home.meeting";
+/** 시험판 안내(제목 줄 툴팁). ②안: 또박또박에서 그 회의의 협업자로 등록된 사용자만 그 회의를 본다. */
+export const MEETING_TRIAL_NOTE =
+  "시험판: 정해 둔 프로젝트의 회의를 모든 사용자에게 똑같이 보입니다. 앞으로 또박또박에서 회의 협업자로 등록된 사용자만 그 회의를 보도록 바꿀 예정입니다.";
 const NARROW_WIDTH = 480;
 const NARROW_HYSTERESIS = 24;
 
@@ -229,11 +232,13 @@ export function MeetingCard({ state, selectedId, onSelect, onRetry, summary, onR
 
   return (
     <div className="mcm-home-notice mcm-home-meeting" data-testid="home-meeting-card" ref={rootRef}>
-      {subtitle && (
-        <WidgetTitleExtra>
-          <span className="mcm-home-sub">{subtitle}</span>
-        </WidgetTitleExtra>
-      )}
+      <WidgetTitleExtra>
+        {subtitle && <span className="mcm-home-sub">{subtitle}</span>}
+        {/* TODO(②안) — 시험판 표시. 협업자 기준으로 바꾸면 이 줄을 없앤다(widget.meta.ts 주석). */}
+        <span className="mcm-home-sub" title={MEETING_TRIAL_NOTE} data-testid="home-meeting-trial">
+          · 시험판(협업자 기준으로 바꿀 예정)
+        </span>
+      </WidgetTitleExtra>
       {body}
     </div>
   );
