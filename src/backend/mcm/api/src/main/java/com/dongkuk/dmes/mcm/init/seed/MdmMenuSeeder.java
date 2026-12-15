@@ -79,7 +79,7 @@ public final class MdmMenuSeeder extends SeedSupport {
         // ── TSK-01-03 — 나머지 메뉴 그룹 4개(MdmScreenGroup·screens/README §2 와 같은 이름) ──
         insertMpnFld("dmb", "00000200", "레이아웃",     "mdm");
         insertMpnFld("dmc", "00000300", "마스터 코드",  "mdm");
-        insertMpnFld("dmd", "00000400", "마스터데이터", "mdm");
+        insertMpnFld("dmd", "00000400", "마스터 데이터", "mdm");
         insertMpnFld("dme", "00000500", "업무기준",     "mdm");
 
         // ── OBJECT — SYSTEM_CODE='mdm' 이 FE moduleId 가 된다 ──

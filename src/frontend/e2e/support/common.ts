@@ -96,27 +96,41 @@ export function menuItem(page: Page, text: RegExp, opts: MenuOptions = {}): Loca
   return page.locator(selector).filter({ hasText: text }).first();
 }
 
-/** 메뉴 경로를 차례로 누른다(각 항목 click 대기 T.UI). 이미 펼쳐진 폴더도 다시 누른다. */
+/** 앞에서 누른 항목의 하위 목록 — 폴더와 잎 이름이 같아도(「마스터 코드 > 마스터 코드」) 잎을 그 폴더 안에서 찾는다. */
+const childList = (item: Locator) => item.locator("xpath=ancestor::li[1]/ul");
+
+/** 메뉴 경로를 차례로 누른다(각 항목 click 대기 T.UI). 이미 펼쳐진 폴더도 다시 누른다. 다음 항목은 앞 항목의 하위에서 찾는다. */
 export async function clickMenuPath(page: Page, trail: RegExp[]) {
-  for (const text of trail) await menuItem(page, text).click({ timeout: T.UI });
+  let scope: Page | Locator = page;
+  for (const text of trail) {
+    const node = scope.locator(".tree-item .item-name").filter({ hasText: text }).first();
+    await node.click({ timeout: T.UI });
+    scope = childList(node);
+  }
 }
 
-/** 메뉴 경로를 차례로, 각 항목이 보이길(T.UI) 기다린 뒤 누른다. 이미 펼쳐진 폴더도 다시 누른다. */
+/** 메뉴 경로를 차례로, 각 항목이 보이길(T.UI) 기다린 뒤 누른다. 이미 펼쳐진 폴더도 다시 누른다. 다음 항목은 앞 항목의 하위에서 찾는다. */
 export async function walkMenuPath(page: Page, trail: RegExp[]) {
+  let scope: Page | Locator = page;
   for (const text of trail) {
-    const node = menuItem(page, text);
+    const node = scope.locator(".tree-item .item-name").filter({ hasText: text }).first();
     await expect(node).toBeVisible({ timeout: T.UI });
     await node.click();
+    scope = childList(node);
   }
 }
 
 /** 메뉴 트리를 따라 연다. 새로 고침 뒤에는 트리가 펼친 채 남으므로 하위 항목이 이미 보이면 상위를 누르지 않는다(누르면 접힌다). */
 export async function openMenu(page: Page, trail: RegExp[], opts: MenuOptions = {}) {
+  const selector = opts.visibleOnly ? ".tree-item .item-name:visible" : ".tree-item .item-name";
+  const find = (scope: Page | Locator, text: RegExp) => scope.locator(selector).filter({ hasText: text }).first();
+  let scope: Page | Locator = page;
   for (let i = 0; i < trail.length; i++) {
-    const item = menuItem(page, trail[i], opts);
+    const item = find(scope, trail[i]);
     await expect(item).toBeVisible({ timeout: T.UI });
-    if (i < trail.length - 1 && (await menuItem(page, trail[i + 1], opts).isVisible())) continue;
-    await item.click();
+    const below = childList(item);
+    if (!(i < trail.length - 1 && (await find(below, trail[i + 1]).isVisible()))) await item.click();
+    scope = below;
   }
 }
 

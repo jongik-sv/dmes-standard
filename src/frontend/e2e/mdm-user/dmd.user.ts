@@ -33,7 +33,7 @@ import {
 } from "./support";
 
 /**
- * 마루 MDM 사용자 여정 E2E — dmd(마스터데이터) 그룹.
+ * 마루 MDM 사용자 여정 E2E — dmd(마스터 데이터) 그룹.
  *
  * 화면(2026-09-29 통합 D-104): 마루 데이터(dataMng — 옛 마루 데이터 수정 dataEdit 를 흡수: 목록 행 클릭 → 오른쪽 상세,
  * 목록 헤더 [데이터 등록] → 등록 팝업) · 항목 편집(dataItemMng — 옛 카테고리 편집 dataCateEdit·항목 이력 dataHistory 를 흡수: 탭
@@ -54,7 +54,7 @@ import {
 
 // ─────────────────────────── 지역 부품 ───────────────────────────
 
-const FOLDER = ["마루 MDM", "마스터데이터"];
+const FOLDER = ["마루 MDM", "마스터 데이터"];
 /**
  * 마루 데이터 ID — 실행마다 접미를 붙인다. 마루 데이터는 화면에서 지울 수 없고(폐기만 가능) 정리 스크립트도
  * 없어, 고정 ID 로 두면 두 번째 실행부터 [등록] 이 중복(MDM011)으로 막힌다.
@@ -66,7 +66,7 @@ const mdId = (tag: string) => `${uid(tag)}_${DM_RUN}`;
 const KEY_PATTERN = "^[A-Z0-9_]{1,30}$";
 const CONFLICT = "다른 사용자가 수정했습니다";
 
-/** 마루 MDM > 마스터데이터 > leaf 를 사이드바에서 열고 버튼 누름 기록을 비운다. */
+/** 마루 MDM > 마스터 데이터 > leaf 를 사이드바에서 열고 버튼 누름 기록을 비운다. */
 async function openDmd(page: Page, leaf: string, screenId: string) {
   await openMenu(page, [...FOLDER, leaf], screenId);
   await resetClicks(page);
@@ -345,7 +345,7 @@ test.describe("A 마스터 데이터 등록·조회·수정", () => {
   test("TC-DMD-MNG-01 마스터 데이터 화면 배치 — 메뉴 이동·breadcrumb·목록과 오른쪽 안내", async () => {
     await closeAllTabs(page);
     await openDmd(page, "마스터 데이터", "dataMng");
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터데이터 > 마스터 데이터");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터 데이터 > 마스터 데이터");
     await expect(tid(page, "data-mng-list").locator(".grid-panel-title")).toContainText("마스터 데이터 목록");
     // 고르기 전에는 오른쪽에 안내만 있다 — 상세도 없고 등록 팝업도 닫혀 있다.
     await expect(tid(page, "data-mng-empty")).toHaveText("목록에서 마스터 데이터를 고르거나 [데이터 등록] 을 누르세요");
@@ -500,7 +500,7 @@ test.describe("A 마스터 데이터 등록·조회·수정", () => {
   });
 
   test("TC-DMD-EDIT-01 상세 배치 — ① 헤더·② 추가 컬럼 라벨·③ 카테고리 요약과 항목 수", async () => {
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터데이터 > 마스터 데이터");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터 데이터 > 마스터 데이터");
     await expect(screen(page).getByText("① 헤더")).toBeVisible();
     await expect(screen(page).getByText("② 추가 컬럼 라벨")).toBeVisible();
     await expect(screen(page).getByText(/③ 카테고리 요약/)).toBeVisible();
@@ -639,7 +639,7 @@ test.describe("B 항목 편집·CSV 업로드·트리 보기", () => {
   test("TC-DMD-ITEM-01 항목 편집 화면 배치 — 동적 열(계층·라벨)과 빈 목록", async () => {
     await closeAllTabs(page);
     await openDmd(page, "항목 편집", "dataItemMng");
-    await expect(breadcrumb(page)).toContainText(/마루 MDM > 마스터데이터 > 항목 편집/);
+    await expect(breadcrumb(page)).toContainText(/마루 MDM > 마스터 데이터 > 항목 편집/);
     await selectItemMaru(page, MD);
     // 왼쪽 탭은 항목·트리, 오른쪽 탭은 카테고리 편집·코드 테스트다(66f40e88). [코드 테스트] 탭의 항목 이력 자리는
     // 이력을 부르기 전에도 패널이 보이고 안내만 있다.

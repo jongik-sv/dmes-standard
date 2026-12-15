@@ -105,7 +105,7 @@ class SecurityScreenContractTest {
         expected.put("dma", "용어·도메인");
         expected.put("dmb", "레이아웃");
         expected.put("dmc", "마스터 코드");
-        expected.put("dmd", "마스터데이터");
+        expected.put("dmd", "마스터 데이터");
         expected.put("dme", "업무기준");
 
         Map<String, String> actual = Arrays.stream(MdmScreenGroup.values())

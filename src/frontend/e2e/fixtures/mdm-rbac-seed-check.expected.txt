@@ -1,7 +1,7 @@
 dma|용어·도메인|mdm
 dmb|레이아웃|mdm
 dmc|마스터 코드|mdm
-dmd|마스터데이터|mdm
+dmd|마스터 데이터|mdm
 dme|업무기준|mdm
 mdm|마루 MDM|-
 MDM_STD_ADMIN

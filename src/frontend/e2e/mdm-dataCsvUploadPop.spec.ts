@@ -71,7 +71,7 @@ function csvBody(...rows: string[]): string {
 const LOGIN_OPTS: LoginOptions = { portalTimeout: T.SLOW };
 
 async function openScreen(page: Page) {
-  await walkMenuPath(page, [/^마루 MDM$/, /^마스터데이터$/, /^항목 편집$/]);
+  await walkMenuPath(page, [/^마루 MDM$/, /^마스터 데이터$/, /^항목 편집$/]);
   await expect(page.getByTestId("item-add")).toBeVisible({ timeout: T.SLOW });
   // 화면은 진입하면 첫 마루 데이터(또는 snapshot)를 비동기로 자동 선택하고, 선택이 끝나면 ID 고르기 칸을 그 ID 로 맞추며
   // 열린 후보 목록을 닫는다(IdPicker currentId). 그 전에 후보를 열어 누르면 후보가 사라져 클릭이 끝나지 않으므로

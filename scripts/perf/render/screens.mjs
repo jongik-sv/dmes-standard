@@ -148,8 +148,8 @@ export const SCREENS = [
     id: "dataMng",
     label: "마스터 데이터(데이터 관리)",
     /** 우선순위 4 */
-    trail: [/^마루 MDM$/, /^마스터데이터$/, /^마스터 데이터$/],
-    breadcrumb: "마루 MDM > 마스터데이터 > 마스터 데이터",
+    trail: [/^마루 MDM$/, /^마스터 데이터$/, /^마스터 데이터$/],
+    breadcrumb: "마루 MDM > 마스터 데이터 > 마스터 데이터",
     listPanelTitle: "마스터 데이터 목록",
     searchUrlPattern: /\/api\/mdm\/oasis\/dataMng\/search/,
     searchUrlExclude: /optionsOnly/,
@@ -214,8 +214,8 @@ export const SCREENS = [
     // 목록 패널 제목이 「항목 — {마루 데이터명}」 으로 바뀌어 listPanelTitle 을 두지 않는다(보이는 첫 그리드).
     id: "dataItemMng",
     label: "항목 편집(데이터 항목 관리)",
-    trail: [/^마루 MDM$/, /^마스터데이터$/, /^항목 편집$/],
-    breadcrumb: "마루 MDM > 마스터데이터 > 항목 편집",
+    trail: [/^마루 MDM$/, /^마스터 데이터$/, /^항목 편집$/],
+    breadcrumb: "마루 MDM > 마스터 데이터 > 항목 편집",
     searchUrlPattern: /\/api\/mdm\/oasis\/dataItemMng\/search$/,
     searchUrlExclude: /optionsOnly/,
     needsSearch: true,

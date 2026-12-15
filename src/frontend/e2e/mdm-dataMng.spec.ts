@@ -36,7 +36,7 @@ const screenshot = (name: string) => path.resolve(__dirname, "mdm-user/.out/scre
 const LOGIN_OPTS: LoginOptions = { portalTimeout: T.SLOW };
 
 async function openScreen(page: Page) {
-  await walkMenuPath(page, [/^마루 MDM$/, /^마스터데이터$/, /^마스터 데이터$/]);
+  await walkMenuPath(page, [/^마루 MDM$/, /^마스터 데이터$/, /^마스터 데이터$/]);
   await expect(page.getByTestId("data-mng-list")).toBeVisible({ timeout: T.SLOW });
 }
 
@@ -95,7 +95,7 @@ test.describe("mdm dmd/dataMng — 마스터 데이터(조회·등록·수정 �
 
   test("M1 메뉴 이동: 마스터 데이터 화면이 열리고, 고르기 전에는 안내만 보인다", async ({ page }) => {
     await expect(page).toHaveURL(/\/portal/);
-    await expect(page.locator(".page-layout__footer-breadcrumb").filter({ hasText: "마루 MDM > 마스터데이터 > 마스터 데이터" })).toBeVisible();
+    await expect(page.locator(".page-layout__footer-breadcrumb").filter({ hasText: "마루 MDM > 마스터 데이터 > 마스터 데이터" })).toBeVisible();
     await expect(page.getByTestId("data-mng-empty")).toBeVisible();
     await expect(page.getByTestId("data-edit-id")).toHaveCount(0);
   });

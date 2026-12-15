@@ -49,7 +49,7 @@ const screenshot74 = screenshot;
 const LOGIN_OPTS: LoginOptions = { portalTimeout: T.SLOW };
 
 async function openScreen(page: Page) {
-  await walkMenuPath(page, [/^마루 MDM$/, /^마스터데이터$/, /^항목 편집$/]);
+  await walkMenuPath(page, [/^마루 MDM$/, /^마스터 데이터$/, /^항목 편집$/]);
   await expect(page.getByTestId("item-add")).toBeVisible({ timeout: T.SLOW });
   // 화면은 진입하면 첫 마루 데이터(또는 snapshot)를 비동기로 자동 선택하고, 선택이 끝나면 ID 고르기 칸을 그 ID 로 맞추며
   // 열린 후보 목록을 닫는다(IdPicker currentId). 그 전에 후보를 열어 누르면 후보가 사라져 클릭이 끝나지 않으므로
@@ -172,11 +172,11 @@ test.describe("mdm dmd/dataItemMng smoke", () => {
 
   test.beforeAll(() => loadMdmFixture("mdm-dataItem.sql", "mdm-dataMng.sql"));
 
-  test("S1 메뉴 이동: 마루 MDM > 마스터데이터 > 항목 편집", async ({ page }) => {
+  test("S1 메뉴 이동: 마루 MDM > 마스터 데이터 > 항목 편집", async ({ page }) => {
     await login(page, STEWARD, LOGIN_OPTS);
     await openScreen(page);
     await expect(
-      page.locator(".page-layout__footer-breadcrumb").filter({ hasText: /마루 MDM > 마스터데이터 > 항목 편집/ }),
+      page.locator(".page-layout__footer-breadcrumb").filter({ hasText: /마루 MDM > 마스터 데이터 > 항목 편집/ }),
     ).toBeVisible();
   });
 
