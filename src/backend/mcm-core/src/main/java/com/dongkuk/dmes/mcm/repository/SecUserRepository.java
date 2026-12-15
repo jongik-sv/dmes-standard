@@ -149,6 +149,10 @@ public interface SecUserRepository extends JpaRepository<SecUser, String> {
     /** 사번으로 계정 찾기 — ERP 인사 연동의 맞추는 키(2026-11-28). 둘 이상이면 연동이 처리하지 않는다. */
     List<SecUser> findByUserEmpNo(String userEmpNo);
 
+    /** 이 사번을 쓰는 사용자 ID(퇴직자 포함). 앞뒤 공백·대소문자는 무시한다 — empNo 는 trim·대문자로 넘긴다. 저장 중복 확인용(2026-12-15). */
+    @Query("SELECT u.userId FROM McmSecUser u WHERE UPPER(TRIM(u.userEmpNo)) = :empNo ORDER BY u.userId")
+    List<String> findUserIdsByEmpNoKey(@Param("empNo") String empNo);
+
     /** 사람 고르는 팝업용 — 퇴직자를 뺀 사용자(USE_TP='N' 이면서 기한 지남, 또는 ERP 퇴직). */
     @Query("""
             SELECT u FROM McmSecUser u
