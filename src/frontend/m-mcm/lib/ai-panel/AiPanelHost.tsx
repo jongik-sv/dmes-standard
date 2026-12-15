@@ -503,6 +503,11 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: `보냄: ${line}` } : x)));
           void send(uiActionQuestion(action), { shown: line, picked: uiActionValues(action, items.find((x) => x.id === itemId)?.ui) });
         }}
+        // 작은 화면 [취소] — AI 에 보내지 않고 화면만 잠근다(2026-12-15 사용자 요청).
+        onUiCancel={(itemId) => {
+          if (runRef.current) return;
+          setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: "취소함" } : x)));
+        }}
       />
       {opened && <HelpRefModal open onClose={() => setOpened(null)} refId={opened.ref} audience={opened.audience} />}
     </>

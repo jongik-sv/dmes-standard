@@ -23,6 +23,9 @@ const KEY_STEP = 16;
 /** 답 아래 추천 질문 수. */
 const SUGGESTIONS_MAX = 3;
 const THINKING_TIP = "답하기 전에 더 생각합니다. 답이 늦어집니다";
+/** 열린 작은 화면을 그만두는 말 — 「아니요」 는 화면 안 고르기 답일 수 있어 넣지 않는다. */
+const UI_CANCEL_WORDS = new Set(["취소", "취소해", "취소해줘", "그만", "그만해", "그만둬", "닫기", "닫아", "닫아줘", "cancel"]);
+const isUiCancelWord = (t: string) => UI_CANCEL_WORDS.has(t.toLowerCase().replace(/[\s.,!~]/g, ""));
 const CONFIRM_HINT = "확인 카드는 「계속」 또는 「아니요」로 답합니다";
 /** 만족도 점수(5 가 가장 좋음). 이 값 이하면 아쉬운 점을 묻는다. */
 const FEEDBACK_SCORES = [1, 2, 3, 4, 5] as const;
@@ -174,6 +177,8 @@ export interface ChatPanelProps {
   onLink?: (itemId: string, linkId: string) => void;
   /** 작은 화면의 단추를 눌렀을 때 — 호출부가 값을 다음 질문으로 보낸다. 없으면 작은 화면은 잠긴 채 보인다. */
   onUiAction?: (itemId: string, action: A2uiAction) => void;
+  /** 열린 작은 화면의 [취소](또는 입력 칸 「취소」·「그만」) — 호출부가 화면을 잠근다. AI 에는 보내지 않는다. 없으면 [취소] 를 그리지 않는다. */
+  onUiCancel?: (itemId: string) => void;
   /** 답의 만족도를 골랐을 때(rating) 또는 펼친 줄을 닫았을 때(null). 없으면 만족도를 그리지 않는다. */
   onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   /** 대화 내려받기. 없으면 단추를 그리지 않는다. */
@@ -307,13 +312,14 @@ interface AssistantViewProps {
   onSuggest?: (text: string) => void;
   onLink?: (itemId: string, linkId: string) => void;
   onUiAction?: (itemId: string, action: A2uiAction) => void;
+  onUiCancel?: (itemId: string) => void;
   onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   busy?: boolean;
   /** 말·글 답을 받을 작은 화면 손잡이 — 마지막 열린 화면에만 단다. */
   surfaceRef?: Ref<A2uiSurfaceHandle>;
 }
 
-function AssistantView({ item, onSuggest, onLink, onUiAction, onFeedback, busy, surfaceRef }: AssistantViewProps) {
+function AssistantView({ item, onSuggest, onLink, onUiAction, onUiCancel, onFeedback, busy, surfaceRef }: AssistantViewProps) {
   const links = onLink ? (item.links ?? []) : [];
   const suggestions = onSuggest ? (item.suggestions ?? []).slice(0, SUGGESTIONS_MAX) : [];
   return (
@@ -328,6 +334,7 @@ function AssistantView({ item, onSuggest, onLink, onUiAction, onFeedback, busy, 
           busy={busy}
           ref={surfaceRef}
           onAction={onUiAction ? (a) => onUiAction(item.id, a) : undefined}
+          onCancel={onUiAction && onUiCancel ? () => onUiCancel(item.id) : undefined}
         />
       )}
       {links.length > 0 && (
@@ -396,12 +403,13 @@ interface ItemViewProps {
   onSuggest?: (text: string) => void;
   onLink?: (itemId: string, linkId: string) => void;
   onUiAction?: (itemId: string, action: A2uiAction) => void;
+  onUiCancel?: (itemId: string) => void;
   onFeedback?: (itemId: string, rating: ChatPanelRating | null) => void;
   busy?: boolean;
   surfaceRef?: Ref<A2uiSurfaceHandle>;
 }
 
-const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink, onUiAction, onFeedback, busy, surfaceRef }: ItemViewProps) {
+const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLink, onUiAction, onUiCancel, onFeedback, busy, surfaceRef }: ItemViewProps) {
   switch (item.kind) {
     case "user":
       return (
@@ -411,7 +419,7 @@ const ItemView = memo(function ItemView({ item, onUndo, onRetry, onSuggest, onLi
         </div>
       );
     case "assistant":
-      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} onUiAction={onUiAction} onFeedback={onFeedback} busy={busy} surfaceRef={surfaceRef} />;
+      return <AssistantView item={item} onSuggest={onSuggest} onLink={onLink} onUiAction={onUiAction} onUiCancel={onUiCancel} onFeedback={onFeedback} busy={busy} surfaceRef={surfaceRef} />;
     case "status":
       return <div className="cm-chat__status">{item.text}</div>;
     case "error":
@@ -483,6 +491,7 @@ export function ChatPanel({
   onSuggest,
   onLink,
   onUiAction,
+  onUiCancel,
   onFeedback,
   voiceInput = true,
   voiceAutoSendMs,
@@ -542,6 +551,7 @@ export function ChatPanel({
    * 글 보내기 — 입력 칸 Enter·[보내기]·음성 자동 보내기가 같이 쓴다.
    * 1) 확인 카드가 떠 있으면 「계속」·「아니요」 로만 답한다(진행 중이어도). 다른 글은 칸에 두고 안내한다.
    * 2) 마지막 답의 작은 화면이 열려 있으면 그 화면에 먼저 맞춘다(단추·고르기·값). 맞으면 AI 에 보내지 않는다.
+   * 2-1) 그 전에 「취소」·「그만」 이면 열린 화면을 그만둔다.
    * 3) 아니면 AI 에 보낸다.
    */
   const submit = (raw: string) => {
@@ -565,6 +575,12 @@ export function ChatPanel({
     cutVoice();
     setVoiceError(null);
     setDraft("");
+    // 작은 화면이 열려 있을 때 「취소」·「그만」 같은 말은 그 화면을 그만둔다(AI 에 보내지 않는다).
+    // 입력 칸 하나짜리 화면은 글을 그 칸 값으로 넣으므로, 화면에 맞추기 전에 먼저 본다.
+    if (liveUiId && onUiCancel && isUiCancelWord(text)) {
+      onUiCancel(liveUiId);
+      return;
+    }
     if (surfaceRef.current?.applySpoken(text)) return;
     onSend(text);
   };
@@ -704,6 +720,7 @@ export function ChatPanel({
             onSuggest={item.id === suggestId ? suggest : undefined}
             onLink={onLink}
             onUiAction={item.ui ? onUiAction : undefined}
+            onUiCancel={item.ui && item.id === liveUiId ? onUiCancel : undefined}
             onFeedback={item.feedback ? onFeedback : undefined}
             busy={item.ui ? busy : undefined}
             surfaceRef={item.id === liveUiId ? surfaceRef : undefined}

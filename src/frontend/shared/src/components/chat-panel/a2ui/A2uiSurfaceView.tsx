@@ -44,6 +44,8 @@ export interface A2uiSurfaceViewProps {
   /** 답 글 — 화면 첫 글이 이것과 같으면 다시 보이지 않는다. */
   answerText?: string;
   onAction?: (action: A2uiAction) => void;
+  /** 있으면 화면 끝 단추 줄에 [취소] 를 둔다 — AI 에 보내지 않고 이 화면을 그만둔다(2026-12-15 사용자 요청). */
+  onCancel?: () => void;
   /** 코드가 만든 화면(확인 카드 안 내용 등) — 「AI 작성」 테두리·표시 없이 그린다. */
   plain?: boolean;
   /** "ask" 면 확인 카드 모양 — 실선 테두리와 「확인 필요」 표시(코드가 만든 화면이라 「AI 작성」 이 아니다). */
@@ -66,7 +68,7 @@ const bindingPath = (v: unknown, scope: string): string | null => (isRecord(v) &
 
 const norm = (t: string) => t.replace(/[\s*.。]/g, "");
 
-export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction, plain = false, tone, ref }: A2uiSurfaceViewProps) {
+export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedNote, answerText, onAction, onCancel, plain = false, tone, ref }: A2uiSurfaceViewProps) {
   const [model, setModel] = useState<unknown>(surface.dataModel);
   /** 건드린 입력 칸(경로) — 검사 글은 건드린 뒤에만 보인다. */
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
@@ -143,7 +145,10 @@ export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedN
   const titleId = first?.component === "Text" && first.variant !== "caption" ? firstId : null;
   const hiddenId = titleId && answerText && norm(resolveText(first?.text, model)) === norm(answerText) ? titleId : null;
 
-  const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press, pressComposite, titleId, hiddenId, flash };
+  const cancel = onCancel && !locked ? onCancel : undefined;
+  // 뿌리가 단추를 모으는 Column 이면 그 단추 줄에, 아니면 화면 맨 아래 따로 [취소] 를 둔다.
+  const rootCollects = root?.component === "Column" && Array.isArray(root.children);
+  const ctx: Ctx = { surface, model, locked, busy, touched, showAll, set, press, pressComposite, titleId, hiddenId, flash, cancel };
   return (
     <div
       className={plain ? "cm-a2ui cm-a2ui--plain" : tone === "ask" ? "cm-a2ui cm-a2ui--ask" : "cm-a2ui"}
@@ -153,6 +158,11 @@ export function A2uiSurfaceView({ surface, locked = false, busy = false, lockedN
     >
       {!plain && <span className="cm-a2ui__tag">{tone === "ask" ? "확인 필요" : "AI 작성"}</span>}
       <Node id="root" scope="" ctx={ctx} />
+      {cancel && !rootCollects && (
+        <div className="cm-a2ui__actions">
+          <CancelButton ctx={ctx} />
+        </div>
+      )}
       {locked && lockedNote && <div className="cm-a2ui__note">{lockedNote}</div>}
     </div>
   );
@@ -172,6 +182,17 @@ interface Ctx {
   hiddenId: string | null;
   /** 말로 바꾼 칸·누른 단추 — 잠깐 밝힌다. */
   flash: ReadonlySet<string>;
+  /** [취소] — 열린 화면에만 있다. */
+  cancel?: () => void;
+}
+
+/** 화면을 그만두는 단추 — 값을 검사하지 않고 AI 에 보내지 않는다. */
+function CancelButton({ ctx }: { ctx: Ctx }) {
+  return (
+    <Button size="sm" disabled={ctx.busy} onClick={() => ctx.cancel?.()} data-testid="chat-ui-cancel">
+      취소
+    </Button>
+  );
 }
 
 function children(c: A2uiComponent, scope: string, ctx: Ctx): ReactNode[] {
@@ -224,13 +245,15 @@ function Node({ id, scope, ctx }: { id: string; scope: string; ctx: Ctx }): Reac
       while (cut > 0 && ctx.surface.components[ids[cut - 1]]?.component === "Button") cut -= 1;
       const body = ids.slice(0, cut).filter((x) => x !== ctx.hiddenId);
       const buttons = ids.slice(cut);
+      const withCancel = id === "root" && scope === "" && !!ctx.cancel;
       return (
         <div className="cm-a2ui__col">
           {body.map((x) => (
             <Node key={x} id={x} scope={scope} ctx={ctx} />
           ))}
-          {buttons.length > 0 && (
+          {(buttons.length > 0 || withCancel) && (
             <div className="cm-a2ui__actions">
+              {withCancel && <CancelButton ctx={ctx} />}
               {buttons.map((x) => (
                 <Node key={x} id={x} scope={scope} ctx={ctx} />
               ))}

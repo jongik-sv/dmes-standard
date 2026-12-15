@@ -643,3 +643,54 @@ describe("만족도(설계 2026-12-08-ai-feedback)", () => {
     expect(tid("chat-feedback-sent")?.textContent).toBe("의견 보냄 · 고맙습니다.");
   });
 });
+
+describe("ChatPanel 작은 화면 [취소]", () => {
+  const form = {
+    surfaceId: "reg",
+    dataModel: { id: "" },
+    components: {
+      root: { id: "root", component: "Column", children: ["title", "field", "go"] },
+      title: { id: "title", component: "Text", text: "사용자 등록" },
+      field: { id: "field", component: "TextField", label: "사용자 ID", value: { "@path": "/id" } },
+      go: { id: "go", component: "Button", child: "goText", variant: "primary", action: { name: "submit" } },
+      goText: { id: "goText", component: "Text", text: "등록 진행" },
+    },
+  } as const;
+  const item = (over: Record<string, unknown> = {}) => ({ id: "a1", kind: "assistant", text: "등록할 값을 넣으세요", ui: form, ...over }) as never;
+
+  it("열린 화면의 단추 줄에 [취소] 가 있고, 누르면 AI 에 보내지 않고 onUiCancel 만 부른다", () => {
+    const onUiCancel = vi.fn();
+    const onSend = vi.fn();
+    show(props({ items: [item()], onUiAction: vi.fn(), onUiCancel, onSend }));
+    const cancel = tid("chat-ui-cancel");
+    expect(cancel?.textContent).toBe("취소");
+    expect(cancel?.parentElement?.textContent).toContain("등록 진행");
+    click(cancel);
+    expect(onUiCancel).toHaveBeenCalledWith("a1");
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("입력 칸 「취소」 도 화면을 그만둔다. 다른 글은 AI 로 간다", () => {
+    const onUiCancel = vi.fn();
+    const onSend = vi.fn();
+    show(props({ items: [item()], onUiAction: vi.fn(), onUiCancel, onSend }));
+    type("취소");
+    key({});
+    expect(onUiCancel).toHaveBeenCalledWith("a1");
+    expect(onSend).not.toHaveBeenCalled();
+    onUiCancel.mockClear();
+    type("아니요");
+    key({});
+    expect(onUiCancel).not.toHaveBeenCalled();
+    type("이돈석 사번 알려줘");
+    key({});
+    expect(onSend).toHaveBeenCalledWith("이돈석 사번 알려줘");
+  });
+
+  it("잠긴 화면·onUiCancel 이 없으면 [취소] 를 그리지 않는다", () => {
+    show(props({ items: [item({ uiLocked: true, uiNote: "취소함" })], onUiAction: vi.fn(), onUiCancel: vi.fn() }));
+    expect(tid("chat-ui-cancel")).toBeNull();
+    show(props({ items: [item()], onUiAction: vi.fn() }));
+    expect(tid("chat-ui-cancel")).toBeNull();
+  });
+});

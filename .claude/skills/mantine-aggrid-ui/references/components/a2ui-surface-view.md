@@ -56,6 +56,7 @@ export function UiPreview({ payload, onPick }: { payload: unknown; onPick: (text
 | `answerText` | `string` | — | 같은 답 글. 화면 첫 글이 이것과 같으면 숨긴다 |
 | `busy` | `boolean` | `false` | 진행 중. 단추만 막는다 |
 | `onAction` | `(action: A2uiAction) => void` | — | 단추를 눌렀을 때. `A2uiAction` = `{ surfaceId; name; context; userMessage }`. `context` 는 지금 데이터로 푼 값이다 |
+| `onCancel` | `() => void` | — | 있으면 잠기지 않은 화면의 끝 단추 줄(뿌리가 Column 이 아니면 맨 아래)에 [취소] 를 둔다. 값을 검사하지 않는다 |
 | `plain` | `boolean` | `false` | 코드가 만든 화면 — 「AI 작성」 테두리·표시 없이 그린다 |
 | `tone` | `"ask"` | — | 확인 카드 모양 — 실선 테두리와 「확인 필요」 표시. `ChatPanel` 확인 카드가 쓴다 |
 | `ref` | `Ref<A2uiSurfaceHandle>` | — | `{ applySpoken(text): boolean }`. 말·글을 화면에 맞춘다(아래 「말·글 답 맞추기」). 맞는 것이 없거나 잠겼으면 `false` |
