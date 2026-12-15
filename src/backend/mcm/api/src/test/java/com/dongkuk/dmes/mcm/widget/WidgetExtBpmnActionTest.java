@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.dongkuk.dmes.mcm.widget.ext.MeetingService;
 import com.dongkuk.dmes.mcm.widget.ext.WidgetExtService;
+import com.dongkuk.dmes.mcm.widget.ext.dto.WidgetExtMeetingRequest;
 import com.dongkuk.dmes.mcm.widget.ext.dto.WidgetExtExchangeRequest;
 import com.dongkuk.dmes.mcm.widget.ext.dto.WidgetExtWeatherRequest;
 import com.dongkuk.oasis.utils.ObjectUtil;
@@ -37,18 +39,20 @@ class WidgetExtBpmnActionTest {
     private static final String CAMUNDA = "http://camunda.org/schema/1.0/bpmn";
 
     @Test
-    void widgetExt_는_exchange_weather_options_세_분기이고_서비스_메서드와_대응한다() throws Exception {
+    void widgetExt_는_다섯_분기이고_서비스_메서드와_대응한다() throws Exception {
         Document doc = parse("services/roleManagement/widgetExt.bpmn");
 
         assertEquals("widgetExt", processId(doc));
         Map<String, Element> byAction = tasksByAction(doc);
-        assertEquals(List.of("exchange", "options", "weather"), List.copyOf(byAction.keySet()));
+        assertEquals(List.of("exchange", "meetingSummary", "meetings", "options", "weather"), List.copyOf(byAction.keySet()));
 
-        assertEquals(3, doc.getElementsByTagNameNS(BPMN, "serviceTask").getLength());
+        assertEquals(5, doc.getElementsByTagNameNS(BPMN, "serviceTask").getLength());
         for (Map.Entry<String, Element> e : byAction.entrySet()) {
             Element task = e.getValue();
             Map<String, String> props = properties(task);
-            assertEquals("widgetExtService", task.getAttributeNS(CAMUNDA, "class"), e.getKey());
+            // 최근 회의 위젯(2026-12-15)의 두 분기는 회의 서비스 빈이 맡는다.
+            String bean = e.getKey().startsWith("meeting") ? "widgetMeetingService" : "widgetExtService";
+            assertEquals(bean, task.getAttributeNS(CAMUNDA, "class"), e.getKey());
             assertEquals("result", props.get("output"), e.getKey() + " output (§6-C-2)");
             assertFalse(props.containsKey("grid"), e.getKey() + " grid 속성 금지 (§6-C-1)");
             assertEquals(e.getKey(), props.get("method"), "method 이름 = action");
@@ -61,6 +65,16 @@ class WidgetExtBpmnActionTest {
         assertFalse(properties(byAction.get("options")).containsKey("dto"), "options 는 dto 가 없다");
         assertEquals(0, method(WidgetExtService.class, "options").getParameterCount());
         assertEquals(Map.class, method(WidgetExtService.class, "options").getReturnType());
+
+        // 회의: meetings 는 인자 없음, meetingSummary 는 dto 하나.
+        assertFalse(properties(byAction.get("meetings")).containsKey("dto"), "meetings 는 dto 가 없다");
+        assertEquals(0, method(MeetingService.class, "meetings").getParameterCount());
+        assertEquals(WidgetExtMeetingRequest.class.getName(), properties(byAction.get("meetingSummary")).get("dto"));
+        Method summary = method(MeetingService.class, "meetingSummary");
+        assertEquals(WidgetExtMeetingRequest.class, summary.getParameterTypes()[0]);
+        assertEquals(Map.class, summary.getReturnType());
+        assertEquals("widgetMeetingService", MeetingService.class.getAnnotation(Service.class).value());
+        assertFalse(MeetingService.class.isAnnotationPresent(Transactional.class), "@Transactional 금지 (§6-B-1)");
 
         assertEquals("widgetExtService", WidgetExtService.class.getAnnotation(Service.class).value());
         assertFalse(WidgetExtService.class.isAnnotationPresent(Transactional.class), "@Transactional 금지 (§6-B-1)");
