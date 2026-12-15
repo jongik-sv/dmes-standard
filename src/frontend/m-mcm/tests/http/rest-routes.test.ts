@@ -157,6 +157,6 @@ describe("미등록 경로 차단(기본값)", () => {
   });
 
   it("로그인 없이 열린 옛 경로 /api/mcm/auth/* 는 닫혔다", async () => {
-    expect(await status("/api/mcm/auth/refresh", "POST")).not.toBe(200);
+    expect(await status("/api/mcm/auth/refresh", "POST")).toBe(403);
   });
 });

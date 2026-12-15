@@ -6,6 +6,7 @@
  * 그래서 권한키마다 부를 수 있는 메서드·backendPath 를 여기 적고, 적지 않은 것은 권한이 있어도 403 이다.
  *
  * <p>새 REST 호출을 만들면 여기 한 줄을 더한다. 빠뜨리면 tests/http/rest-routes.test.ts 가 호출부를 찾아 실패한다.
+ * 받는 모듈(mcm 제외)도 같은 권한을 한 번 더 본다 — 그 모듈 application.yml 의 permission-check.routes 에도 적는다(backend-permission-sync.test.ts).
  * 패턴은 경로 전체를 `^…$` 로 고정하고, 변하는 자리는 받을 글자를 되도록 좁게, 넓어도 한 조각(`[^/]+`)까지만 적는다
  * (인코딩된 `/`·`..` 은 path-guard.ts 가 먼저 400 으로 막는다).
  */

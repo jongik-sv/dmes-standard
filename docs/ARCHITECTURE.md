@@ -281,7 +281,7 @@ BFF가 세션과 RBAC를 확인한 후 모듈 주소(`MDM_WAS_URL`)로 넘긴 �
 
 | 단계 | 위치 | 내용 |
 |---|---|---|
-| 1. 필터 | `cactus-core/.../autoconfigure/CactusWebSecurityAutoConfiguration.java` | 기본 체인은 `RequestIdFilter`, `ClientKeyFilter`, `JwtAuthenticationFilter` 순입니다. `ClientKeyFilter`가 `X-Client-Key`를 확인하고 `X-Authenticated-*`로 사용자를 세웁니다 |
+| 1. 필터 | `cactus-core/.../autoconfigure/CactusWebSecurityAutoConfiguration.java` | 기본 체인은 `RequestIdFilter`, `ClientKeyFilter`, `JwtAuthenticationFilter`, `EndpointPermissionCheckFilter` 순입니다. `ClientKeyFilter`가 `X-Client-Key`를 확인하고 `X-Authenticated-*`로 사용자를 세웁니다 |
 | 2. 컨트롤러 | `cactus-core/.../web/inbound/OasisController.java` | `/oasis`, `/{moduleId}/oasis`, `/api/{moduleId}/oasis` 아래 `POST /{serviceId}/{action}`을 받습니다 |
 | 3. 실행기 | `cactus-core/.../oasis/OasisServiceExecutor.java` | txId와 MDC를 정하고, 감사 정보를 만들고, 요청을 변환한 후 `serviceStarter.start(serviceId, ctx)`를 부릅니다 |
 | 4. BPMN | `mdm/api/src/main/resources/services/dma/termMng.bpmn` | 프로세스 id가 `serviceId`입니다. `exclusiveGateway`가 `action`으로 분기하고, 각 `serviceTask`가 `camunda:class="termMngService"`로 빈을 부릅니다 |
@@ -298,9 +298,10 @@ BFF가 세션과 RBAC를 확인한 후 모듈 주소(`MDM_WAS_URL`)로 넘긴 �
 |---|---|---|
 | BFF | `m-mcm/proxy.ts` | 세션 확인, 직접 실행 경로 차단, 권한키 검사. 모든 모듈에 적용됩니다 |
 | 모듈 공통 | `cactus-core`의 기본 체인 | `X-Client-Key` 확인, 선택적으로 JWT 검증 |
+| 업무 모듈(`mdm`, `mls`, `mpn`, `mpp`, `mqc`, `analog`) | `cactus-core/.../security/permission/EndpointPermissionCheckFilter.java`, analog는 `PermissionCheckFilter.java` | 포털이 본 권한키를 한 번 더 검사합니다(2026-12-15). 권한이 없거나 등록되지 않은 주소는 403, mcm에서 권한키를 받지 못하면 503을 줍니다 |
 | `mcm`만 추가 | `mcm/api/.../config/SecurityConfig.java` | 체인 순서가 `requestId → clientKey → jwt → revokedToken → endpointPerm`입니다. `EndpointPermissionFilter`(`mcm-core`)가 URL을 `PermKey`로 풀어 사용자 권한 캐시와 대조하고, 없으면 403을 줍니다 |
 
-- `EndpointPermissionFilter`를 체인에 넣는 곳은 `mcm/api`뿐입니다. `mdm`, `mls`, `mpn` 등은 BFF의 권한 검사에 의존합니다. 이 모듈들에 BE 권한 검사를 넣을 계획이 있는지는 확인하지 못했습니다.
+- `mcm`은 권한 데이터를 직접 읽어 `EndpointPermissionFilter`로 검사합니다. 업무 모듈은 mcm의 `GET /api/sec/perm-keys`에서 권한키를 받아 60초 동안 저장해 두고 검사합니다. 규칙은 [Security-Guide.md](guide/Security/Security-Guide.md) §6.1에 있습니다.
 - 로그인은 `mcm/lib`의 `McmAuthController`(`/api/auth`)가 받아 JWT를 발급합니다.
 - 상세 정책은 [Security-Guide.md](guide/Security/Security-Guide.md)와 [RBAC-PATH-CONVENTION.md](guide/Security/RBAC-PATH-CONVENTION.md)를 봅니다.
 

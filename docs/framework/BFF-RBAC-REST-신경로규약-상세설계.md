@@ -56,6 +56,7 @@ URL 만으로 `module/objId/action` permKey 를 만들어 수행한다. 구 rest
 적지 않은 호출은 권한이 있어도 403 이다.
 
 - **새 REST 호출을 만들면 `rest-routes.ts` 에 한 줄을 더한다.** 빠뜨리면 `tests/http/rest-routes.test.ts` 가 화면 소스의 호출부를 찾아 실패한다.
+- 받는 모듈의 `application.yml` `cactus.security.permission-check.routes` 에도 같은 주소와 권한키를 적는다(mcm 제외). 다르면 `tests/http/backend-permission-sync.test.ts` 가 실패한다.
 - 서버 로그 `[RBAC] 403 허용 목록 밖 REST` 가 보이면 이 목록을 확인한다.
 
 **fail-closed 특성**: 신규 경로는 항상 permKey 로 파싱되므로 권한 미보유 시 즉시 403.

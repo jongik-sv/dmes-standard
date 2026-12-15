@@ -35,6 +35,22 @@ cactus:
     client-key: ${BACKEND_CLIENT_KEY}
     # override 시 default 3종이 통째로 대체되므로 전부 나열한다(ClientKeyFilter). @Value 바인딩이라 콤마 문자열.
     client-key-skip-paths: /auth/,/api/auth/,/actuator/
+    # ── 화면 권한 검사(2026-12-15) ── 포털이 본 권한을 이 모듈이 한 번 더 본다(권한이 없거나 등록되지 않은 주소는 403, mcm 에 묻지 못하면 503).
+    #  권한키는 mcm(GET /api/sec/perm-keys)에서 받아 60초 들고 있는다. mcm 이 다른 서버에 있으면 환경 변수 MCM_WAS_URL 을 준다.
+    #  OASIS 가 아닌 REST 주소를 새로 만들면 routes 에 권한키와 함께 적는다(포털 m-mcm/lib/http/rest-routes.ts 에도). 급할 때만 PERMISSION_CHECK_ENABLED=false.
+    permission-check:
+      enabled: ${PERMISSION_CHECK_ENABLED:true}
+      mcm-base-url: ${MCM_WAS_URL:http://localhost:8100}
+      # 로그인만 보는 권한키 — 포털 proxy.ts 의 authOnlyPrefixes(/api/mdm/oasis/…)와 같아야 한다(m-mcm/tests/http/backend-permission-sync.test.ts)
+      login-only: [mdm/rulecalc/view, mdm/rulecalc/execute, mdm/rulecalc/search]
+      routes:
+        - { method: GET, path: "/api/mdm/erd/stream/[^/]+", key: mdm/erdedit/view }
+      callers:
+        # 업무 모듈의 메타 캐시가 화면 메타를 받아 간다(MdmMetaClient). 캐시를 쓰는 모듈을 새로 만들면 이름을 더한다.
+        - { names: ["system:mcm", "system:mls", "system:mpn", "system:mpp", "system:mqc"], role: SYSTEM, keys: [mdm/metafeed/] }
+        # 개발 도구(scripts/erd 의 MCP·CLI, scripts/mdm-meta/register-columns.mjs) — 이름은 local 프로파일에만 둔다. 다른 서버는 도구에 실제 사용자 ID 를 준다.
+        - { names: "${MDM_ERD_TOOL_USERS:}", keys: [mdm/erdedit/] }
+        - { names: "${MDM_META_TOOL_USERS:}", keys: [mdm/columnmng/, mdm/termmng/] }
   oasis:
     service-group: mdm
     service-path: /services
