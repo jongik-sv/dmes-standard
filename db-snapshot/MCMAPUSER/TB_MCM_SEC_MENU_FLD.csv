@@ -4,7 +4,7 @@ anl,00000100,로그 조회,analog,\N,Y,\N,Y
 csa,00000200,시스템관리,mcm,\N,Y,\N,Y
 dma,00000100,용어·도메인,mdm,\N,Y,\N,Y
 dmb,00000200,레이아웃,mdm,\N,Y,\N,Y
-dmc,00000300,마스터코드,mdm,\N,Y,\N,Y
+dmc,00000300,마스터 코드,mdm,\N,Y,\N,Y
 dmd,00000400,마스터데이터,mdm,\N,Y,\N,Y
 dme,00000500,업무기준,mdm,\N,Y,\N,Y
 lsh,00000600,공지관리,mcm,\N,Y,\N,Y
