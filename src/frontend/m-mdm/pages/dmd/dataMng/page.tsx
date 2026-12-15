@@ -304,7 +304,7 @@ export default function DataMngPage({ tabId }: DataMngPageProps) {
   const handleRegister = useCallback(
     async (regForm: DataMngRegForm) => {
       if (!regForm.maruDataId.trim() || !regForm.maruDataName.trim() || !regForm.codePattern.trim()) {
-        setError({ message: "마루 데이터 ID·이름·키 패턴을 입력하세요.", reload: false });
+        setError({ message: "마스터 데이터 ID·이름·키 패턴을 입력하세요.", reload: false });
         return;
       }
       writing.current += 1;
@@ -341,7 +341,7 @@ export default function DataMngPage({ tabId }: DataMngPageProps) {
     <MdmPageLayout
       group="dmd"
       screenId="dataMng"
-      title="마루 데이터"
+      title="마스터 데이터"
       buttons={[
         { id: "btn_search", label: "조회", onClick: handleSearch, type: "primary" as const, disabled: listLoading, action: "search" },
       ]}
@@ -377,7 +377,7 @@ export default function DataMngPage({ tabId }: DataMngPageProps) {
           <div data-testid="data-mng-list" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
             <div style={{ flex: 1, minHeight: 0 }}>
               <GridPanel
-                title="마루 데이터 목록"
+                title="마스터 데이터 목록"
                 count={rows.length}
                 buttons={[
                   {
@@ -397,7 +397,7 @@ export default function DataMngPage({ tabId }: DataMngPageProps) {
                   sortable
                   loading={listLoading}
                   loadingMessage="조회 중..."
-                  emptyMessage="조회된 마루 데이터가 없습니다"
+                  emptyMessage="조회된 마스터 데이터가 없습니다"
                   emptyTestId="data-mng-list-empty"
                   highlightedRowKey={selectedId}
                   onRowClick={(r) => handleRowClick(String(r.maruDataId))}
@@ -444,7 +444,7 @@ export default function DataMngPage({ tabId }: DataMngPageProps) {
         ) : (
           <ContentPanel key="right" flex="1 1 0">
             <p data-testid="data-mng-empty" style={{ padding: "var(--spacing-md)", ...mutedText }}>
-              목록에서 마루 데이터를 고르거나 [데이터 등록] 을 누르세요
+              목록에서 마스터 데이터를 고르거나 [데이터 등록] 을 누르세요
             </p>
           </ContentPanel>
         )}
@@ -455,7 +455,7 @@ export default function DataMngPage({ tabId }: DataMngPageProps) {
       {isRegOpen && (
         <Modal
           open
-          title="마루 데이터 등록"
+          title="마스터 데이터 등록"
           size="md"
           onClose={() => {
             if (!error) setIsRegOpen(false);

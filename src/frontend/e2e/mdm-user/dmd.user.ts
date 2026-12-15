@@ -159,7 +159,7 @@ interface MaruDataInput {
 
 /** 마루 데이터 화면에서 [데이터 등록] 팝업으로 등록한다 — 성공하면 팝업이 닫히고 같은 화면 오른쪽에 그 ID 의 상세가 뜬다(탭을 새로 열지 않는다). */
 async function registerMaruData(page: Page, d: MaruDataInput) {
-  await openDmd(page, "마루 데이터", "dataMng");
+  await openDmd(page, "마스터 데이터", "dataMng");
   await openRegPopup(page);
   await tid(page, "data-mng-reg-id").fill(d.id);
   await tid(page, "data-mng-reg-name").fill(d.name);
@@ -325,7 +325,7 @@ const timelineRows = (page: Page, panelTestId: string) =>
 
 // ═══════════════════════════ A. 마루 데이터 등록·수정 ═══════════════════════════
 
-test.describe("A 마루 데이터 등록·조회·수정", () => {
+test.describe("A 마스터 데이터 등록·조회·수정", () => {
   test.describe.configure({ mode: "serial" });
 
   const MD = mdId("DMA");
@@ -342,13 +342,13 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await page?.context().close();
   });
 
-  test("TC-DMD-MNG-01 마루 데이터 화면 배치 — 메뉴 이동·breadcrumb·목록과 오른쪽 안내", async () => {
+  test("TC-DMD-MNG-01 마스터 데이터 화면 배치 — 메뉴 이동·breadcrumb·목록과 오른쪽 안내", async () => {
     await closeAllTabs(page);
-    await openDmd(page, "마루 데이터", "dataMng");
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터데이터 > 마루 데이터");
-    await expect(tid(page, "data-mng-list").locator(".grid-panel-title")).toContainText("마루 데이터 목록");
+    await openDmd(page, "마스터 데이터", "dataMng");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터데이터 > 마스터 데이터");
+    await expect(tid(page, "data-mng-list").locator(".grid-panel-title")).toContainText("마스터 데이터 목록");
     // 고르기 전에는 오른쪽에 안내만 있다 — 상세도 없고 등록 팝업도 닫혀 있다.
-    await expect(tid(page, "data-mng-empty")).toHaveText("목록에서 마루 데이터를 고르거나 [데이터 등록] 을 누르세요");
+    await expect(tid(page, "data-mng-empty")).toHaveText("목록에서 마스터 데이터를 고르거나 [데이터 등록] 을 누르세요");
     await expect(tid(page, "data-edit-id")).toHaveCount(0);
     await expect(tid(page, "data-mng-register-form")).toHaveCount(0);
     await expect(page.locator("#btn_data_reg")).toBeEnabled();
@@ -372,7 +372,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await snap(page, "dmd-dataMng-02-form");
 
     await tid(page, "data-mng-reg-save").click();
-    await expectErrorModal(page, "마루 데이터 ID·이름·키 패턴을 입력하세요.", "dmd-dataMng-02-required-error");
+    await expectErrorModal(page, "마스터 데이터 ID·이름·키 패턴을 입력하세요.", "dmd-dataMng-02-required-error");
 
     await tid(page, "data-mng-reg-id").fill("e2e_usr_lower");
     await tid(page, "data-mng-reg-name").fill("소문자 ID");
@@ -388,7 +388,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await cancelRegPopup(page);
     await tid(page, "data-mng-search-id").fill("E2E.USR");
     await headerBtn(page, "조회").click();
-    await expect(tid(page, "data-mng-list-empty")).toHaveText("조회된 마루 데이터가 없습니다");
+    await expect(tid(page, "data-mng-list-empty")).toHaveText("조회된 마스터 데이터가 없습니다");
     await tid(page, "data-mng-search-id").fill("");
     watcher.assertClean("dataMng");
   });
@@ -400,7 +400,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await tid(page, "data-mng-reg-id").fill(MD);
     await tid(page, "data-mng-reg-name").fill(NAME);
     await tid(page, "data-mng-reg-pattern").fill(KEY_PATTERN);
-    await tid(page, "data-mng-reg-desc").fill("사용자 여정 E2E 가 만든 마루 데이터");
+    await tid(page, "data-mng-reg-desc").fill("사용자 여정 E2E 가 만든 마스터 데이터");
     await tid(page, "data-mng-reg-lvl").selectOption("2");
     await snap(page, "dmd-dataMng-03-form-filled");
     await tid(page, "data-mng-reg-save").click();
@@ -413,7 +413,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await expect(tid(page, "data-edit-name")).toHaveValue(NAME);
     await expect(tid(page, "data-edit-status")).toHaveText("INUSE");
     await expect(tid(page, "data-edit-lvl")).toHaveValue("2");
-    await expect(tid(page, "data-edit-desc")).toHaveValue("사용자 여정 E2E 가 만든 마루 데이터");
+    await expect(tid(page, "data-edit-desc")).toHaveValue("사용자 여정 E2E 가 만든 마스터 데이터");
     // 등록하면 BASE(전체) 카테고리가 함께 생긴다(카드 ③ 카테고리 요약 그리드).
     await expect(tid(page, "data-edit-categories").locator('.ag-row[row-id="BASE"]')).toContainText("열림", { timeout: T.UI });
     await expect(tid(page, "data-edit-item-count")).toHaveText("0");
@@ -421,7 +421,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
   });
 
   test("TC-DMD-MNG-04 조회(R) — ID·이름·상태 조건을 바꿔 가며 조회한다", async () => {
-    await openDmd(page, "마루 데이터", "dataMng");
+    await openDmd(page, "마스터 데이터", "dataMng");
     const list = tid(page, "data-mng-list");
     // 등록 팝업은 닫혀 있다.
     await expect(tid(page, "data-mng-register-form")).toHaveCount(0);
@@ -456,7 +456,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await tid(page, "data-mng-search-status").selectOption("");
     await tid(page, "data-mng-search-name").fill(`없는이름_${RUN}`);
     await headerBtn(page, "조회").click();
-    await expect(tid(page, "data-mng-list-empty")).toHaveText("조회된 마루 데이터가 없습니다");
+    await expect(tid(page, "data-mng-list-empty")).toHaveText("조회된 마스터 데이터가 없습니다");
 
     // 초기화 버튼이 없으므로 사용자가 조건을 직접 지우고 다시 조회한다.
     await expect(screen(page).getByRole("button", { name: "초기화" })).toHaveCount(0);
@@ -475,7 +475,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await tid(page, "data-mng-reg-name").fill("중복 시도");
     await tid(page, "data-mng-reg-pattern").fill(KEY_PATTERN);
     await tid(page, "data-mng-reg-save").click();
-    await expectErrorModal(page, "마스터 코드·마루 데이터에 같은 ID 가 있습니다", "dmd-dataMng-05-duplicate");
+    await expectErrorModal(page, "마스터 코드·마스터 데이터에 같은 ID 가 있습니다", "dmd-dataMng-05-duplicate");
     expectOnly4xx(watcher, "dataMng 중복");
     // 거부된 등록은 팝업이 입력값을 유지한 채 열려 있다. (오류창이 팝업 위에 떴다 닫히므로, 오류창 본문이
     // 사라졌는지는 `expectErrorModal` 이 오류창 본문 기준으로 이미 확인했다.)
@@ -500,7 +500,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
   });
 
   test("TC-DMD-EDIT-01 상세 배치 — ① 헤더·② 추가 컬럼 라벨·③ 카테고리 요약과 항목 수", async () => {
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터데이터 > 마루 데이터");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터데이터 > 마스터 데이터");
     await expect(screen(page).getByText("① 헤더")).toBeVisible();
     await expect(screen(page).getByText("② 추가 컬럼 라벨")).toBeVisible();
     await expect(screen(page).getByText(/③ 카테고리 요약/)).toBeVisible();
@@ -554,8 +554,8 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     await reselectMng(page, MD);
     await expect(tid(page, "data-edit-pattern")).toHaveValue("[A-Z");
     // 거부된 값은 저장되지 않았다 — 화면을 닫고 메뉴로 다시 열면 서버 값이 보인다.
-    await closeScreenTab(page, "마루 데이터");
-    await openDmd(page, "마루 데이터", "dataMng");
+    await closeScreenTab(page, "마스터 데이터");
+    await openDmd(page, "마스터 데이터", "dataMng");
     await selectMng(page, MD);
     await expect(tid(page, "data-edit-pattern")).toHaveValue(KEY_PATTERN, { timeout: T.UI });
     watcher.assertClean("dataMng");
@@ -569,7 +569,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
 
     const other = await openAs(browser, "stw2", testInfo);
     try {
-      await openDmd(other.page, "마루 데이터", "dataMng");
+      await openDmd(other.page, "마스터 데이터", "dataMng");
       await selectMng(other.page, MD);
       await tid(other.page, "data-edit-desc").fill("stw2 가 먼저 고친 설명");
       await tid(other.page, "data-edit-save").click();
@@ -594,7 +594,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     watcher.assertClean("dataMng");
   });
 
-  test("TC-DMD-MNG-07 [항목 편집 →] 을 누르면 항목 편집 탭이 그 마루 데이터로 열린다", async () => {
+  test("TC-DMD-MNG-07 [항목 편집 →] 을 누르면 항목 편집 탭이 그 마스터 데이터로 열린다", async () => {
     await tid(page, "data-edit-item-edit").click();
     await expect(footerScreenId(page)).toHaveText("dataItemMng", { timeout: T.LONG });
     await expect(tid(page, "item-current")).toContainText(MD, { timeout: T.UI });
@@ -607,7 +607,7 @@ test.describe("A 마루 데이터 등록·조회·수정", () => {
     watcher.assertClean("dataMng → dataItemMng");
   });
   test("TC-DMD-EDIT-99 배치·표시 검사 모음 — 이 장에서 본 화면 상태에 배치 위반·빈 상태 안내 누락이 없다", async () => {
-    layout.assertEmpty("A 마루 데이터·수정");
+    layout.assertEmpty("A 마스터 데이터·수정");
   });
 });
 
@@ -629,7 +629,7 @@ test.describe("B 항목 편집·CSV 업로드·트리 보기", () => {
     await page?.context().close();
   });
 
-  test("TC-DMD-ITEM-00 준비 — 계층 2칸·라벨 2개짜리 마루 데이터를 화면으로 만든다", async () => {
+  test("TC-DMD-ITEM-00 준비 — 계층 2칸·라벨 2개짜리 마스터 데이터를 화면으로 만든다", async () => {
     await closeAllTabs(page);
     await registerMaruData(page, { id: MD, name: NAME, lvl: "2" });
     await saveLabels(page, { attr01Name: "국가명", attr02Name: "비고" });
@@ -971,7 +971,7 @@ test.describe("B 항목 편집·CSV 업로드·트리 보기", () => {
     await assertAllButtonsPressed(page, "dataItemMng 트리", {
       항목: "[항목] 탭 — 아래에서 탭 머리로 누른다",
       "카테고리 편집": "오른쪽 [카테고리 편집] 탭 — 장 C 에서 누른다",
-      찾기: "마루 데이터 [찾기] — 이 장은 Enter 로 찾는다(selectItemMaru). [찾기] 단추 길은 장 E TC-DMD-ROLE-01 에서 누른다",
+      찾기: "마스터 데이터 [찾기] — 이 장은 Enter 로 찾는다(selectItemMaru). [찾기] 단추 길은 장 E TC-DMD-ROLE-01 에서 누른다",
       "item-tree-to-grid": "이 노드로 보기 — 바로 다음 줄에서 누른다(누르면 그리드로 바뀌어 이 목록에서 볼 수 없다)",
     });
     await tid(page, "item-tree-to-grid").click();
@@ -991,7 +991,7 @@ test.describe("B 항목 편집·CSV 업로드·트리 보기", () => {
     // 쪽 이동 막대는 66f40e88 로 없어졌다(전체 조회 — TC-DMD-PAGE-01).
     await assertAllButtonsPressed(page, "dataItemMng", {
       "카테고리 편집": "오른쪽 [카테고리 편집] 탭 — 장 C 에서 누른다",
-      찾기: "마루 데이터 [찾기] — 장 E TC-DMD-ROLE-01 에서 누른다(이 장은 Enter 로 찾는다)",
+      찾기: "마스터 데이터 [찾기] — 장 E TC-DMD-ROLE-01 에서 누른다(이 장은 Enter 로 찾는다)",
     });
     watcher.assertClean("dataItemMng 트리");
   });
@@ -1019,7 +1019,7 @@ test.describe("B2 항목 전체 조회", () => {
     await page?.context().close();
   });
 
-  test("TC-DMD-PAGE-00 준비 — 마루 데이터를 만들고 CSV 로 항목 55건(한 쪽 50건 초과)을 올린다", async () => {
+  test("TC-DMD-PAGE-00 준비 — 마스터 데이터를 만들고 CSV 로 항목 55건(한 쪽 50건 초과)을 올린다", async () => {
     await registerMaruData(page, { id: MD, name: NAME, lvl: "1" });
     await openDmd(page, "항목 편집", "dataItemMng");
     await selectItemMaru(page, MD);
@@ -1086,7 +1086,7 @@ test.describe("C 카테고리 탭·이력", () => {
     await page?.context().close();
   });
 
-  test("TC-DMD-CATE-00 준비 — 계층 1칸 마루 데이터와 항목 3건을 화면으로 만든다", async () => {
+  test("TC-DMD-CATE-00 준비 — 계층 1칸 마스터 데이터와 항목 3건을 화면으로 만든다", async () => {
     await closeAllTabs(page);
     await registerMaruData(page, { id: MD, name: NAME, lvl: "1" });
     await openDmd(page, "항목 편집", "dataItemMng");
@@ -1271,7 +1271,7 @@ test.describe("C 카테고리 탭·이력", () => {
       // 66f40e88 부터 왼쪽 항목 표와 위 마루 데이터 칸은 오른쪽 탭과 함께 늘 보인다 — 장 C 는 새 페이지라 누름 기록이 비어 있다.
       "item-add": "[항목 추가] — 장 B 에서 눌렀다(fillItemForm, 장 C 는 새 페이지로 열었다)",
       "item-csv-upload": "[CSV 업로드] — 장 B 에서 눌렀다(openCsvPopup, 장 C 는 새 페이지로 열었다)",
-      찾기: "마루 데이터 [찾기] — 장 E TC-DMD-ROLE-01 에서 누른다(이 장은 Enter 로 찾는다)",
+      찾기: "마스터 데이터 [찾기] — 장 E TC-DMD-ROLE-01 에서 누른다(이 장은 Enter 로 찾는다)",
     });
     watcher.assertClean("dataCateEdit 닫기");
   });
@@ -1474,7 +1474,7 @@ test.describe("D 계층 축소 거부·폐기", () => {
     await page?.context().close();
   });
 
-  test("TC-DMD-DEL-00 준비 — 계층 2칸 마루 데이터와 2차 값이 있는 항목을 만든다", async () => {
+  test("TC-DMD-DEL-00 준비 — 계층 2칸 마스터 데이터와 2차 값이 있는 항목을 만든다", async () => {
     await closeAllTabs(page);
     await registerMaruData(page, { id: MD, name: NAME, lvl: "2" });
     await openDmd(page, "항목 편집", "dataItemMng");
@@ -1484,7 +1484,7 @@ test.describe("D 계층 축소 거부·폐기", () => {
   });
 
   test("TC-DMD-DEL-01 값이 있는 계층 칸을 줄여 저장하면 거부된다", async () => {
-    await openDmd(page, "마루 데이터", "dataMng");
+    await openDmd(page, "마스터 데이터", "dataMng");
     await selectMng(page, MD);
     await tid(page, "data-edit-lvl").selectOption("1");
     await tid(page, "data-edit-save").click();
@@ -1494,8 +1494,8 @@ test.describe("D 계층 축소 거부·폐기", () => {
     await reselectMng(page, MD);
     await expect(tid(page, "data-edit-lvl")).toHaveValue("1");
     // 거부된 값은 저장되지 않았다 — 화면을 닫고 메뉴로 다시 열면 저장된 값(2)이 보인다.
-    await closeScreenTab(page, "마루 데이터");
-    await openDmd(page, "마루 데이터", "dataMng");
+    await closeScreenTab(page, "마스터 데이터");
+    await openDmd(page, "마스터 데이터", "dataMng");
     await selectMng(page, MD);
     await expect(tid(page, "data-edit-lvl")).toHaveValue("2", { timeout: T.UI });
     watcher.assertClean("dataMng");
@@ -1504,7 +1504,7 @@ test.describe("D 계층 축소 거부·폐기", () => {
   test("TC-DMD-DEL-02 폐기 확인 모달에서 취소하면 아무것도 바뀌지 않는다", async () => {
     await tid(page, "data-edit-deprecate").click();
     const m = modal(page);
-    await expect(m).toContainText("폐기하면 이 마루 데이터의 저장·항목 편집을 더 할 수 없습니다. 폐기할까요?");
+    await expect(m).toContainText("폐기하면 이 마스터 데이터의 저장·항목 편집을 더 할 수 없습니다. 폐기할까요?");
     await snap(page, "dmd-dataMng-deprecate-confirm");
     await answerConfirm(page, "취소");
     await reselectMng(page, MD);
@@ -1534,8 +1534,8 @@ test.describe("D 계층 축소 거부·폐기", () => {
     watcher.assertClean("폐기");
   });
 
-  test("TC-DMD-DEL-04 폐기된 마루 데이터는 목록의 DEPRECATED 조건에서만 나온다", async () => {
-    await openDmd(page, "마루 데이터", "dataMng");
+  test("TC-DMD-DEL-04 폐기된 마스터 데이터는 목록의 DEPRECATED 조건에서만 나온다", async () => {
+    await openDmd(page, "마스터 데이터", "dataMng");
     const list = tid(page, "data-mng-list");
     await tid(page, "data-mng-search-id").fill(MD);
     await tid(page, "data-mng-search-status").selectOption("DEPRECATED");
@@ -1549,10 +1549,10 @@ test.describe("D 계층 축소 거부·폐기", () => {
     watcher.assertClean("dataMng 폐기 조회");
   });
 
-  test("TC-DMD-DEL-05 폐기된 마루 데이터의 항목 편집은 조회 전용이다", async () => {
+  test("TC-DMD-DEL-05 폐기된 마스터 데이터의 항목 편집은 조회 전용이다", async () => {
     await openDmd(page, "항목 편집", "dataItemMng");
     await selectItemMaru(page, MD);
-    await expect(tid(page, "item-readonly")).toHaveText("이 마루 데이터는 사용 중이 아닌 상태(DEPRECATED)라 여기서 고칠 수 없습니다.");
+    await expect(tid(page, "item-readonly")).toHaveText("이 마스터 데이터는 사용 중이 아닌 상태(DEPRECATED)라 여기서 고칠 수 없습니다.");
     await expect(itemRow(page, "KRPUS")).toBeVisible();
     await expect(button(page, "항목 추가")).toBeDisabled();
     await expect(button(page, "CSV 업로드")).toBeDisabled();
@@ -1564,7 +1564,7 @@ test.describe("D 계층 축소 거부·폐기", () => {
     await snap(page, "dmd-dataItemMng-readonly");
     // [카테고리] 탭도 조회 전용이다 — 안내가 보이고 등록 폼이 없다.
     await openCateTab(page);
-    await expect(tid(page, "cate-readonly")).toHaveText("조회 전용 마루 데이터라 카테고리를 편집할 수 없습니다.");
+    await expect(tid(page, "cate-readonly")).toHaveText("조회 전용 마스터 데이터라 카테고리를 편집할 수 없습니다.");
     // [카테고리 추가] 버튼(추가 팝업을 여는 것, 66f40e88)이 없고 BASE 닫기도 없다.
     await expect(page.locator('[data-testid="cate-add"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="cate-close-BASE"]')).toHaveCount(0);
@@ -1584,7 +1584,7 @@ test.describe("E 표준관리자(std) 읽기 전용", () => {
   const MD = mdId("DME");
   const NAME = `E2E 권한 ${RUN}`;
 
-  test("TC-DMD-ROLE-00 준비(담당자) — 사용 중인 마루 데이터·카테고리·항목을 만든다", async ({ browser }, testInfo) => {
+  test("TC-DMD-ROLE-00 준비(담당자) — 사용 중인 마스터 데이터·카테고리·항목을 만든다", async ({ browser }, testInfo) => {
     const { page, watcher } = await openAs(browser, "stw", testInfo);
     try {
       await registerMaruData(page, { id: MD, name: NAME, lvl: "1" });
@@ -1602,7 +1602,7 @@ test.describe("E 표준관리자(std) 읽기 전용", () => {
   test("TC-DMD-ROLE-01 표준관리자는 조회만 되고 등록·저장·폐기·닫기·CSV 가 막힌다", async ({ browser }, testInfo) => {
     const { page, watcher } = await openAs(browser, "std", testInfo);
     try {
-      await openDmd(page, "마루 데이터", "dataMng");
+      await openDmd(page, "마스터 데이터", "dataMng");
       // 목록은 보이지만 [데이터 등록] 은 숨기지 않고 비활성이며(등록 권한 없음), 행을 누르면 상세는 보이되 저장·폐기가 막힌다.
       await tid(page, "data-mng-search-id").fill(MD);
       await headerBtn(page, "조회").click();

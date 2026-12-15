@@ -35,7 +35,7 @@ import { gridRowByIndex, gridRows } from "./support/grid";
 const STEWARD = process.env.SMOKE_MDM_STEWARD_USER ?? "e2e_mdm_steward";
 const SUFFIX = Date.now().toString(36).toUpperCase();
 
-const BREADCRUMB = "마루 MDM > 마스터코드 > 코드 편집";
+const BREADCRUMB = "마루 MDM > 마스터 코드 > 코드 편집";
 const SAVE_REJECTED = "코드 저장 검사를 통과하지 못했습니다";
 
 // __dirname = src/frontend/e2e → repo root 까지 3단계 위.
@@ -43,7 +43,7 @@ const screenshot = (name: string) => path.resolve(__dirname, "../../..", "docs/m
 const cateScreenshot = (name: string) => path.resolve(__dirname, "../../..", "docs/mdm/tasks/TSK-06-04/screens", name);
 
 async function openCodeItemEdit(page: Page) {
-  await clickMenuPath(page, [/^마루 MDM$/, /^마스터코드$/, /^코드 편집$/]);
+  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/, /^코드 편집$/]);
   await expect(page.getByTestId("code-pick-keyword")).toBeVisible({ timeout: T.SLOW });
 }
 

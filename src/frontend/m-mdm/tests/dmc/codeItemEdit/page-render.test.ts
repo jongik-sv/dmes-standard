@@ -228,7 +228,7 @@ describe("codeItemEdit page", () => {
     stubFetch(viewOf("DRAFT", { editable: true, patchable: false }, []));
     await render(createElement(CodeItemEditPage));
     expect(container.querySelector(".page-layout__footer-screen-id")?.textContent).toBe("codeItemEdit");
-    expect(container.querySelector(".page-layout__footer-breadcrumb")?.textContent).toContain("마루 MDM > 마스터코드 > 코드 편집");
+    expect(container.querySelector(".page-layout__footer-breadcrumb")?.textContent).toContain("마루 MDM > 마스터 코드 > 코드 편집");
   });
 
   it("② 코드가 0건이면 빈 상태 문구", async () => {

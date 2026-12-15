@@ -32,7 +32,7 @@ export function DataRegisterForm({ busy, canRegister, onSubmit, onCancel }: Data
       <table style={DETAIL_TABLE_STYLE}>
         <tbody>
           <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruDataId" label="마루 데이터 ID" required /></th>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruDataId" label="마스터 데이터 ID" required /></th>
             <td style={DETAIL_VALUE_CELL}>
               <Input
                 data-testid="data-mng-reg-id"

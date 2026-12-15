@@ -275,13 +275,13 @@ describe("CodeMngPage", () => {
   });
 
   it("서버가 거부하면 오류 모달에 문구를 보인다", async () => {
-    regResponse = { meta: { success: false, message: "마스터 코드·마루 데이터에 같은 ID 가 있습니다" } };
+    regResponse = { meta: { success: false, message: "마스터 코드·마스터 데이터에 같은 ID 가 있습니다" } };
     await render();
     await openRegPopup();
     await typeInto("code-reg-id", "PROC_CD");
     await typeInto("code-reg-name", "공정 코드");
     await click("code-reg-save");
-    expect(visibleText(document.body)).toContain("마스터 코드·마루 데이터에 같은 ID 가 있습니다");
+    expect(visibleText(document.body)).toContain("마스터 코드·마스터 데이터에 같은 ID 가 있습니다");
   });
 
   it("원천은 MDM 읽기 전용으로만 보인다(선택 없음)", async () => {

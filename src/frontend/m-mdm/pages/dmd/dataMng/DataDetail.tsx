@@ -49,7 +49,7 @@ export function DataHeaderCard({ view, form, disabled, onFieldChange }: DataHead
       <table style={DETAIL_TABLE_STYLE}>
         <tbody>
           <tr>
-            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruDataId" label="마루 데이터 ID" /></th>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="maruDataId" label="마스터 데이터 ID" /></th>
             <td style={DETAIL_VALUE_CELL} data-testid="data-edit-id">{view.maruDataId}</td>
             <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="sourceKind" label="원천" /></th>
             <td style={DETAIL_VALUE_CELL}>{view.sourceKind}</td>
@@ -166,7 +166,7 @@ export function DataCategoryCard({ view, allowed, editable, itemEditEnabled, onS
   const handleDeprecate = useCallback(() => {
     showMessage({
       title: "확인",
-      message: "폐기하면 이 마루 데이터의 저장·항목 편집을 더 할 수 없습니다. 폐기할까요?",
+      message: "폐기하면 이 마스터 데이터의 저장·항목 편집을 더 할 수 없습니다. 폐기할까요?",
       alertType: "confirm",
       onConfirm: onDeprecate,
     });

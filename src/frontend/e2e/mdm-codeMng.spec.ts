@@ -32,8 +32,8 @@ const STEWARD = process.env.SMOKE_MDM_STEWARD_USER ?? "e2e_mdm_steward";
 const SUFFIX = Date.now().toString(36).toUpperCase();
 const CODE_ID = `E2E_CM_${SUFFIX}`;
 const CODE_B = `E2E_CM_B_${SUFFIX}`;
-const BREADCRUMB = "마루 MDM > 마스터코드 > 마스터 코드";
-const DUP_ERROR = "마스터 코드·마루 데이터에 같은 ID 가 있습니다";
+const BREADCRUMB = "마루 MDM > 마스터 코드 > 마스터 코드";
+const DUP_ERROR = "마스터 코드·마스터 데이터에 같은 ID 가 있습니다";
 const CONFLICT = "다른 사용자가 수정했습니다";
 
 // __dirname = src/frontend/e2e → repo root 까지 3단계 위.
@@ -45,7 +45,7 @@ function tid(page: Page, id: string): Locator {
 }
 
 async function openCodeMng(page: Page) {
-  await clickMenuPath(page, [/^마루 MDM$/, /^마스터코드$/, /^마스터 코드$/]);
+  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/, /^마스터 코드$/]);
   await expect(tid(page, "code-list")).toBeVisible({ timeout: T.SLOW });
 }
 

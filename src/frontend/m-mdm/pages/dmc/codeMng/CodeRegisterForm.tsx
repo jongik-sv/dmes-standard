@@ -43,7 +43,7 @@ export function CodeRegisterForm({ canRegister, busy, onSubmit, onCancel }: Code
                 disabled={busy}
                 onChange={(v) => set("maruCodeId", v)}
               />
-              <span style={mutedText}>영문 대문자·숫자·_ 만. 점·공백·콤마 불가. 마루 데이터 ID 와 한 이름 공간</span>
+              <span style={mutedText}>영문 대문자·숫자·_ 만. 점·공백·콤마 불가. 마스터 데이터 ID 와 한 이름 공간</span>
             </td>
           </tr>
           <tr>

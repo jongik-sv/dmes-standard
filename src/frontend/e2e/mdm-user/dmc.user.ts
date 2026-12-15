@@ -51,7 +51,7 @@ import { fillDateTime } from "../support/mdm-e2e";
  * 배치 검사(checkLayout) 위반은 여정을 멈추지 않게 모아 두었다가 마지막 TC-DMC-LAY-99 에서 한꺼번에 단언한다.
  */
 
-const TRAIL = (leaf: string) => ["마루 MDM", "마스터코드", leaf];
+const TRAIL = (leaf: string) => ["마루 MDM", "마스터 코드", leaf];
 const MENU = {
   codeMng: "마스터 코드",
   codeItemEdit: "코드 편집",
@@ -348,7 +348,7 @@ async function expectRowVersionAbove(page: Page, testId: "code-row-version" | "c
 
 // ═══════════════════════════ A. 여정 ═══════════════════════════
 
-test.describe("dmc 마스터코드 사용자 여정", () => {
+test.describe("dmc 마스터 코드 사용자 여정", () => {
   test.describe.configure({ mode: "serial" });
 
   const CODE = uid("CD");
@@ -374,7 +374,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
   test("TC-DMC-MNG-01 마스터 코드 화면 배치 — 메뉴로 열면 검색영역·목록·[코드 등록]이 보이고 오른쪽은 안내만 있다", async () => {
     await go(page, "codeMng");
     await resetClicks(page); // 이 화면 버튼 커버리지를 여기서부터 센다
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 마스터 코드");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터 코드 > 마스터 코드");
     await expect(tid(page, "code-search-keyword")).toBeVisible();
     await expect(tid(page, "code-search-status")).toHaveValue("");
     await expect(tid(page, "code-list")).toBeVisible();
@@ -497,7 +497,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await tid(page, "code-reg-id").fill(CODE);
     await tid(page, "code-reg-name").fill("중복 등록");
     await tid(page, "code-reg-save").click();
-    await expectErrorModal(page, "마스터 코드·마루 데이터에 같은 ID 가 있습니다", "dmc-codeMng-05-dup");
+    await expectErrorModal(page, "마스터 코드·마스터 데이터에 같은 ID 가 있습니다", "dmc-codeMng-05-dup");
     await tid(page, "code-reg-id").fill("");
     await tid(page, "code-reg-name").fill("");
     // [취소]는 팝업만 닫는다(고른 코드의 상세는 그대로). 다시 열면 칸이 비어 있다.
@@ -522,7 +522,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await expect(tid(page, "header-name")).toHaveValue(NAME, { timeout: T.LONG });
     await expect(tid(page, "code-reg-id")).toHaveCount(0);
     await expect(footerScreenId(page)).toHaveText("codeMng");
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 마스터 코드");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터 코드 > 마스터 코드");
     watcher.assertClean("codeMng");
   });
 
@@ -718,7 +718,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await waitIdle(page);
     // 여기부터 카테고리 탭(TC-DMC-CAT-05)까지 한 화면이라 버튼 커버리지를 한 번에 센다.
     await resetClicks(page);
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 코드 편집");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터 코드 > 코드 편집");
     // [코드 편집]은 마스터 코드·버전을 넘겨 이 화면이 그 코드를 연다(화면 인계는 TC-DMC-LNK-01 에서 따로 본다). 인계가 끝나 위 칸이
     // 그 코드를 보인 뒤 사용자가 [찾기]로 다시 고른다 — IdPicker 는 인계 때 아직 오지 않은 찾기는 살리지만 이미 열린 찾기 목록은
     // 닫는다(3ee724b4, Local-Rules §34 설계). 여기서는 칸에 넣고 [찾기] 로 찾는다 — Enter 로 찾는 길은 pickCode 가 쓴다.
@@ -1083,7 +1083,7 @@ test.describe("dmc 마스터코드 사용자 여정", () => {
     await tid(page, "ver-confirm-move").click();
     await expect(footerScreenId(page)).toHaveText("codeConfirm", { timeout: T.SLOW });
     await resetClicks(page);
-    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터코드 > 버전 확정");
+    await expect(breadcrumb(page)).toContainText("마루 MDM > 마스터 코드 > 버전 확정");
     await expect(tid(page, "cf-target")).toHaveText(`${CODE} v1.000 MAJOR`, { timeout: T.UI });
     await expect(tid(page, "cf-form")).toContainText("편집 중(나)");
     await expect(tid(page, "cf-previous")).toHaveText("최초 버전 — 적용 순서 검사를 하지 않습니다");

@@ -1040,7 +1040,7 @@
   "label|codePattern|키 패턴|-",
   "label|description|설명|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruDataId|마루 데이터 ID|-",
+  "label|maruDataId|마스터 데이터 ID|-",
   "label|maruDataName|이름|-",
   "label|sourceKind|원천|-",
   "label|status|상태|false"
@@ -1055,7 +1055,7 @@
   "label|codePattern|키 패턴|-",
   "label|description|설명|false",
   "label|lvlCnt|계층 칸 수|-",
-  "label|maruDataId|마루 데이터 ID|-",
+  "label|maruDataId|마스터 데이터 ID|-",
   "label|maruDataName|이름|-",
   "label|source|원천|false"
  ],

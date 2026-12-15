@@ -24,7 +24,7 @@ import { gridRowById } from "./support/grid";
 const STEWARD = process.env.SMOKE_MDM_STEWARD_USER ?? "e2e_mdm_steward";
 const STD_ADMIN = process.env.SMOKE_MDM_STDADMIN_USER ?? "e2e_mdm_stdadmin";
 
-const BREADCRUMB = "마루 MDM > 마스터코드 > 버전 확정";
+const BREADCRUMB = "마루 MDM > 마스터 코드 > 버전 확정";
 const RACE_REJECTED = /DRAFT 상태에서만 할 수 있습니다|다른 사용자가 수정했습니다/;
 
 // __dirname = src/frontend/e2e → repo root 까지 3단계 위.
@@ -42,7 +42,7 @@ const listRow = (page: Page, id: string, ver: string) => gridRow(page, "cf-list"
 const checkRow = (page: Page, no: string) => gridRow(page, "cf-checks", no);
 
 async function openCodeConfirm(page: Page) {
-  await clickMenuPath(page, [/^마루 MDM$/, /^마스터코드$/, /^버전 확정$/]);
+  await clickMenuPath(page, [/^마루 MDM$/, /^마스터 코드$/, /^버전 확정$/]);
   await expect(tid(page, "cf-list")).toBeVisible({ timeout: T.SLOW });
 }
 

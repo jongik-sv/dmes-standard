@@ -7,7 +7,7 @@ export function buildDataMngColumns(): GridColumn[] {
   return [
     {
       key: "maruDataId",
-      header: "마루 데이터 ID",
+      header: "마스터 데이터 ID",
       width: 150,
       align: "left",
       render: (value) => (
