@@ -27,6 +27,20 @@
   - 동기 호출인 경우는 결과까지 같은 BE에서   호출하는 것 처럼 처리 (실행 추상화)
   - 비동기인 경우는 결과를 받지 않고 빠르게 실행
 
+- **모듈 주소 관리** (2026-12-15 정리)
+  - 원칙: IP·포트를 따로 두지 않고 모듈마다 전체 주소 하나를 둔다. 프로토콜·호스트·포트·경로를 한 값으로 관리
+    - 예: `MDM_WAS_URL=http://mdm-was.dmes.local:8080/mdm`
+    - 호스트는 IP 대신 DNS 이름 또는 L4 VIP. 서버 이전·증설 시 값 변경 불필요, 2대 이상 운영 시 호출 측은 L4 주소 하나만 사용
+    - 같은 WildFly(경로만 다름)든 물리적으로 떨어진 서버든 코드는 동일, 값만 다름
+  - 지금(모듈 6개 수준): 환경 변수 `{모듈}_WAS_URL`
+    - 호출하는 BE 서버에 설정. 예: mpp 가 mdm·mls 를 호출하면 mpp 에 `MDM_WAS_URL`·`MLS_WAS_URL`
+    - 기존 관례와 같음: BE `base-url: ${MDM_WAS_URL:…}`, 포털 `m-mcm/.env` 의 `{M}_WAS_URL`
+    - mcm 예약 작업의 `dmes.job.modules.*` 는 공통 호출 부품 개발 때 `{모듈}_WAS_URL` 로 통일
+  - 모듈·서버가 많아지면: mcm DB 에 모듈별 주소 테이블을 두고 중앙 관리
+    - 서버마다 환경 변수를 맞추는 부담 제거, 주소 변경을 한 곳에서 처리
+    - 각 BE 는 기동 시 주소를 조회해 캐시하고, 변경 시 갱신 신호를 받는 방식(MDM 메타 캐시와 같은 구조) 검토
+  - 참고: Claude Doc 「BE 간 호출 방식 분석과 권고」 https://claude.ai/artifact/LFb8i7pp3vUGwfWnXkpmhN
+
 - L2, ERP 등 다른 시스템에 메시지 전송
 
 ---
@@ -65,13 +79,14 @@
 - 로그인 잠금과 계정 삭제가 둘 다 `USE_TP='N'` 이라 구분되지 않는다. 잠긴 계정 로그인 응답도 ACCOUNT_LOCKED 가 아니라 ACCOUNT_DISABLED 로 나가고, 잠금을 푸는 길은 비밀번호까지 초기화하는 '계정 재생성'뿐이다(관리자 비밀번호 초기화는 잠금·실패 횟수를 풀지 않고, `unlockUser` 는 부르는 곳이 없다). 잠금 전용 표시 칸과 비밀번호를 건드리지 않는 잠금 해제 경로(화면·API)를 설계하자(2026-10-03 로그인 잠금 롤백 수정 중 발견).
 - **로그인 토큰(JWT) 서명 키 교체 — MES 운영 전 필수** (2026-12-10 정리)
   - 현재: 서명 키가 `cactus.jwt.secret` 하나뿐이다. 바꾸면 전원이 다시 로그인해야 하고, 키가 새도 끊김 없이 바꿀 방법이 없다.
-  - 1단계(먼저): `application.yml`·`application-dev.yml` 에 적힌 기본 키를 빼서 키를 안 넣으면 서버가 안 뜨게 한다. u12 에는 리포와 다른 키를 넣는다(u12 재시작 때 전원 재로그인).
+  - 1단계(먼저): `application.yml`·`application-dev.yml` 에 적힌 기본 키를 빼서 키를 안 넣으면 서버가 안 뜨게 한다. u12 에는 리포와 다른 키를 넣었다(2026-12-15 완료, 클라이언트 키도 함께 교체. 화면 로그인 세션은 `AUTH_SECRET` 을 쓰므로 재로그인 불필요).
   - 2단계(운영 전): 「현재 키 + 이전 키」 두 개를 받는다(`JWT_SECRET`·`JWT_SECRET_PREV`, 토큰 머리에 kid). 새 토큰은 현재 키로 서명하고 검증은 두 키 모두 허용, 7일(refresh 만료) 뒤 이전 키를 뺀다. 고칠 곳: `cactus-core` `JwtTokenProvider`, `mcm/api` `RevokedTokenFilter`, `mcm/lib` `McmAuthController`.
   - 보류: DB 키 저장소 방식(옛 `TB_SEC_KEY_STORE`, V43 에서 미사용으로 폐기). 자동 회전·공개키 배포(RS256)가 필요해질 때 다시 본다. 이때 개인키 보관 위치(DB·비밀 저장소·KMS)도 정한다.
   - 참고: `docs/common/diagrams/jwt-token-flow.drawio` 위험 메모 ③, `README.md` 시작 체크리스트 4번.
 - **로그아웃해도 복사된 세션 쿠키는 만료까지 산다 — MES 운영 전 검토** (2026-12-10 정리)
   - 현재: 로그아웃은 브라우저 쿠키를 지우고 BE `/api/auth/logout` 을 부른다(LOGOUT 이력·권한 캐시 비우기·BE 토큰 회수, 2026-12-10 연결). 그러나 BFF→BE 는 `X-Client-Key`+`X-Authenticated-*` 헤더로 가고 사용자 BE 토큰을 넘기지 않으므로 `RevokedTokenFilter` 는 평소 요청을 보지 않는다. 누가 NextAuth 세션 쿠키를 복사해 두면 로그아웃 뒤에도 세션 만료(기본 30일, 사용하면 연장)까지 쓸 수 있다.
-  - 할 일: BFF(`proxy.ts`·oasis-proxy) 쪽에서 세션을 끊는 확인을 둔다. 예: 세션 JWT 에 세션 ID 를 넣고 로그아웃 때 BE 에 적은 뒤, BFF 가 요청마다(캐시 두고) 회수 여부를 본다. 세션 최대 시간(`maxAge`)을 업무 시간에 맞게 줄이는 것도 함께 정한다.
+  - 할 일: BFF(`proxy.ts`·oasis-proxy) 쪽에서 세션을 끊는 확인을 둔다. 예: 세션 JWT 에 세션 ID 를 넣고 로그아웃 때 BE 에 적은 뒤, BFF 가 요청마다(캐시 두고) 회수 여부를 본다. 세션 최대 시간은 아래 결정을 따른다.
+  - **세션 최대 시간 결정(2026-12-15 사용자)**: 지금은 30일 그대로 둔다(NextAuth 기본값, 사용하면 연장). 나중에 하루(1일)로 바꾼다. 고칠 곳: `src/frontend/shared/src/auth/server.ts` 의 `session` 에 `maxAge: 24 * 60 * 60` 추가. 바꿀 때 사용 중 연장(`updateAge`)을 유지할지도 함께 정한다.
 
 
 
