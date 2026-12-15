@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import kr.dongkuk.maru.mdm.engine.domain.EffectiveExpressions;
+import com.dongkuk.dmes.mdm.engine.domain.EffectiveExpressions;
 import org.springframework.stereotype.Component;
 
 /**

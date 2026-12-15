@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
 import org.junit.jupiter.api.Test;
 
 /**

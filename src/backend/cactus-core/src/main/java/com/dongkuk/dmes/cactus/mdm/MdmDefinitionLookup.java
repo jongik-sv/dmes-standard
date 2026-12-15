@@ -13,9 +13,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.spi.CodeEffLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeEffLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup;
 
 /**
  * 엔진 spi 의 업무 모듈 구현(spec docs/superpowers/specs/2026-10-02-mdm-meta-cache-design.md §5.2) — 정의를 {@link MdmMetaService}(로컬 캐시,

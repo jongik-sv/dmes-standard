@@ -15,7 +15,7 @@
 | 호스트 앱 | `src/frontend/m-mcm/` | m-mdm 화면을 포털 탭으로 적재(`page-registry` 코드젠) | `m-mcm/README.md` |
 
 - 패키지: `com.dongkuk.dmes.mdm.{group}.{screenId}.{dto,service}`, 공용 `entity/`, `repository/` (Workspace-Structure §2~§5).
-- 엔진 패키지: `kr.dongkuk.maru.mdm.engine.{expr,rule,domain,code,spi,flow}` (06 「엔진 모듈」, 스캐폴드 실물 — TSK-01-01 D7). 계약: [engine-contract.md](engine-contract.md)
+- 엔진 패키지: `com.dongkuk.dmes.mdm.engine.{expr,rule,domain,code,spi,flow}` (06 「엔진 모듈」, 스캐폴드 실물 — TSK-01-01 D7). 계약: [engine-contract.md](engine-contract.md)
 - `src/backend/settings.gradle` 에 `includeBuild('mdm')`, `includeBuild('maru-mdm-engine')` 를 추가하고, 루트 `build.gradle` 의 `includedProjectNames` 에 넣어 `testAll` 대상이 되게 한다.
 - 로컬 포트: 8096 (기존 8092~8095·8100 과 겹치지 않는 값. `be-run.sh` 에 `--mdm` 추가). 확정은 스캐폴드 Task.
 
@@ -126,7 +126,7 @@
 | T2 | 화면 그룹 코드 `dma/dmb/dmc/dmd/dme`(가정했던 의미 기호형 코드를 식별자 사전 §A.2.1 영역 코드로 바꿈. 결재 그룹은 보류) | **확정** 2026-09-24 — [screens/README.md](screens/README.md), [ADR-0003](adr/0003-module-boundary-screens-roles.md) |
 | T3 | 로컬 포트 8096 | 스캐폴드 |
 | T4 | 결재·배포·수신은 이번에 구현하지 않는다(PRD §2 규칙 7). 배포 대상·순번·수신 로그 테이블은 설계대로 만들되 코드는 쓰지 않는다 | **확정** 2026-09-24 — [ADR-0002](adr/0002-version-confirm-without-approval.md) |
-| T5 | 엔진 jar 는 사내 Maven 저장소 배포를 전제로 버전을 붙이되, 1차는 composite build 의존으로 쓴다 | **확정** 2026-09-24 — group `kr.dongkuk.maru.mdm`·`0.1.0-SNAPSHOT`·`maven-publish`, 1차 composite build. 스냅샷 헤더 엔진 버전 검사는 배포와 함께 보류 — [engine-contract.md](engine-contract.md) |
+| T5 | 엔진 jar 는 사내 Maven 저장소 배포를 전제로 버전을 붙이되, 1차는 composite build 의존으로 쓴다 | **확정** 2026-09-24 — group `com.dongkuk.dmes`(2026-12-15 `kr.dongkuk.maru.mdm` 에서 바꿈)·`0.1.0-SNAPSHOT`·`maven-publish`, 1차 composite build. 스냅샷 헤더 엔진 버전 검사는 배포와 함께 보류 — [engine-contract.md](engine-contract.md) |
 | T6 | 용어 임베딩은 원장 DB 밖(파일 인덱스 또는 별도 저장)에 둘 수 있다. 결정 전까지 1차 문자열 유사어로 기능한다 | **확정** 2026-09-24 — 원장 DB 안 `TB_MDM_TERM.EMBEDDING`(BLOB float32 LE) + 서버 메모리 전수 비교. 파일 인덱스·네이티브 vector 는 쓰지 않는다. 활성 벡터 10만 건 또는 추천 p95 250 ms 에서 재검토 — [term-embedding.md](term-embedding.md) |
 
 ## 10. 기술 제약 사항 (Constraints)

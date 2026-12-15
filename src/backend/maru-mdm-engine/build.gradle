@@ -4,10 +4,9 @@ plugins {
     id 'dmes.test-conventions'
 }
 
-// D7(TSK-01-01 design.md §6.4) — group 은 원천 설계 06-business-rule.md:456-461 패키지표
-// (kr.dongkuk.maru.mdm.engine.*) 기준이다. 저장소 관례(com.dongkuk.dmes.*)와 다르다 — 서버 애플리케이션
-// 패키지와 겹치지 않게 하라는 원문 제약(06-business-rule.md:453)을 지키기 위한 의도적 결정.
-group = 'kr.dongkuk.maru.mdm'
+// group·패키지는 저장소 관례(com.dongkuk.dmes)를 따른다(2026-12-15 kr.dongkuk.maru.mdm 에서 바꿈, docs/mdm/decisions.md).
+// 패키지는 com.dongkuk.dmes.mdm.engine.* 로, mdm 서버 패키지(com.dongkuk.dmes.mdm.{common,dma,dme…})와 겹치지 않는다.
+group = 'com.dongkuk.dmes'
 version = libs.versions.maru.mdm.engine.get()
 
 repositories {

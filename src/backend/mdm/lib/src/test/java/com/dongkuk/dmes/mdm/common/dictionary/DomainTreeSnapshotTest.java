@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 

@@ -7,15 +7,15 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.code.CodeRowsProjection;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlice;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlicer;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeCateItemRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeCateRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeItemRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.code.CodeRowsProjection;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlice;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlicer;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeCateItemRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeCateRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeItemRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
 import org.junit.jupiter.api.Test;
 
 /** D-154 — 코드 본문 값과 색인(스펙 §5.3). 전체(all) 카테고리는 items 코드 집합 한 벌을 공유하고, 본문에 없는 cateId 는 빈 집합이다. */

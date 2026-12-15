@@ -3,9 +3,9 @@
 // test 모드: id\t타입\t값\t기대\t식(부모 사슬, \u0001 구분) → id\t값\t기대\t결과(검증식만 본다. 길이·타입 검사는 앱 몫)
 import java.io.*;
 import java.util.*;
-import kr.dongkuk.maru.mdm.engine.expr.*;
-import kr.dongkuk.maru.mdm.engine.expr.FunctionSets.Slot;
-import kr.dongkuk.maru.mdm.engine.spi.EngineLookups;
+import com.dongkuk.dmes.mdm.engine.expr.*;
+import com.dongkuk.dmes.mdm.engine.expr.FunctionSets.Slot;
+import com.dongkuk.dmes.mdm.engine.spi.EngineLookups;
 
 public class AstGen {
     public static void main(String[] a) throws Exception {

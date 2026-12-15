@@ -19,8 +19,8 @@ apply from: '../gradle/include-builds.settings.gradle'
 
 dmesIncludeBuild('../cactus-core', 'com.dongkuk.dmes:cactus-core')
 dmesIncludeBuild('../mcm-core', 'com.dongkuk.dmes:mcm-core')
-// D7 — group 은 06-business-rule.md 패키지표 기준(kr.dongkuk.maru.mdm), com.dongkuk.dmes 아님
-dmesIncludeBuild('../maru-mdm-engine', 'kr.dongkuk.maru.mdm:maru-mdm-engine')
+// 룰 평가 엔진 — group com.dongkuk.dmes(2026-12-15 kr.dongkuk.maru.mdm 에서 바꿈)
+dmesIncludeBuild('../maru-mdm-engine', 'com.dongkuk.dmes:maru-mdm-engine')
 
 include 'lib'
 include 'api'

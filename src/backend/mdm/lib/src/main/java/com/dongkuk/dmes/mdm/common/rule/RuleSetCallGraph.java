@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.rule.SetShape;
+import com.dongkuk.dmes.mdm.engine.rule.SetShape;
 
 /**
  * 세트 호출 그래프 검사(하위 세트 spec §5 CALL_CYCLE·CALL_DEPTH, C-D10, Ruling 10 문구) — 스프링·DB 없는 순수 함수. 부르는 쪽 행

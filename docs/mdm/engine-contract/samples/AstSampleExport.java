@@ -11,8 +11,8 @@ import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.expr.FunctionSets;
-import kr.dongkuk.maru.mdm.engine.expr.MdmExpressionConfig;
+import com.dongkuk.dmes.mdm.engine.expr.FunctionSets;
+import com.dongkuk.dmes.mdm.engine.expr.MdmExpressionConfig;
 
 /**
  * TSK-02-02 설계 검증 도구(엔진 코드 아님). 초안 설정({@link MdmExpressionConfig#baseBuilder()})과

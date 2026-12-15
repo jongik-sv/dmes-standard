@@ -4,8 +4,8 @@
 
 | 대상 | 정본 |
 |---|---|
-| JSON 스키마 | `src/backend/maru-mdm-engine/src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json` |
-| Java 계약 타입 | `src/backend/maru-mdm-engine/src/main/java/kr/dongkuk/maru/mdm/engine/**` |
+| JSON 스키마 | `src/backend/maru-mdm-engine/src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json` |
+| Java 계약 타입 | `src/backend/maru-mdm-engine/src/main/java/com/dongkuk/dmes/mdm/engine/**` |
 | TS 타입 | `src/frontend/m-mdm/src/contract/engine-contract.generated.ts`(`pnpm --filter @dk-oasis/m-mdm gen:contract` 로 생성) |
 | 설명 문서 | `docs/mdm/engine-contract.md` |
 

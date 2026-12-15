@@ -4,7 +4,7 @@ import com.dongkuk.dmes.cactus.mdm.MdmMasterCodes;
 import com.dongkuk.dmes.mcm.widget.query.QueryCodeLookup;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.code.CodeResolver.CodeListEntry;
+import com.dongkuk.dmes.mdm.engine.code.CodeResolver.CodeListEntry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 

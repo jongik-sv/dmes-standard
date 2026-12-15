@@ -44,9 +44,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParser;
-import kr.dongkuk.maru.mdm.engine.rule.RunTrace;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParser;
+import com.dongkuk.dmes.mdm.engine.rule.RunTrace;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
 import org.springframework.stereotype.Component;
 
 /**

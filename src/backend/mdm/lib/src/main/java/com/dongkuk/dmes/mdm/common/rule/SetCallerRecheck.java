@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
 import org.springframework.stereotype.Component;
 
 /**

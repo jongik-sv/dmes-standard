@@ -8,17 +8,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import kr.dongkuk.maru.mdm.engine.expr.AstExporter;
-import kr.dongkuk.maru.mdm.engine.expr.MasterBaseDt;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowEdge;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowNode;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.NodeKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowContract;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleCell;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleRow;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleVar;
+import com.dongkuk.dmes.mdm.engine.expr.AstExporter;
+import com.dongkuk.dmes.mdm.engine.expr.MasterBaseDt;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowEdge;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowNode;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.NodeKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowContract;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleCell;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleRow;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleVar;
 
 /**
  * 식이 참조하는 마루 코드 ID 찾기(하위 프로젝트 C spec §6.2-3) — 저장 검증의 미리 받기가 평가 전에 받아 둘 {@code CODE} 키를 고른다. 식 AST

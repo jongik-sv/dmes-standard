@@ -11,7 +11,7 @@ import com.dongkuk.dmes.mdm.common.dictionary.DomainNode;
 import com.dongkuk.dmes.mdm.common.dictionary.DomainTreeSnapshot;
 import java.util.List;
 import java.util.function.Consumer;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.api.Test;
 
 /** D-132 — 부모 연결 제거 때 상속받던 값을 자기 행에 복사한다(대체 상속은 빈 칸만, 누적 상속 식은 && 로 잇는다). */

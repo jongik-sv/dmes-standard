@@ -1,7 +1,7 @@
 # 마루 MDM 평가 엔진 공유 계약
 
 > 작성: 2026-09-24 (mdm/TSK-02-02 평가 엔진 설계 + 임베딩 방식 조사)
-> 정본: 엔진 모듈 스키마 `src/backend/maru-mdm-engine/src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json` 과 엔진 Java 타입이고, 이 문서는 그 설명이다. 출처는 TSK-02-02 design §6([tasks/TSK-02-02/design.md](tasks/TSK-02-02/design.md))이다.
+> 정본: 엔진 모듈 스키마 `src/backend/maru-mdm-engine/src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json` 과 엔진 Java 타입이고, 이 문서는 그 설명이다. 출처는 TSK-02-02 design §6([tasks/TSK-02-02/design.md](tasks/TSK-02-02/design.md))이다.
 > 결정 근거: `docs/mdm/decisions.md` D-020~D-023.
 > 원천 설계(`/Users/jji/project/mdm/docs/design/basic/`)의 행 번호를 `02:175`·`05:363`·`06:461`·`EG:222` 처럼 인용한다. `02`·`04`·`05`·`06` 은 각각 `02-term-domain-column.md`·`04-master-code-deploy-full.md`·`05-master-data.md`·`06-business-rule.md` 이고, `EG` 는 `evalex-guide.md` 다.
 
@@ -13,8 +13,8 @@
 
 ```
 src/backend/maru-mdm-engine/
-  src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json   JSON Schema 2020-12 — JSON 모양의 정본
-  src/main/java/kr/dongkuk/maru/mdm/engine/                                   Java 계약 타입(spi·expr·code·rule·domain)
+  src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json   JSON Schema 2020-12 — JSON 모양의 정본
+  src/main/java/com/dongkuk/dmes/mdm/engine/                                   Java 계약 타입(spi·expr·code·rule·domain)
 src/frontend/m-mdm/src/contract/engine-contract.generated.ts                  스키마에서 생성한 TS 타입(pnpm --filter @dk-oasis/m-mdm gen:contract)
 docs/mdm/engine-contract.md                                                   이 문서(설명)
 ```
@@ -23,12 +23,12 @@ docs/mdm/engine-contract.md                                                   �
 
 | 대상 | 정본 | 거울 | 일치 확인 |
 |---|---|---|---|
-| Java 인터페이스·record·enum(spi·입구·결과·설정) | 엔진 모듈 Java(`maru-mdm-engine/src/main/java/kr/dongkuk/maru/mdm/engine/**`) | 이 문서 §2~§8 | 엔진 모듈 컴파일과 `ContractTypeShapeTest`·`EngineContractSchemaTest` |
+| Java 인터페이스·record·enum(spi·입구·결과·설정) | 엔진 모듈 Java(`maru-mdm-engine/src/main/java/com/dongkuk/dmes/mdm/engine/**`) | 이 문서 §2~§8 | 엔진 모듈 컴파일과 `ContractTypeShapeTest`·`EngineContractSchemaTest` |
 | JSON 모양(AST·셀·코퍼스·판정 결과·오류) | 엔진 모듈 `engine-contract.schema.json` | Java record, `engine-contract.generated.ts` | `EngineContractSchemaTest`(record·enum 과 `$defs` 짝, 적합 검사)와 `gen:contract` 재생성 시 변경 없음 |
 
 ## 2. 패키지와 의존 방향
 
-엔진 패키지는 `kr.dongkuk.maru.mdm.engine` 이다(스캐폴드 실물 `src/backend/maru-mdm-engine/build.gradle:6-11`, group `kr.dongkuk.maru.mdm`, version `0.1.0-SNAPSHOT`).
+엔진 패키지는 `com.dongkuk.dmes.mdm.engine` 이다(스캐폴드 실물 `src/backend/maru-mdm-engine/build.gradle:6-11`, group `com.dongkuk.dmes`, version `0.1.0-SNAPSHOT`).
 
 | 패키지 | 계약 파일 | 역할(06:457-461) | 볼 수 있는 패키지 |
 |---|---|---|---|
@@ -250,7 +250,7 @@ CODE_LIST(id, cate, baseDt)               → List<CodeListEntry(code,name,alter
 
 ## 9. AST JSON 스키마
 
-- 정본은 엔진 모듈의 `src/backend/maru-mdm-engine/src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json`(JSON Schema 2020-12)이다. `$defs` 는 `AstNode`(노드 6종 oneOf), `TypedValue`, `CellJson`(셀 모양 oneOf), `ErrorCode`, `CorpusFile`·`CorpusCase`·`ExprCase`·`CellCase`·`CodeSets`·`Expect`, `LocalDateTime`, `VarType`, `InputContract`, `RuleResult`, `EngineError` 등이다.
+- 정본은 엔진 모듈의 `src/backend/maru-mdm-engine/src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json`(JSON Schema 2020-12)이다. `$defs` 는 `AstNode`(노드 6종 oneOf), `TypedValue`, `CellJson`(셀 모양 oneOf), `ErrorCode`, `CorpusFile`·`CorpusCase`·`ExprCase`·`CellCase`·`CodeSets`·`Expect`, `LocalDateTime`, `VarType`, `InputContract`, `RuleResult`, `EngineError` 등이다.
 - AST 노드는 `{type, value, params?}` 이다. 설정이 허용하는 6종만 나온다(design D1 문법 축소의 결과). `ARRAY_INDEX`·`STRUCTURE_SEPARATOR`·`POSTFIX_OPERATOR` 는 나오지 않는다.
 
 | `type` | `value` | `params` |

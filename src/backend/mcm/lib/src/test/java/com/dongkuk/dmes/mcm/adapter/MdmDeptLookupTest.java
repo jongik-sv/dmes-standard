@@ -20,11 +20,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.code.CodeResolver.CodeListEntry;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeItemRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.code.CodeResolver.CodeListEntry;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeItemRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 

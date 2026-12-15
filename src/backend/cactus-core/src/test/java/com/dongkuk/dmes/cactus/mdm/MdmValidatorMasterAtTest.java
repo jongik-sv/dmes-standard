@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider;
 import org.junit.jupiter.api.Test;
 
 /**

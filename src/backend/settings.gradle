@@ -18,5 +18,5 @@ dmesIncludeBuild('caravan-core', 'com.dongkuk.caravan:caravan-core')
 dmesIncludeBuild('caravan-hub', 'com.dongkuk.caravan:caravan-hub')
 dmesIncludeBuild('analog', 'com.dongkuk.dmes:analog')
 dmesIncludeBuild('mdm', 'com.dongkuk.dmes:mdm')
-// D7 — group 은 06-business-rule.md 패키지표 기준(kr.dongkuk.maru.mdm), com.dongkuk.dmes 아님
-dmesIncludeBuild('maru-mdm-engine', 'kr.dongkuk.maru.mdm:maru-mdm-engine')
+// 룰 평가 엔진 — group com.dongkuk.dmes(2026-12-15 kr.dongkuk.maru.mdm 에서 바꿈)
+dmesIncludeBuild('maru-mdm-engine', 'com.dongkuk.dmes:maru-mdm-engine')

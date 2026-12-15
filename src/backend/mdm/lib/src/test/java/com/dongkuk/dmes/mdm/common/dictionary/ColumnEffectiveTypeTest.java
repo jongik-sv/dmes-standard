@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.dongkuk.dmes.mdm.entity.MdmColumn;
 import java.util.List;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.api.Test;
 
 /** 컬럼 유효 타입 규칙 — 도메인 체인 먼저, 없으면 컬럼 기본 타입(2026-11-26 컬럼 기본 타입 결정). DB 없음. */

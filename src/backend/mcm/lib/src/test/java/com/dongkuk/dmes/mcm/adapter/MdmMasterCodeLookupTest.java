@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import com.dongkuk.dmes.cactus.mdm.MdmMasterCodes;
 import com.dongkuk.dmes.cactus.mdm.MdmUnavailableException;
 import java.util.List;
-import kr.dongkuk.maru.mdm.engine.code.CodeResolver.CodeListEntry;
+import com.dongkuk.dmes.mdm.engine.code.CodeResolver.CodeListEntry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 

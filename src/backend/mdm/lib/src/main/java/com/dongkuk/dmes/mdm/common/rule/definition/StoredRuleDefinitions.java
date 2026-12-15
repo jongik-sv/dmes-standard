@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.VarType;
 import org.springframework.stereotype.Component;
 
 /**

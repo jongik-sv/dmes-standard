@@ -10,8 +10,8 @@ import com.ezylang.evalex.parser.ParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import kr.dongkuk.maru.mdm.engine.expr.AstExporter;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.AstExporter;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.springframework.stereotype.Component;
 
 /**

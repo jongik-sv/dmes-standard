@@ -23,13 +23,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeCateRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeItemRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeCateRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeItemRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
 import org.junit.jupiter.api.Test;
 
 /** design.md §4.1 U5 — 엔진 DefaultDomainValidator 의미 그대로 케이스를 판정한다(불변 I15, D2). */

@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup;
 
 /**
  * 운영 정의 조회기(spec §6.1, 계획 Task 11) — MDM 앱 안에서 원장을 직접 읽는다. 룰은 판정 시각(KST 벽시계)에 적용되는 RELEASED 버전

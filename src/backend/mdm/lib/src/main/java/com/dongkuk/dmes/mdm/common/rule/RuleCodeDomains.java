@@ -9,10 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.code.CodeResolver;
-import kr.dongkuk.maru.mdm.engine.code.DefaultCodeResolver;
-import kr.dongkuk.maru.mdm.engine.spi.CodeEffLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.code.CodeResolver;
+import com.dongkuk.dmes.mdm.engine.code.DefaultCodeResolver;
+import com.dongkuk.dmes.mdm.engine.spi.CodeEffLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
 import org.springframework.stereotype.Component;
 
 /**

@@ -45,7 +45,7 @@
 | `src/backend/caravan-hub` | `caravan-hub-app` | `com.dongkuk.caravan:caravan-hub` | `com.dongkuk.caravan.hub.*` | Caravan hub 실행/연동 컴포넌트 |
 | `src/backend/caravan-console` | `caravan-console-app` | `com.dongkuk.caravan:caravan-console` | `com.dongkuk.caravan.console.*` | Caravan 운영 콘솔 컴포넌트(실행 앱이 아니라 `mcm/lib` 가 포함하는 라이브러리) |
 | `src/backend/oasis` | `oasis-core` | `com.dongkuk:oasis-core`, `oasis-core-api` | `com.dongkuk.oasis.*` | BPMN 2.0 실행 엔진. `cactus-core` 가 포함해 가져온다 |
-| `src/backend/maru-mdm-engine` | `maru-mdm-engine` | `kr.dongkuk.maru.mdm:maru-mdm-engine` | `kr.dongkuk.maru.mdm.engine.*` | MDM 룰 평가 엔진. 그룹이 `com.dongkuk.dmes` 가 아닌 것은 의도다 |
+| `src/backend/maru-mdm-engine` | `maru-mdm-engine` | `com.dongkuk.dmes:maru-mdm-engine` | `com.dongkuk.dmes.mdm.engine.*` | MDM 룰 평가 엔진(2026-12-15 `kr.dongkuk.maru.mdm` 에서 그룹·패키지를 바꿈) |
 | `src/backend/build-logic` | `build-logic` | (플러그인 빌드) | - | 공통 Gradle 규약(`dmes.business-module`, `dmes.test-conventions`) |
 
 ### {CLIENT} MES 사이트 모듈

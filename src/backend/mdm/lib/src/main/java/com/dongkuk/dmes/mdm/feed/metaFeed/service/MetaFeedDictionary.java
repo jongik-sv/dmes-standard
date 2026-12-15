@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.domain.EffectiveExpressions;
+import com.dongkuk.dmes.mdm.engine.domain.EffectiveExpressions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

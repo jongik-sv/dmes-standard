@@ -40,7 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
-import kr.dongkuk.maru.mdm.engine.expr.FunctionSets.Slot;
+import com.dongkuk.dmes.mdm.engine.expr.FunctionSets.Slot;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;

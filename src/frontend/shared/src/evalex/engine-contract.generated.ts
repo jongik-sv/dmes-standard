@@ -1,5 +1,5 @@
 /* 생성 파일 — 직접 고치지 않는다.
- * 정본: src/backend/maru-mdm-engine/src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json
+ * 정본: src/backend/maru-mdm-engine/src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json
  * 재생성: pnpm --filter @dk-oasis/m-mdm gen:contract (어긋나면 tests/engine-contract.generated.test.ts 가 실패한다) */
 
 /**

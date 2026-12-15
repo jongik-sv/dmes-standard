@@ -11,11 +11,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.code.CodeResolver;
-import kr.dongkuk.maru.mdm.engine.code.CodeResolver.CodeListEntry;
-import kr.dongkuk.maru.mdm.engine.code.DefaultCodeResolver;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeItemRow;
+import com.dongkuk.dmes.mdm.engine.code.CodeResolver;
+import com.dongkuk.dmes.mdm.engine.code.CodeResolver.CodeListEntry;
+import com.dongkuk.dmes.mdm.engine.code.DefaultCodeResolver;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeItemRow;
 
 /**
  * 업무 모듈이 마루 코드 목록을 읽는 창구 — 콤보(/lov/master)와 맞춤 레포트·위젯 조건(codeGroup)이 쓴다(2026-12-05, TB_SEC_CODE_* 대체).

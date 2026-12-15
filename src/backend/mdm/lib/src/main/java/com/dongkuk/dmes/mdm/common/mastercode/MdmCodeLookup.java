@@ -3,7 +3,7 @@ package com.dongkuk.dmes.mdm.common.mastercode;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries.Header;
 import java.util.List;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
 
 /**
  * 판정 엔진 {@link CodeLookup} 의 원장 구현 — 04 표 다섯 개를 해석 없이 그대로 돌려준다(TSK-06-02 design.md §6.6).

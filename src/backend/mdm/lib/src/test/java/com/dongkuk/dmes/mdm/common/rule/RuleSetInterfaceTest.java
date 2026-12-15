@@ -13,8 +13,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParser;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParser;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
 import org.junit.jupiter.api.Test;
 
 /**

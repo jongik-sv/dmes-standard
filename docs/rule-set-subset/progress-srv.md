@@ -123,7 +123,7 @@
 
 ### 묶음 E1 — eng:4 뒤 SET 실행·SetShape 일치·코퍼스 보강·D 리뷰·조정 기본안 (끝)
 - 커밋:
-  - 0d239dfe `RuleSetCallGraph.MAX_DEPTH = SetShape.MAX_CALL_DEPTH`(엔진 공개 상수 참조). 새 `SetCallIoEngineAgreementTest`(api 7건)·시험 도우미 `kr.dongkuk.maru.mdm.engine.rule.SetShapeProbe`(api 테스트 소스, `FlowKeysProbe` 와 같은 방식 — 엔진 main 은 안 바꿈). `RuleSetPathStateTest` +1(룰 받는 노드 처리 갈래에서 `CATCH_SET`·`CATCH_RULE` 읽기는 분석기 검사가 없다)·룰 처리 갈래 상태에 다섯 이름 단언.
+  - 0d239dfe `RuleSetCallGraph.MAX_DEPTH = SetShape.MAX_CALL_DEPTH`(엔진 공개 상수 참조). 새 `SetCallIoEngineAgreementTest`(api 7건)·시험 도우미 `com.dongkuk.dmes.mdm.engine.rule.SetShapeProbe`(api 테스트 소스, `FlowKeysProbe` 와 같은 방식 — 엔진 main 은 안 바꿈). `RuleSetPathStateTest` +1(룰 받는 노드 처리 갈래에서 `CATCH_SET`·`CATCH_RULE` 읽기는 분석기 검사가 없다)·룰 처리 갈래 상태에 다섯 이름 단언.
   - fa3bb129 `RuleSetRunner` — (e) 폐기 룰 경고를 하위 세트까지, (d) 문구 만들기 예외 가림 방지. 새 `RuleSetRunnerSubsetTest`(api 8건), `RuleSetRunnerMappingTest` +1, 지난 `SEAM T4` 주석 넷 고침.
   - aeeb3c94 `RuleSetConfirmReport.itemKey` — `CALLER_WARN`·`CALLER_BROKEN` 은 `SET:<ruleId>`(노드·선보다 먼저). `RuleSetConfirmReportTest` +1.
   - 6afd6ed2 코퍼스 111 → 112건, Java `RuleSetCorpusTest.MIN_CASES`·TS `rule-set-corpus.test.ts` `MIN_CASES` 112.

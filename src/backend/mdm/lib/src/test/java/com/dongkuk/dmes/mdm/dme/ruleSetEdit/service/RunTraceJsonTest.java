@@ -11,9 +11,9 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.flow.CatchKind;
-import kr.dongkuk.maru.mdm.engine.rule.RunTrace;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.NodeKind;
+import com.dongkuk.dmes.mdm.engine.flow.CatchKind;
+import com.dongkuk.dmes.mdm.engine.rule.RunTrace;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.NodeKind;
 import org.junit.jupiter.api.Test;
 
 /** 4단계 spec §2.3 — 실행 기록 JSON 의 edits 칸. 없으면 키를 빼서 기존 골든이 그대로다. */
@@ -97,12 +97,12 @@ class RunTraceJsonTest {
     @Test
     @SuppressWarnings("unchecked")
     void 위반의_setPath_는_비었으면_키를_빼고_있으면_message_뒤에_싣는다() {
-        var here = new kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Violation(
-                kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Stage.INPUT_CHECK,
-                kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Code.MISSING_KEY, "R1", null, "X", "없다", List.of());
-        var deep = new kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Violation(
-                kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Stage.INPUT_CHECK,
-                kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Code.MISSING_KEY, "R1", null, "X", "없다", List.of("s1", "s9"));
+        var here = new com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Violation(
+                com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Stage.INPUT_CHECK,
+                com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Code.MISSING_KEY, "R1", null, "X", "없다", List.of());
+        var deep = new com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Violation(
+                com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Stage.INPUT_CHECK,
+                com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Code.MISSING_KEY, "R1", null, "X", "없다", List.of("s1", "s9"));
         Map<String, Object> m = RunTraceJson.toMap(new RunTrace("S", TS, Map.of(), List.of(), Map.of(), List.of(here, deep), null, null));
 
         List<Map<String, Object>> vs = (List<Map<String, Object>>) m.get("violations");

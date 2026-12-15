@@ -6,12 +6,12 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.code.CodeRowsProjection;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlice;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlicer;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
+import com.dongkuk.dmes.mdm.engine.code.CodeRowsProjection;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlice;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlicer;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
 
 /**
  * 전 이력 값(지금 피드 값 모양) → 목차·본문(D-154, 스펙 §5.8 물러남). 옛 MDM 응답과 {@code versioned-feed: off} 가 쓴다. CODE 본문은 엔진

@@ -1,7 +1,7 @@
 package com.dongkuk.dmes.mdm.common.engine;
 
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;

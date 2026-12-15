@@ -417,7 +417,7 @@ class RuleValueTestServiceTest extends AbstractMdmSharedDbTest {
     // ------------------------------------------------------------------ ⑥ 레거시 문자열 ast(TSK-08-04 반려 재작업 1회차 — D14·D17·RR9)
 
     @Autowired
-    kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator evaluator;
+    com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator evaluator;
 
     /** SPD_JOIN_OLD VER 1 RELEASED — 결과 식 셀 ast 가 1차 결함 모양(문자열 안의 문자열)로 저장된 레거시 행. */
     private void seedLegacySpdJoin(String cells) {
@@ -431,7 +431,7 @@ class RuleValueTestServiceTest extends AbstractMdmSharedDbTest {
 
     /** 결과 식 셀을 1차 결함 그대로(ast 가 AST JSON 을 한 번 더 인코딩한 문자열) 만든다. */
     private String legacyCells(String expr) throws Exception {
-        Map<String, Object> ast = kr.dongkuk.maru.mdm.engine.expr.AstExporter.export(expr, evaluator.configuration());
+        Map<String, Object> ast = com.dongkuk.dmes.mdm.engine.expr.AstExporter.export(expr, evaluator.configuration());
         com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
         Map<String, Object> cell = new LinkedHashMap<>();
         cell.put("expr", expr);

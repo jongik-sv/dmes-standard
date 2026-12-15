@@ -8,16 +8,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
-import kr.dongkuk.maru.mdm.engine.flow.Block;
-import kr.dongkuk.maru.mdm.engine.flow.Branch;
-import kr.dongkuk.maru.mdm.engine.flow.FlowTree;
-import kr.dongkuk.maru.mdm.engine.flow.Guarded;
-import kr.dongkuk.maru.mdm.engine.flow.RuleStep;
-import kr.dongkuk.maru.mdm.engine.flow.Seq;
-import kr.dongkuk.maru.mdm.engine.flow.SetStep;
-import kr.dongkuk.maru.mdm.engine.flow.Split;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.NodeKind;
+import com.dongkuk.dmes.mdm.engine.expr.ReservedNames;
+import com.dongkuk.dmes.mdm.engine.flow.Block;
+import com.dongkuk.dmes.mdm.engine.flow.Branch;
+import com.dongkuk.dmes.mdm.engine.flow.FlowTree;
+import com.dongkuk.dmes.mdm.engine.flow.Guarded;
+import com.dongkuk.dmes.mdm.engine.flow.RuleStep;
+import com.dongkuk.dmes.mdm.engine.flow.Seq;
+import com.dongkuk.dmes.mdm.engine.flow.SetStep;
+import com.dongkuk.dmes.mdm.engine.flow.Split;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.NodeKind;
 
 /**
  * 흐름 경로 상태(2단계 계획 P4, 1단계 계획 C4 4번) — 트리를 깊이 우선으로 돌 때 각 지점에서 반드시 정의된 이름(defined)과 IF 의 일부 갈래에서만

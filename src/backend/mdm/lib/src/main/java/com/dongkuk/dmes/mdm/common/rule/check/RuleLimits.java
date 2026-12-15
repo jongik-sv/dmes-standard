@@ -1,6 +1,6 @@
 package com.dongkuk.dmes.mdm.common.rule.check;
 
-import kr.dongkuk.maru.mdm.engine.rule.CellTextGenerator;
+import com.dongkuk.dmes.mdm.engine.rule.CellTextGenerator;
 
 /**
  * 룰 저장·값 테스트·테스트 케이스가 함께 쓰는 상한(TSK-08-04 design D6). 06 이 정한 것은 {@code %} 3개뿐이고 나머지는 06 미결

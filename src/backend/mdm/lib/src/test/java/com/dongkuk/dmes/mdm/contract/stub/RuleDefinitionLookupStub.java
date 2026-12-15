@@ -12,7 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup;
 
 /**
  * TSK-08-01 design.md §3.6·§6.4 — TSK-08-04(값 테스트, {@link MdmRuleDefinitionSource#STORED_VERSION}) 역할 스텁.

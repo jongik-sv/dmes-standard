@@ -42,8 +42,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
-import kr.dongkuk.maru.mdm.engine.code.CodeResolver;
-import kr.dongkuk.maru.mdm.engine.rule.RuleAnalyzer;
+import com.dongkuk.dmes.mdm.engine.code.CodeResolver;
+import com.dongkuk.dmes.mdm.engine.rule.RuleAnalyzer;
 import org.springframework.stereotype.Service;
 
 /**

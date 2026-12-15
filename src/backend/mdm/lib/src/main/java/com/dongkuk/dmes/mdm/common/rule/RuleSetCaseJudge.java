@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Violation;
-import kr.dongkuk.maru.mdm.engine.rule.RunTrace;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Violation;
+import com.dongkuk.dmes.mdm.engine.rule.RunTrace;
 
 /**
  * 룰 세트 테스트 케이스 판정(흐름도 3단계 P7, P-D3·P-D4). 기록 실행({@link RunTrace}) 결과의 {@code finalValues}(최상위에서 룰이 만든 결과

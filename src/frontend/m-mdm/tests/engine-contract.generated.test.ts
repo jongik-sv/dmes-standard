@@ -91,7 +91,7 @@ describe("엔진 공유 계약 TS 생성물", { timeout: 30_000 }, () => {
   it("생성 스크립트는 엔진 resources 의 스키마 정본을 읽는다", () => {
     const canonical = path.resolve(
       __dirname,
-      "../../../backend/maru-mdm-engine/src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json",
+      "../../../backend/maru-mdm-engine/src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json",
     );
     expect(SCHEMA_PATH).toBe(canonical);
     expect(existsSync(canonical)).toBe(true);

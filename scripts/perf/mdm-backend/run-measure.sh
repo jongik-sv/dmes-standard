@@ -285,8 +285,8 @@ install() {
   local side=$1 p=$2 wt f
   wt=$(wt_of "$side")
   if [ "$p" = P5 ]; then
-    copy_one "$HARNESS/src/maru-mdm-engine/kr/dongkuk/maru/mdm/engine/rule/MeasureP5RuleSetBenchTest.java" \
-      "$wt/src/backend/maru-mdm-engine/src/test/java/kr/dongkuk/maru/mdm/engine/rule/MeasureP5RuleSetBenchTest.java" || return 1
+    copy_one "$HARNESS/src/maru-mdm-engine/com/dongkuk/dmes/mdm/engine/rule/MeasureP5RuleSetBenchTest.java" \
+      "$wt/src/backend/maru-mdm-engine/src/test/java/com/dongkuk/dmes/mdm/engine/rule/MeasureP5RuleSetBenchTest.java" || return 1
     return 0
   fi
   local troot=$wt/src/backend/mdm/api/src/test/java
@@ -302,7 +302,7 @@ filters() {
     P2) echo "com.dongkuk.dmes.mdm.measure.MeasureP2HeaderImpactTest $(tracked_tests P2)" ;;
     P3) echo "com.dongkuk.dmes.mdm.measure.MeasureP3TermSearchTest" ;;
     P4) echo "com.dongkuk.dmes.mdm.measure.MeasureP4ColumnSearchTest $(tracked_tests P4)" ;;
-    P5) echo "kr.dongkuk.maru.mdm.engine.rule.MeasureP5RuleSetBenchTest" ;;
+    P5) echo "com.dongkuk.dmes.mdm.engine.rule.MeasureP5RuleSetBenchTest" ;;
   esac
 }
 

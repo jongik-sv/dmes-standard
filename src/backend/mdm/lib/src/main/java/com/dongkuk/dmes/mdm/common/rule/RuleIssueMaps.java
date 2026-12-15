@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.rule.RuleIssue;
+import com.dongkuk.dmes.mdm.engine.rule.RuleIssue;
 
 /**
  * 분석 이슈 → 응답 모양(TSK-08-02 design §6.2). 값이 없는 칸(varId·lower·upper)은 싣지 않는다 — TS {@code RuleIssue} 를 JSON 으로

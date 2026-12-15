@@ -17,8 +17,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParser;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParser;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
 import org.springframework.stereotype.Repository;
 
 /**

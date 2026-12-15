@@ -7,10 +7,10 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlice;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlice;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
 
 /**
  * 코드 버전 본문 캐시 값(D-154, 스펙 §5.3·§5.4). 두 갈래다.

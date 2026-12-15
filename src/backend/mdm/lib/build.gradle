@@ -22,7 +22,7 @@ tasks.named('test') {
 dependencies {
     api libs.cactus.core.v1020
     api libs.mcm.core
-    // D7 — group kr.dongkuk.maru.mdm (com.dongkuk.dmes 아님, design.md §6.2)
+    // 룰 평가 엔진(maru-mdm-engine, group com.dongkuk.dmes)
     api libs.maru.mdm.engine.unversioned
 
     api libs.spring.boot.starter.actuator
@@ -71,6 +71,6 @@ tasks.named('test') {
     inputs.files(rootProject.file('api/src/main/resources/application.yml'))
             .withPropertyName('apiApplicationYml').withPathSensitivity(PathSensitivity.RELATIVE)
     // RuleAnalysisCorpusTest — 엔진 테스트 리소스의 분석 코퍼스
-    inputs.files(rootProject.file('../maru-mdm-engine/src/test/resources/kr/dongkuk/maru/mdm/engine/analysis/analysis-corpus.json'))
+    inputs.files(rootProject.file('../maru-mdm-engine/src/test/resources/com/dongkuk/dmes/mdm/engine/analysis/analysis-corpus.json'))
             .withPropertyName('engineAnalysisCorpus').withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -6,7 +6,7 @@ import com.dongkuk.dmes.mdm.entity.MdmRuleVar;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import kr.dongkuk.maru.mdm.engine.rule.RuleIssue;
+import com.dongkuk.dmes.mdm.engine.rule.RuleIssue;
 
 /**
  * {@link RuleSaveCheck} 입력 — 저장하려는 정의(쓰기 전, 정규화한 행)와 그 분석 결과(TSK-08-04 design §2.2). 분석을 돌리지 않는 적용 지점

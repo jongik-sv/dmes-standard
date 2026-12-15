@@ -24,9 +24,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.code.CodeRowsProjection;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
+import com.dongkuk.dmes.mdm.engine.code.CodeRowsProjection;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
 import org.springframework.stereotype.Component;
 
 /**

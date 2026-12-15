@@ -21,8 +21,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlice;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlice;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
 
 /**
  * MDM 메타 조회 입구(spec docs/superpowers/specs/2026-10-02-mdm-meta-cache-design.md §5.2·§5.4). 여러 키를 받아 캐시에 없는 키만 모아 MDM 에

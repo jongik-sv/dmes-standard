@@ -27,5 +27,5 @@ project(':oasis-core-api').projectDir = file('../oasis/oasis-core-api')
 // 이웃 모듈 included build — dmesIncludeBuild(경로, 좌표) 는 includeBuild + dependencySubstitution(좌표 → 그 빌드 루트) 이다.
 apply from: '../gradle/include-builds.settings.gradle'
 
-// MDM 메타 캐시(2026-10-02) — cactus-core 가 엔진을 api 로 문다. group 은 kr.dongkuk.maru.mdm(엔진 D7).
-dmesIncludeBuild('../maru-mdm-engine', 'kr.dongkuk.maru.mdm:maru-mdm-engine')
+// MDM 메타 캐시(2026-10-02) — cactus-core 가 엔진을 api 로 문다. group 은 com.dongkuk.dmes.
+dmesIncludeBuild('../maru-mdm-engine', 'com.dongkuk.dmes:maru-mdm-engine')

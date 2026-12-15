@@ -17,7 +17,7 @@ import {
 /** Java 엔진 expr 소스 폴더. 이 파일(shared/tests/unit/evalex)에서 `../` 다섯 번이 `src/` 다. */
 const JAVA_EXPR_DIR = path.resolve(
   __dirname,
-  "../../../../../backend/maru-mdm-engine/src/main/java/kr/dongkuk/maru/mdm/engine/expr",
+  "../../../../../backend/maru-mdm-engine/src/main/java/com/dongkuk/dmes/mdm/engine/expr",
 );
 
 /**

@@ -7,11 +7,11 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeCateRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeCateRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
 import org.junit.jupiter.api.Test;
 
 /** D-162 컬럼의 마루 코드 참조 — 카테고리 유효성(RELEASED 버전 V 에서 from_ver <= V < to_ver). */

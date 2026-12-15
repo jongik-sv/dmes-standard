@@ -20,7 +20,7 @@ scripts/perf/mdm-backend/
     MeasureP2HeaderImpactTest.java
     MeasureP3TermSearchTest.java
     MeasureP4ColumnSearchTest.java
-  src/maru-mdm-engine/kr/dongkuk/maru/mdm/engine/rule/
+  src/maru-mdm-engine/com/dongkuk/dmes/mdm/engine/rule/
     MeasureP5RuleSetBenchTest.java
 ```
 
@@ -234,7 +234,7 @@ MEASURE P1 applyItems-N100-time ms_median=… ms_min=… ms_max=… reps=7 runs_
 
 ```
 <wt>/src/backend/mdm/api/src/test/java/com/dongkuk/dmes/mdm/measure/            (디렉터리 통째)
-<wt>/src/backend/maru-mdm-engine/src/test/java/kr/dongkuk/maru/mdm/engine/rule/MeasureP5RuleSetBenchTest.java
+<wt>/src/backend/maru-mdm-engine/src/test/java/com/dongkuk/dmes/mdm/engine/rule/MeasureP5RuleSetBenchTest.java
 ```
 
 빌드 산출물(`build/`·`.gradle/`)은 `.gitignore` 대상이라 git status 에 나오지 않는다.

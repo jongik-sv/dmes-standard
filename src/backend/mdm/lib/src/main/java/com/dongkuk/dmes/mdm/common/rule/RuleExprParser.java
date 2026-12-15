@@ -8,12 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.expr.AstExporter;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionChecker;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionChecker.Problem;
-import kr.dongkuk.maru.mdm.engine.expr.FunctionSets;
-import kr.dongkuk.maru.mdm.engine.expr.FunctionSets.Slot;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.AstExporter;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionChecker;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionChecker.Problem;
+import com.dongkuk.dmes.mdm.engine.expr.FunctionSets;
+import com.dongkuk.dmes.mdm.engine.expr.FunctionSets.Slot;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.springframework.stereotype.Component;
 
 /**

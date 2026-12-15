@@ -12,13 +12,13 @@ import { compile } from "json-schema-to-typescript";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_PATH = path.resolve(
   HERE,
-  "../../../backend/maru-mdm-engine/src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json",
+  "../../../backend/maru-mdm-engine/src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json",
 );
 export const OUTPUT_PATH = path.resolve(HERE, "../../shared/src/evalex/engine-contract.generated.ts");
 
 // 절대경로·시각을 넣지 않는다 — 어긋남 테스트가 환경마다 달라진다.
 const BANNER = `/* 생성 파일 — 직접 고치지 않는다.
- * 정본: src/backend/maru-mdm-engine/src/main/resources/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json
+ * 정본: src/backend/maru-mdm-engine/src/main/resources/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json
  * 재생성: pnpm --filter @dk-oasis/m-mdm gen:contract (어긋나면 tests/engine-contract.generated.test.ts 가 실패한다) */`;
 
 export async function generateEngineContract() {

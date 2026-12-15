@@ -25,21 +25,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
-import kr.dongkuk.maru.mdm.engine.rule.CellTextGenerator;
-import kr.dongkuk.maru.mdm.engine.rule.InputContracts;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.CollectAgg;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DispType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.HitPolicy;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleCell;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleRow;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleVar;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarType;
+import com.dongkuk.dmes.mdm.engine.expr.ReservedNames;
+import com.dongkuk.dmes.mdm.engine.rule.CellTextGenerator;
+import com.dongkuk.dmes.mdm.engine.rule.InputContracts;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.CollectAgg;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DispType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.HitPolicy;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleCell;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleRow;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleVar;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.VarKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.VarType;
 
 /**
  * 원장 모양(변수·행) → 엔진 {@code RuleDefinition}(TSK-08-04 design §2.3, 매핑은 TSK-08-01 design §6.4). 값 테스트(저장된 버전·요청 본문)와

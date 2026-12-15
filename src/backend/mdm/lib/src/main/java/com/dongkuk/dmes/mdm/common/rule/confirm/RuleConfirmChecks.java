@@ -36,11 +36,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.rule.MdmRuleEngine;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleRow;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.rule.MdmRuleEngine;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleRow;
 import org.springframework.stereotype.Component;
 
 /**

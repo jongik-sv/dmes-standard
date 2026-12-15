@@ -197,7 +197,7 @@ flowchart TD
 |---|---|---|---|
 | `oasis/oasis-core`, `oasis-core-api` | 라이브러리 | BPMN 2.0 실행 엔진. 버전 5.1.1, 그룹 `com.dongkuk` | - |
 | `cactus-core` | 라이브러리 | 공통 플랫폼. 보안(ClientKey, JWT), 감사, 다중 DataSource와 트랜잭션, OASIS 연결 컨트롤러 | - |
-| `maru-mdm-engine` | 라이브러리 | MDM 룰 평가 엔진. 의존은 EvalEx 하나. 그룹 `kr.dongkuk.maru.mdm` | - |
+| `maru-mdm-engine` | 라이브러리 | MDM 룰 평가 엔진. 의존은 EvalEx 하나. 그룹 `com.dongkuk.dmes`, 패키지 `com.dongkuk.dmes.mdm.engine.*` | - |
 | `mcm-core` | 라이브러리 | 메뉴, 권한(RBAC), 마스터코드, 업무기준, 위젯, 예약 작업 | - |
 | `aps-core` | 라이브러리 | APS 도메인 라이브러리. 다른 업무 모듈에 의존하지 않음. 현재 sample 엔티티 하나 | - |
 | `mcm/{lib,api}` | WAR 앱 | 포털 백엔드. 로그인(`/api/auth`), 시드(`DataInitializer`), RBAC 필터, 공지 | 8100 |

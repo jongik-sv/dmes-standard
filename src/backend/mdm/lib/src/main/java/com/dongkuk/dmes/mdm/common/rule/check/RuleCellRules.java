@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import kr.dongkuk.maru.mdm.engine.rule.RegexpCells;
+import com.dongkuk.dmes.mdm.engine.rule.RegexpCells;
 
 /**
  * 셀 하나의 정규화 + 검사(TSK-08-04 design §6.3, 06 「저장 시 검사」 타입·op 허용·범위 자리·경계 순서·목록·{@code =} 패턴·CONTAINS·INSTR).

@@ -6,16 +6,16 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.rule.AnalysisRule;
-import kr.dongkuk.maru.mdm.engine.rule.AnalysisVar;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DispType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.HitPolicy;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleCell;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleRow;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarKind;
+import com.dongkuk.dmes.mdm.engine.rule.AnalysisRule;
+import com.dongkuk.dmes.mdm.engine.rule.AnalysisVar;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DispType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.HitPolicy;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleCell;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleRow;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.VarKind;
 
 /**
  * 저장 형태(06 표기 {@code DISP_TYPE}, 셀 JSON 문자열, 서버가 해석한 변수 타입) → 엔진 분석 입력(TSK-08-02 design §6.5·§6.6.3).

@@ -3,7 +3,7 @@ package com.dongkuk.dmes.mdm.common.rule.definition;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup;
 
 /**
  * 값 테스트용 정의 조회(06 「DRAFT와 시험 사본」, TSK-08-04 design §2.3·I20) — 정의 하나를 들고 그 룰 ID 에만 그 정의를 돌려준다.

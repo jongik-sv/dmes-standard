@@ -22,13 +22,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionFailure;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowEdge;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowNode;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.NodeKind;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionFailure;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.ReservedNames;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowEdge;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowNode;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.NodeKind;
 import org.springframework.stereotype.Component;
 
 /**

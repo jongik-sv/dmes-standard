@@ -26,13 +26,15 @@ class MdmEntityArchitectureTest {
 
     private static final JavaClasses MDM = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            // 룰 평가 엔진(com.dongkuk.dmes.mdm.engine, 별도 jar)은 mdm 서버 코드가 아니라 검사에서 뺀다(D-169).
+            .withImportOption(location -> !location.contains("/com/dongkuk/dmes/mdm/engine/"))
             .importPackages("com.dongkuk.dmes.mdm");
 
     @Test
     void 엔티티_패키지는_엔진_타입에_의존하지_않는다() {
         ArchRule rule = noClasses().that().resideInAPackage(ENTITY)
-                .should().dependOnClassesThat().resideInAnyPackage("kr.dongkuk.maru.mdm.engine..")
-                .as("mdm 엔티티는 kr.dongkuk.maru.mdm.engine.. 에 의존하지 않는다(불변 규칙 6, 두 모듈 결합 방지)");
+                .should().dependOnClassesThat().resideInAnyPackage("com.dongkuk.dmes.mdm.engine..")
+                .as("mdm 엔티티는 com.dongkuk.dmes.mdm.engine.. 에 의존하지 않는다(불변 규칙 6, 두 모듈 결합 방지)");
         rule.check(MDM);
     }
 

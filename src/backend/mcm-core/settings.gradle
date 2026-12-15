@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 apply from: '../gradle/include-builds.settings.gradle'
 
 dmesIncludeBuild('../cactus-core', 'com.dongkuk.dmes:cactus-core')
-dmesIncludeBuild('../maru-mdm-engine', 'kr.dongkuk.maru.mdm:maru-mdm-engine')
+dmesIncludeBuild('../maru-mdm-engine', 'com.dongkuk.dmes:maru-mdm-engine')

@@ -106,7 +106,7 @@ MDM 은 이미 네 조각이다.
 
 | 조각 | 위치 | 성격 | 쓰는 곳 |
 |---|---|---|---|
-| 룰 평가 엔진 | `src/backend/maru-mdm-engine` | 프레임워크 없는 라이브러리. 의존은 EvalEx 하나. 그룹 `kr.dongkuk.maru.mdm` | `mdm/lib` 이 `api libs.maru.mdm.engine.unversioned` 로, `cactus-core` 가 `api libs.maru.mdm.engine.versioned` 로 선언한다 (`cactus-core/build.gradle`). 그래서 cactus 기반 앱(mcm·mls·mqc·mpp·mpn·mdm)은 모두 런타임에 엔진을 가진다 |
+| 룰 평가 엔진 | `src/backend/maru-mdm-engine` | 프레임워크 없는 라이브러리. 의존은 EvalEx 하나. 그룹 `com.dongkuk.dmes`(2026-12-15 `kr.dongkuk.maru.mdm` 에서 바꿈) | `mdm/lib` 이 `api libs.maru.mdm.engine.unversioned` 로, `cactus-core` 가 `api libs.maru.mdm.engine.versioned` 로 선언한다 (`cactus-core/build.gradle`). 그래서 cactus 기반 앱(mcm·mls·mqc·mpp·mpn·mdm)은 모두 런타임에 엔진을 가진다 |
 | MDM 클라이언트 | `cactus-core/.../cactus/mdm/` (`MdmMetaClient`·`MdmMetaCache`·`MdmValidator`·`MdmValueChecks`·`MdmDefinitionLookup` 등) | 앱이 HTTP(`/oasis/metaFeed/…`)로 정의를 받아 캐시하고, 엔진으로 규칙을 로컬에서 평가한다. `cactus.mdm.enabled=true` 일 때 켜진다 | cactus 기반 앱 전부 |
 | MDM 서버 | `mdm/lib` + `mdm/api` (포트 8096) | 정의 관리, 버전 관리, 배치, KURE 임베딩. `mdm/lib` main 파일 84개가 cactus 를 import 한다 | 서비스 하나 |
 | 화면 쪽 | `src/frontend/shared/src/evalex` (`@dk-oasis/m-mdm/evalex` 가 다시 내보낸다) | 화면 검증용 TypeScript 평가기. 즉시 피드백용이고 기준은 서버다 | 프런트엔드 |

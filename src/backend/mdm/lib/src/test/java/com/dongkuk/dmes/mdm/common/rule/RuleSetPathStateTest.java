@@ -10,10 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParse;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParser;
-import kr.dongkuk.maru.mdm.engine.flow.FlowTree;
+import com.dongkuk.dmes.mdm.engine.expr.ReservedNames;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParse;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParser;
+import com.dongkuk.dmes.mdm.engine.flow.FlowTree;
 import org.junit.jupiter.api.Test;
 
 /**

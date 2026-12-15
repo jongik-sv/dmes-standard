@@ -1,14 +1,14 @@
 package com.dongkuk.dmes.mdm.common.engine;
 
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionChecker;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.spi.CodeEffLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup;
-import kr.dongkuk.maru.mdm.engine.spi.EngineLookups;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
-import kr.dongkuk.maru.mdm.engine.spi.MasterLookup;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionChecker;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.spi.CodeEffLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup;
+import com.dongkuk.dmes.mdm.engine.spi.EngineLookups;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider;
+import com.dongkuk.dmes.mdm.engine.spi.MasterLookup;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;

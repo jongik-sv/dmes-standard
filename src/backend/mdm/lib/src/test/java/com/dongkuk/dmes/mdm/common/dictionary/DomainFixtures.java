@@ -4,12 +4,12 @@ import com.dongkuk.dmes.mdm.common.engine.MdmEngineConfig;
 import com.ezylang.evalex.parser.ParseException;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.expr.AstExporter;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider.BusinessFunction;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider.Param;
+import com.dongkuk.dmes.mdm.engine.expr.AstExporter;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider.BusinessFunction;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider.Param;
 
 /** TSK-04-03 lib 단위 테스트 공용 — 평가기와 메모리 도메인 행 빌더. DB 없음. */
 public final class DomainFixtures {

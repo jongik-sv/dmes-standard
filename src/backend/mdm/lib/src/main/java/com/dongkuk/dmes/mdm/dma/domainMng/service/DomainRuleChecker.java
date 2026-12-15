@@ -17,8 +17,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import kr.dongkuk.maru.mdm.engine.expr.FunctionSets.Slot;
-import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
+import com.dongkuk.dmes.mdm.engine.expr.FunctionSets.Slot;
+import com.dongkuk.dmes.mdm.engine.expr.ReservedNames;
 import org.springframework.stereotype.Component;
 
 /**

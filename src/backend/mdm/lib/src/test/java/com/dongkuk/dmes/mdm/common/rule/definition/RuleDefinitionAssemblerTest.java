@@ -26,16 +26,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.rule.MdmRuleEngine;
-import kr.dongkuk.maru.mdm.engine.rule.RuleResult;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DispType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.InputContract;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowContract;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleRow;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleVar;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarType;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.rule.MdmRuleEngine;
+import com.dongkuk.dmes.mdm.engine.rule.RuleResult;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DispType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.InputContract;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowContract;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleRow;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleVar;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.VarType;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -47,7 +47,7 @@ import org.junit.jupiter.api.TestFactory;
  */
 class RuleDefinitionAssemblerTest {
 
-    static final Path CORPUS = Path.of("../../maru-mdm-engine/src/test/resources/kr/dongkuk/maru/mdm/engine/contract/input-contract-corpus.json");
+    static final Path CORPUS = Path.of("../../maru-mdm-engine/src/test/resources/com/dongkuk/dmes/mdm/engine/contract/input-contract-corpus.json");
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final MdmEvaluator EVALUATOR = new MdmEvaluator(MdmEngineConfig.lookups(null, null, DomainFixtures.THK_OK));
@@ -319,7 +319,7 @@ class RuleDefinitionAssemblerTest {
         Assembled a = RuleDefinitionAssembler.assemble(rule.get("ruleId").asText(), BigDecimal.ONE, rule.get("ruleKind").asText(), text(rule, "hitPolicy"),
                 null, null, raws, vars, rows, name -> {
                     JsonNode t = types.get(name.toUpperCase(java.util.Locale.ROOT));
-                    return t == null ? null : new VarType(name, kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType.valueOf(
+                    return t == null ? null : new VarType(name, com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType.valueOf(
                             t.get("dataType").asText()), null, null);
                 });
 

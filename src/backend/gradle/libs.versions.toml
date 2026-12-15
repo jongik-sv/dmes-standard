@@ -21,8 +21,8 @@ mcm-core = { module = "com.dongkuk.dmes:mcm-core" }
 aps-core = { module = "com.dongkuk.dmes:aps-core" }
 caravan-core = { module = "com.dongkuk.caravan:caravan-core", version.ref = "caravan-core" }
 caravan-console = { module = "com.dongkuk.caravan:caravan-console", version.ref = "caravan-console" }
-maru-mdm-engine-versioned = { module = "kr.dongkuk.maru.mdm:maru-mdm-engine", version.ref = "maru-mdm-engine" }
-maru-mdm-engine-unversioned = { module = "kr.dongkuk.maru.mdm:maru-mdm-engine" }
+maru-mdm-engine-versioned = { module = "com.dongkuk.dmes:maru-mdm-engine", version.ref = "maru-mdm-engine" }
+maru-mdm-engine-unversioned = { module = "com.dongkuk.dmes:maru-mdm-engine" }
 
 # ── Spring Boot ──
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }

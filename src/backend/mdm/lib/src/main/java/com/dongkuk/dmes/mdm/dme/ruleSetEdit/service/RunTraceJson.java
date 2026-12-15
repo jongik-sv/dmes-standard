@@ -9,10 +9,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Violation;
-import kr.dongkuk.maru.mdm.engine.expr.EngineWarning;
-import kr.dongkuk.maru.mdm.engine.rule.RuleResult;
-import kr.dongkuk.maru.mdm.engine.rule.RunTrace;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Violation;
+import com.dongkuk.dmes.mdm.engine.expr.EngineWarning;
+import com.dongkuk.dmes.mdm.engine.rule.RuleResult;
+import com.dongkuk.dmes.mdm.engine.rule.RunTrace;
 
 /**
  * 실행 기록 → 엔진 계약 스키마 {@code $defs/RunTrace} 모양의 맵(룰 세트 흐름도 2단계 P5). 엔진 계약(Java 타입·스키마)은 바꾸지 않고 JSON 모양만

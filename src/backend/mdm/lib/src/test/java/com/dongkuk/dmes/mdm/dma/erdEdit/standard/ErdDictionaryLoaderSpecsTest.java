@@ -17,7 +17,7 @@ import com.dongkuk.dmes.mdm.entity.MdmDomain;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 

@@ -1488,7 +1488,7 @@
 | TB_MDM_DATA | ATTR09_NAME | 속성 09 이름 | 화면 | src/frontend/m-mdm/tests/dmc/codeMng/code-mng-detail.test.ts:296 attrLabels |
 | TB_MDM_DATA | ATTR10_NAME | 속성 10 이름 | 화면 | src/frontend/m-mdm/tests/dmc/codeMng/code-mng-detail.test.ts:296 attrLabels |
 | TB_MDM_DATA | CHG_SEQ | 변경 순번 | 사전 | MDM 사전 이름 |
-| TB_MDM_DATA | CLOSED_AT | 폐기 일시 | 코드 | src/backend/maru-mdm-engine/src/main/java/kr/dongkuk/maru/mdm/engine/code/MasterDataRows.java:14 |
+| TB_MDM_DATA | CLOSED_AT | 폐기 일시 | 코드 | src/backend/maru-mdm-engine/src/main/java/com/dongkuk/dmes/mdm/engine/code/MasterDataRows.java:14 |
 | TB_MDM_DATA | CODE_PATTERN | 키 패턴 | 화면 | src/frontend/m-mdm/pages/dmd/dataMng/DataDetail.tsx:76 |
 | TB_MDM_DATA | C_AT | 생성일시 | 추정 | MCM 공통 칼럼 규칙 |
 | TB_MDM_DATA | C_PGM_ID | 생성 프로그램 아이디 | 추정 | MCM 공통 칼럼 규칙 |

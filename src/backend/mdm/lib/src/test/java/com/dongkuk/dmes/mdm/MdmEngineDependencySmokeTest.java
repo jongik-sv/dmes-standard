@@ -3,7 +3,7 @@ package com.dongkuk.dmes.mdm;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.math.BigDecimal;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionEvaluator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
  * 컴파일+런타임 양쪽에서 증명한다.
  *
  * <p><b>변이 검증 재확인(Build Phase 이탈 기록 참고)</b> — {@code mdm/lib/build.gradle} 의
- * {@code api 'kr.dongkuk.maru.mdm:maru-mdm-engine'} 의존 선언을 지우면 이 클래스는 (standalone·
+ * {@code api 'com.dongkuk.dmes:maru-mdm-engine'} 의존 선언을 지우면 이 클래스는 (standalone·
  * root testAll 양쪽 모두) 컴파일 자체가 실패한다 — 이 변이가 실질적인 가드다. 반면
  * {@code mdm/settings.gradle} 의 {@code includeBuild('../maru-mdm-engine')} 만 지우는 변이는
  * standalone(`cd mdm && ../gradlew`)에서는 컴파일이 깨지지만, {@code src/backend} 루트

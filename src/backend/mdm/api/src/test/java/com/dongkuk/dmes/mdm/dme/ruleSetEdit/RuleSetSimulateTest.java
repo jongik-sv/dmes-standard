@@ -81,7 +81,7 @@ public class RuleSetSimulateTest extends AbstractMdmSharedDbTest {
     public static final JsonSchema RUN_TRACE_SCHEMA = runTraceSchema();
 
     private static JsonSchema runTraceSchema() {
-        try (InputStream in = RuleSetSimulateTest.class.getResourceAsStream("/kr/dongkuk/maru/mdm/engine/engine-contract.schema.json")) {
+        try (InputStream in = RuleSetSimulateTest.class.getResourceAsStream("/com/dongkuk/dmes/mdm/engine/engine-contract.schema.json")) {
             ObjectNode root = (ObjectNode) JSON.readTree(in);
             root.put("$ref", "#/$defs/RunTrace");
             return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(root);

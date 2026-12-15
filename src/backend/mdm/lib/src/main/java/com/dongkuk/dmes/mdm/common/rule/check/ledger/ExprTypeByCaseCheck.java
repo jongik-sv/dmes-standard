@@ -24,12 +24,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Code;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Stage;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Violation;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.rule.MdmRuleEngine;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Code;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Stage;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Violation;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.rule.MdmRuleEngine;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 

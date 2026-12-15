@@ -8,11 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
-import kr.dongkuk.maru.mdm.engine.rule.CellTextGenerator;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleCell;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.ReservedNames;
+import com.dongkuk.dmes.mdm.engine.rule.CellTextGenerator;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleCell;
 
 /**
  * 생성해 보기(TSK-08-04 design §2.2, I13, 06 「저장 시 검사」 생성해 보기). NA 가 아닌 op-code 조건 셀과 결과 Value 셀마다 엔진 생성기

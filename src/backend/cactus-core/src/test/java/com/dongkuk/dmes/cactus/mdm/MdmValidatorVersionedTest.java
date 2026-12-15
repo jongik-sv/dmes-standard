@@ -11,10 +11,10 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.SetStatus;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.SetStatus;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

@@ -7,8 +7,8 @@ import com.dongkuk.dmes.mdm.common.rule.check.RuleCheckInput.DraftRow;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionChecker;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionChecker;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 
 /** 검사기 순수 테스트 픽스처 — 변수·셀·행 만들기. 평가기는 비즈니스 함수 THK_OK 하나가 있는 테스트 평가기다. */
 final class CheckFixtures {

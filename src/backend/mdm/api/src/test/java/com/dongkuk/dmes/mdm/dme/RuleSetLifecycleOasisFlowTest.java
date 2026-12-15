@@ -48,7 +48,7 @@ class RuleSetLifecycleOasisFlowTest extends AbstractMdmSharedDbTest {
     private static final String KIM = "kim";
     private static final String APPLY_FROM = "2026-01-01 00:00:00";
 
-    /** SampleRules.THK_BANDS(kr.dongkuk.maru.mdm.engine.rule.fixture.SampleRules) 그대로 — 두께 구간 7개. */
+    /** SampleRules.THK_BANDS(com.dongkuk.dmes.mdm.engine.rule.fixture.SampleRules) 그대로 — 두께 구간 7개. */
     private static final String[][] THK_BANDS = {
         {"< 변수 <=", "0", "0.5"},
         {"< 변수 <", "0.5", "0.6"},

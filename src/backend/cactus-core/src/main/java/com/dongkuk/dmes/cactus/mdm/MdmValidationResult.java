@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.rule.RuleSetResult;
+import com.dongkuk.dmes.mdm.engine.rule.RuleSetResult;
 
 /**
  * 저장 검증 결과(하위 프로젝트 C spec §6.1).

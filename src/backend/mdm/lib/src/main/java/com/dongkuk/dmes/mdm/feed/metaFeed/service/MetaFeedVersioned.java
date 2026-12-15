@@ -20,12 +20,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.code.CodeRowsProjection;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlicer;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersions;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
+import com.dongkuk.dmes.mdm.engine.code.CodeRowsProjection;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlicer;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersions;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
 import org.springframework.stereotype.Component;
 
 /**

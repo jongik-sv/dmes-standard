@@ -9,9 +9,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowEdge;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowNode;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowEdge;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowNode;
 
 /** 세트 버전 diff(D-144 2단계) — 노드·선 ID 를 키로 견준다. 화면 전용 view(배치·색)는 보지 않는다. 순수. */
 public final class RuleSetVersionDiffs {

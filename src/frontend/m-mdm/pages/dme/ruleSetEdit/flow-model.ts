@@ -1,5 +1,5 @@
 /**
- * 룰 세트 흐름 구조 해석 — 엔진 `kr.dongkuk.maru.mdm.engine.flow.FlowParser`·`FlowTree` 의 TS 짝(spec §3.2, 계획 C2·C3).
+ * 룰 세트 흐름 구조 해석 — 엔진 `com.dongkuk.dmes.mdm.engine.flow.FlowParser`·`FlowTree` 의 TS 짝(spec §3.2, 계획 C2·C3).
  * 구조 검사 문구·순서, 블록 트리, 노드 관계가 Java 와 같아야 하고 `rule-set-corpus.json` 의 흐름 사례가 두 구현을 묶는다.
  * 알고리즘을 바꾸면 Java 쪽과 코퍼스를 함께 바꾼다. React 의존 없는 순수 함수다.
  *

@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiFunction;
-import kr.dongkuk.maru.mdm.engine.expr.ValueConversionException;
-import kr.dongkuk.maru.mdm.engine.expr.ValueConverter;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType;
+import com.dongkuk.dmes.mdm.engine.expr.ValueConversionException;
+import com.dongkuk.dmes.mdm.engine.expr.ValueConverter;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType;
 import org.springframework.stereotype.Component;
 
 /**

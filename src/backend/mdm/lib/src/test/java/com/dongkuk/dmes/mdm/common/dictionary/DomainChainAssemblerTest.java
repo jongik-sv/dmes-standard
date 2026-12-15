@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.dongkuk.dmes.mdm.contract.dictionary.MdmEffectiveDomain;
 import java.util.List;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.api.Test;
 
 /**

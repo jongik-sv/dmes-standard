@@ -9,9 +9,9 @@ import com.dongkuk.dmes.mdm.dme.ruleCalc.dto.RuleCalcMessage;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Code;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Stage;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Violation;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Code;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Stage;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Violation;
 import org.junit.jupiter.api.Test;
 
 /** {@link RuleCalcService} 의 값 변환·메시지 매핑 순수 함수 시험(스프링·DB 없음). */

@@ -7,7 +7,7 @@ import com.dongkuk.dmes.mdm.contract.version.VersionDiffEntry;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParser;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParser;
 import org.junit.jupiter.api.Test;
 
 class RuleSetVersionDiffsTest {

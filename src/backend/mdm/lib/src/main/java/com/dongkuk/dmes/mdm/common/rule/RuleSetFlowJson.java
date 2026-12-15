@@ -12,12 +12,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParse;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParser;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowEdge;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowNode;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.NodeKind;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParse;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParser;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowEdge;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowNode;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.NodeKind;
 
 /**
  * 룰 세트 흐름 JSON(FLOW_JSON) 코덱 — spec §3.3, 계획 C1·C6. 엔진은 Jackson 을 쓰지 않으므로 JSON ↔ 엔진 {@link FlowDefinition} 변환은

@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import kr.dongkuk.maru.mdm.engine.rule.RuleIssueCode;
+import com.dongkuk.dmes.mdm.engine.rule.RuleIssueCode;
 
 /**
  * {@link RuleSaveValidator} 결과(TSK-08-04 design §2.2·§6.2). 이슈 맵은 화면 {@code RuleIssueView} 와 같은 모양

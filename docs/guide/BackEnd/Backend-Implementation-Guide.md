@@ -446,7 +446,7 @@ MDM(8096)의 컬럼 사전·도메인·룰·룰 세트·마스터코드·전문 
   관리 화면 읽기(`entries`·`entry`)는 수명을 연장하지 않는다.
 - 버전 대상(룰·룰 세트·코드·전문)은 목차(`X`)와 버전 본문(`X@1.000`)으로 캐시한다. 지금 적용 중인 버전 본문은 `max-idle`, 지난·예약 버전 본문은 `old-version-max-idle` 이다. 캐시 관리 화면의 '구분' 열로 본다(D-154).
 - 빌드: cactus-core 가 `maru-mdm-engine` 을 api 로 문다. 새 업무 모듈은 settings.gradle 에 `includeBuild('../maru-mdm-engine')` +
-  `substitute module('kr.dongkuk.maru.mdm:maru-mdm-engine') using project(':')` 를 둔다(기존 다섯 모듈 선례).
+  `substitute module('com.dongkuk.dmes:maru-mdm-engine') using project(':')` 를 둔다(기존 다섯 모듈 선례).
 - 코드에서 쓰기(업무 서비스가 자기 업무 룰을 돌릴 때): `MdmDefinitionLookup`(엔진 `DefinitionLookup`·`CodeLookup` 빈)을 주입해
   `DefaultDomainValidator`·룰 엔진에 넘긴다. 이 엔진은 평가 중 캐시에 없는 정의를 MDM 에서 받으므로 MDM 을 받을 수 없으면
   `MdmUnavailableException` 이다. 여러 키는 `MdmMetaService.lookup(type, keys)` 로 한 번에 받는다. **저장 검증은 이 엔진으로 하지 않는다** —
@@ -477,7 +477,7 @@ MDM(8096)의 컬럼 사전·도메인·룰·룰 세트·마스터코드·전문 
    ```groovy
    includeBuild('../maru-mdm-engine') {
        dependencySubstitution {
-           substitute module('kr.dongkuk.maru.mdm:maru-mdm-engine') using project(':')
+           substitute module('com.dongkuk.dmes:maru-mdm-engine') using project(':')
        }
    }
    ```

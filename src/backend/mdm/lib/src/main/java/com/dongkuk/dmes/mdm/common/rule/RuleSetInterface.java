@@ -9,19 +9,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import kr.dongkuk.maru.mdm.engine.expr.ReservedNames;
-import kr.dongkuk.maru.mdm.engine.flow.Block;
-import kr.dongkuk.maru.mdm.engine.flow.Branch;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParse;
-import kr.dongkuk.maru.mdm.engine.flow.FlowParser;
-import kr.dongkuk.maru.mdm.engine.flow.Guarded;
-import kr.dongkuk.maru.mdm.engine.flow.RuleStep;
-import kr.dongkuk.maru.mdm.engine.flow.Seq;
-import kr.dongkuk.maru.mdm.engine.flow.SetStep;
-import kr.dongkuk.maru.mdm.engine.flow.Split;
-import kr.dongkuk.maru.mdm.engine.flow.Step;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.NodeKind;
+import com.dongkuk.dmes.mdm.engine.expr.ReservedNames;
+import com.dongkuk.dmes.mdm.engine.flow.Block;
+import com.dongkuk.dmes.mdm.engine.flow.Branch;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParse;
+import com.dongkuk.dmes.mdm.engine.flow.FlowParser;
+import com.dongkuk.dmes.mdm.engine.flow.Guarded;
+import com.dongkuk.dmes.mdm.engine.flow.RuleStep;
+import com.dongkuk.dmes.mdm.engine.flow.Seq;
+import com.dongkuk.dmes.mdm.engine.flow.SetStep;
+import com.dongkuk.dmes.mdm.engine.flow.Split;
+import com.dongkuk.dmes.mdm.engine.flow.Step;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.NodeKind;
 
 /**
  * 세트의 겉모양 계산(하위 세트 spec §2) — 스프링·DB 없는 순수 함수. 입력·최종 결과는 {@link RuleSetAnalyzer#io} 의 것이고(입력에서 예약 이름

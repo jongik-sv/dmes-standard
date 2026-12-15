@@ -8,9 +8,9 @@ import com.dongkuk.dmes.mdm.common.dictionary.DomainFixtures;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionChecker;
-import kr.dongkuk.maru.mdm.engine.expr.FunctionSets.Slot;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionChecker;
+import com.dongkuk.dmes.mdm.engine.expr.FunctionSets.Slot;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.api.Test;
 
 /** design.md §4.1 U7 — 칸별 문제 → R01/R02/R04/S05, 표준 칸 추가 제한(D3), AST JSON(불변 I2·I14). */

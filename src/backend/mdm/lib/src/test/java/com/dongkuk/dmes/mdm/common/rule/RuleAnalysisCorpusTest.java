@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import kr.dongkuk.maru.mdm.engine.rule.RuleAnalyzer;
-import kr.dongkuk.maru.mdm.engine.rule.RuleIssue;
+import com.dongkuk.dmes.mdm.engine.rule.RuleAnalyzer;
+import com.dongkuk.dmes.mdm.engine.rule.RuleIssue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -35,7 +35,7 @@ class RuleAnalysisCorpusTest {
     static final int MIN_CASES = 30;
 
     /** Gradle 테스트 작업 디렉터리 = src/backend/mdm/lib. 파일이 없으면 실패한다(건너뛰지 않는다). */
-    static final Path CORPUS = Path.of("../../maru-mdm-engine/src/test/resources/kr/dongkuk/maru/mdm/engine/analysis/analysis-corpus.json");
+    static final Path CORPUS = Path.of("../../maru-mdm-engine/src/test/resources/com/dongkuk/dmes/mdm/engine/analysis/analysis-corpus.json");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 

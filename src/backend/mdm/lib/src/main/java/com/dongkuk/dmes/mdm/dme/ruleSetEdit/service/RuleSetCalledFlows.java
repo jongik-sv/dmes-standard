@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.rule.RunTrace;
+import com.dongkuk.dmes.mdm.engine.rule.RunTrace;
 import org.springframework.stereotype.Component;
 
 /**

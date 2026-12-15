@@ -10,12 +10,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import kr.dongkuk.maru.mdm.engine.code.CodeRowsProjection;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.DataType;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.SetStatus;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
+import com.dongkuk.dmes.mdm.engine.code.CodeRowsProjection;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.DataType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleSetDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.SetStatus;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider;
 import org.junit.jupiter.api.Test;
 
 /** D-154 — 새 MDM·옛 MDM(물러남)·off(전 이력 한 키) 세 경로의 판정 동치(스펙 §6.1·§6.2). 판정 시각은 경계 ±1초·첫 버전 전·열린 끝 쪽. */

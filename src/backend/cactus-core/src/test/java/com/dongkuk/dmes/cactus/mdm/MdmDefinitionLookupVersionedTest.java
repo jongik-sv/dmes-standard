@@ -10,15 +10,15 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.domain.DefaultDomainValidator;
-import kr.dongkuk.maru.mdm.engine.domain.DomainValidator;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.spi.CodeEffLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
-import kr.dongkuk.maru.mdm.engine.spi.EngineLookups;
-import kr.dongkuk.maru.mdm.engine.spi.FunctionProvider;
-import kr.dongkuk.maru.mdm.engine.spi.MasterLookup;
+import com.dongkuk.dmes.mdm.engine.domain.DefaultDomainValidator;
+import com.dongkuk.dmes.mdm.engine.domain.DomainValidator;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.spi.CodeEffLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.spi.EngineLookups;
+import com.dongkuk.dmes.mdm.engine.spi.FunctionProvider;
+import com.dongkuk.dmes.mdm.engine.spi.MasterLookup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -180,7 +180,7 @@ class MdmDefinitionLookupVersionedTest {
     @Test
     void prefetchCodes_는_여러_코드를_목차_한_번_본문_한_번으로_묶어_그_시각_본문을_받는다() {
         CodeRows c = MdmMetaServiceVersionedTest.codeRows();
-        feed.put(MdmTargetType.CODE, "D", new CodeRows(new kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader("D", "INUSE"), c.versions(),
+        feed.put(MdmTargetType.CODE, "D", new CodeRows(new com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader("D", "INUSE"), c.versions(),
                 c.items(), c.categories(), c.cateItems()));
 
         feed.omitCurrent = true; // 본문 요청 경로를 강제 — 목차 한 번 + 본문 한 번으로 묶이는지 본다

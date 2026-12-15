@@ -49,15 +49,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import kr.dongkuk.maru.mdm.engine.expr.EngineWarning;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.rule.MdmRuleEngine;
-import kr.dongkuk.maru.mdm.engine.rule.RuleResult;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowContract;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowKind;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleRow;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarType;
+import com.dongkuk.dmes.mdm.engine.expr.EngineWarning;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.rule.MdmRuleEngine;
+import com.dongkuk.dmes.mdm.engine.rule.RuleResult;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowContract;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleRow;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.VarType;
 import org.springframework.stereotype.Service;
 
 /**

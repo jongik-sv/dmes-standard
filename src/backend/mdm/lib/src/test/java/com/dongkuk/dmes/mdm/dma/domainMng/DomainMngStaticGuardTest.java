@@ -36,6 +36,8 @@ class DomainMngStaticGuardTest {
     @Test
     void 서비스와_구현체에_Transactional_과_직접_커넥션이_없다() {
         JavaClasses classes = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                // 룰 평가 엔진(com.dongkuk.dmes.mdm.engine, 별도 jar)은 mdm 서버 코드가 아니라 검사에서 뺀다(D-169).
+                .withImportOption(location -> !location.contains("/com/dongkuk/dmes/mdm/engine/"))
                 .importPackages("com.dongkuk.dmes.mdm");
         NO_TX_CLASS.check(classes);
         NO_TX_METHOD.check(classes);

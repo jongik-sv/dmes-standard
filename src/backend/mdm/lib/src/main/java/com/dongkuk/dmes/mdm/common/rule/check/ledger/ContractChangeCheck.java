@@ -18,9 +18,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.InputContract;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RowContract;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.VarType;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.InputContract;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RowContract;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.VarType;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 

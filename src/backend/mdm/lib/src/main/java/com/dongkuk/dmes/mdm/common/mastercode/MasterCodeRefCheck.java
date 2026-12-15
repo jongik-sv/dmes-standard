@@ -5,8 +5,8 @@ import com.dongkuk.dmes.mdm.repository.MdmCodeRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
 import org.springframework.stereotype.Component;
 
 /**

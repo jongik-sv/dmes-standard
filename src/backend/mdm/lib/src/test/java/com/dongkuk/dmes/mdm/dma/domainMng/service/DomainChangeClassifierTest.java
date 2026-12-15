@@ -10,7 +10,7 @@ import com.dongkuk.dmes.mdm.dma.domainMng.dto.DomainDraftRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;

@@ -13,14 +13,14 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import kr.dongkuk.maru.mdm.engine.code.CodeVersionSlice;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeCateItemRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeCateRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeItemRow;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeRows;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeVersionRow;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleDefinition;
+import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlice;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeCateItemRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeCateRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeItemRow;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeVersionRow;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -305,9 +305,9 @@ class MdmMetaServiceVersionedTest {
     void off_경로는_값_하나를_해석할_수_없으면_그_키만_받을_수_없음이다() {
         FakeMetaFeed old = new FakeMetaFeed();
         old.put(MdmTargetType.RULE_SET, "S", List.of(MdmValidatorTest.set("S", "R1")));
-        old.put(MdmTargetType.RULE_SET, "NULL_VER", List.of(new kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.RuleSetDefinition(
+        old.put(MdmTargetType.RULE_SET, "NULL_VER", List.of(new com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleSetDefinition(
                 "NULL_VER", null, LocalDateTime.parse("2026-01-01T00:00:00"), null, List.of("R1"),
-                kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.SetStatus.INUSE, null)));
+                com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.SetStatus.INUSE, null)));
         old.put(MdmTargetType.RULE, "R", feed.values.get(MdmTargetType.RULE).get("R"));
         old.put(MdmTargetType.RULE, "FOUR", List.of(rule("1.0001", LocalDateTime.parse("2026-01-01T00:00:00"), null)));
         MdmMetaService off = new MdmMetaService(old, cache, clock);

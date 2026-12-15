@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException;
-import kr.dongkuk.maru.mdm.engine.expr.EngineEvaluationException.Violation;
-import kr.dongkuk.maru.mdm.engine.rule.MdmRuleEngine;
-import kr.dongkuk.maru.mdm.engine.rule.RuleEvaluationException;
-import kr.dongkuk.maru.mdm.engine.rule.RuleResult;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException;
+import com.dongkuk.dmes.mdm.engine.expr.EngineEvaluationException.Violation;
+import com.dongkuk.dmes.mdm.engine.rule.MdmRuleEngine;
+import com.dongkuk.dmes.mdm.engine.rule.RuleEvaluationException;
+import com.dongkuk.dmes.mdm.engine.rule.RuleResult;
 
 /**
  * 테스트 케이스 판정(TSK-08-05 design §6.4, D6) — 값 테스트({@code RuleValueTestService}, TSK-08-04)에서 옮긴 순수 코드. 값 테스트와 룰 버전

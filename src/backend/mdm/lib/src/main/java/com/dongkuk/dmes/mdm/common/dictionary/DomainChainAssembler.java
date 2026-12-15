@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import kr.dongkuk.maru.mdm.engine.domain.EffectiveExpressions;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionFailure;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.domain.EffectiveExpressions;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionFailure;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
 import org.springframework.stereotype.Component;
 
 /**

@@ -18,10 +18,10 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import kr.dongkuk.maru.mdm.engine.expr.ExpressionChecker;
-import kr.dongkuk.maru.mdm.engine.expr.MdmEvaluator;
-import kr.dongkuk.maru.mdm.engine.rule.RuleAnalyzer;
-import kr.dongkuk.maru.mdm.engine.rule.RuleIssue;
+import com.dongkuk.dmes.mdm.engine.expr.ExpressionChecker;
+import com.dongkuk.dmes.mdm.engine.expr.MdmEvaluator;
+import com.dongkuk.dmes.mdm.engine.rule.RuleAnalyzer;
+import com.dongkuk.dmes.mdm.engine.rule.RuleIssue;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 

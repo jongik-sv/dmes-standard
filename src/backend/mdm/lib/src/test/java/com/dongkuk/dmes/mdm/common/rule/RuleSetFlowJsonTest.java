@@ -9,9 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowDefinition;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.FlowEdge;
-import kr.dongkuk.maru.mdm.engine.spi.DefinitionLookup.NodeKind;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowDefinition;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.FlowEdge;
+import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.NodeKind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -55,7 +55,7 @@ class RuleSetFlowJsonTest {
         FlowDefinition f = RuleSetFlowJson.parse(IF_FLOW);
         assertEquals(List.of("A", "B"), RuleSetFlowJson.ruleIds(f));
         assertTrue(RuleSetFlowJson.branched(f));
-        assertFalse(RuleSetFlowJson.branched(kr.dongkuk.maru.mdm.engine.flow.FlowParser.linear(List.of("A", "B"))));
+        assertFalse(RuleSetFlowJson.branched(com.dongkuk.dmes.mdm.engine.flow.FlowParser.linear(List.of("A", "B"))));
     }
 
     @Test

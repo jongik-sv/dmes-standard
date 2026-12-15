@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import kr.dongkuk.maru.mdm.engine.spi.CodeLookup.CodeHeader;
+import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeHeader;
 import org.junit.jupiter.api.Test;
 
 /** D-154 — 목차로 버전 고르기(스펙 §3.2)와 다음 경계(선택이 바뀔 수 있는 가장 이른 시각). */
