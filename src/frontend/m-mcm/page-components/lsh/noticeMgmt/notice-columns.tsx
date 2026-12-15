@@ -10,14 +10,16 @@ import { GridBadge, type GridColumn } from "@dk-oasis/shared/grid";
 import { formatPeriodShort } from "./notice-logic";
 import { NOTICE_STATUS } from "./types";
 
-/** 분류 배지 색 — 코드로 정한다. MDM 에서 더한 코드(모르는 코드)는 일반(NORMAL)처럼 흐리게 보인다. */
+/**
+ * 분류 배지 모양 — 배지 색(CATEGORY_TONE, 화면이 행마다 마스터 코드 「배지 색」으로 정한다)별. 모르는 값은 neutral(흐리게).
+ */
 const CATEGORY_BADGE: Record<
   string,
   { bg?: string; color?: string; muted?: boolean }
 > = {
-  URGENT: { bg: "var(--color-danger-soft)", color: "var(--color-danger)" },
-  MAINT: { bg: "var(--color-warning-soft)", color: "var(--color-warning)" },
-  NORMAL: { muted: true },
+  danger: { bg: "var(--color-danger-soft)", color: "var(--color-danger)" },
+  warning: { bg: "var(--color-warning-soft)", color: "var(--color-warning)" },
+  neutral: { muted: true },
 };
 
 const STATUS_BADGE: Record<
@@ -54,7 +56,7 @@ export const NOTICE_COLUMNS: GridColumn[] = [
     render: (v, row) => (
       <GridBadge
         label={String(v ?? "")}
-        {...(CATEGORY_BADGE[String(row.NOTICE_CATEGORY_CODE)] ?? CATEGORY_BADGE.NORMAL)}
+        {...(CATEGORY_BADGE[String(row.CATEGORY_TONE)] ?? CATEGORY_BADGE.neutral)}
       />
     ),
   },

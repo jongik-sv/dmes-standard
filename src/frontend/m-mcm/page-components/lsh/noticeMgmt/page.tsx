@@ -156,6 +156,7 @@ export default function NoticeMgmtScreen() {
           ...r,
           NOTICE_CATEGORY_CODE: category,
           CATEGORY_LABEL: categories.labelOf(category),
+          CATEGORY_TONE: categories.toneOf(category),
           FORMAT_LABEL: CONTENT_FORMAT_SHORT[toContentFormat(r.CONTENT_FORMAT)],
           STATUS_LABEL: NOTICE_STATUS_LABEL[r.NOTICE_STATUS] ?? r.NOTICE_STATUS,
           POST_PERIOD: formatPeriod(r.POST_START_DT, r.POST_END_DT),

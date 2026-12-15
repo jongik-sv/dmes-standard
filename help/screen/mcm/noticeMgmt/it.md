@@ -52,7 +52,7 @@
 - 게시중인 공지는 삭제할 수 없습니다. 서버가 DB 값을 다시 조회해 판정합니다.
 - 본문 형식이 HTML 이면 서버가 소독한 뒤 저장합니다(jsoup `Safelist.relaxed()`, 링크는 http·https·mailto 만). `NoticeHtmlSanitizer`.
 - 분류 허용 값은 MDM 마스터코드 `NOTICE_CTG`(mdm V18, 보호 코드)가 정합니다. NORMAL(저장 기본값)·URGENT(홈 순서·관리자 잠금 알림 공지)는 고정 값이라 빠지지 않습니다. MDM 에서 더한 분류도 저장할 수 있습니다.
-- 화면의 분류 선택지·이름은 `NOTICE_CTG` 에서 조회합니다(`useNoticeCategories`). 조회에 실패하면 일반·점검·긴급 기본 이름을 표시합니다. 배지 색은 코드로 정합니다(NORMAL·MAINT·URGENT 밖의 코드는 기본 색). MDM 의 ATTR01(배지 색)은 아직 화면이 사용하지 않습니다.
+- 화면의 분류 선택지·이름은 `NOTICE_CTG` 에서 조회합니다(`useNoticeCategories`). 조회에 실패하면 일반·점검·긴급 기본 이름을 표시합니다. 배지 색은 마스터 코드 「배지 색」 속성(`NOTICE_CTG` ATTR01, 값 neutral·warning·danger)을 따릅니다(`noticeCategoryTone` · `useNoticeCategories` 의 `toneOf`, 홈 공지 카드도 같음). 콤보 조회 `/lov/master/NOTICE_CTG` 응답의 `attrs.ATTR01` 을 사용합니다. 값을 받지 못했거나 세 값이 아니면 코드 기본 색(NORMAL 회색·MAINT 주황·URGENT 빨강, 그 밖의 코드는 회색)을 사용합니다.
 - 분류·형식·고정·대상 칸이 요청에 없으면 저장된 값을 유지합니다. 칸은 있으나 값이 비어 있으면 기본값(NORMAL·TEXT·N·ALL)을 사용합니다.
 - 저장 검증은 모든 행을 검사한 뒤 오류를 모아 한 번에 예외를 발생시킵니다. 오류가 하나라도 있으면 전체를 롤백합니다.
 
@@ -89,7 +89,7 @@ flowchart TD
 - **처리**: 제목 필수·200자, 게시상태 필수, 본문 200,000자, ROLE 이면 역할 1개 이상, 시작일 ≤ 종료일, 게시중이면 기간 시작·종료 필수. 이어서 MDM 컬럼 사전으로 `TITLE` 을 검사합니다
 - **출력**: `grids.master.rows` 한 행. 제목은 앞뒤 공백을 제거합니다. 신규 `inserted`, 수정 `updated`
 - **예외**: 첫 번째 오류를 경고 창으로 표시하고 중단합니다
-- **소스**: `handleSave` page.tsx:354 · `validateNotice` notice-logic.ts:146 · `formToSaveRow` notice-logic.ts:97
+- **소스**: `handleSave` page.tsx:355 · `validateNotice` notice-logic.ts:146 · `formToSaveRow` notice-logic.ts:97
 </details>
 
 <details>
@@ -134,7 +134,7 @@ flowchart TD
 - **처리**: DB 를 다시 조회해 게시중이면 거절합니다. 그렇지 않으면 대상 행을 먼저 삭제한 뒤 공지를 삭제합니다. 이미 없으면 오류 없이 넘어갑니다
 - **출력**: 응답 후 화면이 현재 조건으로 다시 조회합니다
 - **예외**: `게시중인 공지는 삭제할 수 없습니다. 게시중지 후 삭제하세요.` 화면은 게시중이면 버튼을 비활성화합니다
-- **소스**: `deleteRow` :481 · `handleDelete` page.tsx:407 · api.ts `deleteNotice`
+- **소스**: `deleteRow` :481 · `handleDelete` page.tsx:408 · api.ts `deleteNotice`
 </details>
 
 <details>
@@ -144,7 +144,7 @@ flowchart TD
 - **처리**: 화면은 수정한 값이 있으면 허용하지 않습니다. 서버는 DB 의 현재 상태를 다시 조회해 전이를 판정합니다. 게시중으로 변경할 때는 기간 시작·종료가 모두 있어야 합니다
 - **출력**: 상태만 변경합니다. 응답 후 같은 공지를 다시 엽니다
 - **예외**: `허용되지 않는 상태 전이입니다. (현재 → 대상)` · `대상 공지를 찾을 수 없습니다.` · `게시상태 값이 올바르지 않습니다.`
-- **소스**: `changeStatus` :359 · `isTransitionAllowed` :395 · `handleStop` page.tsx:441
+- **소스**: `changeStatus` :359 · `isTransitionAllowed` :395 · `handleStop` page.tsx:442
 </details>
 
 ## 조회 동작
@@ -157,7 +157,7 @@ flowchart TD
 
 - 제목은 대소문자 구분 없이 부분 일치로 찾습니다. 게시기간은 입력한 기간과 겹치는 공지를 찾습니다. 기간이 빈 공지도 조회됩니다.
 - 분류·형식 조건이 허용 코드가 아니면 0건 대신 `… 값이 올바르지 않습니다` 오류를 냅니다(`searchCategory` :826 · `searchCode` :844). 분류 조건은 MDM 을 조회할 수 없으면 확인하지 않고 그대로 찾습니다.
-- 조건이 하나도 없으면 1,000건까지만 조회합니다(`FIRST_SEARCH_LIMIT` types.ts:18). 결과가 잘리면 [전체 보기]로 상한 없이 다시 조회합니다.
+- 조건이 하나도 없으면 1,000건까지만 조회합니다(`FIRST_SEARCH_LIMIT` types.ts:19). 결과가 잘리면 [전체 보기]로 상한 없이 다시 조회합니다.
 - 조회 SQL: `src/backend/mcm/lib/…/notice/repository/NoticeRepository.java` `searchByFilter` · `searchSummaryByFilter`.
 
 ## 데이터
@@ -210,7 +210,7 @@ flowchart TD
 
 소스 확인 중 발견한 불일치입니다. 수정하지 않고 기록만 합니다.
 
-- **저장으로 상태 전이 우회**: 상세 폼의 게시상태 선택 목록은 세 값을 모두 제공합니다(`page.tsx:752`, `types.ts:139`). `save` 는 전이 규칙을 검사하지 않고 값을 그대로 저장합니다(`NoticeMgmtService.java:508-509`). 그래서 게시중 → 작성중, 작성중 → 게시중지 변경이 저장으로 가능합니다. 전이 규칙(`isTransitionAllowed` :395)은 `changeStatus` 에만 적용됩니다.
+- **저장으로 상태 전이 우회**: 상세 폼의 게시상태 선택 목록은 세 값을 모두 제공합니다(`page.tsx:753`, `types.ts:150`). `save` 는 전이 규칙을 검사하지 않고 값을 그대로 저장합니다(`NoticeMgmtService.java:508-509`). 그래서 게시중 → 작성중, 작성중 → 게시중지 변경이 저장으로 가능합니다. 전이 규칙(`isTransitionAllowed` :395)은 `changeStatus` 에만 적용됩니다.
 - **대상 역할 존재 검사 주석**: 코드 주석에는 역할이 「다른 DB 라 확인할 수 없다」고 기록되어 있습니다(`NoticeMgmtService.java:91`). mcm 으로 이관한 뒤 `TB_MCM_NOTICE_TARGET` 과 `TB_MCM_SEC_ROLE` 은 같은 MCMAPUSER 스키마에 있습니다. 현재는 존재하지 않는 역할 ID 도 저장됩니다.
 - **게시상태 대소문자**: 다른 코드 칸은 대문자로 변환해 검사하지만, 게시상태만 그대로 비교합니다(`NoticeMgmtService.java:432`). 화면은 대문자만 전송하므로 현재는 문제가 없습니다.
 

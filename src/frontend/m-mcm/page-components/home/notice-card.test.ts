@@ -21,7 +21,7 @@ vi.mock("@dk-oasis/shared/layout", async () => {
 vi.mock("@dk-oasis/shared/form", async () => {
   const { createElement: el } = await import("react");
   return {
-    Badge: (p: { label?: string }) => el("span", null, p.label),
+    Badge: (p: { label?: string; tone?: string }) => el("span", { "data-tone": p.tone, "data-testid": "mock-badge" }, p.label),
     Button: (p: { children?: unknown; onClick?: () => void }) =>
       el("button", { type: "button", onClick: p.onClick }, p.children as never),
   };
@@ -39,13 +39,18 @@ vi.mock("@dk-oasis/shared/notice-body-view", async () => {
   };
 });
 
-// 분류 이름 = MDM 마스터코드 NOTICE_CTG. 조회 결과(이름을 바꾼 MAINT)를 바로 돌려준다 — 네트워크 없이, 받은 이름이 상수보다 이긴다.
+// 분류 이름·배지 색 = MDM 마스터코드 NOTICE_CTG 이름·ATTR01. 조회 결과(이름을 바꾼 MAINT, 색 danger)를 바로 돌려준다
+// — 네트워크 없이, 받은 값이 상수보다 이긴다. mdmAttrs 를 비우면 속성을 받지 못한 경우다.
 const masterCodeCalls: string[] = [];
+const mdmAttrs: Record<string, Record<string, string>> = {};
 vi.mock("@dk-oasis/shared/master-code", () => ({
   useMasterCode: (_module: string, code: string, opts?: { fallback?: Record<string, string> }) => {
     masterCodeCalls.push(code);
     const labels: Record<string, string> = { ...(opts?.fallback ?? {}), MAINT: "정기 점검" };
-    return { labelOf: (v: string | null | undefined) => (v ? (labels[v] ?? v) : "") };
+    return {
+      labelOf: (v: string | null | undefined) => (v ? (labels[v] ?? v) : ""),
+      attrOf: (v: string | null | undefined, attr: string) => (v ? mdmAttrs[v]?.[attr] : undefined),
+    };
   },
 }));
 
@@ -88,6 +93,26 @@ describe("NoticeCard 분류 배지", () => {
     render({ status: "ok", content: "본문", format: null });
     expect(masterCodeCalls).toContain("NOTICE_CTG");
     expect(host.textContent).toContain("정기 점검");
+  });
+
+  it("배지 색은 마스터코드 「배지 색」(ATTR01)에서 받고, 받지 못하면 코드 기본 색이다", () => {
+    const tones = () =>
+      Array.from(host.querySelectorAll('[data-testid="mock-badge"]'))
+        .filter((b) => b.textContent === "정기 점검")
+        .map((b) => b.getAttribute("data-tone"));
+    for (const k of Object.keys(mdmAttrs)) delete mdmAttrs[k];
+    render({ status: "ok", content: "본문", format: null });
+    expect(tones().length).toBeGreaterThan(0);
+    expect(new Set(tones())).toEqual(new Set(["warning"]));
+
+    mdmAttrs.MAINT = { ATTR01: "danger" };
+    render({ status: "ok", content: "본문", format: null });
+    expect(new Set(tones())).toEqual(new Set(["danger"]));
+
+    mdmAttrs.MAINT = { ATTR01: "purple" };
+    render({ status: "ok", content: "본문", format: null });
+    expect(new Set(tones())).toEqual(new Set(["warning"]));
+    delete mdmAttrs.MAINT;
   });
 });
 
