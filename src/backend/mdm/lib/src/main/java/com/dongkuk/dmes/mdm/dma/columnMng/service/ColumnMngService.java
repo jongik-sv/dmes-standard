@@ -629,7 +629,7 @@ public class ColumnMngService {
             List<MaruIdNamespace> masterData = maruIdNamespaces.orderedStream()
                     .filter(ns -> ns.kind() == MaruIdKind.MASTER_DATA).toList();
             if (!masterData.isEmpty() && masterData.stream().noneMatch(ns -> ns.contains(refTarget))) {
-                throw invalid("참조 대상 '" + refTarget + "' 가 마루 데이터에 없습니다");
+                throw invalid("참조 대상 '" + refTarget + "' 가 마스터 데이터에 없습니다");
             }
         }
     }

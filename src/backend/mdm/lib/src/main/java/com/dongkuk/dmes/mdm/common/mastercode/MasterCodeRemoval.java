@@ -44,7 +44,7 @@ public class MasterCodeRemoval {
                     List.of("CELLS"), null),
             new ExprSource("TB_MDM_CODE_CATE", "마스터 코드 카테고리", List.of("MARU_CODE_ID", "CATE_ID"),
                     List.of("DEF_EXPR"), "MARU_CODE_ID"),
-            new ExprSource("TB_MDM_DATA_CATE", "마루 데이터 카테고리", List.of("MARU_DATA_ID", "CATE_ID"),
+            new ExprSource("TB_MDM_DATA_CATE", "마스터 데이터 카테고리", List.of("MARU_DATA_ID", "CATE_ID"),
                     List.of("DEF_EXPR"), null));
 
     private final EntityManager entityManager;

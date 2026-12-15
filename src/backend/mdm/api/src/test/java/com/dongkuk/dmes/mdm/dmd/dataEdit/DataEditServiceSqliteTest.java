@@ -132,7 +132,7 @@ class DataEditServiceSqliteTest extends AbstractMdmSharedDbTest {
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.save(saveRequest("OLD", 0L, "이름", "^[0-9A-Z]{1,20}$", 0)));
-        assertTrue(ex.getMessage().contains("폐기된 마루 데이터입니다"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("폐기된 마스터 데이터입니다"), ex.getMessage());
     }
 
     @Test

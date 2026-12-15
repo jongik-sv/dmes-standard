@@ -35,9 +35,9 @@ class DataMngHeaderRulesCharacterizationSqliteTest extends AbstractMdmSharedDbTe
 
     private static final String PATTERN = DmdSegmentTestSupport.DEFAULT_PATTERN;
     private static final String INVALID = "입력값이 올바르지 않습니다: ";
-    private static final String ID_LENGTH = "마루 데이터 ID 는 1~50자여야 합니다";
-    private static final String ID_FORBIDDEN = "마루 데이터 ID 에 점·콤마·공백을 쓸 수 없습니다";
-    private static final String ID_FORMAT = "마루 데이터 ID 는 영문 대문자로 시작하고 영문 대문자·숫자·_ 만 쓸 수 있습니다";
+    private static final String ID_LENGTH = "마스터 데이터 ID 는 1~50자여야 합니다";
+    private static final String ID_FORBIDDEN = "마스터 데이터 ID 에 점·콤마·공백을 쓸 수 없습니다";
+    private static final String ID_FORMAT = "마스터 데이터 ID 는 영문 대문자로 시작하고 영문 대문자·숫자·_ 만 쓸 수 있습니다";
     private static final String NAME = "이름은 1~100자여야 합니다";
     private static final String DESCRIPTION = "설명은 4000바이트(한글 약 1,333자)를 넘을 수 없습니다";
     private static final String PATTERN_REQUIRED = "키 패턴을 입력하세요";
@@ -141,7 +141,7 @@ class DataMngHeaderRulesCharacterizationSqliteTest extends AbstractMdmSharedDbTe
         assertInvalid(LVL_CNT, req("DUP_CD", "이름", null, PATTERN, 9)); // 계층 칸 수가 ID 충돌보다 먼저
         for (String id : new String[] {"DUP_CD", "DUP_DATA"}) {
             BusinessException e = reject(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT, req(id, "이름", null, PATTERN, 0));
-            assertEquals("마스터 코드·마루 데이터에 같은 ID 가 있습니다", e.getMessage());
+            assertEquals("마스터 코드·마스터 데이터에 같은 ID 가 있습니다", e.getMessage());
         }
     }
 

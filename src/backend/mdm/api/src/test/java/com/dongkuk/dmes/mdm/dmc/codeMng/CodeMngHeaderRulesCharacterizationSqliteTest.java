@@ -146,7 +146,7 @@ class CodeMngHeaderRulesCharacterizationSqliteTest extends AbstractMdmSharedDbTe
         for (String id : new String[] {"DUP_CD", "DUP_DATA"}) {
             BusinessException e = reject(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT, req(id, "이름", null, 0));
             assertEquals(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT.defaultMessage(), e.getMessage());
-            assertEquals("마스터 코드·마루 데이터에 같은 ID 가 있습니다", e.getMessage());
+            assertEquals("마스터 코드·마스터 데이터에 같은 ID 가 있습니다", e.getMessage());
         }
     }
 

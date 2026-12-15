@@ -25,7 +25,7 @@ public final class MaruHeaderRules {
     public static final String CODE = "마스터 코드";
 
     /** ID 문구의 명사 — 마루 데이터. */
-    public static final String DATA = "마루 데이터";
+    public static final String DATA = "마스터 데이터";
 
     /** 마루 ID 글자 상한. */
     private static final int ID_MAX = 50;

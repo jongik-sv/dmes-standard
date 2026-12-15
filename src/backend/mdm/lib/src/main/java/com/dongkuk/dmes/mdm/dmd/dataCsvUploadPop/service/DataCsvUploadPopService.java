@@ -159,7 +159,7 @@ public class DataCsvUploadPopService {
     private static String requireMaruData(String md) {
         String id = md == null || md.isBlank() ? null : md.trim();
         if (id == null) {
-            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "마루 데이터를 고르세요", List.of());
+            throw MdmErrors.of(MdmErrorCode.INVALID_INPUT, "마스터 데이터를 고르세요", List.of());
         }
         return id;
     }

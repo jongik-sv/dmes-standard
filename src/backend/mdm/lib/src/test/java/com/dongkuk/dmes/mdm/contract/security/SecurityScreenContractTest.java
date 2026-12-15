@@ -104,7 +104,7 @@ class SecurityScreenContractTest {
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("dma", "용어·도메인");
         expected.put("dmb", "레이아웃");
-        expected.put("dmc", "마스터코드");
+        expected.put("dmc", "마스터 코드");
         expected.put("dmd", "마스터데이터");
         expected.put("dme", "업무기준");
 

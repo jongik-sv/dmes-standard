@@ -18,11 +18,11 @@ public final class DataItemMessages {
     /** 키의 행이 하나도 없다. */
     public static final String KEY_NOT_FOUND = "없는 키입니다";
     /** 검사 1. */
-    public static final String DEPRECATED = "폐기된 마루 데이터입니다";
+    public static final String DEPRECATED = "폐기된 마스터 데이터입니다";
     /** 검사 2. */
     public static final String SOURCE_MISMATCH = "원천이 맞지 않아 저장할 수 없습니다";
     /** 잠금 문이 0행(L3). */
-    public static final String NO_MARU_DATA = "없는 마루 데이터입니다";
+    public static final String NO_MARU_DATA = "없는 마스터 데이터입니다";
     /** 검사 3. 화면 e2e 가 이 접두어("키 패턴")를 본다. */
     public static final String KEY_PATTERN = "키가 키 패턴에 맞지 않습니다";
     /** 키 누락. 이력 조회도 같은 문구를 쓴다(H3). */

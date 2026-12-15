@@ -306,7 +306,7 @@ public class DataCateEditService {
     private static String requireId(String maruDataId) {
         String v = trim(maruDataId);
         if (v == null) {
-            throw invalid("마루 데이터 ID 를 입력하세요");
+            throw invalid("마스터 데이터 ID 를 입력하세요");
         }
         return v;
     }
