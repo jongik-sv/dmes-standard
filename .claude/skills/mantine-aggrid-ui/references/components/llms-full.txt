@@ -463,7 +463,7 @@ const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v }));
 어떤 칸이 바뀌면 다른 칸을 비우고 기본값으로 다시 채워야 하는 화면은 의존 칸을 선언한다. 기준 칸이 바뀌어도 화면이 조건을 직접 비우지 않는다.
 
 ```tsx
-<SearchField label="마루 데이터" defaultKey="maruDataId" value={f.maruDataId} onChange={setMaruData}>…</SearchField>
+<SearchField label="마스터 데이터" defaultKey="maruDataId" value={f.maruDataId} onChange={setMaruData}>…</SearchField>
 <SearchField label="키" defaultKey="code" dependsOn="maruDataId" value={f.code} onChange={(v) => setF((p) => ({ ...p, code: v }))}>…</SearchField>
 ```
 
@@ -550,7 +550,7 @@ SearchFieldProps
 
 - `src/frontend/m-mcm/page-components/csa/commUserMng/page.tsx` `autoSearch` 로 진입 조회. 마운트 조회 effect 는 분리 창이 행 없이 복원됐을 때만 조회한다.
 - `src/frontend/m-mcm/page-components/csa/screenUsageStat/page.tsx` `label="~"` 짝. 첫 칸에 `defaultKey="fromDt"` 와 `type="date"`, children 은 `DatePicker` 그대로.
-- `src/frontend/m-mdm/pages/dmd/dataItemMng/page.tsx` `dependsOn="maruDataId"`. 키·이름·카테고리·닫힌 항목이 마루 데이터 칸을 따라 비워지고 다시 채워진다. 카테고리 선택지를 `flushSync` 로 커밋한 뒤 조회한다.
+- `src/frontend/m-mdm/pages/dmd/dataItemMng/page.tsx` `dependsOn="maruDataId"`. 키·이름·카테고리·닫힌 항목이 마스터 데이터 칸을 따라 비워지고 다시 채워진다. 카테고리 선택지를 `flushSync` 로 커밋한 뒤 조회한다.
 - `src/frontend/m-mcm/page-components/csa/searchDefaultsSample/page.tsx` 칸 형식 전부(텍스트·select·radio·날짜·기간·children 묶기·`defaultKey`·`defaultable={false}`·대상 아님), `autoSearch`, `defaultsScope`, `defaults={false}` 를 한 화면에 모은 확인용 샘플(로컬 메뉴 「조회 기본값 샘플」).
 - `src/frontend/m-mdm/pages/dmc/codeItemEdit/page.tsx` 복합 입력에 `span-2`. 마스터 코드·버전·닫힌 코드 모두 `defaultKey` 대상이고, handoff 로 열면 `defaults={!handedOff}` 로 기본값이 넘겨 받은 코드를 덮지 않게 한다.
 - `src/frontend/m-mdm/pages/dmc/codeConfirm/page.tsx` 상단 `SearchArea`(`autoSearch`) + 상단 버튼 줄 [조회]. 분리 창 복원 때는 행이 비었을 때만 이어받은 검색어로 조회하는 마운트 effect 를 둔다.
