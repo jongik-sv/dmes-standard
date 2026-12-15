@@ -3,7 +3,6 @@ package com.dongkuk.dmes.mcm.domain.security.controller;
 import com.dongkuk.dmes.cactus.common.ApiResponse;
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
-import com.dongkuk.dmes.cactus.security.auth.AuthService;
 import com.dongkuk.dmes.cactus.security.auth.PasswordEncoder;
 import com.dongkuk.dmes.cactus.security.auth.LoginRequest;
 import com.dongkuk.dmes.cactus.security.auth.RefreshRequest;
@@ -13,6 +12,7 @@ import com.dongkuk.dmes.mcm.audit.entity.LoginLog;
 import com.dongkuk.dmes.mcm.audit.entity.RevokedToken;
 import com.dongkuk.dmes.mcm.audit.repository.LoginLogRepository;
 import com.dongkuk.dmes.mcm.audit.repository.RevokedTokenRepository;
+import com.dongkuk.dmes.mcm.domain.security.service.McmAuthService;
 import com.dongkuk.dmes.mcm.domain.security.service.McmSecUserRepository;
 import com.dongkuk.dmes.mcm.entity.SecUserPwdHis;
 import com.dongkuk.dmes.mcm.repository.SecUserPwdHisRepository;
@@ -31,7 +31,6 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.crypto.SecretKey;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -47,7 +46,7 @@ import java.util.UUID;
 @RequestMapping("/api/auth")
 public class McmAuthController {
 
-    private final AuthService authService;
+    private final McmAuthService authService;
     private final LoginLogRepository loginLogRepository;
     private final SecUserRepository secUserRepository;
     private final PasswordPolicyEvaluator passwordPolicyEvaluator;
@@ -58,7 +57,7 @@ public class McmAuthController {
     private final McmSecUserRepository mcmSecUserRepository;
     private final SecUserPwdHisRepository pwdHisRepository;
 
-    public McmAuthController(AuthService authService,
+    public McmAuthController(McmAuthService authService,
                              LoginLogRepository loginLogRepository,
                              SecUserRepository secUserRepository,
                              PasswordPolicyEvaluator passwordPolicyEvaluator,
@@ -160,17 +159,15 @@ public class McmAuthController {
             throw new BusinessException(ErrorCode.INVALID_VALUE, "새 비밀번호는 기존 비밀번호와 달라야 합니다.");
         }
 
-        McmAccount acc = mcmSecUserRepository.findAccount(userId).orElse(null);
         // 잠금·비활성·퇴직·기한 밖은 계정 존재 여부가 새지 않게 「기존 비밀번호 불일치」와 같은 401 로 돌려준다.
+        // 틀리면 로그인과 같은 실패 횟수를 세고 최대에 닿으면 잠근다(McmAuthService#verifyCurrentPassword).
         // 임시 비밀번호 만료만 따로 알린다 — 기존(임시) 비밀번호가 맞은 사람에게만 보인다.
-        boolean passwordOk = acc != null && acc.userEncPwd() != null
-                && passwordEncoder.matches(currentPassword, acc.userEncPwd());
-        boolean accountUsable = passwordOk
-                && !acc.locked()
-                && !acc.state(LocalDate.now()).cutsSession();
-        if (!accountUsable) {
-            if (acc != null) recordLoginEvent(userId, "LOGIN_FAIL", httpRequest);
-            throw new BusinessException(ErrorCode.AUTH_FAILED, "기존 비밀번호가 올바르지 않습니다.");
+        McmAccount acc;
+        try {
+            acc = authService.verifyCurrentPassword(userId, currentPassword);
+        } catch (BusinessException ex) {
+            if (mcmSecUserRepository.findAccount(userId).isPresent()) recordLoginEvent(userId, "LOGIN_FAIL", httpRequest);
+            throw ex;
         }
         if (acc.tempPassword() && acc.tempPwdExpirationDate() != null
                 && java.time.LocalDateTime.now().isAfter(acc.tempPwdExpirationDate())) {
