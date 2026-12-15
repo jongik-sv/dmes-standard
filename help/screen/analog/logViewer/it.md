@@ -17,7 +17,7 @@
 | 화면 | 로그 뷰어 · `analog:anl/logViewer` · 메뉴 로그 분석 > 로그 조회 |
 | 화면 소스 | 래퍼 `src/frontend/m-analog/pages/anl/logViewer.tsx` → 본체 `src/frontend/m-analog/src/anl/log-viewer/analog-log-viewer.tsx` |
 | 요청 경로 | `/api/analog/rest/logViewer/search/{BE 경로}` (`log-viewer-api.ts` `BASE` :23) |
-| 권한 키 | `analog/logviewer/search` 하나. 허용 값 `search` |
+| 권한 키 | `analog/logviewer/search` 하나. 허용 값 `search`. 이 키로 부를 수 있는 서버 경로는 `/api/meta`·`/log/range/time`(`/tree`·`/download` 포함)·`/log/refresh` 뿐입니다(`m-mcm/lib/http/rest-routes.ts`) |
 | BE | `src/backend/analog` · `api/src/main/java/com/dongkuk/dmes/analog/web/LogSearchController.java` |
 | BE 인증 | `ClientKeyFilter` 는 BFF 가 붙인 `X-Client-Key` 헤더만 확인합니다 |
 | 줄 번호 기준 | `47cd17abc` |

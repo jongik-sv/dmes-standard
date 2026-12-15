@@ -19,7 +19,7 @@
 | 화면 | DB 뷰어 · `analog:anl/dbViewer` · 메뉴 로그 분석 > 로그 조회 |
 | 화면 소스 | 래퍼 `src/frontend/m-analog/pages/anl/dbViewer.tsx` → 본체 `src/frontend/m-analog/src/anl/db-viewer/analog-db-viewer.tsx` |
 | 요청 경로 | `/api/analog/rest/dbViewer/query/db/{tables·columns·query·lob}` (`db-viewer-api.ts` `BASE` :20) |
-| 권한 키 | `analog/dbviewer/query` 하나. 허용 값 `query` |
+| 권한 키 | `analog/dbviewer/query` 하나. 허용 값 `query`. 이 키로 부를 수 있는 서버 경로는 `/db/tables`·`/db/columns`·`/db/query`·`/db/lob` 뿐입니다(`m-mcm/lib/http/rest-routes.ts`). 다른 화면의 권한으로는 이 경로를 부를 수 없습니다 |
 | BE | `src/backend/analog/api/src/main/java/com/dongkuk/dmes/analog/web/DbViewerController.java` → `db/DbViewerService.java` |
 | 검사 | `db/DbViewerValidator.java` |
 | 줄 번호 기준 | `47cd17abc` |
