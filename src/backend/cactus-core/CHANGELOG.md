@@ -1,8 +1,27 @@
 # cactus-core CHANGELOG
 
-## 1.0.22-SNAPSHOT (2026-05-19 ~ 2026-10-04)
+## 1.0.22-SNAPSHOT (2026-05-19 ~ 2026-12-15)
 
 **Major — multi-DS MyBatis 통합 + audit/mastercode 핵심 fix.** 정본 설계: [`docs/cactus/cactus-mybatis-multi-ds-design.md`](../../docs/cactus/cactus-mybatis-multi-ds-design.md) v3.5+, [`docs/cactus/test-scenarios.md`](../../docs/cactus/test-scenarios.md).
+
+### Added — 다른 BE 의 BPMN 서비스를 callActivity 로 호출 (2026-12-15, ADR 0004)
+
+**remote/** (신규 패키지)
+- `RemoteOasisClient` — `POST {base-url}/oasis/{service}/{action}` 공통 호출 부품(JDK HttpClient). 성공은 `meta.success` 로 판정한다. 재시도하지 않는다.
+- `LocationAwareExecutorFactory` — callActivity 의 `module` 속성으로 실행기를 고른다. 없으면 기존, 자기 모듈이면 로컬, 다른 모듈이면 HTTP.
+- `RemoteServiceException`(대상 모듈 오류 코드 그대로) · `RemoteUnavailableException`(`REMOTE_UNAVAILABLE`) · `RemoteTimeoutException`(`REMOTE_TIMEOUT`).
+- `RemoteCallCredentials` — 인증 헤더 확장점. 기본은 `X-Client-Key` + `system:{모듈}`.
+- `CallHeaders` — BE 간 호출 공통 헤더. `MdmMetaClient`, mcm-core `JobCaller`, mdm `MetaChangeSignaler` 도 이것으로 헤더를 만든다.
+- 설정 `cactus.remote.*`(`RemoteProperties`). 주소 기본값은 환경 변수 `{모듈}_WAS_URL` 이다. `cactus.remote.enabled=false` 로 끈다.
+- 지금은 동기 조회만 된다. `wait=false`·`mode=write`·`cancelAction` 은 오류를 낸다.
+
+**동작 변경 (호스트 확인 필요)**
+- `TxIdFilter` — `X-Service-Tag` 를 받으면 그 뒤에 자기 태그를 붙인다(`IJ4G` → `IJ4G:K9P2`). 호출 모듈 txId·깊이·서비스·원 사용자를 MDC(`parentTxId`·`callDepth`·`caller`·`originUser`)에 둔다. 헤더가 없는 화면 요청은 예전과 같다.
+- `OasisServiceExecutor` — 다른 BE 가 부른 요청이면 `Called by - …` 로그 한 줄을 더 남긴다. 호출 깊이가 `cactus.remote.max-call-depth`(기본 3)를 넘으면 `REMOTE_DEPTH_EXCEEDED` 로 거절한다.
+- `CactusRequestConverter` — `params` 의 Map·List 를 받는다. 예전에는 요청 전체가 `S999` 였다. null 은 예전처럼 거절한다.
+- `CactusResponseConverter` — callActivity·subProcess 결과가 응답까지 남으면 형 정보 없이 값만 내보낸다. 예전에는 `{object, type}` 으로 나가거나 JSON 변환에서 실패했다.
+- `JobRunDispatcher` — 실행 로그 태그를 접수 요청의 태그 뒤에 잇는다.
+- `CactusAudit` — `txId`·`callDepth`·`originUser` 추가. 3개짜리 생성자는 그대로 있다.
 
 ### Removed — 옛 마스터 코드 표 TB_SEC_CODE_GROUP·ITEM 기반 코드 (2026-12-05, TB_SEC 표 정리 2b)
 

@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.cactus.web.filter;
 
+import com.dongkuk.dmes.cactus.remote.CallHeaders;
 import com.dongkuk.oasis.TraceConstants;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -97,5 +98,38 @@ class TxIdFilterTest {
             }
         }
         assertThat(allSame).isFalse();
+    }
+
+    @Test
+    void 다른_BE_가_부르면_로그_태그를_잇고_호출_정보를_MDC에_둔다() throws ServletException, IOException {
+        AtomicReference<java.util.Map<String, String>> captured = new AtomicReference<>();
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader(CallHeaders.SERVICE_TAG, "IJ4G");
+        req.addHeader(CallHeaders.TX_ID, "TX-1");
+        req.addHeader(CallHeaders.CALL_DEPTH, "1");
+        req.addHeader(CallHeaders.CALLER, "mpp:orderPlan");
+        req.addHeader(CallHeaders.ORIGIN_USER, "hong");
+
+        filter.doFilter(req, new MockHttpServletResponse(), (q, r) -> captured.set(MDC.getCopyOfContextMap()));
+
+        assertThat(captured.get().get(TraceConstants.SERVICE_TAG)).matches("IJ4G:\\w{4}");
+        assertThat(captured.get()).containsEntry(CallHeaders.MDC_PARENT_TX_ID, "TX-1").containsEntry(CallHeaders.MDC_CALL_DEPTH, "1")
+                .containsEntry(CallHeaders.MDC_CALLER, "mpp:orderPlan").containsEntry(CallHeaders.MDC_ORIGIN_USER, "hong");
+        assertThat(captured.get().get(TxIdFilter.TX_ID_KEY)).hasSize(8);
+    }
+
+    @Test
+    void 형식이_틀린_호출_헤더는_버린다() throws ServletException, IOException {
+        AtomicReference<java.util.Map<String, String>> captured = new AtomicReference<>();
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader(CallHeaders.SERVICE_TAG, "A] [x");
+        req.addHeader(CallHeaders.TX_ID, "a\nb");
+        req.addHeader(CallHeaders.CALL_DEPTH, "-1");
+        req.addHeader(CallHeaders.CALLER, "x".repeat(200));
+
+        filter.doFilter(req, new MockHttpServletResponse(), (q, r) -> captured.set(MDC.getCopyOfContextMap()));
+
+        assertThat(captured.get().get(TraceConstants.SERVICE_TAG)).matches("\\w{4}");
+        assertThat(captured.get()).doesNotContainKeys(CallHeaders.MDC_PARENT_TX_ID, CallHeaders.MDC_CALL_DEPTH, CallHeaders.MDC_CALLER);
     }
 }

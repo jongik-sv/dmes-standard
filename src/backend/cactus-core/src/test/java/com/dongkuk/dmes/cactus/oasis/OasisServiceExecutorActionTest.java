@@ -119,4 +119,18 @@ class OasisServiceExecutorActionTest {
         assertThat(res.getMeta().code()).isEqualTo("MDM027");
         assertThat(res.getMeta().message()).isEqualTo("시스템 관리자만 할 수 있습니다");
     }
+
+    @Test
+    void BE_간_호출_깊이가_제한을_넘으면_BPMN_시작_전에_거절된다() {
+        org.slf4j.MDC.put(com.dongkuk.dmes.cactus.remote.CallHeaders.MDC_CALL_DEPTH, "4");
+        try {
+            CactusResponse res = executor.execute("secUser", "search", request(null, null));
+
+            assertThat(res.getMeta().success()).isFalse();
+            assertThat(res.getMeta().code()).isEqualTo(OasisServiceExecutor.REMOTE_DEPTH_EXCEEDED);
+            verify(starter, never()).start(anyString(), any(ServiceContext.class));
+        } finally {
+            org.slf4j.MDC.clear();
+        }
+    }
 }

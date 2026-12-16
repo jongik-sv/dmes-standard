@@ -9,6 +9,7 @@ import com.dongkuk.dmes.cactus.web.response.ErrorDetail;
 import com.dongkuk.dmes.cactus.web.response.GridResult;
 import com.dongkuk.dmes.cactus.web.response.ResponseMeta;
 import com.dongkuk.oasis.TypedObject;
+import com.dongkuk.oasis.context.SubProcessResult;
 import com.dongkuk.oasis.service.ServiceResult;
 import com.dongkuk.oasis.service.ServiceResultCode;
 import com.dongkuk.oasis.transaction.TransactionException;
@@ -79,7 +80,7 @@ public class CactusResponseConverter {
 
         if (result.results() != null) {
             result.results().forEach((key, typedObject) -> {
-                Object value = typedObject.getObject();
+                Object value = withoutTypes(typedObject.getObject());
                 if (value instanceof List<?> list) {
                     List<Map<String, Object>> rows = new java.util.ArrayList<>();
                     for (Object item : list) {
@@ -114,6 +115,26 @@ public class CactusResponseConverter {
         if (!data.isEmpty()) builder.data(data);
         if (!grids.isEmpty()) builder.grids(grids);
         return builder.build();
+    }
+
+    /**
+     * callActivity·subProcess 결과({@link SubProcessResult})를 일반 Map 으로 푼다. 이 Map 의 {@code entrySet} 은 값 대신
+     * {@link TypedObject} 를 주어, 그대로 JSON 으로 바꾸면 목록의 형 정보에서 실패한다. 다른 값은 그대로 돌려준다.
+     */
+    private static Object withoutTypes(Object value) {
+        if (value instanceof TypedObject typed) {
+            return withoutTypes(typed.getObject());
+        }
+        if (value instanceof SubProcessResult result) {
+            Map<String, Object> map = new HashMap<>();
+            result.keySet().forEach(key -> map.put(key, withoutTypes(result.get(key))));
+            return map;
+        }
+        if (value instanceof List<?> list
+                && list.stream().anyMatch(item -> item instanceof SubProcessResult || item instanceof TypedObject)) {
+            return list.stream().map(CactusResponseConverter::withoutTypes).collect(Collectors.toList());
+        }
+        return value;
     }
 
     /**

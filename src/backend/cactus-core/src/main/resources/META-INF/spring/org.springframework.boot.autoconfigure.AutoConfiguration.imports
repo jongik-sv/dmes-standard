@@ -2,6 +2,7 @@ com.dongkuk.dmes.cactus.autoconfigure.CactusAutoConfiguration
 com.dongkuk.dmes.cactus.autoconfigure.SecurityAutoConfiguration
 com.dongkuk.dmes.cactus.autoconfigure.CactusAuthAutoConfiguration
 com.dongkuk.dmes.cactus.autoconfigure.CactusWebSecurityAutoConfiguration
+com.dongkuk.dmes.cactus.remote.RemoteAutoConfiguration
 com.dongkuk.dmes.cactus.oasis.OasisAutoConfiguration
 com.dongkuk.dmes.cactus.web.inbound.InboundAutoConfiguration
 com.dongkuk.dmes.cactus.jpa.CactusHibernateCustomizerAutoConfiguration

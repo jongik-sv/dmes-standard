@@ -4,6 +4,13 @@
 BACKEND_CLIENT_KEY: dmes-bff-local-client-key-2026
 CACTUS_JWT_SECRET: Y2FjdHVzLXNhbXBsZS1zZWNyZXQta2V5LWZvci10ZXN0aW5nLW9ubHktMjAyNg==
 
+# ── 다른 BE 주소 (callActivity module 호출용, ADR 0004) — 같은 이름의 환경 변수가 있으면 그 값이 이긴다 ──
+MCM_WAS_URL: http://localhost:8100
+MDM_WAS_URL: http://localhost:8096
+MLS_WAS_URL: http://localhost:8092
+MPN_WAS_URL: http://localhost:8095
+MQC_WAS_URL: http://localhost:8093
+
 # ── SQL 바인딩 값 로깅 (local 전용) ──
 # local 전용 — 바인딩 값(비밀번호 해시·키·개인정보 등 민감 값 포함)을 로그와 로그 뷰어에 남긴다, dev·prod 금지.
 logging:

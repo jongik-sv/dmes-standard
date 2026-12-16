@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_remoteParallel" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-tool" exporterVersion="1.2.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
+  <bpmn:process id="remoteParallel" name="remoteParallel" isExecutable="true">
+    <bpmn:documentation>병렬 게이트웨이 안에서 다른 모듈 조회</bpmn:documentation>
+    <bpmn:startEvent id="start" name="시작">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:parallelGateway id="fork">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:subProcess id="subA" name="subA">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="output" value="subAOut" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+      <bpmn:startEvent id="subAStart">
+        <bpmn:outgoing>subAF1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:callActivity id="subACall" name="subACall" calledElement="codeMng">
+        <bpmn:extensionElements>
+          <camunda:properties>
+            <camunda:property name="module" value="mdm" />
+            <camunda:property name="action" value="search" />
+            <camunda:property name="output" value="code" />
+          </camunda:properties>
+        </bpmn:extensionElements>
+        <bpmn:incoming>subAF1</bpmn:incoming>
+        <bpmn:outgoing>subAF2</bpmn:outgoing>
+      </bpmn:callActivity>
+      <bpmn:endEvent id="subAEnd">
+        <bpmn:incoming>subAF2</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="subAF1" sourceRef="subAStart" targetRef="subACall" />
+      <bpmn:sequenceFlow id="subAF2" sourceRef="subACall" targetRef="subAEnd" />
+    </bpmn:subProcess>
+    <bpmn:subProcess id="subB" name="subB">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="output" value="subBOut" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:startEvent id="subBStart">
+        <bpmn:outgoing>subBF1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:callActivity id="subBCall" name="subBCall" calledElement="codeMng">
+        <bpmn:extensionElements>
+          <camunda:properties>
+            <camunda:property name="module" value="mdm" />
+            <camunda:property name="action" value="search" />
+            <camunda:property name="output" value="code" />
+          </camunda:properties>
+        </bpmn:extensionElements>
+        <bpmn:incoming>subBF1</bpmn:incoming>
+        <bpmn:outgoing>subBF2</bpmn:outgoing>
+      </bpmn:callActivity>
+      <bpmn:endEvent id="subBEnd">
+        <bpmn:incoming>subBF2</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="subBF1" sourceRef="subBStart" targetRef="subBCall" />
+      <bpmn:sequenceFlow id="subBF2" sourceRef="subBCall" targetRef="subBEnd" />
+    </bpmn:subProcess>
+    <bpmn:parallelGateway id="join">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:endEvent id="end" name="종료">
+      <bpmn:incoming>f6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="fork" />
+    <bpmn:sequenceFlow id="f2" sourceRef="fork" targetRef="subA" />
+    <bpmn:sequenceFlow id="f3" sourceRef="fork" targetRef="subB" />
+    <bpmn:sequenceFlow id="f4" sourceRef="subA" targetRef="join" />
+    <bpmn:sequenceFlow id="f5" sourceRef="subB" targetRef="join" />
+    <bpmn:sequenceFlow id="f6" sourceRef="join" targetRef="end" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="remoteParallel">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="150" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fork_di" bpmnElement="fork">
+        <dc:Bounds x="230" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subA_di" bpmnElement="subA" isExpanded="true">
+        <dc:Bounds x="330" y="40" width="400" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subAStart_di" bpmnElement="subAStart">
+        <dc:Bounds x="360" y="102" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subACall_di" bpmnElement="subACall">
+        <dc:Bounds x="450" y="80" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subAEnd_di" bpmnElement="subAEnd">
+        <dc:Bounds x="620" y="102" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subB_di" bpmnElement="subB" isExpanded="true">
+        <dc:Bounds x="330" y="300" width="400" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subBStart_di" bpmnElement="subBStart">
+        <dc:Bounds x="360" y="362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subBCall_di" bpmnElement="subBCall">
+        <dc:Bounds x="450" y="340" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subBEnd_di" bpmnElement="subBEnd">
+        <dc:Bounds x="620" y="362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="join_di" bpmnElement="join">
+        <dc:Bounds x="780" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="end">
+        <dc:Bounds x="880" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="subAF1_di" bpmnElement="subAF1">
+        <di:waypoint x="396" y="120" />
+        <di:waypoint x="450" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="subAF2_di" bpmnElement="subAF2">
+        <di:waypoint x="550" y="120" />
+        <di:waypoint x="620" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="subBF1_di" bpmnElement="subBF1">
+        <di:waypoint x="396" y="380" />
+        <di:waypoint x="450" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="subBF2_di" bpmnElement="subBF2">
+        <di:waypoint x="550" y="380" />
+        <di:waypoint x="620" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1">
+        <di:waypoint x="186" y="200" />
+        <di:waypoint x="230" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2">
+        <di:waypoint x="255" y="175" />
+        <di:waypoint x="255" y="120" />
+        <di:waypoint x="330" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3">
+        <di:waypoint x="255" y="225" />
+        <di:waypoint x="255" y="380" />
+        <di:waypoint x="330" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4">
+        <di:waypoint x="730" y="120" />
+        <di:waypoint x="780" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5">
+        <di:waypoint x="730" y="380" />
+        <di:waypoint x="780" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6">
+        <di:waypoint x="830" y="200" />
+        <di:waypoint x="880" y="200" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+
