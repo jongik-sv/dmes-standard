@@ -258,7 +258,7 @@ flowchart TD
   - ROLE_OBJ ADD·UPD 는 upsert 입니다. DATA_PERM 은 유지하고, 이력 OP 에는 실제 수행한 작업을 기록합니다
   - ROLE_OBJ 의 `AI_PERM` = 변경의 AI 값(없으면 BTN ∪ POPUP), 그 줄 밖 값 제외, 빈 목록은 NULL 입니다. AI 만 바뀌어도 UPD 입니다
   - USER_GRP ADD 인데 행이 있으면 기간이 다를 때만 덮어씁니다(이력 UPD)
-  - 이전 `TB_MCM_SEC_PERM`·`TB_MCM_SEC_ROLE_MAPPING` 은 사용하지 않습니다
+  - 이전 `TB_MCM_SEC_PERM`·`TB_MCM_SEC_ROLE_MAPPING` 은 mcmapuser V52 에서 삭제했습니다
 - **예외**: 제약 위반(잠금을 사용하지 않는 이전 화면과 충돌, 같은 새 ID) → `PERM_CONFLICT: {범위}` · 없는 UPD 대상 → `NOT_FOUND`
 - **소스**: `write` :647 · `writeRoleObj` :799 · `writeUserGroup` :712 · `conflictOnWrite` :638 · `PermAiRules.resolve`
 </details>

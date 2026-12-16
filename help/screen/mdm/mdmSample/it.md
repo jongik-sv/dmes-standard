@@ -17,7 +17,7 @@ MDM 모듈 화면이 포털에 올라오는지 확인하려고 만든 빈 화면
 | OASIS 서비스 | 없음. 서버를 호출하지 않습니다 |
 | BPMN | 없음 |
 | 테이블 | 없음(화면이 조회·저장하는 테이블 없음) |
-| 등록 | OBJECT·메뉴·역할 매핑은 MCM 시더 `MdmMenuSeeder` 가 등록합니다 |
+| 등록 | OBJECT·메뉴·역할 퍼미션은 MCM 시더 `MdmMenuSeeder` 가 등록합니다 |
 | 허용 값 | 버튼 권한 `search`(서비스는 없음) |
 | 줄 번호 기준 | `d0f569e59` |
 
@@ -52,7 +52,6 @@ MDM 모듈 화면이 포털에 올라오는지 확인하려고 만든 빈 화면
 |---|---|---|
 | OBJECT | `mdmSample`, SYSTEM_CODE `mdm` | `MdmMenuSeeder.java` :86 |
 | 메뉴 leaf | 폴더 `dma`, 순서 `001`, 이름 「MDM 샘플」 | :92 |
-| 역할 매핑 | SYSADMIN × PERM_ALL | :97 |
 | 그룹 역할 | `seedMdmObjectRbac("mdmSample", "dma")` | :108 |
 | 허용 값 | `BTN.put("mdmSample", "search")` | `ObjPermCatalog.java` :58 |
 
