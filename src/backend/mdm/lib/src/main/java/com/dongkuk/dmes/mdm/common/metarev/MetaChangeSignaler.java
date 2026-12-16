@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.common.metarev;
 
+import com.dongkuk.dmes.cactus.remote.CallHeaders;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,8 +40,7 @@ public class MetaChangeSignaler implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(MetaChangeSignaler.class);
     static final String PATH = "/internal/mdm/metaSignal";
-    static final String PRINCIPAL = "system:mdm";
-    static final String ROLE = "SYSTEM";
+    static final String MODULE = "mdm";
 
     private final boolean enabled;
     private final List<String> targets;
@@ -121,11 +121,11 @@ public class MetaChangeSignaler implements AutoCloseable {
                 HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(target + PATH))
                         .timeout(readTimeout)
                         .header("Content-Type", "application/json")
-                        .header("X-Authenticated-User", PRINCIPAL)
-                        .header("X-Authenticated-Role", ROLE)
                         .POST(HttpRequest.BodyPublishers.ofString("{}"));
+                CallHeaders.system(MODULE).forEach(b::setHeader);
+                CallHeaders.trace().forEach(b::setHeader);
                 if (clientKey != null && !clientKey.isBlank()) {
-                    b.header("X-Client-Key", clientKey);
+                    b.header(CallHeaders.CLIENT_KEY, clientKey);
                 }
                 http.sendAsync(b.build(), HttpResponse.BodyHandlers.discarding()).whenComplete((res, err) -> {
                     if (err == null && res.statusCode() / 100 == 2) {

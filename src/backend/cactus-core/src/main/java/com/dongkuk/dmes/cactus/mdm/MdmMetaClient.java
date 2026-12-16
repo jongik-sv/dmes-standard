@@ -15,7 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
+import com.dongkuk.dmes.cactus.remote.CallHeaders;
 import com.dongkuk.dmes.mdm.engine.code.CodeVersionSlice;
 import com.dongkuk.dmes.mdm.engine.spi.CodeLookup.CodeRows;
 import com.dongkuk.dmes.mdm.engine.spi.DefinitionLookup.RuleDefinition;
@@ -42,7 +42,6 @@ public class MdmMetaClient implements MdmMetaFeed {
     private static final Logger log = LoggerFactory.getLogger(MdmMetaClient.class);
 
     static final String SERVICE_PATH = "/oasis/metaFeed/";
-    static final String SYSTEM_ROLE = "SYSTEM";
     /** MDM {@code metaFeed/view} 가 한 번에 받는 키 수 상한({@code MetaFeedService.MAX_KEYS}). */
     static final int MAX_KEYS_PER_VIEW = 500;
     /** 목차 요청 {@code params.at} 형식 — 초까지(KST 벽시계). */
@@ -328,9 +327,10 @@ public class MdmMetaClient implements MdmMetaFeed {
                     .uri(baseUrl + SERVICE_PATH + action)
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
-                    .header("X-Authenticated-User", "system:" + module)
-                    .header("X-Authenticated-Role", SYSTEM_ROLE)
-                    .header("X-Tx-Id", UUID.randomUUID().toString())
+                    .headers(h -> {
+                        CallHeaders.system(module).forEach(h::set);
+                        CallHeaders.trace().forEach(h::set);   // 호출 깊이는 싣지 않는다 — metaFeed 는 다른 BE 를 부르지 않는 끝이다
+                    })
                     .body(MdmJson.MAPPER.writeValueAsString(body))
                     .retrieve()
                     .body(String.class);

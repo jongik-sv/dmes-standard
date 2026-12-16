@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.cactus.oasis;
 
+import com.dongkuk.dmes.cactus.remote.LocationAwareExecutorFactory;
+import com.dongkuk.dmes.cactus.remote.RemoteOasisClient;
 import com.dongkuk.oasis.NonModifyClassNameResolver;
 import com.dongkuk.oasis.factories.ProcessStaterAndElementExecutorFactory;
 import com.dongkuk.oasis.provider.ServiceProvider;
@@ -39,6 +41,8 @@ public final class CactusServiceStarterFactory {
     private final ApplicationContext applicationContext;
     private final ServiceProvider serviceProvider;
     private final TransactionHandler transactionHandler;
+    /** 다른 BE 호출 부품. null 이면 callActivity 는 oasis 기존 동작만 한다. */
+    private final RemoteOasisClient remoteClient;
 
     /**
      * @param applicationContext 스프링 애플리케이션 컨텍스트 — 실행 때 ServiceContext 에 넣는다
@@ -48,18 +52,30 @@ public final class CactusServiceStarterFactory {
     public CactusServiceStarterFactory(ApplicationContext applicationContext,
                                        ServiceProvider serviceProvider,
                                        TransactionHandler transactionHandler) {
+        this(applicationContext, serviceProvider, transactionHandler, null);
+    }
+
+    /**
+     * @param remoteClient 다른 BE 호출 부품. 있으면 callActivity 의 {@code module} 속성을 쓸 수 있다(ADR 0004). null 이면 기존 동작
+     */
+    public CactusServiceStarterFactory(ApplicationContext applicationContext,
+                                       ServiceProvider serviceProvider,
+                                       TransactionHandler transactionHandler,
+                                       RemoteOasisClient remoteClient) {
         if (applicationContext == null)
             throw new IllegalArgumentException("org.springframework.context.ApplicationContext is null.");
         this.applicationContext = applicationContext;
         this.serviceProvider = serviceProvider;
         this.transactionHandler = transactionHandler;
+        this.remoteClient = remoteClient;
     }
 
     /** 조립한 ServiceStarter 를 돌려준다. 부를 때마다 새 그래프를 만든다. */
     public ServiceStarter generateServiceStarter() {
         // 하위 프로세스·병렬 실행도 같은 팩토리로 다시 조립되도록 ProcessStarter·ElementExecutor 팩토리를 한 인스턴스로 쓴다.
-        ProcessStaterAndElementExecutorFactory processStarterFactory =
-                new ProcessStaterAndElementExecutorFactory(new NonModifyClassNameResolver(), MAX_THREADS, TIMEOUT_SECONDS);
+        ProcessStaterAndElementExecutorFactory processStarterFactory = remoteClient == null
+                ? new ProcessStaterAndElementExecutorFactory(new NonModifyClassNameResolver(), MAX_THREADS, TIMEOUT_SECONDS)
+                : new LocationAwareExecutorFactory(new NonModifyClassNameResolver(), MAX_THREADS, TIMEOUT_SECONDS, remoteClient);
 
         return new StopWatchServiceStarter(
                 new SpringServiceStarter(

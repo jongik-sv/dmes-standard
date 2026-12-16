@@ -91,6 +91,8 @@ public class JobRunDispatcher {
         final JobRunRequest req;
         final String txId;
         final int maxAttempts;
+        /** 접수 요청의 로그 태그. 실행 스레드 태그를 그 뒤에 이어 호출한 쪽 로그와 함께 찾게 한다. */
+        final String parentTag = MDC.get(TraceConstants.SERVICE_TAG);
         volatile int attemptNo = 1;
         volatile String serviceTag;
         volatile Outcome lastFail;
@@ -164,7 +166,7 @@ public class JobRunDispatcher {
                 public void process() {
                     execute(run, attempt);
                 }
-            }.mdc(null);
+            }.mdc(run.parentTag);
         } catch (Throwable t) {
             log.error("예약 실행 진입점 오류 runId={} 원인={}", run.req.runId(), t.getClass().getSimpleName());
             if (attempt.state.compareAndSet(State.RUNNING, State.DONE)) {
@@ -193,7 +195,7 @@ public class JobRunDispatcher {
             Map<String, Object> inputs = new LinkedHashMap<>(req.inputs());
             inputs.put("action", req.action());   // 예약 키 — 변수가 덮어쓰지 못하게 마지막에 넣는다
             ServiceResult result = JobServiceInvoker.start(serviceStarter, spring, req.serviceId(), inputs,
-                    new CactusAudit(req.userId(), req.jobId(), req.serviceId()));
+                    new CactusAudit(req.userId(), req.jobId(), req.serviceId(), run.txId, 0, req.userId()));
             outcome = judge(result, scope);
         } catch (Throwable t) {   // CoreServiceStarter 는 Exception 만 결과로 바꾼다 — Error 는 여기서 FAIL 로 쓴다
             outcome = new Outcome("FAIL", null, "SYSTEM_ERROR: " + kindOf(t), List.of());

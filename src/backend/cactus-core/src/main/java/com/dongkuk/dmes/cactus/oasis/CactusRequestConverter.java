@@ -2,6 +2,7 @@ package com.dongkuk.dmes.cactus.oasis;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
+import com.dongkuk.dmes.cactus.remote.RemoteTypes;
 import com.dongkuk.dmes.cactus.web.request.CactusRequest;
 import com.dongkuk.oasis.TypeReference;
 import com.dongkuk.oasis.TypedObject;
@@ -52,10 +53,10 @@ public class CactusRequestConverter {
         // meta는 OasisServiceExecutor에서 txId 생성/감사 컬럼 주입 용도로만 사용한다.
         // BPMN 내부에서 meta가 필요하면 별도 메커니즘(__meta_userId 등 prefix)을 추가할 것.
 
-        // params → flat 전개
+        // params → flat 전개. Map·List 도 받는다. null 은 예전처럼 거절한다 — 화면이 「키 없음」과 「비움("")」을 나눠 쓰는 규칙이 여기에 기댄다.
         if (request.getParams() != null) {
             request.getParams().forEach((key, value) ->
-                    map.put(key, new TypedObject(value)));
+                    map.put(key, value == null ? new TypedObject(null) : RemoteTypes.typed(value)));
         }
 
         // grids → gridId: List<Map> 형태로 전달

@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mcm.job.server;
 
 import com.dongkuk.dmes.cactus.job.JobRunRequest;
+import com.dongkuk.dmes.cactus.remote.CallHeaders;
 import com.dongkuk.dmes.mcm.job.JobModule;
 import com.dongkuk.dmes.mcm.job.agent.AcceptResult;
 import com.dongkuk.dmes.mcm.job.agent.LocalJobRunGateway;
@@ -17,7 +18,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -138,17 +138,15 @@ public class JobCaller implements JobCallSink, AutoCloseable {
         if (base == null) base = baseUrls.get(req.module().toUpperCase(Locale.ROOT));
         if (base == null || base.isBlank()) throw new CallFailure("모듈 호출 실패(주소 설정 없음)", "NoBaseUrl");
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(base.replaceAll("/+$", "") + "/internal/job/run"))
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base.replaceAll("/+$", "") + "/internal/job/run"))
                     .timeout(readTimeout)
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
-                    .header("X-Client-Key", clientKey)
-                    .header("X-Authenticated-User", "system:mcm")
-                    .header("X-Authenticated-Role", "SYSTEM")
-                    .header("X-Tx-Id", UUID.randomUUID().toString())
-                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(req)))
-                    .build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                    .header(CallHeaders.CLIENT_KEY, clientKey)
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(req)));
+            CallHeaders.system("mcm").forEach(builder::setHeader);
+            CallHeaders.trace().forEach(builder::setHeader);   // 이 호출의 로그 태그를 넘겨 모듈 실행 로그와 잇는다
+            HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             return new AcceptResult(response.statusCode(), parse(response.body()));
         } catch (HttpConnectTimeoutException | ConnectException e) {
             throw new CallFailure("모듈 호출 실패(" + e.getClass().getSimpleName() + ")", e.getClass().getSimpleName());

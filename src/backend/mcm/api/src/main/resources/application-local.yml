@@ -5,6 +5,13 @@ BACKEND_CLIENT_KEY: dmes-bff-local-client-key-2026
 CACTUS_JWT_SECRET: Y2FjdHVzLXNhbXBsZS1zZWNyZXQta2V5LWZvci10ZXN0aW5nLW9ubHktMjAyNg==
 CARAVAN_HUB_CLIENT_KEY: dmes-bff-local-client-key-2026
 
+# ── 다른 BE 주소 (callActivity module 호출용, ADR 0004) — 같은 이름의 환경 변수가 있으면 그 값이 이긴다 ──
+MDM_WAS_URL: http://localhost:8096
+MLS_WAS_URL: http://localhost:8092
+MPN_WAS_URL: http://localhost:8095
+MPP_WAS_URL: http://localhost:8094
+MQC_WAS_URL: http://localhost:8093
+
 # ── local: 로컬 Oracle PDB 직결 (bootRun/IDE, oracle-1007 2026-10-07) ──
 # 접속 규약: docs/oracle-1007/schema-owners.md §3. 데이터소스 4개가 같은 PDB 에 사용자만 달리해 붙는다.
 #   biz·cmn = MCMAPUSER / if = EAIUSER / caravan = CARAVANUSER (운영과 같은 이름)

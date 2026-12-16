@@ -81,4 +81,16 @@ class CactusRequestConverterTest {
         assertThat(inputs).containsOnlyKeys("action");
         assertThat(inputs.get("action").getObject()).isEqualTo("list");
     }
+
+    @Test
+    void params_의_Map_List_도_받는다() {
+        Map<String, Object> params = new HashMap<>();
+        params.put("cond", Map.of("a", 1));
+        params.put("ids", List.of("x", "y"));
+
+        Map<String, TypedObject> inputs = converter.convert(request(params, null), "search");
+
+        assertThat(inputs.get("cond").getObject()).isEqualTo(Map.of("a", 1));
+        assertThat(inputs.get("ids").getObject()).isEqualTo(List.of("x", "y"));
+    }
 }

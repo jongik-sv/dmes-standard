@@ -7,6 +7,7 @@ import com.dongkuk.dmes.cactus.oasis.provider.CactusCachingServiceProvider;
 import com.dongkuk.dmes.cactus.oasis.provider.CactusConcurrentCacheService;
 import com.dongkuk.dmes.cactus.oasis.provider.DefaultTxInjectingServiceProvider;
 import com.dongkuk.dmes.cactus.oasis.task.MyBatisSqlRunner;
+import com.dongkuk.dmes.cactus.remote.RemoteOasisClient;
 import com.dongkuk.dmes.cactus.tx.CactusTxProperties;
 import com.dongkuk.oasis.context.SpringApplicationContext;
 import com.dongkuk.oasis.executors.SqlRunner;
@@ -26,6 +27,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationContext;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -131,7 +133,9 @@ public class OasisAutoConfiguration {
             return new CactusServiceStarterFactory(
                     ctx,
                     new CactusCachingServiceProvider(provider, new CactusConcurrentCacheService<>(cacheSize)),
-                    txHandler)
+                    txHandler,
+                    // 있으면 callActivity 의 module 속성으로 다른 BE 서비스를 부를 수 있다(ADR 0004)
+                    ctx.getBeanProvider(RemoteOasisClient.class).getIfAvailable())
                     .generateServiceStarter();
         }
 
@@ -170,10 +174,11 @@ public class OasisAutoConfiguration {
             ServiceStarter serviceStarter,
             ApplicationContext springApplicationContext,
             CactusRequestConverter requestConverter,
-            CactusResponseConverter responseConverter) {
+            CactusResponseConverter responseConverter,
+            @Value("${cactus.remote.max-call-depth:3}") int maxCallDepth) {
         return new OasisServiceExecutor(
                 serviceStarter, springApplicationContext,
-                requestConverter, responseConverter);
+                requestConverter, responseConverter, maxCallDepth);
     }
 
     /**
