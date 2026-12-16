@@ -50,7 +50,9 @@ UPDATE TB_MCM_SEC_ROLE_PERM
      , U_SVC_ID = 'V52'
  WHERE OBJECT_ID = 'commRoleMng'
    AND (INSTR(',' || REPLACE(BTN_PERM, ' ', '') || ',', ',searchCmPerm,') > 0
-        OR INSTR(',' || REPLACE(BTN_PERM, ' ', '') || ',', ',searchObjectLov,') > 0);
+        OR INSTR(',' || REPLACE(BTN_PERM, ' ', '') || ',', ',searchObjectLov,') > 0
+        OR INSTR(',' || REPLACE(AI_PERM, ' ', '') || ',', ',searchCmPerm,') > 0
+        OR INSTR(',' || REPLACE(AI_PERM, ' ', '') || ',', ',searchObjectLov,') > 0);
 
 COMMIT;
 
