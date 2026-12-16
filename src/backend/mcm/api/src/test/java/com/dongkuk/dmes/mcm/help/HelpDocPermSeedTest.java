@@ -11,16 +11,14 @@ import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
 import com.dongkuk.dmes.mcm.init.DataInitializer;
 import com.dongkuk.dmes.mcm.init.seed.ObjPermCatalog;
 import com.dongkuk.dmes.mcm.repository.SecMenuNativeRepository;
-import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.endpoint.EndpointPermissionFilter;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.dongkuk.dmes.mcm.security.perm.load.V2PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
 import com.dongkuk.dmes.mcm.testdb.McmOraTestDb;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
@@ -79,8 +77,7 @@ class HelpDocPermSeedTest {
     private static DataInitializer initializer;
     private static JdbcTemplate jdbc;
     private static V2PermGraphLoader loader;
-    private static UserPermCache v2Cache;
-    private static UserPermCache legacyCache;
+    private static UserPermCache permCache;
     private static List<String> seededGrants;
     private static SecurityContext prevSecurityContext;
     private static SecurityIdentity prevIdentity;
@@ -113,8 +110,7 @@ class HelpDocPermSeedTest {
 
         loader = new V2PermGraphLoader();
         ReflectionTestUtils.setField(loader, "em", sharedEm);
-        v2Cache = cache(repos, "v2");
-        legacyCache = cache(repos, "legacy");
+        permCache = cache(repos);
 
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("local");
@@ -132,14 +128,12 @@ class HelpDocPermSeedTest {
         seededGrants = jdbc.queryForList(GRANT_SQL, String.class);
     }
 
-    private static UserPermCache cache(JpaRepositoryFactory repos, String model) {
+    private static UserPermCache cache(JpaRepositoryFactory repos) {
         return new UserPermCache(
                 repos.getRepository(SecUserMappingRepository.class),
                 repos.getRepository(SecRoleGroupMappingRepository.class),
-                repos.getRepository(SecRoleMappingRepository.class),
-                repos.getRepository(SecObjRepository.class),
-                repos.getRepository(SecPermRepository.class),
-                false, model, loader, new DefaultPermResolver());
+                false, loader, new DefaultPermResolver(),
+                EffectiveMemberships.personalOnly(repos.getRepository(SecUserMappingRepository.class)));
     }
 
     @AfterAll
@@ -168,8 +162,7 @@ class HelpDocPermSeedTest {
         for (String table : List.of("TB_MCM_SEC_OBJ", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_USER_MAPPING")) {
             jdbc.update("UPDATE " + table + " SET START_ACTIVE_DATE = START_ACTIVE_DATE - INTERVAL '1' DAY WHERE START_ACTIVE_DATE > SYSTIMESTAMP - INTERVAL '1' HOUR");
         }
-        v2Cache.invalidateAll();
-        legacyCache.invalidateAll();
+        permCache.invalidateAll();
     }
 
     @AfterEach
@@ -180,14 +173,11 @@ class HelpDocPermSeedTest {
     // ── 시더(새 DB) ─────────────────────────────────────────────
 
     @Test
-    @DisplayName("새 DB — 오브젝트(SCREEN, csa/helpDoc, read,readIt) · 시스템관리 메뉴 · SYSADMIN 옛 매핑")
+    @DisplayName("새 DB — 오브젝트(SCREEN, csa/helpDoc, read,readIt) · 시스템관리 메뉴")
     void seededRows() {
         assertThat(ObjPermCatalog.btnPerm("helpDoc")).isEqualTo("read,readIt");
         assertThat(jdbc.queryForObject(OBJ_SQL, String.class)).isEqualTo("도움말|mcm|SCREEN|Y|내부|csa/helpDoc|read,readIt|-");
         assertThat(jdbc.queryForObject(MENU_SQL, String.class)).isEqualTo("00000001|도움말|WEB|helpDoc|Y|Y|csa");
-        assertThat(count("TB_MCM_SEC_ROLE_MAPPING WHERE OBJECT_ID = 'helpDoc' AND ROLE_ID = 'SYSADMIN' AND PERMISSION_ID = 'PERM_ALL'")).isEqualTo(1);
-        assertThat(List.of(jdbc.queryForObject("SELECT PERMISSION_ACTION FROM TB_MCM_SEC_PERM WHERE PERMISSION_ID = 'PERM_ALL'", String.class).split(",")))
-                .contains("read", "readIt");
     }
 
     @Test
@@ -217,7 +207,7 @@ class HelpDocPermSeedTest {
     // ── V40(이미 채운 DB) ──────────────────────────────────────
 
     @Test
-    @DisplayName("V40 — 이미 채운 DB 에 시더와 같은 오브젝트 · 메뉴 · 매핑 · 배정을 넣고, 다시 돌리거나 시더가 돌아도 같다")
+    @DisplayName("V40 — 이미 채운 DB 에 시더와 같은 오브젝트 · 메뉴 · 배정을 넣고, 다시 돌리거나 시더가 돌아도 같다")
     void v40OnFilledDb() throws IOException {
         String obj = jdbc.queryForObject(OBJ_SQL, String.class);
         String menu = jdbc.queryForObject(MENU_SQL, String.class);
@@ -232,14 +222,12 @@ class HelpDocPermSeedTest {
             runScript(V40);
             assertThat(jdbc.queryForObject(OBJ_SQL, String.class)).isEqualTo(obj);
             assertThat(jdbc.queryForObject(MENU_SQL, String.class)).isEqualTo(menu);
-            assertThat(count("TB_MCM_SEC_ROLE_MAPPING WHERE OBJECT_ID = 'helpDoc'")).isEqualTo(1);
             assertThat(jdbc.queryForList(GRANT_SQL, String.class)).isEqualTo(seededGrants);
 
             runScript(V40);
             runSeed();
             assertThat(jdbc.queryForObject(OBJ_SQL, String.class)).isEqualTo(obj);
             assertThat(count("TB_MCM_SEC_MENU WHERE OBJECT_ID = 'helpDoc'")).isEqualTo(1);
-            assertThat(count("TB_MCM_SEC_ROLE_MAPPING WHERE OBJECT_ID = 'helpDoc'")).isEqualTo(1);
             assertThat(jdbc.queryForList(GRANT_SQL, String.class)).isEqualTo(seededGrants);
 
             // 관리자가 뺀 배정은 다시 돌려도 생기지 않는다
@@ -261,7 +249,6 @@ class HelpDocPermSeedTest {
             runScript(V40);
             assertThat(count("TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'helpDoc'")).isZero();
             assertThat(count("TB_MCM_SEC_MENU WHERE MENU_ID = 'helpDoc'")).isZero();
-            assertThat(count("TB_MCM_SEC_ROLE_MAPPING WHERE OBJECT_ID = 'helpDoc'")).isZero();
             assertThat(count("TB_MCM_SEC_ROLE_PERM WHERE OBJECT_ID = 'helpDoc'")).isZero();
         } finally {
             jdbc.update("UPDATE TB_MCM_SEC_MENU_FLD SET MENU_ID = 'csa' WHERE MENU_ID = 'csaTmp'");
@@ -275,13 +262,13 @@ class HelpDocPermSeedTest {
     @Test
     @DisplayName("권한 없음 → read · readIt 모두 403, 인증만으로 열리지 않는다")
     void nobodyIsDenied() throws Exception {
-        assertThat(verdict(v2Cache, NOBODY)).isEqualTo("read=403 readIt=403");
+        assertThat(verdict(permCache, NOBODY)).isEqualTo("read=403 readIt=403");
     }
 
     @Test
     @DisplayName("read 만 가진 사용자 → read 통과, readIt 403")
     void readerCannotReadIt() throws Exception {
-        assertThat(verdict(v2Cache, READER)).isEqualTo("read=200 readIt=403");
+        assertThat(verdict(permCache, READER)).isEqualTo("read=200 readIt=403");
     }
 
     @Test
@@ -289,23 +276,22 @@ class HelpDocPermSeedTest {
     void commAdminDoesNotGetReadIt() throws Exception {
         assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'COMM_ADMIN' AND OBJECT_ID = 'helpDoc'", String.class))
                 .isEqualTo("read");
-        assertThat(verdict(v2Cache, COMM)).isEqualTo("read=200 readIt=403");
+        assertThat(verdict(permCache, COMM)).isEqualTo("read=200 readIt=403");
     }
 
     @Test
-    @DisplayName("SYSADMIN → read · readIt 모두 통과(v2 오브젝트 허용 값, 되돌림 legacy PERM_ALL)")
+    @DisplayName("SYSADMIN → read · readIt 모두 통과(오브젝트 허용 값)")
     void sysadminReadsBoth() throws Exception {
-        assertThat(verdict(v2Cache, "admin")).isEqualTo("read=200 readIt=200");
-        assertThat(verdict(legacyCache, "admin")).isEqualTo("read=200 readIt=200");
+        assertThat(verdict(permCache, "admin")).isEqualTo("read=200 readIt=200");
     }
 
     @Test
     @DisplayName("SYSADMIN 도 오브젝트를 끄면 403 — AUTH_ONLY 가 아니라 권한 데이터로 열린다")
     void sysadminNeedsObject() throws Exception {
         jdbc.update("UPDATE TB_MCM_SEC_OBJ SET USE_TP = 'N' WHERE OBJECT_ID = 'helpDoc'");
-        v2Cache.invalidateAll();
+        permCache.invalidateAll();
         try {
-            assertThat(verdict(v2Cache, "admin")).isEqualTo("read=403 readIt=403");
+            assertThat(verdict(permCache, "admin")).isEqualTo("read=403 readIt=403");
         } finally {
             jdbc.update("UPDATE TB_MCM_SEC_OBJ SET USE_TP = 'Y' WHERE OBJECT_ID = 'helpDoc'");
         }
@@ -369,7 +355,6 @@ class HelpDocPermSeedTest {
 
     private static void removeHelpDoc() {
         jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_PERM WHERE OBJECT_ID = 'helpDoc'");
-        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_MAPPING WHERE OBJECT_ID = 'helpDoc'");
         jdbc.update("DELETE FROM TB_MCM_SEC_MENU WHERE MENU_ID = 'helpDoc'");
         jdbc.update("DELETE FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'helpDoc'");
     }
@@ -398,6 +383,9 @@ class HelpDocPermSeedTest {
         String sql = new ClassPathResource(resource).getContentAsString(StandardCharsets.UTF_8).lines()
                 .filter(l -> !l.strip().startsWith("--")).collect(Collectors.joining("\n"));
         for (String statement : sql.split(";")) {
+            if (statement.contains("TB_MCM_SEC_ROLE_MAPPING")) {
+                continue; // V52 가 지운 표 — 옛 매핑을 넣던 문장은 지금 스키마에서 돌 수 없다
+            }
             if (!statement.isBlank() && !statement.strip().equalsIgnoreCase("COMMIT")) {
                 jdbc.update(statement);
             }

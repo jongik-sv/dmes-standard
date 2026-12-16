@@ -31,7 +31,6 @@ describe("isUsageBusinessRequest — 업무 호출 분류", () => {
     "/api/mcm/auth/login",
     "/api/mcm/oasis/secUser/myMenus",
     "/api/mcm/oasis/secUser/myMenusTree",
-    "/api/mcm/oasis/secUser/myPermissions",
     "/api/mcm/oasis/secUser/myButtonEndpoints",
     "/api/mcm/oasis/secFavorite/toggle",
     "/api/mcm/oasis/secStartPgm/search",

@@ -23,9 +23,7 @@ import java.util.TreeSet;
 /**
  * 권한 관리 옛 화면 4종이 함께 쓰는 읽기 전용 네이티브 쿼리(퍼미션 모델 v2, {@code TB_MCM_SEC_ROLE_PERM}).
  *
- * <p>옛 매핑 표({@code TB_MCM_SEC_ROLE_MAPPING})를 읽는 {@code Sec*Repository} 메서드는 고치지 않고
- * 이 클래스의 새 쿼리로 대신한다(perm-bench 조정 결정 — c5 소유 파일과 겹치지 않게).
- * 화면 하나만 쓰는 쿼리는 각 화면 패키지의 {@code query} 클래스에 둔다.
+ * <p>화면 하나만 쓰는 쿼리는 각 화면 패키지의 {@code query} 클래스에 둔다.
  *
  * <p>메뉴 구조: 폴더(모듈 = 뿌리) = {@code TB_MCM_SEC_MENU_FLD}, 화면 메뉴(잎) = {@code TB_MCM_SEC_MENU}
  * ({@code PARENT_MENU_ID} → 폴더, {@code OBJECT_ID} → 오브젝트). 경로 표시 = 폴더 이름을 {@code " › "} 로 잇는다.

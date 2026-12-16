@@ -9,7 +9,6 @@ import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserPwdRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.jpa.HibernatePersistenceProvider;
@@ -216,7 +215,6 @@ class CommUserMngServiceSearchRoleGrpOraTest {
         @Bean SecUserMappingRepository secUserMappingRepository() { return mock(SecUserMappingRepository.class); }
         @Bean SecUserPwdRepository secUserPwdRepository() { return mock(SecUserPwdRepository.class); }
         @Bean SecUserHisRepository secUserHisRepository() { return mock(SecUserHisRepository.class); }
-        @Bean SecUserRollHisRepository secUserRollHisRepository() { return mock(SecUserRollHisRepository.class); }
         @Bean DeptLookup deptLookup() { return DeptLookup.of(Depts.EMPTY); }
         @Bean SecRoleGroupMappingRepository secRoleGroupMappingRepository() { return mock(SecRoleGroupMappingRepository.class); }
         @Bean com.dongkuk.dmes.mcm.repository.SecUserTeamRepository secUserTeamRepository() {

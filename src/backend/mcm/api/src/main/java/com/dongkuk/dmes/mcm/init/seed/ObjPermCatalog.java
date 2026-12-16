@@ -33,7 +33,7 @@ public final class ObjPermCatalog {
         BTN.put("commPermBench", "apply,discardDraft,explain,impact,loadDraft,saveDraft,searchBench,searchHistory,searchHistoryDtl,searchMenuTree,searchMergePlan,searchObjRoles,searchRoleCompare,searchRolePerm,searchRoleSimilar,searchSplitPlan,searchUserTeams");
         BTN.put("commPermMng", "cancel,lov,save,search,searchPermOne");
         BTN.put("commRoleGrpMng", "cancel,save,saveCmRoleGrpMap,search,searchCmRole,searchCmRoleGrpMap,searchCmRoleGrpMenu");
-        BTN.put("commRoleMng", "applyRoleClean,cancel,checkRolePerms,lov,save,saveCleanState,saveCmRoleMap,search,searchCmPerm,searchCmRoleMap,searchFolderObj,searchMergePlan,searchObjectLov,searchRoleCheck,searchRoleCompare,searchRoleGroups,searchRoleMap,searchRolePerm,searchRoleRank,searchSplitPlan");
+        BTN.put("commRoleMng", "applyRoleClean,cancel,checkRolePerms,lov,save,saveCleanState,saveCmRoleMap,search,searchCmRoleMap,searchFolderObj,searchMergePlan,searchRoleCheck,searchRoleCompare,searchRoleGroups,searchRoleMap,searchRolePerm,searchRoleRank,searchSplitPlan");
         BTN.put("commTeamStdMng", "saveTeamStd,searchHrApplyHist,searchTeamMembers,searchTeamStd,searchTeams");
         BTN.put("commUserMng", "commonUserDept,deleteCmUser,handover,pwdinit,reRegCmUser,regCmUser,regHrEvtUser,resume,retire,retryHrEvt,save,saveUserRoleGrp,saveUserRoleGrpCopy,search,searchActiveUserLov,searchDeptLov,searchHrEvt,searchOwned,searchRetirePreview,searchRoleGrp,searchUserRoleGrp,suspend,unlock");
         BTN.put("commUserRoleCopy", "save,search,searchUserList");
@@ -72,7 +72,7 @@ public final class ObjPermCatalog {
         BTN.put("secFavorite", "addFolder,deleteFolder,reorder,save,search,toggle");
         BTN.put("secSrchDflt", "resetPage,savePage,search");
         BTN.put("secStartPgm", "reorder,search,toggle");
-        BTN.put("secUser", "myButtonEndpoints,myMenus,myMenusTree,myPermissions");
+        BTN.put("secUser", "myButtonEndpoints,myMenus,myMenusTree");
         BTN.put("secWidget", "deleteTab,reorderTabs,resetHome,resetTab,saveTab,search,searchUsers,shareTab");
         BTN.put("termMng", "compare,delete,execute,save,search");
         BTN.put("termRegPop", "reg,search");

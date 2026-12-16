@@ -7,7 +7,6 @@ import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngRoleCopyRequest;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserHis;
 import com.dongkuk.dmes.mcm.entity.SecUserPwd;
-import com.dongkuk.dmes.mcm.entity.SecUserRollHis;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -47,18 +46,6 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
 
     List<SecUserHis> hisOf(String userId) {
         return secUserHisRepository.findAll().stream().filter(h -> userId.equals(h.getUserId())).toList();
-    }
-
-    /** ROLL_HIS 를 "USER/ROLE_GROUP/RESP_GBN/WORKS_CODE/ROLE_GROUP_NM/INF_REQ_NO/DESCRIPTION" 문자열로. */
-    List<String> rollHis() {
-        return secUserRollHisRepository.findAll().stream()
-                .map(h -> h.getUserId() + "/" + h.getRoleGroupId() + "/" + h.getRespGbn() + "/" + h.getWorksCode()
-                        + "/" + h.getRoleGroupNm() + "/" + h.getInfReqNo() + "/" + h.getDescription())
-                .toList();
-    }
-
-    List<String> rollHisDates() {
-        return secUserRollHisRepository.findAll().stream().map(SecUserRollHis::getOpSumupDt).distinct().toList();
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -466,7 +453,7 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
     class Delete {
 
         @Test
-        @DisplayName("삭제 행 = 퇴직 — 기한일 오늘 00:00(행 값 무시), USE_TP=N, 역할그룹 회수(ROLL_HIS D), 이력 R/M 「계정 삭제」")
+        @DisplayName("삭제 행 = 퇴직 — 기한일 오늘 00:00(행 값 무시), USE_TP=N, 역할그룹 회수(권한 이력 DEL), 이력 R/M 「계정 삭제」")
         void deleteRetires() {
             fx.user("del1", "D01", LocalDateTime.of(2026, 1, 1, 0, 0));
             fx.mapping("del1", "RG1", "RG2");
@@ -491,7 +478,7 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
             assertThat(his.get(0).getDescription()).startsWith("퇴직: 계정 삭제");
 
             assertThat(fx.roleGroupIdsOf("del1")).isEmpty();
-            assertThat(rollHis()).allMatch(r -> r.contains("/D/P/"));
+            assertThat(permHis()).containsExactlyInAnyOrder("del1/RG1/DEL", "del1/RG2/DEL");
         }
 
         @Test
@@ -672,7 +659,7 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
     class SaveUserRoleGrp {
 
         @Test
-        @DisplayName("추가·삭제 섞인 요청 — 매핑 반영, 요청 행마다 ROLL_HIS(A/D), 건드린 역할그룹의 역할로 RoleChangedEvent 1건")
+        @DisplayName("추가·삭제 섞인 요청 — 매핑 반영, 실제로 바뀐 것만 권한 이력(ADD·DEL), 건드린 역할그룹의 역할로 RoleChangedEvent 1건")
         void mixedAddAndRemove() {
             fx.mapping("u1", "RG1", "RG2");
             fx.mapping("u2", "RG2", "RG3");
@@ -681,7 +668,6 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
             fx.roleGroupRoles("RG3", "R3");
             fx.roleGroupRoles("RG_OTHER", "R9"); // 건드리지 않은 그룹의 역할은 이벤트에 안 들어간다
 
-            LocalDate before = LocalDate.now();
             Map<String, Object> out = inTx(() -> service.saveUserRoleGrp(new ArrayList<>(Arrays.asList(
                     row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "RG3", "ROLE_GROUP_NM", "셋"),
                     row("rowStatus", "C", "USER_ID", "u1", "ROLE_GROUP_ID", "RG1", "ROLE_GROUP_NM", "하나"), // 이미 있음
@@ -692,20 +678,13 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
                     row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", " "),                   // PK 공백
                     row("rowStatus", "inserted", "ROLE_GROUP_ID", "RG3"),                                 // USER_ID 없음
                     null))));
-            LocalDate after = LocalDate.now();
 
             assertThat(out).containsExactly(Map.entry("cnt_save", 4));
             assertThat(fx.roleGroupIdsOf("u1")).containsExactly("RG1", "RG3");
             assertThat(fx.roleGroupIdsOf("u2")).containsExactly("RG2", "RG3"); // 다른 사용자 매핑은 그대로
 
-            // 실제로 매핑이 바뀌지 않은 행(이미 있는 RG1 추가, 없는 RG9 삭제)도 이력은 남긴다.
-            assertThat(rollHis()).containsExactlyInAnyOrder(
-                    "u1/RG3/A/P/셋/null/null",
-                    "u1/RG1/A/P/하나/null/null",
-                    "u1/RG2/D/P/둘/null/null",
-                    "u1/RG9/D/P/null/null/null");
-            assertThat(rollHisDates()).hasSize(1);
-            assertTodayBetween(LocalDate.parse(rollHisDates().get(0), YYYYMMDD), before, after);
+            // 매핑이 바뀌지 않은 행(이미 있는 RG1 추가, 없는 RG9 삭제)은 이력이 없다.
+            assertThat(permHis()).containsExactlyInAnyOrder("u1/RG3/ADD", "u1/RG2/DEL");
 
             List<RoleChangedEvent> evs = events.events();
             assertThat(evs).hasSize(1);
@@ -725,9 +704,7 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
 
             assertThat(out).containsExactly(Map.entry("cnt_save", 4));
             assertThat(fx.roleGroupIdsOf("u1")).containsExactly("RG6");
-            assertThat(rollHis()).containsExactlyInAnyOrder(
-                    "u1/RG5/A/P/null/null/null", "u1/RG5/D/P/null/null/null",
-                    "u1/RG6/D/P/null/null/null", "u1/RG6/A/P/null/null/null");
+            assertThat(permHis()).containsExactlyInAnyOrder("u1/RG5/ADD", "u1/RG5/DEL", "u1/RG6/DEL", "u1/RG6/ADD");
         }
 
         @Test
@@ -747,14 +724,14 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
         }
 
         @Test
-        @DisplayName("같은 날 같은 매핑을 두 번 추가하면 ROLL_HIS PK 가 같아 한 행으로 덮인다")
-        void sameDayRollHisOverwrite() {
+        @DisplayName("같은 매핑을 두 번 추가하면 두 번째는 바뀐 것이 없어 권한 이력이 늘지 않는다")
+        void addTwice_historyOnce() {
             inTx(() -> service.saveUserRoleGrp(List.of(
                     row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "RG1", "ROLE_GROUP_NM", "처음"))));
             inTx(() -> service.saveUserRoleGrp(List.of(
                     row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "RG1", "ROLE_GROUP_NM", "두번째"))));
 
-            assertThat(rollHis()).containsExactly("u1/RG1/A/P/두번째/null/null");
+            assertThat(permHis()).containsExactly("u1/RG1/ADD");
             assertThat(fx.roleGroupIdsOf("u1")).containsExactly("RG1");
         }
     }
@@ -777,7 +754,7 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
         }
 
         @Test
-        @DisplayName("원본 사용자의 역할그룹 중 대상에 없는 것만 복사 — 이력(A, 역할그룹명은 역할그룹 표에서, 없으면 null), 이벤트 1건")
+        @DisplayName("원본 사용자의 역할그룹 중 대상에 없는 것만 복사 — 권한 이력 ADD, 이벤트 1건")
         void copiesMissingOnly() {
             LocalDateTime past = LocalDateTime.of(2026, 1, 1, 0, 0);
             fx.roleGroup("RG1", "하나", "Y", past, null);
@@ -796,10 +773,7 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
             assertThat(fx.roleGroupIdsOf("dst")).containsExactly("RG1", "RG2", "RG3");
             assertThat(fx.roleGroupIdsOf("src")).containsExactly("RG1", "RG2", "RG3");
             assertThat(fx.roleGroupIdsOf("bystander")).containsExactly("RG1");
-            // INF_REQ_NO / DESCRIPTION 은 요청에 있어도 null 로 적재된다.
-            assertThat(rollHis()).containsExactlyInAnyOrder(
-                    "dst/RG1/A/P/하나/null/null",
-                    "dst/RG3/A/P/null/null/null");
+            assertThat(permHis()).containsExactlyInAnyOrder("dst/RG1/ADD", "dst/RG3/ADD");
 
             List<RoleChangedEvent> evs = events.events();
             assertThat(evs).hasSize(1);
@@ -817,7 +791,7 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
             assertThat(inTx(() -> service.saveUserRoleGrpCopy(copyReq("dst", "nobody"))))
                     .containsExactly(Map.entry("cnt_save", 0));
             assertThat(events.events()).isEmpty();
-            assertThat(rollHis()).isEmpty();
+            assertThat(permHis()).isEmpty();
         }
 
         @Test

@@ -114,7 +114,7 @@ class CommRoleMngOasisServiceTest {
     void seed() {
         TestIdentity.user = "admin";
         for (String t : List.of("TB_MCM_SEC_ROLE_CLEAN", "TB_MCM_SEC_PERM_HIS_DTL", "TB_MCM_SEC_PERM_HIS", "TB_MCM_SEC_PERM_DRAFT",
-                "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_USER_MAPPING", "TB_MCM_SEC_ROLEGROUP_MAPPING",
+                "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_USER_MAPPING", "TB_MCM_SEC_ROLEGROUP_MAPPING",
                 "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP",
                 "TB_MCM_SEC_MENU", "TB_MCM_SEC_MENU_FLD", "TB_MCM_SEC_OBJ", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_ROLEGROUP",
                 "TB_MCM_SEC_USER")) {
@@ -660,8 +660,7 @@ class CommRoleMngOasisServiceTest {
     // 역할 관리 bean = commRoleMngCleanService · commRoleMngService(saveCmRoleMap) — 별칭은 작업대 bean(commPermBench 스캔)이 받는다
     @Import({CommObjMngQuery.class, com.dongkuk.dmes.mcm.repository.CommPermQueryRepository.class,
             com.dongkuk.dmes.mcm.csa.commTeamStdMng.repository.CommTeamStdMngQueryRepository.class,
-            CommRoleMngQuery.class, CommRoleMngCleanService.class, CommRoleMngService.class,
-            com.dongkuk.dmes.mcm.repository.SecRoleMappingNativeRepository.class})
+            CommRoleMngQuery.class, CommRoleMngCleanService.class, CommRoleMngService.class})
     static class Config {
 
         @Bean(destroyMethod = "close")

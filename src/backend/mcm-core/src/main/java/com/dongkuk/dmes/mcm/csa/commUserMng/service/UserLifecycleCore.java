@@ -216,7 +216,7 @@ public class UserLifecycleCore {
     // ────────────────────────────────────────────────────────────────
 
     /**
-     * 퇴직 처리 — 한 트랜잭션: 상태(유효 기한일 오늘 + USE_TP='N', 인사면 HR_ST='RETIRED') · 역할그룹 회수(ROLL_HIS 'D') ·
+     * 퇴직 처리 — 한 트랜잭션: 상태(유효 기한일 오늘 + USE_TP='N', 인사면 HR_ST='RETIRED') · 역할그룹 회수(권한 이력) ·
      * 팀 소속 줄 종료(인사 퇴직 = 발령일 끝, 관리자 처리 = 오늘 끝) · 사용자 쿼리 배정 해제 · 이력(사유·처리자) · 세션 끊기. 그 뒤 MDM 인계(받을 사람이 있으면) 또는 ERD 점유 해제.
      *
      * @param hr        ERP 인사 퇴직이면 true(이력 PROC_CASE='H', 본인 잠금 검사 없음)
@@ -253,7 +253,7 @@ public class UserLifecycleCore {
 
         String what = hr ? HR_PREFIX + " 퇴직" : "퇴직 처리";
         List<SecPermHisDtl> his = new ArrayList<>();
-        int roleGroups = deleteRoleGroups(u.getUserId(), what, his);
+        int roleGroups = deleteRoleGroups(u.getUserId(), his);
         int assigns = userQueryAssignRepository.deleteByUserId(u.getUserId());
         his.addAll(teamSync.retire(u.getUserId(), teamEndDay));
         historyWriter.write(HIS_MEMO + what, his);
@@ -318,21 +318,19 @@ public class UserLifecycleCore {
     /** 역할그룹 회수 — {@link #deleteRoleGroups} + 권한 이력 한 건. 회수한 그룹 수. */
     int revokeRoleGroups(String userId, String description) {
         List<SecPermHisDtl> his = new ArrayList<>();
-        int cnt = deleteRoleGroups(userId, description, his);
+        int cnt = deleteRoleGroups(userId, his);
         historyWriter.write(HIS_MEMO + description, his);
         return cnt;
     }
 
-    /** 매핑을 지우고 역할 이력에 'D' 로 남긴 뒤 권한 캐시를 비운다(D3). 지운 줄은 his(권한 이력 줄)에 넣는다. 회수한 그룹 수. */
-    private int deleteRoleGroups(String userId, String description, List<SecPermHisDtl> his) {
+    /** 매핑을 지우고 권한 캐시를 비운다(D3). 지운 줄은 his(권한 이력 줄)에 넣는다. 회수한 그룹 수. */
+    private int deleteRoleGroups(String userId, List<SecPermHisDtl> his) {
         List<String> groupIds = secUserMappingRepository.findRoleGroupIdsByUserId(userId);
         if (groupIds == null || groupIds.isEmpty()) return 0;
-        String today = CommUserMngHisWriter.today();
         for (String g : groupIds) {
             SecUserMapping.PK pk = new SecUserMapping.PK(userId, g);
             secUserMappingRepository.findById(pk).ifPresent(m -> his.add(PermHistoryWriter.userGroupRemoved(m)));
             secUserMappingRepository.deleteById(pk);
-            hisWriter.rollHis(today, "P", userId, g, "D", null, null, description);
         }
         Set<String> touched = new LinkedHashSet<>(groupIds);
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(new ArrayList<>(touched));

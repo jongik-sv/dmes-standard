@@ -41,7 +41,6 @@ class McmSecurityDefaultsTest {
         return Stream.of(
                 "secUser/myMenus",
                 "secUser/myMenusTree",
-                "secUser/myPermissions",
                 "secFavorite/search",
                 "secFavorite/save",
                 "secStartPgm/search");

@@ -26,7 +26,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 맞춤 레포트 메뉴 이름·위치 보정(ModuleMenuSeeder#renameUserQueryMenus, CoreRbacSeeder PERM_USRQ_USE) —
+ * 맞춤 레포트 메뉴 이름·위치 보정(ModuleMenuSeeder#renameUserQueryMenus) —
  * 옛 이름·옛 위치로 이미 시드된 DB 를 부팅 시드가 새 값으로 맞추는지, 사용자가 직접 바꾼 값은 보존하는지 확인한다(2026-10-10).
  *
  * <p>구성은 {@link DataInitializerSeedFingerprintTest} 와 같다. 한 번 시드한 뒤 JDBC 로 행을 「옛 시드 값」으로 되돌리고
@@ -90,7 +90,6 @@ class DataInitializerUserQueryMenuRenameTest {
         jdbc.update("UPDATE TB_MCM_SEC_OBJ SET OBJECT_NM = '쿼리 정의 관리' WHERE OBJECT_ID = 'userQueryMng'");
         jdbc.update("UPDATE TB_MCM_SEC_MENU SET MENU_NM = '내가 바꾼 이름' WHERE MENU_ID = 'userQuery'");
         jdbc.update("UPDATE TB_MCM_SEC_MENU SET MENU_NM = '쿼리 정의 관리', PARENT_MENU_ID = 'csa', MENU_SEQ = '00000001' WHERE MENU_ID = 'userQueryMng'");
-        jdbc.update("UPDATE TB_MCM_SEC_PERM SET PERMISSION_NM = '공용 쿼리 사용', PERMISSION_DESC = '공용 쿼리 조회 화면 실행' WHERE PERMISSION_ID = 'PERM_USRQ_USE'");
 
         runSeed();
 
@@ -102,9 +101,6 @@ class DataInitializerUserQueryMenuRenameTest {
                 .isEqualTo("맞춤 레포트 관리");
         assertThat(menu(jdbc, "userQuery")).isEqualTo("내가 바꾼 이름/cmq/00000001"); // 사용자가 바꾼 이름은 그대로
         assertThat(menu(jdbc, "userQueryMng")).isEqualTo("맞춤 레포트 관리/cmq/00000002");
-        assertThat(jdbc.queryForObject(
-                "SELECT PERMISSION_NM || '/' || PERMISSION_DESC FROM TB_MCM_SEC_PERM WHERE PERMISSION_ID = 'PERM_USRQ_USE'", String.class))
-                .isEqualTo("맞춤 레포트 사용/맞춤 레포트 조회 화면 실행");
 
         // 부모가 이미 cmq 이면 순서를 바꾼 사용자 편집을 건드리지 않는다.
         jdbc.update("UPDATE TB_MCM_SEC_MENU SET MENU_SEQ = '00000009' WHERE MENU_ID = 'userQueryMng'");

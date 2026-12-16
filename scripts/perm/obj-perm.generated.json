@@ -159,11 +159,9 @@
       "saveCleanState",
       "saveCmRoleMap",
       "search",
-      "searchCmPerm",
       "searchCmRoleMap",
       "searchFolderObj",
       "searchMergePlan",
-      "searchObjectLov",
       "searchRoleCheck",
       "searchRoleCompare",
       "searchRoleGroups",
@@ -572,8 +570,7 @@
     "btn": [
       "myButtonEndpoints",
       "myMenus",
-      "myMenusTree",
-      "myPermissions"
+      "myMenusTree"
     ],
     "popup": []
   },

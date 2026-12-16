@@ -10,7 +10,7 @@
 >
 > **물리 FK 제약은 0건**이며 아래 관계선은 모두 논리 FK 이다 (JPA 연관관계 금지 정책. 조인은 native query 나 Java 코드가 수행).
 
-> **2026-11-27 퍼미션 모델 v2 ([ADR-0001](../adr/0001-perm-model-v2.md), PROPOSED)**: 아래 그림 1·§4·§5 의 `SEC_PERM`·`SEC_ROLE_MAPPING` 은 **쓰기 중단, 런타임 legacy 모드 전용(D10)** 이다.
+> **2026-11-27 퍼미션 모델 v2 ([ADR-0001](../adr/0001-perm-model-v2.md), PROPOSED)**: 옛 `SEC_PERM`·`SEC_ROLE_MAPPING`·`SEC_USER_ROLL_HIS` 는 Flyway V52 가 지워 아래 그림에서 뺐다.
 > 기본 런타임(`mcm.security.perm-model=v2`)은 [§8](#8-퍼미션-모델-v2-2026-11-27)의 `SEC_ROLE_PERM` 을 읽는다. 옛 두 표는 대조·되돌리기용으로 지우지 않는다.
 
 한 그림에 13개 테이블을 다 넣으면 폭이 커져 읽기 어려우므로 목적별 세 장으로 나눴다.
@@ -36,9 +36,8 @@ erDiagram
     TB_MCM_SEC_ROLEGROUP         ||--o{ TB_MCM_SEC_ROLEGROUP_MAPPING : "ROLE_GROUP_ID"
     TB_MCM_SEC_ROLEGROUP_MAPPING }o--|| TB_MCM_SEC_ROLE              : "ROLE_ID"
     TB_MCM_SEC_ROLE              |o..o{ TB_MCM_SEC_ROLE              : "PARENT_ROLE_ID (컬럼만 존재)"
-    TB_MCM_SEC_ROLE              ||--o{ TB_MCM_SEC_ROLE_MAPPING      : "ROLE_ID"
-    TB_MCM_SEC_ROLE_MAPPING      }o--|| TB_MCM_SEC_OBJ               : "OBJECT_ID"
-    TB_MCM_SEC_ROLE_MAPPING      }o--|| TB_MCM_SEC_PERM              : "PERMISSION_ID"
+    TB_MCM_SEC_ROLE              ||--o{ TB_MCM_SEC_ROLE_PERM         : "ROLE_ID"
+    TB_MCM_SEC_ROLE_PERM         }o--|| TB_MCM_SEC_OBJ               : "OBJECT_ID"
 
     TB_MCM_SEC_USER {
         varchar(30)  USER_ID PK
@@ -88,10 +87,13 @@ erDiagram
         datetime     START_ACTIVE_DATE
         datetime     END_ACTIVE_DATE
     }
-    TB_MCM_SEC_ROLE_MAPPING {
-        varchar(30)  ROLE_ID PK
-        varchar(50)  OBJECT_ID PK
-        varchar(100) PERMISSION_ID PK
+    TB_MCM_SEC_ROLE_PERM {
+        varchar(30)   ROLE_ID PK
+        varchar(50)   OBJECT_ID PK
+        varchar(1000) BTN_PERM "search,save,delete..."
+        varchar(1000) POPUP_PERM
+        varchar(1000) DATA_PERM
+        varchar(1000) AI_PERM
     }
     TB_MCM_SEC_OBJ {
         varchar(50)  OBJECT_ID PK "= screenId"
@@ -107,18 +109,6 @@ erDiagram
         varchar(1)   USE_TP
         datetime     START_ACTIVE_DATE
         datetime     END_ACTIVE_DATE
-    }
-    TB_MCM_SEC_PERM {
-        varchar(100)  PERMISSION_ID PK "PERM_ALL 등"
-        varchar(100)  PERMISSION_NM
-        varchar(300)  PERMISSION_DESC
-        varchar(2000) PERMISSION_ACTION "search,save,delete..."
-        varchar(500)  PERMISSION_COMMON "공통 버튼"
-        varchar(500)  PERMISSION_CUSTOM "커스텀 버튼"
-        varchar(1000) POPUP_BTN
-        varchar(1)    USE_TP
-        datetime      START_ACTIVE_DATE
-        datetime      END_ACTIVE_DATE
     }
 ```
 
@@ -175,23 +165,17 @@ erDiagram
 ## 3. 사용자 부속과 이력
 
 비밀번호는 1:1 분리, 이력 두 테이블은 키 정합이 보장되지 않는 스냅샷이다.
-`USER` 와 `ROLEGROUP` 은 그림 1 의 테이블이며 키만 적었다.
+`USER` 는 그림 1 의 테이블이며 키만 적었다. 역할그룹 부여·회수 이력은 §8 의 권한 이력에 있다.
 
 ```mermaid
 erDiagram
     direction LR
     TB_MCM_SEC_USER      ||--||  TB_MCM_SEC_USER_PWD      : "USER_ID"
     TB_MCM_SEC_USER      ||..o{  TB_MCM_SEC_USER_HIS      : "USER_ID"
-    TB_MCM_SEC_USER      ||..o{  TB_MCM_SEC_USER_ROLL_HIS : "USER_ID"
-    TB_MCM_SEC_ROLEGROUP ||..o{  TB_MCM_SEC_USER_ROLL_HIS : "ROLE_GROUP_ID (스냅샷)"
 
     TB_MCM_SEC_USER {
         varchar(30)  USER_ID PK "그림 1 참조"
         varchar(30)  USER_NM
-    }
-    TB_MCM_SEC_ROLEGROUP {
-        varchar(30)  ROLE_GROUP_ID PK "그림 1 참조"
-        varchar(100) ROLE_GROUP_NM
     }
     TB_MCM_SEC_USER_PWD {
         varchar(30)  USER_ID PK
@@ -211,16 +195,6 @@ erDiagram
         varchar(100) INF_REQ_NO
         varchar(300) DESCRIPTION
     }
-    TB_MCM_SEC_USER_ROLL_HIS {
-        varchar(8)   OP_SUMUP_DT PK
-        varchar(1)   WORKS_CODE PK
-        varchar(30)  USER_ID PK
-        varchar(30)  ROLE_GROUP_ID PK
-        varchar(1)   RESP_GBN PK
-        varchar(100) ROLE_GROUP_NM "스냅샷"
-        varchar(100) INF_REQ_NO
-        varchar(300) DESCRIPTION
-    }
 ```
 
 ## 4. 테이블 역할
@@ -230,28 +204,22 @@ erDiagram
 | `SEC_USER` | 본체 | 1 | 사용자. 비밀번호는 `SEC_USER_PWD` 로 1:1 분리 |
 | `SEC_ROLEGROUP` | 본체 | 1 | 역할 묶음. 사용자에게 부여되는 단위 |
 | `SEC_ROLE` | 본체 | 1 | 역할. 메뉴 칸 없음(2026-11-28 MENU_ID 폐기) |
-| `SEC_PERM` | 본체 (쓰기 중단, 런타임 legacy 모드 전용 D10) | 1 | 허용 action 목록(search/save/delete…)을 콤마로 보유 |
 | `SEC_OBJ` | 본체 | 21 | 화면 실체. `SYSTEM_CODE` 가 FE moduleId 가 됨 |
 | `SEC_MENU` | 본체 | 21 | 화면(leaf)만. 폴더는 `SEC_MENU_FLD` 가 따로 담음 |
 | `SEC_MENU_FLD` | 본체 | 8 | 모듈·그룹 폴더. 엔티티 없음, DataInitializer DDL 로만 존재 |
 | `SEC_USER_MAPPING` | 매핑 | — | 사용자 × 역할그룹 |
 | `SEC_ROLEGROUP_MAPPING` | 매핑 | — | 역할그룹 × 역할 |
-| `SEC_ROLE_MAPPING` | 매핑 (쓰기 중단, 런타임 legacy 모드 전용 D10) | — | 역할 × OBJECT × PERMISSION 3중 복합 PK. 권한 판정의 핵심 |
+| `SEC_ROLE_PERM` | 본체 | — | 역할 × OBJECT 퍼미션 한 건. 권한 판정의 중심(§8) |
 | `SEC_USER_HIS` | 이력 | 0 | 사용자 변경 이력 |
-| `SEC_USER_ROLL_HIS` | 이력 | 0 | 사용자 역할그룹 부여 이력(그룹명 스냅샷 보유) |
 
-## 5. 권한 해석 체인 (코드 기준 · legacy 모드)
+## 5. 권한 해석 체인
 
-> 이 절은 `perm-model=legacy` 일 때의 체인이다. v2 체인은 §8.3 을 본다.
+§8.3 을 본다. 옛 표로 판정하던 방식과 되돌림 설정(`perm-model=legacy`)은 V52 와 함께 없앴다.
 
-1. `SEC_USER` → `SEC_USER_MAPPING` → 역할그룹 집합
-2. 역할그룹 → `SEC_ROLEGROUP_MAPPING` → 역할 집합
-3. 역할 → `SEC_ROLE_MAPPING` → 허용 (OBJECT_ID, PERMISSION_ID) 집합
-4. `SEC_PERM.PERMISSION_ACTION` 으로 화면별 허용 action 결정. API 는 `EndpointPermissionFilter` 가 같은 집합으로 차단
-5. `SEC_MENU` 중 허용 OBJECT_ID 를 가진 leaf 만 표시하고, `PARENT_MENU_ID` 를 따라 `SEC_MENU_FLD` 조상 폴더를 역추적해 사이드바 트리 구성
+메뉴는 `SEC_MENU` 중 허용 OBJECT_ID 를 가진 leaf 만 표시하고, `PARENT_MENU_ID` 를 따라 `SEC_MENU_FLD` 조상 폴더를 찾아 사이드바 트리를 만든다.
 
-> `sysadmin-freepass` 기본값은 `false` 이다. SYSADMIN 도 `SEC_ROLE_MAPPING` 행이 없으면 화면과 API 가 막힌다.
-> 신규 화면은 OBJ 등록 → ROLE_MAPPING 추가 → MENU_FLD 폴더 → MENU leaf 순으로 넣는다.
+> `sysadmin-freepass` 기본값은 `false` 이다. SYSADMIN 도 OBJECT 행과 허용 값(`BTN_PERM`)이 없으면 화면과 API 가 막힌다.
+> 신규 화면은 OBJ 등록(허용 값 포함) → 역할 퍼미션 → MENU_FLD 폴더 → MENU leaf 순으로 넣는다.
 
 ## 6. 같은 저장소에 있는 다른 SEC 스키마
 
@@ -336,7 +304,7 @@ erDiagram
 | `SEC_MENU` | 컬럼 추가 | `MENU_SET_ID NOT NULL`. 기존 21행은 `MES` 로 채움. 세트마다 같은 OBJ 를 걸 수 있으므로 `MENU_ID` 는 세트 접두어(`MOBILE.noticeMgmt`) 관행 도입 |
 | `SEC_ROLE.MENU_ID` | 폐기(2026-11-28, V27) | 권한 범위를 막지 않아 지웠다. 세트별 기본 진입이 필요하면 `MENU_SET.DEFAULT_MENU_ID` 로 새로 둔다 |
 | `SEC_USER_FAVORITE` | 유지 | MENU_ID 가 세트에 속하므로 FE 가 현재 세트의 즐겨찾기만 표시 |
-| `SEC_ROLE_MAPPING` · `SEC_PERM` · `SEC_OBJ` | 변경 없음 | 화면 허용 판정은 그대로. API 차단(`EndpointPermissionFilter`)도 그대로 |
+| `SEC_ROLE_PERM` · `SEC_OBJ` | 변경 없음 | 화면 허용 판정은 그대로. API 차단(`EndpointPermissionFilter`)도 그대로 |
 
 ### 7.4 로그인 후 흐름
 
@@ -423,8 +391,6 @@ erDiagram
 | `SEC_PERM_DRAFT` | 작업 | 신규 | 권한 작업대 초안. 관리자마다 1건 |
 | `SEC_PERM_HIS` | 이력 | 신규 | 권한 이력 — 권한을 바꾼 저장 한 번의 머리(누가·언제·몇 명). 작업대 밖의 저장도 남긴다 |
 | `SEC_PERM_HIS_DTL` | 이력 | 신규 | 적용 한 번의 줄(무엇이 어떻게 바뀌었나) |
-| `SEC_PERM` | 본체 | 쓰기 중단, 런타임 legacy 모드 전용(D10) | 옛 권한 묶음. 지우지 않는다 |
-| `SEC_ROLE_MAPPING` | 매핑 | 쓰기 중단, 런타임 legacy 모드 전용(D10) | 옛 역할×오브젝트×묶음. 지우지 않는다 |
 
 ### 8.3 권한 해석 체인 (v2)
 

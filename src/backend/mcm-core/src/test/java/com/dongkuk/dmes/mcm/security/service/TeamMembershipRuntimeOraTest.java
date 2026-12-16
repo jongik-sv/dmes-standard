@@ -10,17 +10,13 @@ import com.dongkuk.dmes.mcm.menu.MenuCatalog;
 import com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserTeamRepository;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
 import com.dongkuk.dmes.mcm.security.perm.PermChange;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
-import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
-import com.dongkuk.dmes.mcm.security.perm.load.LegacyPermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.load.V2PermGraphLoader;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
@@ -54,7 +50,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 팀 표준 권한 계산 시험(Oracle 시험 PDB). 그룹 G_x 는 역할 R_x 하나, 역할은 오브젝트 objX 의 search 하나를 준다(옛 줄 · 새 줄 둘 다).
+ * 팀 표준 권한 계산 시험(Oracle 시험 PDB). 그룹 G_x 는 역할 R_x 하나, 역할은 오브젝트 objX 의 search 하나를 준다.
  * 팀 D_A 표준 = G_A, D_B 표준 = G_B. G_P 는 개인 소속에만 쓴다.
  *
  * <pre>
@@ -76,9 +72,8 @@ class TeamMembershipRuntimeOraTest {
     @EnableJpaRepositories(
             basePackageClasses = SecObjRepository.class,
             includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
-                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class, SecRoleMappingRepository.class,
-                    SecObjRepository.class, SecPermRepository.class, SecUserTeamRepository.class,
-                    SecDeptRoleGroupRepository.class}))
+                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class,
+                    SecUserTeamRepository.class, SecDeptRoleGroupRepository.class}))
     static class Config {
         @Bean DataSource dataSource() { return McmCoreOraTestDb.appDataSource("team-membership"); }
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource ds) {
@@ -87,7 +82,6 @@ class TeamMembershipRuntimeOraTest {
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory emf) { return new JpaTransactionManager(emf); }
         @Bean JdbcTemplate jdbcTemplate(DataSource ds) { return new JdbcTemplate(ds); }
         @Bean V2PermGraphLoader v2PermGraphLoader() { return new V2PermGraphLoader(); }
-        @Bean LegacyPermGraphLoader legacyPermGraphLoader() { return new LegacyPermGraphLoader(); }
         @Bean EffectiveMemberships effectiveMemberships(SecUserMappingRepository um, SecUserTeamRepository ut,
                                                         SecDeptRoleGroupRepository dg) {
             return new EffectiveMemberships(um, ut, dg);
@@ -95,20 +89,16 @@ class TeamMembershipRuntimeOraTest {
     }
 
     @Autowired V2PermGraphLoader v2Loader;
-    @Autowired LegacyPermGraphLoader legacyLoader;
     @Autowired EffectiveMemberships effective;
     @Autowired JdbcTemplate jdbc;
     @Autowired SecUserMappingRepository userMapping;
     @Autowired SecRoleGroupMappingRepository groupMapping;
-    @Autowired SecRoleMappingRepository roleMapping;
-    @Autowired SecObjRepository objRepo;
-    @Autowired SecPermRepository permRepo;
     @Autowired SecUserTeamRepository teamRepo;
     @Autowired SecDeptRoleGroupRepository stdRepo;
     @Autowired PlatformTransactionManager transactionManager;
 
     private static final List<String> TABLES = List.of(
-            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_PERM", "TB_MCM_SEC_USER_MAPPING",
+            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_USER_MAPPING",
             "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP",
             "TB_MCM_SEC_ROLEGROUP_MAPPING", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_OBJ");
     private static final List<String> USERS = List.of(
@@ -118,8 +108,6 @@ class TeamMembershipRuntimeOraTest {
     @BeforeEach
     void seed() {
         clean();
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM (PERMISSION_ID, PERMISSION_NM, PERMISSION_COMMON, USE_TP) "
-                + "VALUES ('P_READ', 'P_READ', 'search', 'Y')");
         for (String x : List.of("P", "A", "B")) {
             String obj = "obj" + x;
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, SERVICE, FORM_URL, PARAM, USE_TP, BTN_PERM) "
@@ -128,8 +116,6 @@ class TeamMembershipRuntimeOraTest {
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP (ROLE_GROUP_ID, ROLE_GROUP_NM, USE_TP) VALUES (?, ?, 'Y')",
                     "G_" + x, "G_" + x);
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES (?, ?)", "G_" + x, "R_" + x);
-            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID) VALUES (?, ?, 'P_READ')",
-                    "R_" + x, obj);
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES (?, ?, 'search')",
                     "R_" + x, obj);
         }
@@ -201,12 +187,10 @@ class TeamMembershipRuntimeOraTest {
     }
 
     @Test
-    @DisplayName("로더 loadForUsers · loadAll(v2 · legacy) = 개인 ∪ 살아 있는 팀 소속의 팀 표준, 인사 제외 · 끝난 줄 빠짐")
+    @DisplayName("로더 loadForUsers · loadAll = 개인 ∪ 살아 있는 팀 소속의 팀 표준, 인사 제외 · 끝난 줄 빠짐")
     void loaders() {
-        for (PermGraphLoader loader : List.<PermGraphLoader>of(v2Loader, legacyLoader)) {
-            assertThat(groupsOf(loader.loadForUsers(Set.copyOf(USERS)))).isEqualTo(EXPECTED);
-            assertThat(groupsOf(loader.loadAll())).isEqualTo(EXPECTED);
-        }
+        assertThat(groupsOf(v2Loader.loadForUsers(Set.copyOf(USERS)))).isEqualTo(EXPECTED);
+        assertThat(groupsOf(v2Loader.loadAll())).isEqualTo(EXPECTED);
         PermGraph g = v2Loader.loadForUsers(Set.of("u_both", "u_leave", "u_aba"));
         assertThat(g.personalGroups("u_both")).containsExactly("G_A");
         assertThat(g.userTeams("u_both")).extracting(PermGraph.TeamLink::deptCd).containsExactly("D_A");
@@ -257,23 +241,18 @@ class TeamMembershipRuntimeOraTest {
     }
 
     @Test
-    @DisplayName("권한키 캐시(옛 계산 · v2) · 버튼 목록 — 팀 표준으로 받은 오브젝트가 들어간다")
+    @DisplayName("권한키 캐시 · 버튼 목록 — 팀 표준으로 받은 오브젝트가 들어간다")
     void runtimeCallers() {
-        UserPermCache legacy = new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false, "legacy",
-                null, null, effective);
-        UserPermCache v2 = new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false, "v2",
-                v2Loader, new DefaultPermResolver(), effective);
-        for (UserPermCache cache : List.of(legacy, v2)) {
-            assertThat(cache.toKeyStrings("u_team")).containsExactly("mcm/obja/search");
-            assertThat(cache.toKeyStrings("u_leave")).containsExactly("mcm/objp/search");
-            assertThat(cache.toKeyStrings("u_aba")).containsExactly("mcm/obja/search", "mcm/objb/search");
-            assertThat(cache.toKeyStrings("u_prev")).containsExactly("mcm/obja/search");
-        }
+        UserPermCache cache = new UserPermCache(userMapping, groupMapping, false, v2Loader, new DefaultPermResolver(), effective);
+        assertThat(cache.toKeyStrings("u_team")).containsExactly("mcm/obja/search");
+        assertThat(cache.toKeyStrings("u_leave")).containsExactly("mcm/objp/search");
+        assertThat(cache.toKeyStrings("u_aba")).containsExactly("mcm/obja/search", "mcm/objb/search");
+        assertThat(cache.toKeyStrings("u_prev")).containsExactly("mcm/obja/search");
 
         SecurityIdentity identity = mock(SecurityIdentity.class);
         when(identity.requireUserId()).thenReturn("u_aba");
-        SecUserService service = new SecUserService(userMapping, groupMapping, roleMapping, permRepo,
-                mock(MenuCatalog.class), mock(SecMenuFldLovRepository.class), identity, false, "legacy", null, null, effective);
+        SecUserService service = new SecUserService(mock(MenuCatalog.class), mock(SecMenuFldLovRepository.class), identity, false,
+                v2Loader, new DefaultPermResolver(), mock(ScreenVisibility.class));
         assertThat(service.getMyButtonEndpoints(null)).extracting(r -> r.get("objId"))
                 .containsExactlyInAnyOrder("objA", "objB");
     }

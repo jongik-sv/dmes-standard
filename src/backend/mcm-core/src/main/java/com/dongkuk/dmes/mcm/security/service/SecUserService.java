@@ -4,20 +4,13 @@ import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.entity.SecMenu;
 import com.dongkuk.dmes.mcm.entity.SecObj;
-import com.dongkuk.dmes.mcm.entity.SecPerm;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.menu.MenuCatalog;
 import com.dongkuk.dmes.mcm.menu.MenuOrder;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.dto.MyMenusRequest;
 import com.dongkuk.dmes.mcm.security.perm.PermGraph;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermResolver;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -25,56 +18,26 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * 내 메뉴·내 권한 조회 서비스 — mcm-core. cactus 무관.
+ * 내 메뉴·내 버튼 권한 조회 서비스 — mcm-core. cactus 무관.
  *
- * <p>Phase R3 재작성 (2026-06-01) — W1~W9 신규 RBAC chain 으로 swap:
- * <pre>
- *   User → SecUserMapping → RoleGroup → SecRoleGroupMapping → Role
- *        → SecRoleMapping → (OBJECT_ID, PERMISSION_ID) → SecObj + SecPerm
- * </pre>
+ * <p>버튼·메뉴 거르기는 {@link PermGraphLoader} + {@link PermResolver} 로 한다(D24). 볼 수 있는 화면은 {@link ScreenVisibility} 가 정한다.
  *
- * <p>BPMN secUser 의 myMenus / myMenusTree / myPermissions / myButtonEndpoints 에서 호출한다.
+ * <p>BPMN secUser 의 myMenus / myMenusTree / myButtonEndpoints 에서 호출한다.
  * 사용자 조회·저장·비밀번호 초기화(search / save / resetPassword)는 BE 리팩토링 2회차 F7 에서
  * {@code mcm-core/archive/main/security/} 로 옮겼다 — 실제 @Primary 사용자 저장소가 빈 목록·미지원 예외만 내는
  * 죽은 경로였다. 사용자 관리는 {@code csa/commUserMng} 가 맡는다.
  *
- * <p>IDOR 차단: getMyMenus / getMyMenusTree / getMyPermissions / getMyButtonEndpoints 는
+ * <p>IDOR 차단: getMyMenus / getMyMenusTree / getMyButtonEndpoints 는
  * request body 의 userId 를 무시하고 {@link SecurityIdentity#requireUserId()} 로 강제 치환.
- *
- * <p>legacy 자산 의존 제거 매핑:
- * <ul>
- *   <li>{@code mcm.role.entity.SecObj} (legacy OBJ_ID/OBJ_NM/SYS_CD) →
- *       {@code mcm.entity.SecObj} (W1 OBJECT_ID/OBJECT_NM/SYSTEM_CODE)</li>
- *   <li>{@code mcm.menu.entity.SecMenu} (legacy 단일 PK MENU_ID + ROW_SEQ 정렬) →
- *       {@code mcm.entity.SecMenu} (W2 복합 PK + MENU_SEQ 정렬 + PARENT_MENU_ID 트리)</li>
- *   <li>{@code mcm.role.entity.SecPerm} (legacy PERM_ID/OBJ_ID 1:1) →
- *       {@code mcm.entity.SecPerm} (W6 PERMISSION_ID + PERMISSION_ACTION 콤마 텍스트)</li>
- *   <li>{@code mcm.role.entity.SecPermButton} (legacy ENDPOINT/ACTION 1:N) →
- *       SecPerm.PERMISSION_ACTION 콤마 토큰으로 흡수 (W6 결정)</li>
- *   <li>{@code mcm.role.entity.SecRolePerm} → {@code mcm.entity.SecRoleMapping}
- *       (W3 복합 PK ROLE_ID + OBJECT_ID + PERMISSION_ID)</li>
- *   <li>{@code mcm.security.entity.SecUserRole} → {@code mcm.entity.SecUserMapping}
- *       (W5 복합 PK USER_ID + ROLE_GROUP_ID — RoleGroup 매개 1단계 추가)</li>
- * </ul>
- *
- * <p>의미 변경 사항 (legacy → 신규):
- * <ul>
- *   <li>{@code getMyButtonEndpoints} — legacy SecPermButton.ENDPOINT/HTTP_METHOD 1:N 평탄화 →
- *       신규 SecPerm.PERMISSION_ACTION 콤마 토큰을 action 으로 추출. endpoint / httpMethod 는
- *       PermKey 빌드로 별도 매핑되므로 본 응답에서는 "*" 로 통일 (FE 호환).</li>
- * </ul>
  */
 @Service("secUserService")
 public class SecUserService {
 
-    private final SecRoleMappingRepository secRoleMappingRepository;
-    private final SecPermRepository secPermRepository;
     /** SEC_MENU·SEC_OBJ 전수 목록 캐시 — 사용자별 권한 필터는 요청마다 여기서 한다. */
     private final MenuCatalog menuCatalog;
     private final SecMenuFldLovRepository secMenuFldLovRepository;
@@ -82,88 +45,25 @@ public class SecUserService {
     /** SYSADMIN 브레이크글라스 — true 시 메뉴/버튼 舊 전면통과 복원 (기본 false = 매핑 기반, 2026-07-30). */
     private final boolean sysadminFreepass;
 
-    /** perm-bench r3 — v2 계산(그래프 + resolver). null 이면 옛 계산(legacy). */
     private final PermGraphLoader permGraphLoader;
     private final PermResolver permResolver;
-    /** 볼 수 있는 화면과 역할 판정 — 도움말과 함께 쓴다. 옛 생성자 = 개인 소속만. */
+    /** 볼 수 있는 화면 판정 — 도움말과 함께 쓴다. */
     private final ScreenVisibility screenVisibility;
 
-    /** 옛 계산(legacy) 전용 — 시험과 되돌림 경로. */
-    public SecUserService(SecUserMappingRepository secUserMappingRepository,
-                          SecRoleGroupMappingRepository secRoleGroupMappingRepository,
-                          SecRoleMappingRepository secRoleMappingRepository,
-                          SecPermRepository secPermRepository,
-                          MenuCatalog menuCatalog,
-                          SecMenuFldLovRepository secMenuFldLovRepository,
-                          SecurityIdentity securityIdentity,
-                          boolean sysadminFreepass) {
-        this(secUserMappingRepository, secRoleGroupMappingRepository, secRoleMappingRepository, secPermRepository,
-                menuCatalog, secMenuFldLovRepository, securityIdentity, sysadminFreepass, "legacy", null, null);
-    }
-
-    /** perm-bench r3 — 팀 경로 없이(개인 소속만) v2 · legacy 를 고른다. 시험 경로. */
-    public SecUserService(SecUserMappingRepository secUserMappingRepository,
-                          SecRoleGroupMappingRepository secRoleGroupMappingRepository,
-                          SecRoleMappingRepository secRoleMappingRepository,
-                          SecPermRepository secPermRepository,
-                          MenuCatalog menuCatalog,
-                          SecMenuFldLovRepository secMenuFldLovRepository,
-                          SecurityIdentity securityIdentity,
-                          boolean sysadminFreepass,
-                          String permModel,
-                          PermGraphLoader permGraphLoader,
-                          PermResolver permResolver) {
-        this(secUserMappingRepository, secRoleGroupMappingRepository, secRoleMappingRepository, secPermRepository,
-                menuCatalog, secMenuFldLovRepository, securityIdentity, sysadminFreepass, permModel, permGraphLoader,
-                permResolver, EffectiveMemberships.personalOnly(secUserMappingRepository));
-    }
-
-    /**
-     * perm-bench r3 — {@code mcm.security.perm-model=v2}(기본)이면 버튼·메뉴 거르기를 PermGraphLoader + PermResolver 로 한다(D24).
-     * 4단계 — 받는 그룹 = {@link EffectiveMemberships}(개인 ∪ 팀 표준).
-     */
-    public SecUserService(SecUserMappingRepository secUserMappingRepository,
-                          SecRoleGroupMappingRepository secRoleGroupMappingRepository,
-                          SecRoleMappingRepository secRoleMappingRepository,
-                          SecPermRepository secPermRepository,
-                          MenuCatalog menuCatalog,
-                          SecMenuFldLovRepository secMenuFldLovRepository,
-                          SecurityIdentity securityIdentity,
-                          boolean sysadminFreepass,
-                          String permModel,
-                          PermGraphLoader permGraphLoader,
-                          PermResolver permResolver,
-                          EffectiveMemberships memberships) {
-        this(secRoleMappingRepository, secPermRepository, menuCatalog, secMenuFldLovRepository,
-                securityIdentity, sysadminFreepass, permModel, permGraphLoader, permResolver,
-                new ScreenVisibility(securityIdentity,
-                        memberships != null ? memberships : EffectiveMemberships.personalOnly(secUserMappingRepository),
-                        secRoleGroupMappingRepository, secRoleMappingRepository, sysadminFreepass, permModel,
-                        permGraphLoader, permResolver));
-    }
-
-    /** 2026-12-04 — 볼 수 있는 화면 판정({@link ScreenVisibility})을 도움말과 나눠 쓴다. */
-    @Autowired
-    public SecUserService(SecRoleMappingRepository secRoleMappingRepository,
-                          SecPermRepository secPermRepository,
-                          MenuCatalog menuCatalog,
+    public SecUserService(MenuCatalog menuCatalog,
                           SecMenuFldLovRepository secMenuFldLovRepository,
                           SecurityIdentity securityIdentity,
                           @Value("${mcm.security.sysadmin-freepass:false}") boolean sysadminFreepass,
-                          @Value("${mcm.security.perm-model:v2}") String permModel,
                           PermGraphLoader permGraphLoader,
                           PermResolver permResolver,
                           ScreenVisibility screenVisibility) {
-        this.screenVisibility = screenVisibility;
-        boolean v2 = ScreenVisibility.isV2(permModel);
-        this.permGraphLoader = v2 ? permGraphLoader : null;
-        this.permResolver = v2 ? permResolver : null;
-        this.secRoleMappingRepository = secRoleMappingRepository;
-        this.secPermRepository = secPermRepository;
         this.menuCatalog = menuCatalog;
         this.secMenuFldLovRepository = secMenuFldLovRepository;
         this.securityIdentity = securityIdentity;
         this.sysadminFreepass = sysadminFreepass;
+        this.permGraphLoader = permGraphLoader;
+        this.permResolver = permResolver;
+        this.screenVisibility = screenVisibility;
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -313,35 +213,18 @@ public class SecUserService {
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // BPMN action=myPermissions / myButtonEndpoints
+    // BPMN action=myButtonEndpoints
     // ─────────────────────────────────────────────────────────────────────
-
-    /**
-     * BPMN action=myPermissions — IDOR 차단 적용.
-     *
-     * <p>Phase R3 — legacy SecRolePerm 반환 → 신규 SecRoleMapping 반환 (복합 PK 의미 동일).
-     */
-    public List<SecRoleMapping> getMyPermissions(MyMenusRequest request /* userId 무시 */) {
-        String userId = securityIdentity.requireUserId();
-        Set<String> roleIds = screenVisibility.roleIdsOf(userId);
-        if (roleIds.isEmpty()) return List.of();
-        return secRoleMappingRepository.findByRoleIdIn(roleIds);
-    }
 
     /**
      * BPMN action=myButtonEndpoints — 현재 사용자가 호출 가능한 (objId × action) 평탄화 목록.
      *
-     * <p>Phase R3 재작성 — legacy SecPermButton.ENDPOINT/HTTP_METHOD 1:N 평탄화 폐기:
-     * <ul>
-     *   <li>legacy: (PERM_ID, OBJ_ID, ACTION, ENDPOINT, HTTP_METHOD) 평탄 row</li>
-     *   <li>신규: SecRoleMapping → (OBJECT_ID, PERMISSION_ID) → SecPerm.PERMISSION_ACTION 콤마 → 각 action
-     *       row 별 (objId, action, endpoint="*", httpMethod="*")</li>
-     * </ul>
+     * <p>오브젝트마다 {@link PermResolver#actionsOf} 의 동작 한 줄씩(objId, action, endpoint="*", httpMethod="*") 낸다.
      *
      * <p>endpoint / httpMethod 는 PermKey 기반 RBAC 로 별도 매핑되므로 FE 호환을 위해 "*" 통일.
      *
-     * <p>행마다 {@code aiYn} = AI 도우미가 이 버튼을 눌러도 되는가("Y"|"N", D48). v2 = {@link PermResolver#aiActionsOf} 에 있으면 Y.
-     * 옛 계산·와일드카드 행 = 늘 Y.
+     * <p>행마다 {@code aiYn} = AI 도우미가 이 버튼을 눌러도 되는가("Y"|"N", D48). {@link PermResolver#aiActionsOf} 에 있으면 Y.
+     * 와일드카드 행 = 늘 Y.
      *
      * <p>SYSADMIN 와일드카드 마커 1 행 ({objId:"*", action:"*"}) 은 브레이크글라스
      * ({@code mcm.security.sysadmin-freepass=true}) 시에만 — 평시엔 실 매핑 행 반환 (2026-07-30 순수 RBAC).
@@ -364,91 +247,32 @@ public class SecUserService {
             return List.of(wildcard);
         }
 
-        if (permGraphLoader != null && permResolver != null) {
-            // perm-bench r3 — v2: 오브젝트마다 효과 action 한 줄씩(줄 사이 중복 없음)
-            PermGraph graph = permGraphLoader.loadForUsers(Set.of(userId));
-            List<Map<String, Object>> rows = new ArrayList<>();
-            Map<String, Set<String>> aiActions = permResolver.aiActionsOf(graph, userId);
-            permResolver.actionsOf(graph, userId).forEach((objId, actions) -> {
-                Set<String> ai = aiActions.getOrDefault(objId, Set.of());
-                for (String action : actions) {
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("objId", objId);
-                    row.put("action", action);
-                    row.put("endpoint", "*");
-                    row.put("httpMethod", "*");
-                    row.put("aiYn", ai.contains(action) ? "Y" : "N");
-                    rows.add(row);
-                }
-            });
-            return rows;
-        }
-
-        Set<String> roleIds = screenVisibility.roleIdsOf(userId);
-        if (roleIds.isEmpty()) return List.of();
-
-        List<SecRoleMapping> mappings = secRoleMappingRepository.findByRoleIdIn(roleIds);
-        if (mappings.isEmpty()) return List.of();
-
-        Set<String> permissionIds = new LinkedHashSet<>();
-        for (SecRoleMapping rm : mappings) {
-            if (rm.getPermissionId() != null) permissionIds.add(rm.getPermissionId());
-        }
-        if (permissionIds.isEmpty()) return List.of();
-
-        Map<String, SecPerm> permById = new HashMap<>();
-        for (SecPerm p : secPermRepository.findAllById(permissionIds)) {
-            permById.put(p.getPermissionId(), p);
-        }
-
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (SecRoleMapping rm : mappings) {
-            if (rm.getObjectId() == null || rm.getPermissionId() == null) continue;
-            SecPerm perm = permById.get(rm.getPermissionId());
-            if (perm == null) continue;
-            Set<String> actions = collectPermActions(perm);
+        PermGraph graph = permGraphLoader.loadForUsers(Set.of(userId));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Map<String, Set<String>> aiActions = permResolver.aiActionsOf(graph, userId);
+        permResolver.actionsOf(graph, userId).forEach((objId, actions) -> {
+            Set<String> ai = aiActions.getOrDefault(objId, Set.of());
             for (String action : actions) {
                 Map<String, Object> row = new LinkedHashMap<>();
-                row.put("objId", rm.getObjectId());
+                row.put("objId", objId);
                 row.put("action", action);
                 row.put("endpoint", "*");
                 row.put("httpMethod", "*");
-                row.put("aiYn", "Y"); // 옛 계산엔 AI 권한이 없다 — 사람 권한과 같게 본다
-                result.add(row);
+                row.put("aiYn", ai.contains(action) ? "Y" : "N");
+                rows.add(row);
             }
-        }
-        return result;
+        });
+        return rows;
     }
 
     // ─────────────────────────────────────────────────────────────────────
     // 내부 helper
     // ─────────────────────────────────────────────────────────────────────
 
-    /** SecPerm 의 4 텍스트 필드를 콤마 분할하여 action 집합 빌드 (UserPermCache 와 동일 정책). */
-    private static Set<String> collectPermActions(SecPerm perm) {
-        Set<String> actions = new LinkedHashSet<>();
-        appendCsv(actions, perm.getPermissionCommon());
-        appendCsv(actions, perm.getPermissionCustom());
-        appendCsv(actions, perm.getPopupBtn());
-        appendCsv(actions, perm.getPermissionAction());
-        return actions;
-    }
-
-    private static void appendCsv(Set<String> sink, String csv) {
-        if (csv == null || csv.isBlank()) return;
-        for (String raw : csv.split(",")) {
-            if (raw == null) continue;
-            String t = raw.trim();
-            if (!t.isEmpty()) sink.add(t);
-        }
-    }
-
     /**
      * 사용자에게 허용된 OBJECT_ID 집합 기준으로 SecMenu 필터링.
      *
-     * <p>Phase R3 — 신규 SecRoleMapping 의 OBJECT_ID set 기준 (legacy SecRolePerm/SecPerm 의 PERM→OBJ 매핑 흡수).
-     *
-     * <p>SYSADMIN 도 매핑 기반 필터 (2026-07-30 순수 RBAC — 백필로 전체 obj 매핑 보유 → 결과적으로 전체 leaf 통과).
+     * <p>SYSADMIN 도 {@link ScreenVisibility} 가 정한 오브젝트로 거른다(쓰는 오브젝트 전부).
      * 브레이크글라스 시에만 무조건 전체 통과.
      */
     private List<SecMenu> filterMenusByRole(List<SecMenu> allMenus, String userId) {

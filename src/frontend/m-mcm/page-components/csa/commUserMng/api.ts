@@ -213,7 +213,7 @@ export async function searchUserRoleGrp(userId: string): Promise<SearchUserRoleG
   return callAction<SearchUserRoleGrpPayload>("searchUserRoleGrp", { USER_ID: userId });
 }
 
-/** action=saveUserRoleGrp — 역할그룹 추가/삭제 + ROLL_HIS 이력. */
+/** action=saveUserRoleGrp — 역할그룹 추가/삭제(공용 권한 이력에 기록). */
 export async function saveUserRoleGrp(rows: CommUserMngRoleGrpRow[]): Promise<SaveRoleGrpPayload> {
   return callAction<SaveRoleGrpPayload>(
     "saveUserRoleGrp",

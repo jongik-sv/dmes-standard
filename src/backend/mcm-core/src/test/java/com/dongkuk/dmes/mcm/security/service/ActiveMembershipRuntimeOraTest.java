@@ -1,7 +1,7 @@
 /*
  * 작성자: @jongik-sv
  * 작성일: 2026-11-30
- * 내용: 런타임 권한이 사람↔역할 그룹 소속 기간(D26)을 보는지 — 권한키 캐시(옛 계산·v2·만료)와 버튼 목록
+ * 내용: 런타임 권한이 사람↔역할 그룹 소속 기간(D26)을 보는지 — 권한키 캐시(만료 포함)와 버튼 목록
  */
 package com.dongkuk.dmes.mcm.security.service;
 
@@ -10,9 +10,7 @@ import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.menu.MenuCatalog;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
@@ -61,8 +59,7 @@ class ActiveMembershipRuntimeOraTest {
     @EnableJpaRepositories(
             basePackageClasses = SecObjRepository.class,
             includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
-                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class, SecRoleMappingRepository.class,
-                    SecObjRepository.class, SecPermRepository.class}))
+                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class}))
     static class Config {
         @Bean DataSource dataSource() { return McmCoreOraTestDb.appDataSource("active-membership"); }
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource ds) {
@@ -72,10 +69,8 @@ class ActiveMembershipRuntimeOraTest {
         @Bean JdbcTemplate jdbcTemplate(DataSource ds) { return new JdbcTemplate(ds); }
         @Bean V2PermGraphLoader v2PermGraphLoader() { return new V2PermGraphLoader(); }
         /** 이벤트를 받는 빈 캐시(무효화 시점 시험용). */
-        @Bean UserPermCache sharedCache(SecUserMappingRepository um, SecRoleGroupMappingRepository gm,
-                                        SecRoleMappingRepository rm, SecObjRepository obj, SecPermRepository perm,
-                                        V2PermGraphLoader loader) {
-            return new UserPermCache(um, gm, rm, obj, perm, false, "v2", loader, new DefaultPermResolver());
+        @Bean UserPermCache sharedCache(SecUserMappingRepository um, SecRoleGroupMappingRepository gm, V2PermGraphLoader loader) {
+            return new UserPermCache(um, gm, false, loader, new DefaultPermResolver(), EffectiveMemberships.personalOnly(um));
         }
     }
 
@@ -86,12 +81,9 @@ class ActiveMembershipRuntimeOraTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired SecUserMappingRepository userMapping;
     @Autowired SecRoleGroupMappingRepository groupMapping;
-    @Autowired SecRoleMappingRepository roleMapping;
-    @Autowired SecObjRepository objRepo;
-    @Autowired SecPermRepository permRepo;
 
     private static final List<String> TABLES = List.of(
-            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_PERM", "TB_MCM_SEC_USER_MAPPING",
+            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_USER_MAPPING",
             "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP",
             "TB_MCM_SEC_ROLEGROUP_MAPPING", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_OBJ");
 
@@ -100,8 +92,6 @@ class ActiveMembershipRuntimeOraTest {
     @BeforeEach
     void seed() {
         clean();
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM (PERMISSION_ID, PERMISSION_NM, PERMISSION_COMMON, USE_TP) "
-                + "VALUES ('P_READ', 'P_READ', 'search', 'Y')");
         for (String x : List.of("NOW", "TODAY", "ENDED", "FUTURE")) {
             String obj = "obj" + x;
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, SERVICE, FORM_URL, PARAM, USE_TP, BTN_PERM) "
@@ -111,8 +101,6 @@ class ActiveMembershipRuntimeOraTest {
                     "G_" + x, "G_" + x);
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES (?, ?)",
                     "G_" + x, "R_" + x);
-            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID) VALUES (?, ?, 'P_READ')",
-                    "R_" + x, obj);
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES (?, ?, 'search')",
                     "R_" + x, obj);
         }
@@ -137,23 +125,17 @@ class ActiveMembershipRuntimeOraTest {
         member(userId, "FUTURE", TODAY.plusDays(1), null);
     }
 
-    private UserPermCache legacyCache() {
-        return new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false);
-    }
-
-    private UserPermCache v2Cache() {
-        return new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false, "v2",
-                v2Loader, new DefaultPermResolver());
+    private UserPermCache cache() {
+        return new UserPermCache(userMapping, groupMapping, false, v2Loader, new DefaultPermResolver(),
+                EffectiveMemberships.personalOnly(userMapping));
     }
 
     @Test
-    @DisplayName("권한키: 끝난 소속·시작 전 소속은 옛 계산과 v2 모두에서 빠진다")
+    @DisplayName("권한키: 끝난 소속·시작 전 소속은 빠진다")
     void keysFollowMembershipPeriod() {
         memberOfAll("u1");
 
-        for (UserPermCache cache : List.of(legacyCache(), v2Cache())) {
-            assertThat(cache.toKeyStrings("u1")).containsExactly("mcm/objnow/search", "mcm/objtoday/search");
-        }
+        assertThat(cache().toKeyStrings("u1")).containsExactly("mcm/objnow/search", "mcm/objtoday/search");
     }
 
     @Test
@@ -162,7 +144,7 @@ class ActiveMembershipRuntimeOraTest {
         LocalDateTime soon = LocalDateTime.now().plusSeconds(4);
         member("u1", "NOW", null, soon);
         member("u2", "FUTURE", soon, null);
-        UserPermCache cache = v2Cache();
+        UserPermCache cache = cache();
         assertThat(cache.toKeyStrings("u1")).containsExactly("mcm/objnow/search");
         assertThat(cache.toKeyStrings("u2")).isEmpty();
 
@@ -186,7 +168,7 @@ class ActiveMembershipRuntimeOraTest {
                 Timestamp.valueOf(soon));
         jdbc.update("UPDATE MCMAPUSER.TB_MCM_SEC_OBJ SET END_ACTIVE_DATE = ? WHERE OBJECT_ID = 'objTODAY'",
                 Timestamp.valueOf(soon));
-        UserPermCache cache = v2Cache();
+        UserPermCache cache = cache();
         assertThat(cache.toKeyStrings("u1")).containsExactly("mcm/objnow/search");
         assertThat(cache.toKeyStrings("u2")).isEmpty();
         assertThat(cache.toKeyStrings("u3")).containsExactly("mcm/objtoday/search");
@@ -221,8 +203,8 @@ class ActiveMembershipRuntimeOraTest {
         memberOfAll("u1");
         SecurityIdentity identity = mock(SecurityIdentity.class);
         when(identity.requireUserId()).thenReturn("u1");
-        SecUserService service = new SecUserService(userMapping, groupMapping, roleMapping, permRepo,
-                mock(MenuCatalog.class), mock(SecMenuFldLovRepository.class), identity, false);
+        SecUserService service = new SecUserService(mock(MenuCatalog.class), mock(SecMenuFldLovRepository.class), identity, false,
+                v2Loader, new DefaultPermResolver(), mock(ScreenVisibility.class));
 
         List<Map<String, Object>> rows = service.getMyButtonEndpoints(null);
 

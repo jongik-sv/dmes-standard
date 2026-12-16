@@ -27,7 +27,7 @@ import org.w3c.dom.NodeList;
  * {@code services/csa/commWidgetMng.bpmn} 의 OASIS 계약 — 스프링 없이 XML 만 파싱한다({@link SecWidgetBpmnActionTest} 와 같은 방식).
  * 정의 action 4개는 commWidgetMngService, 기본 배치 action 5개는 commWidgetLayoutService, 기본 탭 action 4개는
  * commWidgetDefaultTabService. saveLayout·saveDefaultTab 은 dto(params) + grids.widgets.rows, reorderDefaultTabs 는 dto +
- * grids.tabs.rows 두 파라미터(secWidget saveTab 과 같은 모양). action 이름은 DataInitializer 의 PERM_ALL 토큰과 같아야 한다.
+ * grids.tabs.rows 두 파라미터(secWidget saveTab 과 같은 모양). action 이름은 오브젝트 허용 값(ObjPermCatalog)과 같아야 한다.
  */
 class CommWidgetMngBpmnActionTest {
 

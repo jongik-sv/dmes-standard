@@ -7,13 +7,11 @@ import com.dongkuk.dmes.mcm.csa.commMenuMng.service.CommMenuMngService;
 import com.dongkuk.dmes.mcm.csa.commObjMng.query.CommObjMngQuery;
 import com.dongkuk.dmes.mcm.csa.commObjMng.service.CommObjMngService;
 import com.dongkuk.dmes.mcm.entity.SecObj;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,12 +43,12 @@ class MenuChangedEventPublishTest {
     final SecMenuRepository menuRepo = mock(SecMenuRepository.class);
     final SecMenuNativeRepository nativeRepo = mock(SecMenuNativeRepository.class);
     final SecObjRepository objRepo = mock(SecObjRepository.class);
-    final SecRoleMappingRepository roleMappingRepo = mock(SecRoleMappingRepository.class);
+    final SecRolePermRepository rolePermRepo = mock(SecRolePermRepository.class);
 
     final CommMenuMngService menuService = new CommMenuMngService(menuRepo, nativeRepo, publisher);
     final CommObjMngService objService =
-            new CommObjMngService(objRepo, mock(SecMenuFldLovRepository.class), roleMappingRepo,
-                    mock(SecRolePermRepository.class), mock(CommPermQueryRepository.class), mock(CommObjMngQuery.class), publisher);
+            new CommObjMngService(objRepo, mock(SecMenuFldLovRepository.class), rolePermRepo,
+                    mock(CommPermQueryRepository.class), mock(CommObjMngQuery.class), publisher);
 
     @Test
     @DisplayName("메뉴 저장 — 저장한 행이 있으면 MENU 이벤트 하나, 없으면 내지 않는다")
@@ -118,7 +116,6 @@ class MenuChangedEventPublishTest {
 
         events.clear();
         when(objRepo.countMenuByObjectId("O2")).thenReturn(1L);
-        when(roleMappingRepo.findByObjectId("O2")).thenReturn(List.of());
         assertThatThrownBy(() -> objService.saveCmObj(List.of(row("rowStatus", "D", "OBJECT_ID", "O2"))))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("O2").hasMessageContaining("메뉴 1건");
@@ -127,29 +124,24 @@ class MenuChangedEventPublishTest {
     }
 
     @Test
-    @DisplayName("OBJECT 삭제 차단 — 비-SYSADMIN 역할 매핑만 있어도 막고, 문구에 메뉴·역할 매핑·퍼미션 수를 모두 적는다")
-    void saveCmObjDeleteBlockedByRoleMapping() {
-        SecRoleMapping other = new SecRoleMapping();
-        other.setRoleId("OPERATOR");
-        other.setObjectId("O5");
-        other.setPermissionId("PERM_ALL");
+    @DisplayName("OBJECT 삭제 차단 — 퍼미션만 있어도 막고, 문구에 메뉴·퍼미션 수를 모두 적는다")
+    void saveCmObjDeleteBlockedByPerm() {
         when(objRepo.countMenuByObjectId("O5")).thenReturn(0L);
-        when(roleMappingRepo.findByObjectId("O5")).thenReturn(List.of(other));
+        when(rolePermRepo.countByObjectId("O5")).thenReturn(1L);
 
         assertThatThrownBy(() -> objService.saveCmObj(List.of(row("rowStatus", "D", "OBJECT_ID", "O5"))))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("역할 매핑 1건").hasMessageNotContaining("메뉴 0건");
+                .hasMessageContaining("퍼미션 1건").hasMessageNotContaining("메뉴 0건");
         verify(objRepo, never()).deleteById("O5");
-        assertThat(CommObjMngService.deleteBlockedMessage("X", 2, 3, 4))
-                .isEqualTo("OBJECT 'X' 은(는) 메뉴 2건, 역할 매핑 3건, 퍼미션 4건에서 쓰고 있어 삭제할 수 없습니다. "
+        assertThat(CommObjMngService.deleteBlockedMessage("X", 2, 4))
+                .isEqualTo("OBJECT 'X' 은(는) 메뉴 2건, 퍼미션 4건에서 쓰고 있어 삭제할 수 없습니다. "
                         + "메뉴 관리·역할 관리에서 먼저 연결을 뺀 뒤 삭제하세요.");
     }
 
     @Test
-    @DisplayName("OBJECT 저장 — 매핑 없는 OBJECT 를 지우면 SYSADMIN 역할 이벤트와 OBJECT 이벤트를 낸다")
-    void saveCmObjDeleteWithoutMapping() {
+    @DisplayName("OBJECT 저장 — 아무도 쓰지 않는 OBJECT 를 지우면 SYSADMIN 역할 이벤트와 OBJECT 이벤트를 낸다")
+    void saveCmObjDeleteUnused() {
         when(objRepo.countMenuByObjectId("O3")).thenReturn(0L);
-        when(roleMappingRepo.findByObjectId("O3")).thenReturn(List.of());
         when(objRepo.existsById("O3")).thenReturn(true);
 
         objService.saveCmObj(List.of(row("rowStatus", "D", "OBJECT_ID", "O3")));
@@ -157,26 +149,6 @@ class MenuChangedEventPublishTest {
         verify(objRepo).deleteById("O3");
         assertThat(events).hasSize(2);
         assertThat(((RoleChangedEvent) events.get(0)).getRoleIds()).containsExactly("SYSADMIN");
-        assertThat(events.get(1)).isEqualTo(new MenuChangedEvent(MenuChangedEvent.OBJECT));
-    }
-
-    @Test
-    @DisplayName("OBJECT 저장 — SYSADMIN 매핑만 있는 OBJECT 를 지우면 매핑을 함께 지우고 역할 이벤트와 OBJECT 이벤트를 낸다")
-    void saveCmObjDeleteWithSysadminMapping() {
-        SecRoleMapping sysadmin = new SecRoleMapping();
-        sysadmin.setRoleId("SYSADMIN");
-        sysadmin.setObjectId("O4");
-        sysadmin.setPermissionId("PERM_ALL");
-        when(objRepo.countMenuByObjectId("O4")).thenReturn(0L);
-        when(roleMappingRepo.findByObjectId("O4")).thenReturn(List.of(sysadmin));
-        when(objRepo.existsById("O4")).thenReturn(true);
-
-        objService.saveCmObj(List.of(row("rowStatus", "D", "OBJECT_ID", "O4")));
-
-        verify(roleMappingRepo).deleteAll(List.of(sysadmin));
-        verify(objRepo).deleteById("O4");
-        assertThat(events).hasSize(2);
-        assertThat(events.get(0)).isInstanceOf(RoleChangedEvent.class);
         assertThat(events.get(1)).isEqualTo(new MenuChangedEvent(MenuChangedEvent.OBJECT));
     }
 

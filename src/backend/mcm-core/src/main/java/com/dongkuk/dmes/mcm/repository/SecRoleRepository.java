@@ -28,7 +28,7 @@ import java.util.List;
  *   <li>{@link #countRoleGroupMappingByRoleId(String)} = As-Is {@code deleteCommRole} NOT EXISTS #1
  *       (xml:80~82 — TB_MCM_SEC_ROLEGROUP_MAPPING.ROLE_ID) 의 inverse count (V-003 서버 재검증)</li>
  *   <li>{@link #countRoleMappingByRoleId(String)} = As-Is {@code deleteCommRole} NOT EXISTS #2
- *       (xml:83~86 — TB_MCM_SEC_ROLE_MAPPING.ROLE_ID) 의 inverse count (V-004 서버 재검증)</li>
+ *       (xml:83~86, 지금은 TB_MCM_SEC_ROLE_PERM.ROLE_ID) 의 inverse count (V-004 서버 재검증)</li>
  * </ul>
  *
  * <p>To-Be 정책 #1 (BIZ_SYSTEM_CODE 폐기) 반영 — {@link #searchByFilter} 파라미터는 3 (As-Is 4 → To-Be 3).

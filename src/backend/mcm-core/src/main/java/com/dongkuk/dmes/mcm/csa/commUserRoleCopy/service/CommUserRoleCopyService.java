@@ -15,10 +15,8 @@ import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
-import com.dongkuk.dmes.mcm.entity.SecUserRollHis;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
@@ -26,9 +24,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -37,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import static com.dongkuk.dmes.mcm.common.util.McmValues.strOf;
-import static com.dongkuk.dmes.mcm.common.util.McmValues.blankToNull;
 
 /**
  * commUserRoleCopy — OASIS BPMN serviceTask entry point (W7 / csa 9 화면 7번째).
@@ -59,7 +54,6 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.blankToNull;
  * <p>본 화면 자체 Entity / Repository 신설 ✗ — 모두 commUserMng (W5) 정본 재사용 (정책 #11):
  * <ul>
  *   <li>{@code SecUserMapping}·{@code SecUserMappingRepository} (W5 owner) / {@code MembershipGrants} 재사용</li>
- *   <li>{@code SecUserRollHis} (W5 owner) / {@code SecUserRollHisRepository#save} 재사용</li>
  *   <li>SecUser (W5 owner) — EntityManager native query 직접 (W6 패턴 정합). 부서 이름 = 부서 마루 코드 DEPT(DeptLookup)</li>
  * </ul>
  *
@@ -70,9 +64,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.blankToNull;
  *   <li>#2 / Q-004 — As-Is EAI scalar subquery (EAIUSER.IF_GW01MMFSHD01/02) 폐기 →
  *       DMES 자체 부서 이름(2026-12-14 부터 MDM 부서 마루 코드 DEPT — 옛 TB_MCM_DEPT_INFO 조인 대체)</li>
  *   <li>#3 / Q-003 — BPMN save flow 후속 task 미연결 = As-Is 의도된 분리 (FE 콜백 재조회 패턴) 보존</li>
- *   <li>#5 — Q-005 RESP_GBN='A' 추가 / Q-008 WORKS_CODE='P' Permission 하드코딩 보존</li>
- *   <li>#6 / Q-002 / Q-006 — As-Is 외부 namespace {@code TB_MCM_SEC_USER_ROLL_HIS_Mapper.mergePK} 폐기 →
- *       JPA Entity {@code SecUserRollHis.saveAll} 흡수 (5 컬럼 복합 PK upsert 의 mergePK 동작 등가)</li>
+ *   <li>#5·#6 — 권한부여 이력은 공용 권한 이력({@link PermHistoryWriter})에 남긴다(옛 TB_MCM_SEC_USER_ROLL_HIS 는 V52 가 지웠다)</li>
  *   <li>#11 — Entity / Repository 자체 신설 ✗ — W5 owner 재사용</li>
  * </ul>
  *
@@ -83,17 +75,6 @@ public class CommUserRoleCopyService {
 
     private static final Logger log = LoggerFactory.getLogger(CommUserRoleCopyService.class);
 
-    /** 권한부여 이력 WORKS_CODE 하드코딩 (As-Is SaveRoleGroupCopy.java:57 / LV-001 Q-008 — Permission 추정). */
-    private static final String WORKS_CODE_PERMISSION = "P";
-
-    /** 권한부여 이력 RESP_GBN 하드코딩 (As-Is SaveRoleGroupCopy.java:60 / LV-002 Q-005 — A=Add 확정). */
-    private static final String RESP_GBN_ADD = "A";
-
-    /** 권한부여 이력 RESP_GBN — 대상의 끝난 소속 줄을 덮어쓴 경우. */
-    private static final String RESP_GBN_UPD = "U";
-
-    private static final DateTimeFormatter YYYYMMDD = DateTimeFormatter.ofPattern("yyyyMMdd");
-
     /**
      * 2026-06-04 사용자 명시 fix (a) — searchUserList 응답에서 Copy 대상 사용자(본인) 제외.
      * 권한 생성 대상자(target) 는 Copy 대상(source) 와 달라야 의미 있음 (자기 자신에게 자기 권한 복사는 no-op).
@@ -101,7 +82,6 @@ public class CommUserRoleCopyService {
      */
 
     private final SecUserMappingRepository secUserMappingRepository;
-    private final SecUserRollHisRepository secUserRollHisRepository;
 
     @PersistenceContext(unitName = "default")
     private EntityManager entityManager;
@@ -120,7 +100,6 @@ public class CommUserRoleCopyService {
     }
 
     public CommUserRoleCopyService(SecUserMappingRepository secUserMappingRepository,
-                                   SecUserRollHisRepository secUserRollHisRepository,
                                    SecRoleGroupMappingRepository secRoleGroupMappingRepository,
                                    ApplicationEventPublisher eventPublisher,
                                    com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard,
@@ -128,7 +107,6 @@ public class CommUserRoleCopyService {
         this.sysadminGuard = sysadminGuard;
         this.historyWriter = historyWriter;
         this.secUserMappingRepository = secUserMappingRepository;
-        this.secUserRollHisRepository = secUserRollHisRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
         this.eventPublisher = eventPublisher;
     }
@@ -287,11 +265,6 @@ public class CommUserRoleCopyService {
      *     for source in sources (M건):
      *         grant = MembershipGrants.grant(user.USER_ID, source.roleGroupId, 원본 기간·사유, now)
      *             // As-Is xml:53~68 MERGE 의 To-Be. 시스템관리자 그룹은 상시. 끝난 줄은 덮어쓴다
-     *         secUserRollHisRepository.save(new SecUserRollHis(
-     *             OP_SUMUP_DT=today_yyyyMMdd, WORKS_CODE='P', user.USER_ID, roleGroupId,
-     *             RESP_GBN=덮어씀 ? 'U' : 'A', roleGroupNm, pInfReqNo, pDescription))
-     *             // To-Be (Q-002/Q-006 정책 #6) — As-Is 외부 namespace TB_MCM_SEC_USER_ROLL_HIS_Mapper.mergePK
-     *             //   폐기 → JPA Entity SecUserRollHis save() 흡수 (mergePK 5 복합 PK upsert 등가)
      *
      *     cnt++ (사용자 단위)
      * }</pre>
@@ -302,10 +275,6 @@ public class CommUserRoleCopyService {
     public Map<String, Object> save(CommUserRoleCopySaveRequest request, List<Map<String, Object>> master) {
         int cnt = 0;
         String pUserIdCopy = request != null ? request.getPUserIdCopy() : null;
-        // 2026-06-04 사용자 명시 — FE 가 정보처리의뢰서/처리사유 UI 폐기 후 빈 문자열("") 전달.
-        //   빈 문자열을 null 로 정규화하여 SecUserRollHis 에 null 적재 (DB nullable 보존).
-        String pInfReqNo   = blankToNull(request != null ? request.getPInfReqNo()    : null);
-        String pDescription = blankToNull(request != null ? request.getPDescription() : null);
 
         if (pUserIdCopy == null || pUserIdCopy.isBlank()) {
             log.warn("[commUserRoleCopy.save] pUserIdCopy null/empty — skip");
@@ -320,7 +289,6 @@ public class CommUserRoleCopyService {
             return out;
         }
 
-        String today = LocalDate.now().format(YYYYMMDD);
         LocalDateTime now = LocalDateTime.now(); // 소속 기간 판정 — 점검(m19)과 쓰기가 같은 때를 본다
 
         log.info("[commUserRoleCopy.save] start — pUserIdCopy=[{}], targets={}건",
@@ -364,13 +332,10 @@ public class CommUserRoleCopyService {
                     MembershipGrants.activeMappingsToCopy(secUserMappingRepository, userId, pUserIdCopy, now);
             log.info("[commUserRoleCopy.save] target=[{}] — 신규 부여 ROLE_GROUP {}건", userId, sources.size());
 
-            // (b) 내부 루프 — 새로 부여될 RoleGroup 별 권한부여 이력 적재 + 매핑 INSERT
-            //     To-Be (Q-002/Q-006 정책 #6): 외부 Mapper TB_MCM_SEC_USER_ROLL_HIS_Mapper.mergePK 폐기 →
-            //                                 SecUserRollHis save() (5 복합 PK upsert 등가)
+            // (b) 내부 루프 — 새로 부여될 RoleGroup 별 매핑 INSERT. 바뀐 줄은 his(권한 이력)에 쌓는다
             for (SecUserMapping source : sources) {
                 String roleGroupId = source.getRoleGroupId();
                 if (roleGroupId == null || roleGroupId.isBlank()) continue;
-                String roleGroupNm = lookupRoleGroupNm(roleGroupId);
 
                 // mergeCommonCopyRoleGrp (xml:53~68 MERGE) 등가. 원본의 기간·사유를 그대로 넣는다 —
                 // 시스템관리자 그룹은 기간 없이(상시). 대상의 끝난 줄은 덮어쓴다.
@@ -383,18 +348,6 @@ public class CommUserRoleCopyService {
                         permanent ? null : source.getPeriodRsn(), now, his);
                 log.info("[commUserRoleCopy.save] TB_MCM_SEC_USER_MAPPING {} (userId={}, roleGroupId={})",
                         grant, userId, roleGroupId);
-
-                // 권한부여 이력 (TB_MCM_SEC_USER_ROLL_HIS)
-                SecUserRollHis h = new SecUserRollHis();
-                h.setOpSumupDt(today);
-                h.setWorksCode(WORKS_CODE_PERMISSION);
-                h.setUserId(userId);
-                h.setRoleGroupId(roleGroupId);
-                h.setRespGbn(grant == MembershipGrants.Grant.REPLACED ? RESP_GBN_UPD : RESP_GBN_ADD);
-                h.setRoleGroupNm(roleGroupNm);
-                h.setInfReqNo(pInfReqNo);
-                h.setDescription(pDescription);
-                secUserRollHisRepository.save(h);
 
                 touchedRoleGroupIds.add(roleGroupId);
             }
@@ -422,26 +375,4 @@ public class CommUserRoleCopyService {
         out.put("cnt_save", cnt);
         return out;
     }
-
-    // ────────────────────────────────────────────────────────────────
-    // helpers
-    // ────────────────────────────────────────────────────────────────
-
-    /**
-     * ROLE_GROUP_NM 단건 lookup — ROLL_HIS 적재 보조 (W5 패턴 정합).
-     * As-Is selectRoleMergeObject 의 scalar subquery (xml:43) 등가.
-     */
-    private String lookupRoleGroupNm(String roleGroupId) {
-        if (roleGroupId == null || roleGroupId.isBlank()) return null;
-        try {
-            Object o = entityManager.createNativeQuery(
-                    "SELECT ROLE_GROUP_NM FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID = :id")
-                    .setParameter("id", roleGroupId)
-                    .getSingleResult();
-            return o == null ? null : String.valueOf(o);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
 }

@@ -4,11 +4,12 @@ import com.dongkuk.dmes.mcm.csa.commUserMng.support.CommUserMngFixtures;
 import com.dongkuk.dmes.mcm.csa.commUserMng.support.CommUserMngJpaTestConfig;
 import com.dongkuk.dmes.mcm.csa.commUserMng.support.RoleChangedEventCollector;
 import com.dongkuk.dmes.mcm.entity.SecUserPwd;
+import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserPwdRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
+import com.dongkuk.dmes.mcm.security.perm.PermChange;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -54,7 +55,7 @@ abstract class CommUserMngJpaTestBase {
     @Autowired SecUserMappingRepository secUserMappingRepository;
     @Autowired SecUserPwdRepository secUserPwdRepository;
     @Autowired SecUserHisRepository secUserHisRepository;
-    @Autowired SecUserRollHisRepository secUserRollHisRepository;
+    @Autowired SecPermHisDtlRepository secPermHisDtlRepository;
 
     @BeforeEach
     void setUpBase() {
@@ -65,6 +66,14 @@ abstract class CommUserMngJpaTestBase {
     /** 서비스 호출 하나 = 트랜잭션 하나. */
     <T> T inTx(Supplier<T> call) {
         return tx.execute(status -> call.get());
+    }
+
+    /** 권한 이력의 사람 ↔ 그룹 줄 — "USER/ROLE_GROUP/OP_TP"(ADD · UPD · DEL). 값까지 보는 시험은 CommUserMngPermHistoryTest. */
+    List<String> permHis() {
+        return secPermHisDtlRepository.findAll().stream()
+                .filter(d -> PermChange.USER_GRP.equals(d.getTargetTp()))
+                .map(d -> d.getKey1() + "/" + d.getKey2() + "/" + d.getOpTp())
+                .toList();
     }
 
     static Map<String, Object> row(Object... kv) {

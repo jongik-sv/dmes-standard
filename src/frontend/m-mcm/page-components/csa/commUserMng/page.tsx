@@ -16,7 +16,7 @@
  * To-Be 정책 (분석 §11.0):
  *   - #2 / Q-002 — 부서코드 LoV = MDM 마스터코드 DEPT (commonUserDept action)
  *   - #3 (B) / Q-003 / Q-009 — 미사용 SQL 5종 폐기, SaveCommUserMng inserted/deleted 별도 분리
- *   - #3 (C) / Q-004 — TB_MCM_SEC_USER_HIS / ROLL_HIS JPA Entity 흡수
+ *   - #3 (C) / Q-004 — TB_MCM_SEC_USER_HIS JPA Entity 흡수(역할 이력 ROLL_HIS 는 mcmapuser V52 에서 삭제)
  *   - #3 (D) / Q-005 — D-013~015 GROUP_ID 콤보 UI 미반영
  *   - #3 (E) / Q-010 / Q-014 — Grid STATUS / nexacro roleSearch 자연 흡수
  *   - M-032 (2026-09-28) — 비밀번호 초기화 후 발급된 초기 비밀번호를 팝업으로 표시 + 클립보드 복사.

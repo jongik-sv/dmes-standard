@@ -413,7 +413,7 @@ public class CommRoleGrpMngService {
      * <p>status 분기:
      * <ul>
      *   <li>"inserted" / "C" → INSERT (B-003 셔틀 추가 — JPA save() PK 미존재 시 INSERT)
-     *       <ul><li>중복 PK 차단 — silent skip (W3 SecRoleMapping 정본 패턴)</li></ul></li>
+     *       <ul><li>중복 PK 차단 — silent skip</li></ul></li>
      *   <li>"deleted"  / "D" → DELETE (B-002 셔틀 제외 — 복합 PK deleteById)</li>
      * </ul>
      *
@@ -464,7 +464,7 @@ public class CommRoleGrpMngService {
                         skipped++;
                     }
                 } else if ("inserted".equals(status) || "C".equals(status)) {
-                    // 중복 PK 차단 (W3 SecRoleMapping 정본 패턴 — Service 레이어 책임)
+                    // 중복 PK 차단 (Service 레이어 책임)
                     if (secRoleGroupMappingRepository.existsById(pk)) {
                         log.warn("[commRoleGrpMng.saveCmRoleGrpMap] insert blocked — duplicate PK "
                                + "(ROLE_GROUP_ID={} ROLE_ID={}) silent skip",

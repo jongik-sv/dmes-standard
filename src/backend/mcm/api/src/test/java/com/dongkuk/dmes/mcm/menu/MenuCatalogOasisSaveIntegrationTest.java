@@ -22,19 +22,20 @@ import com.dongkuk.dmes.mcm.csa.commObjMng.query.CommObjMngQuery;
 import com.dongkuk.dmes.mcm.csa.commObjMng.service.CommObjMngService;
 import com.dongkuk.dmes.mcm.entity.SecMenu;
 import com.dongkuk.dmes.mcm.entity.SecObj;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.dto.MyMenusRequest;
+import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.perm.PermResolver;
+import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
+import com.dongkuk.dmes.mcm.security.service.ScreenVisibility;
 import com.dongkuk.dmes.mcm.security.service.SecUserService;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
@@ -92,8 +93,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       다음 조회가 새 데이터를 보는가 — 즉시 한 번 + 커밋 뒤 한 번 두 단계가 모두 필요하고 동작한다.</li>
  *   <li>이벤트를 낸 트랜잭션이 같은 트랜잭션에서 카탈로그를 채운 뒤 롤백돼도 트랜잭션 끝(AFTER_COMPLETION) 무효화가
  *       커밋 전 행이 담긴 스냅샷을 비우는가.</li>
- *   <li>OBJECT 저장은 SYSADMIN 매핑을 미리 넣어 {@link RoleChangedEvent} 가 나가지 않게 한다 — 반영이 새
- *       {@link MenuChangedEvent} 때문임을 보인다.</li>
+ *   <li>메뉴 저장은 {@link RoleChangedEvent} 를 내지 않는다 — 반영이 새 {@link MenuChangedEvent} 때문임을 보인다.</li>
  * </ol>
  *
  * <p>a8 3b(SpringTransactionHandler 교체) dev 머지 뒤에도 같은 {@code serviceStarter} 공개 메서드로 조립하므로 시험을 고치지
@@ -136,17 +136,12 @@ class MenuCatalogOasisSaveIntegrationTest {
                 + " VALUES ('csa', '1', '시스템관리', 'mcm', 'Y', 'Y')");
         SecMenuRepository menus = ctx.getBean(SecMenuRepository.class);
         SecObjRepository objs = ctx.getBean(SecObjRepository.class);
-        SecRoleMappingRepository mappings = ctx.getBean(SecRoleMappingRepository.class);
         tx.executeWithoutResult(s -> {
-            mappings.deleteAll();
             menus.deleteAll();
             objs.deleteAll();
             objs.save(obj("commUserMng", "사용자 관리 화면", "mcm"));
             objs.save(obj("commMenuMng", "메뉴 관리 화면", "mcm"));
             menus.save(menu("M_USER", "사용자 관리", "commUserMng"));
-            // SYSADMIN 매핑을 미리 둔다 → OBJECT update 가 RoleChangedEvent 를 내지 않는다.
-            mappings.save(sysadmin("commUserMng"));
-            mappings.save(sysadmin("commMenuMng"));
         });
         catalog.invalidate();
         probe.reset();
@@ -292,14 +287,6 @@ class MenuCatalogOasisSaveIntegrationTest {
         return o;
     }
 
-    private static SecRoleMapping sysadmin(String objectId) {
-        SecRoleMapping m = new SecRoleMapping();
-        m.setRoleId("SYSADMIN");
-        m.setObjectId(objectId);
-        m.setPermissionId("PERM_ALL");
-        return m;
-    }
-
     /**
      * 시험 관측용 리스너.
      * <ul>
@@ -360,7 +347,7 @@ class MenuCatalogOasisSaveIntegrationTest {
     @EnableJpaRepositories(
             basePackageClasses = SecMenuRepository.class,
             includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
-                    SecMenuRepository.class, SecObjRepository.class, SecRoleMappingRepository.class,
+                    SecMenuRepository.class, SecObjRepository.class,
                     SecRolePermRepository.class}),
             transactionManagerRef = "transactionManager")
     @Import({SecMenuNativeRepository.class, SecMenuFldLovRepository.class,
@@ -376,7 +363,7 @@ class MenuCatalogOasisSaveIntegrationTest {
         LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
             // 운영 JpaConfig 와 같은 구성(OracleDialect·ddl none). 네이티브 저장소의 @PersistenceContext(unitName = "default").
             return McmOraTestDb.entityManagerFactory(dataSource, "default",
-                    SecMenu.class.getName(), SecObj.class.getName(), SecRoleMapping.class.getName(),
+                    SecMenu.class.getName(), SecObj.class.getName(),
                     SecRolePerm.class.getName());
         }
 
@@ -399,29 +386,24 @@ class MenuCatalogOasisSaveIntegrationTest {
 
         @Bean
         CommObjMngService commObjMngService(SecObjRepository objs, SecMenuFldLovRepository fld,
-                                            SecRoleMappingRepository mappings, SecRolePermRepository rolePerms,
+                                            SecRolePermRepository rolePerms,
                                             CommPermQueryRepository permQuery, CommObjMngQuery objQuery,
                                             ApplicationEventPublisher publisher) {
-            return new CommObjMngService(objs, fld, mappings, rolePerms, permQuery, objQuery, publisher);
+            return new CommObjMngService(objs, fld, rolePerms, permQuery, objQuery, publisher);
         }
 
         /** 내 메뉴 — SYSADMIN 브레이크글라스(권한 매핑 해석 없이 전체 leaf)로 카탈로그 경로만 본다. */
         @Bean
-        SecUserService secUserService(MenuCatalog catalog, SecMenuFldLovRepository fld,
-                                      SecRoleMappingRepository mappings) {
+        SecUserService secUserService(MenuCatalog catalog, SecMenuFldLovRepository fld) {
             SecurityIdentity admin = new SecurityIdentity() {
                 @Override public String currentUserId() { return "admin"; }
                 @Override public boolean hasAuthority(String authority) { return "ROLE_SYSADMIN".equals(authority); }
             };
-            return new SecUserService(
-                    mock(SecUserMappingRepository.class),
-                    mock(SecRoleGroupMappingRepository.class),
-                    mappings,
-                    mock(SecPermRepository.class),
-                    catalog,
-                    fld,
-                    admin,
-                    true);
+            PermGraphLoader loader = mock(PermGraphLoader.class);
+            PermResolver resolver = new DefaultPermResolver();
+            return new SecUserService(catalog, fld, admin, true, loader, resolver,
+                    new ScreenVisibility(admin, mock(EffectiveMemberships.class), mock(SecRoleGroupMappingRepository.class),
+                            true, loader, resolver));
         }
 
         @Bean

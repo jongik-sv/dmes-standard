@@ -113,7 +113,7 @@ class CommTeamStdMngOasisServiceTest {
     void seed() {
         TestIdentity.user = "admin";
         for (String t : List.of("TB_MCM_SEC_PERM_HIS_DTL", "TB_MCM_SEC_PERM_HIS", "TB_MCM_SEC_PERM_DRAFT",
-                "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_USER_MAPPING", "TB_MCM_SEC_ROLEGROUP_MAPPING",
+                "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_USER_MAPPING", "TB_MCM_SEC_ROLEGROUP_MAPPING",
                 "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP",
                 "TB_MCM_SEC_MENU", "TB_MCM_SEC_MENU_FLD", "TB_MCM_SEC_OBJ", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_ROLEGROUP",
                 "TB_MCM_SEC_USER", "TB_MCM_SEC_TEAM_LOCK")) {
@@ -271,13 +271,12 @@ class CommTeamStdMngOasisServiceTest {
     }
 
     @Test
-    @DisplayName("V35 — 이미 채운 DB(csa 폴더 있음)에 시더와 같은 오브젝트 · 메뉴 · SYSADMIN 매핑을 넣고, 작업대 searchUserTeams 토큰을 한 번만 붙인다")
+    @DisplayName("V35 — 이미 채운 DB(csa 폴더 있음)에 시더와 같은 오브젝트 · 메뉴를 넣고, 작업대 searchUserTeams 토큰을 한 번만 붙인다")
     void v35OnFilledDb() throws IOException {
         String objSql = "SELECT OBJECT_NM || '|' || OBJECT_TYPE || '|' || FORM_URL || '|' || BTN_PERM FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commTeamStdMng'";
         String menuSql = "SELECT MENU_SEQ || '|' || MENU_TP || '|' || PARENT_MENU_ID || '|' || OBJECT_ID || '|' || MENU_NM FROM TB_MCM_SEC_MENU WHERE MENU_ID = 'commTeamStdMng'";
         String seededObj = jdbc.queryForObject(objSql, String.class);
         String seededMenu = jdbc.queryForObject(menuSql, String.class);
-        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_MAPPING WHERE OBJECT_ID = 'commTeamStdMng'");
         jdbc.update("DELETE FROM TB_MCM_SEC_MENU WHERE MENU_ID = 'commTeamStdMng'");
         jdbc.update("DELETE FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commTeamStdMng'");
         jdbc.update("UPDATE TB_MCM_SEC_OBJ SET BTN_PERM = REPLACE(BTN_PERM, ',searchUserTeams', '') WHERE OBJECT_ID = 'commPermBench'");
@@ -292,8 +291,6 @@ class CommTeamStdMngOasisServiceTest {
 
         assertThat(jdbc.queryForObject(objSql, String.class)).isEqualTo(seededObj);
         assertThat(jdbc.queryForObject(menuSql, String.class)).isEqualTo(seededMenu);
-        assertThat(count("TB_MCM_SEC_ROLE_MAPPING WHERE ROLE_ID = 'SYSADMIN' AND OBJECT_ID = 'commTeamStdMng' AND PERMISSION_ID = 'PERM_ALL'"))
-                .isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'commPermBench'", String.class))
                 .isEqualTo(benchBefore + ",searchUserTeams");
         assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'R_VIEW' AND OBJECT_ID = 'commPermBench'",
@@ -349,6 +346,9 @@ class CommTeamStdMngOasisServiceTest {
         String sql = new ClassPathResource(resource).getContentAsString(StandardCharsets.UTF_8).lines()
                 .filter(l -> !l.strip().startsWith("--")).collect(Collectors.joining("\n"));
         for (String statement : sql.split(";")) {
+            if (statement.contains("TB_MCM_SEC_ROLE_MAPPING")) {
+                continue; // V52 가 지운 표 — 옛 매핑을 넣던 문장은 지금 스키마에서 돌 수 없다
+            }
             if (!statement.isBlank() && !statement.strip().equalsIgnoreCase("COMMIT")) {
                 jdbc.update(statement);
             }

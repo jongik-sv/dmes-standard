@@ -23,7 +23,6 @@ export const USAGE_EXCLUDED_PATH_PATTERNS: readonly RegExp[] = [
 /** 포털 자체 요청 — `/api/{모듈}/(oasis|rest)/` 다음 경로의 접두(대소문자 무시). */
 export const USAGE_PORTAL_PATH_PREFIXES: readonly string[] = [
   "secUser/myMenus", // myMenus, myMenusTree
-  "secUser/myPermissions",
   "secUser/myButtonEndpoints",
   "secFavorite/",
   "secStartPgm/",

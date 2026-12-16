@@ -449,7 +449,7 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
               </tr>
               {/* D-007 부서코드 (Essential).
                   2026-06-04 — 사용자 결정: 직접 타이핑 ✗ → 검색 버튼 + LoV 모달 (DEPT_CD/DEPT_NM 그리드)
-                  → 선택 시 DEPT_CD + DEPT_NM 자동 세트. commRoleMng round-3 searchObjectLov 정합 패턴.
+                  → 선택 시 DEPT_CD + DEPT_NM 자동 세트.
                   레이아웃: 코드(100px readOnly) + 검색버튼(50px) + 부서명(flex:1 readOnly). */}
               <tr>
                 <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="DEPT_CD" label="부서코드" required /></th>
@@ -566,7 +566,7 @@ export const CommUserDetailForm = memo(function CommUserDetailForm({
               <ResetRow key={`pw-${rowKeyValue}`} sso={false} saving={saving} onReset={onReset} />
               <ResetRow key={`sso-${rowKeyValue}`} sso saving={saving} onReset={onReset} />
               {/* 2026-06-04 — D-019 정보처리의뢰서번호 / D-020 처리사유 UI 전부 제거 (사용자 결정).
-                  BE 도 row 인입 시 null 처리 — 이력 (TB_MCM_SEC_USER_HIS / ROLL_HIS) 의 두 컬럼은 null 적재. */}
+                  BE 도 row 인입 시 null 처리 — 이력 (TB_MCM_SEC_USER_HIS) 의 두 컬럼은 null 적재. */}
               {/* B-016 계정 재생성은 2026-11-28 에 위 상태 단추(퇴직 상태에서만)로 옮겼다 — 시안 D7 확인 팝업을 거친다. */}
             </tbody>
           </table>

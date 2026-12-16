@@ -15,7 +15,7 @@ import jakarta.persistence.Table;
 /**
  * 직무×오브젝트 퍼미션 — {@code TB_MCM_SEC_ROLE_PERM}(V20).
  *
- * <p>옛 {@code TB_MCM_SEC_PERM}(묶음) + {@code TB_MCM_SEC_ROLE_MAPPING}(직무×오브젝트×묶음)을 대신한다(D9·D10).
+ * <p>옛 {@code TB_MCM_SEC_PERM}(묶음) + {@code TB_MCM_SEC_ROLE_MAPPING}(직무×오브젝트×묶음)을 대신한다(D9·D10, 두 표는 V52 가 지웠다).
  * 한 직무·한 오브젝트에 1건이다. 값은 쉼표로 이은 action 코드다({@code security.perm.PermTokens} 로 읽고 쓴다).
  *
  * <ul>

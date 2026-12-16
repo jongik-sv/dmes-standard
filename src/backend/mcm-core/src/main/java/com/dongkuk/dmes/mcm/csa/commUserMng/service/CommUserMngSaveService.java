@@ -18,16 +18,12 @@ import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserHis;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
-import com.dongkuk.dmes.mcm.entity.SecUserRollHis;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
 import com.dongkuk.dmes.mcm.security.account.AccountState;
 import com.dongkuk.dmes.mcm.security.service.UserTeamPeriod;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,7 +75,6 @@ public class CommUserMngSaveService {
     private final SecUserRepository secUserRepository;
     private final SecUserMappingRepository secUserMappingRepository;
     private final SecUserHisRepository secUserHisRepository;
-    private final SecUserRollHisRepository secUserRollHisRepository;
     private final SecRoleGroupMappingRepository secRoleGroupMappingRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final CommUserMngPwdWriter pwdWriter;
@@ -99,13 +94,9 @@ public class CommUserMngSaveService {
     /** 본인 계정 삭제·끄기·기한 지난 날짜 막기(perm-crudfix c5 a). */
     static final String SELF_ACCOUNT_MSG = "본인 계정은 삭제하거나 끌 수 없습니다";
 
-    @PersistenceContext(unitName = "default")
-    private EntityManager entityManager;
-
     CommUserMngSaveService(SecUserRepository secUserRepository,
                            SecUserMappingRepository secUserMappingRepository,
                            SecUserHisRepository secUserHisRepository,
-                           SecUserRollHisRepository secUserRollHisRepository,
                            SecRoleGroupMappingRepository secRoleGroupMappingRepository,
                            ApplicationEventPublisher eventPublisher,
                            CommUserMngPwdWriter pwdWriter,
@@ -118,7 +109,6 @@ public class CommUserMngSaveService {
         this.secUserRepository = secUserRepository;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secUserHisRepository = secUserHisRepository;
-        this.secUserRollHisRepository = secUserRollHisRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
         this.eventPublisher = eventPublisher;
         this.pwdWriter = pwdWriter;
@@ -523,13 +513,12 @@ public class CommUserMngSaveService {
      *
      * <p>status 분기 (As-Is SaveRoleGroupHis.java + CommonMultiSaveTask 통합):
      * <ul>
-     *   <li>"inserted" / "C" → 상시 소속 {@link MembershipGrants#grant} + TB_MCM_SEC_USER_ROLL_HIS
-     *       (RESP_GBN='A', 끝난 줄을 덮어쓰면 'U'). 시작 전(예정) 줄이 있어 그대로 둔 것
+     *   <li>"inserted" / "C" → 상시 소속 {@link MembershipGrants#grant}. 시작 전(예정) 줄이 있어 그대로 둔 것
      *       ({@link MembershipGrants.Grant#PLANNED})은 권한이 생기지 않았으므로 이력을 남기지 않고 건너뜀으로 센다</li>
-     *   <li>"deleted"  / "D" → DELETE + TB_MCM_SEC_USER_ROLL_HIS (RESP_GBN='D')</li>
+     *   <li>"deleted"  / "D" → DELETE</li>
      * </ul>
      *
-     * <p>실제로 바뀐 소속은 권한 이력({@link PermHistoryWriter})에도 저장 한 번에 한 건 남긴다.
+     * <p>실제로 바뀐 소속은 권한 이력({@link PermHistoryWriter})에 저장 한 번에 한 건 남긴다.
      *
      * <p>반환: {@code cnt_save}(처리한 줄 수). 건너뛴 줄이 있으면 {@code cnt_skip}(건너뛴 줄 수)·{@code skip_msg} 도 싣는다.
      */
@@ -544,7 +533,6 @@ public class CommUserMngSaveService {
         SysadminGuard.Check sysadminCheck = anyStatus(master, "deleted", "D")
                 ? sysadminGuard.begin(SysadminGuard.PERM_BUSY) : null;
         if (master != null) {
-            String today = currentYyyymmdd();
             for (Map<String, Object> row : master) {
                 if (row == null) continue;
                 String status = resolveStatus(row);
@@ -558,16 +546,13 @@ public class CommUserMngSaveService {
                 SecUserMapping.PK pk = new SecUserMapping.PK(userId, roleGroupId);
 
                 if ("inserted".equals(status) || "C".equals(status)) {
-                    // 상시 소속을 준다. 끝난 줄이 남아 있으면 상시로 덮어쓴다(이력 U). 시작 전(예정) 줄은 그대로 둔다.
+                    // 상시 소속을 준다. 끝난 줄이 남아 있으면 상시로 덮어쓴다. 시작 전(예정) 줄은 그대로 둔다.
                     MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
                             null, null, null, LocalDateTime.now(), his);
                     if (grant == MembershipGrants.Grant.PLANNED) {
                         skipped.add(roleGroupId); // 「추가」 이력을 남기면 지금 권한을 준 것처럼 보인다
                         continue;
                     }
-                    // 2026-06-04 — INF_REQ_NO / DESCRIPTION 정책 제거. null 적재.
-                    saveUserRollHis(today, "P", userId, roleGroupId, respGbn(grant),
-                            strOf(row.get("ROLE_GROUP_NM")), null, null);
                     touchedRoleGroupIds.add(roleGroupId);
                     cnt++;
                 } else if ("deleted".equals(status) || "D".equals(status)) {
@@ -576,8 +561,6 @@ public class CommUserMngSaveService {
                         his.add(PermHistoryWriter.userGroupRemoved(gone));
                         secUserMappingRepository.delete(gone);
                     }
-                    saveUserRollHis(today, "P", userId, roleGroupId, "D",
-                            strOf(row.get("ROLE_GROUP_NM")), null, null);
                     touchedRoleGroupIds.add(roleGroupId);
                     cnt++;
                 } else {
@@ -609,7 +592,7 @@ public class CommUserMngSaveService {
      *   <li>selectRoleMergeObject — USER_ID_COPY 의 지금 유효한 ROLE_GROUP 중 USER_ID 에 없거나 끝난 것만
      *       ({@link MembershipGrants#activeMappingsToCopy})</li>
      *   <li>mergeCommonCopyRoleGrp 등가 — {@link MembershipGrants#grant} (원본의 소속 기간·사유, 시스템관리자 그룹은 상시)</li>
-     *   <li>각 row 별 TB_MCM_SEC_USER_ROLL_HIS save (WORKS_CODE='P', RESP_GBN='A', 끝난 줄을 덮어쓰면 'U')</li>
+     *   <li>실제로 바뀐 소속은 권한 이력({@link PermHistoryWriter})에 한 건 남긴다</li>
      * </ol>
      */
     public Map<String, Object> saveUserRoleGrpCopy(CommUserMngRoleCopyRequest request) {
@@ -619,7 +602,6 @@ public class CommUserMngSaveService {
             && request.getUSER_ID_COPY() != null && !request.getUSER_ID_COPY().isBlank()) {
             String userId = request.getUSER_ID();
             String userIdCopy = request.getUSER_ID_COPY();
-            String today = currentYyyymmdd();
             LocalDateTime now = LocalDateTime.now();
             List<SecUserMapping> sources =
                     MembershipGrants.activeMappingsToCopy(secUserMappingRepository, userId, userIdCopy, now);
@@ -629,18 +611,13 @@ public class CommUserMngSaveService {
             List<SecPermHisDtl> his = new ArrayList<>(); // 권한 이력 줄
             for (SecUserMapping source : sources) {
                 String roleGroupId = source.getRoleGroupId();
-                // ROLE_GROUP_NM — scalar subquery 결과 (xml:271~273) — 단건 lookup
-                String roleGroupNm = lookupRoleGroupNm(roleGroupId);
                 // TB_MCM_SEC_USER_MAPPING upsert (mergeCommonCopyRoleGrp 등가). 원본의 기간·사유를 그대로 넣는다 —
-                // 시스템관리자 그룹은 기간 없이(상시). 대상의 끝난 줄은 덮어쓴다(이력 U).
+                // 시스템관리자 그룹은 기간 없이(상시). 대상의 끝난 줄은 덮어쓴다.
                 boolean permanent = sysadminGuard.isSysadminGroup(roleGroupId);
-                MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
+                MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
                         permanent ? null : source.getStartActiveDate(),
                         permanent ? null : source.getEndActiveDate(),
                         permanent ? null : source.getPeriodRsn(), now, his);
-                // 2026-06-04 — INF_REQ_NO / DESCRIPTION 정책 제거. null 적재.
-                //   DTO 필드는 호환 유지 (FE 미전송 → null) — request.getINF_REQ_NO() / getDESCRIPTION() 무시.
-                saveUserRollHis(today, "P", userId, roleGroupId, respGbn(grant), roleGroupNm, null, null);
                 cnt++;
             }
             historyWriter.write(UserLifecycleCore.HIS_MEMO + "역할 그룹 복사 — 원본 " + userIdCopy, his);
@@ -659,31 +636,6 @@ public class CommUserMngSaveService {
     private void saveUserHis(String userId, String activeDt, String procType, String procCase,
                              String userNm, String infReqNo, String description) {
         hisWriter.userHisOn(userId, activeDt, procType, procCase, userNm, infReqNo, description);
-    }
-
-    /** 권한부여 이력 RESP_GBN — 끝난 줄을 덮어쓴 것만 'U', 그 밖은 지금처럼 'A'. */
-    private static String respGbn(MembershipGrants.Grant grant) {
-        return grant == MembershipGrants.Grant.REPLACED ? "U" : "A";
-    }
-
-    /** TB_MCM_SEC_USER_ROLL_HIS — {@link CommUserMngHisWriter#rollHis}. */
-    private void saveUserRollHis(String opSumupDt, String worksCode, String userId, String roleGroupId,
-                                 String respGbn, String roleGroupNm, String infReqNo, String description) {
-        hisWriter.rollHis(opSumupDt, worksCode, userId, roleGroupId, respGbn, roleGroupNm, infReqNo, description);
-    }
-
-    /** ROLE_GROUP_NM 단건 lookup — saveUserRoleGrpCopy 의 ROLL_HIS 적재 보조. */
-    private String lookupRoleGroupNm(String roleGroupId) {
-        if (roleGroupId == null || roleGroupId.isBlank()) return null;
-        try {
-            Object o = entityManager.createNativeQuery(
-                    "SELECT ROLE_GROUP_NM FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID = :id")
-                    .setParameter("id", roleGroupId)
-                    .getSingleResult();
-            return o == null ? null : String.valueOf(o);
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     /** rowStatus 우선, fallback !nativeeditor_status (As-Is Nexacro 시스템 컬럼). */

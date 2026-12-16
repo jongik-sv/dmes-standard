@@ -1,11 +1,14 @@
 package com.dongkuk.dmes.mcm.menu;
 
+import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.perm.PermResolver;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
 import com.dongkuk.dmes.mcm.security.service.MembershipRows;
+import com.dongkuk.dmes.mcm.security.service.ScreenVisibility;
 import com.dongkuk.dmes.mcm.common.event.MenuChangedEvent;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.entity.SecMenu;
 import com.dongkuk.dmes.mcm.entity.SecObj;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.favorite.dto.SecFavoriteSearchRequest;
 import com.dongkuk.dmes.mcm.favorite.dto.SecFavoriteToggleRequest;
 import com.dongkuk.dmes.mcm.favorite.entity.SecUserFavorite;
@@ -16,9 +19,7 @@ import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.screenusage.service.ScreenMenuCatalog;
 import com.dongkuk.dmes.mcm.security.dto.MyMenusRequest;
@@ -61,6 +62,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -109,15 +111,8 @@ class MenuCatalogCallersSelectCountTest {
         when(identity.hasAuthority("ROLE_SYSADMIN")).thenReturn(true);
         SecMenuFldLovRepository fldRepo = mock(SecMenuFldLovRepository.class);
         when(fldRepo.findAllForMyMenus()).thenReturn(List.of());
-        secUserService = new SecUserService(
-                mock(SecUserMappingRepository.class),
-                mock(SecRoleGroupMappingRepository.class),
-                mock(SecRoleMappingRepository.class),
-                mock(SecPermRepository.class),
-                catalog,
-                fldRepo,
-                identity,
-                true); // 브레이크글라스 — 권한 매핑 없이 전체 leaf 를 보게 해 카탈로그 경로만 본다
+        // 브레이크글라스 — 권한 매핑 없이 전체 leaf 를 보게 해 카탈로그 경로만 본다
+        secUserService = userService(catalog, fldRepo, identity, true, mock(PermResolver.class));
 
         SecUserFavoriteRepository favRepo = mock(SecUserFavoriteRepository.class);
         SecUserFavorite fav = new SecUserFavorite();
@@ -243,27 +238,14 @@ class MenuCatalogCallersSelectCountTest {
         when(identity.requireUserId()).thenAnswer(inv -> currentUser.get());
         // hasAuthority 는 mock 기본값 false — SYSADMIN 아님
 
-        SecUserMappingRepository userMappingRepo = mock(SecUserMappingRepository.class);
-        when(userMappingRepo.findByUserId("userA")).thenReturn(MembershipRows.permanent("userA", "RG_A"));
-        when(userMappingRepo.findByUserId("userB")).thenReturn(MembershipRows.permanent("userB", "RG_B"));
-        SecRoleGroupMappingRepository roleGroupRepo = mock(SecRoleGroupMappingRepository.class);
-        when(roleGroupRepo.findRoleIdsByRoleGroupIdIn(List.of("RG_A"))).thenReturn(List.of("ROLE_A"));
-        when(roleGroupRepo.findRoleIdsByRoleGroupIdIn(List.of("RG_B"))).thenReturn(List.of("ROLE_B"));
-        SecRoleMappingRepository roleMappingRepo = mock(SecRoleMappingRepository.class);
-        when(roleMappingRepo.findByRoleIdIn(Set.of("ROLE_A"))).thenReturn(List.of(roleMapping("ROLE_A", "commUserMng")));
-        when(roleMappingRepo.findByRoleIdIn(Set.of("ROLE_B"))).thenReturn(List.of(roleMapping("ROLE_B", "commMenuMng")));
+        PermResolver resolver = mock(PermResolver.class);
+        when(resolver.visibleObjects(any(), eq("userA"))).thenReturn(Set.of("commUserMng"));
+        when(resolver.visibleObjects(any(), eq("userB"))).thenReturn(Set.of("commMenuMng"));
         SecMenuFldLovRepository fldRepo = mock(SecMenuFldLovRepository.class);
         when(fldRepo.findAllForMyMenus()).thenReturn(List.of());
 
-        SecUserService filtered = new SecUserService(
-                userMappingRepo,
-                roleGroupRepo,
-                roleMappingRepo,
-                mock(SecPermRepository.class),
-                catalog,
-                fldRepo,
-                identity,
-                false); // 브레이크글라스 끔 — 역할 매핑 필터를 실제로 탄다
+        // 브레이크글라스 끔 — 받은 권한 필터를 실제로 탄다
+        SecUserService filtered = userService(catalog, fldRepo, identity, false, resolver);
 
         currentUser.set("userA");
         List<Map<String, Object>> firstA = filtered.getMyMenus(new MyMenusRequest());
@@ -282,12 +264,12 @@ class MenuCatalogCallersSelectCountTest {
         assertThat(COUNTER.obj.get()).isEqualTo(1);
     }
 
-    static SecRoleMapping roleMapping(String roleId, String objectId) {
-        SecRoleMapping rm = new SecRoleMapping();
-        rm.setRoleId(roleId);
-        rm.setObjectId(objectId);
-        rm.setPermissionId("PERM_ALL");
-        return rm;
+    private static SecUserService userService(MenuCatalog catalog, SecMenuFldLovRepository fldRepo, SecurityIdentity identity,
+                                              boolean freepass, PermResolver resolver) {
+        PermGraphLoader loader = mock(PermGraphLoader.class);
+        EffectiveMemberships memberships = EffectiveMemberships.personalOnly(mock(SecUserMappingRepository.class));
+        return new SecUserService(catalog, fldRepo, identity, freepass, loader, resolver, new ScreenVisibility(
+                identity, memberships, mock(SecRoleGroupMappingRepository.class), freepass, loader, resolver));
     }
 
     static SecMenu menu(String menuId, String parent, String objectId, String nm) {
