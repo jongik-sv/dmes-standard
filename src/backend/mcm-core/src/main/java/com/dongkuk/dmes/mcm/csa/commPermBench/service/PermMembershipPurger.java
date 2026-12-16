@@ -1,7 +1,7 @@
 /*
  * 작성자: @jongik-sv
  * 작성일: 2026-11-30
- * 내용: 만료 소속 정리(D26) — 종료일 + GRACE_DAYS 가 지난 사람↔역할 그룹 소속 줄을 지우고 적용 이력 표에 남긴다
+ * 내용: 만료 소속 정리(D26) — 종료일 + GRACE_DAYS 가 지난 사람↔역할 그룹 소속 줄을 지우고 권한 이력 표에 남긴다
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 

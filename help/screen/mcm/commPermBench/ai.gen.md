@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c6a85a63e358e19baf3ce073f74f8cf338b048b070812f68cd7397942d64b8ba -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0d363deb4cace160b4ee102f74d1fd8c127a0bbb23a7307903695991c0e45b1f -->
 # 권한 작업대 (mcm:csa/commPermBench)
 하는 일: 사람, 역할 그룹, 역할, 메뉴를 한 화면에서 확인하고 권한을 변경합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

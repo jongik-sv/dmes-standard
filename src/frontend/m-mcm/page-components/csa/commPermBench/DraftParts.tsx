@@ -126,7 +126,7 @@ export const DraftBar = memo(function DraftBar(p: DraftBarProps) {
         </span>
       )}
       <span className="pb-sp" />
-      <Button size="mini" onClick={p.onHistory} title="적용 이력 — 누가, 언제, 무엇을, 몇 명에게">
+      <Button size="mini" onClick={p.onHistory} title="권한 이력 — 누가, 언제, 무엇을, 몇 명에게">
         <IconHistory size={14} aria-hidden /> 이력
       </Button>
       <Button size="mini" disabled={!ready || !p.count} onClick={p.onDiscard}>

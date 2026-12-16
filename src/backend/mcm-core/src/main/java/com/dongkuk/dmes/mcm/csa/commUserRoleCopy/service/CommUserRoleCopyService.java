@@ -8,10 +8,12 @@ package com.dongkuk.dmes.mcm.csa.commUserRoleCopy.service;
 
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.csa.commPerm.MembershipGrants;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.dto.CommUserRoleCopySaveRequest;
 import com.dongkuk.dmes.mcm.csa.commUserRoleCopy.dto.CommUserRoleCopySearchRequest;
 import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.dept.Depts;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.entity.SecUserRollHis;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
@@ -107,6 +109,7 @@ public class CommUserRoleCopyService {
     private final SecRoleGroupMappingRepository secRoleGroupMappingRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard;
+    private final PermHistoryWriter historyWriter;
 
     /** 부서 이름(부서 마루 코드 DEPT). 없는 구성(시험)·MDM 장애·DEPT 에 없는 부서는 코드 그대로. */
     private DeptLookup deptLookup;
@@ -120,8 +123,10 @@ public class CommUserRoleCopyService {
                                    SecUserRollHisRepository secUserRollHisRepository,
                                    SecRoleGroupMappingRepository secRoleGroupMappingRepository,
                                    ApplicationEventPublisher eventPublisher,
-                                   com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard) {
+                                   com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard,
+                                   PermHistoryWriter historyWriter) {
         this.sysadminGuard = sysadminGuard;
+        this.historyWriter = historyWriter;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secUserRollHisRepository = secUserRollHisRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
@@ -322,6 +327,7 @@ public class CommUserRoleCopyService {
                 pUserIdCopy, master.size());
 
         Set<String> touchedRoleGroupIds = new LinkedHashSet<>(); // 캐시 무효화 대상
+        List<SecPermHisDtl> his = new ArrayList<>(); // 권한 이력 줄 — 저장 한 번에 한 건
 
         // m19 — 복사로 붙을 그룹에 시스템관리자 권한·SYSADMIN 전용 화면 권한이 들어 있으면 SYSADMIN 만(쓰기 전에 거절)
         if (sysadminGuard.currentUserId() != null) {
@@ -374,7 +380,7 @@ public class CommUserRoleCopyService {
                 MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
                         permanent ? null : source.getStartActiveDate(),
                         permanent ? null : source.getEndActiveDate(),
-                        permanent ? null : source.getPeriodRsn(), now);
+                        permanent ? null : source.getPeriodRsn(), now, his);
                 log.info("[commUserRoleCopy.save] TB_MCM_SEC_USER_MAPPING {} (userId={}, roleGroupId={})",
                         grant, userId, roleGroupId);
 
@@ -395,6 +401,8 @@ public class CommUserRoleCopyService {
 
             cnt++; // 사용자 단위 counter (As-Is SaveRoleGroupCopy.java:77 cnt++)
         }
+
+        historyWriter.write("[사용자 권한 일괄 등록] 역할 그룹 복사 — 원본 " + pUserIdCopy, his);
 
         // 영속 컨텍스트 flush 로 INSERT/UPDATE 실제 발행 확인 (이후 트랜잭션 commit 단계에서 실패 시 명확한 예외).
         entityManager.flush();

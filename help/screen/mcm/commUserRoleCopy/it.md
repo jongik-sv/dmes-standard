@@ -41,6 +41,7 @@
   - 복사로 추가될 그룹에 민감한 역할(SYSADMIN 또는 SYSADMIN 전용 오브젝트 퍼미션)이 있음
 - 이 검사는 저장 전에 하므로, 거절되면 아무것도 저장하지 않습니다.
 - 바뀐 그룹마다 `TB_MCM_SEC_USER_ROLL_HIS` 에 이력을 한 줄 기록합니다. 새로 추가하면 `RESP_GBN='A'`, 끝난 줄을 덮어쓰면 `'U'` 입니다. `WORKS_CODE` 는 항상 `'P'` 입니다.
+- 실제로 바뀐 소속은 권한 이력(`TB_MCM_SEC_PERM_HIS`·`TB_MCM_SEC_PERM_HIS_DTL`)에도 저장 한 번에 한 건 기록합니다. 메모는 `[사용자 권한 일괄 등록] 역할 그룹 복사 — 원본 …` 입니다. 권한 작업대 [이력]에서 조회합니다.
 - 바뀐 그룹이 하나라도 있으면 `RoleChangedEvent` 로 권한 캐시를 바로 비웁니다.
 - 응답 `cnt_save` 는 처리한 target 수입니다. 새 그룹이 0개인 target 도 집계합니다.
 
@@ -59,7 +60,7 @@ flowchart TD
   G -- 예 --> E2["SYSADMIN_ONLY 거절, 쓰기 없음"]
   G -- 아니오 --> L["target 마다 복사할 소속 고르기"]
   L --> M["소속 넣기 또는 덮어쓰기"]
-  M --> H["ROLL_HIS 이력 저장"]
+  M --> H["ROLL_HIS, 권한 이력 저장"]
   H --> F["flush, RoleChangedEvent"]
   F --> R["cnt_save 응답"]
   R --> U["화면 비우기, searchUserList 다시 부름"]
@@ -78,7 +79,7 @@ flowchart TD
 - **처리**: `TB_MCM_SEC_USER` 를 조회하고 부서 이름은 MDM 마스터코드 `DEPT` 로 채웁니다(`DEPT` 에 없거나 MDM 을 조회할 수 없으면 부서코드 그대로). 정렬은 이름을 채운 뒤 Java 에서 합니다. `END_ACTIVE_DATE > CURRENT_TIMESTAMP`, `USE_TP='Y'`, `HR_ST` 가 `RETIRED` 가 아닌 사람만 조회합니다. `pUserIdCopy` 가 있으면 `USER_ID`·`USER_EMP_NO` 가 그 값인 사람을 제외합니다. 정렬은 `DEPT_NM, USER_NM`
 - **출력**: `ds_userFrom` (`USER_ID`, `USER_EMP_NO`, `USER_NM`, `DEPT_NM`)
 - **예외**: 없음. 빈 값을 `null` 로 전송하면 OASIS 요청 변환에서 거절됩니다. 그래서 화면은 빈 문자열을 전송합니다
-- **소스**: `searchUserList` :153 · `CommUserRoleCopyService.java`, `loadUserList` :170 · `page.tsx`
+- **소스**: `searchUserList` :158 · `CommUserRoleCopyService.java`, `loadUserList` :170 · `page.tsx`
 </details>
 
 <details>
@@ -88,7 +89,7 @@ flowchart TD
 - **처리**: `USER_ID = :p OR USER_EMP_NO = :p` 로 source 를 조회합니다. `TB_MCM_SEC_USER_MAPPING` 에서 그 사람의 소속을 모두 조회하고 그룹명을 붙입니다. 기간·사용 여부는 확인하지 않습니다
 - **출력**: `ds_copyUser`, `ds_copyRolegrp`. 1건 이상이면 화면이 `ds_copyUser[0].USER_ID` 로 P-01 을 다시 호출합니다
 - **예외**: 칸이 비어 있으면 화면이 서버를 호출하지 않고 오류 창을 엽니다
-- **소스**: `search` :214 · `CommUserRoleCopyService.java`, `handleSearch` :204 · `page.tsx`
+- **소스**: `search` :219 · `CommUserRoleCopyService.java`, `handleSearch` :204 · `page.tsx`
 </details>
 
 ### 저장 단계 — 검사
@@ -113,7 +114,7 @@ flowchart TD
 - **처리**: `pUserIdCopy` 나 `master` 가 비어 있으면 WARN 로그를 남기고 `cnt_save=0` 으로 끝냅니다. 빈 `pInfReqNo`·`pDescription` 은 `null` 로 바꿉니다
 - **출력**: 다음 단계로 진행
 - **예외**: 없음(오류 대신 0건)
-- **소스**: `save` :297, 검사 :305, :311 · `CommUserRoleCopyService.java`
+- **소스**: `save` :302, 검사 :310, :316 · `CommUserRoleCopyService.java`
 </details>
 
 <details>
@@ -123,7 +124,7 @@ flowchart TD
 - **처리**: 로그인 사용자가 있을 때만 검사합니다. target 마다 복사할 소속(P-06 과 같은 규칙)을 모아 `sensitiveGroups` 로 검사합니다. 하나라도 있으면 `requireSysadmin` 을 호출합니다
 - **출력**: 통과하면 P-06
 - **예외**: `SYSADMIN_ONLY: 시스템관리자만 시스템관리자 권한을 바꿀 수 있습니다`. 화면은 코드를 빼고 문구만 표시합니다
-- **소스**: 검사 :327 · `CommUserRoleCopyService.java`, `requireSysadmin()` :441(문구를 받는 본체 :435), `sensitiveGroups` :547 · `SysadminGuard.java`
+- **소스**: 검사 :333 · `CommUserRoleCopyService.java`, `requireSysadmin()` :441(문구를 받는 본체 :435), `sensitiveGroups` :547 · `SysadminGuard.java`
 </details>
 
 ### 저장 단계 — 쓰기
@@ -135,7 +136,7 @@ flowchart TD
 - **처리**: `USER_ID` 가 비었거나 source 와 같으면 건너뜁니다. `activeMappingsToCopy` 로 source 의 유효 소속 중 target 에 없거나 끝난 그룹을 선택합니다. 그룹마다 `grant` 를 호출합니다. 줄이 없으면 추가하고(ADDED), 끝난 줄이면 덮어씁니다(REPLACED)
 - **출력**: `TB_MCM_SEC_USER_MAPPING` 행. target 하나를 처리할 때마다 건수에 1을 더합니다
 - **예외**: DB 오류가 나면 저장 전체가 롤백됩니다
-- **소스**: 바깥 반복 :341, 고르기 :358, `grant` :374 · `CommUserRoleCopyService.java`, `activeMappingsToCopy` :44, `grant` :59 · `MembershipGrants.java`
+- **소스**: 바깥 반복 :347, 고르기 :364, `grant` :380 · `CommUserRoleCopyService.java`, `activeMappingsToCopy` :45, `grant` :62 · `MembershipGrants.java`
 </details>
 
 <details>
@@ -143,9 +144,10 @@ flowchart TD
 
 - **입력**: P-06 의 그룹과 결과
 - **처리**: `OP_SUMUP_DT`(오늘 yyyyMMdd), `WORKS_CODE='P'`, `RESP_GBN`(REPLACED 면 `U`, 아니면 `A`), 그룹명, `INF_REQ_NO`·`DESCRIPTION`(현재는 `null`)으로 저장합니다. 그룹명은 `TB_MCM_SEC_ROLEGROUP` 에서 조회하고, 조회하지 못하면 `null` 입니다
+- **권한 이력**: target 을 모두 처리한 뒤 `PermHistoryWriter.write` 로 한 건을 기록합니다. 바뀐 소속이 없으면 기록하지 않습니다
 - **출력**: `TB_MCM_SEC_USER_ROLL_HIS` 행. PK 가 같으면(같은 날 같은 사람·그룹·구분) 덮어씁니다. 엔티티에 `@Version` 이 없고 `@IdClass` 키가 차 있어 `save` 가 merge 로 동작합니다
 - **예외**: DB 오류는 롤백
-- **소스**: `secUserRollHisRepository.save` :391, `lookupRoleGroupNm` :426 · `CommUserRoleCopyService.java`
+- **소스**: `secUserRollHisRepository.save` :397, `lookupRoleGroupNm` :434 · `CommUserRoleCopyService.java`
 </details>
 
 <details>
@@ -155,7 +157,7 @@ flowchart TD
 - **처리**: `flush` 한 뒤 그룹의 역할 ID 로 `RoleChangedEvent` 를 발행합니다. 화면은 알림을 표시하고 `notifyPermChanged("commUserRoleCopy")` 를 호출합니다. 그 뒤 목록·칸을 비우고 P-01 을 다시 호출합니다
 - **출력**: `cnt_save`, 알림 `N건 조회 되었습니다.`
 - **예외**: 바뀐 그룹이 없으면 이벤트를 발행하지 않습니다
-- **소스**: `flush` :400, `publishEvent` :408 · `CommUserRoleCopyService.java`, `performSave` :342 · `page.tsx`
+- **소스**: `flush` :408, `publishEvent` :416 · `CommUserRoleCopyService.java`, `performSave` :342 · `page.tsx`
 </details>
 
 ## 조회 동작
@@ -247,8 +249,8 @@ flowchart TD
 | 대상자 행·저장 값 | `…/commUserRoleCopy/shuttle.ts` | `targetRows` :23, `savePayload` :38, `targetTitle` :43 |
 | API 호출 | `…/commUserRoleCopy/api.ts` | `searchUserList` :105, `search` :112, `save` :124 |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commUserRoleCopy/commUserRoleCopy.bpmn` | `actionGateway` :50 |
-| 서비스 | `src/backend/mcm-core/…/csa/commUserRoleCopy/service/CommUserRoleCopyService.java` | `searchUserList` :153, `search` :214, `save` :297 |
-| 소속 규칙 | `src/backend/mcm-core/…/csa/commPerm/MembershipGrants.java` | `activeMappingsToCopy` :44, `grant` :59 |
+| 서비스 | `src/backend/mcm-core/…/csa/commUserRoleCopy/service/CommUserRoleCopyService.java` | `searchUserList` :158, `search` :219, `save` :302 |
+| 소속 규칙 | `src/backend/mcm-core/…/csa/commPerm/MembershipGrants.java` | `activeMappingsToCopy` :45, `grant` :62 |
 | 유효 소속 | `src/backend/mcm-core/…/security/service/ActiveMemberships.java` | `of` :28 |
 | 기간 판정 | `src/backend/mcm-core/…/security/perm/UserGroupPeriod.java` | `active` :16 |
 | SYSADMIN 검사 | `src/backend/mcm-core/…/csa/commPerm/SysadminGuard.java` | `requireSysadmin` :435·:441, `isSysadminGroup` :533, `sensitiveGroups` :547 |

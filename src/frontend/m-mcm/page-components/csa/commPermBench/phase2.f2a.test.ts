@@ -99,7 +99,7 @@ describe("roleRules", () => {
 });
 
 describe("fixture·api 2단계", () => {
-  it("가짜 API: ROLE ADD 초안이 DRAFT 조회·목록에 보이고 적용 이력에 값 형식이 남는다", async () => {
+  it("가짜 API: ROLE ADD 초안이 DRAFT 조회·목록에 보이고 권한 이력에 값 형식이 남는다", async () => {
     const api = createMockPermBenchApi();
     await api.saveDraft({ grids: { changes: { rows: [
       roleAddRow("R_NEW", { roleNm: "추가 역할", roleDesc: "열 자 이상의 목적 글" }),

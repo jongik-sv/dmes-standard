@@ -124,7 +124,7 @@
 | `할당된 쿼리가 없습니다. 관리자에게 요청하세요` | 목록이 비어 있음 | 관리 화면에서 할당 |
 
 - 로그 뷰어에서 `공용 쿼리 실행 실패 queryId=<ID>` 로 검색하면 원인 한 줄을 확인할 수 있습니다.
-- 퇴직 처리된 사람의 할당은 모두 삭제됩니다(`csa/commUserMng/service/UserLifecycleCore.java` :248).
+- 퇴직 처리된 사람의 할당은 모두 삭제됩니다(`csa/commUserMng/service/UserLifecycleCore.java` :257).
 
 ## 소스 위치
 

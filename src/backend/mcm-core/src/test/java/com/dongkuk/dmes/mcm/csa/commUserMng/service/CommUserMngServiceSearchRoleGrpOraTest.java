@@ -176,7 +176,7 @@ class CommUserMngServiceSearchRoleGrpOraTest {
             basePackages = {"com.dongkuk.dmes.mcm.csa.commUserMng", "com.dongkuk.dmes.mcm.csa.commPerm"},
             excludeFilters = {
                     @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = Configuration.class),
-                    // 권한 화면 저장 이력 — 이 시험은 쓰지 않는다(저장소·SecurityIdentity 가 없다)
+                    // 권한 이력 기록 — 이 시험은 쓰지 않는다(저장소·SecurityIdentity 가 없다). 생성자 주입용 대역을 아래에 둔다
                     @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter.class),
                     @ComponentScan.Filter(type = FilterType.REGEX, pattern = "com\\.dongkuk\\.dmes\\.mcm\\.csa\\.commUserMng\\.support\\..*")
             })
@@ -211,6 +211,7 @@ class CommUserMngServiceSearchRoleGrpOraTest {
         }
 
         // searchRoleGrp 는 저장소를 쓰지 않는다 — 서비스 생성자 주입용 대역.
+        @Bean com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter permHistoryWriter() { return mock(com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter.class); }
         @Bean SecUserRepository secUserRepository() { return mock(SecUserRepository.class); }
         @Bean SecUserMappingRepository secUserMappingRepository() { return mock(SecUserMappingRepository.class); }
         @Bean SecUserPwdRepository secUserPwdRepository() { return mock(SecUserPwdRepository.class); }

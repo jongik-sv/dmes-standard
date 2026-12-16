@@ -61,6 +61,8 @@ describe("팀 표준 계산", () => {
   it("이력 글자", () => {
     expect([historyTpLabel("DEPT_GRP"), historyTpLabel("USER_TEAM")]).toEqual(["팀 표준", "팀 소속"]);
     expect(historyValText("USER_TEAM", "UPD", "END=2026-11-30|RSN=보안")).toBe("종료일 2026-11-30 · 사유 보안");
+    expect(historyValText("USER_TEAM", "ADD", "TP=MAIN|START=2026-12-16|END=|RSN=발령 12")).toBe("주 팀 · 시작일 2026-12-16 · 상시 · 사유 발령 12");
+    expect(historyValText("USER_TEAM", "UPD", "TP=PREV|START=2026-01-01|END=2027-01-15|RSN=")).toBe("이전 팀 · 시작일 2026-01-01 · 종료일 2027-01-15");
   });
 });
 

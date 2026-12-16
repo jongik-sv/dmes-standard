@@ -10,9 +10,11 @@ import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.csa.commPerm.MembershipGrants;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.csa.commUserMng.dto.CommUserMngRoleCopyRequest;
 import com.dongkuk.dmes.mcm.dept.DeptLookup;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserHis;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
@@ -86,6 +88,7 @@ public class CommUserMngSaveService {
     private final UserLifecycleCore lifecycle;
     private final UserTeamSync teamSync;
     private final DeptLookup deptLookup;
+    private final PermHistoryWriter historyWriter;
 
     /** 내부/외부 구분 마루 코드 ID(MDM V18). */
     static final String IN_OUT_CODE = "IN_OUT_EMP_TP";
@@ -110,7 +113,8 @@ public class CommUserMngSaveService {
                            CommUserMngHisWriter hisWriter,
                            UserLifecycleCore lifecycle,
                            UserTeamSync teamSync,
-                           DeptLookup deptLookup) {
+                           DeptLookup deptLookup,
+                           PermHistoryWriter historyWriter) {
         this.secUserRepository = secUserRepository;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secUserHisRepository = secUserHisRepository;
@@ -123,6 +127,7 @@ public class CommUserMngSaveService {
         this.lifecycle = lifecycle;
         this.teamSync = teamSync;
         this.deptLookup = deptLookup;
+        this.historyWriter = historyWriter;
     }
 
     @Autowired(required = false)
@@ -524,12 +529,15 @@ public class CommUserMngSaveService {
      *   <li>"deleted"  / "D" → DELETE + TB_MCM_SEC_USER_ROLL_HIS (RESP_GBN='D')</li>
      * </ul>
      *
+     * <p>실제로 바뀐 소속은 권한 이력({@link PermHistoryWriter})에도 저장 한 번에 한 건 남긴다.
+     *
      * <p>반환: {@code cnt_save}(처리한 줄 수). 건너뛴 줄이 있으면 {@code cnt_skip}(건너뛴 줄 수)·{@code skip_msg} 도 싣는다.
      */
     public Map<String, Object> saveUserRoleGrp(List<Map<String, Object>> master) {
         int cnt = 0;
         List<String> skipped = new ArrayList<>(); // 예정 소속이 있어 건너뛴 역할 그룹
         Set<String> touchedRoleGroupIds = new LinkedHashSet<>(); // 캐시 무효화 대상
+        List<SecPermHisDtl> his = new ArrayList<>(); // 권한 이력 줄
         // m19 — 시스템관리자·SYSADMIN 전용 화면 권한이 든 그룹을 붙이고 떼는 일은 SYSADMIN 만(잠금 전에 거절)
         requireSysadminForGroups(groupsOf(master));
         // c5 b — 그룹 빼기(SYSADMIN 그룹 포함)가 마지막 시스템관리자·본인 SYSADMIN 을 없애면 거절
@@ -552,7 +560,7 @@ public class CommUserMngSaveService {
                 if ("inserted".equals(status) || "C".equals(status)) {
                     // 상시 소속을 준다. 끝난 줄이 남아 있으면 상시로 덮어쓴다(이력 U). 시작 전(예정) 줄은 그대로 둔다.
                     MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
-                            null, null, null, LocalDateTime.now());
+                            null, null, null, LocalDateTime.now(), his);
                     if (grant == MembershipGrants.Grant.PLANNED) {
                         skipped.add(roleGroupId); // 「추가」 이력을 남기면 지금 권한을 준 것처럼 보인다
                         continue;
@@ -563,8 +571,10 @@ public class CommUserMngSaveService {
                     touchedRoleGroupIds.add(roleGroupId);
                     cnt++;
                 } else if ("deleted".equals(status) || "D".equals(status)) {
-                    if (secUserMappingRepository.existsById(pk)) {
-                        secUserMappingRepository.deleteById(pk);
+                    SecUserMapping gone = secUserMappingRepository.findById(pk).orElse(null);
+                    if (gone != null) {
+                        his.add(PermHistoryWriter.userGroupRemoved(gone));
+                        secUserMappingRepository.delete(gone);
                     }
                     saveUserRollHis(today, "P", userId, roleGroupId, "D",
                             strOf(row.get("ROLE_GROUP_NM")), null, null);
@@ -576,6 +586,7 @@ public class CommUserMngSaveService {
             }
         }
         verifySysadmin(sysadminCheck);
+        historyWriter.write(UserLifecycleCore.HIS_MEMO + "역할 그룹 저장", his);
         publishRoleChanged(touchedRoleGroupIds);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("cnt_save", cnt);
@@ -615,6 +626,7 @@ public class CommUserMngSaveService {
             List<String> roleGroupIds = sources.stream().map(SecUserMapping::getRoleGroupId).toList();
             // m19 — 복사할 그룹에 시스템관리자 권한이 들어 있으면 SYSADMIN 만
             requireSysadminForGroups(roleGroupIds);
+            List<SecPermHisDtl> his = new ArrayList<>(); // 권한 이력 줄
             for (SecUserMapping source : sources) {
                 String roleGroupId = source.getRoleGroupId();
                 // ROLE_GROUP_NM — scalar subquery 결과 (xml:271~273) — 단건 lookup
@@ -625,12 +637,13 @@ public class CommUserMngSaveService {
                 MembershipGrants.Grant grant = MembershipGrants.grant(secUserMappingRepository, userId, roleGroupId,
                         permanent ? null : source.getStartActiveDate(),
                         permanent ? null : source.getEndActiveDate(),
-                        permanent ? null : source.getPeriodRsn(), now);
+                        permanent ? null : source.getPeriodRsn(), now, his);
                 // 2026-06-04 — INF_REQ_NO / DESCRIPTION 정책 제거. null 적재.
                 //   DTO 필드는 호환 유지 (FE 미전송 → null) — request.getINF_REQ_NO() / getDESCRIPTION() 무시.
                 saveUserRollHis(today, "P", userId, roleGroupId, respGbn(grant), roleGroupNm, null, null);
                 cnt++;
             }
+            historyWriter.write(UserLifecycleCore.HIS_MEMO + "역할 그룹 복사 — 원본 " + userIdCopy, his);
             publishRoleChanged(new LinkedHashSet<>(roleGroupIds));
         }
         Map<String, Object> out = new LinkedHashMap<>();

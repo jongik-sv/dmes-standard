@@ -844,7 +844,7 @@ export interface MockPermBenchOptions {
   adminUserId?: string;
   /** 로그인한 관리자가 SYSADMIN 인가(searchBench me[0].ME_SYSADMIN). 기본 false = "N". */
   meSysadmin?: boolean;
-  /** 적용 이력 처음 줄(시험용). 없으면 예시 두 줄. */
+  /** 권한 이력 처음 줄(시험용). 없으면 예시 두 줄. */
   history?: HistoryRow[];
 }
 

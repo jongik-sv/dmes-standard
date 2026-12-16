@@ -1,7 +1,7 @@
 /*
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
- * 내용: commPermBench 적용 이력 조회 — searchHistory(his)·searchHistoryDtl(dtl)
+ * 내용: commPermBench 권한 이력 조회 — searchHistory(his)·searchHistoryDtl(dtl)
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 적용 이력 읽기. 쓰기 없음(트랜잭션 불필요 — 가이드 §6-B).
+ * 권한 이력 읽기. 쓰기 없음(트랜잭션 불필요 — 가이드 §6-B).
  *
  * <p>규칙(BPMN설계서 §2.7, 기능설계서 S-010~S-012):
  * <ul>
@@ -36,7 +36,7 @@ import java.util.Map;
  *       비면 toDt = 오늘, fromDt = toDt 30일 전. 형식 오류·fromDt &gt; toDt·기간 366일 초과 = PERM_BAD_VALUE.
  *       기간은 양 끝을 포함해 센다(같은 날 = 1일, fromDt..toDt 가 366일이면 통과, 367일이면 거절)</li>
  *   <li>applyUserId 비면 전체, 있으면 그 적용자만(정확히 일치). 100자 초과 = PERM_BAD_VALUE</li>
- *   <li>APPLY_AT 내림차순, 상한 {@value #HIS_LIMIT}건. 적용은 관리자가 손으로 하는 일이라 한 기간에 보통 수백 건 아래이고
+ *   <li>APPLY_AT 내림차순, 상한 {@value #HIS_LIMIT}건. 권한을 바꾸는 저장은 한 기간에 보통 수백 건 아래이고
  *       화면은 페이지 없이 표 한 장이다. 상한은 폭주 방어용 안전판일 뿐 업무 수치가 아니다(검토 N6: 200 에는 근거가 없었다 —
  *       기간 상한 366일과 짝으로 넉넉하게 500). 넘으면 오래된 쪽이 잘리며, 좁히려면 기간·적용자를 쓴다</li>
  *   <li>searchHistoryDtl: applyId 비면 PERM_BAD_VALUE, 없는 applyId 는 오류가 아니라 빈 목록(설계에 NOT_FOUND 없음), SEQ_NO 오름차순</li>

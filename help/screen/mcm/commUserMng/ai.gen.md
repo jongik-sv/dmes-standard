@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=1a3def01fe7bfcfa5cbdafd2bae81d3b5a71509b4f6072c4b3aa58c3e8f156af -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=af5dac70a68c1b1b175bbb406bdaaf67582e81f5369c24f08c9a5b040244f6e2 -->
 # 사용자 관리 (mcm:csa/commUserMng)
 하는 일: 사용자 계정을 만들고 상태, 비밀번호, 역할그룹을 관리합니다
 담당자: 최계정(샘플) · 정보기술팀 · ☎ 1003 · sample@example.com

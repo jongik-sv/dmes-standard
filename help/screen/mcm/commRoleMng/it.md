@@ -387,7 +387,7 @@ flowchart TD
 | `CLEAN_ST` | 10 | `KEEP` · `DONE` 만 저장. TODO·NONE 은 계산 |
 | `PERM_FP` | 64 | 그때 권한 지문 |
 | `CLEAN_RSN` | 1000 | 사유 |
-| `APPLY_ID` | 22 | DONE 때 적용 이력 ID |
+| `APPLY_ID` | 22 | DONE 때 권한 이력 ID |
 | `PROC_USER_ID` · `PROC_AT` | 30 · timestamp | 처리자·시각(KST) |
 
 - 근거: `V37__role_clean_state.sql`(:28).

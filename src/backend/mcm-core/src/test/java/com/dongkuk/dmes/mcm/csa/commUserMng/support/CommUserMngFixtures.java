@@ -46,6 +46,10 @@ public class CommUserMngFixtures {
     private com.dongkuk.dmes.mcm.repository.SecUserTeamRepository secUserTeamRepository;
     @org.springframework.beans.factory.annotation.Autowired
     private com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository secDeptRoleGroupRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository secPermHisDtlRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.dongkuk.dmes.mcm.repository.SecPermHisRepository secPermHisRepository;
 
     public CommUserMngFixtures(SecUserRepository secUserRepository,
                                SecUserMappingRepository secUserMappingRepository,
@@ -71,6 +75,8 @@ public class CommUserMngFixtures {
         secUserPwdHisRepository.deleteAllInBatch();
         secHrEvtRepository.deleteAllInBatch();
         userQueryAssignRepository.deleteAllInBatch();
+        secPermHisDtlRepository.deleteAllInBatch(); // 권한 이력 — 줄 먼저(HIS_DTL → HIS FK)
+        secPermHisRepository.deleteAllInBatch();
         secUserTeamRepository.deleteAllInBatch();
         secDeptRoleGroupRepository.deleteAllInBatch();
         secUserMappingRepository.deleteAllInBatch();
