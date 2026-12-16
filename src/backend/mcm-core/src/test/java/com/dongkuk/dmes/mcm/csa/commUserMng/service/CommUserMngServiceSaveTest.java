@@ -245,6 +245,101 @@ class CommUserMngServiceSaveTest extends CommUserMngJpaTestBase {
     }
 
     // ────────────────────────────────────────────────────────────────
+    // saveCmUser — 사번은 겹칠 수 없다(2026-12-15)
+    // ────────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("saveCmUser — 사번 중복 확인")
+    class EmpNoDuplicate {
+
+        SecUser userWithEmpNo(String userId, String empNo) {
+            SecUser u = fx.user(userId, "D01", LocalDateTime.of(2026, 1, 1, 0, 0));
+            u.setUserEmpNo(empNo);
+            return fx.user(u);
+        }
+
+        @Test
+        @DisplayName("이미 쓰는 사번으로 새 사용자를 넣으면 거절하고 같이 온 줄도 저장하지 않는다")
+        void insertRejected() {
+            userWithEmpNo("old", "E100");
+
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "inserted", "USER_ID", "ok1", "USER_EMP_NO", "E200"),
+                    row("rowStatus", "inserted", "USER_ID", "new1", "USER_EMP_NO", "E100")))))
+                    .hasMessageContaining("사번이 중복되었습니다: E100")
+                    .hasMessageContaining("new1").hasMessageContaining("old");
+
+            assertThat(userOf("new1")).isNull();
+            assertThat(userOf("ok1")).isNull();
+        }
+
+        @Test
+        @DisplayName("앞뒤 공백·대소문자만 다른 사번도 같은 사번이다")
+        void ignoresCaseAndSpace() {
+            userWithEmpNo("old", "e100");
+
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "inserted", "USER_ID", "new1", "USER_EMP_NO", " E100 ")))))
+                    .hasMessageContaining("사번이 중복되었습니다: E100");
+        }
+
+        @Test
+        @DisplayName("퇴직한 사람의 사번도 다시 쓸 수 없다")
+        void retiredCounts() {
+            userWithEmpNo("gone", "E100");
+            inTx(() -> service.saveCmUser(List.of(row("rowStatus", "deleted", "USER_ID", "gone"))));
+
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "inserted", "USER_ID", "new1", "USER_EMP_NO", "E100")))))
+                    .hasMessageContaining("사번이 중복되었습니다: E100");
+        }
+
+        @Test
+        @DisplayName("한 번에 저장하는 줄끼리 사번이 겹쳐도 거절한다")
+        void sameBatchRejected() {
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "inserted", "USER_ID", "n1", "USER_EMP_NO", "E300"),
+                    row("rowStatus", "inserted", "USER_ID", "n2", "USER_EMP_NO", "E300")))))
+                    .hasMessageContaining("사번이 중복되었습니다: E300");
+
+            assertThat(userOf("n1")).isNull();
+        }
+
+        @Test
+        @DisplayName("수정으로 남의 사번을 넣으면 거절하고, 두 사람의 사번을 한 번에 맞바꾸는 것은 된다")
+        void updateRejectedAndSwapAllowed() {
+            userWithEmpNo("a", "E1");
+            userWithEmpNo("b", "E2");
+
+            assertThatThrownBy(() -> inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "updated", "USER_ID", "a", "USER_EMP_NO", "E2", "USER_NM", "가", "DEPT_CD", "D01")))))
+                    .hasMessageContaining("사번이 중복되었습니다: E2");
+            assertThat(userOf("a").getUserEmpNo()).isEqualTo("E1");
+
+            Map<String, Object> out = inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "updated", "USER_ID", "a", "USER_EMP_NO", "E2", "USER_NM", "가", "DEPT_CD", "D01"),
+                    row("rowStatus", "updated", "USER_ID", "b", "USER_EMP_NO", "E1", "USER_NM", "나", "DEPT_CD", "D01"))));
+            assertThat(out).containsExactly(Map.entry("cnt_save", 2));
+            assertThat(userOf("a").getUserEmpNo()).isEqualTo("E2");
+            assertThat(userOf("b").getUserEmpNo()).isEqualTo("E1");
+        }
+
+        @Test
+        @DisplayName("이미 겹쳐 있던 사람도 사번을 바꾸지 않으면 다른 칸은 고칠 수 있다. 사번이 빈 사람은 여럿이어도 된다")
+        void existingDuplicateStillEditable() {
+            userWithEmpNo("a", "E1");
+            userWithEmpNo("b", "E1");
+
+            Map<String, Object> out = inTx(() -> service.saveCmUser(List.of(
+                    row("rowStatus", "updated", "USER_ID", "a", "USER_EMP_NO", "E1", "USER_NM", "새이름", "DEPT_CD", "D01"),
+                    row("rowStatus", "inserted", "USER_ID", "n1"),
+                    row("rowStatus", "inserted", "USER_ID", "n2", "USER_EMP_NO", " "))));
+            assertThat(out).containsExactly(Map.entry("cnt_save", 3));
+            assertThat(userOf("a").getUserNm()).isEqualTo("새이름");
+        }
+    }
+
+    // ────────────────────────────────────────────────────────────────
     // saveCmUser — 부서는 DEPT 마스터코드에 있어야 한다(2026-12-14)
     // ────────────────────────────────────────────────────────────────
 

@@ -8,11 +8,13 @@
 package com.dongkuk.dmes.mcm.csa.commPermMng.service;
 
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules;
 import com.dongkuk.dmes.mcm.csa.commPermMng.dto.CommPermMngPermOneRequest;
 import com.dongkuk.dmes.mcm.csa.commPermMng.dto.CommPermMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commPermMng.query.CommPermMngQuery;
 import com.dongkuk.dmes.mcm.entity.SecObj;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecRole;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
@@ -21,6 +23,7 @@ import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository.ObjMenu;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
+import com.dongkuk.dmes.mcm.security.perm.PermChange;
 import com.dongkuk.dmes.mcm.security.perm.PermTokens;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
@@ -78,6 +81,10 @@ public class CommPermMngService {
     private final CommPermMngQuery commPermMngQuery;
     private final ApplicationEventPublisher eventPublisher;
     private final com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard;
+    private final PermHistoryWriter historyWriter;
+
+    /** 이력 메모 — 어느 화면의 저장인지. */
+    static final String HIS_PERM = "[퍼미션 관리] 퍼미션 저장";
 
     public CommPermMngService(SecRolePermRepository secRolePermRepository,
                               SecRoleRepository secRoleRepository,
@@ -85,7 +92,9 @@ public class CommPermMngService {
                               CommPermQueryRepository commPermQueryRepository,
                               CommPermMngQuery commPermMngQuery,
                               ApplicationEventPublisher eventPublisher,
-                              com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard) {
+                              com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard sysadminGuard,
+                              PermHistoryWriter historyWriter) {
+        this.historyWriter = historyWriter;
         this.sysadminGuard = sysadminGuard;
         this.secRolePermRepository = secRolePermRepository;
         this.secRoleRepository = secRoleRepository;
@@ -258,7 +267,7 @@ public class CommPermMngService {
      *
      * <p>모든 줄을 먼저 검사하고, 하나라도 틀리면 아무것도 쓰지 않는다. 오류 = {@link BusinessException},
      * 메시지가 코드로 시작한다(BusinessException 은 메시지 생성자만 있다).
-     * 쓴 역할이 있으면 {@link RoleChangedEvent} 를 발행한다(D30).
+     * 쓴 역할이 있으면 {@link RoleChangedEvent} 를 발행한다(D30). 실제로 바뀐 줄은 {@link PermHistoryWriter} 가 이력에 남긴다.
      *
      * @return 최상위 {@code cnt_merge}·{@code cnt_delete}
      */
@@ -328,9 +337,13 @@ public class CommPermMngService {
 
         // 쓰기 — 검사를 모두 통과한 뒤에만(전부 또는 없음)
         Set<String> touched = new LinkedHashSet<>();
+        List<SecPermHisDtl> his = new ArrayList<>(); // 실제로 바뀐 줄(이력용)
         int cntMerge = 0;
         for (SecRolePerm in : merges) {
-            SecRolePerm entity = secRolePermRepository.findById(in.id()).orElse(in);
+            SecRolePerm old = secRolePermRepository.findById(in.id()).orElse(null);
+            his.add(PermHistoryWriter.row(PermChange.ROLE_OBJ, in.getRoleId(), in.getObjectId(),
+                    old == null ? null : PermHistoryWriter.permVal(old), PermHistoryWriter.permVal(in)));
+            SecRolePerm entity = old == null ? in : old;
             entity.setBtnPerm(in.getBtnPerm());
             entity.setPopupPerm(in.getPopupPerm());
             entity.setAiPerm(in.getAiPerm());
@@ -341,12 +354,15 @@ public class CommPermMngService {
         }
         int cntDelete = 0;
         for (SecRolePermId id : deletes) {
-            if (secRolePermRepository.existsById(id)) {
+            SecRolePerm gone = secRolePermRepository.findById(id).orElse(null);
+            if (gone != null) {
+                his.add(PermHistoryWriter.row(PermChange.ROLE_OBJ, id.getRoleId(), id.getObjectId(), PermHistoryWriter.permVal(gone), null));
                 secRolePermRepository.deleteById(id);
                 touched.add(id.getRoleId());
                 cntDelete++;
             }
         }
+        historyWriter.write(HIS_PERM, his);
         if (!touched.isEmpty()) {
             eventPublisher.publishEvent(new RoleChangedEvent(touched));
         }

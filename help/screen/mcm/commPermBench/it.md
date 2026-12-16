@@ -382,7 +382,8 @@ flowchart TD
 
 - 버튼 이름: `btnLabel`(`model.ts` :54) = `BTN_PERM_LABEL`. 예 `export` = 엑셀, `import` = 가져오기, `print` = 출력. 표에 없는 코드는 코드 그대로입니다.
 - 메뉴 칸 「메뉴 셋」: 「웹 (WEB)」·「모바일 (MOBIL)」·「전체」(`MenuCol.tsx` :44). 값은 WEB·MOBIL·ALL 이고 ALL 은 빈 `menuTp` 로 보냅니다. 메뉴 줄의 셋 표시는 코드 그대로이고, 마우스를 올리면 이름을 표시합니다(:178).
-- 이력 값: `historyValText`(`draft.ts` :881)가 ROLE·ROLEGROUP 의 `NM=…|DESC=…|USE=N` 을 「이름 … · 목적 … · 미사용」으로 표시합니다. 그룹은 「목적」 대신 「설명」입니다. `USE` 는 칸 이름 없이 `사용`·`미사용`(`USE_YN_FALLBACK`)만 표시합니다.
+- 이력 값: `historyValText`(`draft.ts`)가 ROLE·ROLEGROUP 의 `NM=…|DESC=…|USE=N` 을 「이름 … · 목적 … · 미사용」으로 표시합니다. 그룹은 「목적」 대신 「설명」입니다. `USE` 는 칸 이름 없이 `사용`·`미사용`(`USE_YN_FALLBACK`)만 표시합니다. `START`·`END` 는 「시작일」·「종료일」입니다.
+- 다른 화면의 저장: 역할 관리·역할 그룹 관리·퍼미션 관리의 저장도 같은 이력 표에 기록되어 [이력]에 함께 표시됩니다(`csa/commPerm/PermHistoryWriter.java`). 메모가 `[역할 관리] …`·`[역할 그룹 관리] …`·`[퍼미션 관리] …` 로 시작합니다. 사람 수는 계산하지 않고 `-1` 로 저장하며 화면에는 `-` 로 표시합니다(`historyUserCnt`).
 
 ## 데이터
 

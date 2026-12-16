@@ -16,13 +16,12 @@ import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchPermRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRoleMapRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.query.CommRoleMngQuery;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
-import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
-import com.dongkuk.dmes.mcm.entity.SecPermHis;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecRole;
@@ -30,8 +29,6 @@ import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
@@ -49,7 +46,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -136,11 +132,7 @@ public class CommRoleMngService {
     private final ApplicationEventPublisher eventPublisher;
     private final SysadminGuard sysadminGuard;
     private final ObjectProvider<PermGraphLoader> graphLoaders;
-    private final SecPermHisRepository secPermHisRepository;
-    private final SecPermHisDtlRepository secPermHisDtlRepository;
-    private final SecurityIdentity identity;
-
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private final PermHistoryWriter historyWriter;
 
     /** SYSADMIN 전용 오브젝트 퍼미션(m19). */
     static final String SYSADMIN_ONLY_OBJ_MSG = "시스템관리자 전용 화면(DB 직접 조회 등)의 권한은 시스템관리자만 주고 뺄 수 있습니다";
@@ -154,14 +146,10 @@ public class CommRoleMngService {
                               ApplicationEventPublisher eventPublisher,
                               SysadminGuard sysadminGuard,
                               ObjectProvider<PermGraphLoader> graphLoaders,
-                              SecPermHisRepository secPermHisRepository,
-                              SecPermHisDtlRepository secPermHisDtlRepository,
-                              SecurityIdentity identity) {
+                              PermHistoryWriter historyWriter) {
         this.sysadminGuard = sysadminGuard;
         this.graphLoaders = graphLoaders;
-        this.secPermHisRepository = secPermHisRepository;
-        this.secPermHisDtlRepository = secPermHisDtlRepository;
-        this.identity = identity;
+        this.historyWriter = historyWriter;
         this.secRoleRepository = secRoleRepository;
         this.secRoleMappingNativeRepository = secRoleMappingNativeRepository;
         this.secRolePermRepository = secRolePermRepository;
@@ -226,6 +214,8 @@ public class CommRoleMngService {
      * 위반 시 silent skip (As-Is 동작 보존 — W1 commObjMng 정본 패턴).
      * 2026-11-27 새 퍼미션 검사 덧붙임: {@link SecRolePermRepository#countByRoleId(String)} &gt; 0 이어도 silent skip.
      *
+     * <p>이력(2026-12-15): 실제로 바뀐 역할만 {@link PermHistoryWriter} 로 남긴다.
+     *
      * <p>캐시(D30): 기존 역할의 USE_TP·유효 기간이 바뀌었거나 실제로 지운 역할이 있으면 {@link RoleChangedEvent} 를 발행한다.
      *
      * <p>반환: {@code cnt_merge} (성공 행 수) + {@code ds_main} (재조회 결과 — As-Is fn_callBack saveCmRole 의 fn_search 자동 재호출 정합).
@@ -242,6 +232,7 @@ public class CommRoleMngService {
         // c5 d — SYSADMIN 역할 끄기·기간 줄이기가 마지막 시스템관리자를 없애면 거절. 쓰기 전에 잠근다.
         SysadminGuard.Check sysadminCheck = touchesSysadminRole(master) ? sysadminGuard.begin(SysadminGuard.PERM_BUSY) : null;
         int cnt = 0;
+        List<SecPermHisDtl> his = new ArrayList<>(); // 실제로 바뀐 역할(이력용)
         Set<String> changedRoleIds = new LinkedHashSet<>(); // 캐시 무효화 대상(USE_TP·유효 기간 변경·삭제)
         if (master != null) {
             for (Map<String, Object> row : master) {
@@ -267,7 +258,9 @@ public class CommRoleMngService {
                                  roleId, roleGrpCnt, roleMapCnt, rolePermCnt);
                         continue;
                     }
-                    if (secRoleRepository.existsById(roleId)) {
+                    SecRole gone = secRoleRepository.findById(roleId).orElse(null);
+                    if (gone != null) {
+                        his.add(PermHistoryWriter.row(PermChange.ROLE, roleId, null, PermHistoryWriter.roleVal(gone), null));
                         secRoleRepository.deleteById(roleId);
                         cnt++;
                         changedRoleIds.add(roleId);
@@ -280,6 +273,7 @@ public class CommRoleMngService {
                     String oldUseTp = entity.getUseTp();
                     LocalDateTime oldStart = entity.getStartActiveDate();
                     LocalDateTime oldEnd = entity.getEndActiveDate();
+                    String beforeVal = isNew ? null : PermHistoryWriter.roleVal(entity);
                     entity.setRoleId(roleId);
                     entity.setRoleNm(strOf(row.get("ROLE_NM")));
                     entity.setRoleDesc(strOf(row.get("ROLE_DESC")));
@@ -291,6 +285,7 @@ public class CommRoleMngService {
                     // PARENT_ROLE_ID — As-Is 본 화면 미설정 (부모역할 부여 화면 정본 / 분석 §9.4.1 #4)
                     // 신규 행은 null 유지 / 기존 행은 보존
                     secRoleRepository.save(entity);
+                    his.add(PermHistoryWriter.row(PermChange.ROLE, roleId, null, beforeVal, PermHistoryWriter.roleVal(entity)));
                     cnt++;
                     if (!isNew && (!Objects.equals(oldUseTp, entity.getUseTp())
                                    || !Objects.equals(oldStart, entity.getStartActiveDate())
@@ -306,6 +301,7 @@ public class CommRoleMngService {
             sysadminCheck.verify(SysadminGuard.LAST_SYSADMIN, SysadminGuard.LAST_MSG,
                     SysadminGuard.SELF_LOCKOUT, SysadminGuard.SELF_ROLE_MSG);
         }
+        historyWriter.write(HIS_ROLE, his);
         if (!changedRoleIds.isEmpty()) {
             eventPublisher.publishEvent(new RoleChangedEvent(changedRoleIds));
         }
@@ -383,10 +379,11 @@ public class CommRoleMngService {
      * <ul>
      *   <li>BLOCK(SAME) → {@code PERM_SIM_SAME: {roleId}={같은 역할}}, 아무것도 안 씀</li>
      *   <li>사유가 필요한 WARN(SUBSET · NEAR · DIFF_SMALL)인데 params {@code simReason} 5자 미만 → {@code PERM_SIM_REASON: {roleId}}</li>
-     *   <li>WARN + 사유 5자 이상 → 쓰기 + 이력 머리(TB_MCM_SEC_PERM_HIS, 메모 {@code [유사] R≈S 92.0% · 사유: …} ·
-     *       SUBSET 은 {@code [포함] R⊂S · 사유: …}) + 실제로 쓴 ROLE_OBJ 줄(TB_MCM_SEC_PERM_HIS_DTL). 메모 1,000자 초과 →
-     *       {@code PERM_SIM_REASON: 사유가 깁니다}. PLUS 는 사유를 받지 않는다(보냈으면 이력만 남긴다)</li>
+     *   <li>WARN + 사유 5자 이상 → 쓰기 + 이력 메모 {@code [유사] R≈S 92.0% · 사유: …} ·
+     *       SUBSET 은 {@code [포함] R⊂S · 사유: …}. 메모 1,000자 초과 → {@code PERM_SIM_REASON: 사유가 깁니다}.
+     *       PLUS 는 사유를 받지 않는다(보냈으면 메모에만 남긴다)</li>
      * </ul>
+     * 이력(2026-12-15): 사유와 상관없이 실제로 바뀐 줄이 있으면 {@link PermHistoryWriter} 로 남긴다(데이터 권한만 바꾼 것 포함).
      *
      * <p>반환: data {@code cnt_merge} · {@code cnt_delete} · {@code SIM_VERDICT} · {@code SIM_REASON_CD} · {@code SIM_ROLE_ID} ·
      * {@code SIM_PCT} · {@code APPLY_ID}(이력을 쓴 때만). 검사하지 않았으면 SIM_* = null.
@@ -472,7 +469,7 @@ public class CommRoleMngService {
         // 1-1) 비슷함 검사(5단계 S1) — 쓰기 전에. 막히면 아무것도 쓰지 않는다
         RoleSimilarity.PermsCheck sim = simCheck(roleId, ops);
         String simReason = trimToNull(request.getSimReason());
-        String memo = null;
+        String memo = HIS_ROLE_PERM;
         if (sim != null && sim.verdict() == RoleSimilarity.Verdict.BLOCK) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR,
                     SIM_SAME + ": " + roleId + "=" + (sim.best() != null ? sim.best().roleB() : "?"));
@@ -500,7 +497,7 @@ public class CommRoleMngService {
                     secRolePermRepository.deleteById(e.getKey());
                     cntDelete++;
                     changed = true;
-                    his.add(hisRow(roleId, e.getKey().getObjectId(), PermChange.DEL, permVal(gone), null));
+                    his.add(hisRow(e.getKey(), PermHistoryWriter.permVal(gone), null));
                 }
                 continue;
             }
@@ -508,7 +505,7 @@ public class CommRoleMngService {
             if (entity == null) {
                 secRolePermRepository.save(m);
                 changed = true;
-                his.add(hisRow(roleId, m.getObjectId(), PermChange.ADD, null, permVal(m)));
+                his.add(hisRow(m.id(), null, PermHistoryWriter.permVal(m)));
             } else {
                 if (!aiSent.contains(e.getKey())) {
                     m.setAiPerm(PermAiRules.toDb(PermAiRules.follow(PermTokens.parse(entity.getBtnPerm()),
@@ -520,7 +517,7 @@ public class CommRoleMngService {
                     || !Objects.equals(entity.getAiPerm(), m.getAiPerm())
                     || !Objects.equals(entity.getDataPerm(), m.getDataPerm())) {
                     changed = true;
-                    his.add(hisRow(roleId, m.getObjectId(), PermChange.UPD, permVal(entity), permVal(m)));
+                    his.add(hisRow(m.id(), PermHistoryWriter.permVal(entity), PermHistoryWriter.permVal(m)));
                 }
                 entity.setBtnPerm(m.getBtnPerm());
                 entity.setPopupPerm(m.getPopupPerm());
@@ -530,8 +527,8 @@ public class CommRoleMngService {
             }
             cntMerge++;
         }
-        // 3) 이력 — 사유를 받은 저장만(A5)
-        String applyId = memo != null ? writeHistory(memo, his) : null;
+        // 3) 이력 — 실제로 바뀐 줄이 있으면 늘 쓴다(사유를 받았으면 메모 = 사유)
+        String applyId = historyWriter.write(memo, his);
         if (changed) {
             eventPublisher.publishEvent(new RoleChangedEvent(Set.of(roleId)));
         }
@@ -545,6 +542,10 @@ public class CommRoleMngService {
         out.put("APPLY_ID", applyId);
         return out;
     }
+
+    /** 이력 메모 — 어느 화면의 어느 저장인지. */
+    static final String HIS_ROLE = "[역할 관리] 역할 저장";
+    static final String HIS_ROLE_PERM = "[역할 관리] 퍼미션 저장";
 
     static final String SIM_SAME = "PERM_SIM_SAME";
     static final String SIM_REASON = "PERM_SIM_REASON";
@@ -582,11 +583,6 @@ public class CommRoleMngService {
     private static RolePerm rolePerm(SecRolePerm p) {
         return new RolePerm(p.getRoleId(), p.getObjectId(), PermTokens.parse(p.getBtnPerm()),
                 PermTokens.parse(p.getPopupPerm()), PermTokens.parse(p.getAiPerm()), p.getDataPerm());
-    }
-
-    /** ROLE_OBJ 이력 값({@link PermApplyService#permVal}, AI 포함). */
-    private static String permVal(SecRolePerm p) {
-        return PermApplyService.permVal(p.getBtnPerm(), p.getPopupPerm(), p.getAiPerm());
     }
 
     /** 판정 상대 역할 — SUBSET = 이 권한을 모두 가진 역할, PLUS = 기존 역할, 그 밖 = best. */
@@ -629,41 +625,8 @@ public class CommRoleMngService {
         return memo;
     }
 
-    private static SecPermHisDtl hisRow(String roleId, String objectId, String opTp, String beforeVal, String afterVal) {
-        SecPermHisDtl d = new SecPermHisDtl();
-        d.setTargetTp(PermChange.ROLE_OBJ);
-        d.setKey1(roleId);
-        d.setKey2(objectId);
-        d.setOpTp(opTp);
-        d.setBeforeVal(beforeVal);
-        d.setAfterVal(afterVal);
-        return d;
-    }
-
-    /** 이력 머리 + 줄(APPLY_ID 규칙 = 작업대 적용과 같음). GAIN·LOSE 사람 수는 세지 않는다(0). */
-    private String writeHistory(String memo, List<SecPermHisDtl> rows) {
-        String user = identity.currentUserId();
-        if (user == null || user.isBlank()) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED, "PERM_NO_USER: 로그인한 사용자를 알 수 없습니다");
-        }
-        LocalDateTime now = LocalDateTime.now(KST);
-        String applyId = PermApplyService.nextApplyId(now, secPermHisRepository::existsById);
-        SecPermHis h = new SecPermHis();
-        h.setApplyId(applyId);
-        h.setApplyUserId(user);
-        h.setApplyAt(now);
-        h.setChangeCnt(rows.size());
-        h.setGainUserCnt(0);
-        h.setLoseUserCnt(0);
-        h.setApplyMemo(memo);
-        secPermHisRepository.saveAndFlush(h); // 머리 먼저(HIS_DTL → HIS FK)
-        int seq = 0;
-        for (SecPermHisDtl d : rows) {
-            d.setApplyId(applyId);
-            d.setSeqNo(++seq);
-        }
-        secPermHisDtlRepository.saveAll(rows);
-        return applyId;
+    private static SecPermHisDtl hisRow(SecRolePermId id, String beforeVal, String afterVal) {
+        return PermHistoryWriter.row(PermChange.ROLE_OBJ, id.getRoleId(), id.getObjectId(), beforeVal, afterVal);
     }
 
     // ────────────────────────────────────────────────────────────────

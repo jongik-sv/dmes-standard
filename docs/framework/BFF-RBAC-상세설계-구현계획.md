@@ -263,7 +263,7 @@ GROUP BY um.USER_ID ORDER BY mapping_rows DESC;
 
 ### Phase 6: (추후·MVP 밖) 하드닝 + 전면차단 전환
 - [ ] 6-1. aps/mpn/kmc → 2패턴 마이그레이션 또는 명시 allowlist 등록
-- [ ] 6-2. T11 회귀 후 `RBAC_DEFAULT_DENY=true` flip (게이팅 충족 확인)
+- [x] 6-2. T11 회귀 후 `RBAC_DEFAULT_DENY=true` flip (게이팅 충족 확인) — 2026-12-15 코드 기본값을 차단으로 바꿈(`false` 일 때만 통과). REST 신경로는 허용 목록 `m-mcm/lib/http/rest-routes.ts` 추가
 - [ ] 6-3. (옵션) aps/mpn BE 공통 권한필터 추가 (완전 defense-in-depth)
 - [x] **6-4. ✅ BE OASIS 백스톱 복구 — 완료·실증 (2026-06-10)**
   - `PermKey.parseBackendOasisUrl(uri, defaultModule)` 신설: `/oasis/{serviceId}/{action}`(dev) + `/{module}/oasis/{serviceId}/{action}`(prod Nginx) → `PermKey(module,"oasis",objId,action)`. module 없으면 `cactus.oasis.service-group`(=mcm).

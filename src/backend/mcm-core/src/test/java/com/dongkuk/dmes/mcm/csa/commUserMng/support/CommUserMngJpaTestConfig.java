@@ -62,7 +62,10 @@ import java.util.Map;
                 com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository.class,
                 // 2026-12-01 — 사람-팀 소속 · 팀 표준(UserTeamSync)
                 com.dongkuk.dmes.mcm.repository.SecUserTeamRepository.class,
-                com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository.class
+                com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository.class,
+                // commPerm 스캔에 들어오는 PermHistoryWriter(권한 화면 저장 이력)
+                com.dongkuk.dmes.mcm.repository.SecPermHisRepository.class,
+                com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository.class
         }))
 @ComponentScan(
         basePackages = {"com.dongkuk.dmes.mcm.csa.commUserMng", "com.dongkuk.dmes.mcm.csa.commPerm"},
