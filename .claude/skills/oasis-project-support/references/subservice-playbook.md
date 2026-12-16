@@ -93,6 +93,17 @@
 - 트랜잭션: 대상 모듈은 자기 트랜잭션으로 커밋한다. 호출한 쪽이 롤백해도 되돌아가지 않으므로 조회에만 쓴다.
 - 병렬 반복(`isSequential="false"`): 다른 모듈 호출에서는 오류다. 엔진이 실패한 항목을 오류 없이 빼기 때문이다. 순차 반복을 쓴다.
 - 병렬 게이트웨이: 바로 뒤에는 subProcess 만 올 수 있다. 또한 엔진이 분기 안의 예외를 무시하므로 원격 오류가 화면에 나오지 않는다. 실패하면 안 되는 조회는 병렬로 부르지 않는다.
+- 호출 허용 등록: 대상 모듈의 `application.yml` 에 호출 모듈과 권한키를 적는다. 빠뜨리면 대상 모듈이 403 으로 거절하고 화면에는 `REMOTE_UNAVAILABLE` 이 나온다. 대상 모듈 로그의 `[permission-check] 403 … permKey=…` 에 나온 값을 적으면 된다. `keys` 는 앞부분 비교이므로 action 까지 적는다.
+
+```yaml
+# mdm/api/src/main/resources/application.yml — mpp 가 mdm 의 codeMng/search 를 부를 때
+cactus:
+  security:
+    permission-check:
+      callers:
+        - { names: ["system:mpp"], role: SYSTEM, keys: [mdm/codemng/search] }
+```
+
 - 대상 제한: mcm 은 아직 부를 수 없다(권한 필터가 시스템 호출자를 거절한다). ADR 0004 Q4.
 - 자기 모듈 호출과의 차이: 자기 모듈이면 callee 의 원래 예외가 그대로 나오므로 `RemoteServiceException` 경계 이벤트로 잡히지 않는다. 또 callee 가 호출한 서비스의 입력까지 볼 수 있어 `input` 에서 빠뜨린 값이 드러나지 않는다.
 

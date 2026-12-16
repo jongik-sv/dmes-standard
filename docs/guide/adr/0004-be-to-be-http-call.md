@@ -38,6 +38,8 @@
 - **D6**: 로그 태그는 이어 붙이고(`IJ4G` → `IJ4G:K9P2`), callActivity 로 부르면 호출 모듈의 txId 를 대상 모듈 로그에 `parentTxId` 로 남긴다. 호출 깊이가 3을 넘으면 받는 쪽이 거절한다.
 - **D7**: 호출 주체는 `system:{모듈}`·`SYSTEM` 이고 공유 키(`X-Client-Key`)로 인증한다. 처음 요청한 사용자는 `X-Origin-User` 로 끝까지 넘기되 로그에만 쓴다.
   인증 방식은 `RemoteCallCredentials` 빈 하나로 바꿀 수 있게 둔다.
+- **D8**: 대상 모듈은 호출을 허용할 모듈과 권한키를 자기 `application.yml` 의 `cactus.security.permission-check.callers` 에 적는다. 적지 않은 호출은 403 이다([Security-Guide §6.1](../Security/Security-Guide.md)).
+  action 단위로 적고 서비스 전체를 열지 않는다. 쓰기 action 을 조회로 잘못 부르는 것도 여기서 막힌다.
 
 ## 구현 상태
 
@@ -68,6 +70,7 @@
   - 대상 모듈의 예외 클래스는 전달되지 않는다. Error Boundary Event 는 `RemoteServiceException` 계열을 지정해야 한다.
   - 병렬 게이트웨이는 분기 안의 예외를 무시한다(기존 엔진 동작). 실패하면 안 되는 조회를 병렬로 부르지 않는다.
   - **mcm 은 아직 호출 대상이 될 수 없다.** 계정 상태 필터가 등록된 시스템 호출자만 받고, 뒤의 화면 권한 필터에도 시스템 호출자 예외가 없다. mcm 조회가 필요하면 호출자별 허용 action 목록을 먼저 만든다(Q4).
+  - 호출을 새로 만들면 대상 모듈의 설정(D8)도 고쳐 다시 배포한다.
   - 대상 모듈을 먼저 배포한다. 예전 cactus-core 는 `params` 의 Map·단일 값 목록을 받지 못한다.
   - 업무 구현이 다른 모듈의 action 이름·응답 모양에 의존한다. 그 action 을 바꿀 때 호출하는 BPMN 을 함께 확인한다.
 
@@ -82,7 +85,7 @@
 
 다음이 모두 되면 ACCEPTED 로 바꾼다.
 
-1. MES 팀이 D1-D7 을 확인한다.
+1. MES 팀이 D1-D8 을 확인한다.
 2. 실제 업무 BPMN 한 건(mpp → mdm 조회)이 개발 서버에서 동작한다.
 
 ## References

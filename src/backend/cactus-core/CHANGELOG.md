@@ -13,6 +13,7 @@
 - `RemoteCallCredentials` — 인증 헤더 확장점. 기본은 `X-Client-Key` + `system:{모듈}`.
 - `CallHeaders` — BE 간 호출 공통 헤더. `MdmMetaClient`, mcm-core `JobCaller`, mdm `MetaChangeSignaler` 도 이것으로 헤더를 만든다.
 - 설정 `cactus.remote.*`(`RemoteProperties`). 주소 기본값은 환경 변수 `{모듈}_WAS_URL` 이다. `cactus.remote.enabled=false` 로 끈다.
+- 대상 모듈은 `cactus.security.permission-check.callers` 에 호출 모듈과 권한키를 적어야 한다. 없으면 403 이고 호출한 쪽은 `REMOTE_UNAVAILABLE` 을 받는다.
 - 지금은 동기 조회만 된다. `wait=false`·`mode=write`·`cancelAction` 은 오류를 낸다.
 
 **동작 변경 (호스트 확인 필요)**
