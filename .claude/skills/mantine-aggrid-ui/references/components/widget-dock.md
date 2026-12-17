@@ -34,7 +34,7 @@ import { WidgetFrame } from "@dk-oasis/shared/widget";
 - 사용자 확인: `useCurrentUserState(enabled)` — 셸의 `/api/auth/me` 요청을 함께 쓴다. 사용자 없음·로그아웃 중(`loggingOutRef`)에는 불러오지도 저장하지도 않는다.
 - 상태: `useWidgetDock({ enabled, userId, registry, registryStatus, store, isSaveBlocked })` — 불러오기, 조작 뒤 `DOCK_SAVE_DELAY_MS`(400ms) 디바운스 저장, 언마운트·사용자 바뀜·`pagehide` 때 남은 저장. 등록부가 `ready` 면 `sanitizeDockWindows` 로 없는·사용 중지·floatable 아닌 위젯 창을 정리해 저장한다.
 - 머리: `Header toolsSlot` 에 `DockToolsMenu`(목록은 `useDockableEntries(registry)` = `listDockableEntries`, 제목순).
-  `toolsSlot` 순서는 「캡처」(`portal-capture`, 활성 탭을 PNG 로 내려받음, 도크가 없어도 셸이 늘 그림) → 「도구」 → 옆 칸 단추(`sidePanel` 일 때)다.
+  `toolsSlot` 순서는 「캡처」(`portal-capture`, 활성 탭을 PNG 로 내려받고 클립보드에도 넣음, 마우스를 올리면 미리 찍어 둠, snapdom 사용, 도크가 없어도 셸이 늘 그림) → 「도구」 → 옆 칸 단추(`sidePanel` 일 때)다.
 - 창 층: `WidgetDockLayer` 를 AppShell 최상위(탭 슬롯 바깥)에 둔다. `position: fixed; inset: 0; pointer-events: none`, z-index `WIDGET_DOCK_Z_INDEX`(160 — 사이드바 컨테이너가 z 150 쌓임 맥락이라 폭 조절 손잡이가 창 위로 새지 않고, Mantine 모달 200·팝오버 300 아래. 탭 화면 안 드롭다운은 z 1000 이라 창 위에 보인다). 접힌 아이콘은 `dockStackOrder` 로 펼친 창들보다 항상 위에 그린다. 화면 크기는 창이 있을 때만 층이 rAF 로 구독한다. 등록부에 아직 없는 창은 그리지 않고 상태에만 남긴다.
 
 ### 화면 문맥 전달(2026-10-06)

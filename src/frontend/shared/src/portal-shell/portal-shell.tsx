@@ -2,6 +2,7 @@
 
 import { type ComponentType, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { IconCamera } from "@tabler/icons-react";
 import { signOut } from "next-auth/react";
 import { readSecureJson, writeSecureJson } from "../secure-storage";
@@ -31,6 +32,7 @@ import { numberDuplicateTitles } from "./tab-duplicates";
 import { Dashboard } from "./dashboard/Dashboard";
 import { FavoriteFolderPickerModal, type FavoriteFolderChoice } from "./FavoriteFolderPickerModal";
 import { TabPageContext } from "./tab-page-context";
+import { captureFileName, capturePng, downloadBlob, startClipboardWrite, warmCapture } from "./capture";
 import { CarryStateProvider, createCarryRegistryMap, type CarryRegistry } from "./carry-state";
 import { MdmMetaProvider, mdmMetaTabProps } from "../mdm-meta/context";
 import { ErrorBoundary } from "../components/error-boundary";
@@ -84,13 +86,6 @@ export interface PortalShellWidgetDock {
 }
 
 const EMPTY_WIDGET_REGISTRY: WidgetRegistry = {};
-
-/**
- * 화면 캡처에 넣을 글꼴 CSS — 처음 찍을 때 한 번 만들어 페이지가 살아 있는 동안 다시 쓴다.
- * html-to-image 는 기본으로 찍을 때마다 문서의 @font-face(Pretendard 조각 92개, 약 3MB)를 모아 base64 로 바꾼다.
- * 만들다 실패하면 undefined 로 두어 라이브러리 기본 동작(매번 만들기)을 따른다.
- */
-let captureFontEmbedCss: Promise<string | undefined> | null = null;
 
 function flattenMenuLeaves(items: PortalShellMenuItem[]): PortalShellMenuItem[] {
   return items.flatMap((item) => {
@@ -268,7 +263,11 @@ const TabPageSlot = memo(function TabPageSlot({
   }, [TabComponent, isLoading, errorMessage, snapshot, tabId, handleSnapshotChange]);
 
   return (
-    <div className="portal-shell__tab-page" style={{ display: isActive ? "flex" : "none" }}>
+    <div
+      className="portal-shell__tab-page"
+      data-active={isActive ? "true" : "false"}
+      style={{ display: isActive ? "flex" : "none" }}
+    >
       {/* MDM 화면 메타 공급자(spec 2026-10-03 B7) — 탭 pageId 의 모듈로 그리드·폼 캡션·툴팁 메타를 받는다. useTabPage 를 읽으므로 안쪽에 둔다.
           mdmMeta 엔드포인트가 없는 모듈(analog) 탭은 미리 꺼 요청을 보내지 않고, 다른 모듈로 받는 모듈(mdm → mcm)은 그 모듈로 부른다. */}
       <TabPageContext.Provider value={contextValue}>
@@ -621,56 +620,45 @@ export function PortalShell({
   );
 
   /**
-   * 탭 우클릭 '캡처'·머리 「캡처」 단추 — 그 탭 화면을 PNG 로 내려받는다. 보이는 화면만 찍히므로 다른 탭이면 먼저 그 탭으로 옮긴다.
+   * 탭 우클릭 '캡처'·머리 「캡처」 단추 — 그 탭 화면을 PNG 로 내려받고 클립보드에도 넣는다.
+   * 보이는 화면만 찍히므로 다른 탭이면 먼저 그 탭으로 옮긴다. 찍기·내려받기·클립보드는 ./capture 가 맡는다.
    *
-   * <p>html-to-image 의 `toPng` 으로 `.portal-shell__content-area` 를 PNG dataURL 로 변환 후
-   * blob 다운로드. 파일명: {탭제목 sanitize}-{ISO 시각}.png
-   *
-   * <p>html-to-image 는 SVG foreignObject 로 DOM 을 감싸 렌더 — 글꼴 metric 측정을 안 해서
-   * 한글 baseline 잘림 같은 html2canvas 의 알려진 issue 가 없다. dynamic import 로 lazy 로드.
-   *
-   * <p>속도: html-to-image 는 요소마다 계산된 스타일 전체를 복사하므로 복사할 요소 수가 시간을 정한다.
-   * 안 보이는 탭(`display:none` 인 탭 페이지)은 그림에 나오지 않으므로 `filter` 로 복사에서 뺀다.
-   * 글꼴 CSS 는 {@link captureFontEmbedCss} 로 한 번만 만든다. 탭 7개에서 14초 → 3초(2026-12-17 실측).
+   * <p>클립보드 쓰기는 누른 순간에 시작해야 브라우저가 허용하므로, 첫 await 전에 시작하고 그림은 나중에 채운다.
    */
   const captureTab = useCallback(
     async (tabId: string) => {
       const tab = tabs.find((t) => t.id === tabId);
       if (!tab) return;
-      if (tabId !== activeTabIdRef.current) {
-        navigateToTab(tabId, tab.pageId);
-        // 탭 전환(display 전환)이 화면에 그려진 뒤 찍는다.
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        );
-      }
-      const target = document.querySelector<HTMLElement>(".portal-shell__content-area");
-      if (!target) return;
+      let resolvePng: (blob: Blob) => void = () => {};
+      let rejectPng: (reason: unknown) => void = () => {};
+      const png = new Promise<Blob>((resolve, reject) => {
+        resolvePng = resolve;
+        rejectPng = reject;
+      });
+      const copied = startClipboardWrite(png);
       try {
-        const { toPng, getFontEmbedCSS } = await import("html-to-image");
-        const hiddenPages = new Set<Element>(
-          Array.from(target.children).filter(
-            (el) => el.classList.contains("portal-shell__tab-page") && (el as HTMLElement).style.display === "none"
-          )
-        );
-        captureFontEmbedCss ??= getFontEmbedCSS(document.body).catch(() => undefined);
-        const fontEmbedCSS = await captureFontEmbedCss;
-        const dataUrl = await toPng(target, {
-          backgroundColor: "#ffffff",
-          pixelRatio: window.devicePixelRatio || 1,
-          filter: (node) => !hiddenPages.has(node),
-          ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
+        if (tabId !== activeTabIdRef.current) {
+          navigateToTab(tabId, tab.pageId);
+          // 탭 전환(display 전환)이 화면에 그려진 뒤 찍는다.
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          );
+        }
+        const target = document.querySelector<HTMLElement>(".portal-shell__content-area");
+        if (!target) throw new Error("캡처할 화면 영역이 없습니다.");
+        const blob = await capturePng(target);
+        resolvePng(blob);
+        downloadBlob(blob, captureFileName(tab.title));
+        const inClipboard = await copied;
+        notifications.show({
+          message: inClipboard ? "화면을 내려받고 클립보드에 넣었습니다." : "화면을 내려받았습니다.",
+          color: "teal",
+          autoClose: 2000,
         });
-        const tabTitle = tab.title?.replace(/[\\/:*?"<>|]/g, "_") || "screen";
-        const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-        const a = document.createElement("a");
-        a.href = dataUrl;
-        a.download = `${tabTitle}-${ts}.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
       } catch (err) {
+        rejectPng(err);
         console.error("[PortalShell] capture failed", err);
+        notifications.show({ message: "화면을 캡처하지 못했습니다.", color: "red", autoClose: 3000 });
       }
     },
     [tabs, navigateToTab]
@@ -692,6 +680,11 @@ export function PortalShell({
       setIsCapturing(false);
     }
   }, [captureTab, activeTabIdRef]);
+  // 단추에 마우스를 올리면 미리 찍어 둔다 — 누를 때는 기억해 둔 결과를 PNG 로만 바꿔 바로 끝난다.
+  const warmActiveTabCapture = useCallback(() => {
+    if (capturingRef.current) return;
+    warmCapture(document.querySelector<HTMLElement>(".portal-shell__content-area"));
+  }, []);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -854,8 +847,10 @@ export function PortalShell({
                 className="portal-shell__capture"
                 disabled={!activeTab || isCapturing}
                 onClick={() => void captureActiveTab()}
+                onPointerEnter={warmActiveTabCapture}
+                onFocus={warmActiveTabCapture}
                 aria-label="화면 캡처"
-                title="지금 화면을 PNG 로 내려받습니다"
+                title="지금 화면을 PNG 로 내려받고 클립보드에 넣습니다"
                 data-testid="portal-capture"
               >
                 <IconCamera size={16} stroke={2} />
