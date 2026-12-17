@@ -94,7 +94,7 @@ class TermJsonListParserCharacterizationTest {
         MdmTermRepository repo = mock(MdmTermRepository.class);
         TermEmbeddingRepository embeddings = mock(TermEmbeddingRepository.class);
         TermMngService service = new TermMngService(repo, embeddings,
-                new TermRecommendationCache(repo, embeddings), mock(TermEmbeddingEncoder.class), mock(TermWriter.class));
+                new TermRecommendationCache(repo, embeddings, mock(TermEmbeddingEncoder.class)), mock(TermEmbeddingEncoder.class), mock(TermWriter.class));
 
         for (Case c : MATRIX) {
             when(repo.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(term(c.raw())));
@@ -113,7 +113,7 @@ class TermJsonListParserCharacterizationTest {
         MdmTermRepository repo = mock(MdmTermRepository.class);
         TermEmbeddingRepository embeddings = mock(TermEmbeddingRepository.class);
         TermMngService service = new TermMngService(repo, embeddings,
-                new TermRecommendationCache(repo, embeddings), mock(TermEmbeddingEncoder.class), mock(TermWriter.class));
+                new TermRecommendationCache(repo, embeddings, mock(TermEmbeddingEncoder.class)), mock(TermEmbeddingEncoder.class), mock(TermWriter.class));
         when(repo.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(term("null")));
 
         TermSearchRequest byKeyword = new TermSearchRequest();
@@ -133,7 +133,7 @@ class TermJsonListParserCharacterizationTest {
         MdmTermRepository repo = mock(MdmTermRepository.class);
         TermEmbeddingRepository embeddings = mock(TermEmbeddingRepository.class);
         TermMngService service = new TermMngService(repo, embeddings,
-                new TermRecommendationCache(repo, embeddings), mock(TermEmbeddingEncoder.class), mock(TermWriter.class));
+                new TermRecommendationCache(repo, embeddings, mock(TermEmbeddingEncoder.class)), mock(TermEmbeddingEncoder.class), mock(TermWriter.class));
         TermSearchRequest bySystem = new TermSearchRequest();
         bySystem.setSystems("MES");
 
@@ -150,7 +150,7 @@ class TermJsonListParserCharacterizationTest {
     void 추천_캐시_항목의_목록_칸() {
         MdmTermRepository repo = mock(MdmTermRepository.class);
         TermEmbeddingRepository embeddings = mock(TermEmbeddingRepository.class);
-        TermRecommendationCache cache = new TermRecommendationCache(repo, embeddings);
+        TermRecommendationCache cache = new TermRecommendationCache(repo, embeddings, mock(TermEmbeddingEncoder.class));
 
         for (Case c : MATRIX) {
             when(repo.findById(1L)).thenReturn(Optional.of(term(c.raw())));

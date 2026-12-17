@@ -79,3 +79,14 @@ describe("resolveLabels", () => {
     ).toBe("긴 / 중간 / 중간");
   });
 });
+
+describe("suggestLabels — 서버 LabelSuggester 와 같은 규칙(D-170 낱말 바꿈용)", () => {
+  it("긴 = 논리명, 중간·짧은 = 공백 제거 → 앞 단어부터 떼기", async () => {
+    const { suggestLabels } = await import("../../../pages/dma/columnMng/labels");
+    expect(suggestLabels("제품 타입 책임자")).toEqual({ labelLong: "제품 타입 책임자", labelMid: "제품 타입 책임자", labelShort: "타입책임자" });
+    expect(suggestLabels("  원재료   코일 두께 ")).toEqual({ labelLong: "원재료 코일 두께", labelMid: "원재료 코일 두께", labelShort: "코일두께" });
+    expect(suggestLabels("")).toEqual({ labelLong: "", labelMid: "", labelShort: "" });
+    expect(suggestLabels("가".repeat(25)).labelLong).toBe("");
+    expect(suggestLabels("가나다라마바 사아자차카타파").labelMid).toBe("사아자차카타파");
+  });
+});

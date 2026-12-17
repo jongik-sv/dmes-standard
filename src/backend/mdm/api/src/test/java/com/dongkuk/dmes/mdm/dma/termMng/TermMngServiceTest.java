@@ -215,6 +215,49 @@ class TermMngServiceTest extends AbstractMdmSharedDbTest {
         assertTrue(result.getWarnings().isEmpty());
     }
 
+    // ── 결정 4·8 (2026-12-17) — 동의어 겹침 경고 · [동의어로 등록] ──
+
+    @Test
+    void 동의어가_다른_용어의_표기와_같으면_저장하고_약어를_붙여_경고한다() {
+        TermSaveRequest shape = req("형태", 1, "겉모양");
+        shape.setEngAbbr("SHP");
+        service.save(shape);
+
+        TermSaveRequest type = req("유형", 1, "같은 성질의 묶음");
+        type.setSynonyms("형태(ERP)");
+        TermSaveResult result = service.save(type);
+
+        assertTrue(termRepository.findByTermNameAndSenseNo("유형", 1).isPresent(), "경고여도 저장은 성공해야 한다");
+        assertEquals(List.of("SYNONYM_CLASH"), result.getWarnings());
+        assertEquals(List.of("동의어 「형태(ERP)」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요."),
+                result.getSynonymWarnings());
+    }
+
+    @Test
+    void 동의어로_등록하면_새_용어없이_대상_동의어에_더해지고_1차_추천에_정확히_잡힌다() {
+        TermSaveRequest worker = req("근로자", 1, "근로를 제공하는 사람");
+        worker.setSynonyms("노동자");
+        Long workerId = service.save(worker).getTermId();
+        long before = termRepository.count();
+
+        TermSaveRequest add = new TermSaveRequest();
+        add.setSynonymOf(workerId);
+        add.setTermName("작업자");
+        TermSaveResult result = service.save(add);
+
+        assertEquals(workerId, result.getTermId());
+        assertEquals(before, termRepository.count(), "새 용어는 만들지 않는다");
+        assertEquals("[\"노동자\",\"작업자\"]", termRepository.findById(workerId).orElseThrow().getSynonyms());
+
+        RecommendRequest reco = new RecommendRequest();
+        reco.setTermName("작업자");
+        @SuppressWarnings("unchecked")
+        List<com.dongkuk.dmes.mdm.dma.termMng.dto.RecommendCandidate> candidates =
+                (List<com.dongkuk.dmes.mdm.dma.termMng.dto.RecommendCandidate>) (List<?>) service.recommend(reco).get("candidates");
+        assertTrue(candidates.stream().anyMatch(c -> workerId.equals(c.getTermId()) && c.getScore() == 1.0d),
+                candidates.toString());
+    }
+
     // ── I12 ──
 
     @Test

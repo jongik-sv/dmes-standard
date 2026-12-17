@@ -129,6 +129,11 @@ public final class TermDictionary {
         return maxAbbrParts;
     }
 
+    /** 용어의 동의어 낱말(끝의 {@code (시스템)} 을 뗀 것, 등록 순서). 화면 「사용할 말」 후보에 쓴다(D-170). */
+    public static List<String> synonymWords(TermEntry term) {
+        return term == null ? List.of() : parseSurfaces(term.synonymsJson());
+    }
+
     /** D3 관대 파서 — 동의어·별칭 JSON 에서 표면형 문자열만 뽑는다. */
     static List<String> parseSurfaces(String json) {
         List<String> out = new ArrayList<>();

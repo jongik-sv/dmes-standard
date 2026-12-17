@@ -1,0 +1,9 @@
+용어명,영문명,약어,동의어,별칭,정의,사용 시스템
+구분,Type,TYPE,"유형,종류,타입",,대상을 성질에 따라 나눈 갈래,"MES,ERP"
+유형,Type,TYPE,,,성질이나 특징이 같은 것끼리 묶은 갈래,MES
+작업자,Worker,WRKR,,,작업을 직접 하는 사람,MES
+근로자,Worker,,,,근로 계약을 맺고 일하는 사람,ERP
+형태,Shape,SHP,,,사물의 생김새,MES
+거래처,Customer,CUST,고객사(ERP),,물품을 사고파는 상대 회사,"ERP,MES"
+거래처,Vendor,VEND,,공급사,물품을 공급하는 회사,ERP
+코일번호,Coil No,COIL_NO,,,코일 한 개를 가리키는 번호,MES

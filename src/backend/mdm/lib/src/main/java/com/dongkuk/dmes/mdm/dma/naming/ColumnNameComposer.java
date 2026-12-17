@@ -41,7 +41,7 @@ public final class ColumnNameComposer {
         List<String> phys = new ArrayList<>(tokens.size());
         boolean placeholder = false;
         for (NameToken token : tokens) {
-            logical.add(token.selected() != null ? token.selected().termName() : token.surface());
+            logical.add(wordOf(token));
             phys.add(token.abbr());
             placeholder |= isPlaceholder(token.status());
         }
@@ -89,6 +89,23 @@ public final class ColumnNameComposer {
         }
         return new NameComposition(Direction.REVERSE, input, List.copyOf(tokens),
                 String.join(" ", logical), normalized, placeholder);
+    }
+
+    /**
+     * 논리명에 쓸 낱말(D-170). 고른 용어를 동의어로 찾았으면 입력한 말 그대로 두고, 표기·별칭으로 찾았으면 대표 용어
+     * 이름을 쓴다. 용어가 없으면(미등록) 입력한 말이다. 물리명은 어느 쪽이든 고른 용어의 약어다.
+     */
+    public static String wordOf(NameToken token) {
+        TermEntry selected = token.selected();
+        if (selected == null) {
+            return token.surface();
+        }
+        for (TermCandidate c : token.candidates()) {
+            if (c.term() == selected) {
+                return c.via() == MatchVia.SYNONYM ? token.surface() : selected.termName();
+            }
+        }
+        return selected.termName();
     }
 
     /** UNKNOWN·NO_ABBR 은 물리명에서 {@code ***} 자리다(불변 규칙 I1). */

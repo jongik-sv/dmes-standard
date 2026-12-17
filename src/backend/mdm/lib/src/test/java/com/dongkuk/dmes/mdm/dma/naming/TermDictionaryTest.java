@@ -91,4 +91,11 @@ class TermDictionaryTest {
         assertEquals(0, dict.maxAbbrParts());
         assertEquals(null, dict.byAbbr("COIL"));
     }
+
+    @Test
+    void 동의어_낱말은_끝의_시스템_괄호를_떼고_순서대로다() {
+        // 화면 「사용할 말」 후보(D-170) — 별칭은 넣지 않는다.
+        assertEquals(List.of("배치", "배치넘버"), TermDictionary.synonymWords(NamingFixtures.COIL));
+        assertEquals(List.of(), TermDictionary.synonymWords(NamingFixtures.THICKNESS));
+    }
 }

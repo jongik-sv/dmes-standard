@@ -113,7 +113,7 @@ class TermMngSaveWriteCharacterizationTest {
         InOrder order = inOrder(repo, embeddings, encoder, cache);
         order.verify(repo).saveAndFlush(any(MdmTerm.class));
         order.verify(embeddings).clearEmbedding(TERM_ID);
-        order.verify(encoder).encode("편차: 기준값과의 차이 (Deviation)");
+        order.verify(encoder).encode("편차 (Deviation)");
         order.verify(embeddings).updateEmbedding(eq(TERM_ID), eq(TermEmbeddingCodec.encode(VECTOR)), eq("m1"));
         order.verify(cache).refresh(TERM_ID);
     }
@@ -131,7 +131,7 @@ class TermMngSaveWriteCharacterizationTest {
     }
 
     @Test
-    void 인코딩_입력_세_칸이_그대로면_임베딩을_건드리지_않는다() {
+    void 인코딩_입력_두_칸이_그대로면_임베딩을_건드리지_않는다() {
         when(encoder.isEnabled()).thenReturn(true);
         existing();
 
@@ -144,15 +144,40 @@ class TermMngSaveWriteCharacterizationTest {
     }
 
     @Test
-    void 정의가_바뀌면_기존_용어도_다시_인코딩한다() {
+    void 정의만_바뀌면_다시_인코딩하지_않는다() {
+        // 결정 7(2026-12-17) — 인코딩 입력은 표기·영문명뿐이라 정의를 고쳐도 벡터는 그대로다.
         when(encoder.isEnabled()).thenReturn(true);
         existing().setDefinition("옛 정의");
 
         service.save(req(TERM_ID, null));
 
+        verify(repo).saveAndFlush(any(MdmTerm.class));
+        verify(embeddings, never()).clearEmbedding(anyLong());
+        verify(encoder, never()).encode(anyString());
+        verify(cache).refresh(TERM_ID);
+    }
+
+    @Test
+    void 영문명이_바뀌면_기존_용어도_다시_인코딩한다() {
+        when(encoder.isEnabled()).thenReturn(true);
+        existing().setEngName("Old Deviation");
+
+        service.save(req(TERM_ID, null));
+
         verify(embeddings).clearEmbedding(TERM_ID);
-        verify(encoder).encode("편차: 기준값과의 차이 (Deviation)");
+        verify(encoder).encode("편차 (Deviation)");
         verify(embeddings).updateEmbedding(eq(TERM_ID), any(byte[].class), eq("m1"));
+    }
+
+    @Test
+    void 표기가_바뀌면_기존_용어도_다시_인코딩한다() {
+        when(encoder.isEnabled()).thenReturn(true);
+        existing().setTermName("옛 편차");
+
+        service.save(req(TERM_ID, null));
+
+        verify(embeddings).clearEmbedding(TERM_ID);
+        verify(encoder).encode("편차 (Deviation)");
     }
 
     @Test
@@ -192,7 +217,7 @@ class TermMngSaveWriteCharacterizationTest {
         Map<String, Object> out = service.reencodeBatch(req);
 
         assertEquals(Map.of("enabled", true, "processed", 1, "remaining", 2, "done", false), out);
-        verify(encoder).encode("가: 정의 가");
+        verify(encoder).encode("가");
         verify(cache).refresh(7L);
         verify(cache, never()).refresh(8L);
         verify(cache, never()).refresh(9L);

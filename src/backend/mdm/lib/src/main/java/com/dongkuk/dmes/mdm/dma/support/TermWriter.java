@@ -38,7 +38,7 @@ public class TermWriter {
     /**
      * 저장하고, {@code reencode} 면 임베딩을 먼저 지운 뒤(인코더가 켜져 있으면) 다시 인코딩한다. 캐시는 커밋 뒤에 갱신한다.
      *
-     * @param reencode 인코딩 입력(표기·정의·영문명)이 바뀌었거나 새 용어인지(I12)
+     * @param reencode 인코딩 입력(표기·영문명)이 바뀌었거나 새 용어인지(I12). 정의는 인코딩 입력이 아니다(결정 7, 2026-12-17)
      * @throws IllegalStateException 임베딩 갱신 대상 행이 하나가 아닐 때
      */
     public MdmTerm save(MdmTerm entity, boolean reencode) {
@@ -50,8 +50,7 @@ public class TermWriter {
             // I12 — 먼저 지운다(옛 벡터 + 새 modelId 조합이 남아 I11 을 영영 못 걸리게 하는 사고 방지).
             embeddingRepository.clearEmbedding(termId);
             if (encoder.isEnabled()) {
-                float[] vector = encoder.encode(
-                        buildEncodingInput(saved.getTermName(), saved.getDefinition(), saved.getEngName()));
+                float[] vector = encoder.encode(buildEncodingInput(saved.getTermName(), saved.getEngName()));
                 byte[] bytes = TermEmbeddingCodec.encode(vector);
                 int updated = embeddingRepository.updateEmbedding(termId, bytes, encoder.modelId());
                 if (updated != 1) {
@@ -78,7 +77,7 @@ public class TermWriter {
      */
     public boolean reencode(MdmTerm term) {
         Long termId = term.getTermId();
-        float[] vector = encoder.encode(buildEncodingInput(term.getTermName(), term.getDefinition(), term.getEngName()));
+        float[] vector = encoder.encode(buildEncodingInput(term.getTermName(), term.getEngName()));
         byte[] bytes = TermEmbeddingCodec.encode(vector);
         int updated = embeddingRepository.updateEmbedding(termId, bytes, encoder.modelId());
         if (updated != 1) {
@@ -89,14 +88,12 @@ public class TermWriter {
     }
 
     /**
-     * I9·I18 — 인코딩 입력 문자열은 {@code "{표기}: {정의} ({영문명})"} 다(term-embedding.md §2, D-025).
-     * 값은 strip 하고, 정의가 비면 {@code ": {정의}"}, 영문명이 비면 {@code " ({영문명})"} 를 뺀다.
+     * I9·I18 — 인코딩 입력 문자열은 {@code "{표기} ({영문명})"} 다(term-embedding.md §2, 결정 7 — 2026-12-17). 저장 벡터와 추천
+     * 질의가 같은 형식을 쓴다. 정의는 넣지 않는다 — 정의까지 넣은 옛 형식({@code in1})은 표기만으로 묻는 질의와 어긋나 점수가 낮고
+     * 합성어와 섞였다. 값은 strip 하고, 영문명이 비면 {@code " ({영문명})"} 를 뺀다.
      */
-    public static String buildEncodingInput(String termName, String definition, String engName) {
+    public static String buildEncodingInput(String termName, String engName) {
         StringBuilder sb = new StringBuilder(termName == null ? "" : termName.strip());
-        if (definition != null && !definition.isBlank()) {
-            sb.append(": ").append(definition.strip());
-        }
         if (engName != null && !engName.isBlank()) {
             sb.append(" (").append(engName.strip()).append(')');
         }

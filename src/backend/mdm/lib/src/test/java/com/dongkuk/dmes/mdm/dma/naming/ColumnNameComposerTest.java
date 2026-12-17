@@ -51,16 +51,38 @@ class ColumnNameComposerTest {
     }
 
     @Test
-    void F4_동의어는_표준_용어로_치환한다() {
+    void F4_동의어는_입력한_말을_논리명에_남기고_물리명은_대표_용어_약어다() {
+        // D-170 — 같은 용어를 익숙한 말로 부른다. 논리명은 입력한 말, 물리명은 대표 용어 약어 하나다.
         NameComposition c = composer.forward("원자재 두께");
 
         NameToken first = c.tokens().get(0);
         assertEquals(TokenStatus.SYNONYM, first.status());
         assertEquals("원자재", first.surface());
         assertEquals("원재료", first.selected().termName());
+        assertEquals("원자재", ColumnNameComposer.wordOf(first));
         assertEquals("RMTL", first.abbr());
-        assertEquals("원재료 두께", c.logicalName());
+        assertEquals("원자재 두께", c.logicalName());
         assertEquals("RMTL_THK", c.physName());
+    }
+
+    @Test
+    void F4b_별칭은_대표_용어로_바꾼다() {
+        // 별칭은 옛 약어·철자가 다른 표기다 — 논리명에 남기지 않고 대표 용어 이름으로 바꾼다.
+        NameComposition c = composer.forward("코일ID 두께");
+
+        NameToken first = c.tokens().get(0);
+        assertEquals("코일ID", first.surface());
+        assertEquals("코일", ColumnNameComposer.wordOf(first));
+        assertEquals("코일 두께", c.logicalName());
+        assertEquals("COIL_THK", c.physName());
+    }
+
+    @Test
+    void F4c_대표_용어와_미등록은_글자_그대로다() {
+        NameComposition c = composer.forward("원재료 편차");
+
+        assertEquals("원재료", ColumnNameComposer.wordOf(c.tokens().get(0)));
+        assertEquals("편차", ColumnNameComposer.wordOf(c.tokens().get(1)));
     }
 
     @Test
@@ -71,6 +93,7 @@ class ColumnNameComposerTest {
         assertEquals(TokenStatus.AMBIGUOUS, token.status());
         assertEquals(List.of(3L, 4L), token.candidates().stream().map(x -> x.term().termId()).toList());
         assertEquals("코일", token.selected().termName());
+        assertEquals("배치", c.logicalName(), "첫 후보가 동의어로 걸렸으므로 입력한 말을 남긴다");
         assertEquals("COIL", c.physName());
         assertFalse(c.placeholder());
     }
@@ -181,7 +204,7 @@ class ColumnNameComposerTest {
 
         assertEquals(List.of("원자재", "두께"), surfaces(c));
         assertEquals(TokenStatus.SYNONYM, c.tokens().get(0).status());
-        assertEquals("원재료 두께", c.logicalName());
+        assertEquals("원자재 두께", c.logicalName());
         assertEquals("RMTL_THK", c.physName());
     }
 
@@ -261,6 +284,32 @@ class ColumnNameComposerTest {
 
         assertEquals("***", c.logicalName());
         assertTrue(c.placeholder());
+    }
+
+    /** 숙어 용어 — 여러 조각 약어를 가진 용어(고객사 = CUS_CMP)는 최장 일치로 한 덩어리로 잡히고, 역분해도 한 덩어리로 돌아온다. */
+    @Test
+    void F12_숙어_용어는_여러_조각_약어로_한_덩어리다() {
+        TermDictionary withIdiom = TermDictionary.of(List.of(
+                new TermEntry(1L, "고객", 1, "d", null, null, "CUS", null, null),
+                new TermEntry(2L, "업체", 1, "d", null, null, "CMP", null, null),
+                new TermEntry(3L, "고객사", 1, "d", null, null, "CUS_CMP", null, null),
+                new TermEntry(4L, "번호", 1, "d", null, null, "NO", null, null)));
+        ColumnNameComposer c = new ColumnNameComposer(withIdiom);
+
+        NameComposition spaced = c.forward("고객사 번호");
+        assertEquals("CUS_CMP_NO", spaced.physName());
+        assertEquals("고객사 번호", spaced.logicalName());
+        assertEquals(List.of("고객사", "번호"), surfaces(spaced));
+        assertEquals("CUS_CMP_NO", c.forward("고객사번호").physName());
+        // 풀어 쓴 이름도 물리명이 같다 — 컬럼 사전에서는 같은 컬럼이다(D-170 결정 2)
+        assertEquals("CUS_CMP_NO", c.forward("고객 업체 번호").physName());
+        assertEquals("고객사 번호", c.reverse("CUS_CMP_NO").logicalName());
+
+        // 숙어 용어가 없으면 고객 + 미등록 「사」 다
+        TermDictionary without = TermDictionary.of(withIdiom.all().stream().filter(t -> t.termId() != 3L).toList());
+        NameComposition plain = new ColumnNameComposer(without).forward("고객사 번호");
+        assertEquals(List.of("고객", "사", "번호"), surfaces(plain));
+        assertTrue(plain.placeholder());
     }
 
     private static List<String> surfaces(NameComposition c) {

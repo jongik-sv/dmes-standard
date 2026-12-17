@@ -5,26 +5,57 @@
  *
  * 정본: docs/mdm/screens/termMng/termMng_기능설계서.md. mls `noticeMgmt` 패턴 + 새 유사어 추천 패널
  * (A-RECO, 리포에 선례가 없어 새로 만든다 — 순수 `setTimeout`+`AbortController`).
+ *
+ * 2026-12-17 결정 4·6·8:
+ *   - 새 용어 저장 전에 추천을 한 번 더 받아, 같은 이름(1차 정확 일치)이나 2차 0.85 이상 후보가 있으면 한 번 묻는다(공통 확인 창).
+ *   - 저장 응답의 동의어 겹침 경고(synonymWarnings)를 저장 뒤 보인다.
+ *   - 추천 행 [동의어로 등록] — 새 용어를 만들지 않고 입력한 표기를 그 후보 용어의 동의어로 저장한다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ContentBody, ContentPanel, ErrorModal, SearchArea, SearchField } from "@dk-oasis/shared/layout";
+import {
+  ContentBody,
+  ContentPanel,
+  ErrorModal,
+  SearchArea,
+  SearchField,
+  canDoButton,
+  useUserButtonRbac,
+} from "@dk-oasis/shared/layout";
+import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { AgDataGrid, GridLimitNotice, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { ProgressBar } from "@dk-oasis/shared/form";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { FIRST_SEARCH_LIMIT } from "@/oasis-screen";
 import { MdmPageLayout } from "@/shell";
 
-import { deleteTerm, reencodeBatch, saveTerm, searchTerms } from "./api";
+import { addSynonymTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
+import { findSimilarAlert, saveWarningLines, similarAlertMessage, type SimilarAlert } from "./similar";
 import { TermDetailPane, type TermDetailHandle } from "./TermDetailPane";
 import {
   emptyFilters,
   emptyTermForm,
   termFormFromRow,
+  type RecommendCandidate,
   type TermForm,
   type TermMngFilters,
   type TermRow,
 } from "./types";
+
+const SCREEN_ID = "termMng";
+
+/**
+ * 새 용어 저장 전 확인할 비슷한 용어 — 추천을 한 번 더 받는다(입력 중 디바운스 결과는 300ms 늦을 수 있다).
+ * 추천이 실패하면 묻지 않고 저장한다(추천은 저장을 막지 않는다).
+ */
+async function similarBeforeSave(form: TermForm): Promise<SimilarAlert | null> {
+  try {
+    const payload = await recommend(null, form.termName, form.engName);
+    return findSimilarAlert(payload.candidates ?? []);
+  } catch {
+    return null;
+  }
+}
 
 const TERM_COLUMNS: GridColumn[] = [
   { key: "termName", header: "표기", width: 140, align: "left" },
@@ -55,6 +86,12 @@ export default function TermMngPage() {
 
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchStatus, setBatchStatus] = useState<string | null>(null);
+
+  const confirm = useConfirm();
+  const { showMessage } = useMessage();
+  // 추천 행 [동의어로 등록] 은 머리 버튼이 아니라 PageLayout 이 권한을 보지 않는다 — 저장(save) 권한으로 직접 막는다.
+  const rbac = useUserButtonRbac(true);
+  const canSave = canDoButton(rbac, SCREEN_ID, "save");
 
   const gridRows = useMemo(
     () =>
@@ -147,24 +184,54 @@ export default function TermMngPage() {
       setErrorMessage(invalid);
       return;
     }
+    // 결정 6 — 새 용어만 묻는다(고치는 저장은 묻지 않는다). [취소] 면 저장하지 않고 폼을 그대로 둔다.
+    if (form.termId == null) {
+      const similar = await similarBeforeSave(form);
+      if (similar && !(await confirm(similarAlertMessage(similar)))) return;
+    }
     setIsBusy(true);
     setWarningMessage(null);
     try {
       const result = await saveTerm(form);
-      if (result.warnings && result.warnings.length > 0) {
-        setWarningMessage(
-          result.warnings.includes("ENG_ABBR_DUP")
-            ? `영문 약어 \`${form.engAbbr}\` 이 이미 다른 용어에서 쓰이고 있습니다.`
-            : result.warnings.join(", "),
-        );
-      }
+      const lines = saveWarningLines(result.warnings, result.synonymWarnings, form.engAbbr);
+      if (lines.length > 0) setWarningMessage(lines.join("\n"));
       await handleSearch(showAll);
     } catch (e) {
       setErrorMessage(e instanceof Error ? e.message : String(e));
     } finally {
       setIsBusy(false);
     }
-  }, [validate, handleSearch, showAll]);
+  }, [validate, handleSearch, showAll, confirm]);
+
+  /**
+   * 결정 8 [동의어로 등록] — 지금 입력한 새 용어의 표기를 후보 용어의 동의어로 저장한다. 새 용어는 만들지 않는다.
+   * 끝나면 목록을 다시 조회하고(새 폼도 비워진다) 알린다. 폼은 ref 로 읽는다 — 입력 값에 의존하면 추천 열이 매 글자 바뀐다(R12).
+   */
+  const handleRegisterSynonym = useCallback(async (candidate: RecommendCandidate) => {
+    const form = detailRef.current?.getForm() ?? null;
+    const word = form?.termName.trim() ?? "";
+    if (!form || form.termId != null || !word) return;
+    setIsBusy(true);
+    setWarningMessage(null);
+    try {
+      const result = await addSynonymTo(candidate.termId, word);
+      const exists = (result.warnings ?? []).includes("SYNONYM_EXISTS");
+      showMessage({
+        message: exists
+          ? `「${word}」은(는) 이미 용어 「${candidate.termName}」의 동의어입니다`
+          : `「${word}」을(를) 용어 「${candidate.termName}」의 동의어로 추가했습니다`,
+        alertType: exists ? "info" : "success",
+        toast: true,
+      });
+      const lines = saveWarningLines(result.warnings, result.synonymWarnings, "");
+      if (lines.length > 0) setWarningMessage(lines.join("\n"));
+      await handleSearch(showAll);
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIsBusy(false);
+    }
+  }, [handleSearch, showAll, showMessage]);
 
   /** B-004 삭제. */
   const handleDelete = useCallback(async () => {
@@ -210,7 +277,7 @@ export default function TermMngPage() {
   return (
     <MdmPageLayout
       group="dma"
-      screenId="termMng"
+      screenId={SCREEN_ID}
       title="용어 관리"
       buttons={[
         { id: "btn_search", label: "조회", onClick: () => void handleSearch(), type: "primary" as const, disabled: isBusy, action: "search" },
@@ -263,12 +330,17 @@ export default function TermMngPage() {
         </ContentPanel>
 
         <ContentBody direction="column" width={560} resizable storageKey="mdm.dma.termMng.detail">
-          <TermDetailPane ref={detailRef} busy={isBusy} />
+          <TermDetailPane
+            ref={detailRef}
+            busy={isBusy}
+            canRegisterSynonym={canSave}
+            onRegisterSynonym={handleRegisterSynonym}
+          />
         </ContentBody>
       </ContentBody>
 
       {warningMessage && (
-        <div role="alert" style={{ padding: "var(--spacing-sm) var(--spacing-md)", color: "var(--color-warning, #b45309)" }}>
+        <div role="alert" style={{ padding: "var(--spacing-sm) var(--spacing-md)", color: "var(--color-warning, #b45309)", whiteSpace: "pre-line" }}>
           {warningMessage}
         </div>
       )}

@@ -66,6 +66,20 @@ public class TermEmbeddingRepository {
     }
 
     /**
+     * 그 모델 값({@code EMBEDDING_MODEL})으로 만든 벡터만 읽는다. 다른 모델 값이거나 없으면 {@link Optional#empty()}.
+     * 추천 캐시가 쓴다 — 입력 형식·모델이 바뀐 뒤 재인코딩을 기다리는 옛 벡터를 새 질의와 비교하지 않는다(term-embedding.md §6 규칙 3).
+     */
+    public Optional<float[]> findEmbedding(long termId, String modelId) {
+        List<byte[]> rows = jdbcTemplate.query(
+                "SELECT EMBEDDING FROM TB_MDM_TERM WHERE TERM_ID = ? AND EMBEDDING_MODEL = ?",
+                (rs, rowNum) -> rs.getBytes(1), termId, modelId);
+        if (rows.isEmpty() || rows.get(0) == null) {
+            return Optional.empty();
+        }
+        return Optional.of(TermEmbeddingCodec.decode(rows.get(0)));
+    }
+
+    /**
      * I11 — {@code EMBEDDING_MODEL} 이 NULL 이거나 현재 활성 모델과 다른 행의 {@code TERM_ID} 를
      * 오름차순으로 전부 반환한다. 호출부가 청크(500건) 단위로 자른다(D6).
      */
@@ -77,19 +91,19 @@ public class TermEmbeddingRepository {
     }
 
     /**
-     * 부팅 시(또는 성능 시험의 {@code reloadAll}) 전체 캐시 적재용 — {@code EMBEDDING} 이 NULL 이 아닌
-     * 행 전부를 {@code termId → 벡터} 로 반환한다(I19).
+     * 부팅 시(또는 성능 시험의 {@code reloadAll}) 전체 캐시 적재용 — {@code EMBEDDING_MODEL} 이 그 모델 값인 행의 벡터를
+     * {@code termId → 벡터} 로 반환한다(I19, term-embedding.md §6 규칙 3). 다른 모델 값의 벡터(재인코딩 대기)는 싣지 않는다.
      */
-    public Map<Long, float[]> loadAllEmbeddings() {
+    public Map<Long, float[]> loadAllEmbeddings(String modelId) {
         Map<Long, float[]> out = new LinkedHashMap<>();
-        jdbcTemplate.query("SELECT TERM_ID, EMBEDDING FROM TB_MDM_TERM WHERE EMBEDDING IS NOT NULL",
+        jdbcTemplate.query("SELECT TERM_ID, EMBEDDING FROM TB_MDM_TERM WHERE EMBEDDING IS NOT NULL AND EMBEDDING_MODEL = ?",
                 (ResultSet rs) -> {
                     long termId = rs.getLong(1);
                     byte[] bytes = rs.getBytes(2);
                     if (bytes != null) {
                         out.put(termId, TermEmbeddingCodec.decode(bytes));
                     }
-                });
+                }, modelId);
         return out;
     }
 
