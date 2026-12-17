@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.termMng.dto;
 
 import java.util.List;
+import java.util.Map;
 
 /** {@code termMng} 그리드/상세 행 — 기능설계서 §3.2 G-001~G-006, §4 D-001~D-011. */
 public class TermRow {
@@ -16,6 +17,10 @@ public class TermRow {
     private List<String> aliases;
     private List<String> systems;
     private String stdBasis;
+    /** 구성 용어 ID(순서 있음). 단일어는 빈 목록(D-172). */
+    private List<Long> partIds = List.of();
+    /** 구성 용어 표시 정보 — {@code termId, termName, senseNo, engName, engAbbr, compound, homonym}. {@code partIds} 순서. */
+    private List<Map<String, Object>> parts = List.of();
 
     public Long getTermId() { return termId; }
     public String getTermName() { return termName; }
@@ -28,6 +33,8 @@ public class TermRow {
     public List<String> getAliases() { return aliases; }
     public List<String> getSystems() { return systems; }
     public String getStdBasis() { return stdBasis; }
+    public List<Long> getPartIds() { return partIds; }
+    public List<Map<String, Object>> getParts() { return parts; }
 
     public void setTermId(Long v) { this.termId = v; }
     public void setTermName(String v) { this.termName = v; }
@@ -40,4 +47,6 @@ public class TermRow {
     public void setAliases(List<String> v) { this.aliases = v; }
     public void setSystems(List<String> v) { this.systems = v; }
     public void setStdBasis(String v) { this.stdBasis = v; }
+    public void setPartIds(List<Long> v) { this.partIds = v; }
+    public void setParts(List<Map<String, Object>> v) { this.parts = v; }
 }

@@ -312,6 +312,63 @@ class ColumnNameComposerTest {
         assertTrue(plain.placeholder());
     }
 
+    /** D-172 결정 13 — 띄어 쓴 덩어리가 통째로 합성어와 맞으면 합성어 하나다. 논리명은 입력한 그대로, 물리명은 합성어 약어. */
+    @Test
+    void F13_띄어_쓴_합성어는_덩어리가_통째로_맞을_때만_찾는다() {
+        TermDictionary dict = TermDictionary.of(List.of(
+                new TermEntry(1L, "작업", 1, "d", null, null, "WK", null, null),
+                new TermEntry(2L, "사번", 1, "d", null, null, "UID", null, null),
+                new TermEntry(3L, "작업자", 1, "d", null, null, "WRKR", null, null),
+                new TermEntry(4L, "작업자사번", 1, "d", null, null, "WK_UID", null, null, List.of(1L, 2L)),
+                new TermEntry(5L, "고객", 1, "d", null, null, "CUS", null, null),
+                new TermEntry(6L, "업체", 1, "d", null, null, "CMP", null, null),
+                new TermEntry(7L, "고객사", 1, "d", null, null, "CUS_CMP", null, null, List.of(5L, 6L)),
+                new TermEntry(8L, "번호", 1, "d", null, null, "NO", null, null),
+                new TermEntry(9L, "고객사번호", 1, "d", null, null, "CUS_CMP_NO", null, null, List.of(7L, 8L))));
+        ColumnNameComposer c = new ColumnNameComposer(dict);
+
+        NameComposition spaced = c.forward("작업자 사번");
+        assertEquals(List.of("작업자 사번"), surfaces(spaced));
+        assertEquals("WK_UID", spaced.physName());
+        assertEquals("작업자 사번", spaced.logicalName());
+        assertEquals(4L, spaced.tokens().get(0).selected().termId());
+
+        NameComposition joined = c.forward("작업자사번");
+        assertEquals("WK_UID", joined.physName());
+        assertEquals("작업자사번", joined.logicalName());
+        // 풀어 쓴 이름도 물리명이 같다 — 같은 컬럼(D-170 결정 2)
+        assertEquals("WK_UID", c.forward("작업 사번").physName());
+        // 덩어리 안을 잘라 맞추지 않는다 — 「고객 사번」은 고객 + 사번(고객사 + 번 아님)
+        NameComposition other = c.forward("고객 사번");
+        assertEquals(List.of("고객", "사번"), surfaces(other));
+        assertEquals("CUS_UID", other.physName());
+        // 뒤에 더 붙어도 합성어 덩어리는 그대로 찾는다
+        NameComposition longer = c.forward("작업자 사번 번호");
+        assertEquals(List.of("작업자 사번", "번호"), surfaces(longer));
+        assertEquals("WK_UID_NO", longer.physName());
+        assertEquals("작업자 사번 번호", longer.logicalName());
+        // 합성어로 된 합성어 — 가장 많이 잇는 쪽을 먼저 본다
+        NameComposition nested = c.forward("고객사 번호");
+        assertEquals(List.of("고객사 번호"), surfaces(nested));
+        assertEquals("CUS_CMP_NO", nested.physName());
+        // 역분해는 가장 긴 약어 — 합성어 이름 그대로
+        assertEquals("고객사번호", c.reverse("CUS_CMP_NO").logicalName());
+    }
+
+    /** 구성 용어가 없는 단일어는 띄어 쓴 덩어리를 잇지 않는다 — 합성어만 덩어리를 넘는다(결정 13). */
+    @Test
+    void F13b_단일어는_띄어_쓴_덩어리를_잇지_않는다() {
+        TermDictionary dict = TermDictionary.of(List.of(
+                new TermEntry(1L, "작업", 1, "d", null, null, "WK", null, null),
+                new TermEntry(2L, "사번", 1, "d", null, null, "UID", null, null),
+                new TermEntry(3L, "작업자", 1, "d", null, null, "WRKR", null, null),
+                new TermEntry(4L, "작업자사번", 1, "d", null, null, "WRKRUID", null, null)));
+        ColumnNameComposer c = new ColumnNameComposer(dict);
+        assertEquals(List.of("작업자", "사번"), surfaces(c.forward("작업자 사번")));
+        assertEquals("WRKR_UID", c.forward("작업자 사번").physName());
+        assertEquals("WRKRUID", c.forward("작업자사번").physName());
+    }
+
     private static List<String> surfaces(NameComposition c) {
         return c.tokens().stream().map(NameToken::surface).toList();
     }

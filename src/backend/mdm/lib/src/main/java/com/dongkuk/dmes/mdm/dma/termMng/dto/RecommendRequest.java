@@ -21,6 +21,12 @@ public class RecommendRequest {
     private Integer stage2TopN;
     /** 2차(의미) 추천 최소 코사인 유사도. */
     private Double minScore;
+    /** 합성어 확인(D-172)을 함께 받을지. 참이면 응답에 {@code compound} 가 붙는다(구성 후보·자동 약어·같은 구성 합성어·문제). */
+    private Boolean withCompound;
+    /** 합성어 확인용 — 지금 입력한 영문 약어(옛 약어로 구성 후보를 찾는다, 결정 16). */
+    private String engAbbr;
+    /** 합성어 확인용 — 지금 고른 구성 용어 ID, 쉼표 구분(OASIS 파라미터는 배열을 받지 못한다). */
+    private String partIds;
 
     public Long getTermId() { return termId; }
     public String getTermName() { return termName; }
@@ -29,6 +35,9 @@ public class RecommendRequest {
     public Integer getStage1TopN() { return stage1TopN; }
     public Integer getStage2TopN() { return stage2TopN; }
     public Double getMinScore() { return minScore; }
+    public Boolean getWithCompound() { return withCompound; }
+    public String getEngAbbr() { return engAbbr; }
+    public String getPartIds() { return partIds; }
 
     public void setTermId(Long v) { this.termId = v; }
     public void setTermName(String v) { this.termName = v; }
@@ -37,4 +46,7 @@ public class RecommendRequest {
     public void setStage1TopN(Integer v) { this.stage1TopN = v; }
     public void setStage2TopN(Integer v) { this.stage2TopN = v; }
     public void setMinScore(Double v) { this.minScore = v; }
+    public void setWithCompound(Boolean v) { this.withCompound = v; }
+    public void setEngAbbr(String v) { this.engAbbr = v; }
+    public void setPartIds(String v) { this.partIds = v; }
 }
