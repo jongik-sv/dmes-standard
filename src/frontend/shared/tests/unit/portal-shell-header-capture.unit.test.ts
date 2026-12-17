@@ -30,8 +30,11 @@ for (const name of ["localStorage", "sessionStorage"] as const) {
 vi.mock("next-auth/react", () => ({ signOut: vi.fn(async () => undefined) }));
 
 // 셸은 html-to-image 를 동적 import 로 부른다 — vi.mock 이 동적 import 도 가로챈다.
-const toPng = vi.hoisted(() => vi.fn<(node: HTMLElement, options?: unknown) => Promise<string>>());
-vi.mock("html-to-image", () => ({ toPng }));
+type CaptureOptions = { filter?: (node: HTMLElement) => boolean; fontEmbedCSS?: string; cacheBust?: boolean };
+const toPng = vi.hoisted(() => vi.fn<(node: HTMLElement, options?: CaptureOptions) => Promise<string>>());
+// 글꼴 CSS 는 모듈 안에 한 번만 만들어 두므로 이 파일의 시험 전체에서 처음 찍을 때 한 번만 불린다.
+const getFontEmbedCSS = vi.hoisted(() => vi.fn(async (_node: HTMLElement) => "@font-face{font-family:T}"));
+vi.mock("html-to-image", () => ({ toPng, getFontEmbedCSS }));
 
 const Page: PortalShellPageComponent = () => createElement("div", null, "page");
 
@@ -58,7 +61,7 @@ const MENU = {
       name: "g",
       displayText: "그룹",
       type: "dir" as const,
-      items: [pageNode("a", "A")],
+      items: [pageNode("a", "A"), pageNode("b", "B")],
       parentId: null,
       expended: null,
       path: "/",
@@ -184,5 +187,28 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     await act(async () => finish("data:image/png;base64,AAAA"));
     await waitUntil(() => expect(button.disabled).toBe(false));
     expect(downloads).toHaveLength(1);
+  });
+
+  it("안 보이는 탭은 복사하지 않고, 글꼴 CSS 는 한 번만 만들어 다시 쓴다", async () => {
+    rendered = renderWithMantine(shell());
+    await flush();
+    await openTab("t:g/a");
+    await openTab("t:g/b");
+    const pages = Array.from(document.querySelectorAll<HTMLElement>(".portal-shell__tab-page"));
+    expect(pages).toHaveLength(2);
+    const hidden = pages.find((p) => p.style.display === "none")!;
+    const shown = pages.find((p) => p.style.display !== "none")!;
+    act(() => capture()!.click());
+    await waitUntil(() => expect(downloads).toHaveLength(1));
+    const fontCallsAfterFirst = getFontEmbedCSS.mock.calls.length;
+    expect(fontCallsAfterFirst).toBeLessThanOrEqual(1);
+    act(() => capture()!.click());
+    await waitUntil(() => expect(downloads).toHaveLength(2));
+    expect(getFontEmbedCSS.mock.calls.length).toBe(fontCallsAfterFirst);
+    const options = toPng.mock.calls[1][1]!;
+    expect(options.filter!(hidden)).toBe(false);
+    expect(options.filter!(shown)).toBe(true);
+    expect(options.cacheBust).toBeUndefined();
+    expect(options.fontEmbedCSS).toBe("@font-face{font-family:T}");
   });
 });
