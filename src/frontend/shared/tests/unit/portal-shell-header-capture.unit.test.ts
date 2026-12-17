@@ -284,9 +284,13 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     expect(options.exclude).toEqual([CAPTURE_HIDDEN_TAB_SELECTOR]);
     expect(options.excludeMode).toBe("remove");
     expect(options.backgroundColor).toBe("#ffffff");
+    // 두 번째 캡처도 같은 설정 객체를 넘긴다.
+    act(() => capture()!.click());
+    await waitUntil(() => expect(downloads).toHaveLength(2));
+    expect(snapdom.mock.calls[1][1]).toBe(options);
   });
 
-  it("마우스를 올리면 같은 설정으로 미리 찍어 두고 내려받지는 않는다", async () => {
+  it("마우스를 올리면 같은 설정 객체로 미리 찍어 두고 내려받지는 않는다", async () => {
     rendered = renderWithMantine(shell());
     await flush();
     await openTab("t:g/a");
@@ -297,7 +301,8 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     await waitUntil(() => expect(snapdom).toHaveBeenCalledTimes(1));
     expect(snapdom.mock.calls[0][0]).toBe(contentArea());
     expect(toBlob).not.toHaveBeenCalled();
-    expect(downloads).toHaveLength(0);
-    expect(clipboardWrite).not.toHaveBeenCalled();
+    act(() => capture()!.click());
+    await waitUntil(() => expect(downloads).toHaveLength(1));
+    expect(snapdom.mock.calls[1][1]).toBe(snapdom.mock.calls[0][1]);
   });
 });

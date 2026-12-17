@@ -25,14 +25,31 @@ export function loadSnapdom(): Promise<typeof Snapdom> {
   return snapdomModule;
 }
 
-function captureOptions() {
-  return {
-    backgroundColor: "#ffffff",
-    dpr: window.devicePixelRatio || 1,
-    scale: 1,
-    exclude: [CAPTURE_HIDDEN_TAB_SELECTOR],
-    excludeMode: "remove" as const,
-  };
+type CaptureOptions = {
+  backgroundColor: string;
+  dpr: number;
+  scale: number;
+  exclude: string[];
+  excludeMode: "remove";
+};
+let cachedOptions: CaptureOptions | null = null;
+
+/**
+ * 캡처 설정 — 같은 객체를 계속 넘긴다. snapdom 은 설정 객체(배열 포함)가 바뀌면 다른 캡처로 보고
+ * 기억해 둔 결과를 쓰지 않는다(매번 새로 만들면 바뀌지 않은 화면도 0.2초씩 걸렸다). 화면 배율이 바뀔 때만 새로 만든다.
+ */
+export function captureOptions(): CaptureOptions {
+  const dpr = window.devicePixelRatio || 1;
+  if (!cachedOptions || cachedOptions.dpr !== dpr) {
+    cachedOptions = {
+      backgroundColor: "#ffffff",
+      dpr,
+      scale: 1,
+      exclude: [CAPTURE_HIDDEN_TAB_SELECTOR],
+      excludeMode: "remove",
+    };
+  }
+  return cachedOptions;
 }
 
 /** 대상 요소를 PNG Blob 으로 찍는다. */
