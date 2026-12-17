@@ -2,6 +2,7 @@
 
 import { type ComponentType, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@mantine/core";
+import { IconCamera } from "@tabler/icons-react";
 import { signOut } from "next-auth/react";
 import { readSecureJson, writeSecureJson } from "../secure-storage";
 import type { PortalFavoriteMenuRecord } from "../portal-menu";
@@ -613,7 +614,7 @@ export function PortalShell({
   );
 
   /**
-   * 탭 우클릭 '캡쳐' — 그 탭 화면을 PNG 로 내려받는다. 보이는 화면만 찍히므로 다른 탭이면 먼저 그 탭으로 옮긴다.
+   * 탭 우클릭 '캡처'·머리 「캡처」 단추 — 그 탭 화면을 PNG 로 내려받는다. 보이는 화면만 찍히므로 다른 탭이면 먼저 그 탭으로 옮긴다.
    *
    * <p>html-to-image 의 `toPng` 으로 `.portal-shell__content-area` 를 PNG dataURL 로 변환 후
    * blob 다운로드. 파일명: {탭제목 sanitize}-{ISO 시각}.png
@@ -655,6 +656,23 @@ export function PortalShell({
     },
     [tabs, navigateToTab]
   );
+
+  // 머리 「캡처」 단추 — 지금 보고 있는 탭을 찍는다. 찍는 동안은 단추를 막아 두 번 누름을 막는다
+  // (상태는 그리기용, ref 는 같은 순간 두 번 누름까지 막는 가드).
+  const [isCapturing, setIsCapturing] = useState(false);
+  const capturingRef = useRef(false);
+  const captureActiveTab = useCallback(async () => {
+    const tabId = activeTabIdRef.current;
+    if (!tabId || capturingRef.current) return;
+    capturingRef.current = true;
+    setIsCapturing(true);
+    try {
+      await captureTab(tabId);
+    } finally {
+      capturingRef.current = false;
+      setIsCapturing(false);
+    }
+  }, [captureTab, activeTabIdRef]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -810,9 +828,22 @@ export function PortalShell({
             if (homeTabId && resolvedHomePageId) navigateToTab(homeTabId, resolvedHomePageId);
           }}
           toolsSlot={
-            sidePanel ? (
-              <>
-                {dockTools}
+            <>
+              {/* 「캡처」 는 도크·옆 칸 유무와 상관없이 늘 맨 앞(「도구」 왼쪽)에 둔다. */}
+              <button
+                type="button"
+                className="portal-shell__capture"
+                disabled={!activeTab || isCapturing}
+                onClick={() => void captureActiveTab()}
+                aria-label="화면 캡처"
+                title="지금 화면을 PNG 로 내려받습니다"
+                data-testid="portal-capture"
+              >
+                <IconCamera size={16} stroke={2} />
+                <span>캡처</span>
+              </button>
+              {dockTools}
+              {sidePanel && (
                 <button
                   type="button"
                   className="portal-shell__side-toggle"
@@ -823,10 +854,8 @@ export function PortalShell({
                   {sidePanel.icon}
                   <span>{sidePanel.label}</span>
                 </button>
-              </>
-            ) : (
-              dockTools
-            )
+              )}
+            </>
           }
         />
       </AppShell.Header>

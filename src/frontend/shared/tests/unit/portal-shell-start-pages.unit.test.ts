@@ -331,7 +331,7 @@ describe("TabsBar 컨텍스트 메뉴", () => {
     ...over,
   });
 
-  it("구분선 아래 순서는 새로고침·캡쳐·즐겨찾기·기본 화면이고 모든 항목 앞에 아이콘이 있다", () => {
+  it("구분선 아래 순서는 새로고침·캡처·즐겨찾기·기본 화면이고 모든 항목 앞에 아이콘이 있다", () => {
     const r = renderWithMantine(createElement(TabsBar, fullProps()));
     openContextMenu(r.host, "b");
     const items = Array.from(
@@ -344,7 +344,7 @@ describe("TabsBar 컨텍스트 메뉴", () => {
       "다른 탭 닫기",
       "모든 탭 닫기",
       "새로고침",
-      "캡쳐",
+      "캡처",
       "즐겨찾기 추가",
       "기본 화면 등록",
     ]);
@@ -355,7 +355,7 @@ describe("TabsBar 컨텍스트 메뉴", () => {
     r.unmount();
   });
 
-  it("새로고침·캡쳐·즐겨찾기는 우클릭한 탭 기준이고 즐겨찾기 라벨은 등록 여부를 따른다", () => {
+  it("새로고침·캡처·즐겨찾기는 우클릭한 탭 기준이고 즐겨찾기 라벨은 등록 여부를 따른다", () => {
     const props = fullProps();
     const r = renderWithMantine(createElement(TabsBar, props));
     openContextMenu(r.host, "a");
@@ -363,7 +363,7 @@ describe("TabsBar 컨텍스트 메뉴", () => {
     expect(props.onRefreshTab).toHaveBeenLastCalledWith("a");
 
     openContextMenu(r.host, "a");
-    act(() => menuItem("캡쳐")!.click());
+    act(() => menuItem("캡처")!.click());
     expect(props.onCaptureTab).toHaveBeenLastCalledWith("a");
 
     openContextMenu(r.host, "a");
@@ -377,7 +377,7 @@ describe("TabsBar 컨텍스트 메뉴", () => {
     r.unmount();
   });
 
-  it("홈 탭도 우클릭 메뉴가 열려 새로고침·캡쳐를 하고, 등록 항목은 disabled 다", () => {
+  it("홈 탭도 우클릭 메뉴가 열려 새로고침·캡처를 하고, 등록 항목은 disabled 다", () => {
     const props = fullProps({ canRegisterPage: (pageId: string) => pageId !== "t:home" });
     const r = renderWithMantine(createElement(TabsBar, props));
     openContextMenu(r.host, "home");
