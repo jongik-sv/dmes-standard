@@ -21,7 +21,7 @@
 | 쓰기 도우미 | `TermWriter`(저장·삭제·임베딩·캐시 갱신) · `TermRecommendationCache`(추천 메모리 캐시). 둘 다 `mdm/dma/support/` 에 있음 |
 | 주 테이블 | `TB_MDM_TERM`(쓰기, `EMBEDDING`·`EMBEDDING_MODEL` 포함) |
 | 트랜잭션 | BPMN 1회 호출 = 트랜잭션 1개. 서비스·`TermWriter` 에 `@Transactional` 없음(:51 주석) |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `6b36e0cda` |
 
 ## 업무 목적
 
@@ -33,20 +33,22 @@
 | 상황 | 처리 | 다음 화면 |
 |---|---|---|
 | 새 용어 | 표기 입력 → 추천 후보 확인 → 저장 | 컬럼 사전 |
-| 같은 뜻 용어 발견 | 후보의 [동의어로 확정] 으로 동의어 칸에 추가 | - |
+| 같은 뜻 용어 발견 | 새 용어면 후보의 [동의어로 등록](입력한 표기를 그 용어의 동의어로 저장), 기존 용어면 [동의어로 확정] | - |
 | 임베딩 모델 교체·첫 구축 | [재인코딩 배치 실행] | - |
 
 ## 핵심 규칙
 
 ### 저장 규칙
 
-`save` :192 에서 아래 규칙을 검사합니다.
+`save` :204 에서 아래 규칙을 검사합니다.
 
 - 표기·의미 번호·정의는 필수입니다(V-001-V-003, I7).
 - (표기, 의미 번호)가 같은 다른 용어가 있으면 거절합니다(I6). DB 유일 인덱스 `UX_TB_MDM_TERM_NAME_SENSE` 도 같은 조건입니다.
 - 영문 약어가 다른 용어와 같으면(대소문자 무시) 저장은 하고 경고 `ENG_ABBR_DUP` 만 반환합니다(I8).
 - 동의어·별칭·사용 시스템은 쉼표 문자열로 받아 JSON 배열로 저장합니다.
-- 새 용어이거나 표기·정의·영문명 중 하나라도 바뀌면 임베딩을 다시 생성합니다(I12).
+- 새 용어이거나 표기·영문명 중 하나라도 바뀌면 임베딩을 다시 생성합니다(I12). 정의는 임베딩 입력이 아니므로 정의만 바뀌면 다시 생성하지 않습니다(D-171).
+- 동의어가 다른 용어의 표기·동의어와 같으면(끝의 `(시스템)` 을 떼고 대소문자 무시) 저장은 하고 경고 `SYNONYM_CLASH` 와 문장 목록 `synonymWarnings`(최대 10줄 + 남은 건수)를 반환합니다(D-171 ④, `synonymClashWarnings` :340).
+- 요청에 `synonymOf` 가 있으면 새 용어를 만들지 않고 그 용어의 동의어에 표기를 더합니다(D-171 ③, `addSynonym` :300). 「동의어로 등록 addSynonym」 절을 참고하세요.
 
 ### 추천 점수
 
@@ -60,7 +62,9 @@
 
 - 단계별로 점수 내림차순, 같은 점수는 TERM_ID 순으로 상위 N건입니다. 기본 5, 범위 1-100.
 - 1차는 표기가 2자 이상일 때만 계산합니다. 2차는 인코더가 켜져 있을 때만 계산합니다.
-- 임베딩 입력 = `{표기}: {정의} ({영문명})`(`TermWriter.buildEncodingInput` :95).
+- 임베딩 입력 = `{표기} ({영문명})`, 영문명이 없으면 `{표기}`(`TermWriter.buildEncodingInput` :95, D-171). 저장 벡터와 2차 질의가 같은 형식입니다. 모델 ID 끝은 `in2` 입니다.
+- 추천 캐시는 현재 모델 ID 의 벡터만 적재합니다. 옛 형식(`in1`) 벡터는 재인코딩 배치가 끝날 때까지 2차 추천에서 빠집니다.
+- 화면 기준(`similar.ts`): 2차 0.80 미만 행은 흐리게 표시합니다. 새 용어 저장 전에 추천을 다시 받아 1차 1.0(같은 표기·동의어·별칭·영문명) 또는 2차 0.85 이상이 있으면 한 번 확인합니다. 추천 호출이 실패하면 묻지 않고 저장합니다.
 
 ## 로직 상세
 
@@ -78,7 +82,7 @@
   3. `findByEngAbbrIgnoreCase` 로 영문 약어 중복이 발견되면 경고만 모읍니다
 - **출력**: `warnings` 목록
 - **예외**: `저장할 값이 없습니다.` · `표기(한글)는 필수입니다.` · `의미 번호는 숫자여야 합니다.` · `정의는 필수입니다.` · `같은 표기·의미 번호의 용어가 이미 있습니다.`(DUPLICATE_DATA)
-- **소스**: `save` :192-229
+- **소스**: `save` :204-245
 </details>
 
 <details>
@@ -88,7 +92,7 @@
 - **처리**: 영문 약어는 50자(코드 포인트), 나머지 칸은 UTF-8 4000바이트로 검사합니다
 - **출력**: 없음(통과)
 - **예외**: `영문 약어은(는) 50자 이하여야 합니다.` · `{칸}은(는) 4000바이트(한글 약 1,333자)를 넘을 수 없습니다.`
-- **소스**: :231-245 · `maxChars` :524 · `maxBytes` :531 · `common/support/MdmTextLimits.java`
+- **소스**: :247-261 · `maxChars` :643 · `maxBytes` :650 · `common/support/MdmTextLimits.java`
 </details>
 
 <details>
@@ -99,9 +103,25 @@
   1. `saveAndFlush` 로 저장합니다. 뒤에 실행하는 네이티브 UPDATE 가 행을 찾을 수 있게 하기 위해서입니다
   2. 재인코딩 대상이면 `EMBEDDING` 을 먼저 비웁니다. 인코더가 켜져 있으면 벡터를 생성해 `EMBEDDING`·`EMBEDDING_MODEL` 에 저장합니다
   3. 커밋 후 추천 캐시에서 이 용어만 다시 조회합니다
-- **출력**: `termId`·`warnings`. 경고가 있으면 화면이 「영문 약어 `X` 이 이미 다른 용어에서 쓰이고 있습니다.」를 표시하고 다시 조회합니다
+- **출력**: `termId`·`warnings`·`synonymWarnings`. 화면이 약어 경고 「영문 약어 `X` 이 이미 다른 용어에서 쓰이고 있습니다.」와 동의어 겹침 문장을 표시하고 다시 조회합니다
 - **예외**: 임베딩 갱신 행이 1건이 아니면 `IllegalStateException`(전체 롤백). 캐시 갱신에 실패하면 경고 로그만 기록하고 저장은 성공합니다
-- **소스**: :247-269 · `TermWriter.save` :44 · `afterCommitOrNow` :114 · `runCacheUpdate` :141
+- **소스**: :263-292 · `TermWriter.save` :44 · `afterCommitOrNow` :111 · `runCacheUpdate` :138
+</details>
+
+### 동의어로 등록 addSynonym
+
+<details>
+<summary>**P-03b** [동의어로 등록]</summary>
+
+- **입력**: `synonymOf`(대상 용어 ID), `termName`(더할 말). 권한은 `save` 와 같습니다
+- **처리**:
+  1. 빈 말, 쉼표가 든 말, 대상 용어 표기와 같은 말은 거절합니다
+  2. 이미 그 용어의 동의어면 저장하지 않고 경고 `SYNONYM_EXISTS` 를 반환합니다
+  3. 동의어 끝에 더하고 저장합니다. 한 트랜잭션 안에서 대상 용어를 읽고 더하므로 화면 값으로 덮어쓰지 않습니다. 동의어는 임베딩 입력이 아니므로 재인코딩하지 않습니다
+  4. 다른 용어와 겹치면 `SYNONYM_CLASH`·`synonymWarnings` 를 함께 반환합니다
+- **출력**: `termId`(대상 용어)·`warnings`·`synonymWarnings`. 화면은 알림 후 목록을 다시 조회하고 상세 칸을 비웁니다
+- **예외**: `동의어로 더할 표기가 없습니다.` · `쉼표(,)가 든 말은 동의어로 더할 수 없습니다.` · `동의어를 더할 용어를 찾을 수 없습니다.`
+- **소스**: `addSynonym` :300 · `synonymClashWarnings` :340 · 화면 `page.tsx`
 </details>
 
 ### 삭제·재인코딩
@@ -112,8 +132,8 @@
 - **입력**: `termId`
 - **처리**: 행을 조회해 `TermWriter.delete` 로 삭제하고, 커밋 후 캐시에서 제거합니다
 - **출력**: `cntMerge` = 1
-- **예외**: `삭제할 용어가 없습니다.` · `삭제 대상 용어를 찾을 수 없습니다.` 컬럼이 이 용어를 사용하는지는 확인하지 않습니다(:282 주석, D13)
-- **소스**: `delete` :276-289 · `TermWriter.delete` :68
+- **예외**: `삭제할 용어가 없습니다.` · `삭제 대상 용어를 찾을 수 없습니다.` 컬럼이 이 용어를 사용하는지는 확인하지 않습니다(:402 주석, D13)
+- **소스**: `delete` :396-409 · `TermWriter.delete` :67
 </details>
 
 <details>
@@ -127,19 +147,19 @@
   4. 화면은 `done=true` 를 받을 때까지 반복 호출하고 「처리 n건, 남은 n건」을 표시합니다
 - **출력**: `enabled`·`processed`·`remaining`·`done`
 - **예외**: 인코더가 꺼져 있으면 화면에 「임베딩 인코더가 비활성 상태입니다.」 표시
-- **소스**: `reencodeBatch` :453-477 · `TermWriter.reencode` :79 · `TermEmbeddingRepository.findStaleTermIds` :72 · 화면 `handleReencodeBatch` :187
+- **소스**: `reencodeBatch` :572-596 · `TermWriter.reencode` :78 · `TermEmbeddingRepository.findStaleTermIds` :86 · 화면 `handleReencodeBatch` :254
 </details>
 
 ## 조회 동작
 
 | action | 메서드 | 조회 대상 | 처리 내용 |
 |---|---|---|---|
-| `search` | `search` :138 | TB_MDM_TERM | 조건이 없고 `limit` 이 있으면 TERM_ID 순으로 앞 `limit` 건과 전체 건수(`truncated`)를 반환. 그 외에는 `TermSearchPrefilter` 로 DB 에서 먼저 좁히고 Java 에서 최종 판정 |
-| `compare` | `recommend` :298 | 추천 캐시(메모리) | 1차·2차 후보를 합쳐 `candidates`·`stage2Enabled` 로 반환합니다 |
+| `search` | `search` :146 | TB_MDM_TERM | 조건이 없고 `limit` 이 있으면 TERM_ID 순으로 앞 `limit` 건과 전체 건수(`truncated`)를 반환. 그 외에는 `TermSearchPrefilter` 로 DB 에서 먼저 좁히고 Java 에서 최종 판정 |
+| `compare` | `recommend` :420 | 추천 캐시(메모리) | 1차·2차 후보를 합쳐 `candidates`·`stage2Enabled` 로 반환합니다 |
 
-- 검색어는 표기·영문 약어·동의어·별칭에서 대소문자 무시 부분 일치로 찾습니다. 사용 시스템은 원소별 대소문자 무시 일치, 맥락은 부분 일치입니다(:155-159).
+- 검색어는 표기·영문 약어·동의어·별칭에서 대소문자 무시 부분 일치로 찾습니다. 사용 시스템은 원소별 대소문자 무시 일치, 맥락은 부분 일치입니다(:163-193).
 - [조회] 는 `FIRST_SEARCH_LIMIT`(1000건) 상한을 적용합니다. [전체 보기] 는 상한 없이 호출합니다. 처음 진입할 때 자동 조회하지 않습니다.
-- 표기·정의·영문명·추천 개수가 바뀌면 화면은 300ms 후 `compare` 를 호출하고 이전 요청은 취소합니다. 추천에 실패해도 화면에 알리지 않습니다(`TermDetailPane.tsx` :110-130).
+- 표기·정의·영문명·추천 개수가 바뀌면 화면은 300ms 후 `compare` 를 호출하고 이전 요청은 취소합니다. 추천에 실패해도 화면에 알리지 않습니다(`TermDetailPane.tsx` :143-163).
 - 2차 후보는 응답의 `stage2Enabled` 가 true 일 때만 그리드에 표시됩니다.
 
 ## 데이터
@@ -160,19 +180,20 @@
 
 ## 런타임
 
-1. 추천 캐시는 앱 기동이 끝날 때(`ApplicationReadyEvent`) 전체를 조회합니다(`TermRecommendationCache.reloadAll` :57).
+1. 추천 캐시는 앱 기동이 끝날 때(`ApplicationReadyEvent`) 전체를 조회합니다(`TermRecommendationCache.reloadAll` :66).
 2. 커밋 후 캐시를 갱신합니다. 저장·재인코딩은 그 용어만 다시 조회하고, 삭제는 그 용어를 제거합니다.
 3. 캐시는 인스턴스별로 따로 유지됩니다. 다른 인스턴스에서 저장한 용어는 그 인스턴스를 재기동할 때까지 추천에 표시되지 않습니다.
 4. SQL 로 직접 수정한 용어도 재기동해야 추천에 반영됩니다.
 
 | 설정 키 | 뜻 | 기본 |
 |---|---|---|
-| `mdm.embedding.encoder` | `none`(끔)·`onnx`·`fake`(시험용) | `none` |
-| `mdm.embedding.model-dir` | onnx 모델 폴더 | 없음 |
+| `mdm.embedding.encoder` | `none`(끔)·`onnx`·`fake`(시험용). 환경 변수 `MDM_EMBEDDING_ENCODER` | `none` |
+| `mdm.embedding.model-dir` | onnx 모델 폴더. 환경 변수 `MDM_EMBEDDING_MODEL_DIR` | 없음 |
 | `mdm.embedding.min-score` | 2차 최소 유사도(-1-1) | -1 |
 | `mdm.recommend.stage1-top-n` · `stage2-top-n` | 단계별 추천 건수(1-100) | 5 |
 
-- 범위를 벗어난 설정이 있으면 기동할 때 `IllegalStateException` 을 발생시켜 기동을 거절합니다(:104-109).
+- 범위를 벗어난 설정이 있으면 기동할 때 `IllegalStateException` 을 발생시켜 기동을 거절합니다(:113-130).
+- 로컬 맥 `be-run.sh` 는 환경 변수가 없고 모델 파일(`model.onnx`·`tokenizer.json`)이 기본 폴더에 있으면 mdm 에만 `onnx` 를 켭니다. 끄려면 `MDM_EMBEDDING_ENCODER=none` 을 지정합니다. 운영 기본값은 꺼짐입니다. 자세한 내용은 `docs/mdm/term-embedding.md` 를 참고하세요.
 
 ## 장애 대응
 
@@ -186,16 +207,17 @@
 
 ## 확인 필요
 
-- **삭제 참조 검사 없음**: 컬럼(`TB_MDM_COLUMN.TERM_IDS`)이 사용하는 용어도 삭제합니다(`TermMngService.java:282` 주석, TSK-04-04 인계 사항).
-- **필수 표시와 서버 검사**: 화면은 「의미 번호」가 숫자인지만 확인합니다(`page.tsx:133`). 소수도 통과해 서버 DTO(`Integer`)로 전달됩니다. 어떤 오류가 나는지는 실측하지 않았습니다.
-- **배치 반복 멈춤 조건**: 화면은 `done` 을 받을 때까지 계속 호출합니다(`page.tsx:193-202`). 갱신이 계속 실패하는 행이 있으면 `processed` 가 0 인 상태로 반복할 수 있습니다(`TermMngService.java:463-474`).
+- **삭제 참조 검사 없음**: 컬럼(`TB_MDM_COLUMN.TERM_IDS`)이 사용하는 용어도 삭제합니다(`TermMngService.java:402` 주석, TSK-04-04 인계 사항).
+- **필수 표시와 서버 검사**: 화면은 「의미 번호」가 숫자인지만 확인합니다(`page.tsx:170`). 소수도 통과해 서버 DTO(`Integer`)로 전달됩니다. 어떤 오류가 나는지는 실측하지 않았습니다.
+- **배치 반복 멈춤 조건**: 화면은 `done` 을 받을 때까지 계속 호출합니다(`page.tsx:258-268`). 갱신이 계속 실패하는 행이 있으면 `processed` 가 0 인 상태로 반복할 수 있습니다(`TermMngService.java:581-592`).
 
 ## 소스 위치
 
 | 층 | 경로 | 역할 |
 |---|---|---|
 | 화면 | `src/frontend/m-mdm/pages/dma/termMng/page.tsx` | 조회·저장·삭제·재인코딩 배치 |
-| 화면 | `…/termMng/TermDetailPane.tsx` | 상세 폼, 추천 그리드, 동의어로 확정 |
+| 화면 | `…/termMng/TermDetailPane.tsx` | 상세 폼, 추천 그리드, 동의어로 등록·확정 |
+| 화면 | `…/termMng/similar.ts` | 흐림(0.80)·저장 전 확인(0.85) 기준, 저장 경고 문구 |
 | 화면 | `…/termMng/api.ts` · `types.ts` | OASIS 호출, 폼 모델 |
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn` | action 분기 |
 | 서비스 | `…/mdm/dma/termMng/service/TermMngService.java` · `TermSearchPrefilter.java` | 조회·저장·추천·배치 |
