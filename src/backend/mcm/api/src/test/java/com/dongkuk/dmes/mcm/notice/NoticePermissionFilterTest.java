@@ -10,14 +10,14 @@ import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.init.DataInitializer;
 import com.dongkuk.dmes.mcm.repository.SecMenuNativeRepository;
-import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.endpoint.EndpointPermissionFilter;
 import com.dongkuk.dmes.mcm.security.endpoint.PermKey;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
+import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
+import com.dongkuk.dmes.mcm.security.perm.load.V2PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
 import com.dongkuk.dmes.mcm.testdb.McmOraTestDb;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
@@ -52,8 +52,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@link EndpointPermissionFilter} 를 묶어 확인한다(2026-10-07 notice-perm-test, notice-to-mcm 후속 LOW 9).
  *
  * <p>기존 필터 시험({@code EndpointPermissionFilter*Test})은 권한 캐시를 가짜로 끼워서 시드·캐시·필터가 이어지는 구간을 보지 못한다.
- * 여기서는 {@link DataInitializer} 가 빈 Oracle 스키마(Flyway 기준선)에 시드한 OBJECT(noticeMgmt, SYSTEM_CODE=mcm)·{@code PERM_ALL} 위에
- * 역할 매핑 행을 직접 넣고 빼면서 판정이 바뀌는지 본다.
+ * 여기서는 {@link DataInitializer} 가 빈 Oracle 스키마(Flyway 기준선)에 시드한 OBJECT(noticeMgmt, SYSTEM_CODE=mcm) 위에
+ * 역할 퍼미션 행(TB_MCM_SEC_ROLE_PERM)을 직접 넣고 빼면서 판정이 바뀌는지 본다.
  * <ul>
  *   <li>noticeMgmt 의 search·save·delete — 권한 있는 사용자는 통과, 권한 없는 사용자는 403</li>
  *   <li>noticeBoard search — AUTH_ONLY 라 권한 행이 없는 로그인 사용자도 통과</li>
@@ -103,13 +103,13 @@ class NoticePermissionFilterTest {
         EntityManager sharedEm = SharedEntityManagerCreator.createSharedEntityManager(emf);
         JpaRepositoryFactory repos = new JpaRepositoryFactory(sharedEm);
 
+        V2PermGraphLoader loader = new V2PermGraphLoader();
+        ReflectionTestUtils.setField(loader, "em", sharedEm);
         permCache = new UserPermCache(
                 repos.getRepository(SecUserMappingRepository.class),
                 repos.getRepository(SecRoleGroupMappingRepository.class),
-                repos.getRepository(SecRoleMappingRepository.class),
-                repos.getRepository(SecObjRepository.class),
-                repos.getRepository(SecPermRepository.class),
-                false);
+                false, loader, new DefaultPermResolver(),
+                EffectiveMemberships.personalOnly(repos.getRepository(SecUserMappingRepository.class)));
 
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("local");
@@ -147,13 +147,20 @@ class NoticePermissionFilterTest {
         jdbc.update("INSERT INTO TB_MCM_SEC_OBJ (OBJECT_ID, OBJECT_NM, SYSTEM_CODE, OBJECT_TYPE, USE_TP, ACCESS_TP) "
                 + "VALUES ('noticeBoard', '공지 목록', 'mcm', 'WIDGET', 'Y', '내부')");
         jdbc.update("UPDATE TB_MCM_SEC_OBJ SET SYSTEM_CODE = 'mcm' WHERE OBJECT_ID = 'noticeMgmt'");
-        jdbc.update("DELETE FROM TB_MCM_SEC_PERM WHERE PERMISSION_ID = 'PERM_NOTICE_SEARCH'");
-        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_MAPPING WHERE ROLE_ID = 'NOTICE_OP'");
+        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'NOTICE_OP'");
+        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE WHERE ROLE_ID = 'NOTICE_OP'");
+        jdbc.update("DELETE FROM TB_MCM_SEC_ROLEGROUP WHERE ROLE_GROUP_ID = 'RG_NOTICE_OP'");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP) VALUES ('NOTICE_OP', '공지 담당', 'Y')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLEGROUP (ROLE_GROUP_ID, ROLE_GROUP_NM, USE_TP) VALUES ('RG_NOTICE_OP', '공지 담당', 'Y')");
         jdbc.update("DELETE FROM TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_GROUP_ID = 'RG_NOTICE_OP'");
         jdbc.update("DELETE FROM TB_MCM_SEC_USER_MAPPING WHERE USER_ID IN (?, ?)", GRANTED, PLAIN);
         jdbc.update("INSERT INTO TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES (?, 'RG_NOTICE_OP')", GRANTED);
         jdbc.update("INSERT INTO TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID) VALUES ('RG_NOTICE_OP', 'NOTICE_OP')");
         grantNoticeMgmt();
+        // 권한 판정은 지금을 초 단위로 내려 비교한다. 방금 넣은 행은 다음 초까지 시작 전이므로 시작을 하루 당긴다.
+        for (String table : List.of("TB_MCM_SEC_OBJ", "TB_MCM_SEC_ROLE", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_USER_MAPPING")) {
+            jdbc.update("UPDATE " + table + " SET START_ACTIVE_DATE = START_ACTIVE_DATE - INTERVAL '1' DAY WHERE START_ACTIVE_DATE > SYSTIMESTAMP - INTERVAL '1' HOUR");
+        }
         permCache.invalidateAll();
     }
 
@@ -163,11 +170,11 @@ class NoticePermissionFilterTest {
     }
 
     private static void grantNoticeMgmt() {
-        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID) VALUES ('NOTICE_OP', 'noticeMgmt', 'PERM_ALL')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('NOTICE_OP', 'noticeMgmt', 'search,save,delete,changeStatus')");
     }
 
     private static void revokeNoticeMgmt() {
-        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_MAPPING WHERE ROLE_ID = 'NOTICE_OP' AND OBJECT_ID = 'noticeMgmt'");
+        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'NOTICE_OP' AND OBJECT_ID = 'noticeMgmt'");
     }
 
     private EndpointPermissionFilter filter() {
@@ -214,7 +221,7 @@ class NoticePermissionFilterTest {
     void noticeMgmtDeniedForOtherObjectOnly() throws Exception {
         jdbc.update("INSERT INTO TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES (?, 'RG_NOTICE_OP')", PLAIN);
         revokeNoticeMgmt();
-        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID) VALUES ('NOTICE_OP', 'commObjMng', 'PERM_ALL')");
+        jdbc.update("INSERT INTO TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM) VALUES ('NOTICE_OP', 'commObjMng', 'search')");
         permCache.invalidateAll();
 
         assertThat(passes(PLAIN, "/api/mcm/oasis/commObjMng/search")).isTrue();
@@ -224,10 +231,7 @@ class NoticePermissionFilterTest {
     @Test
     @DisplayName("noticeMgmt — action 단위로 판정한다: search 만 가진 사용자는 search 통과, save·delete 는 403")
     void noticeMgmtDecidedPerAction() throws Exception {
-        jdbc.update("INSERT INTO TB_MCM_SEC_PERM (PERMISSION_ID, PERMISSION_NM, PERMISSION_ACTION, USE_TP) "
-                + "VALUES ('PERM_NOTICE_SEARCH', '공지 조회만', 'search', 'Y')");
-        jdbc.update("UPDATE TB_MCM_SEC_ROLE_MAPPING SET PERMISSION_ID = 'PERM_NOTICE_SEARCH' "
-                + "WHERE ROLE_ID = 'NOTICE_OP' AND OBJECT_ID = 'noticeMgmt'");
+        jdbc.update("UPDATE TB_MCM_SEC_ROLE_PERM SET BTN_PERM = 'search' WHERE ROLE_ID = 'NOTICE_OP' AND OBJECT_ID = 'noticeMgmt'");
         permCache.invalidateAll();
 
         assertThat(passes(GRANTED, "/api/mcm/oasis/noticeMgmt/search")).isTrue();
@@ -238,7 +242,7 @@ class NoticePermissionFilterTest {
     }
 
     @Test
-    @DisplayName("noticeMgmt — 시드한 SYSADMIN(admin)도 PERM_ALL 로 search·save·delete 를 통과한다")
+    @DisplayName("noticeMgmt — 시드한 SYSADMIN(admin)도 오브젝트 허용 값으로 search·save·delete 를 통과한다")
     void noticeMgmtAllowedForSeededAdmin() throws Exception {
         for (String action : List.of("search", "save", "delete", "changeStatus")) {
             assertThat(passes("admin", "/api/mcm/oasis/noticeMgmt/" + action)).as(action).isTrue();

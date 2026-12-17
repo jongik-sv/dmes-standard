@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=658e60f1f731c8b57425ef5154b8e077cd264199aa3d450826cb30b636dd818b -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b28334b6091d7b47f986ed67a100a07b6247457f5e07b46e4eb7a87af0bc55ff -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -37,7 +37,7 @@
 - [사용자 관리 — 소스·서비스·권한](screen/mcm/commUserMng/it.gen.md)
 - [사용자 권한 일괄 등록 처리 구조](screen/mcm/commUserRoleCopy/it.md)
   역할 그룹 복사의 서비스, 규칙, 테이블, 오류 원인을 설명합니다
-  찾는 말: 역할 그룹 복사, RoleGroup 복사, commUserRoleCopyService, SaveRoleGroupCopy, MembershipGrants, TB_MCM_SEC_USER_ROLL_HIS, RESP_GBN, SYSADMIN_ONLY, RoleChangedEvent, cnt_save, 메뉴 사용 안 함, V36
+  찾는 말: 역할 그룹 복사, RoleGroup 복사, commUserRoleCopyService, SaveRoleGroupCopy, MembershipGrants, TB_MCM_SEC_PERM_HIS, PermHistoryWriter, SYSADMIN_ONLY, RoleChangedEvent, cnt_save, 메뉴 사용 안 함, V36
 - [사용자 권한 일괄 등록 — 소스·서비스·권한](screen/mcm/commUserRoleCopy/it.gen.md)
 - [위젯 만드는 여러 가지 방법](screen/mcm/commWidgetMng/it.md)
   위젯 유형별 설정 칸과 등록 순서, 오류 문구를 설명합니다

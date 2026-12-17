@@ -1,7 +1,7 @@
 /*
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
- * 내용: 적용 이력 읽기 창구 — 서비스가 DB 없이도 시험되도록 가른 경계(PermApplyStore 와 같은 방식)
+ * 내용: 권한 이력 읽기 창구 — 서비스가 DB 없이도 시험되도록 가른 경계(PermApplyStore 와 같은 방식)
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.service;
 
@@ -11,7 +11,7 @@ import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** 적용 이력 읽기(읽기만). Oracle 구현 = {@code PermHistoryRepository}. */
+/** 권한 이력 읽기(읽기만). Oracle 구현 = {@code PermHistoryRepository}. */
 public interface PermHistoryStore {
 
     /**

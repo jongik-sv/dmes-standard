@@ -64,7 +64,6 @@ const RBAC_POLICY: RbacPolicyConfig = {
   publicPrefixes: ["/api/auth/"],
   authOnlyPrefixes: [
     "/api/mcm/oasis/secUser/myMenus", // myMenus, myMenusTree
-    "/api/mcm/oasis/secUser/myPermissions",
     "/api/mcm/oasis/secUser/myButtonEndpoints",
     "/api/mcm/oasis/secFavorite/search",
     "/api/mcm/oasis/secFavorite/toggle",

@@ -15,12 +15,10 @@ import com.dongkuk.dmes.mcm.csa.commObjMng.dto.CommObjMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commObjMng.query.CommObjMngQuery;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecObjType;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.security.perm.PermTokens;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
@@ -86,7 +84,6 @@ public class CommObjMngService {
 
     private final SecObjRepository secObjRepository;
     private final SecMenuFldLovRepository secMenuFldLovRepository;
-    private final SecRoleMappingRepository secRoleMappingRepository;
     private final SecRolePermRepository secRolePermRepository;
     private final CommPermQueryRepository commPermQueryRepository;
     private final CommObjMngQuery commObjMngQuery;
@@ -103,14 +100,12 @@ public class CommObjMngService {
 
     public CommObjMngService(SecObjRepository secObjRepository,
                              SecMenuFldLovRepository secMenuFldLovRepository,
-                             SecRoleMappingRepository secRoleMappingRepository,
                              SecRolePermRepository secRolePermRepository,
                              CommPermQueryRepository commPermQueryRepository,
                              CommObjMngQuery commObjMngQuery,
                              ApplicationEventPublisher eventPublisher) {
         this.secObjRepository = secObjRepository;
         this.secMenuFldLovRepository = secMenuFldLovRepository;
-        this.secRoleMappingRepository = secRoleMappingRepository;
         this.secRolePermRepository = secRolePermRepository;
         this.commPermQueryRepository = commPermQueryRepository;
         this.commObjMngQuery = commObjMngQuery;
@@ -178,12 +173,11 @@ public class CommObjMngService {
      * </ul>
      *
      * <p>NOT EXISTS 이중 검증 (deleteCommObjMng 의 server 차단 — xml:101~110 / 분석 §6 #4):
-     * 메뉴 참조 0 AND <b>비-SYSADMIN</b> 롤 매핑 0 일 때만 실제 삭제. SYSADMIN 자동 매핑(하단)은
-     * 시스템 관리분이라 차단 사유에서 제외하고 obj 삭제 시 동반 삭제한다 (2026-07-30).
-     * <br>2026-11-26 — 위반 시 As-Is 의 silent skip 대신 {@link BusinessException}(OBJECT_ID·메뉴 수·역할 매핑 수·퍼미션 수)을 던져
+     * 메뉴 참조 0 AND 퍼미션 행 0 일 때만 실제 삭제.
+     * <br>2026-11-26 — 위반 시 As-Is 의 silent skip 대신 {@link BusinessException}(OBJECT_ID·메뉴 수·퍼미션 수)을 던져
      * 저장 전체를 실패시킨다. 응답에서 MENU_ID 를 뺀 뒤로 FE 는 연결 메뉴를 미리 막을 수 없어 이 검사가 유일한 차단이다.
      *
-     * <p>퍼미션 모델 v2 (decompose D13·D15): SYSADMIN 자동 매핑은 없앴다(SYSADMIN 은 퍼미션 행 없이 계산).
+     * <p>퍼미션 모델 v2 (decompose D13·D15): SYSADMIN 은 퍼미션 행 없이 계산한다.
      * 허용 값 BTN_PERM·POPUP_PERM·DATA_PERM 을 함께 저장하고, 수정에서 BTN·POPUP 토큰이 빠지거나
      * USE_TP 가 Y→N 이면 영향({@code impacts})만 알린다 — 직무 퍼미션 행은 건드리지 않는다.
      * 쓰기 전에 모든 행의 허용 값을 먼저 검증한다(1000자 초과 = PERM_TOO_LONG, 아무 행도 쓰지 않는다).
@@ -216,21 +210,13 @@ public class CommObjMngService {
                 }
 
                 if ("deleted".equals(status) || "D".equals(status)) {
-                    // NOT EXISTS 이중 검증 (xml:101~110) — SYSADMIN 자동 매핑은 시스템 관리분이라
-                    // 차단 사유에서 제외하고 obj 삭제 시 동반 삭제 (2026-07-30 순수 RBAC 전환 D4).
+                    // NOT EXISTS 이중 검증 (xml:101~110) — 메뉴와 퍼미션 행. SYSADMIN 은 퍼미션 행 없이 계산하므로(D13) 걸리지 않는다.
                     long menuCnt = secObjRepository.countMenuByObjectId(objectId);
-                    List<SecRoleMapping> objMappings = secRoleMappingRepository.findByObjectId(objectId);
-                    long roleMapCnt = objMappings.stream()
-                            .filter(m -> !"SYSADMIN".equals(m.getRoleId())).count();
                     long permCnt = secRolePermRepository.countByObjectId(objectId);
-                    if (menuCnt > 0 || roleMapCnt > 0 || permCnt > 0) {
-                        throw new BusinessException(ErrorCode.INVALID_VALUE,
-                                deleteBlockedMessage(objectId, menuCnt, roleMapCnt, permCnt));
+                    if (menuCnt > 0 || permCnt > 0) {
+                        throw new BusinessException(ErrorCode.INVALID_VALUE, deleteBlockedMessage(objectId, menuCnt, permCnt));
                     }
                     if (secObjRepository.existsById(objectId)) {
-                        if (!objMappings.isEmpty()) {
-                            secRoleMappingRepository.deleteAll(objMappings);
-                        }
                         secObjRepository.deleteById(objectId);
                         // 오브젝트가 빠지면 SYSADMIN 효과 퍼미션이 바뀐다(퍼미션 행은 위 검사로 0 건)
                         eventRoles.add(SYSADMIN_ROLE);
@@ -663,10 +649,9 @@ public class CommObjMngService {
     }
 
     /** 삭제 차단 문구 — 무엇이 OBJECT 를 쓰고 있는지(메뉴 N건 / 역할 매핑 N건 / 퍼미션 N건)와 먼저 할 일을 알려 준다. */
-    public static String deleteBlockedMessage(String objectId, long menuCnt, long roleMapCnt, long permCnt) {
-        List<String> reasons = new ArrayList<>(3);
+    public static String deleteBlockedMessage(String objectId, long menuCnt, long permCnt) {
+        List<String> reasons = new ArrayList<>(2);
         if (menuCnt > 0) reasons.add("메뉴 " + menuCnt + "건");
-        if (roleMapCnt > 0) reasons.add("역할 매핑 " + roleMapCnt + "건");
         if (permCnt > 0) reasons.add("퍼미션 " + permCnt + "건");
         return "OBJECT '" + objectId + "' 은(는) " + String.join(", ", reasons) + "에서 쓰고 있어 삭제할 수 없습니다. "
                 + "메뉴 관리·역할 관리에서 먼저 연결을 뺀 뒤 삭제하세요.";

@@ -3,7 +3,7 @@ package com.dongkuk.dmes.mcm.init.seed;
 /**
  * 업무 모듈·부가 화면 메뉴 시드 — ANALOG, mls 공지사항, 화면 사용 통계, 위젯관리 (2026-10-04 DataInitializer 분할).
  *
- * <p>각 메서드는 폴더·OBJECT·메뉴 leaf·SYSADMIN ROLE_MAPPING 을 멱등 적재한다. MDM 메뉴는 {@link MdmMenuSeeder} 몫이다.
+ * <p>각 메서드는 폴더·OBJECT·메뉴 leaf 를 멱등 적재한다. SYSADMIN 은 오브젝트 허용 값으로 계산하므로(D13) 권한 행을 넣지 않는다. MDM 메뉴는 {@link MdmMenuSeeder} 몫이다.
  */
 public final class ModuleMenuSeeder extends SeedSupport {
 
@@ -20,7 +20,6 @@ public final class ModuleMenuSeeder extends SeedSupport {
      *   <li>OBJECT 1: logViewer — TB_MCM_SEC_OBJ (SYSTEM_CODE='analog' = FE moduleId(sysCd),
      *       m-mcm PORTAL_MODULE_CONFIG 의 analog 로더로 라우팅).</li>
      *   <li>메뉴 leaf 1: parent='anl' — TB_MCM_SEC_MENU. componentPath = 'anl/logViewer' (SecUserService 조립).</li>
-     *   <li>RBAC 1: SYSADMIN × logViewer × PERM_ALL — TB_MCM_SEC_ROLE_MAPPING.</li>
      * </ul>
      *
      * <p>순서: MENU_SEQ analog='00000004'(mpp='00000003' 다음). 그룹·화면은 폴더 안 MENU_SEQ 로 정한다.
@@ -36,15 +35,7 @@ public final class ModuleMenuSeeder extends SeedSupport {
 
         // ── 메뉴 leaf 1 (parent=anl) — componentPath = 'anl/logViewer' ──
         insertMcmSecMenuIfAbsent("logViewer", "001", "로그 뷰어", "anl", "logViewer");
-
-        // ── RBAC — SYSADMIN × 1 OBJECT × PERM_ALL ──
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", "logViewer", "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', 'logViewer', 'PERM_ALL'" + AUDIT_VALS + ")");
-        log.info("[DataInitializer] ANALOG 로그 분석(anl) 메뉴 시드 — 폴더 2 + OBJECT 1 + 메뉴 leaf 1 + RBAC 1");
+        log.info("[DataInitializer] ANALOG 로그 분석(anl) 메뉴 시드 — 폴더 2 + OBJECT 1 + 메뉴 leaf 1");
 
         seedDbViewerMenu();
     }
@@ -53,7 +44,7 @@ public final class ModuleMenuSeeder extends SeedSupport {
      * ANALOG DB 뷰어 메뉴/OBJECT/RBAC 시드 (ADR-0002, 2026-10-08).
      *
      * <p>읽기전용 오라클 테이블 브라우저(anl/dbViewer)의 포털 진입점 등록:
-     * OBJECT 1 + 메뉴 leaf 1(parent=anl) + SYSADMIN × PERM_ALL 1.
+     * OBJECT 1 + 메뉴 leaf 1(parent=anl).
      * componentPath = 'anl/dbViewer' (m-analog dist 페이지, ANALOG_STATIC_PAGES 등록).
      * 모두 insert-if-absent 라 재기동해도 중복 행이 생기지 않는다.
      */
@@ -61,17 +52,11 @@ public final class ModuleMenuSeeder extends SeedSupport {
         final String objId = "dbViewer";
         insertMcmSecObjIfAbsent(objId, "DB 뷰어", "analog");
         insertMcmSecMenuIfAbsent(objId, "001", "DB 뷰어", "anl", objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
-        log.info("[DataInitializer] ANALOG DB 뷰어(anl/dbViewer) 메뉴 시드 — OBJECT 1 + 메뉴 leaf 1 + RBAC(SYSADMIN 1)");
+        log.info("[DataInitializer] ANALOG DB 뷰어(anl/dbViewer) 메뉴 시드 — OBJECT 1 + 메뉴 leaf 1");
     }
 
     /**
-     * 화면 사용 통계(csa/screenUsageStat) 메뉴 시드 (2026-10-02) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 1.
+     * 화면 사용 통계(csa/screenUsageStat) 메뉴 시드 (2026-10-02) — OBJECT 1 + 메뉴 leaf 1.
      * 폴더는 기존 시스템관리 그룹 {@code csa} 를 쓰므로 더 만들지 않는다. componentPath={@code csa/screenUsageStat} 는
      * m-mcm 페이지 레지스트리 키와 같다.
      * 모두 insert-if-absent 라 재기동해도 중복 행이 생기지 않는다.
@@ -80,18 +65,12 @@ public final class ModuleMenuSeeder extends SeedSupport {
         final String objId = "screenUsageStat";
         insertMcmSecObjIfAbsent(objId, "화면 사용 통계", "mcm");
         insertMcmSecMenuIfAbsent(objId, "001", "화면 사용 통계", "csa", objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
-        log.info("[DataInitializer] 화면 사용 통계 메뉴 시드 — OBJECT 1(screenUsageStat) + 메뉴 leaf 1(csa/screenUsageStat) + RBAC(SYSADMIN 1)");
+        log.info("[DataInitializer] 화면 사용 통계 메뉴 시드 — OBJECT 1(screenUsageStat) + 메뉴 leaf 1(csa/screenUsageStat)");
     }
 
     /**
      * 위젯관리(csa/commWidgetMng) 메뉴 시드 (2026-10-02, 스펙 2026-10-02-widget-admin-generic §5.2·W-D22) —
-     * OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 1. 관리자 서비스(정의 저장·SQL 미리보기·기본 배치·미디어 올리기)는
+     * OBJECT 1 + 메뉴 leaf 1. 관리자 서비스(정의 저장·SQL 미리보기·기본 배치·미디어 올리기)는
      * 이 OBJECT 의 메뉴 권한(RBAC)으로 보호한다. 사용자용 서비스는 AUTH_ONLY 라 여기 넣지 않는다.
      * 모두 insert-if-absent 라 재기동해도 중복 행이 생기지 않는다.
      */
@@ -99,20 +78,14 @@ public final class ModuleMenuSeeder extends SeedSupport {
         final String objId = "commWidgetMng";
         insertMcmSecObjIfAbsent(objId, "위젯 관리", "mcm");
         insertMcmSecMenuIfAbsent(objId, "001", "위젯 관리", "csa", objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
-        log.info("[DataInitializer] 위젯관리 메뉴 시드 — OBJECT 1(commWidgetMng) + 메뉴 leaf 1(csa/commWidgetMng) + RBAC(SYSADMIN 1)");
+        log.info("[DataInitializer] 위젯관리 메뉴 시드 — OBJECT 1(commWidgetMng) + 메뉴 leaf 1(csa/commWidgetMng)");
     }
 
     /**
      * 예약 작업 관리(csa/jobSchedMng) 메뉴 시드 (2026-10-09, 스펙 2026-10-08-job-scheduler-design §7·§10) —
-     * OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 1. 폴더는 기존 시스템관리 그룹 {@code csa} 를 쓴다.
+     * OBJECT 1 + 메뉴 leaf 1. 폴더는 기존 시스템관리 그룹 {@code csa} 를 쓴다.
      * componentPath={@code csa/jobSchedMng} 는 m-mcm 페이지 레지스트리 키와 같다. 화면이 쓰는 action
-     * (list·get·save·setUse·runNow·history·cronPreview·handlers·delete·collectData)은 {@link CoreRbacSeeder} 의 PERM_ALL 에 있다.
+     * (list·get·save·setUse·runNow·history·cronPreview·handlers·delete·collectData)은 {@link ObjPermCatalog} 에 있다.
      * csa 안 순서는 MENU_SEQ, 같으면 MENU_ID 다.
      * 이미 운영 중인 DB 에는 docs/mcm/sql/jobSchedMng-menu.sql 로도 같은 행을 넣을 수 있다(둘 다 멱등이라 겹쳐도 중복이 없다).
      * 모두 insert-if-absent 라 재기동해도 중복 행이 생기지 않는다.
@@ -121,26 +94,20 @@ public final class ModuleMenuSeeder extends SeedSupport {
         final String objId = "jobSchedMng";
         insertMcmSecObjIfAbsent(objId, "예약 작업 관리", "mcm");
         insertMcmSecMenuIfAbsent(objId, "001", "예약 작업 관리", "csa", objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
-        log.info("[DataInitializer] 예약 작업 관리 메뉴 시드 — OBJECT 1(jobSchedMng) + 메뉴 leaf 1(csa/jobSchedMng) + RBAC(SYSADMIN 1)");
+        log.info("[DataInitializer] 예약 작업 관리 메뉴 시드 — OBJECT 1(jobSchedMng) + 메뉴 leaf 1(csa/jobSchedMng)");
     }
 
     /**
      * 맞춤 레포트 메뉴 시드 (2026-10-10, 스펙 2026-10-10-user-query-program-design §3) —
-     * 폴더 1 + OBJECT 2 + 메뉴 leaf 2 + SYSADMIN × PERM_ALL 2.
+     * 폴더 1 + OBJECT 2 + 메뉴 leaf 2.
      * <ul>
      *   <li>폴더 cmq(맞춤 레포트) — 공통관리 루트 {@code mcm} 아래 일곱 번째 그룹. MENU_SEQ '00000700' 은
      *       lsh(공지관리 '00000600') 다음이다.</li>
-     *   <li>userQuery(맞춤 레포트 조회) — cmq 폴더 첫째 leaf. 일반 역할은 운영자가 {@code PERM_USRQ_USE}(myList·getDef·run)로
-     *       매핑한다(이 시드는 SYSADMIN × PERM_ALL 만 넣는다 — 미결 2 결정대로).</li>
+     *   <li>userQuery(맞춤 레포트 조회) — cmq 폴더 첫째 leaf. 일반 역할에는 운영자가 권한 관리에서 {@code myList,getDef,run} 을
+     *       부여한다(이 시드는 역할 권한을 넣지 않는다 — 미결 2 결정대로).</li>
      *   <li>userQueryMng(맞춤 레포트 관리) — cmq 폴더 둘째 leaf. componentPath 가 {@code PARENT_MENU_ID/OBJECT_ID} 로 조립되므로
      *       FE 경로는 {@code cmq/userQueryMng} 다. action(search·get·save·delete·previewQuery·validate·searchAssign·saveAssign·
-     *       searchUserList·searchDepts)은 PERM_ALL 이 커버한다(CoreRbacSeeder allActions).</li>
+     *       searchUserList·searchDepts)은 {@link ObjPermCatalog} 에 있다.</li>
      * </ul>
      *
      * <p><b>경과</b> — 처음(10-10 오전)에는 폴더 이름이 「공용 조회」, 화면 이름이 「공용 쿼리 조회」·「쿼리 정의 관리」였고 관리 화면은
@@ -154,24 +121,12 @@ public final class ModuleMenuSeeder extends SeedSupport {
         final String userId = "userQuery";
         insertMcmSecObjIfAbsent(userId, "맞춤 레포트 조회", "mcm");
         insertMcmSecMenuIfAbsent(userId, "001", "맞춤 레포트 조회", "cmq", userId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", userId,      "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + userId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
 
         final String mngId = "userQueryMng";
         insertMcmSecObjIfAbsent(mngId, "맞춤 레포트 관리", "mcm");
         insertMcmSecMenuIfAbsent(mngId, "002", "맞춤 레포트 관리", "cmq", mngId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", mngId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + mngId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
         renameUserQueryMenus();
-        log.info("[DataInitializer] 맞춤 레포트 메뉴 시드 — 폴더 1(cmq) + OBJECT 2(userQuery·userQueryMng) + 메뉴 leaf 2(cmq) + RBAC(SYSADMIN 2)");
+        log.info("[DataInitializer] 맞춤 레포트 메뉴 시드 — 폴더 1(cmq) + OBJECT 2(userQuery·userQueryMng) + 메뉴 leaf 2(cmq)");
     }
 
     /**
@@ -205,7 +160,7 @@ public final class ModuleMenuSeeder extends SeedSupport {
 
     /**
      * 조회 기본값 샘플(csa/searchDefaultsSample) 메뉴 시드 (2026-10-07, 스펙 2026-10-07-search-defaults-design §7.5) —
-     * OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 1. 기본값 동작을 눈과 e2e 로 확인하는 샘플 화면의 포털 진입점이다.
+     * OBJECT 1 + 메뉴 leaf 1. 기본값 동작을 눈과 e2e 로 확인하는 샘플 화면의 포털 진입점이다.
      * <b>local 프로필에서만</b> 부른다(호출하는 DataInitializer 가 판정 — 운영 메뉴에는 넣지 않는다). componentPath={@code csa/searchDefaultsSample}
      * 은 m-mcm 페이지 레지스트리 키와 같다.
      * 모두 insert-if-absent 라 재기동해도 중복 행이 생기지 않는다.
@@ -214,13 +169,7 @@ public final class ModuleMenuSeeder extends SeedSupport {
         final String objId = "searchDefaultsSample";
         insertMcmSecObjIfAbsent(objId, "조회 기본값 샘플", "mcm");
         insertMcmSecMenuIfAbsent(objId, "001", "조회 기본값 샘플", "csa", objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
-        log.info("[DataInitializer] 조회 기본값 샘플 메뉴 시드 — OBJECT 1(searchDefaultsSample) + 메뉴 leaf 1(csa/searchDefaultsSample) + RBAC(SYSADMIN 1)");
+        log.info("[DataInitializer] 조회 기본값 샘플 메뉴 시드 — OBJECT 1(searchDefaultsSample) + 메뉴 leaf 1(csa/searchDefaultsSample)");
     }
 
     /**
@@ -232,8 +181,8 @@ public final class ModuleMenuSeeder extends SeedSupport {
      *       폴더 ID {@code lsh} 는 식별자 사전의 mcm 그룹 예외(옛 mls 그룹 코드, 이전 때 메뉴·즐겨찾기 보존 위해 유지)이고,
      *       componentPath 가 {@code PARENT_MENU_ID/OBJECT_ID} 로 조립되므로 FE 경로 {@code lsh/noticeMgmt}
      *       (m-mcm {@code page-components/lsh/noticeMgmt/page}) 와 맞추려면 폴더 ID 를 바꾸면 안 된다.</li>
-     *   <li>noticeMgmt: OBJECT(SYSTEM_CODE='mcm') + 메뉴 leaf(parent=lsh) + SYSADMIN × PERM_ALL.
-     *       action(search·save·changeStatus) 은 PERM_ALL 에 있다(changeStatus 는 같은 날 allActions 에 추가).</li>
+     *   <li>noticeMgmt: OBJECT(SYSTEM_CODE='mcm') + 메뉴 leaf(parent=lsh).
+     *       action(search·save·changeStatus) 은 {@link ObjPermCatalog} 에 있다.</li>
      * </ul>
      *
      * <p><b>경과</b> — 10-02 처음에는 물류관리(mls) 모듈 루트를 새로 만들고 그 아래에 lsh 를 두었다. 사용자 요청으로 공통관리 아래로
@@ -253,17 +202,11 @@ public final class ModuleMenuSeeder extends SeedSupport {
         insertMpnFld("lsh", "00000600", "공지관리", "mcm");
         relocateNoticeFolderToMcm();
 
-        // ── noticeMgmt — OBJECT + 메뉴 leaf + SYSADMIN 전체 권한 ──
+        // ── noticeMgmt — OBJECT + 메뉴 leaf ──
         insertMcmSecObjIfAbsent("noticeMgmt", "공지사항 관리", "mcm");
         moveNoticeObjectsToMcm();
         insertMcmSecMenuIfAbsent("noticeMgmt", "001", "공지사항 관리", "lsh", "noticeMgmt");
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID",  "PERMISSION_ID"},
-                new String[]{"SYSADMIN", "noticeMgmt", "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', 'noticeMgmt', 'PERM_ALL'" + AUDIT_VALS + ")");
-        log.info("[DataInitializer] 공지 메뉴 시드 — 폴더 1(mcm/lsh) + OBJECT 1(noticeMgmt, SYSTEM_CODE=mcm) + 메뉴 leaf 1(lsh/noticeMgmt) + RBAC(SYSADMIN 1)");
+        log.info("[DataInitializer] 공지 메뉴 시드 — 폴더 1(mcm/lsh) + OBJECT 1(noticeMgmt, SYSTEM_CODE=mcm) + 메뉴 leaf 1(lsh/noticeMgmt)");
     }
 
     /**

@@ -10,7 +10,7 @@ package com.dongkuk.dmes.mcm.csa.commRoleMng.dto;
  *
  * <p>As-Is xfdl:393~402 — {@code ds_main.ROLE_ID} 단일 파라미터 전달(2026-11-27 새 키 {@code roleId} 도 받는다):
  * <ul>
- *   <li>{@code ROLE_ID} — 선택된 역할의 ROLE_ID (TB_MCM_SEC_ROLE_MAPPING.ROLE_ID WHERE 조건)</li>
+ *   <li>{@code ROLE_ID} — 선택된 역할의 ROLE_ID (TB_MCM_SEC_ROLE_PERM.ROLE_ID WHERE 조건)</li>
  * </ul>
  *
  * <p>BPMN serviceTask {@code searchCmRoleMapTask} 의 dto property.

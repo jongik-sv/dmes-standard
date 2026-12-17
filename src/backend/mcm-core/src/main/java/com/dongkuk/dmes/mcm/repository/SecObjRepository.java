@@ -23,8 +23,6 @@ import java.util.List;
  *       (OBJECT 는 메뉴 정보를 갖지 않는다 — 사용자 결정)</li>
  *   <li>{@link #countMenuByObjectId(String)} = As-Is {@code deleteCommObjMng} EXISTS subquery #1
  *       (xml:103~106 — {@code TB_MCM_SEC_MENU.OBJECT_ID}) 의 inverse count</li>
- *   <li>{@link #countRoleMappingByObjectId(String)} = 동 EXISTS subquery #2
- *       (xml:107~110 — {@code TB_MCM_SEC_ROLE_MAPPING.OBJECT_ID})</li>
  * </ul>
  *
  * <p>To-Be 정책 #1 (BIZ_SYSTEM_CODE 폐기) 반영 — As-Is 3 파라미터 → To-Be 2. 2026-11-26 SYSTEM / OBJECT TYPE / 접속 경로 3개 추가 → 5.
@@ -68,12 +66,4 @@ public interface SecObjRepository extends JpaRepository<SecObj, String> {
     @Query(value = "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_MENU WHERE OBJECT_ID = :objectId",
            nativeQuery = true)
     long countMenuByObjectId(@Param("objectId") String objectId);
-
-    /**
-     * As-Is {@code deleteCommObjMng} 의 {@code NOT EXISTS} subquery #2 정합 검증용.
-     * 본 method 는 {@code TB_MCM_SEC_ROLE_PERM} (v2 퍼미션 모델) 의 동일 OBJECT_ID row 카운트 (역할×오브젝트 쌍 수) (0 = 삭제 가능).
-     */
-    @Query(value = "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE OBJECT_ID = :objectId",
-           nativeQuery = true)
-    long countRoleMappingByObjectId(@Param("objectId") String objectId);
 }

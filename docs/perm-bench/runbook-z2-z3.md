@@ -623,8 +623,8 @@ SELECT ROLE_ID FROM TB_MCM_SEC_ROLE WHERE ROLE_ID = 'Z2_ROLE_B' FOR UPDATE;
 ### 5.4 이력 확인
 
 1. 초안 막대의 「이력」을 누르세요.
-2. 「적용 이력」 창의 기간이 오늘 - 30일부터 오늘까지인지 확인하세요.
-3. 위 목록에서 5.1-5.3절의 적용 줄을 찾으세요. 칸: 적용 ID, 적용한 사람, 적용 시각, 바꾼 것, 얻는 사람, 잃는 사람, 메모.
+2. 「권한 이력」 창의 기간이 오늘 - 30일부터 오늘까지인지 확인하세요.
+3. 위 목록에서 5.1-5.3절의 적용 줄을 찾으세요. 칸: 이력 ID, 바꾼 사람, 바꾼 시각, 바꾼 것, 얻는 사람, 잃는 사람, 메모.
 4. 줄 하나를 누르세요.
 5. 아래 「바꾼 것 — PA…」 목록을 확인하세요. 칸: 순번, 종류, 작업, 대상 1, 대상 2, 전 값, 뒤 값.
 
@@ -689,7 +689,7 @@ SELECT OWNER_USER_ID, CHANGE_CNT, U_AT, DBMS_LOB.SUBSTR(DRAFT_JSON, 2000, 1) AS 
  ORDER BY OWNER_USER_ID;
 ```
 
-### 6.5 적용 이력
+### 6.5 권한 이력
 
 ```sql
 SELECT APPLY_ID, APPLY_USER_ID, APPLY_AT, CHANGE_CNT, GAIN_USER_CNT, LOSE_USER_CNT, APPLY_MEMO

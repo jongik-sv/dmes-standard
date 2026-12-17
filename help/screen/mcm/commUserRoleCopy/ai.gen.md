@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=31c56666e90ce176d69f1ed292db2523fc5977ad49dde80dfb429a6e27778923 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=265196e08cbd40277c1b785df555e48a0f01b10aee0c898fd043f5444b1eac4e -->
 # 사용자 권한 일괄 등록 (mcm:csa/commUserRoleCopy)
 하는 일: 한 사용자의 역할 그룹을 여러 사용자에게 한 번에 복사합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

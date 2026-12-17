@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * {@code MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING} + {@code TB_MCM_SEC_ROLE} + {@code TB_MCM_SEC_ROLE_MAPPING} +
+ * {@code MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING} + {@code TB_MCM_SEC_ROLE} + {@code TB_MCM_SEC_ROLE_PERM} +
  * {@code TB_MCM_SEC_MENU} + {@code TB_MCM_SEC_MENU_FLD} + {@code TB_MCM_SEC_OBJ} read-only native query 어댑터
  * (commRoleGrpMng 화면 owner / W4).
  *

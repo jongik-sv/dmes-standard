@@ -32,9 +32,8 @@ erDiagram
     TB_MCM_SEC_MENU_FLD ||--o{ TB_MCM_SEC_MENU : "PARENT_MENU_ID (폴더→화면)"
     TB_MCM_SEC_OBJ      ||--o| TB_MCM_SEC_MENU : "OBJECT_ID (화면 실체)"
 
-    TB_MCM_SEC_OBJ  ||--o{ TB_MCM_SEC_ROLE_MAPPING : "OBJECT_ID"
-    TB_MCM_SEC_PERM ||--o{ TB_MCM_SEC_ROLE_MAPPING : "PERMISSION_ID"
-    TB_MCM_SEC_ROLE ||--o{ TB_MCM_SEC_ROLE_MAPPING : "ROLE_ID"
+    TB_MCM_SEC_OBJ  ||--o{ TB_MCM_SEC_ROLE_PERM : "OBJECT_ID"
+    TB_MCM_SEC_ROLE ||--o{ TB_MCM_SEC_ROLE_PERM : "ROLE_ID"
 
     TB_MCM_SEC_ROLEGROUP ||--o{ TB_MCM_SEC_ROLEGROUP_MAPPING : "ROLE_GROUP_ID"
     TB_MCM_SEC_ROLE      ||--o{ TB_MCM_SEC_ROLEGROUP_MAPPING : "ROLE_ID"
@@ -98,21 +97,13 @@ erDiagram
         varchar255 END_ACTIVE_DATE "유효 종료"
     }
 
-    TB_MCM_SEC_ROLE_MAPPING {
-        varchar50 OBJECT_ID PK "복합 PK 1 → SEC_OBJ"
-        varchar100 PERMISSION_ID PK "복합 PK 2 → SEC_PERM"
-        varchar30 ROLE_ID PK "복합 PK 3 → SEC_ROLE"
-    }
-
-    TB_MCM_SEC_PERM {
-        varchar100 PERMISSION_ID PK "권한 ID (PERM_ALL 등)"
-        varchar100 PERMISSION_NM "권한명"
-        varchar2000 PERMISSION_ACTION "허용 action 콤마 목록 (search,save,delete...)"
-        varchar1000 POPUP_BTN "팝업 버튼 제어"
-        varchar500 PERMISSION_COMMON "공통 버튼 제어"
-        varchar500 PERMISSION_CUSTOM "커스텀 버튼 제어"
-        varchar300 PERMISSION_DESC "설명"
-        varchar1 USE_TP "사용 여부"
+    TB_MCM_SEC_ROLE_PERM {
+        varchar30 ROLE_ID PK "복합 PK 1 → SEC_ROLE"
+        varchar50 OBJECT_ID PK "복합 PK 2 → SEC_OBJ"
+        varchar1000 BTN_PERM "허용 action 콤마 목록 (search,save,delete...)"
+        varchar1000 POPUP_PERM "팝업을 여는 action 콤마 목록"
+        varchar1000 DATA_PERM "데이터 권한"
+        varchar1000 AI_PERM "AI 도우미가 누를 수 있는 action 콤마 목록"
     }
 
     TB_MCM_SEC_ROLE {
@@ -204,7 +195,7 @@ erDiagram
 
 ## 3. 메뉴가 화면에 뜨기까지 — 권한 해석 체인
 
-로그인한 사용자에게 사이드바 메뉴가 보이는 경로다. `SecUserService.filterMenusByRole` 이 정본이다.
+로그인한 사용자에게 사이드바 메뉴가 보이는 경로다. `V2PermGraphLoader` 가 읽고 `PermResolver` 가 계산한다.
 
 ```mermaid
 flowchart LR
@@ -212,7 +203,7 @@ flowchart LR
     UM --> RG["SEC_ROLEGROUP<br/>ROLE_GROUP_SYSADMIN"]
     RG --> RGM["SEC_ROLEGROUP_MAPPING"]
     RGM --> R["SEC_ROLE<br/>SYSADMIN"]
-    R --> RM["SEC_ROLE_MAPPING<br/>ROLE x OBJECT x PERM"]
+    R --> RM["SEC_ROLE_PERM<br/>ROLE x OBJECT 한 건"]
     RM --> O["SEC_OBJ<br/>허용 OBJECT_ID 집합"]
     O --> M["SEC_MENU<br/>OBJECT_ID 매칭 leaf"]
     M --> F["SEC_MENU_FLD<br/>조상 폴더 역추적"]
@@ -221,8 +212,8 @@ flowchart LR
 
 단계별로 무슨 일이 일어나는지:
 
-1. `resolveRoleIds(userId)` — 사용자 → 역할그룹 → 역할 집합을 구한다.
-2. `secRoleMappingRepository.findByRoleIdIn(roleIds)` — 그 역할들이 가진 **허용 `OBJECT_ID` 집합**을 만든다.
+1. 사용자 → 역할그룹 → 역할 집합을 구한다.
+2. 그 역할들의 `TB_MCM_SEC_ROLE_PERM` 행으로 **허용 `OBJECT_ID` 집합**을 만든다. SYSADMIN 은 행 없이 사용 중인 화면 전부다.
 3. `TB_MCM_SEC_MENU` 를 훑어 `OBJECT_ID` 가 허용 집합에 있는 **leaf 를 visible 로 표시**한다.
 4. 그 leaf 의 `PARENT_MENU_ID` 를 타고 **조상 폴더를 위로 역추적**해 함께 visible 로 만든다.
    → 보이는 화면이 하나도 없는 폴더는 트리에 나타나지 않는다.
@@ -230,8 +221,8 @@ flowchart LR
    **`NULL` 은 숨김이 아니라 표시**로 취급한다.
 
 > **`sysadmin-freepass`** — `mcm.security.sysadmin-freepass=true` 면 SYSADMIN 이 2~4 단계를 건너뛰고
-> 전체 메뉴를 통과한다. 기본값은 `false` 라 SYSADMIN 도 `TB_MCM_SEC_ROLE_MAPPING` 멤버십으로 판정된다
-> (2026-07-30 순수 RBAC 전환). **신규 화면을 만들고 메뉴에 걸었는데 안 보이면 여기부터 의심한다.**
+> 전체 메뉴를 통과한다. 기본값은 `false` 라 SYSADMIN 도 화면 허용 값(`TB_MCM_SEC_OBJ.BTN_PERM`) 안에서만 통과한다.
+> **신규 화면의 버튼이 SYSADMIN 에게도 403 이면 OBJECT 행과 허용 값부터 확인한다.**
 
 ## 4. `FULL_SEQ` 7자리 인코딩
 
@@ -253,11 +244,11 @@ flowchart LR
 |---|---|---|
 | `commMenuMng` 메뉴 관리 | `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` | `TB_MCM_SEC_OBJ` |
 | `commObjMng` OBJECT 관리 | `TB_MCM_SEC_OBJ` | — |
-| `commRoleMng` 역할 관리 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_ROLE_MAPPING` | `TB_MCM_SEC_OBJ` · `TB_MCM_SEC_PERM` · `TB_MCM_SEC_MENU_FLD` |
+| `commRoleMng` 역할 관리 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_ROLE_PERM` | `TB_MCM_SEC_OBJ` · `TB_MCM_SEC_MENU_FLD` |
 | `commRoleGrpMng` 역할 그룹 | `TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` | `TB_MCM_SEC_ROLE` |
-| `commPermMng` 권한 관리 | `TB_MCM_SEC_PERM` | — |
+| `commPermMng` 권한 관리 | `TB_MCM_SEC_ROLE_PERM` | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_OBJ` |
 | `commUserMng` 사용자 관리 | `TB_MCM_SEC_USER` · `TB_MCM_SEC_USER_PWD` · `TB_MCM_SEC_USER_MAPPING` | `TB_MCM_DEPT_INFO` |
-| `commUserRoleCopy` 권한 일괄 등록 | `TB_MCM_SEC_ROLE_MAPPING` | `TB_MCM_SEC_USER` |
+| `commUserRoleCopy` 역할그룹 복사 | `TB_MCM_SEC_USER_MAPPING` | `TB_MCM_SEC_USER` · `TB_MCM_SEC_ROLEGROUP` |
 | `userQueryMng` 맞춤 레포트 관리 | `TB_MCM_USRQ_DEF` · `TB_MCM_USRQ_ASSIGN` | `TB_MCM_SEC_USER` · `TB_MCM_DEPT_INFO` |
 | `userQuery` 맞춤 레포트 조회 | — | `TB_MCM_USRQ_DEF` · `TB_MCM_USRQ_ASSIGN` |
 
@@ -266,7 +257,7 @@ flowchart LR
 `noticeMgmt` 를 예로 든 등록 순서다(공지는 2026-10-07 mls 에서 mcm 으로 옮겨 `SYSTEM_CODE` 가 `mcm` 이다). 앞 단계가 없으면 뒤 단계가 성립하지 않는다.
 
 1. **`commObjMng`** → `TB_MCM_SEC_OBJ` 에 화면 등록. `SYSTEM_CODE` 가 FE moduleId 가 되어 BFF 라우팅을 결정한다.
-2. **`commRoleMng`** → `TB_MCM_SEC_ROLE_MAPPING` 에 (역할 × OBJECT × 권한) 추가.
+2. **`commRoleMng`** → `TB_MCM_SEC_ROLE_PERM` 에 (역할 × OBJECT) 퍼미션 추가. SYSADMIN 은 필요 없다.
    **이게 없으면 메뉴에 걸어도 `EndpointPermissionFilter` 가 API 를 막는다.**
 3. **`commMenuMng` 메뉴 필드 관리 팝업** → `TB_MCM_SEC_MENU_FLD` 에 모듈/그룹 폴더 생성.
 4. **`commMenuMng` 본 그리드** → `TB_MCM_SEC_MENU` 에 화면 leaf 등록 (`PARENT_MENU_ID`=그룹 폴더, `OBJECT_ID`=1번).

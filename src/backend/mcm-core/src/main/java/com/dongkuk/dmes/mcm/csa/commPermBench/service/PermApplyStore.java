@@ -20,7 +20,6 @@ import java.util.Set;
  * 적용(apply)이 쓰는 DB 읽기·쓰기. 구현 = {@code repository.PermApplyRepository}(native 잠금·삭제 + JPA 넣기·바꾸기), 시험 = 메모리 가짜.
  *
  * <p>모든 호출은 OASIS process 의 한 트랜잭션(txBiz) 안에서 일어난다. 잠금은 커밋·롤백까지 유지된다.
- * 옛 표 {@code TB_MCM_SEC_PERM}·{@code TB_MCM_SEC_ROLE_MAPPING} 은 쓰지 않는다(D10).
  *
  * <p>오류 약속(구현이 지킨다): 잠금 대기 5초 초과(ORA-30006)·교착(ORA-00060) = {@code BusinessException("PERM_BUSY: …")},
  * 제약 위반(ORA-00001·02291·02292) = {@link org.springframework.dao.DataIntegrityViolationException}.

@@ -24,7 +24,7 @@ import java.util.List;
  *
  * <p>본 화면은 As-Is updateCommRoleGrpMap 더미 DUAL (xml:113~116) → To-Be 폐기. save() 는 INSERT only.
  * saveCmRoleGrpMap action 의 INSERT/DELETE 분기는 Service for-loop 에서 명시
- * (status="inserted" → save / "deleted" → deleteById / W3 SecRoleMappingRepository 정본 패턴 동일).
+ * (status="inserted" → save / "deleted" → deleteById).
  *
  * <p>RBAC chain 메서드 {@link #findRoleIdsByRoleGroupIdIn(Collection)} — UserPermCache /
  * McmAuthService 의 User → RoleGroup → Role chain 빌드 (Phase R1).

@@ -14,8 +14,7 @@
 | `TB_MCM_SEC_MENU_FLD` | 메뉴 트리의 **폴더** | 8행 | 메뉴 관리 → 메뉴 필드 관리 팝업 |
 | `TB_MCM_SEC_MENU` | 메뉴 트리의 **화면(leaf)** | 21행 | 메뉴 관리 본 그리드 |
 | `TB_MCM_SEC_OBJ` | 화면의 **실체 등록부** | 21행 | OBJECT 관리 |
-| `TB_MCM_SEC_ROLE_MAPPING` | **누가 무엇을 할 수 있는가** — 권한의 심장 | 21행 | 역할 관리 |
-| `TB_MCM_SEC_PERM` | 권한 묶음 정의 (어떤 action 을 허용하는가) | 1행 | 권한 관리 |
+| `TB_MCM_SEC_ROLE_PERM` | **누가 무엇을 할 수 있는가** — 권한 판정의 중심 | — | 역할 관리·권한 관리 |
 | `TB_MCM_SEC_ROLE` | 역할 | 1행 | 역할 관리 |
 | `TB_MCM_SEC_ROLEGROUP` | 역할 묶음 | 1행 | 역할 그룹 관리 |
 | `TB_MCM_SEC_ROLEGROUP_MAPPING` | 역할그룹 ↔ 역할 연결 | 1행 | 역할 그룹 관리 |
@@ -37,7 +36,6 @@
 | `TB_MCM_USRQ_DEF` | 공용 쿼리 정의(SQL·입력·출력 정의) | 신규(2026-10-10) | 맞춤 레포트 관리 |
 | `TB_MCM_USRQ_ASSIGN` | 공용 쿼리 ↔ 사용자 할당 | 신규(2026-10-10) | 맞춤 레포트 관리 → 할당 탭 |
 | `TB_MCM_SEC_USER_HIS` | 사용자 변경 이력 | 0행 | (배치·인터페이스) |
-| `TB_MCM_SEC_USER_ROLL_HIS` | 역할 부여 이력 | 0행 | (배치·인터페이스) |
 
 ---
 
@@ -101,36 +99,20 @@
 
 ---
 
-## 2. 권한 — 테이블 5개
+## 2. 권한 — 테이블 4개
 
 `사용자 → 역할그룹 → 역할 → (화면 × 권한)` 4단 구조다. 중간 단계가 많아 보이지만
 각 단계는 "묶어서 관리" 를 위한 것이다.
 
-### `TB_MCM_SEC_ROLE_MAPPING` — 권한의 심장
+### `TB_MCM_SEC_ROLE_PERM` — 권한 판정의 중심
 
-**이 테이블 한 줄이 "역할 R 은 화면 O 에서 권한 P 를 갖는다" 를 뜻한다.**
-`(OBJECT_ID, PERMISSION_ID, ROLE_ID)` 3중 복합 PK — 세 값의 조합 자체가 한 건이다.
+**이 테이블 한 줄이 "역할 R 은 화면 O 에서 이 action 들을 쓴다" 를 뜻한다.** `(ROLE_ID, OBJECT_ID)` 복합 PK 다.
 
-실측 21행 = `SYSADMIN` × 화면 21개 × `PERM_ALL`.
-
-- `SecUserService.filterMenusByRole` 이 여기서 **"허용 OBJECT_ID 집합"** 을 만든다. 메뉴 표시의 출발점.
-- `EndpointPermissionFilter` 도 여기를 본다. **이 행이 없으면 메뉴에 걸어도 API 가 막힌다.**
-- 신규 화면을 만들고 "메뉴는 걸었는데 안 보인다 / 조회가 안 된다" 면 십중팔구 여기가 비어 있다.
-
-### `TB_MCM_SEC_PERM` — 권한 묶음 정의
-
-**"권한 P 는 어떤 action 을 허용하는가"** 를 정의한다. 화면과 무관한 순수 정의다.
-
-실측 1행:
-
-| PERMISSION_ID | PERMISSION_NM | PERMISSION_ACTION |
-|---|---|---|
-| `PERM_ALL` | 전체 권한 | `search,save,delete,import,export,reg,confirm,cancel,approve,reject,copy,deleteCmUser,reReg` |
-
-- `PERMISSION_ACTION` 은 **콤마 문자열**이다. `UserPermCache` 가 분할해 PermKey 를 만들고,
-  화면의 버튼 활성/비활성이 여기서 갈린다 (`PageLayout.buttons` 의 `action` 값과 대조).
-- 조회만 되는 역할을 만들려면 `PERMISSION_ACTION='search'` 인 권한을 새로 만들어 매핑하면 된다.
-- `POPUP_BTN` / `PERMISSION_COMMON` / `PERMISSION_CUSTOM` 은 버튼 단위 세부 제어용이다.
+- `BTN_PERM`·`POPUP_PERM`·`AI_PERM` 은 action 이름의 **콤마 문자열**이다. `BTN_PERM` 은 비어 있을 수 없다.
+- 행이 있으면 그 역할에 메뉴가 보인다. 실제로 쓸 수 있는 action 은 이 값과 `TB_MCM_SEC_OBJ` 허용 값이 겹치는 부분이다.
+- 화면의 버튼 활성 여부(`PageLayout.buttons` 의 `action`)와 API 차단(`EndpointPermissionFilter`)이 같은 값을 쓴다.
+- SYSADMIN 은 행 없이 사용 중인 모든 화면의 허용 값을 받는다. 화면 허용 값이 비어 있으면 SYSADMIN 도 막힌다.
+- 옛 `TB_MCM_SEC_PERM`(권한 묶음)·`TB_MCM_SEC_ROLE_MAPPING`(역할 × 화면 × 묶음)은 Flyway V52 가 지웠다.
 
 ### `TB_MCM_SEC_ROLE` — 역할
 
@@ -215,18 +197,18 @@
 - **`TB_MCM_USRQ_DEF`**: 관리자가 등록한 공용 쿼리 정의. PK = `QUERY_ID`(40). `SQL_TEXT`(CLOB, 필수)가 조회 SQL, `PARAMS_JSON`·`COLUMNS_JSON`(CLOB)이 입력·출력 정의다. `MAX_ROW_CNT`(기본 1000, 1~5000)는 최대 행 수, `USE_YN`(기본 `Y`)은 사용 여부다. `CATEGORY_CD` 는 공통코드 `USRQ_CTG`(처음 값 9개: 생산·품질·물류·출하·설비·자재·공통·시스템 관리·견본·기타), `MODULE_CD`(V14, 기본 `MCM`)는 정의가 속한 모듈, `OWNER_DEPT_CD` 는 `TB_MCM_DEPT_INFO.DEPT_CD` 와 같은 길이(10)의 담당 부서다. 제약: `CK_TB_MCM_USRQ_DEF_USE`(`USE_YN` in Y/N)·`CK_TB_MCM_USRQ_DEF_MAX`(`MAX_ROW_CNT` 1~5000)·`CK_TB_MCM_USRQ_DEF_MOD`(`MODULE_CD` 6개 중 하나).
 - **`TB_MCM_USRQ_ASSIGN`**: 정의 ↔ 사용자 할당. PK = (`QUERY_ID`, `USER_ID`), 사용자 단위만 있다. `USER_ID`(30)는 `TB_MCM_SEC_USER.USER_ID` 와 같은 길이다. 인덱스 `IX_TB_MCM_USRQ_ASSIGN_USER`(`USER_ID`, `QUERY_ID`)는 사용자 목록(`myList`)의 `USER_ID` 조건에 쓴다.
 - **외래 키는 없다.** 정의를 지울 때 서비스가 할당을 먼저 지운다. 없는 사용자의 할당은 할당 탭이 「없는 사용자」로 보여 준다.
-- 화면·서비스: `userQueryMng`(맞춤 레포트 관리, 새 폴더 `cmq` 맞춤 레포트, `PERM_ALL`)와 `userQuery`(맞춤 레포트 조회, 같은 `cmq` 폴더, 서비스 `myList`·`getDef`·`run`). 일반 역할은 권한 `PERM_USRQ_USE`(`myList,getDef,run`)로 매핑한다. 메뉴·OBJECT·권한·공통코드는 `ModuleMenuSeeder.seedUserQueryMenus`·`CoreRbacSeeder`·`UserQueryCategoryCodeSeeder` 가 시드한다.
+- 화면·서비스: `userQueryMng`(맞춤 레포트 관리, 새 폴더 `cmq` 맞춤 레포트, `PERM_ALL`)와 `userQuery`(맞춤 레포트 조회, 같은 `cmq` 폴더, 서비스 `myList`·`getDef`·`run`). 일반 역할은 권한 관리에서 `myList,getDef,run` 을 부여한다. 메뉴·OBJECT·권한·공통코드는 `ModuleMenuSeeder.seedUserQueryMenus`·`UserQueryCategoryCodeSeeder` 가 시드한다.
 - DDL 은 Flyway `mcm-core` `db/migration/oracle/mcmapuser/V13` 이다. 칼럼 주석은 DDL 에 있고, 감사 9 칼럼은 두 표에 모두 붙는다(`csa-menu.dbml` 에서는 생략).
 
 ---
 
-## 5. 이력 — 테이블 2개
+## 5. 이력
 
-`TB_MCM_SEC_USER_HIS`(사용자 변경) / `TB_MCM_SEC_USER_ROLL_HIS`(역할 부여). 둘 다 **실측 0행**.
+`TB_MCM_SEC_USER_HIS`(사용자 변경)가 남는다. 역할그룹 부여·회수는 권한 이력 `TB_MCM_SEC_PERM_HIS`·`TB_MCM_SEC_PERM_HIS_DTL` 에 쌓인다([csa-sec-erd.md](./csa-sec-erd.md) §8). 옛 `TB_MCM_SEC_USER_ROLL_HIS` 는 Flyway V52 가 지웠다.
 
 - 메뉴 동작과는 무관하다. 인사 인터페이스나 배치가 적재하는 감사 이력용이다.
 - `INF_REQ_NO`(인터페이스 요청번호) 컬럼이 있는 것으로 보아 외부 연계 적재를 전제한 설계다.
-- 일자(`ACTIVE_DT` / `OP_SUMUP_DT`)가 PK 앞자리에 있어 **일자별 스냅샷** 성격이다.
+- 일자(`ACTIVE_DT`)가 PK 앞자리에 있어 **일자별 스냅샷** 성격이다.
 
 ---
 
@@ -237,8 +219,8 @@
 | 메뉴 테이블이 하나일 것이다 | 폴더(`SEC_MENU_FLD`)와 화면(`SEC_MENU`) 두 개다 |
 | `SEC_MENU.PARENT_MENU_ID` 는 `SEC_MENU` 를 가리킨다 | **`SEC_MENU_FLD` 를 가리킨다** |
 | `MENU_VIEW_YN` 이 NULL 이면 숨김이다 | **표시**다. `'N'` 일 때만 숨긴다 |
-| OBJECT 만 만들면 화면이 뜬다 | 역할 매핑(`SEC_ROLE_MAPPING`)까지 있어야 API 가 열린다 |
-| SYSADMIN 은 전부 통과한다 | `sysadmin-freepass` 기본값이 **false** — SYSADMIN 도 매핑으로 판정된다 |
+| OBJECT 만 만들면 화면이 뜬다 | 역할 퍼미션(`SEC_ROLE_PERM`)까지 있어야 API 가 열린다(SYSADMIN 은 화면 허용 값만 있으면 된다) |
+| SYSADMIN 은 전부 통과한다 | `sysadmin-freepass` 기본값이 **false** — SYSADMIN 도 화면 허용 값(`SEC_OBJ.BTN_PERM`) 안에서만 통과한다 |
 | FK 제약이 걸려 있다 | **하나도 없다.** 전부 논리 FK, 조인은 코드가 한다 |
 | `FULL_SEQ` 를 직접 입력해야 한다 | `recomputeMenuFullSeq()` 가 저장·부팅 시 자동 재계산한다 |
 | 메뉴에 안 걸린 화면은 OBJECT 도 없다 | 팝업은 메뉴 없이 OBJECT 만 갖는다 |

@@ -41,8 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 만든다. 여기 있던 Java DDL 단계(SchemaArtifactsMssql·SchemaArtifactsSqlite·ScreenUsageSchemaArtifacts)와 SQLite 방언
  * 판정은 {@code src/backend/mcm/archive/} 로 옮겼다. 시드 SQL 은 Oracle 문법이다.
  *
- * <p>다른 모듈의 소스 대조 시험이 시드 소스를 문자열로 읽는다. PERM_ALL allActions 선언은 CoreRbacSeeder, mdm 메뉴·권한
- * 시드는 MdmMenuSeeder 파일에서 찾는다.
+ * <p>다른 모듈의 소스 대조 시험이 시드 소스를 문자열로 읽는다. mdm 메뉴·권한 시드는 MdmMenuSeeder, 오브젝트 허용 값은
+ * ObjPermCatalog 파일에서 찾는다.
  */
 @Component
 public class DataInitializer implements ApplicationRunner {
@@ -119,7 +119,7 @@ public class DataInitializer implements ApplicationRunner {
 
         seedMcmSecRbac(support);
 
-        log.info("[DataInitializer] 초기 데이터 삽입 완료. MCM SEC RBAC 시드 (admin / SYSADMIN role-group / SYSADMIN role / PERM_ALL / 9 화면 ROLE_MAPPING). caravan-console 메타는 CaravanMetaSeeder 로그를 본다(표가 없으면 건너뜀).");
+        log.info("[DataInitializer] 초기 데이터 삽입 완료. MCM SEC RBAC 시드 (admin / SYSADMIN role-group / SYSADMIN role / 화면 OBJECT·메뉴 / 역할 퍼미션). caravan-console 메타는 CaravanMetaSeeder 로그를 본다(표가 없으면 건너뜀).");
     }
 
     /**
@@ -132,8 +132,6 @@ public class DataInitializer implements ApplicationRunner {
      *   <li>TB_MCM_SEC_USER_MAPPING: (admin, ROLE_GROUP_SYSADMIN) 1행</li>
      *   <li>TB_MCM_SEC_ROLE: ROLE_SYSADMIN 1행</li>
      *   <li>TB_MCM_SEC_ROLEGROUP_MAPPING: (ROLE_GROUP_SYSADMIN, ROLE_SYSADMIN) 1행</li>
-     *   <li>TB_MCM_SEC_PERM: PERM_ALL 1행 (PERMISSION_COMMON / PERMISSION_ACTION 모든 action 콤마)</li>
-     *   <li>TB_MCM_SEC_ROLE_MAPPING: SYSADMIN × 13 OBJECT × PERM_ALL = 13 rows</li>
      * </ul>
      *
      * <p>모든 INSERT 는 멱등 (존재 검증 후 skip).
@@ -144,7 +142,7 @@ public class DataInitializer implements ApplicationRunner {
         MdmMenuSeeder mdmMenus = new MdmMenuSeeder(support);
         MenuFinalizer menuFinalizer = new MenuFinalizer(support, secMenuNativeRepository);
 
-        // 사용자·비밀번호·역할그룹·역할·PERM_ALL·OBJECT·ROLE_MAPPING — 코어 RBAC. PERM_ALL 의 action 목록도 CoreRbacSeeder 안에 있다.
+        // 사용자·비밀번호·역할그룹·역할·OBJECT — 코어 RBAC. SYSADMIN 은 오브젝트 허용 값으로 계산한다(D13).
         new CoreRbacSeeder(support, passwordEncoder, environment).seedCoreRbac();
 
         // TB_MCM_SEC_MENU — 메뉴 트리 시드 leaf 13 row (화면 only). round 3 (2026-06-02): 모듈/그룹 폴더 4 row 는
@@ -169,12 +167,12 @@ public class DataInitializer implements ApplicationRunner {
 
         // 2026-07-16 — ANALOG(로그 분석 도구) 메뉴/OBJECT/RBAC 시드 (CR관리 ppe 패턴 미러).
         //   analog-express-ui-plate 포팅 화면(anl/logViewer)의 포털 진입점. 폴더 2(analog 모듈 루트 + anl 그룹)
-        //   + OBJECT 1 + 메뉴 leaf 1 + SYSADMIN RBAC 1. componentPath=anl/logViewer.
+        //   + OBJECT 1 + 메뉴 leaf 1. componentPath=anl/logViewer.
         moduleMenus.seedAnalogMenus();
 
         // 2026-09-23 — TSK-01-01 mdm(마루 MDM) 스캐폴드 검증용 샘플 화면 시드.
         //   그룹 dma(용어·도메인, TSK-01-02 에서 옛 그룹에서 이동). 폴더 2(mdm 모듈 루트 + dma 그룹) + OBJECT 1
-        //   + 메뉴 leaf 1 + SYSADMIN RBAC 1. componentPath=dma/mdmSample. 화면 자체는 API 를 호출하지 않는 빈 화면.
+        //   + 메뉴 leaf 1. componentPath=dma/mdmSample. 화면 자체는 API 를 호출하지 않는 빈 화면.
         mdmMenus.seedMdmMenus();
 
         // 2026-10-02 — 공지사항 관리(lsh/noticeMgmt) 메뉴. 메뉴는 공통관리(mcm) 아래, 코드도 10-07 부터 mcm. 포털 홈 공지 목록(noticeBoard)은

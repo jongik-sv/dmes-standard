@@ -109,36 +109,24 @@ Table TB_MCM_SEC_OBJ {
 // 권한 (RBAC)
 // ────────────────────────────────────────────────────────────────────────────
 
-Table TB_MCM_SEC_ROLE_MAPPING {
-  OBJECT_ID     varchar(50)   [note: '→ TB_MCM_SEC_OBJ']
-  PERMISSION_ID varchar(100)  [note: '→ TB_MCM_SEC_PERM']
-  ROLE_ID       varchar(30)   [note: '→ TB_MCM_SEC_ROLE']
+Table TB_MCM_SEC_ROLE_PERM {
+  ROLE_ID    varchar(30)   [note: '→ TB_MCM_SEC_ROLE']
+  OBJECT_ID  varchar(50)   [note: '→ TB_MCM_SEC_OBJ']
+  BTN_PERM   varchar(1000) [not null, note: '허용 action 콤마 목록 (search,save,delete,...). 비어 있을 수 없다']
+  POPUP_PERM varchar(1000) [note: '팝업을 여는 action 콤마 목록']
+  DATA_PERM  varchar(1000) [note: '데이터 권한 (편집 화면 없음)']
+  AI_PERM    varchar(1000) [note: 'AI 도우미가 누를 수 있는 action 콤마 목록']
 
   indexes {
-    (OBJECT_ID, PERMISSION_ID, ROLE_ID) [pk]
+    (ROLE_ID, OBJECT_ID) [pk]
   }
 
   Note: '''
-    권한 판정의 중심 테이블. 역할 x 화면 x 권한 3중 복합 PK.
-    filterMenusByRole 이 여기서 "허용 OBJECT_ID 집합" 을 만든다.
-    이 행이 없으면 메뉴에 걸어도 EndpointPermissionFilter 가 API 를 막는다.
-    실측 21행 (SYSADMIN x 21 OBJECT x PERM_ALL).
+    권한 판정의 중심 테이블. 역할 x 화면에 한 건. 이 행이 있으면 그 역할에 메뉴가 보인다.
+    쓸 수 있는 action = 이 행의 값과 TB_MCM_SEC_OBJ 허용 값의 겹치는 부분.
+    SYSADMIN 은 행 없이 사용 중인 모든 화면의 허용 값을 받는다.
+    옛 TB_MCM_SEC_PERM, TB_MCM_SEC_ROLE_MAPPING 은 Flyway V52 가 지웠다.
   '''
-}
-
-Table TB_MCM_SEC_PERM {
-  PERMISSION_ID     varchar(100)  [pk, note: '권한 ID (PERM_ALL 등)']
-  PERMISSION_NM     varchar(100)  [note: '권한명']
-  PERMISSION_ACTION varchar(2000) [note: '허용 action 콤마 목록 (search,save,delete,...). UserPermCache 가 분할해 PermKey 를 만든다']
-  POPUP_BTN         varchar(1000) [note: '팝업 버튼 제어']
-  PERMISSION_COMMON varchar(500)  [note: '공통 버튼 제어']
-  PERMISSION_CUSTOM varchar(500)  [note: '커스텀 버튼 제어']
-  PERMISSION_DESC   varchar(300)  [note: '설명']
-  USE_TP            varchar(1)    [note: '사용 여부']
-  START_ACTIVE_DATE varchar(255)  [note: '유효 시작']
-  END_ACTIVE_DATE   varchar(255)  [note: '유효 종료']
-
-  Note: '소유 화면: commPermMng. 실측 1행 (PERM_ALL).'
 }
 
 Table TB_MCM_SEC_ROLE {
@@ -466,23 +454,6 @@ Table TB_MCM_SEC_USER_HIS {
   Note: '사용자 변경 이력. 실측 0행.'
 }
 
-Table TB_MCM_SEC_USER_ROLL_HIS {
-  OP_SUMUP_DT   varchar(8)   [note: '집계일 yyyyMMdd']
-  RESP_GBN      varchar(1)   [note: '책임 구분']
-  ROLE_GROUP_ID varchar(30)  [note: '→ TB_MCM_SEC_ROLEGROUP']
-  USER_ID       varchar(30)  [note: '→ TB_MCM_SEC_USER']
-  WORKS_CODE    varchar(1)   [note: '공장 코드']
-  ROLE_GROUP_NM varchar(100) [note: '역할 그룹명 스냅샷']
-  INF_REQ_NO    varchar(100) [note: '인터페이스 요청번호']
-  DESCRIPTION   varchar(300) [note: '설명']
-
-  indexes {
-    (OP_SUMUP_DT, RESP_GBN, ROLE_GROUP_ID, USER_ID, WORKS_CODE) [pk]
-  }
-
-  Note: '역할 부여 이력. 5중 복합 PK. 실측 0행.'
-}
-
 // ============================================================================
 // 관계 (전부 논리 FK — DB 제약 없음)
 // ============================================================================
@@ -493,9 +464,8 @@ Ref: TB_MCM_SEC_MENU.PARENT_MENU_ID     > TB_MCM_SEC_MENU_FLD.MENU_ID   // 화�
 Ref: TB_MCM_SEC_MENU.OBJECT_ID          - TB_MCM_SEC_OBJ.OBJECT_ID      // 화면 실체 (1:1)
 
 // 권한
-Ref: TB_MCM_SEC_ROLE_MAPPING.OBJECT_ID     > TB_MCM_SEC_OBJ.OBJECT_ID
-Ref: TB_MCM_SEC_ROLE_MAPPING.PERMISSION_ID > TB_MCM_SEC_PERM.PERMISSION_ID
-Ref: TB_MCM_SEC_ROLE_MAPPING.ROLE_ID       > TB_MCM_SEC_ROLE.ROLE_ID
+Ref: TB_MCM_SEC_ROLE_PERM.OBJECT_ID > TB_MCM_SEC_OBJ.OBJECT_ID
+Ref: TB_MCM_SEC_ROLE_PERM.ROLE_ID   > TB_MCM_SEC_ROLE.ROLE_ID
 // 2026-11-28: TB_MCM_SEC_ROLE.MENU_ID 폐기(V27) — 역할 → 메뉴 폴더 관계 없음
 
 // 역할 그룹
@@ -533,8 +503,6 @@ Ref: TB_MCM_USRQ_ASSIGN.USER_ID  > TB_MCM_SEC_USER.USER_ID
 
 // 이력
 Ref: TB_MCM_SEC_USER_HIS.USER_ID            > TB_MCM_SEC_USER.USER_ID
-Ref: TB_MCM_SEC_USER_ROLL_HIS.USER_ID       > TB_MCM_SEC_USER.USER_ID
-Ref: TB_MCM_SEC_USER_ROLL_HIS.ROLE_GROUP_ID > TB_MCM_SEC_ROLEGROUP.ROLE_GROUP_ID
 
 // ============================================================================
 // 그룹 (dbdiagram 캔버스 정리용)
@@ -547,8 +515,7 @@ TableGroup "메뉴트리" {
 }
 
 TableGroup "권한" {
-  TB_MCM_SEC_ROLE_MAPPING
-  TB_MCM_SEC_PERM
+  TB_MCM_SEC_ROLE_PERM
   TB_MCM_SEC_ROLE
   TB_MCM_SEC_ROLEGROUP
   TB_MCM_SEC_ROLEGROUP_MAPPING
@@ -568,7 +535,6 @@ TableGroup "즐겨찾기_이력" {
   TB_MCM_SEC_USER_START_PGM
   TB_MCM_SEC_USER_SRCH_DFLT
   TB_MCM_SEC_USER_HIS
-  TB_MCM_SEC_USER_ROLL_HIS
 }
 
 TableGroup "공용쿼리" {

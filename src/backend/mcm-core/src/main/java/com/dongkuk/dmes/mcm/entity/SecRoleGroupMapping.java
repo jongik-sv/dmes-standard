@@ -29,7 +29,7 @@ import java.util.Objects;
  * </ul>
  *
  * <p>본 entity 는 INSERT + DELETE 만 사용 — As-Is updateCommRoleGrpMap (xml:113~116) 은 더미 SELECT 'X' FROM DUAL
- * (실 동작 ✗). UPDATE 분기 자체 ✗ — saveAll INSERT + deleteById DELETE 만 (W3 SecRoleMapping 정합).
+ * (실 동작 ✗). UPDATE 분기 자체 ✗ — saveAll INSERT + deleteById DELETE 만.
  *
  * <p>W3 (commRoleMng) 가 stub (ROLE_GROUP_ID/ROLE_ID 2 컬럼 + PK 2 복합) 으로 등록 →
  * 본 화면 (W4) 이 owner 로 audit 9 컬럼만 ALTER ADD (DataInitializer 처리).

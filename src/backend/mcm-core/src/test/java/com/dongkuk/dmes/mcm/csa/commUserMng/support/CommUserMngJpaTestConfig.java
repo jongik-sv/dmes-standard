@@ -8,7 +8,6 @@ import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserPwdRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
 import org.springframework.context.annotation.Bean;
@@ -53,7 +52,6 @@ import java.util.Map;
                 SecUserMappingRepository.class,
                 SecUserPwdRepository.class,
                 SecUserHisRepository.class,
-                SecUserRollHisRepository.class,
                 SecRoleGroupMappingRepository.class,
                 SecRoleGroupRepository.class,
                 // 2026-11-28 — 계정 상태(시안 「사용자 비활성화·퇴직 처리」)

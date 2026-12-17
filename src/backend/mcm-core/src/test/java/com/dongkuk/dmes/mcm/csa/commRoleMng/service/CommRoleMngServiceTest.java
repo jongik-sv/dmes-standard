@@ -18,7 +18,6 @@ import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
 import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
@@ -51,7 +50,6 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
 
     @Autowired CommRoleMngService service;
     @Autowired SecRolePermRepository rolePermRepo;
-    @Autowired SecRoleMappingRepository legacyMappingRepo;
     @Autowired SecRoleRepository roleRepo;
     @Autowired SecPermHisRepository hisRepo;
     @Autowired SecPermHisDtlRepository hisDtlRepo;
@@ -315,7 +313,6 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(a.getDataPerm()).isEqualTo("d1");
         assertThat(rolePermRepo.findById(new SecRolePermId("R1", "csa::b")).orElseThrow().getDataPerm()).isEqualTo("D9");
         assertThat(rolePermRepo.existsById(new SecRolePermId("R1", "csa::c"))).isFalse();
-        assertThat(legacyMappingRepo.count()).isZero();
         assertThat(events.roleEvents()).extracting(RoleChangedEvent::getRoleIds).containsExactly(Set.of("R1"));
     }
 

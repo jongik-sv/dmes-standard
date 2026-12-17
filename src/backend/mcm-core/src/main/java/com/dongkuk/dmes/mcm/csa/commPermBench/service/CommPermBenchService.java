@@ -693,12 +693,12 @@ public class CommPermBenchService {
         return applier.apply(request);
     }
 
-    /** [2단계] 적용 이력 — grid his(BPMN output="his"). */
+    /** [2단계] 권한 이력 — grid his(BPMN output="his"). */
     public List<Map<String, Object>> searchHistory(CommPermBenchSearchHistoryRequest request) {
         return history().searchHistory(request);
     }
 
-    /** [2단계] 적용 이력 줄 — grid dtl(BPMN output="dtl"). */
+    /** [2단계] 권한 이력 줄 — grid dtl(BPMN output="dtl"). */
     public List<Map<String, Object>> searchHistoryDtl(CommPermBenchSearchHistoryDtlRequest request) {
         return history().searchHistoryDtl(request);
     }

@@ -49,7 +49,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.strOf;
  * commPermMng(퍼미션 관리) — OASIS BPMN serviceTask entry point.
  *
  * <p>Spring bean {@code commPermMngService} → BPMN {@code camunda:class}. 한 줄 = 역할 × 오브젝트 퍼미션 한 건
- * ({@code TB_MCM_SEC_ROLE_PERM}, PK ROLE_ID·OBJECT_ID). 옛 {@code TB_MCM_SEC_PERM} 은 남기되 읽지도 쓰지도 않는다(D10).
+ * ({@code TB_MCM_SEC_ROLE_PERM}, PK ROLE_ID·OBJECT_ID). 옛 {@code TB_MCM_SEC_PERM} 은 V52 가 지웠다.
  *
  * <p>action(= BPMN sequenceFlow name):
  * <ol>

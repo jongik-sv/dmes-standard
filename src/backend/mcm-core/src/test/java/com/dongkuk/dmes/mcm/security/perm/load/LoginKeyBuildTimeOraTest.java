@@ -1,13 +1,12 @@
 package com.dongkuk.dmes.mcm.security.perm.load;
 
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.endpoint.PermKey;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.AfterAll;
@@ -41,13 +40,13 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * perm-bench r3 — 로그인 키 빌드 시간을 옛 경로(legacy 저장소)와 v2(V2PermGraphLoader + resolver)로 잰다.
+ * perm-bench r3 — 로그인 키 빌드 시간(V2PermGraphLoader + resolver)을 잰다.
  *
  * <p>작성자: @jongik-sv
  * <p>작성일: 2026-11-27
- * <p>내용: clone PDB 에 같은 권한을 옛 표(ROLE_MAPPING·SEC_PERM)와 새 표(ROLE_PERM) 양쪽으로 넣는다.
+ * <p>내용: clone PDB 에 권한(ROLE_PERM)을 넣는다.
  * 오브젝트 1,000 · 폴더 50 · 메뉴 1,000 · 다른 사용자 2,000. 사용자 3명(SYSADMIN·MDM_STEWARD·일반).
- * 두 경로의 키가 같은지 확인하고, 사람마다 중앙값·p90 을 표준 출력에 남긴다. 시간 기준은 걸지 않는다(측정 기록용).
+ * 키 수가 넣은 권한과 맞는지 확인하고, 사람마다 중앙값·p90 을 표준 출력에 남긴다. 시간 기준은 걸지 않는다(측정 기록용).
  */
 @SpringJUnitConfig(LoginKeyBuildTimeOraTest.Config.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -58,8 +57,7 @@ class LoginKeyBuildTimeOraTest {
     @EnableJpaRepositories(
             basePackageClasses = SecObjRepository.class,
             includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
-                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class, SecRoleMappingRepository.class,
-                    SecObjRepository.class, SecPermRepository.class}))
+                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class}))
     static class Config {
         @Bean DataSource dataSource() { return McmCoreOraTestDb.appDataSource("perm-login-time"); }
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource ds) {
@@ -74,17 +72,13 @@ class LoginKeyBuildTimeOraTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired SecUserMappingRepository userMapping;
     @Autowired SecRoleGroupMappingRepository groupMapping;
-    @Autowired SecRoleMappingRepository roleMapping;
-    @Autowired SecObjRepository objRepo;
-    @Autowired SecPermRepository permRepo;
 
     private static final List<String> TABLES = List.of(
-            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_PERM", "TB_MCM_SEC_USER_MAPPING",
+            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_USER_MAPPING",
             "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP", "TB_MCM_SEC_ROLE_CLEAN",
             "TB_MCM_SEC_ROLEGROUP_MAPPING", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_ROLE",
             "TB_MCM_SEC_MENU", "TB_MCM_SEC_MENU_FLD", "TB_MCM_SEC_OBJ");
 
-    /** 1,000 이하로 둔다 — legacy {@code findAllById} 는 IN 목록을 나누지 않아 1,001 개부터 ORA-01795. */
     private static final int OBJECTS = 1000;
     private static final int FOLDERS = 50;
     private static final int OTHER_USERS = 2000;
@@ -93,7 +87,7 @@ class LoginKeyBuildTimeOraTest {
     private static final int WARMUP = 5;
     private static final int RUNS = 30;
 
-    /** 사람 → 역할 묶음. SYSADMIN 은 freepass 없이도 v2 가 모든 허용 값을 주므로 옛 줄도 전체 오브젝트에 P_EDIT 로 둔다. */
+    /** 사람 → 역할 묶음. SYSADMIN 은 freepass 없이도 모든 허용 값을 받는다. */
     private static final Map<String, String> USERS = new LinkedHashMap<>();
     static {
         USERS.put("perfAdm", "GA");
@@ -122,12 +116,6 @@ class LoginKeyBuildTimeOraTest {
                 + "VALUES (?, '1', ?, NULL, 'Y', 'Y')", flds);
         jdbc.batchUpdate("INSERT INTO MCMAPUSER.TB_MCM_SEC_MENU (MENU_ID, MENU_SEQ, MENU_NM, PARENT_MENU_ID, OBJECT_ID, USE_TP, MENU_TP, MENU_VIEW_YN) "
                 + "VALUES (?, '1', ?, ?, ?, 'Y', 'S', 'Y')", menus);
-
-        // 옛 퍼미션 두 개: 읽기(search,view) · 편집(네 칸 합 = BTN 전부 + 팝업)
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM (PERMISSION_ID, PERMISSION_NM, PERMISSION_COMMON, PERMISSION_CUSTOM, PERMISSION_ACTION, POPUP_BTN, USE_TP) "
-                + "VALUES ('P_READ', 'P_READ', 'search,view', NULL, NULL, NULL, 'Y')");
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM (PERMISSION_ID, PERMISSION_NM, PERMISSION_COMMON, PERMISSION_CUSTOM, PERMISSION_ACTION, POPUP_BTN, USE_TP) "
-                + "VALUES ('P_EDIT', 'P_EDIT', 'search,view', 'save,reg', 'delete', 'openPop', 'Y')");
 
         // 역할: SYSADMIN = 전체 · MDM_STEWARD = 0..399 · GENERAL = 0..59 · EXTRA = 500..529
         role("SYSADMIN", start);
@@ -168,43 +156,27 @@ class LoginKeyBuildTimeOraTest {
         }
     }
 
-    /** 같은 권한을 옛 줄(ROLE_MAPPING)과 새 줄(ROLE_PERM)로 넣는다. */
     private void grant(String role, int from, int to, boolean edit) {
-        List<Object[]> old = new ArrayList<>();
-        List<Object[]> v2 = new ArrayList<>();
-        for (int i = from; i < to; i++) {
-            old.add(new Object[]{role, obj(i), edit ? "P_EDIT" : "P_READ"});
-            v2.add(new Object[]{role, obj(i), edit ? BTN : "search,view", edit ? POPUP : null});
-        }
-        jdbc.batchUpdate("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID) VALUES (?, ?, ?)", old);
-        jdbc.batchUpdate("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM) VALUES (?, ?, ?, ?, 'd1')", v2);
-    }
-
-    private UserPermCache legacyCache() {
-        return new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false);
-    }
-
-    private UserPermCache v2Cache() {
-        return new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false, "v2",
-                v2Loader, new DefaultPermResolver());
+        List<Object[]> rows = new ArrayList<>();
+        for (int i = from; i < to; i++) rows.add(new Object[]{role, obj(i), edit ? BTN : "search,view", edit ? POPUP : null});
+        jdbc.batchUpdate("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM) VALUES (?, ?, ?, ?, 'd1')", rows);
     }
 
     @Test
-    @DisplayName("로그인 키 빌드: legacy 와 v2 의 키가 같고, 사람마다 시간을 남긴다")
+    @DisplayName("로그인 키 빌드: 키 수 = 넣은 권한, 사람마다 시간을 남긴다")
     void measure() {
-        UserPermCache legacy = legacyCache();
-        UserPermCache v2 = v2Cache();
+        UserPermCache cache = new UserPermCache(userMapping, groupMapping, false, v2Loader, new DefaultPermResolver(),
+                EffectiveMemberships.personalOnly(userMapping));
+        // 편집 = 버튼 5 + 팝업 1, 읽기 = 2. MDM_STEWARD(0..399 편집)는 GENERAL(0..59 읽기)을 덮는다
+        Map<String, Integer> expected = Map.of("perfAdm", OBJECTS * 6, "perfStw", 400 * 6, "perfUsr", (60 + 30) * 2);
         StringBuilder report = new StringBuilder("\n[perm-r3] login key build time (ms) — objects=" + OBJECTS
                 + " menus=" + OBJECTS + " folders=" + FOLDERS + " otherUsers=" + OTHER_USERS + " runs=" + RUNS + "\n");
         for (String user : USERS.keySet()) {
-            Set<PermKey> a = legacy.loadAndCache(user);
-            Set<PermKey> b = v2.loadAndCache(user);
-            assertThat(b).as(user).isEqualTo(a).isNotEmpty();
+            Set<PermKey> keys = cache.loadAndCache(user);
+            assertThat(keys).as(user).hasSize(expected.get(user));
 
-            double[] lt = time(legacy, user);
-            double[] vt = time(v2, user);
-            report.append(String.format("%-8s keys=%5d | legacy median=%7.2f p90=%7.2f | v2 median=%7.2f p90=%7.2f%n",
-                    user, a.size(), lt[0], lt[1], vt[0], vt[1]));
+            double[] t = time(cache, user);
+            report.append(String.format("%-8s keys=%5d | median=%7.2f p90=%7.2f%n", user, keys.size(), t[0], t[1]));
         }
         System.out.println(report);
     }

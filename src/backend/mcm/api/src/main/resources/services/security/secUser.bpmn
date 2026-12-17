@@ -14,7 +14,6 @@
       <bpmn:incoming>flow_to_gw</bpmn:incoming>
       <bpmn:outgoing>flow_myMenus</bpmn:outgoing>
       <bpmn:outgoing>flow_myMenusTree</bpmn:outgoing>
-      <bpmn:outgoing>flow_myPermissions</bpmn:outgoing>
       <bpmn:outgoing>flow_myButtonEndpoints</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:sequenceFlow id="flow_myMenus" name="myMenus" sourceRef="actionGateway" targetRef="myMenusTask" />
@@ -49,22 +48,6 @@
     <bpmn:endEvent id="endMyMenusTree">
       <bpmn:incoming>flow_myMenusTree_end</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:sequenceFlow id="flow_myPermissions" name="myPermissions" sourceRef="actionGateway" targetRef="myPermissionsTask" />
-    <bpmn:serviceTask id="myPermissionsTask" name="내 권한 조회" camunda:class="secUserService">
-      <bpmn:extensionElements>
-        <camunda:properties>
-          <camunda:property name="method" value="getMyPermissions" />
-          <camunda:property name="output" value="permissions" />
-          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.security.dto.MyMenusRequest" />
-        </camunda:properties>
-      </bpmn:extensionElements>
-      <bpmn:incoming>flow_myPermissions</bpmn:incoming>
-      <bpmn:outgoing>flow_myPermissions_end</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="flow_myPermissions_end" sourceRef="myPermissionsTask" targetRef="endMyPermissions" />
-    <bpmn:endEvent id="endMyPermissions">
-      <bpmn:incoming>flow_myPermissions_end</bpmn:incoming>
-    </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_myButtonEndpoints" name="myButtonEndpoints" sourceRef="actionGateway" targetRef="myButtonEndpointsTask" />
     <bpmn:serviceTask id="myButtonEndpointsTask" name="내 버튼 권한 조회" camunda:class="secUserService">
       <bpmn:extensionElements>
@@ -96,12 +79,6 @@
       <bpmndi:BPMNShape id="endMyMenus_di" bpmnElement="endMyMenus">
         <dc:Bounds x="542" y="572" width="36" height="36" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="myPermissionsTask_di" bpmnElement="myPermissionsTask">
-        <dc:Bounds x="370" y="700" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="endMyPermissions_di" bpmnElement="endMyPermissions">
-        <dc:Bounds x="542" y="722" width="36" height="36" />
-      </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="flow_to_gw_di" bpmnElement="flow_to_gw">
         <di:waypoint x="188" y="410" />
         <di:waypoint x="245" y="410" />
@@ -117,18 +94,6 @@
       <bpmndi:BPMNEdge id="flow_myMenus_end_di" bpmnElement="flow_myMenus_end">
         <di:waypoint x="470" y="590" />
         <di:waypoint x="542" y="590" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="flow_myPermissions_di" bpmnElement="flow_myPermissions">
-        <di:waypoint x="270" y="435" />
-        <di:waypoint x="270" y="740" />
-        <di:waypoint x="370" y="740" />
-        <bpmndi:BPMNLabel>
-          <dc:Bounds x="275" y="722" width="72" height="14" />
-        </bpmndi:BPMNLabel>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="flow_myPermissions_end_di" bpmnElement="flow_myPermissions_end">
-        <di:waypoint x="470" y="740" />
-        <di:waypoint x="542" y="740" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

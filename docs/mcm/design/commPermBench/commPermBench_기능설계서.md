@@ -229,7 +229,7 @@ moduleGroup: csa
 | G12-005 | GAINED | 얻음 | 코드 쉼표 목록. 초록 「+코드」 | Left | [Q-025] |
 | G12-006 | LOST | 잃음 | 코드 쉼표 목록. 빨강 「-코드」 | Left | [Q-025] |
 
-**G13 적용 이력 (his, P-002 위 표)**
+**G13 권한 이력 (his, P-002 위 표)**
 
 | 컬럼ID | DB 컬럼명 | 화면 표시명 | 데이터 설명 | 정렬 | 표시 형식 |
 |---|---|---|---|---|---|
@@ -241,7 +241,7 @@ moduleGroup: csa
 | G13-006 | LOSE_USER_CNT | 잃은 사람 | 몇 명이 잃었나 | Right | int(10) |
 | G13-007 | APPLY_MEMO | 메모 | 적용 때 적은 글 | Left | varchar(1000) |
 
-**G14 적용 이력 줄 (dtl, P-002 아래 표)**
+**G14 권한 이력 줄 (dtl, P-002 아래 표)**
 
 | 컬럼ID | DB 컬럼명 | 화면 표시명 | 데이터 설명 | 정렬 | 표시 형식 |
 |---|---|---|---|---|---|
@@ -307,7 +307,7 @@ To-Be action 은 7 enum(search, save, delete, changeStatus, popup, link, export)
 |---|---|---|---|---|---|
 | B-001 | 초안 적용 | A-BTN (PageLayout.buttons) | save | impact, apply | [2단계] 영향을 계산해 P-001 을 연다. 초안이 없으면 꺼진다 |
 | B-002 | 초안 버리기 | A-BTN (PageLayout.buttons) | delete | discardDraft | [2단계] 확인 창 뒤 초안을 지운다. 초안이 없으면 꺼진다 |
-| B-003 | 적용 이력 | A-BTN (PageLayout.buttons) | popup | searchHistory | [2단계] P-002 를 연다 |
+| B-003 | 권한 이력 | A-BTN (PageLayout.buttons) | popup | searchHistory | [2단계] P-002 를 연다 |
 | B-004 | 모두 | A-DETAIL 퍼미션 편집 | save | saveDraft | [2단계] 이 역할 × 오브젝트의 BTN 을 허용 버튼 전부로 한다(팝업 값은 그대로) |
 | B-005 | 조회만 | A-DETAIL 퍼미션 편집 | save | saveDraft | [2단계] BTN 을 `OBJ_READ_PERM` 으로 한다(D18) |
 | B-006 | 없음 | A-DETAIL 퍼미션 편집 | save | saveDraft | [2단계] 퍼미션 행을 뺀다(D14) |
@@ -466,7 +466,7 @@ CONFLICT → NONE       초안 버리고 다시 읽기 (B-014), 또는 B-013 뒤
 |---|---|---|---|---|
 | B-001 초안 적용 | 비활성 | 활성 | 비활성 | 비활성 |
 | B-002 초안 버리기 | 비활성 | 활성 | 활성 | 비활성 |
-| B-003 적용 이력 | 활성 | 활성 | 활성 | 활성 |
+| B-003 권한 이력 | 활성 | 활성 | 활성 | 활성 |
 | B-004-B-007 | 활성 | 활성 | 비활성 | 비활성 |
 | B-011 적용 실행 | - | - | - | 활성 (확인 체크 뒤) |
 | B-013, B-014 | - | - | 활성 | - |
@@ -487,7 +487,7 @@ CONFLICT → NONE       초안 버리고 다시 읽기 (B-014), 또는 B-013 뒤
 | 초안 버리기 (discardDraft, B-002, B-014) | O | O | X | |
 | 영향 보기 (impact) | O | O | X | 같음 |
 | 초안 적용 (apply, B-001, B-011) | O | O | X | |
-| 적용 이력 (searchHistory, searchHistoryDtl, B-003) | O | O | O | |
+| 권한 이력 (searchHistory, searchHistoryDtl, B-003) | O | O | O | |
 | 원래 화면 링크 (B-015-B-023) | △ | △ | △ | 대상 화면 열람 권한이 있을 때만 열린다 |
 | SYSADMIN 이 걸린 변경 (V-009: 역할 그룹 ↔ SYSADMIN 역할, SYSADMIN 그룹에 사람 넣기) | O | X | X | 승인된 결정(Q-029). 권한 관리자가 시도하면 PERM_FORBIDDEN |
 | 시스템 관리자 역할의 퍼미션 편집 | X | X | X | 모든 역할이 불가. 시스템 관리자 역할은 퍼미션 행이 없다(D13) |
@@ -499,7 +499,7 @@ CONFLICT → NONE       초안 버리고 다시 읽기 (B-014), 또는 B-013 뒤
 | 팝업ID | 대상 | 호출 방식 | 트리거 | 주고받는 데이터 |
 |---|---|---|---|---|
 | P-001 | 적용 확인 창 | Modal | B-001 | 보내기: 없음 / 받기: GAIN_USER_CNT, LOSE_USER_CNT, SCREEN_CNT, APPLY_MEMO, confirmLoss |
-| P-002 | 적용 이력 창 | Modal | B-003 | 보내기: fromDt, toDt, applyUserId, applyId / 받기: G13, G14 |
+| P-002 | 권한 이력 창 | Modal | B-003 | 보내기: fromDt, toDt, applyUserId, applyId / 받기: G13, G14 |
 | P-003 | 충돌 안내 창 | Modal | apply 의 PERM_CONFLICT | 보내기: 없음 / 받기: 충돌 범위 목록 (사람 `user:`, 그룹 `group:`, 역할 `role:` 키) |
 | P-004 | 사용자 관리 (commUserMng) | 화면 이동 | B-015, B-016 | 보내기: 화면 ID, USER_ID (추가는 새 행 상태) / 받기: 없음. 돌아오면 다시 읽는다 |
 | P-005 | 역할 그룹 관리 (commRoleGrpMng) | 화면 이동 | B-017, B-018 | 보내기: 화면 ID, ROLE_GROUP_ID / 받기: 없음 |

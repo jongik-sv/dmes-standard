@@ -81,13 +81,10 @@ class CommUserMngMembershipPeriodTest extends CommUserMngJpaTestBase {
         return roleGroupId + "|" + start + "|" + end + "|" + rsn;
     }
 
-    /** 권한부여 이력 "그룹/RESP_GBN". */
-    private List<String> rollHisOf(String userId) {
-        return secUserRollHisRepository.findAll().stream()
-                .filter(h -> userId.equals(h.getUserId()))
-                .map(h -> h.getRoleGroupId() + "/" + h.getRespGbn())
-                .sorted()
-                .toList();
+    /** 권한 이력의 소속 줄 "그룹/OP_TP". */
+    private List<String> permHisOf(String userId) {
+        return permHis().stream().filter(h -> h.startsWith(userId + "/"))
+                .map(h -> h.substring(userId.length() + 1)).sorted().toList();
     }
 
     private void copyByUserMng(String userId, String from) {
@@ -160,12 +157,12 @@ class CommUserMngMembershipPeriodTest extends CommUserMngJpaTestBase {
                     line("G_PERM", null, null, null),
                     line("G_SYS", null, null, null),
                     line("G_TEMP", PAST, LATER, "파견"));
-            assertThat(rollHisOf(dst)).containsExactly("G_PERM/A", "G_SYS/A", "G_TEMP/A");
+            assertThat(permHisOf(dst)).containsExactly("G_PERM/ADD", "G_SYS/ADD", "G_TEMP/ADD");
         }
     }
 
     @Test
-    @DisplayName("역할 복사 2곳: 대상의 끝난 줄은 원본 기간으로 덮어쓰고(이력 U), 유효한 줄·예정 줄은 그대로")
+    @DisplayName("역할 복사 2곳: 대상의 끝난 줄은 원본 기간으로 덮어쓰고(이력 UPD), 유효한 줄·예정 줄은 그대로")
     void copyOverwritesOnlyEndedTargetRows() {
         for (String u : List.of("src", "dst1", "dst2")) fx.user(u, null, START);
         member("src", "G_PERM", null, null, null);
@@ -185,12 +182,12 @@ class CommUserMngMembershipPeriodTest extends CommUserMngJpaTestBase {
                     line("G_FUTURE", TOMORROW, null, "예정"),
                     line("G_PERM", PAST, TOMORROW, "본인 것"),
                     line("G_TEMP", PAST, LATER, "파견"));
-            assertThat(rollHisOf(dst)).containsExactly("G_TEMP/U");
+            assertThat(permHisOf(dst)).containsExactly("G_TEMP/UPD");
         }
     }
 
     @Test
-    @DisplayName("사용자 관리 역할 그룹 넣기: 끝난 줄은 상시로 덮어쓰고(이력 U), 유효한 줄·예정 줄은 그대로. 예정 줄은 이력 없이 건너뜀으로 알린다")
+    @DisplayName("사용자 관리 역할 그룹 넣기: 끝난 줄은 상시로 덮어쓰고(이력 UPD), 유효한 줄·예정 줄은 그대로. 예정 줄은 이력 없이 건너뜀으로 알린다")
     void insertOverwritesOnlyEndedRow() {
         fx.user("u1", null, START);
         member("u1", "G_ENDED", PAST, YESTERDAY, "끝남");
@@ -209,7 +206,7 @@ class CommUserMngMembershipPeriodTest extends CommUserMngJpaTestBase {
                 line("G_ENDED", null, null, null),
                 line("G_FUTURE", TOMORROW, null, "예정"),
                 line("G_TEMP", PAST, LATER, "파견"));
-        assertThat(rollHisOf("u1")).containsExactly("G_ENDED/U", "G_TEMP/A");
+        assertThat(permHisOf("u1")).as("바뀌지 않은 G_TEMP 는 이력이 없다").containsExactly("G_ENDED/UPD");
     }
 
     @Test

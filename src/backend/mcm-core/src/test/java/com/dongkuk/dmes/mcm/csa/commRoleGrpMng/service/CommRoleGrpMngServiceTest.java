@@ -33,7 +33,6 @@ class CommRoleGrpMngServiceTest extends CommSecMngJpaTestBase {
         fx.role("R1", "Y");
         fx.groupRole("G1", "R1");
         fx.rolePerm("R1", "O_A", "search", null);
-        fx.legacyMapping("R1", "O_B", "PERM_X"); // 옛 매핑만 있는 화면은 안 보인다
 
         List<Map<String, Object>> rows = search("G1");
 

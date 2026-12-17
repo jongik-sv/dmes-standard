@@ -31,7 +31,7 @@ public class CommUserRoleCopySaveRequest {
      * 정보처리의뢰서번호 (D-002 / xfdl:344). null 또는 빈 허용 (V-003 confirm 분기).
      *
      * <p>2026-06-04 — FE 사용자 명시 정책 변경: ToBe 화면에서 본 필드 입력 UI 폐기.
-     * FE 가 항상 빈 문자열("")을 보냄 → Service 가 null/blank 정규화 후 SecUserRollHis 에 null 적재.
+     * FE 가 항상 빈 문자열("")을 보낸다. Service 는 읽지 않는다.
      * DTO 필드 자체는 호환성을 위해 보존 (BPMN dto property 매핑 안정).
      */
     private String pInfReqNo;
@@ -40,7 +40,7 @@ public class CommUserRoleCopySaveRequest {
      * 처리사유 (D-004 / xfdl:345). null 또는 빈 허용.
      *
      * <p>2026-06-04 — FE 사용자 명시 정책 변경: ToBe 화면에서 본 필드 입력 UI 폐기.
-     * FE 가 항상 빈 문자열("")을 보냄 → Service 가 null/blank 정규화 후 SecUserRollHis 에 null 적재.
+     * FE 가 항상 빈 문자열("")을 보낸다. Service 는 읽지 않는다.
      * DTO 필드 자체는 호환성을 위해 보존 (BPMN dto property 매핑 안정).
      */
     private String pDescription;

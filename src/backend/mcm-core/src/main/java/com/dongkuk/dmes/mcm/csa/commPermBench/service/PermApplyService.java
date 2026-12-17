@@ -94,7 +94,7 @@ import java.util.function.BiFunction;
  *       DEPT_GRP → TB_MCM_SEC_DEPT_ROLEGROUP, USER_TEAM → TB_MCM_SEC_USER_TEAM(종료일 · 사유), USER_GRP → TB_MCM_SEC_USER_MAPPING,
  *       GRP_ROLE → TB_MCM_SEC_ROLEGROUP_MAPPING, ROLE_OBJ → TB_MCM_SEC_ROLE_PERM 순(같은 종류 안은 초안 순서) → flush.
  *       새 그룹·역할은 넣자마자 flush 한다(연결 FK 보다 먼저. 같은 ID 가 이미 있으면 {@code PERM_CONFLICT: group:G}·{@code role:R}).
- *       옛 TB_MCM_SEC_PERM·TB_MCM_SEC_ROLE_MAPPING 은 쓰지 않는다(D10). 제약 위반 = {@code PERM_CONFLICT: {범위}}.
+ *       제약 위반 = {@code PERM_CONFLICT: {범위}}.
  *       SYSADMIN 보유자 확인은 지금(0명·본인 해제)과, SYSADMIN 그룹 소속에 종료일을 쓴 경우 그 다음 날(0명)을 본다</li>
  *   <li>이력 머리 TB_MCM_SEC_PERM_HIS + 줄 TB_MCM_SEC_PERM_HIS_DTL(실제로 쓴 변경만). 머리 PK 위반 = {@code PERM_BUSY}</li>
  *   <li>초안 행 삭제 → flush</li>

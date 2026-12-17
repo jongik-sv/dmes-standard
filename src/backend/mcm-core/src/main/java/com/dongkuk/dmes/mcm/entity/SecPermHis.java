@@ -1,7 +1,7 @@
 /*
  * 작성자: @jongik-sv
  * 작성일: 2026-11-27
- * 내용: SecPermHis 엔티티 — TB_MCM_SEC_PERM_HIS (권한 작업대 적용 이력 머리)
+ * 내용: SecPermHis 엔티티 — TB_MCM_SEC_PERM_HIS (권한 이력 머리)
  */
 package com.dongkuk.dmes.mcm.entity;
 
@@ -14,9 +14,10 @@ import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
 /**
- * 권한 작업대 적용 이력 머리 — {@code TB_MCM_SEC_PERM_HIS}(V20, D23). 줄은 {@link SecPermHisDtl}.
+ * 권한 이력 머리 — {@code TB_MCM_SEC_PERM_HIS}(V20, D23). 줄은 {@link SecPermHisDtl}.
  * 「누가·언제·몇 건·몇 명에게」를 이 표 한 줄로 답한다.
- * 작업대 적용 · 역할 관리 · 역할 그룹 관리 · 퍼미션 관리 저장 · 만료 정리를 기록한다.
+ * 권한을 바꾸는 저장은 모두 여기에 남긴다 — 작업대 적용 · 팀 기본 권한 · 역할 · 역할 그룹 · 퍼미션 · 사용자 관리 ·
+ * 사용자 권한 일괄 등록 · 인사 연동 · 만료 소속 정리.
  */
 @Entity
 @Table(name = "TB_MCM_SEC_PERM_HIS", schema = "MCMAPUSER")

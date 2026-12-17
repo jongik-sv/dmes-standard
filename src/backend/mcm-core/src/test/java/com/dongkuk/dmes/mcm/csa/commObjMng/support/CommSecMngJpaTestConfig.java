@@ -6,12 +6,9 @@ import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingNativeRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleCleanRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
@@ -58,8 +55,6 @@ import java.util.Map;
         includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
                 SecObjRepository.class,
                 SecRoleRepository.class,
-                SecPermRepository.class,
-                SecRoleMappingRepository.class,
                 SecRoleGroupRepository.class,
                 SecRoleGroupMappingRepository.class,
                 SecMenuRepository.class,
@@ -73,7 +68,6 @@ import java.util.Map;
         }))
 @Import({
         SecMenuFldLovRepository.class,
-        SecRoleMappingNativeRepository.class,
         SecRoleGroupMappingNativeRepository.class,
         CommPermQueryRepository.class,
         CommSecMngFixtures.class,

@@ -43,7 +43,7 @@ public final class McmMenuSeeder extends SeedSupport {
      * 2026-11-27 — 트리 위치를 7자리로 적던 FULL_SEQ 컬럼은 없앴다.
      *
      * <p>OBJECT_ID 는 TB_MCM_SEC_OBJ 의 OBJECT_ID (=화면식별자) 와 1:1 매칭 — 권한 chain (SecUser → SecUserMapping →
-     * SecRoleGroupMapping → SecRoleMapping.OBJECT_ID) 검증용. 모든 leaf row 는 OBJECT_ID 보유.
+     * SecRoleGroupMapping → SecRolePerm.OBJECT_ID) 검증용. 모든 leaf row 는 OBJECT_ID 보유.
      *
      * <p>정정 처리 (round 3 — 직전 worker 가 SEC_MENU 에 잘못 적재한 모듈/그룹 4 row 제거):
      * <ol>
@@ -323,13 +323,13 @@ public final class McmMenuSeeder extends SeedSupport {
             "searchTeams", "searchTeamStd", "searchTeamMembers", "searchHrApplyHist", "saveTeamStd");
 
     /**
-     * 권한 작업대(csa/commPermBench) 메뉴 시드 (2026-11-27, decompose.md D25) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
+     * 권한 작업대(csa/commPermBench) 메뉴 시드 (2026-11-27, decompose.md D25) — OBJECT 1 + 메뉴 leaf 1.
      *
      * <p>메뉴 = 공통관리(mcm) › 권한관리(cmc) › 권한 작업대(2026-12-03 시스템관리에서 이동). componentPath={@code csa/commPermBench} 는 m-mcm 페이지 레지스트리 키와 같다.
      * 폴더 안 순서는 MENU_SEQ, 같으면 MENU_ID 다(2026-11-27 FULL_SEQ 삭제).
      *
-     * <p>SYSADMIN 은 퍼미션 모델 v2 에서 퍼미션 행 없이 오브젝트 허용 값으로 계산한다(D13) — 그래서 새 TB_MCM_SEC_ROLE_PERM 행은 넣지 않고
-     * 오브젝트 BTN_PERM 을 채운다. 옛 SYSADMIN × PERM_ALL 매핑은 legacy 되돌림과 런타임 전환(r3) 전 코드용으로 형제 화면과 같이 둔다(D10).
+     * <p>SYSADMIN 은 퍼미션 행 없이 오브젝트 허용 값으로 계산한다(D13) — 그래서 TB_MCM_SEC_ROLE_PERM 행은 넣지 않고
+     * 오브젝트 BTN_PERM 을 채운다.
      * 모두 insert-if-absent·칸이 빌 때만 채움이라 재기동해도 중복 행이 생기지 않는다.
      */
     public void seedPermBenchMenu() {
@@ -337,19 +337,13 @@ public final class McmMenuSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent(objId, "권한 작업대", "mcm");
         insertMcmSecMenuIfAbsent(objId, "001", "권한 작업대", PERM_FOLDER, objId);
         pinFormUrl(objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
         String btn = ObjPermCatalog.btnPerm(objId);
         fillObjPermIfNull(objId, btn != null ? btn : PERM_BENCH_ACTIONS, ObjPermCatalog.popupPerm(objId));
-        log.info("[DataInitializer] 권한 작업대 메뉴 시드 — OBJECT 1(commPermBench) + 메뉴 leaf 1(cmc/commPermBench) + RBAC(SYSADMIN 옛 매핑 1)");
+        log.info("[DataInitializer] 권한 작업대 메뉴 시드 — OBJECT 1(commPermBench) + 메뉴 leaf 1(cmc/commPermBench)");
     }
 
     /**
-     * 팀 기본 권한(csa/commTeamStdMng) 메뉴 시드 (2026-12-01, phase4-contract §3.6) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
+     * 팀 기본 권한(csa/commTeamStdMng) 메뉴 시드 (2026-12-01, phase4-contract §3.6) — OBJECT 1 + 메뉴 leaf 1.
      *
      * <p>메뉴 = 공통관리(mcm) › 권한관리(cmc) › 팀 기본 권한(2026-12-03 시스템관리에서 이동). componentPath={@code csa/commTeamStdMng} 는 m-mcm 페이지 레지스트리 키와 같다.
      * 권한 작업대({@link #seedPermBenchMenu()})와 같은 방식이고 MENU_SEQ 도 같다(같으면 MENU_ID 순이라 작업대 다음에 놓인다).
@@ -360,22 +354,16 @@ public final class McmMenuSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent(objId, "팀 기본 권한", "mcm");
         insertMcmSecMenuIfAbsent(objId, "001", "팀 기본 권한", PERM_FOLDER, objId);
         pinFormUrl(objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
         String btn = ObjPermCatalog.btnPerm(objId);
         fillObjPermIfNull(objId, btn != null ? btn : TEAM_STD_ACTIONS, ObjPermCatalog.popupPerm(objId));
-        log.info("[DataInitializer] 팀 기본 권한 메뉴 시드 — OBJECT 1(commTeamStdMng) + 메뉴 leaf 1(cmc/commTeamStdMng) + RBAC(SYSADMIN 옛 매핑 1)");
+        log.info("[DataInitializer] 팀 기본 권한 메뉴 시드 — OBJECT 1(commTeamStdMng) + 메뉴 leaf 1(cmc/commTeamStdMng)");
     }
 
     /** 도움말(helpDoc) 의 OASIS action — 오브젝트 허용 값 폴백. {@link ObjPermCatalog} 에 helpDoc 이 없을 때(생성기가 BPMN 을 아직 못 본 때)만 쓴다. */
     static final String HELP_DOC_ACTIONS = "read,readIt";
 
     /**
-     * 도움말(csa/helpDoc) 메뉴 시드 (2026-12-04, 설계 2026-12-04-help-docs §6) — OBJECT 1 + 메뉴 leaf 1 + SYSADMIN × PERM_ALL 옛 매핑 1.
+     * 도움말(csa/helpDoc) 메뉴 시드 (2026-12-04, 설계 2026-12-04-help-docs §6) — OBJECT 1 + 메뉴 leaf 1.
      *
      * <p>메뉴 = 공통관리(mcm) › 시스템관리(csa) › 도움말. componentPath={@code csa/helpDoc} 는 m-mcm 페이지 레지스트리 키와 같다.
      * 동작 이름이 곧 권한이다(read 사용자 문서 · readIt IT 문서). AUTH_ONLY 목록에 넣지 않으므로 이 OBJECT 가 있어야 SYSADMIN 도 본다(D13).
@@ -390,15 +378,9 @@ public final class McmMenuSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent(objId, "도움말", "mcm");
         insertMcmSecMenuIfAbsent(objId, "001", "도움말", "csa", objId);
         pinFormUrl(objId);
-        insertIfAbsentComposite(
-                "TB_MCM_SEC_ROLE_MAPPING",
-                new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                "VALUES ('SYSADMIN', '" + objId + "', 'PERM_ALL'" + AUDIT_VALS + ")");
         String btn = ObjPermCatalog.btnPerm(objId);
         fillObjPermIfNull(objId, btn != null ? btn : HELP_DOC_ACTIONS, ObjPermCatalog.popupPerm(objId));
-        log.info("[DataInitializer] 도움말 메뉴 시드 — OBJECT 1(helpDoc) + 메뉴 leaf 1(csa/helpDoc) + RBAC(SYSADMIN 옛 매핑 1), 새 OBJECT={}", !objExists);
+        log.info("[DataInitializer] 도움말 메뉴 시드 — OBJECT 1(helpDoc) + 메뉴 leaf 1(csa/helpDoc), 새 OBJECT={}", !objExists);
         return !objExists;
     }
 

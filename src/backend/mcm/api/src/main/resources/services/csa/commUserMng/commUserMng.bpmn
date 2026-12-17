@@ -129,7 +129,7 @@
       <bpmn:incoming>flow_searchUserRoleGrp_end</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_saveUserRoleGrp" name="saveUserRoleGrp" sourceRef="actionGateway" targetRef="saveUserRoleGrpTask" />
-    <bpmn:serviceTask id="saveUserRoleGrpTask" name="역할그룹 저장 (INSERT/DELETE + ROLL_HIS)" camunda:class="commUserMngService">
+    <bpmn:serviceTask id="saveUserRoleGrpTask" name="역할그룹 저장 (INSERT/DELETE + 권한 이력)" camunda:class="commUserMngService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="saveUserRoleGrp" />
@@ -176,7 +176,7 @@
       <bpmn:incoming>flow_pwdinit_end</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_saveUserRoleGrpCopy" name="saveUserRoleGrpCopy" sourceRef="actionGateway" targetRef="saveUserRoleGrpCopyTask" />
-    <bpmn:serviceTask id="saveUserRoleGrpCopyTask" name="역할그룹 복사 (NOT IN + USER_MAPPING upsert + ROLL_HIS)" camunda:class="commUserMngService">
+    <bpmn:serviceTask id="saveUserRoleGrpCopyTask" name="역할그룹 복사 (NOT IN + USER_MAPPING upsert + 권한 이력)" camunda:class="commUserMngService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="saveUserRoleGrpCopy" />

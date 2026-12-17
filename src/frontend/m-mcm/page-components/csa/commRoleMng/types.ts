@@ -11,7 +11,7 @@
  *   - searchCmRoleMap      — params { roleId } → grids `perms`(RolePermRow)
  *   - saveCmRoleMap        — params { roleId } + grids `perms`(RolePermSaveRow, D36) → data `cnt_merge`·`cnt_delete`
  *     실패 = PERM_NOT_IN_OBJ · PERM_EMPTY_BTN
- *   - searchFolderObj      — params { roleId, menuFolderId } → grids `objs`(FolderObjRow). 옛 searchCmPerm·searchObjectLov 대체
+ *   - searchFolderObj      — params { roleId, menuFolderId } → grids `objs`(FolderObjRow).
  *   - lov                  — grids `menus`(RoleMenuLov, 폴더 고르기). 옛 MENU_ID lov `ds_lovMenuId` 는 역할 MENU_ID 칼럼과 함께 없앴다(2026-11-28)
  */
 
@@ -93,7 +93,7 @@ export interface RoleMenuLov extends Record<string, unknown> {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 아래 = 옛 화면 타입 중 새 화면도 쓰는 것(CommRoleMngFilters·CommRoleMngRow·RowStatus).
-// 옛 RoleMapRow·PermRow·ObjectLovRow 는 f6 에서 지웠다(옛 세 칸·searchCmPerm·searchObjectLov 를 쓰지 않는다).
+// 옛 RoleMapRow·PermRow·ObjectLovRow 는 f6 에서 지웠다(옛 세 칸을 쓰지 않는다).
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**

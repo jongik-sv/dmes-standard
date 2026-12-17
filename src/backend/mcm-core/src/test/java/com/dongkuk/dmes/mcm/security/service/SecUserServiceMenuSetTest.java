@@ -4,13 +4,12 @@ import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.entity.MenuSet;
 import com.dongkuk.dmes.mcm.entity.SecMenu;
 import com.dongkuk.dmes.mcm.entity.SecObj;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.menu.MenuCatalog;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
+import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.perm.PermResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +22,7 @@ import org.mockito.quality.Strictness;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,15 +40,15 @@ class SecUserServiceMenuSetTest {
 
     @Mock SecUserMappingRepository userMapping;
     @Mock SecRoleGroupMappingRepository groupMapping;
-    @Mock SecRoleMappingRepository roleMapping;
-    @Mock SecPermRepository permRepo;
+    @Mock PermGraphLoader loader;
+    @Mock PermResolver resolver;
     @Mock MenuCatalog menuCatalog;
     @Mock SecMenuFldLovRepository fldRepo;
     @Mock SecurityIdentity identity;
 
     private SecUserService service(boolean freepass) {
-        return new SecUserService(userMapping, groupMapping, roleMapping, permRepo,
-                menuCatalog, fldRepo, identity, freepass);
+        return new SecUserService(menuCatalog, fldRepo, identity, freepass, loader, resolver,
+                new ScreenVisibility(identity, EffectiveMemberships.personalOnly(userMapping), groupMapping, freepass, loader, resolver));
     }
 
     private static SecMenu menu(String menuId, String parent, String objectId, String menuTp, String seq) {
@@ -80,14 +80,6 @@ class SecUserServiceMenuSetTest {
         return m;
     }
 
-    private static SecRoleMapping rm(String objectId) {
-        SecRoleMapping m = new SecRoleMapping();
-        m.setRoleId("R1");
-        m.setObjectId(objectId);
-        m.setPermissionId("P1");
-        return m;
-    }
-
     private static List<Object> menuIds(List<Map<String, Object>> rows) {
         return rows.stream().map(r -> r.get("menuId")).toList();
     }
@@ -104,7 +96,7 @@ class SecUserServiceMenuSetTest {
                         menu("objN", "webGrp", "objN", null, "002"),
                         menu("objM_MOBIL", "mobOnly", "objM", "MOBIL", "001")),
                 List.of(obj("objA"), obj("objN"), obj("objM"))));
-        when(roleMapping.findByRoleIdIn(any())).thenReturn(List.of(rm("objA"), rm("objN"), rm("objM")));
+        when(resolver.visibleObjects(any(), any())).thenReturn(Set.of("objA", "objN", "objM"));
         when(fldRepo.findAllForMyMenus()).thenReturn(List.of(
                 fld("MOD", null), fld("webGrp", "MOD"), fld("mobGrp", "MOD"), fld("mobOnly", "MOD")));
     }

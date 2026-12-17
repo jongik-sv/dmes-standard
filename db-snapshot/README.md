@@ -85,7 +85,7 @@ python3 scripts/db-snapshot/snapshot.py import --pdb L_MAIN --replace --keep-e2e
 |---|---|
 | mcm `TB_MCM_SEC_USER_PWD` | 비밀번호 해시 |
 | mcm `TB_MCM_SEC_REVOKED_TOKEN` | 폐기된 JWT 식별자 |
-| mcm `TB_MCM_SEC_USER_HIS`, `TB_MCM_SEC_USER_ROLL_HIS` | 사용자·권한 변경 이력 |
+| mcm `TB_MCM_SEC_USER_HIS` | 사용자 변경 이력 |
 | mcm `TB_SEC_KEY_STORE` | JWT 서명 키(`PRIVATE_KEY`·`SECRET` 칸) |
 | mcm `TB_SEC_USER` | `USER_PASS`(비밀번호) 칸 |
 | mcm `TB_MCM_SEC_LOGIN_LOG` | 로그인 기록(IP·UA), 계속 쌓여 diff 가 흔들림 |

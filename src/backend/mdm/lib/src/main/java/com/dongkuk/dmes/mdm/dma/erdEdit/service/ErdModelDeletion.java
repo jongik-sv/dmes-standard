@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class ErdModelDeletion {
 
-    /** 시스템 관리자 역할 ID(MetaFeedService 와 같은 값. MdmRoles 에는 없다 — 기존대로 PERM_ALL). */
+    /** 시스템 관리자 역할 ID(MetaFeedService 와 같은 값. MdmRoles 에는 없다 — 퍼미션 행 없이 화면 허용 값 전부). */
     static final String SYSADMIN = "SYSADMIN";
     /** 비관리자 삭제를 막는 버전 상태. */
     static final Set<String> BLOCKING = Set.of("RELEASED", "REQUESTED", "APPROVED");

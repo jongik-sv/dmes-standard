@@ -93,7 +93,7 @@
 - 빌드: `src/backend/mcm/api/help-docs.gradle` 의 `verifyHelpDocs` 가 생성 파일 첫 줄 해시와 원문을 대조합니다. 다르거나 `user*.md` 가 하나도 없으면 빌드를 중단합니다.
 - 조치 방법: `node scripts/help/build-help.mjs` 로 생성 파일을 다시 만들고 원문과 함께 커밋합니다.
 - 권한·메뉴:
-  - 새 DB 는 기동 시더가 OBJECT·메뉴·SYSADMIN 매핑을 추가합니다(`McmMenuSeeder.seedHelpDocMenu` :464).
+  - 새 DB 는 기동 시더가 OBJECT·메뉴·처음 퍼미션을 추가합니다(`McmMenuSeeder.seedHelpDocMenu` :464).
   - OBJECT 를 새로 추가한 경우에만, 메뉴 화면 퍼미션이 있는 역할에 `helpDoc.read` 를 부여합니다(`grantHelpDocRead` :492).
   - 데이터가 이미 있는 DB 는 `V40__help_doc_screen.sql` 이 같은 행을 추가합니다.
   - `readIt` 은 처음에는 어떤 역할에도 배정하지 않습니다. 권한 작업대에서 IT 담당자 역할에 부여합니다.

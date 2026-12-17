@@ -16,19 +16,20 @@ import com.dongkuk.dmes.mcm.csa.commObjMng.query.CommObjMngQuery;
 import com.dongkuk.dmes.mcm.csa.commObjMng.service.CommObjMngService;
 import com.dongkuk.dmes.mcm.entity.SecMenu;
 import com.dongkuk.dmes.mcm.entity.SecObj;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.dto.MyMenusRequest;
+import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.perm.PermResolver;
+import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
+import com.dongkuk.dmes.mcm.security.service.ScreenVisibility;
 import com.dongkuk.dmes.mcm.security.service.SecUserService;
 import com.dongkuk.dmes.mcm.testdb.McmOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
@@ -94,7 +95,6 @@ class CommMenuMngMenuSetOasisTest {
 
     @BeforeEach
     void seed() {
-        jdbc.update("DELETE FROM TB_MCM_SEC_ROLE_MAPPING");
         jdbc.update("DELETE FROM TB_MCM_SEC_MENU");
         jdbc.update("DELETE FROM TB_MCM_SEC_OBJ");
         jdbc.update("DELETE FROM TB_MCM_SEC_MENU_FLD");
@@ -249,7 +249,7 @@ class CommMenuMngMenuSetOasisTest {
     @EnableJpaRepositories(
             basePackageClasses = SecMenuRepository.class,
             includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
-                    SecMenuRepository.class, SecObjRepository.class, SecRoleMappingRepository.class,
+                    SecMenuRepository.class, SecObjRepository.class,
                     SecRolePermRepository.class}),
             transactionManagerRef = "transactionManager")
     @Import({SecMenuNativeRepository.class, SecMenuFldLovRepository.class,
@@ -264,7 +264,7 @@ class CommMenuMngMenuSetOasisTest {
         @Bean
         LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
             return McmOraTestDb.entityManagerFactory(dataSource, "default",
-                    SecMenu.class.getName(), SecObj.class.getName(), SecRoleMapping.class.getName(),
+                    SecMenu.class.getName(), SecObj.class.getName(),
                     SecRolePerm.class.getName());
         }
 
@@ -286,29 +286,24 @@ class CommMenuMngMenuSetOasisTest {
 
         @Bean
         CommObjMngService commObjMngService(SecObjRepository objs, SecMenuFldLovRepository fld,
-                                            SecRoleMappingRepository mappings, SecRolePermRepository rolePerms,
+                                            SecRolePermRepository rolePerms,
                                             CommPermQueryRepository permQuery, CommObjMngQuery objQuery,
                                             ApplicationEventPublisher publisher) {
-            return new CommObjMngService(objs, fld, mappings, rolePerms, permQuery, objQuery, publisher);
+            return new CommObjMngService(objs, fld, rolePerms, permQuery, objQuery, publisher);
         }
 
         /** 내 메뉴 — SYSADMIN 브레이크글라스(권한 매핑 해석 없이 전체 leaf)로 componentPath 만 본다. */
         @Bean
-        SecUserService secUserService(MenuCatalog catalog, SecMenuFldLovRepository fld,
-                                      SecRoleMappingRepository mappings) {
+        SecUserService secUserService(MenuCatalog catalog, SecMenuFldLovRepository fld) {
             SecurityIdentity admin = new SecurityIdentity() {
                 @Override public String currentUserId() { return "admin"; }
                 @Override public boolean hasAuthority(String authority) { return "ROLE_SYSADMIN".equals(authority); }
             };
-            return new SecUserService(
-                    mock(SecUserMappingRepository.class),
-                    mock(SecRoleGroupMappingRepository.class),
-                    mappings,
-                    mock(SecPermRepository.class),
-                    catalog,
-                    fld,
-                    admin,
-                    true);
+            PermGraphLoader loader = mock(PermGraphLoader.class);
+            PermResolver resolver = new DefaultPermResolver();
+            return new SecUserService(catalog, fld, admin, true, loader, resolver,
+                    new ScreenVisibility(admin, mock(EffectiveMemberships.class), mock(SecRoleGroupMappingRepository.class),
+                            true, loader, resolver));
         }
     }
 }

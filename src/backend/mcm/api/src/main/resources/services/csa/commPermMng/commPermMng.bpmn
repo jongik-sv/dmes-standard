@@ -4,7 +4,7 @@
     퍼미션 관리 — commPermMng BPMN (csa 그룹 / mcm 모듈)
 
     2026-11-27 퍼미션 모델 v2: 한 줄 = 역할 × 오브젝트 퍼미션 한 건(TB_MCM_SEC_ROLE_PERM).
-    옛 PERMISSION_ID 묶음(TB_MCM_SEC_PERM) CRUD 는 이 화면에서 뺐다(옛 표는 남기고 쓰지 않음, D10).
+    옛 PERMISSION_ID 묶음(TB_MCM_SEC_PERM) CRUD 는 이 화면에서 뺐다(옛 표는 V52 가 지웠다).
 
     action 4개(= sequenceFlow name = 게이트 토큰):
       - lov           — params 없음 → grids roles(ROLE_ID·ROLE_NM·USE_TP, SYSADMIN 제외) · menus(모듈·폴더)

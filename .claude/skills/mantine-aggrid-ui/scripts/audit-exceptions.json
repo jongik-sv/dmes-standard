@@ -26,7 +26,7 @@
   {"rule": "P-S2", "path": "m-mdm/pages/dme/ruleSetEdit/debugger/RunCompare.tsx", "level": "exempt", "reason": "디버거 실행 비교 — 바로 위 소제목 「결과 값 — N개 가운데 M개 다름」 이 그리드명"},
   {"rule": "P-S2", "path": "m-mdm/pages/dme/ruleSetEdit/debugger/TestCasePanel.tsx", "level": "exempt", "reason": "디버거 「테스트 케이스」 구역(aria-label)·선택 케이스 차이 — 구역 제목·도구 막대가 그리드명"},
   {"rule": "P-S2", "path": "m-mdm/pages/dme/ruleSetEdit/debugger/VariablePanel.tsx", "level": "exempt", "reason": "디버거 「변수」 구역 표 — 구역 제목이 그리드명"},
-  {"rule": "P-R1", "path": "m-mcm/page-components/csa/commPermMng/page.tsx", "call": "searchCommPermMng", "level": "exempt", "reason": "TB_MCM_SEC_PERM 은 권한 정의 마스터로 수십 건 이하(triage #5)"},
+  {"rule": "P-R1", "path": "m-mcm/page-components/csa/commPermMng/page.tsx", "call": "searchCommPermMng", "level": "exempt", "reason": "TB_MCM_SEC_ROLE_PERM 은 역할 × 오브젝트 퍼미션 마스터로 수백 건 이하(triage #5)"},
   {"rule": "P-R1", "path": "m-mcm/page-components/csa/commWidgetMng/LayoutTab.tsx", "call": "searchLayouts", "level": "exempt", "reason": "키별 개수만 모은 3컬럼 집계 목록으로 부서 수가 상한(triage #6)"},
   {"rule": "P-R1", "path": "m-mcm/page-components/csa/commWidgetMng/WidgetListTab.tsx", "call": "searchWidgetDefs", "level": "exempt", "reason": "위젯 정의는 등록부 크기에 묶인 수십 건 이하이고 클라이언트 필터가 설계 의도(triage #7·#8)"},
   {"rule": "P-R1", "path": "m-mdm/pages/dma/termRegPop/termRegPop.tsx", "call": "searchTerms", "level": "exempt", "reason": "유사어 후보 조회라 서버가 20건으로 자른다(SimilarTermFinder.MAX_RESULTS, triage #11·#12)"},

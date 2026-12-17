@@ -8,7 +8,7 @@ const hisRow = (APPLY_ID: string, APPLY_AT: string): HistoryRow => ({
   APPLY_ID, APPLY_USER_ID: "admin", APPLY_AT, CHANGE_CNT: 1, GAIN_USER_CNT: 0, LOSE_USER_CNT: 0, APPLY_MEMO: null,
 });
 
-describe("mock — 적용 이력 기간(bench-be b5)", () => {
+describe("mock — 권한 이력 기간(bench-be b5)", () => {
   afterEach(() => {
     vi.useRealTimers();
   });

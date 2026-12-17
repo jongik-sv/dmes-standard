@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -139,29 +140,27 @@ class MdmOasisActionVocabularyTest {
     }
 
     /**
-     * TSK-08-02 I23 — mcm 시드({@code CoreRbacSeeder}·{@code MdmMenuSeeder})는 mdm lib 을 의존하지 않아 action 을 문자열로 적는다. PERM_ALL 의 allActions 에
-     * 없는 action 은 SYSADMIN 도 403 이고, PERM_MDM_EDIT 문자열이 계약과 어긋나면 역할 사용자가 403 이다. 단위 테스트가 없는
+     * TSK-08-02 I23 — mcm 시드({@code ObjPermCatalog}·{@code MdmMenuSeeder})는 mdm lib 을 의존하지 않아 action 을 문자열로 적는다. 오브젝트 허용 값
+     * ({@code ObjPermCatalog}, gen-obj-perm 이 BPMN 에서 만든다)에 없는 action 은 SYSADMIN 도 403 이고, 역할별 동작 목록이 계약과 어긋나면 역할 사용자가 403 이다. 단위 테스트가 없는
      * 모듈이라 소스 문자열을 읽어 mdm 계약·BPMN 과 대조한다.
      */
     @Test
-    void mcm_시드의_allActions_는_mdm_BPMN_의_모든_action_을_담고_editActions_는_계약과_같다() throws Exception {
-        String allActionsSource = Files.readString(ALL_ACTIONS_SOURCE);
-        int from = allActionsSource.indexOf("String allActions = String.join(\",\",");
-        assertTrue(from >= 0, "allActions 선언을 찾지 못했다: " + ALL_ACTIONS_SOURCE.getFileName());
-        Set<String> allActions = quoted(allActionsSource.substring(from, allActionsSource.indexOf(");", from)));
-        Set<String> bpmnActions = new LinkedHashSet<>();
+    void mcm_시드의_오브젝트_허용_값은_mdm_BPMN_의_모든_action_을_담고_editActions_는_계약과_같다() throws Exception {
+        java.util.Map<String, Set<String>> allowed = allowedActions(Files.readString(OBJ_PERM_CATALOG_SOURCE));
+        Set<String> missing = new LinkedHashSet<>();
         Set<String> scanned = new LinkedHashSet<>();
         try (var files = Files.walk(Path.of("src/main/resources/services"))) {
             for (Path bpmn : files.filter(f -> f.toString().endsWith(".bpmn")).toList()) {
-                bpmnActions.addAll(actionsFromGateway(bpmn));
+                String objectId = bpmn.getFileName().toString().replace(".bpmn", "");
+                for (String action : actionsFromGateway(bpmn)) {
+                    if (!allowed.getOrDefault(objectId, Set.of()).contains(action)) missing.add(objectId + "/" + action);
+                }
                 scanned.add(bpmn.getParent().getFileName() + "/" + bpmn.getFileName());
             }
         }
         assertTrue(scanned.containsAll(Set.of("dme/ruleMng.bpmn", "dme/ruleEdit.bpmn", "dme/ruleSetMng.bpmn", "dme/ruleSetEdit.bpmn", "dme/ruleSetConfirm.bpmn")),
                 "dme BPMN 이 스캔되지 않았다: " + scanned);
-        Set<String> missing = new LinkedHashSet<>(bpmnActions);
-        missing.removeAll(allActions);
-        assertEquals(Set.of(), missing, "mcm CoreRbacSeeder allActions 에 없는 mdm BPMN action");
+        assertEquals(Set.of(), missing, "mcm ObjPermCatalog 에 없는 mdm BPMN action — node scripts/perm/gen-obj-perm.mjs --write 로 다시 만든다");
 
         String seederSource = Files.readString(MDM_MENU_SEEDER_SOURCE);
         java.util.regex.Matcher read = java.util.regex.Pattern.compile("String readActions = \"([^\"]*)\";").matcher(seederSource);
@@ -200,7 +199,7 @@ class MdmOasisActionVocabularyTest {
     }
 
     /**
-     * design.md B1 (i)-2 — {@code seedMdmObjectRbac} 의 {@code matrix} 리터럴(그룹 × 역할 → PERM ID)을 정규식으로 파싱해
+     * design.md B1 (i)-2 — {@code seedMdmObjectRbac} 의 {@code matrix} 리터럴(그룹 × 역할 → 동작 목록 변수)을 정규식으로 파싱해
      * {@link MdmPermissions#MATRIX} 5그룹 모두와 대조한다.
      */
     @Test
@@ -217,9 +216,9 @@ class MdmOasisActionVocabularyTest {
         while (group.find()) {
             String inner = extractBalancedParens(matrixBody, group.end() - 1);
             java.util.Map<String, String> byRole = new java.util.LinkedHashMap<>();
-            java.util.regex.Matcher kv = java.util.regex.Pattern.compile("\"([A-Z_]+)\",\\s*\"([A-Z_]+)\"").matcher(inner);
+            java.util.regex.Matcher kv = java.util.regex.Pattern.compile("\"([A-Z_]+)\",\\s*(read|edit|confirm)Actions").matcher(inner);
             while (kv.find()) {
-                byRole.put(kv.group(1), kv.group(2));
+                byRole.put(kv.group(1), "PERM_MDM_" + kv.group(2).toUpperCase());
             }
             parsed.put(group.group(1), byRole);
         }
@@ -348,8 +347,8 @@ class MdmOasisActionVocabularyTest {
     /** mcm 시드 소스 폴더. 시험이 읽는 파일은 아래 상수에 이름으로 적는다(폴더 전체를 훑지 않는다). */
     private static final Path MCM_INIT = Path.of("../../mcm/api/src/main/java/com/dongkuk/dmes/mcm/init");
 
-    /** PERM_ALL 의 {@code String allActions = String.join(",", ...)} 선언이 있는 파일. */
-    private static final Path ALL_ACTIONS_SOURCE = MCM_INIT.resolve("seed/CoreRbacSeeder.java");
+    /** 오브젝트 허용 값 {@code BTN.put("objectId", "a,b")}·{@code POPUP.put(…)} 이 있는 파일(생성물). */
+    private static final Path OBJ_PERM_CATALOG_SOURCE = MCM_INIT.resolve("seed/ObjPermCatalog.java");
 
     /**
      * MdmMenuSeeder 가 있는 파일 — {@code readActions}·{@code editActions}·{@code confirmActions}·{@code matrix} 선언,
@@ -357,11 +356,11 @@ class MdmOasisActionVocabularyTest {
      */
     private static final Path MDM_MENU_SEEDER_SOURCE = MCM_INIT.resolve("seed/MdmMenuSeeder.java");
 
-    private static Set<String> quoted(String text) {
-        Set<String> out = new LinkedHashSet<>();
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"([^\"]+)\"").matcher(text);
+    private static java.util.Map<String, Set<String>> allowedActions(String catalogSource) {
+        java.util.Map<String, Set<String>> out = new java.util.HashMap<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:BTN|POPUP)\\.put\\(\"([^\"]+)\", \"([^\"]*)\"\\)").matcher(catalogSource);
         while (m.find()) {
-            out.add(m.group(1));
+            out.computeIfAbsent(m.group(1), k -> new LinkedHashSet<>()).addAll(List.of(m.group(2).split(",")));
         }
         return out;
     }

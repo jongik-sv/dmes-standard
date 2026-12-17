@@ -54,7 +54,7 @@
   },
   "mdmCacheMng": {
     "btn": ["delete", "reload", "save", "search"],
-    "note": "MDM 캐시 관리 재등록 버튼(BPMN 없음). 시더 allActions 의 reload · FE 버튼 게이트 키(m10, 2026-11-28): 조회·신규·삭제 버튼 — cactus /api/{module}/mdmMeta·MDM metaFeed/save REST"
+    "note": "MDM 캐시 관리 재등록 버튼(BPMN 없음). FE 버튼 게이트 키(m10, 2026-11-28): 조회·신규·삭제 버튼 — cactus /api/{module}/mdmMeta·MDM metaFeed/save REST"
   },
   "mdmSample": {
     "btn": ["search"],

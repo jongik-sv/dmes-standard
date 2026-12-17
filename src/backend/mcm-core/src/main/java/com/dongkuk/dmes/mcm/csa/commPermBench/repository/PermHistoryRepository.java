@@ -1,7 +1,7 @@
 /*
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
- * 내용: 적용 이력 읽기(JPQL, 읽기 전용) — 머리는 상한을 DB 에서 자른다
+ * 내용: 권한 이력 읽기(JPQL, 읽기 전용) — 머리는 상한을 DB 에서 자른다
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.repository;
 
