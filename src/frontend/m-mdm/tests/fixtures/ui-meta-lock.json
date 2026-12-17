@@ -743,6 +743,7 @@
   "col|context|-",
   "col|engAbbr|-",
   "col|engName|-",
+  "col|partsText|false",
   "col|synonymsText|\"SYNONYMOUS_LIST\"",
   "col|systemsText|\"SYS_LIST\"",
   "col|termName|-"

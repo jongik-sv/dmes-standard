@@ -1,7 +1,7 @@
 ---
 이름: 용어 관리 — IT 담당자 안내
 설명: 용어 저장 규칙, 유사어 추천 계산, 임베딩 재인코딩과 소스 위치를 설명합니다
-찾는 말: [용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder]
+찾는 말: [용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder, 합성어, PART_TERM_IDS, 구성 용어, impactConfirmed, COMPOUND_ABBR_CHANGED]
 ---
 
 # 용어 관리 IT 담당자 안내
@@ -19,9 +19,10 @@
 | BPMN | `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn` |
 | 서비스 빈 | `termMngService` → `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/termMng/service/TermMngService.java` |
 | 쓰기 도우미 | `TermWriter`(저장·삭제·임베딩·캐시 갱신) · `TermRecommendationCache`(추천 메모리 캐시). 둘 다 `mdm/dma/support/` 에 있음 |
+| 합성어 규칙 | `TermCompoundSupport`(구성 검사·약어 연쇄·영향 목록·구성 후보·삭제 거부) · `CompoundTermGraph`(구성 그래프). 둘 다 `termMng/service/` 에 있음(D-172) |
 | 주 테이블 | `TB_MDM_TERM`(쓰기, `EMBEDDING`·`EMBEDDING_MODEL` 포함) |
 | 트랜잭션 | BPMN 1회 호출 = 트랜잭션 1개. 서비스·`TermWriter` 에 `@Transactional` 없음(:51 주석) |
-| 줄 번호 기준 | `6b36e0cda` |
+| 줄 번호 기준 | `a4c44f583` |
 
 ## 업무 목적
 
@@ -33,6 +34,7 @@
 | 상황 | 처리 | 다음 화면 |
 |---|---|---|
 | 새 용어 | 표기 입력 → 추천 후보 확인 → 저장 | 컬럼 사전 |
+| 합성어(고객사 = 고객 + 업체) | 「구성 용어」를 넣거나 「구성 후보」의 [이 구성 사용] → 저장. 약어는 자동 | 컬럼 사전 |
 | 같은 뜻 용어 발견 | 새 용어면 후보의 [동의어로 등록](입력한 표기를 그 용어의 동의어로 저장), 기존 용어면 [동의어로 확정] | - |
 | 임베딩 모델 교체·첫 구축 | [재인코딩 배치 실행] | - |
 
@@ -48,7 +50,8 @@
 - 동의어·별칭·사용 시스템은 쉼표 문자열로 받아 JSON 배열로 저장합니다.
 - 새 용어이거나 표기·영문명 중 하나라도 바뀌면 임베딩을 다시 생성합니다(I12). 정의는 임베딩 입력이 아니므로 정의만 바뀌면 다시 생성하지 않습니다(D-171).
 - 동의어가 다른 용어의 표기·동의어와 같으면(끝의 `(시스템)` 을 떼고 대소문자 무시) 저장은 하고 경고 `SYNONYM_CLASH` 와 문장 목록 `synonymWarnings`(최대 10줄 + 남은 건수)를 반환합니다(D-171 ④, `synonymClashWarnings` :340).
-- 요청에 `synonymOf` 가 있으면 새 용어를 만들지 않고 그 용어의 동의어에 표기를 더합니다(D-171 ③, `addSynonym` :300). 「동의어로 등록 addSynonym」 절을 참고하세요.
+- 요청에 `synonymOf` 가 있으면 새 용어를 만들지 않고 그 용어의 동의어에 표기를 더합니다(D-171 ③, `addSynonym` :384). 「동의어로 등록 addSynonym」 절을 참고하세요.
+- 구성 용어(`partIds`, 쉼표 구분 ID)가 오면 합성어로 저장하고 영문 약어는 구성 용어 약어를 `_` 로 이어 서버가 채웁니다(D-172). 「합성어」 절을 참고하세요.
 
 ### 추천 점수
 
@@ -82,8 +85,24 @@
   3. `findByEngAbbrIgnoreCase` 로 영문 약어 중복이 발견되면 경고만 모읍니다
 - **출력**: `warnings` 목록
 - **예외**: `저장할 값이 없습니다.` · `표기(한글)는 필수입니다.` · `의미 번호는 숫자여야 합니다.` · `정의는 필수입니다.` · `같은 표기·의미 번호의 용어가 이미 있습니다.`(DUPLICATE_DATA)
-- **소스**: `save` :204-245
+- **소스**: `save` :239-307
 </details>
+
+<details>
+<summary>**P-01b** 합성어 검사</summary>
+
+- **입력**: `partIds`(쉼표 구분 구성 용어 ID, 순서 있음), 영문 약어
+- **처리**:
+  1. 구성 용어가 있으면 `TermCompoundSupport.check` 로 2개 이상·있는 용어·자기 자신과 순환 아님·구성 용어 약어 있음·50자 이하를 확인하고, 첫 문제로 거절합니다
+  2. 구성(순서 포함)이 같은 다른 합성어가 있으면 거절합니다(결정 17)
+  3. 통과하면 영문 약어 = 구성 용어 약어(대문자)를 `_` 로 이은 값입니다. 요청의 `engAbbr` 는 사용하지 않습니다
+  4. 구성 용어가 없는데 약어에 `_` 가 있으면 거절합니다(결정 11). 단, 옛 단일어 행이 약어를 그대로 두면 받습니다
+- **출력**: 저장할 영문 약어
+- **예외**: `구성 용어는 2개 이상이어야 합니다.` · `구성 용어를 찾을 수 없습니다(ID n).` · `자기 자신을 구성 용어로 넣을 수 없습니다.` · `「…」은(는) 이미 이 용어를 구성 용어로 사용합니다. 서로를 구성 용어로 넣을 수 없습니다.` · `구성 용어 「…」에 영문 약어가 없습니다.` · `구성이 같은 합성어 「…」(…)이(가) 이미 있습니다. 「…」은(는) 그 용어의 동의어로 등록하세요.`(DUPLICATE_DATA) · `단일어 약어에는 _ 를 넣을 수 없습니다. …`
+- **소스**: :271-298 · `TermCompoundSupport.check` :76 · `CompoundTermGraph.reaches` :93 · `sameParts` :163 · `parseCsv` :65
+</details>
+
+### 길이·영향 확인
 
 <details>
 <summary>**P-02** 길이 검사</summary>
@@ -92,8 +111,25 @@
 - **처리**: 영문 약어는 50자(코드 포인트), 나머지 칸은 UTF-8 4000바이트로 검사합니다
 - **출력**: 없음(통과)
 - **예외**: `영문 약어은(는) 50자 이하여야 합니다.` · `{칸}은(는) 4000바이트(한글 약 1,333자)를 넘을 수 없습니다.`
-- **소스**: :247-261 · `maxChars` :643 · `maxBytes` :650 · `common/support/MdmTextLimits.java`
+- **소스**: :309-323 · `maxChars` :734 · `maxBytes` :741 · `common/support/MdmTextLimits.java`
 </details>
+
+<details>
+<summary>**P-02b** 약어 변경 영향 확인</summary>
+
+- **입력**: 수정하는 용어의 옛 약어와 새 약어, `impactConfirmed`
+- **처리**:
+  1. 약어가 바뀌면(대소문자 무시) `CompoundTermGraph.dependentsInOrder` 로 이 용어를 바로 또는 다른 합성어를 거쳐 쓰는 합성어를 계산 순서대로 구합니다
+  2. 각 합성어의 새 약어를 다시 잇습니다. 구성 용어 약어가 비거나 50자를 넘으면 거절합니다
+  3. `impactConfirmed` 가 아니면 영향 목록을 만듭니다. 컬럼은 이 용어·그 합성어 ID 가 `TERM_IDS` 에 든 것을 `JSON_EXISTS` 로 찾습니다(옛 데이터의 `[568, 562]` 띄어쓰기도 찾음)
+  4. 영향이 있으면 아무것도 저장하지 않고 `saved=false`·`impact` 를 반환합니다. 화면은 목록을 확인받은 뒤 `impactConfirmed=true` 로 다시 호출합니다(`page.tsx` `handleSave` :218, `askImpact` :116)
+  5. 이 확인 창은 공통 확인(`useConfirm`)이 아니라 화면이 직접 띄우는 `MessageModal` 입니다. AI 도우미가 누른 [저장]도 사람이 목록을 확인해야 합니다
+- **출력**: `impact` = `compounds`(termId·termName·senseNo·oldAbbr·newAbbr), `columns`(columnId·columnName·physName, 최대 200건), `columnTotal`, `columnLimit`
+- **예외**: `합성어 「…」의 구성 용어라 영문 약어를 비울 수 없습니다.` · `합성어 「…」의 약어 … 가 50자를 넘습니다.`
+- **소스**: :338-349 · `TermCompoundSupport.cascade` :128 · `impact` :169 · `CompoundTermGraph.dependentsInOrder` :127 · `MdmColumnRepository.findUsingTermId`
+</details>
+
+### 저장 실행
 
 <details>
 <summary>**P-03** 저장·임베딩·캐시 갱신</summary>
@@ -103,9 +139,10 @@
   1. `saveAndFlush` 로 저장합니다. 뒤에 실행하는 네이티브 UPDATE 가 행을 찾을 수 있게 하기 위해서입니다
   2. 재인코딩 대상이면 `EMBEDDING` 을 먼저 비웁니다. 인코더가 켜져 있으면 벡터를 생성해 `EMBEDDING`·`EMBEDDING_MODEL` 에 저장합니다
   3. 커밋 후 추천 캐시에서 이 용어만 다시 조회합니다
-- **출력**: `termId`·`warnings`·`synonymWarnings`. 화면이 약어 경고 「영문 약어 `X` 이 이미 다른 용어에서 쓰이고 있습니다.」와 동의어 겹침 문장을 표시하고 다시 조회합니다
+  4. P-02b 에서 구한 합성어마다 새 약어를 넣어 저장합니다(재인코딩 없음). 하나라도 있으면 경고 `COMPOUND_ABBR_CHANGED` 를 더합니다. 컬럼 물리명은 바꾸지 않습니다
+- **출력**: `termId`·`warnings`·`synonymWarnings`·`saved`(true). 화면이 약어 경고 「영문 약어 `X` 이 이미 다른 용어에서 쓰이고 있습니다.」와 동의어 겹침 문장을 표시하고 다시 조회합니다
 - **예외**: 임베딩 갱신 행이 1건이 아니면 `IllegalStateException`(전체 롤백). 캐시 갱신에 실패하면 경고 로그만 기록하고 저장은 성공합니다
-- **소스**: :263-292 · `TermWriter.save` :44 · `afterCommitOrNow` :111 · `runCacheUpdate` :138
+- **소스**: :351-376 · `TermWriter.save` :44 · `afterCommitOrNow` :111 · `runCacheUpdate` :138
 </details>
 
 ### 동의어로 등록 addSynonym
@@ -121,7 +158,7 @@
   4. 다른 용어와 겹치면 `SYNONYM_CLASH`·`synonymWarnings` 를 함께 반환합니다
 - **출력**: `termId`(대상 용어)·`warnings`·`synonymWarnings`. 화면은 알림 후 목록을 다시 조회하고 상세 칸을 비웁니다
 - **예외**: `동의어로 더할 표기가 없습니다.` · `쉼표(,)가 든 말은 동의어로 더할 수 없습니다.` · `동의어를 더할 용어를 찾을 수 없습니다.`
-- **소스**: `addSynonym` :300 · `synonymClashWarnings` :340 · 화면 `page.tsx`
+- **소스**: `addSynonym` :384 · `synonymClashWarnings` :424 · 화면 `page.tsx`
 </details>
 
 ### 삭제·재인코딩
@@ -130,10 +167,10 @@
 <summary>**P-04** 삭제</summary>
 
 - **입력**: `termId`
-- **처리**: 행을 조회해 `TermWriter.delete` 로 삭제하고, 커밋 후 캐시에서 제거합니다
+- **처리**: 행을 조회하고, 합성어의 구성 용어면 거절합니다(D-172 결정 15). `TermWriter.delete` 로 삭제하고, 커밋 후 캐시에서 제거합니다
 - **출력**: `cntMerge` = 1
-- **예외**: `삭제할 용어가 없습니다.` · `삭제 대상 용어를 찾을 수 없습니다.` 컬럼이 이 용어를 사용하는지는 확인하지 않습니다(:402 주석, D13)
-- **소스**: `delete` :396-409 · `TermWriter.delete` :67
+- **예외**: `삭제할 용어가 없습니다.` · `삭제 대상 용어를 찾을 수 없습니다.` · `「…」은(는) 합성어 「…」의 구성 용어라 삭제할 수 없습니다. 합성어에서 먼저 빼세요.`(BUSINESS_ERROR, 합성어 이름은 5개까지 + 「외 n건」). 컬럼이 이 용어를 사용하는지는 확인하지 않습니다(:486 주석, D13)
+- **소스**: `delete` :480-494 · `TermCompoundSupport.assertNotPart` :212 · `TermWriter.delete` :67
 </details>
 
 <details>
@@ -147,20 +184,22 @@
   4. 화면은 `done=true` 를 받을 때까지 반복 호출하고 「처리 n건, 남은 n건」을 표시합니다
 - **출력**: `enabled`·`processed`·`remaining`·`done`
 - **예외**: 인코더가 꺼져 있으면 화면에 「임베딩 인코더가 비활성 상태입니다.」 표시
-- **소스**: `reencodeBatch` :572-596 · `TermWriter.reencode` :78 · `TermEmbeddingRepository.findStaleTermIds` :86 · 화면 `handleReencodeBatch` :254
+- **소스**: `reencodeBatch` :662-686 · `TermWriter.reencode` :78 · `TermEmbeddingRepository.findStaleTermIds` :86 · 화면 `handleReencodeBatch` :306
 </details>
 
 ## 조회 동작
 
 | action | 메서드 | 조회 대상 | 처리 내용 |
 |---|---|---|---|
-| `search` | `search` :146 | TB_MDM_TERM | 조건이 없고 `limit` 이 있으면 TERM_ID 순으로 앞 `limit` 건과 전체 건수(`truncated`)를 반환. 그 외에는 `TermSearchPrefilter` 로 DB 에서 먼저 좁히고 Java 에서 최종 판정 |
-| `compare` | `recommend` :420 | 추천 캐시(메모리) | 1차·2차 후보를 합쳐 `candidates`·`stage2Enabled` 로 반환합니다 |
+| `search` | `search` :160 | TB_MDM_TERM | 조건이 없고 `limit` 이 있으면 TERM_ID 순으로 앞 `limit` 건과 전체 건수(`truncated`)를 반환. 그 외에는 `TermSearchPrefilter` 로 DB 에서 먼저 좁히고 Java 에서 최종 판정. 행마다 `homonym`(동음이의어 여부)과, 합성어면 `partIds`·`parts`(구성 용어 이름·의미 번호·약어)를 채웁니다(`fillParts` :192) |
+| `compare` | `recommend` :505 | 추천 캐시(메모리) | 1차·2차 후보를 합쳐 `candidates`·`stage2Enabled` 로 반환합니다. `withCompound=true` 면 `compound`(구성 후보 `suggestions`·자동 약어 `derivedAbbr`·같은 구성 합성어 `sameCompound`·문제 `problems`)를 더합니다(`TermCompoundSupport.info` :244) |
 
-- 검색어는 표기·영문 약어·동의어·별칭에서 대소문자 무시 부분 일치로 찾습니다. 사용 시스템은 원소별 대소문자 무시 일치, 맥락은 부분 일치입니다(:163-193).
+- 검색어는 표기·영문 약어·동의어·별칭에서 대소문자 무시 부분 일치로 찾습니다. 사용 시스템은 원소별 대소문자 무시 일치, 맥락은 부분 일치입니다(:161-229).
 - [조회] 는 `FIRST_SEARCH_LIMIT`(1000건) 상한을 적용합니다. [전체 보기] 는 상한 없이 호출합니다. 처음 진입할 때 자동 조회하지 않습니다.
-- 표기·정의·영문명·추천 개수가 바뀌면 화면은 300ms 후 `compare` 를 호출하고 이전 요청은 취소합니다. 추천에 실패해도 화면에 알리지 않습니다(`TermDetailPane.tsx` :143-163).
+- 표기·영문명·추천 개수가 바뀌면 화면은 300ms 후 `compare` 를 호출하고 이전 요청은 취소합니다. 정의는 추천 입력이 아니라 바뀌어도 호출하지 않습니다. 구성 확인이 필요하면 영문 약어·구성 용어가 바뀔 때도 호출합니다. 추천에 실패해도 화면에 알리지 않습니다(`TermDetailPane.tsx` :197-224).
 - 2차 후보는 응답의 `stage2Enabled` 가 true 일 때만 그리드에 표시됩니다.
+- 구성 후보: 표기를 정방향 분해(이름에서)하고 옛 약어를 역분해(약어에서)합니다. 자기 자신은 사전에서 뺍니다. 조각이 2개 이상이고 모두 사전에 있을 때만 후보이고, 두 결과가 같은 구성이면 출처 `BOTH` 하나로 합칩니다(결정 16). 동음이의어 조각은 `termId` 없이 `candidates` 로 줍니다(결정 18).
+- `compound` 를 계산할 때 용어 전체를 조회합니다(`TermDictionaryLoader`). 화면은 구성 용어가 있거나, 영문 약어가 비었거나, 약어에 `_` 가 있을 때만 `withCompound` 를 보냅니다(`compound.ts` `wantsCompoundCheck`). 단일어 약어를 입력하는 동안은 구성 후보를 숨깁니다.
 
 ## 데이터
 
@@ -174,9 +213,10 @@
 | `ENG_NAME` · `ENG_ABBR` | 영문명 · 영문 약어 | 4000 BYTE · 50 CHAR | 영문명은 임베딩 입력. 약어 중복은 경고 |
 | `SYNONYMS` · `ALIASES` · `SYSTEMS` | 동의어 · 별칭 · 사용 시스템 | 각 4000 BYTE | JSON 배열 문자열 |
 | `STD_BASIS` | 표준 결정 근거 | VARCHAR2(4000 BYTE) | |
+| `PART_TERM_IDS` | 구성 용어 | VARCHAR2(4000 BYTE), IS JSON | 구성 용어 TERM_ID 의 JSON 숫자 배열(순서 있음, 예 `[12,34]`). NULL 이면 단일어. V20(D-172) |
 | `EMBEDDING` · `EMBEDDING_MODEL` | 없음 | BLOB · 100 CHAR | 2차 추천 벡터, 모델 ID |
 
-- 근거: `V1__baseline.sql` :947, :1011(`src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle/`), `entity/MdmTerm.java`.
+- 근거: `V1__baseline.sql` :947, :1011, `V20__term_part_ids.sql`(`src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle/`), `entity/MdmTerm.java`.
 
 ## 런타임
 
@@ -192,7 +232,7 @@
 | `mdm.embedding.min-score` | 2차 최소 유사도(-1-1) | -1 |
 | `mdm.recommend.stage1-top-n` · `stage2-top-n` | 단계별 추천 건수(1-100) | 5 |
 
-- 범위를 벗어난 설정이 있으면 기동할 때 `IllegalStateException` 을 발생시켜 기동을 거절합니다(:113-130).
+- 범위를 벗어난 설정이 있으면 기동할 때 `IllegalStateException` 을 발생시켜 기동을 거절합니다(:125-147).
 - 로컬 맥 `be-run.sh` 는 환경 변수가 없고 모델 파일(`model.onnx`·`tokenizer.json`)이 기본 폴더에 있으면 mdm 에만 `onnx` 를 켭니다. 끄려면 `MDM_EMBEDDING_ENCODER=none` 을 지정합니다. 운영 기본값은 꺼짐입니다. 자세한 내용은 `docs/mdm/term-embedding.md` 를 참고하세요.
 
 ## 장애 대응
@@ -203,13 +243,17 @@
 | 2차 후보가 나오지 않음 | 인코더가 꺼져 있거나 임베딩이 없음 | `mdm.embedding.encoder` 확인, 재인코딩 배치 실행 |
 | 삭제한 용어가 추천에 남음 | 삭제 후 캐시 갱신 실패(경고 로그 `[termWriter] 캐시 갱신 실패`) | 앱을 재기동해 전체 재적재 |
 | 다른 서버에서 저장한 용어가 추천에 없음 | 인스턴스별 캐시 | 그 인스턴스 재기동 |
+| 약어를 바꿨는데 합성어 약어가 그대로 | 영향 확인에서 취소했거나, 구성 용어가 `PART_TERM_IDS` 에 없음 | 합성어 행의 `PART_TERM_IDS` 확인 후 다시 저장 |
+| 구성 용어를 삭제할 수 없음 | 합성어가 그 용어를 사용(결정 15) | 합성어의 구성 용어에서 빼고 저장한 뒤 삭제 |
 | 저장이 `EMBEDDING 갱신 대상 행이 없다` 로 실패 | 저장 후 임베딩 UPDATE 0건 | 서버 로그의 termId 로 행 확인 |
 
 ## 확인 필요
 
-- **삭제 참조 검사 없음**: 컬럼(`TB_MDM_COLUMN.TERM_IDS`)이 사용하는 용어도 삭제합니다(`TermMngService.java:402` 주석, TSK-04-04 인계 사항).
-- **필수 표시와 서버 검사**: 화면은 「의미 번호」가 숫자인지만 확인합니다(`page.tsx:170`). 소수도 통과해 서버 DTO(`Integer`)로 전달됩니다. 어떤 오류가 나는지는 실측하지 않았습니다.
-- **배치 반복 멈춤 조건**: 화면은 `done` 을 받을 때까지 계속 호출합니다(`page.tsx:258-268`). 갱신이 계속 실패하는 행이 있으면 `processed` 가 0 인 상태로 반복할 수 있습니다(`TermMngService.java:581-592`).
+- **삭제 참조 검사 없음**: 컬럼(`TB_MDM_COLUMN.TERM_IDS`)이 사용하는 용어도 삭제합니다(`TermMngService.java:486` 주석, TSK-04-04 인계 사항). 합성어의 구성 용어만 거절합니다(D-172).
+- **필수 표시와 서버 검사**: 화면은 「의미 번호」가 숫자인지만 확인합니다(`page.tsx:210`). 소수도 통과해 서버 DTO(`Integer`)로 전달됩니다. 어떤 오류가 나는지는 실측하지 않았습니다.
+- **배치 반복 멈춤 조건**: 화면은 `done` 을 받을 때까지 계속 호출합니다(`page.tsx:310-320`). 갱신이 계속 실패하는 행이 있으면 `processed` 가 0 인 상태로 반복할 수 있습니다(`TermMngService.java:671-681`).
+- **옛 단일어 `_` 약어**: 결정 11 은 새 용어와 약어를 바꿀 때만 거절합니다. 옛 사전에서 올린 단일어(예: `EMP_ID`)는 약어를 그대로 두면 저장됩니다(:288 주석). 개편 용어집을 다시 올린 뒤 이 예외를 없앨지 정해야 합니다.
+- **번호 겹침**: `V20__term_part_ids.sql` 과 다른 브랜치(`master-code-module`)의 커밋 전 `V20__master_code_modules.sql` 이 같은 번호입니다. 늦게 dev 에 머지하는 쪽이 V21 로 바꿉니다.
 
 ## 소스 위치
 
@@ -221,6 +265,7 @@
 | 화면 | `…/termMng/api.ts` · `types.ts` | OASIS 호출, 폼 모델 |
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn` | action 분기 |
 | 서비스 | `…/mdm/dma/termMng/service/TermMngService.java` · `TermSearchPrefilter.java` | 조회·저장·추천·배치 |
+| 서비스 | `…/termMng/service/TermCompoundSupport.java` · `CompoundTermGraph.java` | 합성어 규칙·구성 그래프(D-172) |
 | 공용 | `…/mdm/dma/support/TermWriter.java` · `TermRecommendationCache.java` | 쓰기 일원화, 추천 캐시 |
 | 임베딩 | `…/mdm/common/embedding/` | 인코더(`Noop`·`OnnxKure`·`DeterministicHash`), 벡터 저장 |
 | 모델 | `…/mdm/entity/MdmTerm.java` · `repository/MdmTermRepository.java` | 테이블 매핑 |

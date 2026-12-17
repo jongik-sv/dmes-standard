@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.termMng.dto;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * {@code termMng} action={@code save} 응답 — {@code warnings} 는 비차단 경고 코드다.
@@ -17,6 +18,14 @@ public class TermSaveResult {
     private List<String> warnings;
     /** 동의어 겹침 경고 문장(결정 4) — 화면이 저장 뒤 그대로 보인다. 겹침이 없으면 빈 목록. */
     private List<String> synonymWarnings = List.of();
+    /** 저장했는지. 영향 확인이 필요하면 거짓이고 아무것도 쓰지 않았다(결정 14). */
+    private boolean saved = true;
+    /**
+     * 약어 변경 영향(결정 14) — {@code saved=false} 일 때만 채운다. {@code compounds}: 함께 바뀌는 합성어
+     * ({@code termId, termName, senseNo, oldAbbr, newAbbr}), {@code columns}: 이 용어나 그 합성어를 쓰는 컬럼
+     * ({@code columnId, columnName, physName}, 최대 {@code columnLimit} 건), {@code columnTotal}: 컬럼 전체 건수.
+     */
+    private Map<String, Object> impact;
 
     public TermSaveResult() {
     }
@@ -35,8 +44,20 @@ public class TermSaveResult {
     public Long getTermId() { return termId; }
     public List<String> getWarnings() { return warnings; }
     public List<String> getSynonymWarnings() { return synonymWarnings; }
+    public boolean isSaved() { return saved; }
+    public Map<String, Object> getImpact() { return impact; }
 
     public void setTermId(Long v) { this.termId = v; }
     public void setWarnings(List<String> v) { this.warnings = v; }
     public void setSynonymWarnings(List<String> v) { this.synonymWarnings = v; }
+    public void setSaved(boolean v) { this.saved = v; }
+    public void setImpact(Map<String, Object> v) { this.impact = v; }
+
+    /** 영향 확인이 필요해 저장하지 않은 결과(결정 14). */
+    public static TermSaveResult needsImpactConfirm(Long termId, Map<String, Object> impact) {
+        TermSaveResult r = new TermSaveResult(termId, List.of());
+        r.saved = false;
+        r.impact = impact;
+        return r;
+    }
 }

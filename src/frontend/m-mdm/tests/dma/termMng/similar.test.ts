@@ -50,4 +50,9 @@ describe("termMng 유사어 판정", () => {
     ).toEqual(["영문 약어 `SHP` 이 이미 다른 용어에서 쓰이고 있습니다.", "OTHER", "동의어 「형태」은(는) …"]);
     expect(saveWarningLines(undefined, undefined, "")).toEqual([]);
   });
+
+  // D-172 결정 14 — 합성어 약어가 함께 바뀐 것은 저장 알림이 따로 말한다(코드 글자를 그대로 보이지 않는다).
+  it("저장 경고 — COMPOUND_ABBR_CHANGED 는 줄로 보이지 않는다", () => {
+    expect(saveWarningLines(["COMPOUND_ABBR_CHANGED"], [], "CUS")).toEqual([]);
+  });
 });

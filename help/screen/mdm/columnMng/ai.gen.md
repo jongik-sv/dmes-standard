@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=1750039f96feb01101a86798d37593b6182a9998aed1411ba83b16da33608b51 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=950a386d0e160b7c50705e3b3109aab3698cda919bbbecda01636592c4f8db33 -->
 # 컬럼 사전 (mdm:dma/columnMng)
 하는 일: 컬럼의 논리명, 표준 물리명, 도메인과 시스템별 실제 이름을 관리합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

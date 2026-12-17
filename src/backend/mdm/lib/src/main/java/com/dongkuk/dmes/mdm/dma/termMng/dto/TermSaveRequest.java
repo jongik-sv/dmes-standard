@@ -30,6 +30,16 @@ public class TermSaveRequest {
     private String stdBasis;
     /** [동의어로 등록] 대상 용어 ID — 오면 {@code termName} 을 그 용어의 동의어로 더하기만 한다(결정 8). */
     private Long synonymOf;
+    /**
+     * 구성 용어 ID, 쉼표 구분(예 {@code "12,34"}, 순서 있음). 있으면 합성어로 저장하고 영문 약어는 구성 용어 약어를 {@code _} 로 이어 서버가
+     * 채운다 — 요청의 {@code engAbbr} 는 쓰지 않는다(D-172 결정 10). 비우면 단일어.
+     */
+    private String partIds;
+    /**
+     * 약어가 바뀌어 영향받는 합성어·컬럼이 있을 때 사람이 목록을 확인했는지(결정 14). 아니면 서버는 저장하지 않고 {@code saved=false} 와
+     * {@code impact} 를 돌려준다. 화면은 목록을 보인 뒤 참으로 다시 보낸다.
+     */
+    private Boolean impactConfirmed;
 
     public Long getTermId() { return termId; }
     public String getTermName() { return termName; }
@@ -43,6 +53,8 @@ public class TermSaveRequest {
     public String getSystems() { return systems; }
     public String getStdBasis() { return stdBasis; }
     public Long getSynonymOf() { return synonymOf; }
+    public String getPartIds() { return partIds; }
+    public Boolean getImpactConfirmed() { return impactConfirmed; }
 
     public void setTermId(Long v) { this.termId = v; }
     public void setTermName(String v) { this.termName = v; }
@@ -56,4 +68,6 @@ public class TermSaveRequest {
     public void setSystems(String v) { this.systems = v; }
     public void setStdBasis(String v) { this.stdBasis = v; }
     public void setSynonymOf(Long v) { this.synonymOf = v; }
+    public void setPartIds(String v) { this.partIds = v; }
+    public void setImpactConfirmed(Boolean v) { this.impactConfirmed = v; }
 }

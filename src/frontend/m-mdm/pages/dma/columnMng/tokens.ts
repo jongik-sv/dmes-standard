@@ -29,6 +29,21 @@ export function tokenWord(t: NameToken): string {
   return t.termName;
 }
 
+/** 빈칸을 뗀 낱말 — 띄어 쓴 합성어(「작업자 사번」)와 그 대표 이름(작업자사번)을 같은 말로 본다(D-172 결정 13). */
+function compact(word: string): string {
+  return word.replace(/\s+/g, "");
+}
+
+/** 띄어 쓴 덩어리 여러 개를 합성어 하나로 찾은 토큰인가 — 입력 글자(surface)에 빈칸이 있다(D-172 결정 13). */
+export function isSpacedCompound(t: Pick<NameToken, "surface" | "termId">): boolean {
+  return t.termId != null && /\s/.test(t.surface.trim());
+}
+
+/** 낱말이 고른 용어의 대표 이름과 같은가(빈칸 무시) — 「작업자 사번」 = 작업자사번. */
+export function isMainWord(word: string, termName: string | null | undefined): boolean {
+  return !!termName && compact(word) === compact(termName);
+}
+
 export function composeLogicalName(tokens: NameToken[]): string {
   return tokens.map(tokenWord).join(" ");
 }
@@ -54,7 +69,8 @@ export function replaceToken(
     const w = word ?? term.termName;
     return {
       ...t,
-      status: !abbr ? "NO_ABBR" : t.status === "AMBIGUOUS" ? "AMBIGUOUS" : w === term.termName ? "MATCHED" : "SYNONYM",
+      // 띄어 쓴 합성어(「작업자 사번」)는 대표 이름과 빈칸만 달라 동의어가 아니다(D-172).
+      status: !abbr ? "NO_ABBR" : t.status === "AMBIGUOUS" ? "AMBIGUOUS" : isMainWord(w, term.termName) ? "MATCHED" : "SYNONYM",
       word: w,
       termId: term.termId,
       termName: term.termName,
@@ -83,6 +99,8 @@ export function locateTokens(input: string, tokens: readonly Pick<NameToken, "su
     while (i < input.length && !isWord(input[i])) i += 1;
     const start = i;
     for (const ch of t.surface) {
+      // 띄어 쓴 합성어 토큰(「작업자 사번」)의 빈칸 — 입력의 구분자는 아래에서 건너뛴다.
+      if (!isWord(ch)) continue;
       while (i < input.length && i > start && !isWord(input[i])) i += 1;
       if (i >= input.length || input[i].toUpperCase() !== ch.toUpperCase()) return null;
       i += 1;
@@ -128,7 +146,8 @@ function rebuild(tokens: readonly NameToken[], replace: (i: number) => string | 
  */
 export function mergeTokensInInput(input: string, tokens: readonly NameToken[], from: number, to: number): string | null {
   if (from < 0 || to >= tokens.length || to <= from) return null;
-  const merged = `"${tokens.slice(from, to + 1).map((t) => t.surface).join("")}"`;
+  // 띄어 쓴 합성어 토큰(「작업자 사번」)도 다른 토큰처럼 빈칸 없이 붙인다.
+  const merged = `"${tokens.slice(from, to + 1).map((t) => compact(t.surface)).join("")}"`;
   const loc = locateTokens(input, tokens);
   if (!loc) return rebuild(tokens, (i) => (i === from ? merged : i > from && i <= to ? "" : null));
   const start = quotedRange(input, loc[from].start, loc[from].end).start;
@@ -143,7 +162,8 @@ export function mergeTokensInInput(input: string, tokens: readonly NameToken[], 
 export function splitTokenInInput(input: string, tokens: readonly NameToken[], index: number, at: number): string | null {
   const t = tokens[index];
   if (!t || at < 1 || at >= t.surface.length) return null;
-  const text = `${pin(t.surface.slice(0, at))} ${pin(t.surface.slice(at))}`;
+  // 띄어 쓴 합성어 토큰(「작업자 사번」)을 빈칸 앞뒤에서 나누면 조각 끝의 빈칸은 뗀다.
+  const text = `${pin(t.surface.slice(0, at).trim())} ${pin(t.surface.slice(at).trim())}`;
   const loc = locateTokens(input, tokens);
   if (!loc) return rebuild(tokens, (i) => (i === index ? text : null));
   const r = quotedRange(input, loc[index].start, loc[index].end);
@@ -188,14 +208,21 @@ export function parseWordValue(value: string): { termId: number; word: string } 
 /**
  * 토큰이 고를 수 있는 낱말 — 후보 용어마다 대표 이름과 그 동의어. 후보 용어가 둘 이상이면(동음이의어) 어느 용어인지
  * 이름·약어를 붙인다. 같은 용어·같은 낱말은 한 번만.
+ * 띄어 쓴 덩어리를 합성어로 찾은 토큰(「작업자 사번」, D-172 결정 13)은 입력한 말을 그 용어의 동의어처럼 대표 이름 다음에 둔다 —
+ * 서버가 입력한 말을 논리명 낱말로 주므로 선택 칸의 지금 값이 목록에 있어야 한다.
  */
 export function wordOptions(t: NameToken): WordOption[] {
   const out: WordOption[] = [];
   const seen = new Set<string>();
   const multi = new Set(t.candidates.map((c) => c.termId)).size > 1;
+  const spaced = isSpacedCompound(t) ? t.surface.trim() : null;
   for (const c of t.candidates) {
     const termLabel = `${c.termName}${c.senseNo > 1 ? ` (${c.senseNo})` : ""}${c.engAbbr ? ` ${c.engAbbr}` : ""}`;
-    const words: [string, boolean][] = [[c.termName, true], ...(c.synonyms ?? []).map((w): [string, boolean] => [w, false])];
+    const words: [string, boolean][] = [
+      [c.termName, true],
+      ...(spaced && c.termId === t.termId ? [[spaced, false] as [string, boolean]] : []),
+      ...(c.synonyms ?? []).map((w): [string, boolean] => [w, false]),
+    ];
     for (const [word, main] of words) {
       const value = `${c.termId}|${word}`;
       if (!word || seen.has(value)) continue;

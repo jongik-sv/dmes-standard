@@ -26,6 +26,7 @@ import {
   contiguousRange,
   hasPlaceholder,
   inputFromTokens,
+  isMainWord,
   mergeTokensInInput,
   parseWordValue,
   repeatedTerms,
@@ -605,7 +606,8 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
   /** 사용할 말 칸 — 고른 낱말, 대표 이름과 다르면 대표 용어를 흐리게, 고를 수 있으면 ▾ 표시. 제목(title)에 전체를 단다. */
   function renderWord(t: NameToken) {
     const word = tokenWord(t);
-    const main = t.termName && word !== t.termName ? t.termName : null;
+    // 띄어 쓴 합성어(「작업자 사번」)는 대표 이름과 빈칸만 달라 대표 용어를 따로 붙이지 않는다(D-172).
+    const main = t.termName && !isMainWord(word, t.termName) ? t.termName : null;
     const choosable = gen?.direction === "FORWARD" && wordOptions(t).length > 1;
     const title = main ? `${word} (대표 용어 ${main})` : word;
     return (

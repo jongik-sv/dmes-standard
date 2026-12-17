@@ -1,9 +1,25 @@
-용어명,영문명,약어,동의어,별칭,정의,사용 시스템
-구분,Type,TYPE,"유형,종류,타입",,대상을 성질에 따라 나눈 갈래,"MES,ERP"
-유형,Type,TYPE,,,성질이나 특징이 같은 것끼리 묶은 갈래,MES
-작업자,Worker,WRKR,,,작업을 직접 하는 사람,MES
-근로자,Worker,,,,근로 계약을 맺고 일하는 사람,ERP
-형태,Shape,SHP,,,사물의 생김새,MES
-거래처,Customer,CUST,고객사(ERP),,물품을 사고파는 상대 회사,"ERP,MES"
-거래처,Vendor,VEND,,공급사,물품을 공급하는 회사,ERP
-코일번호,Coil No,COIL_NO,,,코일 한 개를 가리키는 번호,MES
+용어명,의미 번호,영문명,약어,구성 용어,동의어,별칭,정의,사용 시스템
+구분,,Type,TYPE,,"유형,종류,타입",,대상을 성질에 따라 나눈 갈래,"MES,ERP"
+유형,,Type,TYPE,,,,성질이나 특징이 같은 것끼리 묶은 갈래,MES
+작업자,,Worker,WRKR,,,,작업을 직접 하는 사람,MES
+근로자,,Worker,,,,,근로 계약을 맺고 일하는 사람,ERP
+형태,,Shape,SHP,,,,사물의 생김새,MES
+거래처,1,Customer,CUST,,고객사(ERP),,물품을 사고파는 상대 회사,"ERP,MES"
+거래처,2,Vendor,VEND,,,공급사,물품을 공급하는 회사,ERP
+코일번호,,Coil No,COIL_NO,,,,코일 한 개를 가리키는 번호,MES
+고객,,Customer,CUS,,,,물품이나 서비스를 사는 사람이나 회사,MES
+업체,,Company,CMP,,,,사업을 하는 회사,MES
+고객사,,Customer Company,CUS_CMP,고객+업체,,,물품을 사 가는 회사,"ERP,MES"
+고객업체,,Customer Company,CUS_CMP,고객 + 업체,,,고객인 업체,MES
+작업,,Work,WK,,,,일을 하는 것,MES
+사번,,Employee ID,UID,,,,사원에게 매긴 번호,ERP
+작업자사번,,Worker Employee ID,WKR_ID,작업 + 사번,,,작업한 사람의 사번,MES
+공급업체,,Supplier Company,,거래처#2+업체,,,물품을 공급하는 업체,ERP
+거래처구분,,Customer Type,CUST_TYPE,거래처+구분,,,거래처를 나눈 갈래,ERP
+고객번호,,Customer No,CUS_NO,고객+번호,,,고객에게 매긴 번호,MES
+근로자구분,,Worker Type,WKR_TYPE,근로자+구분,,,근로자를 나눈 갈래,ERP
+고객명,,Customer Name,CUS_NM,고객,,,고객의 이름,MES
+출하고객,,Shipping Customer,SHIP_CUS,고객출하+고객,,,물품을 받는 고객,MES
+고객출하,,Customer Shipping,CUS_SHIP,출하고객+고객,,,고객에게 내보내는 출하,MES
+고객회사,,Customer Company,CUS_CMP,,,,고객인 회사,MES
+고객사사번,,Customer Company Employee ID,CUS_CMP_UID,고객사+사번,,,고객사 담당 사원의 사번,MES

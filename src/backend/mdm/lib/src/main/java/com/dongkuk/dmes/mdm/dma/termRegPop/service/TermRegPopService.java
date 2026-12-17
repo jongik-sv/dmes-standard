@@ -116,6 +116,10 @@ public class TermRegPopService {
             throw invalid("영문 약어는 영문 대문자로 시작하고 대문자·숫자를 밑줄로 이은 형식이어야 합니다");
         }
         maxLength(engAbbr, NamingRules.CODE_MAX, "영문 약어");
+        if (engAbbr.contains("_")) {
+            // D-172 결정 11 — 이 팝업은 단일어만 등록한다. 여러 말을 이은 약어는 용어 관리에서 구성 용어를 지정해 합성어로 등록한다.
+            throw invalid("단일어 약어에는 _ 를 넣을 수 없습니다. 여러 말을 이은 약어는 용어 관리 화면에서 구성 용어를 지정해 합성어로 등록하세요");
+        }
 
         if (termRepository.existsByTermNameAndSenseNo(termName, senseNo)) {
             throw MdmErrors.of(MdmErrorCode.TERM_DUPLICATED, termName + " 의미 " + senseNo + " 이(가) 이미 있습니다",

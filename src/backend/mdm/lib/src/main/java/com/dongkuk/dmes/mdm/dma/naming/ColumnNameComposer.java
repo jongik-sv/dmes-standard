@@ -21,6 +21,7 @@ public final class ColumnNameComposer {
      * 정방향 분해. 덩어리마다 왼쪽부터 최장 일치(불변 규칙 I2)로 자르고, 일치가 없으면 다음에 사전 표면형이
      * 시작되는 위치 직전까지를 미등록 토큰 하나로 묶는다(I3). 한 글자 미등록 조각은 붙은 한 글자 용어와 묶는다(I3b).
      * 따옴표("…"·'…'·「…」)로 묶은 구간은 나누지 않고 토큰 하나로 둔다(I3c) — 사람이 분해를 바로잡는 길이다.
+     * 띄어 쓴 덩어리 여러 개가 통째로 합성어 하나와 맞으면 그 합성어 토큰 하나로 둔다(D-172 결정 13, 「작업자 사번」 → 작업자사번).
      */
     public NameComposition forward(String input) {
         String normalized = NamingRules.normalizeLogicalName(input);
@@ -30,11 +31,23 @@ public final class ColumnNameComposer {
                 forcedToken(seg.text(), tokens);
                 continue;
             }
+            List<String> chunks = new ArrayList<>();
             for (String chunk : NamingRules.CHUNK_SEPARATOR.split(seg.text())) {
-                if (chunk.isEmpty()) {
-                    continue;
+                if (!chunk.isEmpty()) {
+                    chunks.add(chunk);
                 }
-                splitChunk(chunk, tokens);
+            }
+            int c = 0;
+            while (c < chunks.size()) {
+                int span = compoundSpanAt(chunks, c);
+                if (span >= 2) {
+                    String surface = String.join(" ", chunks.subList(c, c + span));
+                    tokens.add(resolved(tokens.size() + 1, surface, dict.candidatesByKey(NamingRules.normalizeKey(surface))));
+                    c += span;
+                } else {
+                    splitChunk(chunks.get(c), tokens);
+                    c++;
+                }
             }
         }
         List<String> logical = new ArrayList<>(tokens.size());
@@ -92,12 +105,33 @@ public final class ColumnNameComposer {
     }
 
     /**
+     * {@code start} 덩어리부터 덩어리 2개 이상을 통째로 이은 말이 합성어(구성 용어가 있는 용어)의 표면형과 맞으면 그 덩어리 수, 아니면 0
+     * (D-172 결정 13). 가장 많이 잇는 쪽을 먼저 본다. 덩어리 안을 잘라 맞추지는 않는다 — 「고객 사번」은 고객사 + 번이 아니라 고객 + 사번이다.
+     */
+    private int compoundSpanAt(List<String> chunks, int start) {
+        int best = 0;
+        StringBuilder key = new StringBuilder();
+        for (int end = start; end < chunks.size(); end++) {
+            key.append(NamingRules.normalizeKey(chunks.get(end)));
+            if (key.length() > dict.maxSurfaceLength()) {
+                break;
+            }
+            if (end > start && dict.hasKey(key.toString())
+                    && dict.candidatesByKey(key.toString()).stream().anyMatch(c -> c.term().compound())) {
+                best = end - start + 1;
+            }
+        }
+        return best;
+    }
+
+    /**
      * 논리명에 쓸 낱말(D-170). 고른 용어를 동의어로 찾았으면 입력한 말 그대로 두고, 표기·별칭으로 찾았으면 대표 용어
      * 이름을 쓴다. 용어가 없으면(미등록) 입력한 말이다. 물리명은 어느 쪽이든 고른 용어의 약어다.
+     * 띄어 쓴 덩어리를 이어 합성어로 찾은 토큰(표면형에 빈칸이 있다)은 입력한 말 그대로 둔다(D-172 결정 13).
      */
     public static String wordOf(NameToken token) {
         TermEntry selected = token.selected();
-        if (selected == null) {
+        if (selected == null || token.surface().indexOf(' ') >= 0) {
             return token.surface();
         }
         for (TermCandidate c : token.candidates()) {

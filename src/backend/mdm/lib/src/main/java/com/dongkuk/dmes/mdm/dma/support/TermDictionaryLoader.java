@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.support;
 
+import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
 import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
 import com.dongkuk.dmes.mdm.dma.naming.TermEntry;
 import com.dongkuk.dmes.mdm.entity.MdmTerm;
@@ -23,7 +24,8 @@ public final class TermDictionaryLoader {
         List<TermEntry> entries = new ArrayList<>();
         for (MdmTerm t : termRepository.findAll()) {
             entries.add(new TermEntry(t.getTermId(), t.getTermName(), t.getSenseNo(), t.getDefinition(), t.getContext(),
-                    t.getEngName(), t.getEngAbbr(), t.getSynonyms(), t.getAliases()));
+                    t.getEngName(), t.getEngAbbr(), t.getSynonyms(), t.getAliases(),
+                    MdmJsonLists.readLongs(t.getPartTermIds())));
         }
         return TermDictionary.of(entries);
     }

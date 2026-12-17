@@ -64,6 +64,27 @@ const COMPARE = {
   duplicates: [],
 };
 
+/** D-172 결정 13 — 「작업자 사번 코드」: 띄어 쓴 「작업자 사번」이 합성어 작업자사번 하나로 잡힌 분해 결과. */
+const SPACED_COMPARE = {
+  ...COMPARE,
+  input: "작업자 사번 코드",
+  tokens: [
+    {
+      seq: 1, surface: "작업자 사번", status: "MATCHED", termId: 77, termName: "작업자사번", senseNo: 1, engAbbr: "WK_UID", abbr: "WK_UID",
+      word: "작업자 사번",
+      candidates: [{ termId: 77, termName: "작업자사번", senseNo: 1, engAbbr: "WK_UID", via: "NAME", synonyms: [] }],
+    },
+    {
+      seq: 2, surface: "코드", status: "MATCHED", termId: 5, termName: "코드", senseNo: 1, engAbbr: "CD", abbr: "CD", word: "코드",
+      candidates: [{ termId: 5, termName: "코드", senseNo: 1, engAbbr: "CD", via: "NAME", synonyms: [] }],
+    },
+  ],
+  logicalName: "작업자 사번 코드",
+  physName: "WK_UID_CD",
+  labels: { labelLong: "작업자 사번 코드", labelMid: "작업자사번코드", labelShort: "사번코드" },
+};
+let compareResult: unknown = COMPARE;
+
 function el<T extends HTMLElement = HTMLInputElement>(testId: string): T {
   const found = container.querySelector(`[data-testid="${testId}"]`);
   expect(found, testId).toBeTruthy();
@@ -118,12 +139,13 @@ describe("컬럼명 자동 생성 「사용할 말」(D-170)", () => {
   beforeEach(() => {
     installDomStorage();
     mocks.grids = {};
+    compareResult = COMPARE;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const m = url.match(/\/oasis\/columnMng\/(\w+)/);
       if (m?.[1] === "search") return jsonResponse(ok({ list: [COLUMN], systems: [] }));
       if (m?.[1] === "view") return jsonResponse(ok({ column: COLUMN, systems: [], terms: [] }));
-      if (m?.[1] === "compare") return jsonResponse(ok(COMPARE));
+      if (m?.[1] === "compare") return jsonResponse(ok(compareResult));
       if (url.includes("/api/auth/me")) return jsonResponse({ user: { id: "tester" } });
       if (url.includes("/api/mcm/oasis/secUser/myButtonEndpoints"))
         return jsonResponse({ grids: { buttons: { rows: [{ objId: "*", action: "*", endpoint: "*", httpMethod: "*" }] } } });
@@ -175,6 +197,23 @@ describe("컬럼명 자동 생성 「사용할 말」(D-170)", () => {
     expect(el("form-phys-name").value).toBe("PRD_TP_CHR");
     // 논리명이 서버 분해 결과와 같으면 서버 표시명을 그대로 쓴다
     expect(el("form-label-long").value).toBe("제품 유형 책임자");
+  });
+
+  it("띄어 쓴 합성어 토큰은 입력한 말을 「사용할 말」 지금 값으로 보이고, 적용하면 논리명은 입력 그대로·물리명은 합성어 약어다", async () => {
+    compareResult = SPACED_COMPARE;
+    await decompose();
+    expect(rowOf(1).surface).toBe("작업자 사번");
+    expect(rowOf(1).WORD).toBe("77|작업자 사번");
+    expect(editableAt("WORD", 1)).toBe(true);
+    expect(column("WORD").cellEditorOptionsGetter!(rowOf(1))).toEqual([
+      { value: "77|작업자사번", label: "작업자사번 (대표)" },
+      { value: "77|작업자 사번", label: "작업자 사번" },
+    ]);
+    expect(el("gen-preview").textContent).toBe("WK_UID_CD");
+    await act(async () => el<HTMLButtonElement>("gen-apply").click());
+    await flush();
+    expect(el("form-column-name").value).toBe("작업자 사번 코드");
+    expect(el("form-phys-name").value).toBe("WK_UID_CD");
   });
 
   it("처리 칸 값이 바뀌어도 용어를 바꾸지 않는다", async () => {

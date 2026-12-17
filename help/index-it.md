@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=3379826542f7de827829f4dd7045036d5d3ca72b8c229dca4e6cc1dd5e4b85f2 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=97862c0dca9eba5cbc46c5b465692f2de1ba311630e8301b2368461c78c90592 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -158,7 +158,7 @@
 - [룰 세트 — 소스·서비스·권한](screen/mdm/ruleSetMng/it.gen.md)
 - [용어 관리 — IT 담당자 안내](screen/mdm/termMng/it.md)
   용어 저장 규칙, 유사어 추천 계산, 임베딩 재인코딩과 소스 위치를 설명합니다
-  찾는 말: 용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder
+  찾는 말: 용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder, 합성어, PART_TERM_IDS, 구성 용어, impactConfirmed, COMPOUND_ABBR_CHANGED
 - [용어 관리 — 소스·서비스·권한](screen/mdm/termMng/it.gen.md)
 - [단위 마스터 — IT 담당자 안내](screen/mdm/unitMng/it.md)
   단위 저장·삭제 규칙, 환산 계산식, 거절 문구와 소스 위치를 설명합니다

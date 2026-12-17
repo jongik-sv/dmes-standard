@@ -27,7 +27,29 @@ describe("termMng — 화면별 차이", () => {
     expect(calls[0].url).toBe("/api/mdm/oasis/termMng/save");
     expect(calls[0].body.params).toEqual({
       termName: "두께", definition: "", context: "", engName: "", engAbbr: "", synonyms: "", aliases: "", systems: "",
-      stdBasis: emptyTermForm().stdBasis,
+      stdBasis: emptyTermForm().stdBasis, partIds: "",
+    });
+  });
+
+  // D-172 — 구성 용어 ID 는 순서대로 쉼표로 잇고(의미를 고르지 않은 조각은 빼고), 영향 확인 표시는 다시 보낼 때만 싣는다.
+  it("saveTerm 은 구성 용어를 partIds(쉼표 구분)로, 영향 확인은 impactConfirmed 로 보낸다", async () => {
+    const calls = stubOasis(SUCCESS_ENVELOPE);
+    const part = (termId: number | null, termName: string) => ({
+      termId, termName, senseNo: termId == null ? null : 1, engName: null, engAbbr: null, compound: false, homonym: false,
+    });
+    const form = { ...emptyTermForm(), termName: "작업자사번", parts: [part(34, "작업"), part(12, "사번"), part(null, "코드")] };
+    await saveTerm(form);
+    expect(calls[0].body.params?.partIds).toBe("34,12");
+    expect(calls[0].body.params).not.toHaveProperty("impactConfirmed");
+    await saveTerm(form, true);
+    expect(calls[1].body.params?.impactConfirmed).toBe(true);
+  });
+
+  it("recommend 는 합성어 확인을 주면 withCompound·engAbbr·partIds 를 싣는다", async () => {
+    const calls = stubOasis(SUCCESS_ENVELOPE);
+    await recommend(7, "고객사", "", undefined, undefined, { engAbbr: "CUS_CMP", partIds: "" });
+    expect(calls[0].body.params).toEqual({
+      termId: 7, termName: "고객사", engName: "", withCompound: true, engAbbr: "CUS_CMP", partIds: "",
     });
   });
 

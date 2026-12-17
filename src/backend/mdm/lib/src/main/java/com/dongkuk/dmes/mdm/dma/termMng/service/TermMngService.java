@@ -23,6 +23,7 @@ import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSaveResult;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSearchRequest;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSearchResult;
 import com.dongkuk.dmes.mdm.entity.MdmTerm;
+import com.dongkuk.dmes.mdm.repository.MdmColumnRepository;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -78,12 +79,16 @@ public class TermMngService {
     public static final String WARN_SYNONYM_CLASH = "SYNONYM_CLASH";
     /** 저장 경고 코드 — [동의어로 등록]한 말이 이미 그 용어의 동의어다(결정 8). 쓰지 않았다. */
     public static final String WARN_SYNONYM_EXISTS = "SYNONYM_EXISTS";
+    /** 저장 경고 코드 — 약어가 바뀌어 이 용어를 쓰는 합성어 약어도 함께 바꿨다(D-172 결정 14). */
+    public static final String WARN_COMPOUND_ABBR_CHANGED = "COMPOUND_ABBR_CHANGED";
 
     private final MdmTermRepository termRepository;
     private final TermEmbeddingRepository embeddingRepository;
     private final TermRecommendationCache cache;
     private final TermEmbeddingEncoder encoder;
     private final TermWriter writer;
+    /** 합성어 규칙(D-172). */
+    private final TermCompoundSupport compound;
     /**
      * 2차(임베딩) 후보의 최소 코사인 유사도. 이 값보다 낮은 후보는 버린다. 설정 키 {@code mdm.embedding.min-score}.
      * 코사인 범위가 -1~1 이라 기본값 {@link #NO_MIN_STAGE2_SCORE}(-1)은 거르지 않는다(상위 {@link #stage2TopN} 건만 남긴다).
@@ -103,9 +108,17 @@ public class TermMngService {
                 NO_MIN_STAGE2_SCORE, DEFAULT_TOP_N, DEFAULT_TOP_N);
     }
 
+    /** 컬럼 저장소 없이(단위 시험) — 약어 변경 영향 목록에 컬럼이 빠진다. */
+    public TermMngService(MdmTermRepository termRepository, TermEmbeddingRepository embeddingRepository,
+            TermRecommendationCache cache, TermEmbeddingEncoder encoder, TermWriter writer,
+            double minStage2Score, int stage1TopN, int stage2TopN) {
+        this(termRepository, embeddingRepository, cache, encoder, writer, null, minStage2Score, stage1TopN, stage2TopN);
+    }
+
     @Autowired
     public TermMngService(MdmTermRepository termRepository, TermEmbeddingRepository embeddingRepository,
             TermRecommendationCache cache, TermEmbeddingEncoder encoder, TermWriter writer,
+            MdmColumnRepository columnRepository,
             @Value("${mdm.embedding.min-score:-1}") double minStage2Score,
             @Value("${mdm.recommend.stage1-top-n:5}") int stage1TopN,
             @Value("${mdm.recommend.stage2-top-n:5}") int stage2TopN) {
@@ -120,6 +133,7 @@ public class TermMngService {
         this.cache = cache;
         this.encoder = encoder;
         this.writer = writer;
+        this.compound = new TermCompoundSupport(termRepository, columnRepository);
         this.minStage2Score = minStage2Score;
         this.stage1TopN = stage1TopN;
         this.stage2TopN = stage2TopN;
@@ -155,6 +169,7 @@ public class TermMngService {
             // 조건 없음 + 상한(R1) — 정렬이 TERM_ID 숫자 순이라 DB 가 앞쪽 limit 건만 읽고 전체 건수는 COUNT 로 센다.
             Page<MdmTerm> page = termRepository.findAll(PageRequest.of(0, limit, TermSearchPrefilter.ORDER));
             List<TermRow> rows = page.stream().map(ParsedTerm::of).map(TermMngService::toRow).toList();
+            fillParts(rows);
             return new TermSearchResult(rows, Math.toIntExact(page.getTotalElements()));
         }
         Specification<MdmTerm> prefilter = TermSearchPrefilter.of(keywordUpper, contextUpper);
@@ -167,7 +182,27 @@ public class TermMngService {
                         && p.term().getContext().toUpperCase(Locale.ROOT).contains(contextUpper)))
                 .map(TermMngService::toRow)
                 .toList();
+        fillParts(rows);
         return new TermSearchResult(rows);
+    }
+
+    /**
+     * 합성어 행에 구성 용어 표시 정보를 채우고, 행마다 동음이의어 여부를 단다(D-172). 구성 용어 ID·표기를 모아 한 번에 읽는다.
+     */
+    private void fillParts(List<TermRow> rows) {
+        java.util.Set<String> homonyms = compound.homonymNames(
+                rows.stream().map(TermRow::getTermName).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
+        rows.forEach(r -> r.setHomonym(homonyms.contains(r.getTermName())));
+        List<Long> ids = rows.stream().flatMap(r -> r.getPartIds().stream()).distinct().toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        Map<Long, Map<String, Object>> refs = compound.partRefs(ids);
+        for (TermRow row : rows) {
+            if (!row.getPartIds().isEmpty()) {
+                row.setParts(row.getPartIds().stream().map(refs::get).filter(Objects::nonNull).toList());
+            }
+        }
     }
 
     /**
@@ -233,6 +268,33 @@ public class TermMngService {
         String engName = trimToNull(request.getEngName());
         String engAbbr = trimToNull(request.getEngAbbr());
 
+        // D-172 합성어 — 구성 용어가 오면 약어는 구성 용어 약어를 _ 로 이어 서버가 채운다(결정 10, 요청 약어는 쓰지 않는다).
+        List<Long> partIds = CompoundTermGraph.parseCsv(request.getPartIds());
+        Long selfId = existing == null ? null : existing.getTermId();
+        CompoundTermGraph graph = partIds.isEmpty() && existing == null ? null : compound.graph();
+        if (!partIds.isEmpty()) {
+            TermCompoundSupport.Check check = compound.check(selfId, partIds, graph);
+            if (!check.problems().isEmpty()) {
+                throw new BusinessException(ErrorCode.INVALID_VALUE, check.problems().get(0));
+            }
+            MdmTerm same = check.sameCompound();
+            if (same != null) {
+                // 결정 17 — 구성이 같은 합성어는 하나만. 두 번째 이름은 그 합성어의 동의어로 등록한다.
+                throw new BusinessException(ErrorCode.DUPLICATE_DATA, "구성이 같은 합성어 「" + same.getTermName() + "」("
+                        + same.getEngAbbr() + ")이(가) 이미 있습니다. 「" + termName + "」은(는) 그 용어의 동의어로 등록하세요.");
+            }
+            engAbbr = check.derivedAbbr();
+        } else if (engAbbr != null && engAbbr.contains("_")) {
+            // 결정 11 — 단일어 약어에는 _ 를 넣지 않는다. 옛 사전에서 올린 단일어가 약어를 그대로 두고 다른 칸만 고치는 것은 받는다
+            // (개편 용어집을 다시 올리기 전까지 옛 행을 고칠 수 있게).
+            boolean legacyUnchanged = existing != null && existing.getPartTermIds() == null
+                    && engAbbr.equalsIgnoreCase(trimToNull(existing.getEngAbbr()));
+            if (!legacyUnchanged) {
+                throw new BusinessException(ErrorCode.INVALID_VALUE,
+                        "단일어 약어에는 _ 를 넣을 수 없습니다. 여러 말을 이은 약어는 구성 용어를 지정해 합성어로 등록하세요.");
+            }
+        }
+
         // I8 — 영문 약어 중복은 저장을 막지 않고 warnings 로만 경고한다(V11, D1). 대소문자는 무시한다(팝업 판정과 같게, 2026-10 F3).
         List<String> warnings = new ArrayList<>();
         if (engAbbr != null) {
@@ -273,6 +335,20 @@ public class TermMngService {
             warnings.add(WARN_SYNONYM_CLASH);
         }
 
+        // 결정 14 — 약어가 바뀌면 이 용어를 쓰는 합성어 약어도 함께 바뀐다. 컬럼 물리명은 그대로 둔다. 영향받는 합성어·컬럼이 있으면
+        // 사람이 목록을 확인한 뒤(impactConfirmed) 저장한다. 모든 검사가 끝난 뒤, 쓰기 전에 본다.
+        List<TermCompoundSupport.Cascade> cascades = List.of();
+        if (!isNew && !Objects.equals(TermCompoundSupport.upper(existing.getEngAbbr()), TermCompoundSupport.upper(engAbbr))) {
+            cascades = compound.cascade(selfId, engAbbr, graph);
+            if (!Boolean.TRUE.equals(request.getImpactConfirmed())) {
+                Map<String, Object> impact = compound.impact(selfId, cascades);
+                if (impact != null) {
+                    log.info("[termMng] save — 영향 확인 필요 termId={} compounds={}", selfId, cascades.size());
+                    return TermSaveResult.needsImpactConfirm(selfId, impact);
+                }
+            }
+        }
+
         MdmTerm entity = isNew ? new MdmTerm(termName, senseNo, definition) : existing;
         entity.setTermName(termName);
         entity.setSenseNo(senseNo);
@@ -284,8 +360,16 @@ public class TermMngService {
         entity.setAliases(aliasesJson);
         entity.setSystems(systemsJson);
         entity.setStdBasis(stdBasis);
+        entity.setPartTermIds(CompoundTermGraph.writeIds(partIds));
 
         Long termId = writer.save(entity, inputChanged).getTermId();
+        for (TermCompoundSupport.Cascade c : cascades) {
+            c.term().setEngAbbr(c.newAbbr());
+            writer.save(c.term(), false); // 약어는 임베딩 입력이 아니다
+        }
+        if (!cascades.isEmpty()) {
+            warnings.add(WARN_COMPOUND_ABBR_CHANGED);
+        }
 
         log.info("[termMng] save — termId={} termName={} senseNo={} warnings={}", termId, termName, senseNo, warnings);
         return new TermSaveResult(termId, warnings, synonymWarnings);
@@ -400,6 +484,7 @@ public class TermMngService {
         MdmTerm entity = termRepository.findById(request.getTermId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "삭제 대상 용어를 찾을 수 없습니다."));
         // D13 — TB_MDM_COLUMN.TERM_IDS 참조 검사는 이 작업 범위 밖(TSK-04-04 인계).
+        compound.assertNotPart(entity); // D-172 결정 15 — 합성어에 쓰이는 용어는 삭제하지 않는다
         writer.delete(entity);
         Long termId = entity.getTermId();
         log.info("[termMng] delete — termId={}", termId);
@@ -442,6 +527,11 @@ public class TermMngService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("candidates", combined);
         out.put("stage2Enabled", stage2Enabled);
+        if (request != null && Boolean.TRUE.equals(request.getWithCompound())) {
+            // D-172 — 구성 후보(결정 16)·자동 약어(결정 10)·같은 구성 합성어(결정 17)·문제(결정 12). 화면이 상세 칸 옆에 보인다.
+            out.put("compound", compound.info(selfId, termName, trimToNull(request.getEngAbbr()),
+                    CompoundTermGraph.parseCsv(request.getPartIds())));
+        }
         return out;
     }
 
@@ -622,6 +712,7 @@ public class TermMngService {
         row.setAliases(p.aliases());
         row.setSystems(p.systems());
         row.setStdBasis(t.getStdBasis());
+        row.setPartIds(CompoundTermGraph.readIds(t.getPartTermIds()));
         return row;
     }
 

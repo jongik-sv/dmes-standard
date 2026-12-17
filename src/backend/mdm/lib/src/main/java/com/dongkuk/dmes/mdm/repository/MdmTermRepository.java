@@ -24,6 +24,13 @@ public interface MdmTermRepository extends JpaRepository<MdmTerm, Long>, JpaSpec
     /** TSK-04-04 — 용어 인라인 등록 (표기, 의미 번호) 중복 검사(MDM020). */
     boolean existsByTermNameAndSenseNo(String termName, int senseNo);
 
+    /** D-172 — 합성어(구성 용어가 있는 용어)만. 구성 용어 순환·같은 구성·약어 연쇄·삭제 거부 판정에 쓴다. */
+    List<MdmTerm> findByPartTermIdsIsNotNull();
+
+    /** D-172 결정 18 — 주어진 표기 가운데 의미가 둘 이상인(동음이의어) 표기. 구성 용어에 의미 번호를 보일지 정한다. IN 1,000 개 안으로 부른다. */
+    @Query("select t.termName from MdmTerm t where t.termName in :names group by t.termName having count(t) > 1")
+    List<String> findHomonymNames(@Param("names") Collection<String> names);
+
     /** TSK-04-04 — 다음 의미 번호 계산. */
     List<MdmTerm> findByTermName(String termName);
 
