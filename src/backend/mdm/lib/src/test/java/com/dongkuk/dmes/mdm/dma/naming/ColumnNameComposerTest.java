@@ -286,6 +286,32 @@ class ColumnNameComposerTest {
         assertTrue(c.placeholder());
     }
 
+    /** 숙어 용어 — 여러 조각 약어를 가진 용어(고객사 = CUS_CMP)는 최장 일치로 한 덩어리로 잡히고, 역분해도 한 덩어리로 돌아온다. */
+    @Test
+    void F12_숙어_용어는_여러_조각_약어로_한_덩어리다() {
+        TermDictionary withIdiom = TermDictionary.of(List.of(
+                new TermEntry(1L, "고객", 1, "d", null, null, "CUS", null, null),
+                new TermEntry(2L, "업체", 1, "d", null, null, "CMP", null, null),
+                new TermEntry(3L, "고객사", 1, "d", null, null, "CUS_CMP", null, null),
+                new TermEntry(4L, "번호", 1, "d", null, null, "NO", null, null)));
+        ColumnNameComposer c = new ColumnNameComposer(withIdiom);
+
+        NameComposition spaced = c.forward("고객사 번호");
+        assertEquals("CUS_CMP_NO", spaced.physName());
+        assertEquals("고객사 번호", spaced.logicalName());
+        assertEquals(List.of("고객사", "번호"), surfaces(spaced));
+        assertEquals("CUS_CMP_NO", c.forward("고객사번호").physName());
+        // 풀어 쓴 이름도 물리명이 같다 — 컬럼 사전에서는 같은 컬럼이다(D-170 결정 2)
+        assertEquals("CUS_CMP_NO", c.forward("고객 업체 번호").physName());
+        assertEquals("고객사 번호", c.reverse("CUS_CMP_NO").logicalName());
+
+        // 숙어 용어가 없으면 고객 + 미등록 「사」 다
+        TermDictionary without = TermDictionary.of(withIdiom.all().stream().filter(t -> t.termId() != 3L).toList());
+        NameComposition plain = new ColumnNameComposer(without).forward("고객사 번호");
+        assertEquals(List.of("고객", "사", "번호"), surfaces(plain));
+        assertTrue(plain.placeholder());
+    }
+
     private static List<String> surfaces(NameComposition c) {
         return c.tokens().stream().map(NameToken::surface).toList();
     }
