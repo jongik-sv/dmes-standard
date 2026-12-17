@@ -11,7 +11,7 @@ export interface HeaderProps {
   loginId: string;
   onLogout: () => void;
   onGoHome?: () => void;
-  /** 사용자 메뉴 앞에 그릴 도구 자리(예: 위젯 도크 「도구」 버튼). 없으면 아무것도 그리지 않는다. */
+  /** 사용자 메뉴 앞에 그릴 도구 자리(예: 「캡처」·위젯 도크 「도구」·옆 칸 버튼). 없으면 아무것도 그리지 않는다. */
   toolsSlot?: ReactNode;
 }
 

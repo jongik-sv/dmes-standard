@@ -68,7 +68,7 @@ export interface TabsBarProps {
   onToggleHeader?: () => void;
   /** 탭 우클릭 '새로고침' — 우클릭한 탭의 화면을 다시 불러온다. 미지정 시 항목을 숨긴다. */
   onRefreshTab?: (tabId: string) => void;
-  /** 탭 우클릭 '캡쳐' — 우클릭한 탭 화면을 PNG 로 내려받는다. 미지정 시 항목을 숨긴다. */
+  /** 탭 우클릭 '캡처' — 우클릭한 탭 화면을 PNG 로 내려받는다. 미지정 시 항목을 숨긴다. */
   onCaptureTab?: (tabId: string) => void;
   /** 즐겨찾기된 pageId — 탭 표시 아이콘과 우클릭 라벨(추가/해제)을 정한다. */
   favoritePageIds?: ReadonlySet<string>;
@@ -101,7 +101,7 @@ export interface TabsBarProps {
   onDuplicateTab?: (tabId: string) => void;
 }
 
-/** 탭 우클릭 메뉴의 탭 동작 한 줄(새로고침·캡쳐·즐겨찾기·기본 화면). */
+/** 탭 우클릭 메뉴의 탭 동작 한 줄(새로고침·캡처·즐겨찾기·기본 화면). */
 interface ContextMenuEntry {
   key: string;
   label: string;
@@ -384,7 +384,7 @@ export function TabsBar({
   const contextTab = contextMenu ? tabs.find((tab) => tab.id === contextMenu.tabId) : undefined;
   const canRegister = (pageId: string) => !canRegisterPage || canRegisterPage(pageId);
 
-  // 구분선 아래 탭 동작 — 새로고침·캡쳐·즐겨찾기·기본 화면 순(2026-10-02 사용자 요청, 탭바 오른쪽 버튼에서 옮김).
+  // 구분선 아래 탭 동작 — 새로고침·캡처·즐겨찾기·기본 화면 순(2026-10-02 사용자 요청, 탭바 오른쪽 버튼에서 옮김).
   // 대상은 활성 탭이 아니라 우클릭한 탭이다. 콜백이 없는 항목은 숨긴다.
   const contextActions: ContextMenuEntry[] = [];
   if (contextTab) {
@@ -415,7 +415,7 @@ export function TabsBar({
     if (onCaptureTab)
       contextActions.push({
         key: "capture",
-        label: "캡쳐",
+        label: "캡처",
         icon: IconCamera,
         run: () => onCaptureTab(tabId),
       });

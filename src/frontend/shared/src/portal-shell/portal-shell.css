@@ -66,7 +66,9 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
   width: calc(100% - var(--portal-side-panel-width, 0px));
 }
 
-.portal-shell__side-toggle {
+/* 머리 오른쪽 단추 — 「캡처」·옆 칸 단추는 「도구」(widget-dock/styles.tsx) 와 같은 모양이다. */
+.portal-shell__side-toggle,
+.portal-shell__capture {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -82,18 +84,27 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
 }
 
 .portal-shell__side-toggle:hover,
-.portal-shell__side-toggle[aria-pressed="true"] {
+.portal-shell__side-toggle[aria-pressed="true"],
+.portal-shell__capture:hover:not(:disabled) {
   background-color: var(--shell-header-control-bg);
   border-color: var(--shell-header-control-border);
 }
 
-.portal-shell__side-toggle:focus-visible {
+.portal-shell__side-toggle:focus-visible,
+.portal-shell__capture:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
-.portal-shell__side-toggle svg {
+.portal-shell__side-toggle svg,
+.portal-shell__capture svg {
   color: var(--shell-header-muted);
+}
+
+/* 찍을 탭이 없거나 찍는 중이면 막는다(탭 막대 .control-btn:disabled 와 같은 표시). */
+.portal-shell__capture:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .portal-shell__content-wrapper {
