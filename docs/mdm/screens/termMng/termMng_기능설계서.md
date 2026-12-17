@@ -151,7 +151,7 @@ moduleGroup: dma
 |---|---|---|---|---|
 | B-001 | 클릭 | 없음 | 1) A-FILTER 값 수집 2) `search` 호출 3) 그리드 바인딩 | `search` |
 | B-002 | 클릭 | 없음 | 1) A-DETAIL 초기화 2) A-RECO 초기화 | (없음) |
-| B-003 | 클릭 | §6 검증 통과 | 1) 클라이언트 필수값 확인 2) `save` 호출(구성 용어는 `partIds` 쉼표 구분) 3) 응답 `saved=false` 면 영향 목록(`impact` — 함께 바뀌는 합성어 옛 약어 → 새 약어, 이 용어들을 쓰는 컬럼)을 보이고 확인하면 `impactConfirmed=true` 로 다시 호출(D-172 결정 14) 4) 응답의 `warnings`(예: `ENG_ABBR_DUP`, `COMPOUND_ABBR_CHANGED`) 있으면 비차단 안내 표시 5) 그리드 재바인딩 | `save` |
+| B-003 | 클릭 | §6 검증 통과 | 1) 클라이언트 필수값 확인 2) `save` 호출(구성 용어는 `partIds` 쉼표 구분) 3) 응답 `saved=false` 면 영향 목록(`impact` — 함께 바뀌는 합성어 옛 약어 → 새 약어, 이 용어들을 쓰는 컬럼)을 보이고 확인하면 `impactConfirmed=true` 로 다시 호출(D-172 결정 14). 이 확인 창은 공통 확인이 아니라 화면이 직접 띄우는 `MessageModal` 이라 AI 도우미가 누른 저장도 사람이 목록을 확인한다(2026-12-17 사용자 결정) 4) 응답의 `warnings`(예: `ENG_ABBR_DUP`, `COMPOUND_ABBR_CHANGED`) 있으면 비차단 안내 표시 5) 그리드 재바인딩 | `save` |
 | B-004 | 클릭 | 그리드 행 선택 | 1) 확인 모달 2) `delete` 호출 — 합성어의 구성 용어면 서버가 거부(D-172 결정 15) 3) 재조회 | `delete` |
 | B-005/GB-001 | 클릭 | A-RECO 후보 행 존재 | 1) 후보 `termName`+후보 `systems` 로 `"{termName}({systems})"` 조합 2) D-009 값에 추가(저장 전이라 사용자가 다시 편집 가능) | (없음, 클라이언트) |
 | B-006 | 클릭(관리자만 활성) | `MDM_STD_ADMIN` 권한 | 1) `execute` 호출(청크 500건) 2) 진행 상태(`processed/remaining/done`) 표시 3) `done=true` 까지 반복 호출 | `execute` |
@@ -173,7 +173,8 @@ D4·I18). 이전 호출이 끝나기 전에 새 입력이 들어오면 이전 �
 값을 바꾸면 디바운스 후 `compare` 를 다시 부르고 `stage1TopN`·`stage2TopN` 을 보낸다. 범위 밖이거나 비운 값은 보내지 않아
 서버 설정(`mdm.recommend.stage1-top-n`·`stage2-top-n`, 기본 5)을 쓴다. 「2차 의미」 칸은 임베딩 인코더가 꺼져 있으면 비활성이다.
 **구성 용어 확인(D-172)**: 같은 `compare` 호출에 `withCompound=true`·`engAbbr`·`partIds` 를 함께 보낸다(표기·영문 약어·구성 용어가
-바뀌면 다시 호출). 응답 `compound` 의 `suggestions`(이름 분해·옛 약어 역분해로 찾은 구성 후보, 결정 16)·`derivedAbbr`(지금 구성의 자동 약어)·
+바뀌면 다시 호출). 사전 전체를 읽는 계산이라 구성 용어가 있거나, 영문 약어가 비었거나, 약어에 `_` 가 있을 때만 보낸다. 단일어 약어를 입력하는 동안은
+보내지 않고 구성 후보를 숨긴다(2026-12-17 사용자 결정). [찾기]로 구성 용어를 고를 때 동음이의어 여부는 `search` 행의 `homonym` 을 쓴다. 응답 `compound` 의 `suggestions`(이름 분해·옛 약어 역분해로 찾은 구성 후보, 결정 16)·`derivedAbbr`(지금 구성의 자동 약어)·
 `sameCompound`(구성이 같은 합성어, 결정 17 — 새 용어면 [동의어로 등록])·`problems`(구성 용어 1개·약어 없는 구성 용어·순환 등)를 구성 용어 칸 아래에 보인다.
 권한 카탈로그가 고정이라 새 동작 이름을 두지 않는다.
 
