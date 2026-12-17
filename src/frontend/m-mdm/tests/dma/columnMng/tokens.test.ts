@@ -4,6 +4,10 @@ import {
   composeLogicalName,
   composePhysName,
   hasPlaceholder,
+  inputFromTokens,
+  locateTokens,
+  mergeTokensInInput,
+  splitTokenInInput,
   parseWordValue,
   repeatedTerms,
   replaceToken,
@@ -172,5 +176,54 @@ describe("사용할 말(D-170)", () => {
     const again: NameToken = { ...token(3, "구분", "MATCHED", "TP"), termId: 318 };
     expect(repeatedTerms([smtl, typed, again])).toEqual(["구분"]);
     expect(repeatedTerms([smtl, typed])).toEqual([]);
+  });
+});
+
+// D-172 결정 13 — 띄어 쓴 덩어리 여러 개가 합성어 하나와 맞으면 서버가 토큰 하나로 준다. 입력 글자(surface)에 빈칸이 있고
+// 논리명 낱말(word)은 입력한 말 그대로다. 물리명은 합성어 약어다.
+describe("띄어 쓴 합성어 토큰(D-172)", () => {
+  const compoundTerm = {
+    termId: 77, termName: "작업자사번", senseNo: 1, engAbbr: "WK_UID", via: "NAME" as const, synonyms: ["작업자번호"],
+  };
+  const spaced: NameToken = {
+    seq: 1, surface: "작업자 사번", status: "MATCHED", termId: 77, termName: "작업자사번", senseNo: 1, engAbbr: "WK_UID",
+    abbr: "WK_UID", word: "작업자 사번", candidates: [compoundTerm],
+  };
+  const code: NameToken = { ...token(2, "코드", "MATCHED", "CD"), word: "코드" };
+
+  it("논리명은 입력한 말 그대로, 물리명은 합성어 약어다", () => {
+    expect(tokenWord(spaced)).toBe("작업자 사번");
+    expect(composeLogicalName([spaced, code])).toBe("작업자 사번 코드");
+    expect(composePhysName([spaced, code])).toBe("WK_UID_CD");
+  });
+
+  it("「사용할 말」 목록에 입력한 말이 들어 있고 지금 값이 그것이다", () => {
+    const options = wordOptions(spaced);
+    expect(options.map((o) => o.label)).toEqual(["작업자사번 (대표)", "작업자 사번", "작업자번호"]);
+    expect(options.map((o) => o.value)).toContain(wordValue(spaced));
+    expect(wordValue(spaced)).toBe("77|작업자 사번");
+  });
+
+  it("빈칸 없는 토큰은 입력한 말을 따로 넣지 않는다", () => {
+    const plain: NameToken = { ...spaced, surface: "작업자사번", word: "작업자사번" };
+    expect(wordOptions(plain).map((o) => o.label)).toEqual(["작업자사번 (대표)", "작업자번호"]);
+  });
+
+  it("입력한 말을 다시 골라도 동의어가 되지 않는다 — 대표 이름과 빈칸만 다르다", () => {
+    const pick = { termId: 77, termName: "작업자사번", senseNo: 1, engAbbr: "WK_UID" };
+    expect(replaceToken([spaced], 1, pick, "작업자 사번")[0].status).toBe("MATCHED");
+    expect(replaceToken([spaced], 1, pick, "작업자사번")[0].status).toBe("MATCHED");
+    expect(replaceToken([spaced], 1, pick, "작업자번호")[0].status).toBe("SYNONYM");
+  });
+
+  it("다시 분해할 입력·입력 자리 찾기·합치기·나누기가 빈칸을 넘어 동작한다", () => {
+    expect(inputFromTokens([spaced, code])).toBe("작업자 사번 코드");
+    expect(locateTokens("작업자 사번 코드", [spaced, code])).toEqual([
+      { start: 0, end: 6 },
+      { start: 7, end: 9 },
+    ]);
+    expect(mergeTokensInInput("작업자 사번 코드", [spaced, code], 0, 1)).toBe('"작업자사번코드"');
+    expect(splitTokenInInput("작업자 사번 코드", [spaced, code], 0, 3)).toBe('"작업자" "사번" 코드');
+    expect(splitTokenInInput("작업자 사번 코드", [spaced, code], 0, 4)).toBe('"작업자" "사번" 코드');
   });
 });
