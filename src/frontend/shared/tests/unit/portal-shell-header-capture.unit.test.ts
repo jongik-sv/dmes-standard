@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * 포털 머리 「캡처」 단추 — 「도구」·옆 칸 단추 왼쪽에 늘 있고, 지금 보고 있는 탭을 PNG 로 내려받고 클립보드에도 넣는다.
- * 활성 탭이 없으면 막고, 찍는 중에 다시 누르면 무시한다. 마우스를 올리면 미리 찍어 둔다.
+ * 활성 탭이 없으면 막고, 찍는 중에 다시 누르면 무시한다.
  */
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -245,7 +245,7 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     await waitUntil(() => expect(downloads).toHaveLength(1));
   });
 
-  it("찍는 동안 다시 눌러도 한 번만 찍고, 단추 모양(disabled)은 바꾸지 않는다", async () => {
+  it("찍는 동안 다시 눌러도 한 번만 찍는다", async () => {
     let finish: () => void = () => {};
     snapdom.mockImplementation(() => new Promise((resolve) => (finish = () => resolve({ toBlob }))));
     rendered = renderWithMantine(shell());
@@ -257,8 +257,6 @@ describe("PortalShell 머리 「캡처」 단추", () => {
       button.click();
     });
     await waitUntil(() => expect(snapdom).toHaveBeenCalledTimes(1));
-    // 찍는 동안 DOM 을 바꾸면 snapdom 이 미리 찍어 둔 결과를 버린다.
-    expect(button.disabled).toBe(false);
     act(() => button.click());
     await flush();
     expect(snapdom).toHaveBeenCalledTimes(1);
@@ -294,19 +292,4 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     expect(snapdom.mock.calls[1][1]).toBe(options);
   });
 
-  it("마우스를 올리면 같은 설정 객체로 미리 찍어 두고 내려받지는 않는다", async () => {
-    rendered = renderWithMantine(shell());
-    await flush();
-    await openTab("t:g/a");
-    act(() => {
-      capture()!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-      capture()!.dispatchEvent(new PointerEvent("pointerenter", { bubbles: false }));
-    });
-    await waitUntil(() => expect(snapdom).toHaveBeenCalledTimes(1));
-    expect(snapdom.mock.calls[0][0]).toBe(contentArea());
-    expect(toBlob).not.toHaveBeenCalled();
-    act(() => capture()!.click());
-    await waitUntil(() => expect(downloads).toHaveLength(1));
-    expect(snapdom.mock.calls[1][1]).toBe(snapdom.mock.calls[0][1]);
-  });
 });

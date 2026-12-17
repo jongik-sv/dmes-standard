@@ -32,7 +32,7 @@ import { numberDuplicateTitles } from "./tab-duplicates";
 import { Dashboard } from "./dashboard/Dashboard";
 import { FavoriteFolderPickerModal, type FavoriteFolderChoice } from "./FavoriteFolderPickerModal";
 import { TabPageContext } from "./tab-page-context";
-import { captureFileName, capturePng, downloadBlob, startClipboardWrite, warmCapture } from "./capture";
+import { captureFileName, capturePng, downloadBlob, startClipboardWrite } from "./capture";
 import { CarryStateProvider, createCarryRegistryMap, type CarryRegistry } from "./carry-state";
 import { MdmMetaProvider, mdmMetaTabProps } from "../mdm-meta/context";
 import { ErrorBoundary } from "../components/error-boundary";
@@ -664,9 +664,7 @@ export function PortalShell({
     [tabs, navigateToTab]
   );
 
-  // 머리 「캡처」 단추 — 지금 보고 있는 탭을 찍는다. 찍는 동안 다시 누르면 무시한다.
-  // 단추를 disabled 로 바꾸는 등 DOM 을 건드리지 않는다: snapdom 은 문서 어디든 바뀌면 미리 찍어 둔 결과를 버린다
-  // (누르는 순간 disabled 를 켜면 마우스를 올려 미리 찍어 둔 결과를 못 써 0.05초 → 0.2초가 됐다).
+  // 머리 「캡처」 단추 — 지금 보고 있는 탭을 찍는다. 찍는 동안(약 0.2초) 다시 누르면 무시한다(ref 로만 막는다).
   const capturingRef = useRef(false);
   const captureActiveTab = useCallback(async () => {
     const tabId = activeTabIdRef.current;
@@ -678,11 +676,6 @@ export function PortalShell({
       capturingRef.current = false;
     }
   }, [captureTab, activeTabIdRef]);
-  // 단추에 마우스를 올리면 미리 찍어 둔다 — 누를 때는 기억해 둔 결과를 PNG 로만 바꿔 바로 끝난다.
-  const warmActiveTabCapture = useCallback(() => {
-    if (capturingRef.current) return;
-    warmCapture(document.querySelector<HTMLElement>(".portal-shell__content-area"));
-  }, []);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -845,8 +838,6 @@ export function PortalShell({
                 className="portal-shell__capture"
                 disabled={!activeTab}
                 onClick={() => void captureActiveTab()}
-                onPointerEnter={warmActiveTabCapture}
-                onFocus={warmActiveTabCapture}
                 aria-label="화면 캡처"
                 title="지금 화면을 PNG 로 내려받고 클립보드에 넣습니다"
                 data-testid="portal-capture"
