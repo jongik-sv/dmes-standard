@@ -664,20 +664,18 @@ export function PortalShell({
     [tabs, navigateToTab]
   );
 
-  // 머리 「캡처」 단추 — 지금 보고 있는 탭을 찍는다. 찍는 동안은 단추를 막아 두 번 누름을 막는다
-  // (상태는 그리기용, ref 는 같은 순간 두 번 누름까지 막는 가드).
-  const [isCapturing, setIsCapturing] = useState(false);
+  // 머리 「캡처」 단추 — 지금 보고 있는 탭을 찍는다. 찍는 동안 다시 누르면 무시한다.
+  // 단추를 disabled 로 바꾸는 등 DOM 을 건드리지 않는다: snapdom 은 문서 어디든 바뀌면 미리 찍어 둔 결과를 버린다
+  // (누르는 순간 disabled 를 켜면 마우스를 올려 미리 찍어 둔 결과를 못 써 0.05초 → 0.2초가 됐다).
   const capturingRef = useRef(false);
   const captureActiveTab = useCallback(async () => {
     const tabId = activeTabIdRef.current;
     if (!tabId || capturingRef.current) return;
     capturingRef.current = true;
-    setIsCapturing(true);
     try {
       await captureTab(tabId);
     } finally {
       capturingRef.current = false;
-      setIsCapturing(false);
     }
   }, [captureTab, activeTabIdRef]);
   // 단추에 마우스를 올리면 미리 찍어 둔다 — 누를 때는 기억해 둔 결과를 PNG 로만 바꿔 바로 끝난다.
@@ -845,7 +843,7 @@ export function PortalShell({
               <button
                 type="button"
                 className="portal-shell__capture"
-                disabled={!activeTab || isCapturing}
+                disabled={!activeTab}
                 onClick={() => void captureActiveTab()}
                 onPointerEnter={warmActiveTabCapture}
                 onFocus={warmActiveTabCapture}

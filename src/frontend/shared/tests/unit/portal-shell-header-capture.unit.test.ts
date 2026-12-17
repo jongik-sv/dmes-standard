@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * 포털 머리 「캡처」 단추 — 「도구」·옆 칸 단추 왼쪽에 늘 있고, 지금 보고 있는 탭을 PNG 로 내려받고 클립보드에도 넣는다.
- * 활성 탭이 없거나 찍는 중이면 막는다. 마우스를 올리면 미리 찍어 둔다.
+ * 활성 탭이 없으면 막고, 찍는 중에 다시 누르면 무시한다. 마우스를 올리면 미리 찍어 둔다.
  */
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -231,8 +231,8 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     await waitUntil(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "화면을 내려받았습니다." })));
   });
 
-  it("찍다가 실패하면 내려받지 않고 알리며, 단추는 다시 풀린다", async () => {
-    snapdom.mockRejectedValue(new Error("boom"));
+  it("찍다가 실패하면 내려받지 않고 알리며, 다시 누를 수 있다", async () => {
+    snapdom.mockRejectedValueOnce(new Error("boom"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     rendered = renderWithMantine(shell());
     await flush();
@@ -241,10 +241,11 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     await waitUntil(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "화면을 캡처하지 못했습니다." })));
     expect(downloads).toHaveLength(0);
     await expect(clipboardWrites[0]).rejects.toThrow("boom");
-    await waitUntil(() => expect(capture()!.disabled).toBe(false));
+    act(() => capture()!.click());
+    await waitUntil(() => expect(downloads).toHaveLength(1));
   });
 
-  it("찍는 동안은 막혀 두 번 눌러도 한 번만 찍고, 끝나면 다시 풀린다", async () => {
+  it("찍는 동안 다시 눌러도 한 번만 찍고, 단추 모양(disabled)은 바꾸지 않는다", async () => {
     let finish: () => void = () => {};
     snapdom.mockImplementation(() => new Promise((resolve) => (finish = () => resolve({ toBlob }))));
     rendered = renderWithMantine(shell());
@@ -256,13 +257,16 @@ describe("PortalShell 머리 「캡처」 단추", () => {
       button.click();
     });
     await waitUntil(() => expect(snapdom).toHaveBeenCalledTimes(1));
-    expect(button.disabled).toBe(true);
+    // 찍는 동안 DOM 을 바꾸면 snapdom 이 미리 찍어 둔 결과를 버린다.
+    expect(button.disabled).toBe(false);
     act(() => button.click());
     await flush();
     expect(snapdom).toHaveBeenCalledTimes(1);
     await act(async () => finish());
-    await waitUntil(() => expect(button.disabled).toBe(false));
-    expect(downloads).toHaveLength(1);
+    await waitUntil(() => expect(downloads).toHaveLength(1));
+    snapdom.mockImplementation(async () => ({ toBlob }));
+    act(() => button.click());
+    await waitUntil(() => expect(downloads).toHaveLength(2));
   });
 
   it("안 보이는 탭은 data-active=false 로 표시되고 선택자로 복사에서 뺀다", async () => {
