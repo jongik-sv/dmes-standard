@@ -379,6 +379,22 @@ class ColumnMngLookupCharacterizationTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void 컬럼_분해는_동의어를_입력한_말로_남기고_후보마다_동의어를_싣는다() {
+        // D-170 — 논리명은 입력한 말(별칭만 대표 용어로), 물리명은 대표 용어 약어. 화면 「사용할 말」 선택용으로 후보 동의어를 싣는다.
+        seedDictionaryVariants();
+
+        Map<String, Object> out = service.compare(compare("FORWARD", "원자재 코일재 두께"));
+        List<Map<String, Object>> tokens = maps(out.get("tokens"));
+
+        assertEquals("원자재 코일 두께", out.get("logicalName"));
+        assertEquals("RMTL_COIL_THK", out.get("physName"));
+        assertEquals(List.of("원자재", "코일", "두께"), tokens.stream().map(t -> t.get("word")).toList());
+        Map<String, Object> rmtlCandidate = maps(tokens.get(0).get("candidates")).get(0);
+        assertEquals(List.of("원자재", "원료", "소재"), rmtlCandidate.get("synonyms"));
+    }
+
+    @Test
     void 용어_등록_팝업은_약어를_대소문자_무시로_사용_중이라고_본다() {
         DmaTestSupport.term(terms, "섞인약어", "Mixed", "Mixed", null);
 

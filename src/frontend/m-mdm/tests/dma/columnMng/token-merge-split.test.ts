@@ -88,7 +88,7 @@ describe("inputFromTokens", () => {
       tk(3, "편", "UNKNOWN"),
       { ...tk(4, "원자재", "SYNONYM"), termName: "원재료" },
     ];
-    expect(inputFromTokens(ts)).toBe('근접 "조도센서" 편 원재료');
+    expect(inputFromTokens(ts)).toBe('근접 "조도센서" 편 원자재'); // 동의어는 입력한 말 그대로(D-170)
   });
 });
 

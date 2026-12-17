@@ -194,19 +194,22 @@ flowchart TD
 
 ### 분해 compare
 
-`compare` :360 은 저장하지 않는 READ 동작입니다. 서버 역할 검사가 없습니다.
+`compare` :361 은 저장하지 않는 READ 동작입니다. 서버 역할 검사가 없습니다.
 
 - 입력 `direction`(`FORWARD`·`REVERSE`, 비우면 FORWARD)과 `input`. 빈 입력은 `분해할 이름을 입력하세요`
 - 용어 사전은 요청마다 DB 에서 새로 조회합니다(`TermDictionaryLoader.load`). 캐시가 없으므로 용어를 등록하면 바로 반영됩니다
 - `ColumnNameComposer` 가 토큰을 나누고 상태(`MATCHED`·`SYNONYM`·`AMBIGUOUS`·`NO_ABBR`·`UNKNOWN`)를 붙입니다
+- 논리명 낱말(`wordOf` :98, D-170): 동의어로 찾은 낱말은 입력한 말 그대로, 표기·별칭이면 대표 용어 이름입니다. 물리명은 어느 쪽이든 대표 용어 약어입니다. 역분해는 대표 용어 이름입니다
+- 토큰마다 `word`(논리명 낱말), 후보마다 `synonyms`(끝의 `(시스템)` 을 뗀 동의어, `TermDictionary.synonymWords`)를 반환합니다(`tokenMap` :862). 화면 「사용할 말」 선택지가 이 값입니다
 - FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다
 - `DomainSuggester` 가 물리명 꼬리와 도메인 표준명을 비교해 추천합니다
-- 중복 검사(`duplicates` :823): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
-- 화면은 동음이의 선택을 기억해 두고, 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :126). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :243)
+- 중복 검사(`duplicates` :824): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
+- 화면은 「사용할 말」 선택(용어·낱말)을 기억해 두고, 다시 분해해도 그 용어가 후보에 있으면 유지합니다(`NameGenPanel.tsx` `runCompare` :131, `handlePickWord` :164). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :248)
+- 화면 경고(저장은 막지 않음): 같은 용어가 두 번(`repeatedTerms`, 「확인」 줄), 물리명이 같은 컬럼이 다른 논리명으로 있음(「새로 만들지 말고 이 컬럼을 사용하세요」). 저장은 서버가 같은 물리명을 `COLUMN_DUPLICATED` 로 거절합니다
 
 ### 따옴표 묶음과 토큰 합치기·나누기
 
-- 따옴표(`"…"`·`'…'`·`「…」`)로 묶은 구간은 나누지 않고 토큰 하나로 처리합니다(불변 규칙 I3c, `ColumnNameComposer.java` `segments` :108). 구간 안 구분자를 뺀 글자를 통째로 사전에서 조회하고, 없으면 `UNKNOWN` 하나입니다
+- 따옴표(`"…"`·`'…'`·`「…」`)로 묶은 구간은 나누지 않고 토큰 하나로 처리합니다(불변 규칙 I3c, `ColumnNameComposer.java` `segments` :125). 구간 안 구분자를 뺀 글자를 통째로 사전에서 조회하고, 없으면 `UNKNOWN` 하나입니다
 - 따옴표는 논리명에 남지 않습니다. 닫히지 않은 따옴표는 구분자로, 빈 따옴표는 무시합니다
 - 화면 [합치기]·[나누기]는 서버를 따로 호출하지 않습니다. 입력 글자를 따옴표·띄어쓰기로 수정하고 `compare` 를 다시 호출합니다(`handleMerge` :222, `handleSplit` :226, 입력 수정 규칙은 `tokens.ts` `mergeTokensInInput`·`splitTokenInInput`)
 - 저장 때 서버는 논리명(토큰을 공백으로 이은 값)을 다시 분해합니다. 묶은 토큰은 논리명에서 덩어리 하나가 되므로 사전에 있으면 같은 토큰으로, 없으면 `***` 로 다시 나옵니다
@@ -279,7 +282,7 @@ flowchart TD
 | `search` (조건 있음) | `search` :199-221 | 위와 같음 | `ColumnSearchPrefilter` 가 DB `LIKE` 로 후보를 줄이고, 대소문자 무시 부분 일치 최종 판정은 Java 에서 합니다 |
 | `search` (`target=CODE`·`CODE_CATE`) | `search` :147-161 | 마스터 코드 원장 | 마스터 코드 찾기 20건, 선택한 코드의 카테고리(확정 대기면 BASE 만) |
 | `view` | `view` :257 | TB_MDM_COLUMN, COLUMN_SYSTEM, TERM, 도메인 체인 | 상세·매핑·구성 용어. `columnId` 또는 `physName`(없으면 대문자로 한 번 더 조회). `refCodePending` 은 조회 시 판정 |
-| `compare` | `compare` :360 | TB_MDM_TERM, TB_MDM_DOMAIN, TB_MDM_COLUMN | 분해·역분해, 추천 도메인, 중복 검사 |
+| `compare` | `compare` :361 | TB_MDM_TERM, TB_MDM_DOMAIN, TB_MDM_COLUMN | 분해·역분해, 추천 도메인, 중복 검사 |
 | `ruleEdit/search` (`target=DOMAIN`) | `RuleEditService` | TB_MDM_DOMAIN | 상세 「도메인」 칸 찾기, 8건 |
 
 - 검색어는 논리명·표준 물리명·시스템별 실제 필드명과, 도메인 조건은 도메인 ID·도메인명·표준명과 비교합니다.

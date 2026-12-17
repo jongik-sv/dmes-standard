@@ -27,9 +27,14 @@ import {
   hasPlaceholder,
   inputFromTokens,
   mergeTokensInInput,
+  parseWordValue,
+  repeatedTerms,
   replaceToken,
   splitTokenInInput,
+  tokenWord,
   TOKEN_COLUMN_SIZES,
+  wordOptions,
+  wordValue,
 } from "./tokens";
 import type { ColumnForm, CompareResult, Direction, NameToken, PickedTerm } from "./types";
 import { TermRegPopModal } from "../termRegPop";
@@ -43,8 +48,8 @@ const STATUS_TEXT: Record<NameToken["status"], string> = {
   UNKNOWN: "미등록",
 };
 
-/** 사용자가 고른 동음이의어 — compare 를 다시 불러도 seq·surface 가 같으면 되살린다. */
-type Picks = Record<number, { surface: string; term: PickedTerm }>;
+/** 사용자가 고른 용어·낱말(「사용할 말」) — compare 를 다시 불러도 seq·surface 가 같고 그 용어가 후보에 있으면 되살린다. */
+type Picks = Record<number, { surface: string; term: PickedTerm; word: string }>;
 
 /** [상세에 적용] 으로 루트에 넘기는 값 — 루트가 상세 폼 핸들(`apply`)과 구성 용어(`formTerms`)에 그대로 반영한다. */
 export type NameGenApply = {
@@ -131,10 +136,8 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
           let tokens = result.tokens ?? [];
           for (const [seq, pick] of Object.entries(keep)) {
             const t = tokens.find((x) => x.seq === Number(seq));
-            if (t && t.surface === pick.surface && t.status === "AMBIGUOUS") {
-              tokens = replaceToken(tokens, t.seq, pick.term).map((x) =>
-                x.seq === t.seq ? { ...x, status: "AMBIGUOUS" } : x,
-              );
+            if (t && t.surface === pick.surface && t.candidates.some((c) => c.termId === pick.term.termId)) {
+              tokens = replaceToken(tokens, t.seq, pick.term, pick.word);
             }
           }
           setGen(result);
@@ -157,10 +160,12 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     void runCompare(direction, genInput, {});
   }, [direction, genInput, runCompare]);
 
-  const handlePickCandidate = useCallback(
-    (token: NameToken, termId: string) => {
-      const cand = token.candidates.find((c) => String(c.termId) === termId);
-      if (!cand) return;
+  /** 「사용할 말」 선택 — 값은 `{termId}|{낱말}`. 같은 용어 안에서 낱말만 바꾸면 물리명은 그대로다(D-170). */
+  const handlePickWord = useCallback(
+    (token: NameToken, value: string) => {
+      const picked = parseWordValue(value);
+      const cand = picked ? token.candidates.find((c) => c.termId === picked.termId) : undefined;
+      if (!picked || !cand) return;
       const term: PickedTerm = {
         termId: cand.termId,
         termName: cand.termName,
@@ -169,13 +174,9 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
       };
       setPicks((prev) => ({
         ...prev,
-        [token.seq]: { surface: token.surface, term },
+        [token.seq]: { surface: token.surface, term, word: picked.word },
       }));
-      setGenTokens((prev) =>
-        replaceToken(prev, token.seq, term).map((x) =>
-          x.seq === token.seq ? { ...x, status: "AMBIGUOUS" } : x,
-        ),
-      );
+      setGenTokens((prev) => replaceToken(prev, token.seq, term, picked.word));
     },
     [],
   );
@@ -239,6 +240,10 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
       ? composePhysName(genTokens)
       : gen.physName
     : "";
+  /** 지금 고른 낱말로 만든 논리명 — 「사용할 말」을 바꾸면 compare 없이 바로 바뀐다. */
+  const currentLogical = gen ? (gen.direction === "FORWARD" ? composeLogicalName(genTokens) : gen.logicalName) : "";
+  /** 같은 용어가 두 번 — 경고만 한다(D-170 결정 3). */
+  const repeated = gen?.direction === "FORWARD" ? repeatedTerms(genTokens) : [];
 
   const handleApply = useCallback(() => {
     if (!gen) return;
@@ -280,17 +285,11 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         seq: t.seq,
         surface: t.surface,
         status: t.status,
-        MATCH_TEXT: t.termName
-          ? `${t.termName}${t.senseNo && t.senseNo > 1 ? ` (${t.senseNo})` : ""}`
-          : "—",
+        // 사용할 말 — 값은 `{termId}|{낱말}`(선택 편집기 값과 같다). 용어가 없으면 입력한 말.
+        WORD: t.termId != null ? wordValue(t) : t.surface,
         ABBR_TEXT:
           t.status === "UNKNOWN" || t.status === "NO_ABBR" ? PLACEHOLDER : t.abbr,
-        ACTION:
-          t.status === "AMBIGUOUS"
-            ? t.termId != null
-              ? String(t.termId)
-              : ""
-            : `${t.status}|${t.termId ?? ""}|${t.termName ?? ""}|${genDirection ?? ""}`,
+        ACTION: `${t.status}|${t.termId ?? ""}|${t.termName ?? ""}|${genDirection ?? ""}`,
       })),
     [genTokens, genDirection],
   );
@@ -304,7 +303,26 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         render: (v) => <span data-testid={`token-row-${v}`}>{String(v)}</span>,
       },
       { key: "surface", header: "토큰", ...TOKEN_COLUMN_SIZES.surface },
-      { key: "MATCH_TEXT", header: "매칭", ...TOKEN_COLUMN_SIZES.MATCH_TEXT },
+      {
+        key: "WORD",
+        header: "사용할 말",
+        ...TOKEN_COLUMN_SIZES.WORD,
+        tooltip: false,
+        // 고를 낱말이 둘 이상일 때만(대표 이름 + 동의어, 또는 동음이의어) 칸을 눌러 고른다(D-170).
+        editable: (row) => {
+          const t = genTokens.find((x) => x.seq === row.seq);
+          return genDirection === "FORWARD" && !!t && wordOptions(t).length > 1;
+        },
+        cellEditor: "select",
+        cellEditorOptionsGetter: (row) => {
+          const t = genTokens.find((x) => x.seq === row.seq);
+          return t ? wordOptions(t).map((o) => ({ value: o.value, label: o.label })) : [];
+        },
+        render: (_v, row) => {
+          const t = genTokens.find((x) => x.seq === row.seq);
+          return t ? renderWord(t) : null;
+        },
+      },
       { key: "ABBR_TEXT", header: "약어", ...TOKEN_COLUMN_SIZES.ABBR_TEXT },
       {
         key: "ACTION",
@@ -326,14 +344,14 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     ]),
     // renderAction 은 gen 방향·후보 선택 처리기를 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [genTokens, genDirection, handlePickCandidate],
+    [genTokens, genDirection, handlePickWord],
   );
   const handleTokenCellChange = useCallback(
     (p: { rowKey: string | number; newValue: unknown }) => {
       const t = genTokens.find((x) => String(x.seq) === String(p.rowKey));
-      if (t && p.newValue != null && p.newValue !== "") handlePickCandidate(t, String(p.newValue));
+      if (t && p.newValue != null && p.newValue !== "") handlePickWord(t, String(p.newValue));
     },
-    [genTokens, handlePickCandidate],
+    [genTokens, handlePickWord],
   );
 
   return (
@@ -521,6 +539,12 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
                           {d.columnName} ({d.physName}) —{" "}
                           {d.domainName ?? "-"}
                         </span>
+                        {d.matchedBy === "PHYS_NAME" && gen.direction === "FORWARD" && d.columnName !== currentLogical ? (
+                          // D-170 결정 2 — 컬럼 사전은 물리명 하나에 컬럼 하나다. 익숙한 말로 지어도 같은 컬럼이다.
+                          <span style={mutedText} data-testid="gen-dup-same-phys">
+                            같은 컬럼이 「{d.columnName}」 이름으로 있습니다. 새로 만들지 말고 이 컬럼을 사용하세요.
+                          </span>
+                        ) : null}
                         <Button
                           size="mini"
                           onClick={() => onOpenColumn(d.columnId)}
@@ -532,6 +556,15 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
                   )}
                 </td>
               </tr>
+              {repeated.length > 0 ? (
+                <tr>
+                  <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="genRepeat" meta={false} label="확인" /></th>
+                  <td style={DETAIL_VALUE_CELL} data-testid="gen-repeat">
+                    <span style={badgeStyle("warning")}>같은 뜻 두 번</span>{" "}
+                    「{repeated.join("」, 「")}」과 같은 뜻의 말이 두 번 들어 있습니다. 하나만 사용하세요.
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
           <div style={{ ...rowStyle, marginTop: "var(--spacing-sm)" }}>
@@ -570,6 +603,21 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     </div>
   );
 
+  /** 사용할 말 칸 — 고른 낱말, 대표 이름과 다르면 대표 용어를 흐리게, 고를 수 있으면 ▾ 표시. 제목(title)에 전체를 단다. */
+  function renderWord(t: NameToken) {
+    const word = tokenWord(t);
+    const main = t.termName && word !== t.termName ? t.termName : null;
+    const choosable = gen?.direction === "FORWARD" && wordOptions(t).length > 1;
+    const title = main ? `${word} (대표 용어 ${main})` : word;
+    return (
+      <span data-testid={`token-word-${t.seq}`} title={title}>
+        {word}
+        {main ? <span style={mutedText}> · {main}</span> : null}
+        {choosable ? <span style={mutedText} aria-hidden="true"> ▾</span> : null}
+      </span>
+    );
+  }
+
   // 처리 칸은 render 전용이라 셀 툴팁을 끈다(tooltip:false). 최소 폭(220px)에서 긴 후보 이름·안내가 말줄임돼도 전체를 보도록
   // 글자·버튼마다 제목(title)을 붙인다(Local-Rules §30, 2026-10-03).
   function renderAction(t: NameToken) {
@@ -580,9 +628,11 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
       case "SYNONYM":
         return titled(`동의어 → ${t.termName ?? ""}`);
       case "AMBIGUOUS": {
-        // 칸을 누르면 후보 편집기가 열린다(그리드 인라인 편집)
+        // 용어가 둘 이상 걸린 말 — 「사용할 말」 칸에서 고른다(D-170). 여기는 지금 고른 용어만 보인다.
         const picked = t.candidates.find((c) => c.termId === t.termId);
-        const text = picked ? `${picked.termName} (${picked.senseNo}) ${picked.engAbbr ?? ""}` : "후보를 고르세요";
+        const text = picked
+          ? `동음이의어 → ${picked.termName} (${picked.senseNo}) ${picked.engAbbr ?? ""}`.trim()
+          : "사용할 말에서 용어를 고르세요";
         return (
           <span data-testid={`token-candidate-${t.seq}`} title={text}>
             {picked ? text : <span style={mutedText}>{text}</span>}

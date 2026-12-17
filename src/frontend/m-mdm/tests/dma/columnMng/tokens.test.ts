@@ -4,7 +4,12 @@ import {
   composeLogicalName,
   composePhysName,
   hasPlaceholder,
+  parseWordValue,
+  repeatedTerms,
   replaceToken,
+  tokenWord,
+  wordOptions,
+  wordValue,
   TOKEN_CHECK_COLUMN_WIDTH,
   TOKEN_COLUMN_SIZES,
 } from "../../../pages/dma/columnMng/tokens";
@@ -58,8 +63,14 @@ describe("tokens", () => {
     expect(hasPlaceholder([token(1, "편성", "NO_ABBR", "***")])).toBe(true);
   });
 
-  it("논리명은 해결된 토큰은 표준 표기, 미등록은 원 글자", () => {
-    expect(composeLogicalName(tokens)).toBe("원재료 코일 두께 편차");
+  it("논리명은 동의어·미등록은 입력한 말, 그 밖은 대표 용어 이름이다(D-170)", () => {
+    expect(composeLogicalName(tokens)).toBe("원자재 코일 두께 편차");
+  });
+
+  it("서버가 준 낱말(word)이 먼저다 — 별칭은 서버가 대표 이름을 준다", () => {
+    const alias = { ...token(1, "코일ID", "MATCHED", "COIL", "코일"), word: "코일" };
+    expect(tokenWord(alias)).toBe("코일");
+    expect(composeLogicalName([alias, tokens[2]])).toBe("코일 두께");
   });
 
   it("hasPlaceholder 는 미해결 토큰이 있는지 본다", () => {
@@ -79,7 +90,7 @@ describe("tokens", () => {
     expect(next[3].abbr).toBe("DEV");
     expect(next[3].termId).toBe(99);
     expect(composePhysName(next)).toBe("RMTL_COIL_THK_DEV");
-    expect(composeLogicalName(next)).toBe("원재료 코일 두께 편차");
+    expect(composeLogicalName(next)).toBe("원자재 코일 두께 편차");
     expect(hasPlaceholder(next)).toBe(false);
     expect(tokens[3].status).toBe("UNKNOWN");
   });
@@ -111,5 +122,55 @@ describe("분해 토큰 표 열 폭", () => {
   it("처리 칸은 줄이지 않는다 — 버튼·긴 안내 문구를 그리고 제목(title)이 없다", () => {
     const action = TOKEN_COLUMN_SIZES.ACTION as { width: number; minWidth?: number };
     expect(action.minWidth ?? action.width).toBeGreaterThanOrEqual(220);
+  });
+});
+
+describe("사용할 말(D-170)", () => {
+  const gubun = {
+    termId: 318, termName: "구분", senseNo: 1, engAbbr: "TP", via: "SYNONYM" as const, synonyms: ["유형", "종류", "타입"],
+  };
+  const typed: NameToken = { ...token(2, "유형", "SYNONYM", "TP", "구분"), termId: 318, word: "유형", candidates: [gubun] };
+
+  it("후보 용어의 대표 이름과 동의어를 고를 수 있고, 값은 용어ID|낱말이다", () => {
+    expect(wordOptions(typed).map((o) => o.label)).toEqual(["구분 (대표)", "유형", "종류", "타입"]);
+    expect(wordValue(typed)).toBe("318|유형");
+    expect(parseWordValue("318|유형")).toEqual({ termId: 318, word: "유형" });
+    expect(parseWordValue("x")).toBeNull();
+  });
+
+  it("같은 용어 안에서 낱말을 바꾸면 논리명만 바뀌고 물리명은 그대로다", () => {
+    const prd: NameToken = { ...token(1, "제품", "MATCHED", "PRD"), word: "제품" };
+    const base = [prd, typed];
+    const pick = { termId: 318, termName: "구분", senseNo: 1, engAbbr: "TP" };
+    const asType = replaceToken(base, 2, pick, "타입");
+    const asMain = replaceToken(base, 2, pick, "구분");
+    expect(composeLogicalName(asType)).toBe("제품 타입");
+    expect(asType[1].status).toBe("SYNONYM");
+    expect(composeLogicalName(asMain)).toBe("제품 구분");
+    expect(asMain[1].status).toBe("MATCHED");
+    expect(composePhysName(asType)).toBe("PRD_TP");
+    expect(composePhysName(asMain)).toBe("PRD_TP");
+  });
+
+  it("동음이의어는 낱말마다 어느 용어인지 붙이고 AMBIGUOUS 를 유지한다", () => {
+    const amb: NameToken = {
+      ...token(1, "책임자", "AMBIGUOUS", "RSP", "책임자"), termId: 50, word: "책임자",
+      candidates: [
+        { termId: 50, termName: "책임자", senseNo: 1, engAbbr: "RSP", via: "NAME", synonyms: [] },
+        { termId: 60, termName: "담당자", senseNo: 1, engAbbr: "CHR", via: "SYNONYM", synonyms: ["책임자"] },
+      ],
+    };
+    expect(wordOptions(amb).map((o) => o.label)).toEqual(["책임자 — 책임자 RSP", "담당자 — 담당자 CHR", "책임자 — 담당자 CHR"]);
+    const next = replaceToken([amb], 1, { termId: 60, termName: "담당자", senseNo: 1, engAbbr: "CHR" }, "책임자");
+    expect(next[0].status).toBe("AMBIGUOUS");
+    expect(composeLogicalName(next)).toBe("책임자");
+    expect(composePhysName(next)).toBe("CHR");
+  });
+
+  it("같은 용어가 두 번 들어가면 알려 준다 — 부재료 유형 구분", () => {
+    const smtl: NameToken = { ...token(1, "부재료", "MATCHED", "SMTL"), termId: 1 };
+    const again: NameToken = { ...token(3, "구분", "MATCHED", "TP"), termId: 318 };
+    expect(repeatedTerms([smtl, typed, again])).toEqual(["구분"]);
+    expect(repeatedTerms([smtl, typed])).toEqual([]);
   });
 });
