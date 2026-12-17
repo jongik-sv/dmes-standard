@@ -85,6 +85,13 @@ export interface PortalShellWidgetDock {
 
 const EMPTY_WIDGET_REGISTRY: WidgetRegistry = {};
 
+/**
+ * 화면 캡처에 넣을 글꼴 CSS — 처음 찍을 때 한 번 만들어 페이지가 살아 있는 동안 다시 쓴다.
+ * html-to-image 는 기본으로 찍을 때마다 문서의 @font-face(Pretendard 조각 92개, 약 3MB)를 모아 base64 로 바꾼다.
+ * 만들다 실패하면 undefined 로 두어 라이브러리 기본 동작(매번 만들기)을 따른다.
+ */
+let captureFontEmbedCss: Promise<string | undefined> | null = null;
+
 function flattenMenuLeaves(items: PortalShellMenuItem[]): PortalShellMenuItem[] {
   return items.flatMap((item) => {
     if (item.type === "page") {
@@ -621,6 +628,10 @@ export function PortalShell({
    *
    * <p>html-to-image 는 SVG foreignObject 로 DOM 을 감싸 렌더 — 글꼴 metric 측정을 안 해서
    * 한글 baseline 잘림 같은 html2canvas 의 알려진 issue 가 없다. dynamic import 로 lazy 로드.
+   *
+   * <p>속도: html-to-image 는 요소마다 계산된 스타일 전체를 복사하므로 복사할 요소 수가 시간을 정한다.
+   * 안 보이는 탭(`display:none` 인 탭 페이지)은 그림에 나오지 않으므로 `filter` 로 복사에서 뺀다.
+   * 글꼴 CSS 는 {@link captureFontEmbedCss} 로 한 번만 만든다. 탭 7개에서 14초 → 3초(2026-12-17 실측).
    */
   const captureTab = useCallback(
     async (tabId: string) => {
@@ -636,11 +647,19 @@ export function PortalShell({
       const target = document.querySelector<HTMLElement>(".portal-shell__content-area");
       if (!target) return;
       try {
-        const { toPng } = await import("html-to-image");
+        const { toPng, getFontEmbedCSS } = await import("html-to-image");
+        const hiddenPages = new Set<Element>(
+          Array.from(target.children).filter(
+            (el) => el.classList.contains("portal-shell__tab-page") && (el as HTMLElement).style.display === "none"
+          )
+        );
+        captureFontEmbedCss ??= getFontEmbedCSS(document.body).catch(() => undefined);
+        const fontEmbedCSS = await captureFontEmbedCss;
         const dataUrl = await toPng(target, {
           backgroundColor: "#ffffff",
-          cacheBust: true,
           pixelRatio: window.devicePixelRatio || 1,
+          filter: (node) => !hiddenPages.has(node),
+          ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
         });
         const tabTitle = tab.title?.replace(/[\\/:*?"<>|]/g, "_") || "screen";
         const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
