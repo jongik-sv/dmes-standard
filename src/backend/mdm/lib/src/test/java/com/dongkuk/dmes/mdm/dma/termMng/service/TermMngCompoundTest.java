@@ -337,6 +337,15 @@ class TermMngCompoundTest {
         assertEquals(List.of(1L, 2L), rows.get(0).getPartIds());
         assertEquals(List.of("작업 1 true", "사번 1 true"), rows.get(0).getParts().stream()
                 .map(m -> m.get("termName") + " " + m.get("senseNo") + " " + m.get("homonym")).toList());
+        assertFalse(rows.get(0).isHomonym());
+
+        // 행마다 동음이의어 여부 — 작업(1·2)은 참, 작업자는 거짓
+        s.setKeyword("작업");
+        Map<String, Boolean> homonym = new LinkedHashMap<>();
+        service.search(s).getList().forEach(row -> homonym.put(row.getTermName() + row.getSenseNo(), row.isHomonym()));
+        assertEquals(Boolean.TRUE, homonym.get("작업1"));
+        assertEquals(Boolean.TRUE, homonym.get("작업2"));
+        assertEquals(Boolean.FALSE, homonym.get("작업자1"));
     }
 
     private static void assertMessage(String expected, org.junit.jupiter.api.function.Executable call) {

@@ -21,6 +21,8 @@ public class TermRow {
     private List<Long> partIds = List.of();
     /** 구성 용어 표시 정보 — {@code termId, termName, senseNo, engName, engAbbr, compound, homonym}. {@code partIds} 순서. */
     private List<Map<String, Object>> parts = List.of();
+    /** 같은 표기의 용어가 둘 이상(동음이의어)인지 — 화면이 의미 번호를 함께 보인다(D-172 결정 18). */
+    private boolean homonym;
 
     public Long getTermId() { return termId; }
     public String getTermName() { return termName; }
@@ -35,6 +37,7 @@ public class TermRow {
     public String getStdBasis() { return stdBasis; }
     public List<Long> getPartIds() { return partIds; }
     public List<Map<String, Object>> getParts() { return parts; }
+    public boolean isHomonym() { return homonym; }
 
     public void setTermId(Long v) { this.termId = v; }
     public void setTermName(String v) { this.termName = v; }
@@ -49,4 +52,5 @@ public class TermRow {
     public void setStdBasis(String v) { this.stdBasis = v; }
     public void setPartIds(List<Long> v) { this.partIds = v; }
     public void setParts(List<Map<String, Object>> v) { this.parts = v; }
+    public void setHomonym(boolean v) { this.homonym = v; }
 }

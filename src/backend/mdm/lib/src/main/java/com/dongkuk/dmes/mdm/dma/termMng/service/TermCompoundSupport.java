@@ -340,7 +340,8 @@ final class TermCompoundSupport {
         return m;
     }
 
-    private Set<String> homonymNames(Set<String> names) {
+    /** 주어진 표기 가운데 동음이의어(같은 표기가 둘 이상)인 것. IN 1,000 개씩 나눠 묻는다. */
+    Set<String> homonymNames(Set<String> names) {
         Set<String> out = new HashSet<>();
         List<String> list = new ArrayList<>(names);
         for (int i = 0; i < list.size(); i += IN_CHUNK) {

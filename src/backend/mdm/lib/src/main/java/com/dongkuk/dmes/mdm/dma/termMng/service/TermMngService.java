@@ -186,8 +186,13 @@ public class TermMngService {
         return new TermSearchResult(rows);
     }
 
-    /** 합성어 행에 구성 용어 표시 정보를 채운다(D-172). 구성 용어 ID 를 모아 한 번에 읽는다. */
+    /**
+     * 합성어 행에 구성 용어 표시 정보를 채우고, 행마다 동음이의어 여부를 단다(D-172). 구성 용어 ID·표기를 모아 한 번에 읽는다.
+     */
     private void fillParts(List<TermRow> rows) {
+        java.util.Set<String> homonyms = compound.homonymNames(
+                rows.stream().map(TermRow::getTermName).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
+        rows.forEach(r -> r.setHomonym(homonyms.contains(r.getTermName())));
         List<Long> ids = rows.stream().flatMap(r -> r.getPartIds().stream()).distinct().toList();
         if (ids.isEmpty()) {
             return;
