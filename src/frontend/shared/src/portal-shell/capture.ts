@@ -5,9 +5,10 @@
  * html-to-image 보다 빠르고(위젯 관리 화면: 1.9초 → 0.1-0.2초) 그리드 스크롤 위치·배지 글자도
  * 실제 화면에 더 가깝게 찍힌다(2026-12-17 실측).
  *
- * <p>snapdom 은 바뀌지 않은 화면을 다시 찍으면 기억해 둔 결과를 쓴다. 그래서 단추에 마우스를 올리면
- * {@link warmCapture} 로 미리 한 번 찍어 두고, 누르는 순간에는 그 결과를 PNG 로만 바꾼다.
- * 이 기억은 옵션이 함수 없이 값만 있을 때만 동작하므로 숨은 탭도 선택자 글자로 뺀다.
+ * <p>snapdom 은 바뀌지 않은 화면을 다시 찍으면 기억해 둔 결과를 쓴다(옵션이 같은 객체이고 함수가 없을 때).
+ * 다만 말줄임(…) 글자를 그리려고 실제 화면 글자를 잠깐 바꿨다 되돌리고, 그 변화로 기억을 버린다.
+ * 그래서 그리드 화면에서는 대개 매번 새로 찍는다. 마우스를 올릴 때 미리 찍어 두는 방법은 효과가 없어 쓰지 않는다
+ * (2026-12-18 실측: 그리드 칸 글자 21개가 96ms 동안 바뀌었다 돌아옴).
  */
 import type { snapdom as Snapdom } from "@zumer/snapdom";
 
@@ -57,17 +58,6 @@ export async function capturePng(target: HTMLElement): Promise<Blob> {
   const snapdom = await loadSnapdom();
   const result = await snapdom(target, captureOptions());
   return result.toBlob({ type: "png" });
-}
-
-/**
- * 미리 찍기 — 단추에 마우스를 올리거나 포커스가 갔을 때 같은 설정으로 한 번 찍어 둔다.
- * 화면이 그대로면 이어서 누른 캡처가 기억해 둔 결과를 쓴다. 실패해도 조용히 넘긴다(누를 때 다시 찍는다).
- */
-export function warmCapture(target: HTMLElement | null): void {
-  if (!target) return;
-  void loadSnapdom()
-    .then((snapdom) => snapdom(target, captureOptions()))
-    .catch(() => undefined);
 }
 
 /**
