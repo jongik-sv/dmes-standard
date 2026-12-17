@@ -6,6 +6,7 @@ import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DmesUiProvider } from "@dk-oasis/shared/ui-provider";
+import { screenMessages } from "@dk-oasis/shared/screen-ops";
 
 const mocks = vi.hoisted(() => ({
   grids: {} as Record<string, Record<string, unknown>>,
@@ -62,7 +63,7 @@ const UID = ref(20, "사번", "UID", "User ID");
 
 const row = (r: ReturnType<typeof ref>, extra: Params = {}) => ({
   termId: r.termId, termName: r.termName, senseNo: r.senseNo, definition: `${r.termName} 정의`, context: null, engName: r.engName,
-  engAbbr: r.engAbbr, synonyms: [], aliases: [], systems: [], stdBasis: null, partIds: [], parts: [], ...extra,
+  engAbbr: r.engAbbr, synonyms: [], aliases: [], systems: [], stdBasis: null, partIds: [], parts: [], homonym: r.homonym, ...extra,
 });
 const TERMS = [
   row(CUS),
@@ -428,6 +429,84 @@ describe("TermMngPage 합성어(D-172)", () => {
     expect(searchCalls).toBe(searches + 1);
     expect(document.body.textContent).toContain("이 용어를 쓰는 합성어 약어도 함께 바꿨습니다.");
     expect(container.querySelector('[role="alert"]')?.textContent ?? "").not.toContain("COMPOUND_ABBR_CHANGED");
+  });
+
+  // 2026-12-17 사용자 결정 — AI 도우미가 채팅에서 확인받은 [저장] 이어도 영향 목록은 사람이 직접 보고 답한다.
+  it("AI 가 확인받은 [저장] 이어도 영향 확인 창은 대신 답하지 않고 사람이 답할 때까지 기다린다", async () => {
+    saveReply = (p) =>
+      p.impactConfirmed
+        ? { ok: true, result: { termId: 1, warnings: [], saved: true } }
+        : {
+            ok: true,
+            result: {
+              termId: 1, warnings: [], saved: false,
+              impact: { compounds: [{ termId: 30, termName: "고객사", senseNo: 1, oldAbbr: "CUS_CMP", newAbbr: "CUST_CMP" }], columns: [], columnTotal: 0 },
+            },
+          };
+    await render();
+    await pressHeader("조회");
+    await openRow(1);
+    await typeInto(detailInput("영문 약어"), "CUST");
+
+    // AI 가 채팅에서 확인받은 단추를 누르는 중 — 공통 확인 창(useConfirm)이면 버스가 첫 창에 대신 [확인] 한다.
+    const listener = screenMessages.listen({ confirm: true, until: Date.now() + 60_000, stillValid: () => true });
+    try {
+      await pressHeader("저장");
+      await flush();
+      await flush();
+      const head = "저장하면 합성어 약어도 함께 바뀝니다.";
+      expect(confirmBox(head)).toBeTruthy();
+      expect(saveParams).toHaveLength(1);
+      expect(listener.take().some((m) => m.answered === "yes")).toBe(false);
+      await answerConfirm(head, true);
+      expect(saveParams).toHaveLength(2);
+      expect(saveParams[1]).toMatchObject({ impactConfirmed: true });
+    } finally {
+      listener.stop();
+    }
+  });
+
+  // 합성어 확인은 서버가 사전 전체를 읽는다 — 구성 용어가 있거나 약어가 비었거나 _ 가 있을 때만 묻는다.
+  it("평범한 단일어 약어면 합성어 확인을 묻지 않고 구성 후보를 숨기며, 약어를 더 고쳐도 다시 묻지 않는다", async () => {
+    compoundResult = {
+      suggestions: [{ source: "NAME", parts: [{ ...CUS, surface: "고객" }, { ...CMP, surface: "사" }], abbr: "CUS_CMP", sameAsAbbr: false }],
+      derivedAbbr: null,
+      sameCompound: null,
+      problems: [],
+    };
+    await render();
+    await pressHeader("조회");
+
+    // 단일어 기존 용어(고객 CUS) — 합성어 확인 없이 추천만 묻는다.
+    await openRow(1);
+    await waitRecommend();
+    expect(compareParams.at(-1)).toMatchObject({ termId: 1, termName: "고객" });
+    expect(compareParams.at(-1)).not.toHaveProperty("withCompound");
+    expect(compareParams.at(-1)).not.toHaveProperty("engAbbr");
+    expect(compareParams.at(-1)).not.toHaveProperty("partIds");
+
+    // 새 용어 — 약어가 비었으면 이름으로 구성 후보를 찾는다.
+    await newTerm("고객사");
+    await waitRecommend();
+    expect(compareParams.at(-1)).toMatchObject({ withCompound: true, engAbbr: "", partIds: "" });
+    expect(visibleText(detailRow("구성 후보"))).toContain("고객 + 업체 → CUS_CMP");
+
+    // 평범한 약어를 넣으면 구성 후보를 바로 숨기고, 다음 추천은 합성어 확인 없이 묻는다.
+    await typeInto(detailInput("영문 약어"), "CUS");
+    expect(Array.from(container.querySelectorAll("th")).some((th) => th.textContent?.includes("구성 후보"))).toBe(false);
+    await waitRecommend();
+    expect(compareParams.at(-1)).not.toHaveProperty("withCompound");
+    const calls = compareParams.length;
+    await typeInto(detailInput("영문 약어"), "CUSX");
+    await waitRecommend();
+    expect(compareParams).toHaveLength(calls);
+
+    // _ 를 넣으면 다시 묻는다(옛 약어로 구성 후보 찾기).
+    await typeInto(detailInput("영문 약어"), "CUS_CMP");
+    await waitRecommend();
+    expect(compareParams).toHaveLength(calls + 1);
+    expect(compareParams.at(-1)).toMatchObject({ withCompound: true, engAbbr: "CUS_CMP", partIds: "" });
+    expect(visibleText(detailRow("구성 후보"))).toContain("고객 + 업체 → CUS_CMP");
   });
 
   it("서버가 거부한 저장·삭제 문구를 그대로 보인다", async () => {

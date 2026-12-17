@@ -13,7 +13,8 @@
  *
  * 합성어(D-172): 「구성 용어」 칩으로 구성 용어를 차례로 고른다. 구성 용어가 있으면 영문 약어는 구성 용어 약어를 `_` 로 이은 값으로 보이고
  * 고칠 수 없다(결정 10 — 서버가 저장 때 다시 만든다). 폼의 engAbbr 는 덮지 않는다 — 옛 약어로 구성 후보를 찾고(결정 16), 구성 용어를
- * 모두 빼면 원래 약어로 돌아간다. 추천(compare)을 부를 때 합성어 확인도 함께 받아 구성 후보·문제·같은 구성 합성어를 보인다.
+ * 모두 빼면 원래 약어로 돌아간다. 추천(compare)을 부를 때 합성어 확인도 함께 받아 구성 후보·문제·같은 구성 합성어를 보인다 —
+ * 구성 용어가 있거나 약어가 비었거나 `_` 가 있을 때만 받는다(평범한 단일어 약어면 받지 않는다).
  */
 import { memo, useCallback, useImperativeHandle, useMemo, useState, type Ref } from "react";
 
@@ -34,6 +35,7 @@ import {
   partsCsv,
   partsFromSuggestion,
   singleAbbrHasUnderscore,
+  wantsCompoundCheck,
 } from "./compound";
 import { CompoundCheck, Note, PartsField, SuggestionList, WarnNote, type SynonymTarget } from "./CompoundParts";
 import { isWeakCandidate } from "./similar";
@@ -182,6 +184,10 @@ export const TermDetailPane = memo(function TermDetailPane({
   // 의미를 고르지 않은 동음이의어가 있으면 구성 확인을 보내지 않는다 — 고른 조각만 보내면 「2개 이상」 같은 엉뚱한 문제가 나온다.
   const compoundCsv = firstUnresolved(parts) ? "" : partsCsv(parts);
   const currentKey = compoundKey(form?.termId ?? null, compoundCsv);
+  // 합성어 확인은 구성 용어가 있거나, 약어가 비었거나, 약어에 _ 가 있을 때만 묻는다(서버가 사전 전체를 읽는 무거운 확인이다).
+  // 평범한 단일어 약어(예 CUS)면 묻지 않고 구성 후보도 숨긴다. 그때 약어를 더 고쳐도 다시 묻지 않게 의존 값은 null 로 둔다.
+  const wantCompound = form != null && wantsCompoundCheck(parts, form.engAbbr);
+  const compoundAbbr = wantCompound ? form.engAbbr : null;
 
   /**
    * A-RECO — D-002(표기)·D-007(영문명)·영문 약어·구성 용어 중 하나라도 바뀌고 표기가 2자 이상이면 디바운스 후 compare 1회.
@@ -203,7 +209,7 @@ export const TermDetailPane = memo(function TermDetailPane({
           form.engName,
           signal,
           { stage1TopN, stage2TopN },
-          { engAbbr: form.engAbbr, partIds: compoundCsv },
+          compoundAbbr != null ? { engAbbr: compoundAbbr, partIds: compoundCsv } : undefined,
         );
         setCandidates(payload.candidates ?? []);
         setStage2Enabled(!!payload.stage2Enabled);
@@ -213,7 +219,7 @@ export const TermDetailPane = memo(function TermDetailPane({
         // 추천 실패는 조용히 무시한다 — 화면 핵심 흐름(저장)을 막지 않는다.
       }
     },
-    [form?.termName, form?.engName, form?.termId, form?.engAbbr, compoundCsv, stage1TopN, stage2TopN],
+    [form?.termName, form?.engName, form?.termId, compoundAbbr, compoundCsv, stage1TopN, stage2TopN],
     300,
   );
 
@@ -294,7 +300,7 @@ export const TermDetailPane = memo(function TermDetailPane({
   const isCompound = parts.length > 0;
   const fresh = compound && compound.key === currentKey ? compound.info : null;
   const suggestions =
-    form && compound && compound.termId === form.termId ? (compound.info.suggestions ?? NO_SUGGESTIONS) : NO_SUGGESTIONS;
+    wantCompound && compound && compound.termId === form.termId ? (compound.info.suggestions ?? NO_SUGGESTIONS) : NO_SUGGESTIONS;
   const derivedAbbr = fresh?.derivedAbbr ?? deriveAbbr(parts) ?? "";
   const engAbbr = form?.engAbbr ?? "";
   const field = (key: TextField, placeholder?: string) => (

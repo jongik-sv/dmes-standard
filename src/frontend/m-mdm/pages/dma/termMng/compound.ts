@@ -172,6 +172,14 @@ export function suggestionText(s: CompoundSuggestion): string {
   return s.abbr ? `${names} → ${s.abbr}` : `${names} (의미 선택 필요)`;
 }
 
+/**
+ * 추천(compare)에 합성어 확인을 함께 물을 때인가 — 구성 용어가 있거나, 약어가 비었거나(이름으로 구성 후보를 찾는다), 약어에 `_` 가
+ * 있을 때(옛 약어로 구성 후보를 찾는다, 결정 16). 평범한 단일어 약어(예 CUS)면 묻지 않는다 — 서버 확인은 사전 전체를 읽는다.
+ */
+export function wantsCompoundCheck(parts: readonly unknown[] | undefined, engAbbr: string): boolean {
+  return (parts ?? []).length > 0 || engAbbr.trim() === "" || engAbbr.includes("_");
+}
+
 /** 단일어인데 약어에 `_` 가 들어 있는가(결정 11 안내). */
 export function singleAbbrHasUnderscore(parts: readonly unknown[] | undefined, engAbbr: string): boolean {
   return (parts ?? []).length === 0 && engAbbr.includes("_");
@@ -211,8 +219,8 @@ export function impactConfirmMessage(impact: SaveImpact | null | undefined): str
 
 /**
  * [추가] 찾기 결과(용어 목록 조회 행) → 고를 구성 용어. 자기 자신은 뺀다(자기 자신을 구성 용어로 넣을 수 없다). 이름이 검색어와 같은 것,
- * 검색어로 시작하는 것, 그 밖 순으로 놓고 같은 순위는 짧은 이름·의미 번호 순이다. 목록 행에는 동음이의어 표시가 없어, 결과 안에 같은 이름이
- * 둘 이상이거나 의미 번호가 2 이상이면 동음이의어로 본다(저장 뒤 조회하면 서버 값으로 바뀐다).
+ * 검색어로 시작하는 것, 그 밖 순으로 놓고 같은 순위는 짧은 이름·의미 번호 순이다. 동음이의어는 목록 행의 homonym(같은 표기의 다른
+ * 용어가 있음)을 쓰고, 값이 없는 옛 응답이면 결과 안에 같은 이름이 둘 이상이거나 의미 번호가 2 이상이면 동음이의어로 본다.
  */
 export function partRefsFromRows(
   rows: readonly TermRow[],
@@ -245,6 +253,7 @@ export function partRefsFromRows(
       engName: r.engName,
       engAbbr: r.engAbbr,
       compound: (r.partIds ?? []).length > 0,
-      homonym: (nameCount.get(r.termName) ?? 0) > 1 || r.senseNo > 1,
+      // 서버가 준 동음이의어 표시를 쓴다. 옛 응답(값 없음)이면 결과 안 같은 이름·의미 번호로 짐작한다.
+      homonym: r.homonym ?? ((nameCount.get(r.termName) ?? 0) > 1 || r.senseNo > 1),
     }));
 }

@@ -24,6 +24,7 @@ import {
   singleAbbrHasUnderscore,
   suggestionText,
   unresolvedMessage,
+  wantsCompoundCheck,
 } from "../../../pages/dma/termMng/compound";
 import type { CompoundSuggestion, PartRef, TermPart, TermRow } from "../../../pages/dma/termMng/types";
 
@@ -166,6 +167,17 @@ describe("구성 후보(결정 16)·동음이의어 의미 선택", () => {
   });
 });
 
+describe("합성어 확인을 물을 때", () => {
+  it("구성 용어가 있거나 약어가 비었거나 _ 가 있을 때만", () => {
+    expect(wantsCompoundCheck([CUS], "CUS")).toBe(true);
+    expect(wantsCompoundCheck([], "")).toBe(true);
+    expect(wantsCompoundCheck([], "  ")).toBe(true);
+    expect(wantsCompoundCheck([], "STL_GRD")).toBe(true);
+    expect(wantsCompoundCheck([], "CUS")).toBe(false);
+    expect(wantsCompoundCheck(undefined, "CUS")).toBe(false);
+  });
+});
+
 describe("단일어 약어(결정 11)·같은 구성 합성어(결정 17)", () => {
   it("구성 용어가 없는데 약어에 _ 가 있으면 알린다", () => {
     expect(singleAbbrHasUnderscore([], "CUS_CMP")).toBe(true);
@@ -195,6 +207,19 @@ describe("[추가] 찾기 결과", () => {
     expect(refs.map((r) => senseLabel(r))).toEqual(["작업 1 (WK)", "작업 2 (OPR)", "작업자 1 (WKR)", "공정작업 1 (PRC_WK)"]);
     expect(refs.map((r) => r.homonym)).toEqual([true, true, false, false]);
     expect(refs.find((r) => r.termId === 3)?.compound).toBe(true);
+  });
+
+  it("서버가 준 동음이의어 표시(homonym)를 쓰고, 없을 때만 짐작한다", () => {
+    const refs = partRefsFromRows(
+      [{ ...row(4, "작업", 1, "WK"), homonym: true }, { ...row(5, "공정", 2, "PRC"), homonym: false }, row(6, "라인", 2, "LN")],
+      "",
+      null,
+    );
+    expect(refs.map((r) => [r.termName, r.homonym])).toEqual([
+      ["공정", false], // 의미 번호 2 지만 서버가 아니라고 했다
+      ["라인", true], // 값 없음 — 의미 번호 2 로 짐작
+      ["작업", true], // 결과에 한 건뿐이지만 서버가 동음이의어라고 했다
+    ]);
   });
 
   it("상한만큼만 돌려준다", () => {

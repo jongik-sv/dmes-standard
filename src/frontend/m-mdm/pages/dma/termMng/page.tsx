@@ -16,6 +16,9 @@
  *   - 의미를 고르지 않은 동음이의어 구성 용어가 있으면 저장하지 않는다.
  *   - 약어가 바뀌어 이 용어를 쓰는 합성어·컬럼이 있으면 서버가 저장하지 않고 영향 목록을 준다(결정 14) — 확인 창에 보이고 [확인] 이면
  *     같은 내용을 확인 표시와 함께 다시 보낸다. 함께 바뀌었으면 알린다.
+ *     이 확인 창은 공통 확인(useConfirm)이 아니라 화면이 직접 띄우는 MessageModal 이다 — 공통 확인은 AI 도우미가 채팅에서 확인받은
+ *     [저장] 이면 창 없이 [확인] 으로 답하는데, 영향 목록은 사람이 직접 봐야 한다(2026-12-17 사용자 결정). MessageModal 의 단추는 AI 가
+ *     누를 수 있는 단추로 등록되지 않으므로 사람이 답할 때까지 기다린다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -29,6 +32,7 @@ import {
   useUserButtonRbac,
 } from "@dk-oasis/shared/layout";
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
+import { MessageModal } from "@dk-oasis/shared/modal";
 import { AgDataGrid, GridLimitNotice, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { ProgressBar } from "@dk-oasis/shared/form";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
@@ -106,6 +110,24 @@ export default function TermMngPage() {
 
   const confirm = useConfirm();
   const { showMessage } = useMessage();
+  /** 약어 변경 영향 확인 창(결정 14)의 문구 — 열려 있을 때만 있다. 사람만 답한다(머리 주석). 답은 ref 의 함수로 돌려준다. */
+  const [impactMessage, setImpactMessage] = useState<string | null>(null);
+  const impactAnswerRef = useRef<((ok: boolean) => void) | null>(null);
+  const askImpact = useCallback(
+    (message: string) =>
+      new Promise<boolean>((resolve) => {
+        impactAnswerRef.current?.(false); // 앞 질문이 남아 있으면 [취소] 로 끝낸다(창은 하나)
+        impactAnswerRef.current = resolve;
+        setImpactMessage(message);
+      }),
+    [],
+  );
+  const answerImpact = useCallback((ok: boolean) => {
+    const answer = impactAnswerRef.current;
+    impactAnswerRef.current = null;
+    setImpactMessage(null);
+    answer?.(ok);
+  }, []);
   // 추천 행 [동의어로 등록] 은 머리 버튼이 아니라 PageLayout 이 권한을 보지 않는다 — 저장(save) 권한으로 직접 막는다.
   const rbac = useUserButtonRbac(true);
   const canSave = canDoButton(rbac, SCREEN_ID, "save");
@@ -215,7 +237,7 @@ export default function TermMngPage() {
       let result = await saveTerm(form);
       // 결정 14 — 약어가 바뀌어 영향받는 합성어·컬럼이 있으면 서버는 아무것도 쓰지 않고 목록을 준다. [취소] 면 폼을 그대로 둔다.
       if (result.saved === false) {
-        if (!(await confirm(impactConfirmMessage(result.impact)))) return;
+        if (!(await askImpact(impactConfirmMessage(result.impact)))) return;
         result = await saveTerm(form, true);
       }
       // 합성어 약어는 서버가 구성 용어 약어로 만든다 — 중복 경고 문구도 그 약어로 보인다.
@@ -231,7 +253,7 @@ export default function TermMngPage() {
     } finally {
       setIsBusy(false);
     }
-  }, [validate, handleSearch, showAll, confirm, showMessage]);
+  }, [validate, handleSearch, showAll, confirm, showMessage, askImpact]);
 
   /**
    * 결정 8 [동의어로 등록] — 지금 입력한 새 용어의 표기를 후보 용어(추천 행, 또는 구성이 같은 합성어 — D-172 결정 17)의 동의어로 저장한다.
@@ -375,6 +397,15 @@ export default function TermMngPage() {
         </div>
       )}
       {errorMessage && <ErrorModal message={errorMessage} onClose={() => setErrorMessage(null)} />}
+      {impactMessage != null && (
+        <MessageModal
+          open
+          alertType="confirm"
+          message={impactMessage}
+          onClose={() => answerImpact(false)}
+          onConfirm={() => answerImpact(true)}
+        />
+      )}
     </MdmPageLayout>
   );
 }

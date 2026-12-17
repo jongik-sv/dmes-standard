@@ -19,6 +19,8 @@ export interface TermRow {
   partIds?: number[];
   /** 구성 용어 표시 정보 — partIds 순서. 옛 응답에는 없다. */
   parts?: PartRef[];
+  /** 같은 표기의 다른 용어가 있는가(동음이의어, D-172 결정 18). 옛 응답에는 없다. */
+  homonym?: boolean;
 }
 
 /**
