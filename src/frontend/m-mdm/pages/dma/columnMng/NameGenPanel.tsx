@@ -36,6 +36,7 @@ import {
   wordOptions,
   wordValue,
 } from "./tokens";
+import { suggestLabels } from "./labels";
 import type { ColumnForm, CompareResult, Direction, NameToken, PickedTerm } from "./types";
 import { TermRegPopModal } from "../termRegPop";
 import { DomainRegPopModal, type RegDomainRow } from "../domainRegPop";
@@ -257,12 +258,15 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
       patch: {
         columnName: logical,
         physName: phys,
+        // 「사용할 말」을 바꿔 논리명이 서버 분해 결과와 다르면 표시명을 화면에서 다시 계산한다(D-170).
         ...(forward && gen.labels
-          ? {
-              labelLong: gen.labels.labelLong,
-              labelMid: gen.labels.labelMid,
-              labelShort: gen.labels.labelShort,
-            }
+          ? logical === gen.logicalName
+            ? {
+                labelLong: gen.labels.labelLong,
+                labelMid: gen.labels.labelMid,
+                labelShort: gen.labels.labelShort,
+              }
+            : suggestLabels(logical)
           : {}),
         ...(genDomain ? { domainId: genDomain } : {}),
       },
@@ -329,13 +333,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         header: "처리",
         ...TOKEN_COLUMN_SIZES.ACTION,
         tooltip: false,
-        editable: (row) => row.status === "AMBIGUOUS",
-        cellEditor: "select",
-        cellEditorOptionsGetter: (row) =>
-          (genTokens.find((t) => t.seq === row.seq)?.candidates ?? []).map((c) => ({
-            value: String(c.termId),
-            label: `${c.termName} (${c.senseNo}) ${c.engAbbr ?? ""}`,
-          })),
+        // 표시만 한다 — 용어·낱말 선택은 「사용할 말」 칸(D-170)
         render: (_v, row) => {
           const t = genTokens.find((x) => x.seq === row.seq);
           return t ? renderAction(t) : null;
@@ -347,7 +345,8 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     [genTokens, genDirection, handlePickWord],
   );
   const handleTokenCellChange = useCallback(
-    (p: { rowKey: string | number; newValue: unknown }) => {
+    (p: { rowKey: string | number; field: string; newValue: unknown }) => {
+      if (p.field !== "WORD") return;
       const t = genTokens.find((x) => String(x.seq) === String(p.rowKey));
       if (t && p.newValue != null && p.newValue !== "") handlePickWord(t, String(p.newValue));
     },

@@ -554,12 +554,13 @@
  "m-mdm/pages/dma/columnMng/NameGenPanel.tsx": [
   "col|ABBR_TEXT|false",
   "col|ACTION|false",
-  "col|MATCH_TEXT|false",
+  "col|WORD|false",
   "col|seq|false",
   "col|surface|false",
   "label|genDomain|추천 도메인|false",
   "label|genDuplicates|중복 검사|false",
-  "label|genPreview|(식:gen.direction === \"FORWARD\" ? \"물리명 미리보기\" : \"논리명\")|false"
+  "label|genPreview|(식:gen.direction === \"FORWARD\" ? \"물리명 미리보기\" : \"논리명\")|false",
+  "label|genRepeat|확인|false"
  ],
  "m-mdm/pages/dma/columnMng/page.tsx": [
   "col|columnName|-",

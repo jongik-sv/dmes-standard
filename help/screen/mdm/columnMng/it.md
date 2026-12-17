@@ -201,10 +201,10 @@ flowchart TD
 - `ColumnNameComposer` 가 토큰을 나누고 상태(`MATCHED`·`SYNONYM`·`AMBIGUOUS`·`NO_ABBR`·`UNKNOWN`)를 붙입니다
 - 논리명 낱말(`wordOf` :98, D-170): 동의어로 찾은 낱말은 입력한 말 그대로, 표기·별칭이면 대표 용어 이름입니다. 물리명은 어느 쪽이든 대표 용어 약어입니다. 역분해는 대표 용어 이름입니다
 - 토큰마다 `word`(논리명 낱말), 후보마다 `synonyms`(끝의 `(시스템)` 을 뗀 동의어, `TermDictionary.synonymWords`)를 반환합니다(`tokenMap` :862). 화면 「사용할 말」 선택지가 이 값입니다
-- FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다
+- FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다. 화면에서 「사용할 말」을 바꿔 논리명이 달라지면 [상세에 적용] 때 같은 규칙(`labels.ts` `suggestLabels`)으로 화면에서 다시 계산합니다
 - `DomainSuggester` 가 물리명 꼬리와 도메인 표준명을 비교해 추천합니다
 - 중복 검사(`duplicates` :824): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
-- 화면은 「사용할 말」 선택(용어·낱말)을 기억해 두고, 다시 분해해도 그 용어가 후보에 있으면 유지합니다(`NameGenPanel.tsx` `runCompare` :131, `handlePickWord` :164). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :248)
+- 화면은 「사용할 말」 선택(용어·낱말)을 기억해 두고, 다시 분해해도 그 용어가 후보에 있으면 유지합니다(`NameGenPanel.tsx` `runCompare` :132, `handlePickWord` :165). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :249)
 - 화면 경고(저장은 막지 않음): 같은 용어가 두 번(`repeatedTerms`, 「확인」 줄), 물리명이 같은 컬럼이 다른 논리명으로 있음(「새로 만들지 말고 이 컬럼을 사용하세요」). 저장은 서버가 같은 물리명을 `COLUMN_DUPLICATED` 로 거절합니다
 
 ### 따옴표 묶음과 토큰 합치기·나누기
