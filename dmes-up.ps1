@@ -61,6 +61,10 @@ Synonym recommendation counts (with or without -Kure), env or .run.env, 1..100:
   MDM_RECOMMEND_STAGE2_TOP_N  stage 2 (meaning) candidates, default 5
 After the first start with -Kure, run the re-encode batch once (termMng
 "execute") so stored terms get vectors; it skips terms already encoded.
+KURE stays opt-in here, unlike be-run.sh (mac/linux), which turns it on when
+the model folder exists: the DJL tokenizers jar ships no Windows native
+library (docs\mdm\term-embedding.md section 7), so a silent default could stop
+MDM from starting on a Windows PC.
 
 Ports: portal 5100 | mls 8092 | mqc 8093 | mpp 8094 | mpn 8095 | mdm 8096 | mcm 8100 | analog 8191
 Login: admin / admin123

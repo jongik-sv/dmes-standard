@@ -10,6 +10,7 @@ import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
 import com.dongkuk.dmes.mdm.common.support.MdmTextLimits;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache.CachedTerm;
+import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
 import com.dongkuk.dmes.mdm.dma.support.TermWriter;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.RecommendCandidate;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.RecommendRequest;
@@ -26,6 +27,7 @@ import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +72,12 @@ public class TermMngService {
     /** 추천 개수 상한 — 화면 그리드와 응답 크기를 지킨다. */
     public static final int MAX_TOP_N = 100;
     private static final int DEFAULT_CHUNK_SIZE = 500;
+    /** 동의어 겹침 경고(결정 4)를 이 건수까지만 문장으로 보이고 나머지는 건수만 알린다 — 흔한 말이 수십 용어에 걸려도 화면이 넘치지 않게. */
+    static final int MAX_SYNONYM_WARNINGS = 10;
+    /** 저장 경고 코드 — 동의어가 다른 용어의 표기·동의어와 같다(결정 4). 문장은 {@code synonymWarnings}. */
+    public static final String WARN_SYNONYM_CLASH = "SYNONYM_CLASH";
+    /** 저장 경고 코드 — [동의어로 등록]한 말이 이미 그 용어의 동의어다(결정 8). 쓰지 않았다. */
+    public static final String WARN_SYNONYM_EXISTS = "SYNONYM_EXISTS";
 
     private final MdmTermRepository termRepository;
     private final TermEmbeddingRepository embeddingRepository;
@@ -189,9 +197,16 @@ public class TermMngService {
     // action: save
     // ────────────────────────────────────────────────────────────────
 
+    /**
+     * 용어 저장. {@code synonymOf} 가 오면 새 용어를 만들지 않고 {@link #addSynonym} 으로 그 용어의 동의어만 더한다(결정 8).
+     * 동의어가 다른 용어의 표기·동의어와 같으면 저장은 하고 {@code synonymWarnings} 로 알린다(결정 4).
+     */
     public TermSaveResult save(TermSaveRequest request) {
         if (request == null) {
             throw new BusinessException(ErrorCode.REQUIRED_VALUE, "저장할 값이 없습니다.");
+        }
+        if (request.getSynonymOf() != null) {
+            return addSynonym(request.getSynonymOf(), request.getTermName());
         }
         String termName = trimToNull(request.getTermName());
         if (termName == null) {
@@ -231,7 +246,8 @@ public class TermMngService {
         // ORA-12899 예방 — 기존 검사가 모두 끝난 뒤 엔티티에 값을 넣기 전에 칸 상한만 검사한다(동작을 바꾸는 상한은 걸지 않는다).
         String context = trimToNull(request.getContext());
         String stdBasis = trimToNull(request.getStdBasis());
-        String synonymsJson = MdmJsonLists.writeStrings(parseCommaList(request.getSynonyms()));
+        List<String> synonyms = parseCommaList(request.getSynonyms());
+        String synonymsJson = MdmJsonLists.writeStrings(synonyms);
         String aliasesJson = MdmJsonLists.writeStrings(parseCommaList(request.getAliases()));
         String systemsJson = MdmJsonLists.writeStrings(parseCommaList(request.getSystems()));
         maxBytes(termName, "표기");
@@ -245,11 +261,17 @@ public class TermMngService {
         maxBytes(systemsJson, "사용 시스템");
 
         boolean isNew = existing == null;
-        // I12 — 인코딩 입력을 구성하는 세 필드(term_name/definition/eng_name) 중 하나라도 바뀌면 재인코딩 대상.
+        // I12 — 인코딩 입력을 구성하는 두 필드(term_name/eng_name) 중 하나라도 바뀌면 재인코딩 대상. 정의는 인코딩 입력이 아니다
+        // (결정 7, 2026-12-17 — 정의만 고쳐서는 다시 인코딩하지 않는다).
         boolean inputChanged = isNew
                 || !Objects.equals(existing.getTermName(), termName)
-                || !Objects.equals(existing.getDefinition(), definition)
                 || !Objects.equals(existing.getEngName(), engName);
+
+        // 결정 4 — 동의어 겹침은 저장을 막지 않고 경고만 한다. 캐시에 이 저장분이 들어가기 전에 본다(자기 자신은 뺀다).
+        List<String> synonymWarnings = synonymClashWarnings(isNew ? null : existing.getTermId(), synonyms);
+        if (!synonymWarnings.isEmpty()) {
+            warnings.add(WARN_SYNONYM_CLASH);
+        }
 
         MdmTerm entity = isNew ? new MdmTerm(termName, senseNo, definition) : existing;
         entity.setTermName(termName);
@@ -266,7 +288,105 @@ public class TermMngService {
         Long termId = writer.save(entity, inputChanged).getTermId();
 
         log.info("[termMng] save — termId={} termName={} senseNo={} warnings={}", termId, termName, senseNo, warnings);
-        return new TermSaveResult(termId, warnings);
+        return new TermSaveResult(termId, warnings, synonymWarnings);
+    }
+
+    /**
+     * 결정 8 [동의어로 등록] — 새 용어를 만들지 않고 {@code word} 를 용어 {@code targetId} 의 동의어 끝에 더한다. 화면이 대상 용어를
+     * 다시 읽어 전체 저장하지 않고 서버가 한 트랜잭션 안에서 읽고 더한다 — 용어 저장에는 낙관적 잠금이 없어({@code VER} 은
+     * {@code @Version} 이 아니다) 그 사이 다른 저장을 덮을 틈을 없앤다. 정의 없는 표준 용어에도 더할 수 있다(전체 저장은 정의 필수).
+     * 동의어는 인코딩 입력이 아니므로 다시 인코딩하지 않는다.
+     */
+    private TermSaveResult addSynonym(Long targetId, String rawWord) {
+        String word = trimToNull(rawWord);
+        if (word == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "동의어로 더할 표기가 없습니다.");
+        }
+        if (word.contains(",")) {
+            // 화면 동의어 칸은 쉼표로 나눠 저장하므로, 쉼표가 든 말은 다음 저장 때 두 말로 갈라진다.
+            throw new BusinessException(ErrorCode.INVALID_VALUE, "쉼표(,)가 든 말은 동의어로 더할 수 없습니다.");
+        }
+        MdmTerm target = termRepository.findById(targetId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "동의어를 더할 용어를 찾을 수 없습니다."));
+        String wordKey = TermSurfaces.key(word);
+        if (wordKey.equals(TermSurfaces.key(target.getTermName()))) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE,
+                    "「" + word + "」은(는) 용어 「" + target.getTermName() + "」의 표기와 같아 동의어로 더하지 않습니다.");
+        }
+        List<String> current = readStrings(target.getSynonyms());
+        if (current.stream().anyMatch(s -> TermSurfaces.key(s).equals(wordKey))) {
+            log.info("[termMng] addSynonym — 이미 있음 termId={} word={}", targetId, word);
+            return new TermSaveResult(targetId, List.of(WARN_SYNONYM_EXISTS));
+        }
+        List<String> next = new ArrayList<>(current);
+        next.add(word);
+        String synonymsJson = MdmJsonLists.writeStrings(next);
+        maxBytes(synonymsJson, "동의어");
+
+        List<String> synonymWarnings = synonymClashWarnings(targetId, List.of(word));
+        target.setSynonyms(synonymsJson);
+        writer.save(target, false);
+
+        List<String> warnings = synonymWarnings.isEmpty() ? List.of() : List.of(WARN_SYNONYM_CLASH);
+        log.info("[termMng] addSynonym — termId={} word={} warnings={}", targetId, word, warnings);
+        return new TermSaveResult(targetId, warnings, synonymWarnings);
+    }
+
+    /**
+     * 결정 4 — {@code words}(저장할 동의어) 가운데 다른 용어의 표기 또는 동의어와 같은 말을 찾아 경고 문장으로 돌려준다. 비교는
+     * {@link TermSurfaces#key}(끝의 {@code (시스템)} 을 떼고 대소문자 무시)로 하고, 추천 캐시(전체 용어)를 훑는다. 자기 자신
+     * ({@code selfId})은 뺀다. 한 말이 한 용어의 표기·동의어에 함께 걸리면 표기 쪽 한 줄만 낸다.
+     */
+    private List<String> synonymClashWarnings(Long selfId, List<String> words) {
+        Map<String, String> wanted = new LinkedHashMap<>(); // 비교 열쇠 → 처음 적힌 말
+        for (String w : words) {
+            String k = TermSurfaces.key(w);
+            if (!k.isEmpty()) {
+                wanted.putIfAbsent(k, w.trim());
+            }
+        }
+        if (wanted.isEmpty()) {
+            return List.of();
+        }
+        record Clash(String word, CachedTerm term, boolean byName) {
+        }
+        Map<String, List<Clash>> byWord = new LinkedHashMap<>();
+        wanted.keySet().forEach(k -> byWord.put(k, new ArrayList<>()));
+        for (CachedTerm c : cache.values()) {
+            if (c.termId().equals(selfId)) {
+                continue;
+            }
+            String nameKey = TermSurfaces.key(c.termName());
+            List<String> synonymKeys = c.synonyms().stream().map(TermSurfaces::key).toList();
+            for (Map.Entry<String, String> e : wanted.entrySet()) {
+                if (e.getKey().equals(nameKey)) {
+                    byWord.get(e.getKey()).add(new Clash(e.getValue(), c, true));
+                } else if (synonymKeys.contains(e.getKey())) {
+                    byWord.get(e.getKey()).add(new Clash(e.getValue(), c, false));
+                }
+            }
+        }
+        List<Clash> clashes = byWord.values().stream()
+                .flatMap(list -> list.stream().sorted(Comparator.comparing((Clash x) -> x.term().termId())))
+                .toList();
+        if (clashes.isEmpty()) {
+            return List.of();
+        }
+        List<Clash> shown = clashes.subList(0, Math.min(clashes.size(), MAX_SYNONYM_WARNINGS));
+        Map<Long, String> abbrs = new HashMap<>();
+        termRepository.findAllById(shown.stream().map(x -> x.term().termId()).distinct().toList())
+                .forEach(t -> abbrs.put(t.getTermId(), trimToNull(t.getEngAbbr())));
+        List<String> out = new ArrayList<>();
+        for (Clash x : shown) {
+            String abbr = abbrs.get(x.term().termId());
+            String termLabel = "용어 「" + x.term().termName() + "」" + (abbr == null ? "" : "(" + abbr + ")");
+            out.add("동의어 「" + x.word() + "」은(는) " + termLabel + (x.byName() ? "에도" : "의 동의어에도")
+                    + " 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요.");
+        }
+        if (clashes.size() > shown.size()) {
+            out.add("그 밖에 겹치는 용어가 " + (clashes.size() - shown.size()) + "건 더 있습니다.");
+        }
+        return out;
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -294,10 +414,11 @@ public class TermMngService {
 
     /**
      * 1차(문자열)+2차(임베딩) 유사어 추천을 한 응답으로 결합한다(D4). 측정 대상(AC7)은 이 메서드 자체다.
+     *
+     * <p>2차 질의는 저장 벡터와 같은 {@code "{표기} ({영문명})"} 형식으로 만든다(결정 7) — 요청의 정의는 쓰지 않는다.
      */
     public Map<String, Object> recommend(RecommendRequest request) {
         String termName = request != null ? trimToNull(request.getTermName()) : null;
-        String definition = request != null ? trimToNull(request.getDefinition()) : null;
         String engName = request != null ? trimToNull(request.getEngName()) : null;
         Long selfId = request != null ? request.getTermId() : null;
         // 요청에 값이 오면 그 값을, 비면 서버 설정을 쓴다.
@@ -311,9 +432,7 @@ public class TermMngService {
 
         boolean stage2Enabled = encoder.isEnabled();
         List<RecommendCandidate> stage2 = stage2Enabled
-                ? recommendStage2(TermWriter.buildEncodingInput(termName == null ? "" : termName,
-                        definition == null ? "" : definition, engName == null ? "" : engName), selfId,
-                        topN2, minScore)
+                ? recommendStage2(TermWriter.buildEncodingInput(termName, engName), selfId, topN2, minScore)
                 : List.of();
 
         List<RecommendCandidate> combined = new ArrayList<>(stage1.size() + stage2.size());

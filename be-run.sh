@@ -50,8 +50,9 @@
 #   BE_JAVA_OPTS_MDM="-Xmx1g"    모듈 하나에만 덧붙인다(BE_JAVA_OPTS_<모듈 대문자>)
 #   BE_MCM_BIG_POOL=1|0          mcm 연결 풀 8·minIdle 2·idle 60s 강제 켜기·끄기(기본: --pdb=L_MAIN 일 때만 켬, 값은 BE_MCM_POOL_MAX 등)
 #   엑셀 내보내기처럼 큰 요청이 OOM 이면 그 모듈의 -Xmx 를 올린다. 실측 힙은 모듈당 66~141MB 였다.
-#   KURE 임베딩 인코더를 다시 켜면(application-local.yml.kure-on) mdm 은 힙 밖(ONNX 네이티브)이 약 1GB 더 든다.
-#   -Xmx 로는 막을 수 없으니 그만큼 메모리 여유가 있을 때만 켠다.
+#   KURE 임베딩 인코더(용어 2차 의미 추천)는 ~/.cache/kure-v1-onnx-int8 에 model.onnx·tokenizer.json 이 있으면 mdm 에 켠다
+#   (아래 「mdm 임베딩 인코더」). 켜면 mdm RSS 가 약 1.3 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로는 막을 수 없다).
+#   메모리가 모자라면 MDM_EMBEDDING_ENCODER=none ./be-run.sh --mdm 으로 끈다.
 #
 # 이미 돌고 있는 be-run 이 있어도 고른 모듈만 가져온다: 같은 체크아웃의 이전 be-run 은 끝내지 않고 그 모듈의 앱 JVM 만 내린다
 #   (모듈마다 .be-run/<모듈>.own 에 맡은 be-run·앱 JVM pid 를 남긴다). 이전 be-run 이 맡은 다른 모듈은 계속 돈다.
@@ -276,6 +277,31 @@ be_mcm_pool_unset() {
   [ "${BE_MCM_POOL_SET:-0}" = "1" ] || return 0
   BE_MCM_POOL_SET=0
   unset SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT
+}
+
+# ── mdm 임베딩 인코더(KURE-v1 INT8, 용어 2차 의미 추천) ────────────────
+# 운영 기본은 꺼짐(application.yml mdm.embedding.encoder=none)이고, 로컬은 모델 파일이 있으면 켠다(2026-12-17 결정).
+#   적용 조건  mdm 모듈이고, MDM_EMBEDDING_ENCODER 가 비어 있고, BE_KURE_MODEL_DIR(기본 ~/.cache/kure-v1-onnx-int8)에
+#             model.onnx·tokenizer.json 이 둘 다 있다. 값은 mdm 프로세스에만 넘긴다(다른 모듈에는 넘기지 않는다).
+#   끄기      MDM_EMBEDDING_ENCODER=none ./be-run.sh --mdm  (직접 정한 값은 건드리지 않는다)
+#   메모리    켜면 mdm RSS 가 약 1.3 GB 늘어난다(대부분 힙 밖 ONNX 네이티브라 -Xmx 로 막히지 않는다).
+#   처음 켠 뒤 용어 관리 [재인코딩 배치 실행] 을 한 번 돌려야 저장된 용어에 벡터가 생긴다(이미 지금 모델 값인 용어는 건너뛴다).
+be_mdm_embedding_export() {
+  BE_MDM_EMB_SET=0
+  [ "$1" = "mdm" ] || return 0
+  [ -z "${MDM_EMBEDDING_ENCODER:-}" ] || return 0
+  local dir="${BE_KURE_MODEL_DIR:-$HOME/.cache/kure-v1-onnx-int8}"
+  [ -f "$dir/model.onnx" ] && [ -f "$dir/tokenizer.json" ] || return 0
+  BE_MDM_EMB_SET=1
+  export MDM_EMBEDDING_ENCODER=onnx
+  export MDM_EMBEDDING_MODEL_DIR="$dir"
+  dev_log_print "be" "be-mdm 임베딩 인코더 켬(onnx, RSS 약 +1.3GB): $dir — 끄려면 MDM_EMBEDDING_ENCODER=none"
+}
+
+be_mdm_embedding_unset() {
+  [ "${BE_MDM_EMB_SET:-0}" = "1" ] || return 0
+  BE_MDM_EMB_SET=0
+  unset MDM_EMBEDDING_ENCODER MDM_EMBEDDING_MODEL_DIR
 }
 
 # ── 선빌드 ───────────────────────────────────────────────────
@@ -776,6 +802,8 @@ if [ "$DRY_RUN" = "1" ]; then
 
   dev_log_print "be" "[dry-run] 기동 순서 (각자 백그라운드, 로그 접두어 [be-<모듈>]):"
   for m in "${SELECTED_MODULES[@]}"; do
+    be_mdm_embedding_export "$m"
+    be_mdm_embedding_unset
     if be_legacy_mode; then
       dev_log_print "be" "[dry-run]   be-$m :$(be_module_port "$m") — (cd $BACKEND_DIR/$m && $(be_module_gradlew "$m") :api:bootRun --args=\"$(be_module_boot_args "$m")\" --console=plain)"
     else
@@ -1364,6 +1392,7 @@ for m in "${SELECTED_MODULES[@]}"; do
     continue
   fi
   be_mcm_pool_export "$m"
+  be_mdm_embedding_export "$m"
   if be_legacy_mode; then
     run_with_prefix "be-$m" "$BACKEND_DIR/$m" \
       "$(be_module_gradlew "$m")" :api:bootRun --args="$(be_module_boot_args "$m")" --console=plain
@@ -1371,6 +1400,7 @@ for m in "${SELECTED_MODULES[@]}"; do
     be_start_module "$m"
   fi
   be_mcm_pool_unset
+  be_mdm_embedding_unset
 done
 
 if [ "${#PIDS[@]}" -eq 0 ] && [ "$BE_ANY_TAKEN" = "1" ]; then

@@ -56,8 +56,7 @@
 ## 4. 임베딩 — 서버와 같음
 
 - 입력 `"{용어명} ({영문명})"`, 영문명이 비면 `"{용어명}"`. 정의는 넣지 않음.
-  - [pairs_v2.py](../../../docs/mdm/dict-similarity/pairs_v2.py) 비교 형식과 같음. 서버 저장 형식도 이 형식으로 전환 중(결정 7, 2026-12-17).
-  - [term-embedding.md](../../../docs/mdm/term-embedding.md) §2 의 「입력 형식」 칸은 아직 옛 형식(`"{표기}: {정의} ({영문명})"`).
+  - [pairs_v2.py](../../../docs/mdm/dict-similarity/pairs_v2.py) 비교 형식, 서버 저장 형식([term-embedding.md](../../../docs/mdm/term-embedding.md) §2 「입력 형식」, 모델 ID `in2`)과 같음(D-171 결정 7, 2026-12-17).
 - `tokenizer.json`, 패딩 없음, 최대 512 토큰. ONNX 입력 `input_ids`·`attention_mask`(int64), 출력 `last_hidden_state`.
 - 풀링 CLS(0번 토큰) + L2 정규화, 코사인 = 내적, intra_op 4 스레드. 근거: term-embedding.md §2.
 - 사전 스냅숏의 EMBEDDING 칸은 미사용. 사전 용어도 같은 형식으로 다시 인코딩하고 저장하지 않음.

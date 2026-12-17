@@ -159,7 +159,22 @@ class TermReencodeBatchTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
-    void definition을_수정하면_EMBEDDING_벡터가_바뀐다() {
+    void 영문명을_수정하면_EMBEDDING_벡터가_바뀐다() {
+        TermSaveResult saved = service.save(req("영문명변경", 1, "정의"));
+        float[] before = cache.get(saved.getTermId()).embedding();
+
+        TermSaveRequest update = req("영문명변경", 1, "정의");
+        update.setTermId(saved.getTermId());
+        update.setEngName("Changed English Name");
+        service.save(update);
+
+        float[] after = cache.get(saved.getTermId()).embedding();
+        assertFalse(Arrays.equals(before, after), "영문명이 바뀌면 임베딩 벡터도 바뀌어야 한다(I12 재인코딩)");
+    }
+
+    @Test
+    void 정의만_수정하면_EMBEDDING_벡터가_그대로다() {
+        // 결정 7(2026-12-17) — 인코딩 입력은 "{표기} ({영문명})" 이라 정의는 벡터에 들지 않는다.
         TermSaveResult saved = service.save(req("정의변경", 1, "원래 정의"));
         float[] before = cache.get(saved.getTermId()).embedding();
 
@@ -168,7 +183,18 @@ class TermReencodeBatchTest extends AbstractMdmSharedDbTest {
         service.save(update);
 
         float[] after = cache.get(saved.getTermId()).embedding();
-        assertFalse(Arrays.equals(before, after), "정의가 바뀌면 임베딩 벡터도 바뀌어야 한다(I12 재인코딩)");
+        assertTrue(Arrays.equals(before, after), "정의만 바뀌면 다시 인코딩하지 않는다");
+    }
+
+    @Test
+    void 지금_모델_값이_아닌_옛_벡터는_추천_캐시에_싣지_않는다() {
+        long old = insertTermWithModel("옛형식", "KURE-v1/int8-x/cls-l2/in1");
+        long current = insertTermWithModel("새형식", encoder.modelId());
+
+        cache.reloadAll();
+
+        assertNull(cache.get(old).embedding(), "재인코딩 전 옛 모델 값 벡터는 2차 추천에서 빠진다");
+        assertNotNull(cache.get(current).embedding());
     }
 
     @Test
@@ -179,7 +205,8 @@ class TermReencodeBatchTest extends AbstractMdmSharedDbTest {
         NoopTermEmbeddingEncoder noop = new NoopTermEmbeddingEncoder();
         TermMngService disabledService = new TermMngService(termRepository, embeddingRepository, cache, noop,
                 new TermWriter(termRepository, embeddingRepository, cache, noop));
-        TermSaveRequest update = req("나중에비활성", 1, "바뀐 정의"); // 인코딩 입력 필드 변경 → clear 대상(I12).
+        TermSaveRequest update = req("나중에비활성", 1, "원래 정의");
+        update.setEngName("Later Disabled"); // 인코딩 입력 필드(영문명) 변경 → clear 대상(I12).
         update.setTermId(saved.getTermId());
         disabledService.save(update);
 

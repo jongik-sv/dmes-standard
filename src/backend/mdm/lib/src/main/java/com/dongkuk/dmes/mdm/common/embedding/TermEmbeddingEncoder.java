@@ -7,7 +7,8 @@ package com.dongkuk.dmes.mdm.common.embedding;
  * {@code OnnxKureEmbeddingEncoder}(실 구현, {@code mdm.embedding.encoder=onnx} 수동 게이트 전용).
  *
  * <p>불변 규칙 I9 — 벡터는 L2 정규화 float32 little-endian 1024개(4,096바이트), 풀링은 CLS+L2,
- * 인코딩 입력 문자열은 {@code "{표기}: {정의} ({영문명})"} 고정이다(TSK-02-02 D-024·D-025 계승).
+ * 인코딩 입력 문자열은 {@code "{표기} ({영문명})"} 고정이다(2026-12-17 결정 7 — 정의를 뺐다. 옛 형식은 D-025 의
+ * {@code "{표기}: {정의} ({영문명})"}).
  */
 public interface TermEmbeddingEncoder {
 
@@ -17,7 +18,7 @@ public interface TermEmbeddingEncoder {
     /**
      * 입력 문자열을 1024차원 L2 정규화 float 벡터로 인코딩한다.
      *
-     * @param text {@code "{표기}: {정의} ({영문명})"} 형식(I9·I18) — 호출부가 조합해서 넘긴다.
+     * @param text {@code "{표기} ({영문명})"} 형식(I9·I18) — 호출부({@code TermWriter.buildEncodingInput})가 조합해서 넘긴다.
      * @return 길이 1024, L2 노름 1인 벡터
      */
     float[] encode(String text);

@@ -61,11 +61,14 @@ server:
 
 # TSK-04-02 — 용어 임베딩 인코더(TermEmbeddingEncoder). 운영 기본은 반드시 none(no-op, I13) —
 # 모델 파일 없이 가짜 벡터가 EMBEDDING 에 박히는 사고를 막는다(D5, TRD.md:137). fake 는 테스트 클래스의
-# @TestPropertySource 로만 켜고 이 파일에는 두지 않는다. onnx 는 onnxEmbeddingManualTest 전용이다.
+# @TestPropertySource 로만 켜고 이 파일에는 두지 않는다.
+# onnx(KURE-v1 INT8, 2차 의미 추천)는 실행할 때 켜는 선택이다(2026-12-17): 환경 변수 MDM_EMBEDDING_ENCODER=onnx 와
+# MDM_EMBEDDING_MODEL_DIR(model.onnx·tokenizer.json 폴더). 로컬 be-run.sh 는 ~/.cache/kure-v1-onnx-int8 에 모델이 있으면
+# 둘을 넣어 켠다. 켜면 mdm RSS 가 약 1.3 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로 막히지 않음). 운영 기본은 계속 none 이다.
 mdm:
   embedding:
-    encoder: none
-    model-dir: ""
+    encoder: ${MDM_EMBEDDING_ENCODER:none}
+    model-dir: ${MDM_EMBEDDING_MODEL_DIR:}
     # 2차(임베딩) 유사어 추천의 최소 코사인 유사도(-1~1). 이 값보다 낮은 후보는 보이지 않는다.
     # -1 은 거르지 않는다(상위 5건을 그대로 보인다). 환경 변수 MDM_EMBEDDING_MIN_SCORE 로 바꿀 수 있다.
     min-score: ${MDM_EMBEDDING_MIN_SCORE:-1}

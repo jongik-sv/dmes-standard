@@ -6,6 +6,10 @@
  * 입력 state 는 이 컴포넌트에만 둔다(Screen-Performance-Guide R12). 화면 루트가 폼을 들고 있으면 한 글자마다 루트 전체와
  * 추천 그리드 셀이 다시 그려졌다(docs/perf-render/mdm-after-fix.md §3.2). 루트는 `ref` 핸들로 폼을 채우고(`load`)
  * 저장 때 읽는다(`getForm`) — 저장 단추가 루트의 머리 버튼 줄에 있기 때문이다.
+ *
+ * 추천 행 단추(2026-12-17 결정 8): 새 용어를 쓰는 중이면 [동의어로 등록](입력한 표기를 그 후보 용어의 동의어로 더하고 새 용어는 만들지 않음 —
+ * 저장이라 루트가 처리), 기존 용어를 고치는 중이면 [동의어로 확정](후보를 이 용어의 동의어 칸에 넣기만 함, 종전 그대로)이다.
+ * 2차(의미) 점수가 0.80 보다 낮은 행은 흐리게 보인다(결정 6, 표시만).
  */
 import { memo, useCallback, useImperativeHandle, useMemo, useState, type Ref } from "react";
 
@@ -16,6 +20,7 @@ import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { useDebouncedEffect } from "@/hooks/use-debounced-effect";
 
 import { recommend } from "./api";
+import { isWeakCandidate } from "./similar";
 import type { RecommendCandidate, TermForm } from "./types";
 
 /** 루트가 상세 폼과 대화하는 핸들. */
@@ -37,6 +42,19 @@ const RECO_COLUMNS_BASE: GridColumn[] = [
   { key: "systemsText", header: "사용 시스템", meta: "SYS_LIST", width: 110, align: "left" },
   { key: "scoreText", header: "유사도", meta: false, width: 70, align: "right" },
 ];
+
+/** 흐린 추천 행 클래스 — 2차 점수가 기준(0.80)보다 낮다. 글자색만 흐리게 하고 단추는 그대로 쓸 수 있다. */
+const WEAK_ROW_CLASS = "term-reco-weak";
+const RECO_STYLE_CSS = `
+.cm-data-grid .ag-row.${WEAK_ROW_CLASS} {
+  color: var(--color-text-disabled);
+}
+`;
+
+/** 추천 행 클래스 — 화면 밖 함수라 그리드 props 가 입력마다 바뀌지 않는다(R12). */
+function recoRowClass(row: Record<string, unknown>): string | undefined {
+  return row.weak ? WEAK_ROW_CLASS : undefined;
+}
 
 /** D-002(표기)가 2자 이상이어야 1차 추천을 실행한다(I18). */
 const MIN_RECOMMEND_LENGTH = 2;
@@ -79,7 +97,19 @@ function Row({
   );
 }
 
-export const TermDetailPane = memo(function TermDetailPane({ ref, busy }: { ref: Ref<TermDetailHandle>; busy: boolean }) {
+export const TermDetailPane = memo(function TermDetailPane({
+  ref,
+  busy,
+  canRegisterSynonym,
+  onRegisterSynonym,
+}: {
+  ref: Ref<TermDetailHandle>;
+  busy: boolean;
+  /** [동의어로 등록] 을 누를 수 있는가 — 저장(save) 권한. */
+  canRegisterSynonym: boolean;
+  /** [동의어로 등록] — 루트가 지금 입력한 표기를 그 후보의 동의어로 저장한다. 루트가 useCallback 으로 고정해 넘긴다(R12). */
+  onRegisterSynonym: (candidate: RecommendCandidate) => void;
+}) {
   const [form, setForm] = useState<TermForm | null>(null);
   const [candidates, setCandidates] = useState<RecommendCandidate[]>([]);
   const [stage2Enabled, setStage2Enabled] = useState(false);
@@ -106,7 +136,10 @@ export const TermDetailPane = memo(function TermDetailPane({ ref, busy }: { ref:
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
   }, []);
 
-  /** A-RECO — D-002·D-004·D-007 중 하나라도 바뀌고 표기가 2자 이상이면 디바운스 후 compare 1회. */
+  /**
+   * A-RECO — D-002(표기)·D-007(영문명) 중 하나라도 바뀌고 표기가 2자 이상이면 디바운스 후 compare 1회.
+   * 정의는 추천에 쓰지 않으므로(결정 7) 정의를 고쳐도 다시 묻지 않는다.
+   */
   useDebouncedEffect(
     async (signal) => {
       if (!form || form.termName.trim().length < MIN_RECOMMEND_LENGTH) {
@@ -115,7 +148,7 @@ export const TermDetailPane = memo(function TermDetailPane({ ref, busy }: { ref:
         return;
       }
       try {
-        const payload = await recommend(form.termId, form.termName, form.definition, form.engName, signal, {
+        const payload = await recommend(form.termId, form.termName, form.engName, signal, {
           stage1TopN,
           stage2TopN,
         });
@@ -126,7 +159,7 @@ export const TermDetailPane = memo(function TermDetailPane({ ref, busy }: { ref:
         // 추천 실패는 조용히 무시한다 — 화면 핵심 흐름(저장)을 막지 않는다.
       }
     },
-    [form?.termName, form?.definition, form?.engName, form?.termId, stage1TopN, stage2TopN],
+    [form?.termName, form?.engName, form?.termId, stage1TopN, stage2TopN],
     300,
   );
 
@@ -152,11 +185,13 @@ export const TermDetailPane = memo(function TermDetailPane({ ref, busy }: { ref:
           stageText: c.stage === "1" ? "1차 이름" : "2차 의미",
           systemsText: (c.systems ?? []).join(", "),
           scoreText: c.score.toFixed(2),
+          weak: isWeakCandidate(c),
         })),
     [candidates, stage2Enabled],
   );
-  // 열 정의는 폼 값이 아니라 "폼이 있는지"에만 의존한다 — 폼 객체에 의존하면 한 글자마다 추천 그리드 셀이 다시 그려진다(R12).
+  // 열 정의는 폼 값이 아니라 "폼이 있는지"·"새 용어인지"에만 의존한다 — 폼 객체에 의존하면 한 글자마다 추천 그리드 셀이 다시 그려진다(R12).
   const hasForm = form != null;
+  const isNew = form != null && form.termId == null;
   const recoColumns = useMemo<GridColumn[]>(
     () => [
       ...RECO_COLUMNS_BASE.map((col) =>
@@ -177,14 +212,26 @@ export const TermDetailPane = memo(function TermDetailPane({ ref, busy }: { ref:
         align: "center",
         sortable: false,
         tooltip: false,
-        render: (_v: unknown, r: Record<string, unknown>) => (
-          <Button size="mini" data-testid={`reco-confirm-${String(r.recoKey)}`} aiPress="direct" disabled={!hasForm} onClick={() => handleConfirmSynonym(r as unknown as RecommendCandidate)}>
-            동의어로 확정
-          </Button>
-        ),
+        render: (_v: unknown, r: Record<string, unknown>) =>
+          isNew ? (
+            // 저장이라 AI 도우미는 채팅 확인 뒤 누른다.
+            <Button
+              size="mini"
+              data-testid={`reco-register-${String(r.recoKey)}`}
+              aiPress="confirm"
+              disabled={!canRegisterSynonym || busy}
+              onClick={() => onRegisterSynonym(r as unknown as RecommendCandidate)}
+            >
+              동의어로 등록
+            </Button>
+          ) : (
+            <Button size="mini" data-testid={`reco-confirm-${String(r.recoKey)}`} aiPress="direct" disabled={!hasForm} onClick={() => handleConfirmSynonym(r as unknown as RecommendCandidate)}>
+              동의어로 확정
+            </Button>
+          ),
       },
     ],
-    [hasForm, handleConfirmSynonym],
+    [hasForm, isNew, busy, canRegisterSynonym, onRegisterSynonym, handleConfirmSynonym],
   );
 
   const disabled = !form || busy;
@@ -305,12 +352,17 @@ const RecoPanel = memo(function RecoPanel({
           </>
         }
       >
+        <style href="mdm-term-reco-style" precedence="default">
+          {RECO_STYLE_CSS}
+        </style>
         <AgDataGrid gridId="similarReco"
           ariaLabel="유사어 추천"
           columnSizing="fit"
           columns={columns}
           data={rows}
           rowKey="recoKey"
+          getRowClassExtra={recoRowClass}
+          rowClassRefreshToken={rows}
           emptyMessage="표기를 2자 이상 입력하면 비슷한 용어를 보여 줍니다."
         />
       </GridPanel>
