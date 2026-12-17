@@ -4,7 +4,7 @@
  * 파일 이름은 탭 제목에서 파일 이름에 못 쓰는 글자를 바꾼다.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { captureFileName, startClipboardWrite } from "../../src/portal-shell/capture";
+import { captureFileName, captureOptions, startClipboardWrite } from "../../src/portal-shell/capture";
 
 class FakeClipboardItem {
   constructor(public readonly items: Record<string, Promise<Blob>>) {}
@@ -69,5 +69,26 @@ describe("captureFileName", () => {
     expect(captureFileName('a/b:c*d?"e<f>g|h\\i', at)).toBe("a_b_c_d__e_f_g_h_i-2026-12-17T14-05-09.png");
     expect(captureFileName(undefined, at)).toBe("screen-2026-12-17T14-05-09.png");
     expect(captureFileName("", at)).toBe("screen-2026-12-17T14-05-09.png");
+  });
+});
+
+describe("captureOptions", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("같은 객체를 다시 준다 — snapdom 이 바뀌지 않은 화면 결과를 기억해 쓰는 조건", () => {
+    const a = captureOptions();
+    const b = captureOptions();
+    expect(b).toBe(a);
+    expect(b.exclude).toBe(a.exclude);
+  });
+
+  it("화면 배율이 바뀌면 새로 만든다", () => {
+    const a = captureOptions();
+    vi.stubGlobal("devicePixelRatio", (a.dpr || 1) + 1);
+    const b = captureOptions();
+    expect(b).not.toBe(a);
+    expect(b.dpr).toBe(a.dpr + 1);
   });
 });
