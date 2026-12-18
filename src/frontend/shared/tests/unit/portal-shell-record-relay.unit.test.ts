@@ -12,6 +12,7 @@ import {
   fitFrameSize,
   fixedVideoSize,
   RECORD_MAX_EDGE,
+  RECORD_VIDEO_BPS,
   startScreenRecording,
   type RecordTiming,
 } from "../../src/portal-shell/record";
@@ -30,38 +31,41 @@ const FAST: Partial<RecordTiming> = { settleStableMs: 0, settleMaxMs: 0, firstFr
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("fixedVideoSize", () => {
-  it("짝수로 내린다(H.264 는 짝수 크기)", () => {
-    expect(fixedVideoSize(2151, 1217)).toEqual({ width: 2150, height: 1216, scale: 1 });
-    expect(fixedVideoSize(2152, 1218)).toEqual({ width: 2152, height: 1218, scale: 1 });
+  it("가로·세로를 16 배수로 내린다(H.264 매크로블록)", () => {
+    expect(fixedVideoSize(1617, 911)).toEqual({ width: 1616, height: 896, scale: 1 });
+    expect(fixedVideoSize(1600, 896)).toEqual({ width: 1600, height: 896, scale: 1 });
   });
 
-  it(`긴 변이 ${RECORD_MAX_EDGE} 을 넘으면 비율대로 줄인다(너무 크면 인코더가 빈 파일을 냈다)`, () => {
-    expect(fixedVideoSize(5120, 2880)).toEqual({ width: 2560, height: 1440, scale: 0.5 });
-    expect(fixedVideoSize(2880, 5120)).toEqual({ width: 1440, height: 2560, scale: 0.5 });
-    // 화면 영역 2694×2030(사용자 영상) → 2560×1928
-    expect(fixedVideoSize(2694, 2030)).toEqual({ width: 2560, height: 1928, scale: 2560 / 2694 });
+  it(`긴 변이 ${RECORD_MAX_EDGE} 을 넘으면 비율대로 줄인다 — 사용자 영상 크기(배율 2 원본)`, () => {
+    expect(RECORD_MAX_EDGE).toBe(1920);
+    expect(fixedVideoSize(3840, 2160)).toEqual({ width: 1920, height: 1072, scale: 0.5 });
+    expect(fixedVideoSize(2160, 3840)).toEqual({ width: 1072, height: 1920, scale: 0.5 });
+    expect(fixedVideoSize(2866, 2160)).toMatchObject({ width: 1920, height: 1440 });
+    expect(fixedVideoSize(2694, 2030)).toMatchObject({ width: 1920, height: 1440 });
+    expect(fixedVideoSize(1796, 1402)).toEqual({ width: 1792, height: 1392, scale: 1 });
   });
 
-  it("0 이하 크기는 2×2 로 막는다", () => {
-    expect(fixedVideoSize(0, 0)).toEqual({ width: 2, height: 2, scale: 1 });
+  it("0 이하 크기는 16×16 으로 막는다", () => {
+    expect(fixedVideoSize(0, 0)).toEqual({ width: 16, height: 16, scale: 1 });
   });
 });
 
 describe("fitFrameSize", () => {
-  const box = { width: 2152, height: 1218, scale: 1 };
+  const box = { width: 1600, height: 896, scale: 1 };
 
   it("장면이 줄면 같은 배율로 그린다(키우지 않는다 — 남는 곳은 흰색)", () => {
-    expect(fitFrameSize(2152, 992, box)).toEqual({ width: 2152, height: 992 });
+    expect(fitFrameSize(1600, 700, box)).toEqual({ width: 1600, height: 700 });
   });
 
   it("장면이 커지면 비율을 지켜 캔버스에 맞춰 줄인다", () => {
-    expect(fitFrameSize(4304, 1218, box)).toEqual({ width: 2152, height: 609 });
+    expect(fitFrameSize(3200, 896, box)).toEqual({ width: 1600, height: 448 });
   });
 
   it("캔버스를 줄여 만들었으면(긴 변 상한) 그 배율을 그대로 쓴다", () => {
-    const capped = fixedVideoSize(5120, 2880);
-    expect(fitFrameSize(5120, 2880, capped)).toEqual({ width: 2560, height: 1440 });
-    expect(fitFrameSize(2560, 1440, capped)).toEqual({ width: 1280, height: 720 });
+    const capped = fixedVideoSize(3840, 2144);
+    expect(capped).toEqual({ width: 1920, height: 1072, scale: 0.5 });
+    expect(fitFrameSize(3840, 2144, capped)).toEqual({ width: 1920, height: 1072 });
+    expect(fitFrameSize(1920, 1072, capped)).toEqual({ width: 960, height: 536 });
   });
 });
 
@@ -73,7 +77,7 @@ describe("startScreenRecording — 고정 크기 캔버스로 옮겨 녹화", ()
 
   beforeEach(() => {
     fake = installFakeScreenRecording();
-    frames = installFakeVideoFrames(PNG, { width: 2152, height: 1218 });
+    frames = installFakeVideoFrames(PNG, { width: 1600, height: 896 });
     area = document.createElement("div");
     area.className = "portal-shell__content-area";
     document.body.appendChild(area);
@@ -87,15 +91,17 @@ describe("startScreenRecording — 고정 크기 캔버스로 옮겨 녹화", ()
     vi.restoreAllMocks();
   });
 
-  it("녹화기는 화면 공유 스트림이 아니라 캔버스 스트림을 받고, 캔버스는 첫 장면 크기(짝수)다", async () => {
-    frames.setSize(2151, 1217);
+  it("녹화기는 화면 공유 스트림이 아니라 캔버스 스트림을 2.5Mbps 로 받고, 캔버스는 첫 장면 크기(16 배수)다", async () => {
+    frames.setSize(1617, 911);
     relay = installFakeFrameRelay();
     const recording = (await startScreenRecording(area, FAST))!;
     const recorder = fake.lastRecorder();
     expect(recorder.stream).toBe(relay.lastStream());
     expect(recorder.stream.track).not.toBe(fake.lastTrack());
+    expect(recorder.options).toEqual({ mimeType: "video/mp4;codecs=avc1.42E01E", videoBitsPerSecond: RECORD_VIDEO_BPS });
+    expect(RECORD_VIDEO_BPS).toBe(2_500_000);
     expect(relay.canvases).toHaveLength(1);
-    expect({ width: relay.canvases[0].width, height: relay.canvases[0].height }).toEqual({ width: 2150, height: 1216 });
+    expect({ width: relay.canvases[0].width, height: relay.canvases[0].height }).toEqual({ width: 1616, height: 896 });
     recording.stop();
     await recording.done;
   });
@@ -106,18 +112,18 @@ describe("startScreenRecording — 고정 크기 캔버스로 옮겨 녹화", ()
     const canvas = relay.canvases[0];
     const video = frames.drawImage.mock.calls[0]?.[0] as HTMLVideoElement | undefined;
     expect(video).toBeInstanceOf(HTMLVideoElement);
-    expect(frames.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 2152, 1218);
+    expect(frames.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 1600, 896);
 
-    frames.setSize(2152, 992);
+    frames.setSize(1600, 700);
     await sleep(150);
-    expect(frames.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 2152, 992);
+    expect(frames.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 1600, 700);
     // 남는 곳을 흰색으로 지운 뒤 그린다.
-    expect(frames.fillRect).toHaveBeenLastCalledWith(0, 0, 2152, 1218);
+    expect(frames.fillRect).toHaveBeenLastCalledWith(0, 0, 1600, 896);
 
-    frames.setSize(4304, 1218);
+    frames.setSize(3200, 896);
     await sleep(150);
-    expect(frames.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 2152, 609);
-    expect({ width: canvas.width, height: canvas.height }).toEqual({ width: 2152, height: 1218 });
+    expect(frames.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 1600, 448);
+    expect({ width: canvas.width, height: canvas.height }).toEqual({ width: 1600, height: 896 });
     // 그릴 때마다 녹화기에 한 장을 보낸다.
     expect(relay.lastStream().track.requestFrame).toHaveBeenCalled();
     recording.stop();
@@ -148,10 +154,10 @@ describe("startScreenRecording — 고정 크기 캔버스로 옮겨 녹화", ()
 
   it("시작 직후 크기가 바뀌는 동안(공유 막대) 기다렸다가 자리 잡은 크기로 캔버스를 만든다", async () => {
     relay = installFakeFrameRelay();
-    frames.setSize(2152, 1252);
-    setTimeout(() => frames.setSize(2152, 1218), 30);
+    frames.setSize(1600, 940);
+    setTimeout(() => frames.setSize(1600, 896), 30);
     const recording = (await startScreenRecording(area, { settleStableMs: 80, settleMaxMs: 1000, settlePollMs: 10 }))!;
-    expect({ width: relay.canvases[0].width, height: relay.canvases[0].height }).toEqual({ width: 2152, height: 1218 });
+    expect({ width: relay.canvases[0].width, height: relay.canvases[0].height }).toEqual({ width: 1600, height: 896 });
     recording.stop();
     await recording.done;
   });
