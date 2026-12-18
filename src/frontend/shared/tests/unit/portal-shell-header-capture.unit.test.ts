@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 /**
- * 포털 머리 「캡처」 단추 — 「도구」·옆 칸 단추 왼쪽에 늘 있고, 지금 보고 있는 탭을 PNG 로 내려받고 클립보드에도 넣는다.
+ * 포털 머리 「캡처」 단추 — 「녹화」·「도구」·옆 칸 단추 왼쪽에 늘 있고, 지금 보고 있는 탭을 PNG 로 내려받고 클립보드에도 넣는다.
  * 활성 탭이 없으면 막고, 찍는 중에 다시 누르면 무시한다.
  */
 import { act, createElement } from "react";
@@ -168,12 +168,14 @@ describe("PortalShell 머리 「캡처」 단추", () => {
     expect(capture()!.getAttribute("title")).toBe("지금 화면을 PNG 로 내려받고 클립보드에 넣습니다");
   });
 
-  it("도크가 없고 옆 칸만 있으면 옆 칸 단추 바로 왼쪽이다", async () => {
+  it("도크가 없고 옆 칸만 있으면 「캡처」 → 「녹화」 → 옆 칸 단추 순서다", async () => {
     const side: PortalShellSidePanel = { label: "AI", open: false, onToggle: () => {}, render: () => null };
     rendered = renderWithMantine(shell({ sidePanel: side }));
     await flush();
+    const record = document.querySelector('[data-testid="portal-record"]');
     expect(right().firstElementChild).toBe(capture());
-    expect(capture()!.nextElementSibling).toBe(document.querySelector('[data-testid="portal-side-panel-toggle"]'));
+    expect(capture()!.nextElementSibling).toBe(record);
+    expect(record!.nextElementSibling).toBe(document.querySelector('[data-testid="portal-side-panel-toggle"]'));
   });
 
   it("열린 탭이 없으면 막혀 있고, 탭을 열면 풀린다", async () => {
