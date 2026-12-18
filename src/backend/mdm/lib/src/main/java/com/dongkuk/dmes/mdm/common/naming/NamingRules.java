@@ -18,6 +18,15 @@ public final class NamingRules {
     public static final Pattern ENG_ABBR = STD_PHYS_NAME;
     public static final Pattern TERM_NAME = Pattern.compile("^[가-힣A-Za-z0-9]+$");
 
+    /**
+     * 숫자 자리(2026-12-18 결정). 용어의 표기·약어에 한 번씩 넣으면 숫자 틀 용어가 된다 — 「{N}번」(NO{N}) 하나로 1번 → NO1,
+     * 12번 → NO12 를 만든다. 오라클 식별자에 쓸 수 없는 글자라 틀이 DDL 로 새면 ORA-00911 로 바로 실패한다.
+     */
+    public static final String NUMBER_SLOT = "{N}";
+
+    /** 컬럼 사전 물리명 — 표준 물리명에 숫자 자리 {N} 을 허용한다(여러 번 가능). 룰·세트 ID 는 {@link #STD_PHYS_NAME} 그대로다. */
+    public static final Pattern COLUMN_PHYS_NAME = Pattern.compile("^[A-Z](?:[A-Z0-9]|\\{N\\})*(?:_(?:[A-Z0-9]|\\{N\\})+)*$");
+
     public static final int LABEL_LONG_MAX = 24;
     public static final int LABEL_MID_MAX = 12;
     public static final int LABEL_SHORT_MAX = 6;
@@ -50,6 +59,87 @@ public final class NamingRules {
             return "";
         }
         return s.trim().replaceAll("\\s+", " ");
+    }
+
+    /** 숫자 자리 {N} 개수. null 은 0. */
+    public static int slotCount(String s) {
+        if (s == null) {
+            return 0;
+        }
+        int n = 0;
+        for (int i = s.indexOf(NUMBER_SLOT); i >= 0; i = s.indexOf(NUMBER_SLOT, i + NUMBER_SLOT.length())) {
+            n++;
+        }
+        return n;
+    }
+
+    /** 숫자 자리 {N} 이 들어 있는지. */
+    public static boolean hasSlot(String s) {
+        return s != null && s.contains(NUMBER_SLOT);
+    }
+
+    /**
+     * 숫자 틀 용어 검사(2026-12-18). 문제가 없으면 null, 있으면 화면에 보일 문장 하나.
+     * <ul>
+     *   <li>중괄호는 {N} 모양으로만 쓴다.</li>
+     *   <li>표기·약어에 {N} 은 한 번씩, 둘 다 넣거나 둘 다 뺀다. 숫자 틀 용어는 약어가 필요하다.</li>
+     *   <li>{N} 만으로는 용어가 아니다(앞뒤에 말), {N} 바로 앞뒤에 숫자를 두지 않는다(숫자가 어디까지인지 모른다).</li>
+     *   <li>숫자 틀 용어의 동의어·별칭은 {N} 을 한 번 넣고, 보통 용어의 동의어·별칭에는 {N} 을 넣지 않는다.</li>
+     * </ul>
+     */
+    public static String numberSlotProblem(String termName, String engAbbr, List<String> synonyms, List<String> aliases) {
+        List<String> others = new ArrayList<>();
+        if (synonyms != null) {
+            others.addAll(synonyms);
+        }
+        if (aliases != null) {
+            others.addAll(aliases);
+        }
+        List<String> all = new ArrayList<>();
+        all.add(termName);
+        all.add(engAbbr);
+        all.addAll(others);
+        for (String s : all) {
+            if (s != null && s.replace(NUMBER_SLOT, "").matches(".*[{}].*")) {
+                return "숫자 자리는 {N} 으로만 씁니다(「" + s + "」).";
+            }
+        }
+        boolean template = hasSlot(termName);
+        if (slotCount(termName) > 1 || slotCount(engAbbr) > 1) {
+            return "숫자 자리 {N} 은 용어 하나에 한 번만 씁니다.";
+        }
+        if (template && (engAbbr == null || engAbbr.isBlank())) {
+            return "숫자 틀 용어는 약어가 필요합니다(예: 「{N}번」 → NO{N}).";
+        }
+        if (engAbbr != null && !engAbbr.isBlank() && template != hasSlot(engAbbr)) {
+            return "표기와 약어에 {N} 을 함께 넣거나 둘 다 빼세요.";
+        }
+        if (!template) {
+            for (String s : others) {
+                if (hasSlot(s)) {
+                    return "{N} 은 숫자 틀 용어에만 씁니다(「" + s + "」). 표기와 약어에도 {N} 을 넣으세요.";
+                }
+            }
+            return null;
+        }
+        List<String> templates = new ArrayList<>(List.of(termName, engAbbr));
+        for (String s : others) {
+            if (slotCount(s) != 1) {
+                return "숫자 틀 용어의 동의어·별칭에도 {N} 을 한 번 넣으세요(「" + s + "」).";
+            }
+            templates.add(s);
+        }
+        for (String s : templates) {
+            if (s.replace(NUMBER_SLOT, "").isBlank()) {
+                return "{N} 만으로는 용어가 될 수 없습니다. 앞이나 뒤에 말을 붙이세요(예: {N}번).";
+            }
+            int at = s.indexOf(NUMBER_SLOT);
+            int after = at + NUMBER_SLOT.length();
+            if ((at > 0 && Character.isDigit(s.charAt(at - 1))) || (after < s.length() && Character.isDigit(s.charAt(after)))) {
+                return "{N} 바로 앞뒤에는 숫자를 둘 수 없습니다(「" + s + "」).";
+            }
+        }
+        return null;
     }
 
     /** 글자 수 = code point 수. null 은 0. */
