@@ -55,7 +55,7 @@ export class FakeMediaRecorder extends EventTarget {
 
   constructor(
     readonly stream: FakeStream,
-    options?: { mimeType?: string }
+    readonly options?: { mimeType?: string; videoBitsPerSecond?: number }
   ) {
     super();
     this.mimeType = options?.mimeType ?? "";

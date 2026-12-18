@@ -14,6 +14,7 @@
  * MP4 에는 첫 크기의 설정(SPS)만 남는다. 바뀐 뒤 장면을 QuickTime(AVFoundation)이 풀지 못해 영상이 멈춘 것처럼
  * 보였다(ffmpeg 도 매크로블록 오류). 녹화를 시작하면 크롬이 「이 탭을 공유 중」 막대를 띄워 화면 영역 높이가 줄어드는
  * 것만으로도 생긴다(1252 → 1218). 창 크기·사이드바를 바꿔도 같다. 캔버스 크기는 그대로이므로 영상 크기도 그대로다.
+ * 캔버스는 16 배수 크기·긴 변 1920 이하로 만들고, 2.5Mbps 로 녹화한다(큰 원본·16 배수 아닌 크기의 인코더 부담을 함께 피한다).
  * 캔버스 녹화를 못 하는 브라우저이거나 첫 장면이 늦으면 예전처럼 원본 스트림을 녹화한다.
  *
  * <p>멈추는 길은 둘이다. 「중지」 단추(stop)와 브라우저의 「공유 중지」 표시줄(트랙 ended).
@@ -41,10 +42,17 @@ export const RECORDING_MIME_CANDIDATES = [
 const FRAME_WAIT_MS = 1000;
 
 /**
- * 녹화 영상 긴 변 상한(px). 넘으면 비율대로 줄인다 — 아주 큰 장면(약 5400×4000)에서 크롬 H.264 인코더가
- * 빈 파일을 냈다(2026-12-18 실측). 2560 이면 화면 영역 1920px 도 글자가 읽힌다(약 1.3배).
+ * 녹화 영상 긴 변 상한(px). 넘으면 비율대로 줄인다. 사용자 영상(배율 2 원본 1796×1402·2694×2030·2866×2160)처럼
+ * 큰 크기는 H.264 인코더 부담이 크고, 아주 큰 장면(약 5400×4000)에서는 빈 파일이 나왔다(2026-12-18 실측).
+ * 1920 이면 화면 영역 1433px(2866 원본) 도 CSS 1px 당 1.3px 로 글자가 읽힌다.
  */
-export const RECORD_MAX_EDGE = 2560;
+export const RECORD_MAX_EDGE = 1920;
+
+/** 녹화 영상 크기 단위(px). H.264 매크로블록 크기 — 가로·세로를 이 배수로 맞춰 인코더·디코더 가장자리 처리를 피한다. */
+export const RECORD_SIZE_STEP = 16;
+
+/** 녹화 비트레이트. 업무 화면(글자·표) 초당 10장이면 2.5Mbps 로 충분하다(1분 약 19MB). */
+export const RECORD_VIDEO_BPS = 2_500_000;
 
 /** 녹화 중 「[PortalShell] 녹화 프레임 N」 을 콘솔에 남기는 간격. */
 const FRAME_LOG_MS = 5000;
@@ -137,18 +145,18 @@ export function formatElapsed(ms: number): string {
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
 }
 
-/** 짝수로 내린다(H.264 는 짝수 크기만 받는다). 2 보다 작으면 2. */
-function evenSize(value: number): number {
-  return Math.max(2, Math.floor(value / 2) * 2);
+/** 16 배수로 내린다. 16 보다 작으면 16. */
+function alignedSize(value: number): number {
+  return Math.max(RECORD_SIZE_STEP, Math.floor(value / RECORD_SIZE_STEP) * RECORD_SIZE_STEP);
 }
 
 /**
- * 녹화 영상(고정 캔버스) 크기 — 첫 장면 크기를 짝수로 내리고, 긴 변이 상한을 넘으면 비율대로 줄인다.
+ * 녹화 영상(고정 캔버스) 크기 — 긴 변이 상한을 넘으면 비율대로 줄이고, 가로·세로를 16 배수로 내린다.
  */
 export function fixedVideoSize(width: number, height: number, maxEdge = RECORD_MAX_EDGE): VideoBox {
   const longest = Math.max(width, height);
   const scale = longest > maxEdge ? maxEdge / longest : 1;
-  return { width: evenSize(width * scale), height: evenSize(height * scale), scale };
+  return { width: alignedSize(width * scale), height: alignedSize(height * scale), scale };
 }
 
 /**
@@ -482,7 +490,10 @@ export async function startScreenRecording(
   const requestedMime = pickRecordingMime((type) => MediaRecorder.isTypeSupported(type));
   let recorder: MediaRecorder;
   try {
-    recorder = new MediaRecorder(relay?.stream ?? stream, requestedMime ? { mimeType: requestedMime } : undefined);
+    recorder = new MediaRecorder(relay?.stream ?? stream, {
+      ...(requestedMime ? { mimeType: requestedMime } : {}),
+      videoBitsPerSecond: RECORD_VIDEO_BPS,
+    });
   } catch (err) {
     releaseFrames();
     releaseTracks();
