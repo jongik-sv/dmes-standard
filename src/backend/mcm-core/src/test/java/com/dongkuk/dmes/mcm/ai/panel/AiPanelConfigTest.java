@@ -132,6 +132,14 @@ class AiPanelConfigTest {
     }
 
     @Test
+    @DisplayName("지시문은 「이 화면 할 일」 단추의 [할 일 목록] 질문을 screen_tasks 작은 화면으로 답하게 한다(2026-12-18)")
+    void systemPromptHasScreenTasks() {
+        // 머리표·작은 화면 id 는 채팅창(screen-tasks.ts)과 같아야 한다.
+        assertThat(AiPanelPrompt.SYSTEM).contains("아래 네 경우에는", "[할 일 목록]", "\"screen_tasks\"", "8개까지", "(막힘: 권한)·(막힘: AI 권한) 단추로만 되는 일은 뺀다",
+                "「저장 전 확인」", "요청 문장을 직접 입력한 것으로 보고");
+    }
+
+    @Test
     @DisplayName("지시문은 행을 트리 폴더로 옮기는 screen.dropRows 와 쓸 수 있는 그리드(dropTo)를 알린다")
     void promptMentionsDropRows() {
         assertThat(AiPanelPrompt.SYSTEM).contains("screen.dropRows(gridId, [행 키], 노드 id, treeId)", "dropTo", "저장 안 됨",

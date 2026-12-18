@@ -614,4 +614,77 @@ describe("AiPanelHost", () => {
     // 지난 질문의 화면 JSON 은 다시 보내지 않는다.
     expect(JSON.stringify(h.step.mock.calls[2][0].messages)).not.toContain("ChoicePicker");
   });
+
+  describe("이 화면 할 일", () => {
+    const tasksUi = (surfaceId: string) => [
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId,
+          catalogId: "dmes-chat/v1",
+          components: [
+            { id: "root", component: "PickList", label: "할 일", options: [{ value: "가", title: "메모에 가 넣고 저장", sub: "저장 전 확인" }], actionLabel: "이 일 하기", action: { event: { name: "do_task" } } },
+          ],
+        },
+      },
+    ];
+    const showTasks = (surfaceId: string) => ({ text: "할 수 있는 일입니다", toolCalls: [{ id: `s${surfaceId}`, name: "show_ui", input: { ui: tasksUi(surfaceId) }, invalid: false }], finish: "tool", thinking: false, remainingToday: 1 });
+    const button = () => el.querySelector('[data-testid="chat-screen-tasks"]') as HTMLButtonElement;
+
+    it("누르면 [할 일 목록] 질문을 보내고, 채팅에는 짧은 한 줄만 보인다", async () => {
+      grid("t1", { "1": "a" });
+      h.step.mockResolvedValueOnce(text("끝"));
+      expect([button().textContent, button().disabled]).toEqual(["이 화면 할 일", false]);
+      await click("chat-screen-tasks");
+      await idle();
+      expect(h.step).toHaveBeenCalledTimes(1);
+      const sent = h.step.mock.calls[0][0].messages.at(-1).text as string;
+      expect(sent).toContain("[할 일 목록]");
+      expect(sent).toContain("screen_tasks");
+      expect([...el.querySelectorAll(".cm-chat__user")].at(-1)?.textContent).toBe("이 화면에서 할 수 있는 일");
+    });
+
+    it("열린 화면이 없으면 막힌다", async () => {
+      active = null;
+      await render();
+      expect(button().disabled).toBe(true);
+    });
+
+    it("화면 정보가 없으면 AI 를 부르지 않고 안내한다", async () => {
+      await click("chat-screen-tasks");
+      expect(h.step).not.toHaveBeenCalled();
+      expect(el.textContent).toContain("AI 가 읽을 수 있는 목록·입력·단추가 없습니다");
+    });
+
+    it("할 일을 고르면 작은 화면 답으로 이어 하고, 저장은 확인 카드를 거친다", async () => {
+      const rows = grid("t1", { "1": "" });
+      const rects = vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+      const run = vi.fn();
+      const save: ScreenAction = { id: "save", label: "저장", place: "", kind: "confirm", startsNew: false, disabled: false, el: () => null, run };
+      undo.push(screenOpsStore.registerAction("t1", "page", { list: () => [save] }));
+      h.step.mockResolvedValueOnce(showTasks("screen_tasks"));
+      await click("chat-screen-tasks");
+      await idle();
+      const box = el.querySelector('[data-testid="chat-ui"]') as HTMLElement;
+      expect(box.textContent).toContain("메모에 가 넣고 저장");
+      await act(async () => (box.querySelector('[role="radio"]') as HTMLElement).click());
+      h.sandbox.mockImplementation(async (_c: string, o: { call: (n: string, a: unknown[]) => Promise<unknown> }) => {
+        await o.call("fillCell", ["main", "1", "memo", "가"]);
+        return { ok: true, value: await o.call("press", ["저장"]) };
+      });
+      h.step.mockResolvedValueOnce(tool("run_code", { code: "x" })).mockResolvedValueOnce(text("저장했습니다"));
+      await act(async () => ([...box.querySelectorAll("button")].find((b) => b.textContent === "이 일 하기") as HTMLElement).click());
+      await until(() => el.querySelector('[data-testid="chat-confirm"]'));
+      expect(run).not.toHaveBeenCalled();
+      const sentQ = h.step.mock.calls[1][0].messages.at(-1).text as string;
+      expect(sentQ).toContain("작은 화면 screen_tasks 에서 「이 일 하기」(do_task)");
+      expect(sentQ).toContain('값: {"value":"가"}');
+      expect([...el.querySelectorAll(".cm-chat__user")].at(-1)?.textContent).toBe("이 일 하기 · 메모에 가 넣고 저장");
+      await act(async () => ([...el.querySelectorAll('[data-testid="chat-confirm"] button')].at(-1) as HTMLElement).click());
+      await idle();
+      expect(rows["1"]).toBe("가");
+      expect(run).toHaveBeenCalledTimes(1);
+      rects.mockRestore();
+    });
+  });
 });

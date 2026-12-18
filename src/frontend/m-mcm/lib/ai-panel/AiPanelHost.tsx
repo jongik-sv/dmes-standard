@@ -16,7 +16,7 @@ import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-stor
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep, sendFeedback } from "./api";
 import { downloadChat, pressedLine, type ChatItemMeta } from "./chat-export";
-import { uiActionLine, uiActionQuestion, uiActionValues } from "./ui-action";
+import { uiActionLine, uiActionQuestion } from "./ui-action";
 import { blockedReason } from "./dialog-block";
 import { buildFeedbackParams, didWork, shouldAskFeedback } from "./feedback";
 import { newTurnState, runScreenCode, type ConfirmOptions } from "./code-runner";
@@ -24,6 +24,7 @@ import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
 import { runMenuCommand } from "./menu-cli";
 import { screenText } from "./screen-text";
+import { pickedValuesFor, SCREEN_TASKS_LABEL, SCREEN_TASKS_NO_SCREEN, SCREEN_TASKS_SHOWN, SCREEN_TASKS_TITLE, screenTasksQuestion } from "./screen-tasks";
 import type { TurnRecord } from "./types";
 
 const OPEN_WAIT_MS = 10_000;
@@ -454,6 +455,19 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     setConfirm(null);
   };
 
+  /** 「이 화면 할 일」 — 지금 탭이 AI 에 알릴 것이 없으면 AI 를 부르지 않고 안내만 한다. */
+  const askScreenTasks = () => {
+    if (runRef.current) return;
+    const t = tabOf(latest.current.activeTabId);
+    if (!t) return;
+    if (!createScreenSession(() => screenOpsStore.get(t.id), { blocked: blockedReason }).describe()) {
+      push({ kind: "user", text: SCREEN_TASKS_SHOWN });
+      push({ kind: "status", text: SCREEN_TASKS_NO_SCREEN });
+      return;
+    }
+    void send(screenTasksQuestion(), { shown: SCREEN_TASKS_SHOWN });
+  };
+
   const shown = busyText != null ? target : tabs.find((t) => t.id === activeTabId);
   return (
     <>
@@ -478,6 +492,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         onRetry={() => void send(lastRef.current.question, { retryTabId: lastRef.current.tabId, images: lastRef.current.images, shown: lastRef.current.shown })}
         thinking={thinking}
         autoRun={autoRun}
+        screenTasks={{ label: SCREEN_TASKS_LABEL, title: SCREEN_TASKS_TITLE, disabled: !tabs.some((t) => t.id === activeTabId), onClick: askScreenTasks }}
         images={
           imageInput
             ? {
@@ -501,7 +516,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           if (runRef.current) return;
           const line = uiActionLine(action, items.find((x) => x.id === itemId)?.ui);
           setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: `보냄: ${line}` } : x)));
-          void send(uiActionQuestion(action), { shown: line, picked: uiActionValues(action, items.find((x) => x.id === itemId)?.ui) });
+          // 할 일 목록에서 고른 것은 할 일 문장이라 「고른 값」 으로 넘기지 않는다 — 저장·삭제 확인 카드를 건너뛰지 않게 한다.
+          void send(uiActionQuestion(action), { shown: line, picked: pickedValuesFor(action, items.find((x) => x.id === itemId)?.ui) });
         }}
         // 작은 화면 [취소] — AI 에 보내지 않고 화면만 잠근다(2026-12-15 사용자 요청).
         onUiCancel={(itemId) => {
