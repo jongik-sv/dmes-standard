@@ -6,8 +6,15 @@
  *   <li>getDisplayMedia — 화면 공유 창을 띄워 지금 탭을 기본으로 고르게 하고, 초당 10장으로 받는다.</li>
  *   <li>CropTarget + track.cropTo — 크롬·엣지에서 탭 화면 영역(.portal-shell__content-area)만 자른다.
  *       없거나 실패하면(다른 탭·창·모니터를 골랐을 때) 고른 화면 전체를 녹화한다.</li>
+ *   <li>고정 크기 캔버스 — 받은 장면을 크기가 고정된 canvas 에 옮겨 그리고(초당 10번), 그 canvas 를 녹화한다.</li>
  *   <li>MediaRecorder — MP4 를 지원하면 MP4, 아니면 WebM(vp9 → vp8 → 기본) 으로 저장한다.</li>
  * </ul>
+ *
+ * <p>캔버스로 옮기는 이유(2026-12-18 실측): 크롬 H.264(MP4) 녹화는 장면 크기가 바뀌면 인코더를 새로 시작하는데,
+ * MP4 에는 첫 크기의 설정(SPS)만 남는다. 바뀐 뒤 장면을 QuickTime(AVFoundation)이 풀지 못해 영상이 멈춘 것처럼
+ * 보였다(ffmpeg 도 매크로블록 오류). 녹화를 시작하면 크롬이 「이 탭을 공유 중」 막대를 띄워 화면 영역 높이가 줄어드는
+ * 것만으로도 생긴다(1252 → 1218). 창 크기·사이드바를 바꿔도 같다. 캔버스 크기는 그대로이므로 영상 크기도 그대로다.
+ * 캔버스 녹화를 못 하는 브라우저이거나 첫 장면이 늦으면 예전처럼 원본 스트림을 녹화한다.
  *
  * <p>멈추는 길은 둘이다. 「중지」 단추(stop)와 브라우저의 「공유 중지」 표시줄(트랙 ended).
  * 어느 쪽이든 녹화기의 stop 이벤트 한 곳에서 영상 Blob 을 만들어 done 을 푼다.
@@ -33,6 +40,32 @@ export const RECORDING_MIME_CANDIDATES = [
 /** 첫 장면을 기다리는 최대 시간. 넘으면 캡처는 snapdom 으로 돌아간다. */
 const FRAME_WAIT_MS = 1000;
 
+/** 녹화 영상 긴 변 상한(px). 넘으면 비율대로 줄인다 — 7680×4320 에서 크롬 H.264 인코더가 빈 파일을 냈다(2026-12-18 실측). */
+export const RECORD_MAX_EDGE = 3840;
+
+/** 녹화 중 「[PortalShell] 녹화 프레임 N」 을 콘솔에 남기는 간격. */
+const FRAME_LOG_MS = 5000;
+
+/** 새 장면이 없어도 이 간격마다 한 번은 다시 그린다(영상 시간이 비지 않게). */
+const RELAY_KEEPALIVE_MS = 1000;
+
+/** 시작 시점 조절 — 시험에서 줄여 쓴다. */
+export type RecordTiming = {
+  /** 첫 장면을 기다리는 최대 시간. 넘으면 원본 스트림을 그대로 녹화한다. */
+  firstFrameMs: number;
+  /** 장면 크기가 이 시간 동안 안 바뀌면 자리 잡은 것으로 본다(공유 막대가 뜨며 높이가 줄어드는 시간). */
+  settleStableMs: number;
+  /** 자리 잡기를 기다리는 최대 시간. */
+  settleMaxMs: number;
+  /** 크기를 확인하는 간격. */
+  settlePollMs: number;
+};
+
+const DEFAULT_TIMING: RecordTiming = { firstFrameMs: 1000, settleStableMs: 300, settleMaxMs: 1500, settlePollMs: 50 };
+
+/** 고정 캔버스 크기. scale 은 원본 대비 배율(긴 변 상한으로 줄였으면 1 보다 작다). */
+export type VideoBox = { width: number; height: number; scale: number };
+
 /**
  * lib.dom(TS 5.9) 에 아직 없는 화면 공유 옵션.
  * 전역 선언(declare global)으로 넣지 않는다 — shared 는 .d.ts 를 내보내므로 lib.dom 이 같은 이름을 넣으면 부딪친다.
@@ -47,6 +80,12 @@ type DisplayMediaOptions = {
 type DisplayMediaDevices = { getDisplayMedia(options?: DisplayMediaOptions): Promise<MediaStream> };
 type CropTargetApi = { fromElement(element: Element): Promise<unknown> };
 type CroppableTrack = MediaStreamTrack & { cropTo?: (cropTarget: unknown) => Promise<void> };
+type CanvasTrack = MediaStreamTrack & { requestFrame?: () => void };
+type FrameMetadata = { width: number; height: number };
+type FrameCallbackVideo = HTMLVideoElement & {
+  requestVideoFrameCallback?: (callback: (now: number, metadata: FrameMetadata) => void) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
 
 /** 화면 공유 창에 넘기는 옵션. 지금 탭을 맨 앞에 보이고, 녹화 중에 다른 화면으로 바꾸는 단추는 숨긴다. */
 export function displayMediaOptions(): DisplayMediaOptions {
@@ -89,6 +128,29 @@ export function formatElapsed(ms: number): string {
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = String(total % 60).padStart(2, "0");
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+/** 짝수로 내린다(H.264 는 짝수 크기만 받는다). 2 보다 작으면 2. */
+function evenSize(value: number): number {
+  return Math.max(2, Math.floor(value / 2) * 2);
+}
+
+/**
+ * 녹화 영상(고정 캔버스) 크기 — 첫 장면 크기를 짝수로 내리고, 긴 변이 상한을 넘으면 비율대로 줄인다.
+ */
+export function fixedVideoSize(width: number, height: number, maxEdge = RECORD_MAX_EDGE): VideoBox {
+  const longest = Math.max(width, height);
+  const scale = longest > maxEdge ? maxEdge / longest : 1;
+  return { width: evenSize(width * scale), height: evenSize(height * scale), scale };
+}
+
+/**
+ * 장면을 고정 캔버스에 그릴 크기 — 비율을 지키고, 처음 배율보다 키우지 않는다. 왼쪽 위에 그리고 남는 곳은 흰색이다.
+ * (장면이 줄면 같은 배율로, 커지면 캔버스에 맞춰 줄인다.)
+ */
+export function fitFrameSize(width: number, height: number, box: VideoBox): { width: number; height: number } {
+  const k = Math.min(box.width / width, box.height / height, box.scale);
+  return { width: Math.round(width * k), height: Math.round(height * k) };
 }
 
 /**
@@ -166,7 +228,7 @@ function hasFrame(video: HTMLVideoElement): boolean {
   return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
 }
 
-function waitForFrame(video: HTMLVideoElement): Promise<void> {
+function waitForFrame(video: HTMLVideoElement, timeoutMs = FRAME_WAIT_MS): Promise<void> {
   if (hasFrame(video)) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const done = () => {
@@ -182,10 +244,166 @@ function waitForFrame(video: HTMLVideoElement): Promise<void> {
     const timer = setTimeout(() => {
       done();
       reject(new Error("녹화 장면이 아직 없습니다."));
-    }, FRAME_WAIT_MS);
+    }, timeoutMs);
     video.addEventListener("loadeddata", onData);
     video.addEventListener("resize", onData);
   });
+}
+
+function frameSizeOf(video: HTMLVideoElement): string {
+  return `${video.videoWidth}x${video.videoHeight}`;
+}
+
+/** 장면 크기가 settleStableMs 동안 안 바뀔 때까지 기다린다(최대 settleMaxMs). 공유 막대가 뜨며 높이가 줄어드는 것을 넘긴다. */
+async function waitForStableSize(video: HTMLVideoElement, timing: RecordTiming): Promise<void> {
+  const started = Date.now();
+  let last = frameSizeOf(video);
+  let changedAt = started;
+  while (Date.now() - started < timing.settleMaxMs) {
+    await new Promise((resolve) => setTimeout(resolve, timing.settlePollMs));
+    const size = frameSizeOf(video);
+    if (size !== last) {
+      last = size;
+      changedAt = Date.now();
+    } else if (Date.now() - changedAt >= timing.settleStableMs) {
+      return;
+    }
+  }
+}
+
+type FrameWatch = {
+  /** requestVideoFrameCallback 으로 장면 수를 셀 수 있는지. */
+  readonly supported: boolean;
+  /** 지금까지 받은 장면 수. */
+  readonly count: number;
+  stop(): void;
+};
+
+/**
+ * 받은 장면 수 세기 — 탭 녹화는 화면이 바뀔 때만 장면을 준다. 녹화가 멈춘 것처럼 보일 때 장면이 실제로 들어오는지
+ * 콘솔에서 확인하려고 둔다. 「[PortalShell] 녹화 프레임 N」(5초마다·끝날 때)과 장면 크기 변화를 남긴다.
+ */
+function watchFrames(video: FrameCallbackVideo): FrameWatch {
+  if (typeof video.requestVideoFrameCallback !== "function") {
+    return { supported: false, count: 0, stop: () => undefined };
+  }
+  let count = 0;
+  let size = "";
+  let stopped = false;
+  let handle = 0;
+  const onFrame = (_now: number, metadata: FrameMetadata) => {
+    if (stopped) return;
+    count += 1;
+    const next = `${metadata.width}x${metadata.height}`;
+    if (size && next !== size) console.info(`[PortalShell] 녹화 장면 크기 ${size} → ${next}`);
+    size = next;
+    handle = video.requestVideoFrameCallback!(onFrame);
+  };
+  handle = video.requestVideoFrameCallback(onFrame);
+  const timer = setInterval(() => console.info(`[PortalShell] 녹화 프레임 ${count}`), FRAME_LOG_MS);
+  return {
+    supported: true,
+    get count() {
+      return count;
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+      video.cancelVideoFrameCallback?.(handle);
+      console.info(`[PortalShell] 녹화 프레임 ${count} (끝)`);
+    },
+  };
+}
+
+type FrameRelay = {
+  readonly stream: MediaStream;
+  readonly box: VideoBox;
+  /** 지금 장면을 캔버스에 그려 녹화기에 한 장 보낸다. */
+  draw(): void;
+  stop(): void;
+};
+
+/** 캔버스 녹화(captureStream)를 할 수 있는 브라우저인지. */
+function canRelayFrames(): boolean {
+  return (
+    typeof HTMLCanvasElement !== "undefined" &&
+    typeof (HTMLCanvasElement.prototype as { captureStream?: unknown }).captureStream === "function"
+  );
+}
+
+/**
+ * 고정 크기 캔버스로 옮겨 그리기 — 장면 크기가 바뀌어도 영상 크기가 그대로이게 한다.
+ * 초당 10번 확인하고, 새 장면이 왔을 때만(장면 수를 못 세면 늘) 그린다. 그리기는 canvas 하나에 drawImage 한 번이다.
+ *
+ * @returns 만들지 못하면 null(원본 스트림을 그대로 녹화한다).
+ */
+function startFrameRelay(video: HTMLVideoElement, frames: FrameWatch): FrameRelay | null {
+  const canvas = document.createElement("canvas");
+  const box = fixedVideoSize(video.videoWidth, video.videoHeight);
+  canvas.width = box.width;
+  canvas.height = box.height;
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) return null;
+  let stream: MediaStream;
+  try {
+    stream = canvas.captureStream(0);
+  } catch {
+    return null;
+  }
+  const track = stream.getVideoTracks()[0] as CanvasTrack | undefined;
+  if (!track) return null;
+
+  let drawnCount = -1;
+  let drawnAt = 0;
+  const draw = () => {
+    if (!hasFrame(video)) return;
+    const fit = fitFrameSize(video.videoWidth, video.videoHeight, box);
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, box.width, box.height);
+    context.drawImage(video, 0, 0, fit.width, fit.height);
+    track.requestFrame?.();
+    drawnCount = frames.count;
+    drawnAt = Date.now();
+  };
+  const timer = setInterval(() => {
+    if (frames.supported && frames.count === drawnCount && Date.now() - drawnAt < RELAY_KEEPALIVE_MS) return;
+    draw();
+  }, 1000 / RECORD_FRAME_RATE);
+  return {
+    stream,
+    box,
+    draw,
+    stop() {
+      clearInterval(timer);
+      track.stop();
+    },
+  };
+}
+
+/**
+ * 녹화할 스트림을 고른다 — 고정 크기 캔버스를 만들 수 있으면 그 스트림, 아니면 원본 스트림.
+ * 첫 장면을 기다리고, 시작 직후 크기가 바뀌는 동안(공유 막대) 기다렸다가 자리 잡은 크기로 캔버스를 만든다.
+ */
+async function prepareFrameRelay(
+  video: HTMLVideoElement,
+  frames: FrameWatch,
+  timing: RecordTiming
+): Promise<FrameRelay | null> {
+  if (!canRelayFrames()) return null;
+  try {
+    await waitForFrame(video, timing.firstFrameMs);
+  } catch {
+    console.warn("[PortalShell] 첫 녹화 장면이 늦어 원본 그대로 녹화합니다 — 크기가 바뀌면 QuickTime 에서 멈춰 보일 수 있습니다");
+    return null;
+  }
+  await waitForStableSize(video, timing);
+  try {
+    return startFrameRelay(video, frames);
+  } catch (err) {
+    console.warn("[PortalShell] 고정 크기 캔버스를 만들지 못해 원본 그대로 녹화합니다", err);
+    return null;
+  }
 }
 
 async function grabFramePng(video: HTMLVideoElement): Promise<Blob> {
@@ -208,9 +426,14 @@ async function grabFramePng(video: HTMLVideoElement): Promise<Blob> {
  * 녹화를 시작한다. 사용자가 누른 그 순간(클릭 처리기 안, 첫 await 전)에 불러야 브라우저가 공유 창을 띄운다.
  *
  * @param target 잘라 낼 화면 영역. null 이거나 자를 수 없으면 고른 화면 전체를 녹화한다.
+ * @param timingOverride 시작 시점 조절(시험용). 보통은 넘기지 않는다.
  * @returns 녹화. 공유 창에서 취소하면 null.
  */
-export async function startScreenRecording(target: Element | null): Promise<ScreenRecording | null> {
+export async function startScreenRecording(
+  target: Element | null,
+  timingOverride: Partial<RecordTiming> = {}
+): Promise<ScreenRecording | null> {
+  const timing = { ...DEFAULT_TIMING, ...timingOverride };
   const mediaDevices = navigator.mediaDevices as unknown as DisplayMediaDevices;
   // 이 앞에 await 를 두지 않는다 — 누른 순간이 지나면 브라우저가 공유 창을 막는다.
   const streamPromise = mediaDevices.getDisplayMedia(displayMediaOptions());
@@ -233,16 +456,31 @@ export async function startScreenRecording(target: Element | null): Promise<Scre
   }
   const cropped = await cropTrack(track, cropTarget);
 
+  const frameSource = createFrameSource(stream);
+  const frames = watchFrames(frameSource);
+  const relay = await prepareFrameRelay(frameSource, frames, timing);
+  const releaseFrames = () => {
+    relay?.stop();
+    frames.stop();
+    frameSource.pause();
+    frameSource.srcObject = null;
+  };
+  // 공유 창을 고른 뒤 자리 잡기를 기다리는 동안 「공유 중지」 를 눌렀으면 녹화하지 않는다.
+  if (track.readyState === "ended") {
+    releaseFrames();
+    releaseTracks();
+    return null;
+  }
+
   const requestedMime = pickRecordingMime((type) => MediaRecorder.isTypeSupported(type));
   let recorder: MediaRecorder;
   try {
-    recorder = new MediaRecorder(stream, requestedMime ? { mimeType: requestedMime } : undefined);
+    recorder = new MediaRecorder(relay?.stream ?? stream, requestedMime ? { mimeType: requestedMime } : undefined);
   } catch (err) {
+    releaseFrames();
     releaseTracks();
     throw err;
   }
-
-  const frameSource = createFrameSource(stream);
   const chunks: Blob[] = [];
   let finished = false;
   let resolveDone: (blob: Blob) => void = () => {};
@@ -264,8 +502,7 @@ export async function startScreenRecording(target: Element | null): Promise<Scre
   const release = () => {
     track.removeEventListener("ended", onTrackEnded);
     releaseTracks();
-    frameSource.pause();
-    frameSource.srcObject = null;
+    releaseFrames();
   };
 
   recorder.addEventListener("dataavailable", (event) => {
@@ -295,6 +532,13 @@ export async function startScreenRecording(target: Element | null): Promise<Scre
     release();
     throw err;
   }
+  // 녹화기가 첫 장면을 바로 받게 한 번 그린다(멈춘 화면이면 다음 장면이 늦게 온다).
+  relay?.draw();
+  console.info(
+    relay
+      ? `[PortalShell] 녹화 시작 ${relay.box.width}x${relay.box.height} (고정 크기)`
+      : `[PortalShell] 녹화 시작 ${frameSizeOf(frameSource)} (원본 그대로)`
+  );
 
   return {
     mimeType: recorder.mimeType || requestedMime || "video/webm",
