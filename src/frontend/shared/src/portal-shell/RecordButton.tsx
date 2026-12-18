@@ -109,10 +109,13 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
                 // 영상을 먼저 받는다. 연속 내려받기가 막히면 동작 기록만 빠진다.
                 downloadBlob(blob, videoFileName);
                 const eventsSaved = downloadEventsText(overlay.toText(title), videoFileName);
+                // 두 번째 파일은 브라우저가 「여러 파일 다운로드」 를 물을 수 있다(막아도 오류가 나지 않아 알 수 없다).
                 notifications.show({
-                  message: eventsSaved ? "녹화 영상과 동작 기록을 내려받았습니다." : "녹화 영상을 내려받았습니다.",
+                  message: eventsSaved
+                    ? "녹화 영상과 동작 기록을 내려받았습니다. 동작 기록이 안 보이면 브라우저의 「여러 파일 다운로드」 를 허용하세요."
+                    : "녹화 영상을 내려받았습니다.",
                   color: "teal",
-                  autoClose: 2000,
+                  autoClose: eventsSaved ? 4000 : 2000,
                 });
               },
               (err: unknown) => {

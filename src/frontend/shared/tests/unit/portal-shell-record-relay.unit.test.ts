@@ -31,13 +31,15 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("fixedVideoSize", () => {
   it("짝수로 내린다(H.264 는 짝수 크기)", () => {
-    expect(fixedVideoSize(2695, 2031)).toEqual({ width: 2694, height: 2030, scale: 1 });
+    expect(fixedVideoSize(2151, 1217)).toEqual({ width: 2150, height: 1216, scale: 1 });
     expect(fixedVideoSize(2152, 1218)).toEqual({ width: 2152, height: 1218, scale: 1 });
   });
 
   it(`긴 변이 ${RECORD_MAX_EDGE} 을 넘으면 비율대로 줄인다(너무 크면 인코더가 빈 파일을 냈다)`, () => {
-    expect(fixedVideoSize(7680, 4320)).toEqual({ width: 3840, height: 2160, scale: 0.5 });
-    expect(fixedVideoSize(4320, 7680)).toEqual({ width: 2160, height: 3840, scale: 0.5 });
+    expect(fixedVideoSize(5120, 2880)).toEqual({ width: 2560, height: 1440, scale: 0.5 });
+    expect(fixedVideoSize(2880, 5120)).toEqual({ width: 1440, height: 2560, scale: 0.5 });
+    // 화면 영역 2694×2030(사용자 영상) → 2560×1928
+    expect(fixedVideoSize(2694, 2030)).toEqual({ width: 2560, height: 1928, scale: 2560 / 2694 });
   });
 
   it("0 이하 크기는 2×2 로 막는다", () => {
@@ -57,9 +59,9 @@ describe("fitFrameSize", () => {
   });
 
   it("캔버스를 줄여 만들었으면(긴 변 상한) 그 배율을 그대로 쓴다", () => {
-    const capped = fixedVideoSize(7680, 4320);
-    expect(fitFrameSize(7680, 4320, capped)).toEqual({ width: 3840, height: 2160 });
-    expect(fitFrameSize(3840, 2160, capped)).toEqual({ width: 1920, height: 1080 });
+    const capped = fixedVideoSize(5120, 2880);
+    expect(fitFrameSize(5120, 2880, capped)).toEqual({ width: 2560, height: 1440 });
+    expect(fitFrameSize(2560, 1440, capped)).toEqual({ width: 1280, height: 720 });
   });
 });
 
@@ -86,14 +88,14 @@ describe("startScreenRecording — 고정 크기 캔버스로 옮겨 녹화", ()
   });
 
   it("녹화기는 화면 공유 스트림이 아니라 캔버스 스트림을 받고, 캔버스는 첫 장면 크기(짝수)다", async () => {
-    frames.setSize(2695, 2031);
+    frames.setSize(2151, 1217);
     relay = installFakeFrameRelay();
     const recording = (await startScreenRecording(area, FAST))!;
     const recorder = fake.lastRecorder();
     expect(recorder.stream).toBe(relay.lastStream());
     expect(recorder.stream.track).not.toBe(fake.lastTrack());
     expect(relay.canvases).toHaveLength(1);
-    expect({ width: relay.canvases[0].width, height: relay.canvases[0].height }).toEqual({ width: 2694, height: 2030 });
+    expect({ width: relay.canvases[0].width, height: relay.canvases[0].height }).toEqual({ width: 2150, height: 1216 });
     recording.stop();
     await recording.done;
   });

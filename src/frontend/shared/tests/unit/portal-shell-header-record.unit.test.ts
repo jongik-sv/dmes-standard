@@ -276,7 +276,7 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     // 연속 내려받기가 막혀도 기록을 잃지 않게 콘솔에도 남긴다.
     expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[PortalShell\] 녹화 동작 기록\n# 화면 녹화 동작 기록/));
     expect(track.stop).toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "녹화 영상과 동작 기록을 내려받았습니다." }));
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/^녹화 영상과 동작 기록을 내려받았습니다\. 동작 기록이 안 보이면 브라우저의 「여러 파일 다운로드」 를 허용하세요\.$/) }));
     await waitUntil(() => expect(isRecording()).toBe(false));
     expect(record().textContent).toBe("녹화");
     expect(record().disabled).toBe(false);
@@ -318,7 +318,7 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     act(() => fake.lastTrack().endByBrowser());
     await waitUntil(() => expect(downloads).toHaveLength(2));
     expect(downloads[0]).toMatch(/\.mp4$/);
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "녹화 영상과 동작 기록을 내려받았습니다." }));
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/^녹화 영상과 동작 기록을 내려받았습니다\. 동작 기록이 안 보이면 브라우저의 「여러 파일 다운로드」 를 허용하세요\.$/) }));
     await waitUntil(() => expect(record().textContent).toBe("녹화"));
   });
 

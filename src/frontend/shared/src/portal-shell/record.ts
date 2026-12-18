@@ -40,8 +40,11 @@ export const RECORDING_MIME_CANDIDATES = [
 /** 첫 장면을 기다리는 최대 시간. 넘으면 캡처는 snapdom 으로 돌아간다. */
 const FRAME_WAIT_MS = 1000;
 
-/** 녹화 영상 긴 변 상한(px). 넘으면 비율대로 줄인다 — 7680×4320 에서 크롬 H.264 인코더가 빈 파일을 냈다(2026-12-18 실측). */
-export const RECORD_MAX_EDGE = 3840;
+/**
+ * 녹화 영상 긴 변 상한(px). 넘으면 비율대로 줄인다 — 아주 큰 장면(약 5400×4000)에서 크롬 H.264 인코더가
+ * 빈 파일을 냈다(2026-12-18 실측). 2560 이면 화면 영역 1920px 도 글자가 읽힌다(약 1.3배).
+ */
+export const RECORD_MAX_EDGE = 2560;
 
 /** 녹화 중 「[PortalShell] 녹화 프레임 N」 을 콘솔에 남기는 간격. */
 const FRAME_LOG_MS = 5000;
