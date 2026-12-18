@@ -33,6 +33,8 @@ import { Dashboard } from "./dashboard/Dashboard";
 import { FavoriteFolderPickerModal, type FavoriteFolderChoice } from "./FavoriteFolderPickerModal";
 import { TabPageContext } from "./tab-page-context";
 import { captureFileName, capturePng, downloadBlob, startClipboardWrite } from "./capture";
+import type { ScreenRecording } from "./record";
+import { RecordButton } from "./RecordButton";
 import { CarryStateProvider, createCarryRegistryMap, type CarryRegistry } from "./carry-state";
 import { MdmMetaProvider, mdmMetaTabProps } from "../mdm-meta/context";
 import { ErrorBoundary } from "../components/error-boundary";
@@ -86,6 +88,27 @@ export interface PortalShellWidgetDock {
 }
 
 const EMPTY_WIDGET_REGISTRY: WidgetRegistry = {};
+
+/** 「녹화」 화면 영역(CropTarget 으로 자르는 대상). 「캡처」 도 같은 영역을 찍는다. */
+function contentArea(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".portal-shell__content-area");
+}
+
+/**
+ * 녹화 중 캡처 — 녹화 영상의 지금 장면을 PNG 로 만든다. 실패하면 snapdom 으로 찍는다.
+ * 걸린 시간을 console.info 로 남긴다(시험판 측정용).
+ */
+async function grabRecordingFrame(recording: ScreenRecording, target: HTMLElement): Promise<Blob> {
+  const started = performance.now();
+  try {
+    const blob = await recording.grabFramePng();
+    console.info(`[PortalShell] 녹화 장면 캡처 ${Math.round(performance.now() - started)}ms`);
+    return blob;
+  } catch (err) {
+    console.warn("[PortalShell] 녹화 장면을 쓰지 못해 snapdom 으로 찍습니다", err);
+    return capturePng(target);
+  }
+}
 
 function flattenMenuLeaves(items: PortalShellMenuItem[]): PortalShellMenuItem[] {
   return items.flatMap((item) => {
@@ -619,16 +642,29 @@ export function PortalShell({
     [menuSearchItemByPageId, resolvedHomePageId]
   );
 
+  // 머리 「녹화」 단추 — 녹화 상태(지난 시간 포함)는 RecordButton 이 갖고, 셸은 녹화 중 캡처에 쓸 녹화만 ref 로 받는다.
+  const recordingRef = useRef<ScreenRecording | null>(null);
+  const handleRecordingChange = useCallback((recording: ScreenRecording | null) => {
+    recordingRef.current = recording;
+  }, []);
+  const activeTabTitle = activeTab?.title;
+  const getRecordTitle = useCallback(() => activeTabTitle, [activeTabTitle]);
+
   /**
    * 탭 우클릭 '캡처'·머리 「캡처」 단추 — 그 탭 화면을 PNG 로 내려받고 클립보드에도 넣는다.
    * 보이는 화면만 찍히므로 다른 탭이면 먼저 그 탭으로 옮긴다. 찍기·내려받기·클립보드는 ./capture 가 맡는다.
    *
    * <p>클립보드 쓰기는 누른 순간에 시작해야 브라우저가 허용하므로, 첫 await 전에 시작하고 그림은 나중에 채운다.
+   *
+   * <p>「녹화」 중이고 화면 영역만 잘라 녹화하고 있으면, 지금 탭은 snapdom 대신 녹화 영상의 지금 장면을 쓴다
+   * (DOM 을 복사하지 않아 빠르다). 다른 탭이거나 자르지 못한 녹화(화면 전체)면 snapdom 으로 찍는다.
    */
   const captureTab = useCallback(
     async (tabId: string) => {
       const tab = tabs.find((t) => t.id === tabId);
       if (!tab) return;
+      const recording = recordingRef.current;
+      const frameSource = recording?.cropped && tabId === activeTabIdRef.current ? recording : null;
       let resolvePng: (blob: Blob) => void = () => {};
       let rejectPng: (reason: unknown) => void = () => {};
       const png = new Promise<Blob>((resolve, reject) => {
@@ -644,9 +680,9 @@ export function PortalShell({
             requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
           );
         }
-        const target = document.querySelector<HTMLElement>(".portal-shell__content-area");
+        const target = contentArea();
         if (!target) throw new Error("캡처할 화면 영역이 없습니다.");
-        const blob = await capturePng(target);
+        const blob = frameSource ? await grabRecordingFrame(frameSource, target) : await capturePng(target);
         resolvePng(blob);
         downloadBlob(blob, captureFileName(tab.title));
         const inClipboard = await copied;
@@ -832,7 +868,7 @@ export function PortalShell({
           }}
           toolsSlot={
             <>
-              {/* 「캡처」 는 도크·옆 칸 유무와 상관없이 늘 맨 앞(「도구」 왼쪽)에 둔다. */}
+              {/* 「캡처」·「녹화」 는 도크·옆 칸 유무와 상관없이 늘 맨 앞(「도구」 왼쪽)에 둔다. */}
               <button
                 type="button"
                 className="portal-shell__capture"
@@ -845,6 +881,12 @@ export function PortalShell({
                 <IconCamera size={16} stroke={2} />
                 <span>캡처</span>
               </button>
+              <RecordButton
+                canStart={!!activeTab}
+                getTarget={contentArea}
+                getTitle={getRecordTitle}
+                onRecordingChange={handleRecordingChange}
+              />
               {dockTools}
               {sidePanel && (
                 <button

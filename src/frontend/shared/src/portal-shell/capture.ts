@@ -95,9 +95,12 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** 내려받을 파일 이름: {탭 제목}-{ISO 시각}.png. 파일 이름에 못 쓰는 글자는 _ 로 바꾼다. */
-export function captureFileName(title: string | undefined, now: Date = new Date()): string {
+/**
+ * 내려받을 파일 이름: {탭 제목}-{ISO 시각}.{확장자}. 파일 이름에 못 쓰는 글자는 _ 로 바꾼다.
+ * 확장자는 기본 png 이고, 녹화(./record)는 mp4·webm 을 넘긴다.
+ */
+export function captureFileName(title: string | undefined, now: Date = new Date(), extension = "png"): string {
   const tabTitle = title?.replace(/[\\/:*?"<>|]/g, "_") || "screen";
   const ts = now.toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  return `${tabTitle}-${ts}.png`;
+  return `${tabTitle}-${ts}.${extension}`;
 }
