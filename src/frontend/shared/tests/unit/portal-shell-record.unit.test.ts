@@ -129,12 +129,12 @@ describe("startScreenRecording", () => {
     vi.useRealTimers();
   });
 
-  it("누른 그 순간(첫 await 전)에 공유 창을 연다 — 초당 10장, 지금 탭을 기본으로, 소리 없이", async () => {
+  it("누른 그 순간(첫 await 전)에 공유 창을 연다 — 초당 10장, 지금 탭을 기본으로, 커서 넣고, 소리 없이", async () => {
     const pending = startScreenRecording(area);
     expect(fake.getDisplayMedia).toHaveBeenCalledTimes(1);
     expect(fake.getDisplayMedia).toHaveBeenCalledWith(displayMediaOptions());
     expect(displayMediaOptions()).toEqual({
-      video: { frameRate: 10, displaySurface: "browser" },
+      video: { frameRate: 10, displaySurface: "browser", cursor: "always" },
       audio: false,
       preferCurrentTab: true,
       selfBrowserSurface: "include",

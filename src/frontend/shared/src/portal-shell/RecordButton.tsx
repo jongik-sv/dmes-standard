@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { notifications } from "@mantine/notifications";
 import { IconVideo } from "@tabler/icons-react";
 import { downloadBlob } from "./capture";
+import { recordingEventsFileName, startRecordOverlay } from "./record-overlay";
 import {
   formatElapsed,
   recordingFileName,
@@ -24,8 +25,29 @@ export type RecordButtonProps = {
 };
 
 /**
+ * 동작 기록 파일을 내려받는다. 콘솔에도 같은 내용을 남긴다 — 브라우저가 연속 내려받기를 막아
+ * 두 번째 파일이 안 받아져도(영상만 받음) 기록을 잃지 않게.
+ *
+ * @returns 내려받기를 시작했으면 true.
+ */
+function downloadEventsText(text: string, videoFileName: string): boolean {
+  console.info(`[PortalShell] 녹화 동작 기록\n${text}`);
+  try {
+    // BOM — 윈도 메모장 등이 UTF-8 한글을 바로 읽게.
+    downloadBlob(new Blob(["\ufeff", text], { type: "text/plain;charset=utf-8" }), recordingEventsFileName(videoFileName));
+    return true;
+  } catch (err) {
+    console.warn("[PortalShell] 동작 기록을 내려받지 못했습니다", err);
+    return false;
+  }
+}
+
+/**
  * 포털 머리 「녹화」 단추(시험판). 누르면 화면 공유 창이 뜨고, 고르면 녹화를 시작한다.
  * 녹화 중에는 빨간 점과 「중지 0:12」 처럼 지난 시간을 보이고, 다시 누르면 멈추고 영상을 내려받는다.
+ *
+ * <p>녹화하는 동안 표시 층(./record-overlay)이 클릭·드래그·특수 키·오류를 화면에 그려 영상에 함께 찍히게 하고,
+ * 멈추면 영상 옆에 같은 이름의 동작 기록(-events.txt)도 내려받는다.
  *
  * <p>지난 시간은 1초마다 이 단추만 다시 그린다(셸 전체를 다시 그리지 않으려고 상태를 여기 둔다).
  */
@@ -74,22 +96,33 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
           setStartedAt(recording.startedAt);
           setNow(recording.startedAt);
           onRecordingChange?.(recording);
+          const overlay = startRecordOverlay({ startedAt: recording.startedAt, getArea: getTarget });
           void recording.done
             .then(
               (blob) => {
+                overlay.stop();
                 if (blob.size === 0) {
                   notifications.show({ message: "녹화된 내용이 없습니다.", color: "gray", autoClose: 2000 });
                   return;
                 }
-                downloadBlob(blob, recordingFileName(title, blob.type || recording.mimeType, new Date(recording.startedAt)));
-                notifications.show({ message: "녹화 영상을 내려받았습니다.", color: "teal", autoClose: 2000 });
+                const videoFileName = recordingFileName(title, blob.type || recording.mimeType, new Date(recording.startedAt));
+                // 영상을 먼저 받는다. 연속 내려받기가 막히면 동작 기록만 빠진다.
+                downloadBlob(blob, videoFileName);
+                const eventsSaved = downloadEventsText(overlay.toText(title), videoFileName);
+                notifications.show({
+                  message: eventsSaved ? "녹화 영상과 동작 기록을 내려받았습니다." : "녹화 영상을 내려받았습니다.",
+                  color: "teal",
+                  autoClose: 2000,
+                });
               },
               (err: unknown) => {
+                overlay.stop();
                 console.error("[PortalShell] recording failed", err);
                 notifications.show({ message: "녹화하지 못했습니다.", color: "red", autoClose: 3000 });
               }
             )
             .finally(() => {
+              overlay.stop();
               recordingRef.current = null;
               setStartedAt(null);
               onRecordingChange?.(null);
@@ -112,7 +145,7 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
     ? "녹화를 멈추고 영상을 내려받습니다"
     : unsupported
       ? `녹화할 수 없습니다 — ${unsupported}`
-      : "지금 화면을 동영상(초당 10장)으로 녹화합니다. 다시 누르면 멈추고 내려받습니다";
+      : "지금 화면을 동영상(초당 10장)으로 녹화합니다. 클릭·드래그·특수 키·오류를 화면에 표시하고, 다시 누르면 영상과 동작 기록을 내려받습니다";
 
   return (
     <button

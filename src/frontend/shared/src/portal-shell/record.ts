@@ -71,7 +71,11 @@ export type VideoBox = { width: number; height: number; scale: number };
  * 전역 선언(declare global)으로 넣지 않는다 — shared 는 .d.ts 를 내보내므로 lib.dom 이 같은 이름을 넣으면 부딪친다.
  */
 type DisplayMediaOptions = {
-  video: MediaTrackConstraints & { displaySurface?: "browser" | "window" | "monitor" };
+  video: MediaTrackConstraints & {
+    displaySurface?: "browser" | "window" | "monitor";
+    /** 커서를 영상에 넣을지. 창·화면 공유에 쓴다(탭 공유는 브라우저가 정한다 — 맥 크롬은 넣는다). */
+    cursor?: "always" | "motion" | "never";
+  };
   audio: boolean;
   preferCurrentTab?: boolean;
   selfBrowserSurface?: "include" | "exclude";
@@ -87,10 +91,10 @@ type FrameCallbackVideo = HTMLVideoElement & {
   cancelVideoFrameCallback?: (handle: number) => void;
 };
 
-/** 화면 공유 창에 넘기는 옵션. 지금 탭을 맨 앞에 보이고, 녹화 중에 다른 화면으로 바꾸는 단추는 숨긴다. */
+/** 화면 공유 창에 넘기는 옵션. 지금 탭을 맨 앞에 보이고, 녹화 중에 다른 화면으로 바꾸는 단추는 숨긴다. 커서는 늘 넣는다. */
 export function displayMediaOptions(): DisplayMediaOptions {
   return {
-    video: { frameRate: RECORD_FRAME_RATE, displaySurface: "browser" },
+    video: { frameRate: RECORD_FRAME_RATE, displaySurface: "browser", cursor: "always" },
     audio: false,
     preferCurrentTab: true,
     selfBrowserSurface: "include",

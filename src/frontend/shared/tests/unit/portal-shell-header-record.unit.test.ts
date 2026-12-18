@@ -3,6 +3,7 @@
  * 포털 머리 「녹화」 단추(시험판) — 「캡처」 오른쪽에 있고, 누르면 화면 공유 창을 거쳐 녹화한다.
  * 녹화 중에는 빨간 점과 「중지 0:12」 를 보이고, 누르거나 브라우저 「공유 중지」 로 멈추면 영상을 내려받는다.
  * 녹화 중 「캡처」 는 snapdom 대신 녹화 장면 한 장을 쓴다.
+ * 녹화 중에는 표시 층이 동작·오류를 그리고, 멈추면 영상과 같은 이름의 동작 기록(-events.txt)도 내려받는다.
  */
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,6 +117,7 @@ async function waitUntil(check: () => void) {
 describe("PortalShell 머리 「녹화」 단추", () => {
   let rendered: Rendered | null = null;
   let downloads: string[] = [];
+  let blobs: Blob[] = [];
   let clipboardWrites: Array<Promise<Blob>> = [];
   let fake: FakeScreenRecording;
   let frames: FakeVideoFrames | null = null;
@@ -152,11 +154,15 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     snapdom.mockImplementation(async () => ({ toBlob }));
     notify.mockReset();
     downloads = [];
+    blobs = [];
     clipboardWrites = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       downloads.push(this.download);
     });
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:record");
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      blobs.push(blob as Blob);
+      return "blob:record";
+    });
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ authenticated: false, user: null }), { status: 200 })));
     vi.stubGlobal("ClipboardItem", FakeClipboardItem);
@@ -190,7 +196,7 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     expect(record().textContent).toBe("녹화");
     expect(record().getAttribute("aria-label")).toBe("화면 녹화");
     expect(record().disabled).toBe(false);
-    expect(record().title).toBe("지금 화면을 동영상(초당 10장)으로 녹화합니다. 다시 누르면 멈추고 내려받습니다");
+    expect(record().title).toBe("지금 화면을 동영상(초당 10장)으로 녹화합니다. 클릭·드래그·특수 키·오류를 화면에 표시하고, 다시 누르면 영상과 동작 기록을 내려받습니다");
   });
 
   it("https·localhost 가 아니면 막고 title 로 이유를 보인다", async () => {
@@ -253,18 +259,46 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     expect(record().textContent).toBe("중지 1:12");
   });
 
-  it("「중지」 를 누르면 멈추고 「탭 제목-시각.mp4」 로 내려받은 뒤 원래대로 돌아간다", async () => {
+  it("「중지」 를 누르면 멈추고 「탭 제목-시각.mp4」 와 같은 이름의 동작 기록을 내려받은 뒤 원래대로 돌아간다", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     await renderWithTab();
     await startRecording();
     const track = fake.lastTrack();
     act(() => record().click());
-    await waitUntil(() => expect(downloads).toHaveLength(1));
+    await waitUntil(() => expect(downloads).toHaveLength(2));
     expect(downloads[0]).toMatch(/^A-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.mp4$/);
+    expect(downloads[1]).toBe(downloads[0].replace(/\.mp4$/, "-events.txt"));
+    const events = await blobs[1].text();
+    expect(blobs[1].type).toBe("text/plain;charset=utf-8");
+    expect(events).toContain("# 화면: A · 녹화 시작: ");
+    expect(events).toMatch(/\t클릭\t녹화 중지\n/);
+    expect(events).toMatch(/\t녹화 끝\n$/);
+    // 연속 내려받기가 막혀도 기록을 잃지 않게 콘솔에도 남긴다.
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[PortalShell\] 녹화 동작 기록\n# 화면 녹화 동작 기록/));
     expect(track.stop).toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "녹화 영상을 내려받았습니다." }));
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "녹화 영상과 동작 기록을 내려받았습니다." }));
     await waitUntil(() => expect(isRecording()).toBe(false));
     expect(record().textContent).toBe("녹화");
     expect(record().disabled).toBe(false);
+  });
+
+  it("녹화하는 동안만 표시 층을 켠다 — 오류 알림을 빨간 띠로 보이고, 멈추면 걷는다", async () => {
+    await renderWithTab();
+    expect(document.querySelector("[data-record-overlay]")).toBeNull();
+    await startRecording();
+    expect(document.querySelector("[data-record-overlay]")).not.toBeNull();
+    const { notificationsStore } = await vi.importActual<typeof import("@mantine/notifications")>("@mantine/notifications");
+    act(() => {
+      notificationsStore.setState((state) => ({
+        ...state,
+        notifications: [...state.notifications, { id: "e1", message: "저장하지 못했습니다.", color: "red" }],
+      }));
+    });
+    expect(document.querySelector(".record-overlay__error")?.textContent).toContain("오류: 저장하지 못했습니다.");
+    act(() => record().click());
+    await waitUntil(() => expect(downloads).toHaveLength(2));
+    expect(document.querySelector("[data-record-overlay]")).toBeNull();
+    expect(await blobs[1].text()).toMatch(/\t오류\t저장하지 못했습니다\.\t오류 알림/);
   });
 
   it("MP4 를 지원하지 않으면 webm 으로 내려받는다", async () => {
@@ -273,17 +307,18 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     await startRecording();
     expect(fake.lastRecorder().mimeType).toBe("video/webm;codecs=vp9");
     act(() => record().click());
-    await waitUntil(() => expect(downloads).toHaveLength(1));
+    await waitUntil(() => expect(downloads).toHaveLength(2));
     expect(downloads[0]).toMatch(/^A-.*\.webm$/);
+    expect(downloads[1]).toMatch(/^A-.*-events\.txt$/);
   });
 
   it("브라우저 「공유 중지」 표시줄로 멈춰도 같은 내려받기를 한다", async () => {
     await renderWithTab();
     await startRecording();
     act(() => fake.lastTrack().endByBrowser());
-    await waitUntil(() => expect(downloads).toHaveLength(1));
+    await waitUntil(() => expect(downloads).toHaveLength(2));
     expect(downloads[0]).toMatch(/\.mp4$/);
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "녹화 영상을 내려받았습니다." }));
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: "녹화 영상과 동작 기록을 내려받았습니다." }));
     await waitUntil(() => expect(record().textContent).toBe("녹화"));
   });
 
@@ -322,7 +357,7 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     const track = fake.lastTrack();
     rendered!.unmount();
     rendered = null;
-    await vi.waitFor(() => expect(downloads).toHaveLength(1));
+    await vi.waitFor(() => expect(downloads).toHaveLength(2));
     expect(downloads[0]).toMatch(/\.mp4$/);
     expect(track.stop).toHaveBeenCalled();
   });
@@ -353,6 +388,10 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     expect(snapdom).toHaveBeenCalledTimes(1);
     expect(frames.drawImage).not.toHaveBeenCalled();
     await expect(clipboardWrites[0]).resolves.toBe(SNAP_PNG);
+    // 표시 층은 body 에 붙어 있어 화면 영역만 찍는 snapdom 그림에는 들어가지 않는다.
+    const overlay = document.querySelector("[data-record-overlay]");
+    expect(overlay).not.toBeNull();
+    expect(snapdom.mock.calls[0][0].contains(overlay)).toBe(false);
   });
 
   it("녹화 장면을 못 꺼내면 snapdom 으로 찍는다", async () => {
@@ -374,7 +413,7 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     act(() => record().click());
     await waitUntil(() => expect(isRecording()).toBe(false));
     act(() => capture().click());
-    await waitUntil(() => expect(downloads).toHaveLength(2));
+    await waitUntil(() => expect(downloads).toHaveLength(3));
     expect(snapdom).toHaveBeenCalledTimes(1);
     expect(frames.drawImage).not.toHaveBeenCalled();
   });
