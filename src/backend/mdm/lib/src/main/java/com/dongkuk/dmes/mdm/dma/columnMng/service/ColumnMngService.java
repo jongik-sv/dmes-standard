@@ -575,8 +575,11 @@ public class ColumnMngService {
     }
 
     private void validateFields(ColumnMngSaveRequest req, String columnName, String physName) {
-        if (!NamingRules.STD_PHYS_NAME.matcher(physName).matches()) {
-            throw invalid("표준 물리명은 영문 대문자·숫자를 밑줄로 이은 형식이어야 합니다");
+        if (!NamingRules.COLUMN_PHYS_NAME.matcher(physName).matches()) {
+            throw invalid("표준 물리명은 영문 대문자·숫자(숫자 자리는 {N})를 밑줄로 이은 형식이어야 합니다");
+        }
+        if (NamingRules.slotCount(columnName) != NamingRules.slotCount(physName)) {
+            throw invalid("논리명과 표준 물리명의 숫자 자리 {N} 개수가 다릅니다");
         }
         maxLength(columnName, NamingRules.COLUMN_NAME_MAX, "논리명");
         maxLength(physName, NamingRules.CODE_MAX, "표준 물리명");

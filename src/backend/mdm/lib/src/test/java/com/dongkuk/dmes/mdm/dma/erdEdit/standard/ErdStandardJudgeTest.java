@@ -181,4 +181,23 @@ class ErdStandardJudgeTest {
         assertThat(s.get("c-ca")).isEqualTo(ErdColumnStatus.DOMAIN);
         assertThat(s.get("c-ua")).isEqualTo(ErdColumnStatus.OK);
     }
+
+    @Test
+    void 숫자_틀과_배열_첨자는_사전_틀_물리명으로_판정한다() {
+        TermDictionary terms = TermDictionary.of(List.of(
+                new TermEntry(1L, "{N}번", 1, "", null, "No. {N}", "NO{N}", "[]", "[]"),
+                new TermEntry(2L, "방향", 1, "", null, "Direction", "DIR", "[]", "[]"),
+                new TermEntry(3L, "코일", 1, "", null, "Coil", "COIL", "[]", "[]"),
+                new TermEntry(4L, "아이디", 1, "", null, "Id", "ID", "[]", "[]")));
+        var cols = ErdDictionary.index(List.of(
+                new ErdDictionary.ColumnRow(1L, "NO{N}_DIR", "{N}번 방향", null),
+                new ErdDictionary.ColumnRow(2L, "COIL_ID", "코일 아이디", null)), List.of());
+        var d = new ErdDictionary(terms, Set.of("NO{N}_DIR", "COIL_ID"), Set.of(), Map.of(), List.of(), cols);
+
+        assertThat(d.templatePhys("NO2_DIR")).isEqualTo("NO{N}_DIR");
+        assertThat(d.fill("NO2_DIR").logical()).isEqualTo("2번 방향");
+        assertThat(d.fill("COIL_ID_3").logical()).isEqualTo("코일 아이디 3");
+        assertThat(d.fill("COIL_ID").logical()).isEqualTo("코일 아이디");
+        assertThat(d.fillByPhys("NO12_DIR").logical()).isEqualTo("12번 방향");
+    }
 }
