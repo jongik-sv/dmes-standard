@@ -148,8 +148,16 @@ public class CommObjMngService {
             rows = rows.stream().filter(o -> inFolder.contains(o.getObjectId())).toList();
         }
 
+        // 2026-12-19 — 퍼미션 조건: N = 퍼미션 행이 하나도 없는 오브젝트만, Y = 있는 것만(목록 「퍼미션」 칸과 같은 집계)
+        Map<String, Long> permCnt = commPermQueryRepository.permCntByObject();
+        String permYn = request != null ? request.getCboPERMYN() : null;
+        if ("N".equals(permYn) || "Y".equals(permYn)) {
+            boolean wantPerm = "Y".equals(permYn);
+            rows = rows.stream().filter(o -> permCnt.getOrDefault(o.getObjectId(), 0L) > 0 == wantPerm).toList();
+        }
+
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ds_main", toSearchRows(rows));
+        out.put("ds_main", toSearchRows(rows, permCnt));
         return out;
     }
 
@@ -599,10 +607,14 @@ public class CommObjMngService {
 
     /** 검색 결과 행 조립 — 새 칸(MENU_CNT·MENU_SETS·PERM_CNT)용 집계는 한 번만 읽는다. */
     private List<Map<String, Object>> toSearchRows(List<SecObj> rows) {
+        return rows.isEmpty() ? new ArrayList<>() : toSearchRows(rows, commPermQueryRepository.permCntByObject());
+    }
+
+    /** {@code permCnt} = 오브젝트별 퍼미션 행 수(조회 조건에서 이미 읽었으면 그것을 넘긴다). */
+    private List<Map<String, Object>> toSearchRows(List<SecObj> rows, Map<String, Long> permCnt) {
         if (rows.isEmpty()) return new ArrayList<>();
         Map<String, CommPermQueryRepository.ObjMenu> menus = commPermQueryRepository.objMenus();
         Map<String, Map<String, Integer>> menuBySet = commPermQueryRepository.objMenuCntBySet();
-        Map<String, Long> permCnt = commPermQueryRepository.permCntByObject();
         List<Map<String, Object>> outRows = new ArrayList<>(rows.size());
         for (SecObj o : rows) {
             Map<String, Object> row = toSearchRow(o);

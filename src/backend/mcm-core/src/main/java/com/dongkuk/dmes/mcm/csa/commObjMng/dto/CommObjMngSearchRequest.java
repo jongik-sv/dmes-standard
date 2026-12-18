@@ -3,6 +3,7 @@
  * 작성일: 2026-06-01
  * 내용: commObjMng searchCmObj 액션의 입력 DTO — 조회 조건 (To-Be 정책 #1 폐기 후 2 파라미터)
  * 수정일: 2026-11-26 — SYSTEM / OBJECT TYPE / 접속 경로 조회 조건 3개 추가 (5 파라미터)
+ * 수정일: 2026-12-19 — 퍼미션 있음·없음 조회 조건 추가
  */
 package com.dongkuk.dmes.mcm.csa.commObjMng.dto;
 
@@ -22,6 +23,7 @@ package com.dongkuk.dmes.mcm.csa.commObjMng.dto;
  *   <li>{@code cboSYSTEMCODE} — SYSTEM_CODE 일치</li>
  *   <li>{@code edtOBJECTTYPE} — OBJECT_TYPE UPPER LIKE 부분 일치 (자유 입력 값이라 일치 대신 부분 일치)</li>
  *   <li>{@code cboACCESSTP} — ACCESS_TP ("내부"/"외부") 일치</li>
+ *   <li>{@code cboPERMYN} — 2026-12-19 퍼미션 행 유무("N" = 없음, "Y" = 있음)</li>
  * </ul>
  *
  * <p>BPMN serviceTask {@code searchTask} 의 dto property — OASIS executor 가 CactusRequest body 의
@@ -49,6 +51,9 @@ public class CommObjMngSearchRequest {
     /** 2026-11-26 — 접속 경로 ACCESS_TP 일치 ("내부"/"외부", 빈 값 = 전체). */
     private String cboACCESSTP;
 
+    /** 2026-12-19 — 퍼미션(TB_MCM_SEC_ROLE_PERM) 행 유무. "N" = 한 건도 없는 오브젝트만, "Y" = 있는 것만, 빈 값 = 전체. */
+    private String cboPERMYN;
+
     public CommObjMngSearchRequest() {}
 
     public String getEdtOBJECTID() { return edtOBJECTID; }
@@ -68,4 +73,7 @@ public class CommObjMngSearchRequest {
 
     public String getCboACCESSTP() { return cboACCESSTP; }
     public void setCboACCESSTP(String cboACCESSTP) { this.cboACCESSTP = cboACCESSTP; }
+
+    public String getCboPERMYN() { return cboPERMYN; }
+    public void setCboPERMYN(String cboPERMYN) { this.cboPERMYN = cboPERMYN; }
 }

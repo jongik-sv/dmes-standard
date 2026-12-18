@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0d5a8268b0be84018943d46d3878589916fbfc39ae6e7ac5baee4666728bf08d -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2c024bc419cd316bcdea624438fcfd4197aa7fa8ae1d1176d15fc726daa9b92e -->
 # OBJECT 관리 (mcm:csa/commObjMng)
 하는 일: 권한을 부여할 화면을 오브젝트로 등록하고 사용할 수 있는 버튼 코드를 관리합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

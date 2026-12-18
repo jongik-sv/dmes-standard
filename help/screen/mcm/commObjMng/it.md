@@ -212,7 +212,7 @@ flowchart TD
 
 | action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `search` | `searchCmObj` :134 | SEC_OBJ, 폴더 조건이면 SEC_MENU·SEC_MENU_FLD | 조건 5개(OBJECT·사용 여부·SYSTEM·OBJECT TYPE·접속 경로)로 필터링한 뒤 메뉴 폴더(하위 포함, 재귀 `LV < 32`)로 한 번 더 필터링합니다. 메뉴 수·셋별 수·퍼미션 수를 붙입니다 |
+| `search` | `searchCmObj` :134 | SEC_OBJ, 폴더 조건이면 SEC_MENU·SEC_MENU_FLD, SEC_ROLE_PERM | 조건 5개(OBJECT·사용 여부·SYSTEM·OBJECT TYPE·접속 경로)로 필터링한 뒤 메뉴 폴더(하위 포함, 재귀 `LV < 32`)로 한 번 더 필터링합니다. 「퍼미션」 조건(`cboPERMYN`, 2026-12-19)이 `N` 이면 퍼미션 행이 없는 오브젝트만, `Y` 면 있는 것만 남깁니다(목록 「퍼미션」 칸과 같은 `permCntByObject` 집계). 메뉴 수·셋별 수·퍼미션 수를 붙입니다 |
 | `searchObjPerm` | `searchObjPerm` :310 | SEC_ROLE_PERM, SEC_ROLE | 역할별 퍼미션과 효과 값(EFF_*), 부여받은 사용자 수. 맨 위 USER_CNT 는 중복을 제외한 사용자 수 |
 | `searchObjMenu` | `searchObjMenu` :342 | SEC_MENU, 폴더 경로 | 이 OBJECT 를 참조하는 메뉴(WEB 먼저). MENU_TP 가 빈 값이면 WEB |
 | `lov` | `lov` :292 | SEC_MENU_FLD(최상위 제외) | 메뉴 폴더 ID 목록 |
