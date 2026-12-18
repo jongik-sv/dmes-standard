@@ -74,6 +74,14 @@ export function emptyFilters(): TermMngFilters {
   return { keyword: "", systems: "", context: "" };
 }
 
+/** 화면을 처음 열 때 「사용 시스템」 값. 용어 개편 중에는 확정 용어(MES 1차, term.csv 307건)만 먼저 보이게 한다(2026-12-18 사용자 결정).
+ * 칸을 비우고 [조회]하면 전체가 나온다. 개편이 끝나면 빈 값으로 되돌린다. */
+export const DEFAULT_TERM_SYSTEMS = "MES 1차";
+
+export function initialFilters(): TermMngFilters {
+  return { ...emptyFilters(), systems: DEFAULT_TERM_SYSTEMS };
+}
+
 /** 상세 폼(A-DETAIL). synonyms/aliases/systems 는 콤마 구분 원본 텍스트다(D-006·D-009·D-010,
  * OASIS 가 params 에 배열을 못 실으므로 서버가 콤마로 split 한다 — TSK-04-02 design.md Build 이탈 참고). */
 export interface TermForm {

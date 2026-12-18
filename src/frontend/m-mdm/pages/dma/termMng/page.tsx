@@ -53,7 +53,7 @@ import type { SynonymTarget } from "./CompoundParts";
 import { findSimilarAlert, saveWarningLines, similarAlertMessage, type SimilarAlert } from "./similar";
 import { TermDetailPane, type TermDetailHandle } from "./TermDetailPane";
 import {
-  emptyFilters,
+  initialFilters,
   emptyTermForm,
   termFormFromRow,
   type TermForm,
@@ -91,7 +91,7 @@ export default function TermMngPage() {
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·조회 결과(bulky)·건수·전체 보기 여부·선택 행(selectedTermId).
   // 선택 행의 상세 폼(입력 값은 TermDetailPane 이 가진다)은 이어받지 않는다. 선택 키만 남으면 같은 행을 눌러도 폼이 안 채워지므로
   // (`handleRowClick` 이 같은 행이면 빠져나간다) 새 창에서 이어받은 행으로 폼 적재 함수(`loadForm`)를 직접 한 번 부른다.
-  const [filters, setFilters] = useCarryState<TermMngFilters>("filters", emptyFilters);
+  const [filters, setFilters] = useCarryState<TermMngFilters>("filters", initialFilters);
   const [rows, setRows] = useCarryState<TermRow[]>("rows", [], { bulky: true });
   /** 목록이 상한으로 잘렸을 때의 전체 건수(안 잘렸으면 null). */
   const [rowsTotal, setRowsTotal] = useCarryState<number | null>("rowsTotal", null);
