@@ -337,7 +337,7 @@ flowchart TD
 
 | 값 | 어디 | 계산(`LgcCandClues`) |
 |---|---|---|
-| `abbrHints[]` `{abbr, rows, samples[], kind}` | `candView` | 행마다 낱말 자리 조각(`LgcCandClues.clue`, 아래 자리 맞춤)을 행 수로 셉니다. `ALIGNED` → `MATCHES_TERM` 순, 같은 종류는 행 수 많은 순(같으면 먼저 나온 순) 5개, 예 기존 컬럼명 3개. 둘 다 없을 때만 `LEFTOVER` |
+| `abbrHints[]` `{abbr, rows, samples[], kind}` | `candView` | 행마다 낱말 자리 조각(`LgcCandClues.clue`, 아래 자리 맞춤)을 행 수로 셉니다. `ALIGNED`·`MATCHES_TERM` 을 한 무리로 행 수 많은 순(같으면 먼저 나온 순) 5개, 예 기존 컬럼명 3개. 둘 다 없을 때만 `LEFTOVER` |
 | `abbrHint`·`abbrHintRows`·`abbrHintKind` | `candSearch` 행 | 위 단서 첫째와 행 수·종류. 화면은 `MATCHES_TERM` 에 ✓, `LEFTOVER` 에 ? 를 붙입니다 |
 | `sourceGroups[].hintAt`·`hintKind` | `candView` | 그 행 낱말 단서 조각 순번과 종류. 화면 근거 표가 이 자리만 강조합니다 |
 | `wordContext` | `candSearch` 행·`candView` | 낱말 토큰과 바로 앞·뒤 토큰(숫자만 뺌)을 이은 설명 글 중 행 수가 가장 많은 것. 낱말 토큰은 `TB_MDM_TERM_CAND_SRC.SEQ`, 0 이면 표기가 같은 첫 토큰 |

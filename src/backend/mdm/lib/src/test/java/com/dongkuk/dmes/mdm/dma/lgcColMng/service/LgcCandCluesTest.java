@@ -186,10 +186,10 @@ class LgcCandCluesTest {
         List<Row> grouped = List.of(new Row("A_X", "가", 0, List.of(), 1), new Row("B_Y", "나", 0, List.of(), 3));
         assertEquals(List.of("B", "Y", "A", "X"), LgcCandClues.abbrHints(grouped, "다", null, 5).stream().map(AbbrHint::abbr).toList());
         assertEquals(List.of("B"), LgcCandClues.abbrHints(grouped, "다", null, 1).stream().map(AbbrHint::abbr).toList());
-        // 종류 순 — ALIGNED → MATCHES_TERM (행 수가 적어도 자리 맞춘 것이 앞)
+        // ALIGNED·MATCHES_TERM 은 한 무리로 행 수 많은 순
         List<Row> mixed = List.of(new Row("FIN_X", "Finish 가", 1, List.of(k(1, "Finish", "FIN"), u(2, "가")), 5),
                 new Row("FNSH_X", "Finish 가", 1, List.of(u(1, "Finish"), k(2, "가", "X")), 1));
-        assertEquals(List.of("ALIGNED:FNSH(1)", "MATCHES_TERM:FIN(5)"), hints(mixed, "Finish", null));
+        assertEquals(List.of("MATCHES_TERM:FIN(5)", "ALIGNED:FNSH(1)"), hints(mixed, "Finish", null)); // 두 종류는 한 무리로 행 수 순
         assertEquals(List.of(), LgcCandClues.tokensOf("깨진 JSON"));
     }
 

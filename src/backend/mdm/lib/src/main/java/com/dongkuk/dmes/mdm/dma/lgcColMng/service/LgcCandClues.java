@@ -379,7 +379,7 @@ public final class LgcCandClues {
     }
 
     /**
-     * 옛 약어 단서 — 행마다 {@link #clue} 를 행 수로 센다. {@code ALIGNED}(행 수 많은 순) → {@code MATCHES_TERM} 순이고, 둘 다 없을 때만
+     * 옛 약어 단서 — 행마다 {@link #clue} 를 행 수로 센다. {@code ALIGNED}·{@code MATCHES_TERM} 을 한 무리로 행 수 많은 순이고, 둘 다 없을 때만
      * {@code LEFTOVER}(남은 조각 하나씩, 행 수 많은 순)를 싣는다. 같은 행 수면 먼저 나온 순, 최대 {@code max}개. 예 컬럼명은 먼저 나온 행 순.
      *
      * @param word     낱말
@@ -407,7 +407,8 @@ public final class LgcCandClues {
         boolean aligned = order.stream().anyMatch(k -> !k.startsWith(HintKind.LEFTOVER.name() + ":"));
         List<String> sorted = new ArrayList<>(order.stream().filter(k -> !aligned || !k.startsWith(HintKind.LEFTOVER.name() + ":")).toList());
         sorted.sort((a, b) -> {
-            int c = Integer.compare(kindOf(a).ordinal(), kindOf(b).ordinal());
+            // 자리 맞춤(ALIGNED)과 등록 약어 일치(MATCHES_TERM)는 한 무리로 행 수 많은 순 — 예: Code 는 CD ✓(182행)가 NO(5행)보다 앞
+            int c = Boolean.compare(kindOf(a) == HintKind.LEFTOVER, kindOf(b) == HintKind.LEFTOVER);
             if (c == 0) {
                 c = Integer.compare(count.get(b), count.get(a));
             }
