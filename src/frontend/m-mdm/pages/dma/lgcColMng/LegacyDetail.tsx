@@ -70,7 +70,7 @@ export const LegacyDetail = memo(function LegacyDetail({ view, canEditClean, bus
           <td style={DETAIL_VALUE_CELL}>
             <div style={ROW_GAP}>
               <div style={{ flex: 1, minWidth: 160 }}>
-                <Input data-testid="lgc-detail-clean" value={draft} onChange={setDraft} disabled={disabled || !canEditClean} />
+                <Input data-testid="lgc-detail-clean" value={draft} onChange={setDraft} maxLength={1300} disabled={disabled || !canEditClean} />
               </div>
               {rep?.cleanEdited ? <Badge label="사람 수정" tone="primary" /> : null}
               <Button size="sm" onClick={() => onSaveClean(draft.trim(), false)} disabled={disabled || !canEditClean || busy || !changed}>

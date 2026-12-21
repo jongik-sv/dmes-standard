@@ -789,6 +789,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           data-testid="lgc-stat-reason"
           value={reason}
           onChange={setReason}
+          maxLength={statModal === "exclude" ? 400 : 1000}
           placeholder={statModal === "release" ? "사유(선택)" : "사유(필수)"}
         />
       </Modal>

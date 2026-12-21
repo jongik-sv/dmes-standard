@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=378e194639cc2b8ee192aec9b09fa935842da626e21286802c64ea5287d6767a -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f6ffddccb61e89af4961ad95fe997aa4497ef34b23eb0de199eb93a633bd2e51 -->
 # 기존 컬럼 관리 (mdm:dma/lgcColMng)
 하는 일: 기존 시스템 컬럼 목록을 올려 설명을 다듬고 용어로 분해합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

@@ -237,7 +237,7 @@ describe("목록 칸 글", () => {
   it("관련 테이블 확인 표시·필터 단추 건수", () => {
     expect(tableChecks({ descDiff: true, exclCand: true })).toBe("설명 다름 · 제외 후보");
     expect(tableChecks({})).toBe("");
-    expect(tableFilterOptions(TABLE_FILTERS, { ALL: 3, DESC_DIFF: 1 }).map((o) => o.label)).toEqual(["전체 3", "설명 다름 1", "타입 다름", "제외 대상"]);
+    expect(tableFilterOptions(TABLE_FILTERS, { ALL: 3, DESC_DIFF: 1 }).map((o) => o.label)).toEqual(["전체 3", "설명 다름 1", "타입 다름", "제외 후보"]);
   });
 });
 

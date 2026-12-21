@@ -108,7 +108,7 @@ export const TABLE_FILTERS: { value: TableFilter; label: string }[] = [
   { value: "ALL", label: "전체" },
   { value: "DESC_DIFF", label: "설명 다름" },
   { value: "TYPE_DIFF", label: "타입 다름" },
-  { value: "EXCL_CAND", label: "제외 대상" },
+  { value: "EXCL_CAND", label: "제외 후보" },
 ];
 
 /** 타입 파일 출처(`TYPE_SRC`). 행에 TYPE_SRC 칸이 있으면 그 값이 이긴다. */

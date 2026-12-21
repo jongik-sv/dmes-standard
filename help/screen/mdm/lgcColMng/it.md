@@ -320,12 +320,8 @@ flowchart TD
 - 「분해 결과」 `검토 전 용어 포함`(`WITH_CAND`)은 `SPLIT_JSON` 토큰의 `candId != null` 로 거릅니다(`LgcColReader.java` `filter` :73). 이번 단계는 `candId` 를 늘 null 로 저장하므로(`LgcSplitResult.java` :46) 결과가 늘 0건입니다.
 - 보류·제외는 현재 상태를 확인하지 않습니다(`LgcColWriter.java` `hold` :598, `exclude` :609). 맵핑 단계 뒤에는 `NAMED` 행도 보류·제외할 수 있고, 되돌리면 `SPLIT`·`TERM_WAIT` 로 돌아갑니다(`release` :620). 맵핑 연결과의 관계는 정해지지 않았습니다.
 - 확인 창 문구 `이미 이름이 확정된 컬럼입니다. 다시 분해하면 연결이 풀립니다.`(`LegacyTab.tsx` :635)와 달리 `applySplitToRow`(`LgcColWriter.java` :568)는 `PROC_STAT` 만 바꾸고 `TB_MDM_COL_MAP_RULE` 은 건드리지 않습니다.
-- 사유 입력 칸에 글자 수 제한이 없습니다(`LegacyTab.tsx` :788). 서버는 보류 사유를 1,000자, 제외 사유를 400자로 알리지 않고 자릅니다(`LgcColWriter.java` `hold` :598, `exclude` :609).
-- 「다듬은 설명」 입력 칸에 글자 수 제한이 없습니다(`LegacyDetail.tsx` :73). 서버는 4,000바이트로 알리지 않고 자릅니다(`setEditedClean` :505).
 - 버튼 권한 31개 중 20개는 BPMN 분기가 없습니다(`V53__mdm_legacy_column_screen.sql` :32-34, `lgcColMng.bpmn` :21-37).
 - 설계서 §7.2 의 「큰 덩어리 먼저」·「용어 대상도 최장 일치」·용어 대상 자동 등록은 아직 구현되지 않았습니다. `split` 은 `ColumnNameComposer.forward` 를 그대로 호출하고 `newCands` 는 0 입니다(`LgcColMngService.java` `split` :374-411).
-- 설계서 §7.1 의 다듬기 규칙(4개)과 실제 규칙(깨진 글자·첫 줄·코드 목록 포함 15개, `LegacyDescCleaner.java` :36-50)이 다릅니다. 동작은 코드 기준입니다.
-- 관련 테이블 필터 이름은 `제외 대상`(`types.ts` `TABLE_FILTERS`), 「확인」 열 표시는 `제외 후보`(`helpers.ts` `tableChecks` :183)입니다. 같은 대상을 두 이름으로 부릅니다.
 
 ## 소스 위치
 
