@@ -9,7 +9,7 @@ import { callOasisAt, unwrapOasis, type OasisCallOptions } from "@dk-oasis/share
 
 import { MDM_OASIS_BASE, mdmFieldLabel, plainError } from "@/oasis-screen";
 
-import type { CodeMngSearchResult, CodeRegForm, CodeRegResult } from "./types";
+import type { CodeMngQuery, CodeMngSearchResult, CodeRegForm, CodeRegResult } from "./types";
 
 /** params 는 null·undefined 만 빼고, 성공은 data 전체 위에 `data.result` 를 덮고, 거부는 일반 Error 이고 문구는 `기본 문구 + "\n- 항목명: 메시지"`(서버 field 코드는 안 보임, 기본 문구에 든 메시지는 뺌). */
 const OASIS: OasisCallOptions = { merge: "data+result", fieldLabel: mdmFieldLabel(), errorFactory: plainError };
@@ -27,10 +27,12 @@ export function callMdmOasis<T>(serviceId: string, action: string, params: Recor
   return callOasisAt<T>(MDM_OASIS_BASE, serviceId, action, params, undefined, OASIS);
 }
 
-export function searchCodes(keyword: string, status: string): Promise<CodeMngSearchResult> {
+export function searchCodes({ keyword, status, protectYn, moduleCd }: CodeMngQuery): Promise<CodeMngSearchResult> {
   return callMdmOasis<CodeMngSearchResult>("codeMng", "search", {
     keyword: keyword.trim() === "" ? null : keyword.trim(),
     status: status === "" ? null : status,
+    protectYn: protectYn === "" ? null : protectYn,
+    moduleCd: moduleCd === "" ? null : moduleCd,
   });
 }
 
@@ -40,5 +42,6 @@ export function registerCode(form: CodeRegForm): Promise<CodeRegResult> {
     maruCodeName: form.maruCodeName.trim(),
     description: form.description.trim() === "" ? null : form.description.trim(),
     lvlCnt: Number(form.lvlCnt),
+    moduleCds: form.moduleCds === "" ? null : form.moduleCds,
   });
 }

@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.naming;
 
+import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import java.util.List;
 
 /**
@@ -22,5 +23,23 @@ public record TermEntry(Long termId, String termName, int senseNo, String defini
     /** 구성 용어가 있는 합성어인지(D-172). */
     public boolean compound() {
         return !partIds.isEmpty();
+    }
+
+    /** 표기에 숫자 자리 {N} 이 든 숫자 틀 용어인지(2026-12-18). */
+    public boolean numberTemplate() {
+        return NamingRules.hasSlot(termName);
+    }
+
+    /**
+     * 숫자 틀 용어의 {N} 을 숫자로 채운 사본(표기·영문명·약어·동의어·별칭). 용어 ID 는 그대로라 TERM_IDS 에는 틀 용어가 들어간다.
+     * 숫자가 {N} 이면(컬럼 사전 틀 논리명) 그대로다.
+     */
+    public TermEntry withNumber(String number) {
+        return new TermEntry(termId, fill(termName, number), senseNo, definition, context, fill(engName, number),
+                fill(engAbbr, number), fill(synonymsJson, number), fill(aliasesJson, number), partIds);
+    }
+
+    private static String fill(String s, String number) {
+        return s == null ? null : s.replace(NamingRules.NUMBER_SLOT, number);
     }
 }

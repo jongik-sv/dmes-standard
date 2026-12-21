@@ -6,6 +6,7 @@ import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingEncoder;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingRepository;
+import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
 import com.dongkuk.dmes.mdm.common.support.MdmTextLimits;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache;
@@ -309,8 +310,14 @@ public class TermMngService {
         String context = trimToNull(request.getContext());
         String stdBasis = trimToNull(request.getStdBasis());
         List<String> synonyms = parseCommaList(request.getSynonyms());
+        List<String> aliases = parseCommaList(request.getAliases());
+        // 숫자 틀 용어(2026-12-18) — 「{N}번」(NO{N}). 표기·약어·동의어·별칭의 {N} 짝을 맞춘다
+        String slotProblem = NamingRules.numberSlotProblem(termName, engAbbr, synonyms, aliases);
+        if (slotProblem != null) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);
+        }
         String synonymsJson = MdmJsonLists.writeStrings(synonyms);
-        String aliasesJson = MdmJsonLists.writeStrings(parseCommaList(request.getAliases()));
+        String aliasesJson = MdmJsonLists.writeStrings(aliases);
         String systemsJson = MdmJsonLists.writeStrings(parseCommaList(request.getSystems()));
         maxBytes(termName, "표기");
         maxBytes(context, "맥락");
@@ -392,6 +399,11 @@ public class TermMngService {
         }
         MdmTerm target = termRepository.findById(targetId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "동의어를 더할 용어를 찾을 수 없습니다."));
+        // 숫자 틀 용어(2026-12-18)의 동의어는 {N} 을 한 번 넣고, 보통 용어의 동의어에는 넣지 않는다
+        String slotProblem = NamingRules.numberSlotProblem(target.getTermName(), target.getEngAbbr(), List.of(word), List.of());
+        if (slotProblem != null) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);
+        }
         String wordKey = TermSurfaces.key(word);
         if (wordKey.equals(TermSurfaces.key(target.getTermName()))) {
             throw new BusinessException(ErrorCode.INVALID_VALUE,

@@ -11,7 +11,7 @@
 
 ## 시스템 개요
 
-- 마스터 코드의 헤더(이름·설명·계층 칸 수·추가 컬럼 라벨)와 버전 목록을 관리합니다. 코드값은 코드 편집 화면(`codeItemEdit`)이 담당합니다.
+- 마스터 코드의 헤더(이름·설명·계층 칸 수·모듈·추가 컬럼 라벨)와 버전 목록을 관리합니다. 코드값은 코드 편집 화면(`codeItemEdit`)이 담당합니다.
 - 한 화면이 서비스 두 개를 호출합니다. 목록·등록은 `codeMng`, 오른쪽 상세의 모든 조회·저장은 `codeEdit` 입니다.
 - 버전 상태 변경은 공통 버전 서비스가 처리합니다. 코드 쪽은 그 전에 담당자 가드를 추가로 적용합니다.
 
@@ -26,7 +26,7 @@
 | 하위 서비스 | `dmc/codeEdit/service/CodeVersionService.java`(새 버전·복원) · `common/mastercode/MasterCodeRegistrar.java`(등록) |
 | 주 테이블 | `TB_MDM_CODE` · `TB_MDM_CODE_VER`(저장) |
 | 함께 사용하는 테이블 | `TB_MDM_CODE_CATE`(BASE 생성·복원) · `TB_MDM_CODE_ITEM` · `TB_MDM_CODE_CATE_ITEM`(복원, 코드 삭제) · `TB_MDM_CODE_RECV`(삭제 거절 판단) |
-| 트랜잭션 | `@Transactional` 없음. OASIS 프로세스가 action 단위로 트랜잭션을 시작합니다. 공통 서비스의 `TransactionTemplate` 은 그 트랜잭션에 합류합니다(`CodeEditService.java:64`, `CodeVersionService.java:53`) |
+| 트랜잭션 | `@Transactional` 없음. OASIS 프로세스가 action 단위로 트랜잭션을 시작합니다. 공통 서비스의 `TransactionTemplate` 은 그 트랜잭션에 합류합니다(`CodeEditService.java:65`, `CodeVersionService.java:53`) |
 | 줄 번호 기준 | `d0f569e59` |
 
 - 자바 경로 앞부분은 `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/` 입니다.
@@ -121,11 +121,11 @@ flowchart TD
 <details open>
 <summary>**P-00** 마스터 코드 등록(codeMng reg)</summary>
 
-- **입력**: ID·이름·설명·계층 칸 수(비우면 0)
-- **처리**: 담당자 가드 → ID·이름·설명 형식 → 계층 칸 수 0-5 → 원천은 비우거나 MDM → 코드·마스터 데이터 ID 중복 확인 → `TB_MDM_CODE`(CREATED) + `TB_MDM_CODE_VER`(1.000 MAJOR DRAFT, 소유자 = 요청 사용자) + BASE 카테고리를 한 action 에서 저장합니다
+- **입력**: ID·이름·설명·계층 칸 수(비우면 0)·모듈(콤마로 연결, 비우면 NULL)
+- **처리**: 담당자 가드 → ID·이름·설명 형식 → 계층 칸 수 0-5 → 원천은 비우거나 MDM → 모듈 정리(`MasterCodeModules.normalize`) → 코드·마스터 데이터 ID 중복 확인 → `TB_MDM_CODE`(CREATED) + `TB_MDM_CODE_VER`(1.000 MAJOR DRAFT, 소유자 = 요청 사용자) + BASE 카테고리를 한 action 에서 저장합니다
 - **출력**: ID·ver·rowVersion·ownerId
 - **예외**: `마스터 코드 ID 는 영문 대문자로 시작하고 …` · `이름은 1~100자여야 합니다` · `계층 칸 수는 0~5 이어야 합니다` · `마스터 코드·마스터 데이터에 같은 ID 가 있습니다`(MDM011) · MDM013
-- **소스**: `CodeMngService.register` :97 · `MasterCodeRegistrar.register` :54 · `common/support/MaruHeaderRules.java` `requireValidId` :51
+- **소스**: `CodeMngService.register` :106 · `MasterCodeRegistrar.register` :55 · `common/support/MaruHeaderRules.java` `requireValidId` :51
 </details>
 
 <details>
@@ -134,16 +134,16 @@ flowchart TD
 - **입력**: `maruCodeId`
 - **처리**: 담당자 가드 → 코드 조회 → 원천 MDM 확인. 해제(`release`)는 이 머리를 사용하지 않고 미적용 2개 여부만 확인합니다
 - **예외**: MDM013 · `마스터 코드가 없습니다` · `원천이 MDM 이 아닌 마스터 코드는 이 화면에서 고칠 수 없습니다`
-- **소스**: `requireWritable` :480 · `releaseTarget` :430
+- **소스**: `requireWritable` :485 · `releaseTarget` :435
 </details>
 
 <details>
 <summary>**P-02** 헤더 저장(codeEdit save)</summary>
 
-- **입력**: 이름·설명·계층 칸 수·라벨 10개·`auditVer`
-- **처리**: 미적용 2개 이상이면 거절 → auditVer 비교 → 형식 검사 → 계층 칸 수를 줄이면 사용 중인 칸 최대값 확인 → 엔티티 저장 → 계산 상태가 INUSE 면 저장값도 INUSE → 메타 캐시 기록
-- **예외**: `MDM007` · `MDM001`(auditVer) · `LVL<n> 에 값이 있는 코드가 있어 계층 칸 수를 <m> 로 줄일 수 없습니다` · `라벨 attrNN 은 100자 이내여야 합니다`
-- **소스**: `saveHeader` :146 · `MaruHeaderRules.labels` :110 · `requireAuditVer` :133 · `CodeVersionService.markInUseIfApplied` :162
+- **입력**: 이름·설명·계층 칸 수·모듈·라벨 10개·`auditVer`. 모듈이 null 이면 현재 값 유지, 빈 글자면 삭제
+- **처리**: 미적용 2개 이상이면 거절 → auditVer 비교 → 형식 검사 → 계층 칸 수를 줄이면 사용 중인 칸 최대값 확인 → 모듈 정리 → 엔티티 저장 → 계산 상태가 INUSE 면 저장값도 INUSE → 메타 캐시 기록
+- **예외**: `MDM007` · `MDM001`(auditVer) · `LVL<n> 에 값이 있는 코드가 있어 계층 칸 수를 <m> 로 줄일 수 없습니다` · `라벨 attrNN 은 100자 이내여야 합니다` · `모듈 코드는 영문 대문자·숫자·_ 1~10자여야 합니다: …`
+- **소스**: `saveHeader` :147 · `MaruHeaderRules.labels` :110 · `requireAuditVer` :133 · `CodeVersionService.markInUseIfApplied` :162
 </details>
 
 ### 버전 P-03-P-04
@@ -157,7 +157,7 @@ flowchart TD
   2. 공통 훅 한 트랜잭션: 미적용 가드(MDM006) → 번호 → 버전 행 저장(1.000 이면 BASE 생성) → 적용된 RELEASED 가 있으면 코드 INUSE 승격
   3. 복원: 버전 행 저장 전에 원본이 RELEASED 이고 새 번호보다 작은지 확인합니다. 저장 뒤 원본 선분으로 채웁니다(`RESTORED_FROM` 기록)
 - **예외**: `폐기된 마스터 코드는 새 버전을 만들 수 없습니다` · `미적용 버전이 있어 새 버전을 만들 수 없습니다`(MDM006) · `복원 원본은 확정(RELEASED)된 버전이어야 합니다` · `minor 를 더 올릴 수 없습니다. major 를 올리십시오`
-- **소스**: `createVersion` :223 · `restoreVersion` :231 · `CodeVersionService.create` :85 · `restore` :97 · `writeRestored` :113 · `insertDraft` :125
+- **소스**: `createVersion` :228 · `restoreVersion` :236 · `CodeVersionService.create` :85 · `restore` :97 · `writeRestored` :113 · `insertDraft` :125
 </details>
 
 <details>
@@ -169,7 +169,7 @@ flowchart TD
   2. 확정 취소(target CONFIRM): 담당자 → 공통 취소(소유자·RELEASED·미래 적용, 직전 구간 다시 열기)
   3. 선점·넘기기: 담당자 → 미적용 2개 미만 → 공통 소유권 서비스. 해제는 담당자 가드 없이 미적용 2개 미만만
 - **예외**: MDM003 · MDM004 · MDM005 · MDM007 · `MDM025` 이미 적용된 버전 · `확정 대기 코드를 컬럼이 가리키고 있어 마지막 작성 중 버전을 지울 수 없습니다(…)`
-- **소스**: `delete` :249 · `cancelConfirm` :269 · `deleteDraft` :367 · `requireNotLastPendingRef` :380 · `acquire` :395 · `release` :410 · `handover` :417 · `DefaultVersionStateService` `deleteDraft` :132 · `cancelConfirm` :147
+- **소스**: `delete` :254 · `cancelConfirm` :274 · `deleteDraft` :372 · `requireNotLastPendingRef` :385 · `acquire` :400 · `release` :415 · `handover` :422 · `DefaultVersionStateService` `deleteDraft` :132 · `cancelConfirm` :147
 </details>
 
 ### 폐기·삭제 P-05-P-06
@@ -182,7 +182,7 @@ flowchart TD
 - **예외**: `이미 폐기된 마스터 코드입니다` · `미적용 버전이 있어 폐기할 수 없습니다`
 - **비고**: 버전·코드 행·카테고리는 삭제하지 않습니다. 과거 기준일 판정은 계속 동작합니다
 - **보호 코드**: `PROTECT_YN = 'Y'` 이면 맨 먼저 `보호 코드라 폐기할 수 없습니다`(MDM009)로 거절합니다. 화면의 `flags.canDeprecate` 도 false 입니다
-- **소스**: `deprecate` :195
+- **소스**: `deprecate` :200
 </details>
 
 <details>
@@ -196,19 +196,19 @@ flowchart TD
   3. 모두 통과하면 자식 표 → `TB_MDM_CODE` 순으로 삭제하고 메타 캐시를 기록합니다
 - **출력**: `{deleted: "CODE", maruCodeId}`
 - **예외**: `확정(RELEASED)된 적이 있는 마스터 코드는 삭제할 수 없습니다. 폐기하세요` · `… 을(를) <사용자> 이(가) 편집 중이라 삭제할 수 없습니다` · `이 마스터 코드를 참조하는 컬럼·룰 변수가 있어 …` · `수신 이력(TB_MDM_CODE_RECV)이 있는 …` · `… MASTER 식으로 참조하는 곳이 있어 …`(앞 5건만 표시)
-- **소스**: `deleteCode` :285 · `neverReleased` :339 · `common/mastercode/MasterCodeRemoval.java`(자식 표에 `TB_MDM_CODE_FIXED` 포함)
+- **소스**: `deleteCode` :290 · `neverReleased` :344 · `common/mastercode/MasterCodeRemoval.java`(자식 표에 `TB_MDM_CODE_FIXED` 포함)
 </details>
 
 ## 조회 동작
 
 | 서비스·action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `codeMng` `search` | `CodeMngService.search` :60 | CODE·CODE_VER | ID·이름 부분 일치. 계산 상태로 「상태」 조건을 거릅니다. 현재 적용 버전·미적용 버전·미적용 수 |
-| `codeEdit` `view` | `view` :134 · `buildView` :497 | CODE·CODE_VER | 헤더, 버전 목록, 복원 원본 목록(RELEASED), `flags` |
-| `codeEdit` `search` | `searchCodes` :114 | CODE | 코드 선택 목록 |
+| `codeMng` `search` | `CodeMngService.search` :61 | CODE·CODE_VER | ID·이름 부분 일치. 계산 상태로 「상태」, `PROTECT_YN` 으로 「보호 여부」, `MODULE_CDS` 로 「모듈」 조건을 거릅니다. 현재 적용 버전·미적용 버전·미적용 수 |
+| `codeEdit` `view` | `view` :135 · `buildView` :502 | CODE·CODE_VER | 헤더, 버전 목록, 복원 원본 목록(RELEASED), `flags` |
+| `codeEdit` `search` | `searchCodes` :116 | CODE | 코드 선택 목록 |
 
 - `flags`: `editable` = MDM 원천 && 담당자. `canNewMajor`·`canNewMinor` = 미적용 0개 && 폐기 아님 && MDM. `cancelConfirmable` = RELEASED && 미래 적용 && 소유자 = 나 && 미적용 1개.
-- 화면 버튼: `buttons.ts` `versionButtons` :46 + `canDoButton(rbac, "codeEdit", action)`(`page.tsx` :449). 등록만 `canDoButton(rbac, "codeMng", "reg")` :446.
+- 화면 버튼: `buttons.ts` `versionButtons` :46 + `canDoButton(rbac, "codeEdit", action)`(`page.tsx` :454). 등록만 `canDoButton(rbac, "codeMng", "reg")` :451.
 
 ## 데이터
 
@@ -225,11 +225,14 @@ flowchart TD
 | `LVL_CNT` | 계층 칸 수 | NUMBER(10), CHECK 0-5 | 코드 행 LVL1-LVL5 사용 범위(계산) |
 | `CODE_LEN` | - | NUMBER(10) | 코드 값 길이(V14 추가). 등록 화면은 전송하지 않음 |
 | `PROTECT_YN` | 「보호」 배지 | 1, CHECK Y·N, 기본 N | 보호 코드(V16). 엔티티는 `updatable = false` — Flyway 파일로만 바꿈 |
+| `MODULE_CDS` | 모듈 | 100 | 사용 모듈 코드(V21). 여러 개면 콤마로 연결(예: `MCM,MPP`). 목록 조회용 참조 값이며 권한·삭제 검사에 사용하지 않음 |
 | `VER` | - | NUMBER(19) | 감사 카운터 = 헤더 낙관적 잠금(auditVer) |
 
+- 모듈 값은 마스터 코드 `MODULE` 의 코드입니다. 서버는 글자 모양과 길이만 검사하고, `MODULE` 에 있는 코드인지는 확인하지 않습니다.
+- 「모듈」 조건은 코드 전체로 비교합니다(`MasterCodeModules.contains`). V21 은 MCM 이 사용하는 코드 9개에 `MCM` 을 지정합니다.
 - `TB_MDM_CODE_VER` 은 룰 버전 표와 같은 구조이고, `RESTORED_FROM`(복원 원본)이 추가로 있습니다.
 - `TB_MDM_CODE_FIXED`(V16): 고정 값. PK `(MARU_CODE_ID, CODE)`, FK → `TB_MDM_CODE`. 코드 행(`TB_MDM_CODE_ITEM`)은 바뀔 때마다 구간 행이 닫히고 새로 열리므로 행 칸이 아닌 자식 표에 둡니다. V16 이 `WIDGET_CTG`(COMMON·PROD·QUAL·LOGI)·`USRQ_CTG`(SAMPLE)를 보호 코드로 지정합니다.
-- 근거: `V1__baseline.sql`(TB_MDM_CODE, TB_MDM_CODE_VER), `V14__master_code_as_enum.sql`(CODE_LEN), `V16__protect_master_code.sql`(PROTECT_YN, TB_MDM_CODE_FIXED), `entity/MdmCode.java`. Flyway 위치는 `src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle`.
+- 근거: `V1__baseline.sql`(TB_MDM_CODE, TB_MDM_CODE_VER), `V14__master_code_as_enum.sql`(CODE_LEN), `V16__protect_master_code.sql`(PROTECT_YN, TB_MDM_CODE_FIXED), `V21__master_code_modules.sql`(MODULE_CDS), `entity/MdmCode.java`. Flyway 위치는 `src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle`.
 
 ## 장애 대응
 
@@ -257,9 +260,9 @@ flowchart TD
 
 ## 확인 필요
 
-- **넘기기 동작**: 서버(`CodeEditService.java:417`)와 허용 값에 `handover` 가 있습니다. 그러나 공통 버튼 줄이 `HANDOVER_AVAILABLE = false` 로 항상 비활성화합니다(`src/frontend/m-mdm/src/shell/handover.ts:9`, `VersionActionBar.tsx:132`). 현재는 사용하지 않는 동작입니다.
-- **허용 값과 BPMN**: `codeEdit` 허용 값에 `confirm` 이 있지만 `codeEdit.bpmn` 에는 `confirm` 분기가 없습니다. 화면은 이 값을 [확정] 이동 버튼의 권한 키로만 사용합니다(`CodeDetail.tsx:289`). 서버 호출이 없는 버튼 전용 권한입니다.
-- **헤더 저장 권한 차이**: 룰 헤더 저장은 미적용 버전 소유자만 할 수 있습니다(`RuleHeaderService.java:137`). 코드 헤더 저장은 담당자이면 누구나 할 수 있습니다(`CodeEditService.java:146`). 의도한 차이인지는 문서에 없습니다.
+- **넘기기 동작**: 서버(`CodeEditService.java:422`)와 허용 값에 `handover` 가 있습니다. 그러나 공통 버튼 줄이 `HANDOVER_AVAILABLE = false` 로 항상 비활성화합니다(`src/frontend/m-mdm/src/shell/handover.ts:9`, `VersionActionBar.tsx:132`). 현재는 사용하지 않는 동작입니다.
+- **허용 값과 BPMN**: `codeEdit` 허용 값에 `confirm` 이 있지만 `codeEdit.bpmn` 에는 `confirm` 분기가 없습니다. 화면은 이 값을 [확정] 이동 버튼의 권한 키로만 사용합니다(`CodeDetail.tsx:303`). 서버 호출이 없는 버튼 전용 권한입니다.
+- **헤더 저장 권한 차이**: 룰 헤더 저장은 미적용 버전 소유자만 할 수 있습니다(`RuleHeaderService.java:137`). 코드 헤더 저장은 담당자이면 누구나 할 수 있습니다(`CodeEditService.java:147`). 의도한 차이인지는 문서에 없습니다.
 
 ## 소스 위치
 
@@ -267,11 +270,11 @@ flowchart TD
 |---|---|---|
 | 화면 | `src/frontend/m-mdm/pages/dmc/codeMng/page.tsx` | 목록·상세·버튼 연결 |
 | 화면 | `…/codeMng/CodeDetail.tsx` · `buttons.ts` | ① 헤더·② 라벨·③ 버전, 버튼 판정 |
-| 화면 | `…/codeMng/CodeRegisterForm.tsx` · `NewVersionModal.tsx` · `HandoverModal.tsx` | 등록, 새 버전·복원, 넘기기 |
+| 화면 | `…/codeMng/CodeRegisterForm.tsx` · `NewVersionModal.tsx` · `HandoverModal.tsx` · `modules.ts` | 등록, 새 버전·복원, 넘기기, 모듈 선택지·이름 |
 | 화면 | `…/codeMng/api.ts` · `edit-api.ts` | `codeMng`·`codeEdit` 호출 |
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dmc/codeMng.bpmn` · `codeEdit.bpmn` | action 분기 |
 | 서비스 | `…/mdm/dmc/codeMng/service/CodeMngService.java` · `dmc/codeEdit/service/CodeEditService.java` · `CodeVersionService.java` | 목록·등록, 상세 쓰기, 새 버전 |
-| 공통 | `…/mdm/common/mastercode/MasterCodeRegistrar.java` · `MasterCodeRemoval.java` · `MasterCodeVersionSegments.java` | 등록, 삭제 참조, BASE·복원 선분 |
+| 공통 | `…/mdm/common/mastercode/MasterCodeRegistrar.java` · `MasterCodeRemoval.java` · `MasterCodeVersionSegments.java` · `MasterCodeModules.java` | 등록, 삭제 참조, BASE·복원 선분, 모듈 값 정리·비교 |
 | 버전 공통 | `…/mdm/common/version/DefaultVersionStateService.java` · `DefaultDraftOwnershipService.java` · `VersionRules.java` | 상태 전이, 소유권, 번호 |
 | 모델 | `…/mdm/entity/MdmCode.java` · `MdmCodeVer.java` | 테이블 매핑 |
 | 시험 | `src/backend/mdm/api/src/test/java/…/dmc/codeEdit/CodeEditHeaderSqliteTest.java` · `CodeEditVersionSqliteTest.java` · `CodeEditDeleteCodeSqliteTest.java` | 헤더·버전·삭제 규칙 |

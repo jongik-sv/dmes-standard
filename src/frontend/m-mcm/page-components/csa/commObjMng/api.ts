@@ -123,6 +123,7 @@ export async function searchCommObjMng(filters: CommObjMngFilters): Promise<Sear
     cboSYSTEMCODE: filters.cbo_SYSTEM_CODE,
     edtOBJECTTYPE: filters.edt_OBJECT_TYPE,
     cboACCESSTP: filters.cbo_ACCESS_TP,
+    cboPERMYN: filters.cbo_PERM_YN ?? "",
   });
 }
 

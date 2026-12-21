@@ -58,8 +58,9 @@ import {
 } from "./edit-api";
 import { CONFLICT_PREFIX, headerFormOf, sameHeaderForm, type CodeEditView, type HeaderForm } from "./edit-types";
 import { HandoverModal } from "./HandoverModal";
+import { useCodeModules } from "./modules";
 import { NewVersionModal, type VerKind } from "./NewVersionModal";
-import { STATUS_OPTIONS, type CodeMngRow, type CodeRegForm } from "./types";
+import { EMPTY_QUERY, PROTECT_OPTIONS, STATUS_OPTIONS, type CodeMngQuery, type CodeMngRow, type CodeRegForm } from "./types";
 
 export interface CodeMngPageProps {
   tabId?: string;
@@ -94,11 +95,14 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
   // 상세(view)·헤더 폼 입력은 이어받지 않는다 — 새 창에서 selectedId 로 `chooseDetail` 을 한 번 불러 서버에서 다시 읽는다(진입 코드는 handoff(useMdmPageParams)가 우선).
   const [keyword, setKeyword] = useCarryState("keyword", "");
   const [status, setStatus] = useCarryState("status", "");
+  const [protectYn, setProtectYn] = useCarryState("protectYn", "");
+  const [moduleCd, setModuleCd] = useCarryState("moduleCd", "");
+  const { searchOptions: moduleOptions, namesOf: moduleNamesOf } = useCodeModules();
   const [rows, setRows] = useCarryState<CodeMngRow[]>("rows", [], { bulky: true });
   const [listLoading, setListLoading] = useState(false);
   // 마지막으로 조회에 쓴 조건 — 액션 뒤 목록 재조회는 입력만 하고 [조회] 하지 않은 값이 아니라 이 값을 쓴다.
   // 분리 창에서도 이 조건으로 재조회하도록 carry 상태(appliedCarry)에 같이 둔다(ref(appliedQuery)가 원본이고 carry 상태는 이어받기용 사본이다).
-  const [appliedCarry, setAppliedCarry] = useCarryState("appliedQuery", { keyword: "", status: "" });
+  const [appliedCarry, setAppliedCarry] = useCarryState<CodeMngQuery>("appliedQuery", EMPTY_QUERY);
   const appliedQuery = useRef(appliedCarry);
 
   // ── 화면 모드·선택 ──
@@ -138,12 +142,12 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
     setError({ message, reload: current && message.startsWith(CONFLICT_PREFIX) });
   }, []);
 
-  const loadList = useCallback(async (kw: string, st: string) => {
-    appliedQuery.current = { keyword: kw, status: st };
+  const loadList = useCallback(async (query: CodeMngQuery) => {
+    appliedQuery.current = query;
     setAppliedCarry(appliedQuery.current);
     setListLoading(true);
     try {
-      const result = await searchCodes(kw, st);
+      const result = await searchCodes(query);
       setRows(result.rows ?? []);
     } catch (e) {
       fail(e);
@@ -153,7 +157,7 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
   }, [fail, setRows, setAppliedCarry]);
 
   const reloadList = useCallback(
-    () => loadList(appliedQuery.current.keyword, appliedQuery.current.status),
+    () => loadList(appliedQuery.current),
     [loadList],
   );
 
@@ -256,14 +260,16 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
       handedOff.current = true;
       setKeyword("");
       setStatus("");
-      void loadList("", "");
+      setProtectYn("");
+      setModuleCd("");
+      void loadList(EMPTY_QUERY);
       void chooseDetail(params.maruCodeId, params.ver || null);
     }
   });
 
   // 첫 진입 자동 조회 없음 — [조회] 버튼으로만 조회(2026-10-02 사용자 요청). 선택 코드·버전은 snapshot 에 담지 않는다(R8, 2026-10-05).
 
-  const handleSearch = useCallback(() => void loadList(keyword, status), [loadList, keyword, status]);
+  const handleSearch = useCallback(() => void loadList({ keyword, status, protectYn, moduleCd }), [loadList, keyword, status, protectYn, moduleCd]);
 
   // 분리 창이 조회 결과(행)를 못 받았을 때만 마지막 조회 조건으로 한 번 다시 조회한다(조회 안 한 탭은 재조회하지 않는다).
   useCarryRefetch(reloadList);
@@ -433,12 +439,13 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
         ),
       },
       { key: "maruCodeName", header: "이름", width: 150, align: "left" },
+      { key: "moduleCds", header: "모듈", meta: false, width: 90, align: "left", render: (value) => moduleNamesOf(value as string | null | undefined) },
       { key: "sourceKind", header: "원천", width: 70, align: "center" },
       { key: "currentVerLabel", header: "현재", meta: false, width: 80, align: "left" },
       { key: "status", meta: false, header: "상태", width: 70, align: "center" },
       { key: "unappliedLabel", header: "미적용", meta: false, width: 80, align: "left" },
     ],
-    [],
+    [moduleNamesOf],
   );
 
   const canReg = canDoButton(rbac, "codeMng", "reg");
@@ -471,6 +478,12 @@ export default function CodeMngPage({ tabId }: CodeMngPageProps) {
         </SearchField>
         <SearchField label="상태" name="status" meta={false} type="select" value={status} options={STATUS_OPTIONS} onChange={setStatus}>
           <Select data-testid="code-search-status" value={status} options={STATUS_OPTIONS} onChange={setStatus} />
+        </SearchField>
+        <SearchField label="보호 여부" name="protectYn" meta={false} type="select" value={protectYn} options={PROTECT_OPTIONS} onChange={setProtectYn}>
+          <Select data-testid="code-search-protect" value={protectYn} options={PROTECT_OPTIONS} onChange={setProtectYn} />
+        </SearchField>
+        <SearchField label="모듈" name="moduleCd" meta={false} type="select" value={moduleCd} options={moduleOptions} onChange={setModuleCd}>
+          <Select data-testid="code-search-module" value={moduleCd} options={moduleOptions} onChange={setModuleCd} />
         </SearchField>
       </SearchArea>
 

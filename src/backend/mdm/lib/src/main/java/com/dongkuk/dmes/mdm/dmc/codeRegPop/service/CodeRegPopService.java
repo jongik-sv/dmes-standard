@@ -171,7 +171,7 @@ public class CodeRegPopService {
         }
 
         MasterCodeRegistrar.Registered reg = registrar.register(request.getMaruCodeId(), request.getMaruCodeName(),
-                request.getDescription(), 0, null, codeLen);
+                request.getDescription(), 0, null, codeLen, null);
         CodeItemSaveRequest save = new CodeItemSaveRequest();
         save.setMaruCodeId(reg.maruCodeId());
         save.setVer(reg.ver());

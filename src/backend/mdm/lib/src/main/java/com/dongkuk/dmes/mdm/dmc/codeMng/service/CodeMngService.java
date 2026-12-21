@@ -5,6 +5,7 @@ import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries.Header;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeModules;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRegistrar;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary.Summary;
@@ -60,9 +61,14 @@ public class CodeMngService {
     public CodeMngSearchResult search(CodeMngSearchRequest request) {
         String keyword = request == null ? null : trimToNull(request.getKeyword());
         String status = request == null ? null : trimToNull(request.getStatus());
+        String protectYn = request == null ? null : trimToNull(request.getProtectYn());
+        String moduleCd = request == null ? null : trimToNull(request.getModuleCd());
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
 
-        List<Header> headers = ledger.headers(keyword);
+        List<Header> headers = ledger.headers(keyword).stream()
+                .filter(h -> protectYn == null || "Y".equals(protectYn) == h.protectedCode())
+                .filter(h -> moduleCd == null || MasterCodeModules.contains(h.moduleCds(), moduleCd))
+                .toList();
         Map<String, List<VerRow>> versions = ledger.versions(headers.stream().map(Header::maruCodeId).toList());
         List<CodeMngRow> rows = new ArrayList<>();
         for (Header h : headers) {
@@ -82,12 +88,14 @@ public class CodeMngService {
             row.setUnappliedLabel(s.unappliedLabel());
             row.setUnappliedCount(s.unapplied().size());
             row.setProtectedCode(h.protectedCode());
+            row.setModuleCds(h.moduleCds());
             rows.add(row);
         }
         CodeMngSearchResult result = new CodeMngSearchResult();
         result.setRows(rows);
         result.setTotalCount(rows.size());
-        log.info("[codeMng] search — keyword={} status={} rows={}", keyword, status, rows.size());
+        log.info("[codeMng] search — keyword={} status={} protectYn={} moduleCd={} rows={}", keyword, status, protectYn, moduleCd,
+                rows.size());
         return result;
     }
 
@@ -101,7 +109,7 @@ public class CodeMngService {
             throw invalid("등록할 값이 없습니다");
         }
         MasterCodeRegistrar.Registered r = registrar.register(request.getMaruCodeId(), request.getMaruCodeName(),
-                request.getDescription(), request.getLvlCnt(), request.getSourceKind(), null);
+                request.getDescription(), request.getLvlCnt(), request.getSourceKind(), null, request.getModuleCds());
         CodeRegResult result = new CodeRegResult();
         result.setMaruCodeId(r.maruCodeId());
         result.setVer(r.ver());

@@ -129,6 +129,25 @@ class CodeEditHeaderSqliteTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void E1c_헤더_저장은_모듈을_바꾸고_빈_글자면_지우고_null_이면_둔다() {
+        seeds.seedCode("PROC_CD", "CREATED", "MDM");
+
+        CodeHeaderSaveRequest set = header("PROC_CD", 0L, "이름", null, 0);
+        set.setModuleCds("MCM, mpp,MCM");
+        CodeEditView saved = tx.execute(s -> service.saveHeader(set));
+        assertEquals("MCM,MPP", saved.getHeader().getModuleCds());
+
+        CodeHeaderSaveRequest keep = header("PROC_CD", saved.getHeader().getAuditVer(), "이름2", null, 0);
+        CodeEditView kept = tx.execute(s -> service.saveHeader(keep));
+        assertEquals("MCM,MPP", kept.getHeader().getModuleCds(), "모듈을 보내지 않으면 지금 값을 둔다");
+
+        CodeHeaderSaveRequest clear = header("PROC_CD", kept.getHeader().getAuditVer(), "이름2", null, 0);
+        clear.setModuleCds("");
+        assertNull(tx.execute(s -> service.saveHeader(clear)).getHeader().getModuleCds());
+        assertNull(jdbc.queryForObject("SELECT MODULE_CDS FROM TB_MDM_CODE WHERE MARU_CODE_ID = 'PROC_CD'", String.class));
+    }
+
+    @Test
     void E1b_search_는_코드_선택_목록을_준다() {
         seeds.seedCode("PROC_CD", "CREATED", "MDM");
         seeds.seedCode("GRADE_CD", "INUSE", "MDM");

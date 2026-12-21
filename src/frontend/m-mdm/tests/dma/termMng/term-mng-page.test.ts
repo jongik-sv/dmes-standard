@@ -131,6 +131,19 @@ describe("TermMngPage", () => {
     expect(detailInput("영문명").value).toBe("Coil Strip");
   });
 
+  // 2026-12-18 — 용어 개편 중에는 화면을 열면 확정 용어(MES 1차)만 조회되게 「사용 시스템」을 채워 둔다. 비우면 전체.
+  it("처음 [조회]는 사용 시스템 「MES 1차」로 조회하고, 칸을 비우면 전체로 조회한다", async () => {
+    await render();
+    await pressSearch();
+    expect(searchParams[0]?.systems).toBe("MES 1차");
+    // 조회 조건 칸에도 값이 보인다.
+    const sys = Array.from(container.querySelectorAll<HTMLInputElement>("input")).find((i) => i.value === "MES 1차");
+    expect(sys, "사용 시스템 칸").toBeTruthy();
+    await typeInto(sys!, "");
+    await pressSearch();
+    expect(searchParams[searchParams.length - 1]?.systems).toBe("");
+  });
+
   it("제목과 빈 상태(0건)를 그린다", async () => {
     await render();
     expect(visibleText(container)).toContain("용어 관리");

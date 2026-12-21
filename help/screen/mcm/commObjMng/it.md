@@ -25,7 +25,7 @@ OBJECT 관리 화면의 저장 규칙, 권한 계산, 장애 대응을 소스 �
 | 주 테이블 | `MCMAPUSER.TB_MCM_SEC_OBJ`(쓰기) |
 | 함께 읽는 테이블 | `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD` |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS `SpringTransactionHandler`). 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `b5092aef7` |
+| 줄 번호 기준 | `1b77983c8` |
 
 ## 업무 목적
 
@@ -81,7 +81,7 @@ SYSADMIN = 사용 중 OBJECT 전부 × (OBJECT.BTN ∪ OBJECT.POPUP)   -- 퍼미
 
 ## 저장 흐름
 
-action `save` 는 `saveCmObj` :190 을 호출하며, 흐름은 아래와 같습니다.
+action `save` 는 `saveCmObj` :198 을 호출하며, 흐름은 아래와 같습니다.
 
 - P-01-P-03 은 저장 전에 모든 행을 검사합니다. 하나라도 걸리면 아무것도 저장하지 않습니다.
 - P-04-P-06 은 행마다 반복합니다. P-04 가 중간 행에서 거절하면 앞 행은 이미 저장된 상태이지만, 트랜잭션이 함께 되돌립니다.
@@ -120,7 +120,7 @@ flowchart TD
 - **처리**: `PermTokens.parse` 로 공백·중복을 제거한 후 쉼표로 다시 연결합니다. 빈 값은 NULL 입니다
 - **출력**: 행 순서대로 정규화한 값 목록. P-05 가 사용합니다
 - **예외**: 1000자 초과 → `PERM_TOO_LONG: BTN_PERM 1000자 초과 (n)`. 아무 행도 저장하지 않습니다
-- **소스**: `validatePermTokens` :406 · `normalizeTokens` :510 · `PERM_MAX_LEN` :93 · `security/perm/PermTokens.java`
+- **소스**: `validatePermTokens` :414 · `normalizeTokens` :518 · `PERM_MAX_LEN` :93 · `security/perm/PermTokens.java`
 </details>
 
 <details>
@@ -130,7 +130,7 @@ flowchart TD
 - **처리**: `SecObjType.parse` 는 대소문자·앞뒤 공백을 무시합니다. 빈 값과 옛 값 `WEB` 은 SCREEN 입니다. 메뉴가 1건 이상인 OBJECT 를 POPUP·SUB·WIDGET 으로 바꾸면 거절합니다
 - **출력**: 행별 유형. 칸이 없는 수정 행은 저장된 유형을 유지하고, 새 행은 SCREEN 입니다
 - **예외**: 정의되지 않은 값 → `OBJECT TYPE 은 SCREEN(메뉴 화면)·POPUP(팝업)·SUB(화면 안 기능)·WIDGET(도구 위젯) 중 하나여야 합니다`. 메뉴 있음 → `메뉴에 놓인 오브젝트는 … 으로 바꿀 수 없습니다`
-- **소스**: `validateObjectTypes` :439 · `entity/SecObjType.java` · `SecObjRepository.countMenuByObjectId`
+- **소스**: `validateObjectTypes` :447 · `entity/SecObjType.java` · `SecObjRepository.countMenuByObjectId`
 </details>
 
 <details>
@@ -140,7 +140,7 @@ flowchart TD
 - **처리**: 같은 요청 안의 중복과 DB 에 이미 있는 ID 를 모두 검사합니다
 - **출력**: 없음(통과)
 - **예외**: `DUPLICATE_DATA` `이미 있는 OBJECT ID 입니다: <OBJECT_ID>`. 2026-12-04 이전에는 오류 없이 덮어썼습니다
-- **소스**: `requireNewObjectIdsFree` :485 · 문구 `duplicateObjectIdMessage` :501
+- **소스**: `requireNewObjectIdsFree` :493 · 문구 `duplicateObjectIdMessage` :509
 </details>
 
 ### 삭제 P-04
@@ -156,7 +156,7 @@ flowchart TD
 - **출력**: `TB_MCM_SEC_OBJ` 1행 삭제
 - **예외**: 하나라도 있으면 `OBJECT '<OBJECT_ID>' 은(는) 메뉴 n건, 퍼미션 n건에서 쓰고 있어 삭제할 수 없습니다.` 0건인 항목은 문구에서 제외됩니다
 - **비고**: 화면은 연결된 메뉴가 있는 삭제를 미리 차단하지 못합니다. 이 검사가 유일한 차단 수단입니다. 행 루프 안에서 예외를 발생시키므로 앞 행은 트랜잭션 롤백으로 되돌아갑니다
-- **소스**: 분기 :212-224 · `deleteBlockedMessage` :652
+- **소스**: 분기 :212-224 · `deleteBlockedMessage` :664
 </details>
 
 ### 추가·수정 P-05-P-06
@@ -181,7 +181,7 @@ flowchart TD
   3. 허용 값·USE_TP·SYSTEM_CODE·유효 기간 중 하나라도 바뀌면 SYSADMIN 과 이 OBJECT 에 퍼미션을 가진 역할을 이벤트 대상에 추가합니다
 - **출력**: `impacts`(OBJECT_ID·KIND·CODE·PERM_CNT·USER_CNT). PERM_CNT 가 0이면 줄을 만들지 않습니다
 - **예외**: 없음. 퍼미션 행은 수정하지 않습니다(D15)
-- **소스**: `collectImpacts` :529 · `addImpact` :571 · 화면 미리 계산 `page-components/csa/commObjMng/perm-impact.ts`
+- **소스**: `collectImpacts` :537 · `addImpact` :579 · 화면 미리 계산 `page-components/csa/commObjMng/perm-impact.ts`
 </details>
 
 ### 이벤트·응답 P-07-P-08
@@ -205,18 +205,18 @@ flowchart TD
 - **처리**: 조회조건 없이 `findAll` 로 전체 OBJECT 를 다시 조회합니다
 - **출력**: `cnt_merge`(저장 행 수) · `ds_main`(전체 OBJECT) · `impacts`
 - **화면**: 응답을 받으면 현재 조회조건으로 다시 조회하고, 선택했던 OBJECT 를 다시 선택합니다. `impacts` 가 있으면 「저장 영향」 창을 표시합니다
-- **소스**: :271-277 · 화면 `page.tsx` `handleSave` :505
+- **소스**: :271-277 · 화면 `page.tsx` `handleSave` :513
 </details>
 
 ## 조회 동작
 
 | action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `search` | `searchCmObj` :134 | SEC_OBJ, 폴더 조건이면 SEC_MENU·SEC_MENU_FLD | 조건 5개(OBJECT·사용 여부·SYSTEM·OBJECT TYPE·접속 경로)로 필터링한 뒤 메뉴 폴더(하위 포함, 재귀 `LV < 32`)로 한 번 더 필터링합니다. 메뉴 수·셋별 수·퍼미션 수를 붙입니다 |
-| `searchObjPerm` | `searchObjPerm` :310 | SEC_ROLE_PERM, SEC_ROLE | 역할별 퍼미션과 효과 값(EFF_*), 부여받은 사용자 수. 맨 위 USER_CNT 는 중복을 제외한 사용자 수 |
-| `searchObjMenu` | `searchObjMenu` :342 | SEC_MENU, 폴더 경로 | 이 OBJECT 를 참조하는 메뉴(WEB 먼저). MENU_TP 가 빈 값이면 WEB |
-| `lov` | `lov` :292 | SEC_MENU_FLD(최상위 제외) | 메뉴 폴더 ID 목록 |
-| `searchSystemLov` | `searchSystemLov` :381 | SEC_MENU_FLD(부모 없음) | SYSTEM 콤보 = 최상위 폴더(모듈) |
+| `search` | `searchCmObj` :134 | SEC_OBJ, 폴더 조건이면 SEC_MENU·SEC_MENU_FLD, SEC_ROLE_PERM | 조건 5개(OBJECT·사용 여부·SYSTEM·OBJECT TYPE·접속 경로)로 필터링한 뒤 메뉴 폴더(하위 포함, 재귀 `LV < 32`)로 한 번 더 필터링합니다. 「퍼미션」 조건(`cboPERMYN`, 2026-12-19)이 `N` 이면 퍼미션 행이 없는 오브젝트만, `Y` 면 있는 것만 남깁니다(목록 「퍼미션」 칸과 같은 `permCntByObject` 집계). 메뉴 수·셋별 수·퍼미션 수를 붙입니다 |
+| `searchObjPerm` | `searchObjPerm` :318 | SEC_ROLE_PERM, SEC_ROLE | 역할별 퍼미션과 효과 값(EFF_*), 부여받은 사용자 수. 맨 위 USER_CNT 는 중복을 제외한 사용자 수 |
+| `searchObjMenu` | `searchObjMenu` :350 | SEC_MENU, 폴더 경로 | 이 OBJECT 를 참조하는 메뉴(WEB 먼저). MENU_TP 가 빈 값이면 WEB |
+| `lov` | `lov` :300 | SEC_MENU_FLD(최상위 제외) | 메뉴 폴더 ID 목록 |
+| `searchSystemLov` | `searchSystemLov` :389 | SEC_MENU_FLD(부모 없음) | SYSTEM 콤보 = 최상위 폴더(모듈) |
 
 - 폴더·퍼미션·메뉴 SQL 은 `CommObjMngQuery.java` 에 있습니다(`objectIdsUnderFolder` :35, `rolePermsOfObject` :60, `menusOfObject` :90).
 - 「OBJECT TYPE」 조회 조건은 유형 이름을 선택하는 콤보입니다(2026-12-15, 이전에는 자유 입력). 화면은 코드(SCREEN·POPUP·SUB·WIDGET)를 보내고, 서버는 그대로 대소문자 무시 부분 일치로 비교합니다(`SecObjRepository.java:51-52`). `OBJECT_TYPE` 이 NULL 인 행은 화면에 「메뉴 화면」으로 표시되지만 이 조건으로는 조회되지 않습니다. DB 기본값이 SCREEN 이라(V29) 보통 NULL 행은 없습니다.

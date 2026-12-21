@@ -29,9 +29,11 @@ public final class ErdStandardJudge {
             ErdColumn c = m.columns.get(id);
             if (c == null) continue;
             ErdColumnStatus s;
-            if (d.columnPhys.contains(c.phys)) s = ErdColumnStatus.OK;
-            else if (d.aliasPhys.contains(c.phys)) s = ErdColumnStatus.ALIAS;
-            else if (d.reverse(c.phys).placeholder()) s = ErdColumnStatus.MISS;
+            // 숫자 틀·배열 첨자(2026-12-18): NO1_DIR 은 사전 NO{N}_DIR, COIL_ID_3 은 사전 COIL_ID 로 판정한다
+            String tp = d.templatePhys(c.phys);
+            if (d.columnPhys.contains(c.phys) || d.columnPhys.contains(tp)) s = ErdColumnStatus.OK;
+            else if (d.aliasPhys.contains(c.phys) || d.aliasPhys.contains(tp)) s = ErdColumnStatus.ALIAS;
+            else if (d.reverse(tp).placeholder()) s = ErdColumnStatus.MISS;
             else s = ErdColumnStatus.NEW;
             if (c.domainId != null) {
                 var dom = d.domain(c.domainId);

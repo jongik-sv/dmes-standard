@@ -97,9 +97,33 @@ public final class ErdDictionary implements ErdNaming {
         return out;
     }
 
+    /**
+     * 물리명 → 컬럼 사전 항목: 그대로 → 숫자 틀·배열 첨자를 뺀 틀 물리명(2026-12-18, NO1_DIR → NO{N}_DIR, COIL_ID_3 → COIL_ID).
+     * 틀로 찾으면 논리명의 {N} 을 그 숫자로 채우고 배열 첨자를 끝에 붙인다. 없으면 null.
+     */
+    private ColumnEntry lookup(String phys) {
+        if (phys == null) {
+            return null;
+        }
+        String upper = phys.toUpperCase(Locale.ROOT);
+        ColumnEntry e = columnsByPhys.get(upper);
+        if (e != null) {
+            return e;
+        }
+        ColumnNameComposer.PhysTemplate t = composer.physTemplate(upper);
+        e = t.phys().equals(upper) ? null : columnsByPhys.get(t.phys());
+        return e == null ? null
+                : new ColumnEntry(ColumnNameComposer.fillNumbers(e.logical(), t.numbers(), t.index()), e.domainId(), e.baseType());
+    }
+
+    /** 컬럼 사전에서 찾을 틀 물리명(대문자). 숫자 틀·배열 첨자가 없으면 대문자 입력 그대로다. */
+    public String templatePhys(String phys) {
+        return composer.physTemplate(phys).phys();
+    }
+
     /** 가져온 컬럼의 논리명·도메인(S9): 컬럼 사전 → 별칭 → 역분해(모르는 토막 ***, 도메인 없음). */
     public ColumnEntry fill(String phys) {
-        ColumnEntry e = phys == null ? null : columnsByPhys.get(phys.toUpperCase(Locale.ROOT));
+        ColumnEntry e = lookup(phys);
         if (e != null) return e;
         return new ColumnEntry(reverse(phys).logicalName(), null);
     }
@@ -107,13 +131,13 @@ public final class ErdDictionary implements ErdNaming {
     @Override
     public PhysFill fillByPhys(String phys) {
         // 컬럼 사전·별칭 적중만 돌려준다. 역분해(*** 자리표시)로 채우면 고정 논리명이 쓰이지 못한다.
-        ColumnEntry e = phys == null ? null : columnsByPhys.get(phys.toUpperCase(Locale.ROOT));
+        ColumnEntry e = lookup(phys);
         return e == null ? new PhysFill(null, null) : new PhysFill(e.logical(), e.domainId());
     }
 
     /** 도메인 없는 컬럼의 기본 타입(물리명·별칭 적중). 없으면 비어 있다. 도메인 있는 컬럼은 항상 비어 있다. */
     public Optional<ErdDomainSpec> baseType(String phys) {
-        ColumnEntry e = phys == null ? null : columnsByPhys.get(phys.toUpperCase(Locale.ROOT));
+        ColumnEntry e = lookup(phys);
         return e == null ? Optional.empty() : Optional.ofNullable(e.baseType());
     }
 

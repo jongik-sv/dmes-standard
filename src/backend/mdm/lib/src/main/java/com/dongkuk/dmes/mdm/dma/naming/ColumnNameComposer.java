@@ -22,6 +22,8 @@ public final class ColumnNameComposer {
      * 시작되는 위치 직전까지를 미등록 토큰 하나로 묶는다(I3). 한 글자 미등록 조각은 붙은 한 글자 용어와 묶는다(I3b).
      * 따옴표("…"·'…'·「…」)로 묶은 구간은 나누지 않고 토큰 하나로 둔다(I3c) — 사람이 분해를 바로잡는 길이다.
      * 띄어 쓴 덩어리 여러 개가 통째로 합성어 하나와 맞으면 그 합성어 토큰 하나로 둔다(D-172 결정 13, 「작업자 사번」 → 작업자사번).
+     * 숫자 틀 용어(2026-12-18)는 같은 자리의 고정 용어보다 길게 맞을 때만 쓴다 — 「레벨2」는 「레벨{N}」이 있어도 레벨2 다.
+     * 입력의 {N}(컬럼 사전 틀 논리명)은 숫자처럼 다룬다: 「{N}번 방향」 → NO{N}_DIR.
      */
     public NameComposition forward(String input) {
         String normalized = NamingRules.normalizeLogicalName(input);
@@ -31,12 +33,7 @@ public final class ColumnNameComposer {
                 forcedToken(seg.text(), tokens);
                 continue;
             }
-            List<String> chunks = new ArrayList<>();
-            for (String chunk : NamingRules.CHUNK_SEPARATOR.split(seg.text())) {
-                if (!chunk.isEmpty()) {
-                    chunks.add(chunk);
-                }
-            }
+            List<String> chunks = joinNumberChunks(chunks(seg.text()));
             int c = 0;
             while (c < chunks.size()) {
                 int span = compoundSpanAt(chunks, c);
@@ -62,32 +59,20 @@ public final class ColumnNameComposer {
                 String.join(" ", logical), String.join("_", phys), placeholder);
     }
 
-    /** 역분해. {@code _} 조각 여러 개로 된 약어까지 최장 일치하고 대소문자를 무시한다(불변 규칙 I8). */
+    /**
+     * 역분해. {@code _} 조각 여러 개로 된 약어까지 최장 일치하고 대소문자를 무시한다(불변 규칙 I8).
+     * 숫자 틀 약어도 찾는다(2026-12-18): NO1 → 「1번」, NO{N} → 「{N}번」. 같은 조각 수면 고정 약어가 먼저다.
+     */
     public NameComposition reverse(String input) {
         String normalized = input == null ? "" : input.trim().toUpperCase(Locale.ROOT);
-        List<String> parts = NamingRules.physTokens(normalized);
         List<NameToken> tokens = new ArrayList<>();
-        int i = 0;
-        while (i < parts.size()) {
-            TermEntry matched = null;
-            int used = 0;
-            for (int n = Math.min(dict.maxAbbrParts(), parts.size() - i); n >= 1; n--) {
-                TermEntry term = dict.byAbbr(String.join("_", parts.subList(i, i + n)));
-                if (term != null) {
-                    matched = term;
-                    used = n;
-                    break;
-                }
-            }
+        for (Piece piece : pieces(NamingRules.physTokens(normalized))) {
             int seq = tokens.size() + 1;
-            if (matched != null) {
-                String abbr = String.join("_", parts.subList(i, i + used));
-                tokens.add(new NameToken(seq, abbr, TokenStatus.MATCHED, matched, abbr,
-                        List.of(new TermCandidate(matched, MatchVia.NAME))));
-                i += used;
+            if (piece.term() != null) {
+                tokens.add(new NameToken(seq, piece.abbr(), TokenStatus.MATCHED, piece.term(), piece.abbr(),
+                        List.of(new TermCandidate(piece.term(), MatchVia.NAME))));
             } else {
-                tokens.add(new NameToken(seq, parts.get(i), TokenStatus.UNKNOWN, null, parts.get(i), List.of()));
-                i += 1;
+                tokens.add(new NameToken(seq, piece.abbr(), TokenStatus.UNKNOWN, null, piece.abbr(), List.of()));
             }
         }
         List<String> logical = new ArrayList<>(tokens.size());
@@ -102,6 +87,147 @@ public final class ColumnNameComposer {
         }
         return new NameComposition(Direction.REVERSE, input, List.copyOf(tokens),
                 String.join(" ", logical), normalized, placeholder);
+    }
+
+    /** 역분해 조각 — 약어(대문자), 찾은 용어(숫자 틀이면 숫자를 채운 사본, 못 찾으면 null), 숫자 틀 용어와 숫자. */
+    private record Piece(String abbr, TermEntry term, TermEntry template, String number) {
+    }
+
+    private List<Piece> pieces(List<String> parts) {
+        List<Piece> out = new ArrayList<>();
+        int i = 0;
+        while (i < parts.size()) {
+            Piece found = null;
+            for (int n = Math.min(dict.maxAbbrParts(), parts.size() - i); n >= 1 && found == null; n--) {
+                String joined = String.join("_", parts.subList(i, i + n));
+                TermEntry term = dict.byAbbr(joined);
+                if (term != null) {
+                    found = new Piece(joined, term, null, null);
+                } else {
+                    TermDictionary.AbbrNumberMatch m = dict.byAbbrNumber(joined);
+                    if (m != null) {
+                        found = new Piece(joined, m.template().withNumber(m.number()), m.template(), m.number());
+                    }
+                }
+            }
+            if (found == null) {
+                found = new Piece(parts.get(i), null, null, null);
+            }
+            out.add(found);
+            i += NamingRules.physTokens(found.abbr()).size();
+        }
+        return out;
+    }
+
+    /**
+     * 실제 물리명에서 컬럼 사전을 찾을 틀(2026-12-18). 숫자 틀 약어에 맞은 조각은 틀 약어로 바꾸고(NO1 → NO{N}, 숫자는 numbers),
+     * 끝의 숫자만 있는 조각(배열 첨자, COIL_ID_3 의 3)은 떼어 index 로 둔다. phys 는 대문자다.
+     */
+    public record PhysTemplate(String phys, List<String> numbers, String index) {
+    }
+
+    public PhysTemplate physTemplate(String phys) {
+        List<String> parts = NamingRules.physTokens(phys == null ? "" : phys.trim().toUpperCase(Locale.ROOT));
+        String index = null;
+        if (parts.size() > 1 && parts.get(parts.size() - 1).chars().allMatch(ch -> ch >= '0' && ch <= '9')) {
+            index = parts.get(parts.size() - 1);
+            parts = parts.subList(0, parts.size() - 1);
+        }
+        List<String> out = new ArrayList<>();
+        List<String> numbers = new ArrayList<>();
+        for (Piece piece : pieces(parts)) {
+            if (piece.template() != null) {
+                out.add(piece.template().engAbbr().trim().toUpperCase(Locale.ROOT));
+                numbers.add(piece.number());
+            } else {
+                out.add(piece.abbr());
+            }
+        }
+        return new PhysTemplate(String.join("_", out), List.copyOf(numbers), index);
+    }
+
+    /** 컬럼 사전 틀 논리명의 {N} 을 차례로 numbers 로 채우고, 배열 첨자가 있으면 끝에 띄어 붙인다. */
+    public static String fillNumbers(String logical, List<String> numbers, String index) {
+        StringBuilder out = new StringBuilder();
+        String rest = logical == null ? "" : logical;
+        for (String number : numbers) {
+            int at = rest.indexOf(NamingRules.NUMBER_SLOT);
+            if (at < 0) {
+                break;
+            }
+            out.append(rest, 0, at).append(number);
+            rest = rest.substring(at + NamingRules.NUMBER_SLOT.length());
+        }
+        out.append(rest);
+        return index == null ? out.toString() : out + " " + index;
+    }
+
+    /** 덩어리 — 한글 음절·영숫자가 이어진 구간. 숫자 자리 {N} 은 글자처럼 덩어리 안에 둔다(그 밖의 글자는 구분자, 불변 규칙 I4). */
+    static List<String> chunks(String text) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        int i = 0;
+        while (i < text.length()) {
+            if (text.startsWith(NamingRules.NUMBER_SLOT, i)) {
+                cur.append(NamingRules.NUMBER_SLOT);
+                i += NamingRules.NUMBER_SLOT.length();
+                continue;
+            }
+            char ch = text.charAt(i);
+            if ((ch >= '가' && ch <= '힣') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+                cur.append(ch);
+            } else if (!cur.isEmpty()) {
+                out.add(cur.toString());
+                cur.setLength(0);
+            }
+            i++;
+        }
+        if (!cur.isEmpty()) {
+            out.add(cur.toString());
+        }
+        return out;
+    }
+
+    /**
+     * 띄어 쓴 숫자 덩어리(「속성 01」, 「1 번」)를 숫자 틀이 그 경계를 넘어 맞으면 앞(먼저) 또는 뒤 덩어리와 붙인다(2026-12-18).
+     * 숫자 틀 용어가 없으면 그대로다.
+     */
+    private List<String> joinNumberChunks(List<String> chunks) {
+        if (!dict.hasNumberTemplates()) {
+            return chunks;
+        }
+        List<String> out = new ArrayList<>(chunks);
+        for (int c = 0; c < out.size(); c++) {
+            String number = TermDictionary.numberAt(out.get(c), 0);
+            if (number == null || number.length() != out.get(c).length()) {
+                continue;
+            }
+            if (c > 0 && endsWithNumberMatch(out.get(c - 1) + out.get(c), out.get(c - 1).length())) {
+                out.set(c - 1, out.get(c - 1) + out.get(c));
+                out.remove(c);
+                c--;
+            } else if (c + 1 < out.size()) {
+                String joined = out.get(c) + out.get(c + 1);
+                TermDictionary.NumberMatch m = dict.numberMatchAt(joined.toUpperCase(Locale.ROOT), 0);
+                if (m != null && m.length() == joined.length()) {
+                    out.set(c, joined);
+                    out.remove(c + 1);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 이은 덩어리 끝까지 맞는 숫자 틀이 앞 덩어리 안({@code boundary} 앞)에서 시작하는지. */
+    private boolean endsWithNumberMatch(String joined, int boundary) {
+        String key = joined.toUpperCase(Locale.ROOT);
+        for (int start = 0; start < boundary; start++) {
+            TermDictionary.NumberMatch m = dict.numberMatchAt(key, start);
+            if (m != null && start + m.length() == key.length()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -200,23 +326,33 @@ public final class ColumnNameComposer {
         String key = chunk.toUpperCase(Locale.ROOT);
         // [시작, 끝, 사전 일치 1/0] 조각 — 먼저 최장 일치로 자른 뒤 한 글자 미등록 조각을 이웃과 묶는다.
         List<int[]> parts = new ArrayList<>();
+        // 사전 일치 표시 2 = 숫자 틀(같은 자리 고정 용어보다 길 때만, 2026-12-18)
         int i = 0;
         while (i < key.length()) {
             int length = longestMatchAt(key, i);
+            TermDictionary.NumberMatch number = dict.numberMatchAt(key, i);
+            if (number != null && number.length() > length) {
+                parts.add(new int[] {i, i + number.length(), 2});
+                i += number.length();
+                continue;
+            }
             if (length > 0) {
                 parts.add(new int[] {i, i + length, 1});
                 i += length;
                 continue;
             }
-            int j = i + 1;
-            while (j < key.length() && longestMatchAt(key, j) == 0) {
-                j++;
+            int j = i + step(key, i);
+            while (j < key.length() && longestMatchAt(key, j) == 0 && dict.numberMatchAt(key, j) == null) {
+                j += step(key, j);
             }
             parts.add(new int[] {i, j, 0});
             i = j;
         }
         for (int[] p : mergeSingleCharUnknown(parts)) {
-            if (p[2] == 1) {
+            if (p[2] == 2) {
+                tokens.add(resolved(tokens.size() + 1, chunk.substring(p[0], p[1]),
+                        dict.numberMatchAt(key, p[0]).candidates()));
+            } else if (p[2] == 1) {
                 tokens.add(resolved(tokens.size() + 1, chunk.substring(p[0], p[1]),
                         dict.candidatesByKey(key.substring(p[0], p[1]))));
             } else {
@@ -269,6 +405,11 @@ public final class ColumnNameComposer {
             }
         }
         return joined;
+    }
+
+    /** 미등록 구간을 넓히는 걸음 — {N} 은 통째로 건너뛴다. */
+    private static int step(String key, int at) {
+        return key.startsWith(NamingRules.NUMBER_SLOT, at) ? NamingRules.NUMBER_SLOT.length() : 1;
     }
 
     private int longestMatchAt(String key, int start) {

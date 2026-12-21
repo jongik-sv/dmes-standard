@@ -8,9 +8,10 @@
 import { useState } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
-import { Button, Input, Select, Textarea } from "@dk-oasis/shared/form";
+import { Button, Input, MultiSelectComboBox, Select, Textarea } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 
+import { joinModules, splitModules, useCodeModules } from "./modules";
 import { emptyRegForm, LVL_CNT_OPTIONS, type CodeRegForm } from "./types";
 import { DESCRIPTION_LABEL, SOURCE_LABEL } from "@/ui-meta";
 
@@ -27,6 +28,7 @@ const mutedText = { color: "var(--color-text-muted)", fontSize: "var(--font-size
 
 export function CodeRegisterForm({ canRegister, busy, onSubmit, onCancel }: CodeRegisterFormProps) {
   const [form, setForm] = useState<CodeRegForm>(emptyRegForm);
+  const { options: moduleOptions } = useCodeModules();
   const set = (key: keyof CodeRegForm, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
 
   return (
@@ -68,6 +70,18 @@ export function CodeRegisterForm({ canRegister, busy, onSubmit, onCancel }: Code
             <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="lvlCnt" label="계층 칸 수" /></th>
             <td style={DETAIL_VALUE_CELL}>
               <Select data-testid="code-reg-lvl" value={form.lvlCnt} options={LVL_CNT_OPTIONS} disabled={busy} onChange={(v) => set("lvlCnt", v)} />
+            </td>
+          </tr>
+          <tr>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="moduleCds" meta={false} label="모듈" /></th>
+            <td style={DETAIL_VALUE_CELL} data-testid="code-reg-modules">
+              <MultiSelectComboBox
+                aria-label="모듈"
+                data={moduleOptions}
+                value={splitModules(form.moduleCds)}
+                disabled={busy}
+                onChange={(v) => set("moduleCds", joinModules(v))}
+              />
             </td>
           </tr>
           <tr>

@@ -9,6 +9,8 @@ public class CodeHeaderSaveRequest {
     private String description;
     /** 비면 지금 값 유지. */
     private Integer lvlCnt;
+    /** 사용 모듈(콤마로 이음). null 이면 지금 값 유지, 빈 글자면 지운다. */
+    private String moduleCds;
     private String attr01Name;
     private String attr02Name;
     private String attr03Name;
@@ -25,6 +27,7 @@ public class CodeHeaderSaveRequest {
     public String getMaruCodeName() { return maruCodeName; }
     public String getDescription() { return description; }
     public Integer getLvlCnt() { return lvlCnt; }
+    public String getModuleCds() { return moduleCds; }
     public String getAttr01Name() { return attr01Name; }
     public String getAttr02Name() { return attr02Name; }
     public String getAttr03Name() { return attr03Name; }
@@ -41,6 +44,7 @@ public class CodeHeaderSaveRequest {
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
     public void setDescription(String v) { this.description = v; }
     public void setLvlCnt(Integer v) { this.lvlCnt = v; }
+    public void setModuleCds(String v) { this.moduleCds = v; }
     public void setAttr01Name(String v) { this.attr01Name = v; }
     public void setAttr02Name(String v) { this.attr02Name = v; }
     public void setAttr03Name(String v) { this.attr03Name = v; }

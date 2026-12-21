@@ -20,6 +20,8 @@ public class CodeMngRow {
     private int unappliedCount;
     /** 보호 코드(PROTECT_YN = 'Y', V16) — 목록에 「보호」 배지를 그린다. */
     private boolean protectedCode;
+    /** 사용 모듈(V21, 콤마로 이음)·없으면 null. */
+    private String moduleCds;
 
     public String getMaruCodeId() { return maruCodeId; }
     public String getMaruCodeName() { return maruCodeName; }
@@ -32,6 +34,7 @@ public class CodeMngRow {
     public String getUnappliedLabel() { return unappliedLabel; }
     public int getUnappliedCount() { return unappliedCount; }
     public boolean isProtectedCode() { return protectedCode; }
+    public String getModuleCds() { return moduleCds; }
 
     public void setMaruCodeId(String v) { this.maruCodeId = v; }
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
@@ -44,4 +47,5 @@ public class CodeMngRow {
     public void setUnappliedLabel(String v) { this.unappliedLabel = v; }
     public void setUnappliedCount(int v) { this.unappliedCount = v; }
     public void setProtectedCode(boolean v) { this.protectedCode = v; }
+    public void setModuleCds(String v) { this.moduleCds = v; }
 }

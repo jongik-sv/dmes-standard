@@ -116,6 +116,33 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(searchIds("mcm")).containsExactlyInAnyOrder("csa::a", "csa::b");
     }
 
+    /** 2026-12-19 — 조회조건 「퍼미션」: N = 퍼미션 행이 없는 오브젝트만, Y = 있는 것만, 비면 전체. */
+    @Test
+    void searchCmObj_filtersByPermissionPresence() {
+        fx.obj("csa::a", "Y");
+        fx.obj("csa::b", "Y");
+        fx.obj("csa::c", "N");
+        fx.role("R1", "Y");
+        fx.rolePerm("R1", "csa::a", "search", null);
+
+        assertThat(searchIdsByPerm("N")).containsExactlyInAnyOrder("csa::b", "csa::c");
+        assertThat(searchIdsByPerm("Y")).containsExactly("csa::a");
+        assertThat(searchIdsByPerm("")).containsExactlyInAnyOrder("csa::a", "csa::b", "csa::c");
+        assertThat(searchIdsByPerm(null)).containsExactlyInAnyOrder("csa::a", "csa::b", "csa::c");
+        List<Map<String, Object>> rows = grid(inTx(() -> service.searchCmObj(permReq("N"))), "ds_main");
+        assertThat(rows).allSatisfy(r -> assertThat(r).containsEntry("PERM_CNT", 0L));
+    }
+
+    private static CommObjMngSearchRequest permReq(String permYn) {
+        CommObjMngSearchRequest req = new CommObjMngSearchRequest();
+        req.setCboPERMYN(permYn);
+        return req;
+    }
+
+    private List<Object> searchIdsByPerm(String permYn) {
+        return grid(inTx(() -> service.searchCmObj(permReq(permYn))), "ds_main").stream().map(r -> r.get("OBJECT_ID")).toList();
+    }
+
     @Test
     void saveCmObj_insertStoresNormalizedTokens_noSysadminLegacyMapping_publishesSysadminRoleEvent() {
         Map<String, Object> out = inTx(() -> service.saveCmObj(List.of(

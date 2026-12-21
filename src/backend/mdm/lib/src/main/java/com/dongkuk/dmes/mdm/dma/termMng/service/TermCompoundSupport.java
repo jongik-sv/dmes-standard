@@ -4,6 +4,7 @@ import static com.dongkuk.dmes.mdm.common.support.MdmStrings.trimToNull;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
+import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.support.MdmTextLimits;
 import com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer;
 import com.dongkuk.dmes.mdm.dma.naming.NameComposition;
@@ -97,6 +98,12 @@ final class TermCompoundSupport {
                 if (!p.getTermId().equals(selfId) && graph.reaches(p.getTermId(), selfId) && reported.add(p.getTermId())) {
                     problems.add("「" + p.getTermName() + "」은(는) 이미 이 용어를 구성 용어로 사용합니다. 서로를 구성 용어로 넣을 수 없습니다.");
                 }
+            }
+        }
+        for (MdmTerm p : parts) {
+            if (NamingRules.hasSlot(p.getTermName())) {
+                // 2026-12-18 — 숫자 틀 용어는 숫자 자리가 하나뿐이라 합성어 구성 용어로 쓰지 않는다(컬럼 논리명에 바로 쓴다)
+                problems.add("숫자 틀 용어 「" + p.getTermName() + "」은(는) 합성어 구성 용어로 쓸 수 없습니다.");
             }
         }
         boolean abbrOk = parts.size() == partIds.size() && !parts.isEmpty();

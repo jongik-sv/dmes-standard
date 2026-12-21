@@ -834,18 +834,26 @@ export default function CommRoleMngPage() {
   // ── LoV (Form onload · 조회 · 다른 화면 저장 뒤) ──
   // 폴더 목록은 메뉴 관리에서 바뀐다 — 처음 한 번만 읽으면 새 폴더가 「메뉴에서 오브젝트 추가」 고르기에 안 보인다.
   const lovSeq = useRef(0);
-  const loadMenus = useCallback(async () => {
+  // 받는 중이면 그 요청을 함께 쓴다 — 화면을 처음 열 때 onload 와 SearchArea autoSearch 의 조회(reloadAll)가 거의 함께 부른다.
+  // onload 호출은 지우지 않는다: 복원된 탭·떠 있는 창처럼 autoSearch 가 건너뛰는 경우에도 LoV 가 차야 한다.
+  const lovInFlight = useRef<Promise<void> | null>(null);
+  const loadMenus = useCallback((): Promise<void> => {
+    if (lovInFlight.current) return lovInFlight.current;
     const seq = ++lovSeq.current;
-    try {
-      const lov = await apiLoadLov();
-      if (seq === lovSeq.current) setMenus(lov.menus ?? []);
-    } catch (e) {
-      if (seq === lovSeq.current) setError(bizErrorText(e, "LoV 조회 실패"));
-    }
+    const run = (async () => {
+      try {
+        const lov = await apiLoadLov();
+        if (seq === lovSeq.current) setMenus(lov.menus ?? []);
+      } catch (e) {
+        if (seq === lovSeq.current) setError(bizErrorText(e, "LoV 조회 실패"));
+      } finally {
+        lovInFlight.current = null;
+      }
+    })();
+    lovInFlight.current = run;
+    return run;
   }, []);
   useEffect(() => {
-    // 조회 결과를 상태에 담는 비동기 호출이라 effect 안 setState 규칙에 걸린다(의도된 동작).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadMenus();
   }, [loadMenus]);
 
