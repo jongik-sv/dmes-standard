@@ -74,6 +74,10 @@ public class MdmCode extends CactusAuditEntity {
     @Column(name = "PROTECT_YN", length = 1, nullable = false, updatable = false)
     private String protectYn = "N";
 
+    /** 사용 모듈 코드 목록(V21) — 콤마로 잇는다(예: MCM,MPP). 목록 조회용 참조 값이고 빈 값은 지정 안 함이다. */
+    @Column(name = "MODULE_CDS", length = 100)
+    private String moduleCds;
+
     protected MdmCode() {
         // JPA 기본 생성자
     }
@@ -105,6 +109,7 @@ public class MdmCode extends CactusAuditEntity {
     public String getProtectYn() { return protectYn; }
     /** 보호 코드인가(PROTECT_YN = 'Y'). 설정자는 두지 않는다 — Flyway 만 바꾼다. */
     public boolean isProtectedCode() { return "Y".equals(protectYn); }
+    public String getModuleCds() { return moduleCds; }
 
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
     public void setStatus(String v) { this.status = v; }
@@ -123,4 +128,5 @@ public class MdmCode extends CactusAuditEntity {
     public void setAttr10Name(String v) { this.attr10Name = v; }
     public void setLvlCnt(int v) { this.lvlCnt = v; }
     public void setCodeLen(Integer v) { this.codeLen = v; }
+    public void setModuleCds(String v) { this.moduleCds = v; }
 }

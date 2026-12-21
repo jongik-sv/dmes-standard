@@ -23,8 +23,9 @@ export function saveHeader(maruCodeId: string, auditVer: number | null, form: He
     maruCodeName: form.maruCodeName,
     description: form.description,
     lvlCnt: Number(form.lvlCnt),
+    moduleCds: form.moduleCds,
   };
-  // 빈 라벨도 보낸다 — 서버가 공백을 NULL 로 바꿔 지운다.
+  // 빈 라벨·빈 모듈도 보낸다 — 서버가 공백을 NULL 로 바꿔 지운다.
   for (const key of ATTR_KEYS) params[key] = form[key];
   return callMdmOasis<CodeEditView>(SVC, "save", params);
 }

@@ -5,6 +5,7 @@ import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeLedgerQueries.Header;
+import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeModules;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeProtection;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeRemoval;
 import com.dongkuk.dmes.mdm.common.mastercode.MasterCodeVersionSummary;
@@ -169,8 +170,12 @@ public class CodeEditService {
             }
         }
 
+        String modules = request.getModuleCds() == null ? code.getModuleCds()
+                : MasterCodeModules.normalize(request.getModuleCds());
+
         code.setMaruCodeName(name);
         code.setDescription(description);
+        code.setModuleCds(modules);
         code.setLvlCnt(lvlCnt);
         code.setAttr01Name(labels[0]);
         code.setAttr02Name(labels[1]);
@@ -527,6 +532,7 @@ public class CodeEditService {
         header.setCurrentVerLabel(s.currentVerLabel());
         header.setUnappliedLabel(s.unappliedLabel());
         header.setProtectedCode(protectedCode);
+        header.setModuleCds(h.moduleCds());
         header.setFixedCodes(ledger.fixedCodes(id));
 
         List<CodeVersionRow> rows = new ArrayList<>(versions.size());

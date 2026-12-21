@@ -959,6 +959,7 @@
   "label|lvlCnt|계층 칸 수|-",
   "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-",
+  "label|moduleCds|모듈|false",
   "label|sourceKind|원천|-",
   "label|status|상태|false"
  ],
@@ -967,12 +968,14 @@
   "label|lvlCnt|계층 칸 수|-",
   "label|maruCodeId|마스터 코드 ID|-",
   "label|maruCodeName|이름|-",
+  "label|moduleCds|모듈|false",
   "label|source|원천|false"
  ],
  "m-mdm/pages/dmc/codeMng/page.tsx": [
   "col|currentVerLabel|false",
   "col|maruCodeId|-",
   "col|maruCodeName|-",
+  "col|moduleCds|false",
   "col|sourceKind|-",
   "col|status|false",
   "col|unappliedLabel|false"

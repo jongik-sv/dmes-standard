@@ -50,9 +50,10 @@ public class MasterCodeRegistrar {
      * @param lvlCnt  계층 칸 수 0~5, null 이면 0
      * @param sourceKind 비우거나 MDM 만(I8)
      * @param codeLen 코드 값 길이(D-162 CODE_LEN), null 이면 미정
+     * @param moduleCds 사용 모듈(V21, 콤마로 이음), 비면 지정 안 함
      */
     public Registered register(String maruCodeId, String maruCodeName, String description, Integer lvlCnt,
-                               String sourceKind, Integer codeLen) {
+                               String sourceKind, Integer codeLen, String moduleCds) {
         String id = trimToNull(maruCodeId);
         MaruHeaderRules.requireValidId(id, MaruHeaderRules.CODE); // I9
         String name = MaruHeaderRules.requireName(maruCodeName);
@@ -69,6 +70,7 @@ public class MasterCodeRegistrar {
         if (codeLen != null && codeLen < 1) {
             throw invalid("코드 길이는 1 이상이어야 합니다");
         }
+        String modules = MasterCodeModules.normalize(moduleCds);
         if (codes.existsById(id) || data.existsById(id)) {
             throw MdmErrors.of(MdmErrorCode.MARU_ID_NAMESPACE_CONFLICT); // I10
         }
@@ -78,6 +80,7 @@ public class MasterCodeRegistrar {
         code.setDescription(desc);
         code.setLvlCnt(lvl);
         code.setCodeLen(codeLen);
+        code.setModuleCds(modules);
         entityManager.persist(code);
 
         MdmCodeVer ver = new MdmCodeVer(id, MasterCodeConventions.FIRST_VER, VersionKind.MAJOR.name());

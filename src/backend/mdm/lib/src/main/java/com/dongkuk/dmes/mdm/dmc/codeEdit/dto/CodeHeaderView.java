@@ -32,6 +32,8 @@ public class CodeHeaderView {
     private boolean protectedCode;
     /** 고정 값(TB_MDM_CODE_FIXED, V16) — 새 버전에서 뺄 수 없는 코드 값. 코드 값 오름차순. */
     private List<String> fixedCodes = List.of();
+    /** 사용 모듈(V21, 콤마로 이음)·없으면 null. */
+    private String moduleCds;
 
     public String getMaruCodeId() { return maruCodeId; }
     public String getMaruCodeName() { return maruCodeName; }
@@ -55,6 +57,7 @@ public class CodeHeaderView {
     public String getUnappliedLabel() { return unappliedLabel; }
     public boolean isProtectedCode() { return protectedCode; }
     public List<String> getFixedCodes() { return fixedCodes; }
+    public String getModuleCds() { return moduleCds; }
 
     public void setMaruCodeId(String v) { this.maruCodeId = v; }
     public void setMaruCodeName(String v) { this.maruCodeName = v; }
@@ -78,4 +81,5 @@ public class CodeHeaderView {
     public void setUnappliedLabel(String v) { this.unappliedLabel = v; }
     public void setProtectedCode(boolean v) { this.protectedCode = v; }
     public void setFixedCodes(List<String> v) { this.fixedCodes = v == null ? List.of() : v; }
+    public void setModuleCds(String v) { this.moduleCds = v; }
 }
