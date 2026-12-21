@@ -171,8 +171,21 @@ export interface CandSource {
   cleanCmt?: string | null;
   comments?: string | null;
   tableName?: string | null;
+  owner?: string | null;
   srcSys?: string | null;
 }
+
+/** 근거 표 묶음(`candView.sourceGroups`) — (기존 컬럼명, 설명)마다 사용 테이블·원천 시스템·행 수. */
+export interface CandSourceGroup {
+  columnName?: string | null;
+  comment?: string | null;
+  srcSys?: string[] | null;
+  tables?: Array<{ owner?: string | null; tableName?: string | null }> | null;
+  rowCnt?: number | null;
+}
+
+/** 근거 표 사용 테이블 칸에 이름을 보이는 수 — 넘으면 「외 n」. */
+export const EVIDENCE_TABLES_SHOWN = 3;
 
 /** KURE 비슷한 용어 한 행(D-102). */
 export interface KureRow {
@@ -216,6 +229,8 @@ export interface CandView {
   kure?: KureRow[] | null;
   refs?: CandRef[] | null;
   checks?: CandCheck[] | null;
+  /** 근거 표 묶음 — 없으면 `sources` 로 묶는다. */
+  sourceGroups?: CandSourceGroup[] | null;
   /** 나누기 제안 조각(사전 최장 일치, 나눔이면 나눈 조각). */
   suggestParts?: string[] | null;
 }

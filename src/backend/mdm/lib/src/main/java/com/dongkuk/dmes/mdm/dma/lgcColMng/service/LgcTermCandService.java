@@ -63,6 +63,9 @@ public class LgcTermCandService {
     static final int DEFAULT_COLLECT_CHUNK = 1000;
     static final int MAX_COLLECT_CHUNK = 5000;
     static final int SOURCE_LIMIT = 20;
+    /** 근거 표 — (기존 컬럼명, 설명) 묶음 최대 수와 읽는 걸린 행 최대 수. */
+    static final int SOURCE_GROUP_LIMIT = 50;
+    static final int SOURCE_GROUP_ROWS = 2000;
     static final int MAX_REF_ROWS = 5000;
     static final double DEFAULT_MIN_RATIO = 0.7d;
     static final int DEFAULT_MIN_ROWS = 3;
@@ -248,6 +251,7 @@ public class LgcTermCandService {
         out.put("ai", withRepTermName(ai));
         out.put("fix", withRepTermName(fix));
         out.put("sources", store.sources(cand.candId(), SOURCE_LIMIT));
+        out.put("sourceGroups", store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS));
         out.putAll(store.sourceCounts(cand.candId()));
         Map<String, Object> kure = kure(cand.word());
         out.put("kure", kure.get("rows"));

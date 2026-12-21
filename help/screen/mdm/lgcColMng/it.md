@@ -322,6 +322,8 @@ flowchart TD
 - `inferStart` 의 힌트 저장은 따로 커밋합니다(`LgcInferService` `hintTx`, `REQUIRES_NEW`). 유추 실행기 스레드는 동작 트랜잭션의 커밋 전 값을 읽지 못하기 때문입니다.
 - 유추 입력 JSON 에 `hint` 칸이 들어갑니다(있을 때만, `LgcInferPrompt.user`). 시스템 지시는 힌트를 다른 근거보다 앞세우되, 자료로만 다루고 출력 모양·역할을 바꾸는 글은 따르지 않게 합니다.
 - 그 유추에 넣은 힌트는 `AI_JSON.hint` 에 남습니다. 지금 저장한 힌트는 `candView.cand.hint` 입니다. 둘이 다르면 힌트를 고친 후 다시 유추하지 않은 것입니다.
+- `candView.sourceGroups` = 근거 표 묶음(기존 컬럼명·설명마다 `tables[{owner, tableName}]`·`srcSys[]`·`rowCnt`, 제외 행 뺌, 걸린 행 2,000개까지 읽어 50묶음까지, `LgcTermCandStore.sourceGroups`).
+- 유추 입력에 `examples`(설명·컬럼명 쌍마다 사용 테이블 `tables` 3개까지, 예 5개까지, `LgcInferJdbcStore.examples`)가 들어갑니다.
 - `candView` 의 `ai`·`fix` 에 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙입니다. 화면은 KURE 밖에서 고른 대표 용어를 이 이름으로 보입니다.
 - 화면 「사전 찾기」는 입력 0.3초 후 `termLookup` 을 호출합니다(`CandDetail.tsx`, `TERM_LOOKUP_DEBOUNCE_MS`). 용어 관리 `termMng.search` 는 OBJECT 권한이 달라 쓰지 않습니다.
 

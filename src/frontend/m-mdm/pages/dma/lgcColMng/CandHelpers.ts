@@ -18,6 +18,7 @@ import {
   type CandRegisterItem,
   type CandRow,
   type CandSource,
+  type CandSourceGroup,
   type CandStatKey,
   type CandView,
   type CompoundSuggest,
@@ -301,26 +302,59 @@ export function sysUseText(sources: readonly CandSource[] | null | undefined): s
   return [...set].join(" · ");
 }
 
-/** 근거 표 한 행 — 설명 | 기존 컬럼명. */
+/** 근거 표 한 행 — 설명 | 기존 컬럼명 | 사용 테이블(소유자·테이블) · 원천 시스템. */
 export interface EvidenceRow {
   desc: string;
   columnName: string;
+  tables: Array<{ owner: string; tableName: string }>;
+  srcSys: string[];
 }
 
-/** 근거 표 — 걸린 기존 컬럼(`candView.sources`)에서 설명(다듬은 설명, 없으면 원문)·컬럼명 쌍, 같은 쌍은 한 번. */
-export function evidenceRows(sources: readonly CandSource[] | null | undefined): EvidenceRow[] {
+/**
+ * 근거 표 — 서버 묶음(`candView.sourceGroups`)이 있으면 그대로, 없으면 걸린 컬럼(`sources`)을 (설명, 기존 컬럼명)으로 묶어
+ * 사용 테이블·원천 시스템을 모은다(겹침 뺌).
+ */
+export function evidenceRows(
+  sources: readonly CandSource[] | null | undefined,
+  groups?: readonly CandSourceGroup[] | null,
+): EvidenceRow[] {
+  if (groups && groups.length > 0) {
+    return groups.map((g) => ({
+      desc: (g.comment ?? "").trim(),
+      columnName: (g.columnName ?? "").trim(),
+      tables: (g.tables ?? []).filter((t) => has(t?.tableName)).map((t) => ({ owner: (t.owner ?? "").trim(), tableName: String(t.tableName).trim() })),
+      srcSys: (g.srcSys ?? []).filter(has).map(String),
+    }));
+  }
   const out: EvidenceRow[] = [];
-  const seen = new Set<string>();
+  const byKey = new Map<string, EvidenceRow>();
   for (const s of sources ?? []) {
     const desc = (s.cleanCmt ?? s.comments ?? "").trim();
     const col = (s.columnName ?? "").trim();
     if (desc === "" && col === "") continue;
     const k = `${desc}\u0000${col}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push({ desc, columnName: col });
+    let row = byKey.get(k);
+    if (!row) {
+      row = { desc, columnName: col, tables: [], srcSys: [] };
+      byKey.set(k, row);
+      out.push(row);
+    }
+    const t = (s.tableName ?? "").trim();
+    const o = (s.owner ?? "").trim();
+    if (t !== "" && !row.tables.some((x) => x.tableName === t && x.owner === o)) row.tables.push({ owner: o, tableName: t });
+    const sys = (s.srcSys ?? "").trim();
+    if (sys !== "" && !row.srcSys.includes(sys)) row.srcSys.push(sys);
   }
   return out;
+}
+
+/** 사용 테이블 칸 — 보일 이름 n개, 남은 수, 전체 목록 글(툴팁, 「소유자.테이블」 줄마다). */
+export function evidenceTables(row: EvidenceRow, shown: number): { shown: EvidenceRow["tables"]; rest: number; title: string } {
+  return {
+    shown: row.tables.slice(0, shown),
+    rest: Math.max(0, row.tables.length - shown),
+    title: row.tables.map((t) => (t.owner ? `${t.owner}.${t.tableName}` : t.tableName)).join("\n"),
+  };
 }
 
 /** 신뢰도 표지 — H·M·L → 상·중·하와 색. 없으면 null. */

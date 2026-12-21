@@ -26,6 +26,7 @@ import {
   draftToFix,
   editedKeys,
   evidenceRows,
+  evidenceTables,
   initialDraft,
   isFailedCheck,
   isListKey,
@@ -41,6 +42,7 @@ import {
   CAND_HINT_MAX,
   CAND_HINT_PLACEHOLDER,
   CAND_SURFACES_MAX,
+  EVIDENCE_TABLES_SHOWN,
   KURE_STRONG_SCORE,
   TERM_LOOKUP_DEBOUNCE_MS,
   TERM_LOOKUP_LIMIT,
@@ -97,6 +99,8 @@ const ACTION_BAR = {
 } as const;
 const EVIDENCE_TABLE = { ...DETAIL_TABLE_STYLE, tableLayout: "fixed" } as const;
 const MONO = { fontFamily: "var(--font-mono, ui-monospace, monospace)", wordBreak: "break-all" } as const;
+/** 사용 테이블 앞 소유자(스키마) — 흐리게. */
+const MUTED_OWNER = { color: "var(--color-text-muted, #868e96)" } as const;
 const CHIPS = { display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" } as const;
 const CHECK_LIST = { margin: "4px 0 0", paddingLeft: 18 } as const;
 /** 근거 표 처음 보이는 행 수. */
@@ -285,7 +289,7 @@ export const CandDetail = memo(function CandDetail({
   const metaText = `설명 ${view?.descCount ?? EMPTY_TEXT}종 · ${cand?.srcRowCnt ?? EMPTY_TEXT}행 · 유추 ${inferredAt ?? (ai ? EMPTY_TEXT : "전")}`;
   const sysUse = sysUseText(view?.sources);
   const checks = useMemo(() => mergeChecks(view?.checks, ai?.checks), [ai?.checks, view?.checks]);
-  const evidence = useMemo(() => evidenceRows(view?.sources), [view?.sources]);
+  const evidence = useMemo(() => evidenceRows(view?.sources, view?.sourceGroups), [view?.sourceGroups, view?.sources]);
   const [evidenceAll, setEvidenceAll] = useState(false);
   useEffect(() => setEvidenceAll(false), [view?.cand.candId]);
   const shownEvidence = evidenceAll ? evidence : evidence.slice(0, EVIDENCE_ROWS);
@@ -464,15 +468,34 @@ export const CandDetail = memo(function CandDetail({
                   <tr>
                     <th scope="col" style={DETAIL_LABEL_CELL}>설명</th>
                     <th scope="col" style={DETAIL_LABEL_CELL}>기존 컬럼명</th>
+                    <th scope="col" style={DETAIL_LABEL_CELL}>사용 테이블</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {shownEvidence.map((r, i) => (
-                    <tr key={i}>
-                      <td style={DETAIL_VALUE_CELL}>{r.desc || EMPTY_TEXT}</td>
-                      <td style={{ ...DETAIL_VALUE_CELL, ...MONO }}>{r.columnName || EMPTY_TEXT}</td>
-                    </tr>
-                  ))}
+                  {shownEvidence.map((r, i) => {
+                    const t = evidenceTables(r, EVIDENCE_TABLES_SHOWN);
+                    return (
+                      <tr key={i}>
+                        <td style={DETAIL_VALUE_CELL}>{r.desc || EMPTY_TEXT}</td>
+                        <td style={{ ...DETAIL_VALUE_CELL, ...MONO }}>{r.columnName || EMPTY_TEXT}</td>
+                        <td style={DETAIL_VALUE_CELL} data-testid="lgc-cand-evidence-tables" title={t.title || undefined}>
+                          {r.srcSys.map((sys) => (
+                            <Badge key={sys} label={sys} variant="outline" />
+                          ))}{" "}
+                          {t.shown.length === 0
+                            ? EMPTY_TEXT
+                            : t.shown.map((x, j) => (
+                                <span key={j} style={MONO}>
+                                  {j > 0 ? ", " : null}
+                                  {x.owner ? <span style={MUTED_OWNER}>{x.owner}.</span> : null}
+                                  {x.tableName}
+                                </span>
+                              ))}
+                          {t.rest > 0 ? <MutedText>{` 외 ${t.rest}`}</MutedText> : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (

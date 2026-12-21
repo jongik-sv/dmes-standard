@@ -71,6 +71,33 @@ class LgcInferPromptTest {
     }
 
     @Test
+    void 걸린_예는_설명_컬럼명_쌍마다_사용_테이블_3개까지_싣고_예는_5개까지() throws Exception {
+        List<SrcRow> rows = new java.util.ArrayList<>();
+        for (String t : List.of("TB_M47_WK_INST_CCL", "TB_M47_WK_INST_CGL", "TB_M47_WK_INST_CCL", "TB_A", "TB_B")) {
+            rows.add(new SrcRow("THK", "두께", null, t));
+        }
+        for (int i = 1; i <= 6; i++) {
+            rows.add(new SrcRow("C" + i, "설명" + i, null, "TB_X" + i));
+        }
+        List<Map<String, Object>> ex = LgcInferJdbcStore.examples(rows);
+        assertEquals(5, ex.size(), "예는 5개까지");
+        assertEquals("두께", ex.get(0).get("description"));
+        assertEquals("THK", ex.get(0).get("columnName"));
+        assertEquals(List.of("TB_M47_WK_INST_CCL", "TB_M47_WK_INST_CGL", "TB_A"), ex.get(0).get("tables"), "겹침 빼고 3개까지");
+        assertEquals(1, ex.get(0).get("moreTables"));
+        assertEquals(List.of("TB_X1"), ex.get(1).get("tables"));
+
+        LgcInferInput in = new LgcInferInput(1, "두께", null, null, null, null, null, null, null, ex);
+        String user = LgcInferPrompt.user(List.of(in, LgcInferInput.of(2, "x")));
+        int open = user.indexOf(LgcInferPrompt.DATA_OPEN);
+        JsonNode data = JSON.readTree(user.substring(open + LgcInferPrompt.DATA_OPEN.length(), user.indexOf(LgcInferPrompt.DATA_CLOSE)));
+        assertEquals("TB_M47_WK_INST_CCL", data.get(0).get("examples").get(0).get("tables").get(0).asText());
+        assertTrue(!data.get(1).has("examples"), "예가 없으면 칸이 없다");
+        assertTrue(LgcInferPrompt.system().contains("examples(걸린 예"));
+        assertEquals(ex, in.withHint("h").examples(), "힌트를 붙여도 예는 그대로");
+    }
+
+    @Test
     void 약어_단서는_컬럼명에서_분해가_아는_약어를_뺀_조각() {
         String split = "{\"tokens\":[{\"surface\":\"수요가\",\"termId\":null,\"abbr\":null},{\"surface\":\"코드\",\"termId\":3,\"abbr\":\"CD\"}]}";
         List<SrcRow> rows = List.of(

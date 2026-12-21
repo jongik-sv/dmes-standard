@@ -12,6 +12,7 @@ import {
   editedKeys,
   confBadge,
   evidenceRows,
+  evidenceTables,
   goalText,
   inferDoneText,
   inferProgressText,
@@ -218,10 +219,19 @@ describe("상세 초안", () => {
       { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "MES" },
       { columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "APS" },
     ];
-    expect(evidenceRows(src).slice(0, 2)).toEqual([
-      { desc: "매수", columnName: "SHT_CNT" },
-      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP" },
+    expect(evidenceRows([...src, { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "APS", owner: "B", tableName: "TB_2" }])).toEqual([
+      { desc: "매수", columnName: "SHT_CNT", tables: [{ owner: "B", tableName: "TB_2" }], srcSys: ["MES", "APS"] },
+      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP", tables: [], srcSys: ["APS"] },
     ]);
+    // 서버 묶음이 있으면 그대로, 사용 테이블 3개 넘으면 「외 n」과 전체 목록 툴팁
+    const rows = evidenceRows(src, [
+      { columnName: "THK", comment: "두께", srcSys: ["MES"], rowCnt: 4, tables: ["T1", "T2", "T3", "T4"].map((t) => ({ owner: "M47", tableName: t })) },
+    ]);
+    expect(rows[0].tables).toHaveLength(4);
+    const t = evidenceTables(rows[0], 3);
+    expect(t.shown.map((x) => x.tableName)).toEqual(["T1", "T2", "T3"]);
+    expect(t.rest).toBe(1);
+    expect(t.title).toBe("M47.T1\nM47.T2\nM47.T3\nM47.T4");
     expect(confBadge("h")).toEqual({ label: "상", tone: "success" });
     expect(confBadge("L")).toEqual({ label: "하", tone: "danger" });
     expect(confBadge(null)).toBeNull();

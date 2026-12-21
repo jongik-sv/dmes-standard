@@ -141,7 +141,7 @@ moduleGroup: dma
 | D-101 | 항목 표 | 조치·용어명·약어·영문명·정의·별칭(MES 안 다른 말)·동의어(다른 시스템 말)·대표 용어·구성 용어 — 「LLM 유추」 칸(읽기)과 「확정 값」 칸(입력). 별칭·동의어 확정 칸은 칩 입력(`TokenChipInput`, 말마다 Enter·쉼표). 확정 칸을 고치면 「사람 수정」. 대표 용어 확정 칸은 KURE 후보가 먼저 보이고, 아래 「사전 찾기」 칸에 치면 0.3초 뒤 `termLookup` 결과(「발주 (PORD) · 사전」)를 선택지에 더한다 |
 | D-102 | KURE 후보 | 비슷한 용어 5개: 용어명·약어·점수·찾은 근거, 행마다 [별칭으로 등록]. 점수 0.65 이상 진하게 |
 | D-103 | 참고사항 | 참고 사전 항목. 약어는 「참고」 표시 |
-| D-104 | 근거 | 걸린 설명 예 표(설명 \| 기존 컬럼명, 5행 + [더 보기]), 「LLM 근거」 줄과 신뢰도 표지(상·중·하), 「넣은 힌트」(그 유추에 넣은 `ai.hint`), 입력 항목 표지(비슷한 용어(임베딩)·llm-wiki 후보·약어 규칙·모델) |
+| D-104 | 근거 | 걸린 설명 예 표(설명 \| 기존 컬럼명 \| 사용 테이블, 5행 + [더 보기]). 사용 테이블은 원천 시스템 표지(MES·APS·DMES)와 테이블 이름 3개(소유자는 흐리게), 넘으면 「외 n」 — 전체 목록은 마우스오버. 자료는 `candView.sourceGroups`. 「LLM 근거」 줄과 신뢰도 표지(상·중·하), 「넣은 힌트」(그 유추에 넣은 `ai.hint`), 입력 항목 표지(비슷한 용어(임베딩)·llm-wiki 후보·약어 규칙·모델) |
 | D-105 | 검사 결과 | §6.2 자동 검사. 걸린 검사는 「코드 + 문구」 목록 |
 | D-106 | 힌트(유추에 넣음) | 사람 힌트 입력(2줄, 1,000자까지). [힌트 저장]·[힌트 넣고 유추 다시]. 확정 칸과 따로 「고치는 중」을 지켜, 유추가 끝나 상세를 다시 읽어도 치던 글을 지우지 않는다 |
 
@@ -236,7 +236,7 @@ moduleGroup: dma
 | `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`orphansRemoved`·`done` — §6.6 | OASIS(묶음마다) |
 | `candAdd` | `words[]`, `lgcColIds[]`(없어도 됨) | `added`(새 대상 수)·`linked`(새 연결 수)·`candIds[]`(`words` 순) | OASIS |
 | `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
-| `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
+| `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`sourceGroups[]`(`columnName`·`comment`·`srcSys[]`·`tables[{owner, tableName}]`·`rowCnt`, 행 많은 순 50묶음)·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
 | `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |
 | `candSplit` | `candId`, `parts[]`, `dryRun` | 미리 보기 `parts[]`(`part`·`kind` = `NUMBER`·`TERM`·`CAND`·`NEW`·`termId`·`termName`·`engAbbr`·`candId`·`candStat`). 저장이면 + `stat`(`SPLIT`)·`newCands`·`linked`·`resplit` | OASIS — 역할 검사 없음(담당자도) |

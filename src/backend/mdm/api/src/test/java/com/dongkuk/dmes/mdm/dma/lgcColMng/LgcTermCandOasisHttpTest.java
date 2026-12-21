@@ -93,6 +93,16 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("A", view.path("sources").get(0).path("owner").asText());
         assertTrue(view.path("sources").get(0).has("srcSys"), view.path("sources").toString());
         assertEquals("코일 편차", view.path("sources").get(0).path("cleanCmt").asText());
+        // 근거 표 묶음 — (기존 컬럼명, 설명)마다 사용 테이블·시스템·행 수
+        JsonNode g = view.path("sourceGroups");
+        assertEquals(1, g.size(), g.toString());
+        assertEquals("COIL_DEV", g.get(0).path("columnName").asText());
+        assertEquals("코일 편차", g.get(0).path("comment").asText());
+        assertEquals(2, g.get(0).path("rowCnt").asInt());
+        assertEquals("TB_A", g.get(0).path("tables").get(0).path("tableName").asText());
+        assertEquals("TB_B", g.get(0).path("tables").get(1).path("tableName").asText());
+        assertEquals("A", g.get(0).path("tables").get(0).path("owner").asText());
+        assertTrue(g.get(0).path("srcSys").isArray());
         assertTrue(view.path("kure").isArray(), "인코더가 꺼져도 배열: " + view.path("kure"));
         assertEquals("ACTION", view.path("checks").get(0).path("code").asText(), "조치가 없으면 ACTION 하나");
 

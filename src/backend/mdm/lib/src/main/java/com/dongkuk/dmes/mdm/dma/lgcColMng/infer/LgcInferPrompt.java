@@ -59,7 +59,8 @@ public final class LgcInferPrompt {
             [입력 칸]
             word(낱말), descriptions(걸린 설명), columnNames(걸린 기존 컬럼명), abbrHints(컬럼명에서 아는 약어를 뺀 조각),
             kure(의미가 비슷한 사전 용어 5개, termId·termName·abbr·score), sameAbbrTerms(abbrHints 와 같은 약어를 쓰는 사전 용어),
-            refs(참고 사전 항목 — 참고만), hint(담당자 힌트 — 있을 때만).
+            refs(참고 사전 항목 — 참고만), hint(담당자 힌트 — 있을 때만),
+            examples(걸린 예 — description·columnName 쌍과 그 컬럼을 쓰는 테이블 이름 tables 최대 3개. 테이블 이름의 업무·설비 조각(예 TB_M47_WK_INST_CCL 의 CCL)이 뜻의 단서다).
 
             [출력] 낱말마다 한 항목, 입력 순서대로:
             [{"word":"입력 낱말 그대로","action":"ALIAS|SYNONYM|NEW_TERM|COMPOUND|NOT_TERM","termName":"용어명",
@@ -92,6 +93,9 @@ public final class LgcInferPrompt {
             m.put("refs", in.refs());
             if (in.hint() != null) {
                 m.put("hint", in.hint());
+            }
+            if (!in.examples().isEmpty()) {
+                m.put("examples", in.examples());
             }
             items.add(m);
         }

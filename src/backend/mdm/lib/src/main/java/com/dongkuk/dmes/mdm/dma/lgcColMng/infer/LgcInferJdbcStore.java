@@ -39,6 +39,9 @@ public class LgcInferJdbcStore implements LgcInferStore {
     static final int MAX_SRC_ROWS = 30;
     static final int MAX_REFS = 5;
     static final int MAX_SAME_ABBR = 3;
+    /** 유추 입력 걸린 예 수·예마다 사용 테이블 수 — 입력 크기를 묶는다. */
+    static final int MAX_EXAMPLES = 5;
+    static final int MAX_EXAMPLE_TABLES = 3;
     private static final int IN_CHUNK = 500;
     private static final String INFERABLE = "('NEW','INFERRED')";
     private static final String AUDIT_SET = "A.U_USR_ID = :uUsrId, A.U_AT = :uAt, A.U_SVC_ID = :uSvcId, A.U_PGM_ID = :uPgmId"
@@ -153,7 +156,7 @@ public class LgcInferJdbcStore implements LgcInferStore {
                 same.addAll(sameAbbr.getOrDefault(a, List.of()));
             }
             out.add(new LgcInferInput(e.getKey(), e.getValue(), List.copyOf(desc), List.copyOf(cols), h,
-                    kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue()), personHints.get(e.getKey())));
+                    kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue()), personHints.get(e.getKey()), examples(rows)));
         }
         return out;
     }
@@ -163,8 +166,8 @@ public class LgcInferJdbcStore implements LgcInferStore {
         Map<Long, List<SrcRow>> out = new HashMap<>();
         for (List<Long> chunk : chunks(new ArrayList<>(candIds))) {
             jdbc.query("""
-                    SELECT B.CAND_ID, B.COLUMN_NAME, B.DESC_TEXT, B.SPLIT_JSON
-                    FROM  (SELECT S.CAND_ID, C.COLUMN_NAME, NVL(C.CLEAN_CMT, C.COMMENTS) DESC_TEXT, C.SPLIT_JSON
+                    SELECT B.CAND_ID, B.COLUMN_NAME, B.DESC_TEXT, B.SPLIT_JSON, B.TABLE_NAME
+                    FROM  (SELECT S.CAND_ID, C.COLUMN_NAME, NVL(C.CLEAN_CMT, C.COMMENTS) DESC_TEXT, C.SPLIT_JSON, C.TABLE_NAME
                                 , ROW_NUMBER() OVER (PARTITION BY S.CAND_ID ORDER BY C.LGC_COL_ID) RN
                            FROM   TB_MDM_TERM_CAND_SRC S
                            JOIN   TB_MDM_LGC_COL C ON C.LGC_COL_ID = S.LGC_COL_ID
@@ -174,14 +177,58 @@ public class LgcInferJdbcStore implements LgcInferStore {
                     new MapSqlParameterSource("ids", chunk).addValue("maxRows", MAX_SRC_ROWS),
                     rs -> {
                         out.computeIfAbsent(rs.getLong("CAND_ID"), k -> new ArrayList<>())
-                                .add(new SrcRow(rs.getString("COLUMN_NAME"), rs.getString("DESC_TEXT"), rs.getString("SPLIT_JSON")));
+                                .add(new SrcRow(rs.getString("COLUMN_NAME"), rs.getString("DESC_TEXT"), rs.getString("SPLIT_JSON"),
+                                        rs.getString("TABLE_NAME")));
                     });
         }
         return out;
     }
 
     /** 걸린 기존 컬럼 한 행. */
-    record SrcRow(String columnName, String desc, String splitJson) {
+    record SrcRow(String columnName, String desc, String splitJson, String tableName) {
+
+        SrcRow(String columnName, String desc, String splitJson) {
+            this(columnName, desc, splitJson, null);
+        }
+    }
+
+    /**
+     * 걸린 예(순수) — 설명·기존 컬럼명 쌍마다 사용 테이블 이름(겹침 뺌) 최대 {@value #MAX_EXAMPLE_TABLES}개, 예 최대 {@value #MAX_EXAMPLES}개
+     * (읽은 순서). 테이블이 더 있으면 {@code moreTables} 에 남은 수를 둔다.
+     */
+    static List<Map<String, Object>> examples(List<SrcRow> rows) {
+        Map<String, Map<String, Object>> byKey = new LinkedHashMap<>();
+        Map<String, LinkedHashSet<String>> tables = new HashMap<>();
+        for (SrcRow r : rows) {
+            String desc = r.desc() == null ? "" : r.desc().trim();
+            String col = r.columnName() == null ? "" : r.columnName().trim();
+            if (desc.isEmpty() && col.isEmpty()) {
+                continue;
+            }
+            String key = desc + "\u0000" + col;
+            if (!byKey.containsKey(key)) {
+                if (byKey.size() >= MAX_EXAMPLES) {
+                    continue;
+                }
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("description", desc.isEmpty() ? null : desc);
+                m.put("columnName", col.isEmpty() ? null : col);
+                byKey.put(key, m);
+            }
+            if (r.tableName() != null && !r.tableName().isBlank()) {
+                tables.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(r.tableName().trim());
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>(byKey.size());
+        byKey.forEach((key, m) -> {
+            List<String> t = new ArrayList<>(tables.getOrDefault(key, new LinkedHashSet<>()));
+            m.put("tables", t.size() > MAX_EXAMPLE_TABLES ? List.copyOf(t.subList(0, MAX_EXAMPLE_TABLES)) : List.copyOf(t));
+            if (t.size() > MAX_EXAMPLE_TABLES) {
+                m.put("moreTables", t.size() - MAX_EXAMPLE_TABLES);
+            }
+            out.add(m);
+        });
+        return out;
     }
 
     /**

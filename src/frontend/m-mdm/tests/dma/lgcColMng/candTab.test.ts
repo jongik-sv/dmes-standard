@@ -67,7 +67,7 @@ const VIEW_1 = {
     checks: [{ field: "engAbbr", code: "ABBR_DERIVED", level: "WARN", message: "합성어 약어를 구성 약어로 바꿨습니다: SHT_CNT" }],
   },
   fix: null,
-  sources: [{ columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "MES" }],
+  sources: [{ columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "MES", owner: "M47", tableName: "TB_CUT" }],
   descCount: 38,
   kure: [
     { termId: 70, termName: "수", abbr: "CNT", score: 0.5, reason: "글자" },
@@ -233,7 +233,8 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     const evRows = [...container.querySelectorAll('[data-testid="lgc-cand-evidence-table"] tbody tr')].map((tr) =>
       [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim()),
     );
-    expect(evRows).toEqual([["입측Cutting매수Top", "ENT_CUT_SHT_CNT_TOP"]]);
+    expect(evRows).toEqual([["입측Cutting매수Top", "ENT_CUT_SHT_CNT_TOP", "MES M47.TB_CUT"]]);
+    expect(container.querySelector('[data-testid="lgc-cand-evidence-tables"]')?.getAttribute("title")).toBe("M47.TB_CUT");
     const reason = container.querySelector('[data-testid="lgc-cand-reason"]')?.textContent ?? "";
     expect(reason).toContain("LLM 근거");
     expect(reason).toContain("120행 중 93행이 SHT_CNT");

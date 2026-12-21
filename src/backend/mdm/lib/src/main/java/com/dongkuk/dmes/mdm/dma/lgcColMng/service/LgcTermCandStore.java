@@ -392,6 +392,52 @@ public class LgcTermCandStore {
         });
     }
 
+    /**
+     * 근거 표 묶음 — 걸린 행(제외 행 뺌)을 (기존 컬럼명, 설명 = 다듬은 설명 없으면 원문)으로 묶어 사용 테이블·원천 시스템·행 수를 모은다.
+     * 행 많은 순, 최대 {@code limit} 묶음. 행은 {@code rowLimit} 개까지만 읽는다(근거 보기용).
+     */
+    public List<Map<String, Object>> sourceGroups(long candId, int limit, int rowLimit) {
+        Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT L.SRC_SYS, L.OWNER, L.TABLE_NAME, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS) CMT
+                FROM   TB_MDM_TERM_CAND_SRC S
+                JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                WHERE  S.CAND_ID = :id
+                AND    L.PROC_STAT <> 'EXCLUDED'
+                ORDER BY L.COLUMN_NAME, L.OWNER, L.TABLE_NAME
+                FETCH FIRST :lim ROWS ONLY""", new MapSqlParameterSource("id", candId).addValue("lim", rowLimit), rs -> {
+            String col = rs.getString("COLUMN_NAME");
+            String cmt = rs.getString("CMT");
+            Map<String, Object> g = groups.computeIfAbsent(col + "\u0000" + cmt, k -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("columnName", col);
+                m.put("comment", cmt);
+                m.put("srcSys", new java.util.ArrayList<String>());
+                m.put("tables", new java.util.ArrayList<Map<String, Object>>());
+                m.put("rowCnt", 0);
+                return m;
+            });
+            @SuppressWarnings("unchecked")
+            List<String> sys = (List<String>) g.get("srcSys");
+            String sy = rs.getString("SRC_SYS");
+            if (sy != null && !sys.contains(sy)) {
+                sys.add(sy);
+            }
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> tables = (List<Map<String, Object>>) g.get("tables");
+            Map<String, Object> t = new LinkedHashMap<>();
+            t.put("owner", rs.getString("OWNER"));
+            t.put("tableName", rs.getString("TABLE_NAME"));
+            if (!tables.contains(t)) {
+                tables.add(t);
+            }
+            g.put("rowCnt", (Integer) g.get("rowCnt") + 1);
+        });
+        List<Map<String, Object>> out = new ArrayList<>(groups.values());
+        out.sort((a, b) -> Integer.compare((Integer) b.get("rowCnt"), (Integer) a.get("rowCnt")));
+        return out.size() > limit ? List.copyOf(out.subList(0, limit)) : out;
+    }
+
     /** 대상 하나의 걸린 행·COLUMN_NAME·설명 수(제외 행 뺌). */
     public Map<String, Integer> sourceCounts(long candId) {
         Map<String, Integer> out = new LinkedHashMap<>();
