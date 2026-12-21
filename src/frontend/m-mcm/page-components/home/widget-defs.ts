@@ -8,6 +8,7 @@
 import type { WidgetItem } from "@dk-oasis/shared/widget";
 
 import { createJsonApiClient } from "@/lib/http/json-api-client";
+import { onWidgetDefsChanged } from "@/lib/widget-defs-events";
 
 const api = createJsonApiClient();
 
@@ -79,8 +80,49 @@ export function homeItemsFromRows(rows: readonly unknown[]): WidgetItem[] {
   return out;
 }
 
+/**
+ * 포털 위젯 등록부(use-dock-registry)와 홈 화면이 포털을 열 때 거의 함께 부른다 — 같은 요청을 두 번 보내지 않게
+ * 진행 중인 요청을 함께 쓰고, 성공한 결과는 잠깐(REUSE_MS) 다시 쓴다. 실패는 남기지 않는다(다시 시도는 새로 보낸다).
+ * 위젯관리 저장·삭제 알림이 오면 남은 결과를 버린다 — 알림을 들은 쪽들은 새 요청 하나를 함께 쓴다.
+ */
+const REUSE_MS = 2000;
+let shared: { promise: Promise<WidgetDefsResult>; settledAt: number | null } | null = null;
+let changeTarget: unknown = null;
+
+function dropOnChange(): void {
+  if (typeof window === "undefined" || changeTarget === window) return;
+  changeTarget = window;
+  // 모듈이 처음 부를 때 구독한다 — 화면들의 구독보다 먼저라 알림을 받으면 먼저 비운다(같은 window 이벤트는 구독 순서로 돈다).
+  onWidgetDefsChanged(() => {
+    shared = null;
+  });
+}
+
+/** 시험용 — 함께 쓰는 요청·결과와 구독 기록을 비운다. */
+export function resetWidgetDefsShareForTest(): void {
+  shared = null;
+  changeTarget = null;
+}
+
 /** 위젯 정의·전사 기본 배치를 불러온다. 실패(네트워크·HTTP·meta.success=false)는 Error 로 던진다. */
-export async function fetchWidgetDefs(): Promise<WidgetDefsResult> {
+export function fetchWidgetDefs(): Promise<WidgetDefsResult> {
+  dropOnChange();
+  const now = Date.now();
+  if (shared && (shared.settledAt === null || now - shared.settledAt < REUSE_MS)) return shared.promise;
+  const entry: { promise: Promise<WidgetDefsResult>; settledAt: number | null } = { promise: requestWidgetDefs(), settledAt: null };
+  shared = entry;
+  entry.promise.then(
+    () => {
+      entry.settledAt = Date.now();
+    },
+    () => {
+      if (shared === entry) shared = null;
+    },
+  );
+  return entry.promise;
+}
+
+async function requestWidgetDefs(): Promise<WidgetDefsResult> {
   const res = await api.request<unknown>(LIST_URL, {
     method: "POST",
     body: { meta: { menuId: "HOME" }, params: {} },

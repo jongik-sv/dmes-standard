@@ -313,9 +313,14 @@ export default function CommObjMngPage() {
    * SYSTEM 응답 row → { value: MENU_ID, label: MENU_NM ?? MENU_ID }.
    */
   const lovSeq = useRef(0);
+  // 받는 중이면 새로 보내지 않는다 — 화면을 처음 열 때 onload 와 SearchArea autoSearch 의 조회가 거의 함께 부른다.
+  // onload 호출은 지우지 않는다: 복원된 탭·떠 있는 창처럼 autoSearch 가 건너뛰는 경우에도 LoV 가 차야 한다.
+  const lovLoading = useRef(false);
   const loadLovs = useCallback(() => {
+    if (lovLoading.current) return;
+    lovLoading.current = true;
     const seq = ++lovSeq.current;
-    void (async () => {
+    const menuLovDone = (async () => {
       try {
         const lov = await loadLov();
         if (seq === lovSeq.current) setMenuLov(lov.ds_lovMenuId ?? []);
@@ -323,7 +328,7 @@ export default function CommObjMngPage() {
         if (seq === lovSeq.current) setError(e instanceof Error ? e.message : "LoV 조회 실패");
       }
     })();
-    void (async () => {
+    const systemLovDone = (async () => {
       try {
         const payload = await searchSystemLov();
         const opts = (payload.ds_systemLov ?? []).map((r) => ({
@@ -335,6 +340,9 @@ export default function CommObjMngPage() {
         if (seq === lovSeq.current) setError(e instanceof Error ? e.message : "SYSTEM LoV 조회 실패");
       }
     })();
+    void Promise.all([menuLovDone, systemLovDone]).finally(() => {
+      lovLoading.current = false;
+    });
   }, []);
   useEffect(() => {
     loadLovs();
