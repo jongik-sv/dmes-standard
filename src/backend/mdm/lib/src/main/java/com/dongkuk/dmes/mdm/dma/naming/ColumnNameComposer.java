@@ -366,9 +366,16 @@ public final class ColumnNameComposer {
             i = j;
         }
         List<int[]> merged = mergeSingleCharUnknown(parts);
-        if (lookup.latinWholeWord() && merged.size() > 1 && LATIN_WORD.matcher(chunk).matches()) {
-            // 영문 낱말 통째로(이관 분해) — 영문자만 있는 덩어리가 통째로 맞지 않으면 쪼개지 않고 미등록 하나로 둔다.
-            tokens.add(new NameToken(tokens.size() + 1, chunk, TokenStatus.UNKNOWN, null, NamingRules.PLACEHOLDER, List.of()));
+        boolean wholeHit = merged.size() == 1 && merged.get(0)[2] != 0;
+        if (lookup.latinWholeWord() && !wholeHit && LATIN_WORD.matcher(chunk).matches()) {
+            // 영문 낱말 통째로(이관 분해) — 영문자만 있는 덩어리가 이름·별칭·동의어로 통째로 맞지 않으면 약어·영문명을
+            // 대소문자 무시로 찾는다(「Coil」 → COIL 코일, 2026-12-21). 그래도 없으면 쪼개지 않고 미등록 하나로 둔다.
+            TermEntry latin = dict.byLatinWord(chunk);
+            if (latin != null) {
+                tokens.add(resolved(tokens.size() + 1, chunk, List.of(new TermCandidate(latin, MatchVia.SYNONYM))));
+            } else {
+                tokens.add(new NameToken(tokens.size() + 1, chunk, TokenStatus.UNKNOWN, null, NamingRules.PLACEHOLDER, List.of()));
+            }
             return;
         }
         if (lookup.bigChunkFirst() && merged.size() > 1

@@ -42,6 +42,7 @@ public final class TermDictionary {
     private final Map<String, List<TermCandidate>> surfaces;
     private final Map<Long, List<String>> synonymAliasKeys;
     private final Map<String, TermEntry> abbrs;
+    private final Map<String, TermEntry> engNames;
     private final int maxSurfaceLength;
     private final int maxAbbrParts;
     private final List<NameTemplate> nameTemplates;
@@ -65,12 +66,13 @@ public final class TermDictionary {
 
     private TermDictionary(List<TermEntry> all, Map<String, List<TermCandidate>> surfaces,
                            Map<Long, List<String>> synonymAliasKeys, Map<String, TermEntry> abbrs,
-                           int maxSurfaceLength, int maxAbbrParts,
+                           Map<String, TermEntry> engNames, int maxSurfaceLength, int maxAbbrParts,
                            List<NameTemplate> nameTemplates, List<AbbrTemplate> abbrTemplates) {
         this.all = all;
         this.surfaces = surfaces;
         this.synonymAliasKeys = synonymAliasKeys;
         this.abbrs = abbrs;
+        this.engNames = engNames;
         this.maxSurfaceLength = maxSurfaceLength;
         this.maxAbbrParts = maxAbbrParts;
         this.nameTemplates = nameTemplates;
@@ -82,6 +84,7 @@ public final class TermDictionary {
         Map<String, List<TermCandidate>> raw = new HashMap<>();
         Map<Long, List<String>> synonymAliasKeys = new HashMap<>();
         Map<String, TermEntry> abbrs = new HashMap<>();
+        Map<String, TermEntry> engNames = new HashMap<>();
         List<NameTemplate> nameTemplates = new ArrayList<>();
         List<AbbrTemplate> abbrTemplates = new ArrayList<>();
         int maxSurface = 0;
@@ -124,11 +127,15 @@ public final class TermDictionary {
                 abbrs.merge(upper, term, (a, b) -> smallerId(a, b));
                 maxParts = Math.max(maxParts, NamingRules.physTokens(upper).size());
             }
+            String engKey = latinKey(term.engName());
+            if (!engKey.isEmpty()) {
+                engNames.merge(engKey, term, (a, b) -> smallerId(a, b));
+            }
         }
         Map<String, List<TermCandidate>> surfaces = new HashMap<>();
         raw.forEach((key, list) -> surfaces.put(key, dedupe(list)));
         abbrTemplates.sort(Comparator.comparing(t -> t.term().termId(), Comparator.nullsLast(Comparator.naturalOrder())));
-        return new TermDictionary(all, surfaces, synonymAliasKeys, abbrs, maxSurface, maxParts,
+        return new TermDictionary(all, surfaces, synonymAliasKeys, abbrs, engNames, maxSurface, maxParts,
                 List.copyOf(nameTemplates), List.copyOf(abbrTemplates));
     }
 
@@ -241,6 +248,24 @@ public final class TermDictionary {
             return null;
         }
         return abbrs.get(abbr.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /** 영문명에서 영문자만 남겨 대문자로 — 「Base」·「BASE」·「base」 가 같은 키다. */
+    static String latinKey(String s) {
+        return s == null ? "" : s.replaceAll("[^A-Za-z]", "").toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * 영문자로만 된 낱말을 대소문자 무시로 찾는다(2026-12-21, 이관 분해의 영문 낱말 통째로). 약어가 먼저, 다음이 영문명이다.
+     * 「Coil」 → 약어 COIL 의 코일, 「Base」 → 약어 BASE 의 기준. 없으면 null.
+     */
+    public TermEntry byLatinWord(String word) {
+        String key = latinKey(word);
+        if (key.isEmpty()) {
+            return null;
+        }
+        TermEntry byAbbr = abbrs.get(key);
+        return byAbbr != null ? byAbbr : engNames.get(key);
     }
 
     /** 용어의 동의어·별칭 정규화 키. */

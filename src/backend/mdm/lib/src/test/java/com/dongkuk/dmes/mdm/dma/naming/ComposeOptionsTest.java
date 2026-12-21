@@ -185,4 +185,32 @@ class ComposeOptionsTest {
         assertTrue(mig.latinWholeWord());
         assertFalse(new ComposeOptions(true, Map.of()).latinWholeWord());
     }
+    @Test
+    void 영문_낱말은_약어를_대소문자_무시로_찾는다() {
+        ComposeOptions mig = ComposeOptions.migration(Map.of());
+
+        for (String word : List.of("Coil", "coil", "COIL")) {
+            NameComposition c = composer.forward(word + " 두께", mig);
+            assertEquals(List.of(word, "두께"), surfaces(c));
+            assertEquals(TokenStatus.MATCHED, c.tokens().get(0).status(), word);
+            assertEquals("COIL_THK", c.physName(), word);
+            assertFalse(c.placeholder(), word);
+        }
+    }
+
+    @Test
+    void 영문_낱말은_영문명도_대소문자_무시로_찾는다() {
+        TermEntry speed = NamingFixtures.term(91L, "속도", "SPD", "Speed", null, null);
+        ColumnNameComposer withSpeed = new ColumnNameComposer(TermDictionary.of(List.of(speed, NamingFixtures.THICKNESS)));
+
+        NameComposition c = withSpeed.forward("SPEED 두께", ComposeOptions.migration(Map.of()));
+        assertEquals(TokenStatus.MATCHED, c.tokens().get(0).status());
+        assertEquals("SPD_THK", c.physName());
+    }
+
+    @Test
+    void 영문_낱말_찾기는_이관_선택에서만_쓴다() {
+        NameComposition c = composer.forward("Coil 두께", BIG);
+        assertEquals(TokenStatus.UNKNOWN, c.tokens().get(0).status()); // 컬럼 사전 화면 분해는 약어로 찾지 않는다
+    }
 }
