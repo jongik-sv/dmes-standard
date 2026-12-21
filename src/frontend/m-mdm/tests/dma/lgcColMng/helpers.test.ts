@@ -1,5 +1,5 @@
 /**
- * lgcColMng 순수 도우미 — 묶음 나누기, 올리기 머리 검사(XV-001), 빈 키·중복(XV-002·003), 조회조건 → params, 상태 배지, 반복 호출.
+ * lgcColMng 순수 도우미 — 묶음 나누기, 올리기 머리 검사(XV-001)·결과 글(XV-002·003 은 서버 누계), 조회조건 → params, 상태 배지, 반복 호출.
  * 기능설계서 docs/mdm/screens/lgcColMng/lgcColMng_기능설계서.md §3·§6·§8·§9.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -8,14 +8,17 @@ import {
   BATCH_SIZE,
   PAGE_SIZE,
   UPLOAD_CHUNK,
+  EMPTY_TALLY,
   addSplitTally,
   badgeColors,
   checkLegacyHeader,
   checkTypeHeader,
   chunkRows,
+  cleanDoneMessage,
   dictStatBadge,
   isNamedOrLater,
   jobProgressText,
+  loadLine,
   percent,
   procStatBadge,
   propPhysText,
@@ -25,13 +28,14 @@ import {
   splitDoneMessage,
   tableChecks,
   tableCntText,
+  tableFilterOptions,
   toSearchParams,
-  toTypeRows,
-  toUploadRows,
   tokenChip,
+  typeCellText,
+  typeDoneMessage,
   uploadDoneMessage,
 } from "../../../pages/dma/lgcColMng/helpers";
-import { EMPTY_FILTER } from "../../../pages/dma/lgcColMng/types";
+import { EMPTY_FILTER, TABLE_FILTERS } from "../../../pages/dma/lgcColMng/types";
 
 describe("상수", () => {
   it("올리기 2,000행, 한 쪽 200행, 분해 묶음 500", () => {
@@ -119,89 +123,53 @@ describe("XV-001 머리 검사", () => {
   });
 });
 
-describe("toUploadRows — XV-002·003", () => {
-  const header = ["owner", "TABLE_NAME", "Column_Name", "COMMENTS"];
-
-  it("머리 대소문자가 달라도 읽고, 값의 앞뒤 공백을 뺀다", () => {
-    const r = toUploadRows(header, [{ owner: " MESAPUSER ", TABLE_NAME: "TB_A", Column_Name: "COIL_ID", COMMENTS: " 코일ID " }]);
-    expect(r).toEqual({
-      rows: [{ owner: "MESAPUSER", tableName: "TB_A", columnName: "COIL_ID", comments: "코일ID" }],
-      blankCnt: 0,
-      dupCnt: 0,
-    });
+describe("올리기 결과 글 — 서버 회차 누계", () => {
+  it("§9 올리기 끝 문구", () => {
+    expect(uploadDoneMessage({ rowCnt: 19214, newCnt: 19000, chgCnt: 14, delCnt: 0 })).toBe(
+      "19,214행을 읽었습니다. 새로 19,000 · 바뀜 14 · 원본에 없음 0",
+    );
+    expect(uploadDoneMessage({})).toBe("0행을 읽었습니다. 새로 0 · 바뀜 0 · 원본에 없음 0");
   });
 
-  it("키 칸이 빈 행은 건너뛰고 센다(XV-002)", () => {
-    const r = toUploadRows(header, [
-      { owner: "", TABLE_NAME: "TB_A", Column_Name: "A", COMMENTS: "" },
-      { owner: "O", TABLE_NAME: "  ", Column_Name: "A", COMMENTS: "" },
-      { owner: "O", TABLE_NAME: "T", Column_Name: "A", COMMENTS: "" },
-    ]);
-    expect(r.rows).toHaveLength(1);
-    expect(r.blankCnt).toBe(2);
-  });
-
-  it("같은 키가 또 나오면 뒤 행을 쓰고 센다(XV-003, 대소문자 무시)", () => {
-    const r = toUploadRows(header, [
-      { owner: "O", TABLE_NAME: "T", Column_Name: "A", COMMENTS: "앞" },
-      { owner: "O", TABLE_NAME: "T", Column_Name: "B", COMMENTS: "" },
-      { owner: "o", TABLE_NAME: "t", Column_Name: "a", COMMENTS: "뒤" },
-    ]);
-    expect(r.dupCnt).toBe(1);
-    expect(r.rows.map((x) => [x.columnName, x.comments])).toEqual([
-      ["a", "뒤"],
-      ["B", ""],
-    ]);
-  });
-
-  it("COMMENTS 칸이 없으면 설명은 빈 글, 숫자 값은 글로", () => {
-    const r = toUploadRows(["OWNER", "TABLE_NAME", "COLUMN_NAME"], [{ OWNER: "O", TABLE_NAME: "T", COLUMN_NAME: 10 }]);
-    expect(r.rows).toEqual([{ owner: "O", tableName: "T", columnName: "10", comments: "" }]);
-  });
-
-  it("건너뛴 행 알림", () => {
-    expect(skippedNotes({ blankCnt: 0, dupCnt: 0 })).toEqual([]);
-    expect(skippedNotes({ blankCnt: 3, dupCnt: 1200 })).toEqual([
+  it("건너뛴 행 알림(XV-002·003)", () => {
+    expect(skippedNotes({ skipCnt: 0, dupCnt: 0 })).toEqual([]);
+    expect(skippedNotes({ skipCnt: 3, dupCnt: 1200 })).toEqual([
       "빈 값이 있는 행 3개는 건너뛰었습니다.",
       "같은 키 행 1,200개는 뒤 행을 썼습니다.",
     ]);
   });
-});
 
-describe("toTypeRows", () => {
-  it("타입 파일 칸을 읽고 없는 칸은 빈 글", () => {
-    const r = toTypeRows(["OWNER", "TABLE_NAME", "COLUMN_NAME", "DATA_TYPE", "PK_SEQ"], [
-      { OWNER: "O", TABLE_NAME: "T", COLUMN_NAME: "C", DATA_TYPE: "VARCHAR2(20)", PK_SEQ: 1 },
-    ]);
-    expect(r.rows).toEqual([{ owner: "O", tableName: "T", columnName: "C", dataType: "VARCHAR2(20)", nullable: "", pkSeq: "1" }]);
-  });
-});
-
-describe("uploadDoneMessage", () => {
-  it("§9 올리기 끝 문구", () => {
-    expect(uploadDoneMessage(19214, { newCnt: 19000, chgCnt: 14, delCnt: 0 })).toBe(
-      "19,214행을 읽었습니다. 새로 19,000 · 바뀜 14 · 원본에 없음 0",
+  it("타입 파일 끝 문구 — 직접 입력이라 그대로 둔 행은 있을 때만", () => {
+    expect(typeDoneMessage({ rowCnt: 3, chgCnt: 2, missCnt: 1 }, 0)).toBe("3행을 읽었습니다. 타입 채움 2 · 기존 컬럼에 없음 1");
+    expect(typeDoneMessage({ rowCnt: 3, chgCnt: 1, missCnt: 1 }, 1)).toBe(
+      "3행을 읽었습니다. 타입 채움 1 · 기존 컬럼에 없음 1 · 직접 입력이라 그대로 둠 1",
     );
-    expect(uploadDoneMessage(1, {})).toBe("1행을 읽었습니다. 새로 0 · 바뀜 0 · 원본에 없음 0");
+  });
+
+  it("머리 회차 한 줄", () => {
+    expect(loadLine("컬럼 목록", null)).toBeNull();
+    expect(loadLine("컬럼 목록", { loadId: 3, fileName: "cols.xlsx", rowCnt: 19214, loadedAt: "2026-12-21T15:02:11" })).toBe(
+      "컬럼 목록 회차 3 · cols.xlsx · 19,214행 · 2026-12-21 15:02",
+    );
   });
 });
 
 describe("toSearchParams — 조회조건 → params", () => {
-  it("빈 조건은 빼고 쪽·크기만", () => {
-    expect(toSearchParams(EMPTY_FILTER, 0)).toEqual({ page: 0, size: 200 });
+  it("빈 조건은 빼고, 화면 쪽(0부터)을 서버 쪽(1부터)으로", () => {
+    expect(toSearchParams(EMPTY_FILTER, 0)).toEqual({ page: 1, pageSize: 200 });
   });
 
   it("모든 조건을 싣고 글은 앞뒤 공백을 뺀다", () => {
     expect(
       toSearchParams(
-        { srcSys: "MES", tblGroup: " M47 ", tableName: " tb_coil ", keyword: " 코일 ", splitResult: "WITH_CAND", status: "TERM_WAIT" },
+        { srcSys: "MES", tblGrp: " M47 ", tableName: " tb_coil ", keyword: " 코일 ", splitFilter: "WITH_CAND", status: "TERM_WAIT" },
         3,
       ),
-    ).toEqual({ srcSys: "MES", tblGroup: "M47", tableName: "tb_coil", keyword: "코일", splitResult: "WITH_CAND", procStat: "TERM_WAIT", page: 3, size: 200 });
+    ).toEqual({ srcSys: "MES", tblGrp: "M47", tableName: "tb_coil", keyword: "코일", splitFilter: "WITH_CAND", procStat: "TERM_WAIT", page: 4, pageSize: 200 });
   });
 
   it("공백뿐인 글은 뺀다, 상태 섞임은 MIXED", () => {
-    expect(toSearchParams({ ...EMPTY_FILTER, keyword: "   ", status: "MIXED" }, 0, 50)).toEqual({ procStat: "MIXED", page: 0, size: 50 });
+    expect(toSearchParams({ ...EMPTY_FILTER, keyword: "   ", status: "MIXED" }, 0, 50)).toEqual({ procStat: "MIXED", page: 1, pageSize: 50 });
   });
 });
 
@@ -232,11 +200,15 @@ describe("상태 배지", () => {
     expect(badgeColors("neutral")).toEqual({ muted: true });
   });
 
-  it("분해 칩 — 등록 용어 파랑, 유추된 대상 주황, 유추 전 회색 ***", () => {
-    expect(tokenChip({ text: "코일", kind: "TERM", abbr: "COIL" })).toEqual({ label: "코일", tone: "primary", abbr: "COIL" });
-    expect(tokenChip({ text: "약품", kind: "CAND", abbr: "CHM", candStat: "INFERRED" })).toEqual({ label: "약품", tone: "warning", abbr: "CHM" });
-    expect(tokenChip({ text: "량", kind: "CAND", abbr: null, candStat: "NEW" })).toEqual({ label: "량", tone: "neutral", abbr: "***" });
-    expect(tokenChip({ text: "량", kind: "CAND", abbr: "QTY", candStat: "NEW" }).tone).toBe("neutral");
+  it("분해 칩 — 등록 용어 파랑, 용어 대상 주황, 모르는 낱말 회색 ***, 숫자는 글자만", () => {
+    const t = (status: string, abbr: string | null, numeric = false) => ({ surface: "말", status: status as never, abbr, numeric });
+    expect(tokenChip(t("MATCHED", "COIL"))).toEqual({ label: "말", tone: "primary", abbr: "COIL", toCand: false });
+    expect(tokenChip(t("SYNONYM", "COIL")).tone).toBe("primary");
+    expect(tokenChip(t("CANDIDATE", "CHM"))).toEqual({ label: "말", tone: "warning", abbr: "CHM", toCand: true });
+    expect(tokenChip(t("CANDIDATE", null)).abbr).toBe("***");
+    expect(tokenChip(t("UNKNOWN", null))).toEqual({ label: "말", tone: "neutral", abbr: "***", toCand: true });
+    expect(tokenChip(t("NO_ABBR", null))).toEqual({ label: "말", tone: "neutral", abbr: "***", toCand: false });
+    expect(tokenChip(t("UNKNOWN", null, true))).toEqual({ label: "말", tone: "neutral", abbr: "", toCand: false });
   });
 
   it("이름 확정 이후 상태", () => {
@@ -251,15 +223,21 @@ describe("목록 칸 글", () => {
     expect(tableCntText(3, 2)).toBe("3 · 설명 2개");
   });
 
+  it("타입 — 갈리면 「여러 개」", () => {
+    expect(typeCellText("VARCHAR2(20)", 1)).toBe("VARCHAR2(20)");
+    expect(typeCellText("VARCHAR2(20)", 2)).toBe("여러 개");
+  });
+
   it("새 물리명 — 갈리면 「여러 개(n)」", () => {
     expect(propPhysText("COIL_ID", 1)).toBe("COIL_ID");
     expect(propPhysText("COIL_ID", 3)).toBe("여러 개(3)");
     expect(propPhysText(null, null)).toBe("");
   });
 
-  it("관련 테이블 확인 표시", () => {
-    expect(tableChecks({ cmtDiff: true, exclCand: true })).toBe("설명 다름 · 제외 후보");
+  it("관련 테이블 확인 표시·필터 단추 건수", () => {
+    expect(tableChecks({ descDiff: true, exclCand: true })).toBe("설명 다름 · 제외 후보");
     expect(tableChecks({})).toBe("");
+    expect(tableFilterOptions(TABLE_FILTERS, { ALL: 3, DESC_DIFF: 1 }).map((o) => o.label)).toEqual(["전체 3", "설명 다름 1", "타입 다름", "제외 대상"]);
   });
 });
 
@@ -296,10 +274,12 @@ describe("runUntilDone — clean·split 반복", () => {
   });
 
   it("split 누계와 분해 끝 문구(§9)", () => {
-    let t = { termWaitRows: 0, splitRows: 0, newCands: 0 };
-    t = addSplitTally(t, { termWaitRows: 10, splitRows: 90, newCands: 3 });
-    t = addSplitTally(t, { splitRows: 5 });
-    expect(splitDoneMessage(7721, t)).toBe("설명 7,721종을 분해했습니다. 용어 대기 10행 · 분해 끝 95행 · 새 용어 대상 3개");
+    let t = EMPTY_TALLY;
+    t = addSplitTally(t, { termWaitRows: 10, splitRows: 90, newCands: 0, notCleaned: 4 });
+    t = addSplitTally(t, { splitRows: 5, notCleaned: 0 });
+    expect(splitDoneMessage(7721, t)).toBe("설명 7,721종을 분해했습니다. 용어 대기 10행 · 분해 끝 95행 · 새 용어 대상 0개");
+    expect(splitDoneMessage(1, { ...t, notCleaned: 2 })).toContain("다듬기 전 설명 2개는 건너뛰었습니다.");
+    expect(cleanDoneMessage(500, 1200)).toBe("설명 500종(1,200행)을 다듬었습니다.");
   });
 });
 

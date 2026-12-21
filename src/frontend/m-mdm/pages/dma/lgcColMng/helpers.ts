@@ -1,5 +1,5 @@
 /**
- * lgcColMng 순수 도우미 — 묶음 나누기, 올리기 머리 검사(XV-001~003), 조회조건 → params, 상태 배지, 반복 호출.
+ * lgcColMng 순수 도우미 — 묶음 나누기, 올리기 머리 검사(XV-001)·결과 글, 조회조건 → params, 상태 배지, 반복 호출.
  * React 를 쓰지 않으므로 시험이 화면 없이 부른다(tests/dma/lgcColMng/helpers.test.ts).
  */
 import { missingExcelHeaders } from "@dk-oasis/shared/utils";
@@ -14,15 +14,13 @@ import {
   type ProcStat,
   type SearchParams,
   type SplitToken,
-  type TypeRow,
-  type UploadRow,
 } from "./types";
 
-/** 올리기 한 묶음의 행 수(설계 §13). */
+/** 올리기 한 묶음의 행 수(설계 §13, 서버 상한 5,000). */
 export const UPLOAD_CHUNK = 2000;
 /** 컬럼 목록 한 쪽의 행 수(§3.2). */
 export const PAGE_SIZE = 200;
-/** `clean`·`split` 한 번 호출의 묶음 크기(설계 §7.2). */
+/** `clean`·`split` 한 번 호출의 설명 종류 수(설계 §7.2, 서버 최대 2,000). */
 export const BATCH_SIZE = 500;
 /** LLM 작업 상태 조회 간격(§6.1 B-101). */
 export const JOB_POLL_MS = 2000;
@@ -37,130 +35,69 @@ export function chunkRows<T>(rows: readonly T[], size: number): T[][] {
   return out;
 }
 
-// ── 올리기 머리 검사·행 만들기 ─────────────────────────────────────────────
+// ── 올리기 머리 검사·결과 글 ───────────────────────────────────────────────
 
 export const LEGACY_REQUIRED = ["OWNER", "TABLE_NAME", "COLUMN_NAME"] as const;
 export const TYPE_REQUIRED = ["OWNER", "TABLE_NAME", "COLUMN_NAME", "DATA_TYPE"] as const;
 
-/** XV-001 — 컬럼 목록 엑셀 머리 검사. 통과하면 null. */
+/**
+ * XV-001 — 컬럼 목록 엑셀 머리 검사. 통과하면 null. 서버도 같은 문구로 다시 본다.
+ * 빈 키(XV-002)·중복(XV-003)은 서버가 묶음을 넘어서 센다. 화면은 행을 거르지 않고 그대로 보낸다.
+ */
 export function checkLegacyHeader(header: readonly string[]): string | null {
   return missingExcelHeaders(header, LEGACY_REQUIRED).length > 0
     ? "엑셀 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME 이 있어야 합니다."
     : null;
 }
 
-/** 타입 파일 머리 검사(설계 §13). 통과하면 null. */
+/** 타입 파일 머리 검사(설계 §13, 서버 문구와 같다). 통과하면 null. */
 export function checkTypeHeader(header: readonly string[]): string | null {
   return missingExcelHeaders(header, TYPE_REQUIRED).length > 0
     ? "타입 파일 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE 이 있어야 합니다."
     : null;
 }
 
-/** 칸 값을 앞뒤 공백 없는 글로. null·undefined 는 "". */
-export function cellText(v: unknown): string {
-  return v === null || v === undefined ? "" : String(v).trim();
-}
+const num = (v: number | null | undefined) => (v ?? 0).toLocaleString();
 
-/** 머리 이름(대문자) → 파일 머리 이름. 파일 머리의 대소문자가 달라도 찾는다. */
-function headerPicker(header: readonly string[]) {
-  const byUpper = new Map<string, string>();
-  for (const h of header) {
-    const key = h.trim().toUpperCase();
-    if (!byUpper.has(key)) byUpper.set(key, h);
-  }
-  return (row: Record<string, unknown>, name: string) => {
-    const real = byUpper.get(name);
-    return real === undefined ? "" : cellText(row[real]);
-  };
-}
-
-/** 키 거르기 결과. */
-export interface KeyedRows<T> {
-  rows: T[];
-  /** XV-002 — 키 칸에 빈 값이 있어 건너뛴 행 수. */
-  blankCnt: number;
-  /** XV-003 — 파일 안에서 키가 겹친 행 수(뒤 행을 썼다). */
-  dupCnt: number;
-}
-
-/**
- * OWNER·TABLE_NAME·COLUMN_NAME 키로 거른다. 빈 키 행은 빼고(XV-002), 같은 키가 또 나오면 뒤 행을 쓴다(XV-003).
- * 키는 대소문자를 무시해 비교한다. 순서는 키가 처음 나온 자리다. 묶음으로 나누기 전에 파일 전체로 부른다.
- */
-function keyed<T>(
-  header: readonly string[],
-  rows: readonly Record<string, unknown>[],
-  make: (pick: (name: string) => string) => T,
-): KeyedRows<T> {
-  const pickOf = headerPicker(header);
-  const out = new Map<string, T>();
-  let blankCnt = 0;
-  let dupCnt = 0;
-  for (const row of rows) {
-    const pick = (name: string) => pickOf(row, name);
-    const owner = pick("OWNER");
-    const table = pick("TABLE_NAME");
-    const column = pick("COLUMN_NAME");
-    if (owner === "" || table === "" || column === "") {
-      blankCnt += 1;
-      continue;
-    }
-    const key = `${owner}\u0000${table}\u0000${column}`.toUpperCase();
-    if (out.has(key)) dupCnt += 1;
-    out.set(key, make(pick));
-  }
-  return { rows: [...out.values()], blankCnt, dupCnt };
-}
-
-/** 컬럼 목록 엑셀 행 → `upload` 행(XV-002·003 적용). 설명이 없으면 "". */
-export function toUploadRows(header: readonly string[], rows: readonly Record<string, unknown>[]): KeyedRows<UploadRow> {
-  return keyed(header, rows, (pick) => ({
-    owner: pick("OWNER"),
-    tableName: pick("TABLE_NAME"),
-    columnName: pick("COLUMN_NAME"),
-    comments: pick("COMMENTS"),
-  }));
-}
-
-/** 타입 파일 행 → `uploadType` 행(XV-002·003 적용). 없는 칸은 "". */
-export function toTypeRows(header: readonly string[], rows: readonly Record<string, unknown>[]): KeyedRows<TypeRow> {
-  return keyed(header, rows, (pick) => ({
-    owner: pick("OWNER"),
-    tableName: pick("TABLE_NAME"),
-    columnName: pick("COLUMN_NAME"),
-    dataType: pick("DATA_TYPE"),
-    nullable: pick("NULLABLE"),
-    pkSeq: pick("PK_SEQ"),
-  }));
-}
-
-/** 건너뛴 행 알림(XV-002·003). 없으면 빈 배열. */
-export function skippedNotes(r: { blankCnt: number; dupCnt: number }): string[] {
+/** 건너뛴 행 알림(XV-002·003) — 서버 회차 누계로. 없으면 빈 배열. */
+export function skippedNotes(r: { skipCnt?: number | null; dupCnt?: number | null }): string[] {
   const notes: string[] = [];
-  if (r.blankCnt > 0) notes.push(`빈 값이 있는 행 ${r.blankCnt.toLocaleString()}개는 건너뛰었습니다.`);
-  if (r.dupCnt > 0) notes.push(`같은 키 행 ${r.dupCnt.toLocaleString()}개는 뒤 행을 썼습니다.`);
+  if ((r.skipCnt ?? 0) > 0) notes.push(`빈 값이 있는 행 ${num(r.skipCnt)}개는 건너뛰었습니다.`);
+  if ((r.dupCnt ?? 0) > 0) notes.push(`같은 키 행 ${num(r.dupCnt)}개는 뒤 행을 썼습니다.`);
   return notes;
 }
 
-/** 올리기 끝 알림(§9). */
-export function uploadDoneMessage(readCnt: number, r: { newCnt?: number; chgCnt?: number; delCnt?: number }): string {
-  const n = (v: number | undefined) => (v ?? 0).toLocaleString();
-  return `${readCnt.toLocaleString()}행을 읽었습니다. 새로 ${n(r.newCnt)} · 바뀜 ${n(r.chgCnt)} · 원본에 없음 ${n(r.delCnt)}`;
+/** 올리기 끝 알림(§9) — 마지막 묶음 응답(회차 누계)으로. */
+export function uploadDoneMessage(r: { rowCnt?: number; newCnt?: number; chgCnt?: number; delCnt?: number }): string {
+  return `${num(r.rowCnt)}행을 읽었습니다. 새로 ${num(r.newCnt)} · 바뀜 ${num(r.chgCnt)} · 원본에 없음 ${num(r.delCnt)}`;
+}
+
+/** 타입 파일 끝 알림 — 회차 누계(chgCnt = 채운 행, missCnt = 못 찾은 행)와 덮지 않은 직접 입력 행. */
+export function typeDoneMessage(r: { rowCnt?: number; chgCnt?: number; missCnt?: number }, keptManual: number): string {
+  const kept = keptManual > 0 ? ` · 직접 입력이라 그대로 둠 ${num(keptManual)}` : "";
+  return `${num(r.rowCnt)}행을 읽었습니다. 타입 채움 ${num(r.chgCnt)} · 기존 컬럼에 없음 ${num(r.missCnt)}${kept}`;
+}
+
+/** 머리(A-HEAD)의 회차 한 줄. 없으면 null. */
+export function loadLine(kind: string, load: { loadId: number; fileName?: string | null; loadedAt?: string | null; rowCnt?: number } | null): string | null {
+  if (!load) return null;
+  const at = load.loadedAt ? ` · ${load.loadedAt.replace("T", " ").slice(0, 16)}` : "";
+  return `${kind} 회차 ${load.loadId} · ${load.fileName ?? "-"} · ${num(load.rowCnt)}행${at}`;
 }
 
 // ── 조회조건 → params ──────────────────────────────────────────────────────
 
-/** A-FILTER → `search` params. 빈 조건은 빼고, 글은 앞뒤 공백을 뺀다. page 는 0부터. */
-export function toSearchParams(f: LegacyFilter, page: number, size: number = PAGE_SIZE): SearchParams {
-  const p: SearchParams = { page, size };
+/** A-FILTER → `search` params. 빈 조건은 빼고 글은 앞뒤 공백을 뺀다. 화면 쪽 번호(0부터)를 서버 쪽 번호(1부터)로 바꾼다. */
+export function toSearchParams(f: LegacyFilter, uiPage: number, pageSize: number = PAGE_SIZE): SearchParams {
+  const p: SearchParams = { page: uiPage + 1, pageSize };
   if (f.srcSys) p.srcSys = f.srcSys;
-  const tblGroup = f.tblGroup.trim();
-  if (tblGroup) p.tblGroup = tblGroup;
+  const tblGrp = f.tblGrp.trim();
+  if (tblGrp) p.tblGrp = tblGrp;
   const tableName = f.tableName.trim();
   if (tableName) p.tableName = tableName;
   const keyword = f.keyword.trim();
   if (keyword) p.keyword = keyword;
-  if (f.splitResult) p.splitResult = f.splitResult;
+  if (f.splitFilter) p.splitFilter = f.splitFilter;
   if (f.status) p.procStat = f.status;
   return p;
 }
@@ -202,13 +139,15 @@ export function dictStatBadge(stat: DictStat | string | null | undefined): Badge
   return { label: stat, tone: "neutral" };
 }
 
-/** 용어 분해 칩 색(D-003). 등록 용어 파랑, 유추·확인 값이 있는 용어 대상 주황, 유추 전 회색(약어 `***`). */
-export function tokenChip(t: SplitToken): BadgeSpec & { abbr: string } {
-  if (t.kind === "TERM") return { label: t.text, tone: "primary", abbr: t.abbr ?? "" };
-  const inferred = t.abbr != null && t.abbr !== "" && t.candStat !== "NEW";
-  return inferred
-    ? { label: t.text, tone: "warning", abbr: t.abbr! }
-    : { label: t.text, tone: "neutral", abbr: "***" };
+/**
+ * 용어 분해 칩(D-003). 등록 용어(MATCHED·SYNONYM) 파랑, 용어 대상(CANDIDATE) 주황, 모르는 낱말·약어 없음 회색 `***`.
+ * 숫자 토큰은 회색으로 글자만 보인다. `toCand` 면 눌러서 용어 대상 탭으로 옮길 수 있다.
+ */
+export function tokenChip(t: Pick<SplitToken, "surface" | "status" | "abbr" | "numeric">): BadgeSpec & { abbr: string; toCand: boolean } {
+  if (t.numeric) return { label: t.surface, tone: "neutral", abbr: "", toCand: false };
+  if (t.status === "MATCHED" || t.status === "SYNONYM") return { label: t.surface, tone: "primary", abbr: t.abbr ?? "", toCand: false };
+  if (t.status === "CANDIDATE") return { label: t.surface, tone: "warning", abbr: t.abbr || "***", toCand: true };
+  return { label: t.surface, tone: "neutral", abbr: t.abbr || "***", toCand: t.status === "UNKNOWN" };
 }
 
 /** 용어 대상 상태 이름. */
@@ -225,9 +164,14 @@ export function badgeColors(tone: Tone): { bg?: string; color?: string; muted?: 
 // ── 목록 칸 글 ─────────────────────────────────────────────────────────────
 
 /** G-003 — 「3」, 설명이 갈리면 「3 · 설명 2개」. */
-export function tableCntText(tableCnt: number | null | undefined, cmtCnt: number | null | undefined): string {
+export function tableCntText(tableCnt: number | null | undefined, descCnt: number | null | undefined): string {
   const base = String(tableCnt ?? 0);
-  return (cmtCnt ?? 0) > 1 ? `${base} · 설명 ${cmtCnt}개` : base;
+  return (descCnt ?? 0) > 1 ? `${base} · 설명 ${descCnt}개` : base;
+}
+
+/** G-005 — 최빈 타입. 갈리면 「여러 개」. */
+export function typeCellText(typeText: string | null | undefined, typeCnt: number | null | undefined): string {
+  return (typeCnt ?? 0) > 1 ? "여러 개" : (typeText ?? "");
 }
 
 /** G-006 — 새 물리명. 갈리면 「여러 개(n)」. */
@@ -236,12 +180,20 @@ export function propPhysText(propPhys: string | null | undefined, physCnt: numbe
 }
 
 /** T-008 — 확인 표시. */
-export function tableChecks(r: { cmtDiff?: boolean; typeDiff?: boolean; exclCand?: boolean }): string {
+export function tableChecks(r: { descDiff?: boolean; typeDiff?: boolean; exclCand?: boolean }): string {
   const marks: string[] = [];
-  if (r.cmtDiff) marks.push("설명 다름");
+  if (r.descDiff) marks.push("설명 다름");
   if (r.typeDiff) marks.push("타입 다름");
   if (r.exclCand) marks.push("제외 후보");
   return marks.join(" · ");
+}
+
+/** 관련 테이블 필터 단추 글 — 건수가 있으면 「설명 다름 2」. */
+export function tableFilterOptions(
+  filters: readonly { value: string; label: string }[],
+  counts: Partial<Record<string, number>> | null | undefined,
+): { value: string; label: string }[] {
+  return filters.map((f) => (counts?.[f.value] == null ? f : { value: f.value, label: `${f.label} ${counts[f.value]}` }));
 }
 
 // ── 반복 호출 ──────────────────────────────────────────────────────────────
@@ -303,12 +255,15 @@ export async function sendInChunks<R, Res>(
   return res;
 }
 
-/** split 누계(§9 분해 끝 알림). */
+/** split 누계(§9 분해 끝 알림). notCleaned 는 마지막 응답 값. */
 export interface SplitTally {
   termWaitRows: number;
   splitRows: number;
   newCands: number;
+  notCleaned: number;
 }
+
+export const EMPTY_TALLY: SplitTally = { termWaitRows: 0, splitRows: 0, newCands: 0, notCleaned: 0 };
 
 /** split 응답 하나를 누계에 더한다. */
 export function addSplitTally(acc: SplitTally, r: BatchResult): SplitTally {
@@ -316,12 +271,19 @@ export function addSplitTally(acc: SplitTally, r: BatchResult): SplitTally {
     termWaitRows: acc.termWaitRows + (r.termWaitRows ?? 0),
     splitRows: acc.splitRows + (r.splitRows ?? 0),
     newCands: acc.newCands + (r.newCands ?? 0),
+    notCleaned: r.notCleaned ?? acc.notCleaned,
   };
 }
 
-/** 분해 끝 알림(§9). */
+/** 분해 끝 알림(§9). 다듬기 전이라 건너뛴 설명이 있으면 한 줄 더. */
 export function splitDoneMessage(processed: number, t: SplitTally): string {
-  return `설명 ${processed.toLocaleString()}종을 분해했습니다. 용어 대기 ${t.termWaitRows.toLocaleString()}행 · 분해 끝 ${t.splitRows.toLocaleString()}행 · 새 용어 대상 ${t.newCands.toLocaleString()}개`;
+  const main = `설명 ${processed.toLocaleString()}종을 분해했습니다. 용어 대기 ${t.termWaitRows.toLocaleString()}행 · 분해 끝 ${t.splitRows.toLocaleString()}행 · 새 용어 대상 ${t.newCands.toLocaleString()}개`;
+  return t.notCleaned > 0 ? `${main}\n다듬기 전 설명 ${t.notCleaned.toLocaleString()}개는 건너뛰었습니다. 먼저 [설명 다듬기]를 실행하세요.` : main;
+}
+
+/** 다듬기 끝 알림. */
+export function cleanDoneMessage(processed: number, rows: number): string {
+  return `설명 ${processed.toLocaleString()}종(${rows.toLocaleString()}행)을 다듬었습니다.`;
 }
 
 /** LLM 작업 진행 글(§9 유추 진행). 전체 = 처리 + 남음. */

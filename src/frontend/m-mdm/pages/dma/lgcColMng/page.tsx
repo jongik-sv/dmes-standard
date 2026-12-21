@@ -7,7 +7,7 @@
  * ① 기존 컬럼(이번 단계에서 동작) ② 용어 대상·내용 유추 ③ 컬럼 사전 대응(②·③ 은 배치·단추만, 서버 호출은 다음 단계).
  *
  * 상단 단추는 고른 탭의 단추만 보인다. 단추 `action` 은 기능설계서 §6.2 의 서버 action 이름이다(OBJECT 버튼 권한 = BPMN 분기 이름).
- * 「엑셀 내려받기」 는 서버를 부르지 않으므로 조회 권한(`search`)으로 둔다.
+ * 「엑셀 내려받기」 는 서버 동작이 없어 받아 둔 행을 화면에서 내린다. 따로 권한 키를 두지 않고 조회(`search`)와 같이 둔다.
  */
 import { useCallback, useMemo, useRef, useState } from "react";
 
@@ -17,7 +17,7 @@ import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
 import { MdmPageLayout } from "@/shell";
 
 import { CandTab } from "./CandTab";
-import { procStatBadge } from "./helpers";
+import { loadLine, procStatBadge } from "./helpers";
 import { LegacyTab, type LegacyHead, type LegacyTabHandle } from "./LegacyTab";
 import { MapTab } from "./MapTab";
 import { HEAD_STATS, PROC_STAT_LABEL } from "./types";
@@ -81,7 +81,8 @@ export default function LgcColMngPage() {
       { id: "btn_upload", label: "엑셀 올리기", action: "upload", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.pickUpload() },
       { id: "btn_upload_type", label: "타입 파일 올리기", action: "uploadType", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.pickType() },
       { id: "btn_clean", label: "설명 다듬기", action: "clean", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.clean() },
-      { id: "btn_boundary", label: "경계 제안(LLM)", action: "boundaryStart", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.boundary() },
+      // 경계 제안(LLM)은 BE 가 P2 라 아직 막아 둔다. 화면 쪽 처리(boundaryStart → inferStatus 2초 조회)는 LegacyTab 에 있다.
+      { id: "btn_boundary", label: "경계 제안(LLM)", action: "boundaryStart", disabled: true, aiPress: "never", onClick: () => legacyRef.current?.boundary() },
       { id: "btn_split", label: "용어 대조 실행", action: "split", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.split() },
     ],
     [busy],
@@ -89,7 +90,8 @@ export default function LgcColMngPage() {
 
   const buttons = tab === "legacy" ? legacyButtons : tab === "cand" ? CAND_BUTTONS : MAP_BUTTONS;
 
-  const statusCounts = head?.statusCounts as Record<string, number> | undefined;
+  const stateCounts = head?.stateCounts as Record<string, number> | undefined;
+  const loadLines = [loadLine("컬럼 목록", head?.lastLoads.COLUMN ?? null), loadLine("타입", head?.lastLoads.TYPE ?? null)].filter(Boolean);
 
   return (
     <MdmPageLayout group="dma" screenId={SCREEN_ID} title="기존 컬럼 관리" buttons={buttons}>
@@ -98,13 +100,9 @@ export default function LgcColMngPage() {
         data-testid="lgc-head"
         style={{ padding: "var(--spacing-xs) 10px", display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" }}
       >
-        <span style={{ color: "var(--color-text-secondary)" }}>
-          {head?.load
-            ? `적재 회차 ${head.load.loadId} · ${head.load.fileName ?? "-"}${head.load.loadDt ? ` · ${head.load.loadDt}` : ""}`
-            : "적재 회차 없음"}
-        </span>
+        <span style={{ color: "var(--color-text-secondary)" }}>{loadLines.length > 0 ? loadLines.join("  /  ") : "적재 회차 없음"}</span>
         {HEAD_STATS.map((s) => (
-          <Badge key={s} label={`${PROC_STAT_LABEL[s]} ${(statusCounts?.[s] ?? 0).toLocaleString()}`} tone={procStatBadge(s).tone} />
+          <Badge key={s} label={`${PROC_STAT_LABEL[s]} ${(stateCounts?.[s] ?? 0).toLocaleString()}`} tone={procStatBadge(s).tone} />
         ))}
       </div>
 

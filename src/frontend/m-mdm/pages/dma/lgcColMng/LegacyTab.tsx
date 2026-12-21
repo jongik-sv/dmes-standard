@@ -5,7 +5,9 @@
  *
  * 상단 단추(B-001~B-005, B-007)는 page.tsx 가 그리고 이 컴포넌트의 핸들(`LegacyTabHandle`)을 부른다.
  * 보류·제외·되돌리기(B-006)는 관련 테이블에서 체크한 행에 일하므로 관련 테이블 머리 단추다.
- * 올리기는 브라우저에서 파일을 읽어(shared `importExcel`) 2,000행씩 보낸다. 다듬기·분해는 `done` 까지 반복 호출한다.
+ * 올리기는 브라우저에서 파일을 읽어(shared `importExcel`) 머리 줄을 검사(XV-001)한 뒤 행을 그대로 2,000행씩 보낸다.
+ * 빈 키(XV-002)·중복(XV-003)은 서버가 묶음을 넘어서 세고, 화면은 마지막 응답(회차 누계)으로 알린다.
+ * 다듬기·분해는 `done` 까지 반복 호출한다.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
@@ -33,6 +35,7 @@ import {
   viewLegacy,
 } from "./api";
 import {
+  EMPTY_TALLY,
   JOB_POLL_MS,
   LLM_OFF_MESSAGE,
   PAGE_SIZE,
@@ -41,6 +44,7 @@ import {
   badgeColors,
   checkLegacyHeader,
   checkTypeHeader,
+  cleanDoneMessage,
   dictStatBadge,
   isNamedOrLater,
   jobProgressText,
@@ -53,9 +57,10 @@ import {
   splitDoneMessage,
   tableChecks,
   tableCntText,
+  tableFilterOptions,
   toSearchParams,
-  toTypeRows,
-  toUploadRows,
+  typeCellText,
+  typeDoneMessage,
   uploadDoneMessage,
   type SplitTally,
 } from "./helpers";
@@ -64,23 +69,26 @@ import {
   EMPTY_FILTER,
   PROC_STATS,
   PROC_STAT_LABEL,
-  SPLIT_RESULT_OPTIONS,
+  SPLIT_FILTER_OPTIONS,
   SRC_SYS_OPTIONS,
   STAT_MIXED,
-  TABLE_FILTER_OPTIONS,
+  TABLE_FILTERS,
+  TYPE_SRC_OPTIONS,
   type LegacyColRow,
   type LegacyFilter,
   type LegacyTableRow,
-  type LoadInfo,
   type SearchResult,
   type TableFilter,
+  type TablesResult,
+  type TypeSrc,
+  type UploadResult,
   type ViewResult,
 } from "./types";
 
 /** 머리(A-HEAD)에 올리는 값. */
 export interface LegacyHead {
-  load: LoadInfo | null;
-  statusCounts: SearchResult["statusCounts"];
+  lastLoads: SearchResult["lastLoads"];
+  stateCounts: SearchResult["stateCounts"];
   totalCount: number;
 }
 
@@ -99,7 +107,7 @@ export interface LegacyTabProps {
   /** 처리 중 여부가 바뀔 때(상단 단추 잠금). */
   onBusyChange: (busy: boolean) => void;
   onHead: (head: LegacyHead) => void;
-  /** 용어 분해 칩(용어 대상)을 눌렀을 때. */
+  /** 용어 분해 칩(모르는 낱말·용어 대상)을 눌렀을 때. */
   onOpenCand: (word: string) => void;
   /** 버튼 권한 — 화면 루트가 판정해 넘긴다(가이드 R9). */
   canHold: boolean;
@@ -134,24 +142,29 @@ function statBadgeCell(stat: unknown, mixed: boolean) {
   );
 }
 
+function physCell(phys: unknown, physCnt: unknown, placeholder: unknown) {
+  return (
+    <GridBadgeGroup>
+      <span>{propPhysText(phys as string, physCnt as number)}</span>
+      {placeholder ? <GridBadge label="가안" {...badgeColors("warning")} /> : null}
+    </GridBadgeGroup>
+  );
+}
+
 const LIST_COLUMNS: GridColumn[] = uiCols([
-  { key: "procStat", header: "상태", width: 1, minWidth: 130, align: "center", render: (v, row) => statBadgeCell(v, row.statMixed === true) },
+  { key: "groupStat", header: "상태", width: 1, minWidth: 130, align: "center", render: (v, row) => statBadgeCell(v, row.mixed === true) },
   { key: "columnName", header: "COLUMN_NAME", width: 2, minWidth: 150 },
-  { key: "tableCnt", header: "테이블 수", width: 1, minWidth: 110, align: "right", render: (v, row) => tableCntText(v as number, row.cmtCnt as number) },
-  { key: "dispCmt", header: "설명", width: 4, minWidth: 200, tooltip: (_v, row) => String(row.comments ?? "") },
-  { key: "dataType", header: "타입", width: 1, minWidth: 110, render: (v, row) => (row.typeMixed ? "여러 개" : String(v ?? "")) },
+  { key: "tableCnt", header: "테이블 수", width: 1, minWidth: 110, align: "right", render: (v, row) => tableCntText(v as number, row.descCnt as number) },
   {
-    key: "propPhys",
-    header: "새 물리명",
-    width: 2,
-    minWidth: 160,
-    render: (v, row) => (
-      <GridBadgeGroup>
-        <span>{propPhysText(v as string, row.physCnt as number)}</span>
-        {row.placeholder ? <GridBadge label="가안" {...badgeColors("warning")} /> : null}
-      </GridBadgeGroup>
-    ),
+    key: "propLogical",
+    header: "설명(용어별 띄움)",
+    width: 4,
+    minWidth: 200,
+    render: (v, row) => String(v ?? row.cleanCmt ?? row.comments ?? ""),
+    tooltip: (_v, row) => String(row.comments ?? ""),
   },
+  { key: "typeText", header: "타입", width: 1, minWidth: 110, render: (v, row) => typeCellText(v as string, row.typeCnt as number) },
+  { key: "propPhys", header: "새 물리명", width: 2, minWidth: 160, render: (v, row) => physCell(v, row.physCnt, row.placeholder) },
   {
     key: "dictStat",
     header: "사전",
@@ -169,20 +182,9 @@ const TABLE_COLUMNS: GridColumn[] = uiCols([
   { key: "owner", header: "OWNER", width: 1, minWidth: 100 },
   { key: "tableName", header: "TABLE_NAME", width: 2, minWidth: 150 },
   { key: "comments", header: "설명(원문)", width: 3, minWidth: 160, tooltip: true },
-  { key: "dataType", header: "타입", width: 1, minWidth: 110 },
+  { key: "typeText", header: "타입", width: 1, minWidth: 110 },
   { key: "pkSeq", header: "PK", width: 1, minWidth: 50, align: "center" },
-  {
-    key: "propPhys",
-    header: "새 물리명",
-    width: 2,
-    minWidth: 140,
-    render: (v, row) => (
-      <GridBadgeGroup>
-        <span>{String(v ?? "")}</span>
-        {row.placeholder ? <GridBadge label="가안" {...badgeColors("warning")} /> : null}
-      </GridBadgeGroup>
-    ),
-  },
+  { key: "propPhys", header: "새 물리명", width: 2, minWidth: 140, render: (v, row) => physCell(v, 1, row.placeholder) },
   { key: "procStat", header: "상태", width: 1, minWidth: 90, align: "center", render: (v) => statBadgeCell(v, false) },
   { key: "checks", header: "확인", width: 2, minWidth: 120 },
 ], []);
@@ -206,17 +208,19 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const setField = useCallback(<K extends keyof LegacyFilter>(k: K, v: LegacyFilter[K]) => setFilter((p) => ({ ...p, [k]: v })), []);
   /** 마지막으로 조회한 조건 — 쪽 넘기기·처리 뒤 다시 조회는 이 조건을 쓴다. */
   const appliedRef = useRef<LegacyFilter>(EMPTY_FILTER);
+  /** 화면 쪽 번호(0부터). 서버에는 1을 더해 보낸다. */
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<LegacyColRow[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [statusCounts, setStatusCounts] = useState<SearchResult["statusCounts"]>({});
-  const [tblGroups, setTblGroups] = useState<{ group: string; count: number }[]>([]);
+  const [stateCounts, setStateCounts] = useState<SearchResult["stateCounts"]>({});
+  const [tblGroups, setTblGroups] = useState<SearchResult["tblGroups"]>([]);
   const [listLoading, setListLoading] = useState(false);
 
   // ── 고른 컬럼·관련 테이블·상세 ────────────────────────────────────────
   const [selected, setSelected] = useState<string | null>(null);
   const [tblFilter, setTblFilter] = useState<TableFilter>("ALL");
   const [tables, setTables] = useState<LegacyTableRow[]>([]);
+  const [tblCounts, setTblCounts] = useState<TablesResult["counts"] | null>(null);
   const [checkedIds, setCheckedIds] = useState<number[]>([]);
   const [view, setView] = useState<ViewResult | null>(null);
   /** 늦게 온 상세·테이블 응답을 버리는 순번. */
@@ -228,6 +232,9 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const aliveRef = useRef(true);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const typeInputRef = useRef<HTMLInputElement>(null);
+  /** 타입 파일 출처 고르기 창. */
+  const [typeModal, setTypeModal] = useState(false);
+  const [typeSrc, setTypeSrc] = useState<TypeSrc>("WIKI");
 
   // ── 보류·제외·되돌리기 창 ─────────────────────────────────────────────
   const [statModal, setStatModal] = useState<StatAction | null>(null);
@@ -260,9 +267,13 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           setPage(nextPage);
           setRows(res.rows ?? []);
           setTotalCount(res.totalCount ?? 0);
-          setStatusCounts(res.statusCounts ?? {});
-          if (res.tblGroups) setTblGroups(res.tblGroups);
-          onHead({ load: res.load ?? null, statusCounts: res.statusCounts ?? {}, totalCount: res.totalCount ?? 0 });
+          setStateCounts(res.stateCounts ?? {});
+          setTblGroups(res.tblGroups ?? []);
+          onHead({
+            lastLoads: res.lastLoads ?? { COLUMN: null, TYPE: null },
+            stateCounts: res.stateCounts ?? {},
+            totalCount: res.totalCount ?? 0,
+          });
         } catch (e) {
           fail(e);
         } finally {
@@ -282,8 +293,10 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
       // 관련 테이블과 상세는 서로 기다리지 않는다(가이드 R12).
       const [t, v] = await Promise.allSettled([loadTables(columnName, tf), viewLegacy(columnName)]);
       if (seq !== detailSeq.current || !aliveRef.current) return;
-      if (t.status === "fulfilled") setTables(t.value.rows ?? []);
-      else fail(t.reason);
+      if (t.status === "fulfilled") {
+        setTables(t.value.rows ?? []);
+        setTblCounts(t.value.counts ?? null);
+      } else fail(t.reason);
       if (v.status === "fulfilled") setView(v.value);
       else fail(v.reason);
       setCheckedIds([]);
@@ -312,17 +325,14 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
 
   // ── 상태 탭(S-006) ────────────────────────────────────────────────────
   const statusTabs = useMemo<TabItem[]>(() => {
-    const count = (k: string) => (statusCounts as Record<string, number> | undefined)?.[k];
+    const counts = stateCounts as Record<string, number | undefined>;
     const withCount = (label: string, n: number | undefined) => (n == null ? label : `${label} ${n.toLocaleString()}`);
-    const all = Object.entries(statusCounts ?? {})
-      .filter(([k]) => k !== STAT_MIXED)
-      .reduce((s, [, n]) => s + (n ?? 0), 0);
     return [
-      { key: ALL_TAB, label: withCount("전체", statusCounts && Object.keys(statusCounts).length > 0 ? all : undefined) },
-      ...PROC_STATS.map((s) => ({ key: s, label: withCount(PROC_STAT_LABEL[s], count(s)) })),
-      { key: STAT_MIXED, label: withCount("상태 섞임", count(STAT_MIXED)) },
+      { key: ALL_TAB, label: withCount("전체", counts.ALL) },
+      ...PROC_STATS.map((s) => ({ key: s, label: withCount(PROC_STAT_LABEL[s], counts[s]) })),
+      { key: STAT_MIXED, label: withCount("상태 섞임", counts[STAT_MIXED]) },
     ];
-  }, [statusCounts]);
+  }, [stateCounts]);
 
   const handleStatusTab = useCallback(
     (key: string) => {
@@ -334,54 +344,71 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   );
 
   const tblGroupOptions = useMemo(
-    () => [{ value: "", label: "전체" }, ...tblGroups.map((g) => ({ value: g.group, label: `${g.group} (${g.count.toLocaleString()})` }))],
+    () => [
+      { value: "", label: "전체" },
+      ...tblGroups.map((g) => ({ value: g.tblGrp, label: `${g.tblGrp} (테이블 ${g.tableCnt.toLocaleString()})` })),
+    ],
     [tblGroups],
   );
 
+  const tblFilterOptions = useMemo(() => tableFilterOptions(TABLE_FILTERS, tblCounts), [tblCounts]);
+
   // ── 올리기(B-001·B-002) ───────────────────────────────────────────────
+  /** 파일을 읽어 머리 줄을 검사하고 행을 묶음으로 보낸다. 마지막 응답(회차 누계)을 돌려준다. 머리가 틀리면 null. */
+  const sendFile = useCallback(
+    async (
+      file: File,
+      check: (header: string[]) => string | null,
+      send: (chunk: Record<string, unknown>[], header: string[], loadId: number | undefined, last: boolean) => Promise<UploadResult>,
+      onChunk?: (res: UploadResult) => void,
+    ): Promise<UploadResult | null> => {
+      setProgress({ label: `「${file.name}」 파일을 읽는 중`, status: "running" });
+      const { header, rows: fileRows } = await importExcel(file);
+      const bad = check(header);
+      if (bad) {
+        setProgress(null);
+        showMessage({ message: bad, alertType: "warning" });
+        return null;
+      }
+      if (fileRows.length === 0) {
+        setProgress(null);
+        showMessage({ message: "올릴 행이 없습니다.", alertType: "warning" });
+        return null;
+      }
+      const chunkCount = Math.ceil(fileRows.length / UPLOAD_CHUNK);
+      let loadId: number | undefined;
+      const last = await sendInChunks(
+        fileRows,
+        UPLOAD_CHUNK,
+        async (chunk, { seq, last: isLast }) => {
+          try {
+            const res = await send(chunk, header, loadId, isLast);
+            loadId = res.loadId ?? loadId;
+            onChunk?.(res);
+            return res;
+          } catch (e) {
+            throw new Error(`${seq + 1} / ${chunkCount} 번째 묶음에서 멈췄습니다. 처음부터 다시 올리세요.\n${errorText(e)}`);
+          }
+        },
+        (sent, total) =>
+          setProgress({ label: `올리는 중 ${sent.toLocaleString()} / ${total.toLocaleString()}행`, value: percent(sent, total), status: "running" }),
+      );
+      setProgress(null);
+      return last;
+    },
+    [showMessage],
+  );
+
   const handleUploadFile = useCallback(
     (file: File | undefined) => {
       if (!file) return;
       void run("upload", async () => {
         try {
-          setProgress({ label: `「${file.name}」 파일을 읽는 중`, status: "running" });
-          const { header, rows: fileRows } = await importExcel(file);
-          const bad = checkLegacyHeader(header);
-          if (bad) {
-            setProgress(null);
-            showMessage({ message: bad, alertType: "warning" });
-            return;
-          }
-          const keyed = toUploadRows(header, fileRows);
-          if (keyed.rows.length === 0) {
-            setProgress(null);
-            showMessage({ message: ["올릴 행이 없습니다.", ...skippedNotes(keyed)].join("\n"), alertType: "warning" });
-            return;
-          }
-          const chunkCount = Math.ceil(keyed.rows.length / UPLOAD_CHUNK);
-          let loadId: number | undefined;
-          const last = await sendInChunks(
-            keyed.rows,
-            UPLOAD_CHUNK,
-            async (chunk, { seq, last: isLast }) => {
-              try {
-                const res = await uploadChunk(
-                  { ...(loadId != null ? { loadId } : {}), fileName: file.name, seq, last: isLast, totalRows: keyed.rows.length },
-                  chunk,
-                );
-                loadId = res.loadId ?? loadId;
-                return res;
-              } catch (e) {
-                throw new Error(`${seq + 1} / ${chunkCount} 번째 묶음에서 멈췄습니다. 다시 올리세요.\n${errorText(e)}`);
-              }
-            },
-            (sent, total) => setProgress({ label: `올리는 중 ${sent.toLocaleString()} / ${total.toLocaleString()}행`, value: percent(sent, total), status: "running" }),
+          const res = await sendFile(file, checkLegacyHeader, (chunk, headers, loadId, last) =>
+            uploadChunk({ ...(loadId != null ? { loadId } : {}), fileName: file.name, headers, rows: chunk, last }),
           );
-          setProgress(null);
-          showMessage({
-            message: [uploadDoneMessage(fileRows.length, last ?? {}), ...skippedNotes(keyed)].join("\n"),
-            alertType: "success",
-          });
+          if (!res) return;
+          showMessage({ message: [uploadDoneMessage(res), ...skippedNotes(res)].join("\n"), alertType: "success" });
           await doSearch(0, appliedRef.current);
         } catch (e) {
           setProgress(null);
@@ -391,44 +418,27 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         }
       });
     },
-    [doSearch, fail, run, showMessage],
+    [doSearch, fail, run, sendFile, showMessage],
   );
 
   const handleTypeFile = useCallback(
     (file: File | undefined) => {
       if (!file) return;
+      const src = typeSrc;
       void run("uploadType", async () => {
         try {
-          setProgress({ label: `「${file.name}」 파일을 읽는 중`, status: "running" });
-          const { header, rows: fileRows } = await importExcel(file);
-          const bad = checkTypeHeader(header);
-          if (bad) {
-            setProgress(null);
-            showMessage({ message: bad, alertType: "warning" });
-            return;
-          }
-          const keyed = toTypeRows(header, fileRows);
-          let filled = 0;
-          let notFound = 0;
-          await sendInChunks(
-            keyed.rows,
-            UPLOAD_CHUNK,
-            async (chunk, { seq, last }) => {
-              const res = await uploadTypeChunk({ fileName: file.name, seq, last }, chunk);
-              filled += res.filledCnt ?? 0;
-              notFound += res.notFoundCnt ?? 0;
-              return res;
+          let keptManual = 0;
+          const res = await sendFile(
+            file,
+            checkTypeHeader,
+            (chunk, headers, loadId, last) =>
+              uploadTypeChunk({ ...(loadId != null ? { loadId } : {}), fileName: file.name, headers, rows: chunk, last, typeSrc: src }),
+            (r) => {
+              keptManual += r.chunk?.keptManual ?? 0;
             },
-            (sent, total) => setProgress({ label: `타입 올리는 중 ${sent.toLocaleString()} / ${total.toLocaleString()}행`, value: percent(sent, total), status: "running" }),
           );
-          setProgress(null);
-          showMessage({
-            message: [
-              `${fileRows.length.toLocaleString()}행을 읽었습니다. 타입 채움 ${filled.toLocaleString()} · 기존 컬럼에 없음 ${notFound.toLocaleString()}`,
-              ...skippedNotes(keyed),
-            ].join("\n"),
-            alertType: "success",
-          });
+          if (!res) return;
+          showMessage({ message: [typeDoneMessage(res, keptManual), ...skippedNotes(res)].join("\n"), alertType: "success" });
           await refreshList();
         } catch (e) {
           setProgress(null);
@@ -438,27 +448,34 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         }
       });
     },
-    [fail, refreshList, run, showMessage],
+    [fail, refreshList, run, sendFile, showMessage, typeSrc],
   );
 
   // ── 다듬기·분해(B-003·B-005) ──────────────────────────────────────────
+  // 다듬기는 다듬지 않은 행만(restart=false) — 새로 올린 행·고친 원문. 분해는 용어가 늘었을 수 있으므로 첫 호출에 restart=true 로
+  // 미처리·용어 대기·분해 끝 행 전체를 다시 대상으로 둔다(서버 LgcColBatchRequest). 멈춘 뒤 다시 누르면 처음부터 다시 분해한다.
   const runBatch = useCallback(
     (kind: "clean" | "split") =>
       run(kind, async () => {
         const name = kind === "clean" ? "설명 다듬기" : "용어 대조";
         stopRef.current = false;
         setProgress({ label: `${name} 시작`, status: "running", stoppable: true });
-        let tally: SplitTally = { termWaitRows: 0, splitRows: 0, newCands: 0 };
+        let tally: SplitTally = EMPTY_TALLY;
+        let cleanedRows = 0;
+        let first = true;
         try {
           const r = await runUntilDone(
             async () => {
-              const res = kind === "clean" ? await cleanBatch() : await splitBatch();
+              const restart = kind === "split" && first;
+              first = false;
+              const res = kind === "clean" ? await cleanBatch(restart) : await splitBatch(restart);
               if (kind === "split") tally = addSplitTally(tally, res);
+              else cleanedRows += res.rows ?? 0;
               return res;
             },
             (p) =>
               setProgress({
-                label: `${name} 처리 ${p.processed.toLocaleString()}건 · 남은 ${p.remaining.toLocaleString()}건`,
+                label: `${name} 설명 ${p.processed.toLocaleString()}종 처리 · 남은 ${p.remaining.toLocaleString()}종`,
                 value: percent(p.processed, p.processed + p.remaining),
                 status: "running",
                 stoppable: true,
@@ -467,9 +484,9 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           );
           setProgress(null);
           if (!aliveRef.current) return;
-          const doneText = kind === "split" ? splitDoneMessage(r.processed, tally) : `설명 ${r.processed.toLocaleString()}행을 다듬었습니다.`;
+          const doneText = kind === "split" ? splitDoneMessage(r.processed, tally) : cleanDoneMessage(r.processed, cleanedRows);
           showMessage({
-            message: r.stopped ? `${name}를 멈췄습니다. 처리 ${r.processed.toLocaleString()}건 · 남은 ${r.remaining.toLocaleString()}건` : doneText,
+            message: r.stopped ? `${name}를 멈췄습니다. 설명 ${r.processed.toLocaleString()}종 처리 · 남은 ${r.remaining.toLocaleString()}종` : doneText,
             alertType: "success",
           });
           await refreshList();
@@ -481,7 +498,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     [fail, refreshList, run, showMessage],
   );
 
-  // ── 경계 제안(B-004, LLM) ─────────────────────────────────────────────
+  // ── 경계 제안(B-004, LLM) — BE 는 P2. page.tsx 가 단추를 막아 둔다 ─────
   const handleBoundary = useCallback(
     () =>
       run("boundary", async () => {
@@ -519,30 +536,30 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     [fail, refreshList, run, showMessage],
   );
 
-  // ── 엑셀 내려받기(B-007) ──────────────────────────────────────────────
+  // ── 엑셀 내려받기(B-007) — 서버 동작 없음. 받아 둔 지금 쪽 행을 내린다 ──
   const exportList = useCallback(async () => {
     if (rows.length === 0) {
       showMessage({ message: "엑셀로 내보낼 데이터가 없습니다.", alertType: "warning" });
       return;
     }
     const data = rows.map((r) => ({
-      procStat: procStatBadge(r.procStat).label + (r.statMixed ? " (상태 섞임)" : ""),
+      groupStat: procStatBadge(r.groupStat).label + (r.mixed ? " (상태 섞임)" : ""),
       columnName: r.columnName,
-      tableCnt: tableCntText(r.tableCnt, r.cmtCnt),
-      dispCmt: r.dispCmt ?? "",
+      tableCnt: tableCntText(r.tableCnt, r.descCnt),
+      propLogical: r.propLogical ?? r.cleanCmt ?? "",
       comments: r.comments ?? "",
-      dataType: r.typeMixed ? "여러 개" : (r.dataType ?? ""),
+      typeText: typeCellText(r.typeText, r.typeCnt),
       propPhys: propPhysText(r.propPhys, r.physCnt) + (r.placeholder ? " (가안)" : ""),
       dictStat: dictStatBadge(r.dictStat)?.label ?? "",
     }));
     try {
       await exportToExcel(data, `기존 컬럼_${today()}.xlsx`, "Sheet1", [
-        { key: "procStat", header: "상태", width: 14 },
+        { key: "groupStat", header: "상태", width: 14 },
         { key: "columnName", header: "COLUMN_NAME", width: 24 },
         { key: "tableCnt", header: "테이블 수", width: 14 },
-        { key: "dispCmt", header: "설명", width: 40 },
+        { key: "propLogical", header: "설명(용어별 띄움)", width: 40 },
         { key: "comments", header: "설명 원문", width: 40 },
-        { key: "dataType", header: "타입", width: 16 },
+        { key: "typeText", header: "타입", width: 16 },
         { key: "propPhys", header: "새 물리명", width: 26 },
         { key: "dictStat", header: "사전", width: 10 },
       ]);
@@ -556,7 +573,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     () => ({
       search: handleSearch,
       pickUpload: () => uploadInputRef.current?.click(),
-      pickType: () => typeInputRef.current?.click(),
+      pickType: () => setTypeModal(true),
       clean: () => void runBatch("clean"),
       boundary: () => void handleBoundary(),
       split: () => void runBatch("split"),
@@ -591,23 +608,28 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     });
   }, [checkedIds, fail, openDetail, reason, refreshList, run, selected, showMessage, statModal, tblFilter]);
 
-  // ── 다듬은 설명 고치기(D-002) ─────────────────────────────────────────
+  // ── 다듬은 설명 고치기(D-002) — 대표 설명 묶음의 행만 고친다 ───────────
   const handleSaveClean = useCallback(
-    (cleanCmt: string) => {
+    (cleanCmt: string, revert: boolean) => {
       const v = view;
-      if (!v || !v.lgcColIds || v.lgcColIds.length === 0) return;
+      const rep = v?.rep;
+      if (!v || !rep || rep.lgcColIds.length === 0) return;
       const save = () =>
         void run("editClean", async () => {
           try {
-            await editClean(v.lgcColIds ?? [], cleanCmt);
-            showMessage({ message: "저장되었습니다.", alertType: "success", toast: true });
+            const res = await editClean(rep.lgcColIds, cleanCmt, revert);
+            showMessage({
+              message: `저장되었습니다. 다시 분해: 용어 대기 ${(res.termWaitRows ?? 0).toLocaleString()}행 · 분해 끝 ${(res.splitRows ?? 0).toLocaleString()}행`,
+              alertType: "success",
+              toast: true,
+            });
             await refreshList();
             await openDetail(v.columnName, tblFilter);
           } catch (e) {
             fail(e);
           }
         });
-      if (isNamedOrLater(v.procStat)) {
+      if (isNamedOrLater(rep.procStat)) {
         showMessage({
           title: "확인",
           message: "이미 이름이 확정된 컬럼입니다. 다시 분해하면 연결이 풀립니다.",
@@ -629,10 +651,10 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     <>
       <SearchArea onSearch={handleSearch} autoSearch>
         <SearchField label="원천 시스템" defaultKey="srcSys" type="radio" options={SRC_SYS_OPTIONS} value={filter.srcSys} onChange={(v) => setField("srcSys", v as LegacyFilter["srcSys"])} />
-        <SearchField label="테이블 묶음" defaultKey="tblGroup" type="select" options={tblGroupOptions} value={filter.tblGroup} onChange={(v) => setField("tblGroup", v)} />
+        <SearchField label="테이블 묶음" defaultKey="tblGrp" type="select" options={tblGroupOptions} value={filter.tblGrp} onChange={(v) => setField("tblGrp", v)} />
         <SearchField label="테이블명" defaultKey="tableName" type="text" value={filter.tableName} onChange={(v) => setField("tableName", v)} />
         <SearchField label="컬럼명·설명" defaultKey="keyword" type="text" value={filter.keyword} onChange={(v) => setField("keyword", v)} />
-        <SearchField label="분해 결과" defaultKey="splitResult" type="radio" options={SPLIT_RESULT_OPTIONS} className="span-2" value={filter.splitResult} onChange={(v) => setField("splitResult", v as LegacyFilter["splitResult"])} />
+        <SearchField label="분해 결과" defaultKey="splitFilter" type="radio" options={SPLIT_FILTER_OPTIONS} className="span-2" value={filter.splitFilter} onChange={(v) => setField("splitFilter", v as LegacyFilter["splitFilter"])} />
       </SearchArea>
 
       <div style={{ padding: "0 10px" }}>
@@ -682,7 +704,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
             <GridPanel
               title={selected ? `관련 테이블 · ${selected}` : "관련 테이블"}
               count={tables.length}
-              headerExtra={<SegmentedControl value={tblFilter} onChange={handleTblFilter} options={TABLE_FILTER_OPTIONS} ariaLabel="관련 테이블 필터" />}
+              headerExtra={<SegmentedControl value={tblFilter} onChange={handleTblFilter} options={tblFilterOptions} ariaLabel="관련 테이블 필터" />}
               buttons={[
                 { id: "btn_hold", label: "보류", onClick: () => openStatModal("hold"), disabled: busy || noCheck || !canHold },
                 { id: "btn_exclude", label: "제외", onClick: () => openStatModal("exclude"), disabled: busy || noCheck || !canExclude },
@@ -724,6 +746,30 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         hidden
         onChange={(e) => handleTypeFile(e.target.files?.[0])}
       />
+
+      <Modal
+        open={typeModal}
+        title="타입 파일 올리기"
+        size="sm"
+        onClose={() => setTypeModal(false)}
+        footer={
+          <>
+            <Button onClick={() => setTypeModal(false)}>취소</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setTypeModal(false);
+                typeInputRef.current?.click();
+              }}
+            >
+              파일 고르기
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: "0 0 var(--spacing-sm)" }}>타입 출처를 고르세요. 파일에 TYPE_SRC 칸이 있으면 그 값을 씁니다.</p>
+        <SegmentedControl value={typeSrc} onChange={(v) => setTypeSrc(v as TypeSrc)} options={TYPE_SRC_OPTIONS} ariaLabel="타입 출처" />
+      </Modal>
 
       <Modal
         open={statModal != null}
