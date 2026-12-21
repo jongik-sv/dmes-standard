@@ -53,6 +53,7 @@ public final class ObjPermCatalog {
         BTN.put("jobSchedMng", "collectData,cronPreview,delete,get,handlers,history,list,runNow,save,search,setUse");
         BTN.put("layoutConfirm", "confirm,search,validate,view");
         BTN.put("layoutMng", "confirm,copy,delete,execute,export,handover,lock,save,search,unlock,validate,view");
+        BTN.put("lgcColMng", "boundaryStart,cancelAlias,candHold,candRegister,candReject,candSave,candSearch,candView,clean,compoundSuggest,domainDraft,editClean,exclude,groupSame,hold,inferStart,inferStatus,inferStop,mapSave,mapSearch,numCancel,numReplace,refUpload,registerAlias,release,search,split,tables,upload,uploadType,view");
         BTN.put("logViewer", "search");
         BTN.put("mdmCacheMng", "delete,reload,save,search");
         BTN.put("mdmSample", "search");

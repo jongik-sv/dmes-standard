@@ -130,6 +130,39 @@ public final class MdmMenuSeeder extends SeedSupport {
         seedMdmRuleSetMenus();
         seedMdmRuleSetConfirmMenu();
         seedMdmErdObject();
+        seedMdmLgcColMngMenu();
+    }
+
+    /**
+     * 기존 컬럼 관리(lgcColMng) — 2026-12-21 기존 컬럼 이관 설계 §12.2, 기능설계서 §1.2·§6·§7.3. 이미 채운 DB 는 mcm-core Flyway
+     * V53__mdm_legacy_column_screen 이 같은 행을 넣는다(시더와 같은 값이라 어느 쪽이 먼저여도 중복이 없다).
+     *
+     * <p>메뉴는 용어·도메인(dma) 아래 컬럼 사전 바로 다음이다. 형제 순서는 MENU_SEQ(숫자) → MENU_ID 라서 컬럼 사전과 같은 004 를 주면
+     * columnMng 다음·erdEdit(005) 앞에 놓인다.
+     *
+     * <p>그룹 매트릭스(seedMdmObjectRbac)는 쓰지 않는다. 이 화면의 동작(upload·clean·split …)은 MDM 공통 동작 16개 밖이라 매트릭스 값과
+     * 화면 허용 값(ObjPermCatalog)이 겹치는 것은 search·view 뿐이다. 역할마다 동작 목록을 바로 준다(기능설계서 §6.1 권한 → §7.3 역할).
+     * colMapRule(변환 규칙·이관)은 P4 에 따로 등록한다.
+     */
+    private void seedMdmLgcColMngMenu() {
+        String objectId = "lgcColMng";
+        insertMcmSecObjIfAbsent(objectId, "기존 컬럼 관리", "mdm");
+        insertMcmSecMenuIfAbsent(objectId, "004", "기존 컬럼 관리", "dma", objectId);
+        // 조회 — 담당자 포함
+        String viewActions = "search,tables,view,candSearch,candView,mapSearch";
+        // 확인 저장 — 조회 이상(담당자도, B-102·B-103)
+        String confirmSaveActions = "candSave";
+        // 편집 — 표준 관리자
+        // (변수 이름을 그룹 매트릭스의 editActions 와 다르게 둔다 — MdmOasisActionVocabularyTest 가 그 선언을 문자열로 찾는다)
+        String lgcEditActions = "upload,uploadType,clean,split,editClean,hold,exclude,release,"
+                + "candRegister,candHold,candReject,refUpload,compoundSuggest,registerAlias,cancelAlias,"
+                + "mapSave,groupSame,domainDraft,numReplace,numCancel";
+        // LLM 실행 — 표준 관리자(사용량 때문에 편집과 따로 둔다)
+        String llmActions = "boundaryStart,inferStart,inferStatus,inferStop";
+        ensureRolePerm("MDM_STD_ADMIN", objectId,
+                viewActions + "," + confirmSaveActions + "," + lgcEditActions + "," + llmActions, null);
+        ensureRolePerm("MDM_STEWARD", objectId, viewActions + "," + confirmSaveActions, null);
+        log.info("[DataInitializer] 기존 컬럼 관리(lgcColMng) 시드 — OBJECT 1 + 메뉴 leaf 1 + 역할 퍼미션 2");
     }
 
     /** ERD 설계(erdEdit) — 단계 0 의 OBJECT·권한에, 단계 1 에서 화면과 함께 메뉴 leaf(dma 폴더, 계획 S11)를 더했다. */
