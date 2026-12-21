@@ -1,7 +1,7 @@
 ---
 이름: 컬럼 사전 처리 흐름·저장 규칙
 설명: 컬럼 저장 규칙, 분해·팝업 처리, 장애 대응과 소스 위치를 설명합니다
-찾는 말: [컬럼 저장 규칙, 컬럼 분해, compare, MDM016, MDM017, MDM018, MDM019, MDM020, 표준 관리자, MDM_STD_ADMIN, 시스템 별칭, TB_MDM_COLUMN_SYSTEM, 확정 대기, termRegPop, domainRegPop, codeRegPop, TB_MDM_META_REV]
+찾는 말: [컬럼 저장 규칙, 컬럼 분해, compare, MDM016, MDM017, MDM018, MDM019, MDM020, 표준 관리자, MDM_STD_ADMIN, 시스템 별칭, TB_MDM_COLUMN_SYSTEM, 확정 대기, termRegPop, domainRegPop, codeRegPop, TB_MDM_META_REV, TERM_IDS, 용어 변경 컬럼 이름, D-174]
 ---
 
 # 컬럼 사전 IT 담당자 안내
@@ -67,6 +67,7 @@
 - 한 시스템 안에서 실제 필드명 하나는 컬럼 하나에만 연결할 수 있습니다. 대소문자는 구분하지 않습니다.
 - 마스터 코드는 RELEASED 버전이 있으면 연결됩니다. DRAFT 만 있으면 카테고리가 비었거나 BASE 일 때만 연결됩니다(확정 대기).
 - 한 가지라도 거절되면 아무것도 저장되지 않습니다.
+- 저장한 `TERM_IDS`(용어 ID, 분해 조각 순서)는 용어를 바꿀 때 기준이 됩니다. 용어 관리에서 표기·영문 약어를 바꾸면 그 용어를 쓰는 컬럼의 논리명·물리명도 같은 트랜잭션에서 바뀝니다(D-174, D-172 결정 14 변경). 지금 사전 분해와 `TERM_IDS`·물리명이 맞지 않는 컬럼은 바꾸지 않고 용어 관리 확인 창에 「자동 변경 불가」로 표시됩니다. 자세한 규칙은 [용어 관리 IT 안내](../termMng/it.md#컬럼-이름-함께-변경)를 참고하세요.
 
 ## 처리 흐름
 
