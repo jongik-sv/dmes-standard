@@ -19,8 +19,8 @@ import java.util.regex.Pattern;
  *       설명 전체가 괄호 안이면 괄호 글자만 뺀다(괄호 풀기).</li>
  *   <li>코드 목록 떼기: 괄호 없이 붙은 코드 값 목록({@code 구분 T:강제종결 X:전환종결})을 뺀다.</li>
  *   <li>번호 바꾸기: {@code #숫자} → {@code 번호숫자}. 앞 낱말에 붙은 {@code FLT#1} 은 {@code FLT 번호1} 이다.</li>
- *   <li>꼬리표 분리: 끝의 {@code _L2} 같은 꼬리표(밑줄 + 영문 대문자로 시작하는 1~3글자)를 낱말 하나로 띄운다.
- *       꼬리표 안의 숫자 경계는 띄우지 않는다({@code L2} 그대로).</li>
+ *   <li>꼬리표 분리: 끝의 {@code _L2} 같은 꼬리표(밑줄 + 영문 대문자 1~2글자 + 숫자 1~2글자)를 낱말 하나로 띄운다.
+ *       꼬리표 안의 숫자 경계는 띄우지 않는다({@code L2} 그대로). {@code _DS}·{@code _MAX} 같은 낱말은 밑줄 띄우기로 띄운다.</li>
  *   <li>영문 낱말 분리: 빗금 약어 잇기({@code D/S} → {@code DS}), 밑줄 띄우기, 낙타 표기 띄우기({@code FurnaceStartTime} →
  *       {@code Furnace Start Time}), 한영 경계 띄우기({@code SPM사용여부} → {@code SPM 사용여부}),
  *       숫자 경계 띄우기({@code Std2Oven} → {@code Std 2 Oven}). 한글과 숫자 사이는 띄우지 않는다({@code 번호1}·{@code 1급}).</li>
@@ -61,7 +61,7 @@ public final class LegacyDescCleaner {
     private static final Pattern SPACES = Pattern.compile("[\\s\\u3000\\u00A0]+");
     private static final Pattern UNEVEN_SPACE = Pattern.compile("[\\t\\n\\r\\u3000\\u00A0]|\\s{2,}|^\\s|\\s$");
     private static final Pattern HASH_NUMBER = Pattern.compile("#\\s*(\\d+)");
-    private static final Pattern TAG = Pattern.compile("(?<=[^\\s_])_([A-Z][A-Z0-9]{0,2})\\s*$");
+    private static final Pattern TAG = Pattern.compile("(?<=[^\\s_])_([A-Z]{1,2}[0-9]{1,2})\\s*$");
     /** 한 글자 / 한 글자 약어(D/S·I/F). 세 글자 넘게 이은 {@code V/H/C/M} 은 값 나열이라 잇지 않는다. */
     private static final Pattern SLASH_ABBR = Pattern.compile("(?<![A-Za-z0-9/])([A-Za-z])/([A-Za-z])(?![A-Za-z0-9/])");
     /**

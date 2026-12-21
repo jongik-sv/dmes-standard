@@ -17,7 +17,7 @@ import java.util.Map;
  * <p><b>추가 낱말</b>({@code extraWords}): 등록 전 용어 대상(TB_MDM_TERM_CAND)의 낱말을 사전처럼 최장 일치에 넣는다.
  * <ul>
  *   <li>키는 찾을 말이다(대상 낱말, 유추·확인한 용어명). 생성할 때 {@link NamingRules#normalizeKey} 로 바꾼다.
- *       빈 키·null 값은 버리고, 정규화 뒤 같은 키는 {@code candId} 가 작은 값을 남긴다.</li>
+ *       빈 키·null 값·숫자 자리({N})가 든 키는 버리고, 정규화 뒤 같은 키는 {@code candId} 가 작은 값을 남긴다.</li>
  *   <li>추가 낱말로 찾은 토큰은 상태가 {@link TokenStatus#CANDIDATE} 다. 등록 용어와 섞이지 않게
  *       {@code selected} 는 null, 후보 목록은 비어 있다. 논리명에는 입력한 말을 그대로 쓴다.</li>
  *   <li>물리명 조각은 {@link ExtraWord#engAbbr()}(대문자) 다. 약어가 없으면 {@code ***} 이고 자리 표시가 된다.</li>

@@ -55,17 +55,16 @@ class LegacyDescCleanerTest {
                 Arguments.of("TENSION LEVELLER FLT#3 INTERMESH", "TENSION LEVELLER FLT 번호3 INTERMESH",
                         List.of(RULE_HASH_NUMBER)),
                 Arguments.of("LAMINA #1PRESS ROLL PRESSURE_D", "LAMINA 번호1 PRESS ROLL PRESSURE D",
-                        List.of(RULE_HASH_NUMBER, RULE_TAG)),
-                // 3. 끝 꼬리표
+                        List.of(RULE_HASH_NUMBER, RULE_UNDERSCORE)),
+                // 3. 끝 꼬리표 — 영문 + 숫자만 꼬리표다. _DS·_CS·_PH 는 밑줄 띄우기다.
                 Arguments.of("SPM사용여부_L2", "SPM 사용여부 L2", List.of(RULE_TAG, RULE_HANGUL_LATIN)),
                 Arguments.of("인산염PH_L2", "인산염 PH L2", List.of(RULE_TAG, RULE_HANGUL_LATIN)),
                 Arguments.of("CoaterBot색상코드3_L2", "Coater Bot 색상코드3 L2",
                         List.of(RULE_TAG, RULE_CAMEL, RULE_HANGUL_LATIN)),
-                Arguments.of("FINISH_TOP_APPLICATOR_NIP_DS", "FINISH TOP APPLICATOR NIP DS",
-                        List.of(RULE_TAG, RULE_UNDERSCORE)),
+                Arguments.of("FINISH_TOP_APPLICATOR_NIP_DS", "FINISH TOP APPLICATOR NIP DS", List.of(RULE_UNDERSCORE)),
                 Arguments.of("재질실적HR_30T_CS", "재질실적 HR 30 T CS",
-                        List.of(RULE_TAG, RULE_UNDERSCORE, RULE_HANGUL_LATIN, RULE_DIGIT)),
-                Arguments.of("시험NF_PH", "시험 NF PH", List.of(RULE_TAG, RULE_HANGUL_LATIN)),
+                        List.of(RULE_UNDERSCORE, RULE_HANGUL_LATIN, RULE_DIGIT)),
+                Arguments.of("시험NF_PH", "시험 NF PH", List.of(RULE_UNDERSCORE, RULE_HANGUL_LATIN)),
                 // 4. 영문 낱말 분리
                 Arguments.of("터치업발송_전화번호", "터치업발송 전화번호", List.of(RULE_UNDERSCORE)),
                 Arguments.of("CHEMICAL_TOP_PICKUP_ROLL_SPEED", "CHEMICAL TOP PICKUP ROLL SPEED", List.of(RULE_UNDERSCORE)),
