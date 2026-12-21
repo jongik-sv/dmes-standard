@@ -1,109 +1,233 @@
 "use client";
 
 /**
- * 「선택한 컬럼」 상세(A-DETAIL, 기능설계서 §3.4 · 시안 1 아래 상자). 대표 설명 묶음(`view.rep`, 행 수가 가장 많은 설명)을 보인다.
- * 세 칸: ① 설명(원문·용어별로 띄운 설명·다듬은 설명 고치기·타입) ② 용어 분해(칩·새 물리명·범례·등록 가능 여부·참고사항) ③ 다음 할 일·다른 탭으로.
- * 다듬은 설명 입력 값은 이 컴포넌트만 갖는다(가이드 R12). 저장(`editClean`)은 부모가 한다.
- * 모르는 낱말·용어 대상 칩을 누르면 용어 대상 탭으로 옮긴다(D-003).
+ * 「선택한 컬럼」 카드(A-DETAIL, 시안 1-B) — 화면 오른쪽 위. 대표 설명 묶음(`view.rep`, 행 수가 가장 많은 설명)을 보인다.
+ * 차례: 머리 줄(테이블 수·대표 설명·타입·등록 대상) → 용어 분해 · 낱말별 유사도(KURE) → 등록 판정 → 맵핑(`mapPart`) → 설명 고치기.
+ * 등록 판정은 화면이 `view`·`tokenSim`·`view.maps`·사전 찾기 결과로 만든 안내다(LegacyJudge `registerJudgement`). 이유 줄 단추는 부모가 처리한다.
+ * 다듬은 설명 칸은 낱말을 한 칸씩 띄운 글로 시작한다(사람이 고친 설명이면 그 글, LegacyJudge `cleanDefault`). 저장(`editClean`)은 부모가 한다.
  */
-import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
-import { Badge, Button, Input, LinkButton, NoticeBox } from "@dk-oasis/shared/form";
+import { Badge, Button, Input, NoticeBox } from "@dk-oasis/shared/form";
 
-import { dictStatBadge, firstCandWord, procStatBadge, registerGate, tokenChip } from "./helpers";
-import type { ViewResult } from "./types";
+import { procStatBadge } from "./helpers";
+import { useDictByPhys } from "./LegacyDictHook";
+import {
+  cleanDefault,
+  embeddingFill,
+  markWords,
+  markedWordsOf,
+  mergeSim,
+  regTargetCell,
+  regTargetHeadText,
+  registerJudgement,
+  type JudgeAction,
+} from "./LegacyJudge";
+import { MarkedText } from "./LegacyMarks";
+import { LegacyTokenSim } from "./LegacyTokenSim";
+import type { RegTarget, TokenSimResult, ViewResult } from "./types";
 
 export interface LegacyDetailProps {
   view: ViewResult | null;
+  /** 목록에서 고른 행의 등록 대상 표시(view 에는 없다). */
+  regTarget?: RegTarget | null;
+  /** 낱말별 유사도 — 받기 전·실패면 null. */
+  sim: TokenSimResult | null;
+  simFailed: boolean;
   /** 다듬은 설명 고치기 권한(`editClean`). */
   canEditClean: boolean;
+  /** 용어 대상으로 올리기 권한(`candAdd`). */
+  canCandAdd: boolean;
   busy: boolean;
   /** revert=true 면 사람 수정을 풀고 자동 다듬기 값으로 되돌린다. */
   onSaveClean: (cleanCmt: string, revert: boolean) => void;
-  /** 용어 분해 칩·「용어 대상·내용 유추로」 를 눌렀을 때(낱말, 없으면 빈 글). */
+  /** [용어 대상으로] — 낱말을 용어 대상으로 올린다. */
+  onCandAdd: (words: string[]) => void;
+  /** [용어 대상 탭에서 보기] — 그 낱말을 고른 채 용어 대상 탭으로. */
   onOpenCand: (word: string) => void;
-  /** 「컬럼 사전 대응으로」 를 눌렀을 때. */
-  onOpenMap: () => void;
+  /** 등록 판정 이유 줄 단추(추천으로 이름 고치기·이 사전 컬럼에 맵핑·사전 컬럼 찾기). */
+  onJudgeAction: (action: JudgeAction) => void;
+  /** 「맵핑」 칸 내용(LegacyMapPart). 기존 컬럼에 있는 컬럼명일 때만 준다. */
+  mapPart?: ReactNode;
 }
 
 const ROW_GAP = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-xs)", alignItems: "center" } as const;
-const SECTIONS: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-  gap: "var(--spacing-md)",
-  alignItems: "start",
-};
-const SECTION: CSSProperties = { display: "flex", flexDirection: "column", gap: "var(--spacing-sm)", minWidth: 0 };
-const HEADING: CSSProperties = { fontWeight: 600 };
+const SECTIONS: CSSProperties = { display: "flex", flexDirection: "column", gap: "var(--spacing-md)" };
+const SECTION: CSSProperties = { display: "flex", flexDirection: "column", gap: "var(--spacing-xs)", minWidth: 0 };
+const RULED: CSSProperties = { ...SECTION, borderTop: "1px solid var(--color-border-light)", paddingTop: "var(--spacing-sm)" };
+const HEADING: CSSProperties = { fontWeight: 700, fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)" };
 const MUTED: CSSProperties = { color: "var(--color-text-secondary)", fontSize: "var(--font-size-sm)" };
 const MONO: CSSProperties = { fontFamily: "var(--font-family-mono)" };
 
-function Section({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+function Section({ title, children, testId, ruled }: { title: string; children: ReactNode; testId?: string; ruled?: boolean }) {
   return (
-    <section style={SECTION} data-testid={testId}>
+    <section style={ruled ? RULED : SECTION} data-testid={testId}>
       <div style={HEADING}>{title}</div>
       {children}
     </section>
   );
 }
 
-export const LegacyDetail = memo(function LegacyDetail({ view, canEditClean, busy, onSaveClean, onOpenCand, onOpenMap }: LegacyDetailProps) {
+export const LegacyDetail = memo(function LegacyDetail({
+  view,
+  regTarget,
+  sim,
+  simFailed,
+  canEditClean,
+  canCandAdd,
+  busy,
+  onSaveClean,
+  onCandAdd,
+  onOpenCand,
+  onJudgeAction,
+  mapPart,
+}: LegacyDetailProps) {
   const rep = view?.found ? view.rep : undefined;
+  const defaultClean = useMemo(() => cleanDefault(rep), [rep]);
   const [draft, setDraft] = useState("");
   useEffect(() => {
-    setDraft(rep?.cleanCmt ?? "");
-  }, [rep]);
+    setDraft(defaultClean);
+  }, [defaultClean, rep]);
 
-  const disabled = rep == null;
-  const changed = rep != null && draft.trim() !== (rep.cleanCmt ?? "").trim();
-  const tokens = rep?.split?.tokens ?? [];
+  const tokens = useMemo(() => rep?.split?.tokens ?? [], [rep]);
+  const reverse = rep?.split?.mode === "REVERSE";
   const refs = view?.refs ?? [];
   const descs = view?.descs ?? [];
   const stat = view?.groupStat ? procStatBadge(view.groupStat) : null;
-  const dict = dictStatBadge(view?.dictStat);
-  const gate = registerGate(rep?.split?.tokens, view?.dictStat);
   const refSrc = refs.find((r) => r.srcName)?.srcName ?? "참고 사전";
   const title = view ? `선택한 컬럼 · ${view.columnName}` : "선택한 컬럼";
+
+  // 등록 판정 재료 — 추천 이름(*** 를 1위 후보로)과, 그 이름·제안 이름이 사전에 있는지.
+  const merged = useMemo(() => mergeSim(tokens, sim), [tokens, sim]);
+  const fill = useMemo(() => (sim && sim.encoderEnabled ? embeddingFill(view?.suggest, merged) : null), [merged, sim, view?.suggest]);
+  const fillDict = useDictByPhys(fill?.phys);
+  const suggestDict = useDictByPhys(view?.suggest?.dictColId != null ? view.suggest.phys : null);
+  const judge = useMemo(
+    () =>
+      view?.found
+        ? registerJudgement({
+            columnName: view.columnName,
+            tokens: reverse ? [] : tokens,
+            dictStat: view.dictStat,
+            suggest: view.suggest,
+            suggestDict,
+            descs,
+            maps: view.maps,
+            sim,
+            fill,
+            fillDict,
+          })
+        : null,
+    [descs, fill, fillDict, reverse, sim, suggestDict, tokens, view],
+  );
+
+  const unknownWords = useMemo(() => markedWordsOf(tokens), [tokens]);
+  const target = regTargetCell(regTarget);
+  const trimmed = draft.trim();
+  // 기본값(낱말을 띄운 글)이 저장된 설명과 같아도 저장할 수 있다 — 그대로 저장하면 띄운 글이 사람 수정으로 남는다.
+  const canSave = rep != null && canEditClean && !busy && trimmed !== "" && (trimmed !== (rep.cleanCmt ?? "").trim() || trimmed === defaultClean.trim());
 
   return (
     <PanelFrame title={title} testId="lgc-detail">
       {view == null ? (
-        <div style={MUTED}>왼쪽 「컬럼」 목록에서 행을 누르면 설명·용어 분해·다음 할 일이 보입니다.</div>
+        <div style={MUTED}>왼쪽 「컬럼」 목록에서 행을 누르면 용어 분해·등록 판정·맵핑이 보입니다.</div>
+      ) : !view.found ? (
+        <div style={MUTED}>기존 컬럼에 없습니다.</div>
       ) : (
         <div style={SECTIONS}>
-          <Section title="설명">
-            <div style={ROW_GAP}>
-              {view.found ? <span>테이블 {(view.tableCnt ?? 0).toLocaleString()}개</span> : <span>기존 컬럼에 없습니다.</span>}
-              {stat ? <Badge label={stat.label} tone={stat.tone} /> : null}
-              {view.mixed ? <Badge label="상태 섞임" tone="warning" /> : null}
-            </div>
+          <div style={ROW_GAP} data-testid="lgc-detail-head">
+            <span>테이블 {(view.tableCnt ?? 0).toLocaleString()}개</span>
+            <span style={MUTED}>·</span>
+            <span>
+              설명(대표) 「<MarkedText parts={markWords(rep?.comments ?? "", unknownWords)} testId="lgc-detail-desc" />」
+            </span>
+            {view.typeText ? (
+              <>
+                <span style={MUTED}>·</span>
+                <span style={MONO}>{view.typeText}</span>
+              </>
+            ) : null}
+            {stat ? <Badge label={stat.label} tone={stat.tone} /> : null}
+            {view.mixed ? <Badge label="상태 섞임" tone="warning" /> : null}
+            <span style={{ marginLeft: "auto" }}>
+              <Badge label={regTargetHeadText(regTarget)} tone={target.tone} variant={target.muted ? "outline" : undefined} />
+            </span>
+          </div>
+
+          <Section title="용어 분해 · 낱말별 유사도(KURE)">
+            <LegacyTokenSim
+              tokens={tokens}
+              reverse={reverse}
+              sim={sim}
+              simFailed={simFailed}
+              canCandAdd={canCandAdd}
+              busy={busy}
+              onCandAdd={onCandAdd}
+              onOpenCand={onOpenCand}
+            />
+            {refs.length > 0 ? (
+              <NoticeBox tone="primary" testId="lgc-detail-refs">
+                <div style={{ fontWeight: 600 }}>참고사항 — {refSrc}</div>
+                <ul style={{ margin: 0, paddingLeft: "var(--spacing-md)" }}>
+                  {refs.map((r) => (
+                    <li key={r.refId}>
+                      {[r.word, r.engName, r.abbr ? `약어 ${r.abbr}(참고)` : null, r.category, r.synonyms ? `유의어 ${r.synonyms}` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </li>
+                  ))}
+                </ul>
+                <div style={MUTED}>참고 자료일 뿐입니다. 기준은 DMES 용어 사전이고, 약어·등록은 DMES 규칙으로 정합니다.</div>
+              </NoticeBox>
+            ) : null}
+          </Section>
+
+          {judge ? (
+            <Section title="등록 판정" testId="lgc-detail-judge">
+              <NoticeBox tone={judge.ok ? "success" : "warning"} testId="lgc-detail-gate">
+                <strong>{judge.label}</strong>
+              </NoticeBox>
+              {judge.reasons.map((r, i) => (
+                <div key={i} style={{ ...ROW_GAP, lineHeight: 1.5 }} data-testid="lgc-detail-reason">
+                  <span style={{ flex: "1 1 260px", minWidth: 0 }}>· {r.text}</span>
+                  {r.action?.kind === "cand" ? (
+                    <>
+                      <Button size="sm" onClick={() => onCandAdd((r.action as { words: string[] }).words)} disabled={!canCandAdd || busy} aiPress="never">
+                        용어 대상으로
+                      </Button>
+                      <Button size="sm" onClick={() => onOpenCand((r.action as { words: string[] }).words[0] ?? "")}>
+                        {r.btn}
+                      </Button>
+                    </>
+                  ) : r.action && r.btn ? (
+                    <Button size="sm" onClick={() => onJudgeAction(r.action!)} disabled={busy}>
+                      {r.btn}
+                    </Button>
+                  ) : null}
+                </div>
+              ))}
+            </Section>
+          ) : null}
+
+          {mapPart ? (
+            <Section title="맵핑 — 사전 컬럼에 연결" testId="lgc-detail-map" ruled>
+              {mapPart}
+            </Section>
+          ) : null}
+
+          <Section title="설명 고치기" testId="lgc-detail-clean-sec" ruled>
             <table style={DETAIL_TABLE_STYLE}>
               <tbody>
-                <tr>
-                  <th style={DETAIL_LABEL_CELL}>설명 원문(대표)</th>
-                  <td style={DETAIL_VALUE_CELL}>
-                    <div style={ROW_GAP}>
-                      <strong>{rep?.comments ?? ""}</strong>
-                      {(view.descCnt ?? 0) > 1 ? <Badge label={`설명 ${view.descCnt}종`} tone="warning" /> : null}
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <th style={DETAIL_LABEL_CELL}>용어별로 띄운 설명</th>
-                  <td style={DETAIL_VALUE_CELL} data-testid="lgc-detail-logical">
-                    <strong>{rep?.propLogical ?? ""}</strong>
-                  </td>
-                </tr>
                 <tr>
                   <th style={DETAIL_LABEL_CELL}>다듬은 설명</th>
                   <td style={DETAIL_VALUE_CELL}>
                     <div style={ROW_GAP}>
                       <div style={{ flex: 1, minWidth: 140 }}>
-                        <Input data-testid="lgc-detail-clean" value={draft} onChange={setDraft} maxLength={1300} disabled={disabled || !canEditClean} />
+                        <Input data-testid="lgc-detail-clean" aria-label="다듬은 설명" value={draft} onChange={setDraft} maxLength={1300} disabled={rep == null || !canEditClean} />
                       </div>
                       {rep?.cleanEdited ? <Badge label="사람 수정" tone="primary" /> : null}
-                      <Button size="sm" onClick={() => onSaveClean(draft.trim(), false)} disabled={disabled || !canEditClean || busy || !changed}>
+                      <Button size="sm" onClick={() => onSaveClean(trimmed, false)} disabled={!canSave}>
                         고친 설명 저장
                       </Button>
                       {rep?.cleanEdited ? (
@@ -115,8 +239,10 @@ export const LegacyDetail = memo(function LegacyDetail({ view, canEditClean, bus
                   </td>
                 </tr>
                 <tr>
-                  <th style={DETAIL_LABEL_CELL}>타입(최빈)</th>
-                  <td style={{ ...DETAIL_VALUE_CELL, ...MONO }}>{view.typeText ?? ""}</td>
+                  <th style={DETAIL_LABEL_CELL}>저장된 다듬은 설명</th>
+                  <td style={DETAIL_VALUE_CELL} data-testid="lgc-detail-clean-saved">
+                    {rep?.cleanCmt ?? ""}
+                  </td>
                 </tr>
                 {descs.length > 1 ? (
                   <tr>
@@ -134,70 +260,6 @@ export const LegacyDetail = memo(function LegacyDetail({ view, canEditClean, bus
                 ) : null}
               </tbody>
             </table>
-          </Section>
-
-          <Section title="용어 분해">
-            <div style={ROW_GAP} data-testid="lgc-detail-chips">
-              {rep?.split?.mode === "REVERSE" ? <Badge label="설명 없음 · 기존 물리명 역분해" tone="neutral" /> : null}
-              {tokens.map((t) => {
-                const chip = tokenChip(t);
-                const label = chip.abbr ? `${chip.label} ${chip.abbr}` : chip.label;
-                const key = `${t.seq}-${t.surface}`;
-                // 등록 용어는 옅은 배경, 용어 대상·유추 전은 테두리(시안 1 의 점선 칩).
-                const variant = chip.tone === "primary" ? "soft" : "outline";
-                return chip.toCand ? (
-                  <LinkButton key={key} title="용어 대상 탭에서 열기" onClick={() => onOpenCand(t.surface)}>
-                    <Badge label={label} tone={chip.tone} variant={variant} mono />
-                  </LinkButton>
-                ) : (
-                  <Badge key={key} label={label} tone={chip.tone} variant={variant} mono title={t.termName ?? undefined} />
-                );
-              })}
-              {rep && tokens.length === 0 && rep.split?.mode !== "REVERSE" ? <span style={MUTED}>용어 대조 전입니다.</span> : null}
-            </div>
-            <div style={ROW_GAP} data-testid="lgc-detail-phys">
-              <span>새 물리명</span>
-              {rep?.placeholder ? <Badge label="가안" tone="warning" /> : null}
-              <strong style={MONO}>{rep?.propPhys ?? ""}</strong>
-              {dict ? <Badge label={`사전 ${dict.label}`} tone={dict.tone} /> : null}
-            </div>
-            <div style={{ ...ROW_GAP, ...MUTED }} data-testid="lgc-detail-legend">
-              <Badge label="등록된 용어" tone="primary" />
-              <Badge label="용어 대상(유추·확인 값, 미등록)" tone="warning" variant="outline" />
-              <Badge label="유추 전 ***" tone="neutral" variant="outline" />
-            </div>
-            {gate ? (
-              <NoticeBox tone={gate.tone} testId="lgc-detail-gate">
-                <strong>{gate.label}</strong>
-              </NoticeBox>
-            ) : null}
-            {refs.length > 0 ? (
-              <NoticeBox tone="primary" testId="lgc-detail-refs">
-                <div style={HEADING}>참고사항 — {refSrc}</div>
-                <ul style={{ margin: 0, paddingLeft: "var(--spacing-md)" }}>
-                  {refs.map((r) => (
-                    <li key={r.refId}>
-                      {[r.word, r.engName, r.abbr ? `약어 ${r.abbr}(참고)` : null, r.category, r.synonyms ? `유의어 ${r.synonyms}` : null]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </li>
-                  ))}
-                </ul>
-                <div style={MUTED}>참고 자료일 뿐입니다. 기준은 DMES 용어 사전이고, 약어·등록은 DMES 규칙으로 정합니다.</div>
-              </NoticeBox>
-            ) : null}
-          </Section>
-
-          <Section title="다음 할 일">
-            <div data-testid="lgc-detail-next">{view.nextAction ?? ""}</div>
-            <div style={ROW_GAP}>
-              <Button size="sm" onClick={() => onOpenCand(firstCandWord(tokens))}>
-                용어 대상·내용 유추로
-              </Button>
-              <Button size="sm" onClick={onOpenMap}>
-                컬럼 사전 대응으로
-              </Button>
-            </div>
           </Section>
         </div>
       )}

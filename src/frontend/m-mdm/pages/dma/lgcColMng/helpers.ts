@@ -7,10 +7,18 @@ import { missingExcelHeaders } from "@dk-oasis/shared/utils";
 import {
   CAND_STAT_LABEL,
   DICT_STAT_LABEL,
+  MAP_PHYS_CONFLICT_CODE,
+  MAP_STAT_LABEL,
   PROC_STAT_LABEL,
   type BatchResult,
   type DictStat,
   type LegacyFilter,
+  type MapCancelParams,
+  type MapEntry,
+  type MapSaveParams,
+  type MapStat,
+  type MapSuggest,
+  type MapTarget,
   type ProcStat,
   type SearchParams,
   type SplitToken,
@@ -117,6 +125,8 @@ export function toSearchParams(f: LegacyFilter, uiPage: number, pageSize: number
   if (keyword) p.keyword = keyword;
   if (f.splitFilter) p.splitFilter = f.splitFilter;
   if (f.status) p.procStat = f.status;
+  if (f.regTarget) p.regTarget = f.regTarget;
+  if (f.mapStat) p.mapStat = f.mapStat;
   return p;
 }
 
@@ -367,4 +377,209 @@ export const LLM_OFF_MESSAGE = "LLM 설정이 없어 유추할 수 없습니다.
 /** 이름 확정 이후 상태(설명을 고치면 확인 창, §7.1). */
 export function isNamedOrLater(stat: string | null | undefined): boolean {
   return stat === "NAMED" || stat === "RULED" || stat === "MIGRATED";
+}
+
+// ── 사람 맵핑(탭 ① 「선택한 컬럼」 의 「맵핑」) ─────────────────────────────────
+// 맵핑은 테이블 행 하나마다 둔다. 같은 COLUMN_NAME 이라도 테이블마다 다른 사전 컬럼에 이을 수 있다(사람 강제 맵핑).
+
+/** 맵핑 대상 행 — 관련 테이블에서 체크한 행, 또는 이 컬럼명 전체(제외·보류 행 빼고). */
+export type MapScope = "checked" | "column";
+
+export const MAP_SCOPE_OPTIONS: { value: MapScope; label: string }[] = [
+  { value: "checked", label: "관련 테이블에서 체크한 행" },
+  { value: "column", label: "이 컬럼명 전체" },
+];
+
+/** 직접 입력하는 새 이름. */
+export interface MapDraft {
+  logical: string;
+  phys: string;
+}
+
+/** [사전 컬럼 찾기]로 고른 사전 컬럼. */
+export interface MapPicked {
+  colId: number;
+  columnName: string;
+  physName: string;
+}
+
+/** 모르는 낱말 자리 표시. 이름에 이 글자가 있으면 새 사전 컬럼을 만들 수 없다. */
+export const PLACEHOLDER_MARK = "***";
+
+export const PLACEHOLDER_WARNING = "이름에 모르는 낱말(***)이 있습니다. 미등록 용어를 먼저 등록해야 새 컬럼을 만들 수 있습니다. 사전에 있는 컬럼은 [사전 컬럼 찾기]로 골라 맵핑할 수 있습니다.";
+
+export const PLACEHOLDER_HINT = "[사전 컬럼 찾기]로 사전에 있는 컬럼을 골라 맵핑할 수 있습니다.";
+
+export function hasPlaceholder(...texts: (string | null | undefined)[]): boolean {
+  return texts.some((t) => (t ?? "").includes(PLACEHOLDER_MARK));
+}
+
+/** 입력 칸에 먼저 채울 값(`view.suggest`). */
+export function draftFromSuggest(s: MapSuggest | null | undefined): MapDraft {
+  return { logical: s?.logical ?? "", phys: s?.phys ?? "" };
+}
+
+/** 입력 값이 제안 그대로이고 제안이 사전에 있는 컬럼을 가리키면 그 컬럼 ID. 고쳤으면 null(새 이름으로 보낸다). */
+export function suggestedColId(draft: MapDraft, s: MapSuggest | null | undefined): number | null {
+  if (s?.dictColId == null) return null;
+  return draft.logical.trim() === (s.logical ?? "").trim() && draft.phys.trim() === (s.phys ?? "").trim() ? s.dictColId : null;
+}
+
+/** 보낼 대상. 고른 사전 컬럼이 이긴다. 직접 입력인데 논리명·물리명 중 하나라도 비면 null(대상 없음). */
+export function mapTargetOf(picked: MapPicked | null, draft: MapDraft, s: MapSuggest | null | undefined): MapTarget | null {
+  if (picked) return { colId: picked.colId };
+  const logical = draft.logical.trim();
+  const phys = draft.phys.trim();
+  if (!logical || !phys) return null;
+  const colId = suggestedColId(draft, s);
+  return colId != null ? { colId } : { logical, phys };
+}
+
+/** 대상 이름 한 줄 — `코일 ID (COIL_ID)`. */
+export function mapNameText(name: string | null | undefined, phys: string | null | undefined): string {
+  const n = (name ?? "").trim();
+  const p = (phys ?? "").trim();
+  if (n && p) return `${n} (${p})`;
+  return n || p;
+}
+
+/** 대상 사전 컬럼의 ID·이름(확인 창·바뀌는 맵핑 비교용). */
+export function mapTargetInfo(picked: MapPicked | null, draft: MapDraft, s: MapSuggest | null | undefined): { colId: number | null; name: string; phys: string } {
+  if (picked) return { colId: picked.colId, name: picked.columnName, phys: picked.physName };
+  return { colId: suggestedColId(draft, s), name: draft.logical.trim(), phys: draft.phys.trim() };
+}
+
+/** 대상 행 고르는 params — 체크한 행이면 lgcColIds, 컬럼명 전체면 columnName. */
+export function mapScopeParams(scope: MapScope, checkedIds: readonly number[], columnName: string): MapCancelParams {
+  return scope === "checked" ? { lgcColIds: [...checkedIds] } : { columnName };
+}
+
+/** `mapSave` 요청. force 는 true 일 때만 싣는다. */
+export function mapSaveParams(scope: MapScope, checkedIds: readonly number[], columnName: string, target: MapTarget, force = false): MapSaveParams {
+  return { ...mapScopeParams(scope, checkedIds, columnName), target, ...(force ? { force: true } : {}) };
+}
+
+/** 컬럼명 전체로 맵핑할 때 대상이 되는 행인지 — 제외·보류 행은 서버가 뺀다. */
+export function isMappable(row: { procStat?: string | null }): boolean {
+  return row.procStat !== "EXCLUDED" && row.procStat !== "HOLD";
+}
+
+/** 맵핑 하나를 가리키는 행(관련 테이블 행 또는 view.maps). */
+export interface MapRef {
+  lgcColId: number;
+  colId?: number | null;
+  colName?: string | null;
+  colPhys?: string | null;
+  mapStat?: string | null;
+}
+
+/** 대상 행이 모두 확정 맵핑이면 true — 확정된 맵핑은 이 화면에서 바꾸지 않는다(서버도 막는다). 대상 행이 없으면 false. */
+export function isMapLocked(rows: readonly MapRef[]): boolean {
+  return rows.length > 0 && rows.every((r) => r.colId != null && r.mapStat === "CONFIRMED");
+}
+
+/** 대상 행의 지금 맵핑 — 체크한 행은 관련 테이블 행에서, 컬럼명 전체는 view.maps 에서(제외·보류 행 빼고). */
+export function mapTargetRows<T extends MapRef>(scope: MapScope, checkedIds: readonly number[], tables: readonly T[], maps: readonly T[]): T[] {
+  if (scope === "column") return maps.filter((m) => isMappable(m as { procStat?: string | null }));
+  const ids = new Set(checkedIds);
+  return tables.filter((t) => ids.has(t.lgcColId));
+}
+
+/**
+ * 다시 맵핑할 때 바뀌는 맵핑 — 다른 사전 컬럼에 이어진 행을 옛 컬럼별로 묶은 줄(`코일 ID (COIL_ID) 3행 → 모코일 ID (MO_COIL_ID)`).
+ * 새 대상의 colId 를 모르면(새로 만들 이름) 물리명으로 견준다. 같은 컬럼에 이어진 행·맵핑 없는 행은 빠진다.
+ */
+export function remapLines(rows: readonly MapRef[], target: { colId: number | null; name: string; phys: string }): string[] {
+  const groups = new Map<number, { name: string; n: number }>();
+  for (const r of rows) {
+    if (r.colId == null) continue;
+    const same = target.colId != null ? r.colId === target.colId : (r.colPhys ?? "") === target.phys;
+    if (same) continue;
+    const g = groups.get(r.colId);
+    if (g) g.n += 1;
+    else groups.set(r.colId, { name: mapNameText(r.colName, r.colPhys), n: 1 });
+  }
+  const to = mapNameText(target.name, target.phys);
+  return [...groups.values()].map((g) => `${g.name} ${g.n.toLocaleString()}행 → ${to}`);
+}
+
+/** 지금 맵핑 묶음(사전 컬럼 하나). */
+export interface MapGroup {
+  colId: number;
+  colName: string | null;
+  colPhys: string | null;
+  rowCnt: number;
+  /** 묶음 안 행의 맵핑 상태. 섞였으면 MIXED. */
+  stat: MapStat | "MIXED" | null;
+}
+
+/** view.maps 를 사전 컬럼별로 묶는다. 행 많은 순. 맵핑 없는 행(colId null)은 빼고 `unmappedCount` 로 센다. */
+export function groupMaps(maps: readonly MapEntry[] | null | undefined): MapGroup[] {
+  const groups = new Map<number, MapGroup>();
+  for (const m of maps ?? []) {
+    if (m.colId == null) continue;
+    const g = groups.get(m.colId);
+    if (!g) {
+      groups.set(m.colId, { colId: m.colId, colName: m.colName, colPhys: m.colPhys, rowCnt: 1, stat: m.mapStat });
+      continue;
+    }
+    g.rowCnt += 1;
+    if (g.stat !== m.mapStat) g.stat = "MIXED";
+  }
+  return [...groups.values()].sort((a, b) => b.rowCnt - a.rowCnt);
+}
+
+/** view.maps 중 맵핑 없는 행 수(제외·보류 행 빼고). */
+export function unmappedCount(maps: readonly MapEntry[] | null | undefined): number {
+  return (maps ?? []).filter((m) => m.colId == null && isMappable(m)).length;
+}
+
+/** 지금 맵핑 한 줄 — `COIL_ID → 코일 ID (COIL_ID) · 12행`. */
+export function mapGroupText(columnName: string, g: Pick<MapGroup, "colName" | "colPhys" | "rowCnt">): string {
+  return `${columnName} → ${mapNameText(g.colName, g.colPhys)} · ${g.rowCnt.toLocaleString()}행`;
+}
+
+/** 맵핑 상태 배지 — 가안(주황)·확정(초록)·섞임. 없으면 null. */
+export function mapStatBadge(stat: string | null | undefined): BadgeSpec | null {
+  if (!stat) return null;
+  if (stat === "DRAFT") return { label: MAP_STAT_LABEL.DRAFT, tone: "warning" };
+  if (stat === "CONFIRMED") return { label: MAP_STAT_LABEL.CONFIRMED, tone: "success" };
+  if (stat === "MIXED") return { label: "가안·확정", tone: "neutral" };
+  return { label: stat, tone: "neutral" };
+}
+
+/** 받침에 맞는 목적격 조사. 한글이 아니면 「을(를)」. */
+export function objJosa(word: string): string {
+  const last = word.trim().slice(-1);
+  const code = last.charCodeAt(0) - 0xac00;
+  if (!last || code < 0 || code > 11171) return "을(를)";
+  return code % 28 === 0 ? "를" : "을";
+}
+
+/** 맵핑 등록 결과 알림. */
+export function mapSaveMessage(res: { created?: boolean; mapped?: number }, name: string): string {
+  const n = (res.mapped ?? 0).toLocaleString();
+  return res.created ? `사전 컬럼 「${name}」${objJosa(name)} 새로 만들고 ${n}행을 맵핑했습니다` : `사전 컬럼 「${name}」에 ${n}행을 맵핑했습니다`;
+}
+
+/** 맵핑 해제 결과 알림. */
+export function mapCancelMessage(res: { canceled?: number }): string {
+  return `${(res.canceled ?? 0).toLocaleString()}행의 맵핑을 해제했습니다`;
+}
+
+/** 강제 맵핑 확인 문구. */
+export function forceConfirmText(phys: string): string {
+  return `같은 물리명 컬럼 「${phys}」에 강제로 맵핑할까요?`;
+}
+
+/**
+ * `mapSave` 거부가 「같은 물리명에 다른 논리명 컬럼이 이미 있음」(MDM019) 인지 — 오류 코드로 본다.
+ * 응답에 코드가 없을 때만 메시지 글자(「같은 물리명」, 또는 「물리명 … 사전에」)로 본다.
+ */
+export function isPhysConflict(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (code === MAP_PHYS_CONFLICT_CODE) return true;
+  if (typeof code === "string" && code !== "") return false;
+  const msg = e instanceof Error ? e.message : String(e ?? "");
+  return msg.includes("같은 물리명") || (msg.includes("물리명") && msg.includes("사전에"));
 }

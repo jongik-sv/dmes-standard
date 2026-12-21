@@ -4,10 +4,10 @@
  * lgcColMng — 기존 컬럼 관리. 정본: docs/mdm/screens/lgcColMng/lgcColMng_기능설계서.md, 설계 docs/superpowers/specs/2026-12-21-legacy-column-migration-design.md.
  *
  * 기존 MES·APS 컬럼 목록을 올리고, 설명을 용어로 분해하고, 새 컬럼 사전에 연결한다. 탭 3개:
- * ① 기존 컬럼(이번 단계에서 동작) ② 용어 대상·내용 유추 ③ 컬럼 사전 대응(②·③ 은 배치·단추만, 서버 호출은 다음 단계).
+ * ① 기존 컬럼 ② 용어 대상·내용 유추 ③ 등록 대상(담은 컬럼을 한 번에 맵핑).
  *
- * 상단 단추는 고른 탭의 단추만 보인다. 단추 `action` 은 기능설계서 §6.2 의 서버 action 이름이다(OBJECT 버튼 권한 = BPMN 분기 이름).
- * 「엑셀 내려받기」 는 서버 동작이 없어 받아 둔 행을 화면에서 내린다. 따로 권한 키를 두지 않고 조회(`search`)와 같이 둔다.
+ * 상단 단추는 탭 ① 의 단추(조회·올리기·다듬기·분해)만 있다. 탭 ① 의 체크 단추(등록 대상·보류·제외·되돌리기·엑셀 내려받기)는 탭 안 상태 탭 줄에,
+ * 탭 ②·③ 은 [조회]를 비롯한 단추를 탭 안에 둔다(머리 단추와 겹치지 않게). 단추 `action` 은 기능설계서 §6.2 의 서버 action 이름이다.
  */
 import { useCallback, useMemo, useRef, useState } from "react";
 
@@ -26,33 +26,23 @@ const SCREEN_ID = "lgcColMng";
 
 type TabKey = "legacy" | "cand" | "map";
 
+// 탭 ③ 의 key 는 처음 이름(map) 그대로 둔다 — 화면 글만 「등록 대상」 으로 바꿨다.
 const TAB_ITEMS: TabItem[] = [
   { key: "legacy", label: "기존 컬럼" },
   { key: "cand", label: "용어 대상·내용 유추" },
-  { key: "map", label: "컬럼 사전 대응" },
+  { key: "map", label: "등록 대상" },
 ];
 
-/** 다음 단계 단추 — 탭 ②·③. 서버 호출이 아직 없어 늘 비활성이다. */
-function nextPhaseButtons(items: Array<[id: string, label: string, action: string]>): PageButton[] {
-  return items.map(([id, label, action]) => ({ id, label, action, onClick: () => {}, disabled: true }));
-}
-
-const CAND_BUTTONS = nextPhaseButtons([
-  ["btn_search", "조회", "candSearch"],
-]);
-
-const MAP_BUTTONS = nextPhaseButtons([
-  ["btn_search", "조회", "mapSearch"],
-]);
+/** 탭 ②·③ 은 머리 단추가 없다(탭 안에 단추가 있다). */
+const NO_BUTTONS: PageButton[] = [];
 
 export default function LgcColMngPage() {
   const rbac = useUserButtonRbac(true);
   const [tab, setTab] = useState<TabKey>("legacy");
   const [busy, setBusy] = useState(false);
   const [head, setHead] = useState<LegacyHead | null>(null);
+  /** [용어 대상 탭에서 보기] 로 넘긴 낱말 — 탭 ② 가 그 낱말을 고른 채 연다. */
   const [focusWord, setFocusWord] = useState<string | null>(null);
-  /** 관련 테이블에서 체크한 행 수 — 보류·제외·되돌리기 단추 활성. */
-  const [checkedCnt, setCheckedCnt] = useState(0);
   const legacyRef = useRef<LegacyTabHandle>(null);
 
   /** 용어 대상 탭으로 — 낱말을 주면 그 낱말을 연다. 빈 글이면 탭만 옮긴다. */
@@ -61,10 +51,8 @@ export default function LgcColMngPage() {
     setTab("cand");
   }, []);
 
-  // 시안 1 의 단추 줄 순서: 엑셀 올리기 · 설명 다듬기 · 용어 대조 실행 · 숫자 {N} 대체 · 보류 · 제외 · 엑셀 내려받기.
-  // [조회]는 화면 표준대로 맨 앞, [타입 파일 올리기]·[경계 제안(LLM)]·[되돌리기]는 기능설계서 단추라 같은 묶음 곁에 둔다.
-  // 보류·제외·되돌리기는 관련 테이블에서 체크한 행에 일한다(B-006).
-  const noCheck = checkedCnt === 0;
+  // 머리 단추 순서: 조회 · 엑셀 올리기 · 타입 파일 올리기 · 설명 다듬기 · 경계 제안(LLM) · 용어 대조 실행 · 숫자 {N} 대체.
+  // 보류·제외·되돌리기·엑셀 내려받기와 등록 대상 단추는 시안 1-B 대로 탭 ① 의 상태 탭 줄에 있다(LegacyTab).
   const legacyButtons = useMemo<PageButton[]>(
     () => [
       { id: "btn_search", label: "조회", type: "primary", action: "search", disabled: busy, onClick: () => legacyRef.current?.search() },
@@ -76,15 +64,11 @@ export default function LgcColMngPage() {
       { id: "btn_split", label: "용어 대조 실행", action: "split", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.split() },
       // 숫자 {N} 대체는 다음 단계(서버 동작 없음) — 늘 비활성.
       { id: "btn_num_replace", label: "숫자 {N} 대체", action: "numReplace", disabled: true, aiPress: "never", onClick: () => {} },
-      { id: "btn_hold", label: "보류", action: "hold", disabled: busy || noCheck, onClick: () => legacyRef.current?.hold() },
-      { id: "btn_exclude", label: "제외", action: "exclude", disabled: busy || noCheck, onClick: () => legacyRef.current?.exclude() },
-      { id: "btn_release", label: "되돌리기", action: "release", disabled: busy || noCheck, onClick: () => legacyRef.current?.release() },
-      { id: "btn_export", label: "엑셀 내려받기", action: "search", disabled: busy, onClick: () => legacyRef.current?.exportList() },
     ],
-    [busy, noCheck],
+    [busy],
   );
 
-  const buttons = tab === "legacy" ? legacyButtons : tab === "cand" ? CAND_BUTTONS : MAP_BUTTONS;
+  const buttons = tab === "legacy" ? legacyButtons : NO_BUTTONS;
 
   const stateCounts = head?.stateCounts as Record<string, number> | undefined;
   const loadText = loadHeadText([loadLine("컬럼 목록", head?.lastLoads.COLUMN ?? null), loadLine("타입", head?.lastLoads.TYPE ?? null)]);
@@ -119,8 +103,6 @@ export default function LgcColMngPage() {
           onBusyChange={setBusy}
           onHead={setHead}
           onOpenCand={openCand}
-          onOpenMap={() => setTab("map")}
-          onCheckedChange={setCheckedCnt}
           canEditClean={canDoButton(rbac, SCREEN_ID, "editClean")}
         />
       </div>

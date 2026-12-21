@@ -6,6 +6,8 @@
  * - 모든 입력은 params 에 싣는다(행 목록·ID 목록 포함, grid 아님). 응답은 data.result, 업무 오류는 HTTP 200 + meta.success=false.
  * - 쪽 번호는 1부터(`page`), 한 쪽 행 수는 `pageSize`(기본 200).
  * - `boundaryStart`·`inferStatus`·`inferStop` 과 탭 ②·③ 동작은 아직 BE 에 없다. 그 타입은 기능설계서 §6.2 를 읽고 정한 가정이며 `ASSUMED` 를 적었다.
+ * - 사람 맵핑(`dictSearch`·`mapSave`·`mapCancel`, `tables` 행·`view` 의 맵핑 칸)은 BE 와 같이 만드는 계약이다(2026-12-21 조정자 계약).
+ *   그 타입에는 `CONTRACT(map)` 를 적었다. 맵핑은 테이블 행 하나마다 따로 둔다 — 같은 COLUMN_NAME 이라도 테이블마다 다른 사전 컬럼에 이을 수 있다.
  */
 
 // ── 상태 코드 ───────────────────────────────────────────────────────────────
@@ -75,7 +77,17 @@ export interface LegacyFilter {
   splitFilter: SplitFilter;
   /** 상태 탭(S-006). 빈 값 = 전체. */
   status: "" | ProcStat | typeof STAT_MIXED;
+  /** 등록 대상(S-007). Y = 대상 행이 하나라도 있는 컬럼, N = 대상 행이 없는 컬럼. 빈 값 = 전체. */
+  regTarget: RegTargetFilter;
+  /** 맵핑(S-007). 빈 값 = 전체. ASSUMED — BE `search` 가 아직 이 조건을 받지 않는다(무시됨). 코드는 `targetSearch` 와 같다. */
+  mapStat: MapStatFilter;
 }
+
+/** 등록 대상 조건. */
+export type RegTargetFilter = "" | "Y" | "N";
+
+/** 맵핑 조건 — `targetSearch` 의 맵핑 상태 코드와 같다(UNMAPPED·DRAFT·CONFIRMED·MIXED). */
+export type MapStatFilter = "" | "UNMAPPED" | "DRAFT" | "CONFIRMED" | "MIXED";
 
 export const EMPTY_FILTER: LegacyFilter = {
   srcSys: "",
@@ -84,7 +96,23 @@ export const EMPTY_FILTER: LegacyFilter = {
   keyword: "",
   splitFilter: "",
   status: "",
+  regTarget: "",
+  mapStat: "",
 };
+
+export const REG_TARGET_OPTIONS: { value: RegTargetFilter; label: string }[] = [
+  { value: "", label: "전체" },
+  { value: "Y", label: "대상" },
+  { value: "N", label: "대상 아님" },
+];
+
+export const MAP_FILTER_OPTIONS: { value: MapStatFilter; label: string }[] = [
+  { value: "", label: "전체" },
+  { value: "UNMAPPED", label: "맵핑 안 됨" },
+  { value: "DRAFT", label: "가안" },
+  { value: "CONFIRMED", label: "확정" },
+  { value: "MIXED", label: "여러 개" },
+];
 
 export const SRC_SYS_OPTIONS = [
   { value: "", label: "전체" },
@@ -171,7 +199,34 @@ export interface LegacyColRow {
   typeCnt: number;
   exclCandCnt: number;
   dictStat: DictStat | null;
+  /** 맵핑한 행 수. */
+  mappedCnt?: number;
+  /** 맵핑한 서로 다른 사전 컬럼 수. 2 이상이면 「여러 개」. */
+  mapColCnt?: number;
+  mapMulti?: boolean;
+  /** 사전 컬럼이 하나뿐일 때 그 ID·논리명·물리명. */
+  mapColId?: number | null;
+  mapColName?: string | null;
+  mapColPhys?: string | null;
+  /** ASSUMED — 묶음 맵핑 상태(`targetSearch` 와 같은 코드). BE `search` 행에는 아직 없다. 없으면 화면이 다른 칸으로 정한다(helpers `listMapCell`). */
+  mapStat?: "DRAFT" | "CONFIRMED" | "MIXED" | null;
+  /** 등록 대상 — Y = 모든 행, PART = 일부 행, N = 없음. */
+  regTarget?: RegTarget;
+  /** ASSUMED(BE 추가 중) — 대표 설명의 분해 낱말. 모르는 낱말 표시에 쓴다. */
+  tokens?: MarkToken[];
+  /** ASSUMED(BE 추가 중) — 대표 설명에서 용어 사전에 없는 낱말. tokens 가 없을 때 쓴다. */
+  unknownWords?: string[];
 }
+
+/** 모르는 낱말 표시에 쓰는 토큰 모양(분해 토큰의 일부). */
+export interface MarkToken {
+  surface: string;
+  status: LgcTokenStatus | string;
+  numeric?: boolean;
+}
+
+/** 컬럼 등록 대상 표시(search 행 `regTarget`). */
+export type RegTarget = "Y" | "N" | "PART";
 
 /** `search` 응답. */
 export interface SearchResult {
@@ -217,6 +272,16 @@ export interface LegacyTableRow {
   loadId: number;
   descDiff: boolean;
   typeDiff: boolean;
+  /** CONTRACT(map) — 이 행이 이어진 사전 컬럼 ID. 맵핑 전이면 null. */
+  colId?: number | null;
+  /** CONTRACT(map) — 이어진 사전 컬럼 논리명. */
+  colName?: string | null;
+  /** CONTRACT(map) — 이어진 사전 컬럼 물리명. */
+  colPhys?: string | null;
+  /** CONTRACT(map) — 맵핑 상태. null = 맵핑 없음. */
+  mapStat?: MapStat | null;
+  /** CONTRACT(map) — 맵핑이 쓰는 변환 규칙 ID. */
+  mapRuleId?: number | null;
 }
 
 /** `tables` 응답. */
@@ -262,6 +327,8 @@ export interface DescGroup {
   cleanRules: unknown;
   rowCnt: number;
   lgcColIds: number[];
+  /** 설명 열쇠 — 다듬은 설명, 없으면 원문(관련 테이블 행과 맞출 때 쓴다). */
+  descKey?: string | null;
   /** `OWNER.TABLE_NAME` 목록. */
   tables: string[];
   procStat: ProcStat;
@@ -299,6 +366,158 @@ export interface ViewResult {
   /** 다음 할 일 한 줄(D-006). */
   nextAction?: string;
   dictStat?: DictStat | null;
+  /** CONTRACT(map) — 이 COLUMN_NAME 의 테이블 행별 맵핑. 맵핑이 없는 행도 온다(colId 등 null). */
+  maps?: MapEntry[];
+  /** 맵핑한 행 수·서로 다른 사전 컬럼 수. */
+  mappedCnt?: number;
+  mapColCnt?: number;
+  mapMulti?: boolean;
+  /** CONTRACT(map) — 맵핑 입력 칸에 먼저 채울 새 논리명·물리명. */
+  suggest?: MapSuggest | null;
+}
+
+// ── 사람 맵핑(CONTRACT(map)) ─────────────────────────────────────────────────
+
+/** 맵핑 상태. DRAFT = 가안(사람·자동이 등록, 바꿀 수 있음), CONFIRMED = 확정(서버가 바꾸기를 막음). */
+export type MapStat = "DRAFT" | "CONFIRMED";
+
+export const MAP_STAT_LABEL: Record<MapStat, string> = { DRAFT: "가안", CONFIRMED: "확정" };
+
+/** `view.maps` 한 개 — 테이블 행 하나의 맵핑. */
+export interface MapEntry {
+  lgcColId: number;
+  owner: string;
+  tableName: string;
+  /** 행 상태 — 제외·보류 행은 「이 컬럼명 전체」 맵핑에서 빠진다. */
+  procStat?: ProcStat | null;
+  /** 맵핑이 없으면 null. */
+  colId: number | null;
+  colName: string | null;
+  colPhys: string | null;
+  mapStat: MapStat | null;
+  /** 맵핑한 사전 물리명이 이 행의 가안 물리명과 다른지. */
+  propDiff?: boolean;
+}
+
+/** `view.suggest` — 분해 결과로 만든 새 이름. 사전에 같은 컬럼이 있으면 dictColId. 모르는 낱말이 남으면 `***` 가 들고 placeholder=true. */
+export interface MapSuggest {
+  logical: string | null;
+  phys: string | null;
+  dictColId: number | null;
+  placeholder: boolean;
+}
+
+/** `dictSearch` 요청. */
+export interface DictSearchParams {
+  keyword: string;
+  limit: number;
+}
+
+/** `dictSearch` 응답 한 행 — 컬럼 사전(TB_MDM_COLUMN) 한 컬럼. */
+export interface DictColRow {
+  colId: number;
+  columnName: string;
+  physName: string;
+  domainId: number | null;
+  domainName: string | null;
+  dataType: string | null;
+  length: number | null;
+  scale: number | null;
+}
+
+/** 맵핑 대상 사전 컬럼 — 있는 컬럼(colId) 또는 새로 만들 이름(logical·phys). */
+export type MapTarget = { colId: number } | { logical: string; phys: string };
+
+/**
+ * `mapSave` 요청. lgcColIds 를 주면 그 행만, 비우고 columnName 을 주면 그 컬럼명의 제외·보류 아닌 행 전부.
+ * force=true 면 같은 물리명·다른 논리명 컬럼이 이미 있어도 그 컬럼에 맵핑한다(사람 강제 맵핑).
+ */
+export interface MapSaveParams {
+  lgcColIds?: number[];
+  columnName?: string;
+  target: MapTarget;
+  force?: boolean;
+}
+
+/** `mapSave` 응답. created = 새 사전 컬럼을 만들었는지, mapped = 맵핑한 행 수. */
+export interface MapSaveResult {
+  colId: number;
+  created: boolean;
+  mapped: number;
+}
+
+/** `mapCancel` 요청. 대상 고르는 법은 mapSave 와 같다. */
+export interface MapCancelParams {
+  lgcColIds?: number[];
+  columnName?: string;
+}
+
+/** `mapCancel` 응답. */
+export interface MapCancelResult {
+  canceled: number;
+}
+
+/** `mapSave` 가 「같은 물리명에 다른 논리명 컬럼이 이미 있음」(force 없음)으로 거부할 때의 오류 코드(BE `COLUMN_DUPLICATED`). */
+export const MAP_PHYS_CONFLICT_CODE = "MDM019";
+
+// ── 등록 대상·낱말 유사도 ─────────────────────────────────────────────────
+
+/** `candAdd` 요청 — 낱말을 용어 대상으로 올린다(이 컬럼의 행을 출처로). ASSUMED(P2 BE 진행 중). */
+export interface CandAddParams {
+  words: string[];
+  lgcColIds: number[];
+}
+
+/** `candAdd` 응답. ASSUMED — 새로 올린 낱말 수. */
+export interface CandAddResult {
+  added?: number;
+}
+
+/** `targetAdd`·`targetRemove` 요청 — 두 목록을 합친다. */
+export interface TargetParams {
+  columnNames?: string[];
+  lgcColIds?: number[];
+}
+
+/** `targetAdd` 응답 — 넣은 행 수(제외·보류·이미 대상인 행은 건너뜀). */
+export interface TargetAddResult {
+  added: number;
+}
+
+/** `targetRemove` 응답 — 뺀 행 수. */
+export interface TargetRemoveResult {
+  removed: number;
+}
+
+/** `tokenSim` 후보 한 개. */
+export interface SimCandidate {
+  termId: number;
+  termName: string;
+  abbr: string | null;
+  score: number;
+}
+
+/** `tokenSim` 낱말 한 개. matchScore = 고른 용어와의 유사도(용어가 없거나 인코더가 꺼지면 null). */
+export interface SimToken {
+  seq: number;
+  surface: string;
+  status: LgcTokenStatus | string;
+  termId: number | null;
+  termName: string | null;
+  abbr: string | null;
+  matchScore: number | null;
+  candidates: SimCandidate[];
+  /** ASSUMED — 이 낱말의 용어 대상 상태(BE 가 싣게 되면 칩에 보인다). */
+  candStat?: CandStat | null;
+}
+
+/** `tokenSim` 응답. 인코더가 꺼지면 encoderEnabled=false, 후보는 빈 배열. */
+export interface TokenSimResult {
+  columnName?: string;
+  cleanCmt?: string | null;
+  tokens: SimToken[];
+  encoderEnabled: boolean;
+  model: string | null;
 }
 
 // ── 요청·응답 ──────────────────────────────────────────────────────────────
@@ -311,6 +530,9 @@ export interface SearchParams {
   keyword?: string;
   splitFilter?: Exclude<SplitFilter, "">;
   procStat?: ProcStat | typeof STAT_MIXED;
+  regTarget?: "Y" | "N";
+  /** ASSUMED — BE `search` 가 아직 받지 않는다. */
+  mapStat?: Exclude<MapStatFilter, "">;
   /** 1부터. */
   page: number;
   pageSize: number;

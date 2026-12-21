@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 // lgcColMng 화면 — 첫 조회(autoSearch)로 목록·머리 건수가 채워지고, 행을 누르면 관련 테이블·상세를 부르고,
-// 탭 ②·③ 은 다음 단계 안내와 비활성 단추만 보인다. 그리드는 그리지 않고 props 만 잡는다.
+// 머리 단추는 탭 ① 것만, 탭 ③ 이름은 「등록 대상」. 그리드는 그리지 않고 props 만 잡는다. 탭 ②·③ 본문은 다른 작업이라 대역으로 둔다.
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +21,13 @@ vi.mock("@dk-oasis/shared/grid", async (importOriginal) => {
     },
   };
 });
+
+vi.mock("../../../pages/dma/lgcColMng/CandTab", () => ({
+  CandTab: ({ focusWord }: { focusWord: string | null }) => createElement("div", { "data-testid": "cand-stub" }, focusWord ?? ""),
+}));
+vi.mock("../../../pages/dma/lgcColMng/MapTab", () => ({
+  MapTab: () => createElement("div", { "data-testid": "map-stub" }),
+}));
 
 import LgcColMngPage from "../../../pages/dma/lgcColMng/page";
 
@@ -159,7 +166,7 @@ describe("LgcColMngPage", () => {
     expect(visibleText(head)).toContain("용어 대기 1");
   });
 
-  it("조회조건 — 원천 시스템·분해 결과는 고르기 칸(라디오 없음)", async () => {
+  it("조회조건 — 모두 고르기 칸(라디오 없음), 등록 대상·맵핑 조건을 params 로 보낸다", async () => {
     await render();
     expect(container.querySelectorAll('.search-field input[type="radio"]')).toHaveLength(0);
     const fieldSelect = (label: string) => {
@@ -173,6 +180,21 @@ describe("LgcColMngPage", () => {
     expect(Array.from(src!.options).map((o) => o.text)).toEqual(["전체", "MES", "APS", "DMES"]);
     expect(Array.from(split!.options).map((o) => o.text)).toEqual(["전체", "확정 용어만", "검토 전 용어 포함", "모르는 낱말 남음", "설명 없음"]);
     expect(split!.closest(".search-field")!.classList.contains("span-2")).toBe(false);
+    const tgt = fieldSelect("등록 대상")!;
+    const map = fieldSelect("맵핑")!;
+    expect(Array.from(tgt.options).map((o) => o.text)).toEqual(["전체", "대상", "대상 아님"]);
+    expect(Array.from(map.options).map((o) => o.text)).toEqual(["전체", "맵핑 안 됨", "가안", "확정", "여러 개"]);
+    await act(async () => {
+      tgt.value = "Y";
+      tgt.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      map.value = "DRAFT";
+      map.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => findButton(container, "조회").click());
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(calls.filter((c) => c.action === "search").at(-1)?.params).toEqual({ page: 1, pageSize: 200, regTarget: "Y", mapStat: "DRAFT" });
   });
 
   it("컬럼 목록 — 상태는 전체 이름 배지 하나 + 섞임 표시, 가안 배지는 물리명 앞", async () => {
@@ -201,7 +223,7 @@ describe("LgcColMngPage", () => {
     expect((physCol.tooltip as (v: unknown, r: Record<string, unknown>) => string)("COIL_***", { physCnt: 1, placeholder: true })).toBe("COIL_*** (가안)");
   });
 
-  it("행을 누르면 관련 테이블·상세를 부르고 다음 할 일·칩을 보인다", async () => {
+  it("행을 누르면 관련 테이블·상세·낱말 유사도를 부르고 칩을 보인다", async () => {
     await render();
     await act(async () => {
       (mocks.grids.legacyList.onRowClick as (r: Record<string, unknown>) => void)(ROW);
@@ -212,19 +234,24 @@ describe("LgcColMngPage", () => {
     expect(calls.find((c) => c.action === "view")?.params).toEqual({ columnName: "COIL_ID" });
     expect(mocks.grids.legacyTables.data).toHaveLength(1);
     expect((mocks.grids.legacyTables.data as Record<string, unknown>[])[0].checks).toBe("설명 다름");
-    expect(visibleText(container.querySelector('[data-testid="lgc-detail-next"]')!)).toBe("용어 대상 약품 등록 뒤 다시 분해하세요.");
+    expect(calls.find((c) => c.action === "tokenSim")?.params).toEqual({ columnName: "COIL_ID" });
+    expect(container.querySelector('[data-testid="lgc-detail-next"]')).toBeNull();
     const chips = visibleText(container.querySelector('[data-testid="lgc-detail-chips"]')!);
     expect(chips).toContain("코일 COIL");
     expect(chips).toContain("약품 ***");
   });
 
-  it("상단 단추는 시안 순서, 숫자 {N} 대체는 비활성, 보류·제외·되돌리기는 관련 테이블 체크 뒤 켜진다", async () => {
+  it("머리 단추는 조회·올리기·다듬기·분해, 보류·제외·되돌리기는 탭 줄에서 관련 테이블 체크 뒤 켜진다", async () => {
     await render();
-    const order = ["조회", "엑셀 올리기", "타입 파일 올리기", "설명 다듬기", "경계 제안(LLM)", "용어 대조 실행", "숫자 {N} 대체", "보류", "제외", "되돌리기", "엑셀 내려받기"];
+    const order = ["조회", "엑셀 올리기", "타입 파일 올리기", "설명 다듬기", "경계 제안(LLM)", "용어 대조 실행", "숫자 {N} 대체"];
+    const tabRow = () => container.querySelector('[data-testid="lgc-tab-buttons"]') as HTMLElement;
+    // 머리 단추에 보류·제외·되돌리기·엑셀 내려받기는 없다(탭 줄에만).
+    const header = [...container.querySelectorAll("button")].filter((b) => !tabRow().contains(b) && !b.closest('[role="tablist"]'));
+    expect(header.map((b) => b.textContent?.trim())).not.toContain("되돌리기");
     const labels = [...container.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "").filter((t) => order.includes(t));
     expect(labels.slice(0, order.length)).toEqual(order);
     expect(findButton(container, "숫자 {N} 대체").disabled).toBe(true);
-    expect(findButton(container, "보류").disabled).toBe(true);
+    expect(findButton(tabRow(), "보류").disabled).toBe(true);
     await act(async () => {
       (mocks.grids.legacyList.onRowClick as (r: Record<string, unknown>) => void)(ROW);
     });
@@ -233,16 +260,16 @@ describe("LgcColMngPage", () => {
       (mocks.grids.legacyTables.onRowSelect as (ids: unknown[]) => void)([11]);
     });
     await flush();
-    expect(findButton(container, "보류").disabled).toBe(false);
-    expect(findButton(container, "제외").disabled).toBe(false);
+    expect(findButton(tabRow(), "보류").disabled).toBe(false);
+    expect(findButton(tabRow(), "제외").disabled).toBe(false);
     await act(async () => {
-      findButton(container, "보류").click();
+      findButton(tabRow(), "보류").click();
     });
     await flush();
     expect(document.body.textContent).toContain("보류: 체크한 테이블 1건");
   });
 
-  it("관련 테이블 머리·상세(시안 1) — 원천 시스템별 수, PK, 등록 가능 여부, 다른 탭으로", async () => {
+  it("관련 테이블 머리·상세(시안 1-B) — 원천 시스템별 수, 등록 판정, 용어 대상 탭으로", async () => {
     await render();
     await act(async () => {
       (mocks.grids.legacyList.onRowClick as (r: Record<string, unknown>) => void)(ROW);
@@ -250,18 +277,19 @@ describe("LgcColMngPage", () => {
     for (let i = 0; i < 3; i += 1) await flush();
     expect(visibleText(container)).toContain("관련 테이블 — COIL_ID 을 쓰는 테이블");
     expect(visibleText(container.querySelector('[data-testid="lgc-tbl-src"]')!)).toBe("(MES 1 · APS 0)");
-    const pkCol = (mocks.grids.legacyTables.columns as { key: string; render?: (v: unknown, r: unknown) => unknown }[]).find((c) => c.key === "pkSeq")!;
-    expect(pkCol.render!(3, {})).toBe("PK3");
+    expect((mocks.grids.legacyTables.columns as { key: string }[]).some((c) => c.key === "pkSeq")).toBe(false);
     const detail = container.querySelector('[data-testid="lgc-detail"]')!;
     expect(visibleText(detail)).toContain("선택한 컬럼 · COIL_ID");
-    expect(visibleText(container.querySelector('[data-testid="lgc-detail-gate"]')!)).toBe("컬럼 등록 불가 — 미등록 용어 1개");
-    expect(visibleText(container.querySelector('[data-testid="lgc-detail-legend"]')!)).toContain("등록된 용어");
+    expect(visibleText(container.querySelector('[data-testid="lgc-detail-gate"]')!)).toBe("컬럼 등록 불가 — 미등록 낱말 1개");
+    // tokenSim 이 실패해도(대역 404) 카드는 그대로 보인다.
+    expect(visibleText(detail)).toContain("낱말별 유사도를 불러오지 못했습니다");
     await act(async () => {
-      findButton(container, "컬럼 사전 대응으로").click();
+      findButton(container.querySelector('[data-testid="lgc-detail-judge"]') as HTMLElement, "용어 대상 탭에서 보기").click();
     });
     await flush();
     const selectedTab = [...container.querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent?.trim());
-    expect(selectedTab).toContain("컬럼 사전 대응");
+    expect(selectedTab).toContain("용어 대상·내용 유추");
+    expect(visibleText(container.querySelector('[data-testid="cand-stub"]')!)).toBe("약품");
   });
 
   it("엑셀 올리기 — 머리 줄·행을 그대로 보내고 회차 누계로 알린다", async () => {
@@ -292,17 +320,20 @@ describe("LgcColMngPage", () => {
     expect(document.body.textContent).toContain("빈 값이 있는 행 1개는 건너뛰었습니다.");
   });
 
-  it("탭 ② 는 다음 단계 안내와 비활성 단추", async () => {
+  it("탭 이름 — ③ 은 「등록 대상」. 탭 ②·③ 에는 머리 단추가 없다", async () => {
     await render();
-    const tab = [...container.querySelectorAll('[role="tab"]')].find((el) => el.textContent?.includes("용어 대상·내용 유추"));
-    expect(tab).toBeTruthy();
-    await act(async () => {
-      (tab as HTMLElement).click();
-    });
-    await flush();
-    expect(container.querySelector('[data-testid="lgc-cand-next-phase"]')).not.toBeNull();
-    expect(findButton(container, "확인 저장").disabled).toBe(true);
-    // 탭 ① 단추는 보이지 않는다.
-    expect([...container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "엑셀 올리기")).toBe(false);
+    const tabs = [...container.querySelectorAll('[role="tab"]')].map((el) => el.textContent?.trim());
+    expect(tabs.slice(0, 3)).toEqual(["기존 컬럼", "용어 대상·내용 유추", "등록 대상"]);
+    for (const name of ["용어 대상·내용 유추", "등록 대상"]) {
+      const tab = [...container.querySelectorAll('[role="tab"]')].find((el) => el.textContent?.trim() === name);
+      await act(async () => {
+        (tab as HTMLElement).click();
+      });
+      await flush();
+      const labels = [...container.querySelectorAll("button")].map((b) => b.textContent?.trim());
+      expect(labels).not.toContain("엑셀 올리기");
+      expect(labels).not.toContain("조회");
+    }
+    expect(container.querySelector('[data-testid="map-stub"]')).not.toBeNull();
   });
 });

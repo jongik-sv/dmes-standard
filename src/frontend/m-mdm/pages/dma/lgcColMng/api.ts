@@ -10,16 +10,29 @@ import { callOasisAt, type OasisCallOptions } from "@dk-oasis/shared/http";
 import { MDM_OASIS_BASE, mdmFieldLabel, plainError } from "@/oasis-screen";
 
 import { BATCH_SIZE } from "./helpers";
+import type { ColumnInfo } from "@/layout/types";
+
 import type {
   BatchResult,
+  CandAddParams,
+  CandAddResult,
   ChangeResult,
+  DictColRow,
   EditCleanResult,
   JobStartResult,
   JobStatusResult,
+  MapCancelParams,
+  MapCancelResult,
+  MapSaveParams,
+  MapSaveResult,
   SearchParams,
   SearchResult,
   TableFilter,
   TablesResult,
+  TargetAddResult,
+  TargetParams,
+  TargetRemoveResult,
+  TokenSimResult,
   UploadParams,
   UploadResult,
   ViewResult,
@@ -29,9 +42,21 @@ export const SERVICE_ID = "lgcColMng";
 
 const OASIS: OasisCallOptions = { merge: "result", fieldLabel: mdmFieldLabel(), errorFactory: plainError };
 
-function call<T>(action: string, params: object): Promise<T> {
-  return callOasisAt<T>(MDM_OASIS_BASE, SERVICE_ID, action, params, undefined, OASIS);
+function call<T>(action: string, params: object, options: OasisCallOptions = OASIS): Promise<T> {
+  return callOasisAt<T>(MDM_OASIS_BASE, SERVICE_ID, action, params, undefined, options);
 }
+
+/** 서버 거부 코드를 남기는 오류 — 맵핑 저장은 코드로 「강제 맵핑」 확인을 띄울지 정한다(helpers `isPhysConflict`). */
+export class LgcCallError extends Error {
+  readonly code: string | null;
+  constructor(message: string, code: string | null) {
+    super(message);
+    this.name = "LgcCallError";
+    this.code = code;
+  }
+}
+
+const OASIS_CODED: OasisCallOptions = { ...OASIS, errorFactory: (message, code) => new LgcCallError(message, code) };
 
 /** 컬럼 목록 한 쪽(A-LIST). */
 export function searchLegacy(params: SearchParams): Promise<SearchResult> {
@@ -91,4 +116,65 @@ export function inferStatus(jobId: string): Promise<JobStatusResult> {
 /** LLM 작업 멈춤. ASSUMED — BE 미구현(P2). */
 export function inferStop(jobId: string): Promise<JobStatusResult> {
   return call<JobStatusResult>("inferStop", { jobId });
+}
+
+// ── 사람 맵핑(CONTRACT(map), types.ts 머리 주석) ─────────────────────────────
+
+/** 사전 컬럼 찾기 한 번에 받을 최대 행 수. */
+export const DICT_SEARCH_LIMIT = 200;
+
+/** 컬럼 사전 검색(읽기). 물리명·논리명 부분 일치. */
+export async function dictSearch(keyword: string, limit: number = DICT_SEARCH_LIMIT): Promise<DictColRow[]> {
+  const res = await call<{ rows?: DictColRow[] }>("dictSearch", { keyword, limit });
+  return res.rows ?? [];
+}
+
+/** 사전 검색 팝업(`ColumnPickModal`) 한 행 — 팝업 열 모양에 colId 를 덧붙인다. */
+export type DictPickRow = ColumnInfo & { colId: number };
+
+/** `dictSearch` 행을 `ColumnPickModal` 행 모양으로 바꾼다. 논리명은 표시명 칸에 보인다. */
+export function toPickRow(r: DictColRow): DictPickRow {
+  return {
+    colId: r.colId,
+    PHYS_NAME: r.physName,
+    COLUMN_NAME: r.columnName,
+    DISPLAY_NAME: r.columnName,
+    DOMAIN_ID: r.domainId ?? 0,
+    DOMAIN_NAME: r.domainName,
+    DATA_TYPE: r.dataType,
+    LENGTH: r.length,
+    SCALE: r.scale,
+  };
+}
+
+/** 맵핑 등록. 거부되면 `LgcCallError`(code 포함)를 던진다. */
+export function mapSave(params: MapSaveParams): Promise<MapSaveResult> {
+  return call<MapSaveResult>("mapSave", params, OASIS_CODED);
+}
+
+/** 맵핑 해제. */
+export function mapCancel(params: MapCancelParams): Promise<MapCancelResult> {
+  return call<MapCancelResult>("mapCancel", params);
+}
+
+// ── 등록 대상·낱말 유사도 ─────────────────────────────────────────────────────
+
+/** 컬럼 등록 대상에 넣는다(B-008). 컬럼명이면 그 컬럼명의 행 전부, ID 면 그 행. 넣은 행 수. */
+export function targetAdd(params: TargetParams): Promise<TargetAddResult> {
+  return call<TargetAddResult>("targetAdd", params);
+}
+
+/** 컬럼 등록 대상에서 뺀다. 뺀 행 수. */
+export function targetRemove(params: TargetParams): Promise<TargetRemoveResult> {
+  return call<TargetRemoveResult>("targetRemove", params);
+}
+
+/** 분해 낱말마다 용어 의미 유사도(KURE, 상위 5개). cleanCmt 가 비면 대표 설명. 인코더가 꺼져도 오류가 아니다(encoderEnabled=false). */
+export function tokenSim(columnName: string, cleanCmt?: string | null): Promise<TokenSimResult> {
+  return call<TokenSimResult>("tokenSim", cleanCmt ? { columnName, cleanCmt } : { columnName });
+}
+
+/** 낱말을 용어 대상으로 올린다(편집). ASSUMED — P2 BE(`candAdd {words, lgcColIds}`) 진행 중. */
+export function candAdd(params: CandAddParams): Promise<CandAddResult> {
+  return call<CandAddResult>("candAdd", params);
 }

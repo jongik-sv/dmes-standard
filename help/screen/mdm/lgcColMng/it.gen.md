@@ -6,10 +6,12 @@
 ## 화면 소스
 
 - `src/frontend/m-mdm/pages/dma/lgcColMng`
+- `src/frontend/m-mdm/src/column-info/api.ts` (함께 쓰는 소스)
 
 ## OASIS 서비스
 
-- `/api/mdm/oasis/lgcColMng` — `clean`, `editClean`, `search`, `split`, `tables`, `upload`, `uploadType`, `view`
+- `/api/mdm/oasis/columnMng` — `view`
+- `/api/mdm/oasis/lgcColMng` — `clean`, `dictSearch`, `editClean`, `mapCancel`, `mapSave`, `mapSaveBatch`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `tokenSim`, `upload`, `uploadType`, `view`
 
 ## BPMN
 
@@ -27,6 +29,8 @@
 - `TB_MDM_LGC_COL`
 - `TB_MDM_LGC_LOAD`
 - `TB_MDM_TERM`
+- `TB_MDM_TERM_CAND`
+- `TB_MDM_TERM_CAND_SRC`
 - `TB_MDM_TERM_REF`
 
 ## 허용 동작

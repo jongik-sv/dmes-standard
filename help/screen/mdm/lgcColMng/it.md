@@ -225,6 +225,23 @@ flowchart TD
 - **소스**: `hold` :493 · `exclude` :500 · `release` :508 · `LgcColWriter.java` `hold` :598 · `exclude` :609 · `release` :620
 </details>
 
+## 「기존 컬럼」 탭 화면 규칙
+
+화면이 정하는 규칙입니다. 서버 동작은 `targetAdd`·`targetRemove`·`tokenSim`·`mapSave`·`mapCancel`·`candAdd` 를 호출합니다.
+
+| 규칙 | 내용 | 소스 |
+|---|---|---|
+| 상세 열기 | `tables`·`view`·`tokenSim` 을 `Promise.allSettled` 로 함께 호출. `tokenSim` 실패는 오류 창 없이 「낱말별 유사도를 불러오지 못했습니다」 한 줄 | `LegacyTab.tsx` `openDetail` :427 |
+| 등록 판정 | 확정 맵핑 → 분해 없음 → 미등록 낱말 → 사전 대응 막힘 → 사전에 있음 → 새로 만듦 순. 설명 묶음이 갈리면 묶음 수, 지금 맵핑 요약을 덧붙임 | `LegacyJudge.ts` `registerJudgement` :240 |
+| 임베딩 추천 | 모든 미등록 낱말의 1위 후보가 0.80 이상이고 약어가 있고, 물리명 `***` 수가 미등록 낱말 수와 같을 때만 새 이름을 채움 | `LegacyJudge.ts` `embeddingFill` :132 |
+| 유사도 표시 | 0.80 이상 진하게·「같은 뜻 후보」, 0.65 미만 흐리게, 상위 5개 | `LegacyJudge.ts` `SIM_SAME` :22 · `simRows` :92 |
+| 모르는 낱말 표시 | `search` 행 `tokens` 중 `UNKNOWN`·`CANDIDATE`(숫자 빼고). `tokens` 가 없으면 `unknownWords` 를 글에서 찾아 표시(긴 낱말 먼저). 색 `#a63c06`, 점선 `#e8590c` — 「등록 대상」 탭과 같음 | `LegacyJudge.ts` `listDescParts` :413 · `LegacyMarks.tsx` |
+| 맵핑 대상 행 | 체크한 행 또는 컬럼명 전체에서 보류·제외 행을 뺌. 대상이 모두 확정 맵핑이면 [맵핑 등록] 비활성 | `helpers.ts` `mapTargetRows` :482 · `isMapLocked` :477 |
+| 강제 맵핑 | `mapSave` 거부 코드 `MDM019` 이면 강제 맵핑을 묻고 `force: true` 로 다시 호출. 코드가 없을 때만 메시지 글자로 판단 | `helpers.ts` `isPhysConflict` :579 |
+| 다듬은 설명 처음 값 | 사람 수정이면 저장 값, 아니면 분해 낱말을 한 칸씩 띄운 글, 분해 전이면 다듬은 설명. 처음 값 그대로도 저장 가능 | `LegacyJudge.ts` `cleanDefault` :337 |
+| 등록 대상 | 목록 체크(컬럼명)로 `targetAdd`·`targetRemove {columnNames}`, 맵핑 칸은 체크 행이면 `{lgcColIds}` | `LegacyTab.tsx` `handleTarget` :868 |
+| 용어 대상 | 낱말과 고른 컬럼의 모든 설명 묶음 `lgcColIds` 로 `candAdd` | `LegacyTab.tsx` `handleCandAdd` :883 |
+
 ## 조회 동작
 
 | action | 메서드 | 조회 테이블 | 하는 일 |
@@ -322,6 +339,9 @@ flowchart TD
 - 확인 창 문구 `이미 이름이 확정된 컬럼입니다. 다시 분해하면 연결이 풀립니다.`(`LegacyTab.tsx` :635)와 달리 `applySplitToRow`(`LgcColWriter.java` :568)는 `PROC_STAT` 만 바꾸고 `TB_MDM_COL_MAP_RULE` 은 건드리지 않습니다.
 - 버튼 권한 31개 중 20개는 BPMN 분기가 없습니다(`V53__mdm_legacy_column_screen.sql` :32-34, `lgcColMng.bpmn` :21-37).
 - 설계서 §7.2 의 「큰 덩어리 먼저」·「용어 대상도 최장 일치」·용어 대상 자동 등록은 아직 구현되지 않았습니다. `split` 은 `ColumnNameComposer.forward` 를 그대로 호출하고 `newCands` 는 0 입니다(`LgcColMngService.java` `split` :374-411).
+
+- 「기존 컬럼」 탭 「맵핑」 조회조건(`mapStat`)은 `search` 요청 DTO(`LgcColSearchRequest`)에 없어 서버가 무시합니다. 목록 「맵핑」 칸의 가안·확정은 `search` 행에 맵핑 상태가 없어 묶음 상태(`RULED`·`MIGRATED` → 확정)로 추정합니다.
+- `candAdd`(용어 대상으로)는 화면만 호출하고, 이 커밋 시점에는 BPMN 분기와 버튼 권한 목록(`scripts/perm/obj-perm.generated.json`)에 없습니다.
 
 ## 소스 위치
 
