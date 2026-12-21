@@ -310,10 +310,9 @@ describe("MapTab — 등록 대상", () => {
     await flush();
     cell.unmount();
     expect(document.querySelector('[data-testid="column-pick-modal"]')).not.toBeNull();
-    // 빈 검색어로 조회하면 기본 검색어(설명)로 찾는다
-    await act(async () => (document.querySelector('[data-testid="column-pick-search"]') as HTMLButtonElement).click());
-    await flush();
-    expect(last("dictSearch")).toEqual({ keyword: "확정 일시", limit: 200 });
+    // 열자마자 조회조건에 새 물리명(*** 없음)을 넣고 조회한다(2026-12-21)
+    expect((document.querySelector('[data-testid="column-pick-keyword"]') as HTMLInputElement).value).toBe("CFM_DH");
+    expect(last("dictSearch")).toEqual({ keyword: "CFM_DH", limit: 200 });
   });
 
   it("맵핑 해제는 가안 행만, 대상에서 빼기는 고른 행의 ID 로 부른다", async () => {

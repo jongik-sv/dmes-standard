@@ -14,6 +14,7 @@ import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useState, ty
 
 import { Badge, Button, Input, NoticeBox, Radio, SegmentedControl } from "@dk-oasis/shared/form";
 import { ColumnPickModal } from "@/layout/ColumnPickModal";
+import { dictPickKeyword } from "./MapHelpers";
 import type { ColumnInfo } from "@/layout/types";
 
 import { dictSearch, toPickRow, type DictPickRow } from "./api";
@@ -318,6 +319,7 @@ export const LegacyMapPart = memo(
         <ColumnPickModal
           gridId="modal-lgcDictPick"
           open={picking}
+          initialKeyword={dictPickKeyword(draft.phys, view.columnName)}
           onClose={() => setPicking(false)}
           search={searchDict}
           onPick={(c) => {

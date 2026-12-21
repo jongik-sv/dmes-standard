@@ -34,6 +34,7 @@ import {
   batchSummary,
   cancelableRows,
   defaultFindKeyword,
+  dictPickKeyword,
   descSegments,
   descText,
   dictRefText,
@@ -670,6 +671,7 @@ export const MapTab = memo(function MapTab() {
       <ColumnPickModal
         gridId="modal-lgcTargetDictPick"
         open={finderKey != null}
+        initialKeyword={finderRow ? dictPickKeyword(drafts[finderRow.key]?.phys ?? finderRow.propPhys, finderRow.columnName) : undefined}
         onClose={() => setFinderKey(null)}
         search={searchDict}
         onPick={(c) => {

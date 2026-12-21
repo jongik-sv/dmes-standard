@@ -186,6 +186,16 @@ export function suggestionOf(logical: string, phys: string, tokens: readonly Sim
 }
 
 /** [찾기] 검색어 기본값 — 첫 모르는 낱말, 없으면 설명. */
+/**
+ * 컬럼 사전 검색 팝업을 열 때 조회조건에 넣을 말(2026-12-21) — 새 물리명에 미등록 자리(***)가 없으면 그 물리명,
+ * 있으면 기존 컬럼명. 사전 컬럼은 대개 물리명으로 찾는다.
+ */
+export function dictPickKeyword(phys: string | null | undefined, columnName: string | null | undefined): string {
+  const p = (phys ?? "").trim();
+  if (p && !p.includes("***")) return p;
+  return (columnName ?? "").trim();
+}
+
 export function defaultFindKeyword(row: TargetRow): string {
   const tok = row.tokens?.find((t) => !t.numeric && (t.status === "UNKNOWN" || t.status === "CANDIDATE"));
   return row.unknownWords[0] ?? tok?.surface ?? descText(row);
