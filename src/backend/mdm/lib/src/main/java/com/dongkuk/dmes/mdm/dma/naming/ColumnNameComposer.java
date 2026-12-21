@@ -4,6 +4,7 @@ import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 한국어 논리명 → 표준 물리명 분해({@link #forward})와 물리명 → 논리명 역분해({@link #reverse})
@@ -26,11 +27,20 @@ public final class ColumnNameComposer {
      * 입력의 {N}(컬럼 사전 틀 논리명)은 숫자처럼 다룬다: 「{N}번 방향」 → NO{N}_DIR.
      */
     public NameComposition forward(String input) {
+        return forward(input, ComposeOptions.NONE);
+    }
+
+    /**
+     * 이관 전용 선택을 켠 정방향 분해(기존 컬럼 이관 설계 §7.2). 선택의 뜻은 {@link ComposeOptions} 에 있다.
+     * {@link ComposeOptions#NONE}(또는 null)이면 {@link #forward(String)} 와 결과가 같다.
+     */
+    public NameComposition forward(String input, ComposeOptions options) {
+        Lookup lookup = Lookup.of(dict, options == null ? ComposeOptions.NONE : options);
         String normalized = NamingRules.normalizeLogicalName(input);
         List<NameToken> tokens = new ArrayList<>();
         for (Segment seg : segments(normalized)) {
             if (seg.quoted()) {
-                forcedToken(seg.text(), tokens);
+                forcedToken(seg.text(), tokens, lookup);
                 continue;
             }
             List<String> chunks = joinNumberChunks(chunks(seg.text()));
@@ -42,7 +52,7 @@ public final class ColumnNameComposer {
                     tokens.add(resolved(tokens.size() + 1, surface, dict.candidatesByKey(NamingRules.normalizeKey(surface))));
                     c += span;
                 } else {
-                    splitChunk(chunks.get(c), tokens);
+                    splitChunk(chunks.get(c), tokens, lookup);
                     c++;
                 }
             }
@@ -53,7 +63,8 @@ public final class ColumnNameComposer {
         for (NameToken token : tokens) {
             logical.add(wordOf(token));
             phys.add(token.abbr());
-            placeholder |= isPlaceholder(token.status());
+            placeholder |= isPlaceholder(token.status())
+                    || (token.status() == TokenStatus.CANDIDATE && NamingRules.PLACEHOLDER.equals(token.abbr()));
         }
         return new NameComposition(Direction.FORWARD, input, List.copyOf(tokens),
                 String.join(" ", logical), String.join("_", phys), placeholder);
@@ -308,8 +319,8 @@ public final class ColumnNameComposer {
         return out;
     }
 
-    /** 따옴표로 묶은 구간 — 구분자를 빼고 통째로 사전을 찾는다. 없으면 미등록 토큰 하나, 비었으면 버린다. */
-    private void forcedToken(String quoted, List<NameToken> tokens) {
+    /** 따옴표로 묶은 구간 — 구분자를 빼고 통째로 사전을 찾는다. 사전에 없으면 추가 낱말, 그래도 없으면 미등록 토큰 하나, 비었으면 버린다. */
+    private void forcedToken(String quoted, List<NameToken> tokens, Lookup lookup) {
         String surface = NamingRules.CHUNK_SEPARATOR.matcher(quoted).replaceAll("");
         if (surface.isEmpty()) {
             return;
@@ -317,20 +328,22 @@ public final class ColumnNameComposer {
         String key = surface.toUpperCase(Locale.ROOT);
         if (dict.hasKey(key)) {
             tokens.add(resolved(tokens.size() + 1, surface, dict.candidatesByKey(key)));
+        } else if (lookup.extras().containsKey(key)) {
+            tokens.add(candidate(tokens.size() + 1, surface, lookup.extras().get(key)));
         } else {
             tokens.add(new NameToken(tokens.size() + 1, surface, TokenStatus.UNKNOWN, null,
                     NamingRules.PLACEHOLDER, List.of()));
         }
     }
 
-    private void splitChunk(String chunk, List<NameToken> tokens) {
+    private void splitChunk(String chunk, List<NameToken> tokens, Lookup lookup) {
         String key = chunk.toUpperCase(Locale.ROOT);
         // [시작, 끝, 사전 일치 1/0] 조각 — 먼저 최장 일치로 자른 뒤 한 글자 미등록 조각을 이웃과 묶는다.
         List<int[]> parts = new ArrayList<>();
-        // 사전 일치 표시 2 = 숫자 틀(같은 자리 고정 용어보다 길 때만, 2026-12-18)
+        // 사전 일치 표시 2 = 숫자 틀(같은 자리 고정 용어보다 길 때만, 2026-12-18), 3 = 추가 낱말(이관 분해만)
         int i = 0;
         while (i < key.length()) {
-            int length = longestMatchAt(key, i);
+            int length = longestMatchAt(key, i, lookup);
             TermDictionary.NumberMatch number = dict.numberMatchAt(key, i);
             if (number != null && number.length() > length) {
                 parts.add(new int[] {i, i + number.length(), 2});
@@ -338,19 +351,30 @@ public final class ColumnNameComposer {
                 continue;
             }
             if (length > 0) {
-                parts.add(new int[] {i, i + length, 1});
+                parts.add(new int[] {i, i + length, dict.hasKey(key.substring(i, i + length)) ? 1 : 3});
                 i += length;
                 continue;
             }
             int j = i + step(key, i);
-            while (j < key.length() && longestMatchAt(key, j) == 0 && dict.numberMatchAt(key, j) == null) {
+            while (j < key.length() && longestMatchAt(key, j, lookup) == 0 && dict.numberMatchAt(key, j) == null) {
                 j += step(key, j);
             }
             parts.add(new int[] {i, j, 0});
             i = j;
         }
-        for (int[] p : mergeSingleCharUnknown(parts)) {
-            if (p[2] == 2) {
+        List<int[]> merged = mergeSingleCharUnknown(parts);
+        if (lookup.bigChunkFirst() && merged.size() > 1
+                && merged.stream().anyMatch(p -> p[2] == 0 && !digitsOnly(key, p[0], p[1]))) {
+            // 큰 덩어리 먼저(이관 분해) — 다 덮지 못하면 쪼개지 않고 덩어리 전체를 미등록 하나로 둔다.
+            // 숫자만 있는 미등록 조각(「색상코드3」의 3)은 낱말이 아니라 덮지 못한 것으로 보지 않는다.
+            tokens.add(new NameToken(tokens.size() + 1, chunk, TokenStatus.UNKNOWN, null, NamingRules.PLACEHOLDER, List.of()));
+            return;
+        }
+        for (int[] p : merged) {
+            if (p[2] == 3) {
+                tokens.add(candidate(tokens.size() + 1, chunk.substring(p[0], p[1]),
+                        lookup.extras().get(key.substring(p[0], p[1]))));
+            } else if (p[2] == 2) {
                 tokens.add(resolved(tokens.size() + 1, chunk.substring(p[0], p[1]),
                         dict.numberMatchAt(key, p[0]).candidates()));
             } else if (p[2] == 1) {
@@ -408,18 +432,41 @@ public final class ColumnNameComposer {
         return joined;
     }
 
+    /** {@code key[from, to)} 가 숫자(아스키 숫자·{N})로만 되어 있는지. */
+    private static boolean digitsOnly(String key, int from, int to) {
+        String part = key.substring(from, to).replace(NamingRules.NUMBER_SLOT, "0");
+        return !part.isEmpty() && part.chars().allMatch(ch -> ch >= '0' && ch <= '9');
+    }
+
     /** 미등록 구간을 넓히는 걸음 — {N} 은 통째로 건너뛴다. */
     private static int step(String key, int at) {
         return key.startsWith(NamingRules.NUMBER_SLOT, at) ? NamingRules.NUMBER_SLOT.length() : 1;
     }
 
-    private int longestMatchAt(String key, int start) {
-        for (int length = Math.min(dict.maxSurfaceLength(), key.length() - start); length >= 1; length--) {
-            if (dict.hasKey(key.substring(start, start + length))) {
+    private int longestMatchAt(String key, int start, Lookup lookup) {
+        for (int length = Math.min(lookup.maxLength(), key.length() - start); length >= 1; length--) {
+            String sub = key.substring(start, start + length);
+            if (dict.hasKey(sub) || lookup.extras().containsKey(sub)) {
                 return length;
             }
         }
         return 0;
+    }
+
+    /** 한 번의 정방향 분해에 쓰는 찾기 범위 — 추가 낱말, 최장 일치 상한(사전·추가 낱말 중 긴 쪽), 큰 덩어리 먼저. */
+    private record Lookup(Map<String, ComposeOptions.ExtraWord> extras, int maxLength, boolean bigChunkFirst) {
+
+        static Lookup of(TermDictionary dict, ComposeOptions options) {
+            return new Lookup(options.extraWords(), Math.max(dict.maxSurfaceLength(), options.maxExtraLength()),
+                    options.bigChunkFirst());
+        }
+    }
+
+    /** 추가 낱말(등록 전 용어 대상)로 찾은 토큰. 등록 용어가 아니라 selected 는 null 이다. 약어가 없으면 {@code ***} 다. */
+    private static NameToken candidate(int seq, String surface, ComposeOptions.ExtraWord word) {
+        String abbr = word.engAbbr() == null || word.engAbbr().isBlank()
+                ? NamingRules.PLACEHOLDER : word.engAbbr().trim().toUpperCase(Locale.ROOT);
+        return new NameToken(seq, surface, TokenStatus.CANDIDATE, null, abbr, List.of());
     }
 
     private static NameToken resolved(int seq, String surface, List<TermCandidate> candidates) {
