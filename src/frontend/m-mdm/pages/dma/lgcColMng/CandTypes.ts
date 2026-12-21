@@ -1,11 +1,8 @@
 /**
- * 탭 ② 용어 대상·내용 유추 — 이 탭만 쓰는 상수·형. 서버(P2)가 아직 없어 행 모양은 ASSUMED 다. `candSearch`·`candView` 응답이 정해지면 맞춘다.
- * 상태 키는 `TB_MDM_TERM_CAND.CAND_STAT`(기능설계서 §7.2)과 같다.
+ * 탭 ② 용어 대상·내용 유추 — 이 탭만 쓰는 상수·형. 상태 키는 `TB_MDM_TERM_CAND.CAND_STAT`(기능설계서 §7.2)과 같다.
+ * 서버 응답 모양은 조정자가 준 계약(candSearch·candView·inferStatus 등)을 따른다. 없을 수 있는 칸은 모두 선택 칸으로 두고 화면에서 `??` 로 채운다.
  */
 import type { BadgeTone, BadgeVariant } from "@dk-oasis/shared/form";
-
-/** 비활성 단추의 툴팁. 서버 동작은 P2 에서 붙는다. */
-export const NEXT_PHASE_TIP = "다음 단계에서 열립니다";
 
 /** 상태 탭 순서(시안). `ALL` 은 전체. */
 export const CAND_TAB_KEYS = ["ALL", "NEW", "INFERRED", "CONFIRMED", "REGISTERED", "HOLD", "REJECTED"] as const;
@@ -40,17 +37,8 @@ export const CAND_PROGRESS_LEGEND: ReadonlyArray<{ label: string; stats: readonl
   { label: "유추 전·보류", stats: ["NEW", "HOLD"] },
 ];
 
-/** 상태별 건수. 서버가 없어 지금은 모두 0. */
+/** 상태별 건수(`candSearch.counts`). */
 export type CandCounts = Partial<Record<CandTabKey, number>>;
-
-/** 머리(§4.1) — 회차, 남은 한글 모르는 낱말, 분해 안 끝난 설명. 값이 없으면 「—」. */
-export interface CandGoal {
-  round?: number | null;
-  unknownLeft?: number | null;
-  unknownTotal?: number | null;
-  descLeft?: number | null;
-  descTotal?: number | null;
-}
 
 /** 진행 순서 ①~⑤(시안 그대로). */
 export const CAND_STEPS: ReadonlyArray<{ title: string; body: string }> = [
@@ -61,40 +49,250 @@ export const CAND_STEPS: ReadonlyArray<{ title: string; body: string }> = [
   { title: "⑤ 등록 → 다시 분해", body: "확인함 → 용어 사전 저장 → 걸린 설명 다시 분해. 걸린 컬럼은 가안 → 등록 가능. 새로 나온 낱말은 ①로 (반복)" },
 ];
 
-/** D-101 항목 표의 줄(시안 순서, 「사용 시스템」 포함). */
-export const CAND_FIELDS = ["조치", "용어명", "약어", "영문명", "정의", "대표 용어", "구성 용어", "사용 시스템"] as const;
-export type CandField = (typeof CAND_FIELDS)[number];
+// ── 조치·신뢰도 ────────────────────────────────────────────────────────────
 
-/** 고른 용어 대상의 상세(A-CDETAIL). ASSUMED. */
-export interface CandDetailView {
-  word: string;
-  candStat?: CandStatKey | null;
-  cmtCnt?: number | null;
-  rowCnt?: number | null;
+/** 조치(`AI_JSON.action`). 설계 §5.2. */
+export const CAND_ACTIONS = ["ALIAS", "SYNONYM", "NEW_TERM", "COMPOUND", "NOT_TERM"] as const;
+export type CandAction = (typeof CAND_ACTIONS)[number];
+
+/** 조치 이름 — 시안 「대체(별칭)」·「새 용어」·「합성어」, 기능설계서 G-105 의 동의어·용어 아님. */
+export const CAND_ACTION_LABEL: Record<CandAction, string> = {
+  ALIAS: "대체(별칭)",
+  SYNONYM: "동의어",
+  NEW_TERM: "새 용어",
+  COMPOUND: "합성어",
+  NOT_TERM: "용어 아님",
+};
+
+/** 조치 고르기 선택지(모듈 상수). 빈 값은 「고르지 않음」. */
+export const CAND_ACTION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = CAND_ACTIONS.map((a) => ({ value: a, label: CAND_ACTION_LABEL[a] }));
+
+/** 신뢰도(H·M·L) 이름 — 시안 글자. */
+export const CAND_CONF_LABEL: Record<string, string> = { H: "높음", M: "중간", L: "낮음" };
+
+// ── 서버 형(계약) ──────────────────────────────────────────────────────────
+
+/** LLM 유추 값(`AI_JSON`)·사람 확정 값(`FIX_JSON`) — 같은 항목. */
+export interface CandAiFields {
+  action?: CandAction | string | null;
+  termName?: string | null;
+  engAbbr?: string | null;
+  engName?: string | null;
+  definition?: string | null;
+  repTermId?: number | null;
+  /** 서버가 함께 주면 이름으로 보인다. */
+  repTermName?: string | null;
+  /** 합성어 구성 약어. 배열 또는 「SHT_CNT」 같은 글. */
+  partAbbrs?: string[] | string | null;
+  confidence?: string | null;
+  reason?: string | null;
+  /** 구성 약어로 찾은 사전 용어 ID(서버 검사 결과). */
+  partTermIds?: number[] | null;
+  model?: string | null;
+  /** 유추 일시(서버 `at`). */
+  at?: string | null;
   inferredAt?: string | null;
-  /** 항목별 LLM 유추 값. */
-  ai?: Partial<Record<CandField, string>>;
-  /** 항목별 확정 값(사람). */
-  fixed?: Partial<Record<CandField, string>>;
-  /** 사람이 고친 항목. */
-  edited?: readonly CandField[];
-  /** 참고사항(참고 단어 사전) 한 줄. */
-  refNote?: string | null;
-  /** 예시 설명·기존 컬럼명. */
-  evidence?: string | null;
-  /** 검사 결과 한 줄. */
-  checks?: string | null;
+  /** 유추 값 서버 검사(LgcInferCheck) — `{field, code, level, message}`. */
+  checks?: CandCheck[] | null;
 }
 
-/** D-102 KURE 후보 한 행. ASSUMED. */
+/** `candSearch` 한 행. */
+export interface CandRow {
+  candId: number;
+  word: string;
+  stat?: CandStatKey | string | null;
+  srcColCnt?: number | null;
+  srcRowCnt?: number | null;
+  aiTermName?: string | null;
+  aiAbbr?: string | null;
+  aiAction?: string | null;
+  aiConfidence?: string | null;
+  fixTermName?: string | null;
+  fixAbbr?: string | null;
+  fixAction?: string | null;
+  termId?: number | null;
+  inferErr?: string | null;
+  /** 있으면 출처 칸에 그대로 보인다. */
+  srcKind?: string | null;
+  /** 있으면 검사 칸에 보인다 — 글 한 줄 또는 검사 목록. */
+  checks?: string | CandCheck[] | null;
+}
+
+export interface CandSearchParams {
+  stat?: CandStatKey;
+  keyword?: string;
+  /** 1부터. */
+  page: number;
+  pageSize: number;
+}
+
+/** `candSearch.progress` — 머리 글. round·unknownTotal·descLeft·descTotal 은 서버가 주면 보인다. */
+export interface CandProgress {
+  unknownLeft?: number | null;
+  colsBlocked?: number | null;
+  round?: number | null;
+  unknownTotal?: number | null;
+  descLeft?: number | null;
+  descTotal?: number | null;
+}
+
+export interface CandSearchResult {
+  rows: CandRow[];
+  totalCount: number;
+  counts: CandCounts;
+  progress: CandProgress;
+}
+
+/** 걸린 기존 컬럼 한 행(`candView.sources`). 칸 이름은 계약에 없어 넉넉히 받는다. */
+export interface CandSource {
+  lgcColId?: number;
+  columnName?: string | null;
+  cleanCmt?: string | null;
+  comments?: string | null;
+  tableName?: string | null;
+  srcSys?: string | null;
+}
+
+/** KURE 비슷한 용어 한 행(D-102). */
 export interface KureRow {
   termId: number;
   termName: string;
   abbr?: string | null;
   score?: number | null;
-  /** 찾은 근거 — 의미·글자. */
+  /** 찾은 근거 — 의미·글자. 없으면 점수만으로 진하게 본다. */
   reason?: string | null;
 }
 
-/** KURE 점수 기준. 이 값 이상(의미 일치)이면 진하게 보인다. */
+/** 참고 사전 한 행(D-103, `TB_MDM_TERM_REF`). 참고만. */
+export interface CandRef {
+  srcName?: string | null;
+  word?: string | null;
+  engName?: string | null;
+  abbr?: string | null;
+  category?: string | null;
+  synonyms?: string | null;
+  /** 표준어·유의어 중 무엇으로 맞았는가. */
+  matchKind?: string | null;
+}
+
+/** 자동 검사 한 줄(D-105). */
+export interface CandCheck {
+  code?: string | null;
+  /** candView 검사. 없으면 `level`(ERROR·WARN)로 걸림을 본다. */
+  ok?: boolean | null;
+  /** 유추 값 검사(AI_JSON.checks) — ERROR·WARN. */
+  level?: string | null;
+  field?: string | null;
+  message?: string | null;
+}
+
+export interface CandView {
+  cand: CandRow & { inferredAt?: string | null; model?: string | null; memo?: string | null };
+  ai?: CandAiFields | null;
+  fix?: CandAiFields | null;
+  sources?: CandSource[] | null;
+  descCount?: number | null;
+  kure?: KureRow[] | null;
+  refs?: CandRef[] | null;
+  checks?: CandCheck[] | null;
+}
+
+/** `candSave` 의 확정 값. */
+export interface CandFixPayload {
+  action: string | null;
+  termName: string | null;
+  engAbbr: string | null;
+  engName: string | null;
+  definition: string | null;
+  repTermId: number | null;
+  partAbbrs: string[];
+}
+
+/** `inferStatus` 응답. */
+export interface InferStatus {
+  enabled: boolean;
+  model: string | null;
+  running: boolean;
+  jobId: string | null;
+  done: number;
+  left: number;
+  failed: number;
+  current: string | null;
+}
+
+export interface InferStartResult {
+  jobId?: string | null;
+  queued?: number | null;
+  enabled?: boolean | null;
+}
+
+/** `candRegister` 결과 한 줄. */
+export interface CandRegisterItem {
+  candId: number;
+  word?: string | null;
+  ok: boolean;
+  message?: string | null;
+  termId?: number | null;
+}
+
+export interface CandRegisterResult {
+  results: CandRegisterItem[];
+  okCount: number;
+  failCount: number;
+}
+
+/** `candCollect` 한 번 — 다듬기·분해처럼 done 까지 반복한다. */
+export interface CandCollectResult {
+  done?: boolean;
+  processed?: number;
+  remaining?: number;
+  /** 새로 만든 용어 대상 수. */
+  added?: number;
+  newCands?: number;
+}
+
+/** `compoundSuggest` 한 행. */
+export interface CompoundSuggest {
+  word: string;
+  abbrGroup: string;
+  /** 구성 용어 — 글 또는 { termName, abbr } 목록. */
+  parts?: string | Array<{ termName?: string | null; abbr?: string | null }> | null;
+  hitRows?: number | null;
+  totalRows?: number | null;
+  /** 지금 분해 약어(있으면). */
+  current?: string | null;
+  /** 등록하면 다시 분해할 설명 수(있으면). */
+  descCnt?: number | null;
+}
+
+// ── 상세 항목 표(D-101) ─────────────────────────────────────────────────────
+
+/** 고칠 수 있는 항목 키. */
+export type CandEditKey = "action" | "termName" | "engAbbr" | "engName" | "definition" | "repTermId" | "partAbbrs";
+
+/** 항목 표의 줄(시안 순서, 「사용 시스템」 포함). 사용 시스템은 계약에 칸이 없어 걸린 컬럼의 원천에서 읽기만 한다. */
+export const CAND_FIELD_ROWS: ReadonlyArray<{ key: CandEditKey | "sysUse"; label: string }> = [
+  { key: "action", label: "조치" },
+  { key: "termName", label: "용어명" },
+  { key: "engAbbr", label: "약어" },
+  { key: "engName", label: "영문명" },
+  { key: "definition", label: "정의" },
+  { key: "repTermId", label: "대표 용어" },
+  { key: "partAbbrs", label: "구성 용어" },
+  { key: "sysUse", label: "사용 시스템" },
+];
+
+/** 상세 확정 칸 초안 — 모두 글. 대표 용어는 용어 ID 글, 구성 용어는 「SHT + CNT」 글. */
+export type CandDraft = Record<CandEditKey, string>;
+
+/** KURE 점수 기준. 이 값 이상이면 진하게 보인다(근거가 「글자」 면 진하게 하지 않는다). */
 export const KURE_STRONG_SCORE = 0.65;
+
+/** 참고 사전 기본 출처 이름(시안). */
+export const DEFAULT_REF_SRC = "냉연 표준 단어 사전(제미나이)";
+
+/** 추천 합성어 기준 비율(설계 §8.2 [70]%). */
+export const COMPOUND_MIN_RATIO = 0.7;
+
+/** LLM 이 꺼졌을 때 단추 옆 글(설계 §9.1). */
+export const LLM_OFF_TEXT = "LLM 설정이 없습니다";

@@ -1,8 +1,9 @@
 /** @vitest-environment happy-dom */
 
-// lgcColMng 탭 ② 용어 대상·내용 유추 — 시안(TermMatch) 배치·글자, 비어 있는 그리드, 막힌 단추와 툴팁, 서버 호출 없음.
-// 그리드는 그리지 않고 props 만 잡는다.
-import { createElement, act, isValidElement, type ReactElement } from "react";
+// lgcColMng 탭 ② 용어 대상·내용 유추 — candSearch 목록·상태 탭·머리, candView 상세·확인 저장·사람 수정, KURE 별칭 등록·취소,
+// 유추 시작·2초 조회·끝나면 다시 조회, LLM 꺼짐, 일괄 등록·결과, 탭 ① 에서 넘어온 낱말, 모르는 낱말 모으기, 추천 합성어.
+// 목록·합성어 그리드는 그리지 않고 props 만 잡는다. KURE 그리드만 칸(render)을 그려 단추를 누른다.
+import { createElement, act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DmesUiProvider } from "@dk-oasis/shared/ui-provider";
@@ -13,25 +14,77 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@dk-oasis/shared/grid", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@dk-oasis/shared/grid")>();
+  const { createElement: h } = await import("react");
   return {
     ...actual,
     AgDataGrid: (props: Record<string, unknown>) => {
       mocks.grids[String(props.gridId)] = props;
-      return null;
+      if (props.gridId !== "candKure") return null;
+      const cols = props.columns as Array<{ key: string; render?: (v: unknown, row: Record<string, unknown>) => ReactNode }>;
+      const rows = (props.data as Record<string, unknown>[]) ?? [];
+      return h(
+        "div",
+        { "data-testid": "kure-rows" },
+        rows.map((r, i) => h("div", { key: i }, cols.map((c) => h("span", { key: c.key }, c.render ? c.render(r[c.key], r) : String(r[c.key] ?? ""))))),
+      );
     },
   };
 });
 
 import { CandTab } from "../../../pages/dma/lgcColMng/CandTab";
-import { KURE_COLUMNS } from "../../../pages/dma/lgcColMng/CandDetail";
-import { NEXT_PHASE_TIP } from "../../../pages/dma/lgcColMng/CandTypes";
 
-import { flush, installDomStorage, visibleText } from "../../dme/helpers/render";
+import { clearToasts } from "../../helpers/toasts";
+import { RBAC_STORE_KEY, answerConfirm, findButton, flush, installDomStorage, jsonResponse, selectValue, typeInto, visibleText } from "../../dme/helpers/render";
 
 let container: HTMLDivElement;
 let root: Root | null = null;
 const originalFetch = globalThis.fetch;
-const fetchSpy = vi.fn();
+const calls: Array<{ action: string; params: Record<string, unknown> }> = [];
+
+const ok = (result: unknown) => ({ meta: { success: true }, data: { result } });
+
+const ROWS = [
+  { candId: 1, word: "매수", stat: "INFERRED", srcColCnt: 38, srcRowCnt: 120, aiTermName: "매수", aiAbbr: "SHT_CNT", aiAction: "COMPOUND", aiConfidence: "H", inferErr: null },
+  { candId: 2, word: "화학", stat: "CONFIRMED", srcColCnt: 30, srcRowCnt: 39, aiTermName: "케미컬", aiAbbr: "CHM", aiAction: "ALIAS", aiConfidence: "H", inferErr: null },
+  { candId: 3, word: "해제", stat: "NEW", srcColCnt: 8, srcRowCnt: 23, inferErr: "시간 초과" },
+];
+const COUNTS = { ALL: 3, NEW: 1, INFERRED: 1, CONFIRMED: 1, REGISTERED: 0, HOLD: 0, REJECTED: 0 };
+
+const VIEW_1 = {
+  cand: { candId: 1, word: "매수", stat: "INFERRED", srcRowCnt: 120, termId: null },
+  ai: {
+    action: "COMPOUND",
+    termName: "매수",
+    engAbbr: "SHT_CNT",
+    engName: "Sheet Count",
+    definition: "시트(판) 단위로 센 수.",
+    repTermId: null,
+    partAbbrs: ["SHT", "CNT"],
+    confidence: "H",
+    reason: "120행 중 93행이 SHT_CNT",
+    model: "qwen3",
+    at: "2026-12-21 10:00",
+    checks: [{ field: "engAbbr", code: "ABBR_DERIVED", level: "WARN", message: "합성어 약어를 구성 약어로 바꿨습니다: SHT_CNT" }],
+  },
+  fix: null,
+  sources: [{ columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "MES" }],
+  descCount: 38,
+  kure: [
+    { termId: 70, termName: "수", abbr: "CNT", score: 0.5, reason: "글자" },
+    { termId: 71, termName: "시트", abbr: "SHT", score: 0.7, reason: "의미" },
+  ],
+  refs: [{ srcName: "냉연 표준 단어 사전(제미나이)", word: "매수", engName: "Sheet Count", category: "03. 제품·소재", matchKind: "표준어" }],
+  checks: [{ code: "XV-105", ok: true, message: "구성 용어 등록됨" }],
+};
+
+/** 시험마다 바꾸는 응답. */
+let searchRows: Record<string, unknown>[] = ROWS;
+let view: Record<string, unknown> = VIEW_1;
+let status: Record<string, unknown> = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
+let collectReplies: Record<string, unknown>[] = [];
+
+const count = (action: string) => calls.filter((c) => c.action === action).length;
+const last = (action: string) => [...calls].reverse().find((c) => c.action === action)?.params ?? null;
 
 async function render(focusWord: string | null = null) {
   container = document.createElement("div");
@@ -40,143 +93,292 @@ async function render(focusWord: string | null = null) {
   await act(async () => {
     root!.render(createElement(DmesUiProvider, null, createElement(CandTab, { focusWord })));
   });
+  for (let i = 0; i < 5; i += 1) await flush();
+}
+
+async function click(label: string, scope: ParentNode = document.body) {
+  const b = findButton(scope, label);
+  expect(b.disabled, label).toBe(false);
+  await act(async () => b.click());
+  for (let i = 0; i < 4; i += 1) await flush();
+}
+
+async function openRow(candId: number) {
+  const row = (mocks.grids.candList.data as Record<string, unknown>[]).find((r) => r.candId === candId)!;
+  await act(async () => {
+    (mocks.grids.candList.onRowClick as (r: Record<string, unknown>) => void)(row);
+  });
   for (let i = 0; i < 3; i += 1) await flush();
 }
 
-const buttonsByText = (text: string) => [...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === text);
+async function check(ids: number[]) {
+  await act(async () => {
+    (mocks.grids.candList.onRowSelect as (ids: unknown[]) => void)(ids);
+  });
+  await flush();
+}
 
-/** 탭 안 단추(시안 글자 그대로). */
-const TAB_BUTTONS = [
-  "다시 분해(전체)",
-  "선택 유추 실행",
-  "유추 전 전체 실행",
-  "확인함 일괄 등록",
-  "유추 다시",
-  "보류",
-  "반려(용어 아님)",
-  "유추 값 그대로 확인",
-  "확인 저장",
-  "추천 찾기 실행",
-  "합성어 직접 추가",
-];
+const detail = () => container.querySelector('[data-testid="lgc-cand-detail-panel"]') as HTMLElement;
+const fixInput = (label: string) => container.querySelector(`[aria-label="${label} 확정 값"]`) as HTMLInputElement;
 
 describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
   beforeEach(() => {
     installDomStorage();
     mocks.grids = {};
-    fetchSpy.mockReset();
-    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    calls.length = 0;
+    searchRows = ROWS;
+    view = VIEW_1;
+    status = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
+    collectReplies = [];
+    globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(inp);
+      const m = url.match(/\/oasis\/lgcColMng\/(\w+)/);
+      if (m) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Record<string, unknown> };
+        const params = body.params ?? {};
+        calls.push({ action: m[1], params });
+        switch (m[1]) {
+          case "candSearch": {
+            const rows = params.stat ? searchRows.filter((r) => r.stat === params.stat) : params.keyword ? searchRows.filter((r) => r.word === params.keyword) : searchRows;
+            return jsonResponse(ok({ rows, totalCount: rows.length, counts: COUNTS, progress: { unknownLeft: 2, colsBlocked: 340 } }));
+          }
+          case "candView":
+            return jsonResponse(ok(view));
+          case "inferStatus":
+            return jsonResponse(ok(status));
+          case "inferStart":
+            status = { ...status, running: true, jobId: "INF1", done: 0, left: 1, current: "매수" };
+            return jsonResponse(ok({ jobId: "INF1", queued: 1 }));
+          case "inferStop":
+            status = { ...status, running: false };
+            return jsonResponse(ok({ stopped: 1 }));
+          case "candRegister":
+            return jsonResponse(ok({ results: [{ candId: 2, ok: true }], okCount: 1, failCount: 0 }));
+          case "candCollect":
+            return jsonResponse(ok(collectReplies.shift() ?? { done: true }));
+          case "compoundSuggest":
+            return jsonResponse(ok({ rows: [{ word: "매수", abbrGroup: "SHT_CNT", parts: [{ termName: "시트", abbr: "SHT" }, { termName: "수", abbr: "CNT" }], hitRows: 93, totalRows: 120 }] }));
+          default:
+            return jsonResponse(ok({}));
+        }
+      }
+      if (url.includes("/api/auth/me")) return jsonResponse({ user: { id: "tester" } });
+      if (url.includes("/api/mcm/oasis/secUser/myButtonEndpoints"))
+        return jsonResponse({ grids: { buttons: { rows: [{ objId: "*", action: "*", endpoint: "*", httpMethod: "*" }] } } });
+      return jsonResponse({}, 404);
+    }) as typeof fetch;
+    delete (globalThis as Record<string, unknown>)[RBAC_STORE_KEY];
   });
 
-  afterEach(async () => {
-    await act(async () => {
+  afterEach(() => {
+    clearToasts();
+    act(() => {
       root?.unmount();
     });
     root = null;
     container?.remove();
+    document.body.innerHTML = "";
     globalThis.fetch = originalFetch;
+    delete (globalThis as Record<string, unknown>)[RBAC_STORE_KEY];
   });
 
-  it("서버를 부르지 않고, 그리드는 비어 있다", async () => {
+  it("첫 조회 — candSearch 1쪽, 상태 탭 건수, 머리 글, 목록 행(시안 열), 모델 이름", async () => {
     await render();
-    // 공통 제공자가 부르는 /api/auth/me 말고 업무 서버(/oasis/…)는 부르지 않는다.
-    const oasis = fetchSpy.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/oasis/"));
-    expect(oasis).toEqual([]);
-    for (const id of ["candList", "candKure", "candCompound"]) {
-      expect(mocks.grids[id], id).toBeTruthy();
-      expect(mocks.grids[id].data).toEqual([]);
-    }
-    expect(container.querySelector('[data-testid="lgc-cand-next-phase"]')).not.toBeNull();
-  });
-
-  it("시안 글자 — 머리·진행 순서·상태 탭·목록 열·합성어 열", async () => {
-    await render();
+    expect(last("candSearch")).toEqual({ page: 1, pageSize: 200 });
     const text = visibleText(container);
-    for (const s of [
-      "목표: 모르는 낱말 0 → 모든 기존 컬럼 등록",
-      "지금 —회차 · 남은 한글 모르는 낱말 — / — · 분해 안 끝난 설명 — / —",
-      "등록 끝 0",
-      "확인함 0",
-      "유추됨 0",
-      "유추 전·보류 0",
-      "① 자동 등록",
-      "② 내용 유추",
-      "③ 자동 검사",
-      "④ 사람 확인",
-      "⑤ 등록 → 다시 분해",
-      "유추 값 옆 칸에서 고치거나 그대로 확정. 고친 칸은 「사람 수정」 표시",
-      "분해는 되지만 기존 컬럼명이 다른 약어 묶음을 꾸준히 쓰는 낱말 → 합성어 대상으로 추천. 담당자가 직접 추가도 가능",
-    ]) {
-      expect(text, s).toContain(s);
-    }
-    expect(text).not.toContain("대기");
+    expect(text).toContain("남은 한글 모르는 낱말 2 / 3 · 모르는 낱말로 막힌 기존 컬럼 340");
+    expect(text).toContain("모델: qwen3");
+    expect(text).not.toContain("다음 단계에서 열립니다");
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((el) => el.textContent?.trim());
-    expect(tabs).toEqual(["전체 0", "유추 전 0", "유추됨 0", "확인함 0", "등록 끝 0", "보류 0", "반려 0"]);
+    expect(tabs).toEqual(["전체 3", "유추 전 1", "유추됨 1", "확인함 1", "등록 끝 0", "보류 0", "반려 0"]);
 
-    const headers = (id: string) => (mocks.grids[id].columns as Array<{ header: string }>).map((c) => c.header);
-    expect(headers("candList")).toEqual(["낱말", "출처", "걸린 설명·행", "상태", "조치", "유추 결과", "신뢰도", "검사"]);
-    expect(headers("candCompound")).toEqual(["낱말", "지금 분해", "기존 컬럼명 묶음", "추천 합성어", "등록하면"]);
+    const headers = (mocks.grids.candList.columns as Array<{ header: string }>).map((c) => c.header);
+    expect(headers).toEqual(["낱말", "출처", "걸린 설명·행", "상태", "조치", "유추 결과", "신뢰도", "검사"]);
+    const data = mocks.grids.candList.data as Record<string, unknown>[];
+    expect(data[0]).toMatchObject({ word: "매수", srcText: "38 · 120", candStat: "INFERRED", action: "합성어", aiResult: "매수 · SHT_CNT", confidence: "높음" });
+    expect(data[1]).toMatchObject({ action: "대체(별칭)", aiResult: "→ 케미컬 · CHM" });
+    expect(data[2]).toMatchObject({ checks: "유추 실패: 시간 초과", aiResult: "—" });
+    for (const label of ["선택 유추 실행", "유추 전 전체 실행", "확인함 일괄 등록", "모르는 낱말 모으기", "다시 분해(전체)", "참고 사전 올리기", "추천 찾기 실행", "합성어 직접 추가"]) {
+      expect(findButton(container, label).disabled, label).toBe(false);
+    }
   });
 
-  it("상세 — 항목 표 8줄, KURE·참고사항·근거·검사 제목", async () => {
-    await render("수요가");
-    const table = container.querySelector('[data-testid="lgc-cand-detail"]')!;
-    const cols = [...table.querySelectorAll("thead th")].map((th) => th.textContent?.trim());
-    expect(cols).toEqual(["항목", "LLM 유추", "확정 값(사람)"]);
-    const rows = [...table.querySelectorAll("tbody th")].map((th) => th.textContent?.trim());
-    expect(rows).toEqual(["조치", "용어명", "약어", "영문명", "정의", "대표 용어", "구성 용어", "사용 시스템"]);
-    const inputs = [...table.querySelectorAll("input")];
-    expect(inputs).toHaveLength(8);
-    expect(inputs.every((i) => i.disabled && i.value === "")).toBe(true);
-    expect(inputs[0].getAttribute("aria-label")).toBe("조치 확정 값");
+  it("상태 탭 — 그 상태로 다시 조회", async () => {
+    await render();
+    const tab = [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent?.startsWith("확인함"))!;
+    await act(async () => tab.click());
+    await flush();
+    expect(last("candSearch")).toEqual({ stat: "CONFIRMED", page: 1, pageSize: 200 });
+  });
 
-    const text = visibleText(container);
-    for (const s of [
-      "「수요가」",
-      "설명 —종 · —행 · 유추 —",
-      "KURE 비슷한 용어 → 바로 별칭 등록",
-      "진하게 = 의미 점수 0.65 이상(기준 [0.65] 안) · 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장",
-      "참고사항 — 냉연 표준 단어 사전(제미나이)",
-      "약어는 가져오지 않음",
-      "근거(유추 입력)",
-      "예시 설명·기존 컬럼명:",
-      "비슷한 용어(임베딩) · llm-wiki 후보 · 약어 규칙도 함께 넣음",
-    ]) {
+  it("상세 — 유추 값·확정 칸 미리 채움, 고치면 「사람 수정」, 확인 저장은 고친 값으로 candSave", async () => {
+    await render();
+    await openRow(1);
+    expect(last("candView")).toEqual({ candId: 1 });
+    const text = visibleText(detail());
+    for (const s of ["「매수」", "설명 38종 · 120행 · 유추 2026-12-21 10:00", "LLM 근거: 120행 중 93행이 SHT_CNT (신뢰도 높음)", "표준어 매수 · Sheet Count", "입측Cutting매수Top=ENT_CUT_SHT_CNT_TOP", "모델 qwen3"]) {
       expect(text, s).toContain(s);
     }
-    expect(container.querySelector('[data-testid="lgc-cand-checks"]')?.textContent).toContain("검사");
-  });
+    expect(container.querySelector('[data-testid="lgc-cand-checks"]')?.textContent).toContain("합성어 약어를 구성 약어로 바꿨습니다");
+    expect(container.querySelector('[data-testid="lgc-cand-ai-action"]')?.textContent).toBe("합성어");
+    expect(container.querySelector('[data-testid="lgc-cand-sysuse"]')?.textContent).toBe("MES");
+    expect(fixInput("용어명").value).toBe("매수");
+    expect(fixInput("구성 용어").value).toBe("SHT + CNT");
+    expect(text).not.toContain("사람 수정");
 
-  it("탭 안 단추는 모두 막혀 있고 「다음 단계에서 열립니다」 툴팁을 단다", async () => {
-    await render();
-    for (const label of TAB_BUTTONS) {
-      const found = buttonsByText(label);
-      expect(found, label).toHaveLength(1);
-      expect(found[0].disabled, label).toBe(true);
-      expect(found[0].closest(`[title="${NEXT_PHASE_TIP}"]`), label).not.toBeNull();
-    }
-  });
-
-  it("KURE 행 단추 [별칭으로 등록] 은 막혀 있고 툴팁을 단다", async () => {
-    const col = KURE_COLUMNS.find((c) => c.key === "act")!;
-    const cell = col.render!(undefined, { termId: 1, termName: "케미컬", abbr: "CHM", score: 0.667, reason: "의미" });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    await act(async () => {
-      root!.render(createElement(DmesUiProvider, null, cell));
+    await typeInto(fixInput("용어명"), "시트 수");
+    expect(visibleText(detail())).toContain("사람 수정");
+    await click("확인 저장", detail());
+    expect(last("candSave")).toEqual({
+      candId: 1,
+      fix: { action: "COMPOUND", termName: "시트 수", engAbbr: "SHT_CNT", engName: "Sheet Count", definition: "시트(판) 단위로 센 수.", repTermId: null, partAbbrs: ["SHT", "CNT"] },
     });
-    const [btn] = buttonsByText("별칭으로 등록");
-    expect(btn).toBeTruthy();
-    expect(btn.disabled).toBe(true);
-    expect(btn.closest(`[title="${NEXT_PHASE_TIP}"]`)).not.toBeNull();
+    // 저장 뒤 목록·상세를 다시 읽는다
+    expect(count("candSearch")).toBe(2);
+    expect(count("candView")).toBe(2);
   });
 
-  it("KURE 점수 0.65 이상·의미 일치만 진하게", () => {
-    const name = KURE_COLUMNS.find((c) => c.key === "termName")!;
-    const strong = name.render!("케미컬", { termName: "케미컬", score: 0.667, reason: "의미" }) as ReactElement;
-    const weak = name.render!("방지약품", { termName: "방지약품", score: 0.8, reason: "글자" });
-    expect(isValidElement(strong) && strong.type).toBe("strong");
-    expect(weak).toBe("방지약품");
+  it("유추 값 그대로 확인은 accept=true, 조치·대표 용어는 고르기", async () => {
+    await render();
+    await openRow(1);
+    await selectValue(container.querySelector('[aria-label="조치 확정 값"]') as unknown as HTMLSelectElement, "ALIAS");
+    await selectValue(container.querySelector('[aria-label="대표 용어 확정 값"]') as unknown as HTMLSelectElement, "71");
+    await click("확인 저장", detail());
+    expect(last("candSave")).toMatchObject({ fix: { action: "ALIAS", repTermId: 71 } });
+    await click("유추 값 그대로 확인", detail());
+    expect(last("candSave")).toMatchObject({ candId: 1, accept: true, fix: { action: "COMPOUND", termName: "매수" } });
+  });
+
+  it("보류는 메모와 함께, 반려는 확인 뒤, 보류·반려면 되돌리기", async () => {
+    await render();
+    await openRow(1);
+    await click("보류", detail());
+    await typeInto(document.querySelector('[aria-label="보류 메모"]') as HTMLTextAreaElement, "정전 뜻 확인");
+    const dlg = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent?.includes("보류 메모") || d.textContent?.includes("메모"))!;
+    await click("보류", dlg);
+    expect(last("candHold")).toEqual({ candIds: [1], memo: "정전 뜻 확인" });
+
+    await click("반려(용어 아님)", detail());
+    await answerConfirm("반려(용어 아님)합니다", true);
+    expect(last("candReject")).toEqual({ candIds: [1] });
+
+    view = { ...VIEW_1, cand: { ...VIEW_1.cand, stat: "HOLD" } };
+    await openRow(1);
+    await click("되돌리기", detail());
+    expect(last("candRelease")).toEqual({ candIds: [1] });
+  });
+
+  it("KURE [별칭으로 등록] 은 확인 없이 candAliasQuick, 등록 끝이면 그 행에 [등록 취소]", async () => {
+    await render();
+    await openRow(1);
+    const strong = container.querySelector('[data-testid="kure-rows"] strong');
+    expect(strong?.textContent).toBe("시트");
+    await click("별칭으로 등록", container.querySelector('[data-testid="kure-rows"] > div:nth-child(2)')!);
+    expect(last("candAliasQuick")).toEqual({ candId: 1, termId: 71 });
+
+    view = { ...VIEW_1, cand: { ...VIEW_1.cand, stat: "REGISTERED", termId: 71 } };
+    await openRow(1);
+    expect(container.querySelector('[data-testid="lgc-cand-alias-done"]')?.textContent).toContain("「시트 (SHT)」 별칭에 「매수」 추가");
+    await click("등록 취소", container);
+    expect(last("candAliasCancel")).toEqual({ candId: 1 });
+  });
+
+  it("선택 유추 — 체크한 ID 로 inferStart, 도는 동안 진행 글, 끝나면 목록 다시 조회", async () => {
+    await render();
+    await check([1]);
+    await click("선택 유추 실행");
+    expect(last("inferStart")).toEqual({ candIds: [1] });
+    expect(container.querySelector('[data-testid="lgc-cand-infer-progress"]')?.textContent).toContain("유추 중 0/1 · 지금 「매수」");
+    expect(findButton(container, "선택 유추 실행").disabled).toBe(true);
+    const searches = count("candSearch");
+
+    status = { ...status, running: false, done: 1, left: 0, current: null };
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 2100));
+    });
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(container.querySelector('[data-testid="lgc-cand-infer-progress"]')).toBeNull();
+    expect(count("candSearch")).toBe(searches + 1);
+  });
+
+  it("유추 전 전체 — 확인 뒤 all=true, 멈춤은 inferStop", async () => {
+    await render();
+    await click("유추 전 전체 실행");
+    await answerConfirm("유추 전 낱말 1건을 모두 유추합니다", true);
+    expect(last("inferStart")).toEqual({ all: true });
+    await click("멈춤");
+    expect(count("inferStop")).toBe(1);
+  });
+
+  it("LLM 꺼짐 — 유추 단추가 막히고 「LLM 설정이 없습니다」", async () => {
+    status = { ...status, enabled: false, model: null };
+    await render();
+    expect(visibleText(container)).toContain("LLM 설정이 없습니다");
+    expect(findButton(container, "선택 유추 실행").disabled).toBe(true);
+    expect(findButton(container, "유추 전 전체 실행").disabled).toBe(true);
+    await openRow(1);
+    expect(findButton(detail(), "유추 다시").disabled).toBe(true);
+  });
+
+  it("확인함 일괄 등록 — 체크가 없으면 확인함 전체를 모아 확인 뒤 candRegister, 결과 창", async () => {
+    await render();
+    await click("확인함 일괄 등록");
+    expect(last("candSearch")).toEqual({ stat: "CONFIRMED", page: 1, pageSize: 1000 });
+    await answerConfirm("모든 확인함 1건을 용어 사전에 등록합니다", true);
+    expect(last("candRegister")).toEqual({ candIds: [2] });
+    const result = document.querySelector('[data-testid="lgc-cand-register-result"]')!;
+    expect(visibleText(result)).toContain("화학");
+    expect(document.querySelector('[data-testid="lgc-cand-register-summary"]')?.textContent).toContain("등록 1건 · 못 함 0건");
+  });
+
+  it("탭 ① 에서 넘어온 낱말 — 그 낱말로 찾고 같은 행을 연다, 대상이 아니면 [용어 대상에 넣기]", async () => {
+    await render("화학");
+    expect(calls.find((c) => c.action === "candSearch")?.params).toEqual({ keyword: "화학", page: 1, pageSize: 200 });
+    expect(last("candView")).toEqual({ candId: 2 });
+    expect((container.querySelector('[aria-label="낱말 찾기"]') as HTMLInputElement).value).toBe("화학");
+
+    act(() => root?.unmount());
+    container.remove();
+    calls.length = 0;
+    await render("수요가");
+    expect(count("candView")).toBe(0);
+    expect(container.querySelector('[data-testid="lgc-cand-missing"]')?.textContent).toContain("「수요가」 은(는) 아직 용어 대상이 아닙니다.");
+    expect(visibleText(detail())).toContain("「수요가」");
+    searchRows = [...ROWS, { candId: 9, word: "수요가", stat: "NEW", srcColCnt: 16, srcRowCnt: 53 }];
+    await click("용어 대상에 넣기");
+    expect(last("candAdd")).toEqual({ words: ["수요가"] });
+    expect(last("candView")).toEqual({ candId: 9 });
+  });
+
+  it("모르는 낱말 모으기 — done 까지 candCollect(첫 호출만 restart)", async () => {
+    collectReplies = [{ processed: 500, remaining: 10, added: 4 }, { processed: 10, remaining: 0, done: true, added: 1 }];
+    await render();
+    await click("모르는 낱말 모으기");
+    for (let i = 0; i < 3; i += 1) await flush();
+    const collects = calls.filter((c) => c.action === "candCollect").map((c) => c.params);
+    expect(collects).toEqual([
+      { chunkSize: 500, restart: true },
+      { chunkSize: 500, restart: false },
+    ]);
+    expect(visibleText(document.body)).toContain("새 용어 대상 5");
+  });
+
+  it("추천 합성어 — 찾기 결과를 시안 열로, 직접 추가는 compoundAdd", async () => {
+    await render();
+    await click("추천 찾기 실행");
+    expect(last("compoundSuggest")).toEqual({ minRatio: 0.7 });
+    expect((mocks.grids.candCompound.data as Record<string, unknown>[])[0]).toMatchObject({
+      word: "매수",
+      legacyGroup: "SHT_CNT — 120행 중 93행(78%)",
+      suggest: "매수 = 시트(SHT) + 수(CNT) → SHT_CNT",
+    });
+    await act(async () => {
+      (mocks.grids.candCompound.onRowDoubleClick as (r: Record<string, unknown>) => void)((mocks.grids.candCompound.data as Record<string, unknown>[])[0]);
+    });
+    await flush();
+    expect((document.querySelector('[aria-label="합성어 약어 묶음"]') as HTMLInputElement).value).toBe("SHT_CNT");
+    const dlg = [...document.querySelectorAll('[role="dialog"]')].find((d) => d.textContent?.includes("합성어 직접 추가"))!;
+    await click("추가", dlg);
+    expect(last("compoundAdd")).toEqual({ termName: "매수", abbrGroup: "SHT_CNT" });
   });
 });

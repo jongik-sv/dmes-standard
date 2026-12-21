@@ -1,49 +1,115 @@
 "use client";
 
 /**
- * 탭 ② 용어 대상·내용 유추(기능설계서 §4, 설계 §8). 배치는 시안 `TermMatch` 를 따른다.
+ * 탭 ② 용어 대상·내용 유추(기능설계서 §4, 설계 §8·§9). 배치는 시안 `TermMatch` 를 따른다.
  * 위에서부터 목표 머리(§4.1 머리) → 진행 순서 ①~⑤ → 상태 탭·실행 단추 → [용어 대상 목록 | 대상 상세] → 추천 합성어(A-COMP).
  *
- * 서버 동작(`candSearch`·`inferStart`·`candSave` 등)은 P2 에서 붙인다. 지금은 API 를 부르지 않고, 그리드는 비어 있고,
- * 단추는 모두 막혀 「다음 단계에서 열립니다」 툴팁을 단다. 시안의 아래쪽 설계 메모(분해 순서·참고 사전 대조·LLM 입력·출력·상태 설명)는 화면에 두지 않는다.
+ * - 목록은 `candSearch` 서버 쪽 나누기(200행). 상태 탭·낱말 찾기로 거른다. 행을 누르면 `candView` 로 상세를 연다.
+ * - 유추는 `inferStart` 로 작업만 넣고, 도는 동안 `inferStatus` 를 2초마다 본다(설계 §9.2). 끝나면 목록·상세를 다시 읽는다.
+ *   탭을 다시 열면(page.tsx 가 탭을 내렸다 올림) 첫 `inferStatus` 로 도는 작업을 이어 본다.
+ * - [다시 분해(전체)] 는 탭 ① 과 같은 `split` 반복, [모르는 낱말 모으기] 는 `candCollect` 반복이다.
+ * - `focusWord` 가 오면(탭 ① [용어 대상 탭에서 보기]) 그 낱말로 찾아 같은 낱말 행을 연다. 대상이 아니면 [용어 대상에 넣기](`candAdd`)를 보인다.
+ * 시안 아래쪽 설계 메모(분해 순서·참고 사전 대조·LLM 입력·출력·상태 설명)는 화면에 두지 않는다.
  */
-import { memo, useMemo, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
-import { ContentBody, ContentPanel, PanelFrame } from "@dk-oasis/shared/layout";
-import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, NoticeBox, ProgressBar } from "@dk-oasis/shared/form";
+import { ContentBody, ContentPanel, PanelFrame, canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
+import { AgDataGrid, GridBadge, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
+import { Badge, Button, Input, NoticeBox, ProgressBar, useBusy } from "@dk-oasis/shared/form";
 import { CardFrame, CardGroup, MutedText } from "@dk-oasis/shared/card";
-import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
+import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
+import { Tabs } from "@dk-oasis/shared/tabs";
+import { importExcel } from "@dk-oasis/shared/utils";
 import { uiCols } from "@/ui-meta";
 
-import { CandDetail } from "./CandDetail";
-import { NextPhaseButton } from "./CandParts";
+import { splitBatch } from "./api";
+import { BATCH_SIZE, JOB_POLL_MS, PAGE_SIZE, UPLOAD_CHUNK, percent, runUntilDone, sendInChunks } from "./helpers";
+import {
+  candAdd,
+  candAliasCancel,
+  candAliasQuick,
+  candCollect,
+  candHold,
+  candRegister,
+  candReject,
+  candRelease,
+  candSave,
+  candSearch,
+  candView,
+  compoundAdd,
+  compoundSuggest,
+  inferStart,
+  inferStatus,
+  inferStop,
+  refUploadChunk,
+} from "./CandApi";
+import { CandDetail, type CandDetailPerms } from "./CandDetail";
+import {
+  aliasTermIdOf,
+  collectProgressText,
+  collectUntilDone,
+  goalText,
+  inferDoneText,
+  inferProgressText,
+  isStatKey,
+  nextPollDelay,
+  registerLines,
+  registerTargets,
+  registeredPercent,
+  repTermText,
+  statusTabItems,
+  toCompoundRow,
+  toListRow,
+} from "./CandHelpers";
+import { CandHoldModal, CompoundAddModal, RefUploadModal, RegisterResultModal, type RegisterLine } from "./CandModals";
+import { type KureActionValue } from "./CandParts";
 import {
   CAND_PROGRESS_LEGEND,
   CAND_STAT_BADGE,
   CAND_STEPS,
-  CAND_TAB_KEYS,
   CAND_TAB_LABEL,
+  COMPOUND_MIN_RATIO,
+  LLM_OFF_TEXT,
   type CandCounts,
-  type CandDetailView,
-  type CandGoal,
+  type CandFixPayload,
+  type CandProgress,
+  type CandRow,
   type CandTabKey,
-  type KureRow,
+  type CandView,
+  type CompoundSuggest,
+  type InferStatus,
 } from "./CandTypes";
 
-/** A-CAND 용어 대상 목록(G-101~G-108). 폭 비율은 시안 열 폭을 따른다. */
+const SCREEN_ID = "lgcColMng";
+
+const TONE_COLOR: Record<string, { bg?: string; color?: string }> = {
+  neutral: {},
+  primary: { bg: "var(--color-primary-soft)", color: "var(--color-primary)" },
+  success: { bg: "var(--color-success-soft)", color: "var(--color-success)" },
+  warning: { bg: "var(--color-warning-soft)", color: "var(--color-warning)" },
+  danger: { bg: "var(--color-danger-soft)", color: "var(--color-danger)" },
+};
+
+function renderStat(v: unknown) {
+  if (!isStatKey(v)) return v ? String(v) : "";
+  const spec = CAND_STAT_BADGE[v];
+  const c = TONE_COLOR[spec.tone] ?? {};
+  return <GridBadge label={CAND_TAB_LABEL[v]} bg={spec.variant === "outline" ? undefined : c.bg} color={c.color} borderColor={spec.variant === "outline" ? c.color : undefined} strong />;
+}
+
+/** A-CAND 용어 대상 목록(G-101~G-108). 폭 비율은 시안 열 폭을 따른다. 행은 `toListRow` 가 서버 행에서 만든다. */
 const CAND_COLUMNS: GridColumn[] = uiCols([
   { key: "word", header: "낱말", width: 9, minWidth: 80 },
   { key: "srcKind", header: "출처", width: 8, minWidth: 70 },
   { key: "srcText", header: "걸린 설명·행", width: 10, minWidth: 90 },
-  { key: "candStat", header: "상태", width: 11, minWidth: 80, align: "center" },
+  { key: "candStat", header: "상태", width: 11, minWidth: 80, align: "center", render: renderStat },
   { key: "action", header: "조치", width: 12, minWidth: 80 },
   { key: "aiResult", header: "유추 결과", width: 21, minWidth: 140 },
   { key: "confidence", header: "신뢰도", width: 9, minWidth: 60, align: "center" },
   { key: "checks", header: "검사", width: 20, minWidth: 120 },
 ], []);
 
-/** A-COMP 추천 합성어(G-201~G-205). */
+/** A-COMP 추천 합성어(G-201~G-205). 행은 `toCompoundRow` 가 만든다. */
 const COMP_COLUMNS: GridColumn[] = uiCols([
   { key: "word", header: "낱말", width: 9, minWidth: 80 },
   { key: "current", header: "지금 분해", width: 17, minWidth: 120 },
@@ -52,127 +118,788 @@ const COMP_COLUMNS: GridColumn[] = uiCols([
   { key: "reSplit", header: "등록하면", width: 32, minWidth: 160 },
 ], []);
 
-const EMPTY: Record<string, unknown>[] = [];
-const NO_KURE: KureRow[] = [];
-/** 서버가 없어 건수·머리 값은 비어 있다. P2 에서 `candSearch` 응답으로 채운다. */
-const NO_COUNTS: CandCounts = {};
-const NO_GOAL: CandGoal = {};
-
 const PAD = { padding: "0 10px", display: "flex", flexDirection: "column", gap: "var(--spacing-xs)" } as const;
 const ROW = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" } as const;
 const GOAL_BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-xs)", padding: "var(--spacing-xs) var(--spacing-sm)" } as const;
 
-const num = (v: number | null | undefined) => (typeof v === "number" ? v.toLocaleString() : "—");
+const LLM_OFF_MESSAGE = "LLM 설정이 없어 유추할 수 없습니다. KURE 후보와 직접 입력으로 진행하세요.";
+/** 확인함 전체를 모을 때 한 쪽 크기·최대 쪽 수. */
+const CONFIRMED_PAGE = 1000;
+const CONFIRMED_MAX_PAGES = 50;
+/** 참고 사전 파일에서 읽을 시트(있으면). */
+const REF_SHEET = "MDM_Word_Dictionary";
 
-function goalText(g: CandGoal): string {
-  return `지금 ${num(g.round)}회차 · 남은 한글 모르는 낱말 ${num(g.unknownLeft)} / ${num(g.unknownTotal)} · 분해 안 끝난 설명 ${num(g.descLeft)} / ${num(g.descTotal)}`;
+interface Applied {
+  stat: CandTabKey;
+  keyword: string;
 }
 
-function statusTabs(counts: CandCounts): TabItem[] {
-  return CAND_TAB_KEYS.map((k) => ({ key: k, label: `${CAND_TAB_LABEL[k]} ${(counts[k] ?? 0).toLocaleString()}` }));
+interface Progress {
+  label: string;
+  value?: number;
+  stoppable: boolean;
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }
 
 export interface CandTabProps {
-  /** 탭 ① 의 분해 칩에서 넘어온 낱말. */
-  focusWord: string | null;
+  /** 탭 ① 에서 넘어온 낱말 — 바뀔 때마다 그 낱말로 찾아 같은 낱말 행을 연다. 비면 전체 목록. */
+  focusWord?: string | null;
 }
 
-export const CandTab = memo(function CandTab({ focusWord }: CandTabProps) {
-  const [tab, setTab] = useState<CandTabKey>("ALL");
-  const counts = NO_COUNTS;
-  const goal = NO_GOAL;
-  const detail: CandDetailView | null = null;
-  const tabs = useMemo(() => statusTabs(counts), [counts]);
+/** 화면 머리 [조회] 를 이을 때 쓴다(page.tsx). */
+export interface CandTabHandle {
+  search: () => void;
+}
 
-  const total = counts.ALL ?? 0;
-  const registered = counts.REGISTERED ?? 0;
+export const CandTab = memo(
+  forwardRef<CandTabHandle, CandTabProps>(function CandTab({ focusWord = null }, ref) {
+    const { showMessage } = useMessage();
+    const confirm = useConfirm();
+    const { isBusy, run } = useBusy();
+    const busy = isBusy();
 
-  return (
-    <>
-      <div style={PAD}>
-        <NoticeBox tone="primary" testId="lgc-cand-next-phase">
-          용어 대상 탭은 다음 단계에서 엽니다. 지금은 화면 배치만 보입니다.
-          {focusWord ? ` 고른 낱말: 「${focusWord}」` : ""}
-        </NoticeBox>
+    const rbac = useUserButtonRbac(true);
+    const can = useMemo(() => {
+      const c = (a: string) => canDoButton(rbac, SCREEN_ID, a);
+      return {
+        infer: c("inferStart"),
+        stop: c("inferStop"),
+        register: c("candRegister"),
+        save: c("candSave"),
+        hold: c("candHold"),
+        reject: c("candReject"),
+        release: c("candRelease"),
+        alias: c("candAliasQuick"),
+        aliasCancel: c("candAliasCancel"),
+        collect: c("candCollect"),
+        split: c("split"),
+        refUpload: c("refUpload"),
+        compoundSuggest: c("compoundSuggest"),
+        compoundAdd: c("compoundAdd"),
+        add: c("candAdd"),
+      };
+    }, [rbac]);
 
-        {/* 머리(§4.1) — 목표·회차·남은 낱말·분해 안 끝난 설명, 상태별 막대 */}
-        <PanelFrame
-          testId="lgc-cand-goal"
-          fill={false}
-          title="목표: 모르는 낱말 0 → 모든 기존 컬럼 등록"
-          right={<NextPhaseButton label="다시 분해(전체)" size="sm" />}
-        >
-          <div style={GOAL_BODY}>
-            <span data-testid="lgc-cand-goal-text">{goalText(goal)}</span>
-            <ProgressBar status="idle" hideWhenIdle={false} value={total > 0 ? (registered / total) * 100 : 0} showPercent={false} label="" />
-            <div style={ROW}>
-              {CAND_PROGRESS_LEGEND.map((l) => (
-                <Badge
-                  key={l.label}
-                  tone={CAND_STAT_BADGE[l.stats[0]].tone}
-                  variant={CAND_STAT_BADGE[l.stats[0]].variant}
-                  label={`${l.label} ${l.stats.reduce((s, k) => s + (counts[k] ?? 0), 0).toLocaleString()}`}
-                />
-              ))}
+    // ── 목록 ────────────────────────────────────────────────────────────
+    const [stat, setStat] = useState<CandTabKey>("ALL");
+    const [keyword, setKeyword] = useState(focusWord ?? "");
+    const appliedRef = useRef<Applied>({ stat: "ALL", keyword: "" });
+    const [page, setPage] = useState(0);
+    const pageRef = useRef(0);
+    const [rows, setRows] = useState<CandRow[]>([]);
+    const [totalCount, setTotalCount] = useState(0);
+    const [counts, setCounts] = useState<CandCounts>({});
+    const [goal, setGoal] = useState<CandProgress>({});
+    const [listLoading, setListLoading] = useState(false);
+    const [checked, setChecked] = useState<number[]>([]);
+    const listSeq = useRef(0);
+
+    // ── 상세 ────────────────────────────────────────────────────────────
+    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const selectedRef = useRef<number | null>(null);
+    const [view, setView] = useState<CandView | null>(null);
+    const viewSeq = useRef(0);
+    /** 탭 ① 에서 넘어왔는데 아직 용어 대상이 아닌 낱말. */
+    const [missingWord, setMissingWord] = useState<string | null>(null);
+
+    // ── 유추 작업·반복 작업 ──────────────────────────────────────────────
+    const [infer, setInfer] = useState<InferStatus | null>(null);
+    const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const wasRunning = useRef(false);
+    const [progress, setProgress] = useState<Progress | null>(null);
+    const stopRef = useRef(false);
+    const aliveRef = useRef(true);
+
+    // ── 창·추천 합성어 ──────────────────────────────────────────────────
+    const [holdOpen, setHoldOpen] = useState(false);
+    const [compoundInit, setCompoundInit] = useState<{ termName: string; abbrGroup: string } | null>(null);
+    const [compoundOpen, setCompoundOpen] = useState(false);
+    const [refOpen, setRefOpen] = useState(false);
+    const [regResult, setRegResult] = useState<{ lines: RegisterLine[]; ok: number; fail: number } | null>(null);
+    const [compounds, setCompounds] = useState<CompoundSuggest[]>([]);
+
+    useEffect(() => {
+      aliveRef.current = true;
+      return () => {
+        aliveRef.current = false;
+        stopRef.current = true;
+        if (pollTimer.current) clearTimeout(pollTimer.current);
+      };
+    }, []);
+
+    const fail = useCallback((e: unknown) => showMessage({ title: "오류", message: errorText(e), alertType: "error" }), [showMessage]);
+
+    const doSearch = useCallback(
+      async (p: number, f: Applied): Promise<CandRow[]> => {
+        appliedRef.current = f;
+        const seq = ++listSeq.current;
+        setListLoading(true);
+        try {
+          const res = await candSearch({
+            ...(f.stat !== "ALL" ? { stat: f.stat } : {}),
+            ...(f.keyword ? { keyword: f.keyword } : {}),
+            page: p + 1,
+            pageSize: PAGE_SIZE,
+          });
+          if (seq !== listSeq.current || !aliveRef.current) return res.rows;
+          setRows(res.rows);
+          setTotalCount(res.totalCount);
+          setCounts(res.counts);
+          setGoal(res.progress);
+          setPage(p);
+          pageRef.current = p;
+          setChecked([]);
+          return res.rows;
+        } catch (e) {
+          fail(e);
+          return [];
+        } finally {
+          if (seq === listSeq.current && aliveRef.current) setListLoading(false);
+        }
+      },
+      [fail],
+    );
+
+    const loadView = useCallback(
+      async (candId: number) => {
+        const seq = ++viewSeq.current;
+        setSelectedId(candId);
+        selectedRef.current = candId;
+        try {
+          const v = await candView(candId);
+          if (seq === viewSeq.current && aliveRef.current) setView(v);
+        } catch (e) {
+          fail(e);
+        }
+      },
+      [fail],
+    );
+
+    /** 처리 뒤 — 지금 쪽 목록과 고른 상세를 다시 읽는다. */
+    const refresh = useCallback(async () => {
+      await doSearch(pageRef.current, appliedRef.current);
+      if (selectedRef.current != null) await loadView(selectedRef.current);
+    }, [doSearch, loadView]);
+    const refreshRef = useRef(refresh);
+    refreshRef.current = refresh;
+
+    const searchNow = useCallback(() => {
+      setMissingWord(null);
+      void doSearch(0, { stat, keyword: keyword.trim() });
+    }, [doSearch, keyword, stat]);
+
+    useImperativeHandle(ref, () => ({ search: searchNow }), [searchNow]);
+
+    // 첫 조회와 탭 ① 에서 넘어온 낱말 — 낱말로 찾고 같은 낱말 행을 연다.
+    useEffect(() => {
+      const w = focusWord?.trim() ?? "";
+      setStat("ALL");
+      setKeyword(w);
+      setMissingWord(null);
+      void (async () => {
+        const got = await doSearch(0, { stat: "ALL", keyword: w });
+        if (!w || !aliveRef.current) return;
+        const hit = got.find((r) => r.word === w);
+        if (hit) {
+          await loadView(hit.candId);
+        } else {
+          viewSeq.current += 1;
+          setSelectedId(null);
+          selectedRef.current = null;
+          setView(null);
+          setMissingWord(w);
+        }
+      })();
+    }, [doSearch, focusWord, loadView]);
+
+    // ── 유추 상태 2초 조회(설계 §9.2) ────────────────────────────────────
+    const poll = useCallback(async () => {
+      pollTimer.current = null;
+      let s: InferStatus;
+      try {
+        s = await inferStatus();
+      } catch {
+        return;
+      }
+      if (!aliveRef.current) return;
+      setInfer(s);
+      const delay = nextPollDelay(s, JOB_POLL_MS);
+      if (delay != null) {
+        wasRunning.current = true;
+        pollTimer.current = setTimeout(() => void poll(), delay);
+      } else if (wasRunning.current) {
+        wasRunning.current = false;
+        showMessage({ message: inferDoneText(s), alertType: "success", toast: true });
+        void refreshRef.current();
+      }
+    }, [showMessage]);
+
+    useEffect(() => {
+      void poll();
+    }, [poll]);
+
+    const llmOn = infer?.enabled === true;
+    const running = infer?.running === true;
+
+    const startInfer = useCallback(
+      (target: { candIds: number[] } | { all: true }) =>
+        run("infer", async () => {
+          try {
+            const r = await inferStart(target);
+            if (r.enabled === false) {
+              showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
+              return;
+            }
+            showMessage({ message: `유추를 시작했습니다.${typeof r.queued === "number" ? ` 대상 ${r.queued.toLocaleString()}건` : ""}`, alertType: "success", toast: true });
+            if (pollTimer.current) clearTimeout(pollTimer.current);
+            wasRunning.current = true;
+            await poll();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [fail, poll, run, showMessage],
+    );
+
+    const inferChecked = useCallback(() => {
+      if (checked.length === 0) {
+        showMessage({ message: "유추할 낱말을 목록에서 체크하세요.", alertType: "warning" });
+        return;
+      }
+      void startInfer({ candIds: checked });
+    }, [checked, showMessage, startInfer]);
+
+    const inferAll = useCallback(async () => {
+      const n = counts.NEW ?? 0;
+      if (!(await confirm(`유추 전 낱말 ${n.toLocaleString()}건을 모두 유추합니다. 배치로 돌고, 도는 동안 다른 일을 할 수 있습니다.`))) return;
+      void startInfer({ all: true });
+    }, [confirm, counts.NEW, startInfer]);
+
+    const stopInfer = useCallback(
+      () =>
+        run("inferStop", async () => {
+          try {
+            await inferStop();
+            if (pollTimer.current) clearTimeout(pollTimer.current);
+            await poll();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [fail, poll, run],
+    );
+
+    // ── 다시 분해(전체)·모르는 낱말 모으기 ───────────────────────────────
+    const runSplit = useCallback(
+      () =>
+        run("batch", async () => {
+          stopRef.current = false;
+          setProgress({ label: "다시 분해 시작", stoppable: true });
+          let first = true;
+          try {
+            const r = await runUntilDone(
+              async () => {
+                const restart = first;
+                first = false;
+                return splitBatch(restart);
+              },
+              (p) =>
+                setProgress({
+                  label: `다시 분해 — 설명 ${p.processed.toLocaleString()}종 처리 · 남은 ${p.remaining.toLocaleString()}종`,
+                  value: percent(p.processed, p.processed + p.remaining),
+                  stoppable: true,
+                }),
+              () => stopRef.current,
+            );
+            setProgress(null);
+            if (!aliveRef.current) return;
+            showMessage({
+              message: r.stopped
+                ? `다시 분해를 멈췄습니다. 설명 ${r.processed.toLocaleString()}종 처리 · 남은 ${r.remaining.toLocaleString()}종`
+                : `다시 분해를 마쳤습니다. 설명 ${r.processed.toLocaleString()}종`,
+              alertType: "success",
+            });
+            await refreshRef.current();
+          } catch (e) {
+            setProgress(null);
+            fail(e);
+          }
+        }),
+      [fail, run, showMessage],
+    );
+
+    const runCollect = useCallback(
+      () =>
+        run("batch", async () => {
+          stopRef.current = false;
+          setProgress({ label: "모르는 낱말 모으기 시작", stoppable: true });
+          try {
+            const t = await collectUntilDone(
+              (restart) => candCollect(restart, BATCH_SIZE),
+              (s) =>
+                setProgress({
+                  label: collectProgressText(s),
+                  value: s.remaining != null ? percent(s.processed, s.processed + s.remaining) : undefined,
+                  stoppable: true,
+                }),
+              () => stopRef.current,
+            );
+            setProgress(null);
+            if (!aliveRef.current) return;
+            showMessage({
+              message: `${t.stopped ? "모르는 낱말 모으기를 멈췄습니다." : "모르는 낱말을 모았습니다."} 처리 ${t.processed.toLocaleString()} · 새 용어 대상 ${t.added.toLocaleString()}`,
+              alertType: "success",
+            });
+            await refreshRef.current();
+          } catch (e) {
+            setProgress(null);
+            fail(e);
+          }
+        }),
+      [fail, run, showMessage],
+    );
+
+    // ── 일괄 등록(B-104) ────────────────────────────────────────────────
+    const collectConfirmed = useCallback(async (): Promise<CandRow[]> => {
+      const out: CandRow[] = [];
+      for (let p = 1; p <= CONFIRMED_MAX_PAGES; p += 1) {
+        const res = await candSearch({ stat: "CONFIRMED", page: p, pageSize: CONFIRMED_PAGE });
+        out.push(...res.rows.filter((r) => r.stat == null || r.stat === "CONFIRMED"));
+        if (res.rows.length < CONFIRMED_PAGE || out.length >= res.totalCount) break;
+      }
+      return out;
+    }, []);
+
+    const registerConfirmed = useCallback(
+      () =>
+        run("register", async () => {
+          try {
+            const words = new Map(rows.map((r) => [r.candId, r.word]));
+            const picked = registerTargets(checked, rows);
+            let ids: number[];
+            let note = "";
+            if (picked) {
+              ids = picked.ids;
+              if (picked.skipped > 0) note = `\n체크한 행 중 확인함이 아닌 ${picked.skipped.toLocaleString()}건은 뺍니다.`;
+            } else {
+              const all = await collectConfirmed();
+              for (const r of all) words.set(r.candId, r.word);
+              ids = all.map((r) => r.candId);
+            }
+            if (ids.length === 0) {
+              showMessage({ message: "등록할 「확인함」 대상이 없습니다.", alertType: "warning" });
+              return;
+            }
+            const scope = picked ? "체크한" : "모든";
+            if (!(await confirm(`${scope} 확인함 ${ids.length.toLocaleString()}건을 용어 사전에 등록합니다. 등록하면 걸린 설명을 다시 분해합니다.${note}`))) return;
+            const res = await candRegister(ids);
+            if (!aliveRef.current) return;
+            setRegResult({ lines: registerLines(res.results, words), ok: res.okCount, fail: res.failCount });
+            await refreshRef.current();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [checked, collectConfirmed, confirm, fail, rows, run, showMessage],
+    );
+
+    // ── 상세 단추 ───────────────────────────────────────────────────────
+    const cand = view?.cand ?? null;
+    const candId = cand?.candId ?? null;
+    const word = cand?.word ?? "";
+
+    const act = useCallback(
+      (key: string, fn: () => Promise<unknown>, done: string) =>
+        run(key, async () => {
+          try {
+            await fn();
+            if (!aliveRef.current) return;
+            showMessage({ message: done, alertType: "success", toast: true });
+            await refreshRef.current();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [fail, run, showMessage],
+    );
+
+    const onSave = useCallback(
+      (fix: CandFixPayload, accept: boolean) => {
+        if (candId == null) return;
+        void act("save", () => candSave(candId, fix, accept), accept ? `「${word}」 유추 값을 그대로 확인했습니다.` : `「${word}」 확인 값을 저장했습니다.`);
+      },
+      [act, candId, word],
+    );
+
+    const onReinfer = useCallback(() => {
+      if (candId == null) return;
+      if (!llmOn) {
+        showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
+        return;
+      }
+      void startInfer({ candIds: [candId] });
+    }, [candId, llmOn, showMessage, startInfer]);
+
+    const onHoldSubmit = useCallback(
+      (memo: string) => {
+        if (candId == null) return;
+        setHoldOpen(false);
+        void act("hold", () => candHold([candId], memo), `「${word}」 을(를) 보류했습니다.`);
+      },
+      [act, candId, word],
+    );
+
+    const onReject = useCallback(async () => {
+      if (candId == null) return;
+      if (!(await confirm(`「${word}」 을(를) 반려(용어 아님)합니다. 걸린 설명에서 이 낱말을 빼고 다시 분해합니다.`))) return;
+      void act("reject", () => candReject([candId]), `「${word}」 을(를) 반려했습니다.`);
+    }, [act, candId, confirm, word]);
+
+    const onRelease = useCallback(() => {
+      if (candId == null) return;
+      void act("release", () => candRelease([candId]), `「${word}」 을(를) 되돌렸습니다.`);
+    }, [act, candId, word]);
+
+    const kure = view?.kure;
+    const kureAction = useMemo<KureActionValue>(() => {
+      const aliasTermId = aliasTermIdOf(cand?.stat, cand?.termId, kure ?? []);
+      return {
+        aliasTermId,
+        canAlias: can.alias && candId != null && cand?.stat !== "REGISTERED",
+        canCancel: can.aliasCancel,
+        busy,
+        onAlias: (termId: number) => {
+          if (candId == null) return;
+          const name = repTermText(termId, kure ?? []);
+          void act("alias", () => candAliasQuick(candId, termId), `「${name}」 별칭에 「${word}」 을(를) 넣었습니다. 걸린 설명을 다시 분해합니다.`);
+        },
+        onCancel: () => {
+          if (candId == null) return;
+          void act("aliasCancel", () => candAliasCancel(candId), `「${word}」 별칭 등록을 취소했습니다.`);
+        },
+      };
+    }, [act, busy, can.alias, can.aliasCancel, cand?.stat, cand?.termId, candId, kure, word]);
+
+    const detailPerms = useMemo<CandDetailPerms>(
+      () => ({ save: can.save, infer: can.infer && llmOn && !running, hold: can.hold, reject: can.reject, release: can.release }),
+      [can.hold, can.infer, can.reject, can.release, can.save, llmOn, running],
+    );
+
+    // ── 탭 ① 에서 넘어온 낱말을 대상에 넣기 ─────────────────────────────
+    const addMissing = useCallback(
+      () =>
+        run("add", async () => {
+          const w = missingWord;
+          if (!w) return;
+          try {
+            await candAdd([w]);
+            if (!aliveRef.current) return;
+            setMissingWord(null);
+            const got = await doSearch(0, { stat: "ALL", keyword: w });
+            const hit = got.find((r) => r.word === w);
+            if (hit) await loadView(hit.candId);
+            showMessage({ message: `「${w}」 을(를) 용어 대상에 넣었습니다.`, alertType: "success", toast: true });
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [doSearch, fail, loadView, missingWord, run, showMessage],
+    );
+
+    // ── 추천 합성어(B-107) ──────────────────────────────────────────────
+    const findCompounds = useCallback(
+      () =>
+        run("compound", async () => {
+          try {
+            const list = await compoundSuggest(COMPOUND_MIN_RATIO);
+            if (!aliveRef.current) return;
+            setCompounds(list);
+            if (list.length === 0) showMessage({ message: "추천할 합성어가 없습니다.", alertType: "info", toast: true });
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [fail, run, showMessage],
+    );
+
+    const openCompound = useCallback((init: { termName: string; abbrGroup: string } | null) => {
+      setCompoundInit(init);
+      setCompoundOpen(true);
+    }, []);
+
+    const onCompoundSubmit = useCallback(
+      (termName: string, abbrGroup: string) =>
+        run("compoundAdd", async () => {
+          try {
+            await compoundAdd(termName, abbrGroup);
+            if (!aliveRef.current) return;
+            setCompoundOpen(false);
+            setCompounds((prev) => prev.filter((c) => c.word !== termName));
+            showMessage({ message: `합성어 「${termName}」(${abbrGroup}) 을(를) 추가했습니다.`, alertType: "success", toast: true });
+            await refreshRef.current();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [fail, run, showMessage],
+    );
+
+    // ── 참고 사전 올리기(B-106) ─────────────────────────────────────────
+    const onRefSubmit = useCallback(
+      (srcName: string, file: File) =>
+        run("refUpload", async () => {
+          setRefOpen(false);
+          setProgress({ label: `「${file.name}」 파일을 읽는 중`, stoppable: false });
+          try {
+            // 제미나이 사전은 단어 시트(MDM_Word_Dictionary)가 첫 시트가 아닐 수 있다 — 있으면 그 시트를 읽는다.
+            let sheet = await importExcel(file);
+            if (sheet.sheet !== REF_SHEET && sheet.sheetNames.includes(REF_SHEET)) sheet = await importExcel(file, { sheet: REF_SHEET });
+            const fileRows = sheet.rows;
+            if (fileRows.length === 0) {
+              setProgress(null);
+              showMessage({ message: "올릴 행이 없습니다.", alertType: "warning" });
+              return;
+            }
+            let loaded = 0;
+            await sendInChunks(
+              fileRows,
+              UPLOAD_CHUNK,
+              async (chunk, { seq, last }) => {
+                const r = await refUploadChunk({ srcName, rows: chunk, first: seq === 0, last });
+                loaded += r.loaded ?? chunk.length;
+                return r;
+              },
+              (sent, total) => setProgress({ label: `참고 사전 올리는 중 ${sent.toLocaleString()} / ${total.toLocaleString()}행`, value: percent(sent, total), stoppable: false }),
+            );
+            setProgress(null);
+            showMessage({ message: `참고 사전 「${srcName}」 ${loaded.toLocaleString()}행을 올렸습니다.`, alertType: "success" });
+            if (selectedRef.current != null) await loadView(selectedRef.current);
+          } catch (e) {
+            setProgress(null);
+            fail(e);
+          }
+        }),
+      [fail, loadView, run, showMessage],
+    );
+
+    // ── 그리기 ──────────────────────────────────────────────────────────
+    const tabs = useMemo(() => statusTabItems(counts), [counts]);
+    const listRows = useMemo(() => rows.map(toListRow), [rows]);
+    const compoundRows = useMemo(() => compounds.map(toCompoundRow), [compounds]);
+    const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+    const inferOff = !llmOn || !can.infer || busy || running;
+
+    const onStatChange = useCallback(
+      (k: string) => {
+        const next = k as CandTabKey;
+        setStat(next);
+        setMissingWord(null);
+        void doSearch(0, { stat: next, keyword: appliedRef.current.keyword });
+      },
+      [doSearch],
+    );
+
+    return (
+      <>
+        <div style={PAD}>
+          {/* 머리(§4.1) — 목표·남은 낱말·막힌 컬럼, 상태별 막대 */}
+          <PanelFrame
+            testId="lgc-cand-goal"
+            fill={false}
+            title="목표: 모르는 낱말 0 → 모든 기존 컬럼 등록"
+            right={
+              <span style={ROW}>
+                <Button size="sm" aiPress="confirm" disabled={busy || !can.collect} onClick={() => void runCollect()}>
+                  모르는 낱말 모으기
+                </Button>
+                <Button size="sm" aiPress="confirm" disabled={busy || !can.split} onClick={() => void runSplit()}>
+                  다시 분해(전체)
+                </Button>
+                <Button size="sm" aiPress="never" disabled={busy || !can.refUpload} onClick={() => setRefOpen(true)}>
+                  참고 사전 올리기
+                </Button>
+              </span>
+            }
+          >
+            <div style={GOAL_BODY}>
+              <span data-testid="lgc-cand-goal-text">{goalText(goal, counts)}</span>
+              <ProgressBar status="idle" hideWhenIdle={false} value={registeredPercent(counts)} showPercent={false} label="" />
+              <div style={ROW}>
+                {CAND_PROGRESS_LEGEND.map((l) => (
+                  <Badge
+                    key={l.label}
+                    tone={CAND_STAT_BADGE[l.stats[0]].tone}
+                    variant={CAND_STAT_BADGE[l.stats[0]].variant}
+                    label={`${l.label} ${l.stats.reduce((s, k) => s + (counts[k] ?? 0), 0).toLocaleString()}`}
+                  />
+                ))}
+              </div>
+            </div>
+          </PanelFrame>
+
+          {progress ? (
+            <div style={{ display: "flex", gap: "var(--spacing-sm)", alignItems: "center" }} data-testid="lgc-cand-progress">
+              <div style={{ flex: 1 }}>
+                <ProgressBar status="running" value={progress.value} label={progress.label} />
+              </div>
+              {progress.stoppable ? (
+                <Button size="sm" onClick={() => (stopRef.current = true)}>
+                  멈춤
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* 진행 순서 ①~⑤ */}
+          <CardGroup id="lgc-cand-steps" title="진행 순서" columns={5}>
+            {CAND_STEPS.map((s) => (
+              <CardFrame key={s.title} title={s.title}>
+                {s.body}
+              </CardFrame>
+            ))}
+          </CardGroup>
+
+          {/* 상태 탭 + 낱말 찾기 + 실행 단추(B-101·B-104) */}
+          <div style={{ ...ROW, justifyContent: "space-between" }}>
+            <span style={ROW}>
+              <Tabs title="용어 대상 상태" items={tabs} activeKey={stat} onChange={onStatChange} />
+              <span style={{ width: 160 }}>
+                <Input value={keyword} onChange={setKeyword} placeholder="낱말 찾기" aria-label="낱말 찾기" onKeyDown={(e) => e.key === "Enter" && searchNow()} />
+              </span>
+              <Button size="sm" aiPress="direct" disabled={listLoading} onClick={searchNow}>
+                조회
+              </Button>
+            </span>
+            <div style={ROW} data-testid="lgc-cand-run-buttons">
+              <span data-testid="lgc-cand-model">
+                <MutedText>{infer == null ? LLM_OFF_TEXT : llmOn ? `모델: ${infer.model ?? "—"}` : LLM_OFF_TEXT}</MutedText>
+              </span>
+              <Button aiPress="confirm" disabled={inferOff} onClick={inferChecked}>
+                선택 유추 실행
+              </Button>
+              <Button variant="primary" aiPress="confirm" disabled={inferOff} onClick={() => void inferAll()}>
+                유추 전 전체 실행
+              </Button>
+              {running ? (
+                <Button disabled={!can.stop || isBusy("inferStop")} onClick={() => void stopInfer()}>
+                  멈춤
+                </Button>
+              ) : null}
+              <Button variant="primary" aiPress="confirm" disabled={busy || !can.register} onClick={() => void registerConfirmed()}>
+                확인함 일괄 등록
+              </Button>
             </div>
           </div>
-        </PanelFrame>
-
-        {/* 진행 순서 ①~⑤ */}
-        <CardGroup id="lgc-cand-steps" title="진행 순서" columns={5}>
-          {CAND_STEPS.map((s) => (
-            <CardFrame key={s.title} title={s.title}>
-              {s.body}
-            </CardFrame>
-          ))}
-        </CardGroup>
-
-        {/* 상태 탭 + 실행 단추(B-101·B-104) */}
-        <div style={{ ...ROW, justifyContent: "space-between" }}>
-          <Tabs title="용어 대상 상태" items={tabs} activeKey={tab} onChange={(k) => setTab(k as CandTabKey)} />
-          <div style={ROW} data-testid="lgc-cand-run-buttons">
-            <NextPhaseButton label="선택 유추 실행" />
-            <NextPhaseButton label="유추 전 전체 실행" variant="primary" />
-            <NextPhaseButton label="확인함 일괄 등록" variant="primary" />
-          </div>
+          {running && infer ? (
+            <div data-testid="lgc-cand-infer-progress">
+              <ProgressBar status="running" value={percent(infer.done, infer.done + infer.left)} label={inferProgressText(infer)} />
+            </div>
+          ) : null}
+          {missingWord ? (
+            <NoticeBox tone="warning" testId="lgc-cand-missing">
+              <span style={ROW}>
+                「{missingWord}」 은(는) 아직 용어 대상이 아닙니다.
+                <Button size="sm" disabled={busy || !can.add} onClick={() => void addMissing()}>
+                  용어 대상에 넣기
+                </Button>
+              </span>
+            </NoticeBox>
+          ) : null}
         </div>
-      </div>
 
-      <ContentBody root direction="column" resizable storageKey="mdm.dma.lgcColMng.cand.v2">
-        <ContentBody direction="row" resizable storageKey="mdm.dma.lgcColMng.cand.v2.main" flex={1}>
-          <ContentPanel>
-            <GridPanel title="용어 대상" count={0}>
-              <AgDataGrid gridId="candList" columnSizing="fit" columns={CAND_COLUMNS} data={EMPTY} rowKey="candId" selectable multiSelect />
-            </GridPanel>
-          </ContentPanel>
-          <ContentPanel width="40%" scrollY>
-            <CandDetail view={detail} focusWord={focusWord} kure={NO_KURE} />
+        <ContentBody root direction="column" resizable storageKey="mdm.dma.lgcColMng.cand.v2">
+          <ContentBody direction="row" resizable storageKey="mdm.dma.lgcColMng.cand.v2.main" flex={1}>
+            <ContentPanel>
+              <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+                <div style={{ flex: 1, minHeight: 0 }}>
+                  <GridPanel title="용어 대상" count={totalCount} serverPaged>
+                    <AgDataGrid
+                      gridId="candList"
+                      columnSizing="fit"
+                      columns={CAND_COLUMNS}
+                      data={listRows}
+                      rowKey="candId"
+                      selectable
+                      multiSelect
+                      selectedRows={checked}
+                      onRowSelect={(ids) => setChecked((ids as Array<string | number>).map(Number))}
+                      highlightedRowKey={selectedId}
+                      onRowClick={(r) => void loadView(Number(r.candId))}
+                      loading={listLoading}
+                      personalize={{ sort: false }}
+                    />
+                  </GridPanel>
+                </div>
+                <Pagination
+                  page={page}
+                  totalPages={totalPages}
+                  totalElements={totalCount}
+                  showFirstLast
+                  disabled={listLoading}
+                  onPageChange={(p) => void doSearch(p, appliedRef.current)}
+                />
+              </div>
+            </ContentPanel>
+            <ContentPanel width="40%" scrollY>
+              <CandDetail
+                view={view}
+                focusWord={missingWord ?? focusWord}
+                busy={busy}
+                perms={detailPerms}
+                kureAction={kureAction}
+                onReinfer={onReinfer}
+                onHold={() => setHoldOpen(true)}
+                onReject={() => void onReject()}
+                onRelease={onRelease}
+                onSave={onSave}
+              />
+            </ContentPanel>
+          </ContentBody>
+          <ContentPanel height="30%">
+            <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "var(--spacing-xs)" }}>
+              <div style={{ flex: 1, minHeight: 0 }}>
+                <GridPanel
+                  title="추천 합성어"
+                  count={compounds.length}
+                  titleExtra={<MutedText>분해는 되지만 기존 컬럼명이 다른 약어 묶음을 꾸준히 쓰는 낱말 → 합성어 대상으로 추천. 담당자가 직접 추가도 가능</MutedText>}
+                  headerExtra={
+                    <span style={ROW}>
+                      <Button size="sm" aiPress="direct" disabled={busy || !can.compoundSuggest} onClick={() => void findCompounds()}>
+                        추천 찾기 실행
+                      </Button>
+                      <Button size="sm" disabled={busy || !can.compoundAdd} onClick={() => openCompound(null)}>
+                        합성어 직접 추가
+                      </Button>
+                    </span>
+                  }
+                >
+                  <AgDataGrid
+                    gridId="candCompound"
+                    columnSizing="fit"
+                    columns={COMP_COLUMNS}
+                    data={compoundRows}
+                    rowKey="word"
+                    onRowDoubleClick={(r) => can.compoundAdd && openCompound({ termName: String(r.word ?? ""), abbrGroup: String(r.abbrGroup ?? "") })}
+                    loading={isBusy("compound")}
+                  />
+                </GridPanel>
+              </div>
+              <MutedText>
+                추천 기준(안): 한 낱말이 든 기존 컬럼의 [70]% 이상이 같은 약어 묶음을 쓰고, 그 묶음의 조각이 모두 사전 용어 약어(예: SHT=시트, CNT=수)일 때. 직접 추가는 용어명과
+                약어 묶음(SHT_CNT)만 넣으면 구성 용어를 사전에서 찾아 채움. 추천 행을 두 번 누르면 그 값으로 추가 창이 열림.
+              </MutedText>
+            </div>
           </ContentPanel>
         </ContentBody>
-        <ContentPanel height="30%">
-          <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "var(--spacing-xs)" }}>
-            <div style={{ flex: 1, minHeight: 0 }}>
-              <GridPanel
-                title="추천 합성어"
-                count={0}
-                titleExtra={<MutedText>분해는 되지만 기존 컬럼명이 다른 약어 묶음을 꾸준히 쓰는 낱말 → 합성어 대상으로 추천. 담당자가 직접 추가도 가능</MutedText>}
-                headerExtra={
-                  <span style={ROW}>
-                    <NextPhaseButton label="추천 찾기 실행" size="sm" />
-                    <NextPhaseButton label="합성어 직접 추가" size="sm" />
-                  </span>
-                }
-              >
-                <AgDataGrid gridId="candCompound" columnSizing="fit" columns={COMP_COLUMNS} data={EMPTY} rowKey="word" />
-              </GridPanel>
-            </div>
-            <MutedText>
-              추천 기준(안): 한 낱말이 든 기존 컬럼의 [70]% 이상이 같은 약어 묶음을 쓰고, 그 묶음의 조각이 모두 사전 용어 약어(예: SHT=시트, CNT=수)일 때. 직접 추가는 용어명과
-              약어 묶음(SHT_CNT)만 넣으면 구성 용어를 사전에서 찾아 채움.
-            </MutedText>
-          </div>
-        </ContentPanel>
-      </ContentBody>
-    </>
-  );
-});
+
+        <CandHoldModal open={holdOpen} word={word} busy={busy} onClose={() => setHoldOpen(false)} onSubmit={onHoldSubmit} />
+        <CompoundAddModal open={compoundOpen} initial={compoundInit} busy={busy} onClose={() => setCompoundOpen(false)} onSubmit={(t, a) => void onCompoundSubmit(t, a)} />
+        <RefUploadModal open={refOpen} busy={busy} onClose={() => setRefOpen(false)} onSubmit={(s, f) => void onRefSubmit(s, f)} />
+        <RegisterResultModal lines={regResult?.lines ?? null} okCount={regResult?.ok ?? 0} failCount={regResult?.fail ?? 0} onClose={() => setRegResult(null)} />
+      </>
+    );
+  }),
+);

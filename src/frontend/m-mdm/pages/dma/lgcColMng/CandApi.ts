@@ -1,0 +1,132 @@
+/**
+ * 탭 ② 용어 대상·내용 유추 서버 호출 — `POST /api/mdm/oasis/lgcColMng/{action}`(기능설계서 §6.2, 설계 §8·§9.2).
+ * 호출 도우미는 api.ts·MapApi.ts 와 같다(MDM 응답 해제, data.result 펼침). 빈 칸은 여기서 기본값으로 채워 화면이 `undefined` 를 다루지 않게 한다.
+ * `inferStatus`·`inferStop` 은 탭 ① 의 같은 이름 함수(api.ts, jobId 를 받는 옛 모양)와 달리 인자가 없는 계약 모양이다.
+ */
+import { callOasisAt, type OasisCallOptions } from "@dk-oasis/shared/http";
+
+import { MDM_OASIS_BASE, mdmFieldLabel, plainError } from "@/oasis-screen";
+
+import { SERVICE_ID } from "./api";
+import type {
+  CandCollectResult,
+  CandFixPayload,
+  CandRegisterResult,
+  CandSearchParams,
+  CandSearchResult,
+  CandView,
+  CompoundSuggest,
+  InferStartResult,
+  InferStatus,
+} from "./CandTypes";
+
+const OASIS: OasisCallOptions = { merge: "result", fieldLabel: mdmFieldLabel(), errorFactory: plainError };
+
+function call<T>(action: string, params: object): Promise<T> {
+  return callOasisAt<T>(MDM_OASIS_BASE, SERVICE_ID, action, params, undefined, OASIS);
+}
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+/** 용어 대상 목록 한 쪽. */
+export async function candSearch(params: CandSearchParams): Promise<CandSearchResult> {
+  const res = await call<Partial<CandSearchResult>>("candSearch", params);
+  return { rows: res.rows ?? [], totalCount: num(res.totalCount), counts: res.counts ?? {}, progress: res.progress ?? {} };
+}
+
+/** 용어 대상 상세(KURE 후보·참고사항·검사 포함). */
+export function candView(candId: number): Promise<CandView> {
+  return call<CandView>("candView", { candId });
+}
+
+/** 확인 저장(B-102). accept=true 면 유추 값을 그대로 확정한다(B-103). */
+export function candSave(candId: number, fix: CandFixPayload, accept = false): Promise<unknown> {
+  return call("candSave", accept ? { candId, fix, accept: true } : { candId, fix });
+}
+
+/** 보류(B-105). */
+export function candHold(candIds: number[], memo: string): Promise<unknown> {
+  return call("candHold", { candIds, memo });
+}
+
+/** 반려 — 용어 아님(B-105). */
+export function candReject(candIds: number[]): Promise<unknown> {
+  return call("candReject", { candIds });
+}
+
+/** 보류·반려 되돌리기. */
+export function candRelease(candIds: number[]): Promise<unknown> {
+  return call("candRelease", { candIds });
+}
+
+/** 확인함 등록(B-104). 항목마다 따로 등록하고 결과를 돌려준다. */
+export async function candRegister(candIds: number[]): Promise<CandRegisterResult> {
+  const res = await call<Partial<CandRegisterResult>>("candRegister", { candIds });
+  return { results: res.results ?? [], okCount: num(res.okCount), failCount: num(res.failCount) };
+}
+
+/** KURE 행 [별칭으로 등록](GB-101) — 확인 창 없이 그 용어의 별칭에 바로 넣는다. */
+export function candAliasQuick(candId: number, termId: number): Promise<Record<string, unknown>> {
+  return call("candAliasQuick", { candId, termId });
+}
+
+/** [등록 취소](GB-102) — 별칭에서 그 낱말을 빼고 대상을 되돌린다. */
+export function candAliasCancel(candId: number): Promise<Record<string, unknown>> {
+  return call("candAliasCancel", { candId });
+}
+
+/** 모르는 낱말 모으기 한 번 — 분해 결과에서 용어 대상을 채운다. done 까지 화면이 반복한다. restart 는 첫 호출만. */
+export function candCollect(restart: boolean, chunkSize: number): Promise<CandCollectResult> {
+  return call<CandCollectResult>("candCollect", { chunkSize, restart });
+}
+
+/** 낱말을 용어 대상에 직접 넣는다(탭 ① 에서 넘어온 낱말이 아직 대상이 아닐 때). */
+export function candAdd(words: string[]): Promise<Record<string, unknown>> {
+  return call("candAdd", { words });
+}
+
+/** 유추 시작(B-101) — 고른 대상 또는 유추 전 전체. 곧바로 작업 ID 를 돌려준다. */
+export function inferStart(target: { candIds: number[] } | { all: true }): Promise<InferStartResult> {
+  return call<InferStartResult>("inferStart", target);
+}
+
+/** 유추 작업 상태 — 화면이 2초마다 부른다. */
+export async function inferStatus(): Promise<InferStatus> {
+  const r = await call<Partial<InferStatus>>("inferStatus", {});
+  return {
+    enabled: r.enabled === true,
+    model: r.model ?? null,
+    running: r.running === true,
+    jobId: r.jobId ?? null,
+    done: num(r.done),
+    left: num(r.left),
+    failed: num(r.failed),
+    current: r.current ?? null,
+  };
+}
+
+/** 유추 멈춤 — 남은 낱말을 넣지 않는다. */
+export function inferStop(): Promise<unknown> {
+  return call("inferStop", {});
+}
+
+/** 참고 사전 한 묶음(B-106). 첫 묶음(first)에 서버가 같은 출처의 옛 행을 지운다. 행 열쇠는 시트 머리 글자 그대로(서버가 한글 머리도 받는다). */
+export function refUploadChunk(params: { srcName: string; rows: Record<string, unknown>[]; first: boolean; last: boolean }): Promise<{ loaded?: number; skipped?: number }> {
+  return call("refUpload", params);
+}
+
+/** 추천 합성어 찾기(B-107). */
+export async function compoundSuggest(minRatio: number): Promise<CompoundSuggest[]> {
+  // 결과가 목록 그대로(data.result = [...])여도 받도록 data 를 함께 편다. `{ rows }` 모양도 받는다.
+  const res = await callOasisAt<{ rows?: CompoundSuggest[]; result?: unknown }>(MDM_OASIS_BASE, SERVICE_ID, "compoundSuggest", { minRatio }, undefined, {
+    ...OASIS,
+    merge: "data+result",
+  });
+  if (Array.isArray(res.rows)) return res.rows;
+  return Array.isArray(res.result) ? (res.result as CompoundSuggest[]) : [];
+}
+
+/** 합성어 직접 추가(B-107) — 용어명과 약어 묶음만 넣으면 구성 용어는 서버가 사전에서 찾는다. */
+export function compoundAdd(termName: string, abbrGroup: string): Promise<Record<string, unknown>> {
+  return call("compoundAdd", { termName, abbrGroup });
+}

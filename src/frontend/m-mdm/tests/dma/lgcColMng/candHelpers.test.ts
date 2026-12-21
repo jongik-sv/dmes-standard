@@ -1,0 +1,250 @@
+// lgcColMng 탭 ② 용어 대상 — 서버 행 → 화면 칸, 상세 초안·사람 수정, 유추 진행 글·조회 판단, 일괄 등록 대상, 모으기 반복.
+import { describe, expect, it } from "vitest";
+
+import {
+  aiResultText,
+  aliasTermIdOf,
+  checksSummary,
+  collectProgressText,
+  collectUntilDone,
+  draftToFix,
+  editedKeys,
+  evidenceText,
+  goalText,
+  inferDoneText,
+  inferProgressText,
+  initialDraft,
+  isAbbrGroup,
+  isStrongKure,
+  mergeChecks,
+  nextPollDelay,
+  parseParts,
+  registerLines,
+  registerTargets,
+  registeredPercent,
+  repTermOptions,
+  rowChecksText,
+  srcKindText,
+  statusTabItems,
+  sysUseText,
+  toCompoundRow,
+  toListRow,
+} from "../../../pages/dma/lgcColMng/CandHelpers";
+import type { CandRow } from "../../../pages/dma/lgcColMng/CandTypes";
+
+const ROW: CandRow = {
+  candId: 1,
+  word: "매수",
+  stat: "INFERRED",
+  srcColCnt: 38,
+  srcRowCnt: 120,
+  aiTermName: "매수",
+  aiAbbr: "SHT_CNT",
+  aiAction: "COMPOUND",
+  aiConfidence: "H",
+  fixTermName: null,
+  fixAbbr: null,
+  termId: null,
+  inferErr: null,
+};
+
+describe("목록 행", () => {
+  it("시안 열 키로 바꾼다 — 걸린 설명·행, 조치·유추 결과·신뢰도", () => {
+    expect(toListRow(ROW)).toEqual({
+      candId: 1,
+      word: "매수",
+      srcKind: "모르는 낱말",
+      srcText: "38 · 120",
+      candStat: "INFERRED",
+      action: "합성어",
+      aiResult: "매수 · SHT_CNT",
+      confidence: "높음",
+      checks: "—",
+    });
+  });
+
+  it("대체(별칭)는 「→ 대표」, 확정 값이 유추 값보다 먼저", () => {
+    expect(aiResultText({ ...ROW, aiAction: "ALIAS", aiTermName: "케미컬", aiAbbr: "CHM" })).toBe("→ 케미컬 · CHM");
+    expect(aiResultText({ ...ROW, fixTermName: "시트 수", fixAbbr: "SHT_CNT" })).toBe("시트 수 · SHT_CNT");
+    expect(aiResultText({ ...ROW, aiTermName: null, aiAbbr: null })).toBe("—");
+  });
+
+  it("출처 — 서버 값, 없으면 글자 종류", () => {
+    expect(srcKindText({ word: "수요가" })).toBe("모르는 낱말");
+    expect(srcKindText({ word: "Cutting" })).toBe("모르는 낱말(영문)");
+    expect(srcKindText({ word: "색차L2" })).toBe("모르는 낱말(섞임)");
+    expect(srcKindText({ word: "매수", srcKind: "합성어 추천" })).toBe("합성어 추천");
+  });
+
+  it("검사 — 유추 실패 먼저, 다음은 걸린 검사만, 모두 통과면 「통과」", () => {
+    expect(rowChecksText({ inferErr: "시간 초과" })).toBe("유추 실패: 시간 초과");
+    expect(rowChecksText({ checks: [{ code: "A", ok: true }, { code: "XV-101", ok: false, message: "약어 CHM — 사전 「케미컬」과 겹침" }] })).toBe(
+      "약어 CHM — 사전 「케미컬」과 겹침",
+    );
+    expect(checksSummary([{ ok: true, message: "x" }])).toBe("통과");
+    expect(checksSummary([])).toBe("—");
+    // 유추 값 검사(AI_JSON.checks)는 ok 없이 수준만 있다
+    expect(checksSummary([{ code: "ABBR_DUP", level: "WARN", message: "사전에 같은 약어" }])).toBe("사전에 같은 약어");
+    expect(mergeChecks([{ code: "A", message: "m" }], [{ code: "A", message: "m" }, { code: "B", message: "n" }])).toHaveLength(2);
+  });
+});
+
+describe("머리·상태 탭", () => {
+  it("머리 글 — 서버 값만 잇는다", () => {
+    expect(goalText({ unknownLeft: 12, colsBlocked: 340 }, { ALL: 310 })).toBe("남은 한글 모르는 낱말 12 / 310 · 모르는 낱말로 막힌 기존 컬럼 340");
+    expect(goalText({ round: 2, unknownLeft: 1, unknownTotal: 5, descLeft: 3, descTotal: 4645, colsBlocked: 0 }, {})).toBe(
+      "지금 2회차 · 남은 한글 모르는 낱말 1 / 5 · 분해 안 끝난 설명 3 / 4,645 · 모르는 낱말로 막힌 기존 컬럼 0",
+    );
+  });
+
+  it("상태 탭 글·등록 비율", () => {
+    expect(statusTabItems({ ALL: 3, NEW: 1 }).map((t) => t.label)).toEqual(["전체 3", "유추 전 1", "유추됨 0", "확인함 0", "등록 끝 0", "보류 0", "반려 0"]);
+    expect(registeredPercent({ ALL: 4, REGISTERED: 1 })).toBe(25);
+    expect(registeredPercent({})).toBe(0);
+  });
+});
+
+describe("상세 초안", () => {
+  const ai = { action: "COMPOUND", termName: "매수", engAbbr: "SHT_CNT", engName: "Sheet Count", definition: "시트 단위로 센 수.", repTermId: null, partAbbrs: ["SHT", "CNT"] };
+
+  it("확정 값이 있으면 확정 값, 없으면 유추 값으로 채운다", () => {
+    const d = initialDraft(ai, { definition: "판 단위 수." });
+    expect(d).toEqual({ action: "COMPOUND", termName: "매수", engAbbr: "SHT_CNT", engName: "Sheet Count", definition: "판 단위 수.", repTermId: "", partAbbrs: "SHT + CNT" });
+    expect([...editedKeys(d, ai)]).toEqual(["definition"]);
+  });
+
+  it("약어·구성 용어는 대소문자를 같게 본다", () => {
+    const d = { ...initialDraft(ai, null), engAbbr: "sht_cnt", partAbbrs: "sht, cnt" };
+    expect(editedKeys(d, ai).size).toBe(0);
+  });
+
+  it("초안 → 확정 값 — 빈 칸은 null, 약어 대문자, 대표 용어 숫자, 구성 약어 배열", () => {
+    expect(draftToFix({ action: "ALIAS", termName: " ", engAbbr: "chm", engName: "", definition: "", repTermId: "12", partAbbrs: "" })).toEqual({
+      action: "ALIAS",
+      termName: null,
+      engAbbr: "CHM",
+      engName: null,
+      definition: null,
+      repTermId: 12,
+      partAbbrs: [],
+    });
+    expect(parseParts("SHT_CNT")).toEqual(["SHT", "CNT"]);
+    expect(parseParts("시트 + CNT")).toEqual(["시트", "CNT"]);
+  });
+
+  it("대표 용어 선택지 — KURE 후보, 목록에 없는 지금 값은 앞에", () => {
+    const kure = [{ termId: 7, termName: "케미컬", abbr: "CHM", score: 0.667 }];
+    expect(repTermOptions(kure, "")).toEqual([{ value: "7", label: "케미컬 (CHM)" }]);
+    expect(repTermOptions(kure, "9", "여부 (YN)")[0]).toEqual({ value: "9", label: "여부 (YN)" });
+    expect(repTermOptions(kure, "9")[0]).toEqual({ value: "9", label: "용어 #9" });
+  });
+
+  it("KURE 진하게 — 0.65 이상, 근거 「글자」 는 아님, 근거 없으면 점수만", () => {
+    expect(isStrongKure({ score: 0.667, reason: "의미" }, 0.65)).toBe(true);
+    expect(isStrongKure({ score: 0.8, reason: "글자: 화학코터" }, 0.65)).toBe(false);
+    expect(isStrongKure({ score: 0.7 }, 0.65)).toBe(true);
+    expect(isStrongKure({ score: 0.6 }, 0.65)).toBe(false);
+  });
+
+  it("근거·사용 시스템·별칭 등록 용어", () => {
+    const src = [
+      { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "MES" },
+      { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "MES" },
+      { columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "APS" },
+    ];
+    expect(evidenceText(src)).toBe("매수=SHT_CNT, 입측Cutting매수Top=ENT_CUT_SHT_CNT_TOP");
+    expect(sysUseText(src)).toBe("MES · APS");
+    const kure = [{ termId: 7, termName: "케미컬" }];
+    expect(aliasTermIdOf("REGISTERED", 7, kure)).toBe(7);
+    expect(aliasTermIdOf("REGISTERED", 8, kure)).toBeNull();
+    expect(aliasTermIdOf("CONFIRMED", 7, kure)).toBeNull();
+  });
+});
+
+describe("유추 작업", () => {
+  it("진행 글 — 처리/전체, 지금 낱말, 실패", () => {
+    expect(inferProgressText({ done: 3, left: 7, failed: 0, current: "수요가" })).toBe("유추 중 3/10 · 지금 「수요가」");
+    expect(inferProgressText({ done: 3, left: 0, failed: 1, current: null })).toBe("유추 중 3/3 · 실패 1");
+    expect(inferDoneText({ done: 10, failed: 2 })).toBe("유추를 마쳤습니다. 처리 10건. 실패 2건은 「유추 전」으로 남았습니다.");
+  });
+
+  it("도는 동안만 2초 뒤 다시 본다", () => {
+    expect(nextPollDelay({ running: true }, 2000)).toBe(2000);
+    expect(nextPollDelay({ running: false }, 2000)).toBeNull();
+  });
+});
+
+describe("일괄 등록", () => {
+  const rows: CandRow[] = [
+    { ...ROW, candId: 1, stat: "CONFIRMED" },
+    { ...ROW, candId: 2, stat: "INFERRED" },
+    { ...ROW, candId: 3, stat: "CONFIRMED", word: "유무" },
+  ];
+
+  it("체크한 행 중 확인함만, 체크가 없으면 null(확인함 전체)", () => {
+    expect(registerTargets([1, 2], rows)).toEqual({ ids: [1], skipped: 1 });
+    expect(registerTargets([], rows)).toBeNull();
+  });
+
+  it("결과 줄 — 낱말이 없으면 아는 행에서 찾는다", () => {
+    expect(registerLines([{ candId: 3, ok: true }, { candId: 9, ok: false, message: "XV-104 대표 용어 없음" }], new Map([[3, "유무"]]))).toEqual([
+      { candId: 3, word: "유무", ok: true, message: "등록함" },
+      { candId: 9, word: "#9", ok: false, message: "XV-104 대표 용어 없음" },
+    ]);
+  });
+});
+
+describe("추천 합성어", () => {
+  it("시안 열 키로 바꾼다", () => {
+    expect(
+      toCompoundRow({ word: "매수", abbrGroup: "SHT_CNT", parts: [{ termName: "시트", abbr: "SHT" }, { termName: "수", abbr: "CNT" }], hitRows: 93, totalRows: 120, descCnt: 38 }),
+    ).toEqual({
+      word: "매수",
+      abbrGroup: "SHT_CNT",
+      current: "—",
+      legacyGroup: "SHT_CNT — 120행 중 93행(78%)",
+      suggest: "매수 = 시트(SHT) + 수(CNT) → SHT_CNT",
+      reSplit: "「매수」가 든 설명 38종 다시 분해",
+    });
+  });
+
+  it("약어 묶음 검사", () => {
+    expect(isAbbrGroup("SHT_CNT")).toBe(true);
+    expect(isAbbrGroup("sht_cnt")).toBe(true);
+    expect(isAbbrGroup("SHT")).toBe(false);
+    expect(isAbbrGroup("SHT__CNT")).toBe(false);
+  });
+});
+
+describe("모르는 낱말 모으기", () => {
+  it("done 까지 부르고, 첫 호출만 restart", async () => {
+    const restarts: boolean[] = [];
+    const replies = [
+      { processed: 500, remaining: 700, added: 3 },
+      { processed: 500, remaining: 200, newCands: 2 },
+      { processed: 200, remaining: 0, done: true },
+    ];
+    const seen: string[] = [];
+    const t = await collectUntilDone(
+      async (restart) => {
+        restarts.push(restart);
+        return replies[restarts.length - 1];
+      },
+      (s) => seen.push(collectProgressText(s)),
+    );
+    expect(restarts).toEqual([true, false, false]);
+    expect(t).toEqual({ processed: 1200, remaining: 0, added: 5, stopped: false });
+    expect(seen[0]).toBe("모르는 낱말 모으는 중 — 처리 500 · 남은 700 · 새 대상 3");
+  });
+
+  it("processed 가 없어도 done 까지 돈다, 0 이면 멈춘다, 멈춤 요청", async () => {
+    let n = 0;
+    const t = await collectUntilDone(async () => (++n < 3 ? {} : { done: true }), () => {});
+    expect(n).toBe(3);
+    expect(t.processed).toBe(0);
+    await expect(collectUntilDone(async () => ({ processed: 0, remaining: 5 }), () => {})).rejects.toThrow("서버가 더 처리하지 않습니다");
+    const stopped = await collectUntilDone(async () => ({ processed: 1 }), () => {}, () => true);
+    expect(stopped.stopped).toBe(true);
+    await expect(collectUntilDone(async () => ({}), () => {}, () => false, 2)).rejects.toThrow("2번 안에");
+  });
+});

@@ -1,0 +1,374 @@
+/**
+ * 탭 ② 용어 대상 — 서버 응답을 화면 칸으로 바꾸는 순수 함수. 그리드 열 키는 시안 열(CandTab 의 열 정의)을 그대로 두고, 서버 칸 이름은 여기서만 안다.
+ */
+import {
+  CAND_ACTION_LABEL,
+  CAND_CONF_LABEL,
+  CAND_TAB_KEYS,
+  CAND_TAB_LABEL,
+  type CandAiFields,
+  type CandCheck,
+  type CandCounts,
+  type CandDraft,
+  type CandEditKey,
+  type CandFixPayload,
+  type CandProgress,
+  type CandRegisterItem,
+  type CandRow,
+  type CandSource,
+  type CandStatKey,
+  type CompoundSuggest,
+  type InferStatus,
+  type KureRow,
+} from "./CandTypes";
+
+const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v.toLocaleString() : "—");
+const has = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== "";
+
+// ── 머리·상태 탭 ────────────────────────────────────────────────────────────
+
+/** 머리 글(§4.1). 서버가 주는 값만 잇는다. 전체 낱말 수는 progress.unknownTotal, 없으면 상태별 수 「전체」. */
+export function goalText(p: CandProgress, counts: CandCounts): string {
+  const parts: string[] = [];
+  if (typeof p.round === "number") parts.push(`지금 ${num(p.round)}회차`);
+  parts.push(`남은 한글 모르는 낱말 ${num(p.unknownLeft)} / ${num(p.unknownTotal ?? counts.ALL)}`);
+  if (typeof p.descLeft === "number") parts.push(`분해 안 끝난 설명 ${num(p.descLeft)} / ${num(p.descTotal)}`);
+  parts.push(`모르는 낱말로 막힌 기존 컬럼 ${num(p.colsBlocked)}`);
+  return parts.join(" · ");
+}
+
+/** 상태 탭 글 — 「유추 전 12」. */
+export function statusTabItems(counts: CandCounts): Array<{ key: string; label: string }> {
+  return CAND_TAB_KEYS.map((k) => ({ key: k, label: `${CAND_TAB_LABEL[k]} ${(counts[k] ?? 0).toLocaleString()}` }));
+}
+
+/** 목표 막대 — 등록 끝 비율(0~100). */
+export function registeredPercent(counts: CandCounts): number {
+  const total = counts.ALL ?? 0;
+  return total > 0 ? Math.round(((counts.REGISTERED ?? 0) / total) * 100) : 0;
+}
+
+export function isStatKey(v: unknown): v is CandStatKey {
+  return typeof v === "string" && v !== "ALL" && (CAND_TAB_KEYS as readonly string[]).includes(v);
+}
+
+// ── 목록 행 ────────────────────────────────────────────────────────────────
+
+export function actionLabel(a: string | null | undefined): string {
+  if (!a) return "—";
+  return CAND_ACTION_LABEL[a as keyof typeof CAND_ACTION_LABEL] ?? a;
+}
+
+export function confLabel(c: string | null | undefined): string {
+  if (!c) return "—";
+  return CAND_CONF_LABEL[c.toUpperCase()] ?? c;
+}
+
+/** 출처(G-102) — 서버 값이 있으면 그대로, 없으면 「모르는 낱말」(시안) + 글자 종류(한글이 아니면). */
+export function srcKindText(row: Pick<CandRow, "srcKind" | "word">): string {
+  if (has(row.srcKind)) return String(row.srcKind);
+  const w = row.word ?? "";
+  const hangul = /[가-힣]/.test(w);
+  const latin = /[A-Za-z]/.test(w);
+  const digit = /\d/.test(w);
+  if (hangul && !latin && !digit) return "모르는 낱말";
+  if (latin && !hangul && !digit) return "모르는 낱말(영문)";
+  return "모르는 낱말(섞임)";
+}
+
+/** 유추 결과(G-106) — 대체·동의어는 「→ 대표」, 그 밖은 「용어명 · 약어」. 확정 값이 있으면 확정 값. */
+export function aiResultText(row: CandRow): string {
+  const action = row.fixAction ?? row.aiAction;
+  const name = row.fixTermName ?? row.aiTermName;
+  const abbr = row.fixAbbr ?? row.aiAbbr;
+  if (!has(name) && !has(abbr)) return "—";
+  const body = [name, abbr].filter(has).join(" · ");
+  return action === "ALIAS" || action === "SYNONYM" ? `→ ${body}` : body;
+}
+
+/** 검사 칸(G-108) — 유추 실패가 먼저, 다음은 서버 검사(글 또는 목록: 걸린 것만, 없으면 「통과」). */
+export function rowChecksText(row: Pick<CandRow, "inferErr" | "checks">): string {
+  if (has(row.inferErr)) return `유추 실패: ${row.inferErr}`;
+  const c = row.checks;
+  if (typeof c === "string") return c || "—";
+  if (Array.isArray(c)) return checksSummary(c);
+  return "—";
+}
+
+/** 검사 목록 한 줄 — 걸린 것만 잇고, 모두 통과면 「통과」. 목록이 비면 「—」. */
+export function checksSummary(checks: readonly CandCheck[] | null | undefined): string {
+  const list = checks ?? [];
+  if (list.length === 0) return "—";
+  const bad = list.filter(isFailedCheck).map((c) => c.message || c.code || "");
+  return bad.length > 0 ? bad.filter(Boolean).join(" · ") : "통과";
+}
+
+/** 걸린 검사 — ok=false, 또는 ok 없이 수준(ERROR·WARN)이 있는 유추 값 검사. */
+export function isFailedCheck(c: CandCheck): boolean {
+  if (c.ok === false) return true;
+  if (c.ok === true) return false;
+  return typeof c.level === "string" && c.level !== "" && c.level.toUpperCase() !== "INFO";
+}
+
+/** 상세 검사 — candView 검사 + 유추 값 검사(AI_JSON.checks). 같은 코드·글은 한 번만. */
+export function mergeChecks(view: readonly CandCheck[] | null | undefined, ai: readonly CandCheck[] | null | undefined): CandCheck[] {
+  const out: CandCheck[] = [];
+  const seen = new Set<string>();
+  for (const c of [...(view ?? []), ...(ai ?? [])]) {
+    const k = `${c.code ?? ""}|${c.message ?? ""}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(c);
+  }
+  return out;
+}
+
+/** 목록 그리드 한 행 — 열 키는 시안 열(word·srcKind·srcText·candStat·action·aiResult·confidence·checks). */
+export function toListRow(row: CandRow): Record<string, unknown> {
+  return {
+    candId: row.candId,
+    word: row.word,
+    srcKind: srcKindText(row),
+    srcText: `${num(row.srcColCnt)} · ${num(row.srcRowCnt)}`,
+    candStat: row.stat ?? null,
+    action: actionLabel(row.fixAction ?? row.aiAction),
+    aiResult: aiResultText(row),
+    confidence: confLabel(row.aiConfidence),
+    checks: rowChecksText(row),
+  };
+}
+
+// ── 상세 초안 ──────────────────────────────────────────────────────────────
+
+/** 구성 약어 → 「SHT + CNT」. */
+export function partsText(v: CandAiFields["partAbbrs"]): string {
+  if (Array.isArray(v)) return v.filter(has).join(" + ");
+  if (typeof v === "string") return parseParts(v).join(" + ");
+  return "";
+}
+
+/** 「SHT + CNT」·「SHT_CNT」·「SHT, CNT」 → ["SHT","CNT"]. 단일 약어에는 `_` 가 없다(XV-103). */
+export function parseParts(text: string): string[] {
+  return text
+    .split(/[\s,+_]+/)
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+}
+
+function fieldText(f: CandAiFields | null | undefined, key: CandEditKey): string {
+  if (!f) return "";
+  if (key === "partAbbrs") return partsText(f.partAbbrs);
+  const v = f[key];
+  return v === null || v === undefined ? "" : String(v);
+}
+
+const EDIT_KEYS: readonly CandEditKey[] = ["action", "termName", "engAbbr", "engName", "definition", "repTermId", "partAbbrs"];
+
+function fixHas(fix: CandAiFields | null | undefined, key: CandEditKey): boolean {
+  if (!fix) return false;
+  const v = fix[key];
+  return Array.isArray(v) ? v.length > 0 : has(v);
+}
+
+/** 확정 칸 첫 값 — 확정 값이 있으면 그 값, 없으면 유추 값(시안: 유추 값을 옆 칸에 미리 채움). */
+export function initialDraft(ai: CandAiFields | null | undefined, fix: CandAiFields | null | undefined): CandDraft {
+  const out = {} as CandDraft;
+  for (const k of EDIT_KEYS) out[k] = fixHas(fix, k) ? fieldText(fix, k) : fieldText(ai, k);
+  return out;
+}
+
+/** 유추 값 칸 글. */
+export function aiText(ai: CandAiFields | null | undefined, key: CandEditKey): string {
+  return fieldText(ai, key);
+}
+
+/** 사람이 고친 칸 — 확정 칸 값이 유추 값과 다르다. 앞뒤 빈칸·약어 대소문자·구성 약어 구분 글자는 같은 값으로 본다. */
+export function editedKeys(draft: CandDraft, ai: CandAiFields | null | undefined): Set<CandEditKey> {
+  const out = new Set<CandEditKey>();
+  for (const k of EDIT_KEYS) {
+    const a = fieldText(ai, k).trim();
+    const d = draft[k].trim();
+    const same =
+      k === "partAbbrs" ? parseParts(a).join("+") === parseParts(d).join("+") : k === "engAbbr" ? a.toUpperCase() === d.toUpperCase() : a === d;
+    if (!same) out.add(k);
+  }
+  return out;
+}
+
+const nul = (s: string) => (s.trim() === "" ? null : s.trim());
+
+/** 초안 → `candSave` 확정 값. */
+export function draftToFix(d: CandDraft): CandFixPayload {
+  const rep = Number(d.repTermId);
+  return {
+    action: nul(d.action),
+    termName: nul(d.termName),
+    engAbbr: d.engAbbr.trim() === "" ? null : d.engAbbr.trim().toUpperCase(),
+    engName: nul(d.engName),
+    definition: nul(d.definition),
+    repTermId: d.repTermId.trim() !== "" && Number.isFinite(rep) ? rep : null,
+    partAbbrs: parseParts(d.partAbbrs),
+  };
+}
+
+/** 대표 용어 칸 글 — 이름이 있으면 「케미컬 (CHM)」, KURE 에서 찾으면 그 이름, 아니면 「용어 #12」. */
+export function repTermText(id: string | number | null | undefined, kure: readonly KureRow[], name?: string | null): string {
+  if (id === null || id === undefined || String(id).trim() === "") return "";
+  if (has(name)) return String(name);
+  const k = kure.find((r) => String(r.termId) === String(id));
+  return k ? kureLabel(k) : `용어 #${id}`;
+}
+
+export function kureLabel(k: Pick<KureRow, "termName" | "abbr">): string {
+  return has(k.abbr) ? `${k.termName} (${k.abbr})` : k.termName;
+}
+
+/** 대표 용어 선택지 — KURE 후보 + 지금 값(목록에 없으면). */
+export function repTermOptions(kure: readonly KureRow[], current: string, currentName?: string | null): Array<{ value: string; label: string }> {
+  const opts = kure.map((k) => ({ value: String(k.termId), label: kureLabel(k) }));
+  if (current.trim() !== "" && !opts.some((o) => o.value === current)) opts.unshift({ value: current, label: repTermText(current, kure, currentName) });
+  return opts;
+}
+
+/** KURE 행 진하게 — 점수 0.65 이상이고 근거가 「글자」 가 아닐 때(근거가 없으면 점수만 본다). */
+export function isStrongKure(row: { score?: unknown; reason?: unknown }, threshold: number): boolean {
+  if (typeof row.score !== "number" || row.score < threshold) return false;
+  return typeof row.reason !== "string" || !row.reason.startsWith("글자");
+}
+
+/** 사용 시스템 — 걸린 기존 컬럼의 원천 시스템(겹침 없이). */
+export function sysUseText(sources: readonly CandSource[] | null | undefined): string {
+  const set = new Set((sources ?? []).map((s) => s.srcSys).filter((s): s is string => has(s)));
+  return [...set].join(" · ");
+}
+
+/** 근거 — 예시 설명·기존 컬럼명 「설명=컬럼명」 최대 n개. */
+export function evidenceText(sources: readonly CandSource[] | null | undefined, max = 5): string {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const s of sources ?? []) {
+    const desc = s.cleanCmt ?? s.comments ?? "";
+    const t = desc && s.columnName ? `${desc}=${s.columnName}` : (s.columnName ?? desc ?? "");
+    if (!t || seen.has(t)) continue;
+    seen.add(t);
+    out.push(t);
+    if (out.length >= max) break;
+  }
+  return out.join(", ");
+}
+
+/** [별칭으로 등록] 으로 이미 넣은 용어 — 상태가 등록 끝이고 그 용어가 KURE 후보에 있을 때. */
+export function aliasTermIdOf(stat: string | null | undefined, termId: number | null | undefined, kure: readonly KureRow[]): number | null {
+  if (stat !== "REGISTERED" || termId == null) return null;
+  return kure.some((k) => k.termId === termId) ? termId : null;
+}
+
+// ── 유추 작업 ──────────────────────────────────────────────────────────────
+
+/** 「유추 중 3/10 · 지금 「수요가」 · 실패 1」. */
+export function inferProgressText(s: Pick<InferStatus, "done" | "left" | "failed" | "current">): string {
+  const parts = [`유추 중 ${s.done.toLocaleString()}/${(s.done + s.left).toLocaleString()}`];
+  if (has(s.current)) parts.push(`지금 「${s.current}」`);
+  if (s.failed > 0) parts.push(`실패 ${s.failed.toLocaleString()}`);
+  return parts.join(" · ");
+}
+
+/** 다음 상태 조회까지 기다릴 시간 — 도는 동안만. 끝났으면 null. */
+export function nextPollDelay(s: Pick<InferStatus, "running">, pollMs: number): number | null {
+  return s.running ? pollMs : null;
+}
+
+/** 유추 끝 알림. */
+export function inferDoneText(s: Pick<InferStatus, "done" | "failed">): string {
+  const failed = s.failed > 0 ? ` 실패 ${s.failed.toLocaleString()}건은 「유추 전」으로 남았습니다.` : "";
+  return `유추를 마쳤습니다. 처리 ${s.done.toLocaleString()}건.${failed}`;
+}
+
+// ── 일괄 등록 ──────────────────────────────────────────────────────────────
+
+/** 등록할 대상 — 체크한 행 중 확인함만. 체크가 없으면 null(확인함 전체). */
+export function registerTargets(checked: readonly number[], rows: readonly CandRow[]): { ids: number[]; skipped: number } | null {
+  if (checked.length === 0) return null;
+  const set = new Set(checked);
+  const picked = rows.filter((r) => set.has(r.candId));
+  const ids = picked.filter((r) => r.stat === "CONFIRMED").map((r) => r.candId);
+  return { ids, skipped: checked.length - ids.length };
+}
+
+/** 등록 결과 한 줄의 낱말 — 결과에 없으면 아는 행에서 찾는다. */
+export function registerLines(items: readonly CandRegisterItem[], words: ReadonlyMap<number, string>): Array<{ candId: number; word: string; ok: boolean; message: string }> {
+  return items.map((it) => ({
+    candId: it.candId,
+    word: it.word ?? words.get(it.candId) ?? `#${it.candId}`,
+    ok: it.ok === true,
+    message: it.message ?? (it.ok ? "등록함" : "등록 못 함"),
+  }));
+}
+
+// ── 추천 합성어 ────────────────────────────────────────────────────────────
+
+/** 추천 합성어 그리드 한 행 — 열 키는 시안 열(word·current·legacyGroup·suggest·reSplit). */
+export function toCompoundRow(r: CompoundSuggest): Record<string, unknown> {
+  const hit = r.hitRows ?? 0;
+  const total = r.totalRows ?? 0;
+  const pct = total > 0 ? Math.round((hit / total) * 100) : 0;
+  const parts = Array.isArray(r.parts)
+    ? r.parts.map((p) => (has(p.abbr) ? `${p.termName ?? ""}(${p.abbr})` : (p.termName ?? ""))).filter(Boolean).join(" + ")
+    : (r.parts ?? "");
+  return {
+    word: r.word,
+    abbrGroup: r.abbrGroup,
+    current: r.current ?? "—",
+    legacyGroup: total > 0 ? `${r.abbrGroup} — ${total.toLocaleString()}행 중 ${hit.toLocaleString()}행(${pct}%)` : r.abbrGroup,
+    suggest: parts ? `${r.word} = ${parts} → ${r.abbrGroup}` : `${r.word} → ${r.abbrGroup}`,
+    reSplit: typeof r.descCnt === "number" ? `「${r.word}」가 든 설명 ${r.descCnt.toLocaleString()}종 다시 분해` : `「${r.word}」가 든 설명 다시 분해`,
+  };
+}
+
+/** 약어 묶음 검사 — 대문자·숫자 조각 둘 이상을 `_` 로 잇는다. */
+export function isAbbrGroup(s: string): boolean {
+  return /^[A-Z0-9]+(_[A-Z0-9]+)+$/.test(s.trim().toUpperCase());
+}
+
+// ── 모르는 낱말 모으기(candCollect) ────────────────────────────────────────
+
+/** 모으기 누계. */
+export interface CollectTally {
+  processed: number;
+  remaining: number | null;
+  added: number;
+  stopped: boolean;
+}
+
+/** 한 번에 끝나지 않을 때 부를 최대 횟수 — 서버가 done 을 주지 않아도 끝없이 돌지 않게 한다. */
+export const COLLECT_MAX_ROUNDS = 10_000;
+
+/**
+ * `candCollect` 를 done 까지 부른다. 탭 ① 의 `runUntilDone` 과 달리 processed 가 없는 응답도 받는다(계약은 `{done, ...}`).
+ * processed 를 줬는데 0 이고 done 이 아니면 같은 자리를 도는 것이므로 멈춘다.
+ */
+export async function collectUntilDone(
+  step: (restart: boolean) => Promise<{ done?: boolean; processed?: number; remaining?: number; added?: number; newCands?: number }>,
+  onStep: (t: CollectTally) => void,
+  shouldStop: () => boolean = () => false,
+  maxRounds: number = COLLECT_MAX_ROUNDS,
+): Promise<CollectTally> {
+  const t: CollectTally = { processed: 0, remaining: null, added: 0, stopped: false };
+  for (let round = 0; ; round += 1) {
+    if (shouldStop()) return { ...t, stopped: true };
+    if (round >= maxRounds) throw new Error(`모르는 낱말 모으기가 ${maxRounds.toLocaleString()}번 안에 끝나지 않았습니다.`);
+    const r = await step(round === 0);
+    t.processed += r.processed ?? 0;
+    t.remaining = typeof r.remaining === "number" ? r.remaining : t.remaining;
+    t.added += r.added ?? r.newCands ?? 0;
+    onStep({ ...t });
+    if (r.done) return { ...t };
+    if (r.processed === 0) throw new Error(`서버가 더 처리하지 않습니다(남은 ${(r.remaining ?? 0).toLocaleString()}건). 잠시 뒤 다시 실행하세요.`);
+  }
+}
+
+/** 모으기 진행 글. */
+export function collectProgressText(t: Pick<CollectTally, "processed" | "remaining" | "added">): string {
+  const left = t.remaining != null ? ` · 남은 ${t.remaining.toLocaleString()}` : "";
+  return `모르는 낱말 모으는 중 — 처리 ${t.processed.toLocaleString()}${left} · 새 대상 ${t.added.toLocaleString()}`;
+}

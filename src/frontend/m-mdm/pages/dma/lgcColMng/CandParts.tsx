@@ -1,35 +1,18 @@
 "use client";
 
 /**
- * 탭 ② 의 작은 부품 — 다음 단계 단추(비활성 + 툴팁)와 용어 대상 상태 표지.
- * 막힌 단추는 마우스 이벤트를 받지 않는 브라우저가 있어, 툴팁(`title`)은 단추를 감싼 칸에 단다.
+ * 탭 ② 의 작은 부품 — 용어 대상 상태 표지, KURE 점수 글, KURE 행 [별칭으로 등록]·[등록 취소] 칸.
+ * KURE 열 정의는 모듈 상수라 처리 함수를 문맥(`KureActionContext`)으로 넘긴다.
  */
-import { memo } from "react";
+import { createContext, memo, useContext } from "react";
 
-import { Badge, Button, type ButtonVariant } from "@dk-oasis/shared/form";
+import { Badge, Button } from "@dk-oasis/shared/form";
 
-import { CAND_STAT_BADGE, CAND_TAB_LABEL, NEXT_PHASE_TIP, type CandStatKey } from "./CandTypes";
+import { CAND_STAT_BADGE, CAND_TAB_LABEL, type CandStatKey } from "./CandTypes";
+import { isStatKey } from "./CandHelpers";
 
-export interface NextPhaseButtonProps {
-  label: string;
-  variant?: ButtonVariant;
-  size?: "sm" | "mini";
-  testId?: string;
-}
-
-/** P2 서버 동작이 붙기 전까지 늘 막힌 단추. */
-export const NextPhaseButton = memo(function NextPhaseButton({ label, variant, size, testId }: NextPhaseButtonProps) {
-  return (
-    <span title={NEXT_PHASE_TIP} style={{ display: "inline-flex" }} data-testid={testId ? `${testId}-tip` : undefined}>
-      <Button variant={variant} size={size} disabled data-testid={testId}>
-        {label}
-      </Button>
-    </span>
-  );
-});
-
-export function CandStatBadge({ stat }: { stat: CandStatKey | null | undefined }) {
-  if (!stat) return null;
+export function CandStatBadge({ stat }: { stat: CandStatKey | string | null | undefined }) {
+  if (!isStatKey(stat)) return stat ? <Badge label={String(stat)} tone="neutral" /> : null;
   const spec = CAND_STAT_BADGE[stat];
   return <Badge label={CAND_TAB_LABEL[stat]} tone={spec.tone} variant={spec.variant} />;
 }
@@ -38,3 +21,42 @@ export function CandStatBadge({ stat }: { stat: CandStatKey | null | undefined }
 export function kureScoreText(score: number | null | undefined): string {
   return typeof score === "number" && Number.isFinite(score) ? score.toFixed(3) : "";
 }
+
+export interface KureActionValue {
+  /** [별칭으로 등록] 으로 이미 넣은 용어 ID. 그 행에만 [등록 취소] 가 보인다. */
+  aliasTermId: number | null;
+  /** 별칭 등록 권한·상태 — 거짓이면 [별칭으로 등록] 이 막힌다. */
+  canAlias: boolean;
+  /** 등록 취소 권한. */
+  canCancel: boolean;
+  busy: boolean;
+  onAlias: (termId: number) => void;
+  onCancel: () => void;
+}
+
+const NONE: KureActionValue = { aliasTermId: null, canAlias: false, canCancel: false, busy: true, onAlias: () => {}, onCancel: () => {} };
+
+export const KureActionContext = createContext<KureActionValue>(NONE);
+
+/** KURE 행 끝 칸(GB-101·GB-102). */
+export const KureActCell = memo(function KureActCell({ termId }: { termId: number }) {
+  const ctx = useContext(KureActionContext);
+  if (ctx.aliasTermId === termId) {
+    return (
+      <Button size="mini" variant="primary" disabled={ctx.busy || !ctx.canCancel} onClick={ctx.onCancel} data-testid={`lgc-cand-alias-cancel-${termId}`}>
+        등록 취소
+      </Button>
+    );
+  }
+  return (
+    <Button
+      size="mini"
+      aiPress="confirm"
+      disabled={ctx.busy || !ctx.canAlias || ctx.aliasTermId !== null}
+      onClick={() => ctx.onAlias(termId)}
+      data-testid={`lgc-cand-alias-${termId}`}
+    >
+      별칭으로 등록
+    </Button>
+  );
+});
