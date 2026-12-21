@@ -96,6 +96,13 @@ describe("lgcColMng api", () => {
     expect(calls[4].body.params).toEqual({ ids: [1], cleanCmt: "", revert: true });
   });
 
+  it("업무 오류(HTTP 200 + meta.success=false)는 거부한다 — 다음 묶음이 loadId 없이 나가지 않게", async () => {
+    stubOasis({ meta: { success: false, message: "엑셀 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME 이 있어야 합니다." } });
+    await expect(uploadChunk({ fileName: "a.xlsx", headers: ["A"], rows: [{ A: 1 }], last: false })).rejects.toThrow(
+      "엑셀 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME 이 있어야 합니다.",
+    );
+  });
+
   it("boundaryStart·inferStatus·inferStop(BE 는 P2)", async () => {
     const calls = stubOasis(OK);
     await boundaryStart();
