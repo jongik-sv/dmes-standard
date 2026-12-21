@@ -4,7 +4,7 @@
 import { act, createElement, useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CardFrame, CardGroup, MutedText } from "../../src/components/card";
+import { CardFrame, CardGroup, HighlightText, MutedText, highlightSlices } from "../../src/components/card";
 import { renderWithMantine, type Rendered } from "./mantine-test-utils";
 
 let r: Rendered | null = null;
@@ -98,5 +98,31 @@ describe("CardGroup", () => {
     expect(toggle.getAttribute("aria-label")).toBe("묶음 열기");
     act(() => toggle.click());
     expect(toggle.getAttribute("aria-label")).toBe("묶음 닫기");
+  });
+});
+
+describe("HighlightText", () => {
+  it("자리가 맞으면 그 자리, 아니면 찾는 말이 처음 나온 자리(대소문자 무시), 둘 다 없으면 null", () => {
+    expect(highlightSlices("도금칼라내경링내경", [6, 7], "링")).toEqual({ before: "도금칼라내경", hit: "링", after: "내경" });
+    expect(highlightSlices("코일내경링중량", [9, 10], "링")).toEqual({ before: "코일내경", hit: "링", after: "중량" });
+    expect(highlightSlices("Coil dev", null, "DEV")).toEqual({ before: "Coil ", hit: "dev", after: "" });
+    expect(highlightSlices("코일", null, "링")).toBeNull();
+    expect(highlightSlices("코일", [1, 1], null)).toBeNull();
+    expect(highlightSlices("", [0, 1], "x")).toBeNull();
+  });
+
+  it("강조 자리를 mark 로 감싸고, 글이 비면 empty, 못 찾으면 글 그대로", () => {
+    r = renderWithMantine(createElement(HighlightText, { text: "코일내경링중량", range: [4, 5], testId: "h1" }));
+    const root = q("h1")!;
+    expect(root.textContent).toBe("코일내경링중량");
+    expect(root.querySelector("mark")!.textContent).toBe("링");
+    expect(root.querySelector("mark")!.getAttribute("style")).toContain("var(--color-warning-soft)");
+    r.unmount();
+    r = renderWithMantine(createElement(HighlightText, { text: "", empty: "—", testId: "h2" }));
+    expect(q("h2")!.textContent).toBe("—");
+    r.unmount();
+    r = renderWithMantine(createElement(HighlightText, { text: "코일", query: "링", testId: "h3" }));
+    expect(q("h3")!.querySelector("mark")).toBeNull();
+    expect(q("h3")!.textContent).toBe("코일");
   });
 });

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=22f2b2b2b9233973156d683fa99b4a81f4656f23ac2ba84ee6bb36984829dc90 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0764ec2d75e657898c6a7176e1943b1b36299cd48a4dadc11fb9505f7bb1514f -->
 # 기존 컬럼 관리 (mdm:dma/lgcColMng)
 하는 일: 기존 컬럼 설명을 용어로 분해하고 사전 컬럼에 맵핑합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

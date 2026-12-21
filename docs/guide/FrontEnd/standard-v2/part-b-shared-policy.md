@@ -45,7 +45,7 @@ UI(폼·모달·메시지·탭·트리·레이아웃·portal-shell·로그인 �
 | `@dk-oasis/shared/code-editor`                | SHOULD                 | SQL 입력용 Monaco 편집기(`SqlCodeEditor`)·전역 테마 `dmes-code`·큰 팝업 편집 | §18              |
 | `@dk-oasis/shared/cron-input`                 | SHOULD                 | crontab 5칸 식 입력(쉬운 설정·직접 입력·미리보기) | §18              |
 | `@dk-oasis/shared/variable-table`             | SHOULD                 | 이름·형식·값 변수 표(실행 변수 안내)  | §18              |
-| `@dk-oasis/shared/card`                       | SHOULD                 | 제목 줄 카드 틀·함께 접는 카드 묶음·흐린 보조 글 | §18              |
+| `@dk-oasis/shared/card`                       | SHOULD                 | 제목 줄 카드 틀·함께 접는 카드 묶음·흐린 보조 글·글 한 곳 강조(`HighlightText`) | §18              |
 | `@dk-oasis/shared/transfer-list`              | SHOULD                 | 좌(가능)·우(소속) 전송 목록과 집합 함수 | §18              |
 | `@dk-oasis/shared/resizable-columns`          | SHOULD                 | 가로로 늘어선 칸의 폭을 경계 끌기·← → 키로 바꾸고 저장(가로 스크롤 칸 묶음) | §18              |
 | `@dk-oasis/shared/token-chip-input`           | SHOULD                 | 콤마로 잇는 코드 목록을 칩으로 편집·토큰 함수 | §18              |

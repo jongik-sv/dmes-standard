@@ -18,7 +18,6 @@ import {
   abbrHintLabel,
   abbrHintTitle,
   columnPieces,
-  markWord,
   goalText,
   inferDoneText,
   inferProgressText,
@@ -280,15 +279,10 @@ describe("옛 약어 단서·강조", () => {
     const rows = evidenceRows(null, [{ columnName: "COIL_SLV_WGT", comment: "코일내경링중량", wordAt: [4, 5], hintParts: ["slv"] }]);
     expect(rows[0]).toMatchObject({ wordAt: [4, 5], hintParts: ["SLV"] });
     expect(evidenceRows(null, [{ columnName: "A", comment: "가", wordAt: null }])[0]).toMatchObject({ wordAt: null, hintParts: [] });
-  });
-
-  it("설명 강조 — 서버 자리, 맞지 않으면 처음 나온 자리(대소문자 무시), 없으면 null", () => {
-    // 「도금칼라내경링내경」 의 링은 6번째 글자 — 서버 자리 그대로
-    expect(markWord("도금칼라내경링내경", "링", [6, 7])).toEqual({ before: "도금칼라내경", hit: "링", after: "내경" });
-    expect(markWord("코일내경링중량", "링", [9, 10])).toEqual({ before: "코일내경", hit: "링", after: "중량" });
-    expect(markWord("Coil dev", "DEV", null)).toEqual({ before: "Coil ", hit: "dev", after: "" });
-    expect(markWord("코일", "링", null)).toBeNull();
-    expect(markWord("", "링", [0, 1])).toBeNull();
+    // 설명 앞 빈칸을 떼면 자리도 그만큼 당긴다
+    const lead = evidenceRows(null, [{ columnName: "X", comment: "  코일내경링중량", wordAt: [6, 7] }])[0];
+    expect(lead.wordAt).toEqual([4, 5]);
+    expect(lead.desc.slice(lead.wordAt![0], lead.wordAt![1])).toBe("링");
   });
 
   it("컬럼명 조각 — 첫째 단서·그 행 단서 조각·나머지", () => {

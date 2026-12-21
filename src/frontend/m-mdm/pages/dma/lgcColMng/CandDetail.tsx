@@ -12,7 +12,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Badge, Button, Input, NoticeBox, Select, Textarea } from "@dk-oasis/shared/form";
-import { MutedText } from "@dk-oasis/shared/card";
+import { HIGHLIGHT_MARK_STYLE, HighlightText, MutedText } from "@dk-oasis/shared/card";
 import { TokenChipInput } from "@dk-oasis/shared/token-chip-input";
 import { uiCols } from "@/ui-meta";
 
@@ -34,7 +34,6 @@ import {
   isFailedCheck,
   isListKey,
   isStrongKure,
-  markWord,
   mergeChecks,
   repTermOptions,
   repTermText,
@@ -108,24 +107,8 @@ const MONO = { fontFamily: "var(--font-mono, ui-monospace, monospace)", wordBrea
 const MUTED_OWNER = { color: "var(--color-text-muted, #868e96)" } as const;
 const CHIPS = { display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" } as const;
 const CHECK_LIST = { margin: "4px 0 0", paddingLeft: 18 } as const;
-/** 근거 표 강조 — 설명 안 낱말·기존 컬럼명 첫째 단서(옅은 경고 바탕). 그 행의 다른 단서 조각은 굵게. */
-const HIT = { background: "var(--color-warning-soft)", color: "inherit", padding: 0, fontWeight: 600 } as const;
 /** 근거 표 처음 보이는 행 수. */
 const EVIDENCE_ROWS = 5;
-
-/** 근거 표 설명 칸 — 낱말 자리를 강조한다(자리를 못 찾으면 글 그대로). */
-function DescMarked({ text, word, at }: { text: string; word: string; at: readonly number[] | null }) {
-  if (!text) return <>{EMPTY_TEXT}</>;
-  const m = markWord(text, word, at);
-  if (!m) return <>{text}</>;
-  return (
-    <>
-      {m.before}
-      <mark style={HIT}>{m.hit}</mark>
-      {m.after}
-    </>
-  );
-}
 
 /** 근거 표 기존 컬럼명 칸 — 첫째 옛 약어 단서를 강조하고, 그 행에서 아는 약어로 안 풀린 다른 조각은 굵게. */
 function ColumnMarked({ name, top, parts }: { name: string; top: string | null; parts: readonly string[] }) {
@@ -134,7 +117,7 @@ function ColumnMarked({ name, top, parts }: { name: string; top: string | null; 
     <>
       {columnPieces(name, top, parts).map((p, i) =>
         p.kind === "top" ? (
-          <mark key={i} style={HIT}>
+          <mark key={i} style={HIGHLIGHT_MARK_STYLE}>
             {p.text}
           </mark>
         ) : p.kind === "part" ? (
@@ -562,7 +545,8 @@ export const CandDetail = memo(function CandDetail({
                     return (
                       <tr key={i}>
                         <td style={DETAIL_VALUE_CELL} data-testid="lgc-cand-evidence-desc">
-                          <DescMarked text={r.desc} word={word ?? ""} at={r.wordAt} />
+                          {/* 설명 안 낱말 — 서버 자리(wordAt), 없으면 처음 나온 자리 */}
+                          <HighlightText text={r.desc} range={r.wordAt} query={word} empty={EMPTY_TEXT} />
                         </td>
                         <td style={{ ...DETAIL_VALUE_CELL, ...MONO }} data-testid="lgc-cand-evidence-col">
                           <ColumnMarked name={r.columnName} top={topHint} parts={r.hintParts} />

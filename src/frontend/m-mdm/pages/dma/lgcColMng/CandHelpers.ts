@@ -342,14 +342,19 @@ export function evidenceRows(
   groups?: readonly CandSourceGroup[] | null,
 ): EvidenceRow[] {
   if (groups && groups.length > 0) {
-    return groups.map((g) => ({
-      desc: (g.comment ?? "").trim(),
-      columnName: (g.columnName ?? "").trim(),
-      tables: (g.tables ?? []).filter((t) => has(t?.tableName)).map((t) => ({ owner: (t.owner ?? "").trim(), tableName: String(t.tableName).trim() })),
-      srcSys: (g.srcSys ?? []).filter(has).map(String),
-      wordAt: Array.isArray(g.wordAt) && g.wordAt.length === 2 ? [Number(g.wordAt[0]), Number(g.wordAt[1])] : null,
-      hintParts: (g.hintParts ?? []).filter(has).map((x) => String(x).toUpperCase()),
-    }));
+    return groups.map((g) => {
+      // 서버 자리(wordAt)는 다듬기 전 설명 기준 — 앞 빈칸을 뗀 만큼 당긴다
+      const raw = g.comment ?? "";
+      const lead = raw.length - raw.trimStart().length;
+      return {
+        desc: raw.trim(),
+        columnName: (g.columnName ?? "").trim(),
+        tables: (g.tables ?? []).filter((t) => has(t?.tableName)).map((t) => ({ owner: (t.owner ?? "").trim(), tableName: String(t.tableName).trim() })),
+        srcSys: (g.srcSys ?? []).filter(has).map(String),
+        wordAt: Array.isArray(g.wordAt) && g.wordAt.length === 2 ? [Number(g.wordAt[0]) - lead, Number(g.wordAt[1]) - lead] : null,
+        hintParts: (g.hintParts ?? []).filter(has).map((x) => String(x).toUpperCase()),
+      };
+    });
   }
   const out: EvidenceRow[] = [];
   const byKey = new Map<string, EvidenceRow>();
@@ -384,30 +389,6 @@ export function abbrHintLabel(h: CandAbbrHint): string {
 export function abbrHintTitle(h: CandAbbrHint): string {
   const s = (h.samples ?? []).filter(has).map(String);
   return s.length > 0 ? `예 기존 컬럼명\n${s.join("\n")}` : "";
-}
-
-/** 글 세 조각 — 강조 앞·강조·뒤. */
-export interface MarkedText {
-  before: string;
-  hit: string;
-  after: string;
-}
-
-/**
- * 설명 안 낱말 강조 — 서버 자리(`wordAt`)가 맞으면 그 자리, 아니면 낱말이 처음 나온 자리(대소문자 무시). 못 찾으면 null.
- */
-export function markWord(text: string, word: string | null | undefined, at?: readonly number[] | null): MarkedText | null {
-  if (!text) return null;
-  if (at && at.length === 2) {
-    const [s, e] = at;
-    if (Number.isInteger(s) && Number.isInteger(e) && s >= 0 && e > s && e <= text.length) {
-      return { before: text.slice(0, s), hit: text.slice(s, e), after: text.slice(e) };
-    }
-  }
-  const w = (word ?? "").trim();
-  if (!w) return null;
-  const i = text.toUpperCase().indexOf(w.toUpperCase());
-  return i < 0 ? null : { before: text.slice(0, i), hit: text.slice(i, i + w.length), after: text.slice(i + w.length) };
 }
 
 /** 기존 컬럼명 조각 — `_` 로 나눠 첫째 단서(`top`)·그 행 단서 조각(`part`, 아는 약어로 안 풀린 조각)·나머지(`plain`)로 표시. 밑줄은 `sep`. */

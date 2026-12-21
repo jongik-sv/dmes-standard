@@ -73,7 +73,7 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['마스터 코드 선택지·이름 (`@dk-oasis/shared/master-code`)', ['use-master-code']],
   ['탭·트리·룩업·기타', [
     'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'doc-help-modal', 'html-editor',
-    'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'transfer-list', 'matrix-table',
+    'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'highlight-text', 'transfer-list', 'matrix-table',
     'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle',
     'charts', 'export-to-excel', 'import-excel', 'print-element-as-page', 'icons',
   ]],
