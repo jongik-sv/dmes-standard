@@ -9,6 +9,9 @@ import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingRepository;
 import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
 import com.dongkuk.dmes.mdm.common.support.MdmTextLimits;
+import com.dongkuk.dmes.mdm.dma.naming.ColumnRenamePlanner.NewTerm;
+import com.dongkuk.dmes.mdm.dma.support.TermColumnCascade;
+import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache.CachedTerm;
 import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
@@ -24,7 +27,6 @@ import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSaveResult;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSearchRequest;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSearchResult;
 import com.dongkuk.dmes.mdm.entity.MdmTerm;
-import com.dongkuk.dmes.mdm.repository.MdmColumnRepository;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -83,6 +85,8 @@ public class TermMngService {
     public static final String WARN_ALIAS_EXISTS = "ALIAS_EXISTS";
     /** 저장 경고 코드 — 약어가 바뀌어 이 용어를 쓰는 합성어 약어도 함께 바꿨다(D-172 결정 14). */
     public static final String WARN_COMPOUND_ABBR_CHANGED = "COMPOUND_ABBR_CHANGED";
+    /** 저장 경고 코드 — 이 용어(와 연쇄로 바뀐 합성어)를 쓰는 사전 컬럼 이름도 함께 바꿨다(D-174). */
+    public static final String WARN_COLUMNS_RENAMED = "COLUMNS_RENAMED";
 
     private final MdmTermRepository termRepository;
     private final TermEmbeddingRepository embeddingRepository;
@@ -91,6 +95,8 @@ public class TermMngService {
     private final TermWriter writer;
     /** 합성어 규칙(D-172). */
     private final TermCompoundSupport compound;
+    /** 용어를 쓰는 사전 컬럼 이름 함께 바꾸기(D-174). 없으면(단위 시험) 컬럼은 바꾸지 않는다. */
+    private final TermColumnCascade columnCascade;
     /**
      * 2차(임베딩) 후보의 최소 코사인 유사도. 이 값보다 낮은 후보는 버린다. 설정 키 {@code mdm.embedding.min-score}.
      * 코사인 범위가 -1~1 이라 기본값 {@link #NO_MIN_STAGE2_SCORE}(-1)은 거르지 않는다(상위 {@link #stage2TopN} 건만 남긴다).
@@ -110,7 +116,7 @@ public class TermMngService {
                 NO_MIN_STAGE2_SCORE, DEFAULT_TOP_N, DEFAULT_TOP_N);
     }
 
-    /** 컬럼 저장소 없이(단위 시험) — 약어 변경 영향 목록에 컬럼이 빠진다. */
+    /** 컬럼 연쇄 없이(단위 시험) — 영향 목록에 컬럼이 빠지고 컬럼 이름도 바꾸지 않는다. */
     public TermMngService(MdmTermRepository termRepository, TermEmbeddingRepository embeddingRepository,
             TermRecommendationCache cache, TermEmbeddingEncoder encoder, TermWriter writer,
             double minStage2Score, int stage1TopN, int stage2TopN) {
@@ -120,7 +126,7 @@ public class TermMngService {
     @Autowired
     public TermMngService(MdmTermRepository termRepository, TermEmbeddingRepository embeddingRepository,
             TermRecommendationCache cache, TermEmbeddingEncoder encoder, TermWriter writer,
-            MdmColumnRepository columnRepository,
+            TermColumnCascade columnCascade,
             @Value("${mdm.embedding.min-score:-1}") double minStage2Score,
             @Value("${mdm.recommend.stage1-top-n:5}") int stage1TopN,
             @Value("${mdm.recommend.stage2-top-n:5}") int stage2TopN) {
@@ -135,7 +141,8 @@ public class TermMngService {
         this.cache = cache;
         this.encoder = encoder;
         this.writer = writer;
-        this.compound = new TermCompoundSupport(termRepository, columnRepository);
+        this.compound = new TermCompoundSupport(termRepository);
+        this.columnCascade = columnCascade;
         this.minStage2Score = minStage2Score;
         this.stage1TopN = stage1TopN;
         this.stage2TopN = stage2TopN;
@@ -345,18 +352,32 @@ public class TermMngService {
             warnings.add(WARN_SYNONYM_CLASH);
         }
 
-        // 결정 14 — 약어가 바뀌면 이 용어를 쓰는 합성어 약어도 함께 바뀐다. 컬럼 물리명은 그대로 둔다. 영향받는 합성어·컬럼이 있으면
-        // 사람이 목록을 확인한 뒤(impactConfirmed) 저장한다. 모든 검사가 끝난 뒤, 쓰기 전에 본다.
+        // 결정 14 — 약어가 바뀌면 이 용어를 쓰는 합성어 약어도 함께 바뀐다. D-174 — 용어명·약어가 바뀌면 이 용어(와 약어가 바뀐 합성어)를
+        // 쓰는 사전 컬럼 이름도 같은 트랜잭션에서 바뀐다. 새 이름은 쓰기 전에 바뀌기 전 사전으로 한 번 계산해 미리 보기·실제 변경에 함께 쓴다.
+        // 겹치거나 너무 긴 새 이름은 여기서 저장을 막는다. 바뀌는 것이 있으면 사람이 목록을 확인한 뒤(impactConfirmed) 저장한다.
         List<TermCompoundSupport.Cascade> cascades = List.of();
-        if (!isNew && !Objects.equals(TermCompoundSupport.upper(existing.getEngAbbr()), TermCompoundSupport.upper(engAbbr))) {
+        TermColumnCascade.Plan columnPlan = TermColumnCascade.Plan.EMPTY;
+        boolean abbrChanged = !isNew
+                && !Objects.equals(TermCompoundSupport.upper(existing.getEngAbbr()), TermCompoundSupport.upper(engAbbr));
+        boolean nameChanged = !isNew && !Objects.equals(existing.getTermName(), termName);
+        if (abbrChanged) {
             cascades = compound.cascade(selfId, engAbbr, graph);
-            if (!Boolean.TRUE.equals(request.getImpactConfirmed())) {
-                Map<String, Object> impact = compound.impact(selfId, cascades);
-                if (impact != null) {
-                    log.info("[termMng] save — 영향 확인 필요 termId={} compounds={}", selfId, cascades.size());
-                    return TermSaveResult.needsImpactConfirm(selfId, impact);
-                }
+        }
+        if ((abbrChanged || nameChanged) && columnCascade != null) {
+            Map<Long, NewTerm> changes = new LinkedHashMap<>();
+            changes.put(selfId, new NewTerm(termName, engAbbr));
+            cascades.forEach(c -> changes.put(c.term().getTermId(), new NewTerm(c.term().getTermName(), c.newAbbr())));
+            columnPlan = columnCascade.plan(changes, () -> TermDictionaryLoader.load(termRepository));
+        }
+        if (!Boolean.TRUE.equals(request.getImpactConfirmed()) && (!cascades.isEmpty() || !columnPlan.isEmpty())) {
+            Map<String, Object> impact = new LinkedHashMap<>();
+            impact.put("compounds", TermCompoundSupport.compoundRows(cascades));
+            if (columnCascade != null) {
+                impact.putAll(columnCascade.impact(columnPlan));
             }
+            log.info("[termMng] save — 영향 확인 필요 termId={} compounds={} columns={} autoFail={}", selfId, cascades.size(),
+                    columnPlan.renamed().size(), columnPlan.failed().size());
+            return TermSaveResult.needsImpactConfirm(selfId, impact);
         }
 
         MdmTerm entity = isNew ? new MdmTerm(termName, senseNo, definition) : existing;
@@ -379,6 +400,12 @@ public class TermMngService {
         }
         if (!cascades.isEmpty()) {
             warnings.add(WARN_COMPOUND_ABBR_CHANGED);
+        }
+        if (columnCascade != null) {
+            columnCascade.apply(columnPlan);
+        }
+        if (!columnPlan.renamed().isEmpty()) {
+            warnings.add(WARN_COLUMNS_RENAMED);
         }
 
         log.info("[termMng] save — termId={} termName={} senseNo={} warnings={}", termId, termName, senseNo, warnings);

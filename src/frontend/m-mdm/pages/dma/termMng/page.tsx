@@ -41,6 +41,8 @@ import { MdmPageLayout } from "@/shell";
 
 import { addAliasTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
 import {
+  COLUMNS_RENAMED,
+  COLUMNS_RENAMED_MESSAGE,
   COMPOUND_ABBR_CHANGED,
   COMPOUND_ABBR_CHANGED_MESSAGE,
   deriveAbbr,
@@ -235,7 +237,7 @@ export default function TermMngPage() {
     setWarningMessage(null);
     try {
       let result = await saveTerm(form);
-      // 결정 14 — 약어가 바뀌어 영향받는 합성어·컬럼이 있으면 서버는 아무것도 쓰지 않고 목록을 준다. [취소] 면 폼을 그대로 둔다.
+      // 결정 14·D-174 — 용어명·약어가 바뀌어 함께 바뀌는 합성어·컬럼이 있으면 서버는 아무것도 쓰지 않고 목록을 준다. [취소] 면 폼을 그대로 둔다.
       if (result.saved === false) {
         if (!(await askImpact(impactConfirmMessage(result.impact)))) return;
         result = await saveTerm(form, true);
@@ -244,8 +246,12 @@ export default function TermMngPage() {
       const abbr = form.parts.length > 0 ? (deriveAbbr(form.parts) ?? form.engAbbr) : form.engAbbr;
       const lines = saveWarningLines(result.warnings, result.synonymWarnings, abbr);
       if (lines.length > 0) setWarningMessage(lines.join("\n"));
-      if ((result.warnings ?? []).includes(COMPOUND_ABBR_CHANGED)) {
-        showMessage({ message: COMPOUND_ABBR_CHANGED_MESSAGE, alertType: "info", toast: true });
+      const changed = [
+        (result.warnings ?? []).includes(COMPOUND_ABBR_CHANGED) ? COMPOUND_ABBR_CHANGED_MESSAGE : null,
+        (result.warnings ?? []).includes(COLUMNS_RENAMED) ? COLUMNS_RENAMED_MESSAGE : null,
+      ].filter((m): m is string => m != null);
+      if (changed.length > 0) {
+        showMessage({ message: changed.join(" "), alertType: "info", toast: true });
       }
       await handleSearch(showAll);
     } catch (e) {

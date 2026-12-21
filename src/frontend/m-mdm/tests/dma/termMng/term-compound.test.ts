@@ -387,7 +387,7 @@ describe("TermMngPage 합성어(D-172)", () => {
   it("약어를 바꿔 합성어·컬럼에 영향이 있으면 목록을 보이고 묻는다 — [취소] 는 저장하지 않고, [확인] 이면 확인 표시로 다시 보내 알린다", async () => {
     saveReply = (p) =>
       p.impactConfirmed
-        ? { ok: true, result: { termId: 1, warnings: ["COMPOUND_ABBR_CHANGED"], saved: true } }
+        ? { ok: true, result: { termId: 1, warnings: ["COMPOUND_ABBR_CHANGED", "COLUMNS_RENAMED"], saved: true } }
         : {
             ok: true,
             result: {
@@ -396,9 +396,15 @@ describe("TermMngPage 합성어(D-172)", () => {
               saved: false,
               impact: {
                 compounds: [{ termId: 30, termName: "고객사", senseNo: 1, oldAbbr: "CUS_CMP", newAbbr: "CUST_CMP" }],
-                columns: [{ columnId: 5, columnName: "고객사 코드", physName: "CUS_CMP_CD" }],
+                columns: [
+                  { columnId: 5, columnName: "고객사 코드", physName: "CUS_CMP_CD", newColumnName: "고객사 코드", newPhysName: "CUST_CMP_CD" },
+                ],
                 columnTotal: 3,
                 columnLimit: 200,
+                autoFail: [{ columnId: 6, columnName: "고객 번호", physName: "CS_NO", reason: "물리명이 용어 약어로 다시 만든 값(CUS_NO)과 다릅니다" }],
+                autoFailTotal: 1,
+                followUps: [{ kind: "LAYOUT", targetId: "7", targetName: "고객 전문", vers: ["1.000"], physNames: ["CUS_CMP_CD"] }],
+                followUpTotal: 1,
               },
             },
           };
@@ -409,13 +415,15 @@ describe("TermMngPage 합성어(D-172)", () => {
     const searches = searchCalls;
 
     await pressHeader("저장");
-    const head = "저장하면 합성어 약어도 함께 바뀝니다. 이미 만든 컬럼의 물리명은 바뀌지 않습니다.";
+    const head = "저장하면 이 용어를 쓰는 합성어 약어도 함께 바뀝니다.";
     const box = confirmBox(head);
     expect(box).toBeTruthy();
     const text = box!.textContent ?? "";
     expect(text).toContain("- 고객사: CUS_CMP → CUST_CMP");
-    expect(text).toContain("- 고객사 코드 (CUS_CMP_CD)");
+    expect(text).toContain("- 고객사 코드 (CUS_CMP_CD) → 고객사 코드 (CUST_CMP_CD)");
     expect(text).toContain("- 그 밖에 2건");
+    expect(text).toContain("- 고객 번호 (CS_NO): 물리명이 용어 약어로 다시 만든 값(CUS_NO)과 다릅니다");
+    expect(text).toContain("- 전문 「고객 전문」 v1.000: CUS_CMP_CD");
     await answerConfirm(head, false);
     expect(saveParams).toHaveLength(1);
     expect(searchCalls).toBe(searches);
@@ -427,8 +435,9 @@ describe("TermMngPage 합성어(D-172)", () => {
     expect(saveParams[1]).not.toHaveProperty("impactConfirmed");
     expect(saveParams[2]).toMatchObject({ termId: 1, engAbbr: "CUST", impactConfirmed: true });
     expect(searchCalls).toBe(searches + 1);
-    expect(document.body.textContent).toContain("이 용어를 쓰는 합성어 약어도 함께 바꿨습니다.");
+    expect(document.body.textContent).toContain("이 용어를 쓰는 합성어 약어도 함께 바꿨습니다. 이 용어를 쓰는 사전 컬럼 이름도 함께 바꿨습니다.");
     expect(container.querySelector('[role="alert"]')?.textContent ?? "").not.toContain("COMPOUND_ABBR_CHANGED");
+    expect(container.querySelector('[role="alert"]')?.textContent ?? "").not.toContain("COLUMNS_RENAMED");
   });
 
   // 2026-12-17 사용자 결정 — AI 도우미가 채팅에서 확인받은 [저장] 이어도 영향 목록은 사람이 직접 보고 답한다.
@@ -454,7 +463,7 @@ describe("TermMngPage 합성어(D-172)", () => {
       await pressHeader("저장");
       await flush();
       await flush();
-      const head = "저장하면 합성어 약어도 함께 바뀝니다.";
+      const head = "저장하면 이 용어를 쓰는 합성어 약어도 함께 바뀝니다.";
       expect(confirmBox(head)).toBeTruthy();
       expect(saveParams).toHaveLength(1);
       expect(listener.take().some((m) => m.answered === "yes")).toBe(false);

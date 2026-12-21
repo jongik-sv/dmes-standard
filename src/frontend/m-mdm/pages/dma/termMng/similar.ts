@@ -4,7 +4,7 @@
  * 기준값 0.80·0.85 는 실제 사전(8,158건) 실측에서 정했다(docs/mdm/term-embedding.md §2): 「유형 (Type)」→ 타입 0.92·구분 0.86·종류 0.80,
  * 「작업자 (Worker)」→ 근로자 0.87, 「책임자 (Person in Charge)」→ 담당자 0.86. 2차(의미) 점수에만 쓴다 — 1차(이름) 점수는 계산법이 다르다.
  */
-import { COMPOUND_ABBR_CHANGED } from "./compound";
+import { COLUMNS_RENAMED, COMPOUND_ABBR_CHANGED } from "./compound";
 import type { RecommendCandidate } from "./types";
 
 /** 2차(의미) 점수가 이 값보다 낮은 추천 행은 흐리게 보인다(표시만). */
@@ -43,7 +43,8 @@ export function similarAlertMessage(alert: SimilarAlert): string {
 
 /**
  * 저장 응답의 경고를 화면 문구 줄로 바꾼다. ENG_ABBR_DUP 은 약어 문구로, SYNONYM_CLASH 는 서버가 준 문장(synonymWarnings)으로 보인다.
- * ALIAS_EXISTS 는 [별칭으로 등록] 알림이, COMPOUND_ABBR_CHANGED(합성어 약어도 함께 바뀜, D-172)는 저장 알림이 따로 말하므로 뺀다.
+ * ALIAS_EXISTS 는 [별칭으로 등록] 알림이, COMPOUND_ABBR_CHANGED(합성어 약어도 함께 바뀜, D-172)·COLUMNS_RENAMED(컬럼 이름도 함께 바뀜,
+ * D-174)는 저장 알림이 따로 말하므로 뺀다.
  * 모르는 코드는 그대로 보인다.
  */
 export function saveWarningLines(
@@ -54,7 +55,7 @@ export function saveWarningLines(
   const lines: string[] = [];
   for (const w of warnings ?? []) {
     if (w === "ENG_ABBR_DUP") lines.push(`영문 약어 \`${engAbbr}\` 이 이미 다른 용어에서 쓰이고 있습니다.`);
-    else if (w !== "SYNONYM_CLASH" && w !== "ALIAS_EXISTS" && w !== COMPOUND_ABBR_CHANGED) lines.push(w);
+    else if (w !== "SYNONYM_CLASH" && w !== "ALIAS_EXISTS" && w !== COMPOUND_ABBR_CHANGED && w !== COLUMNS_RENAMED) lines.push(w);
   }
   return [...lines, ...(synonymWarnings ?? [])];
 }

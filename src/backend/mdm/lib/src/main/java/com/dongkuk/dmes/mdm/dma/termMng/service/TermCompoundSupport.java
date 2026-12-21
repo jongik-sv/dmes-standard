@@ -14,13 +14,10 @@ import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
 import com.dongkuk.dmes.mdm.dma.naming.TermEntry;
 import com.dongkuk.dmes.mdm.dma.naming.TokenStatus;
 import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
-import com.dongkuk.dmes.mdm.entity.MdmColumn;
 import com.dongkuk.dmes.mdm.entity.MdmTerm;
-import com.dongkuk.dmes.mdm.repository.MdmColumnRepository;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -39,27 +36,22 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>{@link #check} — 구성 검사: 2개 이상, 있는 용어, 자기 자신·순환 금지(결정 12), 약어 있음, 같은 구성 합성어(결정 17).</li>
  *   <li>{@link #cascade} — 약어가 바뀐 용어를 쓰는 합성어의 새 약어(결정 14, 다른 합성어를 거친 것까지).</li>
- *   <li>{@link #impact} — 확인 목록: 함께 바뀌는 합성어 + 이 용어들을 쓰는 컬럼(물리명은 그대로 둔다).</li>
+ *   <li>{@link #compoundRows} — 확인 목록의 함께 바뀌는 합성어. 그 용어들을 쓰는 컬럼 이름 변경은 {@code TermColumnCascade}(D-174).</li>
  *   <li>{@link #info} — 화면 확인(compare): 이름·옛 약어로 찾은 구성 후보(결정 16)와 지금 구성의 자동 약어·문제.</li>
  *   <li>{@link #assertNotPart} — 합성어에 쓰이는 용어는 삭제 거부(결정 15).</li>
  * </ul>
  */
 final class TermCompoundSupport {
 
-    /** 영향 목록에 보일 컬럼 최대 건수 — 나머지는 건수만. */
-    static final int MAX_IMPACT_COLUMNS = 200;
     /** 삭제 거부 문장에 이름을 보일 합성어 최대 건수. */
     private static final int MAX_NAMES = 5;
     /** Oracle IN 목록 상한. */
     private static final int IN_CHUNK = 1000;
 
     private final MdmTermRepository termRepository;
-    /** 없으면(단위 시험) 컬럼 영향은 비어 있다. */
-    private final MdmColumnRepository columnRepository;
 
-    TermCompoundSupport(MdmTermRepository termRepository, MdmColumnRepository columnRepository) {
+    TermCompoundSupport(MdmTermRepository termRepository) {
         this.termRepository = termRepository;
-        this.columnRepository = columnRepository;
     }
 
     /** 구성 검사 결과. {@code problems} 가 비어 있고 {@code sameCompound} 가 없어야 저장할 수 있다. */
@@ -172,8 +164,8 @@ final class TermCompoundSupport {
         return out;
     }
 
-    /** 확인 목록(결정 14) — 함께 바뀌는 합성어와, 이 용어·그 합성어를 쓰는 컬럼. 둘 다 없으면 null. */
-    Map<String, Object> impact(Long selfId, List<Cascade> cascades) {
+    /** 함께 바뀌는 합성어 목록(결정 14) — 확인 창 {@code compounds}. 컬럼 목록은 {@code TermColumnCascade} 가 더한다(D-174). */
+    static List<Map<String, Object>> compoundRows(List<Cascade> cascades) {
         List<Map<String, Object>> compounds = new ArrayList<>();
         for (Cascade c : cascades) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -184,35 +176,7 @@ final class TermCompoundSupport {
             m.put("newAbbr", c.newAbbr());
             compounds.add(m);
         }
-        Map<Long, MdmColumn> columns = new LinkedHashMap<>();
-        if (columnRepository != null) {
-            List<Long> ids = new ArrayList<>();
-            ids.add(selfId);
-            cascades.forEach(c -> ids.add(c.term().getTermId()));
-            for (Long id : ids) {
-                columnRepository.findUsingTermId(id).forEach(col -> columns.putIfAbsent(col.getColumnId(), col));
-            }
-        }
-        if (compounds.isEmpty() && columns.isEmpty()) {
-            return null;
-        }
-        List<Map<String, Object>> shown = columns.values().stream()
-                .sorted(Comparator.comparing(MdmColumn::getColumnName, Comparator.nullsLast(Comparator.naturalOrder())))
-                .limit(MAX_IMPACT_COLUMNS)
-                .map(col -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("columnId", col.getColumnId());
-                    m.put("columnName", col.getColumnName());
-                    m.put("physName", col.getPhysName());
-                    return m;
-                })
-                .toList();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("compounds", compounds);
-        out.put("columns", shown);
-        out.put("columnTotal", columns.size());
-        out.put("columnLimit", MAX_IMPACT_COLUMNS);
-        return out;
+        return compounds;
     }
 
     /** 합성어에 쓰이는 용어는 삭제를 거부한다(결정 15). */
