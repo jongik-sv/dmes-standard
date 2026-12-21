@@ -100,6 +100,29 @@ class ColumnRenamePlannerTest {
     }
 
     @Test
+    void 컬럼을_만든_뒤_더_긴_단일어가_등록되면_TERM_IDS_용어로_맞춘다() {
+        // 「지시일자」 단일어(구성 용어 없음)가 나중에 등록돼 지금 분해는 TERM_IDS(지시·일자)와 다르다 → 용어 ID 대조로 맞춘다
+        List<TermEntry> terms = new java.util.ArrayList<>(DICT.all());
+        terms.add(term(12, "지시일자", 1, "IDT", null, null, null));
+        ColumnRenamePlanner later = new ColumnRenamePlanner(TermDictionary.of(terms));
+        Result r = later.plan(new ColumnRow(100L, "지시일자 코드", "INST_DD_CD", List.of(4L, 3L, 10L)),
+                Map.of(3L, new NewTerm("날짜", "DT")));
+        assertEquals(Outcome.RENAMED, r.outcome());
+        assertEquals("지시날짜 코드", r.newColumnName());
+        assertEquals("INST_DT_CD", r.newPhysName());
+        // 별칭·숫자 틀도 용어 ID 대조로 맞춘다
+        Result alias = later.plan(new ColumnRow(101L, "지시일자 작업원 레벨3", "INST_DD_WK_LVL3", List.of(4L, 3L, 1L, 5L)),
+                Map.of(1L, new NewTerm("작업자", "WRK"), 5L, new NewTerm("단계{N}", "STEP{N}")));
+        assertEquals("지시일자 작업원 단계3", alias.newColumnName());
+        assertEquals("INST_DD_WRK_STEP3", alias.newPhysName());
+        // 물리명이 맞지 않으면 여전히 자동 변경 불가(첫 방법의 까닭)
+        Result hand = later.plan(new ColumnRow(102L, "지시일자 코드", "INSTR_DD_CD", List.of(4L, 3L, 10L)),
+                Map.of(3L, new NewTerm("날짜", "DT")));
+        assertEquals(Outcome.FAILED, hand.outcome());
+        assertEquals("1번째 조각 「지시일자」이(가) 용어 ID 4 와 맞지 않습니다", hand.reason());
+    }
+
+    @Test
     void 손으로_고친_물리명과_어긋난_용어_ID_는_자동_변경_불가() {
         Result hand = plan("지시 일자", "INSTR_DD", List.of(4L, 3L), Map.of(3L, new NewTerm("일자", "DT")));
         assertEquals(Outcome.FAILED, hand.outcome());
