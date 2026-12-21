@@ -5,7 +5,7 @@
  * P1(탭 ①) 동작은 BE `LgcColMngService`(브랜치 jongik-sv/legacy-column-migration, lgcColMng.bpmn)와 맞췄다.
  * - 모든 입력은 params 에 싣는다(행 목록·ID 목록 포함, grid 아님). 응답은 data.result, 업무 오류는 HTTP 200 + meta.success=false.
  * - 쪽 번호는 1부터(`page`), 한 쪽 행 수는 `pageSize`(기본 200).
- * - `boundaryStart`·`inferStatus`·`inferStop` 과 탭 ②·③ 동작은 아직 BE 에 없다. 그 타입은 기능설계서 §6.2 를 읽고 정한 가정이며 `ASSUMED` 를 적었다.
+ * - 설명 경계 제안(LLM, §7.1 5단계)은 BE 가 없어 화면이 호출하지 않는다. 탭 ②·③ 동작은 아직 BE 에 없다. 그 타입은 기능설계서 §6.2 를 읽고 정한 가정이며 `ASSUMED` 를 적었다.
  * - 사람 맵핑(`dictSearch`·`mapSave`·`mapCancel`, `tables` 행·`view` 의 맵핑 칸)은 BE 와 같이 만드는 계약이다(2026-12-21 조정자 계약).
  *   그 타입에는 `CONTRACT(map)` 를 적었다. 맵핑은 테이블 행 하나마다 따로 둔다 — 같은 COLUMN_NAME 이라도 테이블마다 다른 사전 컬럼에 이을 수 있다.
  */
@@ -602,22 +602,6 @@ export interface EditCleanResult {
 /** `hold`·`exclude`·`release` 응답. */
 export interface ChangeResult {
   changed: number;
-}
-
-/** `boundaryStart`·`inferStart` 응답. ASSUMED(아직 BE 없음): LLM 설정이 없으면 enabled=false, jobId 없음. */
-export interface JobStartResult {
-  jobId?: string | null;
-  enabled?: boolean;
-}
-
-/** `inferStatus` 응답(§6.2: 처리·남음·실패·지금 낱말·모델). ASSUMED(아직 BE 없음). */
-export interface JobStatusResult {
-  processed?: number;
-  remaining?: number;
-  failed?: number;
-  current?: string | null;
-  model?: string | null;
-  done?: boolean;
 }
 
 // ── 탭 ②·③ 행(다음 단계, 열 정의용) ─────────────────────────────────────────

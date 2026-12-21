@@ -59,8 +59,9 @@ export default function LgcColMngPage() {
       { id: "btn_upload", label: "엑셀 올리기", action: "upload", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.pickUpload() },
       { id: "btn_upload_type", label: "타입 파일 올리기", action: "uploadType", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.pickType() },
       { id: "btn_clean", label: "설명 다듬기", action: "clean", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.clean() },
-      // 경계 제안(LLM)은 BE 가 P2 라 아직 막아 둔다. 화면 쪽 처리(boundaryStart → inferStatus 2초 조회)는 LegacyTab 에 있다.
-      { id: "btn_boundary", label: "경계 제안(LLM)", action: "boundaryStart", disabled: true, aiPress: "never", onClick: () => legacyRef.current?.boundary() },
+      // 설명 경계 제안(LLM, §7.1 5단계)은 BE 가 없어 다음 단계로 미룬다 — 늘 비활성, 서버를 호출하지 않는다.
+      // (inferStart·inferStatus·inferStop 은 탭 ② 용어 대상 유추 전용이다.)
+      { id: "btn_boundary", label: "경계 제안(LLM)", action: "boundaryStart", disabled: true, aiPress: "never", onClick: () => {} },
       { id: "btn_split", label: "용어 대조 실행", action: "split", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.split() },
       // 숫자 {N} 대체는 다음 단계(서버 동작 없음) — 늘 비활성.
       { id: "btn_num_replace", label: "숫자 {N} 대체", action: "numReplace", disabled: true, aiPress: "never", onClick: () => {} },

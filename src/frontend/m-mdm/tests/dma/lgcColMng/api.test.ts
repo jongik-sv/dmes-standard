@@ -5,12 +5,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  boundaryStart,
   changeStat,
   cleanBatch,
   editClean,
-  inferStatus,
-  inferStop,
   loadTables,
   searchLegacy,
   splitBatch,
@@ -101,17 +98,5 @@ describe("lgcColMng api", () => {
     await expect(uploadChunk({ fileName: "a.xlsx", headers: ["A"], rows: [{ A: 1 }], last: false })).rejects.toThrow(
       "엑셀 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME 이 있어야 합니다.",
     );
-  });
-
-  it("boundaryStart·inferStatus·inferStop(BE 는 P2)", async () => {
-    const calls = stubOasis(OK);
-    await boundaryStart();
-    await inferStatus("J1");
-    await inferStop("J1");
-    expect(calls.map((c) => [action(c.url), c.body.params])).toEqual([
-      ["boundaryStart", { all: true }],
-      ["inferStatus", { jobId: "J1" }],
-      ["inferStop", { jobId: "J1" }],
-    ]);
   });
 });

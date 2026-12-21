@@ -364,16 +364,6 @@ export function cleanDoneMessage(processed: number, rows: number): string {
   return `설명 ${processed.toLocaleString()}종(${rows.toLocaleString()}행)을 다듬었습니다.`;
 }
 
-/** LLM 작업 진행 글(§9 유추 진행). 전체 = 처리 + 남음. */
-export function jobProgressText(s: { processed?: number; remaining?: number; failed?: number; model?: string | null }): string {
-  const done = s.processed ?? 0;
-  const total = done + (s.remaining ?? 0);
-  return `유추 중 ${done.toLocaleString()} / ${total.toLocaleString()} (실패 ${(s.failed ?? 0).toLocaleString()}) — 모델 ${s.model ?? "-"}`;
-}
-
-/** LLM 설정이 없을 때 알림(§9). */
-export const LLM_OFF_MESSAGE = "LLM 설정이 없어 유추할 수 없습니다. KURE 후보와 직접 입력으로 진행하세요.";
-
 /** 이름 확정 이후 상태(설명을 고치면 확인 창, §7.1). */
 export function isNamedOrLater(stat: string | null | undefined): boolean {
   return stat === "NAMED" || stat === "RULED" || stat === "MIGRATED";

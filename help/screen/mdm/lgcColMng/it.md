@@ -32,8 +32,8 @@
   - 맵핑 테이블(`TB_MDM_COL_MAP_RULE` 등)은 기존 시스템 데이터 이관용입니다. 기존 → 사전 연결은 `TB_MDM_COL_MAP_RULE.COL_ID` 만 갖습니다(`V23__legacy_column_migration.sql` :13).
   - 컬럼 사전(`TB_MDM_COLUMN`)은 새 시스템 컬럼 생성용입니다. 옛 이름·원천 테이블·원천 시스템을 넣지 않습니다.
   - 이 서비스는 `TB_MDM_COLUMN` 에 저장하지 않습니다(`LgcColMngService` 클래스 주석 :46). 「사전」 배지를 위해 `PHYS_NAME` 존재만 조회합니다(`LgcColReader` `existingPhysNames` :302).
-- 이번 단계는 탭 ①만 동작합니다. 탭 ②「용어 대상·내용 유추」·③「컬럼 사전 대응」은 배치·열·비활성 단추만 있고 서버 호출이 없습니다. 다음 단계에서 엽니다(`page.tsx` `nextPhaseButtons` :36).
-- [경계 제안(LLM)]은 늘 비활성입니다(`page.tsx` :85). BPMN 에 `boundaryStart` 분기도 없습니다.
+- 탭은 ①「기존 컬럼」·②「용어 대상·내용 유추」·③「등록 대상」입니다. 머리 단추는 탭 ① 에만 있습니다(`page.tsx` `legacyButtons`).
+- [경계 제안(LLM)](설명 경계 제안, 설계서 §7.1 5단계)은 서버 동작이 없어 늘 비활성이고 서버를 호출하지 않습니다(`page.tsx` :64). `inferStart`·`inferStatus`·`inferStop` 은 탭 ② 용어 대상 유추 전용이라 탭 ① 은 호출하지 않습니다.
 
 ### 누가 언제 쓰나
 

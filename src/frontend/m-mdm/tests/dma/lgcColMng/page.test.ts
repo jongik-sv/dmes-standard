@@ -251,6 +251,8 @@ describe("LgcColMngPage", () => {
     const labels = [...container.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "").filter((t) => order.includes(t));
     expect(labels.slice(0, order.length)).toEqual(order);
     expect(findButton(container, "숫자 {N} 대체").disabled).toBe(true);
+    // 설명 경계 제안은 BE 가 없어 늘 비활성 — 탭 ① 은 inferStart·inferStatus·inferStop 을 호출하지 않는다.
+    expect(findButton(container, "경계 제안(LLM)").disabled).toBe(true);
     expect(findButton(tabRow(), "보류").disabled).toBe(true);
     await act(async () => {
       (mocks.grids.legacyList.onRowClick as (r: Record<string, unknown>) => void)(ROW);
@@ -267,6 +269,7 @@ describe("LgcColMngPage", () => {
     });
     await flush();
     expect(document.body.textContent).toContain("보류: 체크한 테이블 1건");
+    expect(calls.some((c) => /^(boundaryStart|infer)/.test(c.action))).toBe(false);
   });
 
   it("관련 테이블 머리·상세(시안 1-B) — 원천 시스템별 수, 등록 판정, 용어 대상 탭으로", async () => {

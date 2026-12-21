@@ -19,8 +19,6 @@ import type {
   ChangeResult,
   DictColRow,
   EditCleanResult,
-  JobStartResult,
-  JobStatusResult,
   MapCancelParams,
   MapCancelResult,
   MapSaveParams,
@@ -101,21 +99,6 @@ export function editClean(ids: readonly number[], cleanCmt: string, revert = fal
 /** 보류·제외·되돌리기(B-006). 보류 사유는 MEMO, 제외 사유는 EXCL_RSN 에 들어간다. */
 export function changeStat(action: "hold" | "exclude" | "release", ids: readonly number[], reason: string): Promise<ChangeResult> {
   return call<ChangeResult>(action, { ids: [...ids], reason });
-}
-
-/** 경계 제안 작업 시작(B-004). ASSUMED — BE 미구현(P2). 탭 ① 은 대상 전체(all=true). */
-export function boundaryStart(): Promise<JobStartResult> {
-  return call<JobStartResult>("boundaryStart", { all: true });
-}
-
-/** LLM 작업 상태(B-004·B-101). ASSUMED — BE 미구현(P2). */
-export function inferStatus(jobId: string): Promise<JobStatusResult> {
-  return call<JobStatusResult>("inferStatus", { jobId });
-}
-
-/** LLM 작업 멈춤. ASSUMED — BE 미구현(P2). */
-export function inferStop(jobId: string): Promise<JobStatusResult> {
-  return call<JobStatusResult>("inferStop", { jobId });
 }
 
 // ── 사람 맵핑(CONTRACT(map), types.ts 머리 주석) ─────────────────────────────

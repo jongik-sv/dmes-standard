@@ -19,7 +19,6 @@ import {
   dictStatBadge,
   firstCandWord,
   isNamedOrLater,
-  jobProgressText,
   loadHeadText,
   loadLine,
   percent,
@@ -310,11 +309,6 @@ describe("진행 표시", () => {
     expect(percent(0, 0)).toBe(100);
     expect(percent(1, 3)).toBe(33);
     expect(percent(5, 4)).toBe(100);
-  });
-
-  it("LLM 작업 진행 문구(§9)", () => {
-    expect(jobProgressText({ processed: 12, remaining: 88, failed: 1, model: "qwen" })).toBe("유추 중 12 / 100 (실패 1) — 모델 qwen");
-    expect(jobProgressText({})).toBe("유추 중 0 / 0 (실패 0) — 모델 -");
   });
 });
 

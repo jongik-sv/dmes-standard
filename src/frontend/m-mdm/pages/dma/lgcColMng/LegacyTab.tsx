@@ -24,13 +24,10 @@ import { exportToExcel, importExcel, today } from "@dk-oasis/shared/utils";
 import { uiCols } from "@/ui-meta";
 
 import {
-  boundaryStart,
   candAdd,
   changeStat,
   cleanBatch,
   editClean,
-  inferStatus,
-  inferStop,
   loadTables,
   mapCancel,
   mapSave,
@@ -45,8 +42,6 @@ import {
 } from "./api";
 import {
   EMPTY_TALLY,
-  JOB_POLL_MS,
-  LLM_OFF_MESSAGE,
   PAGE_SIZE,
   UPLOAD_CHUNK,
   addSplitTally,
@@ -60,7 +55,6 @@ import {
   isMappable,
   isNamedOrLater,
   isPhysConflict,
-  jobProgressText,
   mapCancelMessage,
   mapSaveMessage,
   mapSaveParams,
@@ -127,7 +121,6 @@ export interface LegacyTabHandle {
   pickUpload: () => void;
   pickType: () => void;
   clean: () => void;
-  boundary: () => void;
   split: () => void;
 }
 
@@ -304,8 +297,6 @@ const TABLE_COLUMNS: GridColumn[] = uiCols([
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function LegacyTab(
   { onBusyChange, onHead, onOpenCand, canEditClean },
@@ -645,44 +636,6 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     [fail, refreshList, run, showMessage],
   );
 
-  // ── 경계 제안(B-004, LLM) — BE 는 P2. page.tsx 가 단추를 막아 둔다 ─────
-  const handleBoundary = useCallback(
-    () =>
-      run("boundary", async () => {
-        try {
-          const start = await boundaryStart();
-          if (start.enabled === false || !start.jobId) {
-            showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
-            return;
-          }
-          const jobId = start.jobId;
-          stopRef.current = false;
-          setProgress({ label: "경계 제안 시작", status: "running", stoppable: true });
-          for (;;) {
-            if (!aliveRef.current) return;
-            if (stopRef.current) {
-              await inferStop(jobId);
-              setProgress(null);
-              showMessage({ message: "경계 제안을 멈췄습니다.", alertType: "success", toast: true });
-              return;
-            }
-            const s = await inferStatus(jobId);
-            const done = s.processed ?? 0;
-            setProgress({ label: jobProgressText(s), value: percent(done, done + (s.remaining ?? 0)), status: "running", stoppable: true });
-            if (s.done) break;
-            await sleep(JOB_POLL_MS);
-          }
-          setProgress(null);
-          showMessage({ message: "경계 제안을 마쳤습니다. 다듬은 설명을 확인하세요.", alertType: "success" });
-          await refreshList();
-        } catch (e) {
-          setProgress(null);
-          fail(e);
-        }
-      }),
-    [fail, refreshList, run, showMessage],
-  );
-
   // ── 엑셀 내려받기(B-007) — 서버 동작 없음. 받아 둔 지금 쪽 행을 내린다 ──
   const exportList = useCallback(async () => {
     if (rows.length === 0) {
@@ -752,10 +705,9 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
       pickUpload: () => uploadInputRef.current?.click(),
       pickType: () => setTypeModal(true),
       clean: () => void runBatch("clean"),
-      boundary: () => void handleBoundary(),
       split: () => void runBatch("split"),
     }),
-    [handleBoundary, handleSearch, runBatch],
+    [handleSearch, runBatch],
   );
 
   // ── 다듬은 설명 고치기(D-002) — 대표 설명 묶음의 행만 고친다 ───────────
