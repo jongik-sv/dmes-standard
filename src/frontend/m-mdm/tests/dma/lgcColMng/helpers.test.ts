@@ -18,10 +18,12 @@ import {
   dictStatBadge,
   isNamedOrLater,
   jobProgressText,
+  loadHeadText,
   loadLine,
   percent,
   procStatBadge,
   propPhysText,
+  resultCountText,
   runUntilDone,
   sendInChunks,
   skippedNotes,
@@ -151,6 +153,20 @@ describe("올리기 결과 글 — 서버 회차 누계", () => {
     expect(loadLine("컬럼 목록", { loadId: 3, fileName: "cols.xlsx", rowCnt: 19214, loadedAt: "2026-12-21T15:02:11" })).toBe(
       "컬럼 목록 회차 3 · cols.xlsx · 19,214행 · 2026-12-21 15:02",
     );
+  });
+
+  it("머리 적재 줄 — 「최근 적재」 로 시작해 전체 행 수로 읽히지 않는다", () => {
+    expect(loadHeadText([null, null])).toBe("적재 회차 없음");
+    expect(loadHeadText(["컬럼 목록 회차 2 · dmes.csv · 1,740행", null])).toBe("최근 적재: 컬럼 목록 회차 2 · dmes.csv · 1,740행");
+    expect(loadHeadText(["컬럼 목록 회차 2 · a.csv · 1행", "타입 회차 3 · t.csv · 5행"])).toBe(
+      "최근 적재: 컬럼 목록 회차 2 · a.csv · 1행  /  타입 회차 3 · t.csv · 5행",
+    );
+  });
+
+  it("머리 조회 결과 — 행 수(rowStateCounts.ALL)·컬럼명 수(stateCounts.ALL)", () => {
+    expect(resultCountText(undefined, 7)).toBeNull();
+    expect(resultCountText(20954, 6842)).toBe("조회 결과 20,954행 · 컬럼명 6,842종");
+    expect(resultCountText(0, undefined)).toBe("조회 결과 0행");
   });
 });
 

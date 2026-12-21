@@ -9,7 +9,7 @@
  * 빈 키(XV-002)·중복(XV-003)은 서버가 묶음을 넘어서 세고, 화면은 마지막 응답(회차 누계)으로 알린다.
  * 다듬기·분해는 `done` 까지 반복 호출한다.
  */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
 import { ContentBody, ContentPanel, SearchArea, SearchField } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridBadge, GridBadgeGroup, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
@@ -89,6 +89,8 @@ import {
 export interface LegacyHead {
   lastLoads: SearchResult["lastLoads"];
   stateCounts: SearchResult["stateCounts"];
+  /** 조회 조건에 맞는 테이블·컬럼 행 수(상태별·ALL). 조건이 비었을 때만 전체 행 수와 같다. */
+  rowStateCounts: NonNullable<SearchResult["rowStateCounts"]>;
   totalCount: number;
 }
 
@@ -130,41 +132,63 @@ const STAT_ACTION_LABEL: Record<StatAction, string> = { hold: "보류", exclude:
 
 const ALL_TAB = "ALL";
 
+/** 배지가 줄지 않게 감싼다 — shared 배지는 `min-width:0` 이라 칸이 좁으면 먼저 줄어 글이 잘린다. */
+const noShrink = (node: ReactNode) => <span style={{ flexShrink: 0, display: "inline-flex" }}>{node}</span>;
+
+/** 상태 섞임 표시 — 좁은 칸에서도 잘리지 않게 짧은 「섞임」 배지로 붙이고 뜻은 툴팁으로 보인다. */
+const MIXED_TIP = "같은 컬럼명의 테이블끼리 상태가 다릅니다(상태 섞임).";
+
 function statBadgeCell(stat: unknown, mixed: boolean) {
   const b = procStatBadge(stat as string);
   const main = <GridBadge label={b.label} {...badgeColors(b.tone)} />;
   if (!mixed) return main;
   return (
     <GridBadgeGroup>
-      {main}
-      <GridBadge label="상태 섞임" {...badgeColors("warning")} />
+      {noShrink(main)}
+      {noShrink(<GridBadge label="섞임" title={MIXED_TIP} {...badgeColors("warning")} />)}
     </GridBadgeGroup>
   );
 }
 
+/** 새 물리명 — 「가안」 배지를 앞에 두어 칸이 좁아도 배지는 보이고 물리명만 말줄임된다. */
 function physCell(phys: unknown, physCnt: unknown, placeholder: unknown) {
   return (
     <GridBadgeGroup>
-      <span>{propPhysText(phys as string, physCnt as number)}</span>
-      {placeholder ? <GridBadge label="가안" {...badgeColors("warning")} /> : null}
+      {placeholder ? noShrink(<GridBadge label="가안" {...badgeColors("warning")} />) : null}
+      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {propPhysText(phys as string, physCnt as number)}
+      </span>
     </GridBadgeGroup>
   );
 }
 
+function physTip(phys: unknown, physCnt: unknown, placeholder: unknown): string {
+  const text = propPhysText(phys as string, physCnt as number);
+  return text && placeholder ? `${text} (가안)` : text;
+}
+
+// 열 폭 — 「fit」 이라 minWidth 합이 칸 폭을 넘으면 가로 스크롤이 생긴다. 배지 열을 넓힌 만큼 설명 열 바닥을 낮춰 합을 그대로 둔다.
 const LIST_COLUMNS: GridColumn[] = uiCols([
-  { key: "groupStat", header: "상태", width: 1, minWidth: 130, align: "center", render: (v, row) => statBadgeCell(v, row.mixed === true) },
+  { key: "groupStat", header: "상태", width: 1, minWidth: 150, align: "center", render: (v, row) => statBadgeCell(v, row.mixed === true) },
   { key: "columnName", header: "COLUMN_NAME", width: 2, minWidth: 150 },
-  { key: "tableCnt", header: "테이블 수", width: 1, minWidth: 110, align: "right", render: (v, row) => tableCntText(v as number, row.descCnt as number) },
+  { key: "tableCnt", header: "테이블 수", width: 1, minWidth: 100, align: "right", render: (v, row) => tableCntText(v as number, row.descCnt as number) },
   {
     key: "propLogical",
     header: "설명(용어별 띄움)",
     width: 4,
-    minWidth: 200,
+    minWidth: 170,
     render: (v, row) => String(v ?? row.cleanCmt ?? row.comments ?? ""),
     tooltip: (_v, row) => String(row.comments ?? ""),
   },
   { key: "typeText", header: "타입", width: 1, minWidth: 110, render: (v, row) => typeCellText(v as string, row.typeCnt as number) },
-  { key: "propPhys", header: "새 물리명", width: 2, minWidth: 160, render: (v, row) => physCell(v, row.physCnt, row.placeholder) },
+  {
+    key: "propPhys",
+    header: "새 물리명",
+    width: 2,
+    minWidth: 180,
+    render: (v, row) => physCell(v, row.physCnt, row.placeholder),
+    tooltip: (v, row) => physTip(v, row.physCnt, row.placeholder),
+  },
   {
     key: "dictStat",
     header: "사전",
@@ -179,14 +203,21 @@ const LIST_COLUMNS: GridColumn[] = uiCols([
 ], []);
 
 const TABLE_COLUMNS: GridColumn[] = uiCols([
-  { key: "owner", header: "OWNER", width: 1, minWidth: 100 },
-  { key: "tableName", header: "TABLE_NAME", width: 2, minWidth: 150 },
-  { key: "comments", header: "설명(원문)", width: 3, minWidth: 160, tooltip: true },
-  { key: "typeText", header: "타입", width: 1, minWidth: 110 },
+  { key: "owner", header: "OWNER", width: 1, minWidth: 90 },
+  { key: "tableName", header: "TABLE_NAME", width: 2, minWidth: 140, tooltip: true },
+  { key: "comments", header: "설명(원문)", width: 3, minWidth: 120, tooltip: true },
+  { key: "typeText", header: "타입", width: 1, minWidth: 100 },
   { key: "pkSeq", header: "PK", width: 1, minWidth: 50, align: "center" },
-  { key: "propPhys", header: "새 물리명", width: 2, minWidth: 140, render: (v, row) => physCell(v, 1, row.placeholder) },
-  { key: "procStat", header: "상태", width: 1, minWidth: 90, align: "center", render: (v) => statBadgeCell(v, false) },
-  { key: "checks", header: "확인", width: 2, minWidth: 120 },
+  {
+    key: "propPhys",
+    header: "새 물리명",
+    width: 2,
+    minWidth: 150,
+    render: (v, row) => physCell(v, 1, row.placeholder),
+    tooltip: (v, row) => physTip(v, 1, row.placeholder),
+  },
+  { key: "procStat", header: "상태", width: 1, minWidth: 100, align: "center", render: (v) => statBadgeCell(v, false) },
+  { key: "checks", header: "확인", width: 2, minWidth: 100, tooltip: true },
 ], []);
 
 function errorText(e: unknown): string {
@@ -272,6 +303,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           onHead({
             lastLoads: res.lastLoads ?? { COLUMN: null, TYPE: null },
             stateCounts: res.stateCounts ?? {},
+            rowStateCounts: res.rowStateCounts ?? {},
             totalCount: res.totalCount ?? 0,
           });
         } catch (e) {
@@ -650,11 +682,11 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   return (
     <>
       <SearchArea onSearch={handleSearch} autoSearch>
-        <SearchField label="원천 시스템" defaultKey="srcSys" type="radio" options={SRC_SYS_OPTIONS} value={filter.srcSys} onChange={(v) => setField("srcSys", v as LegacyFilter["srcSys"])} />
+        <SearchField label="원천 시스템" defaultKey="srcSys" type="select" options={SRC_SYS_OPTIONS} value={filter.srcSys} onChange={(v) => setField("srcSys", v as LegacyFilter["srcSys"])} />
         <SearchField label="테이블 묶음" defaultKey="tblGrp" type="select" options={tblGroupOptions} value={filter.tblGrp} onChange={(v) => setField("tblGrp", v)} />
         <SearchField label="테이블명" defaultKey="tableName" type="text" value={filter.tableName} onChange={(v) => setField("tableName", v)} />
         <SearchField label="컬럼명·설명" defaultKey="keyword" type="text" value={filter.keyword} onChange={(v) => setField("keyword", v)} />
-        <SearchField label="분해 결과" defaultKey="splitFilter" type="radio" options={SPLIT_FILTER_OPTIONS} className="span-2" value={filter.splitFilter} onChange={(v) => setField("splitFilter", v as LegacyFilter["splitFilter"])} />
+        <SearchField label="분해 결과" defaultKey="splitFilter" type="select" options={SPLIT_FILTER_OPTIONS} value={filter.splitFilter} onChange={(v) => setField("splitFilter", v as LegacyFilter["splitFilter"])} />
       </SearchArea>
 
       <div style={{ padding: "0 10px" }}>

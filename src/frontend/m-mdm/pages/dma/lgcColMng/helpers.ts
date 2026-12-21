@@ -85,6 +85,24 @@ export function loadLine(kind: string, load: { loadId: number; fileName?: string
   return `${kind} 회차 ${load.loadId} · ${load.fileName ?? "-"} · ${num(load.rowCnt)}행${at}`;
 }
 
+/**
+ * 머리(A-HEAD)의 적재 줄. 회차는 파일 하나의 행 수라 전체로 읽히지 않게 「최근 적재」 로 시작한다. 회차가 없으면 「적재 회차 없음」.
+ */
+export function loadHeadText(lines: readonly (string | null)[]): string {
+  const shown = lines.filter((l): l is string => !!l);
+  return shown.length > 0 ? `최근 적재: ${shown.join("  /  ")}` : "적재 회차 없음";
+}
+
+/**
+ * 머리(A-HEAD)의 조회 결과 건수 — `search` 의 rowStateCounts.ALL(테이블·컬럼 행)과 stateCounts.ALL(컬럼명 수).
+ * 둘 다 조회 조건을 따르므로 「조회 결과」 라 부른다. 행 수를 모르면 null.
+ */
+export function resultCountText(rowAll: number | null | undefined, groupAll: number | null | undefined): string | null {
+  if (rowAll == null) return null;
+  const groups = groupAll == null ? "" : ` · 컬럼명 ${num(groupAll)}종`;
+  return `조회 결과 ${num(rowAll)}행${groups}`;
+}
+
 // ── 조회조건 → params ──────────────────────────────────────────────────────
 
 /** A-FILTER → `search` params. 빈 조건은 빼고 글은 앞뒤 공백을 뺀다. 화면 쪽 번호(0부터)를 서버 쪽 번호(1부터)로 바꾼다. */

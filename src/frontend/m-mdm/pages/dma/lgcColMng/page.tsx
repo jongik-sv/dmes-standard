@@ -17,7 +17,7 @@ import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
 import { MdmPageLayout } from "@/shell";
 
 import { CandTab } from "./CandTab";
-import { loadLine, procStatBadge } from "./helpers";
+import { loadHeadText, loadLine, procStatBadge, resultCountText } from "./helpers";
 import { LegacyTab, type LegacyHead, type LegacyTabHandle } from "./LegacyTab";
 import { MapTab } from "./MapTab";
 import { HEAD_STATS, PROC_STAT_LABEL } from "./types";
@@ -91,16 +91,22 @@ export default function LgcColMngPage() {
   const buttons = tab === "legacy" ? legacyButtons : tab === "cand" ? CAND_BUTTONS : MAP_BUTTONS;
 
   const stateCounts = head?.stateCounts as Record<string, number> | undefined;
-  const loadLines = [loadLine("컬럼 목록", head?.lastLoads.COLUMN ?? null), loadLine("타입", head?.lastLoads.TYPE ?? null)].filter(Boolean);
+  const loadText = loadHeadText([loadLine("컬럼 목록", head?.lastLoads.COLUMN ?? null), loadLine("타입", head?.lastLoads.TYPE ?? null)]);
+  const resultText = resultCountText(head?.rowStateCounts.ALL, stateCounts?.ALL);
 
   return (
     <MdmPageLayout group="dma" screenId={SCREEN_ID} title="기존 컬럼 관리" buttons={buttons}>
-      {/* A-HEAD — 적재 회차·상태별 건수(탭 공통) */}
+      {/* A-HEAD — 최근 적재 회차·조회 결과 행 수·상태별 건수(탭 공통) */}
       <div
         data-testid="lgc-head"
         style={{ padding: "var(--spacing-xs) 10px", display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" }}
       >
-        <span style={{ color: "var(--color-text-secondary)" }}>{loadLines.length > 0 ? loadLines.join("  /  ") : "적재 회차 없음"}</span>
+        <span style={{ color: "var(--color-text-secondary)" }}>{loadText}</span>
+        {resultText ? (
+          <span data-testid="lgc-head-result" style={{ fontWeight: 600 }}>
+            {resultText}
+          </span>
+        ) : null}
         {HEAD_STATS.map((s) => (
           <Badge key={s} label={`${PROC_STAT_LABEL[s]} ${(stateCounts?.[s] ?? 0).toLocaleString()}`} tone={procStatBadge(s).tone} />
         ))}

@@ -82,6 +82,7 @@ describe("LgcColMngPage", () => {
               page: 1,
               pageSize: 200,
               stateCounts: { ALL: 7, NEW: 5, TERM_WAIT: 1, MIXED: 1 },
+              rowStateCounts: { ALL: 20954, NEW: 20000, TERM_WAIT: 954 },
               tblGroups: [{ tblGrp: "M47", tableCnt: 10, rowCnt: 99 }],
               lastLoads: { COLUMN: LOAD, TYPE: null },
             }),
@@ -152,9 +153,52 @@ describe("LgcColMngPage", () => {
     expect(search?.params).toEqual({ page: 1, pageSize: 200 });
     expect(mocks.grids.legacyList.data).toEqual([ROW]);
     const head = container.querySelector('[data-testid="lgc-head"]')!;
-    expect(visibleText(head)).toContain("컬럼 목록 회차 3 · cols.xlsx · 2행 · 2026-12-21 15:02");
+    expect(visibleText(head)).toContain("최근 적재: 컬럼 목록 회차 3 · cols.xlsx · 2행 · 2026-12-21 15:02");
+    expect(visibleText(container.querySelector('[data-testid="lgc-head-result"]')!)).toBe("조회 결과 20,954행 · 컬럼명 7종");
     expect(visibleText(head)).toContain("미처리 5");
     expect(visibleText(head)).toContain("용어 대기 1");
+  });
+
+  it("조회조건 — 원천 시스템·분해 결과는 고르기 칸(라디오 없음)", async () => {
+    await render();
+    expect(container.querySelectorAll('.search-field input[type="radio"]')).toHaveLength(0);
+    const fieldSelect = (label: string) => {
+      const field = Array.from(container.querySelectorAll(".search-field")).find(
+        (f) => visibleText(f.querySelector(".search-field__label")!) === label,
+      );
+      return field?.querySelector("select") ?? null;
+    };
+    const src = fieldSelect("원천 시스템");
+    const split = fieldSelect("분해 결과");
+    expect(Array.from(src!.options).map((o) => o.text)).toEqual(["전체", "MES", "APS", "DMES"]);
+    expect(Array.from(split!.options).map((o) => o.text)).toEqual(["전체", "확정 용어만", "검토 전 용어 포함", "모르는 낱말 남음", "설명 없음"]);
+    expect(split!.closest(".search-field")!.classList.contains("span-2")).toBe(false);
+  });
+
+  it("컬럼 목록 — 상태는 전체 이름 배지 하나 + 섞임 표시, 가안 배지는 물리명 앞", async () => {
+    await render();
+    type Col = { key: string; render?: (v: unknown, row: Record<string, unknown>) => unknown; tooltip?: unknown };
+    const cols = mocks.grids.legacyList.columns as Col[];
+    const draw = (key: string, row: Record<string, unknown>) => {
+      const col = cols.find((c) => c.key === key)!;
+      const host = document.createElement("div");
+      const r = createRoot(host);
+      act(() => {
+        r.render(col.render!(row[key], row) as ReturnType<typeof createElement>);
+      });
+      const badges = Array.from(host.querySelectorAll(".cm-grid-badge")).map((b) => visibleText(b));
+      const text = visibleText(host);
+      act(() => r.unmount());
+      return { badges, text };
+    };
+    expect(draw("groupStat", ROW).badges).toEqual(["용어 대기", "섞임"]);
+    expect(draw("groupStat", { ...ROW, mixed: false }).badges).toEqual(["용어 대기"]);
+    const phys = draw("propPhys", { ...ROW, propPhys: "COIL_***", physCnt: 14, placeholder: true });
+    expect(phys.badges).toEqual(["가안"]);
+    expect(phys.text.startsWith("가안")).toBe(true);
+    expect(phys.text).toContain("여러 개(14)");
+    const physCol = cols.find((c) => c.key === "propPhys")!;
+    expect((physCol.tooltip as (v: unknown, r: Record<string, unknown>) => string)("COIL_***", { physCnt: 1, placeholder: true })).toBe("COIL_*** (가안)");
   });
 
   it("행을 누르면 관련 테이블·상세를 부르고 다음 할 일·칩을 보인다", async () => {
