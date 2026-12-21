@@ -244,7 +244,7 @@ public class LgcTermCandService {
         out.put("kureModel", kure.get("model"));
         out.put("refs", store.refsMatching(cand.word()));
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
-        out.put("checks", LgcCandRules.checks(effective(fix, ai), dict, store.openCandAbbrs(), cand.candId()));
+        out.put("checks", LgcCandRules.checks(effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
         return out;
     }
 
@@ -278,7 +278,8 @@ public class LgcTermCandService {
     // ── action: candSave ──────────────────────────────────────────────
 
     /**
-     * 확정 값 저장 → 확인함(기능설계서 B-102·B-103). 담당자도 한다(역할 검사 없음, §7.3). {@code accept} 면 유추 값을 그대로 확정 값으로 쓴다.
+     * 확정 값 저장 → 확인함(기능설계서 B-102·B-103). 담당자도 한다(역할 검사 없음, §7.3). {@code accept} 면 유추 값을 그대로 확정 값으로 쓴다
+     * (별칭·동의어 목록 포함).
      * 유추 값과 다른 칸은 {@code edited}(「사람 수정」)에 남는다. 등록 끝·반려 대상은 막는다. 검사가 걸려도 저장은 한다(등록에서 막는다).
      */
     public Map<String, Object> candSave(LgcCandRequest request) {
@@ -362,9 +363,11 @@ public class LgcTermCandService {
      * 걸린 기존 컬럼만 다시 분해한다.
      *
      * <ul>
-     *   <li>새 용어: 의미 번호는 확정 값 {@code senseNo}, 없으면 1. 낱말이 용어명과 다르면 낱말을 그 용어의 별칭으로 같이 넣는다(다시 분해가
-     *       그 낱말을 찾게).</li>
-     *   <li>합성어: 구성 용어는 구성 약어로 사전에서 찾는다. 정의가 비면 「구성 용어: 시트 + 수」.</li>
+     *   <li>새 용어: 의미 번호는 확정 값 {@code senseNo}, 없으면 1. 확정 값 별칭·동의어를 같이 넣는다. 낱말이 용어명과 다르면 낱말도 넣는다 —
+     *       한글이 든 낱말은 별칭, 아니면(영문·옛 시스템 말) 동의어(다시 분해가 그 낱말을 찾게, {@link LgcCandRules#registerLists}).</li>
+     *   <li>합성어: 구성 용어는 구성 약어로 사전에서 찾는다. 정의가 비면 「구성 용어: 시트 + 수」. 별칭·동의어는 새 용어와 같다.</li>
+     *   <li>별칭·동의어: 낱말을 대표 용어에 더한 뒤, 확정 값의 다른 별칭·동의어도 하나씩 {@code aliasOf}·{@code synonymOf} 로 더한다. 낱말·대표
+     *       용어명과 같은 말은 건너뛴다.</li>
      * </ul>
      */
     public Map<String, Object> candRegister(LgcCandRequest request) {
@@ -421,50 +424,126 @@ public class LgcTermCandService {
         if (LgcCandRules.blocked(checks)) {
             throw invalid(LgcCandRules.failMessage(checks));
         }
-        TermSaveResult saved = switch (action) {
-            case LgcCandRules.ALIAS -> termMngService.aliasOf((Long) fix.get("repTermId"), cand.word());
-            case LgcCandRules.SYNONYM -> termMngService.synonymOf((Long) fix.get("repTermId"), cand.word());
-            case LgcCandRules.NEW_TERM -> termMngService.save(newTermRequest(cand.word(), fix));
-            default -> termMngService.save(compoundRequest(cand.word(), (String) fix.get("termName"),
-                    partIds(castList(fix.get("partAbbrs")), dict), (String) fix.get("definition"), (Integer) fix.get("senseNo")));
-        };
+        List<String> fixAliases = castList(fix.get("aliases"));
+        List<String> fixSynonyms = castList(fix.get("synonyms"));
+        List<String> extraWarnings = new ArrayList<>();
+        LgcCandRules.SurfaceLists added;
+        TermSaveResult saved;
+        switch (action) {
+            case LgcCandRules.ALIAS, LgcCandRules.SYNONYM -> {
+                Long rep = (Long) fix.get("repTermId");
+                boolean alias = LgcCandRules.ALIAS.equals(action);
+                saved = alias ? termMngService.aliasOf(rep, cand.word()) : termMngService.synonymOf(rep, cand.word());
+                added = addExtras(rep, cand.word(), dict, fixAliases, fixSynonyms, extraWarnings);
+                added = alias ? new LgcCandRules.SurfaceLists(prepend(cand.word(), added.aliases()), added.synonyms())
+                        : new LgcCandRules.SurfaceLists(added.aliases(), prepend(cand.word(), added.synonyms()));
+            }
+            case LgcCandRules.NEW_TERM -> {
+                added = LgcCandRules.registerLists(cand.word(), (String) fix.get("termName"), fixAliases, fixSynonyms);
+                saved = termMngService.save(newTermRequest(fix, added));
+            }
+            default -> {
+                added = LgcCandRules.registerLists(cand.word(), (String) fix.get("termName"), fixAliases, fixSynonyms);
+                saved = termMngService.save(compoundRequest((String) fix.get("termName"), partIds(castList(fix.get("partAbbrs")), dict),
+                        (String) fix.get("definition"), (Integer) fix.get("senseNo"), added));
+            }
+        }
         if (!saved.isSaved() || saved.getTermId() == null) {
             throw invalid("용어를 저장하지 못했습니다(영향 확인 필요): " + cand.word());
         }
         store.register(candId, saved.getTermId(), null);
         LgcCandCollector.Resplit r = collector.resplit(store.linkedRowIds(List.of(candId)));
         out.put("termId", saved.getTermId());
-        out.put("message", warningText(saved));
-        out.put("warnings", saved.getWarnings());
+        List<String> warnings = new ArrayList<>(saved.getWarnings() == null ? List.of() : saved.getWarnings());
+        extraWarnings.forEach(w -> {
+            if (!warnings.contains(w)) {
+                warnings.add(w);
+            }
+        });
+        String text = warningText(saved);
+        out.put("message", text);
+        out.put("warnings", warnings);
+        out.put("aliases", added.aliases());
+        out.put("synonyms", added.synonyms());
         out.put("resplit", r.rows());
         return out;
     }
 
-    private static TermSaveRequest newTermRequest(String word, Map<String, Object> fix) {
+    /**
+     * 별칭·동의어 조치의 덧붙임 — 확정 값의 다른 별칭·동의어를 대표 용어 {@code rep} 에 하나씩 더한다. 낱말·대표 용어명과 같은 말·이미 더한 말은
+     * 건너뛴다(용어 관리 경로가 표기와 같은 말을 거부해 대상 전체가 실패하지 않게). 더한 말을 돌려준다.
+     */
+    private LgcCandRules.SurfaceLists addExtras(Long rep, String word, TermDictionary dict, List<String> aliases, List<String> synonyms,
+                                                List<String> warnings) {
+        java.util.Set<String> skip = new java.util.HashSet<>();
+        skip.add(TermSurfaces.key(word));
+        dict.all().stream().filter(t -> t.termId().equals(rep)).findFirst().ifPresent(t -> skip.add(TermSurfaces.key(t.termName())));
+        List<String> doneA = new ArrayList<>();
+        List<String> doneS = new ArrayList<>();
+        for (String a : aliases) {
+            if (a.contains(",") || !skip.add(TermSurfaces.key(a))) {
+                continue;
+            }
+            collect(termMngService.aliasOf(rep, a), warnings);
+            doneA.add(a);
+        }
+        for (String s : synonyms) {
+            if (s.contains(",") || !skip.add(TermSurfaces.key(s))) {
+                continue;
+            }
+            collect(termMngService.synonymOf(rep, s), warnings);
+            doneS.add(s);
+        }
+        return new LgcCandRules.SurfaceLists(doneA, doneS);
+    }
+
+    private static void collect(TermSaveResult r, List<String> warnings) {
+        if (r != null && r.getWarnings() != null) {
+            r.getWarnings().stream().filter(w -> !warnings.contains(w)).forEach(warnings::add);
+        }
+    }
+
+    private static List<String> prepend(String word, List<String> list) {
+        List<String> out = new ArrayList<>();
+        out.add(word);
+        out.addAll(list);
+        return out;
+    }
+
+    private static TermSaveRequest newTermRequest(Map<String, Object> fix, LgcCandRules.SurfaceLists lists) {
         TermSaveRequest r = new TermSaveRequest();
-        String termName = (String) fix.get("termName");
-        r.setTermName(termName);
+        r.setTermName((String) fix.get("termName"));
         r.setSenseNo(fix.get("senseNo") == null ? 1 : (Integer) fix.get("senseNo"));
         r.setDefinition((String) fix.get("definition"));
         r.setEngName((String) fix.get("engName"));
         r.setEngAbbr((String) fix.get("engAbbr"));
-        if (!TermSurfaces.key(word).equals(TermSurfaces.key(termName)) && !word.contains(",")) {
-            r.setAliases(word);
-        }
+        setLists(r, lists);
         return r;
     }
 
-    private static TermSaveRequest compoundRequest(String word, String termName, List<TermEntry> parts, String definition, Integer senseNo) {
+    private static TermSaveRequest compoundRequest(String termName, List<TermEntry> parts, String definition, Integer senseNo,
+                                                   LgcCandRules.SurfaceLists lists) {
         TermSaveRequest r = new TermSaveRequest();
         r.setTermName(termName);
         r.setSenseNo(senseNo == null ? 1 : senseNo);
         r.setDefinition(definition == null || definition.isBlank()
                 ? "구성 용어: " + parts.stream().map(TermEntry::termName).collect(Collectors.joining(" + ")) : definition);
         r.setPartIds(parts.stream().map(t -> String.valueOf(t.termId())).collect(Collectors.joining(",")));
-        if (word != null && !TermSurfaces.key(word).equals(TermSurfaces.key(termName)) && !word.contains(",")) {
-            r.setAliases(word);
-        }
+        setLists(r, lists);
         return r;
+    }
+
+    /** 용어 관리 저장은 별칭·동의어를 쉼표 글로 받는다(TermSaveRequest) — 쉼표가 든 말은 목록 다듬기에서 이미 나뉘었다. */
+    private static void setLists(TermSaveRequest r, LgcCandRules.SurfaceLists lists) {
+        if (lists == null) {
+            return;
+        }
+        if (!lists.aliases().isEmpty()) {
+            r.setAliases(String.join(",", lists.aliases()));
+        }
+        if (!lists.synonyms().isEmpty()) {
+            r.setSynonyms(String.join(",", lists.synonyms()));
+        }
     }
 
     private static List<TermEntry> partIds(List<String> abbrs, TermDictionary dict) {
@@ -639,7 +718,7 @@ public class LgcTermCandService {
                 removedFrom.add(m);
             }
         }
-        TermSaveResult saved = termMngService.save(compoundRequest(null, termName, parts, req.getDefinition(), null));
+        TermSaveResult saved = termMngService.save(compoundRequest(termName, parts, req.getDefinition(), null, null));
         if (!saved.isSaved() || saved.getTermId() == null) {
             throw invalid("합성어를 저장하지 못했습니다: " + termName);
         }

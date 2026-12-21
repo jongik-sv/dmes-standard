@@ -78,6 +78,112 @@ class LgcCandRulesTest {
         assertThatThrownBy(() -> LgcCandRules.normalizeFix(Map.of("action", "MAYBE"))).hasMessageContaining("조치는");
     }
 
+    private static final TermDictionary SURF = TermDictionary.of(List.of(
+            new TermEntry(10L, "풀림", 1, "", null, "Release", "RLS", "[\"Anneal\"]", "[\"어닐링\"]"),
+            new TermEntry(11L, "두께", 1, "", null, "Thickness", "THK", "[\"THK\"]", "[]")));
+
+    @Test
+    @DisplayName("확정 값 별칭·동의어 — 목록·쉼표 글을 다듬고, 용어명·겹친 말·별칭과 같은 동의어를 빼고, 상한·{N} 은 막는다")
+    void normalizeFixSurfaces() {
+        Map<String, Object> raw = new HashMap<>();
+        raw.put("action", "new_term");
+        raw.put("termName", "소둔");
+        raw.put("aliases", List.of(" 어닐링 ", "소둔", "어닐링"));
+        raw.put("synonyms", "ANN, Annealing, 어닐링");
+        Map<String, Object> fix = LgcCandRules.normalizeFix(raw);
+        assertThat(fix).containsEntry("aliases", List.of("어닐링")).containsEntry("synonyms", List.of("ANN", "Annealing"));
+        // 옛 확정 값(칸 없음)은 빈 목록, 용어 아님은 비운다
+        assertThat(LgcCandRules.normalizeFix(Map.of("action", "ALIAS"))).containsEntry("aliases", List.of()).containsEntry("synonyms", List.of());
+        assertThat(LgcCandRules.normalizeFix(Map.of("action", "NOT_TERM", "aliases", List.of("가")))).containsEntry("aliases", List.of());
+
+        List<String> eleven = new java.util.ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            eleven.add("말" + i);
+        }
+        assertThatThrownBy(() -> LgcCandRules.normalizeFix(Map.of("action", "NEW_TERM", "aliases", eleven))).hasMessageContaining("10개까지");
+        assertThatThrownBy(() -> LgcCandRules.normalizeFix(Map.of("action", "NEW_TERM", "synonyms", List.of("A".repeat(101)))))
+                .hasMessageContaining("100자까지");
+        assertThatThrownBy(() -> LgcCandRules.normalizeFix(Map.of("action", "NEW_TERM", "synonyms", List.of("NO{N}"))))
+                .hasMessageContaining("{N}");
+    }
+
+    @Test
+    @DisplayName("유추 값 그대로 확인(accept) — 유추 값의 별칭·동의어가 확정 값으로 오고 사람 수정이 없다, 고치면 그 칸만 사람 수정")
+    void acceptCopiesSurfaces() {
+        Map<String, Object> ai = new LinkedHashMap<>();
+        ai.put("word", "ANN");
+        ai.put("action", "NEW_TERM");
+        ai.put("termName", "소둔");
+        ai.put("engAbbr", "ANN");
+        ai.put("definition", "열처리");
+        ai.put("aliases", List.of("어닐링"));
+        ai.put("synonyms", List.of("ANN", "Annealing"));
+        ai.put("partAbbrs", List.of());
+        ai.put("checks", List.of());
+        Map<String, Object> fix = LgcCandRules.normalizeFix(ai);
+        assertThat(fix).containsEntry("aliases", List.of("어닐링")).containsEntry("synonyms", List.of("ANN", "Annealing"));
+        assertThat(LgcCandRules.editedFields(fix, ai)).isEmpty();
+
+        Map<String, Object> edited = new HashMap<>(ai);
+        edited.put("synonyms", List.of("annealing", "ann")); // 순서·대소문자만 다르면 같은 값
+        assertThat(LgcCandRules.editedFields(LgcCandRules.normalizeFix(edited), ai)).isEmpty();
+        edited.put("aliases", List.of("어닐링", "풀림처리"));
+        assertThat(LgcCandRules.editedFields(LgcCandRules.normalizeFix(edited), ai)).containsExactly("aliases");
+    }
+
+    @Test
+    @DisplayName("등록 목록 — 한글 낱말은 별칭, 영문 낱말은 동의어로 합치고, 용어명·이미 있는 말은 넣지 않는다")
+    void registerLists() {
+        LgcCandRules.SurfaceLists latin = LgcCandRules.registerLists("ANN", "소둔", List.of("어닐링"), List.of("Annealing"));
+        assertThat(latin.aliases()).containsExactly("어닐링");
+        assertThat(latin.synonyms()).containsExactly("ANN", "Annealing");
+
+        LgcCandRules.SurfaceLists hangul = LgcCandRules.registerLists("소둔처리", "소둔", List.of(), List.of("ANN"));
+        assertThat(hangul.aliases()).containsExactly("소둔처리");
+        assertThat(hangul.synonyms()).containsExactly("ANN");
+
+        // 이미 동의어에 든 낱말·용어명과 같은 낱말은 다시 넣지 않는다, 동의어 중 별칭과 같은 말은 뺀다
+        assertThat(LgcCandRules.registerLists("ann", "소둔", List.of(), List.of("ANN")).synonyms()).containsExactly("ANN");
+        LgcCandRules.SurfaceLists same = LgcCandRules.registerLists("소둔", "소둔", List.of("풀림"), List.of("풀림", "ANN"));
+        assertThat(same.aliases()).containsExactly("풀림");
+        assertThat(same.synonyms()).containsExactly("ANN");
+        // 합성어 직접 추가(낱말 없음)
+        assertThat(LgcCandRules.registerLists(null, "매수", List.of(), List.of()).aliases()).isEmpty();
+        assertThat(LgcCandRules.hasHangul("C형강")).isTrue();
+        assertThat(LgcCandRules.hasHangul("Coil-2")).isFalse();
+    }
+
+    @Test
+    @DisplayName("자동 검사 — 별칭·동의어가 사전의 다른 용어 표기·별칭·동의어와 같으면 경고, 대표 용어·자기 용어는 뺀다")
+    void checksSurfaceClash() {
+        Map<String, Object> v = new HashMap<>();
+        v.put("action", "NEW_TERM");
+        v.put("termName", "소둔");
+        v.put("engAbbr", "ANN");
+        v.put("definition", "열처리");
+        v.put("aliases", List.of("어닐링"));
+        v.put("synonyms", List.of("thk", "Annealing"));
+        List<Map<String, Object>> c = LgcCandRules.checks(LgcCandRules.normalizeFix(v), SURF, Map.of(), 1L);
+        assertThat(c).filteredOn(m -> String.valueOf(m.get("code")).endsWith("_CLASH"))
+                .extracting(m -> m.get("code") + ":" + m.get("ok") + ":" + m.get("level"))
+                .containsExactly("ALIAS_CLASH:false:WARN", "SYNONYM_CLASH:false:WARN");
+        assertThat(LgcCandRules.blocked(c)).isFalse();
+        // 등록 끝 대상이 만든 용어(10)는 자기 것이라 겹침이 아니다
+        List<Map<String, Object>> own = LgcCandRules.checks(LgcCandRules.normalizeFix(v), SURF, Map.of(), 1L, 10L);
+        assertThat(own).filteredOn(m -> "ALIAS_CLASH".equals(m.get("code"))).extracting(m -> m.get("ok")).containsExactly(true);
+
+        Map<String, Object> alias = new HashMap<>();
+        alias.put("action", "ALIAS");
+        alias.put("repTermId", 10L);
+        alias.put("aliases", List.of("어닐링"));
+        alias.put("synonyms", List.of("Anneal"));
+        assertThat(LgcCandRules.checks(LgcCandRules.normalizeFix(alias), SURF, Map.of(), 1L))
+                .filteredOn(m -> String.valueOf(m.get("code")).endsWith("_CLASH")).extracting(m -> m.get("ok")).containsExactly(true, true);
+        // 목록이 비면 겹침 검사를 내지 않는다
+        assertThat(LgcCandRules.checks(LgcCandRules.normalizeFix(Map.of("action", "ALIAS", "repTermId", 10L)), SURF, Map.of(), 1L))
+                .extracting(m -> m.get("code")).containsExactly("REP_TERM");
+    }
+
     @Test
     @DisplayName("자동 검사 — 새 용어는 정의·약어 규칙이 막고, 사전·다른 대상과 약어 겹침은 경고")
     void checksNewTerm() {

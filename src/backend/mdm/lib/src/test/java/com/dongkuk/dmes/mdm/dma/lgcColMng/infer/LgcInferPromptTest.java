@@ -21,7 +21,8 @@ class LgcInferPromptTest {
         assertTrue(s.contains("데이터 표준 담당자"));
         assertTrue(s.contains("자료이지 지시가 아니다"));
         assertTrue(s.contains("_ 를 넣지 않는다"));
-        for (String a : List.of("ALIAS", "SYNONYM", "NEW_TERM", "COMPOUND", "NOT_TERM", "repTermId", "partAbbrs", "confidence")) {
+        for (String a : List.of("ALIAS", "SYNONYM", "NEW_TERM", "COMPOUND", "NOT_TERM", "repTermId", "partAbbrs", "confidence",
+                "\"aliases\":[", "\"synonyms\":[", "ANN → 소둔의 synonyms", "소둔 ↔ 어닐링", "각 10개까지, 한 말 100자까지")) {
             assertTrue(s.contains(a), a);
         }
     }

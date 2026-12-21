@@ -3,6 +3,11 @@ package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 import com.dongkuk.dmes.mdm.common.support.MdmTemporalBinder;
 import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcTokenSimilarity;
+import com.dongkuk.dmes.mdm.dma.naming.TermCandidate;
+import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
+import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
+import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
+import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Types;
@@ -43,11 +48,14 @@ public class LgcInferJdbcStore implements LgcInferStore {
     private final NamedParameterJdbcTemplate jdbc;
     private final MdmTemporalBinder temporal;
     private final LgcTokenSimilarity similarity;
+    private final MdmTermRepository termRepository;
 
-    public LgcInferJdbcStore(JdbcTemplate jdbc, MdmTemporalBinder temporal, LgcTokenSimilarity similarity) {
+    public LgcInferJdbcStore(JdbcTemplate jdbc, MdmTemporalBinder temporal, LgcTokenSimilarity similarity,
+                             MdmTermRepository termRepository) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.temporal = temporal;
         this.similarity = similarity;
+        this.termRepository = termRepository;
     }
 
     @Override
@@ -285,6 +293,30 @@ public class LgcInferJdbcStore implements LgcInferStore {
             jdbc.query("SELECT A.TERM_ID, UPPER(A.ENG_ABBR) ABBR FROM TB_MDM_TERM A WHERE UPPER(A.ENG_ABBR) IN (:abbrs)"
                     + " ORDER BY A.TERM_ID", new MapSqlParameterSource("abbrs", chunk),
                     rs -> { out.computeIfAbsent(rs.getString("ABBR"), k -> new ArrayList<>()).add(rs.getLong("TERM_ID")); });
+        }
+        return out;
+    }
+
+    @Override
+    public Map<String, List<LgcInferCheck.SurfaceHit>> termsBySurface(Collection<String> words) {
+        Map<String, List<LgcInferCheck.SurfaceHit>> out = new HashMap<>();
+        if (words == null || words.isEmpty()) {
+            return out;
+        }
+        // 분해와 같은 색인(표기·별칭·동의어) — 묶음마다 한 번 읽는다(I26 캐시 없음)
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        for (String w : words) {
+            String key = TermSurfaces.key(w);
+            if (key.isEmpty() || out.containsKey(key)) {
+                continue;
+            }
+            List<LgcInferCheck.SurfaceHit> hits = new ArrayList<>();
+            for (TermCandidate c : dict.candidates(TermSurfaces.strip(w))) {
+                hits.add(new LgcInferCheck.SurfaceHit(c.term().termId(), c.term().termName(), c.via().name()));
+            }
+            if (!hits.isEmpty()) {
+                out.put(key, hits);
+            }
         }
         return out;
     }

@@ -27,6 +27,12 @@ public interface LgcInferStore {
     /** 대문자 약어 → 그 약어를 쓰는 용어 ID(ID 순). 없는 약어는 빠진다. */
     Map<String, List<Long>> termIdsByAbbr(Collection<String> abbrs);
 
+    /**
+     * 말 → 그 말을 표기·별칭·동의어로 가진 사전 용어. 열쇠는 {@code TermSurfaces.key}(끝의 괄호를 떼고 대문자). 아무 용어에도 없는 말은 빠진다.
+     * 별칭·동의어 겹침 검사({@code ALIAS_CLASH}·{@code SYNONYM_CLASH})에 쓴다.
+     */
+    Map<String, List<LgcInferCheck.SurfaceHit>> termsBySurface(Collection<String> words);
+
     /** 유추 값 저장 — {@code AI_JSON}, 유추 전 → 유추됨, {@code INFER_ERR} 비움. 고친 행 수. */
     int saveResult(long candId, String aiJson, AuditStamp stamp);
 

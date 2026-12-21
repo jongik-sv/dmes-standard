@@ -34,6 +34,14 @@ public final class LgcInferPrompt {
             - COMPOUND: 사전 용어 여럿을 이은 합성어(예 매수 = 시트 SHT + 수 CNT). partAbbrs = 구성 용어 약어를 순서대로.
             - NOT_TERM: 용어가 아님(조사·기호·깨진 글자·의미 없는 조각).
 
+            [별칭 aliases·동의어 synonyms — 글자 목록]
+            - aliases(별칭): 같은 뜻의 MES 안 다른 말, 주로 한글 변형(예 소둔 ↔ 어닐링, 줄임말·옛 표기).
+            - synonyms(동의어): 다른 시스템에서 쓰는 말, 주로 영문·옛 시스템 말(예 소둔 → ANN, Annealing).
+            - NEW_TERM·COMPOUND 는 근거(descriptions·columnNames·abbrHints·refs)에서 찾아 채운다. 근거에 없으면 [] 로 둔다. 지어내지 않는다.
+            - 낱말(word)이 termName 과 다르면 낱말도 넣는다: 영문·옛 시스템 말이면 synonyms(예 ANN → 소둔의 synonyms), 한글 변형이면 aliases.
+            - ALIAS·SYNONYM 은 낱말 말고 대표 용어에 더할 다른 말이 근거에 있을 때만 넣는다. NOT_TERM 은 둘 다 [].
+            - termName 과 같은 말은 넣지 않는다. 한 말은 한쪽에만 넣는다. 각 %d개까지, 한 말 %d자까지, 쉼표를 넣지 않는다.
+
             [DMES 약어 규칙]
             - 영문 대문자와 숫자만 쓴다(A-Z, 0-9). 50자 이하.
             - 단일어(NEW_TERM) 약어에는 _ 를 넣지 않는다. 여러 말을 이은 것은 COMPOUND 로 한다.
@@ -49,10 +57,11 @@ public final class LgcInferPrompt {
             [출력] 낱말마다 한 항목, 입력 순서대로:
             [{"word":"입력 낱말 그대로","action":"ALIAS|SYNONYM|NEW_TERM|COMPOUND|NOT_TERM","termName":"용어명",
               "engAbbr":"약어","engName":"영문 풀네임","definition":"한 문장 정의","repTermId":숫자 또는 null,
+              "aliases":["말",...] 또는 [],"synonyms":["말",...] 또는 [],
               "partAbbrs":["약어",...] 또는 [],"confidence":"H|M|L","reason":"근거 한 줄"}]
-            - 해당 없는 칸은 null(partAbbrs 는 []).
+            - 해당 없는 칸은 null(partAbbrs·aliases·synonyms 는 []).
             - repTermId 는 입력(kure·sameAbbrTerms)에 나온 termId 만 쓴다. 지어내지 않는다.
-            """.formatted(DATA_OPEN, DATA_CLOSE);
+            """.formatted(DATA_OPEN, DATA_CLOSE, LgcInferCheck.WORDS_MAX, LgcInferCheck.WORD_MAX);
 
     private LgcInferPrompt() {
     }

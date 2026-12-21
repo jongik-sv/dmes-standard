@@ -184,6 +184,60 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void C4b_새_용어는_별칭_동의어를_같이_넣고_영문_낱말은_동의어로_간다() throws Exception {
+        load(row("A", "TB_A", "COIL_ANN", "코일 ANN"));
+        long cand = candIdOf("ANN");
+        ObjectNode f = fix("NEW_TERM").put("termName", "소둔").put("engAbbr", "ANN").put("definition", "금속을 가열 후 천천히 식히는 열처리");
+        f.putArray("aliases").add("어닐링").add("코일");
+        f.putArray("synonyms").add("Annealing");
+        JsonNode saved = result(post("candSave", STD_ADMIN, saveParams(cand, f)));
+        assertEquals("[\"어닐링\",\"코일\"]", saved.path("fix").path("aliases").toString());
+        JsonNode clash = null;
+        for (JsonNode c : saved.path("checks")) {
+            if ("ALIAS_CLASH".equals(c.path("code").asText())) {
+                clash = c;
+            }
+        }
+        assertTrue(clash != null && !clash.path("ok").asBoolean(true) && "WARN".equals(clash.path("level").asText()), saved.toString());
+
+        ((ArrayNode) f.get("aliases")).remove(1);
+        result(post("candSave", STD_ADMIN, saveParams(cand, f)));
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", cand)));
+        assertEquals("[\"Annealing\"]", view.path("fix").path("synonyms").toString(), view.path("fix").toString());
+
+        JsonNode r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(cand))));
+        assertEquals(1, r.path("okCount").asInt(), r.toString());
+        JsonNode one = r.path("results").get(0);
+        assertEquals("[\"어닐링\"]", one.path("aliases").toString(), one.toString());
+        assertEquals("[\"ANN\",\"Annealing\"]", one.path("synonyms").toString(), "영문 낱말은 동의어 앞에");
+        long term = termId("소둔");
+        String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, term);
+        String synonyms = jdbc.queryForObject("SELECT SYNONYMS FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, term);
+        assertTrue(aliases.contains("어닐링") && !aliases.contains("ANN"), aliases);
+        assertTrue(synonyms.contains("ANN") && synonyms.contains("Annealing"), synonyms);
+        assertEquals("SPLIT", statOf("COIL_ANN"), "동의어로 넣은 낱말을 다시 분해가 찾는다");
+    }
+
+    @Test
+    void C4c_별칭_조치는_다른_별칭_동의어도_대표_용어에_더한다() throws Exception {
+        load(row("A", "TB_A", "COIL_THK", "코일 두게"));
+        long cand = candIdOf("두게");
+        long thk = termId("두께");
+        ObjectNode f = fix("ALIAS").put("repTermId", thk);
+        f.putArray("aliases").add("두깨").add("두께");
+        f.putArray("synonyms").add("Thickness");
+        result(post("candSave", STD_ADMIN, saveParams(cand, f)));
+
+        JsonNode r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(cand))));
+        assertEquals(1, r.path("okCount").asInt(), r.toString());
+        String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, thk);
+        String synonyms = jdbc.queryForObject("SELECT SYNONYMS FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, thk);
+        assertTrue(aliases.contains("두게") && aliases.contains("두깨"), aliases);
+        assertTrue(synonyms.contains("Thickness"), synonyms);
+        assertEquals("REGISTERED", candStat(cand));
+    }
+
+    @Test
     void C5_별칭_바로_등록과_등록_취소() throws Exception {
         load(row("A", "TB_A", "COIL_THK", "코일 두꼐"));
         long cand = candIdOf("두꼐");

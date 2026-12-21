@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
+import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -15,8 +16,13 @@ import java.util.regex.Pattern;
  * LLM 항목 서버 검사(설계 §8.1 ⑤·§9.3, 순수). 모양·대표 용어 있음·약어 규칙을 보고, 어긋난 칸만 비운 뒤 검사 결과를 {@code checks} 에 남긴다.
  * 결과는 {@code AI_JSON} 에 그대로 쓰는 맵이다.
  *
- * <p>{@code AI_JSON} 모양: {@code word, action, termName, engAbbr, engName, definition, repTermId, partAbbrs, partTermIds,
- * confidence, reason, model, at, checks[{field, code, level, message}]}. {@code level} = {@code ERROR}(칸을 비움)·{@code WARN}(값은 둠).
+ * <p>{@code AI_JSON} 모양: {@code word, action, termName, engAbbr, engName, definition, aliases, synonyms, repTermId, partAbbrs,
+ * partTermIds, confidence, reason, model, at, checks[{field, code, level, message}]}. {@code level} = {@code ERROR}(칸을 비움)·{@code WARN}
+ * (값은 둠).
+ *
+ * <p>별칭({@code aliases}) = MES 안 같은 뜻의 다른 말(소둔 ↔ 어닐링), 동의어({@code synonyms}) = 다른 시스템의 말(ANN·Annealing). 둘 다 글자
+ * 목록이다 — 다듬고, 쉼표로 나누고, {@value #WORDS_MAX}개·{@value #WORD_MAX}자까지 두고, 용어명과 같은 말·{@code {N}} 이 든 말은 뺀다. 사전의 다른
+ * 용어(대표 용어 빼고) 표기·별칭·동의어와 겹치면 {@code ALIAS_CLASH}·{@code SYNONYM_CLASH}(WARN) 를 남긴다.
  */
 public final class LgcInferCheck {
 
@@ -27,6 +33,9 @@ public final class LgcInferCheck {
     static final int ENG_NAME_MAX = 400;
     static final int DEFINITION_MAX = 1000;
     static final int REASON_MAX = 500;
+    /** 별칭·동의어 목록 상한 — 개수·한 말 글자 수. */
+    public static final int WORDS_MAX = 10;
+    public static final int WORD_MAX = 100;
     /** 단일 약어 — 대문자·숫자. */
     static final Pattern SINGLE_ABBR = Pattern.compile("[A-Z0-9]+");
     /** 약어 전체 — 대문자·숫자를 _ 로 이음. */
@@ -35,13 +44,46 @@ public final class LgcInferCheck {
     private LgcInferCheck() {
     }
 
-    /** 사전 조회 결과 — 쓰기 트랜잭션에서 묶음 항목 전체를 한 번에 읽는다. */
-    public record Dict(Set<Long> termIds, Map<String, List<Long>> abbrToTermIds) {
+    /**
+     * 사전 조회 결과 — 쓰기 트랜잭션에서 묶음 항목 전체를 한 번에 읽는다.
+     *
+     * @param surfaces 말의 비교 열쇠({@link TermSurfaces#key}) → 그 말을 표기·별칭·동의어로 가진 용어
+     */
+    public record Dict(Set<Long> termIds, Map<String, List<Long>> abbrToTermIds, Map<String, List<SurfaceHit>> surfaces) {
 
         public Dict {
             termIds = termIds == null ? Set.of() : termIds;
             abbrToTermIds = abbrToTermIds == null ? Map.of() : abbrToTermIds;
+            surfaces = surfaces == null ? Map.of() : surfaces;
         }
+
+        public Dict(Set<Long> termIds, Map<String, List<Long>> abbrToTermIds) {
+            this(termIds, abbrToTermIds, Map.of());
+        }
+    }
+
+    /** 말 하나를 가진 사전 용어 — {@code via} = {@code NAME}·{@code ALIAS}·{@code SYNONYM}. */
+    public record SurfaceHit(long termId, String termName, String via) {
+    }
+
+    /** 항목들의 별칭·동의어 말(다듬기 전, 겹침 조회용). */
+    public static Set<String> surfaceWords(Collection<JsonNode> items) {
+        Set<String> out = new LinkedHashSet<>();
+        for (JsonNode n : items) {
+            for (String f : List.of("aliases", "synonyms")) {
+                JsonNode arr = n.get(f);
+                if (arr != null && arr.isArray()) {
+                    arr.forEach(e -> {
+                        if (e.isTextual()) {
+                            splitComma(e.asText()).forEach(out::add);
+                        }
+                    });
+                } else if (arr != null && arr.isTextual()) {
+                    out.addAll(splitComma(arr.asText()));
+                }
+            }
+        }
+        return out;
     }
 
     /** 항목들이 가리키는 대표 용어 ID(숫자로 읽히는 것만). */
@@ -107,6 +149,18 @@ public final class LgcInferCheck {
         out.put("engAbbr", engAbbr);
         out.put("engName", str(item, "engName", ENG_NAME_MAX, checks));
         out.put("definition", str(item, "definition", DEFINITION_MAX, checks));
+        String termName = (String) out.get("termName");
+        List<String> aliases = words(item, "aliases", "별칭", termName, checks);
+        List<String> synonyms = words(item, "synonyms", "동의어", termName, checks);
+        Set<String> aliasKeys = new LinkedHashSet<>();
+        aliases.forEach(a -> aliasKeys.add(TermSurfaces.key(a)));
+        synonyms = new ArrayList<>(synonyms.stream().filter(x -> !aliasKeys.contains(TermSurfaces.key(x))).toList());
+        if ("NOT_TERM".equals(action)) {
+            aliases = List.of();
+            synonyms = List.of();
+        }
+        out.put("aliases", aliases);
+        out.put("synonyms", synonyms);
 
         // 대표 용어 — 별칭·동의어에 필요, 사전에 있어야 한다
         JsonNode repNode = item.get("repTermId");
@@ -121,6 +175,8 @@ public final class LgcInferCheck {
             checks.add(issue("repTermId", "REP_TERM_REQUIRED", "WARN", "별칭·동의어에는 대표 용어가 필요합니다"));
         }
         out.put("repTermId", repTermId);
+        clash(aliases, "aliases", "ALIAS_CLASH", "별칭", repTermId, dict, checks);
+        clash(synonyms, "synonyms", "SYNONYM_CLASH", "동의어", repTermId, dict, checks);
 
         // 구성 용어 — 사전 약어로 찾는다. 합성어 약어는 구성 약어를 _ 로 이은 값(결정 10)
         List<String> parts = partList(item.get("partAbbrs"));
@@ -218,6 +274,108 @@ public final class LgcInferCheck {
             return s.substring(0, max);
         }
         return s;
+    }
+
+    /**
+     * 별칭·동의어 칸 — 배열(또는 쉼표 글)의 글자 원소를 다듬고 쉼표로 나눈다. 글자가 아닌 원소·{@value #WORD_MAX}자 넘는 말·{@code {N}} 이 든 말은
+     * 빼고 WARN, {@value #WORDS_MAX}개 넘으면 앞 {@value #WORDS_MAX}개만 두고 WARN. 용어명과 같은 말·겹친 말은 조용히 뺀다.
+     */
+    private static List<String> words(JsonNode item, String field, String label, String termName, List<Map<String, Object>> checks) {
+        JsonNode n = item.get(field);
+        List<String> raw = new ArrayList<>();
+        if (n == null || n.isNull()) {
+            return raw;
+        }
+        if (n.isTextual()) {
+            raw.addAll(splitComma(n.asText()));
+        } else if (n.isArray()) {
+            boolean badType = false;
+            for (JsonNode e : n) {
+                if (e.isTextual()) {
+                    raw.addAll(splitComma(e.asText()));
+                } else if (!e.isNull()) {
+                    badType = true;
+                }
+            }
+            if (badType) {
+                checks.add(issue(field, "BAD_TYPE", "WARN", label + " 중 글자가 아닌 값을 뺐습니다"));
+            }
+        } else {
+            checks.add(issue(field, "BAD_TYPE", "ERROR", label + "은(는) 글자 목록이어야 합니다"));
+            return raw;
+        }
+        String nameKey = termName == null ? null : TermSurfaces.key(termName);
+        Set<String> seen = new LinkedHashSet<>();
+        List<String> out = new ArrayList<>();
+        List<String> tooLong = new ArrayList<>();
+        List<String> slot = new ArrayList<>();
+        for (String w : raw) {
+            if (w.length() > WORD_MAX) {
+                tooLong.add(cut(w, 20) + "…");
+                continue;
+            }
+            if (w.contains("{")) {
+                slot.add(w);
+                continue;
+            }
+            String k = TermSurfaces.key(w);
+            if (k.isEmpty() || k.equals(nameKey) || !seen.add(k)) {
+                continue;
+            }
+            out.add(w);
+        }
+        if (!tooLong.isEmpty()) {
+            checks.add(issue(field, "TOO_LONG", "WARN", WORD_MAX + "자 넘는 " + label + "을(를) 뺐습니다: " + String.join(", ", tooLong)));
+        }
+        if (!slot.isEmpty()) {
+            checks.add(issue(field, "BAD_WORD", "WARN", "{N} 이 든 " + label + "은(는) 넣지 않습니다: " + String.join(", ", slot)));
+        }
+        if (out.size() > WORDS_MAX) {
+            checks.add(issue(field, "TOO_MANY", "WARN", label + "은(는) " + WORDS_MAX + "개까지 둡니다(" + out.size() + "개 중 앞 " + WORDS_MAX + "개)"));
+            return new ArrayList<>(out.subList(0, WORDS_MAX));
+        }
+        return out;
+    }
+
+    /** 사전의 다른 용어(대표 용어 빼고) 표기·별칭·동의어와 같은 말 — WARN 하나에 모아 남긴다. 값은 둔다. */
+    private static void clash(List<String> words, String field, String code, String label, Long repTermId, Dict dict,
+                              List<Map<String, Object>> checks) {
+        List<String> found = new ArrayList<>();
+        for (String w : words) {
+            for (SurfaceHit h : dict.surfaces().getOrDefault(TermSurfaces.key(w), List.of())) {
+                if (repTermId != null && repTermId == h.termId()) {
+                    continue;
+                }
+                found.add("「" + w + "」 → 용어 「" + h.termName() + "」(" + h.termId() + ")" + viaText(h.via()));
+            }
+        }
+        if (!found.isEmpty()) {
+            checks.add(issue(field, code, "WARN", label + "이(가) 사전의 다른 용어와 겹칩니다: " + String.join(", ", found)));
+        }
+    }
+
+    static String viaText(String via) {
+        return switch (via == null ? "" : via) {
+            case "NAME" -> " 표기";
+            case "ALIAS" -> " 별칭";
+            case "SYNONYM" -> " 동의어";
+            default -> "";
+        };
+    }
+
+    /** 쉼표(전각 포함)로 나누고 다듬는다. 빈 조각 뺌. */
+    static List<String> splitComma(String s) {
+        List<String> out = new ArrayList<>();
+        if (s == null) {
+            return out;
+        }
+        for (String p : s.split("[,，]")) {
+            String t = p.strip();
+            if (!t.isEmpty()) {
+                out.add(t);
+            }
+        }
+        return out;
     }
 
     /** 구성 약어 — 배열이면 원소, 글자면 {@code _}·쉼표·공백으로 나눔. 대문자. */

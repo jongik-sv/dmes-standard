@@ -18,7 +18,9 @@ class LgcInferCheckTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final LgcInferCheck.Dict DICT = new LgcInferCheck.Dict(Set.of(10L, 11L),
-            Map.of("SHT", List.of(20L), "CNT", List.of(21L), "CD", List.of(22L, 23L), "DMD", List.of(24L)));
+            Map.of("SHT", List.of(20L), "CNT", List.of(21L), "CD", List.of(22L, 23L), "DMD", List.of(24L)),
+            Map.of("어닐링", List.of(new LgcInferCheck.SurfaceHit(30L, "풀림", "ALIAS")),
+                    "ANNEAL", List.of(new LgcInferCheck.SurfaceHit(10L, "소둔", "SYNONYM"), new LgcInferCheck.SurfaceHit(31L, "가열", "NAME"))));
 
     // ── 답 읽기 ──────────────────────────────────────────────────
 
@@ -128,6 +130,63 @@ class LgcInferCheckTest {
         assertEquals(List.of("BAD_ACTION", "BAD_TYPE", "TOO_LONG", "BAD_CONFIDENCE"), codes(out));
         assertEquals(List.of("MISSING"), codes(check("{\"word\":\"가\"}")));
         assertEquals("M", check("{\"action\":\"NOT_TERM\",\"confidence\":\"중\"}").get("confidence"));
+    }
+
+    // ── 별칭·동의어 ──────────────────────────────────────────────
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 별칭_동의어는_다듬고_쉼표로_나누고_용어명과_겹친_말을_뺀다() {
+        Map<String, Object> out = check("{\"action\":\"NEW_TERM\",\"termName\":\"소둔\",\"engAbbr\":\"ANN\","
+                + "\"aliases\":[\" 풀림 \",\"소둔\",\"풀림\",\"열처리, 소둔처리\"],\"synonyms\":\"ANN, Annealing, 풀림\"}");
+        assertEquals(List.of("풀림", "열처리", "소둔처리"), out.get("aliases"));
+        assertEquals(List.of("ANN", "Annealing"), out.get("synonyms"), "별칭에 있는 말은 동의어에서 뺀다");
+        assertEquals(List.of(), codes(out));
+
+        Map<String, Object> none = check("{\"action\":\"NEW_TERM\"}");
+        assertEquals(List.of(), none.get("aliases"));
+        assertEquals(List.of(), none.get("synonyms"));
+        assertEquals(List.of(), check("{\"action\":\"NOT_TERM\",\"aliases\":[\"가\"]}").get("aliases"), "용어 아님은 비운다");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void 별칭_동의어_상한과_모양_검사() {
+        StringBuilder many = new StringBuilder("[");
+        for (int i = 1; i <= 12; i++) {
+            many.append(i > 1 ? "," : "").append("\"말").append(i).append("\"");
+        }
+        many.append("]");
+        Map<String, Object> out = check("{\"action\":\"NEW_TERM\",\"aliases\":" + many + ",\"synonyms\":[1,\"" + "A".repeat(101)
+                + "\",\"NO{N}\",\"OK\"]}");
+        assertEquals(LgcInferCheck.WORDS_MAX, ((List<String>) out.get("aliases")).size());
+        assertEquals(List.of("OK"), out.get("synonyms"));
+        assertEquals(List.of("TOO_MANY", "BAD_TYPE", "TOO_LONG", "BAD_WORD"), codes(out));
+
+        Map<String, Object> obj = check("{\"action\":\"NEW_TERM\",\"aliases\":{\"a\":1}}");
+        assertEquals(List.of(), obj.get("aliases"));
+        assertEquals(List.of("BAD_TYPE"), codes(obj));
+    }
+
+    @Test
+    void 사전의_다른_용어와_겹치면_경고하고_값은_둔다_대표_용어는_뺀다() {
+        Map<String, Object> out = check("{\"action\":\"NEW_TERM\",\"termName\":\"소둔\",\"aliases\":[\"어닐링\"],\"synonyms\":[\"Anneal\"]}");
+        assertEquals(List.of("어닐링"), out.get("aliases"));
+        assertEquals(List.of("ALIAS_CLASH", "SYNONYM_CLASH"), codes(out));
+
+        // 동의어 조치 — 대표 용어(10) 자신과 겹치는 것은 겹침이 아니다, 다른 용어(31)만 남는다
+        Map<String, Object> syn = check("{\"action\":\"SYNONYM\",\"repTermId\":10,\"synonyms\":[\"Anneal\"]}");
+        assertEquals(List.of("SYNONYM_CLASH"), codes(syn));
+        @SuppressWarnings("unchecked")
+        String msg = (String) ((List<Map<String, Object>>) syn.get("checks")).get(0).get("message");
+        assertTrue(msg.contains("가열") && !msg.contains("소둔"), msg);
+    }
+
+    @Test
+    void 겹침_조회용_말을_모은다() throws Exception {
+        List<JsonNode> items = List.of(JSON.readTree("{\"aliases\":[\"가\",\"나, 다\",3],\"synonyms\":\"A,B\"}"),
+                JSON.readTree("{\"synonyms\":[\"C\"]}"));
+        assertEquals(Set.of("가", "나", "다", "A", "B", "C"), LgcInferCheck.surfaceWords(items));
     }
 
     @Test

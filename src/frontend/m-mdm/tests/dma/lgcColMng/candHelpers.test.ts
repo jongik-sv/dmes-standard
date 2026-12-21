@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   aiResultText,
+  aiText,
   aliasTermIdOf,
   checksSummary,
   collectProgressText,
@@ -17,17 +18,18 @@ import {
   isAbbrGroup,
   isStrongKure,
   mergeChecks,
+  nextPollDelay,
   normalizeCandRow,
   normalizeCandView,
-  nextPollDelay,
   parseParts,
+  registeredPercent,
   registerLines,
   registerTargets,
-  registeredPercent,
   repTermOptions,
   rowChecksText,
   srcKindText,
   statusTabItems,
+  surfaceList,
   sysUseText,
   toCompoundRow,
   toListRow,
@@ -134,7 +136,17 @@ describe("상세 초안", () => {
 
   it("확정 값이 있으면 확정 값, 없으면 유추 값으로 채운다", () => {
     const d = initialDraft(ai, { definition: "판 단위 수." });
-    expect(d).toEqual({ action: "COMPOUND", termName: "매수", engAbbr: "SHT_CNT", engName: "Sheet Count", definition: "판 단위 수.", repTermId: "", partAbbrs: "SHT + CNT" });
+    expect(d).toEqual({
+      action: "COMPOUND",
+      termName: "매수",
+      engAbbr: "SHT_CNT",
+      engName: "Sheet Count",
+      definition: "판 단위 수.",
+      aliases: [],
+      synonyms: [],
+      repTermId: "",
+      partAbbrs: "SHT + CNT",
+    });
     expect([...editedKeys(d, ai)]).toEqual(["definition"]);
   });
 
@@ -144,17 +156,36 @@ describe("상세 초안", () => {
   });
 
   it("초안 → 확정 값 — 빈 칸은 null, 약어 대문자, 대표 용어 숫자, 구성 약어 배열", () => {
-    expect(draftToFix({ action: "ALIAS", termName: " ", engAbbr: "chm", engName: "", definition: "", repTermId: "12", partAbbrs: "" })).toEqual({
+    expect(
+      draftToFix({ action: "ALIAS", termName: " ", engAbbr: "chm", engName: "", definition: "", aliases: [" 화학 ", "화학"], synonyms: ["Chem"], repTermId: "12", partAbbrs: "" }),
+    ).toEqual({
       action: "ALIAS",
       termName: null,
       engAbbr: "CHM",
       engName: null,
       definition: null,
+      aliases: ["화학"],
+      synonyms: ["Chem"],
       repTermId: 12,
       partAbbrs: [],
     });
     expect(parseParts("SHT_CNT")).toEqual(["SHT", "CNT"]);
     expect(parseParts("시트 + CNT")).toEqual(["시트", "CNT"]);
+  });
+
+  it("별칭·동의어 — 유추 값으로 채우고, 저장한 확정 값은 비어 있어도 그 값, 순서·대소문자만 다르면 사람 수정이 아니다", () => {
+    const withLists = { ...ai, action: "NEW_TERM", aliases: ["어닐링"], synonyms: ["ANN", "Annealing"] };
+    const d = initialDraft(withLists, null);
+    expect(d.aliases).toEqual(["어닐링"]);
+    expect(d.synonyms).toEqual(["ANN", "Annealing"]);
+    expect(aiText(withLists, "synonyms")).toBe("ANN, Annealing");
+    expect(editedKeys({ ...d, synonyms: ["annealing", "ann"] }, withLists).size).toBe(0);
+    expect([...editedKeys({ ...d, aliases: ["어닐링", "풀림"] }, withLists)]).toEqual(["aliases"]);
+    // 저장한 확정 값의 빈 목록은 사람이 비운 값이다 — 유추 값으로 다시 채우지 않는다
+    expect(initialDraft(withLists, { action: "NEW_TERM", aliases: [], synonyms: ["ANN"] })).toMatchObject({ aliases: [], synonyms: ["ANN"] });
+    // 칸이 없는 옛 확정 값은 유추 값
+    expect(initialDraft(withLists, { action: "NEW_TERM" }).aliases).toEqual(["어닐링"]);
+    expect(surfaceList("가, 나，가")).toEqual(["가", "나"]);
   });
 
   it("대표 용어 선택지 — KURE 후보, 목록에 없는 지금 값은 앞에", () => {
@@ -212,6 +243,12 @@ describe("일괄 등록", () => {
   it("체크한 행 중 확인함만, 체크가 없으면 null(확인함 전체)", () => {
     expect(registerTargets([1, 2], rows)).toEqual({ ids: [1], skipped: 1 });
     expect(registerTargets([], rows)).toBeNull();
+  });
+
+  it("결과 줄 — 등록한 줄은 넣은 별칭·동의어를 붙인다", () => {
+    expect(registerLines([{ candId: 3, ok: true, aliases: ["어닐링"], synonyms: ["ANN", "Annealing"] }], new Map([[3, "ANN"]]))[0].message).toBe(
+      "등록함 · 별칭 어닐링 · 동의어 ANN, Annealing",
+    );
   });
 
   it("결과 줄 — 낱말이 없으면 아는 행에서 찾는다", () => {

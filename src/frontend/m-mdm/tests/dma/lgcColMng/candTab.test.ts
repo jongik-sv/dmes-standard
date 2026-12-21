@@ -234,11 +234,49 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await click("확인 저장", detail());
     expect(last("candSave")).toEqual({
       candId: 1,
-      fix: { action: "COMPOUND", termName: "시트 수", engAbbr: "SHT_CNT", engName: "Sheet Count", definition: "시트(판) 단위로 센 수.", repTermId: null, partAbbrs: ["SHT", "CNT"] },
+      fix: {
+        action: "COMPOUND",
+        termName: "시트 수",
+        engAbbr: "SHT_CNT",
+        engName: "Sheet Count",
+        definition: "시트(판) 단위로 센 수.",
+        aliases: [],
+        synonyms: [],
+        repTermId: null,
+        partAbbrs: ["SHT", "CNT"],
+      },
     });
     // 저장 뒤 목록·상세를 다시 읽는다
     expect(count("candSearch")).toBe(2);
     expect(count("candView")).toBe(2);
+  });
+
+  it("별칭·동의어 — 항목 표 두 줄, 유추 값을 칩으로 채우고, 칩을 더하면 「사람 수정」, 확인 저장에 싣는다", async () => {
+    view = {
+      ...VIEW_1,
+      cand: { candId: 1, word: "ANN", stat: "INFERRED", srcRowCnt: 3, termId: null },
+      ai: { ...VIEW_1.ai, action: "NEW_TERM", termName: "소둔", engAbbr: "ANN", partAbbrs: [], aliases: ["어닐링"], synonyms: ["ANN"] },
+    };
+    await render();
+    await openRow(1);
+    const labels = [...detail().querySelectorAll('[data-testid="lgc-cand-detail"] th[scope="row"]')].map((th) => th.textContent);
+    expect(labels).toContain("별칭(MES 안 다른 말)");
+    expect(labels).toContain("동의어(다른 시스템 말)");
+    expect(container.querySelector('[data-testid="lgc-cand-ai-aliases"]')?.textContent).toBe("어닐링");
+    expect(container.querySelector('[data-testid="lgc-cand-ai-synonyms"]')?.textContent).toBe("ANN");
+    expect(container.querySelector('[data-testid="lgc-cand-fix-synonyms-chip-ANN"]')).not.toBeNull();
+    expect(visibleText(detail())).not.toContain("사람 수정");
+
+    const input = container.querySelector('[data-testid="lgc-cand-fix-synonyms-input"]') as HTMLInputElement;
+    await typeInto(input, "Annealing");
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="lgc-cand-fix-synonyms-chip-Annealing"]')).not.toBeNull();
+    expect(visibleText(detail())).toContain("사람 수정");
+    await click("확인 저장", detail());
+    expect(last("candSave")).toMatchObject({ candId: 1, fix: { action: "NEW_TERM", aliases: ["어닐링"], synonyms: ["ANN", "Annealing"] } });
+    view = VIEW_1;
   });
 
   it("유추 값 그대로 확인은 accept=true, 조치·대표 용어는 고르기", async () => {

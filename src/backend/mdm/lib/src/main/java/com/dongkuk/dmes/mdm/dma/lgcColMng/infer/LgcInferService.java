@@ -311,9 +311,11 @@ public class LgcInferService {
             List<JsonNode> list = new ArrayList<>(got.values());
             Set<Long> repIds = LgcInferCheck.repTermIds(list);
             Set<String> abbrs = LgcInferCheck.abbrs(list);
+            Set<String> surfaces = LgcInferCheck.surfaceWords(list);
             LgcInferCheck.Dict dict = new LgcInferCheck.Dict(
                     repIds.isEmpty() ? Set.of() : store.existingTermIds(repIds),
-                    abbrs.isEmpty() ? Map.of() : store.termIdsByAbbr(abbrs));
+                    abbrs.isEmpty() ? Map.of() : store.termIdsByAbbr(abbrs),
+                    surfaces.isEmpty() ? Map.of() : store.termsBySurface(surfaces));
             for (LgcInferInput in : inputs) {
                 AuditStamp st = stamp(stamps.get(in.candId()));
                 JsonNode item = got.get(in.word());

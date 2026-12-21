@@ -12,6 +12,8 @@ import {
   type CandDraft,
   type CandEditKey,
   type CandFixPayload,
+  type CandListKey,
+  type CandTextKey,
   type CandProgress,
   type CandRegisterItem,
   type CandRow,
@@ -157,14 +159,37 @@ export function parseParts(text: string): string[] {
     .filter(Boolean);
 }
 
-function fieldText(f: CandAiFields | null | undefined, key: CandEditKey): string {
+/** 별칭·동의어 값 → 말 목록. 배열·쉼표 글 모두 받고 다듬는다(겹친 말은 한 번). */
+export function surfaceList(v: unknown): string[] {
+  const raw = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    for (const p of item.split(/[,，]/)) {
+      const t = p.trim();
+      const k = t.toUpperCase();
+      if (t === "" || seen.has(k)) continue;
+      seen.add(k);
+      out.push(t);
+    }
+  }
+  return out;
+}
+
+function fieldText(f: CandAiFields | null | undefined, key: CandTextKey): string {
   if (!f) return "";
   if (key === "partAbbrs") return partsText(f.partAbbrs);
   const v = f[key];
   return v === null || v === undefined ? "" : String(v);
 }
 
-const EDIT_KEYS: readonly CandEditKey[] = ["action", "termName", "engAbbr", "engName", "definition", "repTermId", "partAbbrs"];
+const TEXT_KEYS: readonly CandTextKey[] = ["action", "termName", "engAbbr", "engName", "definition", "repTermId", "partAbbrs"];
+const LIST_KEYS: readonly CandListKey[] = ["aliases", "synonyms"];
+
+export function isListKey(k: CandEditKey | "sysUse"): k is CandListKey {
+  return k === "aliases" || k === "synonyms";
+}
 
 function fixHas(fix: CandAiFields | null | undefined, key: CandEditKey): boolean {
   if (!fix) return false;
@@ -172,27 +197,37 @@ function fixHas(fix: CandAiFields | null | undefined, key: CandEditKey): boolean
   return Array.isArray(v) ? v.length > 0 : has(v);
 }
 
-/** 확정 칸 첫 값 — 확정 값이 있으면 그 값, 없으면 유추 값(시안: 유추 값을 옆 칸에 미리 채움). */
+/** 확정 칸 첫 값 — 확정 값이 있으면 그 값, 없으면 유추 값(시안: 유추 값을 옆 칸에 미리 채움). 확정 값이 저장됐으면 비어 있는 목록도 확정 값이다. */
 export function initialDraft(ai: CandAiFields | null | undefined, fix: CandAiFields | null | undefined): CandDraft {
   const out = {} as CandDraft;
-  for (const k of EDIT_KEYS) out[k] = fixHas(fix, k) ? fieldText(fix, k) : fieldText(ai, k);
+  for (const k of TEXT_KEYS) out[k] = fixHas(fix, k) ? fieldText(fix, k) : fieldText(ai, k);
+  // 저장한 확정 값의 목록은 비어 있어도 사람이 정한 값이다. 칸이 없는 옛 확정 값이면 유추 값을 쓴다.
+  for (const k of LIST_KEYS) out[k] = fix != null && has(fix.action) && Array.isArray(fix[k]) ? surfaceList(fix[k]) : surfaceList(ai?.[k]);
   return out;
 }
 
-/** 유추 값 칸 글. */
+/** 유추 값 칸 글. 별칭·동의어는 「어닐링, 풀림」. */
 export function aiText(ai: CandAiFields | null | undefined, key: CandEditKey): string {
+  if (isListKey(key)) return surfaceList(ai?.[key]).join(", ");
   return fieldText(ai, key);
 }
 
-/** 사람이 고친 칸 — 확정 칸 값이 유추 값과 다르다. 앞뒤 빈칸·약어 대소문자·구성 약어 구분 글자는 같은 값으로 본다. */
+const keySet = (list: readonly string[]) => new Set(list.map((s) => s.trim().toUpperCase()).filter(Boolean));
+
+/** 사람이 고친 칸 — 확정 칸 값이 유추 값과 다르다. 앞뒤 빈칸·약어 대소문자·구성 약어 구분 글자, 별칭·동의어 순서·대소문자는 같은 값으로 본다. */
 export function editedKeys(draft: CandDraft, ai: CandAiFields | null | undefined): Set<CandEditKey> {
   const out = new Set<CandEditKey>();
-  for (const k of EDIT_KEYS) {
+  for (const k of TEXT_KEYS) {
     const a = fieldText(ai, k).trim();
     const d = draft[k].trim();
     const same =
       k === "partAbbrs" ? parseParts(a).join("+") === parseParts(d).join("+") : k === "engAbbr" ? a.toUpperCase() === d.toUpperCase() : a === d;
     if (!same) out.add(k);
+  }
+  for (const k of LIST_KEYS) {
+    const a = keySet(surfaceList(ai?.[k]));
+    const d = keySet(draft[k]);
+    if (a.size !== d.size || [...a].some((x) => !d.has(x))) out.add(k);
   }
   return out;
 }
@@ -208,6 +243,8 @@ export function draftToFix(d: CandDraft): CandFixPayload {
     engAbbr: d.engAbbr.trim() === "" ? null : d.engAbbr.trim().toUpperCase(),
     engName: nul(d.engName),
     definition: nul(d.definition),
+    aliases: surfaceList(d.aliases),
+    synonyms: surfaceList(d.synonyms),
     repTermId: d.repTermId.trim() !== "" && Number.isFinite(rep) ? rep : null,
     partAbbrs: parseParts(d.partAbbrs),
   };
@@ -306,14 +343,20 @@ export function registerTargets(checked: readonly number[], rows: readonly CandR
   return { ids, skipped: checked.length - ids.length };
 }
 
-/** 등록 결과 한 줄의 낱말 — 결과에 없으면 아는 행에서 찾는다. */
+/** 등록 결과 한 줄의 낱말 — 결과에 없으면 아는 행에서 찾는다. 등록한 줄은 넣은 별칭·동의어를 뒤에 붙인다. */
 export function registerLines(items: readonly CandRegisterItem[], words: ReadonlyMap<number, string>): Array<{ candId: number; word: string; ok: boolean; message: string }> {
-  return items.map((it) => ({
-    candId: it.candId,
-    word: it.word ?? words.get(it.candId) ?? `#${it.candId}`,
-    ok: it.ok === true,
-    message: it.message ?? (it.ok ? "등록함" : "등록 못 함"),
-  }));
+  return items.map((it) => {
+    const base = it.message ?? (it.ok ? "등록함" : "등록 못 함");
+    const aliases = it.ok ? surfaceList(it.aliases) : [];
+    const synonyms = it.ok ? surfaceList(it.synonyms) : [];
+    const added = [aliases.length > 0 ? `별칭 ${aliases.join(", ")}` : null, synonyms.length > 0 ? `동의어 ${synonyms.join(", ")}` : null].filter(Boolean);
+    return {
+      candId: it.candId,
+      word: it.word ?? words.get(it.candId) ?? `#${it.candId}`,
+      ok: it.ok === true,
+      message: added.length > 0 ? `${base} · ${added.join(" · ")}` : base,
+    };
+  });
 }
 
 // ── 추천 합성어 ────────────────────────────────────────────────────────────

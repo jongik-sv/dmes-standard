@@ -754,11 +754,13 @@
  ],
  "m-mdm/pages/dma/lgcColMng/CandTypes.ts": [
   "col|action|-",
+  "col|aliases|-",
   "col|definition|-",
   "col|engAbbr|-",
   "col|engName|-",
   "col|partAbbrs|-",
   "col|repTermId|-",
+  "col|synonyms|-",
   "col|sysUse|-",
   "col|termName|-"
  ],

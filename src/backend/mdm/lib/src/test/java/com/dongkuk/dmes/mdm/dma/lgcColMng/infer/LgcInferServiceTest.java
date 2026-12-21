@@ -362,6 +362,24 @@ class LgcInferServiceTest {
         assertEquals("INFERRED", store.stat(1));
     }
 
+    @Test
+    void 별칭_동의어를_AI_JSON_에_싣고_사전과_겹치면_경고한다() throws Exception {
+        store.add(1, "ANN", "NEW");
+        store.surfaces.put("어닐링", List.of(new LgcInferCheck.SurfaceHit(77L, "풀림", "ALIAS")));
+        service = service(llm(words -> "[{\"word\":\"ANN\",\"action\":\"NEW_TERM\",\"termName\":\"소둔\",\"engAbbr\":\"ANN\","
+                + "\"definition\":\"열처리\",\"aliases\":[\" 어닐링 \",\"소둔\"],\"synonyms\":[\"ANN\",\"Annealing\"],"
+                + "\"partAbbrs\":[],\"confidence\":\"H\"}]", 5), true);
+        service.start(new LgcInferStartRequest(List.of(1L), false));
+        awaitIdle();
+
+        JsonNode ai = JSON.readTree(store.ai(1));
+        assertEquals("[\"어닐링\"]", ai.get("aliases").toString(), "용어명과 같은 말은 빠진다");
+        assertEquals("[\"ANN\",\"Annealing\"]", ai.get("synonyms").toString());
+        List<String> codes = new ArrayList<>();
+        ai.get("checks").forEach(c -> codes.add(c.get("code").asText()));
+        assertEquals(List.of("ALIAS_CLASH"), codes);
+    }
+
     // ── 도구 ─────────────────────────────────────────────────────
 
     private LgcInferService service(MdmLlm llm, boolean admin) {
@@ -485,6 +503,8 @@ class LgcInferServiceTest {
         final Map<Long, String> users = new ConcurrentHashMap<>();
         /** 사전 용어 ID → 약어. */
         final Map<Long, String> terms = new ConcurrentHashMap<>();
+        /** 말 비교 열쇠(대문자) → 그 말을 가진 사전 용어. */
+        final Map<String, List<LgcInferCheck.SurfaceHit>> surfaces = new ConcurrentHashMap<>();
 
         void add(long id, String w, String s) {
             word.put(id, w);
@@ -542,6 +562,19 @@ class LgcInferServiceTest {
                     out.computeIfAbsent(a, k -> new ArrayList<>()).add(id);
                 }
             });
+            return out;
+        }
+
+        @Override
+        public Map<String, List<LgcInferCheck.SurfaceHit>> termsBySurface(Collection<String> words) {
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive(), "사전 조회는 쓰기 트랜잭션 안");
+            Map<String, List<LgcInferCheck.SurfaceHit>> out = new TreeMap<>();
+            for (String w : words) {
+                String k = w.trim().toUpperCase(java.util.Locale.ROOT);
+                if (surfaces.containsKey(k)) {
+                    out.put(k, surfaces.get(k));
+                }
+            }
             return out;
         }
 

@@ -2,9 +2,11 @@ package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
 
 import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
+import com.dongkuk.dmes.mdm.dma.naming.TermCandidate;
 import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
 import com.dongkuk.dmes.mdm.dma.naming.TermEntry;
 import com.dongkuk.dmes.mdm.dma.naming.TokenStatus;
+import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -43,7 +45,12 @@ public final class LgcCandRules {
     public static final List<String> ACTIONS = List.of(ALIAS, SYNONYM, NEW_TERM, COMPOUND, NOT_TERM);
 
     /** 확정 값에서 「사람 수정」을 비교하는 칸. */
-    static final List<String> FIX_FIELDS = List.of("action", "termName", "engAbbr", "engName", "definition", "repTermId", "partAbbrs");
+    static final List<String> FIX_FIELDS = List.of("action", "termName", "engAbbr", "engName", "definition", "aliases", "synonyms",
+            "repTermId", "partAbbrs");
+    /** 별칭·동의어 목록 상한 — 개수·한 말 글자 수(유추 값 검사와 같다). */
+    public static final int SURFACES_MAX = 10;
+    public static final int SURFACE_MAX = 100;
+    private static final Pattern HANGUL = Pattern.compile("[\\uAC00-\\uD7A3\\u3131-\\u318E]");
     /** 낱말 칸 길이(TB_MDM_TERM_CAND.WORD VARCHAR2(200 CHAR)). */
     static final int WORD_MAX = 200;
 
@@ -122,6 +129,10 @@ public final class LgcCandRules {
     /**
      * 화면 확정 값(또는 유추 값)을 저장 모양으로 — 조치는 대문자 5종 중 하나, 약어·구성 약어는 대문자, 대표 용어 ID 는 숫자, 빈 글자는 null.
      * 구성 약어는 목록·{@code A_B}·쉼표 글 모두 받는다. 조치가 없거나 모르는 값이면 막는다.
+     *
+     * <p>별칭({@code aliases}, MES 안 다른 말)·동의어({@code synonyms}, 다른 시스템 말)는 글자 목록이다. 목록·쉼표 글 모두 받고 다듬는다.
+     * 용어명과 같은 말·겹친 말은 빼고, 동의어 중 별칭에 있는 말도 뺀다. {@value #SURFACES_MAX}개 넘거나 {@value #SURFACE_MAX}자 넘는 말, {@code {N}} 이 든
+     * 말은 막는다. 용어 아님은 두 목록을 비운다.
      */
     public static Map<String, Object> normalizeFix(Map<String, Object> raw) {
         if (raw == null) {
@@ -137,6 +148,11 @@ public final class LgcCandRules {
         fix.put("engAbbr", upper(str(raw.get("engAbbr"))));
         fix.put("engName", str(raw.get("engName")));
         fix.put("definition", str(raw.get("definition")));
+        String termName = (String) fix.get("termName");
+        List<String> aliases = NOT_TERM.equals(action) ? List.of() : checkedWords(raw.get("aliases"), "별칭", termName, List.of());
+        List<String> synonyms = NOT_TERM.equals(action) ? List.of() : checkedWords(raw.get("synonyms"), "동의어", termName, aliases);
+        fix.put("aliases", aliases);
+        fix.put("synonyms", synonyms);
         fix.put("repTermId", toLong(raw.get("repTermId")));
         fix.put("partAbbrs", partAbbrs(raw.get("partAbbrs")));
         Object sense = raw.get("senseNo");
@@ -158,6 +174,14 @@ public final class LgcCandRules {
                 if (((List<?>) v).isEmpty() && ((List<?>) a).isEmpty()) {
                     continue;
                 }
+            } else if ("aliases".equals(f) || "synonyms".equals(f)) {
+                // 순서·대소문자·끝 괄호는 같은 값으로 본다 — 말 묶음이 같은지만 본다
+                Set<String> fv = keySet(wordItems(v));
+                Set<String> av = keySet(wordItems(a));
+                if (!fv.equals(av)) {
+                    out.add(f);
+                }
+                continue;
             } else if ("repTermId".equals(f)) {
                 a = toLong(a);
             } else if (a != null) {
@@ -168,6 +192,118 @@ public final class LgcCandRules {
             }
             if (!Objects.equals(v, a)) {
                 out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /** 별칭·동의어 원소 — 목록·쉼표 글을 다듬어 나눈다(검사 없음). 빈 조각 뺌. */
+    public static List<String> wordItems(Object v) {
+        List<String> raw = new ArrayList<>();
+        if (v instanceof Collection<?> c) {
+            c.forEach(o -> raw.add(o == null ? null : o.toString()));
+        } else if (v != null) {
+            raw.add(v.toString());
+        }
+        List<String> out = new ArrayList<>();
+        for (String s : raw) {
+            if (s == null) {
+                continue;
+            }
+            for (String p : s.split("[,，]")) {
+                String t = str(p);
+                if (t != null) {
+                    out.add(t);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 확정 값 별칭·동의어 — 다듬고, 용어명·앞 목록({@code exclude})과 같은 말·겹친 말을 빼고, 상한을 넘거나 {N} 이 들면 막는다. */
+    static List<String> checkedWords(Object v, String label, String termName, List<String> exclude) {
+        Set<String> skip = keySet(exclude);
+        if (termName != null) {
+            skip.add(TermSurfaces.key(termName));
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        List<String> out = new ArrayList<>();
+        for (String w : wordItems(v)) {
+            if (w.length() > SURFACE_MAX) {
+                throw invalid(label + "은(는) 한 말에 " + SURFACE_MAX + "자까지입니다: " + w.substring(0, 20) + "…");
+            }
+            if (w.contains("{")) {
+                throw invalid(label + "에는 {N} 이 든 말을 넣을 수 없습니다: " + w);
+            }
+            String k = TermSurfaces.key(w);
+            if (k.isEmpty() || skip.contains(k) || !seen.add(k)) {
+                continue;
+            }
+            out.add(w);
+        }
+        if (out.size() > SURFACES_MAX) {
+            throw invalid(label + "은(는) " + SURFACES_MAX + "개까지 넣을 수 있습니다: " + out.size() + "개");
+        }
+        return out;
+    }
+
+    /** 비교 열쇠({@link TermSurfaces#key}) 묶음. */
+    static Set<String> keySet(Collection<String> words) {
+        Set<String> out = new LinkedHashSet<>();
+        if (words != null) {
+            words.forEach(w -> {
+                String k = TermSurfaces.key(w);
+                if (!k.isEmpty()) {
+                    out.add(k);
+                }
+            });
+        }
+        return out;
+    }
+
+    /** 한글(완성형·자모)이 든 말인지 — 등록 때 낱말을 별칭(한글)·동의어(그 밖) 중 어디에 넣을지 정한다. */
+    public static boolean hasHangul(String word) {
+        return word != null && HANGUL.matcher(word).find();
+    }
+
+    /** 새 용어·합성어 등록 때 넣을 별칭·동의어. */
+    public record SurfaceLists(List<String> aliases, List<String> synonyms) {
+    }
+
+    /**
+     * 새 용어·합성어 등록의 별칭·동의어(설계 §8.4) — 확정 값 목록에 낱말을 합친다. 낱말이 용어명과 다르고 쉼표가 없고 두 목록에 아직 없으면,
+     * 한글이 든 말이면 별칭 앞에, 아니면(영문·옛 시스템 말) 동의어 앞에 넣는다. 용어명과 같은 말·겹친 말을 빼고, 동의어 중 별칭에 있는 말도
+     * 뺀다. {@code word} 가 null 이면(합성어 직접 추가) 목록만 다듬는다.
+     */
+    public static SurfaceLists registerLists(String word, String termName, List<String> aliases, List<String> synonyms) {
+        Set<String> nameKey = keySet(termName == null ? List.of() : List.of(termName));
+        List<String> a = new ArrayList<>(aliases == null ? List.of() : aliases);
+        List<String> s = new ArrayList<>(synonyms == null ? List.of() : synonyms);
+        String w = word == null ? null : word.trim();
+        if (w != null && !w.isEmpty() && !w.contains(",")) {
+            String k = TermSurfaces.key(w);
+            boolean known = nameKey.contains(k) || keySet(a).contains(k) || keySet(s).contains(k);
+            if (!known) {
+                if (hasHangul(w)) {
+                    a.add(0, w);
+                } else {
+                    s.add(0, w);
+                }
+            }
+        }
+        List<String> outA = dedupe(a, nameKey);
+        Set<String> skipS = new LinkedHashSet<>(nameKey);
+        skipS.addAll(keySet(outA));
+        return new SurfaceLists(outA, dedupe(s, skipS));
+    }
+
+    private static List<String> dedupe(List<String> words, Set<String> skip) {
+        Set<String> seen = new LinkedHashSet<>(skip);
+        List<String> out = new ArrayList<>();
+        for (String w : words) {
+            String k = TermSurfaces.key(w);
+            if (!k.isEmpty() && seen.add(k)) {
+                out.add(w.trim());
             }
         }
         return out;
@@ -217,6 +353,16 @@ public final class LgcCandRules {
      * @param selfId    이 대상 ID(약어 겹침에서 뺀다)
      */
     public static List<Map<String, Object>> checks(Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, Long selfId) {
+        return checks(v, dict, candAbbrs, selfId, null);
+    }
+
+    /**
+     * {@link #checks(Map, TermDictionary, Map, Long)} 에 별칭·동의어 겹침에서 뺄 용어({@code ownTermId}, 등록 끝 대상이 만든 용어)를 더한 것.
+     * 별칭·동의어 겹침({@code ALIAS_CLASH}·{@code SYNONYM_CLASH}, 경고)은 사전의 다른 용어 표기·별칭·동의어와 같은 말이다. 대표 용어(별칭·동의어
+     * 조치)와 {@code ownTermId} 는 뺀다. 목록이 비면 내지 않는다.
+     */
+    public static List<Map<String, Object>> checks(Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, Long selfId,
+                                                   Long ownTermId) {
         List<Map<String, Object>> out = new ArrayList<>();
         String action = v == null ? null : (String) v.get("action");
         if (action == null) {
@@ -274,7 +420,37 @@ public final class LgcCandRules {
                 // NOT_TERM — 검사 없음
             }
         }
+        if (!NOT_TERM.equals(action)) {
+            Long rep = ALIAS.equals(action) || SYNONYM.equals(action) ? (Long) v.get("repTermId") : null;
+            clashCheck(out, "ALIAS_CLASH", "별칭", v.get("aliases"), dict, rep, ownTermId);
+            clashCheck(out, "SYNONYM_CLASH", "동의어", v.get("synonyms"), dict, rep, ownTermId);
+        }
         return out;
+    }
+
+    private static void clashCheck(List<Map<String, Object>> out, String code, String label, Object words, TermDictionary dict, Long rep,
+                                   Long own) {
+        List<String> list = wordItems(words);
+        if (list.isEmpty()) {
+            return;
+        }
+        List<String> found = new ArrayList<>();
+        for (String w : list) {
+            for (TermCandidate c : dict.candidates(TermSurfaces.strip(w))) {
+                Long id = c.term().termId();
+                if (id == null || id.equals(rep) || id.equals(own)) {
+                    continue;
+                }
+                String via = switch (c.via()) {
+                    case NAME -> "표기";
+                    case ALIAS -> "별칭";
+                    case SYNONYM -> "동의어";
+                };
+                found.add("「" + w + "」 → 용어 「" + c.term().termName() + "」 " + via);
+            }
+        }
+        out.add(check(code, found.isEmpty(), "WARN", found.isEmpty() ? label + " 겹침 없음"
+                : label + "이(가) 사전의 다른 용어와 겹칩니다: " + String.join(", ", found)));
     }
 
     /** 단일어 약어 규칙(XV-103, D-172 결정 11) — 비지 않고 대문자·숫자만, {@code _} 없음. 맞으면 null. */

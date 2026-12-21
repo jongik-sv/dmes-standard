@@ -11,6 +11,7 @@ import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } 
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Badge, Button, Input, NoticeBox, Select, Textarea } from "@dk-oasis/shared/form";
 import { MutedText } from "@dk-oasis/shared/card";
+import { TokenChipInput } from "@dk-oasis/shared/token-chip-input";
 import { uiCols } from "@/ui-meta";
 
 import { CandStatBadge, KureActCell, KureActionContext, kureScoreText, type KureActionValue } from "./CandParts";
@@ -24,6 +25,7 @@ import {
   evidenceText,
   initialDraft,
   isFailedCheck,
+  isListKey,
   isStrongKure,
   mergeChecks,
   repTermOptions,
@@ -33,11 +35,14 @@ import {
 import {
   CAND_ACTION_OPTIONS,
   CAND_FIELD_ROWS,
+  CAND_SURFACES_MAX,
   KURE_STRONG_SCORE,
   type CandDraft,
   type CandEditKey,
   type CandFixPayload,
+  type CandListKey,
   type CandRef,
+  type CandTextKey,
   type CandView,
   type KureRow,
 } from "./CandTypes";
@@ -71,7 +76,19 @@ const SECTION = { display: "flex", flexDirection: "column", gap: "var(--spacing-
 const BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-sm)", padding: "var(--spacing-sm)" } as const;
 
 const NO_KURE: KureRow[] = [];
-const EMPTY_DRAFT: CandDraft = { action: "", termName: "", engAbbr: "", engName: "", definition: "", repTermId: "", partAbbrs: "" };
+const EMPTY_DRAFT: CandDraft = {
+  action: "",
+  termName: "",
+  engAbbr: "",
+  engName: "",
+  definition: "",
+  aliases: [],
+  synonyms: [],
+  repTermId: "",
+  partAbbrs: "",
+};
+/** 별칭·동의어 칸 안내 — 말 하나씩 Enter·쉼표로 칩. */
+const LIST_PLACEHOLDER: Record<CandListKey, string> = { aliases: "예: 어닐링 (Enter)", synonyms: "예: ANN, Annealing (Enter)" };
 
 /** 상세 단추를 누를 수 있는가 — 권한·상태는 탭이 정한다. */
 export interface CandDetailPerms {
@@ -144,9 +161,13 @@ export const CandDetail = memo(function CandDetail({
 
   const edited = useMemo(() => (view ? editedKeys(draft, ai) : new Set<CandEditKey>()), [ai, draft, view]);
   const repOptions = useMemo(() => repTermOptions(kure, draft.repTermId, view?.fix?.repTermName ?? ai?.repTermName), [ai, draft.repTermId, kure, view]);
-  const set = (k: CandEditKey, v: string) => {
+  const set = (k: CandTextKey, v: string) => {
     dirtyRef.current = true;
     setDraft((p) => ({ ...p, [k]: v }));
+  };
+  const setList = (k: CandListKey, v: string[]) => {
+    dirtyRef.current = true;
+    setDraft((p) => ({ ...p, [k]: v.slice(0, CAND_SURFACES_MAX) }));
   };
 
   const registered = stat === "REGISTERED";
@@ -172,6 +193,19 @@ export const CandDetail = memo(function CandDetail({
 
   const editor = (k: CandEditKey, label: string) => {
     const aria = `${label} 확정 값`;
+    if (isListKey(k))
+      // 한글 말도 받게 모양 검사를 끈다(pattern=null). 이 부품은 빈칸도 나눔 글자로 본다 — 띄어 쓴 말은 칩 둘이 된다.
+      return (
+        <TokenChipInput
+          value={draft[k]}
+          onChange={(v) => setList(k, v)}
+          pattern={null}
+          disabled={inputOff}
+          aria-label={aria}
+          placeholder={LIST_PLACEHOLDER[k]}
+          testId={`lgc-cand-fix-${k}`}
+        />
+      );
     if (k === "action")
       return <Select value={draft.action} onChange={(v) => set("action", v)} options={CAND_ACTION_OPTIONS as { value: string; label: string }[]} placeholder="고르지 않음" disabled={inputOff} aria-label={aria} />;
     if (k === "repTermId")

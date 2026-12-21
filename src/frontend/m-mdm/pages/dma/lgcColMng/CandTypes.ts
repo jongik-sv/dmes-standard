@@ -79,6 +79,10 @@ export interface CandAiFields {
   engAbbr?: string | null;
   engName?: string | null;
   definition?: string | null;
+  /** 별칭 — MES 안 같은 뜻의 다른 말(소둔 ↔ 어닐링). 서버는 배열, 옛 값은 없을 수 있다. */
+  aliases?: string[] | string | null;
+  /** 동의어 — 다른 시스템의 말(ANN·Annealing). */
+  synonyms?: string[] | string | null;
   repTermId?: number | null;
   /** 서버가 함께 주면 이름으로 보인다. */
   repTermName?: string | null;
@@ -213,6 +217,8 @@ export interface CandFixPayload {
   engAbbr: string | null;
   engName: string | null;
   definition: string | null;
+  aliases: string[];
+  synonyms: string[];
   repTermId: number | null;
   partAbbrs: string[];
 }
@@ -245,6 +251,9 @@ export interface CandRegisterItem {
   ok: boolean;
   message?: string | null;
   termId?: number | null;
+  /** 이번 등록으로 넣은 별칭·동의어(낱말 포함). */
+  aliases?: string[] | null;
+  synonyms?: string[] | null;
 }
 
 export interface CandRegisterResult {
@@ -282,8 +291,13 @@ export interface CompoundSuggest {
 
 // ── 상세 항목 표(D-101) ─────────────────────────────────────────────────────
 
+/** 고칠 수 있는 글 항목 키. */
+export type CandTextKey = "action" | "termName" | "engAbbr" | "engName" | "definition" | "repTermId" | "partAbbrs";
+/** 고칠 수 있는 말 목록 항목 키 — 별칭·동의어. */
+export type CandListKey = "aliases" | "synonyms";
 /** 고칠 수 있는 항목 키. */
-export type CandEditKey = "action" | "termName" | "engAbbr" | "engName" | "definition" | "repTermId" | "partAbbrs";
+export type CandEditKey = CandTextKey | CandListKey;
+export const CAND_LIST_KEYS: readonly CandListKey[] = ["aliases", "synonyms"];
 
 /** 항목 표의 줄(시안 순서, 「사용 시스템」 포함). 사용 시스템은 계약에 칸이 없어 걸린 컬럼의 원천에서 읽기만 한다. */
 export const CAND_FIELD_ROWS: ReadonlyArray<{ key: CandEditKey | "sysUse"; label: string }> = [
@@ -292,13 +306,18 @@ export const CAND_FIELD_ROWS: ReadonlyArray<{ key: CandEditKey | "sysUse"; label
   { key: "engAbbr", label: "약어" },
   { key: "engName", label: "영문명" },
   { key: "definition", label: "정의" },
+  { key: "aliases", label: "별칭(MES 안 다른 말)" },
+  { key: "synonyms", label: "동의어(다른 시스템 말)" },
   { key: "repTermId", label: "대표 용어" },
   { key: "partAbbrs", label: "구성 용어" },
   { key: "sysUse", label: "사용 시스템" },
 ];
 
-/** 상세 확정 칸 초안 — 모두 글. 대표 용어는 용어 ID 글, 구성 용어는 「SHT + CNT」 글. */
-export type CandDraft = Record<CandEditKey, string>;
+/** 상세 확정 칸 초안 — 글 항목은 글(대표 용어는 용어 ID 글, 구성 용어는 「SHT + CNT」 글), 별칭·동의어는 말 목록. */
+export type CandDraft = Record<CandTextKey, string> & Record<CandListKey, string[]>;
+
+/** 별칭·동의어 상한 — 서버(LgcCandRules)와 같다. */
+export const CAND_SURFACES_MAX = 10;
 
 /** KURE 점수 기준. 이 값 이상이면 진하게 보인다(근거가 「글자」 면 진하게 하지 않는다). */
 export const KURE_STRONG_SCORE = 0.65;
