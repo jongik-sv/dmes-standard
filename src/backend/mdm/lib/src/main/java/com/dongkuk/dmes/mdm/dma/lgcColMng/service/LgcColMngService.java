@@ -2,6 +2,7 @@ package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
 
 import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
+import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColBatchRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColEditCleanRequest;
@@ -88,7 +89,7 @@ public class LgcColMngService {
         LgcColReader.Filter filter = LgcColReader.filter(req);
         List<Map<String, Object>> rows = reader.page(filter, procStat, (page - 1) * pageSize, pageSize);
         Set<String> inDict = reader.existingPhysNames(rows.stream().map(r -> (String) r.get("propPhys")).toList());
-        rows.forEach(r -> r.put("dictStat", dictStat((String) r.get("propPhys"), (Boolean) r.get("placeholder"), inDict)));
+        rows.forEach(r -> r.put("dictStat", dictStat((String) r.get("propPhys"), inDict)));
         Map<String, Integer> stateCounts = reader.groupStateCounts(filter);
         int total = procStat == null ? stateCounts.get("ALL") : stateCounts.getOrDefault(procStat, 0);
 
@@ -104,12 +105,15 @@ public class LgcColMngService {
         return out;
     }
 
-    /** G-007 사전 — 같은 물리명이 사전에 있으면 EXISTS, 가안이면 BLOCKED(등록 불가), 아니면 NEW(새로 만듦). 분해 전이면 null. */
-    static String dictStat(String phys, Boolean placeholder, Set<String> inDict) {
+    /**
+     * G-007 사전 — 대표 물리명이 사전에 있으면 EXISTS, 가안({@code ***} 자리)이면 BLOCKED(등록 불가), 아니면 NEW(새로 만듦). 분해 전이면 null.
+     * 묶음의 {@code placeholder} 는 어느 행이든 가안이 있는지라 대표 물리명과 다를 수 있다 — 여기서는 대표 물리명만 본다.
+     */
+    static String dictStat(String phys, Set<String> inDict) {
         if (phys == null || phys.isBlank()) {
             return null;
         }
-        if (Boolean.TRUE.equals(placeholder)) {
+        if (phys.contains(NamingRules.PLACEHOLDER)) {
             return "BLOCKED";
         }
         return inDict.contains(phys) ? "EXISTS" : "NEW";
@@ -216,8 +220,7 @@ public class LgcColMngService {
         out.put("refs", reader.refsOf(words));
         out.put("nextAction", nextAction(groupStat, unknown));
         String phys = (String) rep.get("propPhys");
-        out.put("dictStat", dictStat(phys, (Boolean) rep.get("placeholder"),
-                phys == null ? Set.of() : reader.existingPhysNames(List.of(phys))));
+        out.put("dictStat", dictStat(phys, phys == null ? Set.of() : reader.existingPhysNames(List.of(phys))));
         return out;
     }
 

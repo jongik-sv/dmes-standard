@@ -130,10 +130,10 @@ class LgcColMngServiceTest {
 
     @Test
     void 사전_칸은_있음_새로_등록불가로_나뉜다() {
-        assertEquals("EXISTS", LgcColMngService.dictStat("COIL_THK", false, Set.of("COIL_THK")));
-        assertEquals("NEW", LgcColMngService.dictStat("COIL_WTH", false, Set.of("COIL_THK")));
-        assertEquals("BLOCKED", LgcColMngService.dictStat("COIL_***", true, Set.of()));
-        assertNull(LgcColMngService.dictStat(null, false, Set.of()));
+        assertEquals("EXISTS", LgcColMngService.dictStat("COIL_THK", Set.of("COIL_THK")));
+        assertEquals("NEW", LgcColMngService.dictStat("COIL_WTH", Set.of("COIL_THK")));
+        assertEquals("BLOCKED", LgcColMngService.dictStat("COIL_***", Set.of()));
+        assertNull(LgcColMngService.dictStat(null, Set.of()));
     }
 
     @Test
