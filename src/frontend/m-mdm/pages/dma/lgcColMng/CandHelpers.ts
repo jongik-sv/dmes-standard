@@ -6,6 +6,7 @@ import {
   CAND_CONF_LABEL,
   CAND_TAB_KEYS,
   CAND_TAB_LABEL,
+  type CandAbbrHint,
   type CandAiFields,
   type CandCheck,
   type CandCounts,
@@ -131,13 +132,16 @@ export function mergeChecks(view: readonly CandCheck[] | null | undefined, ai: r
   return out;
 }
 
-/** 목록 그리드 한 행 — 열 키는 시안 열(word·srcKind·srcText·candStat·action·aiResult·confidence·checks). */
+/** 목록 그리드 한 행 — 열 키는 시안 열(word·srcKind·srcText·candStat·action·aiResult·confidence·checks)과 옛 약어·주변 말(abbrHint·wordContext). */
 export function toListRow(row: CandRow): Record<string, unknown> {
   return {
     candId: row.candId,
     word: row.word,
     hasHint: row.hasHint === true || has(row.hint),
     srcKind: srcKindText(row),
+    abbrHint: has(row.abbrHint) ? String(row.abbrHint) : "",
+    abbrHintTip: has(row.abbrHint) ? `기존 컬럼명 조각 ${String(row.abbrHint)} · ${num(row.abbrHintRows)}행` : null,
+    wordContext: has(row.wordContext) ? String(row.wordContext) : "",
     srcText: `${num(row.srcDescCnt ?? row.srcColCnt)} · ${num(row.srcRowCnt)}`,
     candStat: row.stat ?? null,
     action: actionLabel(row.fixAction ?? row.aiAction),
@@ -323,6 +327,10 @@ export interface EvidenceRow {
   columnName: string;
   tables: Array<{ owner: string; tableName: string }>;
   srcSys: string[];
+  /** 설명 안 낱말 자리 [시작, 끝) — 서버 묶음이 줄 때만. */
+  wordAt: [number, number] | null;
+  /** 그 행 컬럼명의 단서 조각 — 서버 묶음이 줄 때만. */
+  hintParts: string[];
 }
 
 /**
@@ -339,6 +347,8 @@ export function evidenceRows(
       columnName: (g.columnName ?? "").trim(),
       tables: (g.tables ?? []).filter((t) => has(t?.tableName)).map((t) => ({ owner: (t.owner ?? "").trim(), tableName: String(t.tableName).trim() })),
       srcSys: (g.srcSys ?? []).filter(has).map(String),
+      wordAt: Array.isArray(g.wordAt) && g.wordAt.length === 2 ? [Number(g.wordAt[0]), Number(g.wordAt[1])] : null,
+      hintParts: (g.hintParts ?? []).filter(has).map((x) => String(x).toUpperCase()),
     }));
   }
   const out: EvidenceRow[] = [];
@@ -350,7 +360,7 @@ export function evidenceRows(
     const k = `${desc}\u0000${col}`;
     let row = byKey.get(k);
     if (!row) {
-      row = { desc, columnName: col, tables: [], srcSys: [] };
+      row = { desc, columnName: col, tables: [], srcSys: [], wordAt: null, hintParts: [] };
       byKey.set(k, row);
       out.push(row);
     }
@@ -360,6 +370,68 @@ export function evidenceRows(
     const sys = (s.srcSys ?? "").trim();
     if (sys !== "" && !row.srcSys.includes(sys)) row.srcSys.push(sys);
   }
+  return out;
+}
+
+// ── 옛 약어 단서·강조 ─────────────────────────────────────────────────────
+
+/** 단서 칩 글 — 「SLV · 18행」. */
+export function abbrHintLabel(h: CandAbbrHint): string {
+  return `${h.abbr} · ${num(h.rows)}행`;
+}
+
+/** 단서 칩 툴팁 — 예 기존 컬럼명 줄마다. */
+export function abbrHintTitle(h: CandAbbrHint): string {
+  const s = (h.samples ?? []).filter(has).map(String);
+  return s.length > 0 ? `예 기존 컬럼명\n${s.join("\n")}` : "";
+}
+
+/** 글 세 조각 — 강조 앞·강조·뒤. */
+export interface MarkedText {
+  before: string;
+  hit: string;
+  after: string;
+}
+
+/**
+ * 설명 안 낱말 강조 — 서버 자리(`wordAt`)가 맞으면 그 자리, 아니면 낱말이 처음 나온 자리(대소문자 무시). 못 찾으면 null.
+ */
+export function markWord(text: string, word: string | null | undefined, at?: readonly number[] | null): MarkedText | null {
+  if (!text) return null;
+  if (at && at.length === 2) {
+    const [s, e] = at;
+    if (Number.isInteger(s) && Number.isInteger(e) && s >= 0 && e > s && e <= text.length) {
+      return { before: text.slice(0, s), hit: text.slice(s, e), after: text.slice(e) };
+    }
+  }
+  const w = (word ?? "").trim();
+  if (!w) return null;
+  const i = text.toUpperCase().indexOf(w.toUpperCase());
+  return i < 0 ? null : { before: text.slice(0, i), hit: text.slice(i, i + w.length), after: text.slice(i + w.length) };
+}
+
+/** 기존 컬럼명 조각 — `_` 로 나눠 첫째 단서(`top`)·그 행 단서 조각(`part`, 아는 약어로 안 풀린 조각)·나머지(`plain`)로 표시. 밑줄은 `sep`. */
+export interface ColumnPiece {
+  text: string;
+  kind: "top" | "part" | "plain" | "sep";
+}
+
+export function columnPieces(columnName: string, top: string | null | undefined, parts: readonly string[]): ColumnPiece[] {
+  if (!columnName) return [];
+  const t = (top ?? "").toUpperCase();
+  const set = new Set(parts.map((p) => p.toUpperCase()));
+  const out: ColumnPiece[] = [];
+  columnName.split(/(_+)/).forEach((p) => {
+    if (p === "") return;
+    if (/^_+$/.test(p)) {
+      out.push({ text: p, kind: "sep" });
+      return;
+    }
+    const u = p.toUpperCase();
+    // 그 행에서 아는 약어로 풀린 조각은 첫째 단서와 글자가 같아도 강조하지 않는다(조각 정보가 없으면 글자만 본다)
+    const isTop = t !== "" && u === t && (set.size === 0 || set.has(u));
+    out.push({ text: p, kind: isTop ? "top" : set.has(u) ? "part" : "plain" });
+  });
   return out;
 }
 

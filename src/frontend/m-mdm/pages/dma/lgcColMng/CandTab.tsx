@@ -133,6 +133,8 @@ function renderWord(v: unknown, row: Record<string, unknown>) {
 /** A-CAND 용어 대상 목록(G-101~G-108). 폭 비율은 시안 열 폭을 따른다. 행은 `toListRow` 가 서버 행에서 만든다. */
 const CAND_COLUMNS: GridColumn[] = uiCols([
   { key: "word", header: "낱말", width: 9, minWidth: 80, render: renderWord },
+  { key: "abbrHint", header: "옛 약어", width: 7, minWidth: 64, tooltip: (_v, row) => (row.abbrHintTip as string | null) ?? null },
+  { key: "wordContext", header: "주변 말", width: 9, minWidth: 72, tooltip: true },
   { key: "srcKind", header: "출처", width: 8, minWidth: 70 },
   { key: "srcText", header: "걸린 설명·행", width: 10, minWidth: 90 },
   { key: "candStat", header: "상태", width: 11, minWidth: 80, align: "center", render: renderStat },

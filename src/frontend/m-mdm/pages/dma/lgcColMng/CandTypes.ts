@@ -147,6 +147,12 @@ export interface CandRow {
   hint?: string | null;
   /** 힌트가 있는가(목록 표시). */
   hasHint?: boolean | null;
+  /** 옛 약어 단서 첫째(`candSearch`) — 기존 컬럼명에서 분해가 아는 약어를 뺀 조각 중 행이 가장 많은 것. 예: 링 → SLV. */
+  abbrHint?: string | null;
+  /** 옛 약어 단서 첫째의 행 수. */
+  abbrHintRows?: number | null;
+  /** 주변 말 — 낱말과 앞·뒤 토큰을 이은 설명 글 중 행이 가장 많은 것. 예: 링 → 내경링. */
+  wordContext?: string | null;
 }
 
 export interface CandSearchParams {
@@ -196,6 +202,17 @@ export interface CandSourceGroup {
   srcSys?: string[] | null;
   tables?: Array<{ owner?: string | null; tableName?: string | null }> | null;
   rowCnt?: number | null;
+  /** 설명 안 낱말 자리 [시작, 끝) — 분해 토큰 자리, 없으면 처음 나온 자리. 못 찾으면 null. */
+  wordAt?: [number, number] | number[] | null;
+  /** 그 행 기존 컬럼명에서 분해가 아는 약어를 뺀 조각(대문자). */
+  hintParts?: string[] | null;
+}
+
+/** 옛 약어 단서 하나(`candView.abbrHints`) — 약어·행 수·예 기존 컬럼명(최대 3). */
+export interface CandAbbrHint {
+  abbr: string;
+  rows?: number | null;
+  samples?: string[] | null;
 }
 
 /** 용어 대상 목록 한 쪽 행 수 고르기(기본 200, 서버 상한 2,000). */
@@ -248,6 +265,10 @@ export interface CandView {
   checks?: CandCheck[] | null;
   /** 근거 표 묶음 — 없으면 `sources` 로 묶는다. */
   sourceGroups?: CandSourceGroup[] | null;
+  /** 옛 약어 단서 — 행 많은 순 최대 5. LLM 유추 입력의 약어 단서와 같은 계산. */
+  abbrHints?: CandAbbrHint[] | null;
+  /** 주변 말(목록 「주변 말」 과 같다). */
+  wordContext?: string | null;
   /** 나누기 제안 조각(사전 최장 일치, 나눔이면 나눈 조각). */
   suggestParts?: string[] | null;
 }

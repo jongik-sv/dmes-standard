@@ -122,6 +122,8 @@ moduleGroup: dma
 | ID | 컬럼 | 설명 |
 |---|---|---|
 | G-101 | 낱말 | 사람 힌트가 있으면 옆에 「힌트」 표지 |
+| G-109 | 옛 약어 | 첫째 옛 약어 단서(`candSearch.abbrHint`), 툴팁에 행 수(`abbrHintRows`). 예: 링 → `SLV` (2026-12-22) |
+| G-110 | 주변 말 | 낱말과 앞·뒤 토큰을 이은 설명 글 중 행이 가장 많은 것(`candSearch.wordContext`). 예: 링 → 내경링 (2026-12-22) |
 | G-102 | 출처 | 한글·영문·숫자 섞임 |
 | G-103 | 걸린 설명·행 | 설명 n종 · 행 n |
 | G-104 | 상태 | 유추 전·유추됨·확인함·등록 끝·보류·반려·나눔 |
@@ -130,6 +132,7 @@ moduleGroup: dma
 | G-107 | 신뢰도 | 상·중·하 |
 | G-108 | 검사 | 약어 겹침·영문명 겹침·대표 용어 없음 표시 |
 
+- 열 순서: 낱말 · 옛 약어 · 주변 말 · 출처 · 걸린 설명·행 · 상태 · 조치 · 유추 결과 · 신뢰도 · 검사.
 - 상태 탭: 전체·유추 전·유추됨·확인함·등록 끝·보류·반려·나눔.
 - 머리: 회차, 남은 한글 모르는 낱말, 분해 안 끝난 설명, [다시 분해(전체)].
 
@@ -142,7 +145,7 @@ moduleGroup: dma
 | D-107 | LLM 나누기 제안 | 유추 조치가 나누기(`SPLIT`)이고 등록 전이면 조각 칩(모델이 본 용어를 괄호로)과 [제안대로 나누기]. 누르면 나누기 창(B-111)이 제안 조각으로 열린다 |
 | D-102 | KURE 후보 | 비슷한 용어 5개: 용어명·약어·점수·찾은 근거, 행마다 [별칭으로 등록]. 점수 0.65 이상 진하게 |
 | D-103 | 참고사항 | 참고 사전 항목. 약어는 「참고」 표시 |
-| D-104 | 근거 | 걸린 설명 예 표(설명 \| 기존 컬럼명 \| 사용 테이블, 5행 + [더 보기]). 사용 테이블은 원천 시스템 표지(MES·APS·DMES)와 테이블 이름 3개(소유자는 흐리게), 넘으면 「외 n」 — 전체 목록은 마우스오버. 자료는 `candView.sourceGroups`. 「LLM 근거」 줄과 신뢰도 표지(상·중·하), 「넣은 힌트」(그 유추에 넣은 `ai.hint`), 입력 항목 표지(비슷한 용어(임베딩)·llm-wiki 후보·약어 규칙·모델) |
+| D-104 | 근거 | 첫 줄 「옛 약어 단서」 칩(「약어 · n행」, 행 많은 순 5개, 툴팁에 예 기존 컬럼명 3개, 없으면 「없음」)과 「주변 말」(`candView.abbrHints`·`wordContext`, 2026-12-22). 걸린 설명 예 표(설명 \| 기존 컬럼명 \| 사용 테이블, 5행 + [더 보기]) — 설명 안 낱말(`wordAt`, 없으면 처음 나온 자리)과 기존 컬럼명의 첫째 단서를 바탕색으로 강조하고, 그 행의 다른 단서 조각(`hintParts`)은 굵게. 사용 테이블은 원천 시스템 표지(MES·APS·DMES)와 테이블 이름 3개(소유자는 흐리게), 넘으면 「외 n」 — 전체 목록은 마우스오버. 자료는 `candView.sourceGroups`. 「LLM 근거」 줄과 신뢰도 표지(상·중·하), 「넣은 힌트」(그 유추에 넣은 `ai.hint`), 입력 항목 표지(비슷한 용어(임베딩)·llm-wiki 후보·약어 규칙·모델) |
 | D-105 | 검사 결과 | §6.2 자동 검사. 걸린 검사는 「코드 + 문구」 목록 |
 | D-106 | 힌트(유추에 넣음) | 사람 힌트 입력(2줄, 1,000자까지). [힌트 저장]·[힌트 넣고 유추 다시]. 확정 칸과 따로 「고치는 중」을 지켜, 유추가 끝나 상세를 다시 읽어도 치던 글을 지우지 않는다 |
 
@@ -240,7 +243,7 @@ moduleGroup: dma
 | `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`orphansRemoved`·`done` — §6.6 | OASIS(묶음마다) |
 | `candAdd` | `words[]`, `lgcColIds[]`(없어도 됨) | `added`(새 대상 수)·`linked`(새 연결 수)·`candIds[]`(`words` 순) | OASIS |
 | `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200, 최대 2,000 — 넘으면 `MDM021`. 화면은 「페이지당」 100·200·500·1,000·2,000 에서 고르고, 바꾸면 지금 조건으로 1쪽부터 다시 조회) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
-| `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`sourceGroups[]`(`columnName`·`comment`·`srcSys[]`·`tables[{owner, tableName}]`·`rowCnt`, 행 많은 순 50묶음)·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
+| `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`sourceGroups[]`(`columnName`·`comment`·`srcSys[]`·`tables[{owner, tableName}]`·`rowCnt`·`wordAt`·`hintParts[]`, 행 많은 순 50묶음)·`abbrHints[]`(`abbr`·`rows`·`samples[]`)·`wordContext`·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
 | `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |
 | `candSplit` | `candId`, `parts[]`, `dryRun` | 미리 보기 `parts[]`(`part`·`kind` = `NUMBER`·`TERM`·`CAND`·`NEW`·`termId`·`termName`·`engAbbr`·`candId`·`candStat`). 저장이면 + `stat`(`SPLIT`)·`newCands`·`linked`·`resplit` | OASIS — 역할 검사 없음(담당자도) |
@@ -330,7 +333,7 @@ moduleGroup: dma
   - 사람이 넣은 열린 대상(`MANUAL_YN = 'Y'`, 나누기·낱말 바꾸기·낱말로 자르기)은 이관 분해의 추가 낱말이다. 분해·다시 분해·모으기의 조각 자르기가 모두 쓴다. 약어는 `***` 이고 그 행은 용어 대기로 남는다. 자동으로 모은 대상은 쓰지 않는다.
   - 빈 대상 정리: `candCollect` 의 `done` 호출·`split` 마지막 묶음·나눔 되돌리기 뒤, 걸린 행이 없고 손대지 않은 유추 전 대상(`MANUAL_YN = 'N'`, 유추 값·확정 값·힌트·메모·유추 실패 없음)을 지운다(`orphansRemoved`).
   - `candCollect` 는 이미 분해한 행에 대해 같은 일을 한다. 대상 = 모르는 낱말이 있고 걸린 대상이 없는 행. `restart` 는 열린 대상의 연결을 지우고 다시 잇는다. 한 묶음에서 하나도 잇지 못하면 `stuck` 에 남은 수를 싣고 `done` = true 로 멈춘다.
-- 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`hint`·`hasHint`·`checkCodes`(걸린 검사 코드, 등록 전 대상만). 걸린 행 많은 순.
+- 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`hint`·`hasHint`·`checkCodes`(걸린 검사 코드, 등록 전 대상만)·`abbrHint`·`abbrHintRows`·`wordContext`(옛 약어·주변 말, 아래 「단서」). 걸린 행 많은 순.
 - 진행(`progress`): `unknownLeft`(걸린 행이 있는 열린 대상 중 한글 낱말 수)·`openCands`(열린 대상 수)·`colsBlocked`(용어 대기 행 수)·`descsBlocked`(용어 대기 설명 종류 수).
 - 상세(`candView`):
   - `sources[]` = `lgcColId`·`srcSys`·`owner`·`tableName`·`columnName`·`comments`·`cleanCmt`·`seq`.
@@ -339,6 +342,13 @@ moduleGroup: dma
   - `checks[]` = `code`·`ok`·`level`(`BLOCK`·`WARN`)·`message`. 확정 값, 없으면 유추 값 기준(§8.2).
   - `ai`·`fix` = 유추 값·확정 값(JSON 을 푼 것). 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙인다. `ai.hint` = 그 유추에 넣은 사람 힌트.
   - `cand.hint` = 지금 저장한 사람 힌트(다음 유추에 넣음).
+  - `abbrHints[]` = 옛 약어 단서 `{abbr, rows, samples[]}`(행 많은 순 5개, 예 기존 컬럼명 3개). `wordContext` = 주변 말.
+  - `sourceGroups[].wordAt` = 설명 안 낱말 자리 `[시작, 끝)`(분해 토큰 자리, 없으면 처음 나온 자리, 못 찾으면 null). `hintParts[]` = 그 행 컬럼명의 단서 조각.
+- 단서(`LgcCandClues`, 2026-12-22): 유추 입력의 약어 단서와 같은 계산을 화면도 쓴다.
+  - 옛 약어 단서 = 기존 컬럼명을 `_` 로 나눈 조각에서 그 행 분해가 아는 용어 약어를 한 번씩 빼고, 숫자만인 조각을 뺀 나머지. 행 수로 세고, 같으면 먼저 나온 순.
+  - 주변 말 = 낱말 토큰(걸린 행 `SEQ`, 0 이면 표기가 같은 첫 토큰)과 바로 앞·뒤 토큰(숫자만 뺌)을 이은 설명 글. 행 수로 가장 많은 것.
+  - 대상마다 제외 행을 뺀 걸린 행을 (기존 컬럼명, 설명)으로 묶어 행 많은 순 200묶음까지 사용한다(`CLUE_GROUP_LIMIT`). 유추 입력은 걸린 행 앞 30행(`LGC_COL_ID` 순, 제외 행 포함)이라 행이 많은 낱말은 순서가 다를 수 있다.
+  - 목록은 그 쪽 대상만 한 번에 읽는다(`LgcTermCandStore.clueRows`, 500개씩 `IN`). 분해 결과(CLOB)는 DB 가 `JSON_TABLE` 로 토큰 칸만 풀어 짧은 글로 준다.
 - 사람 힌트(`candHint`, 2026-12-21):
   - 낱말을 아는 사람이 유추에 힌트를 준다(예: 「ANN 은 소둔(Annealing) 약어」, 「Coater 는 도금 라인의 코팅 설비」). `TB_MDM_TERM_CAND.HINT`(mdm V25).
   - 유추 입력에 「담당자 힌트」로 넣는다. LLM 은 힌트를 자기 추측보다 앞세우지만, 힌트도 자료다 — 출력 모양·역할을 바꾸라는 글은 따르지 않는다(설계 §9.3).

@@ -82,6 +82,10 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("NEW", r.path("stat").asText());
         assertEquals(2, r.path("srcRowCnt").asInt());
         assertEquals(1, r.path("srcColCnt").asInt());
+        // 옛 약어(기존 컬럼명에서 분해가 아는 COIL 을 뺀 조각)·주변 말(앞 토큰과 이은 설명 글)
+        assertEquals("DEV", r.path("abbrHint").asText(), r.toString());
+        assertEquals(2, r.path("abbrHintRows").asInt());
+        assertEquals("코일 편차", r.path("wordContext").asText());
         assertEquals(1, list.path("counts").path("NEW").asInt());
         assertEquals(1, list.path("progress").path("unknownLeft").asInt(), list.path("progress").toString());
         assertEquals(3, list.path("progress").path("colsBlocked").asInt(), "용어 대기 행 — 편차 2행 + 숫자만 남은 「코일 12」");
@@ -104,6 +108,14 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("TB_B", g.get(0).path("tables").get(1).path("tableName").asText());
         assertEquals("A", g.get(0).path("tables").get(0).path("owner").asText());
         assertTrue(g.get(0).path("srcSys").isArray());
+        assertEquals("[3,5]", g.get(0).path("wordAt").toString(), "「코일 편차」 안 편차 자리");
+        assertEquals("[\"DEV\"]", g.get(0).path("hintParts").toString());
+        JsonNode hints = view.path("abbrHints");
+        assertEquals(1, hints.size(), hints.toString());
+        assertEquals("DEV", hints.get(0).path("abbr").asText());
+        assertEquals(2, hints.get(0).path("rows").asInt());
+        assertEquals("[\"COIL_DEV\"]", hints.get(0).path("samples").toString());
+        assertEquals("코일 편차", view.path("wordContext").asText());
         assertTrue(view.path("kure").isArray(), "인코더가 꺼져도 배열: " + view.path("kure"));
         assertEquals("ACTION", view.path("checks").get(0).path("code").asText(), "조치가 없으면 ACTION 하나");
 

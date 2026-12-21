@@ -23,6 +23,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +68,8 @@ public class LgcTermCandService {
     /** 근거 표 — (기존 컬럼명, 설명) 묶음 최대 수와 읽는 걸린 행 최대 수. */
     static final int SOURCE_GROUP_LIMIT = 50;
     static final int SOURCE_GROUP_ROWS = 2000;
+    /** 단서(옛 약어·주변 말) 계산 — 대상마다 행 많은 (기존 컬럼명, 설명) 묶음 수. 목록과 상세가 같은 값을 쓴다. */
+    static final int CLUE_GROUP_LIMIT = 200;
     static final int MAX_REF_ROWS = 5000;
     static final double DEFAULT_MIN_RATIO = 0.7d;
     static final int DEFAULT_MIN_ROWS = 3;
@@ -167,7 +170,8 @@ public class LgcTermCandService {
 
     /**
      * 용어 대상 목록 한 쪽(기본 200, 걸린 행 많은 순) — 상태·검색어 조건, 상태별 수, 진행(남은 한글 낱말·용어 대기 행). 행마다 유추 값·확정
-     * 값의 요약과 막는 검사 코드({@code checkCodes})를 싣는다.
+     * 값의 요약과 막는 검사 코드({@code checkCodes})를 싣는다. 옛 약어 단서 첫째({@code abbrHint}·{@code abbrHintRows})와 주변 말
+     * ({@code wordContext})도 싣는다({@link LgcCandClues}, 이 쪽 대상만 한 번에 읽음).
      */
     public Map<String, Object> candSearch(LgcCandSearchRequest request) {
         LgcCandSearchRequest req = request == null ? new LgcCandSearchRequest() : request;
@@ -185,6 +189,9 @@ public class LgcTermCandService {
         List<Map<String, Object>> raw = store.page(stat, keyword, (page - 1) * pageSize, pageSize);
         TermDictionary dict = raw.isEmpty() ? null : TermDictionaryLoader.load(termRepository);
         Map<String, Long> candAbbrs = raw.isEmpty() ? Map.of() : store.openCandAbbrs();
+        // 옛 약어·주변 말 — 이 쪽 대상만 한 번에 읽는다
+        Map<Long, List<LgcCandClues.Row>> clues = raw.isEmpty() ? Map.of()
+                : store.clueRows(raw.stream().map(r -> (Long) r.get("candId")).toList(), CLUE_GROUP_LIMIT);
         List<Map<String, Object>> rows = new ArrayList<>(raw.size());
         for (Map<String, Object> r : raw) {
             Map<String, Object> ai = asMap(parseJson((String) r.get("aiJson")));
@@ -209,6 +216,11 @@ public class LgcTermCandService {
             m.put("memo", r.get("memo"));
             m.put("hint", r.get("hint"));
             m.put("hasHint", r.get("hint") != null);
+            List<LgcCandClues.Row> cr = clues.getOrDefault(candId, List.of());
+            List<LgcCandClues.AbbrHint> top = LgcCandClues.abbrHints(cr, 1);
+            m.put("abbrHint", top.isEmpty() ? null : top.get(0).abbr());
+            m.put("abbrHintRows", top.isEmpty() ? null : top.get(0).rows());
+            m.put("wordContext", LgcCandClues.context(cr, (String) r.get("word")));
             m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes((String) r.get("word"), effective(fix, ai), dict, candAbbrs, candId)
                     : List.of());
             rows.add(m);
@@ -229,7 +241,8 @@ public class LgcTermCandService {
     /**
      * 용어 대상 상세(기능설계서 §4.2) — 대상·유추 값·확정 값, 걸린 기존 컬럼(최대 20)과 수, KURE 비슷한 용어 5개({@code kure}, 인코더가 꺼지면 빈
      * 목록이고 {@code kureEnabled=false}),
-     * 참고 사전의 같은 단어·유의어, 자동 검사(확정 값, 없으면 유추 값 기준).
+     * 참고 사전의 같은 단어·유의어, 자동 검사(확정 값, 없으면 유추 값 기준). 옛 약어 단서({@code abbrHints} = {@code [{abbr, rows,
+     * samples}]}, 최대 5)·주변 말({@code wordContext})과 근거 표 묶음마다 낱말 자리({@code wordAt})·단서 조각({@code hintParts})을 싣는다.
      */
     public Map<String, Object> candView(LgcCandRequest request) {
         LgcTermCandStore.Cand cand = requireCand(request == null ? null : request.getCandId());
@@ -255,7 +268,10 @@ public class LgcTermCandService {
         out.put("ai", withRepTermName(ai));
         out.put("fix", withRepTermName(fix));
         out.put("sources", store.sources(cand.candId(), SOURCE_LIMIT));
-        out.put("sourceGroups", store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS));
+        List<LgcCandClues.Row> clues = store.clueRows(List.of(cand.candId()), CLUE_GROUP_LIMIT).getOrDefault(cand.candId(), List.of());
+        out.put("abbrHints", LgcCandClues.abbrHints(clues, LgcCandClues.MAX_HINTS).stream().map(LgcCandClues.AbbrHint::toMap).toList());
+        out.put("wordContext", LgcCandClues.context(clues, cand.word()));
+        out.put("sourceGroups", withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word()));
         out.putAll(store.sourceCounts(cand.candId()));
         Map<String, Object> kure = kure(cand.word());
         out.put("kure", kure.get("rows"));
@@ -269,6 +285,26 @@ public class LgcTermCandService {
         out.put("suggestParts", split && fix != null && fix.get("parts") instanceof List<?> l ? l.stream().map(String::valueOf).toList()
                 : aiSplitParts(cand.word(), ai, dict));
         return out;
+    }
+
+    /**
+     * 근거 표 묶음에 단서 칸을 더한다 — {@code wordAt}(설명 안 낱말 자리 [시작, 끝), 분해 토큰 자리 없으면 처음 나온 자리, 못 찾으면 null),
+     * {@code hintParts}(그 행 컬럼명에서 아는 약어를 뺀 조각, 단서 계산 밖 묶음이면 빈 목록).
+     */
+    static List<Map<String, Object>> withClues(List<Map<String, Object>> groups, List<LgcCandClues.Row> clues, String word) {
+        Map<String, LgcCandClues.Row> byKey = new HashMap<>();
+        for (LgcCandClues.Row r : clues) {
+            byKey.putIfAbsent(r.columnName() + "\u0000" + r.desc(), r);
+        }
+        for (Map<String, Object> g : groups) {
+            String col = (String) g.get("columnName");
+            String cmt = (String) g.get("comment");
+            LgcCandClues.Row r = byKey.get(col + "\u0000" + cmt);
+            int[] at = r == null ? LgcCandClues.wordSpan(cmt, List.of(), 0, word) : LgcCandClues.wordSpan(cmt, r.tokens(), r.wordSeq(), word);
+            g.put("wordAt", at == null ? null : List.of(at[0], at[1]));
+            g.put("hintParts", r == null ? List.of() : LgcCandClues.hintParts(r));
+        }
+        return groups;
     }
 
     // ── action: candSplit(2026-12-21) ──────────────────────────────────

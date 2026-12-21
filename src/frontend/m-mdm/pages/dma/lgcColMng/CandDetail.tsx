@@ -19,8 +19,11 @@ import { uiCols } from "@/ui-meta";
 import { termLookup } from "./CandApi";
 import { CandStatBadge, KureActCell, KureActionContext, kureScoreText, type KureActionValue } from "./CandParts";
 import {
+  abbrHintLabel,
+  abbrHintTitle,
   actionLabel,
   aiText,
+  columnPieces,
   checksSummary,
   confBadge,
   draftToFix,
@@ -31,6 +34,7 @@ import {
   isFailedCheck,
   isListKey,
   isStrongKure,
+  markWord,
   mergeChecks,
   repTermOptions,
   repTermText,
@@ -104,8 +108,44 @@ const MONO = { fontFamily: "var(--font-mono, ui-monospace, monospace)", wordBrea
 const MUTED_OWNER = { color: "var(--color-text-muted, #868e96)" } as const;
 const CHIPS = { display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" } as const;
 const CHECK_LIST = { margin: "4px 0 0", paddingLeft: 18 } as const;
+/** 근거 표 강조 — 설명 안 낱말·기존 컬럼명 첫째 단서(옅은 경고 바탕). 그 행의 다른 단서 조각은 굵게. */
+const HIT = { background: "var(--color-warning-soft)", color: "inherit", padding: 0, fontWeight: 600 } as const;
 /** 근거 표 처음 보이는 행 수. */
 const EVIDENCE_ROWS = 5;
+
+/** 근거 표 설명 칸 — 낱말 자리를 강조한다(자리를 못 찾으면 글 그대로). */
+function DescMarked({ text, word, at }: { text: string; word: string; at: readonly number[] | null }) {
+  if (!text) return <>{EMPTY_TEXT}</>;
+  const m = markWord(text, word, at);
+  if (!m) return <>{text}</>;
+  return (
+    <>
+      {m.before}
+      <mark style={HIT}>{m.hit}</mark>
+      {m.after}
+    </>
+  );
+}
+
+/** 근거 표 기존 컬럼명 칸 — 첫째 옛 약어 단서를 강조하고, 그 행에서 아는 약어로 안 풀린 다른 조각은 굵게. */
+function ColumnMarked({ name, top, parts }: { name: string; top: string | null; parts: readonly string[] }) {
+  if (!name) return <>{EMPTY_TEXT}</>;
+  return (
+    <>
+      {columnPieces(name, top, parts).map((p, i) =>
+        p.kind === "top" ? (
+          <mark key={i} style={HIT}>
+            {p.text}
+          </mark>
+        ) : p.kind === "part" ? (
+          <strong key={i}>{p.text}</strong>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
 
 const NO_KURE: KureRow[] = [];
 const EMPTY_DRAFT: CandDraft = {
@@ -306,6 +346,8 @@ export const CandDetail = memo(function CandDetail({
   const [evidenceAll, setEvidenceAll] = useState(false);
   useEffect(() => setEvidenceAll(false), [view?.cand.candId]);
   const shownEvidence = evidenceAll ? evidence : evidence.slice(0, EVIDENCE_ROWS);
+  const abbrHints = view?.abbrHints ?? [];
+  const topHint = abbrHints[0]?.abbr ?? null;
   const conf = confBadge(ai?.confidence);
   const failedChecks = checks.filter(isFailedCheck);
   const checkSummary = checksSummary(checks);
@@ -491,6 +533,20 @@ export const CandDetail = memo(function CandDetail({
           {/* D-104 근거 · D-105 검사 */}
           <section style={SECTION} data-testid="lgc-cand-evidence">
             <strong>근거(유추 입력)</strong>
+            <div style={CHIPS} data-testid="lgc-cand-abbr-hints">
+              <MutedText>옛 약어 단서</MutedText>
+              {abbrHints.length > 0 ? (
+                abbrHints.map((h) => <Badge key={h.abbr} label={abbrHintLabel(h)} variant="outline" mono title={abbrHintTitle(h) || undefined} />)
+              ) : (
+                <span>없음</span>
+              )}
+              {view?.wordContext ? (
+                <>
+                  <MutedText>· 주변 말</MutedText>
+                  <span data-testid="lgc-cand-word-context">「{view.wordContext}」</span>
+                </>
+              ) : null}
+            </div>
             {evidence.length > 0 ? (
               <table style={EVIDENCE_TABLE} data-testid="lgc-cand-evidence-table">
                 <thead>
@@ -505,8 +561,12 @@ export const CandDetail = memo(function CandDetail({
                     const t = evidenceTables(r, EVIDENCE_TABLES_SHOWN);
                     return (
                       <tr key={i}>
-                        <td style={DETAIL_VALUE_CELL}>{r.desc || EMPTY_TEXT}</td>
-                        <td style={{ ...DETAIL_VALUE_CELL, ...MONO }}>{r.columnName || EMPTY_TEXT}</td>
+                        <td style={DETAIL_VALUE_CELL} data-testid="lgc-cand-evidence-desc">
+                          <DescMarked text={r.desc} word={word ?? ""} at={r.wordAt} />
+                        </td>
+                        <td style={{ ...DETAIL_VALUE_CELL, ...MONO }} data-testid="lgc-cand-evidence-col">
+                          <ColumnMarked name={r.columnName} top={topHint} parts={r.hintParts} />
+                        </td>
                         <td style={DETAIL_VALUE_CELL} data-testid="lgc-cand-evidence-tables" title={t.title || undefined}>
                           {r.srcSys.map((sys) => (
                             <Badge key={sys} label={sys} variant="outline" />

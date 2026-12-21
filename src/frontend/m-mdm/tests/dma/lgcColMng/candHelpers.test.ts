@@ -15,6 +15,10 @@ import {
   confBadge,
   evidenceRows,
   evidenceTables,
+  abbrHintLabel,
+  abbrHintTitle,
+  columnPieces,
+  markWord,
   goalText,
   inferDoneText,
   inferProgressText,
@@ -69,6 +73,9 @@ describe("목록 행", () => {
       word: "매수",
       hasHint: false,
       srcKind: "모르는 낱말",
+      abbrHint: "",
+      abbrHintTip: null,
+      wordContext: "",
       srcText: "38 · 120",
       candStat: "INFERRED",
       action: "합성어",
@@ -228,8 +235,8 @@ describe("상세 초안", () => {
       { columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "APS" },
     ];
     expect(evidenceRows([...src, { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "APS", owner: "B", tableName: "TB_2" }])).toEqual([
-      { desc: "매수", columnName: "SHT_CNT", tables: [{ owner: "B", tableName: "TB_2" }], srcSys: ["MES", "APS"] },
-      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP", tables: [], srcSys: ["APS"] },
+      { desc: "매수", columnName: "SHT_CNT", tables: [{ owner: "B", tableName: "TB_2" }], srcSys: ["MES", "APS"], wordAt: null, hintParts: [] },
+      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP", tables: [], srcSys: ["APS"], wordAt: null, hintParts: [] },
     ]);
     // 서버 묶음이 있으면 그대로, 사용 테이블 3개 넘으면 「외 n」과 전체 목록 툴팁
     const rows = evidenceRows(src, [
@@ -251,6 +258,53 @@ describe("상세 초안", () => {
     // 일괄 등록으로 새 용어가 된 대상은 KURE 가 그 용어를 돌려줘도 별칭 등록이 아니다
     expect(aliasTermIdOf("REGISTERED", 7, kure, "NEW_TERM")).toBeNull();
     expect(aliasTermIdOf("REGISTERED", 7, kure, "ALIAS")).toBe(7);
+  });
+});
+
+describe("옛 약어 단서·강조", () => {
+  it("목록 행 — 첫째 단서·행 수 툴팁·주변 말", () => {
+    expect(toListRow({ ...ROW, abbrHint: "SLV", abbrHintRows: 1234, wordContext: "내경링" })).toMatchObject({
+      abbrHint: "SLV",
+      abbrHintTip: "기존 컬럼명 조각 SLV · 1,234행",
+      wordContext: "내경링",
+    });
+  });
+
+  it("칩 글·툴팁", () => {
+    expect(abbrHintLabel({ abbr: "SLV", rows: 18 })).toBe("SLV · 18행");
+    expect(abbrHintTitle({ abbr: "SLV", samples: ["COIL_SLV_WGT", "SLV_THK"] })).toBe("예 기존 컬럼명\nCOIL_SLV_WGT\nSLV_THK");
+    expect(abbrHintTitle({ abbr: "SLV", samples: [] })).toBe("");
+  });
+
+  it("근거 묶음의 낱말 자리·단서 조각을 받는다", () => {
+    const rows = evidenceRows(null, [{ columnName: "COIL_SLV_WGT", comment: "코일내경링중량", wordAt: [4, 5], hintParts: ["slv"] }]);
+    expect(rows[0]).toMatchObject({ wordAt: [4, 5], hintParts: ["SLV"] });
+    expect(evidenceRows(null, [{ columnName: "A", comment: "가", wordAt: null }])[0]).toMatchObject({ wordAt: null, hintParts: [] });
+  });
+
+  it("설명 강조 — 서버 자리, 맞지 않으면 처음 나온 자리(대소문자 무시), 없으면 null", () => {
+    // 「도금칼라내경링내경」 의 링은 6번째 글자 — 서버 자리 그대로
+    expect(markWord("도금칼라내경링내경", "링", [6, 7])).toEqual({ before: "도금칼라내경", hit: "링", after: "내경" });
+    expect(markWord("코일내경링중량", "링", [9, 10])).toEqual({ before: "코일내경", hit: "링", after: "중량" });
+    expect(markWord("Coil dev", "DEV", null)).toEqual({ before: "Coil ", hit: "dev", after: "" });
+    expect(markWord("코일", "링", null)).toBeNull();
+    expect(markWord("", "링", [0, 1])).toBeNull();
+  });
+
+  it("컬럼명 조각 — 첫째 단서·그 행 단서 조각·나머지", () => {
+    expect(columnPieces("COIL_SLV_WGT", "SLV", ["SLV"])).toEqual([
+      { text: "COIL", kind: "plain" },
+      { text: "_", kind: "sep" },
+      { text: "SLV", kind: "top" },
+      { text: "_", kind: "sep" },
+      { text: "WGT", kind: "plain" },
+    ]);
+    expect(columnPieces("EXIT_SD_SLV_CD", "SLV", ["EXIT", "SD", "SLV"]).map((p) => p.kind)).toEqual(["part", "sep", "part", "sep", "top", "sep", "plain"]);
+    // 그 행에서 아는 약어로 풀린 조각은 첫째 단서와 같아도 강조하지 않는다
+    expect(columnPieces("CD_X", "CD", ["X"]).map((p) => p.kind)).toEqual(["plain", "sep", "part"]);
+    // 조각 정보가 없으면 글자만 본다
+    expect(columnPieces("cd_x", "CD", []).map((p) => p.kind)).toEqual(["top", "sep", "plain"]);
+    expect(columnPieces("", "CD", [])).toEqual([]);
   });
 });
 

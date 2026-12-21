@@ -55,12 +55,23 @@ public class LgcTermCandStore {
              WHERE  L.PROC_STAT <> 'EXCLUDED'
              GROUP BY S.CAND_ID)""";
 
+    /** 단서 행 한 번에 가져오는 수 — 쪽 2,000 대상이면 1만 행 남짓이다. */
+    private static final int CLUE_FETCH_SIZE = 1000;
+    /** 토큰 묶음 글 구분 — 토큰 사이 RS(30), 칸 사이 US(31). */
+    private static final char TOK_SEP = 30;
+    private static final char FIELD_SEP = 31;
+
     private final NamedParameterJdbcTemplate jdbc;
+    /** 단서 읽기 전용 — 한 번에 많이 가져온다. */
+    private final NamedParameterJdbcTemplate bulk;
     private final MdmNativeAuditSupport auditSupport;
     private final MdmTemporalBinder temporal;
 
     public LgcTermCandStore(JdbcTemplate jdbc, MdmNativeAuditSupport auditSupport, MdmTemporalBinder temporal) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        JdbcTemplate fetching = new JdbcTemplate(jdbc.getDataSource());
+        fetching.setFetchSize(CLUE_FETCH_SIZE);
+        this.bulk = new NamedParameterJdbcTemplate(fetching);
         this.auditSupport = auditSupport;
         this.temporal = temporal;
     }
@@ -439,6 +450,65 @@ public class LgcTermCandStore {
         List<Map<String, Object>> out = new ArrayList<>(groups.values());
         out.sort((a, b) -> Integer.compare((Integer) b.get("rowCnt"), (Integer) a.get("rowCnt")));
         return out.size() > limit ? List.copyOf(out.subList(0, limit)) : out;
+    }
+
+    /**
+     * 단서 계산 행({@link LgcCandClues}) — 대상마다 걸린 행(제외 행 뺌)을 (기존 컬럼명, 설명)으로 묶어 행 수·낱말 토큰 순번·분해 토큰을 싣는다.
+     * 행 많은 순 대상마다 {@code groupLimit} 묶음까지. 분해 결과(CLOB)는 DB 가 토큰 칸만 풀어 짧은 글로 준다(묶음마다 LOB 읽기를 하지 않는다).
+     * 대상 ID 를 500개씩 한 번에 읽는다(쪽 행마다 따로 읽지 않는다).
+     */
+    public Map<Long, List<LgcCandClues.Row>> clueRows(Collection<Long> candIds, int groupLimit) {
+        Map<Long, List<LgcCandClues.Row>> out = new HashMap<>();
+        List<Long> ids = candIds == null ? List.of() : candIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        for (List<Long> chunk : LgcColWriter.chunks(ids)) {
+            bulk.query("""
+                    SELECT G.CAND_ID, G.SEQ, G.COLUMN_NAME, G.DESC_TEXT, G.CNT
+                         , (SELECT LISTAGG(T.TSEQ || CHR(31) || T.SURF || CHR(31) || CASE WHEN T.TID IS NOT NULL THEN T.ABBR END, CHR(30)
+                                           ON OVERFLOW TRUNCATE '' WITHOUT COUNT) WITHIN GROUP (ORDER BY T.TSEQ)
+                            FROM   JSON_TABLE(L.SPLIT_JSON, '$.tokens[*]' COLUMNS (TSEQ NUMBER PATH '$.seq', SURF VARCHAR2(400) PATH '$.surface'
+                                        , ABBR VARCHAR2(200) PATH '$.abbr', TID NUMBER PATH '$.termId')) T) TOKS
+                    FROM  (SELECT B.CAND_ID, B.SEQ, B.COLUMN_NAME, B.DESC_TEXT, B.CNT, B.LGC_COL_ID
+                                , ROW_NUMBER() OVER (PARTITION BY B.CAND_ID ORDER BY B.CNT DESC, B.COLUMN_NAME, B.DESC_TEXT) GRN
+                           FROM  (SELECT S.CAND_ID, S.SEQ, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS) DESC_TEXT, L.LGC_COL_ID
+                                       , ROW_NUMBER() OVER (PARTITION BY S.CAND_ID, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS)
+                                                            ORDER BY L.LGC_COL_ID) RN
+                                       , COUNT(*) OVER (PARTITION BY S.CAND_ID, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS)) CNT
+                                  FROM   TB_MDM_TERM_CAND_SRC S
+                                  JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                                  WHERE  S.CAND_ID IN (:ids)
+                                  AND    L.PROC_STAT <> 'EXCLUDED') B
+                           WHERE  B.RN = 1) G
+                    JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = G.LGC_COL_ID
+                    WHERE  G.GRN <= :lim
+                    ORDER BY G.CAND_ID, G.GRN""", new MapSqlParameterSource("ids", chunk).addValue("lim", groupLimit), rs -> {
+                out.computeIfAbsent(rs.getLong("CAND_ID"), k -> new ArrayList<>()).add(new LgcCandClues.Row(rs.getString("COLUMN_NAME"),
+                        rs.getString("DESC_TEXT"), rs.getInt("SEQ"), packedTokens(rs.getString("TOKS")), rs.getInt("CNT")));
+            });
+        }
+        return out;
+    }
+
+    /** {@code seq US surface US 아는약어} 를 RS 로 이은 글 → 토큰. */
+    static List<LgcCandClues.Tok> packedTokens(String packed) {
+        List<LgcCandClues.Tok> out = new ArrayList<>();
+        if (packed == null || packed.isEmpty()) {
+            return out;
+        }
+        for (String t : packed.split(String.valueOf(TOK_SEP), -1)) {
+            String[] f = t.split(String.valueOf(FIELD_SEP), -1);
+            if (f.length < 2) {
+                continue;
+            }
+            int seq;
+            try {
+                seq = Integer.parseInt(f[0].trim());
+            } catch (NumberFormatException e) {
+                seq = 0;
+            }
+            String abbr = f.length > 2 && !f[2].isEmpty() ? f[2] : null;
+            out.add(new LgcCandClues.Tok(seq, f[1].isEmpty() ? null : f[1], abbr));
+        }
+        return out;
     }
 
     /** 대상 하나의 걸린 행·COLUMN_NAME·설명 수(제외 행 뺌). */

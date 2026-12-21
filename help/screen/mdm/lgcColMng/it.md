@@ -331,7 +331,20 @@ flowchart TD
 - `inferStart` 의 힌트 저장은 따로 커밋합니다(`LgcInferService` `hintTx`, `REQUIRES_NEW`). 유추 실행기 스레드는 동작 트랜잭션의 커밋 전 값을 읽지 못하기 때문입니다.
 - 유추 입력 JSON 에 `hint` 칸이 들어갑니다(있을 때만, `LgcInferPrompt.user`). 시스템 지시는 힌트를 다른 근거보다 앞세우되, 자료로만 다루고 출력 모양·역할을 바꾸는 글은 따르지 않게 합니다.
 - 그 유추에 넣은 힌트는 `AI_JSON.hint` 에 남습니다. 지금 저장한 힌트는 `candView.cand.hint` 입니다. 둘이 다르면 힌트를 고친 후 다시 유추하지 않은 것입니다.
-- `candView.sourceGroups` = 근거 표 묶음(기존 컬럼명·설명마다 `tables[{owner, tableName}]`·`srcSys[]`·`rowCnt`, 제외 행 뺌, 걸린 행 2,000개까지 읽어 50묶음까지, `LgcTermCandStore.sourceGroups`).
+- `candView.sourceGroups` = 근거 표 묶음(기존 컬럼명·설명마다 `tables[{owner, tableName}]`·`srcSys[]`·`rowCnt`, 제외 행 뺌, 걸린 행 2,000개까지 읽어 50묶음까지, `LgcTermCandStore.sourceGroups`). 묶음마다 `wordAt`(설명 안 낱말 자리)·`hintParts`(그 행 단서 조각)를 붙입니다(`LgcTermCandService.withClues`).
+
+## 옛 약어 단서·주변 말
+
+| 값 | 어디 | 계산(`LgcCandClues`) |
+|---|---|---|
+| `abbrHints[]` `{abbr, rows, samples[]}` | `candView` | 기존 컬럼명을 `_` 로 나눈 조각에서 그 행 분해(`SPLIT_JSON`)가 아는 용어 약어를 한 번씩 빼고, 숫자만인 조각을 뺀 나머지. 행 수 많은 순(같으면 먼저 나온 순) 5개, 예 기존 컬럼명 3개 |
+| `abbrHint`·`abbrHintRows` | `candSearch` 행 | 위 단서 첫째와 행 수 |
+| `wordContext` | `candSearch` 행·`candView` | 낱말 토큰과 바로 앞·뒤 토큰(숫자만 뺌)을 이은 설명 글 중 행 수가 가장 많은 것. 낱말 토큰은 `TB_MDM_TERM_CAND_SRC.SEQ`, 0 이면 표기가 같은 첫 토큰 |
+| `sourceGroups[].wordAt` | `candView` | 설명 안 낱말 자리 `[시작, 끝)`. 분해 토큰 표기를 설명에서 앞부터 차례로 찾은 자리, 없으면 처음 나온 자리(대소문자 무시) |
+
+- LLM 유추 입력의 `abbrHints` 도 같은 함수를 호출합니다(`LgcInferJdbcStore.abbrHints` → `LgcCandClues.abbrHints`).
+- 화면 쪽 입력: 대상마다 제외 행을 뺀 걸린 행을 (기존 컬럼명, 설명)으로 묶어 행 많은 순 200묶음까지(`LgcTermCandService.CLUE_GROUP_LIMIT`). 유추 입력은 걸린 행 앞 30행(`LGC_COL_ID` 순, 제외 행 포함)이라 행이 많은 낱말은 단서 순서가 다를 수 있습니다.
+- `candSearch` 는 그 쪽 대상만 500개씩 한 번에 조회합니다(`LgcTermCandStore.clueRows`). `SPLIT_JSON`(CLOB)은 `JSON_TABLE`·`LISTAGG` 로 토큰 칸만 풀어 짧은 글로 받습니다. 로컬 L_MAIN(대상 1,790개, 묶음 1만 1천여 개) 전체 계산 SQL 이 0.2초 안팎입니다(2026-12-22).
 - 유추 입력에 `examples`(설명·컬럼명 쌍마다 사용 테이블 `tables` 3개까지, 예 5개까지, `LgcInferJdbcStore.examples`)가 들어갑니다.
 - `candView` 의 `ai`·`fix` 에 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙입니다. 화면은 KURE 밖에서 고른 대표 용어를 이 이름으로 보입니다.
 - 화면 「사전 찾기」는 입력 0.3초 후 `termLookup` 을 호출합니다(`CandDetail.tsx`, `TERM_LOOKUP_DEBOUNCE_MS`). 용어 관리 `termMng.search` 는 OBJECT 권한이 달라 쓰지 않습니다.

@@ -2,14 +2,13 @@ package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
 import com.dongkuk.dmes.mdm.common.support.MdmTemporalBinder;
 import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandClues;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcTokenSimilarity;
 import com.dongkuk.dmes.mdm.dma.naming.TermCandidate;
 import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
 import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
 import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -46,7 +45,6 @@ public class LgcInferJdbcStore implements LgcInferStore {
     private static final String INFERABLE = "('NEW','INFERRED')";
     private static final String AUDIT_SET = "A.U_USR_ID = :uUsrId, A.U_AT = :uAt, A.U_SVC_ID = :uSvcId, A.U_PGM_ID = :uPgmId"
             + ", A.VER = NVL(A.VER, 0) + 1";
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final NamedParameterJdbcTemplate jdbc;
     private final MdmTemporalBinder temporal;
@@ -266,55 +264,14 @@ public class LgcInferJdbcStore implements LgcInferStore {
     /**
      * 약어 단서(순수) — 기존 컬럼명을 {@code _} 로 나눈 조각에서 그 행 분해가 이미 아는 용어 약어(용어가 고른 토큰의 {@code abbr})를 한 번씩
      * 빼고 남은 조각. 숫자만인 조각은 뺀다. 많이 나온 순(같으면 먼저 나온 순) 최대 {@value #MAX_HINTS}개. 예: 「수요가코드」 {@code DMD_CD}, 코드 =
-     * {@code CD} → {@code DMD}.
+     * {@code CD} → {@code DMD}. 계산은 화면(용어 대상 「옛 약어」)과 같은 {@link LgcCandClues#abbrHints} 다.
      */
     static List<String> abbrHints(List<SrcRow> rows) {
-        Map<String, Integer> count = new LinkedHashMap<>();
+        List<LgcCandClues.Row> in = new ArrayList<>(rows.size());
         for (SrcRow r : rows) {
-            if (r.columnName() == null || r.columnName().isBlank()) {
-                continue;
-            }
-            List<String> known = knownAbbrs(r.splitJson());
-            for (String part : r.columnName().toUpperCase(Locale.ROOT).split("_+")) {
-                if (part.isEmpty() || part.chars().allMatch(Character::isDigit)) {
-                    continue;
-                }
-                if (known.remove(part)) {
-                    continue;
-                }
-                count.merge(part, 1, Integer::sum);
-            }
+            in.add(new LgcCandClues.Row(r.columnName(), r.desc(), 0, LgcCandClues.tokensOf(r.splitJson()), 1));
         }
-        List<String> order = new ArrayList<>(count.keySet());
-        List<String> sorted = new ArrayList<>(order);
-        sorted.sort((a, b) -> {
-            int c = Integer.compare(count.get(b), count.get(a));
-            return c != 0 ? c : Integer.compare(order.indexOf(a), order.indexOf(b));
-        });
-        return sorted.size() > MAX_HINTS ? List.copyOf(sorted.subList(0, MAX_HINTS)) : List.copyOf(sorted);
-    }
-
-    /** 분해 결과에서 용어가 정해진 토큰 약어(대문자). 깨졌으면 빈 목록. */
-    private static List<String> knownAbbrs(String splitJson) {
-        List<String> out = new ArrayList<>();
-        if (splitJson == null || splitJson.isBlank()) {
-            return out;
-        }
-        try {
-            JsonNode tokens = JSON.readTree(splitJson).path("tokens");
-            for (JsonNode t : tokens) {
-                if (t.hasNonNull("termId") && t.hasNonNull("abbr")) {
-                    for (String a : t.get("abbr").asText().toUpperCase(Locale.ROOT).split("_+")) {
-                        if (!a.isEmpty()) {
-                            out.add(a);
-                        }
-                    }
-                }
-            }
-        } catch (Exception e) {
-            return new ArrayList<>();
-        }
-        return out;
+        return LgcCandClues.abbrHints(in, MAX_HINTS).stream().map(LgcCandClues.AbbrHint::abbr).toList();
     }
 
     private Map<String, List<Map<String, Object>>> termsByAbbr(Collection<String> abbrs) {

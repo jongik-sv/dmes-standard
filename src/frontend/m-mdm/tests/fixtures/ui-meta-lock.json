@@ -738,6 +738,7 @@
   "col|termName|false"
  ],
  "m-mdm/pages/dma/lgcColMng/CandTab.tsx": [
+  "col|abbrHint|false",
   "col|action|false",
   "col|aiResult|false",
   "col|candStat|false",
@@ -749,6 +750,7 @@
   "col|srcKind|false",
   "col|srcText|false",
   "col|suggest|false",
+  "col|wordContext|false",
   "col|word|false",
   "col|word|false"
  ],
