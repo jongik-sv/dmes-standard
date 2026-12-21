@@ -39,26 +39,10 @@ function nextPhaseButtons(items: Array<[id: string, label: string, action: strin
 
 const CAND_BUTTONS = nextPhaseButtons([
   ["btn_search", "조회", "candSearch"],
-  ["btn_infer_sel", "선택 유추", "inferStart"],
-  ["btn_infer_all", "유추 전 전체", "inferStart"],
-  ["btn_infer_stop", "멈춤", "inferStop"],
-  ["btn_cand_save", "확인 저장", "candSave"],
-  ["btn_cand_accept", "유추 값 그대로 확인", "candSave"],
-  ["btn_cand_reg", "등록", "candRegister"],
-  ["btn_cand_reg_all", "확인함 일괄 등록", "candRegister"],
-  ["btn_cand_hold", "보류", "candHold"],
-  ["btn_cand_reject", "반려", "candReject"],
-  ["btn_ref_upload", "참고 사전 올리기", "refUpload"],
-  ["btn_compound", "추천 찾기", "compoundSuggest"],
-  ["btn_compound_add", "합성어 직접 추가", "candSave"],
 ]);
 
 const MAP_BUTTONS = nextPhaseButtons([
   ["btn_search", "조회", "mapSearch"],
-  ["btn_map_link", "사전에 있는 것 일괄 연결", "mapSave"],
-  ["btn_map_new", "새 컬럼 일괄 저장", "mapSave"],
-  ["btn_group_same", "같은 뜻으로 묶기", "groupSame"],
-  ["btn_domain_draft", "도메인 초안 등록", "domainDraft"],
 ]);
 
 export default function LgcColMngPage() {
