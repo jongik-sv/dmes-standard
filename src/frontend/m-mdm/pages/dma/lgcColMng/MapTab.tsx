@@ -89,10 +89,10 @@ function rowSelectable(r: Record<string, unknown>): boolean {
   return (r as unknown as ViewRow)._gate?.kind !== "lock";
 }
 
-/** 추천·결과 두 줄이 들어가는 행은 높게. */
+/** 두 줄이 들어갈 수 있는 행(미등록 — 추천이 늦게 옴, 결과·맵핑 상태)은 처음부터 높게. */
 function rowHeight(r: Record<string, unknown>): number | undefined {
   const v = r as unknown as ViewRow;
-  return v._sug || v._result || v._row?.mapStat ? 60 : undefined;
+  return v._gate?.kind === "unk" || v._result || v._row?.mapStat ? 60 : undefined;
 }
 
 /** 그리드 칸 동작 — 열 정의를 한 번만 만들려고 ref 로 넘긴다. */
@@ -231,24 +231,35 @@ export const MapTab = memo(function MapTab() {
   }, [drafts, gateFilter, lookup, results, rows, simTokens]);
 
   // ── 추천(tokenSim) — 지금 쪽의 미등록 행만, 한 번씩 ─────────────────
+  // 다시 그릴 때마다 멈추지 않는다(응답이 와서 viewRows 가 바뀌어도 남은 행은 계속 부른다). 새 조회가 오면 아직 못 부른 행은
+  // simAsked 에서 지워 다음 쪽·다음 조회 때 다시 줄을 세운다.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (!canSim || encoderOff.current) return;
     const want = viewRows.filter((v) => v._gate.kind === "unk" && !simAsked.current.has(v.key)).map((v) => v._row);
     if (want.length === 0) return;
     want.forEach((r) => simAsked.current.add(r.key));
-    let alive = true;
+    const seq = searchSeq.current;
+    const stale = () => !mounted.current || seq !== searchSeq.current;
     void runLimited(want, SIM_CONCURRENCY, async (r) => {
-      if (!alive || encoderOff.current) return;
+      if (stale() || encoderOff.current) {
+        simAsked.current.delete(r.key);
+        return;
+      }
       const res = await tokenSim(r.columnName, r.descKey ?? r.cleanCmt ?? r.comments ?? null);
       if (!res.encoderEnabled) {
         encoderOff.current = true;
         return;
       }
+      if (!mounted.current) return;
       setSimTokens((prev) => ({ ...prev, [r.key]: res.tokens }));
     });
-    return () => {
-      alive = false;
-    };
   }, [canSim, viewRows]);
 
   // ── 고친 물리명의 같은 물리명 사전 컬럼 찾기 ───────────────────────────

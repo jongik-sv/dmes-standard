@@ -73,6 +73,8 @@ const SIM = {
 
 const CONFLICT = "물리명 COIL_ID 은(는) 사전에 「코일 번호」(으)로 있습니다. 그 컬럼에 그대로 이으려면 강제 연결을 고르세요.";
 
+let searchRows: Array<Record<string, unknown>> = ROWS;
+
 let batchReply: (items: Array<Record<string, unknown>>) => unknown = () => ok({ results: [], okCount: 0, failCount: 0 });
 
 async function render() {
@@ -116,6 +118,7 @@ describe("MapTab — 등록 대상", () => {
     mocks.grids = {};
     calls.length = 0;
     batchReply = () => ok({ results: [], okCount: 0, failCount: 0 });
+    searchRows = ROWS;
     globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
       const url = String(inp);
       const m = url.match(/\/oasis\/lgcColMng\/(\w+)/);
@@ -123,7 +126,7 @@ describe("MapTab — 등록 대상", () => {
         const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Record<string, unknown> };
         const params = body.params ?? {};
         calls.push({ action: m[1], params });
-        if (m[1] === "targetSearch") return jsonResponse(ok({ rows: ROWS, totalCount: 4, page: 1, pageSize: 100, counts: COUNTS }));
+        if (m[1] === "targetSearch") return jsonResponse(ok({ rows: searchRows, totalCount: searchRows.length, page: 1, pageSize: 100, counts: COUNTS }));
         if (m[1] === "tokenSim") return jsonResponse(ok(SIM));
         if (m[1] === "mapSaveBatch") return jsonResponse(batchReply(params.items as Array<Record<string, unknown>>));
         if (m[1] === "mapCancel") return jsonResponse(ok({ canceled: 2 }));
@@ -203,6 +206,15 @@ describe("MapTab — 등록 대상", () => {
     cell.unmount();
     const r = gridRows().find((x) => x.key === ROWS[1].key)!;
     expect([r.logical, r.phys, r.gate]).toEqual(["탈지 약제 보급 수량", "ABS_AGNT_PRVS_QTY", "등록 가능(추천 적용)"]);
+  });
+
+  it("미등록 행이 여럿이면 응답이 와도 멈추지 않고 모두 tokenSim 을 부른다(3개씩)", async () => {
+    searchRows = Array.from({ length: 5 }, (_, i) => ({ ...ROWS[1], key: `U${i}`, columnName: `UNK_${i}` }));
+    await render();
+    for (let i = 0; i < 4; i += 1) await flush();
+    expect(calls.filter((c) => c.action === "tokenSim").map((c) => c.params.columnName).sort()).toEqual(["UNK_0", "UNK_1", "UNK_2", "UNK_3", "UNK_4"]);
+    expect(gridRows().every((r) => (r as { _sug?: unknown })._sug != null)).toBe(true);
+    expect((grid().getRowHeight as (r: unknown) => number | undefined)(gridRows()[0])).toBe(60);
   });
 
   it("설명 칸은 용어 사전에 없는 낱말을 주황 점선으로 표시한다", async () => {
