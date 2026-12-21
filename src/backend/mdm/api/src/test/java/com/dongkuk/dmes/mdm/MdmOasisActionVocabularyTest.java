@@ -231,13 +231,13 @@ class MdmOasisActionVocabularyTest {
     }
 
     /**
-     * design.md B1 (i)-3 — BPMN 30개(`find src/main/resources/services -iname "*.bpmn"`, D-144 2단계 ruleSetConfirm·3단계 layoutConfirm·메타 캐시 metaFeed·조업 계산기 ruleCalc·ERD 설계 erdEdit·D-168 팝업 domainRegPop·codeRegPop 포함) 중
+     * design.md B1 (i)-3 — BPMN 31개(`find src/main/resources/services -iname "*.bpmn"`, D-144 2단계 ruleSetConfirm·3단계 layoutConfirm·메타 캐시 metaFeed·조업 계산기 ruleCalc·ERD 설계 erdEdit·D-168 팝업 domainRegPop·codeRegPop·기존 컬럼 관리 lgcColMng 포함) 중
      * metaFeed·ruleCalc 를 뺀 화면 목록과 mcm
      * {@code MdmMenuSeeder} 의 모든 {@code seedMdmObjectRbac(...)} 호출에서 뽑은 objectId 목록을 대조한다.
      * {@code mdmSample} 은 BPMN 없는 샘플 화면이라 예외로 둔다(원천이 원래 다르다).
      */
     @Test
-    void mcm_시드가_BPMN_30개_화면을_모두_커버한다() throws Exception {
+    void mcm_시드가_BPMN_31개_화면을_모두_커버한다() throws Exception {
         String source = Files.readString(MDM_MENU_SEEDER_SOURCE);
         Set<String> bpmnScreens = new LinkedHashSet<>();
         try (var files = Files.walk(Path.of("src/main/resources/services"))) {
@@ -246,7 +246,7 @@ class MdmOasisActionVocabularyTest {
                 bpmnScreens.add(name.substring(0, name.length() - ".bpmn".length()));
             }
         }
-        assertEquals(30, bpmnScreens.size(), "BPMN 수가 30개가 아니다(늘거나 줄었으면 이 상수를 갱신한다): " + bpmnScreens);
+        assertEquals(31, bpmnScreens.size(), "BPMN 수가 31개가 아니다(늘거나 줄었으면 이 상수를 갱신한다): " + bpmnScreens);
         // metaFeed(services/feed) 는 화면이 아니라 업무 모듈 캐시가 부르는 서비스다 — 그룹 RBAC(seedMdmObjectRbac)를 받지 않고
         // SYSADMIN 전용 OBJECT 로만 시드한다(Task 11 의 seedMdmCacheMenus). spec 2026-10-02-mdm-meta-cache-design §5.5·§9.
         bpmnScreens.remove("metaFeed");
@@ -256,6 +256,14 @@ class MdmOasisActionVocabularyTest {
                 "ruleCalc OBJECT(SYSTEM_CODE=mdm, AUTH_ONLY) 시드가 없다 — 위젯이 view·execute 를 부를 수 없다");
         assertTrue(source.contains("insertMcmSecObjIfAbsent(\"metaFeed\", "),
                 "metaFeed OBJECT(SYSTEM_CODE=mdm, SYSADMIN 전용) 시드가 없다 — BFF 권한키 mdm/metafeed/save 가 없어 화면 삭제·재등록이 403 이다");
+
+        // lgcColMng(services/dma) 는 동작(upload·clean·split …)이 공통 16개 밖이라 그룹 매트릭스(seedMdmObjectRbac) 대신
+        // 역할마다 동작 목록을 바로 준다(seedMdmLgcColMngMenu, 기존 컬럼 이관 기능설계서 §7.3).
+        bpmnScreens.remove("lgcColMng");
+        assertTrue(source.contains("String objectId = \"lgcColMng\";")
+                        && source.contains("ensureRolePerm(\"MDM_STD_ADMIN\", objectId,")
+                        && source.contains("ensureRolePerm(\"MDM_STEWARD\", objectId,"),
+                "lgcColMng OBJECT·역할 퍼미션(표준 관리자·담당자) 시드가 없다 — 기존 컬럼 관리 화면을 열 수 없다");
 
         Set<String> seeded = objectIdsFromSeedCalls(source);
         Set<String> missing = new LinkedHashSet<>(bpmnScreens);
