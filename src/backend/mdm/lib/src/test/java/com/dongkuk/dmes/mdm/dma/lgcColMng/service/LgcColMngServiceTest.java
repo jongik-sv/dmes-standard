@@ -407,6 +407,26 @@ class LgcColMngServiceTest {
     }
 
     @Test
+    void 탭1_담기는_보류_행을_건너뛰고_그_행의_맵핑도_그대로_둔다() {
+        when(writer.mapRows(List.of(5L, 6L))).thenReturn(List.of(mapRow(5, "HOLD", true, false), mapRow(6, "SPLIT", false, false)));
+        when(reader.dictColIdByPhys("COIL_NO")).thenReturn(null);
+        when(writer.saveRegName(List.of(6L), "코일 번호", "COIL_NO")).thenReturn(1);
+        LgcColMngService s = service("MDM_STD_ADMIN");
+
+        Map<String, Object> out = s.mapSave(mapReq(List.of(5L, 6L), Map.of("logical", "코일 번호", "phys", "COIL_NO"), null));
+
+        verify(writer).deleteDraftMapRules(List.of(6L));
+        verify(writer).saveRegName(List.of(6L), "코일 번호", "COIL_NO");
+        assertEquals(1, out.get("staged"));
+
+        when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "HOLD", true, false)));
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> s.mapSave(mapReq(List.of(5L), Map.of("logical", "코일 번호", "phys", "COIL_NO"), null)));
+        assertTrue(e.getMessage().contains("보류"), e.getMessage());
+        verify(writer, never()).deleteDraftMapRules(List.of(5L));
+    }
+
+    @Test
     void 탭3_등록은_사전에_없는_이름을_컬럼_사전_저장으로_만들고_잇고_사람_지정_이름을_비운다() {
         when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "SPLIT", false, false)));
         when(reader.dictColIdByPhys("COIL_THK")).thenReturn(null);

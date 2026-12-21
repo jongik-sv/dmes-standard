@@ -511,7 +511,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 | 기존 컬럼 | `search`(COLUMN_NAME 묶음), `tables`(관련 테이블), `view`(상세·분해·참고사항·맵핑), `upload`(행 묶음), `uploadType`, `clean`(다듬기 배치), `split`(분해 배치), `hold`·`exclude`·`release`, `editClean`(다듬은 설명 고치기), `dictSearch`(사전 컬럼 찾기), `mapSave`·`mapCancel`(사람 맵핑·해제), `tokenSim`(낱말 의미 유사도) |
 | 등록 대상 | `targetAdd`·`targetRemove`, `targetSearch`, `mapSaveBatch`(§10.2) |
 | 용어 대상 | `candSearch`, `candView`(KURE 후보·참고사항·걸린 컬럼), `candAliasQuick`·`candAliasCancel`, `inferStart`·`inferStatus`·`inferStop`, `candSave`(확인 저장), `candHint`(사람 힌트), `termLookup`(사전 용어 찾기), `candSplit`(덩어리 나누기), `candRename`(낱말 바꾸기), `wordCut`(낱말로 자르기), `candRegister`, `candHold`·`candReject`·`candRelease`, `candCollect`·`candAdd`, `refUpload`, `compoundSuggest`·`compoundAdd` (§8.4) |
-| 컬럼 사전 대응 | `mapSearch`, `mapSave`(이름 확정·사전 연결), `numReplace`·`numCancel`, `groupSame`, `domainDraft` |
+| 컬럼 사전 대응 | `mapSearch`, `mapSave`(사전 연결은 이름 확정, 새 이름은 등록 대상에 담기)·`mapSaveBatch`(컬럼 등록·연결), `numReplace`·`numCancel`, `groupSame`, `domainDraft` |
 
 - 쓰기 동작은 권한 버튼으로 나눈다(조회·편집·LLM 실행). `colMapRule` 동작은 P4 착수 때 정한다.
 

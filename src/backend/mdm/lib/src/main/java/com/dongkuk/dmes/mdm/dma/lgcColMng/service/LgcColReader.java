@@ -468,8 +468,7 @@ public class LgcColReader {
                      , STATS_MODE(A.PROP_LOGICAL) REP_LOGICAL
                      , STATS_MODE(A.PROP_PHYS) REP_PHYS
                      , MAX(A.PLACEHOLDER_YN) PLACEHOLDER_YN
-                     , STATS_MODE(A.REG_LOGICAL) REG_LOGICAL
-                     , STATS_MODE(A.REG_PHYS) REG_PHYS
+                     , STATS_MODE(CASE WHEN A.REG_PHYS IS NOT NULL THEN A.REG_PHYS || CHR(1) || A.REG_LOGICAL END) REG_NAME
                      , COUNT(A.REG_PHYS) REG_CNT
                      , STATS_MODE(A.TYPE_TEXT) REP_TYPE
                      , COUNT(A.MAP_COL_ID) MAPPED_CNT
@@ -516,8 +515,11 @@ public class LgcColReader {
             m.put("propLogical", rs.getString("REP_LOGICAL"));
             m.put("propPhys", rs.getString("REP_PHYS"));
             m.put("placeholder", "Y".equals(rs.getString("PLACEHOLDER_YN")));
-            m.put("regLogical", rs.getString("REG_LOGICAL"));
-            m.put("regPhys", rs.getString("REG_PHYS"));
+            // 사람 지정 이름은 (물리명, 논리명) 짝으로 가장 많은 것 — 따로 고르면 아무도 정하지 않은 짝이 나온다.
+            String regName = rs.getString("REG_NAME");
+            int cut = regName == null ? -1 : regName.indexOf('\u0001');
+            m.put("regLogical", cut < 0 ? null : emptyToNull(regName.substring(cut + 1)));
+            m.put("regPhys", cut < 0 ? null : regName.substring(0, cut));
             m.put("regCnt", rs.getInt("REG_CNT"));
             m.put("typeText", rs.getString("REP_TYPE"));
             int mapColCnt = rs.getInt("MAP_COL_CNT");
@@ -716,5 +718,9 @@ public class LgcColReader {
         }
         String c = v.trim().toUpperCase(Locale.ROOT);
         return "ALL".equals(c) ? null : c;
+    }
+
+    private static String emptyToNull(String s) {
+        return s == null || s.isEmpty() ? null : s;
     }
 }

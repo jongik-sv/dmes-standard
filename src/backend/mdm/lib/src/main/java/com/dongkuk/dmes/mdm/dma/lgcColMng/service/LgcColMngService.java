@@ -1071,11 +1071,16 @@ public class LgcColMngService {
             w.put("dictName", dictName);
             warnings.add(w);
         }
-        int unmapped = writer.deleteDraftMapRules(ids);
-        if (unmapped > 0) {
-            writer.unmarkNamed(ids);
+        // 보류 행은 담지 않는다(targetAdd 와 같다) — 맵핑도 그대로 둔다.
+        List<Long> stageIds = rows.stream().filter(r -> !LgcColRules.HOLD.equals(r.procStat())).map(LgcColWriter.MapRow::lgcColId).toList();
+        if (stageIds.isEmpty()) {
+            throw invalid("보류한 기존 컬럼은 등록 대상에 담을 수 없습니다. 먼저 되돌리세요.");
         }
-        int staged = writer.saveRegName(ids, logical, phys);
+        int unmapped = writer.deleteDraftMapRules(stageIds);
+        if (unmapped > 0) {
+            writer.unmarkNamed(stageIds);
+        }
+        int staged = writer.saveRegName(stageIds, logical, phys);
         log.info("[lgcColMng] mapSave(담기) — rows={} staged={} unmapped={} warn={}", ids.size(), staged, unmapped, warnings.size());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("colId", null);
