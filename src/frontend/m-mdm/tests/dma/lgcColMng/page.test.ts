@@ -1,0 +1,218 @@
+/** @vitest-environment happy-dom */
+
+// lgcColMng 화면 — 첫 조회(autoSearch)로 목록·머리 건수가 채워지고, 행을 누르면 관련 테이블·상세를 부르고,
+// 탭 ②·③ 은 다음 단계 안내와 비활성 단추만 보인다. 그리드는 그리지 않고 props 만 잡는다.
+import { createElement, act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DmesUiProvider } from "@dk-oasis/shared/ui-provider";
+
+const mocks = vi.hoisted(() => ({
+  grids: {} as Record<string, Record<string, unknown>>,
+}));
+
+vi.mock("@dk-oasis/shared/grid", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@dk-oasis/shared/grid")>();
+  return {
+    ...actual,
+    AgDataGrid: (props: Record<string, unknown>) => {
+      mocks.grids[String(props.gridId)] = props;
+      return null;
+    },
+  };
+});
+
+import LgcColMngPage from "../../../pages/dma/lgcColMng/page";
+
+import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, visibleText } from "../../dme/helpers/render";
+
+let container: HTMLDivElement;
+let root: Root | null = null;
+const originalFetch = globalThis.fetch;
+const calls: Array<{ action: string; params: Record<string, unknown> }> = [];
+
+const ok = (result: unknown) => ({ meta: { success: true }, data: { result } });
+
+const ROW = {
+  columnName: "COIL_ID",
+  groupStat: "TERM_WAIT",
+  mixed: true,
+  tableCnt: 3,
+  descCnt: 2,
+  comments: "코일ID",
+  cleanCmt: "코일ID",
+  propLogical: "코일 ID",
+  propPhys: "COIL_ID",
+  physCnt: 1,
+  placeholder: false,
+  typeText: "VARCHAR2(20)",
+  typeCnt: 1,
+  exclCandCnt: 0,
+  dictStat: "EXISTS",
+};
+
+const LOAD = { loadId: 3, loadKind: "COLUMN", fileName: "cols.xlsx", loadStat: "DONE", rowCnt: 2, newCnt: 2, chgCnt: 0, delCnt: 0, skipCnt: 1, dupCnt: 0, missCnt: 0, loadedAt: "2026-12-21T15:02:11" };
+
+async function render() {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root!.render(createElement(DmesUiProvider, null, createElement(LgcColMngPage)));
+  });
+  for (let i = 0; i < 4; i += 1) await flush();
+}
+
+describe("LgcColMngPage", () => {
+  beforeEach(() => {
+    installDomStorage();
+    mocks.grids = {};
+    calls.length = 0;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const m = url.match(/\/oasis\/lgcColMng\/(\w+)/);
+      if (m) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Record<string, unknown> };
+        calls.push({ action: m[1], params: body.params ?? {} });
+        if (m[1] === "search")
+          return jsonResponse(
+            ok({
+              rows: [ROW],
+              totalCount: 1,
+              page: 1,
+              pageSize: 200,
+              stateCounts: { ALL: 7, NEW: 5, TERM_WAIT: 1, MIXED: 1 },
+              tblGroups: [{ tblGrp: "M47", tableCnt: 10, rowCnt: 99 }],
+              lastLoads: { COLUMN: LOAD, TYPE: null },
+            }),
+          );
+        if (m[1] === "upload") return jsonResponse(ok({ ...LOAD, done: true, chunk: { read: 2, newCnt: 2, chgCnt: 0, skipCnt: 1, dupCnt: 0 } }));
+        if (m[1] === "tables")
+          return jsonResponse(
+            ok({
+              columnName: "COIL_ID",
+              counts: { ALL: 1, DESC_DIFF: 1, TYPE_DIFF: 0, EXCL_CAND: 0 },
+              rows: [{ lgcColId: 11, owner: "MESAPUSER", tableName: "TB_A", procStat: "TERM_WAIT", descDiff: true, typeText: "VARCHAR2(20)" }],
+            }),
+          );
+        if (m[1] === "view")
+          return jsonResponse(
+            ok({
+              columnName: "COIL_ID",
+              found: true,
+              tableCnt: 3,
+              descCnt: 1,
+              groupStat: "TERM_WAIT",
+              mixed: false,
+              rep: {
+                cleanCmt: "코일 약품",
+                comments: "코일약품",
+                cleanEdited: false,
+                rowCnt: 3,
+                lgcColIds: [11],
+                tables: ["MESAPUSER.TB_A"],
+                procStat: "TERM_WAIT",
+                propPhys: "COIL_***",
+                placeholder: true,
+                split: {
+                  mode: "FORWARD",
+                  tokens: [
+                    { seq: 1, surface: "코일", status: "MATCHED", abbr: "COIL", numeric: false },
+                    { seq: 2, surface: "약품", status: "UNKNOWN", abbr: null, numeric: false },
+                  ],
+                },
+              },
+              descs: [],
+              refs: [],
+              nextAction: "용어 대상 약품 등록 뒤 다시 분해하세요.",
+            }),
+          );
+      }
+      if (url.includes("/api/auth/me")) return jsonResponse({ user: { id: "tester" } });
+      if (url.includes("/api/mcm/oasis/secUser/myButtonEndpoints"))
+        return jsonResponse({ grids: { buttons: { rows: [{ objId: "*", action: "*", endpoint: "*", httpMethod: "*" }] } } });
+      return jsonResponse({}, 404);
+    }) as typeof fetch;
+    delete (globalThis as Record<string, unknown>)[RBAC_STORE_KEY];
+  });
+
+  afterEach(() => {
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+    container?.remove();
+    globalThis.fetch = originalFetch;
+    delete (globalThis as Record<string, unknown>)[RBAC_STORE_KEY];
+  });
+
+  it("첫 조회 — 1쪽 200행, 목록·머리 회차·상태 건수", async () => {
+    await render();
+    const search = calls.find((c) => c.action === "search");
+    expect(search?.params).toEqual({ page: 1, pageSize: 200 });
+    expect(mocks.grids.legacyList.data).toEqual([ROW]);
+    const head = container.querySelector('[data-testid="lgc-head"]')!;
+    expect(visibleText(head)).toContain("컬럼 목록 회차 3 · cols.xlsx · 2행 · 2026-12-21 15:02");
+    expect(visibleText(head)).toContain("미처리 5");
+    expect(visibleText(head)).toContain("용어 대기 1");
+  });
+
+  it("행을 누르면 관련 테이블·상세를 부르고 다음 할 일·칩을 보인다", async () => {
+    await render();
+    await act(async () => {
+      (mocks.grids.legacyList.onRowClick as (r: Record<string, unknown>) => void)(ROW);
+    });
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(calls.find((c) => c.action === "tables")?.params).toEqual({ columnName: "COIL_ID", filter: "ALL" });
+    expect(visibleText(container)).toContain("설명 다름 1");
+    expect(calls.find((c) => c.action === "view")?.params).toEqual({ columnName: "COIL_ID" });
+    expect(mocks.grids.legacyTables.data).toHaveLength(1);
+    expect((mocks.grids.legacyTables.data as Record<string, unknown>[])[0].checks).toBe("설명 다름");
+    expect(visibleText(container.querySelector('[data-testid="lgc-detail-next"]')!)).toBe("용어 대상 약품 등록 뒤 다시 분해하세요.");
+    const chips = visibleText(container.querySelector('[data-testid="lgc-detail-chips"]')!);
+    expect(chips).toContain("코일 COIL");
+    expect(chips).toContain("약품 ***");
+  });
+
+  it("엑셀 올리기 — 머리 줄·행을 그대로 보내고 회차 누계로 알린다", async () => {
+    await render();
+    const input = container.querySelector('[data-testid="lgc-upload-file"]') as HTMLInputElement;
+    const file = new File(["OWNER,TABLE_NAME,COLUMN_NAME,COMMENTS\nMESAPUSER,TB_A,COIL_ID,코일ID\nMESAPUSER,,X,빈 키\n"], "cols.csv");
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    // 파일 읽기(xlsx 동적 import)는 몇 틱 뒤에 끝난다.
+    await vi.waitFor(async () => {
+      await flush();
+      expect(document.body.textContent).toContain("2행을 읽었습니다.");
+    }, { timeout: 5000 });
+    const up = calls.filter((c) => c.action === "upload");
+    expect(up).toHaveLength(1);
+    expect(up[0].params).toEqual({
+      fileName: "cols.csv",
+      headers: ["OWNER", "TABLE_NAME", "COLUMN_NAME", "COMMENTS"],
+      rows: [
+        { OWNER: "MESAPUSER", TABLE_NAME: "TB_A", COLUMN_NAME: "COIL_ID", COMMENTS: "코일ID" },
+        { OWNER: "MESAPUSER", TABLE_NAME: "", COLUMN_NAME: "X", COMMENTS: "빈 키" },
+      ],
+      last: true,
+    });
+    expect(document.body.textContent).toContain("2행을 읽었습니다. 새로 2 · 바뀜 0 · 원본에 없음 0");
+    expect(document.body.textContent).toContain("빈 값이 있는 행 1개는 건너뛰었습니다.");
+  });
+
+  it("탭 ② 는 다음 단계 안내와 비활성 단추", async () => {
+    await render();
+    const tab = [...container.querySelectorAll('[role="tab"]')].find((el) => el.textContent?.includes("용어 대상·내용 유추"));
+    expect(tab).toBeTruthy();
+    await act(async () => {
+      (tab as HTMLElement).click();
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="lgc-cand-next-phase"]')).not.toBeNull();
+    expect(findButton(container, "확인 저장").disabled).toBe(true);
+    // 탭 ① 단추는 보이지 않는다.
+    expect([...container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "엑셀 올리기")).toBe(false);
+  });
+});
