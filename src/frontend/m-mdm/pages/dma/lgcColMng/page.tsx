@@ -67,25 +67,37 @@ export default function LgcColMngPage() {
   const [busy, setBusy] = useState(false);
   const [head, setHead] = useState<LegacyHead | null>(null);
   const [focusWord, setFocusWord] = useState<string | null>(null);
+  /** 관련 테이블에서 체크한 행 수 — 보류·제외·되돌리기 단추 활성. */
+  const [checkedCnt, setCheckedCnt] = useState(0);
   const legacyRef = useRef<LegacyTabHandle>(null);
 
+  /** 용어 대상 탭으로 — 낱말을 주면 그 낱말을 연다. 빈 글이면 탭만 옮긴다. */
   const openCand = useCallback((word: string) => {
-    setFocusWord(word);
+    setFocusWord(word || null);
     setTab("cand");
   }, []);
 
+  // 시안 1 의 단추 줄 순서: 엑셀 올리기 · 설명 다듬기 · 용어 대조 실행 · 숫자 {N} 대체 · 보류 · 제외 · 엑셀 내려받기.
+  // [조회]는 화면 표준대로 맨 앞, [타입 파일 올리기]·[경계 제안(LLM)]·[되돌리기]는 기능설계서 단추라 같은 묶음 곁에 둔다.
+  // 보류·제외·되돌리기는 관련 테이블에서 체크한 행에 일한다(B-006).
+  const noCheck = checkedCnt === 0;
   const legacyButtons = useMemo<PageButton[]>(
     () => [
       { id: "btn_search", label: "조회", type: "primary", action: "search", disabled: busy, onClick: () => legacyRef.current?.search() },
-      { id: "btn_export", label: "엑셀 내려받기", action: "search", disabled: busy, onClick: () => legacyRef.current?.exportList() },
       { id: "btn_upload", label: "엑셀 올리기", action: "upload", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.pickUpload() },
       { id: "btn_upload_type", label: "타입 파일 올리기", action: "uploadType", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.pickType() },
       { id: "btn_clean", label: "설명 다듬기", action: "clean", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.clean() },
       // 경계 제안(LLM)은 BE 가 P2 라 아직 막아 둔다. 화면 쪽 처리(boundaryStart → inferStatus 2초 조회)는 LegacyTab 에 있다.
       { id: "btn_boundary", label: "경계 제안(LLM)", action: "boundaryStart", disabled: true, aiPress: "never", onClick: () => legacyRef.current?.boundary() },
       { id: "btn_split", label: "용어 대조 실행", action: "split", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.split() },
+      // 숫자 {N} 대체는 다음 단계(서버 동작 없음) — 늘 비활성.
+      { id: "btn_num_replace", label: "숫자 {N} 대체", action: "numReplace", disabled: true, aiPress: "never", onClick: () => {} },
+      { id: "btn_hold", label: "보류", action: "hold", disabled: busy || noCheck, onClick: () => legacyRef.current?.hold() },
+      { id: "btn_exclude", label: "제외", action: "exclude", disabled: busy || noCheck, onClick: () => legacyRef.current?.exclude() },
+      { id: "btn_release", label: "되돌리기", action: "release", disabled: busy || noCheck, onClick: () => legacyRef.current?.release() },
+      { id: "btn_export", label: "엑셀 내려받기", action: "search", disabled: busy, onClick: () => legacyRef.current?.exportList() },
     ],
-    [busy],
+    [busy, noCheck],
   );
 
   const buttons = tab === "legacy" ? legacyButtons : tab === "cand" ? CAND_BUTTONS : MAP_BUTTONS;
@@ -123,9 +135,8 @@ export default function LgcColMngPage() {
           onBusyChange={setBusy}
           onHead={setHead}
           onOpenCand={openCand}
-          canHold={canDoButton(rbac, SCREEN_ID, "hold")}
-          canExclude={canDoButton(rbac, SCREEN_ID, "exclude")}
-          canRelease={canDoButton(rbac, SCREEN_ID, "release")}
+          onOpenMap={() => setTab("map")}
+          onCheckedChange={setCheckedCnt}
           canEditClean={canDoButton(rbac, SCREEN_ID, "editClean")}
         />
       </div>

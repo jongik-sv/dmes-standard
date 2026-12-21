@@ -15,19 +15,24 @@ import {
   checkTypeHeader,
   chunkRows,
   cleanDoneMessage,
+  countBySrcSys,
   dictStatBadge,
+  firstCandWord,
   isNamedOrLater,
   jobProgressText,
   loadHeadText,
   loadLine,
   percent,
+  pkText,
   procStatBadge,
+  registerGate,
   propPhysText,
   resultCountText,
   runUntilDone,
   sendInChunks,
   skippedNotes,
   splitDoneMessage,
+  srcSysBreakdownText,
   tableChecks,
   tableCntText,
   tableFilterOptions,
@@ -35,6 +40,7 @@ import {
   tokenChip,
   typeCellText,
   typeDoneMessage,
+  unregisteredCount,
   uploadDoneMessage,
 } from "../../../pages/dma/lgcColMng/helpers";
 import { EMPTY_FILTER, TABLE_FILTERS } from "../../../pages/dma/lgcColMng/types";
@@ -309,5 +315,39 @@ describe("진행 표시", () => {
   it("LLM 작업 진행 문구(§9)", () => {
     expect(jobProgressText({ processed: 12, remaining: 88, failed: 1, model: "qwen" })).toBe("유추 중 12 / 100 (실패 1) — 모델 qwen");
     expect(jobProgressText({})).toBe("유추 중 0 / 0 (실패 0) — 모델 -");
+  });
+});
+
+describe("관련 테이블 머리·상세 도우미(시안 1)", () => {
+  it("PK 순서", () => {
+    expect(pkText(3)).toBe("PK3");
+    expect(pkText(null)).toBe("");
+    expect(pkText(0)).toBe("");
+  });
+
+  it("원천 시스템별 수 — MES·APS 는 늘, DMES·기타는 있을 때만", () => {
+    expect(countBySrcSys([{ srcSys: "MES" }, { srcSys: "MES" }, { srcSys: "APS" }, { srcSys: null }])).toEqual({ MES: 2, APS: 1, 기타: 1 });
+    expect(srcSysBreakdownText({ MES: 158, APS: 57 })).toBe("(MES 158 · APS 57)");
+    expect(srcSysBreakdownText({ MES: 2 })).toBe("(MES 2 · APS 0)");
+    expect(srcSysBreakdownText({ DMES: 1, 기타: 2 })).toBe("(MES 0 · APS 0 · DMES 1 · 기타 2)");
+    expect(srcSysBreakdownText(null)).toBe("");
+  });
+
+  const tok = (status: string, numeric = false, surface = "x") => ({ surface, status, abbr: null, numeric }) as never;
+
+  it("미등록 낱말 수·등록 가능 여부", () => {
+    const tokens = [tok("MATCHED"), tok("SYNONYM"), tok("CANDIDATE"), tok("UNKNOWN"), tok("UNKNOWN", true)];
+    expect(unregisteredCount(tokens)).toBe(2);
+    expect(registerGate(tokens, "BLOCKED")).toEqual({ label: "컬럼 등록 불가 — 미등록 용어 2개", tone: "warning" });
+    expect(registerGate([tok("MATCHED")], "EXISTS")).toEqual({ label: "컬럼 등록 가능", tone: "success" });
+    expect(registerGate([tok("MATCHED")], "BLOCKED")?.tone).toBe("warning");
+    expect(registerGate([], null)).toBeNull();
+    expect(registerGate(undefined, null)).toBeNull();
+  });
+
+  it("용어 대상 탭이 열 첫 낱말", () => {
+    expect(firstCandWord([tok("MATCHED", false, "코일"), tok("UNKNOWN", false, "약품")])).toBe("약품");
+    expect(firstCandWord([tok("MATCHED", false, "코일")])).toBe("");
+    expect(firstCandWord(null)).toBe("");
   });
 });

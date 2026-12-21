@@ -767,7 +767,6 @@
   "col|propLogical|false",
   "col|propPhys|-",
   "col|propPhys|false",
-  "col|propPhys|false",
   "col|tableCnt|-",
   "col|tableCnt|false",
   "col|tableName|false",
@@ -775,22 +774,28 @@
   "col|typeText|false",
   "col|typeText|false"
  ],
- "m-mdm/pages/dma/lgcColMng/MapTab.tsx": [
+ "m-mdm/pages/dma/lgcColMng/MapNumSection.tsx": [
   "col|act|false",
-  "col|checks|false",
-  "col|cleanCmt|false",
-  "col|dataType|false",
   "col|dictCol|false",
-  "col|dictStat|false",
-  "col|domainName|false",
   "col|legacyGroup|false",
-  "col|legacyNames|false",
-  "col|nameChange|false",
   "col|numPos|false",
-  "col|propLogical|false",
-  "col|propPhys|false",
   "col|result|false",
   "col|sampleCmt|false"
+ ],
+ "m-mdm/pages/dma/lgcColMng/MapTab.tsx": [
+  "col|checks|false",
+  "col|cleanCmt|false",
+  "col|comments|false",
+  "col|dataType|false",
+  "col|dictStat|false",
+  "col|domainName|false",
+  "col|handling|false",
+  "col|legacyLoc|false",
+  "col|legacyNames|false",
+  "col|nameChanged|false",
+  "col|propLogical|false",
+  "col|propPhys|false",
+  "col|propPhys|false"
  ],
  "m-mdm/pages/dma/lgcColMng/page.tsx": [
   "col|cand|-",

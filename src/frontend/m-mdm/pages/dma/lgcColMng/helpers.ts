@@ -168,6 +168,32 @@ export function tokenChip(t: Pick<SplitToken, "surface" | "status" | "abbr" | "n
   return { label: t.surface, tone: "neutral", abbr: t.abbr || "***", toCand: t.status === "UNKNOWN" };
 }
 
+/** 분해 토큰 중 등록되지 않은 낱말 수(숫자 토큰 제외) — 등록 용어(MATCHED·SYNONYM)가 아닌 것. */
+export function unregisteredCount(tokens: readonly Pick<SplitToken, "status" | "numeric">[]): number {
+  return tokens.filter((t) => !t.numeric && t.status !== "MATCHED" && t.status !== "SYNONYM").length;
+}
+
+/**
+ * 상세의 컬럼 등록 가능 여부 줄(시안 1). 분해 결과가 없으면 null.
+ * 미등록 낱말이 있거나 사전 대응이 「등록 불가」 면 불가, 아니면 가능.
+ */
+export function registerGate(
+  tokens: readonly Pick<SplitToken, "status" | "numeric">[] | null | undefined,
+  dictStat: string | null | undefined,
+): BadgeSpec | null {
+  if (!tokens || tokens.length === 0) return null;
+  const n = unregisteredCount(tokens);
+  if (n > 0) return { label: `컬럼 등록 불가 — 미등록 용어 ${n}개`, tone: "warning" };
+  if (dictStat === "BLOCKED") return { label: "컬럼 등록 불가 — 사전 대응 막힘", tone: "warning" };
+  return { label: "컬럼 등록 가능", tone: "success" };
+}
+
+/** 「용어 대상·내용 유추로」 가 열 낱말 — 용어 대상 탭으로 옮길 수 있는 첫 토큰. 없으면 빈 글. */
+export function firstCandWord(tokens: readonly Pick<SplitToken, "surface" | "status" | "abbr" | "numeric">[] | null | undefined): string {
+  const t = (tokens ?? []).find((x) => tokenChip(x).toCand);
+  return t?.surface ?? "";
+}
+
 /** 용어 대상 상태 이름. */
 export function candStatLabel(stat: string | null | undefined): string {
   return stat && stat in CAND_STAT_LABEL ? CAND_STAT_LABEL[stat as keyof typeof CAND_STAT_LABEL] : (stat ?? "");
@@ -195,6 +221,30 @@ export function typeCellText(typeText: string | null | undefined, typeCnt: numbe
 /** G-006 — 새 물리명. 갈리면 「여러 개(n)」. */
 export function propPhysText(propPhys: string | null | undefined, physCnt: number | null | undefined): string {
   return (physCnt ?? 0) > 1 ? `여러 개(${physCnt})` : (propPhys ?? "");
+}
+
+/** T-005 — PK 순서. 「PK3」, 아니면 빈칸. */
+export function pkText(pkSeq: number | null | undefined): string {
+  return pkSeq != null && pkSeq > 0 ? `PK${pkSeq}` : "";
+}
+
+/** 관련 테이블 행을 원천 시스템별로 센다. 빈 값은 「기타」. */
+export function countBySrcSys(rows: readonly { srcSys?: string | null }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    const k = r.srcSys || "기타";
+    out[k] = (out[k] ?? 0) + 1;
+  }
+  return out;
+}
+
+const SRC_ORDER = ["MES", "APS", "DMES"];
+
+/** 관련 테이블 머리의 원천 시스템별 수 — 「(MES 158 · APS 57)」. 시안 1 처럼 MES·APS 는 0 이어도 보이고, 그 밖은 있을 때만. */
+export function srcSysBreakdownText(counts: Record<string, number> | null | undefined): string {
+  if (!counts) return "";
+  const keys = [...SRC_ORDER.filter((k) => k !== "DMES" || (counts[k] ?? 0) > 0), ...Object.keys(counts).filter((k) => !SRC_ORDER.includes(k)).sort()];
+  return `(${keys.map((k) => `${k} ${num(counts[k])}`).join(" · ")})`;
 }
 
 /** T-008 — 확인 표시. */

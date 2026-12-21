@@ -93,7 +93,7 @@ describe("LgcColMngPage", () => {
             ok({
               columnName: "COIL_ID",
               counts: { ALL: 1, DESC_DIFF: 1, TYPE_DIFF: 0, EXCL_CAND: 0 },
-              rows: [{ lgcColId: 11, owner: "MESAPUSER", tableName: "TB_A", procStat: "TERM_WAIT", descDiff: true, typeText: "VARCHAR2(20)" }],
+              rows: [{ lgcColId: 11, srcSys: "MES", owner: "MESAPUSER", tableName: "TB_A", procStat: "TERM_WAIT", descDiff: true, typeText: "VARCHAR2(20)", pkSeq: 3 }],
             }),
           );
         if (m[1] === "view")
@@ -216,6 +216,52 @@ describe("LgcColMngPage", () => {
     const chips = visibleText(container.querySelector('[data-testid="lgc-detail-chips"]')!);
     expect(chips).toContain("코일 COIL");
     expect(chips).toContain("약품 ***");
+  });
+
+  it("상단 단추는 시안 순서, 숫자 {N} 대체는 비활성, 보류·제외·되돌리기는 관련 테이블 체크 뒤 켜진다", async () => {
+    await render();
+    const order = ["조회", "엑셀 올리기", "타입 파일 올리기", "설명 다듬기", "경계 제안(LLM)", "용어 대조 실행", "숫자 {N} 대체", "보류", "제외", "되돌리기", "엑셀 내려받기"];
+    const labels = [...container.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "").filter((t) => order.includes(t));
+    expect(labels.slice(0, order.length)).toEqual(order);
+    expect(findButton(container, "숫자 {N} 대체").disabled).toBe(true);
+    expect(findButton(container, "보류").disabled).toBe(true);
+    await act(async () => {
+      (mocks.grids.legacyList.onRowClick as (r: Record<string, unknown>) => void)(ROW);
+    });
+    for (let i = 0; i < 3; i += 1) await flush();
+    await act(async () => {
+      (mocks.grids.legacyTables.onRowSelect as (ids: unknown[]) => void)([11]);
+    });
+    await flush();
+    expect(findButton(container, "보류").disabled).toBe(false);
+    expect(findButton(container, "제외").disabled).toBe(false);
+    await act(async () => {
+      findButton(container, "보류").click();
+    });
+    await flush();
+    expect(document.body.textContent).toContain("보류: 체크한 테이블 1건");
+  });
+
+  it("관련 테이블 머리·상세(시안 1) — 원천 시스템별 수, PK, 등록 가능 여부, 다른 탭으로", async () => {
+    await render();
+    await act(async () => {
+      (mocks.grids.legacyList.onRowClick as (r: Record<string, unknown>) => void)(ROW);
+    });
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(visibleText(container)).toContain("관련 테이블 — COIL_ID 을 쓰는 테이블");
+    expect(visibleText(container.querySelector('[data-testid="lgc-tbl-src"]')!)).toBe("(MES 1 · APS 0)");
+    const pkCol = (mocks.grids.legacyTables.columns as { key: string; render?: (v: unknown, r: unknown) => unknown }[]).find((c) => c.key === "pkSeq")!;
+    expect(pkCol.render!(3, {})).toBe("PK3");
+    const detail = container.querySelector('[data-testid="lgc-detail"]')!;
+    expect(visibleText(detail)).toContain("선택한 컬럼 · COIL_ID");
+    expect(visibleText(container.querySelector('[data-testid="lgc-detail-gate"]')!)).toBe("컬럼 등록 불가 — 미등록 용어 1개");
+    expect(visibleText(container.querySelector('[data-testid="lgc-detail-legend"]')!)).toContain("등록된 용어");
+    await act(async () => {
+      findButton(container, "컬럼 사전 대응으로").click();
+    });
+    await flush();
+    const selectedTab = [...container.querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent?.trim());
+    expect(selectedTab).toContain("컬럼 사전 대응");
   });
 
   it("엑셀 올리기 — 머리 줄·행을 그대로 보내고 회차 누계로 알린다", async () => {

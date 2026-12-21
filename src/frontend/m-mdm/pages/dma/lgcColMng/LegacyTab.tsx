@@ -3,8 +3,9 @@
 /**
  * 탭 ① 기존 컬럼(기능설계서 §3). 조회조건·상태 탭·컬럼 목록(서버 쪽 나누기 200행)·관련 테이블·상세.
  *
- * 상단 단추(B-001~B-005, B-007)는 page.tsx 가 그리고 이 컴포넌트의 핸들(`LegacyTabHandle`)을 부른다.
- * 보류·제외·되돌리기(B-006)는 관련 테이블에서 체크한 행에 일하므로 관련 테이블 머리 단추다.
+ * 배치는 시안 1(기존 컬럼 관리): 조회조건 한 줄 → 상태 탭 → 왼쪽 「컬럼」 목록 · 오른쪽 「관련 테이블」 → 아래 「선택한 컬럼」 상세.
+ * 상단 단추(B-001~B-007)는 page.tsx 가 그리고 이 컴포넌트의 핸들(`LegacyTabHandle`)을 부른다.
+ * 보류·제외·되돌리기(B-006)는 관련 테이블에서 체크한 행에 일한다. 체크 수는 `onCheckedChange` 로 올려 단추를 켠다.
  * 올리기는 브라우저에서 파일을 읽어(shared `importExcel`) 머리 줄을 검사(XV-001)한 뒤 행을 그대로 2,000행씩 보낸다.
  * 빈 키(XV-002)·중복(XV-003)은 서버가 묶음을 넘어서 세고, 화면은 마지막 응답(회차 누계)으로 알린다.
  * 다듬기·분해는 `done` 까지 반복 호출한다.
@@ -45,16 +46,19 @@ import {
   checkLegacyHeader,
   checkTypeHeader,
   cleanDoneMessage,
+  countBySrcSys,
   dictStatBadge,
   isNamedOrLater,
   jobProgressText,
   percent,
+  pkText,
   procStatBadge,
   propPhysText,
   runUntilDone,
   sendInChunks,
   skippedNotes,
   splitDoneMessage,
+  srcSysBreakdownText,
   tableChecks,
   tableCntText,
   tableFilterOptions,
@@ -103,18 +107,22 @@ export interface LegacyTabHandle {
   boundary: () => void;
   split: () => void;
   exportList: () => void;
+  hold: () => void;
+  exclude: () => void;
+  release: () => void;
 }
 
 export interface LegacyTabProps {
   /** 처리 중 여부가 바뀔 때(상단 단추 잠금). */
   onBusyChange: (busy: boolean) => void;
   onHead: (head: LegacyHead) => void;
-  /** 용어 분해 칩(모르는 낱말·용어 대상)을 눌렀을 때. */
+  /** 용어 분해 칩(모르는 낱말·용어 대상)이나 「용어 대상·내용 유추로」 를 눌렀을 때. 낱말이 없으면 빈 글. */
   onOpenCand: (word: string) => void;
-  /** 버튼 권한 — 화면 루트가 판정해 넘긴다(가이드 R9). */
-  canHold: boolean;
-  canExclude: boolean;
-  canRelease: boolean;
+  /** 「컬럼 사전 대응으로」 를 눌렀을 때. */
+  onOpenMap: () => void;
+  /** 관련 테이블 체크 수가 바뀔 때(상단 보류·제외·되돌리기 단추 활성). */
+  onCheckedChange: (count: number) => void;
+  /** 다듬은 설명 고치기 권한 — 화면 루트가 판정해 넘긴다(가이드 R9). */
   canEditClean: boolean;
 }
 
@@ -180,7 +188,7 @@ const LIST_COLUMNS: GridColumn[] = uiCols([
     render: (v, row) => String(v ?? row.cleanCmt ?? row.comments ?? ""),
     tooltip: (_v, row) => String(row.comments ?? ""),
   },
-  { key: "typeText", header: "타입", width: 1, minWidth: 110, render: (v, row) => typeCellText(v as string, row.typeCnt as number) },
+  { key: "typeText", header: "타입(최빈)", width: 1, minWidth: 110, render: (v, row) => typeCellText(v as string, row.typeCnt as number) },
   {
     key: "propPhys",
     header: "새 물리명",
@@ -202,22 +210,15 @@ const LIST_COLUMNS: GridColumn[] = uiCols([
   },
 ], []);
 
+// 시안 1 의 관련 테이블 열(OWNER·TABLE_NAME·설명(원문)·타입·PK·확인)에, 보류·제외 결과를 보려고 이 행의 상태를 끝에 둔다.
 const TABLE_COLUMNS: GridColumn[] = uiCols([
-  { key: "owner", header: "OWNER", width: 1, minWidth: 90 },
-  { key: "tableName", header: "TABLE_NAME", width: 2, minWidth: 140, tooltip: true },
-  { key: "comments", header: "설명(원문)", width: 3, minWidth: 120, tooltip: true },
-  { key: "typeText", header: "타입", width: 1, minWidth: 100 },
-  { key: "pkSeq", header: "PK", width: 1, minWidth: 50, align: "center" },
-  {
-    key: "propPhys",
-    header: "새 물리명",
-    width: 2,
-    minWidth: 150,
-    render: (v, row) => physCell(v, 1, row.placeholder),
-    tooltip: (v, row) => physTip(v, 1, row.placeholder),
-  },
+  { key: "owner", header: "OWNER", width: 1, minWidth: 80 },
+  { key: "tableName", header: "TABLE_NAME", width: 3, minWidth: 140, tooltip: true },
+  { key: "comments", header: "설명(원문)", width: 2, minWidth: 110, tooltip: true },
+  { key: "typeText", header: "타입", width: 1, minWidth: 90 },
+  { key: "pkSeq", header: "PK", width: 1, minWidth: 50, align: "center", render: (v) => pkText(v as number | null) },
+  { key: "checks", header: "확인", width: 2, minWidth: 90, tooltip: true },
   { key: "procStat", header: "상태", width: 1, minWidth: 100, align: "center", render: (v) => statBadgeCell(v, false) },
-  { key: "checks", header: "확인", width: 2, minWidth: 100, tooltip: true },
 ], []);
 
 function errorText(e: unknown): string {
@@ -227,7 +228,7 @@ function errorText(e: unknown): string {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function LegacyTab(
-  { onBusyChange, onHead, onOpenCand, canHold, canExclude, canRelease, canEditClean },
+  { onBusyChange, onHead, onOpenCand, onOpenMap, onCheckedChange, canEditClean },
   ref,
 ) {
   const { showMessage } = useMessage();
@@ -253,6 +254,8 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const [tables, setTables] = useState<LegacyTableRow[]>([]);
   const [tblCounts, setTblCounts] = useState<TablesResult["counts"] | null>(null);
   const [checkedIds, setCheckedIds] = useState<number[]>([]);
+  /** 관련 테이블의 원천 시스템별 수 — 「전체」 필터로 받은 행에서 센다(필터를 바꿔도 유지). */
+  const [srcCounts, setSrcCounts] = useState<Record<string, number> | null>(null);
   const [view, setView] = useState<ViewResult | null>(null);
   /** 늦게 온 상세·테이블 응답을 버리는 순번. */
   const detailSeq = useRef(0);
@@ -282,6 +285,10 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   useEffect(() => {
     onBusyChange(busy);
   }, [busy, onBusyChange]);
+
+  useEffect(() => {
+    onCheckedChange(checkedIds.length);
+  }, [checkedIds, onCheckedChange]);
 
   const fail = useCallback(
     (e: unknown) => showMessage({ title: "오류", message: errorText(e), alertType: "error" }),
@@ -327,6 +334,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
       if (seq !== detailSeq.current || !aliveRef.current) return;
       if (t.status === "fulfilled") {
         setTables(t.value.rows ?? []);
+        if (tf === "ALL") setSrcCounts(countBySrcSys(t.value.rows ?? []));
         setTblCounts(t.value.counts ?? null);
       } else fail(t.reason);
       if (v.status === "fulfilled") setView(v.value);
@@ -341,9 +349,11 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
       const name = String(row.columnName ?? "");
       if (!name) return;
       setSelected(name);
-      void run("detail", () => openDetail(name, tblFilter));
+      // 시안 1: 다른 컬럼을 고르면 관련 테이블 필터는 「전체」 로 돌아간다(원천 시스템별 수도 이때 센다).
+      setTblFilter("ALL");
+      void run("detail", () => openDetail(name, "ALL"));
     },
-    [openDetail, run, tblFilter],
+    [openDetail, run],
   );
 
   const handleTblFilter = useCallback(
@@ -600,20 +610,6 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     }
   }, [fail, rows, showMessage]);
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      search: handleSearch,
-      pickUpload: () => uploadInputRef.current?.click(),
-      pickType: () => setTypeModal(true),
-      clean: () => void runBatch("clean"),
-      boundary: () => void handleBoundary(),
-      split: () => void runBatch("split"),
-      exportList: () => void exportList(),
-    }),
-    [exportList, handleBoundary, handleSearch, runBatch],
-  );
-
   // ── 보류·제외·되돌리기(B-006) ─────────────────────────────────────────
   const openStatModal = useCallback((a: StatAction) => {
     setReason("");
@@ -639,6 +635,23 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
       }
     });
   }, [checkedIds, fail, openDetail, reason, refreshList, run, selected, showMessage, statModal, tblFilter]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      search: handleSearch,
+      pickUpload: () => uploadInputRef.current?.click(),
+      pickType: () => setTypeModal(true),
+      clean: () => void runBatch("clean"),
+      boundary: () => void handleBoundary(),
+      split: () => void runBatch("split"),
+      exportList: () => void exportList(),
+      hold: () => openStatModal("hold"),
+      exclude: () => openStatModal("exclude"),
+      release: () => openStatModal("release"),
+    }),
+    [exportList, handleBoundary, handleSearch, openStatModal, runBatch],
+  );
 
   // ── 다듬은 설명 고치기(D-002) — 대표 설명 묶음의 행만 고친다 ───────────
   const handleSaveClean = useCallback(
@@ -677,15 +690,16 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
 
   const tableRows = useMemo(() => tables.map((t) => ({ ...t, checks: tableChecks(t) })), [tables]);
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const noCheck = checkedIds.length === 0;
+  const srcText = srcSysBreakdownText(srcCounts);
+  const tblTotal = tblCounts?.ALL ?? tables.length;
 
   return (
     <>
       <SearchArea onSearch={handleSearch} autoSearch>
         <SearchField label="원천 시스템" defaultKey="srcSys" type="select" options={SRC_SYS_OPTIONS} value={filter.srcSys} onChange={(v) => setField("srcSys", v as LegacyFilter["srcSys"])} />
         <SearchField label="테이블 묶음" defaultKey="tblGrp" type="select" options={tblGroupOptions} value={filter.tblGrp} onChange={(v) => setField("tblGrp", v)} />
-        <SearchField label="테이블명" defaultKey="tableName" type="text" value={filter.tableName} onChange={(v) => setField("tableName", v)} />
-        <SearchField label="컬럼명·설명" defaultKey="keyword" type="text" value={filter.keyword} onChange={(v) => setField("keyword", v)} />
+        <SearchField label="테이블명" defaultKey="tableName" type="text" placeholder="TB_M47_…" value={filter.tableName} onChange={(v) => setField("tableName", v)} />
+        <SearchField label="컬럼명·설명" defaultKey="keyword" type="text" placeholder="ABS_ 또는 탈지" value={filter.keyword} onChange={(v) => setField("keyword", v)} />
         <SearchField label="분해 결과" defaultKey="splitFilter" type="select" options={SPLIT_FILTER_OPTIONS} value={filter.splitFilter} onChange={(v) => setField("splitFilter", v as LegacyFilter["splitFilter"])} />
       </SearchArea>
 
@@ -706,42 +720,44 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         </div>
       ) : null}
 
-      <ContentBody root resizable storageKey="mdm.dma.lgcColMng">
-        <ContentPanel>
-          <GridPanel title="컬럼 목록" count={totalCount} serverPaged>
-            <AgDataGrid
-              gridId="legacyList"
-              columnSizing="fit"
-              columns={LIST_COLUMNS}
-              data={rows as unknown as Record<string, unknown>[]}
-              rowKey="columnName"
-              personalize={{ sort: false }}
-              highlightedRowKey={selected}
-              onRowClick={handleRowClick}
-              loading={listLoading}
+      {/* 시안 1 배치 — 위: 컬럼 목록(58%) | 관련 테이블(42%), 아래: 선택한 컬럼 상세. 배치가 바뀌어 저장 키도 새로 둔다. */}
+      <ContentBody root direction="column" resizable storageKey="mdm.dma.lgcColMng.v2">
+        <ContentBody resizable storageKey="mdm.dma.lgcColMng.v2.top">
+          <ContentPanel>
+            <GridPanel title="컬럼 — 컬럼명 하나에 한 행" count={totalCount} serverPaged>
+              <AgDataGrid
+                gridId="legacyList"
+                columnSizing="fit"
+                columns={LIST_COLUMNS}
+                data={rows as unknown as Record<string, unknown>[]}
+                rowKey="columnName"
+                personalize={{ sort: false }}
+                highlightedRowKey={selected}
+                onRowClick={handleRowClick}
+                loading={listLoading}
+              />
+            </GridPanel>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalElements={totalCount}
+              showFirstLast
+              disabled={busy}
+              onPageChange={(p) => void doSearch(p, appliedRef.current)}
             />
-          </GridPanel>
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            totalElements={totalCount}
-            showFirstLast
-            disabled={busy}
-            onPageChange={(p) => void doSearch(p, appliedRef.current)}
-          />
-        </ContentPanel>
-
-        <ContentBody direction="column" resizable storageKey="mdm.dma.lgcColMng.right" width="45%">
-          <ContentPanel height="45%">
+          </ContentPanel>
+          <ContentPanel width="42%">
             <GridPanel
-              title={selected ? `관련 테이블 · ${selected}` : "관련 테이블"}
-              count={tables.length}
+              title={selected ? `관련 테이블 — ${selected} 을 쓰는 테이블` : "관련 테이블"}
+              count={tblTotal}
+              titleExtra={
+                selected && srcText ? (
+                  <span data-testid="lgc-tbl-src" style={{ color: "var(--color-text-secondary)", whiteSpace: "nowrap" }}>
+                    {srcText}
+                  </span>
+                ) : null
+              }
               headerExtra={<SegmentedControl value={tblFilter} onChange={handleTblFilter} options={tblFilterOptions} ariaLabel="관련 테이블 필터" />}
-              buttons={[
-                { id: "btn_hold", label: "보류", onClick: () => openStatModal("hold"), disabled: busy || noCheck || !canHold },
-                { id: "btn_exclude", label: "제외", onClick: () => openStatModal("exclude"), disabled: busy || noCheck || !canExclude },
-                { id: "btn_release", label: "되돌리기", onClick: () => openStatModal("release"), disabled: busy || noCheck || !canRelease },
-              ]}
             >
               <AgDataGrid
                 gridId="legacyTables"
@@ -756,10 +772,17 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
               />
             </GridPanel>
           </ContentPanel>
-          <ContentPanel scrollY>
-            <LegacyDetail view={view} canEditClean={canEditClean} busy={busy} onSaveClean={handleSaveClean} onOpenCand={onOpenCand} />
-          </ContentPanel>
         </ContentBody>
+        <ContentPanel height={300}>
+          <LegacyDetail
+            view={view}
+            canEditClean={canEditClean}
+            busy={busy}
+            onSaveClean={handleSaveClean}
+            onOpenCand={onOpenCand}
+            onOpenMap={onOpenMap}
+          />
+        </ContentPanel>
       </ContentBody>
 
       <input
