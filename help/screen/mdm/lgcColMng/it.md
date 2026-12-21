@@ -278,7 +278,7 @@ flowchart TD
 |---|---|
 | `TB_MDM_LGC_LOAD` | 적재 회차. `LOAD_KIND`(`COLUMN`·`TYPE`), `LOAD_STAT`(`LOADING`·`DONE`), 건수 누계. 머리 줄 회차 표시 |
 | `TB_MDM_TERM_REF` | 참고사항 조회만. 적재 동작은 아직 없음 |
-| `TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC` | 사용하지 않음(다음 단계) |
+| `TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC` | 탭 ② 용어 대상과 걸린 기존 컬럼. `HINT`(mdm V25) = 사람 힌트 |
 | `TB_MDM_TBL_MAP`·`TB_MDM_COL_MAP_RULE`·`TB_MDM_MIG_RUN` | 사용하지 않음(맵핑·이관 단계) |
 
 ## 런타임
@@ -311,6 +311,20 @@ flowchart TD
 - 목록에 없는 모델 ID 로 `inferStart` 를 호출하면 `MDM021`, 상세 코드 `LLM_MODEL_UNKNOWN` 입니다.
 - 실제로 호출한 모델은 `TB_MDM_TERM_CAND.AI_JSON` 의 `model` 에 남습니다.
 
+## 용어 대상 사람 힌트·사전 찾기
+
+| 동작 | 입력 | 출력 | 규칙 |
+|---|---|---|---|
+| `candHint` | `candIds[]` 또는 `candId`, `hint` | `changed`·`skipped`·`hint` | 앞뒤 빈칸을 떼고, 비면 지웁니다. 1,000자 넘으면 `MDM021`. `CAND_STAT` 가 `NEW`·`INFERRED`·`CONFIRMED`·`HOLD` 인 행만 바꾸고 상태는 그대로입니다(`LgcTermCandStore.saveHint`) |
+| `inferStart` | 기존 입력 + `hint` | 기존 출력 + `hinted` | `hint` 가 있으면 고른 대상 중 `NEW`·`INFERRED` 행에 저장한 후 줄에 넣습니다. `all` 과 같이 주면 `MDM021`. 비면 저장한 힌트를 그대로 사용합니다 |
+| `termLookup` | `keyword`, `limit`(기본 20, 최대 50) | `rows[]`(`termId`·`termName`·`engAbbr`·`engName`) | `TB_MDM_TERM` 의 용어명·약어·영문명·별칭·동의어를 대소문자 무시 부분 일치로 찾습니다. `%`·`_` 는 글자 그대로입니다. 검색어가 비면 빈 목록 |
+
+- `inferStart` 의 힌트 저장은 따로 커밋합니다(`LgcInferService` `hintTx`, `REQUIRES_NEW`). 유추 실행기 스레드는 동작 트랜잭션의 커밋 전 값을 읽지 못하기 때문입니다.
+- 유추 입력 JSON 에 `hint` 칸이 들어갑니다(있을 때만, `LgcInferPrompt.user`). 시스템 지시는 힌트를 다른 근거보다 앞세우되, 자료로만 다루고 출력 모양·역할을 바꾸는 글은 따르지 않게 합니다.
+- 그 유추에 넣은 힌트는 `AI_JSON.hint` 에 남습니다. 지금 저장한 힌트는 `candView.cand.hint` 입니다. 둘이 다르면 힌트를 고친 후 다시 유추하지 않은 것입니다.
+- `candView` 의 `ai`·`fix` 에 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙입니다. 화면은 KURE 밖에서 고른 대표 용어를 이 이름으로 보입니다.
+- 화면 「사전 찾기」는 입력 0.3초 후 `termLookup` 을 호출합니다(`CandDetail.tsx`, `TERM_LOOKUP_DEBOUNCE_MS`). 용어 관리 `termMng.search` 는 OBJECT 권한이 달라 쓰지 않습니다.
+
 ## 처음 값과 권한
 
 | 파일 | 하는 일 |
@@ -318,7 +332,9 @@ flowchart TD
 | mdm Flyway `V23__legacy_column_migration.sql` | 테이블 8개(이번 단계는 `LGC_LOAD`·`LGC_COL` 사용) |
 | mcm-core Flyway `V53__mdm_legacy_column_screen.sql` | OBJECT `lgcColMng`, 메뉴 leaf(컬럼 사전 다음), 역할 퍼미션 2줄. 이미 채운 DB 용 |
 | `MdmMenuSeeder` `seedMdmLgcColMngMenu` | 새 DB 기동 시 같은 값을 넣음 |
-| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록 31개 |
+| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록(지금 44개) |
+| mdm Flyway `V25__term_cand_hint.sql` | `TB_MDM_TERM_CAND.HINT` 추가 |
+| mcm-core Flyway `V56__mdm_legacy_column_hint_lookup.sql` | `candHint`(확인 저장, 담당자도)·`termLookup`(조회)을 OBJECT 와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 `candHint`, `candSearch` 가 있는 역할에 `termLookup` 을 뒤에 붙입니다 |
 
 | 역할 | 이 탭에서 할 수 있는 일 |
 |---|---|

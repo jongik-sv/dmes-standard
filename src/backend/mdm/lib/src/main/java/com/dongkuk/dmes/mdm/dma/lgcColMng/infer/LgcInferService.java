@@ -38,6 +38,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -57,6 +58,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>감사 칸은 시작한 사람 값이다 — 실행기 스레드에는 요청 문맥이 없어 시작 때 잡아 둔다.</li>
  *   <li>모델 고르기(2026-12-21): 줄의 대상마다 시작 때 고른 모델 ID 를 같이 둔다. 묶음은 같은 모델의 잇단 대상만 모은다(한 묶음에 두 모델을
  *       섞지 않는다). {@code AI_JSON.model} 은 실제로 부른 모델 이름이다.</li>
+ *   <li>사람 힌트(2026-12-21): 유추 입력은 묶음을 부를 때 읽은 {@code HINT} 다. {@code start} 의 {@code hint} 는 줄에 넣기 전에 별도
+ *       트랜잭션(REQUIRES_NEW)으로 먼저 커밋한다 — 동작 트랜잭션 안에서 쓰면 실행기 스레드가 커밋 전 값을 읽을 수 있다.
+ *       {@code AI_JSON.hint} 는 그 유추에 실제로 넣은 힌트다.</li>
  * </ul>
  */
 @Service
@@ -65,6 +69,8 @@ public class LgcInferService {
     private static final Logger log = LoggerFactory.getLogger(LgcInferService.class);
     /** {@code INFER_ERR} 칸 길이({@code VARCHAR2(1000 CHAR)}). */
     static final int ERR_MAX = 1000;
+    /** {@code HINT} 칸 길이({@code VARCHAR2(1000 CHAR)}). */
+    public static final int HINT_MAX = 1000;
     static final String ERR_MISSING = "답에 이 낱말이 없습니다";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final DateTimeFormatter AT = DateTimeFormatter.ofPattern(MdmTemporalBinder.TEXT_PATTERN);
@@ -74,6 +80,8 @@ public class LgcInferService {
     private final LgcInferStore store;
     private final TransactionTemplate readTx;
     private final TransactionTemplate writeTx;
+    /** {@code start} 의 힌트 저장 — 동작 트랜잭션과 따로 바로 커밋한다. */
+    private final TransactionTemplate hintTx;
     private final MdmStdAdminGuard guard;
     private final MdmNativeAuditSupport audit;
     private final Clock clock;
@@ -123,6 +131,8 @@ public class LgcInferService {
         this.readTx = new TransactionTemplate(transactionManager);
         this.readTx.setReadOnly(true);
         this.writeTx = new TransactionTemplate(transactionManager);
+        this.hintTx = new TransactionTemplate(transactionManager);
+        this.hintTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.guard = guard;
         this.audit = audit;
         this.clock = clock;
@@ -132,6 +142,8 @@ public class LgcInferService {
     /**
      * 유추 시작(설계 §9.2 {@code inferStart}). 표준 관리자만. 고른 대상은 유추 전·유추됨만(유추됨은 다시 유추), {@code all} 은 유추 전 전체.
      * {@code modelId} 는 고를 수 있는 모델 ID({@link #status} 의 {@code models}), 비면 기본 모델. 목록에 없으면 MDM021({@code LLM_MODEL_UNKNOWN}).
+     * {@code hint} 가 있으면 고른 대상 중 유추할 수 있는 것마다 {@code HINT} 로 먼저 저장·커밋한다(비면 기존 힌트 그대로). {@code all} 과 함께
+     * 주면 막는다 — 유추 전 전체에 한 힌트를 넣는 일은 없다.
      *
      * @return {@code {jobId, queued, skipped, left, modelId, model}} — queued = 이번에 줄에 넣은 수, skipped = 고른 대상 중 유추할 수 없는
      *         상태라 뺀 수
@@ -146,6 +158,10 @@ public class LgcInferService {
             throw modelUnknown(r.getModelId());
         }
         boolean all = r != null && Boolean.TRUE.equals(r.getAll());
+        String hint = r == null ? null : hintOf(r.getHint());
+        if (all && hint != null) {
+            throw MdmErrors.invalid("힌트는 고른 낱말에만 넣습니다. 유추 전 전체 실행에는 힌트를 넣을 수 없습니다");
+        }
         List<Long> requested = all || r == null || r.getCandIds() == null ? List.of()
                 : r.getCandIds().stream().filter(Objects::nonNull).distinct().toList();
         if (!all && requested.isEmpty()) {
@@ -153,6 +169,11 @@ public class LgcInferService {
         }
         List<Long> ids = all ? store.newCandIds() : store.inferableIds(requested);
         AuditStamp stamp = audit.currentStamp();
+        int hinted = 0;
+        if (hint != null && !ids.isEmpty()) {
+            Integer n = hintTx.execute(s -> store.saveHints(ids, hint, stamp));
+            hinted = n == null ? 0 : n;
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         synchronized (lock) {
             List<Long> fresh = ids.stream().filter(id -> !pending.contains(id)).toList();
@@ -183,6 +204,7 @@ public class LgcInferService {
             out.put("left", queue.size() + inFlight);
             out.put("modelId", modelId);
             out.put("model", models.choice(modelId).model());
+            out.put("hinted", hinted);
         }
         log.info("[lgcInfer] start — jobId={} queued={} all={} model={}", out.get("jobId"), out.get("queued"), all, modelId);
         return out;
@@ -238,6 +260,18 @@ public class LgcInferService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("stopped", n);
         return out;
+    }
+
+    /** 힌트 다듬기({@code candHint}·{@code inferStart} 공통) — 앞뒤 빈칸을 떼고 비면 null. {@value #HINT_MAX}자 넘으면 입력 오류. */
+    public static String hintOf(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String h = raw.strip();
+        if (h.length() > HINT_MAX) {
+            throw MdmErrors.invalid("힌트는 " + HINT_MAX + "자까지 넣을 수 있습니다(지금 " + h.length() + "자)");
+        }
+        return h;
     }
 
     static RuntimeException modelUnknown(String modelId) {
@@ -383,7 +417,11 @@ public class LgcInferService {
                     continue;
                 }
                 try {
-                    String json = JSON.writeValueAsString(LgcInferCheck.check(item, in.word(), dict, model, at));
+                    Map<String, Object> checked = LgcInferCheck.check(item, in.word(), dict, model, at);
+                    if (in.hint() != null) {
+                        checked.put("hint", in.hint()); // 이 유추에 실제로 넣은 사람 힌트
+                    }
+                    String json = JSON.writeValueAsString(checked);
                     store.saveResult(in.candId(), json, st);
                     ok++;
                 } catch (Exception e) {

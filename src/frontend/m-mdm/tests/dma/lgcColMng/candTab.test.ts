@@ -119,6 +119,13 @@ async function check(ids: number[]) {
   await flush();
 }
 
+/** [선택 유추 실행] → 힌트 창 → (힌트) → [실행]. */
+async function inferSelected(hint?: string) {
+  await click("선택 유추 실행");
+  if (hint !== undefined) await typeInto(document.body.querySelector('[aria-label="선택 유추 힌트"]') as HTMLTextAreaElement, hint);
+  await click("실행");
+}
+
 const detail = () => container.querySelector('[data-testid="lgc-cand-detail-panel"]') as HTMLElement;
 const fixInput = (label: string) => container.querySelector(`[aria-label="${label} 확정 값"]`) as HTMLInputElement;
 
@@ -219,9 +226,24 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await openRow(1);
     expect(last("candView")).toEqual({ candId: 1 });
     const text = visibleText(detail());
-    for (const s of ["「매수」", "설명 38종 · 120행 · 유추 2026-12-21 10:00", "LLM 근거: 120행 중 93행이 SHT_CNT (신뢰도 높음)", "표준어 매수 · Sheet Count", "입측Cutting매수Top=ENT_CUT_SHT_CNT_TOP", "모델 qwen3"]) {
+    for (const s of ["「매수」", "설명 38종 · 120행 · 유추 2026-12-21 10:00", "표준어 매수 · Sheet Count", "모델 qwen3"]) {
       expect(text, s).toContain(s);
     }
+    // 근거 — 설명 | 기존 컬럼명 표, LLM 근거 줄과 신뢰도 표지(상·중·하), 입력 항목 표지, 걸린 검사는 목록
+    const evRows = [...container.querySelectorAll('[data-testid="lgc-cand-evidence-table"] tbody tr')].map((tr) =>
+      [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim()),
+    );
+    expect(evRows).toEqual([["입측Cutting매수Top", "ENT_CUT_SHT_CNT_TOP"]]);
+    const reason = container.querySelector('[data-testid="lgc-cand-reason"]')?.textContent ?? "";
+    expect(reason).toContain("LLM 근거");
+    expect(reason).toContain("120행 중 93행이 SHT_CNT");
+    expect(reason).toContain("신뢰도 상");
+    expect(container.querySelector('[data-testid="lgc-cand-inputs"]')?.textContent).toContain("약어 단서(기존 컬럼명)");
+    expect(container.querySelectorAll('[data-testid="lgc-cand-checks"] li')).toHaveLength(1);
+    // 단추 줄은 상세 머리 바로 아래(본문 첫 줄), 확인 저장이 오른쪽 끝
+    const bar = container.querySelector('[data-testid="lgc-cand-detail-buttons"]') as HTMLElement;
+    expect(bar.parentElement?.firstElementChild).toBe(bar);
+    expect([...bar.querySelectorAll("button")].map((b) => b.textContent?.trim()).at(-1)).toBe("확인 저장");
     expect(container.querySelector('[data-testid="lgc-cand-checks"]')?.textContent).toContain("합성어 약어를 구성 약어로 바꿨습니다");
     expect(container.querySelector('[data-testid="lgc-cand-ai-action"]')?.textContent).toBe("합성어");
     expect(container.querySelector('[data-testid="lgc-cand-sysuse"]')?.textContent).toBe("MES");
@@ -343,7 +365,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
 
     // 기본 모델은 그대로 — modelId 를 같이 보낸다
     await check([1]);
-    await click("선택 유추 실행");
+    await inferSelected();
     expect(last("inferStart")).toEqual({ candIds: [1], modelId: "claude-haiku-5-5" });
     status = { ...status, running: true, model: "claude-haiku-5-5" };
     for (let i = 0; i < 3; i += 1) await flush();
@@ -366,7 +388,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await openRow(1);
     await typeInto(fixInput("용어명"), "시트 수");
     await check([1]);
-    await click("선택 유추 실행");
+    await inferSelected();
     expect(last("inferStart")).toEqual({ candIds: [1] });
     expect(container.querySelector('[data-testid="lgc-cand-infer-progress"]')?.textContent).toContain("유추 중 0/1 · 지금 「매수」");
     expect(findButton(container, "선택 유추 실행").disabled).toBe(true);
@@ -389,10 +411,76 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await render();
     await check([2]);
     const statuses = count("inferStatus");
-    await click("선택 유추 실행");
+    await inferSelected();
     expect(last("inferStart")).toEqual({ candIds: [2] });
     expect(visibleText(document.body)).toContain("유추할 대상이 없습니다. 유추할 수 없는 상태라 뺀 대상 1건.");
     expect(count("inferStatus")).toBe(statuses);
+  });
+
+  it("선택 유추 힌트 — 창에서 넣은 힌트를 고른 낱말 모두에 실어 inferStart, 비우면 힌트 칸을 보내지 않는다", async () => {
+    await render();
+    await check([1, 3]);
+    await inferSelected("  ANN 은 소둔(Annealing) 약어  ");
+    expect(last("inferStart")).toEqual({ candIds: [1, 3], hint: "ANN 은 소둔(Annealing) 약어" });
+  });
+
+  it("상세 힌트 — 저장은 candHint, [힌트 넣고 유추 다시] 는 candHint 뒤 이 낱말만 inferStart, 쓴 힌트·목록 표지", async () => {
+    searchRows = [{ ...ROWS[0], hasHint: true, hint: "옛 힌트" }, ROWS[1], ROWS[2]];
+    view = { ...VIEW_1, cand: { ...VIEW_1.cand, hint: "옛 힌트" }, ai: { ...VIEW_1.ai, hint: "옛 힌트" } };
+    await render();
+    const words = mocks.grids.candList.data as Record<string, unknown>[];
+    expect(words[0].hasHint).toBe(true);
+    await openRow(1);
+    const box = container.querySelector('[aria-label="힌트(유추에 넣음)"]') as HTMLTextAreaElement;
+    expect(box.value).toBe("옛 힌트");
+    expect(container.querySelector('[data-testid="lgc-cand-ai-hint"]')?.textContent).toContain("「옛 힌트」");
+
+    await typeInto(box, " ANN 은 소둔 약어 ");
+    await click("힌트 저장", detail());
+    expect(last("candHint")).toEqual({ candIds: [1], hint: "ANN 은 소둔 약어" });
+
+    await typeInto(container.querySelector('[aria-label="힌트(유추에 넣음)"]') as HTMLTextAreaElement, "");
+    const before = calls.length;
+    await click("힌트 넣고 유추 다시", detail());
+    const seq = calls.slice(before).map((c) => c.action).filter((a) => a === "candHint" || a === "inferStart");
+    expect(seq).toEqual(["candHint", "inferStart"]);
+    // 빈 힌트 = 지우기 — 호출 도우미가 null 칸을 빼므로 hint 없이 간다(서버는 없는 hint 를 지우기로 본다)
+    expect(last("candHint")).toEqual({ candIds: [1] });
+    expect(last("inferStart")).toEqual({ candIds: [1] });
+  });
+
+  it("대표 용어 — KURE 후보 먼저, 사전 찾기 칸에 치면 잠시 뒤 termLookup 결과를 선택지에 더한다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const base = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
+        if (String(inp).includes("/oasis/lgcColMng/termLookup")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Record<string, unknown> };
+          calls.push({ action: "termLookup", params: body.params ?? {} });
+          return jsonResponse(ok({ rows: [{ termId: 90, termName: "발주", engAbbr: "PORD" }, { termId: 71, termName: "시트", engAbbr: "SHT" }] }));
+        }
+        return base(inp, init);
+      }) as typeof fetch;
+      await render();
+      await openRow(1);
+      const sel = () => container.querySelector('[aria-label="대표 용어 확정 값"]') as unknown as HTMLSelectElement;
+      expect([...sel().options].map((o) => o.textContent)).toEqual(["없음", "수 (CNT)", "시트 (SHT)"]);
+      await typeInto(container.querySelector('[aria-label="대표 용어 사전 찾기"]') as HTMLInputElement, "p");
+      await typeInto(container.querySelector('[aria-label="대표 용어 사전 찾기"]') as HTMLInputElement, "PO");
+      expect(count("termLookup")).toBe(0);
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(count("termLookup")).toBe(1);
+      expect(last("termLookup")).toEqual({ keyword: "PO", limit: 20 });
+      expect([...sel().options].map((o) => o.textContent)).toEqual(["없음", "수 (CNT)", "시트 (SHT)", "발주 (PORD) · 사전"]);
+      await selectValue(sel(), "90");
+      await click("확인 저장", detail());
+      expect((last("candSave")?.fix as Record<string, unknown>).repTermId).toBe(90);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("유추 전 전체 — 확인 뒤 all=true, 멈춤은 inferStop", async () => {

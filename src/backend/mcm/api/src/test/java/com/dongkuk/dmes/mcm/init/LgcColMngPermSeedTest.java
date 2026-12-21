@@ -61,13 +61,14 @@ class LgcColMngPermSeedTest {
     private static final String V53 = "db/migration/oracle/mcmapuser/V53__mdm_legacy_column_screen.sql";
     private static final String V54 = "db/migration/oracle/mcmapuser/V54__mdm_legacy_column_map_actions.sql";
     private static final String V55 = "db/migration/oracle/mcmapuser/V55__mdm_legacy_column_cand_actions.sql";
+    private static final String V56 = "db/migration/oracle/mcmapuser/V56__mdm_legacy_column_hint_lookup.sql";
     private static final String STEWARD_USER = "lgc-steward";
     private static final String ADMIN_USER = "lgc-admin";
 
     /** 조회(담당자 포함) — 기능설계서 §6.1 */
-    private static final String VIEW = "search,tables,view,candSearch,candView,mapSearch,dictSearch,tokenSim,targetSearch,inferStatus";
-    /** 확인 저장(조회 이상, 담당자도) */
-    private static final String CONFIRM_SAVE = "candSave";
+    private static final String VIEW = "search,tables,view,candSearch,candView,mapSearch,dictSearch,tokenSim,targetSearch,inferStatus,termLookup";
+    /** 확인 저장(조회 이상, 담당자도) — 사람 힌트 포함 */
+    private static final String CONFIRM_SAVE = "candSave,candHint";
     /** 편집(표준 관리자) */
     private static final String EDIT = "upload,uploadType,clean,split,editClean,hold,exclude,release,targetAdd,targetRemove,"
             + "candRegister,candHold,candReject,candRelease,candCollect,candAdd,refUpload,compoundSuggest,compoundAdd,"
@@ -168,10 +169,10 @@ class LgcColMngPermSeedTest {
     // ── 시더(새 DB) ─────────────────────────────────────────────
 
     @Test
-    @DisplayName("카탈로그 — 기능설계서 §6.2 동작 42개(V53 31개 + V54 7개 + V55 4개, 이름 바꿈 2개), colMapRule 은 아직 없다")
+    @DisplayName("카탈로그 — 기능설계서 §6.2 동작 44개(V53 31개 + V54 7개 + V55 4개 + V56 2개, 이름 바꿈 2개), colMapRule 은 아직 없다")
     void catalogHasAllActions() {
         Set<String> want = new TreeSet<>(List.of((VIEW + "," + CONFIRM_SAVE + "," + EDIT + "," + LLM).split(",")));
-        assertThat(want).hasSize(42);
+        assertThat(want).hasSize(44);
         assertThat(want).doesNotContain("registerAlias", "cancelAlias");
         assertThat(ObjPermCatalog.btnPerm("lgcColMng")).isEqualTo(String.join(",", want));
         assertThat(ObjPermCatalog.objectIds()).doesNotContain("colMapRule");
@@ -210,7 +211,7 @@ class LgcColMngPermSeedTest {
     // ── V53(이미 채운 DB) ──────────────────────────────────────
 
     @Test
-    @DisplayName("V53+V54+V55 — 이미 채운 DB 에 시더와 같은 오브젝트 · 메뉴 · 퍼미션을 넣고, 다시 돌리거나 시더가 돌아도 같다")
+    @DisplayName("V53~V56 — 이미 채운 DB 에 시더와 같은 오브젝트 · 메뉴 · 퍼미션을 넣고, 다시 돌리거나 시더가 돌아도 같다")
     void v53OnFilledDb() throws IOException {
         String obj = jdbc.queryForObject(OBJ_SQL, String.class);
         String menu = jdbc.queryForObject(MENU_SQL, String.class);
@@ -220,6 +221,7 @@ class LgcColMngPermSeedTest {
             runScript(V53);
             runScript(V54);
             runScript(V55);
+            runScript(V56);
             assertThat(jdbc.queryForObject(OBJ_SQL, String.class)).isEqualTo(obj);
             assertThat(jdbc.queryForObject(MENU_SQL, String.class)).isEqualTo(menu);
             assertThat(jdbc.queryForList(GRANT_SQL, String.class)).isEqualTo(grants);
@@ -227,6 +229,7 @@ class LgcColMngPermSeedTest {
             runScript(V53);
             runScript(V54);
             runScript(V55);
+            runScript(V56);
             runSeed();
             assertThat(jdbc.queryForObject(OBJ_SQL, String.class)).isEqualTo(obj);
             assertThat(count("TB_MCM_SEC_MENU WHERE OBJECT_ID = 'lgcColMng'")).isEqualTo(1);
@@ -289,6 +292,30 @@ class LgcColMngPermSeedTest {
     }
 
     @Test
+    @DisplayName("V56 — 관리자가 고친 퍼미션은 바꾸지 않고, 확인 저장(candSave)·조회(candSearch)를 가진 역할에만 candHint·termLookup 을 더한다")
+    void v56OnEditedGrants() throws IOException {
+        removeLgcColMng();
+        try {
+            runScript(V53);
+            runScript(V54);
+            runScript(V55);
+            jdbc.update("UPDATE TB_MCM_SEC_OBJ SET BTN_PERM = 'search,zzLocal' WHERE OBJECT_ID = 'lgcColMng'");
+            jdbc.update("UPDATE TB_MCM_SEC_ROLE_PERM SET BTN_PERM = 'search,candSearch,candSave', AI_PERM = 'search' WHERE ROLE_ID = 'MDM_STEWARD' AND OBJECT_ID = 'lgcColMng'");
+            jdbc.update("UPDATE TB_MCM_SEC_ROLE_PERM SET BTN_PERM = 'candSave,mapSave', AI_PERM = 'candSearch' WHERE ROLE_ID = 'MDM_STD_ADMIN' AND OBJECT_ID = 'lgcColMng'");
+            runScript(V56);
+            runScript(V56);
+            assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'lgcColMng'", String.class))
+                    .isEqualTo("search,zzLocal,candHint,termLookup");
+            assertThat(jdbc.queryForList(GRANT_SQL, String.class)).containsExactly(
+                    "MDM_STD_ADMIN=candSave,mapSave,candHint|candSearch,termLookup|-",
+                    "MDM_STEWARD=search,candSearch,candSave,candHint,termLookup|search|-");
+        } finally {
+            removeLgcColMng();
+            runSeed();
+        }
+    }
+
+    @Test
     @DisplayName("V53 — 컬럼 사전 MENU_SEQ 를 운영에서 바꿨어도 그 값을 따라 바로 다음에 놓인다")
     void v53FollowsColumnMngSeq() throws IOException {
         removeLgcColMng();
@@ -323,13 +350,13 @@ class LgcColMngPermSeedTest {
     // ── 필터(실제 권한 캐시) ───────────────────────────────────
 
     @Test
-    @DisplayName("담당자 → 조회·확인 저장 통과, 편집·LLM 403")
+    @DisplayName("담당자 → 조회·확인 저장(사람 힌트 포함) 통과, 편집·LLM 403")
     void stewardCanViewAndConfirmSaveOnly() throws Exception {
         assertThat(verdict(STEWARD_USER, List.of("search", "tables", "candView", "mapSearch", "dictSearch", "tokenSim", "targetSearch", "candSave",
-                "inferStatus", "upload", "candRegister", "candAliasQuick", "mapSave", "mapCancel", "mapSaveBatch", "targetAdd", "targetRemove",
+                "inferStatus", "candHint", "termLookup", "upload", "candRegister", "candAliasQuick", "mapSave", "mapCancel", "mapSaveBatch", "targetAdd", "targetRemove",
                 "inferStart")))
                 .isEqualTo("search=200 tables=200 candView=200 mapSearch=200 dictSearch=200 tokenSim=200 targetSearch=200 candSave=200"
-                        + " inferStatus=200 upload=403 candRegister=403 candAliasQuick=403 mapSave=403 mapCancel=403 mapSaveBatch=403 targetAdd=403 targetRemove=403 inferStart=403");
+                        + " inferStatus=200 candHint=200 termLookup=200 upload=403 candRegister=403 candAliasQuick=403 mapSave=403 mapCancel=403 mapSaveBatch=403 targetAdd=403 targetRemove=403 inferStart=403");
     }
 
     @Test

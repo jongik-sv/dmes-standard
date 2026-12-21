@@ -247,11 +247,11 @@ public class LgcTermCandStore {
 
     /** 용어 대상 한 행. */
     public record Cand(long candId, String word, String stat, String prevStat, String aiJson, String fixJson, Long termId,
-                       String inferErr, String memo) {
+                       String inferErr, String memo, String hint) {
     }
 
     private static final String CAND_SELECT = """
-            SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.PREV_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO
+            SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.PREV_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO, A.HINT
             FROM   TB_MDM_TERM_CAND A
             """;
 
@@ -268,7 +268,7 @@ public class LgcTermCandStore {
     private static Cand cand(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new Cand(rs.getLong("CAND_ID"), rs.getString("WORD"), rs.getString("CAND_STAT"), rs.getString("PREV_STAT"),
                 rs.getString("AI_JSON"), rs.getString("FIX_JSON"), rs.getObject("TERM_ID", Long.class), rs.getString("INFER_ERR"),
-                rs.getString("MEMO"));
+                rs.getString("MEMO"), rs.getString("HINT"));
     }
 
     /** 낱말(대소문자 무시)마다 용어 대상 ID·상태 — 열쇠는 대문자 낱말. 기존 컬럼 탭의 낱말 표시가 쓴다. */
@@ -310,7 +310,7 @@ public class LgcTermCandStore {
     public List<Map<String, Object>> page(String stat, String keyword, int offset, int limit) {
         MapSqlParameterSource p = new MapSqlParameterSource("off", offset).addValue("lim", limit);
         String sql = """
-                SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO
+                SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO, A.HINT
                      , NVL(N.ROW_CNT, 0) ROW_CNT, NVL(N.COL_CNT, 0) COL_CNT, NVL(N.DESC_CNT, 0) DESC_CNT
                 FROM   TB_MDM_TERM_CAND A
                 LEFT JOIN %s N ON N.CAND_ID = A.CAND_ID
@@ -327,6 +327,7 @@ public class LgcTermCandStore {
             m.put("termId", rs.getObject("TERM_ID", Long.class));
             m.put("inferErr", rs.getString("INFER_ERR"));
             m.put("memo", rs.getString("MEMO"));
+            m.put("hint", rs.getString("HINT"));
             m.put("srcRowCnt", rs.getInt("ROW_CNT"));
             m.put("srcColCnt", rs.getInt("COL_CNT"));
             m.put("srcDescCnt", rs.getInt("DESC_CNT"));
@@ -435,6 +436,55 @@ public class LgcTermCandStore {
     }
 
     // ── 대상 쓰기 ────────────────────────────────────────────────────
+
+    /**
+     * 사람 힌트 저장({@code candHint}) — 등록 전(유추 전·유추됨·확인함·보류) 대상만. 빈 값(null)이면 지운다. 상태는 바꾸지 않는다. 고친 행 수.
+     */
+    public int saveHint(Collection<Long> candIds, String hint) {
+        int n = 0;
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            n += jdbc.update("""
+                    UPDATE TB_MDM_TERM_CAND A
+                    SET    A.HINT = :hint
+                         , %s
+                    WHERE  A.CAND_ID IN (:ids)
+                    AND    A.CAND_STAT IN %s""".formatted(AUDIT_SET, OPEN_IN),
+                    audit(new MapSqlParameterSource("ids", chunk).addValue("hint", hint, Types.VARCHAR)));
+        }
+        return n;
+    }
+
+    // ── 용어 찾기 ───────────────────────────────────────────────────
+
+    /**
+     * 사전 용어 찾기({@code termLookup}) — 용어명·약어·영문명·별칭·동의어에 검색어가 든 용어(대소문자 무시). 같은 용어명·약어 → 앞이 같은 것 →
+     * 짧은 용어명 순, 최대 {@code limit}건. 별칭·동의어 칸은 JSON 배열 글이라 글자 포함으로 본다.
+     */
+    public List<Map<String, Object>> termLookup(String keyword, int limit) {
+        String k = keyword.trim().toUpperCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        MapSqlParameterSource p = new MapSqlParameterSource("kw", "%" + k + "%").addValue("pre", k + "%")
+                .addValue("eq", keyword.trim().toUpperCase(Locale.ROOT)).addValue("lim", limit);
+        return jdbc.query("""
+                SELECT A.TERM_ID, A.TERM_NAME, A.ENG_ABBR, A.ENG_NAME
+                FROM   TB_MDM_TERM A
+                WHERE  UPPER(A.TERM_NAME) LIKE :kw ESCAPE '\\'
+                OR     UPPER(A.ENG_ABBR) LIKE :kw ESCAPE '\\'
+                OR     UPPER(A.ENG_NAME) LIKE :kw ESCAPE '\\'
+                OR     UPPER(A.ALIASES) LIKE :kw ESCAPE '\\'
+                OR     UPPER(A.SYNONYMS) LIKE :kw ESCAPE '\\'
+                ORDER BY CASE WHEN UPPER(A.TERM_NAME) = :eq OR UPPER(A.ENG_ABBR) = :eq THEN 0
+                              WHEN UPPER(A.TERM_NAME) LIKE :pre ESCAPE '\\' OR UPPER(A.ENG_ABBR) LIKE :pre ESCAPE '\\' THEN 1
+                              ELSE 2 END
+                       , LENGTH(A.TERM_NAME), A.TERM_NAME, A.TERM_ID
+                FETCH FIRST :lim ROWS ONLY""", p, (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("termId", rs.getLong("TERM_ID"));
+            m.put("termName", rs.getString("TERM_NAME"));
+            m.put("engAbbr", rs.getString("ENG_ABBR"));
+            m.put("engName", rs.getString("ENG_NAME"));
+            return m;
+        });
+    }
 
     /** 확정 값 저장 → 확인함. 보류에서 저장하면 보류가 풀린다. */
     public int saveFix(long candId, String fixJson) {

@@ -33,6 +33,9 @@ public interface LgcInferStore {
      */
     Map<String, List<LgcInferCheck.SurfaceHit>> termsBySurface(Collection<String> words);
 
+    /** 사람 힌트 저장 — 고른 대상마다 {@code HINT}. 상태는 그대로. 고친 행 수. */
+    int saveHints(Collection<Long> candIds, String hint, AuditStamp stamp);
+
     /** 유추 값 저장 — {@code AI_JSON}, 유추 전 → 유추됨, {@code INFER_ERR} 비움. 고친 행 수. */
     int saveResult(long candId, String aiJson, AuditStamp stamp);
 

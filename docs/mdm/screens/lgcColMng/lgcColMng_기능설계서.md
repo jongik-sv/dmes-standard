@@ -121,7 +121,7 @@ moduleGroup: dma
 
 | ID | 컬럼 | 설명 |
 |---|---|---|
-| G-101 | 낱말 | |
+| G-101 | 낱말 | 사람 힌트가 있으면 옆에 「힌트」 표지 |
 | G-102 | 출처 | 한글·영문·숫자 섞임 |
 | G-103 | 걸린 설명·행 | 설명 n종 · 행 n |
 | G-104 | 상태 | 유추 전·유추됨·확인함·등록 끝·보류·반려 |
@@ -137,11 +137,13 @@ moduleGroup: dma
 
 | ID | 항목 | 설명 |
 |---|---|---|
-| D-101 | 항목 표 | 조치·용어명·약어·영문명·정의·별칭(MES 안 다른 말)·동의어(다른 시스템 말)·대표 용어·구성 용어 — 「LLM 유추」 칸(읽기)과 「확정 값」 칸(입력). 별칭·동의어 확정 칸은 칩 입력(`TokenChipInput`, 말마다 Enter·쉼표). 확정 칸을 고치면 「사람 수정」 |
+| D-100 | 단추 줄 | 상세 머리 바로 아래, 본문이 스크롤돼도 위에 붙어 있다. [유추 다시]·[되돌리기]·[보류]·[반려(용어 아님)] … [유추 값 그대로 확인]·[확인 저장](주 단추, 오른쪽 끝) |
+| D-101 | 항목 표 | 조치·용어명·약어·영문명·정의·별칭(MES 안 다른 말)·동의어(다른 시스템 말)·대표 용어·구성 용어 — 「LLM 유추」 칸(읽기)과 「확정 값」 칸(입력). 별칭·동의어 확정 칸은 칩 입력(`TokenChipInput`, 말마다 Enter·쉼표). 확정 칸을 고치면 「사람 수정」. 대표 용어 확정 칸은 KURE 후보가 먼저 보이고, 아래 「사전 찾기」 칸에 치면 0.3초 뒤 `termLookup` 결과(「발주 (PORD) · 사전」)를 선택지에 더한다 |
 | D-102 | KURE 후보 | 비슷한 용어 5개: 용어명·약어·점수·찾은 근거, 행마다 [별칭으로 등록]. 점수 0.65 이상 진하게 |
 | D-103 | 참고사항 | 참고 사전 항목. 약어는 「참고」 표시 |
-| D-104 | 근거 | 걸린 설명 예·기존 컬럼명(유추 입력과 같음), LLM 근거 한 줄, 모델·유추 일시 |
-| D-105 | 검사 결과 | §6.2 자동 검사 |
+| D-104 | 근거 | 걸린 설명 예 표(설명 \| 기존 컬럼명, 5행 + [더 보기]), 「LLM 근거」 줄과 신뢰도 표지(상·중·하), 「넣은 힌트」(그 유추에 넣은 `ai.hint`), 입력 항목 표지(비슷한 용어(임베딩)·llm-wiki 후보·약어 규칙·모델) |
+| D-105 | 검사 결과 | §6.2 자동 검사. 걸린 검사는 「코드 + 문구」 목록 |
+| D-106 | 힌트(유추에 넣음) | 사람 힌트 입력(2줄, 1,000자까지). [힌트 저장]·[힌트 넣고 유추 다시]. 확정 칸과 따로 「고치는 중」을 지켜, 유추가 끝나 상세를 다시 읽어도 치던 글을 지우지 않는다 |
 
 ### 4.3 추천 합성어 (A-COMP)
 
@@ -198,7 +200,7 @@ moduleGroup: dma
 | B-010 | ① | 맵핑 / 맵핑 해제(고른 행 또는 COLUMN_NAME 전체) | `mapSave`·`mapCancel` | 편집 |
 | B-011 | ① | 낱말 의미 유사도 보기 | `tokenSim` | 조회 |
 | B-012 | 등록 대상 | 등록 대상 목록 / 여러 건 맵핑 저장 | `targetSearch` / `mapSaveBatch` | 조회 / 편집 |
-| B-101 | ② | 선택 유추 / 유추 전 전체 | `inferStart` → `inferStatus` 2초 조회, [멈춤] `inferStop`. 단추 옆 「모델」 고르기(`inferStatus.models`, 기본 모델이 처음 값)의 `modelId` 를 같이 보낸다. 상세 [유추 다시]도 같은 모델 | LLM(진행 보기 `inferStatus` 는 조회) |
+| B-101 | ② | 선택 유추 / 유추 전 전체 | `inferStart` → `inferStatus` 2초 조회, [멈춤] `inferStop`. 단추 옆 「모델」 고르기(`inferStatus.models`, 기본 모델이 처음 값)의 `modelId` 를 같이 보낸다. 상세 [유추 다시]도 같은 모델. [선택 유추 실행]은 작은 창을 열어 힌트(선택)를 받는다 — 넣으면 `hint` 로 같이 보내 고른 낱말 모두에 저장한다(Enter = 실행, Shift+Enter = 줄바꿈) | LLM(진행 보기 `inferStatus` 는 조회) |
 | B-102 | ② | 확인 저장 | `candSave` | 조회 이상(담당자도) |
 | B-103 | ② | 유추 값 그대로 확인 | `candSave`(유추 값을 확정 값으로) | 〃 |
 | B-104 | ② | 등록 / 확인함 일괄 등록 | `candRegister` | 편집 |
@@ -207,6 +209,7 @@ moduleGroup: dma
 | B-107 | ② | 추천 찾기 / 합성어 직접 추가 | `compoundSuggest` / `compoundAdd` | 편집 |
 | B-108 | ② | 용어 대상 모으기(이미 분해한 행) | `candCollect` 반복(`done` 까지) | 편집 |
 | B-109 | ① | 용어 대상으로(고른 낱말) | `candAdd` | 편집 |
+| B-110 | ② | 힌트 저장 / 힌트 넣고 유추 다시(상세 D-106) | `candHint` / `candHint` 뒤 그 낱말만 `inferStart` | 확인 저장(담당자도) / 유추 다시는 LLM |
 | GB-101 | ② | [별칭으로 등록] (KURE 행) | `candAliasQuick` — 확인 창 없음 | 편집 |
 | GB-102 | ② | [등록 취소] | `candAliasCancel` | 편집 |
 | B-201 | ③ | 사전에 있는 것 일괄 연결 / 새 컬럼 일괄 저장 | `mapSave` | 편집 |
@@ -234,11 +237,13 @@ moduleGroup: dma
 | `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
 | `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
+| `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |
+| `termLookup` | `keyword`, `limit`(기본 20, 최대 50) | `rows[]`(`termId`·`termName`·`engAbbr`·`engName`). 용어명·약어·영문명·별칭·동의어 부분 일치, 대소문자 무시, 같은 이름·약어 → 앞이 같은 것 → 짧은 이름 순. 검색어가 비면 빈 목록 | OASIS(읽기) |
 | `candHold` · `candReject` · `candRelease` | `candIds[]`, `memo`(보류) | `changed`·`resplit`(반려·되돌리기) | OASIS |
 | `candRegister` | `candIds[]` | `results[]`(`candId`·`ok`·`termId`·`message`·`code`·`warnings`·`resplit`)·`okCount`·`failCount` | 대상마다 따로(REQUIRES_NEW) |
 | `candAliasQuick` | `candId`, `termId` | `candId`·`termId`·`warnings`·`synonymWarnings`·`resplit` | OASIS |
 | `candAliasCancel` | `candId` | `candId`·`stat`(그 전 상태)·`warnings`·`resplit` | OASIS |
-| `inferStart` · `boundaryStart` | `candIds[]` 또는 `all`, `modelId`(없으면 기본 모델) | 작업 ID·`modelId`·`model` | OASIS(작업만 넣음, LLM 은 실행기 — 설계 §9.2) |
+| `inferStart` · `boundaryStart` | `candIds[]` 또는 `all`, `modelId`(없으면 기본 모델), `hint`(`inferStart`, 고른 대상에만) | 작업 ID·`modelId`·`model`·`hinted`(힌트를 저장한 수) | OASIS(작업만 넣음, LLM 은 실행기 — 설계 §9.2). 힌트 저장은 줄에 넣기 전 따로 커밋 |
 | `inferStatus` · `inferStop` | 없음 | `enabled`·`model`·`modelId`·`defaultModel`·`models[{id, label, model, isDefault}]`·`running`·`jobId`·`done`·`left`·`failed`·`skipped`·`current` | OASIS(메모리) |
 | `refUpload` | `srcName`, `rows[]`(최대 5,000), `first`, `last` | `deleted`·`inserted`·`skipped`·`total`·`done` — §6.7 | OASIS(묶음마다) |
 | `compoundSuggest` | `minRatio`(기본 0.7), `minRows`(기본 3) | `rows[]`(`word`·`abbrGroup`·`parts[]`·`hitRows`·`totalRows`·`existingTermId`·`candId`·`candStat`) | OASIS(읽기) |
@@ -305,14 +310,20 @@ moduleGroup: dma
   - `split`·`editClean` 과 등록 뒤 다시 분해가 그 행의 모르는 낱말을 용어 대상으로 넣고 행에 잇는다(`TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC`). 결과의 `newCands` 가 새 대상 수다.
   - 대상 낱말 = 정방향 분해의 `UNKNOWN` 토큰(숫자만인 낱말 뺌). 역분해(설명 없음)와 `NO_ABBR`(약어만 없는 등록 용어)는 넣지 않는다.
   - `candCollect` 는 이미 분해한 행에 대해 같은 일을 한다. 대상 = 모르는 낱말이 있고 걸린 대상이 없는 행. `restart` 는 열린 대상의 연결을 지우고 다시 잇는다. 한 묶음에서 하나도 잇지 못하면 `stuck` 에 남은 수를 싣고 `done` = true 로 멈춘다.
-- 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`checkCodes`(걸린 검사 코드, 등록 전 대상만). 걸린 행 많은 순.
+- 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`hint`·`hasHint`·`checkCodes`(걸린 검사 코드, 등록 전 대상만). 걸린 행 많은 순.
 - 진행(`progress`): `unknownLeft`(걸린 행이 있는 열린 대상 중 한글 낱말 수)·`openCands`(열린 대상 수)·`colsBlocked`(용어 대기 행 수)·`descsBlocked`(용어 대기 설명 종류 수).
 - 상세(`candView`):
   - `sources[]` = `lgcColId`·`srcSys`·`owner`·`tableName`·`columnName`·`comments`·`cleanCmt`·`seq`.
   - `kure[]` = `termId`·`termName`·`abbr`·`score`(5개). 인코더가 꺼지면 빈 목록이고 `kureEnabled` = false.
   - `refs[]` = 참고 사전에서 단어가 같거나 유의어에 든 행(`via` = `WORD`·`SYNONYM`).
   - `checks[]` = `code`·`ok`·`level`(`BLOCK`·`WARN`)·`message`. 확정 값, 없으면 유추 값 기준(§8.2).
-  - `ai`·`fix` = 유추 값·확정 값(JSON 을 푼 것).
+  - `ai`·`fix` = 유추 값·확정 값(JSON 을 푼 것). 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙인다. `ai.hint` = 그 유추에 넣은 사람 힌트.
+  - `cand.hint` = 지금 저장한 사람 힌트(다음 유추에 넣음).
+- 사람 힌트(`candHint`, 2026-12-21):
+  - 낱말을 아는 사람이 유추에 힌트를 준다(예: 「ANN 은 소둔(Annealing) 약어」, 「Coater 는 도금 라인의 코팅 설비」). `TB_MDM_TERM_CAND.HINT`(mdm V25).
+  - 유추 입력에 「담당자 힌트」로 넣는다. LLM 은 힌트를 자기 추측보다 앞세우지만, 힌트도 자료다 — 출력 모양·역할을 바꾸라는 글은 따르지 않는다(설계 §9.3).
+  - 앞뒤 빈칸을 떼고, 비면 지운다. 등록 전 대상만 바꾸고 상태는 그대로다.
+  - `inferStart` 의 `hint` 는 고른 대상에 같은 힌트를 저장하고 유추한다. 비면 낱말마다 저장한 힌트를 그대로 쓴다. 전체 실행(`all`)에는 넣을 수 없다(MDM021).
 - 확정 값(`fix`): `action`(`ALIAS`·`SYNONYM`·`NEW_TERM`·`COMPOUND`·`NOT_TERM`)·`termName`·`engAbbr`·`engName`·`definition`·`aliases`·`synonyms`·`repTermId`·`partAbbrs`·`senseNo`. 저장하면 유추 값과 다른 칸 이름이 `edited` 에 남는다.
   - `aliases`(별칭, MES 안 다른 말)·`synonyms`(동의어, 다른 시스템 말)는 말 목록이다. 목록·쉼표 글 모두 받는다. 10개·한 말 100자까지, `{N}` 이 든 말은 막는다(MDM021). 용어명과 같은 말·겹친 말·별칭에 있는 동의어는 뺀다. 용어 아님은 비운다.
   - `accept` 면 유추 값(`AI_JSON`)의 두 목록을 그대로 옮긴다. 「사람 수정」은 말 묶음이 다를 때만이다(순서·대소문자 무시).
@@ -381,11 +392,11 @@ moduleGroup: dma
 | `MDM_STD_ADMIN` | ○ | ○ | ○ | ○ |
 | `MDM_STEWARD` | ○ | ○ | × | × |
 
-- 조회: `search`·`tables`·`view`·`candSearch`·`candView`·`mapSearch`·`dictSearch`·`tokenSim`·`targetSearch`·`inferStatus`.
-- 확인 저장: `candSave`.
+- 조회: `search`·`tables`·`view`·`candSearch`·`candView`·`mapSearch`·`dictSearch`·`tokenSim`·`targetSearch`·`inferStatus`·`termLookup`.
+- 확인 저장: `candSave`·`candHint`.
 - 편집: `upload`·`uploadType`·`clean`·`split`·`editClean`·`hold`·`exclude`·`release`·`targetAdd`·`targetRemove`·`candRegister`·`candHold`·`candReject`·`candRelease`·`candCollect`·`candAdd`·`refUpload`·`compoundSuggest`·`compoundAdd`·`candAliasQuick`·`candAliasCancel`·`mapSave`·`mapSaveBatch`·`mapCancel`·`groupSame`·`domainDraft`·`numReplace`·`numCancel`.
 - LLM: `boundaryStart`·`inferStart`·`inferStop`.
-- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다.
+- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55·V56(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다. V56 은 `candHint`(확인 저장)·`termLookup`(조회)을 더한다.
 
 ## 8. 입력값 검증
 

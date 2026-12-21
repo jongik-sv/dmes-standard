@@ -8,6 +8,7 @@ import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandSearchRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColBatchRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCompoundRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcRefUploadRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcTermLookupRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.infer.LgcInferService;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.infer.LgcInferStartRequest;
 import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
@@ -39,8 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 기존 컬럼 관리({@code lgcColMng}) 「② 용어 대상·내용 유추」 탭 OASIS 진입 서비스(설계 §8, 기능설계서 §4·§6.2, P2).
  *
  * <p>BPMN {@code services/dma/lgcColMng.bpmn} 의 용어 대상 분기({@code cand*}·{@code refUpload}·{@code compound*}·{@code infer*})와 1:1 이다.
- * 읽기({@code candSearch}·{@code candView}·{@code compoundSuggest}·{@code inferStatus})와 확인 저장({@code candSave}, 담당자도 — 기능설계서
- * B-102·§7.3)은 서버 역할 검사가 없다. 나머지 쓰기는 표준 관리자만이다({@link MdmStdAdminGuard}).
+ * 읽기({@code candSearch}·{@code candView}·{@code compoundSuggest}·{@code inferStatus}·{@code termLookup})와 확인 저장({@code candSave}·
+ * {@code candHint}, 담당자도 — 기능설계서 B-102·§7.3)은 서버 역할 검사가 없다. 나머지 쓰기는 표준 관리자만이다({@link MdmStdAdminGuard}).
  *
  * <p>용어 사전은 용어 관리 경로로만 바꾼다 — 별칭 {@link TermMngService#aliasOf}, 동의어 {@link TermMngService#synonymOf}, 새 용어·합성어
  * {@link TermMngService#save}, 별칭 빼기 {@link TermMngService#removeAlias}. 등록·반려·되돌리기 뒤에는 그 대상에 걸린 기존 컬럼만 다시
@@ -65,6 +66,8 @@ public class LgcTermCandService {
     static final int MAX_REF_ROWS = 5000;
     static final double DEFAULT_MIN_RATIO = 0.7d;
     static final int DEFAULT_MIN_ROWS = 3;
+    static final int DEFAULT_LOOKUP_LIMIT = 20;
+    static final int MAX_LOOKUP_LIMIT = 50;
     /** 등록 전 상태 — 확정 값 저장·보류를 받는다. */
     static final Set<String> EDITABLE = Set.of(LgcCandRules.NEW, LgcCandRules.INFERRED, LgcCandRules.CONFIRMED, LgcCandRules.HOLD);
 
@@ -192,6 +195,8 @@ public class LgcTermCandService {
             m.put("termId", r.get("termId"));
             m.put("inferErr", r.get("inferErr"));
             m.put("memo", r.get("memo"));
+            m.put("hint", r.get("hint"));
+            m.put("hasHint", r.get("hint") != null);
             m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes(effective(fix, ai), dict, candAbbrs, candId)
                     : List.of());
             rows.add(m);
@@ -227,6 +232,7 @@ public class LgcTermCandService {
         c.put("termId", cand.termId());
         c.put("inferErr", cand.inferErr());
         c.put("memo", cand.memo());
+        c.put("hint", cand.hint());
         if (cand.termId() != null) {
             termRepository.findById(cand.termId()).ifPresent(t -> {
                 c.put("termName", t.getTermName());
@@ -234,8 +240,8 @@ public class LgcTermCandService {
             });
         }
         out.put("cand", c);
-        out.put("ai", ai);
-        out.put("fix", fix);
+        out.put("ai", withRepTermName(ai));
+        out.put("fix", withRepTermName(fix));
         out.put("sources", store.sources(cand.candId(), SOURCE_LIMIT));
         out.putAll(store.sourceCounts(cand.candId()));
         Map<String, Object> kure = kure(cand.word());
@@ -245,6 +251,21 @@ public class LgcTermCandService {
         out.put("refs", store.refsMatching(cand.word()));
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
         out.put("checks", LgcCandRules.checks(effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
+        return out;
+    }
+
+    /**
+     * 대표 용어 이름 붙이기 — {@code repTermId} 가 있으면 화면 표시용 {@code repTermName}(「용어명 (약어)」)을 사본에 넣는다. KURE 후보 밖에서 고른
+     * 용어도 다시 열었을 때 이름으로 보이게 한다. 사전에 없는 ID 면 그대로 둔다.
+     */
+    private Map<String, Object> withRepTermName(Map<String, Object> m) {
+        Long id = m == null ? null : LgcCandRules.toLong(m.get("repTermId"));
+        if (id == null) {
+            return m;
+        }
+        Map<String, Object> out = new LinkedHashMap<>(m);
+        termRepository.findById(id).ifPresent(t -> out.put("repTermName",
+                t.getEngAbbr() == null || t.getEngAbbr().isBlank() ? t.getTermName() : t.getTermName() + " (" + t.getEngAbbr() + ")"));
         return out;
     }
 
@@ -309,6 +330,42 @@ public class LgcTermCandService {
         out.put("stat", LgcCandRules.CONFIRMED);
         out.put("fix", fix);
         out.put("checks", LgcCandRules.checks(fix, dict, store.openCandAbbrs(), cand.candId()));
+        return out;
+    }
+
+    // ── action: candHint ──────────────────────────────────────────────
+
+    /**
+     * 사람 힌트 저장(기능설계서 B-110) — 다음 유추에 「담당자 힌트」로 넣는다. 담당자도 한다(역할 검사 없음, {@code candSave} 와 같다). 앞뒤 빈칸을
+     * 떼고, 비면 지운다. 1,000자 넘으면 막는다. 등록 전 대상만 바뀐다 — {@code changed} = 바뀐 수, {@code skipped} = 등록 끝·반려라
+     * 뺀 수.
+     */
+    public Map<String, Object> candHint(LgcCandRequest request) {
+        List<Long> ids = requireIds(request);
+        String hint = LgcInferService.hintOf(request.getHint());
+        int n = store.saveHint(ids, hint);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("changed", n);
+        out.put("skipped", ids.size() - n);
+        out.put("hint", hint);
+        return out;
+    }
+
+    // ── action: termLookup ────────────────────────────────────────────
+
+    /**
+     * 사전 용어 찾기 — 확정 값 「대표 용어」를 KURE 후보 밖에서 고를 때. 용어명·약어·영문명·별칭·동의어에 검색어가 든 용어(대소문자 무시),
+     * {@code limit} 기본 {@value #DEFAULT_LOOKUP_LIMIT}·최대 {@value #MAX_LOOKUP_LIMIT}건. 검색어가 비면 빈 목록. 읽기라 역할 검사 없음.
+     *
+     * @return {@code {rows: [{termId, termName, engAbbr, engName}]}}
+     */
+    public Map<String, Object> termLookup(LgcTermLookupRequest request) {
+        String keyword = request == null || request.getKeyword() == null || request.getKeyword().isBlank() ? null
+                : request.getKeyword().trim();
+        Integer lim = request == null ? null : request.getLimit();
+        int limit = lim == null || lim <= 0 ? DEFAULT_LOOKUP_LIMIT : Math.min(lim, MAX_LOOKUP_LIMIT);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", keyword == null ? List.of() : store.termLookup(keyword, limit));
         return out;
     }
 

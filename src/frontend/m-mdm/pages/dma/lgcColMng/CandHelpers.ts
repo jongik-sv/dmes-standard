@@ -24,6 +24,7 @@ import {
   type InferModel,
   type InferStatus,
   type KureRow,
+  type TermLookupRow,
 } from "./CandTypes";
 
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v.toLocaleString() : "—");
@@ -133,6 +134,7 @@ export function toListRow(row: CandRow): Record<string, unknown> {
   return {
     candId: row.candId,
     word: row.word,
+    hasHint: row.hasHint === true || has(row.hint),
     srcKind: srcKindText(row),
     srcText: `${num(row.srcDescCnt ?? row.srcColCnt)} · ${num(row.srcRowCnt)}`,
     candStat: row.stat ?? null,
@@ -263,9 +265,26 @@ export function kureLabel(k: Pick<KureRow, "termName" | "abbr">): string {
   return has(k.abbr) ? `${k.termName} (${k.abbr})` : k.termName;
 }
 
-/** 대표 용어 선택지 — KURE 후보 + 지금 값(목록에 없으면). */
-export function repTermOptions(kure: readonly KureRow[], current: string, currentName?: string | null): Array<{ value: string; label: string }> {
+/** 사전 찾기 행 이름 — 「발주 (PORD)」. */
+export function lookupLabel(r: Pick<TermLookupRow, "termName" | "engAbbr">): string {
+  return has(r.engAbbr) ? `${r.termName} (${r.engAbbr})` : r.termName;
+}
+
+/**
+ * 대표 용어 선택지 — KURE 후보 먼저, 사전 찾기 결과(겹침 빼고), 지금 값(목록에 없으면 맨 앞). `found` 는 사전 찾기 결과와 전에 고른 용어
+ * 이름(KURE 밖)을 함께 넣는다.
+ */
+export function repTermOptions(
+  kure: readonly KureRow[],
+  current: string,
+  currentName?: string | null,
+  found: readonly TermLookupRow[] = [],
+): Array<{ value: string; label: string }> {
   const opts = kure.map((k) => ({ value: String(k.termId), label: kureLabel(k) }));
+  for (const r of found) {
+    const v = String(r.termId);
+    if (!opts.some((o) => o.value === v)) opts.push({ value: v, label: `${lookupLabel(r)} · 사전` });
+  }
   if (current.trim() !== "" && !opts.some((o) => o.value === current)) opts.unshift({ value: current, label: repTermText(current, kure, currentName) });
   return opts;
 }
@@ -282,19 +301,36 @@ export function sysUseText(sources: readonly CandSource[] | null | undefined): s
   return [...set].join(" · ");
 }
 
-/** 근거 — 예시 설명·기존 컬럼명 「설명=컬럼명」 최대 n개. */
-export function evidenceText(sources: readonly CandSource[] | null | undefined, max = 5): string {
-  const out: string[] = [];
+/** 근거 표 한 행 — 설명 | 기존 컬럼명. */
+export interface EvidenceRow {
+  desc: string;
+  columnName: string;
+}
+
+/** 근거 표 — 걸린 기존 컬럼(`candView.sources`)에서 설명(다듬은 설명, 없으면 원문)·컬럼명 쌍, 같은 쌍은 한 번. */
+export function evidenceRows(sources: readonly CandSource[] | null | undefined): EvidenceRow[] {
+  const out: EvidenceRow[] = [];
   const seen = new Set<string>();
   for (const s of sources ?? []) {
-    const desc = s.cleanCmt ?? s.comments ?? "";
-    const t = desc && s.columnName ? `${desc}=${s.columnName}` : (s.columnName ?? desc ?? "");
-    if (!t || seen.has(t)) continue;
-    seen.add(t);
-    out.push(t);
-    if (out.length >= max) break;
+    const desc = (s.cleanCmt ?? s.comments ?? "").trim();
+    const col = (s.columnName ?? "").trim();
+    if (desc === "" && col === "") continue;
+    const k = `${desc}\u0000${col}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ desc, columnName: col });
   }
-  return out.join(", ");
+  return out;
+}
+
+/** 신뢰도 표지 — H·M·L → 상·중·하와 색. 없으면 null. */
+export function confBadge(c: string | null | undefined): { label: string; tone: "success" | "warning" | "danger" | "neutral" } | null {
+  if (!has(c)) return null;
+  const k = String(c).toUpperCase();
+  if (k === "H") return { label: "상", tone: "success" };
+  if (k === "M") return { label: "중", tone: "warning" };
+  if (k === "L") return { label: "하", tone: "danger" };
+  return { label: String(c), tone: "neutral" };
 }
 
 /**

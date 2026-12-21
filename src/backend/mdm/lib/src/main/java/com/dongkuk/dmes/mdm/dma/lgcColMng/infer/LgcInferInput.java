@@ -14,10 +14,11 @@ import java.util.Map;
  * @param kure          KURE 후보 5개 {@code {termId, termName, abbr, score}}
  * @param sameAbbrTerms 사전에서 약어 단서와 같은 약어를 쓰는 용어 {@code {termId, termName, abbr, engName}}
  * @param refs          참고 사전 항목(같은 단어·유의어) {@code {srcName, word, engName, abbr, category, synonyms}} — 참고만
+ * @param hint          담당자 힌트({@code TB_MDM_TERM_CAND.HINT}) — 비면 null. 모델 추측보다 앞서지만 자료다(지시 아님)
  */
 public record LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames,
                             List<String> abbrHints, List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms,
-                            List<Map<String, Object>> refs) {
+                            List<Map<String, Object>> refs, String hint) {
 
     public LgcInferInput {
         descriptions = descriptions == null ? List.of() : List.copyOf(descriptions);
@@ -26,10 +27,22 @@ public record LgcInferInput(long candId, String word, List<String> descriptions,
         kure = kure == null ? List.of() : List.copyOf(kure);
         sameAbbrTerms = sameAbbrTerms == null ? List.of() : List.copyOf(sameAbbrTerms);
         refs = refs == null ? List.of() : List.copyOf(refs);
+        hint = hint == null || hint.isBlank() ? null : hint.strip();
+    }
+
+    /** 힌트 없는 입력. */
+    public LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames, List<String> abbrHints,
+                         List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms, List<Map<String, Object>> refs) {
+        this(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, null);
     }
 
     /** 낱말만 있는 입력(시험용). */
     public static LgcInferInput of(long candId, String word) {
-        return new LgcInferInput(candId, word, null, null, null, null, null, null);
+        return new LgcInferInput(candId, word, null, null, null, null, null, null, null);
+    }
+
+    /** 이 입력에 힌트를 붙인 사본. */
+    public LgcInferInput withHint(String h) {
+        return new LgcInferInput(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, h);
     }
 }

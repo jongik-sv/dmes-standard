@@ -82,10 +82,13 @@ public class LgcInferJdbcStore implements LgcInferStore {
             return List.of();
         }
         Map<Long, String> words = new LinkedHashMap<>();
+        Map<Long, String> personHints = new HashMap<>();
         for (List<Long> chunk : chunks(ids)) {
-            jdbc.query("SELECT A.CAND_ID, A.WORD FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID IN (:ids) AND A.CAND_STAT IN " + INFERABLE
-                    + " ORDER BY A.CAND_ID", new MapSqlParameterSource("ids", chunk),
-                    rs -> { words.put(rs.getLong("CAND_ID"), rs.getString("WORD")); });
+            jdbc.query("SELECT A.CAND_ID, A.WORD, A.HINT FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID IN (:ids) AND A.CAND_STAT IN " + INFERABLE
+                    + " ORDER BY A.CAND_ID", new MapSqlParameterSource("ids", chunk), rs -> {
+                        words.put(rs.getLong("CAND_ID"), rs.getString("WORD"));
+                        personHints.put(rs.getLong("CAND_ID"), rs.getString("HINT"));
+                    });
         }
         if (words.isEmpty()) {
             return List.of();
@@ -150,7 +153,7 @@ public class LgcInferJdbcStore implements LgcInferStore {
                 same.addAll(sameAbbr.getOrDefault(a, List.of()));
             }
             out.add(new LgcInferInput(e.getKey(), e.getValue(), List.copyOf(desc), List.copyOf(cols), h,
-                    kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue())));
+                    kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue()), personHints.get(e.getKey())));
         }
         return out;
     }
@@ -319,6 +322,21 @@ public class LgcInferJdbcStore implements LgcInferStore {
             }
         }
         return out;
+    }
+
+    @Override
+    public int saveHints(Collection<Long> candIds, String hint, AuditStamp stamp) {
+        int n = 0;
+        for (List<Long> chunk : chunks(distinct(candIds))) {
+            n += jdbc.update("""
+                    UPDATE TB_MDM_TERM_CAND A
+                    SET    A.HINT = :hint
+                         , %s
+                    WHERE  A.CAND_ID IN (:ids)
+                    AND    A.CAND_STAT IN %s""".formatted(AUDIT_SET, INFERABLE),
+                    audit(new MapSqlParameterSource("ids", chunk).addValue("hint", hint, Types.VARCHAR), stamp));
+        }
+        return n;
     }
 
     @Override

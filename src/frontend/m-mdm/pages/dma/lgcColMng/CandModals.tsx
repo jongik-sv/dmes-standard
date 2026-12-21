@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 탭 ② 의 작은 창 — 보류 사유, 합성어 직접 추가, 참고 사전 올리기, 일괄 등록 결과.
+ * 탭 ② 의 작은 창 — 선택 유추 힌트, 보류 사유, 합성어 직접 추가, 참고 사전 올리기, 일괄 등록 결과.
  * 입력 값은 창 안에 두고 [실행] 때만 탭에 넘긴다.
  */
 import { memo, useEffect, useRef, useState } from "react";
@@ -12,7 +12,85 @@ import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oa
 import { MutedText } from "@dk-oasis/shared/card";
 
 import { isAbbrGroup } from "./CandHelpers";
-import { DEFAULT_REF_SRC } from "./CandTypes";
+import { CAND_HINT_MAX, CAND_HINT_PLACEHOLDER, DEFAULT_REF_SRC } from "./CandTypes";
+
+// ── 선택 유추 힌트 ────────────────────────────────────────────────────────
+
+/**
+ * [선택 유추 실행] 창 — 고른 낱말 모두에 같은 힌트를 넣고 유추한다. 힌트는 넣지 않아도 된다(그때는 낱말마다 저장한 힌트를 쓴다).
+ * Enter = 실행, Shift+Enter = 줄바꿈.
+ */
+export const InferHintModal = memo(function InferHintModal({
+  open,
+  count,
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  /** 고른 낱말 수. */
+  count: number;
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (hint: string) => void;
+}) {
+  const [hint, setHint] = useState("");
+  useEffect(() => {
+    if (open) setHint("");
+  }, [open]);
+  const tooLong = hint.trim().length > CAND_HINT_MAX;
+  const submit = () => {
+    if (busy || tooLong) return;
+    onSubmit(hint.trim());
+  };
+  return (
+    <Modal
+      open={open}
+      title="선택 유추 실행"
+      size="sm"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>취소</Button>
+          <Button variant="primary" disabled={busy || tooLong} onClick={submit}>
+            실행
+          </Button>
+        </>
+      }
+    >
+      <table style={DETAIL_TABLE_STYLE}>
+        <tbody>
+          <tr>
+            <th style={DETAIL_LABEL_CELL}>대상</th>
+            <td style={DETAIL_VALUE_CELL}>고른 낱말 {count.toLocaleString()}건</td>
+          </tr>
+          <tr>
+            <th style={DETAIL_LABEL_CELL}>힌트(선택)</th>
+            <td style={DETAIL_VALUE_CELL}>
+              <Textarea
+                value={hint}
+                onChange={setHint}
+                rows={3}
+                placeholder={CAND_HINT_PLACEHOLDER}
+                aria-label="선택 유추 힌트"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+              />
+              <MutedText>
+                넣으면 고른 낱말 모두에 이 힌트를 저장하고 유추합니다. 비우면 낱말마다 저장한 힌트를 그대로 씁니다. Enter = 실행, Shift+Enter = 줄바꿈
+              </MutedText>
+              {tooLong ? <NoticeBox tone="warning">힌트는 {CAND_HINT_MAX.toLocaleString()}자까지 넣을 수 있습니다.</NoticeBox> : null}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Modal>
+  );
+});
 
 // ── 보류 ──────────────────────────────────────────────────────────────────
 

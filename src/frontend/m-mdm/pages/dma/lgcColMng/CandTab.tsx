@@ -29,6 +29,7 @@ import {
   candAliasCancel,
   candAliasQuick,
   candCollect,
+  candHint,
   candHold,
   candRegister,
   candReject,
@@ -63,7 +64,7 @@ import {
   toCompoundRow,
   toListRow,
 } from "./CandHelpers";
-import { CandHoldModal, CompoundAddModal, RefUploadModal, RegisterResultModal, type RegisterLine } from "./CandModals";
+import { CandHoldModal, CompoundAddModal, InferHintModal, RefUploadModal, RegisterResultModal, type RegisterLine } from "./CandModals";
 import { type KureActionValue } from "./CandParts";
 import {
   CAND_PROGRESS_LEGEND,
@@ -99,9 +100,22 @@ function renderStat(v: unknown) {
   return <GridBadge label={CAND_TAB_LABEL[v]} bg={spec.variant === "outline" ? undefined : c.bg} color={c.color} borderColor={spec.variant === "outline" ? c.color : undefined} strong />;
 }
 
+/** 낱말 칸 — 사람 힌트가 있으면 옆에 「힌트」 표지. */
+function renderWord(v: unknown, row: Record<string, unknown>) {
+  const w = v == null ? "" : String(v);
+  if (row.hasHint !== true) return w;
+  const c = TONE_COLOR.warning ?? {};
+  return (
+    <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+      {w}
+      <GridBadge label="힌트" title="사람 힌트가 있어 유추에 넣습니다" bg={c.bg} color={c.color} />
+    </span>
+  );
+}
+
 /** A-CAND 용어 대상 목록(G-101~G-108). 폭 비율은 시안 열 폭을 따른다. 행은 `toListRow` 가 서버 행에서 만든다. */
 const CAND_COLUMNS: GridColumn[] = uiCols([
-  { key: "word", header: "낱말", width: 9, minWidth: 80 },
+  { key: "word", header: "낱말", width: 9, minWidth: 80, render: renderWord },
   { key: "srcKind", header: "출처", width: 8, minWidth: 70 },
   { key: "srcText", header: "걸린 설명·행", width: 10, minWidth: 90 },
   { key: "candStat", header: "상태", width: 11, minWidth: 80, align: "center", render: renderStat },
@@ -171,6 +185,7 @@ export const CandTab = memo(
         stop: c("inferStop"),
         register: c("candRegister"),
         save: c("candSave"),
+        hint: c("candHint"),
         hold: c("candHold"),
         reject: c("candReject"),
         release: c("candRelease"),
@@ -366,10 +381,10 @@ export const CandTab = memo(
     const modelOpts = useMemo(() => modelOptions(infer?.models ?? []), [infer?.models]);
 
     const startInfer = useCallback(
-      (target: { candIds: number[] } | { all: true }) =>
+      (target: { candIds: number[] } | { all: true }, hint?: string) =>
         run("infer", async () => {
           try {
-            const r = await inferStart(target, modelId);
+            const r = await inferStart(target, modelId, hint);
             if (r.enabled === false) {
               showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
               return;
@@ -390,13 +405,22 @@ export const CandTab = memo(
       [fail, modelId, restartPoll, run, showMessage],
     );
 
+    /** [선택 유추 실행] — 힌트 창을 연다. [실행] 에서 고른 낱말 모두에 같은 힌트(넣었으면)를 저장하고 유추한다. */
+    const [hintModalOpen, setHintModalOpen] = useState(false);
     const inferChecked = useCallback(() => {
       if (checked.length === 0) {
         showMessage({ message: "유추할 낱말을 목록에서 체크하세요.", alertType: "warning" });
         return;
       }
-      void startInfer({ candIds: checked });
-    }, [checked, showMessage, startInfer]);
+      setHintModalOpen(true);
+    }, [checked, showMessage]);
+    const onInferHintSubmit = useCallback(
+      (hint: string) => {
+        setHintModalOpen(false);
+        void startInfer({ candIds: checked }, hint);
+      },
+      [checked, startInfer],
+    );
 
     const inferAll = useCallback(async () => {
       const n = counts.NEW ?? 0;
@@ -568,6 +592,35 @@ export const CandTab = memo(
       void startInfer({ candIds: [candId] });
     }, [candId, llmOn, showMessage, startInfer]);
 
+    const onSaveHint = useCallback(
+      (hint: string) => {
+        if (candId == null) return;
+        void act("hint", () => candHint([candId], hint), hint === "" ? `「${word}」 힌트를 지웠습니다.` : `「${word}」 힌트를 저장했습니다.`);
+      },
+      [act, candId, word],
+    );
+
+    /** [힌트 넣고 유추 다시] — 힌트를 먼저 저장(빈 글이면 지움)하고 이 낱말만 다시 유추한다. */
+    const onHintReinfer = useCallback(
+      (hint: string) => {
+        if (candId == null) return;
+        if (!llmOn) {
+          showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
+          return;
+        }
+        void run("hint", async () => {
+          try {
+            await candHint([candId], hint);
+          } catch (e) {
+            fail(e);
+            return;
+          }
+          await startInfer({ candIds: [candId] });
+        });
+      },
+      [candId, fail, llmOn, run, showMessage, startInfer],
+    );
+
     const onHoldSubmit = useCallback(
       (memo: string) => {
         if (candId == null) return;
@@ -609,8 +662,8 @@ export const CandTab = memo(
     }, [act, busy, can.alias, can.aliasCancel, cand?.stat, cand?.termId, candId, kure, view?.fix?.action, word]);
 
     const detailPerms = useMemo<CandDetailPerms>(
-      () => ({ save: can.save, infer: can.infer && llmOn && !running, hold: can.hold, reject: can.reject, release: can.release }),
-      [can.hold, can.infer, can.reject, can.release, can.save, llmOn, running],
+      () => ({ save: can.save, hint: can.hint, infer: can.infer && llmOn && !running, hold: can.hold, reject: can.reject, release: can.release }),
+      [can.hint, can.hold, can.infer, can.reject, can.release, can.save, llmOn, running],
     );
 
     // ── 탭 ① 에서 넘어온 낱말을 대상에 넣기 ─────────────────────────────
@@ -892,6 +945,8 @@ export const CandTab = memo(
                 onReject={() => void onReject()}
                 onRelease={onRelease}
                 onSave={onSave}
+                onSaveHint={onSaveHint}
+                onHintReinfer={onHintReinfer}
               />
             </ContentPanel>
           </ContentBody>
@@ -932,6 +987,7 @@ export const CandTab = memo(
           </ContentPanel>
         </ContentBody>
 
+        <InferHintModal open={hintModalOpen} count={checked.length} busy={busy} onClose={() => setHintModalOpen(false)} onSubmit={onInferHintSubmit} />
         <CandHoldModal open={holdOpen} word={word} busy={busy} onClose={() => setHoldOpen(false)} onSubmit={onHoldSubmit} />
         <CompoundAddModal open={compoundOpen} initial={compoundInit} busy={busy} onClose={() => setCompoundOpen(false)} onSubmit={(t, a) => void onCompoundSubmit(t, a)} />
         <RefUploadModal open={refOpen} busy={busy} onClose={() => setRefOpen(false)} onSubmit={(s, f) => void onRefSubmit(s, f)} />

@@ -136,6 +136,69 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertTrue(st.has("enabled") && st.has("running"), st.toString());
     }
 
+    @Test
+    void C2b_담당자도_사람_힌트를_저장하고_지우며_목록_상세에_보이고_등록_끝_대상은_건너뛴다() throws Exception {
+        load(row("A", "TB_A", "COIL_ANN", "코일 소둔"), row("A", "TB_A", "COIL_DEV", "코일 편차"));
+        long ann = candIdOf("소둔");
+        long dev = candIdOf("편차");
+
+        JsonNode saved = result(post("candHint", STEWARD,
+                json.createObjectNode().put("hint", "  ANN 은 소둔(Annealing) 약어  ").set("candIds", ids(ann, dev))));
+        assertEquals(2, saved.path("changed").asInt(), saved.toString());
+        assertEquals("ANN 은 소둔(Annealing) 약어", jdbc.queryForObject("SELECT HINT FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, ann));
+
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", ann)));
+        assertEquals("ANN 은 소둔(Annealing) 약어", view.path("cand").path("hint").asText());
+        JsonNode list = result(post("candSearch", STEWARD, json.createObjectNode()));
+        for (JsonNode r : list.path("rows")) {
+            assertTrue(r.path("hasHint").asBoolean(false), r.toString());
+        }
+
+        // 빈 값은 지운다
+        JsonNode cleared = result(post("candHint", STEWARD, json.createObjectNode().put("candId", dev).put("hint", "   ")));
+        assertEquals(1, cleared.path("changed").asInt());
+        assertTrue(cleared.path("hint").isNull());
+        assertNull(jdbc.queryForObject("SELECT HINT FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, dev));
+
+        // 1,000자 넘으면 MDM021
+        JsonNode tooLong = post("candHint", STEWARD, json.createObjectNode().put("candId", dev).put("hint", "가".repeat(1001)));
+        assertFalse(tooLong.path("meta").path("success").asBoolean(true), tooLong.toString());
+
+        // 등록 끝 대상은 건너뛴다
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET CAND_STAT = 'REGISTERED' WHERE CAND_ID = ?", dev);
+        JsonNode skipped = result(post("candHint", STEWARD, json.createObjectNode().put("candId", dev).put("hint", "x")));
+        assertEquals(0, skipped.path("changed").asInt());
+        assertEquals(1, skipped.path("skipped").asInt());
+    }
+
+    @Test
+    void C2c_사전_용어_찾기는_용어명_약어_영문명_별칭_동의어에서_대소문자_무시로_찾고_대표_용어_이름을_붙인다() throws Exception {
+        jdbc.update("INSERT INTO TB_MDM_TERM (TERM_NAME, SENSE_NO, DEFINITION, ENG_NAME, ENG_ABBR, ALIASES, SYNONYMS, VER)"
+                + " VALUES ('발주', 1, '발주 정의', 'Purchase Order', 'PORD', '[\"구매주문\"]', '[\"PO\"]', 0)");
+        long po = termId("발주");
+
+        JsonNode bySyn = result(post("termLookup", STEWARD, json.createObjectNode().put("keyword", "po")));
+        assertEquals(po, bySyn.path("rows").get(0).path("termId").asLong(), bySyn.toString());
+        assertEquals("PORD", bySyn.path("rows").get(0).path("engAbbr").asText());
+        for (String k : new String[] {"발주", "pord", "purchase", "구매"}) {
+            JsonNode r = result(post("termLookup", STEWARD, json.createObjectNode().put("keyword", k)));
+            assertTrue(r.path("rows").toString().contains("\"termId\":" + po), k + " " + r);
+        }
+        // 같은 약어가 먼저 — 「QTY」 는 수량
+        JsonNode exact = result(post("termLookup", STEWARD, json.createObjectNode().put("keyword", "qty")));
+        assertEquals("수량", exact.path("rows").get(0).path("termName").asText());
+        assertEquals(0, result(post("termLookup", STEWARD, json.createObjectNode().put("keyword", " "))).path("rows").size());
+        assertEquals(0, result(post("termLookup", STEWARD, json.createObjectNode().put("keyword", "%"))).path("rows").size(), "% 는 글자 그대로");
+        assertEquals(1, result(post("termLookup", STEWARD, json.createObjectNode().put("keyword", "o").put("limit", 1))).path("rows").size());
+
+        // 확정 값 대표 용어가 KURE 밖이어도 다시 열면 이름으로 보인다
+        load(row("A", "TB_A", "COIL_PO", "코일 PO오더"));
+        long cand = jdbc.queryForObject("SELECT MIN(CAND_ID) FROM TB_MDM_TERM_CAND", Long.class);
+        result(post("candSave", STEWARD, saveParams(cand, fix("SYNONYM").put("repTermId", po))));
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", cand)));
+        assertEquals("발주 (PORD)", view.path("fix").path("repTermName").asText(), view.path("fix").toString());
+    }
+
     // ── 등록 ─────────────────────────────────────────────────────────
 
     @Test

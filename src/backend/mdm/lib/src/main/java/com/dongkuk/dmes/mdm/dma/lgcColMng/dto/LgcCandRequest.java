@@ -5,7 +5,7 @@ import java.util.Map;
 
 /**
  * {@code lgcColMng} 용어 대상 동작 요청(기능설계서 §4·§6.2) — {@code candView}·{@code candSave}·{@code candHold}·{@code candReject}·
- * {@code candRelease}·{@code candRegister}·{@code candAdd}·{@code candAliasQuick}·{@code candAliasCancel}·{@code inferStatus}·
+ * {@code candRelease}·{@code candRegister}·{@code candAdd}·{@code candHint}·{@code candAliasQuick}·{@code candAliasCancel}·{@code inferStatus}·
  * {@code inferStop} 이 함께 쓴다. 동작마다 쓰는 칸만 채운다. 중첩 객체({@code fix})는 Map 으로 받는다.
  */
 public class LgcCandRequest {
@@ -26,6 +26,8 @@ public class LgcCandRequest {
     private List<String> words;
     /** 낱말을 이을 기존 컬럼 — candAdd. */
     private List<Long> lgcColIds;
+    /** 사람 힌트 — candHint. 비면 지운다. 최대 1,000자. */
+    private String hint;
 
     public Long getCandId() { return candId; }
     public List<Long> getCandIds() { return candIds; }
@@ -35,6 +37,7 @@ public class LgcCandRequest {
     public Boolean getAccept() { return accept; }
     public List<String> getWords() { return words; }
     public List<Long> getLgcColIds() { return lgcColIds; }
+    public String getHint() { return hint; }
 
     public void setCandId(Long v) { this.candId = v; }
     public void setCandIds(List<Long> v) { this.candIds = v; }
@@ -44,4 +47,5 @@ public class LgcCandRequest {
     public void setAccept(Boolean v) { this.accept = v; }
     public void setWords(List<String> v) { this.words = v; }
     public void setLgcColIds(List<Long> v) { this.lgcColIds = v; }
+    public void setHint(String v) { this.hint = v; }
 }

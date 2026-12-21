@@ -98,6 +98,8 @@ export interface CandAiFields {
   inferredAt?: string | null;
   /** 유추 값 서버 검사(LgcInferCheck) — `{field, code, level, message}`. */
   checks?: CandCheck[] | null;
+  /** 이 유추에 넣은 사람 힌트(`AI_JSON.hint`). 힌트 없이 유추했으면 없다. */
+  hint?: string | null;
 }
 
 /** `candSearch` 한 행. */
@@ -125,6 +127,10 @@ export interface CandRow {
   srcKind?: string | null;
   /** 있으면 검사 칸에 보인다 — 글 한 줄 또는 검사 목록. */
   checks?: string | CandCheck[] | null;
+  /** 사람 힌트(`HINT`) — 다음 유추에 넣는다. */
+  hint?: string | null;
+  /** 힌트가 있는가(목록 표시). */
+  hasHint?: boolean | null;
 }
 
 export interface CandSearchParams {
@@ -222,6 +228,22 @@ export interface CandFixPayload {
   repTermId: number | null;
   partAbbrs: string[];
 }
+
+/** `termLookup` 한 행 — 확정 값 「대표 용어」를 사전 전체에서 고를 때. */
+export interface TermLookupRow {
+  termId: number;
+  termName: string;
+  engAbbr?: string | null;
+  engName?: string | null;
+}
+
+/** 사람 힌트 최대 글자 수(`TB_MDM_TERM_CAND.HINT`). */
+export const CAND_HINT_MAX = 1000;
+/** 힌트 칸 안내. */
+export const CAND_HINT_PLACEHOLDER = "예: ANN 은 소둔(Annealing) 약어";
+/** 대표 용어 사전 찾기 — 입력 뒤 기다리는 시간(ms)·한 번에 받을 수. */
+export const TERM_LOOKUP_DEBOUNCE_MS = 300;
+export const TERM_LOOKUP_LIMIT = 20;
 
 /** 고를 수 있는 LLM 모델 하나(`inferStatus.models`). 주소·키는 오지 않는다. */
 export interface InferModel {

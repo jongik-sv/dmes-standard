@@ -37,9 +37,11 @@ action=candAliasCancel -&gt; candAliasCancelTask (lgcTermCandService.candAliasCa
 action=refUpload -&gt; refUploadTask (lgcTermCandService.refUpload) EDIT — 첫 묶음이 그 출처 행을 지우고 다시 넣음
 action=compoundSuggest -&gt; compoundSuggestTask (lgcTermCandService.compoundSuggest) READ(편집 권한) — 걸린 컬럼명 약어 묶음으로 계산
 action=compoundAdd -&gt; compoundAddTask (lgcTermCandService.compoundAdd) EDIT — 약어 묶음으로 구성 용어를 찾아 합성어 저장, 다시 분해
-action=inferStart -&gt; inferStartTask (lgcTermCandService.inferStart) LLM — 유추 실행기에 넣고 바로 끝남(설계 §9.2)
+action=inferStart -&gt; inferStartTask (lgcTermCandService.inferStart) LLM — 유추 실행기에 넣고 바로 끝남(설계 §9.2), hint 가 있으면 고른 대상에 먼저 저장
 action=inferStatus -&gt; inferStatusTask (lgcTermCandService.inferStatus) READ — 실행기 진행(메모리)
-action=inferStop -&gt; inferStopTask (lgcTermCandService.inferStop) LLM — 남은 줄을 비움</bpmn:documentation>
+action=inferStop -&gt; inferStopTask (lgcTermCandService.inferStop) LLM — 남은 줄을 비움
+action=candHint -&gt; candHintTask (lgcTermCandService.candHint) CONFIRM_SAVE — 담당자도(역할 검사 없음), 사람 힌트 저장·빈 값은 지움(다음 유추에 넣음)
+action=termLookup -&gt; termLookupTask (lgcTermCandService.termLookup) READ — 사전 용어 찾기(용어명·약어·영문명·별칭·동의어, 대표 용어 고르기)</bpmn:documentation>
     <bpmn:startEvent id="start" name="시작">
       <bpmn:outgoing>flow_to_gw</bpmn:outgoing>
     </bpmn:startEvent>
@@ -86,6 +88,8 @@ action=inferStop -&gt; inferStopTask (lgcTermCandService.inferStop) LLM — 남�
       <bpmn:outgoing>flow_inferStart</bpmn:outgoing>
       <bpmn:outgoing>flow_inferStatus</bpmn:outgoing>
       <bpmn:outgoing>flow_inferStop</bpmn:outgoing>
+      <bpmn:outgoing>flow_candHint</bpmn:outgoing>
+      <bpmn:outgoing>flow_termLookup</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:serviceTask id="searchTask" name="기존 컬럼 목록 조회" camunda:class="lgcColMngService">
       <bpmn:documentation>READ — COLUMN_NAME 묶음 한 쪽(200행)·상태별 수·테이블 묶음·마지막 적재 회차. 응답 result.rows/totalCount/stateCounts/rowStateCounts/tblGroups/lastLoads.</bpmn:documentation>
@@ -692,6 +696,40 @@ action=inferStop -&gt; inferStopTask (lgcTermCandService.inferStop) LLM — 남�
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_inferStop" name="inferStop" sourceRef="actionGateway" targetRef="inferStopTask" />
     <bpmn:sequenceFlow id="flow_inferStop_end" sourceRef="inferStopTask" targetRef="end_inferStop" />
+    <bpmn:serviceTask id="candHintTask" name="사람 힌트 저장" camunda:class="lgcTermCandService">
+      <bpmn:documentation>CONFIRM_SAVE — 담당자도(역할 검사 없음), 다음 유추에 담당자 힌트로 넣음(빈 값은 지움)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candHint" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candHint</bpmn:incoming>
+      <bpmn:outgoing>flow_candHint_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candHint" name="사람 힌트 저장 완료">
+      <bpmn:incoming>flow_candHint_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candHint" name="candHint" sourceRef="actionGateway" targetRef="candHintTask" />
+    <bpmn:sequenceFlow id="flow_candHint_end" sourceRef="candHintTask" targetRef="end_candHint" />
+    <bpmn:serviceTask id="termLookupTask" name="사전 용어 찾기" camunda:class="lgcTermCandService">
+      <bpmn:documentation>READ — 대표 용어 고르기, 용어명·약어·영문명·별칭·동의어에서 찾음(keyword·limit → rows)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="termLookup" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcTermLookupRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_termLookup</bpmn:incoming>
+      <bpmn:outgoing>flow_termLookup_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_termLookup" name="사전 용어 찾기 완료">
+      <bpmn:incoming>flow_termLookup_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_termLookup" name="termLookup" sourceRef="actionGateway" targetRef="termLookupTask" />
+    <bpmn:sequenceFlow id="flow_termLookup_end" sourceRef="termLookupTask" targetRef="end_termLookup" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="lgcColMng">
@@ -1352,6 +1390,42 @@ action=inferStop -&gt; inferStopTask (lgcTermCandService.inferStop) LLM — 남�
       <bpmndi:BPMNEdge id="flow_inferStop_end_di" bpmnElement="flow_inferStop_end">
         <di:waypoint x="480" y="4300" />
         <di:waypoint x="560" y="4300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candHintTask_di" bpmnElement="candHintTask">
+        <dc:Bounds x="380" y="4380" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candHint_di" bpmnElement="end_candHint">
+        <dc:Bounds x="560" y="4402" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candHint_di" bpmnElement="flow_candHint">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="4420" />
+        <di:waypoint x="380" y="4420" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="64" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candHint_end_di" bpmnElement="flow_candHint_end">
+        <di:waypoint x="480" y="4420" />
+        <di:waypoint x="560" y="4420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="termLookupTask_di" bpmnElement="termLookupTask">
+        <dc:Bounds x="380" y="4500" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_termLookup_di" bpmnElement="end_termLookup">
+        <dc:Bounds x="560" y="4522" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_termLookup_di" bpmnElement="flow_termLookup">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="4540" />
+        <di:waypoint x="380" y="4540" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_termLookup_end_di" bpmnElement="flow_termLookup_end">
+        <di:waypoint x="480" y="4540" />
+        <di:waypoint x="560" y="4540" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

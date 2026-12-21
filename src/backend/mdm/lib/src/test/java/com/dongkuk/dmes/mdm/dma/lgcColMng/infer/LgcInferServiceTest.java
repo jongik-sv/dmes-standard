@@ -468,6 +468,87 @@ class LgcInferServiceTest {
         assertEquals("fake-model", service.status().get("model"));
     }
 
+    // ── 사람 힌트 ─────────────────────────────────────────────────
+
+    @Test
+    void 힌트는_프롬프트에_담당자_힌트로_들어가고_AI_JSON_hint_에_남는다() throws Exception {
+        store.add(1, "ANN", "NEW");
+        store.add(2, "Coater", "NEW");
+        store.hints.put(1L, "ANN 은 소둔(Annealing) 약어");
+        List<String> prompts = new CopyOnWriteArrayList<>();
+        LlmClient client = (system, messages, tools) -> {
+            prompts.add(messages.get(0).text());
+            return LlmReply.ofText(answer(words(messages.get(0).text())));
+        };
+        service = service(new MdmLlm(client, "fake-model", 5, true), true);
+
+        service.start(new LgcInferStartRequest(List.of(1L, 2L), null));
+        awaitIdle();
+
+        assertEquals(1, prompts.size());
+        JsonNode data = data(prompts.get(0));
+        assertEquals("ANN 은 소둔(Annealing) 약어", data.get(0).get("hint").asText());
+        assertFalse(data.get(1).has("hint"));
+        assertEquals("ANN 은 소둔(Annealing) 약어", JSON.readTree(store.ai(1)).get("hint").asText(), "쓴 힌트를 결과에 남긴다");
+        assertFalse(JSON.readTree(store.ai(2)).has("hint"));
+    }
+
+    @Test
+    void 시작의_힌트는_줄에_넣기_전에_따로_커밋하고_고른_유추_가능_대상에만_쓴다() throws Exception {
+        store.add(1, "ANN", "NEW");
+        store.add(2, "ANN2", "INFERRED");
+        store.add(3, "끝", "REGISTERED");
+        List<String> prompts = new CopyOnWriteArrayList<>();
+        LlmClient client = (system, messages, tools) -> {
+            prompts.add(messages.get(0).text());
+            return LlmReply.ofText(answer(words(messages.get(0).text())));
+        };
+        service = service(new MdmLlm(client, "fake-model", 5, true), true);
+
+        LgcInferStartRequest r = new LgcInferStartRequest(List.of(1L, 2L, 3L), null);
+        r.setHint("  소둔 약어  ");
+        Map<String, Object> started = service.start(r);
+        awaitIdle();
+
+        assertEquals(2, started.get("hinted"));
+        assertEquals(List.of("begin-write", "hint", "commit"), events.subList(0, 3), "힌트는 실행기가 읽기 전에 커밋한다");
+        assertEquals("소둔 약어", store.hints.get(1L));
+        assertEquals("소둔 약어", store.hints.get(2L));
+        assertNull(store.hints.get(3L), "등록 끝 대상은 쓰지 않는다");
+        JsonNode data = data(prompts.get(0));
+        assertEquals("소둔 약어", data.get(0).get("hint").asText());
+        assertEquals("소둔 약어", JSON.readTree(store.ai(2)).get("hint").asText());
+    }
+
+    @Test
+    void 시작의_빈_힌트는_기존_힌트를_그대로_두고_전체_실행에는_힌트를_막는다() {
+        store.add(1, "ANN", "NEW");
+        store.hints.put(1L, "기존 힌트");
+        service = service(llm(this::answer, 5), true);
+
+        LgcInferStartRequest blank = new LgcInferStartRequest(List.of(1L), null);
+        blank.setHint("   ");
+        assertEquals(0, service.start(blank).get("hinted"));
+        awaitIdle();
+        assertEquals("기존 힌트", store.hints.get(1L));
+        assertFalse(events.contains("hint"));
+
+        LgcInferStartRequest all = new LgcInferStartRequest(null, true);
+        all.setHint("모두에");
+        BusinessException e = assertThrows(BusinessException.class, () -> service.start(all));
+        assertTrue(e.getMessage().contains("힌트는 고른 낱말에만"), e.getMessage());
+
+        LgcInferStartRequest tooLong = new LgcInferStartRequest(List.of(1L), null);
+        tooLong.setHint("가".repeat(LgcInferService.HINT_MAX + 1));
+        assertThrows(BusinessException.class, () -> service.start(tooLong));
+        assertEquals("기존 힌트", store.hints.get(1L));
+    }
+
+    private static JsonNode data(String userText) throws Exception {
+        int a = userText.indexOf(LgcInferPrompt.DATA_OPEN) + LgcInferPrompt.DATA_OPEN.length();
+        return JSON.readTree(userText.substring(a, userText.lastIndexOf(LgcInferPrompt.DATA_CLOSE)));
+    }
+
     // ── 도구 ─────────────────────────────────────────────────────
 
     private LgcInferService service(MdmLlm llm, boolean admin) {
@@ -601,6 +682,7 @@ class LgcInferServiceTest {
         final Map<Long, String> aiJson = new ConcurrentHashMap<>();
         final Map<Long, String> err = new ConcurrentHashMap<>();
         final Map<Long, String> users = new ConcurrentHashMap<>();
+        final Map<Long, String> hints = new ConcurrentHashMap<>();
         /** 사전 용어 ID → 약어. */
         final Map<Long, String> terms = new ConcurrentHashMap<>();
         /** 말 비교 열쇠(대문자) → 그 말을 가진 사전 용어. */
@@ -646,7 +728,8 @@ class LgcInferServiceTest {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive(), "읽기는 트랜잭션 안");
             assertTrue(TransactionSynchronizationManager.isCurrentTransactionReadOnly(), "읽기 트랜잭션은 읽기 전용");
             events.add("load");
-            return candIds.stream().filter(this::inferable).map(id -> LgcInferInput.of(id, word.get(id))).toList();
+            return candIds.stream().filter(this::inferable).map(id -> LgcInferInput.of(id, word.get(id)).withHint(hints.get(id)))
+                    .toList();
         }
 
         @Override
@@ -676,6 +759,20 @@ class LgcInferServiceTest {
                 }
             }
             return out;
+        }
+
+        @Override
+        public int saveHints(Collection<Long> candIds, String hint, AuditStamp stamp) {
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive(), "힌트 쓰기는 트랜잭션 안");
+            events.add("hint");
+            int n = 0;
+            for (Long id : candIds) {
+                if (inferable(id)) {
+                    hints.put(id, hint);
+                    n++;
+                }
+            }
+            return n;
         }
 
         @Override

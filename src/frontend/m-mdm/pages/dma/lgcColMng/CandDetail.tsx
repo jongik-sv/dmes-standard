@@ -2,8 +2,10 @@
 
 /**
  * 용어 대상 상세(A-CDETAIL, 기능설계서 §4.2). 시안 `TermMatch` 오른쪽 상자 순서대로 그린다.
- * 「낱말」 머리 → 항목 표(LLM 유추 / 확정 값(사람), D-101) → KURE 비슷한 용어(D-102) → 참고사항(D-103) → 근거(D-104)·검사(D-105) → 단추.
- * 확정 칸 초안은 이 부품 안에 둔다(입력마다 탭 전체가 다시 그려지지 않게). 고른 대상·상세가 바뀌면 초안을 새로 채운다.
+ * 「낱말」 머리 → 항목 표(LLM 유추 / 확정 값(사람), D-101) → KURE 비슷한 용어(D-102) → 참고사항(D-103) → 근거(D-104)·검사(D-105) →
+ * 사람 힌트(D-106) → 단추.
+ * 확정 칸 초안·힌트 초안은 이 부품 안에 둔다(입력마다 탭 전체가 다시 그려지지 않게). 고른 대상·상세가 바뀌면 초안을 새로 채운다.
+ * 대표 용어는 KURE 후보가 먼저 보이고, 「사전 찾기」 칸에 치면 잠시 뒤 사전 전체(`termLookup`)에서 찾아 선택지에 더한다.
  */
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
@@ -14,15 +16,16 @@ import { MutedText } from "@dk-oasis/shared/card";
 import { TokenChipInput } from "@dk-oasis/shared/token-chip-input";
 import { uiCols } from "@/ui-meta";
 
+import { termLookup } from "./CandApi";
 import { CandStatBadge, KureActCell, KureActionContext, kureScoreText, type KureActionValue } from "./CandParts";
 import {
   actionLabel,
   aiText,
   checksSummary,
-  confLabel,
+  confBadge,
   draftToFix,
   editedKeys,
-  evidenceText,
+  evidenceRows,
   initialDraft,
   isFailedCheck,
   isListKey,
@@ -35,8 +38,12 @@ import {
 import {
   CAND_ACTION_OPTIONS,
   CAND_FIELD_ROWS,
+  CAND_HINT_MAX,
+  CAND_HINT_PLACEHOLDER,
   CAND_SURFACES_MAX,
   KURE_STRONG_SCORE,
+  TERM_LOOKUP_DEBOUNCE_MS,
+  TERM_LOOKUP_LIMIT,
   type CandDraft,
   type CandEditKey,
   type CandFixPayload,
@@ -45,6 +52,7 @@ import {
   type CandTextKey,
   type CandView,
   type KureRow,
+  type TermLookupRow,
 } from "./CandTypes";
 
 const EMPTY_TEXT = "—";
@@ -73,7 +81,26 @@ export const KURE_COLUMNS: GridColumn[] = uiCols([
 const ROW = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-xs)", alignItems: "baseline" } as const;
 const CELL_ROW = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-xs)", alignItems: "center" } as const;
 const SECTION = { display: "flex", flexDirection: "column", gap: "var(--spacing-xs)" } as const;
-const BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-sm)", padding: "var(--spacing-sm)" } as const;
+const BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-sm)", padding: "0 var(--spacing-sm) var(--spacing-sm)" } as const;
+/** 단추 줄 — 상세 본문이 스크롤돼도 위에 붙어 있다. 확인 저장(주 단추)은 오른쪽 끝. */
+const ACTION_BAR = {
+  position: "sticky",
+  top: 0,
+  zIndex: 2,
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "var(--spacing-xs)",
+  alignItems: "center",
+  padding: "var(--spacing-xs) 0",
+  background: "var(--color-bg-surface, var(--mantine-color-body, #fff))",
+  borderBottom: "1px solid var(--color-border, #e5e7eb)",
+} as const;
+const EVIDENCE_TABLE = { ...DETAIL_TABLE_STYLE, tableLayout: "fixed" } as const;
+const MONO = { fontFamily: "var(--font-mono, ui-monospace, monospace)", wordBreak: "break-all" } as const;
+const CHIPS = { display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" } as const;
+const CHECK_LIST = { margin: "4px 0 0", paddingLeft: 18 } as const;
+/** 근거 표 처음 보이는 행 수. */
+const EVIDENCE_ROWS = 5;
 
 const NO_KURE: KureRow[] = [];
 const EMPTY_DRAFT: CandDraft = {
@@ -93,6 +120,8 @@ const LIST_PLACEHOLDER: Record<CandListKey, string> = { aliases: "예: 어닐링
 /** 상세 단추를 누를 수 있는가 — 권한·상태는 탭이 정한다. */
 export interface CandDetailPerms {
   save: boolean;
+  /** 사람 힌트 저장(`candHint`). */
+  hint: boolean;
   infer: boolean;
   hold: boolean;
   reject: boolean;
@@ -114,6 +143,10 @@ export interface CandDetailProps {
   onRelease: () => void;
   /** accept=true 면 유추 값 그대로 확인. */
   onSave: (fix: CandFixPayload, accept: boolean) => void;
+  /** [힌트 저장] — 빈 글이면 지운다. */
+  onSaveHint: (hint: string) => void;
+  /** [힌트 넣고 유추 다시] — 힌트를 저장한 뒤 이 낱말을 다시 유추한다. */
+  onHintReinfer: (hint: string) => void;
 }
 
 function refLine(r: CandRef): string {
@@ -134,6 +167,8 @@ export const CandDetail = memo(function CandDetail({
   onReject,
   onRelease,
   onSave,
+  onSaveHint,
+  onHintReinfer,
 }: CandDetailProps) {
   const cand = view?.cand ?? null;
   const ai = view?.ai ?? null;
@@ -159,8 +194,64 @@ export const CandDetail = memo(function CandDetail({
     fn(...a);
   };
 
+  // ── 사람 힌트 초안 — 확정 칸과 따로 「고치는 중」을 지킨다(유추가 끝나 상세를 다시 읽어도 치던 글을 지우지 않는다) ──
+  const [hintDraft, setHintDraft] = useState("");
+  const hintDirtyRef = useRef(false);
+  const hintShownIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    const id = view?.cand.candId ?? null;
+    if (id !== hintShownIdRef.current || !hintDirtyRef.current) {
+      setHintDraft(view?.cand.hint ?? "");
+      hintDirtyRef.current = false;
+    }
+    hintShownIdRef.current = id;
+  }, [view]);
+
+  // ── 대표 용어 사전 찾기 — 치고 잠시 뒤 서버에서 찾는다. 고른 적 있는 결과는 이름을 기억해 선택지에 남긴다 ──
+  const [lookupText, setLookupText] = useState("");
+  const [found, setFound] = useState<TermLookupRow[]>([]);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
+  const draftRepRef = useRef("");
+  draftRepRef.current = draft.repTermId;
+  useEffect(() => {
+    setLookupText("");
+    setFound([]);
+    setLookupNote(null);
+  }, [view?.cand.candId]);
+  useEffect(() => {
+    const k = lookupText.trim();
+    if (k === "") {
+      setLookupNote(null);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      setLookupBusy(true);
+      termLookup(k, TERM_LOOKUP_LIMIT)
+        .then((rows) => {
+          if (!alive) return;
+          // 새 결과 + 지금 고른 값(전 결과에 있으면) — 고른 용어 이름이 사라지지 않게
+          setFound((prev) => [...rows, ...prev.filter((p) => String(p.termId) === draftRepRef.current && !rows.some((r) => r.termId === p.termId))]);
+          setLookupNote(rows.length === 0 ? "사전에 맞는 용어가 없습니다" : `사전에서 ${rows.length}건 찾음`);
+        })
+        .catch(() => {
+          if (alive) setLookupNote("사전 찾기에 실패했습니다");
+        })
+        .finally(() => {
+          if (alive) setLookupBusy(false);
+        });
+    }, TERM_LOOKUP_DEBOUNCE_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [lookupText]);
   const edited = useMemo(() => (view ? editedKeys(draft, ai) : new Set<CandEditKey>()), [ai, draft, view]);
-  const repOptions = useMemo(() => repTermOptions(kure, draft.repTermId, view?.fix?.repTermName ?? ai?.repTermName), [ai, draft.repTermId, kure, view]);
+  const repOptions = useMemo(
+    () => repTermOptions(kure, draft.repTermId, view?.fix?.repTermName ?? ai?.repTermName, found),
+    [ai, draft.repTermId, found, kure, view],
+  );
   const set = (k: CandTextKey, v: string) => {
     dirtyRef.current = true;
     setDraft((p) => ({ ...p, [k]: v }));
@@ -174,11 +265,23 @@ export const CandDetail = memo(function CandDetail({
   const parked = stat === "HOLD" || stat === "REJECTED";
   const locked = !view || busy || registered;
   const inputOff = locked || !perms.save;
+  const hintOff = locked || !perms.hint;
+  const hintTooLong = hintDraft.trim().length > CAND_HINT_MAX;
+  const settleHint = (fn: (h: string) => void) => () => {
+    hintDirtyRef.current = false;
+    fn(hintDraft.trim());
+  };
   const inferredAt = cand?.inferredAt ?? ai?.at ?? ai?.inferredAt ?? null;
   const model = ai?.model ?? cand?.model ?? null;
   const metaText = `설명 ${view?.descCount ?? EMPTY_TEXT}종 · ${cand?.srcRowCnt ?? EMPTY_TEXT}행 · 유추 ${inferredAt ?? (ai ? EMPTY_TEXT : "전")}`;
   const sysUse = sysUseText(view?.sources);
   const checks = useMemo(() => mergeChecks(view?.checks, ai?.checks), [ai?.checks, view?.checks]);
+  const evidence = useMemo(() => evidenceRows(view?.sources), [view?.sources]);
+  const [evidenceAll, setEvidenceAll] = useState(false);
+  useEffect(() => setEvidenceAll(false), [view?.cand.candId]);
+  const shownEvidence = evidenceAll ? evidence : evidence.slice(0, EVIDENCE_ROWS);
+  const conf = confBadge(ai?.confidence);
+  const failedChecks = checks.filter(isFailedCheck);
   const checkSummary = checksSummary(checks);
   const aliasName = kureAction.aliasTermId != null ? repTermText(kureAction.aliasTermId, kure) : null;
 
@@ -209,7 +312,19 @@ export const CandDetail = memo(function CandDetail({
     if (k === "action")
       return <Select value={draft.action} onChange={(v) => set("action", v)} options={CAND_ACTION_OPTIONS as { value: string; label: string }[]} placeholder="고르지 않음" disabled={inputOff} aria-label={aria} />;
     if (k === "repTermId")
-      return <Select value={draft.repTermId} onChange={(v) => set("repTermId", v)} options={repOptions} placeholder="없음" disabled={inputOff} aria-label={aria} />;
+      return (
+        <div style={SECTION}>
+          <Select value={draft.repTermId} onChange={(v) => set("repTermId", v)} options={repOptions} placeholder="없음" disabled={inputOff} aria-label={aria} />
+          <Input
+            value={lookupText}
+            onChange={setLookupText}
+            disabled={inputOff}
+            aria-label="대표 용어 사전 찾기"
+            placeholder="사전 찾기: 용어명·약어·별칭·동의어 (예: 발주, PORD)"
+          />
+          {lookupBusy ? <MutedText>사전 찾는 중…</MutedText> : lookupNote ? <MutedText>{lookupNote} · 위 목록에서 고르세요(KURE 후보 먼저)</MutedText> : null}
+        </div>
+      );
     if (k === "definition") return <Textarea value={draft.definition} onChange={(v) => set("definition", v)} rows={2} disabled={inputOff} aria-label={aria} />;
     return (
       <Input
@@ -235,6 +350,29 @@ export const CandDetail = memo(function CandDetail({
         }
       >
         <div style={BODY}>
+          <div style={ACTION_BAR} data-testid="lgc-cand-detail-buttons">
+            <Button aiPress="confirm" disabled={locked || !perms.infer} onClick={settle(onReinfer)}>
+              유추 다시
+            </Button>
+            {parked ? (
+              <Button disabled={locked || !perms.release} onClick={settle(onRelease)}>
+                되돌리기
+              </Button>
+            ) : null}
+            <Button disabled={locked || stat === "HOLD" || !perms.hold} onClick={settle(onHold)}>
+              보류
+            </Button>
+            <Button disabled={locked || stat === "REJECTED" || !perms.reject} onClick={settle(onReject)}>
+              반려(용어 아님)
+            </Button>
+            <span style={{ flex: 1 }} />
+            <Button aiPress="confirm" disabled={locked || !ai || !perms.save} onClick={settle(() => onSave(draftToFix(initialDraft(ai, null)), true))}>
+              유추 값 그대로 확인
+            </Button>
+            <Button variant="primary" aiPress="confirm" disabled={locked || !perms.save} onClick={settle(() => onSave(draftToFix(draft), false))}>
+              확인 저장
+            </Button>
+          </div>
           {word ? null : <MutedText>왼쪽 목록에서 낱말을 고르면 상세가 보입니다.</MutedText>}
           {cand?.inferErr ? <NoticeBox tone="warning">마지막 유추 실패: {cand.inferErr}</NoticeBox> : null}
 
@@ -303,57 +441,98 @@ export const CandDetail = memo(function CandDetail({
           {/* D-104 근거 · D-105 검사 */}
           <section style={SECTION} data-testid="lgc-cand-evidence">
             <strong>근거(유추 입력)</strong>
-            <div>
-              예시 설명·기존 컬럼명: <code>{evidenceText(view?.sources) || EMPTY_TEXT}</code>
-            </div>
-            {ai?.reason ? (
-              <div data-testid="lgc-cand-reason">
-                LLM 근거: {ai.reason}
-                {ai.confidence ? ` (신뢰도 ${confLabel(ai.confidence)})` : ""}
+            {evidence.length > 0 ? (
+              <table style={EVIDENCE_TABLE} data-testid="lgc-cand-evidence-table">
+                <thead>
+                  <tr>
+                    <th scope="col" style={DETAIL_LABEL_CELL}>설명</th>
+                    <th scope="col" style={DETAIL_LABEL_CELL}>기존 컬럼명</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownEvidence.map((r, i) => (
+                    <tr key={i}>
+                      <td style={DETAIL_VALUE_CELL}>{r.desc || EMPTY_TEXT}</td>
+                      <td style={{ ...DETAIL_VALUE_CELL, ...MONO }}>{r.columnName || EMPTY_TEXT}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <MutedText>예시 설명 없음</MutedText>
+            )}
+            {evidence.length > EVIDENCE_ROWS ? (
+              <div>
+                <Button size="sm" onClick={() => setEvidenceAll((v) => !v)}>
+                  {evidenceAll ? "접기" : `더 보기 (${evidence.length - EVIDENCE_ROWS})`}
+                </Button>
               </div>
             ) : null}
-            <MutedText>
-              비슷한 용어(임베딩) · llm-wiki 후보 · 약어 규칙도 함께 넣음{model ? ` · 모델 ${model}` : ""}
-            </MutedText>
+            {ai?.reason ? (
+              <div style={CELL_ROW} data-testid="lgc-cand-reason">
+                <strong>LLM 근거</strong>
+                <span>{ai.reason}</span>
+                {conf ? <Badge label={`신뢰도 ${conf.label}`} tone={conf.tone} /> : null}
+              </div>
+            ) : null}
+            {ai?.hint ? (
+              <div style={CELL_ROW} data-testid="lgc-cand-ai-hint">
+                <strong>넣은 힌트</strong>
+                <span>「{ai.hint}」</span>
+              </div>
+            ) : null}
+            <div style={CHIPS} data-testid="lgc-cand-inputs">
+              <MutedText>입력 항목</MutedText>
+              {/* 실제 유추 입력(LgcInferPrompt)과 같은 이름 — 없는 자료를 보이지 않는다 */}
+              <Badge label="비슷한 용어(임베딩)" variant="outline" />
+              <Badge label="참고 사전" variant="outline" />
+              <Badge label="약어 단서(기존 컬럼명)" variant="outline" />
+              <Badge label="같은 약어 용어" variant="outline" />
+              <Badge label="약어 규칙" variant="outline" />
+              {model ? <Badge label={`모델 ${model}`} variant="outline" mono /> : null}
+            </div>
             <NoticeBox testId="lgc-cand-checks" tone={checks.length === 0 ? undefined : checkSummary === "통과" ? "success" : "warning"}>
               <strong>검사</strong> {checkSummary}
-              {checks.some(isFailedCheck) ? (
-                <div style={SECTION}>
-                  {checks
-                    .filter(isFailedCheck)
-                    .map((c, i) => (
-                      <span key={i}>
-                        {c.code ? `${c.code} ` : ""}
-                        {c.message}
-                      </span>
-                    ))}
-                </div>
+              {failedChecks.length > 0 ? (
+                <ul style={CHECK_LIST}>
+                  {failedChecks.map((c, i) => (
+                    <li key={i}>
+                      {c.code ? <code>{c.code}</code> : null} {c.message}
+                    </li>
+                  ))}
+                </ul>
               ) : null}
             </NoticeBox>
           </section>
 
-          <div style={{ ...ROW, justifyContent: "flex-end" }} data-testid="lgc-cand-detail-buttons">
-            <Button aiPress="confirm" disabled={locked || !perms.infer} onClick={settle(onReinfer)}>
-              유추 다시
-            </Button>
-            {parked ? (
-              <Button disabled={locked || !perms.release} onClick={settle(onRelease)}>
-                되돌리기
+          {/* D-106 사람 힌트 — 다음 유추에 「담당자 힌트」로 넣는다 */}
+          <section style={SECTION} data-testid="lgc-cand-hint">
+            <div style={ROW}>
+              <strong>힌트(유추에 넣음)</strong>
+              <MutedText>낱말을 아는 사람의 설명 — LLM 이 자기 추측보다 앞세움</MutedText>
+            </div>
+            <Textarea
+              value={hintDraft}
+              onChange={(v) => {
+                hintDirtyRef.current = true;
+                setHintDraft(v);
+              }}
+              rows={2}
+              disabled={hintOff}
+              placeholder={CAND_HINT_PLACEHOLDER}
+              aria-label="힌트(유추에 넣음)"
+            />
+            {hintTooLong ? <NoticeBox tone="warning">힌트는 {CAND_HINT_MAX.toLocaleString()}자까지 넣을 수 있습니다.</NoticeBox> : null}
+            <div style={{ ...ROW, justifyContent: "flex-end" }}>
+              <Button size="sm" disabled={hintOff || hintTooLong} onClick={settleHint(onSaveHint)}>
+                힌트 저장
               </Button>
-            ) : null}
-            <Button disabled={locked || stat === "HOLD" || !perms.hold} onClick={settle(onHold)}>
-              보류
-            </Button>
-            <Button disabled={locked || stat === "REJECTED" || !perms.reject} onClick={settle(onReject)}>
-              반려(용어 아님)
-            </Button>
-            <Button aiPress="confirm" disabled={locked || !ai || !perms.save} onClick={settle(() => onSave(draftToFix(initialDraft(ai, null)), true))}>
-              유추 값 그대로 확인
-            </Button>
-            <Button variant="primary" aiPress="confirm" disabled={locked || !perms.save} onClick={settle(() => onSave(draftToFix(draft), false))}>
-              확인 저장
-            </Button>
-          </div>
+              <Button size="sm" aiPress="confirm" disabled={hintOff || hintTooLong || !perms.infer} onClick={settleHint(onHintReinfer)}>
+                힌트 넣고 유추 다시
+              </Button>
+            </div>
+          </section>
+
         </div>
       </PanelFrame>
     </KureActionContext.Provider>

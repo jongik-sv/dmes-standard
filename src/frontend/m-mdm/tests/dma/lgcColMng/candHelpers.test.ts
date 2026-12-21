@@ -10,7 +10,8 @@ import {
   collectUntilDone,
   draftToFix,
   editedKeys,
-  evidenceText,
+  confBadge,
+  evidenceRows,
   goalText,
   inferDoneText,
   inferProgressText,
@@ -59,6 +60,7 @@ describe("목록 행", () => {
     expect(toListRow(ROW)).toEqual({
       candId: 1,
       word: "매수",
+      hasHint: false,
       srcKind: "모르는 낱말",
       srcText: "38 · 120",
       candStat: "INFERRED",
@@ -67,6 +69,12 @@ describe("목록 행", () => {
       confidence: "높음",
       checks: "—",
     });
+  });
+
+  it("사람 힌트 — hasHint 또는 hint 글이 있으면 표지", () => {
+    expect(toListRow({ ...ROW, hasHint: true }).hasHint).toBe(true);
+    expect(toListRow({ ...ROW, hint: "ANN 은 소둔 약어" }).hasHint).toBe(true);
+    expect(toListRow({ ...ROW, hint: "  " }).hasHint).toBe(false);
   });
 
   it("대체(별칭)는 「→ 대표」, 확정 값이 유추 값보다 먼저", () => {
@@ -210,7 +218,13 @@ describe("상세 초안", () => {
       { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "MES" },
       { columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "APS" },
     ];
-    expect(evidenceText(src)).toBe("매수=SHT_CNT, 입측Cutting매수Top=ENT_CUT_SHT_CNT_TOP");
+    expect(evidenceRows(src).slice(0, 2)).toEqual([
+      { desc: "매수", columnName: "SHT_CNT" },
+      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP" },
+    ]);
+    expect(confBadge("h")).toEqual({ label: "상", tone: "success" });
+    expect(confBadge("L")).toEqual({ label: "하", tone: "danger" });
+    expect(confBadge(null)).toBeNull();
     expect(sysUseText(src)).toBe("MES · APS");
     const kure = [{ termId: 7, termName: "케미컬" }];
     expect(aliasTermIdOf("REGISTERED", 7, kure)).toBe(7);

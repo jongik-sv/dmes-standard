@@ -55,6 +55,10 @@ public class MdmTermCand extends CactusAuditEntity {
     @Column(name = "MEMO")
     private String memo;
 
+    /** 사람 힌트 — 유추(LLM) 입력에 「담당자 힌트」로 넣는다(mdm V25). */
+    @Column(name = "HINT")
+    private String hint;
+
     protected MdmTermCand() {
         // JPA 기본 생성자
     }
@@ -72,6 +76,7 @@ public class MdmTermCand extends CactusAuditEntity {
     public Long getTermId() { return termId; }
     public String getInferErr() { return inferErr; }
     public String getMemo() { return memo; }
+    public String getHint() { return hint; }
 
     public void setWord(String v) { this.word = v; }
     public void setCandStat(String v) { this.candStat = v; }
@@ -81,4 +86,5 @@ public class MdmTermCand extends CactusAuditEntity {
     public void setTermId(Long v) { this.termId = v; }
     public void setInferErr(String v) { this.inferErr = v; }
     public void setMemo(String v) { this.memo = v; }
+    public void setHint(String v) { this.hint = v; }
 }

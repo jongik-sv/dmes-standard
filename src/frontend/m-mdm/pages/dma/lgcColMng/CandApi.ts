@@ -20,6 +20,7 @@ import type {
   InferModel,
   InferStartResult,
   InferStatus,
+  TermLookupRow,
 } from "./CandTypes";
 
 const OASIS: OasisCallOptions = { merge: "result", fieldLabel: mdmFieldLabel(), errorFactory: plainError };
@@ -44,6 +45,20 @@ export async function candView(candId: number): Promise<CandView> {
 /** 확인 저장(B-102). accept=true 면 유추 값을 그대로 확정한다(B-103). */
 export function candSave(candId: number, fix: CandFixPayload, accept = false): Promise<unknown> {
   return call("candSave", accept ? { candId, fix, accept: true } : { candId, fix });
+}
+
+/** 사람 힌트 저장(B-110) — 다음 유추에 넣는다. 빈 글이면 지운다. */
+export function candHint(candIds: number[], hint: string | null): Promise<{ changed?: number; skipped?: number }> {
+  const h = hint?.trim() ?? "";
+  return call("candHint", { candIds, hint: h === "" ? null : h });
+}
+
+/** 사전 용어 찾기 — 용어명·약어·영문명·별칭·동의어(대소문자 무시). 검색어가 비면 서버를 부르지 않는다. */
+export async function termLookup(keyword: string, limit: number): Promise<TermLookupRow[]> {
+  const k = keyword.trim();
+  if (k === "") return [];
+  const res = await call<{ rows?: TermLookupRow[] }>("termLookup", { keyword: k, limit });
+  return (res.rows ?? []).filter((r) => r != null && typeof r.termId === "number");
 }
 
 /** 보류(B-105). */
@@ -87,9 +102,13 @@ export function candAdd(words: string[]): Promise<Record<string, unknown>> {
   return call("candAdd", { words });
 }
 
-/** 유추 시작(B-101) — 고른 대상 또는 유추 전 전체. 곧바로 작업 ID 를 돌려준다. `modelId` 가 있으면 그 모델로 유추한다(없으면 기본 모델). */
-export function inferStart(target: { candIds: number[] } | { all: true }, modelId?: string | null): Promise<InferStartResult> {
-  return call<InferStartResult>("inferStart", modelId ? { ...target, modelId } : target);
+/**
+ * 유추 시작(B-101) — 고른 대상 또는 유추 전 전체. 곧바로 작업 ID 를 돌려준다. `modelId` 가 있으면 그 모델로 유추한다(없으면 기본 모델).
+ * `hint` 가 있으면 서버가 고른 대상마다 사람 힌트로 먼저 저장한다(비면 기존 힌트 그대로, 전체 실행에는 넣지 않는다).
+ */
+export function inferStart(target: { candIds: number[] } | { all: true }, modelId?: string | null, hint?: string | null): Promise<InferStartResult> {
+  const h = hint?.trim() ?? "";
+  return call<InferStartResult>("inferStart", { ...target, ...(modelId ? { modelId } : {}), ...(h !== "" && "candIds" in target ? { hint: h } : {}) });
 }
 
 function inferModels(v: unknown): InferModel[] {
