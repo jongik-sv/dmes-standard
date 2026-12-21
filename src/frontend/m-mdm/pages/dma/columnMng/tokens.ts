@@ -19,29 +19,59 @@ export function composePhysName(tokens: NameToken[]): string {
   return tokens.map((t) => (isResolved(t) ? t.abbr : PLACEHOLDER)).join("_");
 }
 
+/**
+ * 토큰이 논리명에 쓰는 낱말(D-170). 서버가 준 word 가 먼저다. 없으면 동의어·미등록은 입력한 말, 그 밖은 대표 용어 이름이다.
+ * 물리명은 어느 쪽이든 고른 용어의 약어다 — 같은 용어를 익숙한 말로 불러도 물리명은 하나다.
+ */
+export function tokenWord(t: NameToken): string {
+  if (t.word) return t.word;
+  if (t.status === "SYNONYM" || t.termId == null || !t.termName) return t.surface;
+  return t.termName;
+}
+
+/** 빈칸을 뗀 낱말 — 띄어 쓴 합성어(「작업자 사번」)와 그 대표 이름(작업자사번)을 같은 말로 본다(D-172 결정 13). */
+function compact(word: string): string {
+  return word.replace(/\s+/g, "");
+}
+
+/** 띄어 쓴 덩어리 여러 개를 합성어 하나로 찾은 토큰인가 — 입력 글자(surface)에 빈칸이 있다(D-172 결정 13). */
+export function isSpacedCompound(t: Pick<NameToken, "surface" | "termId">): boolean {
+  return t.termId != null && /\s/.test(t.surface.trim());
+}
+
+/** 낱말이 고른 용어의 대표 이름과 같은가(빈칸 무시) — 「작업자 사번」 = 작업자사번. */
+export function isMainWord(word: string, termName: string | null | undefined): boolean {
+  return !!termName && compact(word) === compact(termName);
+}
+
 export function composeLogicalName(tokens: NameToken[]): string {
-  return tokens
-    .map((t) => (t.termId != null && t.termName ? t.termName : t.surface))
-    .join(" ");
+  return tokens.map(tokenWord).join(" ");
 }
 
 export function hasPlaceholder(tokens: NameToken[]): boolean {
   return tokens.some((t) => !isResolved(t));
 }
 
-/** seq 자리를 용어로 바꾼다(새 배열). 약어가 없는 용어면 NO_ABBR 로 남는다. */
+/**
+ * seq 자리를 용어로 바꾼다(새 배열). word 는 논리명에 쓸 낱말(대표 용어 이름 또는 그 동의어, 없으면 대표 용어 이름)이다.
+ * 약어가 없는 용어면 NO_ABBR, 동음이의어 자리는 AMBIGUOUS 를 유지하고, 그 밖은 낱말이 대표 이름이면 MATCHED·아니면 SYNONYM 이다.
+ */
 export function replaceToken(
   tokens: NameToken[],
   seq: number,
   term: PickedTerm,
+  word?: string,
 ): NameToken[] {
   return tokens.map((t) => {
     if (t.seq !== seq) return t;
     const abbr =
       term.engAbbr && term.engAbbr.trim() !== "" ? term.engAbbr : null;
+    const w = word ?? term.termName;
     return {
       ...t,
-      status: abbr ? "MATCHED" : "NO_ABBR",
+      // 띄어 쓴 합성어(「작업자 사번」)는 대표 이름과 빈칸만 달라 동의어가 아니다(D-172).
+      status: !abbr ? "NO_ABBR" : t.status === "AMBIGUOUS" ? "AMBIGUOUS" : isMainWord(w, term.termName) ? "MATCHED" : "SYNONYM",
+      word: w,
       termId: term.termId,
       termName: term.termName,
       senseNo: term.senseNo,
@@ -69,6 +99,8 @@ export function locateTokens(input: string, tokens: readonly Pick<NameToken, "su
     while (i < input.length && !isWord(input[i])) i += 1;
     const start = i;
     for (const ch of t.surface) {
+      // 띄어 쓴 합성어 토큰(「작업자 사번」)의 빈칸 — 입력의 구분자는 아래에서 건너뛴다.
+      if (!isWord(ch)) continue;
       while (i < input.length && i > start && !isWord(input[i])) i += 1;
       if (i >= input.length || input[i].toUpperCase() !== ch.toUpperCase()) return null;
       i += 1;
@@ -114,7 +146,8 @@ function rebuild(tokens: readonly NameToken[], replace: (i: number) => string | 
  */
 export function mergeTokensInInput(input: string, tokens: readonly NameToken[], from: number, to: number): string | null {
   if (from < 0 || to >= tokens.length || to <= from) return null;
-  const merged = `"${tokens.slice(from, to + 1).map((t) => t.surface).join("")}"`;
+  // 띄어 쓴 합성어 토큰(「작업자 사번」)도 다른 토큰처럼 빈칸 없이 붙인다.
+  const merged = `"${tokens.slice(from, to + 1).map((t) => compact(t.surface)).join("")}"`;
   const loc = locateTokens(input, tokens);
   if (!loc) return rebuild(tokens, (i) => (i === from ? merged : i > from && i <= to ? "" : null));
   const start = quotedRange(input, loc[from].start, loc[from].end).start;
@@ -129,7 +162,8 @@ export function mergeTokensInInput(input: string, tokens: readonly NameToken[], 
 export function splitTokenInInput(input: string, tokens: readonly NameToken[], index: number, at: number): string | null {
   const t = tokens[index];
   if (!t || at < 1 || at >= t.surface.length) return null;
-  const text = `${pin(t.surface.slice(0, at))} ${pin(t.surface.slice(at))}`;
+  // 띄어 쓴 합성어 토큰(「작업자 사번」)을 빈칸 앞뒤에서 나누면 조각 끝의 빈칸은 뗀다.
+  const text = `${pin(t.surface.slice(0, at).trim())} ${pin(t.surface.slice(at).trim())}`;
   const loc = locateTokens(input, tokens);
   if (!loc) return rebuild(tokens, (i) => (i === index ? text : null));
   const r = quotedRange(input, loc[index].start, loc[index].end);
@@ -142,8 +176,73 @@ export function splitTokenInInput(input: string, tokens: readonly NameToken[], i
  */
 export function inputFromTokens(tokens: readonly NameToken[]): string {
   return tokens
-    .map((t) => (t.termId != null && t.termName ? t.termName : t.status === "UNKNOWN" ? pin(t.surface) : t.surface))
+    .map((t) => (t.termId != null && t.termName ? tokenWord(t) : t.status === "UNKNOWN" ? pin(t.surface) : t.surface))
     .join(" ");
+}
+
+// ── 사용할 말(D-170) ─────────────────────────────────────────────────────
+
+/** 「사용할 말」 후보 한 건. value 는 `{termId}|{낱말}` 이다. */
+export interface WordOption {
+  value: string;
+  termId: number;
+  word: string;
+  /** 대표 용어 이름인지. */
+  main: boolean;
+  label: string;
+}
+
+/** 선택 칸 값 — `{termId}|{낱말}`. 용어가 없으면 빈 글자. */
+export function wordValue(t: NameToken): string {
+  return t.termId != null ? `${t.termId}|${tokenWord(t)}` : "";
+}
+
+/** 선택 칸 값을 용어 ID·낱말로 푼다. 낱말에 | 가 있어도 첫 | 에서만 자른다. */
+export function parseWordValue(value: string): { termId: number; word: string } | null {
+  const i = value.indexOf("|");
+  if (i <= 0) return null;
+  const termId = Number(value.slice(0, i));
+  return Number.isFinite(termId) ? { termId, word: value.slice(i + 1) } : null;
+}
+
+/**
+ * 토큰이 고를 수 있는 낱말 — 후보 용어마다 대표 이름과 그 동의어. 후보 용어가 둘 이상이면(동음이의어) 어느 용어인지
+ * 이름·약어를 붙인다. 같은 용어·같은 낱말은 한 번만.
+ * 띄어 쓴 덩어리를 합성어로 찾은 토큰(「작업자 사번」, D-172 결정 13)은 입력한 말을 그 용어의 동의어처럼 대표 이름 다음에 둔다 —
+ * 서버가 입력한 말을 논리명 낱말로 주므로 선택 칸의 지금 값이 목록에 있어야 한다.
+ */
+export function wordOptions(t: NameToken): WordOption[] {
+  const out: WordOption[] = [];
+  const seen = new Set<string>();
+  const multi = new Set(t.candidates.map((c) => c.termId)).size > 1;
+  const spaced = isSpacedCompound(t) ? t.surface.trim() : null;
+  for (const c of t.candidates) {
+    const termLabel = `${c.termName}${c.senseNo > 1 ? ` (${c.senseNo})` : ""}${c.engAbbr ? ` ${c.engAbbr}` : ""}`;
+    const words: [string, boolean][] = [
+      [c.termName, true],
+      ...(spaced && c.termId === t.termId ? [[spaced, false] as [string, boolean]] : []),
+      ...(c.synonyms ?? []).map((w): [string, boolean] => [w, false]),
+    ];
+    for (const [word, main] of words) {
+      const value = `${c.termId}|${word}`;
+      if (!word || seen.has(value)) continue;
+      seen.add(value);
+      const label = multi ? `${word} — ${termLabel}` : main ? `${word} (대표)` : word;
+      out.push({ value, termId: c.termId, word, main, label });
+    }
+  }
+  return out;
+}
+
+/** 같은 용어가 두 번 이상 들어간 대표 용어 이름(D-170 결정 3 — 경고만, 저장은 막지 않는다). 예: 부재료 유형 구분 → 구분. */
+export function repeatedTerms(tokens: readonly NameToken[]): string[] {
+  const count = new Map<number, { name: string; n: number }>();
+  for (const t of tokens) {
+    if (t.termId == null || !t.termName || t.status === "UNKNOWN") continue;
+    const cur = count.get(t.termId);
+    count.set(t.termId, { name: t.termName, n: (cur?.n ?? 0) + 1 });
+  }
+  return [...count.values()].filter((x) => x.n > 1).map((x) => x.name);
 }
 
 /** 고른 순번(seq)들이 이어진 두 개 이상이면 배열 자리 [from, to], 아니면 null. */
@@ -165,7 +264,8 @@ export const TOKEN_COLUMN_SIZES = {
   seq: { width: 50, minWidth: 40 },
   // 토큰·매칭·약어는 말줄임돼도 셀 툴팁(값)으로 다 볼 수 있어 줄인다.
   surface: { width: 120, minWidth: 80 },
-  MATCH_TEXT: { width: 140, minWidth: 94 },
+  // 사용할 말 — 고른 낱말과(대표 이름과 다르면) 대표 용어를 함께 그린다. 칸을 눌러 낱말을 고른다(D-170).
+  WORD: { width: 140, minWidth: 94 },
   ABBR_TEXT: { width: 90, minWidth: 64 },
   // 처리 칸은 버튼·긴 안내 문구(「약어 없음 — 용어 관리에서 약어 등록」)를 그리고 툴팁이 없어(tooltip:false) 덜 줄인다.
   ACTION: { width: 240, minWidth: 220 },

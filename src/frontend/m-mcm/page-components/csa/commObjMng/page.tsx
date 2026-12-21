@@ -74,6 +74,7 @@ const DEFAULT_FILTERS: CommObjMngFilters = {
   cbo_SYSTEM_CODE: "",
   edt_OBJECT_TYPE: "",
   cbo_ACCESS_TP: "",
+  cbo_PERM_YN: "",
 };
 
 /** 조회조건 접속 경로 — "전체" + 내부/외부 (2026-11-26). */
@@ -81,6 +82,13 @@ const ACCESS_TP_SEARCH_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "전체" },
   { value: "내부", label: "내부" },
   { value: "외부", label: "외부" },
+];
+
+/** 조회조건 퍼미션 — 이 오브젝트를 퍼미션으로 가진 역할이 있는지(2026-12-19). 「없음」은 목록 「퍼미션」 칸이 0 인 오브젝트다. */
+const PERM_YN_SEARCH_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: "전체" },
+  { value: "N", label: "없음" },
+  { value: "Y", label: "있음" },
 ];
 
 /** 조회조건 OBJECT TYPE — 「전체」 + 유형 이름(2026-12-15, 옛 자유 입력). 값은 코드라 서버의 부분 일치 조건에도 그대로 맞는다. */
@@ -305,9 +313,14 @@ export default function CommObjMngPage() {
    * SYSTEM 응답 row → { value: MENU_ID, label: MENU_NM ?? MENU_ID }.
    */
   const lovSeq = useRef(0);
+  // 받는 중이면 새로 보내지 않는다 — 화면을 처음 열 때 onload 와 SearchArea autoSearch 의 조회가 거의 함께 부른다.
+  // onload 호출은 지우지 않는다: 복원된 탭·떠 있는 창처럼 autoSearch 가 건너뛰는 경우에도 LoV 가 차야 한다.
+  const lovLoading = useRef(false);
   const loadLovs = useCallback(() => {
+    if (lovLoading.current) return;
+    lovLoading.current = true;
     const seq = ++lovSeq.current;
-    void (async () => {
+    const menuLovDone = (async () => {
       try {
         const lov = await loadLov();
         if (seq === lovSeq.current) setMenuLov(lov.ds_lovMenuId ?? []);
@@ -315,7 +328,7 @@ export default function CommObjMngPage() {
         if (seq === lovSeq.current) setError(e instanceof Error ? e.message : "LoV 조회 실패");
       }
     })();
-    void (async () => {
+    const systemLovDone = (async () => {
       try {
         const payload = await searchSystemLov();
         const opts = (payload.ds_systemLov ?? []).map((r) => ({
@@ -327,6 +340,9 @@ export default function CommObjMngPage() {
         if (seq === lovSeq.current) setError(e instanceof Error ? e.message : "SYSTEM LoV 조회 실패");
       }
     })();
+    void Promise.all([menuLovDone, systemLovDone]).finally(() => {
+      lovLoading.current = false;
+    });
   }, []);
   useEffect(() => {
     loadLovs();
@@ -657,6 +673,14 @@ export default function CommObjMngPage() {
           options={ACCESS_TP_SEARCH_OPTIONS}
           value={filters.cbo_ACCESS_TP ?? ""}
           onChange={(v) => handleFilterChange("cbo_ACCESS_TP", v)}
+        />
+        <SearchField
+          label="퍼미션"
+          name="PERM_YN"
+          type="select"
+          options={PERM_YN_SEARCH_OPTIONS}
+          value={filters.cbo_PERM_YN ?? ""}
+          onChange={(v) => handleFilterChange("cbo_PERM_YN", v)}
         />
       </SearchArea>
 

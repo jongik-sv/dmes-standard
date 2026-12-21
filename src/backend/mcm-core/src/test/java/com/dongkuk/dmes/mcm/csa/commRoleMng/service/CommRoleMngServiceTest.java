@@ -18,7 +18,6 @@ import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
 import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
 import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
@@ -51,7 +50,6 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
 
     @Autowired CommRoleMngService service;
     @Autowired SecRolePermRepository rolePermRepo;
-    @Autowired SecRoleMappingRepository legacyMappingRepo;
     @Autowired SecRoleRepository roleRepo;
     @Autowired SecPermHisRepository hisRepo;
     @Autowired SecPermHisDtlRepository hisDtlRepo;
@@ -315,7 +313,6 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(a.getDataPerm()).isEqualTo("d1");
         assertThat(rolePermRepo.findById(new SecRolePermId("R1", "csa::b")).orElseThrow().getDataPerm()).isEqualTo("D9");
         assertThat(rolePermRepo.existsById(new SecRolePermId("R1", "csa::c"))).isFalse();
-        assertThat(legacyMappingRepo.count()).isZero();
         assertThat(events.roleEvents()).extracting(RoleChangedEvent::getRoleIds).containsExactly(Set.of("R1"));
     }
 
@@ -507,7 +504,7 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
     }
 
     @Test
-    void saveCmRoleMap_tokensUnchanged_notChecked_noHistory() {
+    void saveCmRoleMap_tokensUnchanged_notChecked_historyForDataPerm() {
         fx.role("R1", "Y");
         fx.role("R2", "Y");
         fx.obj("csa::a", "Y", "search", null);
@@ -517,9 +514,10 @@ class CommRoleMngServiceTest extends CommSecMngJpaTestBase {
         Map<String, Object> out = inTx(() -> service.saveCmRoleMap(roleReq("R2", null), List.of(
                 permRow("R2", "csa::a", "search", null, "D1", "MERGE")))); // DATA_PERM 만 고침
 
-        assertThat(out).containsEntry("cnt_merge", 1).containsEntry("SIM_VERDICT", null).containsEntry("APPLY_ID", null);
+        assertThat(out).containsEntry("cnt_merge", 1).containsEntry("SIM_VERDICT", null);
         assertThat(rolePermRepo.findById(new SecRolePermId("R2", "csa::a")).orElseThrow().getDataPerm()).isEqualTo("D1");
-        assertThat(hisRepo.count()).isZero();
+        assertThat(hisRepo.findById((String) out.get("APPLY_ID")).orElseThrow().getApplyMemo()).isEqualTo("[역할 관리] 퍼미션 저장");
+        assertThat(hisRepo.count()).isEqualTo(1);
     }
 
     // ── searchFolderObj ──

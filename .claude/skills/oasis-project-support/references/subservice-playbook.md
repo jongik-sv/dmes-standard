@@ -54,6 +54,72 @@
 - 추가 인자는 `<camunda:inputParameter>` 로 명시 주입.
 - `multiInstanceLoopCharacteristics` 를 callActivity 에 붙이면 “리스트 항목마다 같은 sub-process 를 호출” 패턴이 된다.
 
+## callActivity 로 다른 BE 의 서비스 호출 (cactus 확장, ADR 0004)
+
+`module` 속성을 적으면 cactus 가 실행 위치를 고른다. 정본은 `docs/guide/adr/0004-be-to-be-http-call.md`, 구현은 `cactus-core` 의 `com.dongkuk.dmes.cactus.remote` 다. oasis 엔진 자체에는 없는 속성이다.
+
+| `module` | 실행 |
+| --- | --- |
+| 없음 | 기존 callActivity (같은 프로세스) |
+| 자기 모듈 | 같은 프로세스. `action` 을 callee 입력으로 넘긴다 |
+| 다른 모듈 | `POST {모듈}_WAS_URL/oasis/{calledElement}/{action}` |
+
+```xml
+<bpmn:callActivity id="callCode" name="코드 조회" calledElement="codeMng">
+  <bpmn:extensionElements>
+    <camunda:properties>
+      <camunda:property name="module" value="mdm" />
+      <camunda:property name="action" value="search" />
+      <camunda:property name="timeout" value="5" />
+      <camunda:property name="input" value="plant -&#62; plantCd,rows -&#62; items" />
+      <camunda:property name="output" value="codeResult" />
+    </camunda:properties>
+  </bpmn:extensionElements>
+</bpmn:callActivity>
+```
+
+| 속성 | 규칙 |
+| --- | --- |
+| `action` | `module` 을 쓰면 필수. URL 로만 보낸다 |
+| `timeout` | 초, 1-45. 없으면 `cactus.remote.read-timeout`(10초) |
+| `mode` | `read` 만 된다. `write`·`cancelAction` 은 오류 |
+| `wait` | `true` 만 된다. `false`(비동기)는 오류 |
+| `serviceDto`·`createNewService` | 다른 모듈 호출에서는 쓸 수 없다 |
+
+- 입력: 행 목록(`List<Map>`)과 빈 목록은 `grids`, 나머지는 `params` 로 간다. 날짜는 ISO 문자열이 된다. DTO 는 오류다. 값이 null 인 항목은 키째 빠진다.
+- callee 의 process 레벨 `input` 선언은 다른 서버에 있어 자동으로 챙기지 않는다. 필요한 값을 모두 callActivity 의 `input` 에 적는다.
+- 결과: 로컬 callActivity 와 같은 `SubProcessResult` 다. 다음 태스크에서 `codeResult['list'] -> list`, 반복 실행에서 collection `codeResult['list']` 로 꺼낸다. `codeResult.list` 는 안 된다.
+- 오류: 대상 모듈의 코드·문구·상세가 화면까지 그대로 간다. Error Boundary Event 는 대상 모듈의 예외 클래스를 알 수 없으므로 `com.dongkuk.dmes.cactus.remote.RemoteServiceException`(연결 실패 `RemoteUnavailableException`, 시간 초과 `RemoteTimeoutException`)을 지정한다.
+- 트랜잭션: 대상 모듈은 자기 트랜잭션으로 커밋한다. 호출한 쪽이 롤백해도 되돌아가지 않으므로 조회에만 쓴다.
+- 병렬 반복(`isSequential="false"`): 다른 모듈 호출에서는 오류다. 엔진이 실패한 항목을 오류 없이 빼기 때문이다. 순차 반복을 쓴다.
+- 병렬 게이트웨이: 바로 뒤에는 subProcess 만 올 수 있다. 또한 엔진이 분기 안의 예외를 무시하므로 원격 오류가 화면에 나오지 않는다. 실패하면 안 되는 조회는 병렬로 부르지 않는다.
+- 호출 허용 등록: 대상 모듈의 `application.yml` 에 호출 모듈과 권한키를 적는다. 빠뜨리면 대상 모듈이 403 으로 거절하고 화면에는 `REMOTE_UNAVAILABLE` 이 나온다. 대상 모듈 로그의 `[permission-check] 403 … permKey=…` 에 나온 값을 적으면 된다. `keys` 는 앞부분 비교이므로 action 까지 적는다.
+
+```yaml
+# mdm/api/src/main/resources/application.yml — mpp 가 mdm 의 codeMng/search 를 부를 때
+cactus:
+  security:
+    permission-check:
+      callers:
+        - { names: ["system:mpp"], role: SYSTEM, keys: [mdm/codemng/search] }
+```
+
+- 대상 제한: mcm 은 아직 부를 수 없다(권한 필터가 시스템 호출자를 거절한다). ADR 0004 Q4.
+- 자기 모듈 호출과의 차이: 자기 모듈이면 callee 의 원래 예외가 그대로 나오므로 `RemoteServiceException` 경계 이벤트로 잡히지 않는다. 또 callee 가 호출한 서비스의 입력까지 볼 수 있어 `input` 에서 빠뜨린 값이 드러나지 않는다.
+
+값의 형 차이 (JSON 을 거치기 때문):
+
+| 값 | 다른 모듈 호출에서 |
+| --- | --- |
+| 정수인 `BigDecimal` 결과 | `Integer` 로 올 수 있다. `(BigDecimal) row.get("qty")` 대신 `Number` 로 받는다 |
+| 소수 입력 | callee 는 화면 요청과 같이 `Double` 로 읽는다 |
+| 날짜·시각 | 문자열. 보내는 값은 시간대 없는 서버 시각, 돌아오는 `Timestamp` 는 시간대가 붙은 값일 수 있다. 앞 호출의 날짜를 다음 호출에 넘길 때는 SQL `TO_CHAR` 로 형식을 정해 둔다 |
+| 단일 값 목록 `["A","B"]` 결과 | `[{"value":"A"},{"value":"B"}]` (화면 응답과 같은 모양). null 항목은 빠진다 |
+| null 입력 | 키째 빠진다. callee 태스크가 그 키를 `input` 에 선언했으면 `is not present in the context` 오류다 |
+| `Clob`·`Blob` 이 든 행 | 오류. 필요한 컬럼만 담아 보낸다 |
+
+- 시험: `RemoteCallActivityTest` + `src/test/resources/cactus-remote-call/*.bpmn`.
+
 ## subProcess vs callActivity 결정 기준
 
 - 같은 흐름이 **이 BPMN 한 곳에서만** 쓰이고 그래프가 단순하면 → `subProcess` (inline)

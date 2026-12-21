@@ -5,15 +5,15 @@ import com.dongkuk.dmes.mcm.menu.MenuCatalog;
 import com.dongkuk.dmes.mcm.repository.SecMenuFldLovRepository;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.dto.MyMenusRequest;
 import com.dongkuk.dmes.mcm.security.endpoint.PermKey;
 import com.dongkuk.dmes.mcm.security.endpoint.UserPermCache;
 import com.dongkuk.dmes.mcm.security.perm.impl.DefaultPermResolver;
 import com.dongkuk.dmes.mcm.security.perm.load.V2PermGraphLoader;
+import com.dongkuk.dmes.mcm.security.service.EffectiveMemberships;
+import com.dongkuk.dmes.mcm.security.service.ScreenVisibility;
 import com.dongkuk.dmes.mcm.security.service.SecUserService;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
@@ -36,12 +36,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import javax.sql.DataSource;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -57,10 +53,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>작성일: 2026-11-27
  * <p>내용: 표본 사용자 3명(SYSADMIN·MDM_STEWARD·일반).
  * <ol>
- *   <li>v2 끼리: {@code PermExplainService.explain} 의 허가 버튼 == {@code UserPermCache} 키 (차이 0)</li>
- *   <li>v2 끼리: {@code PermExplainService.userMenuTree} 의 보이는 줄·숨김 == {@code SecUserService.getMyMenus} (차이 0)</li>
- *   <li>v2 ↔ legacy 런타임: 키·화면 메뉴 차이는 의도된 차이(D35 사용 안 함·기간 밖, SYSADMIN D13)로만 나와야 한다.
- *       분류 안 된 차이 = 실패. 목록 = {@code build/perm-parity/r5-diff.txt}</li>
+ *   <li>{@code PermExplainService.explain} 의 허가 버튼 == {@code UserPermCache} 키 (차이 0)</li>
+ *   <li>{@code PermExplainService.userMenuTree} 의 보이는 줄·숨김 == {@code SecUserService.getMyMenus} (차이 0)</li>
+ *   <li>사용 안 함·기간 밖(D35)인 역할·그룹·오브젝트는 키·메뉴·버튼 어디에도 없다. SYSADMIN 은 쓰는 오브젝트 전부(D13)</li>
  * </ol>
  * 비활성 사용자(사용자 USE_TP·기간)는 이 모듈의 로더·런타임이 보지 않는다(로그인이 막음). bench-be explain 의 NO_ROLE 은 그 레인 시험 몫.
  * bench-be {@code searchMenuTree} 는 {@code userMenuTree} 를 그대로 내린다는 전제로 2번이 그 대조를 맡는다.
@@ -81,8 +76,8 @@ class PermExplainParityOraTest {
     @EnableJpaRepositories(
             basePackageClasses = SecObjRepository.class,
             includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
-                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class, SecRoleMappingRepository.class,
-                    SecObjRepository.class, SecPermRepository.class, SecMenuRepository.class}))
+                    SecUserMappingRepository.class, SecRoleGroupMappingRepository.class,
+                    SecObjRepository.class, SecMenuRepository.class}))
     static class Config {
         @Bean DataSource dataSource() { return McmCoreOraTestDb.appDataSource("perm-explain-parity"); }
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource ds) {
@@ -104,15 +99,12 @@ class PermExplainParityOraTest {
     @Autowired PermExplainService explainService;
     @Autowired SecUserMappingRepository userMapping;
     @Autowired SecRoleGroupMappingRepository groupMapping;
-    @Autowired SecRoleMappingRepository roleMapping;
-    @Autowired SecObjRepository objRepo;
-    @Autowired SecPermRepository permRepo;
     @Autowired MenuCatalog menuCatalog;
     @Autowired SecMenuFldLovRepository fldRepo;
     @Autowired SwitchIdentity identity;
 
     private static final List<String> TABLES = List.of(
-            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_PERM", "TB_MCM_SEC_USER_MAPPING",
+            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_USER_MAPPING",
             "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP",
             "TB_MCM_SEC_ROLEGROUP_MAPPING", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_ROLE",
             "TB_MCM_SEC_MENU", "TB_MCM_SEC_MENU_FLD", "TB_MCM_SEC_OBJ");
@@ -121,7 +113,7 @@ class PermExplainParityOraTest {
     private static final String ADMIN = "pxAdm";
     private static final String BTN = "search,view,save";
     private static final String POPUP = "openPop";
-    /** 사람마다 D35(역할·그룹·오브젝트 사용 안 함·기간 밖)로 legacy 에만 남는 오브젝트. */
+    /** 사람마다 D35(역할·그룹·오브젝트 사용 안 함·기간 밖)로 받지 못하는 오브젝트. */
     private static final Map<String, Set<String>> D35 = Map.of(
             "pxStw", Set.of("pxOff", "pxExp"),
             "pxUsr", Set.of("pxOff", "pxExp", "px3", "px4"));
@@ -145,9 +137,6 @@ class PermExplainParityOraTest {
         menu("PXMOFF", "PXF1", "pxOff", "Y", "Y", "2.20");
         menu("PXMEXP", "PXF1", "pxExp", "Y", "Y", "2.21");
         menu("PXMUNUSED", "PXF3", "px0", "Y", "N", "2.22"); // 화면 USE_TP=N → 어느 쪽도 안 보임
-
-        oldPerm("PX_READ", "search,view", null, null, null);
-        oldPerm("PX_EDIT", "search,view", "save", null, "openPop");
 
         role("SYSADMIN", "Y", start);
         role("MDM_STEWARD", "Y", start);
@@ -194,11 +183,6 @@ class PermExplainParityOraTest {
                 + "VALUES (?, ?, ?, ?, ?, ?, 'WEB', ?)", id, seq, id, parent, obj, useTp, viewYn);
     }
 
-    private void oldPerm(String id, String common, String custom, String action, String popup) {
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM (PERMISSION_ID, PERMISSION_NM, PERMISSION_COMMON, PERMISSION_CUSTOM, PERMISSION_ACTION, POPUP_BTN, USE_TP) "
-                + "VALUES (?, ?, ?, ?, ?, ?, 'Y')", id, id, common, custom, action, popup);
-    }
-
     private void role(String id, String useTp, LocalDateTime start) {
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE (ROLE_ID, ROLE_NM, USE_TP, START_ACTIVE_DATE) VALUES (?, ?, ?, ?)",
                 id, id, useTp, Timestamp.valueOf(start));
@@ -215,27 +199,21 @@ class PermExplainParityOraTest {
         for (String g : groups) jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_USER_MAPPING (USER_ID, ROLE_GROUP_ID) VALUES (?, ?)", id, g);
     }
 
-    /** 같은 권한을 옛 줄(ROLE_MAPPING)과 새 줄(ROLE_PERM)로 넣는다. */
     private void grant(String role, boolean edit, String... objs) {
         for (String o : objs) {
-            jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID) VALUES (?, ?, ?)",
-                    role, o, edit ? "PX_EDIT" : "PX_READ");
             jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, DATA_PERM) VALUES (?, ?, ?, ?, 'd1')",
                     role, o, edit ? BTN : "search,view", edit ? POPUP : null);
         }
     }
 
     // ── 런타임 ──
-    private UserPermCache cache(boolean v2) {
-        return v2
-                ? new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false, "v2", v2Loader, resolver)
-                : new UserPermCache(userMapping, groupMapping, roleMapping, objRepo, permRepo, false);
+    private UserPermCache cache() {
+        return new UserPermCache(userMapping, groupMapping, false, v2Loader, resolver, EffectiveMemberships.personalOnly(userMapping));
     }
 
-    private SecUserService userService(boolean v2) {
-        return v2
-                ? new SecUserService(userMapping, groupMapping, roleMapping, permRepo, menuCatalog, fldRepo, identity, false, "v2", v2Loader, resolver)
-                : new SecUserService(userMapping, groupMapping, roleMapping, permRepo, menuCatalog, fldRepo, identity, false);
+    private SecUserService userService() {
+        return new SecUserService(menuCatalog, fldRepo, identity, false, v2Loader, resolver,
+                new ScreenVisibility(identity, EffectiveMemberships.personalOnly(userMapping), groupMapping, false, v2Loader, resolver));
     }
 
     /** "objId/action" 꼴(objId 소문자, PermKey 와 같은 모양). */
@@ -244,9 +222,9 @@ class PermExplainParityOraTest {
     }
 
     /** "menuId|hiddenYn" 꼴. */
-    private List<String> myMenus(boolean v2, String userId) {
+    private List<String> myMenus(String userId) {
         identity.userId = userId;
-        return userService(v2).getMyMenus(new MyMenusRequest()).stream()
+        return userService().getMyMenus(new MyMenusRequest()).stream()
                 .map(r -> r.get("menuId") + "|" + r.get("hiddenYn")).sorted().toList();
     }
 
@@ -255,9 +233,9 @@ class PermExplainParityOraTest {
     }
 
     @Test
-    @DisplayName("v2: explain 의 허가 버튼 == UserPermCache 키 (사람 3명 × 그래프의 모든 오브젝트)")
+    @DisplayName("explain 의 허가 버튼 == UserPermCache 키 (사람 3명 × 그래프의 모든 오브젝트)")
     void explainMatchesRuntimeKeys() {
-        UserPermCache v2 = cache(true);
+        UserPermCache cache = cache();
         PermGraph all = v2Loader.loadAll();
         for (String user : USERS) {
             Set<String> fromExplain = new TreeSet<>();
@@ -267,76 +245,42 @@ class PermExplainParityOraTest {
                     if (b.granted()) fromExplain.add(objectId.trim().toLowerCase() + "/" + b.code().toLowerCase());
                 }
             }
-            assertThat(fromExplain).as(user).isEqualTo(keyStrings(v2.loadAndCache(user))).isNotEmpty();
+            assertThat(fromExplain).as(user).isEqualTo(keyStrings(cache.loadAndCache(user))).isNotEmpty();
         }
     }
 
     @Test
-    @DisplayName("v2: userMenuTree 의 보이는 줄·숨김 == SecUserService.getMyMenus")
+    @DisplayName("userMenuTree 의 보이는 줄·숨김 == SecUserService.getMyMenus")
     void menuTreeMatchesMyMenus() {
         for (String user : USERS) {
             List<String> fromTree = explainService.userMenuTree(user, null).stream()
                     .filter(PermExplainService.MenuTreeRow::visible)
                     .map(r -> r.menuId() + "|" + (r.hidden() ? "Y" : "N")).sorted().toList();
-            assertThat(fromTree).as(user).isEqualTo(myMenus(true, user)).isNotEmpty();
+            assertThat(fromTree).as(user).isEqualTo(myMenus(user)).isNotEmpty();
         }
         // 숨김 화면은 내려가되 숨김 표시, 사용 안 함 폴더·빈 폴더는 안 내려간다
-        assertThat(myMenus(true, "pxUsr")).contains("PXM9|Y").doesNotContain("PXF2|N", "PXF3|N");
+        assertThat(myMenus("pxUsr")).contains("PXM9|Y").doesNotContain("PXF2|N", "PXF3|N");
     }
 
     @Test
-    @DisplayName("v2 ↔ legacy 런타임: 키·화면 메뉴·버튼 차이는 D35·SYSADMIN 으로만 나온다")
-    void v2VsLegacyOnlyIntendedDiffs() throws IOException {
-        UserPermCache legacy = cache(false);
-        UserPermCache v2 = cache(true);
-        List<String> report = new ArrayList<>();
-        List<String> unclassified = new ArrayList<>();
-        Set<String> seenCategories = new TreeSet<>();
+    @DisplayName("사용 안 함·기간 밖(D35)은 키·메뉴·버튼에 없고, SYSADMIN 은 쓰는 오브젝트 전부(D13)")
+    void unusedAndExpiredAreExcluded() {
+        Set<String> usable = new TreeSet<>();
+        for (int i = 0; i < 10; i++) usable.add("px" + i);
+        Map<String, Set<String>> granted = Map.of(
+                ADMIN, usable,
+                "pxStw", Set.of("px0", "px1", "px2", "px3", "px4", "px5", "px6", "px7", "px9"),
+                "pxUsr", Set.of("px6", "px7", "px8", "px9"));
         for (String user : USERS) {
-            Set<String> lk = keyStrings(legacy.loadAndCache(user));
-            Set<String> vk = keyStrings(v2.loadAndCache(user));
             identity.userId = user;
-            Set<String> lm = objectIdsOf(userService(false).getMyMenus(new MyMenusRequest()));
-            Set<String> vm = objectIdsOf(userService(true).getMyMenus(new MyMenusRequest()));
-            Set<String> lb = objectIdsOf(userService(false).getMyButtonEndpoints(new MyMenusRequest()));
-            Set<String> vb = objectIdsOf(userService(true).getMyButtonEndpoints(new MyMenusRequest()));
+            Set<String> keys = cache().loadAndCache(user).stream().map(PermKey::objId).collect(Collectors.toCollection(TreeSet::new));
+            Set<String> menus = objectIdsOf(userService().getMyMenus(new MyMenusRequest()));
+            Set<String> buttons = objectIdsOf(userService().getMyButtonEndpoints(new MyMenusRequest()));
 
-            classify(user, "key", lk, vk, s -> s.substring(0, s.indexOf('/')), report, unclassified, seenCategories);
-            classify(user, "menu", lm, vm, s -> s.toLowerCase(), report, unclassified, seenCategories);
-            classify(user, "button", lb, vb, s -> s.toLowerCase(), report, unclassified, seenCategories);
+            assertThat(keys).as(user + " 키").isEqualTo(granted.get(user));
+            assertThat(menus).as(user + " 메뉴").isEqualTo(granted.get(user));
+            assertThat(buttons).as(user + " 버튼").isEqualTo(granted.get(user));
+            assertThat(keys).as(user + " D35").doesNotContainAnyElementsOf(D35.getOrDefault(user, Set.of("pxOff", "pxExp")));
         }
-        Path out = Path.of("build", "perm-parity", "r5-diff.txt");
-        Files.createDirectories(out.getParent());
-        Files.write(out, report);
-        System.out.println("[perm-r5] v2 vs legacy diffs (" + report.size() + ") → " + out.toAbsolutePath());
-        report.forEach(l -> System.out.println("  " + l));
-
-        assertThat(unclassified).as("분류 안 된 차이").isEmpty();
-        // 픽스처가 두 갈래를 실제로 만들었는지(빈 대조 방지)
-        assertThat(seenCategories).contains("D35", "SYSADMIN");
-    }
-
-    private static void classify(String user, String what, Set<String> legacy, Set<String> v2,
-                                 java.util.function.Function<String, String> objOf,
-                                 List<String> report, List<String> unclassified, Set<String> seen) {
-        Set<String> d35 = D35.getOrDefault(user, Set.of()).stream().map(String::toLowerCase).collect(Collectors.toSet());
-        for (String s : legacy) {
-            if (v2.contains(s)) continue;
-            String cat = ADMIN.equals(user) ? null : d35.contains(objOf.apply(s)) ? "D35" : null;
-            line(user, what, "legacy-only", s, cat, report, unclassified, seen);
-        }
-        for (String s : v2) {
-            if (legacy.contains(s)) continue;
-            String cat = ADMIN.equals(user) ? "SYSADMIN" : null;
-            line(user, what, "v2-only", s, cat, report, unclassified, seen);
-        }
-    }
-
-    private static void line(String user, String what, String dir, String value, String cat,
-                             List<String> report, List<String> unclassified, Set<String> seen) {
-        String l = String.join("\t", cat == null ? "UNCLASSIFIED" : cat, user, what, dir, value);
-        report.add(l);
-        if (cat == null) unclassified.add(l);
-        else seen.add(cat);
     }
 }

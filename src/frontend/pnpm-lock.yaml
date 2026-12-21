@@ -476,6 +476,9 @@ importers:
       '@xyflow/react':
         specifier: 12.12.0
         version: 12.12.0(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      '@zumer/snapdom':
+        specifier: 3.10.2
+        version: 3.10.2
       ag-grid-community:
         specifier: ^33.0.0
         version: 33.3.2
@@ -488,9 +491,6 @@ importers:
       dompurify:
         specifier: ^3.2.7
         version: 3.2.7
-      html-to-image:
-        specifier: ^1.11.13
-        version: 1.11.13
       marked:
         specifier: ^17.0.6
         version: 17.0.6
@@ -2341,6 +2341,9 @@ packages:
   '@xyflow/system@0.0.83':
     resolution: {integrity: sha512-a//eDjez3WZF47aaPTfVUDD0OINOq+WVwBZCRTqG+m0a5euX8EwlJ4jMY1Wxz0Ocj4xOeekJ70V22Pq0ll8RJw==}
 
+  '@zumer/snapdom@3.10.2':
+    resolution: {integrity: sha512-JenuzlasOVrzGPuhwJETZSA55AlcKTJOADKfH753mWAQpp5ObLcJcAut3RDB60XJdetQ2FRoTNiwjMWSEyUEFg==}
+
   JSONStream@1.3.5:
     resolution: {integrity: sha512-E+iruNOY8VV9s4JEbe1aNEm6MiszPRr/UfcHMz0TQh1BXSxHK+ASV1R6W4HpjBhSeS+54PIsAMCBmwD06LLsqQ==}
     hasBin: true
@@ -3596,9 +3599,6 @@ packages:
 
   html-escaper@2.0.2:
     resolution: {integrity: sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg==}
-
-  html-to-image@1.11.13:
-    resolution: {integrity: sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg==}
 
   http-cache-semantics@4.2.0:
     resolution: {integrity: sha512-dTxcvPXqPvXBQpq5dUr6mEMJX4oIEFv6bwom3FDwKRDsuIjjJGANqhBuoAn9c1RQJIdAKav33ED65E2ys+87QQ==}
@@ -7322,6 +7322,8 @@ snapshots:
       d3-selection: 3.0.0
       d3-zoom: 3.0.0
 
+  '@zumer/snapdom@3.10.2': {}
+
   JSONStream@1.3.5:
     dependencies:
       jsonparse: 1.3.1
@@ -8844,8 +8846,6 @@ snapshots:
       hermes-estree: 0.25.1
 
   html-escaper@2.0.2: {}
-
-  html-to-image@1.11.13: {}
 
   http-cache-semantics@4.2.0: {}
 

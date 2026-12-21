@@ -40,7 +40,7 @@ public final class MdmPermissions {
             SAVE, DELETE, REG, IMPORT, VALIDATE, EXECUTE, COPY, RESTORE, LOCK, UNLOCK, HANDOVER, MdmActions.CONFIRM);
 
     /**
-     * 그룹 × 역할 → PERM ID. SYSADMIN 은 여기 없다(기존대로 PERM_ALL).
+     * 그룹 × 역할 → 동작 묶음 이름. SYSADMIN 은 여기 없다(퍼미션 행 없이 화면 허용 값 전부).
      * DMB 담당자 CONFIRM — 레이아웃·헤더 버전 확정(D-144 3단계). 공통 엔진이 선점·확정에 담당자 역할을 요구한다.
      */
     public static final Map<MdmScreenGroup, Map<String, String>> MATRIX = Map.of(

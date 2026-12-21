@@ -8,7 +8,6 @@ import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserPwdRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
 import com.dongkuk.dmes.mcm.testdb.McmCoreOraTestDb;
 import jakarta.persistence.EntityManagerFactory;
 import org.springframework.context.annotation.Bean;
@@ -53,7 +52,6 @@ import java.util.Map;
                 SecUserMappingRepository.class,
                 SecUserPwdRepository.class,
                 SecUserHisRepository.class,
-                SecUserRollHisRepository.class,
                 SecRoleGroupMappingRepository.class,
                 SecRoleGroupRepository.class,
                 // 2026-11-28 — 계정 상태(시안 「사용자 비활성화·퇴직 처리」)
@@ -62,7 +60,10 @@ import java.util.Map;
                 com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository.class,
                 // 2026-12-01 — 사람-팀 소속 · 팀 표준(UserTeamSync)
                 com.dongkuk.dmes.mcm.repository.SecUserTeamRepository.class,
-                com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository.class
+                com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository.class,
+                // commPerm 스캔에 들어오는 PermHistoryWriter(권한 화면 저장 이력)
+                com.dongkuk.dmes.mcm.repository.SecPermHisRepository.class,
+                com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository.class
         }))
 @ComponentScan(
         basePackages = {"com.dongkuk.dmes.mcm.csa.commUserMng", "com.dongkuk.dmes.mcm.csa.commPerm"},

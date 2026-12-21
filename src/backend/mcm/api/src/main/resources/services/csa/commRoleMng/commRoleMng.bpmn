@@ -11,16 +11,13 @@
     역할 관리 — commRoleMng BPMN (csa 그룹 / mcm 모듈 / W3)
 
     분석리포트 §8 + BPMN설계서 §2 의 As-Is 8 action 보존 (To-Be 7 — 정책 #1 / Q-011 / Q-016 round-2 fix / 미사용 분기 제거):
-      As-Is 8 → To-Be 7 (2026-06-02 round-2 fix — searchObjectLov 추가):
+      지금 남은 것:
         - searchCmRole      — 역할 마스터 그리드 조회 (selectCommRole)
         - saveCmRole        — 역할 마스터 일괄 저장 (insertCommRole / updateCommRole / deleteCommRole status 자동 분기)
         - searchCmRoleMap   — 선택 역할의 현재 권한 조회 (3-table JOIN selectCommRoleMapList)
         - saveCmRoleMap     — 현재 권한 일괄 저장 (insertCommRoleMap / deleteCommRoleMap — UPDATE ✗ / Q-011 closed)
-        - searchCmPerm      — 전체 권한 후보 조회 (selectCommPerm NOT EXISTS — 미할당 권한 풀)
         - lov               — 메뉴 폴더 고르기 목록 menus (역할 MENU_ID lov ds_lovMenuId 는 2026-11-28 m11 폐기)
-        - searchObjectLov   — sub2 OBJECT-LoV (round-2 fix / Q-016 closed — As-Is xfdl:321~336
-                              commonDynamic_onload "csa::CommMenuMng/commonList" 본 namespace 내재화 —
-                              selectMenuObjPop 의 TB_MCM_SEC_OBJ WHERE USE_TP='Y' AND UPPER LIKE)
+        ~~- searchCmPerm · searchObjectLov — 옛 권한 묶음·오브젝트 고르기(searchFolderObj 가 대신, 2026-12-17 삭제)~~
         ~~- searchCmRoleMapPnt — 부모역할 부여 조회 (As-Is xfdl 주석 / 분석 §11 #11)~~
 
     퍼미션 모델 v2 (2026-11-27, TB_MCM_SEC_ROLE_PERM):
@@ -46,7 +43,7 @@
     가이드 §6-C/D/E 정합 (W1·W2 정본 패턴):
       - grid property 사용 ✗ (saveCmRole 는 grids.master.rows → method param `master`, saveCmRoleMap 는 grids.perms.rows → `perms` 자동 매핑)
       - output="result" 명시 (응답 누락 결함 회피 — 가이드 §6-D)
-      - dto property: searchCmRole / searchCmRoleMap / searchCmPerm / searchObjectLov / saveCmRoleMap / searchRoleGroups / searchFolderObj (params → DTO 변환)
+      - dto property: searchCmRole / searchCmRoleMap / saveCmRoleMap / searchRoleGroups / searchFolderObj (params → DTO 변환)
       - <conditionExpression> 미사용 — sequenceFlow `name` 만으로 분기
   -->
 
@@ -68,9 +65,7 @@
       <bpmn:outgoing>flow_saveCmRole</bpmn:outgoing>
       <bpmn:outgoing>flow_searchCmRoleMap</bpmn:outgoing>
       <bpmn:outgoing>flow_saveCmRoleMap</bpmn:outgoing>
-      <bpmn:outgoing>flow_searchCmPerm</bpmn:outgoing>
       <bpmn:outgoing>flow_lov</bpmn:outgoing>
-      <bpmn:outgoing>flow_searchObjectLov</bpmn:outgoing>
       <bpmn:outgoing>flow_searchRoleGroups</bpmn:outgoing>
       <bpmn:outgoing>flow_searchFolderObj</bpmn:outgoing>
       <bpmn:outgoing>flow_searchRoleCheck</bpmn:outgoing>
@@ -156,24 +151,6 @@
       <bpmn:incoming>flow_saveCmRoleMap_end</bpmn:incoming>
     </bpmn:endEvent>
 
-    <!-- ─────────── action: searchCmPerm — 전체 권한 후보 조회 (NOT EXISTS) ─────────── -->
-    <bpmn:sequenceFlow id="flow_searchCmPerm" name="searchCmPerm" sourceRef="actionGateway" targetRef="searchCmPermTask" />
-    <bpmn:serviceTask id="searchCmPermTask" name="PERMISSION 후보 조회 (NOT EXISTS)" camunda:class="commRoleMngService">
-      <bpmn:extensionElements>
-        <camunda:properties>
-          <camunda:property name="method" value="searchCmPerm" />
-          <camunda:property name="output" value="result" />
-          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchPermRequest" />
-        </camunda:properties>
-      </bpmn:extensionElements>
-      <bpmn:incoming>flow_searchCmPerm</bpmn:incoming>
-      <bpmn:outgoing>flow_searchCmPerm_end</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="flow_searchCmPerm_end" sourceRef="searchCmPermTask" targetRef="endSearchCmPerm" />
-    <bpmn:endEvent id="endSearchCmPerm">
-      <bpmn:incoming>flow_searchCmPerm_end</bpmn:incoming>
-    </bpmn:endEvent>
-
     <!-- ─────────── action: lov — 메뉴 폴더 고르기 목록(역할 MENU_ID lov 는 2026-11-28 폐기) ─────────── -->
     <bpmn:sequenceFlow id="flow_lov" name="lov" sourceRef="actionGateway" targetRef="lovTask" />
     <bpmn:serviceTask id="lovTask" name="MENU ID LoV 조회" camunda:class="commRoleMngService">
@@ -189,24 +166,6 @@
     <bpmn:sequenceFlow id="flow_lov_end" sourceRef="lovTask" targetRef="endLov" />
     <bpmn:endEvent id="endLov">
       <bpmn:incoming>flow_lov_end</bpmn:incoming>
-    </bpmn:endEvent>
-
-    <!-- ─────────── action: searchObjectLov — sub2 OBJECT-LoV (round-2 fix / Q-016 closed) ─────────── -->
-    <bpmn:sequenceFlow id="flow_searchObjectLov" name="searchObjectLov" sourceRef="actionGateway" targetRef="searchObjectLovTask" />
-    <bpmn:serviceTask id="searchObjectLovTask" name="OBJECT LoV 조회 (selectMenuObjPop 내재화)" camunda:class="commRoleMngService">
-      <bpmn:extensionElements>
-        <camunda:properties>
-          <camunda:property name="method" value="searchObjectLov" />
-          <camunda:property name="output" value="result" />
-          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchObjectLovRequest" />
-        </camunda:properties>
-      </bpmn:extensionElements>
-      <bpmn:incoming>flow_searchObjectLov</bpmn:incoming>
-      <bpmn:outgoing>flow_searchObjectLov_end</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="flow_searchObjectLov_end" sourceRef="searchObjectLovTask" targetRef="endSearchObjectLov" />
-    <bpmn:endEvent id="endSearchObjectLov">
-      <bpmn:incoming>flow_searchObjectLov_end</bpmn:incoming>
     </bpmn:endEvent>
 
     <!-- ─────────── action: searchRoleGroups — 이 역할이 들어 있는 그룹 (2026-11-27) ─────────── -->
@@ -459,23 +418,11 @@
       <bpmndi:BPMNShape id="endSaveCmRoleMap_di" bpmnElement="endSaveCmRoleMap">
         <dc:Bounds x="640" y="482" width="36" height="36" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="searchCmPermTask_di" bpmnElement="searchCmPermTask">
-        <dc:Bounds x="370" y="620" width="220" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="endSearchCmPerm_di" bpmnElement="endSearchCmPerm">
-        <dc:Bounds x="640" y="642" width="36" height="36" />
-      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="lovTask_di" bpmnElement="lovTask">
         <dc:Bounds x="370" y="780" width="220" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="endLov_di" bpmnElement="endLov">
         <dc:Bounds x="640" y="802" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="searchObjectLovTask_di" bpmnElement="searchObjectLovTask">
-        <dc:Bounds x="370" y="940" width="220" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="endSearchObjectLov_di" bpmnElement="endSearchObjectLov">
-        <dc:Bounds x="640" y="962" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="searchRoleGroupsTask_di" bpmnElement="searchRoleGroupsTask">
         <dc:Bounds x="370" y="1100" width="220" height="80" />
@@ -528,15 +475,6 @@
         <di:waypoint x="590" y="500" />
         <di:waypoint x="640" y="500" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="flow_searchCmPerm_di" bpmnElement="flow_searchCmPerm">
-        <di:waypoint x="270" y="525" />
-        <di:waypoint x="270" y="660" />
-        <di:waypoint x="370" y="660" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="flow_searchCmPerm_end_di" bpmnElement="flow_searchCmPerm_end">
-        <di:waypoint x="590" y="660" />
-        <di:waypoint x="640" y="660" />
-      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="flow_lov_di" bpmnElement="flow_lov">
         <di:waypoint x="270" y="525" />
         <di:waypoint x="270" y="820" />
@@ -545,15 +483,6 @@
       <bpmndi:BPMNEdge id="flow_lov_end_di" bpmnElement="flow_lov_end">
         <di:waypoint x="590" y="820" />
         <di:waypoint x="640" y="820" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="flow_searchObjectLov_di" bpmnElement="flow_searchObjectLov">
-        <di:waypoint x="270" y="525" />
-        <di:waypoint x="270" y="980" />
-        <di:waypoint x="370" y="980" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="flow_searchObjectLov_end_di" bpmnElement="flow_searchObjectLov_end">
-        <di:waypoint x="590" y="980" />
-        <di:waypoint x="640" y="980" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="flow_searchRoleGroups_di" bpmnElement="flow_searchRoleGroups">
         <di:waypoint x="270" y="525" />

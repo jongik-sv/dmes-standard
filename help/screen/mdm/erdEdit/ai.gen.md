@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=8f6c1e66c496d560cdf8d42d20414fcb5c1ff6260e0738af29a75dd2869aecb5 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=5a7487f141a979fa695fb51819be8c4a91263799c652c46e961c6e212d850c60 -->
 # ERD 설계 (mdm:dma/erdEdit)
 하는 일: DB의 표와 관계를 그림으로 확인하고 표준에 맞게 설계합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

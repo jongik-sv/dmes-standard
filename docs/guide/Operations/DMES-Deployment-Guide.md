@@ -457,8 +457,9 @@ flowchart LR
 | DB | 운영 DB(Oracle 또는 PostgreSQL) 최소권한 계정, `ddl-auto=none`, 승인 migration만 적용 |
 | Secret | WildFly credential store/JNDI 또는 조직 secret store |
 | Portal | 동일 standalone checksum을 A/B에 배포하고 upstream 전환 |
-| Portal 필수 env | `PORT`, `HOSTNAME`, `NEXTAUTH_URL`, `AUTH_SECRET`, `AUTH_COOKIE_PREFIX`, `BACKEND_API_URL`, `BACKEND_CLIENT_KEY`, `BFF_INTERNAL_SECRET`, `RBAC_DEFAULT_DENY=true`, `TRUSTED_PROXY_HOPS`(앞단 단계 수, 아래 행) |
+| Portal 필수 env | `PORT`, `HOSTNAME`, `NEXTAUTH_URL`, `AUTH_SECRET`, `AUTH_COOKIE_PREFIX`, `BACKEND_API_URL`, `BACKEND_CLIENT_KEY`, `BFF_INTERNAL_SECRET`, `TRUSTED_PROXY_HOPS`(앞단 단계 수, 아래 행). `RBAC_DEFAULT_DENY` 는 주지 않는다 — 미등록 API 는 기본으로 403 이다(2026-12-15). 화면이 막혀 급할 때만 `false` 로 잠시 연다(로그 `[RBAC] 403 미등록경로`) |
 | Backend 필수 env(모든 모듈) | `BACKEND_CLIENT_KEY`(Portal 과 같은 값), `CACTUS_JWT_SECRET`(base64, 32바이트 이상. MCM `dev`·`prod` 는 `JWT_SECRET` 도 받는다. analog 는 쓰지 않는다). 저장소에는 기본값이 없어 없으면 기동이 실패하고, 빈 값이거나 저장소에 공개된 로컬 개발용 값이어도 `local` 이 아니면 기동을 막는다(2026-12-15, cactus `SharedSecretCheck`). 서버에서 `local` 프로파일로 띄우면 로컬 개발용 값으로도 기동되므로(경고만 남음) 환경변수를 반드시 준다. caravan-hub 를 부르는 MCM 은 `CARAVAN_HUB_CLIENT_KEY` 도 준다(없으면 키 헤더를 싣지 않는다) |
+| 업무 모듈 화면 권한 검사(2026-12-15) | `mdm`·`mls`·`mpn`·`mpp`·`mqc`·`analog` 환경변수 `MCM_WAS_URL`(mcm 주소, 문맥 경로 포함. 기본 `http://localhost:8100`). 모듈이 mcm 에서 권한키를 받아 포털과 같은 권한을 한 번 더 본다. 주소가 틀리면 화면 호출이 503 이 되고 로그에 `[permission-check] 503 권한 확인 실패` 가 남는다. mcm 을 먼저 띄운다. 급할 때만 `PERMISSION_CHECK_ENABLED=false` 로 끈다 |
 | MCM → Portal 권한 캐시 무효화 | MCM 환경변수 `BFF_INVALIDATE_ROLE_URL`(Portal 의 `…/api/mcm/internal/cache/invalidate-role`, 내부망 https 권장)·`BFF_INTERNAL_SECRET`(Portal 과 같은 값, `BACKEND_CLIENT_KEY` 와 다른 값 — 같거나 저장소 로컬 값이면 운영 Portal 이 거절). 둘 중 하나라도 없으면 부르지 않고 권한 변경은 Portal 캐시 TTL 5분으로 반영된다. 주소는 하나라 Portal A/B 이면 다른 노드는 TTL 로 반영된다(2026-10-03) |
 | Portal 앞단 Nginx · 사용자 IP | Portal 앞 Nginx 는 클라이언트가 보낸 값을 덮어쓴다: `proxy_set_header X-Forwarded-For $remote_addr;`. Portal 은 `TRUSTED_PROXY_HOPS`=앞단 단계 수(Nginx 한 단계면 `1`)로 두고, 그만큼 오른쪽에서 고른 주소 하나만 BE 로 넘긴다. 기본 `0` 은 XFF 를 넘기지 않는다(Next 16 은 소켓 주소를 주지 않아 위조 값과 구별할 수 없다 — `m-mcm/lib/http/forwarded-for.ts`). BE `dmes.client-ip.trusted-proxies` 에 Portal 노드 IP 를 넣으면 rest 경로로 오는 요청에서 그 값을 쓴다. 단 OASIS 경로(`/api/{module}/oasis/*`, 화면 사용 기록 `screenUsage/record` 포함)는 XFF 를 넘기지 않아 BE 에는 Portal IP 가 남는다. `TRUSTED_PROXY_HOPS` ≥ 1 은 Portal 포트가 Nginx 뒤로만 열려 있다는 전제다 — Portal 포트를 사용자망에 직접 노출하지 않는다(2026-10-03) |
 | Portal 공존 조건 | 서로 다른 build가 A/B·rolling 중 공존하고 Server Actions를 사용하면 CI build 입력 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`와 deployment ID를 노드 간 일치시킨다. cache/ISR을 사용하면 공유 저장소 또는 버전 고정 routing 정책 적용 |
@@ -750,7 +751,7 @@ destructive down migration은 DBA 승인 없이 실행하지 않는다.
 | DEP-FE-007 | `pack:zip` 실패가 성공 종료 가능 | 실패 non-zero·cross-platform pack |
 | DEP-FE-008 | public WAS URL client 참조 | prod bundle direct-WAS 참조 0 검증 |
 | DEP-FE-009 | 내부/사용자 헤더 위조 인증우회 가능 | 신뢰헤더 방어·외부 strip·내부 route 차단 |
-| DEP-FE-010 | RBAC 미등록 API 기본허용 가능 | `RBAC_DEFAULT_DENY=true`·negative smoke |
+| DEP-FE-010 | ~~RBAC 미등록 API 기본허용 가능~~ 2026-12-15 해결(기본 차단·REST 허용 목록) | `RBAC_DEFAULT_DENY=false` 가 설정에 남아 있지 않은지 확인·negative smoke |
 | DEP-FE-011 | 필수 env 누락에도 process 기동 가능 | required-env preflight·ready dependency 검증 |
 | DEP-FE-012 | refresh token 저장·세션/CSRF 기준 미완 | HttpOnly/회전전략·CSRF/Origin negative test |
 | DEP-FE-013 | pack이 깨진 symlink를 삭제·계속하고 env 고정 목록만 제거 | 깨진 symlink non-zero·standalone 재귀 `.env*`/secret scan 0 |

@@ -21,7 +21,6 @@ public class McmSecurityDefaults {
     private static final List<String> AUTHENTICATED_ACTIONS = List.of(
             "secUser/myMenus",
             "secUser/myMenusTree",
-            "secUser/myPermissions",
             "secFavorite/**",
             "secStartPgm/**"); // 포털 기본 화면(본인 데이터)
 

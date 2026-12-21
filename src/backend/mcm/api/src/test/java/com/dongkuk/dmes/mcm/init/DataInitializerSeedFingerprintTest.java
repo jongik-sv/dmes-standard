@@ -243,34 +243,29 @@ class DataInitializerSeedFingerprintTest {
      * 뜻을 따로 본다.
      */
     @Test
-    @DisplayName("퍼미션 v2 시드 — SYSADMIN 행 없음, MDM 옛 매핑마다 새 퍼미션 1건(묶음 ∩ 화면 허용 값·빈 BTN 없음), 허용 값 = 카탈로그, 권한 작업대 OBJECT·메뉴")
+    @DisplayName("퍼미션 v2 시드 — SYSADMIN 행 없음, MDM 역할 퍼미션(동작 목록 ∩ 화면 허용 값·빈 BTN 없음), 허용 값 = 카탈로그, 권한 작업대 OBJECT·메뉴")
     void permModelV2SeedRules() {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID IN ('SYSADMIN','ROLE_SYSADMIN')", Integer.class))
                 .as("SYSADMIN 은 퍼미션 행 없이 계산한다(D13)").isZero();
+        // 동작 목록 ∩ 화면 허용 값이 비면 행을 만들지 않는다(m10: dataCsvUploadPop 허용 값 save·validate ∩ 표준 관리자 READ = 없음).
         assertThat(jdbc.queryForList(
-                "SELECT ROLE_ID || '/' || OBJECT_ID FROM MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING WHERE ROLE_ID <> 'SYSADMIN'"
-                        + " MINUS SELECT ROLE_ID || '/' || OBJECT_ID FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM", String.class))
-                .as("옛 역할×오브젝트 매핑(SYSADMIN 제외)마다 새 퍼미션 행이 있다 — 묶음 ∩ 화면 허용 값이 비는 매핑만 빠진다(m10:"
-                        + " dataCsvUploadPop 허용 값 save·validate ∩ READ = 없음)")
-                .containsExactly("MDM_STD_ADMIN/dataCsvUploadPop");
+                "SELECT ROLE_ID FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE OBJECT_ID = 'dataCsvUploadPop' AND ROLE_ID LIKE 'MDM%'", String.class))
+                .containsExactly("MDM_STEWARD");
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE TRIM(BTN_PERM) IS NULL", Integer.class))
                 .as("빈 BTN 퍼미션 없음(D14)").isZero();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE AI_PERM IS NULL", Integer.class))
                 .as("시드 퍼미션의 AI 권한 처음 값 = BTN ∪ POPUP(D48 — NULL 이면 AI 가 못 누른다)").isZero();
-        // BTN = 옛 권한 세트 COMMON ∪ CUSTOM ∪ ACTION(D11) 중 그 화면 허용 값(ObjPermCatalog) 안 토큰, 묶음 순서 그대로(m10).
-        // MDM 세트는 ACTION 칸만 쓴다. headerMng 담당자 = dmb 매트릭스 CONFIRM(D-144).
+        // BTN = 시더 동작 목록(MdmMenuSeeder) 중 그 화면 허용 값(ObjPermCatalog) 안 토큰, 목록 순서 그대로(m10). headerMng 담당자 = dmb 매트릭스 CONFIRM(D-144).
         String stewardHeader = jdbc.queryForObject(
                 "SELECT BTN_PERM FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'MDM_STEWARD' AND OBJECT_ID = 'headerMng'", String.class);
-        String confirmActions = jdbc.queryForObject(
-                "SELECT PERMISSION_ACTION FROM MCMAPUSER.TB_MCM_SEC_PERM WHERE PERMISSION_ID = 'PERM_MDM_CONFIRM'", String.class);
+        String confirmActions = "search,view,export,compare,save,delete,reg,import,validate,execute,copy,restore,lock,unlock,handover,confirm";
         assertThat(stewardHeader).isEqualTo(keepCatalog(confirmActions, "headerMng"))
                 .isEqualTo("search,view,save,delete,copy,lock,unlock,handover,confirm");
-        String editActions = jdbc.queryForObject(
-                "SELECT PERMISSION_ACTION FROM MCMAPUSER.TB_MCM_SEC_PERM WHERE PERMISSION_ID = 'PERM_MDM_EDIT'", String.class);
+        String editActions = "search,view,export,compare,save,delete,reg,import,validate,execute,copy,restore,lock,unlock,handover";
         assertThat(jdbc.queryForObject(
                 "SELECT BTN_PERM FROM MCMAPUSER.TB_MCM_SEC_ROLE_PERM WHERE ROLE_ID = 'MDM_STD_ADMIN' AND OBJECT_ID = 'mdmSample'", String.class))
                 .isEqualTo(keepCatalog(editActions, "mdmSample"))

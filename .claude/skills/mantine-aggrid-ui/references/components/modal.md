@@ -96,7 +96,7 @@ footer 는 본문 맨 아래에 붙는다(`margin-top: auto`). 내용이 창보�
 import { Modal, ModalFill, ModalFillPart } from "@dk-oasis/shared/modal";
 import { AgDataGrid } from "@dk-oasis/shared/grid";
 
-<Modal open title="적용 이력" size="xl" onClose={onClose}>
+<Modal open title="권한 이력" size="xl" onClose={onClose}>
   <ModalFill>
     <div className="my-query-row">{/* 조회 조건 — 제 높이 */}</div>
     <AgDataGrid title="적용" columns={hisCols} data={his} rowKey="APPLY_ID" />            {/* height 없음 = 채움 */}

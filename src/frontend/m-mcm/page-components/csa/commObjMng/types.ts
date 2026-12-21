@@ -25,6 +25,8 @@ export interface CommObjMngFilters {
   edt_OBJECT_TYPE: string;
   /** 2026-11-26 — 접속 경로 ACCESS_TP 일치 ("내부"/"외부" / 빈 값 = 전체). */
   cbo_ACCESS_TP: string;
+  /** 2026-12-19 — 퍼미션 행 유무("N" = 없음, "Y" = 있음 / 빈 값 = 전체). */
+  cbo_PERM_YN: string;
 }
 
 /**

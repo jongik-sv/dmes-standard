@@ -224,9 +224,9 @@
       <bpmn:incoming>flow_apply_end</bpmn:incoming>
     </bpmn:endEvent>
 
-    <!-- ─────────── action: searchHistory — 적용 이력(his) ─────────── -->
+    <!-- ─────────── action: searchHistory — 권한 이력(his) ─────────── -->
     <bpmn:sequenceFlow id="flow_searchHistory" name="searchHistory" sourceRef="actionGateway" targetRef="searchHistoryTask" />
-    <bpmn:serviceTask id="searchHistoryTask" name="적용 이력 조회" camunda:class="commPermBenchService">
+    <bpmn:serviceTask id="searchHistoryTask" name="권한 이력 조회" camunda:class="commPermBenchService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="searchHistory" />
@@ -242,9 +242,9 @@
       <bpmn:incoming>flow_searchHistory_end</bpmn:incoming>
     </bpmn:endEvent>
 
-    <!-- ─────────── action: searchHistoryDtl — 적용 이력 줄(dtl) ─────────── -->
+    <!-- ─────────── action: searchHistoryDtl — 권한 이력 줄(dtl) ─────────── -->
     <bpmn:sequenceFlow id="flow_searchHistoryDtl" name="searchHistoryDtl" sourceRef="actionGateway" targetRef="searchHistoryDtlTask" />
-    <bpmn:serviceTask id="searchHistoryDtlTask" name="적용 이력 줄 조회" camunda:class="commPermBenchService">
+    <bpmn:serviceTask id="searchHistoryDtlTask" name="권한 이력 줄 조회" camunda:class="commPermBenchService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="searchHistoryDtl" />

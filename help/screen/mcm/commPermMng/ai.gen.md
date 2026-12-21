@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4db42c47416e011e63c854977e1db7ffe1f34a1cdc84bd09837edbca67e04014 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0e32a06cbbeb111cbd8b1607835edcb7546b63b25d19ab736f39875a8424bff8 -->
 # PERMISSION 관리 (mcm:csa/commPermMng)
 하는 일: 역할·화면별 버튼과 팝업 퍼미션을 한 목록에서 관리합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

@@ -47,7 +47,7 @@ class OnnxKureEmbeddingEncoderManualTest {
 
     @Test
     void 단건_인코딩이_1024차원_L2정규화_벡터를_낸다() {
-        float[] v = encoder.encode("코일: 압연 후 감아 놓은 강판 (Coil)");
+        float[] v = encoder.encode("코일 (Coil)"); // 입력 형식 in2 = "{표기} ({영문명})"
         assertEquals(1024, v.length);
         TermEmbeddingCodec.assertL2Normalized(v); // 통과하면 예외 없음
     }
@@ -55,7 +55,7 @@ class OnnxKureEmbeddingEncoderManualTest {
     @Test
     void modelId_는_실제_파일_sha256_에서_계산된다() {
         String id = encoder.modelId();
-        assertTrue(id.matches("^KURE-v1/int8-[0-9a-f]{8}/cls-l2/in1$"), "modelId=" + id);
+        assertTrue(id.matches("^KURE-v1/int8-[0-9a-f]{8}/cls-l2/in2$"), "modelId=" + id);
     }
 
     @Test
@@ -63,12 +63,12 @@ class OnnxKureEmbeddingEncoderManualTest {
         int warmup = 3;
         int trials = 20;
         for (int i = 0; i < warmup; i++) {
-            encoder.encode("워밍업 " + i + ": 정의 (Warmup)");
+            encoder.encode("워밍업" + i + " (Warmup)");
         }
         long[] samples = new long[trials];
         for (int i = 0; i < trials; i++) {
             long start = System.nanoTime();
-            encoder.encode("코일-" + i + ": 압연 후 감아 놓은 강판 (Coil)");
+            encoder.encode("코일-" + i + " (Coil)");
             samples[i] = System.nanoTime() - start;
         }
         java.util.Arrays.sort(samples);

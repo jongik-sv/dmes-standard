@@ -2,11 +2,12 @@
 
 > 작성: 2026-09-24 (mdm/TSK-02-02 평가 엔진 설계 + 임베딩 방식 조사)
 > TRD 가정 T6 확정(D-024·D-025). 출처 TSK-02-02 design §6.11~§6.13([tasks/TSK-02-02/design.md](tasks/TSK-02-02/design.md)).
+> 개정: 2026-12-17 결정 7 — 인코딩 입력을 「용어명 (영문명)」으로 바꿨다(정의 뺌, 입력 형식 `in1` → `in2`, §2). 로컬은 모델 파일이 있으면 켠다(§2 「켜기」).
 > 원천 설계(`/Users/jji/project/mdm/docs/design/basic/`)의 행 번호를 `02:533` 처럼 인용한다. `02` 는 `02-term-domain-column.md` 다.
 
 ## 1. 결정 요약
 
-용어 벡터는 원장 `TB_MDM_TERM` 의 칼럼 `EMBEDDING`(SQLite `BLOB`)에 L2 정규화한 float32 little-endian 1024개(4,096바이트)로 두고, 비교는 서버 메모리에서 전수 내적으로 한다(선택안 ①). 원천 02:533 이 정한 "`TB_MDM_TERM.embedding` 칼럼 하나"를 그대로 따르고, DB 벡터 기능에 기대지 않아 운영 DB(Oracle 또는 PostgreSQL, 방언은 아직 더하지 않음)가 어느 쪽이어도 같은 코드 경로를 쓴다. 모델은 KURE-v1 INT8 이고 풀링은 **CLS + L2** 다(INT8 변환본 README 가 적은 masked mean 이 아니다). 벡터를 만든 모델을 적는 `EMBEDDING_MODEL` 값은 `KURE-v1/int8-{model.onnx sha256 앞 8자}/cls-l2/in{입력 형식 버전}` 이고, PoC 파일 기준으로 `KURE-v1/int8-1808718e/cls-l2/in1` 이다. 1만 건 기준 질의 p95 가 22 ms 로 500 ms 기준을 크게 밑돌아 ANN 인덱스나 DB 네이티브 벡터는 필요하지 않다. 현재 모델 벡터가 100,000 건에 이르거나 운영 추천 응답 p95 가 250 ms 에 이르면 방식을 다시 검토한다.
+용어 벡터는 원장 `TB_MDM_TERM` 의 칼럼 `EMBEDDING`(SQLite `BLOB`)에 L2 정규화한 float32 little-endian 1024개(4,096바이트)로 두고, 비교는 서버 메모리에서 전수 내적으로 한다(선택안 ①). 원천 02:533 이 정한 "`TB_MDM_TERM.embedding` 칼럼 하나"를 그대로 따르고, DB 벡터 기능에 기대지 않아 운영 DB(Oracle 또는 PostgreSQL, 방언은 아직 더하지 않음)가 어느 쪽이어도 같은 코드 경로를 쓴다. 모델은 KURE-v1 INT8 이고 풀링은 **CLS + L2** 다(INT8 변환본 README 가 적은 masked mean 이 아니다). 벡터를 만든 모델을 적는 `EMBEDDING_MODEL` 값은 `KURE-v1/int8-{model.onnx sha256 앞 8자}/cls-l2/in{입력 형식 버전}` 이고, PoC 파일 기준으로 `KURE-v1/int8-1808718e/cls-l2/in2` 이다(2026-12-17 입력에서 정의를 빼며 `in1` → `in2`, §2). 1만 건 기준 질의 p95 가 22 ms 로 500 ms 기준을 크게 밑돌아 ANN 인덱스나 DB 네이티브 벡터는 필요하지 않다. 현재 모델 벡터가 100,000 건에 이르거나 운영 추천 응답 p95 가 250 ms 에 이르면 방식을 다시 검토한다.
 
 ## 2. 모델·런타임·입력 형식
 
@@ -19,13 +20,15 @@
 | 토크나이저 | 같은 repo 의 `tokenizer.json`(sha256 `fb3c3b93c46fd5a8634e262e1b7de7da11a18b527aa2282b312952b692781dfd`, Unigram, `<s> … </s>`), DJL `ai.djl.huggingface:tokenizers:0.38.0`, 특수 토큰 추가, 최대 512 토큰. 용어 입력은 최대 100 토큰이라 길이 제한의 영향이 없다 | 파일 직접 확인, `raw-01-info-tokens.txt` |
 | 풀링 | **CLS**(0번 토큰 `<s>`) + **L2 정규화**. 원본 모델의 `1_Pooling/config.json` 이 `pooling_mode_cls_token: true`(mean·max 는 false)이고, `modules.json` 이 Transformer → Pooling → Normalize 다. INT8 변환본 README 는 "masked mean pool + L2" 로 적었지만 원본 설정과 다르므로 따르지 않는다 | 원본 모델 파일, 02:536 |
 | 접두어 | 없다. `config_sentence_transformers.json` 의 `prompts` 가 `{}` 이고 `similarity_fn_name` 은 `cosine` 이다 | 원본 모델 파일 |
-| 입력 형식 | `"{표기}: {정의} ({영문명})"`. 표기·정의·영문명은 `strip()` 한다. 정의가 비면 `": {정의}"` 를 빼고, 영문명이 비면 `" ({영문명})"` 를 뺀다. 의미 번호·맥락·약어는 넣지 않는다 | 02:530·817 "표기 + 정의 + 영문명", PoC `TermCorpus.encodeInput` |
-| 질의 입력 | 추천 API 는 화면이 가진 것만 같은 형식으로 만든다. 표기만 있으면 표기만 쓰고(질의 p95 22 ms), 인라인 등록 팝업처럼 정의·영문명이 있으면 전체 형식을 쓴다(질의 p95 76 ms) | §3 측정 |
+| 입력 형식 | **`"{표기} ({영문명})"`**(입력 형식 `in2`, 2026-12-17 결정 7). 표기·영문명은 `strip()` 하고, 영문명이 비면 `" ({영문명})"` 를 뺀다. 정의·의미 번호·맥락·약어는 넣지 않는다. 옛 형식 `in1` 은 `"{표기}: {정의} ({영문명})"`(D-025, 02:530·817 "표기 + 정의 + 영문명")이었다. 바꾼 까닭: 실제 사전(8,158건)에서 `in1` 벡터에 표기만으로 물으면 점수가 0.6-0.7 로 낮고 합성어와 섞였다. 「용어명 (영문명)」끼리 비교하면 질의 「유형 (Type)」→ Type 0.95 · 타입 0.92 · 구분 0.86 · 종류 0.80, 「작업자 (Worker)」→ 근로자 0.87, 「책임자 (Person in Charge)」→ 담당자 0.86 으로 같은 뜻 용어가 위에 모인다 | 결정 7(2026-12-17 실측), `TermWriter.buildEncodingInput` |
+| 질의 입력 | 추천 API 는 저장 벡터와 같은 `"{표기} ({영문명})"` 로 질의를 만든다. 정의는 질의에도 쓰지 않는다(요청에 와도 무시). 영문명이 없으면 표기만 쓴다. 표기만 쓴 질의 p95 22 ms(§3) | 결정 7 |
+| 재인코딩 조건 | 표기·영문명 중 하나가 바뀌면 저장할 때 다시 인코딩한다(I12). 정의만 고치면 다시 인코딩하지 않는다. 입력 형식 버전이 `in2` 로 바뀌었으므로 기존 `in1` 행은 재인코딩 배치(I11, `EMBEDDING_MODEL <> 현재 값`)가 다시 만든다. 배치 전까지 `in1` 벡터는 추천 캐시에 싣지 않는다(§6 규칙 3) | 결정 7 |
 | 런타임 | ONNX Runtime Java `com.microsoft.onnxruntime:onnxruntime:1.30.0`(CPU), `intraOpNumThreads=4`(설정값, 기본 4), `interOpNumThreads=1`, `SEQUENTIAL`, `ALL_OPT`. 세션 하나를 공유하고 인코딩 호출은 직렬화(세마포어 1)한다. 동시에 실행하면 intra 스레드가 겹쳐 느려진다(intra 10 측정) | §3 측정 |
 | 일괄 인코딩 | 배치 1. CPU 에서는 배치를 키워도 빨라지지 않으므로 길이순 정렬도 필요 없다 | §3 측정 |
+| 켜기 | `mdm.embedding.encoder`(환경 변수 `MDM_EMBEDDING_ENCODER`, 기본 `none`)·`mdm.embedding.model-dir`(`MDM_EMBEDDING_MODEL_DIR`). 운영 기본은 꺼짐이다. 로컬(맥·리눅스) `be-run.sh` 는 `MDM_EMBEDDING_ENCODER` 가 비어 있고 `~/.cache/kure-v1-onnx-int8` 에 `model.onnx`·`tokenizer.json` 이 있으면 `onnx` 로 켠다(2026-12-17). Windows `dmes-up.ps1` 는 `-Kure` 로만 켠다(§7 토크나이저 네이티브) | 결정 7 묶음 |
 | 두는 곳 | mdm 서버 모듈(`src/backend/mdm/lib`)의 의존으로 둔다. 엔진 jar(`maru-mdm-engine`)에는 절대 넣지 않는다(TRD §10). 모델 파일은 서버 파일 경로 설정(예: `mdm.embedding.model-dir`)으로 주고 WAR·저장소에 넣지 않는다. DJL 은 jar 안의 네이티브를 `~/.djl.ai`(또는 `DJL_CACHE_DIR`)에 풀어 쓰므로 그 폴더에 쓰기 권한이 필요하다 | TRD §10 |
 | 메모리 | 모델 적재 후 프로세스 RSS 약 1.3 GB(대부분 JVM 힙 밖 네이티브), 1만 벡터 캐시 약 40 MB 힙. WildFly 기동 옵션과 서버 메모리 산정에 넣는다 | §3 측정 |
-| `EMBEDDING_MODEL` 값(design D4) | `KURE-v1/int8-{model.onnx sha256 앞 8자}/cls-l2/in{입력 형식 버전}`. PoC 파일이면 `KURE-v1/int8-1808718e/cls-l2/in1` 이다. 모델 파일·양자화·풀링·입력 형식 중 하나라도 바뀌면 값이 바뀌어 재인코딩 대상이 된다 | 02:540, TSK-04-02 수용 기준 |
+| `EMBEDDING_MODEL` 값(design D4) | `KURE-v1/int8-{model.onnx sha256 앞 8자}/cls-l2/in{입력 형식 버전}`. PoC 파일이면 `KURE-v1/int8-1808718e/cls-l2/in2` 이다(2026-12-17 전 벡터는 `in1`). 모델 파일·양자화·풀링·입력 형식 중 하나라도 바뀌면 값이 바뀌어 재인코딩 대상이 된다 | 02:540, TSK-04-02 수용 기준 |
 
 ## 3. 측정 요약
 
@@ -78,7 +81,7 @@ TSK-02-03 ERD 와 TSK-04-01 Flyway 가 이 DDL 을 옮긴다. 운영 방언을 �
 ```sql
 -- SQLite (TB_MDM_TERM 의 다른 칼럼은 02 원문대로)
 EMBEDDING        BLOB,             -- float32 LE × 1024 = 4096 bytes, L2 정규화. 인코딩 전 NULL
-EMBEDDING_MODEL  VARCHAR(100),     -- 예 'KURE-v1/int8-1808718e/cls-l2/in1'. EMBEDDING 이 NULL 이면 NULL
+EMBEDDING_MODEL  VARCHAR(100),     -- 예 'KURE-v1/int8-1808718e/cls-l2/in2'. EMBEDDING 이 NULL 이면 NULL
 ```
 
 - 인덱스·CHECK·DB 벡터 함수는 두지 않는다. 길이 검사(4,096바이트)는 애플리케이션이 쓸 때 한다.
@@ -90,8 +93,8 @@ EMBEDDING_MODEL  VARCHAR(100),     -- 예 'KURE-v1/int8-1808718e/cls-l2/in1'. EM
 TSK-04-02 가 구현한다.
 
 1. **엔티티 미매핑**: JPA 엔티티(`TB_MDM_TERM`)는 `EMBEDDING`·`EMBEDDING_MODEL` 을 매핑하지 않는다. 그래야 그리드·상세 조회가 4 KB 를 끌어오지 않고, 용어 저장이 벡터를 덮지 않는다. 읽기와 쓰기는 전용 리포지토리의 네이티브 SQL 로 한다.
-2. **등록·수정**: 표기·정의·영문명 중 하나라도 바뀌면 같은 트랜잭션에서 인코딩해 `UPDATE … SET EMBEDDING = ?, EMBEDDING_MODEL = ?, U_USR_ID…, U_AT…` 를 실행한다. 네이티브 쓰기이므로 감사 칼럼을 SQL 에 명시한다(naming-dialect-rules §2). 모델이 없거나 인코딩이 실패하면 용어 저장은 성공시키고 두 칼럼을 NULL 로 둔다. 다음 재인코딩 배치가 채운다.
-3. **캐시**: 서버 메모리에 `term_id → float[1024]` 를 둔다(현재 `EMBEDDING_MODEL` 값인 행만). 추천을 부를 때마다 **모델 조건 없이** `SELECT COUNT(*), MAX(U_AT) FROM TB_MDM_TERM` 으로 바뀜을 본다. 행 수가 줄었으면(삭제) 전체를 다시 읽는다(1만 행 23 ms). 그 밖에 바뀌었으면 **모델 조건 없이** `U_AT >= 마지막 적재 시각` 인 행을 읽어, `EMBEDDING_MODEL` 이 현재 값인 행은 넣거나 바꾸고, 아닌 행(NULL 포함, 즉 인코딩 실패나 재인코딩 대기)은 캐시에서 뺀다. 이 방식은 서버 인스턴스가 여럿이어도 맞다. 경계 시각은 `>=` 로 겹쳐 읽어 같은 초 안의 쓰기를 놓치지 않는다.
+2. **등록·수정**: 표기·영문명 중 하나라도 바뀌면(2026-12-17 전에는 정의도 포함) 같은 트랜잭션에서 인코딩해 `UPDATE … SET EMBEDDING = ?, EMBEDDING_MODEL = ?, U_USR_ID…, U_AT…` 를 실행한다. 네이티브 쓰기이므로 감사 칼럼을 SQL 에 명시한다(naming-dialect-rules §2). 모델이 없거나 인코딩이 실패하면 용어 저장은 성공시키고 두 칼럼을 NULL 로 둔다. 다음 재인코딩 배치가 채운다.
+3. **캐시**: 서버 메모리에 `term_id → float[1024]` 를 둔다(현재 `EMBEDDING_MODEL` 값인 행만 — 2026-12-17 부터 `TermRecommendationCache` 가 전체 적재·행 갱신 모두 `EMBEDDING_MODEL = 현재 값` 으로 거른다. 인코더가 꺼져 있으면 벡터를 싣지 않는다). 추천을 부를 때마다 **모델 조건 없이** `SELECT COUNT(*), MAX(U_AT) FROM TB_MDM_TERM` 으로 바뀜을 본다. 행 수가 줄었으면(삭제) 전체를 다시 읽는다(1만 행 23 ms). 그 밖에 바뀌었으면 **모델 조건 없이** `U_AT >= 마지막 적재 시각` 인 행을 읽어, `EMBEDDING_MODEL` 이 현재 값인 행은 넣거나 바꾸고, 아닌 행(NULL 포함, 즉 인코딩 실패나 재인코딩 대기)은 캐시에서 뺀다. 이 방식은 서버 인스턴스가 여럿이어도 맞다. 경계 시각은 `>=` 로 겹쳐 읽어 같은 초 안의 쓰기를 놓치지 않는다.
 4. **추천**: 질의 입력을 인코딩하고, 캐시 전체와 내적한 뒤, 자기 자신을 뺀 top-N(기본 5)을 돌려준다. 1차 문자열 추천과 합쳐 보이는 것은 화면 몫이다.
 5. **재인코딩 배치**(최초 구축·모델 교체): `WHERE EMBEDDING_MODEL IS NULL OR EMBEDDING_MODEL <> :current` 인 행을 배치 1·직렬로 인코딩한다(1만 건 약 6분). 진행 중에는 새 값 행끼리만 비교한다(02:540).
 6. **재검토 임계**: **현재 모델 벡터 100,000 건**(전수 비교 p95 51 ms, 캐시 390 MB) 또는 운영 추천 응답 **p95 250 ms**(500 ms 의 절반) 중 먼저 오는 쪽에서 방식을 다시 검토한다. 그때는 병렬 스캔을 먼저 보고, 다음으로 ANN(③)을 본다. 원천 전망은 "많아야 수만 건"(02:533)이다.

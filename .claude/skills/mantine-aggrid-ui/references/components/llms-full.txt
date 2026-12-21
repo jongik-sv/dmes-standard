@@ -4344,7 +4344,7 @@ footer 는 본문 맨 아래에 붙는다(`margin-top: auto`). 내용이 창보�
 import { Modal, ModalFill, ModalFillPart } from "@dk-oasis/shared/modal";
 import { AgDataGrid } from "@dk-oasis/shared/grid";
 
-<Modal open title="적용 이력" size="xl" onClose={onClose}>
+<Modal open title="권한 이력" size="xl" onClose={onClose}>
   <ModalFill>
     <div className="my-query-row">{/* 조회 조건 — 제 높이 */}</div>
     <AgDataGrid title="적용" columns={hisCols} data={his} rowKey="APPLY_ID" />            {/* height 없음 = 채움 */}
@@ -5834,6 +5834,7 @@ import { WidgetFrame } from "@dk-oasis/shared/widget";
 - 사용자 확인: `useCurrentUserState(enabled)` — 셸의 `/api/auth/me` 요청을 함께 쓴다. 사용자 없음·로그아웃 중(`loggingOutRef`)에는 불러오지도 저장하지도 않는다.
 - 상태: `useWidgetDock({ enabled, userId, registry, registryStatus, store, isSaveBlocked })` — 불러오기, 조작 뒤 `DOCK_SAVE_DELAY_MS`(400ms) 디바운스 저장, 언마운트·사용자 바뀜·`pagehide` 때 남은 저장. 등록부가 `ready` 면 `sanitizeDockWindows` 로 없는·사용 중지·floatable 아닌 위젯 창을 정리해 저장한다.
 - 머리: `Header toolsSlot` 에 `DockToolsMenu`(목록은 `useDockableEntries(registry)` = `listDockableEntries`, 제목순).
+  `toolsSlot` 순서는 「캡처」(`portal-capture`, 활성 탭을 PNG 로 내려받고 클립보드에도 넣음, snapdom 사용, 도크가 없어도 셸이 늘 그림) → 「녹화」(`portal-record`, 시험판. 화면 공유 창에서 고른 화면을 초당 10장 동영상으로 녹화해 MP4·WebM 으로 내려받음, getDisplayMedia·MediaRecorder 사용, 크롬·엣지는 CropTarget 으로 탭 화면 영역만 자름, 녹화 중에는 빨간 점과 「중지 0:12」 를 보이고 누르거나 브라우저 「공유 중지」 로 멈춤, 장면은 고정 크기 canvas(16 배수·긴 변 1920 이하·2.5Mbps)로 옮겨 녹화함(녹화 중 화면 크기가 바뀌어도 QuickTime 에서 멈추지 않게), 녹화 중에는 표시 층(`record-overlay.ts`)이 포인터 강조 원·클릭(더블·오른쪽 구분)과 대상 이름표·드래그 선과 「드롭: 대상」·특수 키(Enter·Esc·Tab·F키·Ctrl/⌘ 조합만, 입력 글자는 안 보임)·오류 띠(window error·unhandledrejection·console.error·Mantine 오류 알림, 바로 앞 동작 포함)를 그려 영상에 함께 찍고 멈추면 같은 이름의 `-events.txt` 동작 기록도 내려받음, 녹화 중 「캡처」 는 snapdom 대신 녹화 장면 한 장을 씀, https·localhost 가 아니거나 지원하지 않는 브라우저면 막고 title 로 이유를 보임) → 「도구」 → 옆 칸 단추(`sidePanel` 일 때)다.
 - 창 층: `WidgetDockLayer` 를 AppShell 최상위(탭 슬롯 바깥)에 둔다. `position: fixed; inset: 0; pointer-events: none`, z-index `WIDGET_DOCK_Z_INDEX`(160 — 사이드바 컨테이너가 z 150 쌓임 맥락이라 폭 조절 손잡이가 창 위로 새지 않고, Mantine 모달 200·팝오버 300 아래. 탭 화면 안 드롭다운은 z 1000 이라 창 위에 보인다). 접힌 아이콘은 `dockStackOrder` 로 펼친 창들보다 항상 위에 그린다. 화면 크기는 창이 있을 때만 층이 rAF 로 구독한다. 등록부에 아직 없는 창은 그리지 않고 상태에만 남긴다.
 
 ### 화면 문맥 전달(2026-10-06)

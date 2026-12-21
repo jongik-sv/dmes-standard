@@ -34,6 +34,7 @@ import com.dongkuk.dmes.mdm.dma.naming.LabelSuggestion;
 import com.dongkuk.dmes.mdm.dma.naming.NameComposition;
 import com.dongkuk.dmes.mdm.dma.naming.NameToken;
 import com.dongkuk.dmes.mdm.dma.naming.TermCandidate;
+import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
 import com.dongkuk.dmes.mdm.dma.naming.TermEntry;
 import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
 import com.dongkuk.dmes.mdm.entity.MdmColumn;
@@ -574,8 +575,11 @@ public class ColumnMngService {
     }
 
     private void validateFields(ColumnMngSaveRequest req, String columnName, String physName) {
-        if (!NamingRules.STD_PHYS_NAME.matcher(physName).matches()) {
-            throw invalid("표준 물리명은 영문 대문자·숫자를 밑줄로 이은 형식이어야 합니다");
+        if (!NamingRules.COLUMN_PHYS_NAME.matcher(physName).matches()) {
+            throw invalid("표준 물리명은 영문 대문자·숫자(숫자 자리는 {N})를 밑줄로 이은 형식이어야 합니다");
+        }
+        if (NamingRules.slotCount(columnName) != NamingRules.slotCount(physName)) {
+            throw invalid("논리명과 표준 물리명의 숫자 자리 {N} 개수가 다릅니다");
         }
         maxLength(columnName, NamingRules.COLUMN_NAME_MAX, "논리명");
         maxLength(physName, NamingRules.CODE_MAX, "표준 물리명");
@@ -869,6 +873,8 @@ public class ColumnMngService {
         row.put("senseNo", selected == null ? null : selected.senseNo());
         row.put("engAbbr", selected == null ? null : selected.engAbbr());
         row.put("abbr", token.abbr());
+        // 논리명에 쓰인 낱말 — 동의어로 찾았으면 입력한 말, 아니면 대표 용어 이름(D-170)
+        row.put("word", ColumnNameComposer.wordOf(token));
         List<Map<String, Object>> candidates = new ArrayList<>();
         for (TermCandidate c : token.candidates()) {
             Map<String, Object> cand = new LinkedHashMap<>();
@@ -879,6 +885,8 @@ public class ColumnMngService {
             cand.put("context", c.term().context());
             cand.put("engAbbr", c.term().engAbbr());
             cand.put("via", c.via().name());
+            // 화면 「사용할 말」 후보 — 대표 용어 이름 + 이 동의어들(D-170)
+            cand.put("synonyms", TermDictionary.synonymWords(c.term()));
             candidates.add(cand);
         }
         row.put("candidates", candidates);

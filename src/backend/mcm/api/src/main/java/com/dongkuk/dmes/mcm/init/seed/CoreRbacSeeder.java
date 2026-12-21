@@ -5,11 +5,11 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
 /**
- * 코어 RBAC 시드 — admin 사용자·비밀번호, SYSADMIN 역할그룹·역할, PERM_ALL, mcm 화면 OBJECT 와 ROLE_MAPPING
+ * 코어 RBAC 시드 — admin 사용자·비밀번호, SYSADMIN 역할그룹·역할, mcm 화면 OBJECT, 오브젝트 허용 값
  * (2026-10-04 DataInitializer 분할, 분할 전 {@code seedMcmSecRbac} 앞부분).
  *
- * <p>PERM_ALL 의 action 목록({@code allActions})은 {@link #seedCoreRbac()} 안에 선언한다. 소스 대조 시험(mcm-core
- * ScreenUsageOasisContractTest · mdm MdmOasisActionVocabularyTest)이 그 선언을 이 파일에서 문자열로 읽는다.
+ * <p>SYSADMIN 은 퍼미션 행 없이 오브젝트 허용 값({@link #fillObjPermFromCatalog()})으로 계산한다(D13). 옛 묶음 표
+ * TB_MCM_SEC_PERM·TB_MCM_SEC_ROLE_MAPPING 은 V52 가 지웠다.
  */
 public final class CoreRbacSeeder extends SeedSupport {
 
@@ -26,8 +26,7 @@ public final class CoreRbacSeeder extends SeedSupport {
     }
 
     /**
-     * 사용자·역할·권한·OBJECT·ROLE_MAPPING 멱등 적재. 모든 INSERT 는 존재 검증 후 skip.
-     * PERM_ALL 의 PERMISSION_ACTION 은 메서드 안 {@code allActions} 선언의 콤마 텍스트다(토큰 순서가 곧 컬럼 값).
+     * 사용자·역할·OBJECT 멱등 적재. 모든 INSERT 는 존재 검증 후 skip.
      */
     public void seedCoreRbac() {
         // TB_MCM_SEC_USER — admin
@@ -88,7 +87,7 @@ public final class CoreRbacSeeder extends SeedSupport {
                 "VALUES ('SYSADMIN', N'시스템관리자', N'전체 권한', 'Y', SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
 
         // 기존 잔존 "ROLE_SYSADMIN" row 가 있다면 swap UPDATE — 멱등성 (신규 클린 DB 무영향).
-        // 외래키 (TB_MCM_SEC_ROLEGROUP_MAPPING.ROLE_ID / TB_MCM_SEC_ROLE_MAPPING.ROLE_ID) 도 동시 UPDATE.
+        // 외래키 (TB_MCM_SEC_ROLEGROUP_MAPPING.ROLE_ID) 도 동시 UPDATE.
         cleanupLegacyRoleSysadmin();
 
         // TB_MCM_SEC_ROLEGROUP_MAPPING — (ROLE_GROUP_SYSADMIN, SYSADMIN)
@@ -98,114 +97,6 @@ public final class CoreRbacSeeder extends SeedSupport {
                 new String[]{"ROLE_GROUP_SYSADMIN", "SYSADMIN"},
                 "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING (ROLE_GROUP_ID, ROLE_ID" + AUDIT_COLS + ") " +
                 "VALUES ('ROLE_GROUP_SYSADMIN', 'SYSADMIN'" + AUDIT_VALS + ")");
-
-        // PERM_ALL (전체 권한) 의 action 목록 — 아래 TB_MCM_SEC_PERM INSERT 와 ensurePermAllActions 가 쓴다.
-        // 소스 대조 시험(mcm-core ScreenUsageOasisContractTest · mdm MdmOasisActionVocabularyTest)이 이 선언을
-        // 이 파일에서 문자열로 읽는다. 선언 모양(변수 이름·String.join)을 바꾸면 두 시험도 함께 고친다.
-        String allActions = String.join(",",
-                "search", "save", "delete", "import", "export", "reg",
-                "confirm", "cancel", "approve", "reject", "copy",
-                "deleteCmUser", "reRegCmUser", "regCmUser", "pwdinit",
-                "searchUserRoleGrp", "saveUserRoleGrp",
-                "searchRoleGrp", "saveUserRoleGrpCopy",
-                "commonUserDept", "commonList",
-                "searchObj", "searchCmMenu", "searchMenuGrp", "saveCmMenu",
-                "searchCmMenuFld", "saveCmMenuFld",
-                // 2026-11-26 — 메뉴 관리 「메뉴 셋에 없는 오브젝트」(services/csa/commMenuMng.bpmn). 이미 시드된 DB 는 ensurePermAllActions 가 덧붙인다.
-                "searchUnplacedObj",
-                "searchCmRole", "saveCmRole",
-                "searchCmRoleMap", "saveCmRoleMap",
-                "searchCmPerm", "lov",
-                "searchDetail", "saveDetail",
-                "searchObjectLov", "searchSystemLov", "searchDeptLov",
-                "searchCmRoleGrp", "saveCmRoleGrp",
-                "searchCmRoleGrpMap", "saveCmRoleGrpMap",
-                "searchCmRoleGrpMenu",
-                "searchCmUser", "saveCmUser",
-                "searchCmObj", "saveCmObj",
-                "searchUserList",
-                "execute", "validate", "analyze", "view",
-                "activate", "deactivate", "compare", "restore",
-                "apply", "release", "calculate",
-                // TSK-08-02 D4 — mdm DRAFT 소유권(선점·해제·넘기기). mdm MdmActions·MdmPermissions 와 같은 이름.
-                "lock", "unlock", "handover",
-                // 2026-10-02 — 공지사항 관리(services/lsh/noticeMgmt.bpmn, 10-07 mls→mcm 이전) 게시상태 변경. 이 토큰이 없어 SYSADMIN 도
-                //   게시중지가 403 이었다. 이미 시드된 DB 는 아래 ensurePermAllActions 가 끝에 덧붙인다.
-                "changeStatus",
-                // 2026-10-02 — mcm 화면 사용 통계(services/csa/screenUsageStat.bpmn) 6개 action. 이미 시드된 DB 는
-                //   아래 ensurePermAllActions 가 덧붙인다. screenUsage/record 는 AUTH_ONLY 라 여기 넣지 않는다.
-                "overview", "byScreen", "byDept", "byUser", "unused", "history",
-                // 2026-10-02 — mcm 위젯관리(services/csa/commWidgetMng.bpmn) action 과 미디어 올리기(REST upload).
-                //   search·save·delete 는 위에 있다. 사용자용 widgetDef·widgetData·widgetExt·widgetChat·widgetMemo·widgetMedia 는 AUTH_ONLY 라 넣지 않는다.
-                "previewQuery", "searchLayouts", "loadLayout", "saveLayout", "deleteLayout", "searchDepts", "upload",
-                // 2026-10-05 — 위젯관리 기본 탭 action(docs/widget-2026-10/design-widget-tabs.md §3.2). 이미 시드된 DB 는
-                //   ensurePermAllActions 가 덧붙인다. 사용자용 secWidget 의 resetTab·shareTab·searchUsers 는 AUTH_ONLY 라 넣지 않는다.
-                "loadDefaultTabs", "saveDefaultTab", "deleteDefaultTab", "reorderDefaultTabs",
-                // 2026-10-02 — MDM 캐시 관리(csa/mdmCacheMng) 재등록 버튼. 이미 시드된 DB 는 ensurePermAllActions 가 덧붙인다.
-                "reload",
-                // 2026-10-08 — analog DB 뷰어(ADR-0002) REST 경유 action. BFF REST 신경로 규약의
-                //   permKey 가 `{objId}/{action}` = `dbViewer/query` 라 이 토큰이 없으면 SYSADMIN 도 403 이다.
-                //   (아래 코멘트 블록은 인자 열 끝이라 다음 토큰이 이어지도록 쉼표를 남긴다)
-                "query",
-                // 2026-10-09 — 예약 작업 관리(services/csa/jobSchedMng.bpmn) action. save·delete·history 는 위에 있다.
-                //   이미 시드된 DB 는 ensurePermAllActions 가 덧붙인다.
-                "list", "get", "setUse", "runNow", "cronPreview", "handlers",
-                // 2026-10-09 — 예약 작업 관리 수집 값 읽기(jobSchedMng collectData). 읽기 전용이라도 여기 없으면 SYSADMIN 도 403 이다.
-                "collectData",
-                // 2026-10-10 — 맞춤 레포트(services/cmq/userQueryMng.bpmn·cmq/userQuery.bpmn, 스펙 2026-10-10 §3).
-                //   search·get·save·delete·previewQuery·validate·searchUserList·searchDepts 는 위에 있다.
-                //   myList·getDef·run 은 일반 역할용 PERM_USRQ_USE 에도 같이 들어 있다(아래 insertIfAbsent).
-                "searchAssign", "saveAssign", "myList", "getDef", "run",
-                // 2026-11-27 — 권한 작업대(services/csa/commPermBench, docs/perm-bench/decompose.md 0.3절). apply 는 위에 있다.
-                //   D13 이후 이 목록은 어휘 목록이다. 퍼미션 모델 v2 의 SYSADMIN 은 오브젝트 허용 값으로 계산하고, 이 목록은 옛 PERM_ALL
-                //   행(legacy 되돌림·r3 전 런타임)에만 들어간다. 이미 시드된 DB 는 ensurePermAllActions 가 덧붙인다.
-                "searchBench", "searchMenuTree", "explain", "searchRolePerm",
-                "loadDraft", "saveDraft", "discardDraft", "impact",
-                "searchHistory", "searchHistoryDtl",
-                // 2026-11-27 — 옛 화면 3종 새 설계(decompose.md 0.4절). commObjMng 의 searchObjPerm·searchObjMenu,
-                //   commRoleMng 의 searchFolderObj·searchRoleGroups, commPermMng 의 searchPermOne. lov 는 위에 있다.
-                "searchObjPerm", "searchObjMenu", "searchFolderObj", "searchRoleGroups", "searchPermOne",
-                // 2026-12-04 — 도움말(services/roleManagement/helpDoc.bpmn). read = 사용자 문서, readIt = IT 문서.
-                //   이미 시드된 DB 는 ensurePermAllActions 가 덧붙인다.
-                "read", "readIt"
-
-                // ── 업무 모듈을 붙일 때 여기에 해당 모듈의 OASIS action 을 추가한다 ──────────────
-                // 본 목록은 PERM_ALL 의 PERMISSION_ACTION 이며, UserPermCache 가 콤마 분할해 PermKey
-                // (`{objId}/{action}`) 를 만든다. **여기에 없는 action 은 SYSADMIN 도 403 이다.**
-                // 증상이 조용해서 추적이 어렵다 — 조회 1건은 되는데 콤보/팝업/저장만 죽는 형태로 나타난다.
-                // 목록 정본 = 각 모듈 BPMN 의 actionGateway 분기명 전수:
-                //   grep -h 'sourceRef="actionGateway"' src/backend/{모듈}/**/services/**/*.bpmn
-                // 화면을 추가할 때마다 함께 갱신할 것.
-        );
-
-        // TB_MCM_SEC_PERM — PERM_ALL (전체 권한).
-        // PERMISSION_ACTION 에 모든 action 콤마 텍스트 (UserPermCache 가 콤마 분할 후 PermKey 빌드).
-        insertIfAbsent(
-                "TB_MCM_SEC_PERM", "PERMISSION_ID", "PERM_ALL",
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM " +
-                "(PERMISSION_ID, PERMISSION_NM, PERMISSION_DESC, PERMISSION_COMMON, PERMISSION_ACTION, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('PERM_ALL', N'전체 권한', N'SYSADMIN 전체 접근', " +
-                "'search,save,delete,import,export', " +
-                "'" + escapeSql(allActions) + "', " +
-                "'Y', SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-        ensurePermAllActions(allActions);
-
-        // TB_MCM_SEC_PERM — PERM_USRQ_USE (맞춤 레포트 사용, 스펙 2026-10-10-user-query-program-design §3).
-        // 일반 역할이 맞춤 레포트 조회(cmq/userQuery)를 쓰는 세트다 — 운영자가 역할에 매핑한다(이 시드는 SYSADMIN 만 PERM_ALL 로 둔다).
-        // insert-if-absent 라 이미 있는 DB 의 값을 덮어쓰지 않는다.
-        insertIfAbsent(
-                "TB_MCM_SEC_PERM", "PERMISSION_ID", "PERM_USRQ_USE",
-                "INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM " +
-                "(PERMISSION_ID, PERMISSION_NM, PERMISSION_DESC, PERMISSION_COMMON, PERMISSION_ACTION, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE" + AUDIT_COLS + ") " +
-                "VALUES ('PERM_USRQ_USE', N'맞춤 레포트 사용', N'맞춤 레포트 조회 화면 실행', " +
-                "'myList,getDef,run', " +
-                "'myList,getDef,run', " +
-                "'Y', SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
-        // 2026-10-10 화면 이름 변경(공용 쿼리 조회 → 맞춤 레포트 조회)을 이미 시드된 DB 에도 — 옛 시드 값 그대로인 행만 고친다(멱등).
-        nq("UPDATE MCMAPUSER.TB_MCM_SEC_PERM SET PERMISSION_NM = N'맞춤 레포트 사용' "
-         + " WHERE PERMISSION_ID = 'PERM_USRQ_USE' AND PERMISSION_NM = N'공용 쿼리 사용'").executeUpdate();
-        nq("UPDATE MCMAPUSER.TB_MCM_SEC_PERM SET PERMISSION_DESC = N'맞춤 레포트 조회 화면 실행' "
-         + " WHERE PERMISSION_ID = 'PERM_USRQ_USE' AND PERMISSION_DESC = N'공용 쿼리 조회 화면 실행'").executeUpdate();
 
         // TB_MCM_SEC_OBJ — csa 7 화면 OBJECT 시드 (W1~W9).
         //   2026-10-16 — 옛 마스터코드·업무기준 프로그램(cma 4·cme 1·cmb 7·csa commSyncMng)은 걷어냈다(후속은 mdm).
@@ -217,19 +108,6 @@ public final class CoreRbacSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent("commUserMng",         "사용자 관리",      "mcm");
         insertMcmSecObjIfAbsent("commPermMng",         "PERMISSION 관리",              "mcm");
         insertMcmSecObjIfAbsent("commUserRoleCopy",    "사용자 권한 일괄 등록", "mcm");
-
-        // TB_MCM_SEC_ROLE_MAPPING — SYSADMIN x 7 OBJECT x PERM_ALL = 7 rows
-        //   2026-11-27 perm-bench D13 — 옛 표 줄만 둔다(legacy 되돌림용). 새 TB_MCM_SEC_ROLE_PERM 에는 SYSADMIN 행을 넣지 않는다.
-        for (String objId : new String[]{
-                "commObjMng", "commMenuMng", "commRoleMng", "commRoleGrpMng", "commUserMng",
-                "commPermMng", "commUserRoleCopy"}) {
-            insertIfAbsentComposite(
-                    "TB_MCM_SEC_ROLE_MAPPING",
-                    new String[]{"ROLE_ID",  "OBJECT_ID", "PERMISSION_ID"},
-                    new String[]{"SYSADMIN", objId,       "PERM_ALL"},
-                    "INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID" + AUDIT_COLS + ") " +
-                    "VALUES ('SYSADMIN', '" + escapeSql(objId) + "', 'PERM_ALL'" + AUDIT_VALS + ")");
-        }
     }
 
     /**
@@ -245,7 +123,6 @@ public final class CoreRbacSeeder extends SeedSupport {
      * <p>처리 순서 (FK 영향 회피):
      * <ol>
      *   <li>TB_MCM_SEC_ROLEGROUP_MAPPING.ROLE_ID 변경 (자식)</li>
-     *   <li>TB_MCM_SEC_ROLE_MAPPING.ROLE_ID 변경 (자식)</li>
      *   <li>TB_MCM_SEC_ROLE.ROLE_ID 변경 (부모)</li>
      * </ol>
      *
@@ -276,14 +153,11 @@ public final class CoreRbacSeeder extends SeedSupport {
             int dRgm = nq(
                     "DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING WHERE ROLE_ID = 'ROLE_SYSADMIN'")
                     .executeUpdate();
-            int dRm = nq(
-                    "DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING WHERE ROLE_ID = 'ROLE_SYSADMIN'")
-                    .executeUpdate();
             int dRole = nq(
                     "DELETE FROM MCMAPUSER.TB_MCM_SEC_ROLE WHERE ROLE_ID = 'ROLE_SYSADMIN'")
                     .executeUpdate();
-            log.info("[DataInitializer] legacy ROLE_SYSADMIN cleanup (SYSADMIN 충돌) — RGM={} RM={} ROLE={}",
-                    dRgm, dRm, dRole);
+            log.info("[DataInitializer] legacy ROLE_SYSADMIN cleanup (SYSADMIN 충돌) — RGM={} ROLE={}",
+                    dRgm, dRole);
             return;
         }
         // SYSADMIN row 미존재 → 단순 UPDATE swap (자식 먼저).
@@ -291,16 +165,12 @@ public final class CoreRbacSeeder extends SeedSupport {
                 "UPDATE MCMAPUSER.TB_MCM_SEC_ROLEGROUP_MAPPING SET ROLE_ID = 'SYSADMIN' " +
                 "WHERE ROLE_ID = 'ROLE_SYSADMIN'")
                 .executeUpdate();
-        int uRm = nq(
-                "UPDATE MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING SET ROLE_ID = 'SYSADMIN' " +
-                "WHERE ROLE_ID = 'ROLE_SYSADMIN'")
-                .executeUpdate();
         int uRole = nq(
                 "UPDATE MCMAPUSER.TB_MCM_SEC_ROLE SET ROLE_ID = 'SYSADMIN' " +
                 "WHERE ROLE_ID = 'ROLE_SYSADMIN'")
                 .executeUpdate();
-        log.info("[DataInitializer] legacy ROLE_SYSADMIN UPDATE swap — RGM={} RM={} ROLE={}",
-                uRgm, uRm, uRole);
+        log.info("[DataInitializer] legacy ROLE_SYSADMIN UPDATE swap — RGM={} ROLE={}",
+                uRgm, uRole);
     }
 
     /**
@@ -374,13 +244,12 @@ public final class CoreRbacSeeder extends SeedSupport {
      * 행 토큰(SYSADMIN 제외, D12 — V21 과 같은 규칙, 토큰 정렬).
      *
      * <p>SYSADMIN 은 퍼미션 행 없이 「모든 사용 오브젝트 × (BTN_PERM ∪ POPUP_PERM)」으로 계산한다(D13). 그래서 SYSADMIN 의 새
-     * 퍼미션 행은 시드하지 않는다(PERM_ALL → 새 표 시드 중단). 옛 PERM_ALL 행과 SYSADMIN × OBJECT × PERM_ALL 옛 매핑은 그대로 둔다 —
-     * {@code mcm.security.perm-model=legacy} 되돌림과 런타임 전환(r3) 전 코드가 그 행을 읽는다(D10).
+     * 퍼미션 행은 시드하지 않는다.
      *
      * @return 고친 칸 수
      */
     public int fillObjPermFromCatalog() {
-        // D12 — 허용 값 = (그 오브젝트의 새 퍼미션 행 토큰, 곧 PERM_ALL 아닌 묶음 토큰) ∪ 카탈로그 action. V21 과 같은 규칙·같은 정렬이다.
+        // D12 — 허용 값 = (그 오브젝트의 새 퍼미션 행 토큰, SYSADMIN 제외) ∪ 카탈로그 action. V21 과 같은 규칙·같은 정렬이다.
         //   퍼미션 토큰을 빼면 시드한 MDM 퍼미션이 오브젝트 허용 값 밖(⊆ 위반, D15)이 되어 계산에서 빠지고 다시 저장할 수 없다.
         java.util.Map<String, java.util.Set<String>> btn = new java.util.TreeMap<>();
         java.util.Map<String, java.util.Set<String>> popup = new java.util.TreeMap<>();
@@ -428,7 +297,7 @@ public final class CoreRbacSeeder extends SeedSupport {
      * 공통관리자(COMM_ADMIN)·로그 분석자(LOG_ANALYST) 역할과 1:1 역할 그룹, 그룹↔역할, 역할 퍼미션(TB_MCM_SEC_ROLE_PERM) 시드.
      * MDM 표준 관리자(MdmMenuSeeder.seedMdmRbac)와 같은 모양이고 모두 있으면 건너뛴다(관리자 수정 보존 — 퍼미션 행도 없을 때만 넣는다).
      *
-     * <p>퍼미션 모델 v2 행만 넣는다(옛 TB_MCM_SEC_PERM·ROLE_MAPPING 묶음 없음 — legacy 되돌림에서는 두 역할이 화면 권한을 받지 않는다).
+     * <p>퍼미션 행(TB_MCM_SEC_ROLE_PERM)만 넣는다.
      * 공통관리자 버튼 = {@link ObjPermCatalog#btnPerm} 그대로(화면 허용 값 전부). 오브젝트 행이 없으면(그 화면 시드가 없는 배포) 그 줄은 건너뛴다.
      * 공통관리자는 SYSADMIN 이 아니다 — 시스템관리자 권한·SYSADMIN 전용 오브젝트를 주거나 SYSADMIN 계정을 바꾸는 일은
      * {@code SysadminGuard.requireSysadmin} 이 막는다. 모든 오브젝트 시드와 {@link #fillObjPermFromCatalog} 뒤에 부른다(퍼미션 행 FK = OBJECT).

@@ -35,11 +35,11 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * perm-bench r2 — {@link V2PermGraphLoader}·{@link LegacyPermGraphLoader} 를 실제 Oracle(clone PDB)에서 돌린다.
+ * perm-bench r2 — {@link V2PermGraphLoader} 를 실제 Oracle(clone PDB)에서 돌린다.
  *
  * <p>작성자: @jongik-sv
  * <p>작성일: 2026-11-27
- * <p>내용: 범위(사람·역할로 좁힘, objects·menus 는 늘 전체), 칸 읽기(USE_TP·유효 기간·토큰), 옛 줄 합치기(D11), IN 900개 나눔.
+ * <p>내용: 범위(사람·역할로 좁힘, objects·menus 는 늘 전체), 칸 읽기(USE_TP·유효 기간·토큰), IN 900개 나눔.
  * 표는 시험 앞뒤에 비운다.
  */
 @SpringJUnitConfig(PermGraphLoaderOraTest.Config.class)
@@ -55,15 +55,13 @@ class PermGraphLoaderOraTest {
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory emf) { return new JpaTransactionManager(emf); }
         @Bean JdbcTemplate jdbcTemplate(DataSource ds) { return new JdbcTemplate(ds); }
         @Bean V2PermGraphLoader v2PermGraphLoader() { return new V2PermGraphLoader(); }
-        @Bean LegacyPermGraphLoader legacyPermGraphLoader() { return new LegacyPermGraphLoader(); }
     }
 
     @Autowired V2PermGraphLoader v2;
-    @Autowired LegacyPermGraphLoader legacy;
     @Autowired JdbcTemplate jdbc;
 
     private static final List<String> TABLES = List.of(
-            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_ROLE_MAPPING", "TB_MCM_SEC_PERM", "TB_MCM_SEC_USER_MAPPING",
+            "TB_MCM_SEC_ROLE_PERM", "TB_MCM_SEC_USER_MAPPING",
             "TB_MCM_SEC_USER_TEAM", "TB_MCM_SEC_DEPT_ROLEGROUP",
             "TB_MCM_SEC_ROLEGROUP_MAPPING", "TB_MCM_SEC_ROLEGROUP", "TB_MCM_SEC_ROLE",
             "TB_MCM_SEC_MENU", "TB_MCM_SEC_MENU_FLD", "TB_MCM_SEC_OBJ");
@@ -107,15 +105,6 @@ class PermGraphLoaderOraTest {
     private void perm(String role, String obj, String btn, String popup, String ai) {
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_PERM (ROLE_ID, OBJECT_ID, BTN_PERM, POPUP_PERM, AI_PERM, DATA_PERM) VALUES (?, ?, ?, ?, ?, 'd1')",
                 role, obj, btn, popup, ai);
-    }
-
-    private void oldPerm(String id, String common, String custom, String action, String popup) {
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_PERM (PERMISSION_ID, PERMISSION_NM, PERMISSION_COMMON, PERMISSION_CUSTOM, PERMISSION_ACTION, POPUP_BTN, USE_TP) "
-                + "VALUES (?, ?, ?, ?, ?, ?, 'N')", id, id, common, custom, action, popup);
-    }
-
-    private void oldMap(String role, String obj, String permId) {
-        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_SEC_ROLE_MAPPING (ROLE_ID, OBJECT_ID, PERMISSION_ID) VALUES (?, ?, ?)", role, obj, permId);
     }
 
     private void fld(String id, String parent, String viewYn, String useTp) {
@@ -240,7 +229,6 @@ class PermGraphLoaderOraTest {
                 .containsOnlyKeys("uOpen", "uToday");
         assertThat(v2.loadForRoles(Set.of("R1")).userGroups()).containsOnlyKeys("uOpen", "uToday");
         assertThat(v2.loadAll().userGroups()).containsOnlyKeys("uOpen", "uToday");
-        assertThat(legacy.loadAll().userGroups()).containsOnlyKeys("uOpen", "uToday");
     }
 
     @Test
@@ -255,80 +243,6 @@ class PermGraphLoaderOraTest {
         Set<String> ids = IntStream.range(0, 1900).mapToObj(i -> "user" + i).collect(Collectors.toCollection(HashSet::new));
 
         assertThat(v2.loadForUsers(ids).userGroups()).hasSize(1900);
-    }
-
-    @Test
-    @DisplayName("legacy: 옛 줄 여럿 = 행 하나, BTN = COMMON ∪ CUSTOM ∪ ACTION, POPUP = POPUP_BTN, 허용 값 = 옛 줄 전체 합집합")
-    void legacyMerge() {
-        obj("objA", "mcm", "Y", null, null);
-        obj("objB", "mcm", "Y", null, null);
-        role("R1", "Y");
-        role("R9", "Y");
-        group("G1", "Y", "R1");
-        user("u1", "G1");
-        oldPerm("P1", "search", "save", null, "openPop");
-        oldPerm("P2", null, null, "approve,search", null);
-        oldPerm("P3", "delete", null, null, "zoomPop");
-        oldMap("R1", "objA", "P1");
-        oldMap("R1", "objA", "P2");
-        oldMap("R1", "objA", "P_GONE");   // 없는 퍼미션 = 건너뜀
-        oldMap("R9", "objA", "P3");       // 다른 역할 줄도 허용 값에는 들어간다
-
-        PermGraph g = legacy.loadForUsers(Set.of("u1"));
-
-        assertThat(g.rolePerms()).containsOnlyKeys("R1");
-        RolePerm p = g.rolePerms().get("R1").get("objA");
-        assertThat(p.btnPerm()).containsExactly("search", "save", "approve");
-        assertThat(p.popupPerm()).containsExactly("openPop");
-        ObjMeta a = g.objects().get("objA");
-        assertThat(a.btnPerm()).containsExactlyInAnyOrder("search", "save", "approve", "delete");
-        assertThat(a.popupPerm()).containsExactlyInAnyOrder("openPop", "zoomPop");
-        assertThat(g.objects().get("objB").btnPerm()).isEmpty();
-        assertThat(new DefaultPermResolver().actionsOf(g, "u1"))
-                .isEqualTo(Map.of("objA", Set.of("search", "save", "approve", "openPop")));
-    }
-
-    @Test
-    @DisplayName("legacy 되돌림 = 옛 동작: 역할·그룹·오브젝트 USE_TP·유효 기간을 보지 않고, 없는 퍼미션 줄도 메뉴는 보인다")
-    void legacyIgnoresUsage() {
-        obj("objA", " ", "N", null, null);
-        obj("objB", "mcm", "Y", null, null);
-        role("R1", "N");
-        group("G1", "N", "R1");
-        user("u1", "G1");
-        oldPerm("P1", "search", null, null, null);
-        oldMap("R1", "objA", "P1");
-        oldMap("R1", "objB", "P_GONE");   // 없는 퍼미션만 가리키는 줄
-
-        PermGraph g = legacy.loadForUsers(Set.of("u1"));
-        DefaultPermResolver resolver = new DefaultPermResolver();
-
-        assertThat(g.roles().get("R1").useTp()).isEqualTo("Y");
-        assertThat(g.groups().get("G1").useTp()).isEqualTo("Y");
-        assertThat(g.objects().get("objA").useTp()).isEqualTo("Y");
-        assertThat(g.objects().get("objA").systemCode()).isNull();   // 공백 SYSTEM_CODE = 없음(키는 mcm)
-        assertThat(resolver.actionsOf(g, "u1")).isEqualTo(Map.of("objA", Set.of("search")));
-        assertThat(resolver.visibleObjects(g, "u1")).containsExactlyInAnyOrder("objA", "objB");
-    }
-
-    @Test
-    @DisplayName("legacy loadForRoles·loadAll")
-    void legacyRolesAndAll() {
-        obj("objA", "mcm", "Y", null, null);
-        role("R1", "Y");
-        role("R9", "Y");
-        group("G1", "Y", "R1");
-        user("u1", "G1");
-        oldPerm("P1", "search", null, null, null);
-        oldMap("R1", "objA", "P1");
-        oldMap("R9", "objA", "P1");
-
-        PermGraph byRole = legacy.loadForRoles(Set.of("R9"));
-        assertThat(byRole.userGroups()).isEmpty();
-        assertThat(byRole.rolePerms()).containsOnlyKeys("R9");
-        PermGraph all = legacy.loadAll();
-        assertThat(all.userGroups()).containsOnlyKeys("u1");
-        assertThat(all.rolePerms()).containsOnlyKeys("R1", "R9");
     }
 
     @Test

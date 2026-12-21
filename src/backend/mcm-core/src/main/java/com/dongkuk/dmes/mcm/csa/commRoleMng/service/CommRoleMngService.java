@@ -1,8 +1,8 @@
 /*
  * 작성자: @junhwan-park
  * 작성일: 2026-06-01
- * 내용: commRoleMng OASIS BPMN serviceTask entry point — 6 action (W3)
- *       searchCmRole / saveCmRole / searchCmRoleMap / saveCmRoleMap / searchCmPerm / lov
+ * 내용: commRoleMng OASIS BPMN serviceTask entry point (W3)
+ *       searchCmRole / saveCmRole / searchCmRoleMap / saveCmRoleMap / searchRoleGroups / searchFolderObj / lov
  * 수정: 2026-11-27 @jongik-sv — 퍼미션 모델 v2(TB_MCM_SEC_ROLE_PERM). 집계 칸·searchRoleGroups·searchFolderObj 추가,
  *       searchCmRoleMap·saveCmRoleMap 을 새 퍼미션 표로 바꿈(옛 매핑 표 쓰기 중단), lov 에 폴더 목록 추가
  * 수정: 2026-12-02 @jongik-sv — saveCmRoleMap 비슷함 검사(SAME 막음 · 사유 · 이력, 5단계 S1)
@@ -11,18 +11,15 @@ package com.dongkuk.dmes.mcm.csa.commRoleMng.service;
 
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngRoleRequest;
-import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchObjectLovRequest;
-import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchPermRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.dto.CommRoleMngSearchRoleMapRequest;
 import com.dongkuk.dmes.mcm.csa.commRoleMng.query.CommRoleMngQuery;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleCleanPlan;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermAiRules;
 import com.dongkuk.dmes.mcm.csa.commPermBench.service.PermApplyService;
 import com.dongkuk.dmes.mcm.csa.commPermBench.similar.RoleSimilarity;
-import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
-import com.dongkuk.dmes.mcm.entity.SecPermHis;
 import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecRole;
@@ -30,9 +27,6 @@ import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
 import com.dongkuk.dmes.mcm.repository.CommPermQueryRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermHisRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingNativeRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.security.perm.PermChange;
@@ -49,7 +43,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -70,7 +63,7 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.parseLocalDateTime;
  *
  * <p>Spring bean name {@code commRoleMngService} → BPMN {@code <camunda:class>commRoleMngService</camunda:class>}.
  *
- * <p>BPMN action 7 (As-Is 8 → To-Be 7 — 분석 §11 #11 / BPMN §1.3 / round-2 fix 2026-06-02):
+ * <p>BPMN action 7 (분석 §11 #11 / BPMN §1.3):
  * <ol>
  *   <li>{@code searchCmRole}     → {@link #searchCmRole(CommRoleMngSearchRequest)} — 역할 마스터 그리드 조회 (selectCommRole)</li>
  *   <li>{@code saveCmRole}       → {@link #saveCmRole(List)} — 역할 마스터 일괄 저장 (rowStatus 분기 inserted/updated/deleted) + NOT EXISTS 검증</li>
@@ -78,16 +71,13 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.parseLocalDateTime;
  *   <li>{@code saveCmRoleMap}    → {@link #saveCmRoleMap(CommRoleMngRoleRequest, List)} — 이 역할의 퍼미션 저장 MERGE|DEL (2026-11-27)</li>
  *   <li>{@code searchRoleGroups} → {@link #searchRoleGroups(CommRoleMngRoleRequest)} — 들어 있는 그룹 (2026-11-27)</li>
  *   <li>{@code searchFolderObj}  → {@link #searchFolderObj(CommRoleMngRoleRequest)} — 메뉴 폴더의 오브젝트 (2026-11-27)</li>
- *   <li>{@code searchCmPerm}     → {@link #searchCmPerm(CommRoleMngSearchPermRequest)} — 전체 권한 표시 (2026-06-03 사용자 결정 — NOT EXISTS 제거 / 권한 부여 무관 모든 권한 항상 표시)</li>
  *   <li>{@code lov}              → {@link #lov()} — 메뉴 폴더 고르기 목록 {@code menus}(역할 MENU_ID lov 는 2026-11-28 m11 폐기)</li>
- *   <li>{@code searchObjectLov}  → {@link #searchObjectLov(CommRoleMngSearchObjectLovRequest)} — sub2 OBJECT-LoV
- *       (round-2 fix / Q-016 closed — As-Is xfdl:321~336 commonDynamic_onload "csa::CommMenuMng/commonList"
- *       의 본 namespace 내재화 — TB_MCM_SEC_OBJ WHERE USE_TP='Y' AND UPPER LIKE — 응답 ds_menuObjLst)</li>
  * </ol>
  *
  * <p>To-Be 제거된 As-Is action (정책):
  * <ul>
  *   <li>~~{@code searchCmRoleMapPnt}~~ — 부모역할 부여 조회 (As-Is xfdl 주석 처리 / 분석 §11 #11)</li>
+ *   <li>~~{@code searchCmPerm}~~·~~{@code searchObjectLov}~~ — 옛 권한 묶음·오브젝트 고르기. {@code searchFolderObj} 가 대신한다(2026-12-17 삭제)</li>
  *   <li>~~{@code pntRoleIdPop}~~ — 부모 역할 POPUP (As-Is xfdl 주석 처리 / 분석 §11 #11)</li>
  * </ul>
  *
@@ -95,10 +85,9 @@ import static com.dongkuk.dmes.mcm.common.util.McmValues.parseLocalDateTime;
  * OASIS executor {@code SpringTransactionHandler} 가 BPMN process 단위로 자동 wrap.
  *
  * <p>가이드 §6-A-1 (Entity 본 컬럼만) — selectCommRole 의 ROLE_GROUP_ID scalar subquery / ID(SUBSTR/INSTR) 계산 /
- * selectCommPerm NOT EXISTS / selectMenuId lov 는 모두 read-only →
- * {@link SecRoleMappingNativeRepository} native query 어댑터 + Service 후처리로 처리.
+ * 폴더 목록 lov 는 모두 read-only → native query 어댑터 + Service 후처리로 처리.
  * 퍼미션 모델 v2 읽기(2026-11-27)는 {@link CommPermQueryRepository}(공용) · {@link CommRoleMngQuery}(이 화면) 가 맡는다.
- * Entity {@link SecRole} / {@link SecRolePerm} 는 save / delete 트랜잭션에만 사용(2026-11-27 옛 SecRoleMapping 쓰기 중단).
+ * Entity {@link SecRole} / {@link SecRolePerm} 는 save / delete 트랜잭션에만 사용.
  *
  * <p>audit 9 컬럼 (C_USR_ID / C_AT / C_SVC_ID / C_PGM_ID / U_USR_ID / U_AT / U_SVC_ID / U_PGM_ID / VER) 은
  * mcm-core {@code McmAuditListener} 가 JPA PrePersist / PreUpdate 콜백으로 자동 채움 — service body 미설정.
@@ -128,7 +117,6 @@ public class CommRoleMngService {
     private static final long SYSADMIN_PERM_CNT = -1L;
 
     private final SecRoleRepository secRoleRepository;
-    private final SecRoleMappingNativeRepository secRoleMappingNativeRepository;
     private final SecRolePermRepository secRolePermRepository;
     private final SecObjRepository secObjRepository;
     private final CommPermQueryRepository commPermQueryRepository;
@@ -136,17 +124,12 @@ public class CommRoleMngService {
     private final ApplicationEventPublisher eventPublisher;
     private final SysadminGuard sysadminGuard;
     private final ObjectProvider<PermGraphLoader> graphLoaders;
-    private final SecPermHisRepository secPermHisRepository;
-    private final SecPermHisDtlRepository secPermHisDtlRepository;
-    private final SecurityIdentity identity;
-
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private final PermHistoryWriter historyWriter;
 
     /** SYSADMIN 전용 오브젝트 퍼미션(m19). */
     static final String SYSADMIN_ONLY_OBJ_MSG = "시스템관리자 전용 화면(DB 직접 조회 등)의 권한은 시스템관리자만 주고 뺄 수 있습니다";
 
     public CommRoleMngService(SecRoleRepository secRoleRepository,
-                              SecRoleMappingNativeRepository secRoleMappingNativeRepository,
                               SecRolePermRepository secRolePermRepository,
                               SecObjRepository secObjRepository,
                               CommPermQueryRepository commPermQueryRepository,
@@ -154,16 +137,11 @@ public class CommRoleMngService {
                               ApplicationEventPublisher eventPublisher,
                               SysadminGuard sysadminGuard,
                               ObjectProvider<PermGraphLoader> graphLoaders,
-                              SecPermHisRepository secPermHisRepository,
-                              SecPermHisDtlRepository secPermHisDtlRepository,
-                              SecurityIdentity identity) {
+                              PermHistoryWriter historyWriter) {
         this.sysadminGuard = sysadminGuard;
         this.graphLoaders = graphLoaders;
-        this.secPermHisRepository = secPermHisRepository;
-        this.secPermHisDtlRepository = secPermHisDtlRepository;
-        this.identity = identity;
+        this.historyWriter = historyWriter;
         this.secRoleRepository = secRoleRepository;
-        this.secRoleMappingNativeRepository = secRoleMappingNativeRepository;
         this.secRolePermRepository = secRolePermRepository;
         this.secObjRepository = secObjRepository;
         this.commPermQueryRepository = commPermQueryRepository;
@@ -226,6 +204,8 @@ public class CommRoleMngService {
      * 위반 시 silent skip (As-Is 동작 보존 — W1 commObjMng 정본 패턴).
      * 2026-11-27 새 퍼미션 검사 덧붙임: {@link SecRolePermRepository#countByRoleId(String)} &gt; 0 이어도 silent skip.
      *
+     * <p>이력(2026-12-15): 실제로 바뀐 역할만 {@link PermHistoryWriter} 로 남긴다.
+     *
      * <p>캐시(D30): 기존 역할의 USE_TP·유효 기간이 바뀌었거나 실제로 지운 역할이 있으면 {@link RoleChangedEvent} 를 발행한다.
      *
      * <p>반환: {@code cnt_merge} (성공 행 수) + {@code ds_main} (재조회 결과 — As-Is fn_callBack saveCmRole 의 fn_search 자동 재호출 정합).
@@ -242,6 +222,7 @@ public class CommRoleMngService {
         // c5 d — SYSADMIN 역할 끄기·기간 줄이기가 마지막 시스템관리자를 없애면 거절. 쓰기 전에 잠근다.
         SysadminGuard.Check sysadminCheck = touchesSysadminRole(master) ? sysadminGuard.begin(SysadminGuard.PERM_BUSY) : null;
         int cnt = 0;
+        List<SecPermHisDtl> his = new ArrayList<>(); // 실제로 바뀐 역할(이력용)
         Set<String> changedRoleIds = new LinkedHashSet<>(); // 캐시 무효화 대상(USE_TP·유효 기간 변경·삭제)
         if (master != null) {
             for (Map<String, Object> row : master) {
@@ -267,7 +248,9 @@ public class CommRoleMngService {
                                  roleId, roleGrpCnt, roleMapCnt, rolePermCnt);
                         continue;
                     }
-                    if (secRoleRepository.existsById(roleId)) {
+                    SecRole gone = secRoleRepository.findById(roleId).orElse(null);
+                    if (gone != null) {
+                        his.add(PermHistoryWriter.row(PermChange.ROLE, roleId, null, PermHistoryWriter.roleVal(gone), null));
                         secRoleRepository.deleteById(roleId);
                         cnt++;
                         changedRoleIds.add(roleId);
@@ -280,6 +263,7 @@ public class CommRoleMngService {
                     String oldUseTp = entity.getUseTp();
                     LocalDateTime oldStart = entity.getStartActiveDate();
                     LocalDateTime oldEnd = entity.getEndActiveDate();
+                    String beforeVal = isNew ? null : PermHistoryWriter.roleVal(entity);
                     entity.setRoleId(roleId);
                     entity.setRoleNm(strOf(row.get("ROLE_NM")));
                     entity.setRoleDesc(strOf(row.get("ROLE_DESC")));
@@ -291,6 +275,7 @@ public class CommRoleMngService {
                     // PARENT_ROLE_ID — As-Is 본 화면 미설정 (부모역할 부여 화면 정본 / 분석 §9.4.1 #4)
                     // 신규 행은 null 유지 / 기존 행은 보존
                     secRoleRepository.save(entity);
+                    his.add(PermHistoryWriter.row(PermChange.ROLE, roleId, null, beforeVal, PermHistoryWriter.roleVal(entity)));
                     cnt++;
                     if (!isNew && (!Objects.equals(oldUseTp, entity.getUseTp())
                                    || !Objects.equals(oldStart, entity.getStartActiveDate())
@@ -306,6 +291,7 @@ public class CommRoleMngService {
             sysadminCheck.verify(SysadminGuard.LAST_SYSADMIN, SysadminGuard.LAST_MSG,
                     SysadminGuard.SELF_LOCKOUT, SysadminGuard.SELF_ROLE_MSG);
         }
+        historyWriter.write(HIS_ROLE, his);
         if (!changedRoleIds.isEmpty()) {
             eventPublisher.publishEvent(new RoleChangedEvent(changedRoleIds));
         }
@@ -376,17 +362,18 @@ public class CommRoleMngService {
      * </ul>
      * AI 권한(D48): 줄에 AI_PERM 이 있으면 그 값(그 줄 BTN ∪ POPUP 밖 값은 버림, 빈 글 = 없음). 없으면(이 화면은 AI 칸을 보내지 않는다)
      * 새 줄 = BTN ∪ POPUP, 있던 줄 = 옛 AI 중 남은 값 + 새로 켠 값({@link PermAiRules#follow}) — 작업대에서 좁힌 AI 를 되살리지 않는다.
-     * ROLE_ID·OBJECT_ID 는 앞뒤 공백을 지운다. MERGE = PK(ROLE_ID, OBJECT_ID) upsert, DEL = 있으면 지움. 옛 {@code TB_MCM_SEC_ROLE_MAPPING} 에는 쓰지 않는다(D10).
+     * ROLE_ID·OBJECT_ID 는 앞뒤 공백을 지운다. MERGE = PK(ROLE_ID, OBJECT_ID) upsert, DEL = 있으면 지움.
      *
      * <p>비슷함 검사(5단계 S1, 계약 §3.3): 줄 검사 뒤 쓰기 전에 저장 뒤 퍼미션(DB + 이번 MERGE · DEL)을
      * {@link RoleSimilarity#checkPerms} 로 본다. 낱개(BTN · POPUP · 화면)가 저장 전과 같으면 검사하지 않는다(DATA_PERM 만 고침 포함).
      * <ul>
      *   <li>BLOCK(SAME) → {@code PERM_SIM_SAME: {roleId}={같은 역할}}, 아무것도 안 씀</li>
      *   <li>사유가 필요한 WARN(SUBSET · NEAR · DIFF_SMALL)인데 params {@code simReason} 5자 미만 → {@code PERM_SIM_REASON: {roleId}}</li>
-     *   <li>WARN + 사유 5자 이상 → 쓰기 + 이력 머리(TB_MCM_SEC_PERM_HIS, 메모 {@code [유사] R≈S 92.0% · 사유: …} ·
-     *       SUBSET 은 {@code [포함] R⊂S · 사유: …}) + 실제로 쓴 ROLE_OBJ 줄(TB_MCM_SEC_PERM_HIS_DTL). 메모 1,000자 초과 →
-     *       {@code PERM_SIM_REASON: 사유가 깁니다}. PLUS 는 사유를 받지 않는다(보냈으면 이력만 남긴다)</li>
+     *   <li>WARN + 사유 5자 이상 → 쓰기 + 이력 메모 {@code [유사] R≈S 92.0% · 사유: …} ·
+     *       SUBSET 은 {@code [포함] R⊂S · 사유: …}. 메모 1,000자 초과 → {@code PERM_SIM_REASON: 사유가 깁니다}.
+     *       PLUS 는 사유를 받지 않는다(보냈으면 메모에만 남긴다)</li>
      * </ul>
+     * 이력(2026-12-15): 사유와 상관없이 실제로 바뀐 줄이 있으면 {@link PermHistoryWriter} 로 남긴다(데이터 권한만 바꾼 것 포함).
      *
      * <p>반환: data {@code cnt_merge} · {@code cnt_delete} · {@code SIM_VERDICT} · {@code SIM_REASON_CD} · {@code SIM_ROLE_ID} ·
      * {@code SIM_PCT} · {@code APPLY_ID}(이력을 쓴 때만). 검사하지 않았으면 SIM_* = null.
@@ -472,7 +459,7 @@ public class CommRoleMngService {
         // 1-1) 비슷함 검사(5단계 S1) — 쓰기 전에. 막히면 아무것도 쓰지 않는다
         RoleSimilarity.PermsCheck sim = simCheck(roleId, ops);
         String simReason = trimToNull(request.getSimReason());
-        String memo = null;
+        String memo = HIS_ROLE_PERM;
         if (sim != null && sim.verdict() == RoleSimilarity.Verdict.BLOCK) {
             throw new BusinessException(ErrorCode.BUSINESS_ERROR,
                     SIM_SAME + ": " + roleId + "=" + (sim.best() != null ? sim.best().roleB() : "?"));
@@ -500,7 +487,7 @@ public class CommRoleMngService {
                     secRolePermRepository.deleteById(e.getKey());
                     cntDelete++;
                     changed = true;
-                    his.add(hisRow(roleId, e.getKey().getObjectId(), PermChange.DEL, permVal(gone), null));
+                    his.add(hisRow(e.getKey(), PermHistoryWriter.permVal(gone), null));
                 }
                 continue;
             }
@@ -508,7 +495,7 @@ public class CommRoleMngService {
             if (entity == null) {
                 secRolePermRepository.save(m);
                 changed = true;
-                his.add(hisRow(roleId, m.getObjectId(), PermChange.ADD, null, permVal(m)));
+                his.add(hisRow(m.id(), null, PermHistoryWriter.permVal(m)));
             } else {
                 if (!aiSent.contains(e.getKey())) {
                     m.setAiPerm(PermAiRules.toDb(PermAiRules.follow(PermTokens.parse(entity.getBtnPerm()),
@@ -520,7 +507,7 @@ public class CommRoleMngService {
                     || !Objects.equals(entity.getAiPerm(), m.getAiPerm())
                     || !Objects.equals(entity.getDataPerm(), m.getDataPerm())) {
                     changed = true;
-                    his.add(hisRow(roleId, m.getObjectId(), PermChange.UPD, permVal(entity), permVal(m)));
+                    his.add(hisRow(m.id(), PermHistoryWriter.permVal(entity), PermHistoryWriter.permVal(m)));
                 }
                 entity.setBtnPerm(m.getBtnPerm());
                 entity.setPopupPerm(m.getPopupPerm());
@@ -530,8 +517,8 @@ public class CommRoleMngService {
             }
             cntMerge++;
         }
-        // 3) 이력 — 사유를 받은 저장만(A5)
-        String applyId = memo != null ? writeHistory(memo, his) : null;
+        // 3) 이력 — 실제로 바뀐 줄이 있으면 늘 쓴다(사유를 받았으면 메모 = 사유)
+        String applyId = historyWriter.write(memo, his);
         if (changed) {
             eventPublisher.publishEvent(new RoleChangedEvent(Set.of(roleId)));
         }
@@ -545,6 +532,10 @@ public class CommRoleMngService {
         out.put("APPLY_ID", applyId);
         return out;
     }
+
+    /** 이력 메모 — 어느 화면의 어느 저장인지. */
+    static final String HIS_ROLE = "[역할 관리] 역할 저장";
+    static final String HIS_ROLE_PERM = "[역할 관리] 퍼미션 저장";
 
     static final String SIM_SAME = "PERM_SIM_SAME";
     static final String SIM_REASON = "PERM_SIM_REASON";
@@ -582,11 +573,6 @@ public class CommRoleMngService {
     private static RolePerm rolePerm(SecRolePerm p) {
         return new RolePerm(p.getRoleId(), p.getObjectId(), PermTokens.parse(p.getBtnPerm()),
                 PermTokens.parse(p.getPopupPerm()), PermTokens.parse(p.getAiPerm()), p.getDataPerm());
-    }
-
-    /** ROLE_OBJ 이력 값({@link PermApplyService#permVal}, AI 포함). */
-    private static String permVal(SecRolePerm p) {
-        return PermApplyService.permVal(p.getBtnPerm(), p.getPopupPerm(), p.getAiPerm());
     }
 
     /** 판정 상대 역할 — SUBSET = 이 권한을 모두 가진 역할, PLUS = 기존 역할, 그 밖 = best. */
@@ -629,41 +615,8 @@ public class CommRoleMngService {
         return memo;
     }
 
-    private static SecPermHisDtl hisRow(String roleId, String objectId, String opTp, String beforeVal, String afterVal) {
-        SecPermHisDtl d = new SecPermHisDtl();
-        d.setTargetTp(PermChange.ROLE_OBJ);
-        d.setKey1(roleId);
-        d.setKey2(objectId);
-        d.setOpTp(opTp);
-        d.setBeforeVal(beforeVal);
-        d.setAfterVal(afterVal);
-        return d;
-    }
-
-    /** 이력 머리 + 줄(APPLY_ID 규칙 = 작업대 적용과 같음). GAIN·LOSE 사람 수는 세지 않는다(0). */
-    private String writeHistory(String memo, List<SecPermHisDtl> rows) {
-        String user = identity.currentUserId();
-        if (user == null || user.isBlank()) {
-            throw new BusinessException(ErrorCode.ACCESS_DENIED, "PERM_NO_USER: 로그인한 사용자를 알 수 없습니다");
-        }
-        LocalDateTime now = LocalDateTime.now(KST);
-        String applyId = PermApplyService.nextApplyId(now, secPermHisRepository::existsById);
-        SecPermHis h = new SecPermHis();
-        h.setApplyId(applyId);
-        h.setApplyUserId(user);
-        h.setApplyAt(now);
-        h.setChangeCnt(rows.size());
-        h.setGainUserCnt(0);
-        h.setLoseUserCnt(0);
-        h.setApplyMemo(memo);
-        secPermHisRepository.saveAndFlush(h); // 머리 먼저(HIS_DTL → HIS FK)
-        int seq = 0;
-        for (SecPermHisDtl d : rows) {
-            d.setApplyId(applyId);
-            d.setSeqNo(++seq);
-        }
-        secPermHisDtlRepository.saveAll(rows);
-        return applyId;
+    private static SecPermHisDtl hisRow(SecRolePermId id, String beforeVal, String afterVal) {
+        return PermHistoryWriter.row(PermChange.ROLE_OBJ, id.getRoleId(), id.getObjectId(), beforeVal, afterVal);
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -725,28 +678,6 @@ public class CommRoleMngService {
     }
 
     // ────────────────────────────────────────────────────────────────
-    // action: searchCmPerm — 전체 권한 표시 (2026-06-03 — NOT EXISTS 제거 / 권한 부여 무관 전체 표시)
-    // ────────────────────────────────────────────────────────────────
-
-    /**
-     * action {@code searchCmPerm} 진입점. As-Is {@code selectCommPerm} (xml:143~159) 호출.
-     *
-     * <p>응답: {@code ds_perm} (As-Is dataset 이름 보존 / 분석 §3.8 DS-001).
-     * 5 컬럼: PERMISSION_ID / PERMISSION_NM / PERMISSION_COMMON / PERMISSION_CUSTOM / POPUP_BTN.
-     *
-     * <p>2026-06-03 사용자 결정 — NOT EXISTS 분기 제거. 권한 부여 여부 무관 모든 권한 항상 표시.
-     * 본 method 의 ROLE_ID 파라미터는 시그니처 호환 유지만 (BPMN/FE 변경 회피)이며 native query 에는 미사용.
-     * 변경 사유는 {@link SecRoleMappingNativeRepository#searchCmPerm(String)} javadoc 참조.
-     */
-    public Map<String, Object> searchCmPerm(CommRoleMngSearchPermRequest request) {
-        String roleId = request != null ? request.getROLE_ID() : null;
-        List<Map<String, Object>> rows = secRoleMappingNativeRepository.searchCmPerm(roleId);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ds_perm", rows);
-        return out;
-    }
-
-    // ────────────────────────────────────────────────────────────────
     // action: lov — 메뉴 폴더 고르기 목록(2026-11-28 m11 — 역할 MENU_ID lov ds_lovMenuId 폐기)
     // ────────────────────────────────────────────────────────────────
 
@@ -760,32 +691,6 @@ public class CommRoleMngService {
     public Map<String, Object> lov() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("menus", commPermQueryRepository.folderLov());
-        return out;
-    }
-
-    // ────────────────────────────────────────────────────────────────
-    // action: searchObjectLov — sub2 OBJECT-LoV (round-2 fix / Q-016 closed)
-    // As-Is xfdl:321~336 commonDynamic_onload "csa::CommMenuMng/commonList" 본 namespace 내재화
-    // ────────────────────────────────────────────────────────────────
-
-    /**
-     * action {@code searchObjectLov} 진입점 (round-2 fix 2026-06-02 / Q-016 closed).
-     *
-     * <p>As-Is xfdl:321~336 {@code div_object_id} 의 {@code commonDynamic_onload}
-     * (service="commonList", URL="csa::CommMenuMng", dataset="ds_menuObjLst",
-     * 검색 조건명="edt_OBJECT_ID") 호출을 본 화면 namespace 안에서 내재화.
-     *
-     * <p>처리: {@link SecRoleMappingNativeRepository#searchObjectLov(String)} 호출 후
-     * {@code ds_menuObjLst} key 의 List&lt;Map&gt; 반환 → cactus 가 응답에 적재.
-     *
-     * <p>응답 5 컬럼 (As-Is selectMenuObjPop xml:161~168): OBJECT_ID / OBJECT_NM / SERVICE / FORM_URL / PARAM.
-     * As-Is xfdl 인자에 명시된 응답 컬럼 (OBJECT_ID, OBJECT_NM, FORM_URL) 은 본 응답 5 컬럼의 부분집합.
-     */
-    public Map<String, Object> searchObjectLov(CommRoleMngSearchObjectLovRequest request) {
-        String edtObjectId = request != null ? request.getEdtOBJECTID() : null;
-        List<Map<String, Object>> rows = secRoleMappingNativeRepository.searchObjectLov(edtObjectId);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ds_menuObjLst", rows);
         return out;
     }
 

@@ -21,7 +21,7 @@ import java.util.Objects;
  *
  * <ul>
  *   <li>KEEP = 「그대로 둠」. 사유 필수, permFp = 그때 권한 지문. 지금 지문과 다르면 다시 할 일(TODO)</li>
- *   <li>DONE = 역할 관리 합치기 · 나누기 · 사용 안 함(applyRoleClean)으로 끈 역할. applyId = 그 적용 이력</li>
+ *   <li>DONE = 역할 관리 합치기 · 나누기 · 사용 안 함(applyRoleClean)으로 끈 역할. applyId = 그 권한 이력</li>
  * </ul>
  * TODO · NONE 은 저장하지 않고 계산한다. 외래 키 없음(targetId = TB_MCM_SEC_ROLE.ROLE_ID 논리 FK).
  */

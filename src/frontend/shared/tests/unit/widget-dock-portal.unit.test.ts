@@ -149,7 +149,7 @@ describe("PortalShell widgetDock", () => {
     expect(withDock.mock.calls.length).toBe(without.mock.calls.length);
   });
 
-  it("widgetDock 이 있으면 사용자 메뉴 앞에 「도구」 버튼, 탭 화면 바깥에 창 층을 그린다", async () => {
+  it("widgetDock 이 있으면 사용자 메뉴 앞에 「도구」 버튼(그 왼쪽은 「캡처」·「녹화」), 탭 화면 바깥에 창 층을 그린다", async () => {
     vi.stubGlobal("fetch", authFetch("u1"));
     rendered = renderWithMantine(
       shell({ widgetDock: { registry: REGISTRY, registryStatus: "ready", frame: WidgetFrame } })
@@ -157,10 +157,14 @@ describe("PortalShell widgetDock", () => {
     await flush();
     const right = document.querySelector(".portal-header__right")!;
     const tools = right.querySelector('[data-testid="widget-dock-tools"]');
+    const capture = right.querySelector('[data-testid="portal-capture"]');
+    const record = right.querySelector('[data-testid="portal-record"]');
+    const user = right.querySelector(".portal-header__user-button");
     expect(tools).not.toBeNull();
-    expect(right.firstElementChild?.contains(tools!) || right.firstElementChild === tools).toBe(
-      true
-    );
+    expect(right.firstElementChild).toBe(capture);
+    expect(capture!.nextElementSibling).toBe(record);
+    expect(record!.nextElementSibling).toBe(tools);
+    expect(tools!.compareDocumentPosition(user!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const layer = document.querySelector(".cm-widget-dock")!;
     expect(layer).not.toBeNull();
     expect(layer.closest(".portal-shell__content-area")).toBeNull();

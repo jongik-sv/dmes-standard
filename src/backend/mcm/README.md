@@ -37,7 +37,7 @@ local 은 `McmFlywayConfig` 가, WildFly(dev/prod)는 DBA 가 적용한다. Flyw
 - 부서는 시드하지 않음 — MDM 마스터코드 `DEPT`(mdm V17, 예시 7항목). 옛 `TB_MCM_DEPT_INFO` 는 mcmapuser V48 에서 삭제
 
 업무 모듈(mpn/mpp/mls/mqc)을 붙일 때는 `seed/ModuleMenuSeeder` 에 `seed{모듈}Menus()` 를 만들고,
-`DataInitializer.seedMcmSecRbac()` 안의 표시된 확장 지점에서 부른다. PERM_ALL action 목록은 `seed/CoreRbacSeeder` 에 있다.
+`DataInitializer.seedMcmSecRbac()` 안의 표시된 확장 지점에서 부른다. 화면별 허용 action 은 `seed/ObjPermCatalog`(`scripts/perm/gen-obj-perm.mjs` 생성물)에 있다.
 
 ## OASIS 서비스 (BPMN)
 

@@ -5,6 +5,7 @@
  */
 package com.dongkuk.dmes.mcm.csa.commPerm;
 
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.security.perm.UserGroupPeriod;
@@ -55,15 +56,19 @@ public final class MembershipGrants {
     /**
      * 소속을 준다: 줄이 없으면 넣고, 끝난 줄이면 기간·사유를 이 값으로 덮어쓰고, 지금 유효하거나 시작 전(예정)인 줄이면
      * 아무것도 바꾸지 않는다({@link Grant#KEPT}·{@link Grant#PLANNED}). start·end 가 모두 null 이면 상시.
+     *
+     * @param his 권한 이력 줄을 모으는 곳 — 실제로 바뀐 소속만 넣는다. 부른 쪽이 {@link PermHistoryWriter#write} 로 쓴다
      */
     public static Grant grant(SecUserMappingRepository mappings, String userId, String roleGroupId,
-                              LocalDateTime start, LocalDateTime end, String rsn, LocalDateTime now) {
+                              LocalDateTime start, LocalDateTime end, String rsn, LocalDateTime now,
+                              List<SecPermHisDtl> his) {
         SecUserMapping.PK pk = new SecUserMapping.PK(userId, roleGroupId);
         // existsById 먼저 — 같은 트랜잭션에서 지운 줄이 있으면 이 조회가 DELETE 를 먼저 내보낸다
         SecUserMapping old = mappings.existsById(pk) ? mappings.findById(pk).orElse(null) : null;
         if (old != null && !ended(old, now)) {
             return UserGroupPeriod.active(old.getStartActiveDate(), null, now) ? Grant.KEPT : Grant.PLANNED;
         }
+        String beforePeriod = old == null ? null : PermHistoryWriter.periodVal(old);
         SecUserMapping m = old;
         if (m == null) {
             m = new SecUserMapping();
@@ -74,6 +79,7 @@ public final class MembershipGrants {
         m.setEndActiveDate(end);
         m.setPeriodRsn(rsn);
         mappings.save(m);
+        his.add(old == null ? PermHistoryWriter.userGroupAdded(m) : PermHistoryWriter.userGroupChanged(m, beforePeriod));
         return old == null ? Grant.ADDED : Grant.REPLACED;
     }
 

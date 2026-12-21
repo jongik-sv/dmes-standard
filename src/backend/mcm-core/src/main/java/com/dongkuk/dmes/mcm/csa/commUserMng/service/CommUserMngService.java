@@ -66,11 +66,11 @@ import java.util.Map;
  *   <li>#1 — Entity 모듈 직속, schema=MCMAPUSER, McmAuditEntity 자동</li>
  *   <li>#2 / Q-002 — DEPT_NM = 부서 마루 코드 DEPT(MDM) 이름 (As-Is EAI scalar subquery 폐기, 2026-12-14 TB_MCM_DEPT_INFO 폐기)</li>
  *   <li>#3 (B) — As-Is 미사용 SQL 5종 폐기</li>
- *   <li>#3 (C) — TB_MCM_SEC_USER_HIS / ROLL_HIS 외부 Mapper → JPA Entity 흡수 (별도 Mapper.xml ✗)</li>
+ *   <li>#3 (C) — TB_MCM_SEC_USER_HIS 외부 Mapper → JPA Entity 흡수 (별도 Mapper.xml ✗)</li>
  *   <li>#3 (D) / Q-005 — D-013~015 GROUP_ID 콤보 미반영 (DB 보존만)</li>
  *   <li>#3 (E) / Q-014 — Grid STATUS row state AG Grid 자연 흡수</li>
  *   <li>#3 (F) — 본 화면 비밀번호 정책 외부화는 기존 mcm-core McmPasswordProperties 보존 (별도 신규 properties 본 cycle 미도입)</li>
- *   <li>#6 (A) — Entity 직역 (SecUser/SecUserMapping/SecUserPwd/SecUserHis/SecUserRollHis)</li>
+ *   <li>#6 (A) — Entity 직역 (SecUser/SecUserMapping/SecUserPwd/SecUserHis)</li>
  * </ul>
  *
  * <p>BPMN definition: {@code services/csa/commUserMng/commUserMng.bpmn}.

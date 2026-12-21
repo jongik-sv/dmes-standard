@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b4395d87518ef7c80ee3053015c7d0ec40b88222ce2a8b5bab3051e684cde700 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=34e0b66edc9c40501ff98c7e06caf20ee2bb738f6de1e49dac1df078ef5b3ce5 -->
 # 역할 관리 (mcm:csa/commRoleMng)
 하는 일: 역할을 만들고 역할별 화면·버튼을 정하며 비슷한 역할을 정리합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

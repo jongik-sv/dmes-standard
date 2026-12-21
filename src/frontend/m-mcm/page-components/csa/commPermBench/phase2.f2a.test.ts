@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { createMockPermBenchApi } from "./bench.fixture";
 import {
-  historyTpLabel, historyValText, newRoleIds, overlayBench, parseChangesJson, permSourceOf, putChange, rebaseDraft,
+  historyTpLabel, historyUserCnt, historyValText, newRoleIds, overlayBench, parseChangesJson, permSourceOf, putChange, rebaseDraft,
   roleAddRow, roleGroupAddRow, userGrpEndRow, changeText, draftRows, EMPTY_DRAFT,
 } from "./draft";
 import { indexBench } from "./model";
@@ -68,8 +68,10 @@ describe("이름표·글", () => {
     expect(historyValText("USER_GRP", "UPD", "END=|RSN=복귀")).toBe("상시 · 사유 복귀");
     // 역할 종류(KIND)는 2026-12-01 없앤 칸이라 옛 이력에 있어도 보이지 않는다
     expect(historyValText("ROLE", "ADD", "NM=가|DESC=목적|KIND=A|USE=Y|EXC=")).toBe("이름 가 · 목적 목적 · 사용");
+    expect(historyValText("ROLE", "UPD", "NM=가|DESC=|USE=N|START=2026-01-01|END=9999-12-31")).toBe("이름 가 · 미사용 · 시작일 2026-01-01 · 종료일 9999-12-31");
     expect(historyValText("GRP_ROLE", "DEL", "Y")).toBe("Y");
     expect(historyValText("ROLE", "ADD", null)).toBe("");
+    expect([-1, 0, 1234].map(historyUserCnt)).toEqual(["-", "0", "1,234"]);
   });
   it("changeText 가 새 역할·그룹·기간을 말한다", () => {
     expect(changeText(roleAddRow("R2", { roleNm: "추가", roleDesc: "d" }), names)).toBe("새 역할 「추가」(R2) 만듦");
@@ -97,7 +99,7 @@ describe("roleRules", () => {
 });
 
 describe("fixture·api 2단계", () => {
-  it("가짜 API: ROLE ADD 초안이 DRAFT 조회·목록에 보이고 적용 이력에 값 형식이 남는다", async () => {
+  it("가짜 API: ROLE ADD 초안이 DRAFT 조회·목록에 보이고 권한 이력에 값 형식이 남는다", async () => {
     const api = createMockPermBenchApi();
     await api.saveDraft({ grids: { changes: { rows: [
       roleAddRow("R_NEW", { roleNm: "추가 역할", roleDesc: "열 자 이상의 목적 글" }),

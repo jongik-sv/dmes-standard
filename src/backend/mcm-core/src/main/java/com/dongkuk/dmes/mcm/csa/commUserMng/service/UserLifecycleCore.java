@@ -8,7 +8,9 @@ package com.dongkuk.dmes.mcm.csa.commUserMng.service;
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.csa.commPerm.SysadminGuard;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecUser;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
@@ -55,6 +57,8 @@ public class UserLifecycleCore {
     static final String SELF_MSG = "본인 계정은 비활성화하거나 퇴직 처리할 수 없습니다";
     /** 인사 처리 사유 앞말 — 처리자가 시스템이라 이력에서 알아보게 한다. */
     static final String HR_PREFIX = "ERP 인사";
+    /** 권한 이력 메모 앞말 — 저장한 화면 이름. */
+    static final String HIS_MEMO = "[사용자 관리] ";
 
     private final SecUserRepository secUserRepository;
     private final SecUserMappingRepository secUserMappingRepository;
@@ -66,6 +70,7 @@ public class UserLifecycleCore {
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectProvider<UserOwnershipClient> ownershipClient;
     private final UserTeamSync teamSync;
+    private final PermHistoryWriter historyWriter;
 
     UserLifecycleCore(SecUserRepository secUserRepository,
                       SecUserMappingRepository secUserMappingRepository,
@@ -76,7 +81,8 @@ public class UserLifecycleCore {
                       AccountStatusCache accountStatusCache,
                       ApplicationEventPublisher eventPublisher,
                       ObjectProvider<UserOwnershipClient> ownershipClient,
-                      UserTeamSync teamSync) {
+                      UserTeamSync teamSync,
+                      PermHistoryWriter historyWriter) {
         this.secUserRepository = secUserRepository;
         this.secUserMappingRepository = secUserMappingRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
@@ -87,6 +93,7 @@ public class UserLifecycleCore {
         this.eventPublisher = eventPublisher;
         this.ownershipClient = ownershipClient;
         this.teamSync = teamSync;
+        this.historyWriter = historyWriter;
     }
 
     // ────────────────────────────────────────────────────────────────
@@ -209,7 +216,7 @@ public class UserLifecycleCore {
     // ────────────────────────────────────────────────────────────────
 
     /**
-     * 퇴직 처리 — 한 트랜잭션: 상태(유효 기한일 오늘 + USE_TP='N', 인사면 HR_ST='RETIRED') · 역할그룹 회수(ROLL_HIS 'D') ·
+     * 퇴직 처리 — 한 트랜잭션: 상태(유효 기한일 오늘 + USE_TP='N', 인사면 HR_ST='RETIRED') · 역할그룹 회수(권한 이력) ·
      * 팀 소속 줄 종료(인사 퇴직 = 발령일 끝, 관리자 처리 = 오늘 끝) · 사용자 쿼리 배정 해제 · 이력(사유·처리자) · 세션 끊기. 그 뒤 MDM 인계(받을 사람이 있으면) 또는 ERD 점유 해제.
      *
      * @param hr        ERP 인사 퇴직이면 true(이력 PROC_CASE='H', 본인 잠금 검사 없음)
@@ -244,9 +251,12 @@ public class UserLifecycleCore {
         if (hr) u.setHrSt(AccountState.HR_RETIRED);
         secUserRepository.save(u);
 
-        int roleGroups = revokeRoleGroups(u.getUserId(), hr ? HR_PREFIX + " 퇴직" : "퇴직 처리");
+        String what = hr ? HR_PREFIX + " 퇴직" : "퇴직 처리";
+        List<SecPermHisDtl> his = new ArrayList<>();
+        int roleGroups = deleteRoleGroups(u.getUserId(), his);
         int assigns = userQueryAssignRepository.deleteByUserId(u.getUserId());
-        teamSync.retire(u.getUserId(), teamEndDay);
+        his.addAll(teamSync.retire(u.getUserId(), teamEndDay));
+        historyWriter.write(HIS_MEMO + what, his);
         verifySysadmin(check);
 
         accountStatusCache.invalidate(u.getUserId());
@@ -305,14 +315,22 @@ public class UserLifecycleCore {
         return out;
     }
 
-    /** 역할그룹 회수 — 매핑을 지우고 역할 이력에 'D' 로 남긴 뒤 권한 캐시를 비운다(D3). 회수한 그룹 수. */
+    /** 역할그룹 회수 — {@link #deleteRoleGroups} + 권한 이력 한 건. 회수한 그룹 수. */
     int revokeRoleGroups(String userId, String description) {
+        List<SecPermHisDtl> his = new ArrayList<>();
+        int cnt = deleteRoleGroups(userId, his);
+        historyWriter.write(HIS_MEMO + description, his);
+        return cnt;
+    }
+
+    /** 매핑을 지우고 권한 캐시를 비운다(D3). 지운 줄은 his(권한 이력 줄)에 넣는다. 회수한 그룹 수. */
+    private int deleteRoleGroups(String userId, List<SecPermHisDtl> his) {
         List<String> groupIds = secUserMappingRepository.findRoleGroupIdsByUserId(userId);
         if (groupIds == null || groupIds.isEmpty()) return 0;
-        String today = CommUserMngHisWriter.today();
         for (String g : groupIds) {
-            secUserMappingRepository.deleteById(new SecUserMapping.PK(userId, g));
-            hisWriter.rollHis(today, "P", userId, g, "D", null, null, description);
+            SecUserMapping.PK pk = new SecUserMapping.PK(userId, g);
+            secUserMappingRepository.findById(pk).ifPresent(m -> his.add(PermHistoryWriter.userGroupRemoved(m)));
+            secUserMappingRepository.deleteById(pk);
         }
         Set<String> touched = new LinkedHashSet<>(groupIds);
         List<String> roleIds = secRoleGroupMappingRepository.findRoleIdsByRoleGroupIdIn(new ArrayList<>(touched));

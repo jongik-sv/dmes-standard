@@ -26,7 +26,7 @@
 | 서비스 빈 | `commRoleMngService` → `CommRoleMngService.java` · `commRoleMngCleanService` → `CommRoleMngCleanService.java`. 별칭은 작업대 빈 3개 |
 | 사용 테이블 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_ROLE_PERM` · `TB_MCM_SEC_ROLE_CLEAN` · 이력 `TB_MCM_SEC_PERM_HIS`·`TB_MCM_SEC_PERM_HIS_DTL` · 합치기·나누기 때 `TB_MCM_SEC_ROLEGROUP_MAPPING` |
 | 트랜잭션 | action 한 번 = 트랜잭션 한 번(OASIS process 단위). 서비스에 `@Transactional` 없음 |
-| 줄 번호 기준 | `f33407534` |
+| 줄 번호 기준 | `b5092aef7` |
 
 - 서비스 파일 위치: `src/backend/mcm-core/src/main/java/com/dongkuk/dmes/mcm/csa/commRoleMng/service/`
 - 화면 파일 위치: `src/frontend/m-mcm/page-components/csa/commRoleMng/`
@@ -81,7 +81,6 @@ MERGE 조건 = BTN ≠ 빈 값  AND  BTN ⊆ 오브젝트.BTN  AND  POPUP ⊆ �
 - 모든 줄을 먼저 검사합니다. 한 줄이라도 실패하면 아무것도 저장하지 않습니다.
 - SYSADMIN 역할은 퍼미션 행 없이 모든 권한을 가집니다(D13). 퍼미션 저장을 거절합니다.
 - SYSADMIN 전용 오브젝트(`dbViewer`) 퍼미션은 SYSADMIN 만 부여·회수합니다. 팀 표준 그룹에 포함된 역할에는 부여할 수 없습니다.
-- 옛 `TB_MCM_SEC_ROLE_MAPPING` 에는 저장하지 않습니다(D10).
 - AI 권한(`AI_PERM`, D48): 이 화면은 AI 칸을 보내지 않습니다. 서버는 새 줄 = BTN ∪ POPUP, 있던 줄 = 이전 AI 중 남은 값 + 새로 켠 값으로 저장합니다(`PermAiRules.follow`). 권한 작업대·PERMISSION 관리에서 좁힌 AI 를 되살리지 않습니다. 규칙은 [PERMISSION 관리 AI 권한](../commPermMng/it.md#ai-권한)을 참고하세요.
 
 ### 비슷함 판정
@@ -106,7 +105,7 @@ MERGE 조건 = BTN ≠ 빈 값  AND  BTN ⊆ 오브젝트.BTN  AND  POPUP ⊆ �
 
 - 비교 대상 = 사용 중이고 유효 기간 안인 역할, SYSADMIN 제외. 기준값과는 반올림 전 값으로 비교합니다.
 - 사유는 5자 이상(코드 포인트)입니다.
-- 이력 메모 = `[유사] R≈S 92.0% · 사유: …`, SUBSET 은 `[포함] R⊂S · 사유: …` 이고 1,000자 이하입니다.
+- 사유를 받은 저장의 이력 메모 = `[유사] R≈S 92.0% · 사유: …`, SUBSET 은 `[포함] R⊂S · 사유: …` 이고 1,000자 이하입니다.
 - 기준값: `RoleSimilarity.java` :42-43.
 
 ### 점검 칩과 정리 상태
@@ -157,7 +156,7 @@ flowchart TD
 
 ## 로직 상세
 
-- 줄 번호는 `f33407534` 기준입니다.
+- 줄 번호는 `b5092aef7` 기준입니다.
 - 「소스」 줄에 파일 이름 없이 줄 번호만 있으면 다음 파일의 줄입니다.
   - P-01·P-02: `page.tsx`
   - P-03-P-08: `CommRoleMngService.java`
@@ -206,7 +205,7 @@ flowchart TD
   4. SYSADMIN 역할이나 `dbViewer` 퍼미션이 있는 역할 행이 있으면 로그인한 사용자가 SYSADMIN 인지 확인합니다(`SYSADMIN_ONLY`)
 - **출력**: 없음(통과)
 - **예외**: 한 행이라도 실패하면 아무 행도 저장하지 않습니다
-- **소스**: `saveCmRole` :233 · `requireRoleNames` :1011 · `requireNewRoleIdsFree` :966 · `requireDeletableRoles` :922 · `requireSysadminForSensitive` :995
+- **소스**: `saveCmRole` :213 · `requireRoleNames` :916 · `requireNewRoleIdsFree` :871 · `requireDeletableRoles` :827 · `requireSysadminForSensitive` :900
 </details>
 
 <details>
@@ -214,20 +213,21 @@ flowchart TD
 
 - **입력**: 검사를 지난 행
 - **처리**: 삭제 = 연결 수를 다시 집계한 뒤 `deleteById`. 추가·수정 = `findById` 후 upsert. 기존 행의 USE_TP·유효 기간이 바뀌었는지 확인합니다
+- **이력**: 실제로 바뀐 역할만 이력 줄(`ROLE`)로 모읍니다. 값은 이름·목적·사용 여부·시작일·종료일입니다
 - **출력**: `TB_MCM_SEC_ROLE` 저장. 감사 9칸은 `McmAuditListener` 가 채웁니다
 - **예외**: ROLE_ID 가 빈 행·알 수 없는 상태는 로그만 남기고 건너뜁니다
-- **소스**: :245-303 · `entity/SecRole.java`
+- **소스**: :222-284 · `entity/SecRole.java`
 </details>
 
 <details>
 <summary>**P-05** SYSADMIN 확인·이벤트·응답</summary>
 
 - **입력**: 바뀐 역할 ID(USE_TP·유효 기간 변경, 삭제)
-- **처리**: SYSADMIN 역할을 수정했으면 저장 전에 잡은 잠금으로 0명·본인 해제 여부를 확인합니다. 바뀐 역할이 있으면 `RoleChangedEvent` 를 발행합니다
+- **처리**: SYSADMIN 역할을 수정했으면 저장 전에 잡은 잠금으로 0명·본인 해제 여부를 확인합니다. 이력을 기록한 뒤, 바뀐 역할이 있으면 `RoleChangedEvent` 를 발행합니다
 - **출력**: `cnt_merge` · `ds_main`(조건 없이 전체 역할)
 - **예외**: 마지막 시스템관리자 → `마지막 시스템관리자는 …`, 본인 → `본인 계정의 시스템관리자 권한은 …`. 트랜잭션 전체 롤백
 - **비고**: 이름·설명만 바꾸면 이벤트를 발행하지 않습니다
-- **소스**: `touchesSysadminRole` :948 · :243 · :304-317
+- **소스**: `touchesSysadminRole` :853 · :223 · :285-299
 </details>
 
 ### 퍼미션 저장 P-06-P-08
@@ -242,7 +242,7 @@ flowchart TD
   3. MERGE: 없는 오브젝트 `PERM_NO_OBJ`, 빈 BTN `PERM_EMPTY_BTN`, 허용 값 밖 `PERM_NOT_IN_OBJ`, 1000자 초과 `PERM_TOO_LONG`
   4. `dbViewer` 줄: SYSADMIN 확인, 팀 표준 그룹의 역할이면 `PERM_TEAM_STD_SENSITIVE`
 - **출력**: PK → 저장할 값(DEL 은 빈 값). 값은 `PermTokens` 로 정규화합니다
-- **소스**: `saveCmRoleMap` :395 · :416-470 · `requireNotTeamStdRole` :864 · `checkLength` :880
+- **소스**: `saveCmRoleMap` :382 · :399-453 · `requireNotTeamStdRole` :769 · `checkLength` :785
 </details>
 
 <details>
@@ -252,7 +252,7 @@ flowchart TD
 - **처리**: 저장 전·후 낱개가 같으면(DATA_PERM 만 수정한 경우 포함) 건너뜁니다. 다르면 `PermGraphLoader.loadAll` 로 전체 그래프를 조회해 판정합니다
 - **출력**: 판정, 사유가 조건을 충족하면 이력 메모
 - **예외**: BLOCK → `PERM_SIM_SAME: R=S`. 사유 필요한데 5자 미만 → `PERM_SIM_REASON: R`. 메모 1,000자 초과 → `PERM_SIM_REASON: 사유가 깁니다`. 아무것도 저장하지 않습니다
-- **소스**: `simCheck` :556 · :473-488 · `simMemo` :615
+- **소스**: `simCheck` :547 · :456-471 · `simMemo` :601
 </details>
 
 <details>
@@ -260,10 +260,10 @@ flowchart TD
 
 - **입력**: P-06 결과, P-07 메모
 - **처리**: DEL = 있으면 삭제. MERGE = 없으면 추가하고 있으면 BTN·POPUP·DATA 를 수정합니다. 실제로 바뀐 줄만 이력 줄로 모읍니다
-- **출력**: `TB_MCM_SEC_ROLE_PERM`. 사유를 받은 저장만 `TB_MCM_SEC_PERM_HIS`(APPLY_ID `PA…`)·`TB_MCM_SEC_PERM_HIS_DTL`(ROLE_OBJ) 에 기록합니다
+- **출력**: `TB_MCM_SEC_ROLE_PERM`. 바뀐 줄이 있으면 `TB_MCM_SEC_PERM_HIS`(APPLY_ID `PA…`)·`TB_MCM_SEC_PERM_HIS_DTL`(ROLE_OBJ) 에 기록합니다. 데이터 권한만 바꿔도 기록합니다(`|DATA=…`). 메모는 사유를 받았으면 P-07 메모, 아니면 `[역할 관리] 퍼미션 저장` 입니다
 - **응답**: `cnt_merge` · `cnt_delete` · `SIM_VERDICT` · `SIM_REASON_CD` · `SIM_ROLE_ID` · `SIM_PCT` · `APPLY_ID`
-- **예외**: 로그인 사용자를 알 수 없으면 `PERM_NO_USER`
-- **소스**: :490-547 · `writeHistory` :644
+- **비고**: 로그인 사용자를 알 수 없는 호출은 적용자를 `SYSTEM` 으로 기록합니다
+- **소스**: :473-530 · `csa/commPerm/PermHistoryWriter.java` `write`
 </details>
 
 ### 그대로 둠 P-09
@@ -330,11 +330,11 @@ flowchart TD
 
 | action | 메서드 | 조회 대상 | 작업 |
 |---|---|---|---|
-| `search` | `searchCmRole` :193 | SEC_ROLE | ID·이름 대소문자 무시 부분 일치, 사용 여부. 개시일 순. 그룹 수·받은 사람 수·퍼미션 수(SYSADMIN = -1) |
-| `searchCmRoleMap` | `searchCmRoleMap` :351 | SEC_ROLE_PERM, SEC_OBJ, 메뉴 | 퍼미션 + 오브젝트 허용 값 + 대표 메뉴 경로·메뉴 수. 메뉴 트리 순 |
-| `searchRoleGroups` | `searchRoleGroups` :330 | 그룹 연결, 소속 | 포함된 그룹, 겹침을 뺀 받은 사람 수 |
-| `searchFolderObj` | `searchFolderObj` :682 | SEC_MENU_FLD(재귀 `LV < 32`), SEC_MENU, SEC_OBJ | 폴더와 하위 폴더 화면 메뉴의 오브젝트(WEB 먼저). `HAS_PERM` = 이미 있음 |
-| `lov` | `lov` :760 | SEC_MENU_FLD | 메뉴 폴더 목록 |
+| `search` | `searchCmRole` :171 | SEC_ROLE | ID·이름 대소문자 무시 부분 일치, 사용 여부. 개시일 순. 그룹 수·받은 사람 수·퍼미션 수(SYSADMIN = -1) |
+| `searchCmRoleMap` | `searchCmRoleMap` :337 | SEC_ROLE_PERM, SEC_OBJ, 메뉴 | 퍼미션 + 오브젝트 허용 값 + 대표 메뉴 경로·메뉴 수. 메뉴 트리 순 |
+| `searchRoleGroups` | `searchRoleGroups` :316 | 그룹 연결, 소속 | 포함된 그룹, 겹침을 뺀 받은 사람 수 |
+| `searchFolderObj` | `searchFolderObj` :635 | SEC_MENU_FLD(재귀 `LV < 32`), SEC_MENU, SEC_OBJ | 폴더와 하위 폴더 화면 메뉴의 오브젝트(WEB 먼저). `HAS_PERM` = 이미 있음 |
+| `lov` | `lov` :691 | SEC_MENU_FLD | 메뉴 폴더 목록 |
 
 - SQL: `query/CommRoleMngQuery.java`(`rolePerms`, `folderObjects`), 공용 `repository/CommPermQueryRepository.java`.
 
@@ -386,7 +386,7 @@ flowchart TD
 | `CLEAN_ST` | 10 | `KEEP` · `DONE` 만 저장. TODO·NONE 은 계산 |
 | `PERM_FP` | 64 | 그때 권한 지문 |
 | `CLEAN_RSN` | 1000 | 사유 |
-| `APPLY_ID` | 22 | DONE 때 적용 이력 ID |
+| `APPLY_ID` | 22 | DONE 때 권한 이력 ID |
 | `PROC_USER_ID` · `PROC_AT` | 30 · timestamp | 처리자·시각(KST) |
 
 - 근거: `V37__role_clean_state.sql`(:28).
@@ -396,7 +396,7 @@ flowchart TD
 - `TB_MCM_SEC_OBJ`: 오브젝트 허용 값. 퍼미션 검사의 상한입니다
 - `TB_MCM_SEC_ROLEGROUP_MAPPING`: 그룹-역할 연결. 삭제 검사·그룹 수에 사용하고, 합치기·나누기가 수정합니다
 - `TB_MCM_SEC_MENU` · `TB_MCM_SEC_MENU_FLD`: 대표 메뉴 경로, 폴더 오브젝트, 「폴더 여러 곳」 판정
-- `TB_MCM_SEC_PERM_HIS` · `TB_MCM_SEC_PERM_HIS_DTL`: 사유를 받은 저장·정리 적용의 이력
+- `TB_MCM_SEC_PERM_HIS` · `TB_MCM_SEC_PERM_HIS_DTL`: 역할 저장·퍼미션 저장·정리 적용의 이력. 권한 작업대 [이력]에서 조회합니다
 
 ## 런타임
 
@@ -469,8 +469,7 @@ flowchart TD
 소스를 확인하며 찾은 불일치입니다. 수정하지 않고 기록해 둡니다.
 
 - **역할 설명 길이**: 화면은 100자(`RoleDetailFields.tsx:36`), DB 는 300자(`V1__baseline.sql:307`)입니다. 화면이 더 좁아 오류는 없지만 작업대(300자)와 다릅니다.
-- **삭제 조용히 건너뛰기**: `CommRoleMngService.java:224-227` 주석과 :260-269 분기는 연결이 있으면 「조용히 건너뜀」이라고 적혀 있습니다. 실제로는 앞의 `requireDeletableRoles`(:236, :922)가 `ROLE_IN_USE` 로 먼저 거절해 이 분기에 닿지 않습니다.
-- **쓰지 않는 동작**: BPMN 분기 `searchCmPerm`(`commRoleMng.bpmn:160`)·`searchObjectLov`(:195)는 화면이 호출하지 않습니다(`types.ts:14`, :96). `searchCmPerm` 은 옛 `TB_MCM_SEC_PERM`·`TB_MCM_SEC_ROLE_MAPPING` 을 조회합니다(`SecRoleMappingNativeRepository.java:127-132`). 허용 값 목록에는 아직 있습니다.
+- **삭제 조용히 건너뛰기**: `CommRoleMngService.java:203-206` 주석과 :237-246 분기는 연결이 있으면 「조용히 건너뜀」이라고 적혀 있습니다. 실제로는 앞의 `requireDeletableRoles`(:216, :827)가 `ROLE_IN_USE` 로 먼저 거절해 이 분기에 닿지 않습니다.
 
 ## 소스 위치
 

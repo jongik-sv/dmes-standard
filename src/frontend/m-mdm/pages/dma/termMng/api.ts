@@ -1,7 +1,7 @@
 /**
  * termMng 화면의 OASIS BFF 호출 래퍼 — `POST /api/mdm/oasis/termMng/{action}`(design.md §1.2).
  *   - search  — 목록 조회(§3)
- *   - save    — 등록/수정(§4, 불변 규칙 I6·I7·I8)
+ *   - save    — 등록/수정(§4, 불변 규칙 I6·I7·I8). `synonymOf` 를 주면 [동의어로 등록](결정 8 — 그 용어에 동의어만 더함)
  *   - delete  — 삭제
  *   - compare — 유사어 추천 1차+2차 결합(A-RECO, D4, 불변 규칙 I18)
  *   - execute — 재인코딩 배치(관리자 전용, D6)
@@ -10,7 +10,8 @@ import { callOasisAt, type OasisCallOptions } from "@dk-oasis/shared/http";
 
 import { MDM_OASIS_BASE, mdmFieldLabel, plainError } from "@/oasis-screen";
 
-import type { RecommendCandidate, TermForm, TermRow } from "./types";
+import { partsCsv } from "./compound";
+import type { CompoundInfo, RecommendCandidate, SaveImpact, TermForm, TermRow } from "./types";
 
 const SERVICE = "termMng";
 
@@ -24,12 +25,21 @@ export interface TermSearchPayload {
 
 export interface TermSavePayload {
   termId?: number;
+  /** 경고 코드 — ENG_ABBR_DUP(약어 중복)·SYNONYM_CLASH(동의어 겹침, 문장은 synonymWarnings)·SYNONYM_EXISTS(이미 동의어). */
   warnings?: string[];
+  /** 동의어 겹침 경고 문장(결정 4) — 저장은 됐고, 화면이 그대로 보인다. */
+  synonymWarnings?: string[];
+  /** 저장했는지. 거짓이면 아무것도 쓰지 않았고 impact 를 확인받아 다시 보내야 한다(D-172 결정 14). 없으면 저장한 것이다. */
+  saved?: boolean;
+  /** 약어 변경 영향 — saved=false 일 때만 온다. */
+  impact?: SaveImpact | null;
 }
 
 export interface RecommendPayload {
   candidates?: RecommendCandidate[];
   stage2Enabled?: boolean;
+  /** 합성어 확인 — 요청에 withCompound 를 실었을 때만 온다(D-172). */
+  compound?: CompoundInfo;
 }
 
 export interface ReencodeBatchPayload {
@@ -70,8 +80,12 @@ export async function searchTerms(
   return callAction<TermSearchPayload>("search", { keyword, systems, context, limit });
 }
 
-/** action=save — §4 D-001~D-011. synonyms/aliases/systems 는 콤마 구분 원본 문자열 그대로 보낸다. */
-export async function saveTerm(form: TermForm): Promise<TermSavePayload> {
+/**
+ * action=save — §4 D-001~D-011. synonyms/aliases/systems 는 콤마 구분 원본 문자열 그대로 보낸다.
+ * 구성 용어(D-172)는 ID 를 순서대로 쉼표로 이어 `partIds` 로 보낸다("" 면 단일어) — 있으면 서버가 약어를 구성 용어 약어로 채운다.
+ * `impactConfirmed` 는 약어 변경 영향 목록을 사람이 확인한 뒤 다시 보낼 때만 싣는다(결정 14).
+ */
+export async function saveTerm(form: TermForm, impactConfirmed = false): Promise<TermSavePayload> {
   return callAction<TermSavePayload>("save", {
     termId: form.termId,
     termName: form.termName,
@@ -84,7 +98,17 @@ export async function saveTerm(form: TermForm): Promise<TermSavePayload> {
     aliases: form.aliases,
     systems: form.systems,
     stdBasis: form.stdBasis,
+    partIds: partsCsv(form.parts),
+    impactConfirmed: impactConfirmed ? true : undefined,
   });
+}
+
+/**
+ * [동의어로 등록](결정 8) — 새 용어를 만들지 않고 `word` 를 용어 `targetTermId` 의 동의어 끝에 더한다. 같은 save 동작(권한)이다.
+ * 서버가 대상 용어를 읽고 더해 저장한다(화면이 대상 용어 전체를 다시 보내지 않는다 — 정의 없는 표준 용어도 되고, 그 사이 다른 저장을 덮지 않는다).
+ */
+export async function addSynonymTo(targetTermId: number, word: string): Promise<TermSavePayload> {
+  return callAction<TermSavePayload>("save", { synonymOf: targetTermId, termName: word });
 }
 
 /** action=delete. */
@@ -98,18 +122,35 @@ export interface RecommendCounts {
   stage2TopN?: number;
 }
 
-/** action=compare(method=recommend) — A-RECO. 디바운스 취소를 위해 signal 을 그대로 전달한다. */
+/** 합성어 확인을 함께 받을 때(D-172) — 지금 입력한 영문 약어(옛 약어로 구성 후보를 찾는다)와 고른 구성 용어 ID(쉼표 구분). */
+export interface RecommendCompound {
+  engAbbr: string;
+  partIds: string;
+}
+
+/**
+ * action=compare(method=recommend) — A-RECO. 디바운스 취소를 위해 signal 을 그대로 전달한다.
+ * 2차(의미) 질의는 「표기 (영문명)」으로 만든다(결정 7) — 정의는 보내지 않는다.
+ * `compound` 를 주면 합성어 확인(구성 후보·자동 약어·같은 구성 합성어·문제)도 함께 받는다(D-172).
+ */
 export async function recommend(
   termId: number | null,
   termName: string,
-  definition: string,
   engName: string,
   signal?: AbortSignal,
   counts?: RecommendCounts,
+  compound?: RecommendCompound,
 ): Promise<RecommendPayload> {
   return callAction<RecommendPayload>(
     "compare",
-    { termId, termName, definition, engName, stage1TopN: counts?.stage1TopN, stage2TopN: counts?.stage2TopN },
+    {
+      termId,
+      termName,
+      engName,
+      stage1TopN: counts?.stage1TopN,
+      stage2TopN: counts?.stage2TopN,
+      ...(compound ? { withCompound: true, engAbbr: compound.engAbbr, partIds: compound.partIds } : {}),
+    },
     signal,
   );
 }

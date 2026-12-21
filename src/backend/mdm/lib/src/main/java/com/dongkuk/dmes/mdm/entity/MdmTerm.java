@@ -46,6 +46,13 @@ public class MdmTerm extends CactusAuditEntity {
     @Column(name = "ENG_ABBR", length = 50)
     private String engAbbr;
 
+    /**
+     * 구성 용어 TERM_ID 의 JSON 숫자 배열(순서 있음, 예 {@code [12,34]}). 있으면 합성어다 — {@code ENG_ABBR} 는 저장할 때 구성 용어
+     * 약어를 {@code _} 로 이어 채운다(D-172). NULL 이면 단일어.
+     */
+    @Column(name = "PART_TERM_IDS")
+    private String partTermIds;
+
     /** 정규화 직렬화(키 정렬·공백 없음) JSON 문자열. DB CHECK(json_valid)가 형식을 강제한다(규칙표 §3 #3). */
     @Column(name = "SYNONYMS")
     private String synonyms;
@@ -86,6 +93,7 @@ public class MdmTerm extends CactusAuditEntity {
     public String getContext() { return context; }
     public String getEngName() { return engName; }
     public String getEngAbbr() { return engAbbr; }
+    public String getPartTermIds() { return partTermIds; }
     public String getSynonyms() { return synonyms; }
     public String getAliases() { return aliases; }
     public String getSystems() { return systems; }
@@ -100,6 +108,7 @@ public class MdmTerm extends CactusAuditEntity {
     public void setContext(String v) { this.context = v; }
     public void setEngName(String v) { this.engName = v; }
     public void setEngAbbr(String v) { this.engAbbr = v; }
+    public void setPartTermIds(String v) { this.partTermIds = v; }
     public void setSynonyms(String v) { this.synonyms = v; }
     public void setAliases(String v) { this.aliases = v; }
     public void setSystems(String v) { this.systems = v; }

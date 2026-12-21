@@ -5,15 +5,12 @@ import com.dongkuk.dmes.mcm.entity.SecObj;
 import com.dongkuk.dmes.mcm.entity.SecRole;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroup;
 import com.dongkuk.dmes.mcm.entity.SecRoleGroupMapping;
-import com.dongkuk.dmes.mcm.entity.SecRoleMapping;
 import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecUserMapping;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecPermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
@@ -35,8 +32,6 @@ public class CommSecMngFixtures {
 
     private final SecObjRepository secObjRepository;
     private final SecRoleRepository secRoleRepository;
-    private final SecPermRepository secPermRepository;
-    private final SecRoleMappingRepository secRoleMappingRepository;
     private final SecRoleGroupRepository secRoleGroupRepository;
     private final SecRoleGroupMappingRepository secRoleGroupMappingRepository;
     private final SecMenuRepository secMenuRepository;
@@ -46,8 +41,6 @@ public class CommSecMngFixtures {
 
     public CommSecMngFixtures(SecObjRepository secObjRepository,
                               SecRoleRepository secRoleRepository,
-                              SecPermRepository secPermRepository,
-                              SecRoleMappingRepository secRoleMappingRepository,
                               SecRoleGroupRepository secRoleGroupRepository,
                               SecRoleGroupMappingRepository secRoleGroupMappingRepository,
                               SecMenuRepository secMenuRepository,
@@ -56,8 +49,6 @@ public class CommSecMngFixtures {
                               DataSource dataSource) {
         this.secObjRepository = secObjRepository;
         this.secRoleRepository = secRoleRepository;
-        this.secPermRepository = secPermRepository;
-        this.secRoleMappingRepository = secRoleMappingRepository;
         this.secRoleGroupRepository = secRoleGroupRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
         this.secMenuRepository = secMenuRepository;
@@ -73,11 +64,9 @@ public class CommSecMngFixtures {
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_PERM_HIS");
         secRolePermRepository.deleteAllInBatch();
         secUserMappingRepository.deleteAllInBatch();
-        secRoleMappingRepository.deleteAllInBatch();
         secRoleGroupMappingRepository.deleteAllInBatch();
         secMenuRepository.deleteAllInBatch();
         jdbc.update("DELETE FROM MCMAPUSER.TB_MCM_SEC_MENU_FLD");
-        secPermRepository.deleteAllInBatch();
         secRoleGroupRepository.deleteAllInBatch();
         secRoleRepository.deleteAllInBatch();
         secObjRepository.deleteAllInBatch();
@@ -149,15 +138,6 @@ public class CommSecMngFixtures {
         m.setRoleGroupId(roleGroupId);
         m.setRoleId(roleId);
         return secRoleGroupMappingRepository.save(m);
-    }
-
-    /** 옛 매핑 한 줄(TB_MCM_SEC_ROLE_MAPPING). 옛 검사 유지 확인용. */
-    public SecRoleMapping legacyMapping(String roleId, String objectId, String permissionId) {
-        SecRoleMapping m = new SecRoleMapping();
-        m.setRoleId(roleId);
-        m.setObjectId(objectId);
-        m.setPermissionId(permissionId);
-        return secRoleMappingRepository.save(m);
     }
 
     public SecMenu menu(String menuId, String parentMenuId, String objectId) {

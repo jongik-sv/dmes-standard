@@ -45,8 +45,8 @@ moduleGroup: csa
 | API-007 | POST | `/oasis/commPermBench/discardDraft` | 내 초안 버리기 | delete | B-002, B-014 |
 | API-008 | POST | `/oasis/commPermBench/impact` | 저장된 초안의 영향 계산 | search | 초안 변경 뒤, B-001 |
 | API-009 | POST | `/oasis/commPermBench/apply` | 초안 적용 (한 트랜잭션) | save | B-011 |
-| API-010 | POST | `/oasis/commPermBench/searchHistory` | 적용 이력 목록 | search | B-003, B-012 |
-| API-011 | POST | `/oasis/commPermBench/searchHistoryDtl` | 적용 이력 줄 | search | G13 행 |
+| API-010 | POST | `/oasis/commPermBench/searchHistory` | 권한 이력 목록 | search | B-003, B-012 |
+| API-011 | POST | `/oasis/commPermBench/searchHistoryDtl` | 권한 이력 줄 | search | G13 행 |
 
 - 단계: API-001-API-004 = 1단계, API-005-API-011 = 2단계. 3단계는 새 API 가 없다.
 - FE 호출 경로는 `POST /api/mcm/oasis/commPermBench/{action}` 이다.
@@ -368,7 +368,7 @@ POST /oasis/commPermBench/discardDraft (API-007)
 응답: 200 → 초안 막대 비움, 현재 값 다시 읽기 (API-001-API-004 source = CUR)
 ```
 
-### 2.7 적용 이력 프로세스 (2단계)
+### 2.7 권한 이력 프로세스 (2단계)
 
 ```
 [B-003] → P-002 열기 → POST /oasis/commPermBench/searchHistory (API-010)

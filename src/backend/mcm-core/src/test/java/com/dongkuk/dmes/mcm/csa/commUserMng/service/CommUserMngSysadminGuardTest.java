@@ -10,7 +10,6 @@ import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.csa.commUserMng.support.CommUserMngJpaTestConfig;
 import com.dongkuk.dmes.mcm.entity.SecUser;
-import com.dongkuk.dmes.mcm.entity.SecUserRollHis;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,36 +68,6 @@ class CommUserMngSysadminGuardTest extends CommUserMngJpaTestBase {
 
     SecUser userOf(String id) {
         return secUserRepository.findById(id).orElse(null);
-    }
-
-    // ── c3 ──
-
-    @Test
-    @DisplayName("c3: 같은 날 같은 그룹을 빼고 다시 주면 'A' 이력 행의 C_USR_ID·C_AT 는 첫 부여 값, U_USR_ID 는 다시 준 사람")
-    void sameDayRegrant_keepsCreator() {
-        fx.user("u1", null, START);
-        SecurityIdentityHolder.set(identity("tester1"));
-        inTx(() -> service.saveUserRoleGrp(List.of(row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "G_OTHER"))));
-        SecUserRollHis first = onlyHis("A");
-        assertThat(first.getCreatedBy()).isEqualTo("tester1");
-        assertThat(first.getCreatedAt()).isNotNull();
-
-        SecurityIdentityHolder.set(identity("tester2"));
-        inTx(() -> service.saveUserRoleGrp(List.of(row("rowStatus", "deleted", "USER_ID", "u1", "ROLE_GROUP_ID", "G_OTHER"))));
-        inTx(() -> service.saveUserRoleGrp(List.of(row("rowStatus", "inserted", "USER_ID", "u1", "ROLE_GROUP_ID", "G_OTHER"))));
-
-        SecUserRollHis again = onlyHis("A");
-        assertThat(again.getCreatedBy()).isEqualTo("tester1");
-        assertThat(again.getCreatedAt()).isEqualTo(first.getCreatedAt());
-        assertThat(again.getUpdatedBy()).isEqualTo("tester2");
-        assertThat(again.getVersion()).isGreaterThan(first.getVersion());
-    }
-
-    SecUserRollHis onlyHis(String respGbn) {
-        List<SecUserRollHis> rows = secUserRollHisRepository.findAll().stream()
-                .filter(h -> respGbn.equals(h.getRespGbn())).toList();
-        assertThat(rows).hasSize(1);
-        return rows.get(0);
     }
 
     // ── c5 a ──

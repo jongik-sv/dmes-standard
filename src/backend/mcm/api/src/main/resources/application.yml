@@ -133,12 +133,11 @@ cactus:
 mcm:
   security:
     # SYSADMIN 브레이크글라스 (2026-07-30 순수 RBAC 전환 — docs/framework/BFF-RBAC-SYSADMIN프리패스제거-상세설계.md)
-    # false(기본) = SYSADMIN 도 TB_MCM_SEC_ROLE_MAPPING 멤버십으로 판정.
+    # false(기본) = SYSADMIN 도 오브젝트 허용 값(TB_MCM_SEC_OBJ)으로 계산한 권한으로 판정.
     # true = 舊 전면통과 복원 (긴급 복구 전용 — JVM: -Dmcm.security.sysadmin-freepass=true)
     sysadmin-freepass: false
     # SYSADMIN 비밀번호 실패 시간 잠금(D15) — n 번째 연속 잠금의 분. 시간이 지나면 저절로 풀린다. 일반 사용자는 관리자가 풀 때까지 잠근다
     sysadmin-lock-minutes: 15,30,60
-    perm-model: v2          # 권한 계산 모델(perm-bench D10). v2 = TB_MCM_SEC_ROLE_PERM, legacy = 옛 ROLE_MAPPING·SEC_PERM(되돌림)
   # 비밀번호 정책(2026-11-28 시안 「사용자 비활성화·퇴직 처리」 D9·D10·D11·D14). 숫자 90·7·5 는 회사 정책을 받기 전 가정이다(D14).
   password:
     initial: ${MCM_PASSWORD_INITIAL:dmes0000}  # 임시(최초) 비밀번호 — 계정 생성·초기화·재생성이 모두 쓴다. 새 비밀번호로는 받지 않는다

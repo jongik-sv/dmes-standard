@@ -233,6 +233,25 @@ async function registerNewDimensionUnit(page: Page, unitCode: string, dimension:
   await verifyListedAfterSearch(page, "단위 목록", unitCode, "unitCode");
 }
 
+/**
+ * termMng [저장] — 새 용어면 저장 전에 「비슷한 용어 「…」(0.87)이(가) 있습니다. 그래도 새 용어로 등록할까요?」를 물을 수 있다
+ * (결정 6, 2026-12-17: 같은 이름·동의어·별칭이거나 2차 의미 점수 0.85 이상). 로컬처럼 임베딩 인코더가 켜진 서버에서는 기존 용어와
+ * 뜻이 가까우면 뜨므로, 창이 뜨면 [확인] 으로 저장을 잇는다. 창 없이 저장 응답이 먼저 오면 그대로 끝난다.
+ */
+async function saveTermAcceptingSimilar(page: Page) {
+  const saved = page.waitForResponse((r) => r.url().includes("/api/mdm/oasis/termMng/save"), { timeout: T.UI });
+  const prompt = page.getByRole("dialog").filter({ hasText: "그래도 새 용어로 등록할까요?" });
+  await button(page, "저장").click();
+  const first = await Promise.race([
+    saved.then(() => "saved" as const, () => "none" as const),
+    prompt.waitFor({ state: "visible", timeout: T.UI }).then(() => "prompt" as const, () => "none" as const),
+  ]);
+  if (first === "prompt") {
+    await prompt.getByRole("button", { name: "확인", exact: true }).click();
+    await saved;
+  }
+}
+
 /** termMng — 표기·의미 번호 1·정의만 채운 간단한 용어를 등록한다. */
 async function registerSimpleTerm(page: Page, termName: string, definition: string) {
   await go(page, "termMng");
@@ -240,7 +259,7 @@ async function registerSimpleTerm(page: Page, termName: string, definition: stri
   await field(page, "표기 *").fill(termName);
   await field(page, "의미 번호 *").fill("1");
   await field(page, "정의 *").fill(definition);
-  await button(page, "저장").click();
+  await saveTermAcceptingSimilar(page);
   await verifyListedAfterSearch(page, "용어 목록", termName, "termName");
 }
 
@@ -506,7 +525,7 @@ test.describe("B 용어 관리", () => {
     await field(page, "영문명").fill("StandardTermSample");
     await field(page, "영문 약어").fill(`A${RUN}`);
     await layoutB.layout(page, "termMng 등록 중");
-    await button(page, "저장").click();
+    await saveTermAcceptingSimilar(page);
     await verifyListedAfterSearch(page, "용어 목록", TERM_A_NAME, "termName");
     watcher.assertClean("termMng");
   });
@@ -535,24 +554,30 @@ test.describe("B 용어 관리", () => {
     watcher.assertClean("termMng");
   });
 
-  test("TC-DMA-TRM-06 유사어 추천 — 표기가 겹치는 새 용어를 적으면 1차 추천이 뜨고 동의어로 확정할 수 있다", async () => {
+  // 2026-12-17 결정 8 — 새 용어를 쓰는 중이면 추천 행 단추는 [동의어로 등록]이다: 새 용어(TERM_B)는 만들지 않고, 입력한 표기를
+  // 후보 용어(TERM_A)의 동의어로 저장한다. 기존 용어를 고칠 때의 [동의어로 확정](동의어 칸에 넣기만)은 그대로다.
+  test("TC-DMA-TRM-06 유사어 추천 — 표기가 겹치는 새 용어를 적으면 1차 추천이 뜨고 [동의어로 등록] 으로 그 용어의 동의어가 된다", async () => {
     await button(page, "등록").click();
     await field(page, "표기 *").fill(TERM_B_NAME);
     const candidate = page
       .getByLabel("유사어 추천")
-      .locator(".ag-row", { has: page.locator('[data-testid^="reco-candidate-1-"]') })
+      .locator(".ag-row", { has: page.locator('[data-testid^="reco-candidate-1-"]', { hasText: TERM_A_NAME }) })
       .first();
     await expect(candidate).toBeVisible({ timeout: 10_000 });
-    await expect(candidate).toContainText(TERM_A_NAME);
-    await snap(page, "dma-termMng-06-recommend");
-    await candidate.getByRole("button", { name: "동의어로 확정" }).click();
-    await expect(field(page, "동의어")).toHaveValue(TERM_A_NAME);
-
-    await field(page, "의미 번호 *").fill("1");
-    await field(page, "정의 *").fill("E2E 유사어 추천 — 확장 표기");
     await layoutB.layout(page, "termMng 유사어 추천");
-    await button(page, "저장").click();
-    await verifyListedAfterSearch(page, "용어 목록", TERM_B_NAME, "termName");
+    await snap(page, "dma-termMng-06-recommend");
+    await candidate.getByRole("button", { name: "동의어로 등록" }).click();
+    await expect(page.getByText(`「${TERM_B_NAME}」을(를) 용어 「${TERM_A_NAME}」의 동의어로 추가했습니다`)).toBeVisible({
+      timeout: T.UI,
+    });
+
+    // 새 용어는 생기지 않는다. TERM_B 로 찾으면 TERM_A 행이 나온다 — TERM_A 의 표기·약어에는 TERM_B 가 없으니 동의어로 걸린 것이다.
+    // (동의어 열은 목록 오른쪽이라 화면 밖일 수 있어 글자로 보지 않는다.)
+    await searchField(page, "검색어").fill(TERM_B_NAME);
+    await button(page, "조회").click();
+    const list = panelByTitle(page, "용어 목록");
+    await expect(gridRow(list, TERM_A_NAME, "termName")).toHaveCount(1, { timeout: T.UI });
+    await expect(gridRow(list, TERM_B_NAME, "termName")).toHaveCount(0);
     watcher.assertClean("termMng");
   });
 
@@ -570,7 +595,7 @@ test.describe("B 용어 관리", () => {
     await field(page, "표기 *").fill(throwaway);
     await field(page, "의미 번호 *").fill("1");
     await field(page, "정의 *").fill("E2E 삭제 시험용");
-    await button(page, "저장").click();
+    await saveTermAcceptingSimilar(page);
     // TRM-04 가 남긴 검색어(TERM_A_NAME) 필터가 남아 있으면 방금 등록한 용어가 걸러진다 — throwaway 로
     // 다시 검색해 그 행만 보이게 한다(가상 스크롤 대비도 겸한다).
     await verifyListedAfterSearch(page, "용어 목록", throwaway, "termName");

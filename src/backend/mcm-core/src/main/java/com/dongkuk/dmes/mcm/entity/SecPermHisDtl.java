@@ -1,7 +1,7 @@
 /*
  * 작성자: @jongik-sv
  * 작성일: 2026-11-27
- * 내용: SecPermHisDtl 엔티티 — TB_MCM_SEC_PERM_HIS_DTL (권한 작업대 적용 이력 줄, 복합 PK)
+ * 내용: SecPermHisDtl 엔티티 — TB_MCM_SEC_PERM_HIS_DTL (권한 이력 줄, 복합 PK)
  */
 package com.dongkuk.dmes.mcm.entity;
 
@@ -16,7 +16,7 @@ import java.io.Serializable;
 import java.util.Objects;
 
 /**
- * 권한 작업대 적용 이력 줄 — {@code TB_MCM_SEC_PERM_HIS_DTL}(V20, D23). 머리는 {@link SecPermHis}.
+ * 권한 이력 줄 — {@code TB_MCM_SEC_PERM_HIS_DTL}(V20, D23). 머리는 {@link SecPermHis}.
  *
  * <p>한 줄 = 변경 1건({@code security.perm.PermChange} 와 같은 뜻).
  * {@code targetTp} = USER_GRP(key1 사용자·key2 그룹) · GRP_ROLE(key1 그룹·key2 직무) · ROLE_OBJ(key1 직무·key2 오브젝트),

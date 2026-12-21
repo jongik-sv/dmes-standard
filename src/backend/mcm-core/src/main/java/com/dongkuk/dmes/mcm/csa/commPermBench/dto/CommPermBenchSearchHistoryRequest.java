@@ -1,7 +1,7 @@
 /*
  * 작성자: perm-bench-be
  * 작성일: 2026-11-27
- * 내용: commPermBench searchHistory 입력 DTO — 적용 이력 조회 조건
+ * 내용: commPermBench searchHistory 입력 DTO — 권한 이력 조회 조건
  */
 package com.dongkuk.dmes.mcm.csa.commPermBench.dto;
 

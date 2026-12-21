@@ -589,7 +589,7 @@ flowchart LR
 - 「기본 배치로 되돌리기」·「기본으로 되돌리기」 메뉴는 없어졌습니다(고정 탭은 항상 관리자 배치입니다).
 
 > **주의:** 하위 부서 사용자에게도 상위 부서의 탭이 모두 표시됩니다. 부서 단계가 깊고 단계마다 탭이 많으면 탭 줄이 길어지므로, 공통 탭은 상위 부서나 전사에 한 번만 둡니다.
-> 서버 작업 `loadDefaultTabs`, `saveDefaultTab`, `deleteDefaultTab`, `reorderDefaultTabs` 4개가 메뉴 권한 역할에 있어야 합니다. PERM_ALL 에는 시드되어 있지만, 기존 위젯 관리 권한 역할에는 운영 반영 때 수동으로 추가해야 합니다. 빠지면 HTTP 403 이 발생합니다.
+> 서버 작업 `loadDefaultTabs`, `saveDefaultTab`, `deleteDefaultTab`, `reorderDefaultTabs` 4개가 메뉴 권한 역할에 있어야 합니다. 오브젝트 허용 값에는 있지만, 기존 위젯 관리 권한 역할에는 운영 반영 때 수동으로 추가해야 합니다. 빠지면 HTTP 403 이 발생합니다.
 
 ## 7. 공유·가져오기
 

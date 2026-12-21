@@ -323,6 +323,7 @@ flowchart TD
 1. 화면이 `/api/mcm/oasis/commWidgetMng/{action}` 을 호출합니다. 메뉴 권한(버튼 허용 값)이 없으면 거절합니다.
 2. 화면 [저장]·[삭제] 는 `save`·`delete` 버튼 권한이 있을 때만 활성화됩니다(`canSave`·`canDelete` `WidgetListTab.tsx:207`).
 3. 사용자 홈은 `widgetDef/list` 로 정의와 전사 「홈」 배치를 조회합니다. 쿼리 `sql`, 챗봇 `systemPrompt`·`dataQueryDefIds` 는 제거한 뒤 응답합니다(`…/widget/def/service/WidgetDefMaps.java` :22-23).
+   - 포털 위젯 등록부와 홈 화면이 포털을 열 때 함께 조회합니다. 진행 중인 요청은 함께 사용하고, 성공 결과는 2초 동안 다시 사용합니다. 실패 결과는 남기지 않습니다. 변경 알림(`notifyWidgetDefsChanged`)을 받으면 남은 결과를 버립니다(`src/frontend/m-mcm/page-components/home/widget-defs.ts`).
 4. 쿼리 위젯 실행 결과 캐시는 30초입니다. 전체 1000개, 정의 하나당 50개까지입니다(`WidgetQueryExecutor.java` :94-98).
 5. 환율 허용 목록 캐시는 60초입니다(`ExchangeAllowList.java` :41).
 

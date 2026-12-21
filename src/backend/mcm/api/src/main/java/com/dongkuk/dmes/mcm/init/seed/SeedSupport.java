@@ -309,45 +309,6 @@ public class SeedSupport {
                 "'" + escapeSql(systemCode) + "', '" + objectType.name() + "', 'Y', N'내부', SYSTIMESTAMP, TIMESTAMP '9999-12-31 23:59:59'" + AUDIT_VALS + ")");
     }
 
-    /**
-     * 기존 DB 보정 — {@code insertIfAbsent(PERM_ALL)} 은 이미 존재하는 PERM_ALL 을 갱신하지 않는다.
-     * PageLayout button RBAC 는 {@code PERMISSION_ACTION} 콤마 토큰을 그대로 펼치므로, 표준 액션이
-     * 뒤늦게 추가된 경우 부팅 시 누락분만 append 한다.
-     */
-    protected void ensurePermAllActions(String desiredActionsCsv) {
-        ensurePermActions("PERM_ALL", desiredActionsCsv);
-    }
-
-    /**
-     * 이미 있는 권한 세트의 PERMISSION_ACTION 에 빠진 action 만 끝에 덧붙인다(멱등). 없는 권한 세트는 건너뛴다.
-     * TSK-08-02 — PERM_ALL 전용이던 보정을 PERM_MDM_EDIT·PERM_MDM_CONFIRM 에도 쓰려고 권한 ID 를 받게 했다.
-     */
-    protected void ensurePermActions(String permissionId, String desiredActionsCsv) {
-        @SuppressWarnings("unchecked")
-        List<Object> rows = nq(
-                "SELECT PERMISSION_ACTION FROM MCMAPUSER.TB_MCM_SEC_PERM WHERE PERMISSION_ID = :permissionId")
-                .setParameter("permissionId", permissionId)
-                .getResultList();
-        if (rows.isEmpty()) {
-            return;
-        }
-
-        Set<String> actions = new LinkedHashSet<>();
-        appendCsv(actions, String.valueOf(rows.get(0) == null ? "" : rows.get(0)));
-        appendCsv(actions, desiredActionsCsv);
-        String normalized = String.join(",", actions);
-        if (!normalized.equals(String.valueOf(rows.get(0) == null ? "" : rows.get(0)))) {
-            int updated = nq(
-                    "UPDATE MCMAPUSER.TB_MCM_SEC_PERM "
-                            + "SET PERMISSION_ACTION = :actions, U_USR_ID = 'admin', U_AT = SYSTIMESTAMP "
-                            + "WHERE PERMISSION_ID = :permissionId")
-                    .setParameter("actions", normalized)
-                    .setParameter("permissionId", permissionId)
-                    .executeUpdate();
-            log.info("[DataInitializer] {} action 보정 — rows={} actions={}", permissionId, updated, normalized);
-        }
-    }
-
     protected static void appendCsv(Set<String> sink, String csv) {
         if (csv == null || csv.isBlank()) {
             return;
@@ -378,17 +339,16 @@ public class SeedSupport {
     }
 
     // ── 퍼미션 모델 v2 도우미 (2026-11-27 perm-bench c4, docs/perm-bench/decompose.md D10·D11·D13·D14) ──
-    // 옛 TB_MCM_SEC_ROLE_MAPPING 시드 줄은 그대로 두고(legacy 되돌림·r3 전 런타임용), 같은 뜻의 새 TB_MCM_SEC_ROLE_PERM 행을 함께 쓴다.
     // SYSADMIN 은 퍼미션 행 없이 계산하므로(D13) 이 도우미를 SYSADMIN 에 쓰지 않는다.
 
     /**
      * 역할×오브젝트 퍼미션 1건({@code TB_MCM_SEC_ROLE_PERM}) 멱등 병합 — PK(ROLE_ID, OBJECT_ID) 기준.
      *
-     * <p>행이 없으면 넣는다. 있으면 기존 토큰 뒤에 빠진 토큰만 덧붙인다(합집합, 기존 순서 유지 — {@link #ensurePermActions} 와 같은 계열).
+     * <p>행이 없으면 넣는다. 있으면 기존 토큰 뒤에 빠진 토큰만 덧붙인다(합집합, 기존 순서 유지).
      * 값이 같으면 쓰지 않는다. 행이 없는데 버튼 토큰이 비면 넣지 않는다(D14 — 버튼 없는 퍼미션 금지).
      *
      * <p>2026-11-28 m10 — {@link ObjPermCatalog} 가 아는 오브젝트는 카탈로그 안 토큰만 쓴다(옛 값 ∩ 허용 값, V26 과 같은 규칙).
-     * MDM 옛 묶음(PERM_MDM_*)은 MDM 동작을 모두 나열한 범용 목록이라 그대로 옮기면 화면에 없는 버튼이 퍼미션·오브젝트 허용 값에
+     * MDM 동작 목록({@code MdmMenuSeeder.seedMdmObjectRbac})은 모든 MDM 화면이 함께 쓰는 범용 목록이라 그대로 넣으면 화면에 없는 버튼이 퍼미션·오브젝트 허용 값에
      * 들어간다({@code CoreRbacSeeder.fillObjPermFromCatalog} 가 퍼미션 토큰을 합친다).
      *
      * @param btnCsv   버튼 권한 action 코드(쉼표 구분)
@@ -468,30 +428,6 @@ public class SeedSupport {
             }
         }
         return out;
-    }
-
-    /**
-     * 옛 권한 세트({@code TB_MCM_SEC_PERM}) 하나를 새 퍼미션 행으로 옮겨 병합한다(D11 규칙 — V21 옮기기와 같다).
-     * BTN = PERMISSION_COMMON ∪ PERMISSION_CUSTOM ∪ PERMISSION_ACTION, POPUP = POPUP_BTN. 권한 세트가 없으면 건너뛴다.
-     * 값은 DB 의 현재 값을 읽는다 — {@link #ensurePermActions} 가 덧붙인 action 까지 들어가 legacy 계산과 같다.
-     */
-    protected int ensureRolePermFromPerm(String roleId, String objectId, String permissionId) {
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = nq(
-                "SELECT PERMISSION_COMMON, PERMISSION_CUSTOM, PERMISSION_ACTION, POPUP_BTN " +
-                "FROM MCMAPUSER.TB_MCM_SEC_PERM WHERE PERMISSION_ID = :p")
-                .setParameter("p", permissionId)
-                .getResultList();
-        if (rows.isEmpty()) {
-            log.warn("[DataInitializer] ROLE_PERM 건너뜀 — 권한 세트 없음 permission={} role={} object={}", permissionId, roleId, objectId);
-            return 0;
-        }
-        Object[] r = rows.get(0);
-        Set<String> btn = new LinkedHashSet<>();
-        for (int i = 0; i < 3; i++) {
-            appendCsv(btn, r[i] == null ? null : r[i].toString());
-        }
-        return ensureRolePerm(roleId, objectId, String.join(",", btn), r[3] == null ? null : r[3].toString());
     }
 
     /**

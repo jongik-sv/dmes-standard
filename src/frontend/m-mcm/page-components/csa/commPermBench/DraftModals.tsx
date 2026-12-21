@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 초안 적용 창·적용 이력 창(2단계 f3).
+ * 초안 적용 창·권한 이력 창(2단계 f3).
  * - ApplyModal: 메모를 받아 적용한다. 서버가 PERM_NEED_CONFIRM(버튼을 잃는 사람 있음)으로 막으면 잃는 사람 수와 앞 몇 명을 보이고
  *   「잃는 사람이 있어도 적용」(confirmLoss = Y)으로 다시 보낸다.
  * - HistoryModal: searchHistory 목록(기간 기본 오늘 − 30일 ~ 오늘, 최대 366일·500줄) + 고른 적용의 searchHistoryDtl 줄.
@@ -15,7 +15,7 @@ import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, DateRangePicker, Textarea } from "@dk-oasis/shared/form";
 import type { HistoryDtlRow, HistoryRow, ImpactResult, PermBenchApi, YN } from "./types";
 import { fmtNum, type BenchIndex } from "./model";
-import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, historyTpLabel, historyValText, impactPeople, type ApplyOutcome } from "./draft";
+import { HISTORY_MAX_DAYS, HISTORY_MAX_ROWS, applyModalNext, benchErrorText, defaultHistoryRange, historyRangeError, historyTpLabel, historyUserCnt, historyValText, impactPeople, type ApplyOutcome } from "./draft";
 import { fmtTime } from "./DraftParts";
 import { SIM_MEMO_MAX, SIM_REASON_MIN, applyGate, exceptionTexts, retireBlocked, similarRows, simPrefixRoom, verdictText } from "./similar";
 import { retireText } from "./clean";
@@ -199,12 +199,12 @@ const historyCell = (r: Record<string, unknown>, v: unknown): string => {
 const OP_TEXT: Record<string, string> = { ADD: "더함", DEL: "뺌", UPD: "바꿈" };
 
 const HIS_COLUMNS: GridColumn[] = [
-  { key: "APPLY_ID", header: "적용 ID", width: 150, meta: false },
-  { key: "APPLY_USER_ID", header: "적용한 사람", width: 100, meta: false },
-  { key: "APPLY_AT", header: "적용 시각", width: 120, meta: false, render: (v) => fmtTime(v == null ? null : String(v)) },
+  { key: "APPLY_ID", header: "이력 ID", width: 150, meta: false },
+  { key: "APPLY_USER_ID", header: "바꾼 사람", width: 100, meta: false },
+  { key: "APPLY_AT", header: "바꾼 시각", width: 120, meta: false, render: (v) => fmtTime(v == null ? null : String(v)) },
   { key: "CHANGE_CNT", header: "바꾼 것", width: 70, align: "right", meta: false },
-  { key: "GAIN_USER_CNT", header: "얻는 사람", width: 80, align: "right", meta: false },
-  { key: "LOSE_USER_CNT", header: "잃는 사람", width: 80, align: "right", meta: false },
+  { key: "GAIN_USER_CNT", header: "얻는 사람", width: 80, align: "right", meta: false, render: historyUserCnt },
+  { key: "LOSE_USER_CNT", header: "잃는 사람", width: 80, align: "right", meta: false, render: historyUserCnt },
   { key: "APPLY_MEMO", header: "메모", width: 220, meta: false },
 ];
 
@@ -301,9 +301,14 @@ export const HistoryModal = memo(function HistoryModal({ api, base, onClose }: {
   );
 
   const dtlColumns = useMemo<GridColumn[]>(() => {
-    const nm = (tp: string, which: 1 | 2, id: string) => {
+    const nm = (tp: string, which: 1 | 2, id: string, key2: unknown) => {
       // ROLE·ROLEGROUP 줄은 대상 2 가 비어 있다
       if (!id) return "";
+      // 사용자 관리·인사 연동이 남긴 팀 소속 줄 = 사용자 · 부서. 작업대의 「바로 끝내기」는 대상 2 가 비고 대상 1 = 소속 줄 ID
+      if (tp === "USER_TEAM" && key2) {
+        const n = which === 1 ? base.userById.get(id)?.USER_NM : base.teams?.deptNames.get(id);
+        return n ? `${n} (${id})` : id;
+      }
       if (tp === "USER_TEAM") {
         const t = base.teams?.rowById.get(id);
         return t ? `${base.userById.get(t.USER_ID)?.USER_NM ?? t.USER_ID} · ${t.DEPT_NM ?? t.DEPT_CD}` : id;
@@ -322,24 +327,24 @@ export const HistoryModal = memo(function HistoryModal({ api, base, onClose }: {
       { key: "TARGET_TP", header: "종류", width: 100, meta: false, render: (v) => historyTpLabel(String(v)) },
       { key: "OP_TP", header: "작업", width: 60, meta: false, render: (v) => OP_TEXT[String(v)] ?? String(v) },
       // Oracle 은 빈 글을 NULL 로 담아 ROLE·ROLEGROUP 줄의 KEY2 가 null 로 온다
-      { key: "KEY1", header: "대상 1", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 1, v == null ? "" : String(v)) },
-      { key: "KEY2", header: "대상 2", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 2, v == null ? "" : String(v)) },
+      { key: "KEY1", header: "대상 1", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 1, v == null ? "" : String(v), r.KEY2) },
+      { key: "KEY2", header: "대상 2", width: 160, meta: false, render: (v, r) => nm(String(r.TARGET_TP), 2, v == null ? "" : String(v), r.KEY2) },
       { key: "BEFORE_VAL", header: "전 값", width: 220, meta: false, render: (v, r) => historyCell(r, v) },
       { key: "AFTER_VAL", header: "뒤 값", width: 220, meta: false, render: (v, r) => historyCell(r, v) },
     ];
   }, [base]);
 
   return (
-    <Modal open title="적용 이력" size="xl" onClose={onClose} closeOnClickOutside footer={<Button onClick={onClose}>닫기</Button>}>
+    <Modal open title="권한 이력" size="xl" onClose={onClose} closeOnClickOutside footer={<Button onClick={onClose}>닫기</Button>}>
       {/* 두 그리드는 높이를 비워 창 본문의 남는 높이를 나눠 채운다 — 창 크기를 조절하면 따라 늘고 준다(shared ModalFill) */}
       <ModalFill>
         <div className="pb-hisq">
-          <span className="pb-small">적용 기간</span>
-          <DateRangePicker from={range.fromDt} to={range.toDt} onChange={onRange} fromAriaLabel="적용 기간 시작일" toAriaLabel="적용 기간 종료일" />
+          <span className="pb-small">변경 기간</span>
+          <DateRangePicker from={range.fromDt} to={range.toDt} onChange={onRange} fromAriaLabel="변경 기간 시작일" toAriaLabel="변경 기간 종료일" />
           <Button size="mini" variant="primary" onClick={onSearch} disabled={!!rangeError || loading}>
             조회
           </Button>
-          <span className="pb-small pb-muted">기간은 {HISTORY_MAX_DAYS}일까지 · 새 적용부터</span>
+          <span className="pb-small pb-muted">기간은 {HISTORY_MAX_DAYS}일까지 · 최근 변경부터</span>
         </div>
         {rangeError && (
           <span className="pb-err" role="alert">
@@ -356,10 +361,10 @@ export const HistoryModal = memo(function HistoryModal({ api, base, onClose }: {
             최근 {HISTORY_MAX_ROWS}건만 보입니다 — 기간을 좁혀 주세요.
           </span>
         )}
-        <AgDataGrid title="적용" ariaLabel="적용 이력" columns={HIS_COLUMNS} data={his as unknown as Record<string, unknown>[]} rowKey="APPLY_ID" columnSizing="fit" personalize={false} loading={loading} highlightedRowKey={applyId} onRowClick={onRow} publishScreenContext={false} />
+        <AgDataGrid title="권한 이력" ariaLabel="권한 이력" columns={HIS_COLUMNS} data={his as unknown as Record<string, unknown>[]} rowKey="APPLY_ID" columnSizing="fit" personalize={false} loading={loading} highlightedRowKey={applyId} onRowClick={onRow} publishScreenContext={false} />
         <AgDataGrid
           title={applyId ? `바꾼 것 — ${applyId}` : "바꾼 것"}
-          ariaLabel="적용 이력 줄"
+          ariaLabel="권한 이력 줄"
           columns={dtlColumns}
           data={dtl as unknown as Record<string, unknown>[]}
           rowKey="SEQ_NO"

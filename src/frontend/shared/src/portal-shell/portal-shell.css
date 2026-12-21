@@ -66,7 +66,10 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
   width: calc(100% - var(--portal-side-panel-width, 0px));
 }
 
-.portal-shell__side-toggle {
+/* 머리 오른쪽 단추 — 「캡처」·「녹화」·옆 칸 단추는 「도구」(widget-dock/styles.tsx) 와 같은 모양이다. */
+.portal-shell__side-toggle,
+.portal-shell__capture,
+.portal-shell__record {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -82,18 +85,58 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
 }
 
 .portal-shell__side-toggle:hover,
-.portal-shell__side-toggle[aria-pressed="true"] {
+.portal-shell__side-toggle[aria-pressed="true"],
+.portal-shell__capture:hover:not(:disabled),
+.portal-shell__record:hover:not(:disabled) {
   background-color: var(--shell-header-control-bg);
   border-color: var(--shell-header-control-border);
 }
 
-.portal-shell__side-toggle:focus-visible {
+.portal-shell__side-toggle:focus-visible,
+.portal-shell__capture:focus-visible,
+.portal-shell__record:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
-.portal-shell__side-toggle svg {
+.portal-shell__side-toggle svg,
+.portal-shell__capture svg,
+.portal-shell__record svg {
   color: var(--shell-header-muted);
+}
+
+/* 찍을 탭이 없거나 찍는 중이면 막는다(탭 막대 .control-btn:disabled 와 같은 표시).
+   「녹화」 는 녹화할 수 없는 브라우저·주소(https·localhost 아님)이거나 공유 창이 떠 있을 때도 막는다. */
+.portal-shell__capture:disabled,
+.portal-shell__record:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 녹화 중 — 빨간 점과 「중지 0:12」. 숫자 폭을 고정해 1초마다 단추 폭이 흔들리지 않게 한다. */
+.portal-shell__record[data-recording="true"] {
+  border-color: var(--color-danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-shell__record-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  animation: portal-shell-record-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes portal-shell-record-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-shell__record-dot {
+    animation: none;
+  }
 }
 
 .portal-shell__content-wrapper {

@@ -223,6 +223,7 @@ class CommUserMngLifecycleTest extends CommUserMngJpaTestBase {
         @Autowired AccountStatusCache accountStatusCache;
         @Autowired ApplicationEventPublisher eventPublisher;
         @Autowired UserTeamSync teamSync;
+        @Autowired com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter historyWriter;
 
         @Test
         @DisplayName("MDM 이 꺼져 인계가 실패하면 퇴직은 남고 HANDOVER_ST=FAILED, 이력은 「인계: 받을 사람」이 아니라 실패·대기로 남는다")
@@ -237,7 +238,8 @@ class CommUserMngLifecycleTest extends CommUserMngJpaTestBase {
             beans.addBean("downMdm", new DefaultUserOwnershipClient("http://127.0.0.1:1", ""));
             UserLifecycleCore core = new UserLifecycleCore(secUserRepository, secUserMappingRepository,
                     secRoleGroupMappingRepository, userQueryAssignRepository, hisWriter, sysadminGuard,
-                    accountStatusCache, eventPublisher, beans.getBeanProvider(UserOwnershipClient.class), teamSync);
+                    accountStatusCache, eventPublisher, beans.getBeanProvider(UserOwnershipClient.class), teamSync,
+                    historyWriter);
 
             Map<String, Object> out = inTx(() -> core.retire(userOf("rx"), "퇴사", false, "rxto"));
 

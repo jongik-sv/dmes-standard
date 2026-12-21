@@ -6,7 +6,9 @@
 package com.dongkuk.dmes.mcm.csa.commUserMng.service;
 
 import com.dongkuk.dmes.mcm.common.event.RoleChangedEvent;
+import com.dongkuk.dmes.mcm.csa.commPerm.PermHistoryWriter;
 import com.dongkuk.dmes.mcm.entity.SecDeptRoleGroup;
+import com.dongkuk.dmes.mcm.entity.SecPermHisDtl;
 import com.dongkuk.dmes.mcm.entity.SecUserTeam;
 import com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository;
 import com.dongkuk.dmes.mcm.repository.SecRoleGroupMappingRepository;
@@ -36,6 +38,8 @@ import java.util.UUID;
  *   <li>이전 팀 유예는 하루 이상 있던 팀에만 준다 — 옛 주 팀이 발령일에 시작한 줄(같은 날 정정 · 되돌림)이면 전날로 닫는다</li>
  *   <li>(사람, 팀, 시작일)이 같은 줄이 있으면 새로 넣지 않고 그 줄을 다시 MAIN 으로 쓴다(유일 인덱스, 같은 날 A → B → A)</li>
  *   <li>바뀐 팀(옛 팀 ∪ 새 팀)의 팀 표준 그룹이 가진 역할로 커밋 뒤 {@link RoleChangedEvent} 를 낸다. 역할이 없으면 내지 않는다</li>
+ *   <li>바뀐 팀 가운데 팀 표준이 있는 팀이 있으면 바뀐 줄을 권한 이력({@link PermHistoryWriter})에 남긴다. 팀 표준이 하나도 없으면
+ *       팀을 옮겨도 권한이 그대로라 남기지 않는다(소속 줄 자체가 TB_MCM_SEC_USER_TEAM 에 남는다)</li>
  * </ul>
  */
 @Component("userTeamSync")
@@ -51,15 +55,18 @@ public class UserTeamSync {
     private final SecDeptRoleGroupRepository deptGroups;
     private final SecRoleGroupMappingRepository roleGroupMappings;
     private final ApplicationEventPublisher eventPublisher;
+    private final PermHistoryWriter historyWriter;
 
     UserTeamSync(SecUserTeamRepository teams,
                  SecDeptRoleGroupRepository deptGroups,
                  SecRoleGroupMappingRepository roleGroupMappings,
-                 ApplicationEventPublisher eventPublisher) {
+                 ApplicationEventPublisher eventPublisher,
+                 PermHistoryWriter historyWriter) {
         this.teams = teams;
         this.deptGroups = deptGroups;
         this.roleGroupMappings = roleGroupMappings;
         this.eventPublisher = eventPublisher;
+        this.historyWriter = historyWriter;
     }
 
     /** 이 인사 정보(EVT_ID)로 만든 소속 줄이 이미 있는가. */
@@ -82,7 +89,9 @@ public class UserTeamSync {
         if (dept != null && mains.stream().anyMatch(t -> dept.equals(t.getDeptCd()))) return;
 
         Set<String> touched = new LinkedHashSet<>();
+        List<SecPermHisDtl> his = new ArrayList<>();
         for (SecUserTeam t : mains) {
+            String before = PermHistoryWriter.teamVal(t);
             if (heldBefore(t, rows, day)) {
                 t.setTeamTp(SecUserTeam.TP_PREV);
                 shorten(t, day.plusMonths(PREV_MONTHS).minusDays(1));
@@ -91,12 +100,14 @@ public class UserTeamSync {
             }
             t.setRsn(clip(rsn));
             teams.save(t);
+            his.add(PermHistoryWriter.userTeamRow(t, before));
             touched.add(t.getDeptCd());
         }
         if (dept != null) {
-            putMain(userId, dept, day, evtId, rsn, rows);
+            putMain(userId, dept, day, evtId, rsn, rows, his);
             touched.add(dept);
         }
+        writeHistory(touched, rsn, his);
         publishFor(touched);
     }
 
@@ -108,20 +119,30 @@ public class UserTeamSync {
         boolean hasMain = rows.stream().anyMatch(t -> SecUserTeam.TP_MAIN.equals(t.getTeamTp())
                 && (t.getEndActiveDate() == null || t.getEndActiveDate().toLocalDate().isAfter(day)));
         if (hasMain) return;
-        putMain(userId, dept, day, evtId, rsn, rows);
+        List<SecPermHisDtl> his = new ArrayList<>();
+        putMain(userId, dept, day, evtId, rsn, rows, his);
+        writeHistory(Set.of(dept), rsn, his);
         publishFor(Set.of(dept));
     }
 
-    /** 퇴사 — day 에 살아 있거나 뒤에 시작할 줄을 모두 day 끝까지로 닫는다. */
-    void retire(String userId, LocalDate day) {
+    /**
+     * 퇴사 — day 에 살아 있거나 뒤에 시작할 줄을 모두 day 끝까지로 닫는다.
+     *
+     * @return 권한 이력 줄(팀 표준이 없으면 빈 목록). 퇴직 한 번이 이력 한 건이 되게 부른 쪽이 역할 그룹 회수 줄과 같이 쓴다
+     */
+    List<SecPermHisDtl> retire(String userId, LocalDate day) {
         Set<String> touched = new LinkedHashSet<>();
+        List<SecPermHisDtl> his = new ArrayList<>();
         for (SecUserTeam t : teams.findByUserId(userId)) {
+            String before = PermHistoryWriter.teamVal(t);
             if (openOn(t, day) && shorten(t, day)) {
                 teams.save(t);
                 touched.add(t.getDeptCd());
+                his.add(PermHistoryWriter.userTeamRow(t, before));
             }
         }
         publishFor(touched);
+        return hasTeamStd(touched) ? his : List.of();
     }
 
     /** 휴직 · 복직 — 줄은 그대로 두고, 지금 살아 있는 팀의 역할이 바뀌었다고만 알린다. */
@@ -134,18 +155,22 @@ public class UserTeamSync {
         publishFor(depts);
     }
 
-    private void putMain(String userId, String dept, LocalDate day, String evtId, String rsn, List<SecUserTeam> rows) {
+    private void putMain(String userId, String dept, LocalDate day, String evtId, String rsn, List<SecUserTeam> rows,
+                         List<SecPermHisDtl> his) {
         SecUserTeam same = null;
         for (SecUserTeam t : rows) {
             if (!dept.equals(t.getDeptCd())) continue;
             LocalDate start = t.getStartActiveDate().toLocalDate();
+            String before = PermHistoryWriter.teamVal(t);
             if (start.equals(day)) {
                 same = t;
             } else if (start.isBefore(day) && openOn(t, day) && shorten(t, day.minusDays(1))) {
                 teams.save(t);
+                his.add(PermHistoryWriter.userTeamRow(t, before));
             }
         }
         SecUserTeam main = same;
+        String mainBefore = same == null ? null : PermHistoryWriter.teamVal(same);
         if (main == null) {
             main = new SecUserTeam();
             main.setUserTeamId("UT" + UUID.randomUUID().toString().replace("-", "").substring(0, 30));
@@ -159,6 +184,7 @@ public class UserTeamSync {
         // 다시 쓰는 줄의 인사 정보 아이디는 지우지 않는다 — 지우면 그 발령을 다시 처리할 때 또 반영된다
         if (evtId != null) main.setEvtId(evtId);
         teams.save(main);
+        his.add(PermHistoryWriter.userTeamRow(main, mainBefore));
     }
 
     /**
@@ -182,6 +208,17 @@ public class UserTeamSync {
         if (t.getEndActiveDate() != null && !t.getEndActiveDate().toLocalDate().isAfter(lastDay)) return false;
         t.setEndActiveDate(lastDay.atStartOfDay());
         return true;
+    }
+
+    /** 팀 표준이 있는 팀이 바뀌었을 때만 권한 이력 한 건. 메모 = {@code [팀 소속] 사유}. */
+    private void writeHistory(Set<String> deptCds, String rsn, List<SecPermHisDtl> his) {
+        if (hasTeamStd(deptCds)) {
+            historyWriter.write("[팀 소속] " + (rsn == null ? "팀 변경" : rsn), his);
+        }
+    }
+
+    private boolean hasTeamStd(Set<String> deptCds) {
+        return !deptCds.isEmpty() && !deptGroups.findByDeptCdIn(deptCds).isEmpty();
     }
 
     private void publishFor(Set<String> deptCds) {

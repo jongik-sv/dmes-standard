@@ -20,7 +20,7 @@ CSV 규칙(git diff 가 안정적이도록 고정)
   - NULL 은 \\N, 값이 백슬래시로 시작하면 백슬래시를 하나 더 붙인다. BLOB 은 b64:<base64>.
   - convert 의 값은 SQLite 원본 그대로(epoch 밀리초 포함)이고, 해석은 import 가 대상 칸 종류로 한다.
     시각 칸: 숫자(epoch 초·밀리초)는 KST 로 바꾸고 문자열은 그대로 읽는다(시간대 표기가 붙은 것만 KST 로 환산).
-    빈 문자열은 Oracle 규칙대로 NULL, PK 칸이 비는 행은 건너뛴다(예: TB_MCM_SEC_ROLE_MAPPING.PERMISSION_ID='').
+    빈 문자열은 Oracle 규칙대로 NULL, PK 칸이 비는 행은 건너뛴다.
 """
 import argparse
 import base64
@@ -64,7 +64,7 @@ SOURCES = {
 }
 # 스키마만 있고 데이터는 넣지 않는 표(보안·불필요 데이터). 파일은 헤더만 둔다.
 DATA_EXCLUDE = {
-    "TB_MCM_SEC_USER_PWD", "TB_MCM_SEC_REVOKED_TOKEN", "TB_MCM_SEC_USER_HIS", "TB_MCM_SEC_USER_ROLL_HIS",
+    "TB_MCM_SEC_USER_PWD", "TB_MCM_SEC_REVOKED_TOKEN", "TB_MCM_SEC_USER_HIS",
     "TB_MCM_SEC_LOGIN_LOG",
 }
 # 값을 NULL 로 내보내는 칸(표.칸): KURE 벡터는 전체 크기 대부분이라 복원 뒤 다시 계산한다.

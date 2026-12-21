@@ -12,7 +12,6 @@ import com.dongkuk.dmes.mcm.repository.SecUserHisRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserPwdRepository;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
-import com.dongkuk.dmes.mcm.repository.SecUserRollHisRepository;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -31,7 +30,6 @@ public class CommUserMngFixtures {
     private final SecUserMappingRepository secUserMappingRepository;
     private final SecUserPwdRepository secUserPwdRepository;
     private final SecUserHisRepository secUserHisRepository;
-    private final SecUserRollHisRepository secUserRollHisRepository;
     private final FakeDeptLookup deptLookup;
     private final SecRoleGroupRepository secRoleGroupRepository;
     private final SecRoleGroupMappingRepository secRoleGroupMappingRepository;
@@ -46,12 +44,15 @@ public class CommUserMngFixtures {
     private com.dongkuk.dmes.mcm.repository.SecUserTeamRepository secUserTeamRepository;
     @org.springframework.beans.factory.annotation.Autowired
     private com.dongkuk.dmes.mcm.repository.SecDeptRoleGroupRepository secDeptRoleGroupRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.dongkuk.dmes.mcm.repository.SecPermHisDtlRepository secPermHisDtlRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.dongkuk.dmes.mcm.repository.SecPermHisRepository secPermHisRepository;
 
     public CommUserMngFixtures(SecUserRepository secUserRepository,
                                SecUserMappingRepository secUserMappingRepository,
                                SecUserPwdRepository secUserPwdRepository,
                                SecUserHisRepository secUserHisRepository,
-                               SecUserRollHisRepository secUserRollHisRepository,
                                FakeDeptLookup deptLookup,
                                SecRoleGroupRepository secRoleGroupRepository,
                                SecRoleGroupMappingRepository secRoleGroupMappingRepository) {
@@ -59,7 +60,6 @@ public class CommUserMngFixtures {
         this.secUserMappingRepository = secUserMappingRepository;
         this.secUserPwdRepository = secUserPwdRepository;
         this.secUserHisRepository = secUserHisRepository;
-        this.secUserRollHisRepository = secUserRollHisRepository;
         this.deptLookup = deptLookup;
         this.secRoleGroupRepository = secRoleGroupRepository;
         this.secRoleGroupMappingRepository = secRoleGroupMappingRepository;
@@ -71,10 +71,11 @@ public class CommUserMngFixtures {
         secUserPwdHisRepository.deleteAllInBatch();
         secHrEvtRepository.deleteAllInBatch();
         userQueryAssignRepository.deleteAllInBatch();
+        secPermHisDtlRepository.deleteAllInBatch(); // 권한 이력 — 줄 먼저(HIS_DTL → HIS FK)
+        secPermHisRepository.deleteAllInBatch();
         secUserTeamRepository.deleteAllInBatch();
         secDeptRoleGroupRepository.deleteAllInBatch();
         secUserMappingRepository.deleteAllInBatch();
-        secUserRollHisRepository.deleteAllInBatch();
         secUserHisRepository.deleteAllInBatch();
         secUserPwdRepository.deleteAllInBatch();
         secUserRepository.deleteAllInBatch();

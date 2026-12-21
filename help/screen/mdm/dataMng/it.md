@@ -241,7 +241,7 @@ flowchart TD
 
 ## 처음 값과 권한
 
-- OBJECT 는 기동 시더가 생성합니다: `dataMng`(SCREEN, 메뉴 dmd/001), `dataEdit`(SUB, 메뉴 없음). SYSADMIN 매핑과 MDM 역할 권한도 함께 등록합니다(`MdmMenuSeeder.seedMdmDataMngMenus` :191).
+- OBJECT 는 기동 시더가 생성합니다: `dataMng`(SCREEN, 메뉴 dmd/001), `dataEdit`(SUB, 메뉴 없음). MDM 역할 퍼미션도 함께 등록합니다(`MdmMenuSeeder.seedMdmDataMngMenus` :191).
 - 옛 메뉴 `dataEdit` 행은 `removeMergedMdmDataMenus` :244 가 삭제합니다. OBJECT·권한은 유지합니다.
 - 허용 값: `dataMng` = `reg,search`, `dataEdit` = `delete,save,view`(`ObjPermCatalog.java` :43·:46, `scripts/perm/obj-perm.generated.json`).
 - 화면 버튼 판정: [데이터 등록] = `dataMng`·`reg`, [헤더 저장] = `dataEdit`·`save`, [폐기] = `dataEdit`·`delete`(`canReg` :332, `allowed` :334). 권한이 없으면 버튼을 숨기지 않고 비활성화합니다.

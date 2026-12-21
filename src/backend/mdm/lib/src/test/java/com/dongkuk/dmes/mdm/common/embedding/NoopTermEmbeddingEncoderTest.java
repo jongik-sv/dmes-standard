@@ -76,6 +76,10 @@ class NoopTermEmbeddingEncoderTest {
         // 느슨한 텍스트 검사(YAML 파서 의존 없이) — "encoder:" 다음 값이 none 인지 확인한다.
         Matcher m = Pattern.compile("encoder:\\s*(\\S+)").matcher(content);
         Assertions.assertTrue(m.find(), "encoder: 설정을 찾지 못했다");
-        Assertions.assertEquals("none", m.group(1));
+        // 2026-12-17 — 값은 환경 변수 자리 표시자(${MDM_EMBEDDING_ENCODER:none})다. 로컬 be-run.sh 만 변수로 onnx 를 켜고,
+        // 변수가 없는 운영 기동은 콜론 뒤 기본값을 쓰므로 그 기본값이 none 인지 본다.
+        Matcher placeholder = Pattern.compile("\\$\\{[A-Z0-9_]+:([^}]*)}").matcher(m.group(1));
+        String effectiveDefault = placeholder.matches() ? placeholder.group(1) : m.group(1);
+        Assertions.assertEquals("none", effectiveDefault, "운영 기본값: " + m.group(1));
     }
 }

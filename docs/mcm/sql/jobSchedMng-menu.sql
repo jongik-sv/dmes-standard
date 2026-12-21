@@ -1,6 +1,7 @@
 -- ============================================================
 -- 예약 작업 관리(csa/jobSchedMng) 메뉴·권한 등록 — 멱등(여러 번 실행해도 같다)
 -- ============================================================
+-- 2026-12-16 — 적용이 끝난 일회성 파일이다. TB_MCM_SEC_ROLE_MAPPING·TB_MCM_SEC_PERM 은 Flyway V52 가 지워 그 문장은 더 돌릴 수 없다.
 -- 대상: MCMAPUSER 스키마(TB_MCM_SEC_OBJ·TB_MCM_SEC_MENU·TB_MCM_SEC_ROLE_MAPPING·TB_MCM_SEC_PERM).
 -- 적용은 조정자가 한다(L_MAIN 에는 이 레인이 쓰지 않는다 — docs/superpowers/specs/2026-10-08-job-scheduler-design.md §10).
 -- 새 DB 는 mcm 기동 때 DataInitializer 가 같은 행을 넣는다(ModuleMenuSeeder.seedJobSchedMngMenu = OBJECT·메뉴·SYSADMIN 매핑,

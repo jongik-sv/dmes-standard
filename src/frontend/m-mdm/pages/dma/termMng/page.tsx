@@ -5,20 +5,55 @@
  *
  * 정본: docs/mdm/screens/termMng/termMng_기능설계서.md. mls `noticeMgmt` 패턴 + 새 유사어 추천 패널
  * (A-RECO, 리포에 선례가 없어 새로 만든다 — 순수 `setTimeout`+`AbortController`).
+ *
+ * 2026-12-17 결정 4·6·8:
+ *   - 새 용어 저장 전에 추천을 한 번 더 받아, 같은 이름(1차 정확 일치)이나 2차 0.85 이상 후보가 있으면 한 번 묻는다(공통 확인 창).
+ *   - 저장 응답의 동의어 겹침 경고(synonymWarnings)를 저장 뒤 보인다.
+ *   - 추천 행 [동의어로 등록] — 새 용어를 만들지 않고 입력한 표기를 그 후보 용어의 동의어로 저장한다.
+ *
+ * D-172 합성어:
+ *   - 목록 「구성」 칸에 구성 용어를 「고객 + 업체」로 보인다(동음이의어는 의미 번호를 붙인다).
+ *   - 의미를 고르지 않은 동음이의어 구성 용어가 있으면 저장하지 않는다.
+ *   - 약어가 바뀌어 이 용어를 쓰는 합성어·컬럼이 있으면 서버가 저장하지 않고 영향 목록을 준다(결정 14) — 확인 창에 보이고 [확인] 이면
+ *     같은 내용을 확인 표시와 함께 다시 보낸다. 함께 바뀌었으면 알린다.
+ *     이 확인 창은 공통 확인(useConfirm)이 아니라 화면이 직접 띄우는 MessageModal 이다 — 공통 확인은 AI 도우미가 채팅에서 확인받은
+ *     [저장] 이면 창 없이 [확인] 으로 답하는데, 영향 목록은 사람이 직접 봐야 한다(2026-12-17 사용자 결정). MessageModal 의 단추는 AI 가
+ *     누를 수 있는 단추로 등록되지 않으므로 사람이 답할 때까지 기다린다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ContentBody, ContentPanel, ErrorModal, SearchArea, SearchField } from "@dk-oasis/shared/layout";
+import {
+  ContentBody,
+  ContentPanel,
+  ErrorModal,
+  SearchArea,
+  SearchField,
+  canDoButton,
+  useUserButtonRbac,
+} from "@dk-oasis/shared/layout";
+import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
+import { MessageModal } from "@dk-oasis/shared/modal";
 import { AgDataGrid, GridLimitNotice, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { ProgressBar } from "@dk-oasis/shared/form";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { FIRST_SEARCH_LIMIT } from "@/oasis-screen";
 import { MdmPageLayout } from "@/shell";
 
-import { deleteTerm, reencodeBatch, saveTerm, searchTerms } from "./api";
+import { addSynonymTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
+import {
+  COMPOUND_ABBR_CHANGED,
+  COMPOUND_ABBR_CHANGED_MESSAGE,
+  deriveAbbr,
+  firstUnresolved,
+  impactConfirmMessage,
+  partsText,
+  unresolvedMessage,
+} from "./compound";
+import type { SynonymTarget } from "./CompoundParts";
+import { findSimilarAlert, saveWarningLines, similarAlertMessage, type SimilarAlert } from "./similar";
 import { TermDetailPane, type TermDetailHandle } from "./TermDetailPane";
 import {
-  emptyFilters,
+  initialFilters,
   emptyTermForm,
   termFormFromRow,
   type TermForm,
@@ -26,10 +61,27 @@ import {
   type TermRow,
 } from "./types";
 
+const SCREEN_ID = "termMng";
+
+/**
+ * 새 용어 저장 전 확인할 비슷한 용어 — 추천을 한 번 더 받는다(입력 중 디바운스 결과는 300ms 늦을 수 있다).
+ * 추천이 실패하면 묻지 않고 저장한다(추천은 저장을 막지 않는다).
+ */
+async function similarBeforeSave(form: TermForm): Promise<SimilarAlert | null> {
+  try {
+    const payload = await recommend(null, form.termName, form.engName);
+    return findSimilarAlert(payload.candidates ?? []);
+  } catch {
+    return null;
+  }
+}
+
 const TERM_COLUMNS: GridColumn[] = [
   { key: "termName", header: "표기", width: 140, align: "left" },
   { key: "engName", header: "영문명", width: 180, align: "left" },
   { key: "engAbbr", header: "영문 약어", width: 100, align: "left" },
+  // 구성 용어(D-172) — 「고객 + 업체」. 컬럼 사전에 없는 화면 계산 칸이다.
+  { key: "partsText", header: "구성", meta: false, width: 140, align: "left" },
   { key: "context", header: "맥락", width: 120, align: "left" },
   { key: "systemsText", header: "사용 시스템", meta: "SYS_LIST", width: 140, align: "left" },
   { key: "synonymsText", header: "동의어", meta: "SYNONYMOUS_LIST", width: 220, align: "left" },
@@ -39,7 +91,7 @@ export default function TermMngPage() {
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·조회 결과(bulky)·건수·전체 보기 여부·선택 행(selectedTermId).
   // 선택 행의 상세 폼(입력 값은 TermDetailPane 이 가진다)은 이어받지 않는다. 선택 키만 남으면 같은 행을 눌러도 폼이 안 채워지므로
   // (`handleRowClick` 이 같은 행이면 빠져나간다) 새 창에서 이어받은 행으로 폼 적재 함수(`loadForm`)를 직접 한 번 부른다.
-  const [filters, setFilters] = useCarryState<TermMngFilters>("filters", emptyFilters);
+  const [filters, setFilters] = useCarryState<TermMngFilters>("filters", initialFilters);
   const [rows, setRows] = useCarryState<TermRow[]>("rows", [], { bulky: true });
   /** 목록이 상한으로 잘렸을 때의 전체 건수(안 잘렸으면 null). */
   const [rowsTotal, setRowsTotal] = useCarryState<number | null>("rowsTotal", null);
@@ -56,12 +108,37 @@ export default function TermMngPage() {
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchStatus, setBatchStatus] = useState<string | null>(null);
 
+  const confirm = useConfirm();
+  const { showMessage } = useMessage();
+  /** 약어 변경 영향 확인 창(결정 14)의 문구 — 열려 있을 때만 있다. 사람만 답한다(머리 주석). 답은 ref 의 함수로 돌려준다. */
+  const [impactMessage, setImpactMessage] = useState<string | null>(null);
+  const impactAnswerRef = useRef<((ok: boolean) => void) | null>(null);
+  const askImpact = useCallback(
+    (message: string) =>
+      new Promise<boolean>((resolve) => {
+        impactAnswerRef.current?.(false); // 앞 질문이 남아 있으면 [취소] 로 끝낸다(창은 하나)
+        impactAnswerRef.current = resolve;
+        setImpactMessage(message);
+      }),
+    [],
+  );
+  const answerImpact = useCallback((ok: boolean) => {
+    const answer = impactAnswerRef.current;
+    impactAnswerRef.current = null;
+    setImpactMessage(null);
+    answer?.(ok);
+  }, []);
+  // 추천 행 [동의어로 등록] 은 머리 버튼이 아니라 PageLayout 이 권한을 보지 않는다 — 저장(save) 권한으로 직접 막는다.
+  const rbac = useUserButtonRbac(true);
+  const canSave = canDoButton(rbac, SCREEN_ID, "save");
+
   const gridRows = useMemo(
     () =>
       rows.map((r) => ({
         ...r,
         systemsText: (r.systems ?? []).join(", "),
         synonymsText: (r.synonyms ?? []).join(", "),
+        partsText: partsText(r.parts),
       })),
     [rows],
   );
@@ -132,6 +209,8 @@ export default function TermMngPage() {
     if (!f.termName.trim()) return "표기(한글)는 필수입니다."; // V-001
     if (!f.senseNo.trim() || Number.isNaN(Number(f.senseNo))) return "의미 번호는 숫자여야 합니다."; // V-002
     if (!f.definition.trim()) return "정의는 필수입니다."; // V-003
+    const unresolved = firstUnresolved(f.parts); // D-172 결정 18 — 동음이의어 구성 용어는 의미를 골라야 한다
+    if (unresolved) return unresolvedMessage(unresolved);
     return null;
   }, []);
 
@@ -147,16 +226,26 @@ export default function TermMngPage() {
       setErrorMessage(invalid);
       return;
     }
+    // 결정 6 — 새 용어만 묻는다(고치는 저장은 묻지 않는다). [취소] 면 저장하지 않고 폼을 그대로 둔다.
+    if (form.termId == null) {
+      const similar = await similarBeforeSave(form);
+      if (similar && !(await confirm(similarAlertMessage(similar)))) return;
+    }
     setIsBusy(true);
     setWarningMessage(null);
     try {
-      const result = await saveTerm(form);
-      if (result.warnings && result.warnings.length > 0) {
-        setWarningMessage(
-          result.warnings.includes("ENG_ABBR_DUP")
-            ? `영문 약어 \`${form.engAbbr}\` 이 이미 다른 용어에서 쓰이고 있습니다.`
-            : result.warnings.join(", "),
-        );
+      let result = await saveTerm(form);
+      // 결정 14 — 약어가 바뀌어 영향받는 합성어·컬럼이 있으면 서버는 아무것도 쓰지 않고 목록을 준다. [취소] 면 폼을 그대로 둔다.
+      if (result.saved === false) {
+        if (!(await askImpact(impactConfirmMessage(result.impact)))) return;
+        result = await saveTerm(form, true);
+      }
+      // 합성어 약어는 서버가 구성 용어 약어로 만든다 — 중복 경고 문구도 그 약어로 보인다.
+      const abbr = form.parts.length > 0 ? (deriveAbbr(form.parts) ?? form.engAbbr) : form.engAbbr;
+      const lines = saveWarningLines(result.warnings, result.synonymWarnings, abbr);
+      if (lines.length > 0) setWarningMessage(lines.join("\n"));
+      if ((result.warnings ?? []).includes(COMPOUND_ABBR_CHANGED)) {
+        showMessage({ message: COMPOUND_ABBR_CHANGED_MESSAGE, alertType: "info", toast: true });
       }
       await handleSearch(showAll);
     } catch (e) {
@@ -164,7 +253,37 @@ export default function TermMngPage() {
     } finally {
       setIsBusy(false);
     }
-  }, [validate, handleSearch, showAll]);
+  }, [validate, handleSearch, showAll, confirm, showMessage, askImpact]);
+
+  /**
+   * 결정 8 [동의어로 등록] — 지금 입력한 새 용어의 표기를 후보 용어(추천 행, 또는 구성이 같은 합성어 — D-172 결정 17)의 동의어로 저장한다.
+   * 새 용어는 만들지 않는다. 끝나면 목록을 다시 조회하고(새 폼도 비워진다) 알린다. 폼은 ref 로 읽는다 — 입력 값에 의존하면 추천 열이 매 글자 바뀐다(R12).
+   */
+  const handleRegisterSynonym = useCallback(async (candidate: SynonymTarget) => {
+    const form = detailRef.current?.getForm() ?? null;
+    const word = form?.termName.trim() ?? "";
+    if (!form || form.termId != null || !word) return;
+    setIsBusy(true);
+    setWarningMessage(null);
+    try {
+      const result = await addSynonymTo(candidate.termId, word);
+      const exists = (result.warnings ?? []).includes("SYNONYM_EXISTS");
+      showMessage({
+        message: exists
+          ? `「${word}」은(는) 이미 용어 「${candidate.termName}」의 동의어입니다`
+          : `「${word}」을(를) 용어 「${candidate.termName}」의 동의어로 추가했습니다`,
+        alertType: exists ? "info" : "success",
+        toast: true,
+      });
+      const lines = saveWarningLines(result.warnings, result.synonymWarnings, "");
+      if (lines.length > 0) setWarningMessage(lines.join("\n"));
+      await handleSearch(showAll);
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIsBusy(false);
+    }
+  }, [handleSearch, showAll, showMessage]);
 
   /** B-004 삭제. */
   const handleDelete = useCallback(async () => {
@@ -210,7 +329,7 @@ export default function TermMngPage() {
   return (
     <MdmPageLayout
       group="dma"
-      screenId="termMng"
+      screenId={SCREEN_ID}
       title="용어 관리"
       buttons={[
         { id: "btn_search", label: "조회", onClick: () => void handleSearch(), type: "primary" as const, disabled: isBusy, action: "search" },
@@ -263,16 +382,30 @@ export default function TermMngPage() {
         </ContentPanel>
 
         <ContentBody direction="column" width={560} resizable storageKey="mdm.dma.termMng.detail">
-          <TermDetailPane ref={detailRef} busy={isBusy} />
+          <TermDetailPane
+            ref={detailRef}
+            busy={isBusy}
+            canRegisterSynonym={canSave}
+            onRegisterSynonym={handleRegisterSynonym}
+          />
         </ContentBody>
       </ContentBody>
 
       {warningMessage && (
-        <div role="alert" style={{ padding: "var(--spacing-sm) var(--spacing-md)", color: "var(--color-warning, #b45309)" }}>
+        <div role="alert" style={{ padding: "var(--spacing-sm) var(--spacing-md)", color: "var(--color-warning, #b45309)", whiteSpace: "pre-line" }}>
           {warningMessage}
         </div>
       )}
       {errorMessage && <ErrorModal message={errorMessage} onClose={() => setErrorMessage(null)} />}
+      {impactMessage != null && (
+        <MessageModal
+          open
+          alertType="confirm"
+          message={impactMessage}
+          onClose={() => answerImpact(false)}
+          onConfirm={() => answerImpact(true)}
+        />
+      )}
     </MdmPageLayout>
   );
 }

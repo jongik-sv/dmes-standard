@@ -19,7 +19,7 @@
 | 화면 | DB 뷰어 · `analog:anl/dbViewer` · 메뉴 로그 분석 > 로그 조회 |
 | 화면 소스 | 래퍼 `src/frontend/m-analog/pages/anl/dbViewer.tsx` → 본체 `src/frontend/m-analog/src/anl/db-viewer/analog-db-viewer.tsx` |
 | 요청 경로 | `/api/analog/rest/dbViewer/query/db/{tables·columns·query·lob}` (`db-viewer-api.ts` `BASE` :20) |
-| 권한 키 | `analog/dbviewer/query` 하나. 허용 값 `query` |
+| 권한 키 | `analog/dbviewer/query` 하나. 허용 값 `query`. 이 키로 부를 수 있는 서버 경로는 `/db/tables`·`/db/columns`·`/db/query`·`/db/lob` 뿐입니다(`m-mcm/lib/http/rest-routes.ts`). 다른 화면의 권한으로는 이 경로를 부를 수 없습니다 |
 | BE | `src/backend/analog/api/src/main/java/com/dongkuk/dmes/analog/web/DbViewerController.java` → `db/DbViewerService.java` |
 | 검사 | `db/DbViewerValidator.java` |
 | 줄 번호 기준 | `47cd17abc` |
@@ -84,7 +84,8 @@
 | `…에 민감 정보가 포함되어 조회할 수 없습니다.` | 민감 칸 이름 | 그 칸을 빼고 조회 |
 | `조회할 수 없는 표입니다: …` | 차단 표 | 조회 불가 |
 | `ROWID·기본키가 없는 대상이라 이어 볼 수 없습니다. WHERE 로 좁혀 주세요.` | 더보기 정렬 기준 없음 | WHERE 로 좁힘 |
-| 403 | 역할에 `dbViewer.query` 없음 | 권한 작업대에서 부여 |
+| 403 | 역할에 `dbViewer.query` 없음. 포털과 analog 가 각각 확인합니다(analog 로그 `[permission-check] 403`) | 권한 작업대에서 부여. 부여한 뒤 최대 60초 안에 반영 |
+| `권한을 확인할 수 없습니다. …`(503) | analog 가 mcm 에서 권한을 받지 못함 | mcm 기동 상태와 analog 의 `MCM_WAS_URL` 확인 |
 
 ## 확인 필요
 

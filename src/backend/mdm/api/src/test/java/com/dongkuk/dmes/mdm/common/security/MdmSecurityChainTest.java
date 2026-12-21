@@ -47,6 +47,19 @@ class MdmSecurityChainTest extends AbstractMdmSharedDbTest {
         assertEquals(401, response.statusCode(), response.body());
     }
 
+    /**
+     * OASIS 주소의 첫 조각은 아무 이름이나 받는다({@code /{moduleId}/oasis}). 키 검사를 건너뛰는 접두({@code /auth/}·{@code /api/auth/}·
+     * {@code /actuator/})를 그 자리에 써도 JWT 필터가 401 로 끊어야 한다.
+     */
+    @Test
+    void 키_검사를_건너뛰는_접두로도_OASIS_를_부를_수_없다() throws IOException, InterruptedException {
+        for (String path : new String[] {"/auth/oasis/anyService/search", "/api/auth/oasis/anyService/search",
+                "/actuator/oasis/anyService/search"}) {
+            HttpResponse<String> response = client.send(oasisPost(path).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(401, response.statusCode(), path + " → " + response.body());
+        }
+    }
+
     @Test
     void 신뢰_헤더가_있으면_인증을_통과해_OASIS_봉투가_온다() throws IOException, InterruptedException {
         HttpRequest request = oasisPost()
@@ -75,8 +88,12 @@ class MdmSecurityChainTest extends AbstractMdmSharedDbTest {
     }
 
     private HttpRequest.Builder oasisPost() {
+        return oasisPost("/oasis/anyService/search");
+    }
+
+    private HttpRequest.Builder oasisPost(String path) {
         return HttpRequest.newBuilder()
-                .uri(URI.create("http://127.0.0.1:" + port + "/oasis/anyService/search"))
+                .uri(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"meta\":{},\"data\":{}}"));
     }

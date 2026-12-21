@@ -32,7 +32,7 @@
 - mcm 의 default permitAll 매처 (`McmSecurityDefaults`)
   - permitAll: `/api/auth/**`, `/actuator/health`, `/actuator/info`
   - `ROLE_SYSADMIN`: 없음. 쓰이지 않던 `/oasis/secUser/save`·`/oasis/secUser/resetPassword` 는 2026-10-16 BPMN action(`SecUserService` 의 search·save·resetPassword)과 함께 archive 로 옮기며 지웠다(BE 리팩토링 2회차 F7). 사용자 관리는 `csa/commUserMng` 이다.
-  - authenticated: `/oasis/secUser/{myMenus, myMenusTree, myPermissions}`, `/oasis/secFavorite/**`, `/oasis/secStartPgm/**`
+  - authenticated: `/oasis/secUser/{myMenus, myMenusTree, myButtonEndpoints}`, `/oasis/secFavorite/**`, `/oasis/secStartPgm/**`
   - 경로마다 `/oasis`·`/mcm/oasis`·`/api/mcm/oasis` 세 접두에 같이 걸린다. BPMN 이 없는 옛 서비스(`secRole`·`secPerm`·`secObj`·`secMenu`·`secRolePerm`·`secUserRole`·`secRoleGroup`·`secCode`, `secMenu/recordAccess`)의 matcher 는 2026-10-16 에 지웠다(BE 리팩토링 2회차 D3). 실제 권한 마스터 서비스(`csa/comm*Mng`)에 SYSADMIN gate 를 둘지는 F8(결정 대기)이다.
 - 폐기 항목
   - 구 `AuthController` (cactus 측 데드코드) 는 삭제됨. 인증 엔드포인트는 `McmAuthController` (`mcm/lib`) 가 `/api/auth/**` 로 제공한다.
@@ -145,6 +145,31 @@
   3. 둘 다 실패 / 미제공이면 세션 fallback
   4. 모두 실패 시 401
 
+### 6.1 업무 모듈의 화면 권한 검사 (2026-12-15)
+
+포털(BFF)이 본 권한을 업무 모듈(`mdm`·`mls`·`mpn`·`mpp`·`mqc`·`analog`)이 한 번 더 본다. 포털 검사에 빈틈이 있거나 포털을 거치지 않은 호출도 권한이 없으면 실행되지 않는다.
+구현은 cactus-core `EndpointPermissionCheckFilter` 이고, analog 는 cactus-core 를 쓰지 않아 같은 규칙의 `PermissionCheckFilter` 를 둔다. mcm 은 `EndpointPermissionFilter` 가 맡는다.
+
+- 권한키: mcm `GET /api/sec/perm-keys` 에서 받는다(포털과 같은 주소).
+  - 60초 동안 저장해 두고 쓴다. 회수한 권한은 늦어도 60초 안에 막힌다.
+  - 권한이 없다고 나오면 5초가 지난 값은 한 번 다시 받는다. 방금 준 권한이 바로 통하게 하려는 것이다.
+  - mcm 에 연결되지 않으면 만료 뒤 5분까지 이전 값을 쓴다. 그것도 없으면 503 이다(통과시키지 않는다).
+- 주소별 판정
+
+| 주소 | 판정 |
+|---|---|
+| `/oasis/{objId}/{action}` (앞에 `/{모듈}`·`/api/{모듈}` 가능) | 권한키 `{이 모듈}/{objId}/{action}`. 주소에 적힌 모듈 이름은 쓰지 않는다 |
+| `permission-check.routes` 에 적은 주소 | 적은 권한키 |
+| `/api/{모듈}/mdmMeta/**` · `/lov/master/**` · `permission-check.login-only` 의 권한키 | 로그인만 |
+| `/internal/**` · `/dmomApi/**` | 컨트롤러가 호출자(`system:*` 등)를 직접 본다 |
+| 그 밖 | 403 |
+
+- 사용자가 아닌 호출자(`permission-check.callers`): 이름마다 부를 수 있는 권한키를 적는다. 예: 업무 모듈의 메타 캐시 `system:mls` 는 `mdm/metaFeed/` 만 부른다.
+- 새 REST 주소를 만들면 포털 `m-mcm/lib/http/rest-routes.ts` 와 모듈 `application.yml` 의 `routes` 두 곳에 적는다. 다르면 `m-mcm/tests/http/backend-permission-sync.test.ts` 가 실패한다.
+- 다른 모듈을 사용자 이름으로 호출하면(BE 간 호출) 그 사용자에게 호출받는 화면의 권한이 있어야 한다. 시스템 호출이면 받는 모듈의 `callers` 에 이름을 더한다.
+- 막힌 요청은 모듈 로그에 `[permission-check] 403 … permKey=…` 로 남는다.
+- 급할 때만 환경 변수 `PERMISSION_CHECK_ENABLED=false` 로 끈다(재기동 필요). 포털 검사는 그대로 남는다.
+
 ## 7. 쿠키 보안 속성 가이드
 
 ### Domain
@@ -179,6 +204,8 @@
 | `CACTUS_JWT_SECRET` | BE env | 토큰 서명 키 `cactus.jwt.secret` (base64) | 저장소 기본값 없음. mcm `dev`·`prod` 는 `JWT_SECRET` 도 받음 |
 | `cactus.security.client-key` | BE yml | `ClientKeyFilter` 검증 키 | 값은 `${BACKEND_CLIENT_KEY}`. 로컬 값은 `application-local.yml` 에만 둠 |
 | `cactus.security.client-key-skip-paths` | BE yml | skip path 확장 (override) | 미설정 시 default 3종 적용 |
+| `MCM_WAS_URL` | 업무 모듈 BE env | 화면 권한 검사가 권한키를 받을 mcm 주소(§6.1) | 기본 `http://localhost:8100`. mcm 이 다른 서버에 있으면 필수 |
+| `PERMISSION_CHECK_ENABLED` | 업무 모듈 BE env | 화면 권한 검사 켜기·끄기(§6.1) | 기본 `true` |
 | `cactus.auth.enabled` | BE yml | `CactusAuthAutoConfiguration` 활성화 — `AuthService`, `SecUser` 엔터티 등 등록 | default `false`. mcm 만 `true` 사용 |
 
 ## 9. 보안 점검 체크리스트
@@ -191,6 +218,7 @@
 - **mpn** `SecurityConfig` 의 permitAll 목록이 의도한 5종 (`/auth/**`, `/api/auth/**`, `/swagger-ui/**`, `/v3/api-docs/**`, `/actuator/health`) 만 포함하는지 점검한다.
 - **mcm** `SecurityConfig` 의 default 매처가 `McmSecurityDefaults.applyTo()` 를 통해 일괄 적용되는지, 사이트 특이 매처 (`/kafkaApi/**` internal-only, `/kmc/**` authenticated) 가 유지되는지 점검한다. `EndpointPermissionFilter` 의 servlet container 자동 등록은 `FilterRegistrationBean.setEnabled(false)` 로 차단되어 있어야 한다.
 - **mqc** 의 `MqcSecurityConfig.anyRequest().permitAll()` 은 임시 비활성 상태다. 운영 전환 전 mpn 패턴으로 교체하거나 본 SecurityConfig 를 제거해 cactus default 로 위임하고, 그 전까지는 외부 노출 금지 (Nginx 차단 등) 를 함께 유지한다.
+- 업무 모듈 기동 설정에 `PERMISSION_CHECK_ENABLED=false` 가 남아 있지 않은지 점검한다(§6.1).
 - **mpp** 가 자체 `SecurityConfig` 를 추가하지 않고 cactus default 를 그대로 사용하는지 확인한다.
 - BFF 가 사용자 JWT (`Authorization: Bearer`) 를 forward 하지 않고, `X-Client-Key` + `X-Authenticated-User` + `X-Authenticated-Role` 3종 헤더만 전달하는지 점검한다.
 - 시나리오 확정 감사의 `Scenario.selectedBy`와 `ScenarioFinalizeLog.finalizedBy`가 요청 body가 아니라 동일한 `SecurityContext` principal인지 점검한다.

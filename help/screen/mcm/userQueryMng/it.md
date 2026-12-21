@@ -215,7 +215,7 @@ flowchart TD
 ### 다른 화면이 쓰는 곳
 
 - 맞춤 레포트 조회(`userQuery`): 할당되어 있고 USE_YN=Y 인 정의만 조회합니다.
-- 사용자 관리 퇴직 처리: 해당 사용자의 할당을 모두 삭제합니다(`csa/commUserMng/service/UserLifecycleCore.java` :248).
+- 사용자 관리 퇴직 처리: 해당 사용자의 할당을 모두 삭제합니다(`csa/commUserMng/service/UserLifecycleCore.java` :257).
 
 ## 처음 값과 배포
 

@@ -22,7 +22,7 @@
 | 주 테이블 | `TB_MDM_COLUMN` · `TB_MDM_COLUMN_SYSTEM`(저장) · `TB_MDM_META_REV`(변경 기록) |
 | 함께 조회하는 테이블 | `TB_MDM_TERM` · `TB_MDM_DOMAIN` · `TB_MDM_SYSTEM` · 마스터 코드 원장(`TB_MDM_CODE`·`TB_MDM_CODE_VER`) |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음. 저장 중 예외가 나면 앞서 저장한 내용도 모두 롤백 |
-| 줄 번호 기준 | `d0f569e59` |
+| 줄 번호 기준 | `a4c44f583` |
 
 ## 업무 목적
 
@@ -194,21 +194,26 @@ flowchart TD
 
 ### 분해 compare
 
-`compare` :360 은 저장하지 않는 READ 동작입니다. 서버 역할 검사가 없습니다.
+`compare` :361 은 저장하지 않는 READ 동작입니다. 서버 역할 검사가 없습니다.
 
 - 입력 `direction`(`FORWARD`·`REVERSE`, 비우면 FORWARD)과 `input`. 빈 입력은 `분해할 이름을 입력하세요`
 - 용어 사전은 요청마다 DB 에서 새로 조회합니다(`TermDictionaryLoader.load`). 캐시가 없으므로 용어를 등록하면 바로 반영됩니다
 - `ColumnNameComposer` 가 토큰을 나누고 상태(`MATCHED`·`SYNONYM`·`AMBIGUOUS`·`NO_ABBR`·`UNKNOWN`)를 붙입니다
-- FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다
+- 띄어 쓴 합성어(D-172 결정 13): 정방향 분해에서 구분자로 나눈 덩어리 2개 이상을 이은 글자가 합성어(`TermEntry.compound()`)의 표기·동의어·별칭과 같으면 그 구간을 토큰 하나로 처리합니다. 가장 긴 구간을 먼저 찾습니다(`compoundSpanAt` :111). 덩어리 일부만 맞으면 합성어로 처리하지 않습니다(`고객 사번` = 고객 + 사번)
+- 논리명 낱말(`wordOf` :132, D-170): 동의어로 찾은 낱말과 띄어 쓴 합성어는 입력한 말 그대로, 표기·별칭이면 대표 용어 이름입니다. 물리명은 어느 쪽이든 대표 용어 약어입니다. 역분해는 대표 용어 이름입니다
+- 토큰마다 `word`(논리명 낱말), 후보마다 `synonyms`(끝의 `(시스템)` 을 뗀 동의어, `TermDictionary.synonymWords`)를 반환합니다(`tokenMap` :862). 화면 「사용할 말」 선택지가 이 값입니다
+- FORWARD 면 `LabelSuggester` 로 표시명 3개를 제안합니다. 화면에서 「사용할 말」을 바꿔 논리명이 달라지면 [상세에 적용] 때 같은 규칙(`labels.ts` `suggestLabels`)으로 화면에서 다시 계산합니다
 - `DomainSuggester` 가 물리명 꼬리와 도메인 표준명을 비교해 추천합니다
-- 중복 검사(`duplicates` :823): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
-- 화면은 동음이의 선택을 기억해 두고, 다시 분해해도 유지합니다(`NameGenPanel.tsx` `runCompare` :126). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :243)
+- 중복 검사(`duplicates` :824): FORWARD 는 같은 논리명·물리명, REVERSE 는 같은 물리명과 같은 시스템 필드명(입력 그대로·대문자)
+- 화면은 띄어 쓴 합성어 토큰(「작업자 사번」)을 대표 이름과 빈칸만 다른 같은 말로 처리합니다. 상태는 `MATCHED` 이고 대표 용어를 따로 표시하지 않습니다(`tokens.ts` `isMainWord`·`isSpacedCompound`)
+- 화면은 「사용할 말」 선택(용어·낱말)을 기억해 두고, 다시 분해해도 그 용어가 후보에 있으면 유지합니다(`NameGenPanel.tsx` `runCompare` :133, `handlePickWord` :166). [상세에 적용]은 논리명·물리명·표시명·도메인만 덮어씁니다(`handleApply` :250)
+- 화면 경고(저장은 막지 않음): 같은 용어가 두 번(`repeatedTerms`, 「확인」 줄), 물리명이 같은 컬럼이 다른 논리명으로 있음(「새로 만들지 말고 이 컬럼을 사용하세요」). 저장은 서버가 같은 물리명을 `COLUMN_DUPLICATED` 로 거절합니다
 
 ### 따옴표 묶음과 토큰 합치기·나누기
 
-- 따옴표(`"…"`·`'…'`·`「…」`)로 묶은 구간은 나누지 않고 토큰 하나로 처리합니다(불변 규칙 I3c, `ColumnNameComposer.java` `segments` :108). 구간 안 구분자를 뺀 글자를 통째로 사전에서 조회하고, 없으면 `UNKNOWN` 하나입니다
+- 따옴표(`"…"`·`'…'`·`「…」`)로 묶은 구간은 나누지 않고 토큰 하나로 처리합니다(불변 규칙 I3c, `ColumnNameComposer.java` `segments` :159). 구간 안 구분자를 뺀 글자를 통째로 사전에서 조회하고, 없으면 `UNKNOWN` 하나입니다
 - 따옴표는 논리명에 남지 않습니다. 닫히지 않은 따옴표는 구분자로, 빈 따옴표는 무시합니다
-- 화면 [합치기]·[나누기]는 서버를 따로 호출하지 않습니다. 입력 글자를 따옴표·띄어쓰기로 수정하고 `compare` 를 다시 호출합니다(`handleMerge` :222, `handleSplit` :226, 입력 수정 규칙은 `tokens.ts` `mergeTokensInInput`·`splitTokenInInput`)
+- 화면 [합치기]·[나누기]는 서버를 따로 호출하지 않습니다. 입력 글자를 따옴표·띄어쓰기로 수정하고 `compare` 를 다시 호출합니다(`handleMerge` :225, `handleSplit` :229, 입력 수정 규칙은 `tokens.ts` `mergeTokensInInput`·`splitTokenInInput`)
 - 저장 때 서버는 논리명(토큰을 공백으로 이은 값)을 다시 분해합니다. 묶은 토큰은 논리명에서 덩어리 하나가 되므로 사전에 있으면 같은 토큰으로, 없으면 `***` 로 다시 나옵니다
 
 ### 용어 인라인 등록 termRegPop
@@ -225,11 +230,12 @@ flowchart TD
 - **처리**:
   1. 표준 관리자 역할 검사(`MDM016`)
   2. 표기 `^[가-힣A-Za-z0-9]+$` 100자, 의미 번호 1 이상, 정의 필수·4,000바이트, 맥락·영문명 100자, 약어는 물리명과 같은 형식·50자
-  3. (표기, 의미 번호) 중복 → 약어 중복(대소문자 무시) 순서로 검사합니다
-  4. `TermWriter.save` 로 저장. 출처 `SRC_ORIGIN = MDM:columnMng`. 인코더가 켜져 있으면 임베딩을 채우고, 커밋 뒤 추천 캐시를 갱신합니다
-- **출력**: `TB_MDM_TERM` 1행. 화면은 해당 토큰을 새 용어로 바꾸고 `compare` 를 다시 호출합니다(`handleTermPicked` :174)
-- **예외**: `MDM020` `같은 표기·의미 번호 또는 영문 약어의 용어가 이미 있습니다: 약어 X 사용 중. 대안 …`
-- **소스**: `reg` :90 · `dma/support/TermWriter.java` `save` :44
+  3. 약어에 `_` 가 있으면 거절합니다. 이 팝업은 단일어만 등록하고, 합성어는 용어 관리에서 구성 용어를 지정해 등록합니다(D-172 결정 11)
+  4. (표기, 의미 번호) 중복 → 약어 중복(대소문자 무시) 순서로 검사합니다
+  5. `TermWriter.save` 로 저장. 출처 `SRC_ORIGIN = MDM:columnMng`. 인코더가 켜져 있으면 임베딩을 채우고, 커밋 뒤 추천 캐시를 갱신합니다
+- **출력**: `TB_MDM_TERM` 1행. 화면은 해당 토큰을 새 용어로 바꾸고 `compare` 를 다시 호출합니다(`handleTermPicked` :187)
+- **예외**: `MDM020` `같은 표기·의미 번호 또는 영문 약어의 용어가 이미 있습니다: 약어 X 사용 중. 대안 …` · `단일어 약어에는 _ 를 넣을 수 없습니다. 여러 말을 이은 약어는 용어 관리 화면에서 구성 용어를 지정해 합성어로 등록하세요`
+- **소스**: `reg` :90 · `_` 거절 :119 · `dma/support/TermWriter.java` `save` :44
 </details>
 
 ### 새 도메인 domainRegPop
@@ -279,7 +285,7 @@ flowchart TD
 | `search` (조건 있음) | `search` :199-221 | 위와 같음 | `ColumnSearchPrefilter` 가 DB `LIKE` 로 후보를 줄이고, 대소문자 무시 부분 일치 최종 판정은 Java 에서 합니다 |
 | `search` (`target=CODE`·`CODE_CATE`) | `search` :147-161 | 마스터 코드 원장 | 마스터 코드 찾기 20건, 선택한 코드의 카테고리(확정 대기면 BASE 만) |
 | `view` | `view` :257 | TB_MDM_COLUMN, COLUMN_SYSTEM, TERM, 도메인 체인 | 상세·매핑·구성 용어. `columnId` 또는 `physName`(없으면 대문자로 한 번 더 조회). `refCodePending` 은 조회 시 판정 |
-| `compare` | `compare` :360 | TB_MDM_TERM, TB_MDM_DOMAIN, TB_MDM_COLUMN | 분해·역분해, 추천 도메인, 중복 검사 |
+| `compare` | `compare` :361 | TB_MDM_TERM, TB_MDM_DOMAIN, TB_MDM_COLUMN | 분해·역분해, 추천 도메인, 중복 검사 |
 | `ruleEdit/search` (`target=DOMAIN`) | `RuleEditService` | TB_MDM_DOMAIN | 상세 「도메인」 칸 찾기, 8건 |
 
 - 검색어는 논리명·표준 물리명·시스템별 실제 필드명과, 도메인 조건은 도메인 ID·도메인명·표준명과 비교합니다.
@@ -357,7 +363,7 @@ flowchart TD
 - **기본 타입이 지워질 수 있음**: 화면 저장 요청에 `dataType`·`length`·`scale` 이 없습니다(`save-form.ts:45-61`). 서버는 도메인도 CODE 도 아닌 컬럼이면 요청 값을 그대로 사용하므로 NULL 로 저장합니다(`ColumnMngService.java:464-467`, `:487-489`). `V12__column_base_type_backfill.sql` 이 채운 기본 타입이 이 화면 저장 한 번으로 비워질 수 있습니다. 실측하지 않았습니다.
 - **도메인 칸이 다른 화면 권한을 씀**: 상세 「도메인」 찾기는 `ruleEdit/search` 를 호출합니다(`api.ts:72-79`). `ruleEdit`×`search` 권한이 없는 사용자는 찾기가 거절될 수 있습니다. 실측하지 않았습니다.
 - **사용자 문서의 확정 조건**: `user.md:242` 는 「확정(RELEASED) 버전이 있어야 저장됩니다」, `user.md:284` 는 `… RELEASED 버전이 없습니다` 라고 적혀 있습니다. 서버는 DRAFT 만 있는 코드도 BASE 로 연결하고(`MasterCodeRefCheck.java:49-62`), 문구는 `… 확정·작성 중인 버전이 없습니다` 입니다(`ColumnMngService.java:615`).
-- **약어 사용 중 문구**: `user.md:166` 은 `약어 사용 중 — 대안: …` 입니다. 팝업 안내는 `<약어> 사용 중 — 대안: …`(`termRegPop.tsx:345`), 서버 거절은 `약어 X 사용 중. 대안 …`(`TermRegPopService.java:127-128`)입니다.
+- **약어 사용 중 문구**: `user.md:166` 은 `약어 사용 중 — 대안: …` 입니다. 팝업 안내는 `<약어> 사용 중 — 대안: …`(`termRegPop.tsx:345`), 서버 거절은 `약어 X 사용 중. 대안 …`(`TermRegPopService.java:131-132`)입니다.
 - **시스템 필드 새 행 기본값**: 새 행 실제 필드명은 `ZZ_` + 표준 물리명입니다(`ColumnDetailForm.tsx:475`). 물리명이 48자를 넘으면 기본값이 50자를 넘어 저장이 거절됩니다(`ColumnMngService.java:686`). 그리드 칸에는 입력 길이 제한이 없습니다.
 - **DTO 주석**: `ColumnMngSaveRequest.java:28` 은 참조 종류를 「null 또는 MASTER」로 적었지만 서비스는 `CODE` 도 허용합니다(`ColumnMngService.java:606`).
 

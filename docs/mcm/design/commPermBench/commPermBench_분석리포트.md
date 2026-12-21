@@ -52,7 +52,7 @@ designer.cs 좌표가 없어 시안의 위에서 아래, 왼쪽에서 오른쪽 
 | 3 | 메뉴 칸 머리 조회줄 | A-FILTER | S-005, S-006 |
 | 4 | 미리보기 머리 | A-FILTER | S-007, S-008 |
 | 5 | 폴더 행 선택(입력칸 없음) | A-GRID-EXT | S-009 |
-| 6 | 적용 이력 창 조회줄 | A-FILTER | S-010, S-011, S-012 |
+| 6 | 권한 이력 창 조회줄 | A-FILTER | S-010, S-011, S-012 |
 
 ### 0.3 G-NNN / GE-NNN 분기 분류표
 
@@ -74,7 +74,7 @@ designer.cs 좌표가 없어 시안의 위에서 아래, 왼쪽에서 오른쪽 
 
 | 요소 | 위치 | 동작 | 분류 |
 |---|---|---|---|
-| 초안 적용, 초안 버리기, 적용 이력 | PageLayout.buttons | 서버 호출, 창 열기 | B |
+| 초안 적용, 초안 버리기, 권한 이력 | PageLayout.buttons | 서버 호출, 창 열기 | B |
 | 모두, 조회만, 없음, 현재 값으로 | 퍼미션 편집 | 초안 저장 | B |
 | 칸 머리 추가, 편집, 수정 아이콘 | 칸 머리 | 다른 화면 열기 | B (link) |
 | 변경 되돌리기 ×, 이름 링크, 역할 칩, 폴더 연필 | 그리드 셀 | 선택 변경, 초안 저장, 화면 열기 | GB |
@@ -189,7 +189,7 @@ designer.cs 좌표가 없어 시안의 위에서 아래, 왼쪽에서 오른쪽 
 | 2 | 계산을 서버 한 곳(`PermResolver`)에 둔다. 설명·영향·런타임 게이트가 같은 순수 함수를 쓴다 | D24 |
 | 3 | 편집은 초안에 쌓고 한 번에 적용한다. 적용은 한 트랜잭션이다 | `mock-v16.html:508-510`, D22 |
 | 4 | 충돌은 범위 지문(SHA-256)으로 감지한다 | D22 |
-| 5 | 적용 이력을 머리·줄 2테이블로 남긴다 | D23 |
+| 5 | 권한 이력을 머리·줄 2테이블로 남긴다 | D23 |
 | 6 | 등록·수정 입력 칸은 이 화면에 두지 않는다. 원래 화면으로 연다 | `mock-v16.html:533-535`, D21 |
 
 ### §3.4 시안 전용 요소 (제품 범위 밖, L 등급 대체. §0.1 이 인용한다)
@@ -267,8 +267,8 @@ designer.cs 좌표가 없어 시안의 위에서 아래, 왼쪽에서 오른쪽 
 | G10 | loadDraft, saveDraft | draft | 3 | 초안 막대, 변경 목록 |
 | G11 | impact | summary | 3 | 초안 막대 영향 숫자 |
 | G12 | impact | impacts | 6 | 영향 사람 표 |
-| G13 | searchHistory | his | 7 | 적용 이력 표 |
-| G14 | searchHistoryDtl | dtl | 7 | 적용 이력 줄 표 |
+| G13 | searchHistory | his | 7 | 권한 이력 표 |
+| G14 | searchHistoryDtl | dtl | 7 | 권한 이력 줄 표 |
 | G15 | apply | result | 2 | 적용 결과 알림 |
 | G16 | searchBench | me | 1 | 현재 사용자가 시스템 관리자인지(V-009 미리 잠금) |
 
@@ -375,7 +375,7 @@ designer.cs 좌표가 없어 시안의 위에서 아래, 왼쪽에서 오른쪽 
 |---|---|---|---|---|
 | B-001 | 초안 적용 | A-BTN | impact 후 P-001 을 연다 | `mock-v16.html:1552` |
 | B-002 | 초안 버리기 | A-BTN | discardDraft | `mock-v16.html:1552` |
-| B-003 | 적용 이력 | A-BTN | P-002 를 연다 (searchHistory) | D23 |
+| B-003 | 권한 이력 | A-BTN | P-002 를 연다 (searchHistory) | D23 |
 | B-004 | 모두 | A-DETAIL | saveDraft (BTN = 오브젝트 허용 버튼 전부) | `mock-v16.html:1387` |
 | B-005 | 조회만 | A-DETAIL | saveDraft (BTN = OBJ_READ_PERM) | `mock-v16.html:1387`, D18 |
 | B-006 | 없음 | A-DETAIL | saveDraft (퍼미션 행 빼기) | `mock-v16.html:1387`, D14 |
@@ -415,7 +415,7 @@ designer.cs 좌표가 없어 시안의 위에서 아래, 왼쪽에서 오른쪽 
 | 팝업ID | 대상 | 종류 | 트리거 | 시안 근거 |
 |---|---|---|---|---|
 | P-001 | 적용 확인 창 (영향 요약, 메모, 잃는 사람 확인) | 이 화면의 Modal | B-001 | 단계 2 끝 기준 `mock-v16.html:531` |
-| P-002 | 적용 이력 창 (이력 표 + 줄 표) | 이 화면의 Modal | B-003 | D23 |
+| P-002 | 권한 이력 창 (이력 표 + 줄 표) | 이 화면의 Modal | B-003 | D23 |
 | P-003 | 충돌 안내 창 | 이 화면의 Modal | apply 가 PERM_CONFLICT 를 돌려줄 때 | 단계 2 끝 기준 `mock-v16.html:531` |
 | P-004 | 사용자 관리 | 외부 화면 `commUserMng` | B-015, B-016 | `mock-v16.html:1132` |
 | P-005 | 역할 그룹 관리 | 외부 화면 `commRoleGrpMng` | B-017, B-018 | 같음 |

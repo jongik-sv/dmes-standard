@@ -3,6 +3,7 @@ package com.dongkuk.dmes.cactus.oasis;
 import com.dongkuk.dmes.cactus.audit.CactusAudit;
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
+import com.dongkuk.dmes.cactus.remote.CallHeaders;
 import com.dongkuk.dmes.cactus.security.context.UserContextHolder;
 import com.dongkuk.dmes.cactus.util.TxIdGenerator;
 import com.dongkuk.dmes.cactus.web.request.CactusRequest;
@@ -37,6 +38,12 @@ public class OasisServiceExecutor {
     private final CactusRequestConverter requestConverter;
     /** 응답 변환기 */
     private final CactusResponseConverter responseConverter;
+    /** BE 간 호출 깊이 제한 — A → B → A 같은 순환 호출을 끊는다. */
+    private final int maxCallDepth;
+
+    /** 호출 깊이 제한을 넘었을 때의 {@code meta.code}. */
+    static final String REMOTE_DEPTH_EXCEEDED = "REMOTE_DEPTH_EXCEEDED";
+    static final int DEFAULT_MAX_CALL_DEPTH = 3;
 
     /**
      * OasisServiceExecutor 생성자.
@@ -50,10 +57,21 @@ public class OasisServiceExecutor {
             ApplicationContext springApplicationContext,
             CactusRequestConverter requestConverter,
             CactusResponseConverter responseConverter) {
+        this(serviceStarter, springApplicationContext, requestConverter, responseConverter, DEFAULT_MAX_CALL_DEPTH);
+    }
+
+    /** @param maxCallDepth BE 간 호출 깊이 제한({@code cactus.remote.max-call-depth}) */
+    public OasisServiceExecutor(
+            ServiceStarter serviceStarter,
+            ApplicationContext springApplicationContext,
+            CactusRequestConverter requestConverter,
+            CactusResponseConverter responseConverter,
+            int maxCallDepth) {
         this.serviceStarter = serviceStarter;
         this.springApplicationContext = springApplicationContext;
         this.requestConverter = requestConverter;
         this.responseConverter = responseConverter;
+        this.maxCallDepth = maxCallDepth;
     }
 
     /**
@@ -81,13 +99,26 @@ public class OasisServiceExecutor {
 
         // 감사 정보 설정 (JPA CactusAuditListener, MyBatis CactusMybatisAuditInterceptor가 사용)
         String auditUserId = UserContextHolder.getUserId();
-        CactusAudit audit = new CactusAudit(auditUserId, menuId, serviceId);
+        int callDepth = CallHeaders.safeDepth(MDC.get(CallHeaders.MDC_CALL_DEPTH));
+        CactusAudit audit = new CactusAudit(auditUserId, menuId, serviceId, txId, callDepth,
+                callDepth > 0 ? MDC.get(CallHeaders.MDC_ORIGIN_USER) : auditUserId);
         AuditHolder.setAudit(audit);
 
         // analog 서비스 목록의 Action 칸이 이 "serviceId/action" 줄을 파싱한다 — 문구 변경 시 analog application.yml 의 service_action.action_pattern 도 함께 맞춘다.
         log.info("{}/{}", serviceId, action);
+        if (callDepth > 0) {
+            // 다른 BE 가 부른 요청 — 호출 모듈 로그와 잇는 줄. 위 "serviceId/action" 줄의 문구는 바꾸지 않는다.
+            log.info("Called by - caller [{}] parentTxId [{}] callDepth [{}] originUser [{}]", MDC.get(CallHeaders.MDC_CALLER),
+                    MDC.get(CallHeaders.MDC_PARENT_TX_ID), callDepth, MDC.get(CallHeaders.MDC_ORIGIN_USER));
+        }
 
         try {
+            if (callDepth > maxCallDepth) {
+                log.warn("[{}] BE 간 호출 깊이 {} 이(가) 제한 {} 을(를) 넘어 거절한다", txId, callDepth, maxCallDepth);
+                return new CactusResponse.Builder(ResponseMeta.error(txId, REMOTE_DEPTH_EXCEEDED,
+                        "BE 간 호출이 너무 깊습니다(최대 " + maxCallDepth + "단계).")).build();
+            }
+
             // 1. CactusRequest → Map<String, TypedObject>
             Map<String, TypedObject> inputs = requestConverter.convert(request, action);
 

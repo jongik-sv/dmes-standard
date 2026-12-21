@@ -56,6 +56,12 @@ cactus:
     # ⚠️ override 시 default 3종이 통째로 대체되므로 전부 나열한다 (ClientKeyFilter.java:85-87).
     # @Value 플레이스홀더 바인딩이라 YAML 리스트 불가 — 콤마 문자열로 기재.
     client-key-skip-paths: /auth/,/api/auth/,/actuator/
+    # ── 화면 권한 검사(2026-12-15) ── 포털이 본 권한을 이 모듈이 한 번 더 본다(권한이 없거나 등록되지 않은 주소는 403, mcm 에 묻지 못하면 503).
+    #  권한키는 mcm(GET /api/sec/perm-keys)에서 받아 60초 들고 있는다. mcm 이 다른 서버에 있으면 환경 변수 MCM_WAS_URL 을 준다.
+    #  OASIS 가 아닌 REST 주소를 새로 만들면 routes 에 권한키와 함께 적는다(포털 m-mcm/lib/http/rest-routes.ts 에도). 급할 때만 PERMISSION_CHECK_ENABLED=false.
+    permission-check:
+      enabled: ${PERMISSION_CHECK_ENABLED:true}
+      mcm-base-url: ${MCM_WAS_URL:http://localhost:8100}
   oasis:
     service-group: mpn
     service-path: /services

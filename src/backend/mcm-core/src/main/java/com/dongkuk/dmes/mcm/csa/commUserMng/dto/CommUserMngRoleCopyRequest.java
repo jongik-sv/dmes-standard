@@ -13,7 +13,6 @@ package com.dongkuk.dmes.mcm.csa.commUserMng.dto;
  * <p>처리 (BPMN SaveRoleGroupCopyHis → mergeCommonCopyRoleGrp):
  * <ol>
  *   <li>{@code selectRoleMergeObject} (xml:265~276) — USER_ID_COPY 의 ROLE_GROUP 중 USER_ID 에 없는 것만</li>
- *   <li>각 row 별 TB_MCM_SEC_USER_ROLL_HIS mergePK (RESP_GBN='A')</li>
  *   <li>(CommonInsertTask) mergeCommonCopyRoleGrp (xml:227~242) — TB_MCM_SEC_USER_MAPPING upsert</li>
  * </ol>
  *

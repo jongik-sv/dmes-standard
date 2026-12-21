@@ -2,7 +2,17 @@
 # 저장소에 공개된 값이라 local 프로파일에만 둔다. 같은 이름의 환경 변수가 있으면 그 값이 이긴다.
 # application.yml 에는 기본값이 없어, local 이 아닌 기동은 환경 변수가 없으면 실패한다.
 BACKEND_CLIENT_KEY: dmes-bff-local-client-key-2026
+# 화면 권한 없이 ERD·컬럼 서비스를 부를 수 있는 개발 도구 이름(application.yml 의 permission-check.callers)
+MDM_ERD_TOOL_USERS: erd-mcp
+MDM_META_TOOL_USERS: mdm-meta-register
 CACTUS_JWT_SECRET: Y2FjdHVzLXNhbXBsZS1zZWNyZXQta2V5LWZvci10ZXN0aW5nLW9ubHktMjAyNg==
+
+# ── 다른 BE 주소 (callActivity module 호출용, ADR 0004) — 같은 이름의 환경 변수가 있으면 그 값이 이긴다 ──
+MCM_WAS_URL: http://localhost:8100
+MLS_WAS_URL: http://localhost:8092
+MPN_WAS_URL: http://localhost:8095
+MPP_WAS_URL: http://localhost:8094
+MQC_WAS_URL: http://localhost:8093
 
 spring:
   datasource:

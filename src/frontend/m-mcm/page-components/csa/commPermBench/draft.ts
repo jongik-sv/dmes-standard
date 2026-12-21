@@ -817,7 +817,7 @@ export function scopeNames(scopes: readonly string[], idx: BenchIndex): string[]
   return [...new Set(names)];
 }
 
-// ── 적용 이력 기간(bench-be b5) ──────────────────────────────
+// ── 권한 이력 기간(bench-be b5) ──────────────────────────────
 
 /** 이력 기본 기간(일). toDt = 오늘, fromDt = toDt − 30일(둘 다 포함). */
 export const HISTORY_DEFAULT_DAYS = 30;
@@ -863,19 +863,27 @@ export function historyRangeError(fromDt: string, toDt: string): string | null {
   return null;
 }
 
-// ── 적용 이력 이름표(2단계) ───────────────────────────────────
+// ── 권한 이력 이름표(2단계) ───────────────────────────────────
 
 /** 이력 줄 「종류」 이름표. DraftModals 가 이 함수를 쓴다(F2c 연결). 모르는 종류는 그대로. */
 export const HISTORY_TP_LABEL: Readonly<Record<string, string>> = {
   USER_GRP: "사람 ↔ 그룹", GRP_ROLE: "그룹 ↔ 역할", ROLE_OBJ: "퍼미션", ROLE: "역할", ROLEGROUP: "역할 그룹",
   DEPT_GRP: "팀 표준", USER_TEAM: "팀 소속",
 };
+/** 팀 소속 값의 TP — team.ts 의 TEAM_TP_LABEL 에 「팀」을 붙인 글. */
+const TEAM_TP_TEXT: Readonly<Record<string, string>> = { MAIN: "주 팀", SUB: "보조 팀", PREV: "이전 팀" };
 export const historyTpLabel = (tp: string): string => HISTORY_TP_LABEL[tp] ?? tp;
+
+/** 이력 「얻는 사람」·「잃는 사람」. 서버 -1 = 세지 않은 저장(작업대·팀 기본 권한 밖의 저장 — 역할 · 역할 그룹 · 퍼미션 · 사용자 관리 등) → 「-」(0명과 구분). */
+export const historyUserCnt = (v: unknown): string => {
+  const n = Number(v ?? 0);
+  return n < 0 ? "-" : fmtNum(n);
+};
 
 /**
  * 이력 값(전·후) 글. USER_GRP UPD 의 `START=2026-12-01|END=2027-02-28|RSN=…` → 「시작일 2026-12-01 · 종료일 2027-02-28 · 사유 …」
- * (`END=` = 상시, 빈 시작일은 안 보임). ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 … · 사용」(USE 는 값 이름만)
- * (KIND = 역할 종류는 2026-12-01 없앤 칸이라 보이지 않는다),
+ * (`END=` = 상시, 빈 시작일은 안 보임). USER_TEAM 도 같고, 사용자 관리·인사 연동 줄은 `TP=MAIN` 이 앞에 붙는다 → 「주 팀 · 시작일 … · 상시」. ROLE·ROLEGROUP 의 `NM=…|DESC=…|KIND=B|USE=Y|EXC=…` → 칸 이름을 붙여 「이름 … · 목적 … · 사용」(USE 는 값 이름만)
+ * (KIND = 역할 종류는 2026-12-01 없앤 칸이라 보이지 않는다). 역할 관리·역할 그룹 관리 저장은 `START=…|END=…` 도 싣는다 → 「시작일 … · 종료일 …」,
  * `RETIRE=MERGE>A` → 「합침 → A」, `RETIRE=SPLIT>R_1,R_2` → 「나눔 → R_1, R_2」. 그 밖·null 은 그대로(null → "").
  */
 export function historyValText(tp: string, op: string, val: string | null | undefined): string {
@@ -883,9 +891,11 @@ export function historyValText(tp: string, op: string, val: string | null | unde
   const pairs = (): Array<[string, string]> => val.split("|").map((p) => { const i = p.indexOf("="); return i < 0 ? [p, ""] : [p.slice(0, i), p.slice(i + 1)]; });
   if (tp === "USER_TEAM" && val.includes("END=")) {
     const m = new Map(pairs());
+    const tpNm = TEAM_TP_TEXT[m.get("TP") ?? ""];
+    const start = m.get("START") ?? "";
     const end = m.get("END") ?? "";
     const rsn = m.get("RSN") ?? "";
-    return `${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
+    return `${tpNm ? `${tpNm} · ` : ""}${start ? `시작일 ${start} · ` : ""}${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
   }
   if (tp === "USER_GRP" && op === "UPD") {
     const m = new Map(pairs());
@@ -895,7 +905,7 @@ export function historyValText(tp: string, op: string, val: string | null | unde
     return `${start ? `시작일 ${start} · ` : ""}${end ? `종료일 ${end}` : "상시"}${rsn ? ` · 사유 ${rsn}` : ""}`;
   }
   if (tp === "ROLE" || tp === "ROLEGROUP") {
-    const KEY: Record<string, string> = { NM: "이름", DESC: tp === "ROLEGROUP" ? "설명" : "목적", USE: USE_YN_HEADER, EXC: "예외 사유" };
+    const KEY: Record<string, string> = { NM: "이름", DESC: tp === "ROLEGROUP" ? "설명" : "목적", USE: USE_YN_HEADER, EXC: "예외 사유", START: "시작일", END: "종료일" };
     const retire = (v: string) => {
       const [how, ids = ""] = v.split(">");
       return `${how === "MERGE" ? "합침" : "나눔"} → ${ids.split(",").join(", ")}`;

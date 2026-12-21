@@ -56,14 +56,6 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
     /** 오브젝트 전체(objectId → 메타). */
     protected abstract Map<String, ObjMeta> loadObjects();
 
-    /**
-     * 역할·그룹의 사용 여부·유효 기간을 그대로 싣는가. false 면 모두 「쓰는 중」(USE_TP=Y, 기간 없음)으로 싣는다
-     * — 옛 런타임은 이 칸을 보지 않았다(r0). legacy 되돌림이 옛 동작을 그대로 돌려주게 한다(D35).
-     */
-    protected boolean keepUsage() {
-        return true;
-    }
-
     @Override
     public PermGraph loadForUsers(Set<String> userIds) {
         if (userIds == null) userIds = Set.of();
@@ -150,7 +142,6 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
     /**
      * 사람 → 살아 있는 팀 소속 줄(시작일 · ID 순). 살아 있음 = {@link UserTeamPeriod#live}(KST 지금, A7),
      * 인사 제외(LEAVE · RETIRED, {@link UserTeamPeriod#hrExcluded})인 사람의 줄은 싣지 않는다(A6).
-     * {@link #keepUsage()} 와 상관없이 거른다 — 팀 경로는 옛 런타임에 없던 것이다.
      */
     private Map<String, List<PermGraph.TeamLink>> teamLinks(String sql, Collection<String> ids) {
         LocalDateTime now = UserTeamPeriod.now();
@@ -190,7 +181,7 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
         Map<String, RoleMeta> out = new LinkedHashMap<>();
         for (Object[] r : rows("SELECT ROLE_ID, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S + "TB_MCM_SEC_ROLE"
                 + (roleIds == null ? "" : " WHERE ROLE_ID IN (:ids)"), roleIds)) {
-            out.put(str(r[0]), keepUsage() ? new RoleMeta(str(r[0]), str(r[1]), ldt(r[2]), ldt(r[3])) : new RoleMeta(str(r[0]), "Y", null, null));
+            out.put(str(r[0]), new RoleMeta(str(r[0]), str(r[1]), ldt(r[2]), ldt(r[3])));
         }
         return out;
     }
@@ -199,7 +190,7 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
         Map<String, GroupMeta> out = new LinkedHashMap<>();
         for (Object[] r : rows("SELECT ROLE_GROUP_ID, USE_TP, START_ACTIVE_DATE, END_ACTIVE_DATE FROM " + S + "TB_MCM_SEC_ROLEGROUP"
                 + (groupIds == null ? "" : " WHERE ROLE_GROUP_ID IN (:ids)"), groupIds)) {
-            out.put(str(r[0]), keepUsage() ? new GroupMeta(str(r[0]), str(r[1]), ldt(r[2]), ldt(r[3])) : new GroupMeta(str(r[0]), "Y", null, null));
+            out.put(str(r[0]), new GroupMeta(str(r[0]), str(r[1]), ldt(r[2]), ldt(r[3])));
         }
         return out;
     }
@@ -233,8 +224,7 @@ abstract class AbstractPermGraphLoader implements PermGraphLoader {
 
     /**
      * 사람↔그룹 소속 쿼리(키, 값, 시작, 종료) → {@link #pairs} 와 같은 모양. now 가 소속 기간 밖인 줄은 버린다
-     * ({@link UserGroupPeriod#active}). {@link #keepUsage()} 와 상관없이 거른다 — 기간 칸은 옛 런타임에 없던 것이고,
-     * 끝난 소속을 되살리면 권한이 더 나간다.
+     * ({@link UserGroupPeriod#active}).
      */
     private Map<String, Set<String>> memberships(String sql, Collection<String> ids, LocalDateTime now) {
         Map<String, Set<String>> out = new LinkedHashMap<>();

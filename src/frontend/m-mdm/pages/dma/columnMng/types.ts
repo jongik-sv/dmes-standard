@@ -13,6 +13,8 @@ export interface TermCandidate {
   context?: string | null;
   engAbbr?: string | null;
   via: "NAME" | "SYNONYM" | "ALIAS";
+  /** 이 용어의 동의어 낱말(끝의 시스템 괄호를 뗀 것). 「사용할 말」 후보다(D-170). */
+  synonyms?: string[];
 }
 
 export interface NameToken {
@@ -24,6 +26,8 @@ export interface NameToken {
   senseNo: number | null;
   engAbbr: string | null;
   abbr: string;
+  /** 논리명에 쓰는 낱말 — 동의어로 찾았으면 입력한 말, 표기·별칭이면 대표 용어 이름(D-170). 옛 응답에는 없다. */
+  word?: string;
   candidates: TermCandidate[];
 }
 

@@ -31,7 +31,6 @@
 - `TB_MCM_SEC_MENU`
 - `TB_MCM_SEC_MENU_FLD`
 - `TB_MCM_SEC_OBJ`
-- `TB_MCM_SEC_PERM`
 - `TB_MCM_SEC_PERM_DRAFT`
 - `TB_MCM_SEC_PERM_HIS`
 - `TB_MCM_SEC_PERM_HIS_DTL`
@@ -39,7 +38,6 @@
 - `TB_MCM_SEC_ROLEGROUP`
 - `TB_MCM_SEC_ROLEGROUP_MAPPING`
 - `TB_MCM_SEC_ROLE_CLEAN`
-- `TB_MCM_SEC_ROLE_MAPPING`
 - `TB_MCM_SEC_ROLE_PERM`
 - `TB_MCM_SEC_TEAM_LOCK`
 - `TB_MCM_SEC_USER`
@@ -48,4 +46,4 @@
 
 ## 허용 동작
 
-- 단추: `applyRoleClean`, `cancel`, `checkRolePerms`, `lov`, `save`, `saveCleanState`, `saveCmRoleMap`, `search`, `searchCmPerm`, `searchCmRoleMap`, `searchFolderObj`, `searchMergePlan`, `searchObjectLov`, `searchRoleCheck`, `searchRoleCompare`, `searchRoleGroups`, `searchRoleMap`, `searchRolePerm`, `searchRoleRank`, `searchSplitPlan`
+- 단추: `applyRoleClean`, `cancel`, `checkRolePerms`, `lov`, `save`, `saveCleanState`, `saveCmRoleMap`, `search`, `searchCmRoleMap`, `searchFolderObj`, `searchMergePlan`, `searchRoleCheck`, `searchRoleCompare`, `searchRoleGroups`, `searchRoleMap`, `searchRolePerm`, `searchRoleRank`, `searchSplitPlan`

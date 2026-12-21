@@ -1,10 +1,10 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b8b5fbee6802a6f1dfaad27c23fec8d249ec4d4800720f839dbe0cf991a03585 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=6bce992363b2efb9c12ecdc7b2e081701d7ba0631d9d3a44c17a194113f262ae -->
 # 용어 관리 (mdm:dma/termMng)
 하는 일: 업무 용어의 정의, 영문명, 영문 약어, 동의어를 관리합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
 아닌 때: 용어를 이어 컬럼 이름 만들기 → 컬럼 사전(columnMng) / 값의 타입, 길이, 검증식 정하기 → 도메인 관리(domainMng)
 목록·입력: 용어 목록
-단추: 조회 · 등록 · 저장(확인) · 삭제(확인) · 동의어로 확정
+단추: 조회 · 등록 · 저장(확인) · 삭제(확인) · 찾기 · 추가 · 동의어로 등록(확인) · 이 구성 사용 · 동의어로 확정
 절:
 - 한눈에 보기 → termMng#한눈에-보기
 - 화면 구성 → termMng#화면-구성
@@ -14,10 +14,13 @@
 - 「유사어 추천」 (목록) → termMng#유사어-추천-목록
 - 작업 순서 → termMng#작업-순서
 - 새 용어 등록 → termMng#새-용어-등록
+- 합성어 등록 → termMng#합성어-등록
 - 동의어 묶기 → termMng#동의어-묶기
 - 용어 수정하기 → termMng#용어-수정하기
 - 용어 삭제하기 → termMng#용어-삭제하기
 - 새 용어 등록하기 → termMng#새-용어-등록하기
+- 합성어 → termMng#합성어
+- 숫자 틀 용어 → termMng#숫자-틀-용어
 - 동의어와 별칭 → termMng#동의어와-별칭
 - 용어 수정 → termMng#용어-수정
 - 용어 삭제 → termMng#용어-삭제

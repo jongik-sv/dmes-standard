@@ -43,6 +43,18 @@ logging:
 cactus:
   security:
     client-key: ${BACKEND_CLIENT_KEY}
+    # ── 화면 권한 검사(2026-12-15) ── 포털이 본 권한을 analog 가 한 번 더 본다. 주소마다 필요한 권한키가 다르고, 적지 않은 주소는 403 이다.
+    #  포털 m-mcm/lib/http/rest-routes.ts 와 같아야 한다(m-mcm/tests/http/backend-permission-sync.test.ts).
+    #  권한키는 mcm(GET /api/sec/perm-keys)에서 받아 60초 들고 있는다. mcm 이 다른 서버에 있으면 환경 변수 MCM_WAS_URL 을 준다. 급할 때만 PERMISSION_CHECK_ENABLED=false.
+    permission-check:
+      enabled: ${PERMISSION_CHECK_ENABLED:true}
+      mcm-base-url: ${MCM_WAS_URL:http://localhost:8100}
+      routes:
+        - { method: GET, path: "/api/meta", key: analog/logviewer/search }
+        - { method: GET, path: "/log/range/time(?:/tree|/download)?", key: analog/logviewer/search }
+        - { method: GET, path: "/log/refresh", key: analog/logviewer/search }
+        - { method: GET, path: "/db/(?:tables|columns)", key: analog/dbviewer/query }
+        - { method: POST, path: "/db/(?:query|lob)", key: analog/dbviewer/query }
 
 # ---------------------------------------------------------------------------
 # 로그 검색 엔진 (analog-express-core) 설정

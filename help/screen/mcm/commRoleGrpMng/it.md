@@ -18,7 +18,7 @@
 | 동작 | `search` · `save` · `searchCmRoleGrpMap` · `saveCmRoleGrpMap` · `searchCmRole` · `searchCmRoleGrpMenu`(화면에서 호출하지 않음) · `cancel`(화면 버튼 키, 서버 호출 없음) |
 | BPMN | `src/backend/mcm/api/src/main/resources/services/csa/commRoleGrpMng/commRoleGrpMng.bpmn` |
 | 서비스 빈 | `commRoleGrpMngService` → `CommRoleGrpMngService.java` (action `search` → `searchCmRoleGrp`, `save` → `saveCmRoleGrp`, 나머지는 이름 같음) |
-| 주 테이블(저장) | `MCMAPUSER.TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` |
+| 주 테이블(저장) | `MCMAPUSER.TB_MCM_SEC_ROLEGROUP` · `TB_MCM_SEC_ROLEGROUP_MAPPING` · 이력 `TB_MCM_SEC_PERM_HIS` · `TB_MCM_SEC_PERM_HIS_DTL` |
 | 함께 조회하는 테이블 | `TB_MCM_SEC_ROLE` · `TB_MCM_SEC_USER_MAPPING` · `TB_MCM_SEC_DEPT_ROLEGROUP` · `TB_MCM_SEC_USER_TEAM` · `TB_MCM_SEC_ROLE_PERM` |
 | 트랜잭션 | BPMN 한 번 = 트랜잭션 한 번(OASIS `SpringTransactionHandler`). 서비스에 `@Transactional` 없음 |
 | 줄 번호 기준 | `f33407534` |
@@ -52,6 +52,13 @@
 - 시스템관리자 권한이 포함된 그룹의 수정·삭제는 시스템관리자만 할 수 있습니다(`SYSADMIN_ONLY`).
 - 저장 결과 활성 시스템관리자가 0명이 되거나 본인의 시스템관리자 권한이 없어지면 거절합니다.
 - 거절(`BusinessException`)하면 트랜잭션 전체를 롤백합니다. 건너뛴 행은 거절로 보지 않습니다.
+
+### 변경 이력
+
+- 그룹 저장과 역할 추가·제외는 실제로 바뀐 것만 이력에 기록합니다. 권한 작업대 [이력]에서 조회합니다.
+- 메모는 `[역할 그룹 관리] 그룹 저장`·`[역할 그룹 관리] 그룹의 역할 저장` 입니다. 사람 수는 계산하지 않습니다(`-1`, 화면에는 `-`).
+- 저장과 같은 트랜잭션입니다. 저장이 취소되면 이력도 남지 않습니다.
+- 소스: `csa/commPerm/PermHistoryWriter.java`
 
 ### 역할 추가·제외 규칙
 

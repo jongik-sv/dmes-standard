@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b01fcc210472fa435bad1e08e559e5e61cfe29e79d445995ecc7e74f5fc12b58 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ac98c4256380e3192a2a7e98825803e1bf3403ec1fec835bdab249cccd1fcd6d -->
 # 컬럼 사전 (mdm:dma/columnMng)
 하는 일: 컬럼의 논리명, 표준 물리명, 도메인과 시스템별 실제 이름을 관리합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
@@ -11,6 +11,7 @@
 - 화면 구성 → columnMng#화면-구성
 - 작업 순서 → columnMng#작업-순서
 - 새 컬럼 저장하기 → columnMng#새-컬럼-저장하기
+- 숫자가 든 컬럼 → columnMng#숫자가-든-컬럼
 - 컬럼 수정하기 → columnMng#컬럼-수정하기
 - 마스터 코드 컬럼 → columnMng#마스터-코드-컬럼
 - 시스템별 실제 필드명 → columnMng#시스템별-실제-필드명

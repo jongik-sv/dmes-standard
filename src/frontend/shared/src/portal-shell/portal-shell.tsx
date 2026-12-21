@@ -2,6 +2,8 @@
 
 import { type ComponentType, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconCamera } from "@tabler/icons-react";
 import { signOut } from "next-auth/react";
 import { readSecureJson, writeSecureJson } from "../secure-storage";
 import type { PortalFavoriteMenuRecord } from "../portal-menu";
@@ -30,6 +32,9 @@ import { numberDuplicateTitles } from "./tab-duplicates";
 import { Dashboard } from "./dashboard/Dashboard";
 import { FavoriteFolderPickerModal, type FavoriteFolderChoice } from "./FavoriteFolderPickerModal";
 import { TabPageContext } from "./tab-page-context";
+import { captureFileName, capturePng, downloadBlob, startClipboardWrite } from "./capture";
+import type { ScreenRecording } from "./record";
+import { RecordButton } from "./RecordButton";
 import { CarryStateProvider, createCarryRegistryMap, type CarryRegistry } from "./carry-state";
 import { MdmMetaProvider, mdmMetaTabProps } from "../mdm-meta/context";
 import { ErrorBoundary } from "../components/error-boundary";
@@ -83,6 +88,27 @@ export interface PortalShellWidgetDock {
 }
 
 const EMPTY_WIDGET_REGISTRY: WidgetRegistry = {};
+
+/** 「녹화」 화면 영역(CropTarget 으로 자르는 대상). 「캡처」 도 같은 영역을 찍는다. */
+function contentArea(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".portal-shell__content-area");
+}
+
+/**
+ * 녹화 중 캡처 — 녹화 영상의 지금 장면을 PNG 로 만든다. 실패하면 snapdom 으로 찍는다.
+ * 걸린 시간을 console.info 로 남긴다(시험판 측정용).
+ */
+async function grabRecordingFrame(recording: ScreenRecording, target: HTMLElement): Promise<Blob> {
+  const started = performance.now();
+  try {
+    const blob = await recording.grabFramePng();
+    console.info(`[PortalShell] 녹화 장면 캡처 ${Math.round(performance.now() - started)}ms`);
+    return blob;
+  } catch (err) {
+    console.warn("[PortalShell] 녹화 장면을 쓰지 못해 snapdom 으로 찍습니다", err);
+    return capturePng(target);
+  }
+}
 
 function flattenMenuLeaves(items: PortalShellMenuItem[]): PortalShellMenuItem[] {
   return items.flatMap((item) => {
@@ -260,7 +286,11 @@ const TabPageSlot = memo(function TabPageSlot({
   }, [TabComponent, isLoading, errorMessage, snapshot, tabId, handleSnapshotChange]);
 
   return (
-    <div className="portal-shell__tab-page" style={{ display: isActive ? "flex" : "none" }}>
+    <div
+      className="portal-shell__tab-page"
+      data-active={isActive ? "true" : "false"}
+      style={{ display: isActive ? "flex" : "none" }}
+    >
       {/* MDM 화면 메타 공급자(spec 2026-10-03 B7) — 탭 pageId 의 모듈로 그리드·폼 캡션·툴팁 메타를 받는다. useTabPage 를 읽으므로 안쪽에 둔다.
           mdmMeta 엔드포인트가 없는 모듈(analog) 탭은 미리 꺼 요청을 보내지 않고, 다른 모듈로 받는 모듈(mdm → mcm)은 그 모듈로 부른다. */}
       <TabPageContext.Provider value={contextValue}>
@@ -612,49 +642,76 @@ export function PortalShell({
     [menuSearchItemByPageId, resolvedHomePageId]
   );
 
+  // 머리 「녹화」 단추 — 녹화 상태(지난 시간 포함)는 RecordButton 이 갖고, 셸은 녹화 중 캡처에 쓸 녹화만 ref 로 받는다.
+  const recordingRef = useRef<ScreenRecording | null>(null);
+  const handleRecordingChange = useCallback((recording: ScreenRecording | null) => {
+    recordingRef.current = recording;
+  }, []);
+  const activeTabTitle = activeTab?.title;
+  const getRecordTitle = useCallback(() => activeTabTitle, [activeTabTitle]);
+
   /**
-   * 탭 우클릭 '캡쳐' — 그 탭 화면을 PNG 로 내려받는다. 보이는 화면만 찍히므로 다른 탭이면 먼저 그 탭으로 옮긴다.
+   * 탭 우클릭 '캡처'·머리 「캡처」 단추 — 그 탭 화면을 PNG 로 내려받고 클립보드에도 넣는다.
+   * 보이는 화면만 찍히므로 다른 탭이면 먼저 그 탭으로 옮긴다. 찍기·내려받기·클립보드는 ./capture 가 맡는다.
    *
-   * <p>html-to-image 의 `toPng` 으로 `.portal-shell__content-area` 를 PNG dataURL 로 변환 후
-   * blob 다운로드. 파일명: {탭제목 sanitize}-{ISO 시각}.png
+   * <p>클립보드 쓰기는 누른 순간에 시작해야 브라우저가 허용하므로, 첫 await 전에 시작하고 그림은 나중에 채운다.
    *
-   * <p>html-to-image 는 SVG foreignObject 로 DOM 을 감싸 렌더 — 글꼴 metric 측정을 안 해서
-   * 한글 baseline 잘림 같은 html2canvas 의 알려진 issue 가 없다. dynamic import 로 lazy 로드.
+   * <p>「녹화」 중이고 화면 영역만 잘라 녹화하고 있으면, 지금 탭은 snapdom 대신 녹화 영상의 지금 장면을 쓴다
+   * (DOM 을 복사하지 않아 빠르다). 다른 탭이거나 자르지 못한 녹화(화면 전체)면 snapdom 으로 찍는다.
    */
   const captureTab = useCallback(
     async (tabId: string) => {
       const tab = tabs.find((t) => t.id === tabId);
       if (!tab) return;
-      if (tabId !== activeTabIdRef.current) {
-        navigateToTab(tabId, tab.pageId);
-        // 탭 전환(display 전환)이 화면에 그려진 뒤 찍는다.
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        );
-      }
-      const target = document.querySelector<HTMLElement>(".portal-shell__content-area");
-      if (!target) return;
+      const recording = recordingRef.current;
+      const frameSource = recording?.cropped && tabId === activeTabIdRef.current ? recording : null;
+      let resolvePng: (blob: Blob) => void = () => {};
+      let rejectPng: (reason: unknown) => void = () => {};
+      const png = new Promise<Blob>((resolve, reject) => {
+        resolvePng = resolve;
+        rejectPng = reject;
+      });
+      const copied = startClipboardWrite(png);
       try {
-        const { toPng } = await import("html-to-image");
-        const dataUrl = await toPng(target, {
-          backgroundColor: "#ffffff",
-          cacheBust: true,
-          pixelRatio: window.devicePixelRatio || 1,
+        if (tabId !== activeTabIdRef.current) {
+          navigateToTab(tabId, tab.pageId);
+          // 탭 전환(display 전환)이 화면에 그려진 뒤 찍는다.
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          );
+        }
+        const target = contentArea();
+        if (!target) throw new Error("캡처할 화면 영역이 없습니다.");
+        const blob = frameSource ? await grabRecordingFrame(frameSource, target) : await capturePng(target);
+        resolvePng(blob);
+        downloadBlob(blob, captureFileName(tab.title));
+        const inClipboard = await copied;
+        notifications.show({
+          message: inClipboard ? "화면을 내려받고 클립보드에 넣었습니다." : "화면을 내려받았습니다.",
+          color: "teal",
+          autoClose: 2000,
         });
-        const tabTitle = tab.title?.replace(/[\\/:*?"<>|]/g, "_") || "screen";
-        const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-        const a = document.createElement("a");
-        a.href = dataUrl;
-        a.download = `${tabTitle}-${ts}.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
       } catch (err) {
+        rejectPng(err);
         console.error("[PortalShell] capture failed", err);
+        notifications.show({ message: "화면을 캡처하지 못했습니다.", color: "red", autoClose: 3000 });
       }
     },
     [tabs, navigateToTab]
   );
+
+  // 머리 「캡처」 단추 — 지금 보고 있는 탭을 찍는다. 찍는 동안(약 0.2초) 다시 누르면 무시한다(ref 로만 막는다).
+  const capturingRef = useRef(false);
+  const captureActiveTab = useCallback(async () => {
+    const tabId = activeTabIdRef.current;
+    if (!tabId || capturingRef.current) return;
+    capturingRef.current = true;
+    try {
+      await captureTab(tabId);
+    } finally {
+      capturingRef.current = false;
+    }
+  }, [captureTab, activeTabIdRef]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -810,9 +867,28 @@ export function PortalShell({
             if (homeTabId && resolvedHomePageId) navigateToTab(homeTabId, resolvedHomePageId);
           }}
           toolsSlot={
-            sidePanel ? (
-              <>
-                {dockTools}
+            <>
+              {/* 「캡처」·「녹화」 는 도크·옆 칸 유무와 상관없이 늘 맨 앞(「도구」 왼쪽)에 둔다. */}
+              <button
+                type="button"
+                className="portal-shell__capture"
+                disabled={!activeTab}
+                onClick={() => void captureActiveTab()}
+                aria-label="화면 캡처"
+                title="지금 화면을 PNG 로 내려받고 클립보드에 넣습니다"
+                data-testid="portal-capture"
+              >
+                <IconCamera size={16} stroke={2} />
+                <span>캡처</span>
+              </button>
+              <RecordButton
+                canStart={!!activeTab}
+                getTarget={contentArea}
+                getTitle={getRecordTitle}
+                onRecordingChange={handleRecordingChange}
+              />
+              {dockTools}
+              {sidePanel && (
                 <button
                   type="button"
                   className="portal-shell__side-toggle"
@@ -823,10 +899,8 @@ export function PortalShell({
                   {sidePanel.icon}
                   <span>{sidePanel.label}</span>
                 </button>
-              </>
-            ) : (
-              dockTools
-            )
+              )}
+            </>
           }
         />
       </AppShell.Header>

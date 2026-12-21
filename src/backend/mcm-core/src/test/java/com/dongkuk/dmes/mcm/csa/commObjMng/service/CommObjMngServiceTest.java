@@ -10,7 +10,6 @@ import com.dongkuk.dmes.mcm.entity.SecRolePerm;
 import com.dongkuk.dmes.mcm.entity.SecRolePermId;
 import com.dongkuk.dmes.mcm.repository.SecMenuRepository;
 import com.dongkuk.dmes.mcm.repository.SecObjRepository;
-import com.dongkuk.dmes.mcm.repository.SecRoleMappingRepository;
 import com.dongkuk.dmes.mcm.repository.SecRolePermRepository;
 import com.dongkuk.dmes.mcm.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,6 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
     @Autowired CommObjMngService service;
     @Autowired SecObjRepository secObjRepository;
     @Autowired SecRolePermRepository secRolePermRepository;
-    @Autowired SecRoleMappingRepository secRoleMappingRepository;
     @Autowired SecMenuRepository secMenuRepository;
 
     @Test
@@ -118,6 +116,33 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(searchIds("mcm")).containsExactlyInAnyOrder("csa::a", "csa::b");
     }
 
+    /** 2026-12-19 — 조회조건 「퍼미션」: N = 퍼미션 행이 없는 오브젝트만, Y = 있는 것만, 비면 전체. */
+    @Test
+    void searchCmObj_filtersByPermissionPresence() {
+        fx.obj("csa::a", "Y");
+        fx.obj("csa::b", "Y");
+        fx.obj("csa::c", "N");
+        fx.role("R1", "Y");
+        fx.rolePerm("R1", "csa::a", "search", null);
+
+        assertThat(searchIdsByPerm("N")).containsExactlyInAnyOrder("csa::b", "csa::c");
+        assertThat(searchIdsByPerm("Y")).containsExactly("csa::a");
+        assertThat(searchIdsByPerm("")).containsExactlyInAnyOrder("csa::a", "csa::b", "csa::c");
+        assertThat(searchIdsByPerm(null)).containsExactlyInAnyOrder("csa::a", "csa::b", "csa::c");
+        List<Map<String, Object>> rows = grid(inTx(() -> service.searchCmObj(permReq("N"))), "ds_main");
+        assertThat(rows).allSatisfy(r -> assertThat(r).containsEntry("PERM_CNT", 0L));
+    }
+
+    private static CommObjMngSearchRequest permReq(String permYn) {
+        CommObjMngSearchRequest req = new CommObjMngSearchRequest();
+        req.setCboPERMYN(permYn);
+        return req;
+    }
+
+    private List<Object> searchIdsByPerm(String permYn) {
+        return grid(inTx(() -> service.searchCmObj(permReq(permYn))), "ds_main").stream().map(r -> r.get("OBJECT_ID")).toList();
+    }
+
     @Test
     void saveCmObj_insertStoresNormalizedTokens_noSysadminLegacyMapping_publishesSysadminRoleEvent() {
         Map<String, Object> out = inTx(() -> service.saveCmObj(List.of(
@@ -130,8 +155,8 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         assertThat(saved.getDataPerm()).isEqualTo("d1");
         assertThat(grid(out, "impacts")).isEmpty();
         assertThat(grid(out, "ds_main")).extracting(r -> r.get("BTN_PERM")).contains("search,save");
-        // D13 — SYSADMIN 자동 매핑 없음
-        assertThat(secRoleMappingRepository.findByObjectId("csa::new")).isEmpty();
+        // D13 — SYSADMIN 자동 퍼미션 행 없음
+        assertThat(secRolePermRepository.countByObjectId("csa::new")).isZero();
         // D30·D13 — 새 오브젝트는 SYSADMIN 효과 퍼미션을 바꾼다 → 퍼미션 행 없이도 RoleChangedEvent(SYSADMIN)
         assertThat(events.roleEvents()).hasSize(1);
         assertThat(roleIdsOfEvents()).containsExactly("SYSADMIN");
@@ -330,14 +355,13 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
     }
 
     @Test
-    void saveCmObj_deleteBlockedByMenuOrLegacy_failsWholeSave_andDeletesWhenFree() {
+    void saveCmObj_deleteBlockedByMenuOrPerm_failsWholeSave_andDeletesWhenFree() {
         fx.obj("csa::menu", "Y");
         fx.menu("M1", null, "csa::menu");
-        fx.obj("csa::legacy", "Y");
+        fx.obj("csa::perm", "Y");
         fx.role("R1", "Y");
-        fx.legacyMapping("R1", "csa::legacy", "PERM_X");
+        fx.rolePerm("R1", "csa::perm", "search", null);
         fx.obj("csa::free", "Y");
-        fx.legacyMapping("SYSADMIN", "csa::free", "PERM_ALL");
 
         // 2026-11-26 — 막힌 삭제가 하나라도 있으면 업무 예외로 저장 전체가 실패한다(같은 묶음의 free 삭제도 되돌린다).
         assertThatThrownBy(() -> inTx(() -> service.saveCmObj(List.of(
@@ -346,11 +370,11 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("csa::menu").hasMessageContaining("메뉴 1건");
         assertThatThrownBy(() -> inTx(() -> service.saveCmObj(List.of(
-                row("rowStatus", "deleted", "OBJECT_ID", "csa::legacy")))))
+                row("rowStatus", "deleted", "OBJECT_ID", "csa::perm")))))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("역할 매핑 1건");
+                .hasMessageContaining("퍼미션 1건");
         assertThat(secObjRepository.existsById("csa::menu")).isTrue();
-        assertThat(secObjRepository.existsById("csa::legacy")).isTrue();
+        assertThat(secObjRepository.existsById("csa::perm")).isTrue();
         assertThat(secObjRepository.existsById("csa::free")).isTrue();
         assertThat(events.roleEvents()).isEmpty();
 
@@ -359,8 +383,6 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
 
         assertThat(out).containsEntry("cnt_merge", 1);
         assertThat(secObjRepository.existsById("csa::free")).isFalse();
-        // 옛 SYSADMIN 매핑 동반 삭제(그대로) + 이벤트
-        assertThat(secRoleMappingRepository.findByObjectId("csa::free")).isEmpty();
         assertThat(roleIdsOfEvents()).contains("SYSADMIN");
     }
 
@@ -454,7 +476,7 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
         popup.put("OBJECT_TYPE", " popup ");
         Map<String, Object> blank = new java.util.HashMap<>(objRow("inserted", "csa::blank", "Y", null, null, null));
         blank.put("OBJECT_TYPE", "");
-        Map<String, Object> legacy = new java.util.HashMap<>(objRow("inserted", "csa::legacy", "Y", null, null, null));
+        Map<String, Object> legacy = new java.util.HashMap<>(objRow("inserted", "csa::perm", "Y", null, null, null));
         legacy.put("OBJECT_TYPE", "web");
         Map<String, Object> sub = new java.util.HashMap<>(objRow("inserted", "csa::sub", "Y", null, null, null));
         sub.put("OBJECT_TYPE", "sub");
@@ -463,7 +485,7 @@ class CommObjMngServiceTest extends CommSecMngJpaTestBase {
 
         assertThat(secObjRepository.findById("csa::pop").orElseThrow().getObjectType()).isEqualTo("POPUP");
         assertThat(secObjRepository.findById("csa::blank").orElseThrow().getObjectType()).isEqualTo("SCREEN");
-        assertThat(secObjRepository.findById("csa::legacy").orElseThrow().getObjectType()).isEqualTo("SCREEN");
+        assertThat(secObjRepository.findById("csa::perm").orElseThrow().getObjectType()).isEqualTo("SCREEN");
         assertThat(secObjRepository.findById("csa::sub").orElseThrow().getObjectType()).isEqualTo("SUB");
     }
 

@@ -3,7 +3,6 @@ package com.dongkuk.dmes.mcm.security.perm.load;
 import com.dongkuk.dmes.mcm.security.perm.ObjMeta;
 import com.dongkuk.dmes.mcm.security.perm.PermTokens;
 import com.dongkuk.dmes.mcm.security.perm.RolePerm;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -11,14 +10,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 새 모델 로더 — 퍼미션 = TB_MCM_SEC_ROLE_PERM(AI_PERM 포함, V45), 오브젝트 허용 값 = TB_MCM_SEC_OBJ.BTN_PERM·POPUP_PERM.
+ * 권한 그래프 로더 — 퍼미션 = TB_MCM_SEC_ROLE_PERM(AI_PERM 포함, V45), 오브젝트 허용 값 = TB_MCM_SEC_OBJ.BTN_PERM·POPUP_PERM.
  *
  * <p>작성자: @jongik-sv
  * <p>작성일: 2026-11-27
- * <p>내용: {@code mcm.security.perm-model=v2}(기본, 값이 없을 때도)일 때만 빈이 된다(D10). 범위 규칙은 {@link AbstractPermGraphLoader}.
+ * <p>내용: 범위 규칙은 {@link AbstractPermGraphLoader}. 옛 표로 되돌리는 설정({@code mcm.security.perm-model})은 V52 와 함께 없앴다.
  */
 @Component
-@ConditionalOnProperty(name = "mcm.security.perm-model", havingValue = "v2", matchIfMissing = true)
 public class V2PermGraphLoader extends AbstractPermGraphLoader {
 
     @Override

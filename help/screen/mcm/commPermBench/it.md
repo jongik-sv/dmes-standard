@@ -258,7 +258,7 @@ flowchart TD
   - ROLE_OBJ ADD·UPD 는 upsert 입니다. DATA_PERM 은 유지하고, 이력 OP 에는 실제 수행한 작업을 기록합니다
   - ROLE_OBJ 의 `AI_PERM` = 변경의 AI 값(없으면 BTN ∪ POPUP), 그 줄 밖 값 제외, 빈 목록은 NULL 입니다. AI 만 바뀌어도 UPD 입니다
   - USER_GRP ADD 인데 행이 있으면 기간이 다를 때만 덮어씁니다(이력 UPD)
-  - 이전 `TB_MCM_SEC_PERM`·`TB_MCM_SEC_ROLE_MAPPING` 은 사용하지 않습니다
+  - 이전 `TB_MCM_SEC_PERM`·`TB_MCM_SEC_ROLE_MAPPING` 은 mcmapuser V52 에서 삭제했습니다
 - **예외**: 제약 위반(잠금을 사용하지 않는 이전 화면과 충돌, 같은 새 ID) → `PERM_CONFLICT: {범위}` · 없는 UPD 대상 → `NOT_FOUND`
 - **소스**: `write` :647 · `writeRoleObj` :799 · `writeUserGroup` :712 · `conflictOnWrite` :638 · `PermAiRules.resolve`
 </details>
@@ -382,7 +382,11 @@ flowchart TD
 
 - 버튼 이름: `btnLabel`(`model.ts` :54) = `BTN_PERM_LABEL`. 예 `export` = 엑셀, `import` = 가져오기, `print` = 출력. 표에 없는 코드는 코드 그대로입니다.
 - 메뉴 칸 「메뉴 셋」: 「웹 (WEB)」·「모바일 (MOBIL)」·「전체」(`MenuCol.tsx` :44). 값은 WEB·MOBIL·ALL 이고 ALL 은 빈 `menuTp` 로 보냅니다. 메뉴 줄의 셋 표시는 코드 그대로이고, 마우스를 올리면 이름을 표시합니다(:178).
-- 이력 값: `historyValText`(`draft.ts` :881)가 ROLE·ROLEGROUP 의 `NM=…|DESC=…|USE=N` 을 「이름 … · 목적 … · 미사용」으로 표시합니다. 그룹은 「목적」 대신 「설명」입니다. `USE` 는 칸 이름 없이 `사용`·`미사용`(`USE_YN_FALLBACK`)만 표시합니다.
+- 이력 값: `historyValText`(`draft.ts`)가 ROLE·ROLEGROUP 의 `NM=…|DESC=…|USE=N` 을 「이름 … · 목적 … · 미사용」으로 표시합니다. 그룹은 「목적」 대신 「설명」입니다. `USE` 는 칸 이름 없이 `사용`·`미사용`(`USE_YN_FALLBACK`)만 표시합니다. `START`·`END` 는 「시작일」·「종료일」입니다.
+- 다른 화면의 저장: 권한을 변경하는 저장은 모두 같은 이력 표에 기록되어 [이력]의 「권한 이력」 창에 함께 표시됩니다. 작업대 적용 엔진(`PermApplyService`)을 거치지 않는 저장은 `csa/commPerm/PermHistoryWriter.java` 로 기록합니다. 사람 수는 계산하지 않고 `-1` 로 저장하며 화면에는 `-` 로 표시합니다(`historyUserCnt`).
+  - 메모 앞말: `[역할 관리]`·`[역할 그룹 관리]`·`[퍼미션 관리]`·`[사용자 관리]`(역할 그룹 저장·복사·퇴직·계정 재생성)·`[사용자 권한 일괄 등록]`·`[팀 소속]`(부서 변경·인사 발령)
+  - `[팀 소속]`은 변경된 팀 중 팀 표준이 있는 팀이 있을 때만 기록합니다(`UserTeamSync.writeHistory`). 로그인 사용자가 없는 예약 작업이면 적용자는 `SYSTEM` 입니다
+  - 새 프로그램이 권한 표를 변경하면 `PermApplyService.applyChanges` 또는 `PermHistoryWriter.write` 로 이력을 기록해야 합니다
 
 ## 데이터
 
@@ -393,6 +397,9 @@ flowchart TD
 | `TB_MCM_SEC_PERM_DRAFT` | `OWNER_USER_ID`(100, PK) · `DRAFT_JSON`(clob) · `BASE_FP_JSON`(clob) · `CHANGE_CNT` | P-01·P-03. 적용·버리기 때 삭제 |
 | `TB_MCM_SEC_PERM_HIS` | `APPLY_ID`(40, PK) · `APPLY_USER_ID`(100) · `APPLY_AT` · `CHANGE_CNT` · `GAIN_USER_CNT` · `LOSE_USER_CNT` · `APPLY_MEMO`(1000) | P-11, 이력 조회 |
 | `TB_MCM_SEC_PERM_HIS_DTL` | `APPLY_ID`·`SEQ_NO` · `TARGET_TP`(10, 7종 검사 제약) · `KEY1`·`KEY2`(100) · `OP_TP`(3) · `BEFORE_VAL`·`AFTER_VAL`(2000) | P-11 |
+
+- 이력 두 표(권한 이력·권한 이력 상세)는 작업대 전용이 아닙니다. 권한을 변경하는 다른 화면과 인사 연동도 기록합니다.
+- `USER_TEAM` 줄의 키: 작업대 「바로 끝내기」는 `KEY1` = `USER_TEAM_ID`, `KEY2` 빈 값입니다. 사용자 관리·인사 연동은 `KEY1` = 사용자, `KEY2` = 부서입니다.
 
 - 길이 근거: `V20__perm_model.sql`(세 표 생성), `V34__perm_team_std.sql`(TARGET_TP 7종).
 
@@ -446,6 +453,7 @@ flowchart TD
 | `V34__perm_team_std.sql` | 팀 소속·팀 표준, 이력 대상 7종 |
 | `V38__perm_menu_folder.sql` | 메뉴를 권한관리(cmc) 폴더로 이동 |
 | `V45__role_perm_ai_perm.sql` | 역할 퍼미션 `AI_PERM` 추가, 기존 행은 BTN + POPUP 으로 채움 |
+| `V51__perm_history_name.sql` | 이력 두 표의 이름을 「권한 이력」·「권한 이력 상세」로 변경(주석만) |
 
 ## 장애 대응
 
