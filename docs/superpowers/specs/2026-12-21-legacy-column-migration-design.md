@@ -245,10 +245,17 @@
 | `mdm.llm.base-url` | `MDM_LLM_BASE_URL` (`AI_PANEL_BASE_URL`) | — |
 | `mdm.llm.model` | `MDM_LLM_MODEL` (`AI_PANEL_MODEL`) | — |
 | `mdm.llm.api-key` | `MDM_LLM_API_KEY` (`AI_PANEL_API_KEY`) | 빈 값 |
-| `mdm.llm.timeout-sec` · `max-tokens` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` | 120 · 2048 |
+| `mdm.llm.timeout-sec` · `max-tokens` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` (`AI_PANEL_TIMEOUT_SEC` · `AI_PANEL_MAX_TOKENS`) | 120 · 2048 |
 | `mdm.llm.batch-size` | `MDM_LLM_BATCH_SIZE` | 5(한 번 호출에 낱말 5개) |
+| `mdm.llm.thinking-param` · `thinking-style` | `MDM_LLM_THINKING_PARAM` · `MDM_LLM_THINKING_STYLE` (`AI_PANEL_THINKING_PARAM` · `AI_PANEL_THINKING_STYLE`) | true · `chat-template` |
 
 - 로컬은 `.run.env`(AI_PANEL_* 이미 있음), u12 는 서버 `be.env`. 키 값은 저장소에 넣지 않는다.
+- 구현(2026-12-21): 설정은 mdm `application.yml` 의 `mdm.llm` 묶음에 `${MDM_LLM_X:${AI_PANEL_X:기본}}` 로 둔다. `MdmLlmConfig`(`common/llm`)가 창구 빈 `MdmLlm` 을 만든다.
+  - `LlmClient` 는 빈으로 내놓지 않는다. mcm-core `WidgetChatService` 가 형으로 주입받으므로 빈이 둘이면 기동이 멈출 수 있다.
+  - 연결 시간 제한은 3초, 읽기 시간 제한은 `timeout-sec` 이다(`AiPanelConfig` 와 같음).
+  - `thinking-param` 이 true 면 호출마다 생각 끔을 보낸다(JSON 답만 받으려고).
+  - 꺼져 있거나 `base-url`·`model` 이 비면 꺼진 창구다. 부팅은 막지 않는다.
+- `AI_PANEL_TIMEOUT_SEC` 이 있으면 그 값이 기본 120초 대신 들어간다. 사내 모델이 느리면 `MDM_LLM_TIMEOUT_SEC` 를 따로 준다.
 - 보내는 자료는 기존 컬럼 설명·컬럼명·용어(업무 메타데이터)다. AI_PANEL_* 가 외부 모델(집에서 쓰는 Claude 등)을 가리키면 이 자료가 회사 밖으로 나간다. 사내 모델만 쓰려면 `MDM_LLM_*` 를 따로 지정한다. 화면 [유추] 옆에 지금 모델 이름을 보인다.
 - 꺼져 있으면 [유추] 단추가 흐려지고 「LLM 설정이 없습니다」를 보인다. KURE·사람 입력만으로도 끝까지 진행할 수 있다.
 
@@ -264,6 +271,21 @@
 - 진행 상태는 메모리에 두고, 결과는 대상 행에 바로 저장한다. 서버를 다시 켜면 작업은 사라지고 남은 낱말은 「유추 전」이라 다시 시작하면 된다. 서버가 여러 대가 되면 작업 행 잠금이 필요하다(지금은 u12 한 대).
 - 사내 모델은 슬롯 1개라 실행기도 1개. 같은 대상을 두 사람이 동시에 유추하지 않게 실행기 안에서 차례로 돈다.
 - 실패: 시간 초과·JSON 깨짐은 그 낱말만 `INFER_ERR` 에 남기고 「유추 전」 유지. 다음 낱말로 넘어간다.
+- 구현(2026-12-21, `dma/lgcColMng/infer/LgcInferService`):
+
+| 동작(메서드) | 요청 | 반환 | 권한 |
+|---|---|---|---|
+| `inferStart`(`start`) | `{candIds?, all?}`(`LgcInferStartRequest`) | `{jobId, queued, skipped, left}` | 표준 관리자 |
+| `inferStatus`(`status`) | — | `{enabled, model, running, jobId, done, left, failed, skipped, current}` | 없음(읽기) |
+| `inferStop`(`stop`) | — | `{stopped}` | 표준 관리자 |
+
+  - 대상: `all` 은 유추 전(`NEW`)만 넣는다. 고른 대상은 유추 전·유추됨만 넣는다. 유추됨은 다시 유추해 `AI_JSON` 을 덮고 상태는 유추됨으로 둔다. 확인함·등록 끝·보류·반려는 빼고 `skipped` 로 센다.
+  - 쓰기는 `CAND_STAT IN ('NEW','INFERRED')` 인 행만 고친다. LLM 을 기다리는 사이 사람이 확인·반려한 대상은 덮지 않는다(`skipped` 로 셈).
+  - 감사 칸: 실행기 스레드에는 요청 문맥이 없다. 그래서 `start` 때 시작한 사람의 감사 값을 잡아 두고, 쓰기는 JDBC `UPDATE` 로 그 값을 넣는다.
+  - LLM 이 꺼져 있으면 `start` 는 `MDM021`(입력값 오류)을 낸다. 문구와 상세 코드는 `LLM_DISABLED` 이다. `status.enabled` = false, `model` = null.
+  - 이어 붙이기: 도는 중에 다시 시작하면 같은 `jobId` 뒤에 붙는다. 이미 줄에 있거나 처리 중인 대상은 다시 넣지 않는다.
+  - 멈춤: 남은 줄을 비운다. 지금 부르는 묶음은 끝까지 가서 저장한다.
+  - 실패 단위: 묶음 호출이 시간 초과·연결 실패·답 잘림(`finish_reason=length`)·JSON 깨짐이면 그 묶음 낱말마다 `INFER_ERR` 를 남긴다. 답에 빠진 낱말은 그 낱말만 「답에 이 낱말이 없습니다」를 남긴다. 실패한 낱말은 모두 「유추 전」으로 둔다. 성공하면 `INFER_ERR` 를 비운다.
 
 ### 9.3 입력·출력
 
@@ -271,6 +293,29 @@
 - 낱말마다 넣는 것: 낱말, 걸린 설명 최대 [5]개, 기존 컬럼명 조각(약어 단서: 수요가 → `DMD`), KURE 후보 5개(용어명·약어·점수), 사전에서 같은 약어를 쓰는 용어, 참고 사전 항목(참고 표시).
 - 출력(JSON 배열, 낱말마다): `action`, `termName`, `engAbbr`, `engName`, `definition`, `repTermId`(대체할 용어), `partAbbrs`(합성어 구성 약어), `confidence`(H·M·L), `reason`.
 - 서버 검사: JSON 모양, 대표 용어 ID 가 실제 있는지, 약어 규칙. 어긋나면 그 항목만 비우고 검사 결과에 남긴다.
+- 구현(2026-12-21):
+  - 자료 감싸기: 낱말 입력은 Jackson 으로 만든 JSON 하나를 `<legacy_data>` … `</legacy_data>` 사이에 싣는다. 자료 안에 같은 표시가 있으면 글자를 바꿔 틀이 깨지지 않게 한다.
+  - 약어 단서(`abbrHints`): 걸린 기존 컬럼명을 `_` 로 나눈다. 그 행 분해가 이미 아는 용어 약어와 숫자 조각을 빼고 남은 조각을 쓴다. 많이 나온 순으로 5개까지다. 예: 「수요가코드」 `DMD_CD` 에서 코드 = `CD` 를 빼면 `DMD`.
+  - 걸린 컬럼은 대상마다 앞 30행만 본다. 설명은 다듬은 설명(없으면 원문) 5개, 컬럼명은 10개까지 싣는다.
+  - KURE 후보는 기존 컬럼 화면 `tokenSim` 과 같은 계산(`LgcTokenSimilarity`)이다. 참고 사전은 같은 단어이거나 유의어에 그 낱말이 든 항목 5개까지 싣는다.
+  - 답 읽기: 생각 글(`<think>`)과 코드 울타리(```)를 떼고 JSON 배열을 읽는다. 항목은 순서가 아니라 `word` 로 낱말에 맞춘다.
+  - 신뢰도는 「상·중·하」로 와도 `H`·`M`·`L` 로 바꾼다.
+  - `AI_JSON` 모양: `word, action, termName, engAbbr, engName, definition, repTermId, partAbbrs, partTermIds, confidence, reason, model, at, checks[]`. `partTermIds` 는 서버가 구성 약어로 사전에서 찾은 용어 ID 다. `at` 은 KST `yyyy-MM-dd HH:mm:ss` 이다.
+  - `checks[]` 항목은 `{field, code, level, message}` 이다. `level` 이 `ERROR` 면 그 칸을 비웠고, `WARN` 이면 값을 두었다.
+
+| 코드 | 수준 | 뜻 |
+|---|---|---|
+| `MISSING`·`BAD_ACTION` | ERROR | 조치 없음·조치 값 아님 |
+| `BAD_TYPE`·`TOO_LONG` | ERROR·WARN | 글자 칸이 글자가 아님·길어서 자름 |
+| `ABBR_RULE` | ERROR | 약어가 대문자·숫자(합성어는 `_` 로 이음)가 아니거나 50자 초과 |
+| `ABBR_UNDERSCORE` | ERROR | 합성어가 아닌데 약어에 `_` |
+| `ABBR_DUP` | WARN | 새 단일어 약어가 사전 약어와 겹침 |
+| `ABBR_DERIVED` | WARN | 합성어 약어를 구성 약어를 이은 값으로 바꿈(결정 10) |
+| `REP_TERM_NOT_FOUND` | ERROR | 사전에 없는 대표 용어 ID |
+| `REP_TERM_REQUIRED` | WARN | 별칭·동의어인데 대표 용어 없음 |
+| `PART_NOT_FOUND`·`PART_TOO_FEW` | ERROR | 사전에 없는 구성 약어·합성어 구성 2개 미만 |
+| `PART_AMBIGUOUS` | WARN | 같은 약어를 쓰는 용어가 여럿(첫 용어를 넣고 사람이 고름) |
+| `BAD_CONFIDENCE` | ERROR | 신뢰도가 `H`·`M`·`L` 아님 |
 
 ### 9.4 LLM 을 쓰는 곳
 

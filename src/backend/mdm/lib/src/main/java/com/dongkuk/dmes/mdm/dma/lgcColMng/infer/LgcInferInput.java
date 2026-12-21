@@ -1,0 +1,35 @@
+package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 낱말 하나의 유추 입력(설계 §9.3). 읽기 트랜잭션에서 모으고, LLM 호출에는 이 값만 쓴다(연결을 쥐지 않는다).
+ *
+ * @param candId        용어 대상 ID
+ * @param word          낱말
+ * @param descriptions  걸린 설명(다듬은 설명, 없으면 원문) 최대 5개
+ * @param columnNames   걸린 기존 컬럼명(약어 단서 원본) 최대 10개
+ * @param abbrHints     기존 컬럼명에서 이미 아는 용어 약어를 뺀 조각(약어 단서), 많이 나온 순 최대 5개
+ * @param kure          KURE 후보 5개 {@code {termId, termName, abbr, score}}
+ * @param sameAbbrTerms 사전에서 약어 단서와 같은 약어를 쓰는 용어 {@code {termId, termName, abbr, engName}}
+ * @param refs          참고 사전 항목(같은 단어·유의어) {@code {srcName, word, engName, abbr, category, synonyms}} — 참고만
+ */
+public record LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames,
+                            List<String> abbrHints, List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms,
+                            List<Map<String, Object>> refs) {
+
+    public LgcInferInput {
+        descriptions = descriptions == null ? List.of() : List.copyOf(descriptions);
+        columnNames = columnNames == null ? List.of() : List.copyOf(columnNames);
+        abbrHints = abbrHints == null ? List.of() : List.copyOf(abbrHints);
+        kure = kure == null ? List.of() : List.copyOf(kure);
+        sameAbbrTerms = sameAbbrTerms == null ? List.of() : List.copyOf(sameAbbrTerms);
+        refs = refs == null ? List.of() : List.copyOf(refs);
+    }
+
+    /** 낱말만 있는 입력(시험용). */
+    public static LgcInferInput of(long candId, String word) {
+        return new LgcInferInput(candId, word, null, null, null, null, null, null);
+    }
+}

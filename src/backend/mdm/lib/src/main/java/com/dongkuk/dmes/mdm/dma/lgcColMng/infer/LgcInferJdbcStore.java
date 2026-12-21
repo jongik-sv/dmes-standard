@@ -1,0 +1,334 @@
+package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
+
+import com.dongkuk.dmes.mdm.common.support.MdmTemporalBinder;
+import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcTokenSimilarity;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/**
+ * {@link LgcInferStore} JDBC 구현. 걸린 설명·컬럼명은 {@code TB_MDM_TERM_CAND_SRC} 로 찾고, KURE 후보는 {@link LgcTokenSimilarity}
+ * (기존 컬럼 화면 {@code tokenSim} 과 같은 계산)로 낸다. 쓰기 감사 칸은 실행기가 시작 때 잡은 사용자 값을 쓴다.
+ */
+@Repository
+public class LgcInferJdbcStore implements LgcInferStore {
+
+    static final int MAX_DESC = 5;
+    static final int MAX_COLS = 10;
+    static final int MAX_HINTS = 5;
+    static final int MAX_SRC_ROWS = 30;
+    static final int MAX_REFS = 5;
+    static final int MAX_SAME_ABBR = 3;
+    private static final int IN_CHUNK = 500;
+    private static final String INFERABLE = "('NEW','INFERRED')";
+    private static final String AUDIT_SET = "A.U_USR_ID = :uUsrId, A.U_AT = :uAt, A.U_SVC_ID = :uSvcId, A.U_PGM_ID = :uPgmId"
+            + ", A.VER = NVL(A.VER, 0) + 1";
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final MdmTemporalBinder temporal;
+    private final LgcTokenSimilarity similarity;
+
+    public LgcInferJdbcStore(JdbcTemplate jdbc, MdmTemporalBinder temporal, LgcTokenSimilarity similarity) {
+        this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.temporal = temporal;
+        this.similarity = similarity;
+    }
+
+    @Override
+    public List<Long> newCandIds() {
+        return jdbc.getJdbcTemplate().queryForList(
+                "SELECT A.CAND_ID FROM TB_MDM_TERM_CAND A WHERE A.CAND_STAT = 'NEW' ORDER BY A.CAND_ID", Long.class);
+    }
+
+    @Override
+    public List<Long> inferableIds(Collection<Long> candIds) {
+        List<Long> out = new ArrayList<>();
+        for (List<Long> chunk : chunks(distinct(candIds))) {
+            out.addAll(jdbc.queryForList("SELECT A.CAND_ID FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID IN (:ids)"
+                    + " AND A.CAND_STAT IN " + INFERABLE, new MapSqlParameterSource("ids", chunk), Long.class));
+        }
+        out.sort(null);
+        return out;
+    }
+
+    @Override
+    public List<LgcInferInput> loadInputs(List<Long> candIds) {
+        List<Long> ids = distinct(candIds);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, String> words = new LinkedHashMap<>();
+        for (List<Long> chunk : chunks(ids)) {
+            jdbc.query("SELECT A.CAND_ID, A.WORD FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID IN (:ids) AND A.CAND_STAT IN " + INFERABLE
+                    + " ORDER BY A.CAND_ID", new MapSqlParameterSource("ids", chunk),
+                    rs -> { words.put(rs.getLong("CAND_ID"), rs.getString("WORD")); });
+        }
+        if (words.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<SrcRow>> sources = sources(words.keySet());
+
+        // KURE 후보 — 낱말마다 상위 5개(인코더가 꺼져 있으면 빈 목록)
+        List<Map<String, Object>> tokens = new ArrayList<>();
+        int seq = 0;
+        for (String w : words.values()) {
+            Map<String, Object> t = new LinkedHashMap<>();
+            t.put("seq", ++seq);
+            t.put("surface", w);
+            tokens.add(t);
+        }
+        Map<String, List<Map<String, Object>>> kure = new HashMap<>();
+        Object scored = similarity.score(tokens).get("tokens");
+        if (scored instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m && m.get("surface") != null && m.get("candidates") instanceof List<?> cands) {
+                    List<Map<String, Object>> out = new ArrayList<>();
+                    for (Object c : cands) {
+                        if (c instanceof Map<?, ?> cm) {
+                            Map<String, Object> k = new LinkedHashMap<>();
+                            k.put("termId", cm.get("termId"));
+                            k.put("termName", cm.get("termName"));
+                            k.put("abbr", cm.get("abbr"));
+                            k.put("score", cm.get("score") instanceof Number n ? Math.round(n.doubleValue() * 1000) / 1000.0 : null);
+                            out.add(k);
+                        }
+                    }
+                    kure.put(m.get("surface").toString(), out);
+                }
+            }
+        }
+
+        Map<Long, List<String>> hints = new HashMap<>();
+        Set<String> allHints = new LinkedHashSet<>();
+        for (Long id : words.keySet()) {
+            List<String> h = abbrHints(sources.getOrDefault(id, List.of()));
+            hints.put(id, h);
+            allHints.addAll(h);
+        }
+        Map<String, List<Map<String, Object>>> sameAbbr = termsByAbbr(allHints);
+
+        List<LgcInferInput> out = new ArrayList<>(words.size());
+        for (Map.Entry<Long, String> e : words.entrySet()) {
+            List<SrcRow> rows = sources.getOrDefault(e.getKey(), List.of());
+            LinkedHashSet<String> desc = new LinkedHashSet<>();
+            LinkedHashSet<String> cols = new LinkedHashSet<>();
+            for (SrcRow r : rows) {
+                if (r.desc() != null && !r.desc().isBlank() && desc.size() < MAX_DESC) {
+                    desc.add(r.desc().trim());
+                }
+                if (r.columnName() != null && cols.size() < MAX_COLS) {
+                    cols.add(r.columnName());
+                }
+            }
+            List<String> h = hints.get(e.getKey());
+            List<Map<String, Object>> same = new ArrayList<>();
+            for (String a : h) {
+                same.addAll(sameAbbr.getOrDefault(a, List.of()));
+            }
+            out.add(new LgcInferInput(e.getKey(), e.getValue(), List.copyOf(desc), List.copyOf(cols), h,
+                    kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue())));
+        }
+        return out;
+    }
+
+    /** 걸린 기존 컬럼 — 대상마다 앞 {@value #MAX_SRC_ROWS}행. */
+    private Map<Long, List<SrcRow>> sources(Collection<Long> candIds) {
+        Map<Long, List<SrcRow>> out = new HashMap<>();
+        for (List<Long> chunk : chunks(new ArrayList<>(candIds))) {
+            jdbc.query("""
+                    SELECT B.CAND_ID, B.COLUMN_NAME, B.DESC_TEXT, B.SPLIT_JSON
+                    FROM  (SELECT S.CAND_ID, C.COLUMN_NAME, NVL(C.CLEAN_CMT, C.COMMENTS) DESC_TEXT, C.SPLIT_JSON
+                                , ROW_NUMBER() OVER (PARTITION BY S.CAND_ID ORDER BY C.LGC_COL_ID) RN
+                           FROM   TB_MDM_TERM_CAND_SRC S
+                           JOIN   TB_MDM_LGC_COL C ON C.LGC_COL_ID = S.LGC_COL_ID
+                           WHERE  S.CAND_ID IN (:ids)) B
+                    WHERE  B.RN <= :maxRows
+                    ORDER BY B.CAND_ID, B.RN""",
+                    new MapSqlParameterSource("ids", chunk).addValue("maxRows", MAX_SRC_ROWS),
+                    rs -> {
+                        out.computeIfAbsent(rs.getLong("CAND_ID"), k -> new ArrayList<>())
+                                .add(new SrcRow(rs.getString("COLUMN_NAME"), rs.getString("DESC_TEXT"), rs.getString("SPLIT_JSON")));
+                    });
+        }
+        return out;
+    }
+
+    /** 걸린 기존 컬럼 한 행. */
+    record SrcRow(String columnName, String desc, String splitJson) {
+    }
+
+    /**
+     * 약어 단서(순수) — 기존 컬럼명을 {@code _} 로 나눈 조각에서 그 행 분해가 이미 아는 용어 약어(용어가 고른 토큰의 {@code abbr})를 한 번씩
+     * 빼고 남은 조각. 숫자만인 조각은 뺀다. 많이 나온 순(같으면 먼저 나온 순) 최대 {@value #MAX_HINTS}개. 예: 「수요가코드」 {@code DMD_CD}, 코드 =
+     * {@code CD} → {@code DMD}.
+     */
+    static List<String> abbrHints(List<SrcRow> rows) {
+        Map<String, Integer> count = new LinkedHashMap<>();
+        for (SrcRow r : rows) {
+            if (r.columnName() == null || r.columnName().isBlank()) {
+                continue;
+            }
+            List<String> known = knownAbbrs(r.splitJson());
+            for (String part : r.columnName().toUpperCase(Locale.ROOT).split("_+")) {
+                if (part.isEmpty() || part.chars().allMatch(Character::isDigit)) {
+                    continue;
+                }
+                if (known.remove(part)) {
+                    continue;
+                }
+                count.merge(part, 1, Integer::sum);
+            }
+        }
+        List<String> order = new ArrayList<>(count.keySet());
+        List<String> sorted = new ArrayList<>(order);
+        sorted.sort((a, b) -> {
+            int c = Integer.compare(count.get(b), count.get(a));
+            return c != 0 ? c : Integer.compare(order.indexOf(a), order.indexOf(b));
+        });
+        return sorted.size() > MAX_HINTS ? List.copyOf(sorted.subList(0, MAX_HINTS)) : List.copyOf(sorted);
+    }
+
+    /** 분해 결과에서 용어가 정해진 토큰 약어(대문자). 깨졌으면 빈 목록. */
+    private static List<String> knownAbbrs(String splitJson) {
+        List<String> out = new ArrayList<>();
+        if (splitJson == null || splitJson.isBlank()) {
+            return out;
+        }
+        try {
+            JsonNode tokens = JSON.readTree(splitJson).path("tokens");
+            for (JsonNode t : tokens) {
+                if (t.hasNonNull("termId") && t.hasNonNull("abbr")) {
+                    for (String a : t.get("abbr").asText().toUpperCase(Locale.ROOT).split("_+")) {
+                        if (!a.isEmpty()) {
+                            out.add(a);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+        return out;
+    }
+
+    private Map<String, List<Map<String, Object>>> termsByAbbr(Collection<String> abbrs) {
+        Map<String, List<Map<String, Object>>> out = new HashMap<>();
+        for (List<String> chunk : chunks(new ArrayList<>(abbrs))) {
+            jdbc.query("SELECT A.TERM_ID, A.TERM_NAME, A.ENG_ABBR, A.ENG_NAME FROM TB_MDM_TERM A"
+                    + " WHERE UPPER(A.ENG_ABBR) IN (:abbrs) ORDER BY A.TERM_ID", new MapSqlParameterSource("abbrs", chunk), rs -> {
+                String key = rs.getString("ENG_ABBR").toUpperCase(Locale.ROOT);
+                List<Map<String, Object>> list = out.computeIfAbsent(key, k -> new ArrayList<>());
+                if (list.size() < MAX_SAME_ABBR) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("termId", rs.getLong("TERM_ID"));
+                    m.put("termName", rs.getString("TERM_NAME"));
+                    m.put("abbr", rs.getString("ENG_ABBR"));
+                    m.put("engName", rs.getString("ENG_NAME"));
+                    list.add(m);
+                }
+            });
+        }
+        return out;
+    }
+
+    /** 참고 사전 — 같은 단어이거나 유의어에 그 낱말이 든 항목. 참고만(설계 §2). */
+    private List<Map<String, Object>> refs(String word) {
+        return jdbc.query("""
+                SELECT A.SRC_NAME, A.WORD, A.ENG_NAME, A.ABBR, A.CATEGORY, A.SYNONYMS
+                FROM   TB_MDM_TERM_REF A
+                WHERE  A.WORD = :w OR INSTR(A.SYNONYMS, :w) > 0
+                ORDER BY CASE WHEN A.WORD = :w THEN 0 ELSE 1 END, A.REF_ID
+                FETCH FIRST %d ROWS ONLY""".formatted(MAX_REFS), new MapSqlParameterSource("w", word), (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("srcName", rs.getString("SRC_NAME"));
+            m.put("word", rs.getString("WORD"));
+            m.put("engName", rs.getString("ENG_NAME"));
+            m.put("abbr", rs.getString("ABBR"));
+            m.put("category", rs.getString("CATEGORY"));
+            m.put("synonyms", rs.getString("SYNONYMS"));
+            return m;
+        });
+    }
+
+    @Override
+    public Set<Long> existingTermIds(Collection<Long> termIds) {
+        Set<Long> out = new LinkedHashSet<>();
+        for (List<Long> chunk : chunks(distinct(termIds))) {
+            out.addAll(jdbc.queryForList("SELECT A.TERM_ID FROM TB_MDM_TERM A WHERE A.TERM_ID IN (:ids)",
+                    new MapSqlParameterSource("ids", chunk), Long.class));
+        }
+        return out;
+    }
+
+    @Override
+    public Map<String, List<Long>> termIdsByAbbr(Collection<String> abbrs) {
+        Map<String, List<Long>> out = new TreeMap<>();
+        List<String> list = abbrs == null ? List.of() : abbrs.stream().filter(a -> a != null && !a.isBlank())
+                .map(a -> a.trim().toUpperCase(Locale.ROOT)).distinct().toList();
+        for (List<String> chunk : chunks(list)) {
+            jdbc.query("SELECT A.TERM_ID, UPPER(A.ENG_ABBR) ABBR FROM TB_MDM_TERM A WHERE UPPER(A.ENG_ABBR) IN (:abbrs)"
+                    + " ORDER BY A.TERM_ID", new MapSqlParameterSource("abbrs", chunk),
+                    rs -> { out.computeIfAbsent(rs.getString("ABBR"), k -> new ArrayList<>()).add(rs.getLong("TERM_ID")); });
+        }
+        return out;
+    }
+
+    @Override
+    public int saveResult(long candId, String aiJson, AuditStamp stamp) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.AI_JSON = :json
+                     , A.CAND_STAT = CASE WHEN A.CAND_STAT = 'NEW' THEN 'INFERRED' ELSE A.CAND_STAT END
+                     , A.INFER_ERR = NULL
+                     , %s
+                WHERE  A.CAND_ID = :id
+                AND    A.CAND_STAT IN %s""".formatted(AUDIT_SET, INFERABLE),
+                audit(new MapSqlParameterSource("id", candId).addValue("json", aiJson, Types.CLOB), stamp));
+    }
+
+    @Override
+    public int saveError(long candId, String error, AuditStamp stamp) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.INFER_ERR = :err
+                     , %s
+                WHERE  A.CAND_ID = :id
+                AND    A.CAND_STAT IN %s""".formatted(AUDIT_SET, INFERABLE),
+                audit(new MapSqlParameterSource("id", candId).addValue("err", error, Types.VARCHAR), stamp));
+    }
+
+    private MapSqlParameterSource audit(MapSqlParameterSource p, AuditStamp stamp) {
+        return p.addValue("uUsrId", stamp.userId(), Types.VARCHAR)
+                .addValue("uAt", temporal.toDb(stamp.at()))
+                .addValue("uSvcId", stamp.serviceId(), Types.VARCHAR)
+                .addValue("uPgmId", stamp.programId(), Types.VARCHAR);
+    }
+
+    private static List<Long> distinct(Collection<Long> ids) {
+        return ids == null ? List.of() : ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+    }
+
+    private static <T> List<List<T>> chunks(List<T> list) {
+        List<List<T>> out = new ArrayList<>();
+        for (int i = 0; i < list.size(); i += IN_CHUNK) {
+            out.add(list.subList(i, Math.min(list.size(), i + IN_CHUNK)));
+        }
+        return out;
+    }
+}
