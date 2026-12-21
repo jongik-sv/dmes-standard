@@ -69,11 +69,13 @@ public final class LgcInferPrompt {
             - 영문 대문자와 숫자만 쓴다(A-Z, 0-9). 50자 이하.
             - 단일어(NEW_TERM) 약어에는 _ 를 넣지 않는다. 여러 말을 이은 것은 COMPOUND 로 한다.
             - 합성어 약어는 서버가 구성 용어 약어를 _ 로 이어 만든다. 구성 용어는 사전에 있는 약어만 쓴다.
-            - 사전에 이미 있는 약어는 다른 뜻에 쓰지 않는다. 기존 컬럼명 조각(abbrHints)이 그 낱말의 옛 약어일 가능성이 크다.
+            - 사전에 이미 있는 약어는 다른 뜻에 쓰지 않는다. abbrHints 는 설명 안 낱말 자리에 맞춘 기존 컬럼명 조각이라 그 낱말의 옛 약어일 가능성이 크다.
+            - abbrHintsUncertain 은 자리를 못 맞춘 남은 조각이다. 같은 설명의 다른 낱말 약어일 수 있으니 설명·컬럼명 쌍(examples)으로 낱말 자리를 확인한 뒤에만 쓴다.
             - 참고 사전(refs)의 약어는 참고만 한다. 그대로 쓰지 말고 위 규칙과 사전에 맞는지 본다.
 
             [입력 칸]
-            word(낱말), descriptions(걸린 설명), columnNames(걸린 기존 컬럼명), abbrHints(컬럼명에서 아는 약어를 뺀 조각),
+            word(낱말), descriptions(걸린 설명), columnNames(걸린 기존 컬럼명), abbrHints(설명 안 낱말 자리에 맞춘 컬럼명 조각, 많이 나온 순),
+            abbrHintsUncertain(자리 불확실한 남은 조각 — abbrHints 가 없을 때만),
             kure(의미가 비슷한 사전 용어 5개, termId·termName·abbr·score), sameAbbrTerms(abbrHints 와 같은 약어를 쓰는 사전 용어),
             refs(참고 사전 항목 — 참고만), hint(담당자 힌트 — 있을 때만), pieces(나누기 단서 — 있을 때만),
             examples(걸린 예 — description·columnName 쌍과 그 컬럼을 쓰는 테이블 이름 tables 최대 3개. 테이블 이름의 업무·설비 조각(예 TB_M47_WK_INST_CCL 의 CCL)이 뜻의 단서다).
@@ -105,6 +107,9 @@ public final class LgcInferPrompt {
             m.put("descriptions", in.descriptions());
             m.put("columnNames", in.columnNames());
             m.put("abbrHints", in.abbrHints());
+            if (!in.abbrHintsUncertain().isEmpty()) {
+                m.put("abbrHintsUncertain", in.abbrHintsUncertain());
+            }
             m.put("kure", in.kure());
             m.put("sameAbbrTerms", in.sameAbbrTerms());
             m.put("refs", in.refs());

@@ -350,36 +350,69 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect(last("candRelease")).toEqual({ candIds: [1] });
   });
 
-  it("옛 약어 단서 — 칩(약어 · 행 수, 툴팁에 예 컬럼명)·주변 말, 근거 표 설명 안 낱말과 컬럼명 단서 강조", async () => {
+  it("옛 약어 단서 — 칩(약어 · 행 수, 툴팁에 예 컬럼명)·주변 말, 근거 표 설명 안 낱말과 그 행 단서 자리 강조", async () => {
     view = {
       ...VIEW_1,
       cand: { ...VIEW_1.cand, word: "링" },
       abbrHints: [
-        { abbr: "SLV", rows: 18, samples: ["COIL_SLV_WGT", "EXIT_SD_SLV_CD"] },
-        { abbr: "EXIT", rows: 6, samples: ["EXIT_SD_SLV_CD"] },
+        { abbr: "SLV", rows: 18, samples: ["COIL_SLV_WGT", "EXIT_SD_SLV_CD"], kind: "ALIGNED" },
+        { abbr: "SLV_KND", rows: 2, samples: ["SLV_KND"], kind: "ALIGNED" },
       ],
       wordContext: "내경링",
       sourceGroups: [
-        { columnName: "COIL_SLV_WGT", comment: "코일내경링중량", srcSys: ["MES"], rowCnt: 5, tables: [], wordAt: [4, 5], hintParts: ["SLV"] },
-        { columnName: "EXIT_SD_SLV_CD", comment: "출측내경링코드", srcSys: [], rowCnt: 3, tables: [], wordAt: null, hintParts: ["EXIT", "SD", "SLV"] },
-        { columnName: "SAMPLE_YN", comment: "샘플링유무", srcSys: [], rowCnt: 1, tables: [], wordAt: [2, 3], hintParts: ["SAMPLE", "YN"] },
+        { columnName: "COIL_SLV_WGT", comment: "코일내경링중량", srcSys: ["MES"], rowCnt: 5, tables: [], wordAt: [4, 5], hintAt: [1], hintKind: "ALIGNED" },
+        { columnName: "EXIT_SD_SLV_CD", comment: "출측내경링코드", srcSys: [], rowCnt: 3, tables: [], wordAt: null, hintAt: [2], hintKind: "ALIGNED" },
+        { columnName: "SAMPLE_YN", comment: "샘플링유무", srcSys: [], rowCnt: 1, tables: [], wordAt: [2, 3], hintAt: [1], hintKind: "LEFTOVER" },
       ],
     };
     await render();
     await openRow(1);
     const chips = [...container.querySelectorAll('[data-testid="lgc-cand-abbr-hints"] .cm-badge')];
-    expect(chips.map((c) => c.textContent)).toEqual(["SLV · 18행", "EXIT · 6행"]);
+    expect(chips.map((c) => c.textContent)).toEqual(["SLV · 18행", "SLV_KND · 2행"]);
     expect(chips[0].getAttribute("title")).toBe("예 기존 컬럼명\nCOIL_SLV_WGT\nEXIT_SD_SLV_CD");
+    expect(container.querySelector('[data-testid="lgc-cand-abbr-hints"]')?.textContent).toMatch(/^옛 약어 단서SLV/);
     expect(container.querySelector('[data-testid="lgc-cand-word-context"]')?.textContent).toBe("「내경링」");
     const marks = (testId: string) =>
       [...container.querySelectorAll(`[data-testid="${testId}"]`)].map((td) => [...td.querySelectorAll("mark")].map((m) => m.textContent).join("|"));
     // 설명 — 서버 자리, 없으면 처음 나온 자리
     expect(marks("lgc-cand-evidence-desc")).toEqual(["링", "링", "링"]);
     expect(container.querySelector('[data-testid="lgc-cand-evidence-desc"]')?.textContent).toBe("코일내경링중량");
-    // 컬럼명 — 첫째 단서만 바탕 강조, 그 행의 다른 단서 조각은 굵게, 단서 조각이 아니면 강조 안 함
+    // 컬럼명 — 그 행에서 낱말 자리에 맞춘 조각만 바탕 강조, 자리 불확실 조각은 굵게
     expect(marks("lgc-cand-evidence-col")).toEqual(["SLV", "SLV", ""]);
-    const bold = [...container.querySelectorAll('[data-testid="lgc-cand-evidence-col"]')][1].querySelectorAll("strong");
-    expect([...bold].map((b) => b.textContent)).toEqual(["EXIT", "SD"]);
+    const cols = [...container.querySelectorAll('[data-testid="lgc-cand-evidence-col"]')];
+    expect(cols[1].querySelectorAll("strong")).toHaveLength(0);
+    expect([...cols[2].querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["YN"]);
+  });
+
+  it("옛 약어 단서 종류 — 등록 약어와 같음 ✓, 자리 맞춘 단서가 없으면 「남은 조각(자리 불확실)」", async () => {
+    view = {
+      ...VIEW_1,
+      cand: { ...VIEW_1.cand, word: "FINISH" },
+      abbrHints: [{ abbr: "FIN", rows: 256, samples: ["FIN_COT_B"], kind: "MATCHES_TERM" }],
+      sourceGroups: [{ columnName: "FIN_COT_B", comment: "Finish Coater B", srcSys: [], rowCnt: 4, tables: [], wordAt: [0, 6], hintAt: [0], hintKind: "MATCHES_TERM" }],
+    };
+    await render();
+    await openRow(1);
+    const box = () => container.querySelector('[data-testid="lgc-cand-abbr-hints"]');
+    const chips = () => [...container.querySelectorAll('[data-testid="lgc-cand-abbr-hints"] .cm-badge')];
+    expect(chips().map((c) => c.textContent)).toEqual(["FIN ✓ · 256행"]);
+    expect(chips()[0].className).toContain("cm-badge--success");
+    const col = container.querySelector('[data-testid="lgc-cand-evidence-col"]');
+    expect([...col!.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["FIN"]);
+
+    view = {
+      ...VIEW_1,
+      cand: { ...VIEW_1.cand, word: "나" },
+      abbrHints: [
+        { abbr: "AB", rows: 2, samples: ["AB_CD"], kind: "LEFTOVER" },
+        { abbr: "CD", rows: 2, samples: ["AB_CD"], kind: "LEFTOVER" },
+      ],
+      sourceGroups: [],
+    };
+    await openRow(1);
+    expect(box()?.textContent).toContain("남은 조각(자리 불확실)");
+    expect(chips().map((c) => c.className.includes("cm-badge--outline"))).toEqual([false, false]);
+    expect(chips()[0].getAttribute("title")).toContain("자리 불확실");
   });
 
   it("KURE [별칭으로 등록] 은 확인 없이 candAliasQuick, 등록 끝이면 그 행에 [등록 취소]", async () => {

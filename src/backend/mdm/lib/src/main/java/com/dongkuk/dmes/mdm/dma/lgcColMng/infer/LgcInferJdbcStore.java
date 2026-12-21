@@ -126,16 +126,16 @@ public class LgcInferJdbcStore implements LgcInferStore {
             }
         }
 
-        Map<Long, List<String>> hints = new HashMap<>();
+        TermDictionary pieceDict = TermDictionaryLoader.load(termRepository);
+        Map<Long, Hints> hints = new HashMap<>();
         Set<String> allHints = new LinkedHashSet<>();
-        for (Long id : words.keySet()) {
-            List<String> h = abbrHints(sources.getOrDefault(id, List.of()));
-            hints.put(id, h);
-            allHints.addAll(h);
+        for (Map.Entry<Long, String> e : words.entrySet()) {
+            Hints h = abbrHints(sources.getOrDefault(e.getKey(), List.of()), e.getValue(), wordAbbr(pieceDict, e.getValue()));
+            hints.put(e.getKey(), h);
+            allHints.addAll(h.sure());
         }
         Map<String, List<Map<String, Object>>> sameAbbr = termsByAbbr(allHints);
 
-        TermDictionary pieceDict = TermDictionaryLoader.load(termRepository);
         var composer = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(pieceDict);
         List<LgcInferInput> out = new ArrayList<>(words.size());
         for (Map.Entry<Long, String> e : words.entrySet()) {
@@ -150,14 +150,14 @@ public class LgcInferJdbcStore implements LgcInferStore {
                     cols.add(r.columnName());
                 }
             }
-            List<String> h = hints.get(e.getKey());
+            Hints h = hints.get(e.getKey());
             List<Map<String, Object>> same = new ArrayList<>();
-            for (String a : h) {
+            for (String a : h.sure()) {
                 same.addAll(sameAbbr.getOrDefault(a, List.of()));
             }
-            out.add(new LgcInferInput(e.getKey(), e.getValue(), List.copyOf(desc), List.copyOf(cols), h,
+            out.add(new LgcInferInput(e.getKey(), e.getValue(), List.copyOf(desc), List.copyOf(cols), h.sure(),
                     kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue()), personHints.get(e.getKey()), examples(rows),
-                    pieces(composer, pieceDict, e.getValue())));
+                    pieces(composer, pieceDict, e.getValue()), h.uncertain()));
         }
         return out;
     }
@@ -196,8 +196,8 @@ public class LgcInferJdbcStore implements LgcInferStore {
         Map<Long, List<SrcRow>> out = new HashMap<>();
         for (List<Long> chunk : chunks(new ArrayList<>(candIds))) {
             jdbc.query("""
-                    SELECT B.CAND_ID, B.COLUMN_NAME, B.DESC_TEXT, B.SPLIT_JSON, B.TABLE_NAME
-                    FROM  (SELECT S.CAND_ID, C.COLUMN_NAME, NVL(C.CLEAN_CMT, C.COMMENTS) DESC_TEXT, C.SPLIT_JSON, C.TABLE_NAME
+                    SELECT B.CAND_ID, B.SEQ, B.COLUMN_NAME, B.DESC_TEXT, B.SPLIT_JSON, B.TABLE_NAME
+                    FROM  (SELECT S.CAND_ID, S.SEQ, C.COLUMN_NAME, NVL(C.CLEAN_CMT, C.COMMENTS) DESC_TEXT, C.SPLIT_JSON, C.TABLE_NAME
                                 , ROW_NUMBER() OVER (PARTITION BY S.CAND_ID ORDER BY C.LGC_COL_ID) RN
                            FROM   TB_MDM_TERM_CAND_SRC S
                            JOIN   TB_MDM_LGC_COL C ON C.LGC_COL_ID = S.LGC_COL_ID
@@ -208,18 +208,26 @@ public class LgcInferJdbcStore implements LgcInferStore {
                     rs -> {
                         out.computeIfAbsent(rs.getLong("CAND_ID"), k -> new ArrayList<>())
                                 .add(new SrcRow(rs.getString("COLUMN_NAME"), rs.getString("DESC_TEXT"), rs.getString("SPLIT_JSON"),
-                                        rs.getString("TABLE_NAME")));
+                                        rs.getString("TABLE_NAME"), rs.getInt("SEQ")));
                     });
         }
         return out;
     }
 
-    /** 걸린 기존 컬럼 한 행. */
-    record SrcRow(String columnName, String desc, String splitJson, String tableName) {
+    /** 걸린 기존 컬럼 한 행 — 낱말 토큰 순번({@code TB_MDM_TERM_CAND_SRC.SEQ}, 모르면 0). */
+    record SrcRow(String columnName, String desc, String splitJson, String tableName, int wordSeq) {
 
         SrcRow(String columnName, String desc, String splitJson) {
-            this(columnName, desc, splitJson, null);
+            this(columnName, desc, splitJson, null, 0);
         }
+
+        SrcRow(String columnName, String desc, String splitJson, String tableName) {
+            this(columnName, desc, splitJson, tableName, 0);
+        }
+    }
+
+    /** 약어 단서 — 자리를 맞춘 것({@code sure}: ALIGNED·MATCHES_TERM)과 자리 불확실한 남은 조각({@code uncertain}: LEFTOVER). */
+    record Hints(List<String> sure, List<String> uncertain) {
     }
 
     /**
@@ -262,16 +270,34 @@ public class LgcInferJdbcStore implements LgcInferStore {
     }
 
     /**
-     * 약어 단서(순수) — 기존 컬럼명을 {@code _} 로 나눈 조각에서 그 행 분해가 이미 아는 용어 약어(용어가 고른 토큰의 {@code abbr})를 한 번씩
-     * 빼고 남은 조각. 숫자만인 조각은 뺀다. 많이 나온 순(같으면 먼저 나온 순) 최대 {@value #MAX_HINTS}개. 예: 「수요가코드」 {@code DMD_CD}, 코드 =
-     * {@code CD} → {@code DMD}. 계산은 화면(용어 대상 「옛 약어」)과 같은 {@link LgcCandClues#abbrHints} 다.
+     * 약어 단서(순수) — 설명 안 낱말 자리에 놓인 기존 컬럼명 조각(자리 맞춤). 예: 「수요가코드」 {@code DMD_CD}, 코드 = {@code CD} →
+     * 수요가 = {@code DMD}. 자리를 맞춘 단서가 하나도 없을 때만 자리 불확실한 남은 조각을 {@code uncertain} 에 싣는다. 행 수 많은 순 최대
+     * {@value #MAX_HINTS}개. 계산은 화면(용어 대상 「옛 약어」)과 같은 {@link LgcCandClues#abbrHints} 다.
+     *
+     * @param wordAbbr 낱말이 이미 사전 용어면 그 약어(없으면 null)
      */
-    static List<String> abbrHints(List<SrcRow> rows) {
+    static Hints abbrHints(List<SrcRow> rows, String word, String wordAbbr) {
         List<LgcCandClues.Row> in = new ArrayList<>(rows.size());
         for (SrcRow r : rows) {
-            in.add(new LgcCandClues.Row(r.columnName(), r.desc(), 0, LgcCandClues.tokensOf(r.splitJson()), 1));
+            in.add(new LgcCandClues.Row(r.columnName(), r.desc(), r.wordSeq(), LgcCandClues.tokensOf(r.splitJson()), 1));
         }
-        return LgcCandClues.abbrHints(in, MAX_HINTS).stream().map(LgcCandClues.AbbrHint::abbr).toList();
+        List<String> sure = new ArrayList<>();
+        List<String> uncertain = new ArrayList<>();
+        for (LgcCandClues.AbbrHint h : LgcCandClues.abbrHints(in, word, wordAbbr, MAX_HINTS)) {
+            (h.kind() == LgcCandClues.HintKind.LEFTOVER ? uncertain : sure).add(h.abbr());
+        }
+        return new Hints(List.copyOf(sure), List.copyOf(uncertain));
+    }
+
+    /** 낱말이 이미 사전 용어면 그 약어(표면형, 영문 낱말은 약어·영문명). 아니면 null. */
+    static String wordAbbr(TermDictionary dict, String word) {
+        if (dict == null || word == null || word.isBlank()) {
+            return null;
+        }
+        String w = word.trim();
+        List<TermCandidate> hits = dict.candidates(w);
+        var t = !hits.isEmpty() ? hits.get(0).term() : w.matches("[A-Za-z]+") ? dict.byLatinWord(w) : null;
+        return t == null ? null : t.engAbbr();
     }
 
     private Map<String, List<Map<String, Object>>> termsByAbbr(Collection<String> abbrs) {

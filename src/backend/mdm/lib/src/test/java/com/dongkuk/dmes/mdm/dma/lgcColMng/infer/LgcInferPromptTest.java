@@ -102,16 +102,41 @@ class LgcInferPromptTest {
     }
 
     @Test
-    void 약어_단서는_컬럼명에서_분해가_아는_약어를_뺀_조각() {
-        String split = "{\"tokens\":[{\"surface\":\"수요가\",\"termId\":null,\"abbr\":null},{\"surface\":\"코드\",\"termId\":3,\"abbr\":\"CD\"}]}";
+    void 약어_단서는_설명_안_낱말_자리에_맞춘_컬럼명_조각() {
+        String split = "{\"tokens\":[{\"seq\":1,\"surface\":\"수요가\",\"termId\":null,\"abbr\":null},{\"seq\":2,\"surface\":\"코드\",\"termId\":3,\"abbr\":\"CD\"}]}";
         List<SrcRow> rows = List.of(
-                new SrcRow("DMD_CD", "수요가코드", split),
+                new SrcRow("DMD_CD", "수요가코드", split, "TB_A", 1),
                 new SrcRow("DMD_CD2", "수요가코드2", split),
                 new SrcRow("CUST_CD", "수요가 코드", split),
                 new SrcRow("DMD_NO_1", "수요가 번호", null));
-        // DMD 3번, CUST 1번, NO 1번(분해 없음이라 다 단서), 숫자 조각 1 은 뺀다. CD2 는 CD 와 다른 조각
-        assertEquals(List.of("DMD", "CD2", "CUST", "NO"), LgcInferJdbcStore.abbrHints(rows));
-        assertEquals(List.of(), LgcInferJdbcStore.abbrHints(List.of(new SrcRow(null, "x", "깨진 JSON"))));
+        // 코드 = CD(CD2 는 끝 숫자) 고정점, 그 앞 자리가 수요가 → DMD 2번, CUST 1번. 분해 없는 행(NO)은 자리를 몰라 싣지 않는다
+        LgcInferJdbcStore.Hints h = LgcInferJdbcStore.abbrHints(rows, "수요가", null);
+        assertEquals(List.of("DMD", "CUST"), h.sure());
+        assertEquals(List.of(), h.uncertain());
+        assertEquals(List.of(), LgcInferJdbcStore.abbrHints(List.of(new SrcRow(null, "x", "깨진 JSON")), "x", null).sure());
+        // Finish Coater B — 낱말 Finish 가 사전 용어(FIN)면 등록 약어와 같은 조각만, Coater 의 COT 는 Finish 단서가 아니다
+        String fin = "{\"tokens\":[{\"seq\":1,\"surface\":\"Finish\",\"termId\":null},{\"seq\":2,\"surface\":\"Coater\",\"termId\":null}"
+                + ",{\"seq\":3,\"surface\":\"B\",\"termId\":null}]}";
+        assertEquals(List.of("FIN"), LgcInferJdbcStore.abbrHints(List.of(new SrcRow("FIN_COT_B", "Finish Coater B", fin, null, 1)), "Finish", "FIN").sure());
+        // 자리를 못 맞추면 자리 불확실 칸으로만
+        String three = "{\"tokens\":[{\"seq\":1,\"surface\":\"가\"},{\"seq\":2,\"surface\":\"나\"},{\"seq\":3,\"surface\":\"다\"}]}";
+        LgcInferJdbcStore.Hints u = LgcInferJdbcStore.abbrHints(List.of(new SrcRow("AB_CD", "가나다", three, null, 2)), "나", null);
+        assertEquals(List.of(), u.sure());
+        assertEquals(List.of("AB", "CD"), u.uncertain());
+    }
+
+    @Test
+    void 자리_불확실_조각은_있을_때만_따로_싣고_시스템_지시가_설명한다() throws Exception {
+        LgcInferInput in = new LgcInferInput(1, "나", null, null, null, null, null, null, null, null, null, List.of("AB", "CD"));
+        String user = LgcInferPrompt.user(List.of(in, LgcInferInput.of(2, "x")));
+        int open = user.indexOf(LgcInferPrompt.DATA_OPEN);
+        JsonNode data = JSON.readTree(user.substring(open + LgcInferPrompt.DATA_OPEN.length(), user.indexOf(LgcInferPrompt.DATA_CLOSE)));
+        assertEquals("[\"AB\",\"CD\"]", data.get(0).get("abbrHintsUncertain").toString());
+        assertTrue(!data.get(1).has("abbrHintsUncertain"), "없으면 칸이 없다");
+        assertEquals(List.of("AB", "CD"), in.withHint("h").abbrHintsUncertain(), "힌트를 붙여도 그대로");
+        String s = LgcInferPrompt.system();
+        assertTrue(s.contains("abbrHints 는 설명 안 낱말 자리에 맞춘 기존 컬럼명 조각"));
+        assertTrue(s.contains("abbrHintsUncertain 은 자리를 못 맞춘 남은 조각"));
     }
 
     @Test

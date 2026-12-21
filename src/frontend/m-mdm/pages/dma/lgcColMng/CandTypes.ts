@@ -147,10 +147,12 @@ export interface CandRow {
   hint?: string | null;
   /** 힌트가 있는가(목록 표시). */
   hasHint?: boolean | null;
-  /** 옛 약어 단서 첫째(`candSearch`) — 기존 컬럼명에서 분해가 아는 약어를 뺀 조각 중 행이 가장 많은 것. 예: 링 → SLV. */
+  /** 옛 약어 단서 첫째(`candSearch`) — 설명 안 낱말 자리에 맞춘 기존 컬럼명 조각 중 행이 가장 많은 것. 예: 링 → SLV. */
   abbrHint?: string | null;
   /** 옛 약어 단서 첫째의 행 수. */
   abbrHintRows?: number | null;
+  /** 옛 약어 단서 첫째의 종류 — ALIGNED(자리 맞춤)·MATCHES_TERM(등록 약어와 같음)·LEFTOVER(남은 조각, 자리 불확실). */
+  abbrHintKind?: CandHintKind | null;
   /** 주변 말 — 낱말과 앞·뒤 토큰을 이은 설명 글 중 행이 가장 많은 것. 예: 링 → 내경링. */
   wordContext?: string | null;
 }
@@ -204,15 +206,21 @@ export interface CandSourceGroup {
   rowCnt?: number | null;
   /** 설명 안 낱말 자리 [시작, 끝) — 분해 토큰 자리, 없으면 처음 나온 자리. 못 찾으면 null. */
   wordAt?: [number, number] | number[] | null;
-  /** 그 행 기존 컬럼명에서 분해가 아는 약어를 뺀 조각(대문자). */
-  hintParts?: string[] | null;
+  /** 그 행 기존 컬럼명에서 낱말 단서 조각 자리 — `_` 로 나눈 빈 아닌 조각 순번(0부터). */
+  hintAt?: number[] | null;
+  /** 그 행 낱말 단서 종류. 없으면 null. */
+  hintKind?: CandHintKind | null;
 }
 
-/** 옛 약어 단서 하나(`candView.abbrHints`) — 약어·행 수·예 기존 컬럼명(최대 3). */
+/** 옛 약어 단서 종류 — 자리 맞춤·등록 약어와 같음·남은 조각(자리 불확실). */
+export type CandHintKind = "ALIGNED" | "MATCHES_TERM" | "LEFTOVER";
+
+/** 옛 약어 단서 하나(`candView.abbrHints`) — 약어·행 수·예 기존 컬럼명(최대 3)·종류. */
 export interface CandAbbrHint {
   abbr: string;
   rows?: number | null;
   samples?: string[] | null;
+  kind?: CandHintKind | null;
 }
 
 /** 용어 대상 목록 한 쪽 행 수 고르기(기본 200, 서버 상한 2,000). */

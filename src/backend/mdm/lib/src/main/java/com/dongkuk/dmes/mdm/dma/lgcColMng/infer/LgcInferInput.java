@@ -10,7 +10,7 @@ import java.util.Map;
  * @param word          낱말
  * @param descriptions  걸린 설명(다듬은 설명, 없으면 원문) 최대 5개
  * @param columnNames   걸린 기존 컬럼명(약어 단서 원본) 최대 10개
- * @param abbrHints     기존 컬럼명에서 이미 아는 용어 약어를 뺀 조각(약어 단서), 많이 나온 순 최대 5개
+ * @param abbrHints     설명 안 낱말 자리에 놓인 기존 컬럼명 조각(약어 단서, 자리 맞춤), 많이 나온 순 최대 5개
  * @param kure          KURE 후보 5개 {@code {termId, termName, abbr, score}}
  * @param sameAbbrTerms 사전에서 약어 단서와 같은 약어를 쓰는 용어 {@code {termId, termName, abbr, engName}}
  * @param refs          참고 사전 항목(같은 단어·유의어) {@code {srcName, word, engName, abbr, category, synonyms}} — 참고만
@@ -19,11 +19,12 @@ import java.util.Map;
  *                      (테이블 이름이 뜻의 단서다, 예 TB_M47_WK_INST_CCL)
  * @param pieces        엔진이 사전 최장 일치로 자른 조각 {@code {piece, known, termName?, abbr?}} — 낱말 안에 사전 용어가 들어 있을 때만
  *                      (2개 이상, 붙여 쓴 덩어리 나누기 단서). 없으면 빈 목록
+ * @param abbrHintsUncertain 자리를 못 맞춘 남은 조각(자리 불확실, 다른 낱말 것일 수 있음) — {@code abbrHints} 가 비었을 때만. 없으면 빈 목록
  */
 public record LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames,
                             List<String> abbrHints, List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms,
                             List<Map<String, Object>> refs, String hint, List<Map<String, Object>> examples,
-                            List<Map<String, Object>> pieces) {
+                            List<Map<String, Object>> pieces, List<String> abbrHintsUncertain) {
 
     public LgcInferInput {
         descriptions = descriptions == null ? List.of() : List.copyOf(descriptions);
@@ -35,6 +36,14 @@ public record LgcInferInput(long candId, String word, List<String> descriptions,
         hint = hint == null || hint.isBlank() ? null : hint.strip();
         examples = examples == null ? List.of() : List.copyOf(examples);
         pieces = pieces == null ? List.of() : List.copyOf(pieces);
+        abbrHintsUncertain = abbrHintsUncertain == null ? List.of() : List.copyOf(abbrHintsUncertain);
+    }
+
+    /** 자리 불확실 조각 없는 입력. */
+    public LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames, List<String> abbrHints,
+                         List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms, List<Map<String, Object>> refs,
+                         String hint, List<Map<String, Object>> examples, List<Map<String, Object>> pieces) {
+        this(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, hint, examples, pieces, null);
     }
 
     /** 조각 단서 없는 입력. */
@@ -64,6 +73,7 @@ public record LgcInferInput(long candId, String word, List<String> descriptions,
 
     /** 이 입력에 힌트를 붙인 사본. */
     public LgcInferInput withHint(String h) {
-        return new LgcInferInput(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, h, examples, pieces);
+        return new LgcInferInput(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, h, examples, pieces,
+                abbrHintsUncertain);
     }
 }

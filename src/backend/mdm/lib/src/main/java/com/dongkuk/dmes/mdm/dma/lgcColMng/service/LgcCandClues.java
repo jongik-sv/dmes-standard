@@ -14,9 +14,11 @@ import java.util.Map;
  * ({@code candView}·{@code candSearch})이 같은 계산을 쓴다(2026-12-22).
  *
  * <ul>
- *   <li>옛 약어 단서 — 기존 컬럼명을 {@code _} 로 나눈 조각에서 그 행 분해가 이미 아는 용어 약어(용어가 고른 토큰의 {@code abbr})를 한 번씩 빼고
- *       남은 조각. 숫자만인 조각은 뺀다. 많이 나온 순(같으면 먼저 나온 순). 예: 「코일내경링중량」 {@code COIL_SLV_WGT} 에서 코일 = COIL, 내경 =
- *       IDIA, 중량 = WGT → {@code SLV}.</li>
+ *   <li>옛 약어 단서 — 행마다 설명 분해 토큰과 기존 컬럼명 조각({@code _} 로 나눔)을 자리로 맞춰, 낱말 토큰 자리에 놓인 조각을 센다
+ *       ({@link #clue}). 종류는 {@link HintKind} — 자리를 맞춘 조각({@code ALIGNED}), 낱말이 이미 용어라 그 약어와 같은 조각
+ *       ({@code MATCHES_TERM}), 자리를 못 맞춘 남은 조각({@code LEFTOVER}). 예: 「코일내경링중량」 {@code COIL_SLV_WGT} → 링 = {@code SLV}
+ *       (ALIGNED), 「Finish Coater …」 {@code FIN_COT_…} → FINISH = {@code FIN}(MATCHES_TERM), {@code COT} 는 Coater 자리라 FINISH 단서가
+ *       아니다.</li>
  *   <li>주변 말 — 낱말 토큰과 바로 앞 또는 바로 뒤 토큰을 이은 설명 글(띄어쓰기는 설명 그대로). 행 수로 가장 많은 것. 예: 「링」 → 「내경링」.</li>
  * </ul>
  */
@@ -27,12 +29,33 @@ public final class LgcCandClues {
     /** 단서마다 예 기존 컬럼명 최대 수. */
     public static final int MAX_SAMPLES = 3;
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** 자리 맞춤 점수 — 고정점 하나. 고정점 수가 같으면 토큰 없는 틈에 조각이 남는 맞춤(-1)을 피한다. */
+    private static final int ANCHOR_SCORE = 10;
+    /** 닮은 고정점 점수 — 아는 토큰 약어와 조각이 글자 순서로 닮았다(예 SMPL ~ SAMPLE, THCK ~ THK). 같은 고정점보다 약하다. */
+    private static final int LIKE_SCORE = 5;
+    /** 낱말 토큰 고정점 덤 — 점수가 같으면 낱말이 제 조각(표기·등록 약어)에 맞는 묶음을 고른다(예 「Ton 당길이」 UNT_LTH_TON 의 TON). */
+    private static final int WORD_BONUS = 1;
 
     private LgcCandClues() {
     }
 
-    /** 분해 토큰 하나 — 순번·표기·용어가 정해졌을 때의 약어(아니면 null). */
-    public record Tok(int seq, String surface, String knownAbbr) {
+    /** 옛 약어 단서 종류. */
+    public enum HintKind {
+        /** 설명 안 낱말 자리에 놓인 기존 컬럼명 조각. */
+        ALIGNED,
+        /** 낱말이 이미 용어(등록·사전)이고 그 자리 조각이 그 약어와 같다. */
+        MATCHES_TERM,
+        /** 자리를 못 맞춘 남은 조각 — 다른 낱말 것일 수 있다. */
+        LEFTOVER
+    }
+
+    /** 분해 토큰 하나 — 순번·표기·용어가 정해졌을 때의 약어(아니면 null)·숫자 토큰인가. */
+    public record Tok(int seq, String surface, String knownAbbr, boolean numeric) {
+
+        /** 숫자 표시 없는 토큰 — 표기가 숫자만이면 숫자 토큰. */
+        public Tok(int seq, String surface, String knownAbbr) {
+            this(seq, surface, knownAbbr, surface != null && !surface.isBlank() && digits(surface.trim()));
+        }
     }
 
     /**
@@ -46,16 +69,26 @@ public final class LgcCandClues {
         }
     }
 
-    /** 옛 약어 단서 하나 — 약어, 행 수, 예 기존 컬럼명(최대 {@value #MAX_SAMPLES}). */
-    public record AbbrHint(String abbr, int rows, List<String> samples) {
+    /** 옛 약어 단서 하나 — 약어, 행 수, 예 기존 컬럼명(최대 {@value #MAX_SAMPLES}), 종류. */
+    public record AbbrHint(String abbr, int rows, List<String> samples, HintKind kind) {
 
         public Map<String, Object> toMap() {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("abbr", abbr);
             m.put("rows", rows);
             m.put("samples", samples);
+            m.put("kind", kind.name());
             return m;
         }
+    }
+
+    /**
+     * 한 행의 낱말 단서 — 종류(없으면 null)·약어(조각을 {@code _} 로 이은 것, LEFTOVER 면 null)·컬럼명 조각 자리(0부터, {@code _} 로 나눈 빈
+     * 아닌 조각 순번)·남은 조각(LEFTOVER 일 때 그 글자).
+     */
+    public record RowClue(HintKind kind, String abbr, List<Integer> at, List<String> leftover) {
+
+        static final RowClue NONE = new RowClue(null, null, List.of(), List.of());
     }
 
     // ── 분해 토큰 ───────────────────────────────────────────────────
@@ -69,7 +102,9 @@ public final class LgcCandClues {
         try {
             for (JsonNode t : JSON.readTree(splitJson).path("tokens")) {
                 String abbr = t.hasNonNull("termId") && t.hasNonNull("abbr") ? t.get("abbr").asText() : null;
-                out.add(new Tok(t.path("seq").asInt(0), t.hasNonNull("surface") ? t.get("surface").asText() : null, abbr));
+                String surface = t.hasNonNull("surface") ? t.get("surface").asText() : null;
+                out.add(t.has("numeric") ? new Tok(t.path("seq").asInt(0), surface, abbr, t.path("numeric").asBoolean(false))
+                        : new Tok(t.path("seq").asInt(0), surface, abbr));
             }
         } catch (Exception e) {
             return new ArrayList<>();
@@ -84,60 +119,404 @@ public final class LgcCandClues {
             if (t.knownAbbr() == null) {
                 continue;
             }
-            for (String a : t.knownAbbr().toUpperCase(Locale.ROOT).split("_+")) {
-                if (!a.isEmpty()) {
-                    out.add(a);
+            out.addAll(abbrParts(t.knownAbbr()));
+        }
+        return out;
+    }
+
+    // ── 옛 약어 단서 — 자리 맞춤 ──────────────────────────────────────
+
+    /**
+     * 남은 조각(옛 계산) — 컬럼명 조각(대문자)에서 아는 약어를 한 번씩 빼고, 숫자만인 조각을 뺀 나머지(나온 순서, 겹침 그대로). 자리를 못 맞출 때
+     * (낱말 토큰을 못 찾을 때)만 쓴다.
+     */
+    public static List<String> leftoverParts(Row r) {
+        List<String> out = new ArrayList<>();
+        for (int i : leftoverAt(r)) {
+            out.add(pieces(r.columnName()).get(i));
+        }
+        return out;
+    }
+
+    private static List<Integer> leftoverAt(Row r) {
+        List<Integer> out = new ArrayList<>();
+        List<String> known = knownAbbrs(r.tokens());
+        List<String> ps = pieces(r.columnName());
+        for (int i = 0; i < ps.size(); i++) {
+            String part = ps.get(i);
+            if (digits(part) || known.remove(part)) {
+                continue;
+            }
+            out.add(i);
+        }
+        return out;
+    }
+
+    /**
+     * 한 행의 낱말 단서 — 설명 분해 토큰과 컬럼명 조각을 자리로 맞춘다.
+     *
+     * <ol>
+     *   <li>고정점 — 아는 토큰의 약어가 조각과 같으면(여러 조각 약어는 이어진 조각, 끝 조각은 숫자가 더 붙어도 됨: {@code CD2}~{@code CD}),
+     *       모르는 토큰의 표기가 조각과 같으면(예 {@code TOP}·{@code L2}), 숫자 토큰이 숫자만인 조각과 같으면 고정점이다. 아는 토큰 약어와 조각이
+     *       닮았으면({@link #alike}, 예 SMPL ~ SAMPLE) 약한 고정점이다(낱말 토큰은 빼고). 순서를 지키는 고정점 묶음 중 점수가 가장 큰 것을
+     *       고른다({@link #bestChain}).</li>
+     *   <li>낱말 토큰이 고정점이면 — 아는 토큰(분해가 아는 약어 또는 {@code wordAbbr})은 {@code MATCHES_TERM}, 표기로 맞은 모르는 토큰은
+     *       {@code ALIGNED}.</li>
+     *   <li>아니면 낱말이 든 틈(앞뒤 고정점 사이)의 토큰과 조각을 본다. 숫자 토큰은 빼고, 숫자만인 조각은 빼며, 조각 끝 숫자가 설명의 숫자 토큰과
+     *       같으면 뗀다(예 {@code SPD1} → {@code SPD}). 낱말 토큰은 아는 약어가 있어도 모르는 토큰으로 센다.
+     *     <ul>
+     *       <li>틈에 아는 토큰이 없으면 — 모르는 토큰이 하나면 조각 전부가 그 토큰 것({@code TOP_HUE}), 모르는 토큰 수 = 조각 수면 차례로 하나씩.</li>
+     *       <li>틈에 고정점이 못 된 아는 토큰이 있으면 — 조각이 하나이고 모르는 토큰이 하나면 그 토큰 것(예 「코일 내경 링 중량」
+     *           {@code COIL_SLV_WGT}), 아는·모르는 토큰 수 = 조각 수면 차례로 하나씩(예 「출측 내경 링 코드」 {@code EXIT_SD_SLV_CD}).</li>
+     *       <li>그 밖은 자리가 불확실하다 — 틈의 조각이 {@code LEFTOVER}.</li>
+     *     </ul>
+     *   </li>
+     *   <li>낱말 토큰을 못 찾으면 옛 계산({@link #leftoverParts})이 {@code LEFTOVER}.</li>
+     * </ol>
+     *
+     * @param word     낱말
+     * @param wordAbbr 낱말이 이미 용어일 때 그 약어(분해가 몰라도 이것으로 본다). 없으면 null
+     */
+    public static RowClue clue(Row r, String word, String wordAbbr) {
+        List<String> ps = pieces(r.columnName());
+        if (ps.isEmpty()) {
+            return RowClue.NONE;
+        }
+        List<Tok> toks = r.tokens();
+        int wi = wordIndex(toks, r.wordSeq(), word);
+        if (wi < 0) {
+            return leftoverClue(ps, leftoverAt(r));
+        }
+        String wAbbr = toks.get(wi).knownAbbr() != null ? toks.get(wi).knownAbbr() : blankToNull(wordAbbr);
+
+        // 고정점 후보 {토큰, 조각 시작, 조각 수, 점수}
+        List<int[]> cands = new ArrayList<>();
+        for (int i = 0; i < toks.size(); i++) {
+            Tok t = toks.get(i);
+            String s = t.surface() == null ? "" : t.surface().trim();
+            if (s.isEmpty()) {
+                continue;
+            }
+            String abbr = i == wi ? wAbbr : t.knownAbbr();
+            for (int j = 0; j < ps.size(); j++) {
+                int k = anchorLen(t, s, abbr, ps, j);
+                if (k > 0) {
+                    cands.add(new int[] {i, j, k, i == wi ? ANCHOR_SCORE + WORD_BONUS : ANCHOR_SCORE});
+                } else if (i != wi && abbr != null && alike(abbr, ps.get(j))) {
+                    cands.add(new int[] {i, j, 1, LIKE_SCORE});
                 }
             }
         }
+        List<int[]> chain = bestChain(cands, toks, ps);
+
+        for (int[] a : chain) {
+            if (a[0] == wi) {
+                List<Integer> at = range(a[1], a[2]);
+                String joined = String.join("_", ps.subList(a[1], a[1] + a[2]));
+                return wAbbr != null ? new RowClue(HintKind.MATCHES_TERM, String.join("_", abbrParts(wAbbr)), at, List.of())
+                        : new RowClue(HintKind.ALIGNED, joined, at, List.of());
+            }
+        }
+        // 낱말이 든 틈
+        int ti0 = -1;
+        int pj0 = 0;
+        int ti1 = toks.size();
+        int pj1 = ps.size();
+        for (int[] a : chain) {
+            if (a[0] < wi) {
+                ti0 = a[0];
+                pj0 = a[1] + a[2];
+            } else {
+                ti1 = a[0];
+                pj1 = a[1];
+                break;
+            }
+        }
+        List<Integer> unknown = new ArrayList<>();
+        List<Integer> gapToks = new ArrayList<>();
+        int knownCnt = 0;
+        for (int i = ti0 + 1; i < ti1; i++) {
+            Tok t = toks.get(i);
+            String s = t.surface() == null ? "" : t.surface().trim();
+            if (s.isEmpty() || t.numeric() || digits(s)) {
+                continue;
+            }
+            gapToks.add(i);
+            if (i != wi && t.knownAbbr() != null) {
+                knownCnt++;
+            } else {
+                unknown.add(i);
+            }
+        }
+        java.util.Set<String> nums = numericValues(toks);
+        List<Integer> gapAt = new ArrayList<>();
+        List<String> gapPs = new ArrayList<>();
+        for (int j = pj0; j < pj1; j++) {
+            String p = ps.get(j);
+            if (digits(p)) {
+                continue;
+            }
+            gapAt.add(j);
+            gapPs.add(stripNumber(p, nums));
+        }
+        if (gapAt.isEmpty()) {
+            return RowClue.NONE;
+        }
+        if (!unknown.contains(wi)) {
+            return new RowClue(HintKind.LEFTOVER, null, gapAt, gapPs);
+        }
+        int mine;
+        if (knownCnt == 0 && unknown.size() == 1) {
+            return new RowClue(HintKind.ALIGNED, String.join("_", gapPs), gapAt, List.of());
+        } else if (knownCnt == 0 && unknown.size() == gapAt.size()) {
+            mine = unknown.indexOf(wi);
+        } else if (knownCnt > 0 && unknown.size() == 1 && gapAt.size() == 1) {
+            mine = 0;
+        } else if (knownCnt > 0 && gapToks.size() == gapAt.size()) {
+            mine = gapToks.indexOf(wi);
+        } else {
+            return new RowClue(HintKind.LEFTOVER, null, gapAt, gapPs);
+        }
+        return new RowClue(HintKind.ALIGNED, gapPs.get(mine), List.of(gapAt.get(mine)), List.of());
+    }
+
+    private static RowClue leftoverClue(List<String> ps, List<Integer> at) {
+        if (at.isEmpty()) {
+            return RowClue.NONE;
+        }
+        List<String> parts = new ArrayList<>();
+        for (int i : at) {
+            parts.add(ps.get(i));
+        }
+        return new RowClue(HintKind.LEFTOVER, null, at, parts);
+    }
+
+    /** 토큰 하나가 조각 {@code j} 부터 고정점이 되는 조각 수(아니면 0). */
+    private static int anchorLen(Tok t, String surface, String abbr, List<String> ps, int j) {
+        if (abbr != null) {
+            List<String> parts = abbrParts(abbr);
+            if (parts.isEmpty() || j + parts.size() > ps.size()) {
+                return 0;
+            }
+            for (int x = 0; x < parts.size(); x++) {
+                String p = ps.get(j + x);
+                boolean last = x == parts.size() - 1;
+                if (!p.equals(parts.get(x)) && !(last && withDigits(p, parts.get(x)))) {
+                    return 0;
+                }
+            }
+            return parts.size();
+        }
+        String u = surface.toUpperCase(Locale.ROOT);
+        String p = ps.get(j);
+        if (t.numeric() || digits(u)) {
+            return digits(p) && digits(u) && stripZeros(p).equals(stripZeros(u)) ? 1 : 0;
+        }
+        return p.equals(u) ? 1 : 0;
+    }
+
+    /**
+     * 순서를 지키는 고정점 묶음 — 고정점 점수(같음 {@value #ANCHOR_SCORE}, 낱말 토큰은 {@value #WORD_BONUS} 더, 닮음
+     * {@value #LIKE_SCORE}) 합에서 토큰 없는 틈에 조각이 남는 틈 수를 뺀 점수가 가장 큰 것. 같으면 뒤 고정점을 고른다(한국어 설명은 끝말이
+     * 컬럼명 끝 약어인 일이 많다 — 「종류구분」 TP 는 구분). 후보가 많지 않아(토큰·조각 수십 개) 두 겹 반복으로 푼다. 후보 칸 = {토큰, 조각 시작,
+     * 조각 수, 점수}.
+     */
+    private static List<int[]> bestChain(List<int[]> cands, List<Tok> toks, List<String> ps) {
+        int n = cands.size();
+        cands.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
+        int[] score = new int[n];
+        int[] prev = new int[n];
+        for (int a = 0; a < n; a++) {
+            int[] ca = cands.get(a);
+            score[a] = ca[3] - orphan(toks, ps, -1, 0, ca[0], ca[1]);
+            prev[a] = -1;
+            for (int b = 0; b < a; b++) {
+                int[] cb = cands.get(b);
+                if (cb[0] >= ca[0] || cb[1] + cb[2] > ca[1]) {
+                    continue;
+                }
+                int s = score[b] + ca[3] - orphan(toks, ps, cb[0], cb[1] + cb[2], ca[0], ca[1]);
+                if (s >= score[a]) {
+                    score[a] = s;
+                    prev[a] = b;
+                }
+            }
+        }
+        int best = -1;
+        int bestScore = -orphan(toks, ps, -1, 0, toks.size(), ps.size());
+        for (int a = 0; a < n; a++) {
+            int[] ca = cands.get(a);
+            int s = score[a] - orphan(toks, ps, ca[0], ca[1] + ca[2], toks.size(), ps.size());
+            if (s > bestScore || (best >= 0 && s == bestScore)) {
+                bestScore = s;
+                best = a;
+            }
+        }
+        List<int[]> out = new ArrayList<>();
+        for (int a = best; a >= 0; a = prev[a]) {
+            out.add(0, cands.get(a));
+        }
         return out;
     }
 
-    // ── 옛 약어 단서 ─────────────────────────────────────────────────
-
-    /** 한 행의 단서 조각 — 컬럼명 조각(대문자)에서 아는 약어를 한 번씩 빼고, 숫자만인 조각을 뺀 나머지(나온 순서, 겹침 그대로). */
-    public static List<String> hintParts(Row r) {
-        List<String> out = new ArrayList<>();
-        if (r.columnName() == null || r.columnName().isBlank()) {
-            return out;
+    /** 틈 (토큰 ti0, ti1) · [조각 pj0, pj1) 에 숫자 아닌 조각이 있는데 숫자 아닌 토큰이 없으면 1. */
+    private static int orphan(List<Tok> toks, List<String> ps, int ti0, int pj0, int ti1, int pj1) {
+        boolean piece = false;
+        for (int j = pj0; j < pj1 && !piece; j++) {
+            piece = !digits(ps.get(j));
         }
-        List<String> known = knownAbbrs(r.tokens());
-        for (String part : r.columnName().toUpperCase(Locale.ROOT).split("_+")) {
-            if (part.isEmpty() || part.chars().allMatch(Character::isDigit)) {
-                continue;
-            }
-            if (known.remove(part)) {
-                continue;
-            }
-            out.add(part);
+        if (!piece) {
+            return 0;
         }
-        return out;
+        for (int i = ti0 + 1; i < ti1; i++) {
+            Tok t = toks.get(i);
+            String s = t.surface() == null ? "" : t.surface().trim();
+            if (!s.isEmpty() && !t.numeric() && !digits(s)) {
+                return 0;
+            }
+        }
+        return 1;
     }
 
-    /** 옛 약어 단서 — 행 수 많은 순(같으면 먼저 나온 순), 최대 {@code max}개. 예 컬럼명은 먼저 나온 행 순. */
-    public static List<AbbrHint> abbrHints(List<Row> rows, int max) {
+    /**
+     * 옛 약어 단서 — 행마다 {@link #clue} 를 행 수로 센다. {@code ALIGNED}(행 수 많은 순) → {@code MATCHES_TERM} 순이고, 둘 다 없을 때만
+     * {@code LEFTOVER}(남은 조각 하나씩, 행 수 많은 순)를 싣는다. 같은 행 수면 먼저 나온 순, 최대 {@code max}개. 예 컬럼명은 먼저 나온 행 순.
+     *
+     * @param word     낱말
+     * @param wordAbbr 낱말이 이미 용어일 때 그 약어. 없으면 null
+     */
+    public static List<AbbrHint> abbrHints(List<Row> rows, String word, String wordAbbr, int max) {
         Map<String, Integer> count = new LinkedHashMap<>();
         Map<String, LinkedHashSet<String>> samples = new LinkedHashMap<>();
         for (Row r : rows) {
-            for (String part : hintParts(r)) {
-                count.merge(part, r.cnt(), Integer::sum);
-                LinkedHashSet<String> s = samples.computeIfAbsent(part, k -> new LinkedHashSet<>());
+            RowClue c = clue(r, word, wordAbbr);
+            if (c.kind() == null) {
+                continue;
+            }
+            List<String> abbrs = c.kind() == HintKind.LEFTOVER ? c.leftover() : List.of(c.abbr());
+            for (String a : abbrs) {
+                String key = c.kind().name() + ":" + a;
+                count.merge(key, r.cnt(), Integer::sum);
+                LinkedHashSet<String> s = samples.computeIfAbsent(key, k -> new LinkedHashSet<>());
                 if (s.size() < MAX_SAMPLES) {
                     s.add(r.columnName().trim());
                 }
             }
         }
         List<String> order = new ArrayList<>(count.keySet());
-        List<String> sorted = new ArrayList<>(order);
+        boolean aligned = order.stream().anyMatch(k -> !k.startsWith(HintKind.LEFTOVER.name() + ":"));
+        List<String> sorted = new ArrayList<>(order.stream().filter(k -> !aligned || !k.startsWith(HintKind.LEFTOVER.name() + ":")).toList());
         sorted.sort((a, b) -> {
-            int c = Integer.compare(count.get(b), count.get(a));
+            int c = Integer.compare(kindOf(a).ordinal(), kindOf(b).ordinal());
+            if (c == 0) {
+                c = Integer.compare(count.get(b), count.get(a));
+            }
             return c != 0 ? c : Integer.compare(order.indexOf(a), order.indexOf(b));
         });
         List<AbbrHint> out = new ArrayList<>();
-        for (String a : sorted.size() > max ? sorted.subList(0, max) : sorted) {
-            out.add(new AbbrHint(a, count.get(a), List.copyOf(samples.get(a))));
+        for (String k : sorted.size() > max ? sorted.subList(0, max) : sorted) {
+            out.add(new AbbrHint(k.substring(k.indexOf(':') + 1), count.get(k), List.copyOf(samples.get(k)), kindOf(k)));
         }
         return out;
+    }
+
+    private static HintKind kindOf(String key) {
+        return HintKind.valueOf(key.substring(0, key.indexOf(':')));
+    }
+
+    // ── 조각 도우미 ─────────────────────────────────────────────────
+
+    /** 컬럼명 조각 — 대문자, {@code _} 로 나눈 빈 아닌 조각. */
+    static List<String> pieces(String columnName) {
+        List<String> out = new ArrayList<>();
+        if (columnName == null) {
+            return out;
+        }
+        for (String p : columnName.trim().toUpperCase(Locale.ROOT).split("_+")) {
+            if (!p.isEmpty()) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private static List<String> abbrParts(String abbr) {
+        List<String> out = new ArrayList<>();
+        for (String a : abbr.trim().toUpperCase(Locale.ROOT).split("_+")) {
+            if (!a.isEmpty()) {
+                out.add(a);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 아는 약어와 조각이 닮았는가 — 한 단어 약어이고, 첫 글자가 같고, 짧은 쪽(2자 이상)이 긴 쪽의 글자 순서 안에 든다(예 SMPL ~ SAMPLE,
+     * THCK ~ THK). 그 조각은 그 아는 토큰 자리로 본다.
+     */
+    private static boolean alike(String abbr, String piece) {
+        String a = abbr.trim().toUpperCase(Locale.ROOT);
+        if (a.contains("_") || a.length() < 2 || piece.length() < 2 || a.charAt(0) != piece.charAt(0) || digits(piece)) {
+            return false;
+        }
+        String shortS = a.length() <= piece.length() ? a : piece;
+        String longS = shortS == a ? piece : a;
+        int x = 0;
+        for (int y = 0; y < longS.length() && x < shortS.length(); y++) {
+            if (longS.charAt(y) == shortS.charAt(x)) {
+                x++;
+            }
+        }
+        return x == shortS.length();
+    }
+
+    /** 조각이 {@code base} 뒤에 숫자만 붙은 것인가(예 CD2 ~ CD). */
+    private static boolean withDigits(String piece, String base) {
+        return piece.length() > base.length() && piece.startsWith(base) && digits(piece.substring(base.length()));
+    }
+
+    /** 설명의 숫자 토큰 값(앞 0 뗌). */
+    private static java.util.Set<String> numericValues(List<Tok> toks) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (Tok t : toks) {
+            String s = t.surface() == null ? "" : t.surface().trim();
+            if (!s.isEmpty() && digits(s)) {
+                out.add(stripZeros(s));
+            }
+        }
+        return out;
+    }
+
+    /** 조각 끝 숫자가 설명의 숫자 토큰과 같으면 뗀다(앞에 영문이 남을 때만). 예 SPD1 + 「1」 → SPD. */
+    private static String stripNumber(String piece, java.util.Set<String> nums) {
+        int i = piece.length();
+        while (i > 0 && Character.isDigit(piece.charAt(i - 1))) {
+            i--;
+        }
+        if (i == piece.length() || i == 0 || !nums.contains(stripZeros(piece.substring(i)))) {
+            return piece;
+        }
+        return piece.substring(0, i);
+    }
+
+    private static List<Integer> range(int from, int len) {
+        List<Integer> out = new ArrayList<>(len);
+        for (int i = from; i < from + len; i++) {
+            out.add(i);
+        }
+        return out;
+    }
+
+    static boolean digits(String s) {
+        return !s.isEmpty() && s.chars().allMatch(Character::isDigit);
+    }
+
+    private static String stripZeros(String s) {
+        return s.replaceFirst("^0+(?=.)", "");
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     // ── 낱말 자리·주변 말 ─────────────────────────────────────────────

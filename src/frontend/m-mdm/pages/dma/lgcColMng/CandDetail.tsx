@@ -21,6 +21,7 @@ import { CandStatBadge, KureActCell, KureActionContext, kureScoreText, type Kure
 import {
   abbrHintLabel,
   abbrHintTitle,
+  abbrHintTone,
   actionLabel,
   aiText,
   columnPieces,
@@ -52,6 +53,7 @@ import {
   TERM_LOOKUP_LIMIT,
   type CandDraft,
   type CandEditKey,
+  type CandHintKind,
   type CandFixPayload,
   type CandListKey,
   type CandRef,
@@ -111,17 +113,20 @@ const CHECK_LIST = { margin: "4px 0 0", paddingLeft: 18 } as const;
 const EVIDENCE_ROWS = 5;
 
 /** 근거 표 기존 컬럼명 칸 — 첫째 옛 약어 단서를 강조하고, 그 행에서 아는 약어로 안 풀린 다른 조각은 굵게. */
-function ColumnMarked({ name, top, parts }: { name: string; top: string | null; parts: readonly string[] }) {
+/** 그 행 낱말 단서 조각 — 자리 맞춤·등록 약어와 같음은 바탕 강조, 자리 불확실은 굵게(툴팁). */
+function ColumnMarked({ name, at, kind }: { name: string; at: readonly number[]; kind: CandHintKind | null }) {
   if (!name) return <>{EMPTY_TEXT}</>;
   return (
     <>
-      {columnPieces(name, top, parts).map((p, i) =>
-        p.kind === "top" ? (
+      {columnPieces(name, at, kind).map((p, i) =>
+        p.kind === "hint" ? (
           <mark key={i} style={HIGHLIGHT_MARK_STYLE}>
             {p.text}
           </mark>
-        ) : p.kind === "part" ? (
-          <strong key={i}>{p.text}</strong>
+        ) : p.kind === "unsure" ? (
+          <strong key={i} title="자리 불확실 — 다른 낱말 조각일 수 있음">
+            {p.text}
+          </strong>
         ) : (
           <span key={i}>{p.text}</span>
         ),
@@ -330,7 +335,8 @@ export const CandDetail = memo(function CandDetail({
   useEffect(() => setEvidenceAll(false), [view?.cand.candId]);
   const shownEvidence = evidenceAll ? evidence : evidence.slice(0, EVIDENCE_ROWS);
   const abbrHints = view?.abbrHints ?? [];
-  const topHint = abbrHints[0]?.abbr ?? null;
+  // 자리 맞춘 단서가 없을 때만 남은 조각이 온다 — 그때는 「남은 조각(자리 불확실)」 로 부른다
+  const leftoverOnly = abbrHints.length > 0 && abbrHints.every((h) => h.kind === "LEFTOVER");
   const conf = confBadge(ai?.confidence);
   const failedChecks = checks.filter(isFailedCheck);
   const checkSummary = checksSummary(checks);
@@ -517,9 +523,11 @@ export const CandDetail = memo(function CandDetail({
           <section style={SECTION} data-testid="lgc-cand-evidence">
             <strong>근거(유추 입력)</strong>
             <div style={CHIPS} data-testid="lgc-cand-abbr-hints">
-              <MutedText>옛 약어 단서</MutedText>
+              <MutedText>{leftoverOnly ? "옛 약어 단서 · 남은 조각(자리 불확실)" : "옛 약어 단서"}</MutedText>
               {abbrHints.length > 0 ? (
-                abbrHints.map((h) => <Badge key={h.abbr} label={abbrHintLabel(h)} variant="outline" mono title={abbrHintTitle(h) || undefined} />)
+                abbrHints.map((h) => (
+                  <Badge key={`${h.kind ?? ""}:${h.abbr}`} label={abbrHintLabel(h)} {...abbrHintTone(h)} mono title={abbrHintTitle(h) || undefined} />
+                ))
               ) : (
                 <span>없음</span>
               )}
@@ -549,7 +557,7 @@ export const CandDetail = memo(function CandDetail({
                           <HighlightText text={r.desc} range={r.wordAt} query={word} empty={EMPTY_TEXT} />
                         </td>
                         <td style={{ ...DETAIL_VALUE_CELL, ...MONO }} data-testid="lgc-cand-evidence-col">
-                          <ColumnMarked name={r.columnName} top={topHint} parts={r.hintParts} />
+                          <ColumnMarked name={r.columnName} at={r.hintAt} kind={r.hintKind} />
                         </td>
                         <td style={DETAIL_VALUE_CELL} data-testid="lgc-cand-evidence-tables" title={t.title || undefined}>
                           {r.srcSys.map((sys) => (

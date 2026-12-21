@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandClues.AbbrHint;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandClues.HintKind;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandClues.Row;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandClues.RowClue;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandClues.Tok;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -32,19 +34,144 @@ class LgcCandCluesTest {
                 new Row("SAMPLE_YN", "샘플링유무", 2, List.of(k(1, "샘플", "SMPL"), u(2, "링"), u(3, "유무")), 1));
     }
 
-    @Test
-    void 옛_약어_단서는_아는_약어를_뺀_조각을_행_수로_센다() {
-        List<AbbrHint> h = LgcCandClues.abbrHints(ringRows(), 5);
-        assertEquals("SLV", h.get(0).abbr());
-        assertEquals(10, h.get(0).rows(), "5 + 3 + 2 행");
-        assertEquals(List.of("COIL_SLV_WGT", "EXIT_SD_SLV_CD", "GAL_CLR_SLV_IDIA"), h.get(0).samples());
-        assertEquals(List.of("SLV", "EXIT", "SD", "SAMPLE", "YN"), h.stream().map(AbbrHint::abbr).toList());
-        assertEquals(List.of("EXIT_SD_SLV_CD"), h.get(1).samples());
-        assertEquals(List.of("SLV"), LgcCandClues.abbrHints(ringRows(), 1).stream().map(AbbrHint::abbr).toList());
+    private static List<String> hints(List<Row> rows, String word, String wordAbbr) {
+        return LgcCandClues.abbrHints(rows, word, wordAbbr, 5).stream().map(h -> h.kind() + ":" + h.abbr() + "(" + h.rows() + ")").toList();
+    }
+
+    private static RowClue clue(String col, String desc, int wordSeq, String word, String wordAbbr, Tok... toks) {
+        return LgcCandClues.clue(new Row(col, desc, wordSeq, List.of(toks), 1), word, wordAbbr);
     }
 
     @Test
-    void 행_수가_같으면_먼저_나온_순이고_무게_1이면_유추_입력과_같은_순서() {
+    void 링은_자리를_맞춘_SLV_하나이고_남은_조각은_싣지_않는다() {
+        // COIL_SLV_WGT — 코일·중량이 고정점, 틈 「내경(아는 말, 컬럼명에 없음)·링」 에 조각 SLV 하나 → 링
+        RowClue c = LgcCandClues.clue(ringRows().get(0), "링", null);
+        assertEquals(HintKind.ALIGNED, c.kind());
+        assertEquals("SLV", c.abbr());
+        assertEquals(List.of(1), c.at());
+        // EXIT_SD_SLV_CD — 출측·내경이 컬럼명에 없는 아는 말, 토큰 3 = 조각 3 → 차례로 하나씩
+        assertEquals("SLV", LgcCandClues.clue(ringRows().get(1), "링", null).abbr());
+        // GAL_CLR_SLV_IDIA — 내경이 둘, 뒤 내경을 IDIA 에 맞춰야 SLV 가 링 자리에 남는다
+        RowClue g = LgcCandClues.clue(ringRows().get(2), "링", null);
+        assertEquals("SLV", g.abbr());
+        assertEquals(List.of(2), g.at());
+        // SAMPLE_YN — 샘플(SMPL)이 SAMPLE 과 닮아 고정점, 남은 틈 「링·유무」 에 조각 YN 하나 → 누구 것인지 모른다
+        RowClue s = LgcCandClues.clue(ringRows().get(3), "링", null);
+        assertEquals(HintKind.LEFTOVER, s.kind());
+        assertEquals(List.of("YN"), s.leftover());
+        assertEquals(List.of(1), s.at());
+
+        List<AbbrHint> h = LgcCandClues.abbrHints(ringRows(), "링", null, 5);
+        assertEquals(1, h.size(), "자리를 맞춘 단서가 있으면 남은 조각(SAMPLE·YN)은 싣지 않는다: " + h);
+        assertEquals("SLV", h.get(0).abbr());
+        assertEquals(HintKind.ALIGNED, h.get(0).kind());
+        assertEquals(10, h.get(0).rows(), "5 + 3 + 2 행");
+        assertEquals(List.of("SAMPLE", "YN"), LgcCandClues.leftoverParts(ringRows().get(3)), "옛 계산이었다면 SAMPLE·YN 도 단서");
+        assertEquals(List.of("COIL_SLV_WGT", "EXIT_SD_SLV_CD", "GAL_CLR_SLV_IDIA"), h.get(0).samples());
+        assertEquals("ALIGNED", h.get(0).toMap().get("kind"));
+    }
+
+    /** 「Finish Coater …」 — FINISH 는 최종(FIN)의 동의어로 등록됐다. */
+    private static List<Row> finishRows(boolean staleSplit) {
+        Tok fin = staleSplit ? u(1, "Finish") : k(1, "Finish", "FIN");
+        return List.of(
+                new Row("FIN_COT_B", "Finish Coater B", 1, List.of(fin, u(2, "Coater"), u(3, "B")), 4),
+                new Row("FIN_COT_TOP_HUE_CD_L2", "Finish Coater Top 색상코드 L2", 1,
+                        List.of(fin, u(2, "Coater"), u(3, "Top"), k(4, "색상", "HUE"), k(5, "코드", "CD"), u(6, "L2")), 3),
+                new Row("FIN_COT_BOT_VISCO", "Finish Coater Bot 점도", 1, List.of(fin, u(2, "Coater"), u(3, "Bot"), k(4, "점도", "VISCO")), 2));
+    }
+
+    @Test
+    void FINISH_는_등록_약어_FIN_과_같고_COT_는_Coater_자리라_FINISH_단서가_아니다() {
+        assertEquals(List.of("MATCHES_TERM:FIN(9)"), hints(finishRows(false), "FINISH", "FIN"));
+        // 저장된 분해가 등록 전 것(Finish 모름)이어도 등록 약어로 본다
+        assertEquals(List.of("MATCHES_TERM:FIN(9)"), hints(finishRows(true), "FINISH", "FIN"));
+        RowClue c = LgcCandClues.clue(finishRows(true).get(0), "FINISH", "FIN");
+        assertEquals(List.of(0), c.at());
+        // Coater 쪽에서 보면 COT — Top·Bot·L2 는 표기 그대로 고정점이라 끼지 않는다
+        assertEquals(List.of("ALIGNED:COT(9)"), hints(finishRows(false), "Coater", null));
+        RowClue top = LgcCandClues.clue(finishRows(false).get(1), "Coater", null);
+        assertEquals("COT", top.abbr());
+        assertEquals(List.of(1), top.at());
+        // 등록 약어를 모르면(옛 계산이라면 COT 가 첫째였다) FINISH 자리는 FIN — 자리 맞춤
+        assertEquals(List.of("ALIGNED:FIN(9)"), hints(finishRows(true), "FINISH", null));
+    }
+
+    @Test
+    void 틈에_모르는_말_둘_조각_둘이면_차례로_하나씩() {
+        // 코일 [가나 다라] 중량 → COIL [GN DR] WGT
+        Tok[] t = {k(1, "코일", "COIL"), u(2, "가나"), u(3, "다라"), k(4, "중량", "WGT")};
+        RowClue c = clue("COIL_GN_DR_WGT", "코일 가나 다라 중량", 3, "다라", null, t);
+        assertEquals(HintKind.ALIGNED, c.kind());
+        assertEquals("DR", c.abbr());
+        assertEquals(List.of(2), c.at());
+        assertEquals("GN", clue("COIL_GN_DR_WGT", "코일 가나 다라 중량", 2, "가나", null, t).abbr());
+        // 모르는 말 하나에 조각 둘이면 조각을 이어 한 단서
+        RowClue j = clue("COIL_TOP_HUE_WGT", "코일 상면색 중량", 2, "상면색", null, k(1, "코일", "COIL"), u(2, "상면색"), k(3, "중량", "WGT"));
+        assertEquals("TOP_HUE", j.abbr());
+        assertEquals(List.of(1, 2), j.at());
+        // 아는 말이 컬럼명에서 닮은 약어(THCK ~ THK)로 쓰였으면 그 조각은 그 말 자리
+        assertEquals("SLV", clue("COIL_THK_SLV", "코일두께링", 3, "링", null, k(1, "코일", "COIL"), k(2, "두께", "THCK"), u(3, "링")).abbr());
+        // 닮지 않은 약어로 쓰였어도 토큰 수 = 조각 수면 차례로 하나씩
+        assertEquals("SLV", LgcCandClues.clue(ringRows().get(1), "링", null).abbr());
+        // 아는 말이 있고 토큰 수 ≠ 조각 수면 자리 불확실
+        assertEquals(HintKind.LEFTOVER, clue("A_B_C_D", "가나다", 2, "나", null, k(1, "가", "X"), u(2, "나"), u(3, "다")).kind());
+    }
+
+    @Test
+    void 같은_약어_고정점이_여럿이면_낱말_자리_뒤_고정점을_고른다() {
+        // 「내경링종류구분」 SLV_KND_TP — 종류·구분 모두 TP. 뒤(구분)를 고정점으로 → 틈 「내경·링·종류」 에 조각 둘이라 자리 불확실
+        RowClue c = clue("SLV_KND_TP", "내경링종류구분", 2, "링", null, k(1, "내경", "IDIA"), u(2, "링"), k(3, "종류", "TP"), k(4, "구분", "TP"));
+        assertEquals(HintKind.LEFTOVER, c.kind(), "앞(종류)을 고르면 링 = KND 로 잘못 붙는다");
+        // 낱말 표기가 조각과 같으면 그 고정점이 앞선다 — 「Ton 당길이」 UNT_LTH_TON
+        RowClue t = clue("UNT_LTH_TON", "Ton 당길이", 1, "Ton", null, u(1, "Ton"), u(2, "당"), k(3, "길이", "LTH"));
+        assertEquals(HintKind.ALIGNED, t.kind());
+        assertEquals("TON", t.abbr());
+        assertEquals(List.of(2), t.at());
+    }
+
+    @Test
+    void 자리를_못_맞추면_남은_조각이고_자리_맞춘_단서가_없을_때만_싣는다() {
+        // 모르는 말 셋에 조각 둘 — 누가 어느 조각인지 모른다
+        Tok[] t = {k(1, "코일", "COIL"), u(2, "가"), u(3, "나"), u(4, "다")};
+        RowClue c = clue("COIL_AB_CD", "코일가나다", 3, "나", null, t);
+        assertEquals(HintKind.LEFTOVER, c.kind());
+        assertEquals(List.of("AB", "CD"), c.leftover());
+        assertEquals(List.of(1, 2), c.at());
+        List<Row> rows = List.of(new Row("COIL_AB_CD", "코일가나다", 3, List.of(t), 2));
+        List<AbbrHint> h = LgcCandClues.abbrHints(rows, "나", null, 5);
+        assertEquals(List.of("LEFTOVER:AB(2)", "LEFTOVER:CD(2)"), hints(rows, "나", null));
+        assertEquals("LEFTOVER", h.get(0).toMap().get("kind"));
+        // 낱말 토큰을 못 찾으면 옛 계산(아는 약어를 뺀 남은 조각)
+        RowClue old = LgcCandClues.clue(new Row("TP_TP_X_01", "구분구분", 0, List.of(k(1, "구분", "TP")), 1), "없음", null);
+        assertEquals(List.of("TP", "X"), old.leftover());
+        assertEquals(List.of("TP", "X"), LgcCandClues.leftoverParts(new Row("TP_TP_X_01", "구분구분", 0, List.of(k(1, "구분", "TP")), 1)));
+        // 낱말 자리에 조각이 없으면(컬럼명에서 빠짐) 단서 없음
+        assertNull(clue("COIL_WGT", "코일 링 중량", 2, "링", null, k(1, "코일", "COIL"), u(2, "링"), k(3, "중량", "WGT")).kind());
+        assertNull(LgcCandClues.clue(new Row(null, "x", 0, List.of(), 1), "x", null).kind());
+    }
+
+    @Test
+    void 끝_숫자와_L2_는_설명의_숫자_L2_토큰과_맞춰_뺀다() {
+        // L2 는 표기 그대로 고정점 — 앞 틈의 WS_APR_NIP 이 WSAPRNIP 자리
+        RowClue c = clue("FIN_COT_BOT_WS_APR_NIP_L2", "Finish Coater Bot WSAPRNIP L2", 4, "WSAPRNIP", null,
+                k(1, "Finish", "FIN"), u(2, "Coater"), u(3, "Bot"), u(4, "WSAPRNIP"), u(5, "L2"));
+        assertEquals("WS_APR_NIP", c.abbr());
+        assertEquals(List.of(3, 4, 5), c.at());
+        // 숫자 토큰 2 와 조각 끝 2 — P2 는 「P 2」 의 P 자리(표기 고정점), CD2 는 코드 CD 고정점
+        assertEquals("PRS", clue("NIP_PRS_P2", "NIP Press P 2", 2, "Press", null, u(1, "NIP"), u(2, "Press"), u(3, "P"), u(4, "2")).abbr());
+        assertEquals("DMD", clue("DMD_CD2", "수요가코드2", 1, "수요가", null, u(1, "수요가"), k(2, "코드", "CD"), u(3, "2")).abbr());
+        // 조각 끝 숫자가 설명의 숫자 토큰과 같으면 뗀다 — SPD1 → SPD
+        RowClue s = clue("FIN_TOP_APP_SPD1", "NO.1 FINISH TOP APPLICATOR SPEED", 6, "SPEED", null, k(1, "NO", "NO"), u(2, "1"),
+                k(3, "FINISH", "FIN"), u(4, "TOP"), u(5, "APPLICATOR"), u(6, "SPEED"));
+        assertEquals("SPD", s.abbr());
+        assertEquals(List.of(3), s.at());
+        // 숫자만인 조각은 단서가 아니다
+        assertEquals("AB", clue("AB_01", "가 1", 1, "가", null, u(1, "가"), u(2, "1")).abbr());
+    }
+
+    @Test
+    void 행_수가_같으면_먼저_나온_순이고_종류는_ALIGNED_가_앞() {
         String split = "{\"tokens\":[{\"seq\":1,\"surface\":\"수요가\",\"termId\":null,\"abbr\":null},"
                 + "{\"seq\":2,\"surface\":\"코드\",\"termId\":3,\"abbr\":\"CD\"}]}";
         List<Tok> toks = LgcCandClues.tokensOf(split);
@@ -53,19 +180,25 @@ class LgcCandCluesTest {
         assertEquals("CD", toks.get(1).knownAbbr());
         List<Row> rows = List.of(new Row("DMD_CD", "수요가코드", 0, toks, 1), new Row("DMD_CD2", "수요가코드2", 0, toks, 1),
                 new Row("CUST_CD", "수요가 코드", 0, toks, 1), new Row("DMD_NO_1", "수요가 번호", 0, List.of(), 1));
-        assertEquals(List.of("DMD", "CD2", "CUST", "NO"), LgcCandClues.abbrHints(rows, 5).stream().map(AbbrHint::abbr).toList());
+        // DMD_CD2 — CD2 는 코드 CD 고정점(끝 숫자), 분해 없는 DMD_NO_1 은 낱말 자리를 몰라 남은 조각(자리 맞춘 단서가 있어 안 실림)
+        assertEquals(List.of("ALIGNED:DMD(2)", "ALIGNED:CUST(1)"), hints(rows, "수요가", null));
         // 묶은 행(무게 3)은 같은 행 3개와 같다
         List<Row> grouped = List.of(new Row("A_X", "가", 0, List.of(), 1), new Row("B_Y", "나", 0, List.of(), 3));
-        assertEquals(List.of("B", "Y", "A", "X"), LgcCandClues.abbrHints(grouped, 5).stream().map(AbbrHint::abbr).toList());
+        assertEquals(List.of("B", "Y", "A", "X"), LgcCandClues.abbrHints(grouped, "다", null, 5).stream().map(AbbrHint::abbr).toList());
+        assertEquals(List.of("B"), LgcCandClues.abbrHints(grouped, "다", null, 1).stream().map(AbbrHint::abbr).toList());
+        // 종류 순 — ALIGNED → MATCHES_TERM (행 수가 적어도 자리 맞춘 것이 앞)
+        List<Row> mixed = List.of(new Row("FIN_X", "Finish 가", 1, List.of(k(1, "Finish", "FIN"), u(2, "가")), 5),
+                new Row("FNSH_X", "Finish 가", 1, List.of(u(1, "Finish"), k(2, "가", "X")), 1));
+        assertEquals(List.of("ALIGNED:FNSH(1)", "MATCHES_TERM:FIN(5)"), hints(mixed, "Finish", null));
         assertEquals(List.of(), LgcCandClues.tokensOf("깨진 JSON"));
     }
 
     @Test
-    void 한_행의_단서_조각은_아는_약어를_한_번씩만_뺀다() {
+    void 남은_조각은_아는_약어를_한_번씩만_뺀다() {
         Row r = new Row("TP_TP_X_01", "구분구분", 0, List.of(k(1, "구분", "TP")), 1);
-        assertEquals(List.of("TP", "X"), LgcCandClues.hintParts(r));
-        assertEquals(List.of("SLV"), LgcCandClues.hintParts(ringRows().get(0)));
-        assertEquals(List.of(), LgcCandClues.hintParts(new Row(null, "x", 0, List.of(), 1)));
+        assertEquals(List.of("TP", "X"), LgcCandClues.leftoverParts(r));
+        assertEquals(List.of("SLV"), LgcCandClues.leftoverParts(ringRows().get(0)));
+        assertEquals(List.of(), LgcCandClues.leftoverParts(new Row(null, "x", 0, List.of(), 1)));
     }
 
     @Test
@@ -99,6 +232,10 @@ class LgcCandCluesTest {
         String packed = "1\u001f코일\u001fCOIL\u001e2\u001f링\u001f";
         List<Tok> t = LgcTermCandStore.packedTokens(packed);
         assertEquals(List.of(new Tok(1, "코일", "COIL"), new Tok(2, "링", null)), t);
+        // 넷째 칸 = 숫자 토큰 표시(JSON numeric)
+        assertEquals(List.of(new Tok(1, "1", null, true), new Tok(2, "L2", null, false)),
+                LgcTermCandStore.packedTokens("1\u001f1\u001f\u001ftrue\u001e2\u001fL2\u001f\u001ffalse"));
+        assertEquals(true, LgcCandClues.tokensOf("{\"tokens\":[{\"seq\":1,\"surface\":\"7\",\"numeric\":true}]}").get(0).numeric());
         assertEquals(List.of(), LgcTermCandStore.packedTokens(null));
     }
 }

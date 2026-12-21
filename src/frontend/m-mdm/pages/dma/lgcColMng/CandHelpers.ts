@@ -7,6 +7,7 @@ import {
   CAND_TAB_KEYS,
   CAND_TAB_LABEL,
   type CandAbbrHint,
+  type CandHintKind,
   type CandAiFields,
   type CandCheck,
   type CandCounts,
@@ -139,8 +140,8 @@ export function toListRow(row: CandRow): Record<string, unknown> {
     word: row.word,
     hasHint: row.hasHint === true || has(row.hint),
     srcKind: srcKindText(row),
-    abbrHint: has(row.abbrHint) ? String(row.abbrHint) : "",
-    abbrHintTip: has(row.abbrHint) ? `기존 컬럼명 조각 ${String(row.abbrHint)} · ${num(row.abbrHintRows)}행` : null,
+    abbrHint: has(row.abbrHint) ? `${String(row.abbrHint)}${HINT_MARK[hintKindOf(row.abbrHintKind)]}` : "",
+    abbrHintTip: has(row.abbrHint) ? `${HINT_TIP[hintKindOf(row.abbrHintKind)]} ${String(row.abbrHint)} · ${num(row.abbrHintRows)}행` : null,
     wordContext: has(row.wordContext) ? String(row.wordContext) : "",
     srcText: `${num(row.srcDescCnt ?? row.srcColCnt)} · ${num(row.srcRowCnt)}`,
     candStat: row.stat ?? null,
@@ -329,8 +330,10 @@ export interface EvidenceRow {
   srcSys: string[];
   /** 설명 안 낱말 자리 [시작, 끝) — 서버 묶음이 줄 때만. */
   wordAt: [number, number] | null;
-  /** 그 행 컬럼명의 단서 조각 — 서버 묶음이 줄 때만. */
-  hintParts: string[];
+  /** 그 행 컬럼명의 낱말 단서 조각 자리(`_` 로 나눈 빈 아닌 조각 순번) — 서버 묶음이 줄 때만. */
+  hintAt: number[];
+  /** 그 행 낱말 단서 종류 — 서버 묶음이 줄 때만. */
+  hintKind: CandHintKind | null;
 }
 
 /**
@@ -352,7 +355,8 @@ export function evidenceRows(
         tables: (g.tables ?? []).filter((t) => has(t?.tableName)).map((t) => ({ owner: (t.owner ?? "").trim(), tableName: String(t.tableName).trim() })),
         srcSys: (g.srcSys ?? []).filter(has).map(String),
         wordAt: Array.isArray(g.wordAt) && g.wordAt.length === 2 ? [Number(g.wordAt[0]) - lead, Number(g.wordAt[1]) - lead] : null,
-        hintParts: (g.hintParts ?? []).filter(has).map((x) => String(x).toUpperCase()),
+        hintAt: (g.hintAt ?? []).map(Number).filter((n) => Number.isInteger(n) && n >= 0),
+        hintKind: g.hintKind ?? null,
       };
     });
   }
@@ -365,7 +369,7 @@ export function evidenceRows(
     const k = `${desc}\u0000${col}`;
     let row = byKey.get(k);
     if (!row) {
-      row = { desc, columnName: col, tables: [], srcSys: [], wordAt: null, hintParts: [] };
+      row = { desc, columnName: col, tables: [], srcSys: [], wordAt: null, hintAt: [], hintKind: null };
       byKey.set(k, row);
       out.push(row);
     }
@@ -380,38 +384,63 @@ export function evidenceRows(
 
 // ── 옛 약어 단서·강조 ─────────────────────────────────────────────────────
 
-/** 단서 칩 글 — 「SLV · 18행」. */
+/** 종류 — 없으면 자리 맞춤(옛 서버 응답). */
+export function hintKindOf(k: CandHintKind | string | null | undefined): CandHintKind {
+  return k === "MATCHES_TERM" || k === "LEFTOVER" ? k : "ALIGNED";
+}
+
+/** 목록 「옛 약어」 칸 표지 — 등록 약어와 같음 ✓, 자리 불확실 ?. */
+const HINT_MARK: Record<CandHintKind, string> = { ALIGNED: "", MATCHES_TERM: " ✓", LEFTOVER: " ?" };
+/** 목록 「옛 약어」 툴팁 앞말. */
+const HINT_TIP: Record<CandHintKind, string> = {
+  ALIGNED: "기존 컬럼명 조각",
+  MATCHES_TERM: "등록 약어와 같은 조각",
+  LEFTOVER: "남은 조각(자리 불확실)",
+};
+
+/** 단서 칩 글 — 「SLV · 18행」, 등록 약어와 같으면 「FIN ✓ · 256행」. */
 export function abbrHintLabel(h: CandAbbrHint): string {
-  return `${h.abbr} · ${num(h.rows)}행`;
+  return `${h.abbr}${hintKindOf(h.kind) === "MATCHES_TERM" ? " ✓" : ""} · ${num(h.rows)}행`;
 }
 
-/** 단서 칩 툴팁 — 예 기존 컬럼명 줄마다. */
+/** 단서 칩 모습 — 자리 맞춤은 보통, 등록 약어와 같음은 초록, 남은 조각은 흐리게. */
+export function abbrHintTone(h: CandAbbrHint): { tone: "neutral" | "success"; variant: "outline" | "soft" } {
+  const k = hintKindOf(h.kind);
+  return k === "MATCHES_TERM" ? { tone: "success", variant: "outline" } : k === "LEFTOVER" ? { tone: "neutral", variant: "soft" } : { tone: "neutral", variant: "outline" };
+}
+
+/** 단서 칩 툴팁 — 종류 설명(자리 맞춤이 아니면)과 예 기존 컬럼명 줄마다. */
 export function abbrHintTitle(h: CandAbbrHint): string {
+  const k = hintKindOf(h.kind);
+  const head = k === "MATCHES_TERM" ? "등록 약어와 같음" : k === "LEFTOVER" ? "자리 불확실 — 다른 낱말 조각일 수 있음" : "";
   const s = (h.samples ?? []).filter(has).map(String);
-  return s.length > 0 ? `예 기존 컬럼명\n${s.join("\n")}` : "";
+  const body = s.length > 0 ? `예 기존 컬럼명\n${s.join("\n")}` : "";
+  return [head, body].filter((x) => x !== "").join("\n");
 }
 
-/** 기존 컬럼명 조각 — `_` 로 나눠 첫째 단서(`top`)·그 행 단서 조각(`part`, 아는 약어로 안 풀린 조각)·나머지(`plain`)로 표시. 밑줄은 `sep`. */
+/**
+ * 기존 컬럼명 조각 — `_` 로 나눠 그 행 낱말 단서 조각(`hint`: 자리 맞춤·등록 약어와 같음, `unsure`: 자리 불확실)·나머지(`plain`)로 표시.
+ * 밑줄은 `sep`. 자리(`at`)는 `_` 로 나눈 빈 아닌 조각 순번(0부터).
+ */
 export interface ColumnPiece {
   text: string;
-  kind: "top" | "part" | "plain" | "sep";
+  kind: "hint" | "unsure" | "plain" | "sep";
 }
 
-export function columnPieces(columnName: string, top: string | null | undefined, parts: readonly string[]): ColumnPiece[] {
+export function columnPieces(columnName: string, at: readonly number[], kind: CandHintKind | null | undefined): ColumnPiece[] {
   if (!columnName) return [];
-  const t = (top ?? "").toUpperCase();
-  const set = new Set(parts.map((p) => p.toUpperCase()));
+  const set = new Set(at);
+  const mark: ColumnPiece["kind"] = kind === "LEFTOVER" ? "unsure" : "hint";
   const out: ColumnPiece[] = [];
+  let i = 0;
   columnName.split(/(_+)/).forEach((p) => {
     if (p === "") return;
     if (/^_+$/.test(p)) {
       out.push({ text: p, kind: "sep" });
       return;
     }
-    const u = p.toUpperCase();
-    // 그 행에서 아는 약어로 풀린 조각은 첫째 단서와 글자가 같아도 강조하지 않는다(조각 정보가 없으면 글자만 본다)
-    const isTop = t !== "" && u === t && (set.size === 0 || set.has(u));
-    out.push({ text: p, kind: isTop ? "top" : set.has(u) ? "part" : "plain" });
+    out.push({ text: p, kind: kind && set.has(i) ? mark : "plain" });
+    i += 1;
   });
   return out;
 }

@@ -17,6 +17,7 @@ import {
   evidenceTables,
   abbrHintLabel,
   abbrHintTitle,
+  abbrHintTone,
   columnPieces,
   goalText,
   inferDoneText,
@@ -234,8 +235,8 @@ describe("상세 초안", () => {
       { columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "APS" },
     ];
     expect(evidenceRows([...src, { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "APS", owner: "B", tableName: "TB_2" }])).toEqual([
-      { desc: "매수", columnName: "SHT_CNT", tables: [{ owner: "B", tableName: "TB_2" }], srcSys: ["MES", "APS"], wordAt: null, hintParts: [] },
-      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP", tables: [], srcSys: ["APS"], wordAt: null, hintParts: [] },
+      { desc: "매수", columnName: "SHT_CNT", tables: [{ owner: "B", tableName: "TB_2" }], srcSys: ["MES", "APS"], wordAt: null, hintAt: [], hintKind: null },
+      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP", tables: [], srcSys: ["APS"], wordAt: null, hintAt: [], hintKind: null },
     ]);
     // 서버 묶음이 있으면 그대로, 사용 테이블 3개 넘으면 「외 n」과 전체 목록 툴팁
     const rows = evidenceRows(src, [
@@ -261,44 +262,64 @@ describe("상세 초안", () => {
 });
 
 describe("옛 약어 단서·강조", () => {
-  it("목록 행 — 첫째 단서·행 수 툴팁·주변 말", () => {
-    expect(toListRow({ ...ROW, abbrHint: "SLV", abbrHintRows: 1234, wordContext: "내경링" })).toMatchObject({
+  it("목록 행 — 첫째 단서·행 수 툴팁·주변 말, 종류 표지(등록 약어와 같음 ✓, 자리 불확실 ?)", () => {
+    expect(toListRow({ ...ROW, abbrHint: "SLV", abbrHintRows: 1234, abbrHintKind: "ALIGNED", wordContext: "내경링" })).toMatchObject({
       abbrHint: "SLV",
       abbrHintTip: "기존 컬럼명 조각 SLV · 1,234행",
       wordContext: "내경링",
     });
+    expect(toListRow({ ...ROW, abbrHint: "FIN", abbrHintRows: 256, abbrHintKind: "MATCHES_TERM" })).toMatchObject({
+      abbrHint: "FIN ✓",
+      abbrHintTip: "등록 약어와 같은 조각 FIN · 256행",
+    });
+    expect(toListRow({ ...ROW, abbrHint: "COT", abbrHintRows: 3, abbrHintKind: "LEFTOVER" })).toMatchObject({
+      abbrHint: "COT ?",
+      abbrHintTip: "남은 조각(자리 불확실) COT · 3행",
+    });
+    // 종류가 없으면(옛 응답) 자리 맞춤으로 본다
+    expect(toListRow({ ...ROW, abbrHint: "SLV", abbrHintRows: 1 })).toMatchObject({ abbrHint: "SLV" });
   });
 
-  it("칩 글·툴팁", () => {
+  it("칩 글·모습·툴팁 — 종류별", () => {
     expect(abbrHintLabel({ abbr: "SLV", rows: 18 })).toBe("SLV · 18행");
+    expect(abbrHintLabel({ abbr: "FIN", rows: 256, kind: "MATCHES_TERM" })).toBe("FIN ✓ · 256행");
+    expect(abbrHintLabel({ abbr: "COT", rows: 3, kind: "LEFTOVER" })).toBe("COT · 3행");
+    expect(abbrHintTone({ abbr: "SLV", kind: "ALIGNED" })).toEqual({ tone: "neutral", variant: "outline" });
+    expect(abbrHintTone({ abbr: "FIN", kind: "MATCHES_TERM" })).toEqual({ tone: "success", variant: "outline" });
+    expect(abbrHintTone({ abbr: "COT", kind: "LEFTOVER" })).toEqual({ tone: "neutral", variant: "soft" });
     expect(abbrHintTitle({ abbr: "SLV", samples: ["COIL_SLV_WGT", "SLV_THK"] })).toBe("예 기존 컬럼명\nCOIL_SLV_WGT\nSLV_THK");
     expect(abbrHintTitle({ abbr: "SLV", samples: [] })).toBe("");
+    expect(abbrHintTitle({ abbr: "COT", kind: "LEFTOVER", samples: ["FIN_COT_B"] })).toBe("자리 불확실 — 다른 낱말 조각일 수 있음\n예 기존 컬럼명\nFIN_COT_B");
+    expect(abbrHintTitle({ abbr: "FIN", kind: "MATCHES_TERM" })).toBe("등록 약어와 같음");
   });
 
-  it("근거 묶음의 낱말 자리·단서 조각을 받는다", () => {
-    const rows = evidenceRows(null, [{ columnName: "COIL_SLV_WGT", comment: "코일내경링중량", wordAt: [4, 5], hintParts: ["slv"] }]);
-    expect(rows[0]).toMatchObject({ wordAt: [4, 5], hintParts: ["SLV"] });
-    expect(evidenceRows(null, [{ columnName: "A", comment: "가", wordAt: null }])[0]).toMatchObject({ wordAt: null, hintParts: [] });
+  it("근거 묶음의 낱말 자리·그 행 단서 조각 자리를 받는다", () => {
+    const rows = evidenceRows(null, [{ columnName: "COIL_SLV_WGT", comment: "코일내경링중량", wordAt: [4, 5], hintAt: [1], hintKind: "ALIGNED" }]);
+    expect(rows[0]).toMatchObject({ wordAt: [4, 5], hintAt: [1], hintKind: "ALIGNED" });
+    expect(evidenceRows(null, [{ columnName: "A", comment: "가", wordAt: null }])[0]).toMatchObject({ wordAt: null, hintAt: [], hintKind: null });
     // 설명 앞 빈칸을 떼면 자리도 그만큼 당긴다
     const lead = evidenceRows(null, [{ columnName: "X", comment: "  코일내경링중량", wordAt: [6, 7] }])[0];
     expect(lead.wordAt).toEqual([4, 5]);
     expect(lead.desc.slice(lead.wordAt![0], lead.wordAt![1])).toBe("링");
   });
 
-  it("컬럼명 조각 — 첫째 단서·그 행 단서 조각·나머지", () => {
-    expect(columnPieces("COIL_SLV_WGT", "SLV", ["SLV"])).toEqual([
+  it("컬럼명 조각 — 그 행 단서 자리만 강조(자리 맞춤·등록 약어와 같음은 hint, 자리 불확실은 unsure)", () => {
+    expect(columnPieces("COIL_SLV_WGT", [1], "ALIGNED")).toEqual([
       { text: "COIL", kind: "plain" },
       { text: "_", kind: "sep" },
-      { text: "SLV", kind: "top" },
+      { text: "SLV", kind: "hint" },
       { text: "_", kind: "sep" },
       { text: "WGT", kind: "plain" },
     ]);
-    expect(columnPieces("EXIT_SD_SLV_CD", "SLV", ["EXIT", "SD", "SLV"]).map((p) => p.kind)).toEqual(["part", "sep", "part", "sep", "top", "sep", "plain"]);
-    // 그 행에서 아는 약어로 풀린 조각은 첫째 단서와 같아도 강조하지 않는다
-    expect(columnPieces("CD_X", "CD", ["X"]).map((p) => p.kind)).toEqual(["plain", "sep", "part"]);
-    // 조각 정보가 없으면 글자만 본다
-    expect(columnPieces("cd_x", "CD", []).map((p) => p.kind)).toEqual(["top", "sep", "plain"]);
-    expect(columnPieces("", "CD", [])).toEqual([]);
+    // 두 조각 단서(TOP_HUE)·등록 약어와 같음(FIN)
+    expect(columnPieces("FIN_COT_TOP_HUE", [2, 3], "ALIGNED").map((p) => p.kind)).toEqual(["plain", "sep", "plain", "sep", "hint", "sep", "hint"]);
+    expect(columnPieces("FIN_COT_B", [0], "MATCHES_TERM").map((p) => p.kind)).toEqual(["hint", "sep", "plain", "sep", "plain"]);
+    expect(columnPieces("SAMPLE_YN", [1], "LEFTOVER").map((p) => p.kind)).toEqual(["plain", "sep", "unsure"]);
+    // 같은 글자 조각이 여럿이어도 자리로만 본다, 앞 밑줄은 순번에 넣지 않는다
+    expect(columnPieces("TP_TP", [1], "ALIGNED").map((p) => p.kind)).toEqual(["plain", "sep", "hint"]);
+    expect(columnPieces("_A__B", [1], "ALIGNED").map((p) => p.kind)).toEqual(["sep", "plain", "sep", "hint"]);
+    expect(columnPieces("CD_X", [], null).map((p) => p.kind)).toEqual(["plain", "sep", "plain"]);
+    expect(columnPieces("", [0], "ALIGNED")).toEqual([]);
   });
 });
 

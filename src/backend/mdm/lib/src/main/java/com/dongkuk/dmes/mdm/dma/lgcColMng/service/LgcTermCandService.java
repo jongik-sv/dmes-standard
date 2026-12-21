@@ -170,8 +170,9 @@ public class LgcTermCandService {
 
     /**
      * 용어 대상 목록 한 쪽(기본 200, 걸린 행 많은 순) — 상태·검색어 조건, 상태별 수, 진행(남은 한글 낱말·용어 대기 행). 행마다 유추 값·확정
-     * 값의 요약과 막는 검사 코드({@code checkCodes})를 싣는다. 옛 약어 단서 첫째({@code abbrHint}·{@code abbrHintRows})와 주변 말
-     * ({@code wordContext})도 싣는다({@link LgcCandClues}, 이 쪽 대상만 한 번에 읽음).
+     * 값의 요약과 막는 검사 코드({@code checkCodes})를 싣는다. 옛 약어 단서 첫째({@code abbrHint}·{@code abbrHintRows}·종류
+     * {@code abbrHintKind} = ALIGNED·MATCHES_TERM·LEFTOVER)와 주변 말({@code wordContext})도 싣는다({@link LgcCandClues}, 이 쪽 대상만
+     * 한 번에 읽음).
      */
     public Map<String, Object> candSearch(LgcCandSearchRequest request) {
         LgcCandSearchRequest req = request == null ? new LgcCandSearchRequest() : request;
@@ -192,6 +193,7 @@ public class LgcTermCandService {
         // 옛 약어·주변 말 — 이 쪽 대상만 한 번에 읽는다
         Map<Long, List<LgcCandClues.Row>> clues = raw.isEmpty() ? Map.of()
                 : store.clueRows(raw.stream().map(r -> (Long) r.get("candId")).toList(), CLUE_GROUP_LIMIT);
+        Map<Long, String> abbrById = termAbbrs(dict);
         List<Map<String, Object>> rows = new ArrayList<>(raw.size());
         for (Map<String, Object> r : raw) {
             Map<String, Object> ai = asMap(parseJson((String) r.get("aiJson")));
@@ -217,9 +219,11 @@ public class LgcTermCandService {
             m.put("hint", r.get("hint"));
             m.put("hasHint", r.get("hint") != null);
             List<LgcCandClues.Row> cr = clues.getOrDefault(candId, List.of());
-            List<LgcCandClues.AbbrHint> top = LgcCandClues.abbrHints(cr, 1);
+            String word = (String) r.get("word");
+            List<LgcCandClues.AbbrHint> top = LgcCandClues.abbrHints(cr, word, wordAbbr(word, (Number) r.get("termId"), dict, abbrById), 1);
             m.put("abbrHint", top.isEmpty() ? null : top.get(0).abbr());
             m.put("abbrHintRows", top.isEmpty() ? null : top.get(0).rows());
+            m.put("abbrHintKind", top.isEmpty() ? null : top.get(0).kind().name());
             m.put("wordContext", LgcCandClues.context(cr, (String) r.get("word")));
             m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes((String) r.get("word"), effective(fix, ai), dict, candAbbrs, candId)
                     : List.of());
@@ -242,7 +246,8 @@ public class LgcTermCandService {
      * 용어 대상 상세(기능설계서 §4.2) — 대상·유추 값·확정 값, 걸린 기존 컬럼(최대 20)과 수, KURE 비슷한 용어 5개({@code kure}, 인코더가 꺼지면 빈
      * 목록이고 {@code kureEnabled=false}),
      * 참고 사전의 같은 단어·유의어, 자동 검사(확정 값, 없으면 유추 값 기준). 옛 약어 단서({@code abbrHints} = {@code [{abbr, rows,
-     * samples}]}, 최대 5)·주변 말({@code wordContext})과 근거 표 묶음마다 낱말 자리({@code wordAt})·단서 조각({@code hintParts})을 싣는다.
+     * samples, kind}]}, 최대 5)·주변 말({@code wordContext})과 근거 표 묶음마다 낱말 자리({@code wordAt})·그 행 낱말 단서 조각 자리
+     * ({@code hintAt}·{@code hintKind})를 싣는다.
      */
     public Map<String, Object> candView(LgcCandRequest request) {
         LgcTermCandStore.Cand cand = requireCand(request == null ? null : request.getCandId());
@@ -268,17 +273,19 @@ public class LgcTermCandService {
         out.put("ai", withRepTermName(ai));
         out.put("fix", withRepTermName(fix));
         out.put("sources", store.sources(cand.candId(), SOURCE_LIMIT));
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        String wAbbr = c.get("termAbbr") instanceof String a && !a.isBlank() ? a : wordAbbr(cand.word(), null, dict, Map.of());
         List<LgcCandClues.Row> clues = store.clueRows(List.of(cand.candId()), CLUE_GROUP_LIMIT).getOrDefault(cand.candId(), List.of());
-        out.put("abbrHints", LgcCandClues.abbrHints(clues, LgcCandClues.MAX_HINTS).stream().map(LgcCandClues.AbbrHint::toMap).toList());
+        out.put("abbrHints", LgcCandClues.abbrHints(clues, cand.word(), wAbbr, LgcCandClues.MAX_HINTS).stream()
+                .map(LgcCandClues.AbbrHint::toMap).toList());
         out.put("wordContext", LgcCandClues.context(clues, cand.word()));
-        out.put("sourceGroups", withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word()));
+        out.put("sourceGroups", withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word(), wAbbr));
         out.putAll(store.sourceCounts(cand.candId()));
         Map<String, Object> kure = kure(cand.word());
         out.put("kure", kure.get("rows"));
         out.put("kureEnabled", kure.get("encoderEnabled"));
         out.put("kureModel", kure.get("model"));
         out.put("refs", store.refsMatching(cand.word()));
-        TermDictionary dict = TermDictionaryLoader.load(termRepository);
         boolean split = LgcCandRules.SPLIT.equals(cand.stat());
         out.put("checks", split ? List.of()
                 : LgcCandRules.checks(cand.word(), effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
@@ -289,9 +296,10 @@ public class LgcTermCandService {
 
     /**
      * 근거 표 묶음에 단서 칸을 더한다 — {@code wordAt}(설명 안 낱말 자리 [시작, 끝), 분해 토큰 자리 없으면 처음 나온 자리, 못 찾으면 null),
-     * {@code hintParts}(그 행 컬럼명에서 아는 약어를 뺀 조각, 단서 계산 밖 묶음이면 빈 목록).
+     * {@code hintAt}(그 행 컬럼명에서 낱말 단서 조각 자리 — {@code _} 로 나눈 빈 아닌 조각 순번, 0부터)·{@code hintKind}(ALIGNED·MATCHES_TERM·
+     * LEFTOVER, 없으면 null). 단서 계산 밖 묶음이면 빈 목록·null.
      */
-    static List<Map<String, Object>> withClues(List<Map<String, Object>> groups, List<LgcCandClues.Row> clues, String word) {
+    static List<Map<String, Object>> withClues(List<Map<String, Object>> groups, List<LgcCandClues.Row> clues, String word, String wordAbbr) {
         Map<String, LgcCandClues.Row> byKey = new HashMap<>();
         for (LgcCandClues.Row r : clues) {
             byKey.putIfAbsent(r.columnName() + "\u0000" + r.desc(), r);
@@ -302,9 +310,41 @@ public class LgcTermCandService {
             LgcCandClues.Row r = byKey.get(col + "\u0000" + cmt);
             int[] at = r == null ? LgcCandClues.wordSpan(cmt, List.of(), 0, word) : LgcCandClues.wordSpan(cmt, r.tokens(), r.wordSeq(), word);
             g.put("wordAt", at == null ? null : List.of(at[0], at[1]));
-            g.put("hintParts", r == null ? List.of() : LgcCandClues.hintParts(r));
+            LgcCandClues.RowClue rc = r == null ? null : LgcCandClues.clue(r, word, wordAbbr);
+            g.put("hintAt", rc == null ? List.of() : rc.at());
+            g.put("hintKind", rc == null || rc.kind() == null ? null : rc.kind().name());
         }
         return groups;
+    }
+
+    /** 사전 용어 ID → 약어. 사전이 없으면 빈 지도. */
+    static Map<Long, String> termAbbrs(TermDictionary dict) {
+        Map<Long, String> out = new HashMap<>();
+        if (dict != null) {
+            for (TermEntry t : dict.all()) {
+                if (t.termId() != null && t.engAbbr() != null) {
+                    out.putIfAbsent(t.termId(), t.engAbbr());
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 낱말이 이미 용어일 때 그 약어 — 대상에 걸린 용어(등록 대상), 없으면 사전이 낱말을 푸는 용어(표면형, 영문 낱말은 약어·영문명). 아니면 null.
+     * 저장된 분해가 등록 전 것이어도 옛 약어 단서가 「등록 약어와 같음」을 알 수 있게 한다.
+     */
+    static String wordAbbr(String word, Number termId, TermDictionary dict, Map<Long, String> abbrById) {
+        if (termId != null && abbrById.get(termId.longValue()) != null) {
+            return abbrById.get(termId.longValue());
+        }
+        if (dict == null || word == null || word.isBlank()) {
+            return null;
+        }
+        String w = word.trim();
+        List<com.dongkuk.dmes.mdm.dma.naming.TermCandidate> hits = dict.candidates(w);
+        TermEntry t = !hits.isEmpty() ? hits.get(0).term() : w.matches("[A-Za-z]+") ? dict.byLatinWord(w) : null;
+        return t == null ? null : t.engAbbr();
     }
 
     // ── action: candSplit(2026-12-21) ──────────────────────────────────

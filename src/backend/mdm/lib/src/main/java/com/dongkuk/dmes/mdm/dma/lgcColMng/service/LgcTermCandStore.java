@@ -463,10 +463,12 @@ public class LgcTermCandStore {
         for (List<Long> chunk : LgcColWriter.chunks(ids)) {
             bulk.query("""
                     SELECT G.CAND_ID, G.SEQ, G.COLUMN_NAME, G.DESC_TEXT, G.CNT
-                         , (SELECT LISTAGG(T.TSEQ || CHR(31) || T.SURF || CHR(31) || CASE WHEN T.TID IS NOT NULL THEN T.ABBR END, CHR(30)
+                         , (SELECT LISTAGG(T.TSEQ || CHR(31) || T.SURF || CHR(31) || CASE WHEN T.TID IS NOT NULL THEN T.ABBR END
+                                                  || CHR(31) || T.NUM, CHR(30)
                                            ON OVERFLOW TRUNCATE '' WITHOUT COUNT) WITHIN GROUP (ORDER BY T.TSEQ)
                             FROM   JSON_TABLE(L.SPLIT_JSON, '$.tokens[*]' COLUMNS (TSEQ NUMBER PATH '$.seq', SURF VARCHAR2(400) PATH '$.surface'
-                                        , ABBR VARCHAR2(200) PATH '$.abbr', TID NUMBER PATH '$.termId')) T) TOKS
+                                        , ABBR VARCHAR2(200) PATH '$.abbr', TID NUMBER PATH '$.termId'
+                                        , NUM VARCHAR2(5) PATH '$.numeric')) T) TOKS
                     FROM  (SELECT B.CAND_ID, B.SEQ, B.COLUMN_NAME, B.DESC_TEXT, B.CNT, B.LGC_COL_ID
                                 , ROW_NUMBER() OVER (PARTITION BY B.CAND_ID ORDER BY B.CNT DESC, B.COLUMN_NAME, B.DESC_TEXT) GRN
                            FROM  (SELECT S.CAND_ID, S.SEQ, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS) DESC_TEXT, L.LGC_COL_ID
@@ -488,7 +490,7 @@ public class LgcTermCandStore {
         return out;
     }
 
-    /** {@code seq US surface US 아는약어} 를 RS 로 이은 글 → 토큰. */
+    /** {@code seq US surface US 아는약어 [US numeric]} 을 RS 로 이은 글 → 토큰. 숫자 표시가 없으면 표기가 숫자만인지로 본다. */
     static List<LgcCandClues.Tok> packedTokens(String packed) {
         List<LgcCandClues.Tok> out = new ArrayList<>();
         if (packed == null || packed.isEmpty()) {
@@ -506,7 +508,9 @@ public class LgcTermCandStore {
                 seq = 0;
             }
             String abbr = f.length > 2 && !f[2].isEmpty() ? f[2] : null;
-            out.add(new LgcCandClues.Tok(seq, f[1].isEmpty() ? null : f[1], abbr));
+            String surface = f[1].isEmpty() ? null : f[1];
+            out.add(f.length > 3 && !f[3].isEmpty() ? new LgcCandClues.Tok(seq, surface, abbr, "true".equalsIgnoreCase(f[3].trim()))
+                    : new LgcCandClues.Tok(seq, surface, abbr));
         }
         return out;
     }
