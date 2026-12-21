@@ -396,6 +396,42 @@
     ],
     "popup": []
   },
+  "lgcColMng": {
+    "btn": [
+      "boundaryStart",
+      "cancelAlias",
+      "candHold",
+      "candRegister",
+      "candReject",
+      "candSave",
+      "candSearch",
+      "candView",
+      "clean",
+      "compoundSuggest",
+      "domainDraft",
+      "editClean",
+      "exclude",
+      "groupSame",
+      "hold",
+      "inferStart",
+      "inferStatus",
+      "inferStop",
+      "mapSave",
+      "mapSearch",
+      "numCancel",
+      "numReplace",
+      "refUpload",
+      "registerAlias",
+      "release",
+      "search",
+      "split",
+      "tables",
+      "upload",
+      "uploadType",
+      "view"
+    ],
+    "popup": []
+  },
   "logViewer": {
     "btn": [
       "search"
