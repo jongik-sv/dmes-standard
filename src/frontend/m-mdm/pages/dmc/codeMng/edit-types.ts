@@ -33,6 +33,8 @@ export interface CodeHeaderView extends Partial<Record<AttrKey, string | null>> 
   protectedCode?: boolean;
   /** 고정 값(V16) — 새 버전에서 뺄 수 없는 코드 값(이름은 바꿀 수 있다). */
   fixedCodes?: string[];
+  /** 사용 모듈 코드(콤마로 이음, V21). 없으면 null. */
+  moduleCds?: string | null;
 }
 
 export interface CodeVersionRow {
@@ -87,6 +89,8 @@ export interface HeaderForm extends Record<AttrKey, string> {
   maruCodeName: string;
   description: string;
   lvlCnt: string;
+  /** 사용 모듈 코드(콤마로 이음). */
+  moduleCds: string;
 }
 
 export const LVL_CNT_OPTIONS = ["0", "1", "2", "3", "4", "5"].map((v) => ({ value: v, label: v }));
@@ -106,6 +110,7 @@ export function headerFormOf(header: CodeHeaderView): HeaderForm {
     maruCodeName: header.maruCodeName ?? "",
     description: header.description ?? "",
     lvlCnt: String(header.lvlCnt ?? 0),
+    moduleCds: header.moduleCds ?? "",
   } as HeaderForm;
   for (const key of ATTR_KEYS) form[key] = header[key] ?? "";
   return form;

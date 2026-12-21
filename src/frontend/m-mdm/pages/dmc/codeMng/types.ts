@@ -16,7 +16,21 @@ export interface CodeMngRow {
   unappliedCount: number;
   /** 보호 코드(서버 PROTECT_YN = 'Y', V16) — 삭제·폐기를 서버가 막는다. 목록에 「보호」 배지를 그린다. */
   protectedCode?: boolean;
+  /** 사용 모듈 코드(콤마로 이음, V21) — 목록 조회용 참조 값. 없으면 null. */
+  moduleCds?: string | null;
 }
+
+/** 조회 조건. 빈 글자는 전체. */
+export interface CodeMngQuery {
+  keyword: string;
+  status: string;
+  /** Y 보호 코드만, N 일반 코드만. */
+  protectYn: string;
+  /** 사용 모듈 코드 하나. */
+  moduleCd: string;
+}
+
+export const EMPTY_QUERY: CodeMngQuery = { keyword: "", status: "", protectYn: "", moduleCd: "" };
 
 export interface CodeMngSearchResult {
   rows?: CodeMngRow[];
@@ -28,6 +42,8 @@ export interface CodeRegForm {
   maruCodeName: string;
   description: string;
   lvlCnt: string;
+  /** 사용 모듈 코드(콤마로 이음). */
+  moduleCds: string;
 }
 
 export interface CodeRegResult {
@@ -44,8 +60,14 @@ export const STATUS_OPTIONS = [
   { value: "DEPRECATED", label: "DEPRECATED" },
 ];
 
+export const PROTECT_OPTIONS = [
+  { value: "", label: "전체" },
+  { value: "Y", label: "보호" },
+  { value: "N", label: "일반" },
+];
+
 export const LVL_CNT_OPTIONS = ["0", "1", "2", "3", "4", "5"].map((v) => ({ value: v, label: v }));
 
 export function emptyRegForm(): CodeRegForm {
-  return { maruCodeId: "", maruCodeName: "", description: "", lvlCnt: "0" };
+  return { maruCodeId: "", maruCodeName: "", description: "", lvlCnt: "0", moduleCds: "" };
 }

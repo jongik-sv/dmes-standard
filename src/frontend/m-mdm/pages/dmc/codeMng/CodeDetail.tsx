@@ -21,13 +21,14 @@ import { useCallback, useMemo } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, Button, Input, Select, Textarea } from "@dk-oasis/shared/form";
+import { Badge, Button, Input, MultiSelectComboBox, Select, Textarea } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { DraftLockBadge, VersionActionBar, VersionStatusBadge, type MdmVersionStatus } from "@/shell";
 
 import type { VersionButtons } from "./buttons";
 import type { VerKind } from "./NewVersionModal";
+import { joinModules, splitModules, useCodeModules } from "./modules";
 import { ATTR_KEYS, LVL_CNT_OPTIONS, type CodeEditFlags, type CodeEditView, type CodeHeaderView, type HeaderForm } from "./edit-types";
 import { DESCRIPTION_LABEL } from "@/ui-meta";
 
@@ -105,6 +106,7 @@ export function CodeHeaderCard({
   header, form, flags, buttons, allowed, editable, busy, onFieldChange, onSaveHeader, onDeprecate, onDeleteCode,
 }: CodeHeaderCardProps) {
   const { showMessage } = useMessage();
+  const { options: moduleOptions } = useCodeModules();
   const neverReleased = !!flags.neverReleased;
   const protectedCode = !!flags.protectedCode;
   const fixedCodes = header.fixedCodes ?? [];
@@ -203,10 +205,22 @@ export function CodeHeaderCard({
               />
             </td>
           </tr>
+          <tr>
+            <th style={DETAIL_LABEL_CELL}><MdmFieldLabel name="moduleCds" meta={false} label="모듈" /></th>
+            <td style={DETAIL_VALUE_CELL} colSpan={3} data-testid="header-modules">
+              <MultiSelectComboBox
+                aria-label="모듈"
+                data={moduleOptions}
+                value={splitModules(form.moduleCds)}
+                disabled={!editable || busy}
+                onChange={(v) => onFieldChange("moduleCds", joinModules(v))}
+              />
+            </td>
+          </tr>
         </tbody>
       </table>
       <p style={{ padding: "0 var(--spacing-md)", ...mutedText }}>
-        이름·설명·계층 칸 수·라벨은 버전 밖의 값이라 결재 없이 고친다
+        이름·설명·계층 칸 수·모듈·라벨은 버전 밖의 값이라 결재 없이 고친다
       </p>
       <div style={{ display: "flex", gap: "var(--spacing-sm)", justifyContent: "flex-end", padding: "var(--spacing-sm) var(--spacing-md)" }}>
         <Button data-testid="header-save" variant="primary" disabled={!canSaveHeader} onClick={onSaveHeader}>

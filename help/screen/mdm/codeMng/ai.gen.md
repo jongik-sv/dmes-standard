@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=690b8a6ab67420b2289c2df04e63387423828e87b8df890e08b5ed3c81b55a79 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f27f7ffaab6956753ce12478ce13570419bc7d01db9d3bb9341b4773d5773282 -->
 # 마스터 코드 (mdm:dmc/codeMng)
 하는 일: 마스터 코드를 등록하고 헤더, 추가 컬럼 라벨, 버전을 관리합니다
 담당자: 정코드(샘플) · MDM 운영팀 · ☎ 2002 · sample@example.com

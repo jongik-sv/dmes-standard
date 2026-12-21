@@ -302,6 +302,27 @@ describe("CodeMngPage", () => {
     expect(calls.some((c) => c.url.includes("/oasis/codeEdit/view") && c.body.params?.maruCodeId === "PROC_CD")).toBe(true);
     expect((container.querySelector('[data-testid="header-name"]') as HTMLInputElement)?.value).toBe("공정 코드");
   });
+  it("보호 여부·모듈 조건을 조회에 싣고, 목록에 모듈 이름을 보인다", async () => {
+    searchRows = [
+      { maruCodeId: "USE_YN", maruCodeName: "사용 여부", sourceKind: "MDM", status: "INUSE", storedStatus: "INUSE", currentVer: "1.000",
+        currentVerLabel: "v1.000", pending: false, unappliedLabel: null, unappliedCount: 0, protectedCode: true, moduleCds: "MCM,MPP" },
+    ];
+    await render();
+    const labels = (testId: string) =>
+      Array.from((document.querySelector(`[data-testid="${testId}"]`) as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(labels("code-search-protect")).toEqual(["전체", "보호", "일반"]);
+    expect(labels("code-search-module")[0]).toBe("전체");
+    expect(labels("code-search-module")).toContain("생산");
+
+    await typeInto("code-search-protect", "Y");
+    await typeInto("code-search-module", "MPP");
+    await search();
+
+    const sent = calls.filter((c) => c.url.includes("/oasis/codeMng/search")).at(-1)!.body as { params: Record<string, unknown> };
+    expect(sent.params).toEqual({ protectYn: "Y", moduleCd: "MPP" });
+    expect(container.querySelector('[data-testid="code-list"]')?.textContent).toContain("공통, 생산");
+  });
+
   // 조회 조건 사용자 기본값(설계 2026-10-07-search-defaults §6.3·§7.3) — handoff 로 시작하면 넣지 않는다.
   describe("조회 조건 사용자 기본값", () => {
     const PAGE = "mdm:dmc/codeMng";

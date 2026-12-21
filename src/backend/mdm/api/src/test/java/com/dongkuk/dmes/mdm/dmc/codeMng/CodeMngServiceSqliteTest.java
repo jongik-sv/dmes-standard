@@ -20,6 +20,7 @@ import com.dongkuk.dmes.mdm.dmc.codeMng.dto.CodeRegResult;
 import com.dongkuk.dmes.mdm.dmc.codeMng.service.CodeMngService;
 import com.dongkuk.oasis.audit.AuditHolder;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -166,7 +167,7 @@ class CodeMngServiceSqliteTest extends AbstractMdmSharedDbTest {
 
     @Test
     void R6_담당자_역할이_없으면_MDM013_이고_행이_없다() {
-        for (Set<String> roles : java.util.List.of(Set.of("MDM_STD_ADMIN"), Set.of("SYSADMIN"), Set.<String>of())) {
+        for (Set<String> roles : List.of(Set.of("MDM_STD_ADMIN"), Set.of("SYSADMIN"), Set.<String>of())) {
             currentUser.set("u1", roles);
             assertCode(MdmErrorCode.STEWARD_ROLE_REQUIRED, () -> register(req("PROC_CD", "이름", null, 0, null)));
         }
@@ -243,7 +244,50 @@ class CodeMngServiceSqliteTest extends AbstractMdmSharedDbTest {
         assertEquals(0, search("P%C", null).getTotalCount(), "LIKE 와일드카드는 글자로 본다");
     }
 
+    @Test
+    void R10_보호_여부와_모듈로_거른다() {
+        seeds.seedCode("A_CD", "INUSE", "MDM");
+        seeds.seedCode("B_CD", "INUSE", "MDM");
+        seeds.seedCode("C_CD", "INUSE", "MDM");
+        jdbc.update("UPDATE TB_MDM_CODE SET PROTECT_YN = 'Y', MODULE_CDS = 'MCM,MPP' WHERE MARU_CODE_ID = 'A_CD'");
+        jdbc.update("UPDATE TB_MDM_CODE SET MODULE_CDS = 'MPPX' WHERE MARU_CODE_ID = 'B_CD'");
+
+        assertEquals(List.of("A_CD", "B_CD", "C_CD"), ids(null, null), "비면 전체");
+        assertEquals(List.of("A_CD"), ids("Y", null));
+        assertEquals(List.of("B_CD", "C_CD"), ids("N", null));
+        assertEquals(List.of("A_CD"), ids(null, "MPP"), "모듈은 글자 일부가 아니라 코드 전체로 견준다");
+        assertEquals(List.of("A_CD"), ids(null, "MCM"));
+        assertEquals(List.of(), ids("N", "MCM"), "두 조건은 함께 걸린다");
+
+        List<CodeMngRow> rows = search(null, null).getRows();
+        assertEquals("MCM,MPP", rows.get(0).getModuleCds());
+        assertNull(rows.get(2).getModuleCds());
+    }
+
+    @Test
+    void R11_등록은_모듈을_정리해_한_칸에_저장한다() {
+        CodeRegRequest r = req("PROC_CD", "공정", null, 0, null);
+        r.setModuleCds(" mpp, MCM,,MPP ");
+        register(r);
+        register(req("NONE_CD", "모듈 없음", null, 0, null));
+
+        assertEquals("MPP,MCM", jdbc.queryForObject("SELECT MODULE_CDS FROM TB_MDM_CODE WHERE MARU_CODE_ID = 'PROC_CD'", String.class));
+        assertNull(jdbc.queryForObject("SELECT MODULE_CDS FROM TB_MDM_CODE WHERE MARU_CODE_ID = 'NONE_CD'", String.class));
+
+        CodeRegRequest bad = req("BAD_CD", "이름", null, 0, null);
+        bad.setModuleCds("MCM,생산");
+        assertCode(MdmErrorCode.INVALID_INPUT, () -> register(bad));
+        assertEquals(2, seeds.count("TB_MDM_CODE"));
+    }
+
     // ── 도우미 ──
+
+    private List<String> ids(String protectYn, String moduleCd) {
+        CodeMngSearchRequest r = new CodeMngSearchRequest();
+        r.setProtectYn(protectYn);
+        r.setModuleCd(moduleCd);
+        return tx.execute(s -> service.search(r)).getRows().stream().map(CodeMngRow::getMaruCodeId).toList();
+    }
 
     private CodeRegResult register(CodeRegRequest request) {
         return tx.execute(s -> service.register(request));
