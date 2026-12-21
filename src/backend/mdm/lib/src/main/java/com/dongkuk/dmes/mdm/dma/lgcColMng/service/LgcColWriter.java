@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
 
 /**
- * 기존 컬럼 쓰기(JDBC) — 적재·타입 채우기·다듬기·분해·보류·제외. 1만 9천 행을 다루므로 엔티티 대신 묶음 SQL 로 쓴다. 회차 행만
+ * 기존 컬럼 쓰기(JDBC) — 적재·타입 채우기·다듬기·분해·보류·제외·사전 맵핑·등록 대상. 1만 9천 행을 다루므로 엔티티 대신 묶음 SQL 로 쓴다. 회차 행만
  * 엔티티({@link MdmLgcLoad})로 만든다(IDENTITY 값을 받으려고).
  *
  * <p>트랜잭션은 OASIS 가 동작 단위로 건다. 여기서 따로 열지 않는다. 감사 칸은 {@link MdmNativeAuditSupport} 값으로 직접 쓴다.
@@ -44,6 +44,11 @@ public class LgcColWriter {
             + " AND (A.CLEAN_DONE_YN = 'Y' OR A.CLEAN_EDITED_YN = 'Y')";
     /** 다듬기 배치 대상 행 — 사람이 고치지 않았고 다듬기가 안 끝난 행. */
     static final String CLEAN_PENDING = "A.CLEAN_DONE_YN = 'N' AND A.CLEAN_EDITED_YN = 'N'";
+    /** 행 {@code A} 에 사전 컬럼 맵핑 규칙이 있다. */
+    static final String HAS_MAP = "EXISTS (SELECT 1 FROM TB_MDM_COL_MAP_RULE R WHERE R.LGC_COL_ID = A.LGC_COL_ID)";
+    /** 행 {@code A} 의 분해 결과 상태 — 분해가 끝나 있으면 용어 대기·분해 끝, 아니면 미처리({@link LgcColRules#releasedState}). */
+    static final String SPLIT_STATE = "CASE WHEN A.SPLIT_DONE_YN = 'Y' AND A.SPLIT_JSON IS NOT NULL"
+            + " THEN CASE A.PLACEHOLDER_YN WHEN 'Y' THEN 'TERM_WAIT' ELSE 'SPLIT' END ELSE 'NEW' END";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final MdmNativeAuditSupport auditSupport;
@@ -116,7 +121,8 @@ public class LgcColWriter {
 
     /**
      * 컬럼 목록 행을 반영한다(설계 §5.1). 없으면 넣고, 설명이 바뀌면 설명을 바꾸고 다듬기·분해를 다시 하게 표시한다(미처리·용어 대기·분해 끝은
-     * 미처리로). 원본에 없어 제외했던 행이 다시 오면 미처리로 되돌린다. 그대로인 행은 회차만 바꾼다.
+     * 미처리로). 원본에 없어 제외했던 행이 다시 오면 미처리로 되돌린다 — 맵핑이 남아 있으면 이름 확정으로. 그대로인 행은 회차만 바꾼다.
+     * 이름 확정 이후 행은 설명이 바뀌어도 상태·맵핑을 그대로 둔다.
      */
     public UpsertCounts upsertColumns(long loadId, List<LgcUploadRows.Row> rows) {
         Map<Key, Existing> existing = findExisting(rows.stream().map(LgcUploadRows.Row::key).toList());
@@ -179,12 +185,13 @@ public class LgcColWriter {
                          , A.CLEAN_DONE_YN = CASE WHEN A.CLEAN_EDITED_YN = 'Y' THEN A.CLEAN_DONE_YN ELSE 'N' END
                          , A.SPLIT_DONE_YN = 'N'
                          , A.PROC_STAT = CASE WHEN A.PROC_STAT IN %s THEN 'NEW'
-                                              WHEN A.PROC_STAT = 'EXCLUDED' AND A.EXCL_RSN = :missingReason THEN 'NEW'
+                                              WHEN A.PROC_STAT = 'EXCLUDED' AND A.EXCL_RSN = :missingReason
+                                              THEN CASE WHEN %s THEN 'NAMED' ELSE 'NEW' END
                                               ELSE A.PROC_STAT END
                          , A.EXCL_RSN = CASE WHEN A.PROC_STAT = 'EXCLUDED' AND A.EXCL_RSN = :missingReason THEN NULL
                                              ELSE A.EXCL_RSN END
                          , %s
-                    WHERE  A.LGC_COL_ID = :id""".formatted(SPLITTABLE_IN, AUDIT_SET),
+                    WHERE  A.LGC_COL_ID = :id""".formatted(SPLITTABLE_IN, HAS_MAP, AUDIT_SET),
                     changes.toArray(SqlParameterSource[]::new));
         }
         if (!touches.isEmpty()) {
@@ -562,8 +569,9 @@ public class LgcColWriter {
     }
 
     /**
-     * 행 하나에 분해 결과를 쓴다(배치 대상 조건 없이). 보류·제외 행은 상태를 그대로 두고 분해 칸만 바꾼다. 그 밖의 상태는 분해 결과
-     * 상태가 된다 — 이름 확정 뒤 행이면 연결이 풀린다(화면이 미리 확인을 받는다, 기능설계서 §7.1).
+     * 행 하나에 분해 결과를 쓴다(배치 대상 조건 없이). 미처리·용어 대기·분해 끝 행만 분해 결과 상태가 된다. 보류·제외·이름 확정 이후 행은
+     * 상태를 그대로 두고 분해 칸(가안 이름)만 바꾼다 — 사전 맵핑은 풀리지 않는다(기능설계서 §7.1). 맵핑을 바꾸려면 {@code mapCancel}·
+     * {@code mapSave} 를 쓴다.
      */
     public void applySplitToRow(long lgcColId, LgcSplitResult result, String json) {
         String sql = """
@@ -572,10 +580,10 @@ public class LgcColWriter {
                      , A.PROP_LOGICAL = :logical
                      , A.PROP_PHYS = :phys
                      , A.PLACEHOLDER_YN = :placeholder
-                     , A.PROC_STAT = CASE WHEN A.PROC_STAT IN ('HOLD','EXCLUDED') THEN A.PROC_STAT ELSE :state END
+                     , A.PROC_STAT = CASE WHEN A.PROC_STAT IN %s THEN :state ELSE A.PROC_STAT END
                      , A.SPLIT_DONE_YN = 'Y'
                      , %s
-                WHERE  A.LGC_COL_ID = :id""".formatted(AUDIT_SET);
+                WHERE  A.LGC_COL_ID = :id""".formatted(SPLITTABLE_IN, AUDIT_SET);
         jdbc.update(sql, splitParams(new SplitApplied(new SplitUnit(null, null), result, json), auditSupport.currentStamp())
                 .addValue("id", lgcColId));
     }
@@ -616,17 +624,22 @@ public class LgcColWriter {
                 .addValue("reason", cut(reason, 400), Types.VARCHAR));
     }
 
-    /** 되돌리기 — 보류·제외 행을 분해 결과 상태(분해 전이면 미처리)로. 제외 사유는 지운다. 바뀐 행 수. */
+    /**
+     * 되돌리기 — 보류·제외 행을 맵핑이 있으면 이름 확정(확정된 규칙이 있으면 규칙 확정)으로, 없으면 분해 결과 상태(분해 전이면 미처리)로.
+     * 제외 사유는 지운다. 바뀐 행 수.
+     */
     public int release(List<Long> ids) {
         return updateIds(ids, """
                 UPDATE TB_MDM_LGC_COL A
-                SET    A.PROC_STAT = CASE WHEN A.SPLIT_DONE_YN = 'Y' AND A.SPLIT_JSON IS NOT NULL
-                                          THEN CASE A.PLACEHOLDER_YN WHEN 'Y' THEN 'TERM_WAIT' ELSE 'SPLIT' END
-                                          ELSE 'NEW' END
+                SET    A.PROC_STAT = CASE WHEN EXISTS (SELECT 1 FROM TB_MDM_COL_MAP_RULE R
+                                                       WHERE  R.LGC_COL_ID = A.LGC_COL_ID
+                                                       AND    R.RULE_STAT = 'CONFIRMED') THEN 'RULED'
+                                          WHEN %s THEN 'NAMED'
+                                          ELSE %s END
                      , A.EXCL_RSN = NULL
                      , %s
                 WHERE  A.LGC_COL_ID IN (:ids)
-                AND    A.PROC_STAT IN ('HOLD','EXCLUDED')""".formatted(AUDIT_SET), new MapSqlParameterSource());
+                AND    A.PROC_STAT IN ('HOLD','EXCLUDED')""".formatted(HAS_MAP, SPLIT_STATE, AUDIT_SET), new MapSqlParameterSource());
     }
 
     private int updateIds(List<Long> ids, String sql, MapSqlParameterSource base) {
@@ -639,6 +652,142 @@ public class LgcColWriter {
             n += jdbc.update(sql, audit(p));
         }
         return n;
+    }
+
+    // ── 사전 맵핑(mapSave·mapCancel) ─────────────────────────────────
+
+    /** 맵핑 대상 행 하나 — 상태, 맵핑 규칙 유무, 확정된 규칙 유무. */
+    public record MapRow(long lgcColId, String columnName, String procStat, boolean mapped, boolean confirmed) {
+    }
+
+    /** 고른 행의 맵핑 상태(없는 ID 는 빠진다). */
+    public List<MapRow> mapRows(List<Long> ids) {
+        List<MapRow> out = new ArrayList<>();
+        for (List<Long> chunk : chunks(ids)) {
+            out.addAll(jdbc.query("""
+                    SELECT A.LGC_COL_ID, A.COLUMN_NAME, A.PROC_STAT
+                         , (SELECT COUNT(*) FROM TB_MDM_COL_MAP_RULE R WHERE R.LGC_COL_ID = A.LGC_COL_ID) MAP_CNT
+                         , (SELECT COUNT(*) FROM TB_MDM_COL_MAP_RULE R WHERE R.LGC_COL_ID = A.LGC_COL_ID
+                                                                         AND R.RULE_STAT = 'CONFIRMED') CONF_CNT
+                    FROM   TB_MDM_LGC_COL A
+                    WHERE  A.LGC_COL_ID IN (:ids)
+                    ORDER BY A.LGC_COL_ID""", new MapSqlParameterSource("ids", chunk),
+                    (rs, i) -> new MapRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getInt(4) > 0, rs.getInt(5) > 0)));
+        }
+        return out;
+    }
+
+    /** COLUMN_NAME 의 맵핑 대상 행 — 제외·보류 행은 뺀다(기능설계서 B-201). */
+    public List<Long> mapCandidateIds(String columnName) {
+        return jdbc.queryForList("""
+                SELECT A.LGC_COL_ID
+                FROM   TB_MDM_LGC_COL A
+                WHERE  A.COLUMN_NAME = :columnName
+                AND    A.PROC_STAT NOT IN ('EXCLUDED','HOLD')
+                ORDER BY A.LGC_COL_ID""", new MapSqlParameterSource("columnName", columnName), Long.class);
+    }
+
+    /** COLUMN_NAME 의 맵핑이 있는 행(상태와 관계없이). */
+    public List<Long> mappedIds(String columnName) {
+        return jdbc.queryForList("""
+                SELECT A.LGC_COL_ID
+                FROM   TB_MDM_LGC_COL A
+                WHERE  A.COLUMN_NAME = :columnName
+                AND    %s
+                ORDER BY A.LGC_COL_ID""".formatted(HAS_MAP), new MapSqlParameterSource("columnName", columnName), Long.class);
+    }
+
+    /**
+     * 행마다 사전 컬럼 맵핑 규칙을 넣거나 바꾼다(설계 §5.3 — 기존 컬럼 한 행 → 사전 컬럼 하나). 있던 규칙은 사전 컬럼을 바꾸고 초안으로 둔다.
+     * 사전 컬럼이 바뀌면 그 컬럼에서 나온 새 컬럼명·숫자 자리 값은 지우고 규칙 버전을 올린다. 확정된 규칙은 부르는 쪽이 먼저 막는다.
+     * 규칙 종류·변환식(P4)은 건드리지 않는다. 바꾼 행 수(넣은 + 바꾼 규칙)를 돌려준다.
+     */
+    public int upsertMapRules(List<Long> ids, long colId) {
+        AuditStamp stamp = auditSupport.currentStamp();
+        int n = 0;
+        for (List<Long> chunk : chunks(ids)) {
+            MapSqlParameterSource p = audit(new MapSqlParameterSource("ids", chunk).addValue("colId", colId), stamp);
+            n += jdbc.update("""
+                    UPDATE TB_MDM_COL_MAP_RULE A
+                    SET    A.TGT_COLUMN = CASE WHEN A.COL_ID = :colId THEN A.TGT_COLUMN END
+                         , A.NUM_VAL = CASE WHEN A.COL_ID = :colId THEN A.NUM_VAL END
+                         , A.NUM_PAD = CASE WHEN A.COL_ID = :colId THEN A.NUM_PAD END
+                         , A.RULE_VER = CASE WHEN A.COL_ID = :colId THEN A.RULE_VER ELSE A.RULE_VER + 1 END
+                         , A.COL_ID = :colId
+                         , A.RULE_STAT = 'DRAFT'
+                         , %s
+                    WHERE  A.LGC_COL_ID IN (:ids)
+                    AND    A.RULE_STAT = 'DRAFT'""".formatted(AUDIT_SET), p);
+            n += jdbc.update("""
+                    INSERT INTO TB_MDM_COL_MAP_RULE (LGC_COL_ID, COL_ID, RULE_STAT, RULE_VER
+                         , VER, C_USR_ID, C_AT, C_SVC_ID, C_PGM_ID, U_USR_ID, U_AT, U_SVC_ID, U_PGM_ID)
+                    SELECT A.LGC_COL_ID, :colId, 'DRAFT', 1
+                         , 0, :uUsrId, :uAt, :uSvcId, :uPgmId, :uUsrId, :uAt, :uSvcId, :uPgmId
+                    FROM   TB_MDM_LGC_COL A
+                    WHERE  A.LGC_COL_ID IN (:ids)
+                    AND    NOT %s""".formatted(HAS_MAP), p);
+        }
+        return n;
+    }
+
+    /** 맵핑한 행 중 미처리·용어 대기·분해 끝 행을 이름 확정으로. 보류·제외 행은 그대로(되돌리면 이름 확정이 된다). 바뀐 행 수. */
+    public int markNamed(List<Long> ids) {
+        return updateIds(ids, """
+                UPDATE TB_MDM_LGC_COL A
+                SET    A.PROC_STAT = 'NAMED'
+                     , %s
+                WHERE  A.LGC_COL_ID IN (:ids)
+                AND    A.PROC_STAT IN %s""".formatted(AUDIT_SET, SPLITTABLE_IN), new MapSqlParameterSource());
+    }
+
+    /** 고른 행의 초안 맵핑 규칙을 지운다. 지운 규칙 수. 사전 컬럼은 지우지 않는다. */
+    public int deleteDraftMapRules(List<Long> ids) {
+        int n = 0;
+        for (List<Long> chunk : chunks(ids)) {
+            n += jdbc.update("""
+                    DELETE FROM TB_MDM_COL_MAP_RULE
+                    WHERE  LGC_COL_ID IN (:ids)
+                    AND    RULE_STAT = 'DRAFT'""", new MapSqlParameterSource("ids", chunk));
+        }
+        return n;
+    }
+
+    /** 맵핑이 없어진 이름 확정 행을 분해 결과 상태(분해 전이면 미처리)로. 보류·제외 행은 그대로. 바뀐 행 수. */
+    public int unmarkNamed(List<Long> ids) {
+        return updateIds(ids, """
+                UPDATE TB_MDM_LGC_COL A
+                SET    A.PROC_STAT = %s
+                     , %s
+                WHERE  A.LGC_COL_ID IN (:ids)
+                AND    A.PROC_STAT = 'NAMED'
+                AND    NOT %s""".formatted(SPLIT_STATE, AUDIT_SET, HAS_MAP), new MapSqlParameterSource());
+    }
+
+    // ── 등록 대상(targetAdd·targetRemove) ──────────────────────────────
+
+    /** 등록 대상에 넣는다 — 제외·보류 행과 이미 대상인 행은 건너뛴다. 넣은 행 수. */
+    public int targetAdd(List<Long> ids) {
+        return updateIds(ids, """
+                UPDATE TB_MDM_LGC_COL A
+                SET    A.REG_TGT_YN = 'Y'
+                     , A.REG_TGT_AT = :uAt
+                     , A.REG_TGT_BY = :uUsrId
+                     , %s
+                WHERE  A.LGC_COL_ID IN (:ids)
+                AND    A.REG_TGT_YN = 'N'
+                AND    A.PROC_STAT NOT IN ('EXCLUDED','HOLD')""".formatted(AUDIT_SET), new MapSqlParameterSource());
+    }
+
+    /** 등록 대상에서 뺀다. 맵핑은 그대로 둔다. 뺀 행 수. */
+    public int targetRemove(List<Long> ids) {
+        return updateIds(ids, """
+                UPDATE TB_MDM_LGC_COL A
+                SET    A.REG_TGT_YN = 'N'
+                     , A.REG_TGT_AT = NULL
+                     , A.REG_TGT_BY = NULL
+                     , %s
+                WHERE  A.LGC_COL_ID IN (:ids)
+                AND    A.REG_TGT_YN = 'Y'""".formatted(AUDIT_SET), new MapSqlParameterSource());
     }
 
     // ── 공통 ─────────────────────────────────────────────────────────

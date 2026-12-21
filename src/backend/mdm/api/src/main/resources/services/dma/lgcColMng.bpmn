@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_lgcColMng" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-tool" exporterVersion="1.3.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
   <bpmn:process id="lgcColMng" name="기존 컬럼 관리" isExecutable="true">
-    <bpmn:documentation>lgcColMng — 기존 컬럼 관리 「① 기존 컬럼」 탭(P1). To-Be only 신규 화면.
+    <bpmn:documentation>lgcColMng — 기존 컬럼 관리 「① 기존 컬럼」·「③ 컬럼 사전 대응」 탭(P1·P3 사람 맵핑). To-Be only 신규 화면.
 정본: docs/mdm/screens/lgcColMng/lgcColMng_기능설계서.md §6.2, 설계 docs/superpowers/specs/2026-12-21-legacy-column-migration-design.md §5~§7·§12.1
 
 action=search -&gt; searchTask (lgcColMngService.search) READ
@@ -14,7 +14,15 @@ action=split -&gt; splitTask (lgcColMngService.split) EDIT — 서버가 MDM_STD
 action=editClean -&gt; editCleanTask (lgcColMngService.editClean) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
 action=hold -&gt; holdTask (lgcColMngService.hold) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
 action=exclude -&gt; excludeTask (lgcColMngService.exclude) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
-action=release -&gt; releaseTask (lgcColMngService.release) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다</bpmn:documentation>
+action=release -&gt; releaseTask (lgcColMngService.release) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
+action=dictSearch -&gt; dictSearchTask (lgcColMngService.dictSearch) READ — 맵핑할 사전 컬럼 찾기
+action=tokenSim -&gt; tokenSimTask (lgcColMngService.tokenSim) READ — 분해 낱말 의미 유사도(KURE)
+action=targetSearch -&gt; targetSearchTask (lgcColMngService.targetSearch) READ — 탭 ③ 등록 대상 목록
+action=targetAdd -&gt; targetAddTask (lgcColMngService.targetAdd) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
+action=targetRemove -&gt; targetRemoveTask (lgcColMngService.targetRemove) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
+action=mapSave -&gt; mapSaveTask (lgcColMngService.mapSave) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
+action=mapSaveBatch -&gt; mapSaveBatchTask (lgcColMngService.mapSaveBatch) EDIT — 항목마다 새 트랜잭션, 서버가 MDM_STD_ADMIN 역할을 다시 본다
+action=mapCancel -&gt; mapCancelTask (lgcColMngService.mapCancel) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다</bpmn:documentation>
     <bpmn:startEvent id="start" name="시작">
       <bpmn:outgoing>flow_to_gw</bpmn:outgoing>
     </bpmn:startEvent>
@@ -36,6 +44,14 @@ action=release -&gt; releaseTask (lgcColMngService.release) EDIT — 서버가 M
       <bpmn:outgoing>flow_hold</bpmn:outgoing>
       <bpmn:outgoing>flow_exclude</bpmn:outgoing>
       <bpmn:outgoing>flow_release</bpmn:outgoing>
+      <bpmn:outgoing>flow_dictSearch</bpmn:outgoing>
+      <bpmn:outgoing>flow_tokenSim</bpmn:outgoing>
+      <bpmn:outgoing>flow_targetSearch</bpmn:outgoing>
+      <bpmn:outgoing>flow_targetAdd</bpmn:outgoing>
+      <bpmn:outgoing>flow_targetRemove</bpmn:outgoing>
+      <bpmn:outgoing>flow_mapSave</bpmn:outgoing>
+      <bpmn:outgoing>flow_mapSaveBatch</bpmn:outgoing>
+      <bpmn:outgoing>flow_mapCancel</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:serviceTask id="searchTask" name="기존 컬럼 목록 조회" camunda:class="lgcColMngService">
       <bpmn:documentation>READ — COLUMN_NAME 묶음 한 쪽(200행)·상태별 수·테이블 묶음·마지막 적재 회차. 응답 result.rows/totalCount/stateCounts/rowStateCounts/tblGroups/lastLoads.</bpmn:documentation>
@@ -225,6 +241,134 @@ action=release -&gt; releaseTask (lgcColMngService.release) EDIT — 서버가 M
     <bpmn:sequenceFlow id="flow_exclude_end" sourceRef="excludeTask" targetRef="end_exclude" />
     <bpmn:sequenceFlow id="flow_release" name="release" sourceRef="actionGateway" targetRef="releaseTask" />
     <bpmn:sequenceFlow id="flow_release_end" sourceRef="releaseTask" targetRef="end_release" />
+    <bpmn:serviceTask id="dictSearchTask" name="사전 컬럼 찾기" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="dictSearch" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColDictSearchRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_dictSearch</bpmn:incoming>
+      <bpmn:outgoing>flow_dictSearch_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_dictSearch" name="사전 컬럼 찾기 완료">
+      <bpmn:incoming>flow_dictSearch_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_dictSearch" name="dictSearch" sourceRef="actionGateway" targetRef="dictSearchTask" />
+    <bpmn:sequenceFlow id="flow_dictSearch_end" sourceRef="dictSearchTask" targetRef="end_dictSearch" />
+    <bpmn:serviceTask id="tokenSimTask" name="분해 낱말 의미 유사도" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="tokenSim" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTokenSimRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_tokenSim</bpmn:incoming>
+      <bpmn:outgoing>flow_tokenSim_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_tokenSim" name="분해 낱말 의미 유사도 완료">
+      <bpmn:incoming>flow_tokenSim_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_tokenSim" name="tokenSim" sourceRef="actionGateway" targetRef="tokenSimTask" />
+    <bpmn:sequenceFlow id="flow_tokenSim_end" sourceRef="tokenSimTask" targetRef="end_tokenSim" />
+    <bpmn:serviceTask id="targetSearchTask" name="등록 대상 목록" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="targetSearch" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTargetSearchRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_targetSearch</bpmn:incoming>
+      <bpmn:outgoing>flow_targetSearch_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_targetSearch" name="등록 대상 목록 완료">
+      <bpmn:incoming>flow_targetSearch_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_targetSearch" name="targetSearch" sourceRef="actionGateway" targetRef="targetSearchTask" />
+    <bpmn:sequenceFlow id="flow_targetSearch_end" sourceRef="targetSearchTask" targetRef="end_targetSearch" />
+    <bpmn:serviceTask id="targetAddTask" name="등록 대상 넣기" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="targetAdd" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTargetRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_targetAdd</bpmn:incoming>
+      <bpmn:outgoing>flow_targetAdd_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_targetAdd" name="등록 대상 넣기 완료">
+      <bpmn:incoming>flow_targetAdd_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_targetAdd" name="targetAdd" sourceRef="actionGateway" targetRef="targetAddTask" />
+    <bpmn:sequenceFlow id="flow_targetAdd_end" sourceRef="targetAddTask" targetRef="end_targetAdd" />
+    <bpmn:serviceTask id="targetRemoveTask" name="등록 대상 빼기" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="targetRemove" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTargetRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_targetRemove</bpmn:incoming>
+      <bpmn:outgoing>flow_targetRemove_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_targetRemove" name="등록 대상 빼기 완료">
+      <bpmn:incoming>flow_targetRemove_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_targetRemove" name="targetRemove" sourceRef="actionGateway" targetRef="targetRemoveTask" />
+    <bpmn:sequenceFlow id="flow_targetRemove_end" sourceRef="targetRemoveTask" targetRef="end_targetRemove" />
+    <bpmn:serviceTask id="mapSaveTask" name="사전 컬럼 맵핑" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="mapSave" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColMapSaveRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_mapSave</bpmn:incoming>
+      <bpmn:outgoing>flow_mapSave_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_mapSave" name="사전 컬럼 맵핑 완료">
+      <bpmn:incoming>flow_mapSave_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_mapSave" name="mapSave" sourceRef="actionGateway" targetRef="mapSaveTask" />
+    <bpmn:sequenceFlow id="flow_mapSave_end" sourceRef="mapSaveTask" targetRef="end_mapSave" />
+    <bpmn:serviceTask id="mapSaveBatchTask" name="사전 컬럼 맵핑 여러 건" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="mapSaveBatch" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColMapBatchRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_mapSaveBatch</bpmn:incoming>
+      <bpmn:outgoing>flow_mapSaveBatch_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_mapSaveBatch" name="사전 컬럼 맵핑 여러 건 완료">
+      <bpmn:incoming>flow_mapSaveBatch_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_mapSaveBatch" name="mapSaveBatch" sourceRef="actionGateway" targetRef="mapSaveBatchTask" />
+    <bpmn:sequenceFlow id="flow_mapSaveBatch_end" sourceRef="mapSaveBatchTask" targetRef="end_mapSaveBatch" />
+    <bpmn:serviceTask id="mapCancelTask" name="사전 컬럼 맵핑 해제" camunda:class="lgcColMngService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="mapCancel" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColMapSaveRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_mapCancel</bpmn:incoming>
+      <bpmn:outgoing>flow_mapCancel_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_mapCancel" name="사전 컬럼 맵핑 해제 완료">
+      <bpmn:incoming>flow_mapCancel_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_mapCancel" name="mapCancel" sourceRef="actionGateway" targetRef="mapCancelTask" />
+    <bpmn:sequenceFlow id="flow_mapCancel_end" sourceRef="mapCancelTask" targetRef="end_mapCancel" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="lgcColMng">
@@ -435,6 +579,150 @@ action=release -&gt; releaseTask (lgcColMngService.release) EDIT — 서버가 M
       <bpmndi:BPMNEdge id="flow_release_end_di" bpmnElement="flow_release_end">
         <di:waypoint x="480" y="1300" />
         <di:waypoint x="560" y="1300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="dictSearchTask_di" bpmnElement="dictSearchTask">
+        <dc:Bounds x="380" y="1380" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_dictSearch_di" bpmnElement="end_dictSearch">
+        <dc:Bounds x="560" y="1402" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_dictSearch_di" bpmnElement="flow_dictSearch">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="1420" />
+        <di:waypoint x="380" y="1420" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_dictSearch_end_di" bpmnElement="flow_dictSearch_end">
+        <di:waypoint x="480" y="1420" />
+        <di:waypoint x="560" y="1420" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="tokenSimTask_di" bpmnElement="tokenSimTask">
+        <dc:Bounds x="380" y="1500" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_tokenSim_di" bpmnElement="end_tokenSim">
+        <dc:Bounds x="560" y="1522" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_tokenSim_di" bpmnElement="flow_tokenSim">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="1540" />
+        <di:waypoint x="380" y="1540" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="64" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_tokenSim_end_di" bpmnElement="flow_tokenSim_end">
+        <di:waypoint x="480" y="1540" />
+        <di:waypoint x="560" y="1540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="targetSearchTask_di" bpmnElement="targetSearchTask">
+        <dc:Bounds x="380" y="1620" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_targetSearch_di" bpmnElement="end_targetSearch">
+        <dc:Bounds x="560" y="1642" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_targetSearch_di" bpmnElement="flow_targetSearch">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="1660" />
+        <di:waypoint x="380" y="1660" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="96" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_targetSearch_end_di" bpmnElement="flow_targetSearch_end">
+        <di:waypoint x="480" y="1660" />
+        <di:waypoint x="560" y="1660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="targetAddTask_di" bpmnElement="targetAddTask">
+        <dc:Bounds x="380" y="1740" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_targetAdd_di" bpmnElement="end_targetAdd">
+        <dc:Bounds x="560" y="1762" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_targetAdd_di" bpmnElement="flow_targetAdd">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="1780" />
+        <di:waypoint x="380" y="1780" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="72" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_targetAdd_end_di" bpmnElement="flow_targetAdd_end">
+        <di:waypoint x="480" y="1780" />
+        <di:waypoint x="560" y="1780" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="targetRemoveTask_di" bpmnElement="targetRemoveTask">
+        <dc:Bounds x="380" y="1860" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_targetRemove_di" bpmnElement="end_targetRemove">
+        <dc:Bounds x="560" y="1882" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_targetRemove_di" bpmnElement="flow_targetRemove">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="1900" />
+        <di:waypoint x="380" y="1900" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="96" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_targetRemove_end_di" bpmnElement="flow_targetRemove_end">
+        <di:waypoint x="480" y="1900" />
+        <di:waypoint x="560" y="1900" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="mapSaveTask_di" bpmnElement="mapSaveTask">
+        <dc:Bounds x="380" y="1980" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_mapSave_di" bpmnElement="end_mapSave">
+        <dc:Bounds x="560" y="2002" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_mapSave_di" bpmnElement="flow_mapSave">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2020" />
+        <di:waypoint x="380" y="2020" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_mapSave_end_di" bpmnElement="flow_mapSave_end">
+        <di:waypoint x="480" y="2020" />
+        <di:waypoint x="560" y="2020" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="mapSaveBatchTask_di" bpmnElement="mapSaveBatchTask">
+        <dc:Bounds x="380" y="2100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_mapSaveBatch_di" bpmnElement="end_mapSaveBatch">
+        <dc:Bounds x="560" y="2122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_mapSaveBatch_di" bpmnElement="flow_mapSaveBatch">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2140" />
+        <di:waypoint x="380" y="2140" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="96" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_mapSaveBatch_end_di" bpmnElement="flow_mapSaveBatch_end">
+        <di:waypoint x="480" y="2140" />
+        <di:waypoint x="560" y="2140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="mapCancelTask_di" bpmnElement="mapCancelTask">
+        <dc:Bounds x="380" y="2220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_mapCancel_di" bpmnElement="end_mapCancel">
+        <dc:Bounds x="560" y="2242" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_mapCancel_di" bpmnElement="flow_mapCancel">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2260" />
+        <di:waypoint x="380" y="2260" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="72" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_mapCancel_end_di" bpmnElement="flow_mapCancel_end">
+        <di:waypoint x="480" y="2260" />
+        <di:waypoint x="560" y="2260" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

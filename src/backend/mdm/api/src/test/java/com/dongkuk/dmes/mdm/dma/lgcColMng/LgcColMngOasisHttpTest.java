@@ -344,7 +344,277 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         assertFalse(none.path("meta").path("success").asBoolean(true), "대상이 없으면 막는다");
     }
 
+    // ── 사람 맵핑(mapSave·mapCancel·dictSearch) ───────────────────────
+
+    @Test
+    void H10_사전_찾기와_사전에_있는_컬럼_강제_연결은_행_단위다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_THK", "코일두께"), row("MESAPUSER", "TB_M47_B", "COIL_THK", "코일두께"),
+                row("MESAPUSER", "TB_M47_A", "COIL_DEV", "코일편차"));
+        runCleanAndSplit();
+        long mother = insertColumn("모코일 두께", "MOTHER_COIL_THK");
+        long coil = insertColumn("코일 두께", "COIL_THK");
+
+        JsonNode found = result(post("dictSearch", STEWARD, json.createObjectNode().put("keyword", "coil_thk")));
+        assertEquals(2, found.path("rows").size(), found.toString());
+        assertEquals("COIL_THK", found.path("rows").get(0).path("physName").asText(), "물리명이 같은 컬럼이 맨 앞");
+
+        long a = lgcId("TB_M47_A", "COIL_THK");
+        long b = lgcId("TB_M47_B", "COIL_THK");
+        ObjectNode p = json.createObjectNode();
+        p.putArray("lgcColIds").add(b);
+        p.putObject("target").put("colId", mother);
+        JsonNode saved = result(post("mapSave", STD_ADMIN, p));
+        assertEquals(mother, saved.path("colId").asLong());
+        assertFalse(saved.path("created").asBoolean(true));
+        assertEquals(1, saved.path("mapped").asInt());
+        assertEquals("NAMED", statOf(b));
+        assertEquals("SPLIT", statOf(a), "고른 행만 바뀐다");
+
+        // 용어 대기 행도 사람이 고르면 잇는다(강제)
+        long dev = lgcId("TB_M47_A", "COIL_DEV");
+        ObjectNode pd = json.createObjectNode();
+        pd.putArray("lgcColIds").add(dev);
+        pd.putObject("target").put("colId", coil);
+        result(post("mapSave", STD_ADMIN, pd));
+        assertEquals("NAMED", statOf(dev));
+
+        ObjectNode pa = json.createObjectNode();
+        pa.putArray("lgcColIds").add(a);
+        pa.putObject("target").put("colId", coil);
+        result(post("mapSave", STD_ADMIN, pa));
+        Map<String, Object> rule = jdbc.queryForMap("SELECT COL_ID, RULE_STAT, RULE_TP, C_USR_ID FROM TB_MDM_COL_MAP_RULE WHERE LGC_COL_ID = ?", a);
+        assertEquals(coil, ((Number) rule.get("COL_ID")).longValue());
+        assertEquals("DRAFT", rule.get("RULE_STAT"));
+        assertNull(rule.get("RULE_TP"));
+        assertEquals("stdadmin", rule.get("C_USR_ID"), "누가 맵핑했는지 감사 칸에 남는다");
+
+        // 같은 COLUMN_NAME 이 서로 다른 사전 컬럼 — 「여러 개」
+        JsonNode view = result(post("view", STEWARD, json.createObjectNode().put("columnName", "COIL_THK")));
+        assertTrue(view.path("mapMulti").asBoolean(false), view.toString());
+        assertEquals(2, view.path("maps").size());
+        assertEquals("COIL_THK", view.path("suggest").path("phys").asText());
+        assertEquals(coil, view.path("suggest").path("dictColId").asLong());
+        JsonNode search = result(post("search", STEWARD, json.createObjectNode().put("keyword", "COIL_THK")));
+        JsonNode grp = search.path("rows").get(0);
+        assertEquals(2, grp.path("mapColCnt").asInt(), grp.toString());
+        assertTrue(grp.path("mapMulti").asBoolean(false));
+        JsonNode tables = result(post("tables", STEWARD, json.createObjectNode().put("columnName", "COIL_THK")));
+        assertEquals("MOTHER_COIL_THK", tables.path("rows").get(1).path("colPhys").asText(), tables.toString());
+        assertEquals("DRAFT", tables.path("rows").get(1).path("mapStat").asText());
+
+        // 다시 맵핑하면 바뀐다(초안) — 같은 행에 규칙은 하나
+        ObjectNode remap = json.createObjectNode();
+        remap.putArray("lgcColIds").add(b);
+        remap.putObject("target").put("colId", coil);
+        result(post("mapSave", STD_ADMIN, remap));
+        assertEquals(1, count("TB_MDM_COL_MAP_RULE WHERE LGC_COL_ID = " + b));
+        assertEquals(coil, jdbc.queryForObject("SELECT COL_ID FROM TB_MDM_COL_MAP_RULE WHERE LGC_COL_ID = ?", Long.class, b));
+        assertEquals(2, jdbc.queryForObject("SELECT RULE_VER FROM TB_MDM_COL_MAP_RULE WHERE LGC_COL_ID = ?", Integer.class, b));
+    }
+
+    @Test
+    void H11_새_이름은_사전_저장으로_만들고_모르는_낱말이면_XV201_로_막는다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_THK", "코일두께"), row("MESAPUSER", "TB_M47_B", "COIL_THK", "코일두께"),
+                row("MESAPUSER", "TB_M47_A", "COIL_DEV", "코일편차"));
+        runCleanAndSplit();
+
+        ObjectNode p = json.createObjectNode().put("columnName", "coil_thk");
+        p.putObject("target").put("logical", "코일 두께").put("phys", "COIL_THK");
+        JsonNode saved = result(post("mapSave", STD_ADMIN, p));
+        assertTrue(saved.path("created").asBoolean(false), saved.toString());
+        assertEquals(2, saved.path("mapped").asInt());
+        long colId = saved.path("colId").asLong();
+        assertEquals("COIL_THK", jdbc.queryForObject("SELECT PHYS_NAME FROM TB_MDM_COLUMN WHERE COLUMN_ID = ?", String.class, colId));
+        assertNull(jdbc.queryForObject("SELECT DOMAIN_ID FROM TB_MDM_COLUMN WHERE COLUMN_ID = ?", Long.class, colId));
+        assertEquals(2, count("TB_MDM_COL_MAP_RULE WHERE COL_ID = " + colId));
+        assertEquals("NAMED", stat("MESAPUSER", "COIL_THK"));
+
+        // 같은 물리명·다른 논리명 — force 가 없으면 MDM019, 있으면 그 컬럼에 잇는다
+        ObjectNode other = json.createObjectNode().put("columnName", "COIL_DEV");
+        other.putObject("target").put("logical", "코일 두께값").put("phys", "COIL_THK");
+        JsonNode refused = post("mapSave", STD_ADMIN, other);
+        assertFalse(refused.path("meta").path("success").asBoolean(true), refused.toString());
+        assertTrue(refused.path("meta").path("message").asText().startsWith(MdmErrorCode.COLUMN_DUPLICATED.defaultMessage()), refused.toString());
+        other.put("force", true);
+        assertEquals(colId, result(post("mapSave", STD_ADMIN, other)).path("colId").asLong());
+
+        // 모르는 낱말(편차) — XV-201, 사전도 맵핑도 그대로
+        int before = count("TB_MDM_COLUMN");
+        ObjectNode blocked = json.createObjectNode().put("columnName", "COIL_DEV");
+        blocked.putObject("target").put("logical", "코일 편차").put("phys", "COIL_DEV");
+        JsonNode err = post("mapSave", STD_ADMIN, blocked);
+        assertFalse(err.path("meta").path("success").asBoolean(true));
+        assertTrue(err.path("meta").path("message").asText().contains("용어 대상 「편차」이(가) 아직 등록되지 않았습니다."), err.toString());
+        assertEquals(before, count("TB_MDM_COLUMN"));
+
+        // 담당자는 맵핑 못 한다
+        JsonNode steward = post("mapSave", STEWARD, p);
+        assertFalse(steward.path("meta").path("success").asBoolean(true));
+    }
+
+    @Test
+    void H12_해제는_초안을_지우고_상태를_되돌리며_사전_컬럼은_남기고_확정이면_막는다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_THK", "코일두께"), row("MESAPUSER", "TB_M47_B", "COIL_THK", "코일두께"),
+                row("MESAPUSER", "TB_M47_A", "COIL_DEV", "코일편차"));
+        runCleanAndSplit();
+        long colId = insertColumn("코일 두께", "COIL_THK");
+        ObjectNode p = json.createObjectNode().put("columnName", "COIL_THK");
+        p.putObject("target").put("colId", colId);
+        result(post("mapSave", STD_ADMIN, p));
+        ObjectNode pd = json.createObjectNode().put("columnName", "COIL_DEV");
+        pd.putObject("target").put("colId", colId);
+        result(post("mapSave", STD_ADMIN, pd));
+
+        // 보류·되돌리기 — 맵핑은 남고 되돌리면 이름 확정
+        ObjectNode hold = json.createObjectNode();
+        hold.putArray("columnNames").add("COIL_DEV");
+        result(post("hold", STD_ADMIN, hold));
+        assertEquals(1, count("TB_MDM_COL_MAP_RULE WHERE LGC_COL_ID = " + lgcId("TB_M47_A", "COIL_DEV")));
+        result(post("release", STD_ADMIN, hold));
+        assertEquals("NAMED", stat("MESAPUSER", "COIL_DEV"));
+
+        // 다시 분해(사람 수정)해도 이름 확정·맵핑 그대로
+        long a = lgcId("TB_M47_A", "COIL_THK");
+        ObjectNode edit = json.createObjectNode().put("cleanCmt", "코일 폭");
+        edit.putArray("ids").add(a);
+        JsonNode edited = result(post("editClean", STD_ADMIN, edit));
+        assertEquals("NAMED", edited.path("rows").get(0).path("procStat").asText(), edited.toString());
+        assertEquals("COIL_WTH", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE LGC_COL_ID = ?", String.class, a));
+        assertEquals(1, count("TB_MDM_COL_MAP_RULE WHERE LGC_COL_ID = " + a));
+
+        JsonNode canceled = result(post("mapCancel", STD_ADMIN, json.createObjectNode().put("columnName", "COIL_THK")));
+        assertEquals(2, canceled.path("canceled").asInt(), canceled.toString());
+        assertEquals("SPLIT", stat("MESAPUSER", "COIL_THK"));
+        assertEquals(1, count("TB_MDM_COLUMN WHERE COLUMN_ID = " + colId), "사전 컬럼은 지우지 않는다");
+        ObjectNode devIds = json.createObjectNode();
+        devIds.putArray("lgcColIds").add(lgcId("TB_M47_A", "COIL_DEV"));
+        result(post("mapCancel", STD_ADMIN, devIds));
+        assertEquals("TERM_WAIT", stat("MESAPUSER", "COIL_DEV"), "분해 결과 상태로");
+
+        // 확정된 맵핑은 바꾸지도 풀지도 못한다
+        result(post("mapSave", STD_ADMIN, p));
+        jdbc.update("UPDATE TB_MDM_COL_MAP_RULE SET RULE_STAT = 'CONFIRMED' WHERE LGC_COL_ID = ?", a);
+        JsonNode noCancel = post("mapCancel", STD_ADMIN, json.createObjectNode().put("columnName", "COIL_THK"));
+        assertFalse(noCancel.path("meta").path("success").asBoolean(true), noCancel.toString());
+        assertTrue(noCancel.path("meta").path("message").asText().contains("확정된 맵핑"), noCancel.toString());
+        JsonNode noSave = post("mapSave", STD_ADMIN, p);
+        assertFalse(noSave.path("meta").path("success").asBoolean(true));
+        assertEquals(2, count("TB_MDM_COL_MAP_RULE WHERE COL_ID = " + colId));
+    }
+
+    // ── 등록 대상·여러 건 맵핑·의미 유사도 ───────────────────────────
+
+    @Test
+    void H13_등록_대상을_넣고_목록에서_보며_여러_건을_항목마다_저장한다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_THK", "코일두께"), row("MESAPUSER", "TB_M47_B", "COIL_THK", "코일두께"),
+                row("MESAPUSER", "TB_M47_A", "COIL_DEV", "코일 편차"), row("MESAPUSER", "TB_M47_A", "COIL_WTH", "코일폭"));
+        runCleanAndSplit();
+        ObjectNode exclude = json.createObjectNode();
+        exclude.putArray("columnNames").add("COIL_WTH");
+        result(post("exclude", STD_ADMIN, exclude));
+
+        ObjectNode add = json.createObjectNode();
+        add.putArray("columnNames").add("COIL_THK").add("COIL_DEV").add("COIL_WTH");
+        assertEquals(3, result(post("targetAdd", STD_ADMIN, add)).path("added").asInt(), "제외 행은 건너뛴다");
+        assertEquals("stdadmin", jdbc.queryForObject("SELECT MAX(REG_TGT_BY) FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'COIL_THK'", String.class));
+        JsonNode searchY = result(post("search", STEWARD, json.createObjectNode().put("regTarget", "Y")));
+        assertEquals(2, searchY.path("totalCount").asInt(), searchY.toString());
+        assertEquals("Y", searchY.path("rows").get(0).path("regTarget").asText());
+
+        JsonNode list = result(post("targetSearch", STEWARD, json.createObjectNode()));
+        assertEquals(2, list.path("totalCount").asInt(), list.toString());
+        assertEquals(2, list.path("counts").path("UNMAPPED").asInt());
+        JsonNode thk = list.path("rows").get(0);
+        assertEquals("COIL_THK", thk.path("columnName").asText());
+        assertEquals(2, thk.path("lgcColIds").size());
+        JsonNode dev = list.path("rows").get(1);
+        assertEquals("편차", dev.path("unknownWords").get(0).asText(), dev.toString());
+
+        long colId = insertColumn("코일 두께", "COIL_THK");
+        ObjectNode batch = json.createObjectNode();
+        ArrayNode items = batch.putArray("items");
+        ObjectNode i1 = items.addObject();
+        i1.set("lgcColIds", thk.path("lgcColIds"));
+        i1.putObject("target").put("colId", colId);
+        ObjectNode i2 = items.addObject();
+        i2.set("lgcColIds", dev.path("lgcColIds"));
+        i2.putObject("target").put("logical", "코일 편차").put("phys", "COIL_DEV");
+        JsonNode r = result(post("mapSaveBatch", STD_ADMIN, batch));
+        assertEquals(1, r.path("okCount").asInt(), r.toString());
+        assertEquals(1, r.path("failCount").asInt());
+        assertTrue(r.path("results").get(0).path("ok").asBoolean(false));
+        assertTrue(r.path("results").get(1).path("message").asText().contains("편차"), r.toString());
+        assertEquals("NAMED", stat("MESAPUSER", "COIL_THK"), "앞 항목은 저장된 채 남는다");
+        assertEquals("TERM_WAIT", stat("MESAPUSER", "COIL_DEV"));
+
+        JsonNode draft = result(post("targetSearch", STEWARD, json.createObjectNode().put("mapStat", "DRAFT")));
+        assertEquals(1, draft.path("totalCount").asInt(), draft.toString());
+        assertEquals("코일 두께", draft.path("rows").get(0).path("mapColName").asText());
+
+        JsonNode removed = result(post("targetRemove", STD_ADMIN, add));
+        assertEquals(3, removed.path("removed").asInt());
+        assertEquals(0, result(post("targetSearch", STEWARD, json.createObjectNode())).path("totalCount").asInt());
+        assertEquals(2, count("TB_MDM_COL_MAP_RULE"), "대상에서 빼도 맵핑은 남는다");
+    }
+
+    @Test
+    void H14_분해_낱말_유사도는_인코더가_꺼져도_토큰을_돌려준다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_DEV", "코일 편차"));
+        runCleanAndSplit();
+        JsonNode r = result(post("tokenSim", STEWARD, json.createObjectNode().put("columnName", "COIL_DEV")));
+        assertEquals(2, r.path("tokens").size(), r.toString());
+        assertEquals("코일", r.path("tokens").get(0).path("surface").asText());
+        assertTrue(r.has("encoderEnabled"));
+        if (!r.path("encoderEnabled").asBoolean(true)) {
+            assertTrue(r.path("tokens").get(0).path("candidates").isEmpty());
+            assertTrue(r.path("tokens").get(0).path("matchScore").isNull());
+        }
+    }
+
+    @Test
+    void H15_여러_건_맵핑은_항목마다_새_사전_컬럼을_만들어_잇는다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_WTH", "코일폭"), row("MESAPUSER", "TB_M47_B", "COIL_WTH", "코일폭"),
+                row("MESAPUSER", "TB_M47_A", "COIL_THK", "코일두께"));
+        runCleanAndSplit();
+        ObjectNode batch = json.createObjectNode();
+        ArrayNode items = batch.putArray("items");
+        ObjectNode i1 = items.addObject();
+        i1.putArray("lgcColIds").add(lgcId("TB_M47_A", "COIL_WTH")).add(lgcId("TB_M47_B", "COIL_WTH"));
+        i1.putObject("target").put("logical", "코일 폭").put("phys", "COIL_WTH");
+        ObjectNode i2 = items.addObject();
+        i2.putArray("lgcColIds").add(lgcId("TB_M47_A", "COIL_THK"));
+        i2.putObject("target").put("logical", "코일 두께").put("phys", "COIL_THK");
+
+        JsonNode r = result(post("mapSaveBatch", STD_ADMIN, batch));
+
+        assertEquals(2, r.path("okCount").asInt(), r.toString());
+        for (int i = 0; i < 2; i++) {
+            JsonNode one = r.path("results").get(i);
+            assertTrue(one.path("created").asBoolean(false), one.toString());
+            long colId = one.path("colId").asLong();
+            assertEquals(i == 0 ? "COIL_WTH" : "COIL_THK",
+                    jdbc.queryForObject("SELECT PHYS_NAME FROM TB_MDM_COLUMN WHERE COLUMN_ID = ?", String.class, colId));
+            assertEquals(i == 0 ? 2 : 1, count("TB_MDM_COL_MAP_RULE WHERE COL_ID = " + colId));
+        }
+        assertEquals("NAMED", stat("MESAPUSER", "COIL_WTH"));
+        assertEquals("NAMED", stat("MESAPUSER", "COIL_THK"));
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────
+
+    private long insertColumn(String name, String phys) {
+        jdbc.update("INSERT INTO TB_MDM_COLUMN (COLUMN_NAME, PHYS_NAME) VALUES (?, ?)", name, phys);
+        return jdbc.queryForObject("SELECT COLUMN_ID FROM TB_MDM_COLUMN WHERE PHYS_NAME = ?", Long.class, phys);
+    }
+
+    private long lgcId(String table, String column) {
+        return jdbc.queryForObject("SELECT LGC_COL_ID FROM TB_MDM_LGC_COL WHERE TABLE_NAME = ? AND COLUMN_NAME = ?", Long.class,
+                table, column);
+    }
+
+    private String statOf(long id) {
+        return jdbc.queryForObject("SELECT PROC_STAT FROM TB_MDM_LGC_COL WHERE LGC_COL_ID = ?", String.class, id);
+    }
 
     private JsonNode uploadAll(ObjectNode... rows) throws Exception {
         return result(post("upload", STD_ADMIN, uploadParams(null, true, rows)));

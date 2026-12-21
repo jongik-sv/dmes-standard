@@ -120,6 +120,18 @@ public class MdmLgcCol extends CactusAuditEntity {
     @Column(name = "MEMO")
     private String memo;
 
+    /** 컬럼 등록 대상(탭 ③ 바구니) 여부 — {@code Y}·{@code N}(mdm V24). */
+    @Column(name = "REG_TGT_YN", nullable = false)
+    private String regTgtYn = "N";
+
+    /** 등록 대상에 넣은 일시. */
+    @Column(name = "REG_TGT_AT")
+    private java.time.LocalDateTime regTgtAt;
+
+    /** 등록 대상에 넣은 사용자 아이디. */
+    @Column(name = "REG_TGT_BY")
+    private String regTgtBy;
+
     protected MdmLgcCol() {
         // JPA 기본 생성자
     }
@@ -159,6 +171,9 @@ public class MdmLgcCol extends CactusAuditEntity {
     public String getPlaceholderYn() { return placeholderYn; }
     public String getExclRsn() { return exclRsn; }
     public String getMemo() { return memo; }
+    public String getRegTgtYn() { return regTgtYn; }
+    public java.time.LocalDateTime getRegTgtAt() { return regTgtAt; }
+    public String getRegTgtBy() { return regTgtBy; }
 
     public void setLoadId(Long v) { this.loadId = v; }
     public void setSrcSys(String v) { this.srcSys = v; }
@@ -186,4 +201,7 @@ public class MdmLgcCol extends CactusAuditEntity {
     public void setPlaceholderYn(String v) { this.placeholderYn = v; }
     public void setExclRsn(String v) { this.exclRsn = v; }
     public void setMemo(String v) { this.memo = v; }
+    public void setRegTgtYn(String v) { this.regTgtYn = v; }
+    public void setRegTgtAt(java.time.LocalDateTime v) { this.regTgtAt = v; }
+    public void setRegTgtBy(String v) { this.regTgtBy = v; }
 }

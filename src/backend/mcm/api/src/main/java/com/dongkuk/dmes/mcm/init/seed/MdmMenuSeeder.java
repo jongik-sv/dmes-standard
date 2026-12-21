@@ -135,7 +135,8 @@ public final class MdmMenuSeeder extends SeedSupport {
 
     /**
      * 기존 컬럼 관리(lgcColMng) — 2026-12-21 기존 컬럼 이관 설계 §12.2, 기능설계서 §1.2·§6·§7.3. 이미 채운 DB 는 mcm-core Flyway
-     * V53__mdm_legacy_column_screen 이 같은 행을 넣는다(시더와 같은 값이라 어느 쪽이 먼저여도 중복이 없다).
+     * V53__mdm_legacy_column_screen 이 같은 행을 넣고, V54__mdm_legacy_column_map_actions 가 뒤에 생긴 동작 7개(dictSearch·tokenSim·
+     * targetSearch·targetAdd·targetRemove·mapSaveBatch·mapCancel)를 더한다(시더와 같은 값이라 어느 쪽이 먼저여도 중복이 없다).
      *
      * <p>메뉴는 용어·도메인(dma) 아래 컬럼 사전 바로 다음이다. 형제 순서는 MENU_SEQ(숫자) → MENU_ID 라서 컬럼 사전과 같은 004 를 주면
      * columnMng 다음·erdEdit(005) 앞에 놓인다.
@@ -149,14 +150,14 @@ public final class MdmMenuSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent(objectId, "기존 컬럼 관리", "mdm");
         insertMcmSecMenuIfAbsent(objectId, "004", "기존 컬럼 관리", "dma", objectId);
         // 조회 — 담당자 포함
-        String viewActions = "search,tables,view,candSearch,candView,mapSearch";
+        String viewActions = "search,tables,view,candSearch,candView,mapSearch,dictSearch,tokenSim,targetSearch";
         // 확인 저장 — 조회 이상(담당자도, B-102·B-103)
         String confirmSaveActions = "candSave";
         // 편집 — 표준 관리자
         // (변수 이름을 그룹 매트릭스의 editActions 와 다르게 둔다 — MdmOasisActionVocabularyTest 가 그 선언을 문자열로 찾는다)
-        String lgcEditActions = "upload,uploadType,clean,split,editClean,hold,exclude,release,"
+        String lgcEditActions = "upload,uploadType,clean,split,editClean,hold,exclude,release,targetAdd,targetRemove,"
                 + "candRegister,candHold,candReject,refUpload,compoundSuggest,registerAlias,cancelAlias,"
-                + "mapSave,groupSame,domainDraft,numReplace,numCancel";
+                + "mapSave,mapSaveBatch,mapCancel,groupSame,domainDraft,numReplace,numCancel";
         // LLM 실행 — 표준 관리자(사용량 때문에 편집과 따로 둔다)
         String llmActions = "boundaryStart,inferStart,inferStatus,inferStop";
         ensureRolePerm("MDM_STD_ADMIN", objectId,

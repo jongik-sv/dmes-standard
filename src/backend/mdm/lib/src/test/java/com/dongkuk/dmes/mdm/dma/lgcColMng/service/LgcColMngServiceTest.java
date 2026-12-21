@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,7 +20,14 @@ import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.mdm.common.security.MdmCurrentUser;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
 import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
+import com.dongkuk.dmes.mdm.dma.columnMng.dto.ColumnMngSaveRequest;
+import com.dongkuk.dmes.mdm.dma.columnMng.service.ColumnMngService;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColBatchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColDictSearchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColMapBatchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColMapSaveRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTargetRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTargetSearchRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColEditCleanRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColSearchRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColStateRequest;
@@ -39,6 +47,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
  * 기존 컬럼 관리 서비스 단위 시험 — 역할 가드, 다듬기·분해 배치의 단위 처리, 상세·관련 테이블 조립. SQL 은 가짜(Mockito)이고 실제 SQL 은
@@ -49,12 +59,17 @@ class LgcColMngServiceTest {
     private LgcColReader reader;
     private LgcColWriter writer;
     private MdmTermRepository termRepository;
+    private ColumnMngService columnMngService;
+    private PlatformTransactionManager txManager;
 
     @BeforeEach
     void setUp() {
         reader = mock(LgcColReader.class);
         writer = mock(LgcColWriter.class);
         termRepository = mock(MdmTermRepository.class);
+        columnMngService = mock(ColumnMngService.class);
+        txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenAnswer(i -> new SimpleTransactionStatus());
         when(termRepository.findAll()).thenReturn(List.of(term("코일", "COIL"), term("두께", "THK")));
     }
 
@@ -70,7 +85,7 @@ class LgcColMngServiceTest {
                 return Set.of(roles);
             }
         });
-        return new LgcColMngService(reader, writer, termRepository, guard);
+        return new LgcColMngService(reader, writer, termRepository, guard, columnMngService, mock(LgcTokenSimilarity.class), txManager);
     }
 
     private static MdmTerm term(String name, String abbr) {
@@ -90,12 +105,18 @@ class LgcColMngServiceTest {
                 x -> x.editClean(new LgcColEditCleanRequest()),
                 x -> x.hold(new LgcColStateRequest()),
                 x -> x.exclude(new LgcColStateRequest()),
-                x -> x.release(new LgcColStateRequest()));
+                x -> x.release(new LgcColStateRequest()),
+                x -> x.mapSave(new LgcColMapSaveRequest()),
+                x -> x.mapCancel(new LgcColMapSaveRequest()),
+                x -> x.mapSaveBatch(new LgcColMapBatchRequest()),
+                x -> x.targetAdd(new LgcColTargetRequest()),
+                x -> x.targetRemove(new LgcColTargetRequest()));
         for (Function<LgcColMngService, Object> w : writes) {
             BusinessException e = assertThrows(BusinessException.class, () -> w.apply(s));
             assertTrue(e.getMessage().startsWith(MdmErrorCode.STD_ADMIN_ROLE_REQUIRED.defaultMessage()), e.getMessage());
         }
         verifyNoInteractions(writer);
+        verifyNoInteractions(columnMngService);
     }
 
     @Test
@@ -293,5 +314,272 @@ class LgcColMngServiceTest {
         assertNull(LgcColMngService.mode(java.util.Arrays.asList(null, null)));
         assertEquals("HOLD", LgcColMngService.leastDone(List.of("SPLIT", "HOLD", "NEW")));
         assertFalse(LgcColMngService.nextAction("TERM_WAIT", List.of("약품")).isEmpty());
+    }
+
+    // ── 관련 테이블 — 빈 설명·타입은 표시 없음(2026-12-21 사용자) ─────
+
+    @Test
+    void 설명이나_타입이_비면_다름_표시를_하지_않는다() {
+        when(reader.rowsOf("COIL_THK", false)).thenReturn(new ArrayList<>(List.of(
+                row(1, "코일 두께", "NUMBER(10,2)", false),
+                row(2, "코일 두께", "NUMBER(10,2)", false),
+                row(3, null, null, false),
+                row(4, "  ", " ", false))));
+        LgcColTablesRequest req = new LgcColTablesRequest();
+        req.setColumnName("COIL_THK");
+
+        Map<String, Object> out = service("MDM_STEWARD").tables(req);
+
+        assertEquals(Map.of("ALL", 4, "DESC_DIFF", 0, "TYPE_DIFF", 0, "EXCL_CAND", 0), out.get("counts"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("rows");
+        assertTrue(rows.stream().noneMatch(r -> Boolean.TRUE.equals(r.get("descDiff")) || Boolean.TRUE.equals(r.get("typeDiff"))));
+        assertFalse(LgcColMngService.diffFrom(null, "a"));
+        assertFalse(LgcColMngService.diffFrom("  ", "a"));
+        assertTrue(LgcColMngService.diffFrom("b", "a"));
+        assertNull(LgcColMngService.mode(List.of(" ", "")), "빈칸만 있으면 대표 값이 없다");
+    }
+
+    // ── 사전 맵핑 ───────────────────────────────────────────────────
+
+    private static LgcColWriter.MapRow mapRow(long id, String stat, boolean mapped, boolean confirmed) {
+        return new LgcColWriter.MapRow(id, "COIL_THK", stat, mapped, confirmed);
+    }
+
+    private static LgcColMapSaveRequest mapReq(List<Long> ids, Map<String, Object> target, Boolean force) {
+        LgcColMapSaveRequest r = new LgcColMapSaveRequest();
+        r.setLgcColIds(ids);
+        r.setTarget(target);
+        r.setForce(force);
+        return r;
+    }
+
+    private static Map<String, Object> dict(long id, String name, String phys) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("colId", id);
+        m.put("columnName", name);
+        m.put("physName", phys);
+        return m;
+    }
+
+    @Test
+    void 사전에_있는_컬럼은_용어_대기_행도_강제로_잇고_이름_확정으로_둔다() {
+        when(writer.mapRows(List.of(5L, 6L))).thenReturn(List.of(mapRow(5, "TERM_WAIT", false, false), mapRow(6, "NAMED", true, false)));
+        when(reader.dictColumns(List.of(77L))).thenReturn(Map.of(77L, dict(77, "모코일 ID", "MOTHER_COIL_ID")));
+
+        Map<String, Object> out = service("MDM_STD_ADMIN").mapSave(mapReq(List.of(5L, 6L), Map.of("colId", 77), null));
+
+        verify(writer).upsertMapRules(List.of(5L, 6L), 77L);
+        verify(writer).markNamed(List.of(5L, 6L));
+        verify(columnMngService, never()).save(any(), any(), any());
+        assertEquals(77L, out.get("colId"));
+        assertEquals(false, out.get("created"));
+        assertEquals(2, out.get("mapped"));
+    }
+
+    @Test
+    void 사전에_없는_이름은_컬럼_사전_저장으로_만들고_잇는다() {
+        when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "SPLIT", false, false)));
+        when(reader.dictColIdByPhys("COIL_THK")).thenReturn(null);
+        when(columnMngService.save(any(), anyList(), anyList())).thenReturn(Map.of("columnId", 99L));
+
+        Map<String, Object> out = service("MDM_STD_ADMIN").mapSave(
+                mapReq(List.of(5L), Map.of("logical", " 코일  두께 ", "phys", " coil_thk "), null));
+
+        ArgumentCaptor<ColumnMngSaveRequest> cap = ArgumentCaptor.forClass(ColumnMngSaveRequest.class);
+        verify(columnMngService).save(cap.capture(), eq(List.of()), eq(List.of()));
+        assertEquals("코일 두께", cap.getValue().getColumnName());
+        assertEquals("COIL_THK", cap.getValue().getPhysName());
+        assertNull(cap.getValue().getDomainId(), "도메인·타입은 비운다");
+        verify(writer).upsertMapRules(List.of(5L), 99L);
+        assertEquals(true, out.get("created"));
+    }
+
+    @Test
+    void 새_컬럼은_모르는_낱말이_있으면_XV201_로_막고_아무것도_쓰지_않는다() {
+        when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "TERM_WAIT", false, false)));
+        when(reader.dictColIdByPhys(any())).thenReturn(null);
+        LgcColMngService s = service("MDM_STD_ADMIN");
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> s.mapSave(mapReq(List.of(5L), Map.of("logical", "코일 편차", "phys", "COIL_DEV"), null)));
+        assertTrue(e.getMessage().contains("용어 대상 「편차」이(가) 아직 등록되지 않았습니다."), e.getMessage());
+
+        BusinessException star = assertThrows(BusinessException.class,
+                () -> s.mapSave(mapReq(List.of(5L), Map.of("logical", "코일 두께", "phys", "COIL_***"), null)));
+        assertTrue(star.getMessage().contains("아직 등록되지 않았습니다"), star.getMessage());
+        verify(columnMngService, never()).save(any(), any(), any());
+        verify(writer, never()).upsertMapRules(anyList(), anyLong());
+    }
+
+    @Test
+    void 같은_물리명이_논리명만_다르면_force_일_때만_그_컬럼에_잇는다() {
+        when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "SPLIT", false, false)));
+        when(reader.dictColIdByPhys("COIL_THK")).thenReturn(40L);
+        when(reader.dictColumns(List.of(40L))).thenReturn(Map.of(40L, dict(40, "코일두께값", "COIL_THK")));
+        LgcColMngService s = service("MDM_STD_ADMIN");
+        Map<String, Object> target = Map.of("logical", "코일 두께", "phys", "COIL_THK");
+
+        BusinessException e = assertThrows(BusinessException.class, () -> s.mapSave(mapReq(List.of(5L), target, false)));
+        assertTrue(e.getMessage().startsWith(MdmErrorCode.COLUMN_DUPLICATED.defaultMessage()), e.getMessage());
+        verify(writer, never()).upsertMapRules(anyList(), anyLong());
+
+        Map<String, Object> out = s.mapSave(mapReq(List.of(5L), target, true));
+        verify(writer).upsertMapRules(List.of(5L), 40L);
+        assertEquals(false, out.get("created"));
+    }
+
+    @Test
+    void 확정된_맵핑_규칙_확정_제외_행은_바꾸지_않는다() {
+        LgcColMngService s = service("MDM_STD_ADMIN");
+        Map<String, Object> target = Map.of("colId", 77);
+        when(writer.mapRows(List.of(1L))).thenReturn(List.of(mapRow(1, "NAMED", true, true)));
+        when(writer.mapRows(List.of(2L))).thenReturn(List.of(mapRow(2, "RULED", true, false)));
+        when(writer.mapRows(List.of(3L))).thenReturn(List.of(mapRow(3, "EXCLUDED", false, false)));
+
+        assertTrue(assertThrows(BusinessException.class, () -> s.mapSave(mapReq(List.of(1L), target, null)))
+                .getMessage().contains("확정된 맵핑"));
+        assertThrows(BusinessException.class, () -> s.mapSave(mapReq(List.of(2L), target, null)));
+        assertTrue(assertThrows(BusinessException.class, () -> s.mapSave(mapReq(List.of(3L), target, null)))
+                .getMessage().contains("제외한 기존 컬럼"));
+        assertThrows(BusinessException.class, () -> s.mapSave(mapReq(List.of(9L), target, null)), "없는 행");
+        verify(writer, never()).upsertMapRules(anyList(), anyLong());
+    }
+
+    @Test
+    void COLUMN_NAME_으로_고르면_제외_보류를_뺀_행이다() {
+        when(writer.mapCandidateIds("COIL_THK")).thenReturn(List.of(5L, 6L));
+        when(writer.mapRows(List.of(5L, 6L))).thenReturn(List.of(mapRow(5, "SPLIT", false, false), mapRow(6, "SPLIT", false, false)));
+        when(reader.dictColumns(List.of(77L))).thenReturn(Map.of(77L, dict(77, "코일 두께", "COIL_THK")));
+        LgcColMapSaveRequest req = mapReq(null, Map.of("colId", "77"), null);
+        req.setColumnName("coil_thk");
+
+        assertEquals(2, service("MDM_STD_ADMIN").mapSave(req).get("mapped"));
+        verify(writer).upsertMapRules(List.of(5L, 6L), 77L);
+    }
+
+    @Test
+    void 맵핑_해제는_초안을_지우고_상태를_되돌리며_확정이면_막는다() {
+        when(writer.mappedIds("COIL_THK")).thenReturn(List.of(5L, 6L));
+        when(writer.mapRows(List.of(5L, 6L))).thenReturn(List.of(mapRow(5, "NAMED", true, false), mapRow(6, "HOLD", true, false)));
+        when(writer.deleteDraftMapRules(List.of(5L, 6L))).thenReturn(2);
+        LgcColMapSaveRequest req = new LgcColMapSaveRequest();
+        req.setColumnName("COIL_THK");
+        LgcColMngService s = service("MDM_STD_ADMIN");
+
+        assertEquals(2, s.mapCancel(req).get("canceled"));
+        verify(writer).unmarkNamed(List.of(5L, 6L));
+        verify(columnMngService, never()).save(any(), any(), any());
+
+        when(writer.mapRows(List.of(7L))).thenReturn(List.of(mapRow(7, "NAMED", true, true)));
+        assertThrows(BusinessException.class, () -> s.mapCancel(mapReq(List.of(7L), null, null)));
+        verify(writer, never()).deleteDraftMapRules(List.of(7L));
+    }
+
+    @Test
+    void 맵핑_여러_건은_항목마다_트랜잭션을_따로_열고_실패만_알린다() {
+        when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "SPLIT", false, false)));
+        when(writer.mapRows(List.of(6L))).thenReturn(List.of(mapRow(6, "SPLIT", false, true)));
+        when(reader.dictColumns(List.of(77L))).thenReturn(Map.of(77L, dict(77, "코일 두께", "COIL_THK")));
+        LgcColMapBatchRequest req = new LgcColMapBatchRequest();
+        req.setItems(List.of(
+                Map.of("lgcColIds", List.of(5), "target", Map.of("colId", 77)),
+                Map.of("lgcColIds", List.of(6), "target", Map.of("colId", 77)),
+                Map.of("target", Map.of("colId", 77))));
+
+        Map<String, Object> out = service("MDM_STD_ADMIN").mapSaveBatch(req);
+
+        assertEquals(1, out.get("okCount"));
+        assertEquals(2, out.get("failCount"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> results = (List<Map<String, Object>>) out.get("results");
+        assertEquals(true, results.get(0).get("ok"));
+        assertEquals(77L, results.get(0).get("colId"));
+        assertEquals(false, results.get(1).get("ok"));
+        assertTrue(((String) results.get(1).get("message")).contains("확정된 맵핑"), results.toString());
+        assertEquals(false, results.get(2).get("ok"));
+        verify(txManager, org.mockito.Mockito.times(2)).getTransaction(any()); // 셋째는 항목 검사에서 걸려 트랜잭션을 열지 않는다
+        verify(txManager).rollback(any());
+        verify(writer).upsertMapRules(List.of(5L), 77L);
+    }
+
+    @Test
+    void 사전_찾기는_담당자도_하고_건수는_기본_50_최대_200() {
+        when(reader.dictSearch(any(), anyInt())).thenReturn(List.of());
+        LgcColDictSearchRequest req = new LgcColDictSearchRequest();
+        req.setKeyword(" coil ");
+        service("MDM_STEWARD").dictSearch(req);
+        verify(reader).dictSearch("coil", 50);
+        req.setLimit(9999);
+        service("MDM_STEWARD").dictSearch(req);
+        verify(reader).dictSearch("coil", 200);
+    }
+
+    // ── 등록 대상 ───────────────────────────────────────────────────
+
+    @Test
+    void 등록_대상_넣기_빼기는_ID_와_COLUMN_NAME_을_합친다() {
+        when(writer.idsOfColumnNames(List.of("COIL_THK"))).thenReturn(List.of(5L, 6L));
+        when(writer.targetAdd(List.of(1L, 5L, 6L))).thenReturn(3);
+        when(writer.targetRemove(List.of(1L))).thenReturn(1);
+        LgcColTargetRequest req = new LgcColTargetRequest();
+        req.setLgcColIds(List.of(1L));
+        req.setColumnNames(List.of("coil_thk"));
+        LgcColMngService s = service("MDM_STD_ADMIN");
+
+        assertEquals(3, s.targetAdd(req).get("added"));
+        req.setColumnNames(null);
+        assertEquals(1, s.targetRemove(req).get("removed"));
+    }
+
+    @Test
+    void 등록_대상_목록은_묶음마다_행_ID_모르는_낱말_같은_물리명_사전을_싣는다() {
+        Map<String, Object> g = new LinkedHashMap<>();
+        g.put("key", LgcColReader.targetKey("COIL_DEV", "코일 편차"));
+        g.put("columnName", "COIL_DEV");
+        g.put("propPhys", "COIL_***");
+        g.put("mapColId", null);
+        Map<String, Object> g2 = new LinkedHashMap<>();
+        g2.put("key", LgcColReader.targetKey("COIL_THK", null));
+        g2.put("columnName", "COIL_THK");
+        g2.put("propPhys", "COIL_THK");
+        g2.put("mapColId", 77L);
+        when(reader.targetPage(any(), any(), anyInt(), anyInt())).thenReturn(new ArrayList<>(List.of(g, g2)));
+        when(reader.targetRows(List.of("COIL_DEV", "COIL_THK"))).thenReturn(List.of(
+                new LgcColReader.TargetRow(5L, LgcColReader.targetKey("COIL_DEV", "코일 편차"),
+                        "{\"tokens\":[{\"surface\":\"코일\",\"status\":\"MATCHED\"},{\"surface\":\"편차\",\"status\":\"UNKNOWN\"},"
+                                + "{\"surface\":\"2\",\"status\":\"UNKNOWN\",\"numeric\":true}]}"),
+                new LgcColReader.TargetRow(6L, LgcColReader.targetKey("COIL_DEV", "코일 편차"), null),
+                new LgcColReader.TargetRow(7L, LgcColReader.targetKey("COIL_THK", null), null)));
+        when(reader.dictColIdsByPhys(List.of("COIL_THK"))).thenReturn(Map.of("COIL_THK", 40L));
+        when(reader.dictColumns(List.of(77L))).thenReturn(Map.of(77L, dict(77, "코일 두께", "COIL_THK")));
+        when(reader.targetCounts(any())).thenReturn(Map.of("ALL", 2, "UNMAPPED", 1, "DRAFT", 1, "CONFIRMED", 0, "MIXED", 0));
+        LgcColTargetSearchRequest req = new LgcColTargetSearchRequest();
+        req.setMapStat("all");
+
+        Map<String, Object> out = service("MDM_STEWARD").targetSearch(req);
+
+        assertEquals(2, out.get("totalCount"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("rows");
+        assertEquals(List.of(5L, 6L), rows.get(0).get("lgcColIds"));
+        assertEquals(List.of("편차"), rows.get(0).get("unknownWords"));
+        assertNull(rows.get(0).get("dictColId"));
+        assertEquals("BLOCKED", rows.get(0).get("dictStat"));
+        assertEquals(List.of(7L), rows.get(1).get("lgcColIds"));
+        assertEquals(40L, rows.get(1).get("dictColId"));
+        assertEquals("EXISTS", rows.get(1).get("dictStat"));
+        assertEquals("코일 두께", rows.get(1).get("mapColName"));
+
+        req.setMapStat("WHAT");
+        assertThrows(BusinessException.class, () -> service("MDM_STEWARD").targetSearch(req));
+    }
+
+    @Test
+    void 되돌릴_때_맵핑이_있으면_이름_확정이다() {
+        assertEquals("NAMED", LgcColRules.releasedState(true, false, true, true, true));
+        assertEquals("RULED", LgcColRules.releasedState(true, true, true, true, false));
+        assertEquals("TERM_WAIT", LgcColRules.releasedState(false, false, true, true, true));
+        assertEquals("NEW", LgcColRules.releasedState(false, false, false, false, false));
     }
 }

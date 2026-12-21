@@ -20,6 +20,8 @@ public class LgcColSearchRequest {
     private String splitFilter;
     /** S-006 상태 탭 — {@code ALL}, 처리 상태 코드 하나, 또는 {@code MIXED}(상태 섞임). 묶음 상태(가장 덜 된 상태)로 거른다. */
     private String procStat;
+    /** 등록 대상 — {@code Y}(대상 행이 하나라도 있는 묶음)·{@code N}(대상 행이 없는 묶음). 비면 전체. */
+    private String regTarget;
     /** 쪽 번호(1부터). 비면 1. */
     private Integer page;
     /** 한 쪽 행 수. 비면 200, 최대 1000. */
@@ -31,6 +33,7 @@ public class LgcColSearchRequest {
     public String getKeyword() { return keyword; }
     public String getSplitFilter() { return splitFilter; }
     public String getProcStat() { return procStat; }
+    public String getRegTarget() { return regTarget; }
     public Integer getPage() { return page; }
     public Integer getPageSize() { return pageSize; }
 
@@ -38,6 +41,7 @@ public class LgcColSearchRequest {
     public void setTblGrp(String v) { this.tblGrp = v; }
     public void setTableName(String v) { this.tableName = v; }
     public void setKeyword(String v) { this.keyword = v; }
+    public void setRegTarget(String v) { this.regTarget = v; }
     public void setSplitFilter(String v) { this.splitFilter = v; }
     public void setProcStat(String v) { this.procStat = v; }
     public void setPage(Integer v) { this.page = v; }

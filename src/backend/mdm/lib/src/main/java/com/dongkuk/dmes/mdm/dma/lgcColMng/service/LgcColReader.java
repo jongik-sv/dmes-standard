@@ -27,6 +27,13 @@ public class LgcColReader {
     static final String TYPE_TEXT = "CASE WHEN A.DATA_TYPE IS NULL THEN NULL WHEN A.DATA_LEN IS NULL THEN A.DATA_TYPE"
             + " ELSE A.DATA_TYPE || '(' || A.DATA_LEN || CASE WHEN A.DATA_SCALE IS NOT NULL THEN ',' || A.DATA_SCALE END || ')' END";
 
+    /**
+     * 행마다 맵핑 규칙 하나 — 사전 컬럼·규칙 상태. 한 행의 규칙은 모두 같은 사전 컬럼을 가리킨다({@code LgcColWriter#upsertMapRules}).
+     * 확정된 규칙이 하나라도 있으면 {@code CONFIRMED}({@code 'CONFIRMED' < 'DRAFT'}).
+     */
+    static final String MAP_PER_ROW = "(SELECT R.LGC_COL_ID, MIN(R.RULE_ID) RULE_ID, MIN(R.COL_ID) COL_ID, MIN(R.RULE_STAT) RULE_STAT"
+            + " FROM TB_MDM_COL_MAP_RULE R GROUP BY R.LGC_COL_ID)";
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public LgcColReader(JdbcTemplate jdbc) {
@@ -88,14 +95,26 @@ public class LgcColReader {
                     + "                       WHERE  " + String.join("\n                       AND    ", sub) + ")");
         }
         String whereSql = where.isEmpty() ? "" : "WHERE  " + String.join("\nAND    ", where) + "\n";
+        // 등록 대상 — 묶음 조건(대상 행이 하나라도 있는지)
+        String regTarget = code(req.getRegTarget());
+        String groupWhere = "";
+        if (regTarget != null) {
+            groupWhere = switch (regTarget) {
+                case "Y" -> "WHERE  A.TGT_CNT > 0";
+                case "N" -> "WHERE  A.TGT_CNT = 0";
+                default -> throw com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid("등록 대상 조건은 Y·N 중 하나입니다: " + regTarget);
+            };
+        }
         String rankCase = rankCase();
         String sql = """
                 WITH F AS (
                 SELECT A.COLUMN_NAME, A.COMMENTS, A.CLEAN_CMT, A.PROP_LOGICAL, A.PROP_PHYS, A.PLACEHOLDER_YN, A.PROC_STAT
-                     , A.EXCL_CAND_YN
+                     , A.EXCL_CAND_YN, A.REG_TGT_YN
+                     , M.COL_ID MAP_COL_ID
                      , %s TYPE_TEXT
                      , %s STAT_RANK
                 FROM   TB_MDM_LGC_COL A
+                LEFT JOIN %s M ON M.LGC_COL_ID = A.LGC_COL_ID
                 %s)
                 , G AS (
                 SELECT A.COLUMN_NAME
@@ -112,14 +131,19 @@ public class LgcColReader {
                      , MIN(A.STAT_RANK) MIN_RANK
                      , COUNT(DISTINCT A.PROC_STAT) STAT_CNT
                      , SUM(CASE A.EXCL_CAND_YN WHEN 'Y' THEN 1 ELSE 0 END) EXCL_CAND_CNT
+                     , COUNT(A.MAP_COL_ID) MAPPED_CNT
+                     , COUNT(DISTINCT A.MAP_COL_ID) MAP_COL_CNT
+                     , MIN(A.MAP_COL_ID) MAP_COL_ID
+                     , SUM(CASE A.REG_TGT_YN WHEN 'Y' THEN 1 ELSE 0 END) TGT_CNT
                 FROM   F A
                 GROUP BY A.COLUMN_NAME)
                 , H AS (
                 SELECT A.*
                      , %s GRP_STAT
                      , CASE WHEN A.STAT_CNT > 1 THEN 'Y' ELSE 'N' END MIXED_YN
-                FROM   G A)
-                """.formatted(TYPE_TEXT, rankCase, whereSql, stateDecode());
+                FROM   G A
+                %s)
+                """.formatted(TYPE_TEXT, rankCase, MAP_PER_ROW, whereSql, stateDecode(), groupWhere);
         return new Filter(sql, p);
     }
 
@@ -155,6 +179,7 @@ public class LgcColReader {
         String sql = f.withSql() + """
                 SELECT A.COLUMN_NAME, A.TBL_CNT, A.DESC_CNT, A.REP_CMT, A.REP_CLEAN, A.REP_LOGICAL, A.REP_PHYS, A.PHYS_CNT
                      , A.PLACEHOLDER_YN, A.REP_TYPE, A.TYPE_CNT, A.GRP_STAT, A.MIXED_YN, A.EXCL_CAND_CNT
+                     , A.MAPPED_CNT, A.MAP_COL_CNT, A.MAP_COL_ID, A.TGT_CNT
                 FROM   H A
                 %sORDER BY A.TBL_CNT DESC, A.COLUMN_NAME
                 OFFSET :off ROWS FETCH NEXT :size ROWS ONLY""".formatted(stat);
@@ -177,6 +202,14 @@ public class LgcColReader {
         m.put("typeText", rs.getString("REP_TYPE"));
         m.put("typeCnt", rs.getInt("TYPE_CNT"));
         m.put("exclCandCnt", rs.getInt("EXCL_CAND_CNT"));
+        // 맵핑 — 맵핑한 행 수, 서로 다른 사전 컬럼 수(2 이상이면 「여러 개」), 하나뿐일 때의 사전 컬럼 ID(이름은 서비스가 붙인다)
+        int mapColCnt = rs.getInt("MAP_COL_CNT");
+        m.put("mappedCnt", rs.getInt("MAPPED_CNT"));
+        m.put("mapColCnt", mapColCnt);
+        m.put("mapMulti", mapColCnt > 1);
+        m.put("mapColId", mapColCnt == 1 ? rs.getLong("MAP_COL_ID") : null);
+        int tgt = rs.getInt("TGT_CNT");
+        m.put("regTarget", tgt == 0 ? "N" : tgt == rs.getInt("TBL_CNT") ? "Y" : "PART");
         return m;
     }
 
@@ -208,6 +241,7 @@ public class LgcColReader {
                 SELECT A.PROC_STAT
                      , COUNT(*) CNT
                 FROM   F A
+                WHERE  A.COLUMN_NAME IN (SELECT B.COLUMN_NAME FROM H B)
                 GROUP BY A.PROC_STAT""", f.params(), rs -> {
             out.put(rs.getString("PROC_STAT"), rs.getInt("CNT"));
             all[0] += rs.getInt("CNT");
@@ -321,9 +355,12 @@ public class LgcColReader {
                      , %s TYPE_TEXT
                      , A.NULL_YN, A.PK_SEQ, A.TYPE_SRC, A.PROC_STAT, A.SPLIT_DONE_YN, A.PROP_LOGICAL, A.PROP_PHYS
                      , A.PLACEHOLDER_YN, A.EXCL_CAND_YN, A.EXCL_RSN, A.MEMO, A.LOAD_ID%s
+                     , M.RULE_ID MAP_RULE_ID, M.COL_ID MAP_COL_ID, M.RULE_STAT MAP_STAT, C.COLUMN_NAME DICT_NAME, C.PHYS_NAME DICT_PHYS
                 FROM   TB_MDM_LGC_COL A
+                LEFT JOIN %s M ON M.LGC_COL_ID = A.LGC_COL_ID
+                LEFT JOIN TB_MDM_COLUMN C ON C.COLUMN_ID = M.COL_ID
                 WHERE  A.COLUMN_NAME = :columnName
-                ORDER BY A.OWNER, A.TABLE_NAME""".formatted(TYPE_TEXT, withSplit ? ", A.CLEAN_RULES, A.SPLIT_JSON" : "");
+                ORDER BY A.OWNER, A.TABLE_NAME""".formatted(TYPE_TEXT, withSplit ? ", A.CLEAN_RULES, A.SPLIT_JSON" : "", MAP_PER_ROW);
         return jdbc.query(sql, new MapSqlParameterSource("columnName", columnName.trim().toUpperCase(Locale.ROOT)), (rs, i) -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("lgcColId", rs.getLong("LGC_COL_ID"));
@@ -351,12 +388,238 @@ public class LgcColReader {
             m.put("exclRsn", rs.getString("EXCL_RSN"));
             m.put("memo", rs.getString("MEMO"));
             m.put("loadId", rs.getLong("LOAD_ID"));
+            // 사전 맵핑(TB_MDM_COL_MAP_RULE) — 없으면 모두 null
+            m.put("colId", rs.getObject("MAP_COL_ID", Long.class));
+            m.put("colName", rs.getString("DICT_NAME"));
+            m.put("colPhys", rs.getString("DICT_PHYS"));
+            m.put("mapStat", rs.getString("MAP_STAT"));
+            m.put("mapRuleId", rs.getObject("MAP_RULE_ID", Long.class));
             if (withSplit) {
                 m.put("cleanRules", rs.getString("CLEAN_RULES"));
                 m.put("splitJson", rs.getString("SPLIT_JSON"));
             }
             return m;
         });
+    }
+
+    // ── 등록 대상 목록(targetSearch) ─────────────────────────────────
+
+    /** 탭 ③ 맵핑 상태 묶음 값. */
+    public static final List<String> TARGET_MAP_STATS = List.of("UNMAPPED", "DRAFT", "CONFIRMED", "MIXED");
+
+    /**
+     * 등록 대상 행을 (COLUMN_NAME, 설명) 으로 묶은 CTE({@code H}). 설명 = 다듬은 설명, 없으면 원문({@code view.descs} 와 같은 단위).
+     * 묶음 맵핑 상태: 맵핑 없음 {@code UNMAPPED}, 모든 행이 한 사전 컬럼에 초안 {@code DRAFT}·확정 {@code CONFIRMED}, 그 밖은 {@code MIXED}
+     * (일부만 맵핑, 사전 컬럼이 여럿, 초안·확정 섞임).
+     */
+    static Filter targetFilter(String keyword) {
+        MapSqlParameterSource p = new MapSqlParameterSource();
+        String kw = "";
+        if (keyword != null && !keyword.isBlank()) {
+            kw = "AND    (A.COLUMN_NAME LIKE :kw ESCAPE '\\' OR UPPER(A.CLEAN_CMT) LIKE :kw ESCAPE '\\'"
+                    + " OR UPPER(A.COMMENTS) LIKE :kw ESCAPE '\\' OR UPPER(A.PROP_LOGICAL) LIKE :kw ESCAPE '\\'"
+                    + " OR A.PROP_PHYS LIKE :kw ESCAPE '\\')\n";
+            p.addValue("kw", LgcColRules.likeUpper(keyword));
+        }
+        String sql = """
+                WITH T AS (
+                SELECT A.LGC_COL_ID, A.COLUMN_NAME, A.OWNER, A.TABLE_NAME, A.CLEAN_CMT, A.COMMENTS
+                     , NVL(A.CLEAN_CMT, A.COMMENTS) DESC_KEY
+                     , A.PROP_LOGICAL, A.PROP_PHYS, A.PLACEHOLDER_YN
+                     , %s TYPE_TEXT
+                     , M.COL_ID MAP_COL_ID, M.RULE_STAT MAP_STAT
+                FROM   TB_MDM_LGC_COL A
+                LEFT JOIN %s M ON M.LGC_COL_ID = A.LGC_COL_ID
+                WHERE  A.REG_TGT_YN = 'Y'
+                %s)
+                , G AS (
+                SELECT A.COLUMN_NAME, A.DESC_KEY
+                     , MAX(A.CLEAN_CMT) CLEAN_CMT
+                     , STATS_MODE(A.COMMENTS) REP_CMT
+                     , COUNT(*) ROW_CNT
+                     , COUNT(DISTINCT A.OWNER || '.' || A.TABLE_NAME) TBL_CNT
+                     , STATS_MODE(A.PROP_LOGICAL) REP_LOGICAL
+                     , STATS_MODE(A.PROP_PHYS) REP_PHYS
+                     , MAX(A.PLACEHOLDER_YN) PLACEHOLDER_YN
+                     , STATS_MODE(A.TYPE_TEXT) REP_TYPE
+                     , COUNT(A.MAP_COL_ID) MAPPED_CNT
+                     , COUNT(DISTINCT A.MAP_COL_ID) MAP_COL_CNT
+                     , MIN(A.MAP_COL_ID) MAP_COL_ID
+                     , SUM(CASE A.MAP_STAT WHEN 'CONFIRMED' THEN 1 ELSE 0 END) CONF_CNT
+                FROM   T A
+                GROUP BY A.COLUMN_NAME, A.DESC_KEY)
+                , H AS (
+                SELECT A.*
+                     , CASE WHEN A.MAPPED_CNT = 0 THEN 'UNMAPPED'
+                            WHEN A.MAPPED_CNT = A.ROW_CNT AND A.MAP_COL_CNT = 1 AND A.CONF_CNT = 0 THEN 'DRAFT'
+                            WHEN A.MAPPED_CNT = A.ROW_CNT AND A.MAP_COL_CNT = 1 AND A.CONF_CNT = A.ROW_CNT THEN 'CONFIRMED'
+                            ELSE 'MIXED' END GRP_MAP_STAT
+                FROM   G A)
+                """.formatted(TYPE_TEXT, MAP_PER_ROW, kw);
+        return new Filter(sql, p);
+    }
+
+    /** 등록 대상 묶음 한 쪽 — 행 수 많은 순. {@code mapStat} 은 null(전체) 또는 {@link #TARGET_MAP_STATS} 하나. */
+    public List<Map<String, Object>> targetPage(Filter f, String mapStat, int offset, int size) {
+        MapSqlParameterSource p = new MapSqlParameterSource(f.params().getValues())
+                .addValue("off", offset).addValue("size", size);
+        String stat = "";
+        if (mapStat != null) {
+            stat = "WHERE  A.GRP_MAP_STAT = :mapStat\n";
+            p.addValue("mapStat", mapStat);
+        }
+        return jdbc.query(f.withSql() + """
+                SELECT A.*
+                FROM   H A
+                %sORDER BY A.ROW_CNT DESC, A.COLUMN_NAME, A.DESC_KEY
+                OFFSET :off ROWS FETCH NEXT :size ROWS ONLY""".formatted(stat), p, (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            String columnName = rs.getString("COLUMN_NAME");
+            String descKey = rs.getString("DESC_KEY");
+            m.put("key", targetKey(columnName, descKey));
+            m.put("columnName", columnName);
+            m.put("cleanCmt", rs.getString("CLEAN_CMT"));
+            m.put("comments", rs.getString("REP_CMT"));
+            m.put("descKey", descKey);
+            m.put("rowCnt", rs.getInt("ROW_CNT"));
+            m.put("tableCnt", rs.getInt("TBL_CNT"));
+            m.put("propLogical", rs.getString("REP_LOGICAL"));
+            m.put("propPhys", rs.getString("REP_PHYS"));
+            m.put("placeholder", "Y".equals(rs.getString("PLACEHOLDER_YN")));
+            m.put("typeText", rs.getString("REP_TYPE"));
+            int mapColCnt = rs.getInt("MAP_COL_CNT");
+            m.put("mappedCnt", rs.getInt("MAPPED_CNT"));
+            m.put("mapColCnt", mapColCnt);
+            m.put("mapColId", mapColCnt == 1 ? rs.getLong("MAP_COL_ID") : null);
+            String stat0 = rs.getString("GRP_MAP_STAT");
+            m.put("mapStat", "UNMAPPED".equals(stat0) ? null : stat0);
+            return m;
+        });
+    }
+
+    /** 등록 대상 묶음 맵핑 상태별 수 — {@code ALL}·{@link #TARGET_MAP_STATS}. */
+    public Map<String, Integer> targetCounts(Filter f) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        out.put("ALL", 0);
+        TARGET_MAP_STATS.forEach(s -> out.put(s, 0));
+        int[] all = {0};
+        jdbc.query(f.withSql() + """
+                SELECT A.GRP_MAP_STAT, COUNT(*) CNT
+                FROM   H A
+                GROUP BY A.GRP_MAP_STAT""", f.params(), rs -> {
+            out.put(rs.getString(1), rs.getInt(2));
+            all[0] += rs.getInt(2);
+        });
+        out.put("ALL", all[0]);
+        return out;
+    }
+
+    /** 등록 대상 행 하나 — 묶음 키와 분해 결과(대상 목록의 행 ID·모르는 낱말용). */
+    public record TargetRow(long lgcColId, String key, String splitJson) {
+    }
+
+    /** COLUMN_NAME 들의 등록 대상 행(ID 순). */
+    public List<TargetRow> targetRows(Collection<String> columnNames) {
+        List<String> list = columnNames.stream().distinct().toList();
+        List<TargetRow> out = new ArrayList<>();
+        for (List<String> chunk : LgcColWriter.chunks(list)) {
+            out.addAll(jdbc.query("""
+                    SELECT A.LGC_COL_ID, A.COLUMN_NAME, NVL(A.CLEAN_CMT, A.COMMENTS) DESC_KEY, A.SPLIT_JSON
+                    FROM   TB_MDM_LGC_COL A
+                    WHERE  A.REG_TGT_YN = 'Y'
+                    AND    A.COLUMN_NAME IN (:names)
+                    ORDER BY A.LGC_COL_ID""", new MapSqlParameterSource("names", chunk),
+                    (rs, i) -> new TargetRow(rs.getLong(1), targetKey(rs.getString(2), rs.getString(3)), rs.getString(4))));
+        }
+        return out;
+    }
+
+    /** 대상 묶음 키 — {@code COLUMN_NAME} + 줄바꿈 + 설명(없으면 빈 글자). */
+    public static String targetKey(String columnName, String descKey) {
+        return columnName + "\n" + (descKey == null ? "" : descKey);
+    }
+
+    /** 물리명 → 같은 물리명의 사전 컬럼 ID. */
+    public Map<String, Long> dictColIdsByPhys(Collection<String> physNames) {
+        List<String> list = physNames.stream().filter(s -> s != null && !s.isBlank()).distinct().toList();
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (List<String> chunk : LgcColWriter.chunks(list)) {
+            jdbc.query("""
+                    SELECT A.PHYS_NAME, A.COLUMN_ID
+                    FROM   TB_MDM_COLUMN A
+                    WHERE  A.PHYS_NAME IN (:phys)""", new MapSqlParameterSource("phys", chunk),
+                    rs -> {
+                        out.put(rs.getString(1), rs.getLong(2));
+                    });
+        }
+        return out;
+    }
+
+    // ── 사전 컬럼(dictSearch·mapSave) ─────────────────────────────────
+
+    /** 사전 컬럼 한 줄의 칸 — 타입·길이·소수는 컬럼 값, 비면(도메인을 고른 컬럼) 도메인 값. */
+    private static final String DICT_SELECT = """
+            SELECT A.COLUMN_ID, A.COLUMN_NAME, A.PHYS_NAME, A.DOMAIN_ID, D.DOMAIN_NAME
+                 , NVL(A.DATA_TYPE, D.DATA_TYPE) DATA_TYPE
+                 , CASE WHEN A.DATA_TYPE IS NOT NULL THEN A.LENGTH ELSE D.LENGTH END LEN
+                 , CASE WHEN A.DATA_TYPE IS NOT NULL THEN A.SCALE ELSE D.SCALE END SCL
+            FROM   TB_MDM_COLUMN A
+            LEFT JOIN TB_MDM_DOMAIN D ON D.DOMAIN_ID = A.DOMAIN_ID
+            """;
+
+    /**
+     * 사전 컬럼 찾기 — 논리명·물리명 부분 일치(대소문자 무시). 물리명이 검색어와 같은 컬럼을 맨 앞에, 나머지는 논리명 순. 검색어가 비면 논리명
+     * 순 앞쪽 {@code limit} 건.
+     */
+    public List<Map<String, Object>> dictSearch(String keyword, int limit) {
+        MapSqlParameterSource p = new MapSqlParameterSource("limit", limit);
+        String where = "";
+        String order = "A.COLUMN_NAME, A.COLUMN_ID";
+        if (keyword != null && !keyword.isBlank()) {
+            where = "WHERE  (UPPER(A.COLUMN_NAME) LIKE :kw ESCAPE '\\' OR UPPER(A.PHYS_NAME) LIKE :kw ESCAPE '\\')\n";
+            order = "CASE WHEN UPPER(A.PHYS_NAME) = :exact OR UPPER(A.COLUMN_NAME) = :exact THEN 0 ELSE 1 END, " + order;
+            p.addValue("kw", LgcColRules.likeUpper(keyword)).addValue("exact", keyword.trim().toUpperCase(Locale.ROOT));
+        }
+        return jdbc.query(DICT_SELECT + where + "ORDER BY " + order + "\nFETCH FIRST :limit ROWS ONLY", p,
+                (rs, i) -> dictRow(rs));
+    }
+
+    /** 사전 컬럼 ID → 한 줄(없는 ID 는 빠진다). */
+    public Map<Long, Map<String, Object>> dictColumns(Collection<Long> colIds) {
+        List<Long> list = colIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        Map<Long, Map<String, Object>> out = new LinkedHashMap<>();
+        for (List<Long> chunk : LgcColWriter.chunks(list)) {
+            jdbc.query(DICT_SELECT + "WHERE  A.COLUMN_ID IN (:ids)", new MapSqlParameterSource("ids", chunk), rs -> {
+                Map<String, Object> m = dictRow(rs);
+                out.put((Long) m.get("colId"), m);
+            });
+        }
+        return out;
+    }
+
+    /** 물리명이 같은 사전 컬럼 ID. 없으면 null. */
+    public Long dictColIdByPhys(String phys) {
+        if (phys == null || phys.isBlank()) {
+            return null;
+        }
+        List<Long> ids = jdbc.queryForList("""
+                SELECT A.COLUMN_ID
+                FROM   TB_MDM_COLUMN A
+                WHERE  A.PHYS_NAME = :phys""", new MapSqlParameterSource("phys", phys), Long.class);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    private static Map<String, Object> dictRow(ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("colId", rs.getLong("COLUMN_ID"));
+        m.put("columnName", rs.getString("COLUMN_NAME"));
+        m.put("physName", rs.getString("PHYS_NAME"));
+        m.put("domainId", rs.getObject("DOMAIN_ID", Long.class));
+        m.put("domainName", rs.getString("DOMAIN_NAME"));
+        m.put("dataType", rs.getString("DATA_TYPE"));
+        m.put("length", rs.getObject("LEN", Integer.class));
+        m.put("scale", rs.getObject("SCL", Integer.class));
+        return m;
     }
 
     /** 참고 사전에서 낱말이 같은 항목(최대 50). 참고 자료일 뿐이다(설계 §2). */

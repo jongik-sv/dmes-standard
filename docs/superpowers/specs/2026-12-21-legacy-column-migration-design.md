@@ -82,6 +82,7 @@
 | `PROP_LOGICAL` · `PROP_PHYS` | 분해로 나온 새 논리명·물리명(가안 포함) |
 | `PLACEHOLDER_YN` | 가안 여부(용어 대상이 섞임) |
 | `EXCL_RSN` · `MEMO` | 제외·보류 사유 |
+| `REG_TGT_YN` · `REG_TGT_AT` · `REG_TGT_BY` | 등록 대상 여부(`Y`·`N`, 기본 `N`)·넣은 일시·넣은 사번. mdm V24 로 추가(§10.2) |
 
 - 사전 연결(`COL_ID`)은 두지 않는다 — 맵핑 테이블(§5.3)이 갖는다.
 - 다시 올리면 유일 키로 비교해 바뀐 행만 반영한다. 없어진 행은 지우지 않고 「제외(원본에 없음)」로 둔다.
@@ -317,6 +318,22 @@
 - 바뀐 이름은 컬럼 이력(메타 변경 기록)에 남긴다.
 - 결정 기록: D-174(결정 14 변경).
 
+### 10.2 사람이 고르는 맵핑·등록 대상(2026-12-21 사용자)
+
+사용자: 「사람이 바꿔서 맵핑을 등록할 수 있어야」, 「컬럼 등록 대상으로 등록하고 대상을 보면서 한번에 작업」, 「분해한 용어들이 임베딩 모델로 각각 유사도가 보이면」.
+
+- 맵핑 단위는 기존 컬럼 행(`LGC_COL_ID`)이다. 같은 COLUMN_NAME 이라도 행마다 다른 사전 컬럼에 이을 수 있다.
+- 사전에 있는 컬럼을 고르면(`mapSave` `target.colId`) 분해 결과와 관계없이 잇는다. 용어 대기 행도 된다.
+- 새 이름(`target.logical`·`phys`)을 주면:
+  - 같은 물리명이 사전에 있고 논리명이 다르면 막는다. `force` 면 그 컬럼에 잇는다.
+  - 사전에 없으면 `ColumnMngService.save` 로 만든다. 낱말이 모두 등록 용어여야 한다(위 저장 막음 그대로).
+- 맵핑 규칙은 초안(`DRAFT`)으로 넣고 행은 「이름 확정」. 확정(`CONFIRMED`) 규칙은 바꾸지도 풀지도 않는다. `mapCancel` 은 초안만 지우고 행을 분해 결과 상태로 돌린다. 사전 컬럼은 지우지 않는다.
+- 다시 분해·보류·제외·되돌리기·다시 올리기는 맵핑을 남긴다. 「이름 확정」 이후 행은 다시 분해해도 상태를 바꾸지 않는다.
+- 강제 연결 표시 칸은 두지 않는다(V23 에 없음). 누가 이었는지는 감사 칸, 분해 안과 다른지는 상세 `propDiff`.
+- 등록 대상: `targetAdd`·`targetRemove` 로 행을 모으고(`REG_TGT_YN`, 제외·보류 건너뜀), `targetSearch` 로 (COLUMN_NAME, 다듬은 설명) 묶음마다 모르는 낱말·같은 물리명 사전·이은 사전 컬럼을 보며, `mapSaveBatch` 로 여러 묶음을 저장한다. 항목마다 트랜잭션을 따로 연다.
+- 낱말 의미 유사도(`tokenSim`): 분해 낱말마다 KURE 로 인코딩(용어 관리 2차와 같은 입력 `buildEncodingInput`)해 캐시된 용어 임베딩과 내적. 고른 용어 점수와 그 용어를 뺀 상위 5개. 숫자만인 낱말은 빈 목록. 인코더가 꺼져 있으면 `encoderEnabled` = false 로 낱말만 돌려준다.
+- 화면 계약 자세한 값은 기능설계서 §6.2 ~ §6.4.
+
 ## 11. 변환 규칙·이관(P4)
 
 - 테이블 대응을 먼저 정하고(`TB_MDM_TBL_MAP`), 컬럼 규칙을 채운다. [이름 확정 건 「그대로」 채우기], [타입 비교]로 형 변환 제안.
@@ -330,7 +347,8 @@
 
 | 탭 | 동작 |
 |---|---|
-| 기존 컬럼 | `search`(COLUMN_NAME 묶음), `tables`(관련 테이블), `view`(상세·분해·참고사항), `upload`(행 묶음), `uploadType`, `clean`(다듬기 배치), `split`(분해 배치), `hold`·`exclude`·`release`, `editClean`(다듬은 설명 고치기) |
+| 기존 컬럼 | `search`(COLUMN_NAME 묶음), `tables`(관련 테이블), `view`(상세·분해·참고사항·맵핑), `upload`(행 묶음), `uploadType`, `clean`(다듬기 배치), `split`(분해 배치), `hold`·`exclude`·`release`, `editClean`(다듬은 설명 고치기), `dictSearch`(사전 컬럼 찾기), `mapSave`·`mapCancel`(사람 맵핑·해제), `tokenSim`(낱말 의미 유사도) |
+| 등록 대상 | `targetAdd`·`targetRemove`, `targetSearch`, `mapSaveBatch`(§10.2) |
 | 용어 대상 | `candSearch`, `candView`(KURE 후보·참고사항·걸린 컬럼), `registerAlias`·`cancelAlias`, `inferStart`·`inferStatus`·`inferStop`, `candSave`(확인 저장), `candRegister`, `candHold`·`candReject`, `refUpload`, `compoundSuggest` |
 | 컬럼 사전 대응 | `mapSearch`, `mapSave`(이름 확정·사전 연결), `numReplace`·`numCancel`, `groupSame`, `domainDraft` |
 
@@ -339,6 +357,7 @@
 ### 12.2 메뉴·권한 등록
 
 - mcm-core Flyway(V53 예정, 선례 V42 `mdm_inline_reg_popups`)로 메뉴 leaf·OBJECT·버튼 권한을 넣는다.
+- 뒤에 생긴 동작 7개(조회 `dictSearch`·`tokenSim`·`targetSearch`, 편집 `targetAdd`·`targetRemove`·`mapSaveBatch`·`mapCancel`)는 mcm-core V54 `mdm_legacy_column_map_actions` 가 V53 을 적용한 DB 에 더한다.
 - `MdmMenuSeeder`·`ObjPermCatalog`·`scripts/perm/obj-perm.generated.json` 을 같이 고친다.
 - `docs/mdm/screens/README.md` §3 에 screenId 두 개를 등재한다.
 

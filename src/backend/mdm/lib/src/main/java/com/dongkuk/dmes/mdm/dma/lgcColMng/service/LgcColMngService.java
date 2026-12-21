@@ -4,16 +4,28 @@ import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
 import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
+import com.dongkuk.dmes.mdm.common.support.MdmErrors;
+import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
+import com.dongkuk.dmes.mdm.dma.columnMng.dto.ColumnMngSaveRequest;
+import com.dongkuk.dmes.mdm.dma.columnMng.service.ColumnMngService;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColBatchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColDictSearchRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColEditCleanRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColMapBatchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColMapSaveRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColSearchRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColStateRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTablesRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTargetRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTargetSearchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTokenSimRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColUploadRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColViewRequest;
 import com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer;
 import com.dongkuk.dmes.mdm.dma.naming.ComposeOptions;
 import com.dongkuk.dmes.mdm.dma.naming.NameComposition;
+import com.dongkuk.dmes.mdm.dma.naming.NameToken;
+import com.dongkuk.dmes.mdm.dma.naming.TokenStatus;
 import com.dongkuk.dmes.mdm.dma.naming.legacy.LegacyDescCleaner;
 import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
@@ -34,6 +46,9 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 기존 컬럼 관리({@code lgcColMng}) 「① 기존 컬럼」 탭 OASIS 진입 서비스(기능설계서 §3·§6.2, 설계 §5~§7, P1).
@@ -44,7 +59,9 @@ import org.springframework.stereotype.Service;
  * <p><b>{@code @Transactional} 을 붙이지 않는다.</b> 붙이면 CGLIB 프록시가 파라미터 이름을 지워 OASIS 이름 바인딩이 깨진다.
  * 트랜잭션은 OASIS 가 동작 단위로 건다 — 묶음 하나(적재 2,000행·배치 500종)가 한 트랜잭션이다. 이 동작들은 LLM 을 부르지 않는다.
  *
- * <p>컬럼 사전({@code TB_MDM_COLUMN})에는 쓰지 않는다(설계 §2). 용어 대상({@code TB_MDM_TERM_CAND})도 만들지 않는다 — P2 몫이다.
+ * <p>컬럼 사전({@code TB_MDM_COLUMN})에는 기존 컬럼 정보를 쓰지 않는다(설계 §2). 사람이 고른 맵핑({@code mapSave})이 새 사전 컬럼을 만들 때만
+ * {@link ColumnMngService#save} 를 그대로 불러 논리명·물리명만 넣는다. 기존 → 사전 연결은 맵핑 규칙({@code TB_MDM_COL_MAP_RULE})만 갖는다.
+ * 용어 대상({@code TB_MDM_TERM_CAND})은 만들지 않는다 — P2 몫이다.
  */
 @Service("lgcColMngService")
 public class LgcColMngService {
@@ -58,17 +75,31 @@ public class LgcColMngService {
     static final int MAX_CHUNK = 2000;
     /** 업로드 한 묶음 최대 행 수(화면은 2,000행씩 보낸다, 설계 §13). */
     static final int MAX_UPLOAD_ROWS = 5000;
+    static final int DEFAULT_DICT_LIMIT = 50;
+    static final int MAX_DICT_LIMIT = 200;
+    /** 맵핑을 바꾸지 못하는 행 상태 — 규칙 확정·이관 끝. */
+    static final Set<String> MAP_LOCKED = Set.of(LgcColRules.RULED, LgcColRules.MIGRATED);
 
     private final LgcColReader reader;
     private final LgcColWriter writer;
     private final MdmTermRepository termRepository;
     private final MdmStdAdminGuard guard;
+    private final ColumnMngService columnMngService;
+    private final LgcTokenSimilarity tokenSimilarity;
+    /** {@code mapSaveBatch} 항목마다 따로 여는 트랜잭션 — OASIS 동작 트랜잭션과 떼어 한 항목 실패가 다른 항목을 되돌리지 않게 한다. */
+    private final TransactionTemplate itemTx;
 
-    public LgcColMngService(LgcColReader reader, LgcColWriter writer, MdmTermRepository termRepository, MdmStdAdminGuard guard) {
+    public LgcColMngService(LgcColReader reader, LgcColWriter writer, MdmTermRepository termRepository, MdmStdAdminGuard guard,
+                            ColumnMngService columnMngService, LgcTokenSimilarity tokenSimilarity,
+                            PlatformTransactionManager transactionManager) {
         this.reader = reader;
         this.writer = writer;
         this.termRepository = termRepository;
         this.guard = guard;
+        this.columnMngService = columnMngService;
+        this.tokenSimilarity = tokenSimilarity;
+        this.itemTx = new TransactionTemplate(transactionManager);
+        this.itemTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     // ── action: search ────────────────────────────────────────────────
@@ -91,6 +122,13 @@ public class LgcColMngService {
         List<Map<String, Object>> rows = reader.page(filter, procStat, (page - 1) * pageSize, pageSize);
         Set<String> inDict = reader.existingPhysNames(rows.stream().map(r -> (String) r.get("propPhys")).toList());
         rows.forEach(r -> r.put("dictStat", dictStat((String) r.get("propPhys"), inDict)));
+        Map<Long, Map<String, Object>> dict = reader.dictColumns(rows.stream().map(r -> (Long) r.get("mapColId"))
+                .filter(Objects::nonNull).toList());
+        for (Map<String, Object> r : rows) {
+            Map<String, Object> d = r.get("mapColId") == null ? null : dict.get((Long) r.get("mapColId"));
+            r.put("mapColName", d == null ? null : d.get("columnName"));
+            r.put("mapColPhys", d == null ? null : d.get("physName"));
+        }
         Map<String, Integer> stateCounts = reader.groupStateCounts(filter);
         int total = procStat == null ? stateCounts.get("ALL") : stateCounts.getOrDefault(procStat, 0);
 
@@ -139,8 +177,9 @@ public class LgcColMngService {
         int typeDiff = 0;
         int exclCand = 0;
         for (Map<String, Object> r : rows) {
-            boolean dd = !Objects.equals(descKey(r), repDesc);
-            boolean td = !Objects.equals(r.get("typeText"), repType);
+            // 설명·타입이 비면(NULL·빈칸) 다름 표시를 하지 않는다(2026-12-21 사용자 「설명이 NULL이면 아무런 답변도 달지마」)
+            boolean dd = diffFrom(descKey(r), repDesc);
+            boolean td = diffFrom((String) r.get("typeText"), repType);
             r.put("descDiff", dd);
             r.put("typeDiff", td);
             descDiff += dd ? 1 : 0;
@@ -184,16 +223,7 @@ public class LgcColMngService {
             out.put("refs", List.of());
             return out;
         }
-        Map<String, List<Map<String, Object>>> byDesc = new LinkedHashMap<>();
-        for (Map<String, Object> r : rows) {
-            byDesc.computeIfAbsent(Objects.requireNonNullElse(descKey(r), ""), k -> new ArrayList<>()).add(r);
-        }
-        List<Map<String, Object>> descs = new ArrayList<>();
-        for (List<Map<String, Object>> group : byDesc.values()) {
-            descs.add(descGroup(group));
-        }
-        descs.sort(Comparator.comparing((Map<String, Object> d) -> -((Integer) d.get("rowCnt")))
-                .thenComparing(d -> Objects.requireNonNullElse((String) d.get("cleanCmt"), "")));
+        List<Map<String, Object>> descs = descGroups(rows);
         Map<String, Object> rep = descs.get(0);
 
         String groupStat = leastDone(rows.stream().map(r -> (String) r.get("procStat")).toList());
@@ -221,14 +251,66 @@ public class LgcColMngService {
         out.put("refs", reader.refsOf(words));
         out.put("nextAction", nextAction(groupStat, unknown));
         String phys = (String) rep.get("propPhys");
-        out.put("dictStat", dictStat(phys, phys == null ? Set.of() : reader.existingPhysNames(List.of(phys))));
+        boolean placeholder = Boolean.TRUE.equals(rep.get("placeholder")) || (phys != null && phys.contains(NamingRules.PLACEHOLDER));
+        Long dictColId = phys == null || placeholder ? null : reader.dictColIdByPhys(phys);
+        out.put("dictStat", dictStat(phys, dictColId == null ? Set.of() : Set.of(phys)));
+        Map<String, Object> suggest = new LinkedHashMap<>();
+        suggest.put("logical", rep.get("propLogical"));
+        suggest.put("phys", phys);
+        suggest.put("dictColId", dictColId);
+        suggest.put("placeholder", placeholder);
+        out.put("suggest", suggest);
+        List<Map<String, Object>> maps = maps(rows);
+        long mapColCnt = maps.stream().map(m -> m.get("colId")).filter(Objects::nonNull).distinct().count();
+        out.put("maps", maps);
+        out.put("mappedCnt", maps.stream().filter(m -> m.get("colId") != null).count());
+        out.put("mapColCnt", mapColCnt);
+        out.put("mapMulti", mapColCnt > 1);
         return out;
+    }
+
+    /**
+     * 행(테이블)마다 사전 맵핑 — 맵핑이 없는 행도 싣는다({@code colId} 등 null). 같은 COLUMN_NAME 이라도 테이블마다 다른 사전 컬럼일 수 있다.
+     * {@code propDiff} 는 맵핑한 사전 물리명이 그 행의 가안 물리명과 다른지(사람이 다른 이름으로 이은 행)다.
+     */
+    private static List<Map<String, Object>> maps(List<Map<String, Object>> rows) {
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (Map<String, Object> r : rows) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("lgcColId", r.get("lgcColId"));
+            m.put("owner", r.get("owner"));
+            m.put("tableName", r.get("tableName"));
+            m.put("procStat", r.get("procStat"));
+            m.put("colId", r.get("colId"));
+            m.put("colName", r.get("colName"));
+            m.put("colPhys", r.get("colPhys"));
+            m.put("mapStat", r.get("mapStat"));
+            m.put("propDiff", r.get("colPhys") != null && !Objects.equals(r.get("colPhys"), r.get("propPhys")));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** 설명 종류별 묶음 — 행 수 많은 순, 같으면 다듬은 설명 순. 첫 묶음이 대표다. */
+    static List<Map<String, Object>> descGroups(List<Map<String, Object>> rows) {
+        Map<String, List<Map<String, Object>>> byDesc = new LinkedHashMap<>();
+        for (Map<String, Object> r : rows) {
+            byDesc.computeIfAbsent(Objects.requireNonNullElse(descKey(r), ""), k -> new ArrayList<>()).add(r);
+        }
+        List<Map<String, Object>> descs = new ArrayList<>();
+        for (List<Map<String, Object>> group : byDesc.values()) {
+            descs.add(descGroup(group));
+        }
+        descs.sort(Comparator.comparing((Map<String, Object> d) -> -((Integer) d.get("rowCnt")))
+                .thenComparing(d -> Objects.requireNonNullElse((String) d.get("cleanCmt"), "")));
+        return descs;
     }
 
     private static Map<String, Object> descGroup(List<Map<String, Object>> group) {
         Map<String, Object> first = group.get(0);
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("cleanCmt", first.get("cleanCmt"));
+        d.put("descKey", descKey(first));
         d.put("comments", mode(group.stream().map(r -> (String) r.get("comments")).toList()));
         d.put("cleanEdited", group.stream().anyMatch(r -> Boolean.TRUE.equals(r.get("cleanEdited"))));
         d.put("cleanRules", parseJson((String) first.get("cleanRules")));
@@ -427,7 +509,8 @@ public class LgcColMngService {
 
     /**
      * 다듬은 설명을 사람이 고친다(D-002). 고친 행은 「사람 수정」이라 다시 다듬어도 유지된다. {@code revert} 면 사람 수정을 풀고 자동 다듬기
-     * 값으로 되돌린다. 어느 쪽이든 고른 행을 바로 다시 분해하고 결과 행을 돌려준다. 보류·제외 행은 상태를 그대로 둔다.
+     * 값으로 되돌린다. 어느 쪽이든 고른 행을 바로 다시 분해하고 결과 행을 돌려준다. 보류·제외·이름 확정 이후 행은 상태를 그대로 두고
+     * 가안 이름만 바꾼다 — 사전 맵핑은 풀리지 않는다(바꾸려면 {@code mapCancel}·{@code mapSave}).
      */
     public Map<String, Object> editClean(LgcColEditCleanRequest request) {
         guard.requireStdAdmin();
@@ -505,7 +588,7 @@ public class LgcColMngService {
         return changed(writer.exclude(resolveIds(req.getIds(), req.getColumnNames()), reason == null ? "담당자 제외" : reason));
     }
 
-    /** 되돌리기 — 보류·제외 행을 분해 결과 상태(분해 전이면 미처리)로. */
+    /** 되돌리기 — 보류·제외 행을 맵핑이 있으면 이름 확정으로, 없으면 분해 결과 상태(분해 전이면 미처리)로. 보류·제외해도 맵핑은 남는다. */
     public Map<String, Object> release(LgcColStateRequest request) {
         guard.requireStdAdmin();
         LgcColStateRequest req = request == null ? new LgcColStateRequest() : request;
@@ -516,6 +599,376 @@ public class LgcColMngService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("changed", n);
         return out;
+    }
+
+    // ── action: dictSearch ────────────────────────────────────────────
+
+    /**
+     * 맵핑할 사전 컬럼 찾기 — {@code TB_MDM_COLUMN} 논리명·물리명 부분 일치(대소문자 무시), 기본 50건(최대 200). 읽기라 담당자도 본다.
+     * 타입·길이·소수는 컬럼 값, 도메인을 고른 컬럼은 도메인 값이다.
+     */
+    public Map<String, Object> dictSearch(LgcColDictSearchRequest request) {
+        LgcColDictSearchRequest req = request == null ? new LgcColDictSearchRequest() : request;
+        int limit = req.getLimit() == null || req.getLimit() <= 0 ? DEFAULT_DICT_LIMIT : Math.min(req.getLimit(), MAX_DICT_LIMIT);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", reader.dictSearch(trim(req.getKeyword()), limit));
+        return out;
+    }
+
+    // ── action: tokenSim ──────────────────────────────────────────────
+
+    /**
+     * 분해 낱말마다 용어 의미 유사도(KURE) — {@link LgcTokenSimilarity}. {@code cleanCmt} 가 오면 그 설명 묶음({@code view.descs} 의
+     * {@code cleanCmt}, 없으면 원문과 맞춘다), 비면 대표 설명의 분해 결과를 쓴다. 읽기라 담당자도 본다. 인코더가 꺼져 있어도 막지 않는다.
+     */
+    public Map<String, Object> tokenSim(LgcColTokenSimRequest request) {
+        String columnName = requireColumnName(request == null ? null : request.getColumnName());
+        List<Map<String, Object>> rows = reader.rowsOf(columnName, true);
+        if (rows.isEmpty()) {
+            throw invalid("기존 컬럼을 찾을 수 없습니다: " + columnName);
+        }
+        List<Map<String, Object>> descs = descGroups(rows);
+        String want = trim(request.getCleanCmt());
+        Map<String, Object> group = descs.get(0);
+        if (want != null) {
+            group = descs.stream().filter(d -> want.equals(trim((String) d.get("cleanCmt"))) || want.equals(trim((String) d.get("descKey"))))
+                    .findFirst().orElseThrow(() -> invalid("이 컬럼에 그 설명이 없습니다: " + want));
+        }
+        Object tokens = group.get("split") instanceof Map<?, ?> m ? m.get("tokens") : null;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("columnName", columnName);
+        out.put("cleanCmt", group.get("cleanCmt"));
+        out.putAll(tokenSimilarity.score(tokens instanceof List<?> l ? l : List.of()));
+        return out;
+    }
+
+    // ── action: targetAdd·targetRemove·targetSearch ───────────────────
+
+    /** 컬럼 등록 대상에 넣는다 — 제외·보류 행은 건너뛴다(이미 대상인 행도). 넣은 행 수. */
+    public Map<String, Object> targetAdd(LgcColTargetRequest request) {
+        guard.requireStdAdmin();
+        LgcColTargetRequest req = request == null ? new LgcColTargetRequest() : request;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("added", writer.targetAdd(resolveIds(req.getLgcColIds(), req.getColumnNames())));
+        return out;
+    }
+
+    /** 컬럼 등록 대상에서 뺀다. 맵핑은 그대로 둔다. 뺀 행 수. */
+    public Map<String, Object> targetRemove(LgcColTargetRequest request) {
+        guard.requireStdAdmin();
+        LgcColTargetRequest req = request == null ? new LgcColTargetRequest() : request;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("removed", writer.targetRemove(resolveIds(req.getLgcColIds(), req.getColumnNames())));
+        return out;
+    }
+
+    /**
+     * 탭 ③ 등록 대상 목록 — 등록 대상 행을 (COLUMN_NAME, 설명) 으로 묶는다(설명 = 다듬은 설명, 없으면 원문 — {@code view.descs} 와 같은 단위).
+     * 묶음마다 행 ID·가안 이름·모르는 낱말·같은 물리명의 사전 컬럼·맵핑한 사전 컬럼·맵핑 상태를 싣는다. 맵핑 상태별 수({@code counts})를 같이 준다.
+     */
+    public Map<String, Object> targetSearch(LgcColTargetSearchRequest request) {
+        LgcColTargetSearchRequest req = request == null ? new LgcColTargetSearchRequest() : request;
+        String mapStat = LgcColReader.code(req.getMapStat());
+        if (mapStat != null && !LgcColReader.TARGET_MAP_STATS.contains(mapStat)) {
+            throw invalid("맵핑 상태 조건은 ALL·UNMAPPED·DRAFT·CONFIRMED·MIXED 중 하나입니다: " + mapStat);
+        }
+        int pageSize = req.getPageSize() == null || req.getPageSize() <= 0 ? DEFAULT_PAGE_SIZE
+                : Math.min(req.getPageSize(), MAX_PAGE_SIZE);
+        int page = req.getPage() == null || req.getPage() < 1 ? 1 : req.getPage();
+        LgcColReader.Filter filter = LgcColReader.targetFilter(trim(req.getKeyword()));
+        List<Map<String, Object>> rows = reader.targetPage(filter, mapStat, (page - 1) * pageSize, pageSize);
+
+        Map<String, List<LgcColReader.TargetRow>> byKey = new HashMap<>();
+        if (!rows.isEmpty()) {
+            for (LgcColReader.TargetRow t : reader.targetRows(rows.stream().map(r -> (String) r.get("columnName")).toList())) {
+                byKey.computeIfAbsent(t.key(), k -> new ArrayList<>()).add(t);
+            }
+        }
+        Map<String, Long> dictByPhys = reader.dictColIdsByPhys(rows.stream()
+                .map(r -> (String) r.get("propPhys")).filter(p -> p != null && !p.contains(NamingRules.PLACEHOLDER)).toList());
+        Map<Long, Map<String, Object>> mapCols = reader.dictColumns(rows.stream().map(r -> (Long) r.get("mapColId"))
+                .filter(Objects::nonNull).toList());
+        for (Map<String, Object> r : rows) {
+            List<LgcColReader.TargetRow> members = byKey.getOrDefault((String) r.get("key"), List.of());
+            r.put("lgcColIds", members.stream().map(LgcColReader.TargetRow::lgcColId).toList());
+            String splitJson = members.stream().map(LgcColReader.TargetRow::splitJson).filter(Objects::nonNull).findFirst().orElse(null);
+            r.put("unknownWords", unknownWords(parseJson(splitJson)));
+            String phys = (String) r.get("propPhys");
+            Long dictColId = phys == null ? null : dictByPhys.get(phys);
+            r.put("dictColId", dictColId);
+            r.put("dictStat", dictStat(phys, dictColId == null ? Set.of() : Set.of(phys)));
+            Map<String, Object> mc = r.get("mapColId") == null ? null : mapCols.get((Long) r.get("mapColId"));
+            r.put("mapColName", mc == null ? null : mc.get("columnName"));
+            r.put("mapColPhys", mc == null ? null : mc.get("physName"));
+        }
+        Map<String, Integer> counts = reader.targetCounts(filter);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", rows);
+        out.put("totalCount", mapStat == null ? counts.get("ALL") : counts.getOrDefault(mapStat, 0));
+        out.put("page", page);
+        out.put("pageSize", pageSize);
+        out.put("counts", counts);
+        return out;
+    }
+
+    /** 분해 결과에서 용어가 없는 낱말(모르는 낱말·약어 없음) 표기 — 숫자만인 낱말은 뺀다. */
+    static List<String> unknownWords(Object split) {
+        Object tokens = split instanceof Map<?, ?> m ? m.get("tokens") : null;
+        List<String> out = new ArrayList<>();
+        if (tokens instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> t && !Boolean.TRUE.equals(t.get("numeric")) && placeholderStatus(t.get("status"))) {
+                    String surface = (String) t.get("surface");
+                    if (surface != null && !out.contains(surface)) {
+                        out.add(surface);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean placeholderStatus(Object status) {
+        try {
+            return status != null && ColumnNameComposer.isPlaceholder(TokenStatus.valueOf(status.toString()));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    // ── action: mapSaveBatch ──────────────────────────────────────────
+
+    /**
+     * 맵핑 여러 건 — 항목마다 {@link #mapSave} 를 새 트랜잭션(REQUIRES_NEW)에서 돌린다. 한 항목이 실패해도 앞뒤 항목은 저장된 채로 남고, 실패
+     * 항목은 {@code message} 에 까닭을 싣는다. 항목 = {@code {lgcColIds, target, force}}(맵핑은 행 단위라 {@code lgcColIds} 가 필요하다).
+     */
+    public Map<String, Object> mapSaveBatch(LgcColMapBatchRequest request) {
+        guard.requireStdAdmin();
+        List<Map<String, Object>> items = request == null || request.getItems() == null ? List.of() : request.getItems();
+        if (items.isEmpty()) {
+            throw invalid("저장할 맵핑을 고르세요");
+        }
+        List<Map<String, Object>> results = new ArrayList<>(items.size());
+        int ok = 0;
+        for (int i = 0; i < items.size(); i++) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("index", i);
+            try {
+                LgcColMapSaveRequest one = batchItem(items.get(i));
+                Map<String, Object> saved = itemTx.execute(st -> mapSave(one));
+                r.put("ok", true);
+                r.put("colId", saved.get("colId"));
+                r.put("created", saved.get("created"));
+                r.put("mapped", saved.get("mapped"));
+                r.put("message", null);
+                ok++;
+            } catch (RuntimeException e) {
+                r.put("ok", false);
+                r.put("colId", null);
+                r.put("created", false);
+                r.put("mapped", 0);
+                r.put("message", e.getMessage());
+            }
+            results.add(r);
+        }
+        log.info("[lgcColMng] mapSaveBatch — items={} ok={} fail={}", items.size(), ok, items.size() - ok);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("results", results);
+        out.put("okCount", ok);
+        out.put("failCount", items.size() - ok);
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static LgcColMapSaveRequest batchItem(Map<String, Object> item) {
+        if (item == null) {
+            throw invalid("빈 항목입니다");
+        }
+        LgcColMapSaveRequest one = new LgcColMapSaveRequest();
+        List<Long> ids = new ArrayList<>();
+        if (item.get("lgcColIds") instanceof List<?> list) {
+            for (Object o : list) {
+                Long id = toLong(o);
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+        }
+        if (ids.isEmpty()) {
+            throw invalid("항목에 기존 컬럼 ID(lgcColIds)가 없습니다");
+        }
+        one.setLgcColIds(ids);
+        one.setTarget(item.get("target") instanceof Map<?, ?> t ? (Map<String, Object>) t : null);
+        Object force = item.get("force");
+        one.setForce(Boolean.TRUE.equals(force) || "true".equalsIgnoreCase(String.valueOf(force)));
+        return one;
+    }
+
+    // ── action: mapSave·mapCancel ─────────────────────────────────────
+
+    /**
+     * 사람이 고른 사전 컬럼에 기존 컬럼을 잇는다(기능설계서 B-201·§8.3, 설계 §10). 맵핑은 행(테이블) 단위다 — 같은 COLUMN_NAME 이라도
+     * {@code lgcColIds} 로 고른 행만 바뀐다. {@code lgcColIds} 가 비면 {@code columnName} 의 행 중 제외·보류가 아닌 행 전부.
+     *
+     * <ul>
+     *   <li>{@code target.colId} — 그 사전 컬럼에 잇는다. 분해 결과·행 상태(용어 대기 포함)·이름이 닮았는지는 보지 않는다(강제 맵핑).</li>
+     *   <li>{@code target.logical}·{@code phys} — 같은 물리명의 사전 컬럼이 있으면 그 컬럼에 잇는다. 논리명이 다르면 {@code force} 일 때만
+     *       잇고, 아니면 MDM019 로 막는다. 없으면 {@link ColumnMngService#save} 로 새로 만든다 — 모든 낱말이 등록 용어여야 한다(XV-201).
+     *       도메인·타입은 비운다.</li>
+     * </ul>
+     *
+     * <p>이미 맵핑한 행은 바꾼다(초안만). 확정된 맵핑·규칙 확정·이관 끝 행이 하나라도 있으면 아무것도 쓰지 않고 막는다. 제외 행도 막는다.
+     * 맵핑한 행은 이름 확정이 된다(보류 행은 보류 그대로, 되돌리면 이름 확정). 누가 바꿨는지는 규칙 행 감사 칸에 남는다.
+     */
+    public Map<String, Object> mapSave(LgcColMapSaveRequest request) {
+        guard.requireStdAdmin();
+        LgcColMapSaveRequest req = request == null ? new LgcColMapSaveRequest() : request;
+        List<LgcColWriter.MapRow> rows = mapTargetRows(req, true);
+        List<Long> ids = rows.stream().map(LgcColWriter.MapRow::lgcColId).toList();
+        long excluded = rows.stream().filter(r -> LgcColRules.EXCLUDED.equals(r.procStat())).count();
+        if (excluded > 0) {
+            throw invalid("제외한 기존 컬럼 " + excluded + "행은 맵핑할 수 없습니다. 먼저 되돌리세요.");
+        }
+        refuseLocked(rows, "바꿀");
+
+        Map<String, Object> target = req.getTarget();
+        if (target == null || target.isEmpty()) {
+            throw invalid("맵핑할 사전 컬럼을 고르거나 새 논리명·물리명을 주세요");
+        }
+        Long colId = toLong(target.get("colId"));
+        boolean created = false;
+        if (colId != null) {
+            if (!reader.dictColumns(List.of(colId)).containsKey(colId)) {
+                throw invalid("사전 컬럼을 찾을 수 없습니다: " + colId);
+            }
+        } else {
+            String logical = NamingRules.normalizeLogicalName(str(target.get("logical")));
+            String phys = Objects.requireNonNullElse(str(target.get("phys")), "").toUpperCase(Locale.ROOT);
+            if (logical.isEmpty() || phys.isEmpty()) {
+                throw invalid("새 컬럼의 논리명·물리명을 모두 주세요");
+            }
+            Long found = reader.dictColIdByPhys(phys);
+            Map<String, Object> dictCol = found == null ? null : reader.dictColumns(List.of(found)).get(found);
+            colId = dictCol == null ? null : found;
+            if (colId != null) {
+                String dictName = (String) dictCol.get("columnName");
+                if (!logical.equals(NamingRules.normalizeLogicalName(dictName)) && !Boolean.TRUE.equals(req.getForce())) {
+                    throw MdmErrors.of(MdmErrorCode.COLUMN_DUPLICATED, "물리명 " + phys + " 은(는) 사전에 「" + dictName
+                            + "」(으)로 있습니다. 그 컬럼에 그대로 이으려면 강제 연결을 고르세요.", List.of());
+                }
+            } else {
+                requireTermsRegistered(logical, phys);
+                ColumnMngSaveRequest save = new ColumnMngSaveRequest();
+                save.setColumnName(logical);
+                save.setPhysName(phys);
+                colId = toLong(columnMngService.save(save, List.of(), List.of()).get("columnId"));
+                created = true;
+            }
+        }
+        writer.upsertMapRules(ids, colId);
+        int named = writer.markNamed(ids);
+        log.info("[lgcColMng] mapSave — colId={} created={} rows={} named={} force={}", colId, created, ids.size(), named,
+                Boolean.TRUE.equals(req.getForce()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("colId", colId);
+        out.put("created", created);
+        out.put("mapped", ids.size());
+        return out;
+    }
+
+    /**
+     * 맵핑 해제 — 고른 행의 초안 맵핑 규칙을 지우고 이름 확정 행을 분해 결과 상태(용어 대기·분해 끝, 분해 전이면 미처리)로 되돌린다.
+     * {@code lgcColIds} 가 비면 {@code columnName} 의 맵핑이 있는 행 전부. 확정된 맵핑·규칙 확정·이관 끝 행이 있으면 막는다. 앞서 만든 사전
+     * 컬럼은 지우지 않는다(다른 곳에서 쓸 수 있다). 보류·제외 행은 상태를 그대로 둔다.
+     */
+    public Map<String, Object> mapCancel(LgcColMapSaveRequest request) {
+        guard.requireStdAdmin();
+        LgcColMapSaveRequest req = request == null ? new LgcColMapSaveRequest() : request;
+        List<LgcColWriter.MapRow> rows = mapTargetRows(req, false);
+        List<Long> ids = rows.stream().map(LgcColWriter.MapRow::lgcColId).toList();
+        int canceled = 0;
+        if (!ids.isEmpty()) {
+            refuseLocked(rows, "해제할");
+            canceled = writer.deleteDraftMapRules(ids);
+            writer.unmarkNamed(ids);
+        }
+        log.info("[lgcColMng] mapCancel — rows={} canceled={}", ids.size(), canceled);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("canceled", canceled);
+        return out;
+    }
+
+    /** 맵핑 대상 행 — 고른 ID(모두 있어야 함) 또는 COLUMN_NAME 의 행(맵핑은 제외·보류 뺀 행, 해제는 맵핑 있는 행). */
+    private List<LgcColWriter.MapRow> mapTargetRows(LgcColMapSaveRequest req, boolean save) {
+        List<Long> ids = req.getLgcColIds() == null ? List.of()
+                : req.getLgcColIds().stream().filter(Objects::nonNull).distinct().toList();
+        if (!ids.isEmpty()) {
+            List<LgcColWriter.MapRow> rows = writer.mapRows(ids);
+            Set<Long> found = rows.stream().map(LgcColWriter.MapRow::lgcColId).collect(Collectors.toSet());
+            List<Long> missing = ids.stream().filter(id -> !found.contains(id)).toList();
+            if (!missing.isEmpty()) {
+                throw invalid("기존 컬럼을 찾을 수 없습니다: " + missing);
+            }
+            return rows;
+        }
+        if (req.getColumnName() == null || req.getColumnName().isBlank()) {
+            throw invalid("대상 기존 컬럼을 고르세요");
+        }
+        String columnName = requireColumnName(req.getColumnName());
+        List<Long> found = save ? writer.mapCandidateIds(columnName) : writer.mappedIds(columnName);
+        if (found.isEmpty()) {
+            if (save) {
+                throw invalid("맵핑할 기존 컬럼이 없습니다(제외·보류 행은 대상이 아닙니다): " + columnName);
+            }
+            return List.of();
+        }
+        return writer.mapRows(found);
+    }
+
+    /** 확정된 맵핑이 있거나 규칙 확정·이관 끝인 행이 있으면 막는다. */
+    private static void refuseLocked(List<LgcColWriter.MapRow> rows, String verb) {
+        long locked = rows.stream().filter(r -> r.confirmed() || MAP_LOCKED.contains(r.procStat())).count();
+        if (locked > 0) {
+            throw invalid("확정된 맵핑이 있는 기존 컬럼 " + locked + "행은 " + verb + " 수 없습니다.");
+        }
+    }
+
+    /**
+     * XV-201 — 새 사전 컬럼은 모든 낱말이 등록 용어여야 한다. {@link ColumnMngService#save} 와 같은 분해({@code forward}, 기본 옵션)로 본다.
+     * 사전을 어긋나게 두지 않으려고 막고, 사전에 있는 컬럼을 고르는 길을 알린다.
+     */
+    private void requireTermsRegistered(String logical, String phys) {
+        NameComposition c = new ColumnNameComposer(TermDictionaryLoader.load(termRepository)).forward(logical);
+        List<String> unresolved = c.tokens().stream().filter(t -> ColumnNameComposer.isPlaceholder(t.status()))
+                .map(NameToken::surface).distinct().toList();
+        if (unresolved.isEmpty() && !logical.contains("*") && !phys.contains("*")) {
+            return;
+        }
+        String words = unresolved.isEmpty() ? NamingRules.PLACEHOLDER : String.join("·", unresolved);
+        throw MdmErrors.of(MdmErrorCode.NAME_PLACEHOLDER_REMAINS, "용어 대상 「" + words + "」이(가) 아직 등록되지 않았습니다."
+                + " 용어를 먼저 등록하거나 사전에 있는 컬럼을 골라 이으세요.", List.of());
+    }
+
+    private static Long toLong(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        String s = v.toString().trim();
+        if (s.isEmpty()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(s);
+        } catch (NumberFormatException e) {
+            throw invalid("사전 컬럼 ID 가 숫자가 아닙니다: " + s);
+        }
+    }
+
+    private static String str(Object v) {
+        return v == null ? null : trim(v.toString());
     }
 
     // ── 공통 ─────────────────────────────────────────────────────────
@@ -556,9 +1009,14 @@ public class LgcColMngService {
         return clean != null ? (String) clean : (String) row.get("comments");
     }
 
-    /** 가장 많이 나온 값(null 제외). 같으면 글자 순 앞. 모두 null 이면 null. */
+    /** 대표 값과 다른지 — 값이 비면(NULL·빈칸) 다르지 않다고 본다(표시 없음). */
+    static boolean diffFrom(String value, String rep) {
+        return value != null && !value.isBlank() && !Objects.equals(value.trim(), rep == null ? null : rep.trim());
+    }
+
+    /** 가장 많이 나온 값(null·빈칸 제외, 앞뒤 빈칸은 지워서 센다). 같으면 글자 순 앞. 모두 비면 null. */
     static String mode(List<String> values) {
-        Map<String, Long> counts = values.stream().filter(Objects::nonNull)
+        Map<String, Long> counts = values.stream().filter(v -> v != null && !v.isBlank()).map(String::trim)
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
         return counts.entrySet().stream()
                 .min(Comparator.comparing((Map.Entry<String, Long> e) -> -e.getValue()).thenComparing(Map.Entry::getKey))

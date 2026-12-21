@@ -26,7 +26,10 @@ public final class LgcColRules {
     /** 묶음 상태 순서 — 작을수록 덜 된 상태. 보류는 사람 판단이 필요해 가장 앞, 제외는 모두 제외일 때만 묶음 상태가 된다. */
     public static final List<String> STATE_ORDER = List.of(HOLD, NEW, TERM_WAIT, SPLIT, NAMED, RULED, MIGRATED, EXCLUDED);
 
-    /** 분해 배치가 다시 계산해도 되는 상태. 이름 확정 이후는 맵핑이 걸려 있어 배치가 건드리지 않는다. */
+    /**
+     * 분해 배치·사람 손질(editClean)이 상태를 다시 정해도 되는 상태. 이름 확정 이후는 맵핑이 걸려 있어 상태를 바꾸지 않는다(분해 칸만
+     * 바뀐다). 맵핑은 {@code mapCancel} 로만 푼다.
+     */
     public static final List<String> SPLITTABLE = List.of(NEW, TERM_WAIT, SPLIT);
 
     /** 원본에 없어 제외한 행의 사유(설계 §5.1). */
@@ -93,6 +96,17 @@ public final class LgcColRules {
     /** 보류·제외를 되돌릴 때의 상태 — 분해가 끝나 있으면 그 결과로, 아니면 미처리. */
     public static String releasedState(boolean splitDone, boolean hasSplit, boolean placeholder) {
         return splitDone && hasSplit ? splitState(placeholder) : NEW;
+    }
+
+    /**
+     * 보류·제외를 되돌릴 때의 상태(맵핑 포함) — 확정된 맵핑 규칙이 있으면 규칙 확정, 맵핑이 있으면 이름 확정, 없으면
+     * {@link #releasedState(boolean, boolean, boolean)}. {@code LgcColWriter#release} SQL 과 같은 규칙이다.
+     */
+    public static String releasedState(boolean mapped, boolean confirmed, boolean splitDone, boolean hasSplit, boolean placeholder) {
+        if (confirmed) {
+            return RULED;
+        }
+        return mapped ? NAMED : releasedState(splitDone, hasSplit, placeholder);
     }
 
     /** 타입 글자 — {@code VARCHAR2(20)}·{@code NUMBER(10,2)}·{@code DATE}. 타입이 없으면 null. */

@@ -51,7 +51,10 @@ class MdmScreenPackageArchitectureTest {
             // D-168 — 컬럼 사전의 새 도메인·새 마루 코드 팝업이 도메인 관리 저장(DomainMngService.save, BPMN dto DomainDraftRequest)과
             // 코드 행 편집 저장(CodeItemEditService.save)을 그대로 불러 같은 검사를 받는다. 저장 본문 common 추출 후보.
             "dma.domainRegPop -> dma.domainMng",
-            "dmc.codeRegPop -> dmc.codeItemEdit");
+            "dmc.codeRegPop -> dmc.codeItemEdit",
+            // 기존 컬럼 이관 설계 §2·§10 — 기존 컬럼 관리의 사람 맵핑(mapSave)이 새 사전 컬럼을 컬럼 사전 저장(ColumnMngService.save,
+            // BPMN dto ColumnMngSaveRequest)으로 만들어 같은 검사(용어·50자·중복)를 받는다. D-168 팝업과 같은 까닭, 저장 본문 common 추출 후보.
+            "dma.lgcColMng -> dma.columnMng");
 
     private static JavaClasses classes;
 
