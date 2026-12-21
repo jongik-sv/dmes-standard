@@ -109,6 +109,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     ]) {
       expect(text, s).toContain(s);
     }
+    expect(text).not.toContain("대기");
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((el) => el.textContent?.trim());
     expect(tabs).toEqual(["전체 0", "유추 전 0", "유추됨 0", "확인함 0", "등록 끝 0", "보류 0", "반려 0"]);
 

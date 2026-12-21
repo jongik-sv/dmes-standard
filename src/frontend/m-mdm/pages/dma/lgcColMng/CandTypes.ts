@@ -32,12 +32,12 @@ export const CAND_STAT_BADGE: Record<CandStatKey, { tone: BadgeTone; variant: Ba
   REJECTED: { tone: "neutral", variant: "outline" },
 };
 
-/** 목표 막대의 범례(시안). 유추 전·보류는 한 칸으로 센다. */
-export const CAND_PROGRESS_LEGEND: ReadonlyArray<{ label: string; stats: readonly CandStatKey[]; tone: BadgeTone }> = [
-  { label: "등록 끝", stats: ["REGISTERED"], tone: "success" },
-  { label: "확인함", stats: ["CONFIRMED"], tone: "primary" },
-  { label: "유추됨", stats: ["INFERRED"], tone: "warning" },
-  { label: "유추 전·보류", stats: ["NEW", "HOLD"], tone: "neutral" },
+/** 목표 막대의 범례(시안). 유추 전·보류는 한 칸으로 센다. 색은 첫 상태의 표지(`CAND_STAT_BADGE`)를 따른다. */
+export const CAND_PROGRESS_LEGEND: ReadonlyArray<{ label: string; stats: readonly [CandStatKey, ...CandStatKey[]] }> = [
+  { label: "등록 끝", stats: ["REGISTERED"] },
+  { label: "확인함", stats: ["CONFIRMED"] },
+  { label: "유추됨", stats: ["INFERRED"] },
+  { label: "유추 전·보류", stats: ["NEW", "HOLD"] },
 ];
 
 /** 상태별 건수. 서버가 없어 지금은 모두 0. */

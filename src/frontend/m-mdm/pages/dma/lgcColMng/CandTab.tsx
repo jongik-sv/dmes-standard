@@ -20,6 +20,7 @@ import { CandDetail } from "./CandDetail";
 import { NextPhaseButton } from "./CandParts";
 import {
   CAND_PROGRESS_LEGEND,
+  CAND_STAT_BADGE,
   CAND_STEPS,
   CAND_TAB_KEYS,
   CAND_TAB_LABEL,
@@ -103,10 +104,15 @@ export const CandTab = memo(function CandTab({ focusWord }: CandTabProps) {
         >
           <div style={GOAL_BODY}>
             <span data-testid="lgc-cand-goal-text">{goalText(goal)}</span>
-            <ProgressBar status="idle" hideWhenIdle={false} value={total > 0 ? (registered / total) * 100 : 0} showPercent={false} />
+            <ProgressBar status="idle" hideWhenIdle={false} value={total > 0 ? (registered / total) * 100 : 0} showPercent={false} label="" />
             <div style={ROW}>
               {CAND_PROGRESS_LEGEND.map((l) => (
-                <Badge key={l.label} tone={l.tone} label={`${l.label} ${l.stats.reduce((s, k) => s + (counts[k] ?? 0), 0).toLocaleString()}`} />
+                <Badge
+                  key={l.label}
+                  tone={CAND_STAT_BADGE[l.stats[0]].tone}
+                  variant={CAND_STAT_BADGE[l.stats[0]].variant}
+                  label={`${l.label} ${l.stats.reduce((s, k) => s + (counts[k] ?? 0), 0).toLocaleString()}`}
+                />
               ))}
             </div>
           </div>
