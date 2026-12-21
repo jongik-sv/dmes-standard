@@ -7,8 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 /** mdm LLM 창구 설정(설계 §9.1) — 실제 서버는 부르지 않는다. */
 class MdmLlmConfigTest {
@@ -128,6 +134,38 @@ class MdmLlmConfigTest {
         q.setProfiles(List.of(profile("a", "", "http://a/v1", "am", "profile-secret")));
         assertFalse(q.toString().contains("profile-secret"));
         assertTrue(q.toString().contains("modelChoices="));
+    }
+
+    @Test
+    void 문서의_환경_변수_이름으로_profiles_가_묶인다() {
+        Map<String, Object> env = new HashMap<>();
+        env.put("MDM_LLM_MODEL_CHOICES", "m2,m3");
+        env.put("MDM_LLM_PROFILES_0_ID", "inhouse");
+        env.put("MDM_LLM_PROFILES_0_LABEL", "사내 모델");
+        env.put("MDM_LLM_PROFILES_0_BASE_URL", "http://10.0.0.1/v1");
+        env.put("MDM_LLM_PROFILES_0_MODEL", "qwen");
+        env.put("MDM_LLM_PROFILES_0_API_KEY", "k1");
+        env.put("MDM_LLM_PROFILES_0_THINKING_PARAM", "false");
+        env.put("MDM_LLM_PROFILES_0_THINKING_STYLE", "glm");
+        env.put("MDM_LLM_PROFILES_1_ID", "second");
+        env.put("MDM_LLM_PROFILES_1_BASE_URL", "http://y/v1");
+        env.put("MDM_LLM_PROFILES_1_MODEL", "ym");
+        Binder binder = new Binder(ConfigurationPropertySources.from(
+                new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, env)));
+        MdmLlmProperties p = binder.bind("mdm.llm", MdmLlmProperties.class).get();
+
+        assertEquals("m2,m3", p.getModelChoices());
+        assertEquals(2, p.getProfiles().size());
+        MdmLlmProperties.Profile pr = p.getProfiles().get(0);
+        assertEquals("inhouse", pr.getId());
+        assertEquals("사내 모델", pr.getLabel());
+        assertEquals("http://10.0.0.1/v1", pr.getBaseUrl());
+        assertEquals("qwen", pr.getModel());
+        assertEquals("k1", pr.getApiKey());
+        assertEquals(Boolean.FALSE, pr.getThinkingParam());
+        assertEquals("glm", pr.getThinkingStyle());
+        assertEquals("second", p.getProfiles().get(1).getId());
+        assertEquals("ym", p.getProfiles().get(1).getModel());
     }
 
     private static MdmLlmProperties.Profile profile(String id, String label, String url, String model, String key) {
