@@ -124,10 +124,19 @@ public class LgcColMngService {
         rows.forEach(r -> r.put("dictStat", dictStat((String) r.get("propPhys"), inDict)));
         Map<Long, Map<String, Object>> dict = reader.dictColumns(rows.stream().map(r -> (Long) r.get("mapColId"))
                 .filter(Objects::nonNull).toList());
+        Map<String, List<LgcColReader.RepSplit>> splits = new HashMap<>();
+        if (!rows.isEmpty()) {
+            for (LgcColReader.RepSplit sp : reader.repSplits(rows.stream().map(r -> (String) r.get("columnName")).toList())) {
+                splits.computeIfAbsent(sp.columnName(), k -> new ArrayList<>()).add(sp);
+            }
+        }
         for (Map<String, Object> r : rows) {
             Map<String, Object> d = r.get("mapColId") == null ? null : dict.get((Long) r.get("mapColId"));
             r.put("mapColName", d == null ? null : d.get("columnName"));
             r.put("mapColPhys", d == null ? null : d.get("physName"));
+            Object split = parseJson(repSplitJson(splits.get((String) r.get("columnName")), (String) r.get("cleanCmt")));
+            r.put("unknownWords", unknownWords(split));
+            r.put("tokens", tokenMarks(split));
         }
         Map<String, Integer> stateCounts = reader.groupStateCounts(filter);
         int total = procStat == null ? stateCounts.get("ALL") : stateCounts.getOrDefault(procStat, 0);
@@ -692,7 +701,9 @@ public class LgcColMngService {
             List<LgcColReader.TargetRow> members = byKey.getOrDefault((String) r.get("key"), List.of());
             r.put("lgcColIds", members.stream().map(LgcColReader.TargetRow::lgcColId).toList());
             String splitJson = members.stream().map(LgcColReader.TargetRow::splitJson).filter(Objects::nonNull).findFirst().orElse(null);
-            r.put("unknownWords", unknownWords(parseJson(splitJson)));
+            Object split = parseJson(splitJson);
+            r.put("unknownWords", unknownWords(split));
+            r.put("tokens", tokenMarks(split));
             String phys = (String) r.get("propPhys");
             Long dictColId = phys == null ? null : dictByPhys.get(phys);
             r.put("dictColId", dictColId);
@@ -709,6 +720,59 @@ public class LgcColMngService {
         out.put("pageSize", pageSize);
         out.put("counts", counts);
         return out;
+    }
+
+    /** 목록 대표 설명의 분해 — 대표 다듬은 설명과 같은 행의 분해, 없으면(설명이 갈려 대표가 비는 등) 그 COLUMN_NAME 의 첫 분해. */
+    static String repSplitJson(List<LgcColReader.RepSplit> splits, String repClean) {
+        if (splits == null || splits.isEmpty()) {
+            return null;
+        }
+        return splits.stream().filter(sp -> Objects.equals(sp.cleanCmt(), repClean)).findFirst().orElse(splits.get(0)).splitJson();
+    }
+
+    /**
+     * 분해 낱말 표시 — {@code [{surface, status}]}. 설명 안에서 사전에 없는 낱말을 칠하는 데 쓴다(2026-12-21 사용자
+     * 「컬럼 사전에서 각 용어를 찾지 못하는 것은 표시」). {@code status}: 등록 용어 표기 {@code TERM} · 별칭 {@code ALIAS} ·
+     * 동의어 {@code SYNONYM} · 용어 대상(등록 전) {@code CANDIDATE} · 사전에 없음 {@code UNKNOWN}(모르는 낱말·약어 없음·뜻 여럿에서 못 고름) ·
+     * 숫자만 {@code NUMBER}(용어가 필요 없음).
+     */
+    static List<Map<String, Object>> tokenMarks(Object split) {
+        Object tokens = split instanceof Map<?, ?> m ? m.get("tokens") : null;
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (tokens instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> t) {
+                    Map<String, Object> mark = new LinkedHashMap<>();
+                    mark.put("surface", t.get("surface"));
+                    mark.put("status", markStatus(t));
+                    out.add(mark);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String markStatus(Map<?, ?> t) {
+        if (Boolean.TRUE.equals(t.get("numeric"))) {
+            return "NUMBER";
+        }
+        String status = t.get("status") == null ? "" : t.get("status").toString();
+        if (TokenStatus.CANDIDATE.name().equals(status)) {
+            return "CANDIDATE";
+        }
+        boolean found = TokenStatus.MATCHED.name().equals(status) || TokenStatus.SYNONYM.name().equals(status)
+                || (TokenStatus.AMBIGUOUS.name().equals(status) && t.get("termId") != null);
+        if (!found) {
+            return "UNKNOWN";
+        }
+        Object via = t.get("via");
+        if ("ALIAS".equals(via)) {
+            return "ALIAS";
+        }
+        if ("SYNONYM".equals(via)) {
+            return "SYNONYM";
+        }
+        return "TERM";
     }
 
     /** 분해 결과에서 용어가 없는 낱말(모르는 낱말·약어 없음) 표기 — 숫자만인 낱말은 뺀다. */

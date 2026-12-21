@@ -564,6 +564,8 @@ class LgcColMngServiceTest {
         List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("rows");
         assertEquals(List.of(5L, 6L), rows.get(0).get("lgcColIds"));
         assertEquals(List.of("편차"), rows.get(0).get("unknownWords"));
+        assertEquals(List.of("TERM", "UNKNOWN", "NUMBER"),
+                ((List<Map<String, Object>>) rows.get(0).get("tokens")).stream().map(m -> m.get("status")).toList());
         assertNull(rows.get(0).get("dictColId"));
         assertEquals("BLOCKED", rows.get(0).get("dictStat"));
         assertEquals(List.of(7L), rows.get(1).get("lgcColIds"));
@@ -581,5 +583,58 @@ class LgcColMngServiceTest {
         assertEquals("RULED", LgcColRules.releasedState(true, true, true, true, false));
         assertEquals("TERM_WAIT", LgcColRules.releasedState(false, false, true, true, true));
         assertEquals("NEW", LgcColRules.releasedState(false, false, false, false, false));
+    }
+
+    // ── 사전에 없는 낱말 표시(search·targetSearch) ─────────────────────
+
+    private static final String SPLIT_DEV = "{\"tokens\":["
+            + "{\"surface\":\"코일\",\"status\":\"MATCHED\",\"via\":\"NAME\",\"termId\":1,\"numeric\":false},"
+            + "{\"surface\":\"편차\",\"status\":\"UNKNOWN\",\"termId\":null,\"numeric\":false},"
+            + "{\"surface\":\"권\",\"status\":\"SYNONYM\",\"via\":\"ALIAS\",\"termId\":1,\"numeric\":false},"
+            + "{\"surface\":\"MES코일\",\"status\":\"MATCHED\",\"via\":\"SYNONYM\",\"termId\":1,\"numeric\":false},"
+            + "{\"surface\":\"약품\",\"status\":\"CANDIDATE\",\"termId\":null,\"candId\":9,\"numeric\":false},"
+            + "{\"surface\":\"량\",\"status\":\"NO_ABBR\",\"termId\":4,\"numeric\":false},"
+            + "{\"surface\":\"2\",\"status\":\"UNKNOWN\",\"termId\":null,\"numeric\":true}]}";
+
+    @Test
+    void 낱말_표시는_용어_별칭_동의어_용어_대상_없음_숫자로_나뉜다() throws Exception {
+        Object split = new com.fasterxml.jackson.databind.ObjectMapper().readValue(SPLIT_DEV, Map.class);
+        List<Map<String, Object>> marks = LgcColMngService.tokenMarks(split);
+        assertEquals(List.of("TERM", "UNKNOWN", "ALIAS", "SYNONYM", "CANDIDATE", "UNKNOWN", "NUMBER"),
+                marks.stream().map(m -> m.get("status")).toList());
+        assertEquals("편차", marks.get(1).get("surface"));
+        assertEquals(List.of("편차", "량"), LgcColMngService.unknownWords(split));
+        assertTrue(LgcColMngService.tokenMarks(null).isEmpty());
+    }
+
+    @Test
+    void 목록_행은_대표_설명의_저장된_분해에서_사전에_없는_낱말을_싣는다() {
+        Map<String, Object> g = new LinkedHashMap<>();
+        g.put("columnName", "COIL_DEV");
+        g.put("cleanCmt", "코일 편차");
+        g.put("propPhys", "COIL_***");
+        g.put("mapColId", null);
+        Map<String, Object> g2 = new LinkedHashMap<>();
+        g2.put("columnName", "NO_SPLIT");
+        g2.put("cleanCmt", null);
+        g2.put("propPhys", null);
+        g2.put("mapColId", null);
+        when(reader.page(any(), any(), anyInt(), anyInt())).thenReturn(new ArrayList<>(List.of(g, g2)));
+        when(reader.groupStateCounts(any())).thenReturn(Map.of("ALL", 2));
+        when(reader.repSplits(List.of("COIL_DEV", "NO_SPLIT"))).thenReturn(List.of(
+                new LgcColReader.RepSplit("COIL_DEV", "코일 폭", "{\"tokens\":[{\"surface\":\"폭\",\"status\":\"MATCHED\",\"termId\":3}]}"),
+                new LgcColReader.RepSplit("COIL_DEV", "코일 편차", SPLIT_DEV)));
+
+        Map<String, Object> out = service("MDM_STEWARD").search(new LgcColSearchRequest());
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("rows");
+        assertEquals(List.of("편차", "량"), rows.get(0).get("unknownWords"), "대표 다듬은 설명과 같은 분해를 고른다");
+        assertEquals(7, ((List<?>) rows.get(0).get("tokens")).size());
+        assertEquals(List.of(), rows.get(1).get("unknownWords"));
+        assertEquals(List.of(), rows.get(1).get("tokens"));
+        verify(reader).repSplits(List.of("COIL_DEV", "NO_SPLIT"));
+        assertEquals(SPLIT_DEV, LgcColMngService.repSplitJson(List.of(new LgcColReader.RepSplit("X", "a", SPLIT_DEV)), "다른 설명"),
+                "대표가 안 맞으면 첫 분해");
     }
 }

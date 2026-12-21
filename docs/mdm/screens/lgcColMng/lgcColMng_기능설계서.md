@@ -76,7 +76,7 @@ moduleGroup: dma
 | G-001 | 상태 | 배지 | 테이블 중 가장 덜 된 상태. 섞였으면 「상태 섞임」 표시 |
 | G-002 | COLUMN_NAME | 글 | |
 | G-003 | 테이블 수 | 숫자 | 설명이 갈리면 옆에 「설명 n개」 |
-| G-004 | 설명(용어별 띄움) | 글 | 분해 토큰 사이를 띄운 대표 설명(가장 많은 테이블의 다듬은 설명). 원문은 마우스 올림 |
+| G-004 | 설명(용어별 띄움) | 글 | 분해 토큰 사이를 띄운 대표 설명(가장 많은 테이블의 다듬은 설명). 원문은 마우스 올림. 사전에 없는 낱말을 칠한다(`tokens`·`unknownWords`, §6.5) |
 | G-005 | 타입(최빈) | 글 | 갈리면 「여러 개」 |
 | G-006 | 새 물리명 | 글 | 가안이면 「가안」 배지, 갈리면 「여러 개(n)」 |
 | G-007 | 사전 | 배지 | 있음·새로 만듦·등록 불가 |
@@ -268,6 +268,24 @@ moduleGroup: dma
 - 목록 단위 = (COLUMN_NAME, 다듬은 설명 — 없으면 원문). 상세의 설명 묶음과 같다.
 - 목록 행: `key`·`columnName`·`cleanCmt`·`comments`·`rowCnt`·`tableCnt`·`lgcColIds`·`propLogical`·`propPhys`·`placeholder`·`unknownWords`(용어 대상 낱말, 숫자 뺌)·`dictColId`·`dictStat`(같은 물리명 사전)·`mapColId`·`mapColName`·`mapColPhys`·`mapStat`(없음·초안·확정·섞임)·`typeText`.
 - 여러 건 저장은 항목마다 트랜잭션을 따로 연다. 실패 항목은 `message` 로 알리고 나머지는 저장한다.
+- 목록 행에 낱말 표시 `tokens` 도 싣는다(§6.5).
+
+### 6.5 사전에 없는 낱말 표시(`search`·`targetSearch`)
+
+2026-12-21 사용자: 「컬럼 사전에서 각 용어를 찾지 못하는 것은 표시해줘」.
+
+- `search` 행·`targetSearch` 행에 `unknownWords`(사전에 없는 낱말, 숫자만인 낱말 뺌)와 `tokens` = `[{surface, status}]` 를 싣는다.
+- 분해는 저장된 `SPLIT_JSON` 을 읽는다. 다시 분해하지 않는다. `search` 는 대표 다듬은 설명(`cleanCmt`)과 같은 행의 분해, `targetSearch` 는 그 묶음의 분해.
+- `status`:
+
+| 값 | 뜻 | 엔진 값 |
+|---|---|---|
+| `TERM` | 등록 용어 표기 | `MATCHED`·`SYNONYM` 중 근거 `NAME` |
+| `ALIAS` | 등록 용어의 별칭 | 근거 `ALIAS` |
+| `SYNONYM` | 등록 용어의 동의어 | 근거 `SYNONYM` |
+| `CANDIDATE` | 용어 대상(등록 전) | `CANDIDATE` |
+| `UNKNOWN` | 사전에 없음 | `UNKNOWN`·`NO_ABBR`, 고른 용어가 없는 `AMBIGUOUS` |
+| `NUMBER` | 숫자만(용어가 필요 없음) | `numeric` = true |
 ## 7. 상태
 
 ### 7.1 기존 컬럼 상태(`PROC_STAT`)

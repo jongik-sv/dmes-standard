@@ -529,6 +529,18 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(2, thk.path("lgcColIds").size());
         JsonNode dev = list.path("rows").get(1);
         assertEquals("편차", dev.path("unknownWords").get(0).asText(), dev.toString());
+        assertEquals("코일:TERM 편차:UNKNOWN", marks(dev.path("tokens")), dev.toString());
+
+        // 기존 컬럼 목록도 대표 설명의 분해로 사전에 없는 낱말을 싣는다
+        for (JsonNode g : searchY.path("rows")) {
+            if ("COIL_DEV".equals(g.path("columnName").asText())) {
+                assertEquals("편차", g.path("unknownWords").get(0).asText(), g.toString());
+                assertEquals("코일:TERM 편차:UNKNOWN", marks(g.path("tokens")));
+            } else {
+                assertEquals(0, g.path("unknownWords").size(), g.toString());
+                assertEquals("코일:TERM 두께:TERM", marks(g.path("tokens")));
+            }
+        }
 
         long colId = insertColumn("코일 두께", "COIL_THK");
         ObjectNode batch = json.createObjectNode();
@@ -610,6 +622,14 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
     private long lgcId(String table, String column) {
         return jdbc.queryForObject("SELECT LGC_COL_ID FROM TB_MDM_LGC_COL WHERE TABLE_NAME = ? AND COLUMN_NAME = ?", Long.class,
                 table, column);
+    }
+
+    private static String marks(JsonNode tokens) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode t : tokens) {
+            sb.append(sb.isEmpty() ? "" : " ").append(t.path("surface").asText()).append(':').append(t.path("status").asText());
+        }
+        return sb.toString();
     }
 
     private String statOf(long id) {

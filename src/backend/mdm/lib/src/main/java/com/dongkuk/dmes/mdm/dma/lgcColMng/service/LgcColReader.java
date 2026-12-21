@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -530,6 +531,31 @@ public class LgcColReader {
                     AND    A.COLUMN_NAME IN (:names)
                     ORDER BY A.LGC_COL_ID""", new MapSqlParameterSource("names", chunk),
                     (rs, i) -> new TargetRow(rs.getLong(1), targetKey(rs.getString(2), rs.getString(3)), rs.getString(4))));
+        }
+        return out;
+    }
+
+    /** 다듬은 설명 하나의 저장된 분해 결과 — 목록의 사전에 없는 낱말 표시용. */
+    public record RepSplit(String columnName, String cleanCmt, String splitJson) {
+    }
+
+    /**
+     * COLUMN_NAME 들의 (다듬은 설명마다 한 행) 저장된 분해 결과. 같은 다듬은 설명은 분해도 같으므로 ID 가 가장 작은 행 하나만 읽는다.
+     * 목록 대표 설명({@code REP_CLEAN})의 분해를 서비스가 고른다. 다시 분해하지 않는다.
+     */
+    public List<RepSplit> repSplits(Collection<String> columnNames) {
+        List<String> list = columnNames.stream().filter(Objects::nonNull).distinct().toList();
+        List<RepSplit> out = new ArrayList<>();
+        for (List<String> chunk : LgcColWriter.chunks(list)) {
+            out.addAll(jdbc.query("""
+                    SELECT B.COLUMN_NAME, B.CLEAN_CMT, B.SPLIT_JSON
+                    FROM  (SELECT A.COLUMN_NAME, A.CLEAN_CMT, A.SPLIT_JSON
+                                , ROW_NUMBER() OVER (PARTITION BY A.COLUMN_NAME, A.CLEAN_CMT ORDER BY A.LGC_COL_ID) RN
+                           FROM   TB_MDM_LGC_COL A
+                           WHERE  A.COLUMN_NAME IN (:names)
+                           AND    A.SPLIT_JSON IS NOT NULL) B
+                    WHERE  B.RN = 1""", new MapSqlParameterSource("names", chunk),
+                    (rs, i) -> new RepSplit(rs.getString(1), rs.getString(2), rs.getString(3))));
         }
         return out;
     }
