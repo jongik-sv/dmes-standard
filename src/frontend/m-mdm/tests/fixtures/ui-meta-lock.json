@@ -730,10 +730,15 @@
   "col|table|false",
   "col|violations|-"
  ],
- "m-mdm/pages/dma/lgcColMng/CandTab.tsx": [
+ "m-mdm/pages/dma/lgcColMng/CandDetail.tsx": [
   "col|abbr|false",
-  "col|action|false",
   "col|act|false",
+  "col|reason|false",
+  "col|score|false",
+  "col|termName|false"
+ ],
+ "m-mdm/pages/dma/lgcColMng/CandTab.tsx": [
+  "col|action|false",
   "col|aiResult|false",
   "col|candStat|false",
   "col|checks|false",
@@ -741,12 +746,9 @@
   "col|current|false",
   "col|legacyGroup|false",
   "col|reSplit|false",
-  "col|reason|false",
-  "col|score|false",
   "col|srcKind|false",
   "col|srcText|false",
   "col|suggest|false",
-  "col|termName|false",
   "col|word|false",
   "col|word|false"
  ],
