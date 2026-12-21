@@ -3,7 +3,7 @@
 /**
  * 「설명 고치기」의 [LLM 띄어쓰기 제안](`cleanSuggest`) — 붙여 쓴 설명(전주문칼라후처리코드)에 뜻 단위 빈칸을 넣은 글을 받는다.
  * 누르면 작업을 넣고(서버 전용 실행기, 연결을 쥐지 않음) 끝날 때까지 같은 글로 다시 부른다. 결과는 [칸에 넣기]로 입력 칸에 넣고,
- * 저장은 [고친 설명 저장](editClean)으로 한다. 모델은 서버 기본 모델이다.
+ * 저장은 [고친 설명 저장](editClean)으로 한다. 모델은 서버 기본 모델이다. 입력 칸 글이 바뀌면 진행·결과를 지운다.
  */
 import { memo, useEffect, useRef, useState } from "react";
 
@@ -39,6 +39,11 @@ export const LegacyCleanSuggest = memo(function LegacyCleanSuggest({
     [],
   );
   const trimmed = text.trim();
+  // 글이 바뀌면(다른 컬럼을 고름·칸을 고침·제안을 넣음) 진행 확인을 멈추고 결과를 지운다 — 다른 글의 제안을 넣지 않게.
+  useEffect(() => {
+    seq.current += 1;
+    setState({ kind: "idle" });
+  }, [trimmed]);
   const run = async () => {
     const my = ++seq.current;
     setState({ kind: "running" });

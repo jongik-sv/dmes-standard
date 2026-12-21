@@ -695,6 +695,20 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
     }
   });
 
+  it("LLM 띄어쓰기 제안 — 칸 글이 바뀌면 받은 제안을 지운다(다른 글에 넣지 않음)", async () => {
+    cleanSuggestReply = (p) => ok({ status: "DONE", text: p.text, suggestion: "탈지 약품 보급량" });
+    await render();
+    await openColumn();
+    const box = container.querySelector('[data-testid="lgc-clean-suggest"]') as HTMLElement;
+    await act(async () => findButton(box, "LLM 띄어쓰기 제안").click());
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(container.querySelector('[data-testid="lgc-clean-suggest-text"]')).not.toBeNull();
+    await typeInto(input("lgc-detail-clean"), "다른 설명");
+    await flush();
+    expect(container.querySelector('[data-testid="lgc-clean-suggest-text"]')).toBeNull();
+    expect(visibleText(box)).not.toContain("칸에 넣기");
+  });
+
   it("LLM 띄어쓰기 제안 실패는 까닭을 보인다", async () => {
     cleanSuggestReply = (p) => ok({ status: "FAILED", text: p.text, error: "제안이 설명 글자를 바꿨습니다: x" });
     await render();
