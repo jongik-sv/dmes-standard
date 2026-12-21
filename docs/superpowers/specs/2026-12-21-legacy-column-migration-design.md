@@ -245,9 +245,9 @@
 | `mdm.llm.base-url` | `MDM_LLM_BASE_URL` (`AI_PANEL_BASE_URL`) | — |
 | `mdm.llm.model` | `MDM_LLM_MODEL` (`AI_PANEL_MODEL`) | — |
 | `mdm.llm.api-key` | `MDM_LLM_API_KEY` (`AI_PANEL_API_KEY`) | 빈 값 |
-| `mdm.llm.timeout-sec` · `max-tokens` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` (`AI_PANEL_TIMEOUT_SEC` · `AI_PANEL_MAX_TOKENS`) | 120 · 2048 |
+| `mdm.llm.timeout-sec` · `max-tokens` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` | 120 · 2048 |
 | `mdm.llm.batch-size` | `MDM_LLM_BATCH_SIZE` | 5(한 번 호출에 낱말 5개) |
-| `mdm.llm.thinking-param` · `thinking-style` | `MDM_LLM_THINKING_PARAM` · `MDM_LLM_THINKING_STYLE` (`AI_PANEL_THINKING_PARAM` · `AI_PANEL_THINKING_STYLE`) | true · `chat-template` |
+| `mdm.llm.thinking-param` · `thinking-style`(구현 때 더함) | `MDM_LLM_THINKING_PARAM` · `MDM_LLM_THINKING_STYLE` (`AI_PANEL_THINKING_PARAM` · `AI_PANEL_THINKING_STYLE`) | true · `chat-template` |
 
 - 로컬은 `.run.env`(AI_PANEL_* 이미 있음), u12 는 서버 `be.env`. 키 값은 저장소에 넣지 않는다.
 - 구현(2026-12-21): 설정은 mdm `application.yml` 의 `mdm.llm` 묶음에 `${MDM_LLM_X:${AI_PANEL_X:기본}}` 로 둔다. `MdmLlmConfig`(`common/llm`)가 창구 빈 `MdmLlm` 을 만든다.
@@ -255,7 +255,8 @@
   - 연결 시간 제한은 3초, 읽기 시간 제한은 `timeout-sec` 이다(`AiPanelConfig` 와 같음).
   - `thinking-param` 이 true 면 호출마다 생각 끔을 보낸다(JSON 답만 받으려고).
   - 꺼져 있거나 `base-url`·`model` 이 비면 꺼진 창구다. 부팅은 막지 않는다.
-- `AI_PANEL_TIMEOUT_SEC` 이 있으면 그 값이 기본 120초 대신 들어간다. 사내 모델이 느리면 `MDM_LLM_TIMEOUT_SEC` 를 따로 준다.
+- 시간 제한·최대 토큰은 AI 채팅창 값(`AI_PANEL_TIMEOUT_SEC`·`AI_PANEL_MAX_TOKENS`)을 읽지 않는다. 낱말 5개를 한 번에 묻으므로 기본값을 따로 둔다.
+- 생각 칸 설정(`thinking-param`·`thinking-style`)은 같은 서버의 요청 모양이라 AI 채팅창 값을 읽는다.
 - 보내는 자료는 기존 컬럼 설명·컬럼명·용어(업무 메타데이터)다. AI_PANEL_* 가 외부 모델(집에서 쓰는 Claude 등)을 가리키면 이 자료가 회사 밖으로 나간다. 사내 모델만 쓰려면 `MDM_LLM_*` 를 따로 지정한다. 화면 [유추] 옆에 지금 모델 이름을 보인다.
 - 꺼져 있으면 [유추] 단추가 흐려지고 「LLM 설정이 없습니다」를 보인다. KURE·사람 입력만으로도 끝까지 진행할 수 있다.
 
@@ -285,7 +286,12 @@
   - LLM 이 꺼져 있으면 `start` 는 `MDM021`(입력값 오류)을 낸다. 문구와 상세 코드는 `LLM_DISABLED` 이다. `status.enabled` = false, `model` = null.
   - 이어 붙이기: 도는 중에 다시 시작하면 같은 `jobId` 뒤에 붙는다. 이미 줄에 있거나 처리 중인 대상은 다시 넣지 않는다.
   - 멈춤: 남은 줄을 비운다. 지금 부르는 묶음은 끝까지 가서 저장한다.
-  - 실패 단위: 묶음 호출이 시간 초과·연결 실패·답 잘림(`finish_reason=length`)·JSON 깨짐이면 그 묶음 낱말마다 `INFER_ERR` 를 남긴다. 답에 빠진 낱말은 그 낱말만 「답에 이 낱말이 없습니다」를 남긴다. 실패한 낱말은 모두 「유추 전」으로 둔다. 성공하면 `INFER_ERR` 를 비운다.
+  - 실패 단위는 묶음이다. 아래 경우에는 그 묶음 낱말마다 `INFER_ERR` 를 남긴다.
+    - 시간 초과, 연결 실패
+    - 답 잘림(`finish_reason=length`)
+    - JSON 깨짐
+  - 답에 빠진 낱말은 그 낱말만 「답에 이 낱말이 없습니다」를 남긴다.
+  - 실패한 낱말은 모두 「유추 전」으로 둔다. 다시 시작하면 다시 유추한다. 성공하면 `INFER_ERR` 를 비운다.
 
 ### 9.3 입력·출력
 
